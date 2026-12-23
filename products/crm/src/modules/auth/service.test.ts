@@ -5,23 +5,17 @@ import { authSessions, users } from "@/db/schema";
 import { hashPassword, verifyPassword, verifyUserPassword } from "@codefox/shared/auth/password.ts";
 import { loginWithPassword, setPassword } from "./service";
 
-// Session tokens are hashed with a key derived from APP_SECRET; env parsing is
-// lazy, so setting it here is enough (house convention, see crypto.test.ts).
+// Session tokens are hashed with a key derived from APP_SECRET; env parsing is lazy, so setting it here is
+// enough.
 beforeAll(() => {
   process.env.DATABASE_URL = "postgres://test:test@localhost:5432/test";
   process.env.APP_SECRET = "test-secret-0123456789abcdef0123456789abcdef";
 });
 
 /**
- * The password path, isolated from Postgres.
- *
- * `password_hash` is nullable (migration 0016) so a Google-only account —
- * everyone who signed in before this migration, and everyone who signs in
- * through PR #21's domain-allowlist flow from now on — can coexist with a
- * password account. The attack that opens up: an account with no hash is
- * presented with any password, argon2 throws on the empty digest, a `catch`
- * swallows it, and the caller reads "no error" as "authenticated". These
- * tests are what stops that.
+ * `password_hash` is nullable: an SSO-only account has none. The attack: an account with no hash is
+ * presented with any password, argon2 throws on the empty digest, a `catch` swallows it, and the caller
+ * reads "no error" as authenticated.
  */
 
 type UserRow = {
@@ -35,10 +29,8 @@ type UserRow = {
 };
 
 /**
- * The narrow slice of the Drizzle surface `loginWithPassword` touches: one
- * `select().from().where().limit()` read and one `insert().values()` write
- * (via `createSession`). Sessions minted are captured so a test can assert
- * none were, for the refused cases.
+ * The slice of Drizzle `loginWithPassword` touches. Sessions minted are captured, so a test can assert
+ * none were.
  */
 function fakeDb(row: UserRow | null) {
   const inserted: unknown[] = [];
@@ -101,7 +93,7 @@ describe("loginWithPassword", () => {
       const { db, inserted } = fakeDb(ssoOnlyAccount);
       const result = await loginWithPassword(db, ssoOnlyAccount.email, password);
       expect(result).toEqual({ ok: false, refusal: "no_password" });
-      // Not merely a refusal: no session row may be minted either.
+      // No session row may be minted either.
       expect(inserted).toEqual([]);
     }
   });
@@ -188,8 +180,7 @@ describe("setPassword", () => {
   });
 
   it("revokes the account's existing sessions alongside the new hash", async () => {
-    // Whoever briefly held a session could otherwise plant a password and keep
-    // the live cookie too — the revoke is the whole point of this test.
+    // Whoever briefly held a session could otherwise plant a password and keep the live cookie too.
     const touched: string[] = [];
     const name = (t: unknown) => (t === users ? "users" : t === authSessions ? "authSessions" : "?");
     const db = {

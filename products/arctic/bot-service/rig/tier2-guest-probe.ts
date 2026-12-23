@@ -1,18 +1,7 @@
 /**
- * Tier 2 diagnostic probe: WHY is the signed-out guest join refused?
- *
- * The rig's guest puppets reach a real "Join now" green room (meeting access
- * set to Open) and are then bounced to the Meet marketing page. The rig's own
- * screenshot lands 150s later, long after whatever Meet said has gone. This
- * probe captures the seconds AROUND the click: URL + page text every 2s, with
- * screenshots, so the refusal names itself.
- *
- * Variables it removes: the host STAYS in the call here (so admission is
- * possible even if the Open override doesn't apply), and it optionally
- * accepts Google's cookie consent first (this box is in the EU; a fresh
- * signed-out profile has consented to nothing).
- *
- * Run: docker exec canary-puppets node_modules/.bin/tsx /app/rig/tier2-guest-probe.ts
+ * Why a signed-out guest is refused by Meet: captures the URL and page text every 2s around the click. The
+ * host stays in the call, and the guest can accept Google's cookie consent first.
+ * docker exec canary-puppets node_modules/.bin/tsx /app/rig/tier2-guest-probe.ts
  */
 import { execFile } from "node:child_process";
 import { join } from "node:path";
@@ -74,7 +63,6 @@ async function main(): Promise<void> {
   try {
     await waitForDisplay(DISPLAY);
 
-    // ---- Host: create a meeting, set Open, and STAY in it.
     const hostCtx = await launch("host", true);
     contexts.push(hostCtx);
     const host = await hostCtx.newPage();
@@ -89,8 +77,7 @@ async function main(): Promise<void> {
     const url = host.url().split("?")[0];
     log(`host in call: ${url}`);
 
-    // Same selector cascade as the driver — a narrower one silently missed
-    // the panel here on the first probe run and left the meeting on Trusted.
+    // The driver's own selector cascade: a narrower one misses the panel and leaves the meeting on Trusted.
     for (const sel of [
       'button[aria-label*="Host controls" i]',
       '[aria-label*="Host controls" i]',
@@ -118,17 +105,12 @@ async function main(): Promise<void> {
       }
     }
     await sleep(1_500);
-    // aria-checked lives on a node the :has-text() locator doesn't resolve to,
-    // so it reads back null even when the radio is visibly selected. The
-    // reliable tell is downstream and logged below: a signed-out guest sees
-    // "Join now" under Open and "Ask to join" under Trusted.
+    // aria-checked reads back null on this locator even when the radio is selected. The tell is below: a
+    // signed-out guest sees "Join now" under Open and "Ask to join" under Trusted.
     await host.screenshot({ path: join(OUT_DIR, "probe-hostcontrols.png") }).catch(() => {});
     await host.keyboard.press("Escape").catch(() => {});
     log(`meeting access → Open: clicked=${openClicked} (confirm via the guest CTA below)`);
 
-    // Variants to run: default is the pair that isolates cookie consent.
-    // RIG_PROBE_VARIANTS=no-consent runs just one (e.g. to test Open + host
-    // present, the cell the first probe run missed).
     const variants = (process.env.RIG_PROBE_VARIANTS || "no-consent,with-consent")
       .split(",")
       .map((v) => v.trim()) as Array<"no-consent" | "with-consent">;
@@ -138,8 +120,8 @@ async function main(): Promise<void> {
       const g = await gctx.newPage();
 
       if (variant === "with-consent") {
-        // A fresh signed-out profile in the EU has consented to nothing;
-        // Google's interstitial can silently poison later navigations.
+        // A fresh signed-out profile in the EU has consented to nothing, and Google's interstitial can break later
+        // navigations.
         await g.goto("https://www.google.com/", { waitUntil: "domcontentloaded", timeout: 60_000 }).catch(() => {});
         for (const sel of [
           'button:has-text("Accept all")',
@@ -179,7 +161,6 @@ async function main(): Promise<void> {
       log(`${variant}: CTA = "${cta.trim()}"`);
       await joinBtn.click({ timeout: 5_000 }).catch((e) => log(`${variant}: click failed ${e.message}`));
 
-      // The interesting 40 seconds.
       for (let i = 1; i <= 20; i++) {
         await sleep(2_000);
         const u = g.url();

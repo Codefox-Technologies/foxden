@@ -11,11 +11,9 @@ import type { SearchResults } from "@/modules/search/repository";
 import { RECORD_NOUN, customInputName, type CustomField, type CustomOption, type LinkTarget } from "@/modules/custom-fields/values";
 
 /**
- * A multi-select's options as ticks in a popover (Corwin, #1678 drew a
- * one-line box for it). In a form it posts the values under `name`, joined by
- * commas as `parseCustomValue` reads them. With `onSave` (a record page) it
- * saves once, when the popover closes, and only when the ticks changed; a
- * refusal puts the old ticks back and says why under the chips.
+ * In a form it posts the values under `name`, joined by commas as `parseCustomValue` reads them. With
+ * `onSave` it saves once, when the popover closes, and only when the ticks changed; a refusal puts the old
+ * ticks back.
  */
 export function MultiSelectPicker({
   id,
@@ -25,7 +23,6 @@ export function MultiSelectPicker({
   value,
   onSave,
 }: {
-  /** From `Field`, which labels the trigger by it. */
   id?: string;
   name?: string;
   label: string;
@@ -37,7 +34,6 @@ export function MultiSelectPicker({
   const [picked, setPicked] = useState<string[]>([...value]);
   const [error, setError] = useState<string | null>(null);
   const saved = value.join(",");
-  // The server's ticks win once a save lands, or after someone else's.
   useEffect(() => setPicked(saved ? saved.split(",") : []), [saved]);
 
   // An archived option the record holds stays tickable, so a save never drops it.
@@ -116,15 +112,13 @@ export function MultiSelectPicker({
   );
 }
 
-/** The pencil a record page's value is edited from. */
 const pencil = (
   <Pencil className="size-3 shrink-0 text-muted-foreground/0 group-hover/inline:text-muted-foreground/60 [@media(hover:none)]:text-muted-foreground/60" aria-hidden />
 );
 
-/** The amount box and the currency dropdown, side by side: what a form posts and a record page's popover holds. */
-export function MoneyBoxes({ id, name, label, currencies, amount, currency, onAmount, onCurrency, required }: {
+function MoneyBoxes({ id, name, label, currencies, amount, currency, onAmount, onCurrency, required }: {
   id?: string;
-  /** The field's name, for the two boxes' accessible names where no <label> points at them (the record page's popover). */
+  /** For the two boxes' accessible names where no <label> points at them. */
   label?: string;
   name?: string;
   currencies: readonly string[];
@@ -166,14 +160,13 @@ export function MoneyBoxes({ id, name, label, currencies, amount, currency, onAm
 }
 
 /**
- * A money value edited on a record page (Corwin): the amount and its
- * currency in a popover, saved with Save as "12500.50 USD" through the same
- * rule as every other write, or cleared. A refusal stays in the popover.
+ * Saved with Save as "12500.50 USD" through the same rule as every other write, or cleared. A refusal
+ * stays in the popover.
  */
 export function MoneyPicker({ label, currencies, value, display, onSave }: {
   label: string;
   currencies: readonly string[];
-  /** The value as `customValueInput` writes it: "12500.50 USD", or "". */
+  /** As `customValueInput` writes it: "12500.50 USD", or "". */
   value: string;
   display: ReactNode;
   onSave: (typed: string) => Promise<{ error?: string } | void>;
@@ -232,7 +225,6 @@ export function MoneyPicker({ label, currencies, value, display, onSave }: {
 
 type Found = { id: string; name: string; hint: string | null };
 
-/** The record search's hits of one record type, as a relation offers them. */
 function foundOf(target: LinkTarget, r: SearchResults): Found[] {
   switch (target) {
     case "lead":
@@ -247,19 +239,15 @@ function foundOf(target: LinkTarget, r: SearchResults): Found[] {
 }
 
 /**
- * A relation's record, picked with the record search the command palette uses
- * (`/api/search`; Corwin): type a name, pick one of its kind. In a form
- * it posts the record's id under `name`; on a record page (`onSave`) a pick
- * saves at once, and Remove link clears it.
+ * Picked with the record search the command palette uses (`/api/search`). In a form it posts the record's
+ * id under `name`; with `onSave` a pick saves at once.
  */
 export function RelationPicker({ id, name, label, target, value, display, onSave }: {
-  /** From `Field`, which labels the trigger by it. */
   id?: string;
   name?: string;
   label: string;
   target: LinkTarget;
   value: { id: string; name: string } | null;
-  /** A record page's link to the record, drawn beside the pencil. */
   display?: ReactNode;
   onSave?: (id: string) => Promise<{ error?: string } | void>;
 }) {
@@ -349,7 +337,6 @@ export function RelationPicker({ id, name, label, target, value, display, onSave
   );
 }
 
-/** One field's box in a create form, by type: the browser's own date, number, email and phone boxes, a dropdown, the ticks. */
 function CustomInput({
   field,
   typed,
@@ -360,7 +347,6 @@ function CustomInput({
   field: CustomField;
   typed: string;
   typedCurrency?: string;
-  /** From `Field`, which labels the box by it. */
   id?: string;
   required?: boolean;
 }) {
@@ -408,11 +394,8 @@ function CustomInput({
 }
 
 /**
- * A record type's own fields in its create form (Corwin): each active
- * custom field with the box its type takes, two to a row. The action reads
- * them with `customFormValues` and saves them through `setCustomValues` in the
- * record's own transaction, so a refused value saves nothing. `values` is a
- * refused submission's echo, so a reset form fills back in.
+ * The action reads them with `customFormValues` and saves them through `setCustomValues` in the record's
+ * own transaction, so a refused value saves nothing. `values` is a refused submission's echo.
  */
 export function CustomFieldInputs({
   fields,
@@ -421,7 +404,7 @@ export function CustomFieldInputs({
 }: {
   fields: readonly CustomField[];
   values?: Record<string, string>;
-  /** The keys required now (Corwin): marked, and the browser asks for them. A multi-select is checked on save. */
+  /** The keys required now: marked, and the browser asks for them. A multi-select is checked on save. */
   required?: readonly string[];
 }) {
   if (fields.length === 0) return null;

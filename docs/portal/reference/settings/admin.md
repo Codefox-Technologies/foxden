@@ -9,25 +9,25 @@ order: 10
 
 This page is generated from the code. To change it, change the code it is read from.
 
-These are the settings in Foxden Admin's `.env` file on your server, 71 in all: the ones `foxden init` asks for or creates, and the ones you set yourself. Read one with `foxden config get <KEY>` (add `--reveal` for a secret). Change one you set with `foxden config set <KEY> <value>`, or for a secret `foxden config set <KEY> --stdin`. `foxden config list --json` says, key by key, whether it is yours to set.
+These are the settings in Foxden Admin's `.env` file on your server: the ones `foxden init` asks for or creates, and the ones you set yourself. Read one with `foxden config get <KEY>` (add `--reveal` for a secret). Change one you set with `foxden config set <KEY> <value>`, or for a secret `foxden config set <KEY> --stdin`. `foxden config list --json` says, key by key, whether it is yours to set.
 
 ## You answer at install
 
 The installer asks for these. Change one later with `foxden config set` (a secret with `--stdin`).
 
-| Setting | Secret | What the installer asks | What it is for |
-| --- | --- | --- | --- |
-| `ANTHROPIC_API_KEY` | Yes | Anthropic API key for the LLM gateway (blank = gateway off) | An Anthropic API key for the AI gateway, for the models routed to Anthropic; a key pasted on the AI gateway page's Keys is used before it, and with no key for a routed vendor the call is refused. |
-| `ORG_NAME` |  | Organisation name (shown in the app and on outbound email) | Your company's name as given at install, used once to name the home organization on the first sign-in, so the products show it instead of the email domain; changing it later renames nothing (rename on Home or Company), and unset, the organization is named after its domain. |
-| `RESEND_FROM_EMAIL` |  | Sender on a domain verified in Resend | The sender of sign-in emails, on a domain verified in Resend. |
-| `RESEND_API_KEY` | Yes | Resend API key with sending access | A Resend API key for sign-in by emailed link, the way in that still works when a Google or Microsoft app is misconfigured; email sign-in is offered only while a sender is known too. |
-| `GOOGLE_CLIENT_ID` |  | Google OAuth client id | The client ID of your own Google OAuth app, for signing in with Google and, in a product that connects Google accounts, for that connection; set it with GOOGLE_CLIENT_SECRET. |
-| `GOOGLE_CLIENT_SECRET` | Yes | Google OAuth client secret | The client secret of your own Google OAuth app, the other half of GOOGLE_CLIENT_ID. |
-| `ENTRA_CLIENT_ID` |  | Microsoft Entra app (client) id | The application (client) ID of your own Microsoft Entra app registration, for signing in with Microsoft; set it with ENTRA_CLIENT_SECRET. |
-| `ENTRA_CLIENT_SECRET` | Yes | Microsoft Entra client secret | The client secret of your own Microsoft Entra app registration, the other half of ENTRA_CLIENT_ID. |
-| `ENTRA_ALLOWED_TENANTS` |  | Microsoft Entra directory (tenant) id | Microsoft Entra tenant IDs, comma or space separated, whose members may sign in without a matching email domain or an invitation. |
-| `UPDATER_REGISTRY_USERNAME` |  | Registry username (from Codefox) | The username for pulling the product's images from a private registry; blank pulls public images without signing in. |
-| `UPDATER_REGISTRY_TOKEN` | Yes | Registry pull token | The token for pulling the product's images from a private registry, with UPDATER_REGISTRY_USERNAME; blank pulls without signing in. |
+| Setting | Secret | What the installer asks | What it is for | Where to get it |
+| --- | --- | --- | --- | --- |
+| `ANTHROPIC_API_KEY` | Yes | Anthropic API key for the LLM gateway (blank = gateway off) | An Anthropic API key for the AI gateway, for the models routed to Anthropic; a key pasted on the AI gateway page's Keys is used before it, and with no key for a routed vendor the call is refused. | [console.anthropic.com](https://console.anthropic.com/settings/keys). Blank: AI is off until a key is pasted on Admin's AI page. |
+| `ORG_NAME` |  | Organisation name (shown in the app and on outbound email) | Your company's name as given at install, used once to name the home organization on the first sign-in, so the products show it instead of the email domain; changing it later renames nothing (rename on Home or Company), and unset, the organization is named after its domain. | The company's name. With Admin in the install it is worked out from the Owner's email domain (from the apps' own domain when that address is a personal one), and renamed later on Admin's Company page.. Blank: With Admin: the company's domain until it is renamed in Admin. Alone: refused. |
+| `RESEND_FROM_EMAIL` |  | Sender on a domain verified in Resend | The sender of sign-in emails, on a domain verified in Resend. | [resend.com](https://resend.com/domains). Blank: No mail. The setup link still signs the Owner in; `foxden settings email` adds mail later. |
+| `RESEND_API_KEY` | Yes | Resend API key with sending access | A Resend API key for sign-in by emailed link, the way in that still works when a Google or Microsoft app is misconfigured; email sign-in is offered only while a sender is known too. | [resend.com](https://resend.com/api-keys). Blank: No mail. `foxden settings email` adds it later. |
+| `GOOGLE_CLIENT_ID` |  | Google OAuth client id | The client ID of your own Google OAuth app, for signing in with Google and, in a product that connects Google accounts, for that connection; set it with GOOGLE_CLIENT_SECRET. | [console.cloud.google.com](https://console.cloud.google.com/apis/credentials). Blank: Google sign-in and the Google features are off; add the client later on Admin's Connections page. |
+| `GOOGLE_CLIENT_SECRET` | Yes | Google OAuth client secret | The client secret of your own Google OAuth app, the other half of GOOGLE_CLIENT_ID. | [console.cloud.google.com](https://console.cloud.google.com/apis/credentials). Blank: Off, with the client ID. |
+| `ENTRA_CLIENT_ID` |  | Microsoft Entra app (client) id | The application (client) ID of your own Microsoft Entra app registration, for signing in with Microsoft; set it with ENTRA_CLIENT_SECRET. | [entra.microsoft.com](https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade). Blank: Microsoft sign-in is off; add the app later on Admin's Connections page. |
+| `ENTRA_CLIENT_SECRET` | Yes | Microsoft Entra client secret | The client secret of your own Microsoft Entra app registration, the other half of ENTRA_CLIENT_ID. | [entra.microsoft.com](https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade). Blank: Off, with the client ID. |
+| `ENTRA_ALLOWED_TENANTS` |  | Microsoft Entra directory (tenant) id | Microsoft Entra tenant IDs, comma or space separated, whose members may sign in without a matching email domain or an invitation. | The Microsoft 365 directory (tenant) ID, a GUID on the Entra app's Overview.. Blank: Off, with the client ID. |
+| `UPDATER_REGISTRY_USERNAME` |  | Registry username, only for private images (blank = public) | The username for pulling the product's images from a private registry; blank pulls public images without signing in. | Only for private images. Foxden's images are public.. Blank: Pulls without signing in, which is all public images need. |
+| `UPDATER_REGISTRY_TOKEN` | Yes | Registry pull token, only for private images (blank = public) | The token for pulling the product's images from a private registry, with UPDATER_REGISTRY_USERNAME; blank pulls without signing in. | Only for private images. Foxden's images are public.. Blank: Pulls without signing in. |
 
 ## Created at install
 
@@ -45,8 +45,9 @@ Random secrets the installer creates. Keep a copy: restoring a backup needs the 
 | `FEED_SECRET_COMMUNICATIONS` | Yes | The secret shared with Culpeo, the same value as CODEFOX_AUTH_FEED_SECRET on Culpeo, at least 32 characters; it signs Culpeo's access feed, workspace profile, AI gateway calls and sign-in link reports, and unset it is derived from the server's box key when CODEFOX_SUITE lists both. |
 | `FEED_SECRET_CAPE` | Yes | The secret shared with Cape, the same value as CODEFOX_AUTH_FEED_SECRET on Cape, at least 32 characters; it signs Cape's access feed, workspace profile, AI gateway calls and sign-in link reports, and unset it is derived from the server's box key when CODEFOX_SUITE lists both. |
 | `FEED_SECRET_LIBRARY` | Yes | The secret shared with Vulpes, the same value as CODEFOX_AUTH_FEED_SECRET on Vulpes, at least 32 characters; it signs Vulpes' access feed, workspace profile, member invitations, AI gateway calls and sign-in link reports, and unset it is derived from the server's box key when CODEFOX_SUITE lists both. |
+| `FEED_SECRET_GROWTH` | Yes | The secret shared with Swift, the same value as CODEFOX_AUTH_FEED_SECRET on Swift, at least 32 characters; it signs Swift's access feed and sign-in link reports, and unset it is derived from the server's box key when CODEFOX_SUITE lists both. |
 | `ADMIN_SETUP_TOKEN` | Yes | The token in the setup link (`/welcome?token=`) that signs BOOTSTRAP_ADMIN_EMAIL in as the first Owner without email or a Google or Microsoft app, at least 32 characters; it works only while there is no Owner or no other way to sign in, `foxden init` generates it, and unset there is no setup link. |
-| `UPDATER_SECRET` | Yes | The secret that signs requests to the updater sidecar, which installs updates and restarts the product; `foxden init` generates it. |
+| `UPDATER_SECRET` | Yes | The secret that signs requests to the box updater, which installs updates and restarts the product; `foxden init` generates it. |
 
 ## Worked out at install
 
@@ -56,9 +57,9 @@ Filled in from your other answers, such as your domain.
 | --- | --- | --- |
 | `DATABASE_URL` | Yes | The Postgres connection URL, starting `postgres://`; the bundled Compose builds the app's own (as the `admin_app` login), so the value in `.env` is read only when you run Admin outside Docker. |
 | `APP_ORIGIN` |  | The public address of this Admin, such as `https://admin.example.com`; it is the issuer every product's sign-in checks, and links in sign-in emails are built from it. `foxden init` writes it. |
-| `BOOTSTRAP_ADMIN_EMAIL` |  | The email address that becomes the first Owner on an empty database, on your company's own domain (never a free-mail one); it does nothing once an Owner exists, and the setup link signs in this address only. |
-| `HOME_ORG_ID` |  | The id of your company's own organization, `org_` then lowercase letters, digits or underscores, such as `org_example_com`; only this organization may hold Fennec and Admin access, and `foxden init` derives it from the first Owner's email domain. |
-| `SIGNIN_ALLOWED_DOMAINS` |  | Email domains whose people may sign in without an invitation, comma separated, never a free-mail domain; unset, it is your organization's own domain, and with no domain known sign-in is by invitation only. `foxden init` writes the first Owner's domain. |
+| `BOOTSTRAP_ADMIN_EMAIL` |  | The email address that becomes the first Owner on an empty database; it does nothing once an Owner exists, and the setup link signs in this address only. |
+| `HOME_ORG_ID` |  | The id of your company's own organization, `org_` then lowercase letters, digits or underscores, such as `org_example_com`; only this organization may hold Fennec and Admin access, and `foxden init` derives it from the first Owner's email domain (from the server's own domain when that address is a personal one). |
+| `SIGNIN_ALLOWED_DOMAINS` |  | Email domains whose people may sign in without an invitation, comma separated, never a free-mail domain; unset, it is your organization's own domain, and with no domain known sign-in is by invitation only. `foxden init` writes the first Owner's domain, or the server's own when that address is a personal one. |
 
 ## Optional
 
@@ -75,6 +76,7 @@ The app works without these. A new install starts each one as it is in the examp
 | `UPDATER_AUTO_UPDATE` |  | Set to `1` to have the updater install each new release on its own (it checks hourly), or `0` to leave updates to you; `foxden init` writes `1` on a new install. | `0` |
 | `UPDATER_CHECK` |  | Whether the updater asks the image registry for a newer build when Settings, Updates is opened: `1` asks, `0` never asks unprompted and keeps automatic updates off, so the registry is reached only when someone runs `foxden update`. | `1` |
 | `COMPOSE_FILE` |  | The Compose files this install runs, separated by `:`, written by `foxden init` so the scripts and a plain `docker compose` run the same stack. | `docker-compose.deploy.yml` |
+| `BOX_POSTGRES` |  | The box's one Postgres server the product's database lives on (foxden-postgres); blank means the product's own db service. | Unset |
 | `CODEFOX_APEX` |  | The domain every suite product's address is built from, such as `example.com` for `crm.example.com`; a bare domain with no scheme, and it never turns a feature on by itself. | Unset |
 
 ## Set by Foxden
@@ -83,7 +85,7 @@ The same on every install. Do not change these.
 
 | Setting | Secret | What it is for | Default |
 | --- | --- | --- | --- |
-| `COMPOSE_PROFILES` |  | The optional Compose services this install starts, comma separated (Compose's own variable); `updater` runs the updater sidecar, which `foxden update` adds the first time it runs, and without it updates and restarts from Admin are unavailable. | `updater` |
+| `COMPOSE_PROFILES` |  | The optional Compose services this install starts, comma separated (Compose's own variable); none are needed for updates, which the box updater does. | Unset |
 
 ## Set by you
 
@@ -94,8 +96,10 @@ The installer does not manage these. It writes some of them itself: the links to
 | `COMMUNICATIONS_ORIGIN` |  | The address of Culpeo, the support agent, which Admin pairs with, reads status from and links to; filled from CODEFOX_APEX when unset. | Unset |
 | `CAPE_ORIGIN` |  | The address of Cape, the calls app, which Admin pairs with, reads status from and links to, and where Cape's sign-in callback is registered; filled from CODEFOX_APEX when unset. | Unset |
 | `LIBRARY_ORIGIN` |  | The address of Vulpes, the documents and files app, which Admin pairs with, links to and keeps its files in (with LIBRARY_FILES_SECRET); filled from CODEFOX_APEX when unset. | Unset |
+| `GROWTH_ORIGIN` |  | The address of Swift, the email campaigns app, which Admin pairs with and links to, and where Swift's sign-in callback is registered; CODEFOX_APEX never fills it. | Unset |
+| `SECHURA_ORIGIN` |  | Set the address of an installed Sechura instance to enable sign-in and the gateway. Leave blank when it is absent. | Unset |
+| `FEED_SECRET_SECHURA` | Yes | Sechura uses this shared secret for its access feed and sign-in link reports. Set the same value as CODEFOX_AUTH_FEED_SECRET in Sechura. | Unset |
 | `LIBRARY_FILES_SECRET` | Yes | The secret that lets this product keep its files in Vulpes, the same value as Vulpes' FILES_SECRET_ key for it; unset, files stay on this server unless the suite links the two. | Unset |
-| `PALETTE_ASK_URL` |  | The https address of a Culpeo agent's hosted chat page, as `https://<host>/chat/<inbox>`, that the Ask row in every product's command palette sends a person's question to; unset, the palette has no Ask row and sends nothing anywhere. | Unset |
 | `RECALL_ORIGIN` |  | The address of Arctic, the meetings app, which Admin pairs with, reads status from and links to; filled from CODEFOX_APEX when unset. | Unset |
 | `FENNEC_ORIGIN` |  | The address of Fennec, the CRM, which Admin pairs with, reads status from and links to; filled from CODEFOX_APEX when unset. | Unset |
 | `CORSAC_ORIGIN` |  | The address of Corsac, the signatures app, which Admin pairs with, reads status from and links to; filled from CODEFOX_APEX when unset. | Unset |

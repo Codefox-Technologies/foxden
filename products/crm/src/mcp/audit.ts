@@ -10,16 +10,8 @@ import type { McpCallEvent } from "@codefox/shared/contracts/mcp-events";
 import type { AuditContext } from "./server";
 
 /**
- * Build one request's audit context. Runs inside the MCP handler wrapper, so
- * `before` is the directive check, `succeed`/`fail`/`refuse` each write one
- * outbox row. Everything runs on the shared `db` handle — the pool is bounded
- * upstream, and an audit failure never bubbles out of the tool handler (a
- * dropped audit row is worse than a broken tool call).
- *
- * Its own module so the CRM Copilot can build one too (`modules/copilot/tools.ts`):
- * its calls go on the rail as the person, under the key "copilot", so the rail
- * says which of a person's calls the copilot made, and an admin who disables
- * that key stops the copilot's tools fleet-wide.
+ * An audit failure never bubbles out of the tool handler: a dropped audit row is better than a broken tool
+ * call.
  */
 export function buildAuditContext(caller: { userId: string; role: string; keyId: string }): AuditContext {
   const iso = (d: Date) => d.toISOString();
@@ -42,12 +34,8 @@ export function buildAuditContext(caller: { userId: string; role: string; keyId:
         return { refuse: false };
       } catch (err) {
         console.error("[mcp-audit] directive read failed:", err);
-        // Fail CLOSED for the money/telephony tools: if we can't read the spend
-        // ceiling, we can't prove this call is under budget, so we must not run
-        // it (a directive outage would otherwise become an uncapped credit /
-        // phone-bill spend). Every other tool fails OPEN — refusing all reads
-        // because the audit table is unreachable would turn a monitoring blip
-        // into a whole-product outage. The outbox row still records the call.
+        // Fail CLOSED for the money and telephony tools: without the ceiling we can't prove this call is under
+        // budget. Every other tool fails OPEN, or an unreachable audit table takes every read down.
         if (Object.hasOwn(DEFAULT_TOOL_LIMITS, tool)) {
           return { refuse: true, refusalCode: "directive_unavailable" };
         }
@@ -81,11 +69,26 @@ export function buildAuditContext(caller: { userId: string; role: string; keyId:
         identityRef: caller.userId,
         tool,
         status: "failed",
-        // safeErrorCode-shaped snake_case — never free text. The rail carries
-        // shape, not payloads; the message stays local.
+        // snake_case, never free text: the rail carries shape, not payloads.
         errorCode: safeErrorCode(error),
         bytesIn: JSON.stringify(args ?? null).length,
         bytesOut: 0,
+        startedAt: iso(startedAt),
+        finishedAt: iso(finishedAt),
+      });
+    },
+    record({ tool, status, errorCode, bytesIn, bytesOut, startedAt, finishedAt }) {
+      return enqueue({
+        v: 1,
+        app: "fennec",
+        requestId: newId("mcr"),
+        keyRef: caller.keyId,
+        identityRef: caller.userId,
+        tool,
+        status,
+        errorCode,
+        bytesIn,
+        bytesOut,
         startedAt: iso(startedAt),
         finishedAt: iso(finishedAt),
       });
@@ -100,8 +103,7 @@ export function buildAuditContext(caller: { userId: string; role: string; keyId:
         identityRef: caller.userId,
         tool,
         status: "refused",
-        // Refusal codes ({key,identity,tool}_disabled | tool_call_limit_exceeded)
-        // are already snake_case — pass straight through.
+        // Refusal codes are already snake_case: pass straight through.
         errorCode: refusalCode,
         bytesIn: JSON.stringify(args ?? null).length,
         bytesOut: 0,

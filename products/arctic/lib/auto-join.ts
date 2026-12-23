@@ -6,31 +6,23 @@ import type {
 } from "./types";
 
 /**
- * The shared brain for "should the bot join this meeting" — one pure module so
- * the server-side dispatch sweep (lib/sync.ts) and the client-side UI badges
- * (Sidebar/CalendarView/EventDetailsPopover) can never disagree about the
- * answer. Both sides evaluate the SAME `decideAutoJoin`/`joinBadgeOf` against
- * the same inputs; there is no second copy of the precedence rules anywhere.
- *
- * Pure + isomorphic on purpose: no `server-only`, no `lib/db` or `lib/calendar`
- * imports. Only types ride in from `lib/types`.
+ * The server's dispatch and the client's badges both decide here, so they cannot disagree. Pure: only types
+ * from `lib/types`, no `server-only`.
  */
 
-/** Dispatch when a meeting's start is at most this far in the future. */
+/** At most this far ahead of the start. */
 export const DISPATCH_LEAD_MS = 2 * 60_000;
-/** Still join up to this long after start — covers missed/late ticks. */
+/** At most this long after the start: covers missed or late ticks. */
 export const DISPATCH_GRACE_MS = 10 * 60_000;
 
 export interface JoinDecisionInput {
-  /** Owner's connection rule. */
   rule: AutoJoinRule;
-  /** Per-meeting override, if the owner set one from the calendar popover. */
   override?: AutoJoinOverride;
-  /** True when every invitee other than the owner is in the org (see `isInternalCall`). */
+  /** Every invitee other than the owner is in the org. */
   internal?: boolean;
-  /** True when the connection owner organizes this event. */
+  /** The connection owner organizes this event. */
   organizerSelf?: boolean;
-  /** The connection owner's own RSVP to the event. */
+  /** The connection owner's own answer. */
   selfResponseStatus?: InvitedAttendee["responseStatus"];
 }
 
@@ -44,12 +36,8 @@ export type JoinDecisionReason =
   | "rule_organizer_only";
 
 /**
- * An internal call (everyone invited is inside the organization) is the
- * organizer's to put the bot in. An invitee's own rule, override or hand-sent
- * bot must not bring it in: the organizer's calendar is the one that decides,
- * and when the organizer is not here (or we cannot tell who they are) nobody
- * agreed. The bot joined a daily Teams call through an invitee's
- * rule while its organizer was not on Meet at all.
+ * Only the organizer may put the bot in an internal call, never an invitee's rule, override or hand-sent bot.
+ * An unknown organizer, or one who is not here, means nobody agreed.
  */
 export function organizerMustAgree(m: {
   internal?: boolean;
@@ -59,29 +47,20 @@ export function organizerMustAgree(m: {
 }
 
 /**
- * Whether a call is internal: an invite list is known and nobody outside the
- * org is on it. Derived each time from the invitees, never stored. An unknown
- * list (a pasted link, an old row) is not internal, so the organizer guard
- * stays out of its way.
+ * Derived from the invitees each time, never stored. An unknown list (a pasted link, an old row) is not
+ * internal.
  */
 export function isInternalCall(m: { invitedAttendees?: InvitedAttendee[] }): boolean {
   return m.invitedAttendees !== undefined && m.invitedAttendees.every((a) => a.isOrgMember);
 }
 
-/** The refusal's words, one copy for the route, the MCP tool and the UI. */
 export const ORGANIZER_MUST_AGREE_NOTE =
   "This is an internal call and you are not its organizer. The notetaker joins an internal call " +
   "only when the organizer's own settings send it.";
 
 /**
- * Should the bot record this meeting at all? Precedence, highest first:
- *  0. An internal call that this connection's owner does not organize never
- *     joins on their say-so (`organizerMustAgree`), whatever follows.
- *  1. An explicit per-meeting override is absolute — it trumps both the
- *     declined-invite skip and the connection rule (a human said so directly).
- *  2. The owner declined the invite → skip, regardless of rule (rule "all"
- *     shouldn't drag the bot into a call its owner isn't attending).
- *  3. The connection rule, evaluated against the meeting's organizer.
+ * Order matters: `organizerMustAgree` first, then the owner's per-meeting override, then a declined invite
+ * (skip, even under rule "all"), then the connection rule.
  */
 export function decideAutoJoin(i: JoinDecisionInput): {
   join: boolean;
@@ -104,11 +83,8 @@ export function decideAutoJoin(i: JoinDecisionInput): {
 }
 
 /**
- * The override to store so this meeting's outcome becomes `desired`. When the
- * bare rule already gives that outcome the answer is `null` — clear the
- * override, so the meeting follows the rule again instead of pinning a
- * redundant one. Shared by every "record this meeting" control (the calendar
- * popover's switch, the meeting page's button) so they flip the same way.
+ * `null` when the rule alone already gives that outcome: the meeting then follows the rule instead of pinning
+ * a redundant override.
  */
 export function overrideForDesired(
   m: Pick<Meeting, "invitedAttendees" | "organizerSelf" | "selfResponseStatus">,
@@ -125,35 +101,25 @@ export function overrideForDesired(
   return desired ? "join" : "skip";
 }
 
-/** Time gate around a meeting's start, evaluated fresh at each tick. */
 export type DispatchTiming = "early" | "due" | "missed";
 
 /**
- * early:  start is more than DISPATCH_LEAD_MS in the future — not yet time.
- * due:    start is within [now - DISPATCH_GRACE_MS, now + DISPATCH_LEAD_MS] —
- *         dispatch now (covers both "about to start" and "started a bit ago,
- *         still worth catching").
- * missed: start is more than DISPATCH_GRACE_MS in the past — too late, the
- *         grace window has closed.
+ * `early`: starts more than DISPATCH_LEAD_MS from now. `due`: dispatch now. `missed`: started more than
+ * DISPATCH_GRACE_MS ago.
  */
 export function dispatchTiming(startISO: string, nowMs: number): DispatchTiming {
-  const delta = Date.parse(startISO) - nowMs; // positive = start is in the future
+  const delta = Date.parse(startISO) - nowMs; // Positive: the start is in the future.
   if (delta > DISPATCH_LEAD_MS) return "early";
   if (delta < -DISPATCH_GRACE_MS) return "missed";
   return "due";
 }
 
 /** A late join is only worth it with at least this much of the call left. */
-export const LATE_JOIN_MIN_REMAINING_MS = 5 * 60_000;
+const LATE_JOIN_MIN_REMAINING_MS = 5 * 60_000;
 
 /**
- * Past the grace window but still worth joining — for a calendar change that
- * has only just reached us. The grace window is about the sweep catching a
- * call it already knew of; it says nothing about one moved onto "now" while it
- * runs. A meeting was moved to a start ten minutes gone, so every
- * row for it was born already `missed` and nobody got a bot until it was sent
- * by hand. Bounded by the event's own end, so nothing is sent into a call that
- * is over.
+ * Only for a calendar change that has just reached us, such as a running meeting moved onto "now": the grace
+ * window would call it missed at birth. Bounded by the event's own end.
  */
 export function joinableLate(startISO: string, durationSec: number, nowMs: number): boolean {
   const endMs = Date.parse(startISO) + Math.max(0, durationSec) * 1000;
@@ -161,13 +127,8 @@ export function joinableLate(startISO: string, durationSec: number, nowMs: numbe
 }
 
 /**
- * Full server-side dispatch predicate for one meeting row: gates on lifecycle
- * (upcoming + not yet dispatched), timing, and the join decision. `cancelled`
- * meetings are excluded by `status` alone; a declined invite is excluded
- * inside `decideAutoJoin`.
- *
- * `calendarJustChanged` is the sync's own pass over rows it created or moved
- * this tick: those may also go while the call is `joinableLate`.
+ * `calendarJustChanged`: the sync created or moved this row in this tick, so it may also go while the call is
+ * `joinableLate`.
  */
 export function shouldDispatch(
   m: Pick<
@@ -199,14 +160,10 @@ export function shouldDispatch(
   }).join;
 }
 
-/** UI badge, shared verbatim by Sidebar / MonthChip / DayColumn / popover. */
+/** null: no badge. */
 export type JoinBadge = "will_join" | "wont_join" | "cancelled" | null;
 
-/**
- * The badge's human label — one copy, so a row in the list and the same
- * meeting's chip in the calendar can never word it differently. Used as visible
- * text, as a `title` note, and inside accessible names.
- */
+/** Visible text, `title` and accessible names all use this. */
 export const BADGE_NOTE: Record<Exclude<JoinBadge, null>, string> = {
   will_join: "Will join",
   wont_join: "Won't join",
@@ -214,11 +171,8 @@ export const BADGE_NOTE: Record<Exclude<JoinBadge, null>, string> = {
 };
 
 /**
- * `joinBadgeOf`, gated on the viewer's rule having loaded. `cancelled` needs no
- * rule to resolve, so it shows immediately; will/won't-join waits for a real
- * rule (`null` = not loaded / no connection) rather than flashing a guess at a
- * rule-"none" user. Every surface that badges a meeting goes through this —
- * the calendar's chips and blocks, and the sidebar's rows.
+ * `cancelled` shows at once; the others wait for the viewer's rule (`null`: not loaded, or no connection)
+ * rather than guess.
  */
 export function badgeForViewer(
   m: Parameters<typeof joinBadgeOf>[0],
@@ -228,13 +182,7 @@ export function badgeForViewer(
   return viewerRule ? joinBadgeOf(m, viewerRule) : null;
 }
 
-/**
- * Badge for one meeting row, independent of dispatch timing (the UI shows
- * this well before T-2min). `upcoming` meetings resolve via `decideAutoJoin`;
- * `cancelled` meetings always show "cancelled"; every other status (bot
- * already dispatched/live/done/failed) falls through to `null` so the caller
- * uses the ordinary `STATUS_META` treatment instead.
- */
+/** `null` for a meeting past `upcoming`: the caller shows its `STATUS_META` instead. */
 export function joinBadgeOf(
   m: Pick<
     Meeting,

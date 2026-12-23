@@ -13,12 +13,11 @@ import { terminationRateOf, type LegBill, type Quote } from "@/lib/outbound/bill
 import { DEFAULT_OUTBOUND_LIMITS, ORIGINATION_FLOOR, originationsCap, readLimits } from "@/lib/outbound/limits";
 
 /**
- * Review I1 (tw-parity): what a reservation's legs' bills come to. Telnyx's records are the whole bill. A Twilio bill
- * (`covers`) is each Call's price; the quote's charges no Call covers — conference seats, the recording — are added at
- * their quoted rate × the call's billed minutes (its longest leg, whole minutes). `rated`: some price is not posted yet,
- * so every charge of the quote is taken at its rate × those minutes instead (the declared rate × billed minutes).
+ * A Twilio bill (`covers`) is each Call's price, so the quote's charges no Call covers (conference seats, the
+ * recording) are added at their quoted rate. `rated`: some price is not posted yet, so every charge is taken that
+ * way.
  */
-export function billTotal(bills: LegBill[], quote: Quote): { usd: number; rated: boolean; declared: number } {
+function billTotal(bills: LegBill[], quote: Quote): { usd: number; rated: boolean; declared: number } {
   const minutes = Math.ceil(Math.max(0, ...bills.map(b => b.seconds ?? 0)) / 60);
   const at = (lines: Quote["lines"]) => lines.reduce((s, l) => s + l.usdPerMin * l.count * minutes, 0);
   const round = (n: number) => Math.round(n * 1e6) / 1e6;
@@ -29,93 +28,49 @@ export function billTotal(bills: LegBill[], quote: Quote): { usd: number; rated:
 }
 
 /**
- * The cost ledger (plan 03 P4; `06` r2 §11, RSV-1 … RSV-17; founder decision D11): one reservation lifecycle for
- * every origination — an outbound call's customer and an external transfer's party alike (RSV-13). SQL 0043 is
- * normative for the rows.
- *
- *  - **Held in the decision (RSV-1).** The engine mints `leg-concurrency` (one leg) and `spend` (the bounded maximum,
- *    RSV-5, `lib/outbound/billing.ts`) for the subject — the outbound attempt in its dial decision, the external leg
- *    in its transfer decision — after taking EVERY applicable scope row, in canonical order, under lock (RSV-4). A
- *    scope over its cap refuses the decision, and nothing is written.
- *  - **Converted with `submitted` (RSV-6).** The executor's fence (`prepareSubmission`) checks every reservation the
- *    command declares is `held` or `committed` (RSV-3: otherwise `quota_exhausted`, nothing sent), takes a `cps-token`
- *    for the profile's window (full: not sent this tick), and marks the held rows `committed` in the transaction that
- *    marks the command `submitted`. A fresh submission finds them committed and converts nothing (RSV-7).
- *  - **Released only on proof (RSV-8).** The command failed or was cancelled with no submission other than
- *    `never-executed` (a fence refusal, a provider's 4xx, an origination cancelled before it was sent), or an
- *    outbound attempt that ended never-executed before any customer was committed. Anything weaker — a timeout, a
- *    5xx, `uncertain`, `unresolved`, time — keeps it committed (RSV-10), and the cap report shows it as
- *    unsettled-unknown (RSV-17).
- *  - **Settled by evidence.** `leg-concurrency` when the leg is ended (the provider's end, our convergent termination,
- *    or a read that found it over — `legs.state = 'ended'`); `spend` from the provider's bill (`settleReservations`,
- *    beside the tick), or at its maximum when no bill can be read a day later (RSV-15: we assume we paid); a
- *    `cps-token` at its window's end (RSV-12 — never returned, even when the dispatch it paid for was lost).
- *  - **Expiry alerts, never frees (RSV-11).** A reservation still open twice its purpose's maximum after it was held
- *    raises `alert.raised{kind: reservation_expired}` once, and stays as it is.
- *
- * Isolating an agent releases none of these (RSV-9): nothing here reads an agent's state.
+ * Scope rows are taken under lock in canonical order. A reservation is converted in the transaction that marks the
+ * command `submitted`, and released only on proof that nothing executed: a timeout, a 5xx or the passage of time
+ * keeps it committed. Expiry alerts, never frees.
  */
 
-export type ReservationClass = "leg-concurrency" | "spend" | "cps-token";
-export type SubjectClass = "outbound-customer" | "external-transfer";
+type ReservationClass = "leg-concurrency" | "spend" | "cps-token";
+type SubjectClass = "outbound-customer" | "external-transfer";
 
-/**
- * A client's call budget per UTC day. Review F4 I2: a client's own limit in Settings → Calling (`lib/outbound/limits.ts`),
- * USD 50 by default (confirmed D11 set USD 25). A new client row starts at it; a save writes it.
- */
+/** What a new client row starts at. A save in Settings → Calling writes the row. */
 export const CLIENT_DAILY_BUDGET_USD = DEFAULT_OUTBOUND_LIMITS.budgetUsdPerDay;
 /**
- * The provider account's daily `spend` cap a new account row starts at — what every client and outside transfer on this
- * install may spend together in a UTC day. Robust sweep (0081): an admin's setting in Settings → Calling
- * (`setProviderCap`; the cap stays the ledger's row, RSV-2). It was a fixed USD 25 — the Telnyx profile's own limit —
- * applied to every driver, below a client's default budget of USD 50, so the account refused before any client's budget
- * could. Driver-aware now (`providerDailyLimitUsd`):
- *  - Twilio: USD 100, twice a client's default budget — on a one-client install the client's own budget binds first, and
- *    the account still bounds what every client together can spend until an admin decides otherwise;
- *  - Telnyx: the outbound profile's own daily limit (the install's bounds, `readProfileBounds`: USD 25 unless Settings →
- *    Calling says otherwise), because Telnyx stops new calls there whatever Cape's cap says: a higher cap here alone
- *    would only move the refusal from Cape (said in words) to Telnyx (a failed call). Raising it means raising the
- *    profile's limit too (Settings → Calling, then Settings → Provider's repair).
- * Nothing is spent by it alone — outbound calling stays off until `CAPE_OUTBOUND=on`.
+ * Twice a client's default budget, so on a one-client install the client's own binds first. On Telnyx it is the
+ * outbound profile's own daily limit instead: Telnyx stops new calls there whatever Cape's cap says.
  */
-export const PROVIDER_DAILY_LIMIT_USD = 100;
+const PROVIDER_DAILY_LIMIT_USD = 100;
 export const providerDailyLimitUsd = (driver: string, profile: OutboundProfileBounds): number => driver === "telnyx" ? profile.dailySpendLimitUsd : PROVIDER_DAILY_LIMIT_USD;
-/** What an admin may set the provider account's daily cap to (Settings → Calling). */
 export const PROVIDER_CAP_RANGE = { min: 1, max: 100_000 } as const;
-/** External and outbound legs of one client, together (`external-transfer.ts`' bound, plan 03 §3 layer a): the floor of
- * `originationsCap`. Review F4 I2: a new client row starts at `clientCaps`'s (none while live calls follow the agents signed in). */
-export const CLIENT_CONCURRENT_LEGS = ORIGINATION_FLOOR;
+/** The floor of `originationsCap`. */
+const CLIENT_CONCURRENT_LEGS = ORIGINATION_FLOOR;
 /**
- * The live legs a provider profile carries, a fact about the provider (0081). Telnyx: the outbound profile Cape sets up
- * carries the install's `concurrent_call_limit` (`readProfileBounds`: 3 unless Settings → Calling says otherwise; Telnyx
- * itself enforces it). Saving a new one there writes this scope's row too (`setProfileBounds`), and Settings → Provider's
- * repair puts it on the profile. Twilio: there is no outbound profile and no
- * concurrent-call limit on the account, so the profile scope is tracked, not capped — a client's live-call limit (Settings →
- * Calling) is what binds.
+ * Telnyx enforces the outbound profile's `concurrent_call_limit` itself. Twilio has no such limit, so the profile
+ * scope is tracked, not capped.
  */
-export const profileConcurrentLegs = (driver: string, profile: OutboundProfileBounds): number | null => driver === "telnyx" ? profile.concurrentCalls : null;
+const profileConcurrentLegs = (driver: string, profile: OutboundProfileBounds): number | null => driver === "telnyx" ? profile.concurrentCalls : null;
 /**
- * Originations per second per profile. A constant on purpose: Telnyx states no per-profile CPS for TeXML, and a Twilio
- * account's outbound CPS is 1 unless Twilio raises it. A full window is never a failure — the call goes out on the next
- * tick, under a second later — and one a second is 60 calls a minute, more than any team's agents start.
+ * Telnyx states no per-profile limit for TeXML, and a Twilio account's outbound CPS is 1 unless Twilio raises it. A
+ * full window is never a failure: the call goes out on the next tick.
  */
-export const PROFILE_CPS = 1;
+const PROFILE_CPS = 1;
 /** The fence's refusal when the profile's CPS window is full: not sent this tick, sent on the next (not a failure). */
 export const CPS_WAIT = "cps_window_full";
 /** A spend reservation is settled from the bill once its legs have been over this long (records post minutes late). */
-export const BILL_LAG_SECONDS = 5 * 60;
-/** No bill a day after the legs ended: settled at its maximum (RSV-15, "we assume we paid"). */
-export const BILL_GIVE_UP_SECONDS = 24 * 3600;
+const BILL_LAG_SECONDS = 5 * 60;
+/** No bill a day after the legs ended: settled at its maximum, as if we paid. */
+const BILL_GIVE_UP_SECONDS = 24 * 3600;
 
 const RANK: Record<string, number> = { tenant: 0, client: 1, campaign: 2, account: 3, profile: 4 };
 const rankOf = (key: string) => RANK[key.split(":")[0]] ?? 9;
-/** RSV-4's canonical order: tenant < client < campaign < provider account < profile, then the key. */
-export const canonicalScopes = (keys: string[]) => [...new Set(keys)].sort((a, b) => rankOf(a) - rankOf(b) || (a < b ? -1 : a > b ? 1 : 0));
+/** The canonical lock order. */
+const canonicalScopes = (keys: string[]) => [...new Set(keys)].sort((a, b) => rankOf(a) - rankOf(b) || (a < b ? -1 : a > b ? 1 : 0));
 
-/** A text[] literal (drizzle expands a bare JS array into a parenthesised list). */
 const textArray = (items: string[]) => sql`ARRAY[${sql.join(items.map(i => sql`${i}`), sql`, `)}]::text[]`;
 const safe = (s: string) => s.replace(/[^A-Za-z0-9_:+.-]/g, "_").slice(0, 120);
-/** The provider account and the profile (trunk) this instance originates on. One instance, one account, one profile. */
 export function providerScopes(): { account: string; profile: string } {
   const driver = driverConfig().id;
   const account = driver === "telnyx" ? providerTelnyx().accountSid : env().TWILIO_ACCOUNT_SID ?? null;
@@ -123,8 +78,7 @@ export function providerScopes(): { account: string; profile: string } {
   return { account: `account:${id}`, profile: `profile:${id}:outbound` };
 }
 
-/** Every applicable scope of a class (RSV-4), for a subject of this tenant and client. */
-export function scopeKeys(cls: ReservationClass, s: { tenantId: string; clientId: string; campaignId?: string | null }): string[] {
+function scopeKeys(cls: ReservationClass, s: { tenantId: string; clientId: string; campaignId?: string | null }): string[] {
   const p = providerScopes();
   const own = [`tenant:${safe(s.tenantId)}`, `client:${safe(s.clientId)}`, ...(s.campaignId ? [`campaign:${safe(s.campaignId)}`] : [])];
   if (cls === "cps-token") return canonicalScopes([p.account, p.profile]);
@@ -132,25 +86,20 @@ export function scopeKeys(cls: ReservationClass, s: { tenantId: string; clientId
   return canonicalScopes([...own, p.account, p.profile]);
 }
 
-/** A new scope row's cap (null: tracked, not capped). Caps then live in `reservation_scopes` (RSV-2). `profile`: the install's
- * Telnyx outbound profile bounds (`readProfileBounds`). */
-export function defaultCap(cls: ReservationClass, key: string, profile: OutboundProfileBounds): number | null {
+/** Null: tracked, not capped. */
+function defaultCap(cls: ReservationClass, key: string, profile: OutboundProfileBounds): number | null {
   const kind = key.split(":")[0];
-  // A profile's key names its driver (`providerScopes`: `profile:<driver>:<account>:outbound`).
   if (cls === "leg-concurrency") return kind === "client" ? CLIENT_CONCURRENT_LEGS : kind === "profile" ? profileConcurrentLegs(key.split(":")[1], profile) : null;
-  // An account's key names its driver too (`account:<driver>:<account>`).
   if (cls === "spend") return kind === "client" ? CLIENT_DAILY_BUDGET_USD : kind === "account" ? providerDailyLimitUsd(key.split(":")[1], profile) : null;
   return kind === "profile" ? PROFILE_CPS : null;
 }
 
-/** The current window a class counts in: the UTC day (spend), the second (cps-token); none for live legs. */
 const windowSql = (cls: ReservationClass) => cls === "spend" ? sql`date_trunc('day', clock_timestamp() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'`
   : cls === "cps-token" ? sql`date_trunc('second', clock_timestamp())` : sql`NULL::timestamptz`;
-/** The leg a leg-concurrency reservation occupies. */
 const occupiedLegSql = (r: unknown) => sql`(CASE WHEN ${r}.subject_class = 'external-transfer' THEN ${r}.subject_ref
   ELSE (SELECT a.leg_id FROM outbound_attempts a WHERE a.id = ${r}.subject_ref) END)`;
 
-/** RSV-10's proof for a leg slot: its leg is over. Counted free at once; the settle pass records it settled. */
+/** Counted free at once; the settle pass records it settled. */
 const legEndedSql = (r: unknown) => sql`EXISTS (SELECT 1 FROM legs l WHERE l.id = ${occupiedLegSql(r)} AND l.state = 'ended')`;
 /** What a reservation counts for, in its scope and window: a leg or a token each, spend its amount (or, settled, what was billed). */
 const usedSql = (cls: ReservationClass, key: string) => cls === "spend"
@@ -163,11 +112,8 @@ const usedSql = (cls: ReservationClass, key: string) => cls === "spend"
 
 export interface Refusal { class: ReservationClass; scopeKey: string; cap: number; used: number; amount: number }
 
-/**
- * Take (insert if new, then lock in canonical order) every scope row of these classes, and say the first one the
- * amounts do not fit — or null. Locks are held to the end of the caller's transaction.
- */
-async function lockAndCheck(tx: Tx, wants: { cls: ReservationClass; keys: string[]; amount: number }[],
+/** Locks are held to the end of the caller's transaction. */
+async function lockAndCheck(tx: Tx, wants: { cls: ReservationClass; keys: string[]; amount: number; uncapped?: boolean }[],
   caps: Map<string, number | null> = new Map()): Promise<Refusal | null> {
   const k = (cls: ReservationClass, key: string) => `${cls}|${key}`;
   const profile = await readProfileBounds(tx);
@@ -180,7 +126,7 @@ async function lockAndCheck(tx: Tx, wants: { cls: ReservationClass; keys: string
   for (const key of order) for (const w of wants) {
     if (!w.keys.includes(key)) continue;
     const scope = locked.find(l => l.class === w.cls && l.scope_key === key);
-    if (!scope || scope.cap === null) continue;
+    if (!scope || scope.cap === null || w.uncapped) continue;
     const [{ used }] = await tx.execute<{ used: number }>(sql`SELECT ${usedSql(w.cls, key)} AS used`);
     if (Number(used) + w.amount > Number(scope.cap) + 1e-9) return { class: w.cls, scopeKey: key, cap: Number(scope.cap), used: Number(used), amount: w.amount };
   }
@@ -189,27 +135,34 @@ async function lockAndCheck(tx: Tx, wants: { cls: ReservationClass; keys: string
 
 async function logEvents(tx: Tx, type: "held" | "committed" | "settled" | "released" | "expired",
   rows: { id: string; class: string; scope_keys: string[]; amount: string | number; command_id: string | null }[], detail: (r: { id: string }) => Record<string, unknown> = () => ({})) {
-  for (const r of rows) await tx.execute(sql`INSERT INTO reservation_events (reservation_id, type, class, scope_keys, amount, command_id, detail)
+  // In class order: UPDATE ... RETURNING promises none, and Postgres 19 varies it where 17 did not.
+  const ordered = [...rows].sort((a, b) => (a.class < b.class ? -1 : a.class > b.class ? 1 : 0));
+  for (const r of ordered) await tx.execute(sql`INSERT INTO reservation_events (reservation_id, type, class, scope_keys, amount, command_id, detail)
     VALUES (${r.id}, ${type}, ${r.class}, ${textArray(r.scope_keys)}, ${r.amount}, ${r.command_id}, ${JSON.stringify(detail(r))}::jsonb)`);
 }
 
 export interface Subject { subjectClass: SubjectClass; subjectRef: string; tenantId: string; clientId: string; interactionId: string;
   attemptId: string | null; campaignId?: string | null; spend: Quote;
-  /** The purpose's maximum duration in seconds: RSV-11's lease is twice it. */
+  /** The lease is twice it. */
   maxSeconds: number }
 
-/** Whether this subject's leg and spend would fit now (the decision's own check, before it commits to anything). */
+/**
+ * Off, no spend cap is compared, but the rows are still taken and the spend still held and settled, so turning it
+ * back on counts the whole day.
+ */
+export async function dailyBudgetOn(q: DbOrTx, tenantId: string): Promise<boolean> {
+  const [row] = await q.execute<{ enabled: boolean }>(sql`SELECT daily_budget_enabled AS enabled FROM outbound_settings WHERE tenant_id = ${tenantId}`);
+  return row ? row.enabled : true;
+}
+
 export async function headroom(tx: Tx, s: Omit<Subject, "subjectRef" | "interactionId" | "attemptId" | "maxSeconds">): Promise<Refusal | null> {
   return lockAndCheck(tx, [{ cls: "leg-concurrency", keys: scopeKeys("leg-concurrency", s), amount: 1 },
-    { cls: "spend", keys: scopeKeys("spend", s), amount: s.spend.usd }], await clientCaps(tx, s));
+    { cls: "spend", keys: scopeKeys("spend", s), amount: s.spend.usd, uncapped: !(await dailyBudgetOn(tx, s.tenantId)) }], await clientCaps(tx, s));
 }
 
 /**
- * Review F4 I2: the client scope's caps from its limits (RSV-2: the cap stays the ledger's row — this is what a new row
- * starts at, and what Settings → Calling writes when the limits change). Its day's budget; and its legs, outbound and outside
- * transfers together — one more than an explicit live-call limit, or (live calls up to the agents signed in) tracked, not
- * capped here: the admission's rule 10 and an outside transfer's bound count them against the agents signed in at that
- * moment, which no stored number can, and the provider profile's own cap still binds.
+ * "Up to the agents signed in" is tracked and not capped here: the admission counts it at that moment, which no
+ * stored number can.
  */
 export async function clientCaps(tx: DbOrTx, s: { tenantId: string; clientId: string }): Promise<Map<string, number | null>> {
   const limits = await readLimits(tx, s.clientId);
@@ -217,10 +170,6 @@ export async function clientCaps(tx: DbOrTx, s: { tenantId: string; clientId: st
   return new Map([[`leg-concurrency|${client}`, limits.liveCalls === null ? null : originationsCap(limits.liveCalls)], [`spend|${client}`, limits.budgetUsdPerDay]]);
 }
 
-/**
- * RSV-1: hold this subject's `leg-concurrency` and `spend`, in the caller's decision — or refuse, writing nothing.
- * Returns the refs its command will declare (RSV-3).
- */
 export async function holdReservations(tx: Tx, s: Subject): Promise<{ refs: ReservationRef[] } | { refused: Refusal }> {
   const refused = await headroom(tx, s);
   if (refused) return { refused };
@@ -238,7 +187,6 @@ export async function holdReservations(tx: Tx, s: Subject): Promise<{ refs: Rese
   return { refs };
 }
 
-/** The held reservations of a subject not yet bound to a command, as the refs that command declares (RSV-3). */
 export async function heldRefs(tx: Tx, subjectRef: string): Promise<ReservationRef[]> {
   const rows = await tx.execute<{ id: string; class: string; scope_keys: string[]; amount: number }>(sql`SELECT id, class, scope_keys, amount::float8 AS amount
     FROM reservations WHERE subject_ref = ${subjectRef} AND class <> 'cps-token' AND state = 'held' AND command_id IS NULL ORDER BY class`);
@@ -251,13 +199,11 @@ export async function attachCommand(tx: Tx, subjectRef: string, commandId: strin
 }
 
 /**
- * The executor's fence (`prepareSubmission`), inside the transaction that marks the command `submitted`: RSV-3's
- * check, RSV-12's token, and RSV-6's conversion. Throws `quota_exhausted:<class>:<scope>` (nothing is sent; the
- * command fails with it) or `CPS_WAIT` (nothing is sent this tick).
+ * Throws `quota_exhausted:<class>:<scope>` (nothing is sent; the command fails with it) or `CPS_WAIT` (nothing is
+ * sent this tick).
  */
 export async function convertAtSubmission(tx: Tx, command: { id: string; tenantId: string; clientId: string | null; interactionId: string | null;
   attemptId: string | null; reservationRefs: ReservationRef[] }): Promise<void> {
-  // RSV-13: every origination declares its leg and its spend; one that declares neither is not sent.
   for (const cls of ["leg-concurrency", "spend"] as const)
     if (!command.reservationRefs.some(r => r.class === cls)) throw new Error(`quota_exhausted:${cls}:undeclared`);
   const ids = command.reservationRefs.map(r => r.reservationId);
@@ -268,7 +214,7 @@ export async function convertAtSubmission(tx: Tx, command: { id: string; tenantI
     if (!row || row.class !== ref.class || row.command_id !== command.id || (row.state !== "held" && row.state !== "committed"))
       throw new Error(`quota_exhausted:${ref.class}:${row?.scope_keys.join(",") ?? ref.scopeKey}`.slice(0, 200));
   }
-  // RSV-12: a rate token for this second, on the profile; a full window waits for the next tick.
+  // A rate token for this second, on the profile; a full window waits for the next tick.
   const s = { tenantId: command.tenantId, clientId: command.clientId ?? "" };
   const keys = scopeKeys("cps-token", s);
   if (await lockAndCheck(tx, [{ cls: "cps-token", keys, amount: 1 }])) throw new Error(CPS_WAIT);
@@ -280,14 +226,12 @@ export async function convertAtSubmission(tx: Tx, command: { id: string; tenantI
       ${first.attempt_id}, ${command.id}, ${textArray(keys)}, 1, ${windowSql("cps-token")}, 'committed', clock_timestamp())
     RETURNING id, class, scope_keys, amount::text, command_id`);
   await logEvents(tx, "committed", [token]);
-  // RSV-6 / RSV-7: held → committed with the `submitted` mark; already committed converts nothing.
   const converted = await tx.execute<{ id: string; class: string; scope_keys: string[]; amount: string; command_id: string }>(sql`UPDATE reservations
     SET state = 'committed', committed_at = clock_timestamp() WHERE id IN (${sql.join(ids.map(id => sql`${id}`), sql`, `)}) AND state = 'held'
     RETURNING id, class, scope_keys, amount::text, command_id`);
   await logEvents(tx, "committed", converted);
 }
 
-/** RSV-8's proof, for a reservation `r`. */
 const provenNeverExecutedSql = sql`(
   -- An outbound attempt that ended never-executed before any customer was committed: nothing was ever sent.
   (r.command_id IS NULL AND EXISTS (SELECT 1 FROM outbound_attempts a WHERE a.id = r.attempt_id AND a.placement = 'never-executed' AND a.ended_at IS NOT NULL))
@@ -295,10 +239,7 @@ const provenNeverExecutedSql = sql`(
   OR EXISTS (SELECT 1 FROM commands c WHERE c.id = r.command_id AND c.state IN ('failed', 'cancelled')
     AND NOT EXISTS (SELECT 1 FROM command_submissions s WHERE s.command_id = c.id AND s.knowledge_state <> 'never-executed')))`;
 
-/**
- * RSV-8: release what is provably never executed — by command, by subject, or (`all`) every open reservation whose
- * proof is now on record (the settle pass's sweep). Never anything weaker.
- */
+/** Release what is provably never executed. Never anything weaker. */
 export async function releaseByProof(tx: Tx, which: { commandId: string } | { subjectRef: string } | { all: true }, reason: string): Promise<number> {
   const filter = "commandId" in which ? sql`r.command_id = ${which.commandId}` : "subjectRef" in which ? sql`r.subject_ref = ${which.subjectRef}` : sql`TRUE`;
   const rows = await tx.execute<{ id: string; class: string; scope_keys: string[]; amount: string; command_id: string | null }>(sql`UPDATE reservations r
@@ -309,20 +250,15 @@ export async function releaseByProof(tx: Tx, which: { commandId: string } | { su
   return rows.length;
 }
 
-// ---------------------------------------------------------------- settling, beside the tick
-
-/** The legs a spend reservation pays for: the external leg; an outbound call's customer leg and its agent legs. */
 const coveredLegsSql = (r: unknown) => sql`(SELECT array_agg(l.id) FROM legs l WHERE (l.id = ${r}.subject_ref AND ${r}.subject_class = 'external-transfer')
   OR (${r}.subject_class = 'outbound-customer' AND l.interaction_id = ${r}.interaction_id AND (l.role = 'agent' OR l.attempt_id = ${r}.subject_ref)))`;
 export interface SettleReads {
-  /** One leg's bill, by its provider call id (Telnyx: its detail records; Twilio: the Call's price, `twilioLegBill`). */
   bill?: (callControlId: string) => Promise<LegBill>;
 }
 export interface SettleReport { released: number; legsSettled: number; tokensSettled: number; billed: number; atMaximum: number; expired: number; rates: number;
-  /** Review I1: settled at the declared rate × billed minutes (a price still to come), and settled again from a price that came. */
+  /** Settled at the declared rate × billed minutes (a price still to come), and settled again from a price that came. */
   rated: number; trueUps: number }
 
-/** One pass (`lib/engine/main.ts`, every 30 s): proofs, ended legs, spent tokens, bills, expiries. */
 export async function settleReservations(owner: EngineLease, reads: SettleReads, opts: { stopped?: () => boolean; bills?: number } = {}): Promise<SettleReport> {
   const report: SettleReport = { released: 0, legsSettled: 0, tokensSettled: 0, billed: 0, atMaximum: 0, expired: 0, rates: 0, rated: 0, trueUps: 0 };
   // Any proof that arrived without a release beside it (a deadline cancelled a command, a crash between the two).
@@ -332,7 +268,7 @@ export async function settleReservations(owner: EngineLease, reads: SettleReads,
     EXISTS (SELECT 1 FROM reservations r WHERE r.class = 'leg-concurrency' AND r.state = 'committed' AND ${legEndedSql(sql`r`)}) AS legs,
     EXISTS (SELECT 1 FROM reservations WHERE class = 'cps-token' AND state = 'committed' AND window_start < date_trunc('second', clock_timestamp())) AS tokens`);
   if (todo.release) report.released = await decide(owner, d => releaseByProof(d.tx, { all: true }, "never-executed"));
-  // RSV-10: a leg slot settles only on the leg's end.
+  // A leg slot settles only on the leg's end.
   if (todo.legs) report.legsSettled = await decide(owner, async d => {
     const rows = await d.tx.execute<{ id: string; class: string; scope_keys: string[]; amount: string; command_id: string | null }>(sql`UPDATE reservations r
       SET state = 'settled', settled_at = clock_timestamp(), settle_source = 'leg-ended'
@@ -349,9 +285,9 @@ export async function settleReservations(owner: EngineLease, reads: SettleReads,
     await logEvents(d.tx, "settled", rows, () => ({ source: "window" }));
     return rows.length;
   });
-  // Spend, from the bill: committed, its command not left unknown (RSV-10), and the call over a while ago — the external
-  // leg ended; for an outbound call its customer leg ended and the call closed (on Telnyx the room's end is often the
-  // only end an agent's leg ever reports).
+  // Spend, from the bill: committed, its command not left unknown, and the call over a while ago: the external leg
+  // ended; for an outbound call its customer leg ended and the call closed (on Telnyx the room's end is often the only
+  // end an agent's leg ever reports).
   const due = await db.execute<{ id: string; legs: string[] | null; ended_seconds: number | null; quote: Quote }>(sql`SELECT r.id, ${coveredLegsSql(sql`r`)} AS legs,
       EXTRACT(EPOCH FROM clock_timestamp() - GREATEST(l.ended_at, i.closed_at, r.committed_at))::float8 AS ended_seconds, r.quote
     FROM reservations r JOIN commands c ON c.id = r.command_id JOIN interactions i ON i.id = r.interaction_id
@@ -362,7 +298,6 @@ export async function settleReservations(owner: EngineLease, reads: SettleReads,
       -- A bill not there yet is asked for again ten minutes later, so it never holds the batch up.
       AND (r.bill IS NULL OR (r.bill->>'lastTry')::timestamptz < clock_timestamp() - interval '10 minutes')
     ORDER BY r.committed_at LIMIT ${opts.bills ?? 3}`);
-  /** Every covered leg's bill, stopping at the first that cannot be read. */
   const readBills = async (legIds: string[] | null) => {
     const bindings = legIds?.length ? await db.execute<{ our_id: string; provider_id: string }>(sql`SELECT our_id, provider_id FROM adapter_bindings
       WHERE our_kind = 'leg' AND our_id IN (${sql.join(legIds.map(l => sql`${l}`), sql`, `)})`) : [];
@@ -381,8 +316,8 @@ export async function settleReservations(owner: EngineLease, reads: SettleReads,
       const { bills, readable } = await readBills(row.legs);
       const records = bills.reduce((n, b) => n + b.records.length, 0);
       const giveUp = Number(row.ended_seconds) >= BILL_GIVE_UP_SECONDS;
-      // Review I1: a Twilio price not posted yet settles now at the declared rate × the minutes billed (and is asked for
-      // again below), rather than holding the call's whole maximum against the day until a day later.
+      // A Twilio price not posted yet settles now at the declared rate × the minutes billed (and is asked for again below),
+      // rather than holding the call's whole maximum against the day until a day later.
       if (readable && bills.length && bills.some(b => b.pricePending)) {
         const t = billTotal(bills, row.quote);
         await decide(owner, async d => {
@@ -412,7 +347,6 @@ export async function settleReservations(owner: EngineLease, reads: SettleReads,
         await logEvents(d.tx, "settled", rows, () => ({ source: billed ? "billed" : "maximum", amount: total }));
         if (!rows.length) return;
         if (billed) report.billed++; else report.atMaximum++;
-        // What a bill says a destination costs is kept (`learnTerminationRate`: a declared rate is a floor).
         const rate = bills.map(terminationRateOf).find(Boolean);
         if (rate && row.quote?.country) {
           await learnTerminationRate(d.tx, { country: row.quote.country, kind: row.quote.kind ?? "unknown", origin: row.quote.origin ?? "*" }, rate, `from the bill of ${row.id}`);
@@ -421,8 +355,8 @@ export async function settleReservations(owner: EngineLease, reads: SettleReads,
       });
     });
   }
-  // Review I1: a reservation settled `rated` while its price was still to come is settled again from the bill once the
-  // price is posted — asked for every ten minutes, for a day; after that the rated amount stands.
+  // A reservation settled `rated` while its price was still to come is settled again from the bill once the price is
+  // posted: asked for every ten minutes, for a day; after that the rated amount stands.
   const pending = await db.execute<{ id: string; legs: string[] | null; quote: Quote; settled_amount: string }>(sql`SELECT r.id, ${coveredLegsSql(sql`r`)} AS legs,
       r.quote, r.settled_amount::text FROM reservations r
     WHERE r.class = 'spend' AND r.state = 'settled' AND r.settle_source = 'rated' AND (r.bill->>'pricePending')::boolean
@@ -451,7 +385,7 @@ export async function settleReservations(owner: EngineLease, reads: SettleReads,
       });
     });
   }
-  // RSV-11: an expiry is a statement about our patience — said once, as an alert, and nothing is freed.
+  // An expiry is a statement about our patience: said once, as an alert, and nothing is freed.
   const expired = await db.execute<{ id: string }>(sql`SELECT id FROM reservations WHERE state IN ('held', 'committed') AND expired_at IS NULL
     AND expires_at < clock_timestamp() ORDER BY expires_at LIMIT 20`);
   for (const { id } of expired) await tickItem(owner, "reservations:expired", id, () => decide(owner, async d => {
@@ -468,12 +402,7 @@ export async function settleReservations(owner: EngineLease, reads: SettleReads,
   return report;
 }
 
-/**
- * A termination rate a bill showed, kept in `call_rates` for its destination and origin. Orchestrator ruling ():
- * a declared (published) rate is a FLOOR — a bill may raise a row, never lower it, so a budget errs toward
- * stopping. The dearest rate seen stays; a row raised past its declared rate becomes `billed` and says what it raised.
- * (0046's own comment still says "replaces": that was the first ruling, superseded the same day.)
- */
+/** A declared rate is a FLOOR: a bill may raise a row, never lower it, so a budget errs toward stopping. */
 export async function learnTerminationRate(tx: Tx, at: { country: string; kind: string; origin: string }, rate: { usdPerMin: number; incrementSeconds: number },
   note: string): Promise<void> {
   await tx.execute(sql`INSERT INTO call_rates (driver, country, number_kind, origin, component, usd_per_min, increment_seconds, source, samples, observed_at, note)
@@ -487,17 +416,9 @@ export async function learnTerminationRate(tx: Tx, at: { country: string; kind: 
       observed_at = clock_timestamp(), updated_at = clock_timestamp()`);
 }
 
-// ---------------------------------------------------------------- the cap report (RSV-17)
-
 export interface ScopeUse { class: ReservationClass; scopeKey: string; cap: number | null; held: number; committed: number; unsettledUnknown: number; settled: number;
-  /** spend: the UTC day these figures are for. */
   windowStart: string | null }
 
-/**
- * Per scope: its cap, and what is held, committed, unsettled-unknown (committed under a command whose outcome we
- * could not prove — RSV-10) and settled. Spend is today's (UTC); legs are the ones live now, plus those settled
- * today. Scopes of this tenant, its clients, and the provider account and profile it shares.
- */
 export async function capReport(q: DbOrTx, tenantId: string): Promise<ScopeUse[]> {
   const p = providerScopes();
   const clients = await q.execute<{ id: string }>(sql`SELECT id FROM clients WHERE tenant_id = ${tenantId}`);
@@ -509,7 +430,7 @@ export async function capReport(q: DbOrTx, tenantId: string): Promise<ScopeUse[]
     const [scope] = await q.execute<{ cap: number | null }>(sql`SELECT cap::float8 AS cap FROM reservation_scopes WHERE class = ${cls} AND scope_key = ${key}`);
     const cap = scope ? (scope.cap === null ? null : Number(scope.cap)) : defaultCap(cls, key, profile);
     const value = cls === "spend" ? sql`CASE WHEN r.state = 'settled' THEN r.settled_amount ELSE r.amount END` : sql`1`;
-    // A leg slot whose leg is over is free now (RSV-10's proof is on record), even before the settle pass marks it.
+    // A leg slot whose leg is over is free now, even before the settle pass marks it.
     const state = cls === "spend" ? sql`r.state` : sql`(CASE WHEN r.state = 'committed' AND ${legEndedSql(sql`r`)} THEN 'settled' ELSE r.state END)`;
     const today = cls === "spend" ? sql`r.window_start = ${windowSql("spend")}` : sql`(r.state <> 'settled' OR r.settled_at >= ${windowSql("spend")})`;
     const [row] = await q.execute<{ held: number; committed: number; unknown: number; settled: number; day: Date }>(sql`SELECT

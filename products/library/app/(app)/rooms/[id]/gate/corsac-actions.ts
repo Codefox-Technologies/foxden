@@ -8,15 +8,12 @@ import { connection, CorsacError } from "@/lib/integrations/corsac/client";
 import { sendNewDocuments } from "@/lib/integrations/corsac/documents";
 import { sharedTemplates, templateDetail, type TemplateDetail, type TemplateSummary } from "@/lib/integrations/corsac/templates";
 
-/**
- * The Gate tab's Corsac actions: the templates the organisation shares, read from Corsac
- * for a signing step's form (so the tab itself never waits on Corsac), and the owner's "send a new document".
- */
+/** The templates are asked for by the signing step's form, so the tab itself never waits on Corsac. */
 
 export type Answer<T> = { ok: true; value: T } | { ok: false; error: string; notConnected?: boolean };
 
-const NOT_CONNECTED = { ok: false as const, error: "Corsac is not connected on this Vulpes.", notConnected: true };
-const UNREACHABLE = "Corsac did not answer just now. Try again in a moment.";
+const NOT_CONNECTED = { ok: false as const, error: "Signatures is not connected here.", notConnected: true };
+const UNREACHABLE = "Signatures did not answer just now. Try again in a moment.";
 
 export async function corsacTemplatesAction(): Promise<Answer<TemplateSummary[]>> {
   await requireActionUser();
@@ -36,7 +33,7 @@ export async function corsacTemplateAction(id: string): Promise<Answer<TemplateD
   try {
     return { ok: true, value: await templateDetail(conn, id) };
   } catch (err) {
-    return { ok: false, error: err instanceof CorsacError && err.status === 404 ? "Corsac does not show that template to Vulpes any more: share it with the whole organisation there." : UNREACHABLE };
+    return { ok: false, error: err instanceof CorsacError && err.status === 404 ? "That template is no longer shown here: share it with the whole organisation in Signatures." : UNREACHABLE };
   }
 }
 
@@ -45,7 +42,7 @@ export async function sendNewDocumentAction(roomId: string, stepId: string): Pro
     const user = await requireActionUser();
     const n = await sendNewDocuments(getDb(), viewerOf(user), stepId);
     revalidatePath(`/rooms/${roomId}`, "layout");
-    return { ok: true, notice: n === 1 ? "A new document is on its way through Corsac." : `${n} new documents are on their way through Corsac.` };
+    return { ok: true, notice: n === 1 ? "A new document is on its way to be signed." : `${n} new documents are on their way to be signed.` };
   } catch (err) {
     return actionError(err, "Could not send a new document.");
   }

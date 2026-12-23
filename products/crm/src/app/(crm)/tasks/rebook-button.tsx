@@ -10,19 +10,9 @@ import { cx } from "@/components/ui";
 import { buttonClass } from "@brand/react/controls";
 
 /**
- * The prepared message, one click, sent by a person.
- *
- * Fennec has no Gmail draft-creation path, and the one time unsent drafts and
- * Fennec met it took a guard and a retraction script to clean up — so
- * this is a Fennec template through the normal outbox, not a draft in somebody's
- * mailbox. Queueing IS sending; there is no approval step behind it, which is
- * exactly why it is a button a human presses rather than something the sweep
- * does for them.
- *
- * The action's refusals are shown rather than swallowed: `queueTemplateEmail`
- * returns null for a contact with no address, an unsubscribed one, or a missing
- * template, and a button that reports success in any of those cases is worse
- * than one that does nothing.
+ * Queueing IS sending: there is no approval step behind it, so a person presses it. The refusals are
+ * shown: `queueTemplateEmail` returns null for a contact with no address, an unsubscribed one, or a
+ * missing template.
  */
 export function SendRebookButton({ taskId, label, button = false }: { taskId: string; label: string; button?: boolean }) {
   const [pending, startTransition] = useTransition();
@@ -51,7 +41,6 @@ export function SendRebookButton({ taskId, label, button = false }: { taskId: st
         disabled={pending}
         onClick={send}
         className={
-          // A full button in the task page's header; the small chip in a list row.
           button
             ? buttonClass()
             : cx(

@@ -136,12 +136,11 @@
   .fx-mark-icon { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; flex: none; }
   .fx-mark-icon > :is(svg, img) { width: 100%; height: 100%; }
   /* The glyph centres on the first line of words, so a wrapped urgency keeps it beside its start. */
-  .fx-urgency, .fx-age { display: inline-flex; align-items: flex-start; gap: 4px; font-size: 12px; font-weight: 500; line-height: 1.35; }
-  :is(.fx-urgency, .fx-age) > .fx-mark-icon { margin-block-start: calc((1lh - 14px) / 2); }
+  .fx-urgency { display: inline-flex; align-items: flex-start; gap: 4px; font-size: 12px; font-weight: 500; line-height: 1.35; }
+  .fx-urgency > .fx-mark-icon { margin-block-start: calc((1lh - 14px) / 2); }
   .fx-urgency { font-weight: 500; }
-  .fx-age { color: var(--fx-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  :is(.fx-urgency, .fx-age)[data-tone="attention"] { color: var(--fx-warn); font-weight: 500; }
-  :is(.fx-urgency, .fx-age)[data-tone="urgent"] { color: var(--fx-danger); font-weight: 500; }
+  .fx-urgency[data-tone="attention"] { color: var(--fx-warn); font-weight: 500; }
+  .fx-urgency[data-tone="urgent"] { color: var(--fx-danger); font-weight: 500; }
   .fx-threshold { display: flex; align-items: center; gap: 6px; color: var(--fx-muted); font-size: 12px; font-weight: 500; line-height: 1.4; }
   .fx-threshold::after { content: ""; flex: 1; min-width: 12px; height: 1px; background: var(--fx-gauge-line, var(--fx-muted)); }
 
@@ -240,7 +239,7 @@
   .fx-person[data-variant="title"] .fx-person-name { font: 600 16px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); }
   .fx-person[data-variant="title"] .fx-person-detail { white-space: normal; }
   .fx-dot-label { display: inline-flex; align-items: center; gap: 6px; font: 400 13px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); color: var(--fx-muted); }
-  :is(.fx-threshold, .fx-urgency, .fx-age) { font-family: var(--fx-font-body, "Source Sans 3", sans-serif); }
+  :is(.fx-threshold, .fx-urgency) { font-family: var(--fx-font-body, "Source Sans 3", sans-serif); }
   .fx-tag .fx-mark-icon { width: 12px; height: 12px; }
   .fx-menu-button:disabled :is(.fx-menu-button-label, .fx-menu-button-value) { color: inherit; }
 
@@ -302,5 +301,4 @@
     .fx-head-toy:hover .fx-head-toy-face, .fx-head-toy:active .fx-head-toy-face { scale: none; }
     .fx-head-toy-bubble { animation: none; }
   }
-
 }

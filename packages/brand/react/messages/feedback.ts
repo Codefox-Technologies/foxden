@@ -29,13 +29,18 @@ export interface FeedbackMessages {
   figureTones: Record<'attention' | 'urgent' | 'past', string>;
   /** MachineLine's attribution when the caller names nobody. */
   machineGenerated: string;
-  /** An Age of a day or more, given whole days. */
-  ageDays: (days: number) => string;
-  /** An Age's accessible name, given its visible text and whether it is urgent or needs attention. */
-  ageLabel: (elapsed: string, tone?: 'urgent' | 'attention') => string;
+  /** FirstThing with nothing left to do, and the line under it. */
+  nothingNeedsYou: string;
+  nothingNeedsYouHint: string;
+  /** FirstThing's way back from the last thing done. */
+  undo: string;
+  /** Opens and folds a long text. */
+  readAll: string;
+  showLess: string;
+  /** The main action was pressed before one of the pictures was chosen. */
+  chooseFirst: string;
 }
 
-/** The English words, exactly as the library wrote them before they moved here. */
 export const FEEDBACK_MESSAGES: FeedbackMessages = {
   dismiss: 'Dismiss',
   inProgress: 'In progress',
@@ -50,6 +55,10 @@ export const FEEDBACK_MESSAGES: FeedbackMessages = {
   statWarning: 'Needs attention',
   figureTones: { attention: 'Needs doing', urgent: 'Needs action now', past: 'Failed' },
   machineGenerated: 'Machine generated',
-  ageDays: days => `${days}d`,
-  ageLabel: (elapsed, tone) => `${elapsed} elapsed${tone === 'urgent' ? ', urgent' : tone === 'attention' ? ', needs attention' : ''}`,
+  nothingNeedsYou: 'Nothing needs you',
+  nothingNeedsYouHint: 'When something does, it shows here first.',
+  undo: 'Undo',
+  readAll: 'Read all of it',
+  showLess: 'Show less',
+  chooseFirst: 'Choose one first.',
 };

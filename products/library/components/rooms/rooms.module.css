@@ -211,20 +211,6 @@ a.rowTitle:hover {
 
 /* ---------- den canon v9 (the fix pass): a room as a record, its lists as one table each ---------- */
 
-/* The record's title with its state chip beside it (4.4: the object's name with its state). */
-.recordTitle {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-}
-
-.recordTitle :global(.fx-chip) {
-  font-family: var(--brand-font-body), sans-serif;
-  letter-spacing: 0;
-  vertical-align: middle;
-}
-
 .quietLink {
   color: inherit;
   text-decoration: none;

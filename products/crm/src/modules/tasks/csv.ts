@@ -21,20 +21,14 @@ import { getSettings } from "@/modules/settings/registry";
 import { completeTask, createTask, type TaskKind } from "./service";
 
 /**
- * Tasks from a CSV (FNC-528): each row is a task, open or done, owned by an
- * active teammate (the importer when the row names nobody), on the
- * opportunity, contact or company it names, or on nothing. A done row is
- * completed through `completeTask`, dated its Done on day, so its timeline
- * entry and the Tasks done figures read the day it was really done.
- *
- * The Tasks export's headings map back in (Title, Contact, Deal, Owner, Due,
- * Status); its SLA column is the system's and is ignored.
+ * The owner must be an active teammate, or the importer when the row names nobody. A done row goes through
+ * `completeTask`, dated its Done on day, so the Tasks done figures read the day it was really done. The
+ * Tasks export's headings map back in; its SLA column is the system's and is ignored.
  */
 
-export const TASK_CSV_FIELDS = ["title", "body", "dueAt", "owner", "kind", "status", "doneOn", ...TARGET_FIELDS, "skip"] as const;
+const TASK_CSV_FIELDS = ["title", "body", "dueAt", "owner", "kind", "status", "doneOn", ...TARGET_FIELDS, "skip"] as const;
 export type TaskCsvField = (typeof TASK_CSV_FIELDS)[number];
 
-/** Guess a column mapping from the headings (en + fr). */
 export function guessTaskMapping(headers: readonly string[]): TaskCsvField[] {
   return headers.map((raw) => {
     const h = raw.trim().toLowerCase();
@@ -70,7 +64,7 @@ interface TaskPlan {
   companyId: string | null;
 }
 
-/** One row checked: what to write, or why not (in the default words). */
+/** What to write, or why not (in the default words). */
 export async function planTaskRow(
   db: DbOrTx,
   people: readonly ImportUser[],
@@ -179,10 +173,7 @@ export function taskColumns(headers: readonly string[], mapping?: Readonly<Recor
   return importColumns(headers, guessTaskMapping(headers), mapping, TASK_CSV_FIELDS, []) as TaskCsvField[];
 }
 
-/**
- * A CSV's text imported as the Import tasks screen imports it (`import_tasks`
- * over MCP): each task made by `actorUserId`, theirs when the row names no owner.
- */
+/** Each task is made by `actorUserId`, and theirs when the row names no owner. */
 export async function importTasksCsv(
   tx: DbOrTx,
   text: string,

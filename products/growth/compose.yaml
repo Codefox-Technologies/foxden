@@ -1,0 +1,43 @@
+# Local development stack: the image built from this folder, its own Postgres, migrate, app, worker and sender.
+#
+# packages/shared and packages/brand are committed SYMLINKS out of this folder, and Docker archives a symlink that
+# escapes its context as it is (dangling in the image). Build from a materialized copy, as the deploy does:
+#   rsync -aL --exclude node_modules --exclude .next ./ <dir>/ && docker compose -f <dir>/compose.yaml up --build
+# For day-to-day work, `pnpm dev` against the `db` service alone is the shorter loop:
+#   docker compose up -d db && DATABASE_URL=postgres://growth:growth@localhost:5432/growth pnpm run db:migrate
+services:
+  app:
+    # SKIP_BUILD_TYPECHECK is passed from the shell when it is set (Dockerfile).
+    build: &build { context: ., args: [SKIP_BUILD_TYPECHECK] }
+    # Container port is always 3000; APP_PORT only moves the host binding.
+    ports: ["127.0.0.1:${APP_PORT:-3000}:3000"]
+    environment: &env
+      DATABASE_URL: postgres://growth:growth@db:5432/growth
+      APP_SECRET: ${APP_SECRET:?set APP_SECRET}
+      BASE_URL: ${BASE_URL:-http://localhost:3000}
+      # The image runs in production mode, so the password first boot opens only with this (`/setup?token=`).
+      GROWTH_SETUP_TOKEN: ${GROWTH_SETUP_TOKEN:-}
+    depends_on: { migrate: { condition: service_completed_successfully } }
+  worker:
+    build: *build
+    command: ["npm", "run", "worker"]
+    environment: *env
+    depends_on: { migrate: { condition: service_completed_successfully } }
+  # The sending worker: the one process that hands campaigns' mail to the mail service, at the instance's pace.
+  sender:
+    build: *build
+    command: ["npm", "run", "sender"]
+    environment: *env
+    depends_on: { migrate: { condition: service_completed_successfully } }
+  migrate:
+    build: *build
+    command: ["npm", "run", "db:migrate"]
+    environment: { DATABASE_URL: "postgres://growth:growth@db:5432/growth" }
+    depends_on: { db: { condition: service_healthy } }
+  db:
+    image: postgres:19-alpine
+    ports: ["127.0.0.1:${DB_PORT:-5432}:5432"]
+    environment: { POSTGRES_USER: growth, POSTGRES_PASSWORD: growth, POSTGRES_DB: growth, PGDATA: /var/lib/postgresql/data }
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U growth"], interval: 2s, retries: 30 }
+    volumes: ["growth-pg:/var/lib/postgresql/data"]
+volumes: { growth-pg: {} }

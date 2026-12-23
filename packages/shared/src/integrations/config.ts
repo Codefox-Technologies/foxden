@@ -1,16 +1,6 @@
 /**
- * One config shape per provider, read from the suite's one set of env keys.
- *
- * Google: `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`. Microsoft: the Entra
- * registration the sign-in already uses, `ENTRA_CLIENT_ID` / `ENTRA_CLIENT_SECRET`
- * (one app registration serves sign-in and the Graph connect; a second one is a
- * second thing to set up and to expire). Both are suite facts
- * (`env/suite.ts`), set once with `foxden suite set`.
- *
- * Products take the old spellings (`AUTH_GOOGLE_ID`, `AUTH_MICROSOFT_ID`) through
- * `env/retired.ts` before they get here, so this reads canonical keys only.
- *
- * No `process.env`: the environment is an argument.
+ * One Entra registration serves sign-in and the Graph connect. Canonical keys only: old spellings go through
+ * `env/retired.ts` first. The environment is an argument, never `process.env`.
  */
 import { GOOGLE_AUTHORIZE_ENDPOINT, GOOGLE_TOKEN_ENDPOINT, type OAuthClient } from "./oauth.ts";
 
@@ -60,14 +50,10 @@ export interface MicrosoftConnectConfig {
 }
 
 /**
- * The Microsoft registration, or null unless the client pair is set.
- *
- * The authority is a pinned tenant when there is exactly one to pin
- * (`MICROSOFT_TENANT`, else a lone `ENTRA_ALLOWED_TENANTS` entry), so Microsoft
- * turns an outsider away at its own page; otherwise `organizations`. Callers
- * that admit people (Fennec) pass `requireAllowedTenants` and get null for an
- * empty list: the `organizations` authority mints a token for any work tenant,
- * so no list means off, never everyone.
+ * Null unless the client pair is set. A lone tenant (`MICROSOFT_TENANT`, else a single `ENTRA_ALLOWED_TENANTS`) is
+ * pinned in the authority, so Microsoft turns an outsider away; otherwise `organizations`.
+ * Callers that admit people must pass `requireAllowedTenants`: `organizations` mints a token for any work tenant,
+ * so an empty list means off, never everyone.
  */
 export function microsoftConnectConfig(
   env: Env,

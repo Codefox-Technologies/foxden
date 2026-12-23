@@ -1,0 +1,136 @@
+/* A block canvas (BlockCanvas.tsx), a document preview (PreviewFrame.tsx) and pictures to choose (ImageGrid.tsx). Only chassis roles: the blocks' own
+   content is the product's, drawn in the document's own look, and the room between blocks is the document's own
+   (`--fx-block-gap`). The selected block wears the accent's edge; the focus ring stays the focus recipe. */
+@layer components {
+  .fx-block-canvas { position: relative; display: flex; flex-direction: column; min-width: 0; }
+  .fx-block { position: relative; min-width: 0; border-radius: var(--fx-radius); outline: 1px dashed transparent; outline-offset: 8px; transition: outline-color var(--fx-motion) var(--fx-ease); }
+  .fx-block:hover { outline-color: var(--fx-line-strong); }
+  .fx-block[data-selected] { outline: 2px solid var(--fx-accent); }
+  .fx-block:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 8px; }
+  .fx-block[data-dragging] { z-index: 2; outline: 2px solid var(--fx-accent); background: var(--fx-surface); box-shadow: var(--fx-shadow-md); }
+  .fx-block-canvas[data-dragging] { cursor: grabbing; user-select: none; }
+
+  /* The frame's controls: above its top edge, on the inline end, while it is pointed at, holds the keyboard or is chosen. */
+  .fx-block-tools { position: absolute; inset-block-start: -8px; inset-inline-end: -8px; z-index: 3; display: none; align-items: center; gap: 2px; padding: 2px;
+    transform: translateY(-100%); border: 1px solid var(--fx-line); border-radius: var(--fx-radius); background: var(--fx-surface); box-shadow: var(--fx-shadow-sm);
+    font: 500 12px/1 var(--fx-font-body, "Source Sans 3", sans-serif); color: var(--fx-muted); }
+  .fx-block:is(:hover, :focus-within, [data-selected]) > .fx-block-tools { display: inline-flex; }
+  .fx-block .fx-block .fx-block-tools { inset-block-start: -4px; inset-inline-end: -4px; }
+  .fx-block-name { padding-inline: 6px 4px; white-space: nowrap; }
+  .fx-block-tool { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: calc(var(--fx-radius) - 2px); background: transparent; color: var(--fx-muted); cursor: pointer; }
+  .fx-block-tool > svg { width: 15px; height: 15px; }
+  .fx-block-tool:hover:not(:disabled) { background: var(--fx-surface-2); color: var(--fx-ink); }
+  .fx-block-tool[data-tone="danger"]:hover:not(:disabled) { background: var(--fx-danger-soft); color: var(--fx-danger-ink); }
+  .fx-block-tool:disabled { color: var(--fx-muted-soft); cursor: not-allowed; }
+  .fx-block-tool:focus-visible, .fx-block-insert-button:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+  .fx-block-grip { cursor: grab; touch-action: none; }
+
+  /* Between two blocks: a line and a round add button, shown on hover or focus, and while a drag would land there. */
+  .fx-block-insert { position: relative; display: flex; align-items: center; justify-content: center; min-height: var(--fx-block-gap, 22px); }
+  .fx-block-insert::before { content: ""; position: absolute; inset-inline: 0; top: 50%; border-top: 2px solid transparent; transition: border-color var(--fx-motion) var(--fx-ease); }
+  .fx-block-insert:is(:hover, :focus-within, [data-active])::before { border-top-color: var(--fx-accent); }
+  .fx-block-insert-button { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 24px; height: 24px; padding: 0;
+    border: 1px solid var(--fx-accent); border-radius: var(--fx-radius-pill); background: var(--fx-surface); color: var(--fx-accent-ink); cursor: pointer; opacity: 0;
+    transition: opacity var(--fx-motion) var(--fx-ease); font: 600 13px/1 var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-block-insert-button > svg { width: 14px; height: 14px; }
+  .fx-block-insert:is(:hover, :focus-within, [data-active]) .fx-block-insert-button, .fx-block-insert-button:focus-visible { opacity: 1; }
+  .fx-block-insert-button:hover { background: var(--fx-accent-soft); }
+  @media (pointer: coarse) { .fx-block-insert-button { opacity: 1; } button.fx-block-outline-row { min-height: 44px; } }
+  /* Before the first block and after the last, the point takes no room of its own: the document's padding is its own. */
+  .fx-block-insert[data-edge] { min-height: 0; height: 0; }
+  .fx-block-insert[data-edge] > .fx-block-insert-button { position: absolute; top: 50%; transform: translateY(-50%); }
+  .fx-block-insert[data-edge][data-active] { height: var(--fx-block-gap, 22px); }
+  .fx-block-insert[data-first] { min-height: 0; padding-block: var(--fx-space-6); }
+  .fx-block-insert[data-first]::before { display: none; }
+  .fx-block-insert[data-first] .fx-block-insert-button { width: auto; height: var(--fx-control-h); padding-inline: var(--fx-space-4); opacity: 1; }
+  .fx-block-drop { position: absolute; inset-inline-start: 0; top: 50%; transform: translateY(-50%); padding: 2px 8px; border-radius: var(--fx-radius-pill); background: var(--fx-accent-fill); color: var(--fx-accent-fill-ink); font: 600 12px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-block-empty { padding-block-start: var(--fx-space-6); text-align: center; color: var(--fx-muted); }
+
+  /* A builder's outline (BlockOutline): the blocks in order, the chosen one in the accent's soft ground. */
+  .fx-block-outline { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; min-width: 0; }
+  /* A row may be narrower than its name, so a long name ends in an ellipsis instead of widening the list. */
+  .fx-block-outline > li { min-width: 0; }
+  .fx-block-outline-row { display: flex; align-items: center; gap: 9px; inline-size: 100%; min-height: 32px; padding: 4px 8px; box-sizing: border-box; border: 0; border-radius: var(--fx-radius); background: transparent; color: var(--fx-ink-2, var(--fx-ink)); font: 500 13px/1.35 var(--fx-font-body, "Source Sans 3", sans-serif); text-align: start; cursor: pointer; transition: background var(--fx-motion) var(--fx-ease), color var(--fx-motion) var(--fx-ease); }
+  .fx-block-outline-row:hover { background: var(--fx-hover, var(--fx-surface-2)); color: var(--fx-ink); }
+  .fx-block-outline-row:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: calc(-1 * var(--fx-focus-width)); }
+  .fx-block-outline-row[aria-current="true"] { background: var(--fx-accent-soft); color: var(--fx-accent-ink); font-weight: 600; }
+  .fx-block-outline-mark { display: inline-flex; flex: none; color: var(--fx-muted); }
+  .fx-block-outline-mark > svg { width: 16px; height: 16px; }
+  .fx-block-outline-row[aria-current="true"] .fx-block-outline-mark { color: inherit; }
+  .fx-block-outline-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* The preview: a window, a phone, or a card's small still copy. */
+  .fx-preview { display: flex; flex-direction: column; align-items: center; gap: var(--fx-space-2); min-width: 0; min-height: 0; height: 100%; margin: 0; }
+  .fx-preview-caption { font: 500 13px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); color: var(--fx-muted); }
+  .fx-preview-window { flex: 1 1 auto; width: 100%; min-height: 0; overflow: hidden; border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); background: var(--fx-surface); box-shadow: var(--fx-shadow-md); }
+  .fx-preview-document { display: block; width: 100%; height: 100%; min-height: 520px; border: 0; background: transparent; }
+  .fx-preview[data-device="phone"] .fx-preview-window { flex: none; box-sizing: content-box; width: 390px; height: min(760px, calc(100% - 20px)); min-height: 540px; border: 10px solid var(--fx-ink); border-radius: 44px; background: var(--fx-ink); box-shadow: var(--fx-shadow-lg); }
+  .fx-preview[data-device="phone"] .fx-preview-document { width: 390px; min-height: 0; border-radius: 34px; }
+  .fx-preview[data-device="thumbnail"] { display: block; overflow: hidden; }
+  /* A browser's window (BrowserWindow, PreviewFrame's address): the bar's three dots and the page's address in a field. */
+  .fx-preview-window:has(> .fx-browser-bar) { display: flex; flex-direction: column; }
+  .fx-preview-window:has(> .fx-browser-bar) > .fx-preview-document { flex: 1 1 auto; height: auto; }
+  .fx-browser { display: flex; flex-direction: column; min-width: 0; overflow: hidden; border-radius: var(--fx-radius-lg); background: var(--fx-surface); box-shadow: 0 0 0 1px var(--fx-line), var(--fx-shadow-lg); }
+  .fx-browser-bar { display: grid; grid-template-columns: 56px minmax(0, 1fr) 56px; align-items: center; flex: none; height: 36px; padding-inline: 12px; background: var(--fx-surface-2); border-block-end: 1px solid var(--fx-line); }
+  .fx-browser-dots { display: inline-flex; gap: 6px; }
+  .fx-browser-dots > i { width: 10px; height: 10px; border-radius: 50%; background: var(--fx-line-strong); }
+  .fx-browser-address { justify-self: center; display: inline-flex; align-items: center; gap: 5px; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 3px 12px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius-sm); background: var(--fx-surface); color: var(--fx-muted); font: 500 12px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-browser-address > svg { width: 12px; height: 12px; flex: none; }
+  .fx-browser-page { flex: 1 1 auto; min-width: 0; min-height: 0; }
+  .fx-preview[data-device="thumbnail"] .fx-preview-window { width: 100%; height: 100%; border: 0; border-radius: 0; box-shadow: none; pointer-events: none; }
+  .fx-preview[data-device="thumbnail"] .fx-preview-document { width: calc(100% / var(--fx-preview-scale, 1)); height: calc(100% / var(--fx-preview-scale, 1)); min-height: 0; transform: scale(var(--fx-preview-scale, 1)); transform-origin: 0 0; }
+  /* The tagged frame (frame="tagged"): the chosen block wears the accent's edge close round it, its name on a tag in
+     the accent fill at its top corner, and the controls inside the other corner, so nothing sits outside the page. */
+  .fx-block-canvas[data-frame="tagged"] .fx-block { outline-offset: 0; border-radius: var(--fx-radius-lg); }
+  .fx-block-canvas[data-frame="tagged"] .fx-block[data-selected] { outline: 2px solid var(--fx-accent); box-shadow: 0 0 0 4px var(--fx-accent-soft); }
+  .fx-block-canvas[data-frame="tagged"] .fx-block:focus-visible { outline-offset: 0; }
+  .fx-block-tag { display: none; position: absolute; inset-block-start: 0; inset-inline-start: 0; z-index: 3; padding: 2px 8px;
+    border-start-start-radius: var(--fx-radius-lg); border-end-end-radius: var(--fx-radius); background: var(--fx-accent-fill); color: var(--fx-accent-fill-ink);
+    font: 600 12px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); pointer-events: none; }
+  .fx-block-canvas[data-frame="tagged"] .fx-block:is([data-selected], :focus-within) > .fx-block-tag { display: block; }
+  .fx-block-canvas[data-frame="tagged"] .fx-block > .fx-block-tools { inset-block-start: 8px; inset-inline-end: 8px; transform: none; }
+  .fx-block-canvas[data-frame="tagged"] .fx-block-name { display: none; }
+  /* A proposed block (proposed=): a dashed accent edge, chosen or not (the tagged frame's chosen edge included), and a
+     tag in the accent fill at its top corner holding the tag's words and its controls, in the flow above the block's
+     content so it covers none of it at any control size. */
+  .fx-block-canvas .fx-block[data-proposed], .fx-block-canvas[data-frame] .fx-block[data-proposed] { outline: 2px dashed var(--fx-accent); outline-offset: 0; border-radius: var(--fx-radius-lg); box-shadow: none; }
+  .fx-block-canvas .fx-block[data-proposed]:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); }
+  .fx-block-proposal { position: relative; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); width: fit-content;
+    max-width: 100%; padding: 4px 4px 4px 10px; border-start-start-radius: var(--fx-radius-lg); border-end-end-radius: var(--fx-radius);
+    background: var(--fx-accent-fill); color: var(--fx-accent-fill-ink); box-shadow: var(--fx-shadow-sm); }
+  .fx-block-proposal-tag { font: 600 12px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); white-space: nowrap; }
+  .fx-block-proposal .fx-btn-ghost { color: var(--fx-accent-fill-ink); }
+  .fx-block-proposal .fx-btn-ghost:not(:disabled):hover { background: color-mix(in oklab, var(--fx-accent-fill-ink) 16%, transparent); color: var(--fx-accent-fill-ink); }
+  @media (prefers-reduced-motion: reduce) { .fx-block, .fx-block-insert::before, .fx-block-insert-button { transition: none; } }
+}
+
+/* Pictures to choose from (ImageGrid.tsx): square tiles that keep each picture's shape. */
+@layer components {
+  .fx-image-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: var(--fx-space-2); margin: 0; padding: 0; list-style: none; min-width: 0; }
+  .fx-image-tile { display: grid; gap: 4px; width: 100%; padding: 4px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius); background: var(--fx-surface); color: var(--fx-ink); text-align: start; cursor: pointer;
+    font: 400 12px/1.3 var(--fx-font-body, "Source Sans 3", sans-serif); transition: border-color var(--fx-motion) var(--fx-ease); }
+  .fx-image-tile:hover { border-color: var(--fx-line-strong); }
+  .fx-image-tile[aria-pressed="true"] { border-color: var(--fx-accent); box-shadow: inset 0 0 0 1px var(--fx-accent); }
+  .fx-image-tile:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+  .fx-image-tile-frame { display: grid; place-items: center; aspect-ratio: 1; overflow: hidden; border-radius: calc(var(--fx-radius) - 2px); background: var(--fx-surface-2); }
+  .fx-image-tile-frame > img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  .fx-image-tile-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fx-image-tile-detail { color: var(--fx-muted); }
+  /* An idea tile (ideas=): dashed, the idea's words where the picture would be, its one action under them. */
+  .fx-image-idea { border-style: dashed; border-color: var(--fx-accent); cursor: default; }
+  .fx-image-idea:hover { border-color: var(--fx-accent); }
+  .fx-image-idea-frame { display: flex; flex-direction: column; justify-content: center; place-items: initial; gap: 4px; padding: var(--fx-space-2); background: var(--fx-accent-soft); text-align: start; }
+  .fx-image-idea-label { font-weight: 600; color: var(--fx-accent-ink); }
+  .fx-image-idea-words { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 5; color: var(--fx-ink); }
+  .fx-image-idea-action { display: flex; }
+  @media (prefers-reduced-motion: reduce) { .fx-image-tile { transition: none; } }
+  /* A crop frame (CropFrame.tsx): the picture at its own shape, what is cut away dimmed by the frame's own shadow, the
+     frame an accent edge that moves under a finger (touch-action none) and wears the focus recipe on keys. */
+  .fx-crop { display: grid; gap: var(--fx-space-2); min-width: 0; }
+  .fx-crop-stage { position: relative; justify-self: center; overflow: hidden; border-radius: calc(var(--fx-radius) - 2px); background: var(--fx-surface-2); user-select: none; }
+  .fx-crop-stage > img { display: block; width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
+  .fx-crop-frame { position: absolute; box-sizing: border-box; border: 2px solid var(--fx-accent); box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--fx-ink) 55%, transparent); cursor: grab; touch-action: none; }
+  .fx-crop-frame:active { cursor: grabbing; }
+  .fx-crop-frame:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 2px; }
+  .fx-crop-help { margin: 0; color: var(--fx-muted); }
+}

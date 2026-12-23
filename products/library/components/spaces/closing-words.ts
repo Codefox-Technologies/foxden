@@ -1,29 +1,21 @@
 import type { SpaceHoldings } from "@/lib/spaces/lifecycle";
 
-/**
- * What archiving or deleting a space does, in the lines its confirm shows (canon 10: a confirm names what goes), from
- * what the space holds (`spaceHoldings`). Headless, so the settings page, a list's row menu and a test read the same
- * words. Each line is said only where it is true of this space: an empty space gets a short confirm.
- */
-
 const n = (count: number, one: string, many: string) => `${count.toLocaleString("en-GB")} ${count === 1 ? one : many}`;
 
 const elsewhere = (h: Pick<SpaceHoldings, "shownIn" | "shownInOthers">) => h.shownIn.length + h.shownInOthers;
 
-/** The rooms in other spaces that show its pages, by name where the person can open them. */
-export function shownInWords(h: Pick<SpaceHoldings, "shownIn" | "shownInOthers">): string {
+function shownInWords(h: Pick<SpaceHoldings, "shownIn" | "shownInOthers">): string {
   const named = h.shownIn.map((r) => `${r.room} (in ${r.space})`);
   const rest = h.shownInOthers ? [n(h.shownInOthers, "room you cannot open", "rooms you cannot open")] : [];
   return [...named, ...rest].join(", ");
 }
 
-/** What archiving does: nothing is lost, and what stays open is said. */
 export function archiveLines(h: SpaceHoldings, typePlural: string | null): string[] {
   const lines = [
     h.pages
       ? `Its ${n(h.pages, "page stays", "pages stay")} exactly as ${h.pages === 1 ? "it is" : "they are"}, read only. Anyone who can open the space today still can, by a link or from Archived spaces.`
       : "It stays as it is, read only. Anyone who can open it today still can, from Archived spaces.",
-    "It leaves everyone's sidebar, the lists of spaces, search, the graph and Ask.",
+    "It leaves everyone's sidebar, the lists of spaces, search and Ask.",
   ];
   if (h.rooms) {
     lines.push(
@@ -40,7 +32,6 @@ export function archiveLines(h: SpaceHoldings, typePlural: string | null): strin
   return lines;
 }
 
-/** What deleting takes away, most first. */
 export function deleteLines(h: SpaceHoldings, typePlural: string | null): string[] {
   const lines: string[] = [];
   if (h.pages || h.trashed) {
@@ -60,6 +51,5 @@ export function deleteLines(h: SpaceHoldings, typePlural: string | null): string
   return lines;
 }
 
-/** How long a deleted space can come back, and what happens then. */
 export const deleteAfterWords = (days: number) =>
-  `For ${days} days the people managing it can restore it from Deleted spaces, exactly as it was, with its rooms and shares. After that its pages and files are removed for good.`;
+  `For ${days} days the people managing it can restore it from Trash, exactly as it was, with its rooms and shares. After that its pages and files are removed for good.`;

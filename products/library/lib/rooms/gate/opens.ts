@@ -1,8 +1,4 @@
-/**
- * When a room item opens (0044, the rooms redesign §4): now, or after a step of the room's gate.
- * A visitor takes the steps in order, so an item that opens after step 2 opens once steps 1 and 2 are done
- * (`itemDecision` in ./engine.ts). Pure, so the owner's screens may import it.
- */
+/** Pure, so the owner's screens may import it. */
 
 /** The kinds that count as "the NDA": a step whose terms or document a visitor accepts or signs. */
 export const NDA_KINDS: readonly string[] = ["accept-terms", "deal-document", "corsac-sign"];

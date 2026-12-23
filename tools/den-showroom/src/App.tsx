@@ -11,8 +11,6 @@ import { Rail, type RailGroup } from "@brand/react/Rail";
 import { everywhere } from "@brand/react/shortcuts";
 import { Toaster } from "@brand/react/Toaster";
 import { Icon } from "@brand/react/icons";
-import { Banner } from "@brand/react/Notice";
-import { Link } from "@brand/react/Link";
 import { Menu, MenuButton, MenuContent, MenuRadioGroup, MenuRadioItem } from "@brand/react/Popover";
 import { componentNames } from "./documentation";
 import type { AppId } from "../../../packages/shared/src/contracts/events";
@@ -22,7 +20,6 @@ import { PRODUCTS, markUrl } from "./products";
 import { Sheets, landed } from "./sheets";
 import { useWearing } from "./state";
 import { navigate, usePathname } from "./stubs/next-navigation";
-import { AcceptanceRoute } from "./acceptance";
 
 /** Library pages by family in the rail; a page not listed takes its own group. */
 const GROUPS: Record<string, string> = {
@@ -30,11 +27,9 @@ const GROUPS: Record<string, string> = {
   "/forms": "Forms", "/files-kit": "Forms", "/dates-kit": "Forms", "/controls-kit": "Forms", "/actions-kit": "Forms", "/choosing-kit": "Choosing",
   "/navigation": "Navigation", "/things-kit": "Navigation", "/feedback-kit": "Feedback", "/work-kit": "Feedback",
   "/table-kit": "Data", "/lists-kit": "Data", "/time-kit": "Data", "/conversation-kit": "Data", "/views-kit": "Data", "/instruments-kit": "Data", "/long-kit": "Data",
-  "/frame-kit": "Frame", "/layouts-kit": "Frame", "/pages-kit": "Frame", "/writing-kit": "Forms", "/charts-kit": "Charts",
+  "/frame-kit": "Frame", "/layouts-kit": "Frame", "/blocks-kit": "Frame", "/pages-kit": "Frame", "/writing-kit": "Forms", "/charts-kit": "Charts",
 };
-const GROUP_ORDER = ["Start here", "Canon", "Foundations", "Forms", "Choosing", "Navigation", "Feedback", "Data", "Frame", "Charts", "Canon reference", "Reference", "Acceptance"];
-/** The v9 lab's reference pages, superseded by the Library: folded unless you are on one or searching. */
-const REFERENCE = "Canon reference";
+const GROUP_ORDER = ["Start here", "Canon", "Foundations", "Forms", "Choosing", "Navigation", "Feedback", "Data", "Frame", "Charts"];
 
 const mobileQuery = window.matchMedia("(max-width: 899px)");
 const watchMobile = (listener: () => void) => {
@@ -43,11 +38,6 @@ const watchMobile = (listener: () => void) => {
 };
 
 export function App() {
-  const pathname = usePathname();
-  return pathname.startsWith('/acceptance/') ? <AcceptanceRoute pathname={pathname} /> : <ShowroomApp />;
-}
-
-function ShowroomApp() {
   const wearing = useWearing();
   const mobile = useSyncExternalStore(watchMobile, () => mobileQuery.matches, () => false);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -68,7 +58,6 @@ function ShowroomApp() {
     }
     return [...byGroup].sort((a, b) => GROUP_ORDER.indexOf(a[0]) - GROUP_ORDER.indexOf(b[0])).map(([label, pages]) => ({
       label,
-      ...(label === REFERENCE ? { collapsible: true, defaultClosed: !search && !pages.includes(page) } : {}),
       items: pages.map((p) => ({ href: p.href, label: p.label, icon: <Icon name={p.icon} size={18} />, active: p === page, key: p.key })),
     }));
   }, [page, search]);
@@ -176,7 +165,6 @@ function ShowroomApp() {
           </>} />
           {mobile && <div className="sr-mobile-search"><label><span className="fx-sr-only">Find a component or page</span><input ref={searchRef} className="fx-input" data-fx-search type="search" placeholder="Find a component…" value={search} onChange={event => setSearch(event.target.value)} /></label>{search && <div className="sr-search-pages" role="region" aria-label="Matching pages">{items.length ? items.map(item => <a key={item.href} className="sr-link" href={`#${item.href}`} onClick={() => setSearch("")}>{item.label}</a>) : <span>No matching pages</span>}</div>}</div>}
           {!landed.v9Chassis && <p className="fx-hint sr-page">css/den-v9.css has not landed yet: v9 on shows the new components only.</p>}
-          {page.supersededBy && <Superseded page={page} />}
           <Body key={page.href} product={product} v9={v9} />
         </main>
       </div>
@@ -184,13 +172,4 @@ function ShowroomApp() {
       <Toaster drawCheck />
     </ConfirmProvider>
   );
-}
-
-/** A canon reference page says what it is and which Library page replaces it. */
-function Superseded({ page }: { page: PageDef }) {
-  const library = PAGES.find(p => p.href === page.supersededBy);
-  if (!library) return null;
-  return <Banner tone="plain" live="off" className="sr-superseded" action={<Link href={`#${library.href}`} standalone>Open {library.label}</Link>}>
-    This page shows the v9 lab&rsquo;s reference look. For new screens, use {library.label} in the Library.
-  </Banner>;
 }

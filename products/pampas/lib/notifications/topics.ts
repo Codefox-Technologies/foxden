@@ -1,17 +1,6 @@
-import type { TopicSpec } from "@codefox/shared/notifications/preferences.ts";
-import type { NotificationEvent } from "@/lib/db/schema";
+import type { TopicSpec } from "@codefox/shared/notifications/inbox.ts";
 
-/**
- * What a person can choose to hear about, one topic per kind of news the bell
- * carries (`lib/notifications/service.ts`). The words are what the suite's
- * settings modal draws; the choices are kept per person in
- * `notification_preferences` (migration 0018) by the shared preference store.
- *
- * Every topic starts in the feed and off by email, so a deploy sends nobody
- * mail they did not ask for. Pampas has no per-person digest (a form's digest
- * is one of its destinations, not a person's setting), so email is at once or
- * never.
- */
+/** Every topic starts off by email, so a deploy sends nobody mail they did not ask for. */
 export const TOPICS = [
   {
     id: "responses",
@@ -44,25 +33,10 @@ export const TOPICS = [
   {
     id: "deliveries",
     label: "Failed deliveries",
-    hint: "A destination gives up on delivering a response.",
+    hint: "A destination gives up on delivering a response, or a reminder cannot be emailed.",
     offers: ["now", "off"],
     defaults: { inbox: true, email: "off" },
   },
 ] as const satisfies readonly TopicSpec[];
 
 export type TopicId = (typeof TOPICS)[number]["id"];
-
-const TOPIC_OF: Record<NotificationEvent, TopicId> = {
-  "response.submitted": "responses",
-  "recipient.completed": "completions",
-  "response.spam": "spam",
-  "delivery.failed": "deliveries",
-  "form.full": "closing",
-  "form.busy": "spam",
-};
-
-/** The topic a feed event falls under. */
-export function topicFor(event: NotificationEvent): TopicSpec {
-  const id = TOPIC_OF[event];
-  return TOPICS.find((t) => t.id === id)!;
-}

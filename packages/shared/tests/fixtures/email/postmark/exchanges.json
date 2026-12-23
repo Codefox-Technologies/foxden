@@ -1,0 +1,81 @@
+{
+  "_about": "Postmark API exchanges in the shapes of Postmark's developer documentation (Email API, error codes, Server API, Message Streams API). Values are made up for the tests; no account was called. Re-record on the first live run.",
+  "send_ok": {
+    "request": { "method": "POST", "path": "/email" },
+    "response": { "status": 200, "headers": { "content-type": "application/json" }, "body": { "To": "dana@example.net", "SubmittedAt": "2026-12-04T09:00:01.0000000Z", "MessageID": "b7bc2f4a-e38e-4336-af7d-e6c392c2f817", "ErrorCode": 0, "Message": "OK" } }
+  },
+  "error_10": {
+    "request": { "method": "POST", "path": "/email" },
+    "response": { "status": 401, "headers": { "content-type": "application/json" }, "body": { "ErrorCode": 10, "Message": "The Server Token you provided in the X-Postmark-Server-Token request header was invalid. Please verify that you are using a valid token." } }
+  },
+  "error_300": {
+    "request": { "method": "POST", "path": "/email" },
+    "response": { "status": 422, "headers": { "content-type": "application/json" }, "body": { "ErrorCode": 300, "Message": "Invalid 'To' address: 'dana@'." } }
+  },
+  "error_405": {
+    "request": { "method": "POST", "path": "/email" },
+    "response": { "status": 422, "headers": { "content-type": "application/json" }, "body": { "ErrorCode": 405, "Message": "You have run out of credits." } }
+  },
+  "error_406": {
+    "request": { "method": "POST", "path": "/email" },
+    "response": { "status": 422, "headers": { "content-type": "application/json" }, "body": { "ErrorCode": 406, "Message": "You tried to send to recipient(s) that have been marked as inactive. Found inactive addresses: dana@example.net. Inactive recipients are ones that have generated a hard bounce, a spam complaint, or a manual suppression." } }
+  },
+  "error_412": {
+    "request": { "method": "POST", "path": "/email" },
+    "response": { "status": 422, "headers": { "content-type": "application/json" }, "body": { "ErrorCode": 412, "Message": "While your account is pending approval, all recipient addresses must share the same domain as the 'From' address." } }
+  },
+  "error_413": {
+    "request": { "method": "POST", "path": "/email" },
+    "response": { "status": 422, "headers": { "content-type": "application/json" }, "body": { "ErrorCode": 413, "Message": "While your account is pending approval, you may only send to recipients at your own domain." } }
+  },
+  "error_1235": {
+    "request": { "method": "POST", "path": "/email" },
+    "response": { "status": 422, "headers": { "content-type": "application/json" }, "body": { "ErrorCode": 1235, "Message": "The 'MessageStream' provided does not exist on this server." } }
+  },
+  "error_1236": {
+    "request": { "method": "POST", "path": "/email" },
+    "response": { "status": 422, "headers": { "content-type": "application/json" }, "body": { "ErrorCode": 1236, "Message": "The message stream for the provided 'MessageStream' was not found or is archived." } }
+  },
+  "http_429": {
+    "request": { "method": "POST", "path": "/email" },
+    "response": { "status": 429, "headers": { "content-type": "text/plain" }, "body": "Too Many Requests" }
+  },
+  "http_500": {
+    "request": { "method": "POST", "path": "/email" },
+    "response": { "status": 500, "headers": { "content-type": "application/json" }, "body": { "ErrorCode": 0, "Message": "Internal Server Error" } }
+  },
+  "server": {
+    "request": { "method": "GET", "path": "/server" },
+    "response": { "status": 200, "headers": { "content-type": "application/json" }, "body": {
+      "ID": 1234567, "Name": "Larkmoor marketing", "ApiTokens": ["0123456789abcdef-0123-4567-89ab-cdef01234567"], "Color": "green",
+      "SmtpApiActivated": true, "RawEmailEnabled": false, "DeliveryType": "Live", "ServerLink": "https://account.postmarkapp.com/servers/1234567/streams",
+      "InboundAddress": "0123456789abcdef@inbound.postmarkapp.com", "TrackOpens": false, "TrackLinks": "None", "IncludeBounceContentInHook": false
+    } }
+  },
+  "stream_broadcasts": {
+    "request": { "method": "GET", "path": "/message-streams/broadcast" },
+    "response": { "status": 200, "headers": { "content-type": "application/json" }, "body": {
+      "ID": "broadcast", "ServerID": 1234567, "Name": "Broadcasts", "Description": "Newsletters", "MessageStreamType": "Broadcasts",
+      "CreatedAt": "2026-11-01T10:00:00-05:00", "UpdatedAt": null, "ArchivedAt": null, "ExpectedPurgeDate": null,
+      "SubscriptionManagementConfiguration": { "UnsubscribeHandlingType": "Postmark" }
+    } }
+  },
+  "stream_custom": {
+    "request": { "method": "GET", "path": "/message-streams/broadcast" },
+    "response": { "status": 200, "headers": { "content-type": "application/json" }, "body": {
+      "ID": "broadcast", "ServerID": 1234567, "Name": "Broadcasts", "MessageStreamType": "Broadcasts", "ArchivedAt": null,
+      "SubscriptionManagementConfiguration": { "UnsubscribeHandlingType": "Custom" }
+    } }
+  },
+  "stream_transactional": {
+    "request": { "method": "GET", "path": "/message-streams/outbound" },
+    "response": { "status": 200, "headers": { "content-type": "application/json" }, "body": {
+      "ID": "outbound", "ServerID": 1234567, "Name": "Default Transactional Stream", "MessageStreamType": "Transactional", "ArchivedAt": null,
+      "SubscriptionManagementConfiguration": { "UnsubscribeHandlingType": "None" }
+    } }
+  },
+  "stream_missing": {
+    "request": { "method": "GET", "path": "/message-streams/broadcast" },
+    "response": { "status": 404, "headers": { "content-type": "application/json" }, "body": { "ErrorCode": 1226, "Message": "The message stream for the provided 'ID' was not found." } }
+  }
+}

@@ -1,26 +1,12 @@
 /**
- * A space for a call's company (H3b). Where an admin switched call
- * notes' `makeSpaces` on, a call whose people Fennec files under a company with no space here gives that company one,
- * so the call is filed there rather than waiting (and being forgotten) for want of a space.
- *
- * - **Made by Library, the way Fennec's own spaces are.** Through `ensureClientSpace`, the one function Fennec's
- *   `created` event and an admin's "make a space for each company" run: under the company's lock, the space already
- *   linked to it, else the one unlinked space of the linked type named like it, else a new one of that type, on its
- *   default visibility, managed by the person chosen under Settings, Fennec (or the oldest active admin: a person,
- *   never the brain's agent), started from the type's template. So two calls for one company at once make one space,
- *   and the unique link (`spaces_linked_record_idx`) holds behind the lock.
- * - **Only where the brain can file.** The new (or adopted) space is checked with `brainFiling` (./may-file.ts) in the
- *   transaction that makes it, before it commits; where the agent could neither write nor suggest there, nothing is
- *   made or linked and the call waits, saying why.
- * - **Once per company, ever** (`fennec_companies.brain_space_at`, 0083): a space a person later unlinks is never made
- *   again by a call; a person links one instead. **Never over a person's unlink** either: a company whose space a
- *   person ever unlinked (or linked to another record), whoever made that space, is given none (the `space.linked`
- *   audit row, append-only, so an unlink from before this release counts too). And at most {@link SPACES_PER_DAY} in
- *   a day per organisation: past calls loaded at once wait their turn rather than making a hundred spaces in a minute.
- * - **Not undone by `revert_ai_session`**: a space made is audited (`brain.space_made`) and stays.
- *
- * Nothing here runs unless the option is on, an admin's (a person's) choice, off on a fresh install and an upgraded
- * one alike.
+ * A space for a call's company, where an admin switched `makeSpaces` on.
+ * - Made through `ensureClientSpace`, under the company's lock, so two calls at once make one space,
+ * managed by a person, never the brain's agent.
+ * - Checked with `brainFiling` before it commits: where the agent could not file, nothing is made or
+ * linked.
+ * - Once per company, ever, and never over a person's unlink (the append-only `space.linked` audit row).
+ * At most {@link SPACES_PER_DAY} a day per organisation.
+ * - Not undone by `revert_ai_session`; it is audited (`brain.space_made`).
  */
 import { and, count, desc, eq, gt, sql } from "drizzle-orm";
 import type { Db, DbOrTx } from "@/lib/db/client";
@@ -34,10 +20,8 @@ import { namedIdentity } from "../identity";
 import type { BrainWords } from "../settings";
 import { brainFiling, brainViewer, type BrainFiling, type BrainFilingRefusal } from "./may-file";
 
-/** The most spaces the brain gives companies in one day, per organisation. */
 export const SPACES_PER_DAY = 50;
 
-/** Why no space was given: none can be made, or the brain could not file in the one it would make (or link). */
 export type CompanySpaceRefusal =
   | "no-type"
   | "ambiguous"
@@ -50,9 +34,8 @@ export type CompanySpaceRefusal =
   | BrainFilingRefusal;
 
 /**
- * The refusals no later try lifts on its own: a call shared with the organisation goes to the space for calls with no
- * company, as it would with `makeSpaces` off, rather than waiting to be forgotten. The others (the day's bound, a new
- * space the brain could not file in, nobody to manage it) wait, saying why, for their next try or an admin's fix.
+ * No later try lifts these on its own, so a shared call goes to the space for calls with no company rather
+ * than waiting to be forgotten. The other refusals wait for their next try or an admin's fix.
  */
 export const LASTING_REFUSALS: ReadonlySet<CompanySpaceRefusal> = new Set(["no-type", "ambiguous", "ended", "unlinked-since", "person-unlinked"]);
 
@@ -79,8 +62,8 @@ async function personUnlinked(db: DbOrTx, organisationId: string, companyId: str
 }
 
 /**
- * Two or more spaces named like the company (H3b): `ensureClientSpace` writes the alert Settings, Fennec shows in the
- * transaction this rolls back, so it is written again here, once per set of spaces, for the admin to link one.
+ * `ensureClientSpace` writes this alert in the transaction this rolls back, so it is written again here,
+ * once per set of spaces.
  */
 async function sayAmbiguous(db: Db, organisationId: string, companyId: string, found: { name: string; spaces: string[] }): Promise<void> {
   const [last] = await db
@@ -98,10 +81,7 @@ async function sayAmbiguous(db: Db, organisationId: string, companyId: string, f
 const linkedTo = async (db: DbOrTx, organisationId: string, typeId: string, companyId: string) =>
   (await db.select({ id: spaces.id }).from(spaces).where(and(eq(spaces.organisationId, organisationId), eq(spaces.typeId, typeId), eq(spaces.linkedRecordId, companyId))))[0]?.id ?? null;
 
-/**
- * The company's space, made (or the one named like it linked) where it has none, for the call `meetingId`, as `agent`
- * (the brain's identity) will file there. Commits on its own; the caller files after.
- */
+/** Commits on its own; the caller files after. */
 export async function spaceForCompany(db: Db, organisationId: string, company: { id: string; name: string }, agent: Viewer, meetingId: string, now: Date): Promise<CompanySpace> {
   let made: string | null = null;
   try {
@@ -150,11 +130,10 @@ export async function spaceForCompany(db: Db, organisationId: string, company: {
 }
 
 /**
- * How the brain would file in a new space of the type linked to Fennec companies, as one would be made now: the same
- * `brainFiling` on a space made in a savepoint and rolled back, so the switch's check is the filing's own rule.
- * `no-type` with no type linked.
+ * The same `brainFiling` on a space made in a savepoint and rolled back, so the switch's check is the
+ * filing's own rule. `no-type` with no type linked.
  */
-export async function newSpaceFiling(db: DbOrTx, organisationId: string, agent: Viewer): Promise<BrainFiling | "no-type"> {
+async function newSpaceFiling(db: DbOrTx, organisationId: string, agent: Viewer): Promise<BrainFiling | "no-type"> {
   const type = await companyType(db, organisationId);
   if (!type) return "no-type";
   const trial = Symbol("trial");
@@ -172,10 +151,7 @@ export async function newSpaceFiling(db: DbOrTx, organisationId: string, agent: 
   return how;
 }
 
-/**
- * Why switching `makeSpaces` on cannot work now, or null: Settings, Brain's check and a setup file's, one rule. With no
- * agent named yet, only that a type is linked (the agent is checked when it is named and files).
- */
+/** Null when it can. With no agent named yet, only that a type is linked. */
 export async function makeSpacesProblem(db: DbOrTx, organisationId: string, words: BrainWords): Promise<{ why: string; fix: string; who: "admins" } | null> {
   const agent = await namedIdentity(db, organisationId);
   const how = agent ? await newSpaceFiling(db, organisationId, brainViewer(organisationId, agent.userId)) : (await companyType(db, organisationId)) ? "version" : "no-type";
@@ -183,7 +159,7 @@ export async function makeSpacesProblem(db: DbOrTx, organisationId: string, word
 }
 
 /** Why switching `makeSpaces` on cannot work now, in words, or null: no type linked, or a new space the brain could not file in. */
-export function makeSpacesRefusal(how: BrainFiling | "no-type", words: BrainWords): { why: string; fix: string; who: "admins" } | null {
+function makeSpacesRefusal(how: BrainFiling | "no-type", words: BrainWords): { why: string; fix: string; who: "admins" } | null {
   if (how === "version" || how === "proposal") return null;
   if (how === "no-type") return { why: "No space type here is linked to Fennec companies, so no space can be made for one.", fix: "A manager links a space type to Fennec companies (Settings, Space types).", who: "admins" };
   if (how === "narrowed") return { why: `A new ${words.space} starts so that only some people can open it, and the brain's agent is not one of them, so it could file nothing there.`, fix: `A manager lets everyone in the organisation open a new ${words.space} (Settings, Space types, "A new one starts").`, who: "admins" };
@@ -191,15 +167,12 @@ export function makeSpacesRefusal(how: BrainFiling | "no-type", words: BrainWord
   return { why: `The brain's agent could read a new ${words.space} but neither write nor suggest there.`, fix: "A manager lets agents write in that space type (Settings, Space types).", who: "admins" };
 }
 
-/**
- * What switching `makeSpaces` on does, in the organisation's words: where the space comes from, who manages it, and
- * who will read the notes of a call filed there (a new space's default visibility). Never less than what happens.
- */
+/** It says who will read the notes of a call filed there. Never less than what happens. */
 export async function makeSpacesWords(db: DbOrTx, organisationId: string, words: BrainWords): Promise<string> {
   const type = await companyType(db, organisationId);
   if (!type) return "No space type here is linked to Fennec companies, so no space can be made for one: a manager links one (Settings, Space types) first.";
   const manager = await defaultManager(db, organisationId);
-  const who = manager?.chosen ? "the person chosen under Settings, Fennec" : "the organisation's oldest active manager (or the person a manager chooses under Settings, Fennec)";
+  const who = manager?.chosen ? "the person chosen under Settings, Connections" : "the organisation's oldest active manager (or the person a manager chooses under Settings, Connections)";
   const readers =
     type.defaultVisibility === "org"
       ? "everyone in the organisation can open it, so the notes, decisions and action items of every call filed there can be read by everyone in the organisation"

@@ -7,16 +7,7 @@ import { newId } from "@/lib/ids";
 import type { TelnyxApi } from "@/lib/driver/telnyx/api";
 import { attachNumber, findAccountNumber, orderState, readOrder, type Offer, type ProviderOrder } from "./numbers";
 
-/**
- * Number orders (stage 6 B3): the row an admin's confirmed purchase leaves, and
- * the background pass that follows it to an end. The pass runs beside the
- * engine's tick on the worker's bound account; a `pending` order is asked about
- * every 15 s, one waiting on requirements every 10 min (a person at Telnyx
- * vets them). An active number is read back on the TeXML app — attached, with
- * read-back, if Telnyx did not assign it at purchase — and gets its `numbers`
- * row for the client the admin chose.
- */
-export type OrderRow = typeof numberOrders.$inferSelect;
+type OrderRow = typeof numberOrders.$inferSelect;
 export interface OrderView { id: string; e164: string; state: OrderRow["state"]; detail: string | null; upfrontCost: string; monthlyCost: string; currency: string;
   numberId: string | null; createdAt: string; checkedAt: string | null }
 const view = (r: OrderRow): OrderView => ({ id: r.id, e164: r.e164, state: r.state, detail: r.detail, upfrontCost: r.upfrontCost, monthlyCost: r.monthlyCost,
@@ -26,7 +17,6 @@ export async function listOrders(limit = 20): Promise<OrderView[]> {
   return (await db.select().from(numberOrders).orderBy(desc(numberOrders.createdAt)).limit(limit)).map(view);
 }
 
-/** The order Telnyx accepted, recorded with its access-log row in one transaction. */
 export async function recordOrder(actor: { userId: string; req: Request }, input: { order: ProviderOrder; offer: Offer; tenantId: string; clientId: string }): Promise<OrderView> {
   const { state, detail } = orderState(input.order);
   return db.transaction(async tx => {
@@ -41,7 +31,6 @@ export async function recordOrder(actor: { userId: string; req: Request }, input
 
 const PENDING_EVERY_MS = 15_000, REQUIREMENTS_EVERY_MS = 10 * 60_000;
 
-/** One pass: each open order that is due, asked about once. Stops between orders when `stopped()`. */
 export async function pollNumberOrders(api: TelnyxApi, appId: string, opts: { stopped?: () => boolean; now?: Date } = {}): Promise<{ checked: number; settled: number }> {
   const now = opts.now ?? new Date();
   const due = await db.select().from(numberOrders).where(or(
@@ -57,7 +46,7 @@ export async function pollNumberOrders(api: TelnyxApi, appId: string, opts: { st
     if (state === "active") {
       // Assigned at purchase; proven by the read, and attached (read back) if Telnyx did not.
       const number = await findAccountNumber(api, order.e164);
-      if (!number) continue; // ordered and successful, but not on the account yet: asked again next time
+      if (!number) continue; // Ordered, but not on the account yet: asked again next time.
       // The admin bought it for this app, so it moves here whatever it was put on.
       if (number.connection_id !== appId) await attachNumber(api, appId, number, true);
       const upserted = await upsertProviderNumber(sql, { e164: order.e164, driver: "telnyx", clientId: order.clientId });

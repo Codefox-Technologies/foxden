@@ -1,8 +1,6 @@
 import type { AppId } from "@codefox/shared/contracts/events.ts";
 import { readBuildStamp } from "@codefox/shared/updates/build-stamp.ts";
-import { sidecarCheck } from "@codefox/shared/updates/registry-check.ts";
-import { answerApply, readUpdatesStatus, releaseNotesUrl } from "@codefox/shared/updates/status.ts";
-import { requestUpdate, updaterConfigured, updaterStatus } from "@codefox/shared/updates/updater-client.ts";
+import { updaterAnswers } from "@codefox/shared/updates/settings-route.ts";
 import { appDisplayName } from "@/components/app-mark";
 import { env } from "@/config/env";
 import { db } from "@/db/client";
@@ -21,29 +19,26 @@ import { readSetup } from "@/modules/setup/service";
 import { askProductAndRecord } from "@/modules/updates/ask";
 import { readProductUpdate } from "@/modules/updates/suite";
 import { toolError, toolText, type McpToolset } from "./protocol";
-import { APP_ID, BadArgument, NO_ARGS, destructiveWrite, optionalStr, ownerRead, read, str, write } from "./kit";
+import { APP_ID, BadArgument, NO_ARGS, destructiveWrite, ownerRead, read, str, write } from "./kit";
 
 /**
- * The console's Server side as MCP tools (MCP parity): Products (update, restart, a product's own server
- * settings), Connections, Backups, System, and every operation the server's control service offers, through the same
- * functions the console's buttons call (`modules/server-control/start.ts`, `modules/updates/ask.ts`). The control
- * service checks everything again on the box and is the gate. No tool here takes or answers a credential: the
- * operations and fields that carry one are refused over MCP and named with the console page a person uses.
+ * Through the functions the console's buttons call; the control service checks everything again on the box and
+ * is the gate. No tool here takes or answers a credential: such operations and fields are refused and name the
+ * console page instead.
  */
 
 const name = (id: string) => appDisplayName(id as AppId);
+const adminUpdates = updaterAnswers(ADMIN_UPDATER);
 
-/** The products this server has beside Admin, as Products and System read them. */
-async function products() {
+export async function products() {
   const links = consoleLinks(process.env).filter((link) => !link.current);
   const mirrors = await Promise.all(links.filter((link) => isMirroredApp(link.id)).map((link) => readAppMirror(link.id as MirroredApp)));
   return workspaceProducts(process.env, mirrors);
 }
 
 /**
- * No tool accepts a credential (packages/shared/src/mcp/AGENTS.md): an argument lives in the agent's transcript. The
- * operations whose point is a secret are refused whole, with the console page a person sets it on; an operation
- * that takes a secret beside other fields is refused only when the secret is in the call.
+ * No tool accepts a credential: an argument lives in the agent's transcript. An operation whose point is a
+ * secret is refused whole; one that takes a secret beside other fields only when the secret is in the call.
  */
 const SECRET_OPS: Readonly<Record<string, string>> = {
   "captcha-set": "Captcha keys include a secret: an Owner saves them on the product's settings page under Products in the console.",
@@ -60,7 +55,7 @@ const SECRET_FIELDS: Readonly<Record<string, string>> = {
   ),
 };
 
-/** Why this call cannot be made over MCP, or null. A product setting is a credential when the server says so. */
+/** A product setting is a credential when the server says so. */
 async function secretRefusal(op: string, fields: Record<string, unknown>): Promise<string | null> {
   if (SECRET_OPS[op]) return SECRET_OPS[op]!;
   for (const key of Object.keys(fields)) if (SECRET_FIELDS[key]) return SECRET_FIELDS[key]!;
@@ -75,7 +70,6 @@ async function secretRefusal(op: string, fields: Record<string, unknown>): Promi
   return null;
 }
 
-/** The operations that take something away or replace what a product holds, so the call asks for the echo. */
 const TAKES_AWAY = new Set(["domain-set", "config-unset", "captcha-clear", "backup-offsite-clear", "people-to-admin"]);
 
 export const serverTools: McpToolset = [
@@ -89,8 +83,8 @@ export const serverTools: McpToolset = [
         "and what is still to set up. update_product and restart_product act on one.",
       inputSchema: NO_ARGS,
     },
-    async () => {
-      const [setup, list, control] = await Promise.all([readSetup(), products(), controlState()]);
+    async (caller) => {
+      const [setup, list, control, own] = await Promise.all([readSetup(), products(), controlState(), caller.role === "owner" ? adminUpdates.status() : null]);
       const auto = control.state === "on" ? updatesView(await tryControlRead("updates")) : new Map();
       const heard = await accessHeardByApp(db, list.flatMap((p) => (p.mirror ? [p.mirror] : [])));
       const statuses = await Promise.all(list.map((p) => (isMirroredApp(p.id) ? readProductUpdate(p.id) : null)));
@@ -106,7 +100,7 @@ export const serverTools: McpToolset = [
           server: auto.get(p.id) ?? null,
           accessHeard: heard.get(p.id) ?? null,
         })),
-        admin: { server: auto.get("management") ?? null, build: readBuildStamp(process.env) },
+        admin: { server: auto.get("management") ?? null, build: readBuildStamp(process.env), update: own },
         setup,
       });
     },
@@ -144,17 +138,22 @@ export const serverTools: McpToolset = [
       name: "update_product",
       title: "Update a product",
       description:
-        "Ask one connected product to install the newest build its own update check offers (Products, Update). It " +
-        "restarts and is back in a minute or two; list_products shows the new version after that.",
+        "Ask one connected product to install the newest build its own update check offers (Products, Update), or " +
+        "Admin itself (management). It restarts and is back in a minute or two; list_products shows the new version " +
+        "after that.",
       inputSchema: {
         type: "object",
-        properties: { app: { ...APP_ID, description: "The product's app id." } },
+        properties: { app: { ...APP_ID, description: "The product's app id (management is Admin itself)." } },
         required: ["app"],
         additionalProperties: false,
       },
     },
     async (caller, args) => {
       const app = str(args, "app");
+      if (app === "management") {
+        const answer = await adminUpdates.apply({});
+        return answer.status >= 400 ? toolError(JSON.stringify(answer.body)) : toolText(answer.body);
+      }
       const asked = await askProductAndRecord(db, { app, kind: "update", actorIdentityId: caller.identityId });
       return asked.ok ? toolText(`${name(app)} is updating. It restarts in a minute or two.`) : toolError(asked.error);
     },
@@ -353,49 +352,4 @@ export const serverTools: McpToolset = [
     },
   ),
 
-  ownerRead(
-    {
-      name: "get_admin_updates",
-      title: "Get Admin's own update status",
-      description:
-        "Admin's own version and whether a newer build is published, with its release notes, as Admin's update " +
-        "panel shows when Admin is paired with its updater. update_admin installs it.",
-      inputSchema: NO_ARGS,
-    },
-    async () =>
-      toolText(
-        await readUpdatesStatus({
-          stamp: readBuildStamp(process.env),
-          check: () => sidecarCheck(ADMIN_UPDATER),
-          configured: updaterConfigured(ADMIN_UPDATER),
-          journal: () => updaterStatus(ADMIN_UPDATER),
-          notesUrl: releaseNotesUrl(process.env),
-        }),
-      ),
-  ),
-
-  write(
-    {
-      name: "update_admin",
-      title: "Update Admin itself",
-      description:
-        "Ask Admin's own updater to install a newer build of Admin (the newest, or the tag you name), as Admin's " +
-        "update panel does. Admin restarts and is back in a minute or two.",
-      inputSchema: {
-        type: "object",
-        properties: { tag: { type: "string", description: "A build tag from get_admin_updates; omit for the newest." } },
-        additionalProperties: false,
-      },
-    },
-    async (_caller, args) => {
-      const tag = optionalStr(args, "tag");
-      const a = await answerApply({
-        body: tag ? { tag } : {},
-        configured: updaterConfigured(ADMIN_UPDATER),
-        check: () => sidecarCheck(ADMIN_UPDATER),
-        request: (t) => requestUpdate(ADMIN_UPDATER, t),
-      });
-      return a.status >= 400 ? toolError(JSON.stringify(a.body)) : toolText(a.body);
-    },
-  ),
 ];

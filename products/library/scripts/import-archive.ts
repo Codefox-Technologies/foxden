@@ -1,13 +1,6 @@
 /**
- * Imports a `library-export.v4` archive, or a v1, v2 or v3 one (design §5.5), into this install, as an admin:
- *
- *   node --import tsx scripts/import-archive.ts --as <admin address> <file.tar.gz>
- *
- * The archive is checked whole against its manifest before anything is written; running it again
- * adds only what is not here yet. Prints the report: what came in, what was skipped and why, every
- * version, comment, thread or proposal the exporter withheld, every version name changed, and every record
- * left out with why. Importing tells nobody anything (no notice, no mail, no watch). Needs the app's environment
- * (DATABASE_URL, the file store).
+ * node --import tsx scripts/import-archive.ts --as <admin address> <file.tar.gz>
+ * Safe to run again: it adds only what is not here yet.
  */
 import { parseArgs } from "node:util";
 import { closeDb, getDb } from "@/lib/db/client";

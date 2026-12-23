@@ -1,10 +1,7 @@
 import { normalizeOrigin } from "./origins";
 
-/**
- * The postMessage contract between the embedded ceremony and the host page.
- * Ids only: no names, emails, field values or error text.
- */
-export const EMBED_EVENT_TYPES = [
+/** The postMessage contract with the host page. Ids only: no names, emails, field values or error text. */
+const EMBED_EVENT_TYPES = [
   "corsac:ready",
   "corsac:signed",
   "corsac:declined",
@@ -12,7 +9,7 @@ export const EMBED_EVENT_TYPES = [
 ] as const;
 export type EmbedEventType = (typeof EMBED_EVENT_TYPES)[number];
 
-export interface EmbedMessage {
+interface EmbedMessage {
   source: "corsac";
   version: 1;
   type: EmbedEventType;
@@ -38,9 +35,8 @@ export function buildEmbedMessage(
 }
 
 /**
- * Post to the parent window, addressed to one origin. Never `*`: a target that
- * is not a normalised origin sends nothing, so a bug upstream cannot turn this
- * into a broadcast to whichever page happens to be framing us.
+ * Addressed to one origin, never `*`: a target that is not a normalised origin sends nothing, so a bug
+ * upstream cannot broadcast to whichever page is framing us.
  */
 export function postToHost(
   parent: { postMessage(message: unknown, targetOrigin: string): void } | null | undefined,

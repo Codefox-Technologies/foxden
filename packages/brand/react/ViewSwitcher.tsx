@@ -42,7 +42,7 @@ export interface ViewSwitcherProps extends Omit<ComponentProps<"div">, "defaultV
 }
 const useBeforePaint = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
-/** Switches between views as links or radio choices, with responsive labels and optional persistence. */
+/** Switches between views as links or radio choices, with optional persistence. The words show whenever they fit; only when they would not do the icons stand alone, named by a tooltip. */
 export function ViewSwitcher({ label: suppliedLabel, views, value, defaultValue, onValueChange, storageKey, name, form, size = "default", className, onClickCapture, ...props }: ViewSwitcherProps) {
   const m = useLocale().messages.navigation;
   const label = suppliedLabel ?? m.view;
@@ -68,13 +68,24 @@ export function ViewSwitcher({ label: suppliedLabel, views, value, defaultValue,
   useBeforePaint(() => {
     const node = frame.current;
     if (!node) return;
-    // On a toolbar band the switcher hugs its segments, so the band is the frame that decides.
-    const host = node.parentElement?.closest<HTMLElement>(".fx-toolbar-band") ?? node;
-    const measure = () => setCompact(host.getBoundingClientRect().width < 480);
+    // The words show whenever they fit the room the frame (or the toolbar band) gives them; only when they would
+    // overflow do the icons stand alone.
+    const host = node.parentElement?.closest<HTMLElement>(".fx-toolbar-band") ?? node.parentElement ?? node;
+    const measure = () => {
+      const seg = node.querySelector<HTMLElement>(".fx-seg");
+      if (!seg) return;
+      const was = node.hasAttribute("data-compact");
+      node.removeAttribute("data-compact");
+      node.setAttribute("data-measured", "");
+      const over = seg.scrollWidth > Math.min(seg.clientWidth, node.clientWidth) + 1;
+      node.toggleAttribute("data-compact", was);
+      setCompact(over);
+    };
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
     observer.observe(host);
+    if (host !== node) observer.observe(node);
     return () => observer.disconnect();
   }, []);
   useEffect(() => {
@@ -106,7 +117,7 @@ export function ViewSwitcher({ label: suppliedLabel, views, value, defaultValue,
     if (option) pick(option.value);
   }}>
     <input ref={hidden} type="hidden" name={name} form={form} value={selected} />
-    <Tooltip content={tip}><div className="fx-view-target" onPointerOver={event => describe(event.target)} onFocusCapture={event => describe(event.target)}>
+    <Tooltip content={compact ? tip : null}><div className="fx-view-target" onPointerOver={event => describe(event.target)} onFocusCapture={event => describe(event.target)}>
     <Segmented label={label} options={options} value={selected} onValueChange={pick} size={size === "xs" || size === "sm" ? "sm" : "default"} className="fx-view-switcher" />
     </div></Tooltip>
   </div>;

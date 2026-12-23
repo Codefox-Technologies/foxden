@@ -14,23 +14,18 @@ import { cn as cx } from "@/lib/utils";
 import styles from "./fields.module.css";
 
 /**
- * The fields a dialog asks for most that the browser draws badly: a date that
- * reads in the instance's `date_format` (a native date input reads in the
- * browser's, and "dd/mm/yyyy --:--" when empty), a date and time on the
- * 24-hour clock in the business zone, and an amount with its currency as one
- * control. Each posts exactly what the native control it replaces posted
- * (`YYYY-MM-DD`, `YYYY-MM-DDTHH:MM`, the amount text), so no action changes.
- * Inside `Field`, the label's `id` and `aria-describedby` reach the text box.
+ * Each posts exactly what the native control would (`YYYY-MM-DD`, `YYYY-MM-DDTHH:MM`, the amount text),
+ * but reads in the instance's `date_format` and the business zone. Inside `Field`, the label's `id` and
+ * `aria-describedby` reach the text box.
  */
 
 type Aria = { id?: string; "aria-describedby"?: string; "aria-invalid"?: boolean | "true" | "false"; "aria-label"?: string };
 
-/** Two letters a column, Sunday first by weekday number; drawn from the team's first day (`weekdaysInOrder`). */
+/** Sunday first by weekday number; drawn from the team's first day (`weekdaysInOrder`). */
 const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 const monthName = (year: number, month: number) =>
   new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(year, month - 1, 1)));
 
-/** A month to pick a day from: arrows walk the days, Page Up/Down the months. */
 function Calendar({ value, min, max, onPick, clearable }: { value: string; min?: string; max?: string; onPick: (iso: string) => void; clearable: boolean }) {
   const t = useTranslations("common.fields");
   const today = zoneToday();
@@ -120,7 +115,7 @@ function Calendar({ value, min, max, onPick, clearable }: { value: string; min?:
   );
 }
 
-/** Reset with its form: React 19 resets a `<form action>` after it submits. */
+/** React 19 resets a `<form action>` after it submits. */
 function useFormReset(input: React.RefObject<HTMLInputElement | null>, reset: () => void) {
   const latest = useRef(reset);
   latest.current = reset;
@@ -134,26 +129,22 @@ function useFormReset(input: React.RefObject<HTMLInputElement | null>, reset: ()
 }
 
 type DateFieldProps = Aria & {
-  /** Posts the day as `YYYY-MM-DD` under this name, as `<input type="date">` did. */
+  /** Posts the day as `YYYY-MM-DD` under this name. */
   name?: string;
   defaultValue?: string;
-  /** Controlled: the day, and what to do when it changes. */
   value?: string;
   onValueChange?: (iso: string) => void;
   min?: string;
   max?: string;
   required?: boolean;
   disabled?: boolean;
-  /** Take the focus when the dialog opens. */
   autoFocus?: boolean;
   className?: string;
 };
 
 /**
- * A day, typed in the instance's format or picked from a month. What was typed
- * is read on the fly, so Enter submits what is in the box; text that is not a
- * day, or a day outside `min`/`max`, refuses the submit with the reason under
- * the field.
+ * Read on the fly, so Enter submits what is in the box; text that is not a day, or a day outside
+ * `min`/`max`, refuses the submit with the reason.
  */
 export function DateField({ name, defaultValue = "", value, onValueChange, min, max, required, disabled, autoFocus, className, ...aria }: DateFieldProps) {
   const t = useTranslations("common.fields");
@@ -247,9 +238,8 @@ export function DateField({ name, defaultValue = "", value, onValueChange, min, 
 const SLOTS = Array.from({ length: 96 }, (_, i) => `${String(Math.floor(i / 4)).padStart(2, "0")}:${String((i % 4) * 15).padStart(2, "0")}`);
 
 /**
- * A day and a time on the 24-hour clock, in the business zone, posting
- * `YYYY-MM-DDTHH:MM` as `<input type="datetime-local">` did. One without the
- * other refuses the submit; `zoneHint()` says which clock in plain words.
+ * In the business zone, on the 24-hour clock, posting `YYYY-MM-DDTHH:MM`. One without the other refuses
+ * the submit.
  */
 export function DateTimeField({
   name,
@@ -296,7 +286,7 @@ export function DateTimeField({
       <DateField
         {...aria}
         value={day}
-        // Clearing the day clears its time too: neither means anything alone.
+        // Clearing the day clears its time too.
         onValueChange={(next) => update(next, next ? time : "")}
         min={min?.slice(0, 10)}
         max={max?.slice(0, 10)}
@@ -319,13 +309,13 @@ export function DateTimeField({
   );
 }
 
-/** "Dubai time (GMT+4)": the clock a date and time field is read on, for its hint. */
+/** "Dubai time (GMT+4)": the clock the field is read on. */
 export function useZoneHint(): string {
   const t = useTranslations("common.fields");
   return useMemo(() => t("zone", zoneInWords()), [t]);
 }
 
-/** Spaces between thousands, as the app prints money ("12 500.50"); text that is not an amount is left alone. */
+/** "12 500.50"; text that is not an amount is left alone. */
 function groupAmount(text: string): string {
   if (!/^\s*-?[\d\s.,]+\s*$/.test(text)) return text;
   const plain = normalizeImportedAmount(text);
@@ -336,10 +326,8 @@ function groupAmount(text: string): string {
 }
 
 /**
- * An amount and its currency as one field. The amount groups its thousands
- * when you leave it and posts the text (`parseAmountToCentimes` reads "12 500"),
- * the currency is a picker when there is a choice and a label when the
- * currency is fixed (a payout is in the deal's).
+ * Posts the text (`parseAmountToCentimes` reads "12 500"). The currency is a picker when there is a choice
+ * and a label when it is fixed (a payout is in the deal's).
  */
 export function MoneyField({
   name,
@@ -356,7 +344,6 @@ export function MoneyField({
 }: Aria & {
   name: string;
   defaultValue?: string;
-  /** With `currencies`, a picker posting under this name. */
   currencyName?: string;
   currencies?: string[];
   defaultCurrency?: string;
@@ -409,11 +396,6 @@ export function MoneyField({
   );
 }
 
-/**
- * Two to four exclusive choices in a form (a call or an email; a note, a
- * meeting or a call), as the view switch's tray draws them. Radios underneath,
- * so the choice posts under `name` and the arrow keys move it.
- */
 export function Choices<T extends string>({
   name,
   label,

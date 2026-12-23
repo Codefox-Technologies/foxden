@@ -23,13 +23,13 @@ import { orgLook } from "./look-sources/org";
 const den = core.families.den;
 /** The visitor's page: den canon v9's white paper (§4.3). */
 export const PAPER = core.v9.paper.toLowerCase();
-export const WHITE = den.surfaceLight.toLowerCase();
+const WHITE = den.surfaceLight.toLowerCase();
 export const DEN_INK = den.inkLight.toLowerCase();
 /**
  * What a room wears when it has no colour of its own: the chassis' ink, a neutral, never a product's accent. It is
  * cut by the same gate as a company's colour (`deriveAccent(null)`), which it clears as it stands on white paper.
  */
-export const NEUTRAL_ACCENT = DEN_INK;
+const NEUTRAL_ACCENT = DEN_INK;
 
 const rgb01 = (h: string) => [0, 2, 4].map((i) => parseInt(h.replace("#", "").slice(i, i + 2), 16) / 255);
 const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
@@ -38,7 +38,7 @@ const gam = (c: number) => {
   return v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055;
 };
 
-export function toOklch(h: string): [number, number, number] {
+function toOklch(h: string): [number, number, number] {
   const [r, g, b] = rgb01(h).map(lin) as [number, number, number];
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
   const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
@@ -59,7 +59,7 @@ function oklchLin(L: number, C: number, H: number): [number, number, number] {
 }
 
 /** Hex at this L and hue; chroma is reduced (never the hue) until it fits sRGB. */
-export function fromOklch(L: number, C: number, H: number): string {
+function fromOklch(L: number, C: number, H: number): string {
   const ok = (c: number) => oklchLin(L, c, H).every((v) => v >= -1e-7 && v <= 1 + 1e-7);
   let lo = 0;
   let hi = C;
@@ -78,7 +78,7 @@ export function fromOklch(L: number, C: number, H: number): string {
 export const contrast = (x: string, y: string): number => contrastRatio(x, y);
 
 /** The lightest cut along h's hue (moving OKLCH L only) that holds `ratio` on `ground`. */
-export function gate(h: string, ground: string, ratio: number): string {
+function gate(h: string, ground: string, ratio: number): string {
   if (contrast(h, ground) >= ratio) return h;
   const [L0, C, H] = toOklch(h);
   let lo = 0;
@@ -183,7 +183,7 @@ export interface LookSourceModule {
   logo(db: DbOrTx, room: LookRoom): Promise<{ bytes: Buffer; type: LogoType; sha256: string } | null>;
 }
 
-export const LOOK_SOURCES: Record<Exclude<LookSource, "none">, LookSourceModule> = { manual: manualLook, org: orgLook, fennec: fennecLook };
+const LOOK_SOURCES: Record<Exclude<LookSource, "none">, LookSourceModule> = { manual: manualLook, org: orgLook, fennec: fennecLook };
 
 /** What a room wears now, from its source, decided at every view (a brand changed reaches every room following it). */
 export async function lookOf(db: DbOrTx, room: LookRoom): Promise<RoomLook> {
@@ -218,5 +218,5 @@ export const LOOK_SOURCE_WORDS: Record<LookSource, string> = {
   none: "Plain: no colour and no logo",
   manual: "Set on this room",
   org: "The organisation's brand",
-  fennec: "The deal's company, from Fennec",
+  fennec: "The deal's company, from Customers",
 };

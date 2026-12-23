@@ -20,8 +20,6 @@ services:
       FORMS_ORIGIN: http://localhost:${APP_PORT:-3000}
       ORG_NAME: ${ORG_NAME:-Pampas Dev}
       EMAIL_BACKEND: ${EMAIL_BACKEND:-none}
-      # The e2e backstage (app/api/dev/api-key): set it in the shell for e2e; a plain `up` leaves it shut.
-      E2E_BACKSTAGE: ${E2E_BACKSTAGE:-}
       PAMPAS_SETUP_TOKEN: ${PAMPAS_SETUP_TOKEN:-}
       STORAGE_DIR: /data
     volumes: ["pampas-data:/data"]
@@ -39,7 +37,7 @@ services:
     depends_on: { db: { condition: service_healthy } }
   # One-shot: `docker compose run --rm seed` (or `--profile seed up`)
   # publishes the contact form via the committed dev-seed script, so the
-  # public API has something to serve without a dashboard (not built yet).
+  # public API has something to serve on a fresh database.
   seed:
     build: *build
     command: ["npm", "run", "dev-seed"]
@@ -47,8 +45,8 @@ services:
     profiles: ["seed"]
     depends_on: { migrate: { condition: service_completed_successfully } }
   db:
-    image: postgres:16-alpine
-    environment: { POSTGRES_USER: pampas, POSTGRES_PASSWORD: pampas, POSTGRES_DB: pampas }
+    image: postgres:19-alpine
+    environment: { POSTGRES_USER: pampas, POSTGRES_PASSWORD: pampas, POSTGRES_DB: pampas, PGDATA: /var/lib/postgresql/data }
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U pampas"], interval: 2s, retries: 30 }
     volumes: ["pampas-pg:/var/lib/postgresql/data"]
 volumes: { pampas-data: {}, pampas-pg: {} }

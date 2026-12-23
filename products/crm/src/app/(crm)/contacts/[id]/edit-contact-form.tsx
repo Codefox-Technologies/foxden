@@ -25,8 +25,10 @@ export function EditContactForm({
   required = [],
 }: {
   contactId: string;
-  /** When set (the Lead detail page), Lead Source / Vertical / Company Size are
-   * saved onto the lead — the record the page displays — not just the contact. */
+  /**
+   * When set (the lead page), Lead Source / Vertical / Company Size are saved onto the lead, the record the
+   * page displays, not just the contact.
+   */
   leadId?: string;
   defaults: {
     firstName: string;
@@ -44,14 +46,12 @@ export function EditContactForm({
     location: string;
     notes: string;
   };
-  /** This instance's configured dropdown options — see `settings/registry.ts`. */
   leadSources: string[];
   companySizes: string[];
-  /** Settings → Picklists' labels, which the options read before the catalogue's. */
   looks?: PicklistLooks;
-  /** `hidden_fields` (Corwin): a hidden field keeps its value unseen. */
+  /** `hidden_fields`: a hidden field keeps its value unseen. */
   hidden?: readonly string[];
-  /** `"<object>.<key>"` required now (Corwin, `requiredNow`): marked, and the browser asks for them. */
+  /** `"<object>.<key>"` required now (`requiredNow`): marked, and the browser asks for them. */
   required?: readonly string[];
 }) {
   // The source fields are the lead's on the lead page, the person's here.

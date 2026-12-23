@@ -1,10 +1,12 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt, isNotNull, isNull, lt, notExists, or, sql } from "drizzle-orm";
+import { pruneIdempotency } from "@codefox/shared/http/idempotency.ts";
+import { idempotencyStore } from "@/lib/api/idempotency";
 import { appendEvent } from "@/lib/audit/log";
 import { NotFoundError } from "@/lib/ceremony/errors";
 import { env } from "@/lib/config/env";
 import { db, type Db, type DbOrTx } from "@/lib/db/client";
-import { apiIdempotency, documents, fields, otpCodes, recipients, users } from "@/lib/db/schema";
+import { documents, fields, otpCodes, recipients, users } from "@/lib/db/schema";
 import { InvalidStateError, voidDocument } from "@/lib/documents/service";
 import { instantiate } from "@/lib/documents/templates";
 import { codeEmail, directLinkOpenedNotice } from "@/lib/email/templates";
@@ -25,13 +27,11 @@ import { playgroundOn } from "@/lib/playground";
  * the chain opens at verified create with `created` + `otp_verified`.
  */
 
-export type TemplateRow = typeof documents.$inferSelect;
+type TemplateRow = typeof documents.$inferSelect;
 
 const ABANDON_REASON = "Abandoned: no activity within 48 hours";
 const REAP_AGE_MS = 48 * 3600e3;
 const HOUR_MS = 3600e3;
-/** api_idempotency GC horizon — the intended replay window (norm ~24 h). */
-const IDEMPOTENCY_GC_MS = 24 * 3600e3;
 
 /** Pre-creation OTP subject — no document exists to key on yet. */
 const dlSubject = (slug: string, email: string): string => `dl:${slug}:${email.toLowerCase()}`;
@@ -259,9 +259,7 @@ export function registerDirectLinkHandlers(): void {
     // not persist forever, and keys must not replay indefinitely. After GC
     // a reused old key re-executes its handler — that is the intended
     // ~24 h idempotency window, not a bug.
-    await db
-      .delete(apiIdempotency)
-      .where(lt(apiIdempotency.createdAt, new Date(Date.now() - IDEMPOTENCY_GC_MS)));
+    await pruneIdempotency(idempotencyStore);
     await reapAbandoned(db);
   });
 }

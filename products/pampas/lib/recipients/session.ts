@@ -12,7 +12,7 @@ import { hashToken, mintToken } from "@/lib/responses/tokens";
  */
 
 /** Session TTL — RESPONDENT_SESSION_TTL_MS overrides; default 24 h. */
-export function RESPONDENT_SESSION_TTL_MS(): number {
+function RESPONDENT_SESSION_TTL_MS(): number {
   return env().RESPONDENT_SESSION_TTL_MS ?? 86_400_000;
 }
 
@@ -21,7 +21,7 @@ export function RESPONDENT_SESSION_TTL_MS(): number {
  * than this slack — so the 240/min upload-parts route extends a session at
  * most every 5 min instead of writing on every request.
  */
-export const SLIDING_RENEW_SLACK_MS = 5 * 60_000;
+const SLIDING_RENEW_SLACK_MS = 5 * 60_000;
 
 /** Rights step-up (§9): how fresh a session must be to unlock edit/delete via a rights link. */
 export const RIGHTS_STEPUP_MAX_AGE_MS = 15 * 60_000;
@@ -46,7 +46,7 @@ export async function createRespondentSession(
 }
 
 /** `Authorization: Respondent <token>` — case-insensitive scheme, single space. */
-export function parseRespondentAuth(req: Request): string | null {
+function parseRespondentAuth(req: Request): string | null {
   const header = req.headers.get("authorization");
   const m = header === null ? null : /^respondent (\S+)$/i.exec(header);
   return m ? m[1] : null;

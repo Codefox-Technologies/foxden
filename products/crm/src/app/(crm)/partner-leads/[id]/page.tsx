@@ -21,8 +21,7 @@ import {
 import { db } from "@/db/client";
 import { env, features } from "@/config/env";
 import { callButtonMode, withCape } from "@/modules/calls/cape-dial";
-import { normalizePhone } from "@/common/normalize";
-import { requireUser } from "@/lib/session";
+import { recordTitle, requireUser } from "@/lib/session";
 import { externalHref } from "@/lib/utils";
 import { pageParam } from "@/lib/pager";
 import { toTaskItems } from "@/lib/task-items";
@@ -36,8 +35,9 @@ import { personAvatar } from "@/modules/contacts/avatar";
 import { listUsers } from "@/modules/auth/service";
 import { timelineFor } from "@/modules/activities/service";
 import { tasksForSubject } from "@/modules/tasks/service";
+import { dialState } from "@/modules/calls/blocked-numbers";
 import { cloudtalkApiReady } from "@/modules/calls/click-to-call";
-import { ACTIVITY_GROUPS, activityGroup, dwellLabel } from "@/modules/leads/detail-summary";
+import { ACTIVITY_GROUPS, dwellLabel, touchGroup } from "@/modules/leads/detail-summary";
 import { Badge, cx, formatDate, timeAgo } from "@/components/ui";
 import { Popup } from "@/components/popup";
 import { Composer } from "@/components/composer";
@@ -77,8 +77,12 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const detail = await partnerLeadDetail(id);
-  return { title: detail?.contactName || detail?.email || "Partnership lead" };
+  return {
+    title: await recordTitle(async () => {
+      const detail = await partnerLeadDetail(id);
+      return detail?.contactName || detail?.email;
+    }, "Partnership lead"),
+  };
 }
 
 /**
@@ -146,7 +150,7 @@ export default async function PartnerLeadDetailPage({
   const website = externalHref(company?.website);
   const callMode = callButtonMode({ capeDial: features.capeDial(), cloudtalk: features.cloudtalk(), cloudtalkApi: canApiCall });
   const capeOrigin = withCape(callMode) ? env().CAPE_ORIGIN ?? null : null;
-  const dial = (value: string | null) => (detail.doNotCall ? null : normalizePhone(value));
+  const dial = await dialState(db, { id: partnerLead.contactId, phone, directPhone, hqPhone, doNotCall: detail.doNotCall });
   const notSet = <Unset>{tl("detail.notSet")}</Unset>;
   const stageName = (s: string) => optionLabel(statusItems, s);
   const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -224,10 +228,10 @@ export default async function PartnerLeadDetailPage({
   // The lead in numbers: how long in this stage, the last touch, the
   // conversations, the open tasks, and once converted the partner and what it
   // has introduced since.
-  const conversations = { calls: 0, emails: 0, meetings: 0 };
+  const conversations = { calls: 0, emails: 0, meetings: 0, linkedin: 0 };
   for (const item of timeline) {
-    const group = activityGroup(item);
-    if (group === "calls" || group === "emails" || group === "meetings") conversations[group] += 1;
+    const group = touchGroup(item, now);
+    if (group) conversations[group] += 1;
   }
   const openTasks = tasks.filter((task) => !task.completedAt);
   const overdueTasks = openTasks.filter((task) => task.dueAt && task.dueAt < now);
@@ -252,7 +256,7 @@ export default async function PartnerLeadDetailPage({
       key: "touchpoints",
       icon: MessagesSquare,
       label: tl("detail.tiles.touchpoints"),
-      value: conversations.calls + conversations.emails + conversations.meetings,
+      value: conversations.calls + conversations.emails + conversations.meetings + conversations.linkedin,
       hint: tl("detail.tiles.touchpointsHint", conversations),
       href: "#activity",
     },
@@ -354,7 +358,9 @@ export default async function PartnerLeadDetailPage({
                 admin={user.role === "admin"}
                 isTest={partnerLead.isTest}
                 flaggedCompany={detail.testRecord && !partnerLead.isTest && company ? { id: company.id, name: company.name } : null}
-                doNotCall={{ contactId: partnerLead.contactId, on: detail.doNotCall }}
+                doNotCall={{ contactId: partnerLead.contactId, on: dial.doNotCall }}
+                switchboardRefused={dial.switchboardRefused || dial.refusedFor.switchboard.length > 0}
+                refusedForClient={dial.refusedFor.person.length > 0}
               />
             </>
           }
@@ -369,7 +375,9 @@ export default async function PartnerLeadDetailPage({
               />
               <span className="capitalize">{partnerLead.source}</span>
               <span>{t("detail.addedAgo", { ago: timeAgo(partnerLead.createdAt, locale) })}</span>
-              {detail.doNotCall ? <Badge tone="serious">{tl("detail.doNotCall")}</Badge> : null}
+              {dial.doNotCall ? <Badge tone="serious">{dial.flaggedBy ? tl("detail.flaggedDoNotCall", { provider: dial.flaggedBy }) : tl("detail.doNotCall")}</Badge> : null}
+              {dial.switchboardRefused ? <Badge tone="serious">{tl("detail.switchboardDoNotCall")}</Badge> : null}
+              {dial.notFor.length ? <Badge tone="serious">{tl("detail.clientDoNotCall", { clients: dial.notFor.join(", ") })}</Badge> : null}
             </>
           }
           chips={
@@ -378,9 +386,9 @@ export default async function PartnerLeadDetailPage({
                 contactId={partnerLead.contactId}
                 email={email}
                 numbers={[
-                  { field: "phone", icon: Smartphone, label: tc("new.mobile"), value: phone, e164: dial(phone) },
-                  { field: "directPhone", icon: Phone, label: tc("new.phoneDirect"), value: directPhone, e164: dial(directPhone) },
-                  { field: "hqPhone", icon: Building2, label: tc("new.phoneHq"), value: hqPhone, e164: dial(hqPhone) },
+                  { field: "phone", icon: Smartphone, label: tc("new.mobile"), value: phone, e164: dial.phone },
+                  { field: "directPhone", icon: Phone, label: tc("new.phoneDirect"), value: directPhone, e164: dial.directPhone },
+                  { field: "hqPhone", icon: Building2, label: tc("new.phoneHq"), value: hqPhone, e164: dial.hqPhone },
                 ]}
                 linkedin={linkedin ? { href: linkedin, label: tc("detail.linkedin") } : null}
                 callMode={callMode}

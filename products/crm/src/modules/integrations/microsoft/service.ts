@@ -20,12 +20,7 @@ import { getAccessToken } from "./connection";
 import { graphListEvents, graphMailboxWindow, graphPhotoByEmail, graphRecentWindow, graphSearchMessages } from "./graph";
 import { applicationToken } from "./oauth";
 
-/**
- * The record panel's reads for a Microsoft 365 account, the twin of
- * `google/service.ts`: the same shapes, so the panel draws either. Under
- * MICROSOFT_PROVIDER=mock they are the Google mock's sample data, which is
- * built around the CRM's own contacts and knows no provider.
- */
+/** The same shapes as `google/service.ts`. The mock is Google's sample data. */
 
 function providerName(): "mock" | "microsoft" | "off" {
   return env().MICROSOFT_PROVIDER;
@@ -43,7 +38,7 @@ export async function searchEvents(tx: DbOrTx, userId: string, opts: SearchEvent
   return graphListEvents(accessToken, opts);
 }
 
-/** Mailbox warmth for the panel's people (15-minute cache), read as Google's is. */
+/** Cached for 15 minutes. */
 export async function relationshipSignals(
   tx: DbOrTx,
   userId: string,
@@ -65,11 +60,7 @@ export async function relationshipSignals(
   });
 }
 
-/**
- * Directory photos for contacts with none, Google's import on Graph. Graph hands
- * over the image rather than a link, so it is stored as the portrait the other
- * sources store. Real provider only: the mock has no directory.
- */
+/** Graph hands over the image rather than a link, so it is stored. Real provider only. */
 export async function importContactPhotos(tx: DbOrTx, userId: string): Promise<number> {
   if (providerName() !== "microsoft") return 0;
   const { accessToken } = await getAccessToken(tx, userId);
@@ -80,16 +71,11 @@ export async function importContactPhotos(tx: DbOrTx, userId: string): Promise<n
 }
 
 /**
- * The nightly rollup's Outlook half: each connected person's own mailbox, on the
- * consent they already gave. Google's half reads through a service account; the
- * equal here is an application permission a tenant administrator grants, and it
- * is off unless the box asks (`microsoftApplicationMail`). Then the mailboxes
- * ENGAGEMENT_MAILBOXES names are read as the app too, never the directory, and a
- * mailbox already read on its owner's consent is not read twice. Off, a mailbox
- * nobody connected is not counted.
- * `only` is ENGAGEMENT_MAILBOXES when it is set. `failed` says one could not be
- * read, which keeps the rollup from dropping the companies only it would refresh;
- * a box that asked for the application read and cannot have it says the same.
+ * Each connected person's own mailbox, on the consent they gave. Only when the box asks
+ * (`microsoftApplicationMail`) are the mailboxes ENGAGEMENT_MAILBOXES names also read as the app, never
+ * the whole directory; one already read on its owner's consent is not read twice. `failed` says one could
+ * not be read, or that the application read was asked for and refused: it keeps the rollup from dropping
+ * the companies only that mailbox would refresh.
  */
 export async function outlookMailboxWindows(
   tx: DbOrTx,

@@ -8,12 +8,8 @@ import { rateLimit } from "@codefox/shared/http/rate-limit.ts";
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@codefox/shared/auth/password.ts";
 
 /**
- * Review F5 (screens M1): every refusal goes back to the setup screen with its reason (`app/setup/page.tsx`), the
- * setup link's token kept only once it has been proven right — a wrong one is never echoed into a URL.
- *
- * The password first boot only: with Codefox sign-in configured the first admin is `SEED_OWNER_EMAIL`'s sign-in
- * (`lib/auth/sso.ts`), and a post here — token or not — goes back to `/setup`, which says so. A password admin made
- * beside that door would be the "separate password" the sign-in first boot exists to retire.
+ * The setup link's token is kept only once it has been proven right: a wrong one is never echoed into a URL. With Codefox
+ * sign-in configured this is refused, token or not: the first admin is then `SEED_OWNER_EMAIL`'s sign-in.
  */
 export async function POST(req: Request) {
   if (!isSameOrigin(req)) return new Response("Bad origin", { status: 403 });
@@ -22,7 +18,6 @@ export async function POST(req: Request) {
   const given = form.get("token"), next = form.get("next");
   const token = typeof given === "string" && setupTokenOk(given) ? given : null;
   if (!rateLimit("setup", ip ?? "unknown", { max: 10, windowMs: 600_000 })) return backToForm("/setup", "rate_limited", { next, token });
-  // Past first boot the sign-in screen is the way in, as the setup page itself sends you.
   if (!(await needsSetup(db))) return backToForm("/login", null, { next });
   if (firstBoot().by !== "password") return backToForm("/setup", null, { next });
   if (!setupTokenOk(given)) return backToForm("/setup", "setup_token_required", { next });

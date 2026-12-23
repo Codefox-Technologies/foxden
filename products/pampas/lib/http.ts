@@ -1,18 +1,8 @@
 import { NextResponse } from "next/server";
 import { clientIp as readClientIp } from "@codefox/shared/http/client-ip.ts";
-import type { RateLimitInfo } from "@codefox/shared/http/rate-limit";
+import { type RateLimitInfo, rateLimitHeaders } from "@codefox/shared/http/rate-limit";
 export function jsonError(code: string, status: number, extra: Record<string, unknown> = {}, headers: Record<string, string> = {}) {
   return NextResponse.json({ code, ...extra }, { status, headers });
-}
-
-/** The three §6 RateLimit-* headers for a limit decision. 429s carry them
- * below; the keyed /api surface also stamps them on every 2xx (plan 9 ruling 5). */
-export function rateLimitHeaders(info: RateLimitInfo): Record<string, string> {
-  return {
-    "ratelimit-limit": String(info.limit),
-    "ratelimit-remaining": String(info.remaining),
-    "ratelimit-reset": String(info.resetSeconds),
-  };
 }
 
 /** 429 with the §6 RateLimit-* headers ("Rate limits carry RateLimit-* headers"). */

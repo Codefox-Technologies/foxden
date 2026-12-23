@@ -1,9 +1,5 @@
 /**
- * A waiting call explains itself (H3): for each reason calls wait, how many, what they wait for, what
- * would place them (the setting, the missing space, the pairing) and when they will be forgotten. The Brain screen's
- * call notes card and `describe_brain` read the same answer, for an admin.
- *
- * Names only what the admin may already see: a company Fennec named (a company is not a call), a space by its name
+ * Why calls wait, for an admin. Names only what the admin may already see: a company Fennec named, a space
  * only where they can open it (else it is counted). Never a call's title or its people.
  */
 import { and, eq, sql } from "drizzle-orm";
@@ -14,19 +10,15 @@ import { listenOptions, orgSwitch, type BrainWords } from "../settings";
 import { CAPE_CALLS_LIKE, CAPE_WORDS } from "./cape";
 import { SPACES_PER_DAY } from "./company-space";
 
-/** What would place a waiting call, as something a person or an agent can act on. */
-export interface WaitingFix {
-  /** The setting to change: Settings, Brain, call notes (or `set_brain`). */
+interface WaitingFix {
   setting: "unmatchedSpaceId" | "makeSpaces" | "on" | "identity_id" | null;
-  /** The product to pair. */
   pair: "fennec" | null;
-  /** Companies Fennec named that have no space here: make a space linked to one. */
   companies: Array<{ id: string; name: string; calls: number }>;
   /** Spaces the brain may not file in; `name` null where the viewer cannot open it (it is counted, not named). */
   spaces: Array<{ id: string; name: string | null; slug: string | null; calls: number }>;
 }
 
-export interface WaitingReason {
+interface WaitingReason {
   reason: string;
   count: number;
   waitsFor: string;
@@ -40,10 +32,8 @@ export interface WaitingReason {
 const MAX_ROWS = 5_000;
 
 /**
- * Two counts Settings, Brain says before an admin changes which calls arrive or where calls with no company go (read
- * only): the calls waiting with no company that were shared with the whole organisation, which a space for calls
- * with no company would take, and the Arctic calls held that were not shared, which going back to shared calls only
- * forgets (./changed.ts `forgetNotShared`; a phone call from Cape is never one of them).
+ * Waiting calls with no company that were shared, which a space for them would take, and the Arctic calls
+ * held that were not shared, which going back to shared calls only forgets (never a phone call).
  */
 export async function callCounts(db: Db, organisationId: string): Promise<{ noCompanyShared: number; notShared: number }> {
   const [row] = await db
@@ -56,7 +46,6 @@ export async function callCounts(db: Db, organisationId: string): Promise<{ noCo
   return { noCompanyShared: row?.noCompanyShared ?? 0, notShared: row?.notShared ?? 0 };
 }
 
-/** The reasons, most calls first. */
 export async function waitingReasons(db: Db, viewer: Viewer, words: BrainWords): Promise<WaitingReason[]> {
   const rows = await db
     .select({ why: brainCalls.waitingFor, on: brainCalls.waitingOn, forgetAt: brainCalls.forgetAt })
@@ -97,10 +86,10 @@ export async function waitingReasons(db: Db, viewer: Viewer, words: BrainWords):
 
 const MEMBER = "A manager of that space adding the brain's agent as a member who can edit (its settings, Members)";
 
-const UNMATCHED = "or, for a call shared with the whole organisation, a space named for calls with no company (Settings, Brain, call notes)";
+const UNMATCHED = "or, for a call shared with the whole organisation, a space named for calls with no company (Settings, AI, call notes)";
 
-/** What switching on a space for a company with none would do for such a call (H3b). */
-const MAKE = (w: BrainWords) => `switching on "A ${w.space} for a company with none" (Settings, Brain, call notes), which makes one for the company`;
+/** What switching on a space for a company with none would do for such a call. */
+const MAKE = (w: BrainWords) => `switching on "A ${w.space} for a company with none" (Settings, AI, call notes), which makes one for the company`;
 
 function explain(reason: string, words: BrainWords, unmatchedSet: boolean, makeSpaces: boolean, companies: string[]): { waitsFor: string; wouldPlace: string; setting: WaitingFix["setting"] } {
   const orUnmatched = unmatchedSet ? "" : `, ${UNMATCHED}`;
@@ -118,7 +107,7 @@ function explain(reason: string, words: BrainWords, unmatchedSet: boolean, makeS
       return makeSpaces
         ? { waitsFor: `The company Fennec named has no ${words.space} here yet${named}.`, wouldPlace: `Its next try, within six hours, which makes one for the company, or a ${words.space} linked to it.`, setting: null }
         : { waitsFor: `The company Fennec named has no ${words.space} here yet${named}.`, wouldPlace: `A ${words.space} linked to that company, or ${MAKE(words)}${orUnmatched}.`, setting: "makeSpaces" };
-    // The brain was to give the company a space and could not (H3b, ./company-space.ts): nothing was made or linked.
+    // The brain was to give the company a space and could not (./company-space.ts): nothing was made or linked.
     case "new-space-narrowed":
       return { waitsFor: `A new ${words.space} starts so that only some people can open it, and the brain's agent is not one of them, so none was made for the company${named}.`, wouldPlace: `A manager letting everyone in the organisation open a new ${words.space} (Settings, Space types), or a ${words.space} linked to that company with the brain's agent as a member.`, setting: null };
     case "new-space-read-only":
@@ -128,15 +117,15 @@ function explain(reason: string, words: BrainWords, unmatchedSet: boolean, makeS
     case "no-type":
       return { waitsFor: `No space type here is linked to Fennec companies, so no space can be made for the company${named}.`, wouldPlace: "A manager linking a space type to Fennec companies (Settings, Space types): it is tried again within six hours.", setting: null };
     case "ambiguous":
-      return { waitsFor: `More than one ${words.space} is named like the company${named}, and none is linked to it, so none was made.`, wouldPlace: "A manager linking one of them to the company (Settings, Fennec): it is filed there within the hour.", setting: null };
+      return { waitsFor: `More than one ${words.space} is named like the company${named}, and none is linked to it, so none was made.`, wouldPlace: "A manager linking one of them to the company (Settings, Connections): it is filed there within the hour.", setting: null };
     case "unlinked-since":
       return { waitsFor: `The brain made a ${words.space} for the company once${named}, and it is no longer linked to it: the brain never makes a second.`, wouldPlace: `A person linking a ${words.space} to the company (its settings): it is filed there within the hour.`, setting: null };
     case "person-unlinked":
-      return { waitsFor: `A person unlinked a ${words.space} from the company${named}, so the brain makes none for it.`, wouldPlace: `A person linking a ${words.space} to the company, or making one for it (Settings, Fennec): it is filed there within the hour.`, setting: null };
+      return { waitsFor: `A person unlinked a ${words.space} from the company${named}, so the brain makes none for it.`, wouldPlace: `A person linking a ${words.space} to the company, or making one for it (Settings, Connections): it is filed there within the hour.`, setting: null };
     case "space-cap":
       return { waitsFor: `The brain made ${SPACES_PER_DAY} spaces for companies in the last day, the most it makes in one.`, wouldPlace: "Its next try, within six hours, once the day's count allows.", setting: null };
     case "no-manager":
-      return { waitsFor: `Nobody active can manage a new ${words.space}: nobody is chosen under Settings, Fennec, and there is no active manager.`, wouldPlace: "A manager choosing who manages new spaces (Settings, Fennec): it is tried again within six hours.", setting: null };
+      return { waitsFor: `Nobody active can manage a new ${words.space}: nobody is chosen under Settings, Connections, and there is no active manager.`, wouldPlace: "A manager choosing who manages new spaces (Settings, Connections): it is tried again within six hours.", setting: null };
     case "ended":
       return { waitsFor: `Fennec merged or deleted the company${named}, so no space is made for it.`, wouldPlace: "Fennec filing the people on it under another company: it is asked again every six hours.", setting: null };
     case "narrowed":
@@ -151,8 +140,8 @@ function explain(reason: string, words: BrainWords, unmatchedSet: boolean, makeS
     case "forbidden":
       return { waitsFor: "The brain's agent may not write in its space.", wouldPlace: `${MEMBER}: it is tried again within six hours.`, setting: null };
     case "identity":
-      return { waitsFor: "No agent for the brain to act as yet.", wouldPlace: "Naming the agent the brain acts as (Settings, Brain): every waiting call is asked about again then.", setting: "identity_id" };
-    // A phone call from Cape (H14, ./cape.ts): read from Cape before it is filed.
+      return { waitsFor: "No agent for the brain to act as yet.", wouldPlace: "Naming the agent the brain acts as (Settings, AI): every waiting call is asked about again then.", setting: "identity_id" };
+    // A phone call from Cape (./cape.ts): read from Cape before it is filed.
     case "cape":
       return { waitsFor: "Vulpes is not paired with Cape, so the phone call's notes cannot be read.", wouldPlace: "Pairing Cape with this Vulpes (LIBRARY_CAPE_SECRET on both sides, and Cape's address): it is asked again within the hour.", setting: null };
     case "cape-unreachable":
@@ -170,9 +159,9 @@ function explain(reason: string, words: BrainWords, unmatchedSet: boolean, makeS
     case "ended-before-on":
       return { waitsFor: "The phone call ended while its client space's managers had moments switched off there, so it is not filed there.", wouldPlace: "Nothing: a call that ends while moments are on there is filed. It is forgotten after its days.", setting: null };
     case "moment-off":
-      return { waitsFor: `"Phone calls filed" was switched off.`, wouldPlace: "A manager switching it on again (Settings, Brain, Moments): it is asked again every six hours, within its days.", setting: null };
+      return { waitsFor: `"Phone calls filed" was switched off.`, wouldPlace: "A manager switching it on again (Settings, AI, Moments): it is asked again every six hours, within its days.", setting: null };
     case "switched-off":
-      return { waitsFor: "Call notes were switched off.", wouldPlace: "Switching call notes on (Settings, Brain): every waiting call is asked about again then.", setting: "on" };
+      return { waitsFor: "Call notes were switched off.", wouldPlace: "Switching call notes on (Settings, AI): every waiting call is asked about again then.", setting: "on" };
     default:
       return { waitsFor: `Its last try did not file it (${reason}).`, wouldPlace: "Its next try, within six hours.", setting: null };
   }

@@ -50,8 +50,7 @@ const SYMLINK_PEER_PINS = [
   "zod",
   "@node-rs/argon2",
   "file-type",
-  "mammoth",
-  "unpdf",
+  "yaml",
 ];
 
 /** The packages the brand suite imports from its real directory: react and

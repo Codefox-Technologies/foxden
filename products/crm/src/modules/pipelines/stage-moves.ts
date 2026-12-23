@@ -1,14 +1,9 @@
 /**
- * Which stage moves ask first, and which earlier moves a move back undoes.
- *
- * Pure and import-free, like `slug.ts`: the board and the opportunity page ask
- * their questions from it in the browser, and both services record the answers
- * from it, so a deal's screens and its service can never disagree about what
- * counts as a skip, a close or a move back. A lead's stage bar and its service
- * each read "back" off the working-stage order (`LEAD_WORKING_STAGES`) instead.
+ * Import-free: the browser asks its questions from this and the services record the answers from it, so
+ * the two cannot disagree about what is a skip, a close or a move back. A lead's stages read "back" off
+ * `LEAD_WORKING_STAGES` instead.
  */
 
-/** What a move needs to know about a deal stage. */
 export interface StagePlace {
   id: string;
   position: number;
@@ -17,26 +12,18 @@ export interface StagePlace {
 }
 
 /**
- * A deal stage's place in the order these checks read: its position, with won
- * and lost after every open stage. So leaving won or lost for any open stage is
- * a move back, whatever the positions say.
+ * Its position, with won and lost after every open stage, so leaving won or lost for any open stage is a
+ * move back.
  */
 export function dealStageRank(stage: Pick<StagePlace, "position" | "isWon" | "isLost">): number {
   return stage.isWon || stage.isLost ? Number.POSITIVE_INFINITY : stage.position;
 }
 
 /**
- * What a person is asked before a deal moves from `from` to `to`:
- *
- *  - `back`: to an earlier open stage, or out of won or lost: "Was the
- *    earlier move a mistake?";
- *  - `sure`: into won or lost, or forward past at least one open stage:
- *    "Are you sure?", naming the stages it skips (none for a close: losing a
- *    deal at Qualified skips nothing);
- *  - null: one stage on, which stays one click, or a move the state machine
- *    refuses anyway (won ↔ lost).
- *
- * A screen step only: the services take whatever they are sent.
+ * `back`: to an earlier open stage, or out of won or lost ("Was the earlier move a mistake?"). `sure`:
+ * into won or lost, or forward past at least one open stage, naming the stages it skips. null: one stage
+ * on, or a move the state machine refuses anyway. A screen step only: the services take whatever they are
+ * sent.
  */
 export function dealMoveQuestion<S extends StagePlace>(
   stages: readonly S[],
@@ -52,41 +39,28 @@ export function dealMoveQuestion<S extends StagePlace>(
   return skipped.length > 0 ? { ask: "sure", skipped } : null;
 }
 
-/** One stage move as the audit trail keeps it. */
-export interface RecordedMove {
+interface RecordedMove {
   /** The audit row's id: what a move back names in `undoes`. */
   id: string;
   from: string | null;
   to: string | null;
   /**
-   * A move back's answer to "Was the earlier move a mistake?", as its audit
-   * row recorded it: true for Yes; false, null or missing for No or nobody
-   * answered. A forward move has none.
+   * A move back's answer to "Was the earlier move a mistake?": true for Yes; false, null or missing for No
+   * or nobody answered. A forward move has none.
    */
   mistake?: boolean | null;
 }
 
-/** A move back that did not say "it was a mistake" stood by every move before it. */
+/** A move back that did not say "it was a mistake" stands by every move before it. */
 const standsBy = (move: RecordedMove, rank: (stage: string) => number) =>
   rank(move.to ?? "") < rank(move.from ?? "") && move.mistake !== true;
 
 /**
- * The forward moves a move back to `target` undoes: the latest forward move
- * into each stage beyond `target`, since the record last stood at or before it
- * or a move back stood by what came before.
- *
- * The first stop keeps an earlier round trip out: of a deal that went into
- * Proposal and back twice, the second move back undoes only the second move in.
- * The second is rule 6's "No: they stay, because the step really happened": a
- * move back answered No (or that nobody answered) confirms every move before
- * it, so a later Yes cannot take them back. A move back answered Yes is passed
- * over, since what it undid is voided already; that is also why only the
- * latest move into each stage is named.
- *
- * `history` is newest first. `rank` orders the stages; a stage it does not
- * know ranks -1 and ends the walk, as a stage at the bottom would. A deal adds
- * its opening as the oldest entry (`from` null), so a stage it was opened in
- * can be taken back like one it was moved into.
+ * The latest forward move into each stage beyond `target`, back to where the record last stood at or
+ * before it, or to a move back that stood by what came before (answered No, or nobody answered), so a
+ * later Yes cannot take those back. A move back answered Yes is passed over: what it undid is voided
+ * already. `history` is newest first. `rank` orders the stages; one it does not know ranks -1 and ends the
+ * walk. A deal adds its opening as the oldest entry (`from` null).
  */
 export function undoneMoves(
   history: readonly RecordedMove[],
@@ -107,17 +81,11 @@ export function undoneMoves(
 }
 
 /**
- * The moves back a move back to `target` takes back in turn: every move back
- * since the record last stood at or before `target` that landed above it, up
- * to and including the first one that stood by what came before it.
- *
- * The milestone log has a move back prove the stage it lands on when nothing
- * there counts any more, so going back below that stage with "it was a
- * mistake" must take that proof back too, as `undoneMoves` does a forward
- * move's. That holds for a move back answered No as well: its own proof is
- * what the new Yes takes back, while the moves it stood by stay. Every one,
- * not the latest into each stage: a later move back into a stage found the
- * earlier one's row still counting and proved nothing itself.
+ * Every move back since the record last stood at or before `target` that landed above it, up to and
+ * including the first one that stood by what came before it. A move back can prove the stage it lands on,
+ * so a further "it was a mistake" must take that proof back too, even when the move back was answered No.
+ * Every one, not only the latest into each stage: a later one found the earlier one's row still counting
+ * and proved nothing itself.
  */
 export function undoneMovesBack(
   history: readonly RecordedMove[],

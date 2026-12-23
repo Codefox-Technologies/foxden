@@ -1,0 +1,334 @@
+{
+  "format": "workspace.config.v1",
+  "template": {
+    "key": "budget",
+    "name": "Budget and expenses",
+    "version": "1.0.0",
+    "description": "Expenses with their amount, category, supplier and who paid, from submitted to paid, on a kanban an approver can work through. Each expense counts against its budget line, which shows what's spent and what's left. A dashboard shows spend by category and by month. The approver is told when an expense is submitted, and whoever paid hears the decision.",
+    "summary": "Expenses from submitted to paid, against a budget per category, with spend by month.",
+    "category": "management",
+    "icon": "receipt",
+    "colour": "moss"
+  },
+  "types": [
+    {
+      "key": "expense",
+      "name": "Expense",
+      "numberPrefix": "EXP",
+      "fields": [
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "stages": [
+            {"key": "draft", "label": "Draft", "category": "open", "colour": "grey", "position": 0},
+            {"key": "submitted", "label": "Submitted", "category": "open", "colour": "sky", "position": 1},
+            {"key": "approved", "label": "Approved", "category": "open", "colour": "indigo", "position": 2},
+            {"key": "paid", "label": "Paid", "category": "done", "colour": "moss", "position": 3},
+            {"key": "rejected", "label": "Rejected", "category": "cancelled", "colour": "rose", "position": 4}
+          ],
+          "position": 0
+        },
+        {"key": "amount", "name": "Amount", "type": "currency", "options": {"currency": "GBP"}, "position": 1},
+        {
+          "key": "category",
+          "name": "Category",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Travel", "colour": "sky"},
+              {"label": "Software", "colour": "indigo"},
+              {"label": "Equipment", "colour": "clay"},
+              {"label": "Marketing", "colour": "plum"},
+              {"label": "Training", "colour": "teal"},
+              {"label": "Meals", "colour": "sand"},
+              {"label": "Office", "colour": "grey"}
+            ]
+          },
+          "position": 2
+        },
+        {"key": "spent_on", "name": "Date", "type": "date", "position": 3},
+        {"key": "paid_by", "name": "Paid by", "type": "person", "position": 4},
+        {"key": "approver", "name": "Approver", "type": "person", "position": 5},
+        {
+          "key": "department",
+          "name": "Department",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Sales", "colour": "clay"},
+              {"label": "Marketing", "colour": "plum"},
+              {"label": "Product", "colour": "indigo"},
+              {"label": "Operations", "colour": "teal"},
+              {"label": "People", "colour": "rose"}
+            ]
+          },
+          "position": 6
+        },
+        {
+          "key": "payment",
+          "name": "Paid with",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Company card", "colour": "indigo"},
+              {"label": "Personal card", "colour": "sand"},
+              {"label": "Invoice", "colour": "sky"}
+            ]
+          },
+          "position": 7
+        },
+        {"key": "supplier", "name": "Supplier", "type": "text", "position": 8},
+        {
+          "key": "budget_line",
+          "name": "Budget line",
+          "type": "link",
+          "options": {"target": "budget_line"},
+          "position": 9
+        },
+        {"key": "receipt", "name": "Receipt", "type": "file", "position": 10},
+        {"key": "notes", "name": "Notes", "type": "long_text", "position": 11}
+      ]
+    },
+    {
+      "key": "budget_line",
+      "name": "Budget line",
+      "numberPrefix": "BUD",
+      "fields": [
+        {
+          "key": "category",
+          "name": "Category",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Travel", "colour": "sky"},
+              {"label": "Software", "colour": "indigo"},
+              {"label": "Equipment", "colour": "clay"},
+              {"label": "Marketing", "colour": "plum"},
+              {"label": "Training", "colour": "teal"},
+              {"label": "Meals", "colour": "sand"},
+              {"label": "Office", "colour": "grey"}
+            ]
+          },
+          "position": 0
+        },
+        {"key": "owner", "name": "Owner", "type": "person", "position": 1},
+        {"key": "budgeted", "name": "Budget", "type": "currency", "options": {"currency": "GBP"}, "position": 2},
+        {
+          "key": "expenses",
+          "name": "Expenses",
+          "type": "link",
+          "options": {"target": "expense", "inverseOf": "budget_line"},
+          "position": 3
+        },
+        {
+          "key": "spent",
+          "name": "Spent",
+          "type": "rollup",
+          "options": {"via": "expenses", "agg": "sum", "sourceField": "amount"},
+          "position": 4
+        },
+        {
+          "key": "used",
+          "name": "Used %",
+          "type": "formula",
+          "options": {"formula": "ROUND({spent} / {budgeted} * 100)"},
+          "position": 5
+        }
+      ]
+    }
+  ],
+  "boards": [
+    {
+      "key": "expenses",
+      "name": "Expenses",
+      "objectType": "expense",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Every expense from submitted to paid, by category.",
+      "views": [
+        {
+          "key": "all",
+          "name": "All expenses",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "spent_on"}, "dir": "desc"}],
+            "groupBy": {"field": "category"},
+            "columns": ["title", "status", "amount", "category", "spent_on", "paid_by", "department", "payment", "supplier"],
+            "summaries": {"amount": "sum", "status": "distribution"}
+          },
+          "position": 0
+        },
+        {
+          "key": "board",
+          "name": "Approvals",
+          "kind": "kanban",
+          "definition": {
+            "filter": {"op": "neq", "left": {"field": "status"}, "right": "draft"},
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "amount", "paid_by", "spent_on"],
+            "kanban": {"statusField": "status"}
+          },
+          "position": 1
+        },
+        {
+          "key": "mine",
+          "name": "My expenses",
+          "kind": "table",
+          "definition": {
+            "filter": {"op": "eq", "left": {"field": "paid_by"}, "right": {"binding": "me"}},
+            "sort": [{"operand": {"field": "spent_on"}, "dir": "desc"}],
+            "groupBy": null,
+            "columns": ["title", "status", "amount", "category", "spent_on"]
+          },
+          "position": 2
+        },
+        {
+          "key": "by_category",
+          "name": "Spend by category",
+          "kind": "chart",
+          "definition": {
+            "filter": {"op": "not_in", "left": {"field": "status"}, "right": ["draft", "rejected"]},
+            "sort": [],
+            "groupBy": {"field": "category"},
+            "columns": [],
+            "chart": {"type": "pie", "measure": {"agg": "sum", "field": "amount"}}
+          },
+          "position": 3
+        }
+      ]
+    },
+    {
+      "key": "budget",
+      "name": "Budget",
+      "objectType": "budget_line",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "What each category may spend this year, and how much is left.",
+      "views": [
+        {
+          "key": "all",
+          "name": "Budget",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "category", "owner", "budgeted", "spent", "used"],
+            "summaries": {"budgeted": "sum", "spent": "sum"}
+          },
+          "position": 0
+        }
+      ]
+    }
+  ],
+  "automations": [
+    {
+      "key": "submitted",
+      "name": "Submitted → approver told",
+      "objectType": "expense",
+      "boards": ["expenses"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "submitted"},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "approver"}],
+            "message": "{{record.title}} waits for your approval"
+          }
+        ]
+      }
+    },
+    {
+      "key": "decided",
+      "name": "Approved → whoever paid told",
+      "objectType": "expense",
+      "boards": ["expenses"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "approved"},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "paid_by"}],
+            "message": "Approved: {{record.title}}"
+          }
+        ]
+      }
+    },
+    {
+      "key": "rejected",
+      "name": "Rejected → whoever paid told",
+      "objectType": "expense",
+      "boards": ["expenses"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "rejected"},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "paid_by"}],
+            "message": "Not approved: {{record.title}}. Ask your approver why"
+          }
+        ]
+      }
+    }
+  ],
+  "dashboards": [
+    {
+      "key": "spend",
+      "name": "Spend",
+      "widgets": [
+        {
+          "kind": "number",
+          "title": "Spent (£)",
+          "definition": {
+            "source": {
+              "boards": ["expenses"],
+              "filter": {"op": "not_in", "left": {"field": "status"}, "right": ["draft", "rejected"]}
+            },
+            "metric": {"agg": "sum", "field": "amount"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "Waiting for approval",
+          "definition": {
+            "source": {"boards": ["expenses"], "filter": {"op": "eq", "left": {"field": "status"}, "right": "submitted"}},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Spend by category",
+          "definition": {
+            "source": {
+              "boards": ["expenses"],
+              "filter": {"op": "not_in", "left": {"field": "status"}, "right": ["draft", "rejected"]}
+            },
+            "chart": "bar",
+            "groupBy": {"field": "category"},
+            "metric": {"agg": "sum", "field": "amount"}
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Spend by month",
+          "definition": {
+            "source": {
+              "boards": ["expenses"],
+              "filter": {"op": "not_in", "left": {"field": "status"}, "right": ["draft", "rejected"]}
+            },
+            "chart": "line",
+            "groupBy": {"field": "spent_on"},
+            "metric": {"agg": "sum", "field": "amount"},
+            "bucket": "month"
+          }
+        }
+      ]
+    }
+  ]
+}

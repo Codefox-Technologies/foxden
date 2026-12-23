@@ -24,11 +24,10 @@ export function ConvertPartnerForm({
   defaultNature: string;
   /** The lead's kind, which the partner takes unless changed here. */
   defaultKind: string;
-  /** The partner kinds on offer, in the list's order, the record's own kept even once archived. */
   kinds: readonly { value: string; label: string }[];
-  /** An admin's "Edit list…" for them, outside the form: the editor has forms of its own. */
+  /** An admin's "Edit list...", outside the form: the editor has forms of its own. */
   editKinds?: ReactNode;
-  /** The workspace's currencies, the default first: what a fixed amount can be paid in (K3). */
+  /** The default first: what a fixed amount can be paid in. */
   currencies: string[];
 }) {
   const t = useTranslations("partners");

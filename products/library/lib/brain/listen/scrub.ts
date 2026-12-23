@@ -1,12 +1,9 @@
 /**
- * Library keeps only what Arctic still holds (B2). Before a new push is filed, and whatever the
- * switches say (retention follows Arctic, as a deletion does), every line Arctic wrote that the brain filed on a page,
- * in any version, and the new push no longer carries is purged from every version, proposal and index entry of that
- * page (`purgeAsSystem`, reason `source-redacted`): an Arctic owner redacted it, or the notes were written again. Only a
- * line that first appeared in a version of the brain's (`brainLines`), or that the brain's own last text for the page
- * holds (`brain_call_pages.filed_markdown`, 0100): a person's line the brain's version carried stays, and so does one a
- * person typed in a session cut under the agent's name beside their own. What a briefing (B4) or an overview page (H6)
- * copied from the call goes with it, by its citation of the call's page.
+ * Library keeps only what Arctic still holds. Before a new push is filed, and whatever the switches say,
+ * every line the brain filed that the push no longer carries is purged from every version, proposal and
+ * index entry of the page (reason `source-redacted`). Only a line that first appeared in a version of the
+ * brain's (`brainLines`), or that its own last text holds: a person's line stays. What a briefing or an
+ * overview copied goes with it, by its citation.
  */
 import { and, asc, eq, inArray, isNotNull, isNull, like, ne, or } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
@@ -28,15 +25,13 @@ const unescape = (raw: string) => raw.replace(/\\([!-/:-@[-`{-~])/g, "$1");
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
- * Whether a line of a briefing cites this call's page. A briefing links every call it cites (a call page sits in the
- * briefing's own space, brief/assemble.ts), so a line is the call's when it links `/p/<page id>`: checked first by the
- * id's sixteen characters (never escaped), then escape-aware (`markdownHolds`), so no line is parsed that cannot hold
- * it. Only a line with no `/p/` link at all is read for the unlinked "title, vN" citation, anchored where a citation
- * starts (the line's start, or `[`): another call's title that merely ends the same way never matches.
+ * By a link to `/p/<page id>`: the id's characters first, then escape-aware (`markdownHolds`). Only a line
+ * with no `/p/` link at all is read for the unlinked "title, vN" citation, anchored where a citation
+ * starts, so another call's title that merely ends the same way never matches.
  */
 function citerOf(call: { pageId: string; title: string | null }, versions?: readonly number[]): (raw: string) => boolean {
   const core = call.pageId.slice(call.pageId.indexOf("_") + 1);
-  // With `versions`, only a citation of one of those versions (H6: a briefing's line resting on an overview line purged).
+  // With `versions`, only a citation of one of those versions (a briefing's line resting on an overview line purged).
   const v = versions ? `(?:${versions.join("|")})(?!\\d)` : "\\d+";
   const unlinked = call.title?.trim() ? new RegExp(`(?:^|\\[)${escapeRegExp(label(call.title))}, v${v}`) : null;
   return (raw) => {
@@ -47,10 +42,9 @@ function citerOf(call: { pageId: string; title: string | null }, versions?: read
 }
 
 /**
- * Who purges, and whose work counts as the brain's: the agent named now does the purging, and a line, a proposal or a
- * proposed page is the brain's when `wroteAsBrain` says so: the agent named now wrote it, or an agent named before
- * (`brainAgentIds`) wrote it in one of the brain's runs. So naming another agent never leaves the earlier one's copies
- * of a call behind, and never takes what that agent wrote afterwards for its own person.
+ * The agent named now purges, and a line is the brain's when `wroteAsBrain` says so: the agent named now,
+ * or one named before in one of the brain's runs. So naming another agent never leaves the earlier one's
+ * copies behind, and never takes what that agent wrote afterwards for its own person.
  */
 export interface BrainHands {
   actorId: string;
@@ -58,8 +52,8 @@ export interface BrainHands {
 }
 
 /**
- * Each version's session, for `wroteAsBrain`: its own, or, for a version a person made by accepting a proposal
- * (accept.ts writes it under no session of its own, the proposer its co-author), the proposal's.
+ * A version a person made by accepting a proposal is under no session of its own, so it takes the
+ * proposal's.
  */
 export async function versionSessions(db: Db, pageId: string, all: ReadonlyArray<{ number: number; mcpSessionId: string | null }>): Promise<Map<number, string | null>> {
   const accepted = await db
@@ -72,22 +66,14 @@ export async function versionSessions(db: Db, pageId: string, all: ReadonlyArray
 }
 
 /**
- * The brain's lines among those `read` takes out of each version, each with the versions that hold it: a line is the
- * brain's when the first version holding it (by number) was the brain's, the agent among its authors (`wroteAsBrain`).
- * A line a person wrote first stays theirs whichever later version carries it (a filing's merge keeps a person's lines,
- * and so does the brain's proposal a person accepts); a person's verbatim copy of a brain line is the same text, and
- * goes with it.
- *
- * With `from` (a call page: the page's versions that came of the brain's proposals, lib/brain/whose.ts), a version the
- * agent shares with a person is read for whose its new lines are, since the brain's text reaches a version only by its
- * own write (a version of its own, `brainsOwn`) or by its proposal:
- * - a cut of an editing session (channel `editor`) names the agent only because the session began from, or took in,
- *   a version the agent wrote, and every line of that version was first held there: what is new in the cut a person
- *   typed, and it is theirs;
- * - a version a person made from the brain's proposal with their own edit holds the passages it proposed, which are
- *   the brain's, and the reviewer's own words, which are not; where the proposal's text is gone, every new line counts
- *   as the brain's, as without `from`;
- * - any other shared version counts as the brain's, as without `from`.
+ * A line is the brain's when the first version holding it was the brain's; a line a person wrote first
+ * stays theirs whichever later version carries it. With `from` (the page's versions that came of the
+ * brain's proposals), a version the agent shares with a person is read for whose its new lines are:
+ * - a cut of an editing session: what is new in it a person typed;
+ * - a version accepted from the brain's proposal with a person's edit: the passages it proposed are the
+ * brain's, the reviewer's words are not. Where the proposal's text is gone, every new line counts as the
+ * brain's;
+ * - any other shared version counts as the brain's.
  */
 export function brainLines(
   all: ReadonlyArray<{ number: number; markdown: string | null; authorIds: string[]; channel?: string }>,
@@ -117,29 +103,18 @@ export function brainLines(
   return new Map([...brains].map((line) => [line, holders.get(line)!]));
 }
 
-/** The brain's pages that copy from calls: its briefings (B4), and its overview pages (H6). */
+/** The brain's pages that copy from calls: its briefings (B4), and its overview pages. */
 const COPIES = {
   briefings: { pages: like(pages.key, "briefings/%"), proposed: like(pageProposals.pageKey, "briefings/%") },
   overview: { pages: eq(pages.key, OVERVIEW_KEY), proposed: eq(pageProposals.pageKey, OVERVIEW_KEY) },
 } as const;
 
 /**
- * Removes, from the briefings (`briefings/*`, B4) in these spaces, each whole line the brain wrote that cites this
- * call's page (`citerOf`). With `holding`, only such a line that also holds one of those texts (a redaction: the call's
- * line that quoted what Arctic took back). `purgeFromOverviews` is the same for the space's overview page (H6).
- *
- * - **The brain's lines only.** A line counts when it first appears in a version the brain wrote (`BrainHands`); a
- *   line a person wrote themselves stays, even one that links the call (the screen's "lines a person added stay"). A
- *   person's verbatim copy of a brain line is the same text, and goes with it.
- * - **Every other line stays exactly as it is,** however many words it shares with the call, and a briefing whose
- *   versions hold no such line is not touched (no purge, no new epoch, its pins kept). Each line goes from the versions
- *   that hold it as written, then from the live doc as it reads there, through `purgeAsSystem`, so a share or room item
- *   pinned to such a version is withdrawn as any purge withdraws it.
- * - **A briefing still waiting for a person** goes too: the brain's open proposed page keyed `briefings/*`, or its
- *   open suggestion on a briefing, that cites the call is withdrawn and its text dropped, so accepting it can never
- *   bring the call back.
- *
- * Recorded on the caller's run. Answers how many lines and proposals it took.
+ * Removes each whole line the brain wrote in these spaces' briefings that cites this call's page. With
+ * `holding`, only one that also holds one of those texts (a redaction). A line a person wrote stays, even
+ * one that links the call. A briefing that holds no such line is not touched: no purge, no new epoch, its
+ * pins kept. The brain's open proposals there that cite the call are withdrawn and their text dropped, so
+ * accepting one can never bring it back.
  */
 export function purgeFromBriefings(
   db: Db,
@@ -220,10 +195,8 @@ async function purgeCiting(db: Db, run: Run, brain: BrainHands, organisationId: 
     taken++;
     await recordItem(db, run, { kind: "purge", spaceId: briefings.find((b) => b.id === sg.pageId)!.spaceId, pageId: sg.pageId, proposalId: sg.id });
   }
-  // The brain's proposals on these pages in any other state (H6): superseded, declined and accepted ones keep their
-  // text and their changes' for people to read back (`proposalsOf`), so a line that was only ever proposed lives
-  // nowhere else (an overview's above all, which the brain proposes on every run). Each of the brain's that cites the
-  // call keeps its state and loses its text; so does a proposed overview page in any state.
+  // Proposals in any other state keep their text for people to read back, so a line that was only ever
+  // proposed lives nowhere else. Each of the brain's that cites the call keeps its state and loses its text.
   if (pageIds.length) {
     const closed = await db
       .select({ id: proposals.id, pageId: proposals.pageId, markdown: proposals.markdown })
@@ -273,15 +246,10 @@ async function purgeCiting(db: Db, run: Run, brain: BrainHands, organisationId: 
 }
 
 /**
- * Removes from the overview pages (H6) in these spaces each whole line the brain wrote that cites the call's page,
- * withdraws the brain's waiting proposal or proposed page there that cites it, and drops the text of every other
- * proposal of the brain's there that cites it, whatever its state: `purgeFromBriefings`' rule, by citation and never by
- * the words. For a redaction too, every such line goes, not only one that quotes what was taken back: an overview's
- * lines say what the call said in other words, so which of them rested on the redacted line cannot be told.
- *
- * Then what rested on those lines: each line the brain wrote in a briefing of the space that cites a version of the
- * overview that held one goes too (a briefing's point may rest on the overview, B4). The page's next run writes again
- * from the call as Arctic keeps it.
+ * `purgeFromBriefings`' rule, by citation and never by the words. For a redaction every citing line goes,
+ * since an overview says the call in other words and which line rested on the redacted one cannot be told.
+ * Then the brain's briefing lines that cite a version of the overview that held one go too. The next run
+ * writes again from the call as Arctic keeps it.
  */
 export async function purgeFromOverviews(db: Db, run: Run, brain: BrainHands, organisationId: string, spaceIds: string[], call: { pageId: string; title: string | null }, reason: SystemPurgeReason): Promise<number> {
   const purged = new Map<string, Set<number>>();
@@ -294,11 +262,7 @@ export async function purgeFromOverviews(db: Db, run: Run, brain: BrainHands, or
   return taken;
 }
 
-/**
- * Withdraws the brain's suggestions still waiting on a call's page, with their text (a later push that clashed with
- * what a person wrote there, or any push where AI only suggests): once the call is forgotten, accepting one must not
- * bring it back. Recorded on the caller's run. Answers how many it withdrew.
- */
+/** Once the call is forgotten, accepting one of these must not bring it back. */
 export async function withdrawFromCallPage(db: Db, run: Run, brain: BrainHands, organisationId: string, at: { pageId: string; spaceId: string }): Promise<number> {
   const waiting = await db
     .select({ id: proposals.id })
@@ -377,7 +341,7 @@ export async function scrubFiled(db: Db, organisationId: string, meetingId: stri
         taken++;
         await recordItem(db, run, { kind: "purge", spaceId: row.spaceId, pageId });
       }
-      // And from a briefing, the line about this call that quoted what Arctic took back (H3), and nothing else.
+      // And from a briefing, the line about this call that quoted what Arctic took back, and nothing else.
       if (gone.length) {
         const [titled] = await db.select({ title: pages.title }).from(pages).where(eq(pages.id, pageId));
         taken += await purgeFromBriefings(db, run, brain, organisationId, [row.spaceId], { pageId, title: titled?.title ?? null }, "source-redacted", gone.map(sentence).filter((t) => t.length >= 3));

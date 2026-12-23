@@ -4,11 +4,9 @@ import { instanceSettings } from "@/lib/db/schema";
 import { getObject } from "@/lib/storage";
 
 /**
- * `GET /api/brand/logo`: the organisation's logo, public by design. It is
- * what a signer's browser and a recipient's mail client load, and neither is
- * signed in. It serves only the one object an admin saved (validated PNG or
- * JPEG, see lib/branding/image.ts), never a key taken from the request, with
- * a fixed type, `nosniff`, and a CSP that forbids anything but the image.
+ * Public by design: a signer's browser and a recipient's mail client load it, and neither is signed in. It
+ * serves only the one object an admin saved, never a key taken from the request, with a fixed type, `nosniff`
+ * and a CSP that forbids anything but the image.
  */
 export const dynamic = "force-dynamic";
 

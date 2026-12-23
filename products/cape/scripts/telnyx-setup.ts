@@ -1,72 +1,8 @@
 /**
- * Prepare an instance's Telnyx side (slice 2) — prints by default, changes
- * things only with `--apply`.
- *
- *   BASE_URL=… TELNYX_API_KEY=… TELNYX_TEXML_APP_ID=… TELNYX_ACCOUNT_SID=… DATABASE_URL=… \
- *     npx tsx scripts/telnyx-setup.ts --number +14125550123 \
- *       [--fallback-url https://…/cape-fallback] [--hangup-url https://…/cape-hangup] [--client cli_…] [--apply]
- *
- * What it does, in order:
- *  1. **Checks** (read-only GETs): the account id answers the TeXML REST API;
- *     the number is on the TeXML app; the app's current voice URL, method,
- *     status callback and fallback URL — each compared with what Cape needs.
- *  2. **Prints the two outage documents** (hangup first: its URL goes into the
- *     fallback's `<Record action>`) and the operator checklist. Cape keeps them
- *     as Telnyx **Media Storage** files — the spike's are
- *     `https://api.telnyx.com/v2/media/cape-fallback.xml` and `…/cape-hangup.xml`,
- *     created with `POST /v2/media` and edited in place with
- *     `PUT /v2/media/<name>` — and a Media Storage URL is accepted as the TeXML
- *     app's `voice_fallback_url` (it is not fetchable as a hold's `HoldUrl`:
- *     `lib/driver/telnyx/hold-audio.ts`). Portal TeXML Bins, which the printed
- *     heading still names, really have no API; this script uploads neither kind
- *     yet (stage 6 B4 does, from Settings → Provider).
- *  3. **With `--apply`**, and only when no check FAILed: PATCHes the TeXML
- *     app (voice URL, POST, status callback, and the fallback URL when
- *     `--fallback-url` is given — otherwise the app's current one is sent back
- *     unchanged, since the docs do not say an omitted field is kept), re-reads
- *     the app and prints what it now says; PATCHes the agents' credential
- *     connection (slice 3: park outbound calls, TeXML, the agent-join webhook;
- *     review E1 B1: SIP-URI calling disabled — `TELNYX_CONNECTION_ID`) and
- *     re-reads it; and upserts the `numbers` row with
- *     `driver = 'telnyx'` (an existing row is switched; a new one needs
- *     `--client`, whose tenant it takes).
- *  4. **Slice 6, outbound calling** (external transfers dial out from the
- *     TeXML app, which needs an outbound voice profile): checks the profile
- *     the app has, read-only, against the install's bounds (Settings → Calling,
- *     read from DATABASE_URL when it is set; else Cape's defaults: US, ZA, AE,
- *     GB only, at most 3 concurrent calls, an enforced daily spend limit of at
- *     most USD 25.00, a per-minute rate ceiling of at most USD 0.50;
- *     `desiredOutboundProfile`). Review E7 B1: a bound must be NARROW, not
- *     merely set, and a name proves nothing. With none attached, `--apply`
- *     attaches the account's one "Cape transfers" profile, PATCHing it to those
- *     bounds first when it differs and printing each field that changes, or
- *     creates it. An attached "Cape transfers" is PATCHed to the bounds when it
- *     differs; any other attached profile is kept when narrow and otherwise
- *     FAILs the check (it may be shared). Every
- *     profile write and the attach are read back and checked.
- *  5. **Hold music on Telnyx** (`lib/driver/telnyx/hold-audio.ts`):
- *     checks, read-only, that Media Storage holds `cape-hold.wav` and
- *     `cape-hold.xml` with exactly Cape's bytes (sha256 of the download) and
- *     at least a year left before they expire; `--apply` uploads a missing
- *     one (`POST /v2/media`) and replaces a different or expiring one
- *     (`PUT /v2/media/{name}`), WAV first, then reads both back. Not yet a
- *     `HoldUrl`: Telnyx cannot fetch `/v2/media/<name>` unauthenticated, so
- *     holds stay on Cape's route and `CAPE_TELNYX_HOLD_MEDIA` is refused
- *     (`lib/driver/telnyx/hold-audio.ts`).
- *
- * Nothing else is ever sent. The API key is read from the environment and
- * never printed.
- *
- *   TELNYX_API_KEY=… TELNYX_TEXML_APP_ID=… npx tsx scripts/telnyx-setup.ts --raise-daily-limit
- *
- * D11 (stage 3d), on its own: raises the app's "Cape transfers" profile's daily
- * spend limit to the install's daily bound (`dailyLimitRaise`), reads it back
- * and prints before and after. Settings →
- * Provider does the same, access-logged.
- *
- * Stage 6 B0: a thin CLI. The planners live in `lib/provider/telnyx/plan.ts`,
- * the reads and writes in `lib/provider/telnyx/apply.ts` (shared with Settings →
- * Provider); this file parses arguments, prints, and upserts the number.
+ * Prints by default; changes things only with `--apply`, and only when no check FAILed. `npx tsx
+ * scripts/telnyx-setup.ts --number <E.164> [--fallback-url …] [--hangup-url …] [--client cli_…] [--apply]`, or
+ * `--raise-daily-limit` on its own. The app's current fallback URL is sent back unchanged when none is given: the
+ * docs do not say an omitted field is kept. The API key is read from the environment and never printed.
  */
 import { parseArgs } from "node:util";
 import postgres from "postgres";
@@ -85,7 +21,6 @@ function need(name: string): string {
   return v;
 }
 
-/** 0099: the install's outbound profile bounds, from its database when DATABASE_URL is set; else Cape's defaults. */
 async function profileBounds(): Promise<OutboundProfileBounds> {
   if (!process.env.DATABASE_URL) return DEFAULT_TELNYX_OUTBOUND_PROFILE;
   const sql = postgres(process.env.DATABASE_URL, { max: 1 });
@@ -126,7 +61,6 @@ async function main() {
   }
   if (!fallbackUrl) out(`${r.app.voice_fallback_url ? "ok   " : "WARN "} voice_fallback_url     ${String(r.app.voice_fallback_url ?? "(unset) — pass --fallback-url once the Bin exists")}`);
 
-  // Slice 3: the agents' credential connection (the browser leg's join path).
   const agents = desiredAgentConnection(baseUrl), agentHave = agentConnectionHave(r.connection);
   out(`-- credential connection ${connectionId} (agents' browser leg)`);
   for (const [k, v] of Object.entries(agents)) {
@@ -136,7 +70,6 @@ async function main() {
   out(r.numbersOnConnection.length ? `WARN  numbers on the agents' connection: ${r.numbersOnConnection.join(", ")} — move them off it`
     : "ok    no numbers on the agents' connection");
 
-  // Slice 6: outbound calling for external transfers.
   const ovp = r.outbound, attached = r.attached;
   const profileOf = (id: string) => (attached?.id === id ? attached : r.named.find(p => p.id === id))!;
   out(`-- outbound voice profile (external transfers dial out from the TeXML app; Cape's bounds: ${boundsWords(bounds)}${process.env.DATABASE_URL ? "" : ", the defaults: set DATABASE_URL to read the install's"})`);

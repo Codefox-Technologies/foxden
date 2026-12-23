@@ -1,17 +1,12 @@
-// The small part of Slack's Block Kit Culpeo posts, and the limits Slack enforces on it
-// (spec Appendix A §4 and §8). blockKitProblems is run over every rendered message
-// before it is sent, and over every layout in tests: a payload Slack would refuse is
-// never posted, and a layout that can outgrow a limit fails the suite instead.
-
-export type MrkdwnText = { type: "mrkdwn"; text: string };
-export type PlainText = { type: "plain_text"; text: string };
-export type SectionBlock = { type: "section"; block_id?: string; text: MrkdwnText };
-export type ContextBlock = { type: "context"; block_id?: string; elements: MrkdwnText[] };
-export type ButtonElement = { type: "button"; action_id: string; text: PlainText; value?: string; url?: string };
-export type ActionsBlock = { type: "actions"; block_id?: string; elements: ButtonElement[] };
+type MrkdwnText = { type: "mrkdwn"; text: string };
+type PlainText = { type: "plain_text"; text: string };
+type SectionBlock = { type: "section"; block_id?: string; text: MrkdwnText };
+type ContextBlock = { type: "context"; block_id?: string; elements: MrkdwnText[] };
+type ButtonElement = { type: "button"; action_id: string; text: PlainText; value?: string; url?: string };
+type ActionsBlock = { type: "actions"; block_id?: string; elements: ButtonElement[] };
 export type Block = SectionBlock | ContextBlock | ActionsBlock;
 
-/** A message as chat.postMessage or an incoming webhook takes it. `text` is what a notification reads. */
+/** A message as chat.postMessage takes it. `text` is what a notification reads. */
 export type SlackMessage = { text: string; blocks: Block[]; unfurl_links?: false; unfurl_media?: false };
 
 export const LIMITS = {

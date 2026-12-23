@@ -21,7 +21,7 @@ export interface ServerResources {
   uptimeSeconds: number | null;
 }
 
-export interface ServerProbe {
+interface ServerProbe {
   cpus: () => number;
   load: () => number;
   loads?: () => number[];

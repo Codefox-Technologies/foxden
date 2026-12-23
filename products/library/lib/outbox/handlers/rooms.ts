@@ -1,37 +1,24 @@
 /**
- * A room's own mail (design §11.3): an invitee's invitation, and the verification codes its visitors ask
- * for (on every visit, or to invite themselves). Kinds `library.deliver.email.room-invite` and
- * `.room-code`, sent through Resend while `email()` is set (lib/outsiders/email.ts), the job's id as the
- * idempotency key.
- *
- * And its alerts to its owner: `library.deliver.email.room-alert` (a first open, someone
- * reading now, a question, under the owner's choices) and `library.deliver.slack.room-alert` (the same, to
- * the room's channel, while `SLACK_BOT_TOKEN` is set and the room names one). An alert first tried longer
- * than `LIBRARY_ROOM_ALERT_STALE_HOURS` after it happened (the lane was off) is dropped, not sent late as
- * news; one already retrying is late, not stale. When one alert gets through after failures, every alert
- * of its kind waiting on a backoff is tried at once, as the old room did: the service is back. And on the
- * lane's schedule, the visits' sweep (lib/rooms/visits/sweep.ts): visits that are over are ended, and what
- * a room's retention no longer keeps is removed.
- *
- * As a share's mail: what must not lie readable in the queue (a link's token, a code) arrives sealed and
- * is opened only here; a mail whose reason has gone (an invitee revoked or given a new link, a code used
- * or expired, a room closed) is not sent.
+ * A link's token or a code arrives sealed and is opened only here. A mail whose reason has gone (an
+ * invitee revoked, a code used or expired, a room closed) is not sent. An alert first tried after
+ * `LIBRARY_ROOM_ALERT_STALE_HOURS` is dropped; one already retrying is late, not stale.
  */
-import { formatDate } from "@codefox/shared/format";
 import { postSlackMessage } from "@codefox/shared/integrations/slack";
-import { and, eq, sql } from "drizzle-orm";
-import { env, shareSettings, slack, visitSettings } from "@/lib/config/env";
+import { and, eq, isNull, sql } from "drizzle-orm";
+import { shareSettings, slack, visitSettings } from "@/lib/config/env";
 import type { Db } from "@/lib/db/client";
 import { invitees, roomQuestions, roomReplies, rooms, shareCodes, users } from "@/lib/db/schema";
-import { alertMail, codeMail, roomAnswerMail, roomInviteMail, sendMail, type Mail } from "@/lib/outsiders/email";
+import { notify } from "@/lib/notifications/notify";
+import { codeMail, roomAnswerMail, roomInviteMail, sendMail, type Mail } from "@/lib/outsiders/email";
 import { endVisits, pruneVisits, sweepNote } from "@/lib/rooms/visits/sweep";
 import { openFromMail } from "@/lib/outsiders/secrets";
 import { tokenHash } from "@/lib/rooms/aliases";
+import { closingDayWords, closingZone } from "@/lib/rooms/closing";
 import { organisationName, ownerOf, roomIsOut, roomLink, visitorRoomLink } from "@/lib/rooms/rooms";
-import { roomClosed } from "@/lib/rooms/visitor";
+import { asksCode, roomClosed } from "@/lib/rooms/visitor";
 import { contentsLine } from "@/lib/rooms/builder";
 import { fillText, readerFields } from "@/lib/rooms/reader";
-import type { DeliveryHandlers, DeliveryJob } from "../jobs";
+import type { DeliveryContext, DeliveryHandlers, DeliveryJob } from "../jobs";
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
@@ -44,7 +31,6 @@ function opened(sealed: unknown, what: string): string | null {
   }
 }
 
-/** Slack's Web API. */
 export const SLACK_API = "https://slack.com";
 
 /** Posts one line to a channel, or throws to be tried again (Slack answers 200 with `ok: false` for most failures). */
@@ -62,17 +48,56 @@ async function cameBack(db: Db, kind: string): Promise<void> {
   await db.execute(sql`UPDATE job_outbox SET run_at = now() WHERE kind = ${kind} AND status = 'failed' AND run_at > now()`);
 }
 
-/** Whether the room a job names was deleted since it was queued (0044): then nothing about it is sent. */
-async function deleted(db: Db, organisationId: string, roomId: unknown): Promise<boolean> {
-  if (typeof roomId !== "string" || !roomId) return false;
-  const [room] = await db.select({ deletedAt: rooms.deletedAt }).from(rooms).where(and(eq(rooms.organisationId, organisationId), eq(rooms.id, roomId)));
-  return !!room?.deletedAt;
+/** One sent again since has a mail of its own, whose outcome is the one that counts. */
+async function invitationFailed(payload: Record<string, unknown>, { db, job }: DeliveryContext): Promise<void> {
+  const organisationId = str(payload.organisationId);
+  await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(invitees)
+      .set({ sentAt: null })
+      .where(
+        and(
+          eq(invitees.id, str(payload.inviteeId)),
+          eq(invitees.organisationId, organisationId),
+          isNull(invitees.revokedAt),
+          sql`NOT EXISTS (SELECT 1 FROM job_outbox later, job_outbox this
+                           WHERE this.id = ${job.id} AND later.kind = this.kind AND later.created_at > this.created_at
+                             AND later.payload ->> 'inviteeId' = ${str(payload.inviteeId)})`,
+        ),
+      )
+      .returning({ roomId: invitees.roomId, name: invitees.name, email: invitees.email, invitedBy: invitees.invitedBy });
+    if (!row) return;
+    const [room] = await tx.select({ name: rooms.name, ownerId: rooms.ownerId }).from(rooms).where(and(eq(rooms.organisationId, organisationId), eq(rooms.id, row.roomId)));
+    if (!room) return;
+    await notify(
+      tx,
+      [...new Set([room.ownerId, row.invitedBy ?? room.ownerId])].map((userId) => ({
+        organisationId,
+        userId,
+        kind: "room.invitation-failed",
+        title: `${row.name}'s invitation to ${room.name} did not go out`,
+        body: `The mail to ${row.email} could not be sent. Check the address, then send it again or copy their link.`,
+        href: `/rooms/${row.roomId}#people`,
+        roomId: row.roomId,
+      })),
+    );
+  });
 }
 
 export function roomHandlers(opts: { apiUrl?: string; slackUrl?: string } = {}): DeliveryHandlers {
   const send = (mail: Mail, jobId: string) => sendMail(mail, { apiUrl: opts.apiUrl, idempotencyKey: jobId });
 
-  const invite: DeliveryJob = async (payload, { db, job }) => {
+  const invite: DeliveryJob = async (payload, ctx) => {
+    try {
+      await sendInvite(payload, ctx);
+    } catch (err) {
+      if (ctx.lastAttempt) await invitationFailed(payload, ctx);
+      throw err;
+    }
+  };
+
+  const sendInvite: DeliveryJob = async (payload, ctx) => {
+    const { db, job } = ctx;
     const organisationId = str(payload.organisationId);
     const [row] = await db
       .select({ invitee: invitees, room: rooms, inviter: users.name, inviterEmail: users.email })
@@ -82,8 +107,9 @@ export function roomHandlers(opts: { apiUrl?: string; slackUrl?: string } = {}):
       .where(and(eq(invitees.id, str(payload.inviteeId)), eq(invitees.organisationId, organisationId)));
     if (!row || row.invitee.revokedAt || row.room.deletedAt || !roomIsOut(row.room) || roomClosed(row.room, new Date())) return;
     const token = opened(payload.sealed, "room link");
+    if (!token) return invitationFailed(payload, ctx);
     // A link made again since this mail was queued: the old one no longer opens, so it is not sent.
-    if (!token || tokenHash(token) !== row.invitee.tokenHash) return;
+    if (tokenHash(token) !== row.invitee.tokenHash) return;
     await send(
       roomInviteMail({
         to: row.invitee.email,
@@ -91,8 +117,9 @@ export function roomHandlers(opts: { apiUrl?: string; slackUrl?: string } = {}):
         room: row.room.name,
         organisation: await organisationName(db, organisationId),
         link: roomLink(token),
-        verify: row.room.verifyEveryVisit,
-        expires: row.room.expiresAt ? formatDate(row.room.expiresAt) : null,
+        // Mail is set up: this is it going out. So the link asks as asksCode says with mail on.
+        code: row.room.verifyEveryVisit ? "each-visit" : asksCode(row.room, row.invitee, true) ? "first-visit" : null,
+        expires: row.room.expiresAt ? closingDayWords(row.room.expiresAt, await closingZone(db, organisationId)) : null,
         // Rooms redesign §6: the welcome note as their arrival card says it, what is in the room, and replies to its contact.
         welcome: row.room.welcomeNote ? fillText(row.room.welcomeNote, readerFields(row.invitee, row.room.preparedFor)) : null,
         contents: (await contentsLine(db, row.room, row.inviter.split(/\s+/)[0] ?? row.inviter)).line,
@@ -133,16 +160,6 @@ export function roomHandlers(opts: { apiUrl?: string; slackUrl?: string } = {}):
     await send(codeMail({ to: row.email, code: value, title: row.room, organisation: await organisationName(db, organisationId), minutes: Math.round(shareSettings().codeTtlMs / 60_000) }), job.id);
   };
 
-  const alert: DeliveryJob = async (payload, { db, job }) => {
-    if (stale(payload, job.attempts)) return void console.info(`[deliver] rooms: an alert from ${str(payload.at)} was first tried too late to be news, so it is not sent`);
-    const organisationId = str(payload.organisationId);
-    const [user] = await db.select().from(users).where(and(eq(users.organisationId, organisationId), eq(users.id, str(payload.userId))));
-    if (!user || user.deactivatedAt || (await deleted(db, organisationId, payload.roomId))) return;
-    const link = `${env().BASE_URL.replace(/\/+$/, "")}${str(payload.href)}`;
-    await send(alertMail({ to: user.email, title: str(payload.title), body: typeof payload.body === "string" ? payload.body : null, link, organisation: await organisationName(db, organisationId) }), job.id);
-    await cameBack(db, job.kind);
-  };
-
   const slackAlert: DeliveryJob = async (payload, { db, job }) => {
     const config = slack();
     if (!config) return;
@@ -159,7 +176,6 @@ export function roomHandlers(opts: { apiUrl?: string; slackUrl?: string } = {}):
       "library.deliver.email.room-invite": invite,
       "library.deliver.email.room-answer": answer,
       "library.deliver.email.room-code": code,
-      "library.deliver.email.room-alert": alert,
       "library.deliver.slack.room-alert": slackAlert,
     },
     periodic: [

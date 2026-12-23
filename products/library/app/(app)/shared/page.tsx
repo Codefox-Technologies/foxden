@@ -19,12 +19,6 @@ export const metadata: Metadata = { title: "Shared with me" };
 
 const n = (x: number) => `${x} ${x === 1 ? "page" : "pages"}`;
 
-/**
- * Shared with me (design §8.4): every page a colleague shared with this person, one version each, read
- * only. Sharing does not add them to the page's space, so this is the way to it. Drawn as every list in Library is
- * (ruling C): one card, its toolbar band (a search by title or by who shared it, how many), then the table: the page,
- * who shared it and when, newest first. A GET form, so a narrowed list is a link.
- */
 export default async function SharedWithMePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requirePageUser();
   const all = await sharedWithMe(getDb(), viewerOf(user));
@@ -32,6 +26,24 @@ export default async function SharedWithMePage({ searchParams }: { searchParams:
   const words = q.toLocaleLowerCase("en-GB");
   const items = words ? all.filter((s) => s.title.toLocaleLowerCase("en-GB").includes(words) || s.by.toLocaleLowerCase("en-GB").includes(words)) : all;
   const hueOf = personHueMap(all.map((s) => ({ id: s.byEmail })));
+  const toolbar = (
+    <form action="/shared" role="search" aria-label="Search what is shared with you">
+      <ToolbarBand label="Shared with you">
+        <UrlSearch placeholder="Search by title or person" aria-label="Search the pages shared with you, by title or by who shared them" autoComplete="off" className="fx-toolbar-grow" data-fx-search />
+        <span className="fx-toolbar-note">
+          {words ? (
+            <>
+              <Count>{items.length}</Count> of {n(all.length)}
+            </>
+          ) : (
+            <>
+              <Count>{all.length}</Count> {all.length === 1 ? "page" : "pages"}
+            </>
+          )}
+        </span>
+      </ToolbarBand>
+    </form>
+  );
   return (
     <div className="lib-page lib-wide">
       <PageBand>
@@ -46,24 +58,7 @@ export default async function SharedWithMePage({ searchParams }: { searchParams:
             caption="Pages shared with you"
             layout="fixed"
             stack="line"
-            toolbar={
-              <form action="/shared" role="search" aria-label="Search what is shared with you">
-                <ToolbarBand label="Shared with you">
-                  <UrlSearch placeholder="Search by title or person" aria-label="Search the pages shared with you, by title or by who shared them" autoComplete="off" className="fx-toolbar-grow" data-fx-search />
-                  <span className="fx-toolbar-note">
-                    {words ? (
-                      <>
-                        <Count>{items.length}</Count> of {n(all.length)}
-                      </>
-                    ) : (
-                      <>
-                        <Count>{all.length}</Count> {all.length === 1 ? "page" : "pages"}
-                      </>
-                    )}
-                  </span>
-                </ToolbarBand>
-              </form>
-            }
+            toolbar={toolbar}
           >
             <THead>
               <Tr>

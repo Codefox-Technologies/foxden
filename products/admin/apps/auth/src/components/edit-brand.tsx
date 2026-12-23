@@ -4,18 +4,14 @@ import { SubmitButton } from "@brand/react/ActionForm";
 import { ColourPicker } from "@brand/react/ColourPicker";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@brand/react/Dialog";
 import { FormActions } from "@brand/react/FormLayout";
-import { Field, Input, Select, buttonClass } from "@brand/react/controls";
+import { Field, Input, Select, Textarea, buttonClass } from "@brand/react/controls";
 import { Icon } from "@brand/react/icons";
+import { POSTAL_ADDRESS_LINES, POSTAL_ADDRESS_MAX } from "@codefox/shared/contracts/workspace-profile.ts";
 import { useMemo, useState } from "react";
 import { saveBrandAction } from "@/app/(console)/actions";
 import { ActionForm, savedThenClose } from "@/components/action-form";
 import { BrandLogoField } from "@/components/brand-logo-field";
 
-/**
- * Change the company's brand: opened from the Brand group on Company, so the page itself stays a list of what is set.
- * One form, one Save; an empty logo field keeps the logo there is. What the values are for is said here, once, so
- * the page's rows carry no hints.
- */
 export function EditBrand({
   orgId,
   logo,
@@ -23,6 +19,7 @@ export function EditBrand({
   accent,
   paper,
   supportEmail,
+  postalAddress,
 }: {
   orgId: string;
   logo: string | null;
@@ -30,9 +27,8 @@ export function EditBrand({
   accent: string | null;
   paper: string | null;
   supportEmail: string | null;
+  postalAddress: string | null;
 }) {
-  // A saved brand closes the dialog and says so in a toast, over the page that now shows it. A refusal stays in the
-  // open dialog, beside what was typed.
   const [open, setOpen] = useState(false);
   const save = useMemo(() => savedThenClose(saveBrandAction, () => setOpen(false), "Brand saved."), []);
   return (
@@ -61,6 +57,9 @@ export function EditBrand({
           </div>
           <Field label="Support address" hint="Where readers of your documents can reach you.">
             <Input name="supportEmail" type="email" maxLength={254} defaultValue={supportEmail ?? ""} placeholder="help@example.com" autoComplete="off" />
+          </Field>
+          <Field label="Postal address" hint={`Printed in the footer of marketing emails. Up to ${POSTAL_ADDRESS_LINES} lines.`}>
+            <Textarea name="postalAddress" rows={4} maxLength={POSTAL_ADDRESS_MAX} defaultValue={postalAddress ?? ""} autoComplete="off" />
           </Field>
           <FormActions className="admin-settings-actions">
             <SubmitButton className={buttonClass({ variant: "primary" })} pendingLabel="Saving…">Save brand</SubmitButton>

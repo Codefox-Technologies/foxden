@@ -19,7 +19,7 @@ import {
 const HOSTED = "https://claude.ai/oauth/mcp-oauth-client-metadata";
 const CODE = "https://claude.ai/oauth/claude-code-client-metadata";
 
-/** The two documents exactly as claude.ai served them on 2026-09-28. */
+/** The two documents exactly as claude.ai served them. */
 const DOCS: Record<string, unknown> = {
   [HOSTED]: {
     client_id: HOSTED,
@@ -155,8 +155,8 @@ describe("fetchCimdClient", () => {
   });
 
   it("never fetches a document from a private address (SSRF)", async () => {
-    // The attack open CIMD invites: a client_id that points the server at its
-    // own network or the cloud metadata service.
+    // The attack open CIMD invites: a client_id that points the server at its own network or the cloud metadata
+    // service.
     for (const address of ["10.0.0.5", "127.0.0.1", "169.254.169.254", "::1"]) {
       const lookup = async () => [{ address, family: address.includes(":") ? 6 : 4 }];
       await expect(fetchCimdClient("https://rebind.example/c", undefined, lookup)).rejects.toThrow(
@@ -277,7 +277,7 @@ describe("createOAuthService", () => {
       scope: "write",
     });
 
-    // A store that never selects the column keeps the old `{ userId }` shape.
+    // A store that never selects the column answers `{ userId }` alone.
     const { store } = memoryStore();
     const blind: OAuthStore = {
       ...store,
@@ -401,6 +401,13 @@ describe("readTokenClientCredentials", () => {
       clientId: "mcpc_a",
       clientSecret: "s:e/cret",
     });
+  });
+
+  it("reads Basic after any run of whitespace, and a long run that never ends in credentials answers at once (ReDoS)", () => {
+    expect(readTokenClientCredentials(basic("a", "b").replace(" ", " \t  "), {})).toEqual({ clientId: "a", clientSecret: "b" });
+    const started = Date.now();
+    expect(readTokenClientCredentials(`Basic${"\t".repeat(50_000)}\n`, {})).toEqual({ clientId: "", clientSecret: undefined });
+    expect(Date.now() - started).toBeLessThan(1_000);
   });
 
   it("reads client_secret_post and a bare public client", () => {

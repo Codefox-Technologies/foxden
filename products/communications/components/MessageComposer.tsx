@@ -20,6 +20,7 @@ import { prefillToApply, type EmbedAsk } from "@/lib/client/embed";
 import { safeSession } from "@/packages/brand/react/storage";
 import type { AiRunView } from "@/lib/client/types";
 import { ATTACHMENT_MAX_BYTES, ATTACHMENTS_MAX_PER_MESSAGE, attachmentTypeSchema } from "@/lib/attachments/limits";
+import { AppAction } from "@/packages/brand/react/OtherApp";
 type Draft = {
   body: string;
   requestId?: string;
@@ -44,7 +45,7 @@ export function draftRequestId() {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 // The visitor's own words for the composer, from the inbox's widget settings; staff surfaces keep their strings.
-export type ComposerCopy = { label: string; placeholder: string; footer: string; sending: string; send: string; retry: string; failedSuffix: string };
+type ComposerCopy = { label: string; placeholder: string; footer: string; sending: string; send: string; retry: string; failedSuffix: string };
 export function MessageComposer({
   draftKey,
   audience,
@@ -57,7 +58,17 @@ export function MessageComposer({
   prefill,
   onPrefillApplied,
   mentions = [],
+  callHref,
+  reachesNobody = false,
+  byEmail = false,
 }: {
+  // "Call with Cape": Cape's hand-off window for this conversation's number (staff, a WhatsApp conversation, and
+  // only while this instance knows a Cape). Absent or null: no button.
+  callHref?: string | null;
+  // Nothing delivers a reply in this conversation (`ConversationDetail.replyReachesNobody`): the foot says so.
+  reachesNobody?: boolean;
+  /** The reply leaves as an email (an email conversation). */
+  byEmail?: boolean;
   // Who "@" can tag here; empty (the visitor widget) turns tagging off.
   mentions?: MentionCandidate[];
   draftKey: string;
@@ -118,10 +129,9 @@ export function MessageComposer({
       for (const image of pendingImagesRef.current) URL.revokeObjectURL(image.previewUrl);
     };
   }, []);
-  // A prefill applies only onto an empty draft with no send in flight: a typed body or a retained requestId (a
-  // failed send awaiting retry) keeps the visitor's own text, and the question is dropped. An applied-or-dropped
-  // prefill is cleared by the caller either way, so a remount after a reconnect does not raise it again. Running
-  // on mount covers an ask said before the conversation started: the composer mounts with the latest in hand.
+  // A prefill applies only onto an empty draft with no send in flight, so the visitor's own text or a
+  // retained requestId (a failed send awaiting retry) is kept. The caller clears it either way, or a remount
+  // would raise it again.
   const appliedPrefill = useRef(0);
   useEffect(() => {
     if (!prefill || prefill.n === appliedPrefill.current) return;
@@ -394,11 +404,19 @@ export function MessageComposer({
               </>
             ) : audience === "visitor" ? (
               (words?.footer ?? "Your message goes to the team.")
+            ) : reachesNobody ? (
+              "No email address, so a reply reaches nobody"
             ) : (
-              "Visible to the visitor"
+              byEmail ? "Goes to them as an email" : "Visible to the visitor"
             )}
           </span>
           <div className="composer-actions">
+            {callHref && (
+              // One named window, as Fennec's call button opens: a second press reuses it.
+              <AppAction app="cape" variant="ghost" href={callHref} target="cape-dial">
+                Call from Phone
+              </AppAction>
+            )}
             {/* Every audience attaches the same images: the visitor, a reply, and a note (which stays private). */}
             <input
               ref={fileInput}

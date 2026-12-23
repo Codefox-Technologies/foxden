@@ -19,17 +19,33 @@ const sym = nextSymlinkConfig({
   pins: ["zod", "zod/*", "jose", "drizzle-orm", "@node-rs/argon2"],
 });
 
+// Addresses that moved: each leads to the page that does its job now, for bookmarks and old links. The query goes along.
+const MOVED: [from: string, to: string][] = [
+  ["/dialer", "/console"],
+  ["/contacts/:id", "/contacts?contact=:id"],
+  ["/lead/label", "/lead"],
+  ["/reports/sound", "/reports"],
+  ["/admin/numbers", "/admin"],
+  ["/admin/transfers", "/admin"],
+  ["/admin/queue", "/admin/hours"],
+  ["/admin/lists", "/outreach"],
+  ["/admin/campaigns", "/outreach"],
+  ["/admin/do-not-call", "/admin/calling?tab=do-not-call"],
+  ["/admin/outcome-sets", "/admin/calling?tab=outcomes"],
+  ["/admin/ai", "/admin/recording"],
+  ["/admin/fennec", "/admin/recording"],
+];
+
 const config: NextConfig = {
-  // The image build skips `next build`'s own type check (SKIP_BUILD_TYPECHECK=1,
-  // set by the deploy's build-push): verify type-checked this code, and the
-  // deploy's `verified` job holds the rollout until it has.
-  // Every other build still checks.
+  // The image build skips this type check because the deploy's `verified` job holds the rollout until the code is
+  // type-checked. Every other build still checks.
   typescript: { ignoreBuildErrors: process.env.SKIP_BUILD_TYPECHECK === "1" },
   ...(sym.linked ? { turbopack: sym.turbopack } : {}),
+  output: "standalone",
   reactStrictMode: true,
   poweredByHeader: false,
-  // This repo carries its own AGENTS.md/CLAUDE.md governance (see root AGENTS.md); Next's
-  // auto-generated per-product copies fight that, so keep them off.
+  // This repo carries its own AGENTS.md, and Next's auto-generated copies fight it.
   agentRules: false,
+  redirects: async () => MOVED.map(([source, destination]) => ({ source, destination, permanent: false })),
 };
 export default config;

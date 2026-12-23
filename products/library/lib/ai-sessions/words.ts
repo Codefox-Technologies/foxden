@@ -1,9 +1,6 @@
 import type { RevertOutcome } from "@/lib/db/schema/ai-sessions";
 
-/**
- * How a revert's outcome for one page reads, on the session's page, in a toast and
- * over MCP. Two tenses: `would` before anyone reverts (a dry run), `did` after.
- */
+/** `would` before anyone reverts (a dry run), `did` after. */
 export const REVERT_WORDS: Record<RevertOutcome, { would: string; did: string }> = {
   reverted: { would: "Goes back to how it was before the session.", did: "Back to how it was before the session." },
   merged: { would: "The session's changes are taken out; later changes by others stay.", did: "The session's changes were taken out; later changes by others stayed." },

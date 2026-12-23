@@ -1,18 +1,18 @@
-/** Getting a person who does not know what SSH is onto a server. `foxden connect` assumes three things only a developer
- * has: a key on this machine, that key on the box, and the box's key trusted here. Missing any, ssh says "Host key
- * verification failed." or "Permission denied (publickey)." and stops. So each becomes a sentence and, where it can, work:
- *   - box never seen before → show its fingerprint and ask the person to check it. Trust-on-first-use without that
- *     question is how a stranger's server gets accepted as yours: not skippable, only answerable ahead (`--trust-host-key`).
- *   - no key on this machine → make one; the commonest first-connect failure.
- *   - key not on the box → print the public half and who to send it to. foxden cannot install it: doing so IS the
- *     permission being asked for.
- * Nothing here ever asks for a password: there is none foxden could accept, and no prompt here to phish. */
+/** Getting a person who does not know what SSH is onto a server. ssh needs three things only a developer has: a key on
+ * this computer, that key on the server, and the server's own key trusted here. Missing any, it says "Host key
+ * verification failed." or "Permission denied (publickey)." and stops. So each becomes a sentence and work:
+ *   - a server never met before → its fingerprint, and the person says whether it is theirs. Trusting it unasked is how
+ *     a stranger's server gets accepted as yours: the question can be answered ahead (`--trust-host-key`), not skipped.
+ *   - no key on this computer → one is made.
+ *   - a key the server does not know → put there with the server's password, which the person types to ssh itself.
+ * foxden never asks for that password, never sees it and has no prompt for it to be phished from. */
+import { shellJoin, type SshHost } from "./adapters/ssh-runner.ts";
 import type { FsPort } from "./ports/fs.ts";
 import type { CommandRunner } from "./ports/runner.ts";
 import { stripEscapes } from "./term/untrusted.ts";
 
 /** Why a connection did not happen, in a form the CLI can act on. */
-export type FailureKind =
+type FailureKind =
   | "host-key-unknown"
   | "host-key-changed"
   | "no-permission"
@@ -32,25 +32,26 @@ export interface Failure {
  * message verbatim, because a wrong explanation is worse than an unexplained error. */
 export function classifyFailure(stderr: string): Failure {
   const text = stderr.toLowerCase();
-  if (text.includes("host key verification failed") || text.includes("no matching host key")) {
-    return {
-      kind: "host-key-unknown",
-      says: "This machine has never talked to that server before, so it stopped rather than trust it blindly.",
-      next: null,
-    };
-  }
+  // Before the one below: ssh ends both with "Host key verification failed.".
   if (text.includes("remote host identification has changed")) {
     return {
       kind: "host-key-changed",
-      says: "That server is answering with a different identity than the one this machine trusted before.",
+      says: "It is not the server this computer met at that address before: its fingerprint changed.",
       next:
-        "Do not continue. Either the server was rebuilt, or something is pretending to be it. Ask whoever runs it which, before connecting again.",
+        "A server that was reinstalled or made again does this, and so does somebody standing between you and it. If you made it again: ssh-keygen -R <address>, then try again.",
+    };
+  }
+  if (text.includes("host key verification failed") || text.includes("no matching host key")) {
+    return {
+      kind: "host-key-unknown",
+      says: "This computer has not met that server before.",
+      next: null,
     };
   }
   if (text.includes("permission denied")) {
     return {
       kind: "no-permission",
-      says: "The server does not recognise this machine yet, so it refused the connection.",
+      says: "The server does not know this computer yet.",
       next: null,
     };
   }
@@ -58,7 +59,7 @@ export function classifyFailure(stderr: string): Failure {
     return {
       kind: "no-such-host",
       says: "No server was found at that address.",
-      next: "Check the address for a typo: it is usually a name like vps.example.com or a number like 203.0.113.7.",
+      next: "Check it for a typo. It is a number like 203.0.113.7, or a name like vps.example.com.",
     };
   }
   if (
@@ -71,7 +72,7 @@ export function classifyFailure(stderr: string): Failure {
     return {
       kind: "unreachable",
       says: "The server did not answer.",
-      next: "It may be switched off, or a firewall may be in the way. Whoever runs the server can say which.",
+      next: "Check the address, and that the server is on. A firewall may be closed for SSH (port 22): your provider's page shows it.",
     };
   }
   // The one branch handing ssh's OWN words to the operator: and not only ssh's: sshd sends its pre-auth `Banner` to
@@ -82,7 +83,7 @@ export function classifyFailure(stderr: string): Failure {
 }
 
 /** The public keys this machine already has, newest form first. */
-export const KEY_FILES = ["id_ed25519", "id_ecdsa", "id_rsa"] as const;
+const KEY_FILES = ["id_ed25519", "id_ecdsa", "id_rsa"] as const;
 
 export async function localPublicKeys(
   fs: FsPort,
@@ -117,6 +118,27 @@ export async function createKey(
     throw new Error(`could not create a key: ${res.stderr.trim() || res.stdout.trim() || `ssh-keygen exited ${res.code}`}`);
   }
   return { path, publicPath: `${path}.pub` };
+}
+
+/** The command that adds one public key to the account it signs in to, whatever is in the file already. */
+const LET_IN =
+  'umask 077; f="$HOME/.ssh/authorized_keys"; mkdir -p "$HOME/.ssh" && { [ -z "$(tail -c1 "$f" 2>/dev/null)" ] || echo >> "$f"; } && printf "%s\\n" "$1" >> "$f" && { restorecon -R "$HOME/.ssh" 2>/dev/null || true; }';
+
+/** `ssh`, asking for the server's password in this terminal, once, to put `publicKey` there. The server must already be
+ * one the person said is theirs: a password never goes to a server nobody vouched for. */
+export function letInArgv(host: SshHost, publicKey: string): string[] {
+  return [
+    "ssh",
+    "-o", "StrictHostKeyChecking=yes",
+    "-o", "PubkeyAuthentication=no",
+    "-o", "ConnectTimeout=10",
+    "-o", "LogLevel=ERROR",
+    ...(host.port === undefined ? [] : ["-p", String(host.port)]),
+    ...(host.proxyJump ? ["-J", host.proxyJump] : []),
+    "--",
+    host.destination,
+    shellJoin(["sh", "-c", LET_IN, "sh", publicKey]),
+  ];
 }
 
 /** The box's fingerprint, asked of it directly. `ssh-keyscan` does not read `~/.ssh/config`, so the caller passes the

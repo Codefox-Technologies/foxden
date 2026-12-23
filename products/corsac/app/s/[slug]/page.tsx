@@ -7,15 +7,10 @@ import DirectLinkForm from "./DirectLinkForm";
 
 export const metadata: Metadata = { title: "Sign document" };
 
-// The slug can be linked/unlinked at any time — never prerender or cache.
+// The slug can be linked or unlinked at any time: never prerender or cache.
 export const dynamic = "force-dynamic";
 
-/**
- * Public direct-link entry (spec §8): a live slug shows the template title
- * and the two-step identity → code form; nothing exists server-side until
- * the emailed code verifies (create-at-open — the form then redirects to
- * the fresh ceremony's signingUrl). Unknown or unlinked slugs 404.
- */
+/** Nothing exists server-side until the emailed code verifies. */
 export default async function DirectLinkPage({
   params,
 }: {

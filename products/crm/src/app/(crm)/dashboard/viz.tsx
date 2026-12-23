@@ -10,21 +10,16 @@ import { CardHead } from "../reports/report-ui";
 import { TONE, type VizTone } from "../reports/viz";
 
 /**
- * Sales performance and the dashboards in Reports' idiom: cards with a ruled
- * head that says which clock they read, metric strips with the accent rule
- * on top, and bars in Reports' colours (`--viz-*`: the accent for what a
- * picture is about, grey for the rest, green and red only for a win or a
- * loss). The pictures Reports already draws are Reports' own (reports/viz.tsx),
- * used from there; these are the shapes only a dashboard needs.
+ * Reports' own pictures (reports/viz.tsx), used from here; below are the shapes only a dashboard needs.
+ * Bars wear `--viz-*`: green and red only for a win or a loss.
  */
 
-export { ChangeRows, Clock, Legend, SplitBar, TONE } from "../reports/viz";
+export { ChangeRows, Clock, Legend, SplitBar } from "../reports/viz";
 export { ChartTips } from "../reports/chart-tip";
 export { datesLabel } from "../reports/params";
 
 type Icon = ComponentType<{ size?: number; className?: string; "aria-hidden"?: boolean }>;
 
-/** A panel: a card with a ruled head (an icon, a title, the clock and the links) over its body. */
 export function Panel({
   icon,
   title,
@@ -51,12 +46,10 @@ export function Panel({
   );
 }
 
-/** What sits on the right of a head: the clock, then a word or a link. */
 export function Aside({ children }: { children: ReactNode }) {
   return <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">{children}</span>;
 }
 
-/** A link out of a card's head, to the list or the setting behind it. */
 export function OutLink({ href, children }: { href: string; children: ReactNode }) {
   return (
     <Link href={href} className="inline-flex items-center gap-1 text-xs font-medium text-accent-700 hover:underline">
@@ -66,10 +59,6 @@ export function OutLink({ href, children }: { href: string; children: ReactNode 
   );
 }
 
-/**
- * One figure of a strip: an icon and its name, the number, how we got there.
- * A figure that opens something says so with the arrow and the hover.
- */
 export function Metric({
   label,
   icon: Icon,
@@ -87,19 +76,15 @@ export function Metric({
   value: ReactNode;
   hint?: ReactNode;
   href?: string;
-  /** A win reads green and a loss red; anything else wears the accent. */
   tone?: "good" | "bad";
-  /** Under it: the clock, on a figure that stands alone on a dashboard. */
   aside?: ReactNode;
-  /** Its change against the period before, beside the number. */
   delta?: { value: number | null; suffix?: string };
-  /** What it counts, when it is not the pipeline: its icon and any bar under it wear that family's hue. */
+  /** What it counts, when it is not the pipeline: its icon and any bar wear that family's hue. */
   family?: VizFamily;
   children?: ReactNode;
 }) {
   const body = (
     <>
-      {/* A long name wraps to two lines, the whole of it on hover (Corwin: "Pipeline expected to close thi…"). */}
       <div className="flex min-w-0 items-start gap-2 text-sm text-muted-foreground">
         <Icon
           size={16}
@@ -109,7 +94,6 @@ export function Metric({
         <span className="line-clamp-2 min-w-0" title={label}>{label}</span>
         {href ? <ArrowUpRight size={14} aria-hidden className="mt-0.5 shrink-0 text-accent-700" /> : null}
       </div>
-      {/* A count is grouped here once, as StatCard did, so 12480 reads 12,480. */}
       <div className="mt-3 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
         <span className="text-2xl font-semibold tracking-tight tabular-nums [overflow-wrap:anywhere] max-sm:text-xl">
           {typeof value === "number" ? value.toLocaleString("en-GB") : value}
@@ -131,35 +115,6 @@ export function Metric({
   );
 }
 
-/** Tailwind writes only classes it can see. */
-const STRIP_COLUMNS = ["", "lg:grid-cols-1", "lg:grid-cols-2", "lg:grid-cols-3", "lg:grid-cols-4"];
-
-/** A row of figures under one head, with the accent rule on top: two to a row on a phone. */
-export function MetricStrip({
-  icon,
-  title,
-  aside,
-  count,
-  children,
-}: {
-  icon?: Icon;
-  title: ReactNode;
-  aside?: ReactNode;
-  /** How many figures it holds, for its columns. */
-  count: number;
-  children: ReactNode;
-}) {
-  return (
-    <Card className="overflow-hidden border-t-2 border-t-[var(--viz-focus)]">
-      <CardHead icon={icon} title={title} aside={aside} />
-      <div className={cx("grid grid-cols-2 [&>*]:border-border lg:[&>*]:border-r lg:[&>*:last-child]:border-r-0", STRIP_COLUMNS[count])}>
-        {children}
-      </div>
-    </Card>
-  );
-}
-
-/** One figure standing alone, as a dashboard widget: the strip's card around a single figure, its rule in the figure's family hue. */
 export function MetricCard({ family, children }: { family?: VizFamily; children: ReactNode }) {
   return <Card data-viz={family} className="h-full overflow-hidden border-t-2 border-t-[var(--viz-focus)]">{children}</Card>;
 }
@@ -168,23 +123,16 @@ interface ValueBar {
   key: string;
   label: ReactNode;
   value: number;
-  /** The part of it that counts most, drawn in the accent over a grey bar: the weighted value of the open. */
   part?: number;
   valueLabel: ReactNode;
   meta?: ReactNode;
   href?: string;
-  /** The hover's text: the value first, then what it is. */
   tip: string;
   /** A bar drawn whole: the accent unless it says it is a win or a loss. */
   tone?: VizTone;
 }
 
-/**
- * Bars on one scale, one a row: a count or an amount drawn whole in the
- * accent, or a total in grey with the part of it that counts (the weighted
- * value) in the accent inside it. Each row with records behind it opens them.
- */
-export function ValueBars({ rows, max }: { rows: ValueBar[]; /** A fixed end of the scale, for percentages. */ max?: number }) {
+export function ValueBars({ rows, max }: { rows: ValueBar[]; max?: number }) {
   if (rows.length === 0) return null;
   const scale = max ?? Math.max(1, ...rows.map((r) => r.value));
   const width = (n: number) => `${Math.max(0, Math.min(100, (n / scale) * 100))}%`;
@@ -230,7 +178,6 @@ export function ValueBars({ rows, max }: { rows: ValueBar[]; /** A fixed end of 
   );
 }
 
-/** A share of a whole on a rail capped at its end: the accent, or green for a target that is met. */
 export function Meter({ pct, label, met }: { pct: number | null; label: string; met?: boolean }) {
   return (
     <span aria-hidden data-tip={label} className="block h-2 overflow-hidden rounded-[4px] bg-secondary/60">
@@ -242,10 +189,6 @@ export function Meter({ pct, label, met }: { pct: number | null; label: string; 
   );
 }
 
-/**
- * The records behind the points of a picture that draws no links of its own
- * (a line, columns, or the steps a funnel leaves out), each a chip that opens them.
- */
 export function RecordLinks({ label, links }: { label: string; links: Array<{ key: string; text: ReactNode; href: string }> }) {
   if (links.length === 0) return null;
   return (
@@ -265,10 +208,6 @@ export function RecordLinks({ label, links }: { label: string; links: Array<{ ke
   );
 }
 
-/**
- * The categorical set (globals.css `--viz-cat-1…8`): one hue a part of a
- * whole split into separate kinds of thing, the folded rest grey.
- */
 export const partColor = (i: number, other?: boolean) => (other ? TONE.rest : `var(--viz-cat-${(i % 8) + 1})`);
 
 interface Slice {
@@ -281,11 +220,7 @@ interface Slice {
   color: string;
 }
 
-/**
- * A whole in its parts as a ring, the total in its middle and the parts
- * beside it with their values and shares, each opening its records (Corwin,
- * a pie on a dashboard). A part at or below zero is listed, not drawn.
- */
+/** A part at or below zero is listed, not drawn. */
 export function Donut({ slices, label, total }: { slices: Slice[]; label: string; total: string }) {
   const whole = slices.reduce((n, s) => n + Math.max(0, s.value), 0);
   const share = (s: Slice) => (whole ? (Math.max(0, s.value) / whole) * 100 : 0);
@@ -352,11 +287,6 @@ export function Donut({ slices, label, total }: { slices: Slice[]; label: string
   );
 }
 
-/**
- * Columns split by a second grouping, one stack a group and one hue a part,
- * on a scale ruled at round numbers (as `Columns` is), with the legend above
- * (Corwin: a second grouping).
- */
 export function StackedColumns({
   groups,
   parts,

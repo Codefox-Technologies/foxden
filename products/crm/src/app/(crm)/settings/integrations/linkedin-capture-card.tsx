@@ -4,16 +4,9 @@ import { useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
 
 /**
- * The "Send to Fennec" bookmarklet. Drag it to the bookmarks bar; on any LinkedIn
- * profile, clicking it opens this CRM's capture page with the profile URL + the
- * scraped name. Session-authenticated on landing, so no token lives in the bookmark.
- *
- * React 19 sanitizes `javascript:` hrefs to null, so we set the href directly on
- * the DOM node after mount (and target the current origin, so it's correct in prod
- * and locally alike).
- *
- * Offered whether or not Lusha is configured: capture creates the lead from the
- * scraped profile, and only the enrichment on top needs a key.
+ * Session-authenticated on landing, so no token lives in the bookmark. React 19 sanitizes `javascript:`
+ * hrefs to null, so the href is set on the DOM node after mount. Offered without Lusha too: capture
+ * creates the lead, and only the enrichment needs a key.
  */
 export function LinkedinCaptureCard({ lushaEnabled }: { lushaEnabled: boolean }) {
   const ref = useRef<HTMLAnchorElement>(null);

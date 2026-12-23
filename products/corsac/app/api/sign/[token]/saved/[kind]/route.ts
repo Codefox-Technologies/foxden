@@ -7,7 +7,6 @@ import { db } from "@/lib/db/client";
 
 const kindSchema = z.enum(["signature", "initials"]);
 
-/** The signer deletes the signature, or the initials, they saved for later documents. */
 export async function DELETE(
   req: Request,
   ctx: { params: Promise<{ token: string; kind: string }> },

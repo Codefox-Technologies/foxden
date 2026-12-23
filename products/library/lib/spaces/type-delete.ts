@@ -1,16 +1,14 @@
 /**
- * Deleting a space type that still holds spaces (Settings, Space types; 0043): an admin names another type, every
- * space moves there (`setSpaceType`), and then the type goes (`deleteSpaceType`). A space linked to a record keeps its
- * link only where the new type links the same kind of record; where it does not, the link ends first, said in the
- * confirm and audited, since the type its record made it for is going. Each step is the admin's own, checked again.
+ * A linked space keeps its link only where the new type links the same kind of record; otherwise the link
+ * ends first, said in the confirm and audited.
  */
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import type { DbOrTx } from "@/lib/db/client";
 import { audit, spaceLogos, spaces } from "@/lib/db/schema";
 import { newId } from "@/lib/ids";
+import { lockAccounts, settleAccounts } from "@/lib/integrations/fennec/accounts";
 import { deleteSpaceType, setSpaceType, SpaceTypeRefusal, spaceTypeBy } from "./types";
 
-/** Moves every space of type `key` to `moveTo`, ending links the new type cannot hold, then deletes `key`. Answers how many moved and how many links ended. */
 export async function moveSpacesAndDeleteType(db: DbOrTx, viewer: { id: string; organisationId: string; role: string }, key: string, moveTo: string): Promise<{ moved: number; unlinked: number }> {
   if (viewer.role !== "admin") throw new SpaceTypeRefusal("Only a manager deletes space types.");
   const from = await spaceTypeBy(db, viewer.organisationId, { key });
@@ -23,6 +21,7 @@ export async function moveSpacesAndDeleteType(db: DbOrTx, viewer: { id: string; 
   return db.transaction(async (tx) => {
     let unlinked = 0;
     if (!keepsLinks) {
+      await lockAccounts(tx, viewer.organisationId);
       const linked = await tx
         .update(spaces)
         .set({ linkedRecordId: null })
@@ -33,6 +32,8 @@ export async function moveSpacesAndDeleteType(db: DbOrTx, viewer: { id: string; 
         await tx.delete(spaceLogos).where(and(eq(spaceLogos.spaceId, s.id), eq(spaceLogos.source, "record")));
         await tx.insert(audit).values({ id: newId("aud"), organisationId: viewer.organisationId, actorId: viewer.id, action: "space.unlinked", subjectKind: "space", subjectId: s.id, detail: { from: from.key, to: to.key, why: "type deleted" } });
       }
+      // No longer a client's space, it is no longer the client's owner's to edit by that.
+      await settleAccounts(tx, viewer.organisationId, { spaceIds: linked.map((s) => s.id) });
     }
     // What is left of a space removed for good is not moved as a space: `deleteSpaceType` passes it on (0094).
     const held = await tx.select({ id: spaces.id }).from(spaces).where(and(eq(spaces.organisationId, viewer.organisationId), eq(spaces.typeId, from.id), isNull(spaces.removedAt)));

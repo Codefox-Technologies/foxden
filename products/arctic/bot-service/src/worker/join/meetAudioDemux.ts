@@ -1,21 +1,11 @@
 import type { Page } from "playwright";
 
 /**
- * Phase 3 page-side tap: read each Meet audio receiver's decoded frames via
- * MediaStreamTrackProcessor, attribute every ~120ms batch to the loudest fresh
- * CSRC on that receiver, and ship them (plus 1 Hz heartbeats) over a binary
- * WebSocket to the per-worker demux server on 127.0.0.1.
- *
- * Receivers are discovered by the existing CSRC capture, which calls
- * `globalThis.__cfxAudioTap(receiver, receiverId)` once per new audio
- * receiver (see meetCsrcCapture.ts rememberReceiver). This module never
- * proxies RTCPeerConnection itself — one constructor proxy per page, owned by
- * the capture.
- *
- * The binary layout must stay byte-for-byte identical to
- * ../demux/frames.ts (28-byte LE header + s16le samples) — the serialized
- * page function cannot import that module, so frames.test.ts and this file's
- * test hold the two encoders together.
+ * Reads each audio receiver's decoded frames, tags every batch with the loudest fresh CSRC, and sends them
+ * with 1 Hz heartbeats to the demux server on 127.0.0.1. meetCsrcCapture.ts finds the receivers and owns the
+ * one RTCPeerConnection proxy.
+ * The binary layout must match ../demux/frames.ts byte for byte: this function is serialized into the page and
+ * cannot import it.
  */
 export interface MeetAudioDemuxPageOptions {
   wsUrl: string;
@@ -25,10 +15,7 @@ export interface MeetAudioDemuxPageOptions {
   csrcStaleMs: number;
 }
 
-/**
- * Runs inside the Meet page. Serialized with fn.toString() — it must stay
- * fully self-contained (the tsx __name trap; see meetSerialization.test.ts).
- */
+/** Serialized with fn.toString(), so keep it self-contained. */
 function setupMeetAudioDemuxPage(opts: MeetAudioDemuxPageOptions): void {
   const root = globalThis as typeof globalThis & {
     __cfxAudioTap?: unknown;
@@ -63,10 +50,8 @@ function setupMeetAudioDemuxPage(opts: MeetAudioDemuxPageOptions): void {
   const readerCancels: Array<() => void> = [];
   let ws: WebSocket | null = null;
   let wsReady = false;
-  // A dropped socket reconnects with capped exponential backoff (250ms, 500ms,
-  // ... 5s) until stop(); without it one drop ended per-speaker audio for the
-  // rest of the meeting. Frames produced before the socket opens, or while it
-  // reconnects, wait here, bounded, so audio isn't lost to the gap.
+  // Reconnects with a capped backoff until stop(): otherwise one drop ends per-speaker audio for the meeting.
+  // Frames wait here meanwhile, bounded.
   const RECONNECT_BASE_MS = 250;
   const RECONNECT_MAX_MS = 5_000;
   let stopped = false;
@@ -113,12 +98,12 @@ function setupMeetAudioDemuxPage(opts: MeetAudioDemuxPageOptions): void {
         if (ws !== socket) return;
         ws = null;
         wsReady = false;
-        // 4401 is the demux server refusing the token; a retry cannot fix it.
+        // 4401: the server refused the token, which a retry cannot fix.
         if (event && event.code === 4401) return;
         scheduleReconnect();
       };
       socket.onerror = () => {
-        /* onclose follows; heartbeat silence is the health signal */
+        /* onclose follows. */
       };
     } catch {
       ws = null;
@@ -154,8 +139,8 @@ function setupMeetAudioDemuxPage(opts: MeetAudioDemuxPageOptions): void {
     const buf = new ArrayBuffer(28 + samples.length * 2);
     const view = new DataView(buf);
     view.setUint32(0, MAGIC, true);
-    view.setUint8(4, 1); // version
-    view.setUint8(5, 1); // kind: audio
+    view.setUint8(4, 1);
+    view.setUint8(5, 1); // Kind: audio.
     view.setUint16(6, 0, true);
     view.setUint32(8, receiverKey >>> 0, true);
     view.setUint32(12, csrc >>> 0, true);
@@ -188,10 +173,8 @@ function setupMeetAudioDemuxPage(opts: MeetAudioDemuxPageOptions): void {
           for (let i = 0; i < entries.length; i++) {
             const entry = entries[i];
             if (typeof entry.timestamp === "number") {
-              // Current WebRTC stamps these epoch-like (timeOrigin + now);
-              // older Chromium used time-origin-relative. Normalize before
-              // the freshness check or epoch-form entries NEVER look stale
-              // and a seconds-old louder source mislabels current audio.
+              // Older Chromium stamps these relative to timeOrigin. Normalize first, or a source seconds old never looks
+              // stale and mislabels current audio.
               const relative =
                 entry.timestamp >= 1_000_000_000_000
                   ? entry.timestamp - performance.timeOrigin
@@ -205,10 +188,10 @@ function setupMeetAudioDemuxPage(opts: MeetAudioDemuxPageOptions): void {
             current.atMs = Date.now();
           }
         } catch {
-          /* a failed read keeps the previous csrc until it staleness-expires */
+          /* A failed read keeps the previous csrc until it goes stale. */
         }
       };
-      pollContributors(); // once now — the first batch must be attributable
+      pollContributors(); // Once now: the first batch must be attributable.
       const pollTimer = setInterval(pollContributors, opts.contributorPollMs);
       pollTimers.push(pollTimer);
 
@@ -250,7 +233,7 @@ function setupMeetAudioDemuxPage(opts: MeetAudioDemuxPageOptions): void {
         reader.read().then(
           (result) => {
             if (result.done) {
-              // Track end / cancel — the benign shutdown path.
+              // Track end or cancel is a normal shutdown.
               flushBatch();
               readerDone(false);
               return;
@@ -263,8 +246,7 @@ function setupMeetAudioDemuxPage(opts: MeetAudioDemuxPageOptions): void {
               try {
                 frame.copyTo(f32, { planeIndex: 0, format: "f32-planar" });
               } catch {
-                // Older copyTo without format conversion: only safe when the
-                // native format already is f32-planar.
+                // An older copyTo cannot convert, so it is safe only when the format already is f32-planar.
                 if (frame.format && frame.format !== "f32-planar") throw new Error("format");
                 frame.copyTo(f32, { planeIndex: 0 });
               }
@@ -310,11 +292,8 @@ function setupMeetAudioDemuxPage(opts: MeetAudioDemuxPageOptions): void {
   };
 
   const heartbeat = setInterval(() => {
-    // A heartbeat PROMISES healthy taps. Go silent — failing covered() and
-    // re-arming the chunked fallback — the moment any reader has died or any
-    // frame failed to convert: those are audio gaps coverage can't see, and
-    // both failure shapes are systematic in practice (format mismatch, track
-    // teardown), not one-off glitches worth riding out.
+    // A heartbeat promises healthy taps. Go silent once any reader died or any frame failed to convert: that audio
+    // is missing, and silence brings the chunked fallback back.
     if (
       counters.tapped > 0 &&
       (counters.activeReaders <= 0 ||
@@ -348,9 +327,7 @@ function setupMeetAudioDemuxPage(opts: MeetAudioDemuxPageOptions): void {
           /* already gone */
         }
       }
-      // Ship whatever is buffered (≤ one batch per receiver) BEFORE closing —
-      // the tail of the last utterance is exactly the audio a user notices
-      // missing. Then cancel the readers so processors stop converting.
+      // Send what is buffered before closing: it is the tail of the last utterance.
       for (let i = 0; i < batchFlushers.length; i++) {
         try {
           batchFlushers[i]();
@@ -391,8 +368,7 @@ export async function installMeetAudioDemux(
       content: meetAudioDemuxInitScript({
         wsUrl: opts.wsUrl,
         heartbeatMs: 1_000,
-        // 50ms: the poll lag bounds how much of a turn's onset arrives
-        // csrc-untagged (rig finding, Tier 1); the read is cheap.
+        // The poll lag decides how much of a turn's start arrives untagged; the read is cheap.
         contributorPollMs: 50,
         batchMs: 120,
         csrcStaleMs: 500,

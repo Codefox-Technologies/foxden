@@ -9,7 +9,7 @@
 
 /** Names ordered as the surrounding tools read them: uppercase, lowercase,
  * `NO_PROXY` last. */
-export const PROXY_ENV_VARS = ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "NO_PROXY", "no_proxy", "ALL_PROXY", "all_proxy"] as const;
+const PROXY_ENV_VARS = ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "NO_PROXY", "no_proxy", "ALL_PROXY", "all_proxy"] as const;
 
 export interface NetworkProfile {
   /** True when `--offline` was passed OR `FOXDEN_OFFLINE` is a truthy value.

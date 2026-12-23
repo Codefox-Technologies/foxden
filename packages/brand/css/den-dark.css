@@ -1,7 +1,7 @@
 /* The den chassis, ink canvas.
  *
  * Imported only by products that actually ship a dark theme. Corsac does not
- * (yet) — its surfaces are hand-rolled light hex, and flipping the tokens
+ * (yet), its surfaces are hand-rolled light hex, and flipping the tokens
  * under them on an OS preference would render half a dark app. When Corsac's
  * surfaces move onto the chassis, it imports this file and gets the theme.
  *
@@ -26,7 +26,7 @@
     --fx-muted-soft: #948b78;
 
     /* On ink the dark accent is the text and indicator colour; the FILL
-       stays the light accent in both themes (founder ruling —
+       stays the light accent in both themes (founder ruling
        white on the dark accent is nowhere near AA). */
     --fx-accent: var(--brand-accent-dark);
     --fx-accent-ink: var(--brand-accent-dark);
@@ -45,7 +45,7 @@
     --fx-focus: var(--brand-accent-dark);
 
     /* Shadows and the scrim are made of the darkest ground, not of --fx-ink,
-       which is pale here — see den.css. The ink canvas has less contrast to
+       which is pale here, see den.css. The ink canvas has less contrast to
        spend, so both go deeper than their light cuts. */
     --fx-shadow-ink: var(--fx-ground);
     --fx-shadow-sm: 0 1px 2px color-mix(in srgb, var(--fx-shadow-ink) 40%, transparent);
@@ -54,7 +54,7 @@
     --fx-scrim: color-mix(in srgb, var(--fx-shadow-ink) 72%, transparent);
 
     /* Dark glass is more opaque than light glass: the same 78% over a busy
-       page is legible on paper and muddy on ink. The edge inverts — the lip
+       page is legible on paper and muddy on ink. The edge inverts, the lip
        of a dark material catches light, so it is drawn from the pale ink
        rather than from the surface. */
     --fx-material: color-mix(in srgb, var(--fx-surface) 86%, transparent);

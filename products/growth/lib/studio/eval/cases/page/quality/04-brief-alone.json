@@ -1,0 +1,63 @@
+{
+  "id": "04-brief-alone",
+  "about": "A brief alone",
+  "brief": "The spring open day at the Columbus showroom on Thursday 19 March, 10am to 4pm: demonstrations, trade prices on the day, coffee. Range page: https://larkmoor.example/racking-2027",
+  "voice": {
+    "version": 1,
+    "tone": "Plain and friendly.",
+    "useWords": [
+      "racking"
+    ],
+    "avoidWords": [
+      "cheap"
+    ],
+    "signOff": "The Larkmoor team",
+    "examples": [],
+    "hashtags": [
+      "#racking",
+      "#warehouse"
+    ]
+  },
+  "form": false,
+  "quotes": [
+    {
+      "attribution": "Nina Hale, Velmora Logistics",
+      "words": "The racking went in over one weekend and has not moved since."
+    }
+  ],
+  "material": [],
+  "good": {
+    "name": "Spring open day",
+    "title": "Spring open day at the Columbus showroom",
+    "description": "Thursday 19 March, 10am to 4pm: demonstrations, trade prices on the day and coffee at our Columbus showroom.",
+    "blocks": [
+      {
+        "type": "hero",
+        "heading": "Spring open day",
+        "text": "Thursday 19 March, 10am to 4pm.",
+        "button_label": "",
+        "button_to": ""
+      },
+      {
+        "type": "text",
+        "paragraphs": [
+          "Demonstrations, trade prices on the day and coffee."
+        ]
+      },
+      {
+        "type": "divider"
+      }
+    ],
+    "explanation": "An event page with the form and a customer's words."
+  },
+  "expect": {
+    "must_mention": [
+      "19 March"
+    ],
+    "figures_allowed": 1,
+    "blocks": [
+      3,
+      20
+    ]
+  }
+}

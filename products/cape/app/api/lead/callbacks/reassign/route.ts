@@ -10,11 +10,6 @@ const body = z.object({ ids: z.array(z.string().regex(/^cbk_[A-Za-z0-9]{16}$/)).
   to: z.discriminatedUnion("kind", [z.object({ kind: z.literal("team") }).strict(),
     z.object({ kind: z.literal("user"), userId: z.string().regex(/^usr_[A-Za-z0-9]{16}$/) }).strict()]) }).strict();
 
-/**
- * Plan 03 P5: a lead's bulk reassign — open callbacks to the team, or to one member. All of them or none, one engine
- * decision with its access-log row (`lead.callback_reassign`).
- *   200 { ok: true, reassigned } · 409 { code: "not_reassignable", ids } | { code: "unknown_agent" }
- */
 export async function POST(req: Request) {
   const lead = await requireRole(req, "lead", true);
   if (lead instanceof Response) return lead;

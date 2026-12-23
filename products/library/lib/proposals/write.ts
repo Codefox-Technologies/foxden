@@ -1,21 +1,7 @@
 /**
- * Making a proposal (design §6.7): a suggested change to a doc, held apart from the live
- * doc, with its own base version and its own text. Two ways in:
- *
- * - **An AI over MCP** (`proposeEdit`, WS7's `propose_edit`; and `save_page` where AI only proposes, through
- *   `writePage`'s `onProposalsOnly: "propose"`): a whole doc against the version it read, which must be the
- *   page's current version (a stale base is refused with the current one, as every write is). Kept once per
- *   idempotency key; never revised.
- * - **A person's suggest mode** (`startSuggesting`, `saveDraft`): entering cuts a version of the live session
- *   when one is needed (`pinnableVersion`, §6.3's fixed point) and opens the person's draft on it, one per
- *   person per page. Their typing is saved here as markdown, each save revising the draft's changes: a change
- *   whose hash is unchanged keeps its number, a decided one is never touched, and a new one is numbered after
- *   the rest. The live doc is never written.
- *
- * Every proposal is scanned for credentials (§16.4) and flagged, never refused; is limited to
- * `LIBRARY_OPEN_PROPOSALS_PER_PAGE` open ones per page (an empty draft does not count); and announces itself
- * to the collab service (`notifyProposals`) and, once, to its reviewers (`proposal.opened`, through the
- * notice lane). Each write runs under the page lock, after the space rights and its `suggestions_from`.
+ * The live doc is never written. A proposal is scanned for credentials and flagged, never refused. Each
+ * write runs under the page lock, after the space rights and `suggestions_from`. A revised draft keeps the
+ * number of a change whose hash is unchanged and never touches a decided one.
  */
 import { createHash } from "node:crypto";
 import { findCredentials } from "@codefox/shared/files/credentials.ts";
@@ -33,7 +19,6 @@ import { latestVersion, pinnableVersion, versionText } from "@/lib/write/version
 import { suggestRefusal } from "./access";
 import { changesBetween, type Change } from "./changes";
 import { notifyProposals } from "./live";
-import { gardenKeyRefusal } from "@/lib/waiting/garden";
 
 export type ProposeRefused =
   | { ok: false; reason: "not-found" | "forbidden" | "mirrored" | "not-a-doc" | "no-change" | "too-large" | "too-many" | "closed" | "empty"; message: string }
@@ -48,7 +33,6 @@ export interface Proposed {
   /** Each change, numbered in the doc's order, with the hash a reviewer accepts it by. */
   changes: Array<{ number: number; hash: string }>;
   credentialFlagged: boolean;
-  /** Where a person reviews it, on this install. */
   reviewPath: string;
   /** True when this answer is the proposal an earlier call with the same idempotency key filed. */
   replayed: boolean;
@@ -67,7 +51,7 @@ export interface ProposeInput {
   mcpSessionId?: string | null;
   /** What the request asked, hashed, when it is not this whole doc (`edit_page`: WriteInput's `requestHash`). */
   requestHash?: string;
-  /** What the caller sent, where `markdown` is not it (`link_mentions`, H18): what the request hash reads. */
+  /** What the caller sent, where `markdown` is not it (`link_mentions`): what the request hash reads. */
   asked?: Asked;
 }
 
@@ -96,7 +80,7 @@ async function refusal(tx: DbOrTx, access: PageAccess | null): Promise<ProposeRe
   return no ? { ok: false, reason: "forbidden", message: no } : null;
 }
 
-/** Open proposals on the page with a change still waiting: what the per-page limit counts. */
+/** The per-page limit counts only open proposals with a change still waiting. */
 async function openCount(tx: DbOrTx, pageId: string): Promise<number> {
   const [row] = await tx
     .select({ n: sql<number>`count(DISTINCT ${proposals.id})::int` })
@@ -170,23 +154,20 @@ function requestHash(input: ProposeInput): string {
     .digest("hex");
 }
 
-/** The proposal as filed: its changes by number and hash. */
 async function answer(tx: DbOrTx, row: { id: string; pageId: string; baseVersion: number; credentialFlagged: boolean }, replayed: boolean): Promise<Proposed> {
   const changes = await tx.select({ number: proposalChanges.number, hash: proposalChanges.hash }).from(proposalChanges).where(eq(proposalChanges.proposalId, row.id)).orderBy(proposalChanges.baseFrom, proposalChanges.number);
   return { ok: true, pageId: row.pageId, proposalId: row.id, baseVersion: row.baseVersion, changes, credentialFlagged: row.credentialFlagged, reviewPath: reviewPath(row.pageId, row.id), replayed };
 }
 
 /**
- * An AI's whole doc as a proposal, for a caller already holding the page lock (`writePage` does, for
- * `save_page`). Its idempotency key answers a retry before anything else is checked.
+ * The caller already holds the page lock. The idempotency key answers a retry before anything else is
+ * checked.
  */
 export async function proposeLocked(tx: Tx, input: ProposeInput): Promise<Proposed | ProposeRefused> {
   const { actor, organisationId, pageId } = input;
   if (input.idempotencyKey.length < 1 || input.idempotencyKey.length > 200) {
     return { ok: false, reason: "invalid-idempotency-key", message: "Send an idempotency key of 1 to 200 characters with every proposal." };
   }
-  const reserved = gardenKeyRefusal(input.idempotencyKey, input.mcpSessionId);
-  if (reserved) return { ok: false, reason: "invalid-idempotency-key", message: reserved };
   const big = tooLarge(input.markdown);
   if (big) return big;
   const access = await pageAccess(tx, input, { lock: true });
@@ -228,7 +209,6 @@ export async function proposeLocked(tx: Tx, input: ProposeInput): Promise<Propos
   return { ok: true, pageId, proposalId: made.id, baseVersion: current.number, changes: changes.map((c) => ({ number: c.number, hash: c.hash })), credentialFlagged: made.credentialFlagged, reviewPath: reviewPath(pageId, made.id), replayed: false };
 }
 
-/** WS7's `propose_edit`: an AI's whole doc as a proposal on the page's current version, in any space where its caller may suggest. */
 export async function proposeEdit(input: ProposeInput, db: Db = getDb()): Promise<Proposed | ProposeRefused> {
   // Before the lock, so a missing page takes none.
   if (!(await pageAccess(db, input))) return NOT_FOUND;
@@ -247,10 +227,6 @@ async function draftOf(tx: DbOrTx, pageId: string, proposerId: string, lock = fa
 
 export type Started = { ok: true; proposalId: string | null; baseVersion: number; markdown: string };
 
-/**
- * Entering suggest mode: the person's open draft on the page, or a new one's starting point, the version
- * the live session is cut to now (only when it changed anything). Nothing is written but that version.
- */
 export async function startSuggesting(input: { actor: Actor; organisationId: string; pageId: string }, db: Db = getDb()): Promise<Started | ProposeRefused> {
   const no = await refusal(db, await pageAccess(db, input));
   if (no) return no;
@@ -264,10 +240,7 @@ export async function startSuggesting(input: { actor: Actor; organisationId: str
 
 export type DraftSaved = { ok: true; proposalId: string | null; changes: number };
 
-/**
- * A draft saved as the person types: made with its first change, revised on every save after. "Saved" only
- * after this commits. A draft that has gone (reviewed while they typed, or withdrawn) is answered `closed`.
- */
+/** "Saved" only after this commits. */
 export async function saveDraft(
   input: { actor: Actor; organisationId: string; pageId: string; proposalId: string | null; baseVersion: number; markdown: string },
   db: Db = getDb(),
@@ -312,12 +285,8 @@ export async function saveDraft(
 }
 
 /**
- * Takes a suggestion back while it is open: its proposer, or (reverting the AI session that made it,
- * lib/ai-sessions/proposals.ts) someone who edits its page. Anyone else is answered as if it were not there. With
- * `dropText` its text and its changes' text go with it, as a forgetting drops them (H6: the brain's superseded overview
- * proposals, which would otherwise keep lines a forgotten call has to be found in). Refused in an archived space
- * (0094), in the archive's words: a suggestion there waits as it is until the space is restored, and its text is never
- * dropped from a space where nothing changes.
+ * Anyone but its proposer, or an editor reverting the AI session that made it, is answered as if it were
+ * not there. Refused in an archived space, where nothing changes.
  */
 export async function withdrawProposal(input: { actor: Actor; organisationId: string; proposalId: string; asReverter?: boolean; dropText?: boolean }, db: Db = getDb()): Promise<{ ok: true } | ProposeRefused> {
   const [row] = await db.select({ pageId: proposals.pageId, proposerId: proposals.proposerId }).from(proposals).where(and(eq(proposals.organisationId, input.organisationId), eq(proposals.id, input.proposalId)));

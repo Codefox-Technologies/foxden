@@ -5,18 +5,10 @@ import { RecordTabs } from "./record-tabs";
 import { EditColumn } from "./layout-editor";
 
 /**
- * One column of a record page as the team laid it out (Corwin): the
- * page hands over every card it can draw by key, each already behind its own
- * gate, and this draws the ones not switched off, in the team's order. The
- * keys are checked against that column of `RECORD_CARDS`, so a card added to
- * a page without a key there does not compile.
- *
- * In the side column, cards put in a tab go under a tab strip and the rest
- * stay above it. A tab whose cards all draw nothing here (no notes, no
- * partner) is left off the strip.
- *
- * `editing` is the page in Customise mode (Corwin, layout-editor.tsx):
- * every card of the column, on or off, under its controls.
+ * The page hands over every card it can draw by key, each already behind its own gate, and this draws the
+ * ones not switched off, in the team's order. The keys are checked against `RECORD_CARDS`, so a card
+ * without a key there does not compile. A tab whose cards all draw nothing here is left off. `editing`
+ * shows every card, on or off, under its controls (layout-editor.tsx).
  */
 export function recordColumn<O extends RecordObject, C extends RecordColumn>(
   layout: RecordLayout<O>,
@@ -44,7 +36,6 @@ export function recordColumn<O extends RecordObject, C extends RecordColumn>(
   );
 }
 
-/** The cards that sit in a tab, grouped by tab in the order of each tab's first card. */
 function tabGroups(keys: readonly string[], tabOf: (key: string) => string | undefined) {
   const tabs: { slug: string; name: string; keys: string[] }[] = [];
   for (const key of keys) {
@@ -58,28 +49,21 @@ function tabGroups(keys: readonly string[], tabOf: (key: string) => string | und
   return tabs;
 }
 
-/** What a record page's skeleton draws: each column's cards (the side column's above any tabs), then each tab's. */
+/** Each column's cards (the side column's above any tabs), then each tab's. */
 export type RecordLoadingPlan = { work: string[]; facts: string[]; tabs: { name: string; keys: string[] }[] };
 
-/**
- * Cards a page draws only for some records (a person's notes, a lost
- * opportunity's win-back, documents once there are any): the skeleton leaves
- * them out, as most records have none.
- */
+/** Cards a page draws only for some records: the skeleton leaves them out. */
 const SOMETIMES: Record<RecordObject, readonly string[]> = {
-  lead: ["stageTimes", "notes"],
-  contact: ["sites", "notes"],
-  company: [],
-  deal: ["winBack", "paper"],
+  lead: ["agreed", "stageTimes", "notes"],
+  contact: ["sites", "support", "notes"],
+  company: ["meetings", "support"],
+  deal: ["winBack", "paper", "meetings", "agreed"],
 };
 
 /**
- * A record type's page as its skeleton draws it (Corwin: the skeleton
- * follows the team's layout): the cards not switched off, in the team's order
- * and tabs, less those behind a module or integration this box does not run
- * and the cards only some records have. Fields is on every record (Corwin),
- * with or without fields of the team's own. Worked out by the CRM's layout, which has the settings
- * already, and handed to the skeletons, which never fetch.
+ * The cards not switched off, less those behind a module or integration this box does not run and the
+ * cards only some records have. Worked out by the CRM's layout and handed to the skeletons, which never
+ * fetch.
  */
 export function recordLoadingPlan(layout: RecordLayout): RecordLoadingPlan {
   const defs: readonly { key: string; column: RecordColumn; module?: CardModule }[] = RECORD_CARDS[layout.object];
@@ -90,6 +74,10 @@ export function recordLoadingPlan(layout: RecordLayout): RecordLoadingPlan {
     if (key === "forecast" && !features.llm()) return false;
     // The mail and calendar card, whichever provider runs it (key kept "google").
     if (key === "google" && !features.mailSync()) return false;
+    // Swift has something to say about every person, and only about some opportunities and companies.
+    if (key === "swift" && (!features.growthLink() || layout.object === "deal" || layout.object === "company")) return false;
+    // Only a company that is a client in Sechura has the Work card, so the skeleton leaves it out.
+    if (key === "sechura") return false;
     return true;
   };
   const column = (c: RecordColumn) => layout.order.filter((key) => draws(key) && defs.find((d) => d.key === key)?.column === c);

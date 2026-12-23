@@ -12,22 +12,13 @@ import type { ClickRefusalCode, SlackClickAction } from "./plan";
 import { clickRefusalWords } from "./render";
 import { openSlackSecret } from "./secrets";
 
-// A card's button, pressed (spec §5.4's Clicks section).
-//
-// A click is an **intent applied to the current state**, never an edit of the state the card showed. The card in a
-// channel is as old as the last time it was updated, and somebody may have resolved or taken the conversation in
-// between; so the worker reads the conversation as it stands, asks whether the intent still means anything, and
-// then calls the same domain function the inbox calls. The rules about who may do what live there and are not
-// repeated here.
-//
-// Nothing a click does is Culpeo-only: every button is an action a person with the same access could take in the
-// inbox, which is why the gate is simply "is this Slack member a Culpeo account that holds this inbox" — the same
-// gate a relayed reply crosses, through the same resolver.
+// A click is an intent applied to the current state, never an edit of the state the card showed: somebody may have
+// resolved or taken the conversation since.
 
 /** What the inbound row's body carries for a click, as acceptance wrote it. */
 export type ClickInbound = ClickEvent & { inboxId: string };
 
-export type ClickResult = { state: "done" | "ignored" | "refused" | "failed"; outcome: string };
+type ClickResult = { state: "done" | "ignored" | "refused" | "failed"; outcome: string };
 
 /** The conversation as the worker found it, in the terms §5.4's button table is written in. */
 export type ClickState = {
@@ -39,13 +30,8 @@ export type ClickState = {
 };
 
 /**
- * Why this intent no longer means anything, or null — §5.4's button table read backwards, which is what "after
- * checking the action still makes sense" comes to.
- *
- * Take over and Assign to me are one intent (`plan.ts`), so neither is refused for being the label the other card
- * state would have drawn: making a conversation yours is just as valid when people hold it as when the agent does,
- * and taking it from a colleague is what Assign to me is *for* (§6.7's refusal offers exactly that). The one state
- * in which it means nothing is when it is already yours.
+ * Take over and Assign to me are one intent (`plan.ts`), so neither is refused for the other's label: taking a
+ * conversation from a colleague is what Assign to me is for.
  */
 export function clickRefusal(action: SlackClickAction, state: ClickState): ClickRefusalCode | null {
   switch (action) {
@@ -63,12 +49,6 @@ export function clickRefusal(action: SlackClickAction, state: ClickState): Click
 type ConnectionRow = { id: string; team_id: string; bot_token_box: string | null };
 type ConversationRow = { version: number; status: string; handled_by: string; assignee_id: string | null; inbox_id: string };
 
-/**
- * One click.
- *
- * `db` is the worker's pool: the domain functions open their own transaction and take the conversation lock, which
- * is the one that matters. The inbound row's state is written by the caller from what this returns.
- */
 export async function applySlackClick(
   db: Database,
   backend: SlackBackend,
@@ -85,9 +65,8 @@ export async function applySlackClick(
   if (!connection || !token) return { state: "failed", outcome: "no_connection" };
 
   /**
-   * The answer the clicker reads, and nobody else. Its failures are swallowed on purpose: a `response_url` lasts
-   * 30 minutes (Appendix A §4), so there is nothing useful to retry, and a click that was applied must not be
-   * recorded as failed because Slack would not take the sentence about it.
+   * Its failures are swallowed on purpose: a click that was applied must not be recorded as failed because Slack
+   * would not take the sentence about it.
    */
   const answer = async (code: ClickRefusalCode): Promise<void> => {
     if (!click.responseUrl) return;

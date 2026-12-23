@@ -13,19 +13,11 @@ export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
 
 /**
- * Queue AI enhancement for a meeting. The work itself (minutes of model calls)
- * runs in the background queue (lib/enhance-queue) — this route only authorizes
- * and enqueues, returning the meeting with `enhancement: { state: "queued" }`.
- * Progress and the finished notes reach the client over the realtime channel.
- *
- * Anyone who can see the meeting may write its first summary; once one exists,
- * only the owner may re-run it (`canEnhanceMeeting`). A re-run replaces the
- * notes for everyone and brings back what the owner removed from them.
- *
- * An optional JSON body `{ templateId }` picks the note template
- * (lib/note-templates.ts). On a meeting that already has a summary it rewrites
- * the notes only, so the summary, its ticks and the CRM's copy stay. No body
- * is a plain run in whatever template the meeting already has.
+ * Anyone who can see the meeting may write its first summary; once one exists only the owner may re-run it
+ * (`canEnhanceMeeting`), because a re-run replaces the notes for everyone and brings back what the owner
+ * removed.
+ * `{ templateId }` on a meeting that has a summary rewrites the notes only, so the summary, its ticks and the
+ * CRM's copy stay.
  */
 export async function POST(req: Request, { params }: Ctx) {
   const ctx = await getSessionCtx();
@@ -41,7 +33,6 @@ export async function POST(req: Request, { params }: Ctx) {
     );
   }
 
-  // Empty or unreadable is "no template": every caller before templates sent no body.
   const body = (await req.json().catch(() => null)) as { templateId?: unknown } | null;
   const templateId = body?.templateId ?? undefined;
   if (templateId !== undefined && !isNoteTemplateId(templateId)) {
@@ -63,10 +54,7 @@ export async function POST(req: Request, { params }: Ctx) {
   return NextResponse.json({ meeting: queued });
 }
 
-/**
- * The owner as their colleagues know them, so the refusal says who to ask.
- * Best effort: a failed or empty member read still refuses, just less helpfully.
- */
+/** A failed read still refuses, without the name. */
 async function ownerName(meeting: Meeting, orgId: string): Promise<string> {
   const members = await listMembers(orgId).catch(() => []);
   const owner = members.find((m) => m.id === meeting.createdBy);

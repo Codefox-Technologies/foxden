@@ -7,10 +7,8 @@ import { createWebhook, getWebhook, listWebhooks } from "@/lib/webhooks/service"
 import { createWebhookBodySchema } from "./schemas";
 
 /**
- * POST /api/v1/webhooks — register a webhook (spec §8). The signing secret
- * is returned ONCE, here. Deliberately NOT wrapped in withIdempotency: the
- * replay store persists 2xx bodies as plaintext jsonb, which would put the
- * secret at rest unencrypted — the one posture the webhook service forbids.
+ * The signing secret is returned once, here. Not wrapped in withIdempotency: the replay store keeps 2xx bodies
+ * as plaintext jsonb, which would leave the secret at rest unencrypted.
  */
 export async function POST(req: Request): Promise<Response> {
   const key = await requireApiKey(req);
@@ -33,7 +31,7 @@ export async function POST(req: Request): Promise<Response> {
   }
 }
 
-/** GET /api/v1/webhooks — the webhooks this key's creator registered, newest first, secretless. */
+/** Never the secrets. */
 export async function GET(req: Request): Promise<Response> {
   const key = await requireApiKey(req);
   if (key instanceof Response) return key;

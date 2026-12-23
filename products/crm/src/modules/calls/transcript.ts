@@ -1,24 +1,13 @@
 import { env } from "@/config/env";
-import { hostIsSafe, isPrivateIp, ssrfSafeAgent } from "@/common/outbound";
+import { hostIsSafe, ssrfSafeAgent } from "@/common/outbound";
 
-// Re-exported so existing importers/tests that reference them from this module
-// (transcription.ts, transcript.test.ts) keep working after the SSRF guard moved
-// into the shared guard (@/common/outbound).
-export { hostIsSafe, isPrivateIp };
+export { hostIsSafe };
 
 /**
- * Best-effort retrieval of a CloudTalk call transcript from the `transcript_url`
- * carried on the webhook. The field is automation-templated (not a fixed
- * CloudTalk contract), so we don't know its host, auth, or content-type up
- * front — this fetcher tries an authless GET, adds Basic auth on 401/403 when a
- * CloudTalk API key is configured, and only stores the body when it actually
- * looks like text (never audio/PDF). Runs in the outbox worker, never on the
- * call-logging critical path.
- *
- * ponytail: best-effort authless-then-basic GET; redirects are NOT followed and
- * a strict host allowlist is intentionally omitted (would reject legitimate
- * signed CDN/S3 transcript URLs). The hard SSRF floor is the private-IP block.
- * Tighten the host rule + redirect handling once a real sample URL lands.
+ * The webhook's `transcript_url` is templated, not a fixed CloudTalk contract, so its host, auth and type
+ * are unknown: an authless GET, then Basic auth on 401/403, and the body is stored only when it is text.
+ * Redirects are not followed and there is no host allowlist, which would refuse signed CDN links: the
+ * private-IP block is the hard limit.
  */
 
 const TIMEOUT_MS = 10_000;
@@ -26,12 +15,12 @@ const MAX_BYTES = 256 * 1024;
 const MAX_CHARS = 50_000;
 
 export type TranscriptResult =
-  /** `model`: what heard it, where the transcriber says (Codefox Admin's answer does). */
+  /** `model`: what heard it, where the transcriber says. */
   | { status: "ok"; text: string; model?: string }
   | { status: "skip"; reason: string }
   | { status: "retry"; reason: string };
 
-/** Pull transcript text out of a response body by content-type; null if it isn't storable text. */
+/** Null if the body is not storable text. */
 export function parseTranscript(contentType: string, body: string): string | null {
   const ct = contentType.toLowerCase();
   if (ct.includes("application/json")) {
@@ -108,7 +97,7 @@ export async function fetchCallTranscript(url: string): Promise<TranscriptResult
         redirect: "manual", // don't follow cross-host redirects (SSRF)
         signal: controller.signal,
         headers: withAuth && authHeader ? { authorization: authHeader } : {},
-        // Pin the connection to a validated public IP (closes the rebind window).
+        // Pin the connection to a validated public IP, which closes the rebind window.
         dispatcher: ssrfSafeAgent,
       } as RequestInit);
     } finally {
@@ -133,7 +122,7 @@ export async function fetchCallTranscript(url: string): Promise<TranscriptResult
       reason: `auth required (${res.status}); set CLOUDTALK_API_KEY_ID/SECRET`,
     };
   }
-  // Not ready yet (provider still finalising the transcript) → retry, don't skip.
+  // Not ready yet: the provider is still finalising the transcript, so retry.
   if (res.status === 404 || res.status === 408 || res.status === 425 || res.status === 429) {
     return { status: "retry", reason: `transcript not ready yet (${res.status})` };
   }

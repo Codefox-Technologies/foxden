@@ -8,20 +8,11 @@ import { salesOverview, type SalesOverview } from "./sales-overview";
 import { STAGE_KEY } from "@/modules/leads/stage-roles";
 
 /**
- * Reports' views of a period: the period against the one before it, the
- * pipeline's flow from the first day to the last, where opportunities and
- * leads stop, and when calls are made and answered.
- *
- * None of them counts anything for itself. Each is read off what the Overview
- * already reads (`salesOverview`, `dealsInPeriod`, `leadsInPeriod`) or, for the
- * calls, off the same predicates as `outboundCalls` (outbound, in the dates, no
- * test record, split by `touchSide`), so a total here is
- * the Overview's number for the same dates and rep. Counting is cumulative, as
- * the Overview's default: a lead or opportunity counts at every stage it
- * reached in the dates.
+ * None of these counts anything for itself: each is read off what the Overview reads, or uses
+ * `outboundCalls`' predicates, so a total here is the Overview's for the same dates and rep. Counting is
+ * cumulative.
  */
 
-/** The views `period_report` serves, one per Reports picture. */
 export const PERIOD_VIEWS = ["comparison", "pipeline_flow", "lead_flow", "call_rhythm"] as const;
 export type PeriodView = (typeof PERIOD_VIEWS)[number];
 
@@ -30,24 +21,17 @@ interface Window {
   to: Date;
 }
 
-/** A period menu's name (`PERIOD_PRESETS`, or the older week and month), or custom. */
+/** From `PERIOD_PRESETS`, or the older week and month, or custom. */
 type RangeName = string;
 
 /**
- * The same working days one step back, cut to the time that has passed in
- * this one (Bastian: "please exclude weekends from the report as there
- * is no outreach being done on Sat/Sun"). The dates' working days so far
- * (`isWorkingDate`: a day of the working week, not a public holiday) are counted, and
- * the stretch before holds as many: from the first of last month for a month,
- * from last week's Monday for a week, and just before the dates for a day or
- * a custom range, so Monday and Tuesday are set against the Thursday and
- * Friday before. The last of them is cut where today is, so a Tuesday at noon
- * is set against noon. It never runs into the dates themselves. Dates with no
- * working day in them (a weekend) keep the calendar's stretch: as many days
- * just before, the month before, or seven days back.
+ * The same number of working days one step back: from the first of last month for a month, from last
+ * week's first day for a week, just before the dates otherwise. The last is cut at the time of day it is
+ * now, and it never runs into the dates themselves. Dates with no working day in them keep the calendar's
+ * stretch.
  */
 export function previousWindow(window: Window, name: RangeName, now: Date): Window {
-  // A week or a month, this one or the last, steps back by its calendar; any other period by its days.
+  // A week or a month steps back by its calendar; any other period by its days.
   const range = name.endsWith("month") ? "month" : name.endsWith("week") ? "week" : name === "today" ? "today" : "custom";
   const end = new Date(Math.min(window.to.getTime(), now.getTime()));
   const worked = datesIn({ from: window.from, to: end }, end).filter((date) => isWorkingDate(date));
@@ -70,7 +54,7 @@ export function previousWindow(window: Window, name: RangeName, now: Date): Wind
   return { from: businessWallClock(days[0]!, "00:00"), to: new Date(to) };
 }
 
-/** `count` working dates from `date` on (`step` 1), or just before it (-1), oldest first. */
+/** From `date` on (`step` 1), or just before it (-1), oldest first. */
 function workingDates(date: string, count: number, step: 1 | -1): string[] {
   const out: string[] = [];
   const shift = (day: string) => {
@@ -78,54 +62,29 @@ function workingDates(date: string, count: number, step: 1 | -1): string[] {
     next.setUTCDate(next.getUTCDate() + step);
     return next.toISOString().slice(0, 10);
   };
-  // ponytail: a year's walk at most, so a holiday list closing every day cannot spin.
+  // A year's walk at most, so a holiday list closing every day cannot loop for ever.
   for (let day = step === 1 ? date : shift(date), walked = 0; out.length < count && walked < 366; day = shift(day), walked += 1) {
     if (isWorkingDate(day)) out.push(day);
   }
   return step === 1 ? out : out.reverse();
 }
 
-export const MEASURES = ["calls", "answered", "emails", "linkedin", "booked", "bookedPipeline", "sat", "newLeads", "converted", "opened", "moves", "won", "lost"] as const;
+const MEASURES = ["calls", "answered", "emails", "linkedin", "booked", "bookedPipeline", "sat", "newLeads", "converted", "opened", "moves", "won", "lost"] as const;
 export type MeasureKey = (typeof MEASURES)[number];
 
-/** The drill-down (/overview/detail) that lists each measure's records, with its stage where it takes one. */
-export const MEASURE_DRILL: Record<MeasureKey, { metric: string; stage?: string }> = {
-  calls: { metric: "calls" },
-  answered: { metric: "connected_calls" },
-  emails: { metric: "outreach_emails" },
-  linkedin: { metric: "outreach_linkedin" },
-  booked: { metric: "outreach_bookings" },
-  bookedPipeline: { metric: "pipeline_bookings" },
-  sat: { metric: "meetings_sat" },
-  newLeads: { metric: "lead_stage", stage: STAGE_KEY.start },
-  converted: { metric: "lead_stage", stage: STAGE_KEY.converted },
-  opened: { metric: "added" },
-  moves: { metric: "moved" },
-  won: { metric: "won" },
-  lost: { metric: "lost" },
-};
-
-/** Measures where more is bad news. */
-export const DOWN_IS_GOOD: ReadonlySet<MeasureKey> = new Set(["lost"]);
-
 /**
- * The Overview's numbers for one period, by measure: Calls is its outreach
- * calls, Answered the calls behind its connect rate, Emails its outreach emails,
- * LinkedIn its outreach LinkedIn messages (Every touch, by side),
- * Booked and Booked in the pipeline its Outreach line's two sides (meetings
- * booked in the dates, by the day each was booked) and Sat its Meetings section's (meetings dated in the
- * dates that sat, by the day each sat), New leads and Converted
- * its Lead progress, Opened, Moves, Won and Fell off its Pipeline movement
- * summed over the pipelines.
+ * Each measure is the Overview's own number: Calls, Answered, Emails and LinkedIn are outreach's; Booked
+ * is by the day each was booked, Sat by the day each sat; Opened, Moves, Won and Fell off are summed over
+ * the pipelines.
  */
-export function measuresOf(o: Pick<SalesOverview, "calls" | "emails" | "outreach" | "meetings" | "leadProgress" | "pipelines">): Record<MeasureKey, number> {
+function measuresOf(o: Pick<SalesOverview, "calls" | "emails" | "outreach" | "meetings" | "leadProgress" | "pipelines">): Record<MeasureKey, number> {
   const reached = (stage: string) => o.leadProgress.groups.reduce((n, g) => n + ((g.reached as string[]).includes(stage) ? g.count : 0), 0);
   const sum = (pick: (p: SalesOverview["pipelines"][number]) => number) => o.pipelines.reduce((n, p) => n + pick(p), 0);
   return {
     calls: o.calls.made,
     answered: o.calls.connected,
     emails: o.emails.outreach,
-    // Off the Overview by default (Bastian: "Move LinkedIn stats off the overview"), so Reports carries it.
+    // Off the Overview by default, so Reports carries it.
     linkedin: o.outreach.channels.linkedin.outreach,
     booked: o.outreach.booked,
     bookedPipeline: o.outreach.bookings.toPipeline,
@@ -143,7 +102,7 @@ interface PeriodComparison {
   current: Window;
   previous: Window;
   measures: Array<{ key: MeasureKey; current: number; previous: number }>;
-  /** Answered over outreach calls, and outreach calls per booking, each period. */
+  /** Answered over outreach calls, and outreach calls per booking. */
   connectRate: { current: number | null; previous: number | null };
   callsPerBooking: { current: number | null; previous: number | null };
 }
@@ -159,7 +118,6 @@ function comparePeriods(current: Window, previous: Window, now: Record<MeasureKe
   };
 }
 
-/** The Overview's numbers for the dates and for the stretch before them, side by side. */
 export async function periodComparison(
   db: DbOrTx,
   input: Window & { previous: Window; ownerId?: string },
@@ -176,36 +134,34 @@ export async function periodComparison(
 type FlowEnd = "stage" | "opened" | "reopened" | "won" | "lost";
 type FlowKind = "stayed" | "forward" | "back" | "added" | "won" | "lost";
 
-export interface FlowNode {
+interface FlowNode {
   /** A stage id, or the name of an end: opened, reopened, won, lost. */
   key: string;
   kind: FlowEnd;
-  /** The stage's name and slug, for a stage. */
+  /** For a stage only. */
   name?: string;
   slug?: string;
   count: number;
 }
 
-export interface FlowLink {
+interface FlowLink {
   from: string;
   to: string;
   kind: FlowKind;
   deals: Array<{ id: string; title: string }>;
 }
 
-export interface StagePassage {
+interface StagePassage {
   stageId: string;
   name: string;
   slug: string;
   /** Opportunities that reached the stage in the dates: the Overview's "reached". */
   reached: number;
-  /** Of those, the ones that reached a later stage or a win by the end of the dates. */
+  /** Reached a later stage or a win by the end of the dates. */
   further: number;
-  /** Still at this stage at the end of the dates. */
   stayed: number;
-  /** Moved back to an earlier stage. */
   back: number;
-  /** Closed lost without getting further. */
+  /** Without getting further. */
   fellOff: number;
 }
 
@@ -213,7 +169,7 @@ export interface PipelineFlow {
   id: string;
   name: string;
   slug: string;
-  /** Where each opportunity stood when the dates began (or that it opened, or reopened, in them). */
+  /** Or that it opened, or reopened, in the dates. */
   start: FlowNode[];
   /** Where it stood when they ended. */
   end: FlowNode[];
@@ -224,12 +180,10 @@ export interface PipelineFlow {
 }
 
 /**
- * Each opportunity from its stage when the dates began to its stage when they
- * ended, per pipeline. One opportunity is one unit however many people were
- * converted into it, and every one that was open at either end, or opened and
- * closed in between, is in exactly one link, so the ledger balances.
+ * One opportunity is one unit however many people were converted into it, and each is in exactly one link,
+ * so the ledger balances.
  */
-export function pipelineFlows(
+function pipelineFlows(
   deals: readonly DealInPeriod[],
   stages: ReadonlyMap<string, StageMeta>,
   pipelines: ReadonlyArray<{ id: string; name: string; slug: string }>,
@@ -255,7 +209,7 @@ export function pipelineFlows(
       const endStage = meta(deal.stageAtEnd);
       const closedHere = !isOpen && (wasOpen || deal.added) && !!endStage && (endStage.isWon || endStage.isLost);
       ledger.moves += deal.moves.length;
-      // Passage through each open stage it reached in the dates.
+      // Each open stage it reached in the dates.
       const reachedOpen = [...deal.stages.keys()].filter((id) => position.has(id));
       const furthest = Math.max(-1, ...reachedOpen.map((id) => position.get(id)!));
       for (const id of reachedOpen) {
@@ -306,7 +260,6 @@ export function pipelineFlows(
   });
 }
 
-/** The pipelines' flows over the dates, for the team or one rep. */
 export async function pipelineFlow(db: DbOrTx, input: Window & { ownerId?: string }): Promise<PipelineFlow[]> {
   const [{ deals, stages }, pipelines] = await Promise.all([
     dealsInPeriod(db, { ...input, mode: "cumulative" }),
@@ -315,7 +268,6 @@ export async function pipelineFlow(db: DbOrTx, input: Window & { ownerId?: strin
   return pipelineFlows(deals, stages, pipelines.map((p) => ({ id: String(p.id), name: String(p.name), slug: String(p.slug) })));
 }
 
-/** The working rungs, in order: the Overview's Lead progress stages a lead climbs. */
 export const LEAD_LADDER = [STAGE_KEY.start, STAGE_KEY.attempted, STAGE_KEY.reached, STAGE_KEY.meeting_booked, STAGE_KEY.meeting_held, STAGE_KEY.converted] as const;
 export type LadderStage = (typeof LEAD_LADDER)[number];
 
@@ -323,28 +275,25 @@ interface LadderRung {
   stage: LadderStage;
   /** Leads that reached the rung in the dates: the Overview's Lead progress count. */
   reached: number;
-  /** Of those, the ones that reached a later rung, in the dates or since. */
+  /** In the dates or since. */
   further: number;
-  /** Disqualified since, without getting further. */
+  /** Without getting further. */
   out: number;
-  /** Still here, or parked beside it (a no-show, nurture). */
+  /** Or parked beside it (a no-show, nurture). */
   stayed: number;
 }
 
 interface LeadFlow {
-  /** Leads with a step in the dates: the Overview's Lead progress total. */
   total: number;
   rungs: LadderRung[];
-  /** Reached in the dates, by lead source and by region: each row's counts per rung. */
   bySource: Array<{ key: string; label: string | null; total: number; reached: Record<LadderStage, number> }>;
   byRegion: Array<{ key: string; label: string | null; total: number; reached: Record<LadderStage, number> }>;
-  /** Disqualified in the dates, and no-shows. */
   disqualified: number;
   noShow: number;
 }
 
-/** Where the leads that moved in the dates got to, rung by rung, and by source and region. */
-export function leadFlowOf(leads: readonly LeadInPeriod[]): LeadFlow {
+/** `leads` are the ones that moved in the dates. */
+function leadFlowOf(leads: readonly LeadInPeriod[]): LeadFlow {
   const at = (stage: string) => LEAD_LADDER.indexOf(stage as LadderStage);
   const rungs = LEAD_LADDER.map((stage): LadderRung => ({ stage, reached: 0, further: 0, out: 0, stayed: 0 }));
   const empty = () => Object.fromEntries(LEAD_LADDER.map((s) => [s, 0])) as Record<LadderStage, number>;
@@ -376,31 +325,25 @@ export function leadFlowOf(leads: readonly LeadInPeriod[]): LeadFlow {
   return { total, rungs, bySource: sorted(groups.source.values()), byRegion: sorted(groups.region.values()), disqualified, noShow };
 }
 
-/** The leads that moved in the dates, rung by rung, for the team or one rep. */
 export async function leadFlow(db: DbOrTx, input: Window & { ownerId?: string }): Promise<LeadFlow> {
   return leadFlowOf(await leadsInPeriod(db, { ...input, mode: "cumulative" }));
 }
 
 interface CallRhythm {
-  /**
-   * Every working day in the dates up to today (days off the working week and
-   * public holidays left out, unless a call was made on one), with its calls by side,
-   * and the outreach ones answered.
-   */
+  /** Up to today. Days off the week and holidays are left out, unless a call was made on one. */
   days: Array<{ date: string; netNew: number; toPipeline: number; unattributed: number; answered: number }>;
-  /** Outreach calls by weekday (1 Monday … 7 Sunday) and hour, on the business clock. */
+  /** weekday 1 is Monday, 7 Sunday; hours are on the business clock. */
   grid: Array<{ weekday: number; hour: number; dials: number; answered: number }>;
-  /** Outreach calls per rep, the busiest first. */
   reps: Array<{ ownerId: string | null; name: string | null; dials: number; answered: number; talkSecs: number }>;
-  /** Outreach (`netNew`), pipeline and unattributed totals: `outboundCalls`' made, toPipeline and unattributed for the same dates and rep. */
+  /** `outboundCalls`' made, toPipeline and unattributed. */
   netNew: number;
   toPipeline: number;
   unattributed: number;
   answered: number;
 }
 
-/** Fold the grouped rows into days, a weekday-by-hour grid and reps. */
-export function callRhythmOf(
+/** `rows` are grouped by day, hour and rep. */
+function callRhythmOf(
   rows: ReadonlyArray<{ date: string; weekday: number; hour: number; ownerId: string | null; name: string | null; side: TouchSide; dials: number; answered: number; talkSecs: number }>,
   dates: readonly string[],
 ): CallRhythm {
@@ -446,13 +389,7 @@ export function callRhythmOf(
   };
 }
 
-/**
- * Outbound calls in the dates by business day, weekday and hour, and rep, in
- * one grouped query. The predicates are `outboundCalls`' (outbound, in the
- * dates, no test record, the rep's when one is named, split by `touchSide`),
- * so the outreach total is the Overview's Calls and the pipeline and
- * unattributed totals its others.
- */
+/** One grouped query with `outboundCalls`' predicates, so the totals are the Overview's. */
 export async function callRhythm(db: DbOrTx, input: Window & { ownerId?: string }, now = new Date()): Promise<CallRhythm> {
   const zone = businessTimeZone();
   const rows = await db.execute<Record<string, unknown>>(sql`

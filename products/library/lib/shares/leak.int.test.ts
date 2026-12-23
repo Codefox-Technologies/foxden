@@ -1,15 +1,10 @@
-/**
- * §17's share list, against the database: a share reaches its one version and that version's own files,
- * and nothing else; every way a share stops is refused; what may not leave is refused when shared and
- * withdrawn when it becomes so; and the seams a move, the trash and a purge call (lib/write/pins.ts).
- */
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, like, sql } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/lib/db/client";
-import { audit, fileTexts, jobOutbox, notifications, pages, shares, shareViews, spaceMembers, spaces, versions } from "@/lib/db/schema";
+import { audit, fileTexts, inboxNotices, jobOutbox, pages, shares, shareViews, spaceMembers, spaces, versions } from "@/lib/db/schema";
 import { serveFolderFile } from "@/lib/artifacts/folder";
 import { serveMedia } from "@/lib/artifacts/media";
 import { reportFrame } from "@/lib/artifacts/frames";
@@ -130,7 +125,7 @@ describe("a share link reaches one version and that version's files", () => {
     const rows = await db().select().from(audit).where(and(eq(audit.action, "artifact.frame_reported"), eq(audit.subjectId, saved.pageId)));
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ actorId: null, detail: { audience: "share", reporter: share!.id, flagged: false } });
-    const told = await db().select().from(notifications).where(and(eq(notifications.organisationId, org.id), eq(notifications.kind, "frame.reported")));
+    const told = await db().select().from(inboxNotices).where(and(eq(inboxNotices.userId, editor.id), like(inboxNotices.title, "% may have tried to leave its frame")));
     expect(told.map((n) => n.userId)).toEqual([editor.id]);
     // A colleague signed in, reporting the frame the share served them: the same, since the frame is the share's.
     expect(await reportFrame(db(), (await servedFrame()).token, colleague)).toBe(false);

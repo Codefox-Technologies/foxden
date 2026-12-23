@@ -1,17 +1,10 @@
 import { Skeleton } from "@brand/react/Skeleton";
 import { FluidChartSkeleton } from "@brand/react/FluidCharts";
 
-/**
- * What a widget looks like while it is still being counted: on the page, and
- * for a card drawn alone in edit mode. Its card and head as the body will draw
- * them (a single number's card, else a panel's ruled head over its chart), so
- * the card keeps its size when the numbers land (the skeleton rule; a
- * bare chart shape was half the card's height, Corwin).
- */
+/** Its card and head as the body will draw them, so the card keeps its size when the numbers land. */
 export function skeletonFor(widget: { kind: string; config?: unknown }) {
   const viz = widget.kind === "report" ? (widget.config as { viz?: string } | undefined)?.viz : undefined;
   if (viz === "number") {
-    // Metric's own spacing: its label, the figure, the line under it, then the clock.
     return (
       <div aria-hidden className="fx-card overflow-hidden border-t-2 border-t-[var(--viz-focus)] p-4">
         <Skeleton width={120} height={24} />
@@ -32,7 +25,6 @@ export function skeletonFor(widget: { kind: string; config?: unknown }) {
   return (
     <div aria-hidden className="fx-card overflow-hidden">
       <div className="flex items-center justify-between gap-4 border-b border-border px-5 py-4">
-        {/* The head's line: its icon and name. */}
         <div className="flex h-[27px] items-center">
           <Skeleton width={136} height={18} />
         </div>

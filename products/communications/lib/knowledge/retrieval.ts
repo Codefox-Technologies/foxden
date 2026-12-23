@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import { editDistance } from "@codefox/shared/text/edit-distance.ts";
 import { bodyForModel } from "@/lib/ai/withheld";
 import type { Database } from "@/lib/db/client";
 import type { StaffUser } from "@/lib/auth/types";
@@ -10,16 +11,14 @@ import type { KnowledgeAudience, KnowledgeEvidence, KnowledgePassage } from "./t
 
 const snapshot = { isolationLevel: "repeatable read", accessMode: "read only" } as const;
 
-export function searchTerms(query: string): string[] {
+function searchTerms(query: string): string[] {
   const words = query.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
   // A lone letter is what a possessive or contraction leaves ("library's"); a lone digit is a value.
   return [...new Set(words.filter((word) => !STOPWORDS.has(word) && (word.length > 1 || /\d/.test(word))))].slice(0, 20);
 }
 
-// One quoted tsquery operand per term. The stored vector is the unstemmed
-// 'simple' configuration, so a term of three or more characters also matches
-// the words it begins ("register" reaches "registration"); shorter terms match
-// exactly. Terms hold no operator characters; the quoting is belt and braces.
+// The stored vector is unstemmed, so a term of three or more characters also matches the words it begins ("register"
+// reaches "registration").
 export function searchLexemes(terms: string[]): string[] {
   return terms.map((term) => {
     const quoted = `"${term.replace(/[\\"]/g, "\\$&")}"`;
@@ -43,15 +42,9 @@ export async function retrieveKnowledge(db: Database, actor: StaffUser, input: {
   }, snapshot);
 }
 
-// A short follow-up ("yes", "undergraduate program yes") holds too few terms
-// to retrieve on its own, so under four terms the query reaches back to the
-// visitor's previous message and the agent's last message (often its
-// clarifying question). Those older words only widen what may match: chunks
-// rank by the latest message's own terms first (see search), so an earlier
-// answer's vocabulary cannot crowd out a new question's evidence. Messages
-// arrive newest first; the combined query joins latest first, capped like any
-// other query, with the visitor's earlier words ahead of the agent's.
-export function agentFollowUpQuery(messages: Array<{ kind: string; body: string; agent_authored: boolean }>): { primary: string; combined: string } | null {
+// The older words only widen what may match: chunks rank by the latest message's own terms first, or an earlier
+// answer's vocabulary would crowd out a new question's evidence.
+function agentFollowUpQuery(messages: Array<{ kind: string; body: string; agent_authored: boolean }>): { primary: string; combined: string } | null {
   const parts = followUpParts(messages);
   if (!parts) return null;
   const latest = parts.latest.body.slice(0, 200);
@@ -59,10 +52,6 @@ export function agentFollowUpQuery(messages: Array<{ kind: string; body: string;
   return { primary: latest, combined: [latest, parts.previousIncoming?.body, parts.agentTurn?.body].filter((part) => part).join(" ").slice(0, 200) };
 }
 
-// The messages an agent query can be built from: the visitor's latest, and the
-// visitor's previous message and the agent's last one that a short follow-up
-// reaches back to. The worker rewrites exactly these when they are plausibly
-// not in the knowledge language.
 export function followUpParts<T extends { kind: string; agent_authored: boolean }>(messages: T[]): { latest: T; previousIncoming?: T; agentTurn?: T } | null {
   const latestIndex = messages.findIndex((m) => m.kind === "incoming");
   if (latestIndex === -1) return null;
@@ -70,7 +59,7 @@ export function followUpParts<T extends { kind: string; agent_authored: boolean 
   return { latest: messages[latestIndex]!, previousIncoming: older.find((m) => m.kind === "incoming"), agentTurn: older.find((m) => m.kind === "outgoing" && m.agent_authored) };
 }
 
-export type AgentQueryMessage = { id: string; kind: string; body: string; agent_authored: boolean };
+type AgentQueryMessage = { id: string; kind: string; body: string; agent_authored: boolean };
 
 // A conversation's recent public messages, newest first: what an agent query is built from.
 export async function agentQueryMessages(tx: Database, conversationId: string): Promise<AgentQueryMessage[]> {
@@ -115,11 +104,8 @@ async function search(tx: Database, inboxId: string, terms: string[], audience: 
   const query = lexemes.join(" | ");
   let evidence: Record<string, unknown>[];
   try {
-    // Chunks holding more of the question's distinct words rank first, then
-    // ts_rank_cd normalised by length. The savepoint keeps a parser error on an
-    // unusual message from aborting the snapshot transaction (the driver would
-    // rethrow it at commit): such a message offers no evidence and the run
-    // hands off instead of wedging the queue.
+    // The savepoint keeps a parser error on an unusual message from aborting the snapshot transaction (the driver
+    // would rethrow it at commit) and wedging the queue.
     evidence = await tx.transaction(async (inner) => inner.execute(sql`
       select c.id, c.version_id as "versionId", c.ordinal, c.page, c.text,
         s.id as "sourceId", v.title, v.number as "versionNumber", v.audience,
@@ -151,40 +137,11 @@ async function search(tx: Database, inboxId: string, terms: string[], audience: 
     .map((row) => ({ ...row, effectiveFrom: iso(row.effectiveFrom)!, effectiveUntil: iso(row.effectiveUntil) }));
 }
 
-export type VocabularyWord = { word: string; chunks: number };
-export type TermCorrection = { from: string; to: string };
+type VocabularyWord = { word: string; chunks: number };
+type TermCorrection = { from: string; to: string };
 
-// Optimal string alignment distance: insertions, deletions, substitutions and
-// one adjacent transposition ("hostle" → "hostel" is one edit), stopping as
-// soon as the distance must exceed max.
-export function editDistance(a: string, b: string, max: number): number {
-  if (Math.abs(a.length - b.length) > max) return max + 1;
-  let before: number[] = [];
-  let previous = Array.from({ length: b.length + 1 }, (_, j) => j);
-  for (let i = 1; i <= a.length; i++) {
-    const row = [i];
-    let best = i;
-    for (let j = 1; j <= b.length; j++) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      let value = Math.min(previous[j]! + 1, row[j - 1]! + 1, previous[j - 1]! + cost);
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) value = Math.min(value, before[j - 2]! + 1);
-      row.push(value);
-      best = Math.min(best, value);
-    }
-    if (best > max) return max + 1;
-    before = previous;
-    previous = row;
-  }
-  return previous[b.length]!;
-}
-
-// A term the text already reaches (exactly, or as the start of a word, the
-// way the tsquery matches) is left alone. Any other term of four or more
-// letters is mended to the nearest word the text holds: one edit up to six
-// letters, two beyond, and among equals the word more chunks use. A term with
-// no near word stays as typed and simply matches nothing; digits are values
-// and are never changed.
-export function correctTerms(terms: string[], vocabulary: VocabularyWord[]): { terms: string[]; corrections: TermCorrection[] } {
+// Digits are values and are never changed.
+function correctTerms(terms: string[], vocabulary: VocabularyWord[]): { terms: string[]; corrections: TermCorrection[] } {
   const corrections: TermCorrection[] = [];
   const mended = terms.map((term) => {
     if (term.length < 4 || /\p{N}/u.test(term)) return term;
@@ -205,12 +162,6 @@ export function correctTerms(terms: string[], vocabulary: VocabularyWord[]): { t
   return { terms: [...new Set(mended)], corrections };
 }
 
-// Staff search across every source the viewer can see: the text of each
-// source's published version and of any draft, so an administrator can find
-// what a visitor question would reach before and after publishing. Matching
-// and the words-held-first order are the assistant's own (see search), and a
-// passage the assistant may cite right now outranks one it may not, so the
-// top of the list is what a visitor would actually be told.
 export async function searchKnowledgePassages(db: Database, actor: StaffUser, input: { query: string }): Promise<{ passages: KnowledgePassage[]; corrections: TermCorrection[] }> {
   if (!input.query.trim() || input.query.length > 200) throw new AppError("invalid_knowledge", 400, "Use a query of 1–200 characters.");
   const typed = searchTerms(input.query);

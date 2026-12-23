@@ -1,0 +1,2354 @@
+{
+  "people": {
+    "lee": {"name": "Lee Okonjo", "team": "delivery"},
+    "tom": {"name": "Tom Reyes"},
+    "priya": {"name": "Priya Raman"},
+    "fiona": {"name": "Fiona Marsh", "team": "finance"},
+    "cleo": {"name": "Cleo Hart"}
+  },
+  "accounts": [
+    {"key": "sample_northwind", "name": "Northwind Trading"},
+    {"key": "sample_harbour", "name": "Harbour Health Trust"},
+    {"key": "sample_ferrous", "name": "Ferrous & Sons"}
+  ],
+  "records": [
+    {
+      "ref": "pg_growth",
+      "board": "programmes",
+      "title": "Northwind growth programme",
+      "values": {
+        "status": "active",
+        "owner": {"$who": "lee"},
+        "objective": "A new brand, a new web shop and a year of support, launched before the spring trading season."
+      }
+    },
+    {
+      "ref": "pg_digital",
+      "board": "programmes",
+      "title": "Harbour digital front door",
+      "values": {
+        "status": "active",
+        "owner": {"$who": "priya"},
+        "objective": "Patients book, change and check appointments online in English and Welsh."
+      }
+    },
+    {
+      "ref": "pg_ops",
+      "board": "programmes",
+      "title": "Internal operations",
+      "values": {"status": "planning", "owner": {"$who": "fiona"}, "objective": "Our own tools and processes."}
+    },
+    {
+      "ref": "northwind",
+      "board": "clients",
+      "title": "Northwind Trading",
+      "account": "sample_northwind",
+      "values": {
+        "fennec_company_id": "cmp_northwind",
+        "industry": "Retail",
+        "account_manager": {"$who": "lee"},
+        "website": "https://northwind.example",
+        "email": "hello@northwind.example"
+      }
+    },
+    {
+      "ref": "harbour",
+      "board": "clients",
+      "title": "Harbour Health Trust",
+      "account": "sample_harbour",
+      "values": {
+        "fennec_company_id": "cmp_harbour",
+        "industry": "Healthcare",
+        "account_manager": {"$who": "priya"},
+        "website": "https://harbourhealth.example"
+      }
+    },
+    {
+      "ref": "ferrous",
+      "board": "clients",
+      "title": "Ferrous & Sons",
+      "account": "sample_ferrous",
+      "values": {"industry": "Manufacturing", "account_manager": {"$who": "lee"}, "email": "office@ferrous.example"}
+    },
+    {
+      "ref": "p_rebrand",
+      "board": "projects",
+      "title": "Northwind rebrand",
+      "account": "sample_northwind",
+      "values": {
+        "client": [{"$ref": "northwind"}],
+        "owner": {"$who": "lee"},
+        "lead": {"$who": "lee"},
+        "team": [{"$who": "tom"}, {"$who": "priya"}],
+        "service_line": "Brand",
+        "status": "in_progress",
+        "health": "On track",
+        "start_date": {"$date": -40},
+        "end_date": {"$date": 35},
+        "fee_type": "Fixed fee",
+        "budget": 4800000,
+        "budget_hours": 320,
+        "hourly_rate": 68,
+        "billed_to_date": 19200,
+        "progress_method": "Task count",
+        "visibility": "Client",
+        "programme": [{"$ref": "pg_growth"}]
+      }
+    },
+    {
+      "ref": "p_portal",
+      "board": "projects",
+      "title": "Harbour patient portal",
+      "account": "sample_harbour",
+      "values": {
+        "client": [{"$ref": "harbour"}],
+        "owner": {"$who": "priya"},
+        "lead": {"$who": "priya"},
+        "team": [{"$who": "tom"}],
+        "service_line": "Web",
+        "status": "in_progress",
+        "health": "At risk",
+        "start_date": {"$date": -75},
+        "end_date": {"$date": 20},
+        "fee_type": "Time and materials",
+        "budget": 9600000,
+        "budget_hours": 12,
+        "hourly_rate": 72,
+        "billed_to_date": 31000,
+        "progress_method": "Weighted",
+        "visibility": "Client",
+        "programme": [{"$ref": "pg_digital"}]
+      }
+    },
+    {
+      "ref": "p_launch",
+      "board": "projects",
+      "title": "Ferrous spring campaign",
+      "account": "sample_ferrous",
+      "values": {
+        "client": [{"$ref": "ferrous"}],
+        "owner": {"$who": "lee"},
+        "lead": {"$who": "lee"},
+        "service_line": "Campaign",
+        "status": "planned",
+        "health": "On track",
+        "start_date": {"$date": 7},
+        "end_date": {"$date": 60},
+        "fee_type": "Fixed fee",
+        "budget": 2200000,
+        "budget_hours": 140,
+        "hourly_rate": 64,
+        "visibility": "Internal"
+      }
+    },
+    {
+      "ref": "p_retainer",
+      "board": "projects",
+      "title": "Northwind support retainer",
+      "account": "sample_northwind",
+      "values": {
+        "client": [{"$ref": "northwind"}],
+        "owner": {"$who": "lee"},
+        "lead": {"$who": "priya"},
+        "service_line": "Consulting",
+        "status": "on_hold",
+        "health": "On hold",
+        "start_date": {"$date": -120},
+        "end_date": {"$date": 245},
+        "fee_type": "Retainer",
+        "budget_hours": 96,
+        "hourly_rate": 60,
+        "billed_to_date": 6000,
+        "visibility": "Internal",
+        "programme": [{"$ref": "pg_growth"}]
+      }
+    },
+    {
+      "ref": "ph_discovery",
+      "board": "phases",
+      "title": "Discovery",
+      "values": {"project": [{"$ref": "p_rebrand"}], "due": {"$date": -20}, "status": "done"}
+    },
+    {
+      "ref": "ph_concepts",
+      "board": "phases",
+      "title": "Concepts",
+      "values": {"project": [{"$ref": "p_rebrand"}], "due": {"$date": 6}, "status": "active"}
+    },
+    {
+      "ref": "ph_production",
+      "board": "phases",
+      "title": "Production",
+      "values": {"project": [{"$ref": "p_rebrand"}], "due": {"$date": 30}, "status": "not_started"}
+    },
+    {
+      "ref": "ph_build",
+      "board": "phases",
+      "title": "Build",
+      "values": {"project": [{"$ref": "p_portal"}], "due": {"$date": 12}, "status": "active"}
+    },
+    {
+      "ref": "t_interviews",
+      "board": "tasks",
+      "title": "Stakeholder interviews",
+      "account": "sample_northwind",
+      "values": {
+        "project": [{"$ref": "p_rebrand"}],
+        "phase": [{"$ref": "ph_discovery"}],
+        "assignee": {"$who": "priya"},
+        "start": {"$date": -40},
+        "due": {"$date": -30},
+        "completed_on": {"$date": -31},
+        "estimate_hours": 16,
+        "billable": true,
+        "status": "done"
+      }
+    },
+    {
+      "ref": "t_audit",
+      "board": "tasks",
+      "title": "Brand audit report",
+      "account": "sample_northwind",
+      "values": {
+        "project": [{"$ref": "p_rebrand"}],
+        "phase": [{"$ref": "ph_discovery"}],
+        "assignee": {"$who": "priya"},
+        "start": {"$date": -30},
+        "due": {"$date": -20},
+        "completed_on": {"$date": -21},
+        "estimate_hours": 24,
+        "is_milestone": true,
+        "billable": true,
+        "client_visible": true,
+        "depends_on": [{"$ref": "t_interviews"}],
+        "status": "done"
+      }
+    },
+    {
+      "ref": "t_concepts",
+      "board": "tasks",
+      "title": "Three logo concepts",
+      "account": "sample_northwind",
+      "values": {
+        "project": [{"$ref": "p_rebrand"}],
+        "phase": [{"$ref": "ph_concepts"}],
+        "assignee": {"$who": "tom"},
+        "client_contact": {"$who": "cleo"},
+        "priority": "High",
+        "start": {"$date": -18},
+        "due": {"$date": -1},
+        "estimate_hours": 40,
+        "is_milestone": true,
+        "billable": true,
+        "client_visible": true,
+        "depends_on": [{"$ref": "t_audit"}],
+        "review_note": "Three routes with rationale; pick one to develop.",
+        "status": "internal_review"
+      }
+    },
+    {
+      "ref": "t_palette",
+      "board": "tasks",
+      "title": "Colour and type system",
+      "account": "sample_northwind",
+      "values": {
+        "project": [{"$ref": "p_rebrand"}],
+        "phase": [{"$ref": "ph_concepts"}],
+        "assignee": {"$who": "tom"},
+        "start": {"$date": -5},
+        "due": {"$date": 6},
+        "estimate_hours": 24,
+        "billable": true,
+        "depends_on": [{"$ref": "t_concepts"}],
+        "status": "in_progress"
+      }
+    },
+    {
+      "ref": "t_guidelines",
+      "board": "tasks",
+      "title": "Brand guidelines",
+      "account": "sample_northwind",
+      "values": {
+        "project": [{"$ref": "p_rebrand"}],
+        "phase": [{"$ref": "ph_production"}],
+        "assignee": {"$who": "priya"},
+        "start": {"$date": 7},
+        "due": {"$date": 28},
+        "estimate_hours": 48,
+        "is_milestone": true,
+        "billable": true,
+        "client_visible": true,
+        "depends_on": [{"$ref": "t_palette"}],
+        "status": "todo"
+      }
+    },
+    {
+      "ref": "t_signage",
+      "board": "tasks",
+      "title": "Store signage artwork",
+      "account": "sample_northwind",
+      "values": {
+        "project": [{"$ref": "p_rebrand"}],
+        "phase": [{"$ref": "ph_production"}],
+        "assignee": {"$who": "tom"},
+        "start": {"$date": 14},
+        "due": {"$date": 33},
+        "estimate_hours": 30,
+        "billable": true,
+        "depends_on": [{"$ref": "t_guidelines"}],
+        "status": "backlog"
+      }
+    },
+    {
+      "ref": "t_wireframes",
+      "board": "tasks",
+      "title": "Appointment flow wireframes",
+      "account": "sample_harbour",
+      "values": {
+        "project": [{"$ref": "p_portal"}],
+        "phase": [{"$ref": "ph_build"}],
+        "assignee": {"$who": "tom"},
+        "client_contact": {"$who": "cleo"},
+        "start": {"$date": -30},
+        "due": {"$date": -12},
+        "completed_on": {"$date": -10},
+        "estimate_hours": 20,
+        "is_milestone": true,
+        "billable": true,
+        "client_visible": true,
+        "status": "done"
+      }
+    },
+    {
+      "ref": "t_api",
+      "board": "tasks",
+      "title": "Booking API integration",
+      "account": "sample_harbour",
+      "values": {
+        "project": [{"$ref": "p_portal"}],
+        "phase": [{"$ref": "ph_build"}],
+        "assignee": {"$who": "priya"},
+        "priority": "Urgent",
+        "start": {"$date": -10},
+        "due": {"$date": -2},
+        "estimate_hours": 32,
+        "billable": true,
+        "depends_on": [{"$ref": "t_wireframes"}],
+        "status": "in_progress"
+      }
+    },
+    {
+      "ref": "t_accessibility",
+      "board": "tasks",
+      "title": "Accessibility review",
+      "account": "sample_harbour",
+      "values": {
+        "project": [{"$ref": "p_portal"}],
+        "phase": [{"$ref": "ph_build"}],
+        "assignee": {"$who": "tom"},
+        "start": {"$date": 2},
+        "due": {"$date": 9},
+        "estimate_hours": 12,
+        "billable": true,
+        "depends_on": [{"$ref": "t_api"}],
+        "review_note": "Checked against WCAG 2.2 AA.",
+        "status": "internal_review"
+      }
+    },
+    {
+      "ref": "t_golive",
+      "board": "tasks",
+      "title": "Go-live",
+      "account": "sample_harbour",
+      "values": {
+        "project": [{"$ref": "p_portal"}],
+        "assignee": {"$who": "priya"},
+        "start": {"$date": 18},
+        "due": {"$date": 20},
+        "estimate_hours": 8,
+        "is_milestone": true,
+        "billable": true,
+        "client_visible": true,
+        "depends_on": [{"$ref": "t_accessibility"}],
+        "status": "todo"
+      }
+    },
+    {
+      "ref": "t_brief",
+      "board": "tasks",
+      "title": "Campaign brief",
+      "account": "sample_ferrous",
+      "values": {
+        "project": [{"$ref": "p_launch"}],
+        "assignee": {"$who": "lee"},
+        "start": {"$date": 7},
+        "due": {"$date": 12},
+        "estimate_hours": 6,
+        "billable": true,
+        "client_visible": true,
+        "status": "todo"
+      }
+    },
+    {
+      "ref": "t_media",
+      "board": "tasks",
+      "title": "Media plan",
+      "account": "sample_ferrous",
+      "values": {
+        "project": [{"$ref": "p_launch"}],
+        "assignee": {"$who": "priya"},
+        "start": {"$date": 12},
+        "due": {"$date": 24},
+        "estimate_hours": 18,
+        "billable": true,
+        "depends_on": [{"$ref": "t_brief"}],
+        "status": "backlog"
+      }
+    },
+    {
+      "ref": "u1",
+      "board": "updates",
+      "title": "Weekly update: Northwind rebrand",
+      "values": {
+        "project": [{"$ref": "p_rebrand"}],
+        "health": "On track",
+        "summary": "Concepts are with the client. Interviews and the audit are signed off.",
+        "next_steps": "Develop the chosen route into the colour and type system."
+      }
+    },
+    {
+      "ref": "u2",
+      "board": "updates",
+      "title": "Weekly update: Harbour patient portal",
+      "values": {
+        "project": [{"$ref": "p_portal"}],
+        "health": "At risk",
+        "summary": "The booking API is late: the supplier's sandbox was down for three days.",
+        "next_steps": "Agree a revised go-live date with the client."
+      }
+    },
+    {
+      "ref": "cr1",
+      "board": "change_requests",
+      "title": "Add a Welsh-language version",
+      "values": {
+        "project": [{"$ref": "p_portal"}],
+        "requested_by": {"$who": "priya"},
+        "description": "Every patient-facing page in Welsh as well as English.",
+        "impact_hours": 40,
+        "impact_fee": 288000,
+        "status": "sent"
+      }
+    },
+    {
+      "ref": "cr2",
+      "board": "change_requests",
+      "title": "Extra signage sizes",
+      "values": {
+        "project": [{"$ref": "p_rebrand"}],
+        "requested_by": {"$who": "lee"},
+        "description": "Two more fascia sizes for the outlet stores.",
+        "impact_hours": 8,
+        "impact_fee": 54400,
+        "status": "approved"
+      }
+    },
+    {
+      "ref": "lumen",
+      "board": "clients",
+      "title": "Lumen Opticians",
+      "values": {"industry": "Healthcare", "account_manager": {"$who": "priya"}, "email": "hello@lumen.example"}
+    },
+    {
+      "ref": "kestrel",
+      "board": "clients",
+      "title": "Kestrel Freight",
+      "values": {"industry": "Manufacturing", "account_manager": {"$who": "lee"}, "website": "https://kestrel.example"}
+    },
+    {
+      "ref": "pm0",
+      "board": "projects",
+      "title": "Northwind web shop",
+      "values": {
+        "owner": {"$who": "lee"},
+        "lead": {"$who": "tom"},
+        "service_line": "Web",
+        "status": "in_progress",
+        "health": "On track",
+        "start_date": {"$date": -30},
+        "end_date": {"$date": 60},
+        "fee_type": "Fixed fee",
+        "budget_hours": 600,
+        "hourly_rate": 95,
+        "progress_method": "Task count",
+        "visibility": "Client",
+        "budget": 4800000,
+        "client": [{"$ref": "northwind"}],
+        "programme": [{"$ref": "pg_growth"}]
+      },
+      "account": "sample_northwind"
+    },
+    {
+      "ref": "pm0t0",
+      "board": "tasks",
+      "title": "Discovery workshop",
+      "values": {
+        "project": [{"$ref": "pm0"}],
+        "assignee": {"$who": "lee"},
+        "start": {"$date": -30},
+        "due": {"$date": -15},
+        "estimate_hours": 12,
+        "billable": true,
+        "status": "done",
+        "is_milestone": false,
+        "completed_on": {"$date": -16}
+      },
+      "account": "sample_northwind"
+    },
+    {
+      "ref": "pm0t1",
+      "board": "tasks",
+      "title": "Sitemap and flows",
+      "values": {
+        "project": [{"$ref": "pm0"}],
+        "assignee": {"$who": "tom"},
+        "start": {"$date": -15},
+        "due": {"$date": 0},
+        "estimate_hours": 16,
+        "billable": true,
+        "status": "in_progress",
+        "is_milestone": false
+      },
+      "account": "sample_northwind"
+    },
+    {
+      "ref": "pm0t2",
+      "board": "tasks",
+      "title": "Design system",
+      "values": {
+        "project": [{"$ref": "pm0"}],
+        "assignee": {"$who": "priya"},
+        "start": {"$date": 0},
+        "due": {"$date": 15},
+        "estimate_hours": 8,
+        "billable": true,
+        "status": "in_progress",
+        "is_milestone": false
+      },
+      "account": "sample_northwind"
+    },
+    {
+      "ref": "pm0t3",
+      "board": "tasks",
+      "title": "Build sprint 1",
+      "values": {
+        "project": [{"$ref": "pm0"}],
+        "assignee": {"$who": "lee"},
+        "start": {"$date": 15},
+        "due": {"$date": 30},
+        "estimate_hours": 12,
+        "billable": true,
+        "status": "todo",
+        "is_milestone": false
+      },
+      "account": "sample_northwind"
+    },
+    {
+      "ref": "pm0t4",
+      "board": "tasks",
+      "title": "Build sprint 2",
+      "values": {
+        "project": [{"$ref": "pm0"}],
+        "assignee": {"$who": "tom"},
+        "start": {"$date": 30},
+        "due": {"$date": 45},
+        "estimate_hours": 16,
+        "billable": true,
+        "status": "todo",
+        "is_milestone": false
+      },
+      "account": "sample_northwind"
+    },
+    {
+      "ref": "pm0t5",
+      "board": "tasks",
+      "title": "Launch",
+      "values": {
+        "project": [{"$ref": "pm0"}],
+        "assignee": {"$who": "priya"},
+        "start": {"$date": 45},
+        "due": {"$date": 60},
+        "estimate_hours": 16,
+        "billable": true,
+        "status": "todo",
+        "is_milestone": true
+      },
+      "account": "sample_northwind"
+    },
+    {
+      "ref": "pm1",
+      "board": "projects",
+      "title": "Harbour Welsh-language pages",
+      "values": {
+        "owner": {"$who": "tom"},
+        "lead": {"$who": "priya"},
+        "service_line": "Web",
+        "status": "planned",
+        "health": "On track",
+        "start_date": {"$date": 10},
+        "end_date": {"$date": 45},
+        "fee_type": "Fixed fee",
+        "budget_hours": 160,
+        "hourly_rate": 90,
+        "progress_method": "Task count",
+        "visibility": "Client",
+        "budget": 1200000,
+        "client": [{"$ref": "harbour"}],
+        "programme": [{"$ref": "pg_digital"}]
+      },
+      "account": "sample_harbour"
+    },
+    {
+      "ref": "pm1t0",
+      "board": "tasks",
+      "title": "Discovery workshop",
+      "values": {
+        "project": [{"$ref": "pm1"}],
+        "assignee": {"$who": "tom"},
+        "start": {"$date": 10},
+        "due": {"$date": 15},
+        "estimate_hours": 8,
+        "billable": true,
+        "status": "todo",
+        "is_milestone": false
+      },
+      "account": "sample_harbour"
+    },
+    {
+      "ref": "pm1t1",
+      "board": "tasks",
+      "title": "Sitemap and flows",
+      "values": {
+        "project": [{"$ref": "pm1"}],
+        "assignee": {"$who": "priya"},
+        "start": {"$date": 15},
+        "due": {"$date": 20},
+        "estimate_hours": 12,
+        "billable": true,
+        "status": "todo",
+        "is_milestone": false
+      },
+      "account": "sample_harbour"
+    },
+    {
+      "ref": "pm1t2",
+      "board": "tasks",
+      "title": "Design system",
+      "values": {
+        "project": [{"$ref": "pm1"}],
+        "assignee": {"$who": "lee"},
+        "start": {"$date": 20},
+        "due": {"$date": 25},
+        "estimate_hours": 8,
+        "billable": true,
+        "status": "todo",
+        "is_milestone": false
+      },
+      "account": "sample_harbour"
+    },
+    {
+      "ref": "pm1t3",
+      "board": "tasks",
+      "title": "Build sprint 1",
+      "values": {
+        "project": [{"$ref": "pm1"}],
+        "assignee": {"$who": "tom"},
+        "start": {"$date": 25},
+        "due": {"$date": 30},
+        "estimate_hours": 24,
+        "billable": true,
+        "status": "todo",
+        "is_milestone": false
+      },
+      "account": "sample_harbour"
+    },
+    {
+      "ref": "pm1t4",
+      "board": "tasks",
+      "title": "Build sprint 2",
+      "values": {
+        "project": [{"$ref": "pm1"}],
+        "assignee": {"$who": "priya"},
+        "start": {"$date": 30},
+        "due": {"$date": 35},
+        "estimate_hours": 12,
+        "billable": true,
+        "status": "todo",
+        "is_milestone": false
+      },
+      "account": "sample_harbour"
+    },
+    {
+      "ref": "pm1t5",
+      "board": "tasks",
+      "title": "Launch",
+      "values": {
+        "project": [{"$ref": "pm1"}],
+        "assignee": {"$who": "lee"},
+        "start": {"$date": 35},
+        "due": {"$date": 40},
+        "estimate_hours": 16,
+        "billable": true,
+        "status": "todo",
+        "is_milestone": true
+      },
+      "account": "sample_harbour"
+    },
+    {
+      "ref": "pm2",
+      "board": "projects",
+      "title": "Lumen store refresh",
+      "values": {
+        "owner": {"$who": "priya"},
+        "lead": {"$who": "lee"},
+        "service_line": "Brand",
+        "status": "in_progress",
+        "health": "At risk",
+        "start_date": {"$date": -20},
+        "end_date": {"$date": 25},
+        "fee_type": "Fixed fee",
+        "budget_hours": 260,
+        "hourly_rate": 85,
+        "progress_method": "Task count",
+        "visibility": "Internal",
+        "budget": 2200000,
+        "client": [{"$ref": "lumen"}]
+      }
+    },
+    {
+      "ref": "pm2t0",
+      "board": "tasks",
+      "title": "Audit",
+      "values": {
+        "project": [{"$ref": "pm2"}],
+        "assignee": {"$who": "priya"},
+        "start": {"$date": -20},
+        "due": {"$date": -9},
+        "estimate_hours": 16,
+        "billable": true,
+        "status": "done",
+        "is_milestone": false,
+        "completed_on": {"$date": -9}
+      }
+    },
+    {
+      "ref": "pm2t1",
+      "board": "tasks",
+      "title": "Concepts",
+      "values": {
+        "project": [{"$ref": "pm2"}],
+        "assignee": {"$who": "lee"},
+        "start": {"$date": -9},
+        "due": {"$date": 2},
+        "estimate_hours": 6,
+        "billable": true,
+        "status": "in_progress",
+        "is_milestone": false
+      }
+    },
+    {
+      "ref": "pm2t2",
+      "board": "tasks",
+      "title": "Refinement",
+      "values": {
+        "project": [{"$ref": "pm2"}],
+        "assignee": {"$who": "tom"},
+        "start": {"$date": 2},
+        "due": {"$date": 13},
+        "estimate_hours": 12,
+        "billable": true,
+        "status": "todo",
+        "is_milestone": false
+      }
+    },
+    {
+      "ref": "pm2t3",
+      "board": "tasks",
+      "title": "Rollout kit",
+      "values": {
+        "project": [{"$ref": "pm2"}],
+        "assignee": {"$who": "priya"},
+        "start": {"$date": 13},
+        "due": {"$date": 24},
+        "estimate_hours": 8,
+        "billable": true,
+        "status": "todo",
+        "is_milestone": true
+      }
+    },
+    {
+      "ref": "pm3",
+      "board": "projects",
+      "title": "Kestrel driver app research",
+      "values": {
+        "owner": {"$who": "lee"},
+        "lead": {"$who": "tom"},
+        "service_line": "Consulting",
+        "status": "in_progress",
+        "health": "On track",
+        "start_date": {"$date": -10},
+        "end_date": {"$date": 30},
+        "fee_type": "Fixed fee",
+        "budget_hours": 110,
+        "hourly_rate": 100,
+        "progress_method": "Task count",
+        "visibility": "Internal",
+        "budget": 900000,
+        "client": [{"$ref": "kestrel"}]
+      }
+    },
+    {
+      "ref": "pm3t0",
+      "board": "tasks",
+      "title": "Interviews",
+      "values": {
+        "project": [{"$ref": "pm3"}],
+        "assignee": {"$who": "lee"},
+        "start": {"$date": -10},
+        "due": {"$date": 0},
+        "estimate_hours": 12,
+        "billable": true,
+        "status": "in_progress",
+        "is_milestone": false
+      }
+    },
+    {
+      "ref": "pm3t1",
+      "board": "tasks",
+      "title": "Synthesis",
+      "values": {
+        "project": [{"$ref": "pm3"}],
+        "assignee": {"$who": "tom"},
+        "start": {"$date": 0},
+        "due": {"$date": 10},
+        "estimate_hours": 12,
+        "billable": true,
+        "status": "in_progress",
+        "is_milestone": false
+      }
+    },
+    {
+      "ref": "pm3t2",
+      "board": "tasks",
+      "title": "Findings deck",
+      "values": {
+        "project": [{"$ref": "pm3"}],
+        "assignee": {"$who": "priya"},
+        "start": {"$date": 10},
+        "due": {"$date": 20},
+        "estimate_hours": 16,
+        "billable": true,
+        "status": "todo",
+        "is_milestone": false
+      }
+    },
+    {
+      "ref": "pm3t3",
+      "board": "tasks",
+      "title": "Workshop",
+      "values": {
+        "project": [{"$ref": "pm3"}],
+        "assignee": {"$who": "lee"},
+        "start": {"$date": 20},
+        "due": {"$date": 30},
+        "estimate_hours": 6,
+        "billable": true,
+        "status": "todo",
+        "is_milestone": true
+      }
+    },
+    {
+      "ref": "pm4",
+      "board": "projects",
+      "title": "Kestrel tracking dashboard",
+      "values": {
+        "owner": {"$who": "tom"},
+        "lead": {"$who": "priya"},
+        "service_line": "Web",
+        "status": "proposed",
+        "health": "On track",
+        "start_date": {"$date": 30},
+        "end_date": {"$date": 120},
+        "fee_type": "Fixed fee",
+        "budget_hours": 420,
+        "hourly_rate": 95,
+        "progress_method": "Task count",
+        "visibility": "Internal",
+        "budget": 3600000,
+        "client": [{"$ref": "kestrel"}]
+      }
+    },
+    {
+      "ref": "pm4t0",
+      "board": "tasks",
+      "title": "Discovery workshop",
+      "values": {
+        "project": [{"$ref": "pm4"}],
+        "assignee": {"$who": "tom"},
+        "start": {"$date": 30},
+        "due": {"$date": 45},
+        "estimate_hours": 12,
+        "billable": true,
+        "status": "todo",
+        "is_milestone": false
+      }
+    },
+    {
+      "ref": "pm4t1",
+      "board": "tasks",
+      "title": "Sitemap and flows",
+      "values": {
+        "project": [{"$ref": "pm4"}],
+        "assignee": {"$who": "priya"},
+        "start": {"$date": 45},
+        "due": {"$date": 60},
+        "estimate_hours": 24,
+        "billable": true,
+        "status": "todo",
+        "is_milestone": false
+      }
+    },
+    {
+      "ref": "pm4t2",
+      "board": "tasks",
+      "title": "Design system",
+      "values": {
+        "project": [{"$ref": "pm4"}],
+        "assignee": {"$who": "lee"},
+        "start": {"$date": 60},
+        "due": {"$date": 75},
+        "estimate_hours": 12,
+        "billable": true,
+        "status": "todo",
+        "is_milestone": false
+      }
+    },
+    {
+      "ref": "pm4t3",
+      "board": "tasks",
+      "title": "Build sprint 1",
+      "values": {
+        "project": [{"$ref": "pm4"}],
+        "assignee": {"$who": "tom"},
+        "start": {"$date": 75},
+        "due": {"$date": 90},
+        "estimate_hours": 6,
+        "billable": true,
+        "status": "todo",
+        "is_milestone": false
+      }
+    },
+    {
+      "ref": "pm4t4",
+      "board": "tasks",
+      "title": "Build sprint 2",
+      "values": {
+        "project": [{"$ref": "pm4"}],
+        "assignee": {"$who": "priya"},
+        "start": {"$date": 90},
+        "due": {"$date": 105},
+        "estimate_hours": 16,
+        "billable": true,
+        "status": "todo",
+        "is_milestone": false
+      }
+    },
+    {
+      "ref": "pm4t5",
+      "board": "tasks",
+      "title": "Launch",
+      "values": {
+        "project": [{"$ref": "pm4"}],
+        "assignee": {"$who": "lee"},
+        "start": {"$date": 105},
+        "due": {"$date": 120},
+        "estimate_hours": 12,
+        "billable": true,
+        "status": "todo",
+        "is_milestone": true
+      }
+    },
+    {
+      "ref": "pm5",
+      "board": "projects",
+      "title": "Timesheet and billing clean-up",
+      "values": {
+        "owner": {"$who": "priya"},
+        "lead": {"$who": "lee"},
+        "service_line": "Other",
+        "status": "in_progress",
+        "health": "Off track",
+        "start_date": {"$date": -15},
+        "end_date": {"$date": 15},
+        "fee_type": "Time and materials",
+        "budget_hours": 60,
+        "hourly_rate": 0,
+        "progress_method": "Task count",
+        "visibility": "Internal",
+        "programme": [{"$ref": "pg_ops"}]
+      }
+    },
+    {
+      "ref": "pm5t0",
+      "board": "tasks",
+      "title": "Map the current process",
+      "values": {
+        "project": [{"$ref": "pm5"}],
+        "assignee": {"$who": "priya"},
+        "start": {"$date": -15},
+        "due": {"$date": -8},
+        "estimate_hours": 8,
+        "billable": false,
+        "status": "done",
+        "is_milestone": false,
+        "completed_on": {"$date": -8}
+      }
+    },
+    {
+      "ref": "pm5t1",
+      "board": "tasks",
+      "title": "Pick the tool",
+      "values": {
+        "project": [{"$ref": "pm5"}],
+        "assignee": {"$who": "lee"},
+        "start": {"$date": -8},
+        "due": {"$date": -1},
+        "estimate_hours": 16,
+        "billable": false,
+        "status": "done",
+        "is_milestone": false,
+        "completed_on": {"$date": -2}
+      }
+    },
+    {
+      "ref": "pm5t2",
+      "board": "tasks",
+      "title": "Migrate the data",
+      "values": {
+        "project": [{"$ref": "pm5"}],
+        "assignee": {"$who": "tom"},
+        "start": {"$date": -1},
+        "due": {"$date": 6},
+        "estimate_hours": 8,
+        "billable": false,
+        "status": "in_progress",
+        "is_milestone": false
+      }
+    },
+    {
+      "ref": "pm5t3",
+      "board": "tasks",
+      "title": "Train the team",
+      "values": {
+        "project": [{"$ref": "pm5"}],
+        "assignee": {"$who": "priya"},
+        "start": {"$date": 6},
+        "due": {"$date": 13},
+        "estimate_hours": 16,
+        "billable": false,
+        "status": "todo",
+        "is_milestone": true
+      }
+    },
+    {
+      "ref": "res0",
+      "board": "people",
+      "title": "Lee Okonjo",
+      "values": {
+        "role": "Project manager",
+        "skills": ["Research"],
+        "weekly_capacity": 37,
+        "cost_rate": 4200,
+        "bill_rate": 9500,
+        "person": {"$who": "lee"}
+      }
+    },
+    {
+      "ref": "res1",
+      "board": "people",
+      "title": "Tom Reyes",
+      "values": {
+        "role": "Designer",
+        "skills": ["Branding", "UX"],
+        "weekly_capacity": 37,
+        "cost_rate": 3800,
+        "bill_rate": 8500,
+        "person": {"$who": "tom"}
+      }
+    },
+    {
+      "ref": "res2",
+      "board": "people",
+      "title": "Priya Raman",
+      "values": {
+        "role": "Developer",
+        "skills": ["Front end", "Back end"],
+        "weekly_capacity": 37,
+        "cost_rate": 4500,
+        "bill_rate": 9500,
+        "person": {"$who": "priya"}
+      }
+    },
+    {
+      "ref": "res3",
+      "board": "people",
+      "title": "Cleo Hart",
+      "values": {
+        "role": "Strategist",
+        "skills": ["Research", "Content"],
+        "weekly_capacity": 30,
+        "cost_rate": 4000,
+        "bill_rate": 9000,
+        "person": {"$who": "cleo"}
+      }
+    },
+    {
+      "ref": "res4",
+      "board": "people",
+      "title": "Fiona Marsh",
+      "values": {
+        "role": "Analyst",
+        "skills": ["Data"],
+        "weekly_capacity": 20,
+        "cost_rate": 3500,
+        "bill_rate": 7500,
+        "person": {"$who": "fiona"}
+      }
+    },
+    {
+      "ref": "res5",
+      "board": "people",
+      "title": "Farah Evans",
+      "values": {"role": "Strategist", "skills": ["Front end", "UX"], "weekly_capacity": 37, "cost_rate": 4000, "bill_rate": 9500}
+    },
+    {
+      "ref": "res6",
+      "board": "people",
+      "title": "Rhys Fischer",
+      "values": {
+        "role": "Strategist",
+        "skills": ["Front end", "Back end"],
+        "weekly_capacity": 30,
+        "cost_rate": 3600,
+        "bill_rate": 9500
+      }
+    },
+    {
+      "ref": "res7",
+      "board": "people",
+      "title": "Jess Adeyemi",
+      "values": {"role": "Analyst", "skills": ["Research", "Data"], "weekly_capacity": 22, "cost_rate": 3200, "bill_rate": 9500}
+    },
+    {
+      "ref": "res8",
+      "board": "people",
+      "title": "Darcy Carter",
+      "values": {
+        "role": "Copywriter",
+        "skills": ["Content", "Back end"],
+        "weekly_capacity": 37,
+        "cost_rate": 4000,
+        "bill_rate": 9500
+      }
+    },
+    {
+      "ref": "res9",
+      "board": "people",
+      "title": "Amira Martin",
+      "values": {"role": "Analyst", "skills": ["Research", "UX"], "weekly_capacity": 37, "cost_rate": 4000, "bill_rate": 9500}
+    },
+    {
+      "ref": "res10",
+      "board": "people",
+      "title": "Zoe Lin",
+      "values": {
+        "role": "Designer",
+        "skills": ["Research", "Branding"],
+        "weekly_capacity": 22,
+        "cost_rate": 4000,
+        "bill_rate": 9500
+      }
+    },
+    {
+      "ref": "res11",
+      "board": "people",
+      "title": "Hana Bianchi",
+      "values": {"role": "Analyst", "skills": ["Front end", "UX"], "weekly_capacity": 30, "cost_rate": 3200, "bill_rate": 8500}
+    },
+    {
+      "ref": "bk0",
+      "board": "bookings",
+      "title": "Lee Okonjo on Kestrel tracking dashboard",
+      "values": {
+        "resource": [{"$ref": "res0"}],
+        "project": [{"$ref": "pm4"}],
+        "start": {"$date": 7},
+        "end": {"$date": 32},
+        "hours_per_week": 16,
+        "status": "tentative"
+      }
+    },
+    {
+      "ref": "bk1",
+      "board": "bookings",
+      "title": "Lee Okonjo on Northwind support retainer",
+      "values": {
+        "resource": [{"$ref": "res0"}],
+        "project": [{"$ref": "p_retainer"}],
+        "start": {"$date": 15},
+        "end": {"$date": 35},
+        "hours_per_week": 12,
+        "status": "confirmed"
+      }
+    },
+    {
+      "ref": "bk2",
+      "board": "bookings",
+      "title": "Tom Reyes on Kestrel driver app research",
+      "values": {
+        "resource": [{"$ref": "res1"}],
+        "project": [{"$ref": "pm3"}],
+        "start": {"$date": -24},
+        "end": {"$date": 14},
+        "hours_per_week": 20,
+        "status": "active"
+      }
+    },
+    {
+      "ref": "bk3",
+      "board": "bookings",
+      "title": "Tom Reyes on Kestrel driver app research",
+      "values": {
+        "resource": [{"$ref": "res1"}],
+        "project": [{"$ref": "pm3"}],
+        "start": {"$date": 5},
+        "end": {"$date": 68},
+        "hours_per_week": 20,
+        "status": "tentative"
+      }
+    },
+    {
+      "ref": "bk4",
+      "board": "bookings",
+      "title": "Tom Reyes on Harbour Welsh-language pages",
+      "values": {
+        "resource": [{"$ref": "res1"}],
+        "project": [{"$ref": "pm1"}],
+        "start": {"$date": -1},
+        "end": {"$date": 23},
+        "hours_per_week": 20,
+        "status": "active"
+      }
+    },
+    {
+      "ref": "bk5",
+      "board": "bookings",
+      "title": "Priya Raman on Harbour patient portal",
+      "values": {
+        "resource": [{"$ref": "res2"}],
+        "project": [{"$ref": "p_portal"}],
+        "start": {"$date": 6},
+        "end": {"$date": 60},
+        "hours_per_week": 12,
+        "status": "confirmed"
+      }
+    },
+    {
+      "ref": "bk6",
+      "board": "bookings",
+      "title": "Priya Raman on Harbour Welsh-language pages",
+      "values": {
+        "resource": [{"$ref": "res2"}],
+        "project": [{"$ref": "pm1"}],
+        "start": {"$date": -19},
+        "end": {"$date": 48},
+        "hours_per_week": 20,
+        "status": "active"
+      }
+    },
+    {
+      "ref": "bk7",
+      "board": "bookings",
+      "title": "Cleo Hart on Ferrous spring campaign",
+      "values": {
+        "resource": [{"$ref": "res3"}],
+        "project": [{"$ref": "p_launch"}],
+        "start": {"$date": -16},
+        "end": {"$date": 15},
+        "hours_per_week": 20,
+        "status": "active"
+      }
+    },
+    {
+      "ref": "bk8",
+      "board": "bookings",
+      "title": "Cleo Hart on Harbour Welsh-language pages",
+      "values": {
+        "resource": [{"$ref": "res3"}],
+        "project": [{"$ref": "pm1"}],
+        "start": {"$date": -38},
+        "end": {"$date": -18},
+        "hours_per_week": 4,
+        "status": "ended"
+      }
+    },
+    {
+      "ref": "bk9",
+      "board": "bookings",
+      "title": "Cleo Hart on Northwind support retainer",
+      "values": {
+        "resource": [{"$ref": "res3"}],
+        "project": [{"$ref": "p_retainer"}],
+        "start": {"$date": 16},
+        "end": {"$date": 43},
+        "hours_per_week": 8,
+        "status": "confirmed"
+      }
+    },
+    {
+      "ref": "bk10",
+      "board": "bookings",
+      "title": "Cleo Hart on Northwind support retainer",
+      "values": {
+        "resource": [{"$ref": "res3"}],
+        "project": [{"$ref": "p_retainer"}],
+        "start": {"$date": 13},
+        "end": {"$date": 70},
+        "hours_per_week": 8,
+        "status": "confirmed"
+      }
+    },
+    {
+      "ref": "bk11",
+      "board": "bookings",
+      "title": "Fiona Marsh on Harbour Welsh-language pages",
+      "values": {
+        "resource": [{"$ref": "res4"}],
+        "project": [{"$ref": "pm1"}],
+        "start": {"$date": -40},
+        "end": {"$date": 22},
+        "hours_per_week": 20,
+        "status": "active"
+      }
+    },
+    {
+      "ref": "bk12",
+      "board": "bookings",
+      "title": "Fiona Marsh on Ferrous spring campaign",
+      "values": {
+        "resource": [{"$ref": "res4"}],
+        "project": [{"$ref": "p_launch"}],
+        "start": {"$date": 19},
+        "end": {"$date": 43},
+        "hours_per_week": 4,
+        "status": "tentative"
+      }
+    },
+    {
+      "ref": "bk13",
+      "board": "bookings",
+      "title": "Fiona Marsh on Kestrel driver app research",
+      "values": {
+        "resource": [{"$ref": "res4"}],
+        "project": [{"$ref": "pm3"}],
+        "start": {"$date": -24},
+        "end": {"$date": 35},
+        "hours_per_week": 8,
+        "status": "active"
+      }
+    },
+    {
+      "ref": "bk14",
+      "board": "bookings",
+      "title": "Fiona Marsh on Harbour patient portal",
+      "values": {
+        "resource": [{"$ref": "res4"}],
+        "project": [{"$ref": "p_portal"}],
+        "start": {"$date": -34},
+        "end": {"$date": 29},
+        "hours_per_week": 16,
+        "status": "active"
+      }
+    },
+    {
+      "ref": "bk15",
+      "board": "bookings",
+      "title": "Farah Evans on Lumen store refresh",
+      "values": {
+        "resource": [{"$ref": "res5"}],
+        "project": [{"$ref": "pm2"}],
+        "start": {"$date": -17},
+        "end": {"$date": 27},
+        "hours_per_week": 12,
+        "status": "active"
+      }
+    },
+    {
+      "ref": "bk16",
+      "board": "bookings",
+      "title": "Farah Evans on Kestrel tracking dashboard",
+      "values": {
+        "resource": [{"$ref": "res5"}],
+        "project": [{"$ref": "pm4"}],
+        "start": {"$date": -4},
+        "end": {"$date": 14},
+        "hours_per_week": 16,
+        "status": "active"
+      }
+    },
+    {
+      "ref": "bk17",
+      "board": "bookings",
+      "title": "Rhys Fischer on Northwind rebrand",
+      "values": {
+        "resource": [{"$ref": "res6"}],
+        "project": [{"$ref": "p_rebrand"}],
+        "start": {"$date": -29},
+        "end": {"$date": 3},
+        "hours_per_week": 16,
+        "status": "active"
+      }
+    },
+    {
+      "ref": "bk18",
+      "board": "bookings",
+      "title": "Rhys Fischer on Timesheet and billing clean-up",
+      "values": {
+        "resource": [{"$ref": "res6"}],
+        "project": [{"$ref": "pm5"}],
+        "start": {"$date": -2},
+        "end": {"$date": 46},
+        "hours_per_week": 12,
+        "status": "active"
+      }
+    },
+    {
+      "ref": "bk19",
+      "board": "bookings",
+      "title": "Jess Adeyemi on Ferrous spring campaign",
+      "values": {
+        "resource": [{"$ref": "res7"}],
+        "project": [{"$ref": "p_launch"}],
+        "start": {"$date": -36},
+        "end": {"$date": 11},
+        "hours_per_week": 20,
+        "status": "active"
+      }
+    },
+    {
+      "ref": "bk20",
+      "board": "bookings",
+      "title": "Jess Adeyemi on Northwind web shop",
+      "values": {
+        "resource": [{"$ref": "res7"}],
+        "project": [{"$ref": "pm0"}],
+        "start": {"$date": -21},
+        "end": {"$date": 3},
+        "hours_per_week": 12,
+        "status": "active"
+      }
+    },
+    {
+      "ref": "bk21",
+      "board": "bookings",
+      "title": "Darcy Carter on Harbour patient portal",
+      "values": {
+        "resource": [{"$ref": "res8"}],
+        "project": [{"$ref": "p_portal"}],
+        "start": {"$date": -16},
+        "end": {"$date": 48},
+        "hours_per_week": 20,
+        "status": "active"
+      }
+    },
+    {
+      "ref": "bk22",
+      "board": "bookings",
+      "title": "Darcy Carter on Timesheet and billing clean-up",
+      "values": {
+        "resource": [{"$ref": "res8"}],
+        "project": [{"$ref": "pm5"}],
+        "start": {"$date": 11},
+        "end": {"$date": 38},
+        "hours_per_week": 20,
+        "status": "tentative"
+      }
+    },
+    {
+      "ref": "bk23",
+      "board": "bookings",
+      "title": "Darcy Carter on Lumen store refresh",
+      "values": {
+        "resource": [{"$ref": "res8"}],
+        "project": [{"$ref": "pm2"}],
+        "start": {"$date": 0},
+        "end": {"$date": 31},
+        "hours_per_week": 4,
+        "status": "active"
+      }
+    },
+    {
+      "ref": "bk24",
+      "board": "bookings",
+      "title": "Darcy Carter on Timesheet and billing clean-up",
+      "values": {
+        "resource": [{"$ref": "res8"}],
+        "project": [{"$ref": "pm5"}],
+        "start": {"$date": 19},
+        "end": {"$date": 46},
+        "hours_per_week": 20,
+        "status": "confirmed"
+      }
+    },
+    {
+      "ref": "bk25",
+      "board": "bookings",
+      "title": "Amira Martin on Northwind support retainer",
+      "values": {
+        "resource": [{"$ref": "res9"}],
+        "project": [{"$ref": "p_retainer"}],
+        "start": {"$date": 5},
+        "end": {"$date": 27},
+        "hours_per_week": 20,
+        "status": "tentative"
+      }
+    },
+    {
+      "ref": "bk26",
+      "board": "bookings",
+      "title": "Amira Martin on Kestrel tracking dashboard",
+      "values": {
+        "resource": [{"$ref": "res9"}],
+        "project": [{"$ref": "pm4"}],
+        "start": {"$date": 18},
+        "end": {"$date": 58},
+        "hours_per_week": 8,
+        "status": "confirmed"
+      }
+    },
+    {
+      "ref": "bk27",
+      "board": "bookings",
+      "title": "Zoe Lin on Timesheet and billing clean-up",
+      "values": {
+        "resource": [{"$ref": "res10"}],
+        "project": [{"$ref": "pm5"}],
+        "start": {"$date": -40},
+        "end": {"$date": 19},
+        "hours_per_week": 12,
+        "status": "active"
+      }
+    },
+    {
+      "ref": "bk28",
+      "board": "bookings",
+      "title": "Zoe Lin on Kestrel driver app research",
+      "values": {
+        "resource": [{"$ref": "res10"}],
+        "project": [{"$ref": "pm3"}],
+        "start": {"$date": 19},
+        "end": {"$date": 42},
+        "hours_per_week": 12,
+        "status": "confirmed"
+      }
+    },
+    {
+      "ref": "bk29",
+      "board": "bookings",
+      "title": "Zoe Lin on Northwind web shop",
+      "values": {
+        "resource": [{"$ref": "res10"}],
+        "project": [{"$ref": "pm0"}],
+        "start": {"$date": -28},
+        "end": {"$date": 36},
+        "hours_per_week": 16,
+        "status": "active"
+      }
+    },
+    {
+      "ref": "bk30",
+      "board": "bookings",
+      "title": "Hana Bianchi on Lumen store refresh",
+      "values": {
+        "resource": [{"$ref": "res11"}],
+        "project": [{"$ref": "pm2"}],
+        "start": {"$date": -19},
+        "end": {"$date": -4},
+        "hours_per_week": 8,
+        "status": "ended"
+      }
+    },
+    {
+      "ref": "bk31",
+      "board": "bookings",
+      "title": "Hana Bianchi on Harbour Welsh-language pages",
+      "values": {
+        "resource": [{"$ref": "res11"}],
+        "project": [{"$ref": "pm1"}],
+        "start": {"$date": -10},
+        "end": {"$date": 8},
+        "hours_per_week": 20,
+        "status": "active"
+      }
+    },
+    {
+      "ref": "bk32",
+      "board": "bookings",
+      "title": "Hana Bianchi on Harbour patient portal",
+      "values": {
+        "resource": [{"$ref": "res11"}],
+        "project": [{"$ref": "p_portal"}],
+        "start": {"$date": 7},
+        "end": {"$date": 50},
+        "hours_per_week": 4,
+        "status": "confirmed"
+      }
+    },
+    {
+      "ref": "bk33",
+      "board": "bookings",
+      "title": "Hana Bianchi on Harbour patient portal",
+      "values": {
+        "resource": [{"$ref": "res11"}],
+        "project": [{"$ref": "p_portal"}],
+        "start": {"$date": -33},
+        "end": {"$date": 11},
+        "hours_per_week": 8,
+        "status": "active"
+      }
+    },
+    {
+      "ref": "rq0",
+      "board": "resource_requests",
+      "title": "Designer for the web shop",
+      "values": {
+        "project": [{"$ref": "pm0"}],
+        "role": "Designer",
+        "skills": ["UX"],
+        "hours_per_week": 20,
+        "start": {"$date": 5},
+        "end": {"$date": 60},
+        "status": "open",
+        "requested_by": {"$who": "lee"}
+      }
+    },
+    {
+      "ref": "rq1",
+      "board": "resource_requests",
+      "title": "Back-end developer for bookings",
+      "values": {
+        "project": [{"$ref": "p_portal"}],
+        "role": "Developer",
+        "skills": ["Back end"],
+        "hours_per_week": 16,
+        "start": {"$date": -2},
+        "end": {"$date": 30},
+        "status": "proposed",
+        "requested_by": {"$who": "priya"}
+      }
+    },
+    {
+      "ref": "rq2",
+      "board": "resource_requests",
+      "title": "Copywriter for launch emails",
+      "values": {
+        "project": [{"$ref": "p_launch"}],
+        "role": "Copywriter",
+        "skills": ["Content"],
+        "hours_per_week": 8,
+        "start": {"$date": 7},
+        "end": {"$date": 30},
+        "status": "open",
+        "requested_by": {"$who": "tom"}
+      }
+    },
+    {
+      "ref": "rq3",
+      "board": "resource_requests",
+      "title": "Analyst for driver research",
+      "values": {
+        "project": [{"$ref": "pm3"}],
+        "role": "Analyst",
+        "skills": ["Data", "Research"],
+        "hours_per_week": 12,
+        "start": {"$date": -10},
+        "end": {"$date": 30},
+        "status": "filled",
+        "requested_by": {"$who": "tom"}
+      }
+    },
+    {
+      "ref": "rq4",
+      "board": "resource_requests",
+      "title": "Welsh translator",
+      "values": {
+        "project": [{"$ref": "pm1"}],
+        "role": "Copywriter",
+        "skills": ["Content"],
+        "hours_per_week": 10,
+        "start": {"$date": 10},
+        "end": {"$date": 45},
+        "status": "open",
+        "requested_by": {"$who": "priya"}
+      }
+    },
+    {
+      "ref": "rq5",
+      "board": "resource_requests",
+      "title": "Front-end developer for the dashboard",
+      "values": {
+        "project": [{"$ref": "pm4"}],
+        "role": "Developer",
+        "skills": ["Front end"],
+        "hours_per_week": 30,
+        "start": {"$date": 30},
+        "end": {"$date": 120},
+        "status": "open",
+        "requested_by": {"$who": "tom"}
+      }
+    },
+    {
+      "ref": "rq6",
+      "board": "resource_requests",
+      "title": "Strategist for the store refresh",
+      "values": {
+        "project": [{"$ref": "pm2"}],
+        "role": "Strategist",
+        "skills": ["Research"],
+        "hours_per_week": 8,
+        "start": {"$date": -20},
+        "end": {"$date": 25},
+        "status": "cancelled",
+        "requested_by": {"$who": "lee"}
+      }
+    },
+    {
+      "ref": "rq7",
+      "board": "resource_requests",
+      "title": "Designer for rollout kit",
+      "values": {
+        "project": [{"$ref": "pm2"}],
+        "role": "Designer",
+        "skills": ["Branding"],
+        "hours_per_week": 12,
+        "start": {"$date": 5},
+        "end": {"$date": 25},
+        "status": "open",
+        "requested_by": {"$who": "priya"}
+      }
+    },
+    {
+      "ref": "bk34",
+      "board": "bookings",
+      "title": "Fiona Marsh on Kestrel driver app research",
+      "values": {
+        "resource": [{"$ref": "res4"}],
+        "project": [{"$ref": "pm3"}],
+        "request": [{"$ref": "rq3"}],
+        "start": {"$date": -10},
+        "end": {"$date": 30},
+        "hours_per_week": 12,
+        "status": "active"
+      }
+    },
+    {
+      "ref": "rk0",
+      "board": "raid",
+      "title": "Booking API supplier misses the sandbox fix",
+      "values": {
+        "kind": "Risk",
+        "project": [{"$ref": "p_portal"}],
+        "likelihood": 4,
+        "impact": 5,
+        "status": "open",
+        "mitigation": "Daily call with the supplier; mock the API so the front end isn't blocked.",
+        "owner": {"$who": "lee"},
+        "review_on": {"$date": -3}
+      }
+    },
+    {
+      "ref": "rk1",
+      "board": "raid",
+      "title": "Welsh translations late",
+      "values": {
+        "kind": "Risk",
+        "project": [{"$ref": "pm1"}],
+        "likelihood": 3,
+        "impact": 3,
+        "status": "open",
+        "mitigation": "Book the translator now; translate in batches.",
+        "owner": {"$who": "tom"},
+        "review_on": {"$date": 7}
+      }
+    },
+    {
+      "ref": "rk2",
+      "board": "raid",
+      "title": "Client sign-off on concepts slips",
+      "values": {
+        "kind": "Risk",
+        "project": [{"$ref": "p_rebrand"}],
+        "likelihood": 3,
+        "impact": 4,
+        "status": "mitigating",
+        "mitigation": "Fixed review slot every Thursday.",
+        "owner": {"$who": "priya"},
+        "review_on": {"$date": 11}
+      }
+    },
+    {
+      "ref": "rk3",
+      "board": "raid",
+      "title": "Assumes the client supplies product photos",
+      "values": {
+        "kind": "Assumption",
+        "project": [{"$ref": "pm0"}],
+        "likelihood": 2,
+        "impact": 4,
+        "status": "open",
+        "mitigation": "Confirm in writing; quote a shoot as a change if not.",
+        "owner": {"$who": "lee"},
+        "review_on": {"$date": 0}
+      }
+    },
+    {
+      "ref": "rk4",
+      "board": "raid",
+      "title": "Payment provider contract not signed",
+      "values": {
+        "kind": "Dependency",
+        "project": [{"$ref": "pm0"}],
+        "likelihood": 3,
+        "impact": 5,
+        "status": "open",
+        "mitigation": "Escalated to the client's finance director.",
+        "owner": {"$who": "tom"},
+        "review_on": {"$date": 20}
+      }
+    },
+    {
+      "ref": "rk5",
+      "board": "raid",
+      "title": "Store survey data incomplete",
+      "values": {
+        "kind": "Issue",
+        "project": [{"$ref": "pm2"}],
+        "likelihood": 4,
+        "impact": 3,
+        "status": "open",
+        "mitigation": "Visit the five missing stores this week.",
+        "owner": {"$who": "priya"},
+        "review_on": {"$date": 8}
+      }
+    },
+    {
+      "ref": "rk6",
+      "board": "raid",
+      "title": "Designer over-booked in March",
+      "values": {
+        "kind": "Issue",
+        "project": [{"$ref": "pm2"}],
+        "likelihood": 5,
+        "impact": 3,
+        "status": "open",
+        "mitigation": "Bring in a freelancer for the rollout kit.",
+        "owner": {"$who": "lee"},
+        "review_on": {"$date": 5}
+      }
+    },
+    {
+      "ref": "rk7",
+      "board": "raid",
+      "title": "GDPR review of driver interviews",
+      "values": {
+        "kind": "Dependency",
+        "project": [{"$ref": "pm3"}],
+        "likelihood": 2,
+        "impact": 3,
+        "status": "closed",
+        "mitigation": "Done: consent forms approved.",
+        "owner": {"$who": "tom"},
+        "review_on": {"$date": 10}
+      }
+    },
+    {
+      "ref": "rk8",
+      "board": "raid",
+      "title": "Tracking data feed unreliable",
+      "values": {
+        "kind": "Risk",
+        "project": [{"$ref": "pm4"}],
+        "likelihood": 3,
+        "impact": 4,
+        "status": "open",
+        "mitigation": "Spike the feed before we quote.",
+        "owner": {"$who": "priya"},
+        "review_on": {"$date": 13}
+      }
+    },
+    {
+      "ref": "rk9",
+      "board": "raid",
+      "title": "Accessibility audit fails",
+      "values": {
+        "kind": "Risk",
+        "project": [{"$ref": "p_portal"}],
+        "likelihood": 2,
+        "impact": 4,
+        "status": "mitigating",
+        "mitigation": "Test with screen readers every sprint.",
+        "owner": {"$who": "lee"},
+        "review_on": {"$date": 3}
+      }
+    },
+    {
+      "ref": "rk10",
+      "board": "raid",
+      "title": "Spring campaign media prices rise",
+      "values": {
+        "kind": "Risk",
+        "project": [{"$ref": "p_launch"}],
+        "likelihood": 3,
+        "impact": 2,
+        "status": "open",
+        "mitigation": "Lock rates in January.",
+        "owner": {"$who": "tom"},
+        "review_on": {"$date": 8}
+      }
+    },
+    {
+      "ref": "rk11",
+      "board": "raid",
+      "title": "Retainer hours used early",
+      "values": {
+        "kind": "Issue",
+        "project": [{"$ref": "p_retainer"}],
+        "likelihood": 4,
+        "impact": 2,
+        "status": "open",
+        "mitigation": "Agree a top-up with the client.",
+        "owner": {"$who": "priya"},
+        "review_on": {"$date": -1}
+      }
+    },
+    {
+      "ref": "rk12",
+      "board": "raid",
+      "title": "Billing tool export missing projects",
+      "values": {
+        "kind": "Issue",
+        "project": [{"$ref": "pm5"}],
+        "likelihood": 5,
+        "impact": 4,
+        "status": "open",
+        "mitigation": "Manual export until the fix lands.",
+        "owner": {"$who": "lee"},
+        "review_on": {"$date": 21}
+      }
+    },
+    {
+      "ref": "rk13",
+      "board": "raid",
+      "title": "Key developer leave in April",
+      "values": {
+        "kind": "Risk",
+        "project": [{"$ref": "pm0"}],
+        "likelihood": 4,
+        "impact": 4,
+        "status": "open",
+        "mitigation": "Hand-over notes and a pair on the payment work.",
+        "owner": {"$who": "tom"},
+        "review_on": {"$date": 11}
+      }
+    },
+    {
+      "ref": "inv0",
+      "board": "invoices",
+      "title": "Northwind rebrand: discovery",
+      "values": {
+        "project": [{"$ref": "p_rebrand"}],
+        "period": "Discovery",
+        "hours": 34,
+        "amount": 680000,
+        "status": "paid",
+        "invoice_date": {"$date": -40},
+        "due_date": {"$date": -10},
+        "paid_on": {"$date": -20}
+      },
+      "account": "sample_northwind"
+    },
+    {
+      "ref": "inv1",
+      "board": "invoices",
+      "title": "Northwind rebrand: concepts",
+      "values": {
+        "project": [{"$ref": "p_rebrand"}],
+        "period": "Concepts, part 1",
+        "hours": 40,
+        "amount": 800000,
+        "status": "sent",
+        "invoice_date": {"$date": -6},
+        "due_date": {"$date": 24}
+      },
+      "account": "sample_northwind"
+    },
+    {
+      "ref": "inv2",
+      "board": "invoices",
+      "title": "Harbour portal: build, January",
+      "values": {
+        "project": [{"$ref": "p_portal"}],
+        "period": "January",
+        "hours": 60,
+        "amount": 1140000,
+        "status": "paid",
+        "invoice_date": {"$date": -30},
+        "due_date": {"$date": 0},
+        "paid_on": {"$date": -7}
+      },
+      "account": "sample_harbour"
+    },
+    {
+      "ref": "inv3",
+      "board": "invoices",
+      "title": "Harbour portal: build, February",
+      "values": {
+        "project": [{"$ref": "p_portal"}],
+        "period": "February",
+        "hours": 52,
+        "amount": 988000,
+        "status": "sent",
+        "invoice_date": {"$date": -2},
+        "due_date": {"$date": 28}
+      },
+      "account": "sample_harbour"
+    },
+    {
+      "ref": "inv4",
+      "board": "invoices",
+      "title": "Northwind retainer: Q1",
+      "values": {
+        "project": [{"$ref": "p_retainer"}],
+        "period": "Q1",
+        "hours": 30,
+        "amount": 450000,
+        "status": "paid",
+        "invoice_date": {"$date": -60},
+        "due_date": {"$date": -30},
+        "paid_on": {"$date": -37}
+      },
+      "account": "sample_northwind"
+    },
+    {
+      "ref": "inv5",
+      "board": "invoices",
+      "title": "Northwind web shop: deposit",
+      "values": {
+        "project": [{"$ref": "pm0"}],
+        "period": "Deposit",
+        "hours": 0,
+        "amount": 1200000,
+        "status": "paid",
+        "invoice_date": {"$date": -28},
+        "due_date": {"$date": 2},
+        "paid_on": {"$date": -2}
+      },
+      "account": "sample_northwind"
+    },
+    {
+      "ref": "inv6",
+      "board": "invoices",
+      "title": "Northwind web shop: sprint 1",
+      "values": {"project": [{"$ref": "pm0"}], "period": "Sprint 1", "hours": 70, "amount": 1330000, "status": "in_approval"},
+      "account": "sample_northwind"
+    },
+    {
+      "ref": "inv7",
+      "board": "invoices",
+      "title": "Lumen store refresh: audit",
+      "values": {"project": [{"$ref": "pm2"}], "period": "Audit", "hours": 30, "amount": 510000, "status": "approved"}
+    },
+    {
+      "ref": "inv8",
+      "board": "invoices",
+      "title": "Kestrel research: interviews",
+      "values": {"project": [{"$ref": "pm3"}], "period": "Interviews", "hours": 24, "amount": 480000, "status": "draft"}
+    },
+    {
+      "ref": "inv9",
+      "board": "invoices",
+      "title": "Harbour portal: change, Welsh pages",
+      "values": {"project": [{"$ref": "p_portal"}], "period": "Change request", "hours": 40, "amount": 760000, "status": "draft"},
+      "account": "sample_harbour"
+    },
+    {
+      "ref": "ts0lee",
+      "board": "timesheets",
+      "title": "Lee Okonjo: week 4",
+      "values": {"person": {"$who": "lee"}, "week_starting": {"$date": -3}, "hours": 37, "billable_hours": 22, "status": "draft"}
+    },
+    {
+      "ref": "ts0tom",
+      "board": "timesheets",
+      "title": "Tom Reyes: week 4",
+      "values": {"person": {"$who": "tom"}, "week_starting": {"$date": -3}, "hours": 37, "billable_hours": 22, "status": "draft"}
+    },
+    {
+      "ref": "ts0priya",
+      "board": "timesheets",
+      "title": "Priya Raman: week 4",
+      "values": {
+        "person": {"$who": "priya"},
+        "week_starting": {"$date": -3},
+        "hours": 37,
+        "billable_hours": 33,
+        "status": "submitted"
+      }
+    },
+    {
+      "ref": "ts0cleo",
+      "board": "timesheets",
+      "title": "Cleo Hart: week 4",
+      "values": {"person": {"$who": "cleo"}, "week_starting": {"$date": -3}, "hours": 37, "billable_hours": 30, "status": "draft"}
+    },
+    {
+      "ref": "ts0fiona",
+      "board": "timesheets",
+      "title": "Fiona Marsh: week 4",
+      "values": {
+        "person": {"$who": "fiona"},
+        "week_starting": {"$date": -3},
+        "hours": 20,
+        "billable_hours": 14,
+        "status": "submitted"
+      }
+    },
+    {
+      "ref": "ts1lee",
+      "board": "timesheets",
+      "title": "Lee Okonjo: week 3",
+      "values": {
+        "person": {"$who": "lee"},
+        "week_starting": {"$date": -10},
+        "hours": 37,
+        "billable_hours": 22,
+        "status": "submitted"
+      }
+    },
+    {
+      "ref": "ts1tom",
+      "board": "timesheets",
+      "title": "Tom Reyes: week 3",
+      "values": {
+        "person": {"$who": "tom"},
+        "week_starting": {"$date": -10},
+        "hours": 37,
+        "billable_hours": 30,
+        "status": "submitted"
+      }
+    },
+    {
+      "ref": "ts1priya",
+      "board": "timesheets",
+      "title": "Priya Raman: week 3",
+      "values": {
+        "person": {"$who": "priya"},
+        "week_starting": {"$date": -10},
+        "hours": 34,
+        "billable_hours": 31,
+        "status": "submitted"
+      }
+    },
+    {
+      "ref": "ts1cleo",
+      "board": "timesheets",
+      "title": "Cleo Hart: week 3",
+      "values": {
+        "person": {"$who": "cleo"},
+        "week_starting": {"$date": -10},
+        "hours": 37,
+        "billable_hours": 30,
+        "status": "submitted"
+      }
+    },
+    {
+      "ref": "ts1fiona",
+      "board": "timesheets",
+      "title": "Fiona Marsh: week 3",
+      "values": {
+        "person": {"$who": "fiona"},
+        "week_starting": {"$date": -10},
+        "hours": 20,
+        "billable_hours": 18,
+        "status": "submitted"
+      }
+    },
+    {
+      "ref": "ts2lee",
+      "board": "timesheets",
+      "title": "Lee Okonjo: week 2",
+      "values": {
+        "person": {"$who": "lee"},
+        "week_starting": {"$date": -17},
+        "hours": 40,
+        "billable_hours": 32,
+        "status": "approved"
+      }
+    },
+    {
+      "ref": "ts2tom",
+      "board": "timesheets",
+      "title": "Tom Reyes: week 2",
+      "values": {
+        "person": {"$who": "tom"},
+        "week_starting": {"$date": -17},
+        "hours": 30,
+        "billable_hours": 18,
+        "status": "approved"
+      }
+    },
+    {
+      "ref": "ts2priya",
+      "board": "timesheets",
+      "title": "Priya Raman: week 2",
+      "values": {
+        "person": {"$who": "priya"},
+        "week_starting": {"$date": -17},
+        "hours": 40,
+        "billable_hours": 36,
+        "status": "approved"
+      }
+    },
+    {
+      "ref": "ts2cleo",
+      "board": "timesheets",
+      "title": "Cleo Hart: week 2",
+      "values": {
+        "person": {"$who": "cleo"},
+        "week_starting": {"$date": -17},
+        "hours": 34,
+        "billable_hours": 31,
+        "status": "approved"
+      }
+    },
+    {
+      "ref": "ts2fiona",
+      "board": "timesheets",
+      "title": "Fiona Marsh: week 2",
+      "values": {
+        "person": {"$who": "fiona"},
+        "week_starting": {"$date": -17},
+        "hours": 20,
+        "billable_hours": 14,
+        "status": "approved"
+      }
+    },
+    {
+      "ref": "ts3lee",
+      "board": "timesheets",
+      "title": "Lee Okonjo: week 1",
+      "values": {
+        "person": {"$who": "lee"},
+        "week_starting": {"$date": -24},
+        "hours": 34,
+        "billable_hours": 24,
+        "status": "approved"
+      }
+    },
+    {
+      "ref": "ts3tom",
+      "board": "timesheets",
+      "title": "Tom Reyes: week 1",
+      "values": {
+        "person": {"$who": "tom"},
+        "week_starting": {"$date": -24},
+        "hours": 37,
+        "billable_hours": 26,
+        "status": "approved"
+      }
+    },
+    {
+      "ref": "ts3priya",
+      "board": "timesheets",
+      "title": "Priya Raman: week 1",
+      "values": {
+        "person": {"$who": "priya"},
+        "week_starting": {"$date": -24},
+        "hours": 34,
+        "billable_hours": 20,
+        "status": "approved"
+      }
+    },
+    {
+      "ref": "ts3cleo",
+      "board": "timesheets",
+      "title": "Cleo Hart: week 1",
+      "values": {
+        "person": {"$who": "cleo"},
+        "week_starting": {"$date": -24},
+        "hours": 37,
+        "billable_hours": 26,
+        "status": "approved"
+      }
+    },
+    {
+      "ref": "ts3fiona",
+      "board": "timesheets",
+      "title": "Fiona Marsh: week 1",
+      "values": {
+        "person": {"$who": "fiona"},
+        "week_starting": {"$date": -24},
+        "hours": 20,
+        "billable_hours": 18,
+        "status": "approved"
+      }
+    }
+  ],
+  "time": [
+    {"record": "t_interviews", "field": "time", "person": "priya", "day": -36, "hours": 7, "note": "Six interviews"},
+    {"record": "t_interviews", "field": "time", "person": "priya", "day": -33, "hours": 6},
+    {"record": "t_audit", "field": "time", "person": "priya", "day": -25, "hours": 12},
+    {"record": "t_audit", "field": "time", "person": "priya", "day": -22, "hours": 9},
+    {"record": "t_concepts", "field": "time", "person": "tom", "day": -14, "hours": 14},
+    {"record": "t_concepts", "field": "time", "person": "tom", "day": -7, "hours": 18},
+    {
+      "record": "t_concepts",
+      "field": "time",
+      "person": "lee",
+      "day": -3,
+      "hours": 2,
+      "billable": false,
+      "note": "Internal review"
+    },
+    {"record": "t_palette", "field": "time", "person": "tom", "day": -2, "hours": 6},
+    {"record": "t_wireframes", "field": "time", "person": "tom", "day": -20, "hours": 4},
+    {"record": "t_api", "field": "time", "person": "priya", "day": -8, "hours": 3},
+    {"record": "t_api", "field": "time", "person": "priya", "day": -4, "hours": 3.5}
+  ],
+  "recurrence": [
+    {
+      "source": "p_rebrand",
+      "board": "projects",
+      "name": "Weekly update",
+      "rrule": "FREQ=WEEKLY;BYDAY=MO",
+      "start": [1, "09:00"]
+    },
+    {
+      "source": "p_portal",
+      "board": "projects",
+      "name": "Weekly update",
+      "rrule": "FREQ=WEEKLY;BYDAY=MO",
+      "start": [1, "09:00"]
+    }
+  ]
+}

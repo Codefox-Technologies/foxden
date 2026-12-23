@@ -7,27 +7,18 @@ import { Icon } from "@/packages/brand/react/icons";
 import type { CeremonyField } from "./api";
 import styles from "./ceremony.module.css";
 
-/**
- * One absolutely-positioned field box over a PDF page, at
- * `fraction × viewport` coordinates. Own fields are interactive; other
- * signers' inserted values render read-only.
- */
+/** Own fields are interactive; other signers' inserted values are read-only. */
 interface Props {
   field: CeremonyField;
   vp: PageViewport;
   own: boolean;
-  /** Consent + OTP satisfied — own fields accept input. */
   interactive: boolean;
-  /** The guided walk's current target — gets the highlight ring. */
   isNext: boolean;
-  /** Data-URL of this signer's adopted PNG, for rendering inserted signatures. */
   signaturePreview: string | null;
   onActivate(field: CeremonyField): void;
   onClear(field: CeremonyField): void;
   onCommitText(field: CeremonyField, value: string): void;
-  /** Reopen the adoption modal on an already-signed field — draw or type a
-   *  different mark instead of the auto-reused master. Signature/initials
-   *  only; every other field type is edited by clearing and retyping. */
+  /** Draw or type a different mark instead of the reused master. Signature and initials only. */
   onEdit(field: CeremonyField): void;
 }
 
@@ -66,7 +57,7 @@ export default function FieldOverlay({
   const inserted = !!field.insertedAt;
 
   if (!own) {
-    // Only others' INSERTED fields reach the client (lib/ceremony/state).
+    // Only others' inserted fields reach the client (lib/ceremony/state).
     return (
       <div className={styles.fieldOther} style={style} data-field-id={field.id}>
         <span className={styles.fieldLabel}>{displayValue(field)}</span>
@@ -83,9 +74,8 @@ export default function FieldOverlay({
     .filter(Boolean)
     .join(" ");
 
-  // The shell owns the geometry and never clips, so the clear button's
-  // −12px offset (and its 44px invisible tap target) stays hittable; the
-  // inner box carries the field look and clips its own content.
+  // The shell never clips, so the clear button's offset and its 44px tap target stay hittable; the inner box
+  // clips its own content.
   if (field.type === "text" && !field.readOnly) {
     return (
       <div className={styles.fieldShell} style={style} data-field-id={field.id}>
@@ -116,10 +106,8 @@ export default function FieldOverlay({
     );
   }
 
-  // A date field auto-fills with today on the first click — a fast, usually
-  // correct default — but once filled it becomes an ordinary editable date
-  // input rather than a disabled button, so "today" is a starting point the
-  // signer can change, never the only date they're allowed to sign with.
+  // Filled with today on the first click, then an ordinary editable date input: today is a starting point, never
+  // the only date they may sign with.
   if (field.type === "date" && !field.readOnly && inserted) {
     return (
       <div className={styles.fieldShell} style={style} data-field-id={field.id}>
@@ -223,9 +211,8 @@ function TextBox({
 }
 
 /**
- * Dropdown: a native select, so the keyboard, the screen reader and the
- * touch picker are the platform's. A pick commits at once (like a date); the
- * empty choice clears. The server re-checks the value against the options.
+ * A native select, so the keyboard, the screen reader and the touch picker are the platform's. The server
+ * re-checks the value against the options.
  */
 function SelectBox({
   field,
@@ -254,7 +241,6 @@ function SelectBox({
   );
 }
 
-/** Radio group: real radio inputs in a labelled fieldset, arrow keys native. */
 function RadioBox({
   field,
   disabled,
@@ -303,10 +289,8 @@ function DateBox({
       className={styles.fieldInput}
       value={date}
       disabled={disabled}
-      // A date picker's change event IS "I chose one" — unlike free text
-      // there is no partial/mid-edit state worth waiting for a blur to
-      // avoid, and waiting would leave a picked date uncommitted if the
-      // signer moves on by clicking straight into the next field.
+      // Commits on change, not on blur: a picked date would stay uncommitted if the signer clicks straight into the
+      // next field.
       onChange={(e) => {
         setDate(e.target.value);
         if (e.target.value) onCommit(field, e.target.value);

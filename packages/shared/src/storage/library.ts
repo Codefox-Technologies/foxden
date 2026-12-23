@@ -1,14 +1,9 @@
 /**
- * A product's object store, kept in Library. The same surface as the
- * local store (`createObjectStore`), so a product's call sites do not change: only where the bytes live does.
- *
- * - Write-once, as before: a key already in Library (or still in the product's old local directory) is
- *   `ObjectExistsError`.
- * - Reads fall back to the product's old local directory for a key Library does not have, so every file written
- *   before the switch still opens. Each product's `scripts/move-files-to-library.ts` (`move-to-library.ts`) moves
- *   them up and empties the old directory; after it, the fallback is never taken.
- * - A failure to reach Library is an error, never a silent local write: Library is the one record, and a byte
- *   kept anywhere else is a byte nobody backs up.
+ * A product's object store kept in Library, with the local store's surface.
+ * - Write-once: a key already in Library, or still in the old local directory, is `ObjectExistsError`.
+ * - A read falls back to the old local directory for a key Library does not have.
+ * - A failure to reach Library is an error, never a silent local write: a byte kept anywhere else is a byte nobody
+ * backs up.
  */
 
 import { createHash } from "node:crypto";
@@ -33,11 +28,15 @@ export interface LibraryObjectStoreOptions {
 
 /** Thrown for anything Library answered other than the object or its absence. */
 export class LibraryObjectError extends Error {
+  readonly status: number;
+  readonly code: string;
   constructor(
-    readonly status: number,
-    readonly code: string,
+    status: number,
+    code: string,
   ) {
     super(`library object store: ${status} ${code}`);
+    this.status = status;
+    this.code = code;
     this.name = "LibraryObjectError";
   }
 }
@@ -103,8 +102,7 @@ export function createLibraryObjectStore(options: LibraryObjectStoreOptions): Li
 
   async function head(key: string): Promise<number | null> {
     const res = await headResponse(key);
-    // Library states the size in x-object-size, which a Next.js 16.4.5 server still sends; content-length is what
-    // a Library built before that answers with.
+    // Library states the size in x-object-size; an older one answers with content-length.
     return res ? Number(res.headers.get("x-object-size") ?? res.headers.get("content-length") ?? 0) : null;
   }
 
@@ -196,8 +194,8 @@ export function createLibraryObjectStore(options: LibraryObjectStoreOptions): Li
   }
 
   /**
-   * The parts are read twice: once to hash (the hash is signed, and Library checks the bytes against it), once
-   * to send. Neither pass holds more than one chunk in memory.
+   * The parts are read twice: once to hash (the hash is signed), once to send. Neither pass holds more than one
+   * chunk in memory.
    */
   async function assembleObject(partKeys: string[], destKey: string): Promise<number> {
     partKeys.forEach(checkKey);

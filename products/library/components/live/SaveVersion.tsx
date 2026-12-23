@@ -1,9 +1,5 @@
 "use client";
-/**
- * "Save a version" on a live doc (design §6.3, §6.4): a version cut now, with an optional note and an
- * optional name, through the page's provider. A name means one version of the page (0034), so a taken one
- * is said here before anything is saved; rooms and share links offer named versions first.
- */
+/** A name means one version of the page, so a taken one is said here before anything is saved. */
 import { useParams, useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import type { CollabProvider } from "@/lib/collab/client";
@@ -15,14 +11,14 @@ import { Tooltip } from "@/packages/brand/react/Popover";
 import { Dialog, DialogContent, DialogFooter, DialogTitle, DialogTrigger } from "@/packages/brand/react/Dialog";
 import { toast, toastError } from "@/packages/brand/react/Toaster";
 
-export const SAVE_WORDS: Record<Exclude<SaveResult, { ok: true }>["reason"], string> = {
+const SAVE_WORDS: Record<Exclude<SaveResult, { ok: true }>["reason"], string> = {
   unchanged: "Nothing has changed since the last version.",
   clash: "Saving is paused until the clashes on this page are resolved.",
   offline: "Not connected: the version can be saved once the page is back online.",
   failed: "The version could not be saved. Try again.",
 };
 
-export const MAX_NAME = 120;
+const MAX_NAME = 120;
 
 export function SaveVersion({ provider, paused }: { provider: CollabProvider; paused: boolean }) {
   const [open, setOpen] = useState(false);

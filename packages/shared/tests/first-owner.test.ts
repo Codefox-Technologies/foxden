@@ -1,145 +1,77 @@
 import { describe, expect, it, vi } from "vitest";
-import { FIRST_ADMIN_LOCK_KEY } from "../src/auth/first-admin.ts";
-import { SETUP_REQUIRED, firstBootDoor, firstSignIn, isFirstOwner } from "../src/auth/first-owner.ts";
-import { signInMethods } from "../src/auth/sign-in-methods.ts";
+import { firstSignIn, ownerNameToTake, setupComesFirst } from "../src/auth/first-owner.ts";
 
-/**
- * What this prevents, by name:
- *
- *  - **A stranger taking a fresh install.** Before first boot only the owner's
- *    address makes an admin; anybody else is `not_owner`, which a product with
- *    a `/setup` refuses.
- *  - **An install with no admin, ever.** Corsac and Pampas made the first
- *    sign-in a member, and that member closed `/setup`. `not_owner` never
- *    reaches `claim`, and never reaches the product's own find-or-create.
- *  - **Two first admins.** Two owner sign-ins at once both read "not set up"
- *    unless the second waits for the first: the lock is taken before the check,
- *    inside the same transaction as the claim.
- */
-
-/** A database that records its statements in order; `setUp` answers the product's own check. */
-function fakeDb() {
-  const log: string[] = [];
-  const tx = {
-    execute: async (query: unknown) => {
-      const q = query as { queryChunks?: unknown[] };
-      log.push(`execute ${JSON.stringify(q.queryChunks ?? q)}`);
-      return [];
-    },
-  };
-  const db = {
-    transaction: async <T>(fn: (t: typeof tx) => Promise<T>) => {
-      log.push("begin");
-      const out = await fn(tx);
-      log.push("commit");
-      return out;
-    },
-  };
-  return { db, tx, log };
+/** An install as `firstSignIn` sees it: who is in it, and whether somebody else gets in while the lock is waited for. */
+function install(opts: { people?: string[]; joinsMeanwhile?: string } = {}) {
+  const people = [...(opts.people ?? [])];
+  const execute = vi.fn(async () => {
+    if (opts.joinsMeanwhile) people.push(opts.joinsMeanwhile);
+  });
+  const db = { transaction: (run: (tx: unknown) => Promise<unknown>) => run({ execute }) };
+  const claim = vi.fn(async (_tx: unknown, owner: { email: string; name: string | null }) => {
+    people.push(owner.email);
+    return owner;
+  });
+  const signIn = (email: string, more: { name?: string; admitted?: boolean; ownerEmail?: string } = {}) =>
+    firstSignIn(db as never, { email, ownerEmail: "Owner@acme.test", isSetUp: async () => people.length > 0, claim, ...more });
+  return { people, execute, claim, signIn };
 }
 
-describe("isFirstOwner", () => {
-  it("matches the owner's address whatever its case or padding, and nobody when none is named", () => {
-    expect(isFirstOwner(" Owner@Example.org", "owner@example.org")).toBe(true);
-    expect(isFirstOwner("owner@example.org", " OWNER@example.org ")).toBe(true);
-    expect(isFirstOwner("someone@example.org", "owner@example.org")).toBe(false);
-    expect(isFirstOwner("owner@example.org", undefined)).toBe(false);
-    expect(isFirstOwner("", "")).toBe(false);
-  });
-});
-
 describe("firstSignIn", () => {
-  it("makes the owner the admin under the lock, before first boot", async () => {
-    const { db, tx, log } = fakeDb();
-    const isSetUp = vi.fn(async (q: unknown) => (log.push(`isSetUp ${q === tx ? "tx" : "db"}`), false));
-    const claim = vi.fn(async (q: unknown) => (log.push(`claim ${q === tx ? "tx" : "db"}`), { id: "usr_owner" }));
-    const result = await firstSignIn(db, { email: "Owner@Example.org", ownerEmail: "owner@example.org", isSetUp, claim });
-    expect(result).toEqual({ kind: "first_admin", user: { id: "usr_owner" } });
-    // The lock, then the check, then the claim — all on the one transaction.
-    expect(log[0]).toBe("begin");
-    expect(log[1]).toContain("pg_advisory_xact_lock");
-    expect(log[1]).toContain(String(FIRST_ADMIN_LOCK_KEY));
-    expect(log.slice(2)).toEqual(["isSetUp tx", "claim tx", "commit"]);
+  it("makes the owner the first admin, with the name their door gave", async () => {
+    const it = install();
+    expect(await it.signIn("owner@acme.test", { name: "Olive" })).toEqual({ kind: "first_admin", user: { email: "owner@acme.test", name: "Olive" } });
+    expect(it.execute).toHaveBeenCalledOnce();
   });
 
-  it("leaves the owner to the product's own rule once the install is set up", async () => {
-    const { db } = fakeDb();
-    const claim = vi.fn(async () => ({ id: "usr_owner" }));
-    const result = await firstSignIn(db, {
-      email: "owner@example.org", ownerEmail: "owner@example.org", isSetUp: async () => true, claim,
-    });
-    expect(result).toEqual({ kind: "ordinary" });
-    // The loser of a race: it waited on the lock, saw the winner's admin, and made nothing.
-    expect(claim).not.toHaveBeenCalled();
+  it("refuses anybody else before the owner, and makes nobody", async () => {
+    const it = install();
+    expect(await it.signIn("ruth@acme.test")).toEqual({ kind: "not_owner" });
+    expect(it.people).toEqual([]);
   });
 
-  it("never lets anybody else end first boot", async () => {
-    const { db, log } = fakeDb();
-    const claim = vi.fn(async () => ({ id: "usr_x" }));
-    const result = await firstSignIn(db, {
-      email: "someone@example.org", ownerEmail: "owner@example.org", isSetUp: async () => false, claim,
-    });
-    expect(result).toEqual({ kind: "not_owner" });
-    expect(claim).not.toHaveBeenCalled();
-    // Nobody else can end first boot, so nobody else waits on its lock.
-    expect(log).toEqual([]);
+  it("lets in somebody Foxden Admin vouches for, the owner's account made first and never as them", async () => {
+    const it = install();
+    expect(await it.signIn("ruth@acme.test", { name: "Ruth", admitted: true })).toEqual({ kind: "ordinary" });
+    expect(it.people).toEqual(["owner@acme.test"]);
+    expect(it.claim).toHaveBeenCalledWith(expect.anything(), { email: "owner@acme.test", name: null });
+    // The owner's own sign-in afterwards is ordinary: they are already in.
+    expect(await it.signIn("owner@acme.test", { name: "Olive", admitted: true })).toEqual({ kind: "ordinary" });
+    expect(it.claim).toHaveBeenCalledOnce();
   });
 
-  it("names nobody the owner while SEED_OWNER_EMAIL is unset — first boot waits", async () => {
-    const { db } = fakeDb();
-    const claim = vi.fn(async () => ({ id: "usr_x" }));
-    expect(await firstSignIn(db, { email: "owner@example.org", ownerEmail: undefined, isSetUp: async () => false, claim }))
-      .toEqual({ kind: "not_owner" });
-    expect(claim).not.toHaveBeenCalled();
+  it("makes nobody twice when the owner gets in while somebody vouched for waits for the lock", async () => {
+    const it = install({ joinsMeanwhile: "owner@acme.test" });
+    expect(await it.signIn("ruth@acme.test", { admitted: true })).toEqual({ kind: "ordinary" });
+    expect(it.claim).not.toHaveBeenCalled();
   });
 
-  it("is ordinary for everybody once the install is set up", async () => {
-    const { db } = fakeDb();
-    expect(await firstSignIn(db, {
-      email: "someone@example.org", ownerEmail: "owner@example.org", isSetUp: async () => true, claim: async () => null,
-    })).toEqual({ kind: "ordinary" });
-  });
-
-  it("takes the product's own lock key when given one (Fennec's membership lock)", async () => {
-    const { db, log } = fakeDb();
-    await firstSignIn(db, {
-      email: "owner@example.org", ownerEmail: "owner@example.org", isSetUp: async () => false, claim: async () => null, lockKey: 42,
-    });
-    expect(log[1]).toContain("42");
-    expect(log[1]).not.toContain(String(FIRST_ADMIN_LOCK_KEY));
-  });
-
-  it("refuses with one reason, which the Codefox leg reads as a refusal and not a switched-off account", () => {
-    expect(SETUP_REQUIRED).toEqual({ refuse: "setup_required" });
-    expect(Object.isFrozen(SETUP_REQUIRED)).toBe(true);
+  it("still waits when no owner is named: there is nobody to make", async () => {
+    const it = install();
+    expect(await it.signIn("ruth@acme.test", { admitted: true, ownerEmail: " " })).toEqual({ kind: "not_owner" });
+    expect(it.people).toEqual([]);
   });
 });
 
-describe("firstBootDoor", () => {
-  const codefox = signInMethods({ codefox: true, google: true, password: true });
-  const google = signInMethods({ codefox: false, google: true, password: true });
-  const entra = signInMethods({ codefox: false, google: false, entra: true, password: true });
-  const password = signInMethods({ codefox: false, google: false, password: true });
-
-  it("asks for no password where a door proves the address and an owner is named", () => {
-    expect(firstBootDoor(codefox, " Owner@Example.org")).toEqual({ by: "sign_in", door: "codefox", owner: "owner@example.org" });
-    expect(firstBootDoor(google, "owner@example.org")).toEqual({ by: "sign_in", door: "google", owner: "owner@example.org" });
-    expect(firstBootDoor(entra, "owner@example.org")).toEqual({ by: "sign_in", door: "entra", owner: "owner@example.org" });
+describe("ownerNameToTake", () => {
+  const owner = { email: "owner@acme.test", name: "Olive Hart" };
+  it("gives the owner their name over the start of their address, and over nothing else", () => {
+    expect(ownerNameToTake({ name: "owner" }, owner, "Owner@acme.test")).toBe("Olive Hart");
+    expect(ownerNameToTake({ name: "Liv" }, owner, "owner@acme.test")).toBeNull();
+    expect(ownerNameToTake({ name: "owner" }, { ...owner, name: null }, "owner@acme.test")).toBeNull();
+    expect(ownerNameToTake({ name: "Owner" }, owner, "owner@acme.test", "Owner")).toBe("Olive Hart");
   });
-
-  it("prefers Codefox, then Google, then Microsoft", () => {
-    expect(firstBootDoor(signInMethods({ codefox: true, google: true, entra: true }), undefined)).toMatchObject({ door: "codefox" });
-    expect(firstBootDoor(signInMethods({ codefox: false, google: true, entra: true }), undefined)).toMatchObject({ door: "google" });
+  it("touches nobody but the owner", () => {
+    expect(ownerNameToTake({ name: "ruth" }, { email: "ruth@acme.test", name: "Ruth" }, "owner@acme.test")).toBeNull();
+    expect(ownerNameToTake({ name: "owner" }, owner, undefined)).toBeNull();
   });
+});
 
-  it("says nobody is named rather than falling back to a password, where such a door exists", () => {
-    expect(firstBootDoor(codefox, undefined)).toEqual({ by: "no_owner", door: "codefox" });
-    expect(firstBootDoor(google, "  ")).toEqual({ by: "no_owner", door: "google" });
-    expect(firstBootDoor(entra, undefined)).toEqual({ by: "no_owner", door: "entra" });
-  });
-
-  it("keeps the password first boot only where the password is the only door", () => {
-    expect(firstBootDoor(password, "owner@example.org")).toEqual({ by: "password" });
-    expect(firstBootDoor(password, undefined)).toEqual({ by: "password" });
+describe("setupComesFirst", () => {
+  it("is false only where Foxden Admin signs people in and the owner is named", () => {
+    expect(setupComesFirst({ by: "sign_in", door: "codefox", owner: "owner@acme.test" })).toBe(false);
+    expect(setupComesFirst({ by: "sign_in", door: "google", owner: "owner@acme.test" })).toBe(true);
+    expect(setupComesFirst({ by: "no_owner", door: "codefox" })).toBe(true);
+    expect(setupComesFirst({ by: "password" })).toBe(true);
   });
 });

@@ -4,19 +4,7 @@ import { buttonClass } from "@brand/react/controls";
 import { Loading, Skeleton } from "@brand/react/Skeleton";
 import styles from "./quote.module.css";
 
-/**
- * The quotation document, in outline.
- *
- * Nothing above `/quotes` has a `loading.tsx`, so opening a quote from a deal
- * held the deal page frozen for the whole read and then swapped the document in
- * (and a quote is usually opened in a new tab, where "frozen" is a blank one).
- *
- * The same desk, toolbar and sheet as the document, and the document's own
- * markup inside it: the words every quote prints ("Quotation", "Date", "For",
- * the column heads) are printed here too, and a bar sits on each line that is
- * the quote's own, so the letterhead's rule and the table land where they will
- * stay (Corwin). The outline it replaced was 40px short at the rule.
- */
+/** The document's own markup, with the words every quote prints, so nothing moves when it lands. */
 function Line({ width, className }: { width: number | string; className?: string }) {
   return (
     <p className={className}>

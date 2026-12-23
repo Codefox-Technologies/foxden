@@ -1,13 +1,9 @@
 /**
- * A page moved to another space (design §8.1), and its threads: called by the write path's `movedPage`
- * seam (lib/write/seams.ts) for each moved page, in the move's transaction under the page lock, before a
- * move without its history deletes the versions it leaves behind. With its history, nothing changes.
- * Without it, only the latest version goes, and the page's log is rewritten from it (a new epoch):
- *
- * - a thread on a passage drops its positions and is found again in the latest version (anchored there),
- *   or is detached;
- * - a thread on a PDF's page of an earlier version is detached, its version gone with the history;
- * - any version a thread names that does not move is forgotten (null): a link to it would lead nowhere.
+ * A page's threads when it moves to another space, in the move's transaction under the page lock, before a
+ * move without its history deletes the versions it leaves behind. With its history nothing changes.
+ * Without it, a passage's thread is found again in the latest version or detached, one on an earlier
+ * version of a PDF is detached, and any version that does not move is forgotten: a link to it would lead
+ * nowhere.
  */
 import { and, desc, eq, lt } from "drizzle-orm";
 import type { Tx } from "@/lib/db/client";

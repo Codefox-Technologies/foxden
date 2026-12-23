@@ -3,22 +3,13 @@ import { serializedPageCall } from "./pageEvaluate.js";
 import type { ReceiveVideoResult } from "./types.js";
 
 /**
- * Teams' and Zoom's stand-in for Meet's "audio only": stop drawing the
- * participants' video while nothing records it. Neither web client has a
- * receive setting the bot can drive, but laying out and compositing the video
- * tiles is over a third of what video costs: measured (four
- * 360p participants, Chrome 153), 0.68 cores with the tiles drawn and 0.43
- * with every <video> undisplayed, still decoding.
- *
- * Nothing the bot reads for speakers, the roster or the people count is a
- * video frame (teamsSpeaker.ts and zoomSpeaker.ts read the tiles' attributes
- * and names), so only the <video> elements go; their tiles stay. A video Zoom
- * paints into a canvas is not covered.
+ * Teams and Zoom have no receive setting the bot can drive, so stop drawing the participants' video while
+ * nothing records it. Only the <video> elements are hidden: the tiles stay, because the speaker and roster
+ * reads use them. Video that Zoom paints into a canvas is not covered.
  */
-export const HIDDEN_VIDEO_STYLE_ID = "__cfx-hidden-video";
+const HIDDEN_VIDEO_STYLE_ID = "__cfx-hidden-video";
 
-/** Page side: add or remove the style, and say whether anything changed. */
-export function toggleHiddenVideo(arg: { hide: boolean; id: string }): "applied" | "already" {
+function toggleHiddenVideo(arg: { hide: boolean; id: string }): "applied" | "already" {
   const existing = document.getElementById(arg.id);
   if (arg.hide) {
     if (existing) return "already";
@@ -33,7 +24,7 @@ export function toggleHiddenVideo(arg: { hide: boolean; id: string }): "applied"
   return "applied";
 }
 
-/** JoinModule.setReceiveVideo for Teams and Zoom. Never throws. */
+/** Never throws. */
 export async function setVideoTilesHidden(
   page: Page,
   mode: ReceiveVideoResult["mode"],

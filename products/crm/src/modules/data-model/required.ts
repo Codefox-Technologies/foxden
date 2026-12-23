@@ -11,22 +11,19 @@ import { LEAD_LADDER, ruleHolds, rulesFor, type RequiredRule } from "./required-
 
 type RequiredObject = "lead" | "contact" | "company" | "deal";
 
-/** A field a write left blank, with what a form needs to ask for it. */
 export interface MissingField {
   key: string;
   label: string;
   /** The catalogue's type for a built-in field, the field's own type for one of yours. */
   type: string;
   custom: boolean;
-  /** A dropdown of yours: what it offers. */
   options?: CustomOption[];
   /** A relation of yours: the record type it links to. */
   target?: CustomField["target"];
-  /** A money field of yours: the currencies it is held in. */
   currencies?: string[];
 }
 
-/** A write refused for blank required fields: the sentence for people and agents, and the fields for a fill-in popup. */
+/** `message` is for people and agents; `fields` for a fill-in popup. */
 export class RequiredFieldsError extends Error {
   constructor(
     message: string,
@@ -45,18 +42,11 @@ const blank = (value: unknown) =>
 const SAY = { lead: "lead", contact: "contact", company: "company", deal: "opportunity" } as const;
 
 /**
- * The one check behind every required field (Corwin). Called at the end
- * of a person's or an agent's write, in its transaction, once the record holds
- * what the write gave it, so a refusal undoes the whole write.
- *
- * `touched` is what the write set: an edit names its fields, or passes its
- * patch, whose keys with a value (null and "" included) are the ones it set (a field it did
- * not touch is not its business, so an old record missing one can still be
- * edited elsewhere); a create, a stage move and a conversion pass "all", and
- * every rule that holds at the record's stage is asked. A move to a lost
- * stage, nurture or disqualified asks nothing: a record being dropped is never
- * held up for data. The system's own writes (a calendar sync, an enrichment,
- * the website form) do not call this.
+ * Call at the end of a person's or an agent's write, in its transaction, so a refusal undoes the whole
+ * write. `touched` is what the write set (null and "" included), so an old record missing a field can
+ * still be edited elsewhere; a create, a stage move and a conversion pass "all". A move to a lost stage,
+ * nurture or disqualified asks nothing. The system's own writes (a calendar sync, an enrichment, the
+ * website form) must not call this.
  */
 export async function enforceRequired(
   tx: DbOrTx,
@@ -121,7 +111,6 @@ export async function enforceRequired(
   const missing = asked.filter((a) => blank(a.custom ? values._custom?.[a.rule.key] : values[a.rule.key]));
   if (missing.length === 0) return;
 
-  // One sentence per starting point: "Fill in Value and Expected close: they are required from Proposal on."
   const list = new Intl.ListFormat("en-GB", { type: "conjunction" });
   const groups = new Map<string | null, string[]>();
   for (const m of missing) groups.set(m.rule.from, [...(groups.get(m.rule.from) ?? []), m.label]);

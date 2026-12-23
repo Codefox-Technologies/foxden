@@ -1,26 +1,18 @@
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { DECISION_TOPICS, DECISION_TOPIC_LABELS, DOCUMENT_KINDS, DOCUMENT_KIND_LABELS } from "@/modules/client-record/vocabulary";
 import type { TopicOption } from "./content-rules";
 import type { CompanyRecord } from "./match";
 
 /**
- * The importer reaches Fennec only as an MCP client with a key,
- * so it runs from any machine against any instance and does exactly what the
- * key's owner could do by hand: every write is theirs, audited as theirs. It
- * talks to a Fennec server directly (`list_documents`) or through a suite
- * gateway that prefixes each product's tools (`fennec_list_documents`); which
- * one is read off `tools/list`, never configured.
+ * Only through `FennecTools`, one tool call at a time, so the importer does exactly what the caller's
+ * person could do by hand, audited as theirs.
  */
 
-/** One tool call: the tool's own name, its arguments, and the JSON it returns. */
 export interface FennecTools {
-  /** Where the calls go, for the plan and the report. */
   readonly against: string;
   call(name: string, args?: Record<string, unknown>): Promise<unknown>;
 }
 
-/** What a plan may call: reads only. `plan` is wrapped in this, so a dry run cannot write by mistake. */
+/** Reads only. `plan` is wrapped in this, so a dry run cannot write by mistake. */
 export const READ_TOOLS: ReadonlySet<string> = new Set([
   "describe_instance",
   "list_settings",
@@ -34,9 +26,9 @@ export const READ_TOOLS: ReadonlySet<string> = new Set([
   "list_milestones",
 ]);
 
-export class ReadOnlyError extends Error {}
+class ReadOnlyError extends Error {}
 
-/** The same tools, refusing anything that is not a read. */
+/** Refuses anything that is not a read. */
 export function readOnly(tools: FennecTools): FennecTools {
   return {
     against: tools.against,
@@ -47,7 +39,7 @@ export function readOnly(tools: FennecTools): FennecTools {
   };
 }
 
-/** A tool's answer: the JSON in its first text block, or its error in Fennec's own words. */
+/** The JSON in its first text block, or its error in Fennec's own words. */
 function resultOf(name: string, result: { content?: unknown; isError?: unknown }): unknown {
   const blocks = Array.isArray(result.content) ? (result.content as Array<{ type?: string; text?: string }>) : [];
   const text = blocks.find((b) => b.type === "text")?.text ?? "";
@@ -59,53 +51,45 @@ function resultOf(name: string, result: { content?: unknown; isError?: unknown }
   }
 }
 
-/** Five minutes: a 25 MB file goes up as one call. */
+/** A 25 MB file goes up as one call. */
 const CALL_TIMEOUT_MS = 5 * 60 * 1000;
 
-/** Connect to a Fennec MCP endpoint (or a suite gateway in front of one) with a key. */
+/**
+ * The gateway is stateless: a call is one JSON-RPC POST naming the tool `fennec_<tool>`, with no
+ * handshake. One probe call says early when the address is not the gateway or the documents module is off.
+ */
 export async function connectFennec(opts: { url: string; key: string }): Promise<FennecTools & { close(): Promise<void> }> {
-  const client = new Client({ name: "fennec-client-import", version: "1.0.0" });
-  const transport = new StreamableHTTPClientTransport(new URL(opts.url), {
-    requestInit: { headers: { Authorization: `Bearer ${opts.key}` } },
-  });
-  await client.connect(transport);
-  const names = new Set<string>();
-  let cursor: string | undefined;
-  do {
-    const page = await client.listTools(cursor ? { cursor } : undefined);
-    for (const t of page.tools) names.add(t.name);
-    cursor = page.nextCursor;
-  } while (cursor);
-  // A suite gateway names Fennec's tools fennec_<tool>; Fennec itself, bare. The gateway is compact by
-  // default: it lists only its own foxden_* tools (the pre-rename codefox_* spelling of an
-  // older gateway beside it), but answers every fennec_<tool> by name.
-  const prefix = names.has("list_documents")
-    ? ""
-    : names.has("fennec_list_documents") || names.has("foxden_call") || names.has("codefox_call")
-      ? "fennec_"
-      : null;
-  if (prefix === null) {
-    await client.close();
+  let id = 0;
+  const call = async (tool: string, args: Record<string, unknown>): Promise<{ content?: unknown; isError?: unknown }> => {
+    const res = await fetch(opts.url, {
+      method: "POST",
+      headers: { authorization: `Bearer ${opts.key}`, "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method: "tools/call", params: { name: `fennec_${tool}`, arguments: args } }),
+      signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
+    });
+    const body = (await res.json().catch(() => null)) as { result?: { content?: unknown; isError?: unknown }; error?: { message?: string } } | null;
+    if (!res.ok || !body || body.error || !body.result) {
+      throw new Error(`${tool}: ${body?.error?.message ?? `the gateway answered ${res.status}`}`);
+    }
+    return body.result;
+  };
+  try {
+    resultOf("list_documents", await call("list_documents", { limit: 1 }));
+  } catch (e) {
     throw new Error(
-      `${opts.url} has no list_documents tool: it is not a Fennec MCP endpoint, or this instance has its documents module switched off (DISABLED_MODULES).`,
+      `${opts.url} did not answer list_documents (${e instanceof Error ? e.message : String(e)}): it is not the foxden gateway, or this instance has its documents module switched off (Settings, Workspace).`,
     );
   }
   return {
     against: opts.url,
-    call: async (name, args = {}) => {
-      const result = await client.callTool({ name: `${prefix}${name}`, arguments: args }, undefined, { timeout: CALL_TIMEOUT_MS });
-      return resultOf(name, result as { content?: unknown; isError?: unknown });
-    },
-    close: () => client.close(),
+    call: async (name, args = {}) => resultOf(name, await call(name, args)),
+    close: async () => {},
   };
 }
 
 /**
- * A plan made with no instance at all, against a list of companies in a file
- * (an export, or a list typed for a first look). The file is either the rows
- * `list_companies` returns, or `{ companies: [{ id?, name, website?, aliases?,
- * deals?: [{ id, title }] }], brands?: [names] }`. Only reads are answered;
- * nothing is pretended to be on the record.
+ * Either the rows `list_companies` returns, or `{ companies: [{ id?, name, website?, aliases?, deals?: [{
+ * id, title }] }], brands?: [names] }`. Only reads are answered; nothing is pretended to be on the record.
  */
 interface CompanyListFile {
   companies: Array<CompanyRecord & { deals?: Array<{ id: string; title: string }> }>;
@@ -131,7 +115,6 @@ export function parseCompanyList(json: unknown): CompanyListFile {
   return { companies, brands };
 }
 
-/** Read tools answered from a company list file, for a plan made offline. */
 export function offlineFennec(list: CompanyListFile, label: string): FennecTools {
   return {
     against: `the company list in ${label} (offline: no instance was contacted)`,
@@ -175,9 +158,9 @@ export function offlineFennec(list: CompanyListFile, label: string): FennecTools
 
 export interface InstanceView {
   documentKinds: string[];
-  /** The topics a decision can take here, with the labels people read (a ruling's free-text topic is matched to either). */
+  /** With the labels people read: a ruling's free-text topic is matched to either. */
   decisionTopics: TopicOption[];
-  /** The instance's currency codes, for an amount in a decision's words. */
+  /** For an amount in a decision's words. */
   currencies: string[];
   companies: CompanyRecord[];
   brands: string[];
@@ -187,7 +170,6 @@ export interface InstanceView {
 const listOf = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : typeof v === "string" ? v.split(",").map((s) => s.trim()).filter(Boolean) : [];
 
-/** Every row of a list tool that pages with limit and offset. */
 export async function allRows(tools: FennecTools, name: string, args: Record<string, unknown>, limit = 200): Promise<Array<Record<string, unknown>>> {
   const out: Array<Record<string, unknown>> = [];
   for (let offset = 0; ; offset += limit) {
@@ -199,7 +181,6 @@ export async function allRows(tools: FennecTools, name: string, args: Record<str
   }
 }
 
-/** One option list's active options in order, from list_picklists (key, label); empty when it gives none. */
 async function activeOptions(tools: FennecTools, list: "document_kind" | "decision_topic"): Promise<Array<{ key: string; label: string | null }>> {
   const lists = await tools.call("list_picklists", { list }).catch(() => []);
   const options = (Array.isArray(lists) ? lists : []).find((l) => (l as { list?: unknown })?.list === list)?.options;
@@ -209,13 +190,12 @@ async function activeOptions(tools: FennecTools, list: "document_kind" | "decisi
     .filter((o) => o.key);
 }
 
-/** The instance as a plan sees it: its lists, its companies with their aliases and domains, its brands, its open deals. */
 export async function readInstance(tools: FennecTools): Promise<InstanceView> {
-  // The two option lists, as the instance orders and names them; without them (an instance that cannot say), as Fennec ships them.
+  // As the instance orders and names them; without them, as Fennec ships them.
   const kinds = await activeOptions(tools, "document_kind");
   const topics = await activeOptions(tools, "decision_topic");
   const decisionTopics = topics.length > 0 ? topics : DECISION_TOPICS.map((key) => ({ key, label: DECISION_TOPIC_LABELS.get(key) ?? null }));
-  // The instance's currencies, for an amount in a decision's words (Corwin); none where it cannot say (offline).
+  // None where the instance cannot say (offline).
   const settings = await tools.call("list_settings", {}).catch(() => []);
   const currencies = listOf((Array.isArray(settings) ? settings : []).find((s) => (s as { key?: unknown })?.key === "currencies")?.value);
 
@@ -225,7 +205,7 @@ export async function readInstance(tools: FennecTools): Promise<InstanceView> {
     return { id: String(c.id), name: String(c.name ?? ""), website: typeof c.website === "string" ? c.website : null, aliases };
   });
 
-  // Admin only: a member's key plans without knowing the house's own names, and says so in nothing worse than an unmatched file.
+  // Admin only: a member's key plans without the house's own names, and gets at worst an unmatched file.
   const brands = await tools
     .call("list_brands", {})
     .then((rows) => (Array.isArray(rows) ? rows.map((b) => String((b as { name?: unknown; companyName?: unknown }).companyName ?? (b as { name?: unknown }).name ?? "")).filter(Boolean) : []))
@@ -248,21 +228,13 @@ export async function readInstance(tools: FennecTools): Promise<InstanceView> {
   };
 }
 
-/** One company's documents: what the record holds, by the checksum of every version and by where it came from. */
+/** By the checksum of every version and by where it came from. */
 export interface RecordDocs {
-  /** Every version of every document, not only the latest: a chain of versions imported once is found whole on a re-run. */
+  /** Every version, not only the latest, so a chain imported once is found whole on a re-run. */
   bySha: Map<string, { id: string; title: string; version: number }>;
   bySource: Map<string, { id: string; title: string; version: number; sha256: string | null }>;
 }
 
-/**
- * What the record already holds for a company. `list_documents` gives each
- * document's latest version; the earlier versions' checksums are read with
- * `get_document` and a one-character window, so a document
- * whose versions were imported from `deck.pdf`, `deck-v2.pdf` and
- * `deck-final.pdf` is recognised in all three on the next run. A version this
- * key may not read (a confidential document) is simply not counted.
- */
 export async function recordDocs(tools: FennecTools, companyId: string): Promise<RecordDocs> {
   const bySha = new Map<string, { id: string; title: string; version: number }>();
   const bySource = new Map<string, { id: string; title: string; version: number; sha256: string | null }>();
@@ -281,7 +253,7 @@ export async function recordDocs(tools: FennecTools, companyId: string): Promise
   return { bySha, bySource };
 }
 
-/** Whether a deal already has a live `nda_signed` milestone, and when. */
+/** Null when it has no live `nda_signed` milestone. */
 export async function ndaSignedOn(tools: FennecTools, dealId: string): Promise<string | null> {
   const page = await tools.call("list_milestones", { dealId });
   const rows = (Array.isArray(page) ? page : ((page as { rows?: unknown[] })?.rows ?? [])) as Array<Record<string, unknown>>;

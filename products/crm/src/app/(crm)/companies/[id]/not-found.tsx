@@ -1,13 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { RecordNotFound } from "@/components/route-states";
 
-/**
- * Company ids die in the duplicate merge, which is a routine operation here:
- * `merge_companies` keeps one record and removes the other, so every link to
- * the loser breaks at once, including the ones in exports people are reading
- * that week. The app-wide 404 did not mention the merge, so the reader had no
- * reason to go looking for the survivor. Worded like the lead's.
- */
+/** A merge removes one company of a pair, so links to it break; this says to look for the survivor. */
 export default async function CompanyNotFound() {
   const t = await getTranslations("companies.notFound");
   return (

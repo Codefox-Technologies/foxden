@@ -20,23 +20,15 @@ import visits from "../visits.module.css";
 import styles from "./custom.module.css";
 
 /**
- * A custom room (the owner's ruling): the page its author designed is
- * the room. It fills the window from the first pixel, in its sandboxed frame, and places the room's working parts
- * itself. This is the page's half of that:
- *
- * - **An item is opened here, from the server's own list.** The frame names an item; `resolveItem` looks the name up
- *   among the items this reader was listed (`room.items`), and the address gone to is the one the server built for
- *   it (`hrefs`), a shut item's leading to its step as the standard list's does. A name that is no item of this
- *   room goes to no address: the room's own list opens in its drawer, so a press is never dead.
- * - **A question is sent here, after the reader says yes.** The frame hands over words; the reader is shown them
- *   and presses Send, and only then do they go, by the call the room's own form makes (`/r/<t>/api/ask`, the
- *   visitor's own cookie, the server's limits). The words sent are the words shown (`questionWords`), and a yes
- *   that comes before the dialog could have been read is not taken (`CONFIRM_MIN_MS`). A preview sends nothing.
- * - **Nobody is stranded.** `needs` is what the stored page leaves out (an item no list or link of its reaches, the
- *   question box), decided on the server from the page's own source. For that, and whenever the page's scripts
- *   are not running, one small button opens the room's own drawer: the list and the question form, in the
- *   room's colour. A page that places everything gets no button.
- * - **What stays Library's** is one thin strip under the page, on the colour the page itself stands on.
+ * A custom room: its author's page fills the window in its sandboxed frame, and this is the page's half.
+ * - The frame names an item, and `resolveItem` looks the name up among the items this reader was listed;
+ * the address gone to is the one the server built (`hrefs`), a shut item's leading to its step. A name
+ * that is no item here opens the room's own list.
+ * - A question goes only after the reader presses Send on the very words shown (`questionWords`), and a
+ * yes that comes before the dialog could have been read is not taken (`CONFIRM_MIN_MS`). A preview sends
+ * nothing.
+ * - `needs` is what the page leaves out (an item it does not reach, the question box). For that, and
+ * whenever its scripts are not running, one small button opens the room's own list and form.
  */
 export interface CustomRoomProps {
   token: string;
@@ -46,11 +38,9 @@ export interface CustomRoomProps {
   report: (token: string) => Promise<void>;
   reader: Record<string, string>;
   room: RoomElements;
-  /** The list as the standard front page would draw it for this reader, for the drawer. */
   sections: FrontSectionData[];
   /** Each item's address, by its key: built on the server, the only addresses this page goes to. */
   hrefs: Record<string, string>;
-  /** The reader's own reading marks, by item id. */
   marks: Record<string, string>;
   needs: { items: boolean; ask: boolean };
   ask: { asked: string | null; contact: string | null; to: string | null; mail: boolean; questions: MyQuestion[] };
@@ -61,7 +51,6 @@ export interface CustomRoomProps {
 }
 
 export function CustomRoom(props: CustomRoomProps) {
-  // The question's confirmation is drawn inside the room, so it wears the room's colour.
   return (
     <div className={styles.wears}>
       <ConfirmProvider>
@@ -76,7 +65,6 @@ function Room({ token, home, guard, mint, report, reader, room, sections, hrefs,
   const confirm = useConfirm();
   const [ground, setGround] = useState<string | null>(null);
   const [frame, setFrame] = useState<"loading" | "running" | "off">("loading");
-  // Sent back from the form with no script (`?asked=`), the drawer is where its answer shows.
   const [open, setOpen] = useState(ask.asked !== null);
   const base = roomPath(token);
   const total = room.items.length;

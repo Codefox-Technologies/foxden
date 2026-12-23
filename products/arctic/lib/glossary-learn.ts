@@ -2,26 +2,19 @@ import {
   GLOSSARY_NOTE_MAX,
   GLOSSARY_TERM_MAX,
   GLOSSARY_VARIANTS_MAX,
+  validateGlossary,
   type GlossaryEntry,
 } from "./glossary";
 
 /**
- * How the glossary learns from meetings, as pure functions: counting where a
- * term was said, reading what the model proposed, and folding each proposal
- * into the glossary or the suggestion queue without ever writing a term on its
- * own. No DB and no network, so all of it is tested directly
- * (lib/glossary-learn.test.ts); lib/glossary-scan.ts is the job that runs it.
- *
- * The one rule that shapes the rest: a proposal that touches a name the org
- * already has (the term, or one of its "sounds like" forms) is about that
- * entry, and becomes a suggestion to add the forms it lacks. Spellings are
- * merged into one entry; they never become a second entry.
+ * A proposal that touches a name the org already has is about that entry: it suggests the forms it lacks, and
+ * never makes a second entry. Nothing here writes a term by itself.
  */
 
 export const SUGGESTION_CATEGORIES = ["person", "company", "product", "acronym", "jargon", "other"] as const;
 export type SuggestionCategory = (typeof SUGGESTION_CATEGORIES)[number];
 
-export type SuggestionKind = "new" | "variants";
+type SuggestionKind = "new" | "variants";
 export type SuggestionStatus = "pending" | "accepted" | "dismissed";
 
 export interface GlossarySuggestion {
@@ -37,7 +30,7 @@ export interface GlossarySuggestion {
   updatedAt: string;
 }
 
-/** What the model returns for one term, before anything trusts it. */
+/** As the model returned it, before anything trusts it. */
 export interface Proposal {
   term: string;
   soundsLike: string[];
@@ -45,17 +38,15 @@ export interface Proposal {
   category: SuggestionCategory | null;
 }
 
-/** At most this many pending suggestions per org; a full queue takes no new terms. */
-export const SUGGESTIONS_PENDING_MAX = 100;
-/** At most this many proposals read from one meeting. */
-export const PROPOSALS_PER_MEETING_MAX = 15;
-/** Below this many transcript characters, a meeting is too short to learn from. */
+/** Per org; a full queue takes no new terms. */
+const SUGGESTIONS_PENDING_MAX = 100;
+const PROPOSALS_PER_MEETING_MAX = 15;
+/** Characters. */
 export const LEARN_MIN_TRANSCRIPT_CHARS = 400;
-/** A model note is a one-line gloss, shorter than an admin's note may be. */
-export const SUGGESTION_NOTE_MAX = Math.min(120, GLOSSARY_NOTE_MAX);
+/** Shorter than an admin's note may be. */
+const SUGGESTION_NOTE_MAX = Math.min(120, GLOSSARY_NOTE_MAX);
 
-/** One line, no control characters, collapsed spaces (the same rule as lib/glossary.ts). */
-export function cleanLine(s: string): string {
+function cleanLine(s: string): string {
   // eslint-disable-next-line no-control-regex
   return s.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
 }
@@ -66,7 +57,7 @@ function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** Every form of one name, longest first, as a whole-word, any-case pattern. */
+/** Longest first, whole words, any case. */
 function namesPattern(names: string[]): RegExp | null {
   const unique = [...new Set(names.map(cleanLine).filter(Boolean))].sort((a, b) => b.length - a.length);
   if (!unique.length) return null;
@@ -74,14 +65,14 @@ function namesPattern(names: string[]): RegExp | null {
   return new RegExp(`(?<![\\p{L}\\p{N}_])(?:${alt})(?![\\p{L}\\p{N}_])`, "giu");
 }
 
-/** How often any of `names` is said in `text`, whole words, any case. */
-export function countHits(text: string, names: string[]): number {
+/** Whole words, any case. */
+function countHits(text: string, names: string[]): number {
   const re = namesPattern(names);
   if (!re || !text) return 0;
   return text.match(re)?.length ?? 0;
 }
 
-/** Hits per term key (lower(term)) for every entry said at least once in `text`. */
+/** Keyed by lower(term). */
 export function countSightings(
   text: string,
   entries: ReadonlyArray<{ term: string; soundsLike: string[] }>,
@@ -134,9 +125,8 @@ export const PROPOSALS_SYSTEM_PROMPT =
   `${PROPOSALS_PER_MEETING_MAX} terms, the most useful first; an empty list is a fine answer.`;
 
 /**
- * The model's reply as proposals, each cleaned and capped. Anything malformed
- * is dropped, never repaired into a guess; the caller still checks each one
- * against the transcript (`foldProposals`).
+ * Anything malformed is dropped, never repaired into a guess; `foldProposals` still checks each against the
+ * transcript.
  */
 export function parseProposals(reply: string): Proposal[] {
   let raw: unknown;
@@ -145,7 +135,7 @@ export function parseProposals(reply: string): Proposal[] {
   } catch {
     return [];
   }
-  // Same tolerance as the summary: a model may nest the payload under the schema's name.
+  // A model may nest the payload under the schema's name.
   const obj = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   const inner =
     obj.glossary_terms && typeof obj.glossary_terms === "object"
@@ -183,42 +173,31 @@ function dedupe(names: string[]): string[] {
   });
 }
 
-/** One change to the suggestion queue, for the store to apply. */
 export type SuggestionChange =
-  /** A new pending suggestion. */
   | { op: "create"; suggestion: Omit<GlossarySuggestion, "id" | "status" | "createdAt" | "updatedAt">; hits: number }
-  /** More forms (and a note where it had none) on a pending suggestion. */
+  /** A note only where it had none. */
   | { op: "extend"; id: string; soundsLike: string[]; note: string | null; hits: number };
 
 export interface FoldInput {
   transcript: string;
   proposals: Proposal[];
   entries: GlossaryEntry[];
-  /** Every suggestion the org has, decided ones included. */
+  /** Decided ones included. */
   suggestions: GlossarySuggestion[];
 }
 
 const namesOf = (x: { term: string; soundsLike: string[] }) => [x.term, ...x.soundsLike];
 
 /**
- * Turn the model's proposals into queue changes. For each proposal, its names
- * are the term and its forms, and only the names the transcript really
- * contains are kept: a term the meeting never said is the model inventing
- * (or a participant steering it), and is dropped.
- *
- * Then, in order:
- * 1. A name the glossary already has: the proposal is about that entry. Its
- *    other names, less any that belong to another entry, become a `variants`
- *    suggestion for it (or extend the pending one). The entry's spelling stays.
- * 2. A name a decided suggestion has: someone already chose; nothing happens.
- * 3. A name a pending suggestion has: its new forms extend that suggestion.
- * 4. Otherwise a new suggestion, while the queue has room.
+ * Only names the transcript really contains are kept: anything else is the model inventing, or a participant
+ * steering it. Then, in order: a name the glossary has becomes a `variants` suggestion for that entry; one
+ * already decided is left alone; one still pending is extended; the rest are new, while the queue has room.
  */
 export function foldProposals({ transcript, proposals, entries, suggestions }: FoldInput): SuggestionChange[] {
   const entryOf = new Map<string, GlossaryEntry>();
   for (const e of entries) for (const n of namesOf(e)) entryOf.set(key(n), e);
 
-  // Working copy, so two proposals in one meeting fold into each other.
+  // A working copy, so two proposals in one meeting fold into each other.
   const queue = suggestions.map((s) => ({ ...s, soundsLike: [...s.soundsLike] }));
   const changes: SuggestionChange[] = [];
   const created: Array<{ term: string; soundsLike: string[]; idx: number }> = [];
@@ -232,7 +211,6 @@ export function foldProposals({ transcript, proposals, entries, suggestions }: F
     if (!said.length) continue;
     const hits = countHits(transcript, said);
 
-    // 1. About an existing entry.
     const owner = said.map((n) => entryOf.get(key(n))).find(Boolean);
     if (owner) {
       const fresh = dedupe(said.filter((n) => !entryOf.has(key(n))));
@@ -263,7 +241,6 @@ export function foldProposals({ transcript, proposals, entries, suggestions }: F
       continue;
     }
 
-    // 2 and 3. Already in the queue.
     const known = suggestionWith(said);
     if (known) {
       if (known.status !== "pending") continue;
@@ -283,8 +260,7 @@ export function foldProposals({ transcript, proposals, entries, suggestions }: F
       continue;
     }
 
-    // 4. New. The model's spelling is the term even when the meeting only said
-    // a misheard form of it: that is the point of the suggestion.
+    // 4. New. The model's spelling is the term even when the meeting only said a misheard form.
     if (pending >= SUGGESTIONS_PENDING_MAX) continue;
     const soundsLike = capVariants(said.filter((n) => key(n) !== key(p.term)));
     created.push({ term: p.term, soundsLike, idx: changes.length });
@@ -309,10 +285,8 @@ export interface AcceptEdits {
 }
 
 /**
- * The glossary after accepting `s`, before validation (`validateGlossary`
- * decides, so an accepted suggestion meets every rule a typed term does).
- * A `variants` suggestion whose entry was removed since is accepted as a new
- * term. `edits` are what the admin changed in the review dialog.
+ * Not validated yet: `validateGlossary` decides, as for a typed term. A `variants` suggestion whose entry is
+ * gone becomes a new term. `edits` are what the admin changed.
  */
 export function glossaryWithSuggestion(
   entries: GlossaryEntry[],
@@ -331,23 +305,27 @@ export function glossaryWithSuggestion(
 }
 
 /**
- * Fold one entry into another: `from`'s term and forms become forms of
- * `into`, and `from` leaves the list. How two spellings of one name, typed in
- * as two terms, become one.
+ * Many suggestions into the glossary, in order. Without `forms` a term comes in by its spelling alone, and a suggestion
+ * that is only more forms is left. With them, a form another term already has is dropped. One the glossary would refuse
+ * is left out rather than failing the rest.
  */
-export function mergeEntries(entries: GlossaryEntry[], from: string, into: string): GlossaryEntry[] | null {
-  const a = entries.find((e) => key(e.term) === key(from));
-  const b = entries.find((e) => key(e.term) === key(into));
-  if (!a || !b || a === b) return null;
-  return entries
-    .filter((e) => e !== a)
-    .map((e) =>
-      e === b
-        ? {
-            ...b,
-            soundsLike: dedupe([...b.soundsLike, a.term, ...a.soundsLike].filter((v) => key(v) !== key(b.term))),
-            note: b.note ?? a.note,
-          }
-        : e,
-    );
+export function glossaryWithAll(
+  entries: GlossaryEntry[],
+  suggestions: GlossarySuggestion[],
+  forms: boolean,
+): { entries: GlossaryEntry[]; added: GlossarySuggestion[] } {
+  const added: GlossarySuggestion[] = [];
+  const proposed = new Set(suggestions.map((s) => key(s.term)));
+  let out = entries;
+  for (const s of suggestions) {
+    if (!forms && s.kind === "variants") continue;
+    const taken = new Set([...proposed, ...out.flatMap(namesOf).map(key)]);
+    const soundsLike = forms ? s.soundsLike.filter((v) => !taken.has(key(v))) : [];
+    const room = GLOSSARY_VARIANTS_MAX - (out.find((e) => key(e.term) === key(s.term))?.soundsLike.length ?? 0);
+    const next = validateGlossary(glossaryWithSuggestion(out, s, { soundsLike: soundsLike.slice(0, Math.max(0, room)) }));
+    if (!next.ok) continue;
+    out = next.value;
+    added.push(s);
+  }
+  return { entries: out, added };
 }

@@ -9,12 +9,7 @@ type Ctx = { params: Promise<{ id: string; rid: string }> };
 /** One body for every miss — unknown rid and another form's rid are the same missing. */
 const RESPONSE_NOT_FOUND = "There is no response with that id";
 
-/**
- * GET /api/v1/forms/{id}/responses/{rid} — the `getResponseDetail` shape MINUS
- * the definition (GET /forms/{id} carries that): answers labelled from the
- * pinned version, signed expiring file URLs, revisions, recipient. Never
- * resume/rights/session tokens or storage keys.
- */
+/** Never resume, rights or session tokens, or storage keys. */
 export async function GET(req: Request, ctx: Ctx): Promise<Response> {
   const gate = await apiGate(req, "read");
   if (gate instanceof Response) return gate;
@@ -43,14 +38,7 @@ export async function GET(req: Request, ctx: Ctx): Promise<Response> {
   );
 }
 
-/**
- * DELETE /api/v1/forms/{id}/responses/{rid} — operator tombstone on the
- * `api_destructive` bucket (shared with unpublish, ruling 5), audited under
- * the apiKey actor. Delegates to `deleteResponseAsOperator` as-is: drafts are
- * deletable by id (parity with `getResponseDetail`), and a response the form
- * doesn't own is *missing*, never forbidden. Idempotent second call answers
- * `alreadyDeleted: true`.
- */
+/** A response the form does not own is missing, never forbidden. */
 export async function DELETE(req: Request, ctx: Ctx): Promise<Response> {
   const gate = await apiGate(req, "readwrite", { bucket: "api_destructive" });
   if (gate instanceof Response) return gate;

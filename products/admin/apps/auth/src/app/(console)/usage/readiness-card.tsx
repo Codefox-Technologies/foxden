@@ -8,7 +8,6 @@ const STATUS = {
   attention: { tone: "warn", label: "Attention" },
 } as const;
 
-/** The products that use AI, split by whether each would work right now. */
 export function readinessSummary(rows: SuiteReadinessRow[]) {
   const used = rows.filter((row) => row.status !== "unused");
   return {
@@ -26,11 +25,7 @@ interface Problem {
   rows: SuiteReadinessRow[];
 }
 
-/**
- * Products with the same status and the same fix share one row, so six products with no Anthropic key read as one
- * line that names them. `assessReadiness` orders blocking problems ahead of warnings, so the first check is the one
- * to show; the rest are a count on a row of one product.
- */
+/** `assessReadiness` orders blocking problems ahead of warnings, so the first check is the one to show. */
 function groupProblems(rows: SuiteReadinessRow[]): Problem[] {
   const groups = new Map<string, Problem>();
   for (const row of rows) {
@@ -46,11 +41,6 @@ function groupProblems(rows: SuiteReadinessRow[]): Problem[] {
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/**
- * Whether each product's AI would work right now: AI is on for it, it is within its limits, and there is a key for
- * every provider its models come from. Spend says what happened; this says what is about to fail, and the one thing
- * to change. Closed while every product is ready, open when one is not.
- */
 export function Readiness({ rows }: { rows: SuiteReadinessRow[] }) {
   const { used, ready, blocked, attention, unused } = readinessSummary(rows);
   if (used.length === 0) return null;
@@ -81,7 +71,6 @@ export function Readiness({ rows }: { rows: SuiteReadinessRow[] }) {
                     {group.map((row, index) => (
                       <span key={row.app}>
                         {index > 0 && ", "}
-                        {/* Every fix names a section of the product's own page, so the name leads there. */}
                         <Link className="admin-text-link" href={`/usage/${row.app}`}>
                           {appDisplayName(row.app)}
                         </Link>
@@ -106,7 +95,18 @@ export function Readiness({ rows }: { rows: SuiteReadinessRow[] }) {
             })}
           </ul>
         )}
-        {ready.length > 0 && <p className="fx-hint">Ready: {ready.map((row) => appDisplayName(row.app)).join(", ")}.</p>}
+        {ready.length > 0 && (
+          <p className="fx-hint">
+            Ready:{" "}
+            {ready.map((row, index) => (
+              <span key={row.app}>
+                {index > 0 && ", "}
+                <Link className="admin-text-link" href={`/usage/${row.app}`}>{appDisplayName(row.app)}</Link>
+              </span>
+            ))}
+            . Open one to change its limits and models.
+          </p>
+        )}
         {unused.length > 0 && (
           <p className="fx-hint">Does not use AI: {unused.map((row) => appDisplayName(row.app)).join(", ")}.</p>
         )}

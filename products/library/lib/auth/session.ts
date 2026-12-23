@@ -6,10 +6,8 @@ import { sessions, users } from "@/lib/db/schema";
 export type User = typeof users.$inferSelect;
 
 /**
- * Sessions on `sessions` (0001): the statements are `@codefox/shared/auth/db-session-store` (token
- * shape, digest and the 30-day rolling policy are `db-session`); the tables and the live predicate are
- * Library's. The single cookie-to-user seam, so a deactivated account (and an agent, which never signs
- * in) resolves to nothing in every browser it is open in, not only at its next sign-in.
+ * The single cookie-to-user seam, so a deactivated account or an agent resolves to nothing in every
+ * browser it is open in, not only at its next sign-in.
  */
 const store = createDbSessionStore({ sessions, users, live: [isNull(users.deactivatedAt), eq(users.kind, "person")] });
 

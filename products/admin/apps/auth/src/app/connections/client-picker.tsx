@@ -5,14 +5,8 @@ import { celebrate } from "@brand/react/fox-celebrate";
 import { useState } from "react";
 import { ClientMark, clientBrand, type ClientId } from "@/components/client-marks";
 
-/**
- * The client picker: one button per assistant, its real mark inside, and one
- * action. A client with an install link opens it; every other copies the exact
- * line to paste there. No row, no second copy of a command, no note: the
- * button is the step. Every string a button acts on arrives as a prop, built
- * on the server from `@codefox/shared/mcp/connect.ts`.
- */
-export interface ClientPickerProps {
+/** Every string a button acts on is built on the server from `@codefox/shared/mcp/connect.ts`. */
+interface ClientPickerProps {
   address: string;
   claudeUrl: string;
   cursorLink: string;
@@ -23,7 +17,6 @@ export interface ClientPickerProps {
   deepSeekSnippet: string;
 }
 
-/** What to do next, said once a client's line is on the clipboard or its link has opened. */
 const NEXT: Record<ClientId, string> = {
   claude: "Address copied. Under Add, choose Add custom connector and paste it.",
   cursor: "Approve the install in Cursor, then sign in.",
@@ -37,7 +30,6 @@ const NEXT: Record<ClientId, string> = {
   antigravity: "Address copied. In the agent panel, open MCP Servers, Manage MCP Servers, and add it as a remote server.",
 };
 
-/** Grid width in twelfths, and whether the button is a featured one (the most used). */
 type Shape = { "data-span": 4 | 6 | 12; "data-main"?: "" };
 const main = (span: 4 | 6 | 12): Shape => ({ "data-span": span, "data-main": "" });
 const plain = (span: 4 | 6 | 12): Shape => ({ "data-span": span });

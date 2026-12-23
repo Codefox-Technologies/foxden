@@ -49,6 +49,8 @@ company's server may not send email: ask whoever sent you the form.
 If the form cannot send email, it shows the link on screen instead: keep it. A saved form is kept for 30 days after
 your last change. Disposable email addresses cannot receive resume links.
 
+Files and signatures are kept for three days without a change, not 30. After that the form asks you to add them again.
+
 ## Add a file or a signature
 
 - For a file question, select **Add file**. Each file can be up to 10 MB unless the form says otherwise. Wait for

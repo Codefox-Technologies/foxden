@@ -4,46 +4,24 @@ import { createSecretbox, legacyPacked, type Secretbox } from "@codefox/shared/c
 import { atRestRoots } from "./crypto-core";
 
 /**
- * Transcript text at rest (`transcript_segments.text`).
- *
- * KEYS. No new secret: both keys are purpose-derived (packages/shared
- * `createPurposeKeys`, HMAC-SHA256 of `codefox-arctic:<purpose>:v1`) from the
- * same at-rest root the calendar tokens use, `CALENDAR_TOKEN_KEY || AUTH_SECRET`
- * (lib/crypto-core.ts `atRestRoots`). `CALENDAR_TOKEN_KEY_PREVIOUS` is the
- * rotation half, exactly as for calendar tokens; the sweep (lib/db.ts
- * `sealTranscriptBatch`) re-seals every row under the new root, after which the
- * previous value can go. Lose the root and the text is gone.
- *
- * ROWS. Each row carries `key_id`, a short fingerprint of the key that sealed
- * it — never guessed from the text, so a line that happens to look like base64
- * is never mistaken for ciphertext:
- *   - NULL     written before this existed; plaintext, not in the search index
- *   - 'plain'  written with no root configured (dev); plaintext, indexed
- *   - <kid>    AES-256-GCM, the shared secretbox's `v1:<iv>:<tag>:<ciphertext>`, AAD =
- *              meeting id + segment id so a sealed line cannot be moved to another row.
- *              Rows sealed before the secretbox are base64url(iv | tag | ciphertext) and are
- *              still read; the sweep leaves a row already under the target key alone.
- * Reads accept all of them, so a database mid-sweep reads normally.
- *
- * SEARCH. There is no plaintext index. In its place `transcript_segments.bi_terms`
- * holds, per segment, the sorted, de-duplicated set of keyed hashes of its
- * words (HMAC, truncated to 64 bits), as a text[] under a GIN index, with no
- * positions. A copy of the database shows which segments share a word, not what
- * the word is, nor the order of words. Matching is whole-word AND (array
- * containment); a token like "don't" is two words, `don` and `t`, with no
- * adjacency between them.
- *
- * Pure (no server-only import) so it is unit-testable; only lib/db.ts calls it.
+ * Keys derive from the at-rest root (`CALENDAR_TOKEN_KEY || AUTH_SECRET`, with `CALENDAR_TOKEN_KEY_PREVIOUS`
+ * in a rotation). Lose the root and the text is gone.
+ * `key_id` says how a row is stored, never guessed from the text: NULL is plaintext from before encryption,
+ * not in the index; 'plain' was written with no root, readable and indexed; otherwise AES-256-GCM, bound to
+ * the meeting and segment id so a line cannot be moved to another row. Rows from before the `v1:` form are
+ * still read.
+ * There is never a plaintext index: `bi_terms` holds sorted keyed hashes of a segment's words, with no
+ * positions. Search matches whole words, all of them required.
  */
 
 const SERVICE_PREFIX = "codefox-arctic";
 const KEY_VERSION = 1;
 type Purpose = "transcript" | "transcript-index";
 
-/** Written on rows stored without any root configured. */
+/** Stored with no root configured. */
 export const PLAIN_KEY_ID = "plain";
 
-/** A sealed row whose key is not in the ring, or whose ciphertext fails authentication. */
+/** Its key is not in the ring, or it fails authentication. */
 export class TranscriptKeyError extends Error {
   constructor(message: string) {
     super(message);
@@ -73,7 +51,7 @@ function ringKey(root: string): RingKey {
   };
 }
 
-// Derivation is two HMACs; memoised by root so a 500-row batch does not redo it.
+// Memoised so a 500-row batch does not derive it each time.
 const cache = new Map<string, RingKey>();
 function cachedRingKey(root: string): RingKey {
   let k = cache.get(root);
@@ -84,7 +62,7 @@ function cachedRingKey(root: string): RingKey {
   return k;
 }
 
-/** Current key first, then the previous one during a rotation. Empty with no root. */
+/** Current key first. Empty with no root. */
 function ring(env: NodeJS.ProcessEnv = process.env): RingKey[] {
   const { current, previous } = atRestRoots(env);
   const out: RingKey[] = [];
@@ -93,7 +71,6 @@ function ring(env: NodeJS.ProcessEnv = process.env): RingKey[] {
   return out;
 }
 
-/** The `key_id` a fully swept row carries under the current configuration. */
 export function targetKeyId(env: NodeJS.ProcessEnv = process.env): string {
   return ring(env)[0]?.kid ?? PLAIN_KEY_ID;
 }
@@ -102,7 +79,6 @@ function aad(meetingId: string, segId: string): Buffer {
   return Buffer.from(`${meetingId}\0${segId}`, "utf8");
 }
 
-/** Seal one segment's text for storage. With no root configured it is stored as-is. */
 export function sealTranscriptText(
   text: string,
   where: { meetingId: string; segId: string },
@@ -114,9 +90,8 @@ export function sealTranscriptText(
 }
 
 /**
- * Read one stored segment's text. Plaintext rows (key_id NULL or 'plain') pass
- * through. A sealed row whose key is not configured, or that fails GCM
- * authentication, throws {@link TranscriptKeyError} — never a wrong plaintext.
+ * Plaintext rows pass through. One that cannot be opened throws {@link TranscriptKeyError}: never a wrong
+ * text.
  */
 export function openTranscriptText(
   stored: string,
@@ -139,10 +114,7 @@ export function openTranscriptText(
   }
 }
 
-/**
- * Words as the old index saw them (`unicode61 remove_diacritics 2`): case-folded,
- * accents stripped, split on anything that is not a letter or digit.
- */
+/** Lower case, accents stripped, split on anything that is not a letter or digit. */
 export function transcriptWords(text: string): string[] {
   return text
     .normalize("NFKD")
@@ -152,15 +124,13 @@ export function transcriptWords(text: string): string[] {
     .filter(Boolean);
 }
 
-// Plaintext rows (key_id 'plain') are indexed under a fixed key: their text is
-// readable in the row anyway, so this key protects nothing and claims nothing.
+// A fixed key for plaintext rows: their text is readable anyway, so it protects nothing.
 const UNKEYED_INDEX = createHmac("sha256", "codefox-arctic:transcript-index:unkeyed").digest();
 
 function term(indexKey: Buffer, word: string): string {
   return createHmac("sha256", indexKey).update(word, "utf8").digest("hex").slice(0, 16);
 }
 
-/** The blind-index row for a segment sealed with `keyId`: sorted, unique hashed terms. */
 export function transcriptIndexTerms(
   text: string,
   keyId: string,
@@ -172,10 +142,8 @@ export function transcriptIndexTerms(
 }
 
 /**
- * The blind-index terms a search must find, one set per key a row may be
- * indexed under — current, previous (mid-rotation) and unkeyed (rows written
- * with no root) — or null when the query has no words. A segment matches when
- * its `bi_terms` contains every term of any one set (lib/search.ts).
+ * One set per key a row may be indexed under, or null when the query has no words. A segment matches when it
+ * has every term of any one set.
  */
 export function transcriptIndexTermSets(q: string, env: NodeJS.ProcessEnv = process.env): string[][] | null {
   const words = [...new Set(transcriptWords(q))];

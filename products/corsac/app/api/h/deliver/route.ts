@@ -11,20 +11,15 @@ const bodySchema = z.object({
 });
 
 /**
- * The phone's upload. This writes bytes and a claim; it writes NOTHING to the
- * hash chain. The ink is a proposal until the human in the verified desktop
- * session accepts it.
- *
- * The ip and user agent recorded here are what the phone says about itself.
- * They are stored as claims on the row and travel into the audit payload, never
- * into an event's actor — the actor of a handoff event is the desktop, which is
- * the only participant that authenticated anything.
+ * This writes bytes and a claim, and nothing to the hash chain: the ink is a proposal until the person in the
+ * verified desktop session accepts it.
+ * The ip and user agent are what the phone says about itself. They travel into the audit payload as claims,
+ * never into an event's actor: the actor is the desktop, the only participant that authenticated anything.
  */
 export async function POST(req: Request) {
   try {
     const body = await parseBody(req, bodySchema);
-    // Keyed on the handoff, not the caller's IP: the handoff id is the one
-    // identifier in this request the caller cannot rotate.
+    // Keyed on the handoff, not the IP: the one identifier here the caller cannot rotate.
     if (!rateLimit("handoff-deliver", body.handoffId, { max: 10, windowMs: 10 * 60_000 })) {
       return Response.json({ error: "Too many attempts. Try again shortly." }, { status: 429 });
     }

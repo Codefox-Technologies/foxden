@@ -1,10 +1,8 @@
 import { sql } from "@/lib/db/client";
 
 /**
- * MW-2 makes an unstaffed tenant answer with voicemail. Fixtures that exercise
- * the queue path staff the tenant with a present console: an active agent
- * session of a dedicated user whose heartbeat is ahead of the test's clock, so
- * a slow test cannot fall out of the staffed window part-way through.
+ * An unstaffed tenant answers with voicemail. The heartbeat is ahead of the test's clock, so a slow test cannot fall
+ * out of the staffed window part-way through.
  */
 export async function staffTenant(tenantId: string, suffix = "0"): Promise<{ userId: string; agentSessionId: string }> {
   const userId = `usr_staff${suffix.padEnd(11, "x")}`.slice(0, 20);

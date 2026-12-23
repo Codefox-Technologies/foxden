@@ -1,14 +1,10 @@
 /**
- * The AI providers a vendor key can reach, what each one offers, and how a key says whose it is. Pure data and pure
- * functions: no env, no network, no imports. Admin's gateway (a key pasted on its AI gateway page) and `foxden` read
- * the same table, so "which provider is this key" has one answer in the suite. No product holds a key.
- *
- * Detection never calls the network: a key's shape (and, where a caller passes them, a base URL or an explicit
- * provider) is the only evidence. A key nobody can place is refused rather than guessed at.
+ * Pure data and functions: no env, network or imports. Admin's gateway and `foxden` read this one table. A key's
+ * shape is the only evidence; a key nobody can place is refused, never guessed at.
  */
 
-/** What a provider's API can do for a product: chat completions, speech-to-text, the voice, and embeddings. */
-export type AiService = "chat" | "transcribe" | "speak" | "embed";
+/** What a provider's API can do for a product. */
+export type AiService = "chat" | "transcribe" | "speak" | "embed" | "image";
 
 export interface AiProviderSpec {
   /** What a person calls it. */
@@ -16,27 +12,20 @@ export interface AiProviderSpec {
   /** The API root (no trailing slash), or null where the operator must give one (`AI_BASE_URL`). */
   defaultBaseUrl: string | null;
   /**
-   * The services one key for this provider serves. Speech goes to `<root>/audio/transcriptions` and
-   * `<root>/audio/speech`, OpenAI's shape, which is why only providers that answer there list them. Embeddings go to
-   * each provider's own route in its own dialect (`./embed.ts`): `<root>/embeddings` for OpenAI's shape (OpenAI,
-   * Mistral, an OpenAI-compatible server) and Voyage's, `<root>/embed` for Cohere's.
+   * The services one key serves. List speech only for a provider answering OpenAI's `<root>/audio/*` shape;
+   * embeddings and pictures only where a dialect is wired in `./embed.ts` or `./image.ts`.
    */
   services: readonly AiService[];
 }
 
 /**
- * The providers, by the id `AI_PROVIDER` takes and detection answers. `openai-compatible` is any server speaking
- * OpenAI's chat API at the operator's `AI_BASE_URL` (Mistral, Together, DeepSeek, Azure OpenAI, a local Ollama or
- * vLLM); its audio support is unknown, so its speech needs `AI_TRANSCRIBE_*` / `AI_SPEAK_*` of its own. It does list
- * embeddings: an operator who names an embedding model for it (`AI_EMBED_MODEL`) is saying the server has one, and a
- * local server is how text stays on the box.
- *
- * Voyage, Cohere and Mistral serve embeddings only here: Voyage and Cohere have no chat a product calls, and Mistral's
- * chat is reached as `openai-compatible` at `AI_BASE_URL`, as it always was.
+ * The ids `AI_PROVIDER` takes. `openai-compatible` is any server at the operator's `AI_BASE_URL`: its audio
+ * support is unknown, so its speech needs `AI_TRANSCRIBE_*` / `AI_SPEAK_*`. Voyage, Cohere and Mistral serve
+ * embeddings only; Mistral's chat is reached as `openai-compatible`.
  */
 export const AI_PROVIDERS = {
   anthropic: { label: "Anthropic", defaultBaseUrl: "https://api.anthropic.com", services: ["chat"] },
-  openai: { label: "OpenAI", defaultBaseUrl: "https://api.openai.com/v1", services: ["chat", "transcribe", "speak", "embed"] },
+  openai: { label: "OpenAI", defaultBaseUrl: "https://api.openai.com/v1", services: ["chat", "transcribe", "speak", "embed", "image"] },
   google: { label: "Google Gemini", defaultBaseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", services: ["chat"] },
   openrouter: { label: "OpenRouter", defaultBaseUrl: "https://openrouter.ai/api/v1", services: ["chat"] },
   groq: { label: "Groq", defaultBaseUrl: "https://api.groq.com/openai/v1", services: ["chat", "transcribe", "speak"] },
@@ -48,24 +37,13 @@ export const AI_PROVIDERS = {
 } as const satisfies Record<string, AiProviderSpec>;
 
 export type AiProviderId = keyof typeof AI_PROVIDERS;
-
-export const AI_PROVIDER_IDS = Object.keys(AI_PROVIDERS) as AiProviderId[];
-
 export function isAiProviderId(value: string): value is AiProviderId {
   return Object.hasOwn(AI_PROVIDERS, value);
 }
-
-/** Whether one key for this provider serves the service. */
-export function aiProviderOffers(provider: AiProviderId, service: AiService): boolean {
-  return (AI_PROVIDERS[provider].services as readonly AiService[]).includes(service);
-}
-
 /**
- * Key prefixes, as each vendor documents or issues them (read). Longest first, so a vendor's own prefix
- * wins over a shorter one it shares (`sk-ant-` and `sk-or-` over OpenAI's bare `sk-`). A prefix marked `shared` is
- * one other vendors' keys also use (DeepSeek, LiteLLM and most proxies issue `sk-` keys), so it means OpenAI only
- * while no `AI_BASE_URL` points elsewhere. Cohere and Mistral keys have no prefix of their own: name them with
- * `AI_PROVIDER` (or `AI_EMBED_PROVIDER`).
+ * Longest first, so a vendor's own prefix wins over a shorter one it shares. A `shared` prefix is one other
+ * vendors and proxies also issue: it means OpenAI only while no `AI_BASE_URL` points elsewhere. Cohere and Mistral
+ * keys have no prefix: name them with `AI_PROVIDER`.
  */
 export const AI_KEY_PREFIXES: ReadonlyArray<{ prefix: string; provider: AiProviderId; shared?: true }> = [
   { prefix: "sk-svcacct-", provider: "openai" },
@@ -79,7 +57,7 @@ export const AI_KEY_PREFIXES: ReadonlyArray<{ prefix: string; provider: AiProvid
   { prefix: "sk-", provider: "openai", shared: true },
 ];
 
-/** How the provider was decided, in words a person reads after the provider's name ("OpenAI, from the key's prefix"). */
+/** Words a person reads after the provider's name ("OpenAI, from the key's prefix"). */
 export type AiDetectionSource = "AI_PROVIDER" | "key prefix" | "AI_BASE_URL" | "ANTHROPIC_API_KEY" | "AI_EMBED_PROVIDER" | "AI_EMBED_BASE_URL";
 
 export type AiProviderDetection =
@@ -87,12 +65,9 @@ export type AiProviderDetection =
   | { ok: false; reason: "unknown_provider" | "unrecognised_key" };
 
 /**
- * Whose key this is, from what the operator gave and nothing else:
- *
- *  1. An explicit provider (`AI_PROVIDER`) wins, if it names one of {@link AI_PROVIDERS}.
- *  2. Else a vendor's own prefix ({@link AI_KEY_PREFIXES}); `AI_BASE_URL` beside it is that vendor behind a proxy.
- *  3. Else, with `AI_BASE_URL`, an OpenAI-compatible server, which is also what a shared prefix (`sk-`) means there.
- *  4. Else a shared prefix is its usual owner (OpenAI), and anything unrecognised refuses: it is never guessed at.
+ * Whose key this is, in this order: an explicit `AI_PROVIDER`; a vendor's own prefix (an `AI_BASE_URL` beside it
+ * is a proxy); with `AI_BASE_URL`, an OpenAI-compatible server; a shared prefix's usual owner. Anything else is
+ * refused.
  */
 export function detectAiProvider(input: { key: string; baseUrl?: string; explicit?: string }): AiProviderDetection {
   const explicit = input.explicit?.trim();
@@ -106,15 +81,3 @@ export function detectAiProvider(input: { key: string; baseUrl?: string; explici
   return { ok: false, reason: "unrecognised_key" };
 }
 
-/** "OpenAI, from the key's prefix": the provider and how it was decided, never the key. */
-export function detectionWords(provider: AiProviderId, via: AiDetectionSource): string {
-  const how =
-    via === "key prefix"
-      ? "from the key's prefix"
-      : via === "AI_BASE_URL" || via === "AI_EMBED_BASE_URL"
-        ? `at ${via}`
-        : via === "AI_PROVIDER" || via === "AI_EMBED_PROVIDER"
-          ? `named by ${via}`
-          : "on ANTHROPIC_API_KEY";
-  return `${AI_PROVIDERS[provider].label}, ${how}`;
-}

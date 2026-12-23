@@ -1,21 +1,56 @@
-/* Settings, one screen with six tabs.
+/* Settings: the suite's menu beside one page at a time, and the form grammar its
+   cards share with the ones on a channel's page (components/channels).
 
    This file held a second definition of the card, field, label, hint, table,
    actions row and status word, all of which `packages/brand/css/ui.css`
    defines and `app/layout.tsx` already imports. The den library took the next
-   layer: the tab strip is `Tabs`, the notices are `Alert`s, the groups are
+   layer: the menu is `SettingsMenu`, the notices are `Alert`s, the groups are
    `Fieldset`s, the origin rows are `ListEditor` (promoted out of Culpeo's own
    `OriginList`), the inbox grants are `Checkbox`es, and every head is a
    `PageHeader` or a `SectionHead`. What is left is what no shared part can
-   know: how wide a form reads inside the page column, and the three places a
+   know: how wide a form reads inside the page column, and the places a
    form puts a field beside the control that acts on it. */
 
-/* The selected tab's panel. `.page`'s gap stops at this element, so the panel
-   repeats it for the head and cards inside — the page frame cannot reach
-   through a tabpanel, and that element has to be a box for its role to count. */
+/* The menu beside the open page, in the page column (Cape's settings frame, the same two tracks). The library's
+   `SettingsMenu` brings both of its forms, the side list (`.settings-menu`, held in view) and the picker that names
+   the page you are on; which one shows is decided here on the area's own width, not the window's, so a collapsed
+   rail gives the list its room back. */
+.settings-area {
+  container: culpeo-settings / inline-size;
+}
+.settings-frame {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: var(--fx-space-8);
+  align-items: start;
+}
+.settings-frame > .settings-menu {
+  display: block;
+  position: sticky;
+  top: var(--fx-space-6);
+}
+.settings-frame > .fx-settings-mobile {
+  display: none;
+}
+@container culpeo-settings (max-width: 859px) {
+  .settings-frame {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--fx-space-5);
+  }
+  .settings-frame > .settings-menu {
+    display: none;
+  }
+  .settings-frame > .fx-settings-mobile {
+    display: block;
+  }
+}
+
+/* The open page. `.page`'s gap stops at the frame, so the panel repeats it for
+   the head and cards inside. */
 .settings-panel {
   display: grid;
   gap: var(--fx-space-6);
+  min-width: 0;
 }
 /* A section head carries its own rule and sits tight to the first card. */
 .settings-panel > .fx-section-head {
@@ -48,8 +83,7 @@
 }
 
 /* A field beside the control that acts on it — the staff password and the
-   button that generates one, the app name and the button that opens Slack
-   with it, the chosen mark and the button that removes it. It is not the
+   button that generates one, the chosen mark and the button that removes it. It is not the
    library's `SettingsRow` (a setting's label and hint on the left, its control
    on the right): every Culpeo setting is a draft the operator saves, not a
    switch that applies at once. It wraps, so the pair stacks rather than
@@ -67,14 +101,8 @@
   flex: 1 1 14rem;
   min-width: 0;
 }
-/* A create-app link is disabled until its manifest URL has been fetched. */
-.settings-row a[aria-disabled="true"] {
-  pointer-events: none;
-  opacity: 0.6;
-}
-
-/* A form's optional half: the widget's forty-three overridable lines, open all
-   at once, are not a form but a wall. */
+/* A form's optional half: every line a visitor reads, open all at once, is not a
+   form but a wall. */
 .settings-more {
   display: grid;
   gap: var(--fx-space-4);
@@ -131,26 +159,7 @@
   font-size: var(--fx-text-sm);
 }
 
-/* What a connection has done, and what it is still waiting for. */
-.settings-checklist {
-  display: grid;
-  gap: var(--fx-space-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--fx-text-sm);
-}
-.settings-checklist li::before {
-  content: "○";
-  display: inline-block;
-  width: 20px;
-  color: var(--fx-muted);
-}
-/* A step this connection has finished is a STATUS, and canon §6 keeps the
-   accent off a status — it is the primary, the current page, links, focus and
-   selection. The suite's success is what "done" is drawn in everywhere else
-   in this product (`--culpeo-resolved`, inbox.css). */
-.settings-checklist li[data-done="true"]::before {
-  content: "✓";
-  color: var(--fx-success);
+/* Wide enough for "Can manage" beside its chevron. */
+.settings-table-scroll .fx-select {
+  min-width: 9rem;
 }

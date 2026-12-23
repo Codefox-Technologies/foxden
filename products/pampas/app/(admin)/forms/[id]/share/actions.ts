@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requirePageUser } from "@/lib/auth/require-page-user";
-import { setTestMode } from "@/lib/forms/share-settings";
+import { clearLinkTemplate, setTestMode } from "@/lib/forms/share-settings";
 
 function revalidateShare(formId: string) {
   revalidatePath("/forms");
@@ -10,10 +10,6 @@ function revalidateShare(formId: string) {
   revalidatePath(`/forms/${formId}/build`);
 }
 
-/**
- * Turn test mode on or off. In test mode new answers are marked as tests, left out of the counts and
- * deleted every night; answers already given keep the mark they were given with.
- */
 export async function setTestModeAction(formId: string, enabled: boolean): Promise<{ error?: string }> {
   const user = await requirePageUser(`/forms/${formId}/share`);
   if (typeof enabled !== "boolean") return { error: "Choose whether the form is in test mode." };
@@ -25,5 +21,17 @@ export async function setTestModeAction(formId: string, enabled: boolean): Promi
     return {};
   } catch {
     return { error: "Test mode could not be changed. Try again." };
+  }
+}
+
+/** Send personal links to the hosted page again, by forgetting the form's stored link template. */
+export async function clearLinkTemplateAction(formId: string): Promise<{ error?: string }> {
+  const user = await requirePageUser(`/forms/${formId}/share`);
+  try {
+    if ((await clearLinkTemplate(formId, { type: "user", id: user.id })) === "not_found") return { error: "The form could not be found." };
+    revalidateShare(formId);
+    return {};
+  } catch {
+    return { error: "The change could not be saved. Try again." };
   }
 }

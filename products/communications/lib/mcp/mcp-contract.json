@@ -17,14 +17,6 @@
       "id"
     ]
   },
-  "apply_update": {
-    "params": [
-      "tag"
-    ],
-    "required": [
-      "tag"
-    ]
-  },
   "check_slack_channel": {
     "params": [
       "inboxId"
@@ -32,12 +24,6 @@
     "required": [
       "inboxId"
     ]
-  },
-  "clear_notifications": {
-    "params": [
-      "ids"
-    ],
-    "required": []
   },
   "create_inbox": {
     "params": [
@@ -47,24 +33,6 @@
     "required": [
       "name",
       "slug"
-    ]
-  },
-  "discard_slack_delivery": {
-    "params": [
-      "id"
-    ],
-    "required": [
-      "id"
-    ]
-  },
-  "discard_whatsapp_delivery": {
-    "params": [
-      "expectedState",
-      "id"
-    ],
-    "required": [
-      "expectedState",
-      "id"
     ]
   },
   "disconnect_slack": {
@@ -81,14 +49,6 @@
     ],
     "required": [
       "expectedRevision"
-    ]
-  },
-  "dismiss_ai_run": {
-    "params": [
-      "id"
-    ],
-    "required": [
-      "id"
     ]
   },
   "download_attachment": {
@@ -127,14 +87,6 @@
       "id"
     ]
   },
-  "get_attachment": {
-    "params": [
-      "id"
-    ],
-    "required": [
-      "id"
-    ]
-  },
   "get_conversation": {
     "params": [
       "before",
@@ -151,10 +103,6 @@
     "required": [
       "id"
     ]
-  },
-  "get_export_summary": {
-    "params": [],
-    "required": []
   },
   "get_fennec_person": {
     "params": [
@@ -182,27 +130,11 @@
       "id"
     ]
   },
-  "get_knowledge_version_original": {
-    "params": [
-      "id"
-    ],
-    "required": [
-      "id"
-    ]
-  },
-  "get_notification_preferences": {
-    "params": [],
-    "required": []
-  },
   "get_overview": {
     "params": [
       "inboxId",
       "period"
     ],
-    "required": []
-  },
-  "get_people_overview": {
-    "params": [],
     "required": []
   },
   "get_slack_connection": {
@@ -217,33 +149,7 @@
       "inboxId"
     ]
   },
-  "get_slack_manifest": {
-    "params": [
-      "name",
-      "transport",
-      "variant"
-    ],
-    "required": [
-      "variant"
-    ]
-  },
-  "get_updates": {
-    "params": [],
-    "required": []
-  },
   "get_whatsapp_connection": {
-    "params": [],
-    "required": []
-  },
-  "get_whatsapp_window": {
-    "params": [
-      "id"
-    ],
-    "required": [
-      "id"
-    ]
-  },
-  "get_workspace": {
     "params": [],
     "required": []
   },
@@ -265,14 +171,6 @@
       "inboxId",
       "mediaType",
       "title"
-    ]
-  },
-  "list_ai_runs": {
-    "params": [
-      "id"
-    ],
-    "required": [
-      "id"
     ]
   },
   "list_assignees": {
@@ -311,22 +209,6 @@
     ],
     "required": []
   },
-  "list_notifications": {
-    "params": [],
-    "required": []
-  },
-  "list_slack_deliveries": {
-    "params": [],
-    "required": []
-  },
-  "list_slack_usergroups": {
-    "params": [],
-    "required": []
-  },
-  "list_slack_users": {
-    "params": [],
-    "required": []
-  },
   "list_staff": {
     "params": [],
     "required": []
@@ -334,16 +216,6 @@
   "list_tags": {
     "params": [
       "inboxId"
-    ],
-    "required": []
-  },
-  "list_whatsapp_deliveries": {
-    "params": [],
-    "required": []
-  },
-  "mark_notifications_read": {
-    "params": [
-      "ids"
     ],
     "required": []
   },
@@ -373,20 +245,6 @@
       "tag"
     ]
   },
-  "report_bug": {
-    "params": [
-      "description",
-      "kind",
-      "pageUrl",
-      "route",
-      "severity"
-    ],
-    "required": [
-      "description",
-      "kind",
-      "severity"
-    ]
-  },
   "request_ai_run": {
     "params": [
       "expectedVersion",
@@ -399,24 +257,6 @@
       "id",
       "kind",
       "requestId"
-    ]
-  },
-  "retry_slack_delivery": {
-    "params": [
-      "id"
-    ],
-    "required": [
-      "id"
-    ]
-  },
-  "retry_whatsapp_delivery": {
-    "params": [
-      "expectedState",
-      "id"
-    ],
-    "required": [
-      "expectedState",
-      "id"
     ]
   },
   "return_conversation_to_agent": {
@@ -438,14 +278,6 @@
     "required": [
       "audience",
       "inboxId",
-      "query"
-    ]
-  },
-  "search_knowledge_passages": {
-    "params": [
-      "query"
-    ],
-    "required": [
       "query"
     ]
   },
@@ -515,28 +347,14 @@
       "id"
     ]
   },
-  "set_notification_preferences": {
-    "params": [
-      "choices",
-      "digest",
-      "inbox"
-    ],
-    "required": []
-  },
   "set_slack_inbox_settings": {
     "params": [
       "channel",
-      "channelLabel",
       "content",
       "delivery",
       "expectedRevision",
       "inboxId",
       "mention",
-      "mentionGroupId",
-      "mentionGroupLabel",
-      "mentionUserId",
-      "mentionUserLabel",
-      "openThreadsFor",
       "threadReplies"
     ],
     "required": [
@@ -554,26 +372,6 @@
       "action",
       "id",
       "inboxId"
-    ]
-  },
-  "set_staff_role": {
-    "params": [
-      "id",
-      "role"
-    ],
-    "required": [
-      "id",
-      "role"
-    ]
-  },
-  "set_staff_status": {
-    "params": [
-      "active",
-      "id"
-    ],
-    "required": [
-      "active",
-      "id"
     ]
   },
   "set_whatsapp_inbox": {

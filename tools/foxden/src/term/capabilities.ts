@@ -72,28 +72,7 @@ function localeUtf8(env: Record<string, string | undefined>): boolean | undefine
   return /utf-?8/i.test(locale);
 }
 
-/** Which flag, variable or tty fact decided each field, for `foxden terminal`.
- * Filled on the same path that decides the field, so a reason cannot describe
- * a rule the code no longer applies. */
-export interface CapabilityReasons {
-  interactive: string;
-  color: string;
-  unicode: string;
-  fox: string;
-  columns: string;
-}
-
-export interface ExplainedCapabilities {
-  caps: Capabilities;
-  why: CapabilityReasons;
-}
-
 export function resolveCapabilities(input: CapabilitiesInput): Capabilities {
-  return explainCapabilities(input).caps;
-}
-
-/** `resolveCapabilities`, with the reason beside every field. */
-export function explainCapabilities(input: CapabilitiesInput): ExplainedCapabilities {
   const { argv, env, isTTY } = input;
   // clig.dev: prompt only if STDIN is a terminal, `config set KEY < /dev/null`
   // prompted into a closed stdin.
@@ -119,70 +98,30 @@ export function explainCapabilities(input: CapabilitiesInput): ExplainedCapabili
   const noFox = isSet(env.FOXDEN_NO_FOX) || argv.includes("--no-fox");
   const narrow = columns < 40;
 
-  // The first condition that held is the reason; listed in rule order.
-  const first = (...rules: Array<[boolean, string]>): string | null => rules.find(([held]) => held)?.[1] ?? null;
-
   // Overrides the SNIFFS, never stdin's fact: with nothing there to answer, the
-  // launcher hung on a prompt until killed.
+  // first question hung until killed.
   const interactive =
     !json &&
     !argv.includes("--non-interactive") &&
     stdinIsTTY &&
     (forceInteractive || !(ci || !isTTY || agentSniff));
-  const whyNotInteractive = first(
-    [json, "--json"],
-    [argv.includes("--non-interactive"), "--non-interactive"],
-    [!stdinIsTTY, "stdin is not a terminal"],
-    [ci, "CI is set"],
-    [!isTTY, "stdout is not a terminal"],
-    [agentSniff, "an agent's environment (CLAUDECODE, AGENT or ANTHROPIC_*)"],
-  );
-  const whyInteractive = interactive
-    ? forceInteractive && (ci || !isTTY || agentSniff)
-      ? "--interactive, over what the environment suggested"
-      : "stdin and stdout are terminals, nothing said otherwise"
-    : (whyNotInteractive ?? "");
 
-  // A pipe gets no colour (`foxden list > file` carried SGR codes into it);
+  // A pipe gets no colour (`foxden install --list > file` carried SGR codes into it);
   // FORCE_COLOR is how the far end says it can show them.
   const forceColor =
     (env.FORCE_COLOR !== undefined && env.FORCE_COLOR !== "0") || argv.includes("--color");
-  let color: ColorTier;
-  let whyColor: string;
-  if (json) {
-    color = "none";
-    whyColor = "--json";
-  } else if (noColor) {
-    color = "none";
-    whyColor = argv.includes("--no-color") ? "--no-color" : "NO_COLOR is set";
-  } else if (!isTTY && !forceColor) {
-    color = "none";
-    whyColor = "stdout is not a terminal (FORCE_COLOR=1 or --color asks for it anyway)";
-  } else if (isDumb || ascii) {
-    color = "none";
-    whyColor = isDumb ? "TERM=dumb" : argv.includes("--ascii") ? "--ascii" : "FOXDEN_ASCII is set";
-  } else if (colorTerm === "truecolor" || colorTerm === "24bit") {
-    color = "truecolor";
-    whyColor = `COLORTERM=${colorTerm}`;
-  } else if (term.includes("256color")) {
-    color = "256";
-    whyColor = `TERM=${term}`;
-  } else {
-    color = "16";
-    whyColor = term === "" ? "TERM is unset, and COLORTERM claims nothing more" : `TERM=${term} claims nothing more`;
-  }
+  const color: ColorTier =
+    json || noColor || (!isTTY && !forceColor) || isDumb || ascii
+      ? "none"
+      : colorTerm === "truecolor" || colorTerm === "24bit"
+        ? "truecolor"
+        : term.includes("256color")
+          ? "256"
+          : "16";
 
   // The Linux console needs UTF-8 *stated*: unset there means the 8-bit font.
   const utf8 = localeUtf8(env);
   const unicode = !(isDumb || ascii || utf8 === false || (term === "linux" && utf8 !== true));
-  const locale = [env.LC_ALL, env.LC_CTYPE, env.LANG].find((v) => v !== undefined && v !== "");
-  const whyUnicode =
-    first(
-      [isDumb, "TERM=dumb"],
-      [ascii, argv.includes("--ascii") ? "--ascii" : "FOXDEN_ASCII is set"],
-      [utf8 === false, `the locale is not UTF-8 (${locale})`],
-      [term === "linux" && utf8 !== true, "TERM=linux with no UTF-8 locale stated"],
-    ) ?? (utf8 === true ? `the locale says UTF-8 (${locale})` : "no locale is set, and this is not the Linux console");
 
   // `!unicode` covers the mark: 500 half-blocks.
   const fox = !(
@@ -197,44 +136,22 @@ export function explainCapabilities(input: CapabilitiesInput): ExplainedCapabili
     isDumb ||
     noFox
   );
-  const whyFox =
-    first(
-      [!unicode, "no unicode (see above)"],
-      [json, "--json"],
-      [quiet, "--quiet"],
-      [!isTTY, "stdout is not a terminal"],
-      [ci, "CI is set"],
-      [noColor, argv.includes("--no-color") ? "--no-color" : "NO_COLOR is set"],
-      [agentSniff, "an agent's environment (CLAUDECODE, AGENT or ANTHROPIC_*)"],
-      [narrow, `${columns} columns is under 40`],
-      [isDumb, "TERM=dumb"],
-      [noFox, argv.includes("--no-fox") ? "--no-fox" : "FOXDEN_NO_FOX is set"],
-    ) ?? "a unicode terminal, wide enough, nothing said against it";
 
   return {
-    caps: {
-      columns,
-      interactive,
-      color,
-      unicode,
-      fox,
-      json,
-      quiet,
-      yes,
-      rows: input.rows ?? null,
-      stderrIsTTY: input.stderrIsTTY ?? input.isTTY,
-      stdinIsTTY: input.stdinIsTTY ?? input.isTTY,
-      platform: input.platform ?? "linux",
-      arch: input.arch ?? "x64",
-      ...(input.execPath !== undefined ? { execPath: input.execPath } : {}),
-    },
-    why: {
-      interactive: whyInteractive,
-      color: whyColor,
-      unicode: whyUnicode,
-      fox: whyFox,
-      columns: input.columns === undefined ? "unknown, so 80 is assumed" : "what stdout reports",
-    },
+    columns,
+    interactive,
+    color,
+    unicode,
+    fox,
+    json,
+    quiet,
+    yes,
+    rows: input.rows ?? null,
+    stderrIsTTY: input.stderrIsTTY ?? input.isTTY,
+    stdinIsTTY: input.stdinIsTTY ?? input.isTTY,
+    platform: input.platform ?? "linux",
+    arch: input.arch ?? "x64",
+    ...(input.execPath !== undefined ? { execPath: input.execPath } : {}),
   };
 }
 
@@ -264,31 +181,3 @@ function processInput(argv: string[], env: Record<string, string | undefined>): 
   };
 }
 
-/** `processCapabilities`, with the reasons: what `foxden terminal` prints. */
-export function processExplained(
-  argv: string[],
-  env: Record<string, string | undefined> = process.env,
-): ExplainedCapabilities {
-  return explainCapabilities(processInput(argv, env));
-}
-
-/** One row of the "How it renders" table. */
-export interface Switch {
-  want: string;
-  flag: string;
-  env: string | null;
-}
-
-/** The switch table as data: `foxden terminal` renders it. This table only names the
- * flags; they are read above or by `motion.ts`/`banner.ts`. */
-export function switchTable(): ReadonlyArray<Switch> {
-  return [
-    { want: "plain ASCII, no colour, no mark", flag: "--ascii", env: "FOXDEN_ASCII=1" },
-    { want: "a light terminal's palette", flag: "--theme light", env: null },
-    { want: "a dark terminal's palette", flag: "--theme dark", env: "COLORFGBG" },
-    { want: "no colour", flag: "--no-color", env: "NO_COLOR=1" },
-    { want: "colour into a pipe", flag: "--color", env: "FORCE_COLOR=1" },
-    { want: "no mark", flag: "--no-fox", env: "FOXDEN_NO_FOX" },
-    { want: "no motion", flag: "--no-anim", env: "FOXDEN_NO_ANIM" },
-  ];
-}

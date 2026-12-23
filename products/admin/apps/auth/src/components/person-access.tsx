@@ -7,25 +7,22 @@ import { inSuite } from "@/lib/console-apps";
 import { MANAGES, ownerIsBehind, ownerManages } from "@/modules/grants/owner-rule";
 import type { AppId } from "@codefox/shared/contracts/events.ts";
 import { ActionForm } from "@/components/action-form";
-import { AppMark, appDisplayName } from "@/components/app-mark";
+import { SuiteHead } from "@brand/react/SuiteHead";
+import { appDisplayName } from "@/components/app-mark";
 import { productName } from "@/lib/workspace-products";
 import { SettingsGroup, SettingsRow } from "@brand/react/Frame";
 import { Accordion } from "@brand/react/Navigation";
-import { Chip, Select } from "@brand/react/controls";
+import { Button, Chip, Select } from "@brand/react/controls";
+import { USES, USES_LABEL } from "@/components/access-levels";
 import { readProductRolesAction, savePersonAccessAction } from "@/app/(console)/actions";
 
 /**
- * A person's access: one row per product, one level each, one Save.
- *
- * The questions an Owner arrives with are about a person ("what can they do, and change it"), so the whole answer
- * is one list: Admin first, then every connected product, each with the level they hold or No access. Nothing is
- * written until Save, which sends only the rows that changed (`savePersonAccessAction`); a select that saved on
- * change would change somebody's access on a keyboard user's way past the option they wanted.
- *
- * An Owner can manage every product (`modules/grants/owner-rule.ts`), so while Admin's row says Owner the product
- * rows say so and are not offered as a choice the service would refuse.
+ * Nothing is written until Save, which sends only the rows that changed: a select that saved on change would
+ * change access on a keyboard user's way past an option.
+ * While Admin's row says Owner, the product rows say so and offer no choice the service would refuse
+ * (`modules/grants/owner-rule.ts`).
  */
-export interface PersonGrant {
+interface PersonGrant {
   app: AppId;
   role: string;
 }
@@ -38,6 +35,7 @@ export function PersonAccess({
   grants: everyGrant,
   canWrite,
   availableApps,
+  give,
 }: {
   identityId: string;
   email: string;
@@ -47,30 +45,34 @@ export function PersonAccess({
   grants: PersonGrant[];
   canWrite: boolean;
   availableApps: readonly AppId[];
+  give?: string;
 }) {
-  // A grant for a product the suite does not ship (Pulse) is not drawn: the console never names it.
+  // A grant for a product the suite does not ship is not drawn: the console never names it.
   const grants = everyGrant.filter((grant) => inSuite(grant.app));
   const held = (app: AppId) => grants.find((grant) => grant.app === app)?.role ?? "";
   const rolesFor = (app: AppId): readonly string[] =>
     agent ? APP_ROLE_VOCABULARY[app].filter((role) => role === "member") : levelsLeastFirst(app);
-  // Every connected product that has levels, then anything still held in a product no longer connected (so it can
-  // be taken away). Admin's own row is for people only.
+  // Also anything still held in a product no longer connected, so it can be taken away. Admin's own row is for
+  // people only.
   const offered = availableApps.filter((app) => APP_ROLE_VOCABULARY[app].length > 0 && !(agent && app === "management"));
   const apps = [...offered, ...grants.map((grant) => grant.app).filter((app) => !offered.includes(app))];
 
-  const [levels, setLevels] = useState<Partial<Record<AppId, string>>>({});
+  const [levels, setLevels] = useState<Partial<Record<AppId, string>>>(() => {
+    const app = offered.find((id) => id === give && id !== "management");
+    return app && held(app) === "" && rolesFor(app).includes(USES) ? { [app]: USES } : {};
+  });
   const level = (app: AppId) => levels[app] ?? held(app);
   const owner = level("management") === "owner";
-  // What the Owner rule sets is said on the row, not offered: a product an Owner already manages, and every product
-  // of somebody this form is making an Owner. An Owner from before the rule keeps the control on a product it has
-  // not reached, which can raise their level and not lower it.
+  // What the Owner rule sets is said, not offered. An Owner from before the rule keeps the control on a product
+  // it has not reached, which can raise their level and not lower it.
   const asOwner = (app: AppId) =>
     owner && ownerManages(app) && availableApps.includes(app) && (held(app) === MANAGES || held("management") !== "owner");
   const behind = held("management") === "owner" && ownerIsBehind(grants, availableApps.filter(ownerManages)).length > 0;
   const changed = apps.filter((app) => !asOwner(app) && level(app) !== held(app));
+  const everyApp = offered.filter((app) => app !== "management" && !asOwner(app) && level(app) === "" && rolesFor(app).includes(USES));
 
-  // What each product's own record says, asked once when the record opens. The level here is Admin's; a product
-  // that has not applied it yet, or keeps a role of its own, is said beside the row instead of staying invisible.
+  // Each product's own record, asked once when the record opens: a product that has not applied the level yet,
+  // or keeps a role of its own, is said beside the row.
   const [productRoles, setProductRoles] = useState<Partial<Record<AppId, string | null>>>({});
   const [follows, setFollows] = useState<Partial<Record<AppId, string>>>({});
   useEffect(() => {
@@ -82,7 +84,7 @@ export function PersonAccess({
         setFollows(answer.scopes);
       },
       () => {
-        // Unknown stays unknown. A failed probe must not break the record.
+        // Unknown stays unknown: a failed probe must not break the record.
       },
     );
     return () => {
@@ -114,7 +116,7 @@ export function PersonAccess({
             key={app}
             className="admin-access-row"
             dense
-            icon={<AppMark appId={app} className="size-6" />}
+            icon={<SuiteHead app={app} tile size={24} />}
             label={productName(app)}
             hint={
               app === "management"
@@ -123,7 +125,7 @@ export function PersonAccess({
                   : undefined
                 : theirs
                   ? app in follows
-                    ? // Each product folds Admin's live grants every five minutes, from a feed it polls each minute, and a
+                    ? // Each product folds Admin's live grants every five minutes, from a feed it polls each minute; a
                       // sign-in applies the level at once (roleScopeOf in modules/mirror/service.ts says the same).
                       `${appDisplayName(app)} applies this within a few minutes, or at once when they next sign in.`
                     : `${appDisplayName(app)} has them at ${levelLabel(app, theirs)} and keeps its own level.`
@@ -147,7 +149,7 @@ export function PersonAccess({
                       {levelLabel(app, role)}
                     </option>
                   ))}
-                  {/* A level they hold that is no longer offered (an agent's from before the rule) stays choosable. */}
+                  {/* A level they hold that is no longer offered stays choosable. */}
                   {held(app) !== "" && !rolesFor(app).includes(held(app)) && <option value={held(app)}>{levelLabel(app, held(app))}</option>}
                 </Select>
               ) : held(app) ? (
@@ -162,8 +164,8 @@ export function PersonAccess({
     </SettingsGroup>
   );
 
-  // What saving does and does not do, said once and folded: giving and removing access always reach the product;
-  // the level word reaches someone already in a product only where that product follows Admin.
+  // Giving and removing access always reaches the product; the level word reaches somebody already in a product
+  // only where that product follows Admin.
   const heldApps = apps.filter((app) => held(app) !== "");
   const how = heldApps.length > 0 && (
     <Accordion
@@ -204,6 +206,19 @@ export function PersonAccess({
     >
       {/* Every row posts its level, so the form works with scripts off; the action writes only what differs. */}
       <input type="hidden" name="identityId" value={identityId} />
+      {/* Never lowers a level they hold. */}
+      {everyApp.length > 0 && (
+        <div className="mb-3">
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={() => setLevels((current) => ({ ...current, ...Object.fromEntries(everyApp.map((app) => [app, USES])) }))}
+          >
+            {USES_LABEL}
+          </Button>
+        </div>
+      )}
       {rows}
       {how}
     </ActionForm>

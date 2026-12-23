@@ -4,47 +4,20 @@ import { GLOSSARY_MAX_ENTRIES, type GlossaryEntry } from "./glossary";
 import type { DetectedParticipant, InvitedAttendee } from "./types";
 
 /**
- * The per-meeting half of the glossary (ARC-166): the names on THIS meeting,
- * as terms, merged behind the admin-curated list. The curated glossary only
- * fixes what somebody typed in by hand; a meeting full of people the org never
- * thought to list stayed uncorrected. This derives their names at read time,
- * from facts already on the meeting row, and persists nothing: no schema, no
- * migration, and a term list that is exactly as wide as the meeting it serves.
- *
- * Sources, most reliable first: calendar invite display names, the roster the
- * bot observed (DetectedParticipant, then Meeting.participants), speaker
- * renames, the org's own name, and finally the title (where client companies
- * live, and where the junk lives too). Every source reduces to whole-word
- * candidates; a candidate survives only if it is four or more letters, not a
- * common English word (lib/common-words.ts), not a corporate suffix ("Inc",
- * "GmbH"), and not already covered by the curated glossary. A term keeps the
- * spelling its source shows: the roster's "Maya Chen" is how the transcript
- * should say it too.
- *
- * One entry per name WORD, not the full display name: a mishearing lands on
- * one spoken word ("soltan" for "Zoltan"), and the fuzzy layer
- * (lib/glossary.ts) matches single words only. An entry carries
- * `source: "meeting"` (provenance), an empty `soundsLike` (the fuzzy pass is
- * the variant list) and no note.
- *
- * ARC-162 hook: the local LLM correction pass consumes `meetingTerms` the same
- * way the enhance job and the transcript view do, and an accepted correction
- * will propose a new `soundsLike` for the entry it fixed (fold it through
- * `validateGlossary` into the stored glossary, the way lib/glossary-learn.ts
- * folds an accepted suggestion). The hook is this function's surface; the LLM
- * pass itself is not built here.
+ * Derived at read time from the names on this meeting and never stored: invitees, roster, speaker renames, the
+ * org's name, then the title. A word survives with four or more letters, when it is no common word, no
+ * corporate suffix and not in the curated glossary. One entry per word, because the fuzzy layer matches single
+ * words.
  */
 
-/** Auto terms per meeting, regardless of how many people attended. */
-export const MEETING_TERMS_MAX = 40;
+const MEETING_TERMS_MAX = 40;
 
-/** Folded length an auto term must have: shorter is initials and noise. */
+/** Folded length; shorter is initials and noise. */
 const WORD_MIN = 4;
 
-/** Folded length beyond which a "word" from a roster or a title is junk. */
+/** Folded length; longer is junk. */
 const WORD_MAX = 40;
 
-/** Corporate suffixes a display name or a title trails; never terms. */
 const SUFFIXES = new Set([
   "inc", "llc", "ltd", "plc", "gmbh", "bv", "nv", "sa", "sas", "srl", "ag", "oy", "ab", "as", "aps", "kk", "kg",
   "corp", "co", "company", "holdings", "group", "labs", "studio", "solutions", "ventures",
@@ -52,19 +25,17 @@ const SUFFIXES = new Set([
 
 export interface MeetingTermsInput {
   title?: string | null;
-  /** Roster names the bot observed (Meeting.participants). */
   participants?: string[] | null;
-  /** Calendar invitees (Meeting.invitedAttendees); display names only, emails make junk terms. */
+  /** Display names only: emails make junk terms. */
   invitedAttendees?: InvitedAttendee[] | null;
-  /** Friendly names for speakers, keyed by raw label (Meeting.speakerNames). */
+  /** Keyed by raw label. */
   speakerNames?: Record<string, string> | null;
-  /** Names the bot scraped from the live roster (Meeting.detectedParticipants). */
   detectedParticipants?: DetectedParticipant[] | null;
-  /** The org's own name (organizations.name): its product is the most-misheard word in its meetings. */
+  /** Often the most misheard word in its meetings. */
   orgName?: string | null;
 }
 
-/** A candidate word: how its source spells it, how many sources had it, first-seen order. */
+/** In first-seen order, with how many sources had it. */
 interface Candidate {
   word: string;
   count: number;
@@ -72,10 +43,8 @@ interface Candidate {
 }
 
 /**
- * The meeting's term list: `curated` first, unchanged, then this meeting's
- * derived entries, capped so a 40-person roster cannot flood the prompt or the
- * pass. Derived entries never shadow a curated one: a term or variant the
- * admin listed is dropped here, whatever its spelling.
+ * `curated` first and unchanged; a derived entry never shadows one. Capped, so a large roster cannot flood the
+ * prompt.
  */
 export function meetingTerms(input: MeetingTermsInput, curated: GlossaryEntry[]): GlossaryEntry[] {
   const covered = new Set<string>();

@@ -1,0 +1,265 @@
+{
+  "people": {
+    "amira": {"name": "Amira Haddad"},
+    "chloe": {"name": "Chloe Murphy"},
+    "dev": {"name": "Dev Patel"},
+    "ella": {"name": "Ella Novak"},
+    "femi": {"name": "Femi Adeyemi"}
+  },
+  "records": [
+    {
+      "ref": "o0",
+      "board": "objectives",
+      "title": "Grow recurring revenue",
+      "values": {"status": "on_track", "quarter": "Q2", "team": "Company", "owner": {"$who": "amira"}}
+    },
+    {
+      "ref": "o1",
+      "board": "objectives",
+      "title": "Make onboarding effortless",
+      "values": {"status": "at_risk", "quarter": "Q2", "team": "Product", "owner": {"$who": "dev"}}
+    },
+    {
+      "ref": "o2",
+      "board": "objectives",
+      "title": "Build a pipeline we can rely on",
+      "values": {"status": "on_track", "quarter": "Q2", "team": "Sales", "owner": {"$who": "chloe"}}
+    },
+    {
+      "ref": "o3",
+      "board": "objectives",
+      "title": "Become known for great content",
+      "values": {"status": "not_started", "quarter": "Q2", "team": "Marketing", "owner": {"$who": "ella"}}
+    },
+    {
+      "ref": "o4",
+      "board": "objectives",
+      "title": "Close the month in five days",
+      "values": {"status": "achieved", "quarter": "Q1", "team": "Operations", "owner": {"$who": "femi"}}
+    },
+    {
+      "ref": "k0",
+      "board": "key_results",
+      "title": "Monthly recurring revenue",
+      "values": {
+        "status": "on_track",
+        "objective": [{"$ref": "o0"}],
+        "owner": {"$who": "amira"},
+        "start": 120000,
+        "target": 160000,
+        "current": 148000,
+        "unit": "£",
+        "confidence": "High",
+        "due": {"$date": 40}
+      }
+    },
+    {
+      "ref": "k1",
+      "board": "key_results",
+      "title": "Net revenue retention",
+      "values": {
+        "status": "on_track",
+        "objective": [{"$ref": "o0"}],
+        "owner": {"$who": "amira"},
+        "start": 98,
+        "target": 110,
+        "current": 104,
+        "unit": "%",
+        "confidence": "Medium",
+        "due": {"$date": 40}
+      }
+    },
+    {
+      "ref": "k2",
+      "board": "key_results",
+      "title": "Customers who churn each month",
+      "values": {
+        "status": "at_risk",
+        "objective": [{"$ref": "o0"}],
+        "owner": {"$who": "chloe"},
+        "start": 4,
+        "target": 2,
+        "current": 3.5,
+        "unit": "%",
+        "confidence": "Low",
+        "due": {"$date": 40}
+      }
+    },
+    {
+      "ref": "k3",
+      "board": "key_results",
+      "title": "Time to first value",
+      "values": {
+        "status": "off_track",
+        "objective": [{"$ref": "o1"}],
+        "owner": {"$who": "dev"},
+        "start": 14,
+        "target": 3,
+        "current": 11,
+        "unit": "Days",
+        "confidence": "Low",
+        "due": {"$date": 35}
+      }
+    },
+    {
+      "ref": "k4",
+      "board": "key_results",
+      "title": "Onboarding completion",
+      "values": {
+        "status": "at_risk",
+        "objective": [{"$ref": "o1"}],
+        "owner": {"$who": "dev"},
+        "start": 52,
+        "target": 80,
+        "current": 61,
+        "unit": "%",
+        "confidence": "Medium",
+        "due": {"$date": 35}
+      }
+    },
+    {
+      "ref": "k5",
+      "board": "key_results",
+      "title": "Support tickets from new accounts",
+      "values": {
+        "status": "on_track",
+        "objective": [{"$ref": "o1"}],
+        "owner": {"$who": "dev"},
+        "start": 120,
+        "target": 60,
+        "current": 82,
+        "unit": "Count",
+        "confidence": "High",
+        "due": {"$date": 35}
+      }
+    },
+    {
+      "ref": "k6",
+      "board": "key_results",
+      "title": "Qualified opportunities",
+      "values": {
+        "status": "on_track",
+        "objective": [{"$ref": "o2"}],
+        "owner": {"$who": "chloe"},
+        "start": 0,
+        "target": 60,
+        "current": 41,
+        "unit": "Count",
+        "confidence": "High",
+        "due": {"$date": 45}
+      }
+    },
+    {
+      "ref": "k7",
+      "board": "key_results",
+      "title": "Win rate",
+      "values": {
+        "status": "on_track",
+        "objective": [{"$ref": "o2"}],
+        "owner": {"$who": "chloe"},
+        "start": 18,
+        "target": 25,
+        "current": 22,
+        "unit": "%",
+        "confidence": "Medium",
+        "due": {"$date": 45}
+      }
+    },
+    {
+      "ref": "k8",
+      "board": "key_results",
+      "title": "Average deal size",
+      "values": {
+        "status": "at_risk",
+        "objective": [{"$ref": "o2"}],
+        "owner": {"$who": "chloe"},
+        "start": 9000,
+        "target": 12000,
+        "current": 9800,
+        "unit": "£",
+        "confidence": "Low",
+        "due": {"$date": 45}
+      }
+    },
+    {
+      "ref": "k9",
+      "board": "key_results",
+      "title": "Organic visits",
+      "values": {
+        "status": "not_started",
+        "objective": [{"$ref": "o3"}],
+        "owner": {"$who": "ella"},
+        "start": 18000,
+        "target": 30000,
+        "current": 18000,
+        "unit": "Count",
+        "confidence": "Medium",
+        "due": {"$date": 60}
+      }
+    },
+    {
+      "ref": "k10",
+      "board": "key_results",
+      "title": "Newsletter subscribers",
+      "values": {
+        "status": "not_started",
+        "objective": [{"$ref": "o3"}],
+        "owner": {"$who": "ella"},
+        "start": 2400,
+        "target": 4000,
+        "current": 2400,
+        "unit": "Count",
+        "confidence": "Medium",
+        "due": {"$date": 60}
+      }
+    },
+    {
+      "ref": "k11",
+      "board": "key_results",
+      "title": "Days to close the month",
+      "values": {
+        "status": "achieved",
+        "objective": [{"$ref": "o4"}],
+        "owner": {"$who": "femi"},
+        "start": 12,
+        "target": 5,
+        "current": 5,
+        "unit": "Days",
+        "confidence": "High",
+        "due": {"$date": -20}
+      }
+    },
+    {
+      "ref": "k12",
+      "board": "key_results",
+      "title": "Invoices paid on time",
+      "values": {
+        "status": "achieved",
+        "objective": [{"$ref": "o4"}],
+        "owner": {"$who": "femi"},
+        "start": 71,
+        "target": 90,
+        "current": 92,
+        "unit": "%",
+        "confidence": "High",
+        "due": {"$date": -20}
+      }
+    },
+    {
+      "ref": "k13",
+      "board": "key_results",
+      "title": "Customer satisfaction score",
+      "values": {
+        "status": "on_track",
+        "objective": [{"$ref": "o0"}],
+        "owner": {"$who": "amira"},
+        "start": 7.8,
+        "target": 8.5,
+        "current": 8.3,
+        "unit": "Score",
+        "confidence": "High",
+        "due": {"$date": 40}
+      }
+    }
+  ]
+}

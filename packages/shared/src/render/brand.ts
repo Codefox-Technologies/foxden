@@ -1,23 +1,12 @@
 /**
- * Whose brand a printed page wears, decided once for the suite. Every product keeps its customers'
- * brand in its own table (Library `brands`, Fennec `brands`, Corsac's settings, Arctic's workspace
- * branding, Pulse's organisations, Pampas' themes) and this package holds no table; a product maps
- * its row onto `PrintBrand` and the renderer's page wears that.
- *
- * Three layers, nearest first, field by field:
- *
- *   1. **The organisation's own brand** (the customer's name, logo, accent, paper): always wins where set.
- *      A quote is the seller's document, a Library PDF is the organisation's.
- *   2. **The product's own look** (its species accent from `packages/brand`, its stylesheet): whatever
- *      the organisation has not set. The name falls back to the organisation's name, never the product's.
- *   3. **The Codefox house brand** (`tools/codefox-docs`): Codefox's own documents only. It never
- *      appears on a customer's page, not even as a fallback.
- *
- * Dependency-free on purpose (no Node import), so a worker, a route and a test can all take it.
+ * Whose brand a printed page wears, field by field: the organisation's own always wins where set; then the
+ * product's look, with the name falling back to the organisation's, never the product's. The Codefox house brand
+ * never appears on a customer's page, not even as a fallback.
+ * Dependency-free (no Node import).
  */
 import type { Paper } from "./client.ts";
 
-/** What a printed page needs from a brand, already resolved: no I/O left to do while printing. */
+/** Already resolved: no I/O left to do while printing. */
 export interface PrintBrand {
   /** The name the page names: the organisation's brand name, else the organisation's own. */
   name: string;
@@ -41,9 +30,9 @@ const ACCENT = /^#[0-9a-f]{6}$/i;
 const LOGO_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 
 /**
- * Layers 1 and 2: the organisation's fields over the product's defaults. An accent that is not
- * `#rrggbb` and a logo that is not PNG, JPEG or WebP are dropped rather than printed: SVG can carry
- * script and an accent is interpolated into CSS, so neither is trusted because a product stored it.
+ * The organisation's fields over the product's defaults. An accent that is not `#rrggbb` and a logo that is not
+ * PNG, JPEG or WebP are dropped: SVG can carry script and an accent goes into CSS, so neither is trusted because a
+ * product stored it.
  */
 export function resolvePrintBrand(org: OrgBrandFields, product: { paper?: Paper } = {}): PrintBrand {
   const accent = org.accent?.trim() ?? "";
@@ -64,9 +53,8 @@ export function logoDataUrl(bytes: Uint8Array, type: string): string {
 }
 
 /**
- * The organisation's accent over the product's, as CSS for a printed page: the rule under the head and
- * the callouts take it, links a darker cut of it. Empty when the organisation set none, so the product's
- * own `--brand-accent` (its `dist/product-<id>.css`) stands. An accent that is not `#rrggbb` writes nothing.
+ * The organisation's accent over the product's. Empty when none is set, or it is not `#rrggbb`, so the product's
+ * own `--brand-accent` stands.
  */
 export function printAccentCss(accent: string | null): string {
   if (!accent || !ACCENT.test(accent)) return "";

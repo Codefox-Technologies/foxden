@@ -1,42 +1,38 @@
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { DbOrTx } from "@/db/client";
-import { deals, users } from "@/db/schema";
+import { deals, leads, tasks, users } from "@/db/schema";
 import { actionError } from "@codefox/shared/http/action";
 import { enforceRequired } from "@/modules/data-model/required";
 import { DealError, moveDealStage, updateDeal } from "@/modules/deals/service";
 import { advanceLeadStatus, assignLead, LeadError, type LeadWorkingStage } from "@/modules/leads/service";
+import { quoteValueOnWin, takeQuoteValue, type QuoteValueQuestion } from "@/modules/proposals/deal-value";
+import { quoteFigure } from "@/modules/proposals/quote-figure";
 import { renameOpportunity } from "@/modules/leads/noun";
 import { getStage } from "@/modules/pipelines/service";
 import { getSettings } from "@/modules/settings/registry";
+import { updateTask } from "@/modules/tasks/service";
 
 /**
- * Assign or move a selection of leads or opportunities in one go (the
- * Phase 2 smoke test: a manager of a team of four could only delete or
- * disqualify a selection). Each record goes through the service its single
- * action uses, in its own savepoint, so one that is refused is left as it was
- * and the rest still change; the answer counts both and says why.
- *
- * As many as the bulk enrich takes in a run (`lusha/bulk.ts`).
+ * Each record goes through the service its single action uses, in its own savepoint, so one that is
+ * refused is left as it was and the rest still change. The limit matches the bulk enrich
+ * (`lusha/bulk.ts`).
  */
 export const BULK_LIMIT = 200;
 
 export interface BulkResult {
-  /** How many changed. */
   done: number;
-  /** How many were left as they were. */
   refused: number;
   /** Why, each sentence once. */
   reasons: string[];
 }
 
-/** Every id once, at most `BULK_LIMIT` of them; `refuse` words the refusal for the caller's records. */
+/** `refuse` words the refusal for the caller's records. */
 function selection(ids: readonly string[], refuse: (text: string) => Error): string[] {
   const unique = [...new Set(ids.map(String).filter(Boolean))];
   if (unique.length > BULK_LIMIT) throw refuse(`Select at most ${BULK_LIMIT} at a time; ${unique.length} were sent.`);
   return unique;
 }
 
-/** Run `one` per id in its own savepoint, collecting each refusal's sentence. */
 async function each(tx: DbOrTx, ids: readonly string[], fallback: string, one: (sp: DbOrTx, id: string) => Promise<void>): Promise<BulkResult> {
   const reasons = new Set<string>();
   let done = 0;
@@ -51,7 +47,7 @@ async function each(tx: DbOrTx, ids: readonly string[], fallback: string, one: (
   return { done, refused: ids.length - done, reasons: [...reasons] };
 }
 
-/** A new owner who is on the team: an active account, or nobody (back to the shared inbox). */
+/** An active account, or nobody (back to the shared inbox). */
 async function checkOwner(tx: DbOrTx, ownerId: string | null, refuse: (text: string) => Error): Promise<void> {
   if (!ownerId) return;
   const [owner] = await tx.select({ disabledAt: users.disabledAt }).from(users).where(eq(users.id, ownerId)).limit(1);
@@ -70,11 +66,7 @@ export async function bulkAssignLeads(
   );
 }
 
-/**
- * The stepper's move, per lead: a move back is recorded as unanswered (nobody
- * was asked whether the earlier move was a mistake), and a stage that needs a
- * blank required field leaves that lead where it was.
- */
+/** A move back is recorded as unanswered, because nobody was asked whether the earlier move was a mistake. */
 export async function bulkMoveLeads(
   tx: DbOrTx,
   input: { leadIds: readonly string[]; to: LeadWorkingStage; actorUserId: string },
@@ -86,7 +78,6 @@ export async function bulkMoveLeads(
   });
 }
 
-/** The table's Owner cell, per opportunity: `updateDeal` with the owner alone, as `assignDealOwnerAction`. */
 export async function bulkAssignDeals(
   tx: DbOrTx,
   input: { dealIds: readonly string[]; ownerId: string | null; actorUserId: string },
@@ -101,15 +92,12 @@ export async function bulkAssignDeals(
 }
 
 /**
- * The board's move, per opportunity: the state machine, the won and handoff
- * rules, the stage's required fields, automations and stage history all come
- * from `moveDealStage` as for one card. A stage belongs to one pipeline, so a
- * selection with any opportunity of another pipeline is refused whole rather
- * than half moved.
+ * A stage belongs to one pipeline, so a selection with any opportunity of another pipeline is refused
+ * whole rather than half moved.
  */
 export async function bulkMoveDeals(
   tx: DbOrTx,
-  input: { dealIds: readonly string[]; toStageId: string; lostReason?: string; actorUserId: string },
+  input: { dealIds: readonly string[]; toStageId: string; lostReason?: string; /** "Use the quotes' figures": each figure as the person read it (`quoteFigure`), by opportunity. */ quoteValues?: Readonly<Record<string, string>>; actorUserId: string },
 ): Promise<BulkResult> {
   const noun = (await getSettings(tx)).opportunityNoun;
   const refuse = (text: string) => new DealError(renameOpportunity(text, noun));
@@ -126,8 +114,65 @@ export async function bulkMoveDeals(
     }
   }
   return each(tx, ids, "Could not move the opportunity.", async (sp, dealId) => {
+    const quote = input.quoteValues ? await quoteValueOnWin(sp, { dealId, toStageId: stage.id }) : null;
+    // Only a figure they read is ever taken.
+    if (quote && input.quoteValues?.[dealId] !== quoteFigure(quote)) throw refuse("A quote changed while you chose. Move those opportunities again to see its figure.");
+    if (quote) await takeQuoteValue(sp, dealId, quote, input.actorUserId);
     const moved = await moveDealStage(sp, { dealId, toStageId: stage.id, lostReason: input.lostReason, actorUserId: input.actorUserId });
     if (!moved.ok) throw new DealError(moved.error);
     await enforceRequired(sp, "deal", dealId);
   });
+}
+
+export interface BulkWinQuestion {
+  dealId: string;
+  title: string;
+  question: QuoteValueQuestion;
+}
+
+/** What a bulk win asks first: each opportunity it could win whose quote says another figure than it does. */
+export async function bulkWinQuestion(db: DbOrTx, input: { dealIds: readonly string[]; toStageId: string }): Promise<BulkWinQuestion[]> {
+  const ids = selection(input.dealIds, (text) => new DealError(text));
+  const stage = await getStage(db, input.toStageId);
+  if (!ids.length || !stage?.isWon) return [];
+  const asked: BulkWinQuestion[] = [];
+  for (const deal of await db.select({ id: deals.id, title: deals.title }).from(deals).where(and(inArray(deals.id, ids), eq(deals.status, "open"), eq(deals.pipelineId, stage.pipelineId)))) {
+    const question = await quoteValueOnWin(db, { dealId: deal.id, toStageId: input.toStageId });
+    if (question) asked.push({ dealId: deal.id, title: deal.title, question });
+  }
+  return asked;
+}
+
+export async function heldBy(tx: DbOrTx, userId: string): Promise<{ deals: string[]; leads: string[]; tasks: string[] }> {
+  const [openDeals, openLeads, openTasks] = await Promise.all([
+    tx.select({ id: deals.id }).from(deals).where(and(eq(deals.ownerId, userId), eq(deals.status, "open"))),
+    tx.select({ id: leads.id }).from(leads).where(and(eq(leads.ownerId, userId), isNull(leads.qualifiedDealId), isNull(leads.disqualifiedAt))),
+    tx.select({ id: tasks.id }).from(tasks).where(and(eq(tasks.ownerId, userId), isNull(tasks.completedAt), isNull(tasks.dismissedAt))),
+  ]);
+  return { deals: openDeals.map((r) => r.id), leads: openLeads.map((r) => r.id), tasks: openTasks.map((r) => r.id) };
+}
+
+/**
+ * No limit, since nobody selected them. `actorUserId` is the Owner who asked when they have an account
+ * here, else null. Leads go first: a lead takes its open reply task with it. Nothing is sent to a contact.
+ */
+export async function handOverRecords(
+  tx: DbOrTx,
+  input: { fromUserId: string; toUserId: string; actorUserId: string | null },
+): Promise<{ deals: BulkResult; leads: BulkResult; tasks: BulkResult }> {
+  await checkOwner(tx, input.toUserId, (text) => new LeadError(text));
+  const held = await heldBy(tx, input.fromUserId);
+  const movedLeads = await each(tx, held.leads, "Could not change the owner.", (sp, leadId) =>
+    assignLead(sp, { leadId, ownerId: input.toUserId, actorUserId: input.actorUserId }),
+  );
+  const movedDeals = await each(tx, held.deals, "Could not change the owner.", async (sp, dealId) => {
+    await updateDeal(sp, dealId, { ownerId: input.toUserId }, input.actorUserId);
+  });
+  // Read again: the leads' reply tasks have moved already.
+  const still = await heldBy(tx, input.fromUserId);
+  const movedTasks = await each(tx, still.tasks, "Could not change the owner.", async (sp, taskId) => {
+    const result = await updateTask(sp, taskId, { ownerId: input.toUserId }, input.actorUserId);
+    if (!result.ok) throw new Error(result.error);
+  });
+  return { deals: movedDeals, leads: movedLeads, tasks: { ...movedTasks, done: movedTasks.done + (held.tasks.length - still.tasks.length) } };
 }

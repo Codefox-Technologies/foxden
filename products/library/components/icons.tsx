@@ -10,9 +10,6 @@ export const SettingsIcon = ({ size = 18 }: { size?: number }) => (
 export const PageIcon = ({ size = 16 }: { size?: number }) => (
   <svg {...svg} width={size} height={size}><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8Z" /><path d="M14 3v5h5" /></svg>
 );
-export const SpaceIcon = ({ size = 16 }: { size?: number }) => (
-  <svg {...svg} width={size} height={size}><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" /></svg>
-);
 export const SearchIcon = ({ size = 16 }: { size?: number }) => (
   <svg {...svg} width={size} height={size}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
 );
@@ -90,24 +87,15 @@ export const TextIcon = ({ size = 16 }: { size?: number }) => (
   <svg {...svg} width={size} height={size}><path d="M4 6h16M4 12h16M4 18h10" /></svg>
 );
 
-/* graph pass */
-export const GraphIcon = ({ size = 18 }: { size?: number }) => (
-  <svg {...svg} width={size} height={size}><circle cx="6" cy="6" r="2.25" /><circle cx="18" cy="8" r="2.25" /><circle cx="9" cy="18" r="2.25" /><path d="m8.1 6.6 7.7 1M17 10.1l-6.5 6.2M6.7 8.2l1.6 7.6" /></svg>
-);
+/* controls pass */
 export const PlayIcon = ({ size = 16 }: { size?: number }) => (
   <svg {...svg} width={size} height={size}><path d="M7 5.5v13a.5.5 0 0 0 .77.42l10-6.5a.5.5 0 0 0 0-.84l-10-6.5A.5.5 0 0 0 7 5.5Z" /></svg>
-);
-export const PauseIcon = ({ size = 16 }: { size?: number }) => (
-  <svg {...svg} width={size} height={size}><path d="M8 5v14M16 5v14" /></svg>
 );
 export const ZoomInIcon = ({ size = 16 }: { size?: number }) => (
   <svg {...svg} width={size} height={size}><path d="M12 5v14M5 12h14" /></svg>
 );
 export const ZoomOutIcon = ({ size = 16 }: { size?: number }) => (
   <svg {...svg} width={size} height={size}><path d="M5 12h14" /></svg>
-);
-export const FitIcon = ({ size = 16 }: { size?: number }) => (
-  <svg {...svg} width={size} height={size}><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4" /></svg>
 );
 export const CloseIcon = ({ size = 16 }: { size?: number }) => (
   <svg {...svg} width={size} height={size}><path d="M6 6l12 12M18 6 6 18" /></svg>

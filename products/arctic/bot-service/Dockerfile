@@ -3,23 +3,27 @@
 # off-box: the stack's own speech server (the stt service in
 # docker-compose.yml), so no whisper.cpp or weights are baked in.
 #
-# Debian 13 with Node 22 (the major CI tests on), pinned by digest. Google
+# Debian 13 with Node 26 (the major CI tests on), pinned by digest. Google
 # Chrome runs on amd64; Debian Chromium runs on arm64 at the same channel
 # path. Both use the existing Playwright browser flow and audio services.
 #
 # The first stage compiles src/ to dist/ once. The image then runs
 # `node dist/boot.js`: no npm parent, no tsx loader and no esbuild service
 # resident beside every bot, about 150 MB per container measured on 6 Oct 2026.
-FROM node:22-trixie-slim@sha256:8eb619e402eaede1748a3c8173bffab391592812e85136452f781741c7242ddf AS build
+FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS build
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci --no-audit --no-fund
+COPY package.json ./
+# pnpm from the one pin, package.json's packageManager, installed with npm: no
+# corepack, which Node 25 and later no longer ship.
+RUN npm install -g "$(node -p "require('./package.json').packageManager")"
+COPY pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
 COPY tsconfig.json tsconfig.build.json ./
 COPY src ./src
-RUN npm run build
+RUN pnpm run build
 
-FROM node:22-trixie-slim@sha256:8eb619e402eaede1748a3c8173bffab391592812e85136452f781741c7242ddf
+FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
 
 # eMudhra incident (17 Oct 2026): eight emSign intermediates under
 # "emSign ECC Root CA - G3" had trivially recoverable keys. Node verifies TLS
@@ -75,11 +79,16 @@ EXPOSE 6080
 
 WORKDIR /app
 # The lockfile, so every build installs the versions the tests ran against.
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev --no-audit --no-fund \
-    && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn* \
+# pnpm comes from the pin as in the build stage, and leaves with npm and its
+# store in the same step: the image runs Node only.
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN npm install -g "$(node -p "require('./package.json').packageManager")" \
+    && pnpm install --prod --frozen-lockfile --store-dir /tmp/pnpm-store \
+    && rm -rf /tmp/pnpm-store /root/.cache/pnpm /root/.local/share/pnpm \
+    && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/pnpm /usr/local/lib/node_modules/corepack /opt/yarn* \
     && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
-      /usr/local/bin/pnpm /usr/local/bin/pnpx /usr/local/bin/yarn /usr/local/bin/yarnpkg
+      /usr/local/bin/pnpm /usr/local/bin/pnpx /usr/local/bin/pn /usr/local/bin/pnx \
+      /usr/local/bin/yarn /usr/local/bin/yarnpkg
 
 # Run the fleet as a non-root user. This container renders UNTRUSTED content —
 # it drives a real Chrome into arbitrary meeting URLs — and it ran everything,

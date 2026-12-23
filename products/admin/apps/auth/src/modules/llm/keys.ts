@@ -6,50 +6,36 @@ import { identities, llmProviderKeys } from "@/db/schema";
 import { writeAudit } from "@/modules/audit/service";
 import {
   EMBED_SHARED_PROVIDER,
+  IMAGE_SHARED_PROVIDER,
   PROVIDERS,
   SHARED_PROVIDER,
   isChatProvider,
-  providerSpec,
   type ChatProviderId,
   type EmbedProviderId,
   type ProviderId,
 } from "./providers";
 
 /**
- * Model vendor keys an owner pastes on the AI gateway page (migration 0036).
- *
- * The operator hands Admin a key the way a product takes one: paste it, and
- * the suite's shared detection (`detectAiProvider`) places it by its shape;
- * or name the vendor, which wins, exactly as `AI_PROVIDER` does for a
- * product. The per-vendor env keys keep working: a pasted key is read first
- * (`providerCredentials`), and removing it falls back to the env key.
- *
- * A key's value is written once, encrypted, and never read back to anyone:
- * not to the page, not to the audit log, not to a log line. What a person
- * sees is the vendor, how it was placed, who added it and when.
+ * A pasted key is read before the vendor's env key; removing it falls back to the env key. A named vendor wins
+ * over the key's shape (`detectAiProvider`).
+ * A key's value is written once, encrypted, and never read back to anyone: not to the page, the audit log or a
+ * log line.
  */
 
 export type KeyVia = "key_prefix" | "chosen";
 
-/** Pasted keys by vendor, decrypted, for `providerCredentials`. Built per request; never cached or logged. */
+/** Decrypted, by vendor. Built per request; never cached or logged. */
 export type StoredProviderKeys = ReadonlyMap<string, string>;
 
-export const NO_STORED_KEYS: StoredProviderKeys = new Map();
+const NO_STORED_KEYS: StoredProviderKeys = new Map();
 
-/** A vendor whose key can be pasted on the AI page: a chat vendor, or an embedding vendor for hybrid search. */
 export type PasteableProviderId = ChatProviderId | EmbedProviderId;
 
-/**
- * The vendors a key can be pasted for: every chat vendor, then the embedding vendors (TypeSafe's classifier key
- * stays env only). The embedding vendors were env only earlier, while Library's readiness told the owner to
- * paste an OpenAI key here and the paste was refused; the embed route already read a pasted key first.
- */
 export const PASTEABLE_PROVIDERS: readonly PasteableProviderId[] = [
   ...(Object.keys(PROVIDERS) as ProviderId[]).filter((id): id is ChatProviderId => isChatProvider(PROVIDERS[id])),
   ...(Object.keys(EMBED_SHARED_PROVIDER) as EmbedProviderId[]),
 ];
 
-/** The shared AI core's name for a pasteable vendor: its chat backend, or its embedding backend. */
 function sharedProviderOf(id: PasteableProviderId) {
   return id in SHARED_PROVIDER ? SHARED_PROVIDER[id as ChatProviderId] : EMBED_SHARED_PROVIDER[id as EmbedProviderId];
 }
@@ -68,14 +54,8 @@ export class ProviderKeyRefused extends Error {
 const MAX_KEY_LENGTH = 512;
 
 /**
- * Whose key this is, from its shape or the owner's choice. Pure: no network,
- * and the refusal words name vendors, never the key.
- *
- * The shared table answers in the suite's provider ids; Admin's are mapped
- * back from {@link SHARED_PROVIDER}. A shape the suite recognises but Admin
- * has no vendor for (an OpenAI key) refuses with words saying so, and a bare
- * `sk-` key is OpenAI's to the shared table while DeepSeek and Moonshot issue
- * the same shape, so those two are always chosen by name.
+ * Pure, and the refusal words name vendors, never the key. A bare `sk-` key is OpenAI's to the shared table
+ * while DeepSeek and Moonshot issue the same shape, so those two are always chosen by name.
  */
 export function placeProviderKey(
   key: string,
@@ -106,33 +86,18 @@ export function placeProviderKey(
   return { ok: true, provider, via: "key_prefix" };
 }
 
-/** "Anthropic, from the key's prefix": the vendor and how it was placed, never the key. */
-export function placementWords(provider: string, via: KeyVia | "env"): string {
-  const spec = providerSpec(provider);
-  const label = spec?.label ?? provider;
-  if (via === "key_prefix") return `${label}, from the key's prefix`;
-  if (via === "chosen") return `${label}, chosen when it was pasted`;
-  // A key from the server's own settings: said in words, never by its variable's name.
-  return `${label}, set on the server`;
-}
-
-/** What one key for this vendor serves, from the suite's capability matrix. */
 export function keyServices(provider: PasteableProviderId): readonly AiService[] {
-  // An embedding vendor's key serves the embed route alone: no chat tier routes to OpenAI or Voyage.
-  if (isEmbedOnly(provider)) return ["embed"];
-  // Admin embeds only through its embedding vendors (OPENAI_API_KEY, VOYAGE_API_KEY), never a chat vendor's key, so
-  // a DeepSeek key (an OpenAI-compatible server in the matrix, which may embed) is not shown as one that does here.
-  return AI_PROVIDERS[SHARED_PROVIDER[provider]].services.filter((s) => s !== "embed");
+  // No chat tier routes to OpenAI or Voyage.
+  if (isEmbedOnly(provider)) return Object.hasOwn(IMAGE_SHARED_PROVIDER, provider) ? ["embed", "image"] : ["embed"];
+  // Admin embeds and draws only through its embedding and image vendors, so a chat vendor's key is never shown
+  // as one that does.
+  return AI_PROVIDERS[SHARED_PROVIDER[provider]].services.filter((s) => s !== "embed" && s !== "image");
 }
 
 /**
- * Every pasted key, decrypted, keyed by vendor. Read once per gateway
- * request, so a key pasted a second ago is live on the next call.
- *
- * Fails soft, to the env keys: an unreadable table or a key that no longer
- * decrypts (an `APP_SECRET` restored without its database) is logged by
- * vendor name and left out, so that vendor answers from its env key or
- * refuses as unconfigured. It never reaches a vendor with a wrong value.
+ * Read once per gateway request, so a key pasted a second ago is live. An unreadable table or a key that no
+ * longer decrypts is logged by vendor name and left out, so that vendor falls back to its env key and is never
+ * called with a wrong value.
  */
 export async function loadStoredProviderKeys(db: DbOrTx): Promise<StoredProviderKeys> {
   let rows: { provider: string; keyEncrypted: string; keyVersion: number }[];
@@ -163,7 +128,7 @@ export interface ProviderKeyRow {
   addedByEmail: string | null;
 }
 
-/** The pasted keys as the console lists them: never a value, not even a fragment of one. */
+/** Never a value, not even a fragment of one. */
 export async function listProviderKeys(db: DbOrTx): Promise<ProviderKeyRow[]> {
   const rows = await db
     .select({
@@ -180,9 +145,8 @@ export async function listProviderKeys(db: DbOrTx): Promise<ProviderKeyRow[]> {
 }
 
 /**
- * Store a pasted key for the vendor it belongs to, replacing that vendor's
- * earlier one, with its audit row in the same transaction. Returns where it
- * was placed. The audit row says which vendor and how, never the key.
+ * Replaces that vendor's earlier key, audited in the same transaction. The audit row says which vendor and
+ * how, never the key.
  */
 export async function saveProviderKey(
   db: Db,
@@ -216,7 +180,6 @@ export async function saveProviderKey(
   });
 }
 
-/** Remove a vendor's pasted key; its env key, if set, answers from the next call. False when there was none. */
 export async function removeProviderKey(db: Db, input: { provider: string; actorIdentityId: string | null }): Promise<boolean> {
   return db.transaction(async (tx) => {
     const removed = await tx

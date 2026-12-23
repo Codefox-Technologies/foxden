@@ -4,7 +4,9 @@ import {
   bugIntakeDestination,
   bugIntakeShape,
   culpeoFennecShape,
+  culpeoSechuraShape,
   firstOwnerShape,
+  growthCulpeoShape,
   pairedPeer,
   stripBlanks,
   withSuiteOrigins,
@@ -25,7 +27,7 @@ const schema = z.object({
   STORAGE_DIR: z.string().default("./data"),
   // Slack's credentials, seeded at install by `foxden init` (spec §12 item 7). Optional and secret: with them set
   // the worker connects the Slack app at boot, once, and a later change in Settings is not overridden (the
-  // fingerprint in lib/slack/secrets.ts says how). Unset — the ordinary case — Slack is connected in Settings.
+  // fingerprint in lib/slack/secrets.ts says how). Unset (the ordinary case), Slack is connected on the Channels page.
   SLACK_BOT_TOKEN: z.string().trim().min(1).optional(),
   SLACK_SIGNING_SECRET: z.string().trim().min(1).optional(),
   // Socket Mode's app-level token, for a box Slack cannot reach. Independently optional: an HTTPS install has no
@@ -49,6 +51,15 @@ const schema = z.object({
   // withSuiteOrigins fills in. Unset secret: nothing is asked or drawn.
   ...culpeoFennecShape,
   FENNEC_ORIGIN: z.string().url().optional(),
+  // Growth's outreach (B6): approved WhatsApp templates sent from this number for a sequence, and what came back told
+  // to Growth. The pair secret, shared with Growth, turns it on; Growth's origin is GROWTH_ORIGIN. Unset: the door
+  // answers nothing and nothing is told.
+  ...growthCulpeoShape,
+  GROWTH_ORIGIN: z.string().url().optional(),
+  // Sechura: a conversation becomes an item on a board there, and says when it is finished. The pair secret, shared
+  // with Sechura, turns it on; Sechura's origin is SECHURA_ORIGIN. Unset: nothing is asked or drawn.
+  ...culpeoSechuraShape,
+  SECHURA_ORIGIN: z.string().url().optional(),
   // "Sign in with Codefox": Admin's origin as the assertion issuer. Unset, the
   // button is not drawn and both routes answer as not configured. Distinct from
   // CODEFOX_AUTH_ORIGIN, which is entitlements, not login.
@@ -109,6 +120,16 @@ export function config(): Config {
 /** Where this instance files bug reports, or null when it is not wired to Pulse. */
 export function bugReportDestination(c: Config = config()): { origin: string; secret: string } | null {
   return bugIntakeDestination(c as unknown as Record<string, string | undefined>);
+}
+
+/** Growth's origin and the pair secret, or null when this instance is not linked to Growth's outreach. */
+export function growthPeer(c: Config = config()): { origin: string; secret: string } | null {
+  return pairedPeer("growth", "GROWTH_CULPEO_SECRET", c as unknown as Record<string, string | undefined>);
+}
+
+/** Sechura's origin and the pair secret, or null when this instance is not linked to Sechura. */
+export function sechuraPeer(c: Config = config()): { origin: string; secret: string } | null {
+  return pairedPeer("sechura", "CULPEO_SECHURA_SECRET", c as unknown as Record<string, string | undefined>);
 }
 
 /** Fennec's origin and the pair secret, or null when this instance is not paired with Fennec. */

@@ -27,12 +27,8 @@ import {
 import type { ListName } from "@/modules/settings/columns";
 
 /**
- * A list's columns, on the list itself (Corwin: "nothing changed on the
- * screens people use", after Twenty's Options menu and column headers): what
- * the person sees and in what order, the team's settings one click away for an
- * admin. The person's choice is on their row (list-columns.ts, Corwin);
- * saving it refreshes the page, so the table, the cards and the board redraw
- * from the server as they always have.
+ * The person's choice is on their row (list-columns.ts); saving it refreshes the page, so the table, the
+ * cards and the board redraw from the server.
  */
 
 type Columns = {
@@ -40,14 +36,13 @@ type Columns = {
   columns: ArrangedColumn[];
   admin: boolean;
   customize: string;
-  /** Each column's filter, by column key; a column without one has no Filter in its menu. */
+  /** By column key; a column without one has no Filter in its menu. */
   filters?: Readonly<Record<string, ColumnFilter>>;
 };
 
 
 const ColumnsContext = createContext<Columns | null>(null);
 
-/** Around a list's table: what its header menus act on. */
 export function ColumnsProvider({ value, children }: { value: Columns; children: ReactNode }) {
   return <ColumnsContext.Provider value={value}>{children}</ColumnsContext.Provider>;
 }
@@ -57,8 +52,7 @@ function useSaveChoice(list: ListName) {
   const [pending, start] = useTransition();
   const save = (choice: ColumnChoice | null) =>
     start(async () => {
-      // On the person's row now (Corwin), so it follows them and an agent
-      // can set it; the old cookie goes, or a reset would bring it back.
+      // The old cookie goes, or a reset would bring it back.
       const result = await saveListColumnsAction(list, choice);
       if (result.error) {
         toast("Could not save your columns", { tone: "danger", description: result.error });
@@ -74,7 +68,7 @@ function useSaveChoice(list: ListName) {
 const widthOf = (keys: readonly string[]) =>
   document.querySelector(`th[data-col-keys="${CSS.escape(keys.join(","))}"]`)?.getBoundingClientRect().width ?? 160;
 
-/** This list with one filter param set, or taken off with null: the page goes back to its first. */
+/** With one filter param set, or taken off with null: the page goes back to its first. */
 function useFilterHref() {
   const pathname = usePathname();
   const params = useSearchParams();
@@ -88,11 +82,6 @@ function useFilterHref() {
   };
 }
 
-/**
- * A column's filter, as the heading's menu shows it once Filter is chosen:
- * Back, its values with the one on now ticked, and Clear while one is. The
- * menu swaps to it rather than growing, so the menu stays one screen tall.
- */
 function ColumnFilterItems({ filter, label, current, href, onBack }: { filter: ColumnFilter; label: string; current: string | null; href: (param: string, value: string | null) => string; onBack: () => void }) {
   return (
     <div role="group" aria-label={`Filter by ${label}`} data-column-filter="">
@@ -101,7 +90,6 @@ function ColumnFilterItems({ filter, label, current, href, onBack }: { filter: C
         Filter by {label}
       </MenuItem>
       <div role="separator" className="fx-menu-sep" />
-      {/* A long list (owners, regions) scrolls inside the menu rather than past the screen. */}
       <div className="max-h-72 overflow-y-auto">
         {filter.options.map((o) => (
           <MenuItem key={o.value} asChild>
@@ -127,10 +115,8 @@ function ColumnFilterItems({ filter, label, current, href, onBack }: { filter: C
 }
 
 /**
- * A money column's "At least" (PLAT-08): any whole amount typed in,
- * in one of the field's currencies, set as the same `cf.<key>=USD:2500` the
- * lists and `list_*` tools read. Keys stay in the box, not the menu's
- * type-to-find.
+ * Any whole amount in one of the field's currencies, set as the same `cf.<key>=USD:2500` the lists and
+ * `list_*` tools read. Keys stay in the box, not the menu's type-to-find.
  */
 function AtLeast({ filter, current, href }: { filter: ColumnFilter; current: string | null; href: (param: string, value: string | null) => string }) {
   const router = useRouter();
@@ -177,9 +163,8 @@ function AtLeast({ filter, current, href }: { filter: ColumnFilter; current: str
 }
 
 /**
- * A number, date or text column's typed filter: From and To set as
- * `cf.<key>=10..20` (either end blank), words as the text they contain, the
- * same values the Filter menu and the `list_*` tools read.
+ * From and To set as `cf.<key>=10..20` (either end blank), words as the text they contain: the values the
+ * Filter menu and the `list_*` tools read.
  */
 function Typed({ filter, current, href }: { filter: ColumnFilter; current: string | null; href: (param: string, value: string | null) => string }) {
   const router = useRouter();
@@ -221,12 +206,8 @@ function Typed({ filter, current, href }: { filter: ColumnFilter; current: strin
 }
 
 /**
- * Everything a column heading does beyond its label (Corwin: "drag a
- * header to move a column, drag its edge to resize it, and filter from its
- * menu", as Twenty's headings do): its ⋯ menu, the heading itself draggable
- * onto another, and an edge at its right that resizes it. Each lands through
- * the same save as the menu, so `set_list_columns` reads back what the
- * pointer did. Double-click the edge to give the column back its own width.
+ * Menu, drag to move and edge to resize all land through the same save as `set_list_columns`. Double-click
+ * the edge to give the column back its own width.
  */
 export function ColumnHead({ keys }: { keys: readonly string[] }) {
   const ctx = useContext(ColumnsContext);
@@ -274,7 +255,6 @@ export function ColumnHead({ keys }: { keys: readonly string[] }) {
     };
   }, [columns, keys, save]);
 
-  /** Drag the edge: the heading follows the pointer and the width is saved on release. */
   const startResize = (event: ReactPointerEvent<HTMLSpanElement>) => {
     const th = event.currentTarget.closest("th");
     if (event.button !== 0 || !th || !columns) return;
@@ -333,11 +313,6 @@ function useSortHref() {
   };
 }
 
-/**
- * The ⋯ on a column heading (Twenty's column menu): sort by it, hide it, move
- * it, and for an admin, edit the team's fields or hide it for everyone. `keys`
- * are the columns the heading holds (Leads pairs Company with Region).
- */
 function ColumnMenu({ keys }: { keys: readonly string[] }) {
   const ctx = useContext(ColumnsContext);
   const sortHref = useSortHref();
@@ -346,7 +321,6 @@ function ColumnMenu({ keys }: { keys: readonly string[] }) {
   const confirm = useConfirm();
   const { save, pending } = useSaveChoice(ctx?.list ?? "leads");
   const [, start] = useTransition();
-  // The column whose filter the menu shows instead of its usual items.
   const [filtering, setFiltering] = useState<string | null>(null);
   if (!ctx) return null;
   const cols = keys.map((key) => ctx.columns.find((c) => c.key === key)).filter((c): c is ArrangedColumn => !!c && c.shown);
@@ -457,12 +431,6 @@ function ColumnMenu({ keys }: { keys: readonly string[] }) {
 type Mode = { value: string; label: string };
 type Panel = "menu" | "fields" | "layout" | "group" | "sort";
 
-/**
- * The list toolbar's Options (Twenty's view options): Fields, each column
- * with an eye and a grip; Layout, the list's views; Group by, the board's
- * field; Sort. The Layout entries are the page's `modes`, so a view another
- * list adds (a calendar) is one more entry there.
- */
 export function ListOptions({
   list,
   columns,
@@ -476,18 +444,15 @@ export function ListOptions({
   group,
   sorts,
 }: {
-  /** The list whose columns it keeps; absent on a list without per-person columns (Opportunities, Tasks). */
+  /** Absent on a list without per-person columns (Opportunities, Tasks). */
   list?: ListName;
   columns?: ArrangedColumn[];
   admin: boolean;
-  /** Settings → Customize for this record type. */
   customize?: string;
   path: string;
   modes: readonly Mode[];
   view: string;
-  /** The view the list opens on with no `view` in its address. */
   defaultView?: string;
-  /** The board's fields, when the list has a board. */
   groups?: readonly { key: string; label: string }[];
   group?: string;
   sorts?: readonly { key: string; label: string }[];
@@ -590,7 +555,6 @@ export function ListOptions({
   );
 }
 
-/** Every column with an eye to show or hide it and a grip to move it; the person's own. */
 function FieldsPanel({ list, columns, admin }: { list: ListName; columns: ArrangedColumn[]; admin: boolean }) {
   const [shown, setShown] = useState(columns);
   const { save } = useSaveChoice(list);

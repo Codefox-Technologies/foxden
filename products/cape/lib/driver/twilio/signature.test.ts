@@ -1,26 +1,20 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
+import { sharedBaseUrl } from "@/lib/config/env";
 import { bodyHash, paramsToObject, signedUrl, verifyTwilioSignature } from "./signature";
 
 const TOKEN = "12345678901234567890123456789012";
 
 /**
- * The signing algorithm, reimplemented here from Twilio's documented rules
- * rather than imported — so these cases test the implementation instead of
- * agreeing with it. `parts` is the already-ordered list of (name, value) the
- * algorithm appends to the URL.
- *
- * The first version of this file had a signer that took `Record<string,string>`
- * and could not express a repeated name at all, which is precisely why it could
- * not catch the defect these tests now pin.
+ * The signing algorithm, reimplemented from Twilio's documented rules rather than imported, so these cases test the
+ * implementation instead of agreeing with it. `parts` is a list, so a repeated name can be expressed.
  */
 function signParts(token: string, url: string, parts: Array<[string, string]>): string {
   const data = parts.reduce((acc, [name, value]) => acc + name + value, url);
   return createHmac("sha1", token).update(Buffer.from(data, "utf8")).digest("base64");
 }
 
-/** Scalar parameters: sort by name, append `name + value`. */
 function signScalars(token: string, url: string, params: Record<string, string>): string {
   const parts = Object.keys(params)
     .sort()
@@ -55,11 +49,8 @@ describe("signedUrl", () => {
     expect(signedUrl("https://calls.codefox.ai:8443", "/x", "")).toBe("https://calls.codefox.ai:8443/x");
   });
 
-  // An explicitly spelled default port cannot survive, because `new URL()`
-  // drops it during parsing — there is no reconstruction that keeps it. That
-  // is harmless rather than a compromise: the validator's with-port variant
-  // re-adds `:443`, which the "signed with the port spelled out" case below
-  // proves still verifies.
+  // `new URL()` drops an explicit default port while parsing. That is harmless: the validator's with-port variant
+  // re-adds `:443`.
   it("cannot preserve an explicit default port, and does not need to", () => {
     expect(signedUrl("https://calls.codefox.ai:443", "/x", "")).toBe("https://calls.codefox.ai/x");
   });
@@ -112,13 +103,29 @@ describe("verifyTwilioSignature", () => {
     });
   });
 
-  // OB-6's actual requirement: the URL is ours, so a request claiming another
-  // host cannot validate.
+  // The URL is ours, so a request claiming another host cannot validate.
   it("refuses a signature computed over a different host", () => {
     expect(verify(signScalars(TOKEN, `https://evil.example${path}`, form))).toEqual({
       valid: false,
       reason: "bad_signature",
     });
+  });
+
+  // A hosted Foxden moved to the customer's own domain: a number set up before the move still calls the shared address.
+  it("accepts a signature over the shared address it is given, and no other host", () => {
+    const shared = "https://calls.acme.foxden.test";
+    expect(verify(signScalars(TOKEN, `${shared}${path}`, form), { sharedBaseUrl: shared })).toEqual({ valid: true, keyUsed: "current" });
+    expect(verify(signScalars(TOKEN, `${base}${path}`, form), { sharedBaseUrl: shared })).toEqual({ valid: true, keyUsed: "current" });
+    expect(verify(signScalars(TOKEN, `${shared}${path}`, form))).toEqual({ valid: false, reason: "bad_signature" });
+    // another customer's shared address, on the same Twilio account
+    expect(verify(signScalars(TOKEN, `https://calls.globex.foxden.test${path}`, form), { sharedBaseUrl: shared })).toEqual({ valid: false, reason: "bad_signature" });
+  });
+
+  it("the shared address is the apex's calls host, only once BASE_URL has left it", () => {
+    const apex = { CODEFOX_APEX: "acme.foxden.test" };
+    expect(sharedBaseUrl({ BASE_URL: "https://calls.acme.com" }, apex)).toBe("https://calls.acme.foxden.test");
+    expect(sharedBaseUrl({ BASE_URL: "https://calls.acme.foxden.test" }, apex)).toBeNull();
+    expect(sharedBaseUrl({ BASE_URL: "https://calls.acme.com" }, {})).toBeNull();
   });
 
   it("refuses a signature that omits the query", () => {
@@ -155,10 +162,7 @@ describe("verifyTwilioSignature", () => {
     });
   });
 
-  /**
-   * Repeated parameter names. Twilio deduplicates the values, sorts them, and
-   * repeats the NAME for each — `Tag=b&Tag=a&Tag=b` signs as `TagaTagb`.
-   */
+  /** Twilio deduplicates the values, sorts them, and repeats the NAME for each: `Tag=b&Tag=a&Tag=b` signs as `TagaTagb`. */
   describe("repeated parameter names", () => {
     it("accepts a genuine repeated-name signature", () => {
       const sig = signParts(TOKEN, `${base}${path}`, [
@@ -172,11 +176,8 @@ describe("verifyTwilioSignature", () => {
     });
 
     /**
-     * The defect this replaced. Joining repeats with a comma made a genuine
-     * single value indistinguishable from a split pair, so a captured
-     * signature over `SpeechResult=yes,no` validated for
-     * `SpeechResult=yes&SpeechResult=no` — and the handler's `.get()` then
-     * read `yes`, a different answer from the one that was signed.
+     * Joining repeats with a comma would let a signature over `SpeechResult=yes,no` validate for
+     * `SpeechResult=yes&SpeechResult=no`, and `.get()` would then read `yes`.
      */
     it("does not let a signed single value validate for a split pair", () => {
       const sig = signScalars(TOKEN, `${base}${path}`, { SpeechResult: "yes,no" });
@@ -197,10 +198,8 @@ describe("verifyTwilioSignature", () => {
   });
 
   /**
-   * Twilio's back end is inconsistent about whether the signed URL carries the
-   * port, so the validator tries both. Any single reconstruction rejects
-   * genuine requests — the earlier version of this file stripped only the
-   * default port and would have refused every call on a non-default one.
+   * Twilio is inconsistent about whether the signed URL carries the port, so the validator tries both. Any single
+   * reconstruction rejects genuine requests.
    */
   describe("port spellings", () => {
     it("accepts a non-default port signed WITHOUT the port", () => {
@@ -274,7 +273,6 @@ describe("verifyTwilioSignature", () => {
   });
 });
 
-// 9L A3: every parameter name is signed, including Object.prototype names.
 describe("OB-6 prototype-safe parameters", () => {
   const baseUrl = "https://calls.codefox.ai";
   const path = "/api/voice/incoming";

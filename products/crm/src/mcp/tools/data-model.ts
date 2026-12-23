@@ -1,18 +1,15 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolServer as McpServer } from "../registry";
 import { z } from "zod/v3";
 import type { ListedObject } from "@/modules/data-model/service";
 import { BOARD_LISTS, type BoardList } from "@/modules/boards/columns";
 import { CALCS, type Calc } from "@/modules/totals/calc";
 import { TOTAL_LISTS, type TotalList } from "@/modules/totals/service";
 
-/**
- * The data model's MCP surface: a read every key gets, as Settings → Customize
- * is readable by every member. Bound in `runtime.ts`; faked in the tests.
- */
+/** A read every key gets, as Settings, Customize is readable by every member. */
 export interface DataModelLayer {
   /** `object` is checked by the binding, so a new record type is not a schema change. */
   listFields(input: { object?: string; withUsage?: boolean }): Promise<ListedObject[]>;
-  /** The board's column counts (Corwin); `field` is checked by the binding against the list's fields. */
+  /** `field` is checked by the binding against the list's fields. */
   countByField(input: {
     list: BoardList;
     field?: string;
@@ -22,7 +19,7 @@ export interface DataModelLayer {
     status?: string;
     leadSource?: string;
   }): Promise<unknown>;
-  /** The totals under a list's columns (Corwin); columns and calculations are checked by the service. */
+  /** Columns and calculations are checked by the service. */
   columnTotals(input: {
     list: TotalList;
     columns: { column: string; calc: Calc }[];
@@ -43,7 +40,7 @@ export function registerDataModelTools(server: McpServer, layer: DataModelLayer)
       annotations: { readOnlyHint: true, openWorldHint: false },
       description:
         "Describe this instance's data model: each record type (lead, contact, company, deal; an " +
-        "opportunity: task, call, activity, meeting, touch) and its fields, in the order Settings → Customize shows " +
+        "opportunity: task, call, activity, meeting, touch) and its fields, in the order Settings → Fields and lists shows " +
         "them. A field has a `key` (what filters and the other tools call it; it never changes), a " +
         "`label` (what people see, in the instance's word for a lead), a `type`, and for a dropdown " +
         "the option list behind it (`list`) or its fixed `values`. A `note` explains a field people " +
@@ -75,7 +72,6 @@ export function registerDataModelTools(server: McpServer, layer: DataModelLayer)
           .describe("Also count each type's records and how many hold a value in each field (one scan per type)"),
       },
     },
-    // Plain data, no bigint or Date, so a plain stringify is the whole answer.
     async (args) => ({ content: [{ type: "text" as const, text: JSON.stringify(await layer.listFields(args)) }] }),
   );
 

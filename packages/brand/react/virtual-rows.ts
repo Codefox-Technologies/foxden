@@ -1,30 +1,23 @@
-/** Long lists drawn a window at a time: the arithmetic behind the virtual
- * List, Transcript and Thread and the PDF viewer's pages, kept free of React
- * and the DOM so every rule here is tested on its own.
- *
- * Offsets are CSS pixels from the top of the first row. `offsets[i]` is the
- * top of row i and `offsets[count]` the end of the last row plus one gap, so
- * row i spans `offsets[i]` to `offsets[i + 1] - gap`. A row that has not been
- * measured yet takes the estimate; measuring it moves every row below.
- *
- * What virtualisation costs, so a product can decide: rows outside the window
- * are not in the document, so the browser's find in page cannot reach them
- * (search through the product instead and scroll to the hit), printing shows
- * only the window, and an assistive technology's own list navigation reaches
- * only what is drawn, which is why every drawn row says its position and the
- * full count (aria-posinset and aria-setsize, or aria-rowindex in a table). */
+/**
+ * The arithmetic behind long lists drawn a window at a time. Offsets are CSS pixels from the top of the first row:
+ * row i spans `offsets[i]` to `offsets[i + 1] - gap`, and `offsets[count]` is the end of the last row plus one
+ * gap.
+ * What virtualisation costs: rows outside the window are not in the document, so the browser's find in page cannot
+ * reach them, printing shows only the window, and assistive technology's list navigation reaches only what is
+ * drawn. That is why every drawn row says its position and the full count.
+ */
 
 export interface RowSpan { top: number; height: number }
 /** Rows `start` (inclusive) to `end` (exclusive). */
 export interface RowRange { start: number; end: number }
 /** A run of drawn rows and the spacer height that stands in for the rows before it. */
-export interface RowSegment extends RowRange { before: number }
+interface RowSegment extends RowRange { before: number }
 export interface RowPlan { segments: RowSegment[]; after: number }
-export interface RowAnchor { index: number; offset: number }
+interface RowAnchor { index: number; offset: number }
 export type VirtualSetting = boolean | number;
 
-/** Below this many rows a list is drawn whole, exactly as it always was. */
-export const VIRTUAL_THRESHOLD = 200;
+/** Below this many rows a list is drawn whole. */
+const VIRTUAL_THRESHOLD = 200;
 
 /** `virtual` opts in: true windows a list longer than 200 rows, a number sets
  * that threshold instead, and anything else draws every row. */
@@ -34,7 +27,7 @@ export function shouldVirtualise(count: number, virtual: VirtualSetting | undefi
 }
 
 /** The smallest index in [0, count) for which `test` holds, else `count`. `test` must be monotonic. */
-export function firstIndex(count: number, test: (index: number) => boolean): number {
+function firstIndex(count: number, test: (index: number) => boolean): number {
   let low = 0, high = count;
   while (low < high) {
     const middle = (low + high) >>> 1;
@@ -61,12 +54,6 @@ export function rowOffsets(count: number, size: (index: number) => number, gap =
     offsets[i + 1] = offsets[i]! + (Number.isFinite(value) && value > 0 ? value : 0) + between;
   }
   return offsets;
-}
-
-/** The height every row takes together, without the gap after the last. */
-export function totalHeight(offsets: Float64Array, gap = 0): number {
-  const count = offsets.length - 1;
-  return count > 0 ? Math.max(0, offsets[count]! - Math.max(0, gap)) : 0;
 }
 
 /** Rows meeting the band [from, to), in the offset model. */

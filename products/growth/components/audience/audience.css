@@ -1,0 +1,193 @@
+/* People (the design trial's A+ in the den): lists that show the thing itself, in generous rows on paper.
+   Layout and chassis roles only: every control is the library's. */
+
+/* ---------- a list of things, ruled rows on paper (the design's queue rhythm) ---------- */
+.growth-rows { list-style: none; margin: 0; padding: 0; border-block-start: 1px solid var(--fx-line); }
+.growth-row {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--fx-space-5);
+  padding: var(--fx-space-4) var(--fx-space-3); margin-inline: calc(-1 * var(--fx-space-3)); border-block-end: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius-lg);
+}
+.growth-row:hover { background: var(--fx-surface-2); }
+.growth-row-main { display: grid; gap: 3px; min-width: 0; }
+.growth-row-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); font-size: var(--fx-text-body); font-weight: 600; letter-spacing: -.01em; color: var(--fx-ink); }
+.growth-row-line { margin: 0; font-size: var(--fx-text-sm); color: var(--fx-ink-2); }
+.growth-row-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-1) var(--fx-space-3); font-size: var(--fx-text-sm); color: var(--fx-muted); }
+.growth-row-end { display: flex; align-items: center; gap: var(--fx-space-4); }
+
+/* ---------- Topics: each with the share of everyone on it ---------- */
+.growth-topic-row { grid-template-columns: minmax(0, 1fr) minmax(200px, 280px) auto; }
+.growth-topic-share { display: grid; gap: 6px; }
+.growth-topic-figures { display: flex; align-items: baseline; justify-content: space-between; gap: var(--fx-space-3); font-size: var(--fx-text-sm); color: var(--fx-muted); }
+.growth-topic-figures b { font-family: var(--fx-font-display); font-size: var(--fx-text-body); font-weight: 600; color: var(--fx-ink); font-variant-numeric: tabular-nums; }
+.growth-topic-figures a { color: inherit; text-decoration: none; }
+.growth-topic-figures a:hover { color: var(--fx-accent-ink); text-decoration: underline; text-underline-offset: 3px; }
+/* Each figure is a link a finger can take: 44px tall on a phone, its margins giving the room back to the row. */
+@media (pointer: coarse), (max-width: 639px) {
+  .growth-topic-figures a { display: inline-block; padding-block: calc((44px - 1lh) / 2); margin-block: calc((44px - 1lh) / -2); }
+}
+.growth-topic-rule { margin: 0; font-size: var(--fx-text-xs); color: var(--fx-muted); }
+
+/* ---------- Segments: the people in each, as faces ---------- */
+.growth-faces { display: inline-flex; align-items: center; }
+
+@media (max-width: 899px) {
+  .growth-row, .growth-topic-row { grid-template-columns: minmax(0, 1fr) auto; gap: var(--fx-space-3); }
+  .growth-topic-row .growth-topic-share { grid-column: 1 / -1; grid-row: 2; }
+}
+
+/* ---------- A contact's score: the figure on the card's own ground, the days since their first point beside it ---------- */
+.growth-score-now { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2) var(--fx-space-4); }
+.growth-score-figure {
+  font: 600 var(--fx-text-title)/1 var(--fx-font-display); letter-spacing: -.02em; color: var(--fx-ink);
+  font-variant-numeric: tabular-nums;
+}
+.growth-score-said { display: grid; gap: 2px; font-size: var(--fx-text-sm); color: var(--fx-ink-2); min-inline-size: 0; flex: 1 1 10rem; }
+.growth-score-spark { margin-inline-start: auto; }
+.growth-score-groups { display: flex; flex-wrap: wrap; gap: var(--fx-space-1) var(--fx-space-4); margin: 0; font-size: var(--fx-text-sm); }
+.growth-score-groups b { font-variant-numeric: tabular-nums; }
+
+/* A list of things a person did: a link reads as words, underlined only under the pointer or focus. */
+.growth-quiet-link { color: var(--fx-ink); text-decoration: none; }
+.growth-quiet-link:hover, .growth-quiet-link:focus-visible { color: var(--fx-accent-ink); text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---------- Contacts' rows: one line of topics, the score's figure on the column's edge ---------- */
+.growth-one-line { flex-wrap: nowrap; white-space: nowrap; }
+.growth-score-cell { display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--fx-space-2); }
+.growth-score-cell b { min-inline-size: 2ch; font-weight: 500; font-variant-numeric: tabular-nums; text-align: end; }
+
+/* ---------- Segments: three faces kept whole, each with a ring of the row's ground ---------- */
+.growth-seg-faces .fx-avatar-stack > .fx-avatar { box-shadow: 0 0 0 2px var(--fx-surface); }
+/* Side by side with a hair between, not overlapped: at this size an overlap took the next face's first letter. */
+.growth-seg-faces .fx-avatar-stack > .fx-avatar + .fx-avatar { margin-inline-start: 2px; }
+.growth-one-line { overflow: hidden; min-inline-size: 0; max-inline-size: 100%; }
+.growth-small { font-size: var(--fx-text-sm); }
+
+/* ---------- The segment builder: the count beside the rules, said as a figure and its sentence ---------- */
+.growth-holds { display: grid; gap: var(--fx-space-1); margin: 0; }
+.growth-holds strong { font: 600 var(--fx-text-title)/1.15 var(--fx-font-display); color: var(--fx-ink); font-variant-numeric: tabular-nums; }
+.growth-card-rule { border-block-start: 1px solid var(--fx-line); }
+
+/* Topics are not opened from the row: the row sits in the page column, its hairline the column's width, and shows no
+   hover. The share of everyone fills its column, so 120 and 382 read as different lengths. */
+.growth-topic-row { margin-inline: 0; padding-inline: 0; border-radius: 0; }
+.growth-topic-row:hover { background: none; }
+/* The rows start under the head's own rule: a second hairline above the first topic stood alone over an empty band. */
+.growth-rows:has(> .growth-topic-row) { border-block-start: 0; }
+.growth-topic-share .fx-meter { inline-size: 100%; }
+@media (max-width: 899px) { .growth-topic-row > :last-child { align-self: start; } }
+
+/* Do not mail: a bounce's reason as the mail service's mark and its words. */
+.growth-provider-note { display: inline-flex; align-items: center; gap: var(--fx-space-1); min-inline-size: 0; }
+
+/* ---------- Score rules: each setting one row, its switch and words, and its number in a narrow field ---------- */
+.growth-setting-rows { display: grid; border-block-start: 1px solid var(--fx-line); }
+.growth-setting-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 16rem); align-items: start; gap: var(--fx-space-3) var(--fx-space-6);
+  padding-block: var(--fx-space-4); border-block-end: 1px solid var(--fx-line);
+}
+.growth-rules-page { gap: var(--fx-space-10); }
+@media (max-width: 640px) { .growth-setting-row { grid-template-columns: minmax(0, 1fr); } }
+
+/* Short links: a row's state on one line, so every row keeps one height. */
+.growth-nowrap, .growth-nowrap * { white-space: nowrap; }
+.growth-ellipsis { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* Swift's tables under 800px take the browser's own layout, which gave a long address its whole width and made these
+   tables scroll at 1024. Here the name and address end in an ellipsis instead (the full words are the title), so the
+   columns keep the widths they are given down to the phone's stacked rows. */
+@container table (width >= 600px) { .growth-shell .fx-table-kit.growth-fit[data-layout="fixed"] { table-layout: fixed; } }
+/* A row's one chip and "+N" on one line: the chip gives way first, with an ellipsis, so the count stays. */
+.growth-fit .growth-one-line { display: flex; align-items: center; }
+.growth-fit .growth-one-line > .fx-chip { display: block; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.growth-fit .growth-one-line > :not(.fx-chip) { flex: none; }
+
+/* ---------- A contact's record: plain sections on the page ground, one rhythm between them ---------- */
+.growth-contact-record { gap: var(--fx-space-10); }
+.growth-record-sections { display: grid; gap: var(--fx-space-10); min-inline-size: 0; }
+.growth-person-overview { gap: var(--fx-space-10); }
+.growth-score-spark { inline-size: 160px; flex: none; }
+.growth-ads-answer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2) var(--fx-space-3); margin: 0; }
+.growth-record-erase {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--fx-space-3) var(--fx-space-6);
+  padding-block-start: var(--fx-space-4); border-block-start: 1px solid var(--fx-line);
+}
+.growth-record-erase p { margin: 0; flex: 1 1 20rem; }
+/* One column (a laptop's narrow window, a tablet, a phone): who they are comes before what they did. */
+@media (max-width: 1023px) { .growth-contact-record .fx-detail-aside { order: -1; } }
+@container detail (max-width: 720px) { .growth-contact-record .fx-detail-aside { order: -1; } }
+/* A section's own link (Every point, Everything they did, Every touch) is a finger's height on a touch screen. */
+@media (pointer: coarse), (max-width: 639px) {
+  .growth-contact-record .fx-section-head a, .growth-contact-record .growth-stack > p > a, .growth-contact-record .growth-stack > a {
+    display: inline-flex; align-items: center; min-block-size: 44px;
+  }
+}
+/* A list on the page ground starts on the column's edge, like the section's title above it. */
+.growth-contact-record .fx-list-item { padding-inline: 0; }
+
+/* A phone's one-line rows (`Table stack="line"`): the library joins the second line's parts with a middle dot, which
+   Swift never draws as a separator. Each part already carries its label in bold, so the row's own gap is the separator:
+   a comma after a chip stood a gap away from it. */
+@container table (width < 640px) {
+  .growth-shell .fx-table-kit[data-stack="line"] tbody tr:has(> td[data-end]) > td:not(:first-child):not([data-end]):not(:empty):has(~ td:not([data-end]):not(:empty))::after,
+  .growth-shell .fx-table-kit[data-stack="line"] tbody tr:not(:has(> td[data-end])) > td:not(:first-child):not(:last-child):not(:empty):has(~ td:not(:last-child):not(:empty))::after {
+    content: none;
+  }
+}
+/* A rule's points sit on the column's end edge, under the heading, like every figure in a table. */
+.growth-shell td:has(> .growth-points-chip) { text-align: end; }
+.growth-points-chip { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+/* Scores: the bar, its key and the line under it read as one figure. */
+.growth-score-spread { display: grid; gap: var(--fx-space-2); }
+/* A tag gives way the same way: its label ends in an ellipsis inside the tag, never cut at the cell's edge. */
+.growth-fit .growth-one-line > .fx-tag { flex: 0 1 auto; min-inline-size: 0; max-inline-size: 100%; overflow: hidden; }
+.growth-fit .growth-one-line > .fx-tag .fx-tag-label { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.growth-segment-about p { margin: 0; }
+/* Short links keep their widths at a laptop's width too, so State and Clicks never scroll out of sight. */
+@container table (width >= 600px) { .growth-shell .fx-table-kit.growth-link-table[data-layout="fixed"] { table-layout: fixed; } }
+.growth-measure { max-inline-size: 88ch; }
+
+/* On a touch screen every choice in a segment strip, and a line of what someone did, is a finger's height. */
+@media (pointer: coarse), (max-width: 639px) {
+  .growth-shell .fx-seg .fx-seg-item { min-block-size: 44px; }
+  .growth-quiet-link { padding-block: calc((44px - 1lh) / 2); margin-block: calc((44px - 1lh) / -2); }
+  .growth-contact-record .growth-signup-proof a { display: inline-flex; align-items: center; min-block-size: 44px; }
+  .growth-person-identity a { display: inline-block; padding-block: calc((44px - 1lh) / 2); margin-block: calc((44px - 1lh) / -2); }
+}
+.growth-link-code { font-family: var(--fx-font-mono); font-size: var(--fx-text-sm); }
+/* A section never grows past its column: its rows wrap or end in an ellipsis instead. */
+.growth-contact-record .growth-stack { grid-template-columns: minmax(0, 1fr); }
+/* A list on the page ground starts and ends on the column's edges, like its section's title and actions. */
+.growth-contact-record .fx-list, .growth-flush-list .fx-list { padding-inline: 0; }
+.growth-flush-list .fx-list-item { padding-inline: 0; }
+/* A section's last link (Every point, Older activity) sits one gap under its list, not a gap and a paragraph's margin. */
+.growth-contact-record .growth-stack > p { margin-block: 0; }
+/* Topics' archived line continues the rows above it: on the column's edges, under the last row's own hairline. */
+.growth-topics-archived .fx-accordion { border-block-start: 0; }
+.growth-topics-archived .fx-accordion-summary { padding-inline: 0; }
+.growth-topics-archived .fx-accordion-content { padding-inline: 0; }
+/* A title that names a service carries its mark before the words, centred on the title's line. */
+.growth-title-mark { display: inline-flex; align-items: center; gap: var(--fx-space-2); }
+/* A table on the page ground whose rows stack as lines on a phone: the rows start and end on the column's edges, under
+   their section's title and its button, not inset as inside a framed table. */
+@container table (width < 640px) {
+  .growth-shell .fx-table-kit.growth-flush-table[data-stack="line"] tbody tr { padding-inline: var(--fx-table-indent) 0; }
+}
+/* An import's row it could not take: its line in the file, then the row's own words, wrapping whole. */
+.growth-problem-row { white-space: normal; overflow-wrap: anywhere; }
+.growth-problem-line { font-weight: 600; color: var(--fx-ink-2); font-variant-numeric: tabular-nums; }
+/* On a phone a record's timeline links (a campaign, a form) are a finger's height, their margins giving the room
+   back, and a section's row-actions button a finger's width. */
+@media (pointer: coarse), (max-width: 639px) {
+  .growth-contact-record .fx-timeline a { display: inline-block; padding-block: calc((44px - 1lh) / 2); margin-block: calc((44px - 1lh) / -2); }
+  .growth-contact-record .fx-section-head button { min-inline-size: 44px; min-block-size: 44px; }
+}
+/* The same tables stacked as labelled records (thresholds, interest groups) keep each record, and its row
+   menu, on the column's edges. */
+@container table (width < 640px) {
+  .growth-shell .fx-table-kit.growth-flush-table[data-stack]:not([data-stack="line"]) tbody tr { padding-inline: 0; }
+  .growth-shell .fx-table-kit.growth-flush-table[data-stack]:not([data-stack="line"]) tbody tr > td[data-end] { inset-inline-end: 0; }
+}
+/* A row it could not take wraps to two or three lines on a phone: a breath above and below, so rows do not touch. */
+@container table (width < 640px) {
+  .growth-shell .fx-table-kit.growth-problems[data-stack="line"] tbody tr { padding-block: var(--fx-space-2); }
+}

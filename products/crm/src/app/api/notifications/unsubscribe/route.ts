@@ -1,23 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db/client";
 import { verifyNoticeUnsubscribeToken } from "@/modules/notifications/email";
-import { applyPreferences, topics } from "@/modules/notifications/preferences";
+import { connOf, inboxOf } from "@/modules/notifications/inbox";
 
 export const runtime = "nodejs";
 
 /**
- * The way out of a notice email (`notifications/email.ts`): turns email off for the one topic the mail was
- * about, for the one person it went to, as Off under that topic in the bell's settings does. Public, like
- * `/api/unsubscribe`: a mail provider fires the one-click POST from its own servers with no session, and the
- * token is the authorisation. GET, the footer link, does the same and answers with a page. A bad token and a
- * topic this instance no longer has answer alike, and nothing about the person is echoed back.
+ * Turns email off for one topic for one person. Public: a mail provider fires the one-click POST with no
+ * session, and the token is the authorisation. A bad token and a topic this instance no longer has answer
+ * alike, and nothing about the person is echoed back.
  */
 async function handle(req: NextRequest): Promise<string | null> {
   const token = req.nextUrl.searchParams.get("t");
   const claim = token ? verifyNoticeUnsubscribeToken(token) : null;
-  const topic = claim ? topics().find((t) => t.id === claim.topic) : undefined;
+  const inbox = inboxOf(db);
+  const topic = claim ? inbox.topics.find((t) => t.id === claim.topic) : undefined;
   if (!claim || !topic) return null;
-  await applyPreferences(db, claim.userId, { email: { [topic.id]: "off" }, inbox: {} });
+  await inbox.applyPreferences(connOf(db), claim.userId, { email: { [topic.id]: "off" }, inbox: {} });
   return topic.label;
 }
 

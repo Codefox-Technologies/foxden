@@ -3,12 +3,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 // @ts-expect-error -- a plain .mjs module (it runs under bare node in the image, beside db-migrate.mjs); no types.
 import { ensureRuntimeRole } from "../../scripts/runtime-role.mjs";
 
-/**
- * Suite database plan §7.1 (M0a-ii): app and worker connect as `pampas_app`, a login that owns nothing.
- * `scripts/db-migrate.mjs` makes it (as the owner, after the migrations) when `PAMPAS_DB_APP_PASSWORD` is set. In the
- * `pampas_app` CI run DATABASE_URL is that login and the owner's URL is PAMPAS_TEST_OWNER_DATABASE_URL; otherwise
- * DATABASE_URL is the owner and this test makes the role itself.
- */
 const ownerUrl = process.env.PAMPAS_TEST_OWNER_DATABASE_URL ?? process.env.DATABASE_URL!;
 const password = process.env.PAMPAS_DB_APP_PASSWORD ?? "pampas-app-integration-test-password";
 const appUrl = (() => {

@@ -1,0 +1,15 @@
+{
+  "action:app/(app)/settings/privacy/person-actions.ts#erasePersonAction": {
+    "exempt": "human",
+    "why": "An oversight guard: erasing everything kept about a person is irreversible and reaches every area, so it is a person's press on the person's page and has no tool on purpose. A tool asks with erase_person_data, which always waits for that press, hold on or off."
+  },
+  "action:app/(app)/settings/privacy/person-actions.ts#findPersonAction": "find_person_data",
+  "action:app/(app)/settings/privacy/person-actions.ts#sendBackEraseAction": {
+    "exempt": "human",
+    "why": "An oversight guard: a person's answer to an erase a tool asked for. Deciding it is a screen act and has no tool on purpose; a tool reads what waits through list_waiting (kind person_erase)."
+  },
+  "action:app/(app)/settings/privacy/person-actions.ts#stopPersonAction": "stop_person_data",
+  "page:/settings/privacy/[ref]": "find_person_data",
+  "route:GET /settings/activity/export": "list_activity",
+  "route:GET /settings/privacy/[ref]/export": "export_person_data"
+}

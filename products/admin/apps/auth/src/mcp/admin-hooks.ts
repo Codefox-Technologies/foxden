@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { shouldRefuseMcpCall } from "@codefox/shared/contracts/mcp-events-client.ts";
 import { MCP_EVENT_VERSION } from "@codefox/shared/contracts/mcp-events.ts";
 import { db } from "@/db/client";
@@ -8,20 +7,14 @@ import { readAdminDirectiveState, recordAdminMcpCall } from "@/modules/mcp-event
 import type { McpHandleOptions } from "./protocol";
 
 /**
- * The console tools' enforcement and logging hooks, for one caller — moved
- * verbatim out of `POST /api/mcp` so the `codefox` suite gateway, which serves
- * these same tools in-process to a `management` holder, runs them through the
- * same directive check, channel audit row and fleet call event. `keyId` is
- * whichever key the caller presented (`cfa_` here, `cfs_` through the gateway),
- * so the log still says which connection made the change.
+ * The gateway serves these tools in-process through the same directive check, channel audit row and call event
+ * as every other call. `keyId` is whichever key the caller presented, so the log says which connection made
+ * the change. `requestId` is the gateway's, so a scheduled run's row carries `<run id>:<n>`.
  */
-export function adminMcpHooks(caller: McpCaller): McpHandleOptions {
+export function adminMcpHooks(caller: McpCaller, requestId: () => string): McpHandleOptions {
   return {
-    // Fleet-wide directive enforcement. Runs for reads and writes alike — a
-    // parked key or a disabled tool should be refused before the handler is
-    // even reached. A directive read that fails is a REFUSAL: this service
-    // decides who is an administrator, and a parked key must not get through
-    // because the directive tables were unreadable for a moment.
+    // Reads and writes alike. A directive read that fails is a REFUSAL: a parked key must not get through because
+    // the tables were unreadable.
     onEnforce: async (tool, _args) => {
       let state: Awaited<ReturnType<typeof readAdminDirectiveState>>;
       try {
@@ -36,10 +29,8 @@ export function adminMcpHooks(caller: McpCaller): McpHandleOptions {
       const decision = shouldRefuseMcpCall(state);
       return decision.refuse ? decision.code : null;
     },
-    // The channel log. Services write their own audit rows naming the actor;
-    // this one names the *route* — the difference between "Dana revoked
-    // Fennec" and "Dana's laptop key revoked Fennec through Claude", which
-    // is the first question anybody asks about an unexpected change.
+    // Services write their own audit row naming the actor; this one names the *route*, so an audit reader sees
+    // which key made the change.
     onWrite: async (tool, args) => {
       await writeAudit(db, {
         actorIdentityId: caller.identityId,
@@ -50,13 +41,10 @@ export function adminMcpHooks(caller: McpCaller): McpHandleOptions {
       }).catch(() => {});
       return null;
     },
-    // Every tool call — succeeded, failed, refused — lands in the fleet-wide
-    // events table. Best-effort by construction: a failed event write must
-    // never fail the tool response, so the callback swallows its own errors.
+    // Best-effort: a failed event write must never fail the tool response.
     onCallCompleted: async (completion) => {
-      // A destructive call refused for want of a confirm echo never reaches
-      // onWrite, so the channel log records it here — an unconfirmed attempt
-      // to revoke something is exactly what an audit reader wants to see.
+      // A call refused for want of a confirm echo never reaches onWrite, so it is recorded here: an unconfirmed
+      // attempt is what an audit reader wants to see.
       if (completion.errorCode === "confirmation_required") {
         await writeAudit(db, {
           actorIdentityId: caller.identityId,
@@ -73,7 +61,7 @@ export function adminMcpHooks(caller: McpCaller): McpHandleOptions {
       await recordAdminMcpCall(db, {
         v: MCP_EVENT_VERSION,
         app: "management",
-        requestId: randomUUID(),
+        requestId: requestId(),
         keyRef: caller.keyId,
         identityRef: caller.identityId,
         tool: completion.tool.def.name,
@@ -89,12 +77,10 @@ export function adminMcpHooks(caller: McpCaller): McpHandleOptions {
 }
 
 /**
- * Arguments are logged so an unexpected change can be traced to the call that
- * made it — but an argument bag is model-supplied free text, and this row is
- * read by every console admin for years. Clamp it, and never log a value under
- * a key that names a credential.
+ * The arguments are model-supplied free text and every console admin reads this row. Clamp it, and never log a
+ * value under a key that names a credential.
  */
-export function redact(args: Record<string, unknown>): Record<string, unknown> {
+function redact(args: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(args)) {
     if (/token|secret|key|password/i.test(key)) {

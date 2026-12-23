@@ -1,0 +1,29 @@
+# What every Foxden server carries once, whatever runs on it: the part of a box that products installed together
+# share instead of adding up. Each product's tiers say what the product adds beside it (`sizing.tiers[].adds`), and
+# `src/sizing/engine.ts` reads the two together: a selection needs this once plus what each product adds, and never
+# less than the largest floor of any one product in it. `foxden init`, `foxden cloud` and the docs portal's Server
+# sizes page all read it from here.
+#
+# A product's floor (its tier's vcpu, ramGb and diskGb) is the server it runs on alone, so it holds this part too:
+# every tier's floor covers `shared` plus its `adds` (tests/unit/sizing.test.ts), which is why one product alone is
+# judged exactly as it always was.
+#
+# RAM, 2.0 GB:
+#   0.5   the OS userland and dockerd [ESTIMATE] (BOT_COST.base.os in products/arctic/lib/bot/capacity.ts)
+#   0.35  the box's one Postgres server: its fixed cost and the catalogs every tenant touches [ESTIMATE]. Each
+#         product's own working set is in its `adds`. On the suite box twelve servers held 1.37 GB in all
+#         (packages/postgres/box/README.md, 1 Dec 2026), the smallest 18 to 21 MB resident each.
+#   0.15  the box updater and the shared ingress (Caddy) [MEASURED]: nine idle updater sidecars peaked at 25 to
+#         193 MiB each before one updater replaced them (2 Dec 2026)
+#   1.0   headroom, once per box: the page cache, a deploy's new image starting beside the old one, a burst. Arctic's
+#         tiers count the same 1 GB on top of the bots.
+# vCPU, 0.5: the OS, dockerd, Postgres and the updater at idle [ESTIMATE].
+# Disk, 10 GB free under /opt: the Postgres server's image and WAL, the updater's pre-update snapshot, the ingress,
+#   Docker's logs (10 MB x 3 per container) and its build cache [ESTIMATE]. A product's images (the release and its
+#   rollback), its data and 14 days of local backups are in its own `adds`.
+#   A floor is what `df` must show free, not what the server is sold with: one sold with 40 GB shows about 36, so an app
+#   that runs on it says 30. (They said 40 until 23 Dec 2026, and every such server was refused.)
+shared:
+  vcpu: 0.5
+  ramGb: 2.0
+  diskGb: 10

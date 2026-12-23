@@ -1,26 +1,18 @@
 /**
- * Library's lookups to Fennec for a room linked to a deal, on
- * `@codefox/shared/contracts/library-fennec.ts`: the deal's facts (its company, its contacts as suggested
- * invitees, its owner, its pipeline's paper kinds), the state of its own document of one kind, its
- * company's brand kit, and the signing link's outsider-delivery decision, which is Fennec's to make.
- *
- * Each is one POST to Fennec's `FENNEC_LIBRARY_LOOKUP_PATH`, signed over the exact bytes with the pair's
- * secret, answered in the request and read with the shared answer schemas, never one of Library's own.
- * A lookup gives up at `LIBRARY_GATE_RECONCILE_BUDGET_MS` (how long a source has to answer) or when its
- * caller's signal aborts. What it cannot get is said, never guessed: not set up, unreachable, refused, or
- * an answer that does not read. A signing link Fennec does not allow, or an answer about one that does not
- * parse, is a deny (`readOutsiderDeliveryAnswer`). So is a room's reference to a document version Fennec keeps
- * (phase 4, `askDocumentView`), asked over the same lookup with the purpose `view`.
+ * Library's lookups to Fennec, each one POST signed over the exact bytes with the pair's secret. One gives
+ * up at `LIBRARY_GATE_RECONCILE_BUDGET_MS` or when its caller's signal aborts. What it cannot get is said,
+ * never guessed. A signing link or document view Fennec does not allow, or an answer about one that does
+ * not parse, is a deny.
  */
+import { askPeer } from "@codefox/shared/suite/call.ts";
+import { roomLookup } from "@codefox/shared/suite/fennec-messages.ts";
 import {
   buildLibraryLookup,
-  FENNEC_LIBRARY_LOOKUP_PATH,
   fennecBrandKitAnswerSchema,
   fennecDealAnswerSchema,
   fennecDealDocumentAnswerSchema,
   fennecPlacementAnswerSchema,
   fennecUpcomingAnswerSchema,
-  signLibraryToFennec,
   type FennecBrandKitAnswer,
   type FennecDealAnswer,
   type FennecDealDocumentAnswer,
@@ -41,7 +33,6 @@ export interface LookupOptions {
   fetchImpl?: typeof fetch;
 }
 
-/** What each failure means to a person reading a screen about it. */
 export const LOOKUP_WORDS: Record<LookupFailure, string> = {
   not_configured: "This Vulpes is not connected to Fennec.",
   unreachable: "Fennec did not answer just now.",
@@ -52,26 +43,13 @@ export const LOOKUP_WORDS: Record<LookupFailure, string> = {
 async function post(lookup: LibraryLookup, opts: LookupOptions): Promise<{ ok: true; body: unknown } | { ok: false; why: LookupFailure }> {
   const peer = fennecPeer();
   if (!peer) return { ok: false, why: "not_configured" };
-  const body = JSON.stringify(lookup);
-  const signals = [AbortSignal.timeout(opts.timeoutMs ?? gateSettings().budgetMs), ...(opts.signal ? [opts.signal] : [])];
-  let res: Response;
-  try {
-    res = await (opts.fetchImpl ?? fetch)(`${peer.origin}${FENNEC_LIBRARY_LOOKUP_PATH}`, {
-      method: "POST",
-      headers: signLibraryToFennec(body, peer.secret),
-      body,
-      redirect: "error",
-      cache: "no-store",
-      signal: AbortSignal.any(signals),
-    });
-  } catch {
-    // Never the error itself: it can carry the URL it failed on.
-    return { ok: false, why: "unreachable" };
-  }
-  const answer = await res.json().catch(() => undefined);
-  if (res.status === 401 || res.status === 403) return { ok: false, why: "refused" };
-  if (!res.ok) return { ok: false, why: "unreachable" };
-  return { ok: true, body: answer };
+  const r = await askPeer(roomLookup, lookup, { from: "library", to: "fennec", peer,
+    timeoutMs: opts.timeoutMs ?? gateSettings().budgetMs, signal: opts.signal, fetchImpl: opts.fetchImpl });
+  if (r.ok) return { ok: true, body: r.data };
+  // A 2xx that is not JSON is an answer of nothing: the reader below says it is unreadable.
+  if (r.why === "unreadable") return { ok: true, body: undefined };
+  if (r.why === "status" && (r.status === 401 || r.status === 403)) return { ok: false, why: "refused" };
+  return { ok: false, why: "unreachable" };
 }
 
 async function ask<T>(lookup: LibraryLookup, schema: { safeParse(value: unknown): { success: true; data: T } | { success: false } }, opts: LookupOptions): Promise<Looked<T>> {
@@ -90,10 +68,8 @@ export function readDealDocument(organisationId: string, dealId: string, kind: s
 }
 
 /**
- * Where a call belongs (the brain's listener, B2): the companies Fennec files these outside addresses under, each with
- * its open deal. Addresses go only to the Fennec this install is paired with, and only those of people on a call
- * Arctic shared with the organisation. A phone call (H14) names its other party by the Fennec contact Cape holds them
- * as (`contactIds`), sent only when there is one, so an Arctic call's message is what it always was.
+ * The companies Fennec files these outside addresses under, each with its open deal. Addresses go only to
+ * the paired Fennec. `contactIds` names a phone call's other party, sent only when there is one.
  */
 export function placeContacts(organisationId: string, emails: string[], opts: LookupOptions & { contactIds?: string[] } = {}): Promise<Looked<FennecPlacementAnswer>> {
   const { contactIds, ...rest } = opts;
@@ -105,9 +81,8 @@ export function placeContacts(organisationId: string, emails: string[], opts: Lo
 }
 
 /**
- * The meetings coming up with these companies' people (the brain's briefings, B4), from the invites Fennec's calendar
- * sync keeps on its contacts' timelines, starting inside `[from, to)`. Library names only companies its client spaces
- * are linked to. An older Fennec refuses the type: read, like any failure, as no meetings known.
+ * Starting inside `[from, to)`. Library names only companies its client spaces are linked to. An older
+ * Fennec refuses the type: read, like any failure, as no meetings known.
  */
 export function upcomingMeetings(organisationId: string, companyIds: string[], from: Date, to: Date, opts: LookupOptions = {}): Promise<Looked<FennecUpcomingAnswer>> {
   return ask(
@@ -122,9 +97,9 @@ export function readBrandKit(organisationId: string, companyId: string, opts: Lo
 }
 
 /**
- * The signing link of the deal's own document, for one reader, if Fennec allows it: only the paper's
- * signatory, with an address a code proved in this room. Anything else, Fennec unreachable included, is
- * a deny. The URL is a bearer credential: the caller hands it to that reader at once and keeps nothing.
+ * Only the paper's signatory, with an address a code proved in this room. Anything else, Fennec
+ * unreachable included, is a deny. The URL is a bearer credential: hand it to that reader at once and keep
+ * nothing.
  */
 export async function askSigningLink(
   input: { organisationId: string; dealId: string; kind: string; outsider: { email: string; verified: boolean }; room: { id: string; name: string } },
@@ -134,10 +109,9 @@ export async function askSigningLink(
 }
 
 /**
- * A room's reference to one version of a document Fennec keeps (phase 4), for one reader:
- * Fennec allows it only while it keeps its own documents, the version is there and still hashes to `sha256`, and
- * the document may go outside. Anything else, Fennec unreachable included, is a deny. The URL is the version's file
- * on Fennec's origin, which Library's server fetches at once and never keeps.
+ * Allowed only while Fennec keeps its own documents, the version still hashes to `sha256`, and the
+ * document may go outside. Anything else, Fennec unreachable included, is a deny. The server fetches the
+ * URL at once and never keeps it.
  */
 export function askDocumentView(
   input: { organisationId: string; documentId: string; versionId: string; sha256: string; outsider: { email: string; verified: boolean }; room: { id: string; name: string } },

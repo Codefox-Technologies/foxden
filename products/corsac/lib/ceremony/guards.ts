@@ -1,7 +1,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { appendEvent } from "@/lib/audit/log";
 import type { DbOrTx } from "@/lib/db/client";
-import { fields, recipients, users } from "@/lib/db/schema";
+import { fields, recipients } from "@/lib/db/schema";
 import { accessCodeSubject } from "@/lib/access-code";
 import { isOtpVerified } from "@/lib/otp";
 import { ObjectExistsError, objectExists, putObject } from "@/lib/storage";
@@ -17,11 +17,7 @@ import {
   type RecipientRow,
 } from "./state";
 
-/**
- * Internal plumbing shared by the ceremony actions: per-request guards,
- * the actor shape every ceremony event carries, and write-once signature
- * storage. Routes import from actions.ts, never from here.
- */
+/** Routes import from actions.ts, never from here. */
 
 export interface ActionMeta extends ProofInputs {
   ip?: string;
@@ -82,17 +78,20 @@ export async function markViewed(tx: DbOrTx, ctx: CeremonyContext, meta: ActionM
     payload: { recipientId: ctx.recipient.id },
     actor: actorOf(ctx.recipient, meta),
   });
-  await emitWebhookEvent(tx, "recipient.viewed", ctx.doc, {
-    recipientId: ctx.recipient.id,
-    name: ctx.recipient.name,
-    email: ctx.recipient.email,
-  });
+  // A delegation clears viewedAt: the new person's view is an event of its own.
+  await emitWebhookEvent(
+    tx,
+    "recipient.viewed",
+    ctx.doc,
+    { recipientId: ctx.recipient.id, name: ctx.recipient.name, email: ctx.recipient.email },
+    { occurrence: ctx.recipient.delegatedAt ? String(ctx.recipient.delegatedAt.getTime()) : undefined },
+  );
   ctx.recipient = { ...ctx.recipient, viewedAt };
 }
 
 export { ownerEmailOf } from "@/lib/documents/service";
 
-/** The field must exist in THIS ceremony's document (den floor), belong to this signer, and be writable. */
+/** The field must be in this ceremony's document, belong to this signer and be writable. */
 export async function ownEditableField(
   tx: DbOrTx,
   ctx: CeremonyContext,
@@ -107,19 +106,13 @@ export async function ownEditableField(
   return field;
 }
 
-// The 8-byte PNG signature. Checked here so a non-PNG blob is refused at sign
-// time, where the signer can retry — not at seal time, which runs after the
-// ceremony has committed `completed` and would leave the document permanently
-// unsealable (pdf-lib's embedPng throws and the seal job exhausts its retries).
+// Checked at sign time, where the signer can retry. At seal time the ceremony has already committed
+// `completed`, and an image pdf-lib cannot embed would leave the document unsealable forever.
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 /**
- * A signature raster is embedded with pdf-lib at seal time
- * (lib/seal/stamp.ts), and embedPng decodes to width x height x 4 bytes in
- * memory. The byte cap alone does not bound that: PNG is deflate, so ~150 KB
- * whose IHDR declares 20000x20000 decodes to 1.6 GB and takes the seal worker
- * with it. The dimensions are the real bound, and they are two big-endian
- * uint32s at a fixed offset — no parser needed.
+ * The byte cap does not bound the decoded size: a 150 KB PNG that declares 20000x20000 decodes to 1.6 GB and
+ * takes the seal worker with it.
  */
 const MAX_SIGNATURE_EDGE = 4096;
 const MAX_SIGNATURE_PIXELS = 4_000_000;
@@ -130,8 +123,7 @@ export function assertSignaturePng(png: Buffer): void {
     throw new ValidationError("Signature image is larger than 200 KB");
   if (png.length < PNG_MAGIC.length || !png.subarray(0, PNG_MAGIC.length).equals(PNG_MAGIC))
     throw new ValidationError("The signature image must be a PNG");
-  // IHDR is the first chunk and is fixed-width: 8 magic + 4 length + 4 type,
-  // then width at 16 and height at 20.
+  // IHDR is the first chunk and fixed-width: width at 16, height at 20.
   if (png.length < 24) throw new ValidationError("The signature image is truncated");
   const width = png.readUInt32BE(16);
   const height = png.readUInt32BE(20);
@@ -143,7 +135,7 @@ export function assertSignaturePng(png: Buffer): void {
     throw new ValidationError("The signature image is too large to embed");
 }
 
-/** Next free versioned key under write-once storage: signatures/<id>-<n>.png. */
+/** Storage is write-once: signatures/<id>-<n>.png. */
 export async function storeVersionedPng(id: string, bytes: Buffer): Promise<string> {
   for (let n = 1; n < 10_000; n++) {
     const key = `signatures/${id}-${n}.png`;
@@ -152,24 +144,18 @@ export async function storeVersionedPng(id: string, bytes: Buffer): Promise<stri
       await putObject(key, bytes);
       return key;
     } catch (e) {
-      if (!(e instanceof ObjectExistsError)) throw e; // lost a write race — try the next n
+      if (!(e instanceof ObjectExistsError)) throw e; // lost a write race: try the next n
     }
   }
   throw new Error(`could not find a free signature key for ${id}`);
 }
 
-/** Highest existing signatures/<recipientId>-<n>.png — the current adoption. */
+/** The highest n is the current adoption. */
 export async function latestAdoptionKey(recipientId: string): Promise<string | null> {
-  let latest: string | null = null;
-  for (let n = 1; ; n++) {
-    const key = `signatures/${recipientId}-${n}.png`;
-    if (!(await objectExists(key))) return latest;
-    latest = key;
-  }
+  return (await listVersionedKeys(recipientId)).at(-1) ?? null;
 }
 
-/** Every signatures/<id>-<n>.png that exists — used by the purge to reach the
- * recipient-keyed master adoptions no DB column points at. */
+/** The purge uses this to reach the master adoptions no database column points at. */
 export async function listVersionedKeys(id: string): Promise<string[]> {
   const keys: string[] = [];
   for (let n = 1; ; n++) {

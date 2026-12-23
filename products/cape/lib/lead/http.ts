@@ -4,11 +4,6 @@ import { invalid, json, PATH_ID, readBody, requireRole } from "@/lib/admin/http"
 import type { User } from "@/lib/auth/bootstrap";
 import { unavailable } from "@/lib/agent/api";
 
-/**
- * Plan 04 Phase 1: one shape for the lead's queue-control writes. A lead, a same-origin write, a path id and a strict
- * body; the engine decides (and writes the access-log row in that decision), and a refusal is a 409 naming why —
- * `not_found` a 404. The route never decides.
- */
 export async function leadWrite<T>(req: Request, id: string, schema: z.ZodType<T>,
   run: (lead: User, input: T, meta: { ip: string | null; userAgent: string | null }) => Promise<{ status: string; reason?: string }>): Promise<Response> {
   const lead = await requireRole(req, "lead", true);

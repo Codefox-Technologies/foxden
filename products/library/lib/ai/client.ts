@@ -1,12 +1,8 @@
 /**
- * The one door from Library to a model (phase 4; the brain's B1 later). It is made for one asker, so every call
- * carries the person it is made for (`externalUserId`, which Admin's gateway meters on their organisation) and a
- * tier, never a model. Which backend answers is lib/ai/mode.ts's: Admin's gateway as app `library`, signed with the
- * feed secret Library already holds for the access feed, or nothing (`configured: false`), which a caller checks and
- * degrades on rather than throwing.
- *
- * Only lib/ask/** may call {@link llmClient} (lib/ai/door.test.ts): what reaches a model is decided in one place.
- * No `server-only` import, so a plain-Node worker can use it; nothing in the browser ever does.
+ * The one door from Library to a model, made for one asker: every call carries the person
+ * (`externalUserId`) and a tier, never a model. With no backend it is `configured: false`, which a caller
+ * checks. Only lib/ask/** may call {@link llmClient} (lib/ai/door.test.ts), so what reaches a model is
+ * decided in one place. No `server-only` import, so a plain-Node worker can use it.
  */
 import {
   adminGatewayBackend,
@@ -35,7 +31,7 @@ export interface LibraryLlm {
 }
 
 /** The backend this box's mode names, or none. Exported for lib/ai's own tests. */
-export function backendFor(e: Env, opts: { fetchImpl?: typeof fetch; timeoutMs?: number } = {}): LlmBackend | null {
+function backendFor(e: Env, opts: { fetchImpl?: typeof fetch; timeoutMs?: number } = {}): LlmBackend | null {
   if (aiMode(e) !== "gateway") return null;
   const secret = e.CODEFOX_AUTH_FEED_SECRET!;
   return adminGatewayBackend({
@@ -48,7 +44,6 @@ export function backendFor(e: Env, opts: { fetchImpl?: typeof fetch; timeoutMs?:
   });
 }
 
-/** The model, for one asker. */
 export function llmClient(asker: { id: string }, opts: { env?: Env; fetchImpl?: typeof fetch; timeoutMs?: number } = {}): LibraryLlm {
   const e = opts.env ?? env();
   const backend = backendFor(e, opts);

@@ -6,7 +6,6 @@ import { requireDraftDocument } from "@/lib/documents/recipients";
 import { InvalidStateError } from "@/lib/documents/service";
 import { getObject } from "@/lib/storage";
 import type { FracRect } from "@/lib/seal/transform";
-import type { FieldCandidate } from "./candidate";
 import { detectFields, OVERLAP_IOU, type DetectionSummary } from "./detect";
 import { iou } from "./geometry";
 import { resolvePartyHintsWithLlm } from "./party-llm";
@@ -14,37 +13,22 @@ import { llmClient } from "@/lib/ai/client";
 import { meteredLlmClient } from "@/lib/ai/usage";
 
 /**
- * Detect fields on a draft's source PDF and write the survivors.
- *
- * Everything goes through `addField`, so detected fields obey exactly the
- * same draft guard, geometry validation and signer rules as a hand-placed
- * one — this module chooses WHICH fields to add, never how to store them.
+ * Everything goes through `addField`, so a detected field obeys the same draft guard, geometry validation and
+ * signer rules as a hand-placed one.
  */
 
 export interface ApplyResult {
   added: FieldRow[];
   summary: DetectionSummary;
-  /** Candidates dropped because a field is already sitting there. */
   duplicates: number;
 }
 
 /**
- * Which signer gets a candidate.
- *
- * A tag's `role=` matches a signer's template role name first, then their
- * display name, then their email (whole, or just the local part) — all
- * case-insensitive.
- *
- * Note which documents have role names: `addRecipient` sets `roleName` only
- * when the document is a TEMPLATE. So `{{...;role=Buyer}}` binds to a role
- * on a template, and on a one-off document it has to name the person
- * (`role=Ada`, `role=ada@x.com`) — a plain document has no roles to bind to.
- *
- * Anything unmatched (and every untagged candidate) goes to the first
- * signer in signing order: one signer is the overwhelmingly common case,
- * and a wrong-but-visible assignment is one click to fix in the inspector.
+ * A tag's `role=` matches a signer's template role name, then their display name, then their email or its
+ * local part, all case-insensitive. Only a template has role names; on a plain document the tag must name the
+ * person. Anything unmatched goes to the first signer in signing order.
  */
-export function resolveRecipient(
+function resolveRecipient(
   role: string | null,
   signers: { id: string; name: string; email: string; roleName: string | null }[],
 ): string | null {
@@ -63,7 +47,7 @@ export function resolveRecipient(
   return signers[0].id;
 }
 
-/** True when a field already occupies this spot — re-running is idempotent. */
+/** Makes a second run idempotent. */
 function alreadyPlaced(
   existing: { page: number; x: number; y: number; w: number; h: number }[],
   page: number,
@@ -91,28 +75,16 @@ export async function applyDetectedFields(
   const bytes = await getObject(doc.sourceFileKey);
   const { candidates, summary } = await detectFields(bytes);
 
-  // Redetect replaces a prior run's guesses: they are left out of the dedupe
-  // here and deleted just before the new ones are written, after every step
-  // that can refuse (the AI allowance among them), so a refusal keeps them.
+  // A prior run's guesses are left out of the dedupe here and deleted just before the new ones are written,
+  // after every step that can refuse (the AI allowance among them), so a refusal keeps them.
   const existing = (await db.select().from(fieldsTable).where(eq(fieldsTable.documentId, docId))).filter(
     (f) => !opts.replaceDetected || f.detectedSource === null,
   );
   const placed = existing.map((f) => ({ page: f.page, x: f.x, y: f.y, w: f.w, h: f.h }));
 
-  // Heuristic guesses carry no explicit `role=` (only a tag can set that),
-  // so resolveRecipient always sends them to the first signer — right for
-  // the overwhelmingly common one-signer case, wrong the moment a document
-  // has two: every guessed field piles onto the same person even when the
-  // page visibly draws two signature blocks or names "Party A"/"Party B".
-  // partyHint (heuristics.ts) is the fix — first-seen order maps each
-  // distinct hint to the next signer in a PRIORITY order, deterministically
-  // and stably across the whole run.
-  //
-  // Priority, not raw signing order: the document's owner drafted and is
-  // sending it, so when they're one of the signers they're rarely the "other
-  // side" a guessed party field is asking to be filled in by. Non-sender
-  // signers go first in the round-robin; the sender only picks up a party
-  // hint once every other signer already has one.
+  // Guesses carry no `role=`, so on a document with two signers partyHint (heuristics.ts) spreads them: each
+  // distinct hint, in first-seen order, goes to the next signer. The sender comes last, because a field asking a
+  // party to fill in is rarely theirs.
   let ownerEmail: string | null = null;
   if (doc.ownerId) {
     const [owner] = await db
@@ -125,11 +97,8 @@ export async function applyDetectedFields(
   const isSender = (s: { email: string }) => ownerEmail !== null && s.email.toLowerCase() === ownerEmail;
   const priority = [...signers.filter((s) => !isSender(s)), ...signers.filter(isSender)];
 
-  // Optional LLM refinement, layered on top of the priority order above: it
-  // gets the same signal (who's the sender) plus each hint's label text, and
-  // may resolve a hint the mechanical pass would otherwise place by blind
-  // rotation. Every hint it doesn't confidently answer — including all of
-  // them when no gateway is configured — falls through to the round-robin.
+  // Optional LLM refinement. Every hint it does not confidently answer, all of them when no gateway is
+  // configured, falls through to the round-robin.
   const distinctHints = [
     ...new Set(candidates.filter((c) => c.role === null && c.partyHint).map((c) => c.partyHint!)),
   ];
@@ -191,19 +160,8 @@ export async function applyDetectedFields(
   return { added, summary, duplicates };
 }
 
-/**
- * Start over: drop every field a PRIOR detection run wrote (any
- * `detectedSource`) and detect again from zero. A field placed by hand
- * (`detectedSource` is null) is never touched — this is "undo my guesses
- * and re-guess", not "clear the page".
- *
- * The common trigger is exactly what changed since the last run: a signer
- * added or removed, or a wrong assignment corrected by hand — this is the
- * one action that actually re-derives everything with today's recipient
- * list instead of leaving yesterday's guesses stranded next to it.
- */
+/** Drops only fields a detection run wrote (`detectedSource` set); a field placed by hand is never touched. */
 export async function redetectFields(db: Db, docId: string): Promise<ApplyResult> {
   return applyDetectedFields(db, docId, { replaceDetected: true });
 }
 
-export type { FieldCandidate };

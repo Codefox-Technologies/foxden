@@ -8,16 +8,10 @@ import type {
   SearchMessagesOpts,
 } from "./types";
 
-/**
- * Deterministic sample mailbox/calendar built around the deal's actual
- * contacts, so the Gmail/Calendar features work end-to-end with zero
- * Google Cloud setup (GOOGLE_PROVIDER=mock). Same idea as AcmeCRM's
- * MockOutlookProvider. Everything is seeded from the contact's email,
- * so refreshes are stable.
- */
+/** Built from the deal's own contacts and seeded from each email, so refreshes are stable. */
 
-// Nobody's real mailbox and nobody's real offer: this lands on the timelines of
-// any instance that runs the mock, whatever it sells.
+// Nobody's real mailbox and nobody's real offer: this lands on the timelines of any instance that runs the
+// mock.
 export const MOCK_SELF_EMAIL = "sales@example.com";
 const SELF: GooglePerson = { name: "Sample Sales", email: MOCK_SELF_EMAIL };
 
@@ -50,7 +44,7 @@ export function mockSearchMessages(opts: SearchMessagesOpts, now = new Date()): 
   const items: GmailMessage[] = [];
   for (const person of people) {
     const email = person.email!.toLowerCase();
-    const count = 4 + seedInt(email, 5); // 4–8 messages per contact
+    const count = 4 + seedInt(email, 5);
     const phase = seedInt(`phase:${email}`, TOPICS.length);
     for (let i = 0; i < count; i++) {
       const topic = TOPICS[(phase + i) % TOPICS.length]!;
@@ -69,8 +63,8 @@ export function mockSearchMessages(opts: SearchMessagesOpts, now = new Date()): 
         snippet: topic.body.slice(0, 120),
         body: topic.body,
         webLink: null,
-        // Left as it was: the Message-ID is the key an imported mail is
-        // de-duplicated on, so a new one would import every mock mail again.
+        // The Message-ID is the key an imported mail is de-duplicated on: changing it would import every mock mail
+        // again.
         messageIdHeader: `<${mkId("mid", email, i)}@mock.codefox.ai>`,
       });
     }
@@ -102,9 +96,7 @@ export function mockSearchEvents(opts: SearchEventsOpts, now = new Date()): Cale
         id: mkId("evt", email, i),
         subject: titles[(i + seedInt(email, titles.length)) % titles.length]!,
         organizer: SELF,
-        // Parity with the real provider, which now carries the invite answer.
-        // The second of each person's two meetings is declined, so a developer
-        // running on mock data sees the rebook path at all.
+        // The second of each person's two meetings is declined, so mock data shows the rebook path.
         attendees: [
           { ...SELF, responseStatus: "accepted" as const },
           { ...personFor(person), responseStatus: i === 1 ? ("declined" as const) : ("accepted" as const) },

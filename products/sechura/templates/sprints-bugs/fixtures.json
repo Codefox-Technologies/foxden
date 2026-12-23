@@ -1,0 +1,307 @@
+{
+  "people": {
+    "dev": {"name": "Dev Patel"},
+    "femi": {"name": "Femi Adeyemi"},
+    "grace": {"name": "Grace Lin"},
+    "hugo": {"name": "Hugo Martin"}
+  },
+  "records": [
+    {
+      "ref": "s0",
+      "board": "stories",
+      "title": "Sign up with a work email",
+      "values": {
+        "status": "done",
+        "sprint": "Current sprint",
+        "points": 3,
+        "story_type": "Feature",
+        "priority": "High",
+        "assignee": {"$who": "dev"}
+      }
+    },
+    {
+      "ref": "s1",
+      "board": "stories",
+      "title": "Forgotten sign-in email",
+      "values": {
+        "status": "in_review",
+        "sprint": "Current sprint",
+        "points": 2,
+        "story_type": "Feature",
+        "priority": "High",
+        "assignee": {"$who": "femi"}
+      }
+    },
+    {
+      "ref": "s2",
+      "board": "stories",
+      "title": "Invite teammates",
+      "values": {
+        "status": "in_progress",
+        "sprint": "Current sprint",
+        "points": 5,
+        "story_type": "Feature",
+        "priority": "High",
+        "assignee": {"$who": "grace"}
+      }
+    },
+    {
+      "ref": "s3",
+      "board": "stories",
+      "title": "Remember the last workspace",
+      "values": {
+        "status": "in_progress",
+        "sprint": "Current sprint",
+        "points": 2,
+        "story_type": "Improvement",
+        "priority": "Medium",
+        "assignee": {"$who": "dev"}
+      }
+    },
+    {
+      "ref": "s4",
+      "board": "stories",
+      "title": "Empty state for new accounts",
+      "values": {
+        "status": "todo",
+        "sprint": "Current sprint",
+        "points": 3,
+        "story_type": "Improvement",
+        "priority": "Medium",
+        "assignee": {"$who": "hugo"}
+      }
+    },
+    {
+      "ref": "s5",
+      "board": "stories",
+      "title": "Rate limit the login endpoint",
+      "values": {
+        "status": "blocked",
+        "sprint": "Current sprint",
+        "points": 3,
+        "story_type": "Chore",
+        "priority": "High",
+        "assignee": {"$who": "femi"}
+      }
+    },
+    {
+      "ref": "s6",
+      "board": "stories",
+      "title": "Upgrade the test runner",
+      "values": {
+        "status": "todo",
+        "sprint": "Current sprint",
+        "points": 1,
+        "story_type": "Chore",
+        "priority": "Low",
+        "assignee": {"$who": "dev"}
+      }
+    },
+    {
+      "ref": "s7",
+      "board": "stories",
+      "title": "Billing page",
+      "values": {
+        "status": "todo",
+        "sprint": "Next sprint",
+        "points": 8,
+        "story_type": "Feature",
+        "priority": "High",
+        "assignee": {"$who": "grace"}
+      }
+    },
+    {
+      "ref": "s8",
+      "board": "stories",
+      "title": "Download invoices",
+      "values": {
+        "status": "todo",
+        "sprint": "Next sprint",
+        "points": 3,
+        "story_type": "Feature",
+        "priority": "Medium",
+        "assignee": {"$who": "femi"}
+      }
+    },
+    {
+      "ref": "s9",
+      "board": "stories",
+      "title": "Keyboard shortcuts help",
+      "values": {
+        "status": "todo",
+        "sprint": "Next sprint",
+        "points": 2,
+        "story_type": "Improvement",
+        "priority": "Low",
+        "assignee": {"$who": "hugo"}
+      }
+    },
+    {
+      "ref": "s10",
+      "board": "stories",
+      "title": "Audit log",
+      "values": {"status": "todo", "sprint": "Backlog", "points": 8, "story_type": "Feature", "priority": "Medium"}
+    },
+    {
+      "ref": "s11",
+      "board": "stories",
+      "title": "Export to CSV",
+      "values": {"status": "todo", "sprint": "Backlog", "points": 3, "story_type": "Feature", "priority": "Medium"}
+    },
+    {
+      "ref": "s12",
+      "board": "stories",
+      "title": "Dark mode",
+      "values": {"status": "todo", "sprint": "Backlog", "points": 5, "story_type": "Improvement", "priority": "Low"}
+    },
+    {
+      "ref": "s13",
+      "board": "stories",
+      "title": "Remove the old API",
+      "values": {"status": "todo", "sprint": "Backlog", "points": 5, "story_type": "Chore", "priority": "Low"}
+    },
+    {
+      "ref": "b0",
+      "board": "bugs",
+      "title": "Invite email has a broken link",
+      "values": {
+        "status": "in_progress",
+        "severity": "Critical",
+        "reporter": {"$who": "hugo"},
+        "environment": "Production",
+        "version": "2.4.1",
+        "reported_on": {"$date": -1},
+        "assignee": {"$who": "grace"},
+        "story": [{"$ref": "s2"}]
+      }
+    },
+    {
+      "ref": "b1",
+      "board": "bugs",
+      "title": "Reset email arrives twice",
+      "values": {
+        "status": "triaged",
+        "severity": "Major",
+        "reporter": {"$who": "dev"},
+        "environment": "Staging",
+        "version": "2.5.0",
+        "reported_on": {"$date": -2},
+        "assignee": {"$who": "femi"},
+        "story": [{"$ref": "s1"}]
+      }
+    },
+    {
+      "ref": "b2",
+      "board": "bugs",
+      "title": "Avatar upload fails on Safari",
+      "values": {
+        "status": "new",
+        "severity": "Major",
+        "reporter": {"$who": "grace"},
+        "environment": "Production",
+        "version": "2.4.1",
+        "reported_on": {"$date": 0}
+      }
+    },
+    {
+      "ref": "b3",
+      "board": "bugs",
+      "title": "Typo on the pricing page",
+      "values": {
+        "status": "fixed",
+        "severity": "Trivial",
+        "reporter": {"$who": "femi"},
+        "environment": "Production",
+        "version": "2.4.1",
+        "reported_on": {"$date": -6},
+        "assignee": {"$who": "hugo"}
+      }
+    },
+    {
+      "ref": "b4",
+      "board": "bugs",
+      "title": "Session expires too early",
+      "values": {
+        "status": "closed",
+        "severity": "Major",
+        "reporter": {"$who": "hugo"},
+        "environment": "Production",
+        "version": "2.4.0",
+        "reported_on": {"$date": -14},
+        "assignee": {"$who": "dev"},
+        "story": [{"$ref": "s3"}]
+      }
+    },
+    {
+      "ref": "b5",
+      "board": "bugs",
+      "title": "Table header overlaps on tablets",
+      "values": {
+        "status": "new",
+        "severity": "Minor",
+        "reporter": {"$who": "dev"},
+        "environment": "Staging",
+        "version": "2.5.0",
+        "reported_on": {"$date": -1}
+      }
+    },
+    {
+      "ref": "b6",
+      "board": "bugs",
+      "title": "Login slow on first try",
+      "values": {
+        "status": "triaged",
+        "severity": "Minor",
+        "reporter": {"$who": "grace"},
+        "environment": "Production",
+        "version": "2.4.1",
+        "reported_on": {"$date": -3},
+        "assignee": {"$who": "femi"},
+        "story": [{"$ref": "s5"}]
+      }
+    },
+    {
+      "ref": "b7",
+      "board": "bugs",
+      "title": "Wrong timezone in reminders",
+      "values": {
+        "status": "in_progress",
+        "severity": "Major",
+        "reporter": {"$who": "femi"},
+        "environment": "Production",
+        "version": "2.4.1",
+        "reported_on": {"$date": -4},
+        "assignee": {"$who": "dev"}
+      }
+    },
+    {
+      "ref": "b8",
+      "board": "bugs",
+      "title": "Search ignores accents",
+      "values": {
+        "status": "wont_fix",
+        "severity": "Trivial",
+        "reporter": {"$who": "hugo"},
+        "environment": "Local",
+        "version": "2.5.0",
+        "reported_on": {"$date": -20},
+        "assignee": {"$who": "hugo"}
+      }
+    },
+    {
+      "ref": "b9",
+      "board": "bugs",
+      "title": "Crash when a workspace has no name",
+      "values": {
+        "status": "fixed",
+        "severity": "Critical",
+        "reporter": {"$who": "dev"},
+        "environment": "Staging",
+        "version": "2.5.0",
+        "reported_on": {"$date": -5},
+        "assignee": {"$who": "grace"},
+        "story": [{"$ref": "s2"}]
+      }
+    }
+  ]
+}

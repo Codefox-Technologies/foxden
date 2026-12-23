@@ -5,33 +5,30 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { ArrowLeft, ArrowLeftRight, ArrowRight, Copy, Plus, Trash2 } from "lucide-react";
 import { toast } from "@brand/react/toast-store";
-import { AddCardTile, EditBar, EditCard, type CardAction, type EditScope } from "@/components/edit-mode";
+import { AddCardTile, EditBar, EditCard, type CardAction } from "@/components/edit-mode";
 import { SegmentedLinks } from "@brand/react/SegmentedLinks";
 import { useSortable } from "@/components/sortable";
 import { Badge } from "@/components/ui";
 import { MAX_TABS, moveTab, nextTabId, nextWidgetId, tabOf, type Tab, type Width } from "@/modules/dashboards/spec";
 import type { Hint } from "@/modules/dashboards/widgets";
-import { defaultScopeWrites } from "@/modules/dashboards/defaults";
-import { previewWidgetAction, saveDashboardAction, setDefaultDashboardAction } from "./actions";
+import { previewWidgetAction, saveDashboardAction } from "./actions";
 import { skeletonFor } from "./widget-skeleton";
 import { WidgetBuilder, type BuilderCatalog } from "./widget-builder";
 
-/** A widget as the grid holds it: what is stored, untouched, plus what the chrome needs. */
 export interface GridWidget {
   id: string;
   title: string;
   w: Width;
   /** A stored widget that no longer parses can be moved or removed, never edited. */
   editable: boolean;
-  /** A builtin whose title is not its panel's own heading, so the grid shows the name it was given. */
+  /** A builtin whose title is not its panel's own heading. */
   renamed?: boolean;
   raw: Record<string, unknown>;
 }
 
 /** Tailwind writes only classes it can see, so every span is spelled out. */
-// A tablet in portrait sets the small cards two across, the rest full width;
-// a small laptop (1024-1279) gives a quarter card half the row, since a
-// quarter of it was ~170px and cut its name mid-word. From 1280 up, as drawn.
+// Two across on a tablet; half the row for a quarter card at 1024-1279, where a quarter cut its name
+// mid-word. From 1280 up, as drawn.
 const SPAN: Record<Width, string> = {
   3: "lg:col-span-6 xl:col-span-3",
   4: "lg:col-span-4",
@@ -41,22 +38,10 @@ const SPAN: Record<Width, string> = {
 };
 
 /**
- * The dashboard's grid. The bodies are rendered on the server, one per widget
- * id, each behind its own skeleton; this draws the chrome around them: the
- * hints, and in edit mode the shared edit mode of the Overview and the
- * dashboards (Corwin): a handle to drag a widget (or the arrow keys), a
- * ⋯ with Change, Rename, Duplicate and the tab it sits in, a ✕, and a corner
- * that resizes it to the four sizes. Add a card is the grid's last place. A
- * layout change edits local state and saves the widget list against the
- * version the last save returned, one save after another, so a move then a
- * resize can never conflict with itself, and nothing re-runs; Cancel saves
- * back the widgets and tabs Edit found. A new widget's body does not exist
- * yet: an added, duplicated or changed card shows the skeleton of its kind
- * in its place and is drawn alone, as is a renamed one, and nothing else on
- * the page is counted again (Corwin). The edit bar says Saving…,
- * Saved, or that a save failed with a Retry. With tabs, the grid
- * shows the open tab's widgets (`?tab=`) and the tab strip above it adds,
- * renames and removes them.
+ * The bodies are rendered on the server, one per widget id. A layout change edits local state and saves
+ * the widget list against the version the last save returned, one save after another, so a move then a
+ * resize never conflicts with itself, and nothing re-runs. A new or changed card is drawn alone. Cancel
+ * saves back the widgets and tabs Edit found.
  */
 export function DashboardGrid({
   dashboardId,
@@ -72,30 +57,20 @@ export function DashboardGrid({
   kept,
   name,
   doneHref,
-  defaultFor,
 }: {
   dashboardId: string;
   version: number;
   editing: boolean;
   widgets: GridWidget[];
   tabs: Tab[];
-  /** The tab the URL asks for; the first when it names none or one that is gone. */
   tab: string | null;
   bodies: Record<string, ReactNode>;
   hints: Record<string, Hint[]>;
   catalog: BuilderCatalog;
-  /** The filters the page is showing, which the builder's preview uses and "Keep these filters" saves. */
   filters: Record<string, unknown>;
-  /** The URL's filters and the open tab, which a card drawn alone links its records with. */
   kept: Record<string, string | string[]>;
   name: string;
-  /** Where Done and Cancel go: the dashboard out of edit mode, its filters and tab kept. */
   doneHref: string;
-  /**
-   * Who this dashboard opens for by default, when an admin may change it on
-   * Done (it is published for everyone and is somebody's default); null otherwise.
-   */
-  defaultFor?: EditScope | null;
 }) {
   const t = useTranslations("dashboards");
   const router = useRouter();
@@ -105,14 +80,12 @@ export function DashboardGrid({
   const [tabs, setTabs] = useState(initialTabs);
   const [before, setBefore] = useState({ widgets: initial, tabs: initialTabs });
   const [leaving, setLeaving] = useState(false);
-  // Cards drawn alone in edit mode, by id, until the page is drawn again; `busy` while one is counted.
   const [drawn, setDrawn] = useState<Record<string, { node?: ReactNode; renamed?: boolean; busy?: boolean }>>({});
-  // The saves still on their way, and the last refusal, which the edit bar says.
+  // The saves still on their way, and the last refusal.
   const [saving, setSaving] = useState(0);
   const [failed, setFailed] = useState<string>();
   const [saved, setSaved] = useState(false);
   const [building, setBuilding] = useState<{ at: string | null } | null>(null);
-  const [scope, setScope] = useState<EditScope>(defaultFor ?? "me");
   const open = tabOf(tabs, askedTab);
   const shown = widgets.filter((w) => tabOf(tabs, w.raw.tab) === open);
   const indexOf = (id: string) => widgets.findIndex((w) => w.id === id);
@@ -121,18 +94,15 @@ export function DashboardGrid({
     next.set("tab", id);
     return `${pathname}?${next.toString()}`;
   };
-  // What Undo puts a widget back into: the list as it is when Undo is pressed.
   const latest = useRef(widgets);
   latest.current = widgets;
   const versionRef = useRef(version);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
-  // Every id this session has used, removed ones included, so a new widget
-  // never takes the id of one that Undo can still put back.
+  // Every id this session has used, removed ones included, so a new widget never takes one that Undo can put
+  // back.
   const usedIds = useRef(new Set(initial.map((w) => w.id)));
-  // Each Edit, and each return from it, starts from what is saved, not from the
-  // last Edit (Corwin: a second Edit could not drag, and Done stayed
-  // "Saving…"). Reset here rather than by a new grid, which mounted every card
-  // again and showed every skeleton going into Edit and out (Corwin).
+  // Each Edit starts from what is saved. Reset here rather than by a new grid, which would mount every card
+  // again.
   const [mode, setMode] = useState(editing);
   if (mode !== editing) {
     setMode(editing);
@@ -145,7 +115,6 @@ export function DashboardGrid({
     setSaving(0);
     setFailed(undefined);
     setSaved(false);
-    setScope(defaultFor ?? "me");
   }
   useEffect(() => {
     versionRef.current = version;
@@ -161,9 +130,8 @@ export function DashboardGrid({
   };
 
   /**
-   * Every save waits for the one before and sends the version it returned.
-   * Resolves to the refusal, if any; a save that throws (the network, the
-   * server) is a refusal too, so the edit bar says it and the next save still runs.
+   * Every save waits for the one before and sends the version it returned. Resolves to the refusal, if any;
+   * a save that throws is a refusal too, so the next one still runs.
    */
   const enqueue = (patch: Record<string, unknown>, refresh = false) => {
     setSaving((n) => n + 1);
@@ -191,14 +159,13 @@ export function DashboardGrid({
     setWidgets(next);
     if (opts.tabs) setTabs(opts.tabs);
     void enqueue({ widgets: next.map((w) => w.raw), ...(opts.tabs ? { tabs: opts.tabs } : {}) }, opts.refresh).then((error) => {
-      // A refusal is said on the edit bar, with a Retry; a new tab is opened once it is saved, so the page it opens has it.
+      // A new tab is opened once it is saved, so the page it opens has it.
       if (!error && opts.go) router.push(tabHref(opts.go), { scroll: false });
     });
   };
-  /** Retry sends the page as it stands now, which holds whatever the refused save had. */
+  /** The page as it stands now, which holds whatever the refused save had. */
   const retry = () => save(latest.current, { tabs });
 
-  /** One card counted and drawn alone, in its place: its last body stays (dimmed) or its skeleton shows until then. */
   const draw = (id: string, raw: Record<string, unknown>) => {
     setDrawn((all) => ({ ...all, [id]: { ...all[id], busy: true } }));
     void previewWidgetAction(dashboardId, raw, filters, kept)
@@ -219,7 +186,6 @@ export function DashboardGrid({
     keyOf: (id) => id,
     labelOf: (id) => widgets.find((w) => w.id === id)?.title ?? id,
     grid: true,
-    // The open tab's widgets in their new order, where that tab's widgets were.
     onChange: (next) => {
       const moved = new Set(next);
       const queued = next.map((id) => widgets.find((w) => w.id === id)!);
@@ -227,28 +193,18 @@ export function DashboardGrid({
     },
   });
 
-  /** Done leaves edit mode; Cancel first saves back what Edit found. */
   const leave = (revert: boolean) => {
     setLeaving(true);
     const changed = JSON.stringify(widgets.map((w) => w.raw)) !== JSON.stringify(before.widgets.map((w) => w.raw)) || JSON.stringify(tabs) !== JSON.stringify(before.tabs);
     const saved = revert && changed ? enqueue({ widgets: before.widgets.map((w) => w.raw), tabs: before.tabs }) : queue.current.then(() => undefined);
     void saved.then(async (error) => {
-      // Done also saves who it opens for, when an admin changed that (Corwin).
-      for (const write of revert || !defaultFor || error ? [] : defaultScopeWrites(dashboardId, defaultFor, scope)) {
-        const result = await setDefaultDashboardAction(write.dashboardId, write.scope).catch(() => ({ error: t("saveFailed") }));
-        if (result.error) {
-          error = result.error;
-          break;
-        }
-      }
       if (error) {
         setLeaving(false);
         setFailed(String(error));
         return;
       }
       if (!revert) toast("Saved", { tone: "success" });
-      // The address out of edit mode is drawn afresh (a dynamic page is never kept), so no
-      // refresh after it: that counted every card a second time (Corwin).
+      // A dynamic page is drawn afresh, so no refresh after it: that would count every card twice.
       router.push(doneHref);
     });
   };
@@ -314,7 +270,6 @@ export function DashboardGrid({
     draw(id, copy.raw);
   };
 
-  /** A widget from the gallery: at the end of the open tab (Add a card), or in the place of `at` (Change). */
   const add = (draft: Record<string, unknown>, at: string | null) => {
     const id = freshId();
     const old = at ? widgets.find((w) => w.id === at) : undefined;
@@ -340,7 +295,6 @@ export function DashboardGrid({
       {editing ? (
         <EditBar
           what={name}
-          scope={defaultFor ? { value: scope, onChange: setScope, hint: scope === "everyone" ? "Opens for everyone who has not chosen their own." : "Opens for you alone." } : null}
           onCancel={() => leave(true)}
           onDone={() => leave(false)}
           pending={leaving}
@@ -353,7 +307,7 @@ export function DashboardGrid({
           >
             {t("keepFilters")}
           </button>
-          {/* With no tabs yet, Add a tab sits here rather than on a row of its own that pushed the cards down going into Edit (Corwin). */}
+          {/* Here rather than on a row of its own, which would push the cards down going into Edit. */}
           {tabs.length === 0 ? (
             <button type="button" className="fx-btn fx-btn-sm" onClick={addTab}>
               <Plus className="size-4" aria-hidden />
@@ -387,7 +341,6 @@ export function DashboardGrid({
                       if (event.key === "Enter") renameTab(openTab.id, event.currentTarget.value);
                     }}
                   />
-                  {/* Moves the open tab along the strip (Corwin). */}
                   {([[-1, ArrowLeft, "moveTabLeft"], [1, ArrowRight, "moveTabRight"]] as const).map(([by, Icon, label]) => {
                     const at = tabs.findIndex((tab) => tab.id === openTab.id);
                     return (
@@ -426,8 +379,10 @@ export function DashboardGrid({
       {shown.length === 0 && !editing ? (
         <p className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">{t("empty")}</p>
       ) : null}
-      {/* grid-cols-1 lets a wide table scroll inside its card on a phone, and
-          items-start keeps a tile from stretching to the height of a table beside it. */}
+      {/*
+       * grid-cols-1 lets a wide table scroll inside its card on a phone, and items-start keeps a tile from
+       * stretching to the height of a table beside it.
+       */}
       <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-2 lg:grid-cols-12">
         {sortable.items.map((id) => {
           const widget = widgets.find((w) => w.id === id)!;
@@ -447,7 +402,7 @@ export function DashboardGrid({
               onRemove={() => remove(indexOf(widget.id))}
             >
               <section aria-label={widget.title} className="min-w-0">
-                {/* The clock is in the card's head; a filter the widget does not follow is said over it. */}
+                {/* A filter the widget does not follow is said over it. */}
                 {(hints[widget.id] ?? []).length > 0 ? (
                   <div className="mb-1.5 flex flex-wrap gap-1">
                     {hints[widget.id]!.map((hint) => (
@@ -457,7 +412,7 @@ export function DashboardGrid({
                     ))}
                   </div>
                 ) : null}
-                {/* A builtin panel draws its own fixed heading, so a name somebody gave it is shown above it. */}
+                {/* A builtin panel draws its own fixed heading, so a given name is shown above it. */}
                 {(drawn[widget.id]?.renamed ?? widget.renamed) ? (
                   <p className="mb-1.5 line-clamp-2 text-xs font-medium text-muted-foreground" title={widget.title}>{widget.title}</p>
                 ) : null}
@@ -468,7 +423,6 @@ export function DashboardGrid({
                     </p>
                   }
                 >
-                  {/* A card drawn alone shows its last body dimmed, or the skeleton of its kind, while it is counted. */}
                   <div
                     aria-busy={drawn[widget.id]?.busy || undefined}
                     className={drawn[widget.id]?.busy && (drawn[widget.id]?.node ?? bodies[widget.id]) ? "opacity-60 transition-opacity" : undefined}
@@ -485,7 +439,10 @@ export function DashboardGrid({
         ) : null}
       </div>
       {sortable.announcer}
-      {/* Its preview is drawn by the server and may still be loading as it closes: it waits in its own boundary, never by hiding the page. */}
+      {/*
+       * Its preview is drawn by the server and may still be loading as it closes: it waits in its own boundary,
+       * never by hiding the page.
+       */}
       {editing ? (
         <Suspense fallback={null}><WidgetBuilder
           dashboardId={dashboardId}

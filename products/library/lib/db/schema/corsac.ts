@@ -1,10 +1,8 @@
 import { boolean, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
 /**
- * Signing a document in Corsac (design §11.4, 0026_corsac_steps): each document a gate's
- * "sign a document in Corsac" step made, and whom it is for. What Corsac says of it is the step's state
- * (`gate_states`); each webhook delivery is kept once in `gate_events`. Mirrors 0026's columns
- * (lib/db/schema.int.test.ts holds the two together); its constraints live there only.
+ * Mirrors 0026's columns; the constraints live in the SQL. What Corsac says of a document is the step's
+ * state (`gate_states`).
  */
 
 /** Library's own part of a document's life; Corsac's word for it is the step's state. */

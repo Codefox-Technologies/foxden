@@ -2,11 +2,9 @@ import { Children, cloneElement, isValidElement, type ComponentProps, type CSSPr
 import { ColumnHead } from "./list-options";
 
 /**
- * The columns a person chose on a list (Corwin, modules/settings/column-choice.ts),
- * applied to a table that keeps its JSX as it was: each cell names its
- * column(s) in `data-col` ("company,location" where one cell holds two), and
- * the row puts them in the person's order. Not a client component, so a
- * server page's rows and a client table's rows go through the same one.
+ * Each cell names its column(s) in `data-col` ("company,location" where one cell holds two), and the row
+ * puts them in the person's order (modules/settings/column-choice.ts). Not a client component, so server
+ * and client tables go through the same one.
  */
 
 const colsOf = (cell: ReactNode): string[] | null => {
@@ -15,11 +13,10 @@ const colsOf = (cell: ReactNode): string[] | null => {
 };
 
 /**
- * `children` in `order`. A cell goes where the first column it names is; one
- * whose columns are not in `order` keeps its place after the named ones;
- * cells naming no column (the checkbox, the name) never move.
+ * A cell goes where the first column it names is; one whose columns are not in `order` comes after the
+ * named ones; cells naming no column (the checkbox, the name) never move.
  */
-export function arrangeCells(children: ReactNode, order: readonly string[]): ReactNode[] {
+function arrangeCells(children: ReactNode, order: readonly string[]): ReactNode[] {
   const cells = Children.toArray(children);
   const rank = (cols: string[]) => Math.min(...cols.map((c) => (order.includes(c) ? order.indexOf(c) : order.length)));
   const slots = cells.flatMap((cell, i) => (colsOf(cell) ? [i] : []));
@@ -32,12 +29,9 @@ export function arrangeCells(children: ReactNode, order: readonly string[]): Rea
 }
 
 /**
- * A table row in the person's column order. In the head (`head`), each
- * heading naming a column also gets its ⋯ menu, its drag and its resizing
- * edge (Corwin), which act on the `ColumnsProvider` around the table,
- * and the width the person dragged it to (`widths`, by its first column), set
- * here so the page is drawn at that width from the server. `end` is a last
- * cell: the admin's "+".
+ * In the head (`head`), each heading naming a column also gets its menu, its drag and its resizing edge,
+ * which act on the `ColumnsProvider` around the table, and its dragged width (`widths`, by its first
+ * column), set here so the server draws the page at that width. `end` is a last cell: the admin's "+".
  */
 export function OrderedRow({
   order,

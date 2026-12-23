@@ -8,17 +8,10 @@ import { spaceOfOldSlug } from "./slug";
 import { fennecCompanyOf, rightWithType, typeColumns, typeOf, type SpaceType } from "./types";
 
 /**
- * Who may read a space, as SQL, so a space the viewer cannot read is never counted, listed, named or
- * linked (§7.5): every read of a space, a page, a favourite or a visit joins through `readableSpace`.
- * The rule is the suite's: the organisation always, then the ladder
- * (`visibleVisibilitiesFor`: `private` is never on it, for anyone, admins included) or the viewer's own
- * `space_members` row. What they may do there is `spaceRightFor` over the same two facts, raised for an agent identity
- * by its space's type (`rightWithType`, 0049).
- *
- * A deleted space (0094, ./lifecycle.ts) is read by nobody: `readableSpace` leaves it out, so everything that joins
- * through it answers as for a space that never was. An archived one is still read (its pages open by their address,
- * read only), but it is not browsed: every list, search, graph and feed asks `activeSpace` instead, and the edit
- * right is refused there (`canEditPages`, `requireSpaceRight`).
+ * Every read of a space, a page, a favourite or a visit must join through `readableSpace`, so one the
+ * viewer cannot read is never counted, listed, named or linked. `private` is its members' alone, admins
+ * included. A deleted space is read by nobody. An archived one is still read by address, but every list,
+ * search and feed asks `activeSpace` instead, and the edit right is refused there.
  */
 export interface Viewer {
   id: string;
@@ -39,7 +32,7 @@ export function readableSpace(viewer: Viewer): SQL {
   )!;
 }
 
-/** A space the viewer reads that is not archived: what a list, a search, the graph and a feed show (0094). */
+/** A space the viewer reads that is not archived: what a list, a search and a feed show (0094). */
 export function activeSpace(viewer: Viewer): SQL {
   return and(readableSpace(viewer), isNull(spaces.archivedAt))!;
 }
@@ -77,10 +70,6 @@ export interface SpaceView {
 const logoOf = (source: "upload" | "record") =>
   sql<string | null>`(select sha256 from space_logos l where l.space_id = ${spaces.id} and l.source = ${source})`;
 
-/**
- * A `SpaceView`'s columns, for a select that also takes `type: typeColumns`, left-joins `spaceTypes` on
- * `spaceTypeJoin` and builds the view with `spaceViewOf` (`getPage` reads its page's space this way too).
- */
 export const spaceViewColumns = (viewer: Viewer) => ({
   id: spaces.id,
   slug: spaces.slug,
@@ -124,11 +113,8 @@ export function spaceViewOf(viewer: Viewer, row: Omit<ViewRow, "type">, typeRow:
 }
 
 /**
- * A personal space that is someone else's: another person's is never read at all (it is private, with one row), so in
- * practice this is an agent's, which the agent's owner manages beside it. The owner may
- * open it (All spaces lists it, and its address works), but it is the agent's own place, not one of the viewer's:
- * it is not drawn in their sidebar, and it is never offered where a room chooses a space or a page.
- * A rule about what is offered, never about what may be read: nothing here widens or narrows `readableSpace`.
+ * In practice an agent's, which its owner manages beside it. It is never drawn in the owner's sidebar nor
+ * offered where a room chooses a space. A rule about what is offered, never about what may be read.
  */
 export const anothersPersonal = (space: { kind: SpaceKind | string; ownerId: string | null }, viewer: Pick<Viewer, "id">): boolean => space.kind === "personal" && space.ownerId !== viewer.id;
 
@@ -138,10 +124,6 @@ export const anothersPersonalSql = (viewer: Pick<Viewer, "id">): SQL => sql`(${s
 /** Personal first, then by the type's place in the sidebar (0043), then by name. */
 const SPACE_ORDER = [sql`(${spaces.kind} <> 'personal')`, asc(spaceTypes.position), asc(spaceTypes.key), asc(spaces.name)];
 
-/**
- * Every space the viewer can read that is not archived: their personal space first, then each type's in its order.
- * `archived: "only"` answers the archived ones instead (the Archived view), which no sidebar, picker or list shows.
- */
 export async function listSpaces(db: DbOrTx, viewer: Viewer, opts: { archived?: "only" } = {}): Promise<SpaceView[]> {
   const where = opts.archived === "only" ? and(readableSpace(viewer), isNotNull(spaces.archivedAt))! : activeSpace(viewer);
   const rows = await listRows(db, viewer, where).orderBy(...SPACE_ORDER);
@@ -149,9 +131,8 @@ export async function listSpaces(db: DbOrTx, viewer: Viewer, opts: { archived?: 
 }
 
 /**
- * One space by its slug or id, or null when it is missing, deleted or the viewer cannot read it (the same answer).
- * An address the space had before its managers changed it (0094) still finds it: the view carries the address it has
- * now, so a screen that was asked by the old one can send the person on (`view.slug` differs from what was asked).
+ * Null when missing, deleted or unreadable: the same answer. An old address still finds it, and
+ * `view.slug` is the one it has now.
  */
 export async function getSpace(db: DbOrTx, viewer: Viewer, by: { slug: string } | { id: string }): Promise<SpaceView | null> {
   const one = async (key: SQL) => (await listRows(db, viewer, and(key, readableSpace(viewer))!).limit(1))[0];
@@ -163,10 +144,7 @@ export async function getSpace(db: DbOrTx, viewer: Viewer, by: { slug: string } 
   return row ? spaceViewOf(viewer, row, row.type) : null;
 }
 
-/**
- * Whether the viewer may change pages here: the edit right, in a space that is not a mirror. A
- * mirrored space's pages are edited in git (§5.7); its managers manage who reads it, and nothing else.
- */
+/** A mirrored space's pages are edited in git, so nobody changes them here. */
 export function canEditPages(space: Pick<SpaceView, "kind" | "right"> & { archivedAt?: Date | null }): boolean {
   return space.kind !== "mirrored" && !space.archivedAt && spaceRightIncludes(space.right, "edit");
 }
@@ -188,7 +166,7 @@ export class NotFoundError extends Error {
   }
 }
 
-/** The space, if the viewer holds at least `needed` there; a space they cannot read is not found. */
+/** A space they cannot read is not found. */
 export async function requireSpaceRight(db: DbOrTx, viewer: Viewer, spaceId: string, needed: SpaceRight): Promise<SpaceView> {
   const space = await getSpace(db, viewer, { id: spaceId });
   if (!space) throw new NotFoundError("space");

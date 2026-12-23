@@ -1,19 +1,8 @@
 /**
- * The suite's browser session, minus the table: an opaque random token in the
- * cookie, only its SHA-256 at rest, a server-side expiry that is the sole
- * validity authority, and rolling renewal so an active person is never signed
- * out mid-week.
- *
- * Corsac, Pampas and Culpeo each wrote this — the same token shape, the same
- * digest, the same renewal arithmetic — and differed only in constants nobody
- * had chosen on purpose. The table, the join to the user and the "is this
- * account switched off" predicate stay in the product (`AGENTS.md`: ports, never
- * tables); the decisions are here.
- *
- * Fennec and Admin key the digest with an HMAC purpose key instead of a bare
- * SHA-256. That is strictly stronger (a leaked table is not a lookup table for
- * a leaked cookie jar) and moving them would sign every live user out, so they
- * keep it; what they share with this module is the shape, not the digest.
+ * An opaque random token in the cookie, only its SHA-256 at rest, and a server-side expiry as the sole validity
+ * authority.
+ * Fennec and Admin key the digest with an HMAC instead, which is stronger. Moving either way would sign every live
+ * user out.
  */
 
 import { newToken, sha256Hex } from "./tokens.ts";
@@ -50,10 +39,7 @@ export function sessionExpiry(now: Date = new Date(), policy: SessionPolicy = DE
   return new Date(now.getTime() + policy.ttlMs);
 }
 
-/**
- * The new expiry when a live session should roll forward, or `null` when it
- * should be left alone. A caller writes the returned date back to its row.
- */
+/** `null` when the session should be left alone. The caller writes the date back to its row. */
 export function renewedExpiry(
   expiresAt: Date,
   now: Date = new Date(),

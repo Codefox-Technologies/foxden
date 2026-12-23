@@ -1,8 +1,5 @@
-/**
- * What a favourite is, from its id's prefix (Corwin). Pure, so the
- * record page's star and the sidebar can import it without the database.
- */
-export const FAVOURITE_KINDS = {
+/** Pure, so the record page's star and the sidebar can import it without the database. */
+const FAVOURITE_KINDS = {
   lead: { prefix: "lead_", path: "/leads/" },
   contact: { prefix: "cnt_", path: "/contacts/" },
   company: { prefix: "cmp_", path: "/companies/" },
@@ -16,7 +13,6 @@ export interface Favourite {
   recordId: string;
   kind: FavouriteKind;
   name: string;
-  /** The record's page. */
   href: string;
 }
 

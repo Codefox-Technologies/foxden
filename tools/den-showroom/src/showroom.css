@@ -12,16 +12,12 @@
 .sr-pair { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
 .sr-specimen { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius, 8px); background: var(--fx-surface); }
 .sr-specimen > .sr-caption { margin: 0; font-size: 12px; font-weight: 600; color: var(--fx-muted); }
-.sr-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 10px 32px; border-bottom: 1px solid var(--fx-line); background: var(--fx-surface); position: sticky; top: 0; z-index: 10; }
-.sr-controls .sr-spacer { flex: 1; }
 .sr-swatch { display: grid; grid-template-rows: 56px auto; border: 1px solid var(--fx-line); border-radius: 8px; overflow: hidden; background: var(--fx-surface); }
 .sr-swatch > div:last-child { padding: 8px 10px; display: grid; gap: 2px; font-size: 12px; }
 .sr-mono { font-family: var(--brand-font-mono), ui-monospace, monospace; font-size: 12px; }
-.sr-heads { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; }
-.sr-heads img { width: 72px; height: 72px; }
 .sr-lockup { padding: 16px; border-radius: 8px; display: flex; align-items: center; min-height: 64px; }
 .sr-lockup img { height: 26px; }
-@media (max-width: 899px) { .sr-page, .sr-page-frame { padding: 16px; } .sr-page-frame .sr-page { padding: 0; } .sr-controls { padding: 10px 16px; } }
+@media (max-width: 899px) { .sr-page, .sr-page-frame { padding: 16px; } .sr-page-frame .sr-page { padding: 0; } }
 html { font-family: "Source Sans 3", system-ui, sans-serif; --font-sora: "Sora"; --font-fragment-mono: "Fragment Mono"; --fx-font-mono: "Fragment Mono"; }
 .sr-h2 { font-size: 18px; }
 .sr-section > .sr-lede { font-size: 14px; line-height: 1.5; }
@@ -32,22 +28,18 @@ html { font-family: "Source Sans 3", system-ui, sans-serif; --font-sora: "Sora";
 .sr-state-cell { min-width: 0; }
 .sr-state-cell > .fx-figures, .sr-state-cell > .fx-tiles { width: 100%; }
 .sr-rail-specimen { position: static !important; height: auto !important; width: 248px !important; padding: 12px; border-radius: 12px; }
+/* A rail on a window too short for its rows: the nav keeps a fixed height and scrolls. */
+.sr-rail-specimen > .sr-rail-short { flex: none; height: 240px; min-height: 0; }
 /* The go-to hint is fixed to the foot of the screen; its specimen sits in the page. */
 .sr-go-hint-specimen { position: static !important; transform: none !important; width: fit-content; }
 .sr-stack { display: grid; gap: 12px; }
 /* A bell's panel set in a specimen rather than a popover: the frame's width, up to the panel's own 400px. */
 .sr-panel-fit > .fx-notif { width: min(400px, 100%); }
-.sr-table-mini td, .sr-table-mini th { white-space: nowrap; }
 .sr-cols-7 { display: grid; grid-template-columns: 140px repeat(7, minmax(0, 1fr)); gap: 6px; align-items: stretch; overflow-x: auto; }
 .sr-chip-swatch { height: 36px; border-radius: 6px; }
-.sr-num { font-variant-numeric: tabular-nums; }
 .sr-link { color: var(--fx-accent-ink); font-weight: 600; font-size: 14px; text-decoration: none; }
 .sr-link:hover { text-decoration: underline; }
 .sr-link:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 2px; border-radius: 3px; }
-.sr-end { justify-self: end; }
-.sr-people { list-style: none; margin: 0; padding: 0; display: grid; }
-.sr-people > li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border-bottom: 1px solid var(--fx-line-soft); }
-.sr-people > li:last-child { border-bottom: 0; }
 .sr-identity { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
 .sr-identity-card { display: grid; gap: 12px; padding: 16px; align-content: start; }
 .sr-identity-card[aria-current="true"] { box-shadow: 0 0 0 2px var(--fx-accent); }
@@ -65,8 +57,6 @@ html { font-family: "Source Sans 3", system-ui, sans-serif; --font-sora: "Sora";
 .sr-dot { flex: none; width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--fx-line); }
 .sr-bleed { margin: 0; border-radius: 12px; border: 1px solid var(--fx-line); }
 .fx-head-band .fx-page-desc { max-width: 80ch; }
-.sr-crumbs { display: flex; gap: 8px; font-size: 14px; color: var(--fx-muted); }
-.sr-crumbs [aria-current] { color: var(--fx-ink); font-weight: 600; }
 
 /* Keep a wide state matrix inside its specimen, including on a phone. */
 .sr-page, .sr-section, .sr-specimen, .sr-states-wrap { min-width: 0; }
@@ -75,29 +65,6 @@ html { font-family: "Source Sans 3", system-ui, sans-serif; --font-sora: "Sora";
 /* The scroller is also the containing block, so a visually hidden select or label inside a cell is clipped with the rest. */
 .sr-states-wrap { position: relative; }
 .sr-pair { grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
-
-.sr-icon-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.sr-icon-grid > li {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--fx-line);
-  border-radius: var(--fx-radius);
-  background: var(--fx-surface);
-  color: var(--fx-ink);
-}
-.sr-icon-grid code {
-  font-size: 12px;
-  color: var(--fx-muted);
-}
 
 /* Documentation furniture is local; the specimens keep the library's own look. */
 body { margin: 0; }
@@ -205,24 +172,21 @@ body { margin: 0; }
   line-height: 1.5;
 }
 .sr-icon-sizes { display: flex; flex-wrap: wrap; align-items: center; gap: 24px; }
-.sr-icon-sample { display: grid; justify-items: center; gap: 8px; }
-.sr-icon-sample > span { font-size: 12px; font-weight: 500; color: var(--fx-muted); }
 .sr-icon-results { margin: 0; font-family: var(--fx-font-body, "Source Sans 3"), sans-serif; font-size: 13px; font-weight: 400; line-height: 1.5; color: var(--fx-muted); }
-.sr-icon-tile > button:focus-visible {
-  outline: var(--fx-focus-width) solid var(--fx-focus);
-  outline-offset: var(--fx-focus-offset);
-}
 
 /* Body text is the UI's 14px, so an unwrapped specimen line never reads larger than the components beside it. */
 body { font-size: 14px; line-height: 1.5; color: var(--fx-ink); }
 
-/* The page's contents: the library's AnchorNav, a sticky column beside the sections on wide screens and a
+/* The page's contents: a sticky column of links beside the sections on wide screens and a
    disclosure above them on narrow ones (kit.tsx switches at the same 1280px). */
 .sr-page-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; min-width: 0; max-width: 1240px; }
 .sr-contents { min-width: 0; }
+.sr-contents-nav ol { margin: 0; padding: 0; list-style: none; }
+.sr-contents-nav a { display: block; padding: 4px 0; color: var(--fx-muted); text-decoration: none; }
+.sr-contents-nav a:hover { color: var(--fx-ink); }
 @media (min-width: 1280px) {
   .sr-page-layout[data-contents] { grid-template-columns: minmax(0, 1fr) 220px; gap: 32px; max-width: none; }
-  .sr-page-layout[data-contents] > .sr-contents { grid-column: 2; grid-row: 1; }
+  .sr-page-layout[data-contents] > .sr-contents { grid-column: 2; grid-row: 1; position: sticky; top: 72px; align-self: start; }
   .sr-page-layout[data-contents] > .sr-page { grid-column: 1; grid-row: 1; }
 }
 .sr-section, .sr-in-use { scroll-margin-top: 72px; }
@@ -232,7 +196,6 @@ body { font-size: 14px; line-height: 1.5; color: var(--fx-ink); }
 .sr-in-use-label { margin: 0 0 -24px; font-size: 12px; font-weight: 600; color: var(--fx-muted); }
 
 /* A canon reference page's note sits under the top bar, above its head. */
-.sr-superseded { margin: 0; border-radius: 0; border-inline: 0; border-top: 0; }
 
 /* An overlay's open state drawn in place (kit.tsx OpenStage). The surface keeps its own classes; the stage stands in
    for the window and replaces only the top-layer placement. The scrim is the chassis' own. */

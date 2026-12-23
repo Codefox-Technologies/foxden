@@ -8,11 +8,8 @@ import { readJson } from "@codefox/shared/http/body";
 import { rateLimitInfo } from "@codefox/shared/http/rate-limit";
 export const dynamic = "force-dynamic";
 
-// POST /api/public/r/{token}/drafts — create-or-return the recipient's
-// draft, pinned to the current published version. Prefill is delivered
-// here and ONLY here (§6). The recipient link bypasses the form password
-// gate (ruling 16); otp recipients must present a live session — one
-// code for absent/invalid/expired (§9's single renderer path).
+// Prefill is delivered here and only here. The recipient link bypasses the form password gate; otp recipients must
+// present a live session, with one code for absent, invalid and expired.
 const STATUS = {
   recipient_not_found: 404,
   recipient_expired: 410,

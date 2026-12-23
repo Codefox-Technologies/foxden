@@ -10,19 +10,17 @@ import { addLeadMeeting, removeLeadMeeting, setMeetingOutcome } from "@/modules/
 import { actionError, type ActionState } from "@codefox/shared/http/action";
 
 /**
- * The Meetings box on the lead page (Bastian's PRD of 5 October, section 4,
- * Part B). Anyone who can edit the lead may add a meeting or set an outcome;
- * confirming Fennec's suggestion in one click is the lead's owner's or an
- * admin's. `add_lead_meeting` and `set_meeting_outcome` are the MCP twins.
+ * Anyone who can edit the lead may add a meeting or set an outcome; confirming Fennec's suggestion in one
+ * click is the lead's owner's or an admin's.
  */
 
-/** "2026-10-08T10:00" from a datetime-local field, on the business clock. */
+/** "10:00" of a datetime-local field, on the business clock. */
 function wallClock(value: FormDataEntryValue | null): Date {
   const [date = "", time = ""] = String(value ?? "").split("T");
   return businessWallClock(date, time);
 }
 
-/** The "agreed on" YYYY-MM-DD field (`agreedAt`), or null when blank. */
+/** YYYY-MM-DD, or null when blank. */
 function agreedOn(value: FormDataEntryValue | null): Date | null {
   const text = String(value ?? "").trim();
   return text ? (agreedAt(text) ?? new Date(NaN)) : null;
@@ -47,11 +45,7 @@ export async function addLeadMeetingAction(leadId: string, _prev: ActionState, f
   return { ok: true };
 }
 
-/**
- * "Set outcome", and the one-click Confirm of a suggestion (`confirm=1`), which
- * saves the suggested outcome and is refused to anyone but the lead's owner or
- * an admin.
- */
+/** `confirm=1` saves the suggested outcome and is refused to anyone but the lead's owner or an admin. */
 export async function setMeetingOutcomeAction(
   meetingId: string,
   leadId: string,
@@ -99,7 +93,7 @@ export async function setMeetingOutcomeAction(
   return { ok: true };
 }
 
-/** "Remove" on an Upcoming meeting added by mistake; the service refuses any other. */
+/** The service refuses any but an Upcoming meeting. */
 export async function removeLeadMeetingAction(meetingId: string, leadId: string): Promise<ActionState> {
   const user = await requireUser();
   try {

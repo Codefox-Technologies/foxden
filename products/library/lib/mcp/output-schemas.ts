@@ -5,9 +5,8 @@
  *
  * A refusal is an answer of the same tool, `{ error, message, fix, who, ... }` with whatever it needs to try again, and
  * a client checks it against the same schema, so a schema never requires a field and never forbids one it does not
- * name: it says what each named field is, never that an answer must have it. Types are checked against real answers:
- * every tool call in the integration tests (lib/mcp/test-calls.ts) fails on a top-level field a schema does not name,
- * or names with another type. Top-level fields only, as the tool contract's parameters are (contract.ts); what is
+ * name: it says what each named field is, never that an answer must have it. No test checks an answer against
+ * its schema now, so a field added to a tool's answer is added here by hand. Top-level fields only, as the tool contract's parameters are (contract.ts); what is
  * inside a list or an object is the tool's description's to say.
  */
 
@@ -28,29 +27,6 @@ const OPT_OBJ: Field = ["object", "null"];
 const VERSIONED = { page_id: OPT_STR, version: "number", outcome: "string", clash_ids: "array", credential_flagged: "boolean", replayed: "boolean", url: "string", session_id: "string", message: "string" } as const;
 /** A write filed as a proposal instead (lib/mcp/propose.ts `proposedAnswer`). */
 const PROPOSED = { proposal_id: "string", base_version: OPT_NUM, changes: "array", review_url: "string" } as const;
-
-/** What each of `graph`'s actions answers, by the name of the read it runs (lib/mcp/graph-tool.ts). */
-const graphSchemas = {
-  backlinks: of({ page: "object", total: "number", linked_from: "array", next_offset: OPT_NUM }),
-  path_between: of({ found: "boolean", pages: "array", hops: "array", reason: "string", steps_searched: "number" }),
-  space_map: of({ scope: "object", pages: "number", links: "object", hubs: "array", unlinked: "object", parts: "array", between: "array", types: "array", unlinked_mentions: "array", missing_pages: "array", missing_pages_total: "number" }),
-  graph_overview: of({ pages: "number", links: "number", folders: "number", spaces: "array", kinds: "object", authors: "array", agent_written: "object", unlinked: "number", types: "array", hubs: "array" }),
-  graph_orphans: of({ total: "number", pages: "array", next_offset: OPT_NUM }),
-  graph_search: of({ total: "number", hits: "array" }),
-  graph_timeline: of({ bucket: "string", total_pages: "number", periods: "array" }),
-};
-
-/** `graph` answers as the action's own tool does, so its fields are theirs together (each named once, its types merged). */
-function union(...schemas: Array<ReturnType<typeof of>>) {
-  const fields: Record<string, Set<JsonType>> = {};
-  for (const s of schemas) {
-    for (const [k, v] of Object.entries(s.properties)) {
-      const t = (v as { type: Field }).type;
-      for (const x of Array.isArray(t) ? t : [t]) (fields[k] ??= new Set()).add(x);
-    }
-  }
-  return of(Object.fromEntries(Object.entries(fields).map(([k, ts]) => [k, ts.size === 1 ? [...ts][0]! : [...ts].sort()])));
-}
 
 /** A schema with words beside the fields whose entries come in more than one shape. */
 const described = (schema: ReturnType<typeof of>, words: Record<string, string>) => ({
@@ -166,10 +142,8 @@ export const OUTPUT_SCHEMAS: Record<string, Record<string, unknown>> = {
   related: of({ page: "object", pages: "array", edges: "array", truncated: "boolean", records: "array", record_edges: "array", suite_unanswered: "array" }),
   changes: of({ changes: "array", cursor: "string", has_more: "boolean", started: "string", message: "string" }),
   comment: of({ page_id: "string", thread_id: "string", comment_id: "string", mentions: "object", resolved: "boolean", replayed: "boolean", url: "string", session_id: "string" }),
-  graph: union(...Object.values(graphSchemas)),
   page_history: of({ page_id: "string", url: "string", key: OPT_STR, total: "number", versions: "array", next_offset: OPT_NUM }),
   diff_versions: of({ page_id: "string", url: "string", from: "number", to: "number", diff: "string", added: "number", removed: "number" }),
-  page_authors: of({ page_id: "string", url: "string", version: "number", from: "number", truncated: "boolean", blocks: "array", versions: "array", untrusted_source: "string", message: "string" }),
   create_space: of({ space: "object", replayed: "boolean", started_from: "object" }),
   set_space_quota: of({ space: "string", used_bytes: "number", quota_bytes: OPT_NUM, own_quota: "boolean", replayed: "boolean" }),
   set_space_sharing: of({ space: "string", allow_outside_sharing: "boolean", replayed: "boolean", managers: "array" }),
@@ -177,7 +151,6 @@ export const OUTPUT_SCHEMAS: Record<string, Record<string, unknown>> = {
   revert_ai_session: of({ session_id: "string", dry_run: "boolean", pages: "array", carry_on: "boolean", proposals_withdrawn: "number", rooms: "array", renditions: "array", space_types: "array", url: "string", message: "string" }),
   // H8: one page per document.
   mark_rendition: of({ page_id: "string", title: "string", rendition_of: OPT_OBJ, changed: "boolean", replayed: "boolean", session_id: "string", url: "string", message: "string" }),
-  suggest_renditions: of({ space: "object", total: "number", suggestions: "array", unsure: "array", marked: "number", message: "string" }),
   start_ai_session: of({ session_id: "string", url: "string", message: "string" }),
   set_space_collaboration: of({ space: "string", comments_from: "string", suggestions_from: "string", review_asks: "string", offer_organisation_templates: "boolean", ai_writes_directly: "boolean", replayed: "boolean" }),
   watch: of({ page_id: "string", url: "string", space: "string", watching: "boolean", mode: "string", through: OPT_OBJ, replayed: "boolean" }),
@@ -239,19 +212,12 @@ export const OUTPUT_SCHEMAS: Record<string, Record<string, unknown>> = {
     message: "string",
   }),
   set_hybrid_search: of({ search: "object", sends: "string", replayed: "boolean" }),
-  export_configuration: of({ configuration: "object", left_out: "array" }),
   add_starter_templates: of({ added: "array", kept: "array", space: OPT_OBJ, space_types_instructed: "array", space_types_kept: "array", replayed: "boolean", message: "string" }),
-  apply_configuration: of({ dry_run: "boolean", changes: "array", summary: "object", warnings: "array", replayed: "boolean" }),
   export_vault: of({ space: "object", vault: "string", pages: "number", other_spaces: "array", files: "array", total_files: "number", offset: "number", next_offset: OPT_NUM, left_in_library: "array", download_url: "string", message: "string" }),
-  lint: of({ space: "object", stale_after_days: "number", counts: "object", orphans: "array", unresolved_links: "array", stale: "array", duplicate_names: "array", no_sources: "array", supersedes: "array", backlinks_changed: "array", truncated: "boolean", gardener: "object", message: "string" }),
   // Release 7: the brain (B1 to B5) and rooms agents prepare (D8).
   describe_brain: of({ space: "object", parts: "array", moments: "array", identity: OPT_OBJ, identity_words: OPT_STR, ai: "object", calls: "object", report_readers: "array" }),
   set_brain: of({ capability: "string", on: "boolean", cap: "number", options: "object", reads: "array", identity: OPT_OBJ, space: "object", runs_here: "boolean", off_reason: OPT_STR, replayed: "boolean" }),
-  brain_runs: of({ runs: "array" }),
-  brain_report: of({ window: "object", calls: "object", runs: "object", parts: "array", ai: "object", waiting_for_a_person: "object", paths: "object", base_url: "string" }),
-  grant_brain_report: of({ readers: "array", reach: "string", replayed: "boolean" }),
   load_past_calls: of({ count: "number", without_space: OPT_OBJ, load: OPT_OBJ, message: "string" }),
-  tend_space: of({ space: "object", queued: "boolean", already: "boolean", message: "string" }),
   list_followups: of({ followups: "array", sending: "string" }),
   draft_followup: of({ followup: "object", waiting: "boolean", sending: "string" }),
   refresh_overview: of({ space: "object", queued: "boolean", run_at: "string", page: OPT_OBJ, off_reason: OPT_STR, retry_at: "string" }),
@@ -305,21 +271,13 @@ export const OUTPUT_SCHEMAS: Record<string, Record<string, unknown>> = {
   set_space_mirror: of({ space: "string", replayed: "boolean", message: "string" }),
   pin_space: of({ pinned: "boolean", done: ["array", "number"], refused: "array", replayed: "boolean", message: "string" }),
   delete_space_type: of({ key: "string", deleted: "boolean", spaces_moved: "number", links_ended: "number", replayed: "boolean", message: "string" }),
-  fill_spaces_of_type: of({ key: "string", template: OPT_OBJ, filled: "array", skipped: "number", replayed: "boolean", message: "string" }),
-  order_space_types: of({ order: "array", moved: "number", replayed: "boolean", message: "string" }),
   list_people: of({ managed_in: "object", people: "array", page_id: "string", url: "string" }),
-  add_person: of({ user_id: "string", replayed: "boolean", message: "string" }),
-  add_agent: of({ user_id: "string", name: "string", replayed: "boolean", message: "string" }),
-  set_person: of({ user_id: "string", level: "string", active: "boolean", replayed: "boolean", message: "string" }),
-  set_my_name: of({ name: "string", replayed: "boolean", message: "string" }),
   describe_brand: of({ brand: "object", fileName: "string", mimeType: "string", bytes: "number", inline: "boolean", url: "string" }),
   set_brand: of({ brand: "object", replayed: "boolean", message: "string" }),
-  set_company_name: of({ name: "string", changed: "boolean", replayed: "boolean", message: "string" }),
   describe_connections: of({ fennec: "object" }),
   set_fennec_manager: of({ user_id: OPT_STR, replayed: "boolean", message: "string" }),
   make_company_spaces: of({ made: "number", companies: "array", replayed: "boolean", message: "string" }),
   set_notification_defaults: of({ defaults: "object", replayed: "boolean", message: "string" }),
-  send_test_email: of({ to: "string", replayed: "boolean", message: "string" }),
   list_page_shares: of({ page_id: "string", title: "string", versions: "array", latest: OPT_NUM, shares: "array", stopped: "array", outside: "object", email_set_up: "boolean", default_expiry_days: OPT_NUM, url: "string" }),
   share_page: of({ page_id: "string", share_id: "string", address: "string", colleague: "boolean", replayed: "boolean", message: "string", url: "string" }),
   revoke_share: of({ share_id: "string", stopped: "boolean", replayed: "boolean", message: "string" }),
@@ -354,20 +312,14 @@ export const OUTPUT_SCHEMAS: Record<string, Record<string, unknown>> = {
   send_room_document: of({ step_id: "string", sent: "number", replayed: "boolean", message: "string" }),
   list_signing_templates: of({ templates: "array", template: "object" }),
   read_home: of({ favourites: "array", recent: "array", changed: "array", waiting_for_you: "number" }),
-  list_notifications: of({ unread: "number", notifications: "array" }),
-  mark_notifications_read: of({ replayed: "boolean", message: "string" }),
-  clear_notifications: of({ replayed: "boolean", message: "string" }),
   list_ai_sessions: of({ sessions: "array" }),
   read_ai_session: of({ session: "object", pages: "array" }),
-  describe_updates: of({ updates: "object", in_admin: OPT_STR }),
-  apply_update: of({ tag: "string", requested: "boolean", in_admin: OPT_STR, replayed: "boolean", message: "string" }),
   draft_page: of({ page_id: "string", markdown: "string", cut_off: "boolean", reading: "array", replayed: "boolean", message: "string", url: "string" }),
   render_pdf: of({ render: "object", replayed: "boolean", message: "string" }),
   list_pdfs: of({ page_id: "string", renders: "array", url: "string" }),
   add_page_image: of({ page_id: "string", url: "string", replayed: "boolean", message: "string" }),
   read_page_image: of({ page_id: "string", hash: "string", fileName: "string", mimeType: "string", bytes: "number", inline: "boolean", url: "string" }),
   export_archive: of({ space: OPT_OBJ, fileName: "string", mimeType: "string", bytes: "number", inline: "boolean", url: "string", message: "string" }),
-  report_bug: of({ report: "object", replayed: "boolean", message: "string" }),
   find_suite_records: of({ records: "array", unanswered: "boolean" }),
   list_trash: of({ space: "object", pages: "array" }),
   read_proposed_page: of({ proposal: "object", you_can_review: "boolean", url: "string" }),

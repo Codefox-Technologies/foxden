@@ -12,10 +12,8 @@ import { findPartnerByContact } from "@/modules/partners/repository";
 export type PartnerLead = typeof partnerLeads.$inferSelect;
 
 /**
- * A new partnership lead pops up for whom its rule names (`notification_rules`
- * partner_lead, which holds what `partner_lead_alerts` said; PART-14: it used to
- * reach every member), the owner being the rep who added it. A CSV import is a
- * list somebody already has, so it never pops up a row at a time.
+ * Tells whom the rule `partner_lead` names, the owner being the rep who added it. A CSV import never pops
+ * up a row at a time.
  */
 async function notifyPartnerLead(tx: DbOrTx, source: string, ownerId: string | null | undefined, payload: PushPayload): Promise<void> {
   if (source === "import") return;
@@ -23,9 +21,8 @@ async function notifyPartnerLead(tx: DbOrTx, source: string, ownerId: string | n
 }
 
 /**
- * A partner lead is worked through its working statuses (New and Contacted
- * out of the box, and any an admin adds), then Converted into a Partner or
- * Disqualified, which are terminal (`statuses.ts`).
+ * New and Contacted (and any an admin adds) are worked in any order. Converted and Disqualified are
+ * terminal.
  */
 import { isPartnerLeadWorkingStage } from "./statuses";
 export { isPartnerLeadWorkingStage };
@@ -49,16 +46,13 @@ interface CreatePartnerLeadInput {
   location?: string | null;
   message?: string | null;
   actorUserId?: string | null;
-  /** Owner to assign the partner lead to — the rep who adds it owns it, same as
-   * a hand-added sales lead. */
+  /** The rep who adds it owns it, as with a hand-added sales lead. */
   ownerId?: string | null;
 }
 
 /**
- * Create a potential partnership lead: create/merge the contact (+ company), then
- * a `partner_leads` row in the `new` bucket, attributed + audited. Unlike inbound
- * sales leads there is no SLA task and no repeat-fold — partner leads are added
- * by a rep by hand, so each entry is a deliberate new record.
+ * Unlike inbound sales leads there is no SLA task and no repeat-fold: a rep adds each by hand, so each
+ * entry is a new record.
  */
 export async function createPartnerLead(
   tx: DbOrTx,
@@ -140,12 +134,7 @@ interface PartnerLeadForContactInput {
   actorUserId?: string | null;
 }
 
-/**
- * Create a partner lead for an EXISTING contact (no create/merge) — the path used
- * when a rep flags an existing sales lead as a potential partner ("Add as
- * partnership lead" from the lead detail). Reuses the exact contact, so there is
- * no risk of a duplicate contact.
- */
+/** For an existing contact: no create or merge, so no risk of a duplicate. */
 export async function createPartnerLeadForContact(
   tx: DbOrTx,
   input: PartnerLeadForContactInput,
@@ -189,7 +178,6 @@ export async function createPartnerLeadForContact(
   return { partnerLeadId };
 }
 
-/** Advance a partner lead between working statuses, any order (New and Contacted, and any an admin added). */
 export async function advancePartnerLeadStatus(
   tx: DbOrTx,
   input: { partnerLeadId: string; to: string; actorUserId: string },
@@ -228,7 +216,6 @@ export async function advancePartnerLeadStatus(
   });
 }
 
-/** Patch the partnership-nature / kind / location fields and the owner a rep edits on the detail page. */
 export async function updatePartnerLead(
   tx: DbOrTx,
   id: string,
@@ -261,7 +248,7 @@ export async function updatePartnerLead(
   });
 }
 
-/** Disqualify a working partner lead (idempotent; a converted one can't be). */
+/** Idempotent; a converted one cannot be disqualified. */
 export async function disqualifyPartnerLead(
   tx: DbOrTx,
   input: { partnerLeadId: string; reason?: string | null; actorUserId: string },
@@ -305,15 +292,14 @@ export async function disqualifyPartnerLead(
   });
 }
 
-/** Terms captured when a partner lead is converted into a Partner (Bastian). */
 interface PartnerTerms {
   name: string;
   /** The partner's kind; the lead's own when not given. */
   kind?: PartnerLead["kind"];
   partnershipNature?: string | null;
-  /** Commission percentage as a numeric string ("12.5"); validated 0–100 upstream. */
+  /** A numeric string ("12.5"); validated 0-100 upstream. */
   commissionPct?: string | null;
-  /** How they are paid from the start (K3): a share (the default) or a fixed amount per won deal. */
+  /** A share (the default) or a fixed amount per won deal. */
   commissionKind?: "share" | "fixed";
   commissionFixedCentimes?: bigint | null;
   commissionFixedCurrency?: string | null;
@@ -325,11 +311,8 @@ interface PartnerTerms {
 }
 
 /**
- * Convert a partner lead into a Partner — the partnership twin of qualifyLead.
- * Locks the lead, is idempotent (returns the existing Partner if already
- * converted), creates the Partner from the lead's contact/company plus the given
- * terms, then flips the lead to `converted` with `convertedPartnerId` set. A
- * signed agreement starts the Partner `active`, otherwise `pending`.
+ * Locks the lead and is idempotent: an already converted one returns its Partner. A signed agreement
+ * starts the Partner `active`, otherwise `pending`.
  */
 export async function convertPartnerLead(
   tx: DbOrTx,
@@ -345,9 +328,8 @@ export async function convertPartnerLead(
   if (!isPartnerLeadWorkingStage(lead.status)) {
     throw new Error(`A ${lead.status} partnership lead can't be converted.`);
   }
-  // One Partner per (contact, brand): a different lead may already have converted
-  // this contact into a partner. The idempotent early-return above covers THIS
-  // lead; this covers the cross-lead case.
+  // One Partner per (contact, brand): a different lead may already have converted this contact. The early
+  // return above covers only this lead.
   const existingPartner = await findPartnerByContact(tx, lead.contactId, lead.brandId);
   if (existingPartner) throw new PartnerExistsError(existingPartner);
   if (input.terms.kind !== lead.kind) await assertPartnerKind(tx, input.terms.kind);
@@ -362,8 +344,7 @@ export async function convertPartnerLead(
     brandId: lead.brandId,
     ownerId: lead.ownerId ?? null,
     name: input.terms.name.trim(),
-    // The lead's kind unless the terms name another: a delivery or technology
-    // lead no longer becomes a referral partner.
+    // The lead's kind unless the terms name another.
     kind: input.terms.kind ?? lead.kind,
     partnershipNature: input.terms.partnershipNature ?? lead.partnershipNature ?? null,
     commissionPct: input.terms.commissionPct ?? null,
@@ -408,10 +389,7 @@ export async function convertPartnerLead(
   return partnerId;
 }
 
-/**
- * A lead's person as a partnership lead too (the lead page's "Also a partner?" card and `add_lead_as_partner_lead`):
- * the same person, company, brand and channel, owned by whoever asks. Null when there is no such lead.
- */
+/** Same person, company, brand and channel, owned by whoever asks. Null when there is no such lead. */
 export async function createPartnerLeadFromLead(
   tx: DbOrTx,
   input: { leadId: string; partnershipNature?: string | null; actorUserId: string },

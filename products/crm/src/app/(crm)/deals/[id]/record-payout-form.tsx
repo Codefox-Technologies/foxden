@@ -12,12 +12,8 @@ import { Choices, DateField, MoneyField } from "@/components/fields";
 import { ModalFooter } from "@/components/modal";
 
 /**
- * Record a payout or clawback against this deal's partner (PRD §9). A positive
- * amount + a payout/clawback kind — a clawback is stored as a negative entry.
- * The currency is the deal's and is fixed here. It opens in a dialog from the
- * opportunity's Partner card, or from the partner page with `deals` to choose
- * which of theirs it is for; a refusal stays in it beside what was typed, a
- * save closes it.
+ * A clawback is typed as a positive amount and stored as a negative entry. The currency is the deal's and
+ * is fixed here.
  */
 export function RecordPayoutForm({
   dealId,
@@ -26,7 +22,6 @@ export function RecordPayoutForm({
 }: {
   dealId: string;
   currency: string;
-  /** The partner page: the opportunities credited to them, the first chosen. */
   deals?: Array<{ id: string; title: string; currency: string }>;
 }) {
   const w = useRecordWords();

@@ -1,11 +1,8 @@
 /**
- * Pointer intent between a trigger and the floating panel it opened, headless so
- * Node tests it. A pointer travelling from one to the other crosses a gap, and
- * on a diagonal it crosses the corners of neighbouring rows: inside the grace
- * area (the convex hull of where it left and the panel) the panel stays open.
- * A tooltip uses the trigger's whole rectangle as its start (WCAG 1.4.13: the
- * hint can be hovered); a submenu uses the point the pointer left from, Radix's
- * safe triangle, so a pointer moving down the parent menu closes it at once.
+ * Pointer intent between a trigger and the floating panel it opened. A pointer travelling between them crosses a
+ * gap and the corners of neighbouring rows: inside the grace area (the convex hull of where it left and the panel)
+ * the panel stays open. A tooltip starts from the trigger's whole rectangle (WCAG 1.4.13: the hint can be
+ * hovered); a submenu from the point the pointer left, so moving down the parent menu closes it at once.
  */
 export type Point = { x: number; y: number };
 export type Box = { left: number; top: number; right: number; bottom: number };
@@ -38,7 +35,7 @@ export function hull(points: readonly Point[]): Point[] {
 }
 
 /** Even-odd ray cast; a point on an edge may land either side, which a pointer never notices. */
-export function inPolygon(point: Point, polygon: readonly Point[]): boolean {
+function inPolygon(point: Point, polygon: readonly Point[]): boolean {
   let inside = false;
   for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
     const a = polygon[i]!, b = polygon[j]!;

@@ -1,14 +1,8 @@
 /**
- * Restoring a file's earlier version (design §6.4: an AI session reverted across every page it touched,
- * files included; lib/ai-sessions/revert.ts): its bytes become the page's next version, on channel
- * `restore`, in the caller's transaction under the page lock. Nothing is copied: the bytes are already in
- * the store under the earlier version's reference, so the new version refers to the same hash, held and
- * checked whole first (§15.3 rule 1), and counts nothing more against the space's quota (a space holds a
- * file once). A version whose bytes were purged has none to restore, and is refused.
- *
- * What the earlier version said of itself comes with it: its file name, the commit it was built from
- * (`source_commit`) and which cut of an item it is (`version_cuts`), so a room that adds the restored
- * version finds the same open and locked pair the generator wrote.
+ * The earlier version's bytes become the page's next version, on channel `restore`, in the caller's
+ * transaction under the page lock. Nothing is copied: the new version refers to the same hash, held and
+ * checked whole first, and counts nothing more against the quota. A purged version is refused. Its file
+ * name, `source_commit` and `version_cuts` come with it, so a room finds the same open and locked pair.
  */
 import { eq } from "drizzle-orm";
 import type { Tx } from "@/lib/db/client";
@@ -41,7 +35,6 @@ export async function copyCut(tx: Tx, organisationId: string, fromVersionId: str
     .onConflictDoNothing();
 }
 
-/** The earlier version's bytes as the page's next version; throws `PurgedError` when they are gone. */
 export async function restoreFileVersion(
   tx: Tx,
   store: BlobStore,

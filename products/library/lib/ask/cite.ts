@@ -12,11 +12,12 @@
  * The reply is read with a schema of its own, so a reply that is not the shape asked for is no answer at all.
  */
 import { z } from "zod/v3";
+import { locate as locateWords } from "@codefox/shared/text/locate.ts";
 import type { LinkEnd } from "@/lib/links/queries";
 import type { Passage } from "./context";
 
 /** The fewest characters a quote must hold to support anything. */
-export const MIN_QUOTE_CHARS = 3;
+const MIN_QUOTE_CHARS = 3;
 /** The most claims one answer keeps, and the most characters of each. */
 export const MAX_CLAIMS = 20;
 const MAX_CLAIM_CHARS = 2000;
@@ -41,24 +42,10 @@ export function readClaims(reply: string): RawClaim[] | null {
 
 /**
  * `quote` in `text` as `text`'s own characters, whitespace runs read as one space either side, or null when it is not
- * there whole.
+ * there whole (the suite's `locate`, with this product's shortest quote).
  */
 export function locate(text: string, quote: string): string | null {
-  const wanted = quote.trim().replace(/\s+/g, " ");
-  if (wanted.replace(/\s/g, "").length < MIN_QUOTE_CHARS) return null;
-  // The text with each whitespace run as one space, and where each of its characters came from.
-  let flat = "";
-  const from: number[] = [];
-  for (let i = 0; i < text.length; i++) {
-    if (/\s/.test(text[i]!)) {
-      if (flat.endsWith(" ")) continue;
-      flat += " ";
-    } else flat += text[i]!;
-    from.push(i);
-  }
-  const at = flat.indexOf(wanted);
-  if (at === -1) return null;
-  return text.slice(from[at]!, from[at + wanted.length - 1]! + 1);
+  return locateWords(text, quote, MIN_QUOTE_CHARS);
 }
 
 export interface Citation {

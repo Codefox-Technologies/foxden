@@ -1,5 +1,5 @@
 /**
- * `foxden doctor [--product <id>] [--json] [--install-dir <dir>]
+ * `foxden status --full [--product <id>] [--json] [--install-dir <dir>]
  * [--domain <domain>] [--no-ip-lookup]`: preflight and diagnose (plan T6),
  * at parity with install.sh's preflight and deploy/preflight.sh's gate.
  * Checks are pure functions over `facts.ts`'s `Facts`; this file parses argv,
@@ -18,7 +18,6 @@ import { productOrRefuse } from "../product.ts";
 import { refuseOnLaptop } from "./laptop.ts";
 import { LocalRunner } from "../adapters/local-runner.ts";
 import { resolveProducts, rootedAt } from "./resolve-product.ts";
-import { RealFs } from "../ports/fs.ts";
 import type { FsPort } from "../ports/fs.ts";
 import type { CommandRunner } from "../ports/runner.ts";
 import { processCapabilities, type Capabilities, type Env } from "../term/capabilities.ts";
@@ -30,37 +29,15 @@ import { hostProfileLine } from "../adapters/host-facts.ts";
 import { emitJson, failJson, note, type EmitJson } from "../term/json.ts";
 import { cardFromMessage } from "../term/card.ts";
 import { stripEscapes } from "../term/untrusted.ts";
-import { editDistance, emitHelp, flagFailure, wantsHelp } from "../term/usage.ts";
+import { editDistance, flagFailure } from "../term/usage.ts";
 import { statusLine } from "../term/live.ts";
 import { asciify, columns, dot, paint, symbol, visibleWidth, type Role } from "../term/render.ts";
 import { fitMeterWidth, meter } from "../term/meter.ts";
 import { motion as motionAllowed } from "../term/motion.ts";
 import { settleRows, type SettleRow } from "../term/settle.ts";
-import { writeLastVerdict, type DoctorSummary } from "../last-verdict.ts";
 import { loadManifest } from "../manifest/load.ts";
 import { isOffline } from "../network.ts";
 import { BYTES_PER_GB } from "../sizing/engine.ts";
-
-const USAGE = [
-  "foxden doctor: usage: foxden doctor [--product <id>] [--domain <domain>] [--json]",
-  "                                    [--install-dir <dir>] [--no-ip-lookup]",
-  "                                    [--service <id>] [--check <id>] [--all]",
-  "  foxden doctor                              every check on the box you are driving, every product on it",
-  "  foxden doctor --product fennec             only that product's rows (the box-wide rows always run)",
-  "  foxden doctor --domain meet.example.com    also verify that name's A record points here",
-  "  foxden doctor --service enrichment         only the checks tied to one service",
-  "  foxden doctor --check bot-session-age      run one check by id",
-  "  foxden doctor --all                        every row, passes included, by layer (the default lists only what is wrong)",
-  "  foxden doctor --json                       one JSON document for a script or an agent",
-  "",
-  "Beyond the host/network/install/data checks, doctor also runs the per-service",
-  "checks each product's manifest declares. Today: bot-session-age (Arctic's",
-  "bot Google account, 14-day session wall) and enrichment-provider (Fennec's",
-  "Lusha key, if set). A retired AI key left in a product's .env is named by",
-  "retired-keys. Admin's own row admin-control says whether its console can",
-  "still change this server's settings. `foxden services` is the operable side",
-  "of that matrix: the drill-down page for one service, with mode/env/docs/checks.",
-].join("\n");
 
 export interface DoctorDeps {
   runner?: CommandRunner;
@@ -80,11 +57,8 @@ export interface DoctorDeps {
   /** Where the `--json` document goes; `restore` passes a collector so the
    * report rides inside its own. */
   emit?: EmitJson;
-  /** Where the human report is written (the launcher hands stdout's, plan §7). */
+  /** Where the human report is written. */
   write?: (s: string) => void;
-  /** THIS machine's filesystem, for the last-verdict cache: never the box's
-   * (`SshFs.mkdir` drops its mode). An injected `deps.fs` wins. */
-  localFs?: FsPort;
   /** No prose on stderr under `--json`: `checkup` draws its own rung. */
   quiet?: boolean;
 }
@@ -209,7 +183,7 @@ const SECTIONS: ReadonlyArray<{ title: string; ids: readonly string[] }> = [
     ],
   },
   { title: "Network", ids: ["ports-80-443", "dns", "egress-ghcr", "ipv4-or-ipv6"] },
-  { title: "Install", ids: ["env-file", "retired-keys", "stack-name", "health", "stack-files", "updater-auto", "people-managed-by", "suite-env"] },
+  { title: "Install", ids: ["env-file", "retired-keys", "stack-name", "health", "stack-files", "updater-auto", "people-managed-by", "suite-env", "suite-programs"] },
   {
     title: "Data",
     ids: ["db-major", "db-app-superuser", "db-drill-image", "backup-cron", "backup-fresh", "backup-passphrase", "escrow-warning"],
@@ -249,8 +223,6 @@ export async function renderHuman(
     // Two in from the heading; the id column yields before the finding.
     Math.max(40, caps.columns - 2),
   );
-  const rowById = new Map(results.map((r, i) => [r.id, { result: r, line: lines[i]! }]));
-
   // A check added to runChecks and forgotten here must still be reported.
   const mapped = new Set(SECTIONS.flatMap((s) => s.ids));
 
@@ -361,8 +333,8 @@ export function resourceBlock(
   };
 
   const headings = [
-    `Resources: what ${manifest.name}'s ${floor.id} tier claims of this box`,
-    `Resources: ${manifest.name} ${floor.id} tier`,
+    `Resources: what ${manifest.title}'s ${floor.id} tier claims of this server`,
+    `Resources: ${manifest.title} ${floor.id} tier`,
     "Resources",
   ].map((h) => asciify(caps, h));
   const heading =
@@ -396,47 +368,22 @@ function renderSummary(
   write(`${asciify(caps, `${head}; ${tail.join("; ")}`)}\n`);
 
   if (fail > 0) {
-    write(`${paint(caps, `Fix the ${symbol(caps, "fail")} items above, then re-run foxden doctor.`, "dim")}\n`);
+    write(`${paint(caps, `Fix the ${symbol(caps, "fail")} items above, then re-run foxden status --full.`, "dim")}\n`);
   } else if (installed) {
     write(`${paint(caps, warn > 0 ? "Nothing blocking. Review the warnings above; foxden status shows what is running." : "foxden status shows what is running.", "dim")}\n`);
   } else if (warn > 0) {
-    write(`${paint(caps, "Nothing blocking. Review the warnings, then: foxden init", "dim")}\n`);
+    write(`${paint(caps, "Nothing blocking. Review the warnings, then: foxden install", "dim")}\n`);
   } else {
-    write(`${paint(caps, "This box is ready. Next: foxden init", "dim")}\n`);
-  }
-}
-
-/** The run's verdict for the hub badge (last-verdict.ts): ids and counts only,
- * never `observed`. Best effort: an unwritable cache is a missing hint. */
-async function rememberVerdict(fs: FsPort, env: Env, host: string | null, results: CheckResult[]): Promise<void> {
-  const fail = results.filter((r) => r.status === "fail");
-  const advisory = results.filter((r) => r.advisory === true).length;
-  const warn = results.filter((r) => r.status === "warn" && r.advisory !== true);
-  const summary: DoctorSummary = {
-    pass: results.filter((r) => r.status === "pass").length,
-    advisory,
-    warn: warn.length,
-    fail: fail.length,
-    failing: fail.map((r) => r.id),
-    warning: warn.map((r) => r.id),
-    verdictWord: fail.length > 0 ? "not ready" : warn.length > 0 ? "running but" : "fit",
-  };
-  try {
-    await writeLastVerdict(fs, env, host, "doctor", summary);
-  } catch {
-    // The verdict is on screen; the cache is only a hint.
+    write(`${paint(caps, "This server is ready. Next: foxden install", "dim")}\n`);
   }
 }
 
 export async function run(args: string[], deps: DoctorDeps = {}): Promise<number> {
   const resolvedCaps = deps.caps ?? processCapabilities(args);
-  if (wantsHelp(args)) {
-    return emitHelp(args, "doctor", asciify(resolvedCaps, USAGE), resolvedCaps);
-  }
-  const badFlag = flagFailure("foxden doctor", args, resolvedCaps, {
+  const badFlag = flagFailure("foxden status --full", args, resolvedCaps, {
     boolean: ["--no-ip-lookup", "--fail-only", "--all"],
     valued: ["--domain", "--install-dir", "--service", "--check"],
-    // No words: `foxden doctor zzextra --json` ran the full doctor.
+    // No words: `foxden status --full zzextra --json` ran the full doctor.
     positionals: 0,
   });
   if (badFlag !== null) return badFlag;
@@ -449,8 +396,7 @@ export async function run(args: string[], deps: DoctorDeps = {}): Promise<number
   // read the local Docker's unrelated compose project and reported seven scary
   // failures about a machine nothing will be installed on.
   const refused = refuseOnLaptop({
-    command: "foxden doctor",
-    verb: "examines",
+    command: "foxden status --full",
     target: product.target,
     injectedRunner: deps.runner !== undefined,
     json: args.includes("--json"),
@@ -465,14 +411,14 @@ export async function run(args: string[], deps: DoctorDeps = {}): Promise<number
   const fetchImpl = deps.fetchImpl ?? product.target.fetchImpl;
   const parsed = parseArgs(product.rest);
 
-  const resolved = await resolveProducts(args, fs, env);
+  const resolved = await resolveProducts(args, fs, env, runner);
   // `--install-dir` re-roots ONE manifest; with several on the box and none
   // named it would move every product to the same directory.
   const refusal = !resolved.ok
     ? resolved.error
     : parsed.installDir !== undefined && resolved.manifests.length > 1
-      ? `foxden doctor: several products are installed on this box (${resolved.manifests.map((m) => m.id).join(", ")}); ` +
-        "--install-dir names one product's directory, so pass --product <id> with it."
+      ? `foxden status --full: several apps are installed on this server (${resolved.manifests.map((m) => m.id).join(", ")}); ` +
+        "--install-dir names one app's directory, so pass --product <id> with it."
       : null;
   if (!resolved.ok || refusal !== null) {
     const error = refusal!;
@@ -496,8 +442,8 @@ export async function run(args: string[], deps: DoctorDeps = {}): Promise<number
     note(
       paint(
         caps,
-        `nothing installed on this box yet; checking it against ${manifests[0]!.name}'s requirements ` +
-          "(`--product <id>` for another; `foxden list` for all of them)",
+        `nothing installed on this server yet; checking it against ${manifests[0]!.name}'s requirements ` +
+          "(`--product <id>` for another; `foxden install --list` for all of them)",
         "dim",
       ), undefined, resolvedCaps,
     );
@@ -505,11 +451,9 @@ export async function run(args: string[], deps: DoctorDeps = {}): Promise<number
 
   const allowMotion = motionAllowed(caps, args, env);
   const write = deps.write ?? writeLines;
-  // Plan §7: one stream owns the owned screen. The launcher's stdout writer
-  // draws inside the alternate buffer; with none it keeps stderr (`2> log`).
   const pulse = statusLine(
     caps,
-    sweep ? `examining this box (${manifests.length} products)` : "examining this box",
+    sweep ? `examining this server (${manifests.length} apps)` : "examining this server",
     { motion: allowMotion, write: deps.write },
   );
   // One gather per product; the box-wide facts (host profile, Claude Code's
@@ -526,9 +470,10 @@ export async function run(args: string[], deps: DoctorDeps = {}): Promise<number
       installDir: manifest.installDir,
       domain: parsed.domain,
       fetchImpl,
-      // `claude` lives where the operator sits. Not under --offline: `claude mcp
-      // list` health-checks every server it holds, which is egress from here.
-      ...(isOffline(args, env) ? {} : { localRunner: product.target.host === null ? runner : new LocalRunner(env) }),
+      // `claude` lives where the operator sits, and is asked as them: the box's own runner is root (`src/elevate.ts`),
+      // whose home holds no Claude Code. Not under --offline: `claude mcp list` health-checks every server it holds,
+      // which is egress from here.
+      ...(isOffline(args, env) ? {} : { localRunner: (product.target.host === null ? deps.runner : undefined) ?? new LocalRunner(env) }),
       ...(reuse ? { reuse } : {}),
     });
 
@@ -557,11 +502,11 @@ export async function run(args: string[], deps: DoctorDeps = {}): Promise<number
   let publicIp: Pick<Facts, "publicIp" | "lookupPerformed"> | null = null;
   if (facts.domain && facts.dnsA && facts.dnsA.length > 0 && !dnsMatches(facts.dnsA, facts.interfaceAddrs)) {
     if (parsed.noIpLookup) {
-      note(`foxden doctor: no interface matches the DNS A record for ${facts.domain}; public-IP fallback skipped (--no-ip-lookup)`, undefined, resolvedCaps);
+      note(`foxden status --full: no interface matches the DNS A record for ${facts.domain}; public-IP fallback skipped (--no-ip-lookup)`, undefined, resolvedCaps);
     } else {
       note(
-        `foxden doctor: no interface on this box matches the DNS A record for ${facts.domain}; ` +
-          "looking up this box's public IP via https://checkip.amazonaws.com (skip with --no-ip-lookup)", undefined, resolvedCaps,
+        `foxden status --full: no interface on this server matches the DNS A record for ${facts.domain}; ` +
+          "looking up this server's public IP via https://checkip.amazonaws.com (skip with --no-ip-lookup)", undefined, resolvedCaps,
       );
       publicIp = { publicIp: await publicIpLookup(runner), lookupPerformed: true };
     }
@@ -608,7 +553,7 @@ export async function run(args: string[], deps: DoctorDeps = {}): Promise<number
       return best;
     })();
     const label = parsed.check ? "check" : "service";
-    const msg = `foxden doctor: unknown ${label} "${target}"${near ? ` (did you mean \`${near}\`?)` : ""}. Known ${label}s: ${pool.join(", ") || "(none for this product)"}`;
+    const msg = `foxden status --full: unknown ${label} "${target}"${near ? ` (did you mean \`${near}\`?)` : ""}. Known ${label}s: ${pool.join(", ") || "(none for this app)"}`;
     if (parsed.json) emit({ ok: false, error: msg });
     else note(msg, undefined, resolvedCaps);
     return 2;
@@ -617,19 +562,13 @@ export async function run(args: string[], deps: DoctorDeps = {}): Promise<number
   const anyFail = results.some((r) => r.status === "fail");
   const exitCode = anyFail ? 1 : 0;
 
-  // Under --json and --quiet too. Not under --check/--service: a partial run
-  // must not overwrite the full verdict.
-  if (!parsed.check && !parsed.service) {
-    await rememberVerdict(deps.localFs ?? deps.fs ?? new RealFs(), env, product.target.host, results);
-  }
-
   if (parsed.json) {
     // `error` names the rows and ends in the `→` line, on stderr too: `ok:false`
     // with `checks[]` alone was an undocumented third shape.
     const failed = results.filter((r) => r.status === "fail").map((r) => r.id);
     const said = anyFail
-      ? `foxden doctor: ${failed.length} check${failed.length === 1 ? "" : "s"} failed: ${failed.join(", ")}.\n` +
-        "  → foxden doctor --fail-only   each failing row with its fix"
+      ? `foxden status --full: ${failed.length} check${failed.length === 1 ? "" : "s"} failed: ${failed.join(", ")}.\n` +
+        "  → foxden status --full --fail-only   each failing row with its fix"
       : null;
     if (said !== null && !deps.quiet) note(said, undefined, resolvedCaps);
     emit({

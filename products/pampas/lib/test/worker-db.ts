@@ -1,18 +1,4 @@
-/**
- * A database for each vitest worker, so the integration suite runs its files side by side (vitest.integration.config.ts;
- * Library's pattern, products/library/lib/test/worker-db.ts).
- *
- * The migrated test database (`DATABASE_URL`: what scripts/test-db.sh printed, or CI's) is a template. Before a run,
- * `setup` below (the config's globalSetup) copies it once per worker, `<it>_w1` to `<it>_w<maxWorkers>`; before each
- * file, int-setup.ts points the file at the copy named for its VITEST_POOL_ID, which no other file running at that
- * moment holds. A file therefore sees what the files before it on the same worker left, as every file saw on the one
- * shared database when they ran one at a time.
- *
- * What a copy cannot keep apart is the cluster's: the `pampas_app` role is one for every copy. Only
- * lib/db/runtime-role.int.test.ts alters it, so no two workers ever do at once.
- *
- * The copies are left when the run ends, for a failure to be looked at; the next run drops and makes them again.
- */
+/** The `pampas_app` role is the cluster's, one for every copy, so only lib/db/runtime-role.int.test.ts may alter it. */
 import postgres from "postgres";
 import type { TestProject } from "vitest/node";
 import { assertLoopbackDatabase } from "@codefox/shared/testing/db-guard.ts";
@@ -45,10 +31,8 @@ export function databaseOf(url: string): string {
 }
 
 /**
- * The integration config's globalSetup. `CREATE DATABASE ... TEMPLATE` copies everything inside the database (tables,
- * rows, functions, every grant on them) in a fraction of a second; not the database's own ACL, which lives in the
- * cluster's catalogue. So where the runtime login exists, its database half (`ensureGrants`, what the migrate step ran
- * on the template) is run again on each copy, and `pampas_app` reaches a copy exactly as it reaches the template.
+ * `CREATE DATABASE ... TEMPLATE` copies everything but the database's own ACL, so where the runtime login exists,
+ * `ensureGrants` is run again on each copy.
  */
 export default async function setup(project: TestProject): Promise<void> {
   const url = process.env.DATABASE_URL;

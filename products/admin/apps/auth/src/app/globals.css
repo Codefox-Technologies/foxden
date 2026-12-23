@@ -92,6 +92,10 @@ button {
   outline-offset: 2px;
   border-radius: 4px;
 }
+/* A round tick stays round while it holds the focus. */
+.fx-checkbox[data-round]:focus-visible {
+  border-radius: var(--fx-radius-pill);
+}
 
 /* Tabular figures everywhere a number sits in a column — cursors, counts and
    timestamps that jitter as they update are unreadable at a glance. */
@@ -159,20 +163,9 @@ button {
   background: var(--fx-surface-tint);
 }
 
-/* A table row that opens something (a drawer) says so under the pointer, not
-   only on the one link inside it; the hover ground is .fx-table's. The row
-   whose drawer is open wears the accent's soft ground. */
-.row-open {
-  cursor: pointer;
-}
-
-.console-table tbody tr.row-current {
-  background: var(--fx-accent-soft);
-}
-
 /* The person a row opens onto: the name underlines under the pointer, as the
    bare name did before it gained a face. */
-.person-link:hover .fx-person-name {
+.person-link:hover {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
@@ -194,7 +187,6 @@ button {
    column for its content (`AdminPageHeader` passes the width to `HeadBand`; the band sits inside the page's own
    gutters, so the width is passed without them). */
 .admin-page > :not(.admin-page-head) { inline-size: 100%; max-inline-size: var(--admin-body-max); margin-inline: auto; }
-.admin-arrive { --fx-motion-slow: var(--fx-motion-press); }
 /* The content's arrival: each section under the heading rises in reading order, the library's own rise
    (`fx-frame-rise`, kit/frame.css), which reaches only a card two levels under the shell; Admin's sections sit one
    level deeper and are not all cards. */
@@ -204,11 +196,29 @@ button {
   .admin-page > :not(.admin-page-head):nth-child(4) { animation-delay: calc(var(--fx-motion-slow) * 2 / 4); }
   .admin-page > :not(.admin-page-head):nth-child(n + 5) { animation-delay: calc(var(--fx-motion-slow) * 3 / 4); }
 }
+/* Said on a pair of apps that was not connected the last time this person looked (just-connected.tsx). */
+.admin-pairs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
+.admin-just-joined { display: none; }
+[data-just-joined] .admin-just-joined { display: inline-flex; }
 .admin-text-link { display: inline-flex; align-items: center; gap: 6px; color: var(--fx-accent-ink); font-size: 13px; font-weight: 500; }
 .admin-text-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+/* The day hangs on the page's side as a tab, clear of the content, and opens the panel from there. */
+.admin-today {
+  position: fixed; inset-inline-end: 0; top: 50%; z-index: 30; transform: translateY(-50%);
+  display: inline-flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 5px;
+  border: 1px solid var(--fx-line); border-inline-end: 0; border-start-start-radius: 10px; border-end-start-radius: 10px;
+  background: var(--fx-surface); color: var(--fx-ink); font-size: 13px; font-weight: 600; cursor: pointer;
+  box-shadow: var(--fx-shadow-md); transition: padding-inline-end 140ms var(--fx-ease), background-color 140ms;
+}
+/* Only the label is turned: on the button itself it would turn the sides it hangs by. */
+.admin-today > span { writing-mode: vertical-rl; }
+.admin-today:hover { padding-inline-end: 9px; background: var(--fx-hover); }
+.admin-today:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 2px; }
+.admin-today-body { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 24px 32px; }
+@media (max-width: 899px) { .admin-today { top: auto; bottom: 96px; transform: none; padding: 12px 8px; } .admin-today > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@media (prefers-reduced-motion: reduce) { .admin-today { transition: none; } }
 .admin-two-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--fx-space-6); }
 .admin-two-columns > * { min-width: 0; }
-.admin-gap-small { gap: 0 24px; }
 /* A settings page: sections down the page, as wide as every other page's content. */
 .admin-settings { display: grid; gap: var(--fx-space-6); }
 .admin-settings-form { display: grid; gap: var(--fx-space-5); }
@@ -218,6 +228,7 @@ button {
 .admin-group-foot { padding: var(--fx-space-3) var(--fx-space-4); }
 .admin-brand-logo { display: block; max-block-size: 2.5rem; max-inline-size: 10rem; object-fit: contain; }
 .admin-brand-colour { display: inline-flex; align-items: center; gap: var(--fx-space-2); }
+.admin-postal-address { white-space: pre-line; }
 .admin-brand-swatch { inline-size: 1rem; block-size: 1rem; border-radius: var(--fx-radius-sm, 4px); border: 1px solid var(--fx-line); }
 @media (max-width: 899px) { .fx-pagebar { top: var(--fx-topbar-h, 48px); } }
 @media (max-width: 639px) {
@@ -227,15 +238,11 @@ button {
 /* People: the table is a grid of levels, one column per product, and a person's record is one list of levels with
    one Save. Layout only: every colour, chip and control is the library's. */
 .admin-people-search { flex: 1 1 16rem; min-width: 12rem; }
-.admin-people-count { display: inline-flex; align-items: center; gap: var(--fx-space-3); }
-.admin-person-cell { display: flex; align-items: center; gap: var(--fx-space-3); min-width: 0; }
-.admin-person-cell .person-link { min-width: 0; }
 .admin-people-table .admin-level-col { width: 5.5rem; padding-inline: var(--fx-space-1); text-align: center; }
 .admin-level-head { display: grid; justify-items: center; gap: var(--fx-space-1); }
 .admin-level-none { display: inline-block; width: var(--fx-space-2); height: 1px; background: var(--fx-line-strong, var(--fx-line)); vertical-align: middle; }
 .admin-people-table .admin-last-seen { white-space: nowrap; color: var(--fx-muted); }
 .admin-person-record { display: grid; gap: var(--fx-space-8); }
-.admin-person-drawer { padding: var(--fx-space-5); }
 .admin-person-section { display: grid; gap: var(--fx-space-3); }
 .admin-person-section > .fx-btn, .admin-person-section > form:not(.admin-access-form) { justify-self: start; }
 .admin-person-meta { display: flex; align-items: center; flex-wrap: wrap; gap: var(--fx-space-2); }
@@ -244,6 +251,7 @@ button {
 .admin-access-form { display: grid; gap: var(--fx-space-4); }
 .admin-access-form > .fx-btn { justify-self: start; }
 .admin-inline-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--fx-space-2); }
+.admin-inline-actions button { white-space: nowrap; }
 
 /* A stacked record uses the kit's label/value grid, not desktop fit columns. */
 @container table (width < 640px) {
@@ -255,7 +263,7 @@ button {
 
 /*
  * The connections page's client picker: one chassis button per assistant with
- * its real mark inside (neutral tile, as AppMark's logo case). Marks are
+ * its real mark inside (neutral tile, as an app's logo). Marks are
  * full-colour art, so the button stays on the chassis ground.
  */
 .client-btn { width: 100%; height: 44px; animation: client-in 380ms var(--fx-ease, cubic-bezier(.2,.8,.2,1)) both; animation-delay: calc(var(--i, 0) * 28ms); transition: transform 160ms var(--fx-ease, cubic-bezier(.2,.8,.2,1)), box-shadow 160ms, border-color 160ms; justify-content: flex-start; gap: 10px; padding-inline: 8px 12px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

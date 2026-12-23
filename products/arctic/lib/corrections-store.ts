@@ -4,16 +4,9 @@ import { getDb } from "./db";
 import type { CorrectionSource, ExpandedCorrection } from "./corrections-engine";
 
 /**
- * The stored half of the transcript-corrections layer (`transcript_corrections`
- * in lib/schema.pg.sql, ARC-162). One row per distinct (segment, original,
- * replacement): the unique key makes a re-run a no-op (`on conflict do
- * nothing`), and an undone correction stays undone, because undo is the
- * user's word and a later pass never resurrects it. Raw postgres.js, like
- * lib/glossary-store.ts; with no DATABASE_URL a process Map stands in.
- *
- * The transcript itself is untouched: these rows are the correction view,
- * applied at read time (lib/corrections-engine.ts `applyCorrections`), undone
- * by flipping `status`.
+ * The unique key makes a re-run a no-op, and an undone correction stays undone: a later pass never brings it
+ * back. The transcript is untouched: these rows are applied at read time. Without a database a process Map
+ * stands in.
  */
 
 export interface StoredCorrection {
@@ -62,8 +55,7 @@ function toStored(r: Row): StoredCorrection {
   };
 }
 
-// globalThis so dev hot-reload and route-bundle duplication share one store
-// (same pattern as lib/glossary-store.ts's mem map).
+// globalThis, so hot reload and duplicated route bundles share one store.
 const globalForMem = globalThis as unknown as { __arcticCorrections?: Map<string, StoredCorrection[]> };
 const mem: Map<string, StoredCorrection[]> =
   globalForMem.__arcticCorrections ?? (globalForMem.__arcticCorrections = new Map());
@@ -76,7 +68,7 @@ function memUpsert(meetingId: string, rows: NewCorrection[]): number {
   let inserted = 0;
   const now = new Date().toISOString();
   for (const row of rows) {
-    if (existing.has(key(row))) continue; // already proposed once, in any status
+    if (existing.has(key(row))) continue; // Already proposed once, in any status.
     const stored: StoredCorrection = {
       id: `crr_${randomUUID()}`,
       meetingId,
@@ -99,10 +91,8 @@ function memUpsert(meetingId: string, rows: NewCorrection[]): number {
 }
 
 /**
- * Persist accepted corrections. Rows already present in any status are
- * skipped (the unique key + `on conflict do nothing`), so a re-run neither
- * duplicates a correction nor resurrects an undone one. Returns how many were
- * written.
+ * Rows already present in any status are skipped, so an undone one is never brought back. Returns how many
+ * were written.
  */
 export async function recordCorrections(meetingId: string, rows: NewCorrection[]): Promise<number> {
   if (rows.length === 0) return 0;
@@ -125,7 +115,7 @@ export async function recordCorrections(meetingId: string, rows: NewCorrection[]
   return inserted.length;
 }
 
-/** Every correction a meeting carries, applied and undone, oldest first. */
+/** Applied and undone, oldest first. */
 export async function listCorrections(meetingId: string): Promise<StoredCorrection[]> {
   const db = getDb();
   if (!db) return [...(mem.get(meetingId) ?? [])].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
@@ -137,17 +127,12 @@ export async function listCorrections(meetingId: string): Promise<StoredCorrecti
   return rows.map(toStored);
 }
 
-/** Only the live ones, for the view-time pass. */
 export async function appliedCorrections(meetingId: string): Promise<StoredCorrection[]> {
   const all = await listCorrections(meetingId);
   return all.filter((c) => c.status === "applied");
 }
 
-/**
- * Undo one correction: `applied` becomes `undone`, with a timestamp. Returns
- * the row as it now stands, or null when the id is unknown to the meeting or
- * already undone (an undo is idempotent at the caller's convenience).
- */
+/** Null when the id is unknown to the meeting or already undone. */
 export async function undoCorrection(meetingId: string, correctionId: string): Promise<StoredCorrection | null> {
   const db = getDb();
   if (!db) {

@@ -1,22 +1,13 @@
 /**
- * Plan 03 P6: CSV and TSV, read as a stream (the worker never holds a whole file). RFC 4180 and what spreadsheets
- * really write:
- *  - the encoding: a byte-order mark says it (UTF-8, or the UTF-16 Excel's "Unicode text" writes); with none, UTF-8
- *    when the whole file is valid UTF-8, else Windows-1252 (Excel's "CSV" on a Windows PC) — decided by `sniffEncoding`
- *    before anything is parsed, so a bad byte at row 40 000 can't change how row 1 was read;
- *  - the separator: `,`, `;` (a European Excel), tab or `|`, read from the first lines (outside quotes), or an
- *    Excel `sep=;` first line, which is then not a row;
- *  - quoted fields holding separators, doubled quotes and line breaks; CRLF, LF or a lone CR between rows.
- *
- * A row is `{ row, cells }`: `row` counts records from 1 the way a spreadsheet numbers them (a blank line is a row),
- * and blank rows are not yielded.
+ * Read as a stream; the worker never holds a whole file. The encoding is decided before anything is parsed, so a bad
+ * byte late in the file can't change how row 1 was read. `row` counts records as a spreadsheet numbers them: a blank
+ * line is a row, counted and not yielded.
  */
 import { createReadStream } from "node:fs";
 
 export type Encoding = "utf-8" | "utf-16le" | "utf-16be" | "windows-1252";
-export interface TableRow { row: number; cells: string[]; /** xlsx only: the cells Excel stored as numbers. */ numeric?: boolean[] }
+export interface TableRow { row: number; cells: string[]; numeric?: boolean[] }
 
-/** The encoding a file is read in, and how many BOM bytes to skip. Reads the whole file once (fast: no parsing). */
 export async function sniffEncoding(path: string): Promise<{ encoding: Encoding; skip: number }> {
   const head = await readHead(path, 4);
   if (head[0] === 0xef && head[1] === 0xbb && head[2] === 0xbf) return { encoding: "utf-8", skip: 3 };
@@ -57,11 +48,6 @@ export async function* decodeFile(path: string, enc: { encoding: Encoding; skip:
 
 const CANDIDATES = [",", ";", "\t", "|"] as const;
 
-/**
- * The separator, from the first lines of text: the candidate that splits every one of the first lines the same number
- * of times (at least once), most often; on a tie the earlier of `preferred` and then `, ; tab |`. A file with no
- * candidate at all is one column (`,`).
- */
 export function sniffDelimiter(head: string, preferred?: string): string {
   const lines = splitLogicalLines(head).filter(l => l.trim()).slice(0, 20);
   // A last line cut by the sample's end may be short: judge it only if it's the only one.
@@ -87,7 +73,6 @@ function countOutsideQuotes(line: string, d: string): number {
   }
   return n;
 }
-/** Lines, keeping a quoted line break inside its line. */
 function splitLogicalLines(text: string): string[] {
   const out: string[] = [];
   let quoted = false, start = 0;
@@ -104,10 +89,7 @@ function splitLogicalLines(text: string): string[] {
   return out;
 }
 
-/**
- * The records of a delimited text, streamed. `delimiter` null: sniffed from the first 64 KB (and an Excel `sep=X`
- * first line is honoured and dropped). Blank records are counted but not yielded.
- */
+/** Blank records are counted but not yielded. */
 export async function* parseDelimited(chunks: AsyncIterable<string>, opts: { delimiter?: string | null; preferred?: string } = {}): AsyncGenerator<TableRow> {
   const it = chunks[Symbol.asyncIterator]();
   let text = "";

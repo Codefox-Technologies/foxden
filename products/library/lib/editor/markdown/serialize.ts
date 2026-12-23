@@ -1,14 +1,10 @@
 /**
- * A ProseMirror doc of the editor's schema to markdown. A block written the canonical way needs no
- * attributes; one that remembers its source (extensions.ts) is written that way again as long as
- * the source still says what the block now holds, which is checked, never assumed. Everything else
- * is written canonically: `-` bullets, `1.` lists, ATX headings, ``` fences, `**` and `*`, one
- * blank line between blocks, `| a | b |` tables, and one newline at the end.
- *
- * Canonical inline markdown is checked too: it is parsed back and must give the same content, or it
- * is written again escaping every punctuation character. The only content changed on the way is
- * what markdown cannot hold and the editor never needs: whitespace at the edges of a line or a
- * mark, an empty paragraph, a line break at the edge of a block, and two breaks in a row.
+ * A block that remembers its source (extensions.ts) is written that way again only while the source still
+ * says what the block now holds, which is checked, never assumed. Everything else is written canonically.
+ * Canonical inline markdown is parsed back and must give the same content, or it is written again escaping
+ * every punctuation character.
+ * The only content changed is what markdown cannot hold: whitespace at the edges of a line or a mark, an
+ * empty paragraph, a line break at the edge of a block, and two breaks in a row.
  */
 import blockNames from "markdown-it/lib/common/html_blocks.mjs";
 import { imageSizeMarkdown } from "../image-size";
@@ -17,10 +13,6 @@ import { holdableName, mentionHref } from "../mention";
 import { markdownIt } from "./markdown-it";
 import { parseInline } from "./parse";
 
-// ---------------------------------------------------------------------------------------------
-// Blank lines between blocks
-
-/** Where a sequence of blocks sits: what the canonical number of blank lines between them is. */
 export type GapContext = "doc" | "blockquote" | "callout" | "list" | "item";
 
 export function canonicalGap(context: GapContext, prev: Node | null, _node: Node, loose: boolean): number {
@@ -85,9 +77,6 @@ export function isEmptyParagraph(node: Node): boolean {
   return empty;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Blocks
-
 // The doc's link reference definitions, for checking a textblock that uses one: set while a doc is written.
 let env: object = {};
 
@@ -113,7 +102,6 @@ function prefixed(lines: string[], prefix: string, blank = ""): string[] {
   return lines.map((l) => (l.startsWith(WHOLE) ? l : l === "" ? blank : prefix + l));
 }
 
-/** A container's children as lines, blank lines between them. `lead` is a line the first child follows. */
 function sequence(parent: Node, context: GapContext, loose: boolean, lead: Node | null = null): string[] {
   const out: string[] = [];
   let prev: Node | null = null;
@@ -236,9 +224,6 @@ function itemLines(item: Node, bullet: string, loose: boolean): string[] {
   return [bullet + pad + (task ? task + " " : "") + body[0], ...rest(body.slice(1))];
 }
 
-// ---------------------------------------------------------------------------------------------
-// Tables
-
 export function cellAlign(style: string | null): "left" | "center" | "right" | null {
   const m = /text-align:\s*(left|center|right)/.exec(style ?? "");
   return (m?.[1] as "left" | "center" | "right" | undefined) ?? null;
@@ -309,9 +294,6 @@ export function serializeTableRow(row: Node): string {
   row.forEach((cell) => cells.push(writeInline(nodesOf(cell.content), { table: true, all: false })));
   return "| " + cells.join(" | ") + " |";
 }
-
-// ---------------------------------------------------------------------------------------------
-// Inline content
 
 interface InlineOptions { table: boolean; all: boolean }
 
@@ -421,7 +403,6 @@ const PUNCTUATION = /[!-/:-@[-`{-~]/;
 const isSpace = (c: string) => c === "" || /\s/.test(c);
 const isWord = (c: string) => /[\p{L}\p{N}]/u.test(c);
 
-/** Writes inline nodes as markdown; `all` escapes every punctuation character in text. */
 function writeInline(nodes: Node[], o: InlineOptions): string {
   let out = "";
   const open: Mark[] = [];

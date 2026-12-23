@@ -11,15 +11,10 @@ import type { ResponseFilter } from "@/lib/responses/filter";
 import { isSettledDay, nextDayRange } from "./list-params";
 
 /**
- * The responses list's toolbar controls: the three views as a segmented
- * control with their counts, verification as a facet of the Filter menu, a
- * search over the answers, and a submitted-between pair of dates. Every
- * change rides the page's searchParams and starts again at page 1. The list honours a `recipient`
- * param but has never offered it as a control, so it is carried, not drawn.
- * §9 vocabulary: "email-verified", never "identity-verified".
+ * The list honours a `recipient` param that has no control, so it is carried. Say "email-verified",
+ * never "identity-verified".
  */
-/** `matching`: how many rows the search and dates leave in the current view, when either is set. */
-export function ResponseFilters({ value, narrow, counts, matching }: { value: ResponseFilter; narrow: ResponseListNarrow; counts: ResponseCounts; matching?: number }) {
+export function ResponseFilters({ value, narrow, counts, matching, summary = false }: { value: ResponseFilter; narrow: ResponseListNarrow; counts: ResponseCounts; matching?: number; summary?: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -46,7 +41,7 @@ export function ResponseFilters({ value, narrow, counts, matching }: { value: Re
 
   return (
     <>
-      <SearchInput aria-label="Search answers" placeholder="Search answers" value={query} onValueChange={setQuery} />
+      {summary ? null : <SearchInput aria-label="Search answers" placeholder="Search answers" value={query} onValueChange={setQuery} />}
       <Segmented
         label="Status"
         value={value.filter}
@@ -54,7 +49,7 @@ export function ResponseFilters({ value, narrow, counts, matching }: { value: Re
         options={[
           { value: "all", label: "All", hint: hint("all", counts.total) },
           { value: "spam", label: "Suspected spam", hint: hint("spam", counts.spam) },
-          { value: "deleted", label: "Deleted", hint: hint("deleted", counts.deleted) },
+          ...(summary ? [] : [{ value: "deleted", label: "Deleted", hint: hint("deleted", counts.deleted) }]),
         ]}
       />
       <FilterMenu
@@ -73,7 +68,7 @@ export function ResponseFilters({ value, narrow, counts, matching }: { value: Re
         onValueChange={replaceParams}
       />
       {/* one group, so the pair wraps together and never leaves "to" alone on a row */}
-      <span className="flex flex-none items-center gap-2 whitespace-nowrap text-sm">
+      {summary ? null : <span className="flex flex-none items-center gap-2 whitespace-nowrap text-sm">
         <label className="flex items-center gap-1">
           From
           <Input type="date" size="sm" value={narrow.from ?? ""} onValueChange={(next) => { if (isSettledDay(next)) replaceParams(nextDayRange(narrow, "from", next)); }} />
@@ -82,7 +77,7 @@ export function ResponseFilters({ value, narrow, counts, matching }: { value: Re
           To
           <Input type="date" size="sm" value={narrow.to ?? ""} onValueChange={(next) => { if (isSettledDay(next)) replaceParams(nextDayRange(narrow, "to", next)); }} />
         </label>
-      </span>
+      </span>}
     </>
   );
 }

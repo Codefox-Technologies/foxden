@@ -50,7 +50,7 @@ export function issuerProblem(issuer: string, insecureAllowed: boolean): string 
     return insecureAllowed
       ? null
       : `'${issuer}' is plain http; sign-in would send this machine's credential in the clear, and\n` +
-          "  `foxden self-update` would fetch its next binary over it.\n" +
+          "  `foxden update foxden` would fetch its next binary over it.\n" +
           "  → use https, or pass --insecure-issuer if this is a development console you run yourself";
   }
   return `'${issuer}' is not an http(s) origin; the issuer is where the Codefox console runs, e.g. ${EXAMPLE_ISSUER}`;

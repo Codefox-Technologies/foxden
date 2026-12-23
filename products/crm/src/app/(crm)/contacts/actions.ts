@@ -7,8 +7,9 @@ import { db } from "@/db/client";
 import type { CustomColumn } from "@/modules/custom-fields/values";
 import { makeCsvActions, type CsvPreviewState } from "@/lib/csv-import-action";
 import type { SkippedDuplicate } from "@/modules/contacts/dedup";
-import { requireUser } from "@/lib/session";
-import { archiveContact, unarchiveContact, updateContact } from "@/modules/contacts/service";
+import { requireAdmin, requireUser } from "@/lib/session";
+import { allowSwitchboard, archiveContact, unarchiveContact, updateContact } from "@/modules/contacts/service";
+import { allowContactEmail } from "@/modules/messaging/unsubscribe";
 import { enrichContact } from "@/modules/integrations/lusha/service";
 import {
   startCall,
@@ -29,6 +30,7 @@ import {
 } from "@/modules/capture/csv";
 import { actionError, type ActionState } from "@codefox/shared/http/action";
 import { enforceRequired } from "@/modules/data-model/required";
+import { lushaMissing } from "@/modules/integrations/lusha/missing";
 
 export async function updateContactAction(
   contactId: string,
@@ -54,10 +56,8 @@ export async function updateContactAction(
 }
 
 /**
- * Enrich a contact from Lusha (fills blank phone/email/title/LinkedIn/company/
- * location). Costs Lusha credits, so it's a deliberate click. `extraRevalidate`
- * is the caller's own page path (e.g. the lead detail) so both the lead and the
- * contact view refresh; null when called from the contact page itself.
+ * Fills blanks only. Costs Lusha credits, so it is a deliberate click. `extraRevalidate` is the caller's
+ * own page path; null from the contact page itself.
  */
 export async function enrichContactAction(
   contactId: string,
@@ -72,7 +72,7 @@ export async function enrichContactAction(
       no_contact: "Contact not found.",
       no_identity: "Not enough to search Lusha; add an email, LinkedIn URL, or a company.",
       not_found: "No match found in Lusha for this person.",
-      not_configured: "Lusha isn't configured (set LUSHA_API_KEY).",
+      not_configured: lushaMissing(),
       rate_limited: "Lusha rate limit reached: try again in a minute.",
       auth: "Lusha rejected the API key.",
       error: res.detail ? `Lusha error: ${res.detail}` : "Lusha request failed.",
@@ -91,28 +91,60 @@ export async function enrichContactAction(
 }
 
 /**
- * Toggle a contact's hard Do-Not-Call flag. A deliberate rep action (unlike
- * enrichment, which only ever raises it) — a rep can both set and clear it.
- * `extraRevalidate` refreshes the caller's own page (e.g. a lead detail).
+ * A rep can set and clear it, but one a data provider raised is cleared only by somebody who can manage
+ * Fennec.
  */
 export async function setDoNotCallAction(
   contactId: string,
   next: boolean,
   extraRevalidate: string | null,
-): Promise<void> {
+): Promise<ActionState> {
   const user = await requireUser();
-  await db.transaction((tx) => updateContact(tx, contactId, { doNotCall: next }, user.id));
+  try {
+    await db.transaction((tx) => updateContact(tx, contactId, { doNotCall: next }, user.id));
+  } catch (err) {
+    return actionError(err, "Calls could not be changed. Try again.");
+  }
   revalidatePath(`/contacts/${contactId}`);
   revalidatePath("/contacts");
   if (extraRevalidate) revalidatePath(extraRevalidate);
+  return {};
+}
+
+/** Allow calls again to the switchboard this contact shares, refused for everyone on it. */
+export async function allowSwitchboardAction(contactId: string, extraRevalidate: string | null): Promise<ActionState> {
+  const user = await requireUser();
+  try {
+    await db.transaction((tx) => allowSwitchboard(tx, contactId, user.id));
+  } catch (err) {
+    return actionError(err, "Calls could not be changed. Try again.");
+  }
+  revalidatePath(`/contacts/${contactId}`);
+  if (extraRevalidate) revalidatePath(extraRevalidate);
+  return {};
 }
 
 /**
- * Click-to-call: ring the acting rep's CloudTalk phone, then dial this contact and
- * bridge them (CloudTalk Make Call API). The number is read off the contact
- * server-side (the client only names which field), and Do-Not-Call is re-checked
- * there — the button hiding client-side is not the gate. Nothing on the page
- * changes, so no revalidate; the finished call auto-logs via the CloudTalk webhook.
+ * For a person who can manage Fennec, on the contact's page; no tool does it. A stop asked for after that
+ * page was drawn stays.
+ */
+export async function allowEmailAction(contactId: string, seenAt: string): Promise<ActionState> {
+  const user = await requireAdmin();
+  const seen = new Date(seenAt);
+  if (Number.isNaN(seen.getTime())) return { error: "Reload the page and try again." };
+  try {
+    const done = await allowContactEmail(db, { contactId, seenAt: seen, actorUserId: user.id });
+    revalidatePath(`/contacts/${contactId}`);
+    return done === "newer" ? { error: "They asked again to stop since this page was opened, so nothing was changed. Read it again first." } : {};
+  } catch (err) {
+    return actionError(err, "Email could not be allowed again. Try again.");
+  }
+}
+
+/**
+ * The number is read off the contact on the server (the client only names which field), and Do-Not-Call is
+ * re-checked there: hiding the button is not the gate. The finished call is logged by the CloudTalk
+ * webhook.
  */
 export async function startCallAction(
   contactId: string,
@@ -122,8 +154,7 @@ export async function startCallAction(
   return startCall(db, { actorUserId: user.id, contactId, field });
 }
 
-/** Fields the inline (double-click) editor may patch on a contact. Whitelisted so
- * a crafted client can't reach columns the edit form never exposes. */
+/** An allow-list, so a crafted client cannot reach columns the edit form never exposes. */
 const CONTACT_INLINE_FIELDS = [
   "firstName",
   "lastName",
@@ -142,10 +173,6 @@ const CONTACT_INLINE_FIELDS = [
 ] as const;
 type ContactInlineField = (typeof CONTACT_INLINE_FIELDS)[number];
 
-/** Save a single contact field from the inline editor. Bound to (contactId, field)
- * on the page; the client passes the new value. Present-key patch, so every other
- * field is left untouched. Used by the Contact, Lead, Partner-lead and Partner
- * detail pages (their contact rows). */
 export async function patchContactFieldAction(
   contactId: string,
   field: ContactInlineField,
@@ -153,8 +180,7 @@ export async function patchContactFieldAction(
 ): Promise<{ error?: string }> {
   const user = await requireUser();
   if (!CONTACT_INLINE_FIELDS.includes(field)) return { error: "Invalid field" };
-  // Picking the blank "—" on Lead Source / Company Size is an explicit clear, so
-  // null the column rather than writing "" (matches the Lead page).
+  // The blank option is an explicit clear, so null the column rather than writing "".
   let patch: Parameters<typeof updateContact>[2];
   if (value === "" && (field === "leadSource" || field === "companySize")) {
     patch = { [field]: null } as Parameters<typeof updateContact>[2];
@@ -186,7 +212,6 @@ export async function archiveContactAction(contactId: string): Promise<void> {
   redirect("/contacts");
 }
 
-/** The undo for Archive, from the archived person's More menu (`unarchive_contact` over MCP). */
 export async function unarchiveContactAction(contactId: string): Promise<void> {
   const user = await requireUser();
   await db.transaction((tx) => unarchiveContact(tx, contactId, user.id));

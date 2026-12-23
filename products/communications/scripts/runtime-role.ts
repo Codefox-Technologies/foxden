@@ -1,13 +1,8 @@
 /**
  * The runtime login, `communications_app`: what the app and the worker connect as on a deployment. It owns nothing,
- * so it cannot alter or drop the schema, empty a table or create in `public`; it reads and writes rows, uses sequences
- * and runs functions. Made by the owner right after the migrations (`scripts/migrate.ts`, when
- * `COMMUNICATIONS_DB_APP_PASSWORD` is set), which the compose file's one-shot `migrate` service runs on every `up`, a
- * restore included. A script step, not a migration: the password belongs to the box. Idempotent; each run sets the
- * password again and re-asserts every attribute and grant.
- *
- * The work is the suite's `packages/shared/src/db/roles.mjs` (Cape's pattern, generalised); this file is Culpeo's own
- * options.
+ * so it cannot alter or drop the schema, empty a table or create in `public`.
+ * A script step after the migrations, not a migration, because the password belongs to the box. Idempotent; each run
+ * sets the password and re-asserts every attribute and grant.
  */
 import type { Sql } from "postgres";
 import { ensureGrants, ensureRoles, type RoleOptions } from "../packages/shared/src/db/roles.mjs";

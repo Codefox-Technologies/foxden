@@ -16,17 +16,10 @@ import { leadSourceKey } from "@/modules/leads/repository";
 import { getSettings, optionSlug, setSetting, SettingsError, type Settings } from "./registry";
 
 /**
- * Picklists as rows (runtime configurability; Corwin, Twenty gives every
- * picklist labels, colours, order and a default).
- *
- * The settings `lead_sources` and `company_sizes` stay the ordered list of
- * ACTIVE values: every form, refusal and report already reads them, and
- * `set_setting` keeps working. A `picklist_options` row holds what a slug
- * cannot: the label people read, a colour, whether it is the default, and when
- * it was archived. A value with no row reads as it always did. Every change
- * that moves a value in or out of the list, or along it, goes through
- * `setSetting`, so its audit row and its refusals (at least one option, thirty
- * at most) stay the registry's.
+ * The settings `lead_sources` and `company_sizes` stay the ordered list of active values; a
+ * `picklist_options` row holds what a slug cannot (label, colour, default, archived). A value with no row
+ * reads tidied. Every change to the list goes through `setSetting`, so its audit row and refusals stay the
+ * registry's.
  */
 const PICKLIST_NAMES = ["lead_source", "company_size"] as const satisfies readonly PicklistName[];
 
@@ -35,7 +28,7 @@ const isPicklistName = (value: string): value is PicklistName =>
 
 const isTone = (value: unknown): value is Tone => (TONES as readonly unknown[]).includes(value);
 
-/** Where each list's records keep it: every column the field catalogue names for that list. */
+/** Every column the field catalogue names for that list. */
 const HOLDERS = {
   lead_source: [
     { records: "leads", entity: "lead", table: leads, column: leads.leadSource, id: leads.id, set: (v: string) => ({ leadSource: v }) },
@@ -55,20 +48,20 @@ const SHIPPED = { lead_source: LEAD_SOURCE_LABELS, company_size: COMPANY_SIZE_LA
 const activeOf = (settings: Settings, list: PicklistName) =>
   list === "lead_source" ? settings.leadSources : settings.companySizes;
 
-/** How many records of each kind hold a value: { leads: 3, contacts: 1 }. */
+/** { leads: 3, contacts: 1 }. */
 export type Held = Partial<Record<"leads" | "contacts" | "companies", number>>;
 
-export interface PicklistOption {
-  /** The stored slug. It never changes: records, filters and reports key on it. */
+interface PicklistOption {
+  /** It never changes: records, filters and reports key on it. */
   value: string;
   /** The row's label, else the catalogue's, else the value tidied. */
   label: string;
   tone: Tone | null;
-  /** 1-based place on the list; null once archived. */
+  /** 1-based; null once archived. */
   position: number | null;
   isDefault: boolean;
   archived: boolean;
-  /** A company size band's lowest headcount, its "From (employees)" (PLAT-16); null when it has none, and on a lead source. */
+  /** For a company size band: its "From (employees)". Null when it has none, and on a lead source. */
   minHeadcount: number | null;
   held: Held;
   total: number;
@@ -76,13 +69,13 @@ export interface PicklistOption {
 
 export interface Picklist {
   list: PicklistName;
-  /** The active options in order, then the archived ones. */
+  /** The active ones in order, then the archived. */
   options: PicklistOption[];
-  /** Values records hold that are neither on the list nor archived, as each was typed. */
+  /** Held by records but neither on the list nor archived, as each was typed. */
   offList: Array<{ value: string; spellings: string[]; held: Held; total: number }>;
 }
 
-/** Every row, for a screen to thread to each place a value is shown. One query. */
+/** One query for a screen to pass to each place a value is shown. */
 export async function picklistLooks(db: DbOrTx): Promise<PicklistLooks> {
   const rows = await db.select().from(picklistOptions);
   const looks: Record<PicklistName, Record<string, PicklistLook>> = { lead_source: {}, company_size: {} };
@@ -94,10 +87,8 @@ export async function picklistLooks(db: DbOrTx): Promise<PicklistLooks> {
 }
 
 /**
- * Each picklist as Settings → Picklists and `list_picklists` show it: the
- * active options in order, the archived ones after, and how many records hold
- * each. Records are counted by slug, however the value was typed on them
- * ("Trade Show" is trade_show), the rule `leadSourceKey` holds a report to.
+ * Records are counted by slug however the value was typed ("Trade Show" is trade_show), as `leadSourceKey`
+ * does in reports.
  */
 export async function listPicklists(db: DbOrTx, only?: PicklistName): Promise<Picklist[]> {
   const [settings, rows] = await Promise.all([getSettings(db), db.select().from(picklistOptions)]);
@@ -157,26 +148,26 @@ export async function listPicklists(db: DbOrTx, only?: PicklistName): Promise<Pi
 export interface PicklistChange {
   list: PicklistName;
   value: string;
-  /** Put a new value on the list. Without it, a value the list has never had is refused, so a typo is not an option. */
+  /** Without it, a value the list has never had is refused, so a typo is not an option. */
   add?: boolean;
   label?: string;
   tone?: Tone;
-  /** Move it to just after this value; null moves it first. Also where an add or a restore lands (default: the end). */
+  /** null moves it first. Also where an add or a restore lands (default: the end). */
   after?: string | null;
   /** true archives it (off the list, kept on records); false restores it. */
   archived?: boolean;
-  /** true makes it the one the New Lead form starts on; false clears that. */
+  /** The one the New Lead form starts on; false clears that. */
   isDefault?: boolean;
-  /** A company size band's lowest headcount (PLAT-16): a whole number from 1, or null for none. */
+  /** For a company size band: a whole number from 1, or null for none. */
   minHeadcount?: number | null;
 }
 
-/** The most a band can start from: past ten million employees is a typo. */
+/** More than ten million employees is a typo. */
 const MAX_HEADCOUNT = 10_000_000;
 
 const quoted = (value: string) => `“${value}”`;
 
-/** `value` put back into `active` just after `after` (null: first; undefined: the end). */
+/** null: first; undefined: the end. */
 function placed(active: readonly string[], value: string, after: string | null | undefined, noun: string): string[] {
   const rest = active.filter((v) => v !== value);
   if (after === undefined) return [...rest, value];
@@ -187,16 +178,15 @@ function placed(active: readonly string[], value: string, after: string | null |
 }
 
 /**
- * One option's change, in the caller's transaction: add, restore, move,
- * archive, label, colour and default, in that order, refused in a sentence
- * when it cannot be made. Admin-gated at every call site, as `setSetting` is.
+ * In the caller's transaction, in this order: add, restore, move, archive, label, colour, default.
+ * Admin-gated at every call site.
  */
 export async function changePicklistOption(tx: DbOrTx, actorUserId: string, input: PicklistChange): Promise<Picklist> {
   const { list } = input;
-  // A server action's bound list arrives from the browser, so it is checked here, once for every caller.
+  // A server action's bound list arrives from the browser, so it is checked here for every caller.
   if (!isPicklistName(list)) throw new SettingsError(`The picklists are ${PICKLIST_NAMES.join(" and ")}.`);
   const noun = NOUN[list];
-  // A new value is made from what was typed the way the editor previews it ("Événement" → evenement).
+  // Made from what was typed as the editor previews it ("Événement" becomes evenement).
   const value = input.add ? toSlug(input.value) : input.value.trim();
   if (!value) throw new SettingsError(`Name the ${noun}.`);
   if (value.length > 40) throw new SettingsError(`${quoted(value)} is too long for a ${noun}: keep it under 40 characters.`);
@@ -236,8 +226,7 @@ export async function changePicklistOption(tx: DbOrTx, actorUserId: string, inpu
   if (input.label !== undefined && (!label || label.length > 60)) {
     throw new SettingsError(`A ${noun}'s label is 1 to 60 characters.`);
   }
-  // Two options under one name cannot be told apart on a form, a filter or a
-  // report, archived ones included since records still hold them (QA).
+  // Two options under one name cannot be told apart, archived ones included since records still hold them.
   const shownLabel = label ?? (input.add ? (SHIPPED[list].get(value) ?? humanizeOption(value)) : undefined);
   if (shownLabel !== undefined) {
     const same = (text: string) => text.trim().replace(/\s+/g, " ").toLowerCase();
@@ -258,8 +247,8 @@ export async function changePicklistOption(tx: DbOrTx, actorUserId: string, inpu
     }
   }
 
-  // A list never saved reads as the default, and saving it is what holds imports
-  // and agents to it; the first change made here saves it, as Options' Save did.
+  // A list never saved reads as the default, and saving it is what holds imports and agents to it: the first
+  // change made here saves it.
   const [stored] = await tx
     .select({ key: appSettings.key })
     .from(appSettings)
@@ -307,10 +296,7 @@ export async function changePicklistOption(tx: DbOrTx, actorUserId: string, inpu
   return view!;
 }
 
-/**
- * The company size bands a headcount maps onto (PLAT-16): the active ones with
- * a "From (employees)", lowest first. An enrichment or a capture reads them.
- */
+/** The active ones with a "From (employees)", lowest first. */
 export async function companySizeBands(db: DbOrTx): Promise<HeadcountBand[]> {
   const [settings, rows] = await Promise.all([
     getSettings(db),
@@ -321,19 +307,15 @@ export async function companySizeBands(db: DbOrTx): Promise<HeadcountBand[]> {
     .sort((a, b) => a.minHeadcount - b.minHeadcount);
 }
 
-/** A band and the headcount it starts from. */
 export interface HeadcountBand {
   value: string;
   minHeadcount: number;
 }
 
-/** The report field each list's values are filtered by, on every record type that has it. */
+/** On every record type that has it. */
 const FILTER_FIELD = { lead_source: "leadSource", company_size: "companySize" } as const;
 
-/**
- * A stored widget with each of its query's filters on `field` naming `from`
- * (however it was typed) naming `into` instead; the same object when none does.
- */
+/** Returns the same object when no filter names `from`, however it was typed. */
 function mergedWidget(widget: unknown, field: string, from: string, into: string): unknown {
   const query = (widget as { config?: { query?: { filters?: unknown } } } | null)?.config?.query;
   if (!query || !Array.isArray(query.filters)) return widget;
@@ -352,11 +334,9 @@ function mergedWidget(widget: unknown, field: string, from: string, into: string
 }
 
 /**
- * Merge `from` into `into`: every record holding `from`, however it was typed,
- * now holds `into`, each with an audit row of its own; then `from` is archived,
- * an off-list value too, so the list keeps where it went (a default passes to `into`). `from` may be on the list, archived, or only on
- * records. Refused into an archived value, into itself, or when nothing holds
- * and nothing lists `from`. Admins only, at every call site.
+ * Every record holding `from`, however it was typed, now holds `into`, each with its own audit row; then
+ * `from` is archived, and a default passes to `into`. Refused into an archived value, into itself, or when
+ * nothing holds and nothing lists `from`. Admins only, at every call site.
  */
 export async function mergePicklistOption(
   tx: DbOrTx,
@@ -383,8 +363,8 @@ export async function mergePicklistOption(
   for (const holder of HOLDERS[list]) {
     const ids = await tx
       .update(holder.table)
-      // The tables are a union here, which drizzle's `set` cannot type; each
-      // `set` names its own table's column, as HOLDERS pairs them.
+      // The tables are a union here, which drizzle's `set` cannot type; HOLDERS pairs each table with its own
+      // column.
       .set(holder.set(into) as never)
       .where(sql`${leadSourceKey(holder.column)} = ${from}`)
       .returning({ id: holder.id });
@@ -401,9 +381,8 @@ export async function mergePicklistOption(
     if (ids.length) moved[holder.records] = ids.length;
   }
 
-  // A dashboard whose saved filter names the merged lead source follows its
-  // records (Corwin), so it keeps showing them. The version moves on, so
-  // an editor still open on the old filter is refused rather than writing it back.
+  // A dashboard whose saved filter names the merged lead source follows its records. The version moves on,
+  // so an editor open on the old filter is refused.
   const filterMoved = list !== "lead_source" ? [] : await tx
     .update(dashboards)
     .set({
@@ -424,8 +403,7 @@ export async function mergePicklistOption(
     });
   }
 
-  // So does a widget whose own filter names it (QA): "Referral leads"
-  // went to zero the moment referral was merged into another source.
+  // A widget whose own filter names it follows too, or it would drop to zero.
   const widgetsMoved: string[] = [];
   const field = FILTER_FIELD[list];
   const holders = await tx
@@ -464,8 +442,7 @@ export async function mergePicklistOption(
       target: [picklistOptions.list, picklistOptions.value],
       set: { archivedAt: row?.archivedAt ?? new Date(), isDefault: false, updatedAt: new Date() },
     });
-  // A default passes to where its records went, once `from` has given it up:
-  // the partial unique index refuses two at once.
+  // Only once `from` has given it up: the partial unique index refuses two defaults.
   if (row?.isDefault) {
     await tx
       .insert(picklistOptions)

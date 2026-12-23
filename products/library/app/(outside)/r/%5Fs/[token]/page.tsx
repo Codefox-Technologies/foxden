@@ -15,9 +15,8 @@ import { EmptyState } from "@/packages/brand/react/feedback";
 import { checkCodeAction, linkFrameAction, linkReportFrameAction, passwordAction, requestCodeAction } from "./actions";
 
 /**
- * A share link (`/r/_s/<token>`, design §8.4): its steps, then what was shared. Served on the rooms' origin
- * when there is one (lib/outside/host.ts), without the member's session, never indexed and never sending
- * a referrer (../../layout.tsx). Every view of what was shared is logged (lib/shares/views.ts).
+ * On the rooms' origin when there is one, without the member's session, never indexed and never sending a
+ * referrer. Every view is logged (lib/shares/views.ts).
  */
 export const dynamic = "force-dynamic";
 

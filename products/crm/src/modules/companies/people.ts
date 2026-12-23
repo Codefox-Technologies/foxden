@@ -1,8 +1,8 @@
 import type { CompanyRelatedContact, CompanyRelatedLead } from "./repository";
 import { STAGE_KEY } from "@/modules/leads/stage-roles";
 
-// Only read between leads that are not being worked (converted or
-// disqualified); the working ones, nurture among them, sort by recency.
+// Only read between leads that are not being worked (converted or disqualified); the working ones, nurture
+// among them, sort by recency.
 const progress: Record<string, number> = {
   [STAGE_KEY.converted]: 6,
   [STAGE_KEY.meeting_held]: 5,
@@ -23,9 +23,10 @@ function compareLeads(a: CompanyRelatedLead, b: CompanyRelatedLead) {
     || (a.leadId < b.leadId ? -1 : a.leadId > b.leadId ? 1 : 0);
 }
 
-/** Group by identity, choosing the newest working lead; otherwise prefer progress,
- * then recency. Equal dates break by ascending lead ID. View filtering and sorting
- * happen in companyPeopleForView, before paging. */
+/**
+ * One row per person: their newest working lead, otherwise the furthest, then the newest. Equal dates
+ * break by ascending lead ID. Filtering and sorting happen in companyPeopleForView, before paging.
+ */
 export function companyPeople(contacts: CompanyRelatedContact[], leads: CompanyRelatedLead[]) {
   const chosen = new Map<string, CompanyRelatedLead>();
   const counts = new Map<string, number>();
@@ -65,8 +66,10 @@ export function companyPeople(contacts: CompanyRelatedContact[], leads: CompanyR
   });
 }
 
-/** Filter first. Contacts sort by contact date; Leads by chosen lead date;
- * All puts lead-backed people first, then contact-only people, newest first. */
+/**
+ * Contacts sort by contact date, Leads by chosen lead date; All puts lead-backed people first, newest
+ * first.
+ */
 export function companyPeopleForView(people: ReturnType<typeof companyPeople>, kind?: "leads" | "contacts") {
   return people.filter((person) => kind === "leads" ? person.lead : kind === "contacts" ? person.isContact : true)
     .sort((a, b) => {

@@ -21,45 +21,36 @@ import { insertField } from "./actions";
 import { type FieldRow, requireActiveCeremony } from "./state";
 
 /**
- * "Sign on your phone."
- *
- * A handoff row is a CAPABILITY, and a weak one on purpose. Anyone who can see
- * the desktop screen can photograph the QR — that is what a QR is for — so the
- * design assumes the pair code is public the moment it is drawn:
- *
- *   1. A resolved handoff can do exactly one thing: upload one PNG for one
- *      field of one document. It cannot read the document, cannot sign,
- *      cannot enumerate, and cannot be replayed.
- *   2. What the phone delivers is a PROPOSAL. It becomes a signature only
- *      when the human in the verified desktop session accepts it.
- *   3. The phone never writes to the hash chain. Every event here is appended
- *      by the desktop, with the desktop's actor. The phone's self-reported IP
- *      and user agent ride the PAYLOAD as claims — putting them in the actor
- *      slot would let a screen-photographer write their choice of IP into
- *      legally binding evidence, because clientIp() is a header they control.
+ * A handoff is a weak capability on purpose: anyone who can see the screen can photograph the QR, so the pair
+ * code counts as public once drawn.
+ * 1. A resolved handoff can upload one PNG for one field of one document. It cannot read the document, sign,
+ * enumerate or be replayed.
+ * 2. What the phone delivers is a proposal, and becomes a signature only when the person in the verified
+ * desktop session accepts it.
+ * 3. The phone never writes to the hash chain. Every event is appended with the desktop's actor. The phone's
+ * own IP and user agent ride the payload as claims: in the actor they would let a photographer choose the IP
+ * in legally binding evidence.
  */
 
-/** ~71 bits. The earlier 8-char code leaned on a per-IP limiter an attacker turns off with a header. */
+/** ~71 bits: a per-IP limiter is no defence, because an attacker rotates the header. */
 const PAIR_CODE_LENGTH = 12;
 const pairCode = () => randomId(PAIR_CODE_LENGTH, alphabet);
 
 /** Short enough that a stale code on a screen is useless, long enough to walk to your phone. */
 const TTL_MS = 10 * 60 * 1000;
 
-/** Durable, per-handoff. At the cap the row dies rather than the request being throttled. */
+/** Durable, per handoff. At the cap the row dies; the request is not merely throttled. */
 const MAX_FAILED_RESOLVES = 5;
 
-export interface MintedHandoff {
+interface MintedHandoff {
   id: string;
   url: string;
   expiresAt: Date;
 }
 
 /**
- * The phone leg carries a legally binding artifact over a link the signer
- * reads off a screen. Over plain http that link, and the PNG on it, are
- * readable and rewritable by anything on the path — so the feature simply
- * does not exist without TLS, rather than existing weakly.
+ * Without TLS the link and the PNG on it can be read and rewritten by anything on the path, so the feature
+ * does not exist over plain http.
  */
 export function handoffAvailable(): boolean {
   return env().BASE_URL.startsWith("https://");
@@ -83,8 +74,7 @@ export async function mintHandoff(
       throw new ValidationError("Only a signature field can be handed to a phone");
     }
 
-    // One live handoff per recipient: a screen showing two codes is two
-    // capabilities outstanding for no gain.
+    // One live handoff per recipient.
     await tx
       .delete(signatureHandoffs)
       .where(
@@ -111,17 +101,16 @@ export async function mintHandoff(
   });
 }
 
-/** What the phone is allowed to know: nothing about the document. */
-export interface ResolvedHandoff {
+/** Nothing about the document. */
+interface ResolvedHandoff {
   id: string;
   kind: "signature" | "initials";
   expiresAt: Date;
 }
 
 /**
- * Pair code -> a handoff the phone may deliver to. Deliberately says the same
- * thing for "no such code", "expired", and "already used": a phone holding a
- * guessed code must not learn which guesses were close.
+ * "No such code", "expired" and "already used" are the same answer: a guesser must not learn which guesses
+ * were close.
  */
 export async function resolveHandoff(db: Db, code: string): Promise<ResolvedHandoff> {
   const [row] = await db
@@ -137,7 +126,7 @@ export async function resolveHandoff(db: Db, code: string): Promise<ResolvedHand
   return { id: row.id, kind: "signature", expiresAt: row.expiresAt };
 }
 
-/** Count a wrong guess against the code the guesser aimed at, durably. */
+/** Durable, against the code the guesser aimed at. */
 export async function noteFailedResolve(db: Db, code: string): Promise<void> {
   const [row] = await db
     .select({ id: signatureHandoffs.id, failedResolves: signatureHandoffs.failedResolves })
@@ -157,9 +146,8 @@ export async function noteFailedResolve(db: Db, code: string): Promise<void> {
 }
 
 /**
- * The phone's upload. Stores the bytes and records the phone's self-reported
- * metadata as a CLAIM on the row. Appends NOTHING to the hash chain — that is
- * the desktop's job, after a human has looked at the ink.
+ * The phone's metadata is stored as a claim on the row. Appends nothing to the hash chain: that is the
+ * desktop's job, after a person has looked at the ink.
  */
 export async function captureHandoff(
   db: Db,
@@ -167,7 +155,7 @@ export async function captureHandoff(
   png: Buffer,
   claimed: { ip?: string; userAgent?: string },
 ): Promise<void> {
-  // Before disk, not after: a dimension bomb must never be written down.
+  // Before disk: a dimension bomb must never be written down.
   assertSignaturePng(png);
 
   const [row] = await db
@@ -189,15 +177,14 @@ export async function captureHandoff(
       signatureKey: key,
       pngSha256: createHash("sha256").update(png).digest("hex"),
       capturedAt: new Date(),
-      // Claims. Never an actor. See the header comment.
+      // Claims, never an actor.
       capturedIp: claimed.ip?.slice(0, 64) ?? null,
       capturedUserAgent: claimed.userAgent?.slice(0, 256) ?? null,
     })
     .where(and(eq(signatureHandoffs.id, row.id), eq(signatureHandoffs.state, "pending")));
 }
 
-/** What the desktop is shown while it waits, and what it decides on. */
-export interface HandoffStatus {
+interface HandoffStatus {
   id: string;
   state: "pending" | "captured" | "consumed" | "discarded";
   pngBase64?: string;
@@ -216,8 +203,8 @@ export async function handoffStatus(
   return {
     id: row.id,
     state: row.state as HandoffStatus["state"],
-    // The ink itself, once captured: "check it before you accept" needs something to check. Only to this
-    // recipient's own authenticated session (`ownHandoff`), and accepting re-reads and re-checks the stored bytes.
+    // The ink, once captured, only to this recipient's own authenticated session (`ownHandoff`). Accepting
+    // re-reads and re-checks the stored bytes.
     ...(row.state === "captured" && row.signatureKey ? { pngBase64: (await getObject(row.signatureKey)).toString("base64") } : {}),
     capturedAt: row.capturedAt ?? undefined,
   };
@@ -233,7 +220,6 @@ async function ownHandoff(db: DbOrTx, recipientId: string, handoffId: string) {
   return row;
 }
 
-/** Delete every handoff that has aged out. Called by the ops sweep. */
 export async function purgeExpiredHandoffs(db: Db): Promise<number> {
   const rows = await db
     .delete(signatureHandoffs)
@@ -244,14 +230,8 @@ export async function purgeExpiredHandoffs(db: Db): Promise<number> {
 
 
 /**
- * The human gate. The desktop signer has looked at the proposed ink and
- * accepted it, so it becomes a signature — on THIS field only.
- *
- * Deliberately NOT an adoption: `insertField` with an inline PNG writes the
- * field and nothing else. Routing this through adoptSignature would call
- * storeVersionedPng and promote the phone's bytes to the recipient's MASTER,
- * and every later field would then auto-fill from it — one accepted forgery
- * contaminating the whole document, past the only human check.
+ * Writes this one field and is deliberately not an adoption: adoptSignature would make the phone's bytes the
+ * recipient's master, and every later field would fill from it past the only human check.
  */
 export async function commitHandoff(
   db: Db,
@@ -266,8 +246,7 @@ export async function commitHandoff(
     throw new ValidationError("There is nothing to accept yet");
   }
 
-  // The bytes on disk must be the bytes that were accepted. A mismatch means
-  // the object changed under us, which is not a condition to repair silently.
+  // The bytes on disk must be the bytes that were accepted; a mismatch is never repaired silently.
   const bytes = await getObject(row.signatureKey);
   const actual = createHash("sha256").update(bytes).digest("hex");
   const a = Buffer.from(actual, "hex");
@@ -295,7 +274,7 @@ export async function commitHandoff(
         capturedIp: row.capturedIp,
         capturedUserAgent: row.capturedUserAgent,
       },
-      // The DESKTOP is the actor. The phone authenticated nothing.
+      // The desktop is the actor: the phone authenticated nothing.
       actor: actorOf(ctx.recipient, meta),
     });
     await tx
@@ -308,9 +287,8 @@ export async function commitHandoff(
 }
 
 /**
- * The human said no. The row is kept and the rejection is chained: the human
- * gate is the primary defence against injected ink, and a defence that leaves
- * no trace cannot afterwards be shown to have worked.
+ * The row is kept and the rejection is chained: the human gate is the defence against injected ink, and it
+ * must leave a trace.
  */
 export async function discardHandoff(
   db: Db,
@@ -341,5 +319,3 @@ export async function discardHandoff(
       .where(eq(signatureHandoffs.id, row.id));
   });
 }
-
-export { MAX_FAILED_RESOLVES, PAIR_CODE_LENGTH, TTL_MS };

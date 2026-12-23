@@ -1,0 +1,127 @@
+/* Home: the first thing that needs the person, the campaigns, then what goes out. Chassis tokens only; nothing here is
+   hidden until it moves. */
+
+/* ---------- the one next step ---------- */
+/* The card the eye lands on: what it is, its one button, then the thing itself as its readers would meet it. */
+.growth-turn { container: turn / inline-size; padding: var(--fx-space-5); border-radius: var(--fx-radius-lg); background: var(--fx-surface); box-shadow: var(--fx-shadow-sm); }
+.growth-turn-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--fx-space-3); margin-block-end: var(--fx-space-3); }
+.growth-turn-head h2 { margin: 0; color: var(--fx-accent-ink); font-size: var(--fx-text-ui); font-weight: 600; }
+.growth-turn-head a { display: inline-flex; align-items: center; color: var(--fx-ink-2); font-size: var(--fx-text-sm); font-variant-numeric: tabular-nums; text-underline-offset: 3px; }
+.growth-turn-head a:hover { color: var(--fx-accent-ink); }
+.growth-turn-ask { display: grid; grid-template: "words" "go" "preview" / minmax(0, 1fr); gap: var(--fx-space-4); animation: growth-arrive var(--fx-motion-slow, 260ms) var(--fx-ease); }
+.growth-turn-ask[data-leaving] { animation: growth-leave var(--fx-motion, 180ms) var(--fx-ease) forwards; }
+.growth-turn-words { grid-area: words; }
+.growth-turn-go { grid-area: go; justify-self: start; }
+@keyframes growth-arrive { from { transform: translateY(10px); } }
+@keyframes growth-leave { to { transform: translateY(-10px); opacity: 0; } }
+/* The thing itself sits on the card's own ground under a hairline: no box inside the card. */
+.growth-turn-preview { grid-area: preview; display: block; overflow: hidden; max-block-size: 232px; padding-block-start: var(--fx-space-4); border-block-start: 1px solid var(--fx-line-soft); color: var(--fx-ink); text-decoration: none; }
+.growth-turn-preview > img { display: block; inline-size: 100%; block-size: 160px; object-fit: cover; border-radius: var(--fx-radius); }
+.growth-turn-preview > .growth-thumb { block-size: 140px; }
+.growth-turn-preview > .fx-preview { block-size: 200px; border: 0; }
+.growth-turn-post { display: grid; gap: var(--fx-space-3); font-size: var(--fx-text-ui); line-height: 1.5; }
+.growth-turn-post > span:not([class]) { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.growth-turn-post > img { inline-size: 100%; block-size: 120px; object-fit: cover; border-radius: var(--fx-radius); }
+.growth-turn-words h3 { margin: 0 0 var(--fx-space-1); color: var(--fx-ink); font: 600 var(--fx-text-lede)/1.3 var(--fx-font-display); letter-spacing: -.02em; overflow-wrap: anywhere; }
+.growth-turn-what, .growth-turn-who { margin: 0; color: var(--fx-ink-2); font-size: var(--fx-text-sm); line-height: 1.5; }
+.growth-turn-who > svg, .growth-turn-who > .fx-avatar { margin-inline-end: 6px; vertical-align: -2px; }
+/* A wide card (the band stacked, 1100px and under) puts the thing beside its words. */
+@container turn (min-inline-size: 520px) {
+  .growth-turn-ask { grid-template: "words preview" auto "go preview" 1fr / minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--fx-space-6); }
+  /* Beside its words the thing needs no hairline over it: the column is its edge. */
+  .growth-turn-preview { padding-block-start: 0; border-block-start: 0; }
+}
+.growth-also { display: flex; flex-wrap: wrap; gap: 0 var(--fx-space-5); margin: 0; padding: 0 var(--fx-space-5); list-style: none; }
+.growth-also a { display: inline-flex; align-items: center; gap: 6px; min-block-size: 32px; color: var(--fx-ink-2); font-size: var(--fx-text-ui); text-decoration: none; }
+.growth-also a:hover { color: var(--fx-accent-ink); text-decoration: underline; text-underline-offset: 3px; }
+.growth-also b { color: var(--fx-accent-ink); font-variant-numeric: tabular-nums; }
+/* ---------- the body ---------- */
+.growth-home { gap: var(--fx-space-10); padding-block-start: var(--fx-space-8); }
+.growth-home .fx-section-head { margin-block-end: var(--fx-space-5); }
+/* The waiting list's own sheet may load after this one (the review drawer brings it), so its title is named here too. */
+.growth-home .fx-section-title, .growth-home .growth-waiting .fx-section-title { font: 600 var(--fx-text-lede)/1.2 var(--fx-font-display); letter-spacing: -.02em; }
+.growth-home .growth-waiting .fx-section-head { margin-block-end: var(--fx-space-3); }
+
+/* ---------- going out next: one line of time, the first counting down ---------- */
+/* Each thing reads down its own column (when, the thing, its name, where), so where it goes sits right under it and a
+   column of words leaves no hole beside a picture. The when line runs across the row as one line of time. */
+.growth-next-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: start; column-gap: var(--fx-space-5); margin: 0; padding: 0; list-style: none; }
+.growth-next-row > li { position: relative; min-inline-size: 0; }
+.growth-next-card { display: flex; flex-direction: column; gap: var(--fx-space-3); border-radius: var(--fx-radius-lg); color: var(--fx-ink-2); font-size: var(--fx-text-ui); text-decoration: none; transition: transform var(--fx-motion-press) var(--fx-ease); }
+.growth-next-card:active { transform: scale(.98); }
+.growth-next-when { position: relative; display: flex; align-items: center; gap: var(--fx-space-2); color: var(--fx-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.growth-next-when::before { content: ""; flex: none; inline-size: 10px; block-size: 10px; box-sizing: border-box; border: 2px solid var(--fx-accent-fill); border-radius: 50%; background: var(--fx-surface); }
+.growth-next-when::after { content: ""; flex: 1; block-size: 2px; margin-inline-end: calc(-1 * var(--fx-space-5) + var(--fx-space-2)); background: var(--fx-accent-soft-2, var(--fx-accent-line)); }
+li:last-child > .growth-next-card .growth-next-when::after { margin-inline-end: 0; }
+li[data-first] .growth-next-when { color: var(--fx-accent-ink); }
+li[data-first] .growth-next-when::before { background: var(--fx-accent-fill); }
+.growth-next-art { display: grid; align-content: start; overflow: hidden; aspect-ratio: 16 / 10; border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); background: var(--fx-surface); transition: transform var(--fx-motion) var(--fx-ease), border-color var(--fx-motion) var(--fx-ease); }
+/* A box only round a picture; words stand as type on the page, under a hairline. */
+.growth-next-art:not(:has(> img)):not([data-tall]) { aspect-ratio: auto; border: 0; border-block-start: 1px solid var(--fx-line); border-radius: 0; background: none; }
+.growth-next-art:has(> img) { border-color: transparent; }
+.growth-next-art[data-tall] { aspect-ratio: 3 / 4; border: 1px solid var(--fx-line); background: var(--fx-surface); }
+.growth-next-art[data-tall] > .fx-preview { block-size: 100%; border: 0; }
+.growth-next-art > img { inline-size: 100%; block-size: 100%; object-fit: cover; }
+/* Words with no picture read as the post reads: body type, from the top, never a big quote in a tinted box. */
+.growth-next-art { container: next-art / inline-size; }
+.growth-next-art > q { display: -webkit-box; overflow: hidden; margin: var(--fx-space-3) 0 0; color: var(--fx-ink); font-size: var(--fx-text-ui); line-height: 1.5; quotes: none; -webkit-box-orient: vertical; -webkit-line-clamp: 6; }
+.growth-next-card:hover .growth-next-art { transform: translateY(-2px); border-color: var(--fx-accent-line); }
+.growth-next-card:hover .growth-next-art > q { color: var(--fx-accent-ink); }
+.growth-next-card b { color: var(--fx-ink); font-size: var(--fx-text-body); font-weight: 600; line-height: 1.3; }
+.growth-next-where { display: inline-flex; align-items: center; gap: var(--fx-space-2); color: var(--fx-ink-2); }
+.growth-home .growth-next-card:focus-visible { outline: var(--fx-focus-width, 2px) solid var(--fx-focus); outline-offset: 4px; }
+
+/* ---------- narrower ---------- */
+@media (pointer: coarse) { .growth-week a, .growth-home li > a:not([class]) { padding-block: var(--fx-space-3); } .growth-also a { min-block-size: 44px; } .growth-turn-head a { min-block-size: 44px; margin-block: calc(-1 * var(--fx-space-3)); } }
+@media (max-width: 760px) {
+  .growth-also { padding-inline: 0; }
+  .growth-also a { min-block-size: 44px; }
+  .growth-home { gap: var(--fx-space-10); padding-block-start: var(--fx-space-8); }
+  .growth-turn-head a { min-block-size: 44px; margin-block: calc(-1 * var(--fx-space-3)); }
+  .growth-home .growth-section-link { min-block-size: 44px; margin-block: calc(-1 * var(--fx-space-3)); }
+  /* What goes out reads down the phone, one row a thing under a hairline: its time, its words or name, where it goes,
+     and its picture as a square beside them; nothing cut at the screen's edge and no hole under a short one. */
+  .growth-next-row { grid-template-columns: minmax(0, 1fr); }
+  .growth-next-row > li + li { margin-block-start: var(--fx-space-4); padding-block-start: var(--fx-space-4); border-block-start: 1px solid var(--fx-line-soft); }
+  .growth-next-when::after { display: none; }
+  .growth-next-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--fx-space-2) var(--fx-space-4); }
+  .growth-next-card > * { grid-column: 1; }
+  .growth-next-art:not(:has(> img)):not([data-tall]) { border: 0; }
+  .growth-next-art > q { margin: 0; -webkit-line-clamp: 3; }
+  .growth-next-art:is(:has(> img), [data-tall]) { grid-column: 2; grid-row: 1 / span 4; inline-size: calc(2 * var(--fx-space-10)); aspect-ratio: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .growth-turn-ask { animation: none; }
+  .growth-next-art, .growth-next-card { transition: none; }
+  .growth-next-card:hover .growth-next-art, .growth-next-card:active { transform: none; }
+  .growth-turn-ask[data-leaving] { animation: growth-leave 1ms forwards; }
+}
+
+/* Carry on: drawn like Going out next, but a draft has no time to go, so no line of dots runs through the row. */
+.growth-drafts .growth-next-when { color: var(--fx-ink-2); font-weight: 500; }
+.growth-drafts .growth-next-when::before,
+.growth-drafts .growth-next-when::after { content: none; }
+
+/* ---------- what needs the person, and the campaigns ---------- */
+.growth-needs { display: grid; gap: var(--fx-space-3); }
+.growth-needs:empty { display: none; }
+.growth-campaign { display: grid; gap: var(--fx-space-4); }
+.growth-home .growth-campaign .fx-section-head { margin-block-end: 0; }
+.growth-campaign-goal, .growth-week, .growth-first-campaign p { margin: 0; color: var(--fx-ink); font-size: var(--fx-text-body); line-height: 1.5; }
+.growth-week, .growth-first-campaign p { color: var(--fx-ink-2); }
+.growth-week a, .growth-campaign > p a { color: var(--fx-accent-ink); text-underline-offset: 3px; }
+.growth-campaign-far { display: grid; gap: var(--fx-space-3); max-inline-size: var(--growth-field-max); }
+.growth-campaign-far .fx-meter { inline-size: 100%; }
+.growth-campaign-run { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: var(--fx-space-6) var(--fx-space-8); }
+/* The rows' words stand on the page column's edge, under their heads. */
+.growth-campaign-pieces .fx-list[data-variant] .fx-list-item, .growth-home-others .fx-list[data-variant] .fx-list-item, .growth-campaign-pieces .fx-list[data-variant], .growth-home-others .fx-list[data-variant] { padding-inline: 0; }
+.growth-home-others .fx-list-sub { white-space: normal; }
+.growth-campaign-pieces h3 { margin: 0 0 var(--fx-space-1); color: var(--fx-ink-2); font-size: var(--fx-text-ui); font-weight: 600; }
+.growth-first-campaign { display: grid; justify-items: start; gap: var(--fx-space-3); }
+.growth-first-campaign h2 { margin: 0; color: var(--fx-ink); font: 600 var(--fx-text-title)/1.2 var(--fx-font-display); letter-spacing: -.02em; }
+.growth-first-campaign-ways { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-3) var(--fx-space-5); }
+@media (max-width: 760px) {
+  .growth-campaign-run { grid-template-columns: minmax(0, 1fr); }
+  .growth-first-campaign-ways a { display: inline-flex; align-items: center; min-block-size: 44px; }
+}

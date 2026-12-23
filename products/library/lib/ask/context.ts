@@ -83,7 +83,7 @@ const stems = (search: string) => anyWords(search).map((w) => (w.length > 4 ? w.
  * The section of `text` around the hits, at most `max` characters: the line holding most of the words, then the
  * lines after and before it in turn while they fit. With no hit, the start. Always a run of `text` itself.
  */
-export function passageOf(text: string, search: string, max: number): string {
+function passageOf(text: string, search: string, max: number): string {
   if (text.length <= max) return text;
   const words = stems(search);
   const lines: Array<{ start: number; end: number; score: number }> = [];
@@ -166,11 +166,12 @@ export interface ModelRequest {
   schema: JsonSchemaSpec;
 }
 
-const attr = (s: string) => s.replace(/[&"<>]/g, (c) => ({ "&": "&amp;", '"': "&quot;", "<": "&lt;", ">": "&gt;" })[c]!);
+/** Text inside a tag or an attribute of what a model reads. An apostrophe stays one, so a name reads as it is written. */
+export const attr = (s: string) => s.replace(/[&"<>]/g, (c) => ({ "&": "&amp;", '"': "&quot;", "<": "&lt;", ">": "&gt;" })[c]!);
 
 const numbered = (questions: string[]) => questions.map((q, i) => `${i + 1}. ${q}`).join("\n");
 
-export const SEARCH_SCHEMA: JsonSchemaSpec = {
+const SEARCH_SCHEMA: JsonSchemaSpec = {
   name: "search",
   schema: { type: "object", properties: { search: { type: "string" } }, required: ["search"], additionalProperties: false },
 };
@@ -186,7 +187,7 @@ export function searchRequest(earlier: string[], question: string): ModelRequest
   };
 }
 
-export const ANSWER_SCHEMA: JsonSchemaSpec = {
+const ANSWER_SCHEMA: JsonSchemaSpec = {
   name: "answer",
   schema: {
     type: "object",

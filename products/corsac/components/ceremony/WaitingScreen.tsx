@@ -1,7 +1,6 @@
 import type { OrgBranding } from "@/lib/branding/types";
 import SignerScreen from "./SignerScreen";
 
-/** Sequential ceremony, not this signer's turn yet (spec §5). */
 export default function WaitingScreen({
   testMode,
   branding,

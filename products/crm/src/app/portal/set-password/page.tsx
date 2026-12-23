@@ -7,17 +7,9 @@ import { SetPasswordForm } from "./set-password-form";
 export const metadata = { title: "Set your password" };
 
 /**
- * Where an invite link lands (PRD P-1).
- *
- * The token is not checked on this GET. Validating it here would either consume
- * it — breaking single use for anyone who opens the mail twice — or tell an
- * anonymous visitor whether a token is live, which is the one fact the flow
- * exists to keep quiet. It is checked once, at submit, inside the same UPDATE
- * that burns it.
- *
- * Which is why the way to sign in sits under the card: a partner whose
- * password is already set comes back through the mail, because its link is
- * the only address they were ever given, and lands here again.
+ * The token is not checked on this GET: that would either consume it or tell a visitor whether it is live.
+ * It is checked once, at submit, inside the UPDATE that burns it. A partner whose password is already set
+ * comes back through the same link, so the way to sign in sits under the card.
  */
 export default async function PortalSetPasswordPage({
   searchParams,
@@ -30,7 +22,6 @@ export default async function PortalSetPasswordPage({
   return (
     <PortalAuthShell
       name={ownerName}
-      // An invite lands here: the first screen a new partner ever sees.
       welcome={{ title: t("welcomeTitle"), points: [t("welcome1"), t("welcome2"), t("welcome3")] }}
       title={t("setPasswordTitle")}
       subtitle={t("setPasswordSubtitle")}

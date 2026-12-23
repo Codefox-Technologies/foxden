@@ -8,10 +8,8 @@ import { setCloudtalkAgentAction, type CloudtalkAgentState } from "./actions";
 import { SettingsRow } from "./components";
 
 /**
- * "CloudTalk click-to-call" — the rep sets their CloudTalk Agent ID here so a
- * click on a phone number rings THEIR CloudTalk phone (then dials the client).
- * Only ever the caller's own row. With no id (or the API off) the call button
- * falls back to the ct+tel: desktop-app link.
+ * Only ever the caller's own row. With no id (or the API off) the call button falls back to the ct+tel:
+ * desktop-app link.
  */
 export function CloudtalkAgentRow({
   agentId,

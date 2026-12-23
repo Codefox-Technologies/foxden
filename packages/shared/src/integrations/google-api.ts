@@ -1,24 +1,13 @@
 /**
- * Thin typed clients for the Google REST calls the suite makes: Calendar events
- * and free/busy, Gmail list and get, the People API (directory and contacts),
- * and the account's own address. Each is one request, typed to the fields the
- * products read, over `providerJson` (deadline, shared retry policy,
- * `ProviderApiError`).
- *
- * What a product does with the answer (mapping to its own event or message
- * type, paging budgets, which events to keep) stays with the product. Paging
- * loops that every product wrote the same way are here as `*All` helpers.
- *
- * Admin-SDK directory reads and the service-account grant are
- * `directory/google.ts`; this file is the user-token API surface.
+ * One request each, over `providerJson`. Mapping, paging budgets and which events to keep stay with the product.
+ * This is the user-token surface; service accounts are `directory/google.ts`.
  */
-import { providerJson, providerStream, mapLimit, NO_RETRY, type ProviderCallOptions } from "./api.ts";
+import { providerJson, mapLimit, NO_RETRY, type ProviderCallOptions } from "./api.ts";
 import { ProviderApiError } from "./errors.ts";
 
 export const GOOGLE_CALENDAR_API = "https://www.googleapis.com/calendar/v3";
 export const GOOGLE_GMAIL_API = "https://gmail.googleapis.com/gmail/v1";
 export const GOOGLE_PEOPLE_API = "https://people.googleapis.com/v1";
-export const GOOGLE_DRIVE_API = "https://www.googleapis.com/drive/v3";
 
 type Call = ProviderCallOptions;
 const get = <T>(url: string, token: string, opts?: Call) => providerJson<T>("google", url, token, opts);
@@ -51,6 +40,8 @@ export interface GoogleCalendarEvent {
 export interface GoogleEventsPage {
   items?: GoogleCalendarEvent[];
   nextPageToken?: string;
+  /** On the last page: where `syncToken` starts the next read from. */
+  nextSyncToken?: string;
 }
 
 export interface ListEventsParams {
@@ -64,6 +55,8 @@ export interface ListEventsParams {
   maxResults?: number;
   showDeleted?: boolean;
   pageToken?: string;
+  /** Only what changed since the read that answered it. Google refuses it beside a time window or an order. */
+  syncToken?: string;
   /** Partial-response mask, to keep a 250-event page small. */
   fields?: string;
 }
@@ -80,15 +73,13 @@ export function googleListEventsPage(token: string, p: ListEventsParams = {}, op
       maxResults: p.maxResults ?? 250,
       showDeleted: p.showDeleted ? true : undefined,
       pageToken: p.pageToken,
+      syncToken: p.syncToken,
       fields: p.fields,
     });
   return get<GoogleEventsPage>(url, token, opts);
 }
 
-/**
- * Walk the page-token chain up to `maxPages`. `truncated` says the cap was hit
- * with more pending, so a sync must not advance its watermark past the window.
- */
+/** `truncated`: `maxPages` was hit with more pending, so a sync must not advance its watermark past the window. */
 export async function googleListEventsAll(
   token: string,
   p: Omit<ListEventsParams, "pageToken"> = {},
@@ -107,25 +98,74 @@ export async function googleListEventsAll(
   return { items, truncated: true };
 }
 
-export interface FreeBusyAnswer {
-  calendars?: Record<string, { busy?: Array<{ start: string; end: string }>; errors?: Array<{ reason?: string }> }>;
+/**
+ * Without a token, a first round over everything that ends after `since`. A change to a series is one change. A
+ * token Google no longer takes is kind `not_found` (410): start again without it. `token` is null when `maxPages`
+ * did not reach the end.
+ */
+export async function googleEventChanges(
+  token: string,
+  calendarId: string,
+  from: { syncToken: string } | { since: string },
+  opts?: Call & { maxPages?: number },
+): Promise<{ count: number; token: string | null }> {
+  let count = 0;
+  let pageToken: string | undefined;
+  for (let page = 0; page < (opts?.maxPages ?? 20); page++) {
+    const data = await googleListEventsPage(
+      token,
+      {
+        calendarId,
+        singleEvents: false,
+        showDeleted: true,
+        maxResults: 2500,
+        fields: "nextPageToken,nextSyncToken,items(id)",
+        pageToken,
+        ...("syncToken" in from ? { syncToken: from.syncToken } : { timeMin: from.since }),
+      },
+      opts,
+    );
+    count += data.items?.length ?? 0;
+    if (data.nextSyncToken) return { count, token: data.nextSyncToken };
+    pageToken = data.nextPageToken;
+    if (!pageToken) break;
+  }
+  return { count, token: null };
 }
 
-export function googleFreeBusy(
+/**
+ * Google POSTs to `address` (public https) when the calendar changes, naming only `id` and `token`. There is no
+ * renewal: a new channel replaces one about to expire.
+ */
+export async function googleWatchEvents(
   token: string,
-  input: { timeMin: string; timeMax: string; calendarIds: readonly string[]; timeZone?: string },
+  calendarId: string,
+  channel: { id: string; token: string; address: string; ttlSeconds: number },
   opts?: Call,
-): Promise<FreeBusyAnswer> {
-  return providerJson<FreeBusyAnswer>("google", `${GOOGLE_CALENDAR_API}/freeBusy`, token, {
-    ...opts,
-    method: "POST",
-    body: {
-      timeMin: input.timeMin,
-      timeMax: input.timeMax,
-      ...(input.timeZone ? { timeZone: input.timeZone } : {}),
-      items: input.calendarIds.map((id) => ({ id })),
+): Promise<{ resourceId: string; expiresAt: Date }> {
+  const made = await providerJson<{ resourceId: string; expiration?: string }>(
+    "google",
+    `${GOOGLE_CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events/watch`,
+    token,
+    {
+      ...opts,
+      method: "POST",
+      body: { id: channel.id, type: "web_hook", token: channel.token, address: channel.address, params: { ttl: String(channel.ttlSeconds) } },
+      retry: opts?.retry ?? NO_RETRY,
     },
-  });
+  );
+  const expires = Number(made.expiration);
+  return { resourceId: made.resourceId, expiresAt: new Date(Number.isFinite(expires) && expires > 0 ? expires : Date.now() + channel.ttlSeconds * 1000) };
+}
+
+/** End a channel. One already gone is kind `not_found`. */
+export async function googleStopChannel(token: string, channel: { id: string; resourceId: string }, opts?: Call): Promise<void> {
+  await providerJson<null>("google", `${GOOGLE_CALENDAR_API}/channels/stop`, token, { ...opts, method: "POST", body: channel });
+}
+
+/** One event by id, wherever it is in time. Kind `not_found` when the calendar never had it; a deleted one answers `cancelled`. */
+export function googleGetEvent(token: string, calendarId: string, eventId: string, opts?: Call): Promise<GoogleCalendarEvent> {
+  return get<GoogleCalendarEvent>(`${GOOGLE_CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`, token, opts);
 }
 
 /** Insert an event. `body` is Google's event resource; a booking passes `conferenceData` and `conferenceDataVersion`. Not retried: a repeat would book twice. */
@@ -141,6 +181,23 @@ export function googleInsertEvent(
     `${GOOGLE_CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events${qs(q)}`,
     token,
     { ...opts, method: "POST", body, retry: opts?.retry ?? NO_RETRY },
+  );
+}
+
+/** Change only what `body` names of an event. `sendUpdates: "all"` tells its guests. */
+export function googlePatchEvent(
+  token: string,
+  calendarId: string,
+  eventId: string,
+  body: Record<string, unknown>,
+  q: { sendUpdates?: "all" | "externalOnly" | "none" } = {},
+  opts?: Call,
+): Promise<GoogleCalendarEvent> {
+  return providerJson<GoogleCalendarEvent>(
+    "google",
+    `${GOOGLE_CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}${qs(q)}`,
+    token,
+    { ...opts, method: "PATCH", body },
   );
 }
 
@@ -196,9 +253,8 @@ export function gmailGetMessage<T = Record<string, unknown>>(
 }
 
 /**
- * Hydrate a list of ids with at most `concurrency` requests in flight: Gmail
- * caps concurrent requests per user well below a 200-id window, and an
- * unbounded fan-out trips 429 on every large mailbox.
+ * At most `concurrency` in flight: Gmail caps concurrent requests per user well below a 200-id window, and an
+ * unbounded fan-out trips 429.
  */
 export function gmailGetMessages<T = Record<string, unknown>>(
   token: string,
@@ -210,37 +266,86 @@ export function gmailGetMessages<T = Record<string, unknown>>(
   return mapLimit(ids, concurrency, (id) => gmailGetMessage<T>(token, id, format, opts));
 }
 
+/* Outreach mailbox (`outreachMailbox` only). */
+
+const toBase64Url = (text: string): string => Buffer.from(text, "utf8").toString("base64url");
+const fromBase64Url = (data: string): string => Buffer.from(data, "base64url").toString("utf8");
+
+/** What Gmail answers for a sent or found message. */
+export interface GmailMessageRef {
+  id: string;
+  threadId: string;
+  labelIds?: string[];
+}
+
+/**
+ * Sent with `raw`, so its own headers (`Message-ID`, `In-Reply-To`, both `List-Unsubscribe`) reach the recipient
+ * untouched. Never retried: a repeat would send twice. Look for it by its Message-ID instead.
+ */
+export function gmailSendRaw(token: string, raw: string, threadId?: string | null, opts?: Call): Promise<GmailMessageRef> {
+  return providerJson<GmailMessageRef>("google", `${GOOGLE_GMAIL_API}/users/me/messages/send`, token, {
+    ...opts,
+    method: "POST",
+    body: { raw: toBase64Url(raw), ...(threadId ? { threadId } : {}) },
+    retry: opts?.retry ?? NO_RETRY,
+  });
+}
+
+/** The mailbox's address and its current history id: where a first read starts (what was there before is not read). */
+export function gmailProfile(token: string, opts?: Call): Promise<{ emailAddress: string; historyId: string }> {
+  return get<{ emailAddress: string; historyId: string }>(`${GOOGLE_GMAIL_API}/users/me/profile`, token, opts);
+}
+
+export interface GmailHistoryPage {
+  history?: Array<{ id: string; messagesAdded?: Array<{ message: GmailMessageRef }> }>;
+  nextPageToken?: string;
+  /** The mailbox's history id now: the next read's start once every page is read. */
+  historyId: string;
+}
+
+/** `messageAdded` only. A history id Gmail no longer keeps answers `not_found`: start again from `gmailProfile`'s. */
+export function gmailHistorySince(
+  token: string,
+  historyId: string,
+  p: { pageToken?: string; labelId?: string; maxResults?: number } = {},
+  opts?: Call,
+): Promise<GmailHistoryPage> {
+  return get<GmailHistoryPage>(
+    `${GOOGLE_GMAIL_API}/users/me/history${qs({
+      startHistoryId: historyId,
+      historyTypes: "messageAdded",
+      labelId: p.labelId,
+      maxResults: p.maxResults ?? 100,
+      pageToken: p.pageToken,
+    })}`,
+    token,
+    opts,
+  );
+}
+
+/** One message's whole source (`format=raw`), decoded. */
+export async function gmailGetRaw(token: string, id: string, opts?: Call): Promise<GmailMessageRef & { raw: string }> {
+  const msg = await get<GmailMessageRef & { raw?: string }>(
+    `${GOOGLE_GMAIL_API}/users/me/messages/${encodeURIComponent(id)}?format=raw`,
+    token,
+    opts,
+  );
+  return { id: msg.id, threadId: msg.threadId, ...(msg.labelIds ? { labelIds: msg.labelIds } : {}), raw: fromBase64Url(msg.raw ?? "") };
+}
+
+/** The message this mailbox holds with that Message-ID (Gmail's `rfc822msgid:` search, Sent and Trash included), or null. */
+export async function gmailFindByMessageId(token: string, messageId: string, opts?: Call): Promise<GmailMessageRef | null> {
+  const bare = messageId.trim().replace(/^<|>$/g, "");
+  if (!bare || /[\s"]/.test(bare)) throw new ProviderApiError("google", "invalid", 0, null, undefined, "A Message-ID has no spaces or quotes");
+  const page = await gmailListMessages(token, { q: `rfc822msgid:${bare}`, maxResults: 1, includeSpamTrash: true }, opts);
+  const first = page.messages?.[0];
+  return first ? { id: first.id, threadId: first.threadId ?? first.id } : null;
+}
+
 export interface GooglePeoplePage {
   people?: Array<Record<string, unknown>>;
   connections?: Array<Record<string, unknown>>;
   nextPageToken?: string;
-}
-
-/** Workspace directory listing (`directory.readonly`). */
-export function googleListDirectoryPeople(token: string, p: { pageToken?: string; pageSize?: number } = {}, opts?: Call): Promise<GooglePeoplePage> {
-  return get<GooglePeoplePage>(
-    `${GOOGLE_PEOPLE_API}/people:listDirectoryPeople${qs({
-      readMask: "emailAddresses,photos,names",
-      sources: "DIRECTORY_SOURCE_TYPE_DOMAIN_PROFILE",
-      pageSize: p.pageSize ?? 500,
-      pageToken: p.pageToken,
-    })}`,
-    token,
-    opts,
-  );
-}
-
-/** The person's own contacts (`contacts.readonly`). */
-export function googleListContacts(token: string, p: { pageToken?: string; pageSize?: number } = {}, opts?: Call): Promise<GooglePeoplePage> {
-  return get<GooglePeoplePage>(
-    `${GOOGLE_PEOPLE_API}/people/me/connections${qs({
-      personFields: "emailAddresses,photos,names",
-      pageSize: p.pageSize ?? 1000,
-      pageToken: p.pageToken,
-    })}`,
-    token,
-    opts,
-  );
 }
 
 /** Search the Workspace directory (profiles, then external contacts) for one address; a photo by email. */
@@ -249,108 +354,4 @@ export function googleSearchDirectory(token: string, query: string, opts?: Call)
   params.append("sources", "DIRECTORY_SOURCE_TYPE_DOMAIN_PROFILE");
   params.append("sources", "DIRECTORY_SOURCE_TYPE_DOMAIN_CONTACT");
   return get<GooglePeoplePage>(`${GOOGLE_PEOPLE_API}/people:searchDirectoryPeople?${params}`, token, opts);
-}
-
-export interface DriveFile {
-  id: string;
-  name: string;
-  mimeType: string;
-  /** Bytes. Drive sends a string; absent for Google-native documents. */
-  size?: number;
-  createdTime?: string;
-  modifiedTime?: string;
-  webViewLink?: string;
-  /** `videoMediaMetadata.durationMillis`. */
-  durationMs?: number;
-  shortcutTargetId?: string;
-  shortcutTargetMimeType?: string;
-}
-
-interface RawDriveFile {
-  id: string;
-  name: string;
-  mimeType: string;
-  size?: string;
-  createdTime?: string;
-  modifiedTime?: string;
-  webViewLink?: string;
-  videoMediaMetadata?: { durationMillis?: string };
-  shortcutDetails?: { targetId?: string; targetMimeType?: string };
-}
-
-const DRIVE_FILE_FIELDS =
-  "id,name,mimeType,size,createdTime,modifiedTime,webViewLink,videoMediaMetadata(durationMillis),shortcutDetails(targetId,targetMimeType)";
-
-const DRIVE_ID = /^[A-Za-z0-9_-]+$/;
-
-/** An id goes into a path and into a `q` string, so anything but Drive's own alphabet is refused before a request (a quote would be query injection). */
-function driveId(id: string): string {
-  if (typeof id !== "string" || !DRIVE_ID.test(id)) {
-    throw new ProviderApiError("google", "invalid", 0, null, undefined, "Google Drive id is not a Drive id");
-  }
-  return id;
-}
-
-function toDriveFile(raw: RawDriveFile): DriveFile {
-  const size = raw.size === undefined ? NaN : Number(raw.size);
-  const durationMs = raw.videoMediaMetadata?.durationMillis === undefined ? NaN : Number(raw.videoMediaMetadata.durationMillis);
-  return {
-    id: raw.id,
-    name: raw.name,
-    mimeType: raw.mimeType,
-    ...(Number.isFinite(size) ? { size } : {}),
-    ...(raw.createdTime ? { createdTime: raw.createdTime } : {}),
-    ...(raw.modifiedTime ? { modifiedTime: raw.modifiedTime } : {}),
-    ...(raw.webViewLink ? { webViewLink: raw.webViewLink } : {}),
-    ...(Number.isFinite(durationMs) ? { durationMs } : {}),
-    ...(raw.shortcutDetails?.targetId ? { shortcutTargetId: raw.shortcutDetails.targetId } : {}),
-    ...(raw.shortcutDetails?.targetMimeType ? { shortcutTargetMimeType: raw.shortcutDetails.targetMimeType } : {}),
-  };
-}
-
-/** One file's metadata (`driveImport`). Shared drives included. */
-export async function driveGetFile(token: string, fileId: string, opts?: { signal?: AbortSignal }): Promise<DriveFile> {
-  const url = `${GOOGLE_DRIVE_API}/files/${driveId(fileId)}${qs({ fields: DRIVE_FILE_FIELDS, supportsAllDrives: true })}`;
-  const raw = await get<RawDriveFile>(url, token, { signal: opts?.signal });
-  return toDriveFile(raw);
-}
-
-/** One page of a folder's children, trashed ones left out. The caller walks the pages and any sub-folders. */
-export async function driveListFolder(
-  token: string,
-  folderId: string,
-  opts?: { pageToken?: string; signal?: AbortSignal },
-): Promise<{ files: DriveFile[]; nextPageToken?: string }> {
-  const url =
-    `${GOOGLE_DRIVE_API}/files` +
-    qs({
-      q: `'${driveId(folderId)}' in parents and trashed = false`,
-      fields: `nextPageToken,files(${DRIVE_FILE_FIELDS})`,
-      pageSize: 1000,
-      supportsAllDrives: true,
-      includeItemsFromAllDrives: true,
-      pageToken: opts?.pageToken,
-    });
-  const page = await get<{ files?: RawDriveFile[]; nextPageToken?: string }>(url, token, { signal: opts?.signal });
-  return { files: (page.files ?? []).map(toDriveFile), ...(page.nextPageToken ? { nextPageToken: page.nextPageToken } : {}) };
-}
-
-/**
- * A file's bytes as a live stream. The 30 s deadline covers the response headers only; the signal ends the body.
- * Not retried once a byte is handed back, so a caller that drops mid-stream starts the download again.
- */
-export async function driveDownload(
-  token: string,
-  fileId: string,
-  opts?: { signal?: AbortSignal },
-): Promise<{ body: ReadableStream<Uint8Array>; contentLength?: number; contentType?: string }> {
-  const url = `${GOOGLE_DRIVE_API}/files/${driveId(fileId)}${qs({ alt: "media", supportsAllDrives: true })}`;
-  const res = await providerStream("google", url, token, { signal: opts?.signal });
-  const length = Number(res.headers.get("content-length"));
-  const type = res.headers.get("content-type");
-  return {
-    body: res.body ?? new ReadableStream<Uint8Array>({ start: (c) => c.close() }),
-    ...(res.headers.get("content-length") !== null && Number.isFinite(length) ? { contentLength: length } : {}),
-    ...(type ? { contentType: type } : {}),
-  };
 }

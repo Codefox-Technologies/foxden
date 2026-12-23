@@ -6,15 +6,15 @@ import { requirePageUser } from "@/lib/auth/require-page-user";
 import { canLead } from "@/lib/auth/roles";
 
 /** A manager's page (everything under /admin): the stored role `admin`. */
-export async function requireManagerPage(path: string): Promise<User> {
-  const user = await requirePageUser(path);
+export async function requireManagerPage(): Promise<User> {
+  const user = await requirePageUser();
   if (user.role !== "admin") redirect("/console");
   return user;
 }
 
 /** A team lead's page (Team, Label, Reports): the lead capability, which a manager also holds (DI B1). */
-export async function requireLeadPage(path: string): Promise<User> {
-  const user = await requirePageUser(path);
+export async function requireLeadPage(): Promise<User> {
+  const user = await requirePageUser();
   if (!canLead(user)) redirect("/console");
   return user;
 }

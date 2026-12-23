@@ -4,7 +4,7 @@
 # handler.sh and update.sh (after each has found $UPDATER_LIB_DIR); not run
 # directly.
 #
-# This sidecar started life as Arctic's, and every Arctic box in the field
+# This updater started life as Arctic's, and every Arctic box in the field
 # carries ARCTIC_UPDATER_* and RECALL_REGISTRY_* in its .env. So each setting
 # below reads its product-neutral UPDATER_* name first and the Arctic name
 # second — an existing box upgrades onto this image without editing a line.
@@ -20,6 +20,10 @@
 # CGI script that exits while being sourced answers the caller with nothing.
 # entrypoint.sh refuses to serve and update.sh refuses to run while it is set;
 # handler.sh answers 500 with the sentence.
+
+# box.sh: the box updater's helpers (one updater for every product on the box); inert outside box mode.
+# shellcheck source=./box.sh
+. "$UPDATER_LIB_DIR/box.sh"
 
 UPDATER_CONFIG_ERROR=""
 _updater_config_error() {
@@ -60,6 +64,13 @@ fi
 : "${UPDATER_BLIND_KEY_FILE:=${ARCTIC_UPDATER_BLIND_KEY_FILE:-$UPDATER_STATE_DIR/.blind-key}}"
 : "${UPDATER_HEALTH_URL:=${ARCTIC_UPDATER_HEALTH_URL:-$_default_health_url}}"
 : "${UPDATER_SERVICES:=${ARCTIC_UPDATER_SERVICES:-}}"
+# The .env key and compose variable that carry this product's build. TAG in a product's own project; in a project
+# that holds several products (the suite as one project) each product names its own, as each product's images do.
+: "${UPDATER_TAG_VAR:=TAG}"
+case "$UPDATER_TAG_VAR" in
+  [A-Z_]*) case "$UPDATER_TAG_VAR" in *[!A-Z0-9_]*) _updater_config_error "UPDATER_TAG_VAR takes an environment variable name." ;; esac ;;
+  *) _updater_config_error "UPDATER_TAG_VAR takes an environment variable name." ;;
+esac
 # Never pulled, started or stopped by an update. `updater` is always among
 # them whatever this says — see update.sh's guard.
 : "${UPDATER_EXCLUDE:=caddy}"
@@ -97,6 +108,15 @@ fi
 #   pg:<service>[:<db>[:<user>]]   a Postgres compose service; db and user
 #                                  default to that container's POSTGRES_DB /
 #                                  POSTGRES_USER
+#   pgbox:<container>:<db>:<owner> one database on the box's shared Postgres
+#                                  (packages/postgres/box), a container of
+#                                  another compose project: never started,
+#                                  stopped or recreated from here. The dump
+#                                  and the restore run as that server's
+#                                  superuser, so ownership, grants and an
+#                                  untrusted extension (pgvector) come back as
+#                                  they were; the database is recreated owned
+#                                  by <owner>.
 #   none                           nothing to snapshot — said out loud
 # The sqlite default below is for Arctic boxes whose compose file predates
 # Arctic's move to Postgres; the current file sets pg:db:arctic:arctic, and an
@@ -111,6 +131,7 @@ UPDATER_SQLITE_PATH=""
 UPDATER_PG_SERVICE=""
 UPDATER_PG_DB=""
 UPDATER_PG_USER=""
+UPDATER_PG_BOX=""
 case "$UPDATER_SNAPSHOT" in
   none)
     UPDATER_SNAPSHOT_KIND=none
@@ -136,11 +157,28 @@ case "$UPDATER_SNAPSHOT" in
     done
     [ -n "$UPDATER_PG_SERVICE" ] || _updater_config_error "UPDATER_SNAPSHOT=pg: names no database service."
     ;;
+  pgbox:*)
+    # The same driver as pg:, reaching the box server by container name. All
+    # three parts are required: a shared server has no POSTGRES_DB of this
+    # product's to fall back on.
+    UPDATER_SNAPSHOT_KIND=pg
+    UPDATER_PG_BOX=1
+    _pg=${UPDATER_SNAPSHOT#pgbox:}
+    UPDATER_PG_SERVICE=${_pg%%:*}
+    case "$_pg" in *:*) _pg=${_pg#*:} ;; *) _pg="" ;; esac
+    UPDATER_PG_DB=${_pg%%:*}
+    case "$_pg" in *:*) UPDATER_PG_USER=${_pg#*:} ;; *) UPDATER_PG_USER="" ;; esac
+    for _part in "$UPDATER_PG_SERVICE" "$UPDATER_PG_DB" "$UPDATER_PG_USER"; do
+      case "$_part" in
+        ''|*[!A-Za-z0-9_-]*) _updater_config_error "UPDATER_SNAPSHOT=pgbox: takes <container>:<db>:<owner>, each letters, digits, dashes and underscores." ;;
+      esac
+    done
+    ;;
   '')
     _updater_config_error "UPDATER_SNAPSHOT is not set: name this product's database (sqlite:<path>, pg:<service>) or say none."
     ;;
   *)
-    _updater_config_error "UPDATER_SNAPSHOT is not one of sqlite:<path>, pg:<service>[:<db>[:<user>]] or none."
+    _updater_config_error "UPDATER_SNAPSHOT is not one of sqlite:<path>, pg:<service>[:<db>[:<user>]], pgbox:<container>:<db>:<owner> or none."
     ;;
 esac
 
@@ -181,9 +219,9 @@ case "$UPDATER_IMAGE" in
   *[!a-z0-9._/-]*) _updater_config_error "UPDATER_IMAGE takes a registry repository name: lowercase letters, digits, dots, dashes and slashes." ;;
 esac
 # The loop's clock: an hour between checks, the first five minutes past boot,
-# and up to fifteen minutes of jitter on every one, so the sidecars on one box
-# do not all pull in the same minute (CLI-29). Checked here, not in auto.sh:
-# a bad number is a sidecar that refuses to start, not a loop that dies
+# and up to fifteen minutes of jitter on every one, so boxes behind one
+# registry do not all pull in the same minute (CLI-29). Checked here, not in auto.sh:
+# a bad number is an updater that refuses to start, not a loop that dies
 # quietly on its first `sleep`.
 : "${UPDATER_AUTO_INTERVAL_SEC:=3600}"
 : "${UPDATER_AUTO_FIRST_SEC:=300}"
@@ -221,6 +259,24 @@ case "$UPDATER_ROLLBACK_POLLS" in
 esac
 
 [ -n "$UPDATER_HEALTH_URL" ] || _updater_config_error "UPDATER_HEALTH_URL is not set: the health gate needs the in-network URL whose JSON reports \"version\"."
+# The box updater reaches a service by its container name (box.sh#box_service_url); outside box mode the URL is kept.
+# Once per process tree: handler.sh sources this file and then launches update.sh, which sources it again with the
+# rewritten URL in its environment. A second rewrite turned http://cape-app-1:3000 into http://cape-cape-app-1-1:3000,
+# a name nothing answers to, so the health gate could never pass and a healthy update was rolled back (Cape, 2 Dec
+# 2026). The exported mark travels to the child; app-run.sh's `env -i` starts each request without it.
+if [ "${UPDATER_BOX_URLS_REWRITTEN:-0}" != 1 ]; then
+  UPDATER_HEALTH_URL=$(box_service_url "$UPDATER_HEALTH_URL")
+  _busy=""
+  for _u in $UPDATER_BUSY_URLS; do _busy="$_busy $(box_service_url "$_u")"; done
+  UPDATER_BUSY_URLS=${_busy# }
+  UPDATER_BOX_URLS_REWRITTEN=1
+  export UPDATER_BOX_URLS_REWRITTEN
+fi
+# Box mode: how long an update waits for the box while another product's rolls (box.sh's queue).
+: "${UPDATER_QUEUE_WAIT_SEC:=3600}"
+case "$UPDATER_QUEUE_WAIT_SEC" in
+  ''|*[!0-9]*) _updater_config_error "UPDATER_QUEUE_WAIT_SEC must be a whole number of seconds." ;;
+esac
 
 # How many pre-update snapshots stay in the state volume after a successful
 # update: this one plus the one before it by default. Every snapshot is a full
@@ -243,4 +299,67 @@ case "$UPDATER_BUSY_POLL_SEC" in
 esac
 case "$UPDATER_BUSY_URLS" in
   *[!A-Za-z0-9_.:/\ -]*) _updater_config_error "UPDATER_BUSY_URLS takes in-network http URLs separated by spaces." ;;
+esac
+
+# The maintenance fence (fence.sh): off unless UPDATER_FENCE_DIR names the
+# shared volume's mount point. Everything below is read only when it is set,
+# so a product that never names it gets the update sequence it always had.
+#   UPDATER_FENCE_DIR           the fence root (signal/ and acks/ inside)
+#   UPDATER_FENCE_EXPECT        roles that must each acknowledge (e.g. "app
+#                               worker"); required, without it a product whose
+#                               processes never mounted the volume would drain
+#                               "instantly" with nobody listening
+#   UPDATER_FENCE_DRAIN_SEC     the drain bound; past it the update aborts (60)
+#   UPDATER_FENCE_MEMBER_TTL_SEC  a heartbeat older than this is a gone process (30)
+#   UPDATER_FENCE_POLL_SEC      how often the acks are read (1; fractions allowed)
+: "${UPDATER_FENCE_DIR:=}"
+: "${UPDATER_FENCE_EXPECT:=}"
+: "${UPDATER_FENCE_DRAIN_SEC:=60}"
+: "${UPDATER_FENCE_MEMBER_TTL_SEC:=30}"
+: "${UPDATER_FENCE_POLL_SEC:=1}"
+if [ -n "$UPDATER_FENCE_DIR" ]; then
+  case "$UPDATER_FENCE_DIR" in
+    /*) ;;
+    *) _updater_config_error "UPDATER_FENCE_DIR must be an absolute path." ;;
+  esac
+  case "$UPDATER_FENCE_DIR" in
+    *[!A-Za-z0-9_./-]*|*..*) _updater_config_error "UPDATER_FENCE_DIR takes a plain absolute path: letters, digits, dots, dashes, underscores and slashes." ;;
+  esac
+  case "$UPDATER_FENCE_EXPECT" in
+    *[!a-z0-9\ -]*) _updater_config_error "UPDATER_FENCE_EXPECT takes process roles (lowercase letters, digits, dashes) separated by spaces." ;;
+  esac
+  [ -n "$(printf '%s' "$UPDATER_FENCE_EXPECT" | tr -d ' ')" ] ||
+    _updater_config_error "UPDATER_FENCE_EXPECT is not set: name the process roles that must acknowledge the fence (e.g. \"app worker\")."
+  case "$UPDATER_FENCE_DRAIN_SEC" in
+    ''|*[!0-9]*|0) _updater_config_error "UPDATER_FENCE_DRAIN_SEC must be a whole number of seconds, at least 1." ;;
+  esac
+  case "$UPDATER_FENCE_MEMBER_TTL_SEC" in
+    ''|*[!0-9]*|0) _updater_config_error "UPDATER_FENCE_MEMBER_TTL_SEC must be a whole number of seconds, at least 1." ;;
+  esac
+  case "$UPDATER_FENCE_POLL_SEC" in
+    ''|*[!0-9.]*|.*|*.*.*) _updater_config_error "UPDATER_FENCE_POLL_SEC must be a number of seconds." ;;
+  esac
+fi
+
+# Hooks, each "<compose service> <arg>..." split on spaces into argv (never
+# handed to a shell). Empty = none, as before.
+#   UPDATER_PREDEPLOY_HOOK  run on the NEW build (`compose run --rm --no-deps`)
+#                           just before the snapshot (inside the fence when
+#                           there is one); a non-zero exit refuses the update
+#                           with its output and nothing changed. A product uses
+#                           it to refuse a build that cannot carry state it
+#                           finds in the database.
+#   UPDATER_RESTORE_HOOK    run in the restored previous build (`compose exec`)
+#                           after a rollback put the snapshot back, before the
+#                           fence comes down; a non-zero exit is a failed
+#                           rollback (the fence stays up).
+: "${UPDATER_PREDEPLOY_HOOK:=}"
+: "${UPDATER_RESTORE_HOOK:=}"
+# Each hook's time limit; past it the hook has failed (fence.sh run_hook).
+: "${UPDATER_HOOK_TIMEOUT_SEC:=300}"
+case "$UPDATER_HOOK_TIMEOUT_SEC" in
+  ''|*[!0-9]*|0) _updater_config_error "UPDATER_HOOK_TIMEOUT_SEC must be a whole number of seconds, at least 1." ;;
+esac
+case "$UPDATER_PREDEPLOY_HOOK$UPDATER_RESTORE_HOOK" in
+  *[!A-Za-z0-9_.:/=\ -]*) _updater_config_error "UPDATER_PREDEPLOY_HOOK and UPDATER_RESTORE_HOOK take a compose service and plain arguments (letters, digits and . _ : / = -) separated by spaces." ;;
 esac

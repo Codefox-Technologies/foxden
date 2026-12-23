@@ -1,0 +1,25 @@
+{
+  "source": "docs https://docs.joinmastodon.org/methods/media/ (POST /api/v2/media with file, thumbnail and description answers 202 while the server prepares a video; GET /api/v1/media/:id answers 206, then 200) and /methods/statuses/, read 2026-12-06",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://social.larkmoor-supply.example/api/v2/media",
+        "bodyIncludes": ["name=\"description\"\r\n\r\nA pine stool put together in five steps", "name=\"thumbnail\"; filename=\"cover.jpg\"", "name=\"file\"; filename=\"video.mp4\"\r\nContent-Type: video/mp4"]
+      },
+      "response": { "status": 202, "body": { "id": "113575000000000501", "type": "video", "url": null, "preview_url": null, "description": "A pine stool put together in five steps" } }
+    },
+    {
+      "request": { "method": "GET", "url": "https://social.larkmoor-supply.example/api/v1/media/113575000000000501" },
+      "response": { "status": 206, "body": { "id": "113575000000000501", "type": "video", "url": null } }
+    },
+    {
+      "request": { "method": "GET", "url": "https://social.larkmoor-supply.example/api/v1/media/113575000000000501" },
+      "response": { "status": 200, "body": { "id": "113575000000000501", "type": "video", "url": "https://files.social.larkmoor-supply.example/media_attachments/files/113/575/000/000/000/501/original/video.mp4" } }
+    },
+    {
+      "request": { "method": "POST", "url": "https://social.larkmoor-supply.example/api/v1/statuses", "bodyIncludes": ["\"media_ids\":[\"113575000000000501\"]"], "headerIncludes": { "idempotency-key": "pst_v:sac_md:key" } },
+      "response": { "status": 200, "body": { "id": "113575000000000599", "url": "https://social.larkmoor-supply.example/@larkmoor/113575000000000599", "created_at": "2026-12-11T09:01:00.000Z" } }
+    }
+  ]
+}

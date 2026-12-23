@@ -3,14 +3,7 @@
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 
-/**
- * A link to part of another page (`/leads/…#meetings` from the Overview's
- * meetings) opens that page at that part. Next scrolls to it once, on the
- * first draw after the address changes, and a page that draws its loading
- * state first has no such part yet: Next scrolled to the top instead, and the
- * part never came into view (the browser checks). This scrolls to it
- * as soon as it is drawn.
- */
+/** Next scrolls to a link's part only on the first draw, before a page that draws a loading state has it. */
 export function HashTarget() {
   const pathname = usePathname();
   useEffect(() => {
@@ -26,7 +19,7 @@ export function HashTarget() {
       if (land()) watch.disconnect();
     });
     watch.observe(document.body, { childList: true, subtree: true });
-    // ponytail: a part that is not drawn within ten seconds is not waited for.
+    // A part that is not drawn within ten seconds is not waited for.
     const stop = window.setTimeout(() => watch.disconnect(), 10_000);
     return () => {
       watch.disconnect();

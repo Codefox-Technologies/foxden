@@ -1,12 +1,6 @@
 /**
- * A reply in a thread, told to the people in it (design §9):
- * the delivery lane's `library.deliver.notice.reply` job
- * (lib/outbox/handlers/notices.ts) hands its payload here, and this tells each person it should through
- * `notify()` (lib/notifications/notify.ts), which keeps §7.5 and each person's choices.
- *
  * The people in a thread are whoever started it and whoever wrote in it before this reply. Its author is
- * never told of their own reply, and nobody the reply mentions hears of it twice: the mention is their
- * notice. A reply since deleted tells nobody.
+ * never told, nor anyone it mentions: the mention is their notice. A reply since deleted tells nobody.
  */
 import { and, eq, isNull, lt, or } from "drizzle-orm";
 import { commentFacts, commentNotice } from "@/lib/comments/notice";

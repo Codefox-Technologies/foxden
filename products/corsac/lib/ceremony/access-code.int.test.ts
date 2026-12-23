@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { PDFDocument } from "@cantoo/pdf-lib";
 import { eq } from "drizzle-orm";
 import { GET as pdfRoute } from "@/app/api/sign/[token]/pdf/route";
@@ -29,6 +29,13 @@ import {
 } from "./actions";
 import { OtpRequiredError } from "./errors";
 
+/** Read by the case that needs https. */
+const served = vi.hoisted(() => ({ at: null as string | null }));
+vi.mock("@/lib/config/env", async (original) => {
+  const real = await original<typeof import("@/lib/config/env")>();
+  return { ...real, env: () => (served.at ? { ...real.env(), BASE_URL: served.at } : real.env()) };
+});
+
 const CODE = "Blue-Otter-42";
 const meta = { ip: "203.0.113.9", userAgent: "vitest" };
 const PNG_1PX = Buffer.from(
@@ -47,7 +54,6 @@ async function makeDoc(): Promise<string> {
   return id;
 }
 
-/** A sent one-signer document whose signer holds an access code. */
 async function sentWithCode(code: string = CODE) {
   const docId = await makeDoc();
   const ada = await addRecipient(db, docId, {
@@ -216,6 +222,20 @@ describe("the signing page's access code gate", () => {
     );
     expect(await res.json()).toEqual({ verified: true });
     expect(res.headers.get("set-cookie")).toMatch(/^corsac_ceremony=cer_.+HttpOnly/);
+  });
+
+  it("inside another site's frame, the cookie is one the browser sends back there", async () => {
+    const { ada } = await sentWithCode();
+    served.at = "https://sign.test";
+    const res = await accessCodeRoute(
+      new Request("https://sign.test/api/sign/x/access-code", {
+        method: "POST",
+        body: JSON.stringify({ code: CODE, embedded: true }),
+      }),
+      { params: Promise.resolve({ token: token(ada) }) },
+    );
+    served.at = null;
+    expect(res.headers.get("set-cookie")).toMatch(/HttpOnly.+Secure; SameSite=None; Partitioned$/);
   });
 });
 

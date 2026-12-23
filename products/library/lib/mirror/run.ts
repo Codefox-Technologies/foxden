@@ -1,25 +1,15 @@
 /**
- * A mirror's run (§5.7): the git importer (`lib/import/git.ts`) run on every push.
- *
- * 1. **One run per mirror at a time,** in any number of processes: a session advisory lock on the
- *    mirror's key, on a connection reserved for the run. A second run finds it held and says so
- *    (`busy`); whoever holds it is fetching the same push, and the poll comes back in 30 s anyway.
- * 2. **Fetch** the followed branch into the mirror's own bare clone (`remote.ts`), kept between runs.
- * 3. **Only the commits since the last run** (`last_commit`), read by `readHistory` with the files
- *    already mirrored as the lineages they add to. With no last run, after a force push rewrote the
- *    history, or once what it follows changed, the whole history instead: the first run of a mirror
- *    brings each file with its full history (renames followed), and never a file deleted before then.
- * 4. **Each commit that changed a file is a version** with its author, time and commit id, through
- *    `writeLineage` (so `insertVersion`, the index and the credential flags apply). A deleted file goes
- *    to the trash; a renamed one keeps its page, which follows it to its new folder and title.
- * 5. **Idempotent.** Pages are found again by their file (`mirror_files`, as of the last commit) or
- *    by their import key, and a commit already on a page is never imported twice. `mirror_files` and
- *    `last_commit` move together in one transaction at the end, so a run that dies half way is run
- *    again from the same commit and finds what it already wrote.
- * 6. **Links by path** (`[runbook](../ops/runbook.md)`) are resolved in that same transaction, once
- *    every file's place is known (`lib/links/paths.ts`).
- *
- * Nothing else writes a mirrored page: every other writer refuses one (`PageAccess.mirror`).
+ * A mirror's run: the git importer (lib/import/git.ts) on every push.
+ * 1. One run per mirror at a time, by a session advisory lock on a reserved connection; a second one
+ * answers `busy`.
+ * 2. Fetch into the mirror's own bare clone.
+ * 3. Read only the commits since `last_commit`; the whole history on a first run, after a force push, or
+ * once what it follows changed. A file deleted before a first run is never brought in.
+ * 4. Each commit that changed a file is a version. A deleted file goes to the trash; a renamed one keeps
+ * its page.
+ * 5. `mirror_files` and `last_commit` move together in one transaction at the end, so a run that dies is
+ * run again from the same commit and finds what it already wrote. Links by path are resolved in it too.
+ * Nothing else writes a mirrored page (`PageAccess.mirror`).
  */
 import path from "node:path";
 import type postgres from "postgres";
@@ -39,16 +29,12 @@ import { pathMatcher, pathspecOf } from "./paths";
 import { fetchBranch, isAncestor } from "./remote";
 import { repoLabel } from "./source";
 
-/**
- * A mirror's advisory key: one bigint hashed from its space, as the collab rooms' are, so it never
- * meets the two-key locks (the tree's, the links') whatever its value.
- */
+/** One bigint, so it never meets the two-key locks (the tree's, the links'). */
 const mirrorKey = (spaceId: string) => `library-mirror:${spaceId}`;
 
 export const mirrorDir = () => path.resolve(env().LIBRARY_MIRROR_DIR);
 
-export interface MirrorCounts {
-  /** Pages this run made, added versions to, or put in the trash. */
+interface MirrorCounts {
   files: number;
   versions: number;
   trashed: number;
@@ -62,10 +48,8 @@ export type RunResult =
 
 export interface RunDeps {
   db?: Db;
-  /** The pool a run reserves its lock's connection from. */
   sql?: ReturnType<typeof postgres>;
   store?: BlobStore;
-  /** Where clones are kept (`LIBRARY_MIRROR_DIR`). */
   dir?: string;
 }
 
@@ -205,7 +189,7 @@ async function place(w: LineageWriter, pageId: string, rel: string, from?: { nam
     if (page!.trashedAt) set.trashedAt = null;
     if (title !== page!.title) {
       set.title = title;
-      // The old title stays an alias, so links written to it still resolve (§7.3), as a rename keeps it.
+      // The old title stays an alias, so links written to it still resolve, as a rename keeps it.
       set.aliases = sql`CASE WHEN ${page!.title} = ANY(${pages.aliases}) THEN array_remove(${pages.aliases}, ${title}) ELSE array_append(array_remove(${pages.aliases}, ${title}), ${page!.title}) END` as unknown as string[];
     }
     if (parentId !== page!.parentId) {
@@ -230,7 +214,7 @@ async function tidyFolders(tx: Tx, spaceId: string, folderPrefix: string): Promi
        AND (trashed_at IS NULL) <> (id IN (SELECT id FROM keep))`);
 }
 
-export interface MirrorPlan {
+interface MirrorPlan {
   head: string;
   commits: number;
   docs: number;

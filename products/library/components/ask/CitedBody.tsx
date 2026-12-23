@@ -9,10 +9,8 @@ import editor from "@/components/editor/PageEditor.module.css";
 import styles from "./ask.module.css";
 
 /**
- * A doc version an answer cited (design §13.2), read only, with the quote marked where it stands. The quote is found
- * by phase 3's rule for a comment's quote (`findAnchor` over the doc's plain text, lib/comments/quote.ts), the same
- * text Ask quoted from, so what was checked against the passage is found here again; a quote found more than once is
- * marked where it is first. Found nowhere (the version was purged meanwhile), nothing is marked, and it says so.
+ * The quote is found with `findAnchor` over the same plain text Ask quoted from (lib/comments/quote.ts).
+ * Found more than once, the first is marked; found nowhere (the version was purged meanwhile), it says so.
  */
 export function CitedBody({ doc, quote }: { doc: unknown; quote: string }) {
   const ref = useRef<HTMLDivElement>(null);

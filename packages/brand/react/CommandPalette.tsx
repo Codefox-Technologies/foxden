@@ -16,7 +16,9 @@ import {
   isSearchKey,
   KEY_GAP_MS,
   modalOpen,
+  onOpenAssistant,
   onOpenPalette,
+  openAssistant,
   paletteOpened,
   openPalette,
   toggleSidebar,
@@ -35,22 +37,18 @@ import type { SuiteLink } from "../../shared/src/apps/registry";
 import { SUITE_CONNECTIONS_PATH, suiteConnectionsUrl } from "../../shared/src/mcp/connect";
 import { suiteHead, useSuiteLinks } from "./AppSwitcher";
 import { SUITE_PAGES } from "../../shared/src/apps/pages";
+import { placeName, placeOf } from "../../shared/src/apps/places";
 import { smartPalette } from "./PaletteSmart";
 import { askView } from "./PaletteAsk";
-import { asksFirst, recallAsking, type AskAgent } from "./palette-ask";
+import { ask as askAssistant, askState, asksFirst, onAsk, recallAsking, setAssistant } from "./palette-ask";
+import type { SuiteOrigins } from "./palette-markdown";
 import { poolRows, rankPalette, type RankedSection } from "./palette-rank.ts";
 
 /**
- * ⌘K, `?`, `g`+letter and `/`: the suite's command palette, its shortcut
- * sheet and the keys that open them, mounted once per shell as `<SuiteKeys>`.
- * Communications' palette is the base; Pulse's gave nested panels, ⌘↵ for a
- * new tab and `exact` refs. A product supplies data only: destinations (the
- * Pages group, the `g` letters, the sheet's "Everywhere" rows), commands, and
- * optionally async `sources` and extra sheet sections.
- *
- * A page that owns ⌘K or `/` itself (Pampas' builder quick-insert) takes the
- * key in the capture phase and calls `preventDefault()`; the palette listens
- * in the bubble phase and stands down on a handled event.
+ * The command palette, its shortcut sheet and the keys that open them, mounted once per shell as `<SuiteKeys>`. A
+ * product supplies data only.
+ * A page that owns ⌘K or `/` itself takes the key in the capture phase and calls `preventDefault()`: the palette
+ * listens in the bubble phase and stands down on a handled event.
  */
 
 export type PaletteCommand = {
@@ -68,6 +66,10 @@ export type PaletteCommand = {
   exact?: readonly string[];
   /** Another app's row (its page, record, action, or the app itself): listed under every row of this app's (`palette-rank.ts`). */
   elsewhere?: boolean;
+  /** Put after the rows of its own standing, however well it matched: an archived record (`palette-rank.ts`). */
+  later?: boolean;
+  /** Its place in the search answer it came from: kept among rows that match as well (`palette-rank.ts`). */
+  order?: number;
   /** Decorative icon displayed before the label. */
   icon?: ReactNode;
   /** Replaces the icon (an avatar). */
@@ -86,6 +88,8 @@ export type PaletteCommand = {
   inert?: boolean;
   /** A way on, not a result ("See all 10 pages that match"): left out of its group's count, so the count is of results. */
   uncounted?: boolean;
+  /** The app whose search answered the row (`palette-rank.ts`). */
+  source?: string;
 };
 
 export type PalettePanel = {
@@ -101,8 +105,10 @@ export type PalettePanel = {
   body?: () => ReactNode;
 };
 
-/** Results that need a round trip, fetched 150ms after typing stops. A source that rejects is
- *  said in the palette, `failed` and then the humanised reason, instead of reading as "Nothing matches". */
+/**
+ * Results that need a round trip, fetched 150ms after typing stops. A source that rejects says `failed` and the
+ * reason, instead of reading as "Nothing matches".
+ */
 export type PaletteSource = ((
   term: string,
   signal: AbortSignal,
@@ -113,7 +119,7 @@ export type PaletteSource = ((
   failed?: string;
 };
 
-/** Typing `prefix` first narrows to `groups`, the way Linear and VS Code do. */
+/** Typing `prefix` first narrows to `groups`. */
 export type PaletteScope = {
   /** Leading query text that activates this scope. */
   prefix: string;
@@ -144,8 +150,17 @@ export type PaletteOptions = {
   navigate: (href: string) => void;
   /** Opened already drilled into this panel (`openPalette(page)` with a page in `SuiteKeys`' `panels`). */
   initialPanel?: PalettePanel;
-  /** Ask Codefox: an "Ask Codefox: <query>" row and Tab open this Culpeo agent's chat with the query; ⌘K reopens it there. `SuiteKeys` supplies the one Admin names (`PALETTE_ASK_URL`), and none while Admin names none. */
-  ask?: AskAgent;
+  /** The suite's assistant: an "Ask: <query>" row, and Tab, ask it what is typed; ⌘K reopens it there. `SuiteKeys` supplies it where Admin says the assistant is set up. */
+  ask?: PaletteAsk;
+};
+
+export type PaletteAsk = {
+  /** Whether the list offers it. The conversation opens without this when a product asked for it (`openAssistant`). */
+  offered: boolean;
+  /** Opened on the conversation instead of the list, with this in its field. */
+  open?: { draft: string };
+  /** Where each app of this suite answers: the only places a link in an answer may go. */
+  origins: SuiteOrigins;
 };
 
 const ASK_ID = "codefox:ask";
@@ -194,8 +209,10 @@ export function CommandPalette({
   // The sources that rejected on the current term, by index, with why.
   const [failures, setFailures] = useState<{ source: number; reason: unknown }[]>([]);
   const [recent] = useState(() => readRecent(recentKey));
-  // The agent replaces the list; closed on the agent earlier this page load, the palette reopens there.
-  const [asking, setAsking] = useState<{ question: string } | null>(() => (ask && !initialPanel && recallAsking() ? { question: "" } : null));
+  // The conversation replaces the list; closed on it earlier this page load, the palette reopens there.
+  const [asking, setAsking] = useState<{ draft: string } | null>(() => (ask && !initialPanel && (ask.open || (ask.offered && recallAsking())) ? { draft: ask.open?.draft ?? "" } : null));
+  const offered = !!ask?.offered;
+  const resumes = useSyncExternalStore(onAsk, askState, askState).entries.length > 0;
 
   const panel = stack.at(-1);
   const scope = panel ? undefined : scopes.find((s) => query.startsWith(s.prefix));
@@ -249,9 +266,9 @@ export function CommandPalette({
     const pool = poolRows(commands, found, base).filter((command) => !scope || scope.groups.includes(command.group));
     if (term) {
       const ranked = rankPalette(pool, term);
-      if (!ask || scope) return ranked;
+      if (!offered || scope) return ranked;
       // Always offered; first when it reads as a question.
-      const row: Section = { group: m.askGroup, commands: [{ id: ASK_ID, group: m.askGroup, label: m.askRow(term), hint: m.askRowHint, keys: ["Tab"] }] };
+      const row: Section = { group: m.askGroup, commands: [{ id: ASK_ID, group: m.askGroup, label: m.askRow(term), hint: m.askRowHint, icon: <AskGlyph />, keys: ["Tab"] }] };
       return asksFirst(term) ? [row, ...ranked] : [...ranked, row];
     }
     // Idle: what was used last, then every group in the order given.
@@ -259,7 +276,7 @@ export function CommandPalette({
     const recents = scope ? [] : recent.flatMap((id) => byId.get(id) ?? []).slice(0, 4);
     const shown = new Set(recents.map((command) => command.id));
     const order = [...new Set([recentGroup, ...groups, ...pool.map((command) => command.group)])];
-    return order
+    const idle = order
       .map((group) => ({
         group,
         commands:
@@ -272,13 +289,15 @@ export function CommandPalette({
               : [],
       }))
       .filter((section) => section.commands.length);
-  }, [panel, term, commands, found, scope, recent, groups, idleHidden, idleLimit, recentGroup, ask, m]);
+    if (!offered || scope) return idle;
+    const row: Section = { group: m.askGroup, commands: [{ id: ASK_ID, group: m.askGroup, label: resumes ? m.askRowResume : m.askRowIdle, hint: m.askRowHint, icon: <AskGlyph />, keys: ["Tab"] }] };
+    // Under what was used last, so Enter still opens that.
+    return recents.length ? [idle[0]!, row, ...idle.slice(1)] : [row, ...idle];
+  }, [panel, term, commands, found, scope, recent, groups, idleHidden, idleLimit, recentGroup, offered, resumes, m]);
 
   const results = sections.flatMap((section) => section.commands);
   const index = Math.min(active, Math.max(0, results.length - 1));
-  // Searching for the fox's code finds nothing, and the first time ever it
-  // says where to type it instead (fox-game.ts). Claimed before paint, so the
-  // ordinary line never flashes first.
+  // Claimed before paint, so the ordinary line never flashes first.
   const [foxHint, setFoxHint] = useState(false);
   const foxSearch = !searching && results.length === 0 && isFoxWord(term);
   useLayoutEffect(() => {
@@ -303,12 +322,16 @@ export function CommandPalette({
     setActive(0);
   };
 
+  /** Into the conversation, with what is typed asked at once; while an answer is on its way it waits in the field. */
+  function startAsking() {
+    const waits = askState().busy;
+    if (term && !waits) askAssistant(term);
+    setAsking({ draft: waits ? term : "" });
+  }
+
   function choose(command: PaletteCommand | undefined, newTab = false) {
     if (!command || command.inert) return;
-    if (command.id === ASK_ID) {
-      setAsking({ question: term });
-      return;
-    }
+    if (command.id === ASK_ID) return startAsking();
     if (newTab && command.href) {
       remember(recentKey, command.id);
       close();
@@ -321,8 +344,8 @@ export function CommandPalette({
     }
     remember(recentKey, command.id);
     close();
-    // After the palette has closed and handed focus back, so a command that
-    // opens another dialog returns focus to the same place.
+    // After the palette has closed and handed focus back, so a command that opens another dialog returns focus to the
+    // same place.
     requestAnimationFrame(() => (command.run ? command.run() : navigate(command.href!)));
   }
 
@@ -339,10 +362,10 @@ export function CommandPalette({
     if (emacs || event.key === "ArrowDown" || event.key === "ArrowUp") move(rove(emacs ?? event.key, results.length, index));
     else if (event.key === "PageDown") move(Math.min(results.length - 1, index + 8));
     else if (event.key === "PageUp") move(Math.max(0, index - 8));
-    else if (event.key === "Tab" && !event.shiftKey && ask && !panel) {
-      // Any query asks the agent instead; Tab leaves the field nowhere else in a palette.
+    else if (event.key === "Tab" && !event.shiftKey && offered && !panel) {
+      // Any query asks the assistant instead; Tab leaves the field nowhere else in a palette.
       event.preventDefault();
-      setAsking({ question: term });
+      startAsking();
     } else if (event.key === "Enter") {
       event.preventDefault();
       choose(current, event.metaKey || event.ctrlKey);
@@ -359,8 +382,9 @@ export function CommandPalette({
 
   if (asking && ask) {
     return askView({
-      agent: ask,
-      question: asking.question,
+      draft: asking.draft,
+      origins: ask.origins,
+      navigate,
       onExit: () => {
         setAsking(null);
         requestAnimationFrame(() => input.current?.focus());
@@ -502,7 +526,7 @@ export function CommandPalette({
             <kbd className="fx-palette-key">→</kbd> {m.footerMore}
           </span>
         )}
-        {ask && !panel && (
+        {offered && !panel && (
           <span>
             <kbd className="fx-palette-key">Tab</kbd> {m.footerAsk}
           </span>
@@ -618,7 +642,7 @@ export function SuiteKeys({
   suite,
   hidePages = NO_PAGES,
   ...palette
-}: Omit<PaletteOptions, "commands" | "initialPanel"> & {
+}: Omit<PaletteOptions, "commands" | "initialPanel" | "ask"> & {
   /** Shell pages used for palette rows, g-letter navigation and shortcut help. */
   destinations: readonly Destination[];
   /** Additional root palette commands; defaults to an empty array. */
@@ -629,7 +653,7 @@ export function SuiteKeys({
   searchRef?: RefObject<HTMLElement | null>;
   /** Offer "Collapse or expand the sidebar" (false where there is no rail). */
   sidebar?: boolean;
-  /** Pages `openPalette(page)` can open the palette on, drilled in (Pulse's `c` → "New item in…"). */
+  /** Panels that `openPalette(page)` can open directly, such as a destination picker for a new item. */
   panels?: Readonly<Record<string, () => PalettePanel>>;
   /**
    * Where the product draws the v9 Help popover (`react/Help.tsx`), `?` opens
@@ -644,10 +668,9 @@ export function SuiteKeys({
    */
   app?: AppId;
   /**
-   * The suite's apps, as the app switcher draws them (`suiteLinks`). Every other app becomes a row
-   * in Apps, and Admin's connections page (the suite's one MCP page) a row of its own. Omitted, the
-   * palette reads the product's own `/api/suite-links`, the same fetch the switcher makes; pass it
-   * only where that route is on another origin (Pulse's web app).
+   * The same `suiteLinks` rows as the app switcher. Apps lists each other app and a separate row for
+   * Admin's connections page. The palette fetches `/api/suite-links` by default. Pass the rows
+   * when that route is on another origin.
    */
   suite?: readonly SuiteLink[];
   /** Paths of this app's own pages (`SUITE_PAGES`) the palette leaves out, such as a page that cannot work yet. */
@@ -658,8 +681,8 @@ export function SuiteKeys({
   const suiteLinks = suite ?? fetchedSuite;
   const messages = useLocale().messages;
   const m = messages.palette;
-  // Admin's origin, from the same rows the switcher draws: with none, the palette is the one it always was.
-  // The current app being Admin means the page's own origin (""), unless the row names one.
+  // With no Admin origin the smart half is off. The current app being Admin means the page's own origin (""), unless
+  // the row names one.
   const adminLink = suiteLinks.find((link) => link.id === "management" && (link.href || (app ? link.id === app : link.current)));
   const adminOrigin = adminLink ? adminLink.href : null;
   const currentApp = app ?? suiteLinks.find((link) => link.current)?.id ?? null;
@@ -669,12 +692,20 @@ export function SuiteKeys({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [adminOrigin, m, currentApp, suiteLinks],
   );
-  // Ask Codefox: only the agent Admin names (its PALETTE_ASK_URL). None by default, so a fresh install's palette
-  // draws no Ask row and sends what a person types nowhere (README "What an install sends out").
-  const [askAgent, setAskAgent] = useState<AskAgent | null>(null);
+  // The assistant is offered only where Admin says it is set up, to a person signed in there.
+  const assistant = useSyncExternalStore(onAsk, askState, askState);
+  // A product asked for the conversation (`openAssistant`); `at` moves each time, so an open palette goes to it too.
+  const [asked, setAsked] = useState<{ at: number; draft: string } | null>(null);
+  const origins = useMemo<SuiteOrigins>(() => {
+    const found = new Map<string, AppId>();
+    for (const link of suiteLinks) if (link.href && URL.canParse(link.href)) found.set(new URL(link.href).origin, link.id);
+    if (currentApp && typeof window !== "undefined") found.set(window.location.origin, currentApp);
+    return found;
+  }, [suiteLinks, currentApp]);
+  useEffect(() => setAssistant({ adminOrigin, app: currentApp }), [adminOrigin, currentApp]);
   // Opening the palette lists every app's tools into Admin's cache, so the first keystroke is fast.
   useEffect(() => {
-    if (open === "palette") smart?.warm(setAskAgent);
+    if (open === "palette") smart?.warm();
   }, [open, smart]);
   // Help (and anything else floating) closes when the palette or the sheet opens over it.
   useEffect(() => {
@@ -694,16 +725,26 @@ export function SuiteKeys({
     () =>
       onOpenPalette((next) => {
         setPage(next);
+        setAsked(null);
         setOpen(next === "shortcuts" ? "sheet" : "palette");
       }),
     [],
   );
+  useEffect(
+    () =>
+      onOpenAssistant((question) => {
+        // While an answer is on its way the question waits in the field.
+        const waits = askState().busy;
+        if (question && !waits) askAssistant(question);
+        setPage("root");
+        setAsked((was) => ({ at: (was?.at ?? 0) + 1, draft: waits ? question : "" }));
+        setOpen("palette");
+      }),
+    [],
+  );
 
-  // "Go to" mode (keys.ts goStep): `g` arms it for KEY_GAP_MS, and while it
-  // is armed the document carries `data-fx-go`, which lights the v9 rail's
-  // letters, and the "Go to…" hint is drawn; a letter, Escape or the gap ends
-  // it. Capture phase, so a `g` jump is seen before any page's own handler:
-  // `g k` goes to Knowledge and never reaches the inbox's "previous".
+  // `g` arms "Go to" mode for KEY_GAP_MS, and the document carries `data-fx-go`, which lights the rail's letters.
+  // Capture phase, so a `g` jump is seen before any page's own handler.
   const mode = useRef<GoMode>(null);
   const [going, setGoing] = useState(false);
   const goTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -737,11 +778,11 @@ export function SuiteKeys({
   useKeydown(
     (event) => {
       if (isPaletteChord(event, isMac())) {
-        // The palette and the sheet swap for each other; any other dialog
-        // (a confirmation, the bug report) keeps the keyboard.
+        // The palette and the sheet swap for each other; any other dialog keeps the keyboard.
         if (event.defaultPrevented || (modalOpen() && !open)) return;
         event.preventDefault();
         setPage("root");
+        setAsked(null);
         setOpen(open === "palette" ? null : "palette");
         return;
       }
@@ -756,6 +797,7 @@ export function SuiteKeys({
         if (field) field.focus();
         else {
           setPage("root");
+          setAsked(null);
           setOpen("palette");
         }
       }
@@ -773,17 +815,16 @@ export function SuiteKeys({
       .map((link) => ({
         id: `app:${link.id}`,
         group: m.apps,
-        label: link.name,
-        hint: link.tagline,
-        search: [m.appSearch, link.id, link.mark],
-        exact: [link.name],
+        label: placeName(link.id, link.name),
+        hint: placeOf(link.id)?.line ?? link.tagline,
+        search: [m.appSearch, link.name, link.id, link.mark],
+        exact: [placeName(link.id, link.name), link.name],
         elsewhere: true,
         leading: suiteHead(link.id, link),
         href: link.href,
         run: leave(link.href),
       }));
-    // Every other app's pages (`SUITE_PAGES`, the deep ones too), so one palette reaches everything; listed once
-    // typed for, and always under this app's own rows.
+    // Listed once typed for, and always under this app's own rows.
     const elsewhere = suiteLinks
       .filter((link) => link.href && !isCurrent(link))
       .flatMap((link) =>
@@ -791,16 +832,15 @@ export function SuiteKeys({
           id: `suitepage:${link.id}:${page.path}`,
           group: m.otherAppPages,
           label: page.label,
-          hint: page.section ? `${link.name} · ${page.section}` : link.name,
-          search: [link.name, link.id, ...(page.section ? [page.section] : []), ...(page.search ?? [])],
+          hint: page.section ? `${placeName(link.id, link.name)}, ${page.section}` : placeName(link.id, link.name),
+          search: [placeName(link.id, link.name), link.name, link.id, ...(page.section ? [page.section] : []), ...(page.search ?? [])],
           elsewhere: true,
           leading: suiteHead(link.id, link),
           href: `${link.href.replace(/\/+$/, "")}${page.path}`,
           run: leave(`${link.href.replace(/\/+$/, "")}${page.path}`),
         })),
       );
-    // This app's own pages that its rail does not list (a settings tab, an import, a "new" page), opened by its
-    // router; listed once typed for, like the other apps' pages.
+    // This app's own pages that its rail does not list; listed once typed for.
     const railed = new Set([...destinations, ...commands].flatMap((row) => (row.href ? [row.href.replace(/^https?:\/\/[^/]+/, "")] : [])));
     const deeper = (currentApp ? (SUITE_PAGES[currentApp] ?? []) : [])
       .filter((page) => !railed.has(page.path) && !hidePages.includes(page.path))
@@ -917,9 +957,10 @@ export function SuiteKeys({
       <Dialog open={open === "palette"} onClose={close}>
         <DialogContent className="fx-palette" aria-label={m.commandPalette}>
           <CommandPalette
+            key={asked?.at ?? 0}
             {...palette}
             sources={smart ? [...(palette.sources ?? []), ...smart.sources] : palette.sources}
-            ask={askAgent ?? undefined}
+            ask={{ offered: assistant.status === "ready", open: asked ?? undefined, origins }}
             commands={all}
             groups={[...groups, m.pages, m.apps, m.general]}
             idleHidden={[...(palette.idleHidden ?? []), m.morePages, m.otherAppPages]}
@@ -932,8 +973,7 @@ export function SuiteKeys({
       </Dialog>
       <FoxRun />
       {going && document.documentElement.dataset.den === "v9" && (
-        // A v9 look (den-v9.css): a product not on v9 keeps go mode's keys
-        // and draws nothing new.
+        // A product not on v9 keeps go mode's keys and draws nothing new.
         <div className="fx-go-hint" role="status">
           <kbd className="fx-kbd">G</kbd>
           <span>{m.goMode}</span>
@@ -975,12 +1015,49 @@ export function PaletteTrigger({
   );
 }
 
-// Inline marks rather than an icon dependency: this package has none.
+/**
+ * The visible way into the suite's assistant, for a rail or a page: it opens the palette on the conversation. Draw it
+ * only where the assistant can answer (Admin connected, AI set up); `compact` is the icon alone (a collapsed rail).
+ */
+export function AssistantTrigger({
+  label: suppliedLabel,
+  compact = false,
+  className = "",
+}: {
+  /** Button label; defaults to "Ask the assistant". */
+  label?: string;
+  /** Hides the text for a collapsed rail; defaults to false. */
+  compact?: boolean;
+  /** Additional CSS classes joined to the component classes. */
+  className?: string;
+}) {
+  const { palette } = useLocale().messages;
+  const label = suppliedLabel ?? palette.askTrigger;
+  return (
+    <button
+      type="button"
+      className={`fx-palette-trigger fx-ask-trigger${compact ? " is-compact" : ""} ${className}`.trim()}
+      onClick={() => openAssistant()}
+      aria-label={compact ? label : undefined}
+      title={compact ? label : undefined}
+    >
+      <AskGlyph />
+      {!compact && <span>{label}</span>}
+    </button>
+  );
+}
+
+// Inline: this package has no icon dependency.
 const svg = { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 const SearchIcon = () => (
   <svg {...svg} className="fx-palette-search-icon">
     <circle cx="11" cy="11" r="7" />
     <path d="m20 20-3.5-3.5" />
+  </svg>
+);
+const AskGlyph = () => (
+  <svg {...svg}>
+    <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
   </svg>
 );
 const EnterIcon = () => (

@@ -1,7 +1,8 @@
 "use client";
 
-import { Children, Fragment, cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type MouseEvent, type ReactElement, type ReactNode } from 'react';
+import { cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type MouseEvent, type ReactElement, type ReactNode } from 'react';
 import { cx } from './cx';
+import { flatChildren } from './flat-children';
 import { Icon } from './icons';
 import { isTypingTarget } from './keys';
 import { menuTypeahead, rove } from './overlay';
@@ -10,9 +11,10 @@ import { useLocale } from './locale';
 import { useVirtualRows, virtualChildren } from './use-virtual-rows';
 import { rowPosition, shouldVirtualise, type VirtualSetting } from './virtual-rows';
 
-/** Record rows, grouped or plain. `roving` opts a named set into arrow navigation;
- * links stay links, buttons stay buttons. Ordinary lists retain native tab order.
- * Lead and trail are outside the row action so either may contain a control. */
+/**
+ * `roving` opts a named set into arrow navigation; ordinary lists keep native tab order. Lead and trail are
+ * outside the row action, so either may contain a control.
+ */
 export interface ListProps extends ComponentProps<'ul'> {
   /** Row density and stripe treatment; defaults to plain. */
   variant?: 'plain' | 'dense' | 'striped';
@@ -37,9 +39,6 @@ export interface ListProps extends ComponentProps<'ul'> {
 /** A drawn row's place in a windowed list, read by ListItem for its own element. */
 const RowPosition = createContext<ReturnType<typeof rowPosition> | null>(null);
 const NO_ROWS: readonly number[] = [];
-function rowsIn(children: ReactNode): ReactNode[] {
-  return Children.toArray(children).flatMap(child => isValidElement<{ children?: ReactNode }>(child) && child.type === Fragment ? rowsIn(child.props.children) : [child]);
-}
 /** A row that is not drawn has no element to query, so its props say whether arrows may land on it. */
 function rowAction(child: ReactNode): { title: string; current: boolean } | null {
   if (!isValidElement(child) || child.type !== ListItem) return null;
@@ -56,9 +55,9 @@ export function List({ variant = 'plain', label, roving = false, typeahead = tru
   const controls = () => [...(root.current?.querySelectorAll<HTMLElement>('[data-list-action]:not(:disabled):not([aria-disabled="true"])') ?? [])]
     .filter(node => node.closest('[data-list-root]') === root.current);
   const enabled = roving && !!label;
-  // Windowed, the rows are indices and the roving tab stop is one of them, kept drawn wherever the list scrolls.
-  // Read once per new set of children, not on every scroll.
-  const all = useMemo(() => virtual === undefined || virtual === false ? null : rowsIn(children), [children, virtual]);
+  // Windowed, the roving tab stop is an index, kept drawn wherever the list scrolls. Read once per new set of
+  // children, not on every scroll.
+  const all = useMemo(() => virtual === undefined || virtual === false ? null : flatChildren(children), [children, virtual]);
   const windowed = !!all && shouldVirtualise(all.length, virtual);
   const actions = useMemo(() => windowed ? all!.flatMap((child, index) => { const action = rowAction(child); return action ? [{ index, ...action }] : []; }) : [], [all, windowed]);
   const [stop, setStop] = useState(-1);
@@ -107,9 +106,8 @@ export function List({ variant = 'plain', label, roving = false, typeahead = tru
     if (at < 0) return;
     let next = rove(event.key, targets.length, at, false);
     if (next !== null) search.current = { text: '', at: 0 };
-    // A host that owns its single keys keeps them: without this the branch below
-    // consumes every printable key and preventDefaults it, so the product's own
-    // shortcuts never fire while focus is in the list.
+    // Without this the branch below consumes every printable key, so a product's own single-key shortcuts never fire
+    // while focus is in the list.
     else if (typeahead && event.key.length === 1 && /\S/.test(event.key)) {
       const labels = windowed ? actions.map(action => action.title) : (targets as HTMLElement[]).map(node => node.dataset.textValue ?? '');
       const result = menuTypeahead(labels, at, event.key, search.current, Date.now());
@@ -184,10 +182,13 @@ export type ListItemProps = RowSlots & (
     onSelect?: never
   })
 );
-/** The words inside a slot, for the tooltip of an end slot that ellipsises or, in a narrow list, keeps
- * only a dot or a face. A mark that prints a name from a prop (Person, Avatar) gives that name; a
- * control names itself, so its words are left out. */
-function textOf(node: ReactNode): string {
+/**
+ * The words inside a slot, for its tooltip. A mark that prints a name from a prop gives that name; a control names
+ * itself, so its words are left out. Each node is read through `settled`: a server component's slot can be a lazy
+ * reference on the server and the element itself in the browser, and the two titles would fail hydration.
+ */
+function textOf(given: ReactNode): string {
+  const node = settled(given);
   if (typeof node === 'string' || typeof node === 'number') return String(node);
   if (Array.isArray(node)) return node.map(textOf).filter(Boolean).join(' ');
   if (isValidElement(node)) {

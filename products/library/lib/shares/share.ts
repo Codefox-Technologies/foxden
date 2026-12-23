@@ -1,7 +1,3 @@
-/**
- * A share (design §8.4, 0021): its row as every part of shares reads it, what makes one live, and the pin
- * it hands the delivery boundary (lib/outsiders/deliver.ts).
- */
 import { sha256Hex } from "@codefox/shared/auth/tokens.ts";
 import { and, eq, gt, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { DbOrTx } from "@/lib/db/client";
@@ -29,7 +25,6 @@ export async function shareByToken(db: DbOrTx, token: string): Promise<ShareRow 
   return row ?? null;
 }
 
-/** Where the share stands now, for whoever opens it. */
 export function shareState(share: ShareRow, now = new Date()): "live" | "revoked" | "withdrawn" | "expired" {
   if (share.revokedAt) return "revoked";
   if (share.withdrawnAt) return "withdrawn";

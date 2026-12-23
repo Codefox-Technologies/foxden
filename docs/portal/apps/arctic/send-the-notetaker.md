@@ -21,6 +21,24 @@ calendar. It also shows how to give people a booking link, so they can put a mee
 
 The dialog sends the notetaker now. To have it join a later meeting, use your calendar instead.
 
+## Transcribe a call with no notetaker in it
+
+Arctic can listen to the browser tab your call is in instead of joining it. It needs Chrome or Edge on a computer, and
+the call open in a tab of that browser, not in the Zoom or Teams app.
+
+1. Join the call in a browser tab.
+2. In Arctic, select **New meeting**, then **Transcribe a tab**.
+3. Leave **Include my microphone** on to have your own words in the transcript. Headphones work best.
+4. Select **Choose the meeting tab**, pick the call's tab, and leave **Also share tab audio** on.
+
+A bar at the bottom of Arctic shows that it is listening. Keep that Arctic tab open until you select **Stop**; then the
+notes are written as for any other meeting. Muting yourself in the call does not mute you in Arctic: use **Mic on** in
+the bar.
+
+Nobody in the call sees a notetaker, so tell them you are transcribing. Arctic turns the sound into text on your own
+server and keeps only the text, so there is no recording to play back. Everyone but you appears as **Others**. The
+playground does not offer this.
+
 ## Let it in and follow the call
 
 The meeting page shows a banner while the notetaker waits: **Admit the bot in your meeting** on Google Meet, **Admit the
@@ -44,7 +62,7 @@ message.
 
 Connect your calendar once, then choose which meetings the notetaker joins.
 
-1. Open **Settings**, then **Calendar connection**.
+1. Open **Settings**, then **Calendar**.
 2. Connect your calendar in one of these ways:
    - Select **Connect Google Calendar** and sign in with Google.
    - Select **Connect Microsoft 365 Calendar (experimental)** and sign in with Microsoft.
@@ -53,7 +71,10 @@ Connect your calendar once, then choose which meetings the notetaker joins.
 
    Google and Microsoft appear only when your server is set up for them; the link is always offered. Arctic only reads
    your calendar. It brings in the last 90 days as **Not recorded** history and your next 7 days as **Upcoming**, and
-   syncs every minute.
+   checks for changes at least every minute. A meeting you move further ahead than that stays, at its new date.
+   **Meetings** also shows everything else on your calendar, 60 days ahead: events with no video link, all-day events and
+   calls further away. They carry a small calendar icon, open in Google Calendar or Outlook, and only you see them. The
+   notetaker never joins one.
 3. Open **Auto-join** at the foot of the rail. It reads **Off** until you choose.
 4. Pick one rule:
    - **All meetings**: every meeting with a video link, except internal ones you do not organize.
@@ -68,13 +89,13 @@ notetaker goes only when the organizer's own settings send it.
 
 ### Keep one meeting in or out
 
-In **Schedule**, a coming meeting shows **Will join**, or **Won't join** when you point at it. Select it to switch: the
+In **Meetings**, a coming meeting shows **Will join**, or **Won't join** when you point at it. Select it to switch: the
 notetaker then joins or stays out of that meeting, whatever your rule says. An internal call you do not organize is the
 exception: it still joins only through its organizer.
 
 ### Choose who imported meetings are for
 
-Under **Who imported meetings are for** in **Settings**, **Calendar connection**:
+Under **Who imported meetings are for** in **Settings**, **Calendar**:
 
 - **Meetings with teammates** shares a meeting when someone else from your company is on it.
 - **Every meeting** shares everything the notetaker joins from your calendar.
@@ -114,6 +135,11 @@ Ask whoever runs the server.
 
 ## Troubleshooting
 
+### That tab was shared without its sound
+
+Select **Choose the meeting tab** again, pick the call's tab rather than a window or a screen, and turn on **Also share
+tab audio**.
+
 ### Nobody admitted the bot.
 
 Nobody let the notetaker in before it gave up. Select **Try again** and admit it when it knocks. If someone denied it by
@@ -131,7 +157,7 @@ account, then select **Try again**.
 ### Google Meet treated the notetaker as a guest
 
 The notetaker's Google account is signed out, and the host lets in signed-in people only. Someone who can manage Arctic
-signs it in again on the **Connect** page (see
+signs it in again under **Settings**, **Notetaker** (see
 [Set up Arctic for your team](/apps/arctic/set-up-for-your-team#connect-the-notetaker-s-accounts)). Then send it back in.
 
 ### Every notetaker is already in another meeting. Try again when one finishes.
@@ -143,6 +169,12 @@ joining window closes while they are busy fails. If this happens often, ask whoe
 
 Check **Auto-join** in the rail: it starts **Off**. Check that the meeting has a video link, that you did not decline
 it, and, for an internal call, that you are its organizer.
+
+### Your calendar stopped syncing
+
+Google or Microsoft no longer lets Arctic read your calendar: access was withdrawn or ran out, or the calendar box was
+left unticked when you connected. The bell tells you once. Select **Reconnect** above your meetings or under
+**Settings**, **Calendar**. The meetings already in Arctic stay.
 
 ### This calendar link stopped working
 

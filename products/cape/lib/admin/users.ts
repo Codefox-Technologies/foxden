@@ -11,26 +11,14 @@ import { newId } from "@/lib/ids";
 import { logAccess } from "./access-log";
 
 /**
- * Users and roles (`03` §3.6; `00` §5 M1 "users + roles (agent, lead,
- * admin)"). Roles map onto the suite's `admin | member` as `lib/auth/roles.ts`
- * says; the last-admin rule is `@codefox/shared/access`'s `canChangeRole` /
- * `canSetActive`, asked under one advisory lock (the Corsac device: a row lock
- * would deadlock two admins demoting each other).
- *
- * An invitation creates the account at once, with its role decided up front
- * and no password; the one-time link sets the
- * name and password. M1 sends no email — the URL is returned once.
+ * The last-admin rule is asked under one advisory lock: a row lock would deadlock two admins demoting each other. An invitation
+ * creates the account at once with no password; the link is returned once, and no email is sent.
  */
-/**
- * `active` is "not deactivated"; an invitee nobody has accepted yet is `invitedAt` too, and cannot sign in until they
- * do — the screen says so rather than "Active". `inviteExpiresAt`: when the newest open link stops working (null when
- * none is open: used, or the account was made before links were kept), so an expired invitation is said, not shown as
- * waiting for ever.
- */
+/** `inviteExpiresAt` is null when no link is open. */
 export interface AdminUser { id: string; email: string; name: string | null; role: ProductRole; active: boolean; invitedAt: string | null; inviteExpiresAt?: string | null }
 type Row = typeof users.$inferSelect;
 
-export const shapeUser = (u: Row, inviteExpiresAt: Date | null = null): AdminUser => ({
+const shapeUser = (u: Row, inviteExpiresAt: Date | null = null): AdminUser => ({
   id: u.id, email: u.email, name: u.name || null, role: productRole(u), active: u.deactivatedAt === null,
   // Only while the invitation is still open; an accepted invite is history.
   invitedAt: u.invitedAt && !u.inviteAcceptedAt ? u.invitedAt.toISOString() : null,
@@ -46,13 +34,13 @@ export async function listUsers(): Promise<AdminUser[]> {
 
 // Distinct from bootstrap's first-admin key (874_233_901) and every other product's.
 const ROLE_LOCK_KEY = 874_233_914;
-export const INVITE_TTL_DAYS = linkTtlDays("capeInvite");
+const INVITE_TTL_DAYS = linkTtlDays("capeInvite");
 
 export const invitePost = z.object({ email: z.string().trim().toLowerCase().email().max(254), role: z.enum(PRODUCT_ROLES) }).strict();
 export const userPatch = z.object({ role: z.enum(PRODUCT_ROLES).optional(), active: z.boolean().optional() }).strict()
   .refine(p => p.role !== undefined || p.active !== undefined, "role_or_active_required");
 
-export function inviteUrl(token: string): string {
+function inviteUrl(token: string): string {
   const base = env().CAPE_CONSOLE_ORIGIN ?? env().BASE_URL;
   return new URL(`/invite/${token}`, base).href;
 }
@@ -76,11 +64,7 @@ export async function inviteUser(actor: { userId: string; req: Request }, body: 
   });
 }
 
-/**
- * A new link for an invitation nobody has accepted — the old one expired (7 days) or was lost. Before, the account was
- * a dead end on a password-only install: inviting the address again was refused (`exists`) and nothing issued a link.
- * Every earlier link of theirs stops working; the new one is returned once, like an invite's. Access-logged.
- */
+/** A new link for an invitation nobody has accepted, returned once. Every earlier link of theirs stops working. */
 export async function reissueInvite(actor: { userId: string; req: Request }, id: string):
   Promise<{ status: "ok"; user: AdminUser; inviteUrl: string } | { status: "not_found" } | { status: "not_invited" }> {
   const token = newToken();
@@ -100,8 +84,8 @@ export async function reissueInvite(actor: { userId: string; req: Request }, id:
 export type PatchUserResult = { status: "ok"; user: AdminUser } | { status: "not_found" } | { status: "last_admin" } | { status: "agent_member_only" };
 
 /**
- * Who made a change: a Cape admin in a request, or Codefox Admin (`PEOPLE_MANAGED_BY=admin`, `./people-from-admin.ts`),
- * which is no Cape user and is logged by name (0087). Either way the same lock and last-admin rule apply.
+ * A Cape admin in a request, or Foxden Admin, which is no Cape user and is logged by name. Either way the same lock and last-admin
+ * rule apply.
  */
 export type UserActor = { userId: string; req: Request } | { via: "codefox-admin" };
 
@@ -115,15 +99,13 @@ export async function patchUser(actor: UserActor, id: string, patch: z.infer<typ
     const changes: Partial<typeof users.$inferInsert> = {};
     if (patch.role !== undefined) {
       const next = storedRole(patch.role);
-      // An agent (0089) is the lowest member role, always: not an admin (§5b rule 2), not a lead (rule 3, management).
+      // An agent principal is always the lowest member role: not an admin, not a lead.
       if (target.kind === "agent" && productRole(next) !== "agent") return { status: "agent_member_only" } as const;
-      // lead ↔ agent keeps the shared role; only admin ↔ member asks the guard.
       if (next.role !== target.role && canChangeRole(members, id, next.role).reason === "last-admin") return { status: "last_admin" } as const;
       Object.assign(changes, next);
     }
     let deactivated = false;
     if (patch.active !== undefined && patch.active !== (target.deactivatedAt === null)) {
-      // Asked of the snapshot as it would be after a role change in the same request.
       const after = members.map(m => m.id === id && changes.role ? { ...m, role: changes.role } : m);
       if (canSetActive(after, id, patch.active).reason === "last-admin") return { status: "last_admin" } as const;
       changes.deactivatedAt = patch.active ? null : new Date();

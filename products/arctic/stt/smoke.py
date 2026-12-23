@@ -147,4 +147,21 @@ assert status == 500, f"undecodable audio must be 5xx so the bot keeps word timi
 status, _, _ = post(BASE, CLIP, [("response_format", "srt")])
 assert status == 400, f"an unsupported format is a 4xx, got {status}"
 
+# Arabic: the model is fetched by this first request, then hears a real clip.
+AR_CLIP = (
+    "https://huggingface.co/csukuangfj2/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-1120ms-int8-2026-06-11"
+    "/resolve/cba1c96ca5ef0e8393b50584ae153a79145dc492/test_wavs/ar.wav"
+)
+with urllib.request.urlopen(AR_CLIP, timeout=60) as r:
+    arabic = r.read()
+status, _, raw = post(BASE, arabic, [("language", "ar"), ("response_format", "verbose_json")], timeout=900)
+assert status == 200, (status, raw[:300])
+body = json.loads(raw)
+print(f"arabic: {body['text']}")
+assert "ماذا" in body["text"], body["text"]
+assert all(0 <= s["start"] < s["end"] <= body["duration"] + 0.01 for s in body["segments"]), body["segments"]
+status, _, raw = post(BASE, CLIP, BOT)
+assert status == 200, status
+check_heard(json.loads(raw))
+
 print("smoke ok")

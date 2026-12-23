@@ -2,17 +2,12 @@ import { and, eq } from "drizzle-orm";
 import type { DbOrTx } from "@/lib/db/client";
 import { versions, type PageKind } from "@/lib/db/schema";
 import { fileVersions } from "@/lib/files/read";
+import { closedLinksIn } from "@/lib/links/closed";
 import type { Viewer } from "@/lib/spaces/access";
 import { pageFacts, pagesInside } from "@/lib/pages/overview";
 import { breadcrumbs, getPage, latestVersion } from "@/lib/pages/queries";
 
-/**
- * A page read in place, beside whatever the reader is looking at (components/preview): where it is, a doc's
- * markdown, a file's version to preview, and the pages directly inside it. Found through `getPage`, the
- * page route's own check, so a page the reader cannot open is null here exactly as it is a 404 there.
- * `version` names an older one (history's version numbers, a file's `?v=`); without it, the newest. An
- * artifact's frame stays on the full page; its kind is enough for the panel to say so.
- */
+/** Found through `getPage`, so a page the reader cannot open is null here exactly as it is a 404 there. */
 export interface PagePreview {
   id: string;
   title: string;
@@ -21,10 +16,10 @@ export interface PagePreview {
   trashed: boolean;
   space: { name: string; slug: string };
   crumbs: Array<{ id: string; title: string }>;
-  /** The version shown, and whether it is the newest. */
   version: { number: number; latest: boolean } | null;
   /** A doc's text at that version; null for a file or an artifact. */
   markdown: string | null;
+  closed: string[];
   /** A file's version at that number, null once purged (the full page says why). */
   file: { name: string; size: number; contentType: string } | null;
   inside: Array<{ id: string; title: string; kind: PageKind }>;
@@ -62,6 +57,7 @@ export async function pagePreview(db: DbOrTx, viewer: Viewer, pageId: string, op
     crumbs,
     version: number === null ? null : { number, latest: number === latest!.number },
     markdown,
+    closed: await closedLinksIn(db, viewer, markdown),
     file,
     inside: inside.filter((p) => p.parentId === page.id).map((p) => ({ id: p.id, title: p.title, kind: p.kind })),
   };

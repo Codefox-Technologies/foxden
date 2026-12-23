@@ -1,0 +1,431 @@
+# Swift Growth (product id: growth): the suite's marketing app. Its audience, segments,
+# email campaigns with their own tracking, and subscribe forms. `name` is the word
+# the registry row (packages/shared/src/apps/registry.ts) carries; the two change together.
+#
+# Sources of truth: products/growth/docker-compose.deploy.yml (the production
+# compose, run from /opt/growth) and products/growth/.env.example (the env
+# contract, pinned to this file by the drift test; lib/config/env.ts parses it on
+# first use, so the image and the migrate one-shot load with no environment).
+# Copied in shape from pampas.yaml.
+#
+# Installed by `foxden init`, which stages the compose file, the env example and
+# the deploy scripts from this binary. On its own it signs in with passwords: the
+# setup token is generated and the hand-over prints the one link that makes the
+# first person. Beside Admin, init pairs it like every product on Admin's feed
+# (plan.ts `pairingFor`, from the shared FEED_SUFFIX), and writes the Fennec and
+# Library links' secrets into both ends from the box key (links.ts).
+
+id: growth
+name: Swift
+installDir: /opt/growth
+productPath: products/growth
+envExample: products/growth/.env.example
+
+stack:
+  # `growth`, the install directory's basename: the project name the volumes
+  # (growth_growth-pg, growth_growth-data) carry.
+  name: growth
+  nameSource: manifest
+  composeFiles:
+    - docker-compose.deploy.yml
+  # Growth's row for the box's one Postgres (packages/postgres/box/box-postgres.sh reads it from the install, as
+  # Pulse's): staged beside the overlay, so `init`'s provision step finds it.
+  files:
+    - deploy/box-facts.env
+  # No updater profile: the box has one updater (/opt/foxden-updater), not one per stack.
+  profiles: []
+  overlays: []
+  # The box's one Postgres (packages/postgres/box): `init` gives the product a database there and puts this overlay
+  # last in COMPOSE_FILE with BOX_POSTGRES=foxden-postgres. Growth's row for box-postgres.sh is its own
+  # deploy/box-facts.env, which the install carries.
+  boxPostgres:
+    overlay: deploy/shared-db.compose.yml
+    tenant: growth
+    database: growth
+    owner: growth
+
+sizing:
+  # [MEASURED] 2 Dec 2026, the owner's preview (the same image, with Larkmoor's
+  # demo data: 251 contacts, campaigns sent into a captured mailbox): idle, the
+  # app 129 MiB, the worker 102, the sender 102, Postgres 42 (375 MiB); the peak
+  # each reached since it started, 169, 174, 175 and 104 MiB (620 MiB). A send of
+  # 50,000 is paced by the sender, one process, so it adds little at rest.
+  # Alone, the box's shared part (manifests/_box.yaml: the OS, the box's
+  # Postgres server, the updater, the ingress and 1 GB of headroom, 2 GB) plus
+  # what Growth adds, rounded up. Disk: the image (562 MB) kept twice (the
+  # release and its rollback); the rest is the database, two weeks of dumps and
+  # the data volume (uploaded images, while Library does not keep them; and the
+  # country file DB-IP publishes, with the one before it, about 40 MB, or about
+  # 650 MB with the regions file a site may ask for: 1 GB more since 6 Dec 2026).
+  tiers:
+    - id: baseline
+      vcpu: 2
+      ramGb: 3
+      diskGb: 21
+      # Beside another product: the app, the worker and the sender at their
+      # measured peaks (518 MiB) and the database's working set (104 MiB), with
+      # room for a large import or send.
+      adds: { vcpu: 0.5, ramGb: 0.75, diskGb: 9 }
+  headroomGb: 1.0
+
+# Loopback-only app (127.0.0.1:3440) behind the host's web server: no host ports
+# of its own.
+ports: []
+
+# ONE origin: growth.<domain> serves the people who use Growth and every page a
+# reader reaches (a subscribe form, a confirmation, an unsubscribe, preferences,
+# a tracked link or open, an email's images, the mail service's delivery
+# reports) alike; the app decides what is public, the edge never does.
+ingress:
+  mode: shared
+  subdomain: growth
+  upstreamPort: 3440
+  # Pages at the company's own addresses (go.<their domain>): one catch-all site
+  # on the shared Caddy sends any host it does not name to Growth, and fetches
+  # that host's certificate on its first visit only after Growth's ask answers
+  # 200 (an address a manager added whose DNS points here). The ask's address
+  # ends in a secret the CLI writes into the Caddyfile and, once Caddy has taken
+  # it, into Growth's .env as GROWTH_PAGE_DOMAINS_KEY: that is what turns the
+  # feature on in Growth, and without it Growth's door answers nothing.
+  onDemand:
+    ask: /api/public/page-domains/ask
+    keyEnv: GROWTH_PAGE_DOMAINS_KEY
+
+health:
+  # app/api/health: `version` is the image's GIT_SHA. It answers once the
+  # environment parses, which needs BASE_URL (derived below from the domain).
+  url: http://127.0.0.1:3440/api/health
+  versionField: version
+
+images:
+  registryEnv: GROWTH_REGISTRY
+  default: ghcr.io/codefox-technologies/foxden-suite
+  # One image, four services (migrate, app, worker, sender). The suite's box
+  # updater, published at the same commit.
+  repos:
+    - codefox-growth
+    - codefox-updater
+
+backup:
+  # Two artifacts per run: pg_dump AND a tar of the growth-data volume, where
+  # uploaded images live while Library does not keep them, and lists wait to
+  # import. 02:00, after Library's 01:55.
+  script: deploy/backup.sh
+  cron: "0 2 * * *"
+
+restore:
+  script: deploy/restore.sh
+  # APP_SECRET is kept: every unsubscribe, preferences and tracked link already in
+  # a reader's inbox, and every confirmation, is signed under it, so a new one
+  # breaks them all unless the old one is in APP_SECRET_PREVIOUS. On a new box the
+  # operator carries the old value across.
+  # GROWTH_DB_APP_PASSWORD and UPDATER_SECRET were minted on this box by `foxden
+  # init`, no archive carries them, and the running containers already hold
+  # them; restore.sh's `up -d` runs migrate, which sets the password on
+  # growth_app again.
+  regenerateSecrets: []
+  providerHandoff:
+    - name: "Codefox Admin sign-in client"
+      note: "If CODEFOX_AUTH_ISSUER is set, point Admin's GROWTH_ORIGIN at https://growth.<new-domain> so Admin registers the sign-in callback. An apex alone does not register it."
+    - name: "GHCR pull token"
+      key: UPDATER_REGISTRY_TOKEN
+      note: "the pull token from Codefox; re-issue if the old host was shared or is being decommissioned."
+    - name: "Sending domains and delivery reports"
+      key: RESEND_WEBHOOK_SECRET
+      note: "re-check each sending domain on Settings, Sending (SPF, DKIM, DMARC), and point the mail service's delivery-report webhook at https://growth.<new-domain>/api/hooks/email; without it bounces and complaints are not heard."
+
+# The password first boot (/setup): the hand-over prints the link with the
+# generated GROWTH_SETUP_TOKEN, which the page fills in. Once the first person
+# exists the token opens nothing.
+setupLink:
+  tokenKey: GROWTH_SETUP_TOKEN
+  path: /setup?token=
+
+migrate:
+  # Migrations reach the database ONLY through this one-shot runner (`npm run
+  # db:migrate`), as the owner; it then makes the runtime login growth_app. App,
+  # worker and sender wait on its completion.
+  service: migrate
+
+# This product's row in the box's one updater (packages/updater; /opt/foxden-updater/apps/<appId>.env). No urlEnv:
+# the CLI never reads one; the app's own Settings > Updates reaches the updater by the compose file's UPDATER_URL.
+updater:
+  secretEnv: UPDATER_SECRET
+  appId: growth-updater
+  snapshot: pg:db
+  healthUrl: http://app:3000/api/health
+  image: codefox-growth
+  registryEnv: GROWTH_REGISTRY
+
+# Outbound email. EMAIL_BACKEND is `none` on a fresh install (the example `init`
+# copies): Growth runs, and its campaigns leave through a mail service saved in
+# Swift (Settings, Sending: lib/delivery/router.ts), or, with none saved there,
+# through the box's once a box names one. `foxden email set` (and Admin's Server, Connections) gives it the box's
+# one Resend key and sender and turns the switch to `resend`; an operator who
+# sets `smtp` owns that relay (SMTP_URL). Growth sends campaigns as the senders a
+# person adds on its Settings, Sending, each on a sending domain it checks
+# itself; EMAIL_FROM is the suite's address for the rest. The mail service's
+# delivery reports (bounces, complaints) arrive at /api/hooks/email, signed with
+# RESEND_WEBHOOK_SECRET.
+email:
+  used: true
+  sendingDomainEnv: EMAIL_FROM
+  resendApiKeyEnv: RESEND_API_KEY
+  fromEnv: EMAIL_FROM
+  backendEnv: EMAIL_BACKEND
+  webhookCallbackPath: /api/hooks/email
+
+env:
+  # --- generated: the secrets the installer creates. APP_SECRET (32+ chars)
+  # derives every signing and encryption key in the product, the links in every
+  # email sent among them. POSTGRES_PASSWORD is what docker-compose.deploy.yml
+  # demands from .env (`${POSTGRES_PASSWORD:?set in .env}`).
+  - key: APP_SECRET
+    kind: generated
+    gen: hex32
+    secret: true
+  - key: POSTGRES_PASSWORD
+    kind: generated
+    gen: hex32
+    secret: true
+  # The runtime login app, worker and sender connect as (`growth_app`, which owns
+  # nothing); `migrate` makes it with this password, and compose refuses to start
+  # without it. Random per box, never derived from CODEFOX_BOX_KEY.
+  - key: GROWTH_DB_APP_PASSWORD
+    kind: generated
+    gen: hex32
+    secret: true
+  - shared: updater-secret
+
+  # --- derived. DATABASE_URL is the owner's, as the compose file gives migrate
+  # its own (app, worker and sender get growth_app's from compose, never this
+  # line). BASE_URL is the public origin: every redirect, the session cookie, the
+  # sign-in return address and every link in an email are built from it, and
+  # /api/health does not answer without it.
+  - key: DATABASE_URL
+    kind: derived
+    from: template
+    template: postgres://growth:${POSTGRES_PASSWORD}@db:5432/growth
+  - key: BASE_URL
+    kind: derived
+    from: domain
+    shape: https-url
+  # The first person who can manage Growth: the installer's own first sign-in
+  # through Admin (when `init` pairs it), with no password. Read only until
+  # Growth has someone, so seeded on a fresh install only (Library's rule).
+  - key: SEED_OWNER_EMAIL
+    kind: derived
+    from: adminEmail
+    shape: email
+    initialOnly: true
+  # The password first boot's setup link token (/setup?token=…). Generated so an
+  # install with no sign-in door can still make its first person; with Admin it
+  # is never asked for.
+  - key: GROWTH_SETUP_TOKEN
+    kind: generated
+    gen: hex32
+    secret: true
+  - shared: updater-pull
+
+  # --- fixed: the same value on every install.
+  - key: COMPOSE_PROFILES
+    kind: fixed
+    value: ""
+
+  # --- the version pin, the compose file, the updater's tunables and the apex:
+  # the suite's rows, spelled out once in _shared.yaml.
+  - shared: tag-pin
+  - shared: compose-file
+  - shared: box-postgres
+  - shared: updater-knobs
+  - shared: apex
+  # Compose interpolation only (never read by Growth): the image's registry and
+  # the loopback port. Blank: images.default, and 3440.
+  - key: GROWTH_REGISTRY
+    kind: optional
+  - key: GROWTH_PORT
+    kind: optional
+    shape: port
+  # Whether Growth turns away somebody Admin's access feed says is out: `off`,
+  # `shadow` (logs only, the default) or `enforce`. In the contract because
+  # PEOPLE_MANAGED_BY=admin refuses to boot without `enforce`.
+  - key: ACCESS_ENFORCEMENT
+    kind: optional
+  # Who manages Growth's people: `admin` (Codefox Admin) or `growth` (its own
+  # People page; blank means this). `admin` without the pairing keys and
+  # ACCESS_ENFORCEMENT=enforce is a Growth that refuses to boot, which doctor warns of.
+  - key: PEOPLE_MANAGED_BY
+    kind: optional
+    shape: admin-or-growth
+  # How Growth sends: the switch `foxden email set` turns.
+  - key: EMAIL_BACKEND
+    kind: optional
+    about: "How the suite's own mail leaves this box: resend, smtp, or none, the default. Swift's campaigns go through the mail service saved in Swift (Settings, Sending), so they send with none; with no service saved there, they go this way."
+  # The captcha a subscribe form switches on after a burst of submits: a provider
+  # and its two keys, all three or none (Growth's env schema enforces it at boot),
+  # the names Pampas reads, so one box's keys serve both. Admin's console sets
+  # them together with `captcha-set`.
+  - key: CAPTCHA_PROVIDER
+    kind: optional
+    shape: captcha-provider
+    about: "The captcha subscribe forms use: turnstile (Cloudflare) or hcaptcha. Set with its site key and secret, all three together."
+  - key: CAPTCHA_SITE_KEY
+    kind: optional
+    about: "The captcha provider's site key, sent to the browser of everyone who signs up."
+  - key: CAPTCHA_SECRET
+    kind: optional
+    about: "The captcha provider's secret key, which Growth checks each sign-up with."
+  # A rotation of APP_SECRET: the values it replaced, so links already in
+  # readers' inboxes keep reading. Set by the operator; the CLI never writes it.
+  - key: APP_SECRET_PREVIOUS
+    kind: optional
+    about: "The secrets APP_SECRET replaced, a comma list: links signed under them keep working. To rotate, move APP_SECRET here and set a new one."
+  # The studio's one switch for reading other products (calls from Cape, meetings
+  # from Arctic, pages from Library): `off` ships it writing only from a brief, a
+  # past email and the brand voice, and it reads, mints and subscribes to nothing.
+  # It is about reading other products' content: a customer's signed release in
+  # Corsac reads none, so it stays outside the switch (CORSAC_API_KEY decides it).
+  - key: GROWTH_STUDIO_MATERIAL
+    kind: optional
+    about: "Whether Growth's studio reads calls from Cape, meetings from Arctic and pages from Library: off, or on (the default). A signed release in Corsac reads no content and is not covered."
+
+# Operator-set, or written by `init` and `foxden link set` beside other keys; the
+# CLI writes none of these by its own rows.
+unmanaged:
+  # Codefox Admin: sign-in through it, and the feed secret (the access feed, the
+  # workspace and people profiles, the activity and update routes Admin calls,
+  # and AI through Admin's gateway: FEED_SECRET_GROWTH in Admin's .env).
+  # Unmanaged, but `init` writes all three when Admin is in the same selection
+  # (plan.ts `pairingFor`).
+  - CODEFOX_AUTH_ISSUER
+  - CODEFOX_AUTH_ORIGIN
+  - CODEFOX_AUTH_FEED_SECRET
+  # The bug-report button: Pulse's BUG_INTAKE_SECRET, minted on the Pulse box and
+  # pasted here (Pulse is operate-only: no install mints it). PULSE_ORIGIN is
+  # usually resolved from CODEFOX_APEX.
+  - PULSE_ORIGIN
+  - PULSE_BUG_INTAKE_SECRET
+  # The mail service: a Resend key and the suite's sending address (`foxden email
+  # set` writes both with the switch above), or an SMTP relay of the operator's
+  # own; and the signing secret of the delivery-report webhook, minted at Resend.
+  - RESEND_API_KEY
+  - EMAIL_FROM
+  - SMTP_URL
+  - RESEND_WEBHOOK_SECRET
+  # The suite, as `foxden init` tells it: which products share this box, and their
+  # addresses, for the app switcher and the links. Each origin alone turns on no
+  # feature here.
+  - CODEFOX_SUITE
+  # The playground's landing page, set only by the playground's own compose.
+  - CODEFOX_SUITE_HOME
+  - RECALL_ORIGIN
+  - FENNEC_ORIGIN
+  - CORSAC_ORIGIN
+  - PAMPAS_ORIGIN
+  - COMMUNICATIONS_ORIGIN
+  - CAPE_ORIGIN
+  - LIBRARY_ORIGIN
+  - GROWTH_ORIGIN
+  - SECHURA_ORIGIN
+  - CODEFOX_OAUTH_RELAY
+  # Library keeps Growth's files (uploaded images, lists while they import): the
+  # same as Library's FILES_SECRET_GROWTH, written by `foxden init` and `foxden
+  # link set` (growth-files->library) when both are on the box.
+  - LIBRARY_FILES_SECRET
+  # The Fennec link: the same as Fennec's GROWTH_FENNEC_SECRET, written from the
+  # box key by `foxden init` and `foxden link set` (growth->fennec); Fennec is
+  # FENNEC_ORIGIN above. A value set here by hand is kept.
+  - GROWTH_FENNEC_SECRET
+  # The front door's ask key (ingress.onDemand above): written by `foxden init`
+  # and `foxden update` only once the shared Caddy carries the same key.
+  - GROWTH_PAGE_DOMAINS_KEY
+  # Pampas forms as a source of sign-ups: the same as Pampas' GROWTH_PAMPAS_SECRET,
+  # derived from the box key into both (`foxden init` / `foxden link set`,
+  # pampas->growth). Pampas posts each response; Growth only answers.
+  - GROWTH_PAMPAS_SECRET
+  # Outreach's calls in Cape: the same as Cape's GROWTH_CAPE_SECRET, derived from the
+  # box key into both (`foxden init` / `foxden link set`, growth->cape); Cape is
+  # CAPE_ORIGIN above. Blank: a sequence's call steps wait.
+  - GROWTH_CAPE_SECRET
+  # Outreach's WhatsApp through Culpeo: the same as Culpeo's GROWTH_CULPEO_SECRET,
+  # derived from the box key into both (`foxden init` / `foxden link set`,
+  # growth->communications); Culpeo is COMMUNICATIONS_ORIGIN above. Blank: WhatsApp steps wait,
+  # nothing is handed to support, and no email waits for it.
+  - GROWTH_CULPEO_SECRET
+  # Written with Corsac's GROWTH_SERVICE_KEY by `foxden init` / `foxden link set`
+  # (growth->corsac): a key for Corsac's Foxden Growth agent, which sends a customer
+  # the company's release to sign; Corsac is CORSAC_ORIGIN above. A key set here by hand is kept.
+  - CORSAC_API_KEY
+  # Backups, read on the box by deploy/backup.sh and deploy/restore-verify.sh.
+  # Declared because `foxden init` seeds BACKUP_PASSPHRASE_FILE for every product
+  # and the hand-over offers `foxden config set BACKUP_RCLONE_REMOTE`.
+  - BACKUP_PASSPHRASE_FILE
+  - BACKUP_RCLONE_REMOTE
+  # Outreach: the private mail servers an operator lets
+  # outreach mailboxes reach, and the suite's Google client and Entra app,
+  # through which a Google or Microsoft 365 outreach mailbox connects (suite
+  # facts, set once on Admin's Connections).
+  - OUTREACH_MAIL_PRIVATE_TARGETS
+  - GOOGLE_CLIENT_ID
+  - GOOGLE_CLIENT_SECRET
+  - ENTRA_CLIENT_ID
+  - ENTRA_CLIENT_SECRET
+  - ENTRA_ALLOWED_TENANTS
+  # The Arctic link: the same as Arctic's GROWTH_ARCTIC_SECRET, derived from the box key by `foxden init` and `foxden
+  # link set` (growth->arctic); Arctic is RECALL_ORIGIN above. An outreach email's booking link is a member's own there.
+  - GROWTH_ARCTIC_SECRET
+
+# The sovereignty matrix (R11/R13).
+services:
+  # The suite's one AI rule (@codefox/shared/ai/mode.ts): the studio (drafts, subject
+  # lines, routines and pictures).
+  - id: ai
+    label: AI (the studio's drafts, subject lines and pictures)
+    doctorChecks: []
+    sovereignty:
+      # The feed secret is the gate, beside Admin's origin, which CODEFOX_APEX
+      # supplies on a suite box.
+      codefoxOperated:
+        available: true
+        when: Codefox Admin's AI gateway; Admin chooses the model for each tier and holds the keys, limits and prices
+        envKeys: [CODEFOX_AUTH_FEED_SECRET]
+      none:
+        available: true
+        degrade: Draft with AI is off and says so; emails are written, checked and sent without it
+    dataLeavesBox:
+      # What the studio sends (lib/studio/prompt.ts, lib/studio/images.ts): never a customer's quoted words.
+      codefoxOperated: "the brief, the email being written, the brand voice, past campaigns a draft starts from, and the names agreed testimonials are quoted by (never their words) reach the model; so do the call and meeting transcripts and Library pages a draft or a routine reads, unless GROWTH_STUDIO_MATERIAL=off keeps them in; a picture's prompt goes to Admin's image service. All through your own Admin install, and from there the vendor Admin routes to"
+      none: nothing leaves the box
+  - id: sso
+    label: Sign-in
+    wizardStep: 5
+    doctorChecks: []
+    sovereignty:
+      # Off until the issuer is set; `init` sets it when Admin is installed
+      # alongside, and Admin then registers Growth's sign-in client.
+      codefoxOperated:
+        available: true
+        when: Codefox Admin sign-in; grant `growth` in the console first, or every sign-in is refused
+        envKeys: [CODEFOX_AUTH_ISSUER]
+      none:
+        available: true
+        degrade: password sign-in; the first person is made through the setup link
+    dataLeavesBox:
+      codefoxOperated: sign-in flows go through your own Admin install; nothing leaves the box
+      none: nothing leaves the box
+  - id: email
+    label: Outbound email
+    wizardStep: 7
+    doctorChecks: []
+    sovereignty:
+      operatorSupplied:
+        available: true
+        envKeys: [RESEND_API_KEY]
+        alternatives:
+          - [SMTP_URL]
+      none:
+        available: true
+        degrade: EMAIL_BACKEND=none is the seeded default; nothing is sent, so no campaign, test or confirmation email leaves until a mail service is set
+    dataLeavesBox:
+      operatorSupplied: each recipient's address and the email they are sent go through the mail service you chose
+      none: nothing leaves the box

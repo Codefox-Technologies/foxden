@@ -6,23 +6,14 @@ import { Button } from "@/packages/brand/react/controls";
 
 const KEY = "library:home-welcome";
 
-/** One first step: what to do, why, the one control that does it, and whether it is already true of this person. */
 export interface WelcomeStep {
   done: boolean;
   title: string;
-  /** What it is called once done. */
   doneTitle: string;
   text: string;
   action?: ReactNode;
 }
 
-/**
- * A person's first visits to Home (owner: nothing said what Library is or what to do first;: a
- * step that says "open a space and press New page" is a step that should have been a button): what Library is in a
- * sentence, then the first steps Home chose for this person, each with the control that does it right here and each
- * ticked once it is true of them. Home draws it only while a step is left, and the person may put it away sooner,
- * which this browser remembers.
- */
 export function HomeWelcome({ steps }: { steps: WelcomeStep[] }) {
   const [hidden, setHidden] = useState(false);
   useEffect(() => setHidden(readChoice(KEY, ["hidden"]) === "hidden"), []);
@@ -32,8 +23,8 @@ export function HomeWelcome({ steps }: { steps: WelcomeStep[] }) {
     <section className="fx-card lib-welcome" aria-labelledby="home-welcome">
       <div className="lib-welcome-head">
         <div>
-          <h2 id="home-welcome">Welcome to Vulpes Library</h2>
-          <p>Vulpes keeps what your team knows in one place: pages you write together, grouped into spaces, and found again by search.</p>
+          <h2 id="home-welcome">Welcome to Documents</h2>
+          <p>What your team knows, kept in one place: pages you write together, grouped into spaces, and found again by search.</p>
         </div>
         <Button
           type="button"

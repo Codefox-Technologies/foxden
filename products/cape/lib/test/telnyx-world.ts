@@ -3,62 +3,26 @@ import { startFakeTelnyx, type FakeReply, type FakeRequest, type FakeTelnyx } fr
 import { TX, TX_AGENT } from "./telnyx-fixtures";
 
 /**
- * Slice 7: a STATEFUL loopback fake of the TeXML REST API — one account, its
- * TeXML app and agents' credential connection, the calls, the conference and
- * its participants, and the recordings — for the recovery and crash tests
- * (`app/api/voice/telnyx/slice7.int.test.ts`, `scripts/experiments/crash.ts
- * --driver telnyx`). The executor's mutations change that state the way the
- * OpenAPI spec says Telnyx does, and the reads answer from it, so a successor
- * executor's takeover inventory and the RN-8 reconciler read back exactly what
- * the old one did (or did not) get done.
- *
- * Each mutation is recorded as an `Effect`, and `mode[kind]` says how the
- * provider treats it — the E8 rows:
- *  - `apply`: applied and answered (the documented 2xx body);
- *  - `stall`: received, never applied, never answered (X5 "stall");
- *  - `applied-stall`: applied, the answer never sent (X5 "applied");
- *  - `applied-5xx`: applied, then a 500 (X7);
- *  - `applied-drop`: applied, the connection dropped before an answer (X6);
- *  - `rejected`: refused before anything was applied, answered 429 (review EA A2);
- *  - `unapplied-5xx`: never applied, answered 500 — an outcome the caller cannot tell from X7;
- *  - `late` (stage 5d, `05` X15 / C18): received, held unapplied and unanswered, and APPLIED only when `releaseLate()`
- *    lets it go (then answered 503) — an old Resume the provider executes after a newer Pause.
- *  - `late-drop`: as `late`, but the connection is dropped at once instead of held until the client's own timeout
- *    (3 or 5 s) gives up on it. The executor gets no status either way, so it is the same unanswered request, with no wait.
- * A held answer is released (503) by `release()` so the server can close; `release()` never applies a `late` one.
- *
- * Stage 5e: a participant update WITHOUT `Hold` is `member-set` — a supervisor's mode (`Muted`, `Coaching`,
- * `CallSidToCoach`, OpenAPI `UpdateTexmlConferenceParticipant`); the participant read returns `muted`, `coaching` and
- * `coaching_call_sid` [T3]. A join may say the document's `muted` (a supervisor joins muted: listen).
- *
- * Stage 5d: a call recording's update (`POST …/Calls/{CallSid}/Recordings/{sid}.json`) is `record-stop`,
- * `record-pause` or `record-resume` by its `Status` (`stopped` | `paused` | `in-progress`, OpenAPI
- * `UpdateTeXMLCallRecording`); the recordings list reads the status back, `paused` included.
- *
- * An applied effect queues the callbacks Telnyx would send (`callbacks`), for
- * the test to deliver — through the real signed routes — or to lose. Reads
- * enforce what the live API showed: TeXML list pages of at most 20 (the
- * underlying fake answers 422 above that), and `active_calls` pages by cursor.
- * Facts beyond the docs are labelled where they are modelled:
- *  - a participant read by label when two share it (TX-E6, unknown): `labelPick`;
- *  - the conferences listing names a next page even when the page is empty
- *    (seen live), so the reader must stop on an empty page.
+ * A stateful loopback fake of the TeXML REST API. `mode[kind]` says how the provider treats a mutation:
+ * - `apply`: applied and answered; `rejected`: refused with a 429, nothing applied;
+ * - `stall`: never applied, never answered; `applied-stall`: applied, the answer never sent;
+ * - `applied-5xx`: applied, then a 500; `unapplied-5xx`: a 500 with nothing applied; `applied-drop`: applied, then
+ * the connection dropped;
+ * - `late`: applied only when `releaseLate()` lets it go; `late-drop`: the same, with the connection dropped at once.
+ * `release()` lets held answers go so the server can close; it never applies a `late` one.
  */
 export type EffectKind = "terminate" | "redirect" | "hold" | "originate" | "record-start" | "record-stop" | "recording-delete"
   | "record-pause" | "record-resume" | "member-set";
 export type EffectMode = "apply" | "stall" | "applied-stall" | "applied-5xx" | "applied-drop" | "rejected" | "unapplied-5xx" | "late" | "late-drop";
 export interface Effect { kind: EffectKind; path: string; form: URLSearchParams; at: number; applied: boolean; callSid?: string; recordingSid?: string; label?: string; existed?: boolean;
-  /** An origination into a conference other than the world's one room. */
   room?: string }
-export interface WorldCall { status: string; connection: string; to: string; from: string; startTime: Date }
-export interface WorldParticipant { conference: string; label: string | null; hold: boolean; status: "connecting" | "connected" | "completed"; joinedAt: number;
-  /** Stage 5c: `Muted` as the last update set it (OpenAPI participant update; the read returns it). */
+interface WorldCall { status: string; connection: string; to: string; from: string; startTime: Date }
+interface WorldParticipant { conference: string; label: string | null; hold: boolean; status: "connecting" | "connected" | "completed"; joinedAt: number;
   muted?: boolean;
-  /** Stage 5e: `Coaching` and `CallSidToCoach` as the last update set them (the read returns `coaching`, `coaching_call_sid`). */
   coaching?: boolean; coachingCallSid?: string | null;
-  /** 5e re-review N5: the read leaves `coaching` out (as a provider might), so whisper vs barge can't be told apart. */
+  /** The read leaves `coaching` out (as a provider might), so whisper and barge can't be told apart. */
   omitCoaching?: boolean }
-export interface WorldRecording { callSid: string; status: "in-progress" | "completed" | "stopped" | "paused"; source: string; channels: number; segment: string | null }
+interface WorldRecording { callSid: string; status: "in-progress" | "completed" | "stopped" | "paused"; source: string; channels: number; segment: string | null }
 export type Callback = { route: "call-status" | "conference-status" | "recording-status"; query?: string; fields: Record<string, string> };
 
 export interface TelnyxWorld {
@@ -71,44 +35,28 @@ export interface TelnyxWorld {
   reads: FakeRequest[];
   callbacks: Callback[];
   mode: Partial<Record<EffectKind, EffectMode>>;
-  /** Added to every GET (a slow provider), and to every mutation. */
   readDelayMs: number;
   mutationDelayMs: number;
-  /** Every read answers 503 (the read API is down). */
   readsDown: boolean;
-  /** Review EA B1: the conferences listing refuses the `FriendlyName` filter (422) — it is unverified live. */
   friendlyNameRefused: boolean;
-  /** Review EA B1: a call read (`GET …/Calls/{sid}`) of these calls answers 500. */
   callReadsFailing: Set<string>;
-  /** telnyx-recheck (spike-04): the real `GET …/Calls/{sid}/Recordings.json` never lists a running (in-progress or
-   * paused) recording — only finished ones. Off by default, so the tests written before that evidence keep their world. */
+  /** The real API never lists a running recording, only finished ones. Off by default: older tests rely on that. */
   hidesRunningRecordings: boolean;
-  /** Which of two participants sharing a label a read by label returns (TX-E6: undocumented). */
+  /** Which of two participants sharing a label a read by label returns: undocumented. */
   labelPick: "first" | "last";
-  /** Whether an originated party answers (its join is queued as a callback). */
   originateAnswers: boolean;
-  /** Review EB B4: the connection a number on the account is assigned to (`GET /v2/phone_numbers`); unset = our TeXML app. */
   numberConnections: Map<string, string>;
-  /** Decision D23: when Telnyx last changed a number's record (`updated_at`); unset = `WORLD_EPOCH`, long before any call. */
+  /** Unset: long before any call. */
   numberUpdatedAt: Map<string, Date>;
-  /** Decision D23: our TeXML app (`GET /v2/texml_applications/{id}`). `voiceUrl` null = this instance's
-   * (`BASE_URL` + `/api/voice/telnyx/incoming`, as `scripts/telnyx-setup.ts --apply` sets it). */
+  /** `voiceUrl` null = this instance's. */
   app: { voiceUrl: string | null; updatedAt: Date };
-  /** Fired as each mutation arrives, before it is applied or answered. */
   onEffect: ((effect: Effect) => void) | null;
-  /** A call Telnyx knows (`connection` = the TeXML app, or the agents' credential connection). */
   addCall(sid: string, call?: Partial<WorldCall>): void;
-  /** A member in the conference, as its `participant-join` says. Stage 5e: `muted` as its document joined it (a supervisor's). */
   join(callSid: string, label: string | null, opts?: { muted?: boolean }): void;
-  /** The media host's bytes for a recording (`GET …/Recordings/{sid}.json` → `media_url`). */
   media: Map<string, Buffer>;
-  /** The conference's `FriendlyName` (our `med_`), for the callbacks the world queues. */
   setFriendly(name: string): void;
-  /** Stage 5d: a call's recording finishes (its call ended): `completed`, with the callback Telnyx sends (`RecordingDuration` = `seconds`). */
   completeRecording(sid: string, seconds?: number): void;
-  /** Stage 5d: apply every `late` mutation held so far, then answer each 503. */
   releaseLate(): void;
-  /** Every read waits, unanswered, until `releaseReads()` (or `release()`): a provider slower than any delay a test would wait out. */
   holdReads(): void;
   releaseReads(): void;
   drainCallbacks(): Callback[];
@@ -117,8 +65,7 @@ export interface TelnyxWorld {
   close(): Promise<void>;
 }
 
-/** Decision D23: when the world's number and app were last changed, unless a test says otherwise. */
-export const WORLD_EPOCH = new Date("2026-01-01T00:00:00Z");
+const WORLD_EPOCH = new Date("2026-01-01T00:00:00Z");
 const rfc2822 = (d: Date) => d.toUTCString().replace("GMT", "+0000");
 const PAGE = 20;
 
@@ -185,7 +132,6 @@ export async function startTelnyxWorld(account = TX.account, conference = TX.con
       ConnectionId: world.calls.get(r.callSid)?.connection ?? TX.app, RecordingChannels: String(r.channels), RecordingSid: sid,
       RecordingSource: r.source, RecordingStatus: status, ...(status === "completed" ? { RecordingDuration: "5" } : {}) } });
 
-  /** What an applied mutation does to the world, and the callbacks it queues. */
   function apply(effect: Effect, friendly: () => string) {
     effect.applied = true;
     const { form } = effect;
@@ -200,7 +146,6 @@ export async function startTelnyxWorld(account = TX.account, conference = TX.con
         return;
       }
       case "redirect": {
-        // The call leaves the room for the enumerated document; its `<Record>` starts a RecordVerb recording.
         const p = world.participants.get(effect.callSid!);
         if (p && p.status !== "completed") { p.status = "completed"; world.callbacks.push(memberCallback("participant-leave", effect.callSid!, p, friendly())); }
         const texml = form.get("Texml") ?? "";
@@ -215,9 +160,9 @@ export async function startTelnyxWorld(account = TX.account, conference = TX.con
       case "hold": {
         const p = world.participants.get(effect.callSid!);
         if (p) { p.hold = form.get("Hold") === "true"; if (form.has("Muted")) p.muted = form.get("Muted") === "true"; }
-        return; // G2: Telnyx sends no hold event
+        return; // Telnyx sends no hold event
       }
-      // Stage 5e: Telnyx sends no event for a mode change either — only the participant read shows it.
+      // Telnyx sends no event for a mode change either: only the participant read shows it.
       case "member-set": {
         const p = world.participants.get(effect.callSid!);
         if (!p || p.status === "completed") return;
@@ -239,7 +184,7 @@ export async function startTelnyxWorld(account = TX.account, conference = TX.con
         if (r && (r.status === "in-progress" || r.status === "paused")) { r.status = "completed"; world.callbacks.push(recordingCallback(effect.recordingSid!, r, "completed")); }
         return;
       }
-      // Stage 5d: Telnyx sends no pause callback (plan 04 §3); only the list read shows it.
+      // Telnyx sends no pause callback; only the list read shows it.
       case "record-pause": {
         const r = world.recordings.get(effect.recordingSid!);
         if (r?.status === "in-progress") r.status = "paused";
@@ -304,26 +249,22 @@ export async function startTelnyxWorld(account = TX.account, conference = TX.con
 
   function routes() {
     const P = `${T}/Conferences/${conference}/Participants`;
-    // ---- mutations
     fake.on("POST", new RegExp(`^${T}/Calls/([^/]+)/Recordings\\.json$`), mutation("record-start", m => ({ callSid: m[1] }), effect => ({ json: {
       account_sid: account, call_sid: effect.callSid, conference_sid: null, channels: 2, sid: effect.recordingSid, source: "StartCallRecordingAPI",
       track: "both", status: "in-progress", uri: `${T}/Calls/${effect.callSid}/Recordings/${effect.recordingSid}.json` } })));
-    // Stage 5d: one endpoint, three effects by `Status`.
     fake.on("POST", new RegExp(`^${T}/Calls/([^/]+)/Recordings/([^/]+)\\.json$`), (req, m) => mutation(req.form.get("Status") === "paused" ? "record-pause"
       : req.form.get("Status") === "in-progress" ? "record-resume" : "record-stop", mm => ({ callSid: mm[1], recordingSid: mm[2] }),
       effect => world.recordings.has(effect.recordingSid!) ? { json: { sid: effect.recordingSid, status: world.recordings.get(effect.recordingSid!)!.status } } : { status: 404 })(req, m));
     fake.on("POST", new RegExp(`^${T}/Calls/([^/]+)$`), async (req, m) => mutation(req.form.has("Texml") ? "redirect" : "terminate", mm => ({ callSid: mm[1] }),
       effect => world.calls.has(effect.callSid!) ? { json: { sid: effect.callSid, status: world.calls.get(effect.callSid!)!.status } } : { status: 404 })(req, m));
-    // Plan 03 P1 (crash.ts's `orig` cells): a create into another room is applied there; reads still serve the world's one room.
+    // Reads still serve the world's one room.
     fake.on("POST", new RegExp(`^${T}/Conferences/([^/]+)/Participants$`), mutation("originate", (m, req) => ({ label: req.form.get("Label") ?? undefined,
       ...(m[1] !== conference ? { room: m[1] } : {}) }), effect => ({ json: participantResource(effect.callSid!) })));
-    // Stage 5e: one endpoint, two effects — `Hold` present is a hold (5c's mute rides on it); otherwise a supervisor's mode.
     fake.on("POST", new RegExp(`^${P}/([^/]+)$`), (req, m) => mutation(req.form.has("Hold") ? "hold" : "member-set", mm => ({ callSid: byIdOrLabel(mm[1]) ?? mm[1] }),
       effect => world.participants.has(effect.callSid!) ? { json: participantResource(effect.callSid!) } : { status: 404 })(req, m));
     // OpenAPI `DeleteTeXMLCallRecording`: 204 deleted, 404 not found.
     fake.on("DELETE", new RegExp(`^${T}/Recordings/([^/]+)\\.json$`), mutation("recording-delete", m => ({ recordingSid: m[1], existed: world.recordings.has(m[1]) }),
       effect => effect.existed ? { status: 204 } : { status: 404 }));
-    // ---- reads
     fake.on("GET", new RegExp(`^${T}/Calls/([^/]+)/Recordings\\.json$`), (req, m) => read(req, () => ({ json: { recordings: [...world.recordings]
       .filter(([, r]) => r.callSid === m[1] && !(world.hidesRunningRecordings && (r.status === "in-progress" || r.status === "paused"))).map(([sid, r]) => ({ sid, call_sid: r.callSid, account_sid: account, status: r.status, source: r.source, channels: r.channels })) } })));
     fake.on("GET", new RegExp(`^${T}/Recordings/([^/]+)\\.json$`), (req, m) => read(req, () => {
@@ -352,7 +293,7 @@ export async function startTelnyxWorld(account = TX.account, conference = TX.con
     fake.on("GET", new RegExp(`^${P}$`), req => read(req, () => ({ json: { participants: [...world.participants]
       .filter(([, p]) => p.conference === conference && p.status !== "completed").map(([sid]) => participantResource(sid)) } })));
     fake.on("GET", new RegExp(`^${T}/Conferences$`), req => read(req, () => {
-      // Seen live: a next page is named even when this one is empty.
+      // As the live API does: a next page is named even when this one is empty.
       if (world.friendlyNameRefused && req.query.has("FriendlyName")) return { status: 422 };
       const size = Number(req.query.get("PageSize") ?? PAGE), page = Number(req.query.get("Page") ?? 0);
       const live = [...world.participants.values()].some(p => p.conference === conference && p.status !== "completed");
@@ -370,7 +311,6 @@ export async function startTelnyxWorld(account = TX.account, conference = TX.con
       const after = start + size < rows.length ? Buffer.from(slice[slice.length - 1]).toString("base64url") : null;
       return { json: { data: slice.map(call_control_id => ({ call_control_id, call_leg_id: randomUUID() })), meta: { cursors: { after }, total_items: rows.length } } };
     }));
-    // ---- the agents' telephony credentials (slice 3), as the slice tests serve them
     let n = 0;
     const store: Array<Record<string, string>> = [];
     fake.on("GET", /^\/v2\/telephony_credentials$/, req => ({ json: { data: store.filter(c => !req.query.has("filter[name]") || c.name === req.query.get("filter[name]")) } }));
@@ -391,7 +331,6 @@ export async function startTelnyxWorld(account = TX.account, conference = TX.con
       return { json: { data: n ? [{ phone_number: n, connection_id: world.numberConnections.get(n) ?? TX.app,
         updated_at: (world.numberUpdatedAt.get(n) ?? WORLD_EPOCH).toISOString() }] : [] } };
     }));
-    // The live shape (read): `voice_url` as `--apply` set it, `updated_at` ISO with no milliseconds.
     fake.on("GET", /^\/v2\/texml_applications\/([^/]+)$/, (req, m) => read(req, () => m[1] !== TX.app ? { status: 404 } : { json: { data: { id: TX.app,
       voice_url: world.app.voiceUrl ?? `${process.env.BASE_URL}/api/voice/telnyx/incoming`, voice_fallback_url: "https://api.telnyx.com/v2/media/cape-fallback.xml",
       updated_at: world.app.updatedAt.toISOString().replace(/\.\d{3}Z$/, "Z") } } }));

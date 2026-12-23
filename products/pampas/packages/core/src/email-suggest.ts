@@ -1,8 +1,4 @@
-// Local, zero-dependency "did you mean" for the commonest email-domain typos.
-// No network, no AI — a respondent who types "gmial.com" gets a one-tap fix. It
-// only ever suggests a domain from the known list, and only when the typed
-// domain is a near-miss (one edit away), so it never "corrects" a legitimate
-// company address it simply doesn't recognise.
+// Only when the typed domain is one edit away, so it never "corrects" a company address it does not recognise.
 
 const COMMON_DOMAINS = [
   "gmail.com", "googlemail.com", "yahoo.com", "yahoo.co.uk", "hotmail.com",
@@ -15,10 +11,7 @@ const COMMON_DOMAINS = [
 const FAKE_COM = new Set(["con", "cmo", "cpm", "vom", "xom", "ocm", "comm", "coom", "cim"]);
 const REAL_NEAR_COM = new Set(["co", "om", "cm"]);
 
-// Damerau-Levenshtein (optimal string alignment), bailing out once the distance
-// is provably over `max`. Transpositions count as ONE edit, not two — the single
-// commonest email-domain typo is a swap ("gmial" for "gmail"), which plain
-// Levenshtein scores as distance 2 and would miss.
+// A transposition is one edit, because the commonest typo is a swap ("gmial"), which plain Levenshtein scores as 2.
 function editDistance(a: string, b: string, max: number): number {
   if (Math.abs(a.length - b.length) > max) return max + 1;
   const la = a.length, lb = b.length;
@@ -39,11 +32,6 @@ function editDistance(a: string, b: string, max: number): number {
   return d[la][lb];
 }
 
-/**
- * Returns a corrected email address when the domain looks like a typo of a
- * common one, or null when there's nothing to suggest (empty, malformed, an
- * exact known domain, or an unrecognised domain that's not a near-miss).
- */
 export function suggestEmail(raw: string): string | null {
   const value = raw.trim();
   const at = value.lastIndexOf("@");

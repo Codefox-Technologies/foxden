@@ -2,15 +2,9 @@ import localFont from "next/font/local";
 import { SCRIPT_FONTS as SCRIPT_FONT_VOCABULARY, type ScriptFontId } from "@codefox/shared/signature/index.ts";
 
 /**
- * The three OFL script fonts offered by the adoption modal's Type tab.
- * next/font/local self-hosts them; preload is off because they only render
- * inside the modal. The canvas rasterizer reads the generated font-family
- * off the live preview element, so the hashed family name never needs to be
- * known here.
- *
- * The ids and labels come from `@codefox/shared/signature` — the vocabulary
- * rides the evidence trail, so it is defined once and Pampas offers the same
- * three faces. This file only binds each id to a self-hosted face.
+ * The ids and labels come from `@codefox/shared/signature`, because the face's name is part of the evidence
+ * trail; this file only binds each id to a self-hosted face. preload is off: they render only inside the
+ * modal.
  */
 
 const caveat = localFont({

@@ -4,12 +4,9 @@ import { deals } from "./crm";
 import { partners } from "./partners";
 
 /**
- * Partner payout ledger (referral scheme, PRD §6.4). The authoritative record of
- * what has been paid to a partner. A clawback is a NEGATIVE row against the same
- * partner + deal — net_paid = SUM(amount_centimes) per partner, grouped by
- * currency, never summed across currencies. Money is bigint minor units. Both
- * FKs are RESTRICT (a partner/deal with payouts can't be deleted); currency is
- * copied from the deal at entry time.
+ * The authoritative record of what has been paid to a partner. A clawback is a NEGATIVE row: net paid is
+ * SUM(amount_centimes) per partner, grouped by currency, never summed across. Both FKs are RESTRICT;
+ * currency is copied from the deal at entry time.
  */
 export const partnerPayouts = pgTable(
   "partner_payouts",

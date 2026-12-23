@@ -11,12 +11,10 @@ import { caught } from "./failed";
 const rooms = (n: number) => (n === 1 ? "1 room" : `${n} rooms`);
 
 /**
- * The Rooms list's pick (den canon v9, 7.5): the rooms this person may delete (their own, and their spaces' as a
- * manager), with Delete as the bar's one action. As Delete room does for one (DeleteRoom.tsx), it asks first, naming
- * what stops and what stays, and the toast after it offers Undo for the whole batch.
+ * The rooms this person may delete: their own, and their spaces' as a manager. Undo covers the whole
+ * batch.
  */
 export function RoomsBulk({ deletable, className, children }: {
-  /** The rooms on screen this person may delete, by id and name. */
   deletable: Array<{ id: string; name: string }>;
   className?: string;
   children: ReactNode;
@@ -42,7 +40,6 @@ export function RoomsBulk({ deletable, className, children }: {
             tone: "danger",
           },
           onAction: async () => {
-            // A refusal or a throw goes up to BulkScope, which says it in a toast and in the bar's own line.
             const done = await deleteRoomsAction([...selection.picked]);
             if (!done.done?.length) throw new Error(done.error ?? "The rooms were not deleted.");
             const ids = done.done;

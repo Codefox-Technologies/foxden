@@ -7,7 +7,8 @@ import type { HandledBy } from "@/lib/ai/types";
 import type { Database } from "@/lib/db/client";
 import { AppError } from "@/lib/errors";
 import { recordSlack } from "@/lib/slack/record";
-import { recordWhatsApp } from "@/lib/whatsapp/record";
+import { recordWhatsApp, requireWhatsAppCanSend } from "@/lib/whatsapp/record";
+import { emailRecipient, queueEmailReply } from "@/lib/mailbox/reply";
 import { canAccessInbox, notFound, requireLiveActor, validateBody } from "./access";
 import { notify, notifyMentions } from "./notifications";
 import { storeAttachment, type AttachmentUpload } from "./attachments";
@@ -23,7 +24,9 @@ import type {
   StaffWorkspace,
 } from "./types";
 import { organisationName } from "@/lib/org";
+import { announceConversationResolved } from "@/lib/suite-events/conversations";
 import { connectors } from "@/lib/connectors";
+import { capeCallUrl } from "@/lib/cape";
 
 type SummaryRow = {
   id: string;
@@ -47,21 +50,18 @@ type SummaryRow = {
   tags: string[];
 };
 
-/* The medium a conversation arrived by. It hangs off the contact's identity in
-   that inbox, not off the conversation, so it is a lateral taking one row: a
-   join would duplicate the conversation once per identity if a contact ever
-   held two in one inbox. `coalesce` covers a row seeded without an identity
-   (scripts/dev-seed.ts), which is still a web chat. Same shape as the
-   Overview's channel mix, for the same reason. */
+/*
+ * The medium hangs off the contact's identity in that inbox. A lateral taking one row, because a join would duplicate
+ * the conversation if a contact held two identities. `coalesce` covers a row seeded without one, which is a web chat.
+ */
 export const CHANNEL = sql`left join lateral (
   select ci.channel from channel_identities ci
   where ci.inbox_id = c.inbox_id and ci.contact_id = c.contact_id
   order by ci.created_at, ci.id limit 1
 ) ci on true`;
-// Whether a Slack thread mirrors it, by the same rule as the detail's Slack line: a thread in a workspace that is
-// still connected. `slack_threads` is keyed by the conversation, so this is one index probe per row. A join after
-// FROM rather than a subquery in the select list, so the locked read in `accessibleSummary` keeps its
-// `from conversations c` inside what pg_stat_activity shows (the lock tests find the blocked write by it).
+// Whether a Slack thread in a still-connected workspace mirrors it. A join after FROM rather than a subquery in the
+// select list, so the locked read in `accessibleSummary` keeps its `from conversations c` inside what
+// pg_stat_activity shows (the lock tests find the blocked write by it).
 const SLACK_THREAD = sql`left join lateral (
   select true as mirrored from slack_threads t
   join slack_connections k on k.id = t.connection_id and k.state <> 'disconnected'
@@ -76,11 +76,6 @@ const TAGS = sql`left join lateral (
 const TAGS_COLUMN = sql`, tg.tags`;
 const CHANNEL_COLUMN = sql`coalesce(ci.channel, 'web') as channel, coalesce(st.mirrored, false) as in_slack`;
 
-// Needs me, one definition for the list filter and the row flag. An open
-// (not resolved) conversation needs the viewer when it is assigned to them,
-// when it holds their own reply draft that is ready and still current, or when
-// the agent handed it to people and nobody has picked it up since: people-held,
-// unassigned, and its latest agent_handoff is newer than any taken_over.
 function needsMe(actorId: string) {
   return sql`(c.status <> 'resolved' and (
     c.assignee_id is not distinct from ${actorId}::uuid
@@ -153,7 +148,7 @@ async function detail(db: Database, actor: StaffUser, id: string, before?: strin
   const rows = await db.execute(sql`
     select id, kind, body, author_name, agent_authored, ai_run_id, source, created_at, created_at::text as created_at_cursor,
       coalesce((
-        select json_agg(json_build_object('id', a.id, 'contentType', a.content_type) order by a.created_at)
+        select json_agg(json_build_object('id', a.id, 'contentType', a.content_type, 'filename', a.filename) order by a.created_at)
         from message_attachments a where a.message_id = messages.id
       ), '[]'::json) as attachments
     from messages
@@ -169,7 +164,12 @@ async function detail(db: Database, actor: StaffUser, id: string, before?: strin
   const handoffs = await db.execute(sql`
     select details ->> 'reason' as reason, created_at from audit_events
     where conversation_id = ${id} and action = 'agent_handoff' order by created_at desc, id desc limit 20`);
-  return { ...summary(row), ...projected, handoffs: handoffs.map((event) => ({ reason: String(event.reason ?? ""), createdAt: new Date(event.created_at as string).toISOString() })), slack: await slackLine(db, id) };
+  return { ...summary(row), ...projected, handoffs: handoffs.map((event) => ({ reason: String(event.reason ?? ""), createdAt: new Date(event.created_at as string).toISOString() })), slack: await slackLine(db, id), callUrl: await capeCallUrl(db, row), replyReachesNobody: await replyReachesNobody(db, id, row.contact_email) };
+}
+
+async function replyReachesNobody(db: Database, id: string, email: string | null): Promise<boolean> {
+  if (email) return false;
+  return (await db.execute(sql`select 1 from growth_handovers where conversation_id = ${id} limit 1`)).length > 0;
 }
 
 // The inbox's Slack line: which channel holds this conversation's thread, and what has not reached it.
@@ -211,7 +211,7 @@ export async function getWorkspace(db: Database, actor: StaffUser): Promise<Staf
 }
 
 // Which conversations a live actor's lists reach: every inbox for an admin, the granted ones for a member.
-const visibleInbox = (actor: StaffUser) => sql`(${actor.role === "admin"} or exists (
+export const visibleInbox = (actor: StaffUser) => sql`(${actor.role === "admin"} or exists (
   select 1 from inbox_grants g where g.inbox_id = c.inbox_id and g.user_id = ${actor.id}
 ))`;
 
@@ -255,6 +255,8 @@ export async function listConversations(
     throw new AppError("invalid_filter", 400, "Conversation filter is invalid.");
   }
   const search = filter.search?.trim().slice(0, 200) || null;
+  // The words as typed: `%` and `_` are LIKE's wildcards, and a search for "50%" must not match every row.
+  const like = search ? `%${search.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
   const tag = filter.tag === undefined ? null : normaliseTag(filter.tag);
   const cursor = filter.cursor ? decodeListCursor(filter.cursor, sortName) : null;
   const flag = needsMe(liveActor.id);
@@ -283,8 +285,8 @@ export async function listConversations(
       ${filter.waitingOver ? sql`and c.status <> 'resolved' and c.waiting_since <= now() - ${waitingOverInterval(filter.waitingOver)}::interval` : sql.empty()}
       ${filter.needs === "me" ? sql`and ${flag}` : sql.empty()}
       ${tag ? sql`and exists (select 1 from conversation_tags tf where tf.conversation_id = c.id and tf.tag = ${tag})` : sql.empty()}
-      ${search ? sql`and (ct.name ilike ${`%${search}%`} or coalesce(ct.email, '') ilike ${`%${search}%`} or c.subject ilike ${`%${search}%`} or c.preview ilike ${`%${search}%`}
-        or exists (select 1 from messages m where m.conversation_id = c.id and m.body ilike ${`%${search}%`})
+      ${like ? sql`and (ct.name ilike ${like} or coalesce(ct.email, '') ilike ${like} or c.subject ilike ${like} or c.preview ilike ${like}
+        or exists (select 1 from messages m where m.conversation_id = c.id and m.body ilike ${like})
       )` : sql.empty()}
       ${cursor ? sql`and (${sort.key}, c.id) ${after} (${cursor.key}::timestamptz, ${cursor.id}::uuid)` : sql.empty()}
     order by ${sort.key} ${direction}, c.id ${direction}
@@ -302,18 +304,18 @@ export async function getConversation(db: Database, actor: StaffUser, id: string
   return detail(db, actor, id, before);
 }
 
-export async function getStaffAttachment(db: Database, actor: StaffUser, attachmentId: string): Promise<{ storageKey: string; contentType: string }> {
+export async function getStaffAttachment(db: Database, actor: StaffUser, attachmentId: string): Promise<{ storageKey: string; contentType: string; filename: string | null }> {
   const liveActor = await requireLiveActor(db, actor);
   const rows = await db.execute(sql`
-    select a.storage_key, a.content_type, c.inbox_id from message_attachments a
+    select a.storage_key, a.content_type, a.filename, c.inbox_id from message_attachments a
     join messages m on m.id = a.message_id
     join conversations c on c.id = m.conversation_id
     where a.id = ${attachmentId}
     limit 1
   `);
-  const row = rows[0] as { storage_key: string; content_type: string; inbox_id: string } | undefined;
+  const row = rows[0] as { storage_key: string; content_type: string; filename: string | null; inbox_id: string } | undefined;
   if (!row || !(await canAccessInbox(db, liveActor, row.inbox_id))) throw notFound();
-  return { storageKey: row.storage_key, contentType: row.content_type };
+  return { storageKey: row.storage_key, contentType: row.content_type, filename: row.filename };
 }
 
 export async function sendStaffMessage(
@@ -326,11 +328,7 @@ export async function sendStaffMessage(
     requestId: string;
     expectedVersion: number;
     aiRunId?: string;
-    /**
-     * Where the message was written. Defaults to this product, which is every call but the Slack relay's. A
-     * `"slack"` message is labelled in the inbox, in exports and over MCP, and — load-bearing — its text is never
-     * shown to a model (spec §9.4).
-     */
+    /** A `"slack"` message's text is never shown to a model. */
     source?: "culpeo" | "slack";
     /** Images, stored as a visitor's are. A WhatsApp reply still carries its text only (`recordWhatsApp`). */
     attachments?: AttachmentUpload[];
@@ -363,6 +361,10 @@ export async function sendStaffMessage(
     if (input.aiRunId && input.kind !== "outgoing") throw new AppError("ai_run_unusable", 409, "A reply draft cannot be used for a private note.");
     const aiRun = input.aiRunId ? await requireSendableAiRun(tx, liveActor, id, input.aiRunId) : null;
 
+    // An email conversation's reply is an email: refused here, before anything is written, when it cannot be one.
+    const emailTo = input.kind === "outgoing" ? await emailRecipient(tx, id, liveActor.id) : null;
+    if (input.kind === "outgoing") await requireWhatsAppCanSend(tx, id);
+
     const messageId = randomUUID();
     await tx.execute(sql`
       insert into messages (id, conversation_id, kind, body, author_name, author_user_id, request_id, ai_run_id, source)
@@ -381,6 +383,8 @@ export async function sendStaffMessage(
     if (input.kind === "outgoing") {
       // The first person to reply holds the conversation. An agent identity answers under its own name but never
       // holds one (the owner picker offers people only, `canHold`), so an agent's reply leaves it for a person.
+      // A reply after an item made from this conversation was finished is how the customer hears of it.
+      await tx.execute(sql`update conversation_work set told_at = now() where conversation_id = ${id} and done_at is not null and told_at is null`);
       await tx.execute(sql`
         update conversations set
           assignee_id = coalesce(assignee_id, (select u.id from users u where u.id = ${liveActor.id}::uuid and u.kind = 'person')),
@@ -399,6 +403,7 @@ export async function sendStaffMessage(
     await recordSlack(tx, id, { change: "staff_message", messageId, note: input.kind === "note" });
     // A WhatsApp conversation's reply leaves on the same transaction (`lib/whatsapp/record.ts`); a note never does.
     await recordWhatsApp(tx, id, { messageId, kind: input.kind });
+    if (emailTo) await queueEmailReply(tx, { conversationId: id, messageId, recipient: emailTo });
   });
   return detail(db, actor, id);
 }
@@ -410,10 +415,7 @@ const canHold = (inboxId: string) => sql`u.kind = 'person' and u.status = 'activ
   select 1 from inbox_grants g where g.inbox_id = ${inboxId}::uuid and g.user_id = u.id
 ))`;
 
-/**
- * The teammates the owner picker offers for an inbox the actor can see: people only (an agent principal never
- * holds a conversation from the inbox), and only what the picker draws — no role, no status.
- */
+/** People only, since an agent never holds a conversation from the inbox. No role and no status in the answer. */
 export async function listAssignees(db: Database, actor: StaffUser, inboxId: string): Promise<{ id: string; name: string; email: string }[]> {
   const liveActor = await requireLiveActor(db, actor);
   if (!(await canAccessInbox(db, liveActor, inboxId))) throw notFound();
@@ -459,7 +461,10 @@ export async function updateConversation(
       // `notify` never tells the actor, so assigning yourself writes nothing.
       await notify(tx, { kind: "conversation_assigned", conversationId: id, actorName: liveActor.name, actorUserId: liveActor.id, to: [assigneeId] });
     }
-    await recordSlack(tx, id, { change: "updated", auditId, resolved: status === "resolved" && row.status !== "resolved" });
+    const resolved = status === "resolved" && row.status !== "resolved";
+    await recordSlack(tx, id, { change: "updated", auditId, resolved });
+    // The suite hears it too (ids and facts, never a message); inert without Admin.
+    if (resolved) await announceConversationResolved(tx, { conversationId: id, inboxId: row.inbox_id, channel: row.channel, openedAt: row.created_at, auditId });
   });
   return detail(db, actor, id);
 }
@@ -467,10 +472,10 @@ export async function updateConversation(
 // Tags (migration 0035): a short label staff put on a conversation. Stored normalised, so the same word typed two
 // ways is one tag; at most ten on a conversation. Adding or removing one is audited but does not bump the version:
 // a label changes nothing a reply or a ready draft was written against, and the inbox's poll shows it to everyone.
-export const TAG_MAX_LENGTH = 32;
+const TAG_MAX_LENGTH = 32;
 export const TAGS_PER_CONVERSATION = 10;
 
-export function normaliseTag(value: string): string {
+function normaliseTag(value: string): string {
   const tag = value.trim().toLowerCase().replace(/\s+/g, " ");
   if (tag.length < 1 || tag.length > TAG_MAX_LENGTH || /\p{Cc}/u.test(tag)) {
     throw new AppError("invalid_tag", 400, `A tag must be between 1 and ${TAG_MAX_LENGTH} characters.`);

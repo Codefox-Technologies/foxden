@@ -1,4 +1,4 @@
-/* 0078: what callers hear on a number — one block per prompt slot, the chosen prompt edited inline beneath it.
+/* 0078: what callers hear on a number, one block per prompt slot, the chosen prompt edited inline beneath it.
    Chassis vars only (packages/brand/css/den.css). */
 .slots { display: grid; gap: 16px; padding: 16px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius); max-width: 680px; }
 .title { margin: 0; font-size: 16px; }

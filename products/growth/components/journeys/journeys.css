@@ -1,0 +1,210 @@
+/* A journey's screens (the design trial's live journey): the slim head, what needs a person, then the path on its
+   dotted canvas beside the inspector, filling the window on a laptop. Layout on chassis roles only; the steps
+   themselves are the library's FlowPath in its canvas look, and the dots are Growth's FlowDots. */
+.growth-journey-screen { display: flex; flex-direction: column; min-width: 0; }
+@media (min-width: 900px) { .growth-journey-screen { block-size: 100dvh; } }
+.growth-journey-notices { display: grid; gap: var(--fx-space-2); padding: var(--fx-space-3) var(--fx-space-5); border-block-end: 1px solid var(--fx-line); background: var(--fx-surface); }
+.growth-journey-live { flex: 1 1 auto; display: grid; grid-template-columns: minmax(0, 1fr) 360px; min-block-size: 0; }
+
+/* The canvas: dots on the surface's second tone, the path centred in a box that scrolls both ways. */
+.growth-canvas { position: relative; min-block-size: 0; overflow: hidden; background-color: var(--fx-surface-2);
+  background-image: radial-gradient(circle at 1px 1px, var(--fx-line-strong) 1px, transparent 1.3px); background-size: 20px 20px; }
+/* The path scrolls above a foot strip of its own, where the zoom, More of the path below and the note sit, so none of
+   them is ever laid over a step. */
+.growth-canvas-scroll { position: absolute; inset: 0 0 calc(var(--fx-space-12) + var(--fx-space-4)); overflow: auto; }
+.growth-canvas-path { box-sizing: border-box; min-inline-size: 100%; inline-size: max-content; padding: var(--fx-space-8) var(--fx-space-6) var(--fx-space-12); }
+.growth-canvas-feed[data-floating] { position: absolute; inset-block-start: var(--fx-space-4); inset-inline-start: var(--fx-space-4); z-index: 2; inline-size: 272px; }
+.growth-canvas-zoom { position: absolute; inset-block-end: var(--fx-space-4); inset-inline-start: var(--fx-space-4); z-index: 2; display: flex; align-items: center; gap: 2px; padding: 3px;
+  border: 1px solid var(--fx-line); border-radius: var(--fx-radius); background: var(--fx-surface); box-shadow: var(--fx-shadow-sm); color: var(--fx-ink-2); font-size: var(--fx-text-xs); font-variant-numeric: tabular-nums; }
+.growth-canvas-zoom > span { min-inline-size: 40px; text-align: center; }
+/* Where the path runs on below the canvas: a quiet button at its foot, centred, that takes the view down. */
+.growth-canvas-more { position: absolute; inset-block-end: var(--fx-space-4); inset-inline: 0; z-index: 2; inline-size: max-content; margin-inline: auto; box-shadow: var(--fx-shadow-md); }
+.growth-canvas-note { position: absolute; inset-block-end: var(--fx-space-4); inset-inline-end: var(--fx-space-4); z-index: 2; margin: 0; padding: var(--fx-space-1) var(--fx-space-3);
+  border: 1px solid var(--fx-line); border-radius: var(--fx-radius); background: var(--fx-surface); color: var(--fx-muted); font-size: var(--fx-text-xs); }
+
+/* What a step did, inside its card: the figures bold, the words quiet, then a bar of opened (soft) and clicked (full). */
+.growth-jn-stats { display: flex; flex-wrap: wrap; gap: var(--fx-space-1) var(--fx-space-3); }
+.growth-jn-stats b { color: var(--fx-ink); font-weight: var(--fx-weight-label, 600); font-variant-numeric: tabular-nums; }
+/* The people a step passed over, one line a reason. */
+.growth-jn-why { display: block; color: var(--fx-muted); }
+.growth-jn-why b { color: var(--fx-ink); font-weight: var(--fx-weight-label, 600); font-variant-numeric: tabular-nums; }
+.growth-jn-bar { position: relative; display: block; block-size: 4px; border-radius: 2px; overflow: hidden; background: var(--fx-surface-2); }
+.growth-jn-bar > i, .growth-jn-bar > em { position: absolute; inset-block: 0; inset-inline-start: 0; inline-size: var(--growth-jn-share, 0%); border-radius: 2px; }
+.growth-jn-bar > i { background: color-mix(in oklab, var(--fx-accent) 34%, var(--fx-surface)); }
+.growth-jn-bar > em { background: var(--fx-accent); }
+/* People somewhere now: the accent's soft pill with a live dot. */
+.growth-jn-here { display: inline-flex; align-items: center; gap: 6px; min-block-size: 24px; padding: 0 var(--fx-space-2); border-radius: var(--fx-radius-pill); background: var(--fx-accent-soft); color: var(--fx-accent-ink); font-size: var(--fx-text-xs); font-weight: 500; white-space: nowrap; }
+.growth-jn-here b { font-weight: var(--fx-weight-label, 600); }
+.growth-jn-here > i { inline-size: 6px; block-size: 6px; border-radius: 50%; background: var(--fx-accent); animation: growth-jn-pulse 2.2s infinite; }
+@keyframes growth-jn-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--fx-accent) 45%, transparent); } 70% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--fx-accent) 0%, transparent); } 100% { box-shadow: none; } }
+/* Where a lane ends: a "Finished" pill. */
+.growth-jn-finished { display: inline-flex; align-items: center; gap: var(--fx-space-2); min-block-size: 34px; padding: 0 var(--fx-space-3); border: 1px solid var(--fx-line-strong); border-radius: var(--fx-radius-pill);
+  background: var(--fx-surface); box-shadow: var(--fx-shadow-sm); color: var(--fx-ink-2); font-size: var(--fx-text-sm); }
+.growth-jn-finished svg { color: var(--fx-muted); }
+.fx-flow-lane-label b { color: var(--fx-ink); font-weight: var(--fx-weight-label, 600); }
+.fx-flow-lane[data-lane="first"] .fx-flow-lane-label svg { color: var(--fx-success-solid); }
+.fx-flow-lane-label svg { color: var(--fx-muted); }
+/* A step a new feed row names answers with a ring, once. */
+.growth-jn-ping { animation: growth-jn-ping 1.3s var(--fx-ease); }
+@keyframes growth-jn-ping { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--fx-accent) 35%, transparent), var(--fx-shadow-sm); } 100% { box-shadow: 0 0 0 14px color-mix(in srgb, var(--fx-accent) 0%, transparent), var(--fx-shadow-sm); } }
+
+.growth-journey-reasons { display: flex; flex-wrap: wrap; gap: var(--fx-space-1) var(--fx-space-3); margin: 0; padding: 0; list-style: none; font-size: var(--fx-text-sm); }
+
+/* The feed floats in the canvas's top corner: the path is centred in the room beside it, never under it. */
+.growth-canvas:has(> .growth-canvas-feed[data-floating]) .growth-canvas-path { padding-inline-start: calc(272px + var(--fx-space-4) * 2); }
+
+/* A phone: the feed above the path, the path running down the page, the journey's own pane under it. */
+@media (max-width: 899px) {
+  .growth-journey-live { display: block; }
+  .growth-canvas { display: flex; flex-direction: column; overflow: visible; }
+  .growth-canvas-feed { order: -1; }
+  .growth-canvas-scroll { position: static; overflow-x: auto; }
+  /* More of the path beyond an edge (a split wider than the phone): that edge fades, so it reads as one that pans. */
+  .growth-canvas-scroll[data-cut-start] { mask-image: linear-gradient(to right, transparent, currentColor var(--fx-space-10)); }
+  .growth-canvas-scroll[data-cut-end] { mask-image: linear-gradient(to left, transparent, currentColor var(--fx-space-10)); }
+  .growth-canvas-scroll[data-cut-start][data-cut-end] { mask-image: linear-gradient(to right, transparent, currentColor var(--fx-space-10), currentColor calc(100% - var(--fx-space-10)), transparent); }
+  .growth-canvas-path { padding: var(--fx-space-6) var(--fx-space-4) var(--fx-space-10); }
+  .growth-canvas-feed { inline-size: auto; align-self: stretch; margin: var(--fx-space-4) var(--fx-space-4) 0; }
+  .growth-canvas-zoom, .growth-canvas-note, .growth-canvas-more { display: none; }
+  .growth-journey-notices { padding-inline: var(--fx-space-4); }
+  /* The head keeps its name; its figures take a line of their own under it (growth-jn-phone-figures). */
+  .growth-journey-screen .growth-editor-head-figures { display: none; }
+  .growth-canvas-path .fx-flow[data-look="canvas"] { --fx-flow-card-w: min(340px, calc(100vw - 48px)); }
+  /* A split's two lanes share the phone's width, so both are read without panning; a split inside a lane still pans. */
+  .growth-canvas-path .fx-flow[data-look="canvas"] .fx-flow-lanes { --fx-flow-lane-gap: var(--fx-space-3); --fx-flow-card-w: calc((100vw - var(--fx-space-8) - var(--fx-space-3)) / 2); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .growth-jn-here > i, .growth-jn-ping { animation: none; }
+}
+
+/* A journey drawn small: the dotted ground, a dark bar for what starts it, small cards and pills on a line, a split. */
+.growth-mini-flow { position: relative; display: flex; flex: none; flex-direction: column; align-items: center; gap: 6px; inline-size: 96px; block-size: 72px; box-sizing: border-box; padding-block-start: 9px; overflow: hidden;
+  border-radius: var(--fx-radius-lg); background-color: var(--fx-surface-2); background-image: radial-gradient(circle at 1px 1px, var(--fx-line-strong) 1px, transparent 1.3px); background-size: 8px 8px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--fx-shadow-ink) 6%, transparent); }
+.growth-mini-flow::before { content: ""; position: absolute; inset-block: 12px 14px; inset-inline-start: calc(50% - .5px); inline-size: 1px; background: var(--fx-control-line); }
+.growth-mini-flow i { position: relative; z-index: 1; display: block; border: 1px solid var(--fx-line-strong); background: var(--fx-surface); }
+.growth-mini-flow i[data-k="start"] { inline-size: 40px; block-size: 8px; border: 0; border-radius: 3px; background: var(--fx-ink); }
+.growth-mini-flow i[data-k="email"] { inline-size: 34px; block-size: 12px; border-radius: 3px; }
+.growth-mini-flow i[data-k="email"]::before { content: ""; position: absolute; inset-block-start: 3px; inset-inline-start: 3px; inline-size: 4px; block-size: 4px; border-radius: 1px; background: var(--fx-accent); }
+.growth-mini-flow i[data-k="pill"] { inline-size: 22px; block-size: 8px; border-radius: var(--fx-radius-pill); }
+.growth-mini-flow-split { position: relative; z-index: 1; display: flex; gap: 8px; padding-block-start: 6px; }
+.growth-mini-flow-split::before { content: ""; position: absolute; inset-block-start: 0; inset-inline: 17px; block-size: 1px; background: var(--fx-control-line); }
+.growth-mini-flow-split i[data-k="email"] { inline-size: 30px; }
+@media (max-width: 899px) { .growth-mini-flow { inline-size: 64px; block-size: 64px; } }
+/* In a table row the drawing is smaller, so the name keeps its room. */
+.fx-table .growth-mini-flow { inline-size: 72px; block-size: 54px; padding-block-start: 6px; gap: 4px; }
+.fx-table .growth-mini-flow i[data-k="start"] { inline-size: 30px; block-size: 6px; }
+.fx-table .growth-mini-flow i[data-k="email"] { inline-size: 26px; block-size: 10px; }
+.fx-table .growth-mini-flow-split i[data-k="email"] { inline-size: 22px; }
+/* Where the table stacks into lines the drawing shrinks whole to the posts list's lead size, so the second line clears it. */
+@container table (width < 640px) { .fx-table .growth-mini-flow { zoom: .555; } }
+/* A phone: the slim head keeps the name on its first line; the buttons take a line of their own. */
+@media (max-width: 899px) { .growth-journey-screen .growth-editor-head .fx-pagebar-end { flex: 1 1 100%; margin-inline-start: 0; } }
+
+.growth-canvas-feed .fx-feed-entry { align-items: baseline; }
+.growth-canvas-feed .fx-avatar { vertical-align: middle; margin-inline-end: var(--fx-space-1); }
+
+/* What starts a journey, by its mark: Fennec's own, or the trigger's icon, on a soft tile at the head of a row. */
+.growth-jn-trigger { display: inline-grid; place-items: center; flex: none; inline-size: 40px; block-size: 40px; border-radius: var(--fx-radius); background: var(--fx-surface-2); color: var(--fx-ink-2); }
+.growth-jn-trigger[data-size="32"] { inline-size: 32px; block-size: 32px; }
+/* A row's second line under its state: how many wait to enter, the goal so far. */
+.growth-jn-state-sub { display: block; margin-block-start: 2px; color: var(--fx-muted); font-size: var(--fx-text-sm); font-variant-numeric: tabular-nums; }
+/* A phone: a journey's row is its name, its state and who is in it; the 30-day figures are for a wider screen. */
+@media (max-width: 639px) { .growth-jn-list td[data-wide] { display: none; } }
+/* A laptop: the mail figures give way so the name keeps its room and nothing scrolls sideways. */
+@container table (width < 900px) { .growth-jn-list [data-roomy] { display: none; } }
+.growth-jn-state { display: inline-flex; flex-direction: column; align-items: flex-start; }
+@media (max-width: 639px) {
+  .growth-jn-state { align-items: flex-end; }
+  /* Its only figure on a phone stands alone on the second line: no separator after it. */
+  .growth-jn-list tbody td::after { content: none !important; }
+}
+
+/* New journey: a starter's steps as plain lines, its ways indented under it; then topic and sender side by side, and
+   the name beside the button that makes the draft. */
+.growth-jn-starter-steps { list-style: none; margin: var(--fx-space-2) 0 0; padding: 0; display: grid; gap: var(--fx-space-1); }
+.growth-jn-starter-steps li { display: grid; grid-template-columns: 14px minmax(0, 1fr); align-items: baseline; column-gap: var(--fx-space-2); color: var(--fx-ink); }
+.growth-jn-starter-steps li[data-lane] { padding-inline-start: var(--fx-space-4); color: var(--fx-ink-2); }
+.growth-jn-starter-steps b { font-weight: 600; }
+.growth-jn-starter-mark { display: inline-flex; align-self: start; padding-block-start: 3px; color: var(--fx-muted); }
+/* New journey: the starters as one column of choices, each as tall as its words, and beside them (in sight while they
+   scroll) the chosen one's steps, the draft's name, topic and sender, and Create. On a phone the same column follows
+   the starters, and a pick brings it into view. */
+.growth-jn-new-layout { display: grid; gap: var(--fx-space-8); }
+.growth-jn-new-side { display: grid; align-content: start; gap: var(--fx-space-4); min-inline-size: 0; scroll-margin-block-start: var(--fx-space-4); }
+.growth-jn-new-side > .fx-form-field { margin: 0; }
+@media (min-width: 900px) {
+  .growth-jn-new-layout { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
+  .growth-jn-new-side { position: sticky; inset-block-start: var(--fx-space-6); padding-inline-start: var(--fx-space-8); border-inline-start: 1px solid var(--fx-line); }
+  .growth-jn-new-layout .growth-journey-starter-choices > .fx-choice-items { grid-template-columns: minmax(0, 1fr); }
+}
+/* The chosen starter's steps: one list, not one in every card. */
+.growth-jn-new-steps { display: grid; gap: var(--fx-space-2); padding-block-end: var(--fx-space-4); border-block-end: 1px solid var(--fx-line); }
+.growth-jn-new-steps .growth-jn-starter-steps { margin: 0; }
+.growth-jn-new-steps { font-size: var(--fx-text-sm); }
+.growth-jn-new-steps-head { margin: 0; color: var(--fx-ink); font-size: var(--fx-text-sm); font-weight: var(--fx-weight-label, 600); line-height: var(--fx-leading-title); }
+/* The head's figures lead to the people they count, underlined in the accent's line like the same figures on the
+   people page. */
+.growth-journey-screen .growth-editor-head-figures a, .growth-jn-phone-figures a { color: inherit; text-decoration: underline; text-decoration-color: var(--fx-accent-line); text-underline-offset: 3px; border-radius: var(--fx-radius-sm, 4px); }
+.growth-journey-screen .growth-editor-head-figures a:hover, .growth-jn-phone-figures a:hover { color: var(--fx-accent-ink); text-decoration-color: var(--fx-accent); }
+.growth-jn-kicker-mark { display: inline-flex; align-items: center; gap: var(--fx-space-1); }
+/* A phone: the head's figures on a line of their own under it, each a finger's height, leading to the people it counts. */
+.growth-jn-phone-figures { display: none; }
+@media (max-width: 899px) {
+  .growth-jn-phone-figures { display: flex; flex-wrap: wrap; gap: 0 var(--fx-space-4); margin: 0; padding: 0 var(--fx-space-4); border-block-end: 1px solid var(--fx-line); background: var(--fx-surface); color: var(--fx-muted); font-size: var(--fx-text-sm); font-variant-numeric: tabular-nums; }
+  .growth-jn-phone-figures > * { display: inline-flex; align-items: center; gap: var(--fx-space-1); min-block-size: 44px; }
+  .growth-jn-phone-figures b { color: var(--fx-ink); font-weight: var(--fx-weight-label, 600); }
+  .growth-jn-lead { border-block-start: 0; border-block-end: 1px solid var(--fx-line); }
+}
+/* What needs a person reads at a line's length, its buttons near its words, not across the whole window. */
+.growth-journey-notices > * { max-inline-size: 880px; }
+/* A move that is overdue. */
+.growth-jn-late { color: var(--fx-warn); font-weight: 500; }
+
+/* How a journey's email does: what it did beside the email itself, small. */
+.growth-jn-figures-line { font-variant-numeric: tabular-nums; }
+.growth-jn-footnote { font-size: var(--fx-text-sm); margin: 0; }
+/* A phone: a person's row is who, where they are, and their next move. */
+@media (max-width: 639px) {
+  .growth-jn-people td[data-wide] { display: none; }
+  .growth-jn-people tbody td::after { content: none !important; }
+}
+/* A laptop too narrow for the feed beside the path: it heads the journey's pane as one of its sections, not a card in it. */
+.growth-inspector > .growth-canvas-feed { inline-size: auto; padding: var(--fx-space-4) 0; border: 0; border-block-end: 1px solid var(--fx-line); border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+/* A phone's journey list: the second line starts under the name, a long name wraps rather than being cut, and the
+   "In it now" figure is a finger's target without making the line taller. */
+@media (max-width: 639px) {
+  .growth-jn-list tbody tr:has(> td:first-child .fx-ident-lead) { --fx-table-indent: calc(40px + var(--fx-space-3)); }
+  .growth-jn-list .fx-ident-title, .growth-jn-list .fx-ident-title a { white-space: normal; }
+  .growth-jn-list td[data-in-now] a { display: inline-flex; align-items: center; min-inline-size: 44px; min-block-size: 44px; margin-block: -13px; }
+}
+/* A phone: the figures in "Who left, and why" lead to the people they count, each a finger's target, the line unchanged. */
+@media (max-width: 899px) { .growth-inspector .fx-fchart-legend a { display: inline-flex; align-items: center; min-inline-size: 44px; min-block-size: 44px; margin-block: -13px; } }
+
+/* Readable figures on a step, a feed time that stays on one line. */
+.growth-jn-stats, .growth-jn-why { font-size: var(--fx-text-sm); }
+.growth-canvas-feed .fx-feed-at { white-space: nowrap; }
+/* The journey's pane closes with its quiet line: the zone its times read in, or that it is a draft. */
+.growth-jn-pane-note { margin: 0; padding-block: var(--fx-space-4); color: var(--fx-muted); font-size: var(--fx-text-sm); }
+/* A laptop: a journey's people keep who, where and their next move on one line each; since when and the day they
+   entered give way first. */
+@container table (width < 900px) { .growth-jn-people [data-roomy] { display: none; } }
+/* Every person is one line at any width: where they are and when they move on stay whole, and the contact's address
+   gives way with its ellipsis. */
+.growth-jn-people .growth-jn-where { display: flex; flex-wrap: nowrap; max-inline-size: 100%; }
+.growth-jn-people .growth-jn-where > span { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.growth-jn-people .growth-jn-where > span:has(> .fx-chip) { flex: none; }
+/* A late move reads as one line at the column's time size, the whole of it in the warning colour. */
+.growth-jn-people .growth-jn-late { white-space: nowrap; font-size: var(--fx-text-sm); }
+.growth-jn-people .growth-jn-late .fx-local-time { white-space: nowrap; font: inherit; color: inherit; }
+/* The asker's note on a journey's release card: their words, quoted, at the card's own size. */
+.growth-jn-ask-note { margin: 0; color: var(--fx-ink-2); font-size: var(--fx-text-ui); line-height: 1.5; text-wrap: pretty; }
+@media (max-width: 899px) { .growth-jn-email-back { display: none; } }
+/* A sender's address under its name, whole on one line. */
+.growth-jn-address { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fx-muted); }
+/* A time inside a notice or a sentence of the pane reads at its sentence's own size and colour. */
+.growth-journey-notices .fx-local-time, .growth-journey-live .growth-ins-p .fx-local-time { font: inherit; color: inherit; }
+/* A phone: a link's clicks end its first line and say what they count; Open the email is a finger's target. */
+@media (max-width: 639px) {
+  .growth-jn-links tbody tr > td:last-child::after { content: "\00a0clicks"; }
+}

@@ -1,10 +1,5 @@
 "use client";
 
-/**
- * The two question kinds whose summary is words, not bars: written answers
- * and a ranking's mean rank. Both are the library's List, so every value is
- * text in reading order and there is no picture needing a table twin.
- */
 import NextLink from "next/link";
 import { Link } from "@/packages/brand/react/Link";
 import { List, ListItem } from "@/packages/brand/react/List";

@@ -9,23 +9,8 @@ import { cx } from "@/components/ui";
 import { SIZE_WIDTH, SIZES, sizeOf, snapWidth, type Width } from "@/modules/dashboards/spec";
 import type { useSortable } from "./sortable";
 
-/**
- * One edit mode for the pages made of cards, the Overview and every Reports
- * dashboard (Corwin: "go to a page, press an edit button and drag and
- * drop stuff"). Three pieces, each page drawing its own cards with them:
- *
- * - `EditBar`, the slim bar stuck to the top: Editing, who it is for (an
- *   admin's choice, when the page has one), Cancel and Done. Escape cancels.
- * - `EditCard`, one card: a band above it with a drag handle, its name, a ⋯
- *   with the page's Change and Rename and, last and in red, Remove card, and
- *   a ✕ that does the same, and a corner that resizes it to the grid's
- *   widths. Arrow keys on the handle move it.
- * - `AddCardTile`, the last place in the grid, which opens the gallery.
- */
-
 export type EditScope = "me" | "everyone";
 
-/** The one name for taking a card off the page, on the ⋯, the ✕ and the toast ("… removed"). */
 const REMOVE = "Remove card";
 
 const SIZE_NAMES = { small: "Small", medium: "Medium", large: "Large", full: "Full width" } as const;
@@ -39,19 +24,14 @@ export function EditBar({
   status,
   children,
 }: {
-  /** What is being edited: "your Overview", "Sales activity". */
   what: string;
-  /** Who Done saves it for; only offered to an admin, and only where the page has a team version. */
+  /** Only offered to an admin, and only where the page has a team version. */
   scope?: { value: EditScope; onChange: (next: EditScope) => void; hint?: string } | null;
   onCancel: () => void;
   onDone: () => void;
   pending?: boolean;
-  /**
-   * A saving, saved or refused line, read out as it changes; with `onRetry` a
-   * refusal offers Retry (Corwin: a quiet save state, never a silent failure).
-   */
+  /** Read out as it changes; with `onRetry` a refusal offers Retry. */
   status?: { saving?: boolean; error?: string; saved?: string; onRetry?: () => void };
-  /** The page's own extra controls (a dashboard's Keep these filters). */
   children?: ReactNode;
 }) {
   // Escape cancels, unless a menu, a dialog or a field being typed in has it first.
@@ -68,7 +48,7 @@ export function EditBar({
       role="region"
       aria-label={`Editing ${what}`}
       data-edit-bar=""
-      // A card dragged up to it scrolls the page, as at the window's top edge.
+      // A card dragged up to it scrolls the page.
       data-sort-edge=""
       // Under the phone's top bar, which is fixed over the page below 900px.
       className="sticky top-[calc(var(--fx-topbar-h)+0.5rem)] z-30 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-accent-300 bg-accent-50 px-3 py-2 shadow-sm min-[900px]:top-2 v9:border-[var(--fx-line)] v9:bg-[var(--fx-panel)]"
@@ -115,7 +95,7 @@ export function EditBar({
           <span className="text-success-600">{status.saved}</span>
         ) : null}
       </p>
-      {/* A phone: one row, the page's own controls taking the room left of Cancel and Done (and wrapping inside it), never Done alone on a line. */}
+      {/* One row on a phone, never Done alone on a line. */}
       <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:flex-nowrap max-sm:justify-end">
         {children ? <div className="contents max-sm:flex max-sm:min-w-0 max-sm:flex-1 max-sm:flex-wrap max-sm:gap-2">{children}</div> : null}
         <button type="button" className={buttonClass({ variant: "ghost", size: "sm" })} disabled={pending} onClick={onCancel} aria-keyshortcuts="Escape">
@@ -132,12 +112,8 @@ export function EditBar({
 export type CardAction = { label: string; onSelect: () => void; disabled?: boolean; icon?: ReactNode };
 
 /**
- * One card of a page in edit mode. Outside edit mode it is only the grid cell.
- * `width`, when given, adds the resize corner and Narrower/Wider to the ⋯
- * (the keyboard's way to resize); a card without one keeps its width.
- * `onRename` adds Rename, which edits the name where the title is. The ⋯
- * ends with Remove card, the ✕'s action under the ✕'s name (Corwin:
- * "there is no delete", the lone ✕ was easy to miss).
+ * Outside edit mode it is only the grid cell. `width` adds the resize corner and Narrower/Wider to the
+ * menu (the keyboard's way to resize); a card without one keeps its width.
  */
 export function EditCard({
   id,
@@ -158,7 +134,7 @@ export function EditCard({
   name: string;
   editing: boolean;
   sort: ReturnType<typeof useSortable<string>>;
-  /** The grid cell's classes for a width (the page spells its own spans out, for Tailwind). */
+  /** The page spells its own spans out, for Tailwind. */
   span: (width?: Width) => string;
   width?: Width;
   onWidth?: (width: Width) => void;
@@ -173,7 +149,6 @@ export function EditCard({
   const [renaming, setRenaming] = useState(false);
   const shownWidth = live ?? width;
 
-  /** Drag the corner: the width under the pointer, snapped to a size, drawn as it goes and saved on release. */
   const startResize = (event: ReactPointerEvent<HTMLElement>) => {
     const cell = event.currentTarget.closest<HTMLElement>("[data-sort-key]");
     const grid = cell?.parentElement;
@@ -223,10 +198,8 @@ export function EditCard({
       className={cx(
         "relative min-w-0",
         span(shownWidth),
-        // In edit mode the card's controls sit in a band of their own above it, so they
-        // never cover what the card shows, and the card stays live: its links, tabs and
-        // pencils still work (Corwin: "the clicks can't be clicked"). Hover and focus
-        // only colour the outline, which takes no room (Corwin: "the hover is like resized").
+        // The card's controls sit in a band above it, so the card stays live: its links, tabs and pencils still
+        // work. Hover and focus only colour the outline, which takes no room.
         editing &&
           "rounded-2xl pt-10 pointer-coarse:pt-12 outline-2 outline-offset-4 outline-dashed outline-[var(--fx-accent)]/35 transition-[outline-color] duration-150 hover:outline-[var(--fx-accent)]/70 has-[:focus-visible]:outline-[var(--fx-accent)]",
         live !== null && "outline-solid outline-[var(--fx-accent)]",
@@ -301,7 +274,6 @@ export function EditCard({
               ) : null}
             </span>
           ) : null}
-          {/* Where the card lands while it is dragged: its new place, marked, under the pointer's hand. */}
           {dragging ? (
             <div data-drop-indicator="" aria-hidden className="absolute inset-0 z-10 grid place-items-center rounded-2xl border-2 border-dashed border-[var(--fx-accent)] bg-[var(--fx-accent-soft)] text-sm font-semibold text-[var(--fx-accent-ink)]">
               {name} lands here
@@ -314,7 +286,6 @@ export function EditCard({
   );
 }
 
-/** The last place in the grid while editing: Add a card. */
 export function AddCardTile({ onAdd, disabled = false, label = "Add a card", className }: { onAdd: () => void; disabled?: boolean; label?: string; className?: string }) {
   return (
     <button

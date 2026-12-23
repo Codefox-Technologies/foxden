@@ -6,10 +6,9 @@ import { getPage } from "@/lib/pages/queries";
 import { suiteLinks } from "@/lib/suite/links";
 
 /**
- * POST /api/suite/links `{ page, targets }`: how page <page>'s links into Fennec, Arctic and Corsac are drawn for
- * the person reading it (lib/suite/links.ts), each record asked of its product as them, now. `targets` are the
- * link targets the page holds as the browser has it (a live doc's may be ahead of its last version). A page they
- * cannot read is a 404 like any missing page, and nothing is asked. Never cached: a yes is this request's only.
+ * Each record is asked of its product as the reader, now. `closed` says which links lead to a page they
+ * may not open. A page they cannot read is a 404 like any missing page. Never cached: a yes is this
+ * request's only.
  */
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";

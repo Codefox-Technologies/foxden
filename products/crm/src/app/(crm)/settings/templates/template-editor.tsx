@@ -29,7 +29,7 @@ interface BrandData {
   fromEmail: string | null;
 }
 
-/** Stand-in contact so the preview shows a real sentence, never `{{firstName}}`. */
+/** So the preview never shows `{{firstName}}`. */
 const SAMPLE_CONTACT = {
   firstName: "Sarah",
   lastName: "Chen",
@@ -38,10 +38,6 @@ const SAMPLE_CONTACT = {
   email: "sarah.chen@acmelabs.com",
 };
 
-/**
- * Minimal shell approximating how a mail client renders the body: white
- * canvas, its own default font, isolated from the app's stylesheet.
- */
 function previewDocument(bodyHtml: string): string {
   return `<!doctype html><html><head><meta charset="utf-8"><base target="_blank"><style>
 html,body{margin:0;padding:0;background:#fff}
@@ -51,13 +47,8 @@ a{color:#0b57d0}
 </style></head><body>${bodyHtml}</body></html>`;
 }
 
-/**
- * A template's Edit dialog: the subject and body with a preview, Active, and
- * Delete at its foot behind a confirm. It closes once the save lands.
- */
 export function TemplateEditor({ template, brand }: { template: TemplateData; brand: BrandData }) {
   const t = useTranslations("settings.templates");
-  const tc = useTranslations("common");
   const confirm = useConfirm();
   const formRef = useRef<HTMLFormElement>(null);
   const [tab, setTab] = useState<"edit" | "preview">("edit");
@@ -178,8 +169,6 @@ export function TemplateEditor({ template, brand }: { template: TemplateData; br
             </div>
           ) : null}
 
-          {/* Delete posts this form's template id to its own action, behind a
-              confirm; deleting is permanent and sent emails are unaffected. */}
           <ModalFooter
             label={t("saveBumps")}
             pending={pending}
@@ -199,7 +188,7 @@ export function TemplateEditor({ template, brand }: { template: TemplateData; br
                   className="ml-auto"
                   onClick={guardSubmit(confirm, {
                     title: `Delete "${template.name}"?`,
-                    message: `Sequences or automation rules that reference the slug "${template.slug}" will stop sending. Already-sent emails keep their copy.`,
+                    message: `Automation rules that reference the slug "${template.slug}" will stop sending. Already-sent emails keep their copy.`,
                     confirmLabel: "Delete template",
                   })}
                 >

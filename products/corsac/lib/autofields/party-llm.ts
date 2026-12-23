@@ -4,33 +4,23 @@ import { gatewayErrorCode, llmClient } from "@/lib/ai/client";
 import { AiDailyLimitError } from "@/lib/ai/usage";
 
 /**
- * Optional LLM assist for apply.ts's mechanical partyHint round-robin.
- *
- * The round-robin (apply.ts) is the reliable backbone and runs unconditionally;
- * this module only gets to REFINE its answer, never replace it — every hint
- * it doesn't confidently resolve, and every hint when no gateway is
- * configured, falls straight back to the round-robin. Unconfigured is the
- * normal case (see lib/ai/client.ts), not a failure to handle specially.
- *
- * What the model sees, in full: each signer's id, name, email, and whether
- * they are the document's SENDER — never the PDF, never a line of it. That
- * is enough to encode the one thing the mechanical pass can't: the sender
- * drafted this document, so a party asking the signer to supply their own
- * identifying details is normally the OTHER side, not the sender.
+ * Only refines apply.ts's round-robin, never replaces it: a hint it does not confidently resolve, or no
+ * gateway, falls back.
+ * The model sees each signer's id, name, email and whether they are the sender, and the hints with their
+ * labels. Never the PDF.
  */
 
-export interface PartyHintInfo {
-  /** apply.ts's grouping key — "party b", "col:1:0", etc. Opaque to the model. */
+interface PartyHintInfo {
+  /** apply.ts's grouping key, such as "party b" or "col:1:0". */
   hint: string;
-  /** A human-readable label carried by one of the candidates in this group, when any. */
   label: string | null;
 }
 
-export interface SignerInfo {
+interface SignerInfo {
   id: string;
   name: string;
   email: string;
-  /** True when this signer's email matches the document owner's. */
+  /** This signer's email matches the document owner's. */
   isSender: boolean;
 }
 
@@ -57,11 +47,8 @@ const resultSchema = z.object({
 });
 
 /**
- * Best-effort refinement of the round-robin's party→signer mapping.
- * Returns an empty map — never throws — when unconfigured, when there is
- * nothing to disambiguate (fewer than 2 signers, or no hints), or when the
- * call or the model's answer doesn't check out. Every hint left unmapped is
- * apply.ts's to fill in with the deterministic fallback.
+ * Answers an empty map, and never throws except for a spent allowance, when unconfigured, when there is
+ * nothing to disambiguate, or when the answer does not check out.
  */
 export async function resolvePartyHintsWithLlm(
   hints: PartyHintInfo[],
@@ -87,11 +74,9 @@ export async function resolvePartyHintsWithLlm(
     raw = await completeJson<unknown>(client, {
       system: SYSTEM,
       user,
-      // A handful of short id/label pairs — this is a routing decision, not prose.
       maxTokens: 400,
       tier: "fast",
-      // Deterministic: the same document redetected twice should route the
-      // same way, not flip a coin between its own two prior answers.
+      // The same document detected twice should route the same way.
       temperature: 0,
       schema: {
         name: "party_assignment",
@@ -117,7 +102,7 @@ export async function resolvePartyHintsWithLlm(
       },
     });
   } catch (e) {
-    // The playground's daily allowance is spent: that is the person's to hear, not a fallback.
+    // The playground's daily allowance is spent: the person must hear that, so it is not a fallback.
     if (e instanceof AiDailyLimitError) throw e;
     // gateway/network failure — the round-robin already has this
     console.warn(`[ai] party-hint refinement failed: ${gatewayErrorCode(e)}`);
@@ -127,8 +112,7 @@ export async function resolvePartyHintsWithLlm(
   const parsed = resultSchema.safeParse(raw);
   if (!parsed.success) return out;
 
-  // A model wrote this. Only accept an assignment naming a hint and a
-  // signer we actually gave it — anything else is dropped, not trusted.
+  // A model wrote this: accept only a hint and a signer we gave it.
   const hintSet = new Set(hints.map((h) => h.hint));
   const signerIds = new Set(signers.map((s) => s.id));
   for (const a of parsed.data.assignments) {

@@ -2,16 +2,12 @@ import { createHmac } from "node:crypto";
 import { createPurposeKeys, safeEqual } from "@codefox/shared/crypto/purpose-keys.ts";
 
 /**
- * The address an agent sends a recording to (`upload_recording`), in chunks, from a computer. The token names one
- * import, its owner and an expiry, signed with a key derived for this purpose alone (`codefox-arctic:import-upload:v1`
- * from `AUTH_SECRET`). It only lets bytes into that one import while it waits for them: the chunk route still checks
- * the import is the owner's and in `uploading`, so once the last byte lands, or the import fails, the address is
- * dead. Nothing is stored for it.
- *
- * Pure (no server-only import) so it is unit-testable.
+ * Names one import, its owner and an expiry, signed with a key derived for this alone
+ * (`codefox-arctic:import-upload:v1` from `AUTH_SECRET`). The chunk route still checks that the import is the
+ * owner's and `uploading`, so the address is dead once the last byte lands or the import fails.
  */
 
-/** Long enough for gigabytes over a slow line; a failed upload's bytes are kept as long. */
+/** Gigabytes over a slow line; a failed upload's bytes are kept as long. */
 export const UPLOAD_TOKEN_TTL_MS = 24 * 60 * 60_000;
 
 export interface UploadGrant {
@@ -24,7 +20,7 @@ interface Payload {
   m: string;
   u: string;
   o: string;
-  /** Expiry, epoch milliseconds. */
+  /** Epoch ms. */
   e: number;
 }
 
@@ -44,7 +40,7 @@ export function mintUploadToken(grant: UploadGrant, secret: string, now = Date.n
   return { token: `${body}.${sign(body, secret)}`, expiresAt: new Date(e).toISOString() };
 }
 
-/** The grant a token carries, or null for one that is malformed, signed with another key, or past its expiry. */
+/** Null when malformed, signed with another key, or past its expiry. */
 export function readUploadToken(token: string, secret: string, now = Date.now()): UploadGrant | null {
   if (!secret) return null;
   const dot = token.indexOf(".");
@@ -64,7 +60,6 @@ export function readUploadToken(token: string, secret: string, now = Date.now())
   return { meetingId: p.m, userId: p.u, orgId: p.o };
 }
 
-/** The secret tokens are signed with: the session secret every signed-in Arctic already has. */
 export function uploadTokenSecretFromEnv(env: Record<string, string | undefined> = process.env): string {
   return env.AUTH_SECRET?.trim() ?? "";
 }

@@ -16,15 +16,7 @@ import {
 
 export const dynamic = "force-dynamic";
 
-/**
- * The org's notetaker identity — what the bot is called in a call and the
- * picture on its camera tile.
- *
- * Anyone in the org may READ it (Settings shows every member what joins their
- * meetings), but only an admin may write: the name and face are what a
- * customer on the other side of a call sees, so changing them is an org-level
- * act, not a personal preference.
- */
+/** Any member may read it; only an admin writes, because the name and face are what a customer sees in a call. */
 export async function GET() {
   const ctx = await getSessionCtx();
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -43,11 +35,7 @@ export async function GET() {
   });
 }
 
-/**
- * Set the name, the image, or both. A field that is absent is left alone; an
- * explicit `null` (or empty string) clears it back to the install default —
- * see `setOrgBranding` for why those two are not the same request.
- */
+/** An absent field is left alone; `null` or an empty string puts it back to the install default. */
 export async function PATCH(req: Request) {
   const ctx = await getSessionCtx();
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -84,13 +72,10 @@ export async function PATCH(req: Request) {
     patch.botImage = image.value;
   }
 
-  // The org row may not exist yet: a single-tenant install resolves a default
-  // org id without ever signing anyone in, and `organizations` is written at
-  // sign-in. Create it before the branding row so the two can't disagree about
-  // which orgs exist.
+  // A single-tenant install resolves a default org id with no sign-in, so the `organizations` row may not exist
+  // yet: create it before the branding row.
   const domain = domainOf(ctx.email);
-  // Not on the playground (lib/playground.ts): its workspace was made at
-  // sign-in under a domain of its own, and the email's would file a stray org.
+  // Not on the playground: its workspace has a domain of its own, and the email's would file a stray org.
   if (domain && !playgroundOn()) await ensureOrg(domain).catch(() => {});
   await setOrgBranding(ctx.orgId, patch, ctx.email);
   await recordActivity({ orgId: ctx.orgId, actorId: ctx.userId, action: "notetaker.changed", subjectType: "organization", subjectId: ctx.orgId });

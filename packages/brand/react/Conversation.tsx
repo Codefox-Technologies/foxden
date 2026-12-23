@@ -87,9 +87,8 @@ export function Thread({ label, messages, firstUnreadId, now = new Date(), timeZ
   const groups = useMemo(() => groupMessages((messages ?? []).map(m => ({ ...m, authorId: m.author.id ?? m.author.name })), { timeZone, firstUnreadId }), [messages, timeZone, firstUnreadId]);
   const total = messages?.length ?? 0;
   const windowed = shouldVirtualise(total, virtual);
-  // Windowed, history is drawn as the reader scrolls to it, and the viewport must
-  // not announce it as news. A message is live only when it arrived after every
-  // message this Thread had already seen; older history loaded above is not.
+  // A windowed history is drawn as the reader scrolls to it, and must not be announced as news. A message is live
+  // only when it arrived after every message this Thread had already seen.
   const known = useRef<Set<string> | null>(null), live = useRef(new Set<string>());
   if (windowed) {
     const ids = messages!.map(message => message.id);
@@ -100,7 +99,6 @@ export function Thread({ label, messages, firstUnreadId, now = new Date(), timeZ
       ids.forEach((id, index) => { if (!known.current!.has(id)) { if (index > last) live.current.add(id); known.current!.add(id); } });
     }
   }
-  // The rows a window is cut from: day dividers, the unread divider and author groups.
   // To the minute, so a default `now` (a new Date each render) does not redo the rows.
   const nowKey = Math.floor(+new Date(now) / 60_000) * 60_000;
   const { threadRows, bases } = useMemo(() => {
@@ -212,13 +210,4 @@ export function ThreadEvent({ time, timeZone = 'UTC', words, className, children
   words?: Partial<ConversationMessages>;
 }) {
   return <div {...props} className={cx('fx-thread-event', className)}>{children}{time !== undefined && <MessageTime at={time} timeZone={timeZone} locale={props.lang || HOUSE_LOCALE} words={{ ...CONVERSATION_MESSAGES, ...words }} />}</div>;
-}
-/** Announces who is typing and displays quiet dots that stop under reduced motion. */
-export function TypingIndicator({ name, words, className, ...props }: ComponentProps<'div'> & {
-  /** Display name of the person currently typing. */
-  name: string;
-  /** The conversation's words, for a render on the server, where LocaleProvider cannot reach; anything not named stays English. */
-  words?: Partial<ConversationMessages>;
-}) {
-  return <div {...props} className={cx('fx-typing', className)} role="status"><span>{(words?.typing ?? CONVERSATION_MESSAGES.typing)(name)}</span><span className="fx-typing-dots" aria-hidden="true"><span /><span /><span /></span></div>;
 }

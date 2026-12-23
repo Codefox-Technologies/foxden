@@ -19,11 +19,11 @@
  *
  * Nothing here reads the process (plan §10b): `main` hands the env in.
  */
-import { HUBS } from "./commands/nav.ts";
+import { COMMANDS } from "./surface.ts";
 import type { Env } from "./term/capabilities.ts";
 import { GLOBAL_FLAGS } from "./term/usage.ts";
 
-export const AGENT_FLAG = "--agent";
+const AGENT_FLAG = "--agent";
 
 /** The switches agent mode turns on. */
 const IMPLIED = ["--json", "--non-interactive", "--quiet"] as const;
@@ -41,7 +41,7 @@ export function agentMode(args: readonly string[], env: Env): boolean {
 }
 
 /** The command word: the first word that is neither a flag nor a valued global flag's value. */
-function commandWord(args: readonly string[]): string | undefined {
+export function commandWord(args: readonly string[]): string | undefined {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
     if (arg === "--") return undefined;
@@ -66,59 +66,48 @@ export function withAgent(args: readonly string[], env: Env): string[] {
   return out;
 }
 
-export interface AgentCommand {
-  name: string;
-  /** The launcher door it sits behind: setup, check, manage or account. */
-  door: string;
-  /** "box": the connected server (`--host`, `--box`, or `foxden connect`); "this machine": where foxden runs. */
-  runsOn: "box" | "this machine";
-  summary: string;
-  subcommands?: readonly string[];
-}
-
 /** The document bare `foxden --agent` prints: enough to drive foxden without reading its prose help. */
 export function agentGuide(version: string): Record<string, unknown> {
-  const commands: AgentCommand[] = HUBS.flatMap((hub) =>
-    hub.leaves.map((leaf) => ({
-      name: leaf.command,
-      door: hub.id,
-      runsOn: leaf.onBox ? ("box" as const) : ("this machine" as const),
-      summary: leaf.help.split("\n").map((l) => l.trim()).join(" "),
-      ...(leaf.subcommands ? { subcommands: leaf.subcommands } : {}),
-    })),
-  );
   return {
     agent: true,
     version,
-    usage: "foxden <command> [options] --agent",
+    usage: "foxden <command> [app] [options] --agent",
     implies: [...IMPLIED],
+    commands: COMMANDS.map((c) => ({
+      name: c.word,
+      ...(c.takes ? { takes: c.takes } : {}),
+      summary: c.line,
+      runsOn: c.onServer ? "the server" : "this computer",
+      ...(c.subcommands ? { subcommands: c.subcommands } : {}),
+    })),
     conventions: [
       "stdout is one JSON document per command; branch on `ok`, never on the exit code alone",
       "a refusal carries `error` and `hints`; each hint is a command to run next, the first one recommended",
       "nothing prompts: a missing answer is refused with the flag that gives it",
       "a confirmation is refused with `needsConfirmation` and the plan; pass --yes only once your user has agreed",
-      "secrets never go on argv: `init --env-file <file>` and `config import <file>` read them from a file or stdin",
-      "a box command needs a server: --host user@host, --box <saved name>, or `foxden connect` once",
+      "an app is a word after the command: `foxden logs customers --agent`; `foxden install --list --agent` has every app and its names",
+      "a command works on the server you are on, or the one saved with `foxden server add`; --server <name|user@host> names another",
+      "before asking your user for any value, run `foxden install --answers --agent`: each answer says `who` supplies it (foxden makes it, you decide it, or only the person can), where to look first, the provider page and steps, and what blank does; most can be left blank and added later in Admin",
+      "never ask for a secret foxden makes (APP_SECRET, database passwords, updater secrets): `foxden settings about <KEY>` and `foxden settings list <app> --json` mark them `who: foxden`",
+      "secrets never go on argv: `install --env-file <file>` and `settings import <file>` read them from a file or stdin",
       "`logs` is searchable: --grep/--exclude (text or /regex/), --errors or --level, -C, --since; each line has service and level",
       "`logs --follow` is a stream, so it prints text, not JSON; `logs` without it never follows",
-      "`foxden ask \"<goal>\" --agent` plans a goal (rules, no AI model) and refuses a change without --yes; a step that cannot be undone or spends money is never run without a typed confirmation, so never under --agent",
       "`foxden help <command> --agent` is that command's own usage",
     ],
     start: [
-      { run: "foxden next --agent", why: "the one command to run now, judged from this machine and the box" },
-      { run: "foxden list --agent", why: "every product, what it needs, how it installs" },
-      { run: "foxden connect user@host --agent", why: "save the server every box command then runs on" },
-      { run: "foxden init --env-file install.env --agent", why: "install unattended: FOXDEN_DOMAIN=…, one a line" },
-      { run: "foxden checkup --agent", why: "one verdict: doctor, status, mail and backups" },
-      { run: 'foxden ask "fix my box" --dry-run --agent', why: "say what you want done: the plan it would run, as a document, nothing run" },
+      { run: "foxden status --agent", why: "how every app on the server is doing" },
+      { run: "foxden install --list --agent", why: "every app, what it is for and what it needs" },
+      { run: "foxden install --answers --agent", why: "what an install takes and where every value comes from; no server needed" },
+      { run: "foxden install customers --template > install.env", why: "the answers file, required lines first, every optional one commented" },
+      { run: "foxden server add user@host --agent", why: "save the server every command then works on" },
+      { run: "foxden install --non-interactive --env-file install.env --yes --agent", why: "install unattended from that file" },
     ],
     exitCodes: {
       "0": "it worked",
-      "1": "it ran and failed (a check failed, a health gate did not pass)",
+      "1": "it ran and failed",
       "2": "the command was wrong, or it needs a confirmation (--yes) or a value (a flag)",
-      "3": "the box is not ready; nothing was touched, and a hint names the fix",
+      "3": "the server is not ready; nothing was touched, and a hint names the fix",
       "130": "cancelled",
     },
-    commands,
   };
 }

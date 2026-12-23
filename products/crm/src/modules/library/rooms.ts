@@ -6,14 +6,13 @@ import { activities } from "@/db/schema";
 import { isRoomVisitRow } from "@/modules/document-views/read";
 
 /**
- * A deal's rooms in Library, as its room card shows them (phase 2's deal rooms): read back off the
- * timeline, where each room's visits already are, so Fennec keeps no copy of Library's rooms.
+ * Read back off the timeline. The rooms themselves are asked of Library (`./shelf`), so Fennec keeps no
+ * copy of them.
  */
 export interface DealRoom {
   roomId: string;
   name: string;
   visits: number;
-  /** Distinct people who visited. */
   people: number;
   lastVisitAt: Date;
 }
@@ -35,7 +34,7 @@ export async function dealRooms(db: DbOrTx, dealId: string): Promise<DealRoom[]>
   return rows.map((r) => ({ ...r, lastVisitAt: new Date(r.lastVisitAt) }));
 }
 
-/** Where the deal's New room button goes: Library's new room for this deal, or null while the pair is not set. */
+/** Null while the pair is not set. */
 export function newRoomUrl(dealId: string): string | null {
   const origin = env().LIBRARY_ORIGIN;
   return origin && features.libraryPair() ? `${origin.replace(/\/+$/, "")}${libraryNewRoomPath(dealId)}` : null;

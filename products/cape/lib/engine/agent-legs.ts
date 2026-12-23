@@ -11,23 +11,13 @@ import { agentJoinedSql, onAgentLeft } from "./reattach";
 import { tickItem } from "./tick-item";
 
 /**
- * Full review I-2: an agent's leg is read after her join. Telnyx and Twilio post a participant's leave
- * ONCE, and on Telnyx a browser leg posts no call-status at all, so a dead browser (a sleeping laptop, a crashed tab, a
- * dropped network) whose one `participant-leave` was lost left the caller in a room with nobody, in silence, until
- * they hung up or the leg's 4 h limit: nothing ran `onAgentLeft`, and her console, the thing that died, could not say.
- *
- * So each agent leg confirmed in a live call's room is read, beside the tick like the supervisor reads:
- *  - while she is admitted, every `STALE_READ_MS` once her console has gone quiet (no status poll for
- *    `QUIET_SECONDS`; a busy console polls every 5 s, and a line-down note clears its heartbeat), and every
- *    `STEADY_READ_MS` otherwise — her browser may have lost the call while its tab lives on;
- *  - while she is withdrawn but not yet confirmed out of the room (`departingAgentSql`, review C0 A1), every
- *    `STALE_READ_MS`, so a lost leave never keeps the next agent out of the room.
- * A participant read gone (the provider's 404, or Telnyx's `completed`) is her leave, recorded as
- * `agent.left_by_read`, and an admitted agent's is applied through `onAgentLeft` — the hold, the rescue visit, the
- * re-attach window — exactly as her `member.left` would have been. A read that finds her proves nothing new.
+ * An agent's leg is read after her join: the provider posts a participant's leave ONCE, so a dead browser whose one
+ * leave was lost would leave the caller in silence with nobody. Read more often once her console has gone quiet, and
+ * while she is withdrawn but not yet confirmed out of the room, so a lost leave never keeps the next agent out. A
+ * participant read gone is her leave, applied through `onAgentLeft`. A read that finds her proves nothing new.
  */
-export const QUIET_SECONDS = 15;
-export const STALE_READ_MS = 5_000, STEADY_READ_MS = 30_000;
+const QUIET_SECONDS = 15;
+const STALE_READ_MS = 5_000, STEADY_READ_MS = 30_000;
 const readAt = new Map<string, number>();
 
 export async function readAgentLegs(engine: EngineLease, executor: ExecutorLease, reads: Pick<ProviderReads, "fetchParticipant">,

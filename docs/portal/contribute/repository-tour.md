@@ -12,7 +12,7 @@ This page shows you where each part of Foxden lives in the repository, so you ca
 to change.
 
 The repository holds every app, the code they share, the `foxden` command line and this site. Each app is its own
-project with its own dependencies and lockfile; the shared code reaches each app through a symbolic link.
+project with its own dependencies and pnpm lockfile; the shared code reaches each app through a symbolic link.
 
 ## At the top
 
@@ -32,12 +32,14 @@ project with its own dependencies and lockfile; the shared code reaches each app
 |---|---|---|
 | `products/admin/apps/auth` | Foxden Admin | The console, sign-in, the AI and MCP gateways. |
 | `products/crm` | Fennec | |
-| `products/arctic` | Arctic | Uses pnpm. `bot-service/` is the notetaker that joins meetings; `stt/` is the speech-to-text service (Python). |
+| `products/arctic` | Arctic | `bot-service/` is the notetaker that joins meetings; `stt/` is the speech-to-text service (Python). |
 | `products/corsac` | Corsac | `lib/seal/` holds the sealing and verification of signed PDFs. |
 | `products/pampas` | Pampas | `packages/core` is its form engine (schema, logic, limits); `packages/react` renders a form. Each has its own lockfile. |
 | `products/communications` | Culpeo | |
 | `products/cape` | Cape | |
 | `products/library` | Vulpes | |
+| `products/growth` | Swift | |
+| `products/sechura` | Sechura | It has an npm lockfile. |
 
 Most apps are Next.js apps written in TypeScript, and each folder follows a similar shape:
 
@@ -47,22 +49,22 @@ Most apps are Next.js apps written in TypeScript, and each folder follows a simi
   `docker-compose.yml` and Corsac's is `compose.prod.yaml`);
 - `deploy/` with the app's backup and restore scripts;
 - its database migrations, and an example environment file that names every setting the app reads;
-- `mcp-contract.json` (under `lib/` or `src/`), the committed list of the app's agent tools. A test fails when the tools change and the file
-  does not, and [Agent tools](/reference/agent-tools/) is generated from it;
+- `mcp-contract.json` (under `lib/` or `src/`), the committed list of the app's agent tools, changed in the same
+  change as the tools. [Agent tools](/reference/agent-tools/) is generated from it;
 - `packages/shared` and `packages/brand`: symbolic links to the shared code below.
 
 Inside the code, the apps use their own ids in some places: Fennec is `fennec` (folder `crm`), Arctic is `recall`,
-Culpeo is `communications`, and Admin is `management`.
+Culpeo is `communications`, Swift is `growth`, and Admin is `management`.
 
 ## Shared code: `packages/`
 
 | Folder | What it is |
 |---|---|
-| `packages/shared` | The code every app uses, written once. It has its own lockfile. |
+| `packages/shared` | The code every app uses, written once. It has its own lockfile, and installs with pnpm. |
 | `packages/brand` | The component library every app's screens are built from: React components on `fx-*` classes and the kit stylesheets. `llms.txt` lists every component. |
 | `packages/renderer` | The HTML-to-PDF service (headless Chromium). |
-| `packages/updater` | The updater container every app's stack runs, in POSIX shell. |
-| `packages/postgres` | The suite's Postgres 17 image, with pgvector added. |
+| `packages/updater` | The updater, in POSIX shell: one container per server, which updates and restarts every app on it. |
+| `packages/postgres` | The suite's Postgres 19 image, with pgvector added. |
 
 The main folders of `packages/shared/src`:
 
@@ -104,6 +106,7 @@ See [The parts of Foxden](/how-it-works/big-picture) for how these fit together 
 | `scripts/_products.sh` | The table both read: each row's folders, how to install it and how to check it. The pull request checks read it too. |
 | `scripts/demo.sh` | Runs the whole suite on your computer with demo data. |
 | `scripts/backup-restore.sh` | The backup and restore flow that the `deploy/` scripts of Admin, Fennec, Corsac, Pampas and Culpeo run. |
+| `scripts/restore-drill.sh` | The weekly restore test every product's `deploy/restore-verify.sh` runs. |
 
 See [Set up a development machine](/contribute/development-setup) to use them.
 

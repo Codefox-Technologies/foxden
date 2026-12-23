@@ -12,13 +12,11 @@ import type { ActionState } from "@codefox/shared/http/action";
 import { CustomFieldInputs } from "@/components/record/custom-field-inputs";
 import type { CustomField } from "@/modules/custom-fields/values";
 
-/** The company fields this form asks for only while they are required (Corwin), each a box of its own. */
 const EXTRA = ["phone", "linkedinUrl", "vertical", "location"] as const;
 
 /**
- * `customFields`: the companies' own fields (Settings → Customize), asked for as the company is made (Corwin).
- * `rules` (`required_fields`, Corwin): a required field is marked, and one this short form does not
- * usually ask for is added to it.
+ * `customFields`: the companies' own fields. `rules` (`required_fields`): a required field is marked, and
+ * one this short form does not usually ask for is added.
  */
 export function NewCompanyForm({
   customFields = [],

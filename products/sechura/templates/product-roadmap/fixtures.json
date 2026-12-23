@@ -1,0 +1,248 @@
+{
+  "people": {"dev": {"name": "Dev Patel"}, "grace": {"name": "Grace Lin"}, "hugo": {"name": "Hugo Martin"}},
+  "records": [
+    {
+      "ref": "f0",
+      "board": "roadmap",
+      "title": "Single sign-on",
+      "values": {
+        "status": "in_development",
+        "horizon": "Now",
+        "theme": "Platform",
+        "owner": {"$who": "grace"},
+        "impact": 5,
+        "effort": "Large",
+        "timeline": {"$range": [-20, 25]},
+        "requests": 34
+      }
+    },
+    {
+      "ref": "f1",
+      "board": "roadmap",
+      "title": "Saved filters on mobile",
+      "values": {
+        "status": "beta",
+        "horizon": "Now",
+        "theme": "Mobile",
+        "owner": {"$who": "hugo"},
+        "impact": 3,
+        "effort": "Small",
+        "timeline": {"$range": [-15, 5]},
+        "requests": 12
+      }
+    },
+    {
+      "ref": "f2",
+      "board": "roadmap",
+      "title": "Usage-based billing",
+      "values": {
+        "status": "planned",
+        "horizon": "Now",
+        "theme": "Growth",
+        "owner": {"$who": "dev"},
+        "impact": 4,
+        "effort": "Large",
+        "timeline": {"$range": [5, 50]},
+        "requests": 9
+      }
+    },
+    {
+      "ref": "f3",
+      "board": "roadmap",
+      "title": "Onboarding checklist",
+      "values": {
+        "status": "released",
+        "horizon": "Now",
+        "theme": "Retention",
+        "owner": {"$who": "grace"},
+        "impact": 4,
+        "effort": "Medium",
+        "timeline": {"$range": [-45, -10]},
+        "requests": 21,
+        "released_on": {"$date": -10}
+      }
+    },
+    {
+      "ref": "f4",
+      "board": "roadmap",
+      "title": "Audit log export",
+      "values": {
+        "status": "in_development",
+        "horizon": "Now",
+        "theme": "Platform",
+        "owner": {"$who": "dev"},
+        "impact": 3,
+        "effort": "Medium",
+        "timeline": {"$range": [-8, 20]},
+        "requests": 8
+      }
+    },
+    {
+      "ref": "f5",
+      "board": "roadmap",
+      "title": "Faster search",
+      "values": {
+        "status": "planned",
+        "horizon": "Next",
+        "theme": "Quality",
+        "owner": {"$who": "hugo"},
+        "impact": 5,
+        "effort": "Medium",
+        "timeline": {"$range": [30, 60]},
+        "requests": 27
+      }
+    },
+    {
+      "ref": "f6",
+      "board": "roadmap",
+      "title": "Team workspaces",
+      "values": {
+        "status": "planned",
+        "horizon": "Next",
+        "theme": "Growth",
+        "owner": {"$who": "grace"},
+        "impact": 4,
+        "effort": "Extra large",
+        "timeline": {"$range": [40, 110]},
+        "requests": 15
+      }
+    },
+    {
+      "ref": "f7",
+      "board": "roadmap",
+      "title": "In-app help centre",
+      "values": {
+        "status": "idea",
+        "horizon": "Next",
+        "theme": "Retention",
+        "owner": {"$who": "hugo"},
+        "impact": 3,
+        "effort": "Medium",
+        "timeline": {"$range": [45, 80]},
+        "requests": 6
+      }
+    },
+    {
+      "ref": "f8",
+      "board": "roadmap",
+      "title": "Offline mode",
+      "values": {
+        "status": "idea",
+        "horizon": "Later",
+        "theme": "Mobile",
+        "owner": {"$who": "hugo"},
+        "impact": 4,
+        "effort": "Extra large",
+        "timeline": {"$range": [100, 170]},
+        "requests": 19
+      }
+    },
+    {
+      "ref": "f9",
+      "board": "roadmap",
+      "title": "Public API v2",
+      "values": {
+        "status": "idea",
+        "horizon": "Later",
+        "theme": "Platform",
+        "owner": {"$who": "dev"},
+        "impact": 5,
+        "effort": "Large",
+        "timeline": {"$range": [90, 160]},
+        "requests": 11
+      }
+    },
+    {
+      "ref": "f10",
+      "board": "roadmap",
+      "title": "Referral programme",
+      "values": {
+        "status": "idea",
+        "horizon": "Later",
+        "theme": "Growth",
+        "owner": {"$who": "grace"},
+        "impact": 2,
+        "effort": "Small",
+        "timeline": {"$range": [120, 140]},
+        "requests": 4
+      }
+    },
+    {
+      "ref": "f11",
+      "board": "roadmap",
+      "title": "Dark mode",
+      "values": {
+        "status": "released",
+        "horizon": "Now",
+        "theme": "Mobile",
+        "owner": {"$who": "hugo"},
+        "impact": 2,
+        "effort": "Small",
+        "timeline": {"$range": [-60, -35]},
+        "requests": 30,
+        "released_on": {"$date": -35}
+      }
+    },
+    {
+      "ref": "f12",
+      "board": "roadmap",
+      "title": "Custom reports",
+      "values": {
+        "status": "planned",
+        "horizon": "Next",
+        "theme": "Retention",
+        "owner": {"$who": "dev"},
+        "impact": 4,
+        "effort": "Large",
+        "timeline": {"$range": [35, 90]},
+        "requests": 18
+      }
+    },
+    {
+      "ref": "f13",
+      "board": "roadmap",
+      "title": "Status page",
+      "values": {
+        "status": "parked",
+        "horizon": "Later",
+        "theme": "Quality",
+        "owner": {"$who": "dev"},
+        "impact": 1,
+        "effort": "Small",
+        "timeline": {"$range": [150, 160]},
+        "requests": 2
+      }
+    },
+    {
+      "ref": "f14",
+      "board": "roadmap",
+      "title": "Two-factor sign-in",
+      "values": {
+        "status": "released",
+        "horizon": "Now",
+        "theme": "Platform",
+        "owner": {"$who": "grace"},
+        "impact": 4,
+        "effort": "Medium",
+        "timeline": {"$range": [-50, -22]},
+        "requests": 14,
+        "released_on": {"$date": -22}
+      }
+    },
+    {
+      "ref": "f15",
+      "board": "roadmap",
+      "title": "Calendar sync",
+      "values": {
+        "status": "beta",
+        "horizon": "Now",
+        "theme": "Retention",
+        "owner": {"$who": "hugo"},
+        "impact": 3,
+        "effort": "Medium",
+        "timeline": {"$range": [-12, 8]},
+        "requests": 16
+      }
+    }
+  ]
+}

@@ -2,7 +2,7 @@ import { ROLES, type Role } from "@codefox/shared/access";
 import { z } from "zod/v3";
 
 /**
- * GET /api/v1/me (0033). Zod-only imports: the OpenAPI registry consumes this.
+ * GET /api/v1/me (0033).
  * `kind` is how an integration tells an organisation service identity's key
  * (`agent`) from a person's (Fennec's Settings warns on a person's).
  */

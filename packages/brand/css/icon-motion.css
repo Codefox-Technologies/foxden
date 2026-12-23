@@ -1,10 +1,10 @@
-/* The icon-motion vocabulary — the `ico-*` keyframes every den-family product
+/* The icon-motion vocabulary, the `ico-*` keyframes every den-family product
  * and Pulse animate their rail icons with.
  *
  * Four stylesheets carried a copy of this list: this package's `shell.css`
  * (13), Fennec's `src/app/globals.css` (11), Arctic's `app/globals.css` (17)
  * and Pulse's `src/styles.css` (17). Every name that appeared twice appeared
- * character for character the same, so the union below — 18 names — is the
+ * character for character the same, so the union below, 18 names, is the
  * whole vocabulary and no product loses or gains a curve by importing it.
  *
  * **Only the keyframes are here, and that is deliberate.** The two rules that
@@ -13,13 +13,13 @@
  * - the `transform-box: fill-box` preamble is
  *   `[data-icon-motion] :is(svg.lucide, svg[data-ico]) > *` in `shell.css`,
  *   inside `@layer components`, and the plainer `[data-icon-motion]
- *   svg.lucide > *` — unlayered — in the three products;
+ *   svg.lucide > *`, unlayered, in the three products;
  * - the hover floor excludes `.fx-rail-collapse-btn` in `shell.css` (in the
- *   selector, on purpose — see the comment there) and `.lucide-chevron-down`
+ *   selector, on purpose, see the comment there) and `.lucide-chevron-down`
  *   in the three products, and reaches `svg[data-ico]` only in `shell.css`.
  *
  * Folding either of those together would be a behaviour change for one side
- * or the other, not a de-duplication, so each stylesheet keeps its own — as
+ * or the other, not a de-duplication, so each stylesheet keeps its own, as
  * it keeps its own per-icon `.lucide-<name> > :nth-child(n)` rules, whose
  * indices are read from that product's OWN installed lucide and cannot be
  * shared at all.

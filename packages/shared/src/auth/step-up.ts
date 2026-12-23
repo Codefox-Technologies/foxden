@@ -1,17 +1,11 @@
 /**
- * Step-up before a sensitive change: whether a product may go ahead without asking for a password now.
- *
- * One rule for every product, so a person signed in through Codefox Admin is never asked for a password they do not
- * have. A password can only be asked of an account that has one. A session made through Admin (the product stores
- * Admin's `sid` on it), or an account with no local password at all (made by a Codefox, Google or Microsoft sign-in),
- * has nothing a product could check: Admin owns that sign-in, and the session plus the level the caller already
- * required are the gate, as in every Codefox product (Cape dropped its own step-up for this reason, its migration
- * 0082). Everyone else re-confirms their password, stamped on the current session, within `maxAgeMs`.
- *
- * Dependency-free and pure: the product reads the session row and the account, and stamps `reauthAt` itself.
+ * Whether a sensitive change may go ahead without asking for a password now. A password is asked only of an
+ * account that has one: for a session made through Admin (`codefoxSid`), or an account with no local password, the
+ * session and its level are the gate.
+ * Pure: the product reads the rows and stamps `reauthAt`.
  */
 
-/** How long a password re-confirmation lasts on a session: ten minutes of sensitive work. */
+/** How long a password re-confirmation lasts on a session. */
 export const STEP_UP_MAX_AGE_MS = 10 * 60 * 1000;
 
 export interface StepUpActor {
@@ -22,7 +16,6 @@ export interface StepUpActor {
   hasPassword?: boolean;
 }
 
-/** True while a password re-confirmation stamped at `reauthAt` is within `maxAgeMs`. */
 export function stepUpFresh(reauthAt: Date | null, now = new Date(), maxAgeMs = STEP_UP_MAX_AGE_MS): boolean {
   if (!reauthAt) return false;
   return now.getTime() - reauthAt.getTime() < maxAgeMs;

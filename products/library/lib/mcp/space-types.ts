@@ -20,20 +20,7 @@ import { pages, spaces, spaceTypeReceipts } from "@/lib/db/schema";
 import { listSpaces, readableSpace, type SpaceView } from "@/lib/spaces/access";
 import { SPACE_ICON_NAMES } from "@/lib/spaces/icon-names";
 import { hueOf, markOf } from "@/lib/spaces/look";
-import {
-  AGENT_REACHES,
-  COLLECTION_COLUMNS,
-  defineSpaceType,
-  isAgentReach,
-  isLinkMentions,
-  LINK_MENTIONS,
-  listSpaceTypes,
-  MAX_STALE_DAYS,
-  setSpaceType,
-  SPACE_LINK_TARGETS,
-  type SpaceType,
-  type SpaceTypeInput,
-} from "@/lib/spaces/types";
+import { AGENT_REACHES, defineSpaceType, isAgentReach, isLinkMentions, LINK_MENTIONS, listSpaceTypes, setSpaceType, SPACE_LINK_TARGETS, type SpaceType, type SpaceTypeInput } from "@/lib/spaces/types";
 import { setSpaceLogo } from "@/lib/spaces/logo";
 import { setSpaceLook } from "@/lib/spaces/write";
 import { PERSON_HUES } from "@/packages/brand/react/person-hues";
@@ -70,12 +57,9 @@ const typeOut = (t: SpaceType, spaces: number, starting: StartingOut = null, ins
   outside_sharing: t.outsideSharing,
   for_one_party: t.forOneParty,
   default_visibility: t.defaultVisibility,
-  graph_slot: t.graphSlot,
-  columns: t.columns,
   legacy_kind: t.legacyKind,
   agents: t.agents,
   starting_template: starting,
-  stale_after_days: t.staleAfterDays,
   instructions_template: instructions,
   link_mentions: t.linkMentions,
   spaces,
@@ -114,7 +98,7 @@ export const listSpaceTypesTool: Tool = {
       "its names, its place and cap in the sidebar, its look, the record its spaces stand for (link: a Fennec company or deal, or null), what its spaces may do (hold rooms, share outside, " +
       "each be one outside party's), the visibility a new one starts on, and how many of its spaces you can read. legacy_kind is the older word list_spaces' kind still answers for it. " +
       "agents is what AI may do in its spaces: write, suggest or read. starting_template is the organisation template every new space of the type starts from, or null; " +
-      "stale_after_days how long its pages may go unchanged before lint calls them stale. instructions_template is the organisation template its spaces follow as their instructions for agents " +
+      "instructions_template is the organisation template its spaces follow as their instructions for agents " +
       "unless a space has its own page, or null (also once that template is in the trash or no longer the organisation's). " +
       "link_mentions is what a save_page or edit_page there does with known pages its text names without a link, when the call does not say: off, suggest or on.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
@@ -134,7 +118,7 @@ export const defineSpaceTypeTool: Tool = {
       "Only what you send changes. look is \"face\" (the linked record's logo, else initials), \"icon\" (one of icon's names) or \"emoji\" (one emoji). link is the record each space stands for, one type per kind of record, " +
       "and it cannot change while any of the type's spaces is linked. rail_cap is how many of its spaces the sidebar shows (null for all). A type is deleted on the screen, only once it holds no space. " +
       "agents is what AI may do in its spaces; a manager widens or narrows an existing type here as on screen, and every space of the type follows at once. " +
-      "starting_template names an organisation template every new space of the type starts from (its pages copied, keys carried where free), or null for none; spaces that exist are filled on screen. " +
+      "starting_template names an organisation template every new space of the type starts from (its pages copied, keys carried where free), or null for none. " +
       "instructions_template names the organisation template every space of the type follows as its instructions for agents, unless the space has its own page (no copy is made), or null. " +
       'link_mentions is what a write there does with known pages it names without a link, when the call does not say: "off", "suggest" (list them; a new type\'s) or "on" (link them); "on" changes the text of every later AI save in its spaces, in the version that save makes. Answers the type.',
     inputSchema: {
@@ -154,8 +138,6 @@ export const defineSpaceTypeTool: Tool = {
         outside_sharing: { type: "boolean", description: "Whether its spaces' managers may let editors share outside the organisation." },
         for_one_party: { type: "boolean", description: "Whether each space's name is an outside party's (a client's): rooms and documents read it as who the work is for." },
         default_visibility: { type: "string", enum: ["org", "admins", "private"], description: "The rung a new space of this type starts on." },
-        graph_slot: { type: "integer", minimum: 0, maximum: 3, description: "Its colour in the graph: 1 to 3, 0 none." },
-        columns: { type: "array", items: { type: "string", enum: [...COLLECTION_COLUMNS] }, description: "The columns its collection page shows." },
         agents: {
           type: "string",
           enum: [...AGENT_REACHES],
@@ -168,7 +150,6 @@ export const defineSpaceTypeTool: Tool = {
           type: ["string", "null"],
           description: "An organisation template's page id (describe_library's templates, scope organisation) that every space of the type follows as its instructions for agents unless it has its own, or null for none.",
         },
-        stale_after_days: { type: "integer", minimum: 1, maximum: MAX_STALE_DAYS, description: "How many days a page of its spaces may go unchanged and unreviewed before lint calls it stale (180 to start)." },
         link_mentions: {
           type: "string",
           enum: [...LINK_MENTIONS],
@@ -207,7 +188,6 @@ export const defineSpaceTypeTool: Tool = {
       if (v !== undefined) input[field] = v;
     }
     if (args.default_visibility !== undefined) input.defaultVisibility = str(args.default_visibility);
-    if (args.graph_slot !== undefined) input.graphSlot = args.graph_slot as number;
     if (args.agents !== undefined) {
       if (!isAgentReach(args.agents)) return refuse("invalid-argument", `agents is ${AGENT_REACHES.map((a) => `"${a}"`).join(", ")}.`);
       input.agents = args.agents;
@@ -216,15 +196,7 @@ export const defineSpaceTypeTool: Tool = {
       if (!isLinkMentions(args.link_mentions)) return refuse("invalid-argument", `link_mentions is ${LINK_MENTIONS.map((a) => `"${a}"`).join(", ")}.`);
       input.linkMentions = args.link_mentions;
     }
-    if (args.columns !== undefined) {
-      if (!Array.isArray(args.columns) || args.columns.some((c) => typeof c !== "string")) return refuse("invalid-argument", `columns is a list of ${COLLECTION_COLUMNS.join(", ")}.`);
-      input.columns = args.columns as string[];
-    }
     const viewer = viewerOf(ctx);
-    if (args.stale_after_days !== undefined) {
-      if (typeof args.stale_after_days !== "number" || !Number.isInteger(args.stale_after_days)) return refuse("invalid-argument", `stale_after_days is a whole number of days, 1 to ${MAX_STALE_DAYS}.`);
-      input.staleAfterDays = args.stale_after_days;
-    }
     for (const [arg, field] of [["starting_template", "startingTemplateId"], ["instructions_template", "instructionsTemplateId"]] as const) {
       if (args[arg] === undefined) continue;
       if (args[arg] !== null && typeof args[arg] !== "string") return refuse("invalid-argument", `${arg} is a template's page id, or null for none.`);

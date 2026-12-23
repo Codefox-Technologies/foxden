@@ -1,17 +1,12 @@
 /**
- * Fennec's Slack client: the five Web API calls the outbound agents need, as
- * plain fetch. No SDK, for the reason Pulse gives in its own slack.service.ts:
- * the dependency would be larger than this file.
- *
- * Every refusal is a `SlackError` whose message is a sentence a person can act
- * on ("invite the bot with /invite"), never Slack's raw payload. The token goes
- * out in one header and nowhere else: no message here is built from a value a
- * request carried, so it cannot reach an error, a log line or a result.
+ * Every refusal is a sentence a person can act on, never Slack's raw payload. The token goes out in one
+ * header only, and no message here is built from a request's values, so it cannot reach an error, a log
+ * line or a result.
  */
 
 import { slackCall, slackMaybeDone } from "@codefox/shared/integrations/slack";
 
-/** A refusal from Slack, or Slack not answering, in words for a person. `code` is Slack's own. */
+/** `code` is Slack's own. */
 export class SlackError extends Error {
   constructor(
     readonly code: string,
@@ -22,7 +17,6 @@ export class SlackError extends Error {
   }
 }
 
-/** The fields of a Slack message this product reads. */
 export interface SlackMessage {
   ts: string;
   text?: string;
@@ -41,7 +35,7 @@ export interface SlackUser {
 }
 
 export interface SlackClient {
-  /** One page of a channel, newest first. `oldest`/`latest` are Slack timestamps. */
+  /** Newest first. `oldest`/`latest` are Slack timestamps. */
   history(input: {
     channel: string;
     oldest?: string;
@@ -51,32 +45,31 @@ export interface SlackClient {
     cursor?: string | null;
     limit?: number;
   }): Promise<{ messages: SlackMessage[]; nextCursor: string | null }>;
-  /** One page of a thread, oldest first, as Slack gives it: the message that started it, then its replies. */
+  /** Oldest first: the message that started it, then its replies. */
   replies(input: {
     channel: string;
     ts: string;
     cursor?: string | null;
     limit?: number;
   }): Promise<{ messages: SlackMessage[]; nextCursor: string | null }>;
-  /** Post as the bot, links and media never unfurled. */
+  /** Links and media are never unfurled. */
   postMessage(input: { channel: string; text: string }): Promise<{ ts: string }>;
   permalink(input: { channel: string; ts: string }): Promise<string>;
-  /** A person's or a bot user's display name. */
   user(id: string): Promise<SlackUser>;
 }
 
 const TIMEOUT_MS = 10_000;
 
 /**
- * A post that timed out or lost its connection may still have reached the
- * channel, so "try again" would post it twice.
+ * A post that timed out or lost its connection may still have reached the channel, so "try again" would
+ * post it twice.
  */
 export const POST_UNCONFIRMED = "Slack did not confirm the post: check the channel before sending it again.";
 
 const TOKEN_REFUSED =
   "Slack refused the bot token in SLACK_BOT_TOKEN: it is wrong, was revoked, or its app was removed from the workspace. A manager sets a new one.";
 
-/** Slack's error codes, as what to do about them. Anything else is named by its code. */
+/** Any other code is named as it is. */
 const SENTENCES: Record<string, string> = {
   not_in_channel: "The Slack bot is not in the channel: invite it there with /invite and the bot's name.",
   channel_not_found:
@@ -95,7 +88,6 @@ const SENTENCES: Record<string, string> = {
   user_not_found: "Slack does not know that user.",
 };
 
-/** The sentence for one of Slack's `ok: false` answers. */
 function slackErrorSentence(code: string, needed?: string): string {
   if (code === "missing_scope") {
     return `The Slack app is missing a scope it needs${needed ? ` (${needed})` : ""}: add it under OAuth & Permissions and reinstall the app.`;
@@ -103,12 +95,11 @@ function slackErrorSentence(code: string, needed?: string): string {
   return SENTENCES[code] ?? `Slack refused the request (${code}).`;
 }
 
-/** Slack user id to name, for the life of the process. Names only, nothing else about a person. */
+/** For the life of the process. Names only, nothing else about a person. */
 const users = new Map<string, SlackUser>();
-/** A permalink never changes, so each is asked for once. */
+/** A permalink never changes. */
 const permalinks = new Map<string, string>();
 
-/** The one fetch call this client makes; tests hand in their own Slack. */
 export type SlackFetch = (url: string, init: RequestInit) => Promise<Response>;
 
 export function slackClient(options: { token: string; origin?: string; fetch?: SlackFetch }): SlackClient {
@@ -128,13 +119,13 @@ export function slackClient(options: { token: string; origin?: string; fetch?: S
     );
     if (out.kind === "ok") return out.value;
     if (out.kind === "rate_limited") throw new SlackError("ratelimited", slackErrorSentence("ratelimited"));
-    // A post that may have landed (a timeout, an edge's 5xx page, something that is not Slack's API, or an
-    // error Slack says part-succeeded) is as unknown as a lost connection: "try again" could post it twice.
+    // A post that may have landed (a timeout, a 5xx page, an answer that is not Slack's, or a part-success) is
+    // as unknown as a lost connection: "try again" could post it twice.
     const notSlack = out.code === "invalid_response" || (out.kind === "refused" && /^http_[^2]/.test(out.code));
     if (post && (slackMaybeDone(out) || notSlack || out.code === "network")) {
       throw new SlackError(out.code === "ambiguous" ? "timeout" : out.code === "network" ? "unreachable" : "unconfirmed", POST_UNCONFIRMED);
     }
-    // The cause is not repeated: a fetch error can carry the URL and whatever the platform put beside it.
+    // The cause is not repeated: a fetch error can carry the URL and more.
     if (out.code === "ambiguous") throw new SlackError("timeout", "Slack did not answer in time: try again.");
     if (out.code === "network") throw new SlackError("unreachable", "Slack could not be reached: try again in a moment.");
     // Slack said ok: false with an error that is not a code at all.
@@ -173,8 +164,8 @@ export function slackClient(options: { token: string; origin?: string; fetch?: S
       if (cached) return cached;
       const body = await call("chat.getPermalink", { channel, message_ts: ts });
       const link = String(body.permalink);
-      // It is opened in a browser and handed to MCP clients, so only a web
-      // address passes; callers already read a refusal here as "no link".
+      // It is opened in a browser and handed to MCP clients, so only a web address passes; callers read a
+      // refusal here as "no link".
       if (!URL.canParse(link) || new URL(link).protocol !== "https:") {
         throw new SlackError("bad_response", "Slack answered with a permalink that is not an https address.");
       }

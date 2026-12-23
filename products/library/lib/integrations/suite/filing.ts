@@ -1,24 +1,13 @@
 /**
- * The suite's documents, filed here: what `/api/suite/documents` does
- * with a `suite.document.filed` once the route has checked its signature under the source's own pair secret.
- * Parsed with the shared contract (`libraryFilingSchema`, never a schema of Library's own).
- *
- * - **Asked again, answered again.** A version in the ledger (`suite_filings`), or one a Fennec move already
- *   brought (`fennec_documents`), gets its page back and nothing is written.
- * - **Bytes first, through `fetchFile` only**: pinned to the source's origin, signed with the pair's secret,
- *   checked against the SHA-256 the filing named, and stored before any row. A file that cannot be fetched just
- *   now answers 502 and nothing is written, so the source's outbox tries again; a file that is not what the
- *   filing described refuses that version for good.
- * - **Then one transaction**: the page for (source, document), found by `import_key` `<source>:<id>` or made,
- *   and its next version on the `import` channel, credited to the member with its author's address or marked
- *   as filed under their name, with a note that links back to the record in the source; then the ledger row.
- * - **A closed space takes nothing** (0094). Where the page a version belongs on sits in an archived or deleted space
- *   (its client's space, or wherever people have moved the page), the version is refused `space_unavailable`, final
- *   for that version as every refusal is, and nothing is written.
- * - **Where it lands, never wider than the source.** An `org` document with a client goes to that client's
- *   space (made or linked as a Fennec company event would); everything else goes to the product's own space,
- *   readable by admins, into the folder its kind names ("Signed documents"). The first filing makes both. The
- *   product's space is a shared space of the type that answers to `team` (Team spaces, 0043), else the first type.
+ * Files a product's document once the route has checked its signature.
+ * - A version already filed, or already moved from Fennec, gets its page back and nothing is written.
+ * - Bytes first, through `fetchFile` only: pinned to the source's origin, signed, and checked against the
+ * named SHA-256. One that cannot be fetched just now answers 502, so the source tries again; a wrong file
+ * refuses that version for good.
+ * - Then one transaction: the page (`import_key` `<source>:<id>`), its version and the ledger row.
+ * - A page in an archived or deleted space takes nothing (`space_unavailable`, final).
+ * - Never wider than the source: an `org` document with a client goes to that client's space; everything
+ * else to the product's own space, readable by admins.
  */
 import { SUITE_APPS } from "@codefox/shared/apps/registry.ts";
 import { fetchFile, type FetchFileResult } from "@codefox/shared/contracts/files.ts";
@@ -53,7 +42,6 @@ import { defaultManager, ensureClientSpace, NoManagerError } from "../fennec/cli
 import { notAfterNow, once, peopleByEmail } from "../fennec/documents";
 
 export interface FilingDeps {
-  /** The source, as `fetchFile` reaches it; the network's fetch unless a test stands one in. */
   fetchImpl?: typeof fetch;
   store?: BlobStore;
 }
@@ -89,10 +77,8 @@ function afterFetch(code: Exclude<FetchFileResult, { ok: true }>["code"]): Filin
   }
 }
 
-/** The product's name as the suite writes it ("Corsac"). */
 const productName = (source: FilingSource) => SUITE_APPS.find((a) => a.id === source)?.name ?? source;
 
-/** A version already here: filed before, or brought by a Fennec move. */
 async function alreadyFiled(db: Db | Tx, f: LibraryFiling): Promise<{ pageId: string } | null> {
   const [row] = await db
     .select({ pageId: suiteFilings.pageId })
@@ -142,7 +128,6 @@ async function kindFolder(tx: Tx, organisationId: string, spaceId: string, f: Li
   return id;
 }
 
-/** Where a new page for this filing goes: its client's space, else its product's space and kind folder. */
 async function placeFor(tx: Tx, f: LibraryFiling): Promise<{ spaceId: string; parentId: string | null }> {
   if (f.visibility === "org" && f.client) {
     const client = await ensureClientSpace(tx, f.orgId, f.client, new Date(f.emittedAt));
@@ -152,7 +137,6 @@ async function placeFor(tx: Tx, f: LibraryFiling): Promise<{ spaceId: string; pa
   return { spaceId, parentId: await kindFolder(tx, f.orgId, spaceId, f) };
 }
 
-/** One version filed, or refused, or put off: see the header. */
 export async function receiveFiling(db: Db, body: unknown, d: FilingDeps = {}): Promise<FilingOutcome> {
   const parsed = libraryFilingSchema.safeParse(body);
   if (!parsed.success) return { ok: false, status: 400, error: "invalid_body" };

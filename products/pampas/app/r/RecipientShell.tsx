@@ -10,13 +10,9 @@ type ShellState =
   | "missing"
   | null;
 
-// Client shell for /r/{token} (§6's hosted-page rule): the token never renders server-side —
-// it's read from location.pathname, stripped from the URL immediately, and parked in
-// sessionStorage so a reload (landing on the tokenless /r) survives. URL params are read
-// the way the gated HostedForm reads them: caller-derived passthrough only — no definition
-// exists client-side yet, so nothing definition-derived may filter them (the renderer
-// filters prefill by `prefillable` itself, and createRecipientDraft re-filters hidden
-// server-side).
+// The token never renders server-side: it is read from location.pathname and stripped at once.
+// URL params pass through unfiltered: no definition exists client-side yet, and createRecipientDraft filters
+// hidden fields server-side.
 export function RecipientShell() {
   const [state, setState] = useState<ShellState>(null);
 

@@ -3,7 +3,7 @@ import type { AiBlock } from "./types";
 // Said wherever AI is off because Codefox Admin is not connected: Culpeo's AI runs only through Admin's gateway.
 export const AI_OFF_WORDS = "AI runs through Foxden Admin. Connect Culpeo to Admin to turn it on.";
 
-// Why Draft and Auto cannot be switched on (or are on and do nothing), in AI settings, the inbox header and the policy
+// Why Draft and Auto cannot be switched on (or are on and do nothing), on the channel's page, in the inbox header and in the policy
 // write's refusal. The fix is in Codefox Admin each time; the UI links Admin → AI when it knows where Admin is.
 export const AI_BLOCKED_WORDS: Record<AiBlock, string> = {
   ai_unavailable: AI_OFF_WORDS,
@@ -12,13 +12,7 @@ export const AI_BLOCKED_WORDS: Record<AiBlock, string> = {
   admin_refused: "Foxden Admin did not accept Culpeo's connection. Whoever runs this installation can reconnect Culpeo to Admin.",
 };
 
-// AI settings is offered only to someone who can manage Culpeo and only while AI is available: with Admin holding no
-// key or model, the dialog could switch nothing on, so no button or command leads there and the header says why once.
-export function canOpenAiSettings(role: string, policy: { aiBlocked: AiBlock | null } | null | undefined): boolean {
-  return role === "admin" && !!policy && !policy.aiBlocked;
-}
-
-// Why Auto cannot be chosen yet, in AI settings and the policy write's refusal: what is missing and who records it.
+// Why Auto cannot be chosen yet, on the channel's page and the policy write's refusal: what is missing and who records it.
 export function autoNeedsEvaluationWords(days: number): string {
   return `Auto is unavailable: no passing live evaluation is on record for the last ${days} days. Whoever runs this server records one from its command line (npm run evaluate:assistance in Culpeo's app; the steps are under "Record an evaluation" on the Running Culpeo page of the docs). A passing one keeps Auto available for ${days} days.`;
 }
@@ -55,9 +49,9 @@ export const reasons: Record<string, string> = {
   knowledge_expired:
     "A supporting source is no longer eligible. Request a new suggestion.",
   ai_policy_changed:
-    "Inbox AI settings changed. Request a new suggestion when assistance is enabled.",
+    "The agent's settings changed. Request a new suggestion when assistance is enabled.",
   budget:
-    "This inbox's daily limit on agent replies was reached, so people answer until midnight UTC. A manager can raise the auto daily limit in AI settings.",
+    "This inbox's daily limit on agent replies was reached, so people answer until midnight UTC. A manager can raise the limit on the channel's page.",
   access_changed: "Access changed. Refresh the workspace.",
   guard:
     "The agent reached this conversation's daily reply guard and handed it to people.",

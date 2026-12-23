@@ -9,25 +9,20 @@ export const TEST_DATABASE_URL = process.env.COMMUNICATIONS_TEST_DATABASE_URL
   ?? "postgres://communications_test:communications_test@127.0.0.1:54426/communications_test";
 
 /**
- * The owner's URL, for the two things the runtime login `communications_app` may not do: migrate, and the reset's
- * TRUNCATE. Set when the suite runs as that login (communications-verify.yml's `integration as communications_app`
- * test entry), so a grant the app needs and the role lacks fails here as a test. Unset, the suite's own URL, as before.
+ * The owner's URL, for the two things the runtime login may not do: migrate, and the reset's TRUNCATE. Set when the
+ * suite runs as `communications_app`, so a grant the role lacks fails here as a test. Unset, the suite's own URL.
  */
 export const TEST_OWNER_DATABASE_URL = process.env.COMMUNICATIONS_TEST_OWNER_DATABASE_URL ?? TEST_DATABASE_URL;
 
 /**
- * `DATABASE_URL` as it stood when this module loaded. Every integration file then points
- * `process.env.DATABASE_URL` at the test database in its `beforeAll`, so reading it later would compare
- * the test URL with itself and the guard's "must differ from DATABASE_URL" check would refuse every run.
+ * Read when this module loads: every integration file later points `process.env.DATABASE_URL` at the test database,
+ * and the guard's "must differ from DATABASE_URL" check would then refuse every run.
  */
 const DATABASE_URL_BEFORE_SETUP = process.env.DATABASE_URL;
 
 /**
- * This helper truncates every table, so it refuses to run against anything that is not provably a
- * disposable test database: the suite's guard (`@codefox/shared/testing/db-guard`) wants NODE_ENV=test
- * (vitest sets it), a loopback host outside CI, a URL other than `DATABASE_URL`, and a database name
- * marked test (`communications_test`, `communications_test_slack`), so two people or agents can each
- * keep their own database in the same postgres instead of truncating each other's rows mid-run.
+ * This helper truncates every table, so it runs only against a provably disposable test database: NODE_ENV=test, a
+ * loopback host outside CI, a URL other than `DATABASE_URL`, and a name marked test.
  */
 function assertDisposableTestDatabase(url = TEST_DATABASE_URL): void {
   assertIntegrationDatabase({
@@ -38,10 +33,6 @@ function assertDisposableTestDatabase(url = TEST_DATABASE_URL): void {
   });
 }
 
-/**
- * What the reset leaves alone: the migration ledger. (The hand-kept list this replaced never named
- * `message_attachments` or `slack_user_links`; CASCADE emptied them anyway, and now nothing has to remember them.)
- */
 const KEEP = ["schema_migrations"];
 
 export async function prepareTestDatabase(): Promise<void> {

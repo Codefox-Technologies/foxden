@@ -2,23 +2,18 @@ import { and, eq, sql as dsql } from "drizzle-orm";
 import { writeAudit } from "@/lib/audit/write";
 import { db } from "@/lib/db/client";
 import { instanceSettings, outboundEmailCounters } from "@/lib/db/schema";
+import { DAY_MS, DRAFT_FILE_TTL_MS } from "@/lib/retention/sweep";
 import { mailConfigured, sendMail } from "./transport";
 import { escapeHtml, headerLine, pampasEmailBrand, PAMPAS_BYLINE } from "./templates";
 import { composeEmail, type ComposeInput } from "@codefox/shared/email/compose.ts";
 import { unsubscribeHeaders } from "@codefox/shared/email/envelope.ts";
 
 /**
- * Respondent-facing email: the five templates (invite, reminder, OTP,
- * resume, auto-reply) in the notify email's register, and sendRespondentEmail(),
- * the single door Tasks 3/4/5/8 go through, which enforces the instance's
- * durable daily send ceiling before touching the transport.
- *
- * Email minimization (spec §8): the resume template is FIXED, form title
- * and link only, never respondent content; an OTP code never appears in a
- * subject; every subject passes headerLine().
+ * sendRespondentEmail() is the single door: it enforces the instance's daily send ceiling. The resume template never
+ * carries respondent content, and an OTP code never appears in a subject.
  */
 
-export type RespondentEmailType = "invite" | "reminder" | "otp" | "resume" | "auto_reply";
+type RespondentEmailType = "invite" | "reminder" | "otp" | "resume" | "auto_reply";
 
 interface Rendered {
   subject: string;
@@ -38,11 +33,7 @@ export function renderInviteEmail(a: { formName: string; orgName: string; link: 
   return { subject, ...mail(a.orgName, a.formName, { body: [line], action: { url: a.link, label: "Open the form" } }) };
 }
 
-/**
- * A reminder can be turned off, so it says how twice: the footer link a person reads, and `List-Unsubscribe`,
- * which puts the same link beside the sender's name in Gmail and Apple Mail. The stop page asks for one press,
- * so the header makes no one-click promise.
- */
+/** The stop page asks for a press, so the `List-Unsubscribe` header makes no one-click promise. */
 export function renderReminderEmail(a: { formName: string; orgName: string; link: string; stopUrl: string }): Rendered {
   const subject = headerLine(`[${a.formName}] A reminder to respond`);
   const line = `A reminder from ${a.orgName}: "${a.formName}" is still waiting for your response.`;
@@ -67,17 +58,15 @@ export function renderOtpEmail(a: { formName: string; orgName: string; code: str
   };
 }
 
-/**
- * The §8 FIXED template: form title + link + when it stops working, no respondent content, no answers. It
- * goes to a respondent, so it carries no Pampas byline. `expiresInDays` is the instance's draft retention
- * (instance_settings.draft_retention_days); absent, its default of 30.
- */
-export function renderResumeEmail(a: { formName: string; resumeUrl: string; orgName: string; expiresInDays?: number }): Rendered {
+/** No answers. Files go sooner than the draft (DRAFT_FILE_TTL_MS), so a form that takes them says so. */
+export function renderResumeEmail(a: { formName: string; resumeUrl: string; orgName: string; expiresInDays?: number; takesFiles?: boolean }): Rendered {
   const subject = headerLine(`[${a.formName}] Continue your response`);
   const days = a.expiresInDays ?? 30;
+  const fileDays = DRAFT_FILE_TTL_MS / DAY_MS;
   const body = [
     `Pick up "${a.formName}" where you left off.`,
     `The link works until the response has gone ${days} ${days === 1 ? "day" : "days"} without a change. After that the saved answers are deleted.`,
+    ...(a.takesFiles && days > fileDays ? [`Files and signatures are kept for ${fileDays} days without a change, then deleted: after that, add them again.`] : []),
   ];
   return {
     subject,
@@ -85,12 +74,7 @@ export function renderResumeEmail(a: { formName: string; resumeUrl: string; orgN
   };
 }
 
-/**
- * §8 auto-reply: quoted answers ride as PLAIN text (`> Label: text`; the
- * text part is canonical, the html mirrors it escaped in a monospace block)
- * and the rights link is a labelled plain-text URL line. NO anchor tag
- * anywhere in this html, so nothing a respondent typed becomes clickable.
- */
+/** No anchor tag anywhere in this html, so nothing a respondent typed becomes clickable. */
 export function renderAutoReplyEmail(a: { formName: string; orgName: string; answers?: Array<{ label: string; text: string }>; rightsUrl?: string; testMode?: boolean }): Rendered {
   // A test-mode response still gets its reply (the preview proves it), marked so nobody takes it for a real one.
   const subject = headerLine(`${a.testMode ? "[Test] " : ""}[${a.formName}] We received your response`);
@@ -110,15 +94,8 @@ export function renderAutoReplyEmail(a: { formName: string; orgName: string; ans
 }
 
 /**
- * Sends one respondent email under the instance's daily ceiling
- * (instance_settings.email_daily_ceiling, row-absent → 2000). The counter
- * upsert is atomic; it counts attempts including refusals (monotone,
- * harmless). The first refusal of a day flips ceiling_notified and writes
- * one system.email_ceiling audit — §8's owner alert substrate.
- *
- * With no mail service set up (mailConfigured) nothing would leave, so it
- * answers `mail_off` before counting anything and each caller says so
- * instead of "sent".
+ * The first refusal of a day writes one system.email_ceiling audit, which the owner digest reads. With no mail
+ * service it answers `mail_off` before counting anything.
  */
 export async function sendRespondentEmail(
   msg: { to: string; emailType: RespondentEmailType; subject: string; html: string; text: string; headers?: Record<string, string> },

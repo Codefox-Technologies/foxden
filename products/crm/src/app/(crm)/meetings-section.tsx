@@ -13,10 +13,8 @@ import { dateLocale } from "@/common/date-format";
 const rate = (value: number | null) => value === null ? "Not available" : `${Math.round(value * 1000) / 10}%`;
 
 /**
- * What the stretch before is called: "last month", "last week", "the working
- * day before" today, or "the 2 working days before" a custom range, counting
- * the dates' working days so far (`previousWindow`). Dates with none (a
- * weekend) are set against as many calendar days.
+ * What the stretch before is called, counting the dates' working days so far (`previousWindow`). Dates
+ * with none (a weekend) are set against as many calendar days.
  */
 export function previousName(range: string | undefined, period: { from: string; to: string }, now = new Date()): string {
   if (range === "month") return "last month";
@@ -28,15 +26,14 @@ export function previousName(range: string | undefined, period: { from: string; 
   return days === 1 ? "the day before" : `the ${days} days before`;
 }
 
-/** "3 more than last month", and whether that is good news. */
 export function countChange(current: number, previous: number, against: string, moreIsGood = true) {
   const diff = current - previous;
   if (diff === 0) return { words: `Same as ${against}`, good: null };
   return { words: `${Math.abs(diff)} ${diff > 0 ? "more" : "fewer"} than ${against}`, good: diff > 0 === moreIsGood };
 }
 
-/** A show rate's change in percentage points; nothing to set it against while either period has no outcomes. */
-export function rateChange(current: number | null, previous: number | null, against: string) {
+/** In percentage points; nothing to set it against while either period has no outcomes. */
+function rateChange(current: number | null, previous: number | null, against: string) {
   if (current === null || previous === null) return null;
   const points = Math.round((current - previous) * 1000) / 10;
   if (points === 0) return { words: `Same as ${against}`, good: null };
@@ -52,13 +49,8 @@ function UnrecordedMeeting({ row }: { row: SalesOverview["unrecordedMeetings"][n
 }
 
 /**
- * Meetings dated in the range (Bastian: "meetings that are scheduled to
- * take place inside the selected date range ... The date that matters here is
- * the date of the meeting, not the date it was booked"): every one of them,
- * the ones still to come included, then how many sat and how many did not
- * happen, and the show rate. Each figure sits beside the same one for the
- * stretch before, which opens that stretch's meetings, as the figure opens its
- * own. Meetings booked in the dates, wherever they sit, are Outreach's line.
+ * By the date the meeting takes place, not the date it was booked, the ones still to come included.
+ * Meetings booked in the dates are Outreach's line.
  */
 export function MeetingsSection({ data, drillParams = {}, title = "Meetings", parts = ["toSit", "sat", "noShows", "showRate", "notMarked"] }: { data: SalesOverview; drillParams?: Record<string, string | undefined>; title?: string; parts?: string[] }) {
   const drillHref = (metric: string, previous?: boolean) => hrefWith("/overview/detail", { ...drillParams, metric, previous: previous ? "1" : undefined });
@@ -89,10 +81,8 @@ export function MeetingsSection({ data, drillParams = {}, title = "Meetings", pa
     </div>
     <Card className="overflow-hidden border-t-2 border-t-[var(--viz-focus)]">
       {attendance.length > 0 && <div className={`grid grid-cols-2 ${["", "lg:grid-cols-1", "lg:grid-cols-2", "lg:grid-cols-3", "lg:grid-cols-4"][attendance.length]}`}>{attendance.map((item) => <div key={item.label} className="flex min-w-0 flex-col transition-colors hover:bg-[var(--fx-hover,var(--fx-accent-soft))] lg:border-r lg:last:border-r-0">
-        {/* The hover is the whole tile, as tall as the row: a neighbour that wraps makes it taller than its own link (Corwin). */}
         <Link href={drillHref(item.metric)} title={`${item.label}: ${item.hint}`} className={`block flex-1 p-4 ${before ? "pb-2" : ""}`}>
           <div className="flex items-center gap-2 text-sm text-muted-foreground xl:whitespace-nowrap"><item.icon size={16} className="shrink-0 text-[var(--viz-focus)]" aria-hidden /><span className="xl:truncate">{item.label}</span></div>
-          {/* "8 · 3 more than last month": the figure, then the change in words. */}
           <div className="mt-3 flex flex-wrap items-baseline gap-x-2">
             <span className="text-2xl font-semibold tracking-tight tabular-nums" data-metric={item.label}>{item.value}</span>
             {item.change && <span className={`text-xs font-medium ${item.change.good === null ? "text-muted-foreground" : item.change.good ? "text-success-700" : "text-danger-700"}`}>{item.change.words}</span>}

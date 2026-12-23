@@ -9,12 +9,8 @@ import {
   SENIORITY_LEVELS,
 } from "@/modules/integrations/lusha/prospect-filters";
 
-// The page exists only with Lusha configured (it is a 404 without), so this
-// is that page: the way back, the heading, then `ProspectPanel` before a
-// search, in its own classes (Corwin). The filters' chips are fixed
-// lists, so they are drawn as their own words in outline and wrap onto the
-// rows the real ones take, at every width; the old outline was one generic
-// card of seven lines, 500px shorter than the filters alone.
+// The page is a 404 without Lusha, so this is the configured page. The filters' chips are drawn as their
+// own words in outline, so they wrap as the real ones do.
 export default function LeadsProspectLoading() {
   return (
     <Loading>
@@ -82,7 +78,6 @@ export default function LeadsProspectLoading() {
   );
 }
 
-/** A card's head on its rule, the name in outline. */
 function Head({ title }: { title: string }) {
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-border px-5 py-3.5">
@@ -93,7 +88,6 @@ function Head({ title }: { title: string }) {
   );
 }
 
-/** A `ChipGroup`: its label, then each chip in its own frame with its words in outline. */
 function Chips({ label, options }: { label: string; options: string[] }) {
   return (
     <div>

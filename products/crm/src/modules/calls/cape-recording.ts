@@ -6,14 +6,10 @@ import type { DbOrTx } from "@/db/client";
 import { calls } from "@/db/schema";
 
 /**
- * A Cape call's audio, fetched from Cape when somebody presses play (stage 9). **Fennec never stores it.** The
- * `call.completed` event left a FileRef on the row; the bytes are fetched under Cape's rules (signed with the pair
- * secret, the origin pinned to `CAPE_ORIGIN`, the hash checked), and Cape logs the read naming Fennec and this user.
- * After `call.deleted` the ref is gone and this is not found.
- *
- * Keyed on the call row Fennec already has (its Cape interaction id, or its own call id), never on an object id: a
- * session must not be able to ask Cape for an object this CRM was never sent. `/api/calls/cape/<id>/recording` and the
- * `get_call_recording` MCP tool both call it.
+ * Fetched from Cape when somebody presses play, and never stored: signed with the pair secret, the origin
+ * pinned to `CAPE_ORIGIN`, the hash checked. Cape logs the read naming this user. After `call.deleted` the
+ * ref is gone and this is not found. Keyed on the call row Fennec has, never on an object id, so a session
+ * cannot ask Cape for an object this CRM was never sent.
  */
 export async function capeRecording(
   db: DbOrTx,

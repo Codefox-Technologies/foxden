@@ -1,0 +1,4 @@
+# pnpm 11 reads its settings from this file only. The file also makes
+# packages/shared its own install root: without it, an install run here from
+# inside a product's tree would take the product's workspace instead.
+

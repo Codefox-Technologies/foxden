@@ -2,15 +2,13 @@ import { formatDate } from "@codefox/shared/format";
 import type { VerifyView } from "@/lib/seal/verify";
 
 /**
- * The verdict and the sentence beside it — the one thing a counterparty
- * opens this page to learn. The tone is DERIVED, never passed in by the
- * caller: a green mark has to mean the evidence held, so the broken cases are
- * tested first and no later branch can promote a document back to certified.
+ * The tone is derived, never passed in: the broken cases are tested first, so no later branch can show green
+ * on failed evidence.
  */
 
 export type SealTone = "certified" | "warning" | "danger" | "neutral";
 
-export interface Verdict {
+interface Verdict {
   tone: SealTone;
   headline: string;
   detail: string;
@@ -19,8 +17,7 @@ export interface Verdict {
 const dayFmt = (d: Date): string => formatDate(d, { timeZone: "UTC" });
 
 export function verdictOf(view: VerifyView): Verdict {
-  // Evidence first: a document whose chain does not recompute is unverified
-  // whatever its lifecycle says, and that reading outranks every case below.
+  // Evidence first: a document whose chain does not recompute is unverified whatever its lifecycle says.
   if (!view.chainOk || !view.presentedStateOk) {
     return {
       tone: "danger",
@@ -43,7 +40,6 @@ export function verdictOf(view: VerifyView): Verdict {
   if (view.status === "declined" || view.status === "voided" || view.status === "expired") {
     return {
       tone: "danger",
-      // "This document was expired" reads wrong: a deadline passing is something the document did.
       headline: view.status === "expired" ? "This document expired" : `This document was ${view.status}`,
       detail: view.outcomeReason
         ? `Reason given: ${view.outcomeReason}. The evidence chain below records how it reached that state.`

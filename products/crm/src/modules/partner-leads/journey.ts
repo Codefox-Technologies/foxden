@@ -15,13 +15,9 @@ interface PartnerLeadStep {
 }
 
 /**
- * The partnership lead's journey, its working statuses in the list's order
- * (New → Contacted out of the box) → Partner, from its moves (the audit trail,
- * oldest first): where it has been, when, for how long, and where it stands
- * now. A converted lead ends on Partner; a disqualified one is marked lost at
- * the status it left from. `since` is when it reached the status it is in,
- * which "In this stage" counts from. `working` is `workingStatuses` of the
- * list; a lead at an archived status sees it among them where it stood.
+ * `moves` is the audit trail, oldest first. A converted lead ends on Partner; a disqualified one is marked
+ * lost at the status it left from. `since` is when it reached the status it is in. `working` is
+ * `workingStatuses` of the list; a lead at an archived status sees it among them where it stood.
  */
 export function partnerLeadJourney(
   status: PartnerLead["status"],
@@ -29,7 +25,7 @@ export function partnerLeadJourney(
   now: Date,
   working: readonly string[],
 ): { steps: PartnerLeadStep[]; since: Date | null } {
-  // The latest visit to each stage, and how long it lasted (to the next move).
+  // The latest visit to each stage, and how long it lasted.
   const visits = new Map<PartnerLead["status"], { at: Date; dwellMs: number }>();
   moves.forEach((m, i) => {
     const until = moves[i + 1]?.at ?? now;
@@ -42,7 +38,6 @@ export function partnerLeadJourney(
   // An archived status the lead stands at, or left from, is still a step of its journey.
   const steps = [...working];
   for (const held of [status, left]) if (isPartnerLeadWorkingStage(held) && !steps.includes(held)) steps.push(held);
-  // Where the lead stands on the steps: past them all once converted, at the one it left from once disqualified.
   const at = status === converted ? steps.length : steps.indexOf(status === disqualified ? left : status);
 
   const step = (key: string, i: number): PartnerLeadStep => {

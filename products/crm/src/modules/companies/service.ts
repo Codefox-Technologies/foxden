@@ -11,9 +11,10 @@ import { rekeyCompanies } from "@/modules/milestones/service";
 import type { CompanyUpdate } from "./validation";
 import { settleDecisions } from "@/modules/client-record/decisions";
 
-/** Patch a company from the detail edit card. Text/enum fields leave-unchanged
- * when the patch key is absent; the nullable FKs (account owner / primary
- * contact / decision-maker) treat "" as clear-to-null. Attributed + audited. */
+/**
+ * An absent key leaves its field unchanged; "" clears a nullable FK (account owner, primary contact,
+ * decision-maker).
+ */
 export async function updateCompany(
   tx: DbOrTx,
   id: string,
@@ -26,17 +27,8 @@ export async function updateCompany(
   await tx
     .update(companies)
     .set({
-      // `normalized_name` moves with the name, and did not.
-      //
-      // Renaming shipped in #411 and has been live since; nothing ever rewrote
-      // this column, which is only otherwise written on insert by
-      // `findOrCreateCompany`. So a renamed company kept the normalized form of
-      // its OLD name, and every dedup path that reads the column quietly stopped
-      // finding it: `findCompanyByNormalizedName`, the four-layer duplicate
-      // matcher behind lead import, and the CSV importer. The symptom is the
-      // opposite of what a rename is for — correct "Feb 2023 - Present" to
-      // "Acme Ltd", then import a list containing Acme Ltd, and you get a second
-      // Acme rather than a match.
+      // `normalized_name` must move with the name: every dedup path reads it, so a stale one makes the next
+      // import of the new name mint a second company.
       ...(patch.name !== undefined
         ? { name: patch.name.trim(), normalizedName: normalizeCompanyName(patch.name) }
         : {}),
@@ -68,8 +60,7 @@ export async function updateCompany(
     after: { ...patch },
   });
 
-  // A new/changed website means the brand kit is stale (or scrapeable for the
-  // first time) — refresh it off the critical path. Free scrape, same-tx enqueue.
+  // A new website makes the brand kit stale. Enqueued in the same transaction.
   if (patch.website !== undefined && patch.website && patch.website !== before.website) {
     await enqueueJob(tx, "company.brand_kit", { companyId: id, actorUserId });
   }
@@ -78,18 +69,8 @@ export async function updateCompany(
 }
 
 /**
- * Companies that share a normalized name — i.e. the dedup key thinks they are
- * the same company but they are two rows.
- *
- * These exist because `updateCompany` never rewrote `normalized_name` between
- * A
- * company renamed in that window kept the normalized form of its OLD name, so
- * `findCompanyByNormalizedName` stopped finding it and the next import of the
- * corrected spelling minted a second row. Migration 0067 repaired the keys; it
- * could not merge the duplicates it revealed.
- *
- * Counts come back with each member so whoever merges can see which row the
- * work actually hangs off.
+ * Companies that share a normalized name, with counts so whoever merges can see which row the work hangs
+ * off.
  */
 interface DuplicateCompanyGroup {
   normalizedName: string;
@@ -107,10 +88,8 @@ interface DuplicateCompanyGroup {
 }
 
 /**
- * A create's further fields on a company it may have found by name (Corwin:
- * a required field is asked for as the company is made): only the blanks
- * are filled, as the create's own fields are, so nothing a teammate typed is
- * overwritten.
+ * For a create that may have found an existing company by name: only blanks are filled, so nothing a
+ * teammate typed is overwritten.
  */
 export async function fillCompanyBlanks(tx: DbOrTx, id: string, patch: CompanyUpdate, actorUserId: string): Promise<void> {
   const [before] = await tx.select().from(companies).where(eq(companies.id, id)).limit(1);
@@ -165,25 +144,16 @@ export async function listDuplicateCompanies(tx: DbOrTx): Promise<DuplicateCompa
 }
 
 /**
- * A deliberate refusal, as opposed to a bug — the same doctrine as `SiteError`
- * in `./sites`. `actionError` passes these through to the form verbatim, and
- * the `merge_companies` binding returns the sentence to the agent, since the
- * tool wrapper would otherwise scrub it down to "Tool merge_companies failed."
+ * A deliberate refusal: `actionError` and the `merge_companies` binding pass the sentence on, where any
+ * other error is scrubbed.
  */
 export class CompanyError extends Error {}
 
 /**
- * Fold `mergeIds` into `keepId`: every record pointing at a merged company is
- * repointed, each merged company's own name is kept as an alias of the keeper
- * (so the next import of that spelling matches rather than minting a third
- * row), and the merged rows are deleted.
- *
- * Deliberately not merging the companies' own columns — website, location,
- * account owner. Picking a winner per field is a judgement the caller has
- * already made by choosing which row to keep, and quietly overwriting the
- * keeper's data with a duplicate's is the kind of "helpful" merge nobody can
- * undo. company_engagement is a rollup; its rows cascade away and the worker
- * recomputes them.
+ * Every record pointing at a merged company is repointed, each merged name is kept as an alias of the
+ * keeper, and the merged rows are deleted. Deliberately does not merge the companies' own columns: the
+ * caller chose which row to keep, and overwriting its data cannot be undone. company_engagement is a
+ * rollup; its rows cascade away and the worker recomputes them.
  */
 export async function mergeCompanies(
   tx: DbOrTx,
@@ -200,7 +170,7 @@ export async function mergeCompanies(
     .limit(1);
   if (!keeper) throw new CompanyError("Company not found.");
 
-  // Locked for the check below; its second paragraph says why.
+  // Locked for the check below; its last sentences say why.
   const losers = await tx
     .select()
     .from(companies)
@@ -208,29 +178,13 @@ export async function mergeCompanies(
     .for("update");
   if (losers.length !== mergeIds.length) throw new CompanyError("Company not found.");
 
-  // A deal that enters the Pulse handoff stage is stamped with its company
-  // (`pulse_fennec_company_id`, the id Pulse provisions its organisation for),
-  // and deals_pulse_fennec_company_stable_ck will not let the deal's
-  // company_id leave it. The repoint below ran straight into that, so folding
-  // such a company away rolled the merge back with a database error nobody
-  // could act on. Moving the stamp along is no answer: Pulse would still hold
-  // the merged-away id. So it is refused here, before anything is written, in
-  // words that say which way round the merge can go. Only an instance with
-  // Pulse stamps a deal (`isHandoffStage` in deals/service.ts), so on one
-  // without it nothing here is in the way. The keeper's own deals do not move,
-  // so its stamped deals are never in the way.
-  //
-  // The lock on the merged-away rows is what makes this read enough. Inserting
-  // a deal holds a key-share lock on its company until its transaction
-  // commits, and that conflicts with ours: a deal already being created
-  // commits before the merge gets its lock, and so is seen here, and one
-  // started later waits for the merge and then fails its foreign key against
-  // the deleted row. Unlocked, a deal created straight into the handoff stage
-  // slipped in behind this read, and the DELETE's SET NULL left it with no
-  // company and a stamp naming a deleted one, since a NULL company_id
-  // satisfies the CHECK. An existing deal moved into the stage meanwhile takes
-  // no lock on its company; the CHECK stops that one, and the merge rolls back
-  // as it used to, only without the sentence.
+  // A deal in the Pulse handoff stage is stamped with its company, and deals_pulse_fennec_company_stable_ck
+  // will not let its company_id change, so the repoint below would roll the merge back with a database
+  // error. Moving the stamp is no answer, since Pulse holds the merged-away id, so refuse here, before
+  // anything is written. The lock on the merged-away rows makes this read enough: inserting a deal holds a
+  // key-share lock on its company, so a deal being created commits first and is seen, and a later one fails
+  // its foreign key. Without it, the DELETE's SET NULL would leave such a deal with no company, which the
+  // CHECK accepts. An existing deal moved into the stage meanwhile is stopped by the CHECK.
   const inPulse = await tx
     .select({ title: deals.title, companyId: deals.companyId })
     .from(deals)
@@ -243,9 +197,7 @@ export async function mergeCompanies(
     .orderBy(asc(deals.createdAt));
   const pulseSides = new Set(inPulse.map((d) => d.companyId));
   const merging = [keeper, ...losers];
-  // The rename duplicates this merge exists for often share their exact name,
-  // and "keep Acme Ltd" would not say which Acme Ltd, so a shared name carries
-  // its id.
+  // Duplicates often share their exact name, so a shared name carries its id.
   const label = (c: (typeof merging)[number]) =>
     merging.some((o) => o.id !== c.id && o.name === c.name) ? `${c.name} (${c.id})` : c.name;
   if (pulseSides.size > 1) {
@@ -289,8 +241,7 @@ export async function mergeCompanies(
     sql`acquisition_prospect_companies`,
     // A meeting's company is ON DELETE SET NULL: without this it would lose it.
     sql`discovery_meetings`,
-    // The client record. Both RESTRICT the company, so a merge
-    // that forgot them would fail at the delete below rather than lose them.
+    // These RESTRICT the company, so a merge that forgot them would fail at the delete below.
     sql`documents`,
     sql`decisions`,
   ]) {
@@ -302,28 +253,18 @@ export async function mergeCompanies(
     sql`UPDATE acquisition_campaign_prospects SET accepted_company_id = ${input.keepId}
         WHERE accepted_company_id IN (${ids})`,
   );
-  // Two companies' decisions now stand on one: where both had a current one on
-  // a topic that takes one at a time, the later replaces the earlier.
+  // Where both companies had a current decision on a topic that takes one at a time, the later replaces the
+  // earlier.
   await settleDecisions(tx, { scope: "company", companyId: input.keepId });
-  // The documents' own timeline lines on a company with no deal follow them,
-  // so the keeper's timeline shows its documents' approvals and sends.
+  // The documents' own timeline lines on a company with no deal follow them.
   await tx.execute(
     sql`UPDATE activities SET subject_id = ${input.keepId}
         WHERE subject_type = 'company' AND subject_id IN (${ids}) AND payload->>'source' = 'documents'`,
   );
-  // Sites cannot join the loop above: `sites` is UNIQUE (company_id, name), so a
-  // blind repoint aborts the whole merge the moment two of the companies have a
-  // "Head Office". Promote exactly one site per name to the keeper, then fold
-  // every other same-named site's people onto it before the delete cascades
-  // them away.
-  //
-  // DISTINCT ON is what makes this safe for the ordinary case of a duplicate
-  // group with three rows in it. A plain `NOT EXISTS (keeper has this name)`
-  // filter only looks at the keeper, and the subquery reads the statement's
-  // start snapshot — so two LOSERS both holding "Head Office" both pass it, both
-  // get written to (keeper, 'Head Office') by the same UPDATE, and the second
-  // one raises 23505 against the row the first just wrote. That aborts the
-  // entire merge transaction: contacts, leads, deals, aliases, all of it.
+  // `sites` is UNIQUE (company_id, name), so a blind repoint would abort the merge. Promote exactly one site
+  // per name to the keeper, then fold every same-named site's people onto it before the delete cascades them
+  // away. DISTINCT ON matters: a plain `NOT EXISTS (keeper has this name)` reads the statement's start
+  // snapshot, so two merged companies with a "Head Office" would both pass and collide.
   await tx.execute(
     sql`UPDATE sites SET company_id = ${input.keepId}
         WHERE id IN (
@@ -336,9 +277,7 @@ export async function mergeCompanies(
           ORDER BY s.name, s.created_at
         )`,
   );
-  // Now every surviving name exists on the keeper, so this one statement covers
-  // both cases: a loser site the keeper already had by that name, and a loser
-  // site whose twin was just promoted.
+  // Every surviving name now exists on the keeper, so one statement covers both cases.
   await tx.execute(
     sql`INSERT INTO site_contacts (site_id, contact_id, added_by, created_at)
         SELECT k.id, sc.contact_id, sc.added_by, sc.created_at
@@ -348,7 +287,7 @@ export async function mergeCompanies(
         ON CONFLICT DO NOTHING`,
   );
 
-  // Aliases move too, minus any the keeper already has (the pair is unique).
+  // Minus any the keeper already has: the pair is unique.
   await tx.execute(
     sql`UPDATE company_aliases a SET company_id = ${input.keepId}
         WHERE a.company_id IN (${ids})
@@ -358,8 +297,7 @@ export async function mergeCompanies(
           )`,
   );
 
-  // Each merged name becomes an alias of the keeper, so re-importing the old
-  // spelling lands here instead of creating the duplicate again.
+  // So re-importing the old spelling lands on the keeper.
   for (const loser of losers) {
     const alias = normalizeCompanyName(loser.name);
     if (!alias || alias === keeper.normalizedName) continue;
@@ -369,11 +307,10 @@ export async function mergeCompanies(
       .onConflictDoNothing({ target: [companyAliases.alias, companyAliases.companyId] });
   }
 
-  // The milestone log counts once per company, so the merged companies' rows
-  // count for the keeper from now on (rule 2: a merge may lower a count, and
-  // its audit row below is the log of it).
+  // The milestone log counts once per company, so the merged companies' rows count for the keeper from now
+  // on.
   await rekeyCompanies(tx, input.keepId, mergeIds);
-  // Fields linking to a merged company link to the keeper (Corwin).
+  // Fields linking to a merged company link to the keeper.
   await relinkRelations(tx, "company", mergeIds, input.keepId, actorUserId);
 
   await tx.delete(companies).where(inArray(companies.id, mergeIds));
@@ -386,13 +323,12 @@ export async function mergeCompanies(
     before: { merged: losers.map((l) => ({ id: l.id, name: l.name })) },
     after: { id: keeper.id, name: keeper.name },
   });
-  // Each merged company's client space in Library is unlinked, and the keeper,
-  // holding their opportunities now, may have become a client (modules/library/events.ts).
+  // Each merged company's client space is unlinked, and the keeper may have just become a client
+  // (modules/library/events.ts).
   await announceMerge(tx, losers.map((l) => ({ id: l.id, name: l.name })), input.keepId);
   return { merged: losers.length };
 }
 
-/** What still stands on a company, by the words the refusal uses. */
 const COMPANY_DEPENDANTS = [
   { table: sql`contacts`, words: "people" },
   { table: sql`leads`, words: "leads" },
@@ -405,13 +341,9 @@ const COMPANY_DEPENDANTS = [
 ] as const;
 
 /**
- * Delete a company nothing else stands on: a typo, a test or a duplicate with
- * nobody in it. One that still holds people, leads, opportunities, partners,
- * meetings or client documents is refused in a sentence naming them, since
- * merging it into the right company (`mergeCompanies`) keeps that history and a
- * delete would not. Its aliases, sites and rollups go with it (ON DELETE
- * CASCADE), its own tasks and timeline lines too, and custom fields that linked
- * to it are cleared. Audited `company.deleted` with the row as it was.
+ * Refused, naming them, while anything still stands on it: `mergeCompanies` keeps that history and a
+ * delete would not. Its aliases, sites, rollups, tasks and timeline lines go with it, and custom fields
+ * that linked to it are cleared. Audited with the row as it was.
  */
 export async function deleteCompany(tx: DbOrTx, input: { companyId: string; actorUserId: string }): Promise<void> {
   const [company] = await tx.select().from(companies).where(eq(companies.id, input.companyId)).for("update");

@@ -1,3 +1,4 @@
+import { setupEnv } from "@/lib/provider/account";
 import { json, requireRole } from "@/lib/admin/http";
 import { env } from "@/lib/config/env";
 import { db } from "@/lib/db/client";
@@ -6,11 +7,11 @@ import { readProfileBounds } from "@/lib/outbound/provider-profile";
 
 export const dynamic = "force-dynamic";
 
-/** Stage 6 B4: each resource Cape needs on the account — as Cape needs it, drifted, missing, or not Cape's — read only. */
+/** Read-only. */
 export async function GET(req: Request) {
   const user = await requireRole(req, "admin");
   if (user instanceof Response) return user;
-  const e = env();
+  const e = setupEnv(env(), req);
   const unsupported = setupUnsupported(e);
   if (unsupported) return unsupported;
   const account = await accountSetupApi(e);

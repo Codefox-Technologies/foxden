@@ -127,10 +127,8 @@ export default function FocusLayout({ definition, fields, visible, visited, answ
   const id = `pf-${active.id}`;
   const activeEntry = stack.entries.at(-1);
   const progressStyle = theme.progressStyle;
-  // Progress counts only questions already passed, over passed + this one + the visible
-  // questions still ahead. Logic revealing a question can only add ahead, so it never leaps,
-  // and it never reads 100% while a question is still open (the end screen is the 100%).
-  // "Question X of Y" only when no rule can change Y; otherwise a percentage.
+  // "Question X of Y" only when no rule can change Y; otherwise a percentage, which never reads 100% while a
+  // question is open.
   const total = definition.fields.length;
   const activeIndex = definition.fields.findIndex((field) => field.id === active.id);
   const passed = stack.entries.length - 1;

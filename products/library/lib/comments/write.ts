@@ -1,26 +1,15 @@
 /**
- * Writing comments (design §6.8, §9, §16.4): the one way in for the screens, WS3's review
- * threads and WS7's `comment` tool.
- *
- * - `addComment` starts a thread (a passage, a PDF's page, the page as a whole, or a suggested change for
- *   WS3, which then points its `proposal_threads` row at the thread it answers). `reply` answers one.
- *   `editComment` and `deleteComment` are the author's alone; `setResolved` resolves or reopens a thread,
- *   its starter's or an editor's.
- * - **Who.** The page's access and the space's `comments_from` (./access.ts), checked again inside the
- *   write's transaction. A page the actor cannot read is answered exactly as a missing one (§7.5).
- * - **Once.** Every comment carries an idempotency key, unique per author: a retry with the same key and
- *   the same request answers the first result (`replayed`), with another request it is refused.
- * - **Limits** are the operator's: `LIBRARY_COMMENT_MAX_CHARS`, `LIBRARY_MENTIONS_PER_COMMENT` and
- *   `LIBRARY_THREADS_PER_PAGE` (open threads one page holds, which bounds re-anchoring under its lock).
- * - **Mentions** (`[@Name](mailto:address)`, ./mentions.ts) are resolved among the organisation's people
- *   and checked against the page as each would read it (./people.ts); the answer says who will be told
- *   and who will not, and why. Nobody is told about their own comment.
- * - **Notices** go through the delivery lane in the write's transaction: `library.deliver.notice.mention`
- *   for the people a comment mentions, `library.deliver.notice.reply` for the people in a thread a reply
- *   joins, and a new thread `library.deliver.notice.watch` for the page's watchers (`tellWatchersOfThread`,
- *   lib/notifications/fanout/), so a write never waits on telling anyone.
- * - **Credentials** (§16.4): a body, and a thread's quote, are scanned; a flagged one is saved.
- * - Every change NOTIFYs the page's live clients (`notifyThreads`).
+ * Writing comments, the one way in.
+ * - The page's access and the space's `comments_from` are checked again inside the write's transaction. A
+ * page the actor cannot read is answered exactly as a missing one.
+ * - An idempotency key is unique per author: a retry answers the first result (`replayed`), with another
+ * request it is refused.
+ * - Limits: `LIBRARY_COMMENT_MAX_CHARS`, `LIBRARY_MENTIONS_PER_COMMENT` and `LIBRARY_THREADS_PER_PAGE`,
+ * which bounds re-anchoring under the page's lock.
+ * - Mentions are checked against the page as each person would read it; the answer says who will not be
+ * told, and why.
+ * - Notices go through the delivery lane in the write's transaction, so a write never waits on telling
+ * anyone.
  */
 import { createHash } from "node:crypto";
 import { isUniqueViolation } from "@codefox/shared/http/action.ts";
@@ -41,14 +30,12 @@ import { NOT_TOLD_WORDS, resolveMentions, type ResolvedMention } from "./people"
 import { isPosition } from "./positions";
 import { openThreadCount } from "./read";
 import { holdsCredential } from "./scan";
-import { gardenKeyRefusal } from "@/lib/waiting/garden";
 
-/** Where a new thread sits. */
 export type NewAnchor =
   | ({ kind: "text" } & NewTextAnchor)
   | { kind: "pdf-page"; version: number; pdfPage: number }
   | { kind: "page" }
-  /** A suggested change (WS3): the thread is made; WS3's `proposal_threads` says which change it answers. */
+  /** A suggested change: the thread is made; WS3's `proposal_threads` says which change it answers. */
   | { kind: "proposal" };
 
 export interface MentionReport {
@@ -56,9 +43,9 @@ export interface MentionReport {
   notTold: Array<{ name: string; email: string; why: Exclude<ResolvedMention["outcome"], "told">; words: string }>;
 }
 
-export type CommentApplied = { ok: true; threadId: string; commentId: string; mentions: MentionReport; replayed: boolean };
+type CommentApplied = { ok: true; threadId: string; commentId: string; mentions: MentionReport; replayed: boolean };
 
-export type CommentRefusal =
+type CommentRefusal =
   | "not-found"
   | "forbidden"
   | "invalid-idempotency-key"
@@ -72,7 +59,7 @@ export type CommentRefusal =
   | "bad-anchor"
   | "resolved";
 
-export type CommentRefused = { ok: false; reason: CommentRefusal; message: string; count?: number };
+type CommentRefused = { ok: false; reason: CommentRefusal; message: string; count?: number };
 export type CommentResult = CommentApplied | CommentRefused;
 
 const NOT_FOUND: CommentRefused = { ok: false, reason: "not-found", message: "There is no page with that id that you can open." };
@@ -84,15 +71,11 @@ const KEY_REUSED: CommentRefused = {
   message: "That idempotency key was already used for a different comment. Send a new key with each new comment, and the same key only to retry.",
 };
 
-/** The checks every body passes: some text, within the operator's limits. */
 function checkBody(body: string, key?: string, session?: string | null): CommentRefused | null {
   const settings = togetherSettings();
   if (key !== undefined && (key.length < 1 || key.length > 200)) {
     return { ok: false, reason: "invalid-idempotency-key", message: "Send an idempotency key of 1 to 200 characters with every comment." };
   }
-  // The gardener's suggestions are known by their key (lib/waiting/garden.ts): only a brain run may write one.
-  const reserved = key !== undefined ? gardenKeyRefusal(key, session) : null;
-  if (reserved) return { ok: false, reason: "invalid-idempotency-key", message: reserved };
   if (!body.trim()) return { ok: false, reason: "empty", message: "Write something first." };
   if (body.length > settings.commentMaxChars) {
     return { ok: false, reason: "too-long", message: `A comment holds at most ${settings.commentMaxChars.toLocaleString("en-GB")} characters.` };
@@ -112,7 +95,6 @@ function report(resolved: ResolvedMention[]): MentionReport {
   };
 }
 
-/** Who a comment mentions, stored with each one's outcome, and what the writer is told. */
 async function recordMentions(tx: Tx, at: { organisationId: string; pageId: string; authorId: string; commentId: string }, body: string): Promise<{ report: MentionReport; told: number }> {
   const resolved = await resolveMentions(tx, at, mentionsIn(body));
   let told = 0;
@@ -128,7 +110,6 @@ async function recordMentions(tx: Tx, at: { organisationId: string; pageId: stri
   return { report: report(resolved), told };
 }
 
-/** A retried write's first answer, from what it stored. */
 async function replay(dbx: DbOrTx, comment: { id: string; threadId: string; body: string; organisationId: string }): Promise<CommentApplied> {
   const rows = await dbx
     .select({ email: users.email, name: users.name, userId: commentMentions.userId, outcome: commentMentions.outcome })
@@ -143,7 +124,6 @@ async function replay(dbx: DbOrTx, comment: { id: string; threadId: string; body
   return { ok: true, threadId: comment.threadId, commentId: comment.id, mentions: report(resolved), replayed: true };
 }
 
-/** The comment this author already made with this key, if any. */
 async function receipt(dbx: DbOrTx, organisationId: string, authorId: string, key: string) {
   const [row] = await dbx
     .select({ id: comments.id, threadId: comments.threadId, body: comments.body, organisationId: comments.organisationId, requestHash: comments.requestHash })
@@ -194,7 +174,6 @@ function anchorValid(anchor: NewAnchor, kind: CommentAccess["page"]["kind"]): st
   }
 }
 
-/** Starts a thread with its first comment. */
 export async function addComment(
   input: { actor: Actor; organisationId: string; pageId: string; body: string; anchor: NewAnchor; idempotencyKey: string; mcpSessionId?: string | null },
   db: DbOrTx = getDb(),
@@ -256,7 +235,7 @@ export async function addComment(
       });
       const mentions = await recordMentions(tx, { organisationId: input.organisationId, pageId: input.pageId, authorId: input.actor.id, commentId }, input.body);
       await tellAbout(tx, { organisationId: input.organisationId, commentId }, { mentions: mentions.told > 0, reply: false });
-      // The page's watchers hear of a new thread, in their digest (WS4, the founder's ruling); never of its replies.
+      // The page's watchers hear of a new thread, in their digest (the founder's ruling); never of its replies.
       await tellWatchersOfThread(tx, { organisationId: input.organisationId, pageId: input.pageId, threadId, authorId: input.actor.id });
       await notifyThreads(tx, input.pageId);
       return { ok: true, threadId, commentId, mentions: mentions.report, replayed: false };
@@ -346,9 +325,8 @@ export async function editComment(input: { actor: Actor; organisationId: string;
 }
 
 /**
- * A comment taken back by its author: its row stays, with no text, so the thread still reads in order. Not in an
- * archived space (0094): its text would be gone for good from a space where nothing changes, so it is refused in the
- * archive's words, with the space's row held so an archive waits for it or stops it.
+ * Its row stays, with no text, so the thread still reads in order. Refused in an archived space, since its
+ * text would be gone for good; the space's row is held, so an archive waits for it or stops it.
  */
 export async function deleteComment(input: { actor: Actor; organisationId: string; commentId: string }, db: DbOrTx = getDb()): Promise<ChangeResult> {
   return db.transaction(async (tx): Promise<ChangeResult> => {

@@ -1,4 +1,4 @@
-/* The den chassis — one semantic layer for every den-family product.
+/* The den chassis, one semantic layer for every den-family product.
  *
  * Fennec, Arctic, Corsac and Pampas are one suite wearing four species
  * accents, and until this file each of them re-derived the same paper
@@ -7,7 +7,7 @@
  * accent #a06a49 against the ruled #A4604E, and its controls rounded to 6px
  * where Corsac's rounded to 8. None of that difference meant anything.
  *
- * What a product still chooses for itself is its accent — that is the whole
+ * What a product still chooses for itself is its accent, that is the whole
  * point of the species system. Everything else below is the suite.
  *
  * Import order matters: core.css (families) and product-<id>.css (accent)
@@ -46,7 +46,7 @@
   /* Two greys, and the difference between them is a rule, not a shade.
      --fx-muted is secondary READING text and clears 4.5:1 on every surface
      above (floor 6.03:1, on surface-2). --fx-muted-soft is placeholder and
-     metadata: 4.88:1 on white, 4.18:1 on surface-2 — so it is never the
+     metadata: 4.88:1 on white, 4.18:1 on surface-2, so it is never the
      colour of a sentence that sits on a tinted row. */
   --fx-muted: #5e584f;
   --fx-muted-soft: #777068;
@@ -54,7 +54,7 @@
   /* Species accent, in its four roles. The accent itself is a graphic
      colour; accent-ink is the accent AS TEXT on paper (the 4.5:1 gate);
      accent-fill is what a primary button is filled with, which is the accent
-     only where the accent holds white at AA — Corsac's does not (3.32:1) and
+     only where the accent holds white at AA, Corsac's does not (3.32:1) and
      carries a gated darker cut, per DESIGN.md's per-product ruling. */
   --fx-accent: var(--brand-accent);
   --fx-accent-ink: var(--brand-accent-ink);
@@ -65,7 +65,7 @@
 
   /* Semantic. --fx-danger is danger as TEXT (5.21:1 on ground) and the ink
      canvas lifts it; --fx-danger-fill is the ground under white and is
-     theme-invariant for the same reason the accent fill is — the lifted cut
+     theme-invariant for the same reason the accent fill is, the lifted cut
      cannot carry white (2.93:1), so a destructive banner that followed the
      theme would go unreadable in the dark. */
   --fx-danger: #c0362c;        /* --brand-danger */
@@ -76,14 +76,14 @@
   --fx-success: #2f7b68;       /* --brand-success */
   /* --fx-warn is warning as TEXT: a yellow-gold at oklch(0.50 0.10 95),
      hue-distanced from the parent orange (~53°), Fennec's sand (~72°) and the
-     retired ambers (60–75°), so a warn chip never reads as a fourth accent.
+     retired ambers (60 to 75°), so a warn chip never reads as a fourth accent.
      5.63:1 on ground, 5.97:1 on surface, 5.11:1 on surface-2. Arctic's
      derivation, promoted to the fleet token. */
   --fx-warn: #766200;          /* --brand-warning */
 
   /* One focus recipe for the suite: the accent-ink cut, which is the one
      accent role gated at 4.5:1 on paper, so the ring clears WCAG 1.4.11 on
-     every surface a control can sit on. Never drawn at partial opacity —
+     every surface a control can sit on. Never drawn at partial opacity,
      the browser composites it against the surface and the same token lands
      below the floor. */
   --fx-focus: var(--brand-accent-ink);
@@ -118,7 +118,7 @@
 
      Press is its own duration and deliberately shorter: a button is touched
      hundreds of times a day, and at 180ms the acknowledgement outlives the
-     press it is acknowledging — which reads as lag, not as feedback. */
+     press it is acknowledging, which reads as lag, not as feedback. */
   --fx-motion: 180ms;
   --fx-motion-press: 100ms;
   --fx-motion-slow: 260ms;
@@ -134,7 +134,7 @@
 }
 
 /* ---------------------------------------------------------------------------
- * Motion, materials and type — the Apple half of the chassis.
+ * Motion, materials and type, the Apple half of the chassis.
  *
  * Everything above names a colour or a size. Everything below names how the
  * suite MOVES, how a floating surface is made, and how type is spaced at each
@@ -147,18 +147,18 @@
      something. --fx-ease is the critically damped default: it settles, it
      never overshoots, and it is correct for a panel that simply appeared.
      --fx-ease-spring overshoots by ~6% and is ONLY for motion that continues
-     a gesture the user started — a drawer released mid-swipe, a sheet
+     a gesture the user started, a drawer released mid-swipe, a sheet
      flicked home. Overshoot on something the user did not push is a tic. */
   --fx-ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
 
   /* The press. --fx-motion-press above is how LONG it takes; this is how far
      it goes, and it is a token so that a control shrinks under the finger by
-     the same amount everywhere — "pressed" is one sensation across four
-     products — and so reduced motion has a single place to flatten it. */
+     the same amount everywhere, "pressed" is one sensation across four
+     products, and so reduced motion has a single place to flatten it. */
   --fx-press-scale: 0.98;
 
   /* Elevation. Three steps, and the step is a claim about how far off the
-     page a surface is — not decoration. Expressed against --fx-ink so the
+     page a surface is, not decoration. Expressed against --fx-ink so the
      ink canvas gets a shadow made of its own dark rather than a black wash
      that goes invisible on it. Bigger surface, thicker shadow: a menu is
      lifted, a drawer is carried.
@@ -178,7 +178,7 @@
      popover; --fx-material-thick is the structural one, for a drawer or a
      sheet, which is bigger and therefore reads as thicker glass.
 
-     Never stack the light one on the light one — two translucent layers over
+     Never stack the light one on the light one, two translucent layers over
      each other is where legibility collapses. */
   --fx-material: color-mix(in srgb, var(--fx-surface) 78%, transparent);
   --fx-material-thick: color-mix(in srgb, var(--fx-surface) 92%, transparent);
@@ -194,7 +194,7 @@
      reason the shadows are. */
   --fx-scrim: color-mix(in srgb, var(--fx-shadow-ink) 55%, transparent);
 
-  /* Tracking is size-specific — a single letter-spacing is wrong somewhere.
+  /* Tracking is size-specific, a single letter-spacing is wrong somewhere.
      Letters read too far apart as type grows, so display tightens; small
      text and uppercase runs need the opposite. Body stays at 0: the system
      face is already spaced for it. */
@@ -221,7 +221,7 @@
   --fx-space-12: 48px;
 
   /* Density: a data row is 44px for one line and 56px for a title with a
-     second line under it — the height of the text plus 8px above and below,
+     second line under it, the height of the text plus 8px above and below,
      not a card's worth of air. Lists were running 85px a row, which put
      eight records on a laptop screen where fifteen fit. */
   --fx-row-h: 44px;
@@ -252,7 +252,7 @@
 }
 
 /* Reduced motion: the durations above already collapse. The press is a
-   TRANSFORM, though, so it has to be told to stop separately — a scale that
+   TRANSFORM, though, so it has to be told to stop separately, a scale that
    lands in 0.01ms is a jump, not a gentler animation. Colour feedback stays;
    it is what tells the user the control heard them. */
 @media (prefers-reduced-motion: reduce) {
@@ -262,8 +262,8 @@
   }
 }
 
-/* The touch register. Wherever the pointer is a finger — or the screen is a
-   phone's width, whatever the pointer says — a control is at least the 44px
+/* The touch register. Wherever the pointer is a finger, or the screen is a
+   phone's width, whatever the pointer says, a control is at least the 44px
    target every platform guideline asks for. The default and the sm register
    meet there: a finger does not shrink because the panel is dense, and 36px
    under a thumb is the mis-tap that opens the wrong record. Rows keep their
@@ -285,7 +285,7 @@
   }
 }
 
-/* Reduced transparency: the material becomes frosted rather than glass —
+/* Reduced transparency: the material becomes frosted rather than glass,
    full opacity, no blur. The layer still reads as chrome because the edge
    and the shadow survive. */
 @media (prefers-reduced-transparency: reduce) {

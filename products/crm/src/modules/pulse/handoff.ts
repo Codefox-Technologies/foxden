@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/db/client";
 import { deals } from "@/db/schema";
 import { env } from "@/config/env";
+import { SIGNATURE_HEADER } from "@codefox/shared/contracts/hmac.ts";
 import {
   handoffSignature,
   pulseEnvelopeSchema,
@@ -13,8 +14,10 @@ import {
 
 const PULSE_TIMEOUT_MS = 30_000;
 
-/** Deliver one immutable outbox snapshot. Missing config and malformed success
- * responses throw so the durable outbox retries instead of dropping the event. */
+/**
+ * Missing config and malformed success responses throw, so the outbox retries instead of dropping the
+ * event.
+ */
 export async function sendPulseEvent(rawEnvelope: unknown): Promise<void> {
   const config = env();
   if (!config.PULSE_HANDOFF_URL || !config.PULSE_HANDOFF_SECRET) {
@@ -22,8 +25,7 @@ export async function sendPulseEvent(rawEnvelope: unknown): Promise<void> {
   }
 
   const envelope: PulseEnvelope = pulseEnvelopeSchema.parse(rawEnvelope);
-  // A deletion is about a deal that is already gone, so none of the checks
-  // below apply, and Pulse's answer names nothing to keep here.
+  // The deal is already gone, so none of the checks below apply.
   if (envelope.eventType === "opportunity.deleted") {
     await postToPulse(config.PULSE_HANDOFF_URL, config.PULSE_HANDOFF_SECRET, envelope);
     return;
@@ -33,17 +35,14 @@ export async function sendPulseEvent(rawEnvelope: unknown): Promise<void> {
     .from(deals)
     .where(eq(deals.id, envelope.data.fennecOpportunityId))
     .limit(1);
-  // Deleted while this waited (`deleteDeal`): Pulse would open delivery for an
-  // opportunity that no longer exists.
+  // Deleted while this waited: Pulse would open delivery for an opportunity that no longer exists.
   if (!current) {
     console.info(`[pulse] ${envelope.eventId}: the opportunity was deleted before it was sent, not sent`);
     return;
   }
-  // A win or a start-date correction is a snapshot, and a newer one may have
-  // gone out while this one waited on a retry. Pulse applies any event whose
-  // signedAt is not older than what it holds, so a late stale snapshot would put
-  // the old start date back — or mark a reopened deal signed. The current row
-  // decides: only a snapshot of the deal as it stands now is sent.
+  // A newer snapshot may have gone out while this one waited on a retry, and Pulse applies any event whose
+  // signedAt is not older than what it holds. A stale one would put the old start date back, or mark a
+  // reopened deal signed, so only a snapshot of the deal as it stands now is sent.
   if (envelope.eventType === "opportunity.signed") {
     if (
       current.status !== "won" ||
@@ -82,8 +81,7 @@ export async function sendPulseEvent(rawEnvelope: unknown): Promise<void> {
   if (deal.pulseDiscoveryChannelId && deal.pulseDiscoveryChannelId !== parsed.data.discoveryChannelId) {
     throw new Error("Pulse returned a conflicting discoveryChannelId for this opportunity");
   }
-  // The win (play 18) changes nothing here: Pulse moved its channel, and the
-  // identity it answered with has just been checked against the one we hold.
+  // Nothing to store: the identity Pulse answered with has just been checked against the one we hold.
   if (envelope.eventType === "opportunity.signed") return;
 
   const updated = await db
@@ -106,7 +104,7 @@ async function postToPulse(origin: string, secret: string, envelope: PulseEnvelo
     method: "POST",
     headers: {
       "content-type": "application/json",
-      "x-codefox-signature": handoffSignature(secret, rawBody),
+      [SIGNATURE_HEADER]: handoffSignature(secret, rawBody),
     },
     body: rawBody,
     // A Pulse that accepts the connection and never answers would otherwise

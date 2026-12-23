@@ -5,23 +5,14 @@ import { roomFor } from "@/lib/rooms/rooms";
 import type { Viewer } from "@/lib/spaces/access";
 
 /**
- * Where each version of a page was sent (release 1: "sent means signed off"), for `page_history`'s `sent`. Every
- * act here is a person's (no MCP tool adds to a room, publishes or shares), so a version a person put in front
- * of someone outside is the version they signed off:
- *
- * - **Rooms:** each add and publish in `room_publications` (a removal sends nothing). An item's open cut is the
- *   sign-off; its locked cut (what the room shows while the item is locked) is listed with `signs_off: false`,
- *   since in a bulk add Library picks it, not the person. A publication keeps the locked cut's version but not
- *   its page, which can change, so the locked cut is read from the publication's own audit row (`room.item_added`,
- *   `room.published`), written in the same transaction.
- * - **Shares:** an email or link share pinned to the version. A link that follows the latest, and a share with a
- *   colleague, send nothing outside and are not listed.
- * - **Sent another way** (0073, lib/history/sent-outside.ts): a send a person recorded, by their own mail, in a
- *   meeting or before Library, with the day it went (`sent_on`; `at` is that day's start) and their note. A withdrawn
- *   record is not listed.
- *
- * Who and when, never a recipient's address. A room the caller may not see (one in a space they may not edit
- * that draws on this page) is named as `room: null`.
+ * Where each version of a page was sent. Every act here is a person's, so a version a person put in front
+ * of someone outside is one they signed off.
+ * - Rooms: each add and publish. An item's locked cut has `signs_off: false`, since in a bulk add Library
+ * picks it; it is read from the publication's own audit row, because its page can change.
+ * - Shares: email or link, pinned to the version. One that follows the latest, or with a colleague, is not
+ * listed.
+ * - Recorded sends (`sent_on`; `at` is that day's start), unless withdrawn.
+ * Never a recipient's address. A room the caller may not see is `room: null`.
  */
 export type Sent =
   | { via: "room"; room: { id: string; name: string; item_id: string } | null; action: "added" | "published"; cut: "open" | "locked"; signs_off: boolean; by: string; at: Date }
@@ -94,7 +85,6 @@ export async function sentRecord(db: DbOrTx, viewer: Viewer, pageId: string, num
 /** A recorded send's day as the instant it starts (UTC), for ordering it among the sends that carry a time. */
 export const dayStart = (day: string) => new Date(`${day}T00:00:00.000Z`);
 
-/** A sent entry as MCP answers it. */
 export const sentJson = (s: Sent) =>
   s.via === "room"
     ? { ...s, at: s.at.toISOString() }

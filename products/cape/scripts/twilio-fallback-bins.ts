@@ -1,16 +1,7 @@
 /**
- * The two TwiML Bins every Twilio number pointed at Cape needs as its voice fallback (OB-10, `00` §2.4): if this
- * server is down, Twilio plays an apology and takes a voicemail, which Cape imports once it is back
- * (`lib/recording/outage.ts`). The Bins live at Twilio, outside this server's failure domain, and Twilio has no API that
- * makes one. Settings → Provider → Outage message walks an admin through both and sets Bin 2 on every number ();
- * this prints the same two documents for a headless install, whose numbers then take the URL by hand.
- *
- *   npx tsx scripts/twilio-fallback-bins.ts
- *       Bin 1, the hangup Bin. Create it first: its URL goes into Bin 2.
- *   npx tsx scripts/twilio-fallback-bins.ts https://handler.twilio.com/twiml/EH…
- *       Bin 2, the fallback itself, for that hangup Bin. Set it as each number's "Primary handler fails" URL.
- *
- * BASE_URL is read from the environment (or --base-url=https://…). Nothing here calls Twilio.
+ * Prints the two TwiML Bins for a headless install; nothing here calls Twilio. With no argument, Bin 1 (the hangup
+ * Bin): create it first, then pass its URL to print Bin 2, which each number takes as its "Primary handler fails"
+ * URL.
  */
 import { FALLBACK_BIN_URL, fallbackBinDocument, hangupBinDocument } from "@/lib/driver/twilio/fallback-bin";
 

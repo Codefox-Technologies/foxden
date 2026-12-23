@@ -4,8 +4,8 @@ import { bigint, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg
 export type PageChangeKind = "created" | "edited" | "renamed" | "moved" | "trashed" | "restored";
 
 /**
- * The changes feed's rows (0056, lib/changes/feed.ts), written only by triggers on `versions` and `pages` and numbered
- * (`pos`) at commit; never written here. Migration 0056 is normative; these mirror its columns.
+ * Written only by triggers on `versions` and `pages` and numbered (`pos`) at commit; never written here.
+ * Mirrors migration 0056, which is normative.
  */
 export const pageChanges = pgTable("page_changes", {
   seq: bigint("seq", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),

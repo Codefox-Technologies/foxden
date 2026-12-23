@@ -11,33 +11,20 @@ import { assessAccent, InvalidAccentError } from "./contrast";
 import { InvalidLogoError, validateLogo } from "./image";
 
 /**
- * Per-organisation branding: what a counterparty sees on the signing page,
- * the verify page and the three signer emails.
- *
- * Where it lives: Corsac is one organisation per instance (`ORG_NAME`, one
- * `instance_settings` row, no tenant column on any table), so branding is
- * instance-wide columns on that row, not a table keyed by organisation. A
- * second tenant would need the whole product to grow a tenant first.
- *
- * Deliberately NOT applied: the sealed PDF and its certificate of completion.
- * They are evidence, and their look is part of what a verifier compares; the
- * org name already appears there from `ORG_NAME`. Branding is presentation
- * for the people being asked to sign, never part of the record.
- *
- * Nothing set means `getBranding` returns null and every surface renders
- * exactly as it did before this existed.
+ * Never applied to the sealed PDF or its certificate: they are evidence, and their look is part of what a
+ * verifier compares. Instance-wide, because Corsac is one organisation per instance.
  */
 
 export { brandStyle, type OrgBranding } from "./types";
 
-export const BRAND_NAME_MAX = 80;
-export const BRAND_FOOTER_MAX = 200;
+const BRAND_NAME_MAX = 80;
+const BRAND_FOOTER_MAX = 200;
 
 export const LOGO_ROUTE = "/api/brand/logo";
 
 type Row = typeof instanceSettings.$inferSelect;
 
-/** Pure: row to public shape (null when nothing is set). */
+/** Null when nothing is set. */
 export function brandingFromRow(row: Row | undefined): OrgBranding | null {
   if (!row) return null;
   const logoUrl =
@@ -55,29 +42,25 @@ export function brandingFromRow(row: Row | undefined): OrgBranding | null {
   return Object.values(branding).every((v) => v === null) ? null : branding;
 }
 
-/** `branding/logo-<sha256>.<ext>` to a short cache-busting token. */
 function logoVersion(key: string): string {
   return key.replace(/^branding\/logo-/, "").slice(0, 16);
 }
 
 /**
- * What signers see: Corsac's own Branding where a field is set, else the company's brand from Codefox Admin,
- * else nothing. Read-only (never creates the settings row):
- * safe inside any transaction. The company's brand comes from memory, so Admin is on no request's path.
+ * Corsac's own value where set, else the company's from Admin, else nothing. Never creates the settings row,
+ * so it is safe inside any transaction. The company's brand comes from memory: Admin is on no request's path.
  */
 export async function getBranding(dbx: DbOrTx): Promise<OrgBranding | null> {
   const [row] = await dbx.select().from(instanceSettings).where(eq(instanceSettings.id, "default"));
-  // `workspaceProfile()` waits only while memory is empty (a fresh process), so the first signing page or email
-  // after a restart already carries the company's brand instead of Corsac's own look.
+  // Waits only while memory is empty, so the first page or email after a restart already carries the company's
+  // brand.
   const profile = await workspaceProfile();
   return overCompany(brandingFromRow(row), profile?.brand ?? null, profile?.name ?? null);
 }
 
 /**
- * Pure: Corsac's own branding over the company's, field by field. The company's colour goes through the same
- * contrast gate as one typed here (`assessAccent`), so a pale brand colour is darkened for a button, never drawn
- * unreadable; one the gate refuses is left out. Corsac's own display name wins; blank, the company's name from
- * Admin heads the page and the mail (only while Admin has a brand for it, so a bare install is unchanged).
+ * The company's colour goes through the same contrast gate as one typed here; one the gate refuses is left
+ * out. The company's name is used only while Admin has a brand for it.
  */
 export function overCompany(
   own: OrgBranding | null,
@@ -100,12 +83,12 @@ function companyFill(accent: string | null): string | null {
   }
 }
 
-export interface BrandingInput {
+interface BrandingInput {
   name?: string | null;
   accent?: string | null;
   supportEmail?: string | null;
   footer?: string | null;
-  /** New logo bytes; undefined keeps the current one. */
+  /** undefined keeps the current one. */
   logo?: Buffer;
   removeLogo?: boolean;
 }
@@ -123,10 +106,8 @@ const textSchema = z.object({
 });
 
 /**
- * Validate and save. Everything is checked before the first write (the
- * logo's bytes included), and the row changes in one update, so a refused
- * save leaves the previous branding intact. A blank field clears it.
- * Throws `InvalidSettingsError` with an admin-facing message.
+ * Everything is checked before the first write, so a refused save leaves the previous branding intact. A blank
+ * field clears it. The message of `InvalidSettingsError` is safe to show.
  */
 export async function saveBranding(dbx: DbOrTx, input: BrandingInput): Promise<void> {
   const text = textSchema.safeParse({
@@ -161,7 +142,7 @@ export async function saveBranding(dbx: DbOrTx, input: BrandingInput): Promise<v
       if (e instanceof InvalidLogoError) throw new InvalidSettingsError(e.message);
       throw e;
     }
-    // Content-addressed, so the same logo twice is the same object.
+    // Content-addressed: the same logo twice is the same object.
     const key = `branding/logo-${valid.sha256}.${valid.ext}`;
     try {
       await putObject(key, input.logo);

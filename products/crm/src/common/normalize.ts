@@ -1,21 +1,9 @@
 import { phoneRegion, type PhoneRegion } from "@/config/env";
 
 /**
- * Contact dedup normalization: emails lowercased/trimmed, phones to E.164.
- *
- * The phone half used to end "with UAE (+971) defaulting since Codefox is
- * based in Dubai", and that sentence was the whole bug. `normalized_phone` is
- * not a display string — it is the dedup key and the inbound-call attribution
- * key — so on any instance outside the UAE the default did not merely look
- * wrong, it wrote a wrong identity to the database and nothing downstream
- * could tell. "082 123 4567" became `+971821234567`, which is a perfectly
- * well-formed E.164 number that passes every check below, matches no incoming
- * call, and gets dialled by click-to-call.
- *
- * So the region is configuration now (`PHONE_REGION`), defaulting to AE so
- * nothing about the Codefox instance changes, and every caller keeps working
- * untouched because it is a defaulted parameter rather than nine edited call
- * sites.
+ * Emails lowercased and trimmed, phones to E.164. `normalized_phone` is not a display string but the dedup
+ * and call attribution key, so a wrong region writes a wrong identity nothing downstream can tell. The
+ * region is configuration (`PHONE_REGION`).
  */
 
 export function normalizeEmail(email: string | null | undefined): string | null {
@@ -26,24 +14,13 @@ export function normalizeEmail(email: string | null | undefined): string | null 
 }
 
 /**
- * Normalize a phone number to E.164. Handles:
- *  - already-international "+971 50 123 4567" / "+27 82 123 4567"
- *  - "00" international prefix, and the region's own where it differs,
- *    "011 44 20 7946 0958" → +442079460958 on a US instance
- *  - the configured region's national format, "050 123 4567" → +971501234567
- *    on an AE instance, "082 123 4567" → +27821234567 on a ZA one
- *  - the same number without its trunk prefix, "50 123 4567" → +971501234567,
- *    and "(212) 555-0132" → +12125550132 on a US one
- *  - an international number missing only its "+", "27821234567", when its
- *    length is not one the region's own numbers have
- *
- * Returns null when the input cannot be a plausible phone number.
- *
- * `region` is a parameter so the pure function stays pure and testable; it
- * defaults to the instance's configured region so that no call site has to
- * know. Pass `PHONE_REGIONS.NONE` (or set `PHONE_REGION=NONE`) for a book that
- * spans countries: a leading-zero number is then left alone rather than
- * guessed at, which yields a null instead of a confident wrong answer.
+ * Null when the input cannot be a plausible phone number. Reads:
+ * - "+971 50 123 4567", and the "00" prefix or the region's own ("011 44 20 7946 0958" on a US instance)
+ * - the region's national format, "050 123 4567" is +971501234567 on an AE instance
+ * - the same without its trunk prefix, "50 123 4567"
+ * - an international number missing only its "+", when its length is not one the region's own numbers have
+ * `region` defaults to the instance's. With `PHONE_REGIONS.NONE` a leading-zero number gives null rather
+ * than a guess.
  */
 export function normalizePhone(
   phone: string | null | undefined,
@@ -53,8 +30,8 @@ export function normalizePhone(
   let digits = phone.replace(/[^\d+]/g, "");
   if (!digits) return null;
 
-  // North America dials abroad with "011", and only a region that says so
-  // reads it: in South Africa "011 123 4567" is Johannesburg with its trunk "0".
+  // Only a region that says so reads "011": in South Africa "011 123 4567" is Johannesburg with its trunk
+  // "0".
   const { intlPrefix } = region;
   if (intlPrefix && digits.startsWith(intlPrefix)) digits = `+${digits.slice(intlPrefix.length)}`;
   if (digits.startsWith("00")) digits = `+${digits.slice(2)}`;
@@ -66,26 +43,19 @@ export function normalizePhone(
       digits.startsWith(trunkPrefix) &&
       nationalLengths.includes(digits.length - trunkPrefix.length)
     ) {
-      // National format for this region: the trunk prefix is dropped and the
-      // country calling code takes its place.
+      // National format: the trunk prefix is dropped and the country calling code takes its place.
       digits = `+${callingCode}${digits.slice(trunkPrefix.length)}`;
     } else if (digits.startsWith("0") && !region.keepsTrunkZero) {
-      // A trunk prefix is not a country code, and reading "082…" as "+082…"
-      // is how a national number becomes a plausible-looking foreign one.
-      // Where the "0" is part of the number (Italy), the next branch keeps it.
+      // A trunk prefix is not a country code: "082..." must not become "+082...". Where the "0" is part of the
+      // number (Italy), the next branch keeps it.
       return null;
     } else if (nationalLengths.includes(digits.length)) {
-      // The same national number without its trunk prefix — how people write
-      // their own mobile, and how every US or Canadian number is written. It
-      // is asked before the international reading below because that reading
-      // accepts it too, wrongly: "50 123 4567" becomes +501, Belize, and
-      // "(212) 555-0132" becomes +212, Morocco. Both are well-formed, both
-      // were stored as the contact's identity, and click-to-call dialled them.
+      // The national number without its trunk prefix. Asked before the international reading below, which
+      // accepts it too, wrongly: "50 123 4567" would become +501, Belize, and "(212) 555-0132" +212, Morocco.
       digits = `+${callingCode}${digits}`;
     } else if (digits.length >= 9 && digits.length <= 15) {
-      // Already international, just missing its "+" — "27821234567" on a UAE
-      // instance. Never a length this region's own numbers have: those were
-      // read as local above.
+      // International, just missing its "+". Never a length this region's own numbers have: those were read as
+      // local above.
       digits = `+${digits}`;
     } else {
       return null;
@@ -98,25 +68,17 @@ export function normalizePhone(
 }
 
 /**
- * Legal-entity suffixes, stripped from the END of a company name and nowhere
- * else. Lower-case, dots already removed, one token each — "(Pty) Ltd" is two
- * of them and gets stripped in two passes.
- *
- * The list is deliberately global rather than configurable. A knob here would
- * be a knob whose wrong setting silently merges two customers, and there is
- * already a precise escape hatch for the cases matching gets wrong: a curated
- * company alias (`add_company_alias`). One list that covers everyone is the
- * cheaper half of that trade.
+ * Stripped from the END of a company name and nowhere else. Lower-case, dots removed, one token each:
+ * "(Pty) Ltd" is stripped in two passes. Not configurable: a wrong setting would silently merge two
+ * customers, and a curated company alias covers what matching gets wrong.
  */
 const LEGAL_SUFFIXES = new Set([
   // Anglosphere
   "inc", "incorporated", "llc", "lc", "ltd", "limited", "plc", "llp", "lp",
-  // "company", "corporation" and "trust" are deliberately absent: unlike the
-  // abbreviations they are ordinary nouns that carry identity inside real
-  // names ("Wellcome Trust"), and the acronym layer already counts on them.
+  // "company", "corporation" and "trust" are deliberately absent: they carry identity inside real names
+  // ("Wellcome Trust"), and the acronym layer counts on them.
   "co", "corp", "cc",
-  // Southern Africa — every registered company here is "(Pty) Ltd", and its
-  // absence is why "Acme (Pty) Ltd" and "Acme Ltd" were two companies.
+  // Southern Africa: every registered company is "(Pty) Ltd".
   "pty", "npc", "soc",
   // Gulf
   "fzco", "fze", "fzc", "fzllc", "dmcc", "wll", "sae", "psc", "pjsc", "jsc",
@@ -137,25 +99,14 @@ const LEGAL_SUFFIXES = new Set([
 ]);
 
 /**
- * A company name reduced to the part that identifies it — the key all four
- * duplicate-detection layers compare on, and a stored column
- * (`companies.normalized_name`), so changing this function means re-running
- * `scripts/renormalize-company-names.ts`.
- *
- * Suffixes come off the END only. Stripping them anywhere in the string is
- * what made "SA Metals" and "Metals" the same company, dissolved "Spa
- * Retreats" into "retreats", and left "Sas Institute" as "institute" — the
- * two- and three-letter suffixes are also ordinary words and the first word
- * of a name is the one carrying its identity. Trailing is where a legal form
- * actually appears.
- *
- * The last significant word is never stripped: a company registered as "Trust"
- * keeps its name rather than normalizing to nothing.
+ * The key all four duplicate-detection layers compare on, and a stored column
+ * (`companies.normalized_name`), so changing this function means running
+ * `scripts/renormalize-company-names.ts`. Suffixes come off the END only: anywhere else "SA Metals" and
+ * "Metals" become the same company. The last significant word is never stripped.
  */
 export function normalizeCompanyName(name: string | null | undefined): string | null {
   if (!name) return null;
-  // Dots go before word-splitting, so "S.A." and "B.V." arrive as one token
-  // each rather than as pairs of single letters no suffix rule can match.
+  // Dots go before word-splitting, so "S.A." and "B.V." arrive as one token each.
   const words = name
     .toLowerCase()
     .replace(/\./g, "")
@@ -171,11 +122,8 @@ export function normalizeCompanyName(name: string | null | undefined): string | 
 const ACRONYM_STOPWORDS = new Set(["and", "of", "the", "for", "a", "an"]);
 
 /**
- * Company-name acronym (dedup layer 2): the initials of the significant words of
- * the *normalized* name, dropping stopwords. "first national bank" → "fnb";
- * "international business machines" → "ibm". Returns null for a single
- * significant word (an acronym of one letter is noise, not identity), so the
- * caller matches "either side's acronym equals the other's normalized form".
+ * Dedup layer 2: the initials of the *normalized* name's significant words ("first national bank" is
+ * "fnb"). Null for a single word: an acronym of one letter is noise.
  */
 export function companyAcronym(name: string | null | undefined): string | null {
   const normalized = normalizeCompanyName(name);

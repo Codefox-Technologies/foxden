@@ -6,11 +6,10 @@ import { Icon } from "./icons";
 import { useLocale } from "./locale";
 export { Fieldset, FormSection, FormActions, FormGrid } from "./FormLayout";
 
-/** The library's field: with inputs.tsx, the canonical pair (controls.tsx's Field and Input are deprecated).
- * <Field label="Email" hint="For account notices"><Input name="email" /></Field>
- * Controls read useField(), so wrapping adornments do not break names or descriptions,
- * and a Combobox, TagInput or Mentions inside one takes the Field's label instead of its own.
- * Import static layout helpers from FormLayout directly in server components.
+/**
+ * Use this Field with inputs.tsx; controls.tsx's Field and Input are deprecated. Controls read useField(), so
+ * wrapping adornments does not break names or descriptions, and a Combobox, TagInput or Mentions inside one takes
+ * the Field's label. In server components import the static layout helpers from FormLayout directly.
  */
 export interface FieldContextValue {
   /** Control ID used to associate its label. */

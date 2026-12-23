@@ -8,19 +8,17 @@ mode: connected
 
 # Edit your profile
 
-This page lets anyone in your company set the name and photo every app shows for them, and see their own access, AI
-usage, account activity and assistant connections. You need no level in Foxden Admin to use your profile.
+This page lets anyone in your company set the name and photo every app shows for them, and see what they can use
+and their assistant connections. You need no level in Foxden Admin to use your profile.
 
 ## Open your profile
 
 1. In any connected app, select your photo or name in the sidebar. Your profile opens in Admin.
 2. When you are done, select **Back to** followed by the app's name. You return where you were.
 
-Your profile has five tabs: **You**, **AI usage**, **Access**, **Activity** and **Connections**.
-
 ## Change your photo
 
-1. On the **You** tab, under **Photo**, drop, paste or choose a picture. Admin crops it to a square and shrinks it in
+1. Under **Photo**, drop, paste or choose a picture. Admin crops it to a square and shrinks it in
    your browser before uploading.
 2. Select **Save photo**.
 
@@ -34,7 +32,7 @@ If you sign in with Google and never chose a photo, Admin uses your Google photo
 
 ## Change your name
 
-1. On the **You** tab, under **Name**, type the name you want under **Shown as**.
+1. Under **Name**, type the name you want under **Shown as**.
 2. Select **Save name**.
 
 Every connected app shows it within a minute. Until you choose a name, it follows your Google or Microsoft account.
@@ -45,24 +43,24 @@ Your email address is how you sign in, so your company changes it, not you.
 
 ## See what you can use
 
-The **Access** tab lists **Your products** and **Your level** in each: **Can use**, **Can manage**, **Team lead**, or
+**Your products** lists each one with your level in it: **Can use**, **Can manage**, **Team lead**, or
 **Owner** and **View only** for Admin. An Owner of your company changes these on
 [People](/run-your-company/people). With no products yet, ask an Owner for access.
 
-## See your AI usage
+## Choose what each app tells you
 
-The **AI usage** tab shows the AI calls apps made for you and what they cost, over 7, 30 or 90 days: **Spend**,
-**Calls**, **Products** and **Uses the most**, a **Daily spend** chart, and your calls **By product** and
-**By model**.
+1. On your profile, select **Notifications**. The bell's **Notification settings**, in any app, opens the same page.
+2. For each app, choose **Bell and email**, **Bell** or **Off**. **Every app** sets them all at once.
 
-## See your account's activity
+Changes save as you make them. The bell is the same one in every app. An app that sends no such email offers only
+**Bell** and **Off**, and a few notices a manager has to act on stay in the bell whatever you choose. Some apps add a
+choice of their own under their row: how often a digest comes, or a recap of your meetings by email.
 
-The **Activity** tab lists the latest changes to your account (such as access given or taken away) and the changes you
-made in Admin, newest first. **By** says **You** for your own changes.
+Desktop notifications belong to your browser: switch them on or off at the foot of the bell.
 
 ## Connect your AI assistant
 
-The **Connections** tab is the **Connect your assistant** page. Pick your assistant, sign in and approve, and it
+**Your assistant connections** opens the **Connect your assistant** page. Pick your assistant, sign in and approve, and it
 reaches every app you can use with exactly your access. Under **Connected**, select **Disconnect** to remove a
 connection. The full walk-through is [Connect your AI assistant](/connect/ai-assistant).
 
@@ -78,12 +76,6 @@ Signing out of any connected app asks **Sign out everywhere?**. Select **Sign ou
 browser. Other devices stay signed in.
 
 ## Troubleshooting
-
-### "This console is for Owners" when opening a profile tab
-
-If you open the **AI usage**, **Access** or **Activity** tab from a link while signed out, signing in sends you to the
-console, which most people cannot open. Open your profile from an app's sidebar instead, or sign in on the **You**
-tab first, then switch tabs.
 
 ### "That photo is larger than 256 KB."
 

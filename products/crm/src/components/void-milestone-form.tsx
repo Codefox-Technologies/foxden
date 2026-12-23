@@ -10,10 +10,8 @@ import { ActionForm } from "@/components/action-form";
 import { Input } from "@/components/ui";
 
 /**
- * An admin's Void on one line of milestones (a step in a cycle): a popover asks
- * why, and a reason is required before it voids every row that counts for the
- * line, so the step stops counting. The opportunity page's Void, on the
- * company page. The action refuses anyone but an admin.
+ * A reason is required before it voids every row that counts for the line, so the step stops counting. The
+ * action refuses anyone but an admin.
  */
 export function VoidMilestoneForm({
   milestoneIds,
@@ -21,10 +19,8 @@ export function VoidMilestoneForm({
   step,
   date,
 }: {
-  /** Every row that counts for the line (`stepLines`), earliest first. */
   milestoneIds: string[];
   path: string;
-  /** The line's step and date as the card shows them, so a screen reader hears which line this voids. */
   step: string;
   date: string;
 }) {

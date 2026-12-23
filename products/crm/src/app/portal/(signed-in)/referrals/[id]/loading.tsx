@@ -5,12 +5,6 @@ import { Section } from "../../_parts";
 import { BandSkeleton, FaceSkeleton, Line, ParagraphSkeleton, StripSkeleton } from "../../_skeletons";
 import styles from "../../../portal.module.css";
 
-/**
- * One referral in outline: the way back, the header with its face and its
- * journey, the strip, two columns, in the page's own cards (Corwin).
- * The header had no face and no journey markers and came in 300px short on a
- * phone, so everything under it jumped when it landed.
- */
 export default async function PortalReferralLoading() {
   const t = await getTranslations("portal");
   return (
@@ -27,7 +21,6 @@ export default async function PortalReferralLoading() {
               <FaceSkeleton />
               <div className="min-w-0 pb-0.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  {/* A name the width of most, with its badge on the same line (the page keeps it there on a phone). */}
                   <Line className="text-2xl font-semibold" width={180} height={22} />
                   <Skeleton pill width={88} height={22} />
                 </div>
@@ -35,7 +28,6 @@ export default async function PortalReferralLoading() {
               </div>
             </div>
             <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm">
-              {/* Your contact, and a date beside it: one row, as on most referrals. */}
               <Line width={136} />
               <Line width={120} />
             </div>
@@ -47,9 +39,6 @@ export default async function PortalReferralLoading() {
                 <li key={i} className={styles.step}>
                   <span className={styles.marker} />
                   <Line className={styles.stepLabel} width={72} />
-                  {/* A step reached shows its date. On a phone most referrals also run a
-                      step's words to a second line (its stage, a long label); on a
-                      desktop they fit beside the marker. */}
                   {i < 3 ? <Line className={styles.stepMeta} width={64} height={10} /> : null}
                   {i === 2 ? <Line className={`${styles.stepMeta} sm:hidden`} width={88} height={10} /> : null}
                 </li>
@@ -57,8 +46,6 @@ export default async function PortalReferralLoading() {
             </ol>
           </div>
         </section>
-        {/* Most referrals are not yet valued, so the value's hint shows; the window's
-            hint is two lines until revenue starts, which is where most of them are. */}
         <StripSkeleton hints={{ 0: t("valueLater"), 3: 2 }} />
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
           <div className="min-w-0 space-y-6">

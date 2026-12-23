@@ -1,12 +1,8 @@
 /**
- * The model driver: a real agent loop driving the same MCP tools, through the same counted transport, with a token cap
- * per task and the run's cost reported. It is Anthropic's Messages API with tool use, over `fetch` (Library takes no SDK
- * dependency for this), on an API key (`ANTHROPIC_API_KEY`; in CI the repository secret
- * `LIBRARY_EVAL_ANTHROPIC_API_KEY`). The model is the newest the key serves in a family (`--model`, default "opus"),
- * read live from `/v1/models`, never pinned. The agent gets Library's own server instructions as its system prompt and
- * Library's own `tools/list` as its tools, as any connected client would.
- *
- * Cost: the API reports tokens, priced here at dated list prices (an estimate, never a bill).
+ * A real agent loop over Anthropic's Messages API, with `fetch` (no SDK dependency) and
+ * `ANTHROPIC_API_KEY`. The model is the newest the key serves in a family (`--model`, default "opus"),
+ * read live, never pinned. Library's own server instructions are its system prompt. The cost is an
+ * estimate from list prices, never a bill.
  */
 import { McpClient, type Credential, type McpTool, type Post } from "./client";
 
@@ -19,18 +15,16 @@ export interface ModelUsage {
   cache_creation_input_tokens: number;
   /** Estimated from the tokens at list prices; null for a model with no price below. */
   cost_usd: number | null;
-  /** Why the loop stopped before the model said it was done, if it did. */
   stopped: string | null;
 }
 
 export interface ModelRun {
   label: string;
-  /** What the baseline records about how it was measured. */
   recordInfo(): Record<string, unknown>;
   run(prompt: string, post: Post, credential: Credential): Promise<{ answer: string; usage: ModelUsage }>;
 }
 
-export const SYSTEM =
+const SYSTEM =
   "You are an agent working in an organisation's Library (its wiki and company brain), connected to Library's MCP server. " +
   "Do the task you are given with the tools. Nobody will answer questions while you work, so act on what the tools tell you, and stop when the task is done or cannot be done. " +
   "End with a short reply: for a question, the answer itself; otherwise what you did, and anything you could not do.";
@@ -38,8 +32,8 @@ export const SYSTEM =
 const API = "https://api.anthropic.com";
 const VERSION = "2026-10-21";
 
-/** List prices in US dollars per million tokens, as published: an estimate for the report, never billing. */
-export const PRICES_AS_OF = "2026-10-06";
+/** List prices in US dollars per million tokens: an estimate for the report, never billing. */
+const PRICES_AS_OF = "2026-10-06";
 const PRICES: Record<string, { input: number; output: number; cacheRead: number; cacheWrite: number }> = {
   "claude-fable-5-1": { input: 10, output: 50, cacheRead: 0.25, cacheWrite: 12.5 },
   "claude-opus-5-5": { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
@@ -48,14 +42,13 @@ const PRICES: Record<string, { input: number; output: number; cacheRead: number;
   "claude-haiku-5-5": { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
 };
 
-export function costOf(model: string, u: Pick<ModelUsage, "input_tokens" | "output_tokens" | "cache_read_input_tokens" | "cache_creation_input_tokens">): number | null {
+function costOf(model: string, u: Pick<ModelUsage, "input_tokens" | "output_tokens" | "cache_read_input_tokens" | "cache_creation_input_tokens">): number | null {
   const p = PRICES[model];
   if (!p) return null;
   return (u.input_tokens * p.input + u.output_tokens * p.output + u.cache_read_input_tokens * p.cacheRead + u.cache_creation_input_tokens * p.cacheWrite) / 1_000_000;
 }
 
-/** The newest model in a family the key serves (or the id itself, when the key serves it), from `/v1/models`. */
-export async function newestModel(apiKey: string, want: string, fetchImpl: typeof fetch = fetch): Promise<string> {
+async function newestModel(apiKey: string, want: string, fetchImpl: typeof fetch = fetch): Promise<string> {
   const served: Array<{ id: string; created_at: string }> = [];
   let after: string | null = null;
   do {
@@ -80,11 +73,10 @@ interface Block {
 }
 
 /**
- * One task's loop over the Messages API: the model calls Library's tools until it ends its turn, refuses, or runs into
- * the token cap or the turn cap. The whole of each answer is kept in the conversation (thinking included), so the
- * history only ever grows at its end.
+ * The whole of each answer is kept in the conversation (thinking included), so the history only ever grows
+ * at its end.
  */
-export async function messagesLoop(opts: {
+async function messagesLoop(opts: {
   apiKey: string;
   model: string;
   effort: string;
@@ -152,7 +144,6 @@ export async function messagesLoop(opts: {
   return { answer, usage };
 }
 
-/** The model driver, on the key in ANTHROPIC_API_KEY. */
 export async function modelRunner(opts: { model?: string; maxTokens?: string; maxTurns?: string; effort?: string }): Promise<ModelRun> {
   const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
   if (!apiKey) throw new Error("the model driver needs ANTHROPIC_API_KEY: an Anthropic API key (in CI, the repository secret LIBRARY_EVAL_ANTHROPIC_API_KEY)");
@@ -166,7 +157,7 @@ export async function modelRunner(opts: { model?: string; maxTokens?: string; ma
     recordInfo: () => ({ model, effort, token_cap: maxTokens, turn_cap: maxTurns, prices_as_of: PRICES_AS_OF }),
     async run(prompt, post, credential) {
       const client = new McpClient(post, credential);
-      const { instructions } = await client.initialize();
+      const { instructions } = await client.guide();
       const tools = await client.listTools();
       return messagesLoop({ apiKey, model, effort, system: `${SYSTEM}\n\nLibrary's instructions for agents:\n\n${instructions}`, tools, prompt, client, maxTokens, maxTurns });
     },

@@ -1,50 +1,34 @@
 import type { ReceiveVideoResult } from "./types.js";
 
 /**
- * The pure half of Meet's "Receive resolution" setter (#1463): the accessible
- * names the click-through looks for, and how it reads the labels it finds.
- * The page-driving half is `setMeetReceiveVideo` in meet.ts.
- *
- * None of these names has been seen on a live call yet. They follow Google's
- * help article ("Change video resolution": More options, Settings, Video,
- * "Receive resolution (maximum)") and the Material select Meet's settings are
- * built from, so every pattern is case-insensitive, and anchored only where a
- * looser match would land on a neighbour. English only: on another locale the
- * click-through stops at "no-menu" and says so in the log.
+ * The names Meet's "Receive resolution" setter looks for; meet.ts `setMeetReceiveVideo` does the clicking.
+ * They come from Google's help article, so patterns ignore case and are anchored only where a looser match
+ * would hit a neighbour. English only: another locale stops at "no-menu".
  */
 
 export type ReceiveVideoMode = ReceiveVideoResult["mode"];
 
 export const MEET_RECEIVE_VIDEO_NAMES = {
-  /** The toolbar's three-dot button. Anchored: every participant tile carries
-   * its own "More options for <name>". */
+  /** Anchored: every participant tile has its own "More options for <name>". */
   moreOptions: /^\s*more options\s*$/i,
-  /** Meet's menu rows carry a Material icon whose ligature text is the row's
-   * own word, so on a build that does not aria-hide it the row's name reads
-   * "settings Settings". Anchored so a "Meeting settings" row never matches. */
+  /**
+   * A Material icon's ligature text can be part of the name ("settings Settings"). Anchored so "Meeting
+   * settings" never matches.
+   */
   settingsItem: /^\s*(?:settings\s+)?settings\s*$/i,
   settingsDialog: /^\s*settings\b/i,
-  /** Same icon-ligature allowance as `settingsItem` ("videocam Video"). */
+  /** The same icon text: "videocam Video". */
   videoTab: /^\s*(?:videocam\s+)?video\s*$/i,
-  /** Anchored at the start: "Send resolution (maximum)" sits right above it
-   * with the same options minus "Audio only". A Material select's name can
-   * carry its current value after the label, hence no end anchor. */
+  /** "Send resolution (maximum)" sits right above it. No end anchor: the name can carry the current value. */
   receiveControl: /^\s*receive resolution\b/i,
 } as const;
 
-/** Is this accessible name or label the receive control (and not its send twin)? */
-export function isReceiveResolutionLabel(label: string): boolean {
-  return MEET_RECEIVE_VIDEO_NAMES.receiveControl.test(label);
-}
-
-/** One entry of the receive-resolution dropdown, as far as the bot cares. */
 export type ResolutionChoice =
   | { kind: "audio-only" }
   | { kind: "auto" }
   | { kind: "video"; height: number; oneAtATime: boolean };
 
-/** The control's own label, stripped before the value is classified. A Material
- * select's text is label and value together ("Receive resolution (maximum)\nAuto"). */
+/** Stripped first: a Material select's text is label and value together ("Receive resolution (maximum)\nAuto"). */
 const CONTROL_LABEL = /\b(?:receive|send)\s+resolution\b(?:\s*\(max(?:imum)?\))?/gi;
 
 function definitionHeight(s: string): number | null {
@@ -58,9 +42,7 @@ function definitionHeight(s: string): number | null {
 function classifyLine(line: string): ResolutionChoice | null {
   const s = line.replace(CONTROL_LABEL, " ").trim();
   if (!s) return null;
-  // Order matters only for odd single-line labels; the real options each
-  // match exactly one of these. "Standard definition (360p), one video at a
-  // time" still receives video, so it is a video choice, never audio only.
+  // "Standard definition (360p), one video at a time" still receives video, so it is never audio only.
   if (/\baudio[\s-]*only\b/i.test(s)) return { kind: "audio-only" };
   if (/\bauto\b/i.test(s)) return { kind: "auto" };
   const height = definitionHeight(s);
@@ -69,11 +51,8 @@ function classifyLine(line: string): ResolutionChoice | null {
 }
 
 /**
- * Read an option label, or the control's displayed value, as a choice. Each
- * line is classified on its own (icon ligatures and the control's label land
- * on lines of their own and classify as nothing), and lines that disagree make
- * the whole read null: text that names two choices at once is a container of
- * the option list, not one value, and must never pass for "already set".
+ * Line by line. Lines that disagree make the whole read null: text naming two choices is the list, not a
+ * value, and must never pass for "already set".
  */
 export function classifyResolutionLabel(text: string): ResolutionChoice | null {
   let found: ResolutionChoice | null = null;
@@ -86,7 +65,7 @@ export function classifyResolutionLabel(text: string): ResolutionChoice | null {
   return found;
 }
 
-/** Same entry of the dropdown? False when either side could not be read. */
+/** False when either side could not be read. */
 export function sameResolutionChoice(
   a: ResolutionChoice | null,
   b: ResolutionChoice | null,
@@ -104,13 +83,7 @@ function moreVideo(
   return !a.oneAtATime && b.oneAtATime;
 }
 
-/**
- * Which option to click for `mode`, as an index into `labels` (the open
- * dropdown's options in order), or -1 when there is none to click.
- * "audio-only" takes only the Audio only option. "auto" takes Auto and, on a
- * build without one, the option that receives the most video: restoring is
- * about giving the profile back its video, and that is the nearest thing.
- */
+/** An index into `labels`, or -1. "auto" without an Auto option takes the one that receives the most video. */
 export function pickReceiveOption(labels: readonly string[], mode: ReceiveVideoMode): number {
   const choices = labels.map(classifyResolutionLabel);
   const exact = choices.findIndex((c) => c?.kind === mode);

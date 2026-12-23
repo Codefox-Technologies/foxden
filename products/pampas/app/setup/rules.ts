@@ -6,12 +6,11 @@
  * `MAX_PASSWORD_LENGTH` from `@codefox/shared/auth/password`, the policy
  * `bootstrapAdmin` enforces).
  */
-export type SetupField = "name" | "email" | "password" | "confirm";
-export type SetupValues = { name: string; email: string; password: string; confirm?: string | null };
-export type PasswordLimits = { min: number; max: number };
+import { isEmailAddress } from "@codefox/shared/email/address.ts";
 
-// ponytail: shape check only; a typo'd domain still passes, the admin's first sign-in finds it.
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export type SetupField = "name" | "email" | "password" | "confirm";
+type SetupValues = { name: string; email: string; password: string; confirm?: string | null };
+export type PasswordLimits = { min: number; max: number };
 
 const FIELD_OF = {
   name_missing: "name",
@@ -34,7 +33,7 @@ export function setupFieldError(field: SetupField, v: SetupValues, limits: Passw
     case "email": {
       const email = v.email.trim();
       if (!email) return "email_missing";
-      return EMAIL.test(email) ? null : "email_invalid";
+      return isEmailAddress(email) ? null : "email_invalid";
     }
     case "password":
       if (!v.password) return "password_missing";

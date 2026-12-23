@@ -1,9 +1,4 @@
-/**
- * Rights in a space (Library): what a member may do there, beside the ladder that
- * decides who reads it. Pure predicates like `membership.ts`; Library keeps the
- * `space_members` rows and its own lock, and must re-check these under that lock.
- * Its words live in `copy.ts`.
- */
+/** Rights in a space (Library). Library must re-check these under its own `space_members` lock. */
 
 import type { MemberStatus } from "./membership.ts";
 import { effectiveVisibility, visibleVisibilitiesFor, type Viewer } from "./visibility.ts";
@@ -32,10 +27,8 @@ export interface SpaceAccess {
 }
 
 /**
- * A row gives its right. Without one the ladder gives read, through `visibleVisibilitiesFor`.
- * An org admin manages every space it reads (product owner: managing access
- * inside your own organisation is the admin's job), so on `org` and `admins` it holds
- * manage, row or not. A `private` space stays its members' alone: an admin gets nothing there.
+ * A row gives its right; without one the ladder gives read. An org admin manages every `org` and `admins` space,
+ * row or not, but gets nothing in a `private` space it is not a member of.
  */
 export function spaceRightFor(space: SpaceAccess, viewer: Pick<Viewer, "role">): SpaceRight | null {
   const level = effectiveVisibility(space.visibility, "private");
@@ -77,11 +70,7 @@ export interface SpaceRightVerdict {
   reason?: SpaceRightRefusal;
 }
 
-/**
- * Giving someone a right, changing it, or taking it away (`next` null). Stepping
- * down is allowed once a second person manages; an agent manager is no cover.
- * Unchanged → `no-op`.
- */
+/** `next` null takes the right away. Stepping down needs a second person who manages; an agent manager is no cover. */
 export function canSetSpaceRight(
   members: readonly SpaceMember[],
   userId: string,

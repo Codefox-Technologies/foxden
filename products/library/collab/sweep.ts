@@ -1,26 +1,11 @@
 /**
- * Sessions a dead collab process left open (design §6.3, §6.6). A room ends its page's session when
- * everyone has left or nobody has typed for `SESSION_IDLE_MS`; a process that is killed or crashes
- * ends none, and its pages would stay `live`, their session never cut into a version, until someone
- * happened to open them again. The sweep ends them through the session hooks.
- *
- * Which pages are open is Postgres's to know, not any one process's: every room holds a shared
- * advisory lock on its page's key (`roomKey`) for as long as it is open, on a connection its process
- * keeps for nothing else (`holdRooms`). A process that dies loses that connection, and with it every
- * lock it held. So does a process whose connection alone dies (a restarted or partitioned database,
- * a terminated backend): it closes every room, and their clients reconnect to rooms that hold their
- * locks again on a new connection. The sweep takes the same key exclusively, in a transaction it keeps open while it ends
- * the session, so it gets the key only while no process has the page open, and a room opening
- * meanwhile waits until the end is done and then opens the page again (`open`: idle to live).
- * Several processes may sweep at once: two sweeps of one page queue on the key, and the second
- * finds the page no longer live.
- *
- * Swept: a page that is `live`, open in no process, and written to by nobody (`doc_state.updated_at`,
- * which every append, open and state change moves) for the idle period. A page in `clash` is left as
- * it is: a session end cannot cut it, and its clashes are resolved from the page with or without a
- * room. The session's authors died with the process, so the version names everyone whose edits the
- * log still holds, or, when a compaction or a purge has folded them into the snapshot, the page's
- * last authors. A page that cannot be ended is logged and left for the next sweep; the rest go on.
+ * Ends the sessions a killed process left `live`, which would otherwise never be cut into a version.
+ * Every room holds a shared advisory lock on its page's key (`roomKey`) on one connection; a process that
+ * dies, or loses that connection, loses its locks. The sweep takes the same key exclusively in the
+ * transaction that ends the session, so it gets it only while no process has the page open, and a room
+ * opening meanwhile waits. Two sweeps of one page queue, and the second finds it no longer live.
+ * A page in `clash` is left as it is: a session end cannot cut it. The session's authors died with the
+ * process, so the version names everyone whose edits the log still holds, or the page's last authors.
  */
 import { sql } from "drizzle-orm";
 import postgres from "postgres";
@@ -31,16 +16,13 @@ export interface RoomLocks {
   /** Held from before a room opens its session until it closes. */
   hold(pageId: string): Promise<void>;
   release(pageId: string): Promise<void>;
-  /** Drops every lock this process holds and gives its connection back. */
   close(): Promise<void>;
 }
 
 /**
- * This process's room locks, on one connection of their own, made from `pool`'s options the way
- * postgres.js makes its LISTEN connection (one, never idled out or aged) when the first room opens.
- * A session-level lock lives and dies with its connection, so the moment it closes every lock is
- * gone: `onLost` is told (if any was held), and the next `hold` takes its lock on a new connection.
- * A query is never sent down a connection known to be closed.
+ * One connection of its own, never idled out or aged: a session-level lock lives and dies with its
+ * connection. When it closes `onLost` is told (if any lock was held), and the next `hold` takes its lock
+ * on a new one.
  */
 export function holdRooms(pool: postgres.Sql, onLost: () => void): RoomLocks {
   let held = new Set<string>();
@@ -76,7 +58,6 @@ export function holdRooms(pool: postgres.Sql, onLost: () => void): RoomLocks {
   };
 }
 
-/** Ends every orphaned live session (see above) and answers which pages it ended. */
 export async function sweepOrphanedSessions(db: Db, hooks: SessionHooks, idleMs: number, log = (m: string, e: unknown) => console.error(m, e)): Promise<string[]> {
   const stale = sql`state = 'live' AND updated_at < now() - make_interval(secs => ${idleMs / 1000})`;
   const rows = await db.execute<{ page_id: string }>(sql`SELECT page_id FROM doc_state WHERE ${stale}`);

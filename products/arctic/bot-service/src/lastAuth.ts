@@ -2,34 +2,19 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 /**
- * The bot's last confirmed sign-in, as a file whose mtime an operator tool can
- * stat from the host.
- *
- * Three places name this path and must agree:
- *   - this constant — the container side of the `./data/bot-service:/app/state`
- *     bind every bot-service instance carries in docker-compose.yml;
- *   - `tools/foxden/manifests/recall.yaml` → `botIdentity.sessionAgeCheckPath`
- *     (`/opt/recall/data/bot-service/last-auth`), the same file seen from the
- *     host of a default install;
- *   - `checkBotSessionAge` in `tools/foxden/src/commands/doctor/checks.ts`,
- *     which stats the mtime (the content is not parsed) and warns four days
- *     before the ~14-day Google session wall.
- * lastAuth.test.ts pins the compose bind to this constant so the three cannot
- * drift silently.
+ * A file whose mtime is the last time Google confirmed the bot's session, by a Connect or by the session
+ * keeper.
+ * The path must match docker-compose.yml (`./data/bot-service:/app/state`), `botIdentity.sessionAgeCheckPath`
+ * in `tools/foxden/manifests/recall.yaml`, and `checkBotSessionAge` in
+ * `tools/foxden/src/commands/doctor/checks.ts`.
  */
-export const LAST_AUTH_PATH = "/app/state/last-auth";
+const LAST_AUTH_PATH = "/app/state/last-auth";
 
 let warned = false;
 
 /**
- * Record a browser-confirmed sign-in by (re)writing the marker with the
- * current ISO timestamp — the mtime is what matters; the content is for a
- * human with `cat`. A failed or unconfirmed sign-in leaves the file alone, so
- * its mtime keeps telling the truth about the last session that worked.
- *
- * Best-effort: an install without the host bind (or one whose directory is
- * still root-owned) must not break the Connect handover, so a write failure is
- * logged once per process and otherwise swallowed.
+ * An unconfirmed session leaves the file alone, so its mtime stays true. A write failure is logged once and
+ * must not break Connect: the host directory may be missing or owned by root.
  */
 export function recordLastAuth(signedIn: boolean, path: string = LAST_AUTH_PATH): boolean {
   if (!signedIn) return false;

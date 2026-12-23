@@ -1,0 +1,185 @@
+{
+  "format": "workspace.config.v1",
+  "template": {
+    "key": "vendors",
+    "name": "Vendor management",
+    "version": "1.0.0",
+    "description": "Every supplier you pay, in one table: its category, relationship owner, annual value, renewal date, notice period, performance and risk. See renewals on a calendar and spend by category on a chart. The owner hears 60 days before a contract renews, and an active vendor marked high risk goes under review by itself.",
+    "summary": "Suppliers, contract values, renewal dates and risk, with renewal reminders.",
+    "category": "operations",
+    "icon": "store",
+    "colour": "teal"
+  },
+  "types": [
+    {
+      "key": "vendor",
+      "name": "Vendor",
+      "numberPrefix": "VEN",
+      "fields": [
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "stages": [
+            {"key": "evaluating", "label": "Evaluating", "category": "open", "colour": "grey", "position": 0},
+            {"key": "onboarding", "label": "Onboarding", "category": "open", "colour": "sky", "position": 1},
+            {"key": "active", "label": "Active", "category": "open", "colour": "moss", "position": 2},
+            {"key": "under_review", "label": "Under review", "category": "open", "colour": "sand", "position": 3},
+            {"key": "ended", "label": "Ended", "category": "done", "colour": "grey", "position": 4}
+          ],
+          "position": 0
+        },
+        {
+          "key": "category",
+          "name": "Category",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Software", "colour": "indigo"},
+              {"label": "Facilities", "colour": "teal"},
+              {"label": "Logistics", "colour": "clay"},
+              {"label": "Marketing", "colour": "plum"},
+              {"label": "Professional services", "colour": "sky"},
+              {"label": "Hardware", "colour": "sand"}
+            ]
+          },
+          "position": 1
+        },
+        {"key": "owner", "name": "Relationship owner", "type": "person", "position": 2},
+        {
+          "key": "annual_value",
+          "name": "Annual value",
+          "type": "currency",
+          "options": {"currency": "GBP"},
+          "position": 3
+        },
+        {"key": "contract_start", "name": "Contract start", "type": "date", "position": 4},
+        {"key": "renewal", "name": "Renewal date", "type": "date", "position": 5},
+        {"key": "notice_days", "name": "Notice (days)", "type": "number", "position": 6},
+        {"key": "rating", "name": "Performance", "type": "rating", "options": {"max": 5}, "position": 7},
+        {
+          "key": "risk",
+          "name": "Risk",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Low", "colour": "moss"},
+              {"label": "Medium", "colour": "sand"},
+              {"label": "High", "colour": "rose"}
+            ]
+          },
+          "position": 8
+        },
+        {"key": "contact_name", "name": "Contact", "type": "text", "position": 9},
+        {"key": "contact_email", "name": "Contact email", "type": "email", "position": 10},
+        {"key": "phone", "name": "Phone", "type": "phone", "position": 11},
+        {"key": "website", "name": "Website", "type": "url", "position": 12},
+        {"key": "contract", "name": "Contract", "type": "file", "position": 13},
+        {"key": "notes", "name": "Notes", "type": "long_text", "position": 14}
+      ]
+    }
+  ],
+  "boards": [
+    {
+      "key": "vendors",
+      "name": "Vendors",
+      "objectType": "vendor",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Suppliers you pay, what they cost and when their contracts renew.",
+      "views": [
+        {
+          "key": "all",
+          "name": "All vendors",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "renewal"}, "dir": "asc"}],
+            "groupBy": {"field": "category"},
+            "columns": ["title", "status", "category", "owner", "annual_value", "renewal", "notice_days", "rating", "risk"],
+            "summaries": {"annual_value": "sum", "rating": "avg", "risk": "distribution"}
+          },
+          "position": 0
+        },
+        {
+          "key": "renewals",
+          "name": "Renewals",
+          "kind": "calendar",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "annual_value", "owner"],
+            "calendar": {"startField": "renewal", "endField": null}
+          },
+          "position": 1
+        },
+        {
+          "key": "board",
+          "name": "By status",
+          "kind": "kanban",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "category", "annual_value", "risk"],
+            "kanban": {"statusField": "status"}
+          },
+          "position": 2
+        },
+        {
+          "key": "spend",
+          "name": "Spend by category",
+          "kind": "chart",
+          "definition": {
+            "filter": {"op": "neq", "left": {"field": "status"}, "right": "ended"},
+            "sort": [],
+            "groupBy": {"field": "category"},
+            "columns": [],
+            "chart": {"type": "pie", "measure": {"agg": "sum", "field": "annual_value"}}
+          },
+          "position": 3
+        }
+      ]
+    }
+  ],
+  "automations": [
+    {
+      "key": "renewal_soon",
+      "name": "Renewal in 60 days → owner told",
+      "objectType": "vendor",
+      "boards": ["vendors"],
+      "definition": {
+        "trigger": {"kind": "date.reached", "field": "renewal", "offset": "-60d"},
+        "conditions": {"op": "neq", "left": {"field": "status"}, "right": "ended"},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "owner"}],
+            "message": "{{record.title}} renews in 60 days: review it before the notice period starts"
+          }
+        ]
+      }
+    },
+    {
+      "key": "high_risk",
+      "name": "High risk → Under review",
+      "objectType": "vendor",
+      "boards": ["vendors"],
+      "definition": {
+        "trigger": {"kind": "record.field_matches", "where": {"op": "eq", "left": {"field": "risk"}, "right": "High"}},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "active"},
+        "actions": [
+          {"kind": "move_stage", "stage": "under_review"},
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "owner"}],
+            "message": "{{record.title}} was marked high risk and is under review"
+          }
+        ]
+      }
+    }
+  ]
+}

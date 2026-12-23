@@ -10,13 +10,13 @@
  */
 
 /** How loud a line is, quietest first. `fatal` sorts above `error`. */
-export const LEVELS = ["debug", "info", "warn", "error", "fatal"] as const;
+const LEVELS = ["debug", "info", "warn", "error", "fatal"] as const;
 export type Level = (typeof LEVELS)[number];
 
 /** The words `--level` takes. `fatal` is not one: `--level error` already includes it. */
 export const LEVEL_WORDS = ["debug", "info", "warn", "error"] as const;
 
-export interface LogLine {
+interface LogLine {
   /** The compose service, with the replica suffix dropped (`app-1` is `app`); null when the line has no prefix. */
   service: string | null;
   /** The message, after the `service |` prefix. */
@@ -30,7 +30,7 @@ export interface LogLine {
 const PREFIX = /^([A-Za-z0-9][A-Za-z0-9_.-]*?)(?:[-_]\d+)?\s+\| ?(.*)$/;
 
 /** One line of `docker compose logs` output. */
-export function parseLine(raw: string): LogLine {
+function parseLine(raw: string): LogLine {
   const m = PREFIX.exec(raw);
   const service = m ? m[1]! : null;
   const text = m ? m[2]! : raw;
@@ -69,7 +69,7 @@ function numericLevel(n: number): Level {
  * `severity` or `levelname`, a logfmt `level=`); anything else is judged by
  * its words, and a line with none of them is `info`.
  */
-export function levelOf(text: string): Level {
+function levelOf(text: string): Level {
   const trimmed = text.trimStart();
   if (trimmed.startsWith("{")) {
     try {
@@ -115,7 +115,7 @@ export function isFiltering(spec: SearchSpec): boolean {
 }
 
 /** One term as a global, case-insensitive pattern; `/re/flags` as written (plus `g`). */
-export function termPattern(term: string): RegExp {
+function termPattern(term: string): RegExp {
   const literal = /^\/(.+)\/([a-z]*)$/.exec(term);
   if (literal) {
     const flags = new Set([...literal[2]!, "g"]);

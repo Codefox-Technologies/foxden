@@ -7,11 +7,9 @@ import { maxFileBytes } from "@/lib/files/upload";
 import { deleteSuiteObject, objectRefusal, putSuiteObject, serveSuiteObject } from "@/lib/integrations/suite/objects";
 
 /**
- * `/api/suite/objects/<key>`: every product's file bytes, kept in Library.
- * Each request names its product in a header, which picks that product's `files:<app>` secret; the signature
- * covers the method, the path, the time and a write's body hash, so a product reaches only its own keys and a
- * signature never carries other bytes. `lib/integrations/suite/objects.ts` does the rest. A refusal is a code,
- * never prose: it lands in the product's log.
+ * The product named in the header picks its `files:<app>` secret; the signature covers the method, the
+ * path, the time and a write's body hash, so a product reaches only its own keys and a signature never
+ * carries other bytes. A refusal is a code, never prose.
  */
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";

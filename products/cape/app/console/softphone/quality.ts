@@ -1,44 +1,42 @@
 /**
- * CC-44: what the agent's own browser does to a call's sound. Bastian (Windows, Chrome, a wired USB
- * headset) hears callees faintly and late, yet everything measured at Twilio is clean: no loss on any leg, the callee's
- * voice reaching his browser at a normal level, and a ~1.2 s reply gap that no Twilio-side change moved. What is left is
- * his PC — which devices the call really used, how loud the sound it receives is, and how much delay the jitter buffer
- * and the sound output add — and nothing recorded it. While a call is open the softphone reads the call's WebRTC stats
- * every few seconds (`watchQuality`), keeping the latest and a few maxima, and at its end the console files one report
- * with the call (`fileAudioReport`, `POST /api/agent/audio-report`).
- *
- * Levels are WebRTC's audio energy (true RMS, dBFS): Twilio's own `audio_in`/`audio_out` samples are a log-scale
- * spectral average, not volume. All of it is best-effort: a field the browser does not give is left out, and nothing
- * here may throw into the call or hold it up.
+ * What the agent's own browser does to a call's sound, from the call's WebRTC stats, filed as one report at its end. Levels are
+ * WebRTC's audio energy (true RMS, dBFS): Twilio's own `audio_in`/`audio_out` samples are a log-scale spectral average, not
+ * volume. Best-effort: a field the browser does not give is left out, and nothing here may throw into the call or hold it up.
  */
 
+import { dbfsFromSamples } from "../levels";
+import { createSpectrum } from "./spectrum";
+
 type Stat = { id: string; type: string; [key: string]: unknown };
-/** An `RTCStatsReport`, as far as this reads one (a `Map` in the tests). */
 export type StatsLike = { forEach(each: (stat: Stat) => void): void; get(id: string): Stat | undefined };
 type Mic = { label?: string; echoCancellation?: boolean; autoGainControl?: boolean; noiseSuppression?: boolean; sampleRate?: number;
-  channelCount?: number; latencyMs?: number };
+  channelCount?: number; latencyMs?: number;
+  bluetooth?: boolean; chosen?: boolean };
+type Voice = { brightPct?: number; rolloffHz?: number; voicedPct?: number; voiceLevelDbfs?: number; bitrateKbps?: number };
+export type DeviceEvent = { atSec: number; what: "devices-changed" | "mic-ended" | "mic-muted" | "mic-unmuted" | "mic-switched"; label?: string };
+/** At most this many device events in one report: a flapping headset fills a report with nothing new. */
+export const MAX_EVENTS = 12;
+
+export const BLUETOOTH = /bluetooth|hands-?free/i;
 
 export type AudioReport = {
-  /** How many stats reads the report is built from (one every `EVERY_MS` of the call). */
   samples: number;
-  devices?: { mic?: Mic; output?: { label: string }; audioContext?: { baseLatencyMs?: number; outputLatencyMs?: number } };
-  received?: {
+  devices?: { mic?: Mic; output?: { label: string; bluetooth?: boolean }; audioContext?: { baseLatencyMs?: number; outputLatencyMs?: number };
+    sameDevice?: boolean };
+  received?: Voice & {
     codec?: string; packetsReceived?: number; packetsLost?: number; jitterMs?: number; jitterMaxMs?: number;
-    /** The average time a sample waited in the jitter buffer, and the buffer's average target. */
     jitterBufferMs?: number; jitterBufferTargetMs?: number;
-    /** Of the samples played, the share that were made up to cover missing audio. */
     concealedPct?: number; insertedForDeceleration?: number; removedForAcceleration?: number;
-    /** The whole call's received audio, RMS dBFS (silence included). */
     levelDbfs?: number;
   };
-  /** Chrome's `media-playout`: the average delay from the jitter buffer to the sound device, and the silence it made up. */
   playout?: { delayMs?: number; synthesizedMs?: number };
-  sent?: { levelDbfs?: number };
+  sent?: Voice & { levelDbfs?: number; codec?: string };
   network?: {
     rttMs?: number; rttMaxMs?: number; candidateType?: string; protocol?: string; relayProtocol?: string;
     remoteRttMs?: number; remoteRttMaxMs?: number; fractionLost?: number;
   };
   browser?: { userAgent?: string; connection?: { effectiveType?: string; type?: string } };
+  events?: DeviceEvent[];
 };
 
 const round = (n: number, places = 1) => Math.round(n * 10 ** places) / 10 ** places;
@@ -51,19 +49,17 @@ const max = (a: number | undefined, b: number | undefined) => a === undefined ? 
 /** Mean square of the audio level (0..1, full scale) as dBFS, floored at -127 (RFC 6464's silence). */
 const dbfs = (energy: number | undefined, seconds: number | undefined) =>
   energy !== undefined && seconds ? Math.max(-127, round(10 * Math.log10(energy / seconds))) : undefined;
-/** Leaves out what the browser did not give, and a group left with nothing. */
 function defined<T extends object>(group: T): T | undefined {
   const kept = Object.entries(group).filter(([, v]) => v !== undefined);
   return kept.length ? Object.fromEntries(kept) as T : undefined;
 }
 
-/** One more stats read folded into the call's summary: the latest of every value, and the maxima carried on. */
 export function summarise(prev: AudioReport | null, stats: StatsLike): AudioReport {
   const all: Stat[] = [];
   stats.forEach(stat => all.push(stat));
   const find = (type: string) => all.find(s => s.type === type && (s.kind === undefined || s.kind === "audio"));
   const byId = (id: unknown) => typeof id === "string" ? stats.get(id) : undefined;
-  const inbound = find("inbound-rtp"), source = find("media-source"), remote = find("remote-inbound-rtp");
+  const inbound = find("inbound-rtp"), source = find("media-source"), remote = find("remote-inbound-rtp"), outbound = find("outbound-rtp");
   const playout = byId(inbound?.playoutId) ?? find("media-playout");
   // The pair the transport says it uses (Chrome); Firefox names none, so the nominated pair that works.
   const pair = byId(find("transport")?.selectedCandidatePairId)
@@ -89,7 +85,8 @@ export function summarise(prev: AudioReport | null, stats: StatsLike): AudioRepo
       delayMs: ms(ratio(num(playout, "totalPlayoutDelay"), num(playout, "totalSamplesCount"))),
       synthesizedMs: ms(num(playout, "synthesizedSamplesDuration")),
     }),
-    sent: defined({ levelDbfs: dbfs(num(source, "totalAudioEnergy"), num(source, "totalSamplesDuration")) }),
+    sent: defined({ levelDbfs: dbfs(num(source, "totalAudioEnergy"), num(source, "totalSamplesDuration")),
+      codec: text(byId(outbound?.codecId)?.mimeType) }),
     network: defined({
       rttMs, rttMaxMs: max(prev?.network?.rttMaxMs, rttMs),
       candidateType: text(local?.candidateType), protocol: text(local?.protocol), relayProtocol: text(local?.relayProtocol),
@@ -98,7 +95,6 @@ export function summarise(prev: AudioReport | null, stats: StatsLike): AudioRepo
   };
 }
 
-/** The microphone the call actually took: its name and what the browser did to it (echo cancelling, gain, noise). */
 export function describeMic(track: Pick<MediaStreamTrack, "label" | "getSettings"> | null | undefined): Mic | undefined {
   if (!track) return undefined;
   const settings = track.getSettings() as Record<string, unknown>;
@@ -110,48 +106,179 @@ export function describeMic(track: Pick<MediaStreamTrack, "label" | "getSettings
   });
 }
 
-/** How often a live call's stats are read: often enough for a short call, rarely enough to cost it nothing. */
+type Bytes = { bytes: number; at: number };
+export function rtpBytes(stats: StatsLike): { sent?: Bytes; received?: Bytes } {
+  const found: { sent?: Bytes; received?: Bytes } = {};
+  stats.forEach(stat => {
+    const at = number(stat.timestamp);
+    if (at === undefined || (stat.kind !== undefined && stat.kind !== "audio")) return;
+    const sent = stat.type === "outbound-rtp" ? number(stat.bytesSent) : undefined;
+    const received = stat.type === "inbound-rtp" ? number(stat.bytesReceived) : undefined;
+    if (sent !== undefined) found.sent ??= { bytes: sent, at };
+    if (received !== undefined) found.received ??= { bytes: received, at };
+  });
+  return found;
+}
+export const kbps = (first: Bytes | undefined, latest: Bytes | undefined) =>
+  first && latest && latest.at > first.at ? round((latest.bytes - first.bytes) * 8 / (latest.at - first.at)) : undefined;
+
+/**
+ * Pooled per context, not made per call: Chromium keeps an AnalyserNode that a source ever fed for as long as its context lives
+ * (about 300 KB each, disconnected or not), and the console keeps one context for the whole run. Only the sources are per call.
+ */
+const analyserPools = new WeakMap<BaseAudioContext, AnalyserNode[]>();
+export function takeAnalyser(audio: BaseAudioContext): AnalyserNode {
+  const pool = analyserPools.get(audio);
+  const analyser = pool?.pop() ?? audio.createAnalyser();
+  analyser.fftSize = 512;
+  return analyser;
+}
+export function giveBack(audio: BaseAudioContext, analyser: AnalyserNode) {
+  let pool = analyserPools.get(audio);
+  if (!pool) analyserPools.set(audio, pool = []);
+  pool.push(analyser);
+}
+
+const TAP_EVERY_MS = 250;
+/** 2048 points at 48 kHz: bins about 23 Hz wide, a 43 ms frame, the length of a syllable's vowel. */
+const TAP_FFT = 2048;
+
+/** One direction's voice: an analyser on its track, never connected to an output, fed into `spectrum.ts`. */
+function voiceTap() {
+  type Tap = { track: MediaStreamTrack; audio: AudioContext; source: MediaStreamAudioSourceNode; analyser: AnalyserNode;
+    time: Float32Array<ArrayBuffer>; freq: Float32Array<ArrayBuffer> };
+  let tap: Tap | undefined;
+  const spectrum = createSpectrum();
+  const drop = () => {
+    if (!tap) return;
+    try { tap.source.disconnect(); } catch { }
+    giveBack(tap.audio, tap.analyser);
+    tap = undefined;
+  };
+  return {
+    spectrum,
+    read(track: MediaStreamTrack | null | undefined, context: BaseAudioContext | null | undefined) {
+      const audio = context && "createMediaStreamSource" in context ? context as AudioContext : null;
+      if (!track || track.readyState === "ended" || !audio || audio.state !== "running") return;
+      if (!tap || tap.track !== track || tap.audio !== audio) {
+        drop();
+        const source = audio.createMediaStreamSource(new MediaStream([track])), analyser = takeAnalyser(audio);
+        analyser.fftSize = TAP_FFT;
+        analyser.smoothingTimeConstant = 0;
+        source.connect(analyser);
+        tap = { track, audio, source, analyser, time: new Float32Array(TAP_FFT), freq: new Float32Array(TAP_FFT / 2) };
+      }
+      tap.analyser.getFloatTimeDomainData(tap.time);
+      tap.analyser.getFloatFrequencyData(tap.freq);
+      spectrum.add(tap.freq, audio.sampleRate / TAP_FFT, dbfsFromSamples(tap.time));
+    },
+    close: drop,
+  };
+}
+
 const EVERY_MS = 5000;
 
 /**
- * Reads a call's stats from its open until `stop`; `report` is the summary so far with the devices and the browser, or
- * null before the first read came back. `mic` is the track the call really sends from, `context` the softphone's
- * AudioContext (its latencies are the sound device's), both read on each sample since either may change mid-call.
+ * `report` is null before the first read came back. `mic` is the track the call really sends from and `context` the softphone's
+ * AudioContext, both read on each sample since either may change mid-call. `voice.remote` is the caller's track as it arrives.
  */
 export function watchQuality(peer: () => { getStats(): Promise<StatsLike> } | null | undefined,
-  mic: () => Pick<MediaStreamTrack, "label" | "getSettings"> | null | undefined, context?: () => BaseAudioContext | null | undefined,
-  speaker?: () => string | null) {
-  let summary: AudioReport | null = null, micInfo: Mic | undefined;
-  let output: string | undefined, latency: { baseLatencyMs?: number; outputLatencyMs?: number } | undefined;
+  mic: () => MediaStreamTrack | null | undefined, context?: () => BaseAudioContext | null | undefined,
+  speaker?: () => string | null, voice?: { remote?: () => MediaStreamTrack | null | undefined; chosenMic?: () => string | null }) {
+  let summary: AudioReport | null = null, micInfo: Mic | undefined, micDevice: string | undefined;
+  let latency: { baseLatencyMs?: number; outputLatencyMs?: number } | undefined;
+  let first: ReturnType<typeof rtpBytes> = {}, latest: ReturnType<typeof rtpBytes> = {};
+  let devices: MediaDeviceInfo[] = [];
+  const sentTap = voiceTap(), receivedTap = voiceTap();
+  const started = Date.now();
+  const events: DeviceEvent[] = [];
+  const note = (what: DeviceEvent["what"], label?: string) => {
+    if (events.length < MAX_EVENTS) events.push({ atSec: Math.round((Date.now() - started) / 1000), what, ...(label ? { label: label.slice(0, 200) } : {}) });
+  };
   const sample = () => {
     try {
-      micInfo = describeMic(mic()) ?? micInfo;
+      const track = mic();
+      micInfo = describeMic(track) ?? micInfo;
+      const id = track?.getSettings().deviceId;
+      if (typeof id === "string" && id) micDevice = id;
       const ctx = context?.() as (BaseAudioContext & { baseLatency?: number; outputLatency?: number }) | null | undefined;
       if (ctx) latency = defined({ baseLatencyMs: ms(number(ctx.baseLatency)), outputLatencyMs: ms(number(ctx.outputLatency)) }) ?? latency;
-      peer()?.getStats().then(stats => { summary = summarise(summary, stats); }).catch(() => {});
-    } catch { /* best-effort: a read that fails is a sample missed */ }
+      peer()?.getStats().then(stats => {
+        summary = summarise(summary, stats);
+        const bytes = rtpBytes(stats);
+        first = { sent: first.sent ?? bytes.sent, received: first.received ?? bytes.received };
+        latest = { sent: bytes.sent ?? latest.sent, received: bytes.received ?? latest.received };
+      }).catch(() => {});
+    } catch { }
   };
-  try {
-    // The sound output the call plays to: the one she picked, else the system's default (on Windows,
-    // "Default - …").
-    navigator.mediaDevices.enumerateDevices().then(list => {
-      const outputs = list.filter(d => d.kind === "audiooutput");
-      const id = speaker?.() ?? "default";
-      output = text((outputs.find(d => d.deviceId === id) ?? outputs.find(d => d.deviceId === "default") ?? outputs[0])?.label);
-    }).catch(() => {});
-  } catch { /* no device list here */ }
+  let followed: MediaStreamTrack | null = null, lastLabel: string | undefined;
+  const onEnded = () => note("mic-ended"), onMute = () => note("mic-muted"), onUnmute = () => note("mic-unmuted");
+  const unfollow = () => {
+    followed?.removeEventListener?.("ended", onEnded);
+    followed?.removeEventListener?.("mute", onMute);
+    followed?.removeEventListener?.("unmute", onUnmute);
+    followed = null;
+  };
+  const follow = (track: MediaStreamTrack | null | undefined) => {
+    if (!track || track === followed) return;
+    unfollow();
+    followed = track;
+    track.addEventListener?.("ended", onEnded);
+    track.addEventListener?.("mute", onMute);
+    track.addEventListener?.("unmute", onUnmute);
+    const label = text(track.label);
+    if (label && lastLabel && label !== lastLabel) note("mic-switched", label);
+    lastLabel = label ?? lastLabel;
+  };
+  const listen = () => {
+    try {
+      const track = mic();
+      follow(track);
+      const ctx = context?.();
+      sentTap.read(track, ctx);
+      receivedTap.read(voice?.remote?.(), ctx);
+    } catch { }
+  };
+  const readDevices = () => {
+    try { navigator.mediaDevices.enumerateDevices().then(list => { devices = list; }).catch(() => {}); } catch { }
+  };
+  const onDevices = () => { note("devices-changed"); readDevices(); };
+  readDevices();
+  try { navigator.mediaDevices.addEventListener("devicechange", onDevices); } catch { }
   sample();
-  const timer = setInterval(sample, EVERY_MS);
+  listen();
+  const timer = setInterval(sample, EVERY_MS), taps = voice ? setInterval(listen, TAP_EVERY_MS) : undefined;
   return {
-    stop: () => clearInterval(timer),
+    stop: () => {
+      clearInterval(timer);
+      clearInterval(taps);
+      unfollow();
+      sentTap.close();
+      receivedTap.close();
+      try { navigator.mediaDevices.removeEventListener("devicechange", onDevices); } catch { }
+    },
     report(): AudioReport | null {
       if (!summary) return null;
       try {
         const nav = navigator as Navigator & { connection?: { effectiveType?: unknown; type?: unknown } };
+        const outputs = devices.filter(d => d.kind === "audiooutput");
+        const id = speaker?.() ?? "default";
+        const out = outputs.find(d => d.deviceId === id) ?? outputs.find(d => d.deviceId === "default") ?? outputs[0];
+        const output = text(out?.label);
+        const input = devices.find(d => d.kind === "audioinput" && d.deviceId === micDevice);
+        const micReport = micInfo || voice?.chosenMic ? defined({ ...micInfo,
+          bluetooth: micInfo?.label ? BLUETOOTH.test(micInfo.label) : undefined,
+          chosen: voice?.chosenMic ? !!voice.chosenMic() : undefined }) : undefined;
+        const voiced = (prev: AudioReport["sent"] | AudioReport["received"], shape: object, rate: number | undefined) =>
+          defined({ ...prev, ...shape, bitrateKbps: rate });
         return { ...summary,
-          devices: defined({ mic: micInfo, output: output ? { label: output } : undefined, audioContext: latency }),
+          sent: voiced(summary.sent, sentTap.spectrum.result(), kbps(first.sent, latest.sent)),
+          received: voiced(summary.received, receivedTap.spectrum.result(), kbps(first.received, latest.received)),
+          devices: defined({ mic: micReport, output: output ? { label: output, bluetooth: BLUETOOTH.test(output) } : undefined, audioContext: latency,
+            sameDevice: input?.groupId && out?.groupId ? input.groupId === out.groupId : undefined }),
           browser: defined({ userAgent: text(nav.userAgent),
-            connection: nav.connection ? defined({ effectiveType: text(nav.connection.effectiveType), type: text(nav.connection.type) }) : undefined }) };
+            connection: nav.connection ? defined({ effectiveType: text(nav.connection.effectiveType), type: text(nav.connection.type) }) : undefined }),
+          ...(events.length ? { events: [...events] } : {}) };
       } catch { return summary; }
     },
   };
@@ -162,7 +289,6 @@ export function fileAudioReport(interactionId: string, report: AudioReport | nul
   if (report) post({ interactionId, report });
 }
 
-/** The same for the console's "Test my headset" echo, which has no call behind it. */
 export function fileEchoReport(report: AudioReport | null): void {
   if (report) post({ test: "echo", report });
 }
@@ -171,5 +297,5 @@ function post(body: unknown): void {
   try {
     fetch("/api/agent/audio-report", { method: "POST", credentials: "same-origin", keepalive: true,
       headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => {});
-  } catch { /* best-effort */ }
+  } catch { }
 }

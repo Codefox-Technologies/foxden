@@ -11,7 +11,6 @@ import {
   DialogTitle,
 } from "@/packages/brand/react/Dialog";
 
-/** What a poll answers: where the handoff stands, and the ink once the phone sent it. */
 export interface HandoffPoll {
   state: "pending" | "captured" | "consumed" | "discarded";
   pngBase64?: string;
@@ -24,14 +23,8 @@ interface Minted {
 }
 
 /**
- * The desktop half of "sign on your phone": show the code, wait, then put the
- * proposed ink in front of the human who is actually authenticated here.
- *
- * The waiting is a poll, not a socket. A socket would be a second transport to
- * operate and secure for a screen that is open for at most ten minutes, and the
- * product's whole claim is that a database and a data directory are its
- * dependency list. Three seconds is well inside the time it takes to walk to a
- * phone and draw.
+ * A poll, not a socket: a socket would be a second transport to operate and secure for a screen open at most
+ * ten minutes.
  */
 export default function PhoneHandoff({
   qrSvg,
@@ -48,11 +41,7 @@ export default function PhoneHandoff({
 }) {
   const [{ state, pngBase64 }, setState] = useState<HandoffPoll>({ state: "pending" });
   const [busy, setBusy] = useState(false);
-  // A dialog in its own right — not a fragment tucked inside whatever
-  // happened to be open when "Sign on my phone instead" was clicked. It
-  // used to render with neither a backdrop nor fixed positioning, so it
-  // fell into normal document flow underneath the still-mounted adoption
-  // modal's backdrop: invisible, unreachable, "does not work".
+  // A dialog of its own, or it renders under the still-mounted adoption modal's backdrop.
 
   useEffect(() => {
     if (state !== "pending") return;
@@ -63,7 +52,7 @@ export default function PhoneHandoff({
           if (live) setState(s);
         })
         .catch(() => {
-          /* a dropped poll is not an error worth showing; the next one retries */
+          /* A dropped poll is not shown: the next one retries. */
         });
     }, 3000);
     return () => {
@@ -83,8 +72,10 @@ export default function PhoneHandoff({
         {state === "captured" ? (
           <>
             <DialogTitle>A signature arrived from your phone</DialogTitle>
-            {/* The human gate. Everything before this point is a proposal from a
-                device that authenticated nothing, and the wording says so. */}
+            {/*
+             * Everything before this point is a proposal from a device that authenticated nothing, and the wording says
+             * so.
+             */}
             <DialogDescription>
               Check it before you accept. Anything drawn on a phone that scanned your code arrives
               here, so accept it only if it is yours.

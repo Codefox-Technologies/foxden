@@ -2,16 +2,8 @@
 import { useCallback, useEffect, useState } from "react";
 
 /**
- * The meeting's stored transcript corrections (ARC-162), as the transcript
- * pane consumes them: one fetch per mount of the GET route
- * (`/api/meetings/[id]/corrections`, the same visibility rule as the
- * transcript read), only the `applied` rows kept, and an `undo` that calls
- * the POST route and adopts the applied list it answers with, so the
- * composed view re-renders to the original text.
- *
- * With the feature off the route answers an empty list rather than an error,
- * so the hook yields nothing and the pane renders exactly as it did before
- * this layer existed. A failed fetch is the same: the text as heard.
+ * The route applies the same visibility rule as the transcript. Off, or a failed fetch, gives an empty list:
+ * the text as heard.
  */
 
 export interface ViewCorrection {
@@ -70,8 +62,7 @@ export function useMeetingCorrections(
     };
   }, [meetingId]);
 
-  // The route answers with the full applied list, which this adopts: one
-  // undo is one state write, and the composed view rebuilds from it.
+  // The route answers with the full applied list, which this adopts.
   const undo = useCallback(
     async (correctionId: string): Promise<boolean> => {
       const res = await fetch(`/api/meetings/${encodeURIComponent(meetingId)}/corrections`, {

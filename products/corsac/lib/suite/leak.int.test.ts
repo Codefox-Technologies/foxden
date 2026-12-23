@@ -4,17 +4,10 @@ import { signBody } from "@codefox/shared/contracts/hmac.ts";
 import { fileFetchPayload } from "@codefox/shared/contracts/files.ts";
 
 /**
- * The leak test: what leaves Corsac about a document never tells
- * a person more than Corsac itself would show them.
- *
- * Fennec shows every record to every member, so a document only its owner, or
- * only managers, may open here must not reach it by any of the three ways out:
- * the suite rail's `document.completed` (title, signers, the link to the
- * signed copy), the file door (the signed PDF itself) and the webhook the
- * box's link registers for Fennec's agent (who opened, who signed, what was
- * sent). A document shared with everyone still goes, and so does the paper
- * Fennec's own agent drew for a deal. A webhook anyone registers hears what
- * that person may open and nothing else.
+ * What leaves Corsac about a document never tells a person more than Corsac itself would show them. Fennec
+ * shows every record to every member, so a private or managers-only document must not reach it through
+ * `document.completed`, the file door or a webhook. A webhook hears what the person who registered it may open
+ * and nothing else.
  */
 
 const FILE_SECRET = vi.hoisted(() => {
@@ -65,7 +58,6 @@ async function person(role: "admin" | "member", kind: "person" | "agent" = "pers
   return row!;
 }
 
-/** A completed document with its signed copy and one signer, as the seal leaves it. */
 async function completed(over: Partial<typeof documents.$inferInsert>) {
   const id = newId("doc");
   const artifactId = newId("art");
@@ -78,7 +70,6 @@ async function completed(over: Partial<typeof documents.$inferInsert>) {
   return { id, title: TITLE, testMode: false, ownerId: (over.ownerId ?? owner.id) as string | null, visibility: (over.visibility ?? "admins") as string, artifact: { artifactId, sha256: "a".repeat(64), bytes: PDF.length } };
 }
 
-/** The suite rail, as the seal and then the worker run it. What Fennec is sent. */
 async function toldToFennec(doc: Awaited<ReturnType<typeof completed>>): Promise<Array<Record<string, unknown>>> {
   sent.length = 0;
   await enqueueSuiteNotification(db, doc.id, doc.artifact);
@@ -88,7 +79,7 @@ async function toldToFennec(doc: Awaited<ReturnType<typeof completed>>): Promise
   return [...sent];
 }
 
-/** Fennec asking for the signed copy, signed exactly as `fetchFile` signs it. */
+/** Signed exactly as `fetchFile` signs it. */
 async function fennecFetches(artifactId: string): Promise<Response> {
   const path = `/api/files/${encodeURIComponent(artifactId)}`;
   const ts = Math.floor(Date.now() / 1000).toString();
@@ -103,7 +94,6 @@ async function fennecFetches(artifactId: string): Promise<Response> {
   return GET(request, { params: Promise.resolve({ objectId: artifactId }) });
 }
 
-/** Whose webhooks are queued a delivery for this document's event. */
 async function heardBy(doc: { id: string; title: string; testMode: boolean; ownerId: string | null; visibility: string }, event = "recipient.viewed"): Promise<string[]> {
   await db.transaction((tx) => emitWebhookEvent(tx, event, doc, { recipientId: "rcp_x", name: "Ada Client", email: "ada@harbour.test" }));
   const jobs = await db.select({ payload: jobOutbox.payload }).from(jobOutbox).where(like(jobOutbox.idempotencyKey, `wh:%:${event}:${doc.id}:%`));

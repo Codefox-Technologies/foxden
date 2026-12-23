@@ -60,10 +60,6 @@
 .lib-shared-file-name { font-weight: var(--fx-weight-label); overflow-wrap: anywhere; margin-right: auto; }
 .lib-page:has(> .lib-shared .lib-artifact-frame) { max-width: calc(1200px + 2 * var(--fx-page-px)); }
 
-/* Shared with me. */
-.lib-shared-list > li { gap: var(--fx-space-3); }
-.lib-shared-list-main { display: grid; gap: 2px; min-width: 0; margin-right: auto; }
-
 /* A share link's own screens: the steps, and the reading column. Phone width first (§11.9). */
 .lib-outside-card { text-align: left; display: grid; gap: var(--fx-space-3); }
 /* A link's step cards hang from one place rather than centring on their height, so its title stays still from the

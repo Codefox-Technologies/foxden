@@ -1,16 +1,7 @@
 /**
- * What a page is marked (0059; build phase release 2, item 2): internal or for clients (`audience`, or not marked),
- * and confidential. Its editors mark it in page info and over MCP (`classify_page`). A room refuses a page marked
- * internal or confidential, and stops showing one that is marked so after it was added (lib/rooms/items.ts,
- * lib/rooms/deliver.ts), so a review sheet or a source file never reaches a client's room by mistake.
- *
- * **An agent may only make a page more restricted**, never less: from for clients to not marked to internal, and to
- * confidential, never back (rule 1 of the build phase: the door out is a person's). A person's own Claude is the
- * person. The refusal names the people who can, the space's managers.
- *
- * Imports and Fennec still say what they know in `client_meta`; what they say about audience and confidentiality is
- * written to the page's own columns too (`classificationOf`), as 0059 did for every page that existed. An import run
- * again over a page only ever makes it more restricted (`moreRestricted`), so a person's marks are never loosened.
+ * A room refuses a page marked internal or confidential, and stops showing one marked so after it was
+ * added. An agent may only make a page more restricted, never less. An import run again only ever
+ * restricts (`moreRestricted`), so a person's marks are never loosened.
  */
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { DbOrTx } from "@/lib/db/client";
@@ -25,7 +16,6 @@ export interface Classification {
   confidential: boolean;
 }
 
-export const AUDIENCES = ["internal", "client"] as const satisfies readonly PageAudience[];
 export const isAudience = (v: unknown): v is PageAudience => v === "internal" || v === "client";
 
 /** What an import's `client_meta` says of audience and confidentiality, as the page's own columns hold it. */
@@ -59,7 +49,7 @@ export const moreRestricted = (a: Classification, b: Classification): Classifica
 });
 
 /** Whether `next` is at least as restricted as `now` on both counts. */
-export const noLessRestricted = (now: Classification, next: Classification): boolean =>
+const noLessRestricted = (now: Classification, next: Classification): boolean =>
   rank(next.audience) >= rank(now.audience) && (next.confidential || !now.confidential);
 
 const listed = (names: string[]) => (names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`);
@@ -74,18 +64,13 @@ export class LessRestrictedIsAPersonsError extends Error {
   }
 }
 
-/** The words a person reads for a classification (page info, the room's refusal). */
 export function classificationWords(c: Classification): string | null {
   const who = c.audience === "internal" ? "Internal" : c.audience === "client" ? "For clients" : null;
   if (c.confidential) return who ? `${who}, confidential` : "Confidential";
   return who;
 }
 
-/**
- * Marks a page, as one of its editors (`edit` in its space; a page in the trash is restored first). Only what
- * `change` names changes. An agent is refused anything less restricted than the page is now. Audited
- * (`page.classified`, with how: on screen or over MCP) when it changes anything; answers the page's marks now.
- */
+/** An agent is refused anything less restricted than the page is now. */
 export async function classifyPage(
   db: DbOrTx,
   actor: { viewer: Viewer; kind: ActorKind },

@@ -8,8 +8,6 @@ export interface OverlaysMessages {
   confirm: string;
   cancel: string;
   working: string;
-  /** A context menu's accessible name when the caller names none. */
-  actions: string;
   /** A hover card's accessible name when the caller names none. */
   recordPreview: string;
   /** The toast stack's landmark name and each toast's close button. */
@@ -17,13 +15,11 @@ export interface OverlaysMessages {
   dismissNotification: string;
 }
 
-/** The English words, exactly as the library wrote them before they moved here. */
 export const OVERLAYS_MESSAGES: OverlaysMessages = {
   close: 'Close',
   confirm: 'Confirm',
   cancel: 'Cancel',
   working: 'Working…',
-  actions: 'Actions',
   recordPreview: 'Record preview',
   notifications: 'Notifications',
   dismissNotification: 'Dismiss notification',

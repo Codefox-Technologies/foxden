@@ -4,12 +4,8 @@ import { env } from "@/lib/config/env";
 /** Signs `preview:<formId>:<versionId>` — a draft version is only previewable by whoever holds this. */
 const previewTokens = createCapabilityTokens({ secret: () => env().APP_SECRET, namespace: "preview" });
 
-// ponytail: legacy pair. Nothing mints it any more; the drafts route still honours links
-// minted before the builder's Preview moved to `mintDraftPreviewToken` (they force test mode).
-export function mintPreviewToken(formId: string, versionId: string): string {
-  return previewTokens.mint([formId, versionId]);
-}
-
+// Nothing mints these any more; the drafts route still honours links minted before the builder's Preview moved to
+// `mintDraftPreviewToken` (they force test mode).
 export function verifyPreviewToken(
   token: string,
   formId: string,

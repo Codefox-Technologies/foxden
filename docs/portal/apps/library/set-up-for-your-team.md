@@ -9,7 +9,7 @@ mode: both
 # Set up Vulpes for your team
 
 This page lets someone who can manage Vulpes bring their team in and shape Vulpes for the company: its kinds of
-space, its spaces and who is in them, templates, room types, the brand on PDFs and rooms, and search and Ask.
+space, its spaces and who is in them, templates, the brand on PDFs and rooms, and what AI does.
 
 Everything here is under **Settings**, in the **Workspace** part, which only people who can manage Vulpes see.
 
@@ -44,16 +44,14 @@ While Vulpes runs alone:
 ## Decide the kinds of space
 
 1. Open **Settings**, then **Space types**.
-2. Open a type to change it, or select **New space type**.
-3. On **Names and look**, type a name for **One space** and for **Several**, the way your company says it.
-4. On **Its spaces**, under **What a space stands for**, choose whether its spaces may hold **Rooms**, and whether
-   their managers may allow **Sharing outside**.
-5. On the same tab, under **Who can open a new one**, choose where a new space of this kind starts.
-6. On **AI**, under **What AI may do**, choose **Save at once**, **Suggest** or **Only read**. With **Suggest**, an
-   AI's change waits for a person to accept it.
+2. Open a type's row to change it, or select **New space type**.
+3. Type a name for **One space** and for **Several**, the way your company says it.
+4. Under **Who can open a new one**, choose where a new space of this kind starts.
+5. Under **What AI may do**, choose **Save at once**, **Suggest** or **Only read**. With **Suggest**, an AI's change
+   waits for a person to accept it.
+6. Choose whether each is **for one client or company**, whether its spaces may hold **Rooms**, and whether their
+   editors may share a page **outside**.
 7. Select **Save**, or **Add the type** for a new one.
-
-To set the order of the types in the sidebar, drag the rows on **Space types**.
 
 ## Make the first spaces and add people to them
 
@@ -63,13 +61,12 @@ To set the order of the types in the sidebar, drag the rows on **Space types**.
 4. Under **Who can open it**, choose **Everyone**, **Managers** or **Private**.
 5. Select **Create space**. You manage the space.
 6. Open the space's **More** menu, then **People and settings**.
-7. On **People**, under **Add someone**, type their email address.
+7. Under **People**, type their email address.
 8. Choose what they can do: **Can read**, **Can edit** or **Can manage**.
 9. Select **Add to space**.
 
-The other tabs set the rest of the space: **Who can open it** (with **Sharing outside** and **Comments and
-suggestions**), **Name and look**, **How it works** (AI edits, Ask and search, and the space's upload limit) and
-**Archive or delete**.
+The rest of the page sets who else can open the space, whether its pages may leave the company, what AI may do there, and
+its name and look. **Archive** and **Delete** are in the same **More** menu.
 
 ## Offer templates
 
@@ -78,53 +75,41 @@ suggestions**), **Name and look**, **How it works** (AI edits, Ask and search, a
 3. Select **Make a template for this space**, or **Make a template for the organisation** to offer it in every
    space.
 
-**Settings**, **Templates** lists your company's templates. **Add the starter templates** brings back the starters
-(Person, Company, Project, Meeting, Decision, Overview and Instructions for agents) if they were removed.
+A new install starts with templates for a person, a company, a project, a meeting, a decision, an overview and
+instructions for agents. If they were removed, an AI assistant connected as someone who can manage Vulpes adds them back
+(`library_add_starter_templates`).
 
-## Set room types and the brand
+## Set the company's name and brand
 
-- **Settings**, **Room types**: what a new room starts with. Vulpes offers **Deal room**, **Diligence room**,
-  **Investor or board room** and **Room**, and you can add your own.
-- **Settings**, **Brand**: the **Name on PDFs**, your colour, the **Paper** size and the logo. PDFs wear it and rooms
-  start from it. While Vulpes is connected to Admin, the company logo and colour set in Admin fill in until you set
-  your own here.
-- **Settings**, **Company**: the **Company name** emails, rooms and PDFs use. While connected, it is set once in Admin
-  and shown here without an edit button.
+**Settings**, **Company** holds the **Company name** emails, rooms and PDFs use, and what PDFs wear and rooms start
+from: the name on them, your colour, the paper size and the logo. While Vulpes is connected to Admin the name is set once
+in Admin, this page is called **Brand**, and the company logo and colour set in Admin fill in until you set your own here.
 
-## Check search by meaning and Ask
+A new room starts as one of four kinds: **Deal room**, **Diligence room**, **Investor or board room** or **Room**. An AI
+assistant connected as someone who can manage Vulpes can change what a kind starts with, or add one.
 
-These need Vulpes connected to Admin with AI set up there. See [AI in Foxden Admin](/run-your-company/ai).
+## Decide what AI does
 
-1. Open **Settings**, then **Search and Ask**. On a new install both are on; a server upgraded from an older Vulpes
-   starts with search by meaning off.
-2. Under **Search**, **Search by meaning as well as by words** finds a page that says the same thing in other words.
-   While it is on, the text of each page, and each search, is sent through Admin to the AI service it uses. Switching
-   it on asks you to confirm with **Switch on**. If the card shows **Not ready yet**, the database lacks the part
-   search by meaning needs (pgvector); whoever runs the server adds it.
-3. Under **Ask**, **People can ask questions** gives people answers written from the pages they can open.
-4. Turn either off here.
+Everything here needs Vulpes connected to Admin with AI set up there. See [AI in Foxden Admin](/run-your-company/ai).
+Open **Settings**, then **AI**. Each line is one switch, saved as you flip it, and says what it does and who can read the
+result.
 
-The managers of a space can keep it out of Ask and out of search by meaning, from its **How it works** tab.
+- **Finding things**: **Ask a question** gives people answers written from the pages they can open. **Search by meaning**
+  finds a page that says the same thing in other words; while it is on, the text of each page and each search is sent
+  through Admin to the AI service it uses, so switching it on asks you to confirm. If it cannot run because the database
+  lacks the part it needs (pgvector), whoever runs the server adds it.
+- **Work it does on its own**: call notes from Arctic, briefings, overview pages, follow-up drafts for rooms, and one
+  switch for each thing that happens in another app. On a new install every part is on; a server upgraded from an older
+  Vulpes starts with them off.
+- **Who can read what it writes**: whether calls shared with nobody arrive, whether a company with no space gets one,
+  whether overview pages show the deal's stage, and where calls with no company go.
 
-## Let the brain work
+The work is done by an agent identity, marked as AI, and undone from a page's history. While Vulpes is connected to
+Admin, add an agent in Admin, give it access to Vulpes (see [Agent identities](/connect/agent-identities)) and choose it
+on the same page. Nothing runs until one is chosen; calls heard meanwhile are kept and filed once there is one. While
+Vulpes runs alone, it makes its own agent the first time it needs one.
 
-The brain is the work Vulpes does on its own: **Call notes** from Arctic, **Follow-up drafts** for rooms,
-**Briefings**, the **Gardener** that suggests fixes to stale or duplicate pages, **Overview pages** and **Moments**.
-It acts as an agent identity, and every change it makes is marked as AI and can be undone.
-
-1. While Vulpes is connected to Admin, add an agent in Admin and give it access to Vulpes. See
-   [Agent identities](/connect/agent-identities). While Vulpes runs alone, it makes its own agent the first time the
-   brain needs one.
-2. Open **Settings**, then **Brain**.
-3. Under **Who it acts as**, choose the agent, then select **Save**.
-4. Under **What it does**, every part is on in a new install. Switch off any part you do not want; each says what it
-   does and who then reads what. A server upgraded from an older Vulpes starts with the parts off.
-
-While Vulpes is connected to Admin, none of it runs until an agent is chosen under **Who it acts as**; calls heard
-meanwhile are kept and filed once there is one.
-
-In a new install, **Call notes** take every call Fennec matches to a company, and make a space for a company that has
-none; **Overview pages** show the deal's stage; and every moment is on.
+The managers of a space can keep it out of Ask and search by meaning, under **AI** in **People and settings**.
 
 ## Troubleshooting
 
@@ -139,14 +124,12 @@ Nobody can make a space until there is a type. Make one under **Settings**, **Sp
 
 ### Ask is on, but nobody sees the Ask box
 
-AI is not ready: Vulpes is not connected to Admin, or no AI provider is set up in Admin. **Settings** says **Ask
-waits for AI** until it is, and on **Search and Ask** search by meaning says **Waiting for AI**. The switches are kept
-for when it is.
+AI is not ready: Vulpes is not connected to Admin, or no AI provider is set up in Admin. **Settings**, **AI** says
+so at the top until it is. The switches are kept for when it is.
 
-### "No agent is named, so the brain does nothing"
+### "Nothing below runs yet"
 
-Add an agent in Admin and give it access to Vulpes, then choose it under **Settings**, **Brain**, **Who it acts
-as**.
+Add an agent in Admin and give it access to Vulpes, then choose it under **Settings**, **AI**.
 
 ### "This is the only person who can manage this product."
 

@@ -1,14 +1,10 @@
 /**
- * Who may do what with a page's comments (design §6.8, §7.5). Decided from the page's
- * access (lib/write/access.ts: a missing, trashed or unreadable page is null, the same answer for all
- * three) and the space's collaboration setting (lib/spaces/collaboration.ts):
- *
- * - **read** a page's threads: anyone who reads the page;
- * - **comment** (start a thread, reply): the space's `comments_from`, everyone who reads it or its editors.
- *   A mirrored page can be commented on, because a comment writes no text. A person's own Claude comments
- *   as them; an agent identity under its own right;
- * - **resolve or reopen** a thread: whoever started it, or anyone with the edit right;
- * - **edit or delete** a comment: its author alone.
+ * Who may do what with a page's comments. A missing, trashed or unreadable page is null, one answer for
+ * all three.
+ * - Read: anyone who reads the page.
+ * - Comment: the space's `comments_from`. A mirrored page too, because a comment writes no text.
+ * - Resolve or reopen: whoever started the thread, or anyone with the edit right.
+ * - Edit or delete a comment: its author alone.
  */
 import { spaceRightIncludes } from "@codefox/shared/access";
 import type { DbOrTx } from "@/lib/db/client";
@@ -37,4 +33,4 @@ export async function commentAccess(
 export const cannotCommentWords = (access: Pick<PageAccess, "archived">) => (access.archived ? ARCHIVED_WORDS : EDITORS_ONLY_WORDS);
 
 /** What a person is told when the space keeps comments to its editors. */
-export const EDITORS_ONLY_WORDS = "Only the people who can edit this space can comment on its pages. A manager of the space can change that.";
+const EDITORS_ONLY_WORDS = "Only the people who can edit this space can comment on its pages. A manager of the space can change that.";

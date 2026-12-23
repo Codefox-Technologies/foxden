@@ -1,22 +1,16 @@
 /**
- * A mirror's webhook (§5.7): GitHub's push events at `/api/mirrors/<spaceId>/github`, each asking
- * for a run at once (the extractor leases it within seconds). What is checked, in order:
- *
- * 1. **The signature** (`X-Hub-Signature-256`): HMAC-SHA256 of the exact body under the mirror's own
- *    webhook secret, compared in constant time. Anything else is 401, and a space with no mirror is
- *    404 (its id is not guessable, and nothing is read from the body before the signature holds).
- * 2. **A replay:** GitHub's signature carries no time, so every delivery id taken is kept
- *    (`mirror_deliveries`) and the same id again is refused, 409. Ids are kept for
- *    `LIBRARY_MIRROR_DELIVERY_RETENTION_DAYS` (the extractor's hourly sweep, `pruneDeliveries`), and a
- *    push older than that by its own signed time (`repository.pushed_at`) is refused the same way, so
- *    pruning an id never lets its delivery in again.
- * 3. **The followed branch:** a ping is answered; any other event, or a push to another branch, is
- *    taken and ignored (202), so GitHub does not count a push to a feature branch as a failure.
- *
- * The body says only that something was pushed: a run fetches from the mirror's own repository and
- * never takes a commit, a file or a path from the delivery.
+ * GitHub's push events, checked in order:
+ * 1. The signature over the exact body, in constant time. Anything else is 401, and a space with no mirror
+ * is 404.
+ * 2. A replay: GitHub's signature carries no time, so every delivery id is kept for
+ * `LIBRARY_MIRROR_DELIVERY_RETENTION_DAYS` and refused again with 409. A push older than that by its own
+ * signed time is refused too, so pruning an id never lets its delivery in again.
+ * 3. Any other event, or a push to another branch, is ignored with 202, so GitHub does not count it as a
+ * failure.
+ * A run fetches from the mirror's own repository and never takes a commit, a file or a path from the
+ * delivery.
  */
-import { signBody, verifyHmacHex } from "@codefox/shared/contracts/hmac.ts";
+import { verifyHmacHex } from "@codefox/shared/contracts/hmac.ts";
 import { eq, sql } from "drizzle-orm";
 import { env } from "@/lib/config/env";
 import type { Db } from "@/lib/db/client";
@@ -35,11 +29,6 @@ export interface Delivery {
 export interface Answer {
   status: 200 | 202 | 400 | 401 | 404 | 409;
   message: string;
-}
-
-/** GitHub's form of a signature: `sha256=` and the hex HMAC of the body. */
-export function signDelivery(secret: string, body: string): string {
-  return signBody(body, secret);
 }
 
 function signed(secret: string, body: string, signature: string | null): boolean {

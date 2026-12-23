@@ -4,9 +4,8 @@ import { getPage } from "@/lib/pages/queries";
 import { searchPages } from "@/lib/search/query";
 
 /**
- * GET /api/pages/search?q=&from=<pageId>: what the editor's `[[` picker offers (§7.3), readable
- * pages by title or alias as `{ target, title }` (the editor's `PageOption`), `target` being what goes
- * between the brackets as written in page `from`: a page in another space carries its space's slug.
+ * `target` is what goes between the brackets as written in page `from`: a page in another space carries
+ * its space's slug.
  */
 export const runtime = "nodejs";
 

@@ -29,13 +29,6 @@ export function groupMessages<T extends GroupableMessage>(messages: readonly T[]
   }
   return groups;
 }
-export function splitUnread<T extends { id: string }>(messages: readonly T[], firstUnreadId?: string): { read: T[]; unread: T[] } {
-  const index = messages.findIndex(m => m.id === firstUnreadId);
-  return { read: messages.slice(0, index < 0 ? messages.length : index), unread: index < 0 ? [] : messages.slice(index) };
-}
-export function streamText(state: { text: string; done: boolean }, chunk: { delta?: string; text?: string; done?: boolean }): { text: string; done: boolean } {
-  return state.done ? state : { text: chunk.text ?? state.text + (chunk.delta ?? ''), done: chunk.done ?? false };
-}
 export interface Announcement { id: string; text: string; status?: MessageStatus }
 /** Call once with the initial history to seed seen, discarding its messages.
  * Pending messages are deliberately not seeded: their completion must be heard.
@@ -55,8 +48,8 @@ interface DraftStore { get(key: string): string | null; set(key: string, value: 
 export const readDraft = (store: DraftStore, key: string): string | null => store.get(key);
 export const writeDraft = (store: DraftStore, key: string, value: string): void => { if (value) store.set(key, value); else store.remove(key); };
 export const clearDraft = (store: DraftStore, key: string): void => store.remove(key);
-export function canSend(text: string, fileCount = 0, blocked = false, maxLength?: number): boolean {
-  return !blocked && (!!text.trim() || fileCount > 0) && (maxLength === undefined || text.length <= maxLength);
+export function canSend(text: string, fileCount = 0, blocked = false, maxLength?: number, measured?: { measure: (text: string) => number; max: number }): boolean {
+  return !blocked && (!!text.trim() || fileCount > 0) && (maxLength === undefined || text.length <= maxLength) && (measured === undefined || measured.measure(text) <= measured.max);
 }
 
 /** Compact conversation time with the full date and IANA zone kept in its tooltip. */

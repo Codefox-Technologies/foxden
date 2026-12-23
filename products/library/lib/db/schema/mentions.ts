@@ -2,9 +2,8 @@ import { integer, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-co
 import type { MentionOutcome } from "./comments";
 
 /**
- * Mentions in a page's own text (design §9, 0038_text_mentions): the ledger of who was told
- * about which version, one row per version and person it added a mention of. Mirrors 0038's columns
- * (lib/db/schema.int.test.ts holds the two together); its constraints live there only.
+ * Who was told about which version, one row per version and person it added a mention of. Mirrors 0038's
+ * columns; the constraints live in the SQL.
  */
 export const textMentions = pgTable(
   "text_mentions",

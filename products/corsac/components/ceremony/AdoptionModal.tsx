@@ -28,26 +28,19 @@ import styles from "./ceremony.module.css";
 import { SCRIPT_FONTS, type ScriptFontId } from "./fonts";
 
 /**
- * Type/Draw signature adoption (spec §5). Type renders the name live in
- * the three OFL script fonts and rasterizes the chosen one to PNG; Draw is a
- * pointer-events canvas — mouse, touch, and stylus all deliver pointer events
- * — with midpoint-quadratic smoothing.
- *
- * Neither the pad nor the rasterizer lives here: both are
- * `@codefox/shared/signature`, so a mark adopted in Pampas Forms is the same
- * artefact as one adopted in a Corsac ceremony.
+ * The pad and the rasterizer are `@codefox/shared/signature`, so a mark adopted in Pampas is the same artefact
+ * as one adopted here.
  */
 interface Props {
   name: string;
   kind: "signature" | "initials";
-  /** A mark of this kind the mailbox asked us to remember, offered only once the mailbox is proved. */
+  /** Offered only once the mailbox is proved. */
   saved?: boolean;
-  /** Whether "remember this" may be offered at all (a proved mailbox only: `mailboxProof`). */
+  /** Only for a proved mailbox (`mailboxProof`). */
   canRemember?: boolean;
   onUseSaved?(): Promise<void>;
-  /** Asks first; the dialog stays open either way. */
   onDeleteSaved?(): Promise<void>;
-  /** Offered only over TLS; see handoffAvailable(). */
+  /** Offered only over TLS (`handoffAvailable()`). */
   onUsePhone?(): void;
   onAdopt(
     pngDataUrl: string,
@@ -91,8 +84,8 @@ export default function AdoptionModal({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const padRef = useRef<SignaturePad | null>(null);
 
-  // The pad sizes its own backing store, so it is built once the canvas is
-  // actually in the layout — i.e. each time the Draw tab is opened.
+  // The pad sizes its own backing store, so build it once the canvas is in the layout: each time the Draw tab
+  // opens.
   useEffect(() => {
     if (tab !== "draw") return;
     const canvas = canvasRef.current;
@@ -158,15 +151,12 @@ export default function AdoptionModal({
         );
         await onAdopt(dataUrl, "type", typedName.trim(), remember);
       } else if (tab === "upload") {
-        // Already inked, trimmed, and size-checked when the file was picked —
-        // this is the same PNG the preview above is showing.
+        // Already inked, trimmed and size-checked when the file was picked.
         if (!uploadUrl) return;
         await onAdopt(uploadUrl, "upload", undefined, remember);
       } else {
-        // The pad exports ink-trimmed and edge-capped: the stored PNG is the
-        // signature, not the whole canvas — otherwise every aspect-fit
-        // consumer (the overlay, the certificate, the sealer) scales the empty
-        // margins and the ink renders as a speck.
+        // Ink-trimmed and edge-capped: otherwise every aspect-fit consumer (overlay, certificate, sealer) scales the
+        // empty margins and the ink renders as a speck.
         const dataUrl = padRef.current?.toPngDataUrl();
         if (!dataUrl) return;
         await onAdopt(dataUrl, "draw", undefined, remember);
@@ -262,8 +252,6 @@ export default function AdoptionModal({
                 error={uploadError ?? undefined}
                 onFiles={(files) => void takeFile(files[0])}
               />
-              {/* The processed ink on the panel, so what you see here is exactly
-                  the transparent PNG that gets stored. */}
               {uploadUrl && (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={uploadUrl} alt="Your uploaded signature" className={styles.uploadPreview} />
@@ -289,7 +277,6 @@ export default function AdoptionModal({
             </div>
           )}
 
-          {/* Offered only once the mailbox is proved, for a mark made any of the three ways. */}
           {canRemember && (tab !== "upload" || !!uploadUrl) && (
             <Checkbox
               checked={remember}

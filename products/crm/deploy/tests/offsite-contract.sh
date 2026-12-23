@@ -58,7 +58,8 @@ cat > "$STUB/docker" <<'STUBEOF'
 echo "docker $*" >> "$STUB_LOG"
 case "$*" in
   *" pg_dump "*) printf 'PGDMP-live-crm-db'; exit 0 ;;
-  *" exec -T -u root app tar -cf - "*|*" --entrypoint sh app -c tar -cf - "*)
+  # The backup reads the volume itself: on a box that runs the suite container there is no `app` to exec into.
+  "run --rm -v codefox-crm_proposals-data:/app/uploads:ro alpine tar -cf - "*|*" --entrypoint sh app -c tar -cf - "*)
     tar -cf - -C "$STUB_UPLOADS" .; exit 0 ;;
   *" pg_restore "*) cat > "$STUB_RESTORED_DUMP"; exit 0 ;;
   *" --entrypoint sh app -c set -e; d="*) cat > "$STUB_RESTORED_TAR"; exit 0 ;;
@@ -71,6 +72,7 @@ case "$*" in
   *"FROM deals"*)              echo 30; exit 0 ;;
   *"FROM contacts"*)           echo 200; exit 0 ;;
   *"has_table_privilege('fennec_app'"*) echo t; exit 0 ;;
+  "volume inspect "*) exit "${STUB_NO_VOLUME:-0}" ;;
   "run -d "*|"rm -f "*|"volume "*|"ps -a "*) exit 0 ;;
   "compose "*" stop "*|"compose "*" up -d"*) exit 0 ;;
 esac
@@ -130,7 +132,7 @@ run() { # <name> <script> [ENV=val ...] -- [args...]
   OUT="$CASE/out.log"
   env PATH="$STUB:$PATH" STUB_LOG="$LOG" STUB_REMOTE_ROOT="$CASE/remote" STUB_UPLOADS="$CASE/uploads" \
       STUB_RESTORED_DUMP="$CASE/restored.dump" STUB_RESTORED_TAR="$CASE/restored.tar" \
-      COMPOSE_DIR="$CASE/stack" PG_IMAGE=postgres:17-alpine BACKUP_PASSPHRASE="$PASS" BACKUP_RCLONE_REMOTE="$REMOTE" \
+      COMPOSE_DIR="$CASE/stack" PG_IMAGE=postgres:19-alpine BACKUP_PASSPHRASE="$PASS" BACKUP_RCLONE_REMOTE="$REMOTE" \
       BACKUP_PASSPHRASE_DEFAULT="$WORK/no-default.pass" \
       BACKUP_ALERT_CMD="echo \"\$BACKUP_ALERT_MSG\" >> '$CASE/alerts'" \
       BACKUP_HEARTBEAT_CMD="echo beat >> '$CASE/beats'" \
@@ -199,6 +201,13 @@ assert_eq "no remote: no heartbeat" "$(cat "$CASE/beats")" ""
 assert_absent "no remote: rclone never called" "$(cat "$LOG")" "rclone"
 [ ! -e "$CASE/stack/backups/.offsite-copy" ] && ok "no remote: no copy is recorded" || bad "no remote: a copy was recorded"
 
+# `docker run -v` would make the missing volume and archive nothing.
+run no_volume "$BACKUP" STUB_NO_VOLUME=1 --
+[ "$RC" -ne 0 ] && ok "no volume: exit non-zero" || bad "no volume: exit 0"
+assert_contains "no volume: names it" "$(cat "$OUT")" "no volume named codefox-crm_proposals-data"
+assert_absent "no volume: never mounted" "$(cat "$LOG")" "docker run"
+assert_eq "no volume: the database half still left the box" "$(remote_files | grep -c '\.dump\.gpg$')" 1
+
 # The alert command comes from .env (the environment's is blank), written the
 # way the header used to show it. The old loader kept the trailing comment and
 # a dangling quote, and notify() swallowed the sh syntax error.
@@ -214,7 +223,7 @@ DOTENV=$HEADER_REMOTE SEED=two_nights run v_ok "$VERIFY" BACKUP_RCLONE_REMOTE= -
 assert_eq "drill: exit 0" "$RC" 0
 assert_eq "drill: restored the NEWEST remote dump, decrypted" "$(cat "$CASE/restored.dump" 2>/dev/null)" "PGDMP-newest"
 assert_contains "drill: the OK record names artifact, origin and counts" "$(cat "$OUT")" \
-  "restore-verify: OK: $NEWEST (off-site $REMOTE) — 44 tables, 90 migrations applied, 5 users, 120 leads, 30 deals, 200 contacts, 2 uploaded files"
+  "restore-verify: OK: $NEWEST (off-site $REMOTE): 44 tables, 90 migrations applied, 5 users, 120 leads, 30 deals, 200 contacts, 2 uploaded files"
 assert_contains "drill: pulled the sibling from the remote too" "$(cat "$OUT")" "pulled off-site $SIBLING"
 assert_absent "drill: never touches the live stack (no docker compose)" "$(cat "$LOG")" "docker compose"
 assert_contains "drill: throwaway container torn down with its volume" "$(cat "$LOG")" "docker rm -f -v cfcrm-verify-"

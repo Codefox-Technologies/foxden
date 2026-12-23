@@ -1,15 +1,6 @@
 /**
- * Who may suggest, who reviews, and who is asked to (design §6.7). Decided from the
- * shared space rights (lib/write/access.ts `pageAccess`) and the space's collaboration settings (0030,
- * lib/spaces/collaboration.ts), never from anything a caller says.
- *
- * - **Suggesting** is for those the space's `suggestions_from` names: everyone who reads it (the founder's
- *   default) or its editors. A person's own Claude suggests as them; an agent identity under its own right.
- *   A mirrored page takes none (it is edited in git), nor a file or an artifact (a proposal is a doc's text).
- * - **Reviewing** is the page's editors': a person with the edit right in its space. An AI never approves
- *   (phase 3: review stays a person's act).
- * - **Who is asked** (`review_asks`): the page's editors who watch it, else the space's managers, so no
- *   suggestion goes unseen (`watchers`, the default); every editor; or the managers. Never the proposer.
+ * Decided from the space rights and the space's settings, never from anything a caller says. Only a person
+ * with the edit right reviews: an AI never approves. The proposer is never asked to review.
  */
 import { SPACE_RIGHTS, spaceRightIncludes, type SpaceRight } from "@codefox/shared/access";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
@@ -40,12 +31,8 @@ async function watchingEditors(dbx: DbOrTx, page: { organisationId: string; page
   return (await peopleWith(dbx, page.organisationId, page.spaceId, "edit")).filter((id) => watching.has(id));
 }
 
-/**
- * The active people holding at least `right` in the space by membership: the people it names, who are the ones asked.
- * A manager of the organisation manages it without a row (`spaceRightFor`) and is not asked here.
- * The rights are the shared vocabulary's, never spelled here.
- */
-export async function peopleWith(dbx: DbOrTx, organisationId: string, spaceId: string, right: SpaceRight): Promise<string[]> {
+/** A manager of the organisation manages the space without a row and is not asked here. */
+async function peopleWith(dbx: DbOrTx, organisationId: string, spaceId: string, right: SpaceRight): Promise<string[]> {
   const rights = SPACE_RIGHTS.filter((r) => spaceRightIncludes(r, right));
   const rows = await dbx
     .select({ id: users.id })
@@ -77,11 +64,7 @@ export async function reviewersOf(dbx: DbOrTx, page: { organisationId: string; p
   return ids.filter((id) => id !== page.proposerId);
 }
 
-/**
- * Who a proposed page is put to, by the space's `review_asks`, never its proposer (lib/notifications/fanout/page-proposal.ts
- * tells them; lib/waiting/summary.ts summarises for them): `watchers` is the editors who watch the page it would go under
- * (or the space, for the top), else the space's managers.
- */
+/** Never its proposer. */
 export async function pageProposalReviewersOf(db: DbOrTx, p: { organisationId: string; spaceId: string; parentId: string | null; proposerId: string }): Promise<string[]> {
   const asks = ((await spaceCollaboration(db, p.spaceId)) ?? COLLABORATION_DEFAULTS).reviewAsks;
   let ids: string[];

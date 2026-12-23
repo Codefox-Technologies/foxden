@@ -6,11 +6,6 @@ import { inCountry } from "@/lib/outbound/rule-words";
 
 export const dynamic = "force-dynamic";
 
-/**
- * Plan 05 A1: the "never send to AI" numbers (until M0.5's erasure/objection list exists). Admin only.
- *   GET → { numbers, homeCountry } (0100: the country a number typed without its country code is read in)
- *   POST { e164, reason? } → 201 { number } | 409 { code: "already_listed" } | 400 (not a number)
- */
 export async function GET(req: Request) {
   const user = await requireRole(req, "admin");
   if (user instanceof Response) return user;

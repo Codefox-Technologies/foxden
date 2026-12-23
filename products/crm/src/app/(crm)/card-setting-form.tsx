@@ -14,25 +14,19 @@ export interface CardSettingField {
   value: number | string | null;
   hint?: string;
   max: number;
-  /** A list typed as text, comma-separated (task_reminder_minutes), rather than one number. */
+  /** A list typed as text, comma-separated. */
   list?: true;
-  /** Words typed as text, up to `max` characters (a quote number's prefix, outbound_agent_post_formats), rather than a number. */
   text?: true;
-  /** One of these, picked (prediction_model), rather than a number. */
   options?: Array<{ value: string; label: string }>;
-  /** The number's step, where it is not a whole number (prediction_temperature, 0.01). */
+  /** The number's step, where it is not a whole number. */
   step?: number;
-  /** May be saved blank, which clears it (expected_commission_pct). */
+  /** May be saved blank, which clears it. */
   optional?: boolean;
-  /** A heading over this field and the ones after it that share it, laid two to a row (deal_attention, Corwin). */
   section?: string;
-  /** Folded under a closed disclosure with this summary, with the fields after it that share it: the maths most never change. */
   more?: string;
-  /** What a fresh install has, said under the box. */
   byDefault?: number | string;
 }
 
-/** A list of boxes to tick, posted as `choice` (a setting that is a list, as reply_task_sources). */
 export interface CardSettingChoices {
   options: Array<{ value: string; label: string }>;
   checked: string[];
@@ -41,7 +35,6 @@ export interface CardSettingChoices {
 
 const checkCls = "mt-0.5 size-4 shrink-0 accent-[var(--fx-accent-fill)]";
 
-/** One card's own number(s) or list, saved through the same rules as set_setting. */
 export function CardSettingForm({ setting, fields = [], choices }: { setting: CardSettingKey; fields?: CardSettingField[]; choices?: CardSettingChoices }) {
   const [state, action, pending] = useActionState<ActionState, FormData>(saveCardSettingAction, {});
   const formRef = useRef<HTMLFormElement>(null);
@@ -80,7 +73,6 @@ export function CardSettingForm({ setting, fields = [], choices }: { setting: Ca
   );
 }
 
-/** Consecutive fields sharing a section and a disclosure, each heading said once. */
 function blocks(fields: CardSettingField[]) {
   const out: Array<{ key: string; heading?: string; section?: string; more?: string; fields: CardSettingField[] }> = [];
   for (const field of fields) {

@@ -9,81 +9,50 @@ import type {
 import type { ProtoSpeakerAttribution } from "./protoSpeaker.js";
 
 /**
- * Active-speaker tracking. The meeting UI already shows who is speaking (the
- * tile highlights) and the person's name is on that tile — so the most reliable
- * signal for transcript attribution is the UI itself, read frequently.
- *
- * Why a background poller instead of a single read per chunk: the transcription
- * loop finishes a 15s audio chunk and asks "who spoke?" once, at that instant —
- * so whoever happened to be highlighted then got tagged with the whole 15s, even
- * though a window that long usually has several speakers. This samples the active
- * speaker every ~1s and keeps a short timeline, so a finished chunk is attributed
- * to whoever actually dominated ITS wall-clock window (see `dominantBetween`).
- *
- * Never throws: a poll that fails (page mid-navigation, evaluate rejected) just
- * records a null sample and the loop keeps ticking — a scrape miss must degrade
- * to the "Speaker" fallback, never tear down transcription.
+ * Polls the active speaker about once a second, so a finished chunk goes to whoever dominated its window
+ * rather than whoever was lit when it ended. Never throws: a failed poll is a null sample.
  */
 
-export interface SpeakerSample {
-  /** Wall-clock ms (Date.now()) when the sample was taken. */
+interface SpeakerSample {
   t: number;
   /** Name read off the speaking tile, or null when none could be read. */
   speaker: string | null;
 }
 
 export interface SpeakerTracker {
-  /**
-   * Best attribution over the window. A confidently bound CSRC supplies both
-   * id and label; an unbound measured id can accompany the historical DOM
-   * label so later segments retroactively name the same participant.
-   */
+  /** An unbound id can come with the DOM's label, so later segments rename the same person. */
   attributionBetween: (
     startMs: number,
     endMs: number
   ) => SpeakerAttribution | null;
-  /**
-   * Most-covered speaker over the wall-clock window [startMs, endMs). The
-   * transcription loop maps a chunk index to its window and calls this once the
-   * chunk is finished, by which point the window is fully sampled. Kept as a
-   * name-only compatibility view for callers that have not adopted speakerId.
-   */
+  /** [startMs, endMs). For callers that do not use speakerId. */
   dominantBetween: (startMs: number, endMs: number) => string | null;
-  /** Count-only lane health. Safe to log: it never contains ids or names. */
+  /** Counts only, never ids or names, so safe to log. */
   diagnostics: (now?: number) => SpeakerTrackerDiagnostics;
-  /** Stop polling. Idempotent. */
   stop: () => void;
 }
 
-export interface DomSpeakerAttribution {
+interface DomSpeakerAttribution {
   speaker: string;
-  /** Present when CSRC resolved identity before its display-name binding. */
+  /** Present when the CSRC resolved an identity before its name. */
   speakerId?: string;
   lane: "dom";
 }
 
-export type SpeakerAttribution =
+type SpeakerAttribution =
   | ProtoSpeakerAttribution
   | CsrcAttribution
   | DomSpeakerAttribution;
 
-/**
- * Deterministic Meet-protobuf identity lane (Phase 4). Consulted before the
- * inferential csrc lane: an announced-stream lookup can't be out-argued by a
- * classifier. Advisory like every lane — null or a throw falls through.
- */
-export interface ProtoSpeakerSource {
+/** Asked before the csrc lane, which only infers. Null or a throw falls through. */
+interface ProtoSpeakerSource {
   attributionBetween(
     startMs: number,
     endMs: number
   ): ProtoSpeakerAttribution | null;
 }
 
-/**
- * Structural seam kept deliberately smaller than the concrete model. Tests and
- * non-Meet platforms do not need to construct the CSRC implementation.
- */
-export interface CsrcSpeakerSource {
+interface CsrcSpeakerSource {
   observeDom(observation: CsrcDomObservation): void;
   attributionBetween(startMs: number, endMs: number): CsrcAttribution | null;
   identityBetween?(
@@ -93,7 +62,7 @@ export interface CsrcSpeakerSource {
   diagnostics(now?: number): CsrcSpeakerDiagnostics;
 }
 
-export interface SpeakerTrackerDiagnostics {
+interface SpeakerTrackerDiagnostics {
   windowsQueried: number;
   protoWindows: number;
   csrcWindows: number;
@@ -103,22 +72,13 @@ export interface SpeakerTrackerDiagnostics {
   csrc: CsrcSpeakerDiagnostics | null;
 }
 
-/** Default poll cadence — fine-grained enough to catch turn-taking inside a 15s
- * chunk, coarse enough that the per-tick `page.evaluate` is negligible. */
+/** Fine enough for turns inside a chunk, and cheap per tick. */
 const DEFAULT_INTERVAL_MS = 1000;
 
-/** Hard cap on retained samples (1-2 per second). 40000 ≈ 5.5h at 2 Hz, longer than any
- * real meeting, so a chunk queried late (transcription backed up on a saturated
- * box) still finds the samples covering its window, while memory stays bounded
- * (each sample is a tiny `{ t, speaker }`). Prune by COUNT, not wall-clock age:
- * a time-based TTL could drop samples an old-but-still-pending chunk needs. */
+/** About 5.5h at 2 Hz. By count, not age: a chunk transcribed late still needs its samples. */
 const MAX_SAMPLES = 40_000;
 
-/**
- * Pure: the most-covered speaker among non-null samples in [startMs, endMs).
- * Ties resolve to whichever speaker was seen first in the window (deterministic).
- * Extracted so the windowing logic is unit-tested without a live page.
- */
+/** A tie goes to whoever was seen first in the window. */
 export function dominantSpeaker(
   samples: readonly SpeakerSample[],
   startMs: number,
@@ -130,7 +90,6 @@ export function dominantSpeaker(
     if (s.t < startMs || s.t >= endMs) continue;
     tally.set(s.speaker, (tally.get(s.speaker) ?? 0) + 1);
   }
-  // Map preserves insertion order, so the first-inserted key wins a tie.
   let best: string | null = null;
   let bestN = 0;
   for (const [speaker, n] of tally) {
@@ -142,8 +101,7 @@ export function dominantSpeaker(
   return best;
 }
 
-/** Pure DOM fallback view used by the hybrid tracker and its unit tests. */
-export function dominantDomAttribution(
+function dominantDomAttribution(
   samples: readonly SpeakerSample[],
   startMs: number,
   endMs: number
@@ -156,36 +114,20 @@ export interface StartSpeakerTrackerOptions {
   page: Page;
   mod: Pick<JoinModule, "activeSpeaker" | "activeSpeakerObservation">;
   signal: AbortSignal;
-  /**
-   * Optional high-resolution Meet lane. It is advisory: any ambiguity, missing
-   * binding or unhealthy capture returns null and the DOM timeline still wins.
-   */
   csrc?: CsrcSpeakerSource;
-  /** Optional deterministic protobuf identity lane, consulted before csrc. */
   proto?: ProtoSpeakerSource;
-  /**
-   * Best-effort observation hook for privacy-safe tracing. Runs immediately
-   * before the optional CSRC model sees every successful DOM read, including a
-   * read whose speaker is null. A hook failure is ignored.
-   */
+  /** Runs before the CSRC model sees each DOM read, null speakers included. A failure is ignored. */
   onDomObservation?: (observation: CsrcDomObservation) => void;
-  /**
-   * Best-effort hook fired before attribution evaluates either lane. A hook
-   * failure is ignored.
-   */
+  /** Runs before either lane is asked. A failure is ignored. */
   onAttributionQuery?: (startMs: number, endMs: number) => void;
-  /** Override the poll cadence (tests). Defaults to ~1s. */
   intervalMs?: number;
-  /** Injected clock (tests). Defaults to Date.now. */
   now?: () => number;
   /**
-   * Fired ONCE, after `stuckAfter` consecutive null reads, so the caller can log
-   * why attribution is stuck and try to recover (re-enable captions). Without
-   * this, a broken caption/tile selector is invisible: every line just quietly
-   * reads "Speaker" and nothing says why. Best-effort; a throw is swallowed.
+   * Once, after `stuckAfter` null reads in a row: otherwise a broken selector is invisible and every line just
+   * reads "Speaker". A throw is swallowed.
    */
   onStuck?: () => void | Promise<void>;
-  /** Consecutive null samples before `onStuck` fires. Default 25 (~25s of call). */
+  /** Default 25, about 25s of call. */
   stuckAfter?: number;
 }
 
@@ -197,8 +139,6 @@ export function startSpeakerTracker(opts: StartSpeakerTrackerOptions): SpeakerTr
 
   const samples: SpeakerSample[] = [];
   let stopped = false;
-  // Consecutive null reads, and whether we've already fired the one-shot
-  // stuck-diagnostic — so a whole call with no attribution logs exactly once.
   let consecutiveNull = 0;
   let stuckFired = false;
   let pollInFlight = false;
@@ -210,7 +150,6 @@ export function startSpeakerTracker(opts: StartSpeakerTrackerOptions): SpeakerTr
   let unresolvedWindows = 0;
 
   const prune = () => {
-    // Keep the newest MAX_SAMPLES; drop the oldest overflow in place.
     const overflow = samples.length - MAX_SAMPLES;
     if (overflow > 0) samples.splice(0, overflow);
   };
@@ -219,7 +158,7 @@ export function startSpeakerTracker(opts: StartSpeakerTrackerOptions): SpeakerTr
     if (stopped || signal.aborted || pollInFlight) return;
     pollInFlight = true;
     const t = now();
-    // A poll must never throw into the interval; a failed read is a null sample.
+    // A poll must never throw into the interval.
     const observation = mod.activeSpeakerObservation
       ? mod.activeSpeakerObservation(page).catch(() => null)
       : mod
@@ -248,14 +187,13 @@ export function startSpeakerTracker(opts: StartSpeakerTrackerOptions): SpeakerTr
           try {
             opts.onDomObservation?.(domObservation);
           } catch {
-            // Tracing is advisory and must never affect attribution.
+            // Tracing must never affect attribution.
           }
           if (opts.csrc) {
             try {
               opts.csrc.observeDom(domObservation);
             } catch {
-              // CSRC attribution is optional. A model bug must never take down the
-              // proven DOM lane or the transcription loop.
+              // A bug in the CSRC model must never take down the DOM lane or transcription.
             }
           }
         }
@@ -273,7 +211,6 @@ export function startSpeakerTracker(opts: StartSpeakerTrackerOptions): SpeakerTr
         pollInFlight = false;
       });
   }, intervalMs);
-  // Don't keep the process alive on this timer alone.
   (timer as unknown as { unref?: () => void }).unref?.();
 
   const stop = () => {
@@ -290,7 +227,7 @@ export function startSpeakerTracker(opts: StartSpeakerTrackerOptions): SpeakerTr
     try {
       opts.onAttributionQuery?.(startMs, endMs);
     } catch {
-      // Tracing is advisory and must never affect attribution.
+      // Tracing must never affect attribution.
     }
     windowsQueried += 1;
     if (opts.proto) {
@@ -302,7 +239,7 @@ export function startSpeakerTracker(opts: StartSpeakerTrackerOptions): SpeakerTr
           return proto;
         }
       } catch {
-        // Advisory lane: fall through to csrc/DOM exactly like a null.
+        // Falls through to csrc and the DOM, like a null.
       }
     }
     let identity: CsrcIdentity | null = null;
@@ -317,7 +254,6 @@ export function startSpeakerTracker(opts: StartSpeakerTrackerOptions): SpeakerTr
         identity =
           opts.csrc.identityBetween?.(startMs, endMs) ?? null;
       } catch {
-        // Fall through to the DOM lane.
       }
     }
     const fallback = dominantDomAttribution(samples, startMs, endMs);

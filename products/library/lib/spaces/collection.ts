@@ -1,10 +1,3 @@
-/**
- * A type's collection page (`/spaces/<key>`, 0043; den canon v9, 7.5, a group's page) and All spaces (`/spaces`): every
- * space of one type, or of every type, that the viewer can read and that is not archived (0094), the last changed
- * first unless they choose another order, a page at a time by keyset (`@codefox/shared/list/cursor`), narrowed by name,
- * by what the viewer may do there and by their pins. Each row carries what the type's columns can show: its pages, its
- * members, when it last changed and when it was made. Reading is `readableSpace`'s, as everywhere (§7.5).
- */
 import { and, asc, desc, eq, ilike, ne, or, sql, type SQL } from "drizzle-orm";
 import { SPACE_RIGHTS, spaceRightIncludes, visibleVisibilitiesFor } from "@codefox/shared/access";
 import { decodeCursor, encodeCursor } from "@codefox/shared/list/cursor.ts";
@@ -13,22 +6,18 @@ import { pages, spaces, spaceTypes } from "@/lib/db/schema";
 import { activeSpace, anothersPersonalSql, canEditPages, memberRightOf, spaceTypeJoin, spaceViewColumns, spaceViewOf, type SpaceView, type Viewer } from "./access";
 import { typeColumns } from "./types";
 
-export const COLLECTION_PAGE = 50;
+const COLLECTION_PAGE = 50;
 export const COLLECTION_ACCESS = ["edit", "read"] as const;
-export type CollectionAccess = (typeof COLLECTION_ACCESS)[number];
+type CollectionAccess = (typeof COLLECTION_ACCESS)[number];
 
-/** How a collection is ordered: by when a page last changed (the default), by name, or by when it was made. */
 export const COLLECTION_SORTS = ["recent", "name", "new"] as const;
-export type CollectionSort = (typeof COLLECTION_SORTS)[number];
+type CollectionSort = (typeof COLLECTION_SORTS)[number];
 
 export interface CollectionFilter {
-  /** Words its name holds. */
   q?: string | null;
   /** What the viewer may do there: change its pages, or only read them. */
   access?: CollectionAccess | null;
-  /** Only the ones the viewer pinned. */
   pinned?: boolean;
-  /** Its order; `recent` when unsaid. */
   sort?: CollectionSort | null;
   /** The keyset position after which this page starts (`encodeCursor`), or null for the first. */
   cursor?: string | null;
@@ -56,12 +45,8 @@ const ORDER: Record<CollectionSort, { key: (t: string) => SQL; desc: boolean }> 
 };
 
 /**
- * One page of the spaces the viewer can read and that are not archived: one type's (`typeId`), or every type's with
- * null (All spaces, the viewer's own personal space left out: it is in their sidebar; an agent's they manage beside it
- * is listed, since this is where they find it). With it, how many there are in all
- * under the same filter, how many of those are linked to a record (the scope line says so, `linkedWords`), and the
- * next page's cursor. The cursor names the last space seen, and its place in the order is read again from the row, so
- * no sort key is carried or loses precision on the way; it is honoured only for a space this list shows the viewer.
+ * With null, the viewer's own personal space is left out (it is in their sidebar), but an agent's they
+ * manage is listed: this is where they find it.
  */
 export async function typeCollection(db: DbOrTx, viewer: Viewer, typeId: string | null, filter: CollectionFilter = {}): Promise<{ rows: CollectionRow[]; total: number; linked: number; next: string | null; invalidCursor: boolean }> {
   const pinnedSql = sql<boolean>`exists (select 1 from space_pins sp where sp.space_id = ${spaces.id} and sp.user_id = ${viewer.id})`;
@@ -84,10 +69,9 @@ export async function typeCollection(db: DbOrTx, viewer: Viewer, typeId: string 
 
   const order = ORDER[filter.sort ?? "recent"];
   const decoded = decodeCursor(filter.cursor ?? null);
-  // The cursor names a space, and a person may hand in any id. Its place in the order is read only for a space this
-  // very list would show them (the same gate as its rows, type and all): one they cannot read, an archived or deleted
-  // one, or no space at all is an invalid cursor, answered exactly as a malformed one, so a cursor never says where
-  // a space they cannot see sorts (its name, when it was made, when it last changed).
+  // A person may hand in any id as a cursor, so its place is read only for a space this very list would show
+  // them. Any other is answered exactly as a malformed one, so a cursor never says where a space they cannot
+  // see sorts.
   const base = and(activeSpace(viewer), kindOf);
   const position =
     decoded && decoded !== "invalid" && !(await db.select({ id: spaces.id }).from(spaces).where(and(eq(spaces.id, decoded.id), base)).limit(1)).length
@@ -121,10 +105,3 @@ export async function typeCollection(db: DbOrTx, viewer: Viewer, typeId: string 
   return { rows, total, linked, next: more && last ? encodeCursor({ k: null, id: last.space.id }) : null, invalidCursor: position === "invalid" };
 }
 
-/** How many rooms the viewer can see in each of these spaces (`listRooms`' answer, counted by space). */
-export function roomCounts(rooms: ReadonlyArray<{ space: { id: string } }>, spaceIds: readonly string[]): Map<string, number> {
-  const wanted = new Set(spaceIds);
-  const counts = new Map<string, number>();
-  for (const r of rooms) if (wanted.has(r.space.id)) counts.set(r.space.id, (counts.get(r.space.id) ?? 0) + 1);
-  return counts;
-}

@@ -1,9 +1,4 @@
-import { and, asc, count, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
-import { fileTypeFromBuffer } from "file-type";
-import { BUG_KINDS, BUG_SEVERITIES } from "@codefox/shared/contracts/events.ts";
-import { relayBugReport } from "@codefox/shared/contracts/bug-report";
-import { readPreferencesChange } from "@codefox/shared/notifications/email.ts";
-import { isUniqueViolation } from "@codefox/shared/http/action";
+import { and, count, eq, inArray, isNotNull } from "drizzle-orm";
 import { fileToolResult, MCP_INLINE_FILE_MAX_BYTES } from "@codefox/shared/mcp/file-result.ts";
 import {
   authored,
@@ -16,35 +11,29 @@ import {
   structuredResult,
   type Authored,
 } from "@codefox/shared/mcp/tool-kit.ts";
-import { API_LIMIT, DESTRUCTIVE_LIMIT, rateLimitSubject } from "@/lib/api/gate";
-import { revokeApiKey } from "@/lib/api/keys";
-import { buildOpenApiDocument } from "@/lib/api/openapi";
 import { captchaPublic } from "@/lib/anti-spam/captcha";
-import { serverCaptchaKeys } from "@/lib/anti-spam/captcha-keys";
 import { encodeCursor, decodeCursor } from "@codefox/shared/list/cursor";
-import { ACTIVITY_LIMIT, listActivity, type ActivityFilter } from "@/lib/audit/feed";
 import { writeAudit } from "@/lib/audit/write";
-import { adminPeopleUrl, bugReportDestination, bugReportOrgId, env } from "@/lib/config/env";
+import { env } from "@/lib/config/env";
 import { db } from "@/lib/db/client";
-import { answers as answersTable, apiKeys, deliveries as deliveriesTable, destinations, exports as exportsTable, files as filesTable, forms, instanceSettings, responses as responsesTable, themePresets, users } from "@/lib/db/schema";
+import { answers as answersTable, deliveries as deliveriesTable, destinations, exports as exportsTable, files as filesTable, forms, responses as responsesTable, users } from "@/lib/db/schema";
 import { exportFileName } from "@/lib/exports/csv";
 import { createDestination, deleteDestination, listDestinationsWithStats, listFormDeliveryLog, replayDelivery, sendTestDestination, setDestinationEnabled, updateDestination, type Delivery, type DeliveryAttempt, type Destination } from "@/lib/destinations/service";
-import { DOCUMENT_MAX_BYTES } from "@/lib/destinations/outbound";
+import { makeLead } from "@/lib/destinations/leads";
 import { getPairing } from "@/lib/destinations/pairing";
+import { humanError } from "@/lib/destinations/words";
 import { getExportStatus } from "@/lib/exports/status";
 import { servable, signedFilePath } from "@/lib/files/signed-url";
 import { getObject, objectSize } from "@/lib/storage";
-import { installFont, listFonts, removeFont } from "@/lib/fonts/service";
+import { installFont, listFonts } from "@/lib/fonts/service";
 import { FONT_CATALOG } from "@/lib/fonts/catalog";
 import { enqueueCsvExport } from "@/lib/exports/run";
-import { adminUsageUrl, aiAvailableForForm, aiConfigured, aiMode, aiNotReadyReason, aiReady, effectiveAiEnabled } from "@/lib/ai/client";
-import { extractDocumentText } from "@/lib/ai/extract";
+import { adminUsageUrl, aiConfigured, aiReady, effectiveAiEnabled } from "@/lib/ai/client";
 import { attachBriefToFennec } from "@/lib/ai/brief-fennec";
-import { aiUnavailableIssue, GATEWAY_REFUSAL_WORDS, isGatewayRefusal } from "@/lib/ai/words";
+import { GATEWAY_REFUSAL_WORDS } from "@/lib/ai/words";
 import { BRIEF_HEADINGS, BRIEF_SECTIONS, briefResponse, type BriefArtifact } from "@/lib/ai/brief";
 import { summariseResponses, SUMMARISE_MAX_ROWS, type SummaryArtifact } from "@/lib/ai/summarise";
-import { getFormDetail, listForms } from "@/lib/forms/admin";
-import { generateForm, generateIntoForm } from "@/lib/forms/generate";
+import { listForms } from "@/lib/forms/admin";
 import { MAX_ASSET_BYTES, recordAsset, storeAsset } from "@/lib/forms/assets";
 import { publicFormTitle } from "@/lib/forms/public-payload";
 import {
@@ -54,40 +43,30 @@ import {
   setAllowedOrigins,
   setCaptchaMode,
   setFormPassword,
-  setSocialPreview,
   setTestMode,
   type CaptchaMode,
 } from "@/lib/forms/share-settings";
-import { saveThemePreset } from "@/lib/forms/theme-presets";
-import { FORM_KEY, slugifyFormKey } from "@/lib/forms/keys";
-import { setRespondentLinkTemplate } from "@/lib/forms/link-template";
 import { PublicFormsOff } from "@/lib/forms/public-forms";
 import { DraftChanged, getPublishPreview, publishForm, reopenForm, RetentionInvalid, RetentionRequired, unpublishForm, type RetentionChoice } from "@/lib/forms/publish";
-import { createEmptyForm, DefinitionInvalid, deleteDraftForm, duplicateForm, importDefinition, renameForm, startDraftPreview, updateWorkingDefinition } from "@/lib/forms/service";
-import { listVersions, restoreVersion, withdrawVersion } from "@/lib/forms/versions";
-import { rateLimitInfo, rateLimitRefund } from "@codefox/shared/http/rate-limit";
+import { DefinitionInvalid, startDraftPreview } from "@/lib/forms/service";
+import { listVersions, restoreVersion } from "@/lib/forms/versions";
 import { sendRemindersNow } from "@/lib/recipients/reminders";
-import { addRecipients, deleteRecipient, linkTemplateError, listRecipients, sendInvite, updateRecipientPrefill } from "@/lib/recipients/service";
-import { clearNotifications, feed, markRead, preferences, unreadCount } from "@/lib/notifications/service";
-import { TOPICS } from "@/lib/notifications/topics";
-import { clearCaptchaKeys, updateInstanceSettings } from "@/lib/settings/instance";
-import { applyPampasUpdate, pampasUpdatesStatus } from "@/lib/updater";
+import { addRecipients, deleteRecipient, listRecipients, sendInvite, sendUnsentInvites } from "@/lib/recipients/service";
 import { acceptResponseAsOperator, deleteResponseAsOperator, getResponseDetail, listResponsesPage, restoreResponseAsOperator, type ResponseListRow } from "@/lib/responses/admin";
-import { responseFilterConditions, type ResponseFilter } from "@/lib/responses/filter";
-import { searchResponses, SEARCH_LIMIT } from "@/lib/responses/search";
+import type { ResponseFilter } from "@/lib/responses/filter";
+import { responseListConditions } from "@/lib/responses/list-query";
+import { findResponsesByPerson } from "@/lib/responses/search";
 import { aggregateSummary } from "@/lib/summary/aggregate";
 import { summaryStats } from "@/lib/summary/stats";
-import { listTemplateGallery, listTemplates, loadTemplate } from "@/lib/templates/registry";
-import { MCP_SERVER_INFO, type McpKeyCtx, type McpToolResult, type McpToolset } from "./server";
-import { orgName, serverSetupUrl, workspaceBrand, workspaceSetInAdmin } from "@/lib/config/org";
+import { destructiveRefund, destructiveTrip, mcpActor } from "./actor";
+import { type McpKeyCtx, type McpToolResult, type McpToolset } from "./server";
 
 /**
- * The Pampas Forms tools behind /api/mcp. Every handler
+ * The Pampas Forms tools behind /api/suite/tools. Every handler
  * goes through the SAME lib functions the dashboard and /api/v1 use — reads
- * via `listForms`/`getFormDetail`, `listResponsesPage`, `getResponseDetail`,
- * `searchResponses`, `aggregateSummary`/`summaryStats`, `listRecipients`,
+ * via `listForms`, `listResponsesPage`, `getResponseDetail`,
+ * `aggregateSummary`/`summaryStats`, `listRecipients`,
  * `listFormDeliveryLog`/`listDeliveryLog`, `enqueueCsvExport`; writes via
- * `createEmptyForm`/`importDefinition`, `updateWorkingDefinition`,
  * `publishForm`/`unpublishForm`, `addRecipients`, `sendRemindersNow`,
  * `setDestinationEnabled`/`updateDestination`, `deleteResponseAsOperator` —
  * no parallel data path. Output is JSON inside a text content block.
@@ -112,19 +91,12 @@ const MAX_LIMIT = 100;
 /**
  * The response-shaped pages (list_responses, get_delivery_log) stop at 50: a
  * row carries its answers or its attempt bodies, and 100 of those runs past
- * what a client keeps of one result. search_responses' lib cap is 50 already.
+ * what a client keeps of one result.
  */
 const RESPONSE_PAGE_MAX = 50;
 /** list_forms and list_recipients: thin rows, so a bigger page (default 100, max 500). */
 const ROSTER_DEFAULT = 100;
 const ROSTER_MAX = 500;
-/**
- * get_form's default answer stops here (serialized characters). A working
- * definition may be 2 MB; past this the default answer is the summary plus a
- * note, and the caller picks include "fields" (the structure) or an explicit
- * include "full" (the whole definition, for an edit round-trip).
- */
-const GET_FORM_MAX_CHARS = 60_000;
 
 /** A success result: the payload as text and as `structuredContent`, the SAME object (the shared kit's). */
 const jsonResult = structuredResult;
@@ -132,7 +104,7 @@ const jsonResult = structuredResult;
 const wrap = (content: unknown): Authored<"respondent"> => authored("respondent", content);
 
 /** The §11 wrap rule's one helper: every value becomes `{ source: "respondent", content }`. */
-export function wrapAnswers(answers: Record<string, unknown>): Record<string, Authored<"respondent">> {
+function wrapAnswers(answers: Record<string, unknown>): Record<string, Authored<"respondent">> {
   return authoredRecord("respondent", answers);
 }
 
@@ -223,7 +195,7 @@ function filterArg(args: Record<string, unknown>): ResponseFilter {
 const definitionInvalidResult = (issues: Array<{ path: string; code: string }>): McpToolResult =>
   errorResult(
     `The definition is invalid (definition_invalid): ${issues.map((i) => `${i.path}: ${i.code}`).join("; ")}. ` +
-      "Nothing was saved. Fix those paths and call again (get_template returns a valid definition to copy the shape from).",
+      "Nothing was saved. Fix those parts of the form's file, /pampas/forms/<key>.yaml, and call again.",
   );
 
 /**
@@ -242,7 +214,6 @@ const destinationNotFound = (id: string) =>
   notFound("Destination", id, "list_destinations returns this form's destinationIds");
 const recipientNotFound = (id: string) => notFound("Recipient", id, "list_recipients returns this form's recipientIds");
 const versionNotFound = (id: string) => notFound("Version", id, "list_versions returns this form's versionIds");
-const templateNotFound = (id: string) => notFound("Template", id, "list_templates returns the valid templateIds");
 
 async function formExists(formId: string): Promise<boolean> {
   if (!formId) return false;
@@ -349,66 +320,6 @@ const listFormsTool: Handler = async (_ctx, args) => {
   });
 };
 
-const GET_FORM_INCLUDES = ["summary", "fields", "full"];
-
-const getFormTool: Handler = async (_ctx, args) => {
-  const id = strArg(args.formId);
-  if (!id) return errorResult("formId is required (from list_forms).");
-  const include = strArg(args.include);
-  if (include && !GET_FORM_INCLUDES.includes(include)) {
-    return errorResult(`include must be one of ${GET_FORM_INCLUDES.join(", ")}.`);
-  }
-  // getFormDetail is GET /api/v1/forms/{id}'s query too — the column set,
-  // never the whole row (forms carries passwordHash and other server-side
-  // columns).
-  const row = await getFormDetail(id);
-  if (!row) return formNotFound(id);
-  const { workingDefinition: definition, ...rest } = row;
-  const summary = {
-    ...rest,
-    createdAt: row.createdAt.toISOString(),
-    counts: {
-      pages: definition.pages.length,
-      fields: definition.fields.length,
-      logicRules: definition.logic?.length ?? 0,
-      variables: definition.variables?.length ?? 0,
-      hiddenFields: definition.hiddenFields?.length ?? 0,
-    },
-  };
-  if (include === "summary") return jsonResult(summary);
-  if (include === "fields") {
-    return jsonResult({
-      ...summary,
-      pages: definition.pages.map((page) => ({ id: page.id, title: page.title ?? null })),
-      fields: definition.fields.map((field) => ({
-        id: field.id,
-        key: field.key,
-        type: field.type,
-        label: field.label,
-        pageId: field.pageId,
-        required: field.required,
-        ...(field.options ? { options: field.options.map((o) => ({ id: o.id, label: o.label })) } : {}),
-      })),
-      hiddenFields: definition.hiddenFields ?? [],
-      variables: (definition.variables ?? []).map((v) => ({ name: v.name, type: v.type })),
-    });
-  }
-  // Today's shape exactly. An explicit include "full" is never capped — the
-  // caller asked for the definition it is about to edit and save back.
-  const full = { ...row, createdAt: row.createdAt.toISOString() };
-  if (include === "full") return jsonResult(full);
-  const size = JSON.stringify(full).length;
-  if (size <= GET_FORM_MAX_CHARS) return jsonResult(full);
-  return jsonResult({
-    ...summary,
-    truncated:
-      `The working definition is ${size} characters serialized, past this tool's default ` +
-      `${GET_FORM_MAX_CHARS}, so it was left out. Call get_form again with include "fields" for ` +
-      `the pages and fields, or include "full" to receive the whole definition anyway (e.g. to edit ` +
-      `it and save with update_form_definition).`,
-  });
-};
-
 const listResponsesTool: Handler = async (_ctx, args) => {
   const id = strArg(args.formId);
   if (!(await formExists(id))) return formNotFound(id);
@@ -418,11 +329,13 @@ const listResponsesTool: Handler = async (_ctx, args) => {
   if (badFlag) return errorResult(badFlag);
   const limit = limitArg(args.limit, RESPONSE_PAGE_MAX);
   const filter = filterArg(args);
+  const q = strArg(args.query);
+  if (q && (q.length < 2 || q.length > 200)) return errorResult("query must be 2 to 200 characters (a plain substring, no wildcards).");
   const [rows, [{ total }]] = await Promise.all([
-    listResponsesPage(id, filter, { limit, cursor: cursor.cursor }),
-    // The list's own conditions (lib/responses/filter.ts), counted — so total
+    listResponsesPage(id, filter, { limit, cursor: cursor.cursor, narrow: { q } }),
+    // The list's own conditions (lib/responses/list-query.ts), counted, so total
     // is the number of rows this filter pages through, cursor aside.
-    db.select({ total: count() }).from(responsesTable).where(and(...responseFilterConditions(id, filter))),
+    db.select({ total: count() }).from(responsesTable).where(and(...responseListConditions(id, filter, { q }))),
   ]);
   const page = rows.slice(0, limit); // listResponsesPage fetches limit + 1
   const last = page[page.length - 1];
@@ -434,6 +347,25 @@ const listResponsesTool: Handler = async (_ctx, args) => {
     // The overflow row decides it, exactly as GET /api/v1/.../responses does;
     // absent on the last page, so "no nextCursor" always means "done".
     ...(rows.length > limit ? { nextCursor: encodeCursor({ k: last.submittedAt, id: last.id }) } : {}),
+  });
+};
+
+const findResponsesTool: Handler = async (_ctx, args) => {
+  const q = strArg(args.query);
+  if (q.length < 2 || q.length > 200) return errorResult("query must be 2 to 200 characters (a plain substring, no wildcards).");
+  const limit = limitArg(args.limit, RESPONSE_PAGE_MAX);
+  const found = await findResponsesByPerson(q, limit + 1);
+  return jsonResult({
+    responses: found.slice(0, limit).map((hit) => ({
+      id: hit.id,
+      formId: hit.formId,
+      formName: hit.formName,
+      submittedAt: iso(hit.submittedAt),
+      verifiedEmail: hit.verifiedEmail === null ? null : wrap(hit.verifiedEmail),
+      recipient: hit.recipient,
+      matchedAnswer: hit.answer === null ? undefined : { fieldKey: hit.answer.fieldKey, text: wrap(hit.answer.text) },
+    })),
+    truncated: found.length > limit || undefined,
   });
 };
 
@@ -492,28 +424,6 @@ const getResponseTool: Handler = async (_ctx, args) => {
       })),
     })),
     recipient: detail.recipient, // operator-entered email — recipients are not respondents
-  });
-};
-
-const searchResponsesTool: Handler = async (_ctx, args) => {
-  const id = strArg(args.formId);
-  if (!(await formExists(id))) return formNotFound(id);
-  const q = strArg(args.q);
-  if (q.length < 2 || q.length > 200) {
-    return errorResult("q must be 2–200 characters (a plain substring, no wildcards).");
-  }
-  const badFlag = boolArg(args.includeAnswers, "includeAnswers");
-  if (badFlag) return errorResult(badFlag);
-  const hits = await searchResponses(id, q);
-  return jsonResult({
-    hits: await serializeListRows(hits, args.includeAnswers !== false),
-    count: hits.length,
-    // The lib stops at SEARCH_LIMIT, so "more exist" is unknowable — flag the
-    // cap itself rather than claim a truncation count we don't have.
-    capped: hits.length === SEARCH_LIMIT || undefined,
-    ...(hits.length === SEARCH_LIMIT
-      ? { note: `Search stops at ${SEARCH_LIMIT} hits, so there may be more. Use a longer q, or page every response with list_responses.` }
-      : {}),
   });
 };
 
@@ -638,55 +548,14 @@ const exportResponsesTool: Handler = async (ctx, args) => {
   return jsonResult({ exportId, status: "pending" });
 };
 
-const whoamiTool: Handler = async (ctx) => {
-  // The key row itself never serializes. Only the operator-facing identity
-  // and the standing limits go on the wire.
-  const { key } = ctx;
-  return jsonResult({
-    server: MCP_SERVER_INFO,
-    key: {
-      id: key.id,
-      label: key.label,
-      userId: key.createdBy,
-      createdAt: iso(key.createdAt),
-      lastUsedAt: iso(key.lastUsedAt),
-    },
-    limits: {
-      requestsPerMinute: API_LIMIT.max,
-      destructiveCallsPerHour: DESTRUCTIVE_LIMIT.max,
-      listPageMax: MAX_LIMIT,
-      responsePageMax: RESPONSE_PAGE_MAX,
-      rosterPageMax: ROSTER_MAX,
-      activityMax: ACTIVITY_LIMIT,
-      searchMax: SEARCH_LIMIT,
-    },
-    instance: { baseUrl: env().BASE_URL, formsOrigin: env().FORMS_ORIGIN, orgName: orgName() },
-  });
-};
-
-const getExportTool: Handler = async (_ctx, args) => {
-  const id = strArg(args.exportId);
-  if (!id) return errorResult("exportId is required (from export_responses).");
-  const status = await getExportStatus(id);
-  if (!status) return notFound("Export", id, "export_responses starts an export and returns its exportId");
-  return jsonResult({
-    ...status,
-    // Status is a result, not an error, but the model still needs the next step.
-    ...(status.status === "pending" ? { note: "Still building. Call get_export again in a few seconds." } : {}),
-    ...(status.status === "failed"
-      ? { note: "This export failed and will not recover. Call export_responses again for a new exportId." }
-      : {}),
-  });
-};
-
 /**
  * The file itself, as a file in the result (`fileToolResult`): a finished CSV
  * export, or one file a respondent uploaded. The access check is the one the
- * links already carry: an export is any read key's (as get_export), and a
+ * links already carry: an export is any read key's (as the REST status route), and a
  * response file must belong to that response of that form (getResponseDetail's
  * scoping) and be servable, exactly what `/api/public/files/{id}` would serve.
  * The size is read first and the bytes only when they fit the inline cap. The
- * url is the same signed, expiring link get_export and get_response return;
+ * url is the same signed, expiring link the REST status route and get_response return;
  * the storage key never leaves the server.
  */
 const downloadFileTool: Handler = async (_ctx, args) => {
@@ -696,7 +565,7 @@ const downloadFileTool: Handler = async (_ctx, args) => {
   if (exportId) return downloadExport(exportId);
   if (fileId) return downloadResponseFile(strArg(args.formId), strArg(args.responseId), fileId);
   return errorResult(
-    "Pass exportId (from export_responses or get_export) or fileId with its formId and responseId (from get_response).",
+    "Pass exportId (from export_responses) or fileId with its formId and responseId (from get_response).",
   );
 };
 
@@ -713,9 +582,7 @@ async function downloadExport(id: string): Promise<McpToolResult> {
     .where(eq(exportsTable.id, id))
     .limit(1);
   if (status.status === "pending" || !row?.storageKey || !status.url) {
-    return errorResult(
-      `Export ${id} is not ready yet. Call get_export until its status is done, then call download_file again.`,
-    );
+    return jsonResult({ exportId: id, status: "pending", note: "Still building. Call download_file again in a few seconds." });
   }
   const size = await objectSize(row.storageKey);
   if (size === null) return notFound("Export", id, "its CSV is gone; call export_responses again for a new exportId");
@@ -773,7 +640,7 @@ async function downloadResponseFile(formId: string, responseId: string, fileId: 
 }
 
 /** A destination on the wire: `secretEnc` never leaves the server (leak rule). */
-function serializeDestination(row: { destination: Destination; delivered24h: number; failed24h: number }) {
+function serializeDestination(row: { destination: Destination; delivered24h: number; failed24h: number; notSent24h: number }) {
   const { secretEnc: _secretEnc, ...config } = row.destination.config as Record<string, unknown>;
   return {
     id: row.destination.id,
@@ -789,6 +656,7 @@ function serializeDestination(row: { destination: Destination; delivered24h: num
     config,
     delivered24h: row.delivered24h,
     failed24h: row.failed24h,
+    notSent24h: row.notSent24h,
   };
 }
 
@@ -838,287 +706,6 @@ const getPublishPreviewTool: Handler = async (_ctx, args) => {
     if (e instanceof DefinitionInvalid) return definitionInvalidResult(e.issues);
     throw e;
   }
-};
-
-const listTemplatesTool: Handler = async (_ctx, args) => {
-  const paging = pageArgs(args);
-  if (typeof paging === "string") return errorResult(paging);
-  const { page, ...rest } = offsetPage(await listTemplateGallery(), paging.offset, paging.limit);
-  return jsonResult({
-    templates: page.map(({ file: _file, ...template }) => template),
-    count: page.length,
-    ...rest,
-  });
-};
-
-const getTemplateTool: Handler = async (_ctx, args) => {
-  const id = strArg(args.templateId);
-  if (!id) return errorResult("templateId is required (from list_templates).");
-  // The miss is decided against the index, not by catching loadTemplate: it
-  // also throws on a broken template file, and that is a server fault to
-  // surface as one, never a "not found" the model would believe.
-  if (!(await listTemplates()).some((template) => template.id === id)) {
-    return templateNotFound(id);
-  }
-  const template = await loadTemplate(id);
-  return jsonResult({ id, definition: template.definition, sampleCount: template.samples?.length ?? 0 });
-};
-
-const ACTIVITY_FILTERS: ActivityFilter[] = ["all", "forms", "responses", "recipients", "deliveries", "api", "system"];
-
-const listActivityTool: Handler = async (_ctx, args) => {
-  const raw = strArg(args.filter);
-  // Refused, not defaulted: a typo'd family silently answering "all" reads as
-  // "these are the matching events" when they are not.
-  if (raw && !(ACTIVITY_FILTERS as string[]).includes(raw)) {
-    return errorResult(`filter must be one of ${ACTIVITY_FILTERS.join(", ")}.`);
-  }
-  const filter = (raw || "all") as ActivityFilter;
-  const paging = pageArgs(args, MAX_LIMIT, DEFAULT_LIMIT);
-  if (typeof paging === "string") return errorResult(paging);
-  const rows = await listActivity(filter);
-  const { page, ...rest } = offsetPage(rows, paging.offset, paging.limit);
-  return jsonResult({
-    filter,
-    activity: page.map((row) => ({ ...row, at: row.at.toISOString() })),
-    count: page.length,
-    // total is what the feed holds — it stops at ACTIVITY_LIMIT, so "more
-    // exist" past that is unknowable: capped flags the cap instead.
-    ...rest,
-    capped: rows.length === ACTIVITY_LIMIT || undefined,
-    truncated: rest.nextOffset !== undefined || undefined,
-  });
-};
-
-/**
- * The audit identity of every MCP mutation (plan 9 ruling 10): an MCP call, made by the user the
- * codefox gateway's token names (the key's creator), so Activity can name who: the agent identity, or
- * the person whose AI it was. The key itself is the gateway's one stand-in (`codefox_gateway`) and names
- * nobody; its label stays in each row's `keyLabel`.
- */
-function mcpActor(ctx: McpKeyCtx) {
-  return { type: "mcp", id: ctx.key.createdBy } as const;
-}
-
-/**
- * Ruling 5: delete_response and unpublish_form draw on ONE `api_destructive`
- * bucket per key, shared with their REST twins (same bucket id + key id, so
- * the 20/h limit spans both surfaces). A trip is an isError RESULT naming the
- * retry window — never a 429; the transport's own rate limit already passed.
- */
-function destructiveTrip(ctx: McpKeyCtx): McpToolResult | null {
-  const info = rateLimitInfo("api_destructive", rateLimitSubject(ctx.key), DESTRUCTIVE_LIMIT);
-  if (info.ok) return null;
-  // A token bucket: one call's worth comes back every windowMs/max (3 min), the
-  // whole budget after resetSeconds. The model needs the first number to wait
-  // and the second to plan a batch.
-  const perTokenSeconds = DESTRUCTIVE_LIMIT.windowMs / DESTRUCTIVE_LIMIT.max / 1000;
-  const nextSeconds = Math.max(1, Math.ceil(info.resetSeconds - (DESTRUCTIVE_LIMIT.max - 1) * perTokenSeconds));
-  return errorResult(
-    `Rate limited (destructive_rate_limited): this key has used its ${DESTRUCTIVE_LIMIT.max} destructive calls ` +
-      `per hour, shared with the REST API, and nothing was changed. The next call is possible in ${nextSeconds}s ` +
-      `(one call's budget refills every ${perTokenSeconds}s; the whole budget in ${info.resetSeconds}s). ` +
-      "Calling sooner is refused the same way.",
-  );
-}
-
-/**
- * Each destructive handler checks its arguments (and that the target exists)
- * BEFORE drawing on the bucket, so a typo'd id costs nothing. A miss the
- * service only discovers after the draw (a row gone between check and act)
- * hands the token back — the budget counts things destroyed, not attempts.
- */
-function destructiveRefund(ctx: McpKeyCtx): void {
-  rateLimitRefund("api_destructive", rateLimitSubject(ctx.key));
-}
-
-const KEY_PATTERN_ERROR =
-  "key must match ^[a-z][a-z0-9_]*$ (lowercase letter first, then lowercase letters, digits or _, e.g. customer_survey), or omit it to derive one from name.";
-
-/** Nothing was created, so a new key is safe to try at once. */
-const keyInUse = (key: string) =>
-  errorResult(
-    `The form key ${key.slice(0, 64)} is already in use (key_in_use) and nothing was created. Call again with a different key (list_forms shows the keys taken).`,
-  );
-
-const createFormTool: Handler = async (ctx, args) => {
-  const name = strArg(args.name);
-  if (!name) return errorResult("name is required: the form's display name.");
-  const keyArg = args.key === undefined ? undefined : strArg(args.key);
-  if (keyArg !== undefined && !FORM_KEY.test(keyArg)) return errorResult(KEY_PATTERN_ERROR);
-  const key = keyArg ?? slugifyFormKey(name);
-  if (!key) return errorResult("A form key could not be derived from the name. Pass key.");
-  const badFlag = boolArg(args.testMode, "testMode");
-  if (badFlag) return errorResult(badFlag);
-  const testMode = args.testMode === true;
-  const templateId = strArg(args.templateId);
-  if (templateId && args.definition !== undefined) {
-    return errorResult("Pass definition or templateId, not both.");
-  }
-  let definition = args.definition;
-  if (templateId) {
-    // The miss is decided against the index, as get_template does — never by
-    // catching loadTemplate, which also throws on a broken template file or a
-    // read error. Reporting those as "not found" sent the model off to pick a
-    // different template for what was a server fault; now they surface as one.
-    if (!(await listTemplates()).some((template) => template.id === templateId)) {
-      return templateNotFound(templateId);
-    }
-    ({ definition } = await loadTemplate(templateId));
-  }
-  const actor = mcpActor(ctx);
-  try {
-    if (definition !== undefined) {
-      const result = await importDefinition(definition, {
-        key,
-        name,
-        testMode,
-        dev: env().NODE_ENV === "development",
-        // MCP always acts as a person (the suite gateway's token names them): they are the form's creator, so its
-        // notifications reach them as they would for a form made in the dashboard.
-        createdBy: ctx.key.createdBy,
-      });
-      // The import path audits here (the REST twin's shape) — createEmptyForm
-      // below audits inside its own transaction.
-      await writeAudit(db, {
-        actor,
-        action: "form.create",
-        targetType: "form",
-        targetId: result.formId,
-        meta: { keyLabel: ctx.key.label, ...(templateId ? { template: templateId } : {}) },
-      });
-      return jsonResult({ id: result.formId, key, stripped: result.stripped });
-    }
-    const { formId } = await createEmptyForm({
-      name,
-      key,
-      testMode,
-      createdBy: ctx.key.createdBy,
-      actor,
-      auditMeta: { keyLabel: ctx.key.label },
-    });
-    return jsonResult({ id: formId, key, stripped: [] });
-  } catch (e) {
-    if (e instanceof DefinitionInvalid) return definitionInvalidResult(e.issues);
-    if (isUniqueViolation(e)) return keyInUse(key);
-    throw e;
-  }
-};
-
-/** generate_form's failures: none of them created a form, so each says what a retry can change. */
-const GENERATE_NEXT_STEP: Record<string, string> = {
-  document_url_blocked:
-    "The documentUrl must be a public http(s) address (private, loopback and link-local hosts are refused); pass the document's text as documentText instead. Nothing was created.",
-  document_fetch_failed:
-    "The URL did not answer 2xx. Check it opens without sign-in, or pass the text as documentText. Nothing was created.",
-  document_too_large:
-    "Pass an excerpt as documentText instead (it is capped anyway). Nothing was created.",
-  ai_unavailable:
-    "AI did not run, so nothing was created and retrying will not help; create_form builds a form without AI.",
-  generation_failed:
-    "The model's draft did not validate after one repair. Nothing was created; calling again (one more AI call) may succeed, or simplify the prompt, or start from create_form with a templateId.",
-  key_in_use:
-    "Nothing was created; call again with a different key (list_forms shows the keys taken).",
-};
-
-const generateFormTool: Handler = async (ctx, args) => {
-  // Validate the request before the provider gate — a malformed call gets the
-  // argument error, not a not_configured that hides it.
-  const name = strArg(args.name);
-  if (!name) return errorResult("name is required: the form's display name.");
-  const prompt = strArg(args.prompt);
-  if (!prompt) return errorResult("prompt is required; describe the form to generate.");
-  const keyArg = args.key === undefined ? undefined : strArg(args.key);
-  if (keyArg !== undefined && !FORM_KEY.test(keyArg)) return errorResult(KEY_PATTERN_ERROR);
-  const key = keyArg ?? slugifyFormKey(name);
-  if (!key) return errorResult("A form key could not be derived from the name; pass key.");
-  const badFlag = boolArg(args.testMode, "testMode");
-  if (badFlag) return errorResult(badFlag);
-  // Connected to Admin is not enough: Admin must serve the `best` tier now.
-  const notReady = await aiNotReadyReason("best");
-  if (notReady && notReady !== "not_configured") return aiUnavailable(notReady, "generate_form");
-  if (notReady) {
-    return errorResult(
-      "AI form generation is off on this instance (not_configured): an operator must connect this instance to " +
-        "Codefox Admin to turn it on, so retrying will not help. create_form builds a form without AI, from a templateId (list_templates) or an inline definition.",
-    );
-  }
-  let documentText = typeof args.documentText === "string" ? args.documentText : undefined;
-  let documentTruncated = false;
-  if (args.documentFile !== undefined) {
-    // The dialog's uploaded file: extracted here, as the dialog's action does, under the same size ceiling.
-    if (documentText !== undefined) return errorResult("Pass documentText or documentFile, not both.");
-    const bytes = base64Bytes(args.documentFile, "documentFile", DOCUMENT_MAX_BYTES);
-    if (typeof bytes === "string") return errorResult(bytes);
-    const extracted = await extractDocumentText(bytes);
-    if ("error" in extracted) {
-      return errorResult("documentFile could not be read as a PDF, Word or text document; nothing was created. Pass its text as documentText instead.");
-    }
-    documentText = extracted.text;
-    documentTruncated = extracted.truncated;
-  }
-  const documentUrl = strArg(args.documentUrl) || undefined;
-  const templateId = strArg(args.templateId) || undefined;
-
-  const result = await generateForm({
-    name,
-    key,
-    prompt,
-    documentText,
-    documentTruncated,
-    documentUrl,
-    templateId,
-    testMode: args.testMode === true,
-    actor: mcpActor(ctx),
-  });
-  if (!result.ok) {
-    if (result.code === "definition_invalid" && result.issues) {
-      return definitionInvalidResult(result.issues);
-    }
-    if (result.code === "ai_unavailable") {
-      const refusal = result.issues?.map((item) => item.code).find(isGatewayRefusal);
-      if (refusal) return aiUnavailable(refusal, "generate_form");
-    }
-    return errorResult(`${result.message} (${result.code}): ${GENERATE_NEXT_STEP[result.code]}`);
-  }
-  return jsonResult({
-    id: result.formId,
-    key: result.key,
-    stripped: result.stripped,
-    notes: result.notes,
-    dropped: result.dropped,
-  });
-};
-
-const updateFormDefinitionTool: Handler = async (ctx, args) => {
-  const id = strArg(args.formId);
-  if (!id) return errorResult("formId is required (from list_forms).");
-  const revision = typeof args.revision === "number" ? Math.trunc(args.revision) : NaN;
-  if (!Number.isFinite(revision)) {
-    return errorResult("revision is required: echo get_form's definitionRevision.");
-  }
-  const result = await updateWorkingDefinition(id, { definition: args.definition, revision }, mcpActor(ctx), {
-    auditMeta: { keyLabel: ctx.key.label },
-  });
-  if (!result.ok) {
-    switch (result.code) {
-      case "form_not_found":
-        return formNotFound(id);
-      case "revision_conflict":
-        return errorResult(
-          "The working definition changed since this revision was read (revision_conflict) and nothing was saved. " +
-            "Call get_form for the current definition and definitionRevision, re-apply your change to it, then call again.",
-        );
-      case "definition_invalid":
-        return definitionInvalidResult(result.issues ?? []);
-      case "too_large":
-        return errorResult(
-          "The definition exceeds 2 MB serialized (too_large) and nothing was saved. Shrink it (custom CSS, long " +
-            "option lists, embedded text) and call again; the same definition will be refused every time.",
-        );
-    }
-  }
-  return jsonResult({ revision: result.revision, cssReport: result.cssReport });
 };
 
 const publishFormTool: Handler = async (ctx, args) => {
@@ -1213,66 +800,13 @@ const sendRemindersTool: Handler = async (ctx, args) => {
   return jsonResult(await sendRemindersNow(id, mcpActor(ctx)));
 };
 
-/** set_destination's whole surface — anything else is refused before it can apply. */
-const SET_DESTINATION_KEYS = new Set(["formId", "destinationId", "enabled", "mapping"]);
-
-const setDestinationTool: Handler = async (ctx, args) => {
-  // The schema's `additionalProperties: false`, enforced: no validator sits in
-  // front of the handlers, so the refusal the schema advertises happens HERE,
-  // before anything applies — a `url` (or any other) argument names itself.
-  const rejected = Object.keys(args).filter((k) => !SET_DESTINATION_KEYS.has(k));
-  if (rejected.length > 0) {
-    return errorResult(
-      `Unknown argument${rejected.length === 1 ? "" : "s"} ${rejected.map((k) => k.slice(0, 64)).join(", ")}: ` +
-        "only enabled and mapping can be set here. The rest of the config is update_destination's; secret and " +
-        "pairing changes are dashboard-only.",
-    );
-  }
-  const formId = strArg(args.formId);
-  if (!(await formExists(formId))) return formNotFound(formId);
-  const destinationId = strArg(args.destinationId);
-  if (!destinationId) return errorResult("destinationId is required (from list_destinations).");
-  const enabled = args.enabled;
-  if (enabled !== undefined && typeof enabled !== "boolean") {
-    return errorResult("enabled must be a boolean (true or false).");
-  }
-  if (enabled === undefined && args.mapping === undefined) {
-    return errorResult("Nothing to change. Pass enabled (true or false) and/or mapping (Fennec destinations only).");
-  }
-  const actor = mcpActor(ctx);
-  if (args.mapping !== undefined) {
-    // The REST PATCH's narrowed call exactly: type + mapping alone — the
-    // service revalidates against the working definition and refuses a type
-    // change, so nothing else can move.
-    const result = await updateDestination(actor, formId, destinationId, { type: "fennec", mapping: args.mapping });
-    if ("error" in result) {
-      if (result.error === "not_found") return destinationNotFound(destinationId);
-      if (result.error === "pairing_required") return destinationError("pairing_required");
-      if (result.error === "fennec_email_required") return destinationError("fennec_email_required");
-      return errorResult(
-        "The mapping is not valid for this destination (invalid) and nothing was changed. Mapping applies to " +
-          "fennec destinations only (list_destinations shows each type) and maps a lead field to a form field " +
-          "key that exists in the working definition (get_form include 'fields' lists them).",
-      );
-    }
-  }
-  let requeued = 0;
-  if (enabled !== undefined) {
-    const result = await setDestinationEnabled(actor, formId, destinationId, enabled);
-    if ("error" in result) return destinationNotFound(destinationId);
-    requeued = result.requeued;
-  }
-  // Turning a destination back on resends what failed while it was off; say how many.
-  return jsonResult(requeued > 0 ? { ok: true, requeued } : { ok: true });
-};
-
 const deleteResponseTool: Handler = async (ctx, args) => {
   const formId = strArg(args.formId);
   const responseId = strArg(args.responseId);
   if (!responseId) return errorResult("responseId is required (from list_responses).");
   if (args.reason !== undefined && args.reason !== "spam") return errorResult("reason, when given, must be spam (the spam banner's Reject).");
   const trip = destructiveTrip(ctx);
-  if (trip) return trip;
+  if (trip) return errorResult(trip);
   // Scoped by (formId, responseId): another form's id is the same missing. reason "spam" is the spam banner's
   // Reject: the same delete, audited so Activity can tell it from a plain one.
   const result = await deleteResponseAsOperator(formId, responseId, mcpActor(ctx), {
@@ -1290,35 +824,13 @@ const unpublishFormTool: Handler = async (ctx, args) => {
   const id = strArg(args.formId);
   if (!id) return errorResult("formId is required (from list_forms).");
   const trip = destructiveTrip(ctx);
-  if (trip) return trip;
+  if (trip) return errorResult(trip);
   const result = await unpublishForm(id, mcpActor(ctx), { keyLabel: ctx.key.label });
   if (!result.ok) {
     destructiveRefund(ctx);
     return formNotFound(id);
   }
   return jsonResult({ ok: true });
-};
-
-const duplicateFormTool: Handler = async (ctx, args) => {
-  const id = strArg(args.formId);
-  if (!(await formExists(id))) return formNotFound(id);
-  // The copy takes `<key>_copy` (then _copy2, …) and `<name> copy`, exactly as
-  // the dashboard's duplicate does; the working definition is copied, nothing
-  // is published, and responses do not come along.
-  const copy = await duplicateForm(id, mcpActor(ctx));
-  return jsonResult({ id: copy.formId, key: copy.key });
-};
-
-const renameFormTool: Handler = async (ctx, args) => {
-  const id = strArg(args.formId);
-  const name = typeof args.name === "string" ? args.name : "";
-  const result = await renameForm(id, mcpActor(ctx), name);
-  if (!result.ok) {
-    return result.code === "name_required"
-      ? errorResult("name is required: the new display name, non-empty.")
-      : formNotFound(id);
-  }
-  return jsonResult({ ok: true, name: result.name });
 };
 
 const restoreVersionTool: Handler = async (ctx, args) => {
@@ -1330,21 +842,6 @@ const restoreVersionTool: Handler = async (ctx, args) => {
   if (!result.ok) return versionNotFound(versionId);
   // Restoring only moves the WORKING definition — publish_form still makes it live.
   return jsonResult({ ok: true, published: false });
-};
-
-const withdrawVersionTool: Handler = async (ctx, args) => {
-  const formId = strArg(args.formId);
-  if (!(await formExists(formId))) return formNotFound(formId);
-  const versionId = strArg(args.versionId);
-  if (!versionId) return errorResult("versionId is required (from list_versions).");
-  const trip = destructiveTrip(ctx);
-  if (trip) return trip;
-  const result = await withdrawVersion(formId, mcpActor(ctx), versionId);
-  if (!result.ok) {
-    destructiveRefund(ctx);
-    return versionNotFound(versionId);
-  }
-  return jsonResult({ ok: true });
 };
 
 const acceptResponseTool: Handler = async (ctx, args) => {
@@ -1399,13 +896,26 @@ function destinationError(code: string, destinationId?: string): McpToolResult {
       );
     case "fennec_no_email":
       return errorResult(
-        "The Fennec mapping has no email field to send a lead with (fennec_no_email). Call set_destination with a " +
-          "mapping whose email points at an email field key (get_form include 'fields'), then test again.",
+        "The Fennec mapping has no email or phone field to send a lead with (fennec_no_email). Call update_destination with a " +
+          "mapping whose email or phone points at such a question's key (in the form's file), then test again.",
       );
+    case "growth_consent_yes_no":
+      return errorResult("The agreement must be a yes_no field (growth_consent_yes_no): its label is the words the person agrees to. Nothing was saved.");
+    case "growth_not_linked":
+      return errorResult("Swift is not linked to this server (growth_not_linked): GROWTH_PAMPAS_SECRET and GROWTH_ORIGIN are unset. Nothing was saved.");
+    // Growth refusing a longer survey's pair as it is saved: the destination dialog's own sentences.
+    case "growth_paired_elsewhere":
+      return errorResult("Another Pampas form is that Swift survey already. Choose another, or make a new one in Swift (growth_paired_elsewhere). Nothing was saved.");
+    case "growth_unknown_survey":
+      return errorResult("Swift no longer has the survey this destination names. Choose another (growth_unknown_survey). Nothing was saved.");
+    case "growth_archived_survey":
+      return errorResult("The Swift survey this destination names is archived (growth_archived_survey). Nothing was saved.");
+    case "growth_unavailable":
+      return errorResult("Swift did not answer. Try again in a minute (growth_unavailable). Nothing was saved.");
     case "fennec_email_required":
       return errorResult(
-        "The Fennec mapping has no email (fennec_email_required) and nothing was saved: Fennec files each lead by " +
-          "its email, so every delivery would fail. Map email to a form field key (get_form include 'fields') and call again.",
+        "The Fennec mapping has no email and no phone (fennec_email_required) and nothing was saved: Fennec files each " +
+          "lead by one of them, so every delivery would fail. Map email or phone to a question's key (in the form's file) and call again.",
       );
     case "unreachable":
       return errorResult(
@@ -1416,8 +926,9 @@ function destinationError(code: string, destinationId?: string): McpToolResult {
       return errorResult(
         "The destination config is not valid for this form (invalid) and nothing was saved. config.type must be " +
           "webhook { url, events[], profile }, email_notify { to[], subject?, replyToFieldId?, frequency }, " +
-          "auto_reply { emailFieldId, includeAnswers, includeRightsLink } or fennec { mapping }, and every field id " +
-          "must exist in the working definition (get_form include 'fields').",
+          "auto_reply { emailFieldId, includeAnswers, includeRightsLink }, fennec { mapping }" +
+          ", growth { growthFormKey, emailFieldId, consentFieldId, mapping? } or growth_survey { growthSurveyKey }" +
+          ", and every field id must exist in the working definition (the form's file: a question's id is its key unless it gives one).",
       );
   }
 }
@@ -1428,7 +939,9 @@ const createDestinationTool: Handler = async (ctx, args) => {
   const config = args.config;
   if (typeof config !== "object" || config === null || Array.isArray(config)) {
     return errorResult(
-      "config is required; an object whose type is webhook, email_notify, auto_reply or fennec (the tool's description gives each shape).",
+      "config is required; an object whose type is webhook, email_notify, auto_reply, fennec" +
+        " or growth" +
+        " (the tool's description gives each shape).",
     );
   }
   const result = await createDestination(mcpActor(ctx), formId, config);
@@ -1449,7 +962,7 @@ const deleteDestinationTool: Handler = async (ctx, args) => {
   const destinationId = strArg(args.destinationId);
   if (!destinationId) return errorResult("destinationId is required (from list_destinations).");
   const trip = destructiveTrip(ctx);
-  if (trip) return trip;
+  if (trip) return errorResult(trip);
   const result = await deleteDestination(mcpActor(ctx), formId, destinationId);
   if ("error" in result) {
     destructiveRefund(ctx);
@@ -1491,55 +1004,68 @@ const sendInvitesTool: Handler = async (ctx, args) => {
   if (!(await formExists(formId))) return formNotFound(formId);
   const recipientId = strArg(args.recipientId);
   const actor = mcpActor(ctx);
-  const rows = await listRecipients(formId);
-  const targets = recipientId
-    ? rows.filter((row) => row.id === recipientId)
-    : rows.filter((row) => row.status === "created");
-  if (recipientId && targets.length === 0) return recipientNotFound(recipientId);
-  let sent = 0;
-  let limited = 0;
-  let missing = 0;
-  for (const [index, target] of targets.entries()) {
-    // Sequential on purpose: sendInvite draws on the instance-wide outbound
-    // email ceiling, and a burst of parallel sends would race past it.
-    const result = await sendInvite(formId, actor, target.id);
-    if (result.ok) sent += 1;
-    else if (result.code === "mail_off") {
-      // No mail service is set up: no invite can go out, so stop and say so.
-      // The recipients stay 'created' and their personal links still work.
-      return jsonResult({
-        attempted: targets.length,
-        sent,
-        emailLimited: 0,
-        notFound: missing,
-        mailOff: true,
-        note:
-          "No mail service is set up on this Pampas, so no invite email went out. The recipients were created " +
-          "and each personal link works (Copy link on the form's Share page): share it by hand, or set up mail and call " +
-          "send_invites again.",
-      });
-    } else if (result.code === "email_limited") {
-      // The ceiling is per UTC day: every later send today is refused too, so
-      // stop (as the dashboard's "send all" does) and count the rest held.
-      limited = targets.length - index;
-      break;
-    } else missing += 1;
+  let result: Awaited<ReturnType<typeof sendUnsentInvites>>;
+  if (recipientId) {
+    const one = (await listRecipients(formId)).some((row) => row.id === recipientId) ? await sendInvite(formId, actor, recipientId) : null;
+    if (one === null) return recipientNotFound(recipientId);
+    const code = one.ok ? null : one.code;
+    result = {
+      attempted: 1,
+      sent: one.ok ? 1 : 0,
+      failed: code === "send_failed" ? 1 : 0,
+      missing: code === "recipient_not_found" ? 1 : 0,
+      notTried: code === "email_limited" || code === "mail_off" ? 1 : 0,
+      stopped: code === "email_limited" || code === "mail_off" ? code : null,
+    };
+  } else {
+    result = await sendUnsentInvites(formId, actor);
   }
-  return jsonResult({
-    attempted: targets.length,
-    sent,
-    emailLimited: limited,
-    notFound: missing,
+  const { attempted, sent, failed, notTried } = result;
+  const failure = failed > 0 ? { failed } : {};
+  if (result.stopped === "mail_off") {
+    // No mail service is set up: no invite can go out, so say so. The
+    // recipients stay 'created' and their personal links still work.
+    return jsonResult({
+      attempted,
+      sent,
+      emailLimited: 0,
+      notFound: result.missing,
+      ...failure,
+      mailOff: true,
+      note:
+        "No mail service is set up on this Pampas, so no invite email went out. The recipients were created " +
+        "and each personal link works (Copy link on the form's Share page): share it by hand, or set up mail and call " +
+        "send_invites again.",
+    });
+  }
+  // The ceiling is per UTC day: every later send today is refused too, so the rest are held.
+  const limited = result.stopped === "email_limited" ? notTried : 0;
+  const notes = [
+    ...(failed > 0
+      ? [
+          `The mail service did not take ${failed} invite(s), so those people were not emailed: check their addresses.` +
+            (result.stopped === "send_failed" && notTried > 0
+              ? ` Several failed in a row, so ${notTried} more were not tried. Call send_invites again to try them first.`
+              : ""),
+        ]
+      : []),
     ...(limited > 0
-      ? {
-          note:
-            `The instance's daily outbound email ceiling was reached, so ${limited} invite(s) were not sent. ` +
+      ? [
+          `The instance's daily outbound email ceiling was reached, so ${limited} invite(s) were not sent. ` +
             "It resets at 00:00 UTC; calling sooner sends nothing. " +
             (recipientId
               ? "Call send_invites for this recipientId again after then."
               : "Call send_invites again after then. It only emails recipients still in 'created', so nobody is invited twice."),
-        }
-      : {}),
+        ]
+      : []),
+  ];
+  return jsonResult({
+    attempted,
+    sent,
+    emailLimited: limited,
+    notFound: result.missing,
+    ...failure,
+    ...(notes.length > 0 ? { note: notes.join(" ") } : {}),
   });
 };
 
@@ -1553,51 +1079,17 @@ const deleteRecipientTool: Handler = async (ctx, args) => {
     return recipientNotFound(recipientId);
   }
   const trip = destructiveTrip(ctx);
-  if (trip) return trip;
+  if (trip) return errorResult(trip);
   // Their sessions are revoked and the row goes; submitted responses survive
   // with recipient_id nulled — the delete does not take responses with it.
   await deleteRecipient(formId, mcpActor(ctx), recipientId);
   return jsonResult({ ok: true });
 };
 
-const setRecipientPrefillTool: Handler = async (ctx, args) => {
-  const formId = strArg(args.formId);
-  if (!(await formExists(formId))) return formNotFound(formId);
-  const recipientId = strArg(args.recipientId);
-  if (!recipientId) return errorResult("recipientId is required (from list_recipients).");
-  const raw = args.prefill;
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    return errorResult(
-      "prefill must be an object of fieldKey → string (get_form include 'fields' lists the keys); {} clears it.",
-    );
-  }
-  const prefill: Record<string, string> = {};
-  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
-    if (typeof value !== "string") {
-      return errorResult(`prefill.${key.slice(0, 64)} must be a string. Send numbers and dates as text. Nothing was saved.`);
-    }
-    prefill[key] = value;
-  }
-  const rows = await listRecipients(formId);
-  if (!rows.some((row) => row.id === recipientId)) {
-    return recipientNotFound(recipientId);
-  }
-  await updateRecipientPrefill(formId, mcpActor(ctx), recipientId, prefill);
-  // The values never come back — list_recipients returns prefillKeys only.
-  return jsonResult({ ok: true, prefillKeys: Object.keys(prefill) });
-};
-
-// ---- Lifecycle: presets, fonts, keys -----------------------------------------
+// ---- Fonts --------------------------------------------------------------------
 //
-// The remaining dashboard removals, each behind the MCP identity's equivalent
-// of its action's guard. A preset is any signed-in user's to delete
-// (`requirePageUser`), so any caller may; fonts and API keys are Settings
-// (`requireAdminPageUser`), so the person the call acts as must be an admin at
-// call time, read live from `users`. All three
-// draw on the shared `api_destructive` bucket and declare `confirm`.
-//
-// Deliberately absent: clear_pairing. Its action demands a fresh password
-// step-up (`reauthAt` on the session), which an MCP call has no way to give.
+// Adding a font is a manager's (`requireAdminPageUser` on the dashboard), so the
+// person the call acts as is read live from `users`.
 
 /** The schema property every confirm-gated tool declares (the shared contract's wording). */
 const confirmProp = (arg: string) => ({
@@ -1614,28 +1106,7 @@ async function requireAdminKey(ctx: McpKeyCtx): Promise<McpToolResult | null> {
   );
 }
 
-const PRESET_ID = /^tpr_[0-9A-Za-z]{16}$/;
-
-// The three reads that name the ids the removals take. Each is gated like its
-// write: presets are any user's (the builder lists them), fonts and keys are
-// Settings, so admin-only. Metadata only — a font's stored files and a key's
-// digest never serialize.
-
-const listThemePresetsTool: Handler = async (_ctx, args) => {
-  const paging = pageArgs(args);
-  if (typeof paging === "string") return errorResult(paging);
-  // The builder page's query: name order, every column but the creator.
-  const rows = await db
-    .select({ id: themePresets.id, name: themePresets.name, theme: themePresets.theme, createdAt: themePresets.createdAt })
-    .from(themePresets)
-    .orderBy(asc(themePresets.name), asc(themePresets.id));
-  const { page, ...rest } = offsetPage(rows, paging.offset, paging.limit);
-  return jsonResult({
-    presets: page.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })),
-    count: page.length,
-    ...rest,
-  });
-};
+// Metadata only: a font's stored files never serialize.
 
 const listFontsTool: Handler = async (ctx, args) => {
   const denied = await requireAdminKey(ctx);
@@ -1648,7 +1119,7 @@ const listFontsTool: Handler = async (ctx, args) => {
   return jsonResult({
     count: page.length,
     ...rest,
-    // Settings' Fonts card offers the catalog beside what is installed; install_font takes its ids.
+    // The catalog beside what is installed, as the builder's font picker offers it; install_font takes its ids.
     ...(args.includeCatalog === true ? { catalog: FONT_CATALOG.map(({ id, family }) => ({ catalogId: id, family })) } : {}),
     fonts: page.map((font) => ({
       id: font.id,
@@ -1658,112 +1129,6 @@ const listFontsTool: Handler = async (ctx, args) => {
       downloadedAt: font.downloadedAt.toISOString(),
     })),
   });
-};
-
-const listApiKeysTool: Handler = async (ctx, args) => {
-  const denied = await requireAdminKey(ctx);
-  if (denied) return denied;
-  const paging = pageArgs(args);
-  if (typeof paging === "string") return errorResult(paging);
-  // Settings → API keys' query: display fields only, never the digest.
-  const rows = await db
-    .select({
-      id: apiKeys.id,
-      label: apiKeys.label,
-      scope: apiKeys.scope,
-      createdAt: apiKeys.createdAt,
-      lastUsedAt: apiKeys.lastUsedAt,
-      revokedAt: apiKeys.revokedAt,
-    })
-    .from(apiKeys)
-    .orderBy(desc(apiKeys.createdAt), desc(apiKeys.id));
-  const { page, ...rest } = offsetPage(rows, paging.offset, paging.limit);
-  return jsonResult({
-    count: page.length,
-    ...rest,
-    keys: page.map((row) => ({
-      ...row,
-      createdAt: row.createdAt.toISOString(),
-      lastUsedAt: iso(row.lastUsedAt),
-      revokedAt: iso(row.revokedAt),
-    })),
-  });
-};
-
-const deleteThemePresetTool: Handler = async (ctx, args) => {
-  const id = strArg(args.presetId);
-  if (!PRESET_ID.test(id)) return notFound("Theme preset", id, "list_theme_presets returns the valid presetIds");
-  const trip = destructiveTrip(ctx);
-  if (trip) return trip;
-  // deletePresetAction's transaction, with the key as the audited actor.
-  const deleted = await db.transaction(async (tx) => {
-    const rows = await tx.delete(themePresets).where(eq(themePresets.id, id)).returning({ id: themePresets.id });
-    if (rows.length === 0) return false;
-    await writeAudit(tx, {
-      actor: mcpActor(ctx),
-      action: "theme_preset.delete",
-      targetType: "theme_preset",
-      targetId: id,
-      meta: { keyLabel: ctx.key.label },
-    });
-    return true;
-  });
-  if (!deleted) {
-    destructiveRefund(ctx);
-    return notFound("Theme preset", id, "list_theme_presets returns the valid presetIds");
-  }
-  return jsonResult({ ok: true });
-};
-
-const removeFontTool: Handler = async (ctx, args) => {
-  const denied = await requireAdminKey(ctx);
-  if (denied) return denied;
-  const id = strArg(args.fontId);
-  if (!id) return errorResult("fontId is required (from list_fonts).");
-  const trip = destructiveTrip(ctx);
-  if (trip) return trip;
-  // The service audits a user actor; the accountable admin behind the key is that user.
-  const result = await removeFont(id, ctx.key.createdBy);
-  if ("error" in result) {
-    // Only a miss hands the token back; a failed removal may have half-run.
-    if (result.error === "font_not_found") destructiveRefund(ctx);
-    return errorResult(
-      result.error === "font_not_found"
-        ? `Font not found: ${id.slice(0, 64)}. list_fonts returns the installed fontIds. Retrying with the same id will not help.`
-        : "The font could not be removed (font_remove_failed). Call list_fonts: if it is still listed, calling " +
-          "again with the same fontId is safe; if it is gone, the removal went through.",
-    );
-  }
-  return jsonResult({ ok: true, family: result.family });
-};
-
-const revokeApiKeyTool: Handler = async (ctx, args) => {
-  const denied = await requireAdminKey(ctx);
-  if (denied) return denied;
-  const id = strArg(args.keyId);
-  if (!id) return errorResult("keyId is required (from list_api_keys).");
-  // revokeApiKeyAction's shape: refuse unknown and already-revoked, stamp revokedAt, audit.
-  const [row] = await db
-    .select({ label: apiKeys.label })
-    .from(apiKeys)
-    .where(and(eq(apiKeys.id, id), isNull(apiKeys.revokedAt)))
-    .limit(1);
-  if (!row) return errorResult(
-      `No live API key: ${id.slice(0, 64)}: it does not exist or is already revoked; list_api_keys shows each key with revokedAt. Retrying will not help.`,
-    );
-  const trip = destructiveTrip(ctx);
-  if (trip) return trip;
-  await db.transaction(async (tx) => {
-    await revokeApiKey(tx, id);
-    await writeAudit(tx, {
-      actor: mcpActor(ctx),
-      action: "api_key.revoke",
-      targetType: "apiKey",
-      targetId: id,
-      meta: { label: row.label, keyLabel: ctx.key.label },
-    });
-  });
-  return jsonResult({ ok: true });
 };
 
 // ---- AI: summary and brief ---------------------------------------------------
@@ -1812,12 +1177,12 @@ function aiUnavailable(reason: string, tool: string): McpToolResult {
     case "admin_no_model":
     case "admin_refused": {
       // Admin's refusal: the switch, the limits and the routing are all set in
-      // Admin → Usage, never here, so say where.
+      // Admin → AI, never here, so say where.
       const usage = adminUsageUrl();
       return errorResult(
         `${GATEWAY_REFUSAL_WORDS[reason]} (${reason}) Nothing was stored, and retrying will not help until an ` +
-          `operator changes it in Codefox Admin → Usage${usage ? ` (${usage})` : ""}.` +
-          (tool === "generate_form" ? " create_form builds a form without AI." : " get_summary has the non-AI aggregates."),
+          `operator changes it in Foxden Admin → AI${usage ? ` (${usage})` : ""}.` +
+          " get_summary has the non-AI aggregates.",
       );
     }
     case "request_failed":
@@ -1901,7 +1266,7 @@ const briefResponseTool: Handler = async (ctx, args) => {
   const formId = strArg(args.formId);
   if (!(await formExists(formId))) return formNotFound(formId);
   const responseId = strArg(args.responseId);
-  if (!responseId) return errorResult("responseId is required (from list_responses or search_responses).");
+  if (!responseId) return errorResult("responseId is required (from list_responses).");
   const badFlag = boolArg(args.refresh, "refresh");
   if (badFlag) return errorResult(badFlag);
 
@@ -1952,79 +1317,15 @@ const briefResponseTool: Handler = async (ctx, args) => {
   });
 };
 
-const getRespondentLinkTemplateTool: Handler = async (_ctx, args) => {
-  const formId = strArg(args.formId);
-  if (!formId) return errorResult("formId is required (from list_forms).");
-  const [form] = await db
-    .select({ settings: forms.settings, allowedOrigins: forms.allowedOrigins })
-    .from(forms)
-    .where(eq(forms.id, formId))
-    .limit(1);
-  if (!form) return formNotFound(formId);
-  const template = form.settings.respondentLinkTemplate ?? null;
-  // recipientLinkFor's rule: an unusable template is ignored, not fatal — the
-  // hosted link is used instead, and the model is told why.
-  const problem = template === null ? null : linkTemplateError(template, form.allowedOrigins);
-  const hostedLink = `${env().FORMS_ORIGIN}/r/{token}`;
-  return jsonResult({
-    formId,
-    template,
-    inUse: template !== null && problem === null ? template : hostedLink,
-    hostedLink,
-    allowedOrigins: form.allowedOrigins,
-    ...(problem
-      ? {
-          ignored: problem,
-          note:
-            problem === "origin_not_allowed"
-              ? "The saved template's origin is not one of allowedOrigins, so invites use hostedLink. Set a template on an allowed origin, or null."
-              : "The saved template is not an https URL with {token}, so invites use hostedLink. Set a valid one, or null.",
-        }
-      : {}),
-  });
-};
-
-const setRespondentLinkTemplateTool: Handler = async (ctx, args) => {
-  const formId = strArg(args.formId);
-  if (!formId) return errorResult("formId is required (from list_forms).");
-  const raw = args.template;
-  if (raw !== null && typeof raw !== "string") {
-    return errorResult(
-      "template is required: an https URL containing {token} (e.g. https://example.com/survey?t={token}), or null to use the hosted link.",
-    );
-  }
-  const template = raw === null ? null : raw.trim() || null;
-  const outcome = await setRespondentLinkTemplate(formId, mcpActor(ctx), template, { keyLabel: ctx.key.label });
-  switch (outcome) {
-    case "not_found":
-      return formNotFound(formId);
-    case "template_invalid":
-      return errorResult(
-        "template must be an https URL containing the {token} placeholder, e.g. https://example.com/survey?t={token} " +
-          "(template_invalid). Nothing was saved; pass null to use the hosted link.",
-      );
-    case "origin_not_allowed": {
-      const [form] = await db.select({ allowedOrigins: forms.allowedOrigins }).from(forms).where(eq(forms.id, formId)).limit(1);
-      const origins = form?.allowedOrigins ?? [];
-      return errorResult(
-        "The template's origin is not one of this form's allowed origins (origin_not_allowed) and nothing was saved. " +
-          (origins.length > 0
-            ? `Use one of: ${origins.join(", ")}, or pass null to use the hosted link. `
-            : "This form has none, so only null (the hosted link) can be saved until one is added. ") +
-          "update_share_settings sets the allowed origins (allowedOrigins).",
-      );
-    }
-  }
-  return jsonResult({ ok: true, template });
-};
-
 // ---- Workspace parity: every screen's act, a tool --------------------------
 //
 // The product owner's ruling: everything a person can read or do in
 // Pampas' dashboard, an agent can through these tools (mcp-parity.json maps each
 // page, route and server action to its tool). Each calls the same lib function
 // its screen calls, behind that screen's guard: the Share page and the builder
-// are any signed-in person's, Settings are a manager's (`requireAdminKey`).
+// are any signed-in person's, a font is a manager's (`requireAdminKey`). What is
+// on Settings (operator details, keys, pairing, updates) is a person's there, and
+// notices, updates and the activity log are Admin's own tools.
 // Two guards stay as they are, so their operations are `human` in the map: the
 // step-up a person gives before the page scripts and the Fennec pairing change
 // (an MCP call has no session to stamp), and the leak rule (no tool hands over
@@ -2045,7 +1346,7 @@ function base64Bytes(v: unknown, name: string, maxBytes: number): Uint8Array | s
   return bytes;
 }
 
-// ---- Forms: reopen, delete, builder generate, preview, assets -------------------
+// ---- Forms: reopen, preview, assets ---------------------------------------------
 
 const reopenFormTool: Handler = async (ctx, args) => {
   const formId = strArg(args.formId);
@@ -2064,55 +1365,6 @@ const reopenFormTool: Handler = async (ctx, args) => {
     );
   }
   return jsonResult({ ok: true, status: "published" });
-};
-
-const deleteFormTool: Handler = async (ctx, args) => {
-  const formId = strArg(args.formId);
-  if (!(await formExists(formId))) return formNotFound(formId);
-  const trip = destructiveTrip(ctx);
-  if (trip) return trip;
-  const result = await deleteDraftForm(formId, mcpActor(ctx), { keyLabel: ctx.key.label });
-  if (!result.ok) {
-    destructiveRefund(ctx);
-    return errorResult(
-      "Only a draft that was never published and has no responses (test ones included) can be deleted " +
-        "(not_deletable), and nothing was deleted. Close it with unpublish_form instead, so its responses stay.",
-    );
-  }
-  return jsonResult({ ok: true, name: result.name });
-};
-
-const generateDefinitionTool: Handler = async (ctx, args) => {
-  const formId = strArg(args.formId);
-  if (!(await formExists(formId))) return formNotFound(formId);
-  const prompt = strArg(args.prompt);
-  if (!prompt) return errorResult("prompt is required; describe the form to generate.");
-  const templateId = strArg(args.templateId) || undefined;
-  if (templateId && !(await listTemplates()).some((template) => template.id === templateId)) return templateNotFound(templateId);
-  let generated: Awaited<ReturnType<typeof generateIntoForm>>;
-  try {
-    generated = await generateIntoForm(formId, prompt, { templateId, externalUserId: ctx.key.createdBy });
-  } catch {
-    return aiUnavailable("request_failed", "generate_definition");
-  }
-  if (!generated) return formNotFound(formId);
-  if (!generated.ok || !generated.definition) {
-    const unavailable = aiUnavailableIssue(generated.issues);
-    if (unavailable) return aiUnavailable(unavailable.code, "generate_definition");
-    return errorResult(
-      "The model's draft did not validate after one repair (generation_failed) and nothing was saved: " +
-        `${(generated.issues ?? []).map((i) => `${i.path || "$"}: ${i.code}`).join("; ") || "no definition came back"}. ` +
-        "Calling again (one more AI call) may succeed, or simplify the prompt.",
-    );
-  }
-  return jsonResult({
-    formId,
-    definition: generated.definition,
-    notes: generated.notes,
-    dropped: generated.dropped,
-    saved: false,
-    note: "Nothing was saved. To keep it, call update_form_definition with this definition and get_form's definitionRevision.",
-  });
 };
 
 const previewFormTool: Handler = async (ctx, args) => {
@@ -2142,28 +1394,8 @@ const uploadFormAssetTool: Handler = async (_ctx, args) => {
   return jsonResult({
     url: stored.path,
     publicUrl: `${env().FORMS_ORIGIN}${stored.path}`,
-    note: "Use url in the theme (logo, background) or a cover in the definition, then save with update_form_definition.",
+    note: "Use url in the theme (logo, background) or as a cover in the form's file, /pampas/forms/<key>.yaml.",
   });
-};
-
-const saveThemePresetTool: Handler = async (ctx, args) => {
-  const result = await saveThemePreset(mcpActor(ctx), ctx.key.createdBy, args.name, args.theme, { keyLabel: ctx.key.label });
-  if (!result.ok) {
-    switch (result.code) {
-      case "name_required":
-        return errorResult("name is required: the preset's name, non-empty.");
-      case "name_too_long":
-        return errorResult("name is past 120 characters; use a shorter preset name.");
-      case "theme_invalid":
-        return errorResult(
-          "theme is not a valid form theme (theme_invalid) and nothing was saved. Copy the shape from get_form " +
-            "include 'full' (definition.theme) or from list_theme_presets.",
-        );
-      case "name_taken":
-        return errorResult("A preset with that name already exists (name_taken); nothing was saved. Pick another name.");
-    }
-  }
-  return jsonResult({ id: result.id });
 };
 
 // ---- Share page ---------------------------------------------------------------
@@ -2204,9 +1436,7 @@ const getShareSettingsTool: Handler = async (ctx, args) => {
       ready: await aiReady("best"),
       passwordDefault: form.passwordSet && form.settings.aiEnabled === undefined,
     },
-    socialPreview: form.settings.ogImage !== false,
     allowedOrigins: form.allowedOrigins,
-    respondentLinkTemplate: form.settings.respondentLinkTemplate ?? null,
     hiddenFields: form.workingDefinition.hiddenFields ?? [],
     captureUtm: form.workingDefinition.settings.captureUtm ?? false,
     embed: {
@@ -2226,15 +1456,17 @@ const getShareSettingsTool: Handler = async (ctx, args) => {
 };
 
 /** update_share_settings' whole surface. */
-const SHARE_SETTING_KEYS = ["testMode", "aiEnabled", "socialPreview", "captchaMode", "allowedOrigins", "removePassword"] as const;
+const SHARE_SETTING_KEYS = ["testMode", "aiEnabled", "captchaMode", "allowedOrigins", "removePassword"] as const;
 
 const updateShareSettingsTool: Handler = async (ctx, args) => {
   const formId = strArg(args.formId);
   if (!(await formExists(formId))) return formNotFound(formId);
+  // An assistant that cached the old list may still send this one.
+  if (args.socialPreview !== undefined) return errorResult("socialPreview is gone: the preview of a shared link can no longer be switched. Nothing was changed.");
   if (!SHARE_SETTING_KEYS.some((key) => args[key] !== undefined)) {
     return errorResult(`Nothing to change. Pass at least one of ${SHARE_SETTING_KEYS.join(", ")}.`);
   }
-  for (const flag of ["testMode", "aiEnabled", "socialPreview", "removePassword"] as const) {
+  for (const flag of ["testMode", "aiEnabled", "removePassword"] as const) {
     const bad = boolArg(args[flag], flag);
     if (bad) return errorResult(bad);
   }
@@ -2269,7 +1501,6 @@ const updateShareSettingsTool: Handler = async (ctx, args) => {
   if (args.captchaMode !== undefined) steps.push(["captchaMode", () => setCaptchaMode(formId, actor, args.captchaMode as CaptchaMode, auditMeta)]);
   if (args.testMode !== undefined) steps.push(["testMode", () => setTestMode(formId, actor, args.testMode === true, auditMeta)]);
   if (args.aiEnabled !== undefined) steps.push(["aiEnabled", () => setAiEnabled(formId, actor, args.aiEnabled === true, auditMeta)]);
-  if (args.socialPreview !== undefined) steps.push(["socialPreview", () => setSocialPreview(formId, actor, args.socialPreview === true, auditMeta)]);
   for (const [name, run] of steps) {
     const miss = await saved(name, run());
     if (miss) return miss;
@@ -2284,13 +1515,34 @@ const updateDestinationTool: Handler = async (ctx, args) => {
   if (!(await formExists(formId))) return formNotFound(formId);
   const destinationId = strArg(args.destinationId);
   if (!destinationId) return errorResult("destinationId is required (from list_destinations).");
-  const config = args.config;
-  if (typeof config !== "object" || config === null || Array.isArray(config)) {
-    return errorResult("config is required: the whole destination config, of the same type it has now (list_destinations shows it).");
+  const { config, enabled } = args;
+  const badFlag = boolArg(enabled, "enabled");
+  if (badFlag) return errorResult(badFlag);
+  if (config === undefined && enabled === undefined) return errorResult("Nothing to change. Pass config and/or enabled (true or false).");
+  if (config !== undefined) {
+    if (typeof config !== "object" || config === null || Array.isArray(config)) {
+      return errorResult("config must be the whole destination config, of the same type it has now (list_destinations shows it).");
+    }
+    const result = await updateDestination(mcpActor(ctx), formId, destinationId, config);
+    if ("error" in result) return destinationError(result.error, destinationId);
   }
-  const result = await updateDestination(mcpActor(ctx), formId, destinationId, config);
-  if ("error" in result) return destinationError(result.error, destinationId);
-  return jsonResult({ ok: true });
+  if (enabled === undefined) return jsonResult({ ok: true });
+  const result = await setDestinationEnabled(mcpActor(ctx), formId, destinationId, enabled === true);
+  if ("error" in result) return destinationNotFound(destinationId);
+  // Turning a destination back on resends what failed while it was off; say how many.
+  return jsonResult(result.requeued > 0 ? { ok: true, requeued: result.requeued } : { ok: true });
+};
+
+/** The response page's Make a lead. */
+const makeLeadTool: Handler = async (ctx, args) => {
+  const formId = strArg(args.formId);
+  if (!(await formExists(formId))) return formNotFound(formId);
+  const responseId = strArg(args.responseId);
+  if (!responseId) return errorResult("responseId is required (from list_responses).");
+  const result = await makeLead(mcpActor(ctx), formId, responseId);
+  if (!("error" in result)) return jsonResult({ ok: true, already: result.already });
+  if (result.error === "pairing_required" || result.error === "fennec_email_required") return destinationError(result.error);
+  return errorResult(`${result.reason ?? humanError(result.error)} (${result.error})`);
 };
 
 const ATTACH_BRIEF_WORDS: Record<string, string> = {
@@ -2299,7 +1551,7 @@ const ATTACH_BRIEF_WORDS: Record<string, string> = {
   response_not_submitted:
     "The response is not a submitted, undeleted response of this form (response_not_submitted). list_responses returns the ones that are.",
   attach_failed:
-    "Fennec did not take the note (attach_failed): check the pairing (get_instance_settings) and the form's Fennec destination, then call again.",
+    "Fennec did not take the note (attach_failed): check the pairing (on Settings) and the form's Fennec destination, then call again.",
 };
 
 const attachBriefToFennecTool: Handler = async (ctx, args) => {
@@ -2315,79 +1567,7 @@ const attachBriefToFennecTool: Handler = async (ctx, args) => {
   return jsonResult({ ok: true });
 };
 
-// ---- Settings (managers) ------------------------------------------------------------
-
-const getInstanceSettingsTool: Handler = async (ctx) => {
-  const denied = await requireAdminKey(ctx);
-  if (denied) return denied;
-  const [identityRows, pairing] = await Promise.all([
-    db
-      .select({
-        orgName: instanceSettings.orgName,
-        operatorContact: instanceSettings.operatorContact,
-        captchaProvider: instanceSettings.captchaProvider,
-        captchaSiteKey: instanceSettings.captchaSiteKey,
-      })
-      .from(instanceSettings)
-      .where(eq(instanceSettings.id, "default"))
-      .limit(1),
-    getPairing("fennec"),
-  ]);
-  const identity = identityRows[0];
-  const setupUrl = serverSetupUrl();
-  const serverCaptcha = serverCaptchaKeys();
-  const ownCaptcha = identity?.captchaProvider && identity.captchaSiteKey ? { provider: identity.captchaProvider, siteKey: identity.captchaSiteKey } : null;
-  return jsonResult({
-    orgName: identity?.orgName?.trim() || "",
-    companyName: orgName(),
-    companyNameSetInAdmin: workspaceSetInAdmin(),
-    operatorContact: identity?.operatorContact?.trim() || "",
-    companyContact: workspaceBrand()?.supportEmail ?? null,
-    peopleManagedIn: adminPeopleUrl(),
-    serverSetupUrl: setupUrl,
-    fennecPairing: pairing
-      ? {
-          baseUrl: pairing.baseUrl,
-          source: pairing.source,
-          pairedAt: pairing.source === "server" ? null : iso(pairing.pairedAt),
-          lastOkAt: iso(pairing.lastOkAt),
-        }
-      : null,
-    // Where the captcha keys are set, and which are in use: Admin's while it is connected, the server's file when it
-    // holds keys, else Pampas' own (saved in Settings: no tool takes a credential). The secret never leaves the server.
-    captcha: setupUrl
-      ? { setIn: "admin", inUse: serverCaptcha?.provider ?? ownCaptcha?.provider ?? null }
-      : serverCaptcha
-        ? { setIn: "server", inUse: serverCaptcha.provider }
-        : { setIn: "pampas", inUse: ownCaptcha?.provider ?? null, siteKey: ownCaptcha?.siteKey ?? null },
-    ai: { mode: aiMode(), usageUrl: adminUsageUrl() },
-  });
-};
-
-const updateInstanceSettingsTool: Handler = async (ctx, args) => {
-  const denied = await requireAdminKey(ctx);
-  if (denied) return denied;
-  for (const name of ["orgName", "operatorContact"] as const) {
-    if (args[name] !== undefined && typeof args[name] !== "string") return errorResult(`${name} must be a string ("" clears it).`);
-  }
-  if (args.orgName === undefined && args.operatorContact === undefined) {
-    return errorResult("Nothing to change. Pass orgName and/or operatorContact.");
-  }
-  const [current] = await db
-    .select({ orgName: instanceSettings.orgName, operatorContact: instanceSettings.operatorContact })
-    .from(instanceSettings)
-    .where(eq(instanceSettings.id, "default"))
-    .limit(1);
-  await updateInstanceSettings(
-    mcpActor(ctx),
-    {
-      orgName: typeof args.orgName === "string" ? args.orgName : current?.orgName ?? "",
-      operatorContact: typeof args.operatorContact === "string" ? args.operatorContact : current?.operatorContact ?? "",
-    },
-    { keyLabel: ctx.key.label },
-  );
-  return jsonResult({ ok: true });
-};
+// ---- Fonts (managers) ------------------------------------------------------------
 
 const installFontTool: Handler = async (ctx, args) => {
   const denied = await requireAdminKey(ctx);
@@ -2404,134 +1584,6 @@ const installFontTool: Handler = async (ctx, args) => {
   }
   return jsonResult({ ok: true, family: result.family });
 };
-
-/** Captcha keys are Admin's to set while it is connected. */
-const CAPTCHA_ADMIN_MANAGED = "Codefox Admin manages this server's captcha keys (admin_managed): set them on Pampas' page in Admin.";
-
-const clearCaptchaKeysTool: Handler = async (ctx) => {
-  const denied = await requireAdminKey(ctx);
-  if (denied) return denied;
-  const outcome = await clearCaptchaKeys(mcpActor(ctx), { keyLabel: ctx.key.label });
-  if (!outcome.ok) return errorResult(CAPTCHA_ADMIN_MANAGED);
-  return jsonResult({ ok: true });
-};
-
-const getUpdateStatusTool: Handler = async (ctx) => {
-  const denied = await requireAdminKey(ctx);
-  if (denied) return denied;
-  return jsonResult({
-    ...(await pampasUpdatesStatus()),
-    ...(serverSetupUrl() ? { note: "Codefox Admin updates and restarts every product while it is connected; its Products page does it there." } : {}),
-  });
-};
-
-const applyUpdateTool: Handler = async (ctx, args) => {
-  const denied = await requireAdminKey(ctx);
-  if (denied) return denied;
-  const tag = strArg(args.tag);
-  if (!tag) return errorResult("tag is required: the newest version get_update_status names.");
-  const answer = await applyPampasUpdate({ tag });
-  if (answer.status >= 400) {
-    const message = typeof answer.body.error === "string" ? answer.body.error : "The update was not started.";
-    return errorResult(`${message} Nothing changed.`);
-  }
-  return jsonResult({ ok: true, tag, note: "The updater rolls the new build in now and puts the old one back if it fails. get_update_status follows it." });
-};
-
-// ---- The person's own: notifications ---------------------------------------------------
-
-const notificationIdsArg = (v: unknown): string[] | undefined | string => {
-  if (v === undefined) return undefined;
-  if (!Array.isArray(v) || v.some((id) => typeof id !== "string") || v.length > 500) {
-    return "notificationIds must be an array of up to 500 notification ids (from list_notifications), or omitted for all.";
-  }
-  return v as string[];
-};
-
-const listNotificationsTool: Handler = async (ctx) => {
-  const [data, unread] = await Promise.all([feed(ctx.key.createdBy), unreadCount(ctx.key.createdBy)]);
-  return jsonResult({ unread, notifications: data, count: data.length });
-};
-
-const markNotificationsReadTool: Handler = async (ctx, args) => {
-  const ids = notificationIdsArg(args.notificationIds);
-  if (typeof ids === "string") return errorResult(ids);
-  return jsonResult({ marked: await markRead(ctx.key.createdBy, ids) });
-};
-
-const clearNotificationsTool: Handler = async (ctx, args) => {
-  const which = strArg(args.notificationId);
-  if (!which) return errorResult('notificationId is required: one id from list_notifications, or "all" for the whole feed.');
-  const trip = destructiveTrip(ctx);
-  if (trip) return trip;
-  const cleared = await clearNotifications(ctx.key.createdBy, which === "all" ? undefined : [which]);
-  if (cleared === 0) destructiveRefund(ctx);
-  return jsonResult({ cleared });
-};
-
-const notificationPreferencesOf = (userId: string) =>
-  preferences.preferencesOf(db, userId, TOPICS, { mail: env().EMAIL_BACKEND !== "none" });
-
-const getNotificationPreferencesTool: Handler = async (ctx) => jsonResult({ ...(await notificationPreferencesOf(ctx.key.createdBy)) });
-
-const setNotificationPreferencesTool: Handler = async (ctx, args) => {
-  const userId = ctx.key.createdBy;
-  const change = readPreferencesChange({ choices: args.choices, inbox: args.inbox }, await notificationPreferencesOf(userId));
-  if (!change) {
-    return errorResult(
-      "Send choices (topic id to now or off) and/or inbox (topic id to true or false), each a topic and an option " +
-        "get_notification_preferences lists. Nothing was changed.",
-    );
-  }
-  await db.transaction((tx) => preferences.apply(tx, userId, TOPICS, change));
-  return jsonResult({ ...(await notificationPreferencesOf(userId)) });
-};
-
-// ---- The rail: bug report, API reference ---------------------------------------------------
-
-const reportBugTool: Handler = async (ctx, args) => {
-  const destination = bugReportDestination();
-  if (!destination) return errorResult("Bug reporting is not set up on this Pampas (not_configured); retrying will not help.");
-  const [user] = await db.select({ email: users.email, name: users.name }).from(users).where(eq(users.id, ctx.key.createdBy)).limit(1);
-  if (!user) return errorResult("The person this call acts for was not found.");
-  const screenshots: Array<{ filename: string; contentType: string; contentBase64: string }> = [];
-  if (args.screenshot !== undefined) {
-    const bytes = base64Bytes(args.screenshot, "screenshot", MCP_INLINE_FILE_MAX_BYTES);
-    if (typeof bytes === "string") return errorResult(bytes);
-    const sniffed = await fileTypeFromBuffer(bytes);
-    if (!sniffed || !sniffed.mime.startsWith("image/")) return errorResult("screenshot must be an image (PNG, JPEG or WebP). Nothing was sent.");
-    screenshots.push({ filename: `screenshot.${sniffed.ext}`, contentType: sniffed.mime, contentBase64: Buffer.from(bytes).toString("base64") });
-  }
-  const result = await relayBugReport({
-    body: {
-      kind: args.kind,
-      severity: args.severity,
-      description: args.description,
-      context: {
-        pageUrl: strArg(args.pageUrl) || null,
-        route: null,
-        userAgent: `${MCP_SERVER_INFO.name}/${MCP_SERVER_INFO.version} (MCP)`,
-        capturedAt: new Date().toISOString(),
-      },
-      ...(screenshots.length > 0 ? { screenshots } : {}),
-    },
-    destination,
-    source: "pampas",
-    orgId: bugReportOrgId(),
-    reporter: { email: user.email, name: user.name ?? null },
-  });
-  if (result.status === 400) {
-    return errorResult(
-      `kind must be one of ${BUG_KINDS.join(", ")}, severity one of ${BUG_SEVERITIES.join(", ")}, and description ` +
-        "10 to 5000 characters (invalid_report). Nothing was sent.",
-    );
-  }
-  if (result.status !== 200) return errorResult("The report could not be delivered (delivery_failed). It is safe to call again in a minute.");
-  return jsonResult(result.body);
-};
-
-const getApiReferenceTool: Handler = async () =>
-  jsonResult({ ...(buildOpenApiDocument(env().BASE_URL) as unknown as Record<string, unknown>) });
 
 export const pampasToolset: McpToolset = [
   {
@@ -2564,41 +1616,13 @@ export const pampasToolset: McpToolset = [
   },
   {
     def: {
-      name: "get_form",
-      title: "Get form",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "Get one form: its summary plus the CURRENT working definition (pages, fields, logic, " +
-        "theme) and its definitionRevision; possibly ahead of the published version " +
-        "respondents see. include picks how much: summary (metadata and counts), fields (plus " +
-        "pages, fields with options, hidden fields and variables; no theme or logic bodies), " +
-        "or full. Omitted, it is full unless the definition passes 60,000 characters, when the " +
-        "summary comes back with a truncated note; an explicit include \"full\" is never cut; " +
-        "use it to edit and save with update_form_definition.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          formId: { type: "string", description: "Form id from list_forms" },
-          include: {
-            type: "string",
-            enum: ["summary", "fields", "full"],
-            description: "How much of the definition to return (default: full, capped at 60,000 characters)",
-          },
-        },
-        required: ["formId"],
-      },
-    },
-    handler: getFormTool,
-  },
-  {
-    def: {
       name: "list_responses",
       title: "List responses",
       annotations: { readOnlyHint: true, openWorldHint: false },
       description:
         "List a form's submitted and edited responses, newest first, each row with its answers " +
         "keyed by field key (full detail via get_response; includeAnswers: false leaves them " +
-        "out). filter narrows to suspected-spam or deleted (restorable) rows; verified splits on " +
+        "out). query keeps only the responses whose answers contain that text; filter narrows to suspected-spam or deleted (restorable) rows; verified splits on " +
         "OTP-verified email; recipientId narrows to one recipient; limit caps the page (default " +
         "25, max 50). total counts every match; nextCursor pages on, absent on the last page. " +
         WRAP_SENTENCE,
@@ -2617,6 +1641,7 @@ export const pampasToolset: McpToolset = [
             description: "Only responses with (yes) or without (no) an OTP-verified email",
           },
           recipientId: { type: "string", description: "Only this recipient's responses (from list_recipients)" },
+          query: { type: "string", description: "Only responses whose answers contain this text (2 to 200 characters, wildcards match literally)" },
           limit: { type: "integer", minimum: 1, maximum: 50, description: "Rows to return (default 25)" },
           cursor: {
             type: "string",
@@ -2634,6 +1659,30 @@ export const pampasToolset: McpToolset = [
   },
   {
     def: {
+      name: "find_responses",
+      title: "Find responses by person",
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      description:
+        "Find what a person filled in, across every form: the submitted and edited responses whose verified " +
+        "email, whose invitation (the recipient's name or address) or one of whose answers contains query, so a " +
+        "name, an email address or a company finds them. Newest first, each with its form, when it was " +
+        "submitted, who it was from and the answer that matched (clipped; get_response has the rest). Test " +
+        "responses, suspected spam and deleted ones are left out; list_responses reads those, one form at a " +
+        "time. limit caps the page (default 25, max 50); truncated says more matched. " +
+        WRAP_SENTENCE,
+      inputSchema: {
+        type: "object",
+        properties: {
+          query: { type: "string", description: "Part of a name, an email address or a company (2 to 200 characters, wildcards match literally)" },
+          limit: { type: "integer", minimum: 1, maximum: 50, description: "Rows to return (default 25)" },
+        },
+        required: ["query"],
+      },
+    },
+    handler: findResponsesTool,
+  },
+  {
+    def: {
       name: "get_response",
       title: "Get response",
       annotations: { readOnlyHint: true, openWorldHint: false },
@@ -2647,38 +1696,12 @@ export const pampasToolset: McpToolset = [
         type: "object",
         properties: {
           formId: { type: "string", description: "Form id from list_forms" },
-          responseId: { type: "string", description: "Response id from list_responses or search_responses" },
+          responseId: { type: "string", description: "Response id from list_responses" },
         },
         required: ["formId", "responseId"],
       },
     },
     handler: getResponseTool,
-  },
-  {
-    def: {
-      name: "search_responses",
-      title: "Search responses",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "Substring-search the answer text of one form's submitted responses (case-insensitive, " +
-        "q of 2–200 characters, wildcards match literally), newest first, capped at 50 hits. " +
-        "Each hit is a list_responses row with its answers, the matched text among them " +
-        "(includeAnswers: false leaves the answers out). " +
-        WRAP_SENTENCE,
-      inputSchema: {
-        type: "object",
-        properties: {
-          formId: { type: "string", description: "Form id from list_forms" },
-          q: { type: "string", description: "Substring to find in answer text (2–200 characters)" },
-          includeAnswers: {
-            type: "boolean",
-            description: "Attach each hit's answers (default true); false for ids, states and timestamps only",
-          },
-        },
-        required: ["formId", "q"],
-      },
-    },
-    handler: searchResponsesTool,
   },
   {
     def: {
@@ -2771,8 +1794,8 @@ export const pampasToolset: McpToolset = [
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       description:
         "Start a CSV export of a form's responses, newest first: the same rows as the Responses list (test responses included and marked, deleted ones left out), one column per question named by its label. Not read-only: it enqueues a " +
-        "background job that materialises a CSV file server-side. Returns { exportId, status: 'pending' }; poll get_export with " +
-        "the exportId for the signed download URL (7-day retention). The list's filters are optional: with any of " +
+        "background job that materialises a CSV file server-side. Returns { exportId, status: 'pending' }; call download_file with " +
+        "the exportId for the file (kept 7 days). The list's filters are optional: with any of " +
         "filter, verified, recipientId, query, from or to, the CSV holds only the rows the list shows for them.",
       inputSchema: {
         type: "object",
@@ -2793,50 +1816,20 @@ export const pampasToolset: McpToolset = [
 
   {
     def: {
-      name: "whoami",
-      title: "Who am I",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "Describe this connection: the server, the identity behind it (the gateway's key id and " +
-        "label, and the Pampas user it acts as), the standing rate and page limits, and the " +
-        "instance's public origins.",
-      inputSchema: { type: "object", properties: {} },
-    },
-    handler: whoamiTool,
-  },
-  {
-    def: {
-      name: "get_export",
-      title: "Get export",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "Check a CSV export started by export_responses: status (pending | done | failed) and, " +
-        "once done, a signed download URL with the expiry it stops working at (the CSV's own " +
-        "7-day retention). Poll this after export_responses rather than assuming the file exists.",
-      inputSchema: {
-        type: "object",
-        properties: { exportId: { type: "string", description: "Export id from export_responses" } },
-        required: ["exportId"],
-      },
-    },
-    handler: getExportTool,
-  },
-  {
-    def: {
       name: "download_file",
       title: "Download a file",
       annotations: { readOnlyHint: true, openWorldHint: false },
       description:
-        "Download a file as a file you can read: a finished CSV export (exportId from export_responses " +
-        "or get_export) or one file a respondent uploaded (fileId with its formId and responseId, from " +
+        "Download a file as a file you can read: a finished CSV export (exportId from " +
+        "export_responses) or one file a respondent uploaded (fileId with its formId and responseId, from " +
         "get_response). Up to 10 MB comes back attached to the result; a larger one comes back as the " +
-        "signed, expiring link only. An export that is still building is refused until get_export shows " +
-        "it done. " +
+        "signed, expiring link only. An export that is still building answers status pending: call again in a " +
+        "few seconds. " +
         WRAP_SENTENCE,
       inputSchema: {
         type: "object",
         properties: {
-          exportId: { type: "string", description: "Export id from export_responses or get_export" },
+          exportId: { type: "string", description: "Export id from export_responses" },
           formId: { type: "string", description: "The response's form id, with fileId" },
           responseId: { type: "string", description: "Response id from get_response, with fileId" },
           fileId: { type: "string", description: "File id from get_response's answers[].files" },
@@ -2904,81 +1897,12 @@ export const pampasToolset: McpToolset = [
   },
   {
     def: {
-      name: "list_templates",
-      title: "List templates",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "List the built-in form templates: id, name, description, badges, the destination each " +
-        "suggests, and a preview of its pages and questions. Pass an id to create_form's " +
-        "templateId, or to get_template for the full definition. Pages by limit/offset with " +
-        "total; nextOffset is absent on the last page.",
-      inputSchema: { type: "object", properties: { ...pageProps() } },
-    },
-    handler: listTemplatesTool,
-  },
-  {
-    def: {
-      name: "get_template",
-      title: "Get template",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "Get one template's full definition; the same JSON shape update_form_definition takes, so " +
-        "it can be edited and saved onto an existing form rather than only starting a new one.",
-      inputSchema: {
-        type: "object",
-        properties: { templateId: { type: "string", description: "Template id from list_templates" } },
-        required: ["templateId"],
-      },
-    },
-    handler: getTemplateTool,
-  },
-  {
-    def: {
-      name: "list_activity",
-      title: "List activity",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "List the instance's audit feed, newest first: who did what to which form, response, " +
-        "recipient, destination or key, with the flat scalars each action records. filter " +
-        "narrows to one family (forms, responses, recipients, deliveries, api, system); api " +
-        "covers key lifecycle plus everything any API key or MCP session did. Pages by " +
-        "limit/offset with total; nextOffset is absent on the last page. The feed itself stops at " +
-        "200 events; capped says the cap was hit.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          filter: {
-            type: "string",
-            enum: ["all", "forms", "responses", "recipients", "deliveries", "api", "system"],
-            description: "Action family (default all)",
-          },
-          ...pageProps(MAX_LIMIT, DEFAULT_LIMIT),
-        },
-      },
-    },
-    handler: listActivityTool,
-  },
-  {
-    def: {
-      name: "list_theme_presets",
-      title: "List theme presets",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "List the saved theme presets, by name: id, name, the theme values each applies and " +
-        "when it was saved. The ids are what delete_theme_preset takes. Pages by limit/offset " +
-        "with total; nextOffset is absent on the last page.",
-      inputSchema: { type: "object", properties: { ...pageProps() } },
-    },
-    handler: listThemePresetsTool,
-  },
-  {
-    def: {
       name: "list_fonts",
       title: "List fonts",
       annotations: { readOnlyHint: true, openWorldHint: false },
       description:
         "Managers only. List the font families installed on this instance: id, family, weights, " +
-        "license and install time; never the stored files. The ids are what remove_font takes. " +
+        "license and install time; never the stored files. " +
         "Pages by limit/offset with total; nextOffset is absent on the last page. includeCatalog adds the catalog " +
         "of families install_font can download.",
       inputSchema: {
@@ -2990,19 +1914,6 @@ export const pampasToolset: McpToolset = [
       },
     },
     handler: listFontsTool,
-  },
-  {
-    def: {
-      name: "list_api_keys",
-      title: "List API keys",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "Managers only. List this instance's REST API keys (pfk_, for /api/v1), newest first: id, " +
-        "label, scope, created, last used and revoked times, never the key or its digest. The ids are what revoke_api_key takes. Pages by limit/offset " +
-        "with total; nextOffset is absent on the last page.",
-      inputSchema: { type: "object", properties: { ...pageProps() } },
-    },
-    handler: listApiKeysTool,
   },
   {
     def: {
@@ -3060,7 +1971,7 @@ export const pampasToolset: McpToolset = [
         type: "object",
         properties: {
           formId: { type: "string", description: "Form id from list_forms" },
-          responseId: { type: "string", description: "Response id from list_responses or search_responses" },
+          responseId: { type: "string", description: "Response id from list_responses" },
           refresh: {
             type: "boolean",
             description: "Ignore a cached brief and make a new AI call (default false)",
@@ -3071,134 +1982,7 @@ export const pampasToolset: McpToolset = [
     },
     handler: briefResponseTool,
   },
-  {
-    def: {
-      name: "get_respondent_link_template",
-      title: "Get respondent link template",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "Get where a form's recipient invite links point: the saved template (an https URL on one of the " +
-        "form's allowed origins, with {token} where the recipient token goes) or null, the link actually in " +
-        "use (inUse: the hosted /r/{token} link when no usable template is saved, with ignored saying why), " +
-        "and allowedOrigins, the origins set_respondent_link_template accepts.",
-      inputSchema: {
-        type: "object",
-        properties: { formId: { type: "string", description: "Form id from list_forms" } },
-        required: ["formId"],
-      },
-    },
-    handler: getRespondentLinkTemplateTool,
-  },
 
-  {
-    def: {
-      name: "create_form",
-      title: "Create form",
-      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-      description:
-        "Create a form, in draft. Without definition it starts empty (one page, no fields); an " +
-        "inline definition (or a templateId from list_templates, which supplies one) runs " +
-        "through the importer; unknown constructs are stripped and reported back in stripped. " +
-        "key is the public URL slug, derived from name when omitted; testMode creates the form " +
-        "in test mode. Returns { id, key, stripped }.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          name: { type: "string", description: "Display name" },
-          key: {
-            type: "string",
-            pattern: "^[a-z][a-z0-9_]*$",
-            description: "Public URL slug, derived from name when omitted",
-          },
-          testMode: { type: "boolean", description: "Create in test mode (default false)" },
-          definition: {
-            type: "object",
-            description:
-              "Optional full form definition; imported with unknown constructs stripped and reported",
-          },
-          templateId: {
-            type: "string",
-            description: "Start from a template (from list_templates) instead of an inline definition",
-          },
-        },
-        required: ["name"],
-      },
-    },
-    handler: createFormTool,
-  },
-  {
-    def: {
-      name: "generate_form",
-      title: "Generate form (AI)",
-      // Not read-only (it creates a form) and not destructive, but openWorld:
-      // it calls a model (through Codefox Admin's LLM gateway) and may fetch a
-      // document URL; both reach outside this server's own data.
-      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
-      description:
-        "Generate a draft form from a natural-language description, optionally seeded by a " +
-        "reference document: documentText (text you hold) or documentFile (a file as base64), " +
-        "and/or documentUrl (a PDF, " +
-        "Word or text document fetched server-side through the outbound-URL guard), combined " +
-        "and capped. The model's definition is validated, repaired once, and imported as a " +
-        "draft; publish_form opens it. key is the URL slug, derived from name when omitted. " +
-        "Needs AI on this instance: connected to Codefox Admin, whose gateway serves it (else " +
-        "not_configured). Returns { id, key, " +
-        "stripped, notes, dropped }.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          name: { type: "string", description: "Display name" },
-          prompt: { type: "string", description: "What the form should collect, in plain language" },
-          key: {
-            type: "string",
-            pattern: "^[a-z][a-z0-9_]*$",
-            description: "Public URL slug, derived from name when omitted",
-          },
-          documentText: {
-            type: "string",
-            description: "Reference text to seed generation (an uploaded file's text, pasted notes)",
-          },
-          documentUrl: {
-            type: "string",
-            description: "URL of a PDF/Word/text document, fetched and extracted server-side",
-          },
-          documentFile: {
-            type: "string",
-            description: "A PDF, Word or text file as base64 (or a foxden-file handle), extracted server-side; not with documentText",
-          },
-          templateId: { type: "string", description: "Optional style template to imitate (id from list_templates)" },
-          testMode: { type: "boolean", description: "Create in test mode (default false)" },
-        },
-        required: ["name", "prompt"],
-      },
-    },
-    handler: generateFormTool,
-  },
-  {
-    def: {
-      name: "update_form_definition",
-      title: "Update form definition",
-      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-      description:
-        "Overwrites a form's working definition with the one passed (validated server-side, " +
-        "custom CSS sanitized; the strips come back as cssReport). Optimistic concurrency: pass get_form's " +
-        "definitionRevision as revision; a stale value is refused as revision_conflict. " +
-        "Respondents keep seeing the published version until publish_form.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          formId: { type: "string", description: "Form id from list_forms" },
-          definition: { type: "object", description: "The full working definition (validated server-side)" },
-          revision: {
-            type: "integer",
-            description: "get_form's definitionRevision this save is based on",
-          },
-        },
-        required: ["formId", "definition", "revision"],
-      },
-    },
-    handler: updateFormDefinitionTool,
-  },
   {
     def: {
       name: "publish_form",
@@ -3253,8 +2037,8 @@ export const pampasToolset: McpToolset = [
         "per-recipient links; no email is sent until send_invites (or the dashboard) sends " +
         "the invites. authMode link opens the form directly; otp additionally demands an " +
         "emailed code. Malformed addresses count into invalid, addresses already on the " +
-        "form into duplicates; the batch never fails wholesale. Prefill is set later with " +
-        "set_recipient_prefill. expiresAt (ISO 8601, future) makes every link in the batch " +
+        "form into duplicates; the batch never fails wholesale. " +
+        "expiresAt (ISO 8601, future) makes every link in the batch " +
         "stop working then; omitted, links never expire. Returns { created, invalid, duplicates }.",
       inputSchema: {
         type: "object",
@@ -3308,7 +2092,8 @@ export const pampasToolset: McpToolset = [
         "The invite half is what send_invites does for every 'created' recipient, so do not " +
         "call both in a row; use send_invites alone to invite without reminding anyone. " +
         "This emails real people; confirm with the operator before calling. Returns " +
-        "{ invited, reminded, skipped }.",
+        "{ invited, reminded, skipped, failed }: failed emails were refused by the mail service, and " +
+        "five in a row end the run, so people behind them may not have been tried yet.",
       inputSchema: {
         type: "object",
         properties: {
@@ -3318,36 +2103,6 @@ export const pampasToolset: McpToolset = [
       },
     },
     handler: sendRemindersTool,
-  },
-  {
-    def: {
-      name: "set_destination",
-      title: "Set destination",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      description:
-        "Enable or disable one destination, and/or update a Fennec (the Codefox CRM) destination's field " +
-        "mapping; nothing else: the rest of the config is update_destination's, secret and " +
-        "pairing changes are dashboard-only, and any " +
-        "other argument is refused. Re-enabling or editing resets the destination's failure " +
-        "backoff. Turning a disabled destination on also resends the deliveries that failed while it " +
-        "was off or failing (the answer's requeued says how many). A Fennec mapping must map email.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          formId: { type: "string", description: "Form id from list_forms" },
-          destinationId: { type: "string", description: "Destination id from list_destinations" },
-          enabled: { type: "boolean", description: "Turn the destination on or off" },
-          mapping: {
-            type: "object",
-            additionalProperties: { type: "string" },
-            description: "Fennec destinations only: lead field → form field key, revalidated server-side",
-          },
-        },
-        required: ["formId", "destinationId"],
-        additionalProperties: false,
-      },
-    },
-    handler: setDestinationTool,
   },
   {
     def: {
@@ -3365,7 +2120,7 @@ export const pampasToolset: McpToolset = [
         type: "object",
         properties: {
           formId: { type: "string", description: "Form id from list_forms" },
-          responseId: { type: "string", description: "Response id from list_responses or search_responses" },
+          responseId: { type: "string", description: "Response id from list_responses" },
           reason: { type: "string", enum: ["spam"], description: "spam when rejecting a suspected-spam response, so Activity tells it from a plain delete" },
           ...confirmProp("responseId"),
         },
@@ -3398,48 +2153,12 @@ export const pampasToolset: McpToolset = [
   },
   {
     def: {
-      name: "duplicate_form",
-      title: "Duplicate form",
-      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-      description:
-        "Copy a form's working definition into a NEW draft form, keyed <key>_copy (then " +
-        "_copy2, …) and named '<name> copy'. Nothing is published and no responses, recipients " +
-        "or destinations come along. Returns the copy's { id, key }.",
-      inputSchema: {
-        type: "object",
-        properties: { formId: { type: "string", description: "Form id to copy (from list_forms)" } },
-        required: ["formId"],
-      },
-    },
-    handler: duplicateFormTool,
-  },
-  {
-    def: {
-      name: "rename_form",
-      title: "Rename form",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      description:
-        "Change a form's display name. The public key (URL slug) is NOT touched (links keep " +
-        "working) and nothing is republished.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          formId: { type: "string", description: "Form id from list_forms" },
-          name: { type: "string", description: "New display name" },
-        },
-        required: ["formId", "name"],
-      },
-    },
-    handler: renameFormTool,
-  },
-  {
-    def: {
       name: "restore_version",
       title: "Restore version",
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       description:
         "Overwrites the WORKING definition with a published version's definition, bumping its " +
-        "revision; unpublished edits are lost, so read get_form first. Nothing goes live: " +
+        "revision; unpublished edits are lost, so read the form's file first. Nothing goes live: " +
         "respondents keep seeing the published version until publish_form runs.",
       inputSchema: {
         type: "object",
@@ -3451,28 +2170,6 @@ export const pampasToolset: McpToolset = [
       },
     },
     handler: restoreVersionTool,
-  },
-  {
-    def: {
-      name: "withdraw_version",
-      title: "Withdraw version",
-      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
-      description:
-        "Mark one published version withdrawn. Its responses stay, but the version is retired " +
-        "from the history as one that should no longer be served. Draws on the shared " +
-        "destructive budget (20 per key per hour).",
-      inputSchema: {
-        type: "object",
-        properties: {
-          formId: { type: "string", description: "Form id from list_forms" },
-          versionId: { type: "string", description: "Version id from list_versions" },
-          ...confirmProp("versionId"),
-        },
-        required: ["formId", "versionId", "confirm"],
-      },
-      confirm: { arg: "versionId" },
-    },
-    handler: withdrawVersionTool,
   },
   {
     def: {
@@ -3524,11 +2221,14 @@ export const pampasToolset: McpToolset = [
       description:
         "Add a delivery destination to a form. config.type picks the shape: webhook { url, " +
         "events[], profile }, email_notify { to[], subject?, replyToFieldId?, frequency }, " +
-        "auto_reply { emailFieldId, includeAnswers, includeRightsLink }, or fennec { mapping } " +
-        "(Fennec is the Codefox CRM; each response becomes a lead there). " +
-        "Field ids are checked against the working definition, webhook URLs must be public " +
-        "https, and Fennec must already be paired in the dashboard. A webhook's signing secret " +
-        "is minted here but shown only in the dashboard; it is never returned over MCP.",
+        "auto_reply { emailFieldId, includeAnswers, includeRightsLink }, fennec { mapping, onlyWhenAsked? } " +
+        "(each new response a lead in the CRM; an empty mapping is read from the form's own questions, and " +
+        "onlyWhenAsked keeps it for make_lead)" +
+        ", growth { growthFormKey, emailFieldId, consentFieldId (yes_no), mapping? } (a Swift sign-up) " +
+        "or growth_survey { growthSurveyKey } (a longer Swift survey)" +
+        ". Field ids are checked against the working " +
+        "definition, webhook URLs must be public https, Fennec must be paired. A webhook's signing secret is " +
+        "shown only in the dashboard.",
       inputSchema: {
         type: "object",
         properties: {
@@ -3536,7 +2236,10 @@ export const pampasToolset: McpToolset = [
           config: {
             type: "object",
             description:
-              "The destination, discriminated on type: webhook | email_notify | auto_reply | fennec",
+              [
+                "The destination, discriminated on type: webhook | email_notify | auto_reply | fennec",
+                "growth",
+              ].join(" | "),
           },
         },
         required: ["formId", "config"],
@@ -3551,7 +2254,7 @@ export const pampasToolset: McpToolset = [
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
       description:
         "Remove a destination and its whole delivery history (deliveries and attempts cascade). " +
-        "Not reversible; to stop deliveries without losing the log, use set_destination with " +
+        "Not reversible; to stop deliveries without losing the log, use update_destination with " +
         "enabled: false. Draws on the shared destructive budget (20 per key per hour).",
       inputSchema: {
         type: "object",
@@ -3617,7 +2320,7 @@ export const pampasToolset: McpToolset = [
         "Email invite links to recipients; one when recipientId is given, otherwise every " +
         "recipient still in 'created' (never anyone already sent, opened, started or " +
         "submitted). This sends real email to real people. Returns how many were attempted, " +
-        "sent, and held back by the instance's outbound email ceiling. For nudging people who " +
+        "sent, held back by the instance's outbound email ceiling, and failed at the mail service. For nudging people who " +
         "were already invited, use send_reminders.",
       inputSchema: {
         type: "object",
@@ -3655,117 +2358,6 @@ export const pampasToolset: McpToolset = [
     },
     handler: deleteRecipientTool,
   },
-  {
-    def: {
-      name: "set_recipient_prefill",
-      title: "Set recipient prefill",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      description:
-        "Overwrites the values a recipient's form is pre-filled with, keyed by field key: the " +
-        "whole prefill map is REPLACED, never merged into. The values are never " +
-        "readable back (list_recipients returns their keys only) so send what you want stored.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          formId: { type: "string", description: "Form id from list_forms" },
-          recipientId: { type: "string", description: "Recipient id from list_recipients" },
-          prefill: {
-            type: "object",
-            additionalProperties: { type: "string" },
-            description: "fieldKey → value; an empty object clears the prefill",
-          },
-        },
-        required: ["formId", "recipientId", "prefill"],
-      },
-    },
-    handler: setRecipientPrefillTool,
-  },
-  {
-    def: {
-      name: "delete_theme_preset",
-      title: "Delete theme preset",
-      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
-      description:
-        "Delete one saved theme preset. Forms already themed from it keep their theme; the preset " +
-        "just stops being offered. Not reversible. Draws on the shared destructive budget (20 per " +
-        "key per hour).",
-      inputSchema: {
-        type: "object",
-        properties: {
-          presetId: { type: "string", description: "Theme preset id (tpr_…, from list_theme_presets)" },
-          ...confirmProp("presetId"),
-        },
-        required: ["presetId", "confirm"],
-      },
-      confirm: { arg: "presetId" },
-    },
-    handler: deleteThemePresetTool,
-  },
-  {
-    def: {
-      name: "remove_font",
-      title: "Remove font",
-      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
-      description:
-        "Managers only. Uninstall one downloaded font family and delete its files; forms using it fall " +
-        "back to their next font. Installing it again re-downloads it. Draws on the shared " +
-        "destructive budget (20 per key per hour).",
-      inputSchema: {
-        type: "object",
-        properties: {
-          fontId: { type: "string", description: "Installed font id (fnt_…, from list_fonts)" },
-          ...confirmProp("fontId"),
-        },
-        required: ["fontId", "confirm"],
-      },
-      confirm: { arg: "fontId" },
-    },
-    handler: removeFontTool,
-  },
-  {
-    def: {
-      name: "revoke_api_key",
-      title: "Revoke API key",
-      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
-      description:
-        "Managers only. Revoke a pfk_ REST API key: it stops authenticating on /api/v1 on the next " +
-        "request. The row is kept for the audit trail. Draws on the shared destructive budget (20 per key per hour).",
-      inputSchema: {
-        type: "object",
-        properties: {
-          keyId: { type: "string", description: "API key id (key_…, from list_api_keys)" },
-          ...confirmProp("keyId"),
-        },
-        required: ["keyId", "confirm"],
-      },
-      confirm: { arg: "keyId" },
-    },
-    handler: revokeApiKeyTool,
-  },
-  {
-    def: {
-      name: "set_respondent_link_template",
-      title: "Set respondent link template",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      description:
-        "Set where a form's invite and reminder links point: an https URL containing {token} on one of the " +
-        "form's allowed origins (get_respondent_link_template lists them) sends recipients to your own page; " +
-        "null goes back to the hosted /r/{token} link. Applies to emails sent from now on; links already sent " +
-        "keep their address. update_share_settings sets the allowed origins. Returns { ok, template }.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          formId: { type: "string", description: "Form id from list_forms" },
-          template: {
-            type: ["string", "null"],
-            description: "https URL with {token}, e.g. https://example.com/survey?t={token}; null for the hosted link",
-          },
-        },
-        required: ["formId", "template"],
-      },
-    },
-    handler: setRespondentLinkTemplateTool,
-  },
   // ---- Workspace parity: the rest of what the screens do ----------
   {
     def: {
@@ -3783,51 +2375,6 @@ export const pampasToolset: McpToolset = [
       },
     },
     handler: reopenFormTool,
-  },
-  {
-    def: {
-      name: "delete_form",
-      title: "Delete form",
-      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
-      description:
-        "Delete a draft form for good: only one that was never published and that nobody has answered, not even " +
-        "with a test or an unfinished try, so nothing anyone sent is lost. Any other form is refused; close it with " +
-        "unpublish_form instead. " +
-        "Not reversible. Draws on the shared destructive budget (20 per person per hour).",
-      inputSchema: {
-        type: "object",
-        properties: {
-          formId: { type: "string", description: "Form id from list_forms (a never-published draft)" },
-          ...confirmProp("formId"),
-        },
-        required: ["formId", "confirm"],
-      },
-      confirm: { arg: "formId" },
-    },
-    handler: deleteFormTool,
-  },
-  {
-    def: {
-      name: "generate_definition",
-      title: "Generate definition for a form (AI)",
-      // Saves nothing, but calls the AI provider (and records the run), so neither read-only nor closed-world.
-      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
-      description:
-        "Generate a new definition for an EXISTING form from a plain-language description, the builder's Generate: " +
-        "the model's definition is validated and repaired once, and returned WITHOUT saving. Review it, then save " +
-        "it with update_form_definition (and get_form's definitionRevision). Costs one AI call. To make a new form " +
-        "from a description, use generate_form. Returns { definition, notes, dropped, saved: false }.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          formId: { type: "string", description: "Form id from list_forms" },
-          prompt: { type: "string", description: "What the form should collect, in plain language" },
-          templateId: { type: "string", description: "Optional style template to imitate (id from list_templates)" },
-        },
-        required: ["formId", "prompt"],
-      },
-    },
-    handler: generateDefinitionTool,
   },
   {
     def: {
@@ -3854,7 +2401,7 @@ export const pampasToolset: McpToolset = [
       description:
         "Upload one image for a form's theme or covers (logo, background, page or screen cover), the builder's " +
         "image upload: PNG, JPEG, WebP or GIF up to 5 MB, re-encoded with its metadata dropped. Returns { url, " +
-        "publicUrl }: put url in the definition's theme or cover and save with update_form_definition.",
+        "publicUrl }: put url in the theme or as a cover in the form's file, /pampas/forms/<key>.yaml.",
       inputSchema: {
         type: "object",
         properties: {
@@ -3868,33 +2415,13 @@ export const pampasToolset: McpToolset = [
   },
   {
     def: {
-      name: "save_theme_preset",
-      title: "Save theme preset",
-      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-      description:
-        "Save a theme as a named preset that every form's builder offers, the builder's Save preset. The theme is " +
-        "validated and its custom CSS sanitized as a form's own theme is; names are unique. Copy a form's theme " +
-        "from get_form include 'full' (definition.theme). Returns { id }; delete_theme_preset removes it.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          name: { type: "string", description: "The preset's name, up to 120 characters, unique" },
-          theme: { type: "object", description: "A form theme object, the shape of a definition's theme" },
-        },
-        required: ["name", "theme"],
-      },
-    },
-    handler: saveThemePresetTool,
-  },
-  {
-    def: {
       name: "get_share_settings",
       title: "Get share settings",
       annotations: { readOnlyHint: true, openWorldHint: false },
       description:
         "Read a form's Share page: public link (null until first published), test mode, whether a password is set " +
-        "(never the password), captcha mode and whether captcha keys exist, the AI switch, the social preview, " +
-        "allowed embed origins, the respondent link template, hidden fields, the iframe embed code, and for " +
+        "(never the password), captcha mode and whether captcha keys exist, the AI switch, " +
+        "allowed embed origins, hidden fields, the iframe embed code, and for " +
         "managers the page scripts (head HTML). Recipients are list_recipients. Change these with update_share_settings.",
       inputSchema: {
         type: "object",
@@ -3911,7 +2438,7 @@ export const pampasToolset: McpToolset = [
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description:
         "Change any of a form's Share page settings in one call; each one given is saved and audited on its own: " +
-        "testMode, aiEnabled (may answers go to AI), socialPreview, captchaMode, allowedOrigins (replaces the list " +
+        "testMode, aiEnabled (may answers go to AI), captchaMode, allowedOrigins (replaces the list " +
         "of sites that may embed it) and removePassword (true takes the password off; a person sets one on the " +
         "Share page). Fields left out keep their value. Returns { ok, changed }.",
       inputSchema: {
@@ -3920,7 +2447,6 @@ export const pampasToolset: McpToolset = [
           formId: { type: "string", description: "Form id from list_forms" },
           testMode: { type: "boolean", description: "Test mode: new answers are marked as tests and deleted nightly" },
           aiEnabled: { type: "boolean", description: "Whether this form's answers may be sent to AI (summaries, briefs)" },
-          socialPreview: { type: "boolean", description: "Whether a shared link shows the form's preview image" },
           captchaMode: { type: "string", enum: ["off", "always", "on_signal"], description: "When a respondent is asked for a captcha" },
           allowedOrigins: {
             type: "array",
@@ -3941,20 +2467,43 @@ export const pampasToolset: McpToolset = [
       title: "Update destination",
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description:
-        "Replace one destination's config, the Destinations page's Edit: a webhook's url, events and profile, an " +
+        "Turn one destination on or off (enabled), and/or replace its config: a webhook's url, events and profile, an " +
         "email notification's recipients, subject and frequency, an auto reply's fields, or a Fennec mapping. The " +
-        "type cannot change and a webhook keeps its signing secret. Resets the failure backoff. Returns { ok }.",
+        "type cannot change and a webhook keeps its signing secret. Resets the failure backoff. Turning it on also " +
+        "resends the deliveries that failed while it was off (requeued says how many).",
       inputSchema: {
         type: "object",
         properties: {
           formId: { type: "string", description: "Form id from list_forms" },
           destinationId: { type: "string", description: "Destination id from list_destinations" },
+          enabled: { type: "boolean", description: "Turn the destination on or off" },
           config: { type: "object", description: "The whole config, same type as now (create_destination describes each shape)" },
         },
-        required: ["formId", "destinationId", "config"],
+        required: ["formId", "destinationId"],
       },
     },
     handler: updateDestinationTool,
+  },
+  {
+    def: {
+      name: "make_lead",
+      title: "Make a lead",
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+      description:
+        "Make one response a lead in Fennec (the Codefox CRM), the response page's Make a lead: the person, what they " +
+        "wrote and a link back, told to the sales team. Needs Fennec paired and an email or phone number in the answers; " +
+        "a response that is a lead already stays one. To make every new response a lead by itself, create_destination " +
+        "with config { type: \"fennec\", mapping: {} }. Returns { ok, already }.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          formId: { type: "string", description: "Form id from list_forms" },
+          responseId: { type: "string", description: "A submitted response id from list_responses" },
+        },
+        required: ["formId", "responseId"],
+      },
+    },
+    handler: makeLeadTool,
   },
   {
     def: {
@@ -3979,45 +2528,13 @@ export const pampasToolset: McpToolset = [
   },
   {
     def: {
-      name: "get_instance_settings",
-      title: "Get instance settings",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "Managers only. Read Settings: the organisation name and operator contact this server shows respondents " +
-        "(and the company's, from Codefox Admin), where people are managed, the Fennec pairing (never its secret), " +
-        "where the captcha keys are set and which are in use, and the AI mode. Fonts and keys are list_fonts and list_api_keys.",
-      inputSchema: { type: "object", properties: {} },
-    },
-    handler: getInstanceSettingsTool,
-  },
-  {
-    def: {
-      name: "update_instance_settings",
-      title: "Update instance settings",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      description:
-        "Managers only. Set the organisation name and the operator contact this server shows respondents (the " +
-        "privacy notice, the rights page); an empty string clears one, and a field left out keeps its value. Returns { ok }.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          orgName: { type: "string", description: "The organisation's name; empty to use the company's" },
-          operatorContact: { type: "string", description: "Who respondents contact about their data; empty to clear" },
-        },
-      },
-    },
-    handler: updateInstanceSettingsTool,
-  },
-  {
-    def: {
       name: "install_font",
       title: "Install font",
       // Downloads the family from its catalog source.
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
       description:
         "Managers only. Download one font family from the catalog onto this server so every form can use it, " +
-        "Settings' Fonts card. list_fonts with includeCatalog: true lists the catalogIds. Returns { ok, family }; " +
-        "remove_font uninstalls it.",
+        "the builder's font picker. list_fonts with includeCatalog: true lists the catalogIds. Returns { ok, family }.",
       inputSchema: {
         type: "object",
         properties: { catalogId: { type: "string", description: "Catalog id, e.g. inter (from list_fonts includeCatalog)" } },
@@ -4026,190 +2543,4 @@ export const pampasToolset: McpToolset = [
     },
     handler: installFontTool,
   },
-  {
-    def: {
-      name: "clear_captcha_keys",
-      title: "Clear captcha keys",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      description:
-        "Managers only. Forget the captcha keys Pampas keeps in its own settings; forms that ask for a captcha stop " +
-        "asking until a person saves keys again in Settings (no tool takes a secret). Refused while Codefox Admin manages them. Returns { ok }.",
-      inputSchema: { type: "object", properties: {} },
-    },
-    handler: clearCaptchaKeysTool,
-  },
-  {
-    def: {
-      name: "get_update_status",
-      title: "Get update status",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "Managers only. Read Settings, Updates: the running version and build, whether a newer release exists, and " +
-        "the updater's recent journal. apply_update installs the newest one. While Codefox Admin is connected it " +
-        "updates every product from its Products page instead.",
-      inputSchema: { type: "object", properties: {} },
-    },
-    handler: getUpdateStatusTool,
-  },
-  {
-    def: {
-      name: "apply_update",
-      title: "Apply update",
-      // Pulls the new build from the registry and restarts Pampas on it.
-      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
-      description:
-        "Managers only. Install the newest Pampas release now, Settings, Updates' Update button: the updater pulls " +
-        "it, snapshots the database, restarts on it and puts the old build back if it fails. tag must be the newest " +
-        "version get_update_status names. Returns { ok, tag }.",
-      inputSchema: {
-        type: "object",
-        properties: { tag: { type: "string", description: "The newest version, as get_update_status names it" } },
-        required: ["tag"],
-      },
-    },
-    handler: applyUpdateTool,
-  },
-  {
-    def: {
-      name: "list_notifications",
-      title: "List notifications",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "List your own notifications, the bell: new responses, suspected spam, failed deliveries and full forms, " +
-        "newest first (the latest 30), each with its form, count, read state and the dashboard path it leads to, " +
-        "plus the unread count. Use mark_notifications_read and clear_notifications on the ids.",
-      inputSchema: { type: "object", properties: {} },
-    },
-    handler: listNotificationsTool,
-  },
-  {
-    def: {
-      name: "mark_notifications_read",
-      title: "Mark notifications read",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      description:
-        "Mark your own notifications read: the ids given, or all of them when notificationIds is left out. Another " +
-        "person's ids change nothing. Returns { marked }.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          notificationIds: {
-            type: "array",
-            maxItems: 500,
-            items: { type: "string", description: "A notification id from list_notifications" },
-            description: "Which to mark; omit for all",
-          },
-        },
-      },
-    },
-    handler: markNotificationsReadTool,
-  },
-  {
-    def: {
-      name: "clear_notifications",
-      title: "Clear notifications",
-      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
-      description:
-        "Remove your own notifications from the bell: one id from list_notifications, or \"all\" for the whole " +
-        "feed. The responses and deliveries they told of are untouched. Not reversible. Draws on the shared " +
-        "destructive budget (20 per person per hour). Returns { cleared }.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          notificationId: { type: "string", description: "A notification id from list_notifications, or all" },
-          ...confirmProp("notificationId"),
-        },
-        required: ["notificationId", "confirm"],
-      },
-      confirm: { arg: "notificationId" },
-    },
-    handler: clearNotificationsTool,
-  },
-  {
-    def: {
-      name: "get_notification_preferences",
-      title: "Get notification preferences",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "Read your own notification settings: for each topic (new responses, spam, failed deliveries and the " +
-        "rest), whether it shows in the bell and whether it emails you, the options each topic offers, and whether " +
-        "this server can send mail. set_notification_preferences changes them.",
-      inputSchema: { type: "object", properties: {} },
-    },
-    handler: getNotificationPreferencesTool,
-  },
-  {
-    def: {
-      name: "set_notification_preferences",
-      title: "Set notification preferences",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      description:
-        "Change your own notification settings: choices maps a topic id to an email option (now or off), inbox " +
-        "maps a topic id to whether it shows in the bell. Topics and options come from " +
-        "get_notification_preferences. Topics left out keep their setting. Returns the new settings.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          choices: {
-            type: "object",
-            additionalProperties: { type: "string", description: "An email option the topic offers, now or off" },
-            description: "Topic id to email option",
-          },
-          inbox: {
-            type: "object",
-            additionalProperties: { type: "boolean", description: "Whether the topic shows in the bell" },
-            description: "Topic id to true or false",
-          },
-        },
-      },
-    },
-    handler: setNotificationPreferencesTool,
-  },
-  {
-    def: {
-      name: "report_bug",
-      title: "Report a bug",
-      // Files the report with the work tracker (Pulse).
-      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
-      description:
-        "Report a bug in Pampas, or ask for a feature, as the rail's Report a bug button does: filed with the work " +
-        "tracker under your name. Say what happened and what you expected; a screenshot (base64 image) is optional. " +
-        "Returns { ref } (the ticket's name).",
-      inputSchema: {
-        type: "object",
-        properties: {
-          kind: { type: "string", enum: ["bug", "feature"], description: "bug, or feature for a request" },
-          severity: { type: "string", enum: ["low", "medium", "high", "critical"], description: "How badly it gets in the way" },
-          description: { type: "string", description: "What happened and what you expected, 10 to 5000 characters" },
-          pageUrl: { type: "string", description: "The Pampas page it happened on, if any" },
-          screenshot: { type: "string", description: "An image as base64 (or a foxden-file handle), optional" },
-        },
-        required: ["kind", "severity", "description"],
-      },
-    },
-    handler: reportBugTool,
-  },
-  {
-    def: {
-      name: "get_api_reference",
-      title: "Get REST API reference",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "Return the REST API's OpenAPI 3.1 document (/api/v1, used with pfk_ keys made in Settings): every " +
-        "endpoint, parameter and response shape, what /api/docs draws as a page. Use it to write an integration.",
-      inputSchema: { type: "object", properties: {} },
-    },
-    handler: getApiReferenceTool,
-  },
 ];
-
-/** Direct dispatch used by tests (the HTTP route goes through handleMcpMessage). */
-export async function callTool(
-  ctx: McpKeyCtx,
-  name: string,
-  args: Record<string, unknown>,
-): Promise<McpToolResult> {
-  const tool = pampasToolset.find((t) => t.def.name === name);
-  if (!tool) return errorResult(`Unknown tool: ${name}`);
-  return tool.handler(ctx, args);
-}

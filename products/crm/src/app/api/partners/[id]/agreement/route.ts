@@ -6,7 +6,7 @@ import { uploadPartnerAgreement } from "@/modules/files/stored-uploads";
 
 export const runtime = "nodejs";
 
-/** A partner's signed agreement from its form (`uploadPartnerAgreement`, which `upload_partner_agreement` calls too). */
+/** `uploadPartnerAgreement`, which `upload_partner_agreement` calls too. */
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -20,8 +20,6 @@ export async function POST(
   }
   const result = await uploadPartnerAgreement(db, id, { name: file.name, bytes: Buffer.from(await file.arrayBuffer()), type: file.type }, user.id);
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
-  // Build the redirect from APP_ORIGIN, not req.url: behind nginx the container
-  // sees its own internal address, so `new URL(path, req.url)` would send the
-  // browser to an unreachable host. Same rule as the proposals route.
+  // From APP_ORIGIN, not req.url: behind nginx the container sees its own internal address.
   return NextResponse.redirect(new URL(`/partners/${id}`, env().APP_ORIGIN), { status: 303 });
 }

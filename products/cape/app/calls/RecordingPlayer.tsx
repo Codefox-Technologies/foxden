@@ -14,13 +14,10 @@ import styles from "./Calls.module.css";
 const BUCKETS = 1600;
 
 /**
- * The worklist's inline voicemail player: a key, the voicemail as the library's waveform, and the time in mono.
- * Nothing is fetched until "Load voicemail" is pressed — the audio and its peaks are both authorised and access-logged —
- * and then the press plays it. The audio comes down whole (the endpoint serves no byte ranges), so the lane can seek.
- * (`mono` is the worklist's word for this player.)
+ * Nothing is fetched until "Load voicemail" is pressed: the audio and its peaks are both access-logged. The audio comes down
+ * whole (the endpoint serves no byte ranges), so the lane can seek.
  */
 export default function RecordingPlayer({ segmentId, durationMs = null, from }: { segmentId: string; mono: true; durationMs?: number | null;
-  /** Review F5 (M9): whose voicemail, so a list of them does not read "Position in voicemail" over and over. */
   from?: string }) {
   const audio = useRef<HTMLAudioElement>(null);
   const fetches = useRef<AbortController | null>(null), objectUrl = useRef<string | null>(null);
@@ -50,7 +47,7 @@ export default function RecordingPlayer({ segmentId, durationMs = null, from }: 
     const controller = fetches.current = new AbortController();
     const get = (what: string) => fetch(`/api/recordings/${encodeURIComponent(segmentId)}/${what}`, { signal: controller.signal, cache: "no-store", credentials: "same-origin" });
     setLoading(true);
-    // Fetch only after a gesture; both endpoints authorise and audit. A waveform that can't be drawn leaves the hairline.
+    // Both endpoints authorise and audit, so fetch only after a gesture.
     if (!peaks) void get(`peaks?buckets=${BUCKETS}`).then(async response => {
       if (!response.ok) return;
       const body = await response.json() as { channels: number; durationMs: number; buckets: number; peaks: string };

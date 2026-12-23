@@ -37,7 +37,7 @@ function tokens(line: string): string[] {
   return [split[1]!, ...values.map((v) => (v.startsWith('"') ? v.slice(1, -1) : v))];
 }
 
-export function parseSshConfig(text: string): SshConfigHost[] {
+function parseSshConfig(text: string): SshConfigHost[] {
   const hosts: SshConfigHost[] = [];
   let current: SshConfigHost[] = [];
   for (const line of text.split("\n")) {
@@ -86,7 +86,7 @@ export function sshConfigPath(env: Record<string, string | undefined>): string |
 
 /** The files an `Include` line names. Kept apart from `parseSshConfig`, which
  * stays pure: following one is I/O. */
-export function includesOf(text: string): string[] {
+function includesOf(text: string): string[] {
   const found: string[] = [];
   for (const line of text.split("\n")) {
     const [keyword, ...values] = tokens(line);

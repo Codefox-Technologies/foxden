@@ -18,11 +18,8 @@ import { useRoomSide } from "./RoomWork";
 import e from "./editor.module.css";
 
 /**
- * The one bar across a room: its name and where it stands (Draft, Published
- * or Closed), Preview (the true visitor's view, in a new tab), and the one filled action. While it is a draft that
- * is Publish (passed in: a person's room and an agent's are published by different dialogs); once it is published
- * the bar says who can open it, with Copy link (or Add people, where only named people can), and how many people
- * have opened it. Unpublish and Delete are in its menu. Someone who may only see the room gets the name and state.
+ * Publish is passed in: a person's room and an agent's are published by different dialogs. Someone who may
+ * only see the room gets the name and state.
  */
 export interface RoomBarProps {
   roomId: string;
@@ -30,17 +27,13 @@ export interface RoomBarProps {
   state: "draft" | "published" | "closed";
   manage: boolean;
   access: RoomAccessMode;
-  /** The company domains named, for the access button's words. */
   allowed: string[];
   /** People who have it, and how many of them opened it; null until it is published. */
   opened: { people: number; opened: number } | null;
-  /** People asking to be let in and questions to answer. */
   waiting: number;
-  /** The Publish button, while there is one. */
   publish: ReactNode;
-  /** What Delete names before it asks. */
   deletion: { people: string[]; visits: number } | null;
-  /** The day a published room closes ("20 Nov 2026"), or null for none. */
+  /** The day a published room closes, written as people read it, or null for none. */
   closes?: string | null;
 }
 
@@ -77,15 +70,12 @@ export function RoomBar({ roomId, roomName, state, manage, access, allowed, open
           <Icon name="chevron-left" />
           <span>Rooms</span>
         </Link>
-        {/* A heading here too: at phone width a part of the panel can stand alone, with the room's own heading out of sight. */}
         <h1 className={e.barName} title={roomName}>
           {roomName}
         </h1>
         <StateChip state={s.tone} data-room-state={state}>
           {s.word}
         </StateChip>
-        {/* The closing day, where the room's state is read, not only in its Settings (readiness L31). */}
-        {/* Left to Settings on a phone, where the bar keeps only the name, the state and the one action. */}
         {state === "published" && closes && <span className={`fx-hint ${e.barFact}`}>Closes {closes}</span>}
       </div>
       <div className={e.barActions}>
@@ -102,7 +92,6 @@ export function RoomBar({ roomId, roomName, state, manage, access, allowed, open
         )}
         {manage && (
           <>
-            {/* A plain link to a new tab, made there: the room as someone who has just arrived sees it, nothing recorded. */}
             <a className="fx-btn" href={`/rooms/${roomId}/preview`} target="_blank" rel="noopener">
               <Icon name="eye" />
               <span>Preview</span>

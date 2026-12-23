@@ -10,11 +10,7 @@ import { isOtpVerified } from "@/lib/otp";
 import { InvalidStateError, NotFoundError, TurnError } from "./errors";
 import { playgroundOn } from "@/lib/playground";
 
-/**
- * Read-only ceremony state: token resolution, turn order, consent/OTP
- * derivation, and the presented snapshot. Every mutation lives in
- * actions.ts — this module never writes.
- */
+/** This module never writes: every mutation lives in actions.ts. */
 
 export type DocumentRow = typeof documents.$inferSelect;
 export type RecipientRow = typeof recipients.$inferSelect;
@@ -26,20 +22,18 @@ export interface CeremonyContext {
 }
 
 /**
- * What the ceremony is allowed to know about its document. The snapshot
- * crosses to the browser (RSC props and GET /api/sign/[token]), so it is a
- * pick, never the row: verificationToken is a plaintext capability and
- * sourceFileKey is a storage handle — neither belongs on that side.
+ * Crosses to the browser, so it is a pick, never the row: verificationToken is a plaintext capability and
+ * sourceFileKey a storage handle.
  */
-export type CeremonyDoc = Pick<
+type CeremonyDoc = Pick<
   DocumentRow,
   "id" | "title" | "testMode" | "ordering" | "consentTextVersion" | "finishTextVersion"
 > & { status: DocumentStatus };
 
-/** Same rule for the signer: identity only — never another (or this) signing token. */
-export type CeremonySigner = Pick<RecipientRow, "id" | "name" | "email" | "role" | "orderIndex">;
+/** Identity only, never a signing token. */
+type CeremonySigner = Pick<RecipientRow, "id" | "name" | "email" | "role" | "orderIndex">;
 
-/** Every state carries testMode: the §8 watermark renders on all of them. */
+/** On every state, because the test watermark renders on all of them. */
 export type CeremonyState = { testMode: boolean } & (
   | { kind: "waiting" }
   | { kind: "declined" }
@@ -51,39 +45,29 @@ export type CeremonyState = { testMode: boolean } & (
       kind: "active";
       doc: CeremonyDoc;
       recipient: CeremonySigner;
-      /** Own fields plus every other recipient's inserted values (overlay). */
+      /** And every other recipient's inserted values. */
       fields: FieldRow[];
       otpRequired: boolean;
       otpVerified: boolean;
-      /** The sender gave this signer a code out of band; nothing of the document is served until it is entered. */
+      /** Nothing of the document is served until the code is entered. */
       accessCodeRequired: boolean;
       accessCodeVerified: boolean;
       consented: boolean;
-      /**
-       * This browser proved the signer's mailbox (`mailboxProof`), so a
-       * signature may be saved for later documents and a saved one offered.
-       */
+      /** This browser proved the signer's mailbox (`mailboxProof`), so a mark may be saved and a saved one offered. */
       mailboxProven: boolean;
       /**
-       * Which marks this mailbox has saved, to offer. Computed only once the
-       * mailbox is proved: the answer itself leaks "this address has signed
-       * here before" to whoever holds a forwarded link, so an unproved
-       * session is told nothing.
+       * Computed only once the mailbox is proved: the answer itself tells the holder of a forwarded link that this
+       * address has signed here before.
        */
       saved: SavedMarks;
-      /** Phone handoff is offered only over TLS — see handoffAvailable(). */
+      /** Only over TLS (`handoffAvailable()`). */
       handoffAvailable: boolean;
-      /**
-       * Whether the sign page offers "Ask someone else to sign": the sender
-       * allowed it and this signer has not started (no consent, no field of
-       * their own completed). The action re-checks every rule; this only
-       * decides whether the door is drawn.
-       */
+      /** Only decides whether the option is drawn; the action re-checks every rule. */
       canDelegate: boolean;
     }
 );
 
-/** Token → live ceremony context. Unknown token, deleted doc, or draft → NotFound (spec §5). */
+/** An unknown token, a deleted document and a draft are all NotFound. */
 export async function resolveCeremony(dbx: DbOrTx, token: string): Promise<CeremonyContext> {
   const [rcp] = token
     ? await dbx.select().from(recipients).where(eq(recipients.signingToken, token)).limit(1)
@@ -95,11 +79,7 @@ export async function resolveCeremony(dbx: DbOrTx, token: string): Promise<Cerem
   return { doc: { ...doc, status }, recipient: rcp };
 }
 
-/**
- * Every recipient with a ceremony and a turn: signers, approvers and viewers
- * (CC has neither). The name predates approvers and viewers; they take their
- * turn and count toward completion exactly like a signer.
- */
+/** Signers, approvers and viewers, despite the name: all take a turn and count toward completion. CC does not. */
 export async function listSigners(dbx: DbOrTx, documentId: string): Promise<RecipientRow[]> {
   return dbx
     .select()
@@ -109,14 +89,13 @@ export async function listSigners(dbx: DbOrTx, documentId: string): Promise<Reci
     );
 }
 
-/** Unordered signers sort last — matches sendDocument's stage rule. */
+/** Unordered signers sort last, as in sendDocument's stage rule. */
 export const signerOrder = (r: { orderIndex: number | null }): number =>
   r.orderIndex ?? Number.MAX_SAFE_INTEGER;
 
 /**
- * Turn rule: parallel — everyone still pending is actionable. Sequential —
- * the actionable stage is the lowest orderIndex among signers with neither
- * completedAt nor declinedAt.
+ * Parallel: everyone still pending. Sequential: the lowest orderIndex among those with neither completedAt nor
+ * declinedAt.
  */
 export function isActionableTurn(
   doc: Pick<DocumentRow, "ordering">,
@@ -129,7 +108,7 @@ export function isActionableTurn(
   return signerOrder(recipient) === Math.min(...open.map(signerOrder));
 }
 
-/** OTP step-up: toggleable per document, overridable per recipient (spec §5). */
+/** Set per document, overridable per recipient. */
 export function otpRequiredFor(
   doc: Pick<DocumentRow, "otpRequired">,
   recipient: Pick<RecipientRow, "authMethod">,
@@ -137,33 +116,24 @@ export function otpRequiredFor(
   return doc.otpRequired || recipient.authMethod === "email_link_otp";
 }
 
-/** Access-code step-up (0029): the sender-shared secret, per recipient. */
 export function accessCodeRequiredFor(recipient: Pick<RecipientRow, "authMethod">): boolean {
   return recipient.authMethod === "email_link_code";
 }
 
-/** What a browser can show for itself: the ceremony cookie, and the account signed in to this instance. */
 export interface ProofInputs {
-  /** Raw ceremony-cookie value; binds a verified OTP to this browser (0009). */
+  /** Raw ceremony-cookie value; binds a verified OTP to this browser. */
   otpSession?: string;
-  /** The address of the person signed in to Corsac in this browser (lib/ceremony/account.ts). */
+  /** Of the person signed in to Corsac in this browser. */
   accountEmail?: string;
 }
 
 export type MailboxProof = "code" | "account";
 
 /**
- * How this browser proved the signer's mailbox, or null. Saving a signature
- * for later documents, and offering a saved one, need it (migration 0011).
- *
- *   code     a code emailed to the address was verified here.
- *   account  a person is signed in to this instance and their account is at
- *            the signer's address: they are the signer. The address has to
- *            match, because a sender can open anybody's ceremony from the
- *            dashboard (Sign now), and their own saved mark must never be
- *            one click away on somebody else's signature line.
- *
- * Possession of the signing link is neither.
+ * Null when nothing proves it; a signing link never does. `code`: a code emailed to the address was verified
+ * here. `account`: the person signed in here has the signer's address. It has to match, because a sender can
+ * open anybody's ceremony from the dashboard, and their own saved mark must never be one click away on
+ * somebody else's signature line.
  */
 export async function mailboxProof(
   dbx: DbOrTx,
@@ -175,7 +145,6 @@ export async function mailboxProof(
   return account && account === recipient.email.trim().toLowerCase() ? "account" : null;
 }
 
-/** The method this signer exercises, as the certificate cites it. */
 export function exercisedAuthMethod(
   doc: Pick<DocumentRow, "otpRequired">,
   recipient: Pick<RecipientRow, "authMethod">,
@@ -185,10 +154,7 @@ export function exercisedAuthMethod(
   return otp ? "email_link_otp" : "email_link";
 }
 
-/**
- * Consent derives from the evidence log — a consent_accepted event for this
- * recipient exists. No column, no cache invalidation; fine at v1 volumes.
- */
+/** From the evidence log: a consent_accepted event for this recipient. */
 export async function hasConsented(
   dbx: DbOrTx,
   documentId: string,
@@ -209,9 +175,8 @@ export async function hasConsented(
 }
 
 /**
- * True once this signer has completed a field themselves. A sender's prefill is
- * logged at send with no actor, so the actor is what tells the two apart (a
- * prefilled field also carries insertedAt, so the column cannot).
+ * A sender's prefill is logged with no actor, so the actor tells the two apart. `insertedAt` cannot: a
+ * prefilled field has it too.
  */
 export async function hasCompletedAField(
   dbx: DbOrTx,
@@ -233,8 +198,7 @@ export async function hasCompletedAField(
   return !!row;
 }
 
-/** Own fields plus every inserted field from other recipients (render overlay). */
-export async function ceremonyFields(
+async function ceremonyFields(
   dbx: DbOrTx,
   documentId: string,
   recipientId: string,
@@ -247,7 +211,7 @@ export async function ceremonyFields(
   return rows.filter((f) => f.recipientId === recipientId || f.insertedAt !== null);
 }
 
-/** The discriminated union the /sign/[token] page renders from. Pure read. */
+/** Never writes. */
 export async function ceremonySnapshot(
   dbx: DbOrTx,
   ctx: CeremonyContext,
@@ -289,8 +253,8 @@ export async function ceremonySnapshot(
       role: recipient.role,
       orderIndex: recipient.orderIndex,
     },
-    // Field labels and other signers' values are the document's content, so
-    // they wait behind the access code with the PDF itself.
+    // Labels and other signers' values are the document's content, so they wait behind the access code with the
+    // PDF.
     fields: accessCodeVerified ? await ceremonyFields(dbx, doc.id, recipient.id) : [],
     otpRequired: otpRequiredFor(doc, recipient),
     otpVerified,
@@ -309,11 +273,7 @@ export async function ceremonySnapshot(
   };
 }
 
-/**
- * Shared mutation guard: resolves the token and requires a pending document,
- * an unfinished recipient, and (sequential) the actionable turn. Read-only —
- * it throws, never writes.
- */
+/** Requires a pending document, an unfinished recipient and (sequential) their turn. Throws, never writes. */
 export async function requireActiveCeremony(
   dbx: DbOrTx,
   token: string,

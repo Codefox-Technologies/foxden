@@ -20,8 +20,7 @@ stays with you is the server itself: who can log in to it, its firewall, and cop
 - **One way in from the internet.** Each app listens on the server's loopback address only. The proxy is the only
   thing that answers on ports 80 and 443, over HTTPS.
 - **The updater** has access to Docker so it can replace an app's containers, so it publishes no port, cannot gain
-  new privileges, runs only when its app's settings turn it on, and acts only on requests signed with its app's own
-  updater secret.
+  new privileges, and acts on an app only for requests signed with that app's own updater secret.
 - **The control service** runs `foxden` commands as root for Admin's console. It listens on no network port, only
   on a socket on the server (`/run/foxden/control.sock`), accepts only requests signed with a key derived from
   Admin's `APP_SECRET`, refuses a request whose time is more than a minute off or that it has already seen, and runs
@@ -59,15 +58,9 @@ Every app sends the same response headers, from one shared definition:
 
 ## Recording imports
 
-When a person imports an existing recording into Arctic, three safeguards apply:
-
-- **Drive is read-only and asked on its own.** The Drive grant gives Arctic the read-only `drive.readonly` scope, in
-  a consent apart from the calendar's. It is stored encrypted and separately from the calendar connection, and
-  connecting the calendar never widens into Drive.
-- **Links go out through a guard.** Arctic fetches a link only over HTTPS, refuses addresses on private networks,
-  and checks each redirect again. Video links go only through the YouTube, Vimeo and Loom readers.
-- **The recording does not stay.** It is deleted from the scratch folder after it is transcribed, or when the import
-  fails and its kept upload expires after 24 hours. Nothing is copied to Vulpes.
+When a person imports an existing recording into Arctic, the recording does not stay. It is deleted from the scratch
+folder after it is transcribed, or when the import fails and its kept upload expires after 24 hours. Nothing is copied
+to Vulpes.
 
 ## Activity and audit
 

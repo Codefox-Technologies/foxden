@@ -1,8 +1,8 @@
 import { bigint, jsonb, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
 
 /**
- * Artifacts and their sandbox (design §10, 0019_artifacts). An artifact's version is
- * an ordinary version whose blob is its HTML entry file; these tables hold what it adds.
+ * An artifact's version is an ordinary version whose blob is its HTML entry file; these tables hold what
+ * it adds.
  */
 
 /** A file an artifact's version uses besides its HTML, by the path the HTML names it with. Each is also a `blob_refs` row. */
@@ -24,7 +24,6 @@ export interface ArtifactSection {
   title: string;
 }
 
-/** Why a reference in the HTML was left out of what is served (the author is told at save time). */
 export interface DroppedReference {
   ref: string;
   why: "other-origin" | "missing" | "unsupported";

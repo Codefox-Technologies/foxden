@@ -1,0 +1,33 @@
+import { adminDoes } from "@codefox/shared/mcp/contract.ts";
+
+/** The tools that went, each with what to use now: the answer to a call that still names one (`McpServerOptions.gone`). */
+export const CULPEO_GONE: Readonly<Record<string, string>> = {
+  get_people_overview: "Use get_overview.",
+  get_export_summary: "Use export_data.",
+  get_attachment: "Use download_attachment.",
+  get_knowledge_version_original: "Use download_knowledge_original.",
+  search_knowledge_passages: "Use search_knowledge.",
+  list_ai_runs: "Use get_ai_run with the id that request_ai_run gave.",
+  get_workspace: "Use list_inboxes.",
+  list_slack_deliveries: "Nothing does this any more: the queue empties itself.",
+  retry_slack_delivery: "Nothing does this any more: the queue empties itself.",
+  discard_slack_delivery: "Nothing does this any more: the queue empties itself.",
+  list_whatsapp_deliveries: "Nothing does this any more: the queue empties itself.",
+  retry_whatsapp_delivery: "Nothing does this any more: the queue empties itself.",
+  discard_whatsapp_delivery: "Nothing does this any more: the queue empties itself.",
+  get_slack_manifest: "Nothing does this any more.",
+  list_slack_usergroups: "Nothing does this any more.",
+  list_slack_users: "Nothing does this any more.",
+  get_whatsapp_window: "Nothing does this any more.",
+  dismiss_ai_run: "Nothing does this any more.",
+  list_notifications: adminDoes("list_my_notifications"),
+  mark_notifications_read: adminDoes("mark_my_notifications_read"),
+  clear_notifications: adminDoes("clear_my_notifications"),
+  get_notification_preferences: adminDoes("get_my_notification_preferences"),
+  set_notification_preferences: adminDoes("set_my_notification_preferences"),
+  set_staff_role: adminDoes("grant_app"),
+  set_staff_status: adminDoes("grant_app", "revoke_app"),
+  get_updates: adminDoes("list_products"),
+  apply_update: adminDoes("update_product"),
+  report_bug: adminDoes("report_bug"),
+};

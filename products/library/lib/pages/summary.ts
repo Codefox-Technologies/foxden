@@ -1,17 +1,10 @@
 import { frontmatterRows } from "@/lib/editor/extensions";
 
-/**
- * A page's one line for a space's index (build phase release 5, item 2), with no AI: its `description` (or `summary`)
- * property where it has one, else the first sentence of its text. Headings, the frontmatter, code, tables, images and
- * HTML are passed over; a link reads as the words it shows. Pure, so the index and its tests read it the same way.
- */
-
 /** The longest line kept: past it, the words are cut at a space and end in an ellipsis. */
-export const MAX_SUMMARY = 200;
+const MAX_SUMMARY = 200;
 
 const FRONTMATTER = /^---\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)\s*(?:\r?\n|$)/;
 
-/** Markdown inline marks as the words a reader sees. */
 function plain(text: string): string {
   return text
     .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
@@ -31,7 +24,6 @@ function clip(text: string): string {
   return `${(space > MAX_SUMMARY / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:.]+$/, "")}…`;
 }
 
-/** The first sentence of a run of text: up to its first full stop, question or exclamation mark that ends a word. */
 export function firstSentence(text: string): string | null {
   const words = plain(text);
   if (!words) return null;

@@ -4,13 +4,8 @@ import { brands, companies, contacts } from "./crm";
 import { contactSource } from "./enums";
 
 /**
- * Potential Partnership Leads (PPL) — Bastian's request. The partnership twin of
- * the inbound `leads` bucket: organisations that could partner with us and bring
- * business. Deliberately a separate table (not a flag on `leads`) so partner
- * leads never leak into the sales-lead funnel, its reports, or SLA queues. A rep
- * works one through `new → contacted`, then converts it into a Partner (the
- * `partners` table, added with the convert flow) or disqualifies it. Contact +
- * company detail is reused from `contacts` / `companies`.
+ * Deliberately a separate table, not a flag on `leads`, so partner leads never leak into the sales-lead
+ * funnel, its reports or SLA queues.
  */
 export const partnerLeads = pgTable(
   "partner_leads",
@@ -25,23 +20,21 @@ export const partnerLeads = pgTable(
       .references(() => brands.id, { onDelete: "cascade" }),
     source: contactSource("source").notNull().default("manual"),
     sourceDetail: text("source_detail"),
-    // Free-text description of the nature of the potential partnership (Bastian).
+    // Free text.
     partnershipNature: text("partnership_nature"),
     // Referral, delivery or technology (0112), as on a partner; carried onto the Partner on convert.
     kind: text("kind").notNull().default("referral"),
-    // Region the partner is based in (free text) — consistent with every entity.
+    // Region the partner is based in (free text).
     location: text("location"),
     message: text("message"),
     ownerId: text("owner_id").references(() => users.id, { onDelete: "set null" }),
     status: text("status").notNull().default("new"),
-    // The test-record flag (0112), as on leads, companies and opportunities.
+    // The test-record flag (0112).
     isTest: boolean("is_test").notNull().default(false),
-    // Set on convert → the Partner this lead became (FK enforced in the DB; the
-    // back-reference is left off the Drizzle model to avoid a partners↔partner_leads
-    // import cycle — the `partners` side owns the modelled relation).
+    // The Partner this lead became (FK in the DB; left off the Drizzle model to avoid an import cycle).
     convertedPartnerId: text("converted_partner_id"),
     disqualifiedReason: text("disqualified_reason"),
-    // The team's own fields (0200, PART-09), keyed as on leads and companies (modules/custom-fields).
+    // Keyed as on leads and companies (0200, modules/custom-fields).
     customFields: jsonb("custom_fields").$type<Record<string, unknown>>().notNull().default({}),
     convertedAt: timestamp("converted_at", { withTimezone: true }),
     disqualifiedAt: timestamp("disqualified_at", { withTimezone: true }),

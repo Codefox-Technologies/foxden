@@ -1,0 +1,322 @@
+/* Sechura's component layer (design lane DS, pass 1), on ./sechura-tokens.css
+ * and ./colours.css. Chassis classes (.fx-btn, .fx-input, popovers, the rail)
+ * are worn as they are; what is drawn here is Sechura's own: the board head,
+ * the tab strip and toolbar, the table and its sections, pills and fills,
+ * pickers, the kanban, the record drawer, and the motion that ties them. */
+
+body {
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-lh-md);
+}
+
+/* ── shared bits ───────────────────────────────────────────────────────── */
+.sx-icon-btn {
+  display: inline-grid; place-items: center;
+  border: 0; background: transparent; color: var(--fx-muted); cursor: pointer;
+  transition: background-color var(--sx-dur-quick) var(--sx-ease-standard), color var(--sx-dur-quick) var(--sx-ease-standard), transform var(--sx-dur-instant) var(--sx-ease-standard);
+}
+.sx-icon-btn:hover { background: var(--sx-hover-strong); color: var(--fx-ink); }
+.sx-icon-btn:active { transform: scale(var(--sx-press-scale)); }
+.sx-icon-btn:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 1px; }
+.sx-icon-btn[aria-expanded="true"] { background: var(--sx-hover-strong); color: var(--fx-ink); }
+.sx-icon-btn[data-busy] { opacity: 0.6; }
+.sx-hint { margin: 4px 0 0; font-size: var(--sx-text-xs); color: var(--fx-muted-soft); }
+/* A stage or choice as a pill or a full-cell fill: ./sechura-table.css (lane RD-TB). */
+
+/* ── board head, tab strip, toolbar ────────────────────────────────────── */
+/* The board's own head, its view tabs and its toolbar are lane RD-CH's, in ./sechura-frame.css; the
+   strip below is the tab strip My Work and the inbox still wear. A dashboard's title and the
+   calendar's add-on-a-day box keep these two. */
+.sx-board-title {
+  margin: 0; font-family: var(--sx-font-title); font-size: var(--sx-text-2xl); line-height: var(--sx-lh-2xl);
+  font-weight: var(--sx-weight-strong); letter-spacing: var(--fx-track-title); color: var(--fx-ink);
+}
+.sx-quick-add-icon { color: var(--fx-accent-ink); flex: none; }
+.sx-quick-add-input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; color: var(--fx-ink); font: inherit; font-size: var(--sx-text-md); }
+.sx-quick-add-input::placeholder { color: var(--fx-muted-soft); }
+.sx-tabstrip { display: flex; align-items: flex-end; gap: 20px; border-bottom: 1px solid var(--fx-line); overflow-x: auto; scrollbar-width: none; }
+.sx-tabstrip .wl-tabs { gap: 16px; flex-wrap: nowrap; }
+.sx-tabstrip .wl-tab {
+  position: relative; border: 0; background: none;
+  color: var(--fx-muted); white-space: nowrap;
+  transition: color var(--sx-dur-quick) var(--sx-ease-standard);
+}
+.sx-tabstrip .wl-tab::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: var(--sx-r-mark) var(--sx-r-mark) 0 0;
+  background: var(--fx-accent); transform: scaleX(0); transition: transform var(--sx-dur-base) var(--sx-ease-enter);
+}
+.sx-tabstrip .wl-tab:hover { color: var(--fx-ink); background: none; }
+.sx-tabstrip .wl-tab[aria-current="page"] { color: var(--fx-ink); background: none; border: 0; }
+.sx-tabstrip .wl-tab[aria-current="page"]::after { transform: scaleX(1); }
+.sx-tabstrip .wl-tab:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: -2px; border-radius: var(--sx-r-cell); }
+.sx-tabstrip .wl-tabs-mine { border-left: 1px solid var(--fx-line); padding-left: 16px; margin-bottom: 8px; }
+.sx-tabstrip .wl-tabs-mine .wl-tab::after { bottom: -9px; }
+.sx-search {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; width: 200px; box-sizing: border-box;
+  border-radius: var(--sx-r-control); color: var(--fx-muted); cursor: text;
+  transition: background-color var(--sx-dur-quick) var(--sx-ease-standard), width var(--sx-dur-base) var(--sx-ease-enter);
+}
+.sx-search:hover { background: var(--sx-hover); }
+.sx-search:focus-within { background: var(--fx-surface); box-shadow: inset 0 0 0 1px var(--fx-line-strong); width: 260px; }
+.sx-search input { flex: 1; align-self: stretch; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--fx-ink); font: inherit; font-size: var(--sx-text-md); }
+.sx-search input::placeholder { color: var(--fx-muted); }
+
+/* The table, its sections, cells, pickers and floating editors: ./sechura-table.css (lane RD-TB). */
+
+/* ── kanban (lane RD-KV) ─────────────────────────────────────────────────
+ * A column is headed in its stage's fill (--wl-fill under --wl-on text), its
+ * body a wash of the same colour; a card is white, lifted, and lays its
+ * fields out as rows of label and value, each value a cell that edits. */
+.wl-column { display: flex; flex-direction: column; max-height: calc(var(--sx-view-room) - 26px);
+  flex: 1 0 252px; max-width: 360px; gap: 0; padding: 0; border: 0; border-radius: var(--sx-r-panel); overflow: hidden;
+  background: color-mix(in oklab, var(--wl-colour) 9%, var(--fx-surface-2)); box-shadow: none;
+  transition: background-color var(--sx-dur-base) var(--sx-ease-standard), box-shadow var(--sx-dur-base) var(--sx-ease-standard), flex-basis var(--sx-dur-slow) var(--sx-ease-enter);
+}
+.wl-column[data-over="true"] { border-color: var(--fx-accent); border: 0; background: color-mix(in oklab, var(--wl-colour) 18%, var(--fx-surface-2)); box-shadow: inset 0 0 0 2px var(--wl-colour); }
+.wl-column-head {
+  flex: none; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 var(--sx-space-2) 0 var(--sx-space-3); box-sizing: border-box;
+  background: var(--wl-fill); color: var(--wl-on); font-size: var(--sx-text-md); font-weight: var(--sx-weight-strong); position: relative;
+}
+.sx-column-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sx-column-count { display: inline-grid; place-items: center;
+  background: var(--wl-fill); color: var(--wl-on);
+}
+/* On its own fill the count is plain text in the same ink ("Review  342"), so it keeps the name's contrast. */
+.wl-column-head .sx-column-count { min-width: 0; height: auto; padding: 0; background: none; color: inherit; font-size: var(--sx-text-md); font-weight: var(--sx-weight-regular); }
+.sx-column-tools { display: flex; align-items: center; gap: 2px; margin-left: auto; }
+/* Lane PL-VW: a column's rename, colour and new-column boxes hang under its own head, from its right end (the
+ * shared anchor sits at a table head's left, which put them over the column before). */
+.wl-column-head .sx-head-anchor { left: auto; right: var(--sx-space-2); }
+.wl-column-head .sx-column-tool {
+  display: inline-grid; place-items: center; margin: 0; border: 0;
+  background: transparent; color: inherit; cursor: pointer; opacity: 0;
+  transition: opacity var(--sx-dur-quick) var(--sx-ease-standard), background-color var(--sx-dur-quick) var(--sx-ease-standard), transform var(--sx-dur-instant) var(--sx-ease-standard);
+}
+.wl-column-head .sx-kanban-menu { display: inline-grid; place-items: center; margin: 0; border: 0; background: transparent; color: inherit; cursor: pointer; opacity: 0; transition: opacity var(--sx-dur-quick) var(--sx-ease-standard), background-color var(--sx-dur-quick) var(--sx-ease-standard), transform var(--sx-dur-instant) var(--sx-ease-standard); margin-left: auto;
+}
+/* "+" is the column's main act: always there. Fold and the menu come with the pointer or the keyboard. */
+.wl-column-head .sx-column-add { opacity: 1; }
+.wl-column:hover .wl-column-head :is(.sx-column-tool, .sx-kanban-menu) { opacity: 1; }
+.wl-column-head :is(.sx-column-tool, .sx-kanban-menu):hover { background: color-mix(in oklch, var(--wl-on) 18%, transparent); color: inherit; }
+.wl-column-head .sx-kanban-menu[aria-expanded="true"] { opacity: 1; background: color-mix(in oklch, var(--wl-on) 18%, transparent); color: inherit;
+}
+.wl-column-head :is(.sx-column-tool, .sx-kanban-menu):active { transform: scale(var(--sx-press-scale)); }
+.wl-column-head :is(.sx-column-tool, .sx-kanban-menu):focus-visible { opacity: 1; outline: 2px solid var(--wl-on); outline-offset: -2px; }
+@media (hover: none) and (pointer: coarse) { .wl-column-head :is(.sx-column-tool, .sx-kanban-menu) { opacity: 1; } }
+.sx-column-more { align-self: center; }
+.sx-column-foot { flex: none; padding: 0 10px 10px; }
+.sx-column-foot .sx-add-row { padding: 0; height: 36px; }
+.sx-column-foot .sx-add-btn { box-sizing: border-box; width: 100%; height: var(--fx-control-h); justify-content: flex-start; border-radius: var(--sx-r-card); }
+.sx-column-foot .sx-add-btn:hover { background: color-mix(in oklch, var(--wl-colour) 14%, transparent); color: var(--fx-ink); }
+.sx-column-foot .sx-add-input { width: 100%; }
+
+/* Folded: a slim strip in the stage's fill, its count and name down it; press to open it again. */
+.wl-column[data-folded] { flex: 0 0 44px; max-width: 44px; background: var(--wl-fill); }
+.sx-column-unfold {
+  all: unset; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 12px; width: 100%; min-height: 240px; padding: 12px 0;
+  color: var(--wl-on); font-size: var(--sx-text-md); font-weight: var(--sx-weight-strong); cursor: pointer;
+  transition: background-color var(--sx-dur-quick) var(--sx-ease-standard);
+}
+.sx-column-unfold:hover { background: color-mix(in oklch, var(--wl-on) 14%, transparent); }
+.sx-column-unfold:focus-visible { outline: 2px solid var(--wl-on); outline-offset: -4px; border-radius: var(--sx-r-panel); }
+.sx-column-unfold .sx-column-name { writing-mode: vertical-rl; }
+.sx-column-unfold .sx-column-count { min-width: 0; height: auto; padding: 0; background: none; color: inherit; font-size: var(--sx-text-sm); font-weight: var(--sx-weight-regular); }
+
+/* An empty column says so on purpose: a ring in its colour, a line, and what to do. */
+.sx-column-empty {
+  display: grid; justify-items: center; gap: var(--sx-space-1); margin: 0; padding: var(--sx-space-6) var(--sx-space-3); box-sizing: border-box;
+  border: 1px dashed color-mix(in oklch, var(--wl-colour, var(--fx-muted)) 45%, var(--fx-line)); border-radius: var(--sx-r-card);
+  color: var(--fx-muted); font-size: var(--sx-text-sm); text-align: center;
+}
+.sx-column-empty p { margin: 0; color: var(--fx-ink); font-weight: var(--sx-weight-medium); }
+.sx-column-empty small { font-size: var(--sx-text-xs); color: var(--fx-muted); }
+.sx-column-empty-mark { width: 22px; height: 22px; margin-bottom: 4px; box-sizing: border-box; border-radius: var(--sx-r-pill); border: 3px solid var(--wl-colour, var(--fx-muted)); }
+
+/* A new card, typed where it lands. */
+.sx-cardnew {
+  flex: none; display: flex; flex-direction: column; gap: 6px; padding: 10px 10px 8px; border-radius: var(--sx-r-card);
+  background: var(--fx-surface); box-shadow: var(--sx-elev-2), 0 0 0 2px var(--fx-focus); animation: sx-pop var(--sx-dur-base) var(--sx-ease-enter);
+}
+.sx-cardnew-input {
+  display: block; width: 100%; min-height: 44px; margin: 0; padding: 0; box-sizing: border-box; border: 0; outline: 0; resize: none; background: transparent;
+  color: var(--fx-ink); font: inherit; font-size: var(--sx-text-md); font-weight: var(--sx-weight-medium); line-height: var(--sx-lh-md);
+}
+.sx-cardnew-input::placeholder { color: var(--fx-muted); font-weight: var(--sx-weight-regular); }
+.sx-cardnew-foot { display: flex; align-items: center; gap: 8px; }
+.sx-cardnew-hint { flex: 1; font-size: var(--sx-text-xs); color: var(--fx-muted); }
+
+/* the card */
+.wl-card[draggable="true"] { cursor: grab; }
+.wl-card:hover { box-shadow: var(--sx-elev-2); border-color: var(--fx-line-strong); transform: translateY(-2px); }
+.wl-card:focus-within { border-color: var(--fx-line-strong); }
+.sx-card-top { display: flex; align-items: flex-start; gap: 6px; }
+.wl-card-title { all: unset; cursor: pointer;
+  flex: 1; min-width: 0; font-weight: var(--sx-weight-medium); font-size: var(--sx-text-md); line-height: var(--sx-lh-md); color: var(--fx-ink);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
+}
+.sx-card-move {
+  flex: none; display: inline-grid; place-items: center; margin: -2px -4px 0 0; border: 0;
+  background: transparent; color: var(--fx-muted); cursor: pointer; opacity: 0;
+  transition: opacity var(--sx-dur-quick) var(--sx-ease-standard), background-color var(--sx-dur-quick) var(--sx-ease-standard);
+}
+.wl-card:hover .sx-card-move, .wl-card:focus-within .sx-card-move, .sx-card-move[aria-expanded="true"] { opacity: 1; }
+.sx-card-move:hover { background: var(--sx-hover-strong); color: var(--fx-ink); }
+.sx-card-move:focus-visible { opacity: 1; outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 0; }
+@media (hover: none) and (pointer: coarse) { .sx-card-move { opacity: 1; } }
+.sx-card-foot { display: flex; align-items: center; gap: 6px; min-height: 16px; }
+.sx-card-foot .wl-cell-id { color: var(--fx-muted); }
+
+/* A field as a row: its name on the left, its value in a cell that edits. */
+.sx-card-fields { display: flex; flex-direction: column; gap: 4px; }
+.sx-cf { display: grid; grid-template-columns: minmax(0, 40%) minmax(0, 1fr); align-items: center; gap: 8px; min-height: 32px; }
+.sx-cf-label { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--fx-muted); font-size: var(--sx-text-sm); }
+.sx-cf-label svg { flex: none; }
+.sx-cf-label span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sx-cf-value {
+  position: relative; display: flex; align-items: center; justify-content: center; min-width: 0; height: var(--sx-mark-h-md); padding: 0 8px; box-sizing: border-box;
+  border-radius: var(--sx-mark-r-md); background: color-mix(in srgb, var(--fx-surface-2) 75%, var(--fx-surface)); color: var(--fx-ink); font-size: var(--sx-text-sm);
+  transition: background-color var(--sx-dur-quick) var(--sx-ease-standard), box-shadow var(--sx-dur-quick) var(--sx-ease-standard);
+}
+.sx-cf-value[data-editable] { cursor: pointer; }
+.sx-cf-value[data-editable]:hover { background: var(--sx-hover-strong); box-shadow: inset 0 0 0 1px var(--fx-line-strong); }
+.sx-cf-value[data-fill] { padding: 0; background: none; overflow: hidden; }
+.sx-cf-value[data-fill][data-editable]:hover { box-shadow: none; }
+.sx-cf-value[data-fill][data-editable]:hover .sx-fill { background: color-mix(in oklch, var(--wl-fill) 88%, black); }
+.sx-cf-hit { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; border-radius: inherit; background: transparent; cursor: pointer; }
+.sx-cf-hit:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 1px; }
+.sx-cf-shown { position: relative; z-index: 1; display: flex; align-items: center; justify-content: safe center; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
+/* Lane RD-TP: "safe": a value too long for its box starts at its first letter and is cut at the end, never at both ends. */
+.sx-cf-shown a, .sx-cf-shown .sx-link-chip { pointer-events: auto; }
+/* Lane RD-PX: a link a person can change opens its picker wherever the box is pressed (each linked record opens from there). */
+.sx-cf-value[data-editable] .sx-cf-shown :is(a, .sx-link-chip) { pointer-events: none; }
+.sx-cf-value[data-fill] .sx-cf-shown { width: 100%; height: 100%; }
+.sx-cf-shown .wl-chips { flex-wrap: nowrap; overflow: hidden; }
+.sx-cf-empty { display: inline-grid; place-items: center; width: 18px; height: 18px; color: var(--fx-muted); }
+.sx-cf-value[data-editable]:hover .sx-cf-empty::before { content: "+"; font-size: var(--sx-text-lg); line-height: 1; }
+.sx-cf-value[data-cf-editing] { background: var(--fx-surface); box-shadow: inset 0 0 0 2px var(--fx-focus); }
+.sx-cf-value > .sx-num-editor { width: 100%; }
+.sx-cf-value > .sx-num-editor .fx-input { min-height: 0; height: 100%; border: 0; box-shadow: none; background: transparent; text-align: center; }
+.sx-cf-value > .fx-input { width: 100%; min-height: 0; height: 100%; border: 0; box-shadow: none; background: transparent; text-align: center;
+}
+.sx-cf-value[data-flash] { animation: sx-flash 700ms var(--sx-ease-standard); }
+/* Lane TB's cell form on a card: the same hover answers as in the table (a tick to take, stars to press, the contact's icon). */
+.sx-cf-value[data-editable]:hover .sx-tick:not([data-on]) { border-color: var(--wl-colour-moss); }
+.sx-cf-value[data-editable] .sx-star { pointer-events: auto; cursor: pointer; }
+.sx-cf-value[data-editable] .sx-stars:hover .sx-star { color: var(--wl-colour-sand); }
+.sx-cf-value[data-editable] .sx-stars .sx-star:hover ~ .sx-star { color: var(--fx-line-strong); }
+.sx-cf-value[data-editable] .sx-star:hover { transform: scale(1.15); }
+.wl-card:hover .sx-contact-go, .sx-gcard:hover .sx-contact-go { opacity: 1; }
+.sx-cf-value[data-flash] :is(.sx-fill, .sx-tick, .sx-stars) { animation: sx-pop 380ms var(--sx-ease-emphasis); }
+.sx-cf-value .sx-people .fx-avatar { box-shadow: 0 0 0 2px var(--fx-surface-2); }
+
+/* Drag: the source stays as a ghost in its column, the target opens a slot where the card will land. */
+.wl-card[data-dragging="true"] {
+  opacity: 1; transform: none; box-shadow: none; cursor: grabbing;
+  border: 1.5px dashed color-mix(in oklch, var(--wl-colour) 55%, var(--fx-line-strong)); background: color-mix(in oklch, var(--wl-colour) 8%, transparent);
+}
+.wl-card[data-dragging="true"] > * { visibility: hidden; }
+.sx-drop-slot {
+  flex: none; box-sizing: border-box; border-radius: var(--sx-r-card); border: 2px dashed var(--wl-colour);
+  background: color-mix(in oklch, var(--wl-colour) 12%, var(--fx-surface)); animation: sx-slot var(--sx-dur-base) var(--sx-ease-enter);
+}
+@keyframes sx-slot { from { height: 0; opacity: 0; } }
+.wl-card[data-settle] { animation: sx-settle 480ms var(--sx-ease-emphasis); }
+@keyframes sx-settle {
+  0% { transform: translateY(-6px) scale(1.03); box-shadow: var(--sx-elev-3); background: var(--wl-tint); border-color: var(--wl-colour); }
+  100% { transform: none; box-shadow: var(--sx-elev-1); background: var(--fx-surface); border-color: var(--fx-line); }
+}
+
+/* "+ New column" at the end of the board: a ghost column. */
+.wl-kanban > .sx-kanban-add { flex: 0 0 220px; padding: 0; }
+.wl-kanban > .sx-kanban-add .sx-add-btn {
+  box-sizing: border-box; width: 100%; height: var(--sx-control-touch); justify-content: center; border: 1.5px dashed var(--fx-line-strong); border-radius: var(--sx-r-panel);
+}
+.wl-kanban > .sx-kanban-add .sx-add-btn:hover { border-color: var(--fx-accent); background: var(--sx-hover); }
+.wl-kanban > .sx-kanban-add .fx-input { width: 100%; box-sizing: border-box; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sx-drop-slot, .sx-cardnew { animation: none; }
+  .wl-card:hover { transform: none; }
+}
+
+/* Generic sections and key/value lists (the item card's own are app/sechura-record.css). */
+.wl-kv dt { font-size: var(--sx-text-sm); color: var(--fx-muted); padding: 6px 0; align-self: start; }
+.wl-kv dd { margin: 0; min-height: 34px; display: flex; align-items: center; min-width: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .wl-card[data-settle] { animation: none; }
+  .wl-cell[data-flash] { animation: none;
+  }
+}
+
+/* The Gantt's skin, its dhtmlx variables included: app/views.css (lane RD-KV). */
+
+/* Merge-P3-5: a picker inside a config form's inline row (paper size, lead unit, response clock)
+   sizes to its choice instead of taking the whole line, as the field beside it does. */
+.wl-form .wl-row > .fx-select-trigger, .wl-viewbar .wl-row > .fx-select-trigger { width: auto; min-width: 12rem; flex: 0 1 auto; }
+
+/* ── Lane DR: the final design review ─────────────────────────────────────
+ * Materials. The chassis writes each floating surface's blur unprefixed and then -webkit-;
+ * with a var() value the production CSS minifier keeps only the prefixed copy, which Chromium
+ * ignores, so in a built Sechura the drawers and the mobile bar were 78 to 92% see-through with
+ * no blur at all (a board's rows read through Board settings and the AI column drawer).
+ * The phone's bar and nav drawer get the unprefixed blur again: page content scrolls under them,
+ * which is what the material is for. A dialog drawer (the record, Board settings, an AI column)
+ * is a working surface over a dense board, so it is solid, like Sechura's panels and popovers: a
+ * 30px blur over the whole board slowed every frame while typing in the record's composer. */
+.fx-topbar { backdrop-filter: var(--fx-material-blur); }
+.fx-dialog-drawer { background: var(--fx-surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* A popover is solid here, as Sechura's own panels already are (sechura-configure.css): it opens
+   over a dense grid, and the chassis' Filter panel was the one left translucent. */
+
+/* A file input's button is the app's quiet button, not the engine's grey one (Move this
+   workspace, the portal's logo). */
+input[type="file"] { font-size: var(--sx-text-sm); color: var(--fx-muted); }
+input[type="file"]::file-selector-button {
+  margin: 0 10px 0 0; min-height: 28px; padding: 0 12px; border: 1px solid var(--fx-line-strong); border-radius: var(--sx-r-control);
+  background: var(--fx-surface); color: var(--fx-ink); font: inherit; font-weight: var(--sx-weight-strong); cursor: pointer;
+  transition: background-color var(--sx-dur-quick) var(--sx-ease-standard);
+}
+input[type="file"]::file-selector-button:hover { background: var(--sx-hover-strong); }
+
+/* A field nested in its label reads in the field's own weight, not the label's (lane DR: People's
+   "Kind", Teams' placeholders and the template roles were set in the label's semibold). */
+
+/* The record card is the drawer's scroller, so the engine focuses it on open (keyboard-focusable
+   scrollers); its ring was the engine's orange round the whole card on a phone (lane DR). */
+.wl-record.sx-rec:focus { outline: none; }
+
+/* The board's toolbar on a phone is lane RD-CH's (./sechura-frame.css). */
+
+/* A related record reads as the record (ink, its ID beside it, a wash on hover); the shell's rule
+   for links in prose had taken them over in accent with an underline (lane DR). */
+.fx-shell-main .wl-refs a[href] { display: inline-flex; align-items: baseline; gap: 6px; margin-left: -6px; padding: 2px 6px; border-radius: var(--sx-r-cell); color: var(--fx-ink); text-decoration: none; transition: background-color var(--sx-dur-quick) var(--sx-ease-standard); }
+.fx-shell-main .wl-refs a[href]:hover { background: var(--sx-hover); color: var(--fx-accent-ink); }
+/* The ID keeps to one line and the title wraps beside it (a phone broke "CUS-17" in two). */
+.fx-shell-main .wl-refs a[href] > .wl-cell-id { flex: none; white-space: nowrap; }
+
+/* A dialog's description sits apart from the dialog's first field or panel (lane DR: New view's
+   "Kind" and Import's drop area were set flush beneath it). */
+.fx-dialog-desc + :is(form, label, .sx-dropzone, .wl-form) { margin-top: var(--sx-space-4); }
+
+/* A form's own submit sits at its natural width (lane DR: People's "Add person" and SCIM's
+   "Create token" stretched the width of the form, the only two that did). */
+.wl-form > :is(.fx-btn, button[type="submit"]) { align-self: flex-start; }
+
+/* Live activity stays inside a cell so it never covers a neighbouring editor. */
+.sx-live-faces { display: inline-flex; gap: var(--sx-space-2); align-items: center; color: var(--fx-muted); font-size: var(--sx-text-xs); }
+.sx-live-faces > * { pointer-events: none; }
+.sx-live-faces:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); }
+.wl-cell:not([data-pin]):has(.sx-live-cell) { position: relative; }
+.wl-cell[data-pin]:has(.sx-live-cell) { position: sticky; }
+.sx-live-cell {
+  position: absolute; inset: 0; z-index: 1; pointer-events: none; overflow: hidden;
+  border: 2px solid var(--person); border-radius: var(--sx-r-cell);
+  display: flex; flex-direction: column; align-items: flex-end;
+}
+.sx-live-cell > span {
+  font-size: var(--sx-text-xs); line-height: var(--sx-lh-xs); max-width: 90%; overflow: hidden;
+  padding-inline: var(--sx-space-1); text-overflow: ellipsis; border-radius: var(--sx-r-cell);
+}
+.wl-card[data-remote-drag] { outline: 2px dashed var(--fx-muted); opacity: .65; }
+.fx-rail-row[data-drop="moving"] { outline: 2px solid var(--fx-accent); }

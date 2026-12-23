@@ -1,9 +1,4 @@
-/**
- * Markdown to a ProseMirror doc of the editor's schema, through markdown-it's tokens. Each block
- * keeps how the source wrote it where that was not the canonical form (see extensions.ts): the
- * blank lines before it, its list marker, its fence, and, for a textblock (or table row) whose
- * markdown we would write differently (other escapes, `_` emphasis, a padded cell), that markdown.
- */
+/** Each block keeps how the source wrote it where that was not the canonical form (extensions.ts). */
 import type { Mark, Node, Schema } from "@tiptap/pm/model";
 import type { Token } from "markdown-it";
 import { mentionOf, type MentionAttrs } from "../mention";
@@ -13,8 +8,7 @@ import { canonicalGap, cellAlign, serializeInline, serializeTableRow, tableDelim
 /** A block and the source lines it spans (the last one with content). */
 interface Built { node: Node; first: number; last: number }
 
-/** The inline nodes an inline token's children stand for. */
-export function inlineContent(schema: Schema, children: readonly Token[]): Node[] {
+function inlineContent(schema: Schema, children: readonly Token[]): Node[] {
   const out: Node[] = [];
   let marks: readonly Mark[] = [];
   const open = (mark: Mark) => { marks = mark.addToSet(marks); };
@@ -64,13 +58,12 @@ function plainText(children: readonly Token[]): string {
     : c.type === "image" ? plainText(c.children ?? []) : "").join("");
 }
 
-/** Inline markdown (a textblock's) to inline nodes; `env` holds the doc's link definitions. */
 export function parseInline(schema: Schema, md: string, env: object = {}): Node[] {
   const [inline] = markdownIt.parseInline(md, env);
   return inlineContent(schema, inline?.children ?? []);
 }
 
-export function withAttrs(node: Node, attrs: Record<string, unknown>): Node {
+function withAttrs(node: Node, attrs: Record<string, unknown>): Node {
   return node.type.create({ ...node.attrs, ...attrs }, node.content, node.marks);
 }
 

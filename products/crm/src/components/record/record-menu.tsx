@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition, type ReactNode } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Archive, ArchiveRestore, Ellipsis, FlaskConical, Handshake, Phone, PhoneOff, Trash2 } from "lucide-react";
 import { Dialog, useConfirm } from "@brand/react/Dialog";
@@ -9,21 +9,15 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from "@brand/react/Popover";
 import { buttonClass } from "@brand/react/controls";
 import { toastError } from "@brand/react/toast-store";
 import { setTestRecordAction } from "@/app/(crm)/test-record-actions";
-import { archiveContactAction, setDoNotCallAction, unarchiveContactAction } from "@/app/(crm)/contacts/actions";
+import { allowSwitchboardAction, archiveContactAction, setDoNotCallAction, unarchiveContactAction } from "@/app/(crm)/contacts/actions";
 import { deleteLeadAction } from "@/app/(crm)/leads/actions";
 import { deleteDealAction } from "@/app/(crm)/deals/actions";
 import { deleteCompanyAction } from "@/app/(crm)/companies/actions";
 import { ModalContent } from "@/components/modal";
 
 /**
- * A record's less frequent actions, behind one "More" button at the end of its
- * header's actions, on the lead, the opportunity, the person and the company
- * alike. The admin's test flag is on the lead, the opportunity and the company;
- * delete is on the lead, and on the opportunity and the company to an admin; a lead adds the partnership lead
- * and Do Not Call; a person, Do Not Call and archive (or unarchive); and a page can put its
- * own items first (`children`). Each one opens a dialog or asks first; nothing
- * unfolds in place. With nothing to offer (an opportunity, to a member) there
- * is no button.
+ * The test flag is an admin's, on the lead, the opportunity and the company. Delete is on the lead, and on
+ * the opportunity and the company to an admin. With nothing to offer there is no button.
  */
 export function RecordMenu({
   kind,
@@ -32,6 +26,8 @@ export function RecordMenu({
   isTest,
   flaggedCompany,
   doNotCall,
+  switchboardRefused = false,
+  refusedForClient = false,
   canDelete = false,
   partnership = null,
   archive = false,
@@ -47,22 +43,26 @@ export function RecordMenu({
   flaggedCompany: { id: string; name: string } | null;
   /** The lead's person, or the person, and whether they are Do Not Call. */
   doNotCall?: { contactId: string; on: boolean };
-  /** The person may be archived (the contact page; a person carries no test flag). */
+  /**
+   * Their switchboard is refused for everyone on it (`modules/calls/blocked-numbers.ts`): it may be allowed
+   * again here.
+   */
+  switchboardRefused?: boolean;
+  /** They refused one of Cape's clients: calls may be allowed again here. */
+  refusedForClient?: boolean;
   archive?: boolean;
-  /** An archived person, who may be brought back. */
   unarchive?: boolean;
-  /** A lead that may go (a converted one is refused server-side, so it is not
-   *  offered), or an opportunity or a company to an admin. */
+  /**
+   * A lead that may go (a converted one is refused server-side, so it is not offered), or an opportunity or
+   * a company to an admin.
+   */
   canDelete?: boolean;
-  /** The partnership-lead form, when the partners module is on. */
   partnership?: ReactNode | null;
-  /** The page's own items (`MenuItem`s), before the shared ones. */
   children?: ReactNode;
 }) {
   const t = useTranslations("record.menu");
   const tt = useTranslations("testRecords");
   const router = useRouter();
-  const pathname = usePathname();
   const confirm = useConfirm();
   const [pending, start] = useTransition();
   const [partnerOpen, setPartnerOpen] = useState(false);
@@ -74,6 +74,7 @@ export function RecordMenu({
         ? { label: t("deleteCompany"), title: t("deleteCompanyTitle"), message: t("deleteCompanyMessage"), failed: t("deleteCompanyFailed") }
         : { label: t("delete"), title: t("deleteTitle"), message: t("deleteMessage"), failed: t("deleteFailed") };
 
+  const page = kind === "lead" ? `/leads/${id}` : kind === "partner_lead" ? `/partner-leads/${id}` : null;
   const run = (work: () => Promise<{ error?: string } | void>, failed: string) =>
     start(async () => {
       try {
@@ -100,9 +101,21 @@ export function RecordMenu({
             </MenuItem>
           ) : null}
           {doNotCall ? (
-            <MenuItem onSelect={() => run(() => setDoNotCallAction(doNotCall.contactId, !doNotCall.on, kind === "lead" ? `/leads/${id}` : kind === "partner_lead" ? `/partner-leads/${id}` : null), t("failed"))}>
+            <MenuItem onSelect={() => run(() => setDoNotCallAction(doNotCall.contactId, !doNotCall.on, page), t("failed"))}>
               {doNotCall.on ? <Phone size={15} aria-hidden /> : <PhoneOff size={15} aria-hidden />}
               {doNotCall.on ? t("allowCalls") : t("doNotCall")}
+            </MenuItem>
+          ) : null}
+          {doNotCall && !doNotCall.on && refusedForClient ? (
+            <MenuItem onSelect={() => run(() => setDoNotCallAction(doNotCall.contactId, false, page), t("failed"))}>
+              <Phone size={15} aria-hidden />
+              {t("allowCalls")}
+            </MenuItem>
+          ) : null}
+          {doNotCall && switchboardRefused ? (
+            <MenuItem onSelect={() => run(() => allowSwitchboardAction(doNotCall.contactId, page), t("failed"))}>
+              <Phone size={15} aria-hidden />
+              {t("allowSwitchboard")}
             </MenuItem>
           ) : null}
           {admin && kind !== "contact" ? (
@@ -124,9 +137,8 @@ export function RecordMenu({
               onSelect={() =>
                 void confirm({ title: words.title, message: words.message, confirmLabel: words.label }).then((yes) => {
                   if (!yes) return;
-                  // Success redirects to the list, which Next carries out; only a
-                  // refusal (a converted lead, an opportunity with signed paper)
-                  // comes back, so nothing is caught here.
+                  // Success redirects to the list, which Next carries out; only a refusal comes back, so nothing is caught
+                  // here.
                   start(async () => {
                     const result = await (kind === "deal" ? deleteDealAction(id) : kind === "company" ? deleteCompanyAction(id) : deleteLeadAction(id));
                     if (result?.error) toastError(words.failed, new Error(result.error));

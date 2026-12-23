@@ -4,43 +4,24 @@ import type { ApiKeyRow } from "@/lib/api/keys";
 import { problem } from "@codefox/shared/http/problems";
 
 /**
- * The only credential POST /api/mcp accepts: the `codefox` suite MCP
- * gateway's per-call token (`@codefox/shared/mcp/suite-token.ts`). Since
- * the endpoint is the gateway's backend and nothing else: a `csk_`
- * key (pasted or OAuth-issued) is refused here and stays a REST credential on
- * /api/v1 (`requireApiKey`).
- *
- * The credential is read by `readMcpCredential` (Authorization: Bearer,
- * x-api-key or x-auth-token). It is resolved by the shared
- * `createSuiteUserAuth` (typ `foxden-mcp+jwt` (the pre-rename `codefox-mcp+jwt` verifies too), aud `corsac`, at most 60 s,
- * single use, strictly by `app_user_id`, never by email) to an active Corsac
- * user, who then acts through the identity a full-scope key of theirs would:
- * an `ApiKeyRow` created by them, scope `full`. Its id is
- * `SUITE_GATEWAY_KEY_ID`, so the audit rail's `keyRef` records the gateway
- * and `identityRef` names the user. Its label is the user's own name, which is
- * what the evidence chain records as the actor of a document the call creates
- * or sends (the person's or the agent identity's own name, not the gateway's). What is Corsac's here is the
- * refuse filter (`findUser` minus its deactivated rows and anyone Admin's access feed denies) and the actor row.
- *
- * Any refusal, including every call while CODEFOX_AUTH_ISSUER is unset, is a
- * bare `Bearer` 401.
+ * The only credential POST /api/suite/tools accepts is the gateway's per-call token (audience `corsac`, at
+ * most 60 s, single use, resolved strictly by `app_user_id`, never by email). A `csk_` key is refused here.
+ * The user acts as a full-scope key of theirs would. The label is the user's own name, because the evidence
+ * chain records it as the actor. A deactivated user, and anyone Admin's access feed denies, is refused. Every
+ * refusal is a bare `Bearer` 401.
  */
 
 /**
- * The synthetic key id (audit `keyRef`) for a call through the suite gateway:
- * the fleet's `foxden_gateway`. It was `suite-gateway` earlier; the
- * shared rail matches both, so an old park still holds.
+ * The audit rail's `keyRef` for the gateway. The shared rail also matches the older `suite-gateway`, so an old
+ * park still holds.
  */
 export const SUITE_GATEWAY_KEY_ID = SUITE_GATEWAY_KEY_REF;
 
 export interface SuiteAuthOptions {
-  /** CODEFOX_AUTH_ISSUER, or null when central sign-in is not configured. */
+  /** Null when central sign-in is not configured. */
   issuer: () => string | null;
   findUser: (id: string) => Promise<{ id: string; name?: string | null; deactivatedAt: Date | null } | null>;
-  /**
-   * Codefox Admin's access decision for the user (`decideAccess(id).allow`), as Fennec and Pampas run it: a person
-   * Admin has revoked gets no full-scope actor from a token Admin minted before the revocation.
-   */
+  /** A person Admin has revoked gets no actor from a token Admin minted before the revocation. */
   allowAccess: (userId: string) => Promise<boolean>;
   fetchImpl?: typeof fetch;
 }
@@ -77,9 +58,7 @@ export function createMcpAuthenticate(
   });
 
   return async (req) => {
-    // The gateway sends Authorization: Bearer; the shared reader also takes
-    // x-api-key or x-auth-token, and never falls through from a bad
-    // Authorization to another header.
+    // The reader never falls through from a bad Authorization to another header.
     const bearer = readMcpCredential((name) => req.headers.get(name));
     if (!bearer || !suite.looksLikeSuiteToken(bearer)) return refused();
 

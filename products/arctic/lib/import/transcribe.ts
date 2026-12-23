@@ -5,7 +5,7 @@ import { botServiceSecret } from "../deployment";
 import { postFileAndWait, type LongPostAnswer } from "../long-post";
 import { parseSttResult, STT_RETRY } from "../retranscribe-queue";
 
-/** A failure of transcribing an import. The message is for the person; `retryable` says whether trying again can help. */
+/** The message is for the person. */
 export class ImportTranscribeError extends Error {
   readonly retryable: boolean;
   constructor(message: string, retryable = false) {
@@ -20,9 +20,8 @@ export interface ImportTranscript {
   segments: { start: number; end: number; text: string }[];
 }
 
-/** The bot-side route allows 120 minutes; this waits a little longer so its own answer wins. */
+/** The bot-side route allows 120 minutes; wait longer, so its own answer wins. */
 const ATTEMPT_TIMEOUT_MS = 125 * 60_000;
-/** Every attempt and wait of one transcription. */
 const OVERALL_DEADLINE_MS = 4 * 60 * 60_000;
 
 function aborted(signal?: AbortSignal): Error | null {
@@ -47,16 +46,14 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 }
 
 /**
- * Send 16 kHz mono FLAC to the bot-service's `POST /transcribe` (the suite's
- * one speech-to-text client; the app never posts to the stt server) and wait
- * for the segments. The retry shape is the re-transcribe pass's: a 503 means
- * the server is busy and carries Retry-After.
+ * Through the bot-service, the one speech-to-text client: the app never posts to the stt server. A 503 means
+ * busy and carries Retry-After.
  */
-export async function transcribeImportAudio(flacPath: string, opts: { signal?: AbortSignal } = {}): Promise<ImportTranscript> {
+export async function transcribeImportAudio(flacPath: string, opts: { signal?: AbortSignal; language?: "ar" } = {}): Promise<ImportTranscript> {
   const origin = primaryBotServiceUrl();
   if (!origin) throw new ImportTranscribeError("This server has no transcription service set up.");
   const secret = botServiceSecret();
-  const url = `${origin}/transcribe`;
+  const url = `${origin}/transcribe${opts.language ? `?language=${opts.language}` : ""}`;
   const deadline = Date.now() + OVERALL_DEADLINE_MS;
   let lastError = "The transcription service stayed busy. Try again shortly.";
 
@@ -95,7 +92,7 @@ export async function transcribeImportAudio(flacPath: string, opts: { signal?: A
         const ra = Number(resp.retryAfter) * 1000;
         retryAfterMs = Number.isFinite(ra) ? ra : 0;
       } else {
-        // 502 and anything else unexpected: the service or the stt server behind it failed.
+        // The service, or the stt server behind it, failed.
         console.error(`[import] transcription answered ${resp.status}`);
         lastError = "The transcription service failed. Try again shortly.";
       }

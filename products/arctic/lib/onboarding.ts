@@ -4,16 +4,14 @@ import { activeProvider } from "./bot";
 import { fleetHealth } from "./bot/fleet";
 import { authConfigured } from "./tenancy";
 import { codefoxConfigured } from "./deployment";
-import { currentExternalDirectory } from "./directory-server";
-import { activeAiProvider } from "./anthropic";
-import { adminUsageUrl } from "./ai-error-messages";
-import { getCalendarConnection } from "./db";
 import type { SessionCtx } from "./auth";
 import type { SetupFacts } from "./onboarding-core";
 
-/** Only the current administrator's own meeting can supply acceptance evidence.
- * No titles, transcript text, private meetings of colleagues or secrets leave here. */
-export async function setupStorage(ctx: Pick<SessionCtx, "orgId" | "userId">): Promise<Pick<SetupFacts, "database" | "firstMeetingId">> {
+/**
+ * Only the current administrator's own meeting is looked at. No titles, transcript text, colleagues' private
+ * meetings or secrets leave here.
+ */
+async function setupStorage(ctx: Pick<SessionCtx, "orgId" | "userId">): Promise<Pick<SetupFacts, "database" | "firstMeetingId">> {
   const db = getDb();
   if (!db) return { database: "missing", firstMeetingId: null };
   const query = db<{ id: string | null }[]>`
@@ -56,19 +54,10 @@ async function captureStatus(): Promise<SetupFacts["capture"]> {
 
 export async function loadSetupFacts(ctx: SessionCtx): Promise<SetupFacts> {
   const [storage, capture] = await Promise.all([setupStorage(ctx), captureStatus()]);
-  // This is optional and deliberately not a completion gate. Never return tokens.
-  const connection = storage.database === "ready"
-    ? await getCalendarConnection(ctx.userId).catch(() => null)
-    : null;
-  const ai = activeAiProvider();
   return {
     ...storage,
     capture,
     namedAdmin: authConfigured() && Boolean(ctx.userId) && ctx.userId !== "system" && ctx.role === "admin",
     suiteSignIn: codefoxConfigured(),
-    ai,
-    aiUrl: ai === "admin" ? adminUsageUrl(process.env) : null,
-    calendarConnected: Boolean(connection),
-    membershipUrl: currentExternalDirectory()?.adminUrl ?? null,
   };
 }

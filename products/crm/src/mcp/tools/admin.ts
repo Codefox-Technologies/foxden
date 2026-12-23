@@ -1,124 +1,15 @@
+import { ToolInputError } from "../errors";
 import type { CrmWriteLayer, RuleToolInput } from "../server";
-import { jsonContent } from "../tool-kit";
-import { withUntrustedNote } from "../untrusted";
+import { jsonContent, needed } from "../tool-kit";
 import { HUES } from "@/common/tones";
 import { ruleTrigger } from "@/db/schema";
 import { STAGE_ROLES } from "@/modules/pipelines/roles";
-import { ENVIRONMENT_SETTING_KEYS, RETIRED_SETTING_KEYS, SETTING_KEYS } from "@/modules/settings/registry";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { ENVIRONMENT_SETTING_KEYS, SETTING_KEYS } from "@/modules/settings/registry";
+import type { ToolServer as McpServer } from "../registry";
 import { z } from "zod/v3";
 
-/** Admin-only writes: the job queue, automation rules, the company merge, Settings, People, campaigns and the partner portal. `registerWriteTools` calls it only for an admin key. */
+/** `registerWriteTools` calls it only for an admin key. */
 export function registerAdminWrites(server: McpServer, write: CrmWriteLayer, hiddenSettings: ReadonlySet<string>, hidden: ReadonlySet<string>): void {
-
-  const sequenceSteps = z
-    .array(
-      z.object({
-        templateSlug: z.string().min(1).describe("An email template's slug on the sequence's brand, from list_templates"),
-        delayBusinessDays: z.number().int().min(0).max(60).describe("Business days to wait before this step (the first: after enrolment)"),
-      }),
-    )
-    .max(20)
-    .describe("The steps in sending order. Sent whole: it replaces the list, so add, order and remove by sending the new list");
-
-  server.registerTool(
-    "set_campaign_signal_packs",
-    {
-      title: "Set a campaign's signal packs",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      description:
-        "Replace an acquisition campaign's signal packs (managers only), as step 3 of its form does: its ideal " +
-        "customer, what every prospect is scored against. Send the whole list (read it from list_campaigns). " +
-        "Each pack: key, label, description, family (account_fit, pain_intent, timing_momentum, technical_fit, " +
-        "engagement or eligibility), searchesJobs (the job posts source searches its terms) and concepts, each " +
-        "{key, label, terms, maximumPoints 0-100, negative} (negative: a match rules the prospect out). Saved as a " +
-        "new revision, and the campaign's prospects are scored again. acceptAs is step 1's \"When a prospect is " +
-        "accepted\": lead (it becomes a lead that works through the funnel) or deal (an opportunity on the " +
-        "campaign's pipeline). Send either or both; what is left out stays as it is.",
-      inputSchema: {
-        campaignId: z.string().describe("Campaign id (acqcmp_…), from list_campaigns"),
-        signalPacks: z.array(z.record(z.unknown())).min(1).max(20).optional(),
-        acceptAs: z.enum(["lead", "deal"]).optional().describe("What an accepted prospect becomes once a person is named: lead or deal"),
-      },
-    },
-    async (args) => jsonContent(await write.setCampaignSignalPacks(args)),
-  );
-
-  server.registerTool(
-    "create_sequence",
-    {
-      title: "Create sequence",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-      description:
-        "Create an email sequence on a brand (managers only), as New sequence on the Sequences page does: " +
-        "a name, an optional description, and its steps in order, each an email template and the business " +
-        "days it waits. Returns its id and slug; a rule enrols people with enroll_in_sequence {sequenceSlug}.",
-      inputSchema: {
-        brandId: z.string().describe("Brand id (brd_…), from list_brands"),
-        name: z.string().min(1).max(120),
-        description: z.string().max(500).nullable().optional(),
-        isActive: z.boolean().optional().describe("Default true; false keeps it paused"),
-        steps: sequenceSteps.optional(),
-      },
-    },
-    async (args) => jsonContent(await write.createSequence(args)),
-  );
-
-  server.registerTool(
-    "update_sequence",
-    {
-      title: "Update sequence",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      description:
-        "Change an email sequence (managers only), as the Sequences page's Edit mode does: its name, " +
-        "description, whether it is active (pause or resume), and its steps. Only what is sent changes; " +
-        "steps, when sent, replaces the whole list. People already enrolled carry on by step number.",
-      inputSchema: {
-        id: z.string().describe("Sequence id (seq_…), from list_sequences"),
-        name: z.string().min(1).max(120).optional(),
-        description: z.string().max(500).nullable().optional(),
-        isActive: z.boolean().optional(),
-        steps: sequenceSteps.optional(),
-      },
-    },
-    async (args) => jsonContent(await write.updateSequence(args)),
-  );
-
-  server.registerTool(
-    "backfill_logos_and_photos",
-    {
-      title: "Find logos and photos for every record",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-      description:
-        "Count the companies that show a logo and the people that show a photo (managers only), and with " +
-        "run: true queue the Settings button's backfill: every company without a logo is read again (its website filled " +
-        "in from its people's email domain where company_website_from_email allows), and every " +
-        "missing photo is looked for on team pages and, while gravatar_photos is on, Gravatar. Queued " +
-        "for the worker, once a day per record. Without run it only counts and says what it would queue.",
-      inputSchema: { run: z.boolean().optional().describe("Queue the backfill. Default: only report") },
-    },
-    async (args) => jsonContent(await write.backfillLogosAndPhotos(args)),
-  );
-
-  server.registerTool(
-    "relink_calls",
-    {
-      title: "Link unmatched calls to their person",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      description:
-        "Attach the calls stored with nobody to the person who owns the number (managers only), by the rule every " +
-        "new call follows: their mobile, else a direct line, a contact's HQ line, then their company's " +
-        "number. A personal number wins over a shared line; on a shared line the person whose lead the " +
-        "calling rep owns, else one with an open lead, else anybody, most recent activity first. Touches only " +
-        "calls with no person, so it is safe to repeat; the worker runs it hourly. Without run it writes " +
-        "nothing: { dryRun: true, callsWithNobody, linked } lists what it would link (callId, startedAt, " +
-        "direction, externalNumber, contactId, contactName, via: mobile | direct | hq | company). With run: " +
-        "true it links them, mirrors each onto the person's timeline and moves their lead as a live call " +
-        "would (forward only).",
-      inputSchema: { run: z.boolean().optional().describe("Link them. Default: only report what would be linked") },
-    },
-    async (args) => jsonContent(await write.relinkCalls(args)),
-  );
 
   server.registerTool(
     "set_user_disabled",
@@ -133,6 +24,24 @@ export function registerAdminWrites(server: McpServer, write: CrmWriteLayer, hid
       inputSchema: { userId: z.string().describe("User id (usr_…), from list_users"), disabled: z.boolean() },
     },
     async (args) => jsonContent(await write.setUserDisabled(args)),
+  );
+
+  server.registerTool(
+    "list_team_roles",
+    {
+      title: "List team roles",
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      description:
+        "List everyone with a Fennec account with both of their roles: name, email, status, Fennec's role (the " +
+        "one that decides what they can do here), and consoleRole; what the admin " +
+        "console has granted them, or null when it has granted nothing or is not " +
+        "wired. The two are independent by design; a difference means somebody " +
+        "was granted a role in the console that nobody has applied in Fennec. " +
+        "Managers only, and read-only: changing a role stays a deliberate act on " +
+        "Settings -> People, where the last-manager rule and the audit event are.",
+      inputSchema: {},
+    },
+    async () => jsonContent(await write.listTeamRoles()),
   );
 
   server.registerTool(
@@ -165,34 +74,6 @@ export function registerAdminWrites(server: McpServer, write: CrmWriteLayer, hid
   );
 
   server.registerTool(
-    "archive_campaign",
-    {
-      title: "Archive acquisition campaign",
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
-      description:
-        "Archive an acquisition campaign: it is disabled and stops scheduling runs " +
-        "(managers only). Pass confirm equal to campaignId.",
-      inputSchema: { campaignId: z.string().describe("Campaign id (acqcmp_…), from list_campaigns") },
-    },
-    async (args) => jsonContent(await write.archiveCampaign(args)),
-  );
-
-  server.registerTool(
-    "delete_campaign",
-    {
-      title: "Delete acquisition campaign",
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
-      description:
-        "Delete an acquisition campaign permanently (managers only); the same button " +
-        "as on the campaign screen. Refused while a run is active " +
-        '({ ok: false, error: "campaign_has_active_run" }). Cannot be undone; ' +
-        "prefer archive_campaign. Pass confirm equal to campaignId.",
-      inputSchema: { campaignId: z.string().describe("Campaign id (acqcmp_…), from list_campaigns") },
-    },
-    async (args) => jsonContent(await write.deleteCampaign(args)),
-  );
-
-  server.registerTool(
     "set_portal_account_disabled",
     {
       title: "Revoke or restore partner portal access",
@@ -206,120 +87,90 @@ export function registerAdminWrites(server: McpServer, write: CrmWriteLayer, hid
     async (args) => jsonContent(await write.setPortalAccountDisabled(args)),
   );
 
-  // The catalogue is admin-managed — /settings/catalogue is behind `requireAdmin`,
-  // so its write tools are too. Reading it stays open to a member's key: a rep
-  // building a quote has to see what is for sale and what it costs.
+  // The catalogue is admin-managed, so its write tools are too. Reading it stays open: a rep building a
+  // quote has to see what is for sale.
 
   server.registerTool(
-    "create_product",
+    "save_product",
     {
-      title: "Add a product to the catalogue",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      title: "Add or change a product",
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description:
-        "Add a catalogue entry. A product carries no price of its own; price it with " +
-        "set_price, once per price list. The code (sku) is optional but unique across " +
-        "the catalogue when given, case-insensitively, so an import can match on it.",
+        "Add a catalogue entry (leave productId out; name is needed) or change one: only what you send changes. " +
+        "A product carries no price of its own; price it with set_price, once per price list. The code (sku) is " +
+        "unique when given. active false withdraws it from new quotes and keeps it on the ones that used it. Managers only.",
       inputSchema: {
-        name: z.string().describe('What the product is called, e.g. "Centrifuge 5810 R"'),
+        productId: z.string().optional().describe("Product id (prd_…), from list_products; leave out to add one"),
+        name: z.string().optional().describe('What the product is called, e.g. "Centrifuge 5810 R"'),
         sku: z.string().optional().describe("Catalogue code, unique when present"),
         description: z.string().optional(),
         unit: z.string().optional().describe('How it is sold, e.g. "each", "box of 10"'),
-      },
-    },
-    async (args) => jsonContent(await write.createProduct(args)),
-  );
-
-  server.registerTool(
-    "update_product",
-    {
-      title: "Update a product",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      description:
-        "Change a product's name, code, unit, description, or whether it is still sold. " +
-        "Omitted fields are left alone. Setting active=false withdraws it: it stops " +
-        "being offered on new quotes but stays on the ones that already used it.",
-      inputSchema: {
-        productId: z.string().describe("Product id (prd_…), from list_products"),
-        name: z.string().optional(),
-        sku: z.string().optional(),
-        description: z.string().optional(),
-        unit: z.string().optional(),
         active: z.boolean().optional(),
       },
     },
-    async (args) => jsonContent(await write.updateProduct(args)),
+    async (args) => {
+      const { productId, active, ...rest } = args;
+      if (productId) return jsonContent(await write.updateProduct({ productId, active, ...rest }));
+      return jsonContent(await write.createProduct({ ...rest, name: needed(rest.name, "name") }));
+    },
   );
 
   server.registerTool(
-    "delete_product",
+    "delete_catalogue_item",
     {
-      title: "Delete a product",
+      title: "Delete from the catalogue",
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
       description:
-        "Remove a product and every price set for it. Quote lines that used it keep " +
-        "the description and price they were sent with and merely lose the link back " +
-        "to the catalogue. Prefer update_product with active=false. Returns " +
-        "deleted=false if it was already gone.",
-      inputSchema: { productId: z.string().describe("Product id (prd_…), from list_products") },
+        "Delete one thing from the catalogue (managers only). kind product: the product and every price set for it; quote " +
+        "lines keep the description and price they were sent with. price_list: the list and its prices. bundle: the bundle, " +
+        "never its products. price: product `id` off the list `from`. bundle_item: product `id` out of the bundle `from`. " +
+        "To stop offering something and keep it, save it with active false instead. Answers false when it was already gone.",
+      inputSchema: {
+        kind: z.enum(["product", "price_list", "bundle", "price", "bundle_item"]),
+        id: z.string().min(1).describe("The id of the kind you name: prd_…, pls_… or bnd_…; a product's (prd_…) for price and bundle_item"),
+        from: z.string().optional().describe("For price, the price list (pls_…); for bundle_item, the bundle (bnd_…)"),
+      },
     },
-    async (args) => jsonContent(await write.deleteProduct(args)),
+    async ({ kind, id, from }) => {
+      switch (kind) {
+        case "product":
+          return jsonContent(await write.deleteProduct({ productId: id }));
+        case "price_list":
+          return jsonContent(await write.deletePriceList({ priceListId: id }));
+        case "bundle":
+          return jsonContent(await write.deleteBundle({ bundleId: id }));
+        case "price":
+          return jsonContent(await write.removePrice({ productId: id, priceListId: needed(from, "from") }));
+        case "bundle_item":
+          return jsonContent(await write.removeBundleItem({ productId: id, bundleId: needed(from, "from") }));
+      }
+    },
   );
 
   server.registerTool(
-    "create_price_list",
+    "save_price_list",
     {
-      title: "Add a price list",
+      title: "Add or change a price list",
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description:
-        "Create a named set of prices in one currency. Names are unique. The first list " +
-        "created becomes the default whether or not isDefault is passed, because a " +
-        "single list that is not the default would leave the quote picker empty.",
+        "Add a named set of prices in one currency (leave priceListId out; name and currency are needed) or change one: " +
+        "only what you send changes. The first list becomes the default, and isDefault takes the flag off whichever list held it. " +
+        "A list's currency cannot be changed, since that would re-denominate every price on it: make a new list. Managers only.",
       inputSchema: {
-        name: z.string().describe('e.g. "Medical: local"'),
+        priceListId: z.string().optional().describe("Price list id (pls_…), from list_price_lists; leave out to add one"),
+        name: z.string().optional().describe('e.g. "Medical: local"'),
         department: z.string().optional().describe("The grouping this list prices for"),
-        currency: z
-          .string()
-          .describe(
-            "Three-letter code. It has to be one of the workspace's currencies; " +
-              "`list_settings` has the list.",
-          ),
-        isDefault: z.boolean().optional(),
-      },
-    },
-    async (args) => jsonContent(await write.createPriceList(args)),
-  );
-
-  server.registerTool(
-    "update_price_list",
-    {
-      title: "Update a price list",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      description:
-        "Change a list's name, department, whether it is active, or make it the default " +
-        "(which takes the flag off whichever list held it). A list's currency cannot be " +
-        "changed: that would silently re-denominate every price on it; make a new list.",
-      inputSchema: {
-        priceListId: z.string().describe("Price list id (pls_…), from list_price_lists"),
-        name: z.string().optional(),
-        department: z.string().optional(),
+        currency: z.string().optional().describe("A new list's three-letter code, one of the workspace's currencies (list_settings)"),
         isDefault: z.boolean().optional(),
         active: z.boolean().optional(),
       },
     },
-    async (args) => jsonContent(await write.updatePriceList(args)),
-  );
-
-  server.registerTool(
-    "delete_price_list",
-    {
-      title: "Delete a price list",
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
-      description:
-        "Remove a price list and every price on it. The products themselves stay in the " +
-        "catalogue. Returns deleted=false if the list was already gone.",
-      inputSchema: { priceListId: z.string().describe("Price list id (pls_…), from list_price_lists") },
+    async (args) => {
+      const { priceListId, currency, active, ...rest } = args;
+      if (!priceListId) return jsonContent(await write.createPriceList({ ...rest, name: needed(rest.name, "name"), currency: needed(currency, "currency") }));
+      if (currency) throw new ToolInputError("A price list's currency cannot be changed. Make a new list in the other currency.");
+      return jsonContent(await write.updatePriceList({ priceListId, active, ...rest }));
     },
-    async (args) => jsonContent(await write.deletePriceList(args)),
   );
 
   server.registerTool(
@@ -342,66 +193,25 @@ export function registerAdminWrites(server: McpServer, write: CrmWriteLayer, hid
   );
 
   server.registerTool(
-    "remove_price",
+    "save_bundle",
     {
-      title: "Take a product off a price list",
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
-      description:
-        "Remove one product's price from one list. The product and its prices on every " +
-        "other list are untouched. Returns removed=false if it was not on the list.",
-      inputSchema: { priceListId: z.string().describe("Price list id (pls_…), from list_price_lists"), productId: z.string().describe("Product id (prd_…), from list_products") },
-    },
-    async (args) => jsonContent(await write.removePrice(args)),
-  );
-
-  server.registerTool(
-    "create_bundle",
-    {
-      title: "Create a bundle",
+      title: "Add or change a bundle",
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description:
-        "Create an empty named bundle; add products to it with set_bundle_item. Names " +
-        "are unique, so re-running this with a name that exists is refused rather than " +
-        "making a second bundle by the same name.",
+        "Add an empty named bundle (leave bundleId out; name is needed) or change one: only what you send changes. " +
+        "Put products in it with set_bundle_item. active false stops offering it. Managers only.",
       inputSchema: {
-        name: z.string().describe('e.g. "Lab starter pack"'),
-        description: z.string().optional(),
-      },
-    },
-    async (args) => jsonContent(await write.createBundle(args)),
-  );
-
-  server.registerTool(
-    "update_bundle",
-    {
-      title: "Update a bundle",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      description:
-        "Change a bundle's name, description, or whether it is still offered. Omitted " +
-        "fields are left alone. Its members are managed with set_bundle_item and " +
-        "remove_bundle_item.",
-      inputSchema: {
-        bundleId: z.string().describe("Bundle id (bnd_…), from list_bundles"),
-        name: z.string().optional(),
+        bundleId: z.string().optional().describe("Bundle id (bnd_…), from list_bundles; leave out to add one"),
+        name: z.string().optional().describe('Unique, e.g. "Lab starter pack"'),
         description: z.string().optional(),
         active: z.boolean().optional(),
       },
     },
-    async (args) => jsonContent(await write.updateBundle(args)),
-  );
-
-  server.registerTool(
-    "delete_bundle",
-    {
-      title: "Delete a bundle",
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
-      description:
-        "Remove a bundle and its membership rows. The products stay in the catalogue " +
-        "and quotes built from the bundle keep their lines. Returns deleted=false if " +
-        "the bundle was already gone.",
-      inputSchema: { bundleId: z.string().describe("Bundle id (bnd_…), from list_bundles") },
+    async (args) => {
+      const { bundleId, active, ...rest } = args;
+      if (bundleId) return jsonContent(await write.updateBundle({ bundleId, active, ...rest }));
+      return jsonContent(await write.createBundle({ ...rest, name: needed(rest.name, "name") }));
     },
-    async (args) => jsonContent(await write.deleteBundle(args)),
   );
 
   server.registerTool(
@@ -422,19 +232,6 @@ export function registerAdminWrites(server: McpServer, write: CrmWriteLayer, hid
       },
     },
     async (args) => jsonContent(await write.setBundleItem(args)),
-  );
-
-  server.registerTool(
-    "remove_bundle_item",
-    {
-      title: "Take a product out of a bundle",
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
-      description:
-        "Remove one product from one bundle. The product and every other bundle are " +
-        "untouched. Returns removed=false if it was not in the bundle.",
-      inputSchema: { bundleId: z.string().describe("Bundle id (bnd_…), from list_bundles"), productId: z.string().describe("Product id (prd_…), from list_products") },
-    },
-    async (args) => jsonContent(await write.removeBundleItem(args)),
   );
 
   server.registerTool(
@@ -474,7 +271,7 @@ export function registerAdminWrites(server: McpServer, write: CrmWriteLayer, hid
       title: "Flag or unflag a test record",
       annotations: {
         readOnlyHint: false,
-        // Clearing the flag puts everything back: nothing is lost either way.
+        // Clearing the flag puts everything back.
         destructiveHint: false,
         idempotentHint: true,
         openWorldHint: false,
@@ -589,24 +386,6 @@ export function registerAdminWrites(server: McpServer, write: CrmWriteLayer, hid
   );
 
   server.registerTool(
-    "list_team_roles",
-    {
-      title: "List team roles",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "List everyone with a Fennec account with both of their roles: name, email, status, Fennec's role (the " +
-        "one that decides what they can do here), and consoleRole; what the admin " +
-        "console has granted them, or null when it has granted nothing or is not " +
-        "wired. The two are independent by design; a difference means somebody " +
-        "was granted a role in the console that nobody has applied in Fennec. " +
-        "Managers only, and read-only: changing a role stays a deliberate act on " +
-        "Settings -> People, where the last-manager rule and the audit event are.",
-      inputSchema: {},
-    },
-    async () => jsonContent(await write.listTeamRoles()),
-  );
-
-  server.registerTool(
     "list_brands",
     {
       title: "List brands",
@@ -659,24 +438,6 @@ export function registerAdminWrites(server: McpServer, write: CrmWriteLayer, hid
   );
 
   server.registerTool(
-    "list_jobs",
-    {
-      title: "List background jobs",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "List durable outbox jobs (managers only), newest first; what the worker has done, " +
-        "is doing and gave up on. Optional status filter; page with offset. A failed or " +
-        "dead one can be requeued with retry_job.",
-      inputSchema: {
-        status: z.enum(["pending", "running", "done", "failed", "dead"]).optional(),
-        limit: z.number().int().min(1).max(200).optional().describe("Default 100"),
-        offset: z.number().int().min(0).optional().describe("Rows to skip, for the next page"),
-      },
-    },
-    async (args) => jsonContent(await write.listJobs(args)),
-  );
-
-  server.registerTool(
     "describe_paper_template",
     {
       title: "Describe a Corsac agreement template",
@@ -694,207 +455,26 @@ export function registerAdminWrites(server: McpServer, write: CrmWriteLayer, hid
   );
 
   server.registerTool(
-    "preview_paper_subject",
+    "update_pipeline",
     {
-      title: "Preview a deal's purpose line",
-      // One call to the LLM gateway.
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      title: "Update a pipeline",
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description:
-        "Run the purpose-line extraction for one deal exactly as preparation would; " +
-        "one model pass over its call and meeting transcripts and the lead's first " +
-        "message, and return the line, its confidence, the verbatim quotes it was " +
-        "drawn from, why an answer was refused, and the sources it read. Creates " +
-        "nothing and sends nothing, and runs whether or not paper_subject_from_calls " +
-        "is on: it exists so a person can review real output on real deals BEFORE " +
-        "that setting is switched on, because the purpose line defines what an NDA " +
-        "covers. kind sow previews the scope line. Spends one model call, through the admin " +
-        "console's AI gateway (describe_instance: llm_gateway). Managers only.",
-      inputSchema: {
-        dealId: z.string().describe("Deal id (dl_…), from list_deals or search_records"),
-        kind: z.string().regex(/^[a-z0-9][a-z0-9_]{0,39}$/).describe("An agreement kind's key from list_paper_kinds, such as nda"),
-      },
-    },
-    async (args) => jsonContent(await write.previewPaperSubject(args)),
-  );
-
-  server.registerTool(
-    "push_reach",
-    {
-      title: "Who actually receives push notifications",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "Report, per teammate, whether this workspace can reach them with a web push (managers " +
-        "only). A push subscription lives in a browser, so a user with none silently " +
-        "receives no task reminder and no morning digest; notifyUsers enqueues " +
-        "nothing for them and the reminder jobs still complete green, because the " +
-        "colleagues who did grant permission get their pop-ups. This is how to see " +
-        "that gap. `devices` counts browsers, not people: a rep on a laptop and a " +
-        "phone has two.",
-      inputSchema: {},
-    },
-    async () => jsonContent(await write.pushReach()),
-  );
-
-  server.registerTool(
-    "list_synced_emails",
-    {
-      title: "List synced emails",
-      // check=true asks each row's mailbox (Gmail or Outlook) about it.
-      annotations: { readOnlyHint: true, openWorldHint: true },
-      description:
-        "List the most recent Gmail and Outlook messages the background sync has written onto a contact " +
-        "timeline (managers only): the newest page, not the whole ledger; every row " +
-        "carries ledgerTotal so you can tell how much you did not see, with the " +
-        "contact, the mailbox it came from and its provider ('google' or 'microsoft'), which way it went, " +
-        "and whether the rules can settle it without a person: an inbound message is " +
-        "not a draft of ours, and a hand-imported row was put there by a rep pressing " +
-        "a button rather than by the sync. Pass check=true to also ask the row's mailbox (Gmail, or " +
-        "Outlook for a Microsoft row) what it still knows about each id, answered in `gmail` " +
-        "whichever provider it is; one API call per returned row, so it is off by default. " +
-        "A 'missing' verdict means Gmail no longer resolves the id, which cannot " +
-        "distinguish a discarded draft from a re-saved one from a real message deleted " +
-        "out of that mailbox; it is a prompt to look, not a verdict. With check=true each " +
-        "row also carries residue=true when Gmail has lost it (or still calls it a draft) " +
-        "AND neither keep-rule settles it; the same set the settings page's one-press " +
-        "select ticks. Retracting is " +
-        "deliberately not exposed here: it deletes timeline entries other people " +
-        "wrote, and lives on Settings -> Synced email where the audit event is.",
-      inputSchema: { check: z.boolean().optional() },
-    },
-    // Subjects of mail other people wrote.
-    async (args) => withUntrustedNote(jsonContent(await write.listSyncedEmails(args))),
-  );
-
-  server.registerTool(
-    "get_job",
-    {
-      title: "Get background job",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description: "Fetch one outbox job by id with its full payload + last error (managers only).",
-      inputSchema: { id: z.string().describe("Job id (job_…), from list_jobs") },
-    },
-    async (args) => jsonContent(await write.getJob(args)),
-  );
-
-  server.registerTool(
-    "retry_job",
-    {
-      title: "Retry failed job",
-      description:
-        "Requeue any failed or dead outbox job (Pulse handoff, transcription, enrichment) " +
-        "with its original id and payload (managers only).",
-      inputSchema: { id: z.string().min(1).describe("Job id (job_…), from list_jobs") },
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: true,
-        openWorldHint: false,
-      },
-    },
-    async (args) => jsonContent(await write.retryJob(args)),
-  );
-
-  server.registerTool(
-    "set_pipeline_pulse_handoff_stage",
-    {
-      title: "Set pipeline Pulse handoff stage",
-      description:
-        "Select the single active stage that queues Pulse qualification for a pipeline, " +
-        "or pass null to disable it (managers only).",
+        "Change the name a pipeline shows on every deal, board and picker (its slug never changes), or the one active " +
+        "stage that queues Pulse qualification (pulseHandoffStageId; null turns it off). Only what you send changes. Managers only.",
       inputSchema: {
         pipelineId: z.string().min(1).describe("Pipeline id (pip_…), from list_pipelines"),
-        stageId: z.string().min(1).nullable().describe("Stage id (stg_…), from list_pipelines; null turns it off"),
-      },
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: true,
-        openWorldHint: false,
+        name: z.string().trim().min(1).max(80).optional(),
+        pulseHandoffStageId: z.string().min(1).nullable().optional().describe("Stage id (stg_…), from list_pipelines; null turns it off"),
       },
     },
-    async (args) => jsonContent(await write.setPulseHandoffStage(args)),
-  );
-
-  server.registerTool(
-    "set_stage_probability",
-    {
-      title: "Set a stage's weight",
-      description:
-        "Set the percentage a stage carries in the standard weighted pipeline (0-100), " +
-        "or null for unweighted. It changes every weighted figure that stage's deals " +
-        "feed (pipeline_by_stage, forecast_by_month, target_progress coverage). NULL is the default and it is not the same as 0: " +
-        "an unweighted stage still counts toward Total Open Pipeline and " +
-        "contributes nothing to the weighted figure beside it, which is what " +
-        "every stage added through Settings has done since the column shipped. " +
-        "A won stage is 100 and a lost stage is 0 by definition and the tool " +
-        "refuses anything else for them. Managers only.",
-      inputSchema: {
-        stageId: z.string().min(1).describe("Stage id (stg_…), from list_pipelines"),
-        probability: z
-          .number()
-          .int()
-          .min(0)
-          .max(100)
-          .nullable()
-          .describe("0-100, or null for unweighted"),
-      },
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: true,
-        openWorldHint: false,
-      },
+    async ({ pipelineId, name, pulseHandoffStageId }) => {
+      const handoff = pulseHandoffStageId === undefined ? {} : await write.setPulseHandoffStage({ pipelineId, stageId: pulseHandoffStageId });
+      const renamed = name === undefined ? {} : await write.renamePipeline({ pipelineId, name });
+      return jsonContent({ ok: true, ...handoff, ...renamed });
     },
-    async (args) => jsonContent(await write.setStageProbability(args)),
   );
 
-  // The three writes Settings → Pipelines has always had a form for: the name
-  // every deal on a pipeline shows, and its stages. An instance set up by
-  // conversation could weight a stage and not name one.
-  server.registerTool(
-    "rename_pipeline",
-    {
-      title: "Rename a pipeline",
-      description:
-        "Change the name a pipeline shows on every deal, board and picker. The slug " +
-        "(its URL, and what automation rules and default_pipeline refer to) never " +
-        "changes. Managers only.",
-      inputSchema: {
-        pipelineId: z.string().min(1).describe("Pipeline id (pip_…), from list_pipelines"),
-        name: z.string().trim().min(1).max(80),
-      },
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: true,
-        openWorldHint: false,
-      },
-    },
-    async (args) => jsonContent(await write.renamePipeline(args)),
-  );
-
-  server.registerTool(
-    "rename_stage",
-    {
-      title: "Rename a pipeline stage",
-      description:
-        "Change the name a deal stage shows on the board, the deal page and the reports. " +
-        "Its slug never changes, so links, rules and history keep working. Managers only.",
-      inputSchema: {
-        stageId: z.string().min(1).describe("Stage id (stg_…), from list_pipelines"),
-        name: z.string().trim().min(1).max(80),
-      },
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: true,
-        openWorldHint: false,
-      },
-    },
-    async (args) => jsonContent(await write.renameStage(args)),
-  );
-
-  // The rest of a stage's edit popup on Settings → Pipelines (Corwin).
   server.registerTool(
     "update_stage",
     {
@@ -911,9 +491,12 @@ export function registerAdminWrites(server: McpServer, write: CrmWriteLayer, hid
         "and a pipeline keeps one open, one won and one lost stage. needsCompany, on a won stage only, is \"Needs a company to win\": " +
         "whether an opportunity is refused the win until it has a company (on for every won stage made before 26 Oct, " +
         "off for a new pipeline's). Only what is sent changes. " +
-        "Rename with rename_stage, weight with set_stage_probability. Managers only.",
+        "name is what the board, the deal and the reports call it; its slug never changes. probability is its weight in the weighted pipeline "
+        + "(0-100; null, the default, is unweighted, which is not 0: the stage still counts in Total Open Pipeline), and a won stage is always 100 and a lost one 0. Managers only.",
       inputSchema: {
         stageId: z.string().min(1).describe("Stage id (stg_…), from list_pipelines"),
+        name: z.string().trim().min(1).max(80).optional(),
+        probability: z.number().int().min(0).max(100).nullable().optional().describe("0-100, or null for unweighted"),
         color: z.enum(HUES).nullable().optional().describe("One of the stage hues; null for the hue of its place"),
         rottingDays: z.number().int().min(1).max(365).nullable().optional().describe("1-365; null for the default 30"),
         role: z.enum([...STAGE_ROLES, "won", "lost"]).nullable().optional().describe(`One of ${STAGE_ROLES.join(", ")}, won or lost; null for none`),
@@ -926,7 +509,14 @@ export function registerAdminWrites(server: McpServer, write: CrmWriteLayer, hid
         openWorldHint: false,
       },
     },
-    async (args) => jsonContent(await write.updateStage(args)),
+    async ({ name, probability, ...rest }) => {
+      const { stageId } = rest;
+      // The weight first: it is the one most likely to be refused, and then nothing has changed yet.
+      const weighted = probability === undefined ? {} : await write.setStageProbability({ stageId, probability });
+      const renamed = name === undefined ? {} : await write.renameStage({ stageId, name });
+      const updated = Object.keys(rest).length > 1 ? await write.updateStage(rest) : {};
+      return jsonContent({ ok: true, ...weighted, ...renamed, ...updated });
+    },
   );
 
   server.registerTool(
@@ -936,7 +526,7 @@ export function registerAdminWrites(server: McpServer, write: CrmWriteLayer, hid
       description:
         "Add an active stage to a pipeline, after its other active stages and before " +
         "the won and lost stages. It starts unweighted: set its weight " +
-        "with set_stage_probability. role is what it is for, as update_stage takes it: won or lost adds " +
+        "with update_stage. role is what it is for, as update_stage takes it: won or lost adds " +
         "another stage that counts as won (after the won ones) or lost (last). Returns the new stage's id and slug. Managers only.",
       inputSchema: {
         pipelineId: z.string().min(1).describe("Pipeline id (pip_…), from list_pipelines"),
@@ -953,9 +543,6 @@ export function registerAdminWrites(server: McpServer, write: CrmWriteLayer, hid
     async (args) => jsonContent(await write.addStage(args)),
   );
 
-  // Settings → Pipelines' ⋯ menu on an open stage. Before these, a pipeline
-  // could only be renamed and appended to: a stage added in the wrong place, or
-  // one the organisation does not use, stayed for good short of SQL.
   server.registerTool(
     "move_stage",
     {
@@ -994,8 +581,7 @@ export function registerAdminWrites(server: McpServer, write: CrmWriteLayer, hid
       description:
         "Delete an open stage that has never been used, and close the gap in the order. " +
         "Refused, with the reason, for won and lost, the only open stage, " +
-        // The handoff flag does nothing without Pulse, and is refused only with it.
-        (hidden.has("set_pipeline_pulse_handoff_stage") ? "" : "the Pulse handoff stage, ") +
+        "the Pulse handoff stage, " +
         "a stage an automation rule names, and any stage an opportunity " +
         "has been in or a proposed move names: archive that one instead (archive_stage). Pass confirm " +
         "equal to stageSlug. Managers only.",
@@ -1013,8 +599,6 @@ export function registerAdminWrites(server: McpServer, write: CrmWriteLayer, hid
     async (args) => jsonContent(await write.removeStage(args)),
   );
 
-  // Corwin: a used stage is archived rather than removed, and pipelines
-  // are made, copied and archived from Settings → Pipelines.
   server.registerTool(
     "archive_stage",
     {
@@ -1024,7 +608,7 @@ export function registerAdminWrites(server: McpServer, write: CrmWriteLayer, hid
         "in the opportunity's timeline and audit trail, with no automation rule, Pulse handoff or milestone " +
         "set off by it. The stage then leaves every list of choices and list_pipelines; history and reports " +
         "that name it keep it. Refused for won and lost, the only open stage, " +
-        (hidden.has("set_pipeline_pulse_handoff_stage") ? "" : "the Pulse handoff stage, ") +
+        "the Pulse handoff stage, " +
         "and a stage an automation rule names. Pass confirm equal to stageSlug. Managers only.",
       inputSchema: {
         pipeline: z.string().min(1).describe("Pipeline id (pip_…) or slug, from list_pipelines"),
@@ -1097,8 +681,7 @@ export function registerAdminWrites(server: McpServer, write: CrmWriteLayer, hid
       description:
         "Archive a pipeline nobody works in any more: it leaves the board, every picker and list_pipelines, " +
         "and its closed opportunities stay on it for history and reports. Refused for the last pipeline, the " +
-        "default one (default_pipeline), one with an open opportunity, and one an acquisition campaign sends " +
-        "opportunities to. Pass confirm equal to pipelineId. Managers only.",
+        "default one (default_pipeline), one with an open opportunity. Pass confirm equal to pipelineId. Managers only.",
       inputSchema: {
         pipelineId: z.string().min(1).describe("Pipeline id (pip_…), from list_pipelines"),
       },
@@ -1113,6 +696,58 @@ export function registerAdminWrites(server: McpServer, write: CrmWriteLayer, hid
   );
 
   server.registerTool(
+    "list_jobs",
+    {
+      title: "List background jobs",
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      description:
+        "List durable outbox jobs (managers only), newest first; what the worker has done, " +
+        "is doing and gave up on. Optional status filter; page with offset. A failed or " +
+        "dead one can be requeued with retry_job.",
+      inputSchema: {
+        status: z.enum(["pending", "running", "done", "failed", "dead"]).optional(),
+        limit: z.number().int().min(1).max(200).optional().describe("Default 100"),
+        offset: z.number().int().min(0).optional().describe("Rows to skip, for the next page"),
+      },
+    },
+    async (args) => jsonContent(await write.listJobs(args)),
+  );
+
+  server.registerTool(
+    "retry_job",
+    {
+      title: "Retry failed job",
+      description:
+        "Requeue any failed or dead outbox job (Pulse handoff, transcription, enrichment) " +
+        "with its original id and payload (managers only).",
+      inputSchema: { id: z.string().min(1).describe("Job id (job_…), from list_jobs") },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async (args) => jsonContent(await write.retryJob(args)),
+  );
+
+  server.registerTool(
+    "backfill_logos_and_photos",
+    {
+      title: "Find logos and photos for every record",
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+      description:
+        "Count the companies that show a logo and the people that show a photo (managers only), and with " +
+        "run: true queue the Settings button's backfill: every company without a logo is read again (its website filled " +
+        "in from its people's email domain where company_website_from_email allows), and every " +
+        "missing photo is looked for on team pages and, while gravatar_photos is on, Gravatar. Queued " +
+        "for the worker, once a day per record. Without run it only counts and says what it would queue.",
+      inputSchema: { run: z.boolean().optional().describe("Queue the backfill. Default: only report") },
+    },
+    async (args) => jsonContent(await write.backfillLogosAndPhotos(args)),
+  );
+
+  server.registerTool(
     "set_setting",
     {
       title: "Set a workspace setting",
@@ -1122,9 +757,8 @@ export function registerAdminWrites(server: McpServer, write: CrmWriteLayer, hid
         idempotentHint: true,
         openWorldHint: false,
       },
-      // The keys only, generated from `modules/settings/registry.ts`. What each
-      // accepts lives on `list_settings`' rows: the full rules here were several
-      // KB of every client's context on every connection, for one admin tool.
+      // The keys only, generated from `modules/settings/registry.ts`. What each accepts lives on
+      // `list_settings`' rows: the full rules were several KB of every client's context.
       description:
         "Change one workspace setting (managers only); it takes effect on the next request. " +
         "Call list_settings first for what each key accepts, its current value and its " +
@@ -1134,18 +768,15 @@ export function registerAdminWrites(server: McpServer, write: CrmWriteLayer, hid
           .join(", ") +
         ". Also `business_timezone` and `phone_region`, unless the box sets them (list_settings source environment).",
       inputSchema: {
-        // The environment keys too: the registry's refusal names the variable
-        // to set on the box, and an enum without them refused first with a list
-        // of other keys. The business clock is written here where the box is silent.
-        // The retired keys too: a connected client may still send one, and is told where it went.
+        // The environment keys too: the registry's refusal names the variable to set on the box, where an enum
+        // without them would only list other keys. The retired keys too: a connected client may still send one,
+        // and is told where it went.
         key: z
-          .enum([...SETTING_KEYS, ...ENVIRONMENT_SETTING_KEYS, ...RETIRED_SETTING_KEYS])
+          .enum([...SETTING_KEYS, ...ENVIRONMENT_SETTING_KEYS])
           .describe(
             "The setting to change. `list_settings` reports every key this instance uses; an `environment` one is answered with the variable to set instead.",
           ),
-        // Scalars only. A list stays one comma-separated string, because an
-        // array element holding a comma would be stored joined and come back
-        // as two entries.
+        // Scalars only: an array element holding a comma would be stored joined and come back as two entries.
         value: z
           .union([z.string(), z.number(), z.boolean()])
           .describe(
@@ -1157,42 +788,6 @@ export function registerAdminWrites(server: McpServer, write: CrmWriteLayer, hid
   );
 
   server.registerTool(
-    "add_company_alias",
-    {
-      title: "Add a company alias",
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: true,
-        openWorldHint: false,
-      },
-      description:
-        "Record a curated alias mapping a company name to a specific company for " +
-        "duplicate detection: the manual fix for the cases automatic matching gets " +
-        'wrong (e.g. "Big Blue" → IBM). The alias is normalized before storing; ' +
-        "re-adding the same (alias, company) pair is a no-op. Managers only.",
-      inputSchema: { alias: z.string().min(1), companyId: z.string().min(1).describe("Company id (cmp_…), from list_companies or search_records") },
-    },
-    async (args) => jsonContent(await write.addCompanyAlias(args)),
-  );
-
-  server.registerTool(
-    "remove_company_alias",
-    {
-      title: "Remove a company alias",
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: true,
-        idempotentHint: true,
-        openWorldHint: false,
-      },
-      description: "Delete a curated company alias, keyed on the (alias, company) pair. Managers only.",
-      inputSchema: { alias: z.string().min(1), companyId: z.string().min(1).describe("Company id (cmp_…), from list_companies or search_records") },
-    },
-    async (args) => jsonContent(await write.removeCompanyAlias(args)),
-  );
-
-  server.registerTool(
     "list_automations",
     {
       title: "List automation rules",
@@ -1200,8 +795,9 @@ export function registerAdminWrites(server: McpServer, write: CrmWriteLayer, hid
       description:
         "List every automation rule (managers only): id, name, brand, trigger, its conditions " +
         "and actions, and whether it is enabled. `inactive` is null for a rule that can run, else why it does " +
-        "nothing on this instance (an agreement rule without Corsac Sign, and for a signature what else it accepts). " +
-        "The ids are what update_automation, set_automation_enabled and delete_automation take.",
+        "nothing on this instance (an agreement rule without Corsac Sign, and for a signature what else it accepts; a rule of " +
+        "sequence actions only, since Fennec no longer sends sequences). `stepsOff` says the same of a rule that still runs its other actions. " +
+        "The ids are what save_automation and delete_automation take.",
       inputSchema: {},
     },
     async () => jsonContent(await write.listAutomations()),
@@ -1223,22 +819,18 @@ export function registerAdminWrites(server: McpServer, write: CrmWriteLayer, hid
   };
 
   server.registerTool(
-    "create_automation",
+    "save_automation",
     {
-      title: "Create automation rule",
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: false,
-        openWorldHint: false,
-      },
+      title: "Create or change an automation rule",
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description:
-        "Create an automation rule (managers only): when `trigger` fires and the " +
+        "Create an automation rule, or replace one by id (managers only; the whole rule, not a patch: read it with list_automations first). With id and enabled alone it is switched on or off and nothing else changes. When `trigger` fires and the " +
         "`conditions` match, run `actions` in order. Conditions (all optional, all must " +
         "hold): pipelineSlug, stageSlug, toStageSlug, source, slaKind (strings), sources (any of these sources), " +
-        "idleDaysAtLeast (whole days), warmthBelow (0-100). Each action is an object keyed " +
+        "idleDaysAtLeast (whole days), warmthBelow (0-100); deal_date_near needs dateField (renewsOn, expectedClose, agreedStartAt, suggestedWinbackDate, or cf.<key> for a date field of the team's own) and daysAway (0-730): it fires in the morning, once per deal and date. A date set closer than daysAway is told of the next morning; dates already closer when the rule is made, switched on or given another date or number of days are left alone. renewsOn is watched on won deals, expectedClose on open ones, suggestedWinbackDate on lost ones, the rest on open and won. Each action is an object keyed " +
         "by `type`: create_task {title, dueInBusinessDays?, toOwner?}; send_email " +
-        "{templateSlug}; enroll_in_sequence {sequenceSlug}; stop_sequence {reason?}; " +
+        "{templateSlug}; " +
+        "enroll_in_sequence {sequenceSlug} and stop_sequence {reason?} (only once Fennec's sequences were handed to Swift, which sends them: a sequence's old slug); " +
         "assign_owner {mode: round_robin | fixed, userId?, userIds?} (on lead_created it routes the new lead, " +
         "only while nobody owns it, round_robin by open leads held, among userIds when given, else everyone); notify {message, audience: " +
         "owner | managers | all}; update_field {field, value}; prepare_paper {kind} (an agreement kind's key, from list_paper_kinds); " +
@@ -1246,34 +838,20 @@ export function registerAdminWrites(server: McpServer, write: CrmWriteLayer, hid
         "minStageSlug?} (sow_signed trigger only). " +
         "Copy a rule from list_automations for the exact shapes. The rule is re-validated " +
         "server-side; an invalid trigger, condition or action is refused with the field it names.",
-      inputSchema: ruleFields,
+      inputSchema: {
+        id: z.string().optional().describe("Rule id (rul_…), from list_automations; leave out to create one"),
+        ...ruleFields,
+        name: ruleFields.name.optional(),
+        trigger: ruleFields.trigger.optional(),
+        actions: ruleFields.actions.optional(),
+      },
     },
-    async (args) => jsonContent(await write.createAutomation(args as RuleToolInput)),
-  );
-
-  server.registerTool(
-    "update_automation",
-    {
-      title: "Update automation rule",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      description:
-        "Replace an automation rule's definition by id (managers only); every field, not a " +
-        "patch: send the whole rule as create_automation takes it (read the current one " +
-        "with list_automations). Refused with the field it names when invalid.",
-      inputSchema: { id: z.string().describe("Rule id (rul_…), from list_automations"), ...ruleFields },
+    async (args) => {
+      const { id, enabled, ...rule } = args;
+      if (id && enabled !== undefined && Object.values(rule).every((v) => v === undefined)) return jsonContent(await write.setAutomationEnabled({ id, enabled }));
+      const whole = { ...rule, enabled, name: needed(rule.name, "name"), trigger: needed(rule.trigger, "trigger"), actions: needed(rule.actions, "actions") } as RuleToolInput;
+      return jsonContent(id ? await write.updateAutomation({ id, ...whole }) : await write.createAutomation(whole));
     },
-    async ({ id, ...rest }) => jsonContent(await write.updateAutomation({ id, ...(rest as RuleToolInput) })),
-  );
-
-  server.registerTool(
-    "set_automation_enabled",
-    {
-      title: "Enable/disable automation rule",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      description: "Switch an automation rule on or off by id (managers only), leaving its definition alone.",
-      inputSchema: { id: z.string().describe("Rule id (rul_…), from list_automations"), enabled: z.boolean() },
-    },
-    async (args) => jsonContent(await write.setAutomationEnabled(args)),
   );
 
   server.registerTool(
@@ -1283,7 +861,7 @@ export function registerAdminWrites(server: McpServer, write: CrmWriteLayer, hid
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
       description:
         "Delete an automation rule by id for good (managers only). What it already did stays " +
-        "done; to stop it for now, set_automation_enabled false keeps the rule. Returns " +
+        "done; to stop it for now, save_automation with enabled false keeps the rule. Returns " +
         "{ ok: false } if no rule had that id.",
       inputSchema: { id: z.string().describe("Rule id (rul_…), from list_automations") },
     },
@@ -1330,10 +908,8 @@ export function registerAdminWrites(server: McpServer, write: CrmWriteLayer, hid
           .optional()
           .describe("A report preset's key, or a run_report query with dateRange.field"),
         targetValue: z.number().min(0).optional().describe("With measure: the number to reach, in the measure's units; 0 retires it"),
-        // Attainment measures a target only against deals in its own currency,
-        // so a code the workspace does not bill in is a target no deal could
-        // ever count towards. `setTarget` refuses one by name; the workspace's
-        // own list is on Settings -> Currencies and readable via list_settings.
+        // Attainment measures a target only against deals in its own currency, so `setTarget` refuses a currency
+        // the workspace does not bill in.
         currency: z.string().max(3).optional().describe("Currency code; omit for the workspace default (Settings -> Currencies)"),
       },
     },

@@ -15,12 +15,10 @@ import { cx } from "@/components/ui";
 /** The channels with a word of their own on the button; any other logs with "Log it". */
 const LOG_AS = new Set(["call", "email", "whatsapp", "note"]);
 
-/** Log a communication on a lead, in the lead page's dialog: pick a channel, write what happened. A call
- * requires an outcome, and the options offered depend on the lead's stage.
- * LinkedIn says which way it went instead: Log outreach (a message or a
- * connection request we sent) or Log reply (they answered), the note optional.
- * The channels are the instance's list (PROC-13, Day 8), edited with "Edit
- * list…" beside them. */
+/**
+ * A call requires an outcome, offered by the lead's stage. LinkedIn says which way it went instead, the
+ * note optional.
+ */
 export function LeadCommLog({
   leadId,
   stage,
@@ -31,13 +29,9 @@ export function LeadCommLog({
 }: {
   leadId: string;
   stage: string;
-  /** The instance's outreach channels, active ones in its order. */
   channels: Array<{ value: string; label: string }>;
-  /** The instance's call outcomes offered at the lead's stage, active ones in its order (Anselm). */
   outcomes: Array<{ value: string; label: string }>;
-  /** An admin's "Edit list…" for the channels. */
   editChannels?: ReactNode;
-  /** An admin's "Edit list…" for the call outcomes. */
   editList?: ReactNode;
 }) {
   const t = useTranslations("leads.comm");
@@ -59,9 +53,7 @@ export function LeadCommLog({
     },
     {},
   );
-  // Cmd/Ctrl+Enter logs it, from the channel row and the outcome select too.
   const onChordKeyDown = useChordFormSubmit(!pending);
-  // The lead page opens this in a dialog; a logged entry closes it.
   const toastWords = useTranslations("common.toast");
   useCloseDialogOnSuccess(formRef, pending, state.error, toastWords("logged"));
 
@@ -102,7 +94,6 @@ export function LeadCommLog({
               <option value="" disabled>
                 {t("outcomePlaceholder")}
               </option>
-              {/* The outcomes offered at the lead's stage (each outcome's own), in the list's order and names. */}
               {outcomes.map((o) => (
                 <option key={o.value} value={o.value}>
                   {o.label}
@@ -181,9 +172,7 @@ export function LeadCommLog({
 }
 
 function ChannelIcon({ channel }: { channel: string }) {
-  // No LinkedIn glyph in lucide: the "in" the record header's chip wears.
   if (channel === "linkedin") return <span aria-hidden className="text-[11px] font-bold">in</span>;
-  // A channel an admin added wears the message glyph WhatsApp does.
   const Icon = ({ call: Phone, email: Mail, note: NotebookPen } as Record<string, typeof Phone>)[channel] ?? MessageCircle;
   return <Icon aria-hidden />;
 }

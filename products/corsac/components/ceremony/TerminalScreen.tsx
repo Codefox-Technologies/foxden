@@ -1,7 +1,7 @@
 import type { OrgBranding } from "@/lib/branding/types";
 import SignerScreen from "./SignerScreen";
 
-export type TerminalKind = "declined" | "voided" | "expired" | "completed_doc" | "already_signed";
+type TerminalKind = "declined" | "voided" | "expired" | "completed_doc" | "already_signed";
 
 const COPY: Record<TerminalKind, { title: string; body: string }> = {
   declined: {
@@ -26,20 +26,18 @@ const COPY: Record<TerminalKind, { title: string; body: string }> = {
   },
 };
 
-/** The two that promise an email, as they read when mail is off on this instance. */
 const MAIL_OFF_BODY: Partial<Record<TerminalKind, string>> = {
   completed_doc:
     "Everyone has signed. The sender has the final record to pass on, and anyone holding it can re-check it on the verify page.",
   already_signed: "Your part is done. The sender passes the completed document on once every signer has finished.",
 };
 
-/** "Already signed" in the words of what an approver or a viewer did, who signed nothing. */
+/** An approver or a viewer signed nothing, so the title says what they did. */
 const ALREADY_DONE_TITLE: Record<string, string> = {
   approver: "You’ve already approved this",
   viewer: "You’ve already confirmed you read this",
 };
 
-/** One closed-ceremony message per terminal kind (spec §5). */
 export default function TerminalScreen({
   kind,
   role,
@@ -48,7 +46,6 @@ export default function TerminalScreen({
   mailOff = false,
 }: {
   kind: TerminalKind;
-  /** The recipient's role, for `already_signed`. */
   role?: string;
   testMode: boolean;
   branding?: OrgBranding | null;

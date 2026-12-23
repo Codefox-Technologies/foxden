@@ -8,18 +8,20 @@
 # no -f chain of three files to keep in sync. Compose auto-loads ./.env for
 # ${...} interpolation.
 #
-# Two services below (caddy, updater) sit behind compose profiles ("tls",
-# "updater") instead of being unconditional. With COMPOSE_PROFILES unset,
-# `docker compose up -d` renders exactly the pre-appliance stack — nothing
-# binds :80/:443, nothing mounts docker.sock, and every existing nginx
-# install + the prod deploy rings stay byte-identical to today. The installer
-# opts a new appliance box in by writing COMPOSE_PROFILES=tls,updater to .env.
+# One service below (caddy) sits behind a compose profile ("tls") instead of
+# being unconditional. With COMPOSE_PROFILES unset, `docker compose up -d`
+# renders exactly the pre-appliance stack: nothing binds :80/:443, and every
+# existing nginx install + the prod deploy rings stay byte-identical to
+# today. The installer opts a new appliance box in by writing
+# COMPOSE_PROFILES=tls to .env. Updates are the box updater's (one container
+# per box, project foxden-updater, installed by `foxden`); it joins this
+# stack's network as `updater`, which is where ARCTIC_UPDATER_URL points.
 #
-# The database is Postgres, in the `db` service below (arctic-pg volume). Until
+# The database is Postgres, in the `db` service below (arctic-pg volume). Before
 # the Postgres build, Arctic kept everything in one SQLite file on the
-# recall-data volume; that volume and DATABASE_PATH stay on the app so the
-# first Postgres boot can import the file (scripts/migrate.mjs), and so a
-# rollback to an older image finds it where it left it. See the app's comments.
+# recall-data volume. Nothing imports it any more; the volume and DATABASE_PATH
+# stay on the app only so scripts/migrate.mjs can refuse to start an empty
+# Postgres beside such a file. See the app's comments.
 #
 # RECALL_REGISTRY lets a mirror or a fork point every image pull at its own
 # registry without editing this file. TAG defaults to `latest`; the deploy workflow passes the git SHA.
@@ -52,6 +54,20 @@ x-bot-replica: &bot-replica
   restart: unless-stopped
   logging: *default-logging
   shm_size: "1gb"
+  # The primary bot-service's start order and health probe, which the replicas
+  # lacked: without them a replica could start before stt and `docker ps`
+  # never showed one that had stopped answering. Not an update gate: the box
+  # updater gates only on the services in UPDATER_HEALTHY_SERVICES.
+  depends_on:
+    - stt
+  healthcheck:
+    test:
+      - CMD-SHELL
+      - node -e "require('http').get('http://127.0.0.1:8787/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"
+    interval: 15s
+    timeout: 5s
+    retries: 5
+    start_period: 20s
 
 x-bot-replica-env: &bot-replica-env
   BOT_SERVICE_SECRET: ${BOT_SERVICE_SECRET}
@@ -100,13 +116,11 @@ services:
     # stack-internal addresses are the literals in `environment:` below.
     env_file: .env
     volumes:
-      # The SQLite file every pre-Postgres build kept its data in. The Postgres
-      # build only READS it: on its first boot scripts/migrate.mjs imports it
-      # into `db`, once, and leaves it where it is. It is the rollback copy — a
-      # rollback to the previous image reads this same file again, without
-      # anything written after the cutover. The operator removes it once the
-      # Postgres build has proved itself; on a
-      # fresh install it never exists and the volume stays empty.
+      # Where the SQLite file every pre-Postgres build kept its data in lived.
+      # Nothing reads it: scripts/migrate.mjs only checks that it is not still
+      # the sole copy of an install (empty Postgres beside it) and refuses to
+      # start if so. The operator removes it when they like; on a fresh install
+      # it never exists and the volume stays empty.
       - recall-data:/app/data
       # Same host dir the bot mounts, so the UI and the in-call tile are
       # rebranded from one place. Next serves public/ at the root, so a file
@@ -125,7 +139,7 @@ services:
       # store. POSTGRES_PASSWORD is generated into .env by install.sh, `foxden
       # init` and arctic-deploy.yml; it is hex, so it needs no URL escaping.
       DATABASE_URL: postgres://arctic:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/arctic
-      # The pre-Postgres SQLite file, read once by the import (see volumes).
+      # The pre-Postgres SQLite file the migration guard looks for (see volumes).
       DATABASE_PATH: /app/data/recall.db
       PUBLIC_BASE_URL: http://app:3000
       BOT_SERVICE_URL: http://bot-service:8787
@@ -160,15 +174,16 @@ services:
   db:
     security_opt:
       - no-new-privileges:true
-    # postgres:17-alpine, pinned by digest — the same image Fennec's deploy
+    # postgres:19-alpine, pinned by digest — the same image Fennec's deploy
     # compose file pins, so the box already holds it. This file is staged onto
     # customer boxes, and a mutable tag is somebody else's upgrade decision
     # taken on our behalf. Re-pin deliberately; a major version is a dump and
     # restore, never a tag bump.
-    image: postgres@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
+    image: postgres@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
     restart: unless-stopped
     logging: *default-logging
     environment:
+      PGDATA: /var/lib/postgresql/data
       POSTGRES_USER: arctic
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: arctic
@@ -335,6 +350,10 @@ services:
       # single-bot box on 2 vCPU sets STT_THREADS=1 in .env.
       STT_THREADS: ${STT_THREADS:-2}
       STT_PARALLEL: ${STT_PARALLEL:-2}
+      # Seconds with no request before the model leaves memory (about 750 MB
+      # back to the box); the next request loads it again in 3 to 5 s. 0 keeps
+      # it loaded, for a box that would rather spend the memory than the wait.
+      STT_IDLE_UNLOAD_SEC: ${STT_IDLE_UNLOAD_SEC:-600}
     # Not published to the host — reachable only in-network as http://stt:9000.
     expose:
       - "9000"
@@ -387,77 +406,8 @@ services:
       - "127.0.0.1:8790:8787"
       - "127.0.0.1:6083:6080"
 
-  # One-click update sidecar, only created when COMPOSE_PROFILES includes
-  # "updater". Mirrors the pull -> backup -> up -> health-gate -> rollback
-  # sequence arctic-deploy.yml already runs over SSH, but triggered from the
-  # admin Settings -> Updates panel instead of a workflow dispatch.
-  updater:
-    security_opt:
-      - no-new-privileges:true
-    image: ${RECALL_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-recall-updater:${TAG:-latest}
-    profiles: ["updater"]
-    restart: unless-stopped
-    logging: *default-logging
-    env_file: .env
-    environment:
-      # The free-disk floor the pull has to leave, in GB. updater/config.sh
-      # defaults it to 0 — OFF — so without this line the one stack whose disk
-      # moves most is the only one of the five on the shared updater with no
-      # floor at all, and a pull that fills the box takes every other stack's
-      # Postgres writes and that night's backups with it. 4 G is the number the
-      # Fennec, Admin, Corsac and Pampas compose files already hold, and the
-      # same one the Corsac and Pulse deploys refuse below.
-      #
-      # Interpolated, not a literal: a box that needs a different floor (a small
-      # appliance install) sets UPDATER_MIN_FREE_GB in its own .env and that
-      # wins, the way it does on the other four stacks.
-      UPDATER_MIN_FREE_GB: ${UPDATER_MIN_FREE_GB:-4}
-      # The pre-update snapshot is a pg_dump of `db` (user and database
-      # arctic), made inside that container. A literal, not .env's: it names
-      # this file's own service. It replaces the sidecar's Arctic default,
-      # sqlite:/data/recall.db, which would snapshot the file the Postgres build
-      # no longer writes. On the update that first brings `db` in, the service
-      # has never run; update.sh starts it before the dump, so that snapshot is
-      # an empty database and a rollback restores exactly that while the
-      # previous image reads its SQLite file again.
-      UPDATER_SNAPSHOT: pg:db:arctic:arctic
-    # No ARCTIC_UPDATER_SERVICES literal here, deliberately. It used to name
-    # bot-service-2/3/4 in an `environment:` block, which an operator cannot
-    # override from .env (env_file loses to environment:) — so a single-bot
-    # install could not stop the sidecar starting the very fleet
-    # docker-compose.single-bot.yml exists to suppress. updater/update.sh now
-    # derives the list from `docker compose config --services`, which answers
-    # for the compose files and profiles this install actually runs, minus
-    # `updater` and `caddy`: the sidecar must never recreate itself
-    # mid-sequence (that kills the process running the sequence and leaves the
-    # journal stuck at "applying" forever) and must never bounce the TLS edge
-    # for an unrelated app update. Setting ARCTIC_UPDATER_SERVICES in .env
-    # still overrides the derivation, and update.sh refuses it if it names
-    # either of those two.
-    volumes:
-      # Root-equivalent access to the host's Docker daemon — this is why the
-      # sidecar accepts exactly one signed command (POST /apply) and publishes
-      # NO port to the host.
-      - /var/run/docker.sock:/var/run/docker.sock
-      - .:/stack
-      # No recall-data mount any more: the snapshot is taken inside `db` (see
-      # UPDATER_SNAPSHOT), and the SQLite file is nothing the sidecar touches.
-      - updater-state:/var/lib/arctic-updater
-    # No `ports:` — deliberate, not an omission. The updater is reachable only
-    # on the compose network (from app, over ARCTIC_UPDATER_URL), never from
-    # the host or the public internet.
-    healthcheck:
-      # docker:cli's alpine base has no curl; busybox wget is what's there.
-      # /cgi-bin/ because busybox httpd only executes CGI under that prefix —
-      # see updater/entrypoint.sh.
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9010/cgi-bin/health || exit 1"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
-
 volumes:
-  recall-data: # the pre-Postgres SQLite file, kept as the rollback copy (see app)
+  recall-data: # where the pre-Postgres SQLite file lived; only checked for (see app)
   arctic-pg: # Postgres data directory (the `db` service)
   bot-profile:
   bot-profile-master: # shared across the fleet
@@ -470,4 +420,3 @@ volumes:
   bot-recordings-4:
   caddy-data: # ACME account + issued certs — see the caddy service's comment
   caddy-config:
-  updater-state: # the updater's journal (current/previous update sequence)

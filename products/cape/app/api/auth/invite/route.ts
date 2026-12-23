@@ -7,7 +7,6 @@ import { env } from "@/lib/config/env";
 import { db } from "@/lib/db/client";
 import { rateLimit } from "@codefox/shared/http/rate-limit.ts";
 
-/** An invited user sets their name and password through the one-time link (`/invite/<token>`). */
 export async function POST(req: Request) {
   if (!isSameOrigin(req)) return new Response("Bad origin", { status: 403 });
   const ip = clientIp(req);
@@ -16,7 +15,6 @@ export async function POST(req: Request) {
   const name = String(form.get("name") ?? "").trim().slice(0, 120);
   const password = String(form.get("password") ?? "");
   const back = (error: string) => Response.redirect(new URL(`/invite/${encodeURIComponent(token)}?error=${error}`, env().CAPE_CONSOLE_ORIGIN ?? env().BASE_URL), 303);
-  // Review F5 (screens I3's sibling): the limit lands on the invitation page too, not a bare text page.
   if (!rateLimit("invite", ip ?? "unknown", { max: 10, windowMs: 600_000 })) return back("rate_limited");
   if (!/^[A-Za-z0-9]{32}$/.test(token)) return back("invalid");
   if (!name) return back("details");

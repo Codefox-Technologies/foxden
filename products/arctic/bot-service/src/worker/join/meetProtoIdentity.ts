@@ -25,33 +25,31 @@ import type { Page } from "playwright";
  * SDP, ICE, or the meeting URL path. Names must never be logged in Node.
  */
 
-export interface MeetProtoAudioStream {
-  /** Meet's announced stream id for an audio output — the CSRC in decimal. */
+interface MeetProtoAudioStream {
+  /** The CSRC, in decimal. */
   streamId: string;
   deviceId: string;
 }
 
-export interface MeetProtoUser {
+interface MeetProtoUser {
   deviceId: string;
   name: string;
 }
 
-export interface MeetProtoIdentityHealth {
+interface MeetProtoIdentityHealth {
   datachannels: number;
-  /** Raw message events that arrived on hooked collections channels. */
   channelMessages: number;
   collectionEvents: number;
   fetchRosters: number;
-  /** Decode failures, split by transport so a dead lane is unambiguous. */
   channelDecodeErrors: number;
   fetchDecodeErrors: number;
-  /** Distinct datachannel labels observed (bounded; labels only, no data). */
+  /** Labels only, no data; bounded. */
   channelLabels: string[];
 }
 
 export interface MeetProtoIdentitySnapshot {
   version: 1;
-  /** Random per-document token — identity scope, never a log field. */
+  /** A scope for identity, never a log field. */
   documentEpoch: string;
   frameOrigin: string;
   seq: number;
@@ -59,27 +57,24 @@ export interface MeetProtoIdentitySnapshot {
   audioStreams: MeetProtoAudioStream[];
   users: MeetProtoUser[];
   health: MeetProtoIdentityHealth;
-  /** Present only when debugRawSamples > 0 — see that option's privacy note. */
+  /** Only when debugRawSamples > 0; see its privacy note. */
   debugRaw?: string[];
   debugInflated?: string[];
 }
 
-export interface MeetProtoIdentityPageOptions {
+interface MeetProtoIdentityPageOptions {
   bindingName: string;
-  /** Coalesce rapid collection events into one snapshot per window. */
   debounceMs: number;
-  /** Bound on retained stream/user entries — far above any real meeting. */
+  /** Far above any real meeting. */
   maxEntries: number;
   /**
-   * Local-canary diagnostics only: capture the first N raw collections
-   * payloads (base64, pre- and post-inflate) in snapshots so the decoder can
-   * be fixed offline against real bytes. 0 (the default) captures nothing.
-   * Payloads contain roster names — never enable where snapshots are logged.
+   * Captures the first N raw payloads for fixing the decoder offline; 0 captures nothing. They contain roster
+   * names: never enable where snapshots are logged.
    */
   debugRawSamples?: number;
 }
 
-export type MeetProtoIdentitySubscriber = (
+type MeetProtoIdentitySubscriber = (
   snapshot: MeetProtoIdentitySnapshot
 ) => void | Promise<void>;
 
@@ -93,7 +88,7 @@ export interface InstallMeetProtoIdentityOptions {
   warn?: (message: string) => void;
   debounceMs?: number;
   maxEntries?: number;
-  /** See MeetProtoIdentityPageOptions.debugRawSamples — local canary only. */
+  /** See MeetProtoIdentityPageOptions.debugRawSamples. */
   debugRawSamples?: number;
 }
 
@@ -101,10 +96,7 @@ const BINDING_PREFIX = "__cfxMeetProtoIdentityEmit_";
 const DEFAULT_DEBOUNCE_MS = 500;
 const DEFAULT_MAX_ENTRIES = 512;
 
-/**
- * Runs inside the Meet page. Serialized with fn.toString() — it must stay
- * fully self-contained: no imports, no outer-scope references, globals only.
- */
+/** Serialized with fn.toString(), so self-contained: no imports, no outer references. */
 function setupMeetProtoIdentityPage(opts: MeetProtoIdentityPageOptions): void {
   try {
     const root = globalThis as unknown as Record<string, unknown> & Window;
@@ -145,8 +137,6 @@ function setupMeetProtoIdentityPage(opts: MeetProtoIdentityPageOptions): void {
       into.push(toBase64(bytes));
     };
 
-    /* ---------- minimal protobuf reader (varint + length-delimited) ---------- */
-
     interface Field {
       fieldNumber: number;
       wireType: number;
@@ -163,9 +153,7 @@ function setupMeetProtoIdentityPage(opts: MeetProtoIdentityPageOptions): void {
         for (;;) {
           if (pos >= bytes.length) throw new Error("varint eof");
           const byte = bytes[pos++];
-          // Bitwise ops truncate at 32 bits; use multiplication so 64-bit ids
-          // at least stay monotonic instead of wrapping (we only read small
-          // enums ourselves, but the skipper walks every field).
+          // Multiply rather than shift: bitwise operators cut at 32 bits.
           result += (byte & 0x7f) * Math.pow(2, shift);
           if ((byte & 0x80) === 0) return result;
           shift += 7;
@@ -223,8 +211,6 @@ function setupMeetProtoIdentityPage(opts: MeetProtoIdentityPageOptions): void {
       return field ? (field.varint as number) : null;
     };
 
-    /* ------------------- Meet message walks (see module doc) ------------------- */
-
     const recordDeviceOutputs = (outputList: Uint8Array): void => {
       for (const output of sub(readFields(outputList), 2)) {
         const fields = readFields(output);
@@ -269,8 +255,6 @@ function setupMeetProtoIdentityPage(opts: MeetProtoIdentityPageOptions): void {
       }
     };
 
-    /* ------------------------------ emission ------------------------------ */
-
     const emitNow = (): void => {
       emitTimer = null;
       if (stopped) return;
@@ -306,7 +290,7 @@ function setupMeetProtoIdentityPage(opts: MeetProtoIdentityPageOptions): void {
       try {
         void (binding as (payload: unknown) => unknown)(snapshot);
       } catch {
-        /* binding teardown race — the next emit retries */
+        /* The next emit retries. */
       }
     };
 
@@ -314,8 +298,6 @@ function setupMeetProtoIdentityPage(opts: MeetProtoIdentityPageOptions): void {
       if (stopped || emitTimer !== null) return;
       emitTimer = setTimeout(emitNow, opts.debounceMs);
     };
-
-    /* ---------------------------- decompression ---------------------------- */
 
     const inflateWith = async (
       bytes: Uint8Array,
@@ -353,13 +335,12 @@ function setupMeetProtoIdentityPage(opts: MeetProtoIdentityPageOptions): void {
       health.channelMessages += 1;
       scheduleEmit();
       try {
-        // Blob-typed channels (spec default) need an async read first.
+        // Blob channels (the default) need an async read first.
         const asBlob = data as { arrayBuffer?: () => Promise<ArrayBuffer> } | null;
         if (asBlob && typeof asBlob.arrayBuffer === "function") {
           data = await asBlob.arrayBuffer();
         }
-        // Realm-safe: `instanceof ArrayBuffer` fails on buffers from another
-        // JS realm, so duck-type on byteLength/buffer instead.
+        // `instanceof ArrayBuffer` fails on a buffer from another realm.
         let raw: Uint8Array | null = null;
         const candidate = data as
           | { byteLength?: unknown; buffer?: unknown; byteOffset?: unknown }
@@ -378,8 +359,7 @@ function setupMeetProtoIdentityPage(opts: MeetProtoIdentityPageOptions): void {
         }
         if (!raw || raw.length === 0) return;
         captureDebug(debugRaw, raw);
-        // Live Meet gzips these (1f 8b magic, verified from captured traffic);
-        // zlib and raw-deflate kept as fallbacks against format drift.
+        // Meet gzips these; zlib and raw deflate are in case the format changes.
         let decoded: Uint8Array | null = null;
         for (const format of ["gzip", "deflate", "deflate-raw"]) {
           try {
@@ -399,8 +379,6 @@ function setupMeetProtoIdentityPage(opts: MeetProtoIdentityPageOptions): void {
         scheduleEmit();
       }
     };
-
-    /* ------------------------------- hooks ------------------------------- */
 
     const hookChannel = (channel: {
       label?: string;
@@ -422,8 +400,7 @@ function setupMeetProtoIdentityPage(opts: MeetProtoIdentityPageOptions): void {
       createDataChannel?: (...args: unknown[]) => unknown;
     }): void => {
       try {
-        // Meet may open `collections` in either direction: hook channels the
-        // page CREATES as well as ones announced by the remote side.
+        // Meet may open `collections` in either direction, so hook channels the page creates as well.
         const originalCreate = pc.createDataChannel?.bind(pc);
         if (originalCreate) {
           pc.createDataChannel = (...args: unknown[]) => {
@@ -431,13 +408,13 @@ function setupMeetProtoIdentityPage(opts: MeetProtoIdentityPageOptions): void {
             try {
               hookChannel(channel as Parameters<typeof hookChannel>[0]);
             } catch {
-              /* the identity lane is optional — never break Meet's channel */
+              /* This lane is optional: never break Meet's channel. */
             }
             return channel;
           };
         }
       } catch {
-        /* ditto */
+        /* As above. */
       }
       try {
         pc.addEventListener?.("datachannel", (event) => {
@@ -447,11 +424,11 @@ function setupMeetProtoIdentityPage(opts: MeetProtoIdentityPageOptions): void {
                 ({} as Parameters<typeof hookChannel>[0])
             );
           } catch {
-            /* the identity lane is optional — never break Meet's handler */
+            /* This lane is optional: never break Meet's handler. */
           }
         });
       } catch {
-        /* ditto */
+        /* As above. */
       }
     };
 
@@ -476,7 +453,7 @@ function setupMeetProtoIdentityPage(opts: MeetProtoIdentityPageOptions): void {
       try {
         root[name] = wrapped;
       } catch {
-        /* one alias failing must not block the other */
+        /* One alias failing must not block the other. */
       }
     }
 
@@ -513,7 +490,7 @@ function setupMeetProtoIdentityPage(opts: MeetProtoIdentityPageOptions): void {
                 })
                 .catch(() => {});
             } catch {
-              /* observation only — Meet's response is already on its way */
+              /* Observe only: Meet's response is already on its way. */
             }
           })
           .catch(() => {});
@@ -522,7 +499,7 @@ function setupMeetProtoIdentityPage(opts: MeetProtoIdentityPageOptions): void {
       try {
         root.fetch = interceptingFetch as typeof fetch;
       } catch {
-        /* fetch unhookable — the datachannel lane still works */
+        /* fetch cannot be hooked: the datachannel lane still works. */
       }
     }
 
@@ -534,14 +511,11 @@ function setupMeetProtoIdentityPage(opts: MeetProtoIdentityPageOptions): void {
     root.__cfxMeetProtoIdentity = { stop };
     addEventListener("pagehide", () => stop(), { once: true });
   } catch {
-    /* optional identity lane: a hook failure must leave Meet untouched */
+    /* A hook failure must leave Meet untouched. */
   }
 }
 
-/** Exported for direct-invocation tests. */
-export const setupMeetProtoIdentity = setupMeetProtoIdentityPage;
-
-/** Exact source injected by Playwright, including the tsx keepNames shim. */
+/** With the tsx keepNames shim. */
 export function meetProtoIdentityInitScript(
   opts: MeetProtoIdentityPageOptions
 ): string {
@@ -550,8 +524,6 @@ export function meetProtoIdentityInitScript(
   (${setupMeetProtoIdentityPage.toString()})(${JSON.stringify(opts)});
 })();`;
 }
-
-/* ------------------------------- Node side ------------------------------- */
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -569,8 +541,8 @@ function counter(value: unknown): number | null {
     : null;
 }
 
-/** Strictly copy the page-owned payload into a bounded trusted shape. */
-export function parseMeetProtoIdentitySnapshot(
+/** The payload is the page's: copy only known fields, bounded. */
+function parseMeetProtoIdentitySnapshot(
   value: unknown
 ): MeetProtoIdentitySnapshot | null {
   if (!isRecord(value) || value.version !== 1) return null;
@@ -645,7 +617,7 @@ export function parseMeetProtoIdentitySnapshot(
   };
 }
 
-/** Absent → null; well-formed → the array; malformed → undefined (reject). */
+/** Absent: null. Malformed: undefined, which rejects. */
 function boundedStringArray(value: unknown): string[] | null | undefined {
   if (value === undefined) return null;
   if (!Array.isArray(value) || value.length > 8) return undefined;
@@ -660,9 +632,8 @@ function boundedStringArray(value: unknown): string[] | null | undefined {
 const MEET_ORIGIN = "https://meet.google.com";
 
 /**
- * Register before the first Meet navigation, exactly like the CSRC capture
- * installer: invalid or non-Meet snapshots are ignored, installer failure
- * returns a no-op handle so every existing lane continues untouched.
+ * Before the first Meet navigation. Bad or non-Meet snapshots are ignored, and a failure returns a handle that
+ * does nothing.
  */
 export async function installMeetProtoIdentity(
   page: Page,
@@ -692,7 +663,7 @@ export async function installMeetProtoIdentity(
         try {
           void subscriber(snapshot);
         } catch {
-          /* a subscriber bug must not drop the snapshot for the others */
+          /* One subscriber's bug must not drop the snapshot for the others. */
         }
       }
     });

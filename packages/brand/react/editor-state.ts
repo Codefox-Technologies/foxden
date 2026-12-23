@@ -3,13 +3,11 @@ import { logicalKey, type LocaleDirection } from './locale-defaults.ts';
 import { EDITOR_MESSAGES, type EditorMessages } from './messages/editor.ts';
 import { KEYS_MESSAGES, type KeysMessages } from './messages/keys.ts';
 
-/** Rich-text chrome without an engine. Fennec and Vulpes each run Tiptap
- * themselves; the library draws the toolbar, the selection's bubble and the
- * slash or mention list, and talks to the engine through three questions:
- * is this on at the selection, can it run now, run it. A product wires those
- * to Tiptap's `isActive`, `can()` and `chain().focus()` (or to anything else),
- * so the library never depends on an editor. Shortcut labels are hints: the
- * engine owns the bindings, and these match Tiptap's defaults. */
+/**
+ * Rich-text chrome without an engine: a product wires these to Tiptap's `isActive`, `can()` and `chain().focus()`,
+ * so the library never depends on an editor. Shortcut labels are hints: the engine owns the bindings, and these
+ * match Tiptap's defaults.
+ */
 
 export type EditorCommand = 'paragraph' | 'heading' | 'bold' | 'italic' | 'underline' | 'strike' | 'code' | 'bulletList' | 'orderedList' | 'blockquote' | 'link' | 'unlink' | 'undo' | 'redo';
 export interface EditorAttrs {
@@ -33,10 +31,11 @@ export type EditorTool = 'text-style' | 'bold' | 'italic' | 'underline' | 'strik
 type ButtonTool = Exclude<EditorTool, '|' | 'text-style'>;
 
 export const EDITOR_TOOLS: readonly EditorTool[] = ['text-style', '|', 'bold', 'italic', 'underline', 'strike', 'code', '|', 'bulletList', 'orderedList', 'blockquote', '|', 'link', '|', 'undo', 'redo'];
-export const BUBBLE_TOOLS: readonly EditorTool[] = ['bold', 'italic', 'underline', 'strike', 'code', '|', 'link'];
 
-/** `toggle` tools report pressed; the rest are actions. `key` is the letter after Mod (and Shift).
- * The labels are the English words; Editor reads each tool's name from LocaleProvider's messages.editor.tools. */
+/**
+ * `toggle` tools report pressed; the rest are actions. `key` is the letter after Mod (and Shift). Editor reads
+ * each name from messages.editor.tools.
+ */
 export const TOOLS: Record<ButtonTool, { label: string; icon: IconName; key: string; shift?: boolean; toggle: boolean }> = {
   bold: { label: EDITOR_MESSAGES.tools.bold, icon: 'bold', key: 'B', toggle: true },
   italic: { label: EDITOR_MESSAGES.tools.italic, icon: 'italic', key: 'I', toggle: true },
@@ -84,8 +83,10 @@ export function ariaShortcut(tool: ButtonTool, mac: boolean): string {
   return `${mac ? 'Meta' : 'Control'}+${shift ? 'Shift+' : ''}${key}`;
 }
 
-/** The toolbar's roving focus (APG toolbar): Left and Right wrap, Home and End jump. Up and Down stay with a menu button.
- * Under rtl the tools run from the right, so ArrowLeft moves to the next one. */
+/**
+ * Left and Right wrap, Home and End jump; Up and Down stay with a menu button. Under rtl ArrowLeft moves to the
+ * next one.
+ */
 export function toolbarKey(input: string, count: number, current: number, direction: LocaleDirection = 'ltr'): number | null {
   if (count <= 0) return null;
   const key = logicalKey(input, direction);
@@ -96,21 +97,7 @@ export function toolbarKey(input: string, count: number, current: number, direct
   return null;
 }
 
-/** A slash or mention list driven from the editor's own keydown, as Tiptap's suggestion utility asks:
- * a move to an option, a pick, a close, or null for a key the editor keeps. Tab picks, as in a code editor. */
-export function suggestionKey(key: string, active: number, count: number): { move: number } | 'pick' | 'close' | null {
-  if (key === 'Escape') return 'close';
-  if (!count) return null;
-  if (key === 'ArrowDown') return { move: (active + 1) % count };
-  if (key === 'ArrowUp') return { move: (active - 1 + count) % count };
-  if (key === 'Home') return { move: 0 };
-  if (key === 'End') return { move: count - 1 };
-  if (key === 'Enter' || key === 'Tab') return 'pick';
-  return null;
-}
-
-/** A link field's value made safe to apply: blank removes the link, a bare domain gains https://, and only web and mail addresses are allowed.
- * The errors are said in the editor's words. */
+/** Blank removes the link, a bare domain gains https://, and only web and mail addresses are allowed. */
 export function linkHref(value: string, words: Pick<EditorMessages, 'webOrEmail' | 'fullAddress'> = EDITOR_MESSAGES): { href: string } | { remove: true } | { error: string } {
   const text = value.trim();
   if (!text) return { remove: true };
@@ -123,14 +110,4 @@ export function linkHref(value: string, words: Pick<EditorMessages, 'webOrEmail'
   } catch {
     return { error: words.fullAddress };
   }
-}
-
-/** What the editable says while a suggestion list is open, so a screen reader follows the highlighted option. */
-export function suggestionAria(id: string, open: boolean, active: number, count: number) {
-  return {
-    'aria-autocomplete': 'list' as const,
-    'aria-haspopup': 'listbox' as const,
-    'aria-controls': open ? id : undefined,
-    'aria-activedescendant': open && count > 0 ? `${id}-${Math.min(Math.max(0, active), count - 1)}` : undefined,
-  };
 }

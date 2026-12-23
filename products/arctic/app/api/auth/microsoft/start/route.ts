@@ -7,12 +7,8 @@ import { signInReturnPath } from "@/lib/signin-return";
 export const runtime = "nodejs";
 
 /**
- * The Microsoft door's first leg: off to Microsoft with fresh single-use
- * secrets (state, nonce, PKCE verifier) in one httpOnly cookie this origin
- * reads back at the callback. Refused while the door is dark. `callbackUrl` is
- * honoured as the Google button honours it, through `signInReturnPath`. Under
- * `/api/auth/`, so the middleware matcher's exclusion covers it, beside the
- * Codefox leg.
+ * State, nonce and PKCE verifier are single-use, in one httpOnly cookie read back at the callback.
+ * `callbackUrl` goes through `signInReturnPath`, which only yields a same-origin path.
  */
 export async function GET(req: NextRequest): Promise<NextResponse> {
   const setup = microsoftSignIn();

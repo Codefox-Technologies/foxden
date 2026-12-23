@@ -1,63 +1,8 @@
 /**
- * A year of calls: what Reports cost at Codefox scale and at BPO scale
- * (plan 02 P6, stage 4d). Run it against a DISPOSABLE database only — its
- * name must contain "load" — restored from a copy of a real Cape database
- * (the projector and history stages clone that database's own calls):
- *
- *   createdb cape_load_b && pg_dump cape_dev | psql cape_load_b && DATABASE_URL=… node scripts/db-migrate.mjs
- *   DATABASE_URL=…/cape_load_b npx tsx scripts/reports-load.ts seed --scale b [--days 365] [--facts-days 30]
- *   DATABASE_URL=…/cape_load_b npx tsx scripts/reports-load.ts measure [--runs 40] [--slot-runs 10]
- *   DATABASE_URL=…/cape_load_b npx tsx scripts/reports-load.ts projector [--rate 50] [--seconds 180] [--burst 20000]
- *   DATABASE_URL=…/cape_load_b npx tsx scripts/reports-load.ts history [--calls 500] [--background 1000000] [--runs 40]
- *   DATABASE_URL=…/cape_load_b npx tsx scripts/reports-load.ts sizes
- *
- * What is real and what is synthetic, exactly:
- *
- *  - `seed` writes the year **as the projector's own tables**, not as calls:
- *    visit, contact and worklist facts are generated in SQL from a fixed
- *    call mix (below), and the five bucket tables are their fold, written in
- *    SQL. Facts are kept only for the last `--facts-days` (a full BPO year of
- *    facts is ~10 GB the box cannot spare; buckets do not need them). No
- *    `interactions` or `call_events` rows are written for the year. Then
- *    `report_slots` rows, and the **real projector** draws and rolls up every
- *    day (`redrawDays`, `rollupDays`). Two checks prove the synthetic fold is
- *    the projector's: a sample of slots is recomputed by the real
- *    `rebucketStale` and must come back unchanged (version not bumped), and
- *    every current day's rollup must equal the sum of its slots.
- *    Scale a: 1 client, 2 lines, 2 queues, 400 calls a day. Scale b: 12
- *    clients × 3 lines × 3 queues, 30 000 calls a day (2 500 per client).
- *    The mix: 85 % of calls 08:00–18:00 local, the rest over 24 h; outside
- *    07:00–20:00 nine in ten meet closed hours (no visit). Of the rest: 2 %
- *    nobody logged in (rejected-empty), 78 % answered (wait exponential, mean
- *    22 s, capped 10 min; 4 % bounded; 10 % then transferred to a second
- *    queue), 11 % abandoned (wait 0–150 s, bounded — every abandon is since
- *    0024), 7 % timed out at 120 s, 2 % unknown exit. One queue per client ran
- *    T = 30 s until 120 days ago (a T change: "mixed definitions"). One caller
- *    in 13 is withheld. Every missed contact leaves a worklist item; 19 in 20
- *    are cleared 5 min – 48 h later. Stage 4c (plan 02 P5): every answered
- *    call is an agent's (`agents` per client, users `usr_ld_*`), a transfer
- *    answered again a second agent's; 1 in 5 held 30 s; 1 in 50 untimed (no
- *    join time); wrap 20–120 s, 1 in 20 inferred at the 300 s grace; each
- *    cleared worklist item cleared by one of the client's agents. Agent facts,
- *    cleared facts and agent buckets are written like the others.
- *    Stage 10 P2: every agent dials `OUTBOUND_PER_AGENT` (80) calls a day, 08:00–17:00 local, over two campaigns and none
- *    (the mix is at `go` below); attempt facts and attempt buckets are written like the others.
- *  - `projector` clones the database's **own real calls** (closed inbound
- *    calls the engine recorded, ≤ 10 minutes long): all their engine rows —
- *    interaction, legs, queue visits, caller number, worklist item — with
- *    new ids, moved to now and onto the load clients, and then their
- *    `call_events` one by one at each event's own offset in the original
- *    call, at `--rate` events a second overall. Synthetic: a clone's engine
- *    rows are written whole when it starts (in real life they change as the
- *    call goes); its events still arrive over its real timeline, so it is
- *    re-derived on every pass that sees one of them, as in real life. The
- *    projector runs as the worker runs it: a pass every 2 s.
- *  - `history` clones `--calls` real calls onto one presented number (one
- *    keyed number, spread over the year), and writes `--background`
- *    synthetic calls from other numbers: an `interactions` row and a
- *    `caller_numbers` row each, no legs and no events.
- *
- * Every stage prints its numbers; `--out <file>` appends them as JSON lines.
+ * Run it against a DISPOSABLE database only (its name must contain "load"), restored from a copy of a real Cape
+ * database: `npx tsx scripts/reports-load.ts seed|measure|projector|history|sizes`. `seed` writes the year as the
+ * projector's own tables, not as calls, and proves the synthetic fold by having the real projector recompute a sample
+ * of slots.
  */
 import { appendFileSync } from "node:fs";
 import { parseArgs } from "node:util";
@@ -75,8 +20,6 @@ const { values: opt, positionals } = parseArgs({ allowPositionals: true, options
 } });
 const command = positionals[0];
 
-// Stage 4c: `agents` per client — about 80 answered calls an agent a day at either scale.
-/** Stage 10 P2: outbound dials an agent a day (about Bastian's day on power dial). */
 const OUTBOUND_PER_AGENT = 80;
 const SCALES = { a: { clients: 1, lines: 2, queues: 2, perClient: 400, agents: 4 }, b: { clients: 12, lines: 3, queues: 3, perClient: 2_500, agents: 24 } } as const;
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -159,9 +102,7 @@ async function main() {
   }
 
   type Scale = (typeof SCALES)[keyof typeof SCALES];
-  /** usr_ld_CC_AAA: 20 characters, like every user id. */
   function agentId(c: number, a: number) { return `usr_ld_${pad(c)}_${String(a).padStart(3, "0")}xxxx`.slice(0, 20); }
-  /** One local day of synthetic calls → facts (inside the facts window) and buckets (always), in one transaction. */
   async function generateDay(tx: Pick<typeof sql, "unsafe">, p: { dayStart: string; date: string; scale: Scale; tChange: string; facts: boolean }) {
     const now = new Date().toISOString();
     await tx.unsafe(`CREATE TEMP TABLE g ON COMMIT DROP AS
@@ -185,7 +126,6 @@ async function main() {
           WHEN 'abandoned' THEN wait_ms WHEN 'timed-out' THEN wait_ms + 30000 WHEN 'unknown' THEN 90000 ELSE 30000 END) * interval '1 millisecond' AS closed_at
       FROM w`, [p.dayStart, p.scale.perClient, p.scale.clients, p.scale.lines, p.scale.queues, zone, p.date]);
     await tx.unsafe(`DELETE FROM g WHERE closed_at >= $1::timestamptz`, [now]);
-    // Visits that left (BK-4: the slot they left), classed as metrics.classifyVisit does.
     await tx.unsafe(`CREATE TEMP TABLE gv ON COMMIT DROP AS
       WITH v AS (
         SELECT interaction_id || '_1' AS visit_id, interaction_id, client_id, queue_id, number_id, 'entry' AS cause, started_at AS entered_at,
@@ -202,7 +142,6 @@ async function main() {
           ELSE 'unserved' END AS class,
         exit_reason = 'answered' AND wait_ms IS NOT NULL AND wait_ms <= t * 1000 AS sl_met
       FROM k`, [tenantId, p.tChange]);
-    // The contact (BK-4: arrivals by start, outcomes by close) and its first-contact facts (QM-3).
     await tx.unsafe(`CREATE TEMP TABLE gc ON COMMIT DROP AS
       SELECT interaction_id, $1::text AS tenant_id, client_id, number_id, date_bin('15 minutes', started_at, TIMESTAMPTZ '2000-01-01Z') AS start_slot,
         fate = 'closed' AS out_of_hours, date_bin('15 minutes', closed_at, TIMESTAMPTZ '2000-01-01Z') AS close_slot, closed_at,
@@ -226,7 +165,6 @@ async function main() {
         CASE WHEN n % 20 <> 0 AND closed_at + (300 + r6 * r6 * r6 * 172800) * interval '1 second' < $1::timestamptz
           THEN round((300 + r6 * r6 * r6 * 172800) * 1000)::bigint END AS clear_ms
       FROM gc WHERE outcome IN ('abandoned', 'voicemail', 'timed-out', 'closed-hours', 'rejected', 'unserved-unknown')`, [now]);
-    // Stage 4c: each answered call's agent (and a transfer answered again, a second agent's), as lib/reports/agents.ts derives them.
     const agentSql = (n: string) => `'usr_ld_' || lpad(c::text, 2, '0') || '_' || lpad((${n} % $3::int + 1)::text, 3, '0') || 'xxxx'`;
     await tx.unsafe(`CREATE TEMP TABLE ga ON COMMIT DROP AS
       WITH seg AS (
@@ -295,7 +233,6 @@ async function main() {
         SELECT tenant_id, client_id, number_id, created_slot AS slot, 1 AS created, 0 AS done, 0::bigint AS clear, NULL::bigint AS clear_max FROM gw
         UNION ALL SELECT tenant_id, client_id, number_id, done_slot, 0, 1, clear_ms, clear_ms FROM gw WHERE done_slot IS NOT NULL) x
       GROUP BY 1, 2, 3, 4 ${upsert("worklist", ["client_id", "number_id", "slot_start"])}`);
-    // Stage 4c: lib/reports/agents.ts agentBucketsOf, in SQL — calls where she left, wraps where they ended, items where they were cleared.
     await tx.unsafe(`INSERT INTO report_agent_buckets SELECT min(tenant_id), client_id, user_id, number_id, slot, sum(calls), sum(segments), sum(talk), sum(talk_n),
         sum(unknown_n), sum(hold), sum(wrap), sum(wrap_n), sum(inferred), sum(cleared) FROM (
         SELECT tenant_id, client_id, user_id, number_id, slot_start AS slot, 1 AS calls, 1 AS segments, COALESCE(talk_ms, 0) AS talk, (talk_ms IS NOT NULL)::int AS talk_n,
@@ -303,11 +240,7 @@ async function main() {
         UNION ALL SELECT tenant_id, client_id, user_id, number_id, wrap_slot, 0, 0, 0, 0, 0, 0, wrap_ms, 1, wrap_inferred::int, 0 FROM ga WHERE wrap_slot IS NOT NULL
         UNION ALL SELECT tenant_id, client_id, user_id, number_id, slot_start, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1 FROM gl) x
       GROUP BY client_id, user_id, number_id, slot ${upsert("agent", ["client_id", "user_id", "number_id", "slot_start"])}`);
-    // Stage 10 P2: outbound — `OUTBOUND_PER_AGENT` dials an agent a day, 08:00–17:00 local, a third each on two campaigns and none;
-    // 1 % never executed, 1 % unknown placement; of the dialled 35 % answered (60 % of those by a person — Interested, Not
-    // interested or Call back later — the rest a machine, Left voicemail; 5 % not wrapped up), 15 % busy, 38 % no answer, 3 %
-    // invalid, 5 % failed (1 in 5 a network failure), 2 % hung up while ringing, 2 % ringing still. Talk 30–400 s, 1 in 50
-    // untimed; 1 in 5 held 20 s. As lib/reports/outbound.ts derives them; the buckets are its attemptBucketsOf in SQL.
+    // The figures must match what `lib/reports/outbound.ts` derives; the buckets are its attemptBucketsOf in SQL.
     await tx.unsafe(`CREATE TEMP TABLE go ON COMMIT DROP AS
       WITH base AS (SELECT c, a, k, random() r0, random() r1, random() r2, random() r3, random() r4
           FROM generate_series(1, $2::int) c, generate_series(1, $3::int) a, generate_series(1, $4::int) k),
@@ -393,8 +326,6 @@ async function main() {
       const req = new Request(`https://reports-load.invalid/api/reports?${query}`);
       const q = await reportQuery(req, viewer, read.scopeIds);
       if (q instanceof Response) throw new Error(`refused: ${q.status} ${await q.text()}`);
-      // Stage 10: the route reads the outbound section beside the rest over a week or less; over more, the report says
-      // `outbound: null` and `section=outbound` reads it alone (app/api/reports/route.ts).
       const report = q.section === "outbound" ? { outbound: await outboundRead.readOutbound(q), totals: { entered: 0 } }
         : q.window.days.length > outboundRead.OUTBOUND_INLINE_DAYS ? { ...await read.readReport(q), outbound: null }
         : await Promise.all([read.readReport(q), outboundRead.readOutbound(q)]).then(([base, outbound]) => ({ ...base, outbound }));
@@ -417,29 +348,19 @@ async function main() {
       log(`read.${k}`, { clients: clients.length, days: w.days.length,
         ...await time(async () => ({ entered: (await read.readReport({ clients, window: w })).totals.entered })) });
     }
-    // Stage 10: a year's outbound section through the route, as the screen asks for it after the report.
     log("route.year-outbound", { ...await time(async () => {
       const r = await route(`${queries.year}&section=outbound`); return { entered: r.entered, bytes: r.body.length }; }) });
-    // Stage 10 P2: the outbound section's own read over each window (dials as its figure), and a year narrowed to one agent.
     for (const [k, w] of Object.entries(windows))
       log(`read.outbound.${k}`, { clients: clients.length, days: w.days.length,
         ...await time(async () => ({ entered: (await outboundRead.readOutbound({ clients, window: w })).totals.dials })) });
     const [dialler] = await sql<{ user_id: string }[]>`SELECT user_id FROM report_attempt_buckets WHERE client_id LIKE 'cli_ld_%' LIMIT 1`;
     if (dialler) log("read.outbound.year-agent", { ...await time(async () => ({ entered: (await outboundRead.readOutbound({ clients, window: windows.year,
       userId: dialler.user_id })).totals.dials })) });
-    // Stage 4c: a year narrowed to one line — the agents table then reads that line's client's agent days by line.
     const [line] = await sql<{ id: string }[]>`SELECT id FROM numbers WHERE client_id LIKE 'cli_ld_%' ORDER BY id LIMIT 1`;
     if (line) log("route.year-line", { line: line.id, ...await time(async () => {
       const r = await route(`${queries.year}&line=${line.id}`); return { entered: r.entered, bytes: r.body.length }; }) });
-    // Stage 4c: "my today" (GET /api/agent/today after its projector wait) for the agent with the most calls today.
-    const { agentToday } = await import("@/lib/agent/today");
-    const [busiest] = await sql<{ user_id: string; calls: number }[]>`SELECT user_id, sum(calls)::int AS calls FROM report_agent_buckets
-      WHERE slot_start >= ${new Date(windows.today.start).toISOString()} GROUP BY 1 ORDER BY 2 DESC LIMIT 1`;
-    if (busiest) log("today.busiest-agent", { calls: busiest.calls, ...await time(async () => ({ entered: (await agentToday(busiest.user_id)).totals.calls })) });
     const [agentsInYear] = await sql<{ n: number }[]>`SELECT count(DISTINCT user_id)::int AS n FROM report_agent_days`;
     log("agents", { agentsWithFigures: agentsInYear.n });
-    // The same year from slots alone — every day stale, as after a zone change or before the first rollup — then the real
-    // projector rolls them all up again: what the rollup saves, and what the worst case costs.
     await sql`UPDATE report_days SET stale = true WHERE NOT stale`;
     const all = runs;
     try { runs = Number(opt["slot-runs"]); log("read.year-from-slots", { ...await time(async () => ({ entered: (await read.readReport({ clients, window: windows.year })).totals.entered })) }); }
@@ -450,7 +371,6 @@ async function main() {
       for (;;) { const r = await project.rollupDays(undefined, 1000); rolled += r.rolled; if (!r.rolled) break; }
       log("rollup.all-days", { rolled, ms: ms(t0) });
     }
-    // One query of each read, as the read sends it: the per-line visit sums over the window.
     for (const [k, w] of Object.entries(windows)) {
       const plan = await db.execute<{ "QUERY PLAN": string }>(dsql`EXPLAIN (ANALYZE, BUFFERS) SELECT number_id, ${read.VISIT_SUMS}
         FROM ${read.daysOrSlots("visit", read.VISIT_COLUMNS, clients, w)} GROUP BY 1`);
@@ -460,7 +380,6 @@ async function main() {
     }
   }
 
-  /** The columns of a table, with each timestamp moved, each id given the clone's suffix and the scope re-pointed. */
   async function cloneColumns(table: string, ref: { suffix: string; shift: string; client: string; number: string; queue: string }, override: Record<string, string> = {}) {
     const cols = await sql<{ column_name: string; data_type: string }[]>`SELECT column_name, data_type FROM information_schema.columns
       WHERE table_name = ${table} AND table_schema = 'public' ORDER BY ordinal_position`;
@@ -489,7 +408,6 @@ async function main() {
     if (rows.length < 20) throw new Error(`needs real calls to clone (found ${rows.length}): restore a copy of a real Cape database first`);
     return rows.map(r => ({ id: r.id, first: Number(r.first), events: r.events, offsets: r.offsets.map(Number) }));
   }
-  /** Prepared clone statements: base rows of one call, and a batch of its events (`unnest` of template positions, suffixes, shifts, scopes). */
   async function cloner(hot?: { e164: string; key: Buffer }) {
     // Named placeholders, numbered per statement: Postgres cannot type a parameter a statement never uses.
     const P = { suffix: "{suffix}::text", shift: "{shift}::float8", client: "{client}::text", number: "{number}::text", queue: "{queue}::text" };
@@ -524,10 +442,8 @@ async function main() {
     const rate = Number(opt.rate), seconds = Number(opt.seconds), burst = Number(opt.burst);
     const tpl = await templates(), all = await scopes(), clone = await cloner();
     const run = Date.now().toString(36);
-    // Catch up first: the projector starts this stage with nothing to do.
     await project.projectReports({ maxRounds: 1000 });
     if (burst > 0) {
-      // Capacity: `burst` events' worth of calls written at once, then one projector drain, timed.
       const t0 = performance.now();
       let events = 0, n = 0;
       while (events < burst) {
@@ -541,8 +457,6 @@ async function main() {
       const drain = ms(t1);
       log("projector.burst", { calls: n, events, writeMs: written, drainMs: drain, eventsPerSecond: Math.round(events / (drain / 1000)), pass });
     }
-    // Steady state: each call's events arrive at their own offsets in the original call, and a new call starts whenever the
-    // events due in the next 10 s fall short of `rate` a second — so the rate holds whatever the calls' lengths.
     const queue: { due: number; pos: string; suffix: string; shift: number; client: string }[] = [];
     const t0 = Date.now(), ahead = 10_000;
     let started = 0, written = 0, stop = false;
@@ -566,7 +480,6 @@ async function main() {
         await new Promise(r => setTimeout(r, 100));
       }
     })();
-    // Lag is read just before each pass — how old the oldest unprojected fact is at the worst moment — and backlog after it.
     const samples: { t: number; passMs: number; lagMs: number; backlog: number; derived: number; computed: number; rolled: number }[] = [];
     let drainedAt: number | null = null;
     for (;;) {
@@ -608,7 +521,6 @@ async function main() {
       const clone = await cloner({ e164, key });
       for (let i = have; i < calls; i++) {
         const t = tpl[i % tpl.length], suffix = `_h${i}_${run}`;
-        // Spread over the year: call i of 500 lands about every 17 hours.
         const shift = Date.now() - Math.round((i / calls) * 364 * 86_400_000) - t.first;
         await clone.call(t.id, suffix, shift, scope);
         await clone.events(t.events.map(pos => ({ pos, suffix, shift, client: scope.client })));

@@ -3,10 +3,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ensureRuntimeRole } from "../../scripts/runtime-role.mjs";
 
 /**
- * Suite database plan §7.1 (M0a-ii): app and worker connect as `corsac_app`, a login that owns nothing.
- * `scripts/db-migrate.mjs` makes it (as the owner, after the migrations) when `CORSAC_DB_APP_PASSWORD` is set. In the
- * `corsac_app` CI run DATABASE_URL is that login and the owner's URL is CORSAC_TEST_OWNER_DATABASE_URL; otherwise
- * DATABASE_URL is the owner and this test makes the role itself.
+ * App and worker connect as `corsac_app`, a login that owns nothing, made by `scripts/db-migrate.mjs`. In the
+ * `corsac_app` run DATABASE_URL is that login and CORSAC_TEST_OWNER_DATABASE_URL is the owner; otherwise
+ * DATABASE_URL is the owner and this test makes the role.
  */
 const ownerUrl = process.env.CORSAC_TEST_OWNER_DATABASE_URL ?? process.env.DATABASE_URL!;
 const password = process.env.CORSAC_DB_APP_PASSWORD ?? "corsac-app-integration-test-password";

@@ -22,7 +22,7 @@ import type { Capabilities } from "./term/capabilities.ts";
 import { asciify, columns, paint, symbol, wrap } from "./term/render.ts";
 
 /** A config-state item with its plain words beside it: `label`, `state`, `off` and `fix` are `describeConfigItem`'s. */
-export type CapabilityRow = ConfigItem & ReturnType<typeof describeConfigItem>;
+type CapabilityRow = ConfigItem & ReturnType<typeof describeConfigItem>;
 
 export interface ProductCapabilities {
   product: { id: string; name: string };
@@ -40,7 +40,7 @@ export function capabilitiesOf(
   return { product, items: items.map((item) => ({ ...item, ...describeConfigItem(item) })) };
 }
 
-/** The capabilities `foxden suite` and the install hand-over summarise: the optional ones (sign-in and links have their own steps). */
+/** The capabilities `foxden suite` summarises: the optional ones (sign-in and links have their own steps). */
 const SUMMARY: readonly CapabilityId[] = ["ai", "email", "calls", "google", "microsoft"];
 
 /** What a finished install says about the shared settings: what is on, and what is optional and off. */

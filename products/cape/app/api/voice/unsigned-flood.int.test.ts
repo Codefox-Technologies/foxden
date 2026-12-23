@@ -6,12 +6,8 @@ import { resetDb } from "@/lib/test/db";
 import { resetWebhookConnection } from "@/lib/inbox/persist";
 
 /**
- * Full review (security I2): the reviewer's proof (`security-evidence-unsigned-flood.int.test.ts`), turned round. An
- * anonymous, unsigned POST to a callback route was written to Postgres — 60 KB body and every header, under the
- * driver's adapter-connection lock — before it was refused, with no rate limit and nothing ever deleting it. 40 posts
- * to each of the 10 routes from one address stored 400 rows. Now every voice route rate-limits an unverified request
- * before anything is written (`voice-unverified`, 30 a minute an address), and what it keeps of one it refuses is
- * evidence only: the reason, the body's size and hash, the address — never the bytes or the headers.
+ * Every voice route rate-limits an unverified request before anything is written, and of one it refuses keeps only the reason,
+ * the body's size and hash, and the address: never the bytes or the headers.
  */
 beforeEach(async () => { await resetDb(); resetWebhookConnection(); });
 const body = "x=" + "A".repeat(60_000) + "&Cookie=leak";
@@ -36,7 +32,6 @@ it("unsigned callbacks are rate-limited before anything is written, and what is 
     expect(codes.every(c => c === 403 || c === 429)).toBe(true);
     all.push(...codes);
   }
-  // One address, one budget across every voice route: the first 30 are refused (403), the rest are not even read (429).
   expect(all.filter(c => c === 403)).toHaveLength(30);
   expect(all.filter(c => c === 429)).toHaveLength(370);
   const [row] = await db.execute<{ n: number; bytes: number }>(sql`SELECT count(*)::int AS n,

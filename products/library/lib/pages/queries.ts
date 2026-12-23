@@ -3,16 +3,15 @@ import { alias } from "drizzle-orm/pg-core";
 import type { DbOrTx } from "@/lib/db/client";
 import { favourites, pages, pageVisits, spaces, spaceTypes, users, versions, type PageKind, type TemplateScope, type VersionChannel } from "@/lib/db/schema";
 import { typeColumns } from "@/lib/spaces/types";
-import { activeSpace, getSpace, readableSpace, spaceTypeJoin, spaceViewColumns, spaceViewOf, type SpaceView, type Viewer } from "@/lib/spaces/access";
+import { activeSpace, canEditPages, getSpace, listSpaces, readableSpace, spaceTypeJoin, spaceViewColumns, spaceViewOf, type SpaceView, type Viewer } from "@/lib/spaces/access";
 import { AUTHORED_CHANNELS } from "@/lib/watches/auto";
 
 /**
- * Every read the shell makes of pages. Each one joins through `readableSpace`, so a page in a space
- * the viewer cannot read is never counted, listed, named or linked (§7.5), and a page that does not
- * exist and one they cannot read come back the same: null, or absent from a list.
+ * Each read joins through `readableSpace`, so a page that does not exist and one the viewer cannot read
+ * come back the same: null, or absent from a list.
  */
 
-/** How long a trashed page can be restored (§7.1). Its final removal is the purge's, not this module's. */
+/** How long a trashed page can be restored. Its final removal is the purge's, not this module's. */
 export const TRASH_DAYS = 30;
 export const trashCutoff = () => sql`now() - make_interval(days => ${TRASH_DAYS})`;
 
@@ -23,7 +22,7 @@ export interface TreePage {
   title: string;
   kind: PageKind;
   sortKey: string;
-  /** A template, and for whom (0035, §7.2); null for an ordinary page. */
+  /** A template, and for whom (0035); null for an ordinary page. */
   templateScope: TemplateScope | null;
   /** Its key in its space (0047, lib/pages/keys.ts), or null. */
   key: string | null;
@@ -53,10 +52,6 @@ export async function readablePages(db: DbOrTx, viewer: Viewer): Promise<TreePag
     .orderBy(asc(pages.sortKey), asc(pages.id));
 }
 
-/**
- * The spaces the viewer reads (not archived) that hold a live page: what lets the rail fold a space open before it has
- * its pages, which it fetches as the space opens (components/shell/rail-trees.ts). No screen carries every page.
- */
 export async function spacesWithPages(db: DbOrTx, viewer: Viewer): Promise<Set<string>> {
   const rows = await db
     .select({ id: spaces.id })
@@ -78,6 +73,30 @@ export async function spacePages(db: DbOrTx, viewer: Viewer, spaceId: string): P
     .innerJoin(spaces, eq(pages.spaceId, spaces.id))
     .where(and(eq(pages.spaceId, spaceId), readableSpace(viewer), isNull(pages.trashedAt)))
     .orderBy(asc(pages.sortKey), asc(pages.id));
+}
+
+export function moveOptions(pages: TreePage[], page: { id: string; spaceId: string }, spaceName: string) {
+  const children = Map.groupBy(pages, (p) => p.parentId);
+  const out: Array<{ id: string; label: string }> = [{ id: "", label: `The top of ${spaceName}` }];
+  const walk = (parentId: string | null, path: string[]) => {
+    for (const p of children.get(parentId) ?? []) {
+      if (p.spaceId !== page.spaceId || p.id === page.id) continue;
+      if (p.kind !== "file") out.push({ id: p.id, label: [...path, p.title].join(" / ") });
+      walk(p.id, [...path, p.title]);
+    }
+  };
+  walk(null, []);
+  return out;
+}
+
+/** An exact title can be outside the current search filters or below the first page of results. */
+export async function pageWithTitle(db: DbOrTx, viewer: Viewer, spaceId: string, title: string) {
+  const [match] = await db.select({ id: pages.id }).from(pages)
+    .innerJoin(spaces, eq(pages.spaceId, spaces.id))
+    .where(and(eq(pages.spaceId, spaceId), readableSpace(viewer), isNull(pages.trashedAt), sql`lower(${pages.title}) = lower(${title.trim()})`))
+    .orderBy(asc(pages.createdAt), asc(pages.id))
+    .limit(1);
+  return match ?? null;
 }
 
 export interface PageView extends TreePage {
@@ -131,24 +150,19 @@ export interface VersionRow {
   number: number;
   createdAt: Date;
   channel: VersionChannel;
-  /** An MCP write's session (§6.4): a version that carries one is an AI write, whatever its channel. */
+  /** An MCP write's session: a version that carries one is an AI write, whatever its channel. */
   mcpSessionId: string | null;
   note: string | null;
   name: string | null;
   authorIds: string[];
   /** Each author by name; an imported version's git author, who is nobody here, as "<name> (imported)" (`authorNames`). */
   authors: string[];
-  /** §16.4: saved and flagged; its text cannot leave Library, nor reach an agent identity. */
+  /** Saved and flagged; its text cannot leave Library, nor reach an agent identity. */
   credentialFlagged: boolean;
   /** The git commit a version copied in from git came from (0010), so its line can say "From git". */
   sourceCommit?: string | null;
 }
 
-/**
- * A readable page's history, newest first: who (by name, within the organisation), when, which channel,
- * the note. All of it, or one `window` of it: at most `limit` versions older than `before` (§15.4: the
- * history screen pages by 100, by version number).
- */
 export async function pageHistory(db: DbOrTx, viewer: Viewer, pageId: string, window?: { before?: number; limit: number }): Promise<VersionRow[] | null> {
   if (!(await getPage(db, viewer, pageId))) return null;
   const query = db
@@ -165,11 +179,7 @@ export async function pageHistory(db: DbOrTx, viewer: Viewer, pageId: string, wi
   return rows.map(({ importedAuthor, ...r }) => ({ ...r, authors: authorNames(r.authorIds, importedAuthor, nameOf) }));
 }
 
-/**
- * A version's authors as a reader sees them: each person here by name, and a git author nobody here
- * matched (an import's, 0015) by the name git has, marked as imported. Never the importer, who is on
- * the version's record (`imported_by`) and in the audit trail instead.
- */
+/** Never the importer, who is on the version's record (`imported_by`) and in the audit trail instead. */
 export function authorNames(authorIds: string[], importedAuthor: string | null, nameOf: Map<string, string>): string[] {
   return [...authorIds.map((id) => nameOf.get(id) ?? "Someone"), ...(importedAuthor ? [`${importedAuthor} (imported)`] : [])];
 }
@@ -183,12 +193,7 @@ export interface ListedPage {
   archived?: boolean;
 }
 
-/**
- * The pages the viewer opened last, newest first, that they can still read and that are not in the trash. A page in
- * an archived space (0094) is left out, as it is from everything people browse or pick from (the sidebar, search's
- * suggestions, a room's picker), unless `archived: "marked"` asks for it: Home's own list of what the person was
- * reading keeps it, marked `archived`, since it still opens by its address.
- */
+/** A page in an archived space is left out unless `archived: "marked"` asks for it. */
 export async function recentPages(db: DbOrTx, viewer: Viewer, limit = 8, opts: { archived?: "marked" } = {}): Promise<ListedPage[]> {
   return db
     .select({ id: pages.id, title: pages.title, spaceName: spaces.name, at: pageVisits.visitedAt, archived: sql<boolean>`${spaces.archivedAt} is not null` })
@@ -231,25 +236,19 @@ export async function changedPages(db: DbOrTx, viewer: Viewer, opts: { limit?: n
 }
 
 /** Who a changed page's newest version names: its first author here, else the imported author by name (`authorNames`'s mark), else nobody. */
-export const changedBy = (name: string | null, importedAuthor: string | null): string | null => name ?? (importedAuthor ? `${importedAuthor} (imported)` : null);
+const changedBy = (name: string | null, importedAuthor: string | null): string | null => name ?? (importedAuthor ? `${importedAuthor} (imported)` : null);
 
 /**
- * A version that is this person's own writing: one that names them an author, on a channel where that is writing
- * (`AUTHORED_CHANNELS`, the ones a watch follows). An import, a mirror run, a rename's link rewrite or an exported PDF
- * is not, nor is what a fresh organisation starts with (lib/templates/starters.ts).
+ * Only channels where being an author is writing (`AUTHORED_CHANNELS`): not an import, a mirror run, a
+ * rename's link rewrite, an exported PDF or a fresh organisation's starters.
  */
 export const writtenBy = (personId: string) => and(sql`${personId} = ANY(${versions.authorIds})`, inArray(versions.channel, [...AUTHORED_CHANNELS]));
 
-/** Whether this person has written anything here yet (`writtenBy`). */
 export async function hasWritten(db: DbOrTx, viewer: Viewer): Promise<boolean> {
   const [row] = await db.select({ id: versions.id }).from(versions).where(and(eq(versions.organisationId, viewer.organisationId), writtenBy(viewer.id))).limit(1);
   return !!row;
 }
 
-/**
- * The viewer's favourites they can still read and that are not in the trash, newest first. A favourite in an archived
- * space (0094) is kept, marked `archived`: the page still opens by its address, and a favourite is the person's own.
- */
 export async function favouritePages(db: DbOrTx, viewer: Viewer): Promise<ListedPage[]> {
   return db
     .select({ id: pages.id, title: pages.title, spaceName: spaces.name, at: favourites.createdAt, archived: sql<boolean>`${spaces.archivedAt} is not null` })
@@ -271,24 +270,33 @@ export interface TrashedPage {
   trashedAt: Date;
 }
 
-/**
- * A readable space's trash: each page trashed on its own (its children went with it and come back with
- * it), within the restore window. Null when the space is missing or unreadable.
- */
-export async function trashedPages(db: DbOrTx, viewer: Viewer, spaceId: string): Promise<TrashedPage[] | null> {
-  if (!(await getSpace(db, viewer, { id: spaceId }))) return null;
+/** Each page trashed on its own in these spaces (its children went with it and come back with it), within the restore window, newest first. */
+async function trashIn(db: DbOrTx, spaceIds: string[]): Promise<Array<TrashedPage & { space: { slug: string; name: string } }>> {
+  if (!spaceIds.length) return [];
   const parent = alias(pages, "parent");
   const rows = await db
-    .select({ id: pages.id, title: pages.title, trashedAt: pages.trashedAt })
+    .select({ id: pages.id, title: pages.title, trashedAt: pages.trashedAt, space: { slug: spaces.slug, name: spaces.name } })
     .from(pages)
+    .innerJoin(spaces, eq(spaces.id, pages.spaceId))
     .leftJoin(parent, eq(parent.id, pages.parentId))
     .where(
       and(
-        eq(pages.spaceId, spaceId),
+        inArray(pages.spaceId, spaceIds),
         gt(pages.trashedAt, trashCutoff()),
         or(isNull(parent.id), sql`${parent.trashedAt} IS DISTINCT FROM ${pages.trashedAt}`),
       ),
     )
     .orderBy(desc(pages.trashedAt));
   return rows.map((r) => ({ ...r, trashedAt: r.trashedAt! }));
+}
+
+/** A readable space's trash. Null when the space is missing or unreadable. */
+export async function trashedPages(db: DbOrTx, viewer: Viewer, spaceId: string): Promise<TrashedPage[] | null> {
+  if (!(await getSpace(db, viewer, { id: spaceId }))) return null;
+  return (await trashIn(db, [spaceId])).map(({ id, title, trashedAt }) => ({ id, title, trashedAt }));
+}
+
+/** The trash of every space the viewer may edit, so everything in it is theirs to restore. */
+export async function trash(db: DbOrTx, viewer: Viewer) {
+  return trashIn(db, (await listSpaces(db, viewer)).filter(canEditPages).map((s) => s.id));
 }

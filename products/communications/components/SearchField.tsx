@@ -46,11 +46,6 @@ function peopleIn(items: ConversationSummary[]): Person[] {
   return [...people.values()];
 }
 
-/**
- * The list's search box. Typing still filters the list through the server
- * search; the dropdown under it fuzzy-matches what is loaded, so a half-typed
- * name ("aidn chr") finds the person and their conversations straight away.
- */
 export function SearchField({
   workspace,
   items,

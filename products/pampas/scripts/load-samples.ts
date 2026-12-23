@@ -1,12 +1,3 @@
-/**
- * Template sample loader for scripts/import-form.ts.
- *
- * Every row goes through createDraft -> saveDraft -> submitDraft so version
- * pinning, engine validation, answer normalisation and delivery behaviour are
- * the same as a real response. The only script-only write is the final
- * submitted_at backdate, performed after submit in its own transaction so a
- * fresh instance immediately has useful time-series data.
- */
 import { readFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { eq } from "drizzle-orm";

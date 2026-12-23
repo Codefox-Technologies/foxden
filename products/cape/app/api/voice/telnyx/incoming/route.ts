@@ -15,24 +15,9 @@ import { refuseBeforePersist } from "@/lib/voice/unverified";
 export const dynamic = "force-dynamic";
 
 /**
- * The Telnyx TeXML application's voice URL — the same synchronous instruction
- * checkpoint as Twilio's `/api/voice/incoming` (OB-7, OB-8), in the same order:
- *
- *  1. **Verify** the Ed25519 signature over the raw form bytes (TX-E4 proved
- *     Telnyx signs this fetch);
- *  2. **Persist** the receipt, driver taken from this route;
- *  3. check its identity — every field exactly once, our account, our TeXML
- *     app (`ConnectionId`), `Direction=inbound`, a `v3:` call id — and
- *     **attribute** the dialled number, which must be a Telnyx number (`05` ID-5);
- *  4. **ask the leased worker** and render only its committed plan, as TeXML.
- *
- * An instance not running on Telnyx (`CAPE_VOICE_DRIVER` ≠ telnyx, or no
- * `TELNYX_ACCOUNT_SID`) keeps slice 1's answer: the receipt is kept and the
- * call refused with a 503, which sends it to the app's voice fallback URL.
- * Every refusal here is an error status for the same reason: Telnyx fetches
- * the fallback "if an error response is received from your Voice URL", so a
- * caller we cannot serve still reaches the out-of-domain apology and voicemail
- * (`lib/driver/telnyx/fallback.ts`), never silence.
+ * The Telnyx TeXML application's voice URL. Verify, persist, check identity, then render only the leased worker's committed
+ * plan, in that order. Every refusal is an error status: Telnyx then fetches the app's voice fallback URL, so a caller we
+ * cannot serve still reaches the apology and voicemail (`lib/driver/telnyx/fallback.ts`), never silence.
  */
 export async function POST(req: NextRequest) {
   const v = await verifyTelnyxWebhook(req);
@@ -48,7 +33,7 @@ export async function POST(req: NextRequest) {
     return new NextResponse("telnyx driver not enabled", { status: 503, headers: { "cache-control": "no-store" } });
   }
 
-  // OB-6 / 9L A3: the signature covers the set of values; never let ordering choose the account, call or app.
+  // The signature covers the set of values; never let ordering choose the account, call or app.
   const params = v.params;
   for (const field of ["AccountSid", "CallSid", "To", "Direction", "ConnectionId"]) {
     if (params?.getAll(field).length !== 1) {
@@ -67,7 +52,7 @@ export async function POST(req: NextRequest) {
     await quarantineDelivery(receipt.inboxId, `unattributed:${attribution.reason}`);
     return new NextResponse("unattributed_fallback_unavailable", { status: 503 });
   }
-  // `05` ID-5: a number belongs to one driver; a Twilio number's call cannot arrive here legitimately.
+  // A number belongs to one driver; a Twilio number's call cannot arrive here legitimately.
   const [number] = await db.select({ driver: numbers.driver }).from(numbers).where(eq(numbers.id, attribution.numberId));
   if (number?.driver !== "telnyx") {
     await quarantineDelivery(receipt.inboxId, "number_driver_not_telnyx");
@@ -85,8 +70,8 @@ export async function POST(req: NextRequest) {
   // The worker already committed the pre-send record. A timeout or crash here
   // leaves execution unknown; only the response-close hook marks handoff.
   if (Date.now() >= Date.parse(result.deadline)) return new NextResponse("dispatch_deadline_expired", { status: 503 });
-  // The worker rendered this same plan with the instance driver inside its
-  // decision (OB-8); a plan kind TeXML cannot spell yet never reaches here.
+  // The worker rendered this same plan with the instance driver inside its decision; a plan kind TeXML cannot spell yet
+  // never reaches here.
   const body = result.status === "voicemail" ? telnyxRenderer.voicemail(result.plan)
     : result.status === "menu" ? telnyxRenderer.menu(result.plan) : telnyxRenderer.inbound(result.plan);
   after(async () => {

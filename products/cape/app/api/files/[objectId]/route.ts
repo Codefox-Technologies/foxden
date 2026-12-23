@@ -12,13 +12,10 @@ import { rateLimit } from "@codefox/shared/http/rate-limit.ts";
 export const dynamic = "force-dynamic";
 
 /**
- * Plan 06 P1 (stage 9): a call's recording, fetched by Fennec when someone presses play there. The `FileRef` Cape sent
- * grants nothing: the request is signed with the pair secret over the timestamp, the app, this exact path and the org
- * (`@codefox/shared/contracts/files.ts`, 300 s skew), and Cape then checks what it owns — the client's link is on for
- * that org, the call was sent to Fennec with this very recording, and the audio is still kept. Fennec checks the
- * bytes against the reference's hash. Every fetch, refused or served, is in the access log as Fennec's
- * (`fennec.recording`), with the Fennec user it names (audit only, never authority) — a served one before its bytes
- * leave. Audio is never copied to Fennec.
+ * A call's recording, fetched by Fennec when someone presses play there. The `FileRef` Cape sent grants nothing: the request
+ * is signed over the timestamp, app, exact path and org, and Cape then checks that the client's link is on for that org, the
+ * call was sent with this very recording, and the audio is still kept. Every fetch, refused or served, is access-logged, a
+ * served one before its bytes leave. The Fennec user it names is for audit only, never authority.
  */
 export async function GET(req: Request, ctx: { params: Promise<{ objectId: string }> }) {
   const peer = fennecPeer();
@@ -30,8 +27,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ objectId: strin
   const verified = verifyFileRequest({ pathWithQuery: url.pathname + url.search, headers: req.headers,
     secretFor: app => app === "fennec" ? peer.secret : null, allowedApps: ["fennec"] });
   const meta = requestMeta(req);
-  // Review M11 (security): who pressed play is logged as proven only when Fennec signed the name (review F6); otherwise
-  // it is Fennec's claim, logged as one.
+  // Who pressed play is logged as proven only when Fennec signed the name; otherwise it is Fennec's claim, logged as
+  // one.
   const proven = verified.ok && verified.requestedByVerified;
   const audit = (outcome: string, requestedBy: string | null = null) => logAccess(db, { userId: null, app: "fennec", action: "fennec.recording",
     subject: `recording:${objectId.slice(0, 40)}`, meta, detail: { outcome,

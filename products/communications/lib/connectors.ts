@@ -30,7 +30,7 @@ export type Connector = (typeof CONNECTORS)[number];
 const DEFAULT: readonly Connector[] = ["slack"];
 
 /** The explicit way to say "no connectors here". A blank value cannot mean this — see `connectors()`. */
-export const NO_CONNECTORS = "none";
+const NO_CONNECTORS = "none";
 
 /**
  * The connectors this instance may configure.

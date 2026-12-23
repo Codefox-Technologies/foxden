@@ -1,20 +1,11 @@
 /**
- * A starting template per space type (build phase release 5, item 5; design §7.2, §8.1; 0062): a type may name one
- * organisation template, and every new space of the type starts from it, its pages and folders copied, keys carried
- * where free (`fillFromTemplate`, lib/templates/copy.ts). A space that exists gets what is missing through an admin's
- * action, which adds pages by key (else by title, in the place each goes) and never moves, renames or rewrites one.
- *
- * - **Which spaces start from it**: a space made on screen, over MCP (`create_space`, in the agent's session, so
- *   reverting the session takes the copies back) and by Fennec's company events. An import brings its own pages, and a
- *   mirrored space's are git's, so neither does. A space made another way starts empty and takes the admin's action.
- * - **As whom**: whoever made the space, or for a space the system made, the first person managing it. The copy is
- *   theirs, read under their rights: a template they cannot open is not copied, and the space starts empty, saying so.
- * - **A template that is gone** (in the trash, or no longer an organisation template) is treated as none.
+ * An import brings its own pages and a mirrored space's are git's, so neither starts from a template. The
+ * template is read under the rights of whoever made the space: one they cannot open is not copied.
  */
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { getDb, type Db } from "@/lib/db/client";
 import { pages, spaceMembers, spaces, users } from "@/lib/db/schema";
-import { canEditPages, listSpaces, type Viewer } from "@/lib/spaces/access";
+import { type Viewer } from "@/lib/spaces/access";
 import { spaceTypeBy } from "@/lib/spaces/types";
 import { fillFromTemplate } from "./copy";
 
@@ -27,7 +18,7 @@ export interface Started {
 }
 
 /** The type's starting template, while it is a live organisation template; null for none. */
-export async function startingTemplateOf(db: Db, organisationId: string, typeId: string | null): Promise<{ id: string; title: string } | null> {
+async function startingTemplateOf(db: Db, organisationId: string, typeId: string | null): Promise<{ id: string; title: string } | null> {
   if (!typeId) return null;
   const type = await spaceTypeBy(db, organisationId, { id: typeId });
   if (!type?.startingTemplateId) return null;
@@ -51,9 +42,8 @@ async function firstPersonManaging(db: Db, spaceId: string): Promise<Viewer | nu
 }
 
 /**
- * A new space, started from its type's template; null when the type names none (or the space is mirrored, or a
- * personal one). Run after the space's own transaction commits. `by` is whoever made it; without it, the first person
- * managing it. Never throws for the copy: a refusal or a failure is answered in `refused`, and the space is left as it was.
+ * Run after the space's own transaction commits. Never throws for the copy: a refusal or a failure is
+ * answered in `refused`.
  */
 export async function startSpace(spaceId: string, by?: { viewer: Viewer; mcpSessionId?: string | null }, d: { db?: Db } = {}): Promise<Started | null> {
   const db = d.db ?? getDb();
@@ -70,35 +60,7 @@ export async function startSpace(spaceId: string, by?: { viewer: Viewer; mcpSess
   } catch (err) {
     // The space is made: a copy that fails leaves it empty, and says so, rather than saying the space was not made.
     console.error(`[templates] space ${spaceId} did not start from ${template.id}:`, err);
-    return { template, made: 0, kept: 0, refused: `It did not start from ${template.title}: the copy failed. A manager can add its pages on the type's settings.` };
+    return { template, made: 0, kept: 0, refused: `It did not start from ${template.title}: the copy failed. Start its pages from the template, or ask an AI to.` };
   }
 }
 
-export interface TypeFill {
-  template: { id: string; title: string } | null;
-  /** The spaces of the type the admin may edit, each with what was added to it. */
-  filled: Array<{ id: string; slug: string; name: string; made: string[]; kept: number; refused?: string }>;
-  /** Spaces of the type the admin cannot edit, counted only (§7.5: a space they cannot read is never named). */
-  skipped: number;
-}
-
-/**
- * An admin's "add what is missing" for every space of a type (Settings, Space types): each space of the type they may
- * edit is filled from its starting template (`fillFromTemplate`), adding the pages it lacks and leaving every page it
- * has where it is and as it is. A space they cannot edit is left as it is, and counted.
- */
-export async function fillSpacesOfType(db: Db, viewer: Viewer, typeKey: string): Promise<TypeFill> {
-  if (viewer.role !== "admin" || viewer.kind === "agent") throw new Error("Only a manager adds a starting template's pages to existing spaces.");
-  const type = await spaceTypeBy(db, viewer.organisationId, { key: typeKey });
-  if (!type) throw new Error("There is no such space type here.");
-  const template = await startingTemplateOf(db, viewer.organisationId, type.id);
-  if (!template) return { template: null, filled: [], skipped: 0 };
-  const all = await db.select({ id: spaces.id }).from(spaces).where(and(eq(spaces.organisationId, viewer.organisationId), eq(spaces.typeId, type.id), eq(spaces.kind, "shared")));
-  const mine = (await listSpaces(db, viewer)).filter((s) => s.type?.id === type.id && s.kind === "shared" && canEditPages(s));
-  const filled: TypeFill["filled"] = [];
-  for (const s of mine) {
-    const done = await fillFromTemplate(viewer, { templateId: template.id, spaceId: s.id }, { db });
-    filled.push({ id: s.id, slug: s.slug, name: s.name, ...(done.ok ? { made: done.made.map((m) => m.title), kept: done.kept } : { made: [], kept: 0, refused: done.message }) });
-  }
-  return { template, filled, skipped: all.length - mine.length };
-}

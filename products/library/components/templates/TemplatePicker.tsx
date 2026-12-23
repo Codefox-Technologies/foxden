@@ -7,16 +7,13 @@ import type { Offered, TemplateListing } from "@/lib/templates/list";
 import { templatesForAction } from "./actions";
 
 /**
- * "Start from" in the New page dialog (design §7.2): a blank page, or one of the templates the space
- * offers, its own and (where its managers allow) the organisation's, only those its person can read.
- * Asked for as the dialog opens; where there are none it draws nothing, so the dialog is as it was.
- * The chosen template's id posts as `template` (components/templates/actions.ts `newPageAction`).
+ * Only templates its person can read. Where there are none it draws nothing. The chosen template's id
+ * posts as `template`.
  */
 export function TemplatePicker({ spaceId, onPick }: { spaceId: string; onPick: (template: TemplateListing | null) => void }) {
   const [offered, setOffered] = useState<Offered | null>(null);
   useEffect(() => {
     let current = true;
-    // Asked because New page was opened: a failure is said (the dialog still makes a blank page).
     void templatesForAction(spaceId).then(
       (answer) => {
         if (!current) return;

@@ -46,15 +46,16 @@ Pick one way.
 - **From your computer.** Run `foxden connect root@203.0.113.7`, with your server's user and address. The first time,
   `foxden` shows the server's SSH fingerprint and asks you to trust it. The user must be root or have passwordless
   sudo, and SSH must use a key. Every server command after this runs on that server over SSH.
-- **On the server.** Sign in to the server over SSH and run the commands there as root. When you run `foxden init`,
+- **On the server.** Sign in to the server over SSH as yourself and run the commands there. You do not need to be
+  root: when a step needs root, `foxden` says which one and asks for your sudo password. When you run `foxden init`,
   it asks **This looks like a server (...). Install here?** Answer yes. If it does not ask and says no server is
-  connected, run it as `sudo FOXDEN_LOCAL=1 foxden init`.
+  connected, run it as `FOXDEN_LOCAL=1 foxden init`.
 
 ## Install
 
 1. Run `foxden init`.
 2. At **Which products go on this box?**, select each app you want with the space bar. Each row says whether it
-   fits on this server by itself, and the bars under the list add up the apps you picked. Admin is added for you
+   fits on this server by itself, and the bars under the list show what the apps you picked need together. Admin is added for you
    when you pick two or more, or one app other than Arctic when the server has room for both. When it does not, the
    line under the bars says the app goes on alone.
 3. Press Enter.
@@ -123,9 +124,10 @@ When the install finishes, `foxden` prints what you need next. Keep a copy of it
    and give them access.
 
 An app installed without Admin, and without a Google or Microsoft client, gets its own setup link instead, which
-creates that app's first account: Arctic, Corsac, Pampas, Cape and Vulpes print it, and for Fennec the screen says
-where to find it. See the app's page under
+creates that app's first account: Arctic, Corsac, Pampas, Cape, Vulpes and Swift print it, and for Fennec the screen
+says where to find it. See the app's page under
 [Self-host](/self-host/).
+Sechura has no setup link: [Running Sechura](/self-host/running-sechura) says how its first account is made.
 
 ## Add an app later
 
@@ -151,8 +153,11 @@ foxden init --non-interactive --products fennec,corsac --domain example.com --ad
 ```
 
 Without `--products`, a no-questions install installs Arctic alone. Run on the server itself, a no-questions install needs `FOXDEN_LOCAL=1`, because it never asks **Install here?**:
-`sudo FOXDEN_LOCAL=1 foxden init --non-interactive ...`. Once the apps are installed, later commands on that server
-find it without it.
+`FOXDEN_LOCAL=1 foxden init --non-interactive ...`. With nobody there to type a sudo password, the user it runs as
+needs passwordless sudo (or is root). Once the apps are installed, later commands on that server find it without it.
+
+To have a coding agent do it, see [Install with a coding agent](/self-host/with-an-agent): `foxden env` tells it what
+each answer is, where it comes from and which ones it can leave blank, and writes the answers file.
 
 Each question has a flag and a `FOXDEN_*` variable; a secret's flag names a file (`--resend-api-key-file`), never the
 value. A missing answer is reported with the flag and variable for each. `foxden list <app>` prints the full line

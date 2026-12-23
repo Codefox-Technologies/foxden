@@ -10,15 +10,8 @@ import type { AppRef, RelayNotice, RelayNoticeCode } from "./plan";
 import { planSlackReply, slackTsDate, SLACK_REPLY_LATE_AFTER_MS, type ThreadReplyMode } from "./reply";
 import type { ThreadEvent } from "./inbound";
 
-// A message typed in a Slack thread, on its way to a visitor (spec §5.4's process table).
-//
-// Everything here runs in the worker, one inbound row per transaction, after the route has already decided the
-// message is worth keeping. The order of the checks is the spec's and is load-bearing: each one's refusal names the
-// real reason, and a person reading "ask an administrator for an account" when the actual problem is that somebody
-// else holds the conversation would go and do the wrong thing.
-//
-// It fails closed throughout. A reply only reaches a visitor when every check passed; anything else is kept as a
-// note, or refused, and in both cases the author is told in the thread.
+// The order of the checks matters: each refusal names the real reason, so the author does not go and fix the wrong
+// thing. It fails closed: a reply reaches a visitor only when every check passed.
 
 /** What the inbound row's body carries for a thread event, as acceptance wrote it. */
 export type ThreadInbound = ThreadEvent & { conversationId: string; inboxId: string };
@@ -34,12 +27,6 @@ export type RelayResult = {
 type ConnectionRow = { id: string; team_id: string; bot_token_box: string | null };
 type SettingsRow = { thread_replies: ThreadReplyMode; channel_id: string | null };
 
-/**
- * One thread event.
- *
- * `db` is the worker's pool, not a transaction: `sendStaffMessage` opens its own, and the conversation lock it takes
- * is the one that matters. The inbound row's state is written by the caller.
- */
 export async function relayThreadEvent(
   db: Database,
   backend: SlackBackend,
@@ -51,10 +38,9 @@ export async function relayThreadEvent(
     select id, team_id, bot_token_box from slack_connections where id = ${row.connection_id} and state = 'active'`);
   const connection = connections[0] as ConnectionRow | undefined;
   const token = connection?.bot_token_box ? openSlackSecret(connection.bot_token_box) : null;
-  // No usable token (revoked, or a box this server cannot open after a restore): nothing can be resolved and no
-  // notice could be posted either. `failed` rather than `ignored`, so the row leaves `pending` — a row that can
-  // never be processed must not be re-read every turn at the head of the queue — and `releaseSlackInbound` puts it
-  // back when working credentials are pasted. Somebody typed this to a customer; it is not thrown away.
+  // No usable token, so nothing can be resolved and no notice posted. `failed` rather than `ignored`: the row must
+  // leave `pending`, or it is re-read every turn at the head of the queue, and `releaseSlackInbound` puts it back
+  // when working credentials are pasted.
   if (!connection || !token) return { state: "failed", outcome: "no_connection" };
 
   const settingsRows = await db.execute(sql`
@@ -142,20 +128,31 @@ export async function relayThreadEvent(
       if (code === "conversation_changed" && attempt === 0) continue;
       if (code === "conversation_owned") return notice("owned");
       if (code === "idempotency_conflict") return { state: "ignored", outcome: "already_relayed" };
-      // An unknown failure leaves the row to be retried rather than silently dropping somebody's reply.
+      // Refused before anything was written, for a reason another try would not change (a closed WhatsApp window, email
+      // that is not set up).
+      if (error instanceof AppError && code !== "conversation_changed") return notice("cannot_send");
+      // Anything else, a conversation that keeps changing included, leaves the row to be tried again (lib/slack/inbound.ts).
       throw error;
     }
   }
-  return { state: "ignored", outcome: "contended" };
+  throw new Error("unreachable");
+}
+
+/** What the author is told once a reply of theirs has failed for good. */
+export async function relayFailedNotice(db: Database, row: { connection_id: string; body: ThreadInbound }): Promise<NonNullable<RelayResult["notice"]>> {
+  const event = row.body;
+  const [settings] = await db.execute(sql`select channel_id from slack_inbox_settings where inbox_id = ${event.inboxId}`);
+  return {
+    code: "failed", slackUserId: event.slackUserId, ts: event.ts, conversationId: event.conversationId, inboxId: event.inboxId,
+    channelKey: (settings?.channel_id as string | null | undefined) ?? event.channel, connectionId: row.connection_id,
+  };
 }
 
 /**
- * A stable id for one Slack message, so a redelivery cannot send twice.
- *
- * Name-based (RFC 4122 §4.3 in spirit, built from a digest) rather than random, because the whole point is that two
- * independent workers processing the same event compute the same value.
+ * Derived from the message rather than random, so two workers processing the same event compute the same id and a
+ * redelivery cannot send twice.
  */
-export function relayRequestId(teamId: string, channel: string, ts: string): string {
+function relayRequestId(teamId: string, channel: string, ts: string): string {
   return uuidFrom(`slack:${teamId}:${channel}:${ts}`);
 }
 

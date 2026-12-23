@@ -1,21 +1,10 @@
 /**
- * The file store (design §5.1, §15.1, §15.3): every file's bytes once, under the SHA-256 of the bytes.
- * A directory on a volume by default; any S3-compatible bucket when the operator sets the four S3 keys
- * (`s3Config`). Nothing here knows about rows: `lib/files/blobs.ts` is how bytes and rows meet.
- *
- * Bytes before references (§15.3 rule 1). A write is two steps, so a row can never name bytes that are
- * not whole:
- *
- * 1. `stage` streams the bytes into a private file under `<dir>/staging/`, hashing and counting them as
- *    they arrive and refusing past `maxBytes`, then flushes it to disk and verifies it: the file read
- *    back hashes to the same digest, and to `expectHash` when the caller knows it.
- * 2. `Staged.place` puts the verified bytes under their hash: a rename on the volume (atomic, on the same
- *    filesystem, and harmless when the same bytes are already there), or one PUT to the bucket signed
- *    over the bytes' SHA-256, so the bucket itself refuses anything else and the object appears whole
- *    or not at all.
- *
- * Reads stream, and take a byte range (video seeking, PDF.js). Layout, the same in both stores, so a
- * copy of one is a copy of the other: `blobs/<first two hex>/<hash>`.
+ * Every file's bytes once, under their SHA-256, in a directory or an S3-compatible bucket. A write is two
+ * steps, so a row can never name bytes that are not whole:
+ * 1. `stage` streams them into a private file, refusing past `maxBytes`, and verifies the file read back.
+ * 2. `Staged.place` puts them under their hash: an atomic rename on the same filesystem, or one PUT signed
+ * over the SHA-256, so the bucket refuses anything else.
+ * Both stores have one layout, `blobs/<first two hex>/<hash>`, so a copy of one is a copy of the other.
  */
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
@@ -35,7 +24,7 @@ export interface ByteRange {
   end: number;
 }
 
-export interface Staged {
+interface Staged {
   hash: string;
   size: number;
   /** The verified bytes on local disk, until `discard` (for sniffing their type). */
@@ -54,7 +43,6 @@ export interface BlobStore {
   read(hash: string, range?: ByteRange): Promise<Readable>;
   /** Deletes the bytes; nothing there is not an error. Only the sweeper calls it. */
   delete(hash: string): Promise<void>;
-  /** Every hash the store holds. */
   list(): AsyncIterable<string>;
   /** Removes staged files a crash left behind, older than `olderThanMs`; returns how many. */
   cleanStaging(olderThanMs: number): Promise<number>;
@@ -139,7 +127,6 @@ async function fsyncDir(dir: string): Promise<void> {
   }
 }
 
-/** The store on a volume: `root/blobs/ab/<hash>`, staged in `root/staging`, on one filesystem so a rename is atomic. */
 export function volumeStore(root: string): BlobStore {
   const fileOf = (hash: string) => path.join(root, keyOf(hash));
   return {
@@ -153,7 +140,7 @@ export function volumeStore(root: string): BlobStore {
           await mkdir(path.dirname(target), { recursive: true });
           // Over the top of the same bytes when they are there already: the name is the content.
           await rename(staged.path, target).catch(async (e: NodeJS.ErrnoException) => {
-            if (e.code === "ENOENT" && (await fileSize(target)) === staged.size) return; // placed already
+            if (e.code === "ENOENT" && (await fileSize(target)) === staged.size) return;
             throw e;
           });
           await fsyncDir(path.dirname(target));
@@ -190,10 +177,6 @@ async function fileSize(file: string): Promise<number | null> {
   return st ? st.size : null;
 }
 
-// ---------------------------------------------------------------------------------------------
-// S3: path-style requests signed with AWS Signature Version 4, over node:http(s) so a PUT carries its
-// exact Content-Length (S3 refuses a chunked body without aws-chunked signing).
-
 export interface S3Settings {
   endpoint: string;
   bucket: string;
@@ -216,7 +199,6 @@ interface S3Request {
   body?: Readable;
 }
 
-/** Signs and sends one request; resolves with the response once its head arrives. */
 export function s3Send(s: S3Settings, req: S3Request, now = new Date()): Promise<http.IncomingMessage> {
   const base = new URL(s.endpoint);
   const prefix = base.pathname.replace(/\/+$/, "");
@@ -318,7 +300,6 @@ export function s3Store(s: S3Settings, spoolDir: string): BlobStore {
 
 let cached: BlobStore | undefined;
 
-/** This install's store, from the environment: the bucket when the S3 keys are set, else the volume. */
 export function blobStore(): BlobStore {
   if (cached) return cached;
   const dir = path.resolve(env().LIBRARY_FILES_DIR);

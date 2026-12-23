@@ -4,10 +4,8 @@ import { users } from "./auth";
 import { companies, contacts } from "./crm";
 
 /**
- * Per-user Google OAuth connection. `tokenCache` is an AES-256-GCM
- * encrypted JSON blob ({refreshToken, accessToken, expiresAt}) — the
- * key is derived from APP_SECRET (see common/crypto.ts), so a DB dump
- * alone never yields usable tokens.
+ * `tokenCache` is an AES-256-GCM encrypted JSON blob ({refreshToken, accessToken, expiresAt}), its key
+ * derived from APP_SECRET (common/crypto.ts), so a DB dump alone never yields usable tokens.
  */
 export const googleConnections = pgTable("google_connections", {
   userId: text("user_id")
@@ -16,14 +14,12 @@ export const googleConnections = pgTable("google_connections", {
   accountEmail: text("account_email"),
   tokenCache: text("token_cache").notNull(),
   scopes: text("scopes").notNull().default(""),
-  // Auto-sync bookkeeping: last successful background sync + the last error
-  // (null = healthy). Written only by the worker's google.auto_sync job.
+  // Last successful background sync and the last error (null = healthy). Written only by the worker's
+  // google.auto_sync job.
   autoSyncAt: timestamp("auto_sync_at", { withTimezone: true }),
   autoSyncNote: text("auto_sync_note"),
-  // First-run backfill resume point: the index of the next contact chunk to
-  // run (null = not backfilling), and when that backfill began. Without them a
-  // book too large for one tick restarted at chunk 0 every tick and never
-  // reached the tail.
+  // First-run backfill resume point: the index of the next contact chunk (null = not backfilling), and when
+  // it began. Without it a book too large for one tick restarts at chunk 0 every tick.
   backfillCursor: integer("backfill_cursor"),
   backfillStartedAt: timestamp("backfill_started_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -31,13 +27,10 @@ export const googleConnections = pgTable("google_connections", {
 });
 
 /**
- * Per-user Microsoft 365 (Outlook mail + calendar) connection, the twin of
- * `google_connections` column for column, so the one sync brain
- * (`integrations/google/auto-sync.ts`) keeps the same bookkeeping for both.
- * Its own table rather than a provider column on the Google one: a person may
- * connect both, and every Google read keys on `user_id` alone, so a second row
- * per user there would have meant touching each of them. `tokenCache` is
- * encrypted under its own key purpose (`microsoft-token`).
+ * The twin of `google_connections` column for column, so the one sync brain
+ * (`integrations/google/auto-sync.ts`) serves both. Its own table: a person may connect both, and every
+ * Google read keys on `user_id` alone. `tokenCache` is encrypted under its own key purpose
+ * (`microsoft-token`).
  */
 export const microsoftConnections = pgTable("microsoft_connections", {
   userId: text("user_id")
@@ -57,17 +50,11 @@ export const microsoftConnections = pgTable("microsoft_connections", {
 });
 
 /**
- * Ledger of Gmail / Outlook messages and Google / Outlook calendar events
- * already synced onto a contact's timeline. Shared by both providers: a
- * message read from a Gmail mailbox and an Outlook one carries the same
- * Message-ID, so it is one row and one timeline entry. Outlook events are keyed
- * `ms:<iCalUId>` so they can never collide with a Google event id.
- *
- * The unique key is deliberately NOT per-user: external_id is the
- * RFC Message-ID header (emails) or the event id (calendar) — stable across
- * every rep's mailbox — so two connected reps on the same thread still produce
- * one timeline entry per contact. `fingerprint` (event start) detects
- * reschedules so the existing activity is moved, not duplicated.
+ * Messages and calendar events already synced onto a contact's timeline, from both providers. The unique
+ * key is deliberately NOT per-user: external_id is the RFC Message-ID (emails) or the event id, the same
+ * in every mailbox, so two reps on one thread make one entry. Outlook events are keyed `ms:<iCalUId>`, so
+ * they never collide with a Google id. `fingerprint` (event start) detects reschedules, so the activity is
+ * moved, not duplicated.
  */
 export const googleSyncedItems = pgTable(
   "google_synced_items",
@@ -84,20 +71,16 @@ export const googleSyncedItems = pgTable(
     activityId: text("activity_id"),
     fingerprint: text("fingerprint"),
     /**
-     * When the lead-stage machine was last allowed to look at this booking.
-     * Null means never — the row was claimed for its timeline stub while
-     * `calendar_lead_status` was off, so the booking still has its one turn
-     * coming. Separate from the claim because the timeline and the funnel are
-     * switched on independently (play 19).
+     * When the lead-stage machine last looked at this booking. Null: never, because `calendar_lead_status` was
+     * off when the row was claimed, so the booking still has its one turn coming.
      */
     stageSeenAt: timestamp("stage_seen_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     uniqueIndex("google_synced_items_key").on(t.itemKind, t.externalId, t.contactId),
-    // Every timeline delete nulls this column by value (deleteActivity), and the
-    // residue listing joins on it. Partial: a retracted row is already NULL and
-    // is never looked up.
+    // Every timeline delete nulls this column by value (deleteActivity), and the residue listing joins on it.
+    // Partial: a retracted row is already NULL.
     index("google_synced_items_activity_idx")
       .on(t.activityId)
       .where(sql`${t.activityId} IS NOT NULL`),
@@ -105,9 +88,8 @@ export const googleSyncedItems = pgTable(
 );
 
 /**
- * Team-wide engagement snapshot, one row per company, written by the
- * `engagement.recompute` worker job. Aggregates only — never message
- * subjects or bodies.
+ * One row per company, written by the `engagement.recompute` job. Aggregates only, never message subjects
+ * or bodies.
  */
 export const companyEngagement = pgTable("company_engagement", {
   companyId: text("company_id")

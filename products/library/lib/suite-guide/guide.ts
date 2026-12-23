@@ -1,26 +1,7 @@
 /**
- * The Suite guide (design §5.7, build phase §10.4): every install gets a mirrored space of each installed product's
- * guide and MCP doc, updated with each release, so its people and agents can look up how every product they run works,
- * and link to it.
- *
- * It is an ordinary mirror (lib/mirror/), following a repository the extractor keeps on its own volume:
- *
- * 1. **The docs ship in the image.** `suite-guide/<app id>/` holds two committed links into the docs portal
- *    (`docs/portal`), which the image build copies in whole (`rsync -aL`): `pages`, the app's folder of pages (Admin's
- *    is Run your company), and `agent-tools.md`, the app's generated agent-tool reference. `guidePage` turns a portal
- *    page into a Library page: no front matter, no VitePress containers, and links that keep their words.
- * 2. **The repository is this install's** (`guideRepository`): at the extractor's boot, `refreshGuideRepository` writes
- *    the docs of the products this install has (`guideProducts`: Vulpes itself, every product `CODEFOX_SUITE` names
- *    and every one whose origin is set; an apex alone names every product, so it counts for none) into one folder per
- *    product, and commits only when something changed. A release that changes a doc is one commit, so one version of
- *    each page it changed; a product paired later arrives as its own commit.
- * 3. **Each organisation gets one space, once** (`ensureGuideSpaces`, before each mirror poll): a mirrored space named
- *    "Suite guide", readable by everyone in it, made by its first active admin and following the repository. Its pages
- *    are read only (it is a mirror); an admin may change who reads it, or put it in the trash, and it is never made again
- *    (the audit's `suite-guide.made` says it was made).
- *
- * An operator's switch, `LIBRARY_SUITE_GUIDE` (`on`, in `.env.prod.example`): a fresh install has it, and an older
- * `.env` does not, so an upgrade switches nothing on.
+ * A mirrored space of each installed product's guide, following a repository written at the extractor's
+ * boot from docs/portal. Each organisation gets one, once: it is never made again, even after an admin
+ * trashes it. `LIBRARY_SUITE_GUIDE` is absent from an older `.env`, so an upgrade switches nothing on.
  */
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -59,14 +40,12 @@ export async function guideFiles(source: string, id: AppId): Promise<string[]> {
   return existsSync(root) ? walk(root, "") : [];
 }
 
-export const GUIDE_SPACE_NAME = "Suite guide";
-export const GUIDE_MADE = "suite-guide.made";
+const GUIDE_SPACE_NAME = "Suite guide";
+const GUIDE_MADE = "suite-guide.made";
 /** Who the guide's commits are by: the install itself, never a person. */
 const GUIDE_AUTHOR = { name: "Vulpes Library", email: "suite-guide@library.invalid" };
 
-/** The docs the image carries (`suite-guide/` beside the app). */
 export const guideSource = () => path.resolve(process.cwd(), "suite-guide");
-/** The repository the guide's spaces follow, on the extractor's mirror volume. */
 export const guideRepository = () => path.join(mirrorDir(), "suite-guide");
 
 /** Whether the operator has the guide on (`LIBRARY_SUITE_GUIDE=on`); unset is off, so an upgrade switches nothing on. */
@@ -75,10 +54,7 @@ export const guideOn = (env: Record<string, string | undefined> = process.env) =
 /** Whether `source` holds a page for any of `products`. With none the guide does nothing: no repository and no space. */
 export const guideHasPages = (source: string, products: readonly AppId[]) => products.some((id) => existsSync(path.join(source, id, "pages")));
 
-/**
- * The products this install has: Vulpes, every one `CODEFOX_SUITE` names (foxden init writes it), and every one whose own
- * origin is set. `CODEFOX_APEX` alone is not enough: it names a host for every product, installed or not.
- */
+/** `CODEFOX_APEX` alone is not enough: it names a host for every product, installed or not. */
 export function guideProducts(env: Record<string, string | undefined> = process.env): AppId[] {
   const members = new Set((env.CODEFOX_SUITE ?? "").split(",").map((s) => s.trim()).filter(Boolean));
   return GUIDE_APPS.filter((id) => {
@@ -88,19 +64,11 @@ export function guideProducts(env: Record<string, string | undefined> = process.
   });
 }
 
-/** A product's folder in the guide: its name, as the suite shows it. */
 export const guideFolder = (id: AppId) => SUITE_APPS.find((a) => a.id === id)?.name ?? id;
 
-/** A fenced code block: code, kept exactly as written. */
 const FENCED_CODE = /^[ \t]*(`{3,}|~{3,}).*\n[\s\S]*?^[ \t]*\1[ \t]*$/gm;
 
-/**
- * A portal page's prose without what Library cannot show: an image standing alone on its line (Markdown's, an `<img>`
- * tag, or either in a `<p>`, a `<picture>` included), whose file is the portal's and not in the guide, and an HTML
- * comment. Each goes with its line when it stands alone. A VitePress container (`::: warning Title` ... `:::`) keeps
- * its words, its title in bold. Markup some pages carry goes too, keeping its words: an image in a `#` heading, a
- * heading's `<a id>` anchor, and a `<span v-pre>`.
- */
+/** The image files are the portal's and not in the guide. */
 const STANDALONE_IMAGE = /^[ \t]*(?:<p>)?(?:!\[[^\]]*\]\([^)]*\)|<img\b[^>]*>|<picture>(?:(?!<\/picture>)[\s\S])*<\/picture>)(?:<\/p>)?[ \t]*(?:\n|$)/gim;
 const withoutUnshown = (prose: string) =>
   prose
@@ -114,11 +82,7 @@ const withoutUnshown = (prose: string) =>
     .replace(/^[ \t]*:::.*(?:\n|$)/gm, "")
     .replace(/(?<!!)\[([^\]]+)\]\((?![a-z][a-z0-9+.-]*:|#)[^)\s]*\)/gi, "$1");
 
-/**
- * A portal page as a Library page. Its front matter (the portal's menu and audience) goes. Its links lead to the portal's
- * addresses, which the guide does not have, so a link keeps its words without its address; one with a scheme or an
- * anchor is kept. Links, images, comments and containers are handled by `withoutUnshown`, never inside a code block.
- */
+/** A link to a portal address keeps its words without the address, which the guide does not have. */
 export function guidePage(page: string): string {
   const markdown = page.replace(/^---\n[\s\S]*?\n---\n+/, "");
   let shown = "";
@@ -135,10 +99,7 @@ async function inRepo(repo: string, args: string[], env: Record<string, string> 
   return stdout;
 }
 
-/**
- * Writes the guide's files for `products` into the repository at `repo` (made on first use) and commits them when they
- * changed. Answers the new commit, or null when the repository already held exactly these files.
- */
+/** Null when the repository already held exactly these files. */
 export async function refreshGuideRepository(opts: { source: string; repo: string; products: readonly AppId[]; release?: string }): Promise<string | null> {
   if (!existsSync(path.join(opts.repo, ".git"))) {
     await mkdir(opts.repo, { recursive: true });
@@ -162,11 +123,8 @@ export async function refreshGuideRepository(opts: { source: string; repo: strin
   return (await inRepo(opts.repo, ["rev-parse", "HEAD"])).trim();
 }
 
-/**
- * Makes the Suite guide in every organisation that has an active admin and has never had one: a mirrored space everyone
- * there reads, made by that admin and following `repository`. Answers the spaces made.
- */
-export async function ensureGuideSpaces(db: Db, opts: { repository?: string; organisationIds?: string[] } = {}): Promise<string[]> {
+/** Only an organisation that has never had one gets it. */
+async function ensureGuideSpaces(db: Db, opts: { repository?: string; organisationIds?: string[] } = {}): Promise<string[]> {
   const repository = opts.repository ?? guideRepository();
   const never = notExists(db.select({ one: sql`1` }).from(audit).where(and(eq(audit.organisationId, organisations.id), eq(audit.action, GUIDE_MADE))));
   const wanting = await db

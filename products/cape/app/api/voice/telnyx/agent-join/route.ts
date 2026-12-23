@@ -14,27 +14,11 @@ import { refuseBeforePersist } from "@/lib/voice/unverified";
 export const dynamic = "force-dynamic";
 
 /**
- * The agent's browser leg on Telnyx (slice 3, G1 option A): the "Cape agents"
- * credential connection's `webhook_event_url`. The connection parks every
- * outbound call its telephony credentials place and fetches TeXML for it here
- * (`outbound.call_parking_enabled` with `webhook_api_version: "texml"`). The
- * console's only such call is `newCall` with its join token in the
- * `X-Cape-Join` SIP header, which reaches this fetch as a `SipHeader_…` field —
- * confirmed by the first real call: its hash matched the token minted 2 s earlier.
- *
- * The same order as Twilio's `/api/voice/twilio/agent-join` — verify, persist
- * the ruling 27/28 derivative (the token's hash only once it matches a minted
- * row), check identity, ask the leased worker, render only its committed plan
- * — with Telnyx's identity: our account, **this credential connection**
- * (`ConnectionId` — an account-wide signature proves only the account),
- * `Direction=inbound`, a `v3:` call id, and exactly one minted join token.
- * There is no device identity: the second real call (inbox 479) showed
- * `From`/`FromSipUri` follow the page's `callerNumber`, so the token — minted
- * only to the authenticated console session — is the sole credential, and it
- * names the session and offer the leg joins.
- *
- * Every refusal is an error status: it fails the agent's browser call, and the
- * caller, already in the conference, keeps waiting. No fallback URL is needed.
+ * The agent's browser leg on Telnyx: the credential connection parks every call its telephony credentials place and fetches
+ * TeXML here. The join token, in the `X-Cape-Join` SIP header, arrives as a `SipHeader_…` field and is the sole credential:
+ * `From`/`FromSipUri` follow the page's `callerNumber`. An account-wide signature proves only the account, so `ConnectionId`
+ * must be this connection. The token's hash is kept only once it matches a minted row. A refusal is an error status: it fails
+ * the agent's browser call, and the caller, already in the conference, keeps waiting.
  */
 export async function POST(req: NextRequest) {
   const v = await verifyTelnyxWebhook(req);
@@ -45,7 +29,6 @@ export async function POST(req: NextRequest) {
   const minted = safe.candidateTokenHash ? await db.select({ tokenHash: joinTokens.tokenHash }).from(joinTokens)
     .where(eq(joinTokens.tokenHash, safe.candidateTokenHash)) : [];
   safe.redaction.tokenHashes = minted.map(row => row.tokenHash);
-  // Nothing of ours is in the query; the URL is kept without one, as on Twilio (`B6` B2).
   const question = v.url.indexOf("?");
   const url = question < 0 ? v.url : v.url.slice(0, question);
   if (question >= 0) {
@@ -61,9 +44,7 @@ export async function POST(req: NextRequest) {
     return new NextResponse("telnyx driver not enabled", { status: 503, headers: { "cache-control": "no-store" } });
   }
   const k = safe.kept;
-  // Review E0 B2, corrected by the first real call (inbox 470): Telnyx reports the parked leg a
-  // credential places as `Direction=inbound` (the call arrives at the connection). From/FromSipUri are the page's
-  // choice (inbox 479) and gate nothing. Review E1 B1: an outside call into the connection can carry a live token
+  // Telnyx reports the parked leg as `Direction=inbound`. An outside call into the connection can carry a live token
   // too, so the leg must be addressed to cape-agent-join (`ToSipUri`, kept only when it occurs exactly once).
   if (!v.params || k.AccountSid !== v.scope || k.ConnectionId !== v.credentials!.connectionId || !telnyxIds.call(k.CallSid ?? null) || k.Direction !== "inbound" ||
       !isJoinDestination(k.ToSipUri) || minted.length !== 1) {
@@ -75,7 +56,6 @@ export async function POST(req: NextRequest) {
   catch { return new NextResponse("engine_unavailable", { status: 503 }); }
   if (result.status === "refused") return new NextResponse(result.reason, { status: 409 });
   if (Date.now() >= Date.parse(result.deadline)) return new NextResponse("dispatch_deadline_expired", { status: 503 });
-  // Stage 5e: a lead's monitor token is answered with the supervisor's muted join (listen).
   const body = result.document === "supervisor" ? telnyxRenderer.supervisor(result.plan) : telnyxRenderer.agent(result.plan);
   after(async () => {
     try { await reportInboundDelivery(result.submissionId); }

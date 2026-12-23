@@ -1,7 +1,6 @@
 /**
  * Library → Arctic (Library's brain, H3 "calls arrive"): the other direction of the
- * pair that carries Arctic's calls to Library (`meeting.enhanced` and `meeting.deleted` on Library's
- * `/api/suite/arctic`). One contract with two owners, imported at both ends.
+ * pair that carries Arctic's calls to Library (`meeting.enhanced` and `meeting.deleted`; `meeting.file`). One contract with two owners, imported at both ends.
  *
  * - **Which calls Library asks for** (`library.calls`) is Library's admin's choice, and only theirs: `shared`, the
  *   calls shared with the whole organisation (what Arctic sent before this message existed, and what it sends while
@@ -15,17 +14,15 @@
  *   calls it would send (`people`, H3b: each distinct set of outside addresses once, with how many calls have it), so
  *   Library can ask Fennec how many have a company with no space before a person loads them. Only the addresses a
  *   load would send Library anyway, and only to the Library it is paired with; an older Arctic leaves it out.
- * - **One door on Arctic's origin,** {@link ARCTIC_LIBRARY_PATH}, signed over `${timestamp}.${body}` with the pair's
- *   one secret (`LIBRARY_ARCTIC_SECRET`, the same on both boxes) inside the suite's 300 s window. A replayed load
+ * - **Where a call was filed** ({@link libraryCallReceiptSchema}): Library's answer to a `meeting.enhanced` names the
+ *   pages the call's notes are on now, so Arctic's meeting can link them ("Open in Vulpes"). Ids only; Arctic builds
+ *   the addresses from its own Library origin, and Library decides who may open them when a person clicks.
+ * - **Signed** with the pair's one secret (`LIBRARY_ARCTIC_SECRET`), through the suite door (`../suite/door.ts`). A replayed load
  *   page only queues calls Library already dedupes; a replayed choice is older than the one Arctic holds.
  */
 
 import { z } from "zod/v4";
-import { DEFAULT_MAX_SKEW_SECONDS, TIMESTAMP_HEADER } from "./feed-client.ts";
-import { SIGNATURE_HEADER, signBody, signedBodyPayload, verifySignature } from "./hmac.ts";
-
-/** On Arctic's origin: every message Library sends it. */
-export const ARCTIC_LIBRARY_PATH = "/api/webhooks/library";
+import { codeShapedId } from "./events.ts";
 
 /** Which calls Library asks Arctic for. Absent (never told) is `shared`. */
 export const LIBRARY_CALL_CHOICES = ["shared", "matched"] as const;
@@ -94,18 +91,28 @@ export const arcticLoadAnswerSchema = z.object({
 });
 export type ArcticLoadAnswer = z.infer<typeof arcticLoadAnswerSchema>;
 
-/** The headers a Library → Arctic POST carries. */
-export function signLibraryToArctic(body: string, secret: string, now: () => Date = () => new Date()): Record<string, string> {
-  const timestamp = Math.floor(now().getTime() / 1000).toString();
-  return { "content-type": "application/json", [TIMESTAMP_HEADER]: timestamp, [SIGNATURE_HEADER]: signBody(signedBodyPayload(timestamp, body), secret) };
+/** On Library's origin: a page. */
+export function libraryPagePath(pageId: string): string {
+  return `/p/${encodeURIComponent(pageId)}`;
 }
 
-/** Over the RAW body, before it is parsed. Never throws: a bad format and a bad key read the same. */
-export function verifyLibraryToArctic(input: { rawBody: string; headers: { get(name: string): string | null }; secret: string; now?: () => Date }): boolean {
-  const { rawBody, headers, secret, now = () => new Date() } = input;
-  const timestamp = headers.get(TIMESTAMP_HEADER);
-  if (!timestamp || !/^\d+$/.test(timestamp)) return false;
-  const skew = Math.abs(Math.floor(now().getTime() / 1000) - Number(timestamp));
-  if (!Number.isFinite(skew) || skew > DEFAULT_MAX_SKEW_SECONDS) return false;
-  return verifySignature(signedBodyPayload(timestamp, rawBody), secret, headers.get(SIGNATURE_HEADER));
-}
+/** The most pages one receipt names: a call is filed once in each of its companies' spaces. */
+export const LIBRARY_FILED_MAX = 5;
+
+/** One page a call's notes are on, and the Fennec company whose client space holds it (null: no company's). */
+export const libraryFiledPageSchema = z.object({ pageId: codeShapedId(120), companyId: codeShapedId(120).nullable() });
+export type LibraryFiledPage = z.infer<typeof libraryFiledPageSchema>;
+
+/**
+ * Library's answer to a `meeting.enhanced` on it: what became of the push (`taken`,
+ * `duplicate`, `stale`, `ignored`, `forgotten`), and `filed`, the pages the call's notes are on at that moment, a
+ * company's space first. Filing is a job that runs after the answer, so the first answer for a call is `taken`
+ * with nothing filed yet; the same push again (answered `duplicate`) names the page once it exists, which is how
+ * Arctic learns it. Present and empty: nothing is filed now. Absent: a Library from before the field, which says
+ * nothing either way. A `filed` it cannot read reads as absent, never as a failed push.
+ */
+export const libraryCallReceiptSchema = z.object({
+  outcome: z.string().max(40),
+  filed: z.array(libraryFiledPageSchema).max(LIBRARY_FILED_MAX).optional().catch(undefined),
+});
+

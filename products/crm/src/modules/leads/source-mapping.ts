@@ -5,24 +5,14 @@ import { writeAudit } from "@/modules/activities/service";
 import { optionSlug } from "@/modules/settings/registry";
 
 /**
- * Moving the lead sources already on records onto the workspace's fixed list
- * (Bastian's PRD, section 6), for `scripts/map-lead-sources.ts`.
- *
- * Until the list was enforced the column held whatever each path was given
- * ("Sales Navigator", "LUSHA", "Lusha; mobile DNC-flagged"), so one source read
- * as several in every report grouping by it. A stored value becomes an option
- * in one of two ways, the first that applies:
- *   - the mapping names it ("sales_navigator": "LinkedIn"), matched by the slug
- *     Settings stores an option as, so the key also finds "Sales Navigator";
- *   - its own spelling slugs to an option ("LUSHA" → lusha).
- * Anything else is listed and left as it is, for a person to add to the
- * mapping. A value with nothing to slug ("", "-") is cleared: every report
- * already reads it as not set. Leads and contacts both carry the column.
+ * A stored value becomes an option when the mapping names it (matched by slug, so the key also finds
+ * "Sales Navigator"), else when its own spelling slugs to an option ("LUSHA"). Anything else is listed and
+ * left. A value with nothing to slug ("", "-") is cleared: reports already read it as not set.
  */
 export interface LeadSourceMove {
-  /** The text exactly as stored. */
+  /** Exactly as stored. */
   from: string;
-  /** What it becomes, null to clear it; undefined when nothing maps it and it stays. */
+  /** null to clear it; undefined when nothing maps it and it stays. */
   to: string | null | undefined;
   how: "unchanged" | "list" | "mapping" | "blank" | "unmapped";
   leads: number;
@@ -31,11 +21,11 @@ export interface LeadSourceMove {
 
 interface LeadSourcePlan {
   moves: LeadSourceMove[];
-  /** Mapping keys that matched no value in use: usually a typo in the file. */
+  /** Matched no value in use: usually a typo in the file. */
   unusedKeys: string[];
 }
 
-/** Every value in use and what it would become. Reads only. */
+/** Reads only. */
 export async function planLeadSourceMapping(
   db: DbOrTx,
   opts: { mapping: Readonly<Record<string, string>>; list: readonly string[] },
@@ -94,10 +84,8 @@ export async function planLeadSourceMapping(
 }
 
 /**
- * Write a plan: every record carrying a moved value, one audit row each
- * (`lead.lead_source_mapped` / `contact.lead_source_mapped`, before and after).
- * `updated_at` is left alone: tidying a label is not somebody editing the lead.
- * Run inside the transaction that made the plan; a second run finds nothing to do.
+ * One audit row each. `updated_at` is left alone: tidying a label is not somebody editing the lead. Run
+ * inside the transaction that made the plan; a second run finds nothing to do.
  */
 export async function applyLeadSourceMapping(
   tx: DbOrTx,

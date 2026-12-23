@@ -13,36 +13,29 @@ import { STAGE_KEY } from "@/modules/leads/stage-roles";
 import { stageSql } from "@/modules/leads/stage-sql";
 
 /**
- * How the Overview counts a period (Bastian and Anselm's review).
- * Cumulative: a lead or opportunity counts at every stage it reached in the
- * dates, so Booked does not drop when the meeting sits. Distinct: once, at the
- * last stage it reached in the dates. Either way only what happened in the
- * dates counts.
+ * Cumulative: a record counts at every stage it reached in the dates. Distinct: once, at the last stage it
+ * reached there. Either way only what happened in the dates counts.
  */
 export const COUNT_MODES = ["cumulative", "distinct"] as const;
 export type CountMode = (typeof COUNT_MODES)[number];
 
-/** The Overview's word for a lead stage: the instance's label, else the catalogue's; no-show is a meeting outcome, not a status. */
+/** The instance's label, else the catalogue's; no-show is a meeting outcome, not a status. */
 export function overviewStageWord(labels: LeadStageLabels, key: string, catalogue?: (slug: string) => string): string {
   return key === "no_show" ? "No-show" : stageLabel(labels, key, (slug) => slug === STAGE_KEY.attempted ? "Rung / reached out" : catalogue?.(slug) ?? "");
 }
 
 /**
- * One piece of evidence that a lead or opportunity was at a stage: 0 a record
- * of the stage itself (a move into it, a meeting), 1 a stage only implied (the
- * one a move left, a step a later one fills in), 2 the stage it is at now.
+ * `kind`: 0 a record of the stage itself, 1 a stage only implied (the one a move left, or one a later step
+ * fills in), 2 the stage it is at now.
  */
 interface StageEvent { step: string; at: Date; kind: number }
 
 /**
- * When a record reached each stage. Its own records count as they are. An
- * implied stage counts once, at the first time it was implied, and only when
- * nothing recorded it by then: a lead booked in August and sat in October did
- * not reach Discovery booked in October. Where it stands now dates a stage
- * only when nothing else does (rows from before the audit trail). A rung of
- * `ladder` implies the rungs before it.
+ * A stage's own records count as they are. An implied one counts once, at the first time it was implied,
+ * and only when nothing recorded it by then. Where the record stands now dates a stage only when nothing
+ * else does. A rung of `ladder` implies the rungs before it.
  */
-export function stageTimes(events: readonly StageEvent[], ladder: readonly string[] = []): Map<string, Date[]> {
+function stageTimes(events: readonly StageEvent[], ladder: readonly string[] = []): Map<string, Date[]> {
   const own = new Map<string, Date[]>(), implied = new Map<string, Date>(), now = new Map<string, Date>();
   const note = (step: string, at: Date, kind: number) => {
     if (kind === 0) own.set(step, [...(own.get(step) ?? []), at]);
@@ -67,11 +60,10 @@ export function stageTimes(events: readonly StageEvent[], ladder: readonly strin
 }
 
 /**
- * The stages a record counts at in [from, to), each with the last time it
- * reached it there: all of them (cumulative), or only the last one reached
- * (distinct), a tie going to the later stage in `order`.
+ * In [from, to), each with the last time it was reached there: all of them, or only the last one, a tie
+ * going to the later stage in `order`.
  */
-export function stagesIn(
+function stagesIn(
   times: ReadonlyMap<string, Date[]>,
   window: { from: Date; to: Date },
   mode: CountMode,
@@ -90,57 +82,48 @@ export function stagesIn(
 const asDate = (value: unknown) => new Date(value as string | Date);
 const person = (alias: string) => sql.raw(`NULLIF(trim(concat_ws(' ', ${alias}.first_name, ${alias}.last_name)), '')`);
 
-/** The working rungs a later one fills in: a sat discovery was booked, a booking was a contact. */
+/** A sat discovery was booked, a booking was a contact. */
 const LEAD_LADDER = [STAGE_KEY.attempted, STAGE_KEY.reached, STAGE_KEY.meeting_booked, STAGE_KEY.meeting_held] as const;
 
 export interface LeadInPeriod {
   id: string;
   name: string;
-  /** Where it stands now, as the Leads card buckets it. */
+  /** As the Leads card buckets it. */
   stage: LeadInventoryStage;
   source: string;
   sourceLabel: string | null;
   region: string;
-  /** The stages it counts at in the period, with when it last reached each there: by `mode`. */
+  /** By `mode`, with when it last reached each there. */
   steps: Map<LeadInventoryStage, Date>;
-  /** The same, counted both ways: every stage reached in the period, and only the last. */
+  /** Counted both ways: every stage reached, and only the last. */
   cumulative: Map<LeadInventoryStage, Date>;
   distinct: Map<LeadInventoryStage, Date>;
-  /** Every stage it has reached to date, whatever the period. */
+  /** Whatever the period. */
   toDate: Map<LeadInventoryStage, Date>;
   /**
-   * Converted counts opportunities (Bastian): false for a lead whose
-   * conversion is not one, because an earlier lead was converted into the
-   * same opportunity, or the opportunity is a test or was deleted.
+   * Converted counts opportunities: false when an earlier lead was converted into the same one, or the
+   * opportunity is a test or was deleted.
    */
   countsConverted: boolean;
-  /** Its company's name, if it has one. */
   company: string | null;
   /**
-   * The meetings (`meetingKey`) behind its Discovery booked and Discovery sat
-   * in the period: those booked or sat in it. A step no meeting of its own
-   * records there (a move by hand) is a meeting of its own.
+   * The meetings (`meetingKey`) behind its Discovery booked and Discovery sat in the period. A step no
+   * meeting records (a move by hand) is a meeting of its own.
    */
   meetings: Map<LeadInventoryStage, string[]>;
 }
 
-/** The meeting step a discovery meeting records, by the time that dates it. */
+/** By the time that dates it. */
 const MEETING_STEPS = [
   [STAGE_KEY.meeting_booked, "bookedAt", null],
   [STAGE_KEY.meeting_held, "scheduledAt", "sat"],
 ] as const;
 
 /**
- * Every real lead (tests left out, as every report does), where it stands now,
- * and the stages it counts at in the period and to date. The evidence is what
- * the stage history already keeps: the lead's own creation, its audited moves
- * (a move later marked a mistake, and the correction itself, left out, as
- * `leadReachedStagesSql` does), the milestone log, and its discovery meetings.
- * Converted is an opportunity's: only the first lead converted into a real
- * opportunity reaches it, so two people converted into one count once.
- *
- * ponytail: reads every lead's evidence and sorts it in memory; fine at
- * thousands of leads. Narrow it to leads with evidence in the period if that grows.
+ * Every real lead, tests left out. Its evidence: its creation, its audited moves (mistakes and corrections
+ * left out, as `leadReachedStagesSql` does), the milestone log, and its discovery meetings. Only the first
+ * lead converted into a real opportunity reaches Converted. Reads every lead and sorts in memory, fine at
+ * thousands.
  */
 export async function leadsInPeriod(
   db: DbOrTx,
@@ -204,7 +187,7 @@ export async function leadsInPeriod(
     byLead.set(id, [...(byLead.get(id) ?? []), { step: e.step as string, at: asDate(e.at), kind: Number(e.kind) }]);
   }
   const times = new Map(leads.map((l) => [l.id as string, stageTimes(byLead.get(l.id as string) ?? [], LEAD_LADDER)]));
-  // Each real opportunity's first conversion: the lead converted into it first.
+  // The lead converted into it first.
   const first = new Map<string, { id: string; at: number }>();
   for (const l of leads) {
     const id = l.id as string, deal = l.deal_id as string | null, at = times.get(id)!.get(STAGE_KEY.converted);
@@ -212,7 +195,6 @@ export async function leadsInPeriod(
     const when = Math.min(...at.map(Number)), prior = first.get(deal);
     if (!prior || when < prior.at || (when === prior.at && id < prior.id)) first.set(deal, { id, at: when });
   }
-  // Each lead's meetings in the period, by the step each records there.
   const meetingsOf = new Map<string, Map<LeadInventoryStage, string[]>>();
   for (const m of meetingRows) {
     const row = { id: m.id as string, googleEventId: (m.google_event_id as string | null) ?? null, companyId: (m.company_id as string | null) ?? null,
@@ -230,10 +212,9 @@ export async function leadsInPeriod(
     const id = l.id as string, own = times.get(id)!, current = l.stage as LeadInventoryStage;
     const countsConverted = !!l.deal_id && first.get(l.deal_id as string)?.id === id;
     const reached = (window: { from: Date; to: Date }, mode: CountMode) => stagesIn(own, window, mode, stages) as Map<LeadInventoryStage, Date>;
-    // Distinct, from every record: where the lead stands now when it got there in
-    // the dates (evidence times can disagree by hours: a meeting booked "on the
-    // 13th" sorted before that morning's call), else the last stage reached there.
-    // A person converted into an opportunity counted already counts nowhere.
+    // Distinct reads every record: where the lead stands now when it got there in the dates (evidence times
+    // can disagree by hours), else the last stage reached there. A person converted into an opportunity
+    // counted already counts nowhere.
     const all = reached(input, "cumulative");
     let distinct = all.has(current) ? new Map([[current, all.get(current)!]]) : reached(input, "distinct");
     if (!countsConverted) {
@@ -258,19 +239,14 @@ export async function leadsInPeriod(
   });
 }
 
-/** The meetings behind a lead's step in the period: its own, or the step itself when no meeting records it. */
+/** Its own, or the step itself when no meeting records it. */
 function meetingsAt(lead: Pick<LeadInPeriod, "id" | "meetings">, step: LeadInventoryStage): string[] {
   return lead.meetings.get(step) ?? [`lead:${lead.id}`];
 }
 
 /**
- * Bookings and sits in the period from the leads Lead progress counts, every
- * step counted: leads that reached Discovery booked or Discovery sat there,
- * each meeting once however many people it had (`meetingsAt`, Bastian:
- * "3 meetings have sat this week when it's only been 2"). What Reports' funnel
- * and the Calls tab's booked count. The Overview's Meetings section counts
- * meetings by the day they sit instead (`datedMeetings`), and its booked line
- * is outreach's (`outreachBookings`).
+ * Each meeting once however many people it had. Not the Overview's Meetings section, which counts by the
+ * day they sit (`datedMeetings`), nor its booked line (`outreachBookings`).
  */
 export function leadMeetings(leads: readonly LeadInPeriod[]) {
   const count = (step: LeadInventoryStage) =>
@@ -284,38 +260,33 @@ export interface DealInPeriod {
   id: string;
   title: string;
   pipelineId: string;
-  /** The stage it is at now. */
   stageId: string;
   currency: string;
   value: string | null;
-  /** Opened in the period. */
   added: boolean;
-  /** Closed won, or lost, in the period, and still so. */
+  /** Closed in the period, and still so. */
   won: boolean;
   lost: boolean;
-  /** The stages it counts at in the period, with when it last reached each there. */
+  /** With when it last reached each there. */
   stages: Map<string, Date>;
-  /** Its moves into an open stage in the period, oldest first. */
+  /** Oldest first. */
   moves: Array<{ id: string; at: Date; from: string | null; to: string }>;
-  /** Its stage when the period began (null: not opened yet) and when it ended. */
+  /** null at the start: not opened yet. */
   stageAtStart: string | null;
   stageAtEnd: string | null;
-  /** When it was opened, and its stage then. */
   createdAt: Date;
   openedIn: string;
 }
 
 /**
- * Every real opportunity (tests left out) with what happened to it in the
- * period, from the stage history the app keeps: its creation and its audited
- * stage moves (a move later marked a mistake, and the correction, left out).
- * One record per opportunity however many people were converted into it.
+ * Every real opportunity, tests left out, from its creation and its audited stage moves (mistakes and
+ * corrections left out). One record however many people were converted into it.
  */
 export async function dealsInPeriod(
   db: DbOrTx,
   input: { from: Date; to: Date; ownerId?: Owners; mode: CountMode; country?: readonly string[] },
 ): Promise<{ deals: DealInPeriod[]; stages: Map<string, StageMeta> }> {
-  // The rep's, and in the countries when some are named (the standup numbers, Corwin).
+  // The rep's, and in the countries when some are named.
   const owner = sql`${ownedBy(sql`d.owner_id`, input.ownerId)} AND ${inCountries(() => countryOf("deal", "d"), input.country)}`;
   const [dealRows, moveRows, stageRows] = await Promise.all([
     db.execute<Record<string, unknown>>(sql`
@@ -381,11 +352,9 @@ export async function dealsInPeriod(
 }
 
 /**
- * The opportunities a movement number counts. Cumulative: Added is every one
- * opened in the period and Moved every move between stages (an opportunity
- * moved twice is two); Won and Fell off are closes. Distinct: each opportunity
- * in one of the four at most: won or lost first, then opened, then moved from
- * the stage it began the period in to another.
+ * Cumulative: every opportunity opened, and every move (one moved twice is two); Won and Fell off are
+ * closes. Distinct: each opportunity in at most one of the four, closed first, then opened, then moved
+ * from the stage it began the period in.
  */
 export function movement(deal: DealInPeriod, mode: CountMode) {
   const closed = deal.won || deal.lost;

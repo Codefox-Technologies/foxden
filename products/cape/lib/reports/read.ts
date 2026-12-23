@@ -7,24 +7,19 @@ import { evaluateCalendar, type CalendarSpec } from "@/lib/routing/calendar";
 import { soleTenantId } from "@/lib/worklist/query";
 import { contactFigures, type ContactRow, definitionsOf, firstContactFigures, MISSED_OUTCOMES, sumVisits, visitFigures, worklistFigures, type VisitSums } from "./metrics";
 import { projectorState } from "./project";
+import { readOutbound } from "./outbound-read";
 import { addDays, localStamp, SLOT_MS, type ReportWindow } from "./zone";
 
-/**
- * The clients a viewer's reports may cover. Today that is every client of the
- * one tenant (M1: one tenant, users carry none); this is the one place M4's
- * client authorisation plugs in. A report never reads outside this list.
- */
+/** A report never reads outside this list. */
 export async function reportClients(_viewer: { id: string }): Promise<string[]> {
   const tenantId = await soleTenantId();
   if (!tenantId) return [];
   return (await db.select({ id: clients.id }).from(clients).where(eq(clients.tenantId, tenantId))).map(r => r.id);
 }
 
-/** Up to this many slots the report carries its 15-minute slots (today, a week, a short custom range); beyond it, days only. */
-export const SLOT_DETAIL_LIMIT = 8 * 100;
+const SLOT_DETAIL_LIMIT = 8 * 100;
 
 export interface ReportQuery { clients: string[]; window: ReportWindow; numberId?: string; queueId?: string;
-  /** Stage 10 P2: the outbound section's own filters (the rest of the report is not narrowed by them). */
   campaignId?: string; userId?: string }
 
 export const VISIT_SUMS = sql.raw(`sum(entered)::float8 AS "entered", sum(answered)::float8 AS "answered", sum(sl_met)::float8 AS "slMet",
@@ -40,8 +35,7 @@ export const VISIT_SUMS = sql.raw(`sum(entered)::float8 AS "entered", sum(answer
 const iso = (ms: number) => new Date(ms).toISOString();
 const MISSED_LIST = sql.raw(MISSED_OUTCOMES.map(o => `'${o}'`).join(", "));
 
-/** BK-4's attribution rules and the definitions in force, printed with every report ("vendors differ on them"). */
-export const DEFINITIONS = {
+const DEFINITIONS = {
   flags: { F1: false, F2: false, F3: false, F4: false, F5: false, F7: false },
   attribution: [
     "Queue visits count in the 15-minute slot they left; arrivals (calls per hour) in the slot the call started.",
@@ -62,36 +56,19 @@ export const DEFINITIONS = {
 } as const;
 
 /**
- * One bucket table over the window, as rows tagged with their `day` (1 = the window's first): each (client, day of
- * the window) from its day rollup (0042) when that rollup is current — drawn
- * in the window's zone with exactly this day's bounds — and from its
- * 15-minute slots otherwise (today, a day changed since it was rolled up).
- * One statement, so one snapshot: a slot change marks its day stale in the
- * same transaction, so a day read from its rollup is always the fold of its
- * slots, and no day is counted twice or missed. A rollup can make a report
- * faster, never different (plan 02 P6). Exported for `scripts/reports-load.ts`'s EXPLAIN.
+ * One statement, so one snapshot: a slot change marks its day stale in the same transaction, so no day is counted
+ * twice or missed. A rollup can make a report faster, never different.
  */
 export function daysOrSlots(table: "visit" | "arrival" | "contact" | "worklist" | "first_contact" | "agent" | "agent_user" | "attempt" | "attempt_user"
   | "attempt_campaign" | "attempt_user_campaign" | "attempt_outcome", columns: string, clientIds: string[], w: ReportWindow, where?: SQL) {
   const cols = sql.raw(columns);
-  // An agent's day over every line (0045) is rolled up from the same slot buckets as her day by line; the outbound
-  // report's coarser days (0066) from the attempt buckets.
   const buckets = sql.raw(`report_${table === "agent_user" ? "agent" : table.startsWith("attempt") ? "attempt" : table}_buckets`);
-  // Stage 10 P2: a filter on the rows themselves (a campaign, an agent), applied inside each side's read so an index can serve it.
   const narrow = where ? sql` AND (${where})` : sql``;
   const clients = clientArray(clientIds);
   const days = sql`unnest(${timestamps(w.days.map(d => d.start))}, ${timestamps(w.days.map(d => d.end))}) WITH ORDINALITY d(day_start, day_end, n)`;
-  // A day of the window is current when report_days says so for this zone and these bounds; the rollup side joins on it
-  // and the slots side is its anti-join — the same test both ways, in one statement. Written as joins against
-  // report_days (not as a flag computed per day) so the planner sizes each side from report_days' statistics: as a flag
-  // it guessed half the days stale, costed a year at a million rows, sorted on disk and compiled the query to match.
-  // The slots side reads each day through a LATERAL, fenced by OFFSET 0 so the planner cannot pull it up into a join:
-  // one index range scan per day. As a join it hashed on the client and tested every slot of the year against every
-  // stale day (15 M rows discarded, 1.1 s, for a year of Codefox's calls with no day rolled up). Stage 4d.
-  // An agent's days (0045) are many rows a day — one per agent — so their rollup side reads each client's window as one
-  // index range and keeps the current days by a join, rather than probing day by day (4 375 probes for a BPO year: ~40 ms
-  // of the agents' ~130). Which days count is the same test either way.
-  // Stage 10 P2: an outbound day is many rows too (agent × campaign × outcome), read the same way.
+  // Written as joins against report_days, not as a flag computed per day, so the planner can size each side; the slots
+  // side is a LATERAL fenced by OFFSET 0, so it stays one index range scan per day. Agent and outbound days are many
+  // rows each, so their rollup side reads the window as one range. Other shapes scanned or sorted a whole year.
   const rollup = table === "agent" || table === "agent_user" || table.startsWith("attempt")
     ? sql`SELECT ${cols}, d.n AS day FROM unnest(${clients}) c(client_id)
       JOIN LATERAL (SELECT * FROM ${sql.raw(`report_${table}_days`)} x WHERE x.client_id = c.client_id
@@ -110,7 +87,10 @@ export function daysOrSlots(table: "visit" | "arrival" | "contact" | "worklist" 
       WHERE NOT EXISTS (SELECT 1 FROM report_days r WHERE r.client_id = c.client_id AND r.day_start = d.day_start AND r.day_end = d.day_end
         AND r.zone = ${w.zone} AND NOT r.stale)) src`;
 }
-/** A list of instants as ONE parameter (an array literal): a year as 365 parameters cost 30–40 ms of planning per query (stage 4d). */
+/**
+ * A list of instants as ONE parameter (an array literal): a year as 365 parameters cost 30–40 ms of planning per
+ * query.
+ */
 const timestamps = (list: number[]) => sql`${`{${list.map(iso).join(",")}}`}::timestamptz[]`;
 export const VISIT_COLUMNS = `queue_id, number_id, sl_threshold_s, short_s, entered, answered, sl_met, abandoned, short_abandoned, timed_out, rejected_empty,
   unknown_exit, failure, sum_wait_answered_ms, answered_wait_n, answered_bounded_n, sl_uncertain_n, sum_wait_abandoned_ms, abandoned_wait_n,
@@ -125,16 +105,17 @@ export async function readReport(q: ReportQuery) {
   const withSlots = w.slotCount <= SLOT_DETAIL_LIMIT;
   const rows = async <T>(query: SQL) => [...await db.execute<T & Record<string, unknown>>(query)] as T[];
 
-  // Totals, lines, queues and days read each day once — from its rollup or its slots; the 15-minute detail, when the
-  // window is short enough to carry it, reads slots (plan 02 P6: a year is 365 rows per line × queue, not 35 040).
+  // Each day is read once, from its rollup or its slots; the 15-minute detail reads slots only when the window is short
+  // enough to carry it.
   const visits = daysOrSlots("visit", VISIT_COLUMNS, q.clients, w);
   const arrivals = daysOrSlots("arrival", "number_id, arrivals, out_of_hours", q.clients, w);
   const contactsSrc = daysOrSlots("contact", "number_id, outcome, end_cause, number_class, contacts", q.clients, w);
   const worklist = daysOrSlots("worklist", "number_id, created, done, sum_clear_ms, max_clear_ms", q.clients, w);
   const firsts = daysOrSlots("first_contact", "queue_id, number_id, contacts, served, sum_served_wait_ms, served_wait_n, served_bounded_n, unknown_n",
     q.clients, w);
-  // Without a line filter, an agent's days over every line (0045): one row per agent per day, not per line too. With one,
-  // only the line's own client is read: a line belongs to one client, and a BPO year by line is ~314 k rows over all of them.
+  // Without a line filter, an agent's days over every line: one row per agent per day, not per line too. With one, only
+  // the line's own client is read: a line belongs to one client, and a BPO year by line is ~314 k rows over all of
+  // them.
   const lineClients = q.numberId === undefined ? q.clients
     : (await db.select({ id: numbers.clientId }).from(numbers).where(eq(numbers.id, q.numberId))).map(r => r.id).filter(id => q.clients.includes(id));
   const agentsSrc = q.numberId !== undefined ? daysOrSlots("agent", AGENT_COLUMNS, lineClients, w) : daysOrSlots("agent_user", AGENT_USER_COLUMNS, q.clients, w);
@@ -146,10 +127,8 @@ export async function readReport(q: ReportQuery) {
   type Missed = { day: number; slot: Date; missed: number };
   const [visitSets, arrivalsByDay, arrivalsBySlot, contactRows, missedBySlot, worklistRow, firstRows, slotFlags, held, state, labels,
     inHours, agentRows] = await Promise.all([
-    // The four visit groupings from one read of the window, materialised once and aggregated four ways in one statement
-    // (stage 4d). Review 4a I4 measured one GROUPING SETS scan slower than four parallel seq scans of slots; reads are now
-    // per-day index probes, which do not run in parallel either, so reading the window once beats reading it four times.
-    // Not GROUPING SETS: its planner sized the slots side from an anti-join it cannot estimate and sorted a year on disk.
+    // Reading the window once beats four reads: per-day index probes do not run in parallel. Not GROUPING SETS: its
+    // planner sorted a year on disk.
     Promise.all([
       rows<VisitSet>(sql`WITH v AS MATERIALIZED (SELECT * FROM ${visits} WHERE ${visitWhere})
         SELECT 'version' AS set, sl_threshold_s AS "slThresholdSeconds", short_s AS "shortAbandonSeconds", NULL AS "numberId", NULL AS "queueId",
@@ -181,8 +160,8 @@ export async function readReport(q: ReportQuery) {
     projectorState(),
     scopeLabels(q.clients),
     withSlots ? slotHours(q.clients, w) : Promise.resolve(null),
-    // Plan 02 P5 (D6): each agent's figures, by line (a call can visit several queues; the agent table is not narrowed by one).
-    // Summed per agent first, then named: joining the names before the sum cost ~90 ms over a BPO year.
+    // Each agent's figures, by line (a call can visit several queues; the agent table is not narrowed by one). Summed per
+    // agent first, then named: joining the names before the sum cost ~90 ms over a BPO year.
     rows<AgentSums & { userId: string; name: string | null }>(sql`SELECT a.*, u.name FROM (SELECT src.user_id AS "userId", ${AGENT_SUMS}
       FROM ${agentsSrc} WHERE ${lineWhere} GROUP BY src.user_id) a LEFT JOIN users u ON u.id = a."userId"`),
   ]);
@@ -195,7 +174,7 @@ export async function readReport(q: ReportQuery) {
   const firstTotals = firstRows.reduce((t, r) => ({ contacts: t.contacts + r.contacts, served: t.served + r.served, sumServedWaitMs: t.sumServedWaitMs + r.sumServedWaitMs,
     servedWaitN: t.servedWaitN + r.servedWaitN, servedBoundedN: t.servedBoundedN + r.servedBoundedN, unknownN: t.unknownN + r.unknownN }),
   { contacts: 0, served: 0, sumServedWaitMs: 0, servedWaitN: 0, servedBoundedN: 0, unknownN: 0 });
-  // Each day's rows, found once: filtering every list for each of a year's days cost ~100 ms a read (stage 4d).
+  // Each day's rows, found once: filtering every list for each of a year's days cost ~100 ms a read.
   const byDayIndex = <T extends { day: number | string }>(list: T[]) => {
     const m = new Map<number, T[]>();
     for (const r of list) { const k = Number(r.day); const at = m.get(k); if (at) at.push(r); else m.set(k, [r]); }
@@ -204,7 +183,7 @@ export async function readReport(q: ReportQuery) {
   const missedByDay = contactRows.filter(r => (MISSED_OUTCOMES as readonly string[]).includes(r.outcome)).map(r => ({ day: r.day, missed: r.contacts }));
   const visitsOn = byDayIndex(byDay), arrivalsOn = byDayIndex(arrivalsByDay), missedOn = byDayIndex(missedByDay);
   const sum = <T>(list: T[], pick: (r: T) => number) => list.reduce((t, r) => t + pick(r), 0);
-  // Each slot's rows, found once: filtering every list for each of up to 800 slots cost more than the queries (stage 4d).
+  // Each slot's rows, found once: filtering every list for each of up to 800 slots cost more than the queries.
   const bySlotTime = <T extends { slot: Date | string }>(list: T[]) => {
     const m = new Map<number, T[]>();
     for (const r of list) { const k = new Date(r.slot).getTime(); m.set(k, [...(m.get(k) ?? []), r]); }
@@ -219,9 +198,8 @@ export async function readReport(q: ReportQuery) {
     scope: { numberId: q.numberId ?? null, queueId: q.queueId ?? null,
       // A queue filter narrows queue figures only: arrivals, contacts, missed calls and the worklist belong to a line, not a queue.
       queueAppliesTo: ["totals", "perLine", "perQueue", "days", "slots", "firstContact"],
-      // Agents are counted by line only: a queue filter leaves the agents table as it is.
-      // Stage 4b: every line and queue the report may be narrowed to, calls or not, so the screen can offer a quiet line; and
-      // each queue's T and S as set now — what new visits get (CV-2), and what the screen says when nothing has left yet.
+      // Agents are counted by line only: a queue filter leaves the agents table as it is. Every line and queue the report
+      // may be narrowed to is listed, calls or not, so the screen can offer a quiet line.
       lines: [...labels.numbers].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label)),
       queues: [...labels.queues].map(([id, name]) => ({ id, name, ...labels.settings.get(id)! })).sort((a, b) => a.name.localeCompare(b.name)) },
     definitions: { ...definitionsOf(versions), ...DEFINITIONS },
@@ -252,13 +230,13 @@ export async function readReport(q: ReportQuery) {
     worklist: worklistFigures(worklistRow[0] ?? { created: 0, done: 0, sumClearMs: 0, maxClearMs: null }),
     firstContact: { ...firstContactFigures(firstTotals), unknown: firstTotals.unknownN,
       perQueue: firstRows.map(r => ({ queueId: r.key, name: labels.queues.get(r.key) ?? (r.key ? r.key : "No queue recorded"), ...firstContactFigures(r), unknown: r.unknownN })) },
-    // QM-1: the register of contacts that ended in a system failure. Cape cannot record that end cause yet, so the register is not measured.
+    // Cape cannot record a system failure as an end cause yet, so the register is not measured.
     failureRegister: { measured: false, entries: [] as never[] },
-    // D6: leads and admins see each agent's figures; listed by name, never ranked (no leaderboard).
+    // Leads and admins see each agent's figures; listed by name, never ranked (no leaderboard).
     agents: agentFigures(agentRows),
-    // Lag is how far behind the projector is on work it will do by itself. Calls it will not — failing (retrying with
-    // backoff), quarantined by an operator, or held for a restatement run (LF-3) — are never folded into the lag
-    // (review 4a I3): they are counted, and the figures above do not include them yet.
+    // Lag is how far behind the projector is on work it will do by itself. Calls it will not: failing (retrying with
+    // backoff), quarantined by an operator, or held for a restatement run, are never folded into the lag: they are
+    // counted, and the figures above do not include them yet.
     quality: { bounded: totals.boundedN, unknown: totals.unknownN, projectorLagMs: state.lagMs, projectedThrough: state.through, logHead: state.head,
       failingItems: state.failing + state.failingSlots,
       notProjected: { calls: state.failing + state.quarantined + state.held, failing: state.failing, quarantined: state.quarantined, held: state.held,
@@ -268,33 +246,60 @@ export async function readReport(q: ReportQuery) {
 }
 export type Report = Awaited<ReturnType<typeof readReport>>;
 
-export const AGENT_USER_COLUMNS = "user_id, calls, segments, talk_ms, talk_n, unknown_n, hold_ms, wrap_ms, wrap_n, wrap_inferred_n, cleared";
-export const AGENT_COLUMNS = `number_id, ${AGENT_USER_COLUMNS}`;
+const AGENT_USER_COLUMNS = "user_id, calls, segments, talk_ms, talk_n, unknown_n, hold_ms, wrap_ms, wrap_n, wrap_inferred_n, cleared";
+const AGENT_COLUMNS = `number_id, ${AGENT_USER_COLUMNS}`;
 const AGENT_SUMS = sql.raw(`sum(calls)::float8 AS calls, sum(segments)::float8 AS segments, sum(talk_ms)::float8 AS "talkMs", sum(talk_n)::float8 AS "talkN",
   sum(unknown_n)::float8 AS "unknownN", sum(hold_ms)::float8 AS "holdMs", sum(wrap_ms)::float8 AS "wrapMs", sum(wrap_n)::float8 AS "wrapN",
   sum(wrap_inferred_n)::float8 AS "wrapInferredN", sum(cleared)::float8 AS cleared`);
 export interface AgentSums { calls: number; segments: number; talkMs: number; talkN: number; unknownN: number; holdMs: number; wrapMs: number; wrapN: number;
   wrapInferredN: number; cleared: number }
 /**
- * One row per agent with figures in the window, alphabetical by name (D6: no leaderboard — nothing here orders by a
- * figure). Talk sums the calls whose talk is known (`timed` of `calls`; `untimed` were not, never counted as 0); hold
- * is over the timed calls; wrap over the wraps that ended in the window, `inferred` of them ended by the grace or the
- * next call rather than a wrap-up. Averages are left to the reader of the sums, as every rate here (MP-3).
+ * Alphabetical by name: no leaderboard, so nothing here orders by a figure. A call whose talk is not known is
+ * `untimed`, never counted as 0.
  */
-export function agentFigures(rows: (AgentSums & { userId: string; name: string | null })[]) {
+function agentFigures(rows: (AgentSums & { userId: string; name: string | null })[]) {
   return rows.map(r => ({ userId: r.userId, name: r.name ?? "Former user", calls: r.calls, segments: r.segments,
     talk: { ms: r.talkMs, timed: r.talkN, untimed: r.unknownN }, hold: { ms: r.holdMs },
     wrap: { ms: r.wrapMs, n: r.wrapN, inferred: r.wrapInferredN }, cleared: r.cleared }))
     .sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }) || a.userId.localeCompare(b.userId));
 }
 
+/** Nothing in it is anyone else's, and nothing is the team's. `request.ts` decides who may ask for whom. */
+export async function readPerson(q: ReportQuery, userId: string) {
+  const w = q.window;
+  const mine = sql`user_id = ${userId}`;
+  const rows = async <T>(query: SQL) => [...await db.execute<T & Record<string, unknown>>(query)] as T[];
+  const [byDay, bySlot, named, state, outbound] = await Promise.all([
+    rows<AgentSums & { day: number }>(sql`SELECT day, ${AGENT_SUMS} FROM ${daysOrSlots("agent_user", AGENT_USER_COLUMNS, q.clients, w, mine)} GROUP BY day`),
+    w.slotCount <= SLOT_DETAIL_LIMIT ? rows<{ slot: Date; calls: number }>(sql`SELECT slot_start AS slot, sum(calls)::float8 AS calls FROM report_agent_buckets
+      WHERE client_id = ANY(${clientArray(q.clients)}) AND slot_start >= ${iso(w.start)}::timestamptz AND slot_start < ${iso(w.end)}::timestamptz AND ${mine}
+      GROUP BY 1`) : Promise.resolve(null),
+    db.execute<{ name: string | null }>(sql`SELECT name FROM users WHERE id = ${userId}`),
+    projectorState(),
+    readOutbound({ ...q, userId }),
+  ]);
+  const total: AgentSums = { calls: 0, segments: 0, talkMs: 0, talkN: 0, unknownN: 0, holdMs: 0, wrapMs: 0, wrapN: 0, wrapInferredN: 0, cleared: 0 };
+  for (const r of byDay) for (const k of Object.keys(total) as (keyof AgentSums)[]) total[k] += Number(r[k] ?? 0);
+  const name = [...named][0]?.name ?? "Former user";
+  const slotCalls = bySlot && new Map(bySlot.map(r => [new Date(r.slot).getTime(), Number(r.calls)]));
+  return {
+    kind: "person" as const,
+    person: { userId, name },
+    zone: w.zone,
+    window: { range: w.range, from: w.from, to: w.to, start: new Date(w.start).toISOString(), end: new Date(w.end).toISOString(), days: w.days.length, slotCount: w.slotCount },
+    figures: agentFigures([{ ...total, userId, name }])[0],
+    days: w.days.map((d, i) => ({ date: d.date, calls: Number(byDay.find(r => Number(r.day) === i + 1)?.calls ?? 0) })),
+    slots: slotCalls ? Array.from({ length: w.slotCount }, (_, n) => { const start = w.start + n * SLOT_MS; return { start: new Date(start).toISOString(), calls: slotCalls.get(start) ?? 0 }; }) : null,
+    // The outbound section narrowed to this person; its agent choices are this person alone, never the names of the others who dialled.
+    outbound: { ...outbound, scope: { ...outbound.scope, userId, agents: outbound.scope.agents.filter(a => a.userId === userId) } },
+    quality: { projectorLagMs: state.lagMs },
+  };
+}
+export type PersonReport = Awaited<ReturnType<typeof readPerson>>;
+
 export const clientArray = (clients: string[]) => sql`ARRAY[${clients.length ? sql.join(clients.map(c => sql`${c}`), sql`, `) : sql``}]::text[]`;
 
-/**
- * The slots in the window that a held call's change would touch (LF-3): their
- * figures are as published, and a late change to them waits for a
- * restatement run. Read from the held calls (few; a partial index), not the slots.
- */
+/** A late change to these waits for a restatement run. */
 async function heldSlots(clientIds: string[], w: ReportWindow): Promise<{ clientId: string; slot: Date }[]> {
   if (!clientIds.length) return [];
   const rows = await db.execute<{ client_id: string; slot: Date }>(sql`SELECT DISTINCT i.client_id, h AS slot
@@ -304,7 +309,6 @@ async function heldSlots(clientIds: string[], w: ReportWindow): Promise<{ client
   return rows.map(r => ({ clientId: r.client_id, slot: new Date(r.slot) }));
 }
 
-/** The lines and queues a report over these clients may be narrowed to. */
 export async function scopeIds(clientIds: string[]) {
   const l = await scopeLabels(clientIds);
   return { numbers: [...l.numbers.keys()], queues: [...l.queues.keys()] };
@@ -322,7 +326,7 @@ async function scopeLabels(clientIds: string[]) {
     settings: new Map<string, Settings>(qs.map(r => [r.id, { slThresholdSeconds: r.slThresholdSeconds, shortAbandonSeconds: r.shortAbandonSeconds }])) };
 }
 
-/** Is each slot of the window inside line hours? The tenant calendar as configured now (`evaluateCalendar`); no calendar = always open. */
+/** No calendar = always open. */
 async function slotHours(clientIds: string[], w: ReportWindow): Promise<Map<number, boolean>> {
   const out = new Map<number, boolean>();
   const tenantId = await soleTenantId();
@@ -340,10 +344,8 @@ async function slotHours(clientIds: string[], w: ReportWindow): Promise<Map<numb
 }
 
 /**
- * Plan 02 P4's export: one row per slot × line × queue × configuration version, rates as numerator and denominator
- * columns, with what a spreadsheet needs to reproduce the report's labels (review 4a M6): the uncertain counts behind
- * SL's "at least" and the abandon rate's "at most", whether the slot was restated or has a held change waiting, and
- * the slot's start on the centre's own clock beside UTC.
+ * Rates are numerator and denominator columns, with the uncertain counts behind the report's "at least" and "at
+ * most".
  */
 export async function exportRows(q: ReportQuery) {
   const w = q.window;

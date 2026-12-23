@@ -7,17 +7,12 @@ import { ROOM_REVERT_WORDS, type RoomRevert } from "@/lib/rooms/prepared-revert"
 import { StateChip } from "@/components/StateChip";
 import styles from "./history.module.css";
 
-// Each outcome's tone (den canon v9, §6): what a revert did or would do is done well, left for a person is to do.
 const TONE = { reverted: "success", merged: "success", trashed: "success", unchanged: "quiet", conflict: "attention", clash: "attention", "read-only": "quiet", purged: "danger", "in-trash": "quiet", "no-earlier": "quiet" } as const;
 const SHORT = { reverted: "Reverted", merged: "Merged", trashed: "To the trash", unchanged: "Nothing to undo", conflict: "Left for you", clash: "Try again", "read-only": "Read only", purged: "Purged", "in-trash": "In the trash", "no-earlier": "Nothing earlier" } as const;
 
 const listed = (ns: number[]) => (ns.length === 1 ? `version ${ns[0]}` : `versions ${ns.slice(0, -1).join(", ")} and ${ns[ns.length - 1]}`);
 
-/**
- * A session's pages on its own page (design §6.4): each page it wrote that the reader can read, the
- * versions it wrote there, and what a revert would do to it, or what the reader's revert did, with the
- * comparison a person needs where a page was left for them.
- */
+/** Only the pages the reader can read. */
 export function SessionPages({ pages, would, did }: { pages: SessionPageRow[]; would: Map<string, PageOutcome>; did: Map<string, PageOutcome> }) {
   return (
     <ul className={styles.sessionPages}>
@@ -59,7 +54,6 @@ export function SessionPages({ pages, would, did }: { pages: SessionPageRow[]; w
 const ROOM_TONE = { reverted: "success", deleted: "success", published: "attention", "changed-since": "attention", "already-deleted": "quiet", "read-only": "quiet" } as const;
 const ROOM_SHORT = { reverted: "Goes back", deleted: "Deleted", published: "Published", "changed-since": "Left for you", "already-deleted": "Deleted", "read-only": "Read only" } as const;
 
-/** The rooms a session prepared, beside its pages: what a revert would do to each, or did. */
 export function SessionRooms({ rooms, done }: { rooms: RoomRevert[]; done: boolean }) {
   return (
     <ul className={styles.sessionPages}>

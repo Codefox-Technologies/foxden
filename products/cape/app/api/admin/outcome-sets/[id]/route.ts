@@ -6,12 +6,6 @@ import { outcomeSetPatch } from "@/lib/campaigns/validate";
 
 export const dynamic = "force-dynamic";
 
-/**
- * Plan 03 P7: one outcome set. Admin only.
- *   GET   → { set: OutcomeSetDetail } (its current definition, every version, the campaigns that use it) · 404
- *   PATCH `OutcomeSetPatch` → { set } — the next version · 400 { issues } (a campaign's rules would name an outcome it lost)
- *         · 404 · 409 { code: "builtin" | "stale_version" | "in_use" | "archived" | "name_taken" }. Access-logged.
- */
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const user = await requireRole(req, "admin");
   if (user instanceof Response) return user;

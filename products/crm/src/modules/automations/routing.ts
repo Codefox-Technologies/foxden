@@ -1,4 +1,4 @@
-/** A rule that only routes new leads (K5): lead_created, one assign_owner, at most a channel filter. */
+/** lead_created, one assign_owner, at most a channel filter. */
 export interface RoutingRule {
   id: string;
   name: string;
@@ -11,7 +11,7 @@ export interface RoutingRule {
 
 type Raw = { trigger: string; conditions: Record<string, unknown>; actions: Array<Record<string, unknown>> };
 
-/** The rule as the routing form edits it, or null when it does more than route (the JSON editor keeps it). */
+/** Null when the rule does more than route (the JSON editor keeps it). */
 export function routingRuleOf(rule: Raw & { id: string; name: string; brandId: string | null }): RoutingRule | null {
   const [action, ...more] = rule.actions;
   if (rule.trigger !== "lead_created" || more.length || action?.type !== "assign_owner") return null;

@@ -1,36 +1,22 @@
 /**
  * Codefox Admin as the master for a product's people (`PEOPLE_MANAGED_BY=admin`).
- *
- * Fennec built this first (FNC-497); this is its pure half, lifted so every
- * product folds Admin's grants the same way. With the key set to `admin`:
- *
- * - **Admin decides the role.** The word Admin grants for this product becomes
- *   the person's row, at each Codefox sign-in (the assertion's `app_role`) and
- *   on a periodic fold of the feed's live grants.
- * - **Admin switches people back on.** A person the product deactivated is
- *   reactivated by a live grant given AFTER that deactivation; an older grant
- *   is the one the product already overruled and changes nothing.
- * - **Admin taking access away deactivates nobody here.** That is the access
- *   feed's enforcement (`decideAccess`), which denies without touching the row,
- *   so an empty or stale fold can never strip a team.
- * - **The product's own People doors refuse** with `peopleChangeRefusal`.
- *
- * What does not change: each product keeps its own users table and its own
- * session, enforces its own `users.role`, and runs alone with the key unset.
- * Admin is never asked anything during a request (Admin invariant 1); the
- * fold reads the feed the product already polls.
- *
- * The product supplies the write side (`PeopleFoldPort`), so its last-admin
- * lock and audit trail stay where they are. No tables here, and no zod: the
- * env key is `peopleManagedByShape` in `../env/index.ts`.
+ * - Admin's grant sets the person's role, at each sign-in (`app_role`) and on a periodic fold of the feed.
+ * - A live grant given AFTER a deactivation reactivates the person; an older one was already overruled and changes
+ * nothing.
+ * - Only a removal read from Admin just now switches a person off. Somebody the feed does not name, a failed read,
+ * an empty feed or an Admin restored from an older backup change nobody, so a stale fold can never strip a team. A
+ * removal counts only when written after Admin's mark (`switchOffAfter`).
+ * - The product's last manager is kept, and named in `kept`.
+ * - The product's own People doors refuse with `peopleChangeRefusal`.
+ * Admin is never asked during a request. The product supplies the writes, so its last-admin lock and audit stay
+ * there.
  */
 
 import type { Role } from "./membership.ts";
 
 /**
- * What `PEOPLE_MANAGED_BY=admin` needs before it can boot. Without sign-in
- * through Admin and the feed, no grant could ever reach the product and every
- * People door would be shut with nothing on the other side.
+ * Without sign-in through Admin and the feed no grant could reach the product, and every People door would be
+ * shut.
  */
 export function peopleFromAdminIssues(v: {
   PEOPLE_MANAGED_BY: string;
@@ -50,15 +36,14 @@ export function peopleFromAdminIssues(v: {
   return `PEOPLE_MANAGED_BY=admin needs Codefox Admin connected; set ${missing.join(", ")}, or leave it blank for this product's own People page`;
 }
 
-/** The sentence every refused People door says, naming where to go instead. */
+/** The sentence every refused People door says. */
 export function peopleChangeRefusal(adminPeopleUrl: string): string {
   return `People, their roles and their access are managed in Foxden Admin, at ${adminPeopleUrl}. Make the change there.`;
 }
 
 /**
- * The plain mapping for a product whose roles are the suite's `admin | member`.
- * Null for any other word: an unknown word changes nobody. A product with more
- * (Fennec's `manager`) writes its own.
+ * For a product whose roles are `admin
+ * member`. Null for any other word: an unknown word changes nobody.
  */
 export function roleFromGrant(word: string | null | undefined): { role: Role } | null {
   return word === "admin" || word === "member" ? { role: word } : null;
@@ -78,10 +63,8 @@ export interface FoldTarget {
 }
 
 /**
- * Who the fold changes, and to what (pure). Nobody Admin holds no live grant
- * for; never an agent; never a word the product has no meaning for.
- * Promotions first, so Admin moving the admin badge from one person to another
- * is not refused as removing the last admin.
+ * Who the fold changes, and to what: nobody without a live grant, never an agent, never an unknown word.
+ * Promotions first, so moving the admin role between two people is not refused as removing the last admin.
  */
 export function grantsToFold<M extends FoldMember, T extends FoldTarget>(
   members: readonly M[],
@@ -99,10 +82,7 @@ export function grantsToFold<M extends FoldMember, T extends FoldTarget>(
   return changes.sort((a, b) => Number(b.to.role === "admin") - Number(a.to.role === "admin"));
 }
 
-/**
- * Who Admin switches back on (pure): a deactivated person holding a live grant,
- * in a word the product has a meaning for, given after the deactivation.
- */
+/** A deactivated person holding a live grant, in a known word, given after the deactivation. */
 export function grantsToReactivate<M extends FoldMember>(
   members: readonly M[],
   grants: ReadonlyMap<string, { role: string; grantedAt: string }>,
@@ -116,6 +96,19 @@ export function grantsToReactivate<M extends FoldMember>(
     .map((m) => m.id);
 }
 
+/**
+ * A person still on whom Admin removed and who holds no live grant. `removed` is null when it was not read just
+ * now: then nobody. Never an agent, since nothing here switches one back on.
+ */
+export function removalsToApply<M extends FoldMember>(
+  members: readonly M[],
+  removed: ReadonlyMap<string, unknown> | null,
+  grants: ReadonlyMap<string, unknown>,
+): string[] {
+  if (!removed) return [];
+  return members.filter((m) => m.kind !== "agent" && !m.disabledAt && removed.has(m.id) && !grants.has(m.id)).map((m) => m.id);
+}
+
 /** The write side a product lends the fold. Each call goes through the product's own People services. */
 export interface PeopleFoldPort<M extends FoldMember, T extends FoldTarget> {
   listMembers(): Promise<readonly M[]>;
@@ -126,6 +119,10 @@ export interface PeopleFoldPort<M extends FoldMember, T extends FoldTarget> {
   /** Throws the product's own refusal (last admin, agent) to keep the row; anything else propagates. */
   applyRole(userId: string, to: T): Promise<void>;
   reactivate(userId: string): Promise<void>;
+  /** Who Admin has removed, or null when that was not read just now. Lent together with `deactivate`, or neither. */
+  removals?(): Promise<ReadonlyMap<string, unknown> | null>;
+  /** Switch the person off as the product's own People page would. Throws the product's refusal for its last manager. */
+  deactivate?(userId: string): Promise<void>;
   /** Which thrown errors are the product's refusals (logged and skipped) rather than faults. */
   isRefusal(error: unknown): boolean;
   logger?: Pick<Console, "warn">;
@@ -135,12 +132,21 @@ export interface PeopleFoldResult {
   changed: number;
   refused: number;
   reactivated: number;
+  /** People switched off because Admin removed them. */
+  deactivated?: number;
+  /** People Admin removed who are still on, because the product refused (its last manager). Reported, never dropped. */
+  kept?: readonly string[];
 }
 
-/** The periodic fold: reactivations first, then every role brought to what Admin's live grant names. */
+/**
+ * Reactivations, then roles, then removals, in that order: a manager named in a leaver's place is one before the
+ * leaver goes.
+ */
 export async function foldPeopleFromAdmin<M extends FoldMember, T extends FoldTarget>(
   port: PeopleFoldPort<M, T>,
 ): Promise<PeopleFoldResult> {
+  // First, so the grants read below are no older: a grant given back a moment ago is in both or in neither.
+  const removed = port.removals && port.deactivate ? await port.removals() : null;
   const [members, grants] = await Promise.all([port.listMembers(), port.liveGrants()]);
   let reactivated = 0;
   for (const userId of grantsToReactivate(members, grants, (w) => port.mapGrant(w))) {
@@ -154,7 +160,20 @@ export async function foldPeopleFromAdmin<M extends FoldMember, T extends FoldTa
     if (await applyFoldRole(port, userId, to)) changed++;
     else refused++;
   }
-  return { changed, refused, reactivated };
+  if (!port.deactivate) return { changed, refused, reactivated };
+  let deactivated = 0;
+  const kept: string[] = [];
+  for (const userId of removalsToApply(members, removed, grants)) {
+    try {
+      await port.deactivate(userId);
+      deactivated++;
+    } catch (e) {
+      if (!port.isRefusal(e)) throw e;
+      kept.push(userId);
+      (port.logger ?? console).warn(`[people] ${userId} was removed in Foxden Admin and is still switched on here: ${(e as Error).message}`);
+    }
+  }
+  return { changed, refused, reactivated, deactivated, kept };
 }
 
 /** At a Codefox sign-in: the assertion's `app_role` becomes the person's row. Returns whether it was applied. */

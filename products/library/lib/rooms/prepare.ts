@@ -401,7 +401,7 @@ async function checkItems(db: DbOrTx, actor: Preparer, room: RoomRow, items: rea
   }
   if (out.some((i) => i.opens === "nda") && !(await ndaWithin(db, room)))
     throw new RoomRefusal(
-      'This room has no NDA to open after yet. Choose "approval" (it opens once a person lets them in), or ask a manager to set your company\'s NDA for this type of room (apply_configuration\'s roomPresets terms); a person can also choose "After the NDA" on the room\'s page, which starts the terms as a doc.',
+      'This room has no NDA to open after yet. Choose "approval" (it opens once a person lets them in), or ask a manager to set your company\'s NDA for this type of room (set_room_type); a person can also choose "After the NDA" on the room\'s page, which starts the terms as a doc.',
     );
   return out;
 }

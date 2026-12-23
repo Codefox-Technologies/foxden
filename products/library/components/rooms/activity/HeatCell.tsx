@@ -3,10 +3,7 @@
 import { Tooltip } from "@/packages/brand/react/Popover";
 import styles from "../activity.module.css";
 
-/**
- * One cell of a heat view: its value printed (so nothing is told by colour alone, and nothing hides behind
- * the tooltip), shaded by its step, and on hover or focus the detail behind it.
- */
+/** The value is always printed, so nothing is told by colour alone. */
 export function HeatCell({ step, value, detail }: { step: number; value: string; detail: string }) {
   if (!step) return <span className={styles.heatEmpty} aria-label={detail}>·</span>;
   return (

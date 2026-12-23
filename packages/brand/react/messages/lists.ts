@@ -31,7 +31,6 @@ export interface ListsMessages {
   needsAttention: string;
 }
 
-/** The English words, exactly as the library wrote them before they moved here. */
 export const LISTS_MESSAGES: ListsMessages = {
   addEntry: 'Add entry',
   entryAdded: position => `Entry ${position} added.`,

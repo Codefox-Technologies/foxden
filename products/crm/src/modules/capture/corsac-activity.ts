@@ -11,31 +11,18 @@ import { isColleague } from "./colleague";
 import { queueViewEmail, queueViewPush } from "@/modules/document-views/push";
 
 /**
- * Corsac's PUBLIC webhooks → Fennec (play 15, "they opened it").
- *
- * A different channel from `corsac-document.ts`, and deliberately a different
- * route. That one is the suite rail: `document.completed` only, on the shared
- * contract, signed with the pair secret. This one is Corsac's public webhook
- * system — nine events, a flat body, signed with a secret Corsac mints per
- * endpoint — and it acts on two of them: `recipient.viewed`, the instant a
- * signer first opens a document, while it is still on their screen; and
- * `recipient.signed`, each signature as it lands, which is how a deal hears
- * that the client has signed and the document is waiting on us (FNC-116).
- *
- * Corsac signs `X-Corsac-Signature: sha256=<hex HMAC of the raw body>` with the
- * endpoint's `whsec_…` secret, the whole string being the key. Same arithmetic
- * as the suite rail, different header.
+ * Corsac's public webhooks, not the suite's own `document.completed` (`corsac-document.ts`): a flat body,
+ * signed `X-Corsac-Signature: sha256=<hex HMAC of the raw body>` with the endpoint's `whsec_…` secret, the
+ * whole string being the key. Acts on `recipient.viewed` and `recipient.signed` only.
  */
 export const CORSAC_ACTIVITY_SIGNATURE_HEADER = "x-corsac-signature";
 
-/** The events Fennec acts on. Anything else the endpoint hears is stored and skipped. */
+/** Anything else is stored and skipped. */
 const ACTED_ON = ["recipient.viewed", "recipient.signed"] as const;
 
 /**
- * The body Corsac sends for either — `emitWebhookEvent` in
- * products/corsac/lib/webhooks/emit.ts plus the `{ recipientId, name, email }`
- * that `markViewed` and `completeCeremony` both add. Flat, not an envelope.
- * `test_mode` is present only on a test document.
+ * Flat, not an envelope: `emitWebhookEvent` in products/corsac/lib/webhooks/emit.ts plus `{ recipientId,
+ * name, email }`. `test_mode` is present only on a test document.
  */
 export const corsacRecipientEventSchema = z.object({
   event: z.enum(ACTED_ON),
@@ -50,23 +37,11 @@ export const corsacRecipientEventSchema = z.object({
 type CorsacRecipientEvent = z.infer<typeof corsacRecipientEventSchema>;
 
 /**
- * The idempotency key, from the SIGNED body.
- *
- * `X-Corsac-Delivery` is minted fresh on every attempt, so it cannot be the
- * key, and it sits outside the signature anyway. A view is keyed on the
- * document and the recipient, which is exactly Corsac's own promise — it emits
- * one view per recipient for the life of the document — so a retry, a replay
- * of a captured body and a hand-crafted second "view" all land on one row.
- *
- * A signature keeps the generic form, `corsac-recipient.signed:<doc>:<rcp>` —
- * one per signer, which is again Corsac's own promise — and must: the pop-up's
- * "still unsigned?" check (`documentSettled`, document-views/push.ts) looks for
- * exactly that row.
- *
- * Any other event somebody subscribed the endpoint to is stored under its own
- * key and skipped by the worker, rather than refused: a 4xx here would make
- * Corsac retry it for four hours and then page its operator over an event
- * Fennec was never going to act on.
+ * From the signed body: `X-Corsac-Delivery` is new on every attempt and outside the signature. A view is
+ * keyed on the document and the recipient, since Corsac emits one for the life of the document. A
+ * signature must keep the form `corsac-recipient.signed:<doc>:<rcp>`, which `documentSettled`
+ * (document-views/push.ts) looks for. Any other event is stored under its own key and skipped, not
+ * refused: a 4xx would make Corsac retry it for hours.
  */
 export function corsacActivityIdempotencyKey(payload: Record<string, unknown>): string | null {
   const event = typeof payload.event === "string" ? payload.event : "";
@@ -80,32 +55,27 @@ export function corsacActivityIdempotencyKey(payload: Record<string, unknown>): 
   return `corsac-${event}:${documentId}:${recipientId ?? "document"}`;
 }
 
-/** What the worker did with a delivery: acted on it, or passed with a reason. */
 type ActivityOutcome = { skipped: string } | { processed: true; activityId: string };
 
 /**
- * What a view's or a signature's timeline line carries, so it can be found,
- * measured and re-checked. `event` is what keeps them apart: everything that
- * reads views (`isViewRow`) filters on `recipient.viewed`.
+ * `event` keeps views and signatures apart: everything that reads views (`isViewRow`) filters on
+ * `recipient.viewed`.
  */
 interface CorsacRecipientPayload extends Record<string, unknown> {
   source: "corsac";
   event: CorsacRecipientEvent["event"];
   corsacDocumentId: string;
   corsacRecipientId: string;
-  /** The document's title as Corsac sent it — the pop-up names it on its own. */
+  /** As Corsac sent it. */
   documentTitle: string;
-  /** Set when the document is paper Fennec drew for this deal (play 17). */
+  /** Set when the document is paper Fennec drew for this deal. */
   paperId: string | null;
   paperKind: string | null;
 }
 
 /**
- * Worker entry for a stored `corsac_activity` delivery.
- *
- * Only a view or a signature of a real document goes any further. A test
- * document is not a sales event and must never ring anybody or say anything on
- * a deal — it is dropped here, before a contact is even looked for.
+ * A test document is dropped here, before a contact is looked for: it must never ring anybody or say
+ * anything on a deal.
  */
 export async function processCorsacActivity(
   tx: DbOrTx,
@@ -121,17 +91,12 @@ export async function processCorsacActivity(
 }
 
 /**
- * Anything Corsac says about a document that is paper Fennec drew, still a
- * draft or out for signature here, has the worker read it again from Corsac
- * (Bastian: "it's reporting 0 NDAs sent this week but I have sent 1").
- * A rep can press Send inside Corsac, and until now Fennec heard of it from
- * the 03:30 sync at best: `document.sent` (once subscribed), or a view or a
- * signature, which only a sent document can have, now records it sent, or
- * signed, at Corsac's own times (`syncPaper`). Keyed on the event, as Corsac
- * emits it, so a redelivery asks once. Returns what the paper is, if it is one.
+ * Any event about paper Fennec drew that is still a draft or out has the worker read it again from Corsac,
+ * so a Send pressed inside Corsac is recorded at Corsac's own times. Keyed on the event, so a redelivery
+ * asks once. Returns what the paper is, if it is one.
  */
 async function queuePaperSync(tx: DbOrTx, payload: Record<string, unknown>): Promise<string | null> {
-  // A test document is practice: the 03:30 sync still reads it, nothing here does.
+  // The nightly sync still reads a test document; nothing here does.
   if (payload.test_mode === true || typeof payload.documentId !== "string" || !payload.documentId) return null;
   const [paper] = await tx
     .select({ id: dealPapers.id, kind: dealPapers.kind })
@@ -145,24 +110,10 @@ async function queuePaperSync(tx: DbOrTx, payload: Record<string, unknown>): Pro
 }
 
 /**
- * Who opened or signed what, on which deal — and a line on the timeline if, and
- * only if, the answer is somebody Fennec knows.
- *
- * A registered webhook hears the WHOLE Corsac instance: every document anybody
- * sends, not just the NDAs and SOWs Fennec drew. So nothing here is allowed to
- * guess, and every full stop is a real one:
- *
- *  - **A colleague is nobody.** Our own signatory opening the NDA to countersign
- *    it is not a buyer reading it, and our own signature is not news; a Codefox
- *    address, or a Fennec user's, stops.
- *  - **No contact, no line.** The address is the identity — play 19's rule. A
- *    view nobody can be matched to leaves no orphan activity on nobody.
- *  - **The document picks the deal, where it can.** Paper Fennec drew lands on
- *    the deal it was drawn for; only a hand-made document falls back to the
- *    viewer's open deal. See `dealForCorsacDocument`.
- *  - **No deal, a line on the contact.** Evidence still, and nobody to ring.
- *  - **Only a view rings, or mails.** The pop-up is for a document that is still
- *    unsigned; a signature is a line on the timeline and nothing more.
+ * The webhook hears every document in the Corsac instance, so nothing here may guess. A colleague's view
+ * or signature is dropped. No matching contact, no line. Paper Fennec drew lands on its own deal; only a
+ * hand-made document falls back to the person's open deal (`dealForCorsacDocument`), and with no deal the
+ * line is on the contact. Only a view rings or mails.
  */
 async function recordCorsacEvent(
   tx: DbOrTx,
@@ -181,18 +132,16 @@ async function recordCorsacEvent(
   if (!contact) return { skipped: "no contact with this address" };
 
   const deal = await dealForCorsacDocument(tx, event.documentId, contact.id);
-  // The name Corsac holds, unless it is really an address — a signer added
-  // with no name reads as their email, and that must never become the name a
-  // lock screen shows. The contact's own name stands in.
+  // A signer added with no name reads as their email, which must never become the name a lock screen shows:
+  // the contact's own name stands in.
   const sent = event.name?.trim() ?? "";
   const who =
     (sent && !sent.includes("@") ? sent : "") ||
     [contact.firstName, contact.lastName].filter(Boolean).join(" ").trim() ||
     "A signer";
-  // The title as Corsac sent it — the name a rep will recognise in the inbox.
+  // The title as Corsac sent it, which a rep will recognise.
   const line = `${who} ${signed ? "signed" : "opened"} ${event.title}`;
-  // Bastian, (Q4): the client has signed and we have not — worth saying
-  // on the deal. Only Fennec's own paper can be asked; see `awaitingOurSignature`.
+  // The client has signed and we have not. Only Fennec's own paper can be asked; see `awaitingOurSignature`.
   const waiting = signed && deal?.paperId ? await awaitingOurSignature(tx, event.documentId) : false;
 
   const payload: CorsacRecipientPayload = {
@@ -205,7 +154,7 @@ async function recordCorsacEvent(
     paperKind: deal?.paperKind ?? null,
   };
   const activityId = await recordActivity(tx, {
-    // `system`, as the completion line is: nobody at Codefox authored this.
+    // `system`, as the completion line is: nobody here authored this.
     kind: "system",
     subjectType: deal ? "deal" : "contact",
     subjectId: deal ? deal.id : contact.id,
@@ -213,12 +162,12 @@ async function recordCorsacEvent(
     dealId: deal?.id ?? null,
     title: waiting ? `${line}. Waiting for our countersignature.` : line,
     participants: [who],
-    // When they opened or signed it, not when the delivery arrived: a retried
-    // delivery must not make an old view look fresh.
+    // When they opened or signed it, not when the delivery arrived: a retry must not make an old view look
+    // fresh.
     occurredAt: new Date(event.timestamp),
     payload,
   });
-  // Only a view on a deal can ring or mail anybody; one on a bare contact is evidence.
+  // Only a view on a deal can ring or mail anybody.
   if (deal && !signed && opts.ring) {
     const view = { activityId, documentId: event.documentId, recipientId: event.recipientId, dealOpen: deal.open };
     await queueViewPush(tx, view);
@@ -228,16 +177,9 @@ async function recordCorsacEvent(
 }
 
 /**
- * Is one of our signers still to sign? Asked of Corsac itself, and only for
- * Fennec's own paper — the one kind of document its API key can read.
- *
- * Nothing in the event can answer it. Corsac emits the LAST signer's
- * `recipient.signed` before `document.completed`, so when we signed first the
- * client's signature arrives looking exactly like one still waiting on us; a
- * document made by hand therefore gets no suffix at all. The live document is
- * the proof: still pending, with a colleague among its signers who has not
- * signed. A Corsac that does not answer (or an instance with no key, which
- * answers `not_configured` without a request) costs the suffix, never the line.
+ * Asked of Corsac, and only for Fennec's own paper, the one kind its API key can read. The event cannot
+ * say: Corsac emits the last signer's `recipient.signed` before `document.completed`, so a finished
+ * document looks like one still waiting on us. No answer costs the suffix, never the line.
  */
 async function awaitingOurSignature(tx: DbOrTx, documentId: string): Promise<boolean> {
   const live = await getDocument(documentId);
@@ -251,15 +193,9 @@ async function awaitingOurSignature(tx: DbOrTx, documentId: string): Promise<boo
 }
 
 /**
- * The contact behind the address — or, for Fennec's own paper, the counterparty
- * the document was drawn for, when this is that recipient AND still the address
- * Fennec bound them to. That covers a contact whose address changed in Fennec
- * after the paper went out.
- *
- * The address check is what keeps it honest. Corsac lets a sent, unopened signer
- * be edited in place — same recipient id, new person — so a buyer who forwards
- * the NDA to their counsel keeps our recipient id and changes who it is. That
- * view is counsel's, and must not be filed under the buyer.
+ * For Fennec's own paper, the counterparty it was drawn for, when this is that recipient and still the
+ * address Fennec bound. The address check matters: Corsac lets an unopened signer be edited in place with
+ * the same recipient id, and another person's view must not be filed under the buyer.
  */
 async function viewerContact(
   tx: DbOrTx,
@@ -289,7 +225,6 @@ async function viewerContact(
 }
 
 
-/** Is this signer's first open of the document already a line on a timeline? */
 async function viewRecorded(tx: DbOrTx, documentId: string, recipientId: string): Promise<boolean> {
   const [row] = await tx
     .select({ id: activities.id })
@@ -307,7 +242,6 @@ async function viewRecorded(tx: DbOrTx, documentId: string, recipientId: string)
   return Boolean(row);
 }
 
-/** A signer's first open, as Corsac's own record of the document tells it: the view webhook's body, rebuilt. */
 export function viewEventsOf(doc: CorsacDocument): CorsacRecipientEvent[] {
   if (doc.testMode) return [];
   return doc.recipients.flatMap((r) =>
@@ -318,9 +252,8 @@ export function viewEventsOf(doc: CorsacDocument): CorsacRecipientEvent[] {
 }
 
 /**
- * The catch-up for opens the webhook never delivered (Fennec was down, or the endpoint was subscribed later): the
- * sync reads the document anyway, and every signer's first open it finds that is not on the timeline yet is
- * recorded at Corsac's own time. Never rings or mails, since the moment has passed.
+ * Opens the webhook never delivered, recorded at Corsac's own time from the document the sync reads
+ * anyway. Never rings or mails: the moment has passed.
  */
 export async function recordMissedViews(tx: DbOrTx, doc: CorsacDocument): Promise<void> {
   for (const event of viewEventsOf(doc)) await recordCorsacEvent(tx, event, { ring: false });

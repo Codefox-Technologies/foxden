@@ -1,18 +1,15 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolServer as McpServer } from "../registry";
 import { z } from "zod/v3";
 import { jsonContent } from "../tool-kit";
 import { withUntrustedNote } from "../untrusted";
 
 /**
- * The caller's own mailbox over MCP (everything a screen does): Settings, Integrations' Connect row and
- * the record pages' mail panel (the messages with a record's people, the upcoming meetings, how warm the relationship
- * reads, and Import onto the timeline), for Gmail and Outlook alike. Every key's, and always the caller's own
- * mailbox, as on the screen. The consent page itself is the provider's, in a browser: `connect_mailbox` returns where
- * to send the person. Hidden with both mailbox integrations unconfigured (`INTEGRATION_TOOLS`). Bound in
- * `bindings/surfaces.ts`; faked in the tests.
+ * Every key's, and always the caller's own mailbox. The consent page is the provider's, in a browser:
+ * `connect_mailbox` returns where to send the person. Hidden with both mailbox integrations unconfigured
+ * (`INTEGRATION_TOOLS`).
  */
 
-export const MAILBOX_PROVIDERS = ["google", "microsoft"] as const;
+const MAILBOX_PROVIDERS = ["google", "microsoft"] as const;
 type Provider = (typeof MAILBOX_PROVIDERS)[number];
 type Subject = { dealId?: string; leadId?: string; contactId?: string };
 

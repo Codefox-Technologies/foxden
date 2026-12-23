@@ -1,5 +1,5 @@
 /*
- * The suite dock (react/Dock.tsx): the seven foxes on a glass shelf, swelling
+ * The suite dock (react/Dock.tsx): the apps' foxes on a glass shelf, swelling
  * toward the pointer. Chassis roles only; each icon's ground is its species
  * colour, passed as --dock-color by the component. Fixed to the viewport foot.
  */
@@ -20,7 +20,7 @@
     align-items: flex-end;
     justify-content: space-evenly;
     gap: clamp(6px, 1.6vw, 16px);
-    width: min(calc(100vw - 32px), 580px);
+    width: min(calc(100vw - 32px), 690px);
     margin: 0;
     padding: 8px clamp(12px, 3vw, 24px);
     list-style: none;
@@ -165,7 +165,8 @@
   }
 
   @media (pointer: coarse) { .fx-dock-tray { --base: 40px; } }
-  @media (max-width: 520px) { .fx-dock-tray { --base: 34px; padding-inline: 10px; } }
+  /* A phone's width shared by nine icons, their gaps and the shelf's own edges. */
+  @media (max-width: 520px) { .fx-dock-tray { --base: min(34px, calc((100vw - 100px) / 9)); padding-inline: 10px; } }
 
   @media (prefers-reduced-motion: reduce) {
     .fx-dock-tray, .fx-dock-item[data-launch] { animation: none; }

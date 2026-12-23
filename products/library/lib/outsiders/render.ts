@@ -1,17 +1,8 @@
 /**
- * A delivered doc (design §8.4): its version's markdown, read only, as the codec reads it, with what
- * could take a reader anywhere else taken out. The result is ProseMirror JSON in the codec's schema,
- * which the browser draws with the schema's own DOM rules (components/shares/DeliveredBody.tsx), so
- * nothing in a version is ever parsed as HTML.
- *
- * - A link (a web link, an autolink, a `[[page link]]`) is its words, as plain text: a delivered page
- *   leads nowhere, and never names a page the reader cannot open. A mention is its `@Name`, never the
- *   person's address.
- * - An image is drawn only when it is one of this version's own (`hashes`, the boundary's), at the
- *   share's own image path. Any other, another site's included, is its description in brackets and is
- *   never loaded: loading it would tell that site who read the page and when (§16.8).
- * - The frontmatter (the page's properties, its typed links) is left out.
- * - Raw HTML stays what the codec makes of it everywhere: source, shown as text.
+ * Nothing in a version is ever parsed as HTML. A link is its words, so a delivered page never names a page
+ * the reader cannot open, and a mention never shows the person's address. An image is drawn only when it
+ * is one of this version's own (`hashes`): loading another would tell that site who read the page. The
+ * frontmatter is left out.
  */
 import { markdownToDoc, schema } from "@/lib/doc/codec";
 import { pageLinkText } from "@/lib/editor/extensions";

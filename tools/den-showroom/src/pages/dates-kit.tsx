@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Calendar } from '@brand/react/Calendar';
-import { DateInput, DatePicker, DateRangePicker, DateTimeField, PeriodPicker, TimeInput } from '@brand/react/DateField';
+import { DateInput, DatePicker, DateRangePicker, DateTimeField, TimeInput } from '@brand/react/DateField';
 import type { DateRange } from '@brand/react/calendar-grid';
 import { Field } from '@brand/react/Form';
 import { LocaleProvider } from '@brand/react/locale';
@@ -83,13 +83,6 @@ function MeetingForm() {
     <div className="sr-row"><Button type="reset">Reset dates</Button><Button type="submit" variant="primary">Save meeting time</Button></div>
     <p role="status">{result || 'This specimen saves a preview here.'}</p>
   </form>;
-}
-function PeriodExample() {
-  const [route, setRoute] = useState('/reports?owner=priya&period=this_month');
-  return <div className="sr-stack">
-    <PeriodPicker href={route} onNavigate={setRoute} today={today} storageKey="den-showroom:dates-period" />
-    <p role="status">Report URL: <code>{route}</code></p>
-  </div>;
 }
 function RangeExample() {
   const [range, setRange] = useState<DateRange>({ from: '2026-10-07', to: '2026-10-20' });
@@ -184,16 +177,6 @@ export function DatesKitPage() {
         <Specimen caption="Read-only"><DateTimeField label="Recording started" defaultValue="2026-10-14T11:00" readOnly timeZone="Europe/London" /></Specimen>
         <Specimen caption="Disabled"><DateTimeField label="Scheduled archive" defaultValue="2026-12-01T02:00" disabled timeZone="UTC" /></Specimen>
         <Specimen caption="Narrow"><div style={{ width: '100%', maxWidth: 260 }}><DateTimeField label="Partnership review with Meridian Logistics" defaultValue="2026-10-23T14:30" timeZone="America/New_York" /></div></Specimen>
-      </div>
-    </Section>
-    <Section title="PeriodPicker" lede="Chooses the period a report covers, from presets such as this month down to custom dates. The period lives in the address, so a shared link shows the same numbers.">
-      <Specimen wide caption="Sales report, URL held in this preview"><PeriodExample /></Specimen>
-      <div className="sr-grid">
-        <Specimen caption="More period selected"><PeriodPicker href="/reports?period=last_quarter" onNavigate={() => {}} today={today} /></Specimen>
-        <Specimen caption="Disabled"><PeriodPicker href="/reports?period=this_week" today={today} disabled /></Specimen>
-        <Specimen caption="Read-only"><PeriodPicker href="/reports?period=today" today={today} readOnly /></Specimen>
-        <Specimen caption="Narrow, wrapping row"><div style={{ width: '100%', maxWidth: 260 }}><PeriodPicker href="/reports?period=this_month" onNavigate={() => {}} today={today} /></div></Specimen>
-        {states.map(state => <Specimen caption={`Preset: ${state}`} key={state}><Force state={state} target=".fx-period-link"><PeriodPicker href="/reports?period=today" onNavigate={() => {}} today={today} /></Force></Specimen>)}
       </div>
     </Section>
   </Page>;

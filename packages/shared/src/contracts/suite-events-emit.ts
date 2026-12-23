@@ -1,16 +1,8 @@
 /**
- * The producer's write: one suite event, appended to the product's own outbox.
- *
- * Every product that emits (Fennec, Corsac, Arctic) did the same three things:
- * stand down when Admin is not connected, build the event against the catalogue
- * (a payload the catalogue refuses is logged and dropped, never thrown, because
- * an event must not fail the change it describes), and insert the row with the
- * caller's own handle so it commits or rolls back with the domain write. What
- * differs is the table and the driver, so that is the port: the product passes
- * `insert`, this holds no table.
- *
- * A failed insert is not caught here. The handle is the domain write's own
- * transaction, which a failed statement has already aborted.
+ * Appends one suite event to the product's outbox with the caller's handle, so it commits or rolls back with the
+ * domain write. A payload the catalogue refuses is logged and dropped: an event must not fail the change it
+ * describes.
+ * A failed insert is not caught: it has already aborted the caller's transaction.
  */
 
 import { buildSuiteEvent, type SuiteEvent, type SuiteEventType } from "./suite-events.ts";
@@ -25,9 +17,8 @@ export interface SuiteEventEmitPort {
   /** The tenant, as the product knows it; a thunk when it must be loaded lazily. Null for a single-tenant install. */
   orgId: string | null | (() => string | null | Promise<string | null>);
   /**
-   * Write the row with the caller's handle. Its row id is the product's choice
-   * (Fennec and Corsac reuse `event.id`). Return false when nothing was written
-   * (Arctic's unique event id); any other result counts as written.
+   * Write the row with the caller's handle. Return false when nothing was written; any other result counts as
+   * written.
    */
   insert(event: SuiteEvent): Promise<boolean | void>;
   /** Defaults to `console.error`, read at call time. */

@@ -4,12 +4,8 @@ import { features } from "@/config/env";
 import { PageSwitch } from "../page-switch";
 
 /**
- * Route guard for the `partners` module.
- *
- * A layout rather than a line in every page: it wraps every nested route, so
- * a partner or its payouts cannot be reached by typing the URL when the module is
- * off. Hiding the sidebar entry is presentation; this is the refusal.
- * An admin switching the page off in Settings, Pages hides it without the 404.
+ * The refusal when the `partners` module is off: a layout wraps every nested route, so typing the URL does
+ * not get past it. An admin switching the page off hides it without the 404.
  */
 export default function PartnersLayout({ children }: { children: ReactNode }) {
   if (!features.module("partners")) notFound();

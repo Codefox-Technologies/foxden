@@ -1,7 +1,4 @@
-/**
- * Pointer-drawn signature pad over a <canvas>: midpoint-quadratic smoothing, DPR
- * backing store, trimmed and capped export. The caller forwards pointer coordinates.
- */
+/** A pointer-drawn signature pad over a <canvas>. The caller forwards pointer coordinates. */
 
 import { capCanvasEdge, trimCanvasToInk } from "./ink-trim.ts";
 

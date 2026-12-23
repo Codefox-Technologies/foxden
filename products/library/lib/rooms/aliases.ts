@@ -23,10 +23,10 @@ import { isOutsideToken } from "@/lib/outside/host";
 export const SLUG = /^[a-z0-9][a-z0-9-]{0,79}$/;
 
 /** A download address, `/r/<t>/<name>` (`deck.pdf`): a file name, never one of the room's own routes. */
-export const DOWNLOAD_ALIAS = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
+const DOWNLOAD_ALIAS = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 
 /** The room's own routes under `/r/<t>/`, which no download address may take. */
-export const RESERVED_NAMES: ReadonlySet<string> = new Set(["doc", "privacy", "file", "i", "pdfjs", "logo", "api", "gate", "join", "verify"]);
+const RESERVED_NAMES: ReadonlySet<string> = new Set(["doc", "privacy", "file", "i", "pdfjs", "logo", "card", "api", "gate", "join", "verify"]);
 
 /** An item's slug from its title: lowercase words joined by hyphens. */
 export function slugFor(title: string): string {

@@ -16,7 +16,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { email as mailConfig, shareSettings } from "@/lib/config/env";
+import { email as mailConfig } from "@/lib/config/env";
 import type { Db, DbOrTx, Tx } from "@/lib/db/client";
 import { invitees, roomEvents, rooms, shareSessions, users } from "@/lib/db/schema";
 import { newId } from "@/lib/ids";
@@ -251,9 +251,7 @@ export async function joinRoom(tx: Tx, given: RoomRow, address: string, name: st
           body: `${hourly === 1 ? "1 person" : `${hourly} people`} came in by the room's link within an hour, which is as many as it is set to let in, so it is turning newcomers away until the hour has passed. To let in more, change "${OPEN_JOINS_WORDS.label}" under Who can open it, in the room's Share panel. If they are not people you expect, change who can open the room, or remove the ones who never came in from the People list.`,
           href: `/rooms/${room.id}?panel=share`,
           roomId: room.id,
-          context: room.name,
-          dedupeKey: `room.link-busy:${room.id}:${Math.floor(now.getTime() / 3_600_000)}`,
-          at: now,
+          groupKey: `room.link-busy:${room.id}:${Math.floor(now.getTime() / 3_600_000)}`,
         },
       ]);
       return refused;
@@ -280,8 +278,6 @@ export async function joinRoom(tx: Tx, given: RoomRow, address: string, name: st
         body: `${OPEN_LINK_PEOPLE} people have come in by the room's link, so it lets nobody else in. Remove the ones who never came in from the People list, or invite people by name.`,
         href: `/rooms/${room.id}?panel=share`,
         roomId: room.id,
-        context: room.name,
-        at: now,
       },
     ]);
   return { ok: true, token, invitee: row! };
@@ -402,8 +398,6 @@ export async function sendInvitations(db: Db, viewer: Viewer, roomId: string, in
           body: sent.join(", "),
           href: `/rooms/${room.id}#people`,
           roomId: room.id,
-          context: room.name,
-          at: now,
         },
       ]);
   });

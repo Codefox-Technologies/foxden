@@ -26,16 +26,8 @@ function isStatus(v: unknown): v is Status {
 }
 
 /**
- * The job queue.
- *
- * It used to be `listJobs(db, { limit: 100 })` under a header that said so out
- * loud — "the 100 most recent jobs" — which means a `dead` job older than the
- * last hundred outbox writes was unreachable from the browser, and a dead job
- * is the one thing this screen exists to find. The query runs here rather than
- * through `listJobs` because that reader takes no offset, and the status chips
- * are tallied here too — scoped to the kind facet, so the row that filters the
- * table is also the health read an admin opens this page for, and pressing a
- * chip produces the number it advertised.
+ * Not `listJobs`, which takes no offset, so an old `dead` job could not be reached. The status chips are
+ * tallied within the kind facet.
  */
 export default async function JobQueuePage({
   searchParams,
@@ -59,16 +51,14 @@ export default async function JobQueuePage({
       .select()
       .from(jobOutbox)
       .where(where)
-      // created_at alone is not a total order here either — a transaction
-      // enqueues several jobs at the same now(), and an ambiguous sort makes
-      // two pages repeat and skip rows.
+      // created_at alone is not a total order: a transaction enqueues several jobs at the same now(), and pages
+      // would repeat and skip rows.
       .orderBy(desc(jobOutbox.createdAt), desc(jobOutbox.id))
       .limit(PAGE_SIZE)
       .offset((page - 1) * PAGE_SIZE),
     db.select({ total: count() }).from(jobOutbox).where(where),
-    // Scoped to the kind facet, not the whole outbox: the chips carry `kind`
-    // through in their own hrefs, so a whole-queue tally advertised a number
-    // that pressing it could not produce.
+    // Scoped to the kind facet: the chips carry `kind` in their own hrefs, so a whole-queue tally would
+    // promise rows a press cannot show.
     db
       .select({ status: jobOutbox.status, count: count() })
       .from(jobOutbox)
@@ -85,8 +75,6 @@ export default async function JobQueuePage({
     const q = new URLSearchParams();
     if (next) q.set("status", next);
     if (kind) q.set("kind", kind);
-    // No `page`: a different status has a different set of rows, so carrying
-    // the offset would land on an empty screen.
     return q.toString() ? `/settings/jobs?${q.toString()}` : "/settings/jobs";
   };
 
@@ -170,8 +158,6 @@ export default async function JobQueuePage({
               )}
             </div>
           ) : (
-            // A bare select brings the lease bookkeeping along too, which is a
-            // superset of what `JobRow` names, so the table's contract holds.
             <JobsTable jobs={rows} locale={locale} />
           )}
 

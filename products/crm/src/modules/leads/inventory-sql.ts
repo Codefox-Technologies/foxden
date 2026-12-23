@@ -1,7 +1,7 @@
 import { sql, type SQLWrapper } from "drizzle-orm";
 import { stageSql } from "./stage-sql";
 
-/** Keep the dashboard and its drill-through list on exactly the same buckets. */
+/** The dashboard and its drill-through list must use exactly the same buckets. */
 export function leadInventoryStageSql(id: SQLWrapper, status: SQLWrapper) {
   return sql`CASE WHEN ${status} IN (${stageSql("meeting_booked")}, ${stageSql("parked")}) AND (
     SELECT dm.outcome FROM discovery_meetings dm WHERE dm.lead_id = ${id}

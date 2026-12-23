@@ -1,0 +1,114 @@
+/* Lane V2: workload and dispatch views. Lane RD-KV: on Sechura's tokens and the
+ * vivid palette (app/colours.css): load reads as colour, a job wears its stage's fill,
+ * a pin its stage's solid. */
+
+.wl-rv-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 12px; }
+.wl-rv-range { font-family: var(--sx-font-title); font-weight: var(--sx-weight-strong); font-size: var(--sx-text-lg); color: var(--fx-ink); min-width: 12ch; margin-left: 4px; }
+.wl-rv-note { margin: 0 0 10px; color: var(--fx-muted); font-size: var(--sx-text-sm); }
+
+/* shared grid scaffold: a sticky label column, then one column per period / slot */
+.wl-rv-scroll { overflow: auto; max-height: calc(var(--sx-view-room) - 48px); border: 1px solid var(--fx-line); border-radius: var(--sx-r-panel); background: var(--fx-surface); box-shadow: var(--sx-elev-1); }
+/* Lane LO-A: under the workload's note, the room less that line too. */
+.wl-rv-note ~ .wl-rv-scroll { max-height: calc(var(--sx-view-room) - 78px); }
+.wl-rv-grid { display: grid; min-width: max-content; }
+.wl-rv-head { position: sticky; background: var(--fx-surface); z-index: 1; top: 0; padding: 10px 8px; font-size: var(--sx-text-sm); font-weight: var(--sx-weight-medium); color: var(--fx-muted); border-bottom: 1px solid var(--fx-line); text-align: center; white-space: nowrap; }
+/* Today's column: an accent pill on its head. */
+.wl-rv-head[data-today="true"] { color: var(--fx-accent-fill-ink); font-weight: var(--sx-weight-strong); background: linear-gradient(var(--fx-accent-fill), var(--fx-accent-fill)) center / calc(100% - 12px) 26px no-repeat, var(--fx-surface); border-radius: 0; }
+.wl-rv-corner { left: 0; z-index: 2; text-align: left; padding-left: 12px; }
+/* Lane LO-A: 2, over the dispatch jobs (1, drawn after it): scrolled sideways, they ran over the pinned names. */
+.wl-rv-label { position: sticky; background: var(--fx-surface); z-index: 2; left: 0; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--fx-line-soft); border-right: 1px solid var(--fx-line); min-width: var(--wl-rv-label-w, 200px); box-sizing: border-box; overflow: hidden; font-weight: var(--sx-weight-medium); }
+.wl-rv-label small { color: var(--fx-muted); margin-left: auto; font-size: var(--sx-text-xs); font-weight: var(--sx-weight-regular); }
+.wl-wl-cap { margin: -4px -6px -4px 0; opacity: 0; transition: opacity var(--sx-dur-quick) var(--sx-ease-standard); }
+.wl-rv-label:hover .wl-wl-cap, .wl-wl-cap:focus-visible { opacity: 1; }
+@media (hover: none) { .wl-wl-cap { opacity: 1; } }
+
+/* workload cells: each a block whose colour says how full the week is */
+.wl-wl-cell {
+  all: unset; position: relative; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 10px 12px; min-width: 88px;
+  border-bottom: 1px solid var(--fx-line-soft); cursor: pointer; font-size: var(--sx-text-xs); color: var(--fx-ink);
+  --load: transparent; --load-bar: var(--fx-muted); --load-ink: var(--fx-muted);
+}
+.wl-wl-cell::before { content: ""; position: absolute; inset: 5px; z-index: 0; border-radius: var(--sx-r-card); background: var(--load); transition: background-color var(--sx-dur-quick) var(--sx-ease-standard), box-shadow var(--sx-dur-quick) var(--sx-ease-standard); }
+.wl-wl-cell > * { position: relative; z-index: 1; }
+.wl-wl-cell[data-load="ok"] { --load: var(--wl-colour-moss-tint); --load-bar: var(--wl-colour-moss); --load-ink: var(--wl-colour-moss-ink); }
+.wl-wl-cell[data-load="near"] { --load: var(--wl-colour-sand-tint); --load-bar: var(--wl-colour-sand); --load-ink: var(--wl-colour-sand-ink); }
+.wl-wl-cell[data-load="over"] { --load: var(--wl-colour-rose-tint); --load-bar: var(--wl-colour-rose); --load-ink: var(--wl-colour-rose-ink); }
+.wl-wl-cell:hover::before { box-shadow: inset 0 0 0 1px var(--fx-line-strong); background: color-mix(in oklch, var(--load), var(--sx-hover-strong) 40%); }
+.wl-wl-cell:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: -4px; border-radius: var(--sx-r-card); }
+.wl-wl-cell[data-absent="true"]::before { background: repeating-linear-gradient(135deg, transparent 0 6px, var(--fx-surface-2) 6px 12px); }
+.wl-wl-bar { height: 6px; border-radius: var(--sx-r-pill); background: color-mix(in oklch, var(--fx-surface-2) 80%, transparent); overflow: hidden; }
+.wl-wl-bar > span { display: block; height: 100%; background: var(--load-bar); border-radius: inherit; transition: width var(--sx-dur-slow) var(--sx-ease-enter); }
+.wl-wl-num { font-variant-numeric: tabular-nums; color: var(--load-ink); font-weight: var(--sx-weight-medium); }
+.wl-wl-cell[data-load="none"] .wl-wl-num { color: var(--fx-muted); font-weight: var(--sx-weight-regular); }
+.wl-wl-cell[data-over="true"] .wl-wl-num { font-weight: var(--sx-weight-strong); }
+.wl-rv-label .wl-wl-num[data-over="true"] { color: var(--wl-colour-rose-ink); font-weight: var(--sx-weight-strong); }
+.wl-wl-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; min-width: 220px; }
+.wl-wl-list button { all: unset; cursor: pointer; }
+.wl-wl-list button:hover { color: var(--fx-accent-ink); text-decoration: underline; }
+.wl-week-inputs { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.wl-week-inputs label { display: flex; flex-direction: column; gap: 4px; font-size: var(--sx-text-xs); color: var(--fx-muted); }
+.wl-absence-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: var(--sx-text-sm); }
+.wl-absence-list li { display: flex; align-items: center; gap: 8px; }
+
+
+/* dispatch */
+.wl-dp-cell { position: relative; min-width: 0; min-height: 54px; border-bottom: 1px solid var(--fx-line-soft); border-left: 1px solid var(--fx-line-soft); transition: background-color var(--sx-dur-quick) var(--sx-ease-standard); }
+.wl-dp-cell[data-absent="true"] { background: repeating-linear-gradient(135deg, transparent 0 6px, var(--fx-surface-2) 6px 12px); }
+.wl-dp-cell[data-over="true"] { box-shadow: inset 0 -3px 0 var(--wl-colour-rose); }
+/* Lane RD-DD: under a dragged job the slot's column washes; the landing block shows where the job will sit, its whole length. */
+.wl-dp-cell[data-drop="true"] { background: color-mix(in srgb, var(--fx-accent) 6%, transparent); }
+.wl-dp-landing {
+  position: relative; z-index: 0; align-self: stretch; margin: 4px 2px; display: flex; align-items: center; min-width: 0; padding: 0 8px;
+  border-radius: var(--sx-r-control); border: 1.5px dashed var(--fx-accent); background: color-mix(in srgb, var(--fx-accent) 12%, var(--fx-surface));
+  color: var(--fx-accent-ink); font-size: var(--sx-text-xs); font-weight: var(--sx-weight-strong); pointer-events: none;
+  animation: sx-slot-open 160ms var(--sx-ease-enter);
+}
+.wl-dp-landing[data-colour] { border-color: var(--wl-colour); background: var(--wl-tint); color: var(--wl-ink); }
+.wl-dp-landing span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* A job: a block in its stage's fill under its own ink; without a stage, the accent's soft. */
+.wl-dp-job {
+  position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 30px; overflow: hidden; margin: 0 4px; padding: 0 8px; box-sizing: border-box;
+  border-radius: var(--sx-r-control); background: var(--fx-accent-soft); color: var(--fx-ink); border: 0; font-size: var(--sx-text-xs); cursor: grab;
+  transition: box-shadow var(--sx-dur-quick) var(--sx-ease-standard), transform var(--sx-dur-quick) var(--sx-ease-standard), opacity var(--sx-dur-quick) var(--sx-ease-standard);
+}
+.wl-dp-job[data-colour] { background: var(--wl-fill); color: var(--wl-on); }
+.wl-dp-job:hover { box-shadow: var(--sx-elev-2); transform: translateY(-1px); }
+.wl-dp-job[data-dragging="true"] { transform: none; box-shadow: inset 0 0 0 1.5px var(--fx-line-strong); background: repeating-linear-gradient(-45deg, transparent 0 5px, color-mix(in srgb, var(--fx-ink) 6%, transparent) 5px 10px); color: var(--fx-muted); }
+.wl-dp-job[data-dragging="true"] > * { opacity: 0.45; }
+.wl-dp-job[data-landed] { animation: sx-land-glow 700ms var(--sx-ease-standard); }
+.sx-lift.wl-dp-job > .fx-btn { display: none; }
+@media (prefers-reduced-motion: reduce) { .wl-dp-landing, .wl-dp-job[data-landed] { animation: none; } }
+/* The Move button floats over the card's end, so a one-hour card still shows its id. */
+.wl-dp-job > .fx-btn { position: absolute; right: 3px; top: 50%; translate: 0 -50%; opacity: 0; background: var(--fx-surface); color: var(--fx-ink); }
+.wl-dp-job:hover > .fx-btn, .wl-dp-job:focus-within > .fx-btn { opacity: 1; }
+/* A conflict keeps the job's colour and rings it in rose, with the warning beside its name. */
+.wl-dp-job[data-conflict="true"] { box-shadow: 0 0 0 2px var(--fx-surface), 0 0 0 4px var(--wl-colour-rose); }
+.wl-dp-job-title { all: unset; cursor: pointer; font-weight: var(--sx-weight-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+.wl-dp-job-title:hover { text-decoration: underline; }
+.wl-dp-job-title:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); border-radius: var(--sx-r-cell); }
+.wl-dp-flag { display: inline-flex; align-items: center; color: var(--wl-colour-rose-ink); }
+.wl-dp-job[data-colour] .wl-dp-flag { color: inherit; }
+.wl-dp-tray { margin-top: 12px; padding: 12px; border: 1.5px dashed var(--fx-line-strong); border-radius: var(--sx-r-panel); }
+.wl-dp-tray ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.wl-dp-tray li { min-width: 0; max-width: 100%; }
+.wl-dp-tray .wl-dp-job { margin: 0; }
+.wl-dp-load { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.wl-dp-load[data-over="true"] { color: var(--wl-colour-rose-ink); font-weight: var(--sx-weight-strong); }
+.wl-dp-move { display: flex; flex-direction: column; gap: 12px; }
+.wl-dp-move .fx-label { display: flex; flex-direction: column; gap: 6px; }
+.wl-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* No pointer to hover with: the way to move a job shows, beside its name rather than over it. */
+@media (hover: none) {
+  .wl-dp-job { gap: 2px; padding-right: 0; }
+  .wl-dp-job > .fx-btn { position: static; translate: none; flex: none; width: 24px; margin-left: auto; background: transparent; color: inherit; opacity: 1; }
+}
+
+@media (max-width: 900px) {
+  /* Lane LO-A: the note above it takes two lines here. */
+  /* Lane LO-A: the names' column, in the label and in each grid's template (it stayed 200 of a phone's 358). */
+  .wl-rv-scroll { --wl-rv-label-w: 128px; --wl-rv-label-max: 128px; }
+  .wl-rv-label { flex-wrap: wrap; overflow-wrap: anywhere; }
+  /* There a dispatch row's name and its hours stand one above the other. */
+  .wl-rv-label:has(> .wl-dp-load) { flex-direction: column; align-items: flex-start; justify-content: center; gap: var(--sx-space-0); }
+}

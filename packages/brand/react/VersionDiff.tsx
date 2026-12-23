@@ -4,15 +4,10 @@ import { HOUSE_LOCALE } from './locale-defaults';
 import { VERSIONS_MESSAGES, type VersionsMessages } from './messages/versions';
 import { diffSummary, diffText, foldedRuns, sideOf, type DiffBlock, type DiffPart } from './text-diff';
 
-/** Two versions of a page or a document, compared word by word.
- *
- * The marks are typographic and carry no hue. Added text is ink, underlined,
- * on the neutral mark ground; removed text is muted and struck through. A
- * change between versions is not a status (canon 6: green and red say what
- * state a thing is in, and red asks for action now), and the accent means the
- * selection, so neither is spent here. Underline and strike, a sign in the
- * margin and words for a screen reader ("Added: … end of addition") tell the
- * two apart without colour; the legend shows the same marks. */
+/**
+ * The marks carry no hue: a change between versions is not a status, and the accent means the selection. Underline
+ * and strike, a sign in the margin and words for a screen reader tell added from removed without colour.
+ */
 export interface VersionDiffProps extends Omit<ComponentProps<'section'>, 'children'> {
   /** The earlier version's text, paragraphs separated by blank lines. */
   before: string;
@@ -42,8 +37,8 @@ function Mark({ part, block, m }: { part: DiffPart; block?: boolean; m: Versions
   if (part.kind === 'equal') return <>{part.text}</>;
   const added = part.kind === 'insert';
   const Tag = added ? 'ins' : 'del';
-  // A space at either edge stays in the text but outside the mark, so an underline or a strike covers words
-  // only; a change that is only spacing (whitespace exact) keeps its spaces inside, or nothing would show.
+  // A space at either edge stays outside the mark, so an underline covers words only; a change that is only spacing
+  // keeps its spaces inside, or nothing would show.
   const [, lead, words, trail] = /\S/.test(part.text) ? /^(\s*)([\s\S]*?)(\s*)$/.exec(part.text)! : ['', '', part.text, ''];
   return <>{lead}<Tag className={added ? 'fx-diff-ins' : 'fx-diff-del'}>
     <span className="fx-diff-sr">{added ? (block ? m.addedParagraph : m.addedWords) : (block ? m.removedParagraph : m.removedWords)}</span>

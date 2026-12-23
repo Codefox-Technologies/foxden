@@ -1,12 +1,4 @@
-/**
- * One kind of gate step (design §11.4): what its owner configures, whom it may open the room
- * for, and the state it is in for one invitee, read from the records loaded for the whole view (so a
- * kind's `evaluate` reads nothing itself and the owner's screen evaluates every invitee from one load).
- *
- * A built-in kind keeps its own records (acceptances, verifications, answers, approvals). A kind whose
- * truth is held outside Library (Corsac's signing, Fennec's deal document) names a `source`: its state is
- * kept in `gate_states`, fed by deduplicated events (../events.ts) and reconciled (../reconcile.ts).
- */
+/** A kind's `evaluate` reads nothing itself: the owner's screen evaluates every invitee from one load. */
 import type { z } from "zod/v3";
 import type { DbOrTx } from "@/lib/db/client";
 import type { gateAcceptances, gateAnswers, gateApprovals, gateStates, gateSteps, gateVerifications, OpensFor } from "@/lib/db/schema";
@@ -21,7 +13,7 @@ export type ApprovalRow = typeof gateApprovals.$inferSelect;
 export type StateRow = typeof gateStates.$inferSelect;
 
 /** Why a step is shut that the person cannot change by taking it. */
-export type LockedWhy =
+type LockedWhy =
   /** Its source is not set up on this Library (Corsac, Fennec), or the kind is not built yet. */
   | "not-connected"
   /** Its source did not answer, or refused. */
@@ -35,11 +27,8 @@ export type LockedWhy =
 
 export type StepState =
   | { state: "done"; at: Date | null }
-  /** This person takes it now. */
   | { state: "todo" }
-  /** Taken, and waiting on someone else: an approver, a signatory. */
   | { state: "waiting"; on: string | null }
-  /** Someone who decides said no. */
   | { state: "refused" }
   | { state: "locked"; why: LockedWhy };
 
@@ -53,7 +42,7 @@ export interface GateRecords {
   states: StateRow[];
 }
 
-export interface EvaluateInput<C, P> {
+interface EvaluateInput<C, P> {
   step: StepRow;
   config: C;
   prepared: P;
@@ -70,18 +59,13 @@ export interface SourceFact {
   ref?: string | null;
 }
 
-/**
- * A source a kind follows (filled by phase 2's signing and deal-room work). `read` is how reconciliation
- * asks it, and must give up when `signal` aborts (the budget); throwing is "unavailable", and "nothing made
- * there yet" is `{ done: false }`. Its events reach the engine through ../events.ts's `applyFact`.
- */
+/** `read` must give up when `signal` aborts. Throwing means unavailable; nothing made there yet is `{ done: false }`. */
 export interface SourceAdapter {
   /** The name `gate_events.source` records. */
   name: string;
   read(input: { db: DbOrTx; room: RoomRow; step: StepRow; inviteeId: string | null; state: StateRow | null; signal: AbortSignal }): Promise<SourceFact>;
 }
 
-/** The room a step is configured for, and who is configuring it. */
 export interface ConfigureContext {
   db: DbOrTx;
   viewer: Viewer;
@@ -92,20 +76,16 @@ export interface ConfigureContext {
 
 export interface GateStepKind<C = unknown, P = unknown> {
   kind: string;
-  /** The owner's name for the kind. */
   label: string;
-  /** One line the owner reads when choosing it. */
   describe: string;
   /** The visitor's heading for a step that sets none. */
   title: string;
-  /** Whom it may open the room for, and the default (founder). */
   opensFor: { default: OpensFor; choices: readonly OpensFor[] };
   /** Whether it can be taken on this install (its source set up, the kind built); while not, it is locked "not-connected" and nothing is asked. */
   connected(): boolean;
   /**
-   * Why a step of it cannot be passed on this install while it otherwise can be set up, or null. Unlike `connected`,
-   * nothing is locked by it (what people already did under it stands): the owner is not offered the kind, an existing
-   * step says so in Share, and a visitor is told plainly instead of being handed a button that fails.
+   * Unlike `connected`, nothing is locked by it: what people already did under the step stands, but the
+   * owner is not offered the kind and a visitor is told plainly.
    */
   blocked?(): string | null;
   /** A source outside Library, or null for a kind that keeps its own records. */
@@ -123,16 +103,13 @@ export interface GateStepKind<C = unknown, P = unknown> {
   evaluate(input: EvaluateInput<C, P>): StepState;
 }
 
-/** A form's fields by name; a repeated field is its last value unless the kind reads it as a list. */
 export type FormValues = Record<string, string>;
 
-/** The visitor's heading and introduction every kind may set. */
 export interface Wording {
   title?: string;
   intro?: string;
 }
 
-/** The newest of rows by a time, or undefined. */
 export function newest<T>(rows: readonly T[], at: (r: T) => Date): T | undefined {
   let best: T | undefined;
   for (const r of rows) if (!best || at(r) > at(best)) best = r;

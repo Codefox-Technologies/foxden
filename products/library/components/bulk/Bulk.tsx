@@ -5,13 +5,7 @@ import { modalOpen } from "@/packages/brand/react/keys";
 import { isRedirect, toastError } from "@/packages/brand/react/toast-store";
 import { BulkBar, BulkSelectionProvider, PickAll, PickBox, type BulkBarAction, type BulkSelection } from "@/packages/brand/react/Selection";
 
-/**
- * Bulk select on a Library list (den canon v9, 7.5; H7), over the library's Selection parts: a box over each row's
- * leading tile (shown on hover, on focus, and on every row while anything is picked), select-all in the header, and
- * the bulk bar in the toolbar's place while anything is picked. Space toggles a focused box (it is a native checkbox),
- * Shift extends a range, and Escape inside the list clears the pick (the library's parts leave Escape to the
- * product). Each list (PageList, RoomsBulk, SpacesBulk) builds its own actions from the single ones it already has.
- */
+/** The library's selection parts leave Escape to the product: inside the list it clears the pick. */
 
 interface Bulk {
   selection: BulkSelection;
@@ -28,8 +22,8 @@ function Bar() {
 }
 
 /**
- * The list's card with its pick: the bar first, in the toolbar's place (the toolbar is hidden while anything is
- * picked, den-v9.css), unless the toolbar is drawn inside a `Table`, where `BulkToolbar` takes its place.
+ * The toolbar is hidden while anything is picked (den-v9.css). One drawn inside a `Table` uses
+ * `BulkToolbar` instead.
  */
 export function BulkScope({ selection, actions: given, label, note, bar = true, className, children }: Bulk & { bar?: boolean; className?: string; children: ReactNode }) {
   const actions = useMemo(() => given.map(toasting), [given]);
@@ -56,10 +50,10 @@ export function BulkScope({ selection, actions: given, label, note, bar = true, 
 }
 
 /**
- * An action that throws (its refusal, or offline, a 500) says so in a toast as well as in the bar's own line, which
- * sits beside the buttons and may be out of the person's eye. The error goes on to the bar, which still shows it.
+ * A failure is also said in a toast, since the bar's own line may be out of the person's eye. The error
+ * goes on to the bar, which still shows it.
  */
-export function toasting(action: BulkBarAction): BulkBarAction {
+function toasting(action: BulkBarAction): BulkBarAction {
   return {
     ...action,
     onAction: async () => {
@@ -87,13 +81,11 @@ export function BulkToolbar({ children }: { children: ReactNode }) {
   );
 }
 
-/** The header's select-all, when the list has anything to pick. */
 export function BulkPickAll({ label }: { label: string }) {
   const bulk = useContext(BulkContext);
   return bulk && bulk.selection.total > 0 ? <PickAll aria-label={label} /> : null;
 }
 
-/** A row's box, over its leading tile (or on its own, `solo`, where the row has none); nothing for a row it cannot take. */
 export function BulkPick({ id, name, solo = false }: { id: string; name: string; solo?: boolean }) {
   const bulk = useContext(BulkContext);
   // On its own, a row it cannot take keeps the box's room, so the names still line up.

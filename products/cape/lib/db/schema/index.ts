@@ -20,6 +20,5 @@ export * from "./campaigns";
 export * from "./fennec";
 export * from "./prompts";
 export * from "./mcp-audit";
-export * from "./oauth";
-export * from "./notifications";
 export * from "./suite-events";
+export * from "./contacts";

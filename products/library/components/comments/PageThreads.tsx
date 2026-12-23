@@ -7,14 +7,9 @@ import type { Viewer } from "@/lib/spaces/access";
 import { PageThreadsList } from "./PageThreadsList";
 
 /**
- * Threads on a page as a whole (design §6.8), for a page that is not drawn live (a file, an artifact, a
- * mirrored doc), under its body. A live doc's threads are drawn by components/comments/LiveComments.tsx.
- * `canComment` is the page view's decision from the space's setting (lib/spaces/collaboration.ts).
- *
- * A mirrored doc's threads on its passages (an agent quoting it) are listed here with their quotes. A file's
- * threads on a PDF's pages are drawn on those pages for the version on screen (./PdfThreads.tsx); the ones
- * on any other version are listed here, under "On another version", never carried over by page number.
- * A trashed page shows none.
+ * For a page that is not drawn live (a file, an artifact, a mirrored doc). A PDF's threads on the version
+ * on screen are drawn on its pages (./PdfThreads.tsx); those on any other version are listed here, never
+ * carried over by page number. A trashed page shows none.
  */
 export async function PageThreads({ pageId, kind, viewer, live, canComment, trashed }: { pageId: string; kind: PageKind; viewer: Viewer; live: boolean; canComment: boolean; trashed: boolean }) {
   if (live || trashed) return null;

@@ -11,7 +11,7 @@ import { addDocument, addDocumentVersion, getDocument, listDocuments, markDocume
 import { documentStore } from "@/modules/client-record/store";
 import { createCustomField, updateCustomField } from "@/modules/custom-fields/service";
 import { DashboardError } from "@/modules/dashboards/errors";
-import { createDashboard, deleteDashboard, getDashboard, listDashboardTemplates, listDashboards, setDefaultDashboard, updateDashboard, type Viewer } from "@/modules/dashboards/service";
+import { createDashboard, deleteDashboard, getDashboard, listDashboardTemplates, listDashboards, updateDashboard, type Viewer } from "@/modules/dashboards/service";
 import { dashboardFiltersSchema, issuesText } from "@/modules/dashboards/spec";
 import { dashboardCatalog } from "@/modules/dashboards/templates";
 import { resolveFilters, runDashboardWidgets } from "@/modules/dashboards/widgets";
@@ -24,7 +24,6 @@ import { stageLockReason } from "@/modules/leads/stage-roles";
 import { moveDocumentsToLibrary } from "@/modules/library/move-documents";
 import { pipelineSteps } from "@/modules/milestones/pipeline-steps";
 import { listNotificationRules, setNotificationRule } from "@/modules/notifications/rules";
-import { feed as notificationFeed, markRead as markNotificationsRead, unreadCount as notificationUnread } from "@/modules/notifications/feed";
 import { agentPosts, agentReads, sendAgentFeedback } from "@/modules/outbound-agents/service";
 import { pipelinePaperKinds, refusePaperKindTemplate, setPaperKind } from "@/modules/paper/kinds";
 import { listPipelinesWithStages } from "@/modules/pipelines/service";
@@ -44,18 +43,17 @@ import { applySetup, exportSetup } from "@/modules/setup/service";
 import { columnTotals } from "@/modules/totals/service";
 import { MCP_INLINE_FILE_MAX_BYTES } from "@codefox/shared/mcp/file-result.ts";
 
-/** Settings, Customize's model and the configuration areas, readable by every key like the page. */
+/** Readable by every key, like the page. */
 export function customizeBindings({ caller, actorUserId, adminOnly, callerRole, me }: WriteCaller) {
   return {
     dataModel: {
       listFields: async (input) => {
-        // A switched-off module's record types are not this instance's (partners).
+        // A switched-off module's record types are not this instance's.
         if (input.object !== undefined && !(isObjectKey(input.object) && objectOn(input.object))) {
           throw new ToolInputError(`“${input.object}” is not a record type: send one of ${OBJECT_KEYS.filter(objectOn).join(", ")}.`);
         }
         return listFields(db, { object: input.object, withUsage: input.withUsage });
       },
-      // The board's counts (Corwin): every key's, as the lists are.
       countByField: async ({ status, ...input }) => {
         const stages: readonly string[] = [LEADS_TO_WORK, ...(await leadStages(db)).map((s) => s.key)];
         if (status !== undefined && !stages.includes(status)) {
@@ -63,7 +61,6 @@ export function customizeBindings({ caller, actorUserId, adminOnly, callerRole, 
         }
         return countByField(db, { ...input, status });
       },
-      // The totals under a list's columns (Corwin): every key's, as the lists are.
       columnTotals: async ({ list, columns, query, region, ownerId, status, leadSource, pipeline }) => {
         const calcs = Object.fromEntries(columns.map((c) => [c.column, c.calc]));
         if (list === "deals") {
@@ -93,10 +90,10 @@ export function customizeBindings({ caller, actorUserId, adminOnly, callerRole, 
         return { list, totals };
       },
     },
-    // Every key's, acting as its owner: a member's key builds and copies its own
-    // dashboards, and only an admin's publishes one.
+    // Acting as the key's owner: a member's key builds and copies its own dashboards, and only an admin's
+    // publishes one.
     dashboards: dashboardsLayer({ id: actorUserId, role: callerRole }),
-    // The lead stages: the read is every key's, the write an admin's, as on the Leads strip.
+    // The read is every key's, the write an admin's.
     leadStages: {
       listLeadStages: async () => (await leadStages(db)).map((s) => ({ ...s, locked: stageLockReason(s.role) })),
       setLeadStage: ({ key, add, label, after, archived, moveTo, pipeline, converts, onBoard }) =>
@@ -112,7 +109,7 @@ export function customizeBindings({ caller, actorUserId, adminOnly, callerRole, 
           }),
         ),
     },
-    // Each pipeline's milestone steps (PROC-08): the read is every key's, the write an admin's, as Edit list… on the Milestones box.
+    // The read is every key's, the write an admin's.
     milestoneSteps: {
       listMilestoneSteps: async ({ pipelineId }) => {
         const all = await listPipelinesWithStages(db, { archived: true });
@@ -125,7 +122,7 @@ export function customizeBindings({ caller, actorUserId, adminOnly, callerRole, 
           db.transaction((tx) => changeOptionListItem(tx, actorUserId, { ...change, list: milestoneStepList(pipelineId) })),
         ),
     },
-    // Each pipeline's paper kinds (DEAL-01): the read is every key's, the write an admin's, as Edit list… on the paper panel.
+    // The read is every key's, the write an admin's.
     paperKinds: {
       listPaperKinds: async ({ pipelineId }) => {
         const all = await listPipelinesWithStages(db, { archived: true });
@@ -133,35 +130,28 @@ export function customizeBindings({ caller, actorUserId, adminOnly, callerRole, 
         if (pipelineId && shown.length === 0) throw new Error(`No pipeline has the id ${pipelineId}; list_pipelines names them.`);
         return Promise.all(shown.map(async (p) => ({ pipelineId: p.id, pipeline: p.name, kinds: await pipelinePaperKinds(db, p.id) })));
       },
-      // Corsac is asked about the kind's own template before the transaction opens, never inside it.
+      // Corsac is asked before the transaction opens, never inside it.
       setPaperKind: (input) =>
         adminOnly(async () => {
           await refusePaperKindTemplate(db, input);
           return db.transaction((tx) => setPaperKind(tx, actorUserId, input));
         }),
     },
-    // A setup as one file (Day 5): an admin's, like Settings, Workspace.
+    // An admin's, like Settings, Workspace.
     setup: {
       exportConfiguration: () => adminOnly(() => exportSetup(db)),
       applyConfiguration: ({ configuration, dryRun }) =>
         adminOnly(() => db.transaction((tx) => applySetup(tx, actorUserId, configuration, { dryRun }))),
     },
-    // Who is told what (Day 4 PR 4): the read every key's, the write an admin's, like the bells.
+    // The read is every key's, the write an admin's.
     notificationRules: {
       listNotificationRules: () => listNotificationRules(db),
       setNotificationRule: (change) => adminOnly(() => db.transaction((tx) => setNotificationRule(tx, actorUserId, change))),
-      // The caller's own bell (FNC-535), never anybody else's.
-      listMyNotifications: async ({ unreadOnly, limit }) => {
-        const [rows, unread] = await Promise.all([notificationFeed(db, actorUserId, limit ?? 30, unreadOnly ?? false), notificationUnread(db, actorUserId)]);
-        return { unread, notifications: rows };
-      },
-      markMyNotificationsRead: async ({ ids }) => ({ marked: await markNotificationsRead(db, actorUserId, ids) }),
     },
-    // Settings → Picklists (Corwin): the read is every key's, the writes an admin's.
-    // The client record's two lists go with the documents module.
+    // The read is every key's, the writes an admin's. The client record's two lists go with the documents
+    // module.
     picklists: {
-      // The ordered option lists (Anselm) ride the same two tools; the
-      // client record's two go with the documents module.
+      // The ordered option lists ride the same two tools; the client record's two go with the documents module.
       listPicklists: async ({ list }) => {
         if (list && isOptionListName(list)) {
           listModuleOn(list);
@@ -194,10 +184,8 @@ export function customizeBindings({ caller, actorUserId, adminOnly, callerRole, 
       mergePicklistOption: ({ list, value, into }) =>
         adminOnly(() => db.transaction((tx) => mergePicklistOption(tx, actorUserId, { list, from: value, into }))),
     },
-    // The client record: every key's, as the cards are, acting as
-    // its owner. The confidential setting is enforced in the service with this
-    // role; a file's bytes are written before its transaction, so the two
-    // document writes own theirs.
+    // Every key's, acting as its owner. The confidential setting is enforced in the service with this role; a
+    // file's bytes are written before its transaction, so the two document writes own theirs.
     clientRecord: {
       listDocuments: async (input) => {
         documentsOn();
@@ -253,8 +241,7 @@ export function customizeBindings({ caller, actorUserId, adminOnly, callerRole, 
           return moveDocumentsToLibrary(db, caller);
         }),
     },
-    // Saved views (Corwin): every key's, as its owner; the service
-    // refuses a member sharing one with everyone, as the Views menu does.
+    // Every key's, as its owner; the service refuses a member sharing one with everyone.
     savedViews: {
       listSavedViews: ({ list }) => listSavedViews(db, me, list),
       saveView: (input) => db.transaction((tx) => saveView(tx, me, input)),
@@ -263,14 +250,14 @@ export function customizeBindings({ caller, actorUserId, adminOnly, callerRole, 
         return { ok: true };
       },
       pinView: ({ viewId, pinned }) => db.transaction((tx) => pinView(tx, me, viewId, pinned ?? true)),
-      // The sidebar's Favourites (Corwin): the key owner's own.
+      // The key owner's own.
       listFavourites: () => listFavourites(db, me.id),
       setFavourite: (input) => db.transaction((tx) => setFavourite(tx, me, input)),
-      // Each list's own columns (Corwin): the key owner's, as the Options menu saves them.
+      // The key owner's own.
       listColumns: () => listColumnsFor(db, me.id),
       setListColumns: (input) => db.transaction((tx) => setListColumns(tx, me, input)),
     },
-    // Settings → Customize's own fields (Corwin): an admin's, like the screen.
+    // An admin's, like the screen.
     customFields: {
       createCustomField: (input) => adminOnly(() => db.transaction((tx) => createCustomField(tx, actorUserId, input))),
       updateCustomField: (input) => adminOnly(() => db.transaction((tx) => updateCustomField(tx, actorUserId, input))),
@@ -288,8 +275,7 @@ export function customizeBindings({ caller, actorUserId, adminOnly, callerRole, 
       outreachToPipeline: async ({ preset, from, to, ...rest }) =>
         outreachToPipeline(db, { ...rest, ...(await resolvePeriod(db, { preset, from, to })) }),
     },
-    // Every key's, like the lead page's Feedback to the agent: the feedback is
-    // posted under this key's owner's name.
+    // Every key's: the feedback is posted under this key's owner's name.
     outbound: {
       agentPosts: (input) => agentPosts(db, input),
       agentReads: (input) => agentReads(db, input),
@@ -298,10 +284,9 @@ export function customizeBindings({ caller, actorUserId, adminOnly, callerRole, 
   } satisfies Partial<CrmWriteLayer>;
 }
 
-/** A sidebar layout with the pages it names and the ones the workspace keeps off, as get_sidebar_layout answers. */
 async function sidebarView(layout: SidebarLayout) {
   const settings = await getSettings(db);
-  // Each page by the name its sidebar item shows, in the workspace's words ("Enquiries", not "Leads").
+  // In the workspace's words ("Enquiries", not "Leads").
   const nav = catalogue("nav", settings);
   return {
     layout,
@@ -311,9 +296,8 @@ async function sidebarView(layout: SidebarLayout) {
 }
 
 /**
- * The dashboards binding: the service as the key's owner, every write in one
- * transaction with its audit row. `get_dashboard`'s data is the page's own
- * widget runner, under one deadline for the whole call.
+ * The service as the key's owner, every write in one transaction with its audit row. `get_dashboard`'s
+ * data is under one deadline for the whole call.
  */
 function dashboardsLayer(viewer: Viewer): NonNullable<CrmWriteLayer["dashboards"]> {
   return {
@@ -347,7 +331,6 @@ function dashboardsLayer(viewer: Viewer): NonNullable<CrmWriteLayer["dashboards"
       await db.transaction((tx) => deleteDashboard(tx, viewer, dashboardId));
       return { ok: true };
     },
-    setDefaultDashboard: (input) => db.transaction((tx) => setDefaultDashboard(tx, viewer, input)),
     getOverviewLayout: async () => ({ ...(await overviewLayoutFor(db, viewer.id)), cards: OVERVIEW_CARDS, cardOptions: OVERVIEW_CARD_OPTIONS }),
     setOverviewLayout: async (input) => ({
       ...(await db.transaction((tx) => setOverviewLayout(tx, viewer, input))),

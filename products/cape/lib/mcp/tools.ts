@@ -1,6 +1,7 @@
 import { aiTools } from "./ai";
 import { callTools } from "./calls";
 import { consoleTools } from "./console";
+import { contactTools } from "./contacts";
 import type { CapeTool } from "./define";
 import { fennecTools } from "./fennec";
 import { meTools } from "./me";
@@ -16,4 +17,5 @@ import { worklistTools } from "./worklist";
 export const capeTools: CapeTool[] = [
   ...meTools, ...callTools, ...worklistTools, ...consoleTools, ...teamTools, ...reportTools,
   ...outboundTools, ...setupTools, ...peopleTools, ...aiTools, ...fennecTools, ...providerTools,
+  ...contactTools,
 ];

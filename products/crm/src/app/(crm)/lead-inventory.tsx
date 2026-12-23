@@ -14,17 +14,11 @@ import { useRecordWords } from "@/components/record-words";
 const dimensions = [{ value: "stage", label: "Stage" }, { value: "source", label: "Source" }, { value: "region", label: "Region" }] as const;
 
 /**
- * The Leads card, in one of two shapes, so what is cumulative stays apart from
- * what the dates hold (Bastian). With `toDate`: Leads to date, every
- * lead at every stage it has reached, the dates aside, beside how many stand
- * there now. With `period`: Lead progress, the leads with a step in the
- * Overview's dates, at every stage they reached there (cumulative) or at the
- * last one (distinct). Each bucket opens the leads behind its number. To date,
- * each stage says where its leads are now, in parts that add up to it and each
- * open their own leads (Bastian).
+ * With `toDate`: every lead at every stage it has reached, the dates aside. With `period`: the leads with
+ * a step in the Overview's dates, at every stage they reached there (cumulative) or at the last one
+ * (distinct).
  */
 export function LeadInventory({ groups, total, labels, period, toDate, title: named, parts }: {
-  /** Its Configure panel's (Corwin): a heading of its own, and the breakdowns offered, the first open. */
   title?: string;
   parts?: string[];
   groups: LeadProgressGroup[];
@@ -50,10 +44,8 @@ export function LeadInventory({ groups, total, labels, period, toDate, title: na
     : [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   const shown = dimension === "stage" || expanded ? rows : rows.slice(0, 6);
   const breakdownTotal = dimension === "stage" ? matching : [...counts.values()].reduce((sum, count) => sum + count, 0);
-  // Both open the leads behind the number: to date, or in the same dates.
   const listHref = (selected: Record<string, string | undefined>) =>
     hrefWith("/overview/detail", { ...(toDate ?? period)?.params, metric: toDate ? "leads_to_date" : "lead_stage", stage: selected.stage, part: selected.part, leadSource: selected.source, region: selected.region });
-  // The instance's words for a lead and an opportunity (Corwin).
   const w = useRecordWords();
   const title = named ?? w(toDate ? "Leads to date" : "Lead progress");
   const id = toDate ? "leads-to-date-title" : "lead-progress-title";
@@ -81,7 +73,6 @@ export function LeadInventory({ groups, total, labels, period, toDate, title: na
             <span className="block h-full rounded-full bg-[var(--viz-focus)]" style={{width:`${breakdownTotal ? count / breakdownTotal * 100 : 0}%`}} />
           </span>
         </Link>
-        {/* Where the leads that reached the stage are now, adding up to its number, each part its own list. */}
         {parts.length > 0 && <p className="px-2 pb-1 text-xs text-muted-foreground">{parts.map(([part, n], i) => <span key={part}>{i ? " · " : ""}<Link href={listHref({ ...filters, stage: key, part })}
           className="tabular-nums hover:text-accent-700 focus-visible:outline-2 focus-visible:outline-[var(--fx-accent)]">{n.toLocaleString("en-GB")} {STAGE_PART_WORDS[part]}</Link></span>)}</p>}
         </div>; })}
@@ -98,7 +89,7 @@ export function LeadInventory({ groups, total, labels, period, toDate, title: na
   </section>;
 }
 
-/** "7 people were converted into 6": said when a second person joined an opportunity, so "now" adds up. */
+/** Said when a second person joined an opportunity, so "now" adds up. */
 function convertedNote({ now, convertedPeople }: { now: LeadInventoryGroup[]; convertedPeople: number }) {
   const opportunities = now.filter((group) => group.stage === STAGE_KEY.converted).reduce((sum, group) => sum + group.count, 0);
   return convertedPeople > opportunities ? `: ${convertedPeople} people were converted into ${opportunities}` : "";

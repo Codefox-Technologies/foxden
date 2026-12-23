@@ -5,29 +5,19 @@ import { findPauseGaps, silentWindows, type GapResult, type PauseClock } from ".
 import { readRecording } from "./mp3";
 
 /**
- * The recording import's audio work, on a worker thread of its own (perf beside 7b's `lib/ai/audio-worker.ts`):
- * the engine's thread no longer decodes a file or reads its samples — about 3 s per hour of audio, every other tick
- * waiting. Everything here is a pure function of the downloaded bytes and the pauses' clock, which the import reads
- * from the database first; the verdicts stay the import's own (`./import.ts`), from what this hands back.
- *
- * It runs the same checks the import ran in place, on more files: the import gated the energy, gap, probe and talk
- * reads on the header checks passing, which need the segment and the driver, so they run here on every file that
- * decodes and the import uses them only where it used them before. An analysis that throws is handed back as its
- * message, and thrown by the import only where the import would have run it.
+ * On a worker thread: decoding takes seconds per hour of audio, and the engine's ticks would wait. An analysis that
+ * throws is handed back as its message, and thrown by the import only where it needs the result.
  */
 export interface ImportAnalysisInput {
   body: Uint8Array;
-  /** Stage 5d: the recording's pauses on our clock and the call's length; null when it had none. */
   pauses: { clock: PauseClock[]; wallMs: number | null } | null;
 }
 export interface ImportAnalysis {
   sha256: string;
   format: "wav" | "mp3" | null;
   info: WavInfo | null;
-  /** `readRecording`'s named fault: neither valid WAV nor decodable MPEG audio. */
   readFault: string | null;
   energy: EnergyReport | null;
-  /** Two channels and a pause to place: `findPauseGaps` on the file, and each channel's RMS outside what it found silent. */
   gaps: { found: GapResult; rmsOutside: number[] | null } | null;
   e4: AttributionVerdict | null;
   talk: TalkReport | null;
@@ -51,14 +41,14 @@ export async function analyseImport(input: ImportAnalysisInput): Promise<ImportA
         out.gaps = { found, rmsOutside: found.kind === "silence" && found.spans.length ? rmsOutside(pcm, info, found.spans) : null };
       }
       out.e4 = classifyProbes(pcm, info);
-      // Telnyx slice 5: a hand-made call has no probe tones; who spoke on which channel, when, is the evidence there.
+      // A hand-made call has no probe tones; who spoke on which channel, when, is the evidence there.
       out.talk = classifyTalk(pcm, info);
     }
   } catch (e) { out.analysisError = e instanceof Error ? e.message : String(e); }
   return out;
 }
 
-/** Per channel, the RMS of everything outside `spans` (ms) — RC-5's silence check with the paused stretches left out. */
+/** The silence check with the paused stretches left out. */
 function rmsOutside(pcm: Buffer, info: WavInfo, spans: Array<{ fromMs: number; toMs: number }>): number[] {
   const at = (ms: number) => Math.min(info.frames, Math.max(0, Math.round((ms * info.sampleRate) / 1000)));
   return Array.from({ length: info.channels }, (_, c) => {

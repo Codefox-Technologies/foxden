@@ -8,10 +8,10 @@ import { gatewayOn } from "./gateway";
  * The summary model's client (plan 05 A2): `@codefox/shared/ai`'s seam with exactly one backend, by the suite's one AI
  * rule (`@codefox/shared/ai/mode.ts`, `./mode.ts`):
  *
- *  - **Codefox Admin connected** (`CODEFOX_AUTH_ORIGIN`, or the apex, plus `CODEFOX_AUTH_FEED_SECRET`; `gatewayOn`):
- *    **the Codefox Admin AI gateway**, Admin's `/api/llm/complete` as app `cape`, signed with the access feed's
+ *  - **Foxden Admin connected** (`CODEFOX_AUTH_ORIGIN`, or the apex, plus `CODEFOX_AUTH_FEED_SECRET`; `gatewayOn`):
+ *    **the Foxden Admin AI gateway**, Admin's `/api/llm/complete` as app `cape`, signed with the access feed's
  *    secret, as Fennec, Corsac and Pampas do. The request carries a tier and never a model: Admin's routing policy
- *    chooses one (Admin → Usage), and the answer says which model it was, which Cape records (`./analyze.ts`).
+ *    chooses one (Admin → AI), and the answer says which model it was, which Cape records (`./analyze.ts`).
  *  - **Not connected:** no client. The job fails `llm_unconfigured`, visibly, and no request leaves the box. A vendor
  *    key left in `.env` is never read: it cannot route around Admin's gateway.
  *

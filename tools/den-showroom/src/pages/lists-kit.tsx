@@ -2,7 +2,6 @@ import { useState, type ReactNode } from 'react';
 import { Avatar, Person } from '@brand/react/Avatar';
 import { Button, Card, CardHeader, CardBody, CardFooter, CardSep, SubHead, Chip } from '@brand/react/controls';
 import { List, ListGroup, ListItem } from '@brand/react/List';
-import { Tree, type TreeItem } from '@brand/react/Tree';
 import { SortableList, type SortableRecord } from '@brand/react/SortableList';
 import { HoverCard } from '@brand/react/HoverCard';
 import { LocalTime } from '@brand/react/LocalTime';
@@ -18,20 +17,6 @@ import { Force, InUse, Page, Section, Specimen } from '../kit';
 
 const Grid = ({ children }: { children: ReactNode }) => <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 310px), 1fr))', gap: 16, alignItems: 'start' }}>{children}</div>;
 const states = ['rest', 'hover', 'focus', 'pressed'] as const;
-const pages: TreeItem[] = [
-  { id: 'sales', label: 'Sales playbook', icon: <Icon name="file" />, children: [
-    { id: 'discovery', label: 'Discovery questions', href: '#/lists-kit' },
-    { id: 'pricing', label: 'Pricing and proposals', children: [
-      { id: 'halcyon', label: 'Halcyon Health renewal', href: '#/lists-kit' },
-      { id: 'lumen', label: 'Lumenworks proposal', href: '#/lists-kit' },
-    ] },
-  ] },
-  { id: 'delivery', label: 'Delivery handbook', icon: <Icon name="file" />, children: [
-    { id: 'onboarding', label: 'New site onboarding', href: '#/lists-kit' },
-    { id: 'handover', label: 'Customer handover', href: '#/lists-kit' },
-  ] },
-  { id: 'archive', label: 'Archived agreements', icon: <Icon name="file" />, href: '#/lists-kit' },
-];
 const review = [{ id: 'draft', label: 'Prepare the contract redline' }, { id: 'legal', label: 'Ask legal to review the hosting terms' }, { id: 'send', label: 'Send the agreed terms to Dana' }];
 
 function PersonPreview() {
@@ -60,9 +45,7 @@ function Inbox() {
 
 export function ListsKitPage() {
   const [picked, setPicked] = useState('contract');
-  const [treeValue, setTreeValue] = useState('halcyon');
-  const [expanded, setExpanded] = useState(['sales', 'pricing']);
-  const [ordered, setOrdered] = useState(review);
+      const [ordered, setOrdered] = useState(review);
   const [signed, setSigned] = useState(false);
   return <Page title="Lists and cards" lede="Record rows, card parts, nested pages, reorderable work and previews, in the product chosen above.">
     <InUse>
@@ -117,13 +100,6 @@ export function ListsKitPage() {
       <Specimen caption="View all"><Card><CardBody>The two most recent signers are shown above.</CardBody><CardFooter><Link href="#/lists-kit" standalone>View all signers</Link></CardFooter></Card></Specimen>
     </Grid></Section>
     <Section title="CardSep and SubHead" lede="CardSep separates parts without adding padding. SubHead names a card's subsection in the muted 12px label register."><Specimen caption="Two reading sections"><Card><CardBody size="sm"><SubHead>Agreed</SubHead><p>UK hosting stays in the London region.</p></CardBody><CardSep /><CardBody size="sm"><SubHead>Still to confirm</SubHead><p>Legal will check the sub-processor schedule before renewal.</p></CardBody></Card></Specimen></Section>
-    <Section title="Tree" lede="Nested pages or folders that open and close, such as a library's agreements. Arrow keys move, Enter opens and typing finds a name."><Grid>
-      <Specimen caption="Controlled page navigation"><Tree label="Sales knowledge" items={pages} value={treeValue} onValueChange={setTreeValue} expanded={expanded} onExpandedChange={setExpanded} /><p className="fx-hint">Current record: {treeValue}</p></Specimen>
-      <Specimen caption="Uncontrolled, all branches closed"><Tree label="Handbooks" items={pages} defaultValue="archive" /></Specimen>
-      <Specimen caption="Empty tree"><Tree label="Project pages" items={[]} /><CardBody size="sm">Create a page to start this project's handbook.</CardBody></Specimen>
-      <Specimen caption="Long node at 260px"><div style={{ width: '100%', maxWidth: 260 }}><Tree label="Renewal files" items={[{ id: 'long', label: 'The full procurement and onboarding schedule for every Halcyon Health site', href: '#/lists-kit' }]} defaultValue="long" /></div></Specimen>
-      {states.filter(state => state !== 'rest').map(state => <Specimen key={state} caption={`Current node, ${state}`}><Force state={state} target={state === 'focus' ? '[role="treeitem"]' : '.fx-tree-row'}><Tree label={`${state} tree`} items={[{ id: 'current', label: `${state === 'hover' ? 'Customer' : state === 'focus' ? 'Partner' : 'Delivery'} handbook`, href: '#/lists-kit' }]} defaultValue="current" /></Force></Specimen>)}
-    </Grid></Section>
     <Section title="SortableList" lede={<>A short list people put in order, such as who reviews and signs next. Drag a row by its handle, press <Kbd keys={['alt', 'ArrowUp']} /> or <Kbd keys={['alt', 'ArrowDown']} />, or use the nudge buttons; Escape cancels a drag.</>}><Grid>
       <Specimen caption="Controlled review order"><SortableList label="Review order" items={ordered} onReorder={setOrdered} renderItem={item => item.label} /></Specimen>
       <Specimen caption="Locked rows are barriers"><SortableList label="Signature sequence" defaultItems={[{ id: 'one', label: 'Priya has signed', locked: true }, { id: 'two', label: 'Marcus reviews next' }, { id: 'three', label: 'Dana countersigns last' }]} renderItem={item => <>{item.label}{item.locked && <span className="fx-hint"> (locked)</span>}</>} /></Specimen>

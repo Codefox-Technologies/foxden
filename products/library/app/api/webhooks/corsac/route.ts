@@ -2,9 +2,8 @@ import { getDb } from "@/lib/db/client";
 import { receiveCorsacWebhook, SIGNATURE_HEADER } from "@/lib/integrations/corsac/webhook";
 
 /**
- * POST /api/webhooks/corsac: Corsac's webhooks for the documents a room's gate made. No
- * session: the delivery is signed with the secret Corsac minted for this endpoint (`CORSAC_WEBHOOK_SECRET`),
- * and `receiveCorsacWebhook` checks it before it reads anything (lib/integrations/corsac/webhook.ts).
+ * No session: the delivery is signed with `CORSAC_WEBHOOK_SECRET`, and `receiveCorsacWebhook` checks it
+ * before it reads anything.
  */
 export const runtime = "nodejs";
 

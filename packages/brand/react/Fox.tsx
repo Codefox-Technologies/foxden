@@ -13,51 +13,16 @@ import { useLocale } from "./locale";
 export { FOX_MOMENTS, type FoxGesture, type FoxMoment } from "./fox-moments";
 
 /**
- * The codefox.ai fox, for the apps. Same drawing and the same gestures as the
- * site's FoxEasterEgg, with what an all-day tool cannot afford taken out: no
- * scroll-driven progress and no walk across the page. One short gesture plays
- * the first time the fox is seen in a tab session, then it rests.
- *
- * It is alive to the pointer, in real time (fox-interact.ts): its head
- * follows a nearby cursor, it bats at one by its front paw, you can pick it
- * up and carry it a little way (it pedals, swings, and springs home), and
- * a fox hiding behind an edge ducks when you come close. A click lands where
- * you make it (`foxPoke`): boop the head, tug the tail, poke the body until
- * it backflips. A sleeper only stirs, and never gets up. Left alone it
- * fidgets now and then, a handful of times, and then stays still for good.
- * The frame loop runs only while something moves. Under reduced motion none
- * of this happens: the fox is drawn at rest and never moves.
- *
- * Eight of those interactions are tricks to find (fox-game.ts). The first
- * time you pull one off a small tag rises over the fox and fades; after that
- * it never says a word.
- *
- * Place it by moment, never by gesture: `<Fox moment="empty" />`. The moments
- * (fox-moments.ts) are the grammar every product shares, so a sleeping fox
- * means "nothing here yet" everywhere. `action` still takes a raw gesture,
- * for the call sites written before the grammar; new code does not use it.
- *
- * A fox that opts in with `celebrates` flips whenever something good happens
- * (`celebrate()`, fox-celebrate.ts, which every success toast calls).
- *
- * And a few easter eggs, each one of the gestures above at a moment nobody
- * asked for it (the full list is the showroom's Motion page, "Hidden
- * things"): drag a file over the page and an awake fox watches it while a
- * sleeper flicks an ear; a cheered sleeper (a queue cleared) hops and curls
- * straight back up; a fox `behind` an edge comes up only to celebrate; a
- * hider left alone long enough looks round over its edge, once; a fox that
- * knows you (`welcomeBack`) waves; and `WaitingFox` comes to listen when a
- * wait runs long.
- *
- * Decorative: `aria-hidden` and never focused, so it is an easter egg for a
- * pointer and invisible to everything else. It is a client island, so a
- * server component (EmptyState, SignInScreen) can render it. It sizes itself
- * with inline styles rather than ui.css, so it renders the same on a page
- * that does not load the chassis; `className` only places it.
+ * The Codefox fox. Place it by moment, never by gesture: `<Fox moment="empty" />` (fox-moments.ts), so a sleeping
+ * fox means "nothing here yet" everywhere. Raw `action` is for older call sites. `celebrates` makes it flip on
+ * `celebrate()`, which every success toast calls.
+ * The frame loop runs only while something moves. Under reduced motion it is drawn at rest and never moves. After
+ * a few fidgets it stays still for good.
+ * Decorative: `aria-hidden` and never focused. A client island a server component can render. Sized with inline
+ * styles, not ui.css, so it renders the same on a page without the chassis; `className` only places it.
  */
 
-// The fills are the Codefox mark's own (brand.md §3), not chassis colours: the
-// fox is the logo moving, and it wears the logo's orange in every product.
+// The Codefox mark's own fills, not chassis colours: the fox is the logo moving, orange in every product.
 const box = { display: "block", flex: "none", width: 60, userSelect: "none", touchAction: "none", WebkitTapHighlightColor: "transparent" } as const;
 
 export type FoxProps = (
@@ -87,7 +52,7 @@ export type FoxProps = (
    * A one-shot celebration on a fox that is already on screen: change this
    * number (a counter, a timestamp) and the fox plays `cheerWith` once from
    * whatever pose it holds, then settles. For a moment the user made happen
-   * — a queue cleared, an item done — never for a timer. Nothing moves under
+   *, a queue cleared, an item done, never for a timer. Nothing moves under
    * reduced motion, off screen or in a hidden tab.
    */
   cheer?: number;
@@ -123,13 +88,10 @@ export function Fox({ moment, action: gestureProp, className, cheer, cheerWith =
   const scale = width / 60;
   const hider = action === "peek" || action === "hide";
   const foxRef = useRef<SVGSVGElement>(null);
-  // The trick tags' words, read by the effect below when a trick is found.
   const foxWords = useLocale().messages.fox;
   const words = useRef(foxWords);
   words.current = foxWords;
-  // Plays a gesture now, if the fox is ready to be seen doing it, and says
-  // whether it did. A cheer that arrives before then (the fox mounted with
-  // the empty state it marks) is kept for the moment it first appears.
+  // Says whether it played. A cheer that arrives before the fox can be seen is kept for the moment it first appears.
   const cue = useRef<((gesture: FoxGesture, cheering?: boolean) => boolean) | null>(null);
 
   useEffect(() => {
@@ -150,8 +112,7 @@ export function Fox({ moment, action: gestureProp, className, cheer, cheerWith =
     let elapsed = 0;
     let last = 0;
     let visible = false;
-    // The scripted clock: the placed gesture, then a backflip whenever enough
-    // pokes have earned one.
+    // The placed gesture, then a backflip whenever enough pokes have earned one.
     let playing = false;
     let gesture: FoxAction = action;
     let poked = false;
@@ -163,15 +124,12 @@ export function Fox({ moment, action: gestureProp, className, cheer, cheerWith =
     // Idle fidgets: a few, spaced out, then none until somebody plays.
     let fidgets = 0;
     let fidgetTimer = 0;
-    // A cheer kept until the fox can be seen; a file being dragged over the
-    // page; when the pointer last moved, for a hider's look round.
+    // A cheer kept until the fox can be seen; a file being dragged over the page; when the pointer last moved.
     let pending: FoxGesture | null = null;
     let dragging = false;
     let movedAt = 0;
     let stillTimer = 0;
-    // Behind its edge, the whole fox is this far down, ears to feet. It
-    // comes up and goes back down at the chassis' slow step, and goes back
-    // down once the flip has landed and settled.
+    // How far down the fox is behind its edge.
     const TUCK = 40;
     const rise = parseFloat(getComputedStyle(perch).getPropertyValue("--fx-motion-slow")) || 260;
     const ducksAt = FLIP_LANDS_AT + 400;
@@ -181,13 +139,12 @@ export function Fox({ moment, action: gestureProp, className, cheer, cheerWith =
       lastX: number; lastT: number; vx: number; dragging: boolean;
     } | null = null;
 
-    // Writes only what changed: a held pose, a settled tail or a part that is
-    // not moving this gesture costs no style or paint work.
+    // Writes only what changed, so a held pose costs no style or paint work.
     const put = (el: Element, name: string, value: string) => {
       if (el.getAttribute(name) !== value) el.setAttribute(name, value);
     };
-    // Remembered rather than read back: the browser normalises a style
-    // string, so comparing against fox.style would never match.
+    // Remembered rather than read back: the browser normalises a style string, so comparing against fox.style never
+    // matches.
     const written = { transform: "", opacity: "", zIndex: "" };
     const style = (name: "transform" | "opacity" | "zIndex", value: string) => {
       if (written[name] !== value) fox.style[name] = written[name] = value;
@@ -195,8 +152,7 @@ export function Fox({ moment, action: gestureProp, className, cheer, cheerWith =
 
     const draw = (ms: number) => {
       const target = foxPose(gesture, ms);
-      // A route starts at the server's visible pose. Its entrance then plays
-      // locally, without a jump off the edge of a narrow screen at hydration.
+      // A route starts at the server's visible pose, then plays its entrance without a jump at hydration.
       if (initiallyVisible && !poked) {
         const entrance = ease(ms / 500);
         target.x *= entrance;
@@ -226,8 +182,7 @@ export function Fox({ moment, action: gestureProp, className, cheer, cheerWith =
 
     const active = () => visible && !document.hidden && !reduced.matches;
 
-    // A trick found for the first time: its tag rises over the fox and fades.
-    // Fixed to the viewport, so a perch that clips its fox cannot clip it.
+    // Fixed to the viewport, so a perch that clips its fox cannot clip the tag.
     const found = (trick: FoxTrick) => {
       const text = learnTrick(safeLocal, trick, words.current);
       if (!text) return;
@@ -251,10 +206,8 @@ export function Fox({ moment, action: gestureProp, className, cheer, cheerWith =
     // Interactive once it has appeared: before that there is nothing to see.
     const ready = () => active() && fox.dataset.foxState !== "waiting";
 
-    // What the pointer is doing, in the fox's own terms: in its own px (the
-    // perch is 60 wide however a page scales it), relative to the head at
-    // home rather than wherever a duck or a drag has put it, which would chase
-    // itself, and with x positive in the direction it faces.
+    // In the fox's own px (the perch is 60 wide however a page scales it), relative to the head at home, not where a
+    // duck or a drag has put it, which would chase itself. x is positive in the direction it faces.
     const toFox = (x: number, y: number) => {
       const rect = perch.getBoundingClientRect();
       const scale = rect.width / 60 || 1;
@@ -274,8 +227,7 @@ export function Fox({ moment, action: gestureProp, className, cheer, cheerWith =
       };
     };
 
-    // One loop for both layers. It runs while a gesture plays or anything
-    // live is still moving, and stops the moment the fox is still.
+    // It stops the moment the fox is still.
     const loop = (now: number) => {
       frame = 0;
       const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
@@ -310,8 +262,8 @@ export function Fox({ moment, action: gestureProp, className, cheer, cheerWith =
       cancelAnimationFrame(frame);
       frame = 0;
     };
-    // The next fidget, 6 to 15 s from now. Eight of them and it stops for
-    // good, so a page left open all day is not twitching in the corner.
+    // The next fidget, 6 to 15 s from now. After eight it stops for good, so a page left open all day is not
+    // twitching.
     const fidget = () => {
       clearTimeout(fidgetTimer);
       if (fidgets >= 8 || behind || !active()) return;
@@ -324,9 +276,8 @@ export function Fox({ moment, action: gestureProp, className, cheer, cheerWith =
       }, 6000 + Math.random() * 9000);
     };
 
-    // "Is it safe yet?": the not-found fox, with the pointer still for
-    // STILL_MS, looks round over its edge (once per page view; foxLookRound
-    // keeps the count) and ducks when the pointer next moves (onHover).
+    // With the pointer still for STILL_MS, the not-found fox looks round over its edge, once per page view, and ducks
+    // when the pointer moves.
     const still = () => {
       clearTimeout(stillTimer);
       if (action !== "hide" || live.lookedRound || !active()) return;
@@ -348,9 +299,8 @@ export function Fox({ moment, action: gestureProp, className, cheer, cheerWith =
       draw(FOX_DURATION);
       fox.dataset.foxState = "resting";
     };
-    // Paused, not restarted, when it scrolls out or the tab hides; it is
-    // marked played as soon as it starts, so a second copy on the next page
-    // is already at rest.
+    // Paused, not restarted, when it scrolls out or the tab hides. Marked played as soon as it starts, so a second
+    // copy on the next page is already at rest.
     const sync = () => {
       halt();
       clearTimeout(fidgetTimer);
@@ -389,8 +339,7 @@ export function Fox({ moment, action: gestureProp, className, cheer, cheerWith =
       sync();
     }, { threshold: 0.5 });
 
-    // A gesture played on a fox already on screen, blended in from the pose
-    // it holds: an earned backflip or a cheer.
+    // Blended in from the pose it holds.
     const play = (next: FoxAction) => {
       from = shown;
       gesture = next;
@@ -400,17 +349,15 @@ export function Fox({ moment, action: gestureProp, className, cheer, cheerWith =
       fox.dataset.foxState = "playing";
       run();
     };
-    // A cheer. A sleeper (the empty fox) answers it with the body poke's hop
-    // and curls straight back up, its own curl from standing, so it is
-    // still the empty fox when it is done; any other fox plays `next`.
+    // A sleeper answers a cheer with a hop and curls back up, so it is still the empty fox when it is done; any other
+    // plays `next`.
     const cheerUp = (next: FoxGesture) => {
       if (action !== "curl") return play(next);
       play("curl");
       foxHop(live);
     };
 
-    // A click lands where it was made (foxPoke): a push to the live springs,
-    // and now and then an earned backflip.
+    // A push to the live springs, and now and then an earned backflip.
     const poke = (x: number, y: number) => {
       if (!ready()) return;
       const at = toFox(x, y);
@@ -435,9 +382,8 @@ export function Fox({ moment, action: gestureProp, className, cheer, cheerWith =
       return false;
     };
 
-    // A hovering mouse or pen, anywhere on the page. It only wakes the loop
-    // when it is close enough to matter; far away it costs one distance. A
-    // fox behind its edge has nothing to look at; a peeking hider ducks.
+    // It wakes the loop only when the pointer is close enough to matter. A fox behind its edge has nothing to look at;
+    // a peeking hider ducks.
     const onHover = (e: MouseEvent & { pointerType?: string }) => {
       if (e.pointerType === "touch" || behind) return;
       movedAt = performance.now();
@@ -452,9 +398,7 @@ export function Fox({ moment, action: gestureProp, className, cheer, cheerWith =
       hover = null;
       run();
     };
-    // A file dragged over the page is followed like a pointer (no pointer
-    // events fire during a drag). A sleeper does not wake for it: it flicks
-    // one ear, once a drag, and stays asleep.
+    // No pointer events fire during a drag, so a dragged file is followed here. A sleeper only flicks one ear.
     const onDragOver = (e: DragEvent) => {
       if (!e.dataTransfer || !Array.from(e.dataTransfer.types).includes("Files")) return;
       if (!dragging && ready() && shown.curl > 0.5 && !behind) {
@@ -475,8 +419,8 @@ export function Fox({ moment, action: gestureProp, className, cheer, cheerWith =
       if (e.button !== 0 || !ready()) return;
       e.preventDefault();
       grab = { id: e.pointerId, x: e.clientX, y: e.clientY, nowX: e.clientX, nowY: e.clientY, lastX: e.clientX, lastT: e.timeStamp, vx: 0, dragging: false };
-      // Keeps the drag when the pointer leaves the fox. It throws if the
-      // pointer is already gone, and a drag without it still works.
+      // Keeps the drag when the pointer leaves the fox. It throws if the pointer is already gone; a drag without it
+      // still works.
       try {
         perch.setPointerCapture(e.pointerId);
       } catch {}

@@ -1,20 +1,16 @@
 /**
- * The look picker's rules (0043; the owner's ruling 8), headless, so the picker on screen, the server action
- * and Node's tests read them alike. A type looks like a face, a house icon or an emoji; a space looks like its type,
- * or wears its own icon, emoji or uploaded logo. The server checks again (`defineSpaceType`, `setSpaceLook`); this
- * is what lets the picker say what is wrong before anything is sent, in the words the server would use.
+ * Shared by the picker, the server action and the tests. The server checks again (`defineSpaceType`,
+ * `setSpaceLook`); this says what is wrong before anything is sent, in the words the server would use.
  */
 import { isSpaceIconName } from "@/lib/spaces/icon-names";
 import { parseEmoji, type SpaceMark } from "@/lib/spaces/look";
 
-/** What a picker offers: a type's three, or a space's four (its type's, or its own icon, emoji or logo). */
 export type LookChoice = "face" | "icon" | "emoji" | "type" | "logo";
 
 export interface LookDraft {
   look: LookChoice;
   icon: string;
   emoji: string;
-  /** A space's picker: whether an image is chosen to upload, or one is uploaded already. */
   hasLogo?: boolean;
 }
 
@@ -29,10 +25,7 @@ export function lookProblem(draft: LookDraft): string | null {
   return null;
 }
 
-/**
- * The mark the preview draws for a draft: the icon or emoji chosen, else what the space or type draws without one
- * (`fallback`: its type's look, or for a face its initials). A draft with a problem previews the fallback.
- */
+/** A draft with a problem previews the fallback: its type's look, or for a face its initials. */
 export function previewMark(draft: LookDraft, fallback: SpaceMark): SpaceMark {
   if (lookProblem(draft)) return fallback;
   if (draft.look === "icon") return { kind: "icon", name: draft.icon };

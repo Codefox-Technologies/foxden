@@ -1,40 +1,19 @@
 /**
- * Re-derive every contact's `normalized_phone` from the raw `phone` column
- * under the instance's CURRENT `PHONE_REGION`.
- *
- * Run this once after changing `PHONE_REGION`, or after a release that
- * changes how `normalizePhone` reads a number (FNC-95: a national number
- * written without its trunk), and only then. The column is
- * the contact dedup key and the inbound-call attribution key, so a book
- * imported while the region was wrong carries wrong identities: on a South
- * African instance left at the old `+971` default, "082 123 4567" was stored
- * as `+971821234567` — well-formed, unrejected, and matching no call that
- * ever arrives. Fixing `normalizePhone` does not go back and repair that;
- * this does.
- *
- * The raw `phone` text is preserved beside the normalized column, so this is a
- * re-derivation from the original input rather than a guess at what the
- * mangled value used to be.
+ * Re-derive every contact's `normalized_phone` from the raw `phone` under the instance's current
+ * `PHONE_REGION`. Run once after changing the region, or after a release that changes how `normalizePhone`
+ * reads a number, and only then.
  *
  *   set -a && . ./.env && set +a
  *   npx tsx scripts/renormalize-phones.ts              # dry run, prints a plan
  *   npx tsx scripts/renormalize-phones.ts --apply      # writes
  *
- * Afterwards, run scripts/relink-orphan-calls.ts: calls that arrived while the
- * key was wrong were filed with no contact, and re-normalising alone does not
- * attribute them.
- *
- * BEFORE changing `PHONE_REGION`, re-save the missed-call blocklist (Settings →
- * Options → Save, or set_setting missed_call_blocklist with the list
- * list_settings shows). A list saved before entries were stored as E.164 can
- * hold "050 123 4567", which is read under whatever region is current; saving
- * it under the old region rewrites it as "+971501234567". This script never
- * touches it, and once the region has changed nothing can tell what it meant.
- *
- * Collisions are reported, never resolved. Two contacts whose raw numbers
- * normalize to the same E.164 are a duplicate pair that the old key was hiding
- * — `contacts_normalized_phone_uq` would refuse the second write anyway, and
- * merging people is a decision for a person, not for a script.
+ * Afterwards, run scripts/relink-orphan-calls.ts: calls filed with nobody while the key was wrong stay
+ * that way otherwise.
+ * BEFORE changing `PHONE_REGION`, save the missed-call blocklist again (Settings, or set_setting
+ * missed_call_blocklist): an entry stored as a national number is read under whatever region is current,
+ * and afterwards nothing can tell what it meant.
+ * Collisions are reported, never resolved: `contacts_normalized_phone_uq` would refuse the second write,
+ * and merging people is a person's decision.
  */
 import { isNotNull } from "drizzle-orm";
 import { eq } from "drizzle-orm";
@@ -71,9 +50,7 @@ async function main() {
     changes.push({ id: row.id, name, from: row.stored, to: next });
   }
 
-  // Anything that would land on a key another contact already holds — either
-  // one this sweep is about to write, or one already in the table and not
-  // moving.
+  // Keys another contact already holds: written by this sweep, or in the table and not moving.
   const staying = new Map<string, string>();
   for (const row of rows) {
     if (row.stored && !changes.some((c) => c.id === row.id)) staying.set(row.stored, row.id);

@@ -12,14 +12,11 @@ import { useRoomSide } from "./editor/RoomWork";
 import { AccessChoice, type AccessFacts } from "./WhoCanOpen";
 
 /**
- * Publish, for a room a person made: the one moment a room goes out, and the bar's one filled button
- * until it has. It asks who can open it, as three plain choices, and publishes. What comes next (the room's link to
- * copy, or, for a room only named people may open, the way on to adding them) is drawn by `RoomSideProvider`, which
- * outlives this button: the bar swaps it for Copy link the moment the room is published.
- * `again` is a room unpublished or closed, which publishing opens again with every link as it was. While something
- * is missing, the button is off and says what.
+ * What comes after publishing is drawn by `RoomSideProvider`, which outlives this button: the bar swaps it
+ * for Copy link the moment the room is published. `again` opens an unpublished or closed room with every
+ * link as it was.
  */
-export function PublishRoomDialog({ facts, roomName, contents, blocked, again = false, warnings = [] }: { facts: AccessFacts; roomName: string; contents: string; /** Why it cannot be published yet. */ blocked: string | null; again?: boolean; /** What a step says needs the owner first (starter terms nobody read, a code with no email to send it): said before it goes out. */ warnings?: string[] }) {
+export function PublishRoomDialog({ facts, roomName, contents, blocked, again = false, warnings = [] }: { facts: AccessFacts; roomName: string; contents: string; blocked: string | null; again?: boolean; warnings?: string[] }) {
   const [open, setOpen] = useState(false);
   const [busy, start] = useTransition();
   const side = useRoomSide();
@@ -52,7 +49,7 @@ export function PublishRoomDialog({ facts, roomName, contents, blocked, again = 
                 ))}
               </Alert>
             )}
-            <AccessChoice facts={facts} value={access} onValueChange={setAccess} domain={domain} onDomain={setDomain} suggested={null} disabled={busy} />
+            <AccessChoice facts={facts} value={access} onValueChange={setAccess} domain={domain} onDomain={setDomain} disabled={busy} />
             <DialogFooter>
               <DialogClose className="fx-btn" disabled={busy}>
                 Cancel

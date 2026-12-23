@@ -10,49 +10,24 @@ import { logSafe } from "@/lib/log-safe";
 import { emitSuiteEvent, suiteEventsConfig } from "./emit";
 
 /**
- * What Cape tells the suite about a call (H14), at the one place each thing happens. Every Cape
- * event is written by one function, `decide`'s `event` (lib/engine/decide.ts), in the decision that commits it, and it
- * hands each one here as it hands the bell its (lib/notifications/notify.ts):
- *
- * - **`interaction.closed`**, written by every way a call ends (its room's end, its customer's last leg, an outbound
- *   close, the outage recovery), becomes `cape.call.ended` for a customer's call whose client's Fennec link was on when
- *   it closed (`fennecLinkOnSql`, as Fennec's deliveries), and records the organisation it named on the call
- *   (`interactions.suite_org_id`): its direction, start and length,
- *   the Fennec contact Cape holds the other party as, and whether a transcript or notes exist yet (rarely, at the end:
- *   the wrap-up and the summary come after, so a reader reads the call again).
- * - **`recording.deleted`**, written by retention in the decision that deletes a recording with its transcript and
- *   summary (lib/recording/retention.ts), becomes `cape.call.deleted`, so a copy of what was said goes too. So does
- *   retention clearing the call's wrap-up note ({@link announceNoteCleared}), which writes no call event.
- *
- * Once per call each: the event id is derived from the call's id and the outbox's key absorbs a repeat (a second
- * recording of the same call deleted later, a close the engine replays). Ids and facts only, never the number, a note
- * or a word of the call. A failure here is logged and swallowed inside a savepoint: the feed must never cost a call its
- * decision.
+ * Written in the decision that commits each event. Ids and facts only, never the number, a note or a word of the
+ * call. The event id is derived from the call's, so a repeat is absorbed. A failure is logged and swallowed inside a
+ * savepoint: the feed must never cost a call its decision.
  */
 export const callEndedEventId = (interactionId: string) => `cend_${createHash("sha256").update(interactionId).digest("hex").slice(0, 32)}`;
+export const callWrappedEventId = (interactionId: string) => `cwrp_${createHash("sha256").update(interactionId).digest("hex").slice(0, 32)}`;
 export const callDeletedEventId = (interactionId: string) => `cdel_${createHash("sha256").update(interactionId).digest("hex").slice(0, 32)}`;
 
-/**
- * Retention cleared a call's wrap-up note (`sweepNoteRetention`, outside the engine, in the transaction that clears it):
- * told as its recording's deletion is, under the same id, so a reader holding the note (Library) lets the call go, and
- * a call whose recording went first is told once.
- */
+/** In the transaction that clears the note, under the same id as a recording's deletion, so a call is told once. */
 export async function announceNoteCleared(tx: Tx, interactionId: string): Promise<void> {
   await announceCall(tx, "recording.deleted", { reason: "retention" }, interactionId);
 }
 
-/** The most calls one number added to the never-send list tells deleted at once ({@link announceNeverSend}). */
-export const NEVER_SEND_TELL_MAX = 1_000;
+const NEVER_SEND_TELL_MAX = 1_000;
 
 /**
- * A number added to the tenant's never-send-to-AI list (lib/ai/policy.ts `addNeverSend`, in its transaction): each call
- * of that number the suite was told of is told deleted under the organisation it was told under, so Library lets it go
- * now rather than at its next read (the read door refuses it from now on either way). The reason is `erasure`: the list
- * stands in for the caller's objection until M0.5's erasure list exists, and nothing of the call reached its retention.
- * Found through the caller-number key's index (`caller_numbers_lookup_idx`), checked against the number itself, the
- * newest {@link NEVER_SEND_TELL_MAX}; an older one, or one whose key was never made, is refused at its next read. A
- * failure here is logged and swallowed inside a savepoint: the list must never refuse a number for the feed's sake.
- * Answers how many were told.
+ * Told deleted now rather than at Library's next read, which is refused either way; only the newest {@link
+ * NEVER_SEND_TELL_MAX}. In a savepoint: the list must never refuse a number for the feed's sake.
  */
 export async function announceNeverSend(tx: Tx, tenantId: string, e164: string, e: Env = env()): Promise<number> {
   if (!suiteEventsConfig(e)) return 0;
@@ -75,16 +50,11 @@ export async function announceNeverSend(tx: Tx, tenantId: string, e164: string, 
   }
 }
 
-/** The most calls one change of a link's organisation tells deleted at once ({@link announceLinkOrgChanged}). */
-export const LINK_ORG_TELL_MAX = 1_000;
+const LINK_ORG_TELL_MAX = 1_000;
 
 /**
- * A client's Fennec link now names another organisation (lib/fennec/admin.ts `saveLink`, in its transaction; switching
- * it off or on again never does this): each of the client's calls told under the old organisation is told deleted
- * under it, so the organisation that should never have had them lets them go. The reason is `erasure`: taken back on
- * purpose, not by retention. The newest {@link LINK_ORG_TELL_MAX}; an older one is refused by the read door from now on
- * (lib/library/call.ts) and withdrawn at its next read. In a savepoint, logged and swallowed: the save never fails for
- * the feed's sake. Answers how many were told.
+ * Told deleted under the old organisation, which should never have had them. Switching the link off or on again never
+ * does this. In a savepoint: the save never fails for the feed's sake.
  */
 export async function announceLinkOrgChanged(tx: Tx, clientId: string, oldOrgId: string): Promise<number> {
   if (!suiteEventsConfig()) return 0;
@@ -105,11 +75,29 @@ export async function announceLinkOrgChanged(tx: Tx, clientId: string, oldOrgId:
 }
 
 export async function announceCall(tx: Tx, type: string, payload: Record<string, unknown>, interactionId: string | null): Promise<void> {
-  if ((type !== "interaction.closed" && type !== "recording.deleted") || !interactionId || !suiteEventsConfig()) return;
+  if ((type !== "interaction.closed" && type !== "recording.deleted" && type !== "wrapup.recorded") || !interactionId || !suiteEventsConfig()) return;
   try {
     await tx.transaction(async sp => {
       const facts = await callFacts(sp, interactionId);
       if (!facts?.customer) return;
+      if (type === "wrapup.recorded") {
+        // A call from a list wrapped up with an outbound outcome, told as `cape.call.wrapped`, with the row's reference
+        // where another product's outreach fed the list (its enrolment). Once per call; never the number or the note.
+        const orgId = facts.announcedOrgId ?? facts.orgId;
+        const outcome = typeof payload.outcome === "string" ? payload.outcome : null;
+        const group = typeof payload.group === "string" ? payload.group : null;
+        if (!orgId || !outcome || !group) return;
+        const [from] = await sp.execute<{ campaign_id: string | null; ref: string | null }>(sql`SELECT a.campaign_id,
+            (SELECT CASE WHEN l.fennec_contact_id IS NOT NULL THEN l.reference END FROM leads l WHERE l.id = a.source_ref) AS ref
+          FROM outbound_attempts a WHERE a.interaction_id = ${interactionId} AND a.source = 'list' ORDER BY a.created_at DESC LIMIT 1`);
+        if (!from) return;
+        // The outcome's own flags, so a tenant's set is read by what an outcome means and not by a built-in code.
+        const set = payload.flags && typeof payload.flags === "object" ? (payload.flags as { optOut?: unknown; contact?: unknown }) : null;
+        const flags = set ? { optOut: set.optOut === true, contact: set.contact === true } : undefined;
+        await emitSuiteEvent(sp, { type: "cape.call.wrapped", eventId: callWrappedEventId(interactionId), orgId, subject: { callId: interactionId },
+          data: { campaignId: from.campaign_id, leadRef: from.ref, outcome: { key: outcome, category: group, ...(flags ? { flags } : {}) } } });
+        return;
+      }
       if (type === "interaction.closed") {
         // Told under the organisation it was told under before (a replayed close), else the one its client's Fennec link
         // names now; none (the link off, or switched on after the call closed): the call never leaves Cape. A number on

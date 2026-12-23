@@ -6,19 +6,18 @@ import type { OutageProvider } from "./outage";
 
 type Client = ReturnType<typeof twilio>;
 
-/** The REST client's one timeout (`./index.ts`); it never retries. */
 export const TWILIO_REQUEST_TIMEOUT_MS = 2000;
-/** Review E7 C4: every mutation is one request, and a hold's evidence is Twilio's event, never a read. Twilio parity
- * a pause is read back from the call's recordings list (`RECORDING_PAUSE_READS`, half a second apart) and a
- * supervision mode from the participant, as on Telnyx — so those two budgets carry their reads. */
+/**
+ * Every mutation is one request, and a hold's evidence is Twilio's event, never a read. A recording pause and a
+ * supervision mode are read back, so those two budgets carry their reads.
+ */
 export const TWILIO_SEND_BUDGETS: SendBudgets = { terminate: TWILIO_REQUEST_TIMEOUT_MS, hold: TWILIO_REQUEST_TIMEOUT_MS,
   originateIntoSession: TWILIO_REQUEST_TIMEOUT_MS, startRecording: TWILIO_REQUEST_TIMEOUT_MS, redirect: TWILIO_REQUEST_TIMEOUT_MS,
   setRecordingPaused: TWILIO_REQUEST_TIMEOUT_MS * (1 + RECORDING_PAUSE_READS) + (RECORDING_PAUSE_READS - 1) * RECORDING_PAUSE_READ_GAP_MS,
   setMember: 2 * TWILIO_REQUEST_TIMEOUT_MS };
 
-/** The executor's REST mutations (`ProviderMutations`). Each refuses a
- * scope other than the configured account before anything is sent. */
-export function twilioMutations(client: Client, config: { accountSid: string; baseUrl: string; region?: string }): ProviderMutations {
+/** Each refuses a scope other than the configured account before anything is sent. */
+export function twilioMutations(client: Client, config: { accountSid: string; baseUrl: string; region?: string; byocTrunkSid?: string }): ProviderMutations {
   const { accountSid } = config;
   return {
     async terminate({ accountSid: account, callSid }) {
@@ -27,14 +26,12 @@ export function twilioMutations(client: Client, config: { accountSid: string; ba
     },
     async hold({ accountSid: account, conferenceSid, callSid, hold, mute }) {
       if (account !== accountSid) throw new Error("hold_account_mismatch");
-      // Stage 5c: `muted` only where the driver's isolation says a consult's hold must also mute (same update, as on Telnyx).
       await client.conferences(conferenceSid).participants(callSid).update({ hold, ...(typeof mute === "boolean" ? { muted: mute } : {}) });
     },
-    // 0018: an anchored external transfer's leg, added to the caller's conference. Plan 03 P1 (Twilio parity): an outbound
-    // call's customer, dialled into the agent's room — the fence lets one through only where outbound is proven (or the seam).
+    // For an outbound customer the fence lets one through only where outbound is proven (or the test seam).
     async originateIntoSession({ accountSid: account, conferenceSid, to, from, label, ringTimeoutSeconds, maxSeconds, purpose }) {
       if (account !== accountSid) throw new Error("originate_account_mismatch");
-      const args = { baseUrl: config.baseUrl, region: config.region, to, from, label, ringTimeoutSeconds, maxSeconds };
+      const args = { baseUrl: config.baseUrl, region: config.region, byocTrunkSid: config.byocTrunkSid, to, from, label, ringTimeoutSeconds, maxSeconds };
       try {
         const p = await client.conferences(conferenceSid).participants.create(purpose === "outbound-customer" ? outboundCustomerParams(args)
           : externalParticipantParams(args));
@@ -56,11 +53,9 @@ export function twilioMutations(client: Client, config: { accountSid: string; ba
       await client.calls(callSid).update({ twiml });
     },
     /**
-     * Stage 5d (Twilio parity): the call recording's update — `Status=paused` with `PauseBehavior=silence` (RC-12: the
-     * gap stays in the file as silence, time-aligned, so the import FINDS it rather than estimating a splice), and
-     * `Status=in-progress` to resume. Convergent. Twilio's list never shows `paused` (first real call: RC-12 v2
-     * was right), so the response's own `status` is the proof (`recordingPause.proof: "response"`): a response that
-     * does not say what was asked leaves the command uncertain, and the pause unverified (fail closed).
+     * `PauseBehavior=silence` keeps the gap in the file as silence, time-aligned, so the import finds it. Twilio's list
+     * never shows `paused`, so the response's own `status` is the proof: one that does not say what was asked leaves the
+     * command uncertain and the pause unverified.
      */
     async setRecordingPaused({ accountSid: account, callSid, recordingSid, paused }) {
       if (account !== accountSid) throw new Error("recording_account_mismatch");
@@ -69,10 +64,8 @@ export function twilioMutations(client: Client, config: { accountSid: string; ba
       return typeof r.status === "string" ? { status: r.status } : undefined;
     },
     /**
-     * Stage 5e (Twilio parity; ruling 18 reversed by the founder): a supervisor's mode is the participant
-     * update's `Muted`, `Coaching` and `CallSidToCoach` [W1] — listen `Muted=true`, whisper `Muted=false`, `Coaching=true`
-     * and the coached agent's CallSid ("the participant being coached is the only participant who can hear the participant
-     * who is coaching"), barge `Muted=false`, `Coaching=false`. Read back from the participant by the executor.
+     * Listen `Muted=true`; whisper `Muted=false`, `Coaching=true` and the coached agent's CallSid (only that participant
+     * hears the coach); barge `Muted=false`, `Coaching=false`. Read back from the participant by the executor.
      */
     async setMember({ accountSid: account, conferenceSid, callSid, muted, coaching, coachCallSid }) {
       if (account !== accountSid) throw new Error("member_account_mismatch");
@@ -82,7 +75,6 @@ export function twilioMutations(client: Client, config: { accountSid: string; ba
   };
 }
 
-/** The two list calls outage recovery makes (`twilioOutageListing` filters them). */
 export function twilioOutageProvider(client: Client, accountSid: string): OutageProvider {
   return { accountSid,
     listCalls: async ({ to, startedAfter, limit }) => (await client.calls.list({ to, startTimeAfter: startedAfter, limit }))

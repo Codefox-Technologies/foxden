@@ -13,9 +13,8 @@ export async function retryJobAction(formData: FormData): Promise<void> {
     const job = await retryJob(tx, jobId);
     await writeAudit(tx, {
       actorUserId: owner.id,
-      // Kept as-is now that any kind can be retried: renaming it would split
-      // this event across two action names in an append-only log. The row's
-      // `kind` says which job it actually was.
+      // Kept though any kind can be retried: renaming would split the event in an append-only log. The row's
+      // `kind` says which job it was.
       action: "pulse.job_retried",
       entityType: "job",
       entityId: job.id,

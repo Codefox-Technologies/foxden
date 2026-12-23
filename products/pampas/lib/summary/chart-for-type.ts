@@ -4,11 +4,7 @@ export type ChartKind =
   | "bars" | "bars_multi" | "bars_thumbnails" | "histogram" | "histogram_date"
   | "rating" | "distribution" | "mean_rank" | "heat" | "text_cards" | "file_stats" | "none";
 
-/**
- * Spec §5's answer-value table, transcribed. `satisfies` makes this total: a new
- * field type is a typecheck failure here rather than a question that silently
- * renders nothing on the Summary page.
- */
+/** `satisfies` makes this total: a new field type is a type error here rather than a question that renders nothing. */
 export const CHART_FOR_TYPE = {
   short_text: "text_cards",
   long_text: "text_cards",

@@ -1,9 +1,8 @@
 import { jsonb, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
 
 /**
- * The old data room moved in (WS13, 0028_data_room_import): each old service an
- * organisation imported, and a ledger of every old row read and where it went. Mirrors 0028's columns
- * (lib/db/schema.int.test.ts holds the two together); its constraints live there only.
+ * The old data room's import: each old service, and a ledger of every old row read and where it went.
+ * Mirrors 0028's columns; the constraints live in the SQL.
  */
 
 export const dataRoomImports = pgTable(

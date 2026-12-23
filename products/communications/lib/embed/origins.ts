@@ -47,7 +47,7 @@ export function originAllowed(origin: string, allowed: readonly string[], instan
   return false;
 }
 
-// The one place the header is composed. 'self' keeps the preview page working with an empty list.
+// The one place the header is composed. 'self' is always there: Culpeo may frame its own chat.
 export function frameAncestors(allowed: readonly string[]): string {
   return ["frame-ancestors", "'self'", ...allowed].join(" ");
 }

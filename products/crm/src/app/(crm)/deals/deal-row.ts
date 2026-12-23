@@ -2,10 +2,11 @@ import type { ReactNode } from "react";
 import { formatCentimes, sumByCurrency } from "@/common/money";
 import { byCurrency, weightedCentimes, DEAL_GROUPS, type AttentionReason, type DealGroupBy } from "@/modules/deals/board-focus";
 
-/** One opportunity as the board, the table and the cards receive it from the page. */
 export interface SerializedDeal {
   id: string;
   title: string;
+  /** When a won one comes up for renewal, YYYY-MM-DD. */
+  renewsOn: string | null;
   valueCentimes: string | null;
   currency: string;
   status: "open" | "won" | "lost";
@@ -40,11 +41,10 @@ export interface SerializedDeal {
   ownerPhoto: string | null;
   idleDays: number;
   warmthScore: number;
-  /** Its warmth band is cold, by the team's `deal_warmth_bands`. */
+  /** By the team's `deal_warmth_bands`. */
   cold: boolean;
-  /** Its warmth band is warm, by the same. */
   warm: boolean;
-  /** Its days in stage reach the team's `deal_stage_age_shown_days`, so a card shows them. */
+  /** Its days in stage reach the team's `deal_stage_age_shown_days`. */
   ageShown: boolean;
   lastActivityAt: string | null;
   expectedClose: string | null;
@@ -57,11 +57,13 @@ export interface SerializedDeal {
   attention: AttentionReason[];
   /** Listed with a badge and counted in the list's own totals; the summary above leaves it out. */
   testRecord: boolean;
-  /** Its own fields marked "on the list" that hold a value, as a card shows them (Corwin). */
-  custom: { label: string; value: string; /** `cf.<key>`, so the board's Card fields can pick it (Corwin). */ key?: string }[];
-  /** Its own fields shown as table columns, by `cf.<key>`: each cell as the page drew it, editable where it fits. */
+  /** Its own fields marked "on the list" that hold a value. */
+  custom: { label: string; value: string; /** `cf.<key>`, so the board's Card fields can pick it. */ key?: string }[];
   cells?: Record<string, ReactNode>;
-  /** What each of those columns sorts by: money as [currency, cents], a number, else text (a date as YYYY-MM-DD). */
+  /**
+   * What each of those columns sorts by: money as [currency, cents], a number, else text (a date as
+   * YYYY-MM-DD).
+   */
   sorts?: Record<string, string | number | [string, number] | null>;
   /** Its value of the own field the board groups by, as stored ("true"/"false" on a yes/no); "" when none. */
   group?: string;
@@ -71,16 +73,14 @@ export type View = "board" | "table" | "cards" | "calendar";
 export type GroupBy = DealGroupBy;
 export const VIEWS: readonly View[] = ["board", "table", "cards", "calendar"];
 export const GROUPS: readonly GroupBy[] = DEAL_GROUPS;
-/** What the board groups by: a built-in grouping, or the opportunity's own dropdown or yes/no field. */
 export type BoardGroup = GroupBy | `cf.${string}`;
-/** A stored value as its board column's key: a yes/no box never ticked is no value, as on the other boards. */
+/** A yes/no box never ticked is no value, as on the other boards. */
 export const groupValue = (value: unknown): string => (value === null || value === undefined || value === "" ? "" : String(value));
 
 
 /**
- * The part of a title that is not the company's name: "Glenholm Controls:
- * delivery sprint" under the Glenholm Controls logo reads "Delivery sprint".
- * A title that does not start with the name, or is nothing but the name, stays whole.
+ * "Glenholm Controls: delivery sprint" under the Glenholm Controls logo reads "Delivery sprint". A title
+ * that does not start with the name, or is nothing but the name, stays whole.
  */
 export function titleAfterCompany(title: string, company: string | null): string {
   if (!company || !title.toLowerCase().startsWith(company.toLowerCase())) return title;
@@ -90,16 +90,13 @@ export function titleAfterCompany(title: string, company: string | null): string
 }
 
 /*
- * A column's and a stage strip's money: the list's own totals, so they describe
- * the rows it shows, test records included (CLAUDE.md, test records). Only the
- * summary above the board is a report and leaves them out.
+ * The list's own totals, so they describe the rows it shows, test records included. Only the summary above
+ * the board leaves those out.
  */
 
-/** Value per currency of the deals given. */
 export const totalsOf = (rows: SerializedDeal[]): string[] =>
   sumByCurrency(rows).map(({ currency, total }) => formatCentimes(total, currency));
 
-/** Weighted value per currency of the open deals given. */
 export function weightedOf(rows: SerializedDeal[]): string[] {
   return byCurrency(
     rows

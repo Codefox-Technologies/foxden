@@ -3,14 +3,13 @@
 import { useRef, useState } from "react";
 import { ImageUpload } from "@brand/react/FileDrop";
 
-/** The side of the square every uploaded photo is shrunk to: sharp on a retina avatar, small enough to store. */
-export const PHOTO_SIDE = 512;
+const PHOTO_SIDE = 512;
 
 /**
- * Shrink any photo a person picks (a 12 MB phone picture included) to a centred `PHOTO_SIDE` square, as WebP, or
- * JPEG where the browser cannot write WebP. Done here so the upload is small and the server never decodes an image.
+ * Shrunk in the browser, so the upload is small and the server never decodes an image. JPEG where the browser
+ * cannot write WebP.
  */
-export async function squarePhoto(file: File, side = PHOTO_SIDE): Promise<File> {
+async function squarePhoto(file: File, side = PHOTO_SIDE): Promise<File> {
   const bitmap = await createImageBitmap(file);
   const crop = Math.min(bitmap.width, bitmap.height);
   const size = Math.min(side, crop);
@@ -28,11 +27,7 @@ export async function squarePhoto(file: File, side = PHOTO_SIDE): Promise<File> 
   return new File([blob], blob.type === "image/webp" ? "photo.webp" : "photo.jpg", { type: blob.type });
 }
 
-/**
- * The photo picker on the profile page: the library's round image picker for choosing and previewing, and a hidden
- * file input that carries the shrunk photo in the form. Mounted with the saved photo's address as its key, so a
- * save starts it afresh.
- */
+/** Mounted with the saved photo's address as its key, so a save starts it afresh. */
 export function PhotoField({ current }: { current: string | null }) {
   const carrier = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState<File | string | null>(current);

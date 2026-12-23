@@ -1,10 +1,6 @@
 import { boolean, integer, jsonb, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
 
-/**
- * Phase 3's tables for proposals (design §6.7, 0032_proposals, 0036_proposal_threads): a
- * suggestion, its changes and its review threads. Mirrors their columns (lib/db/schema.int.test.ts holds the
- * two together); their constraints live there only.
- */
+/** Mirrors the columns of 0032 and 0036; the constraints live in the SQL. */
 
 /** Where a proposal came from: a person's draft in the editor's suggest mode, or an AI's whole doc over MCP. */
 export type ProposalSource = "suggest" | "mcp";
@@ -30,7 +26,6 @@ export const proposals = pgTable("proposals", {
   credentialFlagged: boolean("credential_flagged").notNull().default(false),
   decidedBy: text("decided_by"),
   decidedAt: timestamp("decided_at", { withTimezone: true }),
-  /** The last version an acceptance made. */
   decidedVersion: integer("decided_version"),
   idempotencyKey: text("idempotency_key"),
   requestHash: text("request_hash"),
@@ -56,7 +51,6 @@ export const proposalChanges = pgTable(
     prints: text("prints").array().notNull().default([]),
     beforePrint: text("before_print"),
     afterPrint: text("after_print"),
-    /** The short word diff drawn beside the passage. */
     preview: jsonb("preview").$type<PreviewOp[]>(),
     decision: text("decision").$type<ChangeDecision>(),
     resolution: text("resolution").$type<ChangeResolution>(),

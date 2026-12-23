@@ -2,26 +2,22 @@ import { createHash, randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import type { Database } from "@/lib/db/client";
 import { appendIncomingMessage } from "@/lib/domain/incoming";
+import { readRawBody } from "@/lib/http/body";
 import { autoActive } from "@/lib/ai/policy";
+import { asksToStop, growthDeliveryTo, reportToGrowth } from "@/lib/growth/whatsapp";
 import type { WhatsAppBackend } from "./backend";
 import { liveWhatsAppConnection, whatsAppToken } from "./connection";
 import { readWhatsAppPayload, unsupportedMessageBody, whatsAppDedupeKey, type WhatsAppMessage, type WhatsAppStatus } from "./payload";
+import { whatsAppUndelivered } from "./record";
 import { openWhatsAppSecret } from "./secrets";
 import { verifyWhatsAppSignature, whatsAppVerification } from "./signature";
 
-// Meta to Culpeo.
-//
-// The route only accepts: it proves the body came from Meta, keeps what can matter, and answers 200 well inside
-// Meta's timeout; the worker does the rest. Same division as Slack's (`lib/slack/inbound.ts`) and for the same
-// reason — a database that is slow must not make Meta retry a message it already delivered.
-//
-// Meta retries an unacknowledged delivery for up to several days, so **every answer that is not 200 is a promise to
-// be asked again**. That makes 200-with-nothing-stored the right answer for anything this product does not handle,
-// and a non-200 the right answer only when a retry could actually succeed.
+// Meta retries an unacknowledged delivery for up to several days. So 200 with nothing stored is the right answer for
+// anything not handled here, and a non-200 only when a retry could succeed.
 
-export const MAX_WHATSAPP_BODY_BYTES = 512 * 1024;
+const MAX_WHATSAPP_BODY_BYTES = 512 * 1024;
 
-export type WhatsAppAnswer = { status: number; body?: string; contentType?: string };
+type WhatsAppAnswer = { status: number; body?: string; contentType?: string };
 
 export function whatsAppResponse(answer: WhatsAppAnswer): Response {
   const headers = new Headers({ "cache-control": "no-store" });
@@ -30,31 +26,13 @@ export function whatsAppResponse(answer: WhatsAppAnswer): Response {
 }
 
 /** The raw body, or null when it is larger than Meta ever sends: the signature is over these exact bytes. */
-export async function readWhatsAppBody(request: Request): Promise<Buffer | null> {
-  const declared = Number(request.headers.get("content-length") ?? "0");
-  if (declared > MAX_WHATSAPP_BODY_BYTES) return null;
-  if (!request.body) return Buffer.alloc(0);
-  const chunks: Buffer[] = [];
-  let size = 0;
-  const reader = request.body.getReader();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > MAX_WHATSAPP_BODY_BYTES) {
-      await reader.cancel().catch(() => undefined);
-      return null;
-    }
-    chunks.push(Buffer.from(value));
-  }
-  return Buffer.concat(chunks);
+export function readWhatsAppBody(request: Request): Promise<Buffer | null> {
+  return readRawBody(request, MAX_WHATSAPP_BODY_BYTES);
 }
 
 /**
- * Meta's subscription handshake (GET).
- *
- * 404 when nothing is connected, so an instance with no WhatsApp does not advertise the endpoint; 403 on a wrong
- * token, which is what Meta's dashboard shows the operator.
+ * 404 when nothing is connected, so the endpoint is not advertised; 403 on a wrong token, which Meta's dashboard
+ * shows the operator.
  */
 export async function verifyWhatsAppSubscription(db: Database, params: URLSearchParams): Promise<WhatsAppAnswer> {
   const connection = await liveWhatsAppConnection(db);
@@ -66,12 +44,7 @@ export async function verifyWhatsAppSubscription(db: Database, params: URLSearch
   return { status: 200, body: result.challenge, contentType: "text/plain; charset=utf-8" };
 }
 
-/**
- * One webhook POST.
- *
- * A bad signature is 403 and nothing else: it is noted on the connection (at most once a minute) so Settings can
- * say the app secret looks wrong, but it is never stored and never retried into.
- */
+/** A bad signature is noted at most once a minute, and the body is never stored. */
 export async function acceptWhatsAppWebhook(
   db: Database,
   input: { rawBody: Buffer | null; signature: string | null },
@@ -107,7 +80,12 @@ export async function acceptWhatsAppWebhook(
   }
 
   const events = readWhatsAppPayload(parsed);
+  // 0039: the business account a signed webhook names (its entry's id) is the one whose templates an outreach product
+  // reads; kept the first time it is seen, never moved by a later body.
+  const entries = (parsed as { entry?: Array<{ id?: unknown }> } | null)?.entry;
+  const wabaId = Array.isArray(entries) && typeof entries[0]?.id === "string" && /^[0-9]{5,32}$/.test(entries[0].id) ? entries[0].id : null;
   try {
+    if (wabaId && !connection.waba_id) await db.execute(sql`update whatsapp_connections set waba_id = ${wabaId} where id = ${connection.id} and waba_id is null`);
     await db.execute(sql`
       update whatsapp_connections set last_event_at = now()
       where id = ${connection.id} and (last_event_at is null or last_event_at < now() - interval '10 seconds')`);
@@ -129,10 +107,8 @@ export async function acceptWhatsAppWebhook(
 type InboundRow = { id: string; connection_id: string; kind: "message" | "status"; body: WhatsAppMessage | WhatsAppStatus };
 
 /**
- * The worker's side. One row per transaction, oldest first.
- *
- * A read receipt is sent afterwards, outside the transaction and best-effort: a customer seeing no ticks is a small
- * blemish, where a failed receipt rolling back a stored message would lose their words.
+ * The read receipt is sent outside the transaction and best-effort: a failed receipt must not roll back
+ * a stored message.
  */
 export async function processWhatsAppInbound(
   db: Database,
@@ -171,12 +147,7 @@ export async function processWhatsAppInbound(
 
 type Applied = { state: "done" | "ignored"; outcome: string; markRead?: string };
 
-/**
- * A delivery report. Only the delivery's own state moves — a report says what Meta did with a message this product
- * already sent, and nothing about it concerns the conversation.
- *
- * Reports arrive out of order (a `read` can land before its `delivered`), so the state only ever moves forward.
- */
+/** Reports arrive out of order (a `read` can land before its `delivered`), so the state only ever moves forward. */
 async function applyStatus(tx: Database, status: WhatsAppStatus): Promise<Applied> {
   const RANK: Record<string, number> = { sent: 1, delivered: 2, read: 3, failed: 4 };
   const updated = await tx.execute(sql`
@@ -185,16 +156,23 @@ async function applyStatus(tx: Database, status: WhatsAppStatus): Promise<Applie
     where wamid = ${status.wamid}
       and (delivery_state is null or ${RANK[status.state] ?? 0} > case delivery_state
         when 'sent' then 1 when 'delivered' then 2 when 'read' then 3 when 'failed' then 4 else 0 end)
-    returning id`);
-  return updated[0] ? { state: "done", outcome: status.state } : { state: "ignored", outcome: "stale_or_unknown" };
+    returning id, growth_ref, fennec_contact_id, template, kind, conversation_id, message_id`);
+  const row = updated[0] as { id: string; growth_ref: string | null; fennec_contact_id: string | null; template: { name: string } | null; kind: string; conversation_id: string | null; message_id: string | null } | undefined;
+  // Meta took the reply and then did not deliver it: the one report that does concern the conversation.
+  if (row?.kind === "text" && row.conversation_id && status.state === "failed") {
+    await whatsAppUndelivered(tx, { conversationId: row.conversation_id, messageId: row.message_id, reason: `meta_${status.errorCode ?? 0}` });
+  }
+  // 0039: a template Growth's outreach asked for: whether it reached them (or Meta's code for why not) is Growth's to hear.
+  // 0040: and that it was read, where the person's WhatsApp sends read receipts (a read may come instead of delivered).
+  if (row?.growth_ref && (status.state === "delivered" || status.state === "read" || status.state === "failed")) {
+    const code = status.state === "failed" ? `meta_${status.errorCode ?? 0}` : null;
+    const paused = code === "meta_132015" || code === "meta_132016";
+    await reportToGrowth(tx, { key: `status:${status.wamid}:${status.state}`, kind: paused ? "template_paused" : status.state, ref: row.growth_ref,
+      fennecContactId: row.fennec_contact_id, code, template: paused ? row.template?.name ?? null : null });
+  }
+  return row ? { state: "done", outcome: status.state } : { state: "ignored", outcome: "stale_or_unknown" };
 }
 
-/**
- * A customer's message: find who they are, find or open their conversation, and append it.
- *
- * The phone number is the identity and it is permanent, so an existing `channel_identities` row is the whole of
- * "we have met this person before" — there is no session to resume and nothing to expire.
- */
 async function applyMessage(tx: Database, connectionId: string, message: WhatsAppMessage): Promise<Applied> {
   const connections = await tx.execute(sql`select inbox_id from whatsapp_connections where id = ${connectionId}`);
   const inboxId = connections[0]?.inbox_id as string | null | undefined;
@@ -249,12 +227,9 @@ async function applyMessage(tx: Database, connectionId: string, message: WhatsAp
     select 1 from whatsapp_inbound where dedupe_key = ${message.wamid} and state = 'done' limit 1`);
   if (already[0]) return { state: "ignored", outcome: "already_applied" };
 
-  // The customer-service window opens at THEIR message, which is what Meta measures, not at ours.
-  //
-  // `greatest`, not an assignment: messages do not always arrive in the order they were sent. Meta retries an
-  // unacknowledged delivery, so an older message can be processed after a newer one, and a plain assignment would
-  // move the window BACKWARD — closing it early and refusing replies the customer is still owed. The window is the
-  // latest thing they said, whenever we happened to hear it.
+  // The window opens at the customer's message, not at ours. `greatest`, not an assignment: Meta retries, so an
+  // older message can be processed after a newer one and would move the window backward, refusing replies the
+  // customer is still owed.
   await tx.execute(sql`
     update conversations
     set whatsapp_window_opened_at = greatest(coalesce(whatsapp_window_opened_at, to_timestamp(0)), to_timestamp(${message.timestamp}))
@@ -270,11 +245,18 @@ async function applyMessage(tx: Database, connectionId: string, message: WhatsAp
     isNew,
     reopened,
   });
+  // 0039: someone Growth's outreach sent a template to wrote back. Growth hears it (it stops their sequence), and a
+  // message that is only "stop" is their opt-out as well. The conversation is here either way, for a person to answer.
+  const sentByGrowth = await growthDeliveryTo(tx, message.from);
+  if (sentByGrowth) {
+    await reportToGrowth(tx, { key: `message:${message.wamid}:wrote`, kind: "wrote", ref: sentByGrowth.ref, fennecContactId: sentByGrowth.fennecContactId });
+    if (asksToStop(message.text)) await reportToGrowth(tx, { key: `message:${message.wamid}:opted_out`, kind: "opted_out", ref: sentByGrowth.ref, fennecContactId: sentByGrowth.fennecContactId });
+  }
   return { state: "done", outcome: isNew ? "opened" : reopened ? "reopened" : "appended", markRead: message.wamid };
 }
 
 /** Meta's message id as a UUID, so `messages.request_id` carries it and a redelivery cannot write twice. */
-export function whatsAppRequestId(wamid: string): string {
+function whatsAppRequestId(wamid: string): string {
   const hash = createHash("sha1").update(`whatsapp:${wamid}`).digest();
   hash[6] = (hash[6]! & 0x0f) | 0x50;
   hash[8] = (hash[8]! & 0x3f) | 0x80;

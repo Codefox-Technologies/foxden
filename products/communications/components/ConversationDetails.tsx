@@ -10,8 +10,6 @@ type ContextProps = {
   conversation: ConversationDetail;
   policy?: AiPolicy;
   summary: ReactNode;
-  settings?: () => void;
-  chatHref?: string;
   /** The signed-in operator, whom "Add as a lead" is pressed as. */
   userId: string;
   /** Someone who can manage Culpeo: delete everything held about this visitor (asks first). */
@@ -21,8 +19,6 @@ function Contents({
   conversation,
   policy,
   summary,
-  settings,
-  chatHref,
   userId,
   erase,
   open,
@@ -41,16 +37,6 @@ function Contents({
             <p className="detail-hint">Given by the visitor, not verified</p>
           </>
         )}
-        {chatHref && (
-          <a
-            className="detail-link"
-            href={`/chat/${chatHref}`}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Open the visitor chat
-          </a>
-        )}
         {erase && (
           <button type="button" className="fx-btn fx-btn-sm fx-btn-danger detail-erase" onClick={erase}>
             Delete this visitor&apos;s data
@@ -58,26 +44,19 @@ function Contents({
         )}
       </section>
       <FennecPerson conversationId={conversation.id} userId={userId} open={open} />
-      {policy && (
+      {policy && policy.mode !== "off" && (
         <section>
           <h3>
-            {policy.mode !== "off" && policy.aiBlocked
+            {policy.aiBlocked
               ? `Agent: ${policy.mode === "auto" ? "auto" : "drafts"}, unavailable`
               : policy.mode === "auto"
                 ? `Agent: auto, ${policy.autoStatus}`
-                : policy.mode === "draft"
-                  ? "Agent: drafts for review"
-                  : "Agent: off"}
+                : "Agent: drafts for review"}
           </h3>
           {policy.mode === "auto" && (
             <p className="detail-hint">
               {policy.autoUsedToday} of {policy.autoDailyLimit} agent replies today
             </p>
-          )}
-          {settings && (
-            <button type="button" className="fx-btn fx-btn-sm" onClick={settings}>
-              AI settings
-            </button>
           )}
         </section>
       )}

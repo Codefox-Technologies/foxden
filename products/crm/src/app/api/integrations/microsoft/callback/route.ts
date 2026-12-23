@@ -10,13 +10,9 @@ import { allowedTenantOf, emailFromIdToken, exchangeCode, verifyState } from "@/
 export const runtime = "nodejs";
 
 /**
- * Microsoft's redirect back from the Outlook mail and calendar consent.
- *
- * The rules Google's connect callback keeps: the signed state names who
- * asked, and only that person's own session (one the access feed still allows)
- * may finish, else a member could send a colleague the consent link and keep
- * the colleague's mailbox on their own account. On top, the granted mailbox
- * must sit in a directory ENTRA_ALLOWED_TENANTS admits.
+ * Only the session of the person the signed state names may finish: otherwise a member could send a
+ * colleague the consent link and keep the colleague's mailbox on their own account. The granted mailbox
+ * must also sit in a directory ENTRA_ALLOWED_TENANTS admits.
  */
 export async function GET(req: NextRequest): Promise<NextResponse> {
   const settingsUrl = `${env().APP_ORIGIN}/settings/integrations`;

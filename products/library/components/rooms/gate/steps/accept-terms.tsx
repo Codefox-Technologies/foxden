@@ -7,11 +7,7 @@ import { Choice, Wording, type StepFieldsProps } from "./common";
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
-/**
- * Accept terms (lib/rooms/gate/steps/accept-terms.ts): a doc from the room's sources pinned to a version,
- * the words the visitor ticks, and whether a newer version you publish asks everyone again. The owner is
- * told here that an acceptance is a record, not a signature.
- */
+/** The owner is told here that an acceptance is a record, not a signature. */
 export function AcceptTermsFields(props: StepFieldsProps) {
   const { config, docs } = props;
   const spaces = [...new Set(docs.map((d) => d.space))];

@@ -4,16 +4,14 @@ import { soleTenantId } from "@/lib/worklist/query";
 
 export const dynamic = "force-dynamic";
 
-/**
- * `GET /api/callbacks` (plan 03 P5): the callbacks offered to the signed-in agent — her own personal ones and every
- * team one, open (pending, due, or being called) — and how many are due. Polled with the worklist.
- *   200 { callbacks: CallbackRow[], dueCount }
- */
+/** Her own personal callbacks and every team one. `dueCount` is the open ones' even with `?state=done`. */
 export async function GET(req: Request) {
   const user = await consoleUser(req, false);
   if (user instanceof Response) return user;
+  const state = new URL(req.url).searchParams.get("state");
+  if (state !== null && state !== "done") return Response.json({ code: "invalid_request" }, { status: 400 });
   const tenantId = await soleTenantId();
   const headers = { "cache-control": "no-store" };
   if (!tenantId) return Response.json({ callbacks: [], dueCount: 0 }, { headers });
-  return Response.json(await listCallbacks(tenantId, { userId: user.id, scope: "mine" }), { headers });
+  return Response.json(await listCallbacks(tenantId, { userId: user.id, scope: "mine", done: state === "done" }), { headers });
 }

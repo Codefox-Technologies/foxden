@@ -1,8 +1,6 @@
 /**
- * Who a fan-out tells by their right in a space (design §9): a space's editors (a page that could not save
- * in clash, §6.6) or its managers (a credential found, §16.4). Only an explicit `space_members` row gives
- * more than reading (`spaceRightFor`: the ladder alone grants `read`), so this reads that table; active
- * people only, never an agent. notify() checks each one's right to the page again as it tells them.
+ * Only an explicit `space_members` row gives more than reading, so this reads that table; active people
+ * only, never an agent. notify() checks each one's right to the page again.
  */
 import { spaceRightIncludes, type SpaceRight } from "@codefox/shared/access";
 import { and, eq, inArray, isNull } from "drizzle-orm";
@@ -18,7 +16,7 @@ export async function peopleWithRight(db: DbOrTx, organisationId: string, spaceI
   return rows.filter((r) => spaceRightIncludes(r.right, needed)).map((r) => r.id);
 }
 
-/** The active people among these ids, with their names, in the order given; agents and the switched off are left out. */
+/** Agents and the switched off are left out. */
 export async function activePeople(db: DbOrTx, organisationId: string, ids: readonly string[]): Promise<Array<{ id: string; name: string }>> {
   if (!ids.length) return [];
   const rows = await db

@@ -1,8 +1,8 @@
 import { HOUSE_LOCALE } from "./locale-defaults.ts";
 import { FEEDBACK_MESSAGES, type FeedbackMessages } from "./messages/feedback.ts";
-/** Feedback arithmetic. No DOM or React: progress is a task; a meter is a scale.
- * Invalid and empty scales stay empty, as Admin's Bar does. Meter thresholds
- * follow the native meter's three regions, including equality at each edge.
+/**
+ * Progress is a task; a meter is a scale. Invalid and empty scales stay empty. Meter thresholds follow the native
+ * meter's three regions, including equality at each edge.
  */
 export type MeterZone = "calm" | "attention" | "urgent";
 export type NoticeLive = "off" | "polite" | "assertive";
@@ -60,7 +60,7 @@ export function meterState({ value, min = 0, max = 100, low, high, optimum, rang
   return { ...scale, low: lo, high: hi, optimum: best, zone, rangeStart: ends?.[0], rangeEnd: ends?.[1], tickPercent: tick === undefined ? undefined : position(tick) };
 }
 
-/** Counts are non-negative integers. Capping is visual; Badge names the full count. */
+/** Counts are non-negative integers. Capping is visual; the marker names the full count. */
 export function countText(value: number, max?: number, locale = HOUSE_LOCALE): string {
   const count = Math.max(0, Math.floor(finite(value, 0)));
   const cap = max === undefined ? undefined : Math.max(0, Math.floor(finite(max, 0)));

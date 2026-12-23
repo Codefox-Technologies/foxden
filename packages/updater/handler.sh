@@ -1,10 +1,10 @@
 #!/bin/sh
-# CGI handler for the updater sidecar's four routes: GET /health, GET
-# /status, GET /latest, POST /apply. Invoked by busybox httpd (see entrypoint.sh for how
-# the document root is wired so requests to bare /health, /status, /apply —
-# the exact paths lib/updater-client.ts calls — reach this script), and
-# directly by tests/contract.sh with ARCTIC_UPDATER_SOURCE_ONLY=1 to exercise
-# the auth/validation functions without a running httpd.
+# CGI handler for the updater's four routes: GET /health, GET /status,
+# GET /latest, POST /apply, all under /cgi-bin (entrypoint.sh says why).
+# Invoked by busybox httpd, through box.sh (unprefixed) or app-run.sh (a
+# product's own /cgi-bin/<appId>/ routes), and sourced by tests/contract.sh
+# with UPDATER_SOURCE_ONLY=1 to exercise the auth/validation functions
+# without a running httpd.
 #
 # Every refusal is an operator-facing sentence in a `{"error":"..."}` body,
 # with the CGI Status:/Content-Type headers a well-behaved script must emit
@@ -14,6 +14,15 @@ set -u
 # /app in the built image; overridable so tests/contract.sh can source this
 # file (and point it at update.sh) without the container layout.
 : "${UPDATER_LIB_DIR:=${ARCTIC_UPDATER_LIB_DIR:-/app}}"
+
+# Box mode, a request on an unprefixed route (/cgi-bin/<route>): no product is bound yet. box.sh finds which one from
+# the request's own credentials and runs the route as that product's (app-run.sh), or refuses; nothing below runs.
+if [ "${UPDATER_BOX:-0}" = 1 ] && [ -z "${UPDATER_BOX_APP:-}" ] && [ "${UPDATER_SOURCE_ONLY:-0}" != 1 ]; then
+  # shellcheck source=./box.sh
+  . "$UPDATER_LIB_DIR/box.sh"
+  box_dispatch "${1:-}"
+  exit 0
+fi
 # shellcheck source=./config.sh
 . "$UPDATER_LIB_DIR/config.sh"
 # shellcheck source=./journal.sh
@@ -258,7 +267,7 @@ start_update() {
   fi
   journal_write starting tag="$1" prevTag="" error="" \
     startedAt="$(now_iso)" finishedAt="" polls=0 snapshotPath="" \
-    source="${2:-manual}" changed=0 hold="${_s_hold:-0}" heldDigest="$_s_held"
+    source="${2:-manual}" changed=0 hold="${_s_hold:-0}" heldDigest="$_s_held" queuedBehind=""
 
   # Detached: the caller returns as soon as update.sh is launched, not when it
   # finishes. Output goes to a log in the state dir; stdin closed so the child
@@ -282,7 +291,7 @@ route_status() {
   fi
   body=$(journal_read)
   [ -n "$body" ] || body='{"state":"idle"}'
-  # auto.json rides along as `auto`. Both files are this sidecar's own
+  # auto.json rides along as `auto`. Both files are this updater's own
   # single-line objects, so splicing one into the other is exact.
   auto=$(cat "$AUTO_STATE_FILE" 2>/dev/null || true)
   case "$auto" in
@@ -292,7 +301,7 @@ route_status() {
 }
 
 # route_latest: GET /latest: which commit `:latest` is, and which one the app
-# reports, resolved here because only the sidecar holds the registry pull pair.
+# reports, resolved here because only the updater holds the registry pull pair.
 # What lets every product's Settings > Updates say "a newer version is
 # available" the same way, with or without the automatic loop. Same
 # authentication as /status. The answer is kept for a minute (the walk is two
@@ -374,7 +383,20 @@ route_apply() {
     return
   fi
 
+  # A restart names the build that is running, never another one: asked for
+  # anything else it would be an update that skipped the questions an update
+  # is asked. The app's own health answer is the judge, as it is of every
+  # update's previous version; an app that does not answer is restarted on
+  # the tag it was asked with, which .env pins.
+  restart=$(extract_restart "$raw_body")
+  running=""
+  [ "$restart" = 1 ] && running=$(restart_running_tag)
+
   conflict=$(journal_conflict "$tag")
+  # A restart that failed its gate rolled back to the same build, so the journal
+  # names the running build as rolled back. The app saying it runs that build
+  # is the proof the refusal is not about it.
+  [ "$conflict" = same-rolled-back ] && [ -n "$running" ] && [ "$running" = "$tag" ] && conflict=""
   case "$conflict" in
     running)
       refuse 409 Conflict "An update is already running."
@@ -386,18 +408,9 @@ route_apply() {
       ;;
   esac
 
-  # A restart names the build that is running, never another one: asked for
-  # anything else it would be an update that skipped the questions an update
-  # is asked. The app's own health answer is the judge, as it is of every
-  # update's previous version; an app that does not answer is restarted on
-  # the tag it was asked with, which .env pins.
-  restart=$(extract_restart "$raw_body")
-  if [ "$restart" = 1 ]; then
-    running=$(restart_running_tag)
-    if [ -n "$running" ] && [ "$running" != "$tag" ]; then
-      refuse 409 Conflict "That is not the version this install is running, so it was not restarted."
-      return
-    fi
+  if [ -n "$running" ] && [ "$running" != "$tag" ]; then
+    refuse 409 Conflict "That is not the version this install is running, so it was not restarted."
+    return
   fi
 
   if ! start_update "$tag" manual "$(extract_hold "$raw_body")" "$restart"; then
@@ -443,5 +456,13 @@ handle_request() {
 # tests/contract.sh sources this file with UPDATER_SOURCE_ONLY=1 to call the
 # functions above directly, without a running httpd.
 if [ "${UPDATER_SOURCE_ONLY:-${ARCTIC_UPDATER_SOURCE_ONLY:-0}}" != 1 ]; then
+  # check-apply: box.sh asking whether a body on stdin is signed with this product's secret, before it hands the
+  # request to this product's /apply. Exit status only, no output. argv only: no URL reaches it, because the routes
+  # entrypoint.sh generates name status, latest, apply and health, nothing else.
+  if [ "${1:-}" = check-apply ]; then
+    [ -z "$UPDATER_CONFIG_ERROR" ] || exit 1
+    check_apply_auth "$(read_body)"
+    exit $?
+  fi
   handle_request "$@"
 fi

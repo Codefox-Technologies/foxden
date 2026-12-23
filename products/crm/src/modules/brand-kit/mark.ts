@@ -4,15 +4,9 @@ import sharp from "sharp";
 import { logoPixels } from "./logo-pixels";
 
 /**
- * A company's mark: the small square picture the CRM shows beside its name.
- *
- * Read from what the site itself declares for exactly this job (the
- * apple-touch-icon, its icons and web manifest, its structured-data logo),
- * fetched and decoded here rather than linked, so a mark never depends on the
- * company's site being up and a broken or generic image is caught before
- * anybody sees it. Initials beat a wrong logo, so every doubt is a refusal.
- *
- * Pure parsing and decoding; the caller supplies the fetch.
+ * Read only from what the site declares for this job, then fetched and decoded here rather than linked, so
+ * a mark never depends on the site being up. Initials beat a wrong logo, so every doubt is a refusal. No
+ * I/O here: the caller supplies the fetch.
  */
 
 type MarkSource = "apple-touch-icon" | "json-ld" | "manifest" | "icon" | "logo-img" | "mask-icon" | "favicon" | "og:image";
@@ -25,18 +19,16 @@ interface MarkCandidate {
 }
 
 interface Mark {
-  /** data:image/webp;base64,… at most 160px on its longer side. */
+  /** data:image/webp;base64, at most 160px on its longer side. */
   data: string;
   source: MarkSource;
-  /** Where it was fetched from, after redirects. */
+  /** After redirects. */
   url: string;
 }
 
 type Fetched = { ok: true; body: ArrayBuffer; contentType: string; url: string } | { ok: false };
 
-// Images that ship with a host, a CMS or a starter template rather than with
-// the company: WordPress's own W, Wix's and Squarespace's stand-ins, Webflow's
-// default favicon and webclip, starter-kit art, parking pages.
+// Images that ship with a host, a CMS or a starter template rather than with the company.
 const GENERIC = [
   /\/wp-includes\/images\/w-logo/i,
   /^https?:\/\/(?:www\.)?wix\.com\/favicon\.ico/i,
@@ -81,9 +73,8 @@ const RANK: Record<MarkSource, number> = {
 const rank = (c: MarkCandidate) => (c.source === "icon" && c.size < 64 ? 5 : RANK[c.source]);
 
 /**
- * A "logo" image counts only in the page's header or navigation, or inside a
- * link to its home page: a wall of customers' logos further down is the one
- * place a page is guaranteed to carry other companies' marks.
+ * Counted only in the page's header or navigation, or inside a link to its home page: further down is
+ * often a wall of customers' logos.
  */
 function inBanner(img: Element, base: string): boolean {
   const home = new URL(base);
@@ -162,7 +153,7 @@ export function markCandidates(html: string, pageUrl: string, manifest?: { url: 
 }
 
 /** A Windows .ico: its largest PNG entry, or its largest 32- or 24-bit bitmap as RGBA. */
-export function icoImage(buf: Buffer): Buffer | { raw: Buffer; width: number; height: number } | null {
+function icoImage(buf: Buffer): Buffer | { raw: Buffer; width: number; height: number } | null {
   if (buf.length < 6 || buf.readUInt16LE(0) !== 0 || buf.readUInt16LE(2) !== 1) return null;
   const count = buf.readUInt16LE(4);
   let best: { offset: number; bytes: number; side: number } | null = null;
@@ -199,11 +190,10 @@ export function icoImage(buf: Buffer): Buffer | { raw: Buffer; width: number; he
 }
 
 /**
- * Decode one fetched image into a mark, or null when it is not usable: not an
- * image, smaller than 24px, a banner or strip, blank or a single colour.
- * `square` says whether it fits a square tile as it is.
+ * Null when it is not an image, smaller than 24px, a banner or strip, blank or a single colour. `square`
+ * says whether it fits a square tile as it is.
  */
-export async function markImage(body: ArrayBuffer): Promise<{ data: string; square: boolean } | null> {
+async function markImage(body: ArrayBuffer): Promise<{ data: string; square: boolean } | null> {
   try {
     let input: Buffer | { raw: Buffer; width: number; height: number } = Buffer.from(body);
     if (input.readUInt16LE(0) === 0 && input.readUInt16LE(2) === 1) input = icoImage(input) ?? Buffer.alloc(0);
@@ -233,10 +223,8 @@ export async function markImage(body: ArrayBuffer): Promise<{ data: string; squa
 }
 
 /**
- * Fetch candidates best-first and keep the first square mark. A wide logo is
- * kept only when nothing square turns up. At most `budget` images are fetched,
- * and two of any one kind: a theme that lists eight icon sizes usually ships
- * all eight or none.
+ * A wide logo is kept only when nothing square turns up. At most `budget` images are fetched, and two of
+ * any one kind: a theme that lists eight icon sizes usually ships all eight or none.
  */
 export async function resolveMark(candidates: MarkCandidate[], get: (url: string) => Promise<Fetched>, budget = 6): Promise<Mark | null> {
   let wide: Mark | null = null;

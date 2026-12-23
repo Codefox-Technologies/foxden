@@ -8,25 +8,20 @@ import { setPortalAccountDisabled } from "@/modules/partners/portal-accounts";
 import { invitePartnerAndMail, type InviteRefusal } from "@/modules/portal/invite";
 
 /**
- * Inviting a partner into the portal, from the CRM side (Bastian: admins only).
- *
- * The role check lives in `invitePartnerToPortal` as well as here. This one
- * gives the admin a sentence instead of an exception; that one is what actually
- * holds if a future caller forgets.
+ * Admins only. `invitePartnerToPortal` checks the role too, and that is the check that holds; this one
+ * gives the admin a sentence instead of an exception.
  */
 
 export interface PortalInviteState {
   error?: InviteRefusal | "input" | "failed";
-  /** The single-use link, shown once so an admin can pass it on by hand. */
+  /** The single-use link, shown once. */
   link?: string;
-  /** False when email is off or the provider refused — say so, never imply sent. */
+  /** False when email is off or the provider refused: say so, never imply sent. */
   emailed?: boolean;
-  /** This server has no mail provider: nothing failed, there was nothing to send with. */
+  /** This server has no mail provider: nothing failed. */
   mailOff?: boolean;
   email?: string;
-  /** What was typed, handed back: React resets a form after its action, and
-   *  the fields went back to the partner's own name and address while the
-   *  link under them was somebody else's. */
+  /** What was typed, handed back: React resets a form after its action. */
   typed?: { name: string; email: string };
 }
 
@@ -55,7 +50,7 @@ export async function invitePartnerToPortalAction(
   return { link: invited.link, emailed: invited.emailed, mailOff: invited.mailOff, email: invited.email, typed };
 }
 
-/** Revoke or restore one portal account. Admins only, enforced in the service. */
+/** Admins only, enforced in the service. */
 export async function setPortalAccessAction(
   partnerId: string,
   partnerUserId: string,

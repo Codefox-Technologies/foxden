@@ -5,12 +5,8 @@ import type { AppId } from "../contracts/events.ts";
 import { oauthCookieOptions, unpackState } from "./oauth-state-cookie.ts";
 
 /**
- * Relying-party half of central sign-in via Codefox Admin: PKCE pair, state cookie,
- * authorize URL, `jti` replay refusal. PKCE is the redirect's security — the verifier
- * stays server-side in the httpOnly cookie; only its SHA-256 crosses the browser.
- * `codefoxConfigFromEnv` and `createCodefoxAuthClient` below are the config derivation
- * and client binding every relying party adopts, so the six copies that differed only
- * in app id cannot drift apart again.
+ * PKCE is the redirect's security: the verifier stays in the httpOnly cookie, and only its SHA-256 crosses the
+ * browser.
  */
 
 export interface CodefoxOauthState {
@@ -44,9 +40,8 @@ export function clearedCodefoxCookieOptions(secure: boolean) {
 }
 
 /**
- * `code_challenge_method` is explicit: admin refuses an absent method as a PKCE downgrade. `stepUp` asks Admin
- * for a fresh sign-in although it knows the person (`prompt=login&max_age=0`, amendment S4); the answer's
- * `auth_time` is what proves it happened, checked by `verifyCodefoxStepUp`.
+ * `code_challenge_method` is explicit: Admin refuses an absent method as a PKCE downgrade. `stepUp` asks for a
+ * fresh sign-in; `auth_time` proves it happened, checked by `verifyCodefoxStepUp`.
  */
 export function buildAuthorizeUrl(
   config: { issuer: string; clientId: string; redirectUri: string },
@@ -80,8 +75,7 @@ export function unpackCodefoxStepUpState(raw: string | undefined): CodefoxStepUp
   return { state: parsed.state, verifier: parsed.verifier, startedAt: Number(parsed.startedAt) };
 }
 
-/** What every relying party derives from its environment: the issuer, Admin's client id
- *  for this app, and the callback Admin redirects to. Null while central sign-in is off. */
+/** Null while central sign-in is off. */
 export interface CodefoxAuthConfig {
   issuer: string;
   clientId: string;
@@ -89,17 +83,10 @@ export interface CodefoxAuthConfig {
 }
 
 /**
- * That derivation, once. The issuer must be present and is stripped of trailing slashes
- * (`createAssertionClient` normalises the same way, so both spellings agree); the client
- * id is the app id (Admin registers each product under it, `modules/oidc/clients.ts`);
- * `redirectUri` is built on the product's configured origin, never on a request `Host`,
- * because whoever sets that header must not choose the URI Admin matches.
- *
- * `env` is the product's own parsed environment, taken as values (each product keeps its
- * declarations); Fennec passes its `APP_ORIGIN` as `BASE_URL`, its name for the same fact.
- * `operatorOrigin`, when set, is the origin the operator actually signs in from (Cape's
- * `CAPE_CONSOLE_ORIGIN`): that is where the sign-in page set the state cookie the callback
- * reads back, and where the session must land.
+ * The client id is the app id. `redirectUri` is built on the product's configured origin, never on a request
+ * `Host`: whoever sets that header must not choose the URI Admin matches.
+ * `operatorOrigin` is the origin the operator actually signs in from, where the state cookie was set and the
+ * session must land.
  */
 export function codefoxConfigFromEnv(
   appId: AppId,
@@ -116,13 +103,8 @@ export function codefoxConfigFromEnv(
 }
 
 /**
- * The assertion client bound to one product, or null while central sign-in is off (the
- * same null the config answers, so callers fail closed).
- *
- * `linkSecret` is the app's existing feed secret: admin's `POST /api/link` authenticates
- * the delegated-flow link report with the per-app credential the estate already
- * provisions, rather than a second secret. Absent, `redeem` still works and `reportLink`
- * refuses as `link_not_configured`.
+ * Null while central sign-in is off, so callers fail closed. `linkSecret` is the app's feed secret; absent,
+ * `redeem` still works and `reportLink` refuses as `link_not_configured`.
  */
 export function createCodefoxAuthClient(
   appId: AppId,
@@ -134,10 +116,9 @@ export function createCodefoxAuthClient(
 }
 
 /**
- * Where a product sends the browser after deleting its own session, to sign it out of every product
- * (Admin's `end_session_endpoint`, amendment S3). `hint` is the `sid` the session carried: Admin ends its
- * own session at once only when it matches, and asks first otherwise. `returnTo` must be on the origin of
- * the product's registered callback, which Admin checks.
+ * Where to send the browser after deleting the product's own session. `hint` is the session's `sid`: Admin ends
+ * its session at once only when it matches, and asks first otherwise. `returnTo` must be on the origin of the
+ * registered callback.
  */
 export function codefoxEndSessionUrl(
   config: Pick<CodefoxAuthConfig, "issuer" | "clientId">,
@@ -150,7 +131,7 @@ export function codefoxEndSessionUrl(
   return url.toString();
 }
 
-/** The logout-token check for one product, or null while central sign-in is off. */
+/** Null while central sign-in is off. */
 export function createCodefoxLogoutVerifier(
   config: Pick<CodefoxAuthConfig, "issuer" | "clientId"> | null,
 ): ((jws: string) => Promise<LogoutTokenResult>) | null {
@@ -159,11 +140,9 @@ export function createCodefoxLogoutVerifier(
 }
 
 /**
- * Whether a sign-in page should send the person straight to Admin instead of drawing itself (product owner,
- * signed in to one product, signed in to all). Only when Codefox is on and the page was not
- * reached for a reason a person must read: a refusal (`error`), a sign-out just done (`signed_out`, or the
- * person would be signed straight back in through the identity provider's own session), or a person asking
- * for the password door (`local`, the break-glass way in while Admin is down).
+ * Whether a sign-in page sends the person straight to Admin. Not after a refusal (`error`), nor after a sign-out
+ * (`signed_out`: they would be signed straight back in), nor for the password door (`local`, the way in while
+ * Admin is down).
  */
 export function shouldAutoStartCodefox(configured: boolean, params: PageSearchParams): boolean {
   if (!configured) return false;
@@ -171,9 +150,8 @@ export function shouldAutoStartCodefox(configured: boolean, params: PageSearchPa
 }
 
 /**
- * Whether Admin answers at all: one short look at its health address. Any answer below 500 is an Admin that is
- * there; a timeout, a refused connection or a gateway error is not. Never asked by a signed-in request, only by a
- * sign-in page deciding whether to send a person to Admin, and by a sign-out.
+ * Any answer below 500 is an Admin that is there. Asked only by a sign-in page or a sign-out, never by a signed-in
+ * request.
  */
 export async function probeCodefoxAdmin(
   issuer: string,
@@ -194,9 +172,8 @@ export async function probeCodefoxAdmin(
 const adminProbes = new Map<string, { ok: boolean; at: number }>();
 
 /**
- * `probeCodefoxAdmin`, remembered for five seconds per issuer, for a sign-in page that is not built on the
- * product kit (Fennec, Arctic, Culpeo; the kit's `codefoxLoginState` asks the same question). While Admin does
- * not answer, the page draws itself instead of sending the visitor to an Admin that is down.
+ * `probeCodefoxAdmin`, remembered for five seconds per issuer. While Admin does not answer, the page draws itself
+ * instead of sending the visitor there.
  */
 export async function codefoxAdminAnswering(
   issuer: string,
@@ -220,8 +197,8 @@ export function resetCodefoxAdminProbes(): void {
 export type PageSearchParams = Record<string, string | string[] | undefined>;
 
 /**
- * Replay bookkeeping keyed on `jti`, never the token string (base64url is malleable).
- * In-memory suffices: assertions live ≤120s + 60s skew and each product is one container.
+ * Keyed on `jti`, never the token string (base64url is malleable). In memory is enough: assertions live ≤120s +
+ * 60s skew and each product is one container.
  */
 const seenJtis = new Map<string, number>();
 const JTI_TTL_MS = 180_000;

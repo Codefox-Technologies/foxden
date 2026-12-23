@@ -1,21 +1,18 @@
 import type twilio from "twilio";
 import type { TwilioAccountRegion } from "@/lib/config/env";
 import type { DeleteRecording, DownloadRecording, RecordingStatusFact } from "@/lib/driver/types";
+import { RECORDING_DOWNLOAD_MS } from "@/lib/driver/recording-download";
 import { twilioHost } from "./rest-client";
 
 /**
- * RC-5/RC-6 for Twilio: a recording's WAV from Twilio's own host only (the
- * API key never goes anywhere else), asking for the channel count the
- * segment's profile declares (`RequestedChannels`). A URL that would leave the
- * host throws, which the import treats as a transport failure and retries.
- * The host is the account region's (`CAPE_TWILIO_REGION`):
- * api.twilio.com on US1, api.dublin.ie1.twilio.com on IE1 (`./rest-client.ts`).
+ * From Twilio's own host only (the account region's): the API key never goes anywhere else. A URL that would leave
+ * the host throws, which the import treats as a transport failure and retries.
  */
 export type Transport = (url: string, auth: { user: string; pass: string }) => Promise<{ status: number; body: Buffer }>;
 
 const httpDownload: Transport = async (url, auth) => {
   const res = await fetch(url, { headers: { authorization: `Basic ${Buffer.from(`${auth.user}:${auth.pass}`).toString("base64")}` },
-    redirect: "error", signal: AbortSignal.timeout(30_000) });
+    redirect: "error", signal: AbortSignal.timeout(RECORDING_DOWNLOAD_MS) });
   return { status: res.status, body: Buffer.from(await res.arrayBuffer()) };
 };
 
@@ -29,9 +26,8 @@ export function twilioRecordingDownload(config: { apiKeySid: string; apiKeySecre
 }
 
 /**
- * D23 on Twilio (Twilio parity, the founder's ruling): delete Twilio's copy of a recording once
- * ours is imported and re-verified (`lib/recording/provider-copy.ts`) — `DELETE /Accounts/{account}/Recordings/{sid}.json`.
- * A 404 is "already gone"; anything else throws and the next pass asks again. Runs beside the tick, never in it.
+ * Called only once our copy is imported and re-verified. A 404 is "already gone"; anything else throws and the next
+ * pass asks again. Runs beside the tick, never in it.
  */
 export function twilioRecordingDelete(client: ReturnType<typeof twilio>, accountSid: string): DeleteRecording {
   return async ({ scope, id }) => {
@@ -44,7 +40,6 @@ export function twilioRecordingDelete(client: ReturnType<typeof twilio>, account
 
 const STATUSES = ["in-progress", "completed", "absent"] as const;
 
-/** Twilio's recording-status callback, read as the engine used to read it (first values). */
 export function readRecordingStatus(body: string): RecordingStatusFact | null {
   const p = new URLSearchParams(body);
   const account = p.get("AccountSid"), sidValue = p.get("RecordingSid"), status = p.get("RecordingStatus");

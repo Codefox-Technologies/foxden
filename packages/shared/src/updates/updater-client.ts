@@ -1,12 +1,6 @@
 /**
- * Client for the updater sidecar (`packages/updater`), the same for every product: one function set, parameterised
- * by the product's endpoint (its sidecar's app id and the variables it reads), never one copy per product.
- *
- * Fail closed. The sidecar is reached only when its secret is set explicitly; a URL alone never enables it, so an
- * install that never turned the updater on makes no call and shows read-only status. `updaterStatus` and
- * `updaterLatest` return null, never throw: they feed a settings page, and an unreachable sidecar must not break it.
- *
- * Arctic's `lib/updater-client.ts` was the first copy of this; it now binds this module with its own variable names.
+ * The client for the box updater (`packages/updater`). Fail closed: it is reached only when its secret is set,
+ * never on a URL alone. `updaterStatus` and `updaterLatest` return null, never throw: a settings page reads them.
  */
 
 import { SIGNATURE_HEADER, signBody, signedGatewayPayload } from "../contracts/hmac.ts";
@@ -14,11 +8,10 @@ import { SIGNATURE_HEADER, signBody, signedGatewayPayload } from "../contracts/h
 const TIMEOUT_MS = 5_000;
 const APPLY_PATH = "/apply";
 
-/** Where a product's sidecar is and how it is paired. */
 export interface UpdaterEndpoint {
-  /** The sidecar's `UPDATER_APP_ID` (`fennec-updater`): it picks the status header and is signed into /apply. */
+  /** The product's `UPDATER_APP_ID` (`fennec-updater`): it picks the status header and is signed into /apply. */
   appId: string;
-  /** Variable holding the sidecar's URL. Default `UPDATER_URL`. */
+  /** Variable holding the updater's URL. Default `UPDATER_URL`. */
   urlVar?: string;
   /** Variable holding the shared secret. Default `UPDATER_SECRET`. */
   secretVar?: string;
@@ -53,7 +46,7 @@ export type UpdaterJournal = {
   polls?: number;
   snapshotPath?: string;
   source?: string;
-  /** The loop's last look (journal.sh `auto_state_write`): present when the sidecar's own automatic updates ran. */
+  /** The loop's last look (journal.sh `auto_state_write`): present when the updater's own automatic updates ran. */
   auto?: UpdaterAuto;
 };
 
@@ -88,7 +81,7 @@ function config(ep: UpdaterEndpoint, env: Env): { url: string; secret: string } 
   return { url: url.replace(/\/+$/, ""), secret };
 }
 
-/** The status header the sidecar checks (`handler.sh#status_header_var`): `x-<appId>-secret`. */
+/** The status header the updater checks (`handler.sh#status_header_var`): `x-<appId>-secret`. */
 export function statusHeader(appId: string): string {
   return `x-${appId}-secret`;
 }
@@ -112,23 +105,20 @@ async function getJson<T>(ep: UpdaterEndpoint, path: string, env: Env, fetchImpl
   }
 }
 
-/** The sidecar's journal, with its automatic-update loop's last look as `auto`. Null when unconfigured or unreachable. */
+/** The updater's journal, with its automatic-update loop's last look as `auto`. Null when unconfigured or unreachable. */
 export function updaterStatus(ep: UpdaterEndpoint, env: Env = process.env, fetchImpl: typeof fetch = fetch): Promise<UpdaterJournal | null> {
   return getJson<UpdaterJournal>(ep, "/status", env, fetchImpl);
 }
 
-/** What `:latest` is, resolved by the sidecar with the pull credentials only it holds (`handler.sh#route_latest`). */
-/** `off`: the box's operator set `UPDATER_CHECK=0`, so the sidecar asked the registry nothing. */
+/** What `:latest` is, resolved by the updater with the pull credentials only it holds (`handler.sh#route_latest`). */
+/** `off`: the box's operator set `UPDATER_CHECK=0`, so the updater asked the registry nothing. */
 export type UpdaterLatest = { latest: string | null; running: string | null; checkedAt: string; error?: string; off?: true };
 
 export function updaterLatest(ep: UpdaterEndpoint, env: Env = process.env, fetchImpl: typeof fetch = fetch): Promise<UpdaterLatest | null> {
   return getJson<UpdaterLatest>(ep, "/latest", env, fetchImpl);
 }
 
-/**
- * Ask the sidecar to update to `tag`. Validated here even though the route already did: this is the last stop before
- * a signed, privileged POST leaves the process.
- */
+/** Validated again here: the last stop before a signed, privileged POST leaves the process. */
 export function requestUpdate(
   ep: UpdaterEndpoint,
   tag: string,
@@ -139,9 +129,8 @@ export function requestUpdate(
 }
 
 /**
- * Ask the sidecar to restart the build that is running: `tag` is that build, and the sidecar refuses any other
- * (`handler.sh#route_apply`). It is the update sequence with every container recreated (the snapshot first, the
- * health gate after, the way back if it does not come up), so a restart cannot leave the box worse than it found it.
+ * `tag` is the running build; the updater refuses any other. The whole update sequence with every container
+ * recreated (snapshot, health gate, the way back), so a restart cannot leave the box worse.
  */
 export function requestRestart(
   ep: UpdaterEndpoint,
@@ -174,7 +163,7 @@ async function apply(
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (res.status === 202) return { ok: true };
-    // The sidecar's own sentence when it gives one: it knows why it refused better than a generic message does.
+    // The updater's own sentence when it gives one: it knows why it refused better than a generic message does.
     try {
       const parsed = (await res.json()) as { error?: unknown };
       if (typeof parsed?.error === "string" && parsed.error) return { ok: false, error: parsed.error };

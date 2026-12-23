@@ -1,12 +1,7 @@
 import "server-only";
-import { fileToolResult } from "@codefox/shared/mcp/file-result.ts";
 import { withUntrustedNote } from "@codefox/shared/mcp/tool-kit.ts";
-import type { SidecarActionName } from "../features/sidecar/types";
-import type { CallType } from "../features/sidecar/agent-assist/server/call-type";
-import { isSidecarEnabled } from "../features/sidecar/config";
-import { isAgentAssistEnabled } from "../features/sidecar/agent-assist/config";
-import { isBrandMomentEnabled } from "../features/sidecar/brand-moment/config";
 import {
+  arabicTranscriptRoute,
   askMeetingRoute,
   getCorrectionsRoute,
   recordingControlRoute,
@@ -16,17 +11,7 @@ import {
 import type { McpToolset } from "./mcp-server";
 import { errorResult, fromRoute, jsonResult, routeRequest, sessionOf, type Handler } from "./mcp-kit";
 
-/**
- * The meeting page's other buttons over MCP: ask a question about a meeting,
- * start or stop the screen recorder, remove part of a meeting for good, the
- * transcript corrections and their undo, and the Sidecar console with its
- * Agent Assist and brand-moment panels (each only where the install has it).
- *
- * Every tool runs the route's own code as the caller: lib/meeting-handlers.ts
- * for the first four, and the Sidecar features' own route modules (handed the
- * caller's session) for the rest, which are imported only when the feature is
- * on, exactly as their routes do.
- */
+/** Every tool runs the route's own code as the caller (lib/meeting-handlers.ts). */
 
 const meetingIdOf = (args: Record<string, unknown>) =>
   typeof args.meeting_id === "string" ? args.meeting_id.trim() : "";
@@ -34,11 +19,21 @@ const meetingIdOf = (args: Record<string, unknown>) =>
 const missingMeetingId = () =>
   errorResult("meeting_id is required: the id from list_meetings or search_meetings.");
 
-const params = (id: string) => ({ params: Promise.resolve({ id }) });
-
 const meetingPath = (id: string, rest = "") => `/api/meetings/${encodeURIComponent(id)}${rest}`;
 
-// ---- Ask ------------------------------------------------------------------------
+const transcribeMeetingInArabicTool: Handler = async (ctx, args) => {
+  const id = meetingIdOf(args);
+  if (!id) return missingMeetingId();
+  const res = await arabicTranscriptRoute(sessionOf(ctx), id);
+  if (!res.ok) return fromRoute(res);
+  return jsonResult({
+    meetingId: id,
+    state: "queued",
+    message:
+      "Queued. The transcript is being written again in Arabic, then the notes are rewritten from it. An hour-long " +
+      "call takes about 20 minutes: call get_meeting later to read it.",
+  });
+};
 
 const askMeetingTool: Handler = async (ctx, args) => {
   const id = meetingIdOf(args);
@@ -52,8 +47,6 @@ const askMeetingTool: Handler = async (ctx, args) => {
   return withUntrustedNote(jsonResult({ meetingId: id, answer: await res.text() }));
 };
 
-// ---- The recorder ---------------------------------------------------------------
-
 const setMeetingRecordingTool: Handler = async (ctx, args) => {
   const id = meetingIdOf(args);
   if (!id) return missingMeetingId();
@@ -64,8 +57,6 @@ const setMeetingRecordingTool: Handler = async (ctx, args) => {
     await recordingControlRoute(sessionOf(ctx), routeRequest("PATCH", meetingPath(id, "/bot"), { body: { recording: args.recording } }), id),
   );
 };
-
-// ---- Removing part of a meeting ------------------------------------------------
 
 const removeMeetingPartTool: Handler = async (ctx, args) => {
   const id = meetingIdOf(args);
@@ -92,8 +83,6 @@ const removeMeetingPartTool: Handler = async (ctx, args) => {
   return jsonResult({ meetingId: id, removed: body, message: "Removed for good: it no longer appears anywhere in the meeting." });
 };
 
-// ---- Transcript corrections ----------------------------------------------------
-
 const getTranscriptCorrectionsTool: Handler = async (ctx, args) => {
   const id = meetingIdOf(args);
   if (!id) return missingMeetingId();
@@ -108,113 +97,6 @@ const undoTranscriptCorrectionTool: Handler = async (ctx, args) => {
   return fromRoute(
     await undoCorrectionRoute(sessionOf(ctx), routeRequest("POST", meetingPath(id, "/corrections"), { body: { correctionId } }), id),
     { untrusted: true },
-  );
-};
-
-// ---- Sidecar, Agent Assist and the brand moment ---------------------------------
-
-const notOnThisInstall = (what: string) =>
-  errorResult(`${what} is not part of this install, so there is nothing to read or do. Retrying will not help.`);
-
-const SIDECAR_ACTIONS = [
-  "capture",
-  "explore",
-  "draft_response",
-  "mark_asked",
-  "mark_resolved",
-  "dismiss",
-  "red_team",
-  "architecture",
-  "estimate",
-  "prototype",
-  "live_prd",
-  "follow_up",
-] as const satisfies readonly SidecarActionName[];
-
-const CALL_TYPES = ["sales_discovery", "client_delivery", "internal_standup", "other"] as const satisfies readonly CallType[];
-
-const getSidecarTool: Handler = async (ctx, args) => {
-  const id = meetingIdOf(args);
-  if (!id) return missingMeetingId();
-  if (!isSidecarEnabled()) return notOnThisInstall("Sidecar");
-  const { getSidecarRoute } = await import("../features/sidecar/server");
-  return fromRoute(await getSidecarRoute(routeRequest("GET", meetingPath(id, "/sidecar")), params(id), sessionOf(ctx)), { untrusted: true });
-};
-
-const operateSidecarTool: Handler = async (ctx, args) => {
-  const id = meetingIdOf(args);
-  if (!id) return missingMeetingId();
-  if (!isSidecarEnabled()) return notOnThisInstall("Sidecar");
-  const body: Record<string, unknown> = { type: args.type };
-  if (args.type === "command") body.command = args.command;
-  if (args.type === "action") {
-    body.action = args.action;
-    if (args.insight_id !== undefined) body.insightId = args.insight_id;
-  }
-  const { postSidecarRoute } = await import("../features/sidecar/server");
-  return fromRoute(await postSidecarRoute(routeRequest("POST", meetingPath(id, "/sidecar"), { body }), params(id), sessionOf(ctx)), {
-    untrusted: true,
-  });
-};
-
-const getAgentAssistTool: Handler = async (ctx, args) => {
-  const id = meetingIdOf(args);
-  if (!id) return missingMeetingId();
-  if (!isAgentAssistEnabled()) return notOnThisInstall("Agent Assist");
-  const { getAgentAssistRoute } = await import("../features/sidecar/agent-assist/server");
-  return fromRoute(await getAgentAssistRoute(routeRequest("GET", meetingPath(id, "/agent-assist")), params(id), sessionOf(ctx)), {
-    untrusted: true,
-  });
-};
-
-const operateAgentAssistTool: Handler = async (ctx, args) => {
-  const id = meetingIdOf(args);
-  if (!id) return missingMeetingId();
-  if (!isAgentAssistEnabled()) return notOnThisInstall("Agent Assist");
-  // The route's parser takes exact key sets, so only the keys this type uses.
-  const body: Record<string, unknown> = { type: args.type };
-  if (args.type === "set_call_type") body.callType = args.call_type;
-  if (args.type === "card") Object.assign(body, { cardId: args.card_id, action: args.card_action });
-  const { postAgentAssistRoute } = await import("../features/sidecar/agent-assist/server");
-  return fromRoute(await postAgentAssistRoute(routeRequest("POST", meetingPath(id, "/agent-assist"), { body }), params(id), sessionOf(ctx)), {
-    untrusted: true,
-  });
-};
-
-const getBrandMomentTool: Handler = async (ctx, args) => {
-  const id = meetingIdOf(args);
-  if (!id) return missingMeetingId();
-  if (!isBrandMomentEnabled()) return notOnThisInstall("The brand moment");
-  const { getBrandMomentRoute } = await import("../features/sidecar/brand-moment/server");
-  return fromRoute(await getBrandMomentRoute(routeRequest("GET", meetingPath(id, "/brand-moment")), params(id), sessionOf(ctx)));
-};
-
-const operateBrandMomentTool: Handler = async (ctx, args) => {
-  const id = meetingIdOf(args);
-  if (!id) return missingMeetingId();
-  if (!isBrandMomentEnabled()) return notOnThisInstall("The brand moment");
-  const body: Record<string, unknown> = { action: args.action };
-  if (args.action === "compose") Object.assign(body, { label: args.label, accent: args.accent, domain: args.domain, logo: args.logo });
-  const { postBrandMomentRoute } = await import("../features/sidecar/brand-moment/server");
-  return fromRoute(await postBrandMomentRoute(routeRequest("POST", meetingPath(id, "/brand-moment"), { body }), params(id), sessionOf(ctx)));
-};
-
-const downloadBrandMomentPreviewTool: Handler = async (ctx, args) => {
-  const id = meetingIdOf(args);
-  if (!id) return missingMeetingId();
-  if (!isBrandMomentEnabled()) return notOnThisInstall("The brand moment");
-  const asset = typeof args.asset_id === "string" ? args.asset_id.trim() : "";
-  if (!asset) return errorResult("asset_id is required: the clip's asset id from get_brand_moment.");
-  const { getBrandMomentPreviewRoute } = await import("../features/sidecar/brand-moment/server");
-  const res = await getBrandMomentPreviewRoute(
-    routeRequest("GET", meetingPath(id, "/brand-moment/preview"), { query: { asset } }),
-    params(id),
-    sessionOf(ctx),
-  );
-  if (!res.ok) return fromRoute(res);
-  return fileToolResult(
-    { bytes: new Uint8Array(await res.arrayBuffer()), mimeType: "video/webm", fileName: `brand-moment-${asset}.webm` },
-    { meetingId: id, assetId: asset },
   );
 };
 
@@ -273,6 +155,22 @@ export const meetingActionsToolset: McpToolset = [
       },
     },
     handler: setMeetingRecordingTool,
+  },
+  {
+    def: {
+      name: "transcribe_meeting_in_arabic",
+      title: "Write a meeting's transcript again in Arabic",
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+      confirm: { arg: "meeting_id" },
+      description:
+        "Write a finished call's transcript again with the Arabic model, for a call whose people spoke Arabic. It " +
+        "REPLACES the transcript, then the notes and summary are rewritten from it. Needs Arabic transcripts on " +
+        "(Settings) and the call's audio, which Arctic keeps for a day after the call while that setting is on. " +
+        "Not for imports (choose language ar when importing instead). The meeting's owner only. Runs in the " +
+        "background: call get_meeting later.",
+      inputSchema: { type: "object", properties: { meeting_id: MEETING_ID }, required: ["meeting_id"] },
+    },
+    handler: transcribeMeetingInArabicTool,
   },
   {
     def: {
@@ -337,137 +235,5 @@ export const meetingActionsToolset: McpToolset = [
       },
     },
     handler: undoTranscriptCorrectionTool,
-  },
-  {
-    def: {
-      name: "get_sidecar",
-      title: "Read a meeting's Sidecar",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "Read the Sidecar console of a meeting: whether it is running, the insights it drew from the call " +
-        "(questions, risks, decisions, each with its id and evidence) and the drafts it wrote. Only where the " +
-        "install has Sidecar. Anyone who can see the meeting; operate_sidecar drives it.",
-      inputSchema: { type: "object", properties: { meeting_id: MEETING_ID }, required: ["meeting_id"] },
-    },
-    handler: getSidecarTool,
-  },
-  {
-    def: {
-      name: "operate_sidecar",
-      title: "Operate a meeting's Sidecar",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-      description:
-        "Drive a meeting's Sidecar as its console buttons do: type start, pause, resume or refresh; command " +
-        "with an instruction in command; or action with one of its actions (on an insight, give insight_id " +
-        "from get_sidecar). Starting it lets the AI read the call. The meeting's owner or a manager only.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          meeting_id: MEETING_ID,
-          type: {
-            type: "string",
-            enum: ["start", "pause", "resume", "refresh", "command", "action"],
-            description: "What to do",
-          },
-          command: { type: "string", description: "With command: the instruction for Sidecar, up to 1,500 characters" },
-          action: { type: "string", enum: [...SIDECAR_ACTIONS], description: "With action: which action" },
-          insight_id: { type: "string", description: "With an action on an insight: its id from get_sidecar" },
-        },
-        required: ["meeting_id", "type"],
-      },
-    },
-    handler: operateSidecarTool,
-  },
-  {
-    def: {
-      name: "get_agent_assist",
-      title: "Read a meeting's Agent Assist",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "Read the Agent Assist panel of a meeting: whether it is armed, the call type in force, and the cards " +
-        "it raised during the call (each with its id). Only where the install has Agent Assist. Anyone who " +
-        "can see the meeting; operate_agent_assist drives it.",
-      inputSchema: { type: "object", properties: { meeting_id: MEETING_ID }, required: ["meeting_id"] },
-    },
-    handler: getAgentAssistTool,
-  },
-  {
-    def: {
-      name: "operate_agent_assist",
-      title: "Operate a meeting's Agent Assist",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-      description:
-        "Drive a meeting's Agent Assist as its panel does: type arm or disarm; help to ask for a card now; " +
-        "set_call_type with call_type; or card to mark a card useful or dismissed (card_id from " +
-        "get_agent_assist, card_action). The meeting's owner or a manager only.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          meeting_id: MEETING_ID,
-          type: { type: "string", enum: ["arm", "disarm", "help", "set_call_type", "card"], description: "What to do" },
-          call_type: { type: "string", enum: [...CALL_TYPES], description: "With set_call_type: the kind of call" },
-          card_id: { type: "string", description: "With card: the card's id from get_agent_assist" },
-          card_action: { type: "string", enum: ["useful", "dismissed"], description: "With card: useful or dismissed" },
-        },
-        required: ["meeting_id", "type"],
-      },
-    },
-    handler: operateAgentAssistTool,
-  },
-  {
-    def: {
-      name: "get_brand_moment",
-      title: "Read a meeting's brand moment",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "Read the brand-moment panel of a meeting: the short branded clip composed for it (its asset id and " +
-        "state) and whether it can be presented in the call. Only where the install has it. Anyone who can " +
-        "see the meeting; download_brand_moment_preview fetches the clip.",
-      inputSchema: { type: "object", properties: { meeting_id: MEETING_ID }, required: ["meeting_id"] },
-    },
-    handler: getBrandMomentTool,
-  },
-  {
-    def: {
-      name: "operate_brand_moment",
-      title: "Compose, present or discard a brand moment",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-      description:
-        "Drive a meeting's brand moment: action compose makes the clip from a logo (base64), a label and an " +
-        "accent colour; present plays it into the live call through the notetaker's camera; discard throws " +
-        "the composed clip away. The meeting's owner or a manager only.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          meeting_id: MEETING_ID,
-          action: { type: "string", enum: ["compose", "present", "discard"], description: "What to do" },
-          label: { type: "string", description: "With compose: the name on the clip, up to 120 characters" },
-          accent: { type: "string", description: "With compose: the accent colour, as #rrggbb" },
-          domain: { type: "string", description: "With compose: the company's web domain, optional" },
-          logo: { type: "string", description: "With compose: the logo image as base64 or a data: URL" },
-        },
-        required: ["meeting_id", "action"],
-      },
-    },
-    handler: operateBrandMomentTool,
-  },
-  {
-    def: {
-      name: "download_brand_moment_preview",
-      title: "Download a brand moment's clip",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "Download the composed brand-moment clip of a meeting as a video file (WebM), to check it before it " +
-        "is presented. asset_id comes from get_brand_moment. Anyone who can see the meeting.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          meeting_id: MEETING_ID,
-          asset_id: { type: "string", description: "The clip's asset id from get_brand_moment" },
-        },
-        required: ["meeting_id", "asset_id"],
-      },
-    },
-    handler: downloadBrandMomentPreviewTool,
   },
 ];

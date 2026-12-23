@@ -1,22 +1,11 @@
 /**
- * The delivery boundary (design §8.4, §16, §17's share list): what a share, and later a
- * room item, may show of a page. Nothing that leaves through a share is read any other way.
- *
- * - **One version.** The pinned version, or for a link that follows the latest, the latest version as
- *   it stands at this view. Never the live session, another version, a proposal, a comment or another
- *   page: the caller is handed that one version's text or file and nothing else.
- * - **Only what that version references.** A doc's images are the ones its markdown shows that the
- *   page still holds; an artifact's assets are that version's. An image only a later version shows is
- *   not among them, so it answers 404 (`servesImage`, `servesAsset`).
- * - **What may not leave does not** (§16.4): a version flagged for a credential, a file not scanned (or
- *   not yet), and a purged version are refused. Each view decides again, so a version flagged after it
- *   was shared is withdrawn from then on, and comes back only if the value is removed or released.
- * - A page in the trash is not delivered, as its files are not served to members either: its shares
- *   read "withdrawn" until it is restored. The trash keeps a page a live share pins past its 30 days
- *   (`pinnedPages`, lib/write/pins.ts), so what was shared is never removed under the share.
- *
- * Nothing here decides who is asking: the share (lib/shares/visit.ts) or the room has done that, and
- * passes the organisation and the page it found.
+ * The delivery boundary: nothing that leaves through a share or a room is read any other way.
+ * - One version: the pinned one, or the latest as it stands at this view. Never the live session, another
+ * version, a proposal, a comment or another page. Any image or asset that version does not reference is a
+ * 404.
+ * - A version flagged for a credential, a file not scanned, and a purged version are refused, decided
+ * again at each view. A page in the trash is not delivered.
+ * Nothing here decides who is asking: the share or the room has done that.
  */
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import type { DbOrTx } from "@/lib/db/client";
@@ -28,9 +17,7 @@ export interface DeliveredVersion {
   number: number;
   name: string | null;
   createdAt: Date;
-  /** A doc's text. */
   markdown: string | null;
-  /** A file's or an artifact's entry blob. */
   blob: { hash: string; size: number; contentType: string } | null;
   fileName: string | null;
   /** The bytes this version may serve besides its own: a doc's images, an artifact's assets. */
@@ -94,7 +81,7 @@ export async function deliverable(db: DbOrTx, at: { organisationId: string; page
   if (!v) return refused("withdrawn", "no-version");
   if (v.purgedAt || (v.markdown === null && v.blobHash === null)) return refused("withdrawn", "purged");
   if (v.flagged) {
-    // A file is flagged from upload until the extractor has read it (§5.4): say which it is.
+    // A file is flagged from upload until the extractor has read it: say which it is.
     if (page.kind === "file" && v.scan === null) return refused("not-ready", "pending");
     if (page.kind === "file" && v.scan === "not-scanned") return refused("withdrawn", "not-scanned");
     return refused("withdrawn", "flagged");
@@ -138,21 +125,19 @@ async function artifactHashes(db: DbOrTx, organisationId: string, versionId: str
   return new Set(rows.map((r) => r.hash));
 }
 
-/** The bytes behind one of a delivered doc's images, or null: one its version does not show answers 404. */
+/** Null for an image this version does not show: it answers 404. */
 export async function deliveredBlob(db: DbOrTx, delivery: Delivery, hash: string): Promise<{ hash: string; size: number; contentType: string } | null> {
   if (!delivery.ok || !delivery.version.hashes.has(hash)) return null;
   const [b] = await db.select({ hash: blobs.hash, size: blobs.size, contentType: blobs.contentType }).from(blobs).where(eq(blobs.hash, hash));
   return b ?? null;
 }
 
-/** What an outsider reads when nothing is served. */
 export const NOT_DELIVERED_WORDS: Record<NotDelivered["reason"], { title: string; hint: string }> = {
   gone: { title: "This link does not work", hint: "It may have been mistyped, or the person who shared it has stopped sharing it." },
   withdrawn: { title: "This has been withdrawn", hint: "The person who shared it has taken it back. Ask them for it again if you still need it." },
   "not-ready": { title: "Not ready yet", hint: "This is still being checked before it can be shown. Try again in a few minutes." },
 };
 
-/** What a sharer reads when the version they chose may not leave (§16.4). */
 export const REFUSED_SHARE_WORDS: Record<NotDelivered["why"], string> = {
   "no-page": "That page does not exist, or you cannot open it.",
   trashed: "A page in the trash is not shared. Restore it first.",

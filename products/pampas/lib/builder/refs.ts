@@ -16,7 +16,7 @@ export type FieldReferences = {
 
 const PIPE_TOKEN = /@\{field\.([a-z][a-z0-9_]*)(?:\|[^}]*)?\}/g;
 
-function isConditionGroup(
+export function isConditionGroup(
   item: Condition | ConditionGroup,
 ): item is ConditionGroup {
   return "all" in item || "any" in item;
@@ -31,7 +31,7 @@ function groupReferencesSource(group: ConditionGroup, source: string): boolean {
   );
 }
 
-function actionReferencesField(action: Action, fieldId: string): boolean {
+export function actionReferencesField(action: Action, fieldId: string): boolean {
   if (
     (action.action === "show" || action.action === "hide" || action.action === "require") &&
     action.fieldId === fieldId
@@ -169,10 +169,7 @@ function groupHasHiddenSource(group: ConditionGroup): boolean {
   );
 }
 
-/**
- * Spec §5: the builder warns when a require/jump rule depends on `hidden:*`,
- * because hidden values are client-supplied.
- */
+/** Hidden values are client-supplied. */
 export function ruleTrustsHidden(rule: Rule): boolean {
   return (
     rule.then.some((action) => action.action === "require" || action.action === "jump") &&
@@ -190,10 +187,6 @@ function sourceName(source: string, def: FormDefinition): string {
   return source;
 }
 
-/**
- * A condition's value as the builder shows it: a choice question's option id reads as its label,
- * a yes/no answer as Yes or No. An id the field no longer offers reads as itself.
- */
 function describeValue(value: unknown, field?: Field): string {
   if (typeof value === "boolean" && field?.type === "yes_no") return value ? "Yes" : "No";
   if (typeof value === "string" && field) {

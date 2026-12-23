@@ -7,16 +7,8 @@ import { newId } from "@/lib/ids";
 import { storedRole } from "./roles";
 
 /**
- * Codefox Admin's "invite this person / make this agent" (`POST /api/admin/members`).
- *
- * Cape provisions people at their first sign-in (`findOrCreateSsoUser`), so a person's invitation writes nothing and
- * is answered `invited`. An existing row is reported and left exactly as it is, except that an agent invitation never
- * meets a person: that is `conflict`, because reporting the person's id would have Admin link the agent to them and
- * its key would then act as them, with their role.
- *
- * An agent never signs in to claim anything, so its row is made here (`provisionAgent`) and answered `created`. "Agent"
- * is the principal kind (0089), not Cape's call-centre role of the same name; the owner Admin may name is ignored,
- * Cape having no owner concept.
+ * A person's invitation writes nothing: Cape makes people at their first sign-in. An agent invitation that meets a person is a
+ * `conflict`: reporting the person's id would have Admin link the agent to them, and its key would then act as them.
  */
 export async function receiveMemberInvitation(
   db: DbOrTx,
@@ -33,16 +25,13 @@ export async function receiveMemberInvitation(
   return provisionAgent(db, { email, requestedRole: input.role, name: input.name ?? null });
 }
 
-/** An agent invitation that met a person's address: nothing created, nothing to link. */
 const AGENT_CONFLICT: MemberInvitationResult = { status: "conflict", externalUserId: null };
 
-/** What an agent is called when Admin sent no name for it. */
-export const DEFAULT_AGENT_NAME = "Agent";
+const DEFAULT_AGENT_NAME = "Agent";
 
 /**
- * Create the agent's row: no password, no invitation, `kind: "agent"`, and always Cape's lowest role (a call-centre
- * agent: `member`, not a team lead), whatever Admin asked for. Audited as Codefox Admin. Two invitations racing meet
- * the unique email: the loser reports the winner's row as `exists`, or `conflict` when a person's first sign-in won.
+ * Always Cape's lowest role, whatever Admin asked for. Two invitations racing meet the unique email: the loser reports the winner's
+ * row as `exists`, or `conflict` when a person's first sign-in won.
  */
 export async function provisionAgent(
   db: DbOrTx,

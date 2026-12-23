@@ -8,18 +8,8 @@ import { configStatus, setConfig } from "@/lib/app-config";
 export const dynamic = "force-dynamic";
 
 /**
- * Install configuration: the notetaker's accounts and switches, the sign-in
- * screen's copy, the assistant.
- *
- * Admin-only for READ as well as write, unlike the notetaker settings next
- * door: those describe what a member's meetings look like, while this is the
- * install's credentials and capacity. Even the non-secret half is operator
- * information a member has no reason to enumerate, and `source` would tell
- * them exactly which values a .env still controls.
- *
- * What the server's environment alone decides (who may sign in, the mail
- * transport: `SERVER_ONLY_KEYS`) is not listed here, and a save of one is
- * refused with where it is set.
+ * Admin-only for reads as well: this is the install's credentials and capacity. What only the server's
+ * environment decides (`SERVER_ONLY_KEYS`) is not listed, and saving one is refused with where it is set.
  */
 export async function GET() {
   const ctx = await getSessionCtx();
@@ -27,21 +17,17 @@ export async function GET() {
   if (ctx.role !== "admin") {
     return NextResponse.json({ error: "Managers only" }, { status: 403 });
   }
-  // The playground (lib/playground.ts): a workspace admin is not the box's.
   const installWide = installWideRefusal(ctx);
   if (installWide) return NextResponse.json({ error: installWide }, { status: 403 });
   return NextResponse.json({ fields: configStatus() });
 }
 
 /**
- * Save one or more values.
- *
- * Three distinct requests, because "leave it alone", "clear it" and "reset it"
- * are three different intents and collapsing any two loses one:
- *   - key absent         → untouched
- *   - key: "some value"  → saved, overriding env
- *   - key: ""            → explicitly OFF, still overriding env
- *   - key: null          → reset, falls back to whatever env says
+ * Four different requests:
+ * - key absent: untouched
+ * - a value: saved, overriding env
+ * - "": explicitly off, still overriding env
+ * - null: reset to whatever env says
  */
 export async function PATCH(req: Request) {
   const ctx = await getSessionCtx();
@@ -52,7 +38,6 @@ export async function PATCH(req: Request) {
       { status: 403 },
     );
   }
-  // The playground (lib/playground.ts): a workspace admin is not the box's.
   const installWide = installWideRefusal(ctx);
   if (installWide) return NextResponse.json({ error: installWide }, { status: 403 });
 
@@ -69,12 +54,11 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ error: "Send at least one field to change" }, { status: 400 });
   }
 
-  // Validate the WHOLE patch before writing any of it — a half-applied save
-  // leaves the install in a state the admin never asked for and cannot see.
+  // The whole patch is validated before any of it is written: a half-applied save is a state the admin never
+  // asked for.
   for (const [key, value] of entries) {
-    // Set on the server, or managed elsewhere (ARCTIC_SIGN_IN_MANAGED_BY):
-    // refused whole, so a patch that also carries a locked key changes
-    // nothing. Asked before the catalogue, which lists no server-only key.
+    // Refused whole, so a patch that also carries a locked key changes nothing. Asked before the catalogue, which
+    // lists no server-only key.
     const locked = configLockIssue(key, process.env);
     if (locked) return NextResponse.json({ error: locked }, { status: 409 });
     const field = configField(key);

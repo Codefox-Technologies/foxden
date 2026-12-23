@@ -7,16 +7,8 @@ import { audioOnDisk, promptAudioUrl } from "./files";
 import type { PromptSlot } from "./slots";
 
 /**
- * What a caller hears in one slot of a number, decided by the engine when it commits a plan (0078):
- *
- *  1. the prompt linked to that slot (`number_prompts`): its words, and — when its source is `ai` or `upload` and that
- *     audio is stored and its file is on disk — the signed URL the carrier plays;
- *  2. else the number's old text for that slot (`fallback`: `closed_message`, the menu's `prompt`, …);
- *  3. else nothing, and the plan uses the product's default wording.
- *
- * **Never silent.** Audio is only ever named alongside words, and only when its file is there at commit time; a
- * prompt whose AI audio failed, whose upload is missing, or whose file has gone is read by the carrier instead. Files
- * are content-addressed and never rewritten (`./audio.ts`), so what a committed plan names stays playable.
+ * Never silent: audio is only ever named alongside its words, and only when its file is there at commit time;
+ * otherwise the carrier reads the words.
  */
 export interface Spoken { text: string; audio?: PromptAudio }
 

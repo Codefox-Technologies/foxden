@@ -1,0 +1,51 @@
+{
+  "source": "docs https://learn.microsoft.com/en-us/linkedin/shared/authentication/authorization-code-flow, /consumer/integrations/self-serve/sign-in-with-linkedin-v2, /marketing/community-management/shares/posts-api, /shares/images-api, /organizations (organizationAcls), read 2026-12-02 (the error bodies' exact words are unconfirmed until a live run, step 8)",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.linkedin.com/rest/posts"
+      },
+      "response": {
+        "status": 422,
+        "body": {
+          "status": 422,
+          "code": "FIELD_LENGTH_TOO_LONG",
+          "message": "/commentary :: length 3123 exceeds 3000"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.linkedin.com/rest/posts"
+      },
+      "response": {
+        "status": 401,
+        "body": {
+          "status": 401,
+          "serviceErrorCode": 65601,
+          "code": "REVOKED_ACCESS_TOKEN",
+          "message": "The token used in the request has been revoked by the user"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.linkedin.com/rest/posts"
+      },
+      "response": {
+        "status": 429,
+        "headers": {
+          "retry-after": "60",
+          "content-type": "application/json"
+        },
+        "body": {
+          "status": 429,
+          "message": "Resource level throttle limit for calls to this resource is reached."
+        }
+      }
+    }
+  ]
+}

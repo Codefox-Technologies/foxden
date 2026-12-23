@@ -11,6 +11,7 @@ export interface RoleOptions {
   temporary?: boolean;
   revokes?: { tables: string[]; privileges: string[] }[];
   truncateLike?: string;
+  columnGrants?: { table: string; columns: string[]; privileges: string[] }[];
 }
 
 export interface ResolvedRoleOptions {
@@ -20,13 +21,18 @@ export interface ResolvedRoleOptions {
   connectionLimit: number | undefined;
   temporary: boolean;
   revokes: { tables: string[]; privileges: string[] }[];
+  columnGrants: { table: string; columns: string[]; privileges: string[] }[];
   truncateLike: string | undefined;
   lock: string;
 }
 
 export declare function quoteIdent(name: string): string;
 export declare function roleOptions(opts: RoleOptions): ResolvedRoleOptions;
-export declare function roleStatements(o: ResolvedRoleOptions, state: { exists: boolean; memberOf: string[] }): string[];
+export declare const PRIVILEGED_ATTRIBUTES: readonly string[];
+export declare function roleStatements(
+  o: ResolvedRoleOptions,
+  state: { exists: boolean; memberOf: string[]; superuser?: boolean; held?: string[] },
+): string[];
 export declare function grantStatements(
   o: ResolvedRoleOptions,
   state: { database: string; existingTables: string[]; truncateTables: string[] },

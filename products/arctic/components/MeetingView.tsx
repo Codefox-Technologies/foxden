@@ -5,7 +5,6 @@ import {
   ArrowDown,
   FileText,
   Users,
-  ListChecks,
   AudioLines,
   Check,
   ChevronDown,
@@ -37,10 +36,9 @@ import {
   Video,
   VideoOff,
   X,
+  Languages,
 } from "lucide-react";
 import { useSession } from "next-auth/react";
-import { CommitmentsCard } from "./CommitmentsCard";
-import { dueWords } from "@/lib/commitments";
 import { api } from "@/lib/api";
 import type {
   AskTurn,
@@ -51,14 +49,19 @@ import type {
   MeetingVisibility,
 } from "@/lib/types";
 import { fennecMeetingLink } from "@/lib/fennec-link";
+import type { LibraryFiledLink } from "@/lib/library-filed";
+import { FennecClients } from "@/components/FennecPeople";
+import { FromApp } from "@brand/react/OtherApp";
+import { OnBoard, PutOnBoard, useMeetingWork } from "@/components/MeetingWork";
 import { isActive, PLATFORM_META, STATUS_META, visibilityOf } from "@/lib/types";
 import { meetingOrigin, ORIGIN_META } from "@/lib/import/origin";
-import { accessControlsVisible, accessLabel, canEnhanceMeeting, canManageMeeting } from "@/lib/access-ui";
+import { accessControlsVisible, accessLabel, canEnhanceMeeting, canManageMeeting, MEETING_VISIBILITY_COPY } from "@/lib/access-ui";
 import { NOTE_TEMPLATES, STANDARD_NOTES_ID, noteTemplate } from "@/lib/note-templates";
-import { VISIBILITY_COPY, VISIBILITY_ORDER } from "@codefox/shared/access";
-import { shouldNudgeShare } from "@/lib/auto-share";
-import { attendanceSummary, absentInvitees, resolveDetected } from "@/lib/participant-match";
+import { canRedoInArabic } from "@/lib/arabic-core";
+import { VISIBILITY_ORDER } from "@codefox/shared/access";
+import { attendanceSummary, missedInvitees, resolveDetected } from "@/lib/participant-match";
 import { showRejoinForDone } from "@/lib/rejoin-rules";
+import { TabMeetingBanner } from "@/components/tab-capture/TabMeetingBanner";
 import { ImportBanner } from "@/components/import/ImportBanner";
 import { redispatchBlock } from "@/lib/knock-guard";
 import { joinBadgeOf, overrideForDesired } from "@/lib/auto-join";
@@ -90,7 +93,6 @@ import { LinkShareZone, PeopleShareZone } from "./MeetingSharing";
 import { Markdown } from "./Markdown";
 import { RemovePart } from "./RemovePart";
 import type { Redaction } from "@/lib/redact";
-import type { MeetingViewExtensionSlots } from "@/features/client";
 import {
   cn,
   formatClock,
@@ -125,7 +127,7 @@ import {
 import { talkTime } from "@/lib/speaker-stats";
 import { Transcript, TranscriptNote, Utterance } from "@brand/react/Transcript";
 import { hueFor } from "@brand/react/person-hues";
-import { formatBytes, formatDuration } from "@codefox/shared/format";
+import { formatBytes, formatDuration, shortDate } from "@codefox/shared/format";
 import { useBrand, useInstallWide } from "@/components/Providers";
 import { isSampleMeeting } from "@/lib/playground-copy";
 import { AskHandoffPane } from "@/components/AskHandoffPane";
@@ -134,53 +136,40 @@ import { useMeetingCorrections } from "@/components/useMeetingCorrections";
 import { composeTranscriptView, type CorrectionMark } from "@/lib/corrections-view";
 import { withBasePath } from "@codefox/shared/http/base-path";
 
-type Tab = "notes" | "summary" | "transcript" | "chat" | "recording" | "ask";
+type Tab = "notes" | "transcript" | "chat" | "recording" | "ask";
 
-/** Live-bot controls surfaced in the status banner. */
 export type BotAction = "stop" | "rejoin" | "record-start" | "record-stop";
 
 interface Props {
   meeting: Meeting;
-  /** Debounced-save round-trip status from the parent — the header uses it to
-   * show a truthful saving/saved/error indicator. Driven by the actual PATCH
-   * resolution, not a UI-only timer. */
+  /** From the actual PATCH, not a timer. */
   saveState?: "idle" | "saving" | "saved" | "error";
   onChange: (m: Meeting) => void;
-  /** Queue Enhance; `templateId` picks a note template (lib/note-templates.ts). */
+  /** `templateId` picks a note template (lib/note-templates.ts). */
   onEnhance: (templateId?: string) => Promise<void>;
   onBotAction: (action: BotAction, opts?: { passcode?: string }) => Promise<void>;
-  /** Archive (`true`) or unarchive (`false`) this meeting. */
-  onArchive?: (archived: boolean) => Promise<void>;
-  /** Permanently delete this meeting. Only called after the confirm dialog. */
+  onArchive?: (id: string, archived: boolean) => Promise<void>;
+  /** Only called after the confirm dialog. */
   onDelete?: () => Promise<void>;
+  onOpenPerson?: (email: string) => void;
   /**
-   * Fired when an attendee avatar is clicked. Anchor is the clicked element so
-   * the parent can position a follow-up PersonPopover against it.
-   */
-  onOpenPerson?: (email: string, ev: React.MouseEvent<HTMLElement>) => void;
-  /**
-   * Whether per-user auth is set up at all. Supplied by the page from the one
-   * `/api/calendar` read, never inferred here from a client session: a
-   * single-tenant install has exactly one human, and every control that asks
-   * "who else should see this" has to be absent rather than merely empty.
+   * Passed in, never inferred from a client session: a single-tenant install has one person, and controls about
+   * who else can see a meeting must be absent there.
    */
   authConfigured: boolean;
-  /** What to call the organization in user-facing copy ("Everyone at …"). */
   orgLabel: string;
-  /** Optional distribution-owned controls and panes. The core app only owns
-   * their placement; feature lifecycle and state stay behind this seam. */
-  extensions?: MeetingViewExtensionSlots;
   /** The viewer's own auto-join rule (`null` = not loaded / no connection). */
   viewerRule?: AutoJoinRule | null;
-  /** Persist a per-meeting record/don't-record override: the same handler
-   * the calendar popover's switch uses. */
+  /** null follows the rule again. */
   onToggleAutoJoin?: (m: Meeting, next: AutoJoinOverride | null) => Promise<void>;
-  /** Every meeting the viewer can see, so the commitments runway can show the coming ones. */
-  meetings?: readonly Meeting[];
   /** Fennec's origin while the CRM bridge is wired (GET /api/config); null otherwise. */
   fennecOrigin?: string | null;
   /** Whether the CRM also receives meetings not shared with the org. */
   crmScoped?: boolean;
+  fennecPeople?: boolean;
+  libraryFiling?: boolean;
+  arabic?: boolean;
+  onArabic?: () => Promise<void>;
 }
 
 export function MeetingView({
@@ -194,88 +183,86 @@ export function MeetingView({
   onOpenPerson,
   authConfigured,
   orgLabel,
-  extensions,
   viewerRule = null,
   onToggleAutoJoin,
-  meetings = [],
   fennecOrigin = null,
   crmScoped = false,
+  fennecPeople = false,
+  libraryFiling = false,
+  arabic = false,
+  onArabic,
 }: Props) {
   const brand = useBrand();
   const [archiveBusy, setArchiveBusy] = useState(false);
   const [archiveError, setArchiveError] = useState<string | null>(null);
-  const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
-  // A link to a moment (`#t=<turn>`, `#at=<seconds>`) opens on the transcript,
-  // where the pane below finds the moment; anything else opens on the notes.
-  // Read once, at mount: the view is keyed by meeting, and never server-rendered.
+  // A link to a moment (`#t=<turn>`, `#at=<seconds>`) and a running call open on the transcript, anything else
+  // on the notes. Read once: the view is keyed by meeting and never server-rendered.
   const [tab, setTab] = useState<Tab>(() =>
-    typeof window !== "undefined" && parseTranscriptMoment(window.location.hash) ? "transcript" : "notes",
+    typeof window !== "undefined" && (parseTranscriptMoment(window.location.hash) || isActive(meeting.status))
+      ? "transcript"
+      : "notes",
   );
-  // Local flag covers only the enqueue round-trip; the persisted job state
-  // (meeting.enhancement, updated over the realtime channel) carries the rest —
-  // a queued/running job keeps the spinner through deploys and reloads.
+  // Covers only the request; the persisted job state (meeting.enhancement) carries the rest, through deploys and
+  // reloads.
   const [enqueueing, setEnqueueing] = useState(false);
   const jobState = meeting.enhancement?.state;
   const enhancing = enqueueing || jobState === "queued" || jobState === "running";
-  // The write-up lands minutes after the click, often while the reader is
-  // elsewhere on the page, so its arrival is said once. A queued or running
-  // job whose state then clears is the finish (a failure keeps "failed", and
-  // the pane says why). Seeded from the state at mount, so opening or
-  // reloading a meeting that is already written up says nothing.
+  // Says once that the write-up has arrived: a queued or running job whose state clears has finished. Seeded at
+  // mount, so opening a finished meeting says nothing.
   const watchedJob = useRef(meeting.enhancement);
   useEffect(() => {
     const was = watchedJob.current;
     watchedJob.current = meeting.enhancement;
     if ((was?.state === "queued" || was?.state === "running") && !meeting.enhancement && meeting.enhancedNotes) {
-      // A template switch rewrites the notes and leaves the summary alone.
-      toast(was.scope === "notes" ? "Notes ready" : "Summary ready", { tone: "success" });
+      toast("Notes ready", { tone: "success" });
     }
   }, [meeting.enhancement, meeting.enhancedNotes]);
   const [botBusy, setBotBusy] = useState(false);
   const [botError, setBotError] = useState<string | null>(null);
   const [joinBusy, setJoinBusy] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
-  // The share sheet is opened from two places — the "who can see this" line in
-  // the header and the Share button in the action cluster — so its open state
-  // and its anchor live here rather than inside the sheet. The anchor is
-  // whichever control was clicked, so the card points at the thing you pressed.
+  // Opened from two places, so the open state and the anchor (whichever control was pressed) live here.
   const [sheetOpen, setSheetOpen] = useState(false);
   const sheetAnchorRef = useRef<HTMLElement | null>(null);
   const live = isActive(meeting.status);
-  // A call can have several recordings (one per start/stop); the tab shows when
-  // at least one exists (or one is imminent — the bot is currently rolling).
   const hasRecordings = (meeting.recordings?.length ?? 0) > 0;
-  // In-call chat (#502): the tab only exists when the bot captured messages,
-  // and the links strip only when someone actually shared a link.
   const chatMessages = meeting.chatMessages ?? [];
   const sharedLinks = useMemo(() => meetingSharedLinks(meeting), [meeting]);
   const { data: session } = useSession();
   const isPrivate = visibilityOf(meeting) === "private";
-  // Only a meeting this reader can already open reaches here; the link adds no access (Fennec resolves it for them).
+  // The link adds no access: Fennec resolves it for the reader.
   const fennecHref = fennecMeetingLink({ origin: fennecOrigin, meeting, scoped: crmScoped });
+  const [libraryFiled, setLibraryFiled] = useState<LibraryFiledLink | null>(null);
+  const askLibrary = libraryFiling && !!meeting.summary;
+  useEffect(() => {
+    if (!askLibrary) return;
+    let live = true;
+    void api.libraryFiled(meeting.id).then((filed) => {
+      if (live) setLibraryFiled(filed);
+    });
+    return () => {
+      live = false;
+    };
+  }, [askLibrary, meeting.id]);
+  const libraryLink = askLibrary ? libraryFiled : null;
   const isOwner = !!session?.user?.id && meeting.createdBy === session.user.id;
-  // Whether the audience is this reader's to change. `accessControlsVisible` —
-  // not `isOwner` on its own — is what decides, so the single-tenant install
-  // can't be talked back into rendering a chooser by a session that starts
-  // reporting a synthetic user.
+  // `accessControlsVisible`, not `isOwner` alone, so a synthetic user can never bring the chooser to a
+  // single-tenant install.
   const canChooseAccess = accessControlsVisible({ authConfigured, isOwner });
-  // Mirrors the route's owner-only gate; single-tenant has no session to ask.
+  // Mirrors the route's owner-only rule; single-tenant has no session to ask.
   const canManage = !authConfigured || canManageMeeting(meeting, session?.user?.id);
-  // Re-running Enhance over an existing write-up is the owner's, like removing
-  // parts; the first one is anyone's who can see the meeting (the route agrees).
+  // A re-run is the owner's; the first one is anyone's who can see the meeting. The route agrees.
   const canEnhance = !authConfigured || canEnhanceMeeting(meeting, session?.user?.id);
-  // The per-meeting opt-out, on the page the sidebar opens. Same owner-only,
-  // upcoming-only gate as the calendar popover's switch (and the route's).
-  // An imported recording has no call and no bot: nothing here may dispatch or talk to one.
+  // Owner-only and upcoming-only, as the route is. An imported recording has no call: nothing here may dispatch
+  // or talk to a bot.
   const imported = meeting.source === "import";
+  const fromTab = meeting.source === "tab";
   const showJoinToggle =
-    !imported && meeting.status === "upcoming" && isOwner && viewerRule !== null && !!onToggleAutoJoin;
+    !imported && !fromTab && meeting.status === "upcoming" && isOwner && viewerRule !== null && !!onToggleAutoJoin;
   const willJoin = viewerRule !== null && joinBadgeOf(meeting, viewerRule) === "will_join";
-  // Removing parts (beta): same owner gate, and only once the call is over and
-  // no Enhance is in flight — either could write the removed line back (the
-  // route refuses both too). Takes back only what it changed, so a note still
-  // being typed is not overwritten.
+  // Only once the call is over and no Enhance is in flight: either could write the removed line back, and the
+  // route refuses both. Takes back only what it changed, so a note still being typed is not overwritten.
   const redact = useCallback(
     async (edit: Redaction) => {
       const updated = await api.redact(meeting.id, edit);
@@ -286,65 +273,48 @@ export function MeetingView({
     [meeting, onChange],
   );
   const onRedact = canManage && !live && !enhancing ? redact : undefined;
-  const toggleArchive = async () => {
+  // No confirmation: archiving can be undone, and the message offers the way back.
+  const setArchived = async (archived: boolean) => {
     if (!onArchive) return;
     setArchiveBusy(true);
     setArchiveError(null);
     try {
-      await onArchive(!meeting.archivedAt);
+      await onArchive(meeting.id, archived);
+      if (archived) {
+        toast("Meeting archived", { tone: "success", action: { label: "Undo", onClick: () => void setArchived(false) } });
+      }
     } catch (e) {
       setArchiveError(e instanceof Error ? e.message : "Archive failed");
-      toastError(meeting.archivedAt ? "Could not restore the meeting" : "Could not archive the meeting", e);
+      toastError(archived ? "Could not archive the meeting" : "Could not restore the meeting", e);
     } finally {
       setArchiveBusy(false);
     }
   };
-  const accessText = accessLabel(meeting.visibility, orgLabel);
-
-  // Colleagues on the invite who could actually open a shared meeting: in the
-  // org, with an account here, and not the owner being asked. Someone with no
-  // account is not a reason to share — there is nobody on the other end yet.
-  const recallPeerCount = useMemo(
-    () =>
-      (meeting.invitedAttendees ?? []).filter(
-        (a) => a.isOrgMember && a.userId && a.userId !== meeting.createdBy,
-      ).length,
-    [meeting.invitedAttendees, meeting.createdBy],
-  );
-  const nudgeShare = canChooseAccess && shouldNudgeShare(meeting, recallPeerCount);
+  const accessText = accessLabel(meeting.visibility, orgLabel, meeting.sharedWith);
 
   const openSheet = useCallback((anchor: HTMLElement | null) => {
     sheetAnchorRef.current = anchor;
     setSheetOpen(true);
   }, []);
-  // Re-normalize the meeting URL at display time so old rows with concatenated
-  // links (a real paste-mishap bug — see displayMeetingUrl) still open cleanly.
+  // Normalized again at display time: old rows can hold two links pasted together.
   const joinUrl = displayMeetingUrl(meeting.meetingUrl);
 
-  // If the user was on the Recording tab and that tab disappears (meeting
-  // finalizes with no video at all), pop them back to Notes so they don't stare
-  // at an empty pane.
+  // The tab can disappear when the meeting ends with no video.
   useEffect(() => {
     if (tab === "recording" && !hasRecordings && meeting.status !== "recording") {
       setTab("notes");
     }
   }, [tab, hasRecordings, meeting.status]);
 
-  // The one moment Enhance is the obvious next thing: the call is over and the
-  // AI write-up hasn't been made yet. Outside it the button stays available but
-  // stops shouting — a permanent accent button is decoration, not hierarchy.
   const enhanceIsNextStep = !live && !enhancing && !meeting.enhancedNotes;
   const confirm = useConfirm();
-  // The template the notes are in: the meeting's pick, or the standard notes
-  // once there are notes without one. Before the first run it may still come
-  // from the series, so nothing is ticked yet.
+  // Before the first run the template may still come from the series, so nothing is ticked yet.
   const activeTemplateId = meeting.templateId ?? (meeting.enhancedNotes ? STANDARD_NOTES_ID : undefined);
   const activeTemplateTitle = noteTemplate(activeTemplateId)?.title;
 
   const runEnhance = async (templateId?: string) => {
-    // Enhance rebuilds notes and summary from the transcript (picking a
-    // template on written-up notes, the notes only), so anything the owner
-    // removed from them (but not from the transcript) can come back.
+    // Enhance rebuilds from the transcript, so anything the owner removed from the notes (but not the transcript)
+    // can come back. Picking a template on written-up notes redoes the notes only.
     const notesOnly = !!templateId && !!meeting.summary;
     if (
       meeting.notesRedactedAt &&
@@ -363,11 +333,46 @@ export function MeetingView({
       await onEnhance(templateId);
       setTab("notes");
     } catch (e) {
-      // A refusal (no transcript, owner only) comes back in the server's words;
-      // without this the click did nothing visible at all.
+      // A refusal comes back in the server's words.
       toastError("Could not enhance the notes", e);
     } finally {
       setEnqueueing(false);
+    }
+  };
+
+  // Covers only the request; the state rides on the meeting, as Enhance's does.
+  const [arabicEnqueueing, setArabicEnqueueing] = useState(false);
+  const arabicJob = meeting.retranscribe?.language === "ar" ? meeting.retranscribe.state : undefined;
+  const arabicBusy = arabicEnqueueing || arabicJob === "queued" || arabicJob === "running";
+  const watchedArabic = useRef(arabicJob);
+  useEffect(() => {
+    const was = watchedArabic.current;
+    watchedArabic.current = arabicJob;
+    if (was !== "queued" && was !== "running") return;
+    if (arabicJob === "done") toast("Arabic transcript ready", { tone: "success" });
+    if (arabicJob === "failed") {
+      toastError("Could not write the transcript in Arabic", new Error(meeting.retranscribe?.error ?? "Try again."));
+    }
+  }, [arabicJob, meeting.retranscribe?.error]);
+
+  const runArabic = async () => {
+    if (!onArabic) return;
+    const ok = await confirm({
+      title: "Write the transcript in Arabic?",
+      message:
+        "This call's transcript is written again with the Arabic model, and the notes and summary are rewritten from it. " +
+        "The transcript and notes are replaced for everyone who can see this meeting. An hour-long call takes about 20 minutes.",
+      confirmLabel: "Write in Arabic",
+    });
+    if (!ok) return;
+    setArabicEnqueueing(true);
+    try {
+      await onArabic();
+      setTab("transcript");
+    } catch (e) {
+      toastError("Could not write the transcript in Arabic", e);
+    } finally {
+      setArabicEnqueueing(false);
     }
   };
 
@@ -391,8 +396,7 @@ export function MeetingView({
     try {
       await onBotAction(action, opts);
     } catch (err) {
-      // Surface it: the user reached for this because something was already
-      // wrong, and a button that silently does nothing is worse than the wedge.
+      // Shown, never swallowed: the person came here because something was already wrong.
       setBotError(err instanceof Error ? err.message : "That didn't work. Try again.");
       toastError("The notetaker did not do that", err);
     } finally {
@@ -400,12 +404,7 @@ export function MeetingView({
     }
   };
 
-  /**
-   * Move the meeting between audiences. Applied on the spot, no confirmation
-   * step: this is a two-way door, the header says the new answer immediately,
-   * and a modal asking "are you sure" is how people learn to click through
-   * without reading.
-   */
+  /** Applied on the spot, with no confirmation: it can be undone. */
   const setAccess = useCallback(
     (next: MeetingVisibility) => {
       if (visibilityOf(meeting) === next) return;
@@ -414,40 +413,18 @@ export function MeetingView({
     [meeting, onChange],
   );
 
-  // Per-person shares are written straight through, like the nudge dismissal
-  // below: the parent's debounced autosave carries a fixed field list that does
-  // not include `sharedWith`, so a change that only rode local state would come
-  // back empty on the next refetch. `onChange` keeps the panel live; the patch
-  // persists it.
+  // Written straight through: the parent's autosave does not include `sharedWith`, so a local change alone would
+  // be lost on the next refetch.
   const setShares = useCallback(
     (next: string[]) => {
       onChange({ ...meeting, sharedWith: next });
-      // The local copy already reflects it; the next load reconciles, so say it did not save.
       void api.patch(meeting.id, { sharedWith: next }).catch((e) => toastError("Could not save who this is shared with", e));
     },
     [meeting, onChange],
   );
 
-  /**
-   * Asked once, then never again for this meeting. Written straight through
-   * rather than riding the parent's debounced autosave, which carries a fixed
-   * field list — a dismissal that only lives in local state comes back on the
-   * next refetch, which is exactly the nag this flag exists to prevent.
-   */
-  const dismissNudge = useCallback(() => {
-    const at = new Date().toISOString();
-    onChange({ ...meeting, shareNudgeDismissedAt: at });
-    void api.patch(meeting.id, { shareNudgeDismissedAt: at }).catch(() => {
-      /* the local copy already hides it; next load re-offers at worst */
-    });
-  }, [meeting, onChange]);
-
-  // Controls only: status is the state chip beside the title. One action
-  // leads (Enhance, while there is still something to enhance); the rest are
-  // ghosts, so the cluster has a shape instead of four buttons of equal weight.
   const headActions = (
     <>
-      {extensions?.headerActions}
       <Button
         variant="ghost"
         size="sm"
@@ -458,7 +435,7 @@ export function MeetingView({
         <Share2 className="h-4 w-4" />
         Share
       </Button>
-      {!imported && meeting.status === "upcoming" && (
+      {!imported && !fromTab && meeting.status === "upcoming" && (
         <Button
           variant="ghost"
           size="sm"
@@ -498,7 +475,7 @@ export function MeetingView({
           {willJoin ? "Don't record" : "Record"}
         </Button>
       )}
-      {!imported && showRejoinForDone(meeting) && (
+      {!imported && !fromTab && showRejoinForDone(meeting) && (
         <Button
           variant="ghost"
           size="sm"
@@ -511,9 +488,7 @@ export function MeetingView({
         </Button>
       )}
       {canEnhance && (
-        // A split button: Enhance runs in the meeting's template, the
-        // chevron picks another. Picking one on written-up notes
-        // rewrites the notes only; the summary and its ticks stay.
+        // Picking a template on written-up notes rewrites the notes only; the summary and its ticks stay.
         <div role="group" aria-label="Enhance" className="inline-flex">
           <Button
             variant={enhanceIsNextStep ? "primary" : "secondary"}
@@ -561,9 +536,21 @@ export function MeetingView({
           </Menu>
         </div>
       )}
+      {arabic && onArabic && canManage && !live && (arabicBusy || canRedoInArabic(meeting)) && (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={runArabic}
+          disabled={arabicBusy}
+          title="The people in this call spoke Arabic: write the transcript again with the Arabic model"
+        >
+          {arabicBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Languages className="h-4 w-4" />}
+          {arabicBusy ? "Writing in Arabic…" : "Arabic transcript"}
+        </Button>
+      )}
       {canManage && onArchive && (
         <IconButton
-          onClick={() => (meeting.archivedAt ? toggleArchive() : setArchiveConfirmOpen(true))}
+          onClick={() => setArchived(!meeting.archivedAt)}
           disabled={archiveBusy}
           aria-label={meeting.archivedAt ? "Unarchive meeting" : "Archive meeting"}
           title={
@@ -588,16 +575,12 @@ export function MeetingView({
           onClick={() => setDeleteOpen(true)}
           disabled={live}
           aria-label="Delete meeting"
-          title={live ? "Stop the bot before deleting" : "Delete this meeting permanently"}
+          title={live ? (fromTab ? "Stop transcribing before deleting" : "Stop the bot before deleting") : "Delete this meeting permanently"}
           className="fx-desktop-only hover:text-danger"
         >
           <Trash2 className="h-4 w-4" />
         </IconButton>
       )}
-      {/* On a phone, archive and delete are the two things you almost
-          never came here to do, and they sat under the thumb beside
-          Share. They fold into one ⋯ menu below the shell breakpoint;
-          the icon pair above is desktop-only. */}
       {canManage && (onArchive || onDelete) && (
         <Menu>
           <MenuTrigger asChild>
@@ -617,7 +600,7 @@ export function MeetingView({
             {onArchive && (
               <MenuItem
                 disabled={archiveBusy}
-                onSelect={() => (meeting.archivedAt ? toggleArchive() : setArchiveConfirmOpen(true))}
+                onSelect={() => setArchived(!meeting.archivedAt)}
               >
                 {meeting.archivedAt ? (
                   <ArchiveRestore className="h-4 w-4" aria-hidden="true" />
@@ -630,7 +613,7 @@ export function MeetingView({
             {onDelete && (
               <MenuItem tone="danger" disabled={live} onSelect={() => setDeleteOpen(true)}>
                 <Trash2 className="h-4 w-4" aria-hidden="true" />
-                {live ? "Stop the bot to delete" : "Delete"}
+                {live ? (fromTab ? "Stop transcribing to delete" : "Stop the bot to delete") : "Delete"}
               </MenuItem>
             )}
           </MenuContent>
@@ -641,13 +624,6 @@ export function MeetingView({
 
   return (
     <main className="flex min-h-0 min-w-0 flex-1 flex-col [@media(max-width:1023px)_and_(max-height:600px)]:min-h-[calc(100dvh-3rem)] [@media(max-width:1023px)_and_(max-height:600px)]:shrink-0">
-      {/* The record's head (den canon v9, 4.1 "Record"): the meeting's name with
-          its state chip, then its key facts, on the species wash. The title
-          stays a field because a meeting is renamed where it is read; it wears
-          the page title's register (font: inherit from the h1). Status leads
-          the facts as the state chip: where the bot is (recording / in call /
-          done) is the most important fact about a meeting. No dot separators:
-          the facts wrap, and each carries its own icon. */}
       <HeadBand composition="record" className="shrink-0">
         <PageHeader
           title={
@@ -660,9 +636,8 @@ export function MeetingView({
                   e.currentTarget.blur();
                 }
               }}
-              // One line that wraps on a narrow screen: as wide as the title
-              // (field-sizing where the browser has it, cols elsewhere), so the
-              // state chip sits beside it, and as tall as its lines.
+              // As wide as the title (field-sizing where the browser has it, cols elsewhere), so the state chip sits beside
+              // it.
               rows={1}
               cols={Math.max(meeting.title.length, 16)}
               className="block max-w-full min-w-0 resize-none overflow-hidden rounded-md bg-transparent [field-sizing:content] [font:inherit] [color:inherit] [letter-spacing:inherit] outline-none transition-colors placeholder:text-muted-foreground hover:bg-surface-2 focus:bg-surface-2 focus-visible:ring-2 focus-visible:ring-focus-ring"
@@ -726,16 +701,33 @@ export function MeetingView({
                   {
                     key: "fennec",
                     label: (
-                      <a
-                        href={fennecHref}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        title="Open the deal, lead, contact or company Fennec filed this meeting on"
-                        className="fx-link inline-flex items-center gap-1"
-                      >
-                        Open in Fennec
-                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                      </a>
+                      <FromApp app="fennec" href={fennecHref}>
+                        Filed in Customers
+                      </FromApp>
+                    ),
+                  },
+                ]
+              : []),
+            ...(libraryLink
+              ? [
+                  {
+                    key: "library",
+                    label: (
+                      <FromApp app="library" href={libraryLink.pageUrl}>
+                        Notes in Documents
+                      </FromApp>
+                    ),
+                  },
+                ]
+              : []),
+            ...(libraryLink?.spaceUrl
+              ? [
+                  {
+                    key: "library-space",
+                    label: (
+                      <FromApp app="library" href={libraryLink.spaceUrl}>
+                        Client space
+                      </FromApp>
                     ),
                   },
                 ]
@@ -746,27 +738,24 @@ export function MeetingView({
           {meeting.invitedAttendees && meeting.invitedAttendees.length > 0 && (
             <AttendeesRow attendees={meeting.invitedAttendees} onOpenPerson={onOpenPerson} />
           )}
-          <LiveSeenPill meeting={meeting} />
+          {/* The server asks Fennec only about outside people on meetings this reader can see. */}
+          {meeting.invitedAttendees && <FennecClients attendees={meeting.invitedAttendees} on={fennecPeople} before={meeting.status === "upcoming" || isActive(meeting.status)} />}
         </PageHeader>
 
         <Tabs
           label="Meeting sections"
           flush
+          // Without their icons the sections fit a phone's width, so Ask is not past its edge.
+          className="max-sm:[&_.fx-tab-icon]:hidden"
           value={tab}
           onValueChange={(next) => setTab(next as Tab)}
           items={[
             { value: "notes", label: "Notes", icon: <FileText className="h-3.5 w-3.5" /> },
-            { value: "summary", label: "Summary", icon: <ListChecks className="h-3.5 w-3.5" /> },
             { value: "transcript", label: "Transcript", icon: <AudioLines className="h-3.5 w-3.5" />, count: meeting.transcript.length || undefined },
-            // Like Recording below: only list the Chat tab when the bot
-            // actually captured chat; an empty tab would advertise a feature
-            // with nothing behind it.
             ...(chatMessages.length > 0
               ? [{ value: "chat", label: "Chat", icon: <MessagesSquare className="h-3.5 w-3.5" />, count: chatMessages.length }]
               : []),
-            // Only list the Recording tab when there is something to show (an
-            // mp4 exists) or something imminent (the bot is rolling video).
-            // BOT_RECORD_VIDEO is off by default, so most calls never have one.
+            // Only when an mp4 exists or the bot is rolling: BOT_RECORD_VIDEO is off by default.
             ...(hasRecordings || meeting.status === "recording"
               ? [{
                   value: "recording",
@@ -784,6 +773,8 @@ export function MeetingView({
 
       {imported ? (
         <ImportBanner meeting={meeting} />
+      ) : fromTab ? (
+        <TabMeetingBanner meeting={meeting} isOwner={isOwner || !authConfigured} />
       ) : (
         <StatusBanner
           meeting={meeting}
@@ -794,20 +785,6 @@ export function MeetingView({
         />
       )}
 
-      {nudgeShare && (
-        <ShareNudge
-          orgLabel={orgLabel}
-          peerCount={recallPeerCount}
-          // Sharing needs no dismissal stamp of its own — an org-wide meeting
-          // fails `shouldNudgeShare` on the first check, so the banner is gone
-          // the moment the audience changes.
-          onShare={() => setAccess("org")}
-          onDismiss={dismissNudge}
-        />
-      )}
-
-      {/* Links shared in the call (#502) — the headline value of chat capture,
-          so they sit above the panes on every tab rather than buried in one. */}
       {sharedLinks.length > 0 && (
         <section
           aria-label="Links shared in this meeting"
@@ -832,41 +809,29 @@ export function MeetingView({
         </section>
       )}
 
-      {/* On a short viewport `main` is allowed to grow past 100dvh (see its own
-          className above) and the page scrolls instead — but these two panes
-          explicitly waive their min-content floor (`min-h-0`), so the active
-          tab's toolbar rows ate the whole budget and left its scroller at 0
-          height instead of pushing `main` taller. `min-h-fit` on the same
-          breakpoint restores that floor so content can push back up the chain. */}
+      {/*
+       * On a short viewport the page scrolls instead. These panes waive their min-content floor (`min-h-0`), which
+       * left the scroller at 0 height there; `min-h-fit` restores it.
+       */}
       <div className="relative flex min-h-0 flex-1 overflow-hidden [@media(max-width:1023px)_and_(max-height:600px)]:min-h-fit">
         <div className="min-h-0 min-w-0 flex-1 overflow-hidden [@media(max-width:1023px)_and_(max-height:600px)]:min-h-fit">
           {tab === "notes" && (
-            <EnhancedPane
+            <NotesPane
               meeting={meeting}
               enhancing={enhancing}
               live={live}
-              onEnhance={canEnhance ? () => runEnhance() : undefined}
-              onRedact={onRedact}
-            />
-          )}
-          {tab === "summary" && (
-            <SummaryPane
-              meeting={meeting}
               onChange={onChange}
+              onEnhance={canEnhance ? () => runEnhance() : undefined}
+              onOpenTranscript={() => setTab("transcript")}
               onRedact={onRedact}
-              meetings={meetings}
-              viewerEmail={session?.user?.email}
             />
           )}
           {tab === "transcript" && (
             <TranscriptPane meeting={meeting} live={live} onChange={onChange} onRedact={onRedact} canManage={canManage} />
           )}
-          {/* Guarded like Recording: the tab is hidden when there are no
-              messages, but the tab state could linger from a prior meeting. */}
+          {/* The tab state can linger after the tab is hidden. */}
           {tab === "chat" && chatMessages.length > 0 && <ChatPane meeting={meeting} />}
-          {/* Guarded — the tab can be hidden mid-session (meeting finalizes with
-              no video), but the tab state might still be "recording" from before.
-              RecordingPane assumes ≥1 recording, so bail if there are none. */}
+          {/* The tab state can linger after the tab is hidden, and RecordingPane assumes at least one recording. */}
           {tab === "recording" && hasRecordings && <RecordingPane meeting={meeting} />}
           {tab === "ask" &&
             (brand.assistantChatUrl ? (
@@ -875,7 +840,6 @@ export function MeetingView({
               <AskPane meeting={meeting} />
             ))}
         </div>
-        {extensions?.panels}
       </div>
 
       <ShareSheet
@@ -891,13 +855,6 @@ export function MeetingView({
         onSetAccess={setAccess}
         onSetShares={setShares}
       />
-      {archiveConfirmOpen && onArchive && (
-        <ArchiveMeetingDialog
-          title={meeting.title}
-          onClose={() => setArchiveConfirmOpen(false)}
-          onConfirm={() => onArchive(true)}
-        />
-      )}
       {deleteOpen && onDelete && (
         <DeleteMeetingDialog
           title={meeting.title}
@@ -907,7 +864,7 @@ export function MeetingView({
             onArchive && !meeting.archivedAt
               ? async () => {
                   setDeleteOpen(false);
-                  await toggleArchive();
+                  await setArchived(true);
                 }
               : undefined
           }
@@ -917,75 +874,12 @@ export function MeetingView({
   );
 }
 
-/**
- * Archive is reversible, but it makes a meeting vanish from the list, so it
- * asks once and says where the meeting went.
- */
-/** Where the call happened: its platform, or for an import where the recording came from. */
 function placeLabel(m: Pick<Meeting, "source" | "import" | "platform">): string {
+  if (m.source === "tab") return ORIGIN_META.tab.label;
   return m.source === "import" && m.import ? `Imported · ${ORIGIN_META[meetingOrigin(m)].label}` : PLATFORM_META[m.platform].label;
 }
 
-function ArchiveMeetingDialog({
-  title,
-  onClose,
-  onConfirm,
-}: {
-  title: string;
-  onClose: () => void;
-  onConfirm: () => Promise<void>;
-}) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const confirm = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      await onConfirm();
-      onClose();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Archive failed");
-      toastError("Could not archive the meeting", e);
-      setBusy(false);
-    }
-  };
-  return (
-    <Dialog open onClose={onClose}>
-      <DialogContent size="sm" className="fx-dialog-flush">
-        <div className="flex items-center justify-between border-b border-border px-4 py-3.5 sm:px-5">
-          <DialogTitle className="font-display text-base font-semibold text-foreground">
-            Archive this meeting?
-          </DialogTitle>
-          <IconButton onClick={onClose} aria-label="Close">
-            <X className="h-4 w-4" />
-          </IconButton>
-        </div>
-        <div className="space-y-2 px-4 py-4 text-sm text-muted sm:px-5">
-          <p>
-            <span className="font-medium text-foreground">{title || "Untitled meeting"}</span> will be
-            hidden from the meeting list. Its transcript, notes and recording are kept. Find it
-            under the archive button in the sidebar, and unarchive it any time.
-          </p>
-          {error && <p className="text-danger">{error}</p>}
-        </div>
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-4 py-3 sm:px-5">
-          <Button variant="secondary" size="sm" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-          <Button variant="primary" size="sm" onClick={confirm} loading={busy} loadingLabel="Archiving…">
-            <Archive className="h-4 w-4" />
-            Archive
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/**
- * Delete is permanent — transcript, notes, recording — so it asks once, and
- * offers Archive as the reversible alternative right where the decision is made.
- */
+/** Delete is permanent, so it asks once and offers Archive instead. */
 function DeleteMeetingDialog({
   title,
   onClose,
@@ -1048,10 +942,8 @@ function DeleteMeetingDialog({
   );
 }
 
-/** Chat with the meeting — Q&A grounded in its transcript. */
 function AskPane({ meeting }: { meeting: Meeting }) {
-  // Switching tabs unmounts this pane; sessionStorage keeps the conversation
-  // for the browser session so a glance at the transcript doesn't erase it.
+  // Switching tabs unmounts this pane; sessionStorage keeps the conversation.
   const storageKey = `recall-ask:${meeting.id}`;
   const [messages, setMessages] = useState<AskTurn[]>(() => {
     if (typeof window === "undefined") return [];
@@ -1063,8 +955,7 @@ function AskPane({ meeting }: { meeting: Meeting }) {
   });
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
-  // The assistant reply currently streaming in, rendered as the last bubble.
-  // Separate from `messages` so partial text never hits sessionStorage.
+  // Separate from `messages` so partial text never reaches sessionStorage.
   const [draft, setDraft] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -1077,8 +968,6 @@ function AskPane({ meeting }: { meeting: Meeting }) {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, busy, draft]);
 
-  // Autoresize the composer as the user types — capped by max-h-32 which the
-  // classList enforces via overflow-y-auto once we exceed it.
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
@@ -1114,7 +1003,7 @@ function AskPane({ meeting }: { meeting: Meeting }) {
   if (meeting.transcript.length === 0) {
     return (
       <Empty
-        text="Ask questions once the meeting has a transcript. The bot captures it as people speak."
+        text="Ask questions once the meeting has a transcript. It fills in as people speak."
       />
     );
   }
@@ -1201,19 +1090,7 @@ function AskPane({ meeting }: { meeting: Meeting }) {
   );
 }
 
-/**
- * The two answers this meeting can have, in the order they are offered.
- *
- * An array and not a boolean, and a radiogroup and not a switch, because the
- * list is the thing that changes next: "Specific people" is a third entry
- * here and nothing else — no new control, no re-plumbing of the sheet. A
- * switch would have to be torn out to grow a third state, which is how the
- * previous version of this surface ended up as a switch whose "off" position
- * silently meant three different things.
- *
- * Labels come from `accessLabel`, so the sheet, the header line and the new-
- * meeting dialog cannot drift into saying different words for one state.
- */
+/** Labels come from `accessLabel`, so every screen uses the same words for one state. */
 const ACCESS_ICONS: Readonly<Record<MeetingVisibility, typeof Globe>> = {
   org: Globe,
   admins: ShieldCheck,
@@ -1221,14 +1098,8 @@ const ACCESS_ICONS: Readonly<Record<MeetingVisibility, typeof Globe>> = {
 };
 
 /**
- * Zone 1's rows: the whole shared ladder, in the shared order, described in
- * the shared words. Labels stay `accessLabel` (the product voice that names
- * the audience); the one-line hints are `VISIBILITY_COPY[..].blurb`, so the
- * sheet can never claim something the predicate doesn't enforce. The two
- * hard-coded rows this replaces did both: they omitted the middle rung — a
- * level the org default can land meetings on — and their private hint said
- * people on the call couldn't open it, which `canView`'s participant arm has
- * never been true of.
+ * The hints are `MEETING_VISIBILITY_COPY`'s, so the sheet can never claim something the access rule does not
+ * enforce.
  */
 const ACCESS_CHOICES: readonly {
   id: MeetingVisibility;
@@ -1237,26 +1108,14 @@ const ACCESS_CHOICES: readonly {
 }[] = VISIBILITY_ORDER.map((v) => ({
   id: v,
   icon: ACCESS_ICONS[v],
-  hint: VISIBILITY_COPY[v].blurb,
+  hint: MEETING_VISIBILITY_COPY[v].blurb,
 }));
 
 /**
- * The share sheet, in fenced zones.
- *
- * Zone 1 — who can see this. Absent, not disabled, when there is nothing to
- * decide: a single-tenant install has one human and no audience to choose
- * between, and a reader who doesn't own the meeting gets the sentence in
- * zone 1's place rather than controls that reject them on click.
- *
- * Zone 2 — the two arms the ladder doesn't carry: per-person shares ("Shared
- * with", an org member or any outside email address) and link sharing.
- * Owner-only, like changing the level — a reader who was shared in can open
- * the meeting but never re-share it or mint links.
- *
- * Zone 3 — send a copy: email, clipboard, file. Fenced off by a rule and its
- * own heading because these two used to share one flat list, where reaching
- * for "share the notes" could hand the whole meeting to the org. The subtext
- * says the quiet part out loud: a copy grants nobody anything.
+ * The level is absent, not disabled, when there is nothing to decide: a single-tenant install, or a reader who
+ * is not the owner (who gets a sentence). Per-person shares and link sharing are the owner's: a reader who was
+ * shared in can never re-share. Sending a copy sits apart, so nobody shares the whole meeting while meaning to
+ * send the notes.
  */
 function ShareSheet({
   meeting,
@@ -1288,8 +1147,7 @@ function ShareSheet({
   const current = visibilityOf(meeting);
   const choiceRefs = useRef<Partial<Record<MeetingVisibility, HTMLButtonElement | null>>>({});
 
-  // WAI-ARIA's radiogroup: focus follows selection, or the focused row and the
-  // checked row drift apart and the announced state stops matching the caret.
+  // A WAI-ARIA radiogroup: focus follows selection.
   const cycle = (dir: 1 | -1) => {
     const idx = ACCESS_CHOICES.findIndex((c) => c.id === current);
     const next = ACCESS_CHOICES[(idx + dir + ACCESS_CHOICES.length) % ACCESS_CHOICES.length];
@@ -1315,17 +1173,13 @@ function ShareSheet({
 
   const itemClass =
     "fx-press flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-sm font-medium text-foreground hover:bg-surface-2 outline-none focus-visible:ring-2 focus-visible:ring-focus-ring";
-  // House mono micro-label register (Fragment Mono 400 — its only weight).
   const zoneLabelClass =
     "mb-1.5 block font-mono text-xs uppercase tracking-widest text-muted-foreground";
 
   return (
     <Popover anchorRef={anchorRef} open={open} onOpenChange={(next) => !next && onClose()}>
       <PopoverContent align="end" aria-label="Sharing" className="w-[380px] p-3 sm:p-4">
-        {/* Fills the panel at every width. A fixed 272px column inside the
-            380px panel left a dead strip down its right-hand side. */}
         <div className="w-full">
-          {/* Zone 1 — who can see this. */}
           {canChooseAccess ? (
             <fieldset
               role="radiogroup"
@@ -1359,9 +1213,7 @@ function ShareSheet({
                       onClick={() => onSetAccess(c.id)}
                       className={cn(
                         "fx-press flex w-full items-start gap-2.5 rounded-md border px-2.5 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
-                        // Selection is carried by the row's own border and fill
-                        // plus the check mark — never by the focus indicator,
-                        // which can be on this same row at the same time.
+                        // Selection is the row's border, fill and check mark, never the focus ring, which can be on the same row.
                         selected
                           ? "border-accent bg-accent-soft"
                           : "border-transparent hover:bg-surface-2",
@@ -1395,8 +1247,7 @@ function ShareSheet({
               </div>
             </fieldset>
           ) : authConfigured ? (
-            // Not this reader's meeting. A sentence, not disabled controls: a
-            // dimmed chooser invites a click and then refuses it.
+            // A sentence, not disabled controls, for a reader who is not the owner.
             <div className="px-0.5">
               <span className={zoneLabelClass}>Who can see this</span>
               <p className="flex items-start gap-2 text-xs leading-snug text-muted">
@@ -1411,8 +1262,7 @@ function ShareSheet({
             </div>
           ) : null}
 
-          {/* Zone 2 — per-person shares and link sharing. Owner-only: a reader who
-              was shared in can open the meeting but cannot re-share or mint links. */}
+          {/* Owner-only: a reader who was shared in cannot re-share or mint links. */}
           {isOwner && (
             <>
               <div aria-hidden="true" className="my-2.5 h-px bg-border" />
@@ -1422,7 +1272,7 @@ function ShareSheet({
                   sharedWith={meeting.sharedWith ?? []}
                   onSetShares={onSetShares}
                 />
-                <LinkShareZone meetingId={meeting.id} />
+                <LinkShareZone meetingId={meeting.id} onlyYou={visibilityOf(meeting) === "private"} />
               </div>
             </>
           )}
@@ -1431,7 +1281,7 @@ function ShareSheet({
             <div aria-hidden="true" className="my-2.5 h-px bg-border" />
           )}
 
-          {/* Zone 3 — a copy leaves the app and grants nothing. */}
+          {/* A copy leaves the app and grants nothing. */}
           <span className={zoneLabelClass}>Send a copy</span>
           <p className="mb-1.5 px-0.5 text-xs leading-snug text-muted">
             A copy is just the notes. It doesn&apos;t let anyone open this meeting here.
@@ -1453,52 +1303,6 @@ function ShareSheet({
   );
 }
 
-/**
- * N1 — the one time the app asks. A meeting finished, colleagues who have
- * accounts here were on it, and it isn't shared beyond the people in the call.
- *
- * Inline above the notes rather than a toast: it is about the thing on screen,
- * it has to survive being ignored, and it must not steal focus from someone
- * who came here to read. Both answers are final — "No thanks" records that the
- * question was asked, so it is asked exactly once per meeting.
- */
-function ShareNudge({
-  orgLabel,
-  peerCount,
-  onShare,
-  onDismiss,
-}: {
-  orgLabel: string;
-  peerCount: number;
-  onShare: () => void;
-  onDismiss: () => void;
-}) {
-  const org = orgLabel.trim() || "your organization";
-  return (
-    <div className="shrink-0 border-b border-border bg-accent-soft/50 px-4 py-2.5 sm:px-7">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <p className="flex min-w-0 flex-1 items-center gap-2 text-xs leading-snug text-foreground/90">
-          <Users className="h-3.5 w-3.5 shrink-0 text-accent" />
-          <span>
-            {peerCount === 1 ? "1 person" : `${peerCount} people`} from {org}{" "}
-            {peerCount === 1 ? "was" : "were"} in this call. Right now only people who were in
-            it can open the notes.
-          </span>
-        </p>
-        <div className="flex shrink-0 items-center gap-1.5">
-          <Button variant="secondary" size="sm" onClick={onShare}>
-            Share with {org}
-          </Button>
-          <Button variant="ghost" size="sm" onClick={onDismiss}>
-            No thanks
-          </Button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** Render a meeting as a shareable Markdown document. */
 function meetingToMarkdown(m: Meeting): string {
   const out: string[] = [`# ${m.title}`, "", `_${placeLabel(m)} · ${relativeDate(m.startedAt)}_`, ""];
   if (m.summary?.tldr) out.push("## TL;DR", m.summary.tldr, "");
@@ -1531,13 +1335,8 @@ function meetingToMarkdown(m: Meeting): string {
 }
 
 /**
- * The whole transcript as one pasteable document.
- *
- * Grouped the same way the pane renders it: one block per speaker turn rather
- * than one line per 15-second ASR fragment, so a pasted transcript reads as a
- * conversation instead of a machine log. Shared by the meeting-level Markdown
- * export and the transcript pane's own copy button — one formatting, so what
- * you paste is the same either way.
+ * One block per speaker turn, not one line per 15-second fragment. The Markdown export and the pane's copy
+ * button both use it.
  */
 function transcriptToMarkdown(m: Meeting): string {
   const index = speakerIndex(m.transcript);
@@ -1547,11 +1346,7 @@ function transcriptToMarkdown(m: Meeting): string {
   );
 }
 
-/**
- * Turns → text, the one place the pasted shape is decided. Takes the turns
- * rather than the meeting so the pane can paste exactly the turns it is
- * showing (speaker filter applied) with no second formatting to drift.
- */
+/** Takes the turns, not the meeting, so the pane can paste exactly what it shows. */
 function turnsToMarkdown(
   turns: TranscriptTurn[],
   nameOf: (turn: TranscriptTurn) => string,
@@ -1566,7 +1361,6 @@ function turnsToMarkdown(
     .join("\n\n");
 }
 
-/** The in-call chat as the bot captured it (#502) — timeline order, links clickable. */
 function ChatPane({ meeting }: { meeting: Meeting }) {
   const messages = meeting.chatMessages ?? [];
   return (
@@ -1613,10 +1407,8 @@ function ChatPane({ meeting }: { meeting: Meeting }) {
 
 function StatusBadge({ meeting }: { meeting: Meeting }) {
   const meta = STATUS_META[meeting.status];
-  // Bot present with video off (a quiet live mark) reads apart from the bot
-  // rolling (the danger chip with the live mark): a participant needs to see
-  // at a glance whether they are being recorded. The live mark is the kit's
-  // one (SyncState's breathing ring); the word carries the state.
+  // The bot rolling video must read apart from the bot only being present: people need to see whether they are
+  // being recorded.
   const tone = ({
     recording: "danger",
     "in-call": "neutral",
@@ -1635,10 +1427,8 @@ function StatusBadge({ meeting }: { meeting: Meeting }) {
 }
 
 /**
- * A full-width alert under the header for the states that need the user to act:
- * "waiting to be admitted" (go admit the bot), "failed" (here's why + a fix), and
- * any live state (a way out when the bot wedges — without one the only escape is
- * the worker's own hard cap, hours later).
+ * For the states that need the user to act. A live state always offers a way out: a wedged bot otherwise stays
+ * until the worker's own cap, hours later.
  */
 function StatusBanner({
   meeting,
@@ -1657,12 +1447,11 @@ function StatusBanner({
   const brand = useBrand();
   const live = isActive(meeting.status);
   const failReason = meeting.status === "failed" ? meeting.failureReason?.trim() : undefined;
-  // A Meet refusal is the one failure the app can explain better than the
-  // worker: it knows whether the bot's Google account is signed in. Ask once
-  // per failed meeting; null (unknown / simulated mode) keeps the neutral copy.
+  // The app knows whether the bot's Google account is signed in, which the worker does not. Null (unknown or
+  // simulated) keeps the neutral copy.
   const meetRefusal = meeting.status === "failed" && needsGoogleBotConnection(meeting.platform, failReason);
   const [botConnected, setBotConnected] = useState<boolean | null>(null);
-  // The notetaker's sign-in state is the playground operators' business: anyone else's ask is refused (403).
+  // The notetaker's sign-in is only the playground operators' to see: anyone else's ask is refused (403).
   const installWide = useInstallWide();
   useEffect(() => {
     if (!meetRefusal || !installWide) return;
@@ -1678,9 +1467,7 @@ function StatusBanner({
   }, [meetRefusal, installWide, meeting.id]);
 
   if (meeting.status === "waiting_admission") {
-    // Both guest platforms park the bot somewhere the HOST has to act on, and
-    // each calls that place something different. Naming it is the difference
-    // between an organizer finding the bot and one hunting for it.
+    // Name the place where the host has to let the bot in: each platform calls it something different.
     const teamsLobby = meeting.platform === "teams";
     const zoomWaitingRoom = meeting.platform === "zoom";
     return (
@@ -1725,11 +1512,7 @@ function StatusBanner({
     );
   }
 
-  // Any other live state. Split RECORDING from IN-CALL:
-  //   • recording → red tint + red dot, "the bot is rolling"
-  //   • in_call   → quiet tint + grey dot, "the bot is present but NOT recording"
-  //     (someone hit @arctic stop recording, or BOT_RECORD_VIDEO is off)
-  //   • scheduled/joining → quiet chrome
+  // `recording` is red (the bot is rolling); `in_call` is quiet (present but not recording).
   if (live) {
     const isRecording = meeting.status === "recording";
     const inCallQuiet = meeting.status === "in_call";
@@ -1743,9 +1526,7 @@ function StatusBanner({
           icon={isRecording || inCallQuiet ? <span className="fx-sync-live" /> : <Loader2 className="animate-spin" />}
           action={
             <>
-              {/* Record toggle: only once the bot is in the call (recording or
-                  present-but-not-recording); before that the recorder doesn't
-                  exist yet and the control would 409. */}
+              {/* Before the bot is in the call there is no recorder, and the control would 409. */}
               {isRecording ? (
                 <Button size="sm" variant="danger" onClick={() => onAction("record-stop")} disabled={busy}>
                   <Square aria-hidden="true" /> Stop recording
@@ -1757,9 +1538,10 @@ function StatusBanner({
                   </Button>
                 )
               )}
-              {/* Not while the bot is still knocking: a rejoin withdraws the knock,
-                  and Meet stops admitting a bot that keeps doing that
-                  (lib/knock-guard.ts). Stop bot stays for a join that is truly stuck. */}
+              {/*
+               * Not while the bot is knocking: a rejoin withdraws the knock, and Meet stops admitting a bot that keeps doing
+               * that (lib/knock-guard.ts).
+               */}
               {!redispatchBlock(meeting, Date.now()) && (
                 <Button size="sm" variant="ghost" onClick={() => onAction("rejoin")} disabled={busy}>
                   <RotateCw className={cn(busy && "animate-spin")} aria-hidden="true" /> Rejoin
@@ -1771,8 +1553,6 @@ function StatusBanner({
             </>
           }
         >
-          {/* The pane's own words for each live state. Building a sentence out
-              of the badge label read "Arctic Notetaker is bot sent." */}
           {error ?? liveLabel(meeting.status)}
           {meeting.recordingNotice === "not_delivered" && (
             <span className="mt-1 flex items-center gap-1.5">
@@ -1787,12 +1567,9 @@ function StatusBanner({
 
   if (meeting.status === "failed") {
     const reason = failReason;
-    // Auth/sign-in failures get a one-click path to fix the root cause. Match the
-    // specific refusal signature the worker sends, NOT broad keywords — a
-    // bad-link failure must not send the user to re-connect the account. Offer
-    // the sign-in unless the account is known to be connected already.
-    // A worker that saw the bot signed out outranks the stored session, which
-    // can still read as connected from cookies Google has already revoked.
+    // Match the worker's exact refusal, not broad keywords: a bad link must not send the user to reconnect the
+    // account. A worker that saw the bot signed out outranks the stored session, which can still look connected on
+    // cookies Google has revoked.
     const botSignedOut = /Google account is signed out/i.test(reason ?? "");
     const needsAuth = meetRefusal && (botConnected !== true || botSignedOut);
     const admissionTimeout = isHostAdmissionTimeout(meeting.platform, reason);
@@ -1818,26 +1595,23 @@ function StatusBanner({
           action={
             <>
               {needsAuth && canConnectBot && (
-                <a href={withBasePath("/connect")} className={buttonClass({ size: "sm" })}>
+                <a href={withBasePath("/settings/notetaker")} className={buttonClass({ size: "sm" })}>
                   <ShieldCheck aria-hidden="true" /> Sign in bot account
                 </a>
               )}
               {zoomSignIn && canConnectBot && (
-                <a href={withBasePath("/connect?account=zoom")} className={buttonClass({ size: "sm" })}>
+                <a href={withBasePath("/settings/notetaker?account=zoom")} className={buttonClass({ size: "sm" })}>
                   <ShieldCheck aria-hidden="true" /> Sign bot into Zoom
                 </a>
               )}
               {teamsSignIn && canConnectBot && (
-                <a href={withBasePath("/connect?account=teams")} className={buttonClass({ size: "sm" })}>
+                <a href={withBasePath("/settings/notetaker?account=teams")} className={buttonClass({ size: "sm" })}>
                   <ShieldCheck aria-hidden="true" /> Sign bot into Teams
                 </a>
               )}
               {passcodeNeeded && (
                 <ZoomPasscodeForm busy={busy} onSubmit={(passcode) => onAction("rejoin", { passcode })} />
               )}
-              {/* Most failures are transient (an ended call, a knock nobody
-                  answered, a wedged join), so the first thing to try is simply
-                  going again. */}
               <Button size="sm" onClick={() => onAction("rejoin")} disabled={busy}>
                 <RotateCw className={cn(busy && "animate-spin")} aria-hidden="true" /> Try again
               </Button>
@@ -1860,10 +1634,7 @@ function StatusBanner({
   return null;
 }
 
-/**
- * The passcode Zoom wanted, typed in place. A link's `pwd` is an encoded token,
- * not this number, so the invite's "Passcode: …" line is what goes here.
- */
+/** A Zoom link's `pwd` is an encoded token, not the passcode, so the number from the invite goes here. */
 function ZoomPasscodeForm({
   busy,
   onSubmit,
@@ -1899,7 +1670,7 @@ function ZoomPasscodeForm({
   );
 }
 
-/** Honest live-status label above the notes — never "in the call" while joining. */
+/** Never "in the call" while joining. */
 function liveLabel(status: Meeting["status"]): string {
   switch (status) {
     case "scheduled":
@@ -1917,213 +1688,132 @@ function liveLabel(status: Meeting["status"]): string {
   }
 }
 
-/**
- * The meeting's first tab: the live conversation while the call runs, the
- * enhanced write-up once there is one.
- */
-function EnhancedPane({
+function NotesPane({
   meeting,
   enhancing,
   live,
+  onChange,
   onEnhance,
+  onOpenTranscript,
   onRedact,
 }: {
   meeting: Meeting;
   enhancing: boolean;
   live: boolean;
-  onEnhance?: () => void;
-  onRedact?: (edit: Redaction) => Promise<void>;
-}) {
-  const showLiveStream = live && !enhancing && !meeting.enhancedNotes;
-  return (
-    <div className="flex h-full min-h-0 flex-col bg-surface/40">
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-5 sm:px-6 sm:pb-6">
-        {enhancing ? (
-          <EnhancingSkeleton />
-        ) : meeting.enhancedNotes ? (
-          <div>
-            {/* Machine-written, so it says so (canon 7.6): who wrote it,
-                then what from. The notes carry no time of their own. */}
-            {/* A playground sample was written by hand, not enhanced from a call. */}
-            {isSampleMeeting(meeting.id) ? (
-              <MachineLine by="Sample notes" className="mb-4">
-                Written as an example, not from a real call
-              </MachineLine>
-            ) : (
-              <MachineLine by="Machine generated" className="mb-4">
-                Enhanced from your notes and the transcript
-              </MachineLine>
-            )}
-            <Markdown
-              source={meeting.enhancedNotes}
-              onRemoveLine={onRedact ? (line, text) => onRedact({ target: "notes", line, text }) : undefined}
-            />
-          </div>
-        ) : showLiveStream ? (
-          // Mid-call there is nothing to enhance yet and the button below is
-          // disabled anyway, so the pane carries the conversation instead of
-          // a description of what it will hold later.
-          <LiveTranscriptStream meeting={meeting} />
-        ) : (
-          // The library's empty state (its fox asleep) rather than a
-          // sparkles mark in the accent wash: the accent is never a machine
-          // and never a status (canon 6).
-          <div className="flex h-full flex-col items-center justify-center">
-            <EmptyState
-              bare
-              title="No enhanced notes yet"
-              hint="The bot captures the transcript; Enhance turns it into structured notes."
-              action={
-                onEnhance && (
-                  <Button variant="secondary" size="sm" onClick={onEnhance} disabled={enhancing || live}>
-                    <Icon name="sparkles" className="h-4 w-4" />
-                    Enhance now
-                  </Button>
-                )
-              }
-            >
-              {meeting.enhancement?.state === "failed" && meeting.enhancement.error && (
-                <p className="mt-2 max-w-[230px] text-xs leading-relaxed text-danger">
-                  {meeting.enhancement.error}
-                  {meeting.enhancement.adminUsageUrl && (
-                    <>
-                      {" "}
-                      <a
-                        href={meeting.enhancement.adminUsageUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="underline underline-offset-2"
-                      >
-                        Open Codefox Admin → Usage
-                      </a>
-                    </>
-                  )}
-                </p>
-              )}
-            </EmptyState>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/**
- * The right pane during a live call.
- *
- * Before this, the two-column split only became the product AFTER the meeting:
- * while a call was actually running the right half showed a sparkles icon,
- * copy about what would eventually appear, and an Enhance button that is
- * disabled precisely while `live`. The transcript was streaming the whole time,
- * one tab away.
- *
- * So during a call the split now reads "your notes | what is being said", and
- * afterwards "your notes | enhanced". PRODUCT.md's second principle asks for
- * live status to be content rather than chrome; this is that principle applied
- * to the surface it calls the hero.
- *
- * Deliberately NOT the Transcript tab. That pane owns search, speaker filters,
- * renaming, per-turn copy and deep links — a reader's tool. This is a glance
- * surface for someone typing notes with one eye on it, so it carries speaker,
- * text, and nothing else. Same speaker hue (`hueFor` the speaker key) and the
- * same turn grouping, so a speaker looks the same in both places.
- */
-function LiveTranscriptStream({ meeting }: { meeting: Meeting }) {
-  const scrollRef = useRef<HTMLDivElement>(null);
-  // The org glossary's known mishearings, corrected on screen only.
-  const fixSpelling = useGlossaryFix(meeting.id);
-  // Follow the live edge only while the reader is already at the bottom —
-  // the same courtesy TranscriptPane documents. Scrolling up to re-read
-  // something must not be undone by the next segment landing.
-  const [atBottom, setAtBottom] = useState(true);
-
-  const index = useMemo(() => speakerIndex(meeting.transcript), [meeting.transcript]);
-  const turns = useMemo(
-    () => groupIntoTurns(meeting.transcript, { index }),
-    [meeting.transcript, index],
-  );
-  const inferred = useMemo(
-    () => inferredSpeakerLabels(meeting.transcript),
-    [meeting.transcript],
-  );
-
-  useEffect(() => {
-    if (!atBottom) return;
-    const el = scrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [turns.length, atBottom]);
-
-  const onScroll = () => {
-    const el = scrollRef.current;
-    if (!el) return;
-    setAtBottom(el.scrollHeight - el.scrollTop - el.clientHeight < 48);
-  };
-
-  if (turns.length === 0) {
-    return (
-      <Empty
-        moment="waiting"
-        text="Listening. What people say appears here as it is transcribed, and your notes stay on the left."
-      />
-    );
-  }
-
-  return (
-    <div ref={scrollRef} onScroll={onScroll} className="h-full overflow-y-auto">
-      {/* Keyed on the turn id, which is stable across appends, so an arriving
-          segment extends the last turn in place. */}
-      <Transcript aria-label="Live transcript" empty={null}>
-        {turns.map((turn) => {
-          const name = displayTranscriptSpeaker(meeting, turn.segments[0], inferred, index);
-          return (
-            <Utterance key={turn.id} at={turn.tStart} speaker={{ id: turn.key, name, hue: hueFor(turn.key) }}>
-              {fixSpelling(turn.segments.map((seg) => seg.text).join(" "))}
-            </Utterance>
-          );
-        })}
-      </Transcript>
-    </div>
-  );
-}
-
-function EnhancingSkeleton() {
-  return <SkeletonText lines={6} />;
-}
-
-function SummaryPane({
-  meeting,
-  onChange,
-  onRedact,
-  meetings,
-  viewerEmail,
-}: {
-  meeting: Meeting;
   onChange: (m: Meeting) => void;
+  onEnhance?: () => void;
+  onOpenTranscript: () => void;
   onRedact?: (edit: Redaction) => Promise<void>;
-  meetings: readonly Meeting[];
-  viewerEmail?: string | null;
 }) {
   const s = meeting.summary;
-  if (!s) {
-    // Attendance is derived from the roster, not the AI summary — so surface it
-    // even before Enhance has run, above the empty-summary prompt.
-    if (!hasAttendanceData(meeting)) {
-      return (
-        <Empty
-          text="No summary yet. Hit Enhance to generate a TL;DR, decisions, and action items."
-        />
-      );
-    }
+  if (!enhancing && !s && !meeting.enhancedNotes) {
     return (
-      <div className="h-full overflow-y-auto px-4 py-4 sm:px-7 sm:py-6 lg:px-10">
+      <div className="h-full overflow-y-auto px-4 pb-4 pt-5 sm:px-6 sm:pb-6">
+        {live ? (
+          <EmptyState
+            bare
+            moment="waiting"
+            title="The call is still going"
+            hint="The notes are written when it ends. What people say appears in the transcript as they say it."
+            action={
+              <Button variant="secondary" size="sm" onClick={onOpenTranscript}>
+                Follow the transcript
+              </Button>
+            }
+          />
+        ) : (
+          <EmptyState
+            bare
+            title="No notes yet"
+            hint={`${meeting.source === "tab" ? "Your browser transcribes the meeting" : "The bot captures the transcript"}; Enhance turns it into a summary, action items and structured notes.`}
+            action={
+              onEnhance && (
+                <Button variant="secondary" size="sm" onClick={onEnhance}>
+                  <Icon name="sparkles" className="h-4 w-4" />
+                  Enhance now
+                </Button>
+              )
+            }
+          >
+            {meeting.enhancement?.state === "failed" && meeting.enhancement.error && (
+              <p className="mt-2 max-w-[230px] text-xs leading-relaxed text-danger">
+                {meeting.enhancement.error}
+                {meeting.enhancement.adminUsageUrl && (
+                  <>
+                    {" "}
+                    <a
+                      href={meeting.enhancement.adminUsageUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="underline underline-offset-2"
+                    >
+                      Open Foxden Admin → AI
+                    </a>
+                  </>
+                )}
+              </p>
+            )}
+          </EmptyState>
+        )}
         <AttendancePanel meeting={meeting} />
-        <p className="mt-6 text-sm text-muted">
-          No summary yet. Hit Enhance to generate a TL;DR, decisions, and action items.
-        </p>
       </div>
     );
   }
 
+  return (
+    <div className="flex h-full flex-col gap-6 overflow-y-auto px-4 py-4 sm:px-7 sm:py-6 lg:px-10">
+      {s && <SummarySections meeting={meeting} summary={s} onChange={onChange} onRedact={onRedact} />}
+      {(enhancing || meeting.enhancedNotes) && (
+        <section>
+          <SectionHead as="h3" title="Notes" />
+          <div className="mt-2">
+            {/* Machine-written, so it says so. A playground sample was written by hand. */}
+            {enhancing || !meeting.enhancedNotes ? (
+              <SkeletonText lines={6} />
+            ) : (
+              <>
+                {isSampleMeeting(meeting.id) ? (
+                  <MachineLine by="Sample notes" className="mb-4">
+                    Written as an example, not from a real call
+                  </MachineLine>
+                ) : (
+                  <MachineLine by="Machine generated" className="mb-4">
+                    Written from the transcript
+                  </MachineLine>
+                )}
+                <Markdown
+                  source={meeting.enhancedNotes}
+                  onRemoveLine={onRedact ? (line, text) => onRedact({ target: "notes", line, text }) : undefined}
+                />
+              </>
+            )}
+          </div>
+        </section>
+      )}
+      {s && s.topics.length > 0 && <Topics topics={s.topics} onRedact={onRedact} />}
+      <AttendancePanel meeting={meeting} />
+    </div>
+  );
+}
+
+/** A due day is a day, not an instant, so no time zone moves it. */
+function dueWords(due: string, kind?: "on" | "before"): string {
+  const day = shortDate(Date.parse(`${due}T12:00:00Z`), { timeZone: "UTC" });
+  return kind === "before" ? `by ${day}` : day;
+}
+
+function SummarySections({
+  meeting,
+  summary: s,
+  onChange,
+  onRedact,
+}: {
+  meeting: Meeting;
+  summary: NonNullable<Meeting["summary"]>;
+  onChange: (m: Meeting) => void;
+  onRedact?: (edit: Redaction) => Promise<void>;
+}) {
+  const work = useMeetingWork(meeting);
   const toggle = (id: string) => {
     onChange({
       ...meeting,
@@ -2141,16 +1831,16 @@ function SummaryPane({
   };
 
   return (
-    <div className="flex h-full flex-col gap-6 overflow-y-auto px-4 py-4 sm:px-7 sm:py-6 lg:px-10">
+    <>
       {s.tldr && (
         <section className="group/line">
           <SectionHead
             as="h3"
-            title="TL;DR"
+            title="Summary"
             actions={
               onRedact && (
                 <RemovePart
-                  label="the TL;DR"
+                  label="the summary"
                   revealClass="group-hover/line:opacity-100"
                   onRemove={() => onRedact({ target: "summary", field: "tldr" })}
                 />
@@ -2165,17 +1855,21 @@ function SummaryPane({
         </section>
       )}
 
-      <CommitmentsCard meeting={meeting} meetings={meetings} viewerEmail={viewerEmail} />
-
       {s.actionItems.length > 0 && (
         <section>
-          <SectionHead as="h3" title="Action items" count={s.actionItems.length} />
+          <SectionHead
+            as="h3"
+            title="Action items"
+            count={s.actionItems.length}
+            actions={work.linked && <PutOnBoard meeting={meeting} items={s.actionItems.filter((a) => !a.done && !work.items[a.id])} put={work.reload} />}
+          />
           <ul className="mt-2 flex flex-col gap-2">
             {s.actionItems.map((a) => (
               <li key={a.id} className="group/line flex items-start gap-2">
                 <Checkbox
                   checked={!!a.done}
                   onCheckedChange={() => toggle(a.id)}
+                  disabled={work.linked && !!work.items[a.id]}
                   label={
                     <>
                       <span className={cn(a.done && "line-through")}>{a.text}</span>
@@ -2186,6 +1880,7 @@ function SummaryPane({
                     </>
                   }
                 />
+                {work.items[a.id] && <OnBoard url={work.items[a.id]!.url} />}
                 {onRedact && (
                   <RemovePart
                     label="this action item"
@@ -2220,44 +1915,37 @@ function SummaryPane({
         </section>
       )}
 
-      {s.topics.length > 0 && (
-        <section>
-          <SectionHead as="h3" title="Topics" />
-          <ul className="mt-2 flex flex-wrap gap-1.5">
-            {s.topics.map((t, i) => (
-              <li key={i} className="group/line inline-flex items-center gap-1">
-                <Tag>{t}</Tag>
-                {onRedact && (
-                  <RemovePart
-                    label={`the topic ${t}`}
-                    revealClass="group-hover/line:opacity-100"
-                    onRemove={() => onRedact({ target: "summary", field: "topics", index: i, text: t })}
-                  />
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {/* The recap leads: who turned up is worth knowing, but it is not what
-          anybody opens a summary to read, and on a phone it pushed the TL;DR
-          below the fold. */}
-      <AttendancePanel meeting={meeting} />
-    </div>
+    </>
   );
 }
 
-/** Per-turn action: shown on the turn's hover, and always on focus. */
+function Topics({ topics, onRedact }: { topics: readonly string[]; onRedact?: (edit: Redaction) => Promise<void> }) {
+  return (
+    <section>
+      <SectionHead as="h3" title="Topics" />
+      <ul className="mt-2 flex flex-wrap gap-1.5">
+        {topics.map((t, i) => (
+          <li key={i} className="group/line inline-flex items-center gap-1">
+            <Tag>{t}</Tag>
+            {onRedact && (
+              <RemovePart
+                label={`the topic ${t}`}
+                revealClass="group-hover/line:opacity-100"
+                onRemove={() => onRedact({ target: "summary", field: "topics", index: i, text: t })}
+              />
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 const TURN_ACTION_CLASS = "opacity-0 focus-visible:opacity-100 group-hover/turn:opacity-100";
 
 /**
- * Highlight every occurrence of `q` in a turn's text, marking the one at
- * `activeOffset` distinctly so "which match am I on" is visible rather than
- * implied by the counter. With `marks` (the stored corrections' spans,
- * lib/corrections-view.ts) the corrected words are drawn as undo buttons and
- * the search marks render only where a correction is not: the correction's
- * own replacement owns its span.
+ * `marks` are the stored corrections, drawn as undo buttons. A correction's own replacement owns its span:
+ * search marks render only around it.
  */
 function Highlighted({
   text,
@@ -2288,20 +1976,9 @@ function Highlighted({
           data-offset={at}
           className={cn(
             "rounded-[3px] px-0.5",
-            // Inactive hits are the SOLID --warning fill with --background text.
-            // Hit text is reading text, so it owes 4.5:1: solid it measures
-            // 5.63:1 light / 8.40:1 dark. The fill used to be faded to 70%,
-            // which composited to 3.06:1 on the light theme, under even the
-            // non-text floor (lib/wcag.ts compositeOver is the arithmetic).
-            // The ring is the whole signal for WHICH hit is active, not
-            // decoration: the active hit's --accent fill against the other
-            // hits' --warning fill is 1.26:1 light / 1.03:1 dark, so fill alone
-            // does not say which hit you are on. It used to be drawn in
-            // --accent, the same colour as the fill it surrounds, and 2.79:1
-            // once a hit lands on --surface-2. --selected clears 3:1 on every
-            // surface, so it no longer depends on the offset landing on
-            // --background. The offset itself stays: it is what separates the
-            // ring from the fill (--selected on --accent is only 1.31:1 in dark).
+            // Hit text needs 4.5:1, so inactive hits use the solid --warning fill, never a faded one. The active hit's
+            // fill is too close to the others', so the ring is what marks it: in --selected, which clears 3:1 on every
+            // surface, with an offset that separates it from the fill.
             at === activeOffset
               ? "bg-accent text-accent-foreground ring-2 ring-selected ring-offset-1 ring-offset-background"
               : "bg-warning text-background",
@@ -2317,10 +1994,7 @@ function Highlighted({
     return <>{out}</>;
   }
 
-  // The corrected view: cut the text at every correction and search span, and
-  // render each slice as itself, a search mark, or an undo button for the
-  // correction that owns it. A query overlapping a correction lights up only
-  // around it: the replacement, not the query, owns that span.
+  // Cut at every correction and search span. A query overlapping a correction lights up only around it.
   const cuts = new Set<number>([0, text.length]);
   for (const m of marks) {
     cuts.add(m.start);
@@ -2389,17 +2063,9 @@ function Highlighted({
 }
 
 /**
- * One speaker's turn — the whole run of consecutive fragments they spoke,
- * rendered as a single block instead of one row per 15-second ASR chunk.
- *
- * Memoized with an explicit comparator because `groupIntoTurns` necessarily
- * returns fresh objects whenever the transcript changes, so identity alone
- * would never match. Comparing the fields that actually affect the output means
- * an incoming segment re-renders only the turn it extends, rather than every
- * turn in the meeting — that is what takes the per-utterance cost from O(n)
- * back to O(1).
+ * The comparator compares fields because `groupIntoTurns` returns fresh objects on every change: a new segment
+ * then re-renders only the turn it extends.
  */
-/** One chip per distinct label among a turn's sources; the two speech-to-text titles join. */
 function sourceChips(sources: TranscriptTurn["sources"]): { label: string; title: string; captions: boolean }[] {
   const byLabel = new Map<string, { label: string; title: string; captions: boolean }>();
   for (const source of sources) {
@@ -2411,10 +2077,8 @@ function sourceChips(sources: TranscriptTurn["sources"]): { label: string; title
 }
 
 /**
- * A turn's words: one paragraph over the joined text, not one span per ASR
- * fragment, so a phrase straddling a 15-second chunk boundary is findable.
- * Memoised on what it draws: groupIntoTurns hands back fresh objects on every
- * transcript change, and an append must not redraw every turn's highlights.
+ * One paragraph over the joined text, so a phrase across a 15-second boundary can be found. Memoised on what
+ * it draws, so an append does not redraw every turn.
  */
 const TurnText = memo(function TurnText({
   text,
@@ -2426,18 +2090,17 @@ const TurnText = memo(function TurnText({
   text: string;
   query: string;
   activeOffset: number | null;
-  /** The stored corrections' spans inside `text` (lib/corrections-view.ts). */
   marks: CorrectionMark[];
   onUndo?: (correctionId: string) => void;
 }) {
-  return <Highlighted text={text} q={query} activeOffset={activeOffset} marks={marks} onUndo={onUndo} />;
+  // dir="auto": each turn reads right to left or left to right by its own first letters.
+  return (
+    <div dir="auto">
+      <Highlighted text={text} q={query} activeOffset={activeOffset} marks={marks} onUndo={onUndo} />
+    </div>
+  );
 });
 
-/**
- * What follows a speaker's name on a turn: whether they talked over the
- * previous person, where the words came from, and the turn's actions (copy,
- * copy a link, remove). Reachable by keyboard: focus shows the actions.
- */
 function TurnAside({
   turn,
   displayName,
@@ -2451,7 +2114,7 @@ function TurnAside({
   onCopy: (turnId: string) => void;
   onCopyLink: (turnId: string) => void;
   copiedMode: "text" | "link" | null;
-  /** Owner-only, finished meetings only (beta). Absent hides the control. */
+  /** Owner-only, finished meetings only. Absent hides the control. */
   onRemove?: (turnId: string) => Promise<void>;
 }) {
   return (
@@ -2480,11 +2143,8 @@ function TurnAside({
 }
 
 /**
- * How this transcript is held at rest, read from its rows (lib/transcript-
- * protection.ts), so it can only claim what the database actually shows.
- * Refetched when the meeting changes status: a live call's lines are sealed as
- * they arrive, and the sweep catches older ones up. Draws nothing until it
- * knows, and nothing for a meeting with no stored lines.
+ * Read from the stored rows, so it only claims what the database shows. Refetched on a status change: a live
+ * call's lines are sealed as they arrive.
  */
 function TranscriptProtectionBadge({ meetingId, status }: { meetingId: string; status: Meeting["status"] }) {
   const [info, setInfo] = useState<{ state: TranscriptProtectionState; lines: number; sealed: number } | null>(null);
@@ -2520,25 +2180,25 @@ function TranscriptProtectionBadge({ meetingId, status }: { meetingId: string; s
         <p className="mb-1.5 font-medium text-foreground">{view.title}</p>
         {info.state === "encrypted" && (
           <p className="text-muted-foreground">
-            All {info.lines} lines of this transcript are stored encrypted (AES-256-GCM), with a key this Arctic
+            All {info.lines} lines of this transcript are stored encrypted (AES-256-GCM), with a key this
             server holds outside the database. A copy or backup of the database does not contain what was said.
           </p>
         )}
         {info.state === "sealing" && (
           <p className="text-muted-foreground">
             {info.sealed} of {info.lines} lines are encrypted. The rest were saved before encryption was switched
-            on, and Arctic is encrypting them in the background.
+            on, and are being encrypted in the background.
           </p>
         )}
         {info.state === "off" && (
           <p className="text-muted-foreground">
-            This server has no encryption key configured, so the transcript is stored as plain text. An
-            someone who can manage Arctic can fix this.
+            This server has no encryption key configured, so the transcript is stored as plain text. Ask
+            someone who can manage the server to fix this.
           </p>
         )}
         {info.state !== "off" && (
           <p className="mt-2 text-muted-foreground">
-            Encrypted at rest, not end-to-end: Arctic decrypts it to show it to people who can see this meeting.
+            Encrypted at rest, not end-to-end: this server decrypts it to show it to people who can see this meeting.
             The title, AI notes and summary, chat, speaker names, attendees and recording are not covered.
           </p>
         )}
@@ -2547,11 +2207,10 @@ function TranscriptProtectionBadge({ meetingId, status }: { meetingId: string; s
   );
 }
 
-/** One shared empty marks array, so unmarked turns keep the memoized block's
- * O(1) append: identity, not emptiness, is what the comparator checks. */
+/** One shared empty array: the memoized turns compare by identity. */
 const EMPTY_MARKS: CorrectionMark[] = [];
 
-export function TranscriptPane({
+function TranscriptPane({
   meeting,
   live,
   onChange,
@@ -2562,7 +2221,6 @@ export function TranscriptPane({
   live: boolean;
   onChange: (m: Meeting) => void;
   onRedact?: (edit: Redaction) => Promise<void>;
-  /** Undoing a correction is the owner's (the route 403s anyone else), so a viewer is not offered it. */
   canManage?: boolean;
 }) {
   const brand = useBrand();
@@ -2572,12 +2230,9 @@ export function TranscriptPane({
 
   const [picking, setPicking] = useState<{ key: string; baseLabel: string } | null>(null);
   const [query, setQuery] = useState("");
-  // The org glossary's known mishearings, corrected in what this pane shows,
-  // searches and copies; the stored transcript keeps what was heard.
+  // Changes only what this pane shows, searches and copies; the stored transcript keeps what was heard.
   const fixSpelling = useGlossaryFix(meeting.id);
-  // The stored corrections the post-meeting pass accepted (ARC-162), composed
-  // UNDER the glossary layer with their spans marked for undo. Empty while the
-  // feature is off, which is this pane's pre-corrections behaviour exactly.
+  // Applied under the glossary layer. Empty while the feature is off.
   const { corrections, undo: undoStoredCorrection } = useMeetingCorrections(meeting.id);
   const undoCorrection = useCallback(
     async (correctionId: string) => {
@@ -2591,18 +2246,13 @@ export function TranscriptPane({
   const [copied, setCopied] = useState<{ id: string; mode: "text" | "link" } | null>(null);
   const { status: copiedAllStatus, copy: copyTranscript } = useCopy();
   const copiedAll = copiedAllStatus === "copied";
-  /** Speaker filter. Empty means everyone — see the `turns` memo below. */
   const [selectedSpeakers, setSelectedSpeakers] = useState<string[]>([]);
-  // Follow the live edge only while the reader is already at the bottom. The
-  // old pane called scrollIntoView on every append unconditionally, which
-  // yanked you back down mid-sentence whenever you scrolled up to re-read
-  // something — during a live call, roughly every fifteen seconds.
+  // Follow the live edge only while the reader is already at the bottom, or every append would pull them away
+  // from what they are reading.
   const [atBottom, setAtBottom] = useState(true);
   const [pendingNew, setPendingNew] = useState(0);
 
-  // One pass over the transcript, shared by the key resolution, the labels and
-  // the grouping — and memoized on the array identity, which is stable because
-  // the delta sync only allocates a new array when segments actually changed.
+  // The delta sync allocates a new array only when segments changed, so its identity is a safe memo key.
   const index = useMemo(() => speakerIndex(meeting.transcript), [meeting.transcript]);
   const allTurns = useMemo(
     () => groupIntoTurns(meeting.transcript, { index }),
@@ -2612,16 +2262,13 @@ export function TranscriptPane({
     () => inferredSpeakerLabels(meeting.transcript),
     [meeting.transcript],
   );
-  // Seconds of speech per identity, keyed exactly as the turns are. Null while
-  // any line is untimed, which keeps the rail on turn counts.
+  // Keyed exactly as the turns are. Null while any line is untimed.
   const talk = useMemo(
     () => talkTime(meeting.transcript, (s) => transcriptSpeakerKey(s, index)),
     [meeting.transcript, index],
   );
 
-  // Who said each turn, resolved once. Also what the filter chips are built
-  // from, so the names you pick from are literally the names on the turns —
-  // rename a speaker and both move together.
+  // The filter chips are built from this too, so a rename moves both together.
   const turnSpeakers = useMemo(
     () =>
       new Map(
@@ -2638,11 +2285,8 @@ export function TranscriptPane({
   );
 
   /**
-   * The visible transcript. Everything downstream — search, the copy button,
-   * the live-edge follow — reads `turns`, not `allTurns`, so filtering to one
-   * speaker narrows what you search and what you paste too. An empty filter is
-   * everyone: "none selected" and "all selected" would otherwise be the same
-   * picture with opposite meanings.
+   * The visible transcript: search, copy and the live-edge follow read this, not `allTurns`. An empty filter
+   * means everyone.
    */
   const turns = useMemo(
     () =>
@@ -2652,13 +2296,8 @@ export function TranscriptPane({
     [allTurns, selectedSpeakers, turnSpeakers],
   );
 
-  // The exact string each turn renders, composed (corrections, then the
-  // glossary pass) rather than glossary-only, and where each stored
-  // correction's replacement sits in it, for the undo marks. The join must
-  // match the paragraph so a match offset means the same thing in both
-  // places. Unmarked turns share one empty array, so the memoized turn
-  // blocks below keep their O(1) append: only a turn whose text or marks
-  // changed re-renders.
+  // The exact string each turn renders. The join must match the paragraph, or match offsets point at the wrong
+  // place. Unmarked turns share one empty array, so only changed turns re-render.
   const turnViews = useMemo(
     () =>
       new Map(
@@ -2670,15 +2309,10 @@ export function TranscriptPane({
     [turns, corrections, fixSpelling],
   );
 
-  // Search runs on a deferred copy of the query: the input repaints on the
-  // keystroke at once, and the match pass plus the highlight re-render follow
-  // at lower priority, abandoned if another keystroke lands first. On a long
-  // meeting that is the difference between typing and typing into treacle.
   const searchQuery = useDeferredValue(query).trim();
   const searching = searchQuery.length >= 2;
 
-  // Every occurrence, in reading order, as (turn, offset-within-turn). Counting
-  // occurrences rather than turns is what makes "3 / 18" mean what it says.
+  // Counts occurrences, not turns.
   const matches = useMemo(() => {
     const q = searchQuery.toLowerCase();
     if (q.length < 2) return [] as { turnId: string; offset: number }[];
@@ -2696,21 +2330,16 @@ export function TranscriptPane({
     return out;
   }, [searchQuery, turns, turnViews]);
 
-  // Turns with at least one hit. Only these are handed the query: a turn with
-  // no hit renders the same plain text whatever was typed, so giving it the
-  // query would change its props, and so re-render it, on every keystroke —
-  // which is what made typing re-render all two thousand turns of a long call.
+  // Only turns with a hit get the query; giving it to the rest would re-render every turn on each keystroke.
   const matchedTurns = useMemo(() => new Set(matches.map((m) => m.turnId)), [matches]);
 
   const activeMatch = matches.length ? matches[matchAt % matches.length] : null;
 
-  // Keep the active match in range as the result set changes under the cursor.
   useEffect(() => {
     setMatchAt(0);
   }, [searchQuery]);
 
-  // Reveal the active match. `block: "center"` so a hit never lands under the
-  // sticky search bar.
+  // `block: "center"` so a hit never lands under the sticky search bar.
   useEffect(() => {
     if (!activeMatch) return;
     scrollRef.current
@@ -2718,9 +2347,7 @@ export function TranscriptPane({
       ?.scrollIntoView({ block: "center", behavior: "auto" });
   }, [activeMatch]);
 
-  // Resolves reduced-motion itself so no caller can forget it. The previous
-  // shape checked the media query at one call site and not the other, so the
-  // longest scroll in the pane — "jump to live" — was the one that ignored it.
+  // Checks reduced motion itself, so no caller can forget it.
   const scrollToBottom = useCallback((smooth: boolean) => {
     const el = scrollRef.current;
     if (!el) return;
@@ -2738,8 +2365,6 @@ export function TranscriptPane({
     if (bottom) setPendingNew(0);
   }, []);
 
-  // Follow new segments, or count them for the jump pill if the reader is
-  // somewhere else in the transcript.
   const count = meeting.transcript.length;
   const prevCount = useRef(count);
   useEffect(() => {
@@ -2750,14 +2375,9 @@ export function TranscriptPane({
     else setPendingNew((n) => n + added);
   }, [count, atBottom, scrollToBottom]);
 
-  // Open at a shared moment, else at the live edge. A moment is a turn
-  // (`#t=<turnId>`, the copy-link button's) or a time (`#at=<seconds>`, the
-  // turn it falls in: how a link from the CRM side points at one).
-  //
-  // Retries until the target exists: on a cold load the transcript arrives after
-  // mount, so a mount-only attempt always missed and silently dropped the reader
-  // at the end of the meeting instead. `resolvedHash` makes it fire exactly once
-  // per link so it can't fight the stick-to-bottom logic afterwards.
+  // Opens at a shared moment (`#t=<turnId>` or `#at=<seconds>`), else at the live edge. Retries until the turn
+  // exists, because the transcript arrives after mount; `resolvedHash` makes it fire once, so it cannot fight
+  // the live-edge follow.
   const resolvedHash = useRef(false);
   useEffect(() => {
     if (resolvedHash.current) return;
@@ -2770,9 +2390,8 @@ export function TranscriptPane({
       } else {
         const turn = turnAtTime(turns, moment.seconds);
         turnId = turn?.id;
-        // Past the end of what has arrived: the transcript loads in pages, so
-        // the moment may be in one still on its way. Settle on the last turn
-        // only once the transcript has stopped growing for a moment.
+        // The transcript loads in pages, so the moment may still be on its way: settle on the last turn only once it
+        // stops growing.
         if (turn && turn === turns[turns.length - 1] && moment.seconds > turn.tEnd) wait = 1500;
       }
       const reveal = () => {
@@ -2780,12 +2399,8 @@ export function TranscriptPane({
         if (!el) return; // not rendered yet: try again when more turns arrive
         resolvedHash.current = true;
         el.scrollIntoView({ block: "center", behavior: "auto" });
-        // --selected, not --accent: this flash is the only thing marking the turn
-        // a shared link points at, and --accent is 2.79:1 in light, under the
-        // 3:1 floor on a surface the pane can genuinely be. It is on screen for
-        // two seconds, which is an argument for making it legible, not for
-        // exempting it. The turn carries no focus ring of its own, so a ring is
-        // the right channel here even though selection elsewhere uses a bar.
+        // --selected, not --accent: this flash alone marks the shared turn, and --accent is under the 3:1 floor in
+        // light.
         el.classList.add("ring-2", "ring-selected", "rounded-md");
         setTimeout(() => el.classList.remove("ring-2", "ring-selected", "rounded-md"), 2000);
       };
@@ -2808,9 +2423,7 @@ export function TranscriptPane({
     [turnSpeakers, meeting, inferred, index],
   );
 
-  // Stable across renders so it never invalidates a memoized turn — the
-  // identity of the clicked turn is read off the DOM node instead of being
-  // closed over per row.
+  // Reads the turn off the DOM node so the callback stays stable and never invalidates a memoized turn.
   const openPicker = useCallback((ev: React.MouseEvent<HTMLButtonElement>) => {
     const el = ev.currentTarget;
     anchorRef.current = el;
@@ -2820,8 +2433,6 @@ export function TranscriptPane({
     });
   }, []);
 
-  // A speaker's name in the transcript opens the same picker as the rail's
-  // rename button, anchored to the name that was pressed.
   const renameSpeaker = useCallback(
     (speaker: { id?: string }, trigger: HTMLButtonElement) => {
       const key = speaker.id ?? "";
@@ -2850,9 +2461,8 @@ export function TranscriptPane({
   );
 
   /**
-   * Remove one whole turn — every segment in it — for good (owner, beta).
-   * Read through refs so the callback is stable: `onRedact` changes with every
-   * meeting edit, and a fresh prop here would re-render every memoized turn.
+   * Read through refs so the callback is stable: `onRedact` changes with every edit, and a fresh prop would
+   * re-render every turn.
    */
   const removeRefs = useRef({ turns, onRedact });
   removeRefs.current = { turns, onRedact };
@@ -2863,22 +2473,12 @@ export function TranscriptPane({
     await redact({ target: "transcript", segIds: turn.segments.map((seg) => seg.id) });
   }, []);
 
-  /**
-   * Copy the transcript as shown, formatted exactly as the meeting-level
-   * Markdown export writes it. The per-turn copy above covers quoting one
-   * remark; this is the "paste the call into a doc" case, which otherwise
-   * meant selecting a scroller that keeps appending underneath you during a
-   * live call. Filtered to a speaker, it copies that speaker — what you see is
-   * what you get, rather than a button that quietly ignores the filter.
-   */
+  /** Copies what is shown: filtered to a speaker, only that speaker. */
   const copyAll = useCallback(async () => {
     await copyTranscript(turnsToMarkdown(turns, displayNameFor));
   }, [turns, displayNameFor, copyTranscript]);
 
-  /**
-   * Copy a link that reopens this exact moment. The consumer for `#t=` lives in
-   * the mount effect below; without this producer the feature had no way in.
-   */
+  /** Writes the `#t=` link that the effect above opens. */
   const copyTurnLink = useCallback(async (turnId: string) => {
     try {
       const { origin, pathname, search } = window.location;
@@ -2894,10 +2494,8 @@ export function TranscriptPane({
   const assign = (key: string, baseLabel: string, name: string) => {
     const trimmed = name.trim();
     const names = { ...(meeting.speakerNames ?? {}) };
-    // Only an EMPTY name clears the mapping. Previously a name equal to the
-    // inferred label also deleted it, so deliberately pinning the name the
-    // transcript already showed looked like it worked and silently didn't —
-    // the next vote could rename them again.
+    // Only an empty name clears the mapping. A name equal to the inferred label is kept: it pins it against a
+    // later vote.
     if (!trimmed) delete names[key];
     else names[key] = trimmed;
     onChange({ ...meeting, speakerNames: names });
@@ -2911,7 +2509,9 @@ export function TranscriptPane({
         moment={live ? "waiting" : undefined}
         text={
           live
-            ? `${brand.botName} is in the call. The live transcript appears here as people speak.`
+            ? meeting.source === "tab"
+              ? "Listening to the meeting tab. Words appear here a few seconds after they are said."
+              : `${brand.botName} is in the call. The live transcript appears here as people speak.`
             : (meeting.status === "done" || meeting.status === "failed"
                 ? emptyTranscriptCause(meeting.transcriptHealth, brand.botName)
                 : null) ??
@@ -2935,12 +2535,8 @@ export function TranscriptPane({
 
   const hasCustomNames = !!meeting.speakerNames && Object.keys(meeting.speakerNames).length > 0;
   const filtering = selectedSpeakers.length > 0;
-  // One row per raw speaker identity — the thing a rename actually targets —
-  // carrying its current display name and how much it said. Sorted by talk
-  // time, or by turns when a line is untimed: on a call with a host and six
-  // listeners, "who talked" is the useful order and alphabetical buries them.
-  // A turn count alone gets that order wrong: a run of short interjections
-  // outnumbers a few long answers.
+  // One row per raw identity, which is what a rename targets. Sorted by talk time, or by turns when a line is
+  // untimed.
   const speakerRows = Array.from(
     allTurns
       .reduce((acc, t) => {
@@ -2968,18 +2564,13 @@ export function TranscriptPane({
   };
 
   return (
-    /* Canvas + inspector. The rail is a SIBLING of the scroller, never a child:
-       `scrollRef` must stay on the element that actually scrolls, or the
-       stick-to-bottom follow, `atBottom`/`pendingNew`, and the `#t=` deep-link
-       reveal all silently stop working. It also means the rail doesn't scroll
-       away with the transcript, which is the point of an inspector. */
-    // A container: the pane lives in the resizable side panel, so the rail
-    // appears when the PANE is wide enough, whatever the window is.
+    /*
+     * The rail is a sibling of the scroller, never a child: `scrollRef` must stay on the element that scrolls, or
+     * the live-edge follow and the `#t=` links stop working.
+     */
+    // A container query: the rail appears when the pane is wide enough, whatever the window is.
     <div className="@container flex h-full min-h-0">
       <div className="relative flex min-w-0 flex-1 flex-col">
-      {/* The pane's toolbar band (den canon v9, 7.4), above the scroller so it
-          survives a long transcript. Chrome, so it spans the canvas rather than
-          sitting inside the reading measure. */}
       <div className="shrink-0">
         <ToolbarBand label="Transcript tools">
           <div className="fx-toolbar-grow">
@@ -3001,9 +2592,7 @@ export function TranscriptPane({
               aria-label="Search this transcript"
             />
           </div>
-          {/* Always mounted. A live region that appears in the same tick as its
-              first content is usually not announced at all, so the very first
-              result count (the one the user is waiting for) was silent. */}
+          {/* Always mounted: a live region that appears together with its first content is usually not announced. */}
           <span role="status" aria-live="polite" className="sr-only">
             {!searching
               ? ""
@@ -3024,8 +2613,7 @@ export function TranscriptPane({
               </IconButton>
             </>
           )}
-          {/* Copy the whole call. After the search controls so they never move
-              under the pointer when a query starts matching. */}
+          {/* After the search controls, so they never move under the pointer. */}
           <Button variant="ghost" size="sm" onClick={copyAll} aria-label={copiedAll ? "Copied" : filtering ? "Copy shown" : "Copy transcript"}>
             {copiedAll ? <Check className="text-success" aria-hidden="true" /> : <Copy aria-hidden="true" />}
             <span className="hidden sm:inline">{copiedAll ? "Copied" : filtering ? "Copy shown" : "Copy transcript"}</span>
@@ -3036,11 +2624,7 @@ export function TranscriptPane({
           <TranscriptProtectionBadge meetingId={meeting.id} status={meeting.status} />
         </ToolbarBand>
 
-        {/* Who to listen to: one pressed button per speaker, so picking two
-            people takes two clicks instead of open-pick-pick-close. Below an
-            880px-wide pane there is no inspector rail, so this row is the only
-            way to filter; above it the rail says the same thing with more
-            information (avatar, talk time, rename). */}
+        {/* Below 880px there is no rail, so this row is the only way to filter. */}
         {speakers.length > 1 && (
           <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2 sm:px-7 @min-[880px]:hidden">
             <ToggleGroup
@@ -3068,26 +2652,21 @@ export function TranscriptPane({
       <div
         ref={scrollRef}
         onScroll={onScroll}
-        // Focusable so a keyboard-only user can actually scroll the pane —
-        // without this it's an axe `scrollable-region-focusable` failure.
+        // Focusable so a keyboard user can scroll the pane.
         tabIndex={0}
         role="region"
         aria-label={`Transcript, ${meeting.transcript.length} segments`}
         className="min-h-0 flex-1 overflow-y-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring"
       >
-        {/* The transcript is the first thing in the scroller. It used to be the
-            fourth: a roster editor, a speaker-mapping list and a tutorial
-            paragraph sat above it, inside the scroll container, so configuration
-            occupied the reading measure and came back every time you scrolled to
-            the top. All three now live in the rail — which also fixes the
-            live-call case where a mid-call roster scrape grew content ABOVE the
-            reader and pushed the sentence they were on down the page.
-            68ch at 14px is ~65 characters: the old max-w-2xl measured ~88 once
-            the timecode gutter was subtracted, well past the editorial ceiling. */}
+        {/*
+         * Nothing may sit above the transcript inside the scroller: content that grows there during a live call pushes
+         * the reader's line down the page.
+         */}
         <div className="mx-auto max-w-[68ch] px-4 py-4 sm:px-7 sm:py-6 @min-[880px]:mx-0">
-          {/* Reachable when a filtered speaker is renamed out from under the
-              selection — the chips no longer offer the name, so without a way
-              back the pane would just look empty. */}
+          {/*
+           * The filtered speaker was renamed, so the chips no longer offer the name: without a way back the pane would
+           * look empty.
+           */}
           {filtering && turns.length === 0 && (
             <p className="flex flex-wrap items-center gap-2 text-muted">
               Nobody selected here said anything.
@@ -3101,9 +2680,7 @@ export function TranscriptPane({
               const displayName = displayNameFor(turn);
               return (
                 <Fragment key={turn.id}>
-                  {/* A hole in the transcript is meaning-bearing: the bot dropped
-                      or rejoined. Silently closing the gap would read as
-                      continuous conversation that never happened. */}
+                  {/* The bot dropped or rejoined. Never close the gap silently: it would read as continuous conversation. */}
                   {turn.gapBefore != null && (
                     <TranscriptNote key={`gap-${turn.id}`}>{formatTimecode(turn.gapBefore)} not captured</TranscriptNote>
                   )}
@@ -3128,8 +2705,7 @@ export function TranscriptPane({
                     <TurnText
                       text={turnViews.get(turn.id)?.text ?? ""}
                       query={matchedTurns.has(turn.id) ? searchQuery : ""}
-                      // Scoped to this turn so navigating matches redraws the
-                      // two turns involved, not the whole transcript.
+                      // Scoped to this turn so moving between matches redraws two turns, not all.
                       activeOffset={activeMatch?.turnId === turn.id ? activeMatch.offset : null}
                       marks={turnViews.get(turn.id)?.marks ?? EMPTY_MARKS}
                       onUndo={canManage ? undoCorrection : undefined}
@@ -3147,8 +2723,7 @@ export function TranscriptPane({
         </div>
       </div>
 
-      {/* Always-mounted live region so the pill's appearance and count are
-          announced rather than silently painted. */}
+      {/* Always mounted, so its appearance and count are announced. */}
       <div role="status" aria-live="polite" className="sr-only">
         {!atBottom && pendingNew > 0 ? `${pendingNew} new transcript lines below` : ""}
       </div>
@@ -3168,13 +2743,7 @@ export function TranscriptPane({
       )}
       </div>
 
-      {/* Inspector. Everything here answers "who am I reading" — the question a
-          transcript raises constantly and the header can only answer once. It
-          was previously three stacked cards on the canvas; a transcript view has
-          a permanent secondary-information problem, which is what a rail is for.
-          Hidden while the pane is under 880px wide, where the toolbar's chip
-          row covers filtering: below that it cannot hold both a 320px rail and
-          a full reading measure without losing its gutters entirely. */}
+      {/* Hidden while the pane is under 880px wide, where the toolbar's chip row does the filtering. */}
       <aside
         aria-label="Speakers and attendees"
         className="hidden w-80 shrink-0 flex-col overflow-y-auto border-l border-border @min-[880px]:flex"
@@ -3223,16 +2792,7 @@ type SpeakerRow = {
   share?: number;
 };
 
-/**
- * The transcript inspector. One row per speaker identity, carrying every job
- * that used to need its own surface: filtering (was a chip row), renaming (was
- * a click on the turn — still is, this is the second door), and undoing a
- * rename (was a whole bordered "SPEAKER MAPPING" card that only appeared after
- * the fact and listed each mapping again).
- *
- * A row is a filter toggle. The rename control is a separate button inside it,
- * so the two actions never fight over one click target.
- */
+/** The rename control is a separate button inside the row, so it never shares a click target with the filter. */
 function SpeakerRail({
   rows,
   selectedSpeakers,
@@ -3317,8 +2877,7 @@ function SpeakerRail({
                   )}
                   <span className="flex min-w-0 flex-1 flex-col gap-1">
                     <span className="truncate font-medium">{row.name}</span>
-                    {/* Share of all speech, so the bars of a call sum to the
-                        whole. Overlapping speech counts for both people. */}
+                    {/* Share of all speech; overlapping speech counts for both people. */}
                     {percent != null && (
                       <Meter
                         inline
@@ -3337,9 +2896,7 @@ function SpeakerRail({
                     {percent != null && <span className="sr-only">, {percent}% of talk</span>}
                   </span>
                 </button>
-                {/* Same handler as the turn label — openPicker reads the key and
-                    base label off the dataset, so this needs no new plumbing and
-                    cannot drift from the in-transcript path. */}
+                {/* openPicker reads the key and base label off the dataset. */}
                 <IconButton
                   onClick={onPick}
                   data-turn-key={row.key}
@@ -3351,10 +2908,10 @@ function SpeakerRail({
                   <PenLine />
                 </IconButton>
               </div>
-              {/* Undo, in the one place the rename happened — not a separate
-                  card restating every mapping. Labelled with the visible name;
-                  the raw key is often an opaque diarization id, which must never
-                  be read out to a screen reader. */}
+              {/*
+               * Labelled with the visible name: the raw key can be an opaque diarization id, which must never be read out to
+               * a screen reader.
+               */}
               {renamed && (
                 <Button
                   variant="ghost"
@@ -3383,12 +2940,6 @@ function SpeakerRail({
   );
 }
 
-/**
- * "Who was in this meeting" — the invited roster and its editor, now the lower
- * half of the transcript inspector. Silent for legacy meetings (no
- * invitedAttendees). Uses the same AttendeeAvatar primitive as the meeting
- * header, so the roster reads the same wherever it appears.
- */
 function TranscriptAttendeesStrip({
   meeting,
   onChange,
@@ -3405,8 +2956,7 @@ function TranscriptAttendeesStrip({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
-  // Debounced autocomplete against the org's people index. Two-char threshold
-  // + 200ms so keystrokes don't fan out one-request-per-keystroke.
+  // Two characters and 200ms, so typing does not send a request per key.
   useEffect(() => {
     if (!editing) return;
     const q = query.trim();
@@ -3435,7 +2985,7 @@ function TranscriptAttendeesStrip({
           );
         })
         .catch(() => {
-          /* silent — user still has the freetext fallback */
+          /* Silent: free text still works. */
         });
     }, 200);
     return () => clearTimeout(t);
@@ -3450,8 +3000,7 @@ function TranscriptAttendeesStrip({
       {
         email: cleanedEmail,
         displayName: displayName?.trim() || undefined,
-        // Server normalizer recomputes isOrgMember + hydrates userId/image;
-        // these local values are optimistic-render defaults only.
+        // Only for the optimistic render: the server recomputes isOrgMember, userId and image.
         responseStatus: "accepted",
         isOrgMember: false,
       },
@@ -3470,7 +3019,7 @@ function TranscriptAttendeesStrip({
   const parseAdd = () => {
     const raw = query.trim();
     if (!raw) return;
-    // Accept "Alice Kim <alice@codefox.ai>" and bare "alice@codefox.ai".
+    // Accepts "Name <address>" and a bare address.
     const bracket = raw.match(/^\s*(.+?)\s*<([^>]+@[^>]+)>\s*$/);
     if (bracket) {
       addAttendee(bracket[2], bracket[1]);
@@ -3480,9 +3029,6 @@ function TranscriptAttendeesStrip({
   };
 
   return (
-    // No card. This was a bordered, tinted box nested inside the canvas — a
-    // third surface depth (background → surface-2/40 → elevated chips) before
-    // any transcript. In the rail the left border is already the boundary.
     <div className="mt-5 border-t border-border px-4 pt-4">
       <div className="flex flex-col gap-2">
         <div className="flex shrink-0 items-center gap-1.5">
@@ -3535,7 +3081,7 @@ function TranscriptAttendeesStrip({
                   }
                 }}
                 onBlur={() => {
-                  // Close after a tick so a click on a suggestion registers first.
+                  // After a tick, so a click on a suggestion registers first.
                   setTimeout(() => setEditing(false), 150);
                 }}
                 autoFocus
@@ -3601,42 +3147,21 @@ function TranscriptAttendeesStrip({
           labeling below.
         </p>
       )}
-      <UnmatchedDetectedRow meeting={meeting} />
     </div>
   );
 }
 
-/** Is there anything for the attendance panel to show — a detected participant
- * or an invited attendee to reconcile against? */
-function hasAttendanceData(meeting: Meeting): boolean {
-  return (
-    (meeting.detectedParticipants?.length ?? 0) > 0 ||
-    (meeting.invitedAttendees?.length ?? 0) > 0
-  );
-}
-
-/** Below this, "late"/"left early" is noise (bot vs. human join jitter). */
+/** Below this, "late" or "left early" is only the bot and the people joining at different moments. */
 const ATTENDANCE_GRACE_MS = 120_000;
 
-/**
- * Attendance timeline — who actually showed, and when. Built from the roster
- * snapshots the bot streamed (`detectedParticipants[].intervals`), reconciled
- * against `invitedAttendees`:
- *  - late arrivals (joined > grace after the meeting started)
- *  - people who left before the end, and whether they came back (rejoined)
- *  - invitees who never joined (absent)
- * Renders nothing when there's no roster/invite data (legacy meetings, or a run
- * where the bot never scraped). No new colors — reuses status tokens.
- */
+/** The bot's roster snapshots against the invite list. Draws nothing when either is missing. */
 function AttendancePanel({ meeting }: { meeting: Meeting }) {
-  // Stored match verdicts can predate an invitee's user record — re-resolve
-  // at render so the panel always reflects the current invitee list.
+  // Stored matches can predate an invitee's user record, so they are resolved again here.
   const detected = resolveDetected(meeting.detectedParticipants, meeting.invitedAttendees);
   const invited = meeting.invitedAttendees ?? [];
   if (detected.length === 0 && invited.length === 0) return null;
 
   const startISO = meeting.startedAt;
-  // Meeting end: known only once finished. While live, leave "present" open.
   const endISO =
     meeting.status === "done" && meeting.durationSec > 0
       ? new Date(Date.parse(startISO) + meeting.durationSec * 1000).toISOString()
@@ -3646,9 +3171,8 @@ function AttendancePanel({ meeting }: { meeting: Meeting }) {
     dp,
     summary: attendanceSummary(dp, startISO, endISO),
   }));
-  // Earliest arrival first, so the timeline reads top-to-bottom.
   present.sort((a, b) => Date.parse(a.summary.joinedAt) - Date.parse(b.summary.joinedAt));
-  const absent = absentInvitees(invited, detected);
+  const absent = missedInvitees(meeting.status, invited, detected);
 
   if (present.length === 0 && absent.length === 0) return null;
 
@@ -3667,7 +3191,7 @@ function AttendancePanel({ meeting }: { meeting: Meeting }) {
                 key={`d-${dp.name}`}
                 lead={
                   dp.matchedEmail ? (
-                    <AttendeeAvatar email={dp.matchedEmail} displayName={name} image={dp.matchedImage} size={24} />
+                    <AttendeeAvatar email={dp.matchedEmail} displayName={name} size={24} />
                   ) : (
                     <Avatar name={name} size="sm" />
                   )
@@ -3731,69 +3255,6 @@ function AttendancePanel({ meeting }: { meeting: Meeting }) {
   );
 }
 
-/**
- * "Also seen in the meeting" row — surfaces names the bot spotted in the
- * meeting UI but couldn't match against `invitedAttendees` (walk-ins, guests,
- * anyone off the invite). Silent when nothing is unmatched. Kept inside the
- * TranscriptAttendeesStrip's box so the user sees the delta right next to the
- * invited list.
- */
-function UnmatchedDetectedRow({ meeting }: { meeting: Meeting }) {
-  // Same staleness rule as AttendancePanel: judge against CURRENT invitees.
-  const detected = resolveDetected(meeting.detectedParticipants, meeting.invitedAttendees);
-  const invitedEmails = new Set(
-    (meeting.invitedAttendees ?? []).map((a) => a.email.toLowerCase()),
-  );
-  // Unmatched = confidence "none" (no invitee link at all) OR matched-medium
-  // to an email we don't actually have in the invited list any more (rare, but
-  // possible if the invited list was pruned after the scrape).
-  const unmatched = detected.filter((dp) => {
-    if (dp.matchConfidence === "high") return false;
-    if (dp.matchConfidence === "medium" && dp.matchedEmail) {
-      return !invitedEmails.has(dp.matchedEmail.toLowerCase());
-    }
-    return true;
-  });
-  if (unmatched.length === 0) return null;
-  return (
-    <p className="mt-1.5 text-xs text-muted-foreground">
-      Also seen in the meeting:{" "}
-      {unmatched.map((dp, i) => (
-        <span key={dp.name}>
-          {i > 0 && ", "}
-          <span className="text-foreground">{dp.name}</span>{" "}
-          <span className="opacity-70">(unmatched)</span>
-        </span>
-      ))}
-    </p>
-  );
-}
-
-/**
- * Compact "N seen live" pill for the header meta row. Renders only when the
- * bot detected MORE names in the meeting UI than were on the invite (drop-ins,
- * walk-ins, guest joins). No pill when the roster matches the invite exactly
- * — that's the boring case and doesn't need a badge.
- *
- * Uses existing tokens; no new colors. Contrast ≥4.5:1 (muted-foreground on
- * surface-2 already validated by TranscriptAttendeesStrip above).
- */
-function LiveSeenPill({ meeting }: { meeting: Meeting }) {
-  const invited = meeting.invitedAttendees?.length ?? 0;
-  const detected = meeting.detectedParticipants?.length ?? 0;
-  if (detected === 0 || detected <= invited) return null;
-  return (
-    <BrandChip tone="quiet" icon={<Users />} className="mt-2">
-      {detected} seen live
-    </BrandChip>
-  );
-}
-
-/**
- * The Loom-style meeting recordings — streamed from the bot-service via the app.
- * A call can produce several (one per "@arctic start recording" / UI record
- * toggle), so this lists them in capture order, each its own player + download.
- */
 function RecordingPane({ meeting }: { meeting: Meeting }) {
   const recordings = meeting.recordings ?? [];
   const multiple = recordings.length > 1;
@@ -3839,12 +3300,6 @@ function RecordingPane({ meeting }: { meeting: Meeting }) {
   );
 }
 
-/**
- * Rich attendee row for meetings dispatched with a calendar event (i.e. carrying
- * `invitedAttendees`). Uses the shared `AttendeeAvatar` primitive from
- * `components/ui/AttendeeAvatar.tsx` — same visual language + image cascade as
- * EventDetailsPopover so the two surfaces stay in lock-step.
- */
 const ATTENDEE_VISIBLE_CAP = 10;
 
 function AttendeesRow({
@@ -3852,17 +3307,13 @@ function AttendeesRow({
   onOpenPerson,
 }: {
   attendees: InvitedAttendee[];
-  onOpenPerson?: (email: string, ev: React.MouseEvent<HTMLElement>) => void;
+  onOpenPerson?: (email: string) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const visible = expanded ? attendees : attendees.slice(0, ATTENDEE_VISIBLE_CAP);
   const hidden = attendees.length - visible.length;
 
-  // An overlapping stack on one line, not a labelled block over a wrapping row.
-  // The old shape spent two lines and ~56px saying what six overlapping circles
-  // and a count say in one — and on a 40-person invite the wrap ran to six rows
-  // of pure chrome above the transcript. `-space-x-1.5` is why the avatars need
-  // their own ring to stay separable; AttendeeAvatar already draws one.
+  // `-space-x-1.5` overlaps the avatars, so each needs its own ring to stay separable.
   return (
     <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
       <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -3877,14 +3328,11 @@ function AttendeesRow({
             responseStatus={a.responseStatus}
             isOrgMember={a.isOrgMember}
             userId={a.userId}
-            // Derived here rather than left to the component's default so the
-            // row and any future legend read from one helper. It also decides
-            // interactivity: this list passes one handler for everybody, and
-            // only a colleague with an account has a page to open.
+            // The tier also decides interactivity: only a colleague with an account has a page to open.
             tier={attendeeTier({ isOrgMember: a.isOrgMember, userId: a.userId })}
             onClick={
               onOpenPerson
-                ? (email, ev) => onOpenPerson(email, ev)
+                ? (email) => onOpenPerson(email)
                 : undefined
             }
           />
@@ -3893,8 +3341,7 @@ function AttendeesRow({
           <button
             type="button"
             onClick={() => setExpanded(true)}
-            // ml-3 steps out of the stack's negative gap so the pill doesn't sit
-            // under the last avatar.
+            // ml-3 steps out of the stack's negative gap.
             className="fx-press ml-3 inline-flex h-6 items-center rounded-full border border-border bg-surface-2 px-2 text-xs font-medium text-muted-foreground hover:border-border-strong hover:text-foreground"
           >
             +{hidden} more
@@ -3905,9 +3352,7 @@ function AttendeesRow({
   );
 }
 
-/** A pane with nothing in it yet. Its fox follows the suite's grammar
- *  (`emptyStateFox`): asleep, or listening while a live call is still being
- *  transcribed (`moment="waiting"`). */
+/** `moment="waiting"`: a live call is still being transcribed. */
 function Empty({ moment, text, action }: { moment?: FoxMoment; text: string; action?: React.ReactNode }) {
   return (
     <div className="flex h-full items-center justify-center px-4 sm:px-8">

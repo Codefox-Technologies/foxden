@@ -1,12 +1,8 @@
 #!/usr/bin/env node
 /**
  * Usage: DATABASE_URL=postgres://... [PAMPAS_DB_APP_PASSWORD=...] node scripts/db-migrate.mjs
- *
- * DATABASE_URL is the owner. With PAMPAS_DB_APP_PASSWORD set, the runtime login `pampas_app` is then made or
- * brought back to its grants (`runtime-role.mjs`): what the app and the worker connect as on a real deployment.
- *
- * The one-shot itself is the suite's (`packages/shared/src/db/migrate-cli.mjs`): the guard, the client and the
- * role tail live there, and every product's script is this data shim. Plain node, this product's own postgres.
+ * DATABASE_URL is the owner. With PAMPAS_DB_APP_PASSWORD set, the runtime login `pampas_app` is then made or brought
+ * back to its grants (`runtime-role.mjs`).
  */
 import path from "node:path";
 import { fileURLToPath } from "node:url";

@@ -1,13 +1,9 @@
 /**
- * Accept terms (design §11.4): click-through text the owner writes, as a Library doc pinned to one
- * version, the way a room's item is. Accepting records that version, a digest of its text, the words the
- * person agreed to, the name they typed, their address (and whether a code proved it) and the time. It is
- * an acceptance record, not a signature, and the owner's screens say so (`ACCEPTANCE_NOTICE`).
- *
- * It admits only the person who accepted (founder). Publishing a newer version of the terms is a
- * deliberate act; with "ask again" on, an acceptance of an older version no longer counts.
+ * An acceptance record, not a signature, and the owner's screens must say so (`ACCEPTANCE_NOTICE`). It
+ * admits only the person who accepted. With "ask again" on, an acceptance of an older version no longer
+ * counts.
  */
-import { createHash } from "node:crypto";
+import { sha256Hex } from "@codefox/shared/auth/tokens.ts";
 import { z } from "zod/v3";
 import type { DbOrTx } from "@/lib/db/client";
 import { cutDelivery } from "@/lib/rooms/deliver";
@@ -17,15 +13,12 @@ import { newest, type GateStepKind, type StepRow } from "./step";
 import { DEFAULT_STATEMENT } from "../words";
 import { wordingFrom, wordingShape } from "./wording";
 
-export { ACCEPTANCE_NOTICE, DEFAULT_STATEMENT } from "../words";
-
 const schema = z.object({
   ...wordingShape,
   pageId: z.string().min(1),
   versionId: z.string().min(1),
   /** The pinned version's number, as the owner's screen names it. */
   version: z.number().int().positive(),
-  /** What the person ticks: the words they agree to. */
   statement: z.string().min(1).max(400),
   /** A newly published version asks everyone to accept again. */
   askAgain: z.boolean(),
@@ -36,13 +29,12 @@ export type AcceptTermsConfig = z.infer<typeof schema>;
 /** The terms as this view may show them, or why not. */
 export type PreparedTerms = { ok: true; markdown: string; number: number; title: string; sha256: string } | { ok: false };
 
-export const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 
 /** The terms' version as the boundary serves it: from the room's sources, not internal, a version that may leave. */
 export async function termsFor(db: DbOrTx, room: RoomRow, config: Pick<AcceptTermsConfig, "pageId" | "versionId">): Promise<PreparedTerms> {
   const d = await cutDelivery(db, room, await sourceSpaceIds(db, room), config.pageId, config.versionId);
   if (!d.ok || d.page.kind !== "doc" || d.version.markdown === null) return { ok: false };
-  return { ok: true, markdown: d.version.markdown, number: d.version.number, title: d.page.title, sha256: sha256(d.version.markdown) };
+  return { ok: true, markdown: d.version.markdown, number: d.version.number, title: d.page.title, sha256: sha256Hex(d.version.markdown) };
 }
 
 export const acceptTerms: GateStepKind<AcceptTermsConfig, PreparedTerms> = {

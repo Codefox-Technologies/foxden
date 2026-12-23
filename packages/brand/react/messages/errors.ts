@@ -32,6 +32,8 @@ export interface ErrorsMessages {
   somethingWrong: string;
   /** The page was left open across a deploy and called a server action the new build no longer has. */
   outdated: string;
+  /** The button beside `outdated`. */
+  reload: string;
 }
 
 /** The English words, exactly as the library wrote them before they moved here. */
@@ -40,8 +42,8 @@ export const ERRORS_MESSAGES: ErrorsMessages = {
   requestNotRight: 'Something in that request was not right.',
   sessionEnded: 'Your session has ended. Sign in again to continue.',
   noAccess: 'You do not have access to that.',
-  // Existing output, kept byte-identical (it predates the house rule on dashes).
-  gone: 'That is no longer here — it may have been moved or deleted.',
+  // A colon, not the long dash it had before the house rule on dashes.
+  gone: 'That is no longer here: it may have been moved or deleted.',
   tooSlow: 'That took too long. Try again.',
   conflict: 'Someone changed this while you had it open. Reload and try again.',
   fileTooLarge: 'That file is too large.',
@@ -51,4 +53,5 @@ export const ERRORS_MESSAGES: ErrorsMessages = {
   didNotWork: 'That did not work.',
   somethingWrong: 'Something went wrong.',
   outdated: 'This page is out of date after an update. Reload it and try again.',
+  reload: 'Reload',
 };

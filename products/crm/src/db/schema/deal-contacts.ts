@@ -5,19 +5,9 @@ import { contacts, deals } from "./crm";
 import { leads } from "./leads";
 
 /**
- * The OTHER people on an opportunity.
- *
- * Bastian: two people sat in the same meeting, one was converted, and
- * recording the second meant minting a second deal against the same company —
- * double-counting the pipeline and giving Pulse a duplicate to pick up.
- *
- * `deals.contactId` stays the primary contact: NOT NULL, and read by attribution,
- * the Pulse handoff, call matching and every export. This table holds everyone
- * else, so the fix is additive rather than a rewrite of those reads.
- *
- * It lives in its own module because it is the one table that references `deals`,
- * `contacts` AND `leads` — `leads.ts` already imports from `crm.ts`, so putting it
- * in either would be a cycle.
+ * The OTHER people on an opportunity. `deals.contactId` stays the primary contact: NOT NULL, and read by
+ * attribution, the Pulse handoff, call matching and every export. In its own module because it references
+ * `deals`, `contacts` AND `leads`, which would be an import cycle elsewhere.
  */
 export const dealContacts = pgTable(
   "deal_contacts",
@@ -34,10 +24,9 @@ export const dealContacts = pgTable(
     /** That lead's status before attaching, so detaching restores it exactly. */
     leadPrevStatus: text("lead_prev_status"),
     /**
-     * Exactly which activities the attach moved onto this deal, so detaching puts
-     * back those rows and only those. A bounded re-sweep would be wrong in both
-     * directions — it would claw back work logged on this deal after the attach,
-     * and strip the "Lead added" row the attach itself wrote.
+     * Exactly which activities the attach moved onto this deal, so detaching puts back those rows and only
+     * those. A re-sweep would claw back work logged after the attach and strip the "Lead added" row the attach
+     * wrote.
      */
     sweptActivityIds: jsonb("swept_activity_ids").$type<string[]>().notNull().default([]),
     addedBy: text("added_by").references(() => users.id, { onDelete: "set null" }),

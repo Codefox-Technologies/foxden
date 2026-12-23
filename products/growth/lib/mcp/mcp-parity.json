@@ -1,0 +1,911 @@
+{
+  "action:app/(app)/calendar/actions.ts#draftGapAction": "create_studio_post_draft",
+  "action:app/(app)/calendar/actions.ts#moveCalendarItemAction": "move_calendar_item",
+  "action:app/(app)/calendar/actions.ts#saveSeriesAboutAction": "update_post_series",
+  "action:app/(app)/calendar/actions.ts#useGapDraftAction": "use_studio_draft",
+  "action:app/(app)/campaigns/actions.ts#cancelCampaignAction": "cancel_campaign",
+  "action:app/(app)/campaigns/actions.ts#createCampaignAction": "create_campaign",
+  "action:app/(app)/campaigns/actions.ts#duplicateCampaignAction": "duplicate_campaign",
+  "action:app/(app)/campaigns/actions.ts#pauseCampaignAction": "pause_campaign",
+  "action:app/(app)/campaigns/actions.ts#pickWinnerAction": "pick_campaign_winner",
+  "action:app/(app)/campaigns/actions.ts#releaseCampaignAction": [
+    "send_campaign",
+    "schedule_campaign"
+  ],
+  "action:app/(app)/campaigns/actions.ts#releaseWaitingInPlaceAction": {
+    "exempt": "human",
+    "why": "An oversight guard, the hold's whole promise: while it is on, a person's click lets go a campaign that was asked for through a tool, whoever's connection the call came over (an agent's, or a manager's own assistant's). Release hands mail that cannot be called back to everyone on the audience, so it is a screen act of a person who can manage Growth and has no tool on purpose; a tool asks through send_campaign or schedule_campaign and reads what waits through list_waiting (list_waiting_campaigns for campaigns alone). The same one hold, for everything a tool asks to send or publish, refuses resume_campaign through a tool while it is on: a person resumes a send on its page, and pausing or cancelling is never held."
+  },
+  "action:app/(app)/campaigns/actions.ts#resumeCampaignAction": "resume_campaign",
+  "action:app/(app)/campaigns/actions.ts#saveAudienceAction": [
+    "files.emails.write",
+    "preview_campaign_audience"
+  ],
+  "action:app/(app)/campaigns/actions.ts#saveCampaignAsTemplateAction": "save_campaign_as_template",
+  "action:app/(app)/campaigns/actions.ts#saveCampaignDesignAction": "files.emails.write",
+  "action:app/(app)/campaigns/actions.ts#saveCampaignVersionAction": "files.emails.write",
+  "action:app/(app)/campaigns/actions.ts#segmentOfOutcomeAction": [
+    "list_campaign_recipients",
+    "create_segment"
+  ],
+  "action:app/(app)/campaigns/actions.ts#sendBackInPlaceAction": {
+    "exempt": "human",
+    "why": "An oversight guard: a person's answer to an ask made through a tool, sending the campaign back to draft with the reason the asker reads through get_campaign's sent_back. Deciding on an ask is the person's part of the hold, so it has no tool on purpose; the asker sees the outcome through get_campaign and list_notifications."
+  },
+  "action:app/(app)/campaigns/actions.ts#sendCampaignTestAction": "send_test_campaign",
+  "action:app/(app)/campaigns/actions.ts#setCampaignPastCapAction": "files.emails.write",
+  "action:app/(app)/campaigns/actions.ts#setCampaignSenderAction": "files.emails.write",
+  "action:app/(app)/campaigns/actions.ts#setCampaignTestAction": "set_campaign_test",
+  "action:app/(app)/campaigns/translation-actions.ts#readyCampaignTranslationAction": {
+    "exempt": "human",
+    "why": "Ready is a person's word that they read the translation: setCampaignTranslationReady refuses a tool's call (set_campaign_translation_ready answers that refusal), so a tool writes a translation and a person marks it ready."
+  },
+  "action:app/(app)/campaigns/translation-actions.ts#removeCampaignTranslationAction": "remove_campaign_translation",
+  "action:app/(app)/campaigns/translation-actions.ts#saveCampaignTranslationAction": "set_campaign_translation",
+  "action:app/(app)/campaigns/translation-actions.ts#sendCampaignTranslationTestAction": "send_test_campaign",
+  "action:app/(app)/campaigns/translation-actions.ts#startCampaignTranslationAction": [
+    "draft_translation",
+    "set_campaign_translation"
+  ],
+  "action:app/(app)/contacts/actions.ts#addContactAction": "create_contact",
+  "action:app/(app)/contacts/actions.ts#addToFennecAction": "add_contact_to_fennec",
+  "action:app/(app)/contacts/actions.ts#archiveContactsAction": "archive_contacts",
+  "action:app/(app)/contacts/actions.ts#changeMatchingAction": "change_contacts_matching",
+  "action:app/(app)/contacts/actions.ts#doNotMailContactAction": "suppress_email",
+  "action:app/(app)/contacts/actions.ts#editContactAction": "update_contact",
+  "action:app/(app)/contacts/actions.ts#eraseContactAction": "erase_contact",
+  "action:app/(app)/contacts/actions.ts#subscribePickedAction": [
+    "subscribe_contacts",
+    "unsubscribe_contacts"
+  ],
+  "action:app/(app)/contacts/actions.ts#subscriptionAction": [
+    "subscribe_contacts",
+    "unsubscribe_contacts"
+  ],
+  "action:app/(app)/contacts/actions.ts#tagContactsAction": [
+    "tag_contacts",
+    "untag_contacts"
+  ],
+  "action:app/(app)/contacts/actions.ts#tagPickedAction": [
+    "tag_contacts",
+    "untag_contacts"
+  ],
+  "action:app/(app)/contacts/imports/[id]/actions.ts#discardImportAction": "discard_import",
+  "action:app/(app)/contacts/imports/[id]/actions.ts#startImportAction": "import_contacts",
+  "action:app/(app)/do-not-mail/actions.ts#addSuppressionAction": "suppress_email",
+  "action:app/(app)/do-not-mail/actions.ts#removeSuppressionAction": "unsuppress_email",
+  "action:app/(app)/forms/actions.ts#archiveFormAction": "archive_form",
+  "action:app/(app)/forms/actions.ts#createFormAction": "files.forms.write",
+  "action:app/(app)/forms/actions.ts#releaseFormChangeAction": {
+    "exempt": "human",
+    "why": "An oversight guard, the hold's promise for forms: a person, never an agent or a tool, releases a tool's change to what a live form's visitors read, exactly the change asked for. Asking is a write of the form's file (files.forms.write); the ask is read with list_waiting."
+  },
+  "action:app/(app)/forms/actions.ts#saveFormAction": "files.forms.write",
+  "action:app/(app)/forms/actions.ts#sendBackFormChangeAction": {
+    "exempt": "human",
+    "why": "A person's answer to a tool's change to a form: only a person sends it back, with the reason the asker reads; a tool sees the ask in list_waiting."
+  },
+  "action:app/(app)/forms/actions.ts#sendBackNewFormAction": {
+    "exempt": "human",
+    "why": "A person's answer to a tool's new form: only a person sends it back, with the reason the asker reads; it stays switched off. A tool sees the ask in list_waiting."
+  },
+  "action:app/(app)/forms/actions.ts#turnOnFormAction": {
+    "exempt": "human",
+    "why": "An oversight guard, the hold's promise for forms: a form a tool made while the hold was on takes sign-ups only once a person turns it on, as they read it. Making it is a write of its file (files.forms.write); the ask is read with list_waiting."
+  },
+  "action:app/(app)/forms/pampas-actions.ts#connectPampasFormAction": "connect_pampas_form",
+  "action:app/(app)/journeys/actions.ts#archiveJourneyAction": "archive_journey",
+  "action:app/(app)/journeys/actions.ts#createJourneyAction": "create_journey",
+  "action:app/(app)/journeys/actions.ts#discardJourneyDraftAction": "discard_journey_draft",
+  "action:app/(app)/journeys/actions.ts#draftJourneyEmailAction": "draft_email",
+  "action:app/(app)/journeys/actions.ts#draftJourneyStudioAction": "create_studio_draft",
+  "action:app/(app)/journeys/actions.ts#duplicateJourneyAction": "duplicate_journey",
+  "action:app/(app)/journeys/actions.ts#leaveOutHeldAction": "leave_out_held_contacts",
+  "action:app/(app)/journeys/actions.ts#letInHeldAction": {
+    "exempt": "human",
+    "why": "An oversight guard: a person decides whether more people than the journey's daily limit get its mail; leave_out_held_contacts is the tool's side."
+  },
+  "action:app/(app)/journeys/actions.ts#pauseJourneyAction": "pause_journey",
+  "action:app/(app)/journeys/actions.ts#publishJourneyAction": "publish_journey",
+  "action:app/(app)/journeys/actions.ts#releaseJourneyInPlaceAction": {
+    "exempt": "human",
+    "why": "An oversight guard, the hold's whole promise: a person, never a tool call, lets a journey an agent or an assistant asked for start or change. It sends mail that cannot be called back, to people who enter from then on; a tool asks through start_journey or publish_journey and reads what waits through list_waiting."
+  },
+  "action:app/(app)/journeys/actions.ts#removeFromJourneyAction": "remove_contacts_from_journey",
+  "action:app/(app)/journeys/actions.ts#resumeJourneyAction": "resume_journey",
+  "action:app/(app)/journeys/actions.ts#saveJourneyAction": "update_journey",
+  "action:app/(app)/journeys/actions.ts#saveJourneyEmailAction": "update_journey_email",
+  "action:app/(app)/journeys/actions.ts#segmentOfJourneyStepAction": [
+    "get_journey_results",
+    "create_segment"
+  ],
+  "action:app/(app)/journeys/actions.ts#sendBackJourneyAction": {
+    "exempt": "human",
+    "why": "A person's answer to a tool's ask, sending the change back to draft with the reason the asker reads through get_journey's sent_back."
+  },
+  "action:app/(app)/journeys/actions.ts#sendJourneyTestAction": "send_journey_email_test",
+  "action:app/(app)/journeys/actions.ts#startJourneyAction": "start_journey",
+  "action:app/(app)/journeys/actions.ts#useJourneyDraftAction": "use_studio_draft",
+  "action:app/(app)/journeys/translation-actions.ts#readyJourneyTranslationAction": {
+    "exempt": "human",
+    "why": "Ready is a person's word that they read the translation: setStepTranslationReady refuses a tool's call, so a tool writes a journey email's translation with set_journey_translation and a person marks it ready in its editor."
+  },
+  "action:app/(app)/journeys/translation-actions.ts#removeJourneyTranslationAction": "remove_journey_translation",
+  "action:app/(app)/journeys/translation-actions.ts#saveJourneyTranslationAction": "set_journey_translation",
+  "action:app/(app)/journeys/translation-actions.ts#sendJourneyTranslationTestAction": "send_journey_email_test",
+  "action:app/(app)/journeys/translation-actions.ts#startJourneyTranslationAction": "set_journey_translation",
+  "action:app/(app)/links/actions.ts#answerLinkAskAction": {
+    "exempt": "human",
+    "why": "A person's answer to a short link a tool asked to turn on: only a person decides, on the link's page; a tool sees the ask in get_short_link and list_waiting."
+  },
+  "action:app/(app)/links/actions.ts#createShortLinkAction": "create_short_link",
+  "action:app/(app)/links/actions.ts#turnOffShortLinkAction": "turn_off_short_link",
+  "action:app/(app)/links/actions.ts#turnOnShortLinkAction": "turn_on_short_link",
+  "action:app/(app)/links/actions.ts#updateShortLinkAction": "update_short_link",
+  "action:app/(app)/pages/actions.ts#archivePageAction": "archive_page",
+  "action:app/(app)/pages/actions.ts#createPageAction": "files.pages.write",
+  "action:app/(app)/pages/actions.ts#draftBlockAction": "create_studio_page_draft",
+  "action:app/(app)/pages/actions.ts#draftPageAction": "create_studio_page_draft",
+  "action:app/(app)/pages/actions.ts#duplicatePageAction": "files.pages.write",
+  "action:app/(app)/pages/actions.ts#makeFormForPageAction": "files.forms.write",
+  "action:app/(app)/pages/actions.ts#publishAskedAction": {
+    "exempt": "human",
+    "why": "An oversight guard, the hold's promise for pages: a person, never an agent or a tool, lets a page a tool asked to publish go live on the company's address, exactly the version asked for. Asking is publish_page; the outcome is read with get_page and list_page_versions."
+  },
+  "action:app/(app)/pages/actions.ts#publishPageAction": "publish_page",
+  "action:app/(app)/pages/actions.ts#restorePageAction": "restore_page",
+  "action:app/(app)/pages/actions.ts#restoreVersionAction": "restore_page_version",
+  "action:app/(app)/pages/actions.ts#savePageAction": "files.pages.write",
+  "action:app/(app)/pages/actions.ts#sendBackPageAction": {
+    "exempt": "human",
+    "why": "A person's answer to a tool's ask, sending the page's asked version back with the reason the asker reads through list_page_versions. Deciding on an ask is the person's part of the hold, so it has no tool on purpose."
+  },
+  "action:app/(app)/pages/actions.ts#suggestPageWordsAction": "suggest_page_words",
+  "action:app/(app)/pages/actions.ts#unpublishPageAction": "unpublish_page",
+  "action:app/(app)/plans/actions.ts#addToPlanAction": "add_to_plan",
+  "action:app/(app)/plans/actions.ts#archivePlanAction": "archive_plan",
+  "action:app/(app)/plans/actions.ts#createPlanAction": "create_plan",
+  "action:app/(app)/plans/actions.ts#removeFromPlanAction": "remove_from_plan",
+  "action:app/(app)/plans/actions.ts#updatePlanAction": "update_plan",
+  "action:app/(app)/plans/in-plan-actions.ts#createBlogPostInPlanAction": [
+    "files.blog.write",
+    "add_to_plan"
+  ],
+  "action:app/(app)/plans/in-plan-actions.ts#createCampaignInPlanAction": [
+    "create_campaign",
+    "add_to_plan"
+  ],
+  "action:app/(app)/plans/in-plan-actions.ts#createFormInPlanAction": [
+    "files.forms.write",
+    "add_to_plan"
+  ],
+  "action:app/(app)/plans/in-plan-actions.ts#createJourneyInPlanAction": [
+    "create_journey",
+    "add_to_plan"
+  ],
+  "action:app/(app)/plans/in-plan-actions.ts#createPageInPlanAction": [
+    "files.pages.write",
+    "add_to_plan"
+  ],
+  "action:app/(app)/plans/in-plan-actions.ts#createSequenceInPlanAction": [
+    "create_sequence",
+    "add_to_plan"
+  ],
+  "action:app/(app)/plans/in-plan-actions.ts#createShortLinkInPlanAction": [
+    "create_short_link",
+    "add_to_plan"
+  ],
+  "action:app/(app)/plans/in-plan-actions.ts#savePostInPlanAction": [
+    "create_post",
+    "add_to_plan"
+  ],
+  "action:app/(app)/posts/[id]/actions.ts#changeTimeAction": [
+    "schedule_post",
+    "move_calendar_item"
+  ],
+  "action:app/(app)/posts/[id]/actions.ts#publishAgainAction": "publish_post_again",
+  "action:app/(app)/posts/[id]/actions.ts#readPostResultsAction": "read_post_results",
+  "action:app/(app)/posts/[id]/actions.ts#releasePostAction": [
+    "publish_post",
+    "schedule_post"
+  ],
+  "action:app/(app)/posts/[id]/actions.ts#releaseWaitingPostAction": {
+    "exempt": "human",
+    "why": "The hold's whole promise: a post an assistant asked to publish goes only when a person who decides it (a manager, or for a person's own post its owner) releases it on its page. releaseWaitingPost refuses an agent and anyone but the decider; list_waiting and get_post say what waits and who decides."
+  },
+  "action:app/(app)/posts/[id]/actions.ts#resolveTargetAction": {
+    "exempt": "human",
+    "why": "Only a person who looked at the account says whether a not-known line is there: no tool and no assistant says it (it would mark a post published that nobody saw). For a person's own post, only that person. get_post says which lines are not known."
+  },
+  "action:app/(app)/posts/[id]/actions.ts#sendBackPostAction": {
+    "exempt": "human",
+    "why": "The other half of the hold's decision: a person who decides a waiting post sends it back with a reason, on its page. sendBackPost refuses an agent and anyone but the decider; the asker reads the reason in get_post."
+  },
+  "action:app/(app)/posts/[id]/actions.ts#unschedulePostAction": "unschedule_post",
+  "action:app/(app)/posts/actions.ts#deletePostAction": "delete_post",
+  "action:app/(app)/posts/actions.ts#draftPostAction": "create_studio_post_draft",
+  "action:app/(app)/posts/actions.ts#duplicatePostAction": "duplicate_post",
+  "action:app/(app)/posts/actions.ts#fitPostAction": "fit_post_to_network",
+  "action:app/(app)/posts/actions.ts#savePostAction": [
+    "create_post",
+    "update_post"
+  ],
+  "action:app/(app)/reviews/actions.ts#addSiteAction": "add_review_site",
+  "action:app/(app)/reviews/actions.ts#addTestimonialAction": "add_testimonial",
+  "action:app/(app)/reviews/actions.ts#askForReviewsAction": "create_feedback_campaign",
+  "action:app/(app)/reviews/actions.ts#featureTestimonialAction": "update_testimonial",
+  "action:app/(app)/reviews/actions.ts#markQuotableAction": {
+    "exempt": "human",
+    "why": "A person's own word that a customer told them they are happy to be quoted (We may quote them): the default way a customer's words become quotable, kept with who ticked it and when. It is a statement only a person in the team can make, so it is a screen act with no tool; an agent reads the testimonial's state through get_testimonial and asks the customer through the agreement link a person sends."
+  },
+  "action:app/(app)/reviews/actions.ts#removeSiteAction": "remove_review_site",
+  "action:app/(app)/reviews/actions.ts#saveSiteAction": "update_review_site",
+  "action:app/(app)/reviews/actions.ts#saveTestimonialWordsAction": "update_testimonial",
+  "action:app/(app)/reviews/actions.ts#withdrawTestimonialAction": "withdraw_testimonial",
+  "action:app/(app)/segments/actions.ts#archiveSegmentAction": "archive_segment",
+  "action:app/(app)/segments/actions.ts#createSegmentAction": "create_segment",
+  "action:app/(app)/segments/actions.ts#freezeSegmentAction": "freeze_segment",
+  "action:app/(app)/segments/actions.ts#previewSegmentAction": "preview_segment",
+  "action:app/(app)/segments/actions.ts#previewSegmentEditAction": "preview_segment",
+  "action:app/(app)/segments/actions.ts#restoreSegmentAction": "restore_segment",
+  "action:app/(app)/segments/actions.ts#updateSegmentAction": "update_segment",
+  "action:app/(app)/settings/privacy/actions.ts#saveKeepingAction": [
+    "set_tracking",
+    "set_tracking_rules"
+  ],
+  "action:app/(app)/settings/privacy/actions.ts#setAgentHoldAction": "set_agent_hold",
+  "action:app/(app)/settings/sending/actions.ts#saveCompanyNameAction": "set_company_name",
+  "action:app/(app)/settings/connections/actions.ts#addDestinationAction": {
+    "exempt": "human",
+    "why": "Its point is to hand over the address of a Slack or Teams channel, or a webhook's, which posts into the company's own systems and which no tool may carry. list_destinations says what exists, without addresses."
+  },
+  "action:app/(app)/settings/connections/actions.ts#removeDestinationAction": "remove_destination",
+  "action:app/(app)/settings/connections/actions.ts#replaceSecretAction": {
+    "exempt": "human",
+    "why": "It shows a webhook's new signing secret once, to the person who will put it in their receiver; no tool may carry a secret."
+  },
+  "action:app/(app)/settings/connections/actions.ts#testDestinationAction": "test_destination",
+  "action:app/(app)/settings/connections/actions.ts#turnOffDestinationAction": "turn_off_destination",
+  "action:app/(app)/settings/connections/actions.ts#turnOnDestinationAction": "turn_on_destination",
+  "action:app/(app)/settings/tracking/domain-actions.ts#addPageDomainAction": "add_page_domain",
+  "action:app/(app)/settings/tracking/domain-actions.ts#checkPageDomainAction": "check_page_domain",
+  "action:app/(app)/settings/tracking/domain-actions.ts#removePageDomainAction": "remove_page_domain",
+  "action:app/(app)/settings/fennec/actions.ts#handOverSequencesAction": "start_sequence_handover",
+  "action:app/(app)/settings/fennec/actions.ts#readFennecAgainAction": "sync_fennec_now",
+  "action:app/(app)/settings/people/actions.ts#inviteAction": "invite_member",
+  "action:app/(app)/settings/people/actions.ts#revokeInviteAction": "revoke_invitation",
+  "action:app/(app)/settings/people/actions.ts#setLevelAction": "set_member_level",
+  "action:app/(app)/settings/sending/actions.ts#addDomainAction": "add_sending_domain",
+  "action:app/(app)/settings/sending/actions.ts#archiveSenderAction": "archive_sender",
+  "action:app/(app)/settings/sending/actions.ts#checkDomainAction": "check_sending_domain",
+  "action:app/(app)/settings/sending/actions.ts#createSenderAction": "create_sender",
+  "action:app/(app)/settings/sending/actions.ts#removeDomainAction": "remove_sending_domain",
+  "action:app/(app)/settings/sending/actions.ts#saveAddressAction": "set_company_address",
+  "action:app/(app)/settings/sending/actions.ts#sendTestAction": "send_test_email",
+  "action:app/(app)/settings/sending/actions.ts#setDailyLimitAction": "set_daily_limit",
+  "action:app/(app)/settings/sending/actions.ts#setDefaultSenderAction": "set_default_sender",
+  "action:app/(app)/settings/sending/actions.ts#setFrequencyCapAction": "set_frequency_cap",
+  "action:app/(app)/settings/sending/actions.ts#setSendingLimitsAction": "set_sending_limits",
+  "action:app/(app)/settings/sending/actions.ts#setTrackingAction": "set_tracking",
+  "action:app/(app)/settings/sending/actions.ts#updateSenderAction": "update_sender",
+  "action:app/(app)/settings/connections/posting-actions.ts#checkSocialClientAction": "check_social_network_app",
+  "action:app/(app)/settings/connections/posting-actions.ts#chooseServiceAction": {
+    "exempt": "human",
+    "why": "Its point is to hand over the posting service's API key with the choice of service (Upload-Post, Outstand or Zernio), which no tool may carry. list_posting_services says which one is chosen and what each reaches; a person chooses on Settings, Connections."
+  },
+  "action:app/(app)/settings/connections/posting-actions.ts#clearSocialClientAction": "remove_social_network_app",
+  "action:app/(app)/settings/connections/posting-actions.ts#saveSocialClientAction": {
+    "exempt": "human",
+    "why": "Its point is to hand over a network app's secret (LinkedIn's or Meta's client secret, a posting service's key), which no tool may carry. list_social_networks says, without values, what is set and that a person sets it on Settings, Connections."
+  },
+  "action:app/(app)/settings/studio/actions.ts#proposeVoiceFromSiteAction": "propose_brand_voice_from_site",
+  "action:app/(app)/settings/studio/actions.ts#savePicturesLineAction": "set_studio_settings",
+  "action:app/(app)/settings/studio/actions.ts#saveQuotesRuleAction": "set_studio_settings",
+  "action:app/(app)/settings/studio/actions.ts#saveStudioSettingsAction": "set_studio_settings",
+  "action:app/(app)/settings/studio/actions.ts#saveVoiceAction": "set_brand_voice",
+  "action:app/(app)/settings/studio/actions.ts#undoVoiceAction": "set_brand_voice",
+  "action:app/(app)/social/accounts/actions.ts#addServiceAccountsAction": "add_service_accounts",
+  "action:app/(app)/social/accounts/actions.ts#checkAccountAction": "check_social_account",
+  "action:app/(app)/social/accounts/actions.ts#connectBlueskyAction": {
+    "exempt": "human",
+    "why": "Its point is to hand over a Bluesky app password, which no tool may carry. list_social_accounts and list_social_networks say what is connected and that a person connects an account on Social, Accounts."
+  },
+  "action:app/(app)/social/accounts/actions.ts#connectMastodonTokenAction": {
+    "exempt": "human",
+    "why": "Its point is to hand over a Mastodon access token, which no tool may carry. list_social_accounts and list_social_networks say what is connected and that a person connects an account on Social, Accounts."
+  },
+  "action:app/(app)/social/accounts/actions.ts#connectPagesAction": {
+    "exempt": "browser",
+    "why": "It finishes a network's own sign-in: it consumes the short-lived grant of a third party's consent screen, held sealed in the person's browser for ten minutes. list_social_accounts says what it connected."
+  },
+  "action:app/(app)/social/accounts/actions.ts#disconnectAccountAction": "disconnect_social_account",
+  "action:app/(app)/start-actions.ts#checkConnectionsAction": {
+    "exempt": "human",
+    "why": "Runs the same person-only checks of saved service keys as Settings, including Zernio for ads, and verifies mailbox sign-ins. get_start_steps reports the results without keys."
+  },
+  "action:app/(app)/start-actions.ts#chooseTracksAction": "set_start_tracks",
+  "action:app/(app)/studio/actions.ts#createBlogPostDraftAction": "create_studio_blog_post_draft",
+  "action:app/(app)/studio/actions.ts#createDraftAction": "create_studio_draft",
+  "action:app/(app)/studio/actions.ts#createPageDraftAction": "create_studio_page_draft",
+  "action:app/(app)/studio/actions.ts#createPostDraftAction": "create_studio_post_draft",
+  "action:app/(app)/studio/actions.ts#discardDraftAction": "discard_studio_draft",
+  "action:app/(app)/studio/actions.ts#makeImageAction": "make_image",
+  "action:app/(app)/studio/actions.ts#pickAction": [
+    "list_studio_material",
+    "list_testimonials",
+    "list_campaigns",
+    "list_pages",
+    "list_posts"
+  ],
+  "action:app/(app)/studio/actions.ts#restoreDraftAction": "restore_studio_draft",
+  "action:app/(app)/studio/actions.ts#suggestSubjectsAction": "suggest_subject_lines",
+  "action:app/(app)/studio/actions.ts#testSubjectsAction": [
+    "files.emails.write",
+    "set_campaign_test"
+  ],
+  "action:app/(app)/studio/actions.ts#useDraftAction": "use_studio_draft",
+  "action:app/(app)/studio/drafts/[id]/translation-actions.ts#useTranslationAction": [
+    "create_page_translation",
+    "create_post_translation",
+    "set_campaign_translation"
+  ],
+  "action:app/(app)/studio/releases/actions.ts#checkReleaseAction": "check_testimonial_release",
+  "action:app/(app)/studio/releases/actions.ts#requestReleaseAction": {
+    "exempt": "human",
+    "why": "The hold's promise for a customer's signed release: Corsac emails a person outside the company at once and it cannot be called back, so a person sends it from the testimonial's page and no tool sends one. A tool reads where it stands with check_testimonial_release, and a person can send the agreement link from the same page instead."
+  },
+  "action:app/(app)/studio/releases/actions.ts#saveReleaseSettingsAction": "set_studio_settings",
+  "action:app/(app)/studio/routines/actions.ts#createRoutineAction": "create_studio_routine",
+  "action:app/(app)/studio/routines/actions.ts#removeRoutineAction": "remove_studio_routine",
+  "action:app/(app)/studio/routines/actions.ts#runRoutineAction": "run_studio_routine",
+  "action:app/(app)/studio/routines/actions.ts#searchPagesAction": "list_studio_material",
+  "action:app/(app)/studio/routines/actions.ts#switchRoutineAction": "update_studio_routine",
+  "action:app/(app)/studio/routines/actions.ts#updateRoutineAction": "update_studio_routine",
+  "action:app/(app)/templates/actions.ts#archiveTemplateAction": "archive_template",
+  "action:app/(app)/templates/actions.ts#createTemplateAction": "files.templates.write",
+  "action:app/(app)/templates/actions.ts#draftEmailAction": "draft_email",
+  "action:app/(app)/templates/actions.ts#duplicateTemplateAction": "files.templates.write",
+  "action:app/(app)/templates/actions.ts#renameTemplateAction": "files.templates.write",
+  "action:app/(app)/templates/actions.ts#saveTemplateAction": "files.templates.write",
+  "action:app/(app)/templates/actions.ts#sendTemplateTestAction": "send_test_template",
+  "action:app/(app)/topics/actions.ts#addTopicAction": "create_topic",
+  "action:app/(app)/topics/actions.ts#archiveTopicAction": "archive_topic",
+  "action:app/(app)/topics/actions.ts#editTopicAction": "update_topic",
+  "action:app/(app)/topics/actions.ts#restoreTopicAction": "restore_topic",
+  "action:app/invite/[token]/actions.ts#acceptInviteAction": {
+    "exempt": "visitor",
+    "why": "The invited person's own acceptance, reached by their invitation link before they have an account; inviting and withdrawing are invite_member and revoke_invitation."
+  },
+  "action:components/feedback/actions.ts#askChoicesAction": "list_surveys",
+  "page:/": [
+    "whoami",
+    "get_start_steps",
+    "get_audience_summary",
+    "list_topics",
+    "list_imports",
+    "list_campaigns",
+    "get_campaign_results",
+    "list_waiting_campaigns",
+    "list_forms",
+    "list_waiting",
+    "list_calendar",
+    "get_results_overview"
+  ],
+  "page:/(.)review/[kind]/[id]": [
+    "list_waiting",
+    "get_campaign",
+    "get_post",
+    "files.forms.read",
+    "get_journey",
+    "get_page",
+    "get_short_link"
+  ],
+  "page:/c/[token]": {
+    "exempt": "visitor",
+    "why": "A reader's own click on a link in an email: the page a forged or changed click address opens, saying the link is no longer available. The links and their clicks are list_campaign_links and get_campaign_results."
+  },
+  "page:/calendar": [
+    "list_calendar",
+    "move_calendar_item"
+  ],
+  "page:/campaigns": [
+    "list_campaigns",
+    "list_waiting_campaigns",
+    "list_templates",
+    "create_campaign",
+    "get_email_archive"
+  ],
+  "page:/campaigns/[id]": [
+    "get_campaign",
+    "list_campaign_recipients",
+    "get_campaign_results",
+    "list_campaign_links",
+    "pick_campaign_winner",
+    "export_campaign_results",
+    "check_campaign",
+    "preview_campaign_audience",
+    "list_senders",
+    "send_campaign",
+    "schedule_campaign",
+    "set_campaign_test"
+  ],
+  "page:/campaigns/[id]/write": [
+    "get_campaign",
+    "list_email_blocks",
+    "list_images",
+    "list_senders"
+  ],
+  "page:/confirm/[token]": {
+    "exempt": "visitor",
+    "why": "The page a person opens from their own sign-up's confirmation email, by its token, before Growth knows them; opening it changes nothing. The sign-ups and their states are list_form_signups."
+  },
+  "page:/contacts": [
+    "list_contacts",
+    "list_imports",
+    "list_topics",
+    "list_segments",
+    "list_forms"
+  ],
+  "page:/contacts/[id]": [
+    "get_contact",
+    "get_consent_history",
+    "list_contact_emails",
+    "list_form_signups",
+    "list_journey_contacts",
+    "list_contact_activity",
+    "get_contact_score",
+    "get_contact_touches"
+  ],
+  "page:/contacts/imports/[id]": "get_import",
+  "page:/do-not-mail": "list_suppressions",
+  "page:/f/[token]": {
+    "exempt": "visitor",
+    "why": "A customer's answer page, opened from a survey email with their own token; opening it records nothing. What was answered stands on the person's page; no tool reads single answers."
+  },
+  "page:/forms": [
+    "list_forms",
+    "files.forms.list",
+    "files.forms.write"
+  ],
+  "page:/forms/[id]": [
+    "files.forms.read",
+    "files.forms.write",
+    "archive_form",
+    "list_topics",
+    "get_form_embed",
+    "files.forms.write",
+    "list_form_signups"
+  ],
+  "page:/i/[token]": {
+    "exempt": "visitor",
+    "why": "A referrer's own invite page, opened with their token from the email that went to them: they give a few friends' addresses. Programmes are retired: no tool makes or changes one, and the page stays for the links already sent."
+  },
+  "page:/invite/[token]": {
+    "exempt": "visitor",
+    "why": "The invited person's own page, reached by their invitation link before they have an account."
+  },
+  "page:/journeys": [
+    "list_journeys",
+    "create_journey"
+  ],
+  "page:/journeys/[id]": [
+    "get_journey",
+    "get_journey_results",
+    "list_journey_contacts",
+    "check_journey",
+    "pause_journey",
+    "resume_journey"
+  ],
+  "page:/journeys/[id]/edit": [
+    "get_journey",
+    "check_journey",
+    "list_journey_kinds",
+    "update_journey",
+    "list_segments",
+    "list_forms"
+  ],
+  "page:/journeys/[id]/emails/[stepId]": [
+    "get_journey",
+    "list_email_blocks",
+    "list_images",
+    "list_senders"
+  ],
+  "page:/links": [
+    "list_short_links",
+    "create_short_link"
+  ],
+  "page:/links/[id]": [
+    "get_short_link",
+    "update_short_link",
+    "turn_on_short_link",
+    "turn_off_short_link"
+  ],
+  "page:/login": {
+    "exempt": "browser",
+    "why": "The sign-in page: signing in is a browser's act; the gateway signs agents in through Foxden Admin."
+  },
+  "page:/p/[token]": {
+    "exempt": "visitor",
+    "why": "A reader's own email preferences, opened from a campaign's email with its token: the reader's surface, not the workspace's."
+  },
+  "page:/pages": [
+    "list_pages",
+    "get_site_menu",
+    "files.pages.write"
+  ],
+  "page:/pages/[id]": [
+    "get_page",
+    "get_page_results",
+    "publish_page",
+    "unpublish_page",
+    "list_page_versions",
+    "restore_page_version",
+    "archive_page",
+    "restore_page",
+    "files.pages.write",
+    "render_page"
+  ],
+  "page:/pages/[id]/edit": [
+    "get_page",
+    "files.pages.write",
+    "list_page_blocks",
+    "render_page",
+    "list_images",
+    "list_forms",
+    "files.forms.write"
+  ],
+  "page:/plans": "list_plans",
+  "page:/plans/[id]": "get_plan",
+  "page:/posts": [
+    "list_posts",
+    "list_waiting",
+    "list_social_accounts"
+  ],
+  "page:/posts/[id]": [
+    "get_post",
+    "check_post",
+    "update_post",
+    "duplicate_post",
+    "delete_post"
+  ],
+  "page:/posts/new": [
+    "create_post",
+    "check_post",
+    "list_social_accounts"
+  ],
+  "page:/r/[token]": {
+    "exempt": "visitor",
+    "why": "A referrer's link that does not work, or a test email's stand-in: a page a visitor opens, with nothing to do. Programmes are retired: no tool reads a link."
+  },
+  "page:/results": ["get_revenue", "list_won_deals", "list_costs", "get_results_overview"],
+  "page:/review/[kind]/[id]": [
+    "list_waiting",
+    "get_campaign",
+    "get_post",
+    "files.forms.read",
+    "get_journey",
+    "get_page",
+    "get_short_link"
+  ],
+  "page:/reviews": [
+    "list_review_sites",
+    "list_testimonials"
+  ],
+  "page:/reviews/testimonials/[id]": "get_testimonial",
+  "page:/sign-ups/[state]": {
+    "exempt": "visitor",
+    "why": "The plain page a visitor lands on when a sign-up form cannot take a sign-up just now (paused, closed, or asked about too often). It knows no form and shows no data. Whether a form takes sign-ups is list_forms."
+  },
+  "page:/segments": "list_segments",
+  "page:/segments/[id]": [
+    "get_segment",
+    "list_segment_contacts"
+  ],
+  "page:/settings/activity": "list_activity",
+  "page:/settings/privacy": [
+    "get_agent_hold",
+    "set_agent_hold",
+    "find_person_data",
+    "get_ads_settings"
+  ],
+  "page:/settings/connections": [
+    "list_destinations",
+    "get_start_steps",
+    "get_fennec_link",
+    "list_social_networks",
+    "check_social_network_app",
+    "remove_social_network_app",
+    "list_posting_services",
+    "list_ad_platforms"
+  ],
+  "page:/settings/connections/[id]": [
+    "get_destination",
+    "list_growth_events"
+  ],
+  "page:/settings/people": [
+    "list_members",
+    "list_invitations"
+  ],
+  "page:/settings/sending": [
+    "get_sending_status",
+    "list_sending_domains",
+    "list_senders",
+    "get_company",
+    "get_company_address",
+    "get_tracking",
+    "get_forms_default",
+    "get_sender",
+    "get_arrival",
+    "list_dmarc_reports",
+    "get_bounce_mailbox",
+    "list_bounce_reports"
+  ],
+  "page:/settings/studio": [
+    "get_brand_voice",
+    "get_studio_settings",
+    "propose_brand_voice_from_site",
+    "list_languages",
+    "get_footer_words",
+    "get_post_feeds"
+  ],
+  "page:/settings/updates": {
+    "exempt": "browser",
+    "why": "The Updates page of a Swift running alone. Tools are served only through Foxden Admin's gateway, whose update_product updates every product."
+  },
+  "page:/setup": {
+    "exempt": "browser",
+    "why": "First boot: the page that names the first manager before anyone can sign in; it is the sign-in's own step."
+  },
+  "page:/social/accounts": [
+    "list_social_accounts",
+    "get_social_account",
+    "check_social_account",
+    "disconnect_social_account",
+    "list_social_networks"
+  ],
+  "page:/studio": [
+    "list_studio_drafts",
+    "list_studio_material",
+    "list_studio_routines",
+    "get_brand_voice"
+  ],
+  "page:/studio/drafts/[id]": "get_studio_draft",
+  "page:/t/[token]": {
+    "exempt": "visitor",
+    "why": "A customer's own testimonial page, opened with their token from a review request, an agreement link a person sent, or a survey's quote box; what they agreed to is read with list_testimonials."
+  },
+  "page:/templates": [
+    "list_templates",
+    "list_email_blocks",
+    "render_email"
+  ],
+  "page:/templates/[id]": [
+    "files.templates.read",
+    "render_email",
+    "list_images",
+    "list_email_blocks"
+  ],
+  "page:/topics": "list_topics",
+  "page:/u/[token]": {
+    "exempt": "visitor",
+    "why": "A reader's unsubscribe page, opened from a campaign's email with its token: the reader's surface, not the workspace's."
+  },
+  "route:DELETE /api/notifications": {
+    "exempt": "browser",
+    "why": "The bell in a Swift running alone. Tools are served only through Foxden Admin's gateway, whose own notification tools read and change the one inbox of the suite."
+  },
+  "route:DELETE /api/public/site/[...path]": {
+    "exempt": "visitor",
+    "why": "Any other method on a company's own web address answers the not-found card; nothing is read or changed."
+  },
+  "route:GET /api/admin/update": {
+    "exempt": "machine",
+    "why": "Foxden Admin's Products page reads update status here, signed with the feed secret; a person's own is Admin's list_products."
+  },
+  "route:GET /api/auth/codefox/callback": {
+    "exempt": "browser",
+    "why": "The callback of the sign-in through Foxden Admin: a browser redirect."
+  },
+  "route:GET /api/auth/codefox/start": {
+    "exempt": "browser",
+    "why": "Starts the sign-in through Foxden Admin: a browser redirect."
+  },
+  "route:GET /api/auth/session": {
+    "exempt": "machine",
+    "why": "The open tab's own session check (SessionWatch): signed in or not, nothing an agent asks."
+  },
+  "route:GET /api/campaigns/[id]/export": "export_campaign_results",
+  "route:GET /api/contacts/export": "export_contacts",
+  "route:GET /api/health": {
+    "exempt": "machine",
+    "why": "The health check the updater sidecar and the box's monitors poll."
+  },
+  "route:GET /api/imports/[id]/problems": "get_import",
+  "route:GET /api/journeys/[id]/live": [
+    "get_journey_results",
+    "list_journey_contacts"
+  ],
+  "route:GET /api/notifications": {
+    "exempt": "browser",
+    "why": "The bell in a Swift running alone. Tools are served only through Foxden Admin's gateway, whose own notification tools read and change the one inbox of the suite."
+  },
+  "route:GET /api/public/book/[token]": {
+    "exempt": "visitor",
+    "why": "A booking link opened by a reader of an email or a visitor of a page, with no session, sent on to the member's booking page in Arctic; the bookings made through it are read with get_campaign_results, get_journey_results and get_page_results."
+  },
+  "route:GET /api/public/click/[token]": {
+    "exempt": "visitor",
+    "why": "A reader's own click on a tracked link in an email, sent on to the link's stored destination with no session; what it records is read with get_campaign_results and list_campaign_links."
+  },
+  "route:GET /api/public/company-card": {
+    "exempt": "visitor",
+    "why": "The card a customer's page unfurls into when its link is shared: the company's name and colour, fetched by a link preview with no session; the name and colour are Admin's brand."
+  },
+  "route:GET /api/public/go/[code]": {
+    "exempt": "visitor",
+    "why": "A short link opened by anyone with no session, sent on to its stored place; the link itself is get_short_link."
+  },
+  "route:GET /api/public/images/[name]": {
+    "exempt": "visitor",
+    "why": "A picture in a sent email, fetched by the reader's mail client with no session; list_images names each one's address"
+  },
+  "route:GET /api/public/logo": {
+    "exempt": "visitor",
+    "why": "The company's logo as a published page shows it, from the page's own address; the logo itself is Admin's brand."
+  },
+  "route:GET /api/public/page-domains/ask/[key]": {
+    "exempt": "machine",
+    "why": "The box's front door asks, with the key foxden wrote into both ends, whether it may fetch a certificate for an address; the addresses are list_page_domains."
+  },
+  "route:GET /api/public/referrals/[token]": {
+    "exempt": "visitor",
+    "why": "A referrer's link sending its visitor on to the sign-up form (303); it reads only, for the links already given out. Programmes are retired: no tool reads referrals."
+  },
+  "route:GET /api/public/site/[...path]": {
+    "exempt": "visitor",
+    "why": "A company's published page (and robots.txt and sitemap.xml), on Growth's address or one of the company's own, opened by anyone with no session; the page itself is get_page and render_page, its views get_page_results."
+  },
+  "route:GET /api/public/social-images/[name]": {
+    "exempt": "visitor",
+    "why": "Instagram's pictures for Meta's servers to fetch while a post goes out, by an unguessable name, for 48 hours: a machine reads it, never a person or an assistant. get_post says what was published."
+  },
+  "route:GET /api/settings/updates": {
+    "exempt": "browser",
+    "why": "The Updates page of a Swift running alone. Tools are served only through Foxden Admin's gateway, whose update_product updates every product."
+  },
+  "route:GET /api/social/callback/[network]": {
+    "exempt": "browser",
+    "why": "A network's own sign-in comes back here with a code for the signed-in person's browser: a third party's consent screen. list_social_accounts says what it connected."
+  },
+  "route:GET /api/social/cards/[name]": "get_post",
+  "route:GET /api/suite-links": {
+    "exempt": "browser",
+    "why": "Navigation chrome: the rail's app switcher reads the suite's links; an agent reaches the other apps through the gateway itself."
+  },
+  "route:GET /favicon.ico": {
+    "exempt": "browser",
+    "why": "The tab icon for a browser or a reader that asks the old address, the same picture as /icons; there is nothing in it for an agent to read or change."
+  },
+  "route:GET /icons/[file]": {
+    "exempt": "browser",
+    "why": "The browser's tab, home-screen and manifest icons, the same picture for every visitor; there is nothing in it for an agent to read or change."
+  },
+  "route:GET /o/[token]": {
+    "exempt": "visitor",
+    "why": "A reader's mail app fetching the email's open pixel, with no session; the opens it records are read with get_campaign_results and list_contact_emails."
+  },
+  "route:GET /s/[key]": {
+    "exempt": "visitor",
+    "why": "A sign-up form's own address, as printed codes, sent emails and frames on other sites carry it: it sends the visitor on to the door that shows the form on Pampas and draws nothing. The form itself is its file (files.forms.read) and get_form_embed; who signed up is list_form_signups."
+  },
+  "route:GET /w/[...rest]": {
+    "exempt": "visitor",
+    "why": "The scripts a company puts on its own website (the blog's loader, revenue's tracking script and asking card), fetched by any visitor's browser with no session. What each script does is set with the blog's site tools and revenue's site tools."
+  },
+  "route:PATCH /api/notifications": {
+    "exempt": "browser",
+    "why": "The bell in a Swift running alone. Tools are served only through Foxden Admin's gateway, whose own notification tools read and change the one inbox of the suite."
+  },
+  "route:PATCH /api/public/site/[...path]": {
+    "exempt": "visitor",
+    "why": "Any other method on a company's own web address answers the not-found card; nothing is read or changed."
+  },
+  "route:POST /api/admin/update": {
+    "exempt": "machine",
+    "why": "Foxden Admin asks for an update or a restart here, signed with the feed secret; a person's own is Admin's update_product."
+  },
+  "route:POST /api/auth/codefox/backchannel-logout": {
+    "exempt": "machine",
+    "why": "Foxden Admin's signed back-channel logout, ending sessions when a person signs out there."
+  },
+  "route:POST /api/auth/login": {
+    "exempt": "browser",
+    "why": "The password sign-in form's post: signing in is a browser's act."
+  },
+  "route:POST /api/auth/logout": {
+    "exempt": "browser",
+    "why": "Sign-out: ends the browser's session cookie."
+  },
+  "route:POST /api/auth/setup": {
+    "exempt": "browser",
+    "why": "First boot's post that makes the first manager and signs them in: the sign-in's own step."
+  },
+  "route:POST /api/bug-report": {
+    "exempt": "browser",
+    "why": "The sidebar's report button. Tools are served only through Foxden Admin's gateway, whose own report_bug sends the same report."
+  },
+  "route:POST /api/hooks/email": {
+    "exempt": "machine",
+    "why": "The mail provider's signed delivery reports (Resend's webhook); what they change is read with get_sender, list_suppressions and list_activity."
+  },
+  "route:POST /api/images": "upload_image",
+  "route:POST /api/imports": "import_contacts",
+  "route:POST /api/notifications": {
+    "exempt": "browser",
+    "why": "The bell in a Swift running alone. Tools are served only through Foxden Admin's gateway, whose own notification tools read and change the one inbox of the suite."
+  },
+  "route:POST /api/public/answers/[token]": {
+    "exempt": "visitor",
+    "why": "The answer page's Send, the only way a customer's answer is recorded, with their own token from the email; what was answered stands on the person's page; no tool reads single answers."
+  },
+  "route:POST /api/public/confirm/[token]": {
+    "exempt": "visitor",
+    "why": "A person confirming their own sign-up from the button on its confirmation page; the token in their email is the credential. The outcome is list_form_signups and get_contact."
+  },
+  "route:POST /api/public/forms/[key]": {
+    "exempt": "visitor",
+    "why": "The address an old copy of a sign-up form posted to. It records nothing and answers 410 with a plain sentence: every sign-up form is its Pampas form now, shown through the show door. The sign-ups are list_form_signups."
+  },
+  "route:POST /api/public/invites/[token]": {
+    "exempt": "visitor",
+    "why": "The invite page's own Send, posted by the referrer with their token; nothing a person of the team does, so no tool."
+  },
+  "route:POST /api/public/preferences/[token]": {
+    "exempt": "visitor",
+    "why": "Saves a reader's own preferences from their preferences page; the token is their credential."
+  },
+  "route:POST /api/public/resubscribe/[token]": {
+    "exempt": "visitor",
+    "why": "A reader subscribing again from their unsubscribe page, their own choice; the token is their credential."
+  },
+  "route:POST /api/public/site/[...path]": {
+    "exempt": "visitor",
+    "why": "Any other method on a company's own web address answers the not-found card; nothing is read or changed."
+  },
+  "route:POST /api/public/testimonials/[token]": {
+    "exempt": "visitor",
+    "why": "The testimonial page's Send and Withdraw, with the customer's own token: the only way a customer agrees to or withdraws their words; read with list_testimonials."
+  },
+  "route:POST /api/public/unsubscribe/[token]": {
+    "exempt": "visitor",
+    "why": "A reader's one-click unsubscribe (RFC 8058), posted by their mail app or their unsubscribe page; the token is their credential."
+  },
+  "route:POST /api/settings/updates": {
+    "exempt": "browser",
+    "why": "The Updates page of a Swift running alone. Tools are served only through Foxden Admin's gateway, whose update_product updates every product."
+  },
+  "route:POST /api/social/connect/[network]": {
+    "exempt": "browser",
+    "why": "Sends the person's browser to a network's own sign-in (Mastodon's server): a third party's consent screen that only a person can pass."
+  },
+  "route:POST /api/suite/events": {
+    "exempt": "machine",
+    "why": "Foxden Admin's event router delivers a meeting that ended here, signed; it queues a run of each routine that drafts after a meeting, and no screen calls it."
+  },
+  "route:POST /api/suite/call": {
+    "exempt": "machine",
+    "why": "The other apps' one signed door (packages/shared/src/suite/door.ts): no person and no agent holds its credential."
+  },
+  "route:POST /api/suite/tools": {
+    "exempt": "machine",
+    "why": "The gateway's tool endpoint: the way every tool here is called. It speaks no MCP."
+  },
+  "route:POST /w/[...rest]": {
+    "exempt": "visitor",
+    "why": "What a company's website sends back from a visitor's browser (revenue's collector), with no session and nothing a person or agent does; the counts it makes are read with revenue's results tools."
+  },
+  "route:PUT /api/public/site/[...path]": {
+    "exempt": "visitor",
+    "why": "Any other method on a company's own web address answers the not-found card; nothing is read or changed."
+  }
+}

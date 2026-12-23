@@ -38,7 +38,6 @@ Pampas are not listed.
 | `ansi-regex` | 5.0.1 | MIT |
 | `ansi-styles` | 4.3.0 | MIT |
 | `argparse` | 1.0.10 | MIT |
-| `@asteasolutions/zod-to-openapi` | 7.3.4 | MIT |
 | `base64-js` | 1.5.1 | MIT |
 | `baseline-browser-mapping` | 2.11.15 | Apache-2.0 |
 | `@borewit/text-codec` | 0.2.3 | MIT |
@@ -86,7 +85,6 @@ Pampas are not listed.
 | `locate-path` | 5.0.0 | MIT |
 | `lop` | 0.4.2 | BSD-2-Clause |
 | `lucide-react` | 1.74.0 | ISC |
-| `mammoth` | 1.13.0 | BSD-2-Clause |
 | `ms` | 2.1.3 | MIT |
 | `nanoid` | 3.3.18 | MIT |
 | `nanoid` | 3.3.20 | MIT |
@@ -98,7 +96,6 @@ Pampas are not listed.
 | `@node-rs/argon2-linux-x64-gnu` | 2.2.2 | MIT |
 | `@node-rs/argon2-linux-x64-musl` | 2.2.2 | MIT |
 | `nodemailer` | 10.6.0 | MIT-0 |
-| `openapi3-ts` | 4.6.1 | MIT |
 | `opentype.js` | 2.0.0 | MIT |
 | `option` | 0.2.4 | BSD-2-Clause |
 | `p-limit` | 2.3.0 | MIT |
@@ -144,7 +141,6 @@ Pampas are not listed.
 | `@types/react` | 19.3.0 | MIT |
 | `uint8array-extras` | 1.6.0 | MIT |
 | `underscore` | 1.13.8 | MIT |
-| `unpdf` | 1.9.1 | MIT |
 | `util-deprecate` | 1.0.2 | MIT |
 | `which-module` | 2.0.1 | ISC |
 | `wrap-ansi` | 6.2.0 | MIT |

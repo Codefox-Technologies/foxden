@@ -1,21 +1,10 @@
 /**
- * A doc's links, read and rewritten for a vault (build-phase §10 item 6): every link Library's grammar
- * knows (`[[Page]]`, `[[space-slug:Page#Heading|shown]]`, a markdown link to a page's URL, a mirrored
- * file's link by path, and each of those as a frontmatter property's value) is found here, and the
- * caller decides what each becomes in Obsidian's grammar:
- *
- * - `{ wiki }`: a `[[vault/path#Heading|shown]]` link to a note or file in the vault;
- * - `{ href }`: a markdown link to an address (a page the reader can open in Library that is not in
- *   the vault);
- * - `{ text }`: the words as the doc shows them, and no link at all (a page the reader cannot open,
- *   one in the trash, or one that does not exist: the three read the same, so the vault never says
- *   which).
- *
- * An image a doc holds (`/api/pages/<id>/images/<hash>`) is never in a vault (§16.4: Library reads no
- * text from an image, so it cannot have scanned it), so it becomes a link to the image in Library.
- *
- * Pure: it knows no page. Everything else in the doc is as it was written (the codec writes an
- * unchanged block back byte for byte), and a doc whose links all stay as they are is returned as is.
+ * Every link Library's grammar knows in a doc, found for a vault; the caller decides what each becomes: `{
+ * wiki }` a note or file in the vault, `{ href }` an address, or `{ text }` the words and no link. A page
+ * the reader cannot open, one in the trash and one that does not exist read the same, so the vault never
+ * says which.
+ * An image is never in a vault, since Library cannot have scanned it, so it becomes a link to Library. An
+ * unchanged block is written back byte for byte.
  */
 import type { Mark, Node } from "@tiptap/pm/model";
 import { Transform } from "@tiptap/pm/transform";
@@ -29,7 +18,6 @@ export type VaultLink =
 
 export type VaultLinkAnswer = { wiki: string; anchor: string | null } | { href: string } | { text: true };
 
-/** What a link becomes: given the link and the words it shows. */
 export type Decide = (link: VaultLink, shown: string) => VaultLinkAnswer;
 
 const PAGE_URL = /^(?:https?:\/\/[^/?#]+)?\/p\/(pge_[0-9A-Za-z]{16})(?:([/?#].*))?$/;
@@ -128,10 +116,8 @@ function withProperties(source: string, properties: ReadonlyArray<[key: string, 
 }
 
 /**
- * `markdown` as a vault holds it: each link answered by `decide`, each of a doc's own images a link to
- * it in Library (`imageHref` makes the address), and `properties` (each a key and its value written as
- * YAML) added to its frontmatter where the doc does not set them itself, in a frontmatter block of its
- * own when it has none. Unchanged when there is nothing to do.
+ * `imageHref` makes an image's address in Library. `properties` (a key and its value as YAML) are added to
+ * the frontmatter where the doc does not set them itself. Unchanged when there is nothing to do.
  */
 export function rewriteForVault(markdown: string, decide: Decide, imageHref: (path: string) => string, properties: ReadonlyArray<[key: string, yaml: string]> = []): string {
   const doc = markdownToDoc(markdown);

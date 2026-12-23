@@ -22,7 +22,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   return destination ? json({ destination }) : json({ code: "not_found" }, 404);
 }
 
-/** Removes it from the allowlist (archived: past transfers keep their reference). */
+/** Archived, not deleted: past transfers keep their reference. */
 export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const r = await resolve(req, ctx);
   if (r instanceof Response) return r;

@@ -226,7 +226,7 @@ load_backup_env() {
     esac
   done < "$f"
 }
-BR_ENV_KEYS="|BACKUP_PASSPHRASE_FILE|BACKUP_PASSPHRASE|BACKUP_RCLONE_REMOTE|BACKUP_KEEP_DAYS|BACKUP_ALERT_CMD|BACKUP_HEARTBEAT_CMD|COMPOSE_FILE${BR_RESTORE_ENV_EXTRA_KEYS:-}|"
+BR_ENV_KEYS="|BACKUP_PASSPHRASE_FILE|BACKUP_PASSPHRASE|BACKUP_RCLONE_REMOTE|BACKUP_KEEP_DAYS|BACKUP_ALERT_CMD|BACKUP_HEARTBEAT_CMD|COMPOSE_FILE|BOX_POSTGRES${BR_RESTORE_ENV_EXTRA_KEYS:-}|"
 load_backup_env
 
 # The suite's convention passphrase path when nothing names one: a box set up
@@ -309,7 +309,17 @@ PGDATABASE=${PGDATABASE:-$BR_PGDATABASE}
 # How to reach pg_dump. Prod default runs it inside the db container; the
 # self-test overrides this to a plain `docker exec` against a throwaway
 # container. Left unquoted on purpose so the words split into argv.
-DB_EXEC=${BACKUP_DB_EXEC:-docker compose -f $COMPOSE_FILE exec -T $DB_SERVICE}
+# COMPOSE_FILE is colon-separated (an overlay, the box server's), so each file gets its own -f.
+backup_compose="docker compose"
+IFS=: read -ra _bfiles <<< "$COMPOSE_FILE"
+for _f in "${_bfiles[@]}"; do backup_compose="$backup_compose -f $_f"; done
+# On the box's one Postgres (BOX_POSTGRES, set by packages/postgres/box/box-postgres.sh adopt) the dump runs in that
+# container by name, as this product's owner; its own `db` is stopped there and would dump a stale copy.
+if [ -n "${BOX_POSTGRES:-}" ]; then
+  DB_EXEC=${BACKUP_DB_EXEC:-docker exec -i $BOX_POSTGRES}
+else
+  DB_EXEC=${BACKUP_DB_EXEC:-$backup_compose exec -T $DB_SERVICE}
+fi
 
 # The files half, three ways. app: read the volume through the running app
 # container, because it lives in a Docker named volume whose host path is
@@ -326,7 +336,7 @@ case "$BR_FILES_MODE" in
     # shim carries the default. Both spellings keep working.
     BR_FILES_PATH=${DATA_PATH:-${UPLOADS_PATH:-$BR_FILES_PATH_DEFAULT}}
     APP_SERVICE=${APP_SERVICE:-$BR_APP_SERVICE}
-    FILES_EXEC=${BACKUP_FILES_EXEC:-docker compose -f $COMPOSE_FILE exec -T -u root $APP_SERVICE} ;;
+    FILES_EXEC=${BACKUP_FILES_EXEC:-$backup_compose exec -T -u root $APP_SERVICE} ;;
   volume)
     BR_FILES_PATH=${DATA_PATH:-${UPLOADS_PATH:-$BR_FILES_PATH_DEFAULT}}
     DATA_VOLUME=${BACKUP_DATA_VOLUME:-$BR_DATA_VOLUME}
@@ -465,6 +475,10 @@ if [ "$BR_FILES_MODE" != none ]; then
   # (small) archive rather than an error.
   raw_files="$BACKUP_DIR/$BR_FILES_STEM-$STAMP.tar"
   plaintexts+=("$raw_files")
+  # `docker run -v` makes a missing volume, empty: the run would log `ok:` for an archive of nothing.
+  if [ "$BR_FILES_MODE" = volume ] && [ -z "${BACKUP_FILES_EXEC:-}" ]; then
+    docker volume inspect "$DATA_VOLUME" >/dev/null || fail "no volume named $DATA_VOLUME on this box — its $BR_FILES_NOUN cannot be backed up"
+  fi
 
   # shellcheck disable=SC2086
   $FILES_EXEC tar -cf - -C "$BR_FILES_PATH" . > "$raw_files"
@@ -581,8 +595,12 @@ on_exit() {
       else
         echo "$(date -Is) restore: the live data was not changed; starting the app again." >&2
       fi
-      # shellcheck disable=SC2086
-      $COMPOSE up -d $APP_SERVICES >/dev/null 2>&1 || true
+      # `start`, one service at a time, not `up -d`: it brings back exactly the
+      # containers step 2 stopped, and never creates one a profile keeps off (an
+      # in-app worker's `worker` service) beside the process already doing its job.
+      for svc in $APP_SERVICES; do
+        $COMPOSE start "$svc" >/dev/null 2>&1 || true
+      done
     fi
     echo "$(date -Is) restore: run FAILED (rc=$rc) on $(hostname)" >&2
     # A refusal (2) changed nothing and is the operator's own typo to fix; the
@@ -623,11 +641,28 @@ br_floor_defaults
 # volume rather than an exec into `app`, because the app is stopped while
 # its files are replaced; `--entrypoint sh` so `-c` is the whole command.
 COMPOSE=${RESTORE_COMPOSE:-docker compose$compose_flags}
-DB_EXEC=${RESTORE_DB_EXEC:-$COMPOSE exec -T $DB_SERVICE}
+if [ -n "${BOX_POSTGRES:-}" ]; then
+  DB_EXEC=${RESTORE_DB_EXEC:-docker exec -i $BOX_POSTGRES}
+else
+  DB_EXEC=${RESTORE_DB_EXEC:-$COMPOSE exec -T $DB_SERVICE}
+fi
+# The login that may drop and create this database: on its own server the owner (that server's superuser); on the box
+# server its superuser, over the container's socket, since an owner there has no CREATEDB and no CONNECT on postgres.
+admin_psql() {
+  # shellcheck disable=SC2086,SC2016
+  if [ -n "${BOX_POSTGRES:-}" ]; then $DB_EXEC sh -c 'exec psql -U "$POSTGRES_USER" "$@"' sh "$@"
+  else $DB_EXEC psql -U "$PGUSER" "$@"; fi
+}
 if [ "$BR_FILES_MODE" != none ]; then
   APP_SERVICE=${APP_SERVICE:-$BR_APP_SERVICE}
   FILES_RUN=${RESTORE_FILES_RUN:-$COMPOSE run --rm --no-deps -T -u root --entrypoint sh $APP_SERVICE}
   BR_FILES_PATH=${DATA_PATH:-${UPLOADS_PATH:-$BR_FILES_PATH_DEFAULT}}
+fi
+
+# A product the suite container runs (packages/suite/box/adopt.sh parks its updater row) has no app container to
+# stop: the suite would keep writing while the database is replaced, and `up -d` would start a second copy beside it.
+if grep -qsxF "UPDATER_STACK_DIR=$COMPOSE_DIR" "${SUITE_DIR:-/opt/foxden-suite}"/parked-updater-rows/*.env; then
+  refuse "this product runs in the suite container, which this script cannot stop: run ${SUITE_DIR:-/opt/foxden-suite}/adopt.sh back (every product leaves it), restore, then adopt.sh env and adopt.sh move <image>"
 fi
 
 # ── 0. the argument ─────────────────────────────────────────────────────────
@@ -808,13 +843,15 @@ else
 fi
 stopped=yes
 # shellcheck disable=SC2086
-$COMPOSE up -d $DB_SERVICE || fail "could not start the $DB_SERVICE service"
+if [ -z "${BOX_POSTGRES:-}" ]; then
+  $COMPOSE up -d $DB_SERVICE || fail "could not start the $DB_SERVICE service"
+fi
 ready=""
 # `postgres`, not $PGDATABASE: on a fresh box the target may not exist yet,
 # and a real query rather than pg_isready — restore-verify.sh says why.
 for _ in $(seq 1 60); do
   # shellcheck disable=SC2086
-  if $DB_EXEC psql -U "$PGUSER" -d postgres -tAc 'select 1' >/dev/null 2>&1; then ready=1; break; fi
+  if admin_psql -d postgres -tAc 'select 1' >/dev/null 2>&1; then ready=1; break; fi
   sleep 1
 done
 [ -n "$ready" ] || fail "the $DB_SERVICE service never became ready"
@@ -855,14 +892,34 @@ fi
 touched=yes
 log "dropping and recreating $PGDATABASE"
 # shellcheck disable=SC2086
-$DB_EXEC psql -U "$PGUSER" -d postgres -v ON_ERROR_STOP=1 \
+box_exts=""
+if [ -n "${BOX_POSTGRES:-}" ]; then
+  box_exts=$(admin_psql -d "$PGDATABASE" -tAc "SELECT quote_ident(extname) FROM pg_extension WHERE extname <> 'plpgsql'" 2>/dev/null || true)
+fi
+admin_psql -d postgres -v ON_ERROR_STOP=1 \
   -c "DROP DATABASE IF EXISTS \"$PGDATABASE\" WITH (FORCE);" \
   -c "CREATE DATABASE \"$PGDATABASE\" OWNER \"$PGUSER\";" >/dev/null \
   || fail "drop/recreate of $PGDATABASE failed"
+if [ -n "${BOX_POSTGRES:-}" ]; then
+  # Shut to the other tenants again, and the extensions it had put back by the superuser (pgvector is untrusted).
+  admin_psql -d postgres -v ON_ERROR_STOP=1 -c "REVOKE CONNECT, TEMPORARY ON DATABASE \"$PGDATABASE\" FROM PUBLIC;" -c "GRANT CONNECT ON DATABASE \"$PGDATABASE\" TO \"$PGUSER\";" >/dev/null \
+    || fail "could not shut $PGDATABASE to PUBLIC"
+  for e in $box_exts; do
+    admin_psql -d "$PGDATABASE" -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS $e;" >/dev/null || fail "could not recreate extension $e"
+  done
+fi
 log "pg_restore $base"
 # shellcheck disable=SC2086
-if ! $DB_EXEC pg_restore -U "$PGUSER" -d "$PGDATABASE" \
-      --no-owner --no-privileges --exit-on-error < "$dump" 2>"$work/restore.err"; then
+if [ -n "${BOX_POSTGRES:-}" ]; then
+  # The extension entries are the superuser's (made just above); the owner restores the rest.
+  # shellcheck disable=SC2016
+  restore_cmd() { $DB_EXEC sh -c 'f=$(mktemp) && l=$(mktemp) || exit 1; trap "rm -f \"$f\" \"$l\"" EXIT; cat > "$f" &&
+    pg_restore -l "$f" | grep -Ev "^[0-9]+; [0-9]+ [0-9]+ (EXTENSION|COMMENT - EXTENSION) " > "$l" &&
+    exec pg_restore -U "$1" -d "$2" --no-owner --no-privileges --exit-on-error -L "$l" "$f"' sh "$PGUSER" "$PGDATABASE"; }
+else
+  restore_cmd() { $DB_EXEC pg_restore -U "$PGUSER" -d "$PGDATABASE" --no-owner --no-privileges --exit-on-error; }
+fi
+if ! restore_cmd < "$dump" 2>"$work/restore.err"; then
   log "pg_restore errors:"; sed 's/^/    /' "$work/restore.err" | head -20
   fail "pg_restore did not complete — the database is partially restored"
 fi

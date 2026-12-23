@@ -1,0 +1,59 @@
+{
+  "source": "docs https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/comments-api read 2026-12-04",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.linkedin.com/rest/socialActions/urn%3Ali%3Acomment%3A(urn%3Ali%3Aactivity%3A7300000000000000001%2C7300000000000000099)/comments",
+        "bodyIncludes": [
+          "\"actor\":\"urn:li:organization:2414183\"",
+          "\"object\":\"urn:li:activity:7300000000000000001\"",
+          "\"parentComment\":\"urn:li:comment:(urn:li:activity:7300000000000000001,7300000000000000099)\"",
+          "\"text\":\"Thanks Priya, about three weeks.\""
+        ],
+        "headerIncludes": {
+          "linkedin-version": "202611"
+        }
+      },
+      "response": {
+        "status": 504,
+        "body": {
+          "message": "Gateway timeout"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.linkedin.com/rest/socialActions/urn%3Ali%3Acomment%3A(urn%3Ali%3Aactivity%3A7300000000000000001%2C7300000000000000099)/comments?start=0&count=50"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "elements": [
+            {
+              "actor": "urn:li:person:other0123",
+              "commentUrn": "urn:li:comment:(urn:li:activity:7300000000000000001,7300000000000000100)",
+              "message": {
+                "text": "Thanks Priya, about three weeks."
+              },
+              "created": {
+                "time": 1764838800000
+              }
+            },
+            {
+              "actor": "urn:li:organization:2414183",
+              "commentUrn": "urn:li:comment:(urn:li:activity:7300000000000000001,7300000000000000101)",
+              "message": {
+                "text": "Thanks Priya, about three weeks."
+              },
+              "created": {
+                "time": 4102444800000
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

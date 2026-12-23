@@ -10,15 +10,9 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from "./Popover";
 import { isRedirect, toast, toastError } from "./toast-store";
 
 /**
- * One entry in a row's ⋯ menu.
- *
- * A link (`href`) navigates; anything else `run`s — a server action bound to
- * the row (`archiveDoc.bind(null, id)`) passes straight through from a server
- * component. `confirm` asks first through the suite's `useConfirm()`, so a
- * destructive entry cannot fire from a stray press. A `run` that resolves to
- * `{ error }` — the suite's `ActionState` — is shown as an error toast rather
- * than swallowed; `done` is the toast on success, for an action whose effect
- * is not already visible in the list.
+ * One entry in a row's ⋯ menu. A link navigates; anything else `run`s, and a bound server action
+ * (`archiveDoc.bind(null, id)`) passes straight through from a server component. `confirm` asks first. A `run`
+ * that resolves to `{ error }` is shown as an error toast; `done` is the toast on success.
  */
 export type RowAction =
   | {
@@ -55,7 +49,7 @@ export type RowAction =
 /**
  * A table row's actions, behind one ⋯ button at the row's end.
  *
- * Archive, Delete and the rest used to be words written into the row itself —
+ * Archive, Delete and the rest used to be words written into the row itself,
  * a column of red "Delete"s down a list the reader is scanning, each one a
  * live control a slip away from the name beside it. Here the row carries one
  * quiet button; its menu names every action, the destructive ones last and in
@@ -70,7 +64,7 @@ export function RowActions({
   size = "sm",
   className,
 }: {
-  /** The button's accessible name — "Actions for Q3 contract". */
+  /** The button's accessible name, "Actions for Q3 contract". */
   label: string;
   /** Row actions; hidden items are omitted and destructive actions are grouped last. */
   actions: readonly RowAction[];
@@ -128,7 +122,7 @@ export function RowActions({
         className={cx("fx-btn fx-btn-ghost fx-btn-icon", size === "xs" && "fx-btn-xs", "fx-row-actions", className)}
         aria-label={label}
         aria-busy={busy || undefined}
-        disabled={busy}
+        aria-disabled={busy || undefined}
       >
         <svg viewBox="0 0 16 16" aria-hidden="true">
           <circle cx="3.5" cy="8" r="1.25" />

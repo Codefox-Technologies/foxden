@@ -7,17 +7,8 @@ import "../packages/brand/css/den.css";
 import "../packages/brand/dist/product-communications.css";
 import "../packages/brand/css/ui.css";
 import "../packages/brand/css/shell.css";
-// The den canon v9 (locked) and the
-// den library's kit. Culpeo is the first product to opt in.
-//
-// Order matters and is the one the chassis documents: the v9 token files, then
-// den-v9.css which re-points the --fx-* roles at them, then the kit whose families
-// read those roles and nothing else. All of it after what the product imported
-// before, so v9 wins over den.css where the two overlap.
-//
-// Every v9 rule is scoped under :root[data-den="v9"], so the <html> attribute below
-// is what actually turns the canon on. Culpeo ships no dark theme, so there is no
-// light-only guard to apply here (the canon is light only: canon §1, §13).
+// Order matters: the v9 token files, then den-v9.css, which points the --fx-* roles at them, then the kit
+// that reads those roles. All of it after the older sheets, so v9 wins over den.css where they overlap.
 import "../packages/brand/dist/v9/core.css";
 import "../packages/brand/dist/v9/product-communications.css";
 import "../packages/brand/css/den-v9.css";
@@ -61,11 +52,6 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html
       lang="en"
-      // data-den turns the canon on: every v9 rule is scoped under
-      // :root[data-den="v9"], so the imports above are inert without it.
-      // data-product names the species whose tokens resolve — one product here,
-      // but the chassis re-resolves the roles on each [data-product] subtree, so
-      // naming it keeps a nested foreign-product surface honest.
       data-den="v9"
       data-product="communications"
       className={`${sora.variable} ${source.variable} ${mono.variable}`}

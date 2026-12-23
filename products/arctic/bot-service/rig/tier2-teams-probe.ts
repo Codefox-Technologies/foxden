@@ -1,22 +1,8 @@
 /**
- * Privacy-safe Microsoft Teams topology probe.
- *
- * Real run:
- *   npm run rig:teams-probe
- *
- * The interactive prompt reads the URL without echo. `RIG_TEAMS_MEETING_URL`
- * is available for controlled automation; the URL is never accepted in argv
- * or logged.
- * A host admits the disclosed "Arctic Notetaker" guest, then two people take
- * solo turns and overlap for roughly five seconds during the 30-second RMS
- * window. The probe exits shortly after that window has completed.
- *
- * Offline verification:
- *   npm run rig:teams-probe -- --dry-run
- *
- * The dry-run intercepts a synthetic teams.live.com document in headless
- * Chromium. It uses no network or Xvfb and refuses to pass if a privacy canary
- * appears in any emitted value or numeric JSONL artifact.
+ * What a Teams page exposes, measured without keeping anything private: pnpm run rig:teams-probe. The URL is
+ * read without echo (or from `RIG_TEAMS_MEETING_URL`), never accepted in argv and never logged. A host admits
+ * the guest, then two people speak in turn and overlap for about five seconds.
+ * --dry-run uses a synthetic page and fails if a privacy canary appears in any output.
  */
 import { constants as fsConstants } from "node:fs";
 import {
@@ -123,7 +109,7 @@ interface UiEvaluationInput {
   inCall: string;
 }
 
-/** Closure-free: serialized into the Teams page realm below. */
+/** Serialized into the Teams page, so no closures. */
 function readProbeUi({
   started,
   nameInput,
@@ -213,9 +199,8 @@ function readProbeUi({
     "you've been removed",
     "you were removed",
   ]);
-  // Terminal/lobby/prejoin states are hard negatives. Teams can expose a
-  // toolbar-looking shell before admission, so an in-call marker alone is
-  // never allowed to outrank them.
+  // These come first: Teams can show a toolbar-like shell before admission, so an in-call marker alone never
+  // outranks them.
   const state = endedPhrase
     ? 4
     : deniedPhrase || signInPhrase || badLinkPhrase
@@ -476,9 +461,8 @@ async function clickWithHydrationFallback(
     ) {
       return true;
     }
-    // Teams can leave an invisible hydration shroud over a fully rendered,
-    // enabled control. This fallback is used only for the verified Join and
-    // "continue without media" actions after the name/device gates pass.
+    // Teams can leave an invisible layer over an enabled control. Used only for Join and "continue without media",
+    // after the name and device gates pass.
     const clicked = await candidate
       .evaluate((element) => {
         if (!(element instanceof HTMLElement)) return false;
@@ -717,9 +701,8 @@ async function attemptCaptions(
         actionMarked: false,
       };
     }
-    // This is the causal boundary: recognition emitted by the enable click
-    // must be classified as after-action even if Teams takes seconds to paint
-    // its on-state marker.
+    // Mark before the result is known: recognition caused by the click counts as after it, even if Teams takes
+    // seconds to show it is on.
     const actionMarked = await probe.markCaptionAction();
     if (!actionMarked) {
       return {
@@ -739,9 +722,7 @@ async function attemptCaptions(
       };
     }
     return {
-      // A navigation during the host action means the new document still needs
-      // its own attempt. The handle returns false rather than stamping the old
-      // action onto the new generation.
+      // A navigation during the action means the new document needs its own attempt.
       settled: actionMarked,
       actionAttempted: true,
       enabled: true,

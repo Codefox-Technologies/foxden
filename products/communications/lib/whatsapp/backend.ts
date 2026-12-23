@@ -1,18 +1,10 @@
-// The WhatsAppBackend port. The only code that talks to Meta sits behind it, so everything above — the outbox, the
-// inbound worker, settings, the MCP tools — is backend-agnostic and testable against a fake.
-//
-// Deliberately the same shape as `lib/slack/backend.ts`'s `WebApiOutcome`: both wrap a vendor that answers most
-// failures with a 200 and an error body, and both need the caller to know whether to retry, hold everything, or
-// give up on this one message. Keeping the vocabulary identical means the two outboxes read the same.
-
 /**
  * What a Cloud API call came to:
- * - `token`: the access token no longer works (expired, revoked, permissions removed); hold everything.
- * - `window`: Meta refused because the 24-hour customer-service window has closed. Not retryable, and not an
- *   error on this instance's part — the conversation has to wait for the customer to write again.
- * - `undeliverable`: this recipient cannot receive it (not a WhatsApp user, blocked, number invalid).
+ * - `token`: the access token no longer works; hold everything.
+ * - `window`: the 24-hour customer-service window has closed. Not retryable: the customer has to write again.
+ * - `undeliverable`: this recipient cannot receive it.
  * - `refused`: Meta will never accept this request as sent.
- * - `retry` / `rate_limited`: as for Slack. `ambiguous` is a timeout — Meta may have sent it.
+ * - `retry` / `rate_limited`: as for Slack. `ambiguous` is a timeout: Meta may have sent it.
  */
 export type WhatsAppOutcome<T> =
   | { kind: "ok"; value: T }
@@ -33,4 +25,7 @@ export interface WhatsAppBackend {
   sendText(token: string, input: { phoneNumberId: string; to: string; body: string }): Promise<WhatsAppOutcome<{ wamid: string }>>;
   /** Mark the customer's message read, so their client shows the ticks. Best-effort by design. */
   markRead(token: string, input: { phoneNumberId: string; wamid: string }): Promise<WhatsAppOutcome<true>>;
+  sendTemplate(token: string, input: { phoneNumberId: string; to: string; name: string; language: string; variables: string[] }): Promise<WhatsAppOutcome<{ wamid: string }>>;
+  /** The business account's approved templates, for an outreach product's picker. */
+  templates(token: string, wabaId: string): Promise<WhatsAppOutcome<Array<{ name: string; language: string; category: string; status: string }>>>;
 }

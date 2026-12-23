@@ -1,13 +1,10 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolServer as McpServer } from "../registry";
 import { z } from "zod/v3";
 import { AUDIENCES, NOTIFICATION_EVENTS } from "@/modules/notifications/events";
 
 /**
- * Who is told what, over MCP (the configuration plan's Day 4 PR 4): the
- * notification rules the bell or switch beside each behaviour edits. The read
- * is every key's, as list_settings is; the write an admin's, registered only
- * for an admin's key and refused by the binding too. Bound in `runtime.ts`;
- * faked in the tests.
+ * The read is every key's; the write an admin's, registered only for an admin's key and refused by the
+ * binding too.
  */
 export interface NotificationRulesLayer {
   listNotificationRules(): Promise<unknown>;
@@ -18,9 +15,6 @@ export interface NotificationRulesLayer {
     windowDays?: number;
     escalateAt?: number;
   }): Promise<unknown>;
-  /** The caller's own bell (FNC-535): what the app's bell shows them, newest first. */
-  listMyNotifications(input: { unreadOnly?: boolean; limit?: number }): Promise<unknown>;
-  markMyNotificationsRead(input: { ids?: string[] }): Promise<unknown>;
 }
 
 const json = (value: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(value) }] });
@@ -46,37 +40,6 @@ export function registerNotificationRuleTools(server: McpServer, layer: Notifica
       inputSchema: {},
     },
     async () => json(await layer.listNotificationRules()),
-  );
-
-  server.registerTool(
-    "list_my_notifications",
-    {
-      title: "List my notifications",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "List the notices in your own bell, newest first, as the app's bell shows them: every pop-up Fennec sends you " +
-        "(a new lead, a task coming due, a missed call, an opened document, a warning for the managers) also lands there, " +
-        "whether or not your browser takes pushes. Each has id, kind (lead, deal, task, partner, acquisition, attention, " +
-        "other), title, body, href (the record it opens), readAt and createdAt; plus unread, the badge's count.",
-      inputSchema: {
-        unreadOnly: z.boolean().optional().describe("Only the ones not yet read"),
-        limit: z.number().int().min(1).max(100).optional().describe("At most this many, 30 by default"),
-      },
-    },
-    async (args) => json(await layer.listMyNotifications(args)),
-  );
-
-  server.registerTool(
-    "mark_my_notifications_read",
-    {
-      title: "Mark my notifications read",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      description:
-        "Mark notices in your own bell read: the ids from list_my_notifications, or every unread one when ids is left out. " +
-        "Only your own; returns how many changed.",
-      inputSchema: { ids: z.array(z.string()).max(500).optional().describe("Which ones; all unread when omitted") },
-    },
-    async (args) => json(await layer.markMyNotificationsRead(args)),
   );
 
   if (!isAdmin) return;

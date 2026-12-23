@@ -6,7 +6,6 @@ type Ctx = { params: Promise<{ id: string }> };
 
 /**
  * GET /api/v1/forms/{id} — FormSummary + workingDefinition + definitionRevision.
- * The query is `getFormDetail`, shared with MCP's `get_form`.
  */
 export async function GET(req: Request, ctx: Ctx): Promise<Response> {
   const gate = await apiGate(req, "read");

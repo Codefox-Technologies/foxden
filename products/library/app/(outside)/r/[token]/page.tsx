@@ -23,7 +23,7 @@ import { AskForm } from "@/components/rooms/AskForm";
 import visits from "@/components/rooms/visits.module.css";
 import { readerMarks } from "@/lib/rooms/visits/marks";
 import { docSectionsOf } from "@/lib/rooms/visits/parts";
-import { VisitorMessage, VisitorShell } from "@/components/rooms/VisitorShell";
+import { PreviewEnded, VisitorMessage, VisitorShell } from "@/components/rooms/VisitorShell";
 import styles from "@/components/rooms/visitor.module.css";
 import { VerifyStep } from "@/components/shares/OutsideSteps";
 import { EmptyState } from "@/packages/brand/react/feedback";
@@ -36,18 +36,9 @@ import { customHome, customRoomPlan } from "@/lib/rooms/custom";
 import { CustomRoom } from "@/components/rooms/custom/CustomRoom";
 
 /**
- * A room's front page (`/r/<t>/`, design §11): its greeting and its sender's card; a custom front
- * page where the room has one (its home item, an interactive page or a doc, with the reader's fields filled in);
- * and the standard list (lib/rooms/front-page.ts): its items in the room's order and its owner's sections, each
- * with a line about it, what kind of thing it is, whether it is new or updated since this reader was last here,
- * when it opens if it is shut, and their own mark on what they have read. `?asked=1` is accepted: the
- * question form (components/rooms/AskForm.tsx) lands here when it was sent without script. Fetching it
- * records nothing: reading time comes from the page's own beats, after a real input.
- *
- * **A custom room is its page**. Where the home item is an
- * interactive page served open, none of the above is drawn round it: the page fills the window from the first
- * pixel and places the room's items and question box itself (components/rooms/custom/CustomRoom.tsx), over one thin
- * strip of Library's own. A home that is shut, or a doc, keeps the pages described above.
+ * Fetching the page records nothing: reading time comes from the page's own beats, after a real input.
+ * `?asked=1` is where the question form lands without script. An interactive home page served open fills
+ * the window and places the room's items itself (components/rooms/custom/CustomRoom.tsx).
  */
 export const dynamic = "force-dynamic";
 
@@ -58,27 +49,24 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   return { title: v.step === "open" ? v.room.name : v.step === "join" ? `Join ${v.room.name}` : "A room" };
 }
 
-/** A section's address on the page, for the long room's links down to it. */
 const sectionId = (n: number) => `room-section-${n + 1}`;
 
-/** A room this long closes its rows up, and offers its sections as links. */
 const LONG_ROOM = 12;
 
 export default async function RoomHome({ params, searchParams }: Params) {
   const { token } = await params;
   const query = (await searchParams) ?? {};
   const asked = query.asked;
-  // Sent back by the gate for their next step on the home's own item: its sheet opens by itself (0044).
   const sheet = query.sheet === "1";
   const v = await loadVisit(token);
   switch (v.step) {
     case "gone":
+      if (v.ended) return <PreviewEnded />;
       notFound();
     case "closed":
       return <VisitorMessage door={await loadDoor(token, v.room, v.organisation)} title="This room has closed" hint={`Ask the person at ${v.organisation} who sent it to you if you still need what was in it.`} />;
     case "join":
       if (v.open) {
-        // Someone this browser already came in as is led to their own link; anyone else says who they are.
         const theirs = await returningLink(getDb(), v.room, (await cookies()).get(RETURN_COOKIE)?.value);
         if (theirs) redirect(`${roomPath(theirs)}/`);
         return (
@@ -94,14 +82,28 @@ export default async function RoomHome({ params, searchParams }: Params) {
       ) : (
         <VisitorMessage door={await loadDoor(token, v.room, v.organisation)} title="This cannot be opened right now" hint="It checks your address with a code by email, which cannot be sent at the moment. Ask the person who sent it." />
       );
-    case "verify":
+    case "verify": {
+      // A forwarded personal link never opens the room as its owner. Someone else at a company's room comes in
+      // as themselves; anyone else is sent back to whoever shared it.
+      const first = v.invitee.name.trim().split(/\s+/)[0] || "the person it was made for";
+      const hint = v.everyVisit
+        ? "This room asks for a code sent to your email each time you visit."
+        : `This link is ${first}'s own. A code sent to their email opens it, and this browser is remembered.${v.join ? "" : ` Not ${first}? Ask the person who sent it to invite you.`}`;
       return v.mail ? (
-        <VisitorMessage door={await loadDoor(token, v.room, v.organisation)} title="Check it is you" hint="This room asks for a code sent to your email each time you visit.">
+        <VisitorMessage door={await loadDoor(token, v.room, v.organisation)} title="Check it is you" hint={hint}>
           <VerifyStep bound={v.masked} request={roomRequestCodeAction.bind(null, token)} check={roomCheckCodeAction.bind(null, token, `${roomPath(token)}/`)} />
+          {v.join && (
+            <details className={styles.notYou} data-not-you="">
+              <summary>Not {first}? Come in as yourself</summary>
+              <p className="fx-hint">Anyone at the company this room was made for can. Confirm your own work email and you get a link of your own.</p>
+              <JoinStep request={joinRequestCodeAction.bind(null, token)} check={joinCheckCodeAction.bind(null, token)} />
+            </details>
+          )}
         </VisitorMessage>
       ) : (
         <VisitorMessage door={await loadDoor(token, v.room, v.organisation)} title="This cannot be opened right now" hint="It asks for a code by email, which cannot be sent at the moment. Ask the person who sent it." />
       );
+    }
     case "open":
       break;
   }
@@ -109,11 +111,9 @@ export default async function RoomHome({ params, searchParams }: Params) {
   const { look, contact, fields } = await loadChrome(v);
   const sources = await sourceSpaceIds(db, v.room);
   const items = await liveItems(db, v.room);
-  // The gate, asked once for every gated item here (any gap closed at the source first).
   const gate = items.some((i) => i.gated) ? await gateView(db, v.room, v.invitee.id, gateOptionsFor(v)) : null;
   const views = await Promise.all(items.map((item) => itemView(db, v.room, v.reader, item, sources, gate ?? undefined)));
   const home = views.find((x) => x.item.isHome);
-  // New and updated since their last visit, from their own visits (a preview as a visitor has none).
   const changes = await changesSince(db, v.invitee.id, items.map((i) => i.id));
   const sections = frontData(frontPage(views, { fields, changes }), gate);
   const total = sections.reduce((n, s) => n + s.items.length, 0);
@@ -159,7 +159,6 @@ export default async function RoomHome({ params, searchParams }: Params) {
   return (
     <VisitorShell token={token} organisation={v.organisation} roomName={v.room.name} look={look} contact={contact} print={home?.item.print ?? true} wide={home?.state === "open" && home.page.kind === "artifact"} preview={v.preview} front>
       {!v.preview && <RoomTracker token={token} item={home?.item.id ?? null} sections={home?.state === "open" && home.page.kind === "doc" ? docSectionsOf(home.version.markdown ?? "") : undefined} />}
-      {/* A room previewed as a visitor (0046) has nobody's name: it names the company, or says nothing. */}
       <FrontGreeting preparedFor={fields.first_name || fields.name || company ? `${fields.first_name || fields.name || company}${(fields.first_name || fields.name) && company ? ` at ${company}` : ""}` : null} title={v.room.name} />
       {owner && <FrontSender name={owner.name} organisation={v.organisation} note={note && <FrontNote>{note}</FrontNote>} />}
       {home && (

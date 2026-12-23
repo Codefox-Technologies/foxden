@@ -17,11 +17,13 @@ People connect their own AI assistant (Claude, Cursor, VS Code and others) to Fo
 connection it reaches every app they can use, with exactly their access. How each person connects is in
 [Connect your AI assistant](/connect/ai-assistant).
 
-**Workspace** › **Assistants** is where you watch and limit those connections for the whole company:
+**Workspace** › **Assistants** is where you watch and limit those connections for the whole company, on one page:
 
-- **Calls**, **Failures**, **Rules**, **Scheduled** and **Events**: each a page of its own that leads back here.
-  Calls and failures show their count for the last 24 hours, and scheduled actions how many are active or paused.
-  **Rules** and **Events** are shown to Owners only.
+- **Held back**: what assistants may not use now, each with the button that gives it back. Owners see it when there is
+  something in it.
+- **Calls**: every call, who made it and how it ended.
+- **Scheduled**: calls people asked their assistant to run later or on a repeat, when there are any.
+- **Other systems told**: where events are sent, and **Add a system**. For Owners.
 - **Asking before acting**: one switch for the whole company.
 
 An agent (an assistant with its own name and access, which never signs in) is created on **People**, not here. See
@@ -42,60 +44,44 @@ An agent (an assistant with its own name and access, which never signs in) is cr
   would need that is refused.
 
 How the asking works for the person is in [Choose whether assistants ask before acting](/connect/ask-before-acting).
+Swift has a hold of its own: see [The hold: what waits for a person](/apps/swift/the-hold).
 
 ## See what assistants did
 
-1. On **Assistants**, select **Calls**. **Assistant calls** opens.
+1. On **Assistants**, look at **Calls**, newest first.
 2. Narrow the list with **Period** (24 hours, 7 days or 30 days), **Person**, **App**, **Kind of tool** or
-   **Outcome**.
-3. Select a call's tool to see what happened around that call.
+   **Outcome**. Choose the failed ones under **Outcome** to see what went wrong, with the reason beside each.
 
-Below the list, **People** lists each person once; choose one to see only their calls. **Kinds of tools** and **Tools**
-list the busiest first.
-
-## Learn from failures
-
-**Failures** groups failed and refused calls by kind, newest first. Each kind is **To look at**, **Fixed** or
-**Expected**:
-
-1. Open a kind to see what happened around it.
-2. Under **What we learned**, choose **Where it stands**: **Fixed** when a change shipped, **Expected** when it is the
-   system working as it should (such as a limit someone set).
-3. Write the cause and the fix under **Note**.
-4. Select **Save note**.
-
-A kind marked **Fixed** that fails again moves back to **To look at**.
+Below the list, **By person** and **By tool** count the same calls, busiest first. Choose a name or a tool to see only
+those calls.
 
 ## Stop something
 
-Open **Assistants** › **Rules**. Each change reaches the apps within a minute and can be undone on the same page.
-**In force now** lists every rule still applied, and **Recent changes** everything set there, newest first.
+An Owner stops something from one of its calls. Find the call, open its actions and choose:
 
-| To stop | Use | What happens |
+| To stop | Choose | What happens |
 |---|---|---|
-| One connection | **One connection** › **Pause a connection**, with the **Key id** shown beside its calls on **Assistant calls** | Every call it makes is refused until you resume it. The connection stays. |
-| A person's assistant in one app | **One person's assistant** › **Pause a person's assistant**, with **Person's id in the product** | Their assistant is refused in that app. They can still use the app themselves. |
-| One tool for everyone | **One tool** › **Take a tool offline**, with the **Tool name** as it appears in the tool list | Nobody's assistant can run it until you bring it back. |
-| A tool that runs too often | **A tool's daily limit** › **Cap a tool** | The tool may run that many times a day. Blank takes the cap off. |
+| One connection | **Pause this connection** | Every call it makes in that app is refused until you resume it. The connection stays. |
+| A person's assistants | **Pause this person's assistants** | Their assistants are refused in that app. They can still use the app themselves. |
+| One tool for everyone | **Take this tool offline** | Nobody's assistant can run it until you bring it back. |
+| One tool, past a number of calls | **Limit per day** | Each person's assistants can run it that many times in 24 hours. Setting it again replaces the limit. |
 
-Each pause and each tool taken offline takes a **Reason**, kept in the activity log. The assistant is not told.
-
-To undo one, find it under **In force now** and select **Resume connection**, **Resume person's assistant**,
-**Bring tool back** or **Remove the cap**.
+A call to one of the gateway's own tools is held back in every app. Each change reaches the apps within a minute and is
+kept in the activity log. To undo one, find it under **Held back** and select **Resume**, **Bring back** or **Remove**.
 
 To cut someone off completely, suspend them on [People](/run-your-company/people): their assistant loses access with
-them. Each person can also disconnect their own assistant on their profile's **Connections** tab.
+them. Each person can also disconnect their own assistant from their profile, under **Your assistant connections**.
 
-## Scheduled actions
+## Scheduled calls
 
-People can ask their assistant to run a call later, or on a repeat. **Scheduled** lists every scheduled call for an
-Owner (a person with **View only** sees only their own), active and paused first.
+**Scheduled** lists every scheduled call that is active or paused, for an Owner (a person with **View only** sees only
+their own).
 
 - **Pause** stops a scheduled call from running. Only its owner resumes it, through their own connection.
 - **Cancel** stops it for good. Its owner would have to schedule it again.
 
 ## Events
 
-**Events** sends a signed message to another system's address when something happens in an app, such as a deal
+Admin can send a signed message to another system's address when something happens in an app, such as a deal
 moving in Fennec or a document being completed in Corsac. Setting one up is covered in
 [Subscribe to events](/connect/events).

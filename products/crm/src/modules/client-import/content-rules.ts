@@ -1,22 +1,12 @@
 /**
- * What the importer reads out of a file it is allowed to open:
- * whether its text carries security findings about a live system (which makes
- * it confidential), whether it is a signed agreement (which raises a proposal
- * to mark the deal's NDA signed), whether structured data is a raw dump,
- * whether a JSON file is a list of decisions, and a title a person would
- * give it. Pure, so each rule is tested on its own.
- *
- * Every answer says why in words a person can check, and never quotes the
- * text it read: the plan and the report name the terms found, not the lines.
+ * Pure. Every answer says why without quoting the text it read: the plan and the report name the terms
+ * found, never the lines.
  */
 
 /**
- * Terms that a security finding uses and a sales pitch rarely needs all of at
- * once. Each counts once however often it appears; a document is marked
- * confidential on three distinct ones together with something that places
- * them in a real system (a severity rating, a file and line, an endpoint, a
- * host), or on a CVE id, or on six distinct terms. Two terms alone ("we find
- * vulnerabilities and exploits") is a pitch, not a finding.
+ * Each term counts once however often it appears. Confidential on three distinct ones together with
+ * something from `IN_A_SYSTEM`, or on a CVE id, or on six distinct terms: two terms alone are a pitch, not
+ * a finding.
  */
 const SECURITY_TERMS: ReadonlyArray<{ term: string; re: RegExp }> = [
   { term: "vulnerability", re: /\bvulnerab(le|ilit(y|ies))\b/i },
@@ -49,7 +39,7 @@ const SECURITY_TERMS: ReadonlyArray<{ term: string; re: RegExp }> = [
 ];
 
 const CVE = /\bCVE-\d{4}-\d{4,}\b/i;
-/** Something that puts findings in a real system: a rating, a file and line, an endpoint, a host. */
+/** What puts findings in a real system: a rating, a file and line, an endpoint, a host. */
 const IN_A_SYSTEM: readonly RegExp[] = [
   /\b(severity|risk|impact)\W{0,4}(critical|high|medium|low)\b/i,
   /\b(critical|high|medium|low)[\s-](severity|risk)\b/i,
@@ -61,12 +51,10 @@ const IN_A_SYSTEM: readonly RegExp[] = [
 
 interface FindingsVerdict {
   confidential: boolean;
-  /** The distinct terms found, for the reason a person reads. */
   terms: string[];
   reason: string | null;
 }
 
-/** Does this text carry security findings about a live system? */
 export function securityFindings(text: string): FindingsVerdict {
   const terms = SECURITY_TERMS.filter((t) => t.re.test(text)).map((t) => t.term);
   const cve = CVE.test(text);
@@ -79,7 +67,10 @@ export function securityFindings(text: string): FindingsVerdict {
 
 const NDA_WORDS = /\b(nda|non[\s-]?disclosure|mutual confidentiality|confidentiality agreement|confidentiality undertaking)\b/i;
 const SIGNED_NAME = /\b(signed|executed|countersigned|fully[\s-]signed)\b/i;
-/** What an e-signature service stamps on a document it completed; a blank signature line on a draft is not one. */
+/**
+ * What an e-signature service stamps on a document it completed; a blank signature line on a draft is not
+ * one.
+ */
 const SIGNED_TEXT: readonly RegExp[] = [
   /docusign envelope id/i,
   /\bcertificate of completion\b/i,
@@ -92,14 +83,12 @@ const SIGNED_TEXT: readonly RegExp[] = [
 ];
 
 interface AgreementVerdict {
-  /** A non-disclosure agreement, by its name or opening. */
   nda: boolean;
-  /** Signed, by its name or by what an e-signature service wrote on it. */
   signed: boolean;
   evidence: string | null;
 }
 
-/** Is this file a signed NDA? Read from its name and its text; a draft NDA is an NDA, not a signed one. */
+/** A draft NDA is an NDA, not a signed one. */
 export function signedAgreement(fileName: string, text: string): AgreementVerdict {
   const name = fileName.replace(/[_\-.]+/g, " ");
   const opening = text.slice(0, 3000);
@@ -113,12 +102,10 @@ export function signedAgreement(fileName: string, text: string): AgreementVerdic
 
 /** How many rows of the same shape make a JSON file a dump rather than a document. */
 const RECORD_ROWS = 20;
-/** Above this, structured data is a dump whatever its shape. */
 const DUMP_BYTES = 1024 * 1024;
 /** A CSV with more lines than this is an export, not a sheet somebody keeps. */
 const CSV_ROWS = 2000;
 
-/** The largest array of objects at the top of a JSON value, or one level down. */
 function largestRecordArray(value: unknown): number {
   const objects = (v: unknown) => (Array.isArray(v) ? v.filter((x) => x !== null && typeof x === "object" && !Array.isArray(x)).length : 0);
   if (Array.isArray(value)) return objects(value);
@@ -142,7 +129,6 @@ export function rawDataReason(ext: string, sizeBytes: number, text: string, pars
   return null;
 }
 
-/** One decision as the importer reads it from a file, before it is matched to the instance's topics. */
 export interface ReadDecision {
   topics: string[];
   decision: string;
@@ -154,14 +140,12 @@ export interface ReadDecision {
 }
 
 const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
-// "house" is what the record called the global scope earlier; a file written then still says it.
+// An older file says "house" for the global scope.
 const scopeOf = (v: unknown): ReadDecision["scope"] => (v === "deal" || v === "company" ? v : v === "global" || v === "house" ? "global" : null);
 
 /**
- * The decisions a JSON value holds, in either of the two shapes a folder may
- * carry: `{ decisions: [{ topics?, decision, decidedBy, date?, reason?, source? }] }`
- * (also with `decidedAt`), or `{ rulings: [{ topic, ruling, by, date }] }`,
- * the shape an AI sales job writes. Null when it is neither, so an ordinary
+ * Two shapes: `{ decisions: [{ topics?, decision, decidedBy, date?, reason?, source? }] }` (also with
+ * `decidedAt`), or `{ rulings: [{ topic, ruling, by, date }] }`. Null when it is neither, so an ordinary
  * JSON file is never mistaken for one. Entries without words are dropped.
  */
 export function readDecisionsFile(parsed: unknown): ReadDecision[] | null {
@@ -199,13 +183,11 @@ export function readDecisionsFile(parsed: unknown): ReadDecision[] | null {
   return null;
 }
 
-/** A topic as the instance offers it: its key, and the label people read (from list_picklists). */
 export interface TopicOption {
   value: string;
   label?: string | null;
 }
 
-/** How one named topic (or a decision's words) was put on the instance's list, for a person to check in the plan. */
 interface TopicMapping {
   from: string;
   to: string;
@@ -215,11 +197,9 @@ interface TopicMapping {
 const topicSlug = (t: string) => t.toLowerCase().trim().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 
 /**
- * Free-text topics that obviously mean one of the shipped ones. Each names
- * the keys it may land on, best first: today's names, then the names an
- * instance seeded earlier still carries (`hosting`, `never_say`,
- * `positioning`), so the same file maps onto either list. An instance's own
- * extra topics are reached by key or label, never through this table.
+ * Free-text topics that mean one of the shipped ones, best key first; the later keys are ones older
+ * instances still carry. An instance's own extra topics are reached by key or label, never through this
+ * table.
  */
 const TOPIC_SYNONYMS: ReadonlyMap<string, readonly string[]> = new Map(
   (
@@ -238,7 +218,7 @@ const TOPIC_SYNONYMS: ReadonlyMap<string, readonly string[]> = new Map(
   ).flatMap(([words, keys]) => words.map((w) => [w, keys] as const)),
 );
 
-/** Words in a decision that say which topic it is about, for a decision that names none. Keys best first, as above. */
+/** For a decision that names no topic. Keys best first, as above. */
 const TOPIC_WORDS: ReadonlyArray<{ keys: readonly string[]; re: RegExp }> = [
   { keys: ["payment_terms"], re: /\b(payment terms?|paid (per|on|in|monthly|upfront)|deposit|invoice[sd]?|instal?lments?|upfront|net \d+|billing)\b/i },
   { keys: ["price"], re: /\b(price[sd]?|pricing|fee|fees|cost|costs|rate|budget|discount)\b/i },
@@ -251,11 +231,7 @@ const TOPIC_WORDS: ReadonlyArray<{ keys: readonly string[]; re: RegExp }> = [
   { keys: ["messaging", "positioning"], re: /\b(position(ing)?|messag(e|ing)|pitch|framing|tone|lead with)\b/i },
 ];
 
-/**
- * An amount in one of the instance's currencies ("AED 5,000", "R5 000", "$5"):
- * each code, and its symbol as English prints it, before a digit. The
- * instance's list, never a list of ours (Corwin).
- */
+/** Each code and its symbol, before a digit ("AED 5,000", "$5"). The instance's list, never a list of ours. */
 function amountIn(currencies: readonly string[]): RegExp | null {
   const marks = new Set<string>();
   for (const currency of currencies) {
@@ -275,12 +251,9 @@ function amountIn(currencies: readonly string[]): RegExp | null {
 }
 
 /**
- * A decision's topics on this instance's list, and how each was found: a
- * topic it names lands on the option with that key, else the one with that
- * label, else the obvious synonym, else `other`; a decision naming none is
- * read for its words, an amount in one of `currencies` meaning price, else
- * `other`. The mapping goes in the plan, so a person corrects a wrong one by
- * editing `topics` before `apply`.
+ * A named topic lands on the option with that key, else that label, else the synonym, else `other`. A
+ * decision naming none is read for its words, an amount in one of `currencies` meaning price. The mapping
+ * goes in the plan for a person to correct.
  */
 export function topicsFor(
   read: ReadDecision,
@@ -308,7 +281,6 @@ export function topicsFor(
       const said = t.re.test(read.decision) || (t.keys[0] === "price" && !!amount?.test(read.decision));
       if (key && said && !mapping.some((m) => m.to === key)) mapping.push({ from: "(its words)", to: key, how: "guessed from the decision's words" });
     }
-    // An instance's own topic the decision names in its words (#1787 follow-up): an admin's "Warranty" topic for "a two-year warranty".
     for (const o of offered) {
       const said = o.label ? topicSlug(o.label).replaceAll("_", " ") : "";
       if (!said || o.value === fallback || TOPIC_WORDS.some((t) => t.keys.includes(o.value)) || mapping.some((m) => m.to === o.value)) continue;
@@ -323,7 +295,7 @@ export function topicsFor(
 const ISO_DATE = /(?:^|[^\d])(\d{4})-(\d{2})-(\d{2})(?:[^\d]|$)/;
 const COMPACT_DATE = /(?:^|[^\d])(20\d{2})(\d{2})(\d{2})(?:[^\d]|$)/;
 
-/** A calendar date in a file name, as YYYY-MM-DD, when it holds a real one. */
+/** As YYYY-MM-DD, only when it is a real date. */
 export function dateInName(name: string): string | null {
   const m = name.match(ISO_DATE) ?? name.match(COMPACT_DATE);
   if (!m) return null;
@@ -338,7 +310,7 @@ const longDate = (iso: string) =>
 const unquote = (v: string) => v.trim().replace(/^(["'])(.*)\1$/, "$2").trim();
 const plainHeading = (h: string) => h.replace(/[*_`]/g, "").replace(/\s+/g, " ").trim();
 
-/** A Markdown file's own title: its front matter's `title` (with its `subtitle`), else an H1 that opens it. */
+/** Its front matter's `title` (with its `subtitle`), else an H1 that opens it. */
 function markdownTitle(text: string): string | null {
   const front = text.match(/^\uFEFF?---\r?\n([\s\S]*?)\r?\n---\s*(\r?\n|$)/);
   if (front) {
@@ -347,7 +319,7 @@ function markdownTitle(text: string): string | null {
     const subtitle = field("subtitle") ? unquote(field("subtitle")!) : "";
     if (title) return subtitle ? `${title}: ${subtitle}` : title;
   }
-  // An H1 counts only when it is what the file opens with; a "## Context" further down names a section, not the file.
+  // An H1 counts only when it opens the file; one further down names a section.
   const body = front ? text.slice(front[0].length) : text;
   const first = body.split(/\r?\n/).find((l) => l.trim() && !/^<!--.*-->$/.test(l.trim()));
   const h1 = first?.match(/^#\s+(.+?)\s*#*\s*$/)?.[1];
@@ -355,10 +327,8 @@ function markdownTitle(text: string): string | null {
 }
 
 /**
- * A title a person would give the file: a Markdown file's own title (front
- * matter, or the H1 it opens with), else its name in words
- * ("2026-09-23-technical-audit.pdf" is "Technical audit, 23 September 2026").
- * Never longer than Fennec allows.
+ * A Markdown file's own title, else its name in words ("2026-09-23-technical-audit.pdf" is "Technical
+ * audit, "). Never longer than Fennec allows.
  */
 export function titleFor(fileName: string, text: string | null): string {
   const own = text ? markdownTitle(text) : null;

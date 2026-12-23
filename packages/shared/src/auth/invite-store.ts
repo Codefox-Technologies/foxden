@@ -1,23 +1,7 @@
 /**
- * Invitations: issue one, find the live one a link names, claim it once,
- * withdraw the open ones for an address.
- *
- * **Why this is here.** `user_invites` is written the same way in Fennec and
- * Corsac (and nearly so in Cape and Arctic): store only the digest of a random
- * token with an expiry, treat a row as live while it is unused, unrevoked and
- * unexpired, and claim it with one conditional UPDATE so two people cannot both
- * accept it. The token mint and the live test are `auth/link-token.ts`
- * (`issueLinkToken`, `linkTokenDigest`); this file is the queries around them.
- *
- * **Each product keeps what it decided:** its table, its lifetime
- * (`LINK_TTL_MS`: Corsac seven days, Fennec fourteen), its token format
- * (Fennec's token and its purpose-keyed digest are `newToken` and `digest`
- * here), the account an acceptance creates, and the audit row. The table is
- * named by its columns, as `keys/api-keys.ts` does; conditions the product
- * builds with its own drizzle (an address match, an organisation) are passed
- * as `where`. Not adopted, and why: Arctic's invites are raw postgres.js with no
- * Drizzle table to hand over, and Cape's acceptance locks the row `for update`
- * and stamps expiry from the database clock, which this store does not.
+ * Only the digest of a token is stored. A row is live while unused, unrevoked and unexpired, and is claimed with
+ * one conditional UPDATE, so two people cannot both accept it. The table, lifetime, token format, account and
+ * audit row stay the product's.
  */
 
 import { and, eq, gt, isNull } from "drizzle-orm";
@@ -25,7 +9,7 @@ import { issueLinkToken, linkTokenDigest } from "./link-token.ts";
 
 /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
 type Col = any;
-/** A Drizzle condition as the product built it (see `keys/api-keys.ts` on why not `SQL`). */
+/** A Drizzle condition as the product built it. */
 type Condition = unknown;
 export type Conn = unknown;
 
@@ -57,9 +41,8 @@ interface AnyDb {
 
 export interface InviteStore<TRow> {
   /**
-   * Insert an invitation lasting `ttlMs`; `values` carries the product's own
-   * columns (id, email, role, who invited). Returns the raw token, which the
-   * caller emails or shows once and which is never stored.
+   * `values` carries the product's own columns. Returns the raw token, which is emailed or shown once and never
+   * stored.
    */
   issue(dbx: Conn, args: { ttlMs: number; values: Record<string, unknown> }): Promise<{ token: string; expiresAt: Date }>;
   /** Unused, unrevoked and strictly before expiry, plus the product's own `where`. */

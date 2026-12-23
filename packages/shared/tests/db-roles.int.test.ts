@@ -6,13 +6,10 @@ import { assertIntegrationDatabase } from "../src/testing/db-guard.ts";
 import { CAPE_RUNTIME_ROLE, ensureRuntimeRole } from "../../../products/cape/scripts/runtime-role.mjs";
 
 /**
- * Role grants (suite database plan §12): two products' runtime roles on one server, as the suite server will hold
- * them, plus Cape's own options through Cape's own caller. Needs a disposable server and a SUPERUSER login in
- * `TEST_DATABASE_URL` (database name marked test, e.g. `postgres://postgres:postgres@localhost:5432/roles_test`): it
- * creates and drops cluster-wide roles and three databases, all named `rt_*`.
- *
- * Alpha and Beta run the plan's split: the cluster half as the superuser, the database half as the database's own
- * non-superuser owner. Cape runs as on its own box today: both halves as the owner `POSTGRES_USER`.
+ * Needs a disposable server and a SUPERUSER login in `TEST_DATABASE_URL` (database name marked test): it creates
+ * and drops cluster-wide roles and three databases, all named `rt_*`. Alpha and Beta run the split: the cluster
+ * half as the superuser, the database half as the database's non-superuser owner. Cape runs both as the owner
+ * `POSTGRES_USER`.
  */
 const rawUrl = process.env.TEST_DATABASE_URL;
 if (!rawUrl) {
@@ -26,8 +23,11 @@ const products = {
 };
 const capeDb = "rt_cape_test";
 const capeRole = "rt_cape_app";
-const roles = ["rt_alpha_app", "rt_beta_app", "rt_cape_app", "rt_alpha_owner", "rt_beta_owner"];
-const databases = ["rt_alpha_test", "rt_beta_test", capeDb];
+// As on a shared server: both halves run as the owner, which holds CREATEROLE and nothing else, so no product
+// container ever holds the server's superuser password.
+const gamma = { product: "rt_gamma", connectionLimit: 5, db: "rt_gamma_test", owner: "rt_gamma_owner" };
+const roles = ["rt_alpha_app", "rt_beta_app", "rt_cape_app", "rt_gamma_app", "rt_alpha_owner", "rt_beta_owner", "rt_gamma_owner"];
+const databases = ["rt_alpha_test", "rt_beta_test", capeDb, gamma.db];
 
 describe.skipIf(!rawUrl)("runtime roles on a shared server (roles.mjs)", () => {
   let admin: postgres.Sql;
@@ -124,6 +124,36 @@ describe.skipIf(!rawUrl)("runtime roles on a shared server (roles.mjs)", () => {
     const owner = connect(products.alpha.owner, PASSWORD, products.alpha.db);
     await owner`CREATE TABLE later (id serial PRIMARY KEY)`;
     await expect(alpha`INSERT INTO later DEFAULT VALUES RETURNING id`).resolves.toEqual([{ id: 1 }]);
+  });
+
+  it("an owner with CREATEROLE alone runs both halves, again and again, and reaches no other product's role", async () => {
+    await admin.unsafe(`CREATE ROLE ${gamma.owner} LOGIN NOSUPERUSER NOCREATEDB CREATEROLE PASSWORD '${PASSWORD}'`);
+    await admin.unsafe(`CREATE DATABASE ${gamma.db} OWNER ${gamma.owner}`);
+    const owner = connect(gamma.owner, PASSWORD, gamma.db);
+    await owner`CREATE TABLE items (id serial PRIMARY KEY, v text)`;
+    const opts = { product: gamma.product, connectionLimit: gamma.connectionLimit };
+    // The second run is an ALTER ROLE, which Postgres 16+ refuses to a non-superuser naming NOSUPERUSER.
+    for (let run = 0; run < 2; run += 1) {
+      await ensureRoles(owner, { ...opts, password: PASSWORD });
+      await ensureGrants(owner, opts);
+    }
+    const app = connect("rt_gamma_app", PASSWORD, gamma.db);
+    await expect(app`INSERT INTO items (v) VALUES ('g') RETURNING v`).resolves.toEqual([{ v: "g" }]);
+    await refused(connect("rt_gamma_app", PASSWORD, products.alpha.db)`SELECT 1`);
+    await refused(owner.unsafe(`ALTER ROLE rt_alpha_app PASSWORD 'stolen-0123456789abcdef'`));
+    await refused(owner.unsafe(`CREATE ROLE rt_gamma_wide CREATEDB`));
+    const [row] = await admin`SELECT rolsuper, rolcreatedb, rolcreaterole, rolinherit, rolconnlimit FROM pg_roles WHERE rolname = 'rt_gamma_app'`;
+    expect(row).toEqual({ rolsuper: false, rolcreatedb: false, rolcreaterole: false, rolinherit: false, rolconnlimit: 5 });
+  });
+
+  it("an owner without superuser refuses a runtime role a superuser widened, instead of leaving it wide", async () => {
+    await admin`ALTER ROLE rt_gamma_app CREATEDB`;
+    const owner = connect(gamma.owner, PASSWORD, gamma.db);
+    await expect(ensureRoles(owner, { product: gamma.product, connectionLimit: gamma.connectionLimit, password: PASSWORD }))
+      .rejects.toThrow(/holds CREATEDB, which only a superuser can take back/);
+    await ensureRoles(admin, { product: gamma.product, connectionLimit: gamma.connectionLimit, password: PASSWORD });
+    const [row] = await admin`SELECT rolcreatedb FROM pg_roles WHERE rolname = 'rt_gamma_app'`;
+    expect(row).toEqual({ rolcreatedb: false });
   });
 
   it("no product role holds a monitoring or bulk-data role, and one granted by hand is taken back", async () => {

@@ -7,32 +7,21 @@ import { isFolder } from "./folder";
 import { docSummary, firstSentence } from "./summary";
 
 /**
- * A space's automatic index and log (build phase release 5, item 2; design §7.1): Karpathy's `index.md` and `log.md`,
- * generated from the space's versions every time they are read and never kept by hand, so no agent is asked to keep an
- * index page current and no run overwrites a person's lines in one. They are views: nothing here writes, and a page a
- * person made to be an index is a page like any other, never touched.
- *
- * - **The index** lists the space's live pages by section, in tree order: each top-level page that holds pages is a
- *   section of its own, and the top-level pages that hold none are one section first. Each page has its one line
- *   (lib/pages/summary.ts: a description property, else its first sentence; no AI). A version flagged for holding a
- *   credential gives no line, to anyone (§16.4).
- * - **The log** lists the space's versions newest first: which page, which version, when, who wrote it (each a person
- *   or an agent), how (on screen, over MCP, an import or a sync), its note and its name. Paged by a keyset cursor.
- *
- * Both are read under the caller's access: a space they cannot read answers null, as one that does not exist does.
+ * Views, never written, so no run overwrites a person's lines in a page kept by hand. A version flagged
+ * for holding a credential gives no line, to anyone. A space the caller cannot read answers null, as one
+ * that does not exist does.
  */
 
 /** At most this many pages are indexed in one answer, as `list_pages` lists at most 500. */
-export const INDEX_MAX_PAGES = 500;
+const INDEX_MAX_PAGES = 500;
 export const LOG_DEFAULT = 50;
 export const LOG_MAX = 200;
 
-export interface IndexPage {
+interface IndexPage {
   page_id: string;
   title: string;
   kind: PageKind;
   key: string | null;
-  /** How deep under its section: 0 for the section's own pages. */
   depth: number;
   folder: boolean;
   template?: TemplateScope;
@@ -41,7 +30,7 @@ export interface IndexPage {
   version: number | null;
 }
 
-export interface IndexSection {
+interface IndexSection {
   /** The top-level page the section is, or null for the top-level pages that hold none. */
   page_id: string | null;
   title: string;
@@ -130,12 +119,11 @@ export async function spaceIndex(db: DbOrTx, viewer: Viewer, spaceId: string): P
   return { sections: loose.pages.length ? sections : sections.slice(1), pages: rows.length, truncated: listed < rows.length };
 }
 
-export interface LogEntry {
+interface LogEntry {
   at: string;
   page_id: string;
   title: string;
   version: number;
-  /** Who wrote it: each a person or an agent here, or a git author an import named who is nobody here. */
   by: Array<{ name: string; kind: "person" | "agent" | "imported" }>;
   /** How it was written: on screen (`editor`), over MCP (`mcp`, an AI's), an import, a sync, a restore, a rename's link rewrite, a render. */
   channel: VersionChannel;
@@ -143,7 +131,6 @@ export interface LogEntry {
   session_id: string | null;
   note: string | null;
   name: string | null;
-  /** The page's first version: it was made here. */
   made: boolean;
 }
 

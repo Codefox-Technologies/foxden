@@ -7,16 +7,16 @@ import { Plus } from "lucide-react";
 import { Dialog } from "@brand/react/Dialog";
 import { buttonClass } from "@brand/react/controls";
 import { ModalContent, ModalFooter } from "@/components/modal";
-import { Field, Input, Select } from "@/components/ui";
+import { Field, Input } from "@/components/ui";
 import { createDashboardAction, type DashboardActionState } from "../dashboard/actions";
 
 /**
- * "New report": blank with a name, or from one of the templates (Bastian,
+ * "New report": blank, with a name; the templates are the cards under it (Bastian,
  * "I would prefer to configure the report ... myself on Fennec"). A
  * report is a dashboard, so it is the dashboard's own create, opening the new
  * report ready to edit.
  */
-export function NewReportButton({ templates }: { templates: Array<{ key: string; name: string }> }) {
+export function NewReportButton() {
   const t = useTranslations("reports.home");
   const [open, setOpen] = useState(false);
   const [state, action, pending] = useActionState<DashboardActionState, FormData>(createDashboardAction, {});
@@ -29,16 +29,6 @@ export function NewReportButton({ templates }: { templates: Array<{ key: string;
       <Dialog open={open} onClose={() => setOpen(false)}>
         <ModalContent title={t("new")} description={t("newHint")} closeLabel={t("close")} record={null}>
           <form action={action} className="space-y-4">
-            <Field label={t("startFrom")}>
-              <Select name="from" defaultValue="">
-                <option value="">{t("blank")}</option>
-                {templates.map((template) => (
-                  <option key={template.key} value={`template:${template.key}`}>
-                    {template.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
             <Field label={t("name")} hint={t("nameHint")}>
               <Input name="name" maxLength={80} />
             </Field>

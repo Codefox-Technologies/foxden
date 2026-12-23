@@ -6,17 +6,14 @@ import type { GoogleConnectionInfo } from "@/modules/integrations/google/connect
 import { refreshAccessToken, type MicrosoftTokenResponse } from "./oauth";
 
 /**
- * The stored Microsoft 365 grant, the twin of `google/connection.ts`: an
- * encrypted `{refreshToken, accessToken, expiresAt}` per user. One difference
- * that matters: Entra rotates the refresh token on every refresh, so the new
- * one is written back each time. Dropping it would leave every connection dead
- * once the first token's inactivity window ran out (about 90 days).
+ * Encrypted, per user. Unlike Google, Entra rotates the refresh token on every refresh: the new one must
+ * be written back each time, or the connection dies after about 90 days.
  */
 
 interface TokenCache {
   refreshToken: string;
   accessToken: string;
-  /** epoch ms when accessToken expires (with a 60s margin). */
+  /** Epoch ms, with a 60s margin. */
   expiresAt: number;
 }
 
@@ -33,7 +30,7 @@ async function rowOf(tx: DbOrTx, userId: string) {
   )[0];
 }
 
-/** The same shape as Google's status, so the settings card and the panel read both alike. */
+/** The same shape as Google's status. */
 export async function connectionStatus(tx: DbOrTx, userId: string): Promise<GoogleConnectionInfo> {
   const row = await rowOf(tx, userId);
   return {
@@ -84,8 +81,8 @@ export async function deleteConnection(tx: DbOrTx, userId: string): Promise<void
 }
 
 /**
- * A valid access token, refreshed (and the rotated refresh token persisted)
- * when expired. Throws MicrosoftNotConnected when there is no stored grant.
+ * When expired it is refreshed and the rotated refresh token saved. Throws MicrosoftNotConnected when
+ * there is no stored grant.
  */
 export async function getAccessToken(
   tx: DbOrTx,
@@ -106,4 +103,12 @@ export async function getAccessToken(
     .set({ tokenCache: encryptSecret(JSON.stringify(next), "microsoft-token"), updatedAt: new Date() })
     .where(eq(microsoftConnections.userId, userId));
   return { accessToken: next.accessToken, accountEmail: row.accountEmail };
+}
+
+/** The stored key and what it was granted, once it is known to work still: what a copy of the connection needs. */
+export async function connectionKey(tx: DbOrTx, userId: string): Promise<{ refreshToken: string; scopes: string[] }> {
+  await getAccessToken(tx, userId);
+  const [row] = await tx.select().from(microsoftConnections).where(eq(microsoftConnections.userId, userId)).limit(1);
+  const cache = JSON.parse(decryptSecret(row!.tokenCache, "microsoft-token")) as TokenCache;
+  return { refreshToken: cache.refreshToken, scopes: row!.scopes.split(/\s+/).filter(Boolean) };
 }

@@ -10,12 +10,9 @@ import { rateLimit } from "@codefox/shared/http/rate-limit";
 import { boundedJson } from "@codefox/shared/http/body";
 
 /**
- * POST /api/s/{slug}/verify — public OTP verify + create-at-open (§8, no
- * API key). Wrong code → { verified: false } and nothing exists; right
- * code → { signingUrl } for the freshly created ceremony. The OTP attempt
- * budget (5 → 15 min lockout) guards the code itself; a per-IP budget on
- * top of it keeps a caller from grinding slugs and codes at all — it is
- * checked before the body is even read, so nothing reaches the database.
+ * Public, no API key. A wrong code creates nothing. The OTP attempt budget guards the code; the per-IP budget
+ * keeps a caller from grinding slugs and codes, and is checked before the body is read, so nothing reaches the
+ * database.
  */
 
 const bodySchema = z

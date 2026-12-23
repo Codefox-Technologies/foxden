@@ -4,9 +4,8 @@ import { receiveSlackEvent } from "@/lib/integrations/slack/events";
 import { enqueueDelivery } from "@/lib/outbox/jobs";
 
 /**
- * POST /api/slack/events: Slack's Events API request URL, for link cards. No session: Slack is the caller, and its
- * signature over the raw body, checked before anything is read, is what authenticates it
- * (lib/integrations/slack/events.ts). It answers within Slack's three seconds; the cards are the delivery lane's.
+ * No session: Slack's signature over the raw body is checked before anything is read. It must answer
+ * within Slack's three seconds, so the cards are the delivery lane's.
  */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

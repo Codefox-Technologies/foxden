@@ -1,16 +1,7 @@
 /**
- * The page around the frame, for `scripts/page-preview.ts`: what a browser is sent at `/page`, `/item` and `/room`.
- *
- * The Library's own, by import, so none of it can drift: the page's half of the sandbox
- * (`components/artifacts/ArtifactFrame.tsx`: the guard, the one-load rule, the messages it hears, how it sizes the
- * frame), the suite's stylesheet (`app/globals.css`) and a room's rules (`components/rooms/visitor.module.css`,
- * `custom/custom.module.css`).
- *
- * Stand-ins: what is the Library's own around the frame (the rail and head of a member's page, a room's band, its
- * question box, its strip), as the same elements in the real classes with stand-in words, or empty blocks of about
- * their height, so the frame stands where it stands in the Library and is given the size it is given there.
- * Nothing here needs a session, and nothing a page asks of a room is done: a question is answered as a manager's
- * preview answers it, and an item it opens is only named in the strip.
+ * The frame's half and the stylesheets are the Library's own, by import. What stands around the frame is a
+ * stand-in in the real classes, about as tall as the real one, so the frame is given the size it gets
+ * there.
  */
 import { useState, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
@@ -26,7 +17,6 @@ import { ConfirmProvider } from "@/packages/brand/react/Dialog";
 
 export type Place = "page" | "item" | "room";
 
-/** What the server writes into the page for this half to read. */
 export interface PreviewPage {
   place: Place;
   title: string;
@@ -34,11 +24,9 @@ export interface PreviewPage {
   guard: string;
 }
 
-/** The reader every reader field is filled as. */
 const READER = { first_name: "Sam", last_name: "Reader", name: "Sam Reader", company: "Example Company", email: "sam.reader@example.com" };
 
 const item = (key: string, title: string, kind: string, kindWord: string) => ({ key, title, kind, kindWord, about: null, change: null, shut: false, opens: null, section: null });
-/** The room a page that is a room is told it stands in. */
 const ROOM: RoomElements = {
   name: "Sample room",
   sender: { name: "Alex Sender", organisation: "Example Sender" },
@@ -49,7 +37,6 @@ const ROOM: RoomElements = {
 
 const post = (path: string, body: unknown) => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
-/** An empty block where the Library draws something of its own, of about its height. */
 const block = (height: number): CSSProperties => ({ height, borderRadius: "var(--fx-radius)", background: "var(--fx-surface-2)" });
 
 function Preview({ place, title, guard }: PreviewPage) {
@@ -72,9 +59,6 @@ function Preview({ place, title, guard }: PreviewPage) {
     </footer>
   );
 
-  // A member reading the page in the Library: the shell, the crumbs and the record's head (app/(app)/p/[id]/page.tsx),
-  // then its card, with the way to download it over the frame (components/artifacts/ArtifactView.tsx). The same
-  // elements in the same classes, with stand-in words, so the frame's place and width are the Library's at any size.
   if (place === "page")
     return (
       <div className="fx-shell">
@@ -139,7 +123,6 @@ function Preview({ place, title, guard }: PreviewPage) {
       </div>
     );
 
-  // An item opened from a custom room: components/rooms/VisitorShell.tsx (custom="item"), app/(outside)/r/[token]/doc/[slug]/page.tsx.
   if (place === "item")
     return (
       <div className={`${visitor.page} ${visitor.pageWide}`} data-custom-item="">
@@ -165,7 +148,6 @@ function Preview({ place, title, guard }: PreviewPage) {
       </div>
     );
 
-  // A custom room's front page, where the page is the room: components/rooms/custom/CustomRoom.tsx.
   return (
     <div className={visitor.page}>
       <div className={custom.room} style={ground ? ({ "--custom-ground": ground } as CSSProperties) : undefined} data-custom-room="" data-frame={running}>

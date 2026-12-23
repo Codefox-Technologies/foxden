@@ -1,18 +1,9 @@
 /**
- * Mint a `csk_` API key for /api/v1, attributed to `--owner` (an email) or,
- * without it, the first admin user.
- *
- *   DATABASE_URL=... APP_SECRET=... BASE_URL=http://localhost:3000 \
- *   ORG_NAME=Corsac EMAIL_BACKEND=none npx tsx scripts/create-api-key.ts --label "zapier" [--owner ops@example.com]
- *
- * A key sees only the documents and templates its creator owns, so a key for
- * an integration that reads templates must be minted as their owner; the
- * script prints how many templates the key will see. An integration that
- * draws from the organisation's shared templates holds an agent's key
- * instead (0033), which an admin mints on Settings → People, so this script
- * refuses an agent.
- *
- * The key is printed ONCE — only its sha256 digest is stored.
+ * DATABASE_URL=... APP_SECRET=... BASE_URL=http://localhost:3000 \
+ * ORG_NAME=Corsac EMAIL_BACKEND=none npx tsx scripts/create-api-key.ts --label "zapier" \
+ * [--owner ops@example.com]
+ * Without `--owner` the key is the first admin's. It sees only what its creator owns, so mint it as the owner
+ * of the templates it needs. An agent is refused: an admin mints its key on Settings. The key is printed once.
  */
 import { and, asc, count, eq, sql as q } from "drizzle-orm";
 import { createApiKey } from "@/lib/api/keys";
@@ -40,7 +31,7 @@ async function main() {
         .orderBy(asc(users.createdAt))
         .limit(1);
   if (owner?.kind === "agent") {
-    console.error("That is an agent: a manager mints its keys on Settings → People, where the mint is recorded.");
+    console.error("That is an agent: a manager mints its keys on Settings → API and webhooks, where the mint is recorded.");
     process.exit(1);
   }
   if (!owner) {

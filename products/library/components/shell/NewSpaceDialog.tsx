@@ -12,7 +12,6 @@ import { WHO_CAN_OPEN } from "@/components/spaces/access-words";
 import { WHAT_A_SPACE_IS } from "@/components/spaces/type-words";
 import { slugify } from "@/lib/spaces/slugify";
 
-/** A space type as New space offers it: its names, the rung a new one starts on, and the record it may link to. */
 export interface NewSpaceType {
   key: string;
   singular: string;
@@ -23,14 +22,11 @@ export interface NewSpaceType {
 }
 
 /**
- * Making a space: its name and who can open it, and that is all most people are asked (owner: nothing asked
- * before the person needs it). Its type (the organisation's own, in their sidebar order, 0043) is one row of choices, drawn
- * only where there is more than one, and the rung on the sharing ladder starts where the type says. The maker becomes
- * its first manager, and lands in it with a line saying where it now lives in their sidebar (NewSpaceWelcome). The
- * address its name gives it is shown as it is typed. The rarer choices wait under "More options": the record a linked type's space stands for, and
- * whether its pages come from git (§5.7), a switch for the people who manage Library (`mayMirror`).
+ * The maker becomes its first manager. A type is asked for only where there is more than one, and the
+ * sharing rung starts where the type says. `mayMirror` offers git (More options) to the people who manage
+ * Library.
  */
-export function NewSpaceDialog({ types, compact = false, mayMirror = false, defaultType, primary = false, defaultOpen = false }: { types: readonly NewSpaceType[]; compact?: boolean; mayMirror?: boolean; /** The type it starts on (a type's own page); else the first. */ defaultType?: string; /** The one thing to do on the screen (an empty list). */ primary?: boolean; /** Open as the screen arrives (Ctrl K's New space, `/spaces?new=1`). */ defaultOpen?: boolean }) {
+export function NewSpaceDialog({ types, compact = false, mayMirror = false, defaultType, primary = false, defaultOpen = false }: { types: readonly NewSpaceType[]; compact?: boolean; mayMirror?: boolean; defaultType?: string; primary?: boolean; defaultOpen?: boolean }) {
   const first = types.find((t) => t.key === defaultType) ?? types[0];
   const [key, setKey] = useState(first?.key ?? "");
   const [rung, setRung] = useState<Visibility>(first?.defaultVisibility ?? "private");
@@ -40,7 +36,6 @@ export function NewSpaceDialog({ types, compact = false, mayMirror = false, defa
   const more = mayMirror || !!type?.linkWords;
   return (
     <Dialog defaultOpen={defaultOpen}>
-      {/* Compact, it is the rail's quiet "+"; in a head, a default-size button with its icon and its name. */}
       <DialogTrigger className={compact ? "fx-btn fx-btn-ghost fx-btn-xs" : primary ? "fx-btn fx-btn-primary" : "fx-btn"} aria-label="New space" title={compact ? "New space" : undefined}>
         <PlusIcon />
         {!compact && <span>New space</span>}
@@ -75,8 +70,8 @@ export function NewSpaceDialog({ types, compact = false, mayMirror = false, defa
               name="visibility"
               value={rung}
               onValueChange={(v) => setRung(v as Visibility)}
-              // The ladder's short words (its chips: Everyone, Managers, Private), since its labels speak of "members" for
-              // the whole organisation, beside a space's own members; what each means here is the line under it.
+              // The ladder's chip words, since its labels speak of "members" for the whole organisation, beside a
+              // space's own members.
               options={VISIBILITY_ORDER.map((v) => ({ value: v, label: VISIBILITY_COPY[v].chip, description: WHO_CAN_OPEN[v] }))}
             />
             <p className="fx-hint">You will manage it. Add people once it is made, from its More menu, People and settings.</p>

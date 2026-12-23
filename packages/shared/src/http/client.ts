@@ -1,33 +1,34 @@
 /**
- * The browser's side of a JSON endpoint: `apiFetch<T>` and the `ApiError` it
- * throws. Offline becomes `ApiError.OFFLINE` with a sentence (an abort is
- * rethrown untouched); a bare status gets a plain sentence. Error bodies are
- * read in every shape the suite answers with (problem+json, `{ error: { code,
- * message } }`, `{ error }`, `{ code }`, Nest's `{ message }`).
+ * The browser's side of a JSON endpoint. Offline becomes `ApiError.OFFLINE` with a sentence; an abort is rethrown
+ * untouched. Error bodies are read in every shape the suite answers with.
  */
 
 export class ApiError extends Error {
   /** Not a response at all: the request never reached the server. */
   static readonly OFFLINE = 0;
 
+  readonly status: number;
+  readonly code: string;
   constructor(
-    readonly status: number,
+    status: number,
     message: string,
     /** The server's machine code, or `request_failed` / `offline`. */
-    readonly code: string = status === ApiError.OFFLINE ? "offline" : "request_failed",
+    code: string = status === ApiError.OFFLINE ? "offline" : "request_failed",
   ) {
     super(message);
+    this.status = status;
+    this.code = code;
     this.name = "ApiError";
   }
 }
 
 const OFFLINE_MESSAGE = "Could not reach the server. Check your connection and try again.";
 
-/** Pulse's table, minus its product name: said only when the server said nothing. */
+/** Said only when the server said nothing. */
 const BY_STATUS: Record<number, string> = {
   401: "Your session has ended. Sign in again to continue.",
   403: "You do not have access to that.",
-  404: "That is no longer here — it may have been moved or deleted.",
+  404: "That is no longer here: it may have been moved or deleted.",
   408: "That took too long. Try again.",
   409: "Someone changed this while you had it open. Reload and try again.",
   413: "That is too large.",
@@ -57,8 +58,8 @@ export function readErrorBody(body: unknown): { message?: string; code?: string 
 }
 
 /**
- * Parsed body, or throw `ApiError`. A string body is sent as JSON unless the
- * caller set a type; `FormData` keeps its boundary; 204 resolves to `undefined`.
+ * A string body is sent as JSON unless the caller set a type; `FormData` keeps its boundary; 204 resolves to
+ * `undefined`.
  */
 export async function apiFetch<T>(url: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);

@@ -7,31 +7,19 @@ import { toast, toastError } from "@brand/react/toast-store";
 import { TONES, type Tone } from "@/common/tones";
 import { Badge } from "@/components/ui";
 
-/** The tone of the swatch an event came from, when it came from one. */
+/** Null when it came from none. */
 const swatchOf = (target: EventTarget) => {
   const input = target as HTMLInputElement;
   return input.type === "radio" ? TONES.find((tone) => tone === input.value) : undefined;
 };
 
 /**
- * The colour of an option or a stage: radio swatches over `TONES` in a
- * popover. Each swatch is the Badge itself, wearing that tone and the value's
- * own label, so what you pick is exactly what the lists and boards will show:
- * there is no free colour to pick, only the suite's measured ones.
- *
- * In a form it posts the tone under `name`. With `onChange` (a bound server
- * action) it saves on its own, once, when the popover closes: the arrow keys
- * step through radios one change at a time, and six steps are not six saves.
- * A save that comes back `{ error }` puts the old tone back and says why.
- *
- * Opened, focus lands on the tone it holds. A click on a swatch (a press, or
- * a screen reader's, which no key or pointer starts), Enter or Space keeps
- * that tone and closes; the arrow keys only move the choice; Tab closes on
- * the choice made, as a press outside does; Escape closes on the tone it
- * opened with. The browser reports an arrow key's step as a click on the next
- * radio, with no detail, which is also how it reports a press on a swatch's
- * label, so a step is told from a pick by the arrow key before it, not by
- * the click.
+ * In a form it posts the tone under `name`. With `onChange` it saves once, when the popover closes: arrow
+ * keys step through radios, and six steps are not six saves. A save that comes back `{ error }` puts the
+ * old tone back.
+ * A click, Enter or Space keeps that tone and closes; Tab closes on the choice made, as a press outside
+ * does; Escape closes on the tone it opened with. The browser reports an arrow key's step as a click on
+ * the next radio, so a step is told from a pick by the arrow key before it, not by the click.
  */
 export function TonePicker({
   value,
@@ -43,9 +31,7 @@ export function TonePicker({
 }: {
   value: Tone;
   name?: string;
-  /** The control's name: "Colour of Rung". */
   label: string;
-  /** What each swatch says: the value's own label. */
   text: string;
   onChange?: (tone: Tone) => Promise<{ error?: string } | void> | void;
   disabled?: boolean;
@@ -54,7 +40,6 @@ export function TonePicker({
   const group = useId();
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState(value);
-  // The server's tone wins once a save lands, or after someone else's.
   useEffect(() => setPicked(value), [value]);
   const touched = useRef<"pointer" | "arrow" | "escape" | null>(null);
 
@@ -98,9 +83,8 @@ export function TonePicker({
           const tone = swatchOf(event.target);
           // The popover closes itself on Escape, and asks us with which tone.
           if (event.key === "Escape") touched.current = "escape";
-          // Tab takes focus out of the swatches but not out of the popover, and a
-          // later Escape would reach it from outside, unmarked, and save: so it
-          // closes here, on the choice made.
+          // Tab leaves the swatches but not the popover, and a later Escape would reach it from outside, unmarked,
+          // and save: so it closes here, on the choice made.
           else if (event.key === "Tab") close(picked);
           else if (tone && (event.key === "Enter" || event.key === " ")) {
             event.preventDefault();
@@ -124,10 +108,8 @@ export function TonePicker({
                 value={tone}
                 checked={picked === tone}
                 onChange={() => setPicked(tone)}
-                // Where the popover puts focus when it opens.
                 data-autofocus={picked === tone ? "" : undefined}
               />
-              {/* A label of 60 characters wraps rather than widen the popover past its cap. */}
               <Badge tone={tone} className="max-w-full min-w-0 text-left whitespace-normal [overflow-wrap:anywhere]">
                 {text}
               </Badge>

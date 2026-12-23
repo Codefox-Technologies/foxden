@@ -27,28 +27,22 @@ import { FavouriteError } from "@/modules/favourites/service";
 import { SettingsError } from "@/modules/settings/registry";
 import { TargetError } from "@/modules/targets/service";
 import { TestRecordError } from "@/modules/test-records/service";
+import { RuleError } from "@/modules/automations/service";
 import { TotalsError } from "@/modules/totals/service";
 
 /**
- * Which thrown errors a model may read, and in what words.
- *
- * The tool wrapper scrubs every thrown error down to "Tool x failed." because a
- * driver error carries SQL, bound parameters and hostnames. That was right for
- * those and wrong for the refusals the services write for a person — "Cape Town
- * is already a site on this company." scrubbed to "Tool create_site failed."
- * leaves an agent nothing to do but retry the same call. So this is an
- * ALLOW-list of classes, never a deny-list of shapes: an error nobody named here
- * stays scrubbed, and a new domain class is opted in by adding it below.
+ * The tool wrapper scrubs every thrown error, because a driver error carries SQL, bound parameters and
+ * hostnames. This is an ALLOW-list of classes a model may read, never a deny-list: an error nobody named
+ * here stays scrubbed.
  */
 
 /**
- * A refusal written in the MCP layer or its bindings for the caller to read —
- * a date that does not parse, a note with no subject, a pipeline that does not
- * exist. Thrown instead of a bare `Error` so it reaches the model verbatim.
+ * A refusal written in the MCP layer for the caller to read. Thrown instead of a bare `Error` so it
+ * reaches the model verbatim.
  */
 export class ToolInputError extends Error {}
 
-/** Domain classes whose messages are sentences for a person (see each `throw`). */
+/** Domain classes whose messages are sentences for a person. */
 const PUBLIC_ERROR_CLASSES: ReadonlyArray<abstract new (...args: never[]) => Error> = [
   ToolInputError,
   BoardError,
@@ -71,6 +65,7 @@ const PUBLIC_ERROR_CLASSES: ReadonlyArray<abstract new (...args: never[]) => Err
   RecordError,
   ReportError,
   RequiredFieldsError,
+  RuleError,
   SavedViewError,
   SettingsError,
   SiteError,
@@ -83,7 +78,7 @@ const PUBLIC_ERROR_CLASSES: ReadonlyArray<abstract new (...args: never[]) => Err
 /** How many zod issues to name before saying "and N more". */
 const MAX_ISSUES = 5;
 
-/** `field.path: message; …` — what a schema refused, never the raw issue JSON. */
+/** `field.path: message; ...`, never the raw issue JSON. */
 function summariseZod(err: ZodError): string {
   const issues = err.issues.slice(0, MAX_ISSUES).map((i) => {
     const path = i.path.join(".");
@@ -94,10 +89,8 @@ function summariseZod(err: ZodError): string {
 }
 
 /**
- * The text a model should read for `err` thrown by `tool`, or undefined when
- * the error is not on the allow-list (the caller then scrubs it). `allowDuplicate`
- * says whether the tool takes that override, so the duplicate answer only
- * offers a way forward the tool actually has.
+ * Undefined when the error is not on the allow-list (the caller then scrubs it). `allowDuplicate` says
+ * whether the tool takes that override, so the duplicate answer only offers a way forward the tool has.
  */
 export function publicErrorText(
   tool: string,

@@ -1,10 +1,6 @@
 /**
- * A page shared with a colleague, told to that colleague (design §9, audit C5):
- * `createShare` (lib/shares/write.ts) enqueues `library.deliver.notice.share` in its transaction, the
- * delivery lane hands its payload here, and this tells the colleague through `notify()`
- * (lib/notifications/notify.ts), which keeps each person's choices. "Ada shared Q4 pricing plan with you",
- * opening `/shared/<id>`, checked against the share and never the page's space (§8.4), so a share revoked
- * before it is read hides the entry. An outsider's share (an address, a link) tells no member.
+ * Checked against the share and never the page's space, since the colleague reaches it through the share.
+ * An outsider's share tells no member.
  */
 import { and, eq } from "drizzle-orm";
 import { pages, shares, users } from "@/lib/db/schema";
@@ -33,7 +29,6 @@ export async function fanOut(payload: Record<string, unknown>, { db }: DeliveryC
       actorName: row.sharer,
       pageId: row.pageId,
       shareId,
-      dedupeKey: `share.received:${shareId}`,
     },
   ]);
 }

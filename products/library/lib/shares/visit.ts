@@ -1,14 +1,6 @@
 /**
- * Opening a share link (design §8.4; `/r/_s/<token>`): what the person holding it is shown, step by step.
- *
- * 1. The link itself: unknown and revoked read the same ("does not work"); then expired, then withdrawn.
- * 2. Its password, when it has one, once per visit.
- * 3. Verification, when it asks for it: a code sent to the address it is bound to, or to the address
- *    the person gives for a link that asks anyone to verify. Once per visit.
- * 4. Only then the delivery boundary (lib/outsiders/deliver.ts), so nothing about what is shared, its
- *    title included, is said to someone who has not passed the steps.
- *
- * A visit (lib/outsiders/session.ts) remembers the passed steps, for this share only.
+ * Unknown and revoked read the same ("does not work"). Nothing about what is shared, its title included,
+ * is said to someone who has not passed the password and the code.
  */
 import { verifyPassword } from "@codefox/shared/auth/password.ts";
 import { and, eq } from "drizzle-orm";
@@ -21,7 +13,7 @@ import { attemptsInHour, overLimit, recordAttempt } from "@/lib/outsiders/rateli
 import { readVisit, type Visit } from "@/lib/outsiders/session";
 import { pinOf, shareByToken, shareState, type ShareRow } from "./share";
 
-export interface LinkContext {
+interface LinkContext {
   organisation: string;
 }
 
@@ -63,10 +55,7 @@ const TOO_MANY = "Too many wrong passwords. Try again in an hour.";
 
 export type PasswordChecked = { ok: true } | { ok: false; message: string };
 
-/**
- * A link's password, checked by the shared argon2id (`verifyPassword`), with at most
- * `LIBRARY_SHARE_PASSWORD_TRIES` wrong ones an hour per link, whoever sends them (ratelimit.ts).
- */
+/** At most `LIBRARY_SHARE_PASSWORD_TRIES` wrong ones an hour per link, whoever sends them. */
 export async function checkLinkPassword(db: DbOrTx, share: ShareRow, password: string, now = new Date()): Promise<PasswordChecked> {
   if (!share.passwordHash || shareState(share, now) !== "live") return { ok: false, message: "This link no longer works." };
   const limit = shareSettings().passwordTriesHourly;

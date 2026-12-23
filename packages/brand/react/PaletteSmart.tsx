@@ -6,32 +6,33 @@ import { useLocale } from "./locale";
 import type { PaletteMessages } from "./messages/palette";
 import type { PaletteCommand, PalettePanel, PaletteSource } from "./CommandPalette";
 import type { SuiteLink } from "../../shared/src/apps/registry";
+import { placeName } from "../../shared/src/apps/places";
 import { suiteHead } from "./AppSwitcher";
 import {
   isWriteEffect,
   queryEverything,
+  confirmAction,
   runAction,
   warmPalette,
   type PaletteAction,
   type PaletteError,
   type PaletteResult,
+  type ChangeCard,
   type RunOutcome,
   type SearchGroup,
   type SearchRow,
 } from "./palette-codefox";
 import { JSON_FIELD, buildArguments, formFor, type ActionForm, type FormField, type FormProblem } from "./palette-form";
+import { ChangeFacts } from "./PaletteAsk";
 import { errorText, linkify } from "./palette-text";
-import type { AskAgent } from "./palette-ask";
+import { askState, heardWarm } from "./palette-ask";
 
 /**
- * The smart half of ⌘K (Admin's `POST /api/palette`, `palette-codefox.ts`): records from every app, and every
- * app's actions as a form. `SuiteKeys` builds `smartPalette(adminOrigin)` once an Admin origin is known and hands
- * the sources to `CommandPalette`; this file owns what they draw. Ask Codefox is not Admin's: it is Codefox's own
- * Culpeo agent (`PaletteAsk.tsx`).
- * Nothing here throws into the palette: a failure is one quiet row.
+ * The smart half of ⌘K, over Admin's `POST /api/palette`: records from every app, and every app's actions as a
+ * form. Nothing here throws into the palette: a failure is one quiet row.
  */
 
-type RunTool = (args: Record<string, unknown>, confirmed: boolean, signal: AbortSignal) => Promise<PaletteResult<RunOutcome>>;
+type RunTool = (call: { args: Record<string, unknown> } | { id: string }, signal: AbortSignal) => Promise<PaletteResult<RunOutcome>>;
 
 /** The sentence for a failure, per kind. `aborted` has none. */
 export function noticeText(m: PaletteMessages, error: PaletteError): string {
@@ -102,7 +103,7 @@ export function smartPalette(
   adminOrigin: string,
   m: PaletteMessages,
   { current = null, links = [], navigate }: SmartOptions = {},
-): { sources: PaletteSource[]; warm: (onAsk?: (agent: AskAgent | null) => void) => void } {
+): { sources: PaletteSource[]; warm: () => void } {
   const outside = (app: string) => !!app && app !== current;
   const head = (app: string) => (outside(app) ? suiteHead(app, links.find((link) => link.id === app)) : undefined);
   // A record in this app opens through its router, with no page load; anything else is another origin.
@@ -113,12 +114,15 @@ export function smartPalette(
   };
 
   // This app's records are a section of their own, listed before every other app's (`palette-rank.ts`).
-  const recordRow = (group: SearchGroup, row: SearchRow, term: string): PaletteCommand => ({
+  const recordRow = (group: SearchGroup, row: SearchRow, term: string, order: number): PaletteCommand => ({
     id: `search:${group.app}:${row.href}`,
     group: outside(group.app) || !current ? m.inEveryApp : m.inThisApp,
     elsewhere: outside(group.app),
+    source: group.app,
+    ...(row.later ? { later: true } : {}),
+    order,
     label: row.label,
-    hint: outside(group.app) ? (row.hint ? `${group.appName} · ${row.hint}` : group.appName) : row.hint,
+    hint: outside(group.app) ? (row.hint ? `${placeName(group.app, group.appName)}, ${row.hint}` : placeName(group.app, group.appName)) : row.hint,
     // The server matched it; the palette's own fuzzy filter must not drop it.
     search: [term],
     leading: head(group.app),
@@ -129,7 +133,7 @@ export function smartPalette(
     id: `action:${action.tool}`,
     group: m.actionsGroup,
     label: action.title,
-    hint: outside(action.app) ? action.appName : undefined,
+    hint: outside(action.app) ? placeName(action.app, action.appName) : undefined,
     search: [term],
     elsewhere: outside(action.app),
     leading: head(action.app),
@@ -150,7 +154,7 @@ export function smartPalette(
       (event) => {
         if (event.type === "actions") actions = event.actions.map((action) => actionRow(action, term));
         else if (event.type === "app") {
-          const rows = event.group.rows.map((row) => recordRow(event.group, row, term));
+          const rows = event.group.rows.map((row, order) => recordRow(event.group, row, term, order));
           // Whichever app answers first, this app's records stay at the head of the list.
           records = event.group.app === current ? [...rows, ...records] : [...records, ...rows];
         }
@@ -173,32 +177,26 @@ export function smartPalette(
   };
 
   let warmedAt = 0;
-  // Ask Codefox's agent, as Admin's last warm answer named it: null (no Ask row) until it says otherwise.
-  let ask: AskAgent | null = null;
-  const warm = (onAsk?: (agent: AskAgent | null) => void) => {
-    if (Date.now() - warmedAt < WARM_EVERY_MS) {
-      onAsk?.(ask);
-      return;
-    }
+  const warm = () => {
+    // Asked again at once while nobody has said whether there is an assistant.
+    const known = askState().status === "ready" || askState().status === "off";
+    if (known && Date.now() - warmedAt < WARM_EVERY_MS) return;
     warmedAt = Date.now();
-    void warmPalette(adminOrigin).then((agent) => {
-      ask = agent;
-      onAsk?.(agent);
-    });
+    void warmPalette(adminOrigin).then(heardWarm);
   };
 
   return { sources: [everything], warm };
 }
 
 function actionPanel(adminOrigin: string, action: PaletteAction): PalettePanel {
-  const run: RunTool = (args, confirmed, signal) => runAction(adminOrigin, action.tool, args, confirmed, signal);
+  const run: RunTool = (call, signal) => ("id" in call ? confirmAction(adminOrigin, call.id, signal) : runAction(adminOrigin, action.tool, call.args, signal));
   return { id: `action:${action.tool}`, title: action.title, commands: [], body: () => <ActionPanelBody action={action} run={run} /> };
 }
 
 type Phase =
   | { name: "idle" }
   | { name: "running" }
-  | { name: "confirm"; args: Record<string, unknown>; effect: string }
+  | { name: "confirm"; card: ChangeCard }
   | { name: "done"; text: string; isError: boolean }
   | { name: "failed"; message: string };
 
@@ -217,16 +215,22 @@ function ActionPanelBody({ action, run }: { action: PaletteAction; run: RunTool 
     root.current?.querySelector<HTMLElement>("input, select, textarea, button")?.focus();
   }, []);
 
-  const set = (name: string, value: string) => setValues((previous) => ({ ...previous, [name]: value }));
+  const set = (name: string, value: string) => {
+    setValues((previous) => ({ ...previous, [name]: value }));
+    // The card is about the values it was made from.
+    if (phase.name === "confirm") setPhase({ name: "idle" });
+  };
 
-  async function execute(args: Record<string, unknown>, confirmed: boolean) {
+  async function execute(call: Parameters<RunTool>[0]) {
     controller.current?.abort();
     const mine = (controller.current = new AbortController());
     setPhase({ name: "running" });
-    const outcome = await run(args, confirmed, mine.signal);
+    const outcome = await run(call, mine.signal);
     if (mine.signal.aborted) return;
-    if (!outcome.ok) setPhase({ name: "failed", message: outcome.error.kind === "signed_out" ? m.signInRow : noticeText(m, outcome.error) });
-    else if (outcome.data.kind === "needsConfirm") setPhase({ name: "confirm", args, effect: outcome.data.effect });
+    if (!outcome.ok) {
+      const unsure = "id" in call && (outcome.error.kind === "network" || outcome.error.kind === "failed");
+      setPhase({ name: "failed", message: unsure ? m.askCardStates.unsure : outcome.error.kind === "signed_out" ? m.signInRow : noticeText(m, outcome.error) });
+    } else if (outcome.data.kind === "needsConfirm") setPhase({ name: "confirm", card: outcome.data.card });
     else setPhase({ name: "done", text: outcome.data.text, isError: outcome.data.isError });
   }
 
@@ -239,7 +243,7 @@ function ActionPanelBody({ action, run }: { action: PaletteAction; run: RunTool 
       return;
     }
     setProblem(null);
-    void execute(built.arguments, false);
+    void execute({ args: built.arguments });
   }
 
   const message = (field: string, label: string): string | undefined => {
@@ -296,12 +300,11 @@ function ActionPanelBody({ action, run }: { action: PaletteAction; run: RunTool 
 
   const jsonError = message(JSON_FIELD, m.formJsonLabel);
   const busy = phase.name === "running";
-  const destructive = phase.name === "confirm" && /destructive/i.test(phase.effect);
   return (
     <div className="fx-palette-body" ref={root}>
       <header className="fx-palette-action-head">
         <p className="fx-palette-action-title">
-          {action.appName}: {action.title}
+          {placeName(action.app, action.appName)}: {action.title}
         </p>
       </header>
       <form className="fx-palette-form" onSubmit={submit} noValidate>
@@ -344,17 +347,17 @@ function ActionPanelBody({ action, run }: { action: PaletteAction; run: RunTool 
       </form>
       <div className="fx-palette-result" aria-live="polite" aria-busy={busy || undefined}>
         {phase.name === "confirm" && (
-          <div className="fx-palette-pending" role="group" aria-label={m.formConfirmTitle}>
-            <p className="fx-palette-pending-title">{m.formConfirmTitle}</p>
+          <section className="fx-palette-ask-card" data-kind={phase.card.kind} data-state="waiting" aria-labelledby={`${base}-card`}>
+            <ChangeFacts card={phase.card} titleId={`${base}-card`} warn way={null} />
             <div className="fx-palette-form-actions">
-              <Button type="button" variant={destructive ? "danger" : "primary"} size="sm" onClick={() => void execute(phase.args, true)}>
+              <Button type="button" variant={phase.card.kind === "delete" ? "danger" : "primary"} size="sm" onClick={() => void execute({ id: phase.card.id })}>
                 {m.formConfirm}
               </Button>
               <Button type="button" variant="ghost" size="sm" onClick={() => setPhase({ name: "idle" })}>
                 {m.formCancel}
               </Button>
             </div>
-          </div>
+          </section>
         )}
         {phase.name === "failed" && <p className="fx-palette-notice">{phase.message}</p>}
         {phase.name === "done" && (

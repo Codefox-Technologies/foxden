@@ -23,9 +23,7 @@ Leads reach **Leads** in several ways. The **Channel** column says which:
 
 - **Website**: a form on your website or a Pampas form sends each enquiry to Fennec. A second enquiry from the
   same person folds onto their open lead instead of making a new one.
-- **Outbound**: your team found the person, through a Lusha capture, prospecting or an accepted **Acquisition**
-  prospect (Acquisition is off unless your server switches it on, see
-  [Running Fennec](/self-host/running-fennec#acquisition-off-on-a-new-install)).
+- **Outbound**: your team found the person, through a Lusha capture or prospecting.
 - **Manual**: someone pressed **+ New lead**, or an AI assistant added it.
 - **Import**: a spreadsheet brought in with **Import CSV**.
 - **Referral**: a partner introduced the person.
@@ -74,8 +72,8 @@ Open a lead to see its stage bar, its timeline, and tiles for the next meeting, 
 5. Say whether it happened, was a no-show or was moved. "A calendar booking does not confirm attendance."
 
 When your calendar or Arctic is connected, Fennec moves leads to **Meeting booked** and **Meeting held** from the
-meetings it sees. This is on for a new install; a person who can manage Fennec turns it off under **Options**, in
-**Let the calendar move a lead's stage**.
+meetings it sees. This is on for a new install; a person who can manage Fennec turns it off on **Settings** ›
+**Pipelines**, with **Let the calendar move a lead's stage**.
 
 If a link from Pampas or Arctic opens **Not filed yet**, Fennec has not made the record. It files a form response
 within a minute or two of it arriving, and a meeting within a minute or two of it ending, and only when one of the
@@ -132,7 +130,7 @@ converts: move it there, then convert. A person who can manage Fennec decides wh
 
 "The CSV needs a header row and at least one data row" means the file is empty or has no header. Once your team's lead
 sources are saved in Settings, a row naming a source that is not on the list is refused too: fix the source in the file,
-or ask a person who can manage Fennec to add it under **Picklists**.
+or ask a person who can manage Fennec to add it under **Settings** › **Fields and lists**.
 
 ### Imported people do not show in Contacts
 

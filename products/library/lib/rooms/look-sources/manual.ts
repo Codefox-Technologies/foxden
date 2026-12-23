@@ -1,7 +1,3 @@
-/**
- * A room's look set on the room by hand (its Look screen): an accent and a logo kept on the room's own
- * row (0023), the logo a PNG, JPEG or WebP read by its bytes, as the organisation's is.
- */
 import { and, eq } from "drizzle-orm";
 import { rooms } from "@/lib/db/schema";
 import type { LookSourceModule } from "../look";

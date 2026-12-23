@@ -6,16 +6,10 @@ import type { Database } from "@/lib/db/client";
 import { users } from "@/lib/db/schema";
 
 /**
- * Codefox Admin's member invitation (`POST /api/admin/members`).
- *
- * Culpeo's people are made at their first sign-in with Codefox (`provisionCodefoxUser`), so a **person**
- * invitation writes nothing and answers `invited` (or `exists`, with the id, when the row is already there; a
- * switched-off account is reported and never switched back on). Admin does not send persons here today.
- *
- * An **agent** never signs in to claim anything, so its row is made here and now and the answer is `created`.
- * An agent invitation is answered `exists` only when the row at that address is itself an agent: a person's row
- * is `conflict`, left alone, because reporting it would have Admin link the agent to that person and the agent's
- * token would then act as them, with their role.
+ * A person invitation writes nothing, and a switched-off account is reported and never switched back on.
+ * An agent invitation answers `exists` only when the row at that address is itself an agent. A person's row
+ * is `conflict`: reporting it would have Admin link the agent to that person, and the agent's token would
+ * then act as them.
  */
 export async function receiveMemberInvitation(
   db: Database,
@@ -39,18 +33,9 @@ export async function receiveMemberInvitation(
 const AGENT_CONFLICT: MemberInvitationResult = { status: "conflict", externalUserId: null };
 
 /** What an agent is called when Admin sent no name for it: a neutral word, not a vendor's. */
-export const DEFAULT_AGENT_NAME = "Agent";
+const DEFAULT_AGENT_NAME = "Agent";
 
-/**
- * Create the agent's user row: no password, `kind: "agent"`, active, a `member`.
- *
- * Culpeo has two roles and `admin` is the only one that administers anything, so the lowest (and only
- * non-administrator) role is `member`, whatever Admin asked for: an admin agent would reach every admin-only
- * tool through the suite gateway, and 0032's CHECK refuses one anyway. The audit row is authored by Codefox
- * Admin (a null actor with `source: "codefox-admin"`, as role changes folded from Admin are) and records what
- * was asked when it was clamped. Two invitations racing meet the unique email: the loser reports the winner's
- * row as `exists`, or `conflict` when a person's first sign-in won.
- */
+/** Always a `member`, whatever Admin asked for: an admin agent would reach every admin-only tool through the gateway. */
 async function provisionAgent(
   db: Database,
   input: { email: string; name: string | null; requestedRole: Role },

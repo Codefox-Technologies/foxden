@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { CalendarClock, Grid3x3, ListFilter, Phone, PhoneCall, PhoneOff, UsersRound } from "lucide-react";
+import { CalendarClock, Grid3x3, ListFilter, PhoneCall, PhoneOff, UsersRound } from "lucide-react";
 import { db } from "@/db/client";
 import { businessWallClock, inBusinessWeek, isBusinessDay } from "@/common/business-days";
 import { weekStartOf } from "@/common/week-start";
@@ -12,8 +12,8 @@ import { outboundCalls } from "@/modules/reporting/outbound-calls";
 import { outreachBookings } from "@/modules/reporting/outreach";
 import { callRhythm } from "@/modules/reporting/period-views";
 import { listCallTargets } from "@/modules/targets/service";
-import { Card, NoValue, timeAgo } from "@/components/ui";
-import { EmptyState } from "@brand/react/feedback";
+import { Card, NoValue } from "@/components/ui";
+import { ActivityLog, type ActivityLogEntry } from "@brand/react/ActivityLog";
 import { formatDuration } from "@codefox/shared/format";
 import { FilterForm } from "@/components/filter-form";
 import { Avatar } from "@brand/react/Avatar";
@@ -39,25 +39,21 @@ import {
 } from "./params";
 import { dateLocale } from "@/common/date-format";
 
-/** Coarse ETA for the call progress chip: "45s" under a minute, else "~2m". */
 function formatEtaSeconds(secs: number): string {
   return secs >= 90 ? `${Math.round(secs / 60)}m` : `${secs}s`;
 }
 
-// Only states that advance ON THEIR OWN drive the auto-refresh. "queued" (a
-// recording awaiting a backfill that won't happen without an operator) and the
-// terminal states must not trigger perpetual 15s polling.
+// Only states that advance on their own drive the auto-refresh, or the page would poll for ever.
 const CALL_IN_FLIGHT = new Set(["transcribing", "analyzing"]);
 
-// Review F6 M-3: a Cape recording plays through Fennec's own route, which fetches it from Cape on press.
+// A Cape recording plays through Fennec's own route, which fetches it from Cape on press.
 const playable = (url: string | null) => features.capeLink() && !!url?.startsWith("/api/calls/cape/");
 
 const DIRECTIONS = ["all", "outbound", "inbound"] as const;
 
-/** The Overview's rate: one decimal, and "no calls" where there is nothing to divide by. */
 const rate = (value: number | null) => (value === null ? "no calls" : `${Math.round(value * 1000) / 10}%`);
 
-/** How each outcome is drawn: a booking or a qualified call is good news, a refusal bad, no answer quiet. */
+/** A booking or a qualified call is good news, a refusal bad, no answer quiet. */
 const OUTCOME_TONE: Record<string, VizTone> = {
   meeting_booked: "good",
   qualified_opportunity: "good",
@@ -72,20 +68,9 @@ const WEEKDAY = (weekday: number) => new Intl.DateTimeFormat("en-GB", { weekday:
 const dayOf = (date: string) => new Date(`${date}T12:00:00Z`);
 
 /**
- * Calls: the calling rhythm, then the call log.
- *
- * The rhythm is the Overview's outreach for these dates and this rep: the
- * headline reads `outboundCalls` (outreach calls, answered, and the calls to
- * the pipeline and unattributed, by `touchSide`) and `outreachBookings`
- * (meetings booked from outreach, the Overview's "Meetings booked
- * (outreach)"), and the pictures under it read `callRhythm`, which counts with
- * the same predicates, so a day's columns add up to the headline. Calls per day sit against the daily calling target when
- * one is set, with each booking under its day; then when people answer, by
- * weekday and hour; then, with more than one rep calling, who made the calls.
- *
- * The call log is every logged call in both directions, calls to the pipeline
- * included, with its own direction, outcome and search filters, and, with
- * Corsac, the document opens after it.
+ * The headline reads `outboundCalls` and `outreachBookings`, the pictures under it `callRhythm`, with the
+ * same predicates, so a day's columns add up to the headline. The call log is every logged call in both
+ * directions, with its own filters.
  */
 export async function CallsTab({
   parsed,
@@ -93,7 +78,6 @@ export async function CallsTab({
   scope,
   ownerId,
   pageSize,
-  children,
   now = new Date(),
 }: {
   parsed: ParsedReportParams;
@@ -102,14 +86,14 @@ export async function CallsTab({
   scope: ReportScope;
   ownerId?: string;
   pageSize: number;
-  children?: ReactNode;
   now?: Date;
 }) {
-  const [t, tv, tc, tt] = await Promise.all([
+  const [t, tv, tc, tt, tw] = await Promise.all([
     getTranslations("reports"),
     getTranslations("reports.viz"),
     getTranslations("common"),
     getTranslations("timeline"),
+    getTranslations("common.views"),
   ]);
   const { callOutcome, callQ, callDir, callPage } = parsed;
   const { window, drill } = scope;
@@ -120,8 +104,7 @@ export async function CallsTab({
     outreachBookings(db, { ...window, ownerId }),
     callRhythm(db, { ...window, ownerId }, now),
     listCallTargets(db),
-    // The list below narrows by direction, outcome and search, and so do the
-    // log's figures above it, so a figure and the rows under it are one set.
+    // The list and the log's figures above it take the same filters, so they are one set.
     callActivity(db, { ...window, ownerId, outcome: callOutcome, direction: callDir, query: callQ || undefined }),
     recentCalls(db, {
       ...window,
@@ -133,7 +116,6 @@ export async function CallsTab({
       offset: (callPage - 1) * pageSize,
       signalExtractionOn: features.callSignalExtraction(),
     }),
-    // The call outcomes as the instance orders and names them (Anselm).
     optionList(db, "call_outcome"),
   ]);
   const outcomeName = (key: string) => outcomeItems.find((i) => i.key === key)?.label ?? t(`callOutcomes.${key}`);
@@ -141,12 +123,10 @@ export async function CallsTab({
   const callTotal = callsResult.total;
   const callPages = pageCount(callTotal, pageSize);
 
-  // A page index outlives the result it was counted against; land on the last
-  // page that has rows rather than an empty list under non-zero figures.
+  // A page index outlives the result it was counted against; land on the last page that has rows.
   const at = clampPage(callPage, callTotal, pageSize);
   if (at !== callPage) redirect(callHref({ callPage: at > 1 ? String(at) : undefined }));
 
-  // The list's own filters: what "clear" clears.
   const listFiltered = Boolean(callQ || callDir || callOutcome);
   const dir: (typeof DIRECTIONS)[number] = callDir === "inbound" || callDir === "outbound" ? callDir : "all";
   const booked = bookings.length;
@@ -154,7 +134,6 @@ export async function CallsTab({
   const tag = (metric: string) => (chunks: ReactNode) => <Num href={drillAs(metric)}>{chunks}</Num>;
   const dates = datesLabel(window, now);
 
-  // Calls per day, a week a column once the dates run past two months.
   const target = targets.find((x) => x.period === "day" && x.ownerId === (ownerId ?? null))?.calls;
   const weekly = rhythm.days.length > 62;
   const columns: Array<DayColumn & { unattributed: number; answered: number; last: string }> = [];
@@ -179,11 +158,13 @@ export async function CallsTab({
   }
   const working = rhythm.days.filter((d) => inBusinessWeek(d.date));
   const metDays = target ? working.filter((d) => d.netNew >= target).length : 0;
-  // Per working day (holidays off too) and per week of the days the business works, as the Overview's Outreach calls tile reads.
+  // Per working day (holidays off too) and per week of the days the business works, as the Overview's
+  // Outreach calls tile reads.
   const workingDays = rhythm.days.filter((d) => isBusinessDay(businessWallClock(d.date, "12:00"))).length;
   const pace = (n: number) => String(Math.round(n * 10) / 10);
 
-  // When people answer: the working week and any other day called on (1 Monday … 7 Sunday), and the hours from the first called to the last.
+  // The working week and any other day called on (1 Monday to 7 Sunday), and the hours from the first called
+  // to the last.
   const week = businessWeek().map((d) => d || 7);
   const weekdays = [1, 2, 3, 4, 5, 6, 7].filter((d) => week.includes(d) || rhythm.grid.some((c) => c.weekday === d));
   const called = rhythm.grid.map((c) => c.hour);
@@ -191,6 +172,62 @@ export async function CallsTab({
   const hours = Array.from({ length: lastHour - firstHour + 1 }, (_, i) => firstHour + i);
   const bestSlot = [...rhythm.grid].filter((c) => c.dials >= 2).sort((a, b) => b.answered - a.answered || b.dials - a.dials)[0];
   const repTop = Math.max(1, ...rhythm.reps.map((r) => r.dials));
+
+  const callEntries: ActivityLogEntry[] = callRows.map((c) => ({
+    id: c.id,
+    at: c.startedAt,
+    who: c.agentEmail ? { name: c.agentEmail } : { name: tc("unassigned"), kind: "machine" },
+    what: (
+      <>
+        {c.direction === "inbound" || c.direction === "outbound" ? t(`callDirection.${c.direction}`) : c.direction}
+        {c.via && c.via !== "mobile" ? ` · ${tt(`via.${c.via}`)}` : ""}
+      </>
+    ),
+    detail: c.contactId ? (
+      <Link href={`/contacts/${c.contactId}`} className="font-medium text-foreground hover:text-accent-700 hover:underline">
+        {c.contactName ?? c.externalNumber ?? <NoValue />}
+      </Link>
+    ) : (
+      <span className="font-medium text-foreground">
+        {c.externalNumber ?? <NoValue />}
+        <span className="ml-1.5 rounded-full bg-accent-100 px-1.5 py-0.5 text-xs font-medium text-accent-700">{t("callNotInContacts")}</span>
+      </span>
+    ),
+    cells: [
+      <span key="outcome" className="tabular-nums">
+        {c.outcome ? outcomeName(c.outcome) : <NoValue />}
+        {c.talkTimeSec > 0 ? ` · ${formatDuration(c.talkTimeSec)}` : ""}
+      </span>,
+      <CallStatusBadge
+        key="status"
+        state={c.processing.state}
+        percent={c.processing.percent}
+        label={t(`callStatus.${c.processing.state}`)}
+        eta={c.processing.etaSeconds != null ? t("callStatusEtaLeft", { eta: formatEtaSeconds(c.processing.etaSeconds) }) : null}
+      />,
+      c.notes || playable(c.recordingUrl) || c.transcript ? (
+        <div key="notes" className="text-xs">
+          {c.notes ? (
+            <p className="whitespace-pre-wrap text-muted-foreground">
+              <span className="font-medium text-foreground/80">{t("callNotesLabel")}</span> {c.notes}
+            </p>
+          ) : null}
+          {playable(c.recordingUrl) ? (
+            <audio controls preload="none" src={c.recordingUrl!} aria-label={t("callRecording")} className="mt-1.5 h-8 w-full max-w-sm" />
+          ) : null}
+          {c.transcript ? (
+            <details className="mt-1.5">
+              <summary className="cursor-pointer text-xs font-medium text-accent-700 hover:text-accent-800">{t("callTranscript")}</summary>
+              <pre className="mt-1 max-h-56 overflow-auto rounded-lg border border-border bg-secondary/30 p-3 text-xs leading-relaxed whitespace-pre-wrap break-words text-foreground/90">
+                {c.transcript}
+              </pre>
+            </details>
+          ) : null}
+        </div>
+      ) : null,
+      <CallRowActions key="actions" callId={c.id} outcomes={offeredOptions(outcomeItems)} outcome={c.outcome} notes={c.notes} label={c.contactName ?? c.externalNumber ?? c.id} />,
+    ],
+  }));
 
   return (
     <ChartTips className="space-y-6">
@@ -200,7 +237,6 @@ export async function CallsTab({
           <p className="text-[15px] leading-relaxed">
             {tv.rich("calls.headline", { made: outreach.made, answered: outreach.connected, rate: rate(outreach.connectRate), booked, mk: tag("calls"), an: tag("connected_calls"), bk: tag("outreach_bookings") })}{" "}
             {booked > 0 && outreach.made > 0 ? tv("calls.perBooking", { n: Math.round(outreach.made / booked) }) : null}{" "}
-            {/* The Overview's talk time and average call, which it no longer shows by default (Bastian). */}
             {outreach.connected > 0 ? tv("calls.talk", { talk: formatDuration(outreach.totalTalkSecs), avg: formatDuration(outreach.avgTalkSecs) }) : null}{" "}
             {workingDays > 0 ? tv("calls.pace", { perDay: pace(outreach.made / workingDays), perWeek: pace((outreach.made * businessWeek().length) / workingDays) }) : null}{" "}
             {outreach.toPipeline > 0 ? tv.rich("calls.pipeline", { count: outreach.toPipeline, p: tag("pipeline_calls") }) : null}{" "}
@@ -280,7 +316,6 @@ export async function CallsTab({
               href={(d) => callHref({ callDir: d === "all" ? undefined : d })}
               className="min-w-0 shrink overflow-x-auto"
             />
-            {/* GET form: every other filter rides along. */}
             <FilterForm action="/reports" className="flex items-center gap-1.5">
               {hiddenParams(current, ["callQ", "callPage"]).map(([k, v]) => (
                 <input key={k} type="hidden" name={k} value={v} />
@@ -305,9 +340,10 @@ export async function CallsTab({
                 </span>
               }
             />
-            {/* Each outcome is the list's filter: a click narrows the calls
-                below to it and a second click clears it. It keeps the whole
-                log under a picked outcome, or there would be nothing to pick. */}
+            {/*
+             * Each outcome filters the calls below; a second click clears it. It keeps the whole log under a picked
+             * outcome, or there would be nothing to pick.
+             */}
             <div className="space-y-2 px-5 py-4">
               <SplitBar
                 label={t("callOutcomesTitle")}
@@ -338,101 +374,41 @@ export async function CallsTab({
                 ) : null
               }
             />
-            {callRows.length === 0 ? (
-              listFiltered ? (
-                <EmptyState bare icon={PhoneOff} headingLevel={3} title={tc("noMatches")} hint={tc("noMatchesHint")} />
-              ) : (
-                <EmptyState bare icon={PhoneOff} headingLevel={3} title={t("callNoneInWindow")} />
-              )
-            ) : (
-              // The calls scroll inside the card, so the filters above stay in reach,
-              // and one or two calls do not shrink it (Dorian).
-              <ul className="max-h-[720px] min-h-[360px] divide-y divide-border overflow-y-auto overscroll-contain">
-                {callRows.map((c) => (
-                  <li key={c.id} className="px-5 py-3 text-xs transition-colors duration-(--fx-motion-press) hover:bg-(--fx-surface-tint)">
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        {c.contactName ? (
-                          <Avatar name={c.contactName} hue={personHue(c.contactId)} person={c.contactId} size="md" />
-                        ) : (
-                          <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full bg-secondary text-muted-foreground"><Phone size={14} /></span>
-                        )}
-                        <div className="min-w-0">
-                          {c.contactId ? (
-                            <Link href={`/contacts/${c.contactId}`} className="text-sm font-medium text-foreground hover:text-accent-700 hover:underline">
-                              {c.contactName ?? c.externalNumber ?? <NoValue />}
-                            </Link>
-                          ) : (
-                            <span className="text-sm font-medium text-foreground">
-                              {c.externalNumber ?? <NoValue />}
-                              <span className="ml-1.5 rounded-full bg-accent-100 px-1.5 py-0.5 text-xs font-medium text-accent-700">{t("callNotInContacts")}</span>
-                            </span>
-                          )}
-                          <div className="mt-0.5 truncate text-muted-foreground">
-                            {c.direction === "inbound" || c.direction === "outbound" ? t(`callDirection.${c.direction}`) : c.direction}
-                            {c.via && c.via !== "mobile" ? ` · ${tt(`via.${c.via}`)}` : ""} · {c.agentEmail ?? <NoValue />}
-                          </div>
-                        </div>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        <div className="text-right text-muted-foreground">
-                          <div className="tabular-nums">
-                            {c.outcome ? outcomeName(c.outcome) : <NoValue />}
-                            {c.talkTimeSec > 0 ? ` · ${formatDuration(c.talkTimeSec)}` : ""}
-                          </div>
-                          <div className="text-muted-foreground/70">{timeAgo(c.startedAt)}</div>
-                        </div>
-                        <CallRowActions callId={c.id} outcomes={offeredOptions(outcomeItems)} outcome={c.outcome} notes={c.notes} label={c.contactName ?? c.externalNumber ?? c.id} />
-                      </div>
-                    </div>
-                    <div className="pl-[42px]">
-                      <CallStatusBadge
-                        state={c.processing.state}
-                        percent={c.processing.percent}
-                        label={t(`callStatus.${c.processing.state}`)}
-                        eta={c.processing.etaSeconds != null ? t("callStatusEtaLeft", { eta: formatEtaSeconds(c.processing.etaSeconds) }) : null}
-                      />
-                      {c.notes ? (
-                        <p className="mt-1 whitespace-pre-wrap text-muted-foreground">
-                          <span className="font-medium text-foreground/80">{t("callNotesLabel")}</span> {c.notes}
-                        </p>
-                      ) : null}
-                      {playable(c.recordingUrl) ? (
-                        <audio controls preload="none" src={c.recordingUrl!} aria-label={t("callRecording")} className="mt-1.5 h-8 w-full max-w-sm" />
-                      ) : null}
-                      {c.transcript ? (
-                        <details className="mt-1.5">
-                          <summary className="cursor-pointer text-xs font-medium text-accent-700 hover:text-accent-800">{t("callTranscript")}</summary>
-                          <pre className="mt-1 max-h-56 overflow-auto rounded-lg border border-border bg-secondary/30 p-3 text-xs leading-relaxed whitespace-pre-wrap break-words text-foreground/90">
-                            {c.transcript}
-                          </pre>
-                        </details>
-                      ) : null}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {/* The app's pager, which hides itself on a single page. */}
-            {callTotal > pageSize ? (
-              <div className="border-t border-border px-5 py-3">
-                <PagerLinks
-                  path="/reports"
-                  param="callPage"
-                  page={callPage}
-                  pageSize={pageSize}
-                  total={callTotal}
-                  shown={callRows.length}
-                  label={tc("page", { page: callPage, pages: callPages })}
-                  hrefTemplate={callHref({ callPage: "{page}" })}
-                />
-              </div>
-            ) : null}
+            <div>
+              <ActivityLog
+                caption={t("callRecentTitle")}
+                switchKey="fennec.calls.view"
+                embedded
+                maxHeight={720}
+                entries={callEntries}
+                headings={{ what: t("callColumns.call"), who: t("callColumns.rep"), when: tw("when"), details: tw("details"), view: tw("view"), table: tw("table"), timeline: tw("timeline") }}
+                timeWords={{ today: tw("today"), yesterday: tw("yesterday") }}
+                columns={[
+                  { label: t("callColumns.outcome") },
+                  { label: t("callColumns.status") },
+                  { label: t("callColumns.notes") },
+                  { label: t("callColumns.actions"), width: "3rem" },
+                ]}
+                empty={listFiltered
+                  ? { icon: PhoneOff, headingLevel: 3, title: tc("noMatches"), hint: tc("noMatchesHint") }
+                  : { icon: PhoneOff, headingLevel: 3, title: t("callNoneInWindow") }}
+                pagination={callTotal > pageSize ? (
+                  <PagerLinks
+                    path="/reports"
+                    param="callPage"
+                    page={callPage}
+                    pageSize={pageSize}
+                    total={callTotal}
+                    shown={callRows.length}
+                    label={tc("page", { page: callPage, pages: callPages })}
+                    hrefTemplate={callHref({ callPage: "{page}" })}
+                  />
+                ) : undefined}
+              />
+            </div>
           </Card>
         </div>
       </Section>
-
-      {children}
     </ChartTips>
   );
 }

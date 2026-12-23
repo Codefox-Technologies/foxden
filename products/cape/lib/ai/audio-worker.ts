@@ -6,38 +6,29 @@ import { mp3Header } from "@/lib/recording/mp3";
 import { SPEECH_FLOOR, holdSpansInFile, mergeSpans, spliced, type Kept, type Span, type Splice } from "./audio";
 
 /**
- * The AI job's audio work, on a worker thread (review 7b I2): the engine's own thread never decodes, splits, cuts or
- * writes a call. Streamed — the stored file is read in 256 KB pieces, decoded as it comes, and written straight out as
- * one mono 16-bit WAV per lane — so memory stays flat whatever the call's length, and the engine's event loop keeps
- * its heartbeat while a long call is prepared.
- *
- * In: the stored file, the lanes' hold events (channel 2 is cut by them, `./audio.ts` rules), the call's recording pauses
- * as the import placed them (stage 5d: cut from BOTH lanes — nothing of a sensitive-details pause is ever sent), where
- * to write.
- * Out: the file's SHA-256 (the caller compares it to the import's before anything is sent), each lane's WAV path,
- * length and kept map, a 100 ms energy envelope per channel on the file's time (the silence filter reads it), the
- * call's speech (channel 1, plus channel 2 outside its holds — hold music is not speech), and how much hold was cut.
+ * The AI job's audio work, on a worker thread, so the engine's event loop keeps its heartbeat. Streamed in 256 KB pieces, so memory
+ * stays flat whatever the call's length. Channel 2 is cut by holds; a recording pause is cut from BOTH lanes, so nothing of a
+ * sensitive-details pause is ever sent. The caller compares the file's SHA-256 to the import's before anything is sent.
  */
 export interface PrepareInput {
   file: string; outDir: string; durationMs: number | null;
   holdEvents: { type: string; at: string }[]; anchorAt: string | null;
-  /** Stage 5d: the call's recording pauses as the import placed them in the file (ms), cut from both lanes. */
   pauseSpans?: Span[];
-  /** Review M9: gaps the provider cut out of the file (file ms, and how long each was on the call's clock): a hold is placed
-   * on the call's clock, so after a splice it is moved back by the gaps before it. */
+  /**
+   * Gaps the provider cut out of the file (file ms, and how long each was on the call's clock): a hold is placed on the
+   * call's clock, so after a splice it is moved back by the gaps before it.
+   */
   splices?: Splice[];
 }
-export interface PreparedLane { channel: 1 | 2; path: string; sentMs: number; kept: Kept[] }
+interface PreparedLane { channel: 1 | 2; path: string; sentMs: number; kept: Kept[] }
 export interface PrepareOutput {
   sha256: string; sampleRate: number; channels: number; durationMs: number;
   lanes: PreparedLane[]; envelope: { windowMs: number; rms: Float32Array[] }; speechMs: number; holdCutMs: number;
-  /** Stage 5d: how much of each lane the recording pauses took out. */
   pauseCutMs: number;
 }
 
 const CHUNK = 256 * 1024, WINDOW_MS = 100, OUT = 64 * 1024;
 
-/** A mono 16-bit WAV written as it comes: a placeholder header, the samples, then the header's sizes. */
 class WavOut {
   private fd: number; private buf = Buffer.alloc(OUT); private at = 0; frames = 0;
   constructor(readonly path: string, private readonly rate: number) { this.fd = openSync(path, "w", 0o600); writeSync(this.fd, Buffer.alloc(44)); }
@@ -58,7 +49,6 @@ class WavOut {
   }
 }
 
-/** A WAV's format and where its samples start, from its first bytes (the import has already verified the whole file). */
 function wavHeader(head: Buffer): { channels: number; sampleRate: number; dataOffset: number; dataBytes: number } {
   let offset = 12, fmt: { channels: number; sampleRate: number } | null = null;
   while (offset + 8 <= head.length) {
@@ -83,7 +73,6 @@ export async function prepare(input: PrepareInput): Promise<PrepareOutput> {
     const pauses = mergeSpans(input.pauseSpans ?? []);
     const lane1 = new WavOut(`${input.outDir}/lane-1.wav`, sampleRate), lane2 = channels === 2 ? new WavOut(`${input.outDir}/lane-2.wav`, sampleRate) : null;
     const perWindow = Math.round((sampleRate * WINDOW_MS) / 1000), sums: number[][] = Array.from({ length: channels }, () => []);
-    /** Each lane's kept stretches as it is written: a new one starts after every cut. */
     const keeper = () => {
       const kept: { cut: number; file: number; frames: number }[] = [];
       let open = false;
@@ -123,7 +112,6 @@ export async function prepare(input: PrepareInput): Promise<PrepareOutput> {
         }
       } finally { decoder.free(); }
     } else {
-      // WAV: 16-bit interleaved PCM from its data offset, read in whole frames.
       const stride = channels * 2, c1 = new Float32Array(CHUNK / stride), c2 = channels === 2 ? new Float32Array(CHUNK / stride) : null;
       let pending = first.subarray(wav!.dataOffset), left = wav!.dataBytes;
       for (;;) {
@@ -137,13 +125,13 @@ export async function prepare(input: PrepareInput): Promise<PrepareOutput> {
         pending = Buffer.concat([rest, chunk.subarray(0, n)]);
       }
     }
-    while (read()) { /* the hash covers the whole file */ }
+    while (read()) { }
     lane1.close(); lane2?.close();
     const toMs = (f: number) => (f / sampleRate) * 1000;
     const kept = (k: ReturnType<typeof keeper>): Kept[] => k.kept.map(x => ({ cutMs: toMs(x.cut), fileMs: toMs(x.file), lengthMs: toMs(x.frames) }));
     const windows = sums[0].length;
     const rms = sums.map(s => Float32Array.from({ length: windows }, (_, w) => Math.sqrt((s[w] ?? 0) / perWindow)));
-    // Speech: channel 1, or channel 2 outside a hold (the chime is not speech) — and nothing inside a pause.
+    // Speech: channel 1, or channel 2 outside a hold (the chime is not speech), and nothing inside a pause.
     let speech = 0;
     for (let w = 0; w < windows; w++) {
       const ms = w * WINDOW_MS, heldW = holds.some(h => h.fromMs <= ms && ms < h.toMs);

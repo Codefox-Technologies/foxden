@@ -10,14 +10,14 @@ function usable(value: unknown, data: boolean): string | null {
   return null;
 }
 
-/** Read only image candidates from stored brand kits, which may predate this shape. */
+/** Stored brand kits may predate this shape. */
 export function companyLogo(kit: unknown): string | null {
   if (!kit || typeof kit !== "object" || !("logo" in kit)) return null;
   const logo = kit.logo;
   if (!logo || typeof logo !== "object") return null;
   const field = (key: string) => (key in logo ? (logo as Record<string, unknown>)[key] : undefined);
-  // A kit read since marks shipped has had every image checked: its mark, else
-  // a logo service's link, else initials. Its unchecked url and data are not shown.
+  // A kit with a `mark` key had every image checked: its mark, else a logo service's link, else initials.
+  // Its unchecked url and data are never shown.
   if ("mark" in logo) return (IMAGE_DATA.test(String(field("mark"))) ? (field("mark") as string) : null) ?? usable(field("hotlink"), false);
   for (const key of ["data", "url", "faviconUrl"] as const) {
     const value = usable(field(key), true);

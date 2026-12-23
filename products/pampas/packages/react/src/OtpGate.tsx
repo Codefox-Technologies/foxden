@@ -2,10 +2,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ApiError, formatString, type PampasClient, type Strings } from "@codefoxai/pampas-core";
 
-// The §9 gesture rule lives here: requestOtp fires ONLY on an explicit click — never on
-// mount, never on render. On verify success the session goes to the client (the bearer
-// rides every later call) and to the Form via onVerified; the Form owns persistence
-// (sessionStorage, in an effect) and the onSessionChange callback.
+// requestOtp fires only on an explicit click, never on mount or render.
 export interface OtpGateProps {
   client: PampasClient;
   recipientToken: string;

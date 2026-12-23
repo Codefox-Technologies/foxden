@@ -9,8 +9,7 @@ import { getSettings } from "@/modules/settings/registry";
 
 export type Partner = typeof partners.$inferSelect;
 
-/** Thrown when a contact already holds a Partner record for the brand. Identity
- * is exact (contact + brand), so there is no fuzzy false-positive to override. */
+/** Identity is exact (contact and brand), so there is no fuzzy false positive to override. */
 export class PartnerExistsError extends Error {
   constructor(readonly existingPartnerId: string) {
     super(`partner already exists: ${existingPartnerId}`);
@@ -28,7 +27,7 @@ interface CreatePartnerInput {
   kind?: Partner["kind"];
   partnershipNature?: string | null;
   commissionPct?: string | null;
-  /** How they are paid from the start (K3): a share (the default) or a fixed amount per won deal. */
+  /** A share (the default) or a fixed amount per won deal. */
   commissionKind?: Partner["commissionKind"];
   commissionFixedCentimes?: bigint | null;
   commissionFixedCurrency?: string | null;
@@ -43,18 +42,18 @@ interface CreatePartnerInput {
   actorUserId?: string | null;
 }
 
-/** A fixed amount per won deal names an amount and one of the instance's currencies (PART-12). */
+/** A fixed amount per won deal needs an amount and one of the instance's currencies. */
 export async function assertFixedTerms(tx: DbOrTx, kind: Partner["commissionKind"] | undefined, amount: bigint | null | undefined, currency: string | null | undefined): Promise<void> {
   if (kind !== "fixed") return;
   if (amount == null || amount <= 0n) throw new Error("commission_fixed_amount_invalid");
   if (!currency || !(await getSettings(tx)).currencies.includes(currency)) throw new Error("commission_fixed_currency_invalid");
 }
 
-/** The columns a new partner's terms write: a fixed partner's amount and currency, a share partner's none. */
+/** A fixed partner's amount and currency; none for a share partner. */
 export const fixedTermsColumns = (t: { commissionKind?: Partner["commissionKind"]; commissionFixedCentimes?: bigint | null; commissionFixedCurrency?: string | null }) =>
   t.commissionKind === "fixed" ? { commissionKind: "fixed" as const, commissionFixedCentimes: t.commissionFixedCentimes, commissionFixedCurrency: t.commissionFixedCurrency } : {};
 
-/** A kind a new write may store: an active option of the partner kind list (migration 0175). */
+/** An active option of the partner kind list. */
 export async function assertPartnerKind(tx: DbOrTx, kind: string | undefined): Promise<void> {
   if (kind !== undefined && !(await isOfferedOption(tx, "partner_kind", kind))) {
     throw new Error(`“${kind}” is not a partner kind on this list: list_picklists partner_kind names them.`);
@@ -62,15 +61,14 @@ export async function assertPartnerKind(tx: DbOrTx, kind: string | undefined): P
 }
 
 /**
- * Create a Partner directly for an existing contact — used by the Partners CSV
- * import (the convert flow builds its Partner inline in partner-leads/service).
- * A signed agreement starts it `active`, otherwise `pending`.
+ * A signed agreement starts it `active`, otherwise `pending`. The convert flow builds its own Partner in
+ * partner-leads/service.
  */
 export async function createPartner(
   tx: DbOrTx,
   input: CreatePartnerInput,
 ): Promise<{ partnerId: string }> {
-  // One Partner per (contact, brand): reject a second, don't create a duplicate.
+  // One Partner per (contact, brand).
   const existing = await findPartnerByContact(tx, input.contactId, input.brandId);
   if (existing) throw new PartnerExistsError(existing);
   await assertPartnerKind(tx, input.kind);
@@ -113,9 +111,9 @@ interface PartnerPatch {
   name?: string;
   kind?: Partner["kind"];
   partnershipNature?: string | null;
-  /** Numeric string ("12.5"), validated 0–100 upstream; "" clears to null. */
+  /** A numeric string ("12.5"), validated 0-100 upstream; "" clears to null. */
   commissionPct?: string | null;
-  /** How they are paid (PART-12). A fixed partner needs both the amount and a currency of the instance's. */
+  /** A fixed partner needs both the amount and one of the instance's currencies. */
   commissionKind?: Partner["commissionKind"];
   commissionFixedCentimes?: bigint | null;
   commissionFixedCurrency?: string | null;
@@ -123,8 +121,10 @@ interface PartnerPatch {
   agreementSignedAt?: string | null;
   agreementUrl?: string | null;
   agreementNotes?: string | null;
-  /** Uploaded signed-agreement file (set together by the upload route; cleared
-   * together by "remove"). `agreementStoredName` is the generated on-disk name. */
+  /**
+   * The three agreement fields are set and cleared together. `agreementStoredName` is the generated on-disk
+   * name.
+   */
   agreementFileName?: string | null;
   agreementStoredName?: string | null;
   agreementContentType?: string | null;
@@ -135,12 +135,11 @@ interface PartnerPatch {
   paymentReference?: string | null;
   paymentNotes?: string | null;
   notes?: string | null;
-  /** Who looks after the partnership; "" or null leaves it with nobody. */
+  /** "" or null leaves it with nobody. */
   ownerId?: string | null;
 }
 
-/** Patch a Partner's terms from the detail page. Only keys present are written;
- * "" clears a text field to null. Attributed + audited. */
+/** Only keys present are written; "" clears a text field to null. */
 export async function updatePartner(
   tx: DbOrTx,
   id: string,

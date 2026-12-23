@@ -1,31 +1,36 @@
+import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import NextLink from "next/link";
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { buttonClass, Chip } from "@/packages/brand/react/controls";
 import { PageHeader } from "@/packages/brand/react/feedback";
-import { Figure, FiguresBand } from "@/packages/brand/react/Figures";
-import { HeadBand, ScopeLine } from "@/packages/brand/react/Frame";
+import { HeadBand } from "@/packages/brand/react/Frame";
 import { Icon } from "@/packages/brand/react/icons";
 import { Link } from "@/packages/brand/react/Link";
 import { LocalTime } from "@/packages/brand/react/LocalTime";
 import { RowActions } from "@/packages/brand/react/RowActions";
+import { SegmentedLinks } from "@/packages/brand/react/SegmentedLinks";
 import { PickAll, PickBox } from "@/packages/brand/react/Selection";
 import { IdentCell, TableEmpty, TBody, Td, Th, THead, Tr } from "@/packages/brand/react/Table";
 import { ToolbarBand } from "@/packages/brand/react/ToolbarBand";
-import { figureHref } from "@/packages/brand/react/den-v9";
 import { requirePageUser } from "@/lib/auth/require-page-user";
 import { db } from "@/lib/db/client";
 import { forms, formVersions } from "@/lib/db/schema";
 import { answerPreviews, countListResponses, givenEmails, listResponses, RESPONSE_LIST_LIMIT } from "@/lib/responses/admin";
-import { countResponses } from "@/lib/responses/reads";
+import type { ResponseFilter } from "@/lib/responses/filter";
+import { countResponses, type ResponseCounts } from "@/lib/responses/reads";
 import { headerLabel } from "@/lib/exports/csv";
 import { TOMBSTONE_GRACE_MS } from "@/lib/retention/sweep";
 import { acceptFromListAction, checkCsvExportAction, deleteManyFromListAction, restoreFromListAction, startCsvExportAction } from "./actions";
+import { leadsState } from "@/lib/destinations/leads";
+import { LeadsOffer } from "../Leads";
+import { setLeadsAction } from "../leads-actions";
 import { BulkResponses } from "./BulkResponses";
 import { ExportCsvButton } from "./ExportCsvButton";
-import { readListParams, withListParams, type ListSearchParams } from "./list-params";
+import { readListParams, summaryHref, withListParams, type ListSearchParams } from "./list-params";
 import { ResponseFilters } from "./ResponseFilters";
+import { SummaryView } from "./SummaryView";
 import { answerDisplay, reasonWords, respondentName, responseState } from "./response-words";
 
 export const metadata: Metadata = { title: "Responses" };
@@ -46,7 +51,13 @@ export default async function ResponsesPage({
 }) {
   const { id } = await params;
   await requirePageUser(`/forms/${id}/responses`);
-  const [form] = await db.select({ key: forms.key, definition: formVersions.definition })
+  const [form] = await db.select({
+    key: forms.key,
+    testMode: forms.testMode,
+    settings: forms.settings,
+    passwordHash: forms.passwordHash,
+    definition: formVersions.definition,
+  })
     .from(forms)
     .leftJoin(formVersions, eq(formVersions.id, forms.publishedVersionId))
     .where(eq(forms.id, id))
@@ -61,10 +72,55 @@ export default async function ResponsesPage({
   const listSearch = Object.fromEntries(
     (["filter", "verified", "recipient", "q", "from", "to"] as const).flatMap((key) => (typeof sp[key] === "string" ? [[key, sp[key]]] : [])),
   );
-  const [rows, total, counts] = await Promise.all([
+  const listHref = `/forms/${id}/responses`;
+  const summary = sp.view === "summary";
+  const head = (counts: ResponseCounts, actions?: ReactNode) => (
+    <HeadBand>
+      <PageHeader
+        title="Responses"
+        description={counts.total === 0 && counts.deleted === 0
+          ? "No responses yet."
+          : `${plural(counts.total, "response", "responses")}, ${counts.lastWeek.toLocaleString("en-GB")} in the last 7 days${counts.spam ? `; ${plural(counts.spam, "is", "are")} held back as suspected spam` : ""}.`}
+        actions={(
+          <>
+            <SegmentedLinks
+              label="View"
+              value={summary ? "summary" : "list"}
+              options={[{ value: "list", label: "List" }, { value: "summary", label: "Summary" }]}
+              href={(view) => view === "summary" ? summaryHref(listHref, list.filter) : withListParams(listHref, list)}
+            />
+            {actions}
+          </>
+        )}
+      />
+    </HeadBand>
+  );
+  if (summary) {
+    const counted: ResponseFilter = filter === "deleted" ? { ...list.filter, filter: "all" } : list.filter;
+    const counts = await countResponses(id);
+    return (
+      <>
+        {head(counts)}
+        <div className="space-y-6 px-[var(--fx-page-px)] pt-6 pb-14">
+          <ToolbarBand label="Filter responses">
+            <ResponseFilters value={counted} narrow={{}} counts={counts} summary />
+          </ToolbarBand>
+          <SummaryView
+            formId={id}
+            form={form}
+            filter={counted}
+            responsesHref={withListParams(listHref, { filter: counted, narrow: {} })}
+          />
+        </div>
+      </>
+    );
+  }
+
+  const [rows, total, counts, leads] = await Promise.all([
     listResponses(id, list.filter, narrow, (list.page - 1) * RESPONSE_LIST_LIMIT),
     countListResponses(id, list.filter, narrow),
     countResponses(id),
+    form.definition ? leadsState(id, form.definition) : "none",
   ]);
   const previewFields = (form.definition?.fields ?? []).filter((field) => !NOT_PREVIEWED.has(field.type)).slice(0, PREVIEW_COLUMNS);
   // Unverified: an email chip marks the verified ones, so a typed address reads as given.
@@ -72,11 +128,10 @@ export default async function ResponsesPage({
     givenEmails(id, rows.map((row) => row.id)),
     answerPreviews(rows.map((row) => row.id), previewFields.map((field) => field.key)),
   ]);
-  const countedAt = new Date();
   const narrowed = Boolean(verified || recipientId || narrow.q || narrow.from || narrow.to);
   const columns = 5 + previewFields.length;
   const first = (list.page - 1) * RESPONSE_LIST_LIMIT + 1;
-  const pageHref = (page: number) => withListParams(`/forms/${id}/responses`, list, page);
+  const pageHref = (page: number) => withListParams(listHref, list, page);
   const footer = total > RESPONSE_LIST_LIMIT ? (
     <span className="flex flex-wrap items-center gap-3">
       <span>{first.toLocaleString("en-GB")}–{(first + rows.length - 1).toLocaleString("en-GB")} of {total.toLocaleString("en-GB")}</span>
@@ -85,53 +140,28 @@ export default async function ResponsesPage({
     </span>
   ) : undefined;
 
-  const sentence = counts.total === 0 && counts.deleted === 0
-    ? "No responses yet."
-    : `${plural(counts.total, "response", "responses")}, ${counts.lastWeek.toLocaleString("en-GB")} in the last 7 days${counts.spam ? `; ${plural(counts.spam, "is", "are")} held back as suspected spam` : ""}.`;
-
+  const toolbar = (
+    <ToolbarBand label="Filter responses">
+      <ResponseFilters value={list.filter} narrow={narrow} counts={counts} matching={narrowed ? total : undefined} />
+    </ToolbarBand>
+  );
   return (
     <>
-      <HeadBand>
-        <PageHeader
-          title="Responses"
-          description={sentence}
-          actions={<ExportCsvButton formKey={form.key} start={startCsvExportAction.bind(null, id, listSearch)} filtered={narrowed || filter === "spam"} disabledReason={filter === "deleted" ? "Deleted responses are not exported. Switch to All responses to export." : undefined} checkStatus={checkCsvExportAction.bind(null, id)} />}
+      {head(counts, (
+        <ExportCsvButton
+          formKey={form.key}
+          start={startCsvExportAction.bind(null, id, listSearch)}
+          filtered={narrowed || filter === "spam"}
+          disabledReason={filter === "deleted" ? "Deleted responses are not exported. Switch to All responses to export." : undefined}
+          checkStatus={checkCsvExportAction.bind(null, id)}
         />
-        <ScopeLine icon={<Icon name="inbox" />} scope="Submitted responses">
-          , drafts not counted · counted at <LocalTime at={countedAt} format="time" />
-        </ScopeLine>
-        <FiguresBand label="Responses">
-          <Figure name="Responses" value={counts.total.toLocaleString("en-GB")} unit={counts.total === 1 ? "response" : "responses"} detail="Not counting deleted ones" />
-          <Figure name="Last 7 days" value={counts.lastWeek.toLocaleString("en-GB")} unit="submitted" />
-          <Figure
-            name="Suspected spam"
-            value={counts.spam.toLocaleString("en-GB")}
-            unit="held back"
-            tone={counts.spam > 0 ? "attention" : "plain"}
-            detail={counts.spam > 0 ? "Accept one to send its deliveries" : "Nothing flagged"}
-            filterHref={figureHref({ ...sp, page: undefined }, "filter", "spam")}
-            pressed={filter === "spam"}
-          />
-          <Figure
-            name="Deleted"
-            value={counts.deleted.toLocaleString("en-GB")}
-            unit="restorable"
-            detail="Restorable for 30 days, then removed for good"
-            filterHref={figureHref({ ...sp, page: undefined }, "filter", "deleted")}
-            pressed={filter === "deleted"}
-          />
-        </FiguresBand>
-      </HeadBand>
-
-      <div className="px-4 py-6 sm:px-6">
+      ))}
+      <div className="grid gap-6 px-4 py-6 sm:px-6">
+        {leads === "offer" ? <LeadsOffer setLeads={setLeadsAction.bind(null, id)} /> : null}
         <BulkResponses
           ids={rows.filter((row) => row.deletedAt === null).map((row) => row.id)}
           remove={deleteManyFromListAction.bind(null, id)}
-          toolbar={
-            <ToolbarBand label="Filter responses">
-              <ResponseFilters value={list.filter} narrow={narrow} counts={counts} matching={narrowed ? total : undefined} />
-            </ToolbarBand>
-          }
+          toolbar={toolbar}
           footer={footer}
         >
           <THead>
@@ -193,27 +223,27 @@ export default async function ResponsesPage({
                       <RowActions
                         label={`Actions for response from ${respondent ?? "an anonymous respondent"}`}
                         actions={[
-                          {
-                            label: "Accept response",
-                            icon: <Icon name="check" />,
-                            hidden: !row.suspectedSpam || row.deletedAt !== null,
-                            run: acceptFromListAction.bind(null, id, row.id),
-                            done: "Response accepted",
-                            confirm: {
-                              title: "Accept this response?",
-                              message: "The flag is cleared and the deliveries it held back go out to this form's destinations now.",
-                              confirmLabel: "Accept response",
-                              tone: "primary",
+                            {
+                              label: "Accept response",
+                              icon: <Icon name="check" />,
+                              hidden: !row.suspectedSpam || row.deletedAt !== null,
+                              run: acceptFromListAction.bind(null, id, row.id),
+                              done: "Response accepted",
+                              confirm: {
+                                title: "Accept this response?",
+                                message: "The flag is cleared and the deliveries it held back go out to this form's destinations now.",
+                                confirmLabel: "Accept response",
+                                tone: "primary",
+                              },
                             },
-                          },
-                          {
-                            label: "Restore",
-                            icon: <Icon name="archive-restore" />,
-                            hidden: row.deletedAt === null,
-                            run: restoreFromListAction.bind(null, id, row.id),
-                            done: "Response restored",
-                          },
-                        ]}
+                            {
+                              label: "Restore",
+                              icon: <Icon name="archive-restore" />,
+                              hidden: row.deletedAt === null,
+                              run: restoreFromListAction.bind(null, id, row.id),
+                              done: "Response restored",
+                            },
+                          ]}
                       />
                     ) : null}
                   </Td>

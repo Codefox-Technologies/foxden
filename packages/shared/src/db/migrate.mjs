@@ -1,21 +1,17 @@
 /**
- * SQL migration runner for Corsac, Pampas, Fennec and Codefox Auth. No bare
- * imports: it runs under plain `node` in images without shared's node_modules,
- * so the caller passes in its `postgres` client (which this ends).
+ * SQL migration runner. No bare imports: it runs under plain `node` in images without shared's node_modules, so
+ * the caller passes in its `postgres` client (which this ends).
  */
 import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
+import { expandChassis } from "./chassis.mjs";
 
 /**
- * `checksum-equivalents.json` beside the migrations, when there is one: `{ "<file>": ["<sha256>", ...] }`, the other
- * whole-file checksums a migration of that name may be recorded under. The public copy rewrites words in some
- * migrations' comments and replaces one whole (tools/public-repo/export.py), so a box installed from a public image
- * recorded another checksum than a privately built one would; each pair is listed so a box moves between the two.
- * The recorded checksum is never rewritten, so an older runner (a rolled-back image) still reads every row.
- * `python3 tools/public-repo/export.py --source . --write-equivalents` writes the files; the export refuses a
- * changed migration whose pair is missing.
- *
+ * `checksum-equivalents.json`, when there is one: `{ "<file>": ["<sha256>", ...] }`, the other checksums a
+ * migration of that name may be recorded under. A public image and a privately built one can differ in a
+ * migration's comments, and a box may move between the two. The recorded checksum is never rewritten, so an older
+ * runner still reads every row.
  * @param {string} migrationsDir
  * @returns {Promise<Record<string, string[]>>}
  */
@@ -76,13 +72,15 @@ export async function runMigrations(sql, migrationsDir) {
         continue;
       }
 
+      // Before the transaction, so an unknown fragment stops the run before this file starts. The checksum stays the
+      // file's own bytes.
+      const statements = expandChassis(body, file);
       console.log(`Applying ${file} ...`);
       await sql.begin(async (tx) => {
-        // Fail fast instead of blocking writes forever if a DDL statement
-        // can't get its lock (e.g. a routine deploy hitting a busy table).
-        // No statement_timeout: legitimate data backfills may run long.
+        // Fail fast instead of blocking writes forever when a DDL statement can't get its lock. No statement_timeout: data
+        // backfills may run long.
         await tx`SET LOCAL lock_timeout = '30s'`;
-        await tx.unsafe(body);
+        await tx.unsafe(statements);
         await tx`INSERT INTO schema_migrations (name, checksum) VALUES (${file}, ${checksum})`;
       });
       ran += 1;

@@ -9,6 +9,7 @@ import { agentFactsOf } from "@/lib/reports/agents";
 import type { FennecContact } from "@/lib/db/schema/fennec";
 import { completedFromRow, type CallRow } from "./events";
 import { soleContact } from "./lookup";
+import { refusedClientSql } from "./refusals";
 import type { FennecLink } from "./settings-types";
 
 /**
@@ -33,6 +34,7 @@ async function callRow(tx: Tx, interactionId: string): Promise<(CallRow & { matc
       line.e164 AS line_e164,
       att.source AS att_source, att.source_ref AS att_source_ref, att.answered_at AS att_answered_at, att.result AS att_result,
       att.campaign_id, cmp.name AS campaign_name, w.kind AS worklist_kind,
+      ${refusedClientSql(sql`i.client_id`)} AS refused_client,
       wr.outcome AS wr_outcome, wr.label AS wr_label, wr.flags AS wr_flags, wr.note AS wr_note,
       g.id AS seg_id, g.storage_key AS seg_key, g.sha256 AS seg_sha,
       (SELECT m.matches FROM contact_matches m WHERE m.client_id = i.client_id AND m.e164 = cn.e164) AS matches

@@ -8,22 +8,15 @@ import { standingOf } from "@/modules/contacts/standing";
 import { CALL_LINES, type CallLine } from "./lines";
 import { stageSql } from "@/modules/leads/stage-sql";
 
-export { isCallLine, type CallLine } from "./lines";
+export type { CallLine } from "./lines";
 
 /**
- * Retroactive call attribution. A call to a number that wasn't a CRM contact yet
- * is logged with `contact_id = null` (the `external_number` is kept precisely so
- * it can be relinked later — see calls schema). When that person is added to the
- * CRM, this links those prior calls to the new contact and mirrors each onto the
- * timeline, so the transcript/notes appear on their lead page.
- *
- * Called from createOrMergeContact whenever a contact is born with, or gains, a
- * phone. Idempotent: a call already linked has a non-null contact_id and is
- * skipped; re-running finds nothing.
+ * A call from an unknown number is stored with `contact_id = null` and its `external_number`. Call this
+ * whenever a contact is born with, or gains, a phone: it links those calls and mirrors each onto the
+ * timeline. Idempotent.
  */
 
-/** Mirror of capture/service.ts's title (kept leaf-local to avoid an import
- * cycle contacts → calls → capture → leads → contacts). */
+/** A copy of capture/service.ts's title, to avoid an import cycle. */
 function renderCallTitle(
   direction: "inbound" | "outbound",
   connected: boolean,
@@ -40,9 +33,7 @@ interface RelinkResult {
   linked: number;
 }
 
-/** True when a call's raw counterparty number is the SAME phone as
- * `normalizedPhone` (exact E.164 — different country codes that share trailing
- * digits never match, so a relink can't cross-wire two people). */
+/** Exact E.164: country codes that share trailing digits never match, so a relink cannot cross two people. */
 export function callMatchesPhone(
   externalNumber: string | null,
   normalizedPhone: string,
@@ -51,31 +42,12 @@ export function callMatchesPhone(
 }
 
 /**
- * The person a call's number belongs to, and the line it reached them on
- * (Bastian: "it's not associating HQ, direct line to the lead"). Every
- * call path asks this: the CloudTalk webhook (calls rung from Fennec's
- * click-to-call arrive that way too) and the sweep that re-links the calls
- * stored with nobody (`relinkUnmatchedCalls`). A call logged by hand is
- * already on its lead.
- *
- * The rule, best line first:
- *   1. a mobile: `normalized_phone` is unique, so it names one person;
- *   2. a direct line, then a contact's own HQ line, then their company's
- *      number. A personal number always wins over a shared line, and a person
- *      whose own record carries the switchboard over a colleague who only
- *      shares the company (a rep rings an HQ line from the person's record).
- * When several people share the best line that fits, the most plausible one:
- *   a. a person whose lead the calling rep owns, most recent activity first
- *      (a call, an email, a stage move: their timeline, up to the call). A
- *      lead the rep turned down is not one they are working: disqualifying it
- *      is itself the latest activity, and would win every tie after it;
- *   b. else a person with an open lead (not converted, not disqualified, as
- *      `openWorkingLead` reads open), most recently active first;
- *   c. else the most recently active person;
- * an archived person only when nobody else fits, newest first on a tie.
- *
- * Exact E.164 only (`normalizePhone` on both sides): the digit-suffix SQL is a
- * prefilter, so two countries sharing trailing digits never cross-wire.
+ * The one rule for whose number a call is; every call path asks it. Best line first: a mobile
+ * (`normalized_phone` is unique), then a direct line, then the contact's own HQ line, then their company's
+ * number. When several share that line: whoever's lead the calling rep owns, else one with an open lead,
+ * else anybody, each by most recent activity up to the call; an archived person only when nobody else
+ * fits. A lead the rep turned down does not count as theirs, since disqualifying it is itself the latest
+ * activity. Exact E.164 on both sides; the digit-suffix SQL is only a prefilter.
  */
 export async function matchCallNumber(
   tx: DbOrTx,
@@ -95,8 +67,8 @@ export async function matchCallNumber(
   const at = (input.at ?? new Date()).toISOString();
   const ownerId = input.ownerId ?? null;
   const ends = (column: SQL) => sql`regexp_replace(coalesce(${column}, ''), '[^0-9]', '', 'g') LIKE ${"%" + sig}`;
-  // ponytail: a regexp over every contact per lookup, fine at thousands of
-  // contacts; normalised direct/HQ columns with an index are the next step.
+  // A regexp over every contact per lookup, fine at thousands; normalised direct and HQ columns with an
+  // index are the next step.
   const rows = await tx.execute<{ id: string; direct: string | null; hq: string | null; company: string | null }>(sql`
     SELECT ct.id, ct.phone_direct AS direct, ct.phone_hq AS hq, co.phone AS company
     FROM contacts ct LEFT JOIN companies co ON co.id = ct.company_id
@@ -125,7 +97,7 @@ export async function matchCallNumber(
   return best;
 }
 
-/** `matchCallNumber` as a lookup: the person's row, with the line the number is theirs on and where they stand (`standingOf`). */
+/** With the line the number is theirs on and where they stand (`standingOf`). */
 export async function findContactByPhone(db: DbOrTx, phone: string) {
   const match = await matchCallNumber(db, { number: phone });
   if (!match) return null;
@@ -133,18 +105,14 @@ export async function findContactByPhone(db: DbOrTx, phone: string) {
   return contact ? { ...contact, matchedVia: match.via, standing: await standingOf(db, contact.id) } : null;
 }
 
-/** A stored call, as `linkCall` reads it. */
 type StoredCall = Pick<
   typeof callsTable.$inferSelect,
   "id" | "provider" | "providerCallId" | "direction" | "connected" | "talkTimeSec" | "aiNotes" | "aiSummary" | "startedAt" | "ownerId" | "recordingUrl"
 >;
 
 /**
- * File a call stored with nobody on `contactId`, on their open deal when they
- * have one (parity with live call ingest), and mirror it onto their timeline.
- * Claimed atomically, guarded on `contact_id` STILL being null, so a
- * concurrent relink (the sweep vs the go-forward hook) can't both mirror it:
- * the loser's UPDATE matches 0 rows and this returns false.
+ * On their open deal when they have one, as for a live call. Claimed atomically on `contact_id` still
+ * being null, so two concurrent relinks cannot both mirror it: the loser returns false.
  */
 export async function linkCall(tx: DbOrTx, call: StoredCall, contactId: string, via: CallLine): Promise<boolean> {
   const openDeal = await openDealForContact(tx, contactId);
@@ -180,13 +148,7 @@ export async function linkCall(tx: DbOrTx, call: StoredCall, contactId: string, 
   return true;
 }
 
-/**
- * Link every orphaned call whose counterparty number matches `normalizedPhone`
- * to `contactId`, creating the mirrored `call` timeline activity for each.
- * Matching is exact E.164 (a digit-suffix SQL prefilter narrows the scan, then
- * `normalizePhone` confirms — so different country codes sharing trailing digits
- * never cross-link).
- */
+/** A digit-suffix SQL prefilter narrows the scan, then `normalizePhone` confirms an exact E.164 match. */
 export async function relinkOrphanCalls(
   tx: DbOrTx,
   contactId: string,
@@ -196,9 +158,7 @@ export async function relinkOrphanCalls(
   const sig = normalizedPhone.replace(/\D/g, "").slice(-8); // national subscriber digits
   if (sig.length < 6) return { linked: 0 }; // too short to match safely
 
-  // Candidates: unlinked calls whose digit-stripped number ends with `sig`.
-  // ponytail: LIMIT bounds the scan on the go-forward hook; the hourly
-  // `call.relink_unmatched` sweep catches anything past it.
+  // LIMIT bounds the scan here; the hourly `call.relink_unmatched` sweep catches anything past it.
   const candidates = await tx
     .select()
     .from(callsTable)

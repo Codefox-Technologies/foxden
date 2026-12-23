@@ -1,0 +1,21 @@
+/* Follow-ups (`/worklist`) and Call lists' shared bits: layout only, on chassis tokens. */
+.toolbar { margin-block: var(--fx-space-3, 12px); }
+.scope { color: var(--fx-muted); font-size: var(--fx-text-sm); }
+.panel { display: grid; gap: var(--fx-space-4, 16px); min-width: 0; }
+.alert { margin: 0; }
+.why { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--fx-muted); font-size: var(--fx-text-sm); }
+.actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--fx-space-2, 8px); }
+.muted { color: var(--fx-muted); font-size: var(--fx-text-sm); }
+.number { font-variant-numeric: tabular-nums; }
+.note { color: var(--fx-ink); font-size: var(--fx-text-sm); overflow-wrap: anywhere; }
+.late { color: var(--fx-danger); font-weight: 600; }
+.voice { min-width: 220px; }
+/* A callback on the timeline: when it is due, who booked it, the note, then its actions. */
+.callback { display: grid; gap: var(--fx-space-1, 4px); }
+.line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2, 8px); }
+.words { display: block; margin-top: 4px; color: var(--fx-muted); font-size: var(--fx-text-sm); font-style: italic; overflow-wrap: anywhere; }
+/* The reschedule dialog: the month beside the quick times, stacked on a phone. */
+.picker { display: flex; flex-wrap: wrap; gap: var(--fx-space-4, 16px); margin-block: var(--fx-space-3, 12px); }
+.pickerSide { display: grid; gap: var(--fx-space-3, 12px); align-content: start; min-width: 0; flex: 1 1 220px; }
+.slots { flex-wrap: wrap; }
+.dialogField { margin-block: var(--fx-space-4, 16px); }

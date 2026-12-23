@@ -1,0 +1,54 @@
+{
+  "source": "docs https://docs.joinmastodon.org/methods/statuses/#get read 2026-12-04 (a deleted status answers 404 when read again); made up",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://social.example/api/v1/statuses/113460001"
+      },
+      "response": {
+        "status": 404,
+        "body": {
+          "error": "Record not found"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://legacy.example/api/v1/statuses/113460003"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "113460003",
+          "uri": "https://legacy.example/users/old/statuses/113460003",
+          "url": "https://legacy.example/@old/113460003",
+          "created_at": "2026-12-04T08:43:00.000Z",
+          "content": "<p>racking inspection reminder <a href=\"https://legacy.example/tags/warehousesafety\">#warehousesafety</a></p>",
+          "language": "en",
+          "visibility": "public",
+          "account": {
+            "id": "103",
+            "username": "old",
+            "acct": "old@legacy.example",
+            "display_name": "Old Server",
+            "url": "https://legacy.example/@old",
+            "discoverable": true,
+            "noindex": false
+          },
+          "mentions": [],
+          "tags": [
+            {
+              "name": "warehousesafety"
+            }
+          ],
+          "favourites_count": 2,
+          "reblogs_count": 1,
+          "replies_count": 0,
+          "reblog": null
+        }
+      }
+    }
+  ]
+}

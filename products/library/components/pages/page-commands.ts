@@ -1,14 +1,11 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import type { PaletteCommand } from "@/packages/brand/react/CommandPalette";
 
 /**
- * What the screen in front of the person can do, as palette rows: a page's Share, Export, Add to a room,
- * History and the rest, a space's New page. The screen registers them (`PageKeys`) and the shell's
- * palette reads them (`useScreenCommands`), so ⌘K offers the page's actions without the shell knowing
- * which page is open. Module-level, like the toast store: one screen at a time registers, and its rows
- * go when it unmounts.
+ * The screen registers its rows (`PageKeys`) and the shell's palette reads them. Module-level: one screen
+ * at a time registers, and its rows go when it unmounts.
  */
 
 export const SCREEN_GROUP = "On this page";
@@ -37,9 +34,8 @@ export function useScreenCommands(): PaletteCommand[] {
 }
 
 /**
- * Presses a page action's own control (`data-page-action="share"` on its trigger), so a key and a
- * palette row open exactly what a click opens, with its state and its checks. False when that control
- * is not drawn here (no right to it, or its feature is off).
+ * Presses the action's own control (`data-page-action="share"`), so a key opens exactly what a click
+ * opens, with its checks. False when that control is not drawn here.
  */
 export function pressPageAction(name: string): boolean {
   const control = document.querySelector<HTMLElement>(`[data-page-action="${name}"]`);
@@ -48,9 +44,19 @@ export function pressPageAction(name: string): boolean {
   return true;
 }
 
-/** The events PageHead answers to, for the actions it keeps behind its menu (rename, move, duplicate, the link, trash). */
 export const PAGE_ACTION_EVENT = "lib:page-action";
 
-export function requestPageAction(name: "rename" | "move" | "trash" | "duplicate" | "copy-link"): void {
+export function requestPageAction(name: "export" | "rename" | "move" | "trash" | "duplicate" | "copy-link"): void {
   window.dispatchEvent(new CustomEvent(PAGE_ACTION_EVENT, { detail: name }));
+}
+
+export function usePageAction(name: string, run: () => void, enabled = true) {
+  const latest = useRef(run);
+  latest.current = run;
+  useEffect(() => {
+    if (!enabled) return;
+    const on = (e: Event) => (e as CustomEvent<string>).detail === name && latest.current();
+    window.addEventListener(PAGE_ACTION_EVENT, on);
+    return () => window.removeEventListener(PAGE_ACTION_EVENT, on);
+  }, [name, enabled]);
 }

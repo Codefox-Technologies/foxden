@@ -1,8 +1,3 @@
-/**
- * Proposals' work on a schedule: once an hour, a closed proposal's text is removed past
- * `LIBRARY_CLOSED_PROPOSAL_DAYS` (lib/proposals/sweep.ts). It delivers nothing: a proposal's notices are the
- * notice lane's (./notices.ts).
- */
 import { removeClosedText } from "@/lib/proposals/sweep";
 import type { DeliveryHandlers } from "../jobs";
 

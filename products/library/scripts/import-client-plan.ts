@@ -1,13 +1,6 @@
 /**
- * The client-material importer (design §8.6, Appendix A.1), as an admin: each client's material into
- * its client space, one per Fennec company, from the client import plan (`fennec-client-import-plan`
- * v1; its README says what every field means).
- *
- *   node --import tsx scripts/import-client-plan.ts --as <admin address> --plan <import-plan.ready.json> [--dry-run]
- *
- * Every file's SHA-256 is checked against the plan. A dry run reads the plan, the files and the
- * database and writes nothing; a real run is idempotent. The plan and its files are only read.
- * Prints the report. Needs the app's environment (DATABASE_URL, the file store).
+ * node --import tsx scripts/import-client-plan.ts --as <admin address> --plan <import-plan.ready.json>
+ * [--dry-run]
  */
 import { parseArgs } from "node:util";
 import { closeDb, getDb } from "@/lib/db/client";

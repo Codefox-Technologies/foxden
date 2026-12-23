@@ -1,27 +1,10 @@
 /**
- * A minimal instruction-document writer, shared by the TwiML and TeXML
- * renderers (moved out of `lib/driver/twilio/twiml.ts` in Telnyx slice 2;
- * byte-identical output). TeXML is Twilio-shaped XML, so the escaping rules
- * below are the same for both.
- *
- * Deliberately not a template string. Every value that reaches an attribute
- * here is provider- or operator-supplied — a participant label carrying our
- * `leg_` id, a client's greeting text, a callback URL with a token in its query
- * — and a `&` in a URL or a quote in a greeting is enough to produce a document
- * Twilio parses differently from the one we meant. XML escaping is the whole
- * job, so it is done once, in one place, rather than at each call site.
+ * Shared by the TwiML and TeXML renderers. Deliberately not a template string: a `&` in a URL or a quote in a
+ * greeting would make the provider parse a different document from the one we meant.
  */
 
-/**
- * Escape for an attribute value or text node.
- *
- * `&` first, or the ampersands introduced by the later replacements would be
- * escaped a second time. Both quote forms are escaped so the same function is
- * safe in either attribute style; `<` and `>` so text cannot open an element.
- */
+/** `&` first, or the ampersands the later replacements introduce would be escaped again. */
 export function escapeXml(value: string): string {
-  // OB-8 / 9L A10: reject invalid identity, URL or notice content; rewriting
-  // it silently would describe a different instruction from the approved one.
   for (const char of value) {
     const cp = char.codePointAt(0)!;
     if (!(cp === 9 || cp === 10 || cp === 13 ||

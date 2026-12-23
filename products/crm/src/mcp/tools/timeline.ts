@@ -1,11 +1,10 @@
 import type { CrmReadLayer } from "../server";
 import { clipTimelineRow, jsonContent } from "../tool-kit";
 import { withUntrustedNote } from "../untrusted";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolServer as McpServer } from "../registry";
 import { FIND_SOURCES } from "@/modules/source-records/service";
 import { z } from "zod/v3";
 
-/** Timeline reads. */
 export function registerTimelineReads(server: McpServer, crm: CrmReadLayer, hidden: ReadonlySet<string>): void {
   server.registerTool(
     "timeline",

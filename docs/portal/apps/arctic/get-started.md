@@ -43,7 +43,7 @@ The status changes to **In call** (or **Recording** when it records video), and 
 
 1. End the call, or leave it: the notetaker goes 30 seconds after it is alone.
 2. Wait for the status to read **Done**. Arctic writes the transcript again from the whole call, then writes the notes.
-3. Open the **Notes** tab for the notes, and **Summary** for the short version, the decisions and the action items.
+3. Open the **Notes** tab. It starts with the short version, the action items and the decisions, then the notes.
 
 If the notes say "Written locally, without AI", Arctic is not connected to Foxden Admin, so no AI wrote them. The
 transcript is complete either way.

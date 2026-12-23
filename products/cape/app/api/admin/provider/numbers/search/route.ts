@@ -5,7 +5,7 @@ import { rateLimit } from "@codefox/shared/http/rate-limit.ts";
 
 export const dynamic = "force-dynamic";
 
-/** Stage 6 B3: numbers to buy with their costs — or, for a country with ordering requirements (ZA), the requirements and Mission Control. Read-only. */
+/** Read-only. A country with ordering requirements gets those instead of numbers. */
 export async function GET(req: Request) {
   const user = await requireRole(req, "admin");
   if (user instanceof Response) return user;

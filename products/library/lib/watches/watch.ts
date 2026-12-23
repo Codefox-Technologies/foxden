@@ -1,9 +1,6 @@
 /**
- * Watching by choosing (design §9): Watch on a page's head (the page alone, or it
- * and everything inside it), Stop watching, and Watch on a space's header. Anyone who reads a page or a
- * space may watch it; someone who cannot read it is told it does not exist, as everywhere. Stop watching a
- * page is kept as a row of its own (`stopped`), so it wins over a later edit's own watch (./auto.ts) and
- * over a watch on its space or a page above it.
+ * Someone who cannot read a page or space is told it does not exist. Stop watching is a row of its own
+ * (`stopped`), so it wins over a later edit's watch and over one on the space.
  */
 import { and, eq } from "drizzle-orm";
 import type { DbOrTx } from "@/lib/db/client";

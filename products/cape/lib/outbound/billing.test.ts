@@ -1,13 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_TELNYX_OUTBOUND_PROFILE } from "@/lib/outbound/provider-profile";
+import { dailyCapFor } from "./rule-words";
 import { priceTerms, telnyxLegBill, terminationRateOf, twilioLegBill, unratedIsBounded, UNRATED_TERMINATION_USD_PER_MIN, type JsonGet } from "./billing";
 
 describe("RSV-5: the bounded maximum", () => {
+  it("offers the smallest whole-cent daily cap that covers the quote", () => {
+    expect(dailyCapFor(1.093067)).toBe(1.10);
+    expect(dailyCapFor(1.100001)).toBe(1.11);
+    expect(dailyCapFor(1.10)).toBe(1.10);
+    expect(dailyCapFor(38.92)).toBe(38.92);
+  });
+
   it("prices every term for its longest, in whole billing increments, rounded up", () => {
     const q = priceTerms([{ charge: "termination", count: 1, seconds: 7260 }, { charge: "conference", count: 2, seconds: 7260 }, { charge: "browser", count: 1, seconds: 61 }],
       { termination: { usdPerMin: 0.005, incrementSeconds: 60, source: "cdr" }, conference: { usdPerMin: 0.002, incrementSeconds: 60, source: "cdr" },
         browser: { usdPerMin: 0.004, incrementSeconds: 1, source: "cdr" } }, { country: "US", kind: "unknown" });
-    // 7260 s = 121 whole minutes; the browser leg bills per second.
     expect(q.lines.map(l => [l.charge, l.billedMinutes, l.usd])).toEqual([["termination", 121, 0.605], ["conference", 121, 0.484], ["browser", 1.016667, 0.004067]]);
     expect(q.usd).toBe(1.093067);
   });
@@ -16,14 +23,12 @@ describe("RSV-5: the bounded maximum", () => {
     expect(UNRATED_TERMINATION_USD_PER_MIN).toBe(DEFAULT_TELNYX_OUTBOUND_PROFILE.maxDestinationRate);
     const q = priceTerms([{ charge: "termination", count: 1, seconds: 7260 }, { charge: "recording", count: 1, seconds: 60 }], {}, { country: "ZA", kind: "mobile" });
     expect(q.lines.map(l => [l.charge, l.usdPerMin, l.source])).toEqual([["termination", 0.5, "unrated-bound"], ["recording", 0.01, "unrated-bound"]]);
-    // A 2 h call to an unrated SA mobile cannot fit D11's USD 25 a day.
     expect(q.usd).toBeGreaterThan(25);
   });
 });
 
 describe("the bill: one leg's Telnyx detail records", () => {
   const leg = "bc3cf462-c59c-11f1-9bcb-02420a0df420", session = "bc39f55a-c59c-11f1-9d9c-02420a0df420";
-  /** Shapes as read live (ids and fields from the account's own records). */
   const records: Record<string, Record<string, unknown>[]> = {
     "call-control": [{ id: leg, telnyx_leg_id: leg, cost: "0.002", currency: "USD", billed_sec: 60, rate: "0.002", direction: "outbound" }],
     "sip-trunking": [{ id: leg, cost: "0.005", currency: "USD", billed_sec: 60, rate: "0.005", direction: "outbound", country_iso: "US", tn_type: "DID" },
@@ -57,9 +62,8 @@ describe("the bill: one leg's Telnyx detail records", () => {
 });
 
 /**
- * tw-parity review I1: Twilio's bill is the Call resource's own `price` (negative, in `price_unit`), there
- * once the call is over — often a little later. Until it is, the leg says so (`pricePending`) with its duration, so the
- * ledger can settle at the declared rate × billed minutes rather than hold the 2 h maximum all day.
+ * Twilio posts the price some time after the call is over. Until then the leg says `pricePending` with its duration,
+ * so the ledger can settle at the declared rate rather than hold the maximum all day.
  */
 describe("the Twilio bill: the Call's price", () => {
   const read = (c: { status: string; price: string | null; priceUnit?: string | null; duration?: string | null } | null | Error) =>

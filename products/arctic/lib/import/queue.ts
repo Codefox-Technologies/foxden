@@ -6,49 +6,39 @@ import { generateTitleAndRecap } from "../anthropic";
 import { correctionLlmConfig } from "../corrections-config";
 import { runCorrectionPass } from "../corrections-run";
 import { getMeetingById, listPendingImportIds, listUploadingImports, swapTranscriptSegments, upsertMeeting } from "../db";
-import { ProviderApiError } from "@codefox/shared/integrations/errors";
-import { DriveFileError, DriveNotConnectedError, driveAccessToken, driveFailure } from "./drive";
-import { driveDownload } from "@codefox/shared/integrations/google-api";
 import { enqueueEnhance } from "../enhance-queue";
 import { publish } from "../live";
 import { withAiPrincipal } from "../playground-limits";
 import { attributeFullTranscript } from "../retranscribe-attribute";
 import { announceMeetingEnded } from "../suite-events";
 import type { Meeting, MeetingImport, TranscriptSegment } from "../types";
-import { IMPORT_MAX_BYTES, IMPORT_MAX_DURATION_SEC } from "./contract";
-import { downloadDirect, downloadHosted, ImportFetchError, saveStream } from "./download";
+import { IMPORT_MAX_DURATION_SEC } from "./contract";
 import { convertForTranscription, MediaError, probeMedia } from "./media";
 import {
   ensureMeetingDir,
   FAILED_UPLOAD_KEEP_MS,
   meetingDir,
   removeMeetingDir,
-  ScratchSpaceError,
   uploadFilePath,
 } from "./scratch";
-import { classifyImportUrl } from "./sources";
 import { ImportTranscribeError, transcribeImportAudio } from "./transcribe";
 
 /**
- * In-process queue for the recording import: a structural twin of the
- * re-transcribe and enhance queues (the meeting row is the queue, state lives
- * on `Meeting.import`, boot recovery re-enqueues what a restart left in
- * flight), not the suite's shared outbox. Up to two imports run at once so the
- * next one downloads while the current one transcribes, and a mutex lets only
- * one reach the speech-to-text server. Every state change is stamped on the
- * meeting and published, so an open dialog and the meeting list watch it move.
- *
- * Person-facing words go in `import.error`; what went wrong underneath goes to
- * the console only.
+ * The meeting row is the queue: state lives on `Meeting.import`, and boot recovery queues again what a restart
+ * left. Two run at once so one converts while the other transcribes; a mutex lets one at a time reach
+ * speech-to-text. `import.error` is for the person; what went wrong underneath goes to the console only.
  */
 
 const MAX_RUNNING = 2;
-/** One automatic retry for a failure worth it, a little after the first. */
+/** One automatic retry. */
 const RETRY: RetryPolicy = { baseMs: 20_000, capMs: 120_000, jitter: 0.2, maxAttempts: 2 };
-/** `uploading` older than this is an abandoned upload. */
+/** An older `uploading` was abandoned. */
 const UPLOAD_ABANDONED_MS = FAILED_UPLOAD_KEEP_MS;
 
-export const UPLOAD_INTERRUPTED = "The upload was interrupted. Upload the file again.";
+const UPLOAD_INTERRUPTED = "The upload was interrupted. Upload the file again.";
+/** For a link or Google Drive import made by an earlier version. The meeting stays, with the way to finish it. */
+export const NO_LONGER_FETCHED =
+  "Arctic no longer fetches recordings from links or Google Drive. Download the file, then import it as an upload.";
 const NO_AUDIO = "This file has no audio track, so there is nothing to transcribe.";
 const NO_SPEECH = "No speech was found in this recording.";
 const TOO_LONG = `This recording is longer than ${Math.round(IMPORT_MAX_DURATION_SEC / 3600)} hours, which is the most one import takes.`;
@@ -59,14 +49,11 @@ interface QueueState {
   running: Set<string>;
   controllers: Map<string, AbortController>;
   retried: Set<string>;
-  /** Jobs waiting out the delay before their one automatic retry. */
   waiting: Map<string, ReturnType<typeof setTimeout>>;
-  /** Tail of the transcription mutex. */
   transcribeTail: Promise<void>;
 }
 
-// globalThis so dev hot-reload and route-bundle duplication share one queue
-// (the same pattern as lib/enhance-queue.ts).
+// globalThis, so hot reload and route bundles share one queue.
 const globalForImport = globalThis as unknown as { __importQueue?: QueueState };
 function q(): QueueState {
   return (globalForImport.__importQueue ??= {
@@ -79,10 +66,10 @@ function q(): QueueState {
   });
 }
 
-/** The meeting is gone or the job was cancelled: stop quietly, there is nothing to stamp. */
+/** The meeting is gone or the job was cancelled: there is nothing to stamp. */
 class JobStopped extends Error {}
 
-/** A failure with the words a person reads. */
+/** Carries the words a person reads. */
 class ImportFailure extends Error {
   constructor(
     message: string,
@@ -97,7 +84,7 @@ function publishMeeting(m: Meeting): void {
   if (m.orgId) publish(m.orgId, { topic: "meeting", id: m.id });
 }
 
-/** Queue a job. Idempotent per meeting; a user's retry earns a fresh automatic-retry budget. */
+/** Idempotent per meeting; a person's retry earns a new automatic retry. */
 export function enqueueImport(meetingId: string): void {
   const state = q();
   if (state.running.has(meetingId) || state.pending.includes(meetingId) || state.waiting.has(meetingId)) return;
@@ -106,7 +93,7 @@ export function enqueueImport(meetingId: string): void {
   pump();
 }
 
-/** Stop a meeting's job (it was deleted). The caller removes the scratch directory. */
+/** The caller removes the scratch directory. */
 export function cancelImport(meetingId: string): void {
   const state = q();
   state.pending = state.pending.filter((id) => id !== meetingId);
@@ -132,7 +119,6 @@ function pump(): void {
   }
 }
 
-/** One at a time through the speech-to-text server. */
 function withTranscribeLock<T>(signal: AbortSignal, fn: () => Promise<T>): Promise<T> {
   const state = q();
   const before = state.transcribeTail;
@@ -149,7 +135,7 @@ function withTranscribeLock<T>(signal: AbortSignal, fn: () => Promise<T>): Promi
   })();
 }
 
-/** Re-read the meeting, patch its import state, write and publish. A meeting that is gone stops the job. */
+/** A meeting that is gone stops the job. */
 async function stampImport(
   meetingId: string,
   signal: AbortSignal,
@@ -164,7 +150,7 @@ async function stampImport(
     import: { ...fresh.import, ...patch, updatedAt: new Date().toISOString() },
   };
   if (patch.state && patch.state !== "failed") delete next.import!.error;
-  // A key the patch sets to undefined is cleared, not left to the JSON writer to drop.
+  // A key set to undefined is cleared, not left to the JSON writer to drop.
   for (const [key, value] of Object.entries(patch)) if (value === undefined) delete next.import![key as keyof MeetingImport];
   await upsertMeeting(next);
   publishMeeting(next);
@@ -218,7 +204,6 @@ async function runJob(meetingId: string): Promise<void> {
   } finally {
     state.controllers.delete(meetingId);
     if (state.waiting.has(meetingId) || state.pending.includes(meetingId)) {
-      // Waiting for its retry: the file stays for the next run.
     } else if (keepUpload) {
       await pruneToUpload(meetingId);
     } else {
@@ -227,7 +212,7 @@ async function runJob(meetingId: string): Promise<void> {
   }
 }
 
-/** A failed upload keeps the file it was sent (or its converted audio) a day, so Retry needs no second upload. */
+/** Kept a day, so Retry needs no second upload. */
 async function pruneToUpload(meetingId: string): Promise<void> {
   const dir = meetingDir(meetingId);
   try {
@@ -242,45 +227,22 @@ async function pruneToUpload(meetingId: string): Promise<void> {
 function describeFailure(err: unknown): { message: string; retryable: boolean; raw: string } {
   const raw = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
   if (err instanceof ImportFailure) return { message: err.message, retryable: err.retryable, raw };
-  if (err instanceof MediaError || err instanceof ScratchSpaceError) return { message: err.message, retryable: false, raw };
-  if (err instanceof ImportFetchError || err instanceof ImportTranscribeError) {
+  if (err instanceof MediaError) return { message: err.message, retryable: false, raw };
+  if (err instanceof ImportTranscribeError) {
     return { message: err.message, retryable: err.retryable, raw };
-  }
-  if (err instanceof ProviderApiError || err instanceof DriveNotConnectedError || err instanceof DriveFileError) {
-    return { ...driveFailure(err), raw };
   }
   return { message: GENERIC_FAILURE, retryable: false, raw };
 }
 
-/** Get the recording onto disk. Returns the source file's path. */
-async function acquire(m: Meeting, dir: string, signal: AbortSignal): Promise<string> {
-  const imp = m.import!;
-  if (imp.kind === "upload" || imp.kind === "recording") {
-    const path = uploadFilePath(m.id);
-    if (!(await exists(path))) throw new ImportFailure(UPLOAD_INTERRUPTED);
-    return path;
-  }
-  if (imp.kind === "drive") {
-    const fileId = imp.sourceKey?.startsWith("drive:") ? imp.sourceKey.slice("drive:".length) : "";
-    if (!fileId || !m.createdBy) throw new ImportFailure("This Drive file cannot be read.");
-    const token = await driveAccessToken(m.createdBy);
-    const res = await driveDownload(token, fileId, { signal });
-    const dest = join(dir, "source.bin");
-    await saveStream(res.body, dest, { maxBytes: IMPORT_MAX_BYTES, signal });
-    return dest;
-  }
-  const url = classifyImportUrl(imp.sourceUrl ?? "");
-  if (url.type === "invalid") throw new ImportFailure(url.error);
-  if (url.type === "direct") return (await downloadDirect(url.url, dir, { maxBytes: IMPORT_MAX_BYTES, signal })).path;
-  if (url.type === "youtube" || url.type === "hosted") {
-    return (await downloadHosted(url.url, dir, { maxBytes: IMPORT_MAX_BYTES, signal })).path;
-  }
-  throw new ImportFailure("This link is not one video or recording.");
+async function uploaded(m: Meeting): Promise<string> {
+  if (m.import!.kind !== "upload" && m.import!.kind !== "recording") throw new ImportFailure(NO_LONGER_FETCHED);
+  const path = uploadFilePath(m.id);
+  if (!(await exists(path))) throw new ImportFailure(UPLOAD_INTERRUPTED);
+  return path;
 }
 
 async function processImport(m: Meeting, signal: AbortSignal): Promise<void> {
   const id = m.id;
-  const imp = m.import!;
   const dir = await ensureMeetingDir(id);
   const audio = join(dir, "audio.flac");
 
@@ -290,8 +252,7 @@ async function processImport(m: Meeting, signal: AbortSignal): Promise<void> {
     const probe = await probeMedia(audio, { signal });
     durationSec = probe.durationSec;
   } else {
-    if (imp.kind === "drive" || imp.kind === "link") await stampImport(id, signal, { state: "fetching" });
-    const source = await acquire(m, dir, signal);
+    const source = await uploaded(m);
     await stampImport(id, signal, { state: "converting" });
     const probe = await probeMedia(source, { signal });
     if (!probe.hasAudio) throw new ImportFailure(NO_AUDIO);
@@ -300,14 +261,14 @@ async function processImport(m: Meeting, signal: AbortSignal): Promise<void> {
     const part = join(dir, "audio.part.flac");
     await convertForTranscription(source, part, { signal });
     await rename(part, audio);
-    // The original is the big file: it goes the moment the audio exists.
+    // The original is the big file: delete it once the audio exists.
     await rm(source, { force: true });
   }
   if (durationSec > IMPORT_MAX_DURATION_SEC) throw new ImportFailure(TOO_LONG);
 
   const transcript = await withTranscribeLock(signal, async () => {
     await stampImport(id, signal, { state: "transcribing" });
-    return transcribeImportAudio(audio, { signal });
+    return transcribeImportAudio(audio, { signal, language: m.import?.language });
   });
 
   const segments = attributeFullTranscript([], transcript.segments, 0);
@@ -316,25 +277,23 @@ async function processImport(m: Meeting, signal: AbortSignal): Promise<void> {
   const kept = await swapTranscriptSegments(id, segments);
   if (kept === 0 && !(await getMeetingById(id))) return;
 
-  // The import stays "transcribing" until the transcript is final: a restart before "done" runs the job again
-  // from the converted audio, so a crash between the steps can never leave a meeting without its corrections,
-  // its name or its notes.
+  // Stays "transcribing" until the transcript is final: a restart before "done" runs the job again, so a crash
+  // between steps never leaves a meeting without its corrections, name or notes.
   await runCorrections(id);
   const named = await generatedName(id, segments);
 
-  // `durationSec` is what MeetingView and the lists read as the meeting's length. `callSec` is how long the
-  // notetaker sat in a call, which feeds bot usage, so an import never sets it.
+  // `durationSec` is the meeting's length. Never set `callSec` for an import: it feeds bot usage.
   await stampImport(id, signal, { state: "done", autoTitleFrom: undefined }, (fresh) => ({
     durationSec: Math.max(1, Math.round(durationSec)),
-    // Only over the made-up title it was given, never over a name a person typed meanwhile.
+    // Only over the made-up title, never over a name a person typed meanwhile.
     ...(named.title && fresh.import?.autoTitleFrom && fresh.title === fresh.import.autoTitleFrom ? { title: named.title } : {}),
     ...(named.tldr && !fresh.summary ? { summary: { tldr: named.tldr, decisions: [], actionItems: [], topics: [] } } : {}),
   }));
   await settleNotes(id);
 }
 
-/** The local-LLM correction pass, gated as the re-transcribe pass's is. It never fails the import. */
-async function runCorrections(id: string): Promise<void> {
+/** Never fails the import. A tab meeting runs it too. */
+export async function runCorrections(id: string): Promise<void> {
   if (!correctionLlmConfig()) return;
   try {
     const out = await runCorrectionPass(id);
@@ -345,11 +304,7 @@ async function runCorrections(id: string): Promise<void> {
   }
 }
 
-/**
- * A made-up title ("Voice recording, ...", "VID_2023...") named from the transcript, with a one-line recap to
- * seed the summary: what a bot meeting's "Google Meet meeting" gets when its call ends (autoTitleByBotId). The
- * same generator, so it falls back to a heuristic when AI is off. Nothing for a title a person gave.
- */
+/** Only for a made-up title. Uses autoTitleByBotId's generator, which falls back to a heuristic with AI off. */
 async function generatedName(id: string, segments: TranscriptSegment[]): Promise<{ title?: string; tldr?: string }> {
   const m = await getMeetingById(id);
   const from = m?.import?.autoTitleFrom;
@@ -364,10 +319,10 @@ async function generatedName(id: string, segments: TranscriptSegment[]): Promise
 }
 
 /**
- * The notes, and the meeting's end told to the suite either way: by the notes when they run, here when they
- * cannot (too little said) or when queuing them fails, so the CRM and Library always hear of the meeting.
+ * The suite is told the meeting ended either way: by the notes when they run, here when they cannot, so the
+ * CRM and Library always hear of it.
  */
-async function settleNotes(id: string): Promise<void> {
+export async function settleNotes(id: string): Promise<void> {
   let queued: Meeting | null = null;
   try {
     queued = await enqueueEnhance(id);
@@ -383,9 +338,8 @@ async function settleNotes(id: string): Promise<void> {
 }
 
 /**
- * Boot recovery. Re-enqueue what a restart left queued or running; an upload
- * whose file is gone, or that nobody finished in a day, fails with words a
- * person can act on.
+ * After a restart. An upload whose file is gone, or that nobody finished in a day, fails with words a person
+ * can act on.
  */
 export async function recoverPendingImports(): Promise<void> {
   try {

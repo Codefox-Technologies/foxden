@@ -11,7 +11,7 @@ import {
   verifyOAuthState,
 } from "@codefox/shared/integrations/oauth";
 import { googleConnectConfig, googleOAuthClient } from "@codefox/shared/integrations/config";
-import { googleListEventsAll, googleListEventsPage } from "@codefox/shared/integrations/google-api";
+import { googleGetEvent, googleListEventsAll, googleListEventsPage } from "@codefox/shared/integrations/google-api";
 import { googleScopesFor, type GoogleFeature } from "@codefox/shared/integrations/scopes";
 import { canonicalSuiteFacts } from "@codefox/shared/env/suite";
 import {
@@ -62,7 +62,7 @@ export type {
  * history for a heavily-booked calendar — without letting one pathological
  * account hold a sync tick open indefinitely.
  */
-const MAX_PAGES = 4;
+const MAX_PAGES = 8;
 
 /**
  * Read-only access to the user's calendar events, plus their identity. Meet's
@@ -70,19 +70,14 @@ const MAX_PAGES = 4;
  * notetaker, and the REST reader that once used the `meet` scope was removed
  * (#1335), so asking would put a promise on the consent screen nothing keeps.
  *
- * The optional `{ includeDirectory }` flag adds the People API scopes used by
- * the photo-import flow — kept opt-in so the base connect flow doesn't
- * over-ask for directory + contacts access when the org isn't using photos.
- *
  * Widening this invalidates nothing already stored, but an existing connection
  * carries the scopes it consented to: a user who connected before this has to
  * reconnect before a newly asked scope works for them.
  */
-export function googleScopes(opts: { includeDirectory?: boolean; booking?: boolean } = {}): string[] {
+function googleScopes(opts: { booking?: boolean } = {}): string[] {
   const features: GoogleFeature[] = ["calendar"];
   // The one write scope, asked only of a person turning booking links on (lib/booking.ts).
   if (opts.booking) features.push("calendarBooking");
-  if (opts.includeDirectory) features.push("directory");
   return googleScopesFor(features);
 }
 
@@ -93,6 +88,8 @@ export function googleScopes(opts: { includeDirectory?: boolean; booking?: boole
 function googleConfig() {
   return googleConnectConfig(canonicalSuiteFacts("recall", process.env), calendarRedirectUri());
 }
+
+export const googleClientId = (): string | null => googleConfig()?.clientId ?? null;
 
 export function calendarOAuthConfigured(): boolean {
   return googleConfig() !== null;
@@ -116,12 +113,17 @@ function stateSecret(): string {
   return s;
 }
 
+/** The seal on a push channel's name (lib/calendar-push.ts): the state's secret, for a payload no state can be. */
+export function sealPushChannel(channelId: string): string {
+  return hmacSigner(stateSecret())(`calendar-push:${channelId}`);
+}
+
 /** What a verified state tells the callback: who started the flow, and with whom. */
 export interface CalendarOAuthState {
   userId: string;
   provider: CalendarProvider;
-  /** Set when the flow began on the Booking view (which is where it returns) or is the Drive import grant. */
-  next?: "booking" | "drive";
+  /** Set when the flow began on the Booking view (which is where it returns). */
+  next?: "booking";
 }
 
 /**
@@ -135,7 +137,7 @@ export interface CalendarOAuthState {
  * the HMAC it is a claim the app made about a flow it started, which is the
  * same standing the `u` claim has always had.
  */
-export function signState(userId: string, provider: CalendarProvider, next?: "booking" | "drive"): string {
+export function signState(userId: string, provider: CalendarProvider, next?: "booking"): string {
   return signOAuthState({ u: userId, p: provider, ...(next ? { r: next } : {}) }, hmacSigner(stateSecret()), randomBytes(8).toString("base64url"));
 }
 
@@ -164,13 +166,13 @@ export function verifyState(state: string | null): CalendarOAuthState | null {
   return {
     userId: u,
     provider: p as CalendarProvider,
-    ...(r === "booking" || r === "drive" ? { next: r } : {}),
+    ...(r === "booking" ? { next: r } : {}),
   };
 }
 
 export function buildConsentUrl(
   state: string,
-  opts: { includeDirectory?: boolean; booking?: boolean } = {}
+  opts: { booking?: boolean } = {}
 ): string {
   return relayAuthorizeUrl(process.env, "recall.calendar-google", authorizeUrl({
     endpoint: GOOGLE_AUTHORIZE_ENDPOINT,
@@ -186,30 +188,13 @@ export function buildConsentUrl(
   }));
 }
 
-/**
- * Consent for the recording import's Drive grant, and nothing else: no calendar
- * scopes and no `include_granted_scopes`, so the Drive grant never carries the
- * calendar's and a calendar reconnect never widens into Drive. Same redirect URI
- * and relay as the calendar flow, so no new URI is registered with Google.
- */
-export function buildDriveConsentUrl(state: string): string {
-  return relayAuthorizeUrl(process.env, "recall.calendar-google", authorizeUrl({
-    endpoint: GOOGLE_AUTHORIZE_ENDPOINT,
-    clientId: googleConfig()?.clientId ?? "",
-    redirectUri: calendarRedirectUri(),
-    scopes: googleScopesFor(["driveImport"]),
-    state,
-    extra: {
-      access_type: "offline", // reads happen in a background job, with the person away
-      prompt: "consent", // force a refresh token even on re-connect
-    },
-  }));
-}
+/** A token endpoint that hangs would otherwise hold the sync for minutes. */
+const TOKEN_TIMEOUT_MS = 15_000;
 
 function googleClient() {
   const config = googleConfig();
   if (!config) throw new Error("Google is not configured (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or AUTH_GOOGLE_ID and AUTH_GOOGLE_SECRET)");
-  return googleOAuthClient(config);
+  return googleOAuthClient(config, { timeoutMs: TOKEN_TIMEOUT_MS });
 }
 
 export interface ExchangedTokens {
@@ -259,6 +244,10 @@ interface GCalEvent {
   id: string;
   iCalUID?: string;
   status?: string;
+  eventType?: string;
+  transparency?: string;
+  created?: string;
+  updated?: string;
   /** Google's per-event privacy flag: "default" | "public" | "private" | "confidential". */
   visibility?: string;
   summary?: string;
@@ -325,8 +314,8 @@ export async function listUpcomingMeetEvents(
   // running right now sits inside BOTH a lookahead and a lookbehind window.
   // Callers that fetch both must de-dupe on event id.
   const timeMin = lookbehindDays > 0 ? now - lookbehindDays * 24 * 60 * 60_000 : now - 60_000;
-  const domain = ownDomain.toLowerCase();
   const out: UpcomingEvent[] = [];
+  const all: CalendarEvent[] = [];
   // Walk pages until the window is exhausted or MAX_PAGES runs out. A month of
   // history doesn't fit in one 250-event page for anyone with a busy calendar,
   // and a silently short read here reads downstream as "these meetings don't
@@ -340,51 +329,60 @@ export async function listUpcomingMeetEvents(
       showDeleted: true,
     },
     { maxPages: MAX_PAGES },
+    { signal: opts.signal },
   );
   for (const e of items as GCalEvent[]) {
-    if (e.status === "cancelled") {
-      // Minimal stub — see the function doc comment above. dateTime values are
-      // UTC-normalized like confirmed events; date-only (all-day) stays as-is.
-      out.push({
-        id: e.id,
-        status: "cancelled",
-        title: e.summary?.trim() || "Meeting",
-        meetingUrl: meetUrlOf(e) ?? "",
-        start: e.start?.dateTime ? toUtcIso(e.start.dateTime) : e.start?.date ?? "",
-        hasExternalGuest: false,
-        organizerPrivate: organizerPrivateOf(e),
-      });
-      continue;
-    }
-    const start = e.start?.dateTime; // skip all-day events (date only)
-    const url = meetUrlOf(e);
-    if (!start || !url) continue;
-    const hasExternalGuest = (e.attendees ?? []).some(
-      (a) => a.email && !a.email.toLowerCase().endsWith(`@${domain}`)
-    );
-    out.push({
-      id: e.id,
-      status: "confirmed",
-      title: e.summary?.trim() || "Meeting",
-      meetingUrl: url,
-      start: toUtcIso(start),
-      end: e.end?.dateTime ? toUtcIso(e.end.dateTime) : undefined,
-      organizer: e.organizer?.email
-        ? { email: e.organizer.email, self: !!e.organizer.self }
-        : undefined,
-      hasExternalGuest,
-      attendees: mapAttendees(e.attendees, ownDomain),
-      organizerPrivate: organizerPrivateOf(e),
-    });
+    const event = upcomingOf(e, ownDomain);
+    if (event) out.push(event);
+    const own = NOT_AN_EVENT.has(e.eventType ?? "") ? null : calendarEventOf(e, ownDomain);
+    if (own) all.push(own);
   }
   // A leftover token means the window had more than MAX_PAGES could carry.
-  return { events: out, truncated };
+  return { events: out, all, truncated };
+}
+
+/** One event of the primary calendar wherever it is in time; null when it is gone or is no call. */
+export async function findMeetEvent(accessToken: string, ownDomain: string, eventId: string, signal?: AbortSignal): Promise<UpcomingEvent | null> {
+  return upcomingOf((await googleGetEvent(accessToken, "primary", eventId, { signal })) as GCalEvent, ownDomain);
+}
+
+/** Google's event as the sync reads it; null for one that is no call (all-day, or without a link). */
+function upcomingOf(e: GCalEvent, ownDomain: string): UpcomingEvent | null {
+  if (e.status === "cancelled") {
+    // Minimal stub, see listUpcomingMeetEvents. dateTime values are
+    // UTC-normalized like confirmed events; date-only (all-day) stays as-is.
+    return {
+      id: e.id,
+      status: "cancelled",
+      title: e.summary?.trim() || "Meeting",
+      meetingUrl: meetUrlOf(e) ?? "",
+      start: e.start?.dateTime ? toUtcIso(e.start.dateTime) : e.start?.date ?? "",
+      hasExternalGuest: false,
+      organizerPrivate: organizerPrivateOf(e),
+    };
+  }
+  const start = e.start?.dateTime; // skip all-day events (date only)
+  const url = meetUrlOf(e);
+  if (!start || !url) return null;
+  const domain = ownDomain.toLowerCase();
+  return {
+    id: e.id,
+    status: "confirmed",
+    title: e.summary?.trim() || "Meeting",
+    meetingUrl: url,
+    start: toUtcIso(start),
+    end: e.end?.dateTime ? toUtcIso(e.end.dateTime) : undefined,
+    organizer: e.organizer?.email ? { email: e.organizer.email, self: !!e.organizer.self } : undefined,
+    hasExternalGuest: (e.attendees ?? []).some((a) => a.email && !a.email.toLowerCase().endsWith(`@${domain}`)),
+    attendees: mapAttendees(e.attendees, ownDomain),
+    organizerPrivate: organizerPrivateOf(e),
+  };
 }
 
 /**
  * Every event on the user's primary calendar in [fromISO, toISO), whether or
- * not it has a Meet link and whether or not it's all-day. Feeds CalendarView's
- * read-only display — the sync helper above stays narrow on purpose.
+ * not it has a Meet link and whether or not it's all-day. What booking reads
+ * for busy time; the sync helper above stays narrow on purpose.
  */
 export async function listAllUpcomingEvents(
   accessToken: string,
@@ -396,39 +394,43 @@ export async function listAllUpcomingEvents(
     timeMax: opts.toISO,
     maxResults: opts.maxResults ?? 250,
   })) as { items?: GCalEvent[] };
-  const out: CalendarEvent[] = [];
-  for (const e of data.items ?? []) {
-    if (e.status === "cancelled") continue;
-    const isAllDay = !!e.start?.date && !e.start?.dateTime;
-    // Same UTC normalization as listUpcomingMeetEvents — buildDayMap pairs an
-    // event onto its meeting via `${id}:${start}` against a calendarEventId
-    // built from the (normalized) sync path, so both sides must agree.
-    // All-day date-only values stay untouched.
-    const start = e.start?.dateTime ? toUtcIso(e.start.dateTime) : e.start?.date;
-    const end = e.end?.dateTime ? toUtcIso(e.end.dateTime) : e.end?.date;
-    if (!start || !end) continue;
-    const meetingUrl = meetUrlOf(e) ?? undefined;
-    const status: CalendarEvent["status"] = e.status === "tentative" ? "tentative" : "confirmed";
-    out.push({
-      id: e.id,
-      iCalUID: e.iCalUID,
-      title: e.summary?.trim() || "Untitled",
-      start,
-      end,
-      htmlLink: e.htmlLink ?? "",
-      description: e.description,
-      location: e.location,
-      organizer: {
-        email: e.organizer?.email ?? "",
-        displayName: e.organizer?.displayName,
-        self: !!e.organizer?.self,
-      },
-      attendees: mapAttendees(e.attendees, ownDomain),
-      meetingUrl,
-      isAllDay,
-      status,
-    });
-  }
+  const out = ((data.items ?? []) as GCalEvent[]).flatMap((e) => calendarEventOf(e, ownDomain) ?? []);
   out.sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
   return out;
+}
+
+/** Google puts these on the calendar itself; nobody meets at one. */
+const NOT_AN_EVENT = new Set(["birthday", "workingLocation"]);
+
+/** Google's event as the person's own calendar shows it; null for a cancelled one. */
+function calendarEventOf(e: GCalEvent, ownDomain: string): CalendarEvent | null {
+  if (e.status === "cancelled") return null;
+  // Same UTC normalization as upcomingOf, so the two reads agree on when an
+  // event starts. All-day date-only values stay untouched.
+  const start = e.start?.dateTime ? toUtcIso(e.start.dateTime) : e.start?.date;
+  const end = e.end?.dateTime ? toUtcIso(e.end.dateTime) : e.end?.date;
+  if (!start || !end) return null;
+  return {
+    id: e.id,
+    iCalUID: e.iCalUID,
+    title: e.summary?.trim() || "Untitled",
+    start,
+    end,
+    htmlLink: e.htmlLink ?? "",
+    description: e.description,
+    location: e.location,
+    organizer: {
+      email: e.organizer?.email ?? "",
+      displayName: e.organizer?.displayName,
+      self: !!e.organizer?.self,
+    },
+    attendees: mapAttendees(e.attendees, ownDomain),
+    meetingUrl: meetUrlOf(e) ?? undefined,
+    isAllDay: !!e.start?.date && !e.start?.dateTime,
+    status: e.status === "tentative" ? "tentative" : "confirmed",
+    busy: e.transparency !== "transparent",
+    private: organizerPrivateOf(e),
+    createdAt: e.created ? toUtcIso(e.created) : undefined,
+    changedAt: e.updated ? toUtcIso(e.updated) : undefined,
+  };
 }

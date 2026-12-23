@@ -11,13 +11,9 @@ function isLeap(y: number): boolean {
 const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 /**
- * The referral-period end for a start date (Bastian #1/#7): the referral
- * partner's commission is capped `months` after the date revenue was first
- * collected — `referral_period_months`, read once by the caller (12 unless an
- * instance sets it). The same day `months` calendar months on, clamped to the
- * last day of a month too short for it: + 1 month is (29 in a
- * leap year), and a Feb-29 start ends of a common year. Pure, TZ-safe
- * arithmetic (no Date) — returns null for a null/blank/malformed start.
+ * `months` calendar months after revenue was first collected (`referral_period_months`), clamped to the
+ * last day of a short month: + 1 month is. No Date arithmetic, so no time zone can move it.
+ * Null for a blank or malformed start.
  */
 export function referralPeriodEnd(start: string | null | undefined, months: number): string | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((start ?? "").trim());
@@ -30,18 +26,15 @@ export function referralPeriodEnd(start: string | null | undefined, months: numb
   return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
-/** Whether a payout value date falls after the referral period has ended. False
- *  when either date is missing (nothing to warn about yet). */
+/** False when either date is missing. */
 export function isPastReferralPeriod(paidOn: string | null, end: string | null): boolean {
   if (!paidOn || !end) return false;
   return paidOn > end; // ISO YYYY-MM-DD compares lexicographically
 }
 
 /**
- * Set (or clear, with "") the date revenue was first collected from a referred
- * client — the start of the partner's referral period (Bastian #1/#7). Only an
- * admin or the deal owner may set it (PRD §12); a partner must be attributed
- * first, since the period only bounds a partner's commission. Audited.
+ * "" clears it. Only an admin or the deal owner may set it, and a partner must be attributed first.
+ * Audited.
  */
 export async function setReferralRevenueStart(
   tx: DbOrTx,

@@ -49,7 +49,7 @@ import type { BrainCallPayload } from "@/lib/db/schema";
 import { commentThreads, comments, favourites, fennecRooms, organisations, pages, pageVisits, proposals, rooms, spaceMembers, spaces, users, versions } from "@/lib/db/schema";
 import { addComment, reply, setResolved } from "@/lib/comments/write";
 import { uploadFilePage } from "@/lib/files/upload";
-import { handleMcpMessage } from "@/lib/mcp/server";
+import { handleToolRequest } from "@/lib/mcp/server";
 import { libraryToolset } from "@/lib/mcp/tools";
 import { createPage } from "@/lib/pages/write";
 import type { Viewer } from "@/lib/spaces/access";
@@ -296,20 +296,28 @@ async function main(): Promise<void> {
   const [handbook] = await db.select({ id: spaces.id }).from(spaces).where(and(eq(spaces.organisationId, me.organisationId), eq(spaces.name, HANDBOOK))).limit(1);
   if (handbook) console.log("  Handbook already exists, skipping demo pages");
   else await seedHandbook(me);
-  // The client loop is the story's second half: one that cannot be written never keeps Library from starting.
+  // The client loop and the company wiki are written apart: when one fails, the other is still tried.
   try {
     await seedClientLoop(me);
   } catch (err) {
-    console.error(`  the client loop was not seeded, and Library starts without it: ${err instanceof Error ? err.message : String(err)}`);
+    failed(`the client loop was not seeded: ${reason(err)}`);
   }
-  // The company wiki is a third half: likewise, one that cannot be written never keeps Library from starting.
   try {
     await seedWiki(me);
   } catch (err) {
-    console.error(`  the company wiki was not seeded, and Library starts without it: ${err instanceof Error ? err.message : String(err)}`);
+    failed(`the company wiki was not seeded: ${reason(err)}`);
   }
+  if (failures > 0) throw new Error(`Library demo data is incomplete: ${failures} ${failures === 1 ? "part" : "parts"} failed (named above)`);
   console.log("  Library demo data ready");
 }
+
+/** How many parts could not be written. The seed carries on past each, and exits non-zero at its end if there was any. */
+let failures = 0;
+function failed(message: string): void {
+  failures += 1;
+  console.error(`  ${message}`);
+}
+const reason = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 type Me = { id: string; organisationId: string; role: "admin" | "member" };
 
@@ -529,7 +537,7 @@ const SUGGESTIONS: Array<{ space: string; title: string; after: string; add: str
 /**
  * The Fennec deal whose title starts with `prefix`, read from Fennec's database beside Library's on the demo's one
  * Postgres (FENNEC_DATABASE_URL or DEMO_FENNEC_DATABASE_URL, else Library's own address with Fennec's database name), as Cape's demo seed reads
- * it: the demo pairs no link that would tell Library. Fennec makes its deals as it starts, so this waits a while for
+ * it: this runs before Library or Fennec answers the other. Fennec makes its deals as it starts, so this waits a while for
  * one (up to two minutes); none by then, or no database, and the room stays unlinked.
  */
 type FennecDeal = { id: string; title: string; companyId: string | null; companyName: string | null };
@@ -568,15 +576,11 @@ async function seedClientLoop(me: Me): Promise<void> {
   const space = async (name: string) =>
     (await db.select({ id: spaces.id, slug: spaces.slug }).from(spaces).where(and(eq(spaces.organisationId, me.organisationId), eq(spaces.kind, "shared"), eq(spaces.name, name))).limit(1))[0];
   const [quill, brennow, company] = [await space("Quillbrook Foods"), await space("Brennow Textiles"), await space("Company")];
-  if (!quill || !brennow || !company) {
-    console.log("  no Quillbrook, Brennow or Company space, skipping the client loop");
-    return;
-  }
+  if (!quill || !brennow || !company) throw new Error("there is no Quillbrook, Brennow or Company space");
   const live = (spaceId: string) => and(eq(pages.organisationId, me.organisationId), eq(pages.spaceId, spaceId), isNull(pages.trashedAt));
   const byKey = async (spaceId: string, key: string) => (await db.select({ id: pages.id }).from(pages).where(and(live(spaceId), eq(pages.key, key))).limit(1))[0]?.id;
   const byTitle = async (spaceId: string, title: string) => (await db.select({ id: pages.id }).from(pages).where(and(live(spaceId), eq(pages.title, title))).limit(1))[0]?.id;
 
-  let rpc = 0;
   const as = (user: { id: string; name: string; role: "admin" | "member" }) => ({
     user: { id: user.id, organisationId: me.organisationId, role: user.role, kind: "person" as const, name: user.name },
     keyRef: "demo_seed",
@@ -585,8 +589,9 @@ async function seedClientLoop(me: Me): Promise<void> {
   // A write carries its idempotency key, as every write tool asks; a read takes none.
   const tool = async (ctx: ReturnType<typeof as>, name: string, args: Record<string, unknown>): Promise<Record<string, any>> => {
     const write = name !== "read_page";
-    const res = await handleMcpMessage({ jsonrpc: "2.0", id: ++rpc, method: "tools/call", params: { name, arguments: write ? { ...args, idempotency_key: `demo-${randomUUID()}` } : args } }, ctx, libraryToolset);
-    const result = res!.result as { isError?: boolean; structuredContent?: Record<string, any>; content?: Array<{ text?: string }> };
+    const res = await handleToolRequest({ method: "tools/call", params: { name, arguments: write ? { ...args, idempotency_key: `demo-${randomUUID()}` } : args } }, ctx, libraryToolset);
+    if (res.error) throw new Error(`${name}: ${res.error.message}`);
+    const result = res.result as { isError?: boolean; structuredContent?: Record<string, any>; content?: Array<{ text?: string }> };
     if (result.isError) throw new Error(`${name}: ${result.content?.[0]?.text ?? JSON.stringify(result.structuredContent)}`);
     return result.structuredContent ?? {};
   };
@@ -1050,7 +1055,7 @@ async function seedWiki(me: Me): Promise<void> {
         if (who !== s.owner) await setMemberRight(db, viewer[s.owner], sp.id, people[who].id, right);
       }
       await setSpaceLook(db, viewer[s.owner], sp.id, { icon: s.icon, hue: s.hue });
-      await db.update(spaces).set({ createdAt: new Date(Date.now() - s.age * DAY_MS) }).where(eq(spaces.id, sp.id)).catch(() => {});
+      await db.update(spaces).set({ createdAt: new Date(Date.now() - s.age * DAY_MS) }).where(eq(spaces.id, sp.id)).catch((err) => failed(`the date of ${s.name}: ${reason(err)}`));
     }
     slugs[s.key] = sp.slug;
     spaceOf.set(s.name, { id: sp.id, slug: sp.slug, age });
@@ -1128,7 +1133,8 @@ async function seedWiki(me: Me): Promise<void> {
   }
   console.log(`  + wiki: ${made.length} pages in ${all.length} new or existing spaces`);
 
-  const pageNamed = async (title: string) => (await db.select({ id: pages.id, spaceId: pages.spaceId }).from(pages).where(and(eq(pages.organisationId, org), eq(pages.title, title), isNull(pages.trashedAt))).limit(1))[0];
+  // A title two pages share (a catalogue page and its picture) means the text, on every run.
+  const pageNamed = async (title: string) => (await db.select({ id: pages.id, spaceId: pages.spaceId }).from(pages).where(and(eq(pages.organisationId, org), eq(pages.title, title), isNull(pages.trashedAt))).orderBy(pages.kind, pages.createdAt).limit(1))[0];
 
   // ---- favourites, recents, pins and watches: each person's own corner
   const now = Date.now();
@@ -1156,7 +1162,7 @@ async function seedWiki(me: Me): Promise<void> {
     for (const who of Object.keys(WATCH) as Who[]) {
       for (const title of WATCH[who]) {
         const page = await pageNamed(title);
-        if (page) await setPageWatch(db, viewer[who], page.id, "page").catch(() => {});
+        if (page) await setPageWatch(db, viewer[who], page.id, "page").catch((err) => failed(`${people[who].name}'s watch on ${title}: ${reason(err)}`));
       }
     }
   }
@@ -1167,23 +1173,25 @@ async function seedWiki(me: Me): Promise<void> {
     const page = await pageNamed(t.page);
     if (!page) continue;
     const first = await addComment({ actor: actor(t.by), organisationId: org, pageId: page.id, body: t.body, anchor: { kind: "page" }, idempotencyKey: `demo-wiki-thread-${i}` });
-    if (!first.ok) { console.error(`  thread on ${t.page}: ${first.reason}`); continue; }
+    // Its key is used: the thread is there, on the page its title led to on an earlier run.
+    if (!first.ok && first.reason === "idempotency-key-reused") continue;
+    if (!first.ok) { failed(`thread on ${t.page}: ${first.reason}`); continue; }
     if (first.replayed) continue;
     backdate.push({ commentId: first.commentId, threadId: first.threadId, days: t.days });
     for (const [j, [who, body]] of (t.replies ?? []).entries()) {
       const r = await reply({ actor: actor(who), organisationId: org, threadId: first.threadId, body, idempotencyKey: `demo-wiki-thread-${i}-r${j}` });
       if (r.ok) backdate.push({ commentId: r.commentId, threadId: first.threadId, days: Math.max(0, t.days - 1 - j * 0.3) });
-      else console.error(`  reply on ${t.page}: ${r.reason}`);
+      else failed(`reply on ${t.page}: ${r.reason}`);
     }
     if (t.resolved) await setResolved({ actor: actor(t.replies?.[t.replies.length - 1]?.[0] ?? t.by), organisationId: org, threadId: first.threadId, resolved: true });
   }
 
   // ---- suggestions from colleagues' agents, waiting for review
-  let rpc = 0;
   const as = (who: Who) => ({ user: { id: viewer[who].id, organisationId: org, role: viewer[who].role, kind: "person" as const, name: people[who].name }, keyRef: "demo_seed", sessionId: `mcs_${randomUUID().replace(/-/g, "").slice(0, 16)}` });
   const tool = async (ctx: ReturnType<typeof as>, name: string, args: Record<string, unknown>): Promise<Record<string, any>> => {
-    const res = await handleMcpMessage({ jsonrpc: "2.0", id: ++rpc, method: "tools/call", params: { name, arguments: name === "read_page" ? args : { ...args, idempotency_key: `demo-${randomUUID()}` } } }, ctx, libraryToolset);
-    const result = res!.result as { isError?: boolean; structuredContent?: Record<string, any>; content?: Array<{ text?: string }> };
+    const res = await handleToolRequest({ method: "tools/call", params: { name, arguments: name === "read_page" ? args : { ...args, idempotency_key: `demo-${randomUUID()}` } } }, ctx, libraryToolset);
+    if (res.error) throw new Error(`${name}: ${res.error.message}`);
+    const result = res.result as { isError?: boolean; structuredContent?: Record<string, any>; content?: Array<{ text?: string }> };
     if (result.isError) throw new Error(`${name}: ${result.content?.[0]?.text ?? JSON.stringify(result.structuredContent)}`);
     return result.structuredContent ?? {};
   };
@@ -1227,7 +1235,7 @@ async function seedWiki(me: Me): Promise<void> {
       }
     });
   } catch (err) {
-    console.error(`  the wiki's dates were left as written: ${err instanceof Error ? err.message : String(err)}`);
+    failed(`the wiki's dates were left as written: ${reason(err)}`);
   }
 }
 

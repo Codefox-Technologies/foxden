@@ -1,24 +1,11 @@
 /**
- * One vocabulary for "a Google or Microsoft API call failed", so a caller decides
- * what to do from `kind` and never from a status code it has to remember.
- *
- * Before this, Fennec threw `GoogleApiError` and `GraphApiError` (status + a
- * message), Arctic string-matched `429` out of a message (`detectRateLimit`),
- * and each retried on its own idea of "transient". The kinds:
- *
- * - `auth_revoked`: the access token was refused (401). With a stored refresh
- *   token the next move is a refresh (`freshAccessToken`); a refresh that is
- *   itself refused for good is `OAuthNeedsReconnectError`, not this.
- * - `forbidden`: the token is valid and the answer is no (403 that is not a
- *   quota): a scope the person never consented to, an API switched off in the
- *   project, a delegation the admin has not granted. Retrying cannot help.
- * - `rate_limited`: 429, or a 403 whose reason is a quota. Retry after the wait.
- * - `transient`: 5xx, a timeout, a dropped connection. Retry.
- * - `not_found`: 404 or 410: the thing is gone (a deleted event, a message the
- *   mailbox no longer has). Often a normal answer, so it has a kind of its own.
- * - `invalid`: any other 4xx. The request was wrong; fix the caller.
- *
- * Dependency-free: no `process.env`, no Next.
+ * A failed Google or Microsoft call: decide by `kind`, never by status.
+ * - `auth_revoked` (401): refresh the token. A refresh refused for good is `OAuthNeedsReconnectError`, not this.
+ * - `forbidden` (403 that is not a quota): a scope, an API or a delegation is missing. Retrying cannot help.
+ * - `rate_limited` (429, or a 403 for a quota): retry after the wait.
+ * - `transient` (5xx, a timeout, a dropped connection): retry.
+ * - `not_found` (404, 410): often a normal answer.
+ * - `invalid` (any other 4xx): fix the caller.
  */
 
 export type ProviderName = "google" | "microsoft";
@@ -35,18 +22,28 @@ export type ProviderErrorKind =
 export const RETRYABLE_KINDS: ReadonlySet<ProviderErrorKind> = new Set(["rate_limited", "transient"]);
 
 export class ProviderApiError extends Error {
+  readonly provider: ProviderName;
+  readonly kind: ProviderErrorKind;
+  readonly status: number;
+  readonly reason: string | null;
+  readonly retryAfterMs: number | undefined;
   constructor(
-    readonly provider: ProviderName,
-    readonly kind: ProviderErrorKind,
+    provider: ProviderName,
+    kind: ProviderErrorKind,
     /** 0 when no response arrived (a timeout or a dropped connection). */
-    readonly status: number,
+    status: number,
     /** The provider's own reason (`rateLimitExceeded`, `ErrorItemNotFound`), when it sent one. */
-    readonly reason: string | null,
+    reason: string | null,
     /** The wait the provider asked for, in milliseconds. */
-    readonly retryAfterMs: number | undefined,
+    retryAfterMs: number | undefined,
     message: string,
   ) {
     super(message);
+    this.provider = provider;
+    this.kind = kind;
+    this.status = status;
+    this.reason = reason;
+    this.retryAfterMs = retryAfterMs;
     this.name = "ProviderApiError";
   }
 

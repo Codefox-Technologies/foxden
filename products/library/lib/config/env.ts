@@ -3,6 +3,7 @@ import { centralDirectory, peopleFromAdminIssues, type CentralDirectory } from "
 import type { EntraConfig } from "@codefox/shared/auth/entra.ts";
 import { codefoxConfigFromEnv } from "@codefox/shared/auth/codefox-client.ts";
 import type { FilingSource } from "@codefox/shared/contracts/library-filing.ts";
+import type { SuiteGraphApp } from "@codefox/shared/contracts/suite-graph.ts";
 import type { GoogleOidcConfig } from "@codefox/shared/auth/oidc.ts";
 import {
   accessFeedShape,
@@ -50,11 +51,9 @@ function timeZone(key: string) {
 }
 
 /**
- * Library's environment, parsed once on first use. The half every product shares (the session secret,
- * the sign-in doors and domains, the first owner, the access feed, the bug intake) is spread in from
- * `@codefox/shared/env`, never declared here: a product never declares a policed key itself. Every
- * integration is off until its own variable is set, and an
- * apex (`CODEFOX_APEX`) only ever supplies an origin, never the switch.
+ * The keys every product shares are spread in from `@codefox/shared/env`; never declare a policed key
+ * here. Every integration is off until its own variable is set: `CODEFOX_APEX` only ever supplies an
+ * origin, never the switch.
  */
 const schema = z.object({
   NODE_ENV: z.string().optional(),
@@ -63,16 +62,15 @@ const schema = z.object({
   BASE_URL: z.string().url(),
   ...appSecretShape,
   /**
-   * The password first boot's key (`/setup`, only when no door proves an address): with it set, only the
-   * same string opens it. Without it, a dev box or a test opens it freely and production not at all.
+   * Opens the password first boot (`/setup`, only when no door proves an address). Without it, a dev box or
+   * a test opens it freely and production not at all.
    */
   LIBRARY_SETUP_TOKEN: z.string().min(16).optional(),
   /** `off` refuses new share links and new room links (the public demo suite); existing ones keep serving. Read by lib/shares/public-links.ts. */
   LIBRARY_PUBLIC_LINKS: z.string().optional(),
   /**
-   * Sign-in through Foxden Admin: Admin's origin as the assertion issuer. Set, the direct Google and
-   * Microsoft doors go dark (`signInMethods`); the password door stays. Distinct from
-   * `CODEFOX_AUTH_ORIGIN` (the access feed), as in every product: that is entitlements, this is login.
+   * Admin's origin as the assertion issuer. Set, the direct Google and Microsoft doors go dark; the password
+   * door stays. Distinct from `CODEFOX_AUTH_ORIGIN`, the access feed: that is entitlements, this is login.
    */
   CODEFOX_AUTH_ISSUER: z.string().url().optional(),
   ...googleOAuthShape,
@@ -83,25 +81,22 @@ const schema = z.object({
   ...firstOwnerShape,
   ...accessFeedShape,
   /**
-   * Who manages Library's people: `library` (blank; Settings > People, as always) or `admin`, where Codefox
-   * Admin is the master: the role it grants becomes the person's at each sign-in and on the lane's fold, and
-   * Library's own doors to roles, switching off and adding people refuse (lib/people/from-admin.ts). `admin`
-   * needs Admin connected and ACCESS_ENFORCEMENT=enforce, or boot refuses.
+   * `library` (blank) or `admin`, where Admin's grant sets each person's role and Library's own doors to
+   * people refuse (lib/people/from-admin.ts). `admin` needs Admin connected and ACCESS_ENFORCEMENT=enforce,
+   * or boot refuses.
    */
   ...peopleManagedByShape("library"),
   ...bugIntakeShape,
   /**
-   * Where browsers reach the collab service (`ws://` or `wss://`, ending `/collab`), when it is not
-   * `/collab` on this origin. Deployed, leave it unset: the box's nginx proxies `/collab` on the
-   * app's own origin to the collab service (deploy/nginx-library.conf). In dev and tests
-   * nothing proxies, so it names the service's own port: `ws://127.0.0.1:3481/collab`.
+   * Only when the collab service is not `/collab` on this origin. Deployed, leave it unset: nginx proxies
+   * it. In dev, `ws://127.0.0.1:3481/collab`.
    */
   COLLAB_URL: z
     .string()
     .url()
     .refine((u) => /^wss?:$/.test(new URL(u).protocol), "COLLAB_URL is a ws:// or wss:// URL")
     .optional(),
-  // The file store (§5.1, §15.1): a directory on a volume, unless the four S3 keys name a bucket on any
+  // The file store: a directory on a volume, unless the four S3 keys name a bucket on any
   // S3-compatible store (AWS, R2, MinIO...), reached path-style at the endpoint. The directory is also
   // where an S3 upload is spooled while it is hashed, so it is needed either way.
   LIBRARY_FILES_DIR: z.string().min(1).default(".data/files"),
@@ -110,25 +105,22 @@ const schema = z.object({
   LIBRARY_S3_ACCESS_KEY_ID: z.string().min(1).optional(),
   LIBRARY_S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
   LIBRARY_S3_REGION: z.string().min(1).default("us-east-1"),
-  // Mirrored spaces (§5.7): each mirror's bare clone of its repository, kept between runs so a push
+  // Mirrored spaces: each mirror's bare clone of its repository, kept between runs so a push
   // fetches only what is new. A volume beside the file store; the extractor alone reads and writes it.
   LIBRARY_MIRROR_DIR: z.string().min(1).default(".data/mirrors"),
-  // The Suite guide (§5.7, lib/suite-guide/guide.ts): on in .env.prod.example, so a new install has it; unset is off, so
+  // The Suite guide (lib/suite-guide/guide.ts): on in .env.prod.example, so a new install has it; unset is off, so
   // an upgrade switches nothing on. The extractor keeps the guide's repository and makes each organisation's space.
   LIBRARY_SUITE_GUIDE: z.enum(["on", "off"]).optional(),
-  // Limits (§15.4), each an operator setting: the largest file one version holds, and how many files
-  // the extractor reads at once (default 2 per CPU, queued beyond).
   LIBRARY_MAX_FILE_MB: z.coerce.number().int().positive().default(500),
   // The most text one doc holds, in MB (fractions allowed): a write over it is refused, and live editing
   // allows a doc's stored log eight times it and one collab message four times it (lib/write/doc.ts).
   LIBRARY_MAX_DOC_MB: z.coerce.number().positive().default(2),
   LIBRARY_EXTRACT_CONCURRENCY: z.coerce.number().int().positive().optional(),
-  // How long a blob must stay unreferenced before the sweeper deletes its bytes (§15.3 rule 2). The
-  // default, 35 days, outlasts deploy/backup.sh's longest-kept dump (14 days by default) and every
-  // snapshot the updater rolls back to (taken at the update it undoes), so no dump or snapshot
-  // Library can restore refers to bytes that are gone. Raise it with BACKUP_KEEP_DAYS.
+  // How long a blob must stay unreferenced before the sweeper deletes its bytes. It must outlast
+  // deploy/backup.sh's longest-kept dump (14 days by default) and every updater snapshot, or a restore
+  // refers to bytes that are gone. Raise it with BACKUP_KEEP_DAYS.
   LIBRARY_BLOB_RETENTION_DAYS: z.coerce.number().int().positive().default(35),
-  // The upload quota of a space that has none of its own (§15.4, §19), in MB: an admin may set a
+  // The upload quota of a space that has none of its own, in MB: an admin may set a
   // space's own in its settings or over MCP. 0 is no quota. What counts is lib/files/quota.ts.
   LIBRARY_SPACE_QUOTA_MB: z.coerce.number().int().nonnegative().default(10_240),
   // How long the job queue keeps the write path's events (which nothing consumes in phase 1) and
@@ -138,26 +130,23 @@ const schema = z.object({
   // this by its own time is refused too, so an id is never pruned while its delivery could return
   // (lib/mirror/webhook.ts).
   LIBRARY_MIRROR_DELIVERY_RETENTION_DAYS: z.coerce.number().int().positive().default(30),
-  // The graph (§7.4, §15.4): past this many pages in view it draws branches of the tree folded into
-  // clusters, opened on a click, rather than every page at once.
-  LIBRARY_GRAPH_CLUSTER_AT: z.coerce.number().int().positive().default(5000),
   /**
-   * The collab service's `/metrics`, where the app reads edit acknowledgement for `/api/ops/metrics`
-   * (§15.5). Set by the deploy's compose file (`http://collab:3481/metrics`); unset, it is not measured.
+   * Where the app reads edit acknowledgement for `/api/ops/metrics`. Set by the deploy's compose file;
+   * unset, it is not measured.
    */
   COLLAB_METRICS_URL: z.string().url().optional(),
-  // The thresholds on what is measured (§15.5), each an operator setting with a default: lib/ops/alerts.ts.
+  // The thresholds on what is measured, each an operator setting with a default: lib/ops/alerts.ts.
   ...alertThresholdsShape,
   // The commit the image was built from (`--build-arg GIT_SHA`), reported by both health endpoints
   // so the updater can tell the new build is the one serving. Unset on a local build.
   GIT_SHA: z.string().optional(),
 
-  // ---- Phase 2 (design §10, §11, §14): each integration is off until its own keys are set. An apex fills
+  // ---- Phase 2: each integration is off until its own keys are set. An apex fills
   // FENNEC_ORIGIN and CORSAC_ORIGIN, never the key or secret that switches either on.
   /**
-   * The rooms' own origin (§11.3's custom domain, e.g. https://rooms.example.com). Set, it serves `/r/**`
-   * (and `/_next/static/**`) and nothing else, and the app's origin redirects `/r/**` there (proxy.ts).
-   * Unset, `/r/**` is served on BASE_URL. Its host must not be BASE_URL's: cookies do not keep ports apart.
+   * The rooms' own origin, e.g. https://rooms.example.com. Set, it serves `/r/**` (and `/_next/static/**`)
+   * and nothing else, and the app's origin redirects `/r/**` there. Its host must not be BASE_URL's: cookies
+   * do not keep ports apart.
    */
   LIBRARY_ROOMS_ORIGIN: z
     .string()
@@ -166,10 +155,10 @@ const schema = z.object({
     .optional(),
   /** The renderer service (§10's PDFs), e.g. http://renderer:3482. Unset, nothing exports to PDF. */
   LIBRARY_RENDERER_URL: z.string().url().optional(),
-  // Email (§9, §11.3) through Resend: the key and the address mail is sent from, both or neither.
+  // Email through Resend: the key and the address mail is sent from, both or neither.
   ...resendShape,
   LIBRARY_EMAIL_FROM: z.string().min(3).optional(),
-  // Mail by SMTP, as the suite's transport offers it (build phase §10.3; lib/outsiders/smtp.ts). These are
+  // Mail by SMTP, as the suite's transport offers it (lib/outsiders/smtp.ts). These are
   // `emailShape`'s other two keys, declared without its default of `none`: an .env written before them, with
   // Resend's keys and no EMAIL_BACKEND, must keep sending through Resend. The backend is `inferEmailBackend`'s.
   EMAIL_BACKEND: z.enum(EMAIL_BACKENDS).optional(),
@@ -189,18 +178,17 @@ const schema = z.object({
   // How many times the delivery lane (lib/outbox/worker.ts) tries a delivery before it gives up, waiting
   // 2^n minutes after the nth: 12 is about 2.8 days, so a peer down over a weekend still gets it.
   LIBRARY_DELIVERY_ATTEMPTS: z.coerce.number().int().positive().default(12),
-  // Artifacts (§10). An image an artifact uses is written into its page up to this many
+  // Artifacts. An image an artifact uses is written into its page up to this many
   // KB, and streamed from the media route above it (video and audio always are): a phone takes a page
   // with a few small images inlined, not one with every photo in it.
   LIBRARY_ARTIFACT_INLINE_KB: z.coerce.number().int().nonnegative().default(256),
-  // The most files one artifact holds (its HTML and every asset); together they are held to LIBRARY_MAX_FILE_MB.
   LIBRARY_ARTIFACT_MAX_FILES: z.coerce.number().int().positive().default(500),
   // How long a frame link works before its one use, in seconds: the page asks for it as it draws the frame.
   LIBRARY_FRAME_TOKEN_SECONDS: z.coerce.number().int().positive().default(120),
   // How long a frame's media links keep working, in hours: as long as someone might keep a deck open and
   // play its video. Each request is decided again, so a reader who lost access is refused at once.
   LIBRARY_MEDIA_TOKEN_HOURS: z.coerce.number().int().positive().default(12),
-  // PDF export (§10), once LIBRARY_RENDERER_URL is set. A render's deadline in seconds:
+  // PDF export, once LIBRARY_RENDERER_URL is set. A render's deadline in seconds:
   // past it the renderer kills the browser and the PDF is refused (an endless script, a document too big).
   LIBRARY_RENDER_TIMEOUT_SECONDS: z.coerce.number().int().positive().max(900).default(60),
   // The most pages one PDF may have: a longer document is refused, counted after printing.
@@ -208,13 +196,11 @@ const schema = z.object({
   // The most a page sent to the renderer may weigh, in MB, with its images written in. The renderer's
   // compose service takes the same number, so neither refuses what the other sends.
   LIBRARY_RENDER_MAX_MB: z.coerce.number().int().positive().default(50),
-  // The largest logo an organisation's brand may carry (Settings, Brand), in KB.
+  // The largest logo an organisation's brand may carry (Settings, Company), in KB.
   LIBRARY_BRAND_LOGO_KB: z.coerce.number().int().positive().default(512),
-  // Shares (§8.4), each an operator setting. A code sent to verify an address: how many
-  // minutes it works and how many wrong entries it takes. How many codes one address, and one link, may
-  // be sent in an hour; how many wrong passwords one link takes in an hour; how many hours an outsider's
-  // visit lasts before a password or a code is asked again; and the days a new link lasts unless its
-  // sharer says otherwise (0: no expiry unless they set one).
+  // A share's verification codes: minutes one works and wrong entries it takes, codes an hour per address
+  // and per link, wrong passwords an hour per link, hours a visit lasts, and days a new link lasts (0: no
+  // expiry).
   LIBRARY_VERIFY_CODE_MINUTES: z.coerce.number().int().positive().default(10),
   LIBRARY_VERIFY_CODE_TRIES: z.coerce.number().int().positive().default(5),
   LIBRARY_VERIFY_CODES_PER_ADDRESS: z.coerce.number().int().positive().default(5),
@@ -222,12 +208,10 @@ const schema = z.object({
   LIBRARY_SHARE_PASSWORD_TRIES: z.coerce.number().int().positive().default(10),
   LIBRARY_SHARE_VISIT_HOURS: z.coerce.number().int().positive().default(12),
   LIBRARY_SHARE_EXPIRY_DAYS: z.coerce.number().int().nonnegative().default(30),
-  // Room visits and their alerts, each an operator setting; the defaults are the old data
-  // room's. How many seconds of reading make a visit count as an open (before it, nothing about the visit
-  // goes to anyone, so a link scanner is not a reader); how recent a beat must be for "reading now"; how
-  // often a visit's inbox entry is rewritten with its progress while it is read; how many calls one link
-  // may make a minute and how many questions it may send an hour; and how stale an alert may be when the
-  // lane first tries it (one waiting longer, because the lane was off, is not sent late as if it were news).
+  // Room visits and alerts: seconds of reading before a visit counts as an open (until then nothing about it
+  // goes to anyone, so a link scanner is not a reader), how recent a beat is "reading now", how often a
+  // visit's inbox entry is rewritten, calls a minute and questions an hour per link, and how stale an alert
+  // may be when first tried (an older one is not sent late as news).
   LIBRARY_ROOM_ALERT_AFTER_SECONDS: z.coerce.number().int().positive().default(10),
   LIBRARY_ROOM_READING_NOW_SECONDS: z.coerce.number().int().positive().default(45),
   LIBRARY_ROOM_PROGRESS_MINUTES: z.coerce.number().int().positive().default(3),
@@ -237,24 +221,23 @@ const schema = z.object({
   /** The time zone room alerts write their times in (mail, Slack and a visit's summary have no browser to ask). */
   LIBRARY_ROOM_TIME_ZONE: timeZone("LIBRARY_ROOM_TIME_ZONE"),
   /**
-   * A Slack bot token (chat:write) for room alerts. Off by default: with it set, a room whose owner names
-   * a channel on its settings also sends its alerts there; without both, nothing goes to Slack.
+   * A Slack bot token (chat:write) for room alerts. A room's owner must also name a channel; without both,
+   * nothing goes to Slack.
    */
   SLACK_BOT_TOKEN: z.string().min(1).optional(),
   /**
-   * The Slack app's signing secret, for the requests Slack sends `/api/slack/events`. With it and `SLACK_BOT_TOKEN`
-   * (which then also holds `links:read` and `links:write`), a company-wide page's link pasted in Slack unfurls into a
-   * card (lib/integrations/slack/unfurl.ts); without both, the route answers 404 and Slack shows its own preview.
+   * The Slack app's signing secret. With it and `SLACK_BOT_TOKEN` (then also `links:read` and
+   * `links:write`), a company-wide page's link pasted in Slack unfurls into a card; without both,
+   * `/api/slack/events` answers 404.
    */
   SLACK_SIGNING_SECRET: z.string().min(1).optional(),
-  // The gate (§11.4), for a step whose state a source outside Library holds (Corsac, Fennec):
-  // how often, in minutes, the delivery lane reconciles each one with its source (a confirmation older than
-  // this is a gap, which a visitor's view closes by asking the source itself), and the milliseconds a
-  // source has to answer, on that schedule and before a gated item, before it counts as unreachable.
+  // For a gate step whose state an outside source holds (Corsac, Fennec): minutes between reconciliations
+  // (an older confirmation is a gap, which a visitor's view closes by asking the source), and milliseconds a
+  // source has to answer before it counts as unreachable.
   LIBRARY_GATE_RECONCILE_MINUTES: z.coerce.number().int().positive().default(15),
   LIBRARY_GATE_RECONCILE_BUDGET_MS: z.coerce.number().int().positive().default(3000),
 
-  // ---- Phase 3, working together (design §6.7, §6.8, §7.2, §9). Each is a limit or a default
+  // ---- Phase 3, working together. Each is a limit or a default
   // an install may want otherwise; none switches anything on. `togetherSettings()` reads them.
   // The longest comment, in characters, and how many people one comment may mention.
   LIBRARY_COMMENT_MAX_CHARS: z.coerce.number().int().positive().default(10_000),
@@ -265,7 +248,7 @@ const schema = z.object({
   // kept (0: kept for good).
   LIBRARY_OPEN_PROPOSALS_PER_PAGE: z.coerce.number().int().positive().default(50),
   LIBRARY_CLOSED_PROPOSAL_DAYS: z.coerce.number().int().nonnegative().default(0),
-  // An organisation's digest hour (0 to 23) and time zone until an admin sets its own.
+  // The hour (0 to 23) the daily digest goes out, and the time zone it is counted in, for the whole install.
   LIBRARY_DIGEST_HOUR: z.coerce.number().int().min(0).max(23).default(8),
   LIBRARY_DEFAULT_TIME_ZONE: timeZone("LIBRARY_DEFAULT_TIME_ZONE"),
   // A notice's mail first tried more than this many hours after it happened (the lane was off) is dropped
@@ -280,13 +263,9 @@ const schema = z.object({
   // Pages one "new from template" may copy.
   LIBRARY_TEMPLATE_MAX_PAGES: z.coerce.number().int().positive().default(200),
 
-  // ---- Phase 4, the graph, Ask and the suite. AI follows the suite's one rule
-  // (AGENTS.md, @codefox/shared/ai/mode.ts): with Foxden Admin connected (CODEFOX_AUTH_ORIGIN, or the apex, and
-  // CODEFOX_AUTH_FEED_SECRET) every call goes through Admin's gateway by tier; without it, AI is off. No AI key or
-  // model is read here; a retired one left in .env is named at boot.
-  // Ask (design §13.2), each a limit an install may want otherwise: the pages one answer may read, the longest
-  // passage taken from one page and all passages together, in characters, the most tokens an answer may take, one
-  // person's asks a minute (a rate, never a budget), and the days the ids-only log of answers is kept.
+  // Ask's limits: pages one answer may read, characters from one page and from all together, tokens an
+  // answer may take, one person's asks a minute (a rate, never a budget), and days the ids-only log is kept.
+  // No AI key or model is read here.
   LIBRARY_ASK_PAGES: z.coerce.number().int().positive().default(8),
   LIBRARY_ASK_PASSAGE_CHARS: z.coerce.number().int().positive().default(2000),
   LIBRARY_ASK_CONTEXT_CHARS: z.coerce.number().int().positive().default(24_000),
@@ -298,31 +277,24 @@ const schema = z.object({
   LIBRARY_ASK_LOG_DAYS: z.coerce.number().int().positive().default(90),
   /** Arctic's origin, declared as FENNEC_ORIGIN is so zod keeps what `withSuiteOrigins` fills in. Arctic's links need an admin's switch too. */
   RECALL_ORIGIN: z.string().url().optional(),
+  SECHURA_ORIGIN: z.string().url().optional(),
   // The Corsac door's pair secret (rooms by reference): Corsac's signed documents reach a room only with it.
   ...libraryCorsacShape,
-  // The suite graph (§7.6): how long each call to Admin or a product may take, in milliseconds (no answer counts as
-  // no), and the most records one view asks one product about.
   LIBRARY_SUITE_TIMEOUT_MS: z.coerce.number().int().positive().default(2000),
   LIBRARY_SUITE_REFS_PER_VIEW: z.coerce.number().int().positive().default(2000),
 
-  // ---- Hybrid search (design §13.1, 0052): keyword ranking and meaning, merged. Its embeddings follow the same rule
-  // as Ask's chat: through Foxden Admin's gateway when it is connected (its embed tier chooses the model), else off.
-  // An admin switches it on or off on Settings; it also needs pgvector in the database.
-  // How alike a page must be, by cosine similarity (0 to 1), to be found by meaning alone, with no keyword in it.
-  // It depends on the model; raise it if meaning-only results look unrelated.
+  // How alike a page must be, by cosine similarity (0 to 1), to be found by meaning alone. It depends on the
+  // model; raise it if meaning-only results look unrelated.
   LIBRARY_HYBRID_MIN_SIMILARITY: z.coerce.number().min(0).max(1).default(0.3),
   // The brain's listener (B2): the Arctic pair's secret, the same on Arctic's box. Unset, no call reaches Library.
   ...libraryArcticShape,
-  // Phone calls (H14): Cape's origin (declared so zod keeps what `withSuiteOrigins` fills in) and the
+  // Phone calls: Cape's origin (declared so zod keeps what `withSuiteOrigins` fills in) and the
   // Cape pair's secret, the same on Cape's box, which Library signs its reads of a call's notes with. Unset, none is read.
   CAPE_ORIGIN: z.string().url().optional(),
   ...libraryCapeShape,
 });
 
 export type Env = z.infer<typeof schema>;
-
-/** Every key this schema reads (the compose file's list follows it). */
-export const ENV_KEYS = Object.keys(schema.shape);
 
 /** The S3 store's settings when all four are set; none set is the volume; some but not all is refused at boot. */
 export function s3Config(e: Env = env()): { endpoint: string; bucket: string; accessKeyId: string; secretAccessKey: string; region: string } | null {
@@ -333,8 +305,8 @@ export function s3Config(e: Env = env()): { endpoint: string; bucket: string; ac
 }
 
 /**
- * Blank is unset (compose passes `${VAR:-}` as ""), then the suite origins are filled from an apex. What
- * one key cannot say alone is refused here too: a half-set pair, or a rooms host that would share cookies.
+ * Blank is unset (compose passes `${VAR:-}` as ""), then the suite origins are filled from an apex. A
+ * half-set pair, or a rooms host that would share cookies, is refused.
  */
 export function parseEnv(raw: Record<string, string | undefined>): Env {
   const e = schema.parse(withSuiteOrigins(stripBlanks(raw)));
@@ -353,15 +325,14 @@ export function parseEnv(raw: Record<string, string | undefined>): Env {
   return e;
 }
 
-/** The AI service Library calls (Ask, phase 4, the brain): chat, through Admin's gateway. */
 export const LIBRARY_AI = { service: "chat" } as const;
 
 /** Hybrid search's embeddings (0052), through Admin's gateway like chat. */
 export const LIBRARY_EMBED = { service: "embed" } as const;
 
 /**
- * Connected to Foxden Admin: its origin (`CODEFOX_AUTH_ORIGIN`, or `admin.<CODEFOX_APEX>`) and Library's feed
- * secret, which Admin accepts as `FEED_SECRET_LIBRARY` for the access feed and the AI gateway alike.
+ * Admin's origin and Library's feed secret, which Admin accepts as `FEED_SECRET_LIBRARY` for the access
+ * feed and the AI gateway alike.
  */
 export function adminConnected(e: Pick<Env, "CODEFOX_AUTH_ORIGIN" | "CODEFOX_AUTH_FEED_SECRET">): boolean {
   return Boolean(e.CODEFOX_AUTH_ORIGIN && e.CODEFOX_AUTH_FEED_SECRET);
@@ -372,18 +343,12 @@ export function arcticSecret(e: Env = env()): string | null {
   return e.LIBRARY_ARCTIC_SECRET ?? null;
 }
 
-/**
- * Arctic, as the brain reaches it (H3: which calls it sends, and loading past calls), or null: its origin
- * (`RECALL_ORIGIN`, or the apex) and the same pair secret, which signs both directions. An apex alone reaches nothing.
- */
+/** Null without the pair's secret, which signs both directions: an apex alone reaches nothing. */
 export function arcticPeer(e: Env = env()): { origin: string; secret: string } | null {
   return pairedPeer("recall", "LIBRARY_ARCTIC_SECRET", e as unknown as Record<string, string | undefined>);
 }
 
-/**
- * Cape, as the brain reads a phone call's notes from it (H14, "Phone calls filed"), or null: its origin (`CAPE_ORIGIN`,
- * or the apex) and the pair's secret. An apex alone reaches nothing.
- */
+/** Null without the pair's secret: an apex alone reaches nothing. */
 export function capePeer(e: Env = env()): { origin: string; secret: string } | null {
   return pairedPeer("cape", "LIBRARY_CAPE_SECRET", e as unknown as Record<string, string | undefined>);
 }
@@ -412,11 +377,7 @@ export function entraConfig(e: Env = env()): EntraConfig | null {
   return credentials ? { ...credentials, redirectUri: `${origin(e)}/api/auth/microsoft/callback` } : null;
 }
 
-/**
- * Sign-in through Foxden Admin, or null. Pairing is `CODEFOX_AUTH_ISSUER` and nothing else (never an
- * apex); the client id is Library's app id, the audience Admin's assertion names. The derivation is
- * `codefoxConfigFromEnv` (`@codefox/shared/auth/codefox-client`), the suite's one copy.
- */
+/** Pairing is `CODEFOX_AUTH_ISSUER` and nothing else, never an apex. */
 export function codefoxAuthConfig(e: Env = env()): { issuer: string; clientId: string; redirectUri: string } | null {
   return codefoxConfigFromEnv(LIBRARY_APP_ID, e);
 }
@@ -448,7 +409,6 @@ export function renderer(e: Env = env()): { url: string } | null {
   return e.LIBRARY_RENDERER_URL ? { url: e.LIBRARY_RENDERER_URL.replace(/\/+$/, "") } : null;
 }
 
-/** What one render may cost (§10), each an operator setting. */
 export function renderSettings(e: Env = env()): { timeoutMs: number; maxPages: number; maxBytes: number } {
   return { timeoutMs: e.LIBRARY_RENDER_TIMEOUT_SECONDS * 1000, maxPages: e.LIBRARY_RENDER_MAX_PAGES, maxBytes: e.LIBRARY_RENDER_MAX_MB * 1024 * 1024 };
 }
@@ -466,18 +426,17 @@ export function email(e: Env = env()): EmailConfig | null {
   return null;
 }
 
-/** Fennec, paired (§14: client spaces, deal rooms), or null. Its origin may come from an apex; only the secret switches it on. */
+/** Fennec, paired (client spaces, deal rooms), or null. Its origin may come from an apex; only the secret switches it on. */
 export function fennecPeer(e: Env = env()): { origin: string; secret: string } | null {
   return pairedPeer("fennec", "LIBRARY_FENNEC_SECRET", e as unknown as Record<string, string | undefined>);
 }
 
-/** Corsac, reached with the organisation's service identity's key (§14), or null. Its origin may come from an apex; only the key switches it on. */
+/** Corsac, reached with the organisation's service identity's key, or null. Its origin may come from an apex; only the key switches it on. */
 export function corsac(e: Env = env()): { origin: string; apiKey: string } | null {
   if (!e.CORSAC_ORIGIN || !e.CORSAC_API_KEY) return null;
   return { origin: e.CORSAC_ORIGIN.replace(/\/+$/, ""), apiKey: e.CORSAC_API_KEY };
 }
 
-/** Artifacts' limits and link lifetimes (§10), each an operator setting. */
 export function artifactSettings(e: Env = env()): { inlineMaxBytes: number; maxFiles: number; maxBytes: number; frameTtlMs: number; mediaTtlMs: number } {
   return {
     inlineMaxBytes: e.LIBRARY_ARTIFACT_INLINE_KB * 1024,
@@ -489,8 +448,8 @@ export function artifactSettings(e: Env = env()): { inlineMaxBytes: number; maxF
 }
 
 /**
- * Where an artifact's frame and media are served for each audience's page (§10): members' on BASE_URL
- * (`/_f/`, `/_m/`), outsiders' under `/r/` on the rooms origin, or BASE_URL when it has none.
+ * Members' on BASE_URL (`/_f/`, `/_m/`), outsiders' under `/r/` on the rooms origin, or BASE_URL when it
+ * has none.
  */
 export function artifactOrigins(e: Env = env()): { app: string; rooms: string } {
   const app = new URL(e.BASE_URL).origin;
@@ -503,7 +462,6 @@ export function corsacEvents(e: Env = env()): { origin: string; apiKey: string; 
   return c && e.CORSAC_WEBHOOK_SECRET ? { ...c, webhookSecret: e.CORSAC_WEBHOOK_SECRET } : null;
 }
 
-/** Shares' and outsiders' limits and lifetimes (§8.4), each an operator setting. */
 export function shareSettings(e: Env = env()): {
   codeTtlMs: number;
   codeTries: number;
@@ -527,7 +485,6 @@ export function shareSettings(e: Env = env()): {
   };
 }
 
-/** Room visits' thresholds and limits, each an operator setting. */
 export function visitSettings(e: Env = env()): {
   alertAfterSeconds: number;
   readingNowMs: number;
@@ -558,12 +515,11 @@ export function slackUnfurls(e: Env = env()): { token: string; signingSecret: st
   return e.SLACK_BOT_TOKEN && e.SLACK_SIGNING_SECRET ? { token: e.SLACK_BOT_TOKEN, signingSecret: e.SLACK_SIGNING_SECRET, baseUrl: origin(e) } : null;
 }
 
-/** The gate's reconciliation (§11.4): its schedule, which is also the longest a confirmation counts, and a source's budget. */
+/** The gate's reconciliation: its schedule, which is also the longest a confirmation counts, and a source's budget. */
 export function gateSettings(e: Env = env()): { reconcileEveryMs: number; budgetMs: number } {
   return { reconcileEveryMs: e.LIBRARY_GATE_RECONCILE_MINUTES * 60_000, budgetMs: e.LIBRARY_GATE_RECONCILE_BUDGET_MS };
 }
 
-/** Phase 3's limits and defaults, each an operator setting. */
 export interface TogetherSettings {
   commentMaxChars: number;
   mentionsPerComment: number;
@@ -597,7 +553,6 @@ export function togetherSettings(e: Env = env()): TogetherSettings {
   };
 }
 
-/** Ask's limits (design §13.2), each an operator setting. */
 export interface AskLimits {
   pages: number;
   passageChars: number;
@@ -622,16 +577,19 @@ export function askLimits(e: Env = env()): AskLimits {
 }
 
 /**
- * Each suite product's origin as this box knows it (its own `*_ORIGIN`, or the apex), or null. An origin only says
- * where a product is: whether its links are live is also Admin being connected and the product's own switch
- * (lib/suite/settings.ts), so an apex alone switches nothing on.
+ * An origin only says where a product is: its links are live only with Admin connected and the product's
+ * own switch on (lib/suite/settings.ts).
  */
-export function suiteOrigins(e: Env = env()): { fennec: string | null; recall: string | null; corsac: string | null } {
+export function suiteOrigins(e: Env = env()): Record<SuiteGraphApp, string | null> {
   const o = (v: string | undefined) => (v ? v.replace(/\/+$/, "") : null);
-  return { fennec: o(e.FENNEC_ORIGIN), recall: o(e.RECALL_ORIGIN), corsac: o(e.CORSAC_ORIGIN) };
+  return {
+    fennec: o(e.FENNEC_ORIGIN),
+    recall: o(e.RECALL_ORIGIN),
+    corsac: o(e.CORSAC_ORIGIN),
+    sechura: o(e.SECHURA_ORIGIN),
+  };
 }
 
-/** The suite graph's per-call deadline and per-view cap (§7.6), each an operator setting. */
 export function suiteLimits(e: Env = env()): { timeoutMs: number; refsPerView: number } {
   return { timeoutMs: e.LIBRARY_SUITE_TIMEOUT_MS, refsPerView: e.LIBRARY_SUITE_REFS_PER_VIEW };
 }
@@ -641,10 +599,7 @@ export function corsacDoor(e: Env = env()): { origin: string; secret: string } |
   return pairedPeer("corsac", "LIBRARY_CORSAC_SECRET", e as unknown as Record<string, string | undefined>);
 }
 
-/**
- * The pair a product files its documents through (`/api/suite/documents`):
- * the same pair, secret and origin it already has with Library, so filing adds no key. Null while it is unpaired.
- */
+/** The same pair the product already has with Library, so filing adds no key. Null while it is unpaired. */
 export function filingPeer(source: FilingSource, e: Env = env()): { origin: string; secret: string } | null {
   switch (source) {
     case "corsac":
@@ -655,10 +610,9 @@ export function filingPeer(source: FilingSource, e: Env = env()): { origin: stri
 }
 
 /**
- * The secret a product signs its file requests with (`/api/suite/objects`),
- * or null while that product is not linked: its `files:<app>` link, derived from the box key for a product on
- * `CODEFOX_SUITE` or wired by hand as `FILES_SECRET_<APP>`. Read from the raw environment, as `suiteLink` is
- * everywhere, so a product added to the box later needs no change here.
+ * The secret a product signs its file requests with, or null while it is not linked: derived from the box
+ * key, or wired by hand as `FILES_SECRET_<APP>`. Read from the raw environment, so a product added to the
+ * box later needs no change here.
  */
 export function filesSecret(app: LibraryObjectApp, raw: Record<string, string | undefined> = process.env): string | null {
   return suiteLink(filesLinkPurpose(app), LIBRARY_APP_ID, raw, app)?.secret ?? null;

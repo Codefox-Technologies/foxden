@@ -1,11 +1,10 @@
 import { ToolInputError } from "../errors";
 import type { CrmWriteLayer } from "../server";
-import { acquisitionOn, type WriteCaller } from "./kit";
+import { type WriteCaller } from "./kit";
 import { parseBusinessInstant } from "@/common/business-days";
 import { db } from "@/db/client";
-import { peopleChangeRefusal } from "@/modules/access/people-from-admin";
-import { archiveCampaign, deleteCampaignPermanently, setCampaignSignalPacks } from "@/modules/acquisition/service";
 import { writeAudit } from "@/modules/activities/service";
+import { peopleChangeRefusal } from "@/modules/access/people-from-admin";
 import { MembershipError, revokeInvite } from "@/modules/auth/members";
 import { setUserDisabled } from "@/modules/auth/service";
 import { CompanyError, deleteCompany, mergeCompanies } from "@/modules/companies/service";
@@ -14,9 +13,9 @@ import { setCustomValues } from "@/modules/custom-fields/service";
 import { deleteDeal } from "@/modules/deals/service";
 import { deleteConnection } from "@/modules/integrations/google/connection";
 import { deleteConnection as deleteMicrosoftConnection } from "@/modules/integrations/microsoft/connection";
-import { invalidateCachePrefix } from "@/modules/integrations/google/signals";
 import { importPhotosFromConnected } from "@/modules/integrations/panels";
 import { revokeApiKey } from "@/modules/mcp-keys/service";
+import { invalidateCachePrefix } from "@/modules/integrations/google/signals";
 import { markOpportunityMilestone, voidRow } from "@/modules/milestones/service";
 import { newLeadAlertsFor, setMyNewLeadAlerts } from "@/modules/notifications/service";
 import { advancePartnerLeadStatus, disqualifyPartnerLead, updatePartnerLead } from "@/modules/partner-leads/service";
@@ -24,11 +23,10 @@ import { setPortalAccountDisabled } from "@/modules/partners/portal-accounts";
 import { updatePartner } from "@/modules/partners/service";
 import { setTestRecord } from "@/modules/test-records/service";
 
-/** Lifecycle: each binding calls what the UI action calls, behind the same guard. */
 export function lifecycleBindings({ actorUserId, adminOnly, callerRole }: WriteCaller) {
   return {
-    // --- Lifecycle: each binding calls what the UI action calls, behind the same guard ---
-    // People managed in Codefox Admin: both refuse with the screen's sentence; the two lists still answer.
+    // While people are managed in Codefox Admin both refuse with the screen's sentence; the two lists still
+    // answer.
     setUserDisabled: (input) =>
       adminOnly(async () => {
         const managed = peopleChangeRefusal();
@@ -49,7 +47,7 @@ export function lifecycleBindings({ actorUserId, adminOnly, callerRole }: WriteC
         await revokeInvite(db, actorUserId, input.inviteId);
         return { ok: true as const };
       }),
-    // Own keys only: revokeApiKey matches on the caller's user id, as the UI does.
+    // Own keys only: revokeApiKey matches on the caller's user id.
     revokeMcpKey: (input) =>
       db.transaction(async (tx) => {
         const revoked = await revokeApiKey(tx, actorUserId, input.keyId);
@@ -63,6 +61,7 @@ export function lifecycleBindings({ actorUserId, adminOnly, callerRole }: WriteC
         }
         return { ok: revoked };
       }),
+    fillContactPhotos: () => importPhotosFromConnected(actorUserId),
     archiveContact: async (input) => {
       await db.transaction((tx) => archiveContact(tx, input.contactId, actorUserId));
       return { ok: true as const };
@@ -75,32 +74,6 @@ export function lifecycleBindings({ actorUserId, adminOnly, callerRole }: WriteC
       newLeads === undefined
         ? newLeadAlertsFor(db, actorUserId)
         : db.transaction((tx) => setMyNewLeadAlerts(tx, actorUserId, newLeads)),
-    archiveCampaign: (input) =>
-      adminOnly(async () => {
-        await db.transaction((tx) => archiveCampaign(tx, input.campaignId, actorUserId));
-        return { ok: true as const };
-      }),
-    setCampaignSignalPacks: ({ campaignId, signalPacks, acceptAs }) =>
-      adminOnly(async () => {
-        acquisitionOn();
-        if (!signalPacks && !acceptAs) throw new ToolInputError("Send signalPacks, acceptAs or both; nothing was changed.");
-        return db.transaction((tx) => setCampaignSignalPacks(tx, campaignId, signalPacks, actorUserId, acceptAs));
-      }),
-    deleteCampaign: (input) =>
-      adminOnly(async () => {
-        try {
-          const summary = await db.transaction((tx) =>
-            deleteCampaignPermanently(tx, input.campaignId, actorUserId),
-          );
-          return { ok: true, summary };
-        } catch (error) {
-          const code = error instanceof Error ? error.message : "";
-          if (code === "campaign_not_found" || code === "campaign_has_active_run") {
-            return { ok: false, error: code };
-          }
-          throw error;
-        }
-      }),
     updatePartnerLead: async (input) => {
       const { partnerLeadId, customFields, ...patch } = input;
       await db.transaction(async (tx) => {
@@ -154,36 +127,27 @@ export function lifecycleBindings({ actorUserId, adminOnly, callerRole }: WriteC
       invalidateCachePrefix(`ms-signals:${actorUserId}:`);
       return { ok: true as const };
     },
-    fillContactPhotos: () => importPhotosFromConnected(actorUserId),
-    // Admin-only, like the other bindings from the same settings page
-    // (set_setting company_match_threshold / addCompanyAlias / removeCompanyAlias) and like
-    // the screen itself. It repoints six tables and then DELETEs the folded
-    // company rows; its own description says it cannot be undone. It once shipped
-    // in the all-user block by mistake, which made it the one destructive admin
-    // operation in Fennec reachable with a member's key — and any member can
-    // mint one, since createMcpKeyAction is requireUser.
+    // Admin-only, like the screen: it repoints records and then DELETEs the folded companies, which cannot be
+    // undone, and any member can mint a key.
     mergeCompanies: (input) =>
       adminOnly(() =>
         db
           .transaction((tx) => mergeCompanies(tx, input, actorUserId))
-          // A refused merge's message is the answer: which company to keep, or
-          // that they cannot be merged. Returned as { ok: false } like before.
+          // A refused merge's message is the answer, returned as { ok: false }.
           .catch((e: unknown) => {
             if (e instanceof CompanyError) return { ok: false, error: e.message };
             throw e;
           }),
       ),
-    // Admin-only, like the toggle on the three record pages (requireAdmin): the
-    // flag takes a record out of every number, so a member's key cannot hide one.
+    // Admin-only: the flag takes a record out of every number, so a member's key cannot hide one.
     setTestRecord: (input) => adminOnly(() => db.transaction((tx) => setTestRecord(tx, input, actorUserId))),
-    // Admin-only, like the opportunity page's Delete (requireAdmin).
+    // Admin-only, like the opportunity page's Delete.
     deleteDeal: ({ dealId }) =>
       adminOnly(async () => ({
         ok: true as const,
         ...(await db.transaction((tx) => deleteDeal(tx, { dealId, actorUserId }))),
       })),
-    // Admin-only, like the company page's Delete (requireAdmin). A refusal is the
-    // service's sentence, so the agent learns what still stands on the company.
+    // Admin-only, like the company page's Delete. A refusal says what still stands on the company.
     deleteCompany: ({ companyId }) =>
       adminOnly(async () => {
         try {
@@ -194,7 +158,7 @@ export function lifecycleBindings({ actorUserId, adminOnly, callerRole }: WriteC
         }
         return { ok: true as const };
       }),
-    // Anyone who can edit the opportunity, like the Milestones box's buttons.
+    // Anyone who can edit the opportunity.
     markOpportunityMilestone: ({ dealId, step, happenedAt }) => {
       const at = parseBusinessInstant(happenedAt, "start");
       if (!at) {
@@ -202,8 +166,7 @@ export function lifecycleBindings({ actorUserId, adminOnly, callerRole }: WriteC
       }
       return db.transaction((tx) => markOpportunityMilestone(tx, { dealId, step, happenedAt: at }, actorUserId));
     },
-    // Admin-only, like the Void action on the company page: a voided row stops
-    // counting in every number.
+    // Admin-only: a voided row stops counting in every number.
     voidMilestone: ({ milestoneId, reason }) =>
       adminOnly(() => db.transaction((tx) => voidRow(tx, { id: milestoneId, reason }, actorUserId))),
   } satisfies Partial<CrmWriteLayer>;

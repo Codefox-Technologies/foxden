@@ -1,21 +1,12 @@
 /**
- * Positioned text extraction, in the one coordinate space the fields table
- * speaks: the ROTATED pdfjs viewport at scale 1, top-left origin — exactly
- * what `page.getViewport({ scale: 1 })` gives the builder in the browser
- * (see lib/seal/transform.ts for the other half of that contract).
- *
- * Both text-driven detectors (tags, heuristics) run on this output, so the
- * pdfjs load happens once per document — and because that load is already
- * open, the page's vector marks (vector.ts) are read in the same pass and
- * ride along on `PageText`. Heuristics needs both together anyway: telling
- * a printed blank from a section divider is a question about the text
- * around the rule.
+ * In the fields table's coordinate space: the rotated pdfjs viewport at scale 1, top-left origin (see
+ * lib/seal/transform.ts). The page's vector marks are read in the same pass, because telling a blank from a
+ * divider needs the text around the rule.
  */
 
-import { extractPageVectors, type VecRect } from "./vector";
+import { extractPageVectors, mul, type VecRect } from "./vector";
 
-/** One text run as pdfjs emitted it, placed in viewport px. */
-export interface TextPiece {
+interface TextPiece {
   str: string;
   left: number;
   top: number;
@@ -23,9 +14,7 @@ export interface TextPiece {
   h: number;
 }
 
-/** Text runs sharing a baseline, left-to-right, with their joined string. */
 export interface TextLine {
-  /** Concatenated `str`s — the string tag/heuristic regexes run against. */
   text: string;
   pieces: TextPiece[];
   /** `offsets[i]` is where `pieces[i]` starts inside `text`. */
@@ -41,38 +30,17 @@ export interface PageText {
   vw: number;
   vh: number;
   lines: TextLine[];
-  /** Long thin marks: printed blanks and section dividers (vector.ts). */
+  /** Long thin marks: printed blanks and section dividers. */
   rules: VecRect[];
-  /** The same marks turned 90° — evidence of a table, never a field. */
+  /** Vertical marks: evidence of a table, never a field. */
   verticals: VecRect[];
-  /** Small outlined squares: the tick box of a printed form. */
   boxes: VecRect[];
 }
 
 /**
- * 2D matrix product in PDF order, `m = a × b`. pdfjs exports `Util.transform`
- * for this, but composing it here keeps the detector off an API that is not
- * part of pdfjs's documented surface.
- */
-function mul(a: number[], b: number[]): number[] {
-  return [
-    a[0] * b[0] + a[2] * b[1],
-    a[1] * b[0] + a[3] * b[1],
-    a[0] * b[2] + a[2] * b[3],
-    a[1] * b[2] + a[3] * b[3],
-    a[0] * b[4] + a[2] * b[5] + a[4],
-    a[1] * b[4] + a[3] * b[5] + a[5],
-  ];
-}
-
-/**
- * Group runs into lines. pdfjs emits a page as many small runs; a tag like
- * `{{Name;type=signature}}` is routinely split across several of them, so
- * matching has to happen on the joined line, not per run.
- *
- * Two runs share a line when their vertical centres are within half the
- * smaller run's height — tolerant of the sub-pixel baseline drift in
- * justified text, tight enough not to merge adjacent rows of a table.
+ * pdfjs splits a tag like `{{Name;type=signature}}` across several runs, so matching has to happen on the
+ * joined line. Two runs share a line when their vertical centres are within half the smaller run's height:
+ * tolerant of baseline drift, tight enough not to merge table rows.
  */
 function groupLines(pieces: TextPiece[]): TextLine[] {
   const sorted = [...pieces].sort((a, b) => a.top - b.top || a.left - b.left);
@@ -106,11 +74,8 @@ function groupLines(pieces: TextPiece[]): TextLine[] {
 }
 
 /**
- * Bounding box of `text[start, end)` within a line, in viewport px.
- *
- * Character offsets inside a run are interpolated across its width — runs
- * are single-style by construction, so linear interpolation is accurate
- * enough to place a box on the tag rather than on the whole line.
+ * Offsets inside a run are interpolated across its width, which is accurate enough because a run has one
+ * style.
  */
 export function spanRect(
   line: TextLine,
@@ -138,14 +103,8 @@ export function spanRect(
 }
 
 /**
- * The line's text, clipped to the runs that horizontally overlap
- * [`left`, `right`).
- *
- * A two-column signature block puts both columns' captions on ONE baseline,
- * so `line.text` reads "SignatureSignature" and every label lookup that
- * uses it produces a string no `inferType` will ever recognise. The runs
- * themselves stay separate and keep their x — so a caption is recovered by
- * asking which runs sit over the blank, not by splitting the joined string.
+ * A two-column signature block puts both captions on one baseline, so `line.text` reads "SignatureSignature".
+ * Ask which runs sit over the blank instead.
  */
 export function textIn(line: TextLine, left: number, right: number): string {
   return line.pieces
@@ -156,13 +115,8 @@ export function textIn(line: TextLine, left: number, right: number): string {
 }
 
 /**
- * Read every page's positioned text. Loaded with the legacy build and no
- * worker — the same way lib/seal's tests drive pdfjs under Node.
- *
- * This is one of the two places a product may import pdfjs directly (the other is the page renderers). It is not
- * reading text for its words, which is `@codefox/shared/files/extract`'s job: it needs where each run sits (the
- * rotated viewport transform, the drawing operators for the lines under a field), which the shared extractor
- * does not return and should not.
+ * Legacy build, no worker. Uses pdfjs directly, not `@codefox/shared/files/read-document`, because it needs
+ * where each run sits and the drawing operators.
  */
 export async function extractPageText(bytes: Buffer): Promise<PageText[]> {
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
@@ -183,9 +137,8 @@ export async function extractPageText(bytes: Buffer): Promise<PageText[]> {
       for (const item of content.items) {
         if (!("str" in item) || item.str === "") continue;
         const m = mul(vp.transform as number[], item.transform);
-        // m[4],m[5] is the baseline origin in device px; the run's height is
-        // the transformed font size, and the glyph box sits above the
-        // baseline (pdfjs's own text layer makes the same assumption).
+        // m[4],m[5] is the baseline origin; the run's height is the font size and the box sits above the baseline, as
+        // pdfjs's own text layer assumes.
         const h = Math.hypot(m[2], m[3]) || item.height || 0;
         if (!(h > 0)) continue;
         pieces.push({ str: item.str, left: m[4], top: m[5] - h, w: item.width, h });

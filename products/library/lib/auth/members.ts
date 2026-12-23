@@ -7,8 +7,7 @@ import { newId } from "@/lib/ids";
 import { foldSignIn } from "@/lib/people/from-admin";
 import { ensurePersonalSpace, findOrCreateSsoUser, needsSetup } from "./provision";
 
-/** What an agent is called when Admin sent no name for it. */
-export const DEFAULT_AGENT_NAME = "Agent";
+const DEFAULT_AGENT_NAME = "Agent";
 
 export type InvitationAnswer = MemberInvitationResult | { error: "owner_unknown" };
 
@@ -16,22 +15,13 @@ const INVITED: MemberInvitationResult = { status: "invited", externalUserId: nul
 const CONFLICT: MemberInvitationResult = { status: "conflict", externalUserId: null };
 
 /**
- * Foxden Admin's member invitation (`POST /api/admin/members`), Library's half.
- *
- * One person per address: an existing account, active or switched off, is reported and left as it is
- * (its role is Library's, and a switched-off account is never switched back on). Library keeps no
- * invitation: a person's account is made at their first sign-in through Admin, in the organisation
- * Admin's assertion names; a new person's account is made now when a sign-in would make it (`receivePerson`),
- * else answered `invited` with nothing written.
- *
- * An agent never signs in, so its account is made now, a member with no password, and answered
- * `created`. It is filed in its owner's organisation with the owner as `owner_user_id`: what an agent
- * creates, its owner manages beside it. Its personal space is made with it
- * (design §12: an agent has its own personal space), named after it, the agent and its owner managing
- * it. The owner is named by their Library user id and nothing else; without an active person at that
- * id Library cannot place the agent (its personal space would have nobody to manage it, §5d), so it
- * answers `owner_unknown` and makes nothing. An address held by a person is a `conflict`: answered `exists`,
- * Admin would link the agent to that person, and the agent's key would act as them.
+ * Foxden Admin's member invitation. An existing account, active or switched off, is reported and left as
+ * it is: never switched back on. A new person's account is made now when a sign-in would make it
+ * (`receivePerson`), else answered `invited` with nothing written.
+ * An agent never signs in, so its account and personal space are made now, in its owner's organisation.
+ * Without an active owner at that Library user id it answers `owner_unknown` and makes nothing. An address
+ * held by a person is a `conflict`: answered `exists`, Admin would link the agent to that person, and the
+ * agent's key would act as them.
  */
 export async function receiveMemberInvitation(
   db: DbOrTx,
@@ -84,13 +74,9 @@ export async function receiveMemberInvitation(
 }
 
 /**
- * A person Admin vouches for (this call is signed with the feed's secret) gets the account their first browser
- * sign-in would make, now, so an AI assistant acting as them through the foxden gateway reaches Library before they
- * have ever opened it: the same `findOrCreateSsoUser`, then the role of Admin's grant as `foldSignIn` applies it at
- * sign-in, and their personal space. Answered `created`, so Admin links the id and the gateway starts reaching Library.
- * Where a sign-in would not make the account (an install still waiting for its first admin, or no organisation yet
- * holding the address's domain: Admin's assertion names it, this invitation does not), nothing is written and the
- * answer stays `invited`; the first browser sign-in then does it as before.
+ * Makes the account the person's first browser sign-in would make, so an assistant can act as them before
+ * they have ever opened Library. Where a sign-in would not make it (no first admin yet, or no organisation
+ * holding the address's domain), nothing is written and the answer stays `invited`.
  */
 async function receivePerson(db: DbOrTx, input: Pick<MemberInvitation, "email" | "name"> & Partial<Pick<MemberInvitation, "role">>): Promise<InvitationAnswer> {
   const email = input.email.trim().toLowerCase();

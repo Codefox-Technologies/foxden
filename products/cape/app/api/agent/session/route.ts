@@ -3,10 +3,10 @@ import { claimAgentSession } from "@/lib/voice/inbound";
 
 export const dynamic = "force-dynamic";
 
-/** SP-3: a new claim of authority supersedes the agent's previous session and
- * its live legs — an engine decision, so it goes through the worker. `resume`
- * (0037): the console is resuming by itself (a reload, a reconnect), not a Go
- * available click, so the session keeps its miss count and Away (MS-5). */
+/**
+ * A new claim supersedes the agent's previous session and its live legs. `resume`: the console is resuming by itself (a
+ * reload, a reconnect), not a Go available click, so the session keeps its miss count and Away.
+ */
 export async function POST(req: Request) {
   const user = await consoleUser(req, true);
   if (user instanceof Response) return user;

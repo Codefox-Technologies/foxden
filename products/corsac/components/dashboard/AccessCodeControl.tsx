@@ -11,10 +11,8 @@ import { Field, FormActions } from "@/packages/brand/react/Form";
 import { Input } from "@/packages/brand/react/inputs";
 
 /**
- * A pending signer's access code (0029): the secret the sender shares out of
- * band so the inbox alone does not open the document. The code is never shown
- * back, so the only things to do are set one or reset it, and a reset takes
- * effect at once (the old code and any lockout are gone).
+ * The code is never shown back, so it can only be set or reset. A reset takes effect at once: the old code and
+ * any lockout are gone.
  */
 export default function AccessCodeControl({
   docId,
@@ -38,7 +36,6 @@ export default function AccessCodeControl({
     e.preventDefault();
     setError(null);
     startTransition(async () => {
-      // A refused code is the field's to say; a failed request is toasted as well.
       const result = await attempt(
         `Could not save the access code for ${name}`,
         () => setAccessCodeAction(docId, recipientId, code),

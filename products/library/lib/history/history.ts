@@ -1,10 +1,6 @@
 /**
- * A page's history as its screens show it (design §6.4, §15.4): the versions a hundred at a time,
- * restoring and naming one, and what changed since the person last looked. Reads go through the
- * shell's queries (`getPage`, `pageHistory`, so through `readableSpace`), writes through the write
- * path (`restoreVersion`, `nameVersion`), and nothing here reads a version of a page the person cannot
- * read. Restoring and naming need the edit right; without it they are refused in the words of a page
- * that does not exist (§7.5).
+ * Reads go through `readableSpace`, writes through the write path. Without the edit right, restoring and
+ * naming are refused in the words of a page that does not exist.
  */
 import { and, asc, count, desc, eq, gt, inArray, isNotNull, lt } from "drizzle-orm";
 import type { SpaceRight } from "@codefox/shared/access";
@@ -16,20 +12,18 @@ import type { Actor } from "@/lib/write/access";
 import { nameVersion, versionNamed } from "@/lib/write/versions";
 import { restoreVersion } from "@/lib/write/write";
 
-/** §15.4: the history screen pages by 100. */
-export const HISTORY_PAGE = 100;
+/** The history screen pages by 100. */
+const HISTORY_PAGE = 100;
 export const MAX_VERSION_NAME = 120;
 
-/** A person at a screen: who they are to the shell's reads and to the write path. */
 export type Person = Viewer & Actor;
 
-/** An AI write (§6.4): made through MCP, or carrying an MCP session whatever its channel. */
+/** An AI write: made through MCP, or carrying an MCP session whatever its channel. */
 export const isAiWrite = (v: Pick<VersionRow, "channel" | "mcpSessionId">) => v.channel === "mcp" || v.mcpSessionId !== null;
 
 /**
- * Who may see that a version holds a credential-shaped value (§16.4: "its author and the space's
- * managers are told where"): its authors, the space's managers, and the organisation's admins, who
- * release or purge it.
+ * Who may see that a version holds a credential-shaped value: its authors, the space's managers, and the
+ * organisation's admins.
  */
 export function mayKnowFlag(viewer: Viewer, right: SpaceRight, authorIds: string[]): boolean {
   return viewer.role === "admin" || right === "manage" || authorIds.includes(viewer.id);
@@ -39,7 +33,6 @@ export interface HistoryView {
   page: PageView;
   /** This page of versions, newest first; `credentialFlagged` is false for anyone who may not know it. */
   versions: VersionRow[];
-  /** The page's newest version: what a restore names as its base. */
   latest: number | null;
   /** The newest version older than this page's last, or null when this page reaches the first. */
   nextOlder: number | null;
@@ -60,8 +53,8 @@ async function namedHistory(db: DbOrTx, viewer: Viewer, pageId: string, window: 
 }
 
 /**
- * A readable page's versions older than `before` (the newest, without it), a hundred at most, or with
- * `named` only those with a name; null when it is missing or unreadable.
+ * A hundred at most, older than `before`, or with `named` only those with a name; null when the page is
+ * missing or unreadable.
  */
 export async function versionHistory(db: DbOrTx, viewer: Viewer, pageId: string, before?: number, filter: { named?: boolean } = {}): Promise<HistoryView | null> {
   const page = await getPage(db, viewer, pageId);
@@ -79,10 +72,9 @@ export async function versionHistory(db: DbOrTx, viewer: Viewer, pageId: string,
 }
 
 /**
- * Restore (§6.4): a new version holding an old one's text, through the write path, so nothing is
- * rewritten, a live session merges it and a clash is a clash. `baseVersion` is the newest version the
- * person saw, so a page that moved on since is refused rather than overwritten blind. Answers the new
- * version's number.
+ * A new version holding an old one's text, through the write path, so a live session merges it.
+ * `baseVersion` is the newest version the person saw: a page that moved on since is refused. Answers the
+ * new version's number.
  */
 export async function restore(
   db: Db,
@@ -96,7 +88,7 @@ export async function restore(
   throw new Error(result.message);
 }
 
-/** Names a version (§6.4), or clears its name with an empty one: the one thing about a version that changes. */
+/** Names a version, or clears its name with an empty one: the one thing about a version that changes. */
 export async function name(db: Db, person: Person, input: { pageId: string; version: number; name: string }): Promise<void> {
   if (!Number.isSafeInteger(input.version)) throw new NotFoundError();
   const name = input.name.replace(/\s+/g, " ").trim();
@@ -105,10 +97,7 @@ export async function name(db: Db, person: Person, input: { pageId: string; vers
   if (!result.ok) throw result.reason === "mirrored" || result.reason === "name-taken" ? new Error(result.message) : new NotFoundError();
 }
 
-/**
- * Which version of a readable page already has this name (ignoring case), for "Save a version" to say so
- * before it saves; null when it is free, or the page is missing or unreadable.
- */
+/** Ignoring case; null when the name is free, or the page is missing or unreadable. */
 export async function nameHolder(db: DbOrTx, viewer: Viewer, pageId: string, rawName: string): Promise<number | null> {
   const name = rawName.replace(/\s+/g, " ").trim();
   if (!name || !(await getPage(db, viewer, pageId))) return null;
@@ -123,18 +112,15 @@ export async function latestVersionName(db: DbOrTx, viewer: Viewer, pageId: stri
 }
 
 export interface ChangedSince {
-  /** The version the person last saw. */
   from: number;
-  /** The newest version now. */
   to: number;
   /** Who made the versions since, the person aside. */
   by: string[];
 }
 
 /**
- * "What changed since I last looked" (§6.4): when someone else has made a version of a readable page
- * since the one the person last saw (`seen`, what `recordVisit` answered), the comparison to offer.
- * Null when there is nothing to offer, or the page is missing or unreadable.
+ * `seen` is what `recordVisit` answered. Null when there is nothing to offer, or the page is missing or
+ * unreadable.
  */
 export async function changedSince(db: DbOrTx, viewer: Viewer, pageId: string, seen: number | null): Promise<ChangedSince | null> {
   if (seen === null || !(await getPage(db, viewer, pageId))) return null;

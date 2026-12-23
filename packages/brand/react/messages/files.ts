@@ -43,7 +43,6 @@ export interface FilesMessages {
   chooseImage: string;
 }
 
-/** The English words, exactly as the library wrote them before they moved here. */
 export const FILES_MESSAGES: FilesMessages = {
   dropOrPaste: 'Drop or paste a file here',
   fileHint: (types, maxSize, multiple) => `${types}${maxSize !== undefined ? `, up to ${maxSize}` : ''}${multiple ? '. Several files allowed.' : ''}`,

@@ -1,11 +1,6 @@
 /**
- * What a bot leaves in config.debugDir (/app/debug, bind-mounted to the
- * host's ./bot-debug[-N]) for an operator to read after the fact, and the
- * pruning that keeps that directory from growing for ever.
- *
- * Every function here is best-effort and never rejects: they run on a failed
- * join or at worker start, where a rejection would either mask the error that
- * actually ended the call or stop a bot that would otherwise have joined.
+ * What a bot leaves in config.debugDir for an operator. Nothing here ever rejects: that would mask the error
+ * that ended the call, or stop a bot that would have joined.
  */
 import { mkdirSync } from "node:fs";
 import { mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
@@ -14,22 +9,17 @@ import type { CDPSession, Page } from "playwright";
 import { config } from "../config.js";
 import { withTimeout, withTimeoutResult } from "./async.js";
 
-/** A page snapshot that has not arrived by now is abandoned; the join error is waiting. */
-export const SNAPSHOT_TIMEOUT_MS = 5_000;
-/** Bound on detaching the snapshot's CDP session, which a wedged page can also stall. */
-export const SNAPSHOT_DETACH_MS = 1_000;
-/** A larger snapshot is not written: a lobby is far smaller, so this is a page full of inlined media. */
-export const SNAPSHOT_MAX_BYTES = 5 * 1024 * 1024;
-/** Debug files older than this are removed at worker start. */
-export const DEBUG_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
-/** After the age pass, the oldest files go until the directory is back under this. */
-export const DEBUG_MAX_BYTES = 200 * 1024 * 1024;
+/** The join error is waiting. */
+const SNAPSHOT_TIMEOUT_MS = 5_000;
+/** A wedged page can stall the detach too. */
+const SNAPSHOT_DETACH_MS = 1_000;
+/** A lobby is far smaller, so this is a page full of inlined media. */
+const SNAPSHOT_MAX_BYTES = 5 * 1024 * 1024;
+const DEBUG_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
+/** After the age pass, the oldest files go until the directory fits. */
+const DEBUG_MAX_BYTES = 200 * 1024 * 1024;
 
-/**
- * Save a screenshot of whatever the bot is looking at, as `<name>.png`. Used
- * on a failed join, at the end of every call (`-end`) and when speaker
- * attribution is stuck (`-speaker`).
- */
+/** `-end` for the end of a call, `-speaker` for stuck attribution, a bare name for a failed join. */
 export async function captureDebugShot(page: Page, name: string): Promise<void> {
   try {
     mkdirSync(config.debugDir, { recursive: true });
@@ -37,25 +27,20 @@ export async function captureDebugShot(page: Page, name: string): Promise<void> 
     await page.screenshot({ path, fullPage: true });
     console.error(`[${name}] saved debug screenshot to ${path}`);
   } catch {
-    /* best-effort; never mask the original error */
+    /* Never mask the original error. */
   }
 }
 
 /**
- * Save the page itself as `<name>.mhtml` (DOM, styles and frames in one file
- * Chrome opens offline), so a selector that drifted can be read rather than
- * guessed at from pixels. Join failures only: in a call the page carries the
- * live captions and chat, and those are not left on disk. Bounded at
- * SNAPSHOT_TIMEOUT_MS, not written over SNAPSHOT_MAX_BYTES, and the CDP
- * session is always detached.
+ * Join failures only: during a call the page holds captions and chat, which must not be left on disk. Bounded
+ * in time and size, and the CDP session is always detached.
  */
-export async function captureDebugSnapshot(page: Page, name: string): Promise<void> {
-  // Held in an object rather than a `let`: the session is set inside take(),
-  // which the finally below cannot see through.
+async function captureDebugSnapshot(page: Page, name: string): Promise<void> {
+  // An object, not a `let`: it is set inside take(), which the finally cannot see through.
   const cdp: { session?: CDPSession; finished?: boolean } = {};
   const take = async (): Promise<string> => {
     const session = await page.context().newCDPSession(page);
-    // Opened after the deadline: the finally below has already run, so detach here.
+    // Opened after the deadline: the finally has already run, so detach here.
     if (cdp.finished) {
       void detachWithin(session);
       throw new Error("opened after the deadline");
@@ -93,7 +78,7 @@ export async function captureDebugSnapshot(page: Page, name: string): Promise<vo
   }
 }
 
-/** Detach, bounded and never rejecting, a synchronous throw included. */
+/** Never rejects. */
 function detachWithin(session: CDPSession): Promise<void> {
   return withTimeout(
     Promise.resolve().then(() => session.detach()),
@@ -101,11 +86,7 @@ function detachWithin(session: CDPSession): Promise<void> {
   );
 }
 
-/**
- * Everything worth keeping from a join that threw: the screenshot always, and
- * the page snapshot unless the join was cancelled, in which case cleanup() is
- * already closing this page and the failure is ours, not the meeting's.
- */
+/** No page snapshot when the join was cancelled: cleanup() is already closing the page. */
 export async function captureJoinFailure(page: Page, botId: string, signal: AbortSignal): Promise<void> {
   await captureDebugShot(page, botId);
   if (!signal.aborted) await captureDebugSnapshot(page, botId);
@@ -117,11 +98,8 @@ export interface PruneResult {
 }
 
 /**
- * Remove debug files older than DEBUG_MAX_AGE_MS, then the oldest of the rest
- * while the directory holds more than DEBUG_MAX_BYTES. Top-level regular files
- * only: a subdirectory is a one-shot claim (csrcTrace.ts's topology trace,
- * whose claim file is what stops a second capture), so it is left alone, and
- * so are symlinks. A missing directory is a no-op. Never rejects.
+ * Top-level regular files only: a subdirectory is a one-shot claim (csrcTrace.ts) that stops a second capture.
+ * Never rejects.
  */
 export async function pruneDebugDir(dir: string, now: number = Date.now()): Promise<PruneResult> {
   const result: PruneResult = { removed: 0, freedBytes: 0 };

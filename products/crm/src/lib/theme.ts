@@ -1,10 +1,8 @@
 import { themePrePaintScript } from "@brand/react/theme-script";
 import type { ThemeConfig } from "@brand/react/theme";
 
-// Den canon v9 is light only, so the attribute every
-// v9 rule is scoped under is on only while Fennec draws light. Dark keeps today's look. The pre-paint
-// script below sets the same before first paint; the state and sync are the shared hook's
-// (`@brand/react/use-theme`).
+// The v9 look is light only, so the attribute its rules are scoped under is on only while Fennec draws
+// light. The pre-paint script below sets the same before first paint.
 export const themeConfig: ThemeConfig = {
   key: "fennec:theme",
   event: "fennec:theme-change",

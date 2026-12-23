@@ -37,6 +37,14 @@
       // above. NOT an npm dependency — no product installs @codefox/shared.
       "@codefox/shared/*": [
         "./packages/shared/src/*"
+      ],
+      // The zod the symlinked shared package imports, pinned to this app's copy, so shared's
+      // schemas and this app's are one zod (shared's own node_modules holds another).
+      "zod": [
+        "./node_modules/zod"
+      ],
+      "zod/*": [
+        "./node_modules/zod/*"
       ]
     }
   },

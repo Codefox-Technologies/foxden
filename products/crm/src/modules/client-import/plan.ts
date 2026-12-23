@@ -22,39 +22,31 @@ import { scanRoot, type DirNode, type FileNode } from "./scan";
 import { PLAN_FORMAT, PLAN_VERSION, type Plan, type PlanCandidate, type PlanDecision, type PlanFile, type PlanGroup, type PlanProposal } from "./types";
 
 /**
- * `plan`: walk the folders, decide every file, and write nothing to Fennec
- * . Fennec is
- * only read, through `readOnly`, for its lists, its companies and what each
- * company already holds. The plan that comes back is what a person reads,
- * corrects and hands to `apply`.
+ * Writes nothing: Fennec is only read, through `readOnly`. A person reads the plan, corrects it and hands
+ * it to `apply`.
  */
 
-/** Where an imported document came from, as its `source` says: what makes a re-run find it again. */
+/** A document's `source`, which is what makes a re-run find it again. */
 export function sourceKey(root: string, relFromRoot: string): string {
   return `imported from ${path.basename(root)}/${relFromRoot}`;
 }
 
-/** Folder names that say what is in them went to the client (an outbox, a data room, a "sent" folder). */
+/** Folder names that say what is in them went to the client. */
 const SHARED_FOLDERS = new Set(["sent", "shared", "outbox", "delivered", "deliverables", "published", "to-client", "for-client", "client-facing", "data-room"]);
-/**
- * The kinds a client is shown, when they were shared; everything else is internal by default. These three keep
- * their names in the client record's generic seeds, as do `agreement` and `other` below: every other
- * kind comes from Fennec's own inference and the instance's list, never from here.
- */
+/** The kinds a client is shown, when they were shared; everything else is internal by default. */
 const CLIENT_KINDS = new Set(["deck", "proposal", "scope"]);
 const folderKey = (part: string) => part.toLowerCase().replace(/[\s_]+/g, "-");
 
-/** A source a rendered file was made from, by extension: its words are the document's text. */
 const SOURCE_TEXT_EXTS = new Set(["md", "markdown", "txt"]);
 const SOURCE_PAGE_EXTS = new Set(["html", "htm"]);
 const RENDERED_EXTS = new Set(["pdf", "docx"]);
 const SIDECAR_EXTS = new Set(["json", "xmp", "yaml", "yml"]);
 
-/** Numbered images sharing a stem ("deck-01.png" to "deck-19.png") are the pages of something rendered. */
+/** Numbered images sharing a stem ("deck-01.png") are the pages of something rendered. */
 const PAGE_RENDER = /^(.*?)[-_ ]?(\d{1,3})$/;
 const PAGE_RENDERS_AT = 3;
 const PREVIEW_SUFFIXES = ["-sheet", "-preview", "-thumb", "-thumbnail", "-cover", "-contact-sheet", "_sheet", "_preview", "_thumb"];
-/** A folder holding this many images is screenshots or renders, not a few brand assets. */
+/** This many images is screenshots or renders, not a few brand assets. */
 const IMAGE_SET_AT = 12;
 
 interface Analysed {
@@ -77,7 +69,6 @@ interface Analysed {
 const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 const IMPORT: Verdict = { action: "import", rule: "import", reason: "client material" };
 
-/** Read one file the name rules let through, and decide it from its bytes and text. */
 async function analyse(node: FileNode, root: string, siblings: readonly string[], kinds: readonly string[]): Promise<Analysed> {
   const base: Analysed = { node, root, verdict: IMPORT };
   if (node.symlink) return { ...base, verdict: { action: "skip", rule: "link", reason: "a symbolic link: point the importer at what it links to" } };
@@ -88,7 +79,6 @@ async function analyse(node: FileNode, root: string, siblings: readonly string[]
     return { ...base, verdict: { action: "skip", rule: "too-large", reason: `${(node.size / 1024 / 1024).toFixed(1)} MB, over the ${MAX_DOCUMENT_BYTES / 1024 / 1024} MB one document version holds` } };
   }
   const ext = extOf(node.name);
-  // A data file named like a file beside it is that file's sidecar: its generation settings, its metadata.
   if (SIDECAR_EXTS.has(ext)) {
     const stem = stemOf(node.name).toLowerCase();
     const of = siblings.find((s) => s !== node.name && stemOf(s).toLowerCase() === stem && !SIDECAR_EXTS.has(extOf(s)));
@@ -97,7 +87,8 @@ async function analyse(node: FileNode, root: string, siblings: readonly string[]
 
   const bytes = await readFile(node.abs);
   const mtime = (await stat(node.abs).catch(() => null))?.mtime;
-  // Fennec's own arrival step: the same type sniffing, text extraction, checksum and credential scan add_document runs.
+  // Fennec's own arrival step, so the type, text, checksum and credential scan are what add_document will
+  // find.
   const prepared = await prepareContent({ bytes, fileName: node.name });
   const text = prepared.text;
   const read: Analysed = { ...base, sha256: sha(bytes), text, contentType: prepared.contentType, mtime };
@@ -132,7 +123,7 @@ async function analyse(node: FileNode, root: string, siblings: readonly string[]
   return { ...read, ...judged(node.name, text, prepared.contentType, kinds) };
 }
 
-/** Kind, title, confidential and agreement, from the name, the type and the text, as add_document will see them. */
+/** As add_document will see them. */
 function judged(fileName: string, text: string, contentType: string, kinds: readonly string[], givenTitle?: string): Partial<Analysed> {
   const title = givenTitle ?? titleFor(fileName, /\.(md|markdown)$/i.test(fileName) ? text : null);
   const kind = offeredKind(inferKind({ title, fileName, contentType, text }), kinds);
@@ -147,11 +138,10 @@ function judged(fileName: string, text: string, contentType: string, kinds: read
   };
 }
 
-/** The rules that need a file's neighbours: a rendering and its source, page renders, a folder of screenshots. */
 async function siblingRules(files: Analysed[], kinds: readonly string[]): Promise<void> {
   const candidates = () => files.filter((f) => f.verdict.action === "import");
-  // A rendering and the page or Markdown it was made from carry the same words: a credential in one keeps both out.
-  // A walkthrough script's PDF held a password column its HTML page held too, unseen in the markup.
+  // A rendering and its source carry the same words, so a credential in one keeps both out: it can be unseen
+  // in the markup of one.
   const PAIRABLE = new Set([...RENDERED_EXTS, ...SOURCE_TEXT_EXTS, ...SOURCE_PAGE_EXTS]);
   for (const held of files.filter((f) => f.verdict.rule === "credential-content" && PAIRABLE.has(extOf(f.node.name)))) {
     const stem = stemOf(held.node.name).toLowerCase();
@@ -164,9 +154,9 @@ async function siblingRules(files: Analysed[], kinds: readonly string[]): Promis
     const source = candidates().find((f) => f !== rendered && stemOf(f.node.name).toLowerCase() === stem && (SOURCE_TEXT_EXTS.has(extOf(f.node.name)) || SOURCE_PAGE_EXTS.has(extOf(f.node.name))));
     if (!source) continue;
     if (SOURCE_TEXT_EXTS.has(extOf(source.node.name))) {
-      // The PDF is what was made and sent; the Markdown is its words. One document, as add_document keeps both:
-      // the file, with the given text as the version's text. Both already passed the credential scan on their own.
-      // Fennec refuses a file it cannot read when text comes with it: then the two stay two documents.
+      // The PDF is what was made and sent; the Markdown is its words, so they are one document with the given
+      // text as the version's text. Fennec refuses a file it cannot read when text comes with it: then the two
+      // stay two documents.
       const prepared = await prepareContent({ bytes: await readFile(rendered.node.abs), text: source.text ?? "", fileName: rendered.node.name }).catch(() => null);
       if (!prepared) {
         rendered.verdict = { ...IMPORT, reason: `its text could not be read, so ${source.node.name} is imported beside it as a document of its own` };
@@ -180,7 +170,7 @@ async function siblingRules(files: Analysed[], kinds: readonly string[]): Promis
     }
   }
 
-  // An image of a PDF beside it ("deck.png", "deck-sheet.png", "deck-preview.png") is its preview, not a document of its own.
+  // An image of a PDF beside it ("deck-preview.png") is its preview, not a document of its own.
   const pdfStems = files.filter((f) => extOf(f.node.name) === "pdf").map((f) => stemOf(f.node.name).toLowerCase());
   for (const img of candidates().filter((f) => isImageFile(f.node.name))) {
     const stem = stemOf(img.node.name).toLowerCase();
@@ -213,29 +203,25 @@ async function siblingRules(files: Analysed[], kinds: readonly string[]): Promis
 
 interface Assignment {
   company: Candidate;
-  /** The folder the company was decided at, from the root. */
   folderRel: string;
   how: string;
 }
 
-/** The plan's view of a folder: its company (decided here or above), and why not when it has none. */
+/** Its company (decided here or above), and why not when it has none. */
 interface DirView {
   node: DirNode;
   root: string;
   assignment: Assignment | null;
   candidates: Candidate[];
   house: string | null;
-  /** Companies this folder's name, or a parent's, holds only in part: never chosen by what its files say. */
+  /** Never chosen by what its files say. */
   partly: ReadonlySet<string>;
 }
 
 /**
- * The company a folder's own files are about, when nearly all of them say so:
- * a file votes for each company it names at least twice (ten letters to one
- * client are ten votes, not one long one), and a company wins with three
- * votes, three quarters of the files with text, and three times the votes of
- * any other. Only the folder's own files vote: a folder of clients' folders
- * must never be claimed whole by its busiest client.
+ * A file votes for each company it names at least twice. A company wins with three votes, three quarters
+ * of the files with text, and three times the votes of any other. Only the folder's own files vote: a
+ * folder of clients' folders must never be claimed whole by its busiest client.
  */
 function folderVote(files: Analysed[], index: CompanyIndex): { winner: Candidate | null; votes: Map<string, number> } {
   const votes = new Map<string, number>();
@@ -259,10 +245,10 @@ function assignDirs(
   held: ReadonlySet<string> = new Set(),
 ): void {
   const named = matchName(index, node.name);
-  // A company the folder's name holds only in part stays a candidate, here and below: its files may be about a longer name.
+  // A company the folder's name holds only in part stays a candidate: its files may be about a longer name.
   const partly = new Set([...held, ...named.candidates.map((c) => c.id)]);
   let assignment = inherited;
-  // A folder's own name decides it; inside a client's folder only a folder that names another client whole moves.
+  // A folder's own name decides it; inside a client's folder only one that names another client whole moves.
   if (named.company && (!inherited || named.company.id !== inherited.company.id)) {
     assignment = { company: named.company, folderRel: node.rel, how: named.company.how };
   }
@@ -270,7 +256,7 @@ function assignDirs(
   if (!assignment && !named.house) {
     const own = node.files.map((f) => analysed.get(f.abs)).filter((a): a is Analysed => !!a);
     const { winner, votes } = folderVote(own, index);
-    // A name holding the instance's own brand is never voted to a client: its candidates are listed instead.
+    // A name holding the instance's own brand is never voted to a client.
     if (winner && !named.brand && !partly.has(winner.id)) {
       assignment = { company: winner, folderRel: node.rel, how: winner.how };
     } else {
@@ -282,7 +268,6 @@ function assignDirs(
 }
 
 interface PlanOptions {
-  /** Called with a line of progress, for a long walk. */
   progress?: (line: string) => void;
   now?: Date;
 }
@@ -290,7 +275,7 @@ interface PlanOptions {
 const toCandidate = (c: Candidate): PlanCandidate => ({ id: c.id, name: c.name, how: c.how });
 const relTo = (from: string, to: string) => (from ? path.posix.relative(from, to) : to);
 
-/** Read the folders and the instance, and decide everything. Writes nothing anywhere. */
+/** Writes nothing anywhere. */
 export async function buildPlan(roots: readonly string[], fennec: FennecTools, opts: PlanOptions = {}): Promise<Plan> {
   const tools = readOnly(fennec);
   const instance: InstanceView = await readInstance(tools);
@@ -304,7 +289,7 @@ export async function buildPlan(roots: readonly string[], fennec: FennecTools, o
     trees.push({ root, tree: await scanRoot(root) });
   }
 
-  // Read every file the name rules let through, folder by folder, then the rules that need neighbours.
+  // Every file first, then the rules that need neighbours.
   const analysed = new Map<string, Analysed>();
   const walkDirs = function* (node: DirNode): Generator<DirNode> {
     yield node;
@@ -329,7 +314,7 @@ export async function buildPlan(roots: readonly string[], fennec: FennecTools, o
   const views: DirView[] = [];
   for (const { root, tree } of trees) assignDirs(tree, root, null, index, analysed, views);
 
-  // Exact duplicates: one copy is imported, the one in a client's folder before one nobody claimed.
+  // One copy is imported, the one in a client's folder before one nobody claimed.
   const groupsByKey = new Map<string, PlanGroup>();
   const fileEntries: Array<{ group: PlanGroup; entry: PlanFile; analysed?: Analysed }> = [];
   const groupFor = (root: string, folderRel: string, company: Candidate | null, view: DirView, how: string): PlanGroup => {
@@ -417,8 +402,8 @@ export async function buildPlan(roots: readonly string[], fennec: FennecTools, o
   }
   for (const copies of bySha.values()) {
     if (copies.length < 2) continue;
-    // The copy in a client's folder, then one that carries its Markdown's words, then the oldest:
-    // "deck (1).pdf" is the copy of "deck.pdf", not the other way round.
+    // Then one that carries its Markdown's words, then the oldest: "deck (1).pdf" is the copy of "deck.pdf",
+    // not the other way round.
     const age = (fe: (typeof copies)[number]) => fe.analysed?.mtime?.getTime() ?? 0;
     const worded = (fe: (typeof copies)[number]) => Number(!fe.analysed?.textFrom);
     const keeper = [...copies].sort((a, b) => Number(!a.group.companyId) - Number(!b.group.companyId) || worded(a) - worded(b) || age(a) - age(b))[0]!;
@@ -434,7 +419,6 @@ export async function buildPlan(roots: readonly string[], fennec: FennecTools, o
     }
   }
 
-  // What each matched company already holds, and its deal.
   const docsOf = new Map<string, RecordDocs>();
   for (const group of groupsByKey.values()) {
     if (!group.companyId) continue;
@@ -534,13 +518,10 @@ export async function buildPlan(roots: readonly string[], fennec: FennecTools, o
 }
 
 /**
- * Variants as versions: files in one folder whose names differ
- * only by a version or export suffix (`deck.pdf`, `deck-v2.pdf`,
- * `deck-final.pdf`) are one document, oldest first by modification time. Run
- * after duplicates and the record are checked, so an exact copy is still a
- * duplicate and a version already on the record anchors the chain: a new
- * `deck-v4.pdf` is the next version of the document the first three made.
- * Each later file names its first in `versionOf`; deleting that splits it off.
+ * Files in one folder whose names differ only by a version or export suffix are one document, oldest first
+ * by modification time. Run after duplicates and the record are checked, so an exact copy is still a
+ * duplicate and a version already on the record anchors the chain. Each later file names its first in
+ * `versionOf`.
  */
 function groupVariants(entries: ReadonlyArray<{ group: PlanGroup; entry: PlanFile; analysed?: Analysed }>): void {
   const chains = new Map<PlanGroup, Map<string, Array<{ entry: PlanFile; mtime: number }>>>();
@@ -572,7 +553,7 @@ function groupVariants(entries: ReadonlyArray<{ group: PlanGroup; entry: PlanFil
   }
 }
 
-/** A calendar date or an instant, as record_decision takes it: a date alone is noon UTC, so it stays that day wherever the reader is. */
+/** A date alone is noon UTC, so it stays that day wherever the reader is. */
 function decidedAtOf(date: string | null): string | null {
   if (!date) return null;
   if (/^\d{4}-\d{2}-\d{2}$/.test(date)) return `${date}T12:00:00Z`;

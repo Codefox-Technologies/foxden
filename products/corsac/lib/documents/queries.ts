@@ -8,12 +8,10 @@ import type { FieldRow } from "./fields";
 import type { RecipientRow } from "./recipients";
 import { getDocument, listDocuments } from "./service";
 
-/** Read models for the dashboard pages. No mutations here. */
-
-export type DocumentRow = typeof documents.$inferSelect;
+type DocumentRow = typeof documents.$inferSelect;
 export type ArtifactRevisionRow = typeof artifactRevisions.$inferSelect;
 
-export type DocumentListRow = NonNullable<Awaited<ReturnType<typeof getDocument>>> & {
+type DocumentListRow = NonNullable<Awaited<ReturnType<typeof getDocument>>> & {
   recipients: RecipientRow[];
 };
 
@@ -28,6 +26,7 @@ export async function listDocumentsWithRecipients(
     viewer?: { id: string; role: Role; email?: string | null };
     bulkBatchId?: string;
     archived?: boolean;
+    asked?: string;
   } = {},
 ): Promise<DocumentListRow[]> {
   const docs = await listDocuments(dbx, opts);
@@ -47,10 +46,8 @@ export async function listDocumentsWithRecipients(
 }
 
 /**
- * Resolve a public verification token to its document. Tombstoned
- * (deletedAt) documents STILL resolve — spec §10: counterparty access
- * survives sender deletion. Unsealed documents have no token, so a miss
- * is a 404 by definition.
+ * A deleted (tombstoned) document still resolves: counterparty access survives sender deletion. An unsealed
+ * one has no token.
  */
 export async function resolveVtoken(dbx: DbOrTx, vtoken: string): Promise<DocumentRow | null> {
   const [row] = await dbx
@@ -72,9 +69,8 @@ export async function listRevisions(dbx: DbOrTx, documentId: string): Promise<Ar
 export type TimestampStatus = "timestamped" | "pending" | "failed" | "none";
 
 /**
- * Honest trusted-timestamp status (spec §6): `failed` means a
- * timestamp_failed event exists and no revision 2 ever landed; `none`
- * means unsealed, or the TSA was skipped (test mode / disabled / no URLs).
+ * `failed`: a timestamp_failed event and no revision 2. `none`: unsealed, or the timestamp was skipped (test
+ * mode, disabled, no URLs).
  */
 export async function timestampStatusOf(
   dbx: DbOrTx,
@@ -94,7 +90,7 @@ export async function timestampStatusOf(
   return "pending";
 }
 
-export interface DocumentDetail {
+interface DocumentDetail {
   doc: NonNullable<Awaited<ReturnType<typeof getDocument>>>;
   recipients: RecipientRow[];
   fields: FieldRow[];

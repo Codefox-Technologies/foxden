@@ -11,16 +11,9 @@ import { sha256hex } from "./pipeline";
 import { findSignerCert } from "./tsa";
 
 /**
- * Public upload verification (spec §6/§10): given UNTRUSTED bytes, say
- * what this instance can attest about them — an exact recorded revision,
- * a file our seal signed that gained benign appendage (DocTimeStamp/DSS),
- * a file our seal signed whose tail carries content (shadow attack), or
- * nothing. Never a plain "valid": every verdict carries the document's
- * terminal status and revision-supersession where known.
- *
- * Everything here parses attacker-controlled bytes: parse failures are
- * verdicts (`unknown`, or `sealed_then_modified` once our seal verified),
- * never exceptions.
+ * The bytes are untrusted. Never answer a plain "valid": every verdict carries the document's terminal status
+ * and whether it was superseded, where known. A parse failure is a verdict (`unknown`, or
+ * `sealed_then_modified` once our seal verified), never an exception.
  */
 
 const OID_ID_DATA = "1.2.840.113549.1.7.1";
@@ -29,10 +22,8 @@ const OID_ID_SIGNED_DATA = "1.2.840.113549.1.7.2";
 export type UploadVerdict =
   | { kind: "revision_match"; documentId: string; revision: number; revisionKind: string;
       status: DocumentStatus; testMode: boolean; supersededByRevision: number | null }
-  // For the two CMS verdicts, documentId/status resolve when the signed prefix
-  // hash-matches a recorded revision; a valid seal by our key over unrecorded
-  // bytes reports null — "sealed by this instance, identity of the document
-  // unrecorded" — never upgraded to a match we cannot prove.
+  // documentId and status resolve only when the signed prefix matches a recorded revision. A valid seal by our
+  // key over unrecorded bytes reports null, never a match we cannot prove.
   | { kind: "valid_augmented"; documentId: string | null; status: DocumentStatus | null;
       testMode: boolean | null; sealFingerprint: string;
       appendedKinds: string[] } // benign appends only (our DocTimeStamp / DSS)
@@ -41,8 +32,7 @@ export type UploadVerdict =
   | { kind: "unknown" }; // no revision match, no known signer
 
 export async function verifyUpload(dbx: DbOrTx, bytes: Buffer): Promise<UploadVerdict> {
-  // Step 1 — exact bytes of a recorded revision. The sha256 column is
-  // unindexed; a seq scan over artifact_revisions is fine at v1 scale.
+  // Step 1: exact bytes of a recorded revision.
   const exact = await revisionBySha(dbx, sha256hex(bytes));
   if (exact) {
     const doc = await getDocument(dbx, exact.documentId);
@@ -62,20 +52,18 @@ export async function verifyUpload(dbx: DbOrTx, bytes: Buffer): Promise<UploadVe
     }
   }
 
-  // Step 2 — the first (earliest) CAdES signature: CMS valid over its
-  // ByteRange AND signed by one of this instance's seal certificates.
+  // Step 2: the earliest CAdES signature must verify over its ByteRange and be by one of this instance's seal
+  // certificates.
   const seal = await verifyInstanceSeal(dbx, bytes);
   if (!seal) return { kind: "unknown" };
 
-  // Step 4 — the CMS carries no document id; resolve by hashing the
-  // signed prefix against recorded revisions. A miss stays null.
+  // Step 4: the CMS carries no document id, so resolve it by hashing the signed prefix. A miss stays null.
   const [, , o2, l2] = seal.byteRange;
   const prefixEnd = o2 + l2;
   const prefixRev = await revisionBySha(dbx, sha256hex(bytes.subarray(0, prefixEnd)));
   const doc = prefixRev ? await getDocument(dbx, prefixRev.documentId) : null;
 
-  // Step 3 — walk the incremental updates after the sealed prefix.
-  // Conservative by construction: unrecognized tail content → modified.
+  // Step 3: walk the updates after the sealed prefix. Unrecognized tail content means modified.
   let walk: Walk;
   try {
     walk = walkTail(bytes, prefixEnd);
@@ -112,9 +100,8 @@ async function revisionBySha(dbx: DbOrTx, sha: string) {
 type ByteRange = [number, number, number, number];
 
 /**
- * Every plausible signature ByteRange in the file, earliest first. The
- * four numbers define their own /Contents hole ([o1+l1, o2), an <hex>
- * string), so no dictionary parsing is needed to pair them.
+ * Earliest first. The four numbers define their own /Contents hole ([o1+l1, o2), an <hex> string), so no
+ * dictionary parsing is needed.
  */
 function byteRangeCandidates(bytes: Buffer): ByteRange[] {
   const text = bytes.toString("latin1");
@@ -134,7 +121,7 @@ function byteRangeCandidates(bytes: Buffer): ByteRange[] {
   return out.sort((a, b) => a[1] - b[1]); // earliest hole = earliest signature
 }
 
-/** The /Contents hole parsed as a DETACHED CMS (a CAdES-style document seal), or null. */
+/** Null when it is not one. */
 function parseDetachedCms(bytes: Buffer, [o1, l1, o2]: ByteRange): pkijs.SignedData | null {
   try {
     const hex = bytes.subarray(o1 + l1 + 1, o2 - 1).toString("latin1").replace(/\s+/g, "");
@@ -142,8 +129,7 @@ function parseDetachedCms(bytes: Buffer, [o1, l1, o2]: ByteRange): pkijs.SignedD
     const contentInfo = pkijs.ContentInfo.fromBER(new Uint8Array(Buffer.from(hex, "hex")));
     if (contentInfo.contentType !== OID_ID_SIGNED_DATA) return null;
     const signedData = new pkijs.SignedData({ schema: contentInfo.content });
-    // Detached over id-data = a document signature. RFC 3161 tokens
-    // (id-ct-TSTInfo) and other encapsulating CMS are not seals.
+    // Detached over id-data is a document signature. RFC 3161 tokens and other encapsulating CMS are not seals.
     if (signedData.encapContentInfo.eContentType !== OID_ID_DATA) return null;
     if (signedData.encapContentInfo.eContent) return null;
     return signedData;
@@ -153,9 +139,8 @@ function parseDetachedCms(bytes: Buffer, [o1, l1, o2]: ByteRange): pkijs.SignedD
 }
 
 /**
- * The first CAdES seal in the file, IF its CMS verifies over its
- * ByteRange and its signer certificate is one of this instance's seal
- * certificates (all historical rows). Anything less → null → unknown.
+ * Only if its CMS verifies and its signer certificate is one of this instance's, historical ones included.
+ * Anything less is null, so `unknown`.
  */
 async function verifyInstanceSeal(
   dbx: DbOrTx,
@@ -200,45 +185,29 @@ type Walk = { benign: boolean; appendedKinds: string[] };
 const hasStream = (body: string) => body.includes("stream");
 
 /**
- * Classify everything after the sealed prefix (spec §6 shadow-attack
- * rule). Benign ⇔ every appended object is either a NEW object of a
- * recognized non-rendering shape — the /ETSI.RFC3161 DocTimeStamp sig
- * dict (reference-free), its invisible appearance-free widget, a DSS
- * container and its payloads — or an UPDATE of a sealed object that is
- * byte-equivalent to the sealed version except for the one entry the
- * append is allowed to touch (/Annots on a page, /Fields + /SigFlags on
- * the AcroForm, /DSS on the catalog), with additions referencing only
- * the new sig machinery. Classic xref/trailer bookkeeping is benign only
- * when every entry lands on the object header it claims. Anything else —
- * content streams, page-tree or /MediaBox changes, redefined sealed
- * objects, repointed xref entries, unaccounted bytes — is modified.
- * Conservative by construction: unrecognized → modified.
- *
- * %%EOF section boundaries are erased rather than split on: the rules
- * are per-object and cross-section references resolve identically.
+ * The shadow-attack rule. An appended object is benign only when it is a NEW object of a recognized
+ * non-rendering shape (our DocTimeStamp dict, its invisible widget, a DSS container and its payloads), or an
+ * UPDATE of a sealed object equal to the sealed version except for the one entry an append may touch (/Annots
+ * on a page, /Fields and /SigFlags on the AcroForm, /DSS on the catalog), adding references only to that new
+ * machinery. An xref entry must land on the object header it claims. Anything else is modified: unrecognized
+ * means modified.
  */
-const MAX_TAIL_OBJECTS = 64; // legit augmentation tails carry a handful
+const MAX_TAIL_OBJECTS = 64; // a real one carries a handful
 const MAX_TAIL_BYTES = 2 * 1024 * 1024; // ours run ~40 KB; DSS with CRLs stays far below
 
-// Exported for the DB-free conformance pin (lib/seal/conformance.test.ts)
-// only — the verify API surface remains verifyUpload.
+// Exported for a conformance test only: the API is verifyUpload.
 export function walkTail(bytes: Buffer, prefixEnd: number): Walk {
   const tail = bytes.subarray(prefixEnd);
   if (tail.length === 0) return { benign: true, appendedKinds: [] };
-  // Size gate BEFORE any scanning: the walk is synchronous CPU that the
-  // route's Promise.race time-box cannot preempt, so its cost must be
-  // bounded here. An oversize tail on a sealed prefix is conservatively
-  // modified, never walked.
+  // Before any scanning: the walk is synchronous, so the route's time-box cannot stop it. An oversize tail
+  // counts as modified and is never walked.
   if (tail.length > MAX_TAIL_BYTES) return { benign: false, appendedKinds: [] };
   const text = tail.toString("latin1");
 
-  // Collect object bodies with a LINEAR indexOf-driven scan — a lazy
-  // regex here was O(N²) on adversarial `N G obj` spam — blanking them
-  // out of an accounting copy: whatever remains must be recognized
-  // bookkeeping or whitespace. Bodies are whitespace-normalized once so
-  // every later pattern can assume single spaces (bounded backtracking).
+  // A linear indexOf scan: a lazy regex here is O(N²) on adversarial `N G obj` spam. Object bodies are blanked
+  // out of a copy, and whatever remains must be recognized bookkeeping or whitespace.
   const collected = collectObjects(text);
-  if (!collected) return { benign: false, appendedKinds: [] }; // unterminated object
+  if (!collected) return { benign: false, appendedKinds: [] };
   const { objects } = collected;
   let rest = collected.rest;
 
@@ -259,11 +228,8 @@ export function walkTail(bytes: Buffer, prefixEnd: number): Walk {
 
   if (objects.length > MAX_TAIL_OBJECTS) return { benign: false, appendedKinds: [] };
 
-  // The last sealed definition of each object number, from ONE linear
-  // scan of the prefix (built lazily — only tails touching sealed
-  // objects need it). The prefix passed CMS verification, but its
-  // streams may embed sender-supplied bytes, so it gets the same
-  // no-backtracking treatment as the tail.
+  // Built lazily in one linear scan. The prefix passed CMS verification, but its streams may embed
+  // sender-supplied bytes, so it gets the same care as the tail.
   const prefixText = bytes.subarray(0, prefixEnd).toString("latin1");
   let prefixSpans: Map<number, [number, number]> | null = null;
   const oldBodyOf = (num: number): string | null => {
@@ -278,9 +244,8 @@ export function walkTail(bytes: Buffer, prefixEnd: number): Walk {
   const kinds: string[] = [];
   const addKind = (k: string) => { if (!kinds.includes(k)) kinds.push(k); };
 
-  // Pass 1: NEW objects of self-classifying, non-rendering shapes.
-  // Redefining a sealed object never qualifies — that's the hide-by-
-  // redefinition shadow-attack shape.
+  // Pass 1: new objects of non-rendering shapes. Redefining a sealed object never qualifies: that is the
+  // hide-by-redefinition attack.
   for (const { num, body } of objects) {
     if (hasStream(body) || oldBodyOf(num) !== null) continue;
     if (/\/SubFilter ?\/ETSI\.RFC3161\b/.test(body) && !hasRef(body)) {
@@ -295,19 +260,18 @@ export function walkTail(bytes: Buffer, prefixEnd: number): Walk {
     ) {
       sigLike.add(num);
     } else if (
-      // The DSS container dict itself (not a catalog carrying a /DSS ref).
+      // The DSS container itself, not a catalog with a /DSS ref.
       !/\/Type ?\/Catalog\b/.test(body) &&
       !/\/DSS\b/.test(body) &&
       /\/(Certs|OCSPs|CRLs|VRI)\b/.test(body)
     ) {
       dssDicts.add(num);
       addKind("DSS");
-      for (const ref of refsIn(body)) dssReferenced.add(ref); // cert/OCSP/CRL payloads
+      for (const ref of refsIn(body)) dssReferenced.add(ref);
     }
   }
 
-  // Pass 2: everything else must be an update of a sealed object equal
-  // to the sealed version except its one allowed entry.
+  // Pass 2: everything else must be an update of a sealed object, equal to it except for its one allowed entry.
   let benign = true;
   for (const { num, body } of objects) {
     if (sigLike.has(num) || dssDicts.has(num)) continue;
@@ -329,9 +293,8 @@ export function walkTail(bytes: Buffer, prefixEnd: number): Walk {
   return { benign, appendedKinds: kinds };
 }
 
-// Ref patterns run on normalized (single-space) bodies only. The digit
-// bounds and the lookbehind keep backtracking O(1) per position — every
-// pattern in this walk must stay linear on adversarial input.
+// Runs on normalized (single-space) bodies only. The digit bounds and the lookbehind keep backtracking O(1):
+// every pattern in this walk must stay linear on adversarial input.
 const hasRef = (s: string) => /(?<!\d)\d{1,10} \d{1,10} R\b/.test(s);
 const refsIn = (s: string) =>
   [...s.matchAll(/(?<!\d)(\d{1,10}) \d{1,10} R\b/g)].map((m) => Number(m[1]));
@@ -347,11 +310,8 @@ const isWord = (c: number) =>
   isDigit(c) || (c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a) || c === 0x5f;
 
 /**
- * Linear `N G obj … endobj` scan (no regex backtracking): each `obj`
- * keyword is validated by walking BACK over generation and object
- * number — a walk bounded by the token's own length, so the total is
- * O(text). The body runs to the next `endobj`; `null` reports an object
- * with no terminator (its bytes could hide anything).
+ * Each `obj` keyword is checked by walking back over its numbers, so the total is O(text). `null` reports an
+ * object with no terminator: its bytes could hide anything.
  */
 function scanObjects(text: string, from: number, onObject: (span: ObjectSpan) => void): boolean {
   let cursor = from;
@@ -363,31 +323,27 @@ function scanObjects(text: string, from: number, onObject: (span: ObjectSpan) =>
     let i = at - 1;
     let n = 0;
     while (i >= 0 && isWs(text.charCodeAt(i))) { i--; n++; }
-    if (n === 0) continue; // no separator — also skips the obj in "endobj"
+    if (n === 0) continue; // no separator: also skips the obj in "endobj"
     n = 0;
     while (i >= 0 && isDigit(text.charCodeAt(i))) { i--; n++; }
-    if (n === 0 || n > 10) continue; // no / implausible generation number
+    if (n === 0 || n > 10) continue; // no plausible generation number
     n = 0;
     while (i >= 0 && isWs(text.charCodeAt(i))) { i--; n++; }
     if (n === 0) continue;
     n = 0;
     while (i >= 0 && isDigit(text.charCodeAt(i))) { i--; n++; }
-    if (n === 0 || n > 10) continue; // no / implausible object number
+    if (n === 0 || n > 10) continue; // no plausible object number
     const headerStart = i + 1;
     if (headerStart > 0 && isWord(text.charCodeAt(headerStart - 1))) continue; // "x123 0 obj"
     const bodyStart = at + 3;
     const bodyEnd = text.indexOf("endobj", bodyStart);
-    if (bodyEnd === -1) return false; // unterminated
+    if (bodyEnd === -1) return false;
     onObject({ num: Number(text.slice(headerStart, headerStart + n)), headerStart, bodyStart, bodyEnd });
     cursor = bodyEnd + 6;
   }
 }
 
-/**
- * Tail objects (bodies normalized once for the single-space patterns)
- * plus the accounting copy with each object span blanked, or null when
- * an object has no `endobj`.
- */
+/** Null when an object has no `endobj`. */
 function collectObjects(text: string): { objects: { num: number; body: string }[]; rest: string } | null {
   const objects: { num: number; body: string }[] = [];
   const restParts: string[] = [];
@@ -402,7 +358,6 @@ function collectObjects(text: string): { objects: { num: number; body: string }[
   return { objects, rest: restParts.join("") };
 }
 
-/** Every object's LAST definition span in the sealed prefix, one linear pass. */
 function collectPrefixSpans(prefixText: string): Map<number, [number, number]> {
   const spans = new Map<number, [number, number]>();
   scanObjects(prefixText, 0, ({ num, bodyStart, bodyEnd }) => {
@@ -411,7 +366,7 @@ function collectPrefixSpans(prefixText: string): Map<number, [number, number]> {
   return spans;
 }
 
-/** A /Rect that cannot paint: present, numeric, zero area (normalized body). */
+/** It cannot paint: present, numeric and of zero area. Takes a normalized body. */
 function zeroAreaRect(body: string): boolean {
   const m = body.match(/\/Rect ?\[([^\]]*)\]/);
   if (!m) return false;
@@ -421,10 +376,8 @@ function zeroAreaRect(body: string): boolean {
 }
 
 /**
- * Refs inside the direct `/key [ ... ]` array of a normalized body: []
- * when the entry is absent, null when the array holds ANYTHING but
- * `N G R` references — an unparseable token there must reject the
- * update, never slip past the addition check.
+ * [] when the entry is absent, null when the array holds anything but `N G R` references: an unparseable token
+ * must reject the update.
  */
 function arrayRefs(body: string, key: string): number[] | null {
   const m = body.match(new RegExp(`/${key} ?\\[([^\\]]*)\\]`));
@@ -442,11 +395,8 @@ function arrayRefs(body: string, key: string): number[] | null {
 }
 
 /**
- * A page/AcroForm update is benign ⇔ it updates a SEALED object, the
- * dict is byte-equivalent to the sealed version outside its `key` array
- * (+ /SigFlags for the AcroForm), nothing was removed from that array,
- * and every addition references the new sig machinery. A /MediaBox
- * crop, a /Contents repoint, a page addition — all fail here.
+ * Benign only when it updates a sealed object, equals it outside its `key` array (and /SigFlags for the
+ * AcroForm), removes nothing from that array, and adds only references to the new signature machinery.
  */
 function benignUpdate(body: string, oldBody: string | null, key: "Annots" | "Fields", sigLike: Set<number>): boolean {
   if (!oldBody) return false;
@@ -463,7 +413,7 @@ function benignUpdate(body: string, oldBody: string | null, key: "Annots" | "Fie
   return newRefs.every((r) => oldSet.has(r) || sigLike.has(r));
 }
 
-/** A catalog update equal to the sealed catalog except an added /DSS ref to a new DSS dict. */
+/** Equal to the sealed catalog except an added /DSS ref to a new DSS dict. */
 function benignDssCatalog(body: string, oldBody: string | null, dssDicts: Set<number>): boolean {
   if (!oldBody) return false;
   const stripDss = (b: string) => normalizeBody(b.replace(/\/DSS \d{1,10} \d{1,10} R\b/, " "));
@@ -473,9 +423,8 @@ function benignDssCatalog(body: string, oldBody: string | null, dssDicts: Set<nu
 }
 
 /**
- * Classic-xref anti-repoint check: every in-use entry must point at the
- * `N G obj` header it claims — an xref update that redirects an object
- * number elsewhere (the "hide" shadow-attack shape) fails here.
+ * Every in-use entry must point at the `N G obj` header it claims, or an update could redirect an object
+ * number elsewhere.
  */
 function xrefEntriesLandOnObjects(section: string, bytes: Buffer): boolean {
   const lines = section.split(/\r?\n/);

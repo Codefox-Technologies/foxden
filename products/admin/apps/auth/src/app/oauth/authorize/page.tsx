@@ -29,26 +29,14 @@ export const metadata = { title: "Authorize access" };
 export const dynamic = "force-dynamic";
 
 /**
- * The consent screen for connecting Claude (or another MCP client) to the
- * `codefox` gateway, the suite's one MCP server: `/oauth/authorize`, the
- * authorization endpoint the RFC 8414 metadata names.
- *
- * The order is the security of the flow, as on `/api/authorize`:
- *
- *  1. **Validate the client and redirect URI before anything else**, and on
- *     failure say so *here* — never redirect to a URI we have not matched.
- *  2. **Then sign-in**, through the IdP path (`isIdentitySignInNext`) with `?next=`.
- *  3. **Then the gate `createSuiteKey` applies** (any live app grant), asked
- *     before the Allow button is drawn, so a person who could not be issued a
- *     key is told so rather than handed a code that fails later.
- *  4. **Say who, what and where**: the client's name (for a CIMD client, the
- *     host that serves its document, which is the only part not
- *     self-asserted), the address the key will belong to, and the host the
- *     code is sent to.
- *
- * **One resource.** Earlier this screen also consented to the console's
- * own `/api/mcp`; that door is closed, and every request is consent to the
- * gateway, carried forward as `scope=suite`.
+ * The consent screen for connecting an MCP client to the gateway. The order is the security of the flow:
+ * 1. **Validate the client and redirect URI first**, and say a failure *here*: never redirect to a URI we have
+ * not matched.
+ * 2. **Then sign-in**, with `?next=`.
+ * 3. **Then the gate `createSuiteKey` applies**, before the Allow button is drawn, so nobody gets a code that
+ * fails later.
+ * 4. **Say who, what and where**: the client's name (for a CIMD client, the host that serves its document, the
+ * only part not self-asserted), the address the key will belong to, and the host the code is sent to.
  */
 export default async function AuthorizePage({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
@@ -88,11 +76,6 @@ export default async function AuthorizePage({ searchParams }: { searchParams: Pr
   );
 }
 
-/**
- * The consent for the `codefox` suite gateway: one connection that reaches
- * every app this person holds, as them. Names the apps (their live grants, in
- * each app's own words), the address, and where the code goes.
- */
 async function SuiteConsent(props: {
   identityId: string;
   email: string;
@@ -210,8 +193,8 @@ function Refusal({ title, children }: { title: string; children: React.ReactNode
 }
 
 /**
- * "Use a different account", at the provider this person signed in with (Google or Microsoft), else whichever is
- * set up; with neither, the sign-in page, where the email link is.
+ * The provider this person signed in with, else whichever is set up, else the sign-in page, where the email
+ * link is.
  */
 async function switchAccountHref(identityId: string, here: string): Promise<string> {
   const next = `next=${encodeURIComponent(here)}`;

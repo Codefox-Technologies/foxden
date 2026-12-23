@@ -1,12 +1,12 @@
 import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { forms, responses } from "@/lib/db/schema";
+import { responses } from "@/lib/db/schema";
 
 /** How many weeks a row's sparkline draws, newest last. */
 export const SPARK_WEEKS = 9;
 
 /** What the forms list reads beside `listForms`: each form's recent life, live responses only (not drafts, test rows or deleted). */
-export interface FormActivity {
+interface FormActivity {
   /** Responses per week, oldest first; the last entry is the 7 days to now. */
   weeks: number[];
   lastResponseAt: Date | null;
@@ -61,10 +61,4 @@ export async function formActivity(): Promise<Map<string, FormActivity>> {
     });
   }
   return activity;
-}
-
-/** When each form was made, for the list's Created sort; `listForms` carries only the last edit. */
-export async function formCreatedAt(): Promise<Map<string, Date>> {
-  const rows = await db.select({ id: forms.id, createdAt: forms.createdAt }).from(forms);
-  return new Map(rows.map((row) => [row.id, row.createdAt]));
 }

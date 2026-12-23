@@ -1,23 +1,9 @@
 /**
- * The deal's own document, from Fennec (design §11.4): in a room linked to a Fennec
- * deal (`rooms.fennec_deal_id`), the step follows a document already on the deal, of the kind its owner
- * chooses from the deal's pipeline (an NDA), signed however Fennec recorded it, so a deal never carries
- * two. Fennec decides: a completed paper of that kind, or a live `<kind>_signed` milestone where the
- * deal's pipeline lists that step (a document signed on the client's own paper, marked by hand). A void
- * locks the room again, including one Fennec never heard of, since Fennec asks Corsac again before it
- * answers.
- *
- * - **Connected** while the Fennec pair is set (`fennecPeer()`); a room with no deal keeps it locked "not
- *   connected", and one with no kind chosen "not ready".
- * - **Its source** is Fennec's signed lookup of the document's state (lib/integrations/fennec/lookup.ts),
- *   read on the gate's schedule and before a gated item after any gap, giving up when the budget's signal
- *   aborts; Fennec unreachable is "unavailable", locked. Each read also keeps what the step needs to say
- *   whom it waits on (`fennec_gate_documents`): the kind's word, the signatory, the paper's state.
- * - **Whom it opens the room for** (founder): everyone once the signatory signs, by default; or
- *   each person, in which case only the person who signed it themselves is through.
- * - **The signing link goes only to the signatory**, and only through Fennec's outsider-delivery decision
- *   (`askSigningLink`), which also wants their address proved by a code in this room. Library asks for it
- *   only for the signatory, hands it to them at once, and keeps nothing.
+ * Follows a document already on the room's Fennec deal, so a deal never carries two. Fennec decides: a
+ * completed paper, or a live `<kind>_signed` milestone; a void locks the room again, and Fennec
+ * unreachable is locked.
+ * The signing link goes only to the signatory, through Fennec's own decision, which wants their address
+ * proved by a code in this room. Library hands it to them at once and keeps nothing.
  */
 import { and, eq } from "drizzle-orm";
 import { z } from "zod/v3";
@@ -39,15 +25,14 @@ const schema = z.object({
 });
 
 export type DealDocumentConfig = z.infer<typeof schema>;
-export type GateDocumentRow = typeof fennecGateDocuments.$inferSelect;
+type GateDocumentRow = typeof fennecGateDocuments.$inferSelect;
 export type PreparedDealDocument = { dealId: string | null; doc: GateDocumentRow | null };
 
 /** The name `gate_events` and `gate_states` record for Fennec. */
-export const FENNEC_SOURCE = "fennec";
+const FENNEC_SOURCE = "fennec";
 
 const lower = (s: string | null | undefined) => (s ?? "").trim().toLowerCase();
 
-/** What a read keeps of the deal's document for the words around the step. */
 async function keep(db: DbOrTx, room: RoomRow, step: StepRow, kind: string, doc: { kind: { label: string } | null; signedStep: string; milestoneListed: boolean; signatory: { name: string; email: string | null } | null; paper: { status: string } | null }) {
   const values = {
     organisationId: room.organisationId,
@@ -66,7 +51,7 @@ async function keep(db: DbOrTx, room: RoomRow, step: StepRow, kind: string, doc:
   await db.insert(fennecGateDocuments).values(values).onConflictDoUpdate({ target: [fennecGateDocuments.organisationId, fennecGateDocuments.stepId], set: values });
 }
 
-export const fennecDocumentSource: SourceAdapter = {
+const fennecDocumentSource: SourceAdapter = {
   name: FENNEC_SOURCE,
   async read({ db, room, step, inviteeId, signal }) {
     const parsed = schema.safeParse(step.config);
@@ -91,7 +76,7 @@ export const fennecDocumentSource: SourceAdapter = {
 export const dealDocument: GateStepKind<DealDocumentConfig, PreparedDealDocument> = {
   kind: "deal-document",
   label: "The deal's own document, from Fennec",
-  describe: "A document already on this room's Fennec deal, signed however Fennec recorded it, so a deal never carries two.",
+  describe: "A document already on this room's deal in Customers, signed however that was recorded there, so a deal never carries two.",
   title: "Sign the deal's document",
   opensFor: { default: "everyone", choices: ["everyone", "each_person"] },
   connected: () => fennecPeer() !== null,
@@ -132,11 +117,7 @@ export const dealDocument: GateStepKind<DealDocumentConfig, PreparedDealDocument
 
 export type SigningLink = { ok: true; url: string } | { ok: false; message: string };
 
-/**
- * The signing link for the person taking this step, from Fennec, if it is theirs: Library asks only for
- * the deal's signatory, says whether a code proved their address in this room (`proved`, the address it
- * proved), and Fennec decides. The URL is handed straight to them and never kept.
- */
+/** `proved` is the address a code proved in this room. The URL is handed straight to them and never kept. */
 export async function signingLink(
   room: RoomRow,
   step: { step: StepRow; config: unknown; prepared: unknown },

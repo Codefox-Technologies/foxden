@@ -8,15 +8,13 @@ import { latestVersionName, MAX_VERSION_NAME, name, nameHolder, restore } from "
 import { recordSentOutside, withdrawSentOutside } from "@/lib/history/sent-outside";
 
 /**
- * The history screen's writes (§6.4), each asking for its person itself: restore and name, which go through the write
- * path, and recording a send made another way (0073) and withdrawing one, each of which re-checks the edit right; a
- * page they may not change is refused as a missing one. And the check "Save a version" makes before it names a version.
+ * Each action asks for its person itself, and the write path re-checks the edit right; a page they may not
+ * change is refused as a missing one.
  */
 
 const text = (form: FormData, key: string) => String(form.get(key) ?? "");
 const whole = (raw: string) => (/^\d+$/.test(raw) ? Number(raw) : NaN);
 
-/** A restore answers the version it made, for the screen to say so. */
 export type RestoreState = ActionState<{ version?: number }>;
 
 export async function restoreVersionAction(_prev: RestoreState, form: FormData): Promise<RestoreState> {
@@ -49,10 +47,7 @@ export async function nameVersionAction(_prev: ActionState, form: FormData): Pro
   }
 }
 
-/**
- * Whether a version of the page already has this name (ignoring case): "Save a version" asks before it
- * saves, so a taken name is said in the dialog rather than saved as "<name> (2)". Null when it is free.
- */
+/** Ignores case. Null when the name is free. */
 export async function versionNameTakenAction(pageId: string, rawName: string): Promise<{ error: string } | null> {
   const user = await requireActionUser();
   const name = rawName.replace(/\s+/g, " ").trim();
@@ -62,9 +57,8 @@ export async function versionNameTakenAction(pageId: string, rawName: string): P
 }
 
 /**
- * "Save a version" with a name when nothing has changed since the last version: that version is the point the person
- * meant to mark, so the name goes on it, through the same write as History's Name. One that already has another name
- * keeps it, and the dialog says where to change it.
+ * For a save when nothing has changed since the last version: the name goes on that version. One that
+ * already has another name keeps it.
  */
 export async function nameLatestVersionAction(pageId: string, rawName: string): Promise<ActionState<{ version?: number }>> {
   try {
@@ -83,7 +77,6 @@ export async function nameLatestVersionAction(pageId: string, rawName: string): 
   }
 }
 
-/** "Record as sent" (0073): this version went outside Library another way, on the day the person gives. */
 export async function recordSentAction(_prev: ActionState, form: FormData): Promise<ActionState> {
   const pageId = text(form, "pageId");
   try {
@@ -99,7 +92,6 @@ export async function recordSentAction(_prev: ActionState, form: FormData): Prom
   }
 }
 
-/** Withdraws a recorded send (the row's "Withdraw"), answering what its Undo records again. */
 export async function withdrawSentAction(pageId: string, sendId: string): Promise<ActionState> {
   try {
     const user = await requireActionUser();

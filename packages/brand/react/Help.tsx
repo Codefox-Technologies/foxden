@@ -11,25 +11,11 @@ import { capsOf, type ShortcutRow, type ShortcutSection } from "./shortcuts";
 import { safeLocal } from "./storage";
 
 /**
- * Help (den canon v9, 7.8): the "?" in every top bar, and the `?` key, open
- * one popover anchored to the button: what this page shows (written only
- * from what it shows), the shortcut sheet with the g keys read off the rail,
- * and the docs: the install's own docs site, or the public docs
- * (https://docs.codefox.ai) when it sets none.
- *
- * The sheet is `shortcuts.ts`' sections, so it cannot drift from the keys:
- * pass `[everywhere(goToLetters(railItems), { mac })]` plus the product's
- * own. The `g` jumps are drawn apart under "Go to", each page with its whole
- * chord ("G then H"), the caps the rail lights and its tooltip names.
- *
- * The `?` key: mount `SuiteKeys` with `onHelp={() => setOpen(true)}` and
- * pass the same `open`/`onOpenChange` here, so the key and the button open
- * the same popover. `docs` unset or null opens the public docs; `false`
- * draws no docs line (an internal tool, a shared playground).
- *
- * Help also keeps the fox's score: on a browser where somebody has found one
- * of its eight tricks (fox-game.ts), the footer ends in eight tiny paw marks,
- * the found ones filled, "Fox tricks: 3 of 8" on hover. Nobody else sees it.
+ * The "?" in every top bar. The sheet is `shortcuts.ts`' sections, so it cannot drift from the keys: pass
+ * `[everywhere(goToLetters(railItems), { mac })]` plus the product's own.
+ * For the `?` key, mount `SuiteKeys` with `onHelp={() => setOpen(true)}` and pass the same `open`/`onOpenChange`
+ * here.
+ * `docs` unset or null opens the public docs; `false` draws no docs line.
  */
 
 const HelpIcon = ({ size = 16 }: { size?: number }) => (
@@ -50,8 +36,7 @@ const Paw = ({ found }: { found: boolean }) => (
   </svg>
 );
 
-/** The score, read from this browser's storage each time Help opens (the
- *  popover mounts its content on open), so a trick found a minute ago counts. */
+/** Read each time Help opens, so a trick found a minute ago counts. */
 function TrickScore() {
   const words = useLocale().messages.fox;
   const [score, setScore] = useState<ReturnType<typeof trickScore>>(null);
@@ -71,11 +56,8 @@ function TrickScore() {
 const isGoTo = (row: ShortcutRow) => !!row.sequence && row.keys[0] === "g" && row.keys.length === 2 && typeof row.keys[1] === "string";
 
 /**
- * A row's keys: "or" between alternatives, "then" between steps, and a
- * combination's caps side by side with no word between them, so Ctrl Shift ↑
- * reads as one press. The combination's wrapper is a span, not the nested
- * `<kbd>` HTML suggests: a cap's `font: inherit` would take the browser's
- * monospace from an outer `<kbd>`.
+ * A combination's caps sit side by side, so Ctrl Shift ↑ reads as one press. The wrapper is a span, not a nested
+ * `<kbd>`: a cap's `font: inherit` would take the browser's monospace from an outer one.
  */
 function Keys({ row }: { row: ShortcutRow }) {
   const m = useLocale().messages.palette;
@@ -145,8 +127,7 @@ export function Help({
   const href = docs === false ? null : docsHref(docs ?? PUBLIC_DOCS);
   // `docs={false}` and `noDocs={false}` mean the same thing: no docs line at all.
   const noDocs = docs === false ? false : ownNoDocs;
-  // Controlled or not, Help closes when ⌘K opens the palette (or the sheet) over it: the palette took the keyboard,
-  // and a popover left open underneath came back the moment the palette closed (Culpeo and Cape).
+  // Help closes when ⌘K opens the palette over it, or it would come back the moment the palette closed.
   const [own, setOwn] = useState(false);
   const shown = open ?? own;
   const change = (next: boolean) => {
@@ -155,15 +136,13 @@ export function Help({
   };
   useEffect(() => (shown ? onPaletteOpened(() => change(false)) : undefined));
   const m = useLocale().messages.palette;
-  // A g-letter row reads "Go to <page>"; the jump list draws the page alone,
-  // whatever the words around it are in this language.
+  // The jump list draws the page alone, whatever the words around it are in this language.
   const [before = "", after = ""] = m.goTo("\u0000").split("\u0000");
   const page = (label: string) => label.startsWith(before) && label.endsWith(after) && label.length >= before.length + after.length ? label.slice(before.length, label.length - after.length) : label;
   return (
     <Popover open={shown} onOpenChange={change}>
       {row ? (
-        // The row look is css/bug-report.css's `.fxbug-trigger`, which every den product loads for Report a bug,
-        // so the two rows in the rail's foot are one design.
+        // The row look is css/bug-report.css's `.fxbug-trigger`, so the two rows in the rail's foot are one design.
         <PopoverTrigger
           className={`fxbug fxbug-trigger fx-help-row${className ? ` ${className}` : ""}`}
           data-fxbug-compact={compact ? "true" : undefined}

@@ -6,19 +6,11 @@ import { verifyTimestampToken } from "@/lib/seal/tsa";
 import type { ChainExport } from "@/lib/seal/verify";
 
 /**
- * The offline half of the §7 evidence export: everything `scripts/verify-export.ts`
- * checks, with no database and no network. Deliberately DB-free — every import
- * above is either pure or type-only, so this module (and the CLI over it) runs
- * against a JSON file on a machine that has never seen a Corsac instance.
- *
- * The hash rules come from `lib/audit/log.ts` rather than being restated here:
- * a verifier that redefines the chain arithmetic verifies its own copy of it.
- *
- * OUT OF SCOPE: the CAdES/CMS seal on the PDF. This proves the audit chain,
- * the presented state, and the RFC 3161 anchors — not the document signature.
+ * No database and no network: every import above is pure or type-only, so this runs on a machine that has
+ * never seen a Corsac instance. The hash rules come from `lib/audit/log.ts`: a verifier that restated them
+ * would verify its own copy. It does not check the CAdES seal on the PDF.
  */
 
-/** The record whose canonical bytes are hashed — the shape `canonicalEventBytes` takes. */
 interface HashedRecord {
   documentId: string;
   seq: number;
@@ -33,7 +25,7 @@ interface HashedRecord {
   payload: Record<string, unknown>;
 }
 
-export interface ExportVerification {
+interface ExportVerification {
   ok: boolean;
   documentId: string;
   eventCount: number;
@@ -51,10 +43,8 @@ function decodeRecord(canonicalBytes: Buffer): HashedRecord {
 }
 
 /**
- * Walk the chain: genesis, then every event's own bytes. Each event is checked
- * three ways — the exported columns must match the bytes that were hashed, the
- * bytes must re-canonicalize to themselves (RFC 8785), and the hash must chain.
- * Reports the first bad `seq`; anything less makes tampering a guessing game.
+ * Each event three ways: the exported columns match the hashed bytes, the bytes re-canonicalize to themselves
+ * (RFC 8785), and the hash chains. Reports the first bad `seq`.
  */
 function verifyEvents(x: ChainExport): ExportVerification["chain"] {
   if (genesisHash(x.documentId) !== x.genesisHash)
@@ -97,11 +87,7 @@ function verifyEvents(x: ChainExport): ExportVerification["chain"] {
   return { ok: true };
 }
 
-/**
- * Replay field_completed/field_cleared out of the hashed bytes and re-derive
- * every recorded presentedStateHash — the same rule `recomputeFromLog` applies
- * server-side, run here against the export instead of the database.
- */
+/** Must follow the same rule as `recomputeFromLog`. */
 function verifyPresented(x: ChainExport): ExportVerification["presentedState"] {
   const records = x.events.map((e) => ({
     seq: e.seq,
@@ -131,10 +117,7 @@ function verifyPresented(x: ChainExport): ExportVerification["presentedState"] {
   return { ok: true, checked };
 }
 
-/**
- * Check each anchor's RFC 3161 token against the head it claims to stamp,
- * per the export's own `digestRecipe`: SHA-256 over the hex-decoded headHash.
- */
+/** Per the export's own `digestRecipe`: SHA-256 over the hex-decoded headHash. */
 async function verifyAnchors(x: ChainExport): Promise<ExportVerification["anchors"]> {
   const heads = new Map(x.events.map((e) => [e.seq, e.eventHash]));
   const out: ExportVerification["anchors"] = [];

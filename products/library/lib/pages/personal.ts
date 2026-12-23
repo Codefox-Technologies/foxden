@@ -18,11 +18,7 @@ export async function setFavourite(db: DbOrTx, viewer: Viewer, pageId: string, o
   return on;
 }
 
-/**
- * Records that the viewer opened a page they can read (recents), and the version they were shown, its
- * newest (§6.4). Answers the version they had seen before, or null: what "changed since I last
- * looked" compares from. The caller has already found it readable.
- */
+/** The caller has already found the page readable. */
 export async function recordVisit(db: DbOrTx, viewer: Viewer, pageId: string): Promise<number | null> {
   // The CTE reads the row as it was before this statement wrote it.
   const [row] = (await db.execute(sql`

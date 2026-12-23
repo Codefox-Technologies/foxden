@@ -10,10 +10,8 @@ const noStore = { "cache-control": "no-store" };
 const body = z.object({ listId: z.string().regex(/^lst_[A-Za-z0-9]{16}$/).nullable().optional() }).strict();
 
 /**
- * The console's Preview card (plan 03 P6). `GET` — the lead she holds now, if any, and the lists she may call from
- * (nothing is taken). `POST { listId? }` — the lead she holds, else the next one (on that list, or any she may call):
- * held by her alone until she calls it or skips it. Both → `PreviewResponse`, read in the worker (`previewCard`): the card
- * must judge each number with the dial's own outbound switches, which only the worker holds.
+ * GET takes nothing; POST holds a lead for her alone until she calls it or skips it. Read in the worker: the card must judge
+ * each number with the dial's own outbound switches, which only the worker holds.
  */
 export async function GET(req: Request) {
   const user = await consoleUser(req, false);

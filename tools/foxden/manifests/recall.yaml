@@ -27,7 +27,6 @@ stack:
     - docker-compose.yml
   profiles:
     - tls
-    - updater
   overlays:
     # The base compose file's 4-bot fleet does not fit a
     # 2 vCPU / 4 GB box. install.sh never selects this overlay (research §1,
@@ -49,33 +48,56 @@ stack:
       file: docker-compose.fleet-8.yml
       appliesWhen:
         tier: fleet-8
+  # The box's one Postgres (packages/postgres/box): `init` gives the product a database there and puts this overlay
+  # last in COMPOSE_FILE with BOX_POSTGRES=foxden-postgres. The names are the overlay's UPDATER_SNAPSHOT's.
+  boxPostgres:
+    overlay: deploy/shared-db.compose.yml
+    tenant: arctic
+    database: arctic
+    owner: arctic
 
 sizing:
+  # `adds` is what Arctic takes beside another product: stt (1.7 GB) and the app (0.4 GB) from BOT_COST.base, then
+  # 1.8 GB and 1.25 cores (the browser and its share of stt) a bot, and about 0.2 of a core for the app and stt idle;
+  # its database, the OS, the edge and the 1 GB of headroom are the box's (manifests/_box.yaml). capacity.test.ts
+  # holds every `adds` to BOT_COST. Disk: the bot, stt and app images twice, and each bot's scratch audio.
+  # Beside other products only the first meeting is reserved (`liveAdmission` below): baseline's CPU and RAM, and the
+  # chosen tier's disk. Its other bots are a ceiling, the largest tier whose floor the whole box meets, and each one
+  # starts a meeting only when the box has the memory and CPU free at that moment (lib/bot/admission.ts), so they
+  # borrow what the other products leave idle instead of holding it all day.
   tiers:
     - id: baseline # one meeting at a time; requires the single-bot overlay
       vcpu: 2
-      ramGb: 4
+      ramGb: 6
       diskGb: 40
+      adds: { vcpu: 1.45, ramGb: 3.9, diskGb: 15 }
     - id: personal # two concurrent meetings, validated on the ARM pilot
       vcpu: 4
       ramGb: 8
       diskGb: 60
+      adds: { vcpu: 2.7, ramGb: 5.7, diskGb: 20 }
     - id: fleet # up to 4 concurrent meetings; base compose file as shipped
       vcpu: 6
-      ramGb: 8
+      ramGb: 12
       diskGb: 60
+      adds: { vcpu: 5.2, ramGb: 9.3, diskGb: 20 }
     # Up to 8 concurrent meetings; requires the fleet-8 overlay. Eight bots
-    # need about 10.3 cores and 10.8 GB (products/arctic/lib/bot/capacity.ts,
-    # BOT_COST), and capacity.test.ts holds this floor to fitting eight.
+    # need about 10.3 cores and 17.2 GB (products/arctic/lib/bot/capacity.ts,
+    # BOT_COST), and capacity.test.ts holds this floor to fitting eight. Every
+    # RAM floor is the base 2.82 GB plus 1.8 GB a bot plus about 1 GB of headroom
+    # (a bot measured 1.72 to 1.80 GiB in a live meeting, 2 Dec 2026).
     - id: fleet-8
       vcpu: 12
-      ramGb: 12
+      ramGb: 20
       diskGb: 80
+      adds: { vcpu: 10.2, ramGb: 16.5, diskGb: 30 }
   headroomGb: 1.0
   # Each meeting bot keeps about a core busy for the whole call, so a burstable
   # type (AWS t3a, Azure B, GCP e2-medium) would run out of CPU credits and
   # throttle mid-meeting. `foxden cloud` never rents one for Arctic.
   sustainedCpu: true
+  # The app admits every meeting from the box's live free memory and CPU pressure, which each bot reports on /health.
+  liveAdmission: true
 
 ports:
   - 80
@@ -100,7 +122,7 @@ setupLink:
 
 health:
   # Loopback, past Basic-Auth — the same URL arctic-deploy.yml's deploy gate
-  # and the updater sidecar's update.sh both poll.
+  # and the box updater's update.sh both poll.
   url: http://127.0.0.1:3000/api/health
   versionField: version
 
@@ -129,7 +151,7 @@ restore:
   # Session-signing and inter-service secrets. AUTH_SECRET rotation invalidates
   # every existing login; BOT_SERVICE_SECRET is a shared secret between app and
   # bot-service — neither is meaningful to carry across hosts. ARCTIC_UPDATER_SECRET
-  # is a pairing with the updater sidecar, which the new box's own init will
+  # is a pairing with the box updater, which the new box's own init will
   # re-pair, so regenerate it too. The Basic-Auth hash gets a new gate; the
   # bcrypt of the old password cannot be re-wrapped for a different keyring.
   # CRON_SECRET authenticates the calendar-sync endpoint — same reasoning.
@@ -150,10 +172,12 @@ restore:
       note: "the pull token from Codefox; re-issue if the old host was shared or is being decommissioned."
 
 updater:
-  container: updater
   urlEnv: ARCTIC_UPDATER_URL
   secretEnv: ARCTIC_UPDATER_SECRET
   appId: arctic-updater
+  snapshot: pg:db:arctic:arctic
+  healthUrl: http://app:3000/api/health
+  registryEnv: RECALL_REGISTRY
 
 # Outbound email (R12 — deliverability). Arctic sends two things through
 # Resend (lib/email.ts): a meeting write-up shared by email, and member
@@ -161,7 +185,6 @@ updater:
 # there is no inbound webhook, so only the DNS half of the check applies.
 email:
   used: true
-  optional: true
   sendingDomainEnv: RESEND_FROM_EMAIL
   resendApiKeyEnv: RESEND_API_KEY
   fromEnv: RESEND_FROM_EMAIL
@@ -257,12 +280,12 @@ env:
   # itself is never written to .env — it only feeds the bcrypt hash above.
   - key: RECALL_REGISTRY_USERNAME
     kind: prompted
-    prompt: "Registry username (from Codefox)"
+    prompt: "Registry username, only for private images (blank = public)"
     answerKey: registryUsername
     optional: true
   - key: RECALL_REGISTRY_TOKEN
     kind: prompted
-    prompt: "Registry pull token"
+    prompt: "Registry pull token, only for private images (blank = public)"
     answerKey: registryToken
     secret: true
     optional: true
@@ -313,7 +336,7 @@ env:
     kind: optional
   - key: COMPOSE_PROFILES
     kind: fixed
-    value: "tls,updater"
+    value: "tls"
 
   # --- immutable: the STACK_NAME rule. `init` never writes this when .env
   # already has one; `doctor` reports a mismatch instead of correcting it —
@@ -326,6 +349,7 @@ env:
   # rows, spelled out once in _shared.yaml.
   - shared: tag-pin
   - shared: compose-file
+  - shared: box-postgres
   # The updater's free-disk floor in GB; blank is the compose default, 4.
   - key: UPDATER_MIN_FREE_GB
     kind: optional
@@ -343,17 +367,13 @@ env:
     kind: optional
     shape: flag01
   # The recording import (lib/import/): where an imported file waits while it is
-  # converted and transcribed, and the yt-dlp program that reads video links.
-  # Blank is the system's temporary folder and the image's own yt-dlp.
+  # converted and transcribed. Blank is the system's temporary folder.
   - key: IMPORT_DIR
     kind: optional
     about: Folder where an imported recording waits while it is converted and transcribed (blank is the system's temporary folder)
   - key: ARCTIC_IMPORTS
     kind: optional
     about: off turns recording imports off for everyone, on a server open to strangers (blank is on)
-  - key: YT_DLP_PATH
-    kind: optional
-    about: The yt-dlp program that reads YouTube, Vimeo and Loom links (blank is the one in the image)
   # The suite apex: resolves PULSE_ORIGIN for the bug-report button
   # (lib/bug-report.ts), as it does in the other products.
   - shared: apex
@@ -368,7 +388,6 @@ unmanaged:
   # CODEFOX_APEX and only needs naming on a suite that is not on one apex.
   - PULSE_ORIGIN
   - PULSE_BUG_INTAKE_SECRET
-  - ARCTIC_FEATURES
   # Google/OIDC SSO (per-user login; unset = Basic-Auth-only single-tenant)
   - AUTH_TRUST_HOST
   # Calendar-token encryption key; falls back to AUTH_SECRET when unset, which
@@ -429,12 +448,14 @@ unmanaged:
   # Library's brain (call notes): its origin and the pair's secret, both or nothing
   - LIBRARY_ORIGIN
   - LIBRARY_ARCTIC_SECRET
-  # "@<handle> raise" sources (Linear and CI only with RAISE_EXTERNAL=1)
-  - RAISE_EXTERNAL
-  - LINEAR_API_KEY
-  - LINEAR_TEAM_KEY
-  - GITHUB_TOKEN
-  - GITHUB_REPOS
+  # Growth's origin (growth.<apex>, or what `init` writes when they share a box): the app switcher's tile.
+  - GROWTH_ORIGIN
+  # Growth's outreach asks for a member's booking link: the pair secret, derived from the box
+  # key into Growth and Arctic alike by `foxden init` / `foxden link set` (growth->arctic).
+  - GROWTH_ARCTIC_SECRET
+  - SECHURA_ORIGIN
+  # What a meeting agreed becomes items on a Sechura board, ticked off here when finished: the arctic->sechura secret.
+  - ARCTIC_SECHURA_SECRET
   # white-label brand identity
   - BRAND_NAME
   - BRAND_DESCRIPTOR
@@ -500,6 +521,7 @@ unmanaged:
   - BOT_BRAND_TILE_DIR
   - STT_THREADS
   - STT_PARALLEL
+  - STT_IDLE_UNLOAD_SEC
 
 # R11 — bot-identity session-age gate. The bot's Google account session has a
 # 14-day wall; an admin re-signs it from the app's Connect page.

@@ -1,10 +1,6 @@
 /**
- * A space's logo (0043's `space_logos`): one a manager uploads (`upload`, on screen only for now, the owner's ruling
- * 6), and one copied from its linked record (`record`: a Fennec company's brand kit, `readBrandKit`). Every
- * logo passes `readLogo` (lib/render/brand.ts), as the brand's and a room's do. The record's copy is read by the
- * delivery lane (`library.deliver.fennec.space-logo`, ../outbox/handlers/fennec.ts) when a space is linked, and again
- * when a manager asks; a space unlinked loses it. `/s/<slug>/logo` serves the one its row draws: the upload, else
- * the record's.
+ * Every logo passes `readLogo` (lib/render/brand.ts). A manager's upload wins over the record's copy, and
+ * a space unlinked loses the copy.
  */
 import { and, eq } from "drizzle-orm";
 import { companyGotSpace } from "@/lib/brain/listen/awaiting";
@@ -12,6 +8,7 @@ import { fennecPeer } from "@/lib/config/env";
 import type { DbOrTx } from "@/lib/db/client";
 import { audit, spaceLogos, spaces, spaceTypes } from "@/lib/db/schema";
 import { newId } from "@/lib/ids";
+import { settleAccounts } from "@/lib/integrations/fennec/accounts";
 import { readBrandKit, type LookupOptions } from "@/lib/integrations/fennec/lookup";
 import { logoOf } from "@/lib/integrations/fennec/rooms";
 import { enqueueDelivery } from "@/lib/outbox/jobs";
@@ -55,14 +52,14 @@ export async function setSpaceLogo(db: DbOrTx, viewer: Viewer, spaceId: string, 
 }
 
 /**
- * A space's link changed (made, adopted, ended): its record's cached logo goes, and when it is linked to a Fennec
- * company and Fennec is paired, the lane reads the company's brand kit again. The calls waiting on that company's
- * space are asked about again within the hour (H3b, lib/brain/listen/awaiting.ts). In the caller's transaction.
+ * In the caller's transaction. Every way a link changes must call this: it also re-asks about waiting
+ * calls and settles who edits through Fennec.
  */
 export async function linkedRecordChanged(tx: DbOrTx, organisationId: string, spaceId: string): Promise<void> {
   await tx.delete(spaceLogos).where(and(eq(spaceLogos.spaceId, spaceId), eq(spaceLogos.source, "record")));
   await askForRecordLogo(tx, organisationId, spaceId);
   await companyGotSpace(tx, organisationId, spaceId);
+  await settleAccounts(tx, organisationId, { spaceIds: [spaceId] });
 }
 
 async function askForRecordLogo(tx: DbOrTx, organisationId: string, spaceId: string): Promise<boolean> {
@@ -77,17 +74,7 @@ async function askForRecordLogo(tx: DbOrTx, organisationId: string, spaceId: str
   return true;
 }
 
-/** A manager asks for the linked record's logo again. Answers whether a read was asked for (false: not linked to a Fennec company, or Fennec not paired). */
-export async function refreshSpaceLogo(db: DbOrTx, viewer: Viewer, spaceId: string): Promise<boolean> {
-  await requireSpaceRight(db, viewer, spaceId, "manage");
-  return askForRecordLogo(db, viewer.organisationId, spaceId);
-}
-
-/**
- * The lane's job: the space's Fennec company's brand kit, its logo kept when it passes `readLogo` and matches the
- * hash Fennec sent. Fennec answering that it has no such company, or no logo, removes the copy; Fennec unreachable
- * throws, to be tried again. A space no longer linked keeps nothing.
- */
+/** Fennec unreachable throws, to be tried again; no such company, or no logo, removes the copy. */
 export async function readRecordLogo(db: DbOrTx, organisationId: string, spaceId: string, opts: LookupOptions = {}): Promise<"kept" | "none"> {
   const [linked] = await db
     .select({ record: spaces.linkedRecordId })

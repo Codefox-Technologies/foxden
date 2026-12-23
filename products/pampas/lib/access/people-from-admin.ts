@@ -15,33 +15,10 @@ import { users } from "@/lib/db/schema";
 import { enqueueChainOnBoot, enqueueNextRun } from "@/lib/jobs/service";
 import { liveGrants } from "./feed";
 
-/**
- * People managed in Codefox Admin (`PEOPLE_MANAGED_BY=admin`), Pampas' half of
- * `@codefox/shared/access/people-master.ts`.
- *
- * Blank (`pampas`), nothing here does anything: Pampas takes admission only,
- * a new account is always `member`, and promotion is `scripts/provision-admin.ts`.
- * With `admin`, the word Admin grants for `pampas` becomes `users.role` at each
- * Codefox sign-in (the assertion's `app_role`) and on the worker's fold of the
- * feed's live grants (`people.sync_from_admin`).
- *
- * Pampas has no People page, no invitation and no deactivation, so there are
- * no local doors to shut and nobody to switch back on: `reactivate` is never
- * reached, since no row carries a `disabledAt`. What it does have is the one
- * write below, which keeps the suite's last-admin rule under a lock and audits
- * each change as the system, `via: "codefox-admin"`.
- */
-
 /** Serializes role writes: a row lock would deadlock two demotions racing each other. */
 const ROLE_LOCK = sql`select pg_advisory_xact_lock(hashtext('pampas:users.role'))`;
 
-/**
- * Set one person's role to what Admin granted, through the suite's
- * `changeRoleLocked`: it refuses demoting the last admin (re-checked under the
- * lock) with the shared `LastAdminError`; an unchanged row is a no-op, and a
- * missing row stays the silent no-op it always was here. Every Pampas user is
- * active (there is no deactivation), so every admin counts.
- */
+/** Refuses demoting the last admin, re-checked under the lock (`LastAdminError`). */
 export async function setRoleFromAdmin(dbx: Db, userId: string, role: Role): Promise<void> {
   try {
     await dbx.transaction(async (tx) => {
@@ -123,13 +100,8 @@ export async function syncPeopleFromAdmin(
 }
 
 /** How often the worker folds Admin's grants: Fennec's cadence. A sign-in folds its own role at once. */
-export const PEOPLE_SYNC_MS = 5 * 60_000;
+const PEOPLE_SYNC_MS = 5 * 60_000;
 
-/**
- * Boot-enqueue guard (the `reminder.sweep` pattern): one live fold chain at a
- * time, and only while Admin manages people. Switching the key back to blank
- * stops the chain at its next run.
- */
 export async function enqueuePeopleSyncOnBoot(dbx: DbOrTx = db, now = new Date()): Promise<void> {
   if (peopleManagedBy() !== "admin") return;
   await enqueueChainOnBoot(dbx, "people.sync_from_admin", `people.sync_from_admin:boot:${now.toISOString().slice(0, 16)}`);

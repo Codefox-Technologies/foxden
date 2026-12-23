@@ -21,11 +21,8 @@ async function requireDocumentRow(tx: DbOrTx, id: string): Promise<DocumentRow> 
 }
 
 /**
- * Deep-copies a document (any status) into a fresh `kind: 'template'`.
- * Recipients become placeholders, every one of them (CCs too): contact and role
- * are kept, `roleName` names the role (`placeholderRoleNames`), and no credential or lifecycle state crosses over:
- * instantiation re-mints tokens. Fields are copied re-pointed at the new
- * placeholder ids, and the source PDF is copied to the template's own key.
+ * Works from any status. Every recipient becomes a placeholder; no credential or lifecycle state crosses over,
+ * and the source PDF is copied to the template's own key.
  */
 export async function templatize(
   dbx: Db,
@@ -38,7 +35,7 @@ export async function templatize(
       throw new InvalidStateError(`only documents can be templatized: ${docId}`);
     if (!source.sourceFileKey)
       throw new InvalidStateError(`document has no source PDF: ${docId}`);
-    // In the order every screen lists them (getDocumentDetail's), so "Signer 1" is the one shown first.
+    // The order every screen lists them in, so "Signer 1" is the one shown first.
     const srcRecipients = await tx
       .select()
       .from(recipients)
@@ -61,9 +58,7 @@ export async function templatize(
       otpRequired: source.otpRequired,
       signersMayDelegate: source.signersMayDelegate,
       testMode: source.testMode,
-      // A deep copy carries the WHOLE send configuration and the source's
-      // sharing rung — a capture that silently reverts reminder policy or
-      // visibility to defaults is a different document, not a copy.
+      // The whole send configuration and the sharing rung, or it would silently fall back to defaults.
       visibility: playgroundOn() ? "private" : source.visibility,
       finishTextVersion: source.finishTextVersion,
       reminderCadenceDays: source.reminderCadenceDays,
@@ -73,12 +68,8 @@ export async function templatize(
       consentTextVersion: source.consentTextVersion,
     });
 
-    // Raw inserts by design: addRecipient would mint a signing token, and
-    // placeholders must carry none. Every value is a straight copy of an
-    // already-validated row, plus roleName: the binding key instantiation
-    // matches on, named for what the role does ("Signer 2", "CC"), never for
-    // who filled it on the source (#1049). The contact stays as the
-    // placeholder's default; the sender renames a role in the builder.
+    // Raw inserts on purpose: addRecipient would mint a signing token, and placeholders must carry none. roleName
+    // says what the role does, never who filled it.
     const placeholderIdBySourceId = new Map<string, string>();
     const roleNames = placeholderRoleNames(srcRecipients);
     for (const r of srcRecipients) {
@@ -97,10 +88,8 @@ export async function templatize(
       });
     }
 
-    // addField re-runs full geometry/assignment validation against the new rows.
-    // Signer-entered state never crosses into a template: value is stripped
-    // unless the field is readOnly (sender-set default), and addField leaves
-    // signatureImageKey/insertedAt null by construction.
+    // Signer-entered state never crosses into a template: the value is stripped unless the field is readOnly, and
+    // addField leaves signatureImageKey and insertedAt null.
     for (const f of srcFields) {
       await addField(tx, templateId, {
         recipientId: placeholderIdBySourceId.get(f.recipientId)!,
@@ -118,7 +107,7 @@ export async function templatize(
       });
     }
 
-    // putObject before the event append: a storage failure aborts the tx.
+    // putObject before the event append: a storage failure aborts the transaction.
     await putObject(key, await getObject(source.sourceFileKey));
     await appendEvent(tx, { documentId: templateId, type: "created", payload: { kind: "template" }, actor: opts.actor });
     return { templateId };
@@ -126,16 +115,13 @@ export async function templatize(
 }
 
 /**
- * A template role's name, from what the recipient does on the source: "Signer"
- * when there is one signer, "Signer 1", "Signer 2" in signing order when there
- * are more, and likewise "Approver", "Viewer" and "CC". Never the person's
- * name: a template saved from an NDA asked every later draft for the person
- * who signed the source (#1049). Unique by construction, so it is a binding key.
+ * "Signer", or "Signer 1", "Signer 2" in signing order, and likewise for the other roles. Never the person's
+ * name. Must be unique: it is a binding key.
  */
-export function placeholderRoleNames(
+function placeholderRoleNames(
   rows: { id: string; role: string; orderIndex: number | null }[],
 ): Map<string, string> {
-  // Stable, and no orderIndex (parallel signing, CCs) ties: Infinity - Infinity would be NaN.
+  // No orderIndex ties are Infinity - Infinity, which would be NaN.
   const last = Number.MAX_SAFE_INTEGER;
   const ordered = [...rows].sort((a, b) => (a.orderIndex ?? last) - (b.orderIndex ?? last));
   const total = new Map<string, number>();
@@ -151,30 +137,22 @@ export function placeholderRoleNames(
   return names;
 }
 
-export interface TemplateRoleSelector {
-  /** The current role name (binding key). */
+interface TemplateRoleSelector {
   roleName?: string;
-  /** The placeholder's id — the unambiguous address when role names collide. */
+  /** The placeholder's id, for when role names collide. */
   recipientId?: string;
 }
 
-export interface TemplateRolePatch {
+interface TemplateRolePatch {
   newRoleName?: string;
   name?: string;
   email?: string;
 }
 
 /**
- * Edits one template placeholder: the role name (the key instantiation binds
- * on) and/or the placeholder's display contact. Templates only — document
- * recipients go through editRecipient, which owns token rotation and
- * re-invites; placeholders carry neither, so this is a plain row update.
- *
- * Selection is by roleName, or by recipientId when role names collide
- * (legacy templates predating the uniqueness guards can hold duplicates).
- * A contact change appends the same recipient_updated event editRecipient
- * writes; a pure role-name rename is authoring-surface state, not ceremony
- * evidence, and appends nothing.
+ * Templates only: document recipients go through editRecipient, which rotates tokens and re-invites. Old
+ * templates can hold duplicate role names, so recipientId also selects. A contact change appends
+ * recipient_updated; a role rename alone is not evidence and appends nothing.
  */
 export async function updateTemplateRole(
   dbx: Db,
@@ -249,29 +227,29 @@ export interface RoleBinding {
   authMethod?: AuthMethod;
 }
 
-export interface InstantiateInput {
+interface InstantiateInput {
   ownerId: string | null;
   title?: string;
-  /** §8 direct-link seam: created-at-open docs pass 'direct_link'. Default 'email'. */
+  /** Documents created when a direct link is opened pass 'direct_link'. */
   distribution?: "email" | "direct_link";
   bindings: RoleBinding[];
-  /** Keyed by the TEMPLATE's field ids. Allowed on text/checkbox fields only. */
+  /** Keyed by the template's field ids. Text and checkbox fields only. */
   prefill?: Record<string, { value: string; readOnly?: boolean }>;
-  /** The record in another suite app this document was made for; informational (an "Open in Fennec" link). */
-  source?: { app: "fennec"; kind: "deal"; id: string };
-  /** Attribution for the `created` event — e.g. an MCP key acting for its owner. */
+  /** The record in another app this document was made for; informational. */
+  source?:
+    | { app: "fennec"; kind: "deal"; id: string }
+    | { app: "growth"; kind: "testimonial"; id: string }
+    | { app: "sechura"; kind: "record"; id: string }
+    ;
   actor?: EventActor;
 }
 
 /**
- * Creates a fresh draft document from a template in one transaction: every
- * placeholder must be matched by exactly one binding on `roleName`, signers
- * get fresh tokens (via addRecipient), CCs stay CCs, fields are deep-copied
- * with recipient re-pointing and prefill applied, and the source PDF is
- * copied to the new document's key.
+ * One transaction. Every placeholder must be matched by exactly one binding on `roleName`. Signers get fresh
+ * tokens, and the source PDF is copied to the new document's key.
  */
 export async function instantiate(
-  dbx: DbOrTx, // a Tx caller (direct links) nests as a savepoint
+  dbx: DbOrTx, // a caller in a transaction (direct links) nests as a savepoint
   templateId: string,
   input: InstantiateInput,
 ): Promise<{ id: string }> {
@@ -306,7 +284,6 @@ export async function instantiate(
         throw new InvalidStateError(`template has no role "${roleName}"`);
     }
 
-    // Prefill is validated up front against the template's own fields.
     const templateFieldById = new Map(templateFields.map((f) => [f.id, f]));
     const prefill = input.prefill ?? {};
     for (const [fieldId, p] of Object.entries(prefill)) {
@@ -349,8 +326,6 @@ export async function instantiate(
       sourceId: input.source?.id ?? null,
     });
 
-    // addRecipient mints fresh sgn_ tokens for signers and keeps CC rows
-    // token-free — exactly the re-issue semantics instantiation needs.
     const recipientIdByPlaceholderId = new Map<string, string>();
     for (const p of placeholders) {
       const b = bindingByRole.get(p.roleName!)!;
@@ -374,8 +349,7 @@ export async function instantiate(
         y: f.y,
         w: f.w,
         h: f.h,
-        // A prefill the sender locks is the sender's value, so the signer is no
-        // longer asked for it: a read-only field cannot be required.
+        // A value the sender locks is not asked of the signer: a read-only field cannot be required.
         required: p?.readOnly ? false : f.required,
         readOnly: p?.readOnly ? true : f.readOnly,
         label: f.label ?? undefined,
@@ -396,12 +370,8 @@ export async function instantiate(
 }
 
 /**
- * What has been drawn from each template, for what deleting or archiving one
- * says first (`inUseWords`). Counted as the template's page counts "Documents
- * made from it": every document instantiate stamped with its id (bulk and
- * direct-link rows too) and not deleted. A document an agent owns came through
- * an integration's API key; one a person owns may have come either way, so it
- * is counted as theirs.
+ * Bulk and direct-link rows count too, deleted ones do not. A document an agent owns came through an API key;
+ * one a person owns may have come either way, so it counts as theirs.
  */
 export async function templateUsage(dbx: DbOrTx, templateIds: string[]): Promise<Map<string, TemplateUsage>> {
   if (templateIds.length === 0) return new Map();
@@ -422,20 +392,14 @@ export async function templateUsage(dbx: DbOrTx, templateIds: string[]): Promise
 }
 
 /**
- * An access code is one document's secret, shared out of band and kept only as
- * a hash on that document's signer, so a template cannot carry it. Saving a
- * document with one as a template used to copy the "needs a code" method
- * without a code, and every draft made from that template was refused ("The
- * access code must be 4 to 32 characters") with no field to enter one ().
- * A template's role signs by email link; a sender who wants a code sets
- * it on the draft, as on any document. Templates saved before keep working:
- * the read side drops the method too.
+ * An access code is one document's secret, kept only as a hash on that signer, so a template cannot carry it.
+ * Copying the method without a code would make every draft from it unsendable. The read side drops the method
+ * for older templates.
  */
 function withoutAccessCode(method: string): string {
   return method === "email_link_code" ? "email_link" : method;
 }
 
-/** What `PATCH /api/v1/templates/{id}` and the `update_template` tool may change on a template in place. */
 export interface TemplateMetaPatch {
   title?: string;
   emailSubject?: string | null;
@@ -444,10 +408,7 @@ export interface TemplateMetaPatch {
   testMode?: boolean;
 }
 
-/**
- * Template metadata edits (spec §4: templates can be edited freely; structure goes through the recipient and field
- * paths). The caller has resolved the template and checked it is theirs; an empty patch writes nothing.
- */
+/** The caller has resolved the template and checked it is theirs; an empty patch writes nothing. */
 export async function updateTemplateMeta(dbx: DbOrTx, templateId: string, patch: TemplateMetaPatch): Promise<void> {
   if (Object.keys(patch).length === 0) return;
   await dbx.update(documents).set(patch).where(and(eq(documents.id, templateId), eq(documents.kind, "template")));

@@ -4,44 +4,24 @@ import type { EngineLease } from "./lease";
 
 const AUTHORITY = new Set(["engine_lease_lost", "executor_lease_lost", "executor_self_fenced", "executor_inventory_required", "lease_renewal_unconfigured"]);
 const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error);
-/** The database's own words where a query wrapper hides them ("Failed query: …" → its cause). */
 const reasonOf = (error: unknown) => (error instanceof Error && error.cause instanceof Error ? error.cause.message : messageOf(error)).slice(0, 200);
 
-/** Ruling 26's fail-stop: this process no longer holds a lease, or its executor gate is closed. Nothing else stops the worker. */
-export function authorityLost(error: unknown): boolean {
+/** This process no longer holds a lease, or its executor gate is closed. Nothing else stops the worker. */
+function authorityLost(error: unknown): boolean {
   return AUTHORITY.has(messageOf(error)) || (error instanceof Error && AUTHORITY.has(messageOf(error.cause)));
 }
 
-/** Review EB B3: an item still failing is alerted again at most this often (and at once when its reason changes, C4). */
-export const TICK_ITEM_REALERT_SECONDS = 300;
-/** Review EB B3: an item of a live call with a caller still on it, failing this long since its first alert, pages `caller_stranded`. */
-export const TICK_ITEM_STRANDED_SECONDS = 60;
-/** The log line repeats at most once a minute per item while it keeps failing. */
+const TICK_ITEM_REALERT_SECONDS = 300;
+const TICK_ITEM_STRANDED_SECONDS = 60;
 const LOG_EVERY_MS = 60_000;
 const lastLogged = new Map<string, number>();
 
 /**
- * The incident: one tick item — a transfer, a visit, a command, an
- * observation, a receipt — whose decision throws used to throw out of the
- * tick and stop the worker (fail-stop), and a supervisor's restart would meet
- * the same item and stop again. Now that item is skipped for this tick (its
- * transaction rolled back, so nothing of it committed) and retried on the
- * next; the rest of the tick goes on. Lost authority still throws: that,
- * alone, stops the worker.
- *
- * Review EB B3: a skipped item is never silent for long. It raises
- * `alert.raised{kind: tick_item_failed}` on its first failure, again every
- * `TICK_ITEM_REALERT_SECONDS` while it keeps failing (`repeat`, and
- * `failingSince` from the first alert, so it survives a restart) and at once
- * when its reason changes (C4); the alert carries the call's scope where the
- * item has one. An item of a live call whose caller is still on it, failing
- * `TICK_ITEM_STRANDED_SECONDS` after its first alert, pages `caller_stranded`
- * once: nothing else may be left to move that caller on. A log line on the
- * first failure, on every alert and otherwise once a minute.
- *
- * Returns whether the item's work succeeded, so a caller iterating an ordered
- * stream (an interaction's observations, review EB B1) can hold back what
- * follows a failed item.
+ * One item whose decision throws is skipped for this tick (its transaction rolled back) and retried on the next, so
+ * it cannot stop the worker. Lost authority still throws. A skipped item is never silent: it raises an alert on its
+ * first failure, again every `TICK_ITEM_REALERT_SECONDS`, and at once when its reason changes; a live call's item
+ * failing for long pages `caller_stranded` once. Returns whether the work succeeded, so an ordered stream can hold
+ * back what follows a failure.
  */
 export async function tickItem(owner: EngineLease, sweep: string, itemId: string, work: () => Promise<unknown>): Promise<boolean> {
   const key = `${sweep}/${itemId}`;

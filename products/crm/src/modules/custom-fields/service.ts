@@ -31,15 +31,8 @@ import {
 } from "./values";
 
 /**
- * Custom fields as rows (runtime configurability; Anselm, Corwin):
- * an admin defines a field on leads, contacts, companies, opportunities, partners or partnership leads, and
- * every record keeps its values in its own `custom_fields` object under the
- * field's key. Nothing here changes the schema: a new field is a row, a value
- * is a key in a jsonb object. Settings → Customize, the record pages and the
- * MCP tools all come through these functions, so they refuse alike.
- *
- * Archive hides a field everywhere a person or a report looks (forms, record
- * pages, lists, CSV, reports) and keeps its values: restore brings them back.
+ * A field is a row and a value a key in the record's `custom_fields` jsonb object, so nothing here changes
+ * the schema. Archive hides a field everywhere a person or a report looks and keeps its values.
  */
 
 const TABLES = { lead: leads, contact: contacts, company: companies, deal: deals, partner: partners, partner_lead: partnerLeads } as const;
@@ -79,16 +72,14 @@ function toField(row: Row): CustomField {
   };
 }
 
-/** Every field of a record type, or of all four: the active ones in their order, then the archived. */
 export async function listCustomFields(db: DbOrTx, entity?: CustomEntity): Promise<CustomField[]> {
-  // ponytail: the whole table, filtered and ordered here: at most fifty active
-  // fields a record type, so one small read beats a query per caller.
+  // The whole table, filtered here: at most fifty active fields a record type.
   const rows = await db.select().from(customFieldDefs);
   const fields = rows
     .filter((row) => (entity ? row.entity === entity : isCustomEntity(row.entity)))
     .map(toField)
     .sort((a, b) => a.entity.localeCompare(b.entity) || Number(a.archived) - Number(b.archived) || a.position - b.position);
-  // A money field offers the workspace's currencies, its default first (Corwin).
+  // A money field offers the workspace's currencies, its default first.
   if (fields.some((f) => f.type === "money")) {
     const { currencies, defaultCurrency } = await getSettings(db);
     const offered = [defaultCurrency, ...currencies.filter((c) => c !== defaultCurrency)];
@@ -97,7 +88,6 @@ export async function listCustomFields(db: DbOrTx, entity?: CustomEntity): Promi
   return fields;
 }
 
-/** The fields a record type shows: not archived, in order. */
 export async function activeCustomFields(db: DbOrTx, entity: CustomEntity): Promise<CustomField[]> {
   return (await listCustomFields(db, entity)).filter((f) => !f.archived);
 }
@@ -114,9 +104,8 @@ async function fieldRow(tx: DbOrTx, entity: string, key: string): Promise<Row> {
 }
 
 /**
- * A label is 1 to 60 characters and names one field: never a built-in field's
- * label on the same record type (a CSV header would not know which it meant),
- * nor another custom field's.
+ * Never a built-in field's label on the same record type (a CSV header would not know which it meant), nor
+ * another custom field's.
  */
 async function checkLabel(tx: DbOrTx, entity: CustomEntity, raw: string, self?: string): Promise<string> {
   const label = raw.trim();
@@ -131,7 +120,7 @@ async function checkLabel(tx: DbOrTx, entity: CustomEntity, raw: string, self?: 
   return label;
 }
 
-/** New options from their labels, each value slugged once ("Trade Show" → trade_show). */
+/** Each value slugged once ("Trade Show" becomes trade_show). */
 function newOptions(existing: readonly CustomOption[], labels: readonly (string | { label: string; tone?: Tone | null })[]): CustomOption[] {
   const out = [...existing];
   for (const item of labels) {
@@ -160,7 +149,7 @@ interface NewCustomField {
   target?: string;
 }
 
-/** Add a field, last on its record type. Admin-gated at every call site. */
+/** Admin-gated at every call site. Last on its record type. */
 export async function createCustomField(tx: DbOrTx, actorUserId: string, input: NewCustomField): Promise<CustomField> {
   const { entity } = input;
   if (!isCustomEntity(entity)) throw new CustomFieldError(`Custom fields go on ${CUSTOM_ENTITIES.join(", ")}.`);
@@ -175,9 +164,8 @@ export async function createCustomField(tx: DbOrTx, actorUserId: string, input: 
   if (all.filter((f) => !f.archived).length >= MAX_FIELDS) {
     throw new CustomFieldError(`${NOUN[entity]} have ${MAX_FIELDS} fields already; archive one first.`);
   }
-  // Built-in keys are camelCase and custom ones snake_case, so only a one-word
-  // key can meet a built-in one ("title", "status"); it is refused, as "id" is,
-  // and "source" everywhere, which MCP output rewrites at any depth (lib/arctic-display.ts).
+  // Built-in keys are camelCase and custom ones snake_case, so only a one-word key can meet a built-in one.
+  // "source" is refused everywhere, because MCP output rewrites it at any depth (lib/arctic-display.ts).
   const reserved = new Set(["id", "source", "status", ...OBJECTS[entity].fields.map((f) => f.key.toLowerCase())]);
   const taken = all.map((f) => f.key);
   let key: string;
@@ -231,7 +219,7 @@ export interface CustomFieldChange {
   option?: { value?: string; add?: boolean; label?: string; tone?: Tone; after?: string | null; archived?: boolean };
 }
 
-/** Rename, move, list, archive or restore a field, or change one of its options. Its key and type never change. */
+/** Its key and type never change. */
 export async function updateCustomField(tx: DbOrTx, actorUserId: string, input: CustomFieldChange): Promise<CustomField> {
   const row = await fieldRow(tx, input.entity, input.key);
   const entity = row.entity as CustomEntity;
@@ -243,7 +231,7 @@ export async function updateCustomField(tx: DbOrTx, actorUserId: string, input: 
   if (input.archived === true && before.archived) throw new CustomFieldError(`${quoted(row.label)} is already archived.`);
   if (input.archived === false && !before.archived) throw new CustomFieldError(`${quoted(row.label)} is not archived.`);
   if (input.archived !== undefined) set.archivedAt = input.archived ? new Date() : null;
-  // Archived is hidden everywhere, and a required field cannot be hidden (Corwin).
+  // Archived is hidden everywhere, and a required field cannot be hidden.
   if (input.archived === true && rulesFor((await getSettings(tx)).requiredFields, entity).has(row.key)) {
     throw new CustomFieldError(`${quoted(row.label)} is required, so it cannot be archived. Make it optional first.`);
   }
@@ -253,7 +241,7 @@ export async function updateCustomField(tx: DbOrTx, actorUserId: string, input: 
 
   if (input.after !== undefined || input.archived === false) {
     if (before.archived && input.archived !== false) throw new CustomFieldError(`${quoted(row.label)} is archived: restore it before moving it.`);
-    // The active fields renumbered 1..n with this one in its new place (a restore lands last by default).
+    // A restore lands last by default.
     const order = (await activeCustomFields(tx, entity)).filter((f) => f.key !== row.key).map((f) => f.key);
     let at = order.length;
     if (input.after === null) at = 0;
@@ -319,11 +307,9 @@ function moved(options: CustomOption[], value: string, after: string | null): Cu
 }
 
 /**
- * Write some of a record's custom values, in the caller's transaction: each
- * key checked against its active field and its value against the field's type,
- * every refusal a `CustomFieldError` naming the field, so nothing is written
- * unless all of them fit. A null, "" or [] clears a value. One audit row names
- * the keys that changed, before and after, like any field change.
+ * In the caller's transaction. Every refusal is a `CustomFieldError` naming the field, and nothing is
+ * written unless all values fit. A null, "" or [] clears a value. One audit row names the keys that
+ * changed.
  */
 export async function setCustomValues(
   tx: DbOrTx,
@@ -332,7 +318,7 @@ export async function setCustomValues(
     recordId: string;
     values: Record<string, unknown>;
     actorUserId: string | null;
-    /** Write only the keys the record holds nothing in: an import into a record already held, a conversion (Corwin). */
+    /** Write only the keys the record holds nothing in: an import into a record already held, a conversion. */
     onlyBlank?: boolean;
   },
 ): Promise<{ changed: string[] }> {
@@ -369,8 +355,8 @@ export async function setCustomValues(
   }
   const changed = Object.keys(after);
   if (changed.length === 0) return { changed };
-  // ponytail: deals keep their updated_at, so an agent backfilling closed
-  // opportunities does not bring them back onto the board's recent closures.
+  // Deals keep their updated_at, so backfilling closed opportunities does not bring them back onto the
+  // board's recent closures.
   await tx
     .update(table)
     .set(entity === "deal" ? { customFields: next } : { customFields: next, updatedAt: new Date() })
@@ -387,9 +373,8 @@ export async function setCustomValues(
 }
 
 /**
- * Check values against a record type's active fields without writing them,
- * for a caller that has to refuse before it spends anything: `prospect_import`
- * before the reveal that costs credits (Corwin).
+ * Checks without writing, for a caller that has to refuse before it spends anything: `prospect_import`
+ * before the reveal that costs credits.
  */
 export async function checkCustomValues(db: DbOrTx, entity: CustomEntity, values: Record<string, unknown>): Promise<void> {
   const fields = new Map((await activeCustomFields(db, entity)).map((f) => [f.key, f]));
@@ -401,11 +386,8 @@ export async function checkCustomValues(db: DbOrTx, entity: CustomEntity, values
 }
 
 /**
- * A lead becomes an opportunity, and its person a contact (Corwin): its
- * custom values fill the opportunity's and the contact's blanks by the rule in
- * `carriedValues` (same key, same type, a value the target accepts; a copy, so
- * the lead keeps them all). Each record written gets its own history row.
- * `qualifyLead` and `addDealContact` call it, the two ways a lead converts.
+ * Fills the opportunity's and the contact's blanks by the rule in `carriedValues`; a copy, so the lead
+ * keeps them all. Both ways a lead converts call it: `qualifyLead` and `addDealContact`.
  */
 export async function carryLeadCustomValues(
   tx: DbOrTx,
@@ -426,9 +408,9 @@ export async function carryLeadCustomValues(
 
 /** Group by it, filter by it; filter only; range and bucket by it; sum and average it. */
 const REPORT: Record<CustomFieldType, BuiltinField["report"]> = {
-  // Summed and averaged per currency, never across two (Corwin).
+  // Summed and averaged per currency, never across two.
   money: { measure: true, filter: true },
-  // Filtered by the linked record's id ("is this record").
+  // Filtered by the linked record's id.
   relation: { filter: true },
   select: { group: true, filter: true },
   checkbox: { group: true, filter: true },
@@ -439,15 +421,13 @@ const REPORT: Record<CustomFieldType, BuiltinField["report"]> = {
   url: { filter: true },
   email: { filter: true },
   phone: { filter: true },
-  // Grouped by each value it holds, a record counting once in each (Corwin); no single comparison to filter by.
+  // Grouped by each value it holds, a record counting once in each; no single comparison to filter by.
   multiselect: { group: true },
 };
 
 /**
- * The active custom fields as the report engine and the dashboard builder take
- * a field: the key is bound as a parameter into a constant expression over the
- * record's `custom_fields`, never spliced into the SQL. A dropdown's options
- * are its closed values, archived ones too, since records still hold them.
+ * The key is bound as a parameter, never spliced into the SQL. A dropdown's options include archived ones,
+ * since records still hold them.
  */
 export function customReportFields(fields: readonly CustomField[]): BuiltinField[] {
   return fields
@@ -480,7 +460,7 @@ export function customReportFields(fields: readonly CustomField[]): BuiltinField
         case "number":
           return { ...base, type: "number" as const, column: sql`(${column} ->> ${f.key})::numeric` };
         case "money":
-          // The amount in cents, with the currency beside it for the engine to keep currencies apart.
+          // The amount in cents, with the currency beside it so the engine keeps currencies apart.
           return {
             ...base,
             type: "money" as const,
@@ -503,14 +483,11 @@ const PAGE: Record<CustomEntity, string> = {
   partner: "/partners",
   partner_lead: "/partner-leads",
 };
-/** A person's name as the lists show it: first and last, else the email. */
 const PERSON = sql<string>`coalesce(nullif(btrim(${contacts.firstName} || ' ' || ${contacts.lastName}), ''), ${contacts.email}, 'Unnamed')`;
 
 /**
- * Records of one type a relation can link to, by id or by name, with their
- * names: a company or an opportunity by its name or title, a person (a lead's
- * or a contact) by full name or email, in any case. An archived contact is
- * never one: it reads as nothing, as a deleted record does.
+ * By id or by name, in any case. An archived contact is never one: it reads as nothing, as a deleted
+ * record does.
  */
 async function linkable(db: DbOrTx, target: CustomEntity, match: { ids: string[] } | { name: string }): Promise<Array<{ id: string; name: string }>> {
   if ("ids" in match && match.ids.length === 0) return [];
@@ -544,7 +521,7 @@ async function linkable(db: DbOrTx, target: CustomEntity, match: { ids: string[]
         .innerJoin(contacts, eq(contacts.id, leads.contactId))
         .where(person(leads.id))
         .limit(cap);
-    // Never a link's target (LINK_TARGETS): named here for the "Linked from" list of the record they link to.
+    // Never a link's target (LINK_TARGETS): here only for the "Linked from" list.
     case "partner":
       return db
         .select({ id: partners.id, name: partners.name })
@@ -562,9 +539,8 @@ async function linkable(db: DbOrTx, target: CustomEntity, match: { ids: string[]
 }
 
 /**
- * `values` with each relation's record found: an id it holds is checked to be
- * there, a name (a CSV cell, an agent) is looked up and must name exactly one
- * record. Everything else passes through for `parseCustomValue`.
+ * An id must exist, and a name must name exactly one record. Everything else passes through for
+ * `parseCustomValue`.
  */
 async function withLinkedIds(db: DbOrTx, fields: ReadonlyMap<string, CustomField>, values: Record<string, unknown>): Promise<Record<string, unknown>> {
   const out = { ...values };
@@ -589,12 +565,7 @@ async function withLinkedIds(db: DbOrTx, fields: ReadonlyMap<string, CustomField
   return out;
 }
 
-/**
- * The names of the records `fields`' relations link to across `values` (one
- * object per record shown), each with where it opens: what a list, a card, a
- * record page and a CSV call a linked record. A record deleted or archived is
- * missing, so its link reads as nothing. One query per record type linked.
- */
+/** A record deleted or archived is missing, so its link reads as nothing. One query per record type linked. */
 export async function relationNames(
   db: DbOrTx,
   fields: readonly CustomField[],
@@ -617,10 +588,7 @@ export async function relationNames(
   return names;
 }
 
-/**
- * Records whose relations link to this one (Corwin: the "Linked from"
- * list on a record page's More fields), by field, at most `cap` each.
- */
+/** By field, at most `cap` each. */
 export async function linkedFrom(db: DbOrTx, entity: CustomEntity, recordId: string, cap = 20) {
   const fields = (await listCustomFields(db)).filter((f) => !f.archived && f.type === "relation" && f.target === entity);
   return Promise.all(
@@ -634,13 +602,9 @@ export async function linkedFrom(db: DbOrTx, entity: CustomEntity, recordId: str
 }
 
 /**
- * A record deleted, archived or merged away (Corwin): every relation
- * linking to one of `ids` is cleared, or pointed at `to` when the record lives
- * on as another (a company merge). Archived fields too, so a restored field
- * never points at nothing. Each record changed gets its history row, as an
- * edit would. The four services that remove a record call it in their own
- * transaction: deleteLead (the lead and an orphaned person), deleteDeal,
- * archiveContact and mergeCompanies.
+ * Call in the same transaction whenever a record is deleted, archived or merged away: relations to `ids`
+ * are cleared, or pointed at `to` when the record lives on as another. Archived fields too, so a restored
+ * field never points at nothing. Each record changed gets its history row.
  */
 export async function relinkRelations(tx: DbOrTx, target: LinkTarget, ids: readonly string[], to: string | null, actorUserId: string | null): Promise<void> {
   if (ids.length === 0) return;

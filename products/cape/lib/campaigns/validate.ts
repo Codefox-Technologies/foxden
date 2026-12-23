@@ -2,17 +2,13 @@ import { z } from "zod/v3";
 import { DIAL_MODES, POWER_GAP_LIMITS } from "./power";
 import { CAP_LIMITS, OUTCOME_CODE_PATTERN, OUTCOME_FLAG_KEYS, OUTCOME_SET_LIMITS, RETRY_LIMITS, RETRY_SYSTEM_OUTCOMES, RING_LIMITS, SYSTEM_OUTCOMES,
   type OutcomeDirection, type OutcomeSetDefinition, type RetryRule } from "./types";
+import { PHONE } from "@/lib/place-names";
 
-/**
- * Plan 03 P7: what an outcome set, a campaign's retry rules and its settings must be before Cape takes them — the shapes
- * (zod, for the routes) and the rules between fields (`setProblems`, `rulesProblems`). Pure; every problem has a path and
- * words, and the API answers 400 with them.
- */
 export interface Problem { path: string; message: string }
 
 const code = z.string().regex(OUTCOME_CODE_PATTERN, "lower-case letters, digits and _ only, starting with a letter");
-// A group's code is also its outcomes' category, and the built-in outbound set's second group is `no-contact`: a copy of
-// it keeps that code, so a group may also hold `-` (an outcome's code still may not).
+// The built-in outbound set's second group is `no-contact`, and a copy keeps that code, so a group code may hold `-`
+// (an outcome's may not).
 const groupCode = z.string().regex(/^[a-z][a-z0-9_-]{1,39}$/, "lower-case letters, digits, _ and - only, starting with a letter");
 const label = z.string().trim().min(1).max(OUTCOME_SET_LIMITS.label);
 const flags = z.object(Object.fromEntries(OUTCOME_FLAG_KEYS.map(k => [k, z.boolean()])) as Record<typeof OUTCOME_FLAG_KEYS[number], z.ZodBoolean>).strict();
@@ -41,7 +37,7 @@ export function setProblems(definition: OutcomeSetDefinition, direction: Outcome
       const at = `groups.${gi}.outcomes.${oi}`;
       total++;
       if (codes.has(o.code)) problems.push({ path: `${at}.code`, message: "Each outcome's code once in a set." });
-      else if ((SYSTEM_OUTCOMES as readonly string[]).includes(o.code)) problems.push({ path: `${at}.code`, message: "That code is one of Cape's own outcomes." });
+      else if ((SYSTEM_OUTCOMES as readonly string[]).includes(o.code)) problems.push({ path: `${at}.code`, message: `That code is one of ${PHONE}'s own outcomes.` });
       codes.add(o.code);
       if (o.hotkey) {
         if (keys.has(o.hotkey)) problems.push({ path: `${at}.hotkey`, message: "Each key once in a set." });
@@ -63,19 +59,18 @@ export function setProblems(definition: OutcomeSetDefinition, direction: Outcome
 }
 
 const numberKinds = z.array(z.enum(["mobile", "landline", "other", "unknown"])).min(1).max(4).nullable();
-export const retryRule = z.object({
+const retryRule = z.object({
   outcomes: z.array(z.string().min(1).max(40)).min(1).max(30),
   numberKinds,
   delaysMinutes: z.array(z.number().int()).min(1).max(RETRY_LIMITS.delays),
   cap: z.number().int().min(1).max(RETRY_LIMITS.maxCap),
   advance: z.boolean(),
 }).strict();
-export const retryRules = z.array(retryRule).max(RETRY_LIMITS.rules);
+const retryRules = z.array(retryRule).max(RETRY_LIMITS.rules);
 
 /**
- * The rules between a campaign's retry rules and its set: every outcome named is a system outcome a rule may name or a
- * code of the set that can be retried (never terminal, never opt-out); delays within 10 minutes to 30 days; an outcome in
- * two rules only for kinds of number that don't overlap (the first match decides, so an overlap would hide a rule).
+ * An outcome may be in two rules only for kinds of number that don't overlap: the first match decides, so an overlap
+ * would hide a rule.
  */
 export function rulesProblems(rules: readonly RetryRule[], definition: OutcomeSetDefinition, prefix = "rules"): Problem[] {
   const problems: Problem[] = [];
@@ -85,7 +80,7 @@ export function rulesProblems(rules: readonly RetryRule[], definition: OutcomeSe
     r.outcomes.forEach((c, ci) => {
       const at = `${prefix}.${ri}.outcomes.${ci}`;
       const o = outcomes.get(c);
-      if ((RETRY_SYSTEM_OUTCOMES as readonly string[]).includes(c)) { /* a system outcome a rule may name */ }
+      if ((RETRY_SYSTEM_OUTCOMES as readonly string[]).includes(c)) { }
       else if (c === "invalid-number") problems.push({ path: at, message: "A number not in service is never retried: the lead’s next number is tried." });
       else if (!o) problems.push({ path: at, message: "This campaign’s outcome set has no such outcome." });
       else if (o.flags.optOut || o.flags.terminal) problems.push({ path: at, message: "That outcome is never called again, so no rule can retry it." });
@@ -102,7 +97,7 @@ export function rulesProblems(rules: readonly RetryRule[], definition: OutcomeSe
 }
 
 const cap = (k: keyof typeof CAP_LIMITS) => z.number().int().min(CAP_LIMITS[k][0]).max(CAP_LIMITS[k][1]);
-export const campaignCaps = z.object({ lifetime: cap("lifetime"), daily: cap("daily"), rolling24h: cap("rolling24h") }).strict();
+const campaignCaps = z.object({ lifetime: cap("lifetime"), daily: cap("daily"), rolling24h: cap("rolling24h") }).strict();
 const purpose = z.enum(["reply", "service", "sales"]);
 const windowProfile = z.enum(["line-hours", "za-cpa"]);
 const fields = {

@@ -1,13 +1,6 @@
 import { AlertTriangle, Check, Clock, Loader2, PhoneOff } from "lucide-react";
 import type { CallProcessingState } from "@/modules/calls/status";
 
-/**
- * The per-call progress indicator on the Call Activity list: a status chip and,
- * while a call is still moving through the pipeline, a thin stage-progress bar
- * with a rough ETA. Presentational only — the state/percent/eta are derived
- * server-side in `deriveCallProcessing`; the label + ETA text are passed in
- * already translated.
- */
 const TONE: Record<CallProcessingState, { chip: string; bar: string; Icon: typeof Check; spin?: boolean }> = {
   transcribing: { chip: "bg-info-100 text-info-700", bar: "bg-info-500", Icon: Loader2, spin: true },
   analyzing: { chip: "bg-info-100 text-info-700", bar: "bg-info-500", Icon: Loader2, spin: true },

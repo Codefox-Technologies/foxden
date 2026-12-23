@@ -10,10 +10,8 @@ import { ModalFooter } from "@/components/modal";
 import { setReferralRevenueStartAction } from "../actions";
 
 /**
- * The day revenue was first collected from a referred client, which starts the
- * partner's referral period (Bastian #1/#7). The action swallows its refusals
- * (the form is only offered to an admin or the owner), so a save closes the
- * dialog and the card behind it shows the period.
+ * The day revenue was first collected, which starts the partner's referral period. The action swallows its
+ * refusals: the form is only offered to an admin or the owner.
  */
 export function RevenueStartForm({ dealId, value, saveLabel }: { dealId: string; value: string; saveLabel: string }) {
   const close = useDialogClose();

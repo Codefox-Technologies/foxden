@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { operatorDoorLabel, operatorDoorName } from "@codefox/shared/auth/sign-in-methods.ts";
+import { setupComesFirst } from "@codefox/shared/auth/first-owner.ts";
+import { operatorDoorName } from "@codefox/shared/auth/sign-in-methods.ts";
 import { ScreenBrand } from "@/components/brand/BrandScreen";
 import { MIN_PASSWORD_LENGTH, needsSetup, setupTokenMissing, setupTokenOk } from "@/lib/auth";
 import { firstBoot } from "@/lib/auth/codefox";
@@ -14,34 +15,22 @@ import { orgName } from "@/lib/config/org";
 export const metadata: Metadata = { title: "First boot" };
 
 /**
- * Per request, not per build. This page once read no cookie and no search param,
- * so until it asked the database a question Next prerendered it at build time
- * — and `npm run build` runs in a Docker layer with no Postgres, so the gate
- * below took the image build down with ECONNREFUSED. It is also simply the
- * right answer: "does this instance have users yet" is the one fact on the
- * page that changes, and it changes exactly once, after the build.
+ * Per request: prerendered, it would ask the database at build time, where there is none, and freeze an answer
+ * that changes after first boot.
  */
 export const dynamic = "force-dynamic";
 
-/** First-boot admin creation, on the suite's sign-in card like /login, /invite
- *  and the password reset. The e2e suite drives it by label ("Name"/"Email"/
- *  "Password", exact) and the "Create admin" button: those names are
- *  load-bearing. Every field says what is wrong under it before the form is
- *  sent (ScreenField), so a short or mistyped password never reaches the route. */
 export default async function SetupPage({
   searchParams,
 }: {
   searchParams: Promise<{ error?: string | string[]; token?: string | string[]; name?: string | string[]; email?: string | string[] }>;
 }) {
   const { error, token, name, email } = await searchParams;
-  // Past first boot this form can only ever 403 — `POST /api/auth/setup`
-  // refuses once the instance has users. Gate on the same fact rather than on
-  // a session: it sends a signed-in admin away *and* stops a signed-out
-  // visitor filling in a form that cannot succeed. /login is the destination
-  // for both, and it forwards an already-signed-in user home from there.
-  if (!(await needsSetup(db))) redirect("/login");
-
+  // Gated on the instance having users, not on a session: past first boot `POST /api/auth/setup` can only
+  // refuse. With Admin connected the first sign-in sets Corsac up (`firstBoot`).
   const boot = firstBoot();
+  if (!setupComesFirst(boot) || !(await needsSetup(db))) redirect("/login");
+
   if (boot.by !== "password") {
     const door = boot.door === "codefox" ? operatorDoorName(orgName()) : boot.door === "google" ? "Google" : "Microsoft";
     if (boot.by !== "sign_in") {
@@ -54,9 +43,7 @@ export default async function SetupPage({
         />
       );
     }
-    // The door is this screen's one action, so it is the primary rather than
-    // the card's `sso` entry: that draws an "or" before a password form, and
-    // there is no password form here.
+    // Not the card's `sso` entry: that draws an "or" before a password form, and there is none here.
     return (
       <SignInScreen
         anchor="top"
@@ -66,19 +53,16 @@ export default async function SetupPage({
       >
         <a
           className="fx-btn fx-btn-touch fx-btn-primary fx-screen-submit"
-          href={withBasePath(
-            boot.door === "codefox" ? "/api/auth/codefox/start" : boot.door === "google" ? "/api/auth/google/start" : "/api/auth/microsoft/start",
-          )}
+          href={withBasePath(boot.door === "google" ? "/api/auth/google/start" : "/api/auth/microsoft/start")}
         >
           {boot.door === "google" && <GoogleMark />}
           {boot.door === "entra" && <MicrosoftMark />}
-          {boot.door === "codefox" ? operatorDoorLabel(orgName()) : `Sign in with ${door}`}
+          {`Sign in with ${door}`}
         </a>
       </SignInScreen>
     );
   }
 
-  // The password first boot opens only with the setup link (`/setup?token=…`, CORSAC_SETUP_TOKEN).
   const setupToken = typeof token === "string" ? token : undefined;
   if (!setupTokenOk(setupToken)) {
     if (setupTokenMissing()) {

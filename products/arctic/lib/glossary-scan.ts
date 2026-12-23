@@ -1,5 +1,5 @@
 import "server-only";
-import { getMeetingById, listMeetingIdsForOrg } from "./db";
+import { getMeetingById, getMeetingVisibility } from "./db";
 import { aiConfigured, completeText } from "./anthropic";
 import { glossaryEntries } from "./glossary-store";
 import {
@@ -13,10 +13,10 @@ import {
 import {
   applyChanges,
   claimScan,
+  dropScan,
   listSuggestions,
   pendingScanIds,
   recordSightings,
-  scannedAmong,
   setScanState,
 } from "./glossary-suggestions";
 import { fenceUntrusted, UNTRUSTED_CONTENT_RULE } from "./prompt-fence";
@@ -25,20 +25,14 @@ import { withAiPrincipal } from "./playground-limits";
 import type { Meeting } from "./types";
 
 /**
- * The glossary's learning job: once a meeting is written up, count where each
- * term was said, and ask Codefox Admin's gateway (lib/anthropic.ts
- * `completeText`, the only way out to a model) for the names and jargon the
- * glossary is missing. What comes back is a suggestion in
- * `org_glossary_suggestions`, never a term: an admin decides.
- *
- * Arctic's own in-process queue, like lib/enhance-queue.ts: one job at a time,
- * the ledger (`glossary_scans`) makes it once per meeting however often the
- * notes are re-run, and boot recovery (instrumentation.ts) re-queues what a
- * deploy roll left behind. With AI off the counting still runs, so a term's
- * meetings and last-seen stay true; only the proposals wait for Admin.
+ * Never a private meeting: the whole org sees the glossary, so one at "Only you" is not queued, not scanned,
+ * and checked again against the stored row just before anything is written, because it can become private
+ * meanwhile (`purgePrivateGlossary` in lib/db.ts removes what it had already taught).
+ * What the model returns is a suggestion, never a term: an admin decides. Once per meeting (`glossary_scans`).
+ * With AI off the counting still runs.
  */
 
-/** The transcript the model reads: head and tail, at most this many characters. */
+/** Characters, head and tail. */
 const PROMPT_TRANSCRIPT_CHARS = 60_000;
 
 interface QueueState {
@@ -48,14 +42,12 @@ interface QueueState {
 const globalForScan = globalThis as unknown as { __glossaryScanQueue?: QueueState };
 const q = (): QueueState => (globalForScan.__glossaryScanQueue ??= { pending: [], running: null });
 
-/**
- * Queue a meeting's scan. Once per meeting: a meeting already queued, running
- * or done is left alone unless `force` (an admin's "scan again").
- */
-export async function enqueueGlossaryScan(meetingId: string, opts: { force?: boolean } = {}): Promise<boolean> {
+/** Once per meeting: one already queued, running or done is left alone. */
+export async function enqueueGlossaryScan(meetingId: string): Promise<boolean> {
   const m = await getMeetingById(meetingId);
   if (!m?.orgId || m.transcript.length === 0) return false;
-  if (!(await claimScan(meetingId, m.orgId, opts.force))) return false;
+  if (m.visibility === "private") return false;
+  if (!(await claimScan(meetingId, m.orgId))) return false;
   push(meetingId);
   return true;
 }
@@ -67,30 +59,12 @@ function push(id: string): void {
   void pump();
 }
 
-/** Re-queue what a previous process left queued or running. */
 export async function recoverPendingGlossaryScans(): Promise<void> {
   try {
     for (const id of await pendingScanIds()) push(id);
   } catch (e) {
     console.warn(`[glossary] scan recovery failed: ${e instanceof Error ? e.message : e}`);
   }
-}
-
-/**
- * Queue the org's most recent written-up meetings that were never scanned:
- * how an install that had meetings before this feature gets a glossary to
- * review. Returns how many were queued.
- */
-export async function scanRecentMeetings(orgId: string, limit = 20): Promise<number> {
-  const ids = await listMeetingIdsForOrg(orgId, limit * 3);
-  const seen = await scannedAmong(ids);
-  let queued = 0;
-  for (const id of ids) {
-    if (queued >= limit) break;
-    if (seen.has(id)) continue;
-    if (await enqueueGlossaryScan(id)) queued++;
-  }
-  return queued;
 }
 
 async function pump(): Promise<void> {
@@ -107,8 +81,8 @@ async function pump(): Promise<void> {
   }
 }
 
-/** The words that were said, as heard: the misheard forms are what the scan looks for. */
-export function heardText(m: Pick<Meeting, "transcript">): string {
+/** As heard: the misheard forms are what the scan looks for. */
+function heardText(m: Pick<Meeting, "transcript">): string {
   return m.transcript.map((s) => s.text).join("\n");
 }
 
@@ -119,16 +93,20 @@ async function runScan(meetingId: string): Promise<void> {
     return;
   }
   const orgId = m.orgId;
+  // It may have become private since it was queued.
+  const stillShared = async () => (await getMeetingVisibility(meetingId)) !== "private";
+  if (m.visibility === "private" || !(await stillShared())) {
+    await dropScan(meetingId);
+    return;
+  }
   await setScanState(meetingId, "running");
   try {
     const text = heardText(m);
     const seenAt = m.startedAt;
     const entries = await glossaryEntries(orgId);
-    // Every existing term's count for this meeting, AI or not.
     await recordSightings(orgId, meetingId, seenAt, countSightings(text, entries));
 
-    // Pending suggestions are counted too, so a proposal's meetings grow
-    // while it waits for a decision.
+    // Pending suggestions are counted too.
     const suggestions = await listSuggestions(orgId);
     const pending = suggestions.filter((s) => s.status === "pending");
     await recordSightings(orgId, meetingId, seenAt, countSightings(text, pending));
@@ -147,6 +125,11 @@ async function runScan(meetingId: string): Promise<void> {
         m.createdBy,
       );
       const changes = foldProposals({ transcript: text, proposals: parseProposals(reply), entries, suggestions });
+      // It may have become private during the model call.
+      if (!(await stillShared())) {
+        await dropScan(meetingId);
+        return;
+      }
       const touched = await applyChanges(orgId, changes);
       await recordSightings(orgId, meetingId, seenAt, touched);
       proposed = changes.filter((c) => c.op === "create").length;
@@ -154,8 +137,7 @@ async function runScan(meetingId: string): Promise<void> {
     await setScanState(meetingId, "done", { ai, proposed });
     publish(orgId, { topic: "glossary" });
   } catch (err) {
-    // The message of a gateway failure is a code (safeErrorCode); a parse
-    // failure never gets here (parseProposals returns []).
+    // A gateway failure's message is a code; a parse failure never gets here.
     const message = err instanceof Error ? err.message : String(err);
     console.warn(`[glossary] scan failed for meeting ${meetingId}: ${message.slice(0, 120)}`);
     await setScanState(meetingId, "failed", { error: message.slice(0, 200) });
@@ -163,7 +145,7 @@ async function runScan(meetingId: string): Promise<void> {
   }
 }
 
-/** Head and tail of the transcript, cut on line breaks, so the wrap-up's names are kept too. */
+/** Cut on line breaks, so the wrap-up's names are kept too. */
 function clamp(text: string, budget: number): string {
   if (text.length <= budget) return text;
   const half = Math.floor(budget / 2);
@@ -195,10 +177,3 @@ function proposalsPrompt(m: Meeting, entries: { term: string; soundsLike: string
   ].join("\n");
 }
 
-/** Test seam. */
-export function __glossaryScanIdle(): Promise<void> {
-  return new Promise((resolve) => {
-    const tick = () => (q().running || q().pending.length ? setTimeout(tick, 5) : resolve());
-    tick();
-  });
-}

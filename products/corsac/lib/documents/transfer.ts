@@ -5,24 +5,14 @@ import { documents, users } from "@/lib/db/schema";
 import { deriveStatus } from "@/lib/lifecycle";
 
 /**
- * Hand named documents to an agent (0033), for `scripts/transfer-documents.ts`.
- *
- * Exists for one moment: switching an integration from a person's key to the
- * organisation service identity's. A key reaches its creator's documents, so
- * drafts the integration made with the person's key (and still has to read
- * and send) would be stranded the moment the key is swapped. Handing them to
- * the agent first keeps them reachable.
- *
- * Only documents, never templates: a template the agent should use is shared
- * with the organisation instead, and stays its owner's to edit. The owner
- * change is not written to the document's audit chain (legal evidence about
- * the signing, `setDocumentVisibility`'s rule); one `admin_events` row per
- * document records who handed it over, from whom, to which agent.
+ * For switching an integration from a person's key to an agent's: a key reaches only its creator's documents,
+ * so the drafts the old key made would be stranded. Documents only, never templates. The owner change is not
+ * written to the audit chain; one `admin_events` row per document records it.
  */
 
-export type TransferOutcome = "moved" | "would_move" | "already_theirs" | "not_a_document" | "not_found";
+type TransferOutcome = "moved" | "would_move" | "already_theirs" | "not_a_document" | "not_found";
 
-export interface TransferLine {
+interface TransferLine {
   id: string;
   title: string | null;
   status: string | null;
@@ -32,7 +22,7 @@ export interface TransferLine {
 
 export class TransferRefused extends Error {}
 
-/** Resolve a user by id or address, case-insensitively, the way the operator types it. */
+/** By id or address, case-insensitively. */
 async function findUser(db: DbOrTx, ref: string) {
   const [row] = await db
     .select()
@@ -43,9 +33,8 @@ async function findUser(db: DbOrTx, ref: string) {
 }
 
 /**
- * Plan the hand-over, or with `apply` make it. A dry run writes nothing. The
- * actor must be an active admin and the target an active agent; anything else
- * refuses before a document is read.
+ * A dry run unless `apply`. The actor must be an active admin and the target an active agent, checked before a
+ * document is read.
  */
 export async function transferDocumentsToAgent(
   db: DbOrTx,
@@ -89,5 +78,37 @@ export async function transferDocumentsToAgent(
       }
     }
     return { agentId: agent.id, lines };
+  });
+}
+
+/** Sent, and not completed, declined, voided or deleted. */
+const outForSignature = (ownerId: string) =>
+  and(
+    eq(documents.ownerId, ownerId),
+    eq(documents.kind, "document"),
+    sql`${documents.sentAt} is not null and ${documents.completedAt} is null and ${documents.declinedAt} is null and ${documents.voidedAt} is null and ${documents.deletedAt} is null`,
+  );
+
+export async function documentsOutFor(db: DbOrTx, ownerId: string): Promise<{ count: number; private: number }> {
+  const [row] = await db
+    .select({ count: sql<number>`count(*)::int`, private: sql<number>`(count(*) filter (where ${documents.visibility} = 'private'))::int` })
+    .from(documents)
+    .where(outForSignature(ownerId));
+  return row ?? { count: 0, private: 0 };
+}
+
+/**
+ * Documents only. The owner change stays out of the audit chain; one `admin_events` row per document records
+ * it (`by` is null when Admin did it). A private document stays with its author. Nothing is sent to a signer.
+ */
+export async function handOverDocuments(db: DbOrTx, input: { from: string; to: string; by: string | null }): Promise<{ moved: number; private: number }> {
+  return db.transaction(async (tx) => {
+    const rows = await tx.select({ id: documents.id, visibility: documents.visibility }).from(documents).where(outForSignature(input.from)).for("update");
+    const open = rows.filter((row) => row.visibility !== "private");
+    for (const doc of open) {
+      await tx.update(documents).set({ ownerId: input.to }).where(eq(documents.id, doc.id));
+      await recordAdminEvent(tx, { actorUserId: input.by, action: "document.handed_over", subjectId: doc.id, detail: { fromUserId: input.from, toUserId: input.to } });
+    }
+    return { moved: open.length, private: rows.length - open.length };
   });
 }

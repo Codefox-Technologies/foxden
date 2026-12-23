@@ -8,19 +8,8 @@ import { SettingsGroup } from "@brand/react/Frame";
 import { toastError } from "@brand/react/Toaster";
 
 /**
- * The org's own name, logo and attribution — what its people see in the app,
- * in the browser tab, and at the top of every share email.
- *
- * Sibling to NotetakerIdentity.tsx, deliberately in a different section: that
- * card is what a customer on the other side of a call sees, this one is what
- * the organization sees about itself. Same permission shape though — the
- * server decides `canEdit`, and the disabled state here is an affordance,
- * never the check.
- *
- * On save it calls `router.refresh()`, because the identity is resolved
- * server-side in the root layout and handed to the brand context. Without it
- * the form would show the new name while the sidebar beside it still showed
- * the old one until a hard reload.
+ * With Codefox Admin connected the name and logo are set there, so this card shows only on an Arctic running
+ * alone, or where Arctic has a look of its own to change or reset.
  */
 
 type BylineMode = "default" | "custom" | "none";
@@ -31,12 +20,13 @@ interface Branding {
   byline: string;
   bylineMode: BylineMode;
   custom: { productName: boolean; markImage: boolean; byline: boolean };
-  defaults: { productName: string; byline: string; mark: string };
+  defaults: { productName: string; byline: string; mark: string; markFromCompany: boolean };
   canEdit: boolean;
+  /** Null when this workspace is not the one Admin names. */
+  companyAdminUrl: string | null;
   limits: { nameMax: number; bylineMax: number; imageMaxBytes: number; imageTypes: string[] };
 }
 
-/** File → data: URL, the shape the API stores and the chrome renders. */
 function readAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -60,9 +50,7 @@ export function BrandingPanel() {
 
   const apply = (next: Branding) => {
     setSaved(next);
-    // The fields hold the org's OWN values, empty when it has never set one,
-    // so the placeholder can carry the default instead of the field pretending
-    // somebody typed it.
+    // The org's own values, empty when never set, so the placeholder shows the default.
     setName(next.custom.productName ? next.productName : "");
     setMark(next.markImage);
     setBylineMode(next.bylineMode);
@@ -87,6 +75,7 @@ export function BrandingPanel() {
   }
 
   const { canEdit, limits, defaults } = saved;
+  if (saved.companyAdminUrl && !Object.values(saved.custom).some(Boolean)) return null;
   const bylineValue = bylineMode === "default" ? null : bylineMode === "none" ? "none" : byline.trim();
   const savedByline =
     saved.bylineMode === "default" ? null : saved.bylineMode === "none" ? "none" : saved.byline;
@@ -103,8 +92,7 @@ export function BrandingPanel() {
       const res = await fetch("/api/settings/branding", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        // All three always sent: an empty field is a real request here — "put
-        // this one back to the default" — not an omission.
+        // All three always sent: an empty field means "back to the default", not an omission.
         body: JSON.stringify({
           productName: name.trim() || null,
           markImage: mark,
@@ -119,7 +107,7 @@ export function BrandingPanel() {
       }
       apply({ ...saved, ...body });
       setDone(true);
-      // Re-render the server tree so the chrome around this form catches up.
+      // The identity is resolved in the server layout, so only a refresh updates the page around this form.
       router.refresh();
     } catch (e) {
       setError("Could not reach the server.");
@@ -137,8 +125,7 @@ export function BrandingPanel() {
       setError(`Use a ${limits.imageTypes.map((t) => t.replace("image/", "")).join(", ")} image.`);
       return;
     }
-    // Checked here as well as on the server: a rejection after the round trip
-    // is a worse answer than the same rejection instantly.
+    // Here as well as on the server, so the answer is instant.
     if (file.size > limits.imageMaxBytes) {
       setError(`That image is over ${Math.round(limits.imageMaxBytes / 1024)} KB.`);
       return;
@@ -159,8 +146,7 @@ export function BrandingPanel() {
       <div className="flex flex-col gap-5 px-4 py-4">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
           <div className="flex items-center gap-3">
-            {/* Arbitrary uploaded bytes, so a plain <img>: next/image would
-                proxy and cache it, and a data: URL is already local. */}
+            {/* A plain <img>: next/image would proxy and cache the uploaded bytes, and a data: URL is already local. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={mark || defaults.mark}
@@ -189,7 +175,7 @@ export function BrandingPanel() {
                 </Button>
                 {mark && (
                   <Button size="sm" variant="ghost" onClick={() => setMark(null)} disabled={busy}>
-                    Use the default
+                    {defaults.markFromCompany ? "Use the company's logo" : "Use the default"}
                   </Button>
                 )}
               </div>
@@ -220,6 +206,27 @@ export function BrandingPanel() {
             />
           </Field>
         </div>
+
+        {defaults.markFromCompany && (
+          <p className="fx-hint">
+            {mark
+              ? "This logo replaces the company's in Arctic. The company's logo is set in Codefox Admin, once for every product."
+              : `This is the company's logo, set in Codefox Admin, once for every product.${canEdit ? " Upload one here to use a different logo in Arctic." : ""}`}
+            {saved.companyAdminUrl && (
+              <>
+                {" "}
+                <a
+                  href={saved.companyAdminUrl}
+                  className="text-primary underline-offset-2 hover:underline"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open Codefox Admin
+                </a>
+              </>
+            )}
+          </p>
+        )}
 
         <div className="min-w-0">
           <Label htmlFor="workspace-byline">Attribution</Label>
@@ -258,11 +265,6 @@ export function BrandingPanel() {
             The small line under the wordmark, and in the footer of shared meetings.
           </p>
         </div>
-
-        <p className="text-xs leading-relaxed text-muted">
-          This is what your own people see. What the notetaker is called in a call, and the
-          picture on its camera tile, are the card below.
-        </p>
 
         {canEdit && (
           <div className="flex items-center gap-3">

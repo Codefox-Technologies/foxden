@@ -13,9 +13,9 @@
 import { statfsSync } from "node:fs";
 import { cpus, totalmem } from "node:os";
 import * as path from "node:path";
-import { composeProjectOf, dockerVersion, psNames } from "../../adapters/docker.ts";
+import { composeProjectOf, probeDockerVersion, psNames } from "../../adapters/docker.ts";
 import { defaultDnsResolver, interfaceAddrs, type DnsResolver } from "../../adapters/dns.ts";
-import { probeHealth } from "../../adapters/health.ts";
+import { bodyHealthy, probeHealth } from "../../adapters/health.ts";
 import {
   readDiskAvailBytes as probeDiskAvailBytes,
   readDiskUse,
@@ -37,6 +37,7 @@ import { gatewayServer, readRegistered, type McpServer } from "../mcp.ts";
 // copied, and one direction: backup.ts must not import this.
 import { artifactPrefixOf, gatherCronSchedules, listBackupArtifacts, newestOf, type CronSchedule } from "../backup.ts";
 import { stackFilePaths } from "../../stack/files.ts";
+import { SUITE_PROGRAMS, suiteProduct, type SuiteProgram } from "../../stack/suite-container.ts";
 import { sha256Hex } from "../../stack/shipped.ts";
 import { status as updaterStatus, updaterContainerName, type UpdaterJournal } from "../../updater/client.ts";
 import { readDbFacts, type DbFacts } from "../../stack/postgres.ts";
@@ -46,7 +47,7 @@ const DEFAULT_TIMEOUT_MS = 5000;
  * the box probes' 5 s; `foxden mcp status` allows the same. */
 const MCP_LIST_TIMEOUT_MS = 15_000;
 
-export interface HealthResult {
+interface HealthResult {
   ok: boolean;
   db: unknown;
   version: string | null;
@@ -56,6 +57,9 @@ export interface Facts {
   isRoot: boolean;
   hasAptGet: boolean;
   dockerVersion: string | null;
+  /** The `docker --version` probe itself did not run (timeout, refused ssh channel): `dockerVersion` null then means
+   * "unknown", not "not installed". */
+  dockerProbeFailed?: boolean;
   /** `docker compose version --short`. null = the v2 plugin answered nothing;
    * `undefined` only for callers predating the fact (checkDockerVersion). */
   composeVersion?: string | null;
@@ -70,6 +74,9 @@ export interface Facts {
   envValues: Record<string, string>;
   /** `/etc/foxden/suite.env`, effective values; absent or null when the box has no suite record. */
   suiteEnv?: Record<string, string> | null;
+  /** This product's programs in the suite container (packages/suite), when the box runs one with it; absent or null
+   * on the per-product layout. */
+  suiteContainer?: { container: string; programs: SuiteProgram[] } | null;
   domain: string | null;
   dnsA: string[] | null;
   interfaceAddrs: string[];
@@ -119,8 +126,8 @@ export interface Facts {
   /** `stack-files`: the sha256 of each staged stack file this box runs, by path
    * under the install dir. Absent = not gathered, and the row is omitted. */
   stackFiles?: StackFileFact[] | null;
-  /** `updater-auto`: the sidecar's `/status` and the build it runs. Absent for
-   * a product with no sidecar; null when `.env` holds no secret to ask with. */
+  /** `updater-auto`: the box updater's `/status` for this product. Absent for
+   * a product with no updater; null when `.env` holds no secret to ask with. */
   updater?: UpdaterFacts | null;
   /** `db-major`, `db-app-superuser`, `db-drill-image` and init's `db-major-staged`: the product's own Postgres.
    * Absent or null = not installed here, no `db` service, or not gathered; every db row is then omitted. */
@@ -132,33 +139,19 @@ export interface Facts {
 
 export interface UpdaterFacts {
   journal: UpdaterJournal | null;
-  /** The tag on the running updater container's image; null when it is not
-   * running or docker would not say. */
-  imageTag: string | null;
 }
 
-/** `/status` plus one `docker inspect`. Updates never recreate the updater, so
- * the tag it runs can trail the product's for as long as nobody runs the CLI. */
+/** The box updater's `/status` for this product. */
 export async function readUpdaterFacts(
   runner: CommandRunner,
   manifest: Manifest,
   envValues: Record<string, string>,
-  timeoutMs: number,
 ): Promise<UpdaterFacts | null> {
   const updater = manifest.updater;
   if (!updater) return null;
   const secret = effectiveValue(envValues[updater.secretEnv] ?? "");
   if (!secret) return null;
-  const container = updaterContainerName(manifest.stack.name, updater.container);
-  const [journal, inspect] = await Promise.all([
-    updaterStatus(runner, manifest.stack.name, secret, updater.container, updater.appId).catch(() => null),
-    runner.run(["docker", "inspect", "--format", "{{.Config.Image}}", container], { timeoutMs }).catch(() => null),
-  ]);
-  const image = inspect?.code === 0 ? inspect.stdout.trim() : "";
-  // The tag follows the last ":" after the last "/", a registry port is not a tag.
-  const tail = image.slice(image.lastIndexOf("/") + 1);
-  const colon = tail.lastIndexOf(":");
-  return { journal, imageTag: colon > 0 ? tail.slice(colon + 1) : null };
+  return { journal: await updaterStatus(runner, updater.appId, secret).catch(() => null) };
 }
 
 export interface ControlFacts {
@@ -238,7 +231,7 @@ export async function readStackFiles(
   return read.filter((fact): fact is StackFileFact => fact !== null);
 }
 
-export type McpFacts =
+type McpFacts =
   | {
       registered: Record<string, string | null>;
       /** The `codefox` gateway at the address this box derives (url null without Admin here). */
@@ -250,7 +243,7 @@ export type McpFacts =
       timedOut: number;
     };
 
-export interface EnrichmentProbeResult {
+interface EnrichmentProbeResult {
   envKey: string;
   status: "valid" | "low-credits" | "invalid" | "unreachable";
   credits: number | null;
@@ -305,23 +298,26 @@ async function readHasAptGet(runner: CommandRunner, timeoutMs: number): Promise<
   }
 }
 
-async function readDockerVersion(runner: CommandRunner): Promise<string | null> {
+/** The engine's version, and whether the probe even ran: a timeout or a refused ssh channel is not "not installed". */
+async function readDockerVersion(runner: CommandRunner): Promise<{ version: string | null; couldNotRun: boolean }> {
   try {
-    return await dockerVersion(runner);
+    return await probeDockerVersion(runner);
   } catch {
-    return null;
+    return { version: null, couldNotRun: true };
   }
 }
 
 /** The compose PLUGIN's version: `docker --version` is the engine only, so
- * two calls. Null on failure, which is itself the finding. */
-async function readComposeVersion(runner: CommandRunner, timeoutMs: number): Promise<string | null> {
+ * two calls. Null when the plugin answered nothing, which is itself the finding; undefined when the probe did not run
+ * (a throw, or ssh's own 255), which is no finding at all. */
+async function readComposeVersion(runner: CommandRunner, timeoutMs: number): Promise<string | null | undefined> {
   try {
     const res = await runner.run(["docker", "compose", "version", "--short"], { timeoutMs });
     const out = res.stdout.trim();
+    if (res.code === 255) return undefined;
     return res.code === 0 && out.length > 0 ? out : null;
   } catch {
-    return null;
+    return undefined;
   }
 }
 
@@ -395,7 +391,7 @@ interface EnvFileFacts {
  * would quietly rewrite. */
 /** The host an installed product serves: its public origin's host (`https://crm.example.com` → `crm.example.com`);
  * null when the manifest has no origin row or the .env leaves it blank. */
-export function installedHost(manifest: Manifest, values: Readonly<Record<string, string>>): string | null {
+function installedHost(manifest: Manifest, values: Readonly<Record<string, string>>): string | null {
   const key = publicOriginKey(manifest);
   const origin = key === null ? "" : (values[key] ?? "").trim();
   const host = origin.replace(/^https?:\/\//i, "").replace(/[/:].*$/, "").toLowerCase();
@@ -493,7 +489,7 @@ async function readBotAuthAge(
 /** R13: probe the enrichment provider. Lusha's `/account/usage`, the path Fennec's own extension verifies a key with
  *: gives `{ usage: { credits: { remaining } } }` on 200, 401/403 on a bad key; `remaining < 50` is a soft warn.
  * (This probed `/v2/credits` earlier, a path Lusha answers 404: every Fennec box read "unreachable".) */
-export async function readEnrichmentProbe(
+async function readEnrichmentProbe(
   fetchImpl: typeof fetch,
   envKey: string,
   apiKey: string,
@@ -526,15 +522,15 @@ function enrichmentEnvKey(manifest: Manifest): string | null {
 }
 
 /** null when the URL gave no JSON object: "unreachable", not "unhealthy". */
-async function readHealth(fetchImpl: typeof fetch, manifest: Manifest, timeoutMs: number): Promise<HealthResult | null> {
+export async function readHealth(fetchImpl: typeof fetch, manifest: Manifest, timeoutMs: number): Promise<HealthResult | null> {
   const answer = await probeHealth(fetchImpl, manifest.health.url, timeoutMs, manifest.health.versionField);
   if (!answer.ok || answer.body === null) return null;
-  return { ok: answer.body.ok === true, db: answer.body.db, version: answer.version };
+  return { ok: bodyHealthy(answer.body), db: answer.body.db, version: answer.version };
 }
 
 /** The domain from a bare domain, `local@domain`, or an RFC 5322 display line.
  * Liberal on purpose: a broken value means "no domain to check", not an error. */
-export function extractSendingDomain(raw: string | undefined): string | null {
+function extractSendingDomain(raw: string | undefined): string | null {
   if (!raw) return null;
   const trimmed = raw.trim();
   if (trimmed === "") return null;
@@ -551,16 +547,17 @@ export function extractSendingDomain(raw: string | undefined): string | null {
 /** R12's SPF/DKIM/DMARC domain: parsed `sendingDomainEnv`, else --domain;
  * `null` skips with a warn. */
 /**
- * Whether the email checks apply to this box: the manifest uses mail, and:
- * when mail is optional for the product: its key is actually set. Facts and
- * checks read the same rule, so DNS is never queried for a domain the checks
- * would then skip.
+ * Whether this box sends mail for the product, so the email checks apply: its Resend key is set, or it sends another way
+ * (`SMTP_URL`, or its backend switch says `smtp`). Mail is off on every new install until somebody sets it up, and an
+ * off product has no sending domain to get wrong. Facts and checks read the same rule, so DNS is never queried for a
+ * domain the checks would then skip.
  */
 export function emailInScope(manifest: Manifest, envValues: Record<string, string>): boolean {
   const email = manifest.email;
   if (!email?.used) return false;
-  if (email.optional && email.resendApiKeyEnv && !envValues[email.resendApiKeyEnv]?.trim()) return false;
-  return true;
+  const set = (key: string | undefined): boolean => key !== undefined && effectiveValue(envValues[key] ?? "").trim() !== "";
+  if (email.resendApiKeyEnv === undefined || set(email.resendApiKeyEnv) || set("SMTP_URL")) return true;
+  return email.backendEnv !== undefined && effectiveValue(envValues[email.backendEnv] ?? "").trim() === "smtp";
 }
 
 export function resolveSendingDomain(
@@ -603,13 +600,20 @@ async function readMcpFacts(localRunner: CommandRunner, fs: FsPort): Promise<Mcp
 }
 
 /** The box's suite record, effective values; null when there is none (or it cannot be read: doctor says nothing then). */
-export async function readSuiteEnvFact(fs: FsPort): Promise<Record<string, string> | null> {
+async function readSuiteEnvFact(fs: FsPort): Promise<Record<string, string> | null> {
   try {
     if (!(await fs.exists(SUITE_ENV_PATH))) return null;
     return Object.fromEntries([...readEnvValues(await fs.readFile(SUITE_ENV_PATH))].map(([k, v]) => [k, effectiveValue(v)]));
   } catch {
     return null;
   }
+}
+
+/** The product's programs in the suite container, or null: asked only for a product the suite runs, never throws. */
+async function readSuiteContainerFact(runner: CommandRunner, product: string): Promise<{ container: string; programs: SuiteProgram[] } | null> {
+  if (SUITE_PROGRAMS[product] === undefined) return null;
+  const suite = await suiteProduct(runner, product);
+  return suite === null || suite.programs.length === 0 ? null : { container: suite.container, programs: suite.programs };
 }
 
 export async function gatherFacts(opts: GatherOptions): Promise<Facts> {
@@ -727,8 +731,9 @@ export async function gatherFacts(opts: GatherOptions): Promise<Facts> {
   return {
     isRoot: val(isRootR, false),
     hasAptGet: val(hasAptGetR, false),
-    dockerVersion: val(dockerVersionR, null),
-    composeVersion: val(composeVersionR, null),
+    dockerVersion: val(dockerVersionR, { version: null, couldNotRun: true }).version,
+    dockerProbeFailed: val(dockerVersionR, { version: null, couldNotRun: true }).couldNotRun,
+    composeVersion: val(composeVersionR, undefined),
     listeningPorts: val(listeningPortsR, []),
     composeContainerNames,
     composeProjectLabel,
@@ -741,6 +746,7 @@ export async function gatherFacts(opts: GatherOptions): Promise<Facts> {
     envFileMtimeMs: envFile.mtimeMs ?? null,
     envValues: envFile.values,
     suiteEnv: await readSuiteEnvFact(fs),
+    suiteContainer: await readSuiteContainerFact(runner, manifest.id),
     domain: await hostP,
     dnsA: val(dnsAR, null),
     interfaceAddrs: val(interfaceAddrsR, []),
@@ -765,7 +771,7 @@ export async function gatherFacts(opts: GatherOptions): Promise<Facts> {
     emailResendWebhooks: val(emailWebhooksR, null),
     ...(mcp !== undefined ? { mcp } : {}),
     stackFiles: await readStackFiles(runner, fs, manifest, installDir, timeoutMs).catch(() => null),
-    ...(manifest.updater ? { updater: await readUpdaterFacts(runner, manifest, envFile.values, timeoutMs).catch(() => null) } : {}),
+    ...(manifest.updater ? { updater: await readUpdaterFacts(runner, manifest, envFile.values).catch(() => null) } : {}),
     // Only for an installed Admin, like the db fact: a fresh box has no control service to read, and
     // init's dry-run preflight asks a box that holds nothing for nothing.
     ...(manifest.id === ADMIN_ID && envFile.exists ? { control: await readControlFacts(runner, fs, manifest, timeoutMs).catch(() => null) } : {}),

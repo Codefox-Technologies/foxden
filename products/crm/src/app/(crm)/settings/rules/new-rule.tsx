@@ -7,10 +7,6 @@ import { ModalFooter } from "@/components/modal";
 import { createRuleAction, type RuleEditState } from "../actions";
 import { RuleFields, type BrandOption, type RuleDefaults } from "./rule-fields";
 
-/**
- * The New rule dialog's form: what a rule can watch for and do, then its
- * fields. It closes once the rule is created; the list under it shows it.
- */
 export function NewRule({
   brands,
   triggers,
@@ -19,9 +15,7 @@ export function NewRule({
 }: {
   brands: BrandOption[];
   triggers: readonly string[];
-  /** The triggers and actions a rule can use, read above the fields. */
   help: string;
-  /** A rule to start from: lead routing, from the New lead form (PROC-10). */
   defaults?: RuleDefaults;
 }) {
   const [state, action, pending] = useActionState<RuleEditState, FormData>(createRuleAction, {});

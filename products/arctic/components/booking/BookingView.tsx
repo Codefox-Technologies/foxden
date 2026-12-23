@@ -15,9 +15,9 @@ import { SettingsRow } from "@brand/react/Frame";
 import { Segmented } from "@brand/react/Filter";
 import { ToggleGroup } from "@brand/react/Toggle";
 import { Input, Textarea } from "@brand/react/inputs";
-import { List, ListItem } from "@brand/react/List";
 import { Alert } from "@brand/react/Notice";
-import { useSettingsHomes } from "@/components/Providers";
+import { ReaderTimeline } from "@brand/react/ReaderTimeline";
+import { useServerSetup } from "@/components/Providers";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@brand/react/Popover";
 import { SkeletonCard } from "@brand/react/Skeleton";
 import { toast, toastError } from "@brand/react/Toaster";
@@ -25,19 +25,8 @@ import { PLAYGROUND_OFF } from "@/lib/playground-copy";
 import { WEEKDAYS, summariseHours, type Weekday, type WeeklyHours } from "@/lib/booking-slots";
 
 /**
- * The Booking view: a person's booking links (lib/booking.ts) and the meetings
- * people have booked with them. One of the main pane's views, beside the
- * calendar, because it is something people do (make a link, copy it, see who
- * is coming), not a preference they set once.
- *
- * It is laid out as the two things a person comes here for. The links are
- * cards, each with its address and the one action that matters, copying it.
- * What is booked is an agenda, day by day, soonest first. The line under the
- * title counts both and says who is next.
- *
- * Booking writes to the person's calendar, which the ordinary connection may
- * not do, so a calendar that cannot take bookings is said first, with the one
- * button that fixes it. A composition of library parts.
+ * Booking writes to the person's calendar, which the ordinary connection may not do, so a calendar that cannot
+ * take bookings is said first.
  */
 
 type Blocker = "no_calendar" | "ics" | "org_calendar" | "needs_reconnect" | "needs_consent" | null;
@@ -74,7 +63,6 @@ interface State {
   available: boolean;
   reason?: "no_database" | "playground";
   blocker: Blocker;
-  /** Whether this server can take bookings at all (`bookingLinksOffered`, lib/calendar-booking.ts). */
   offered: boolean;
   provider: "google" | "microsoft" | "ics" | null;
   providers: { google: boolean; microsoft: boolean };
@@ -94,14 +82,14 @@ const BLOCKED: Record<NonNullable<Blocker>, string> = {
   no_calendar: "Connect the calendar people will book into. Booking needs permission to add events to it.",
   ics: "A calendar connected by its link is read-only, so nothing can be booked into it. Connect the calendar itself to take bookings.",
   org_calendar:
-    "Your calendar is connected through your organization, which lets Arctic read it but not add to it. Connect it yourself to take bookings.",
+    "Your calendar is connected through your organization, so it can be read here but not added to. Connect it yourself to take bookings.",
   needs_reconnect: "Your calendar connection has lapsed. Reconnect it to take bookings again.",
   needs_consent:
     "Your calendar is connected for reading only. Booking needs one more permission: adding the meetings people book, and removing them when they cancel.",
 };
 
 const NO_PROVIDER =
-  "A booking is added to the host's calendar, so it needs a Google or Microsoft calendar, and this server has neither connected. A calendar connected by its iCal address is read-only. Whoever runs the server can connect Google or Microsoft to it; until then, booking links cannot be made here.";
+  "A booking is added to the host's calendar, so it needs a Google or Microsoft calendar, and this server has neither connected. A calendar connected by its iCal address is read-only. Whoever runs the server can connect Google or Microsoft to it; until then, booking links cannot be made here, and nobody can book through one made before.";
 
 const DAY_NAME: Record<Weekday, string> = {
   mon: "Monday",
@@ -124,13 +112,11 @@ function zones(current: string): string[] {
   return all.includes(current) ? all : [current, ...all];
 }
 
-/** A zone as its city: "Europe/London" is London. */
 const city = (timeZone: string) => (timeZone.split("/").pop() ?? timeZone).replace(/_/g, " ");
 
 const dayKey = (iso: string) => new Date(iso).toLocaleDateString("en-CA");
 const clock = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 
-/** "Today", "Tomorrow", then the day by name: how far off a meeting is, read at a glance. */
 function dayHeading(iso: string, now: Date): string {
   const tomorrow = new Date(now);
   tomorrow.setDate(now.getDate() + 1);
@@ -139,10 +125,11 @@ function dayHeading(iso: string, now: Date): string {
   return new Date(iso).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
 }
 
-/** The page's one sentence under its title: what is live and who is next, or what to do first. */
-function sentence(state: State, now: Date, live: number): string {
+function sentence(state: State, now: Date, live: number, takes: boolean): string {
   if (state.types.length === 0) return "Give people a link and they pick a time that is free in your calendar.";
-  const links = `${live} of ${state.types.length} ${state.types.length === 1 ? "link" : "links"} live`;
+  const noun = state.types.length === 1 ? "link" : "links";
+  if (!takes) return `${state.types.length} ${noun}, and nobody can book through ${state.types.length === 1 ? "it" : "them"} yet.`;
+  const links = `${live} of ${state.types.length} ${noun} live`;
   const next = state.bookings[0];
   if (!next) return `${links}. Nobody is booked yet: copy a link and send it to someone.`;
   const booked = `${state.bookings.length} ${state.bookings.length === 1 ? "meeting" : "meetings"} booked`;
@@ -150,7 +137,7 @@ function sentence(state: State, now: Date, live: number): string {
 }
 
 export function BookingView() {
-  const settingsHomes = useSettingsHomes();
+  const serverSetup = useServerSetup();
   const [state, setState] = useState<State | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [editing, setEditing] = useState<BookingTypeView | "new" | null>(null);
@@ -221,22 +208,22 @@ export function BookingView() {
   const ready = loaded && state?.available === true;
   const types = ready ? state.types : [];
   const bookings = ready ? state.bookings : [];
-  const days = useMemo(() => {
-    const byDay = new Map<string, BookingView[]>();
-    for (const b of bookings) byDay.set(dayKey(b.startsAt), [...(byDay.get(dayKey(b.startsAt)) ?? []), b]);
-    return [...byDay.values()];
-  }, [bookings]);
   const live = types.filter((t) => t.active).length;
   const offered = ready ? (["google", "microsoft"] as const).filter((p) => state.providers[p]) : [];
-  // Somebody already connected keeps their provider; anyone else picks from what this install offers.
+  // Somebody already connected keeps their provider.
   const grantFrom = ready && (state.provider === "google" || state.provider === "microsoft") ? [state.provider] : offered;
-  // A server with no Google or Microsoft connection (a standalone install, where iCal is the only calendar) can never
-  // take a booking, so no link is offered there. The server decides (`bookingLinksOffered`); its API refuses too.
+  // A server with no Google or Microsoft connection can never take a booking. The API refuses too.
   const canMake = ready && state.offered;
+  const takes = canMake && !state.blocker;
+
+  // `&new=1`: somebody came to make their first link (Fennec's "Offer a meeting").
+  useEffect(() => {
+    if (!canMake || new URLSearchParams(window.location.search).get("new") !== "1") return;
+    window.history.replaceState(null, "", withBasePath("/?view=booking"));
+    setEditing("new");
+  }, [canMake]);
 
   return (
-    // The frame the Meetings and People pages wear (components/MeetingsPage.tsx): the title and the
-    // page's one action on a line, then the page, all on one left edge.
     <main className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-8 px-4 pb-16 pt-6 sm:px-6 sm:pt-8 lg:px-10">
         <header className="flex flex-col gap-1">
@@ -249,7 +236,7 @@ export function BookingView() {
               </Button>
             )}
           </div>
-          {ready && (canMake || types.length > 0) && <p className="text-sm text-muted-foreground">{sentence(state, now, live)}</p>}
+          {ready && (canMake || types.length > 0) && <p className="text-sm text-muted-foreground">{sentence(state, now, live, takes)}</p>}
         </header>
 
         {!loaded ? (
@@ -265,8 +252,8 @@ export function BookingView() {
                 tone="warning"
                 title="This server cannot take bookings"
                 action={
-                  settingsHomes.serverUrl ? (
-                    <Button size="sm" variant="primary" onClick={() => (window.location.href = settingsHomes.serverUrl ?? "")}>
+                  serverSetup ? (
+                    <Button size="sm" variant="primary" onClick={() => (window.location.href = serverSetup)}>
                       Open server setup
                     </Button>
                   ) : undefined
@@ -331,7 +318,7 @@ export function BookingView() {
                             </a>
                             <span className="ml-auto flex items-center gap-2">
                               {type.crmLead && state.crmPaired && <Chip size="sm">Creates a lead</Chip>}
-                              {!type.active && <Chip size="sm" tone="warning">Off</Chip>}
+                              {(!type.active || !takes) && <Chip size="sm" tone="warning">{type.active ? "Not taking bookings" : "Off"}</Chip>}
                               <span className="text-sm text-muted-foreground">
                                 {booked === 0 ? "None booked" : `${booked} booked`}
                               </span>
@@ -379,49 +366,45 @@ export function BookingView() {
                 <h2 id="booking-upcoming" className="font-display text-base font-semibold">
                   Booked with you
                 </h2>
-                {days.length === 0 ? (
+                {bookings.length === 0 ? (
                   <EmptyState bare title="Nobody has booked yet" hint="Send someone a link. Their meeting shows here the moment they pick a time." />
                 ) : (
-                  days.map((day) => (
-                    <Card key={dayKey(day[0]!.startsAt)} title={dayHeading(day[0]!.startsAt, now)} count={day.length} ruled>
-                      <CardBody>
-                      <List label={`Booked ${dayHeading(day[0]!.startsAt, now)}`}>
-                        {day.map((b) => (
-                          <ListItem
-                            key={b.id}
-                            wrap
-                            lead={
-                              <span className="flex items-center gap-3">
-                                <span className="w-20 text-sm font-semibold tabular-nums">{clock(b.startsAt)}</span>
-                                <Avatar name={b.guestName} />
-                              </span>
-                            }
-                            title={b.guestName}
-                            sub={
-                              <>
-                                {b.title}, {b.guestEmail}
-                                {b.guestNote && <span className="block">&ldquo;{b.guestNote}&rdquo;</span>}
-                              </>
-                            }
-                            trail={
-                              <span className="flex items-center gap-1">
-                                {b.meetingUrl && (
-                                  <a href={b.meetingUrl} target="_blank" rel="noreferrer" className={buttonClass({ size: "sm" })}>
-                                    <Video className="h-3.5 w-3.5" aria-hidden="true" />
-                                    Join
-                                  </a>
-                                )}
-                                <Button size="sm" variant="ghost" onClick={() => void cancel(b)}>
-                                  Cancel
-                                </Button>
-                              </span>
-                            }
-                          />
-                        ))}
-                      </List>
-                      </CardBody>
-                    </Card>
-                  ))
+                  <ReaderTimeline
+                    aria-label="Booked with you"
+                    groupBy="day"
+                    timeFormat="time"
+                    now={{ at: now, label: "Now" }}
+                    events={bookings.map((b) => ({
+                      key: b.id,
+                      at: b.startsAt,
+                      ahead: true,
+                      title: (
+                        <span className="flex items-center gap-2">
+                          <Avatar name={b.guestName} />
+                          {b.guestName}
+                        </span>
+                      ),
+                      children: (
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <span className="text-sm text-muted">
+                            {b.title}, {b.guestEmail}
+                            {b.guestNote && <span className="block">&ldquo;{b.guestNote}&rdquo;</span>}
+                          </span>
+                          <span className="flex items-center gap-1">
+                            {b.meetingUrl && (
+                              <a href={b.meetingUrl} target="_blank" rel="noreferrer" className={buttonClass({ size: "sm" })}>
+                                <Video className="h-3.5 w-3.5" aria-hidden="true" />
+                                Join
+                              </a>
+                            )}
+                            <Button size="sm" variant="ghost" onClick={() => void cancel(b)}>
+                              Cancel
+                            </Button>
+                          </span>
+                        </div>
+                      ),
+                    }))}
+                  />
                 )}
               </section>
             )}
@@ -444,7 +427,6 @@ export function BookingView() {
   );
 }
 
-/** One day of the weekly pattern as the form holds it: open or not, and one stretch. */
 interface DayDraft {
   open: boolean;
   from: string;
@@ -455,13 +437,12 @@ function toDrafts(hours: WeeklyHours | null): Record<Weekday, DayDraft> {
   const out = {} as Record<Weekday, DayDraft>;
   for (const day of WEEKDAYS) {
     const stretches = hours?.[day] ?? (day === "sat" || day === "sun" ? [] : [["09:00", "17:00"]]);
-    // A day split by the API (a lunch break) shows as its outer edges; saving the form joins it.
+    // A day split by the API (a lunch break) shows its outer edges; saving the form joins it.
     out[day] = { open: stretches.length > 0, from: stretches[0]?.[0] ?? "09:00", to: stretches.at(-1)?.[1] ?? "17:00" };
   }
   return out;
 }
 
-/** Whether every open day keeps the same hours, so the form can show one pair of times for the lot. */
 function sameHours(days: Record<Weekday, DayDraft>): boolean {
   const open = WEEKDAYS.filter((d) => days[d].open);
   return open.every((d) => days[d].from === days[open[0]!].from && days[d].to === days[open[0]!].to);
@@ -469,10 +450,9 @@ function sameHours(days: Record<Weekday, DayDraft>): boolean {
 
 const DAY_SHORT: Record<Weekday, string> = { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" };
 
-/** The four lengths most meetings are; anything else is offered by the select beside them. */
 const QUICK_LENGTHS = [15, 30, 45, 60];
 
-/** Each limit as the few values people pick, in its stored unit; a value set another way joins the list. */
+/** In the stored unit; a value set another way joins the list. */
 const NOTICE_CHOICES: Array<[number, string]> = [
   [0, "None"],
   [60, "1 hour"],
@@ -508,17 +488,6 @@ function minutesWords(min: number): string {
   return `${min} minutes`;
 }
 
-/**
- * The editor for one booking link, a drawer beside the page rather than a long
- * modal. It reads top to bottom as the three things a link is: the meeting
- * (name and length), when people can book (the days, then their hours), and
- * the limits around it. The line under the title says the whole link back in
- * one sentence while it is edited, so what the guest will be offered is read,
- * not worked out from the fields.
- *
- * Hours are one pair of times for every chosen day, the common case; a week
- * whose days differ opens with a row per day, and either way is one press.
- */
 function BookingTypeDialog({
   type,
   crmPaired,
@@ -558,7 +527,7 @@ function BookingTypeDialog({
     setHoursTouched(true);
     setDays((d) => ({ ...d, [day]: { ...d[day], ...change } }));
   };
-  /** The one pair of times, written to every day so a day switched on later starts with them. */
+  /** To every day, so a day switched on later starts with them. */
   const setAll = (change: Partial<DayDraft>) => {
     setHoursTouched(true);
     setDays((d) => Object.fromEntries(WEEKDAYS.map((w) => [w, { ...d[w], ...change }])) as Record<Weekday, DayDraft>);
@@ -595,7 +564,7 @@ function BookingTypeDialog({
       noticeMin,
       horizonDays,
       crmLead,
-      // An edit sends the hours only when they were changed here, so a pattern set another way is kept.
+      // Hours are sent only when changed here, so a pattern set another way is kept.
       ...(type && !hoursTouched ? {} : { hours }),
       ...(type && slug !== type.slug ? { slug } : {}),
     };
@@ -625,8 +594,7 @@ function BookingTypeDialog({
   return (
     <Drawer open onClose={onClose} size="lg" aria-label={type ? `Edit ${type.title}` : "New booking link"}>
       <DrawerHeader title={type ? "Edit booking link" : "New booking link"} closeLabel="Close" />
-      {/* The link in one sentence, following every edit. Not the header's subtitle: that line is cut to one row, and on
-          a phone it hid the end of the sentence, which is the part that changes. It stays put while the form scrolls. */}
+      {/* Not the header's subtitle: that is cut to one row, and on a phone it hid the end. */}
       <p className="border-b border-border px-6 py-2.5 text-xs leading-relaxed text-muted-foreground" aria-live="polite">
         {summary}
       </p>

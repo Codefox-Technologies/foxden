@@ -22,26 +22,16 @@ import { homeCountryOf } from "@/lib/admin/calling";
 import { sayLanguageFor } from "@/lib/prompts/say-language";
 
 /**
- * The `menu` template (0013), in two leased decisions:
- *
- *  1. **the incoming call** — closed hours and nobody logged in still decide
- *     first (CH-1, MW-2); otherwise the interaction and customer leg are
- *     created with ONE `menu.answer` command whose plan is the enumerated
- *     `<Gather>` document. The route renders only that plan;
- *  2. **the choice** — Twilio posts the Gather's action to `/api/voice/menu`.
- *     That request is the menu's effect evidence (the command is accepted on
- *     it). The digit picks the option; no input and an invalid digit go to the
- *     queue. A queue choice re-checks the line (it may have closed, or the
- *     last agent left, while the prompt played) and commits the same queue
- *     join the straight path does; a voicemail choice commits the voicemail
- *     answer. Either document is rendered in-band as the response. A second
- *     menu request for the same call is refused (OBS-24), never answered twice.
+ * Two leased decisions: the incoming call (closed hours and nobody logged in decide first), and the choice, whose
+ * request is the menu's effect evidence. No input and an invalid digit go to the queue. A queue choice re-checks the
+ * line, which may have closed while the prompt played. A second menu request for the same call is refused, never
+ * answered twice.
  */
 export type MenuPlanned = { status: "menu"; commandId: string; plan: MenuDocumentPlan };
 type Scope = { tenantId: string; clientId: string; interactionId: string };
 const STRAIGHT: NumberRouting = { template: "straight-to-queue" };
 
-/** The number's template; invalid settings send the caller straight to the queue and say so. */
+/** Invalid settings send the caller straight to the queue, and say so. */
 export async function numberRouting(d: Decision, numberId: string | null, scope: { tenantId: string; clientId: string }): Promise<NumberRouting> {
   if (!numberId) return STRAIGHT;
   const [n] = await d.tx.select({ template: numbers.menuTemplate, settings: numbers.menuSettings }).from(numbers).where(eq(numbers.id, numberId));
@@ -58,11 +48,10 @@ export async function planMenuAnswer(d: Decision, ctx: InboundContext, scope: Sc
   const operationId = newId("opr"), commandId = newId("cmd");
   const expectations = await d.revise([{ resourceId: scope.interactionId, kind: "interaction", observedRevision: 0, barrierSeq: 0 },
     { resourceId: legId, kind: "leg", observedRevision: 0, barrierSeq: 0 }]);
-  // 0078: the menu slot's library prompt (its audio when stored), else the settings' own words.
   const spoken = await spokenFor(tx, ctx.attribution.numberId, "menu", routing.prompt, ctx.baseUrl);
   const language = sayLanguageFor(await homeCountryOf(tx, scope.tenantId));
   const plan = buildMenuPlan({ interactionId: scope.interactionId, legId, operationId, commandId, planRevision: 1, baseUrl: ctx.baseUrl, routing, spoken, language });
-  renderer().menu(plan); // OB-8: fail inside the decision, before commit
+  renderer().menu(plan);
   const [clock] = await tx.execute<{ at: Date }>(sql`SELECT clock_timestamp() AS at`);
   const anchor = new Date(clock.at), deadline = new Date(anchor.getTime() + RESPONSE_ALLOWANCE_MS);
   // The effect is the Gather's action arriving (with or without a digit). A
@@ -94,11 +83,10 @@ export async function readCommittedMenuPlan(commandId: string): Promise<MenuDocu
 
 export interface MenuChoiceContext {
   inboxId: bigint; accountSid: string; callSid: string;
-  /** Twilio's `Digits`: absent or empty on no input. */
   digits: string | null;
   baseUrl: string; region?: string | null; maxLegSeconds?: number; maxWait?: MaxWait;
 }
-export type MenuRefusal = "menu_call_unknown" | "menu_replay_unproven" | "call_ended";
+type MenuRefusal = "menu_call_unknown" | "menu_replay_unproven" | "call_ended";
 export type MenuChoiceResult =
   | { status: "planned"; tokenId: string; commandId: string; plan: InboundDocumentPlan }
   | { status: "voicemail"; commandId: string; plan: VoicemailDocumentPlan }
@@ -156,7 +144,6 @@ export async function planMenuChoice(owner: EngineLease, ctx: MenuChoiceContext,
         deadlineAnchor: vm.anchor.toISOString(), deadlineAnchorKind: "pre-commit-db-sample" }, scope);
       await d.event("voicemail.planned", { recordingId: vm.recordingId, segmentId: vm.segmentId, profileId: voicemailProfile(), commandId: vm.commandId,
         reason: voicemail, channelMap: { "1": "customer" }, boundSeconds: vm.plan.boundSeconds }, scope);
-      // MW-2: the caller asked for a queue nobody staffs — a visit to that queue, refused (plan 02 P0).
       if (voicemail === "no-agents") await rejectEmptyVisit(d, scope, vm.anchor, wanted?.id);
       await disposeInstructionReceipt(tx, ctx.inboxId, { state: "applied", reason: "menu_voicemail", interactionId: interaction.id, legId: bound.leg.id, operationId: vm.operationId });
       return { status: "voicemail", commandId: vm.commandId } as const;

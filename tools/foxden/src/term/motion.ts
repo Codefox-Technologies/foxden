@@ -15,30 +15,15 @@ export function motion(
   argv: readonly string[],
   env: Record<string, string | undefined>,
 ): boolean {
-  return motionDecision(caps, argv, env).allowed;
-}
-
-/** `motion()` plus the deciding fact, for `foxden terminal`: the same
- * predicate, same order, not a second one. */
-export function motionDecision(
-  caps: Pick<Capabilities, "interactive" | "color" | "json" | "quiet">,
-  argv: readonly string[],
-  env: Record<string, string | undefined>,
-): { allowed: boolean; why: string } {
-  if (argv.includes("--no-anim")) return { allowed: false, why: "--no-anim" };
-  if (env.FOXDEN_NO_ANIM !== undefined) return { allowed: false, why: "FOXDEN_NO_ANIM is set" };
-  if (caps.json) return { allowed: false, why: "--json" };
-  if (caps.quiet) return { allowed: false, why: "--quiet" };
-  if (!caps.interactive) return { allowed: false, why: "not interactive (see above)" };
-  if (caps.color === "none") return { allowed: false, why: "no colour to redraw in (see above)" };
-  return { allowed: true, why: "interactive, in colour, nothing said against it" };
+  if (argv.includes("--no-anim") || env.FOXDEN_NO_ANIM !== undefined) return false;
+  return !caps.json && !caps.quiet && caps.interactive && caps.color !== "none";
 }
 
 /**
  * Which rung a redrawing primitive is on: the ONE predicate, so `live.ts`,
  * `bar.ts` and `ladder.ts` cannot disagree (they did: different streams).
  *  - `live`: interactive, colour, stderr a TTY, no `--json`/`--quiet`. Frames
- *    redraw on stderr, so stderr must be the TTY: else `foxden doctor 2>
+ *    redraw on stderr, so stderr must be the TTY: else `foxden status --full 2>
  *    doctor.log` filled the log with cursor bytes.
  *  - `silent`: `--json`/`--quiet`. `static`: one line per event, never a redraw.
  * `--no-anim` is invisible to caps by design: each primitive takes the caller's
@@ -69,27 +54,4 @@ export const MOTION = {
   /** A reveal never takes longer than this in total; a keypress skips the rest. */
   revealCapMs: 1200,
   settleFlashMs: 90,
-  /** The fox shuts its eyes after this long with nothing happening. */
-  sleepAfterMs: 90_000,
-  /** One breath of the sleeping fox (`fox/state.ts`). */
-  sleepBreathMs: 4000,
-  introMaxMs: 1000,
-  /** Budget meters fill from empty on first draw. */
-  budgetRevealMs: 300,
-  /** The intro (`term/banner.ts`): the mark turns at ~13 fps… */
-  bannerSpinMs: 50,
-  bannerRevealMs: 14,
-  bannerBlinkHoldMs: 220,
-  /** …and closes its eyes for a beat. Under §9.8's 3 s ceiling. */
-  bannerBlinkShutMs: 90,
-  /** Ambient idle (`term/blinker.ts`): a gesture every 1.5–3.6 s. */
-  blinkGapMinMs: 1500,
-  blinkGapMaxMs: 3600,
-  blinkShutMs: 120,
-  blinkDoubleGapMs: 180,
-  /** A glance holds long enough to read as looking, not a flicker. */
-  glanceHoldMs: 720,
-  twitchHoldMs: 130,
-  /** Wait for a cursor report: long enough for the far end of an SSH session. */
-  cursorReplyMs: 400,
 } as const;

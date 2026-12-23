@@ -1,0 +1,12 @@
+-- 0041_suite_events: Culpeo tells the suite what happens in it (packages/shared/src/contracts/suite-events.ts, the
+-- catalogue), as Fennec, Arctic, Corsac, Cape and Library do. Two events:
+--
+--   culpeo.conversation.opened     a customer started a conversation
+--   culpeo.conversation.resolved   a person marked a conversation resolved
+--
+-- Each is written here in the transaction of the thing it reports (lib/suite-events/conversations.ts), only while
+-- Foxden Admin is connected (CODEFOX_AUTH_ORIGIN and CODEFOX_AUTH_FEED_SECRET), and the worker posts what is waiting
+-- to Admin's /api/events (lib/suite-events/producer.ts), which passes it to the destinations an Owner set. Ids and a
+-- few facts only, never a message, a name or an address. Additive: one new table and its index, the suite's own
+-- definition; nothing else is read or written. A posted row is kept a day, then removed.
+\chassis suite_event_outbox@1

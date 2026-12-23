@@ -10,7 +10,7 @@ import { ADMIN_ONLY, requireUser } from "@/lib/session";
 import { hrefWith, textParam } from "@codefox/shared/list/params";
 import { businessTimeZone } from "@/config/env";
 import { firstShownHref } from "@/modules/settings/pages";
-import { Button, Input, LinkButton } from "@/components/ui";
+import { Button, LinkButton } from "@/components/ui";
 import { Avatar } from "@brand/react/Avatar";
 import { personHue } from "@/common/person-hue";
 import { HeadBand } from "@brand/react/Frame";
@@ -29,6 +29,8 @@ import { ChartTips } from "./dashboard/viz";
 import { OverviewBoard, OverviewCardsMenu, OverviewEditButton, ResetOverviewButton } from "./overview-board";
 import { RememberPeriod } from "./remember-period";
 import { BusinessClockBanner } from "./business-clock";
+import { FirstRecords } from "./first-records";
+import { anyRecord } from "@/modules/records/first";
 import { activeUserIdByEmail } from "@/modules/auth/members";
 import { loadOverview, overviewLoader, overviewOwnCard, overviewWidgetBody } from "./overview-cards-render";
 import { recordWords } from "@/lib/record-words";
@@ -45,7 +47,7 @@ export default async function MyWeekPage({ searchParams }: {
   if (hidden.has("myWeek")) redirect(firstShownHref(hidden));
   const params = await searchParams;
   const d = await loadOverview(user, params, (await cookies()).get(OVERVIEW_PERIOD_COOKIE)?.value);
-  const { people, subject, team, owner, now, period, settings, fromDate, toDate, dates, since, tasksHref, t } = d;
+  const { people, subject, team, owner, now, period, settings, fromDate, toDate, dates, since, t } = d;
   const mine = subject?.id === user.id;
   const zone = businessTimeZone();
   // Their own layout once they changed it with Customise, else the team's starting one (Anselm).
@@ -54,7 +56,8 @@ export default async function MyWeekPage({ searchParams }: {
   const w = await recordWords();
   // A fresh install names no delivery owner, so every won opportunity's kickoff task would wait unassigned: said
   // here, beside the clock, so a manager names one before the first win (the kickoff task says it too, #3366).
-  const kickoffUnowned = user.role === "admin" && !(await activeUserIdByEmail(db, settings.deliveryOwner));
+  const empty = !(await anyRecord(db));
+  const kickoffUnowned = !empty && user.role === "admin" && !(await activeUserIdByEmail(db, settings.deliveryOwner));
   const title = team ? t("teamWeek") : mine ? t("title") : t("personWeek", { name: subject!.name });
   const dateLine = new Intl.DateTimeFormat(dateLocale(), {
     weekday: "long", day: "numeric", month: "long", timeZone: zone,
@@ -98,7 +101,6 @@ export default async function MyWeekPage({ searchParams }: {
                   ...activePeople.map((person) => ({ value: person.id, label: person.name, avatar: true })),
                 ] }]} />
             </FilterForm>}
-            <LinkButton href={tasksHref} variant="secondary">{t("openTaskList")}</LinkButton>
             {/* Their Overview differs from the team's: one click goes back (Corwin). Both hide while editing. */}
             {overview.own && <ResetOverviewButton />}
             <OverviewCardsMenu />
@@ -110,12 +112,13 @@ export default async function MyWeekPage({ searchParams }: {
       {textParam(params.denied) === ADMIN_ONLY && user.role !== "admin" && (
         <p role="status" className="text-sm text-muted-foreground">That page changes the setup for everyone, so only a manager opens it. Ask a manager to make the change.</p>
       )}
+      {empty && <FirstRecords hidden={hidden} />}
       <BusinessClockBanner admin={user.role === "admin"} />
       {kickoffUnowned && (
         <p role="status" className="fx-card flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 text-sm">
           <UserRoundCheck className="size-4 shrink-0 text-[var(--fx-accent-ink)]" aria-hidden />
           <span className="min-w-0 flex-1">{w("Nobody is named for kickoff tasks, so each won opportunity's kickoff task waits unassigned.")}</span>
-          <LinkButton href="/settings/options#kickoff" variant="secondary">Name who gets them</LinkButton>
+          <LinkButton href="/settings/pipelines#kickoff" variant="secondary">Name who gets them</LinkButton>
         </p>
       )}
       <RememberPeriod name={OVERVIEW_PERIOD_COOKIE} value={new URLSearchParams(period.query).toString()} />

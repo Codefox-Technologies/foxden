@@ -4,18 +4,15 @@ import { Icon } from "@brand/react/icons";
 import { ServerOpButton, ServerOpDialog } from "@/components/server-op";
 import type { ConfigKey } from "@/modules/server-control/readers";
 
-/** The three keys a product's captcha reads, saved and cleared together (`captcha-set`, `captcha-clear`). */
 export const CAPTCHA_KEYS = ["CAPTCHA_PROVIDER", "CAPTCHA_SITE_KEY", "CAPTCHA_SECRET"] as const;
 
-/** Whether a product's settings carry a captcha: all three keys are in its list. */
 export function hasCaptcha(keys: readonly ConfigKey[]): boolean {
   return CAPTCHA_KEYS.every((key) => keys.some((row) => row.key === key));
 }
 
 /**
- * A product's captcha as one setting instead of three rows: a provider and its two keys, checked with the provider,
- * saved together and followed by a restart, so the product never starts holding only some of them (it refuses to).
- * The server sends no values, so this says whether keys are set and never which; the form starts empty.
+ * The three are saved together and followed by a restart, because the product refuses to start with only some
+ * of them. The server sends no values, so the form starts empty.
  */
 export function CaptchaSection({ product, keys, canSet, canClear }: {
   product: { id: string; name: string };

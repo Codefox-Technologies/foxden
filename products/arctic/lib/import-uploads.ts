@@ -1,35 +1,27 @@
 /**
- * The browser half of a recording import: sends each chosen file to the server
- * in chunks (lib/import/contract.ts), one file at a time.
- *
- * A module-level store, not component state: closing the import dialog must not
- * stop bytes that are going up, and reopening it shows where they got to. The
- * dialog reads it with `useImportUploads`.
- *
- * A chunk the server did not expect (409) names how much it holds
- * (`receivedBytes`), and the upload continues from there. That is also how an
- * upload that was cut off resumes: the next attempt asks from where it knows,
- * and the server corrects it.
+ * A module-level store, not component state: closing the dialog must not stop an upload. One file at a time. A
+ * 409 names how much the server holds (`receivedBytes`), and the upload goes on from there, which is also how
+ * a cut-off one resumes.
  */
 import { useSyncExternalStore } from "react";
 import { IMPORT_CHUNK_BYTES, type UploadChunkConflict, type UploadChunkResponse } from "./import/contract";
 
-export type UploadStatus = "queued" | "uploading" | "done" | "failed" | "cancelled";
+type UploadStatus = "queued" | "uploading" | "done" | "failed" | "cancelled";
 
 export interface UploadProgress {
   meetingId: string;
   name: string;
   size: number;
-  /** Bytes the server confirmed. */
+  /** Confirmed by the server. */
   sentBytes: number;
   status: UploadStatus;
   error?: string;
 }
 
-/** Tries per chunk for a network error or a 5xx, with the waits between them. */
+/** For a network error or a 5xx. */
 const CHUNK_ATTEMPTS = 3;
 const BACKOFF_MS = [1_000, 3_000];
-/** A server that keeps correcting the offset by a different amount is not converging; stop rather than loop. */
+/** A server that keeps naming a different offset is not converging: stop rather than loop. */
 const MAX_RESUMES = 20;
 
 interface Entry {
@@ -56,7 +48,7 @@ function patch(meetingId: string, change: Partial<UploadProgress>): void {
   emit();
 }
 
-export function subscribeUploads(listener: () => void): () => void {
+function subscribeUploads(listener: () => void): () => void {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
@@ -73,14 +65,13 @@ export function useImportUploads(): readonly UploadProgress[] {
   return useSyncExternalStore(subscribeUploads, getUploadsSnapshot, () => EMPTY);
 }
 
-/** True while any file still has bytes to send. */
 export function uploadsPending(): boolean {
   return snapshot.some((p) => p.status === "queued" || p.status === "uploading");
 }
 
 function onBeforeUnload(e: BeforeUnloadEvent): void {
   e.preventDefault();
-  // Older browsers want a returnValue; the text itself is never shown.
+  // Older browsers need it; the text is never shown.
   e.returnValue = "";
 }
 
@@ -93,7 +84,6 @@ function syncUnloadGuard(): void {
   guarded = need;
 }
 
-/** Queue files for upload, each against the meeting `createImports` made for it. */
 export function enqueueUploads(items: { meetingId: string; file: File }[]): void {
   for (const { meetingId, file } of items) {
     entries.set(meetingId, {
@@ -106,7 +96,7 @@ export function enqueueUploads(items: { meetingId: string; file: File }[]): void
   void pump();
 }
 
-/** Stop a file that is queued or going up. The bytes already sent stay on the server. */
+/** The bytes already sent stay on the server. */
 export function cancelUpload(meetingId: string): void {
   const e = entries.get(meetingId);
   if (!e || (e.progress.status !== "queued" && e.progress.status !== "uploading")) return;
@@ -114,20 +104,11 @@ export function cancelUpload(meetingId: string): void {
   patch(meetingId, { status: "cancelled", error: "Cancelled." });
 }
 
-/** Send a failed or cancelled file again, from where the server says it left off. */
 export function retryUpload(meetingId: string): void {
   const e = entries.get(meetingId);
   if (!e || (e.progress.status !== "failed" && e.progress.status !== "cancelled")) return;
   patch(meetingId, { status: "queued", error: undefined });
   void pump();
-}
-
-/** Forget the files that are over, so a list of them does not grow for the life of the tab. */
-export function clearFinishedUploads(): void {
-  for (const [id, e] of entries) {
-    if (e.progress.status === "done") entries.delete(id);
-  }
-  emit();
 }
 
 async function pump(): Promise<void> {
@@ -165,7 +146,7 @@ async function uploadOne(e: Entry): Promise<void> {
       if (result.kind === "ok") {
         offset = result.receivedBytes ?? end;
       } else {
-        // The server holds a different amount than we thought: carry on from its count.
+        // The server holds a different amount than we thought.
         if (result.receivedBytes === offset || ++resumes > MAX_RESUMES) {
           throw new UploadFailure(result.error);
         }
@@ -175,7 +156,7 @@ async function uploadOne(e: Entry): Promise<void> {
     }
     patch(meetingId, { status: "done", sentBytes: file.size });
   } catch (err) {
-    if (controller.signal.aborted) return; // cancelUpload already said so
+    if (controller.signal.aborted) return; // cancelUpload already said so.
     patch(meetingId, {
       status: "failed",
       error: err instanceof UploadFailure ? err.message : "The upload was interrupted. Check your connection and retry.",
@@ -201,7 +182,7 @@ async function sendChunk(meetingId: string, offset: number, body: Blob, signal: 
       });
     } catch {
       if (signal.aborted) throw new DOMException("Aborted", "AbortError");
-      continue; // a network error: try again
+      continue;
     }
     if (res.ok) {
       const j = (await res.json().catch(() => null)) as Partial<UploadChunkResponse> | null;

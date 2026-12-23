@@ -10,16 +10,7 @@ import { BulkScope } from "@/components/bulk/Bulk";
 
 const pages = (n: number) => (n === 1 ? "1 page" : `${n} pages`);
 
-/**
- * The trash's pick (den canon v9, 7.5): Restore, for every trashed page ticked, as each row's Restore does for one.
- * Its toast offers Undo, which sends them back to the trash. Without `on` (a person who only reads the space) it is
- * the plain card.
- */
-export function TrashBulk({ on, pages: rows, className, children }: { on: boolean; pages: Array<{ id: string; title: string }>; className?: string; children: ReactNode }) {
-  return on ? <Picking pages={rows} className={className}>{children}</Picking> : <div className={className}>{children}</div>;
-}
-
-function Picking({ pages: rows, className, children }: { pages: Array<{ id: string; title: string }>; className?: string; children: ReactNode }) {
+export function TrashBulk({ pages: rows, className, children }: { pages: Array<{ id: string; title: string }>; className?: string; children: ReactNode }) {
   const router = useRouter();
   const selection = useBulkSelect(rows.map((p) => p.id));
   const restore = async () => {

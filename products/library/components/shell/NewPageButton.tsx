@@ -10,11 +10,10 @@ import { Menu, MenuContent, MenuItem, MenuLabel, MenuTrigger } from "@/packages/
 import { toastError } from "@/packages/brand/react/Toaster";
 
 /**
- * A new page from Home, in one press (owner: the first step said "open a space and press New page"):
- * made as Untitled and opened with its title ready to type, as Ctrl K's New page is. With one space to write in it is
- * a button; with several it asks which, and nothing else. `createPage` decides the edit right again on the server.
+ * With one space to write in it is a button; with several it asks which. `createPage` decides the edit
+ * right again on the server.
  */
-export function NewPageButton({ spaces, label = "New page", primary = false }: { /** The spaces this person may write in, the likeliest first. */ spaces: ReadonlyArray<{ id: string; name: string }>; label?: string; primary?: boolean }) {
+export function NewPageButton({ spaces, label = "New page", primary = false }: { spaces: ReadonlyArray<{ id: string; name: string }>; label?: string; primary?: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   if (spaces.length === 0) return null;

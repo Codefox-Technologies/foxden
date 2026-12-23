@@ -1,0 +1,85 @@
+# Local stack: `APP_SECRET=… docker compose up --build` (build context must be
+# materialized first; see the Dockerfile header). The worker runs imports,
+# exports, notification delivery, conversion history and the daily purge; the
+# app only enqueues. Both mount the same STORAGE_DIR volume (export files are
+# written by the worker and served by the app).
+#
+# Three database URLs (PRD §6.10, lane PJ): `migrate` connects as the image's
+# superuser, bootstraps the roles (lib/db/roles.sql, passwords below) and runs
+# the migrations as wl_owner; app and worker connect as wl_app, which owns
+# nothing and works under forced row-level security; the portal's own pool is
+# wl_portal (PORTAL_DATABASE_URL), which reads the portal projection only.
+# Their passwords: WL_APP_PASSWORD and WL_PORTAL_PASSWORD from the shell or a
+# .env beside this file (defaults sechura-app / sechura-portal, local only).
+x-env: &env
+  DATABASE_URL: postgres://wl_app:${WL_APP_PASSWORD:-sechura-app}@db:5432/sechura
+  PORTAL_DATABASE_URL: postgres://wl_portal:${WL_PORTAL_PASSWORD:-sechura-portal}@db:5432/sechura
+  APP_SECRET: ${APP_SECRET:?set APP_SECRET}
+  BASE_URL: http://localhost:${APP_PORT:-3000}
+  PUSH_VAPID_PUBLIC_KEY: ${PUSH_VAPID_PUBLIC_KEY:-}
+  PUSH_VAPID_PRIVATE_KEY: ${PUSH_VAPID_PRIVATE_KEY:-}
+  PUSH_VAPID_SUBJECT: ${PUSH_VAPID_SUBJECT:-}
+  ORG_NAME: ${ORG_NAME:-Sechura Dev}
+  EMAIL_BACKEND: ${EMAIL_BACKEND:-none}
+  STORAGE_DIR: /data
+# AI (Phase 5, lib/ai/mode.ts), for the app (the assistant) and the worker (AI columns, ai_step)
+# only, never the migrate job. Codefox Admin connected (origin + feed secret): Admin's gateway.
+# AI is off without an Admin connection.
+x-ai-env: &ai-env
+  CODEFOX_AUTH_ORIGIN: ${CODEFOX_AUTH_ORIGIN:-}
+  CODEFOX_AUTH_FEED_SECRET: ${CODEFOX_AUTH_FEED_SECRET:-}
+  LIBRARY_ORIGIN: ${LIBRARY_ORIGIN:-}
+  LIBRARY_FILES_SECRET: ${LIBRARY_FILES_SECRET:-}
+services:
+  app:
+    build: .
+    # Loopback by default (lane HD): Docker publishes past the host firewall, and this stack speaks
+    # plain http. APP_BIND=0.0.0.0 opens it to the network on purpose, behind a TLS proxy.
+    ports: ["${APP_BIND:-127.0.0.1}:${APP_PORT:-3000}:3000"]
+    environment:
+      <<: [*env, *ai-env]
+    volumes: ["sechura-data:/data"]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+  worker:
+    build: .
+    command: ["npm", "run", "worker"]
+    environment:
+      <<: [*env, *ai-env]
+      RENDERER_URL: http://renderer:3482
+    networks: [default, render]
+    volumes: ["sechura-data:/data"]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+  # Only the worker joins the private rendering network.
+  renderer:
+    build: ./renderer
+    networks: [render]
+    user: "10482:10482"
+    read_only: true
+    tmpfs: ["/tmp:rw,nosuid,nodev,size=256m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true", "seccomp=./renderer/seccomp.json"]
+    environment:
+      RENDERER_MAX_BODY_MB: 21
+    mem_limit: 768m
+    memswap_limit: 768m
+    pids_limit: 256
+  migrate:
+    build: .
+    command: ["npm", "run", "db:migrate"]
+    environment:
+      <<: *env
+      DATABASE_URL: postgres://sechura:sechura@db:5432/sechura
+      WL_APP_PASSWORD: ${WL_APP_PASSWORD:-sechura-app}
+      WL_PORTAL_PASSWORD: ${WL_PORTAL_PASSWORD:-sechura-portal}
+    depends_on: { db: { condition: service_healthy } }
+  db:
+    image: postgres:19-alpine
+    # JIT off (O-149): compiling cost list queries more than it saved (bench/list100k.sh).
+    command: ["postgres", "-c", "jit=off"]
+    environment: { POSTGRES_USER: sechura, POSTGRES_PASSWORD: sechura, POSTGRES_DB: sechura, PGDATA: /var/lib/postgresql/data }
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U sechura"], interval: 2s, retries: 30 }
+    volumes: ["sechura-pg:/var/lib/postgresql/data"]
+volumes: { sechura-data: {}, sechura-pg: {} }
+
+networks:
+  render: { internal: true }

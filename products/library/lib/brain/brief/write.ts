@@ -1,23 +1,13 @@
 /**
- * Writing a briefing (B4): one run of the brain for one client space and, when there is one, one
- * meeting, before it or on demand.
- *
- * 1. **Runs only where it may:** briefings on for the organisation and the space (`whyOff`), AI on and served (with AI
- *    off, or Admin holding no AI key, no page is written: the briefing waits), an identity to act as, and the space's type letting AI write or suggest (where AI only reads, nothing is made).
- * 2. **The facts first, without AI** (./assemble.ts as the identity, for every reader of the space: the call pages
- *    and what changed, nothing of the rooms or the sent record; ./render.ts): one page per meeting and space,
- *    keyed (`briefings/<meeting>`, or `briefings/latest` when no meeting is in sight), under the space's Briefings
- *    folder (keyed too), written as the identity on channel `mcp` under the run's session, through the functions MCP's
- *    own tools call: a version where AI writes, a proposed page (0060) or a suggestion where it only suggests. A re-run
- *    updates the page, merged against what the brain last wrote there, so a person's own lines are kept; where a
- *    person changed the very lines the brain changes, the page is left as they made it, and the run says so.
- * 3. **Then, with AI, what to cover:** a short list built from the facts page (and, first, the space's overview page
- *    where it has one, H6), read again as the identity through the payload guard (lib/brain/context.ts), each point
- *    citing pages the facts cite or the overview; written as the page's next version. Where AI only suggests, no model is asked: the page it would read is not there until a
- *    person accepts it.
- *
- * Capped per run (the folder, the facts, the call to the model and the points are a step each), and one run per slot:
- * a meeting at its start time, or a minute of someone asking.
+ * Writing a briefing: one run for one client space and, when there is one, one meeting. Only where
+ * briefings are on, AI is on and served, and the space's type lets AI write or suggest.
+ * The facts come first, without AI, for every reader of the space. One page per meeting and space, keyed
+ * (`briefings/<meeting>` or `briefings/latest`), written through the functions MCP's own tools call. A
+ * re-run is merged against what the brain last wrote; where a person changed the same lines, the page is
+ * left as they made it.
+ * Then a model writes what to cover, from the facts page and the overview read again through the payload
+ * guard (lib/brain/context.ts), each point citing pages the facts cite. Where AI only suggests, no model
+ * is asked: the page it would read is not there until a person accepts it.
  */
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { aiWaits } from "@/lib/ai/status";
@@ -54,12 +44,9 @@ export type BriefOutcome =
       /** The page, where AI writes here; null while it waits as a proposed page. */
       pageId: string | null;
       version: number | null;
-      /** Where a person accepts it, where AI only suggests here. */
       proposalId: string | null;
       reviewPath: string | null;
-      /** Whether its "what to cover" was written, and why not. */
       cover: "written" | "ai-off" | "suggest-only" | "stopped" | "none";
-      /** Why the page was left as a person made it, when it was. */
       kept: "person-edited" | null;
       briefing: Briefing;
     }
@@ -73,7 +60,7 @@ export type BriefOutcome =
     };
 
 const NOTE = "A briefing, from the brain.";
-const FOLDER_TEXT = "Briefings for meetings, made before each one and when someone who edits this space asks: the last calls and what changed. What was sent, read and asked is in the live briefing, for the people who may see the rooms.\n";
+const FOLDER_TEXT = "Briefings for meetings, made before each one and when someone who edits this space asks: the last calls and what changed. What was sent, read and asked is in each room's Activity, for the people who may see the rooms.\n";
 
 const SUGGEST_ONLY = "Not written: AI may only suggest changes in this space, so no AI writes what to cover here.";
 
@@ -84,7 +71,6 @@ async function keyed(db: Db, spaceId: string, key: string): Promise<{ id: string
   return row ?? null;
 }
 
-/** The space's briefings folder, found by its key, or made where AI writes; null where it only suggests and there is none. */
 async function folderIn(db: Db, run: Run, identity: Identity, spaceId: string, title: string, mayWrite: boolean): Promise<string | null> {
   const found = await keyed(db, spaceId, BRIEFINGS_FOLDER_KEY);
   if (found || !mayWrite) return found?.id ?? null;
@@ -100,7 +86,6 @@ async function folderIn(db: Db, run: Run, identity: Identity, spaceId: string, t
   }
 }
 
-/** The page's latest version. */
 async function latestOf(db: Db, pageId: string) {
   const [latest] = await db.select({ number: versions.number, markdown: versions.markdown }).from(versions).where(eq(versions.pageId, pageId)).orderBy(desc(versions.number)).limit(1);
   return latest ?? null;
@@ -117,9 +102,8 @@ async function remember(db: Db, organisationId: string, pageId: string, markdown
 type Written = { pageId: string | null; version: number | null; proposalId: string | null; reviewPath: string | null; kept: "person-edited" | null };
 
 /**
- * Writes `markdown` as the briefing's next text: a new page, or the page's next version, what changed since the brain's
- * own last text applied to the page as it stands (lib/brain/refile.ts), or (where AI suggests) a proposed page or a
- * suggestion. A step, recorded on the run.
+ * What changed since the brain's own last text is applied to the page as it stands (lib/brain/refile.ts);
+ * where AI only suggests, a proposed page or a suggestion.
  */
 async function writeBriefing(db: Db, run: Run, identity: Identity, at: { spaceId: string; slug: string; key: string; title: string; folder: string }, markdown: string, step: string, outside: boolean): Promise<Written | { refused: string }> {
   const { organisationId } = run;
@@ -189,7 +173,7 @@ const COVER_INSTRUCTIONS = [
   "For each point, list in pages the ids of the pages whose lines it rests on: each line's link names its page as /p/<id>.",
 ].join("\n");
 
-/** Said with it where the space has an overview page (H6): what to cover starts from where things stand. */
+/** Said with it where the space has an overview page: what to cover starts from where things stand. */
 const OVERVIEW_FIRST =
   "The first page given, before the briefing, is the overview kept for them: where things stand, who decides, what they asked for, what was proposed and what is open. Start from it: a point may list its id beside the briefing's pages it rests on, never alone.";
 
@@ -221,7 +205,7 @@ function citedPages(b: Briefing): Map<string, Cite> {
 }
 
 /** The model's points, kept only where each rests on a page the facts cite (with `also`, the overview, beside it) and says something; null for no answer. */
-export function readCover(answer: string, b: Briefing, also: Cite[] = []): Cover | null {
+function readCover(answer: string, b: Briefing, also: Cite[] = []): Cover | null {
   let raw: unknown;
   try {
     raw = JSON.parse(answer);
@@ -237,7 +221,7 @@ export function readCover(answer: string, b: Briefing, also: Cite[] = []): Cover
     const text = typeof (p as { text?: unknown })?.text === "string" ? (p as { text: string }).text.trim() : "";
     const ids = Array.isArray((p as { pages?: unknown })?.pages) ? (p as { pages: unknown[] }).pages.filter((x): x is string => typeof x === "string") : [];
     const cites = [...new Set(ids)].flatMap((id) => (cited.has(id) ? [cited.get(id)!] : []));
-    // A point rests on at least one page the facts cite: the overview may stand beside it, never alone (H6), so
+    // A point rests on at least one page the facts cite: the overview may stand beside it, never alone, so
     // forgetting a call the facts cite always finds the point.
     if (text && cites.some((c) => !also.some((a) => a.pageId === c.pageId))) kept.push({ text, cites });
   }
@@ -245,8 +229,8 @@ export function readCover(answer: string, b: Briefing, also: Cite[] = []): Cover
 }
 
 /**
- * One briefing for one client space: the facts, then what to cover. `slot` keys the run, so a meeting is briefed once
- * at each start time it has, and a person asking twice in a minute gets the one briefing.
+ * `slot` keys the run, so a meeting is briefed once at each start time, and asking twice in a minute gets
+ * the one briefing.
  */
 export async function briefSpace(db: Db, input: { organisationId: string; spaceId: string; meeting: BriefMeeting | null; slot: string }, deps: BriefDeps = {}): Promise<BriefOutcome> {
   const e = deps.env ?? env();
@@ -290,7 +274,6 @@ export async function briefSpace(db: Db, input: { organisationId: string; spaceI
     written = wrote;
     // What to cover: only from the facts page itself, read again as the identity, and only where it is a page.
     if (first === null && wrote.pageId && wrote.version && !wrote.kept && !wrote.proposalId) {
-      // H6: where the space has an overview page, it goes first, and what to cover starts from it.
       const overview = (await overviewPages(db, organisationId, [spaceId])).get(spaceId) ?? null;
       // Four short points come to a few hundred tokens; the rest is room for the model's thinking (lib/brain/ai.ts).
       const { payload, left, read } = await buildPayload(db, run, identity.viewer, {
@@ -317,7 +300,7 @@ export async function briefSpace(db: Db, input: { organisationId: string; spaceI
     }
     cover = "stopped";
     await finishRun(db, run, "stopped", err.reason);
-    if (!written) return { status: "skipped", why: "stopped", words: err.reason === "cap" ? "The briefing stopped at its cap before it was written: a manager can raise it in Settings, Brain." : `The briefing stopped before it was written (${err.reason}).`, key };
+    if (!written) return { status: "skipped", why: "stopped", words: err.reason === "cap" ? "The briefing stopped at its cap before it was written: a manager can raise it over MCP (set_brain)." : `The briefing stopped before it was written (${err.reason}).`, key };
     return { status: "made", runId: run.id, key, ...written, cover, briefing: facts };
   }
   await finishRun(db, run, "done", written?.kept ?? null);

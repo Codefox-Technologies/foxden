@@ -5,13 +5,13 @@ import { cx } from "./cx";
 import { readingDirection, useLocale } from "./locale";
 import { safeSession } from "./storage";
 import { bindAccordion, tabHref, tabIds, tabKey, tabValue, type TabActivation } from "./tabs-state";
-import { focusAnchor, observeAnchors } from "./anchor-spy";
 import type { ControlSize } from "./vocabulary";
 
-/** Line tabs for a record, pills for a panel. Supply only links or only in-place
- * items. TabPanel children stay mounted, preserving edits when changing tabs.
- * baseHref supplies the current URL during SSR; replace changes same-page
- * history in place. Routers may own navigation through onNavigate. */
+/**
+ * Supply only links or only in-place items. TabPanel children stay mounted, so edits survive a tab change.
+ * `baseHref` supplies the current URL during SSR; `replace` changes same-page history in place. A router may own
+ * navigation through onNavigate.
+ */
 export interface TabItem {
   /** Unique value identifying the tab and its associated panel. */
   value: string;
@@ -76,10 +76,10 @@ export interface TabsProps extends Omit<ComponentProps<"div">, "defaultValue" | 
   replace: boolean;
 }) => void;
 }
-/** `panel` is how a TabPanel says it exists: a tab points at its panel with
- * aria-controls only once one is mounted, because Tabs used as a page's
- * section switch (Arctic's Notes, Summary, Transcript) has no panels, and a
- * reference to an element that is not there is invalid ARIA. */
+/**
+ * `panel` is how a TabPanel says it exists: a tab gets aria-controls only once one is mounted, because Tabs used
+ * as a page's section switch has no panels, and a reference to a missing element is invalid ARIA.
+ */
 const TabContext = createContext<{ id: string; value?: string; links: boolean; panel: (value: string) => () => void } | null>(null);
 
 /** Renders keyboard-accessible in-place tabs or a linked navigation strip with overflow scrolling. */
@@ -115,8 +115,8 @@ export function Tabs({ label, value, defaultValue, onValueChange, variant = "lin
       const distance = Math.abs(list.scrollLeft);
       setCut({ start: distance > 1, end: distance + list.clientWidth < list.scrollWidth - 1 });
     };
-    // A tab that changes width (a font arriving, a count growing) moves the bar with it. That alone never
-    // starts a glide; it only retargets one already under way, as the newly selected tab turns bold.
+    // A tab that changes width moves the bar with it. That alone never starts a glide; it only retargets one already
+    // under way.
     const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(() => { update(); placeIndicator(list, false); });
     observer?.observe(list);
     for (const child of list.children) observer?.observe(child);
@@ -144,8 +144,8 @@ export function Tabs({ label, value, defaultValue, onValueChange, variant = "lin
     if (!links && remember) safeSession.set(remember, next);
     if (next !== selected) onValueChange?.(next);
   };
-  // Panels written as Tabs' own children are known while rendering, so the server's markup pairs them; a
-  // panel further down says so when it mounts.
+  // Panels written as Tabs' own children are known while rendering, so the server's markup pairs them; one further
+  // down says so when it mounts.
   const ownPanels = new Set(Children.toArray(children).flatMap(child => isValidElement<TabPanelProps>(child) && child.type === TabPanel ? [child.props.value] : []));
   const [panels, setPanels] = useState<ReadonlySet<string>>(() => new Set());
   const panel = (value: string) => {
@@ -198,16 +198,17 @@ export function Tabs({ label, value, defaultValue, onValueChange, variant = "lin
   </div></TabContext.Provider>;
 }
 
-/** Places the strip's one selection bar under its current tab, through custom properties and data
- * attributes React never renders, so the server markup and the bar before hydration are untouched.
- * The bar glides only when it moves to a different tab after its first placement; a resize mid-glide
- * (the new tab turning bold) retargets the same glide, and the strip is still again once it lands. */
+/**
+ * Places the strip's one selection bar through custom properties and data attributes React never renders, so the
+ * server markup is untouched. It glides only when it moves to a different tab after its first placement; a resize
+ * mid-glide retargets the same glide.
+ */
 function placeIndicator(list: HTMLElement, moved: boolean) {
   const tab = list.querySelector<HTMLElement>(":scope > [data-current]");
   if (!tab) { delete list.dataset.indicator; delete list.dataset.indicatorFor; return; }
   const before = list.dataset.indicatorFor;
-  // Measure first and write after: a read between the writes would settle the bar's new place before
-  // the glide is switched on, and only part of the move would animate.
+  // Measure first and write after: a read between the writes would settle the bar's place before the glide is
+  // switched on.
   const x = tab.offsetLeft, width = tab.offsetWidth;
   const glide = moved && before !== undefined && before !== tab.id;
   if (glide) list.dataset.indicator = "glide";
@@ -260,41 +261,5 @@ export function AccordionBehaviour({ id, type, value, onValueChange }: {
     if (value === undefined) return;
     document.getElementById(id)?.querySelectorAll<HTMLDetailsElement>(":scope > details").forEach(detail => { detail.open = value.includes(detail.dataset.value!); });
   }, [id, value]);
-  return null;
-}
-
-/** Tracks the visible heading and enhances contents links with focus and optional history updates. */
-export function AnchorBehaviour({ id, ids, offset, updateHistory }: {
-  /** DOM ID of the navigation root containing the anchor links. */
-  id: string;
-  /** Heading DOM IDs to observe, in document order. */
-  ids: readonly string[];
-  /** Top offset in pixels used for heading tracking and navigation. */
-  offset: number;
-  /** Adds the selected heading hash to browser history after a link click. */
-  updateHistory: boolean;
-}) {
-  const key = ids.join("\0");
-  useEffect(() => {
-    const root = document.getElementById(id);
-    if (!root) return;
-    const headings = key.split("\0").map(key => document.getElementById(key)).filter((heading): heading is HTMLElement => !!heading);
-    const links = Array.from(root.querySelectorAll<HTMLAnchorElement>("a"));
-    const stop = observeAnchors(headings, offset, current => links.forEach(link => {
-      if (link.dataset.anchor === current) link.setAttribute("aria-current", "location");
-      else link.removeAttribute("aria-current");
-    }));
-    const click = (event: MouseEvent) => {
-      const link = (event.target as Element).closest<HTMLAnchorElement>("a");
-      if (!link || !links.includes(link) || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-      const heading = document.getElementById(link.dataset.anchor!);
-      if (!heading) return;
-      event.preventDefault();
-      focusAnchor(heading, offset);
-      if (updateHistory) window.history.pushState(window.history.state, "", link.hash);
-    };
-    root.addEventListener("click", click);
-    return () => { stop(); root.removeEventListener("click", click); };
-  }, [id, key, offset, updateHistory]);
   return null;
 }

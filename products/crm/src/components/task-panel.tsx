@@ -16,24 +16,15 @@ export interface TaskItem {
   title: string;
   kind: string | null; // 'call' | 'email' | null
   isSla: boolean;
-  /** Play 19's rebook — the one task that carries a prepared message. */
   isRebook: boolean;
   dueLabel: string | null;
-  /** The due day alone, as Overview's Follow-ups print it (the record pages' Next steps). */
   dueDay?: string | null;
-  /** Who the task is for, by name (the record pages' Next steps). */
   owner?: string | null;
-  /** The record it hangs off, where the list spans several (the company page). */
   about?: { href: string; label: string } | null;
   overdue: boolean;
   completed: boolean;
 }
 
-/**
- * The "Log task" form on its own: the next call or email for a subject, on a
- * date. The lead page opens it in a dialog,
- * which it closes once the task is saved. `onDone` runs then too.
- */
 export function LogTaskForm({
   contactId,
   dealId,

@@ -8,23 +8,18 @@ import { logAccess } from "./access-log";
 import { typedNumberIn } from "@/lib/outbound/number";
 
 /**
- * External transfer destinations (0018; `02` PR-3c's M1 destination
- * allow-list, `05` TR-4 condition 1). The only numbers an agent can transfer a
- * caller to: an agent picks one of these by name, never types a number, and
- * the engine and the executor's fence both re-read the row. Admin-only.
- *
- * M1 has one client per tenant, so the list is the tenant's sole client's
- * (like the queue, it refuses to guess past one). Removing archives the row:
- * the transfers that used it keep their reference, and an origination already
- * committed to it is refused at the fence from then on. The number itself is
- * not editable — a different number is a different destination.
+ * The only outside numbers an agent can transfer a caller to: picked by name, never typed. Removing archives the row, so transfers
+ * that used it keep their reference, and one already committed to it is refused at the fence. The number is not editable: a
+ * different number is a different destination. It refuses to guess past one client.
  */
 export interface AdminDestination { id: string; label: string; e164: string; maxMinutes: number; createdAt: string }
 const shape = (d: typeof transferDestinations.$inferSelect): AdminDestination =>
   ({ id: d.id, label: d.label, e164: d.e164, maxMinutes: d.maxMinutes, createdAt: d.createdAt.toISOString() });
 
-/** The number is read as Do not call and the dial pad read one (`typedNumberIn`: in the tenant's home country,
- * 0100), and kept as its E.164. `destinationCreate` is South Africa's reading, the shape the MCP tool describes. */
+/**
+ * The number is read in the tenant's home country and kept as its E.164. `destinationCreate` is South Africa's reading,
+ * the shape the MCP tool describes.
+ */
 export const destinationCreateIn = (home: string) => z.object({
   label: z.string().trim().min(1).max(80),
   e164: typedNumberIn(home),

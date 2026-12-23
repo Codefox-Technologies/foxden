@@ -4,8 +4,7 @@
  *
  * - **The brain's own:** a version written by the brain's agent alone, or the brain's own proposal a person accepted as
  *   it was: the first version of a page made from its proposed page, and a version made only of changes of its
- *   proposals, none settled with the reviewer's own text (lint's rule for the gardener's, lib/pages/lint.ts
- *   `linkProposal`). Accepting what the brain proposed, unchanged, is not a person's edit.
+ *   proposals, none settled with the reviewer's own text . Accepting what the brain proposed, unchanged, is not a person's edit.
  * - **A person's:** every other version. One a person made from the brain's proposal with their own edit
  *   (`edited`) holds both: the proposal's passages are the brain's, the rest the reviewer's.
  *

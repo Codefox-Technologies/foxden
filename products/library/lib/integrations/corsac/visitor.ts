@@ -1,17 +1,12 @@
 /**
- * A "sign a document in Corsac" step as a visitor takes it (design §11.4), behind the
- * link's own server actions (app/(outside)/r/[token]/gate/corsac-actions.ts).
- *
- * - **Only the signatory's verified visit is given the link to sign.** The signatory is the invitee the
- *   step names (or each person, for their own); their visit must hold the address a code proved, the one
- *   the document was sent to, before Library asks Corsac for the link (`GET /recipients/{id}/signing-url`).
- *   The link is handed over as a redirect, never drawn on a page or kept. Corsac's own email to the
- *   signatory carries it too.
- * - **Everyone else waits on the signatory by name**, and, where the owner allows it, may name someone
- *   else to sign instead (a nomination): the document is superseded, voided in Corsac, and made again for
- *   the person they named.
- * - **Each person asks for their own document** by pressing a button, so a page fetch, and a link scanner,
- *   makes nothing in Corsac.
+ * A signing step as a visitor takes it.
+ * - Only the signatory's verified visit is given the link to sign: it must hold the address a code proved,
+ * the one the document was sent to, before Library asks Corsac for the link. It is handed over as a
+ * redirect, never drawn on a page or kept.
+ * - Everyone else waits on the signatory by name and, where the owner allows it, may name someone else:
+ * the document is superseded, voided in Corsac, and made again.
+ * - Each person asks for their own document by pressing a button, so a page fetch, and a link scanner,
+ * makes nothing in Corsac.
  */
 import { and, count, eq, isNull, ne } from "drizzle-orm";
 import type { Db, DbOrTx } from "@/lib/db/client";
@@ -30,18 +25,15 @@ import { MAX_NOMINATIONS } from "./words";
 
 const STALE = "This step has changed since the page was opened. Reload it and try again.";
 
-/** What the visitor's step shows: their document, where it stands, and what they may do. */
 export interface SigningView {
   mode: "everyone" | "each_person";
   doc: DocumentRow | null;
-  /** Corsac's word for the document as the step's state holds it now (pending, voided...), or Library's own (preparing, failed). */
   why: string | null;
   /** This visitor is the one who signs. */
   signs: boolean;
   signatoryName: string | null;
   /** Their visit holds the address the document was sent to, proved by a code. */
   verified: boolean;
-  /** The signatory's address, masked, for the code. */
   masked: string;
   /** They may name someone else to sign (the owner's option, everyone's document, not the signatory). */
   mayNominate: boolean;
@@ -78,7 +70,6 @@ export async function signingView(db: DbOrTx, who: Taker, step: StepView): Promi
   };
 }
 
-/** The step this person is on, by id, while it is a Corsac step not yet done for them. */
 async function onStep(db: DbOrTx, who: Taker, stepId: string): Promise<StepView | null> {
   // A preview takes no step (0044).
   if (who.preview) return null;
@@ -88,7 +79,6 @@ async function onStep(db: DbOrTx, who: Taker, stepId: string): Promise<StepView 
   return step;
 }
 
-/** Each person, themselves: their own document asked for, made and sent to them by the lane. */
 export async function askForMyDocument(db: Db, who: Taker, stepId: string, now = new Date()): Promise<Taken> {
   const step = await onStep(db, who, stepId);
   const settings = step && settingsOf(step);
@@ -174,10 +164,9 @@ export async function nominateSignatory(db: Db, who: Taker, stepId: string, inpu
         kind: "gate.nominated",
         title: `${who.invitee.name} named ${name} to sign for ${who.room.name}`,
         body: `${settings.templateTitle} is sent to ${name} (${email}) in Corsac instead.`,
-        href: `/rooms/${who.room.id}/gate`,
+        href: `/rooms/${who.room.id}?panel=activity`,
         actorName: who.invitee.name,
         roomId: who.room.id,
-        at: now,
       },
     ]);
   });

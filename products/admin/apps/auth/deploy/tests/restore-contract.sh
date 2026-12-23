@@ -155,7 +155,7 @@ run_case predump_fails STUB_PREDUMP_FAIL=1 -- "$CASE/archives/$ARCHIVE"
 assert_eq "copy-aside fails: exit 1" "$RC" 1
 assert_absent "copy-aside fails: nothing was dropped" "$(cat "$LOG")" "DROP DATABASE"
 assert_contains "copy-aside fails: says nothing was dropped" "$(cat "$OUT")" "nothing was dropped"
-assert_contains "copy-aside fails: app services started again" "$(cat "$LOG")" "up -d app"
+assert_contains "copy-aside fails: app started again" "$(cat "$LOG")" "compose -f docker-compose.deploy.yml start app"
 
 # ---- 5. a failure AFTER the drop: app stays down, the copy is named --------
 run_case restore_fails STUB_RESTORE_FAIL=1 -- "$CASE/archives/$ARCHIVE"

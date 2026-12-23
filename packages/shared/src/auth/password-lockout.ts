@@ -1,34 +1,13 @@
 /**
- * Failed-password lockout for every password door in the suite.
- *
- * Arctic wrote this first (`products/arctic/lib/password-lockout.ts`, now a
- * re-export). Before it moved here only Arctic and Culpeo protected an
- * *account*: Cape, Corsac, Pampas, Library and Fennec rate-limited per IP
- * alone, so a guesser spreading over addresses, or forging the forwarded
- * header on a box reached without its proxy, was bounded by nothing but the
- * password rule and argon2.
- *
  * Counts FAILURES only, in a sliding window, at three grains:
- *
- *  - email + IP: 5 in 15 minutes locks that pair. The ordinary case: one
- *    person mistyping, or one machine guessing at one account.
- *  - email, from anywhere: 20 in 15 minutes locks the address. Slows a
- *    guesser rotating IPs without letting one stranger lock a colleague out
- *    with five tries.
- *  - IP, any address: 50 in 15 minutes. One machine spraying many accounts.
- *
- * A lock lasts until enough of the window's failures age out (at most 15
- * minutes). A successful sign-in clears its pair, never the address-wide or
- * IP-wide counts: a guesser who also holds one real account must not be able
- * to reset the address count by signing into it.
- *
- * **Where the counts live is a port** ({@link LockoutStore}). The default is
- * {@link MemoryLockoutStore}: in memory, per process, bounded. That is the
- * right store only for a product that already rate-limits sign-in in memory
- * and runs one app process (every product today: a restart that forgets the
- * counts costs an attacker a restart they cannot trigger). A product that
- * scales out passes a store over its own table. Every method takes `now`, so
- * the windows are tested without fake timers.
+ * - email + IP: 5 in 15 minutes.
+ * - email, from anywhere: 20 in 15 minutes. Slows a guesser rotating IPs without letting one stranger lock a
+ * colleague out with five tries.
+ * - IP, any address: 50 in 15 minutes.
+ * A success clears its pair, never the address-wide or IP-wide counts: a guesser holding one real account must not
+ * reset them by signing in.
+ * {@link MemoryLockoutStore} is right only for one app process; a product that scales out passes a {@link
+ * LockoutStore} over its own table.
  */
 
 export const LOCKOUT_WINDOW_MS = 15 * 60_000;
@@ -92,8 +71,8 @@ export interface LockoutCheck {
 }
 
 /**
- * One guess in progress, from {@link PasswordLockout.begin}. Say how it ended with `fail()` or `succeed()`, and call
- * `release()` in a `finally` so a sign-in that throws cannot keep its place. Each is safe to call more than once.
+ * One guess in progress, from {@link PasswordLockout.begin}. Call `release()` in a `finally`, so a sign-in that
+ * throws cannot keep its place. Each is safe to call more than once.
  */
 export interface LockoutAttempt extends LockoutCheck {
   /** The password was wrong: count the failure. */
@@ -108,14 +87,21 @@ export interface LockoutAttempt extends LockoutCheck {
 const IN_FLIGHT_RETRY_SECONDS = 5;
 
 export class PasswordLockout {
-  /** Guesses begun and not yet decided, per key. Memory only: this is the one process that is checking them. */
+  /** Per key. Memory only: this process is the one checking them. */
   private readonly inFlight = new Map<string, number>();
 
+  private readonly limits: LockoutLimits;
+  private readonly windowMs: number;
+  private readonly store: LockoutStore;
   constructor(
-    private readonly limits: LockoutLimits = LOCKOUT_LIMITS,
-    private readonly windowMs = LOCKOUT_WINDOW_MS,
-    private readonly store: LockoutStore = new MemoryLockoutStore(),
-  ) {}
+    limits: LockoutLimits = LOCKOUT_LIMITS,
+    windowMs = LOCKOUT_WINDOW_MS,
+    store: LockoutStore = new MemoryLockoutStore(),
+  ) {
+    this.limits = limits;
+    this.windowMs = windowMs;
+    this.store = store;
+  }
 
   private keys(email: string, ip: string): [string, number][] {
     const e = email.trim().toLowerCase();
@@ -150,14 +136,10 @@ export class PasswordLockout {
   }
 
   /**
-   * Check the lock and take a place for this guess in one step. `check` followed by `recordFailure` leaves the whole
-   * password check (argon2) between the two, so guesses fired together all pass `check` before any is counted and the
-   * caps hold only against guesses made one after another. Here a guess that has begun and not been decided counts
-   * toward every cap, so fifty at once reach the password check no more often than the cap allows.
-   *
-   * The stored counts are read first; the comparison with the guesses in flight and the taking of a place are one
-   * synchronous step, so another guess cannot slip between them. A guess is counted as a failure before its place is
-   * given back, so the total never dips while the verdict is written.
+   * Check the lock and take a place in one step. `check` then `recordFailure` would leave argon2 between the two, so
+   * guesses fired together would all pass. A begun guess counts toward every cap.
+   * The comparison with the guesses in flight and the taking of a place are one synchronous step: put no await
+   * between them. A failure is counted before its place is given back, so the total never dips.
    */
   async begin(email: string, ip: string, now: number): Promise<LockoutAttempt> {
     const keys = this.keys(email, ip);
@@ -169,8 +151,7 @@ export class PasswordLockout {
       const live = lives[i]!;
       const pending = this.inFlight.get(key) ?? 0;
       if (live.length + pending < limit) return;
-      // Locked by stored failures: it unlocks when the oldest one that keeps it at the limit ages out. Held only by
-      // guesses still being checked, it clears as they are decided.
+      // Held only by guesses still being checked, it clears as they are decided.
       const wait =
         live.length >= limit ? Math.ceil((live[live.length - limit]! + this.windowMs - now) / 1000) : IN_FLIGHT_RETRY_SECONDS;
       retry = Math.max(retry, wait);

@@ -1,25 +1,12 @@
 /**
- * Loading past calls (H3): Arctic sends Library, again, the calls from before
- * the pairing (or from any day an admin names) that call notes' `calls` option covers, and Library files each exactly
- * as a live one, by the same door and the same content hash, so a call already here is a duplicate and never filed
- * twice.
- *
- * - **A person's act, never the box's.** Nothing starts a load but an admin (Settings, Brain; `load_past_calls`; or
- *   the box's script, scripts/load-past-calls.ts, which acts as an admin named with `--as`). No migration, upgrade or
- *   sweep makes one; a fresh pairing only offers it, on the call notes card.
- * - **Counted before it sends** (`countPastCalls`, the dry run): Arctic answers how many it would send and queues
- *   nothing; the count is kept as the load's `total`, and only a `counted` load can be started. It also says how many
- *   of those calls have someone Fennec files under a company with no space here (H3b, `withoutSpace`), from the outside
- *   addresses Arctic's dry run answers, asked of Fennec a set at a time and kept as numbers only, so an admin can
- *   decide on call notes' `makeSpaces` before loading.
- * - **Capped per run, a run at a time** (`runLoadPage`, the delivery lane's `library.deliver.brain.load`): each run
- *   asks Arctic to queue at most {@link LOAD_PAGE} calls after the load's cursor, keeps the new cursor, and queues the
- *   next run {@link LOAD_GAP_MS} later, so the lane files one page before the next arrives.
- * - **Resumable.** The cursor is here and each run is a job, so a restart of either side picks up where it was; a run
- *   that died after Arctic queued its page asks for the same page again, which Library then dedupes. A stopped load
- *   stays stopped; counting again starts a new one from the beginning, and what is already here is a duplicate.
- * - **Scope:** since a day, or every call. Not "only companies with an open deal": Fennec's lookup answers for a call's
- *   people, so Arctic would first have to send every call to be asked about.
+ * Loading past calls: Arctic sends again what call notes' `calls` option covers, and each is filed exactly
+ * as a live one, so a call already here is a duplicate.
+ * - Only an admin starts a load; no migration, upgrade or sweep does.
+ * - Counted first (`countPastCalls`), and only a `counted` load can be started.
+ * - Each run asks for at most {@link LOAD_PAGE} calls after the cursor and queues the next {@link
+ * LOAD_GAP_MS} later, so the lane files one page before the next arrives.
+ * - Resumable: a run that died after Arctic queued its page asks for the same page again, which is
+ * deduped. A stopped load stays stopped.
  */
 import { exportableEmail } from "@codefox/shared/contracts/events.ts";
 import type { FennecPlacementAnswer } from "@codefox/shared/contracts/library-fennec.ts";
@@ -38,10 +25,8 @@ import { SPACES_PER_DAY } from "./company-space";
 import { ARCTIC_WORDS, askArcticLoad, type ArcticDeps } from "./arctic";
 
 export const LOAD_JOB = "library.deliver.brain.load" as const;
-/** The most calls one run asks Arctic to send. */
-export const LOAD_PAGE = 25;
-/** Between one run and the next. */
-export const LOAD_GAP_MS = 2 * 60_000;
+const LOAD_PAGE = 25;
+const LOAD_GAP_MS = 2 * 60_000;
 
 export class LoadRefused extends Error {}
 
@@ -56,11 +41,10 @@ export interface LoadView {
   reason: string | null;
   createdAt: Date;
   finishedAt: Date | null;
-  /** What the count found of the calls whose company has no space here (H3b), or null for a load counted before it. */
+  /** What the count found of the calls whose company has no space here, or null for a load counted before it. */
   withoutSpace: CallsWithoutSpace | null;
 }
 
-/** Why a load stopped or failed, in words. */
 export const LOAD_REASON_WORDS: Record<string, string> = {
   stopped: "A manager stopped it.",
   "switched-off": "Call notes were switched off, so nothing it sent would be kept.",
@@ -76,27 +60,21 @@ const view = (r: typeof brainCallLoads.$inferSelect): LoadView => ({ id: r.id, s
 const PLACE_AT_ONCE = 5;
 
 /**
- * The whole count's deadline, Arctic's dry run and every Fennec lookup together: well inside the 55 s Admin's gateway
- * gives an MCP call, and a screen's patience. What it has not reached by then is answered as not known.
+ * Arctic's dry run and every Fennec lookup together: well inside the 55 s Admin's gateway gives an MCP
+ * call. What it has not reached by then is answered as not known.
  */
-export const COUNT_DEADLINE_MS = 30_000;
+const COUNT_DEADLINE_MS = 30_000;
 
-/** Why a count could not say how many calls have a company with no space, in words. */
-export const WITHOUT_SPACE_UNKNOWN: Record<string, string> = {
+const WITHOUT_SPACE_UNKNOWN: Record<string, string> = {
   arctic: "Arctic did not say who was on the calls (it is older than this Vulpes), so how many have a company with no space here is not known.",
   unreadable: "Arctic's list of who was on the calls could not be read, so how many have a company with no space here is not known.",
   fennec: "Fennec is not paired, so nobody can say whose company each call is.",
 };
 
 /**
- * Of the calls a dry run would send (H3b): Fennec is asked about each distinct set of outside addresses Arctic
- * answered, as a live call's are (`library.contacts.place`), and each company it names is looked for among the spaces
- * linked here. Numbers only are kept: never an address, a company or a call.
- *
- * - An address `exportableEmail` would not take (as a live push drops it) is left out and counted, never the reason the
- *   count fails; a set left with none is a call with nobody from outside on it.
- * - Bounded: Fennec's first refusal or silence stops the asking (`stopped: "fennec"`), and so does the deadline
- *   (`stopped: "deadline"`); the calls not asked about are not `checked`, and the words say "at least".
+ * Numbers only are kept: never an address, a company or a call. An address `exportableEmail` would not
+ * take is left out and counted. Fennec's first refusal or silence stops the asking, and so does the
+ * deadline; the calls not asked about are not `checked`, and the words say "at least".
  */
 async function callsWithoutSpace(db: Db, organisationId: string, answer: ArcticLoadAnswer, place: NonNullable<CountDeps["place"]>, deadline: number): Promise<CallsWithoutSpace> {
   if (answer.people === null || answer.looked === null) return { unknown: "unreadable" };
@@ -143,11 +121,7 @@ async function callsWithoutSpace(db: Db, organisationId: string, answer: ArcticL
   return { checked: Math.max(0, answer.looked - unasked), calls, only, companies: companies.size, ...(dropped ? { dropped } : {}), ...(stopped ? { stopped } : {}) };
 }
 
-/**
- * What a count's `withoutSpace` means with call notes' `makeSpaces` off and on (H3b), in the organisation's words: the
- * same for the card and `load_past_calls`. Never less than what happens: with it on, a space is made for each company,
- * read as a new space of its type is; and where not every call was checked, the numbers are "at least".
- */
+/** Never less than what happens: where not every call was checked, the numbers are "at least". */
 export function withoutSpaceWords(ws: CallsWithoutSpace, total: number, words: BrainWords, listen: Pick<ListenOptions, "makeSpaces" | "waitingDays" | "unmatchedSpaceId">): { head: string; off: string; on: string; now: "off" | "on" } | { unknown: string } {
   if ("unknown" in ws) return { unknown: WITHOUT_SPACE_UNKNOWN[ws.unknown] ?? ws.unknown };
   const all = ws.checked >= total;
@@ -169,11 +143,9 @@ export function withoutSpaceWords(ws: CallsWithoutSpace, total: number, words: B
 }
 
 export interface CountDeps extends ArcticDeps {
-  /** Fennec's answer to where a set of addresses belongs; a test passes its own. */
   place?: (organisationId: string, emails: string[], opts?: { timeoutMs?: number }) => Promise<Looked<FennecPlacementAnswer>>;
 }
 
-/** Who may load: a person admin (the box's script acts as one, named with `--as`). */
 async function mayLoad(db: DbOrTx, by: Viewer): Promise<void> {
   const [me] = await db.select({ kind: users.kind, role: users.role }).from(users).where(and(eq(users.id, by.id), eq(users.organisationId, by.organisationId)));
   if (me?.kind !== "person" || me.role !== "admin") throw new LoadRefused("Only a manager, a person, loads past calls.");
@@ -181,7 +153,6 @@ async function mayLoad(db: DbOrTx, by: Viewer): Promise<void> {
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-/** The organisation's latest load, if it ever had one. */
 export async function latestLoad(db: Db, organisationId: string): Promise<LoadView | null> {
   const [row] = await db.select().from(brainCallLoads).where(eq(brainCallLoads.organisationId, organisationId)).orderBy(desc(brainCallLoads.createdAt)).limit(1);
   return row ? view(row) : null;
@@ -253,9 +224,8 @@ async function finish(db: Db, loadId: string, page: number, status: "done" | "st
 }
 
 /**
- * One run of a load: the delivery lane's job. Asks Arctic for the next page after the cursor and keeps where it got to.
- * A page already run (its job taken over after a restart) or a load no longer running does nothing. An outage throws,
- * so the job is tried again, and on its last try the load fails, saying why.
+ * A page already run (its job taken over after a restart) or a load no longer running does nothing. An
+ * outage throws, so the job is tried again; on its last try the load fails, saying why.
  */
 export async function runLoadPage(db: Db, organisationId: string, loadId: string, page: number, deps: ArcticDeps & { env?: Env; lastAttempt?: boolean } = {}): Promise<"next" | "done" | "skipped" | "stopped" | "failed"> {
   const [row] = await db.select().from(brainCallLoads).where(and(eq(brainCallLoads.id, loadId), eq(brainCallLoads.organisationId, organisationId)));

@@ -1,27 +1,16 @@
 /**
- * Move the lead sources already written on leads and contacts onto the
- * workspace's fixed list (Bastian's PRD, section 6).
+ * Move the lead sources already written on leads and contacts onto the workspace's fixed list. Lists every
+ * value in use with what it would become; how one is matched: `modules/leads/source-mapping.ts`. A second
+ * run finds nothing to do.
  *
- * Once `lead_sources` is saved, nothing new can be written off the list, but
- * what was written before stays: "Sales Navigator", "LUSHA", "Lusha; mobile
- * DNC-flagged". This lists every value in use with what it would become, and
- * with `--apply` rewrites them in one transaction, one audit row per record
- * (`lead.lead_source_mapped` / `contact.lead_source_mapped`). A second run
- * finds nothing to do. How a value is matched: `modules/leads/source-mapping.ts`.
+ * --mapping <file>  JSON object, a stored value (any spelling) to the option it becomes, by name or label:
+ *                     { "sales_navigator": "LinkedIn", "website": "Inbound / Website" }
+ *                   A value whose own spelling is an option needs no line.
+ * --list "<list>"   the options to map onto, as `set_setting lead_sources` takes them. Left out, the
+ * workspace's list. Pass the list you are about to save when the mapping runs first.
+ * --apply           write, in one transaction; without it, nothing is written.
  *
- *   --mapping <file>  JSON object, a value as it is stored (any spelling of it)
- *                     → the option it becomes, by name or label:
- *                       { "sales_navigator": "LinkedIn", "website": "Inbound / Website",
- *                         "Lusha; mobile DNC-flagged": "Lusha" }
- *                     Optional: a value whose own spelling is an option needs no line.
- *   --list "<list>"   the options to map onto, as `set_setting lead_sources` takes them.
- *                     Left out, the workspace's list as it stands. Pass the list you are
- *                     about to save when the mapping runs first.
- *   --apply           write; without it, nothing is written.
- *
- * Usage (inside the app or worker container):
- *   docker compose exec app node_modules/.bin/tsx scripts/map-lead-sources.ts --mapping /tmp/map.json --list "LinkedIn, Referral, Other"
- *   docker compose exec app node_modules/.bin/tsx scripts/map-lead-sources.ts --mapping /tmp/map.json --list "LinkedIn, Referral, Other" --apply
+ *   docker compose exec app node_modules/.bin/tsx scripts/map-lead-sources.ts --mapping /tmp/map.json --list "LinkedIn, Referral, Other" [--apply]
  */
 import { readFileSync } from "node:fs";
 import { db, sql } from "@/db/client";

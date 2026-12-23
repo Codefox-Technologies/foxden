@@ -12,20 +12,9 @@ export const metadata = { title: "Set up", robots: { index: false, follow: false
 export const dynamic = "force-dynamic";
 
 /**
- * The setup link's confirm step: "Continue as <address>".
- *
- * `GET /welcome?token=…` sends a visitor here once the token and the window have
- * been checked. This page never sees the token. What it reads is the proof
- * that handler left in an httpOnly cookie, so its address, its HTML and its
- * form hold nothing secret, and the button is a plain POST to
- * `/api/auth/setup`, which reads the same cookie.
- *
- * Anybody arriving without a good proof gets the one plain refusal. The window
- * is read again here so the page never offers a button that would be refused.
- *
- * It asks the Owner's name, because this is where their account is made: a
- * mailbox proves an address, not a name, so every product's rail otherwise
- * showed the address's local part ("owner") until somebody set one on /profile.
+ * The setup link's confirm step. It never sees the token, only the proof `GET /welcome` left in an httpOnly
+ * cookie, so its address, HTML and form hold nothing secret. The window is read again here, so it never offers
+ * a button that would be refused.
  */
 export default async function SetupContinuePage() {
   const proof = checkSetupProof((await cookies()).get(setupProofCookieName())?.value);
@@ -33,9 +22,8 @@ export default async function SetupContinuePage() {
   if (proof !== "ok" || !address || !(await setupLinkStillOpen(db))) {
     return <SetupLinkClosed expired={proof === "expired"} />;
   }
-  // Opened a second time (the link works until another way in is used), the Owner already has a name: it is filled
-  // in, and the field is no longer required. A required empty field made "Continue as" do nothing, with no word why
-  // (soft-launch test). The route leaves a blank name as it was.
+  // The link works until another way in is used, so the Owner may already have a name. It must not stay a
+  // required empty field, which makes "Continue as" do nothing. The route leaves a blank name as it was.
   const existingName = (await findByEmail(db, address))?.name?.trim() || "";
 
   return (
@@ -47,7 +35,7 @@ export default async function SetupContinuePage() {
         there.
       </p>
 
-      {/* A plain form POST, as on the sign-in page: it works with no JavaScript. */}
+      {/* A plain form POST: it works with no JavaScript. */}
       <form action="/api/auth/setup" method="post" className="mt-7">
         <Field label="Your name" hint="How you appear to your team in every app. You can change it later on your profile.">
           <Input

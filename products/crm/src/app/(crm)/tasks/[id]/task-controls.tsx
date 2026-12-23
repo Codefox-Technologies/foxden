@@ -15,7 +15,6 @@ import type { ActionState } from "@codefox/shared/http/action";
 import { completeTaskAction, reopenTaskAction } from "@/app/(crm)/timeline-actions";
 import { setTaskDismissedAction, updateTaskAction } from "@/app/(crm)/task-actions";
 
-/** The header's main action: Complete an open task, Reopen a done one. */
 export function TaskDoneButton({ taskId, done }: { taskId: string; done: boolean }) {
   const t = useTranslations("tasks.detail");
   const router = useRouter();
@@ -26,8 +25,7 @@ export function TaskDoneButton({ taskId, done }: { taskId: string; done: boolean
       disabled={pending}
       onClick={() =>
         start(async () => {
-          // The action redraws this page in its own answer; a refresh after it
-          // drew the page twice. Only a failure, which redraws nothing, refreshes.
+          // The action redraws this page in its own answer. Only a failure, which redraws nothing, refreshes.
           try {
             await (done ? reopenTaskAction(taskId) : completeTaskAction(taskId));
           } catch (error) {
@@ -44,7 +42,6 @@ export function TaskDoneButton({ taskId, done }: { taskId: string; done: boolean
   );
 }
 
-/** The rare actions behind More: Dismiss an open task, Restore a dismissed one, each asked first. */
 export function TaskMenu({ taskId, dismissed }: { taskId: string; dismissed: boolean }) {
   const t = useTranslations("tasks.detail.menu");
   const router = useRouter();
@@ -59,7 +56,7 @@ export function TaskMenu({ taskId, dismissed }: { taskId: string; dismissed: boo
       if (!yes) return;
       start(async () => {
         const result = await setTaskDismissedAction(taskId, !dismissed);
-        // A refusal redraws nothing, so it refreshes; a success came back drawn.
+        // A refusal redraws nothing, so it refreshes.
         if (result.error) {
           toastError(t("failed"), new Error(result.error));
           router.refresh();
@@ -81,7 +78,7 @@ export function TaskMenu({ taskId, dismissed }: { taskId: string; dismissed: boo
   );
 }
 
-/** The one Edit dialog: title, notes, due date (on the business clock) and owner. */
+/** The due date is on the business clock. */
 export function EditTaskForm({
   taskId,
   defaults,

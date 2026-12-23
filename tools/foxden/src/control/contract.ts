@@ -26,6 +26,10 @@ export const CONTROL_CONFIG_HOME = "/var/lib/foxden/control";
 /** The two keys Admin's `.env` is given when the console is on. */
 export const ADMIN_SOCKET_KEY = "FOXDEN_CONTROL_SOCKET";
 export const ADMIN_KEY_KEY = "FOXDEN_CONTROL_KEY";
+/** `off` in Admin's `.env` stops the service where it is Admin's own container (`control/entrypoint.sh`). */
+export const ADMIN_SWITCH_KEY = "FOXDEN_CONTROL";
+/** The image of that container: an Admin whose compose file names it brings the service itself. */
+export const CONTROL_IMAGE = "codefox-control";
 
 /** The systemd unit that runs `foxden console serve`. */
 export const CONTROL_UNIT = "foxden-control.service";

@@ -61,13 +61,13 @@ export interface CalendarEventAttendee {
   image?: string;
 }
 
-export interface CalendarEventOrganizer {
+interface CalendarEventOrganizer {
   email: string;
   displayName?: string;
   self: boolean;
 }
 
-/** A Google Calendar event, shaped for read-only display in CalendarView. */
+/** A Google Calendar event, any kind, linked or not: what booking reads for busy time. */
 export interface CalendarEvent {
   /** Google event id — stable per instance when `singleEvents=true`. */
   id: string;
@@ -89,6 +89,14 @@ export interface CalendarEvent {
   isAllDay: boolean;
   /** Google's own status. Cancelled instances are filtered server-side. */
   status: "confirmed" | "tentative";
+  /** False for one that leaves its time free (Google's "transparent", Outlook's "free"). */
+  busy: boolean;
+  /** Marked private by whoever made it. */
+  private: boolean;
+  /** When it was made, UTC ISO. Absent from a calendar link. */
+  createdAt?: string;
+  /** When the provider last changed it, UTC ISO: of two copies the later one is true. Absent from a calendar link. */
+  changedAt?: string;
 }
 
 export interface ListAllUpcomingEventsOptions {
@@ -100,6 +108,11 @@ export interface ListAllUpcomingEventsOptions {
 
 export interface UpcomingEvent {
   id: string;
+  /**
+   * The id this same event had under an earlier way of naming it. A row, or a
+   * delete, stored under it is still this event's.
+   */
+  formerId?: string;
   /** For cancelled stubs, whatever Google still reports, or "Meeting". */
   title: string;
   /** For cancelled stubs that carry no conference data, `""`. */
@@ -179,8 +192,7 @@ export function meetingUrlInText(text: string | undefined): string | null {
     // Longer is not a meeting link, and the trailing pattern below is quadratic on a long run of punctuation.
     if (raw.length > MAX_MEETING_URL_LENGTH) continue;
     const decoded = raw
-      .replace(/&amp;/gi, "&")
-      .replace(/&#38;/g, "&")
+      .replace(/&(?:amp|#38);/gi, "&")
       .replace(/[),.;!?]+$/, "");
     try {
       const url = new URL(decoded);
@@ -246,10 +258,14 @@ export interface ListUpcomingMeetEventsOptions {
    * the past.
    */
   lookbehindDays?: number;
+  /** Gives the read up (one calendar that does not answer must not hold up the others). */
+  signal?: AbortSignal;
 }
 
 export interface ListUpcomingMeetEventsResult {
   events: UpcomingEvent[];
+  /** Every event of the window, call or not, as the person's own calendar shows it (lib/calendar-events.ts). */
+  all?: CalendarEvent[];
   /**
    * True when the window still had events left after `MAX_PAGES` — i.e. Google
    * handed back a `nextPageToken` we chose not to follow. Callers use it to

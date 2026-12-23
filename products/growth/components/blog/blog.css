@@ -1,0 +1,101 @@
+/* The blog's screens (growth-blog-*), chassis tokens only. What a reader gets (posts, the index, the feed) is drawn by
+   lib/blog's renderer in the company's look, never with these. */
+
+/* A post's cover, small, beside its headline in the list; a post with none shows the blog's mark on the paper. */
+.growth-blog-thumb {
+  display: grid; place-items: center; inline-size: 64px; block-size: 44px; flex: none; overflow: hidden;
+  border-radius: 8px; color: var(--fx-muted); background: var(--fx-surface-2);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--fx-shadow-ink) 6%, transparent);
+}
+.growth-blog-thumb > img { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; }
+.growth-blog-slug { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--fx-font-mono); font-size: var(--fx-text-xs); }
+.growth-blog-when > span:first-child { color: var(--fx-muted); }
+/* On a phone the row is one line under a 32-pixel tile, as every list's: the cover is cropped square. */
+@media (max-width: 639px) { .growth-blog-thumb { inline-size: 32px; block-size: 32px; } }
+
+/* New post: one field, then the studio's drafts when it has some. */
+.growth-blog-new { display: grid; gap: var(--fx-space-4); }
+
+/* Categories: a row's name and address, its live posts, its menu switch and its menu, in a sortable list. */
+.growth-blog-categories { display: grid; gap: var(--fx-space-4); }
+.growth-blog-category {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: var(--fx-space-2) var(--fx-space-4);
+  min-width: 0;
+}
+.growth-blog-category-words { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.growth-blog-category-name { overflow: hidden; color: var(--fx-ink); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.growth-blog-category-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-1) var(--fx-space-3); color: var(--fx-muted); font-size: var(--fx-text-sm); min-width: 0; }
+.growth-blog-category-count { color: var(--fx-muted); font-size: var(--fx-text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* On a phone the words and the live posts take the row, and the switch and the menu share the line under them. */
+@media (max-width: 759px) {
+  .growth-blog-category { grid-template-columns: minmax(0, 1fr) auto; }
+  .growth-blog-category-words, .growth-blog-category-count { grid-column: 1 / -1; }
+}
+.growth-blog-archived-list { display: grid; gap: var(--fx-space-2); margin: var(--fx-space-3) 0 0; padding: 0; list-style: none; }
+.growth-blog-archived-list > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--fx-space-2); padding: var(--fx-space-2) 0; border-block-start: 1px solid var(--fx-line); }
+
+/* Blog settings: each section its own small form, its Save at its foot. */
+/* One column of sections at Settings' own card width (the library's settings column, 760px), each Save in the same
+   place at its section's foot (the UI pass, pattern 6): never two by two with the Saves at different heights. */
+.growth-blog-settings { display: grid; gap: var(--fx-space-6); align-items: start; max-inline-size: 760px; }
+.growth-blog-settings form { display: grid; gap: var(--fx-space-4); }
+.growth-blog-address-own { font-family: var(--fx-font-mono); font-size: var(--fx-text-sm); }
+.growth-blog-note { margin: 0; color: var(--fx-muted); font-size: var(--fx-text-sm); }
+
+/* A post's record: the schedule's card, "Schedule this draft instead" beside its chip, and Move as one row of fields
+   with its button at their foot (the date and time stack on a phone). */
+.growth-blog-moved { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2) var(--fx-space-3); }
+.growth-blog-moved form { display: contents; }
+.growth-blog-move { display: grid; gap: var(--fx-space-3); padding-block-start: var(--fx-space-3); border-block-start: 1px solid var(--fx-line-soft); }
+/* A time inside running words, a title or a button reads as the words around it, not as a quiet caption. */
+.growth-blog-time .fx-local-time { font: inherit; color: inherit; }
+.growth-blog-goes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2) var(--fx-space-3); margin: 0; color: var(--fx-ink); font-weight: 600; }
+.growth-blog-goes > a { font-weight: 400; }
+/* The schedule on a post's record, on the page ground: when it goes on the left, Move on the right as one row of
+   fields with its button on their line; one column on a phone. A hairline closes it off from the post below. */
+.growth-blog-scheduled { display: grid; gap: var(--fx-space-4); align-items: start; padding-block-end: var(--fx-space-6); border-block-end: 1px solid var(--fx-line-soft); }
+.growth-blog-scheduled .growth-blog-move { padding: 0; border: 0; }
+@media (min-width: 900px) {
+  .growth-blog-scheduled { grid-template-columns: auto minmax(0, 32rem); justify-content: start; column-gap: var(--fx-space-10, var(--fx-space-8)); }
+}
+
+/* Share it (DESIGN 9.4, 4.9): its line, the social posts that already carry the post's link, and the publish dialog's
+   success state (where it went, then the offer). */
+.growth-blog-drafted-head,
+.growth-blog-done-head { margin: 0; font-family: var(--fx-font-body); font-size: var(--fx-text-sm); font-weight: 600; color: var(--fx-ink); }
+.growth-blog-drafted { display: grid; gap: var(--fx-space-2); margin: 0; padding: 0; list-style: none; }
+.growth-blog-drafted > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--fx-space-1) var(--fx-space-2); min-width: 0; }
+.growth-blog-drafted > li .fx-local-time { font: inherit; color: inherit; }
+.growth-blog-done-address { display: flex; align-items: center; gap: var(--fx-space-2); margin: 0; font-family: var(--fx-font-mono); font-size: var(--fx-text-sm); color: var(--fx-ink); overflow-wrap: anywhere; }
+.growth-blog-done-share { display: grid; gap: var(--fx-space-1); padding-block-start: var(--fx-space-4); border-block-start: 1px solid var(--fx-line-soft); }
+.growth-blog-done-share > p { margin: 0; }
+
+/* A post made from a studio draft says so under its head, with the way to the draft (DESIGN 4.10, 9.4). */
+.growth-blog-made { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); margin: 0; color: var(--fx-muted); font-size: var(--fx-text-sm); }
+/* Draft a social post with the networks it could go to beside it, their own logos. */
+.growth-blog-share-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-3); }
+.growth-blog-share-row .fx-form-actions { margin: 0; }
+.growth-blog-share-nets { display: inline-flex; align-items: center; gap: var(--fx-space-2); font-size: var(--fx-text-sm); }
+
+/* A list's Show filter on a phone: every option a finger's height, and all of them inside the screen. */
+@media (max-width: 639px) {
+  .growth-list-filter .fx-seg-item { min-block-size: var(--fx-control-h); padding-inline: var(--fx-space-1); }
+}
+
+/* A list's phone form: the second line's parts stand apart by space and their bold labels, never a middle dot. */
+@container table (width < 640px) {
+  .growth-lined[data-stack="line"] tbody tr > td::after { content: none !important; }
+  .growth-lined[data-stack="line"] tbody tr > td:not(:first-child):not(:last-child) { margin-inline-end: var(--fx-space-3); }
+}
+
+/* Between a phone and a laptop the headline takes what the other columns leave and cuts there, so when and the row's
+   menu stay in sight; the week's views, on the post's own page, step out. */
+@container table (640px <= width < 800px) {
+  .growth-blog-table tbody td:first-child:not([colspan]) { inline-size: 100%; max-inline-size: 0; }
+  .growth-blog-table tr > :nth-child(5) { display: none; }
+}
+
+/* A category's move handles take a finger on a touch screen, as every other control does. */
+@media (pointer: coarse) {
+  .growth-blog-categories :is(.fx-sortable-grip, .fx-sortable-nudge) { inline-size: var(--fx-control-h); block-size: var(--fx-control-h); }
+}

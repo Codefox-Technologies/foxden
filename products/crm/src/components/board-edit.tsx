@@ -12,13 +12,8 @@ import { BOARD_FIELDS_PARAM, BOARD_TOTAL_PARAM, parseBoardFields } from "@/modul
 type Option = { key: string; label: string };
 
 /**
- * A board's Edit (Corwin: "Card fields in the board's Edit mode, and a
- * total under each column"), in the Overview's grammar: Edit, the bar with
- * Cancel and Done, and what to change under it. Which fields a card shows,
- * in order, and which money or number column is added up under each column.
- * Both are the board's address (`fields`, `total`), so the view tabs' Update
- * view keeps them for the person, or for everyone when an admin shares the
- * view, and `save_view { board }` sets the same.
+ * Which fields a card shows, in order, and which money or number column is added up under each column.
+ * Both live in the board's address (`fields`, `total`), so a saved view keeps them.
  */
 export function BoardEdit({ fields, totals = [], defaultCount = 4 }: { fields: readonly Option[]; totals?: readonly Option[]; defaultCount?: number }) {
   const search = useSearchParams();
@@ -48,7 +43,7 @@ export function BoardEdit({ fields, totals = [], defaultCount = 4 }: { fields: r
   const done = () => {
     setEditing(false);
     go({
-      // ponytail: "-" is a card with no fields at all; an empty `fields` would read as the list's own.
+      // "-" is a card with no fields at all; an empty `fields` would read as the list's own.
       [BOARD_FIELDS_PARAM]: draft.order.filter((f) => draft.on.includes(f.key)).map((f) => f.key).join(",") || "-",
       [BOARD_TOTAL_PARAM]: draft.total || null,
     });

@@ -1,17 +1,7 @@
 /**
- * A room's gate as its owner sets it (design §11.4): adding a step of a kind, configuring
- * it, ordering it, removing it, publishing a newer version of a step's terms, and deciding who an approval
- * step lets in, and when each item opens (`setItemOpens`, 0044). Everything here is the room's own setting
- * (its owner's and its space managers'), checked by the step's kind; nothing is Library's own process. Every
- * change is audited.
- *
- * Each gated item opens after a step of its own (0044; NULL is every live step), so the gate's changes keep
- * every item opening when it did:
- *
- * - **Adding a step** first pins the items still on every step to the step that was last, so a new step
- *   asks only of the items that are set to need it.
- * - **Removing a step** re-pins its items to the next live step after it (or to every step left, when it
- *   was the last): an item never opens earlier than its owner set it to, short of the step it named.
+ * Adding a step first pins the items still on every step to the step that was last, so it asks nothing
+ * more of them. Removing one re-pins its items to the next live step, so an item never opens earlier than
+ * its owner set it to, short of the step it named.
  */
 import { and, asc, eq, isNull, max, notInArray, or } from "drizzle-orm";
 import { email as mailConfig, fennecPeer } from "@/lib/config/env";
@@ -34,7 +24,7 @@ import type { FormValues, StepRow } from "./steps/step";
 import { STARTER_TERMS, STARTER_TERMS_TITLE } from "./words";
 
 /** Most steps one gate holds: a gate is a few steps, not a process engine. */
-export const MAX_STEPS = 12;
+const MAX_STEPS = 12;
 
 const OPENS_FOR: readonly OpensFor[] = ["everyone", "each_person"];
 
@@ -44,7 +34,6 @@ function opensForOf(kind: AnyKind, raw: string | undefined): OpensFor {
   return chosen;
 }
 
-/** A live step the viewer may change, in a room they manage. */
 async function managedStep(db: DbOrTx, viewer: Viewer, stepId: string): Promise<{ room: RoomRow; step: StepRow }> {
   const [step] = await db.select().from(gateSteps).where(and(eq(gateSteps.id, stepId), eq(gateSteps.organisationId, viewer.organisationId), isNull(gateSteps.removedAt)));
   if (!step) throw new RoomRefusal("That step is not in the gate any more.");
@@ -52,10 +41,6 @@ async function managedStep(db: DbOrTx, viewer: Viewer, stepId: string): Promise<
   return { room, step };
 }
 
-/**
- * The room's live gated items that need every live step (none named, or one no longer live) are pinned to
- * the step that is last now, so a step added after it asks nothing more of them. Answers how many moved.
- */
 async function pinToLast(tx: Tx, room: RoomRow, live: StepRow[]): Promise<number> {
   const last = live.at(-1);
   if (!last) return 0;
@@ -91,7 +76,6 @@ async function insertStep(db: Db, viewer: Viewer, room: RoomRow, kind: AnyKind, 
   return id;
 }
 
-/** Adds a step of a kind at the end of the room's gate, configured from the owner's form. Answers its id. */
 export async function addStep(db: Db, viewer: Viewer, roomId: string, kindName: string, raw: FormValues, kinds: readonly AnyKind[] = STEPS): Promise<string> {
   const { room } = await requireRoomManager(db, viewer, roomId);
   const kind = kindOf(kinds, kindName);
@@ -99,7 +83,6 @@ export async function addStep(db: Db, viewer: Viewer, roomId: string, kindName: 
   return insertStep(db, viewer, room, kind, raw);
 }
 
-/** A step's configuration and whom it opens the room for, from the owner's form. */
 export async function updateStep(db: Db, viewer: Viewer, stepId: string, raw: FormValues, kinds: readonly AnyKind[] = STEPS): Promise<void> {
   const { room, step } = await managedStep(db, viewer, stepId);
   const kind = kindOf(kinds, step.kind);
@@ -113,7 +96,6 @@ export async function updateStep(db: Db, viewer: Viewer, stepId: string, raw: Fo
   });
 }
 
-/** Moves a step one place up or down the gate. */
 export async function moveStep(db: Db, viewer: Viewer, stepId: string, direction: "up" | "down"): Promise<void> {
   const { room, step } = await managedStep(db, viewer, stepId);
   await db.transaction(async (tx) => {
@@ -121,7 +103,6 @@ export async function moveStep(db: Db, viewer: Viewer, stepId: string, direction
     const at = live.findIndex((s) => s.id === step.id);
     const other = live[direction === "up" ? at - 1 : at + 1];
     if (at < 0 || !other) return;
-    // Positions renumbered in their new order, so two steps never share one.
     const order = [...live];
     [order[at], order[direction === "up" ? at - 1 : at + 1]] = [other, step];
     for (const [n, s] of order.entries()) await tx.update(gateSteps).set({ position: n + 1 }).where(eq(gateSteps.id, s.id));
@@ -129,11 +110,7 @@ export async function moveStep(db: Db, viewer: Viewer, stepId: string, direction
   });
 }
 
-/**
- * Takes a step out of the gate. What people accepted, answered or were let in by under it stays on record.
- * The items that opened after it now open after the next live step (or every step left, when it was the
- * last): the owner's confirm names them (`itemsOpeningAfter`).
- */
+/** What people accepted, answered or were let in by under it stays on record. */
 export async function removeStep(db: Db, viewer: Viewer, stepId: string): Promise<void> {
   const { room, step } = await managedStep(db, viewer, stepId);
   await db.transaction(async (tx) => {
@@ -148,15 +125,6 @@ export async function removeStep(db: Db, viewer: Viewer, stepId: string): Promis
     await kindOf(STEPS, step.kind)?.removed?.(tx, { viewer, room, step });
     await recordRoom(tx, viewer, "room.gate_step_removed", room.id, { stepId: step.id, kind: step.kind, items: moved.map((m) => m.id), now: next?.id ?? null });
   });
-}
-
-/** The room's live items that open after this step, by name, for the confirm that removes it. */
-export async function itemsOpeningAfter(db: DbOrTx, room: Pick<RoomRow, "id" | "organisationId">, stepId: string): Promise<Array<{ id: string; title: string }>> {
-  return db
-    .select({ id: roomItems.id, title: roomItems.title })
-    .from(roomItems)
-    .where(and(eq(roomItems.organisationId, room.organisationId), eq(roomItems.roomId, room.id), eq(roomItems.opensAfterStepId, stepId), isNull(roomItems.removedAt)))
-    .orderBy(asc(roomItems.position));
 }
 
 /** A step "opens after the NDA" can follow, made when the room has none: the preset's NDA, the deal's own, or starter terms. */
@@ -191,11 +159,8 @@ async function ndaStep(db: Db, viewer: Viewer, room: RoomRow, live: StepRow[]): 
 }
 
 /**
- * When a room item opens (0044; the owner's "Opens" choice): now, after the NDA, after they approve, or
- * after a step already in the gate. "After the NDA" uses the room's NDA step, else makes one (the NDA set on
- * the room's kind, the deal's own in a deal room, otherwise starter terms made as a doc in the room's space,
- * to be edited in place), placed before any approval; "after you approve" uses its approval step, else adds
- * one at the end. Answers the step it now opens after (null for now) and the step it made, if any.
+ * "After the NDA" uses the room's NDA step, else makes one, placed before any approval; an approval step
+ * made here goes at the end.
  */
 export async function setItemOpens(db: Db, viewer: Viewer, itemId: string, opens: OpensChoice): Promise<{ stepId: string | null; added: string | null }> {
   const { room, item } = await managedItem(db, viewer, itemId);
@@ -233,8 +198,8 @@ export async function publishTerms(db: Db, viewer: Viewer, stepId: string): Prom
 }
 
 /**
- * An approval step's decision: the person it asked, whoever the step names now, or anyone who manages the
- * room. A decision can be changed; the latest stands. Letting someone in mails them, while mail is set up.
+ * The person it asked, whoever the step names now, or anyone who manages the room may decide. The latest
+ * decision stands.
  */
 export async function decideApproval(db: Db, viewer: Viewer, approvalId: string, decision: ApprovalDecision): Promise<void> {
   const [ask] = await db.select().from(gateApprovals).where(and(eq(gateApprovals.id, approvalId), eq(gateApprovals.organisationId, viewer.organisationId)));
@@ -255,7 +220,6 @@ export async function decideApproval(db: Db, viewer: Viewer, approvalId: string,
   });
 }
 
-/** The asks waiting on a decision in this room, oldest first, with whom each is from. */
 export async function waitingAsks(db: DbOrTx, room: Pick<RoomRow, "id" | "organisationId">) {
   return db
     .select({ ask: gateApprovals, name: invitees.name, email: invitees.email })

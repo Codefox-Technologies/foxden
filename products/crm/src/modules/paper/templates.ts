@@ -10,12 +10,8 @@ import { fieldMapFor } from "./config";
 import { planDraft } from "./plan";
 
 /**
- * What a Corsac template asks for, in the terms an admin needs to wire it to
- * Fennec: its roles, and each field's id, type and whether it is required.
- *
- * Exists because the prefill is keyed by the TEMPLATE's field ids, and those
- * are not shown anywhere a person would look — without this, configuring the
- * field map means reading Corsac's API by hand.
+ * The prefill is keyed by the template's field ids, which Corsac shows nowhere a person would look, so
+ * Settings lists them from this.
  */
 
 interface TemplateRole {
@@ -31,11 +27,10 @@ interface TemplateField {
   required: boolean;
   readOnly: boolean;
   page: number;
-  /** The placeholder this field belongs to — the person who fills it at signing. */
   roleName: string | null;
 }
 
-export interface TemplateDescription {
+interface TemplateDescription {
   id: string;
   title: string;
   roles: TemplateRole[];
@@ -58,39 +53,36 @@ const REASON_TEXT: Record<CorsacFailReason, string> = {
 };
 
 /**
- * What a refusal means, in words. With the template's id, a `not_found` says
- * which template and both things Corsac's 404 can mean, since it answers a
- * deleted template and one the key cannot see alike: deleted first, because
- * that is what happened (and), and sixteen days of NDAs
- * failed telling people to fix a key that was never wrong. A person's key sees
- * only that person's templates; the organisation service identity's sees every
- * template shared with the organisation.
+ * Corsac answers a deleted template and one the key cannot see with the same 404, so a `not_found` names
+ * the template and both causes, deleted first. A person's key sees only that person's templates; the
+ * organisation service identity's sees every template shared with the organisation.
  */
 export function reasonText(reason: CorsacFailReason, detail?: string, templateId?: string): string {
   if (reason === "not_found" && templateId) return templateNotFoundText(templateId);
   return detail && reason === "invalid" ? `${REASON_TEXT.invalid} ${detail}` : REASON_TEXT[reason];
 }
 
-/** How every "no template" text opens: deleted first, then the key, since Corsac's 404 says either alike. */
 const noTemplateFor = (templateId: string) => `Corsac has no template ${templateId} for this instance's key: it was deleted in Corsac, or`;
 
-/** Kept under the 500 characters a failed paper's card keeps of its error, for an id as long as Corsac allows (100). */
+/**
+ * Must stay under the 500 characters a failed paper's card keeps of its error, for an id as long as Corsac
+ * allows (100).
+ */
 function templateNotFoundText(templateId: string): string {
-  return `${noTemplateFor(templateId)} the key cannot see it. If it was deleted, set another template and its field map in Settings → Options → Agreements drawn at the stage. If not, share the template with the organisation in Corsac and ask whoever runs this server for the organisation service identity's key.`;
+  return `${noTemplateFor(templateId)} the key cannot see it. If it was deleted, set another template and its field map in Settings → Integrations → Documents. If not, share the template with the organisation in Corsac and ask whoever runs this server for the organisation service identity's key.`;
 }
 
 interface KeyHolderCheck {
-  /** Who the key belongs to, as Corsac names them; null when Corsac did not say. */
+  /** As Corsac names them; null when Corsac did not say. */
   holder: CorsacKeyHolder | null;
-  /** Set when the key is a person's, or Corsac could not say: what to do about it. */
+  /** Set when the key is a person's, or Corsac could not say. */
   warning: string | null;
 }
 
 /**
- * Whose Corsac key this instance holds. A person's key works only for the
- * templates that person made and stops when they are switched off, so it is
- * named and warned about; the organisation service identity's (an agent's) is
- * the one to hold. A Corsac too old to answer gets a warning, not an error.
+ * A person's key works only for that person's templates and stops when they are switched off, so it is
+ * warned about: the organisation service identity's is the one to hold. A Corsac too old to answer gets a
+ * warning, not an error.
  */
 export async function checkKeyHolder(who: typeof whoAmI = whoAmI): Promise<KeyHolderCheck> {
   const res = await who();
@@ -108,20 +100,13 @@ export async function checkKeyHolder(who: typeof whoAmI = whoAmI): Promise<KeyHo
 
 interface TemplateCheck {
   templateId: string;
-  /** The paper kinds (and brand-specific entries) drawn from it, as configured. */
   usedFor: string[];
   title: string | null;
   error: string | null;
-  /** Why Corsac would not give it, when it would not. */
   reason: CorsacFailReason | null;
 }
 
-/**
- * Can this instance's key see every template it is configured to draw from?
- * One row per template, from both places a template is set: a pipeline's paper
- * kind and the `paper_templates` setting. Settings shows it, so a key minted by
- * the wrong account is found before a deal fails on it.
- */
+/** One row per template, from both places a template is set: a pipeline's paper kind and `paper_templates`. */
 export async function checkPaperTemplates(
   configured: readonly string[],
   kinds: readonly { key: string; label: string; templateId: string | null }[],
@@ -147,11 +132,8 @@ export async function checkPaperTemplates(
 }
 
 /**
- * What a template Corsac will not give this instance's key means, said once for
- * a save it refuses and for the daily check's notice. Corsac answers a deleted
- * template and one the key cannot see with the same 404, so both are named,
- * deleted first. With the key's holder, a person's key is named
- * for what it is: it sees only the templates that person made.
+ * Both causes of Corsac's 404 are named, deleted first. With the key's holder, a person's key is named for
+ * what it is.
  */
 export function templateGoneText(templateId: string, holder: CorsacKeyHolder | null): string {
   const lead = noTemplateFor(templateId);
@@ -161,15 +143,9 @@ export function templateGoneText(templateId: string, holder: CorsacKeyHolder | n
 }
 
 /**
- * Why a save of `paper_templates` or `paper_fields` is refused, or null. Each
- * template the save names anew (an entry it adds or changes) is asked of
- * Corsac with this instance's key: one Corsac does not give the key is refused,
- * and so is a field map a draft of that template would be refused for
- * (`planDraft`, asked with two parties and no facts, so it says only what is
- * wrong with the map and the template, and no more). Only those refuse. Corsac not connected, down or refusing the key leaves
- * the save alone, since an outage must not stop an admin editing settings, and
- * an entry already saved is not asked again, so one gone template never blocks
- * fixing another (the daily check and Settings report those).
+ * Only a template Corsac does not give this key, or a field map a draft would be refused for, refuses the
+ * save. Corsac not connected, down or refusing the key leaves the save alone, and an entry already saved
+ * is not asked again, so one gone template never blocks fixing another.
  */
 export async function paperSettingRefusal(
   key: "paper_templates" | "paper_fields",
@@ -179,8 +155,8 @@ export async function paperSettingRefusal(
   who: typeof whoAmI = whoAmI,
 ): Promise<string | null> {
   const idOf = (entry: string) => (key === "paper_templates" ? entry.slice(entry.indexOf("=") + 1) : entry.slice(0, entry.indexOf(".")));
-  // A removed entry changes its template's map too (a dropped `role.us` is a draft refused), so its template is
-  // asked as well, unless nothing of it is left to judge.
+  // A removed entry changes its template's map too (a dropped `role.us` is a draft refused), so its template
+  // is asked as well, unless nothing of it is left to judge.
   const kept = new Set(next.map(idOf));
   const changed = [...next.filter((entry) => !before.includes(entry)), ...before.filter((entry) => !next.includes(entry))];
   const ids = [...new Set(changed.map(idOf))].filter((id) => kept.has(id));
@@ -196,11 +172,11 @@ export async function paperSettingRefusal(
   return null;
 }
 
-/** Two parties on two addresses: a map is judged as a draft with both sides named would be. */
+/** A map is judged as a draft with both sides named, on two addresses, would be. */
 const SOME_PARTIES = { counterparty: { name: "Counterparty", email: "counterparty@check.invalid" }, us: { name: "Us", email: "us@check.invalid" } };
 const NO_WORDS = { counterparty: "", us: "" };
 
-/** The same question for the one template a pipeline's paper kind names as its own (`setPaperKind`). */
+/** For the one template a pipeline's paper kind names as its own (`setPaperKind`). */
 export async function templateRefusal(
   templateId: string,
   get: typeof getTemplate = getTemplate,
@@ -250,7 +226,7 @@ export async function describePaperTemplate(templateId: string): Promise<Describ
   return { ok: true, template: describeTemplate(res.value) };
 }
 
-/** The templates this instance's key can draw from, by title, for Settings' pickers; or why Corsac would not say. */
+/** By title; or why Corsac would not say. */
 export async function usableTemplates(): Promise<{ ok: true; templates: Array<{ id: string; title: string }> } | { ok: false; error: string }> {
   const res = await listTemplates();
   return res.ok ? { ok: true, templates: res.value } : { ok: false, error: reasonText(res.reason, res.detail) };

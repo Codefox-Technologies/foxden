@@ -10,9 +10,8 @@ export const dynamic = "force-dynamic";
 const reply = (status: number, body: unknown) => Response.json(body, { status, headers: { "cache-control": "no-store" } });
 
 /**
- * `GET /api/collab/token?page=<id>`: a fresh collab token for the signed-in person on that page
- * (`collabTokenFor`), which the page's `CollabProvider` asks for before every (re)connection. A page
- * that is missing, unreadable or not a doc is one 404.
+ * `GET /api/collab/token?page=<id>`: asked before every (re)connection. Missing, unreadable or not a doc
+ * is one 404.
  */
 export async function GET(req: Request): Promise<Response> {
   const user = await currentUser();

@@ -1,8 +1,7 @@
 /**
- * An artifact upload's bytes (design §10): one HTML file, or a zip holding an `index.html` and the files it
- * uses. A zip is read entry by entry, each inflated as a stream and counted as it arrives, so a zip that
- * claims little and inflates to a lot is stopped at the limit rather than held in memory. Paths are only
- * names here (nothing is written to disk), and one that climbs out of the root is refused.
+ * One HTML file, or a zip holding an `index.html` and its files. Each entry is inflated as a stream and
+ * counted as it arrives, so a zip that claims little and inflates to a lot is stopped at the limit.
+ * Nothing is written to disk, and a path that climbs out of the root is refused.
  */
 import { PassThrough, pipeline, Readable } from "node:stream";
 import JSZip from "jszip";
@@ -26,7 +25,6 @@ const isZip = (b: Buffer) => b.length >= 4 && b[0] === 0x50 && b[1] === 0x4b && 
 /** What a desktop or a checkout leaves in a folder that is no part of it. */
 const IGNORED = (p: string) => p.startsWith("__MACOSX/") || /(^|\/)\.DS_Store$/.test(p) || /(^|\/)Thumbs\.db$/i.test(p) || /(^|\/)\.git\//.test(p);
 
-/** What an upload holds: its HTML and its other files, within the artifact's limits. */
 export async function unpackArtifact(bytes: Buffer, limits: { maxBytes: number; maxFiles: number }): Promise<Unpacked | UnpackRefusal> {
   if (!isZip(bytes)) {
     const html = bytes.toString("utf8");
@@ -96,12 +94,9 @@ const compresses = (path: string) => {
 };
 
 /**
- * A folder as a zip, the way out of what `unpackArtifact` takes in: every file at its path. It is written as a
- * stream, one file open at a time and only as far ahead as its reader has read, so a folder at the limit is never
- * held in memory. A picture, a film, sound or a font is compressed already and is only stored, which costs the
- * server nothing; everything else is deflated. Sizes are written after each file's bytes, as a stream must, and in the directory at the
- * end, where every common tool reads them. A file that cannot be read fails the zip, and a reader that gives up
- * part-way closes whatever file was open.
+ * Written as a stream, one file open at a time and only as far ahead as its reader has read, so a folder
+ * at the limit is never held in memory. Media and fonts are stored, not deflated. A file that cannot be
+ * read fails the zip, and a reader that gives up closes whatever file was open.
  */
 export function packArtifact(files: readonly FolderFile[]): Readable {
   const zip = new JSZip();

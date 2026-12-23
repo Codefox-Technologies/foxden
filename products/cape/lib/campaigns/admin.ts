@@ -22,22 +22,9 @@ import { CAP_LIMITS, DEFAULT_CAPS, OUTCOME_SET_LIMITS, RETRY_LIMITS, RING_LIMITS
   type CampaignState, type CampaignStatePost, type CampaignSummary, type LeadCloseReason, type LeadHeldReason, type WindowProfile } from "./types";
 
 /**
- * Plan 03 P7: Settings → Campaigns' side (stage 8b-2 builds the screens on it). Admin only, in the web process like the other
- * admin pages; every change writes its access-log row in the same transaction, and names the version it read (409
- * `stale_version` when someone else moved it). The engine reads campaigns at the dial, the join and the fence — so a pause,
- * a tightened cap or a new set takes effect on the very next evaluation, a call already decided included.
- *
- *  - **Create**: a draft, with the defaults where nothing is given — 25 s ring, the built-in outbound set and its default
- *    rules, the default caps, the line's hours (the SA marketing hours for sales).
- *  - **Edit**: the rules are checked against the set they will be read with; a purpose changes only while it holds no list.
- *  - **State**: draft → active ⇄ paused; anything → archived, which is final. Running needs a caller ID of the campaign's
- *    client (review fixes M7); any outbound set will do, since the console draws a call's own set's keys (8b-2 lifted M2).
- *    Archiving lets go of its lists the way a removal does (M3).
- *  - **Lists**: only this client's, of this kind of call, not archived, in no other campaign (the database holds the same).
- *    A list leaves only while none of its leads is in flight — on a call, held for a person, or waiting for a wrap-up —
- *    and its leads are then plain preview again (review fixes I2: `letGo`).
- *  - **Leads**: a page of them by state (names: access-logged); a lead's own caller ID; and a held lead released by a person
- *    with a reason (CB-24: an unknown placement is never retried by itself — a person decides it may be).
+ * Every change writes its access-log row in the same transaction and names the version it read. The engine reads campaigns at the
+ * dial, the join and the fence, so a pause or a tightened cap applies to a call already decided. A purpose changes only while the
+ * campaign holds no list. A list leaves only while none of its leads is in flight.
  */
 type Actor = { userId: string; meta: RequestMeta };
 export type CampaignResult = { status: "ok"; campaign: CampaignDetail } | { status: "not_found" } | { status: "invalid"; issues: Problem[] }
@@ -56,10 +43,7 @@ async function leadCounts(q: DbOrTx, ids: string[]): Promise<Map<string, Campaig
   return out;
 }
 
-/**
- * Stage 10 P2: each campaign's calls today — dials, connects and contacts as the outbound report defines them, from its
- * buckets since local midnight in the reporting zone (so the card and Reports → Outbound always agree).
- */
+/** Read from the outbound report's buckets, so the card and Reports always agree. */
 async function todayCounts(q: DbOrTx, ids: string[]): Promise<Map<string, CampaignSummary["today"]>> {
   if (!ids.length) return new Map();
   const zone = await reportingZone();
@@ -86,8 +70,8 @@ export async function campaignDetail(q: DbOrTx, tenantId: string, id: string): P
   const [c] = await q.select().from(campaigns).where(eq(campaigns.id, id));
   const [set] = await q.execute<{ id: string; name: string; version: number; builtin_key: string | null }>(sql`SELECT id, name, version, builtin_key
     FROM outcome_sets WHERE id = ${c.outcomeSetId}`);
-  // 8b-2: the subqueries name `lists.id` outright — drizzle renders a single table's column unqualified (`"id"`), which inside
-  // them is the lead's own id, so `remaining` read 0 for every list.
+  // The subqueries name `lists.id` outright: drizzle renders a single table's column unqualified (`"id"`), which inside
+  // them is the lead's own id.
   const held = await q.select({ id: lists.id, name: lists.name, state: lists.state, numberId: lists.numberId,
     remaining: sql<number>`(SELECT count(*)::int FROM leads WHERE leads.list_id = lists.id AND state <> 'done')`,
     resting: sql<number>`(SELECT count(*)::int FROM leads WHERE leads.list_id = lists.id AND state = 'resting' AND next_eligible_at > clock_timestamp())` }).from(lists)
@@ -118,7 +102,6 @@ export async function listCampaigns(tenantId: string): Promise<CampaignsResponse
     defaults: { caps: DEFAULT_CAPS, ringSeconds: RING_LIMITS.default, windowProfile: "line-hours" } };
 }
 
-/** A line the campaign (or a lead) may present: one of this client's numbers on this instance's driver. */
 async function clientLine(tx: Tx, tenantId: string, clientId: string, numberId: string): Promise<boolean> {
   const [line] = await tx.select({ id: numbers.id }).from(numbers).where(and(eq(numbers.id, numberId), eq(numbers.tenantId, tenantId), eq(numbers.clientId, clientId),
     eq(numbers.driver, driverConfig().id)));
@@ -149,21 +132,16 @@ export async function createCampaign(actor: Actor, tenantId: string, body: Campa
 }
 
 /**
- * 8b-1 review fixes (I2, M3): the leads of lists about to leave their campaign, locked before the campaign row is — the dial
- * locks the lead, then reads its campaign FOR SHARE, so taking them in the same order lets a removal and a dial take turns
- * without a deadlock: a dial already deciding commits first (and its call is then in flight), one that starts later reads
- * the list after the removal.
+ * Locked before the campaign row: the dial locks the lead, then reads its campaign FOR SHARE, so the same order lets a removal and a
+ * dial take turns without a deadlock.
  */
 async function lockLeadsOf(tx: Tx, listIds: string[]): Promise<void> {
   if (listIds.length) await tx.execute(sql`SELECT id FROM leads WHERE list_id IN (${sql.join(listIds.map(i => sql`${i}`), sql`, `)}) AND state <> 'done'
     ORDER BY id FOR UPDATE`);
 }
 /**
- * Let lists go from their campaign (a removal, or the campaign archived): refused while any of their leads is in flight — a
- * call from it still live (ringing or answered), or the lead held for a person (an unknown placement, CB-24; an answer with
- * no wrap-up) — with the count. Otherwise their leads are plain preview again under the list's own rules (8a): a resting
- * lead goes back to new and every plan is cleared, so nothing is stranded; a closed lead stays closed. The caller holds the
- * locks (`lockLeadsOf`, then the campaign).
+ * Refused while any of their leads is in flight or held for a person. A closed lead stays closed. The caller holds
+ * the locks (`lockLeadsOf`, then the campaign).
  */
 async function letGo(tx: Tx, listIds: string[]): Promise<{ inFlight: number } | null> {
   if (!listIds.length) return null;
@@ -177,14 +155,13 @@ async function letGo(tx: Tx, listIds: string[]): Promise<{ inFlight: number } | 
   await tx.update(lists).set({ campaignId: null, updatedAt: sql`clock_timestamp()` }).where(inArray(lists.id, listIds));
   return null;
 }
-/** M7: a campaign with no caller ID of its own runs only while the line default is a number of its client. */
+/** A campaign with no caller ID of its own runs only while the line default is a number of its client. */
 async function borrowsAnotherLine(tx: Tx, tenantId: string, c: typeof campaigns.$inferSelect): Promise<boolean> {
   if (c.numberId) return false;
   const line = await dialLine(tx, tenantId, null);
   return !!line && line.clientId !== c.clientId;
 }
 
-/** The campaign locked for a change, or why it can't change. */
 async function lockedFor(tx: Tx, tenantId: string, id: string, version: number): Promise<typeof campaigns.$inferSelect | { status: "not_found" } | { status: "conflict"; code: CampaignConflict }> {
   const [c] = await tx.select().from(campaigns).where(and(eq(campaigns.id, id), eq(campaigns.tenantId, tenantId))).for("update");
   if (!c) return { status: "not_found" };
@@ -226,7 +203,7 @@ const MOVES: Record<string, readonly string[]> = { draft: ["active", "archived"]
 
 export async function moveCampaign(actor: Actor, tenantId: string, id: string, body: CampaignStatePost): Promise<CampaignResult> {
   const r = await db.transaction(async tx => {
-    // M3: archiving lets go of its lists — their leads are locked first, as a removal locks them (`lockLeadsOf`).
+    // Archiving lets go of its lists: their leads are locked first, as a removal locks them (`lockLeadsOf`).
     const held = body.to === "archived" ? (await tx.select({ id: lists.id }).from(lists).where(and(eq(lists.tenantId, tenantId), eq(lists.campaignId, id)))
       .orderBy(asc(lists.id))).map(l => l.id) : [];
     await lockLeadsOf(tx, held);
@@ -235,7 +212,6 @@ export async function moveCampaign(actor: Actor, tenantId: string, id: string, b
     if (!(MOVES[c.state] ?? []).includes(body.to)) return { status: "conflict", code: "invalid_transition" } as const;
     if (c.version !== body.version) return { status: "conflict", code: "stale_version" } as const;
     if (body.to === "active") {
-      // Running needs a set it can still read its rules with.
       const set = await usableOutboundSet(tx, tenantId, c.outcomeSetId);
       if (!set) return { status: "conflict", code: "outcome_set_unavailable" } as const;
       const problems = rulesProblems(c.retryRules, set.definition, "retryRules");
@@ -258,7 +234,7 @@ export async function moveCampaign(actor: Actor, tenantId: string, id: string, b
 export async function setCampaignLists(actor: Actor, tenantId: string, id: string, body: CampaignListsPut): Promise<CampaignResult> {
   const r = await db.transaction(async tx => {
     const wanted = [...new Set(body.listIds)];
-    // I2: the leads of the lists it would let go, locked before the campaign row (`lockLeadsOf`); the version check below
+    // The leads of the lists it would let go, locked before the campaign row (`lockLeadsOf`); the version check below
     // refuses the change if its lists moved in between.
     const leaving = (await tx.select({ id: lists.id }).from(lists).where(and(eq(lists.tenantId, tenantId), eq(lists.campaignId, id))).orderBy(asc(lists.id)))
       .map(l => l.id).filter(x => !wanted.includes(x));
@@ -280,7 +256,7 @@ export async function setCampaignLists(actor: Actor, tenantId: string, id: strin
   return r.status === "ok" ? { status: "ok", campaign: (await campaignDetail(db, tenantId, id))! } : r;
 }
 
-export const LEADS_PAGE = 100;
+const LEADS_PAGE = 100;
 const STATES: readonly CampaignLeadState[] = ["new", "previewing", "resting", "blocked", "done"];
 
 async function leadRows(q: DbOrTx, where: ReturnType<typeof sql>): Promise<CampaignLeadRow[]> {
@@ -332,18 +308,6 @@ export async function patchLead(actor: Actor, tenantId: string, campaignId: stri
   if (r.status !== "ok") return r;
   const [lead] = await leadRows(db, sql`ld.id = ${leadId}`);
   return { status: "ok", lead };
-}
-
-/**
- * CB-24: a lead held for a person — an attempt whose placement is unknown, or an answered call never wrapped up — is
- * released by a named person with a reason: it may be called from now (the admission still checks every rule then,
- * another call to the person still in progress included).
- */
-export async function releaseLead(actor: Actor, tenantId: string, leadId: string, reason: string): Promise<{ status: "ok" } | { status: "not_found" } | { status: "conflict"; code: "not_held" }> {
-  return db.transaction(async tx => {
-    const r = await releaseInTx(tx, actor, tenantId, leadId, reason);
-    return r === "ok" ? { status: "ok" } as const : r === "not_found" ? { status: "not_found" } as const : { status: "conflict", code: r } as const;
-  });
 }
 
 async function releaseInTx(tx: Tx, actor: Actor, tenantId: string, leadId: string, reason: string): Promise<"ok" | "not_found" | "not_held"> {

@@ -3,7 +3,7 @@
 # Sources of truth: products/pulse/docker-compose.prod.yml (the prod compose,
 # run from /opt/pulse), products/pulse/.env.example (the env contract, pinned
 # to this file by the drift test), and .github/workflows/pulse-deploy.yml,
-# which rolls the stack with `foxden update` through the sidecar below.
+# which rolls the stack with `foxden update` through the updater below.
 #
 # OPERATE, NOT INSTALL: compiled in so `foxden update`, `status`, `backup`,
 # `restore`, `logs` and `doctor` work on Codefox's own box, but `operateOnly`
@@ -29,10 +29,16 @@ stack:
   nameSource: manifest
   composeFiles:
     - docker-compose.prod.yml
-  # The updater sidecar (packages/updater): what `foxden update` drives.
-  profiles:
-    - updater
+  # No updater profile: the box has one updater (/opt/foxden-updater), not one per stack.
+  profiles: []
+  # Removed by `foxden update` before the build is applied (src/stack/retire.ts): the API serves the SPA since Dec 2026, on the same 127.0.0.1:8080.
+  retiredServices:
+    - web
   overlays: []
+  # The box's one Postgres (packages/postgres/box): `init` gives the product a database there and puts this overlay
+  # last in COMPOSE_FILE with BOX_POSTGRES=foxden-postgres. Its tenant, database and owner are the manifest's id.
+  boxPostgres:
+    overlay: deploy/shared-db.compose.yml
 
 sizing:
   # 4 / 8 / 60 [ESTIMATE].
@@ -43,22 +49,26 @@ sizing:
       vcpu: 4
       ramGb: 8
       diskGb: 60
+      # Beside another product [ESTIMATE]: the API (which serves the SPA) at 0.8 to 1.2 GB idle, plus one
+      # semgrep run over a fresh clone.
+      adds: { vcpu: 2, ramGb: 3, diskGb: 20 }
   headroomGb: 1.0
 
-# Loopback-only (api 127.0.0.1:3001, web 127.0.0.1:8080) behind the host nginx
+# Loopback-only (api 127.0.0.1:3001, also on 8080 for boxes set up before the web
+# container went) behind the host nginx
 # (infra/nginx/pulse.vps.conf): no host ports of its own.
 ports: []
 
 # ONE origin: pulse.<domain> serves the portal and the console; nginx sends
-# /api to the API and everything else to the web container.
+# everything to the API, which serves the console's web app too.
 ingress:
   mode: shared
   subdomain: pulse
-  upstreamPort: 8080
+  upstreamPort: 3001
 
 health:
   # The API's loopback port directly, past nginx. `version` is the image's
-  # GIT_SHA (apps/api/Dockerfile), which the sidecar waits for.
+  # GIT_SHA (apps/api/Dockerfile), which the updater waits for.
   url: http://127.0.0.1:3001/api/health
   versionField: version
 
@@ -70,7 +80,6 @@ images:
   # pulse-deploy.yml at the same commit.
   repos:
     - codefox-pulse-api
-    - codefox-pulse-web
     - codefox-updater
 
 backup:
@@ -119,14 +128,18 @@ migrate:
   service: migrate
 
 updater:
-  container: updater
   secretEnv: UPDATER_SECRET
   appId: pulse-updater
+  snapshot: pg:postgres
+  healthUrl: http://api:3001/api/health
+  image: codefox-pulse-api
+  registryEnv: PULSE_REGISTRY
+  stopFirst: [api]
+  services: [api]
 
 # Resend only, and optional: unset, mail is logged instead of sent.
 email:
   used: true
-  optional: true
   sendingDomainEnv: RESEND_FROM_EMAIL
   resendApiKeyEnv: RESEND_API_KEY
   fromEnv: RESEND_FROM_EMAIL
@@ -166,12 +179,13 @@ env:
   # --- fixed
   - key: COMPOSE_PROFILES
     kind: fixed
-    value: "updater"
+    value: ""
 
-  # --- optional: the version pin, the compose file, the sidecar's tunables,
+  # --- optional: the version pin, the compose file, the updater's tunables,
   # the apex, and the registry for a self-built image.
   - shared: tag-pin
   - shared: compose-file
+  - shared: box-postgres
   - shared: updater-knobs
   - shared: apex
   - key: PULSE_REGISTRY
@@ -209,6 +223,11 @@ unmanaged:
   - COMMUNICATIONS_ORIGIN
   - CAPE_ORIGIN
   - LIBRARY_ORIGIN
+  - GROWTH_ORIGIN
+  - SECHURA_ORIGIN
+  - CODEFOX_OAUTH_RELAY
+  # Library keeps Pulse's attachments: with LIBRARY_ORIGIN, every file is stored there. Written by `foxden link set`.
+  - LIBRARY_FILES_SECRET
   - BUG_INTAKE_SECRET
   - BUG_INTAKE_WORKSTREAM_KEY
   - ADMIN_ORIGIN
@@ -216,7 +235,6 @@ unmanaged:
   # Admin's access feed over that same pair: blank is shadow (log, refuse
   # nobody); enforce is an operator's call once the shadow lines are clean.
   - ACCESS_ENFORCEMENT
-  - MCP_ALLOWED_HOSTS
   # Backups, read on the box by deploy/backup.sh and restore-verify.sh.
   - BACKUP_PASSPHRASE_FILE
   - BACKUP_RCLONE_REMOTE

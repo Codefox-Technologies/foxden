@@ -1,62 +1,28 @@
 /* Workspaces and layouts. Import through kit.css; roles only, native disclosure
  * rails and local container frames. The builder's selected options stay ink. */
 @layer components {
-  .fx-split-frame, .fx-settings-layout-frame, .fx-detail-frame, .fx-workspace-frame {
+  .fx-settings-layout-frame, .fx-detail-frame, .fx-workspace-frame {
     min-width: 0; width: 100%; color: var(--fx-ink);
     font: 400 14px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif);
   }
-  .fx-split-frame { min-height: 0; container: split / inline-size; inline-size: 100%; min-inline-size: 0;  box-sizing: border-box; }
   .fx-settings-layout-frame { container: settings / inline-size; inline-size: 100%; min-inline-size: 0;  box-sizing: border-box; }
   .fx-detail-frame { container: detail / inline-size; inline-size: 100%; min-inline-size: 0;  box-sizing: border-box; }
   .fx-workspace-frame { container: workspace / inline-size; inline-size: 100%; min-inline-size: 0;  box-sizing: border-box; }
   .fx-layout-icon { display: inline-flex; align-items: center; flex: none; color: var(--fx-muted); }
-  .fx-layout-icon > svg, .fx-layout-toggle > svg, .fx-split-jump > svg,
+  .fx-layout-icon > svg,
   .fx-settings-picker > svg, .fx-workspace-toggle > svg, .fx-palette-item-grip > svg { width: 16px; height: 16px; flex: none; }
-  .fx-layout-toggle, .fx-settings-picker, .fx-workspace-toggle {
+  .fx-settings-picker, .fx-workspace-toggle {
     display: flex; align-items: center; gap: 8px; box-sizing: border-box;
     color: var(--fx-ink); background: var(--fx-surface); cursor: pointer;
     border: 1px solid var(--fx-control-line, var(--fx-line-strong)); border-radius: var(--fx-radius);
     font: 500 14px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif);
   }
-  .fx-layout-toggle { width: fit-content; min-height: var(--fx-control-h); padding: 6px; white-space: nowrap; }
-  :is(.fx-layout-toggle, .fx-settings-picker, .fx-workspace-toggle):hover { background: var(--fx-hover, var(--fx-surface-2)); }
-  :is(.fx-layout-toggle, .fx-settings-picker, .fx-workspace-toggle):active { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
-  .fx-layout-toggle:focus-visible, .fx-split-jump:focus-visible, .fx-split-list-body:focus-visible, .fx-split-detail:focus-visible,
+  :is(.fx-settings-picker, .fx-workspace-toggle):hover { background: var(--fx-hover, var(--fx-surface-2)); }
+  :is(.fx-settings-picker, .fx-workspace-toggle):active { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
   .fx-settings-nav-link:focus-visible, .fx-settings-picker:focus-visible, .fx-workspace-toggle:focus-visible,
   .fx-workspace-side-body:focus-visible, .fx-workspace-canvas:focus-visible, .fx-palette-item:focus-visible, .fx-option-list:focus-visible:not(:has([data-active])) {
     outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset);
   }
-  .fx-split {
-    position: relative; display: grid; height: 100%; min-height: 0; grid-template-columns: minmax(0, var(--fx-split-size, 320px)) minmax(0, 1fr);
-    border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); background: var(--fx-surface); min-width: 0;
-  }
-  .fx-split-list { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; border-inline-end: 1px solid var(--fx-line); border-start-start-radius: inherit; }
-  .fx-split-list-body { flex: 1; min-height: 0; min-width: 0; overflow: auto; border-radius: inherit; }
-  .fx-split-detail { min-width: 0; min-height: 0; overflow: auto; border-radius: inherit; }
-  .fx-split-list-body:focus-visible, .fx-split-detail:focus-visible { outline-offset: calc(-1 * var(--fx-focus-width) - 2px); }
-  .fx-split-toggle {
-    position: absolute; z-index: 3; inset-block-start: 14px; inset-inline-end: -12px; justify-content: center;
-    width: 24px; height: 24px; min-height: 0; padding: 0; border-color: var(--fx-line); border-radius: var(--fx-radius-pill);
-    color: var(--fx-muted); box-shadow: var(--fx-shadow-sm);
-  }
-  .fx-split-toggle:hover { color: var(--fx-ink); }
-  .fx-split[data-side="end"] .fx-split-toggle { inset-inline-end: auto; inset-inline-start: -12px; }
-  .fx-split[data-collapsed] .fx-split-toggle { inset-inline: 11px auto; }
-  .fx-split-jump:dir(rtl) > .fx-icon { transform: scaleX(-1); }
-  .fx-split-jump { display: none; align-items: center; gap: 6px; width: fit-content; margin: 12px; color: var(--fx-accent-ink); border-radius: var(--fx-radius-sm, 4px); text-decoration: underline; font-size: 13px; }
-  .fx-split-handle {
-    position: absolute; inset-block: 4px; inset-inline-start: calc(var(--fx-split-size, 320px) - 5px);
-    width: 10px; z-index: 2; cursor: col-resize; touch-action: none; border-radius: var(--fx-radius-sm, 4px);
-  }
-  .fx-split-handle::after { content: ""; position: absolute; inset-block: 0; inset-inline-start: 4px; width: 2px; background: transparent; }
-  .fx-split-handle:hover::after, .fx-split-handle:focus-visible::after { background: var(--fx-accent); }
-  .fx-split-handle:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
-  .fx-split[data-side="end"] { grid-template-columns: minmax(0, 1fr) minmax(0, var(--fx-split-size, 320px)); }
-  .fx-split[data-side="end"] > .fx-split-list { grid-column: 2; grid-row: 1; border-inline-end: 0; border-inline-start: 1px solid var(--fx-line); border-start-start-radius: 0; border-start-end-radius: inherit; }
-  .fx-split[data-side="end"] > .fx-split-detail { grid-column: 1; grid-row: 1; }
-  .fx-split[data-side="end"] > .fx-split-handle { inset-inline-start: auto; inset-inline-end: calc(var(--fx-split-size, 320px) - 5px); }
-  .fx-split[data-collapsed] { --fx-split-size: 48px !important; }
-  .fx-split[data-collapsed] > .fx-split-list > .fx-split-list-body { display: none; }
   /* One left edge down the pane. The head padded 12px inline while the rows and
      group heads inside it padded 16px, and a head band above the pane pads
      --fx-page-px, so a host got three different starts in one column straight
@@ -74,8 +40,6 @@
      same case, and without this every host in a column wrote the three
      properties itself. */
   .fx-list-pane-content { min-width: 0; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-  .fx-split-list:has(> .fx-split-toggle) .fx-list-pane-head { padding-inline-end: 24px; }
-  .fx-split[data-side="end"] > .fx-split-list:has(> .fx-split-toggle) .fx-list-pane-head { padding-inline: 24px var(--fx-list-pane-px); }
   .fx-settings-layout-title { margin: 0 0 24px; color: var(--fx-accent-deep, var(--fx-ink)); font-family: var(--fx-font-display, "Sora", sans-serif); font-size: 24px; font-weight: 600; line-height: 1.3; }
   .fx-settings-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 32px; align-items: start; }
   .fx-settings-layout-content { width: 100%; max-width: 760px; min-width: 0; display: grid; gap: 24px; }
@@ -84,6 +48,8 @@
   .fx-settings-nav-label { margin: 0 0 4px; padding-inline: 12px; color: var(--fx-muted); font-size: 12px; font-weight: 600; }
   .fx-settings-nav-link { position: relative; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 9px 12px; border-radius: var(--fx-radius-sm, 4px); text-decoration: none; color: var(--fx-ink); font-size: 14px; font-weight: 500; overflow-wrap: break-word; }
   .fx-settings-nav-link > span:last-child { min-width: 0; }
+  /* A row that leads to Foxden Admin ends in the way-out mark. */
+  .fx-settings-nav-link > .fx-settings-nav-out { margin-inline-start: auto; color: var(--fx-muted); }
   .fx-settings-nav-link:hover { background: var(--fx-hover, var(--fx-surface-2)); }
   .fx-settings-nav-link[aria-current="page"] { background: var(--fx-accent-soft); color: var(--fx-ink); font-weight: 600; border-start-start-radius: 0; border-end-start-radius: 0; }
   .fx-settings-nav-link[aria-current="page"]::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 3px; background: var(--fx-accent); }
@@ -193,22 +159,6 @@
   }
   @media (max-width: 1023px) { .fx-detail-layout { grid-template-columns: minmax(0, 1fr); } .fx-detail-aside { position: static; } }
   @container detail (max-width: 720px) { .fx-detail-layout { grid-template-columns: minmax(0, 1fr); } .fx-detail-aside { position: static; } }
-  @media (max-width: 899px) {
-    .fx-split, .fx-split[data-side="end"] { grid-template-columns: minmax(0, 1fr); height: auto; }
-    .fx-split > .fx-split-list, .fx-split[data-side="end"] > .fx-split-list { grid-column: auto; grid-row: auto; border-inline: 0; border-bottom: 1px solid var(--fx-line); }
-    .fx-split[data-side="end"] > .fx-split-detail { grid-column: auto; grid-row: auto; }
-    .fx-split-handle, .fx-split-toggle { display: none; }
-    .fx-split[data-collapsed] > .fx-split-list > .fx-split-list-body { display: block; }
-    .fx-split-jump { display: flex; }
-  }
-  @container split (max-width: 640px) {
-    .fx-split, .fx-split[data-side="end"] { grid-template-columns: minmax(0, 1fr); height: auto; }
-    .fx-split > .fx-split-list, .fx-split[data-side="end"] > .fx-split-list { grid-column: auto; grid-row: auto; border-inline: 0; border-bottom: 1px solid var(--fx-line); }
-    .fx-split[data-side="end"] > .fx-split-detail { grid-column: auto; grid-row: auto; }
-    .fx-split-handle, .fx-split-toggle { display: none; }
-    .fx-split[data-collapsed] > .fx-split-list > .fx-split-list-body { display: block; }
-    .fx-split-jump { display: flex; }
-  }
   /* The stacked switch (pane, onPaneChange): drawn only where the panes stack, where it shows one of them at a time. */
   .fx-workspace-switch { display: none; }
   /* Fill: side by side, the grid takes the frame's height and each pane scrolls on its own. A pane's body is placed
@@ -231,5 +181,17 @@
     .fx-workspace-frame[data-fill] > .fx-workspace { height: auto; grid-template-rows: none; }
     .fx-workspace-frame[data-fill] .fx-workspace-side[open] .fx-workspace-side-body { position: static; overflow: visible; }
   }
+  /* Tiles (variant="tile" in PaletteTiles): the icon over the name, two to a row, as a page builder's Add a block. */
+  .fx-palette-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; min-width: 0; }
+  .fx-palette-item[data-variant="tile"] {
+    flex-direction: column; justify-content: center; gap: 6px; width: 100%; min-height: 62px; padding: 10px 6px;
+    border-color: var(--fx-line-strong); border-radius: var(--fx-radius-lg); box-shadow: var(--fx-control-lift, var(--fx-shadow-sm));
+    font-weight: 400; font-size: var(--fx-text-sm); color: var(--fx-ink-2); white-space: normal; text-align: center;
+  }
+  .fx-palette-item[data-variant="tile"] .fx-layout-icon { color: var(--fx-ink-2); }
+  /* On the label too: a product's own reset of a button's font (unlayered) would otherwise outrank the tile's size. */
+  .fx-palette-item[data-variant="tile"] .fx-palette-item-label { font-size: var(--fx-text-sm); line-height: 1.3; }
+  .fx-palette-item[data-variant="tile"]:hover:not(:disabled) { border-color: var(--fx-accent-line); background: var(--fx-hover); }
+  .fx-palette-item[data-variant="tile"] .fx-palette-item-grip { display: none; }
   @media (prefers-reduced-motion: reduce) { .fx-palette-item { transition: none; animation: none; } }
 }

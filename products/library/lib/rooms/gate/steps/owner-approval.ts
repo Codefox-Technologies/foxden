@@ -1,9 +1,4 @@
-/**
- * Owner approval (design §11.4): the room's owner, or a person they name, lets the person in. The visitor
- * asks (with a note, if they like); whoever is named is told through `notify` (lib/notifications) and
- * decides on the room's Gate tab, as can anyone who manages the room. A decision can be changed; the
- * latest stands. One person's: an approval admits only the person it names.
- */
+/** An approval admits only the person it names. A decision can be changed; the latest stands. */
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod/v3";
 import type { DbOrTx } from "@/lib/db/client";
@@ -21,7 +16,6 @@ const schema = z.object({
 export type OwnerApprovalConfig = z.infer<typeof schema>;
 export type PreparedApprover = { id: string; name: string };
 
-/** The person who decides now: the one named, or the room's owner. */
 export async function approverOf(db: DbOrTx, room: Pick<RoomRow, "organisationId" | "ownerId">, config: OwnerApprovalConfig): Promise<PreparedApprover> {
   const id = config.approverId ?? room.ownerId;
   const [row] = await db.select({ name: users.name }).from(users).where(and(eq(users.organisationId, room.organisationId), eq(users.id, id)));
@@ -29,7 +23,7 @@ export async function approverOf(db: DbOrTx, room: Pick<RoomRow, "organisationId
 }
 
 /** A person who may decide for this room: active, a person, and able to see the room. */
-export async function mayApprove(db: DbOrTx, room: RoomRow, userId: string): Promise<boolean> {
+async function mayApprove(db: DbOrTx, room: RoomRow, userId: string): Promise<boolean> {
   const [u] = await db
     .select({ id: users.id, role: users.role })
     .from(users)

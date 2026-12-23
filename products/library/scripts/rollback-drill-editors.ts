@@ -1,8 +1,4 @@
-/**
- * The editors' side of scripts/rollback-drill.sh: three browsers (the real provider, a fake
- * IndexedDB each) typing on one page the whole time, while the updater applies each build in
- * DRILL_TAGS, every one of which must fail and roll back. Exits non-zero on any failed check.
- */
+/** Run by scripts/rollback-drill.sh. Every build in DRILL_TAGS must fail and roll back. */
 import { spawn } from "node:child_process";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { sql } from "drizzle-orm";
@@ -31,7 +27,7 @@ function compose(args: string[], input?: Buffer): Promise<Buffer> {
   });
 }
 
-// pg-e2e.sh's apply(): signs and posts /apply from inside the sidecar, then waits for a terminal state.
+// pg-e2e.sh's apply(): signs and posts /apply from inside the box updater, then waits for a terminal state.
 const APPLY = `
   body="{\\"tag\\":\\"$TAG\\"}"
   ts=$(( $(date +%s) * 1000 ))

@@ -31,14 +31,9 @@ export default async function LoginPage({
   const { error, next, email } = params;
   const nextPath = typeof next === "string" ? next : undefined;
 
-  // An already-signed-in user has no business on the sign-in screen, and the
-  // `?next=` they arrived with is where they were headed — through the same
-  // guard the password POST uses, so a hostile `next` cannot become an open
-  // redirect here either. Only an *allowed* session goes on, though: a user
-  // the console has revoked still holds a valid Pampas session, and
-  // `requirePageUser` sends them here — so bouncing them back on the strength
-  // of that cookie alone is an infinite redirect. Signing out is the way off
-  // this page for them.
+  // Someone already signed in goes on to `?next=`, through the same guard the password POST uses, or it is an
+  // open redirect. Only an allowed session goes on: a user revoked in Admin still holds a valid session and
+  // `requirePageUser` sends them here, so bouncing them back would loop forever.
   const user = await currentUser();
   if (user && (await decideAccess(user.id)).allow) redirect(safeReturnPath(nextPath) ?? "/forms");
 
@@ -49,10 +44,8 @@ export default async function LoginPage({
   if (login.start) redirect(login.start);
 
   const errorCode = typeof error === "string" ? error : undefined;
-  // The suite's words for every refusal (`messages/signIn`): the password
-  // door's `invalid` / `too_many` and the Codefox leg's reasons alike. None
-  // echoes anything a provider said, and an unrecognised code reads as the
-  // generic failure rather than rendering the caller's string.
+  // The suite's words for every refusal. None echoes anything a provider said, and an unrecognised code reads
+  // as the generic failure rather than rendering the caller's string.
   const message = signInError(errorCode, "Pampas Forms");
   // A refused password (`invalid`, `too_many`) comes back to the form itself:
   // the refusal drawn in it and focused on arrival, the address that was typed
@@ -68,7 +61,7 @@ export default async function LoginPage({
   return (
     <SignInScreen
       brand={<ProductLockup app="pampas" height={26} />}
-      noAccess={noAccessEntry(errorCode, adminHome({ CODEFOX_AUTH_ISSUER: env().CODEFOX_AUTH_ISSUER, CODEFOX_AUTH_ORIGIN: env().CODEFOX_AUTH_ORIGIN }))}
+      noAccess={noAccessEntry(errorCode, adminHome({ CODEFOX_AUTH_ISSUER: env().CODEFOX_AUTH_ISSUER, CODEFOX_AUTH_ORIGIN: env().CODEFOX_AUTH_ORIGIN }), "pampas")}
       intro="Sign in to manage your Pampas Forms."
       error={refused ? null : message}
       notice={signInNotice(params.signed_out, login.adminDown)}

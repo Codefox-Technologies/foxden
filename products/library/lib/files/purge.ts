@@ -1,27 +1,21 @@
 /**
- * Purge of a file version, or of an image in a doc (design §5.3, §16.4), beside `lib/write/purge.ts`'s
- * purge of a doc's text and on the same terms: only an active admin, with a reason, recorded in `audit`,
- * in one transaction under the page lock inside `SET LOCAL library.purge = 'on'` (the versions trigger
- * refuses it otherwise).
- *
- * For each chosen version: its reference to its bytes goes (the `blob_refs` trigger marks the blob
- * unreferenced when it was the last), with its extracted text, its derived data and any unused link to
- * download it; the row stays, with no hash and no name and `purged_at` set, so the history keeps its
- * numbers. For each chosen image of a doc (by hash), the page's references to it go, its own and its
- * versions': the image is no longer served, and its markdown link shows nothing. The page is indexed
- * again, so search holds none of a purged version's text, and a share or room item pinned to what went
- * is withdrawn (`withdrawPurged`, lib/write/pins.ts). The bytes themselves go when no other
- * reference remains, through the sweeper after the retention period (§15.3), and the answer lists every
- * other page holding the same bytes that the admin can read, so they can purge those together.
- *
- * What it cannot reach, the dialog says, as for a doc: downloads already made, and backups until they
- * age out (backup.sh's copy keeps bytes only while a kept dump refers to them).
+ * Purge of a file version, or of an image in a doc: only an active admin, with a reason, recorded in
+ * `audit`, in one transaction under the page lock inside `SET LOCAL library.purge = 'on'` (the versions
+ * trigger refuses it otherwise).
+ * A purged version loses its bytes' reference, its text, its derived data and unused download links; the
+ * row stays with `purged_at`, so the history keeps its numbers. An image is no longer served. The page is
+ * indexed again, and a share or room item pinned to what went is withdrawn (`withdrawPurged`). The bytes
+ * go through the sweeper once nothing else refers to them, and the answer lists other pages holding them
+ * that the admin can read. It cannot reach downloads already made, nor backups until they age out.
+ * A person's alone: no tool calls this or `removeOldVersion`.
  */
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { getDb, type Db, type Tx } from "@/lib/db/client";
 import { withPageLock } from "@/lib/doc/log";
 import { audit, blobRefs, fileTexts, pages, spaces, transferLinks, users, versions } from "@/lib/db/schema";
 import { newId } from "@/lib/ids";
+import { fileVersions } from "./read";
+import { MAX_RELEASE_REASON } from "./release";
 import { indexFileVersion } from "@/lib/search/index";
 import { readableSpace, type Viewer } from "@/lib/spaces/access";
 import { withdrawPurged } from "@/lib/write/pins";
@@ -31,14 +25,13 @@ export interface FilePurgeInput {
   actorId: string;
   organisationId: string;
   pageId: string;
-  /** Which versions' files to purge. */
   versions: number[];
   /** A doc's images to purge, by hash (the `<hash>` of its `/api/pages/<id>/images/<hash>` links). */
   images?: string[];
   reason: string;
 }
 
-export interface SamePage {
+interface SamePage {
   pageId: string;
   title: string;
   spaceName: string;
@@ -117,7 +110,29 @@ export async function purgeFileVersions(input: FilePurgeInput, db: Db = getDb())
   });
 }
 
-/** Every page the admin can read still holding any of the hashes, by a version or by itself (one they cannot read is not named, §7.5). */
+export type VersionRemoved = { ok: true; elsewhere: SamePage[] } | { ok: false; message: string };
+
+/**
+ * The latest is never removed here: it is what the page, its links and its search show. That is asked
+ * before the purge, which would record itself even with nothing to remove.
+ */
+export async function removeOldVersion(db: Db, viewer: Viewer, input: { pageId: string; version: number; reason: string }): Promise<VersionRemoved> {
+  const refused = (message: string): VersionRemoved => ({ ok: false, message });
+  if (viewer.role !== "admin") return refused("Only a manager of the organisation removes a version.");
+  const reason = input.reason.replace(/\s+/g, " ").trim();
+  if (!reason) return refused("Say why it is removed: the reason is kept in the audit.");
+  if (reason.length > MAX_RELEASE_REASON) return refused(`A reason is at most ${MAX_RELEASE_REASON} characters.`);
+  // A version with no size has no file: one removed already, or a page that is not a file.
+  const held = ((await fileVersions(db, viewer, input.pageId)) ?? []).filter((v) => v.size !== null);
+  if (!held.some((v) => v.number === input.version)) return refused("There is no such version to remove: it may have been removed already.");
+  if (held[0]!.number === input.version) return refused("This is the latest version. Upload a new copy first, then remove this one.");
+  const purged = await purgeFileVersions({ actorId: viewer.id, organisationId: viewer.organisationId, pageId: input.pageId, versions: [input.version], reason }, db);
+  if (!purged.ok) return refused(purged.reason === "forbidden" ? "Only a manager of the organisation removes a version." : "There is no such version to remove.");
+  if (!purged.versions.length) return refused("There is no such version to remove: it may have been removed already.");
+  return { ok: true, elsewhere: purged.elsewhere };
+}
+
+/** Every page the admin can read still holding any of the hashes, by a version or by itself (one they cannot read is not named). */
 async function pagesHolding(tx: Tx, viewer: Viewer, hashes: string[]): Promise<SamePage[]> {
   const rows = await tx
     .select({ pageId: pages.id, title: pages.title, spaceName: spaces.name, number: versions.number })

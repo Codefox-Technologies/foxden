@@ -16,7 +16,6 @@ import { renderHtmlTemplate, renderTemplate, type TemplateVars } from "./render"
 import { unsubscribeUrl } from "./unsubscribe";
 import { DEN } from "@codefox/shared/email/brand-tokens.ts";
 
-/** Resolve a template by brand + slug (single-language: English). */
 async function resolveTemplate(db: DbOrTx, brandId: string, slug: string) {
   const rows = await db
     .select()
@@ -34,13 +33,8 @@ async function resolveTemplate(db: DbOrTx, brandId: string, slug: string) {
 }
 
 /**
- * Visible opt-out, appended to every templated body. The `List-Unsubscribe`
- * header is the one providers act on, but plenty of clients never surface it
- * — a recipient who cannot find a link marks the mail as spam instead, which
- * costs the sending domain far more than the footer costs the design.
- *
- * The URL is ours (built from APP_ORIGIN and a derived token), never
- * user-supplied, so it is safe to interpolate unescaped.
+ * Visible opt-out on every templated body: a recipient who cannot find a link marks the mail as spam. The
+ * URL is ours (APP_ORIGIN and a derived token), never user-supplied, so it is interpolated unescaped.
  */
 function unsubscribeFooterHtml(url: string): string {
   return (
@@ -58,14 +52,9 @@ interface QueueEmailInput {
 }
 
 /**
- * Render + persist an outbound email and enqueue the send job in the
- * same transaction. Returns null (and does nothing) when the contact
- * has no email address, has unsubscribed, or the template is missing.
- *
- * The unsubscribe footer is appended here rather than at send time so the
- * stored `bodyHtml`/`bodyText` are byte-for-byte what the recipient received
- * — the message row stays a faithful record, which is the whole point of
- * persisting it.
+ * The send job is enqueued in the same transaction. Returns null, and does nothing, when the contact has
+ * no email address, has unsubscribed, or the template is missing. The footer is appended here, not at send
+ * time, so the stored body is exactly what the recipient got.
  */
 export async function queueTemplateEmail(
   tx: DbOrTx,
@@ -75,11 +64,10 @@ export async function queueTemplateEmail(
     await tx.select().from(contacts).where(eq(contacts.id, input.contactId)).limit(1)
   )[0];
   if (!contact?.email) return null;
-  // A hard stop, checked at queue time: an already-enrolled sequence must not
-  // keep firing at someone who opted out between steps.
+  // A hard stop, checked at queue time.
   if (contact.emailUnsubscribedAt) return null;
 
-  // The company's name from Admin for the brand the instance was set up with, so {{brandName}} is not the installer's placeholder.
+  // With the company's name from Admin, so {{brandName}} is not the installer's placeholder.
   const brand = await getSendingBrand(tx, input.brandId);
   if (!brand) return null;
 
@@ -114,8 +102,7 @@ export async function queueTemplateEmail(
 
   const id = newId("eml");
   const optOut = unsubscribeUrl(input.contactId);
-  // `bodyText` is optional on a template; when it is unset the message goes
-  // out HTML-only, exactly as it did before this column was read.
+  // Unset, the message goes out HTML-only.
   const bodyText = template.bodyText
     ? `${renderTemplate(template.bodyText, vars)}\n\n--\nUnsubscribe: ${optOut}`
     : null;
@@ -142,12 +129,15 @@ export async function queueTemplateEmail(
   return id;
 }
 
-/** Called by the worker after a successful Resend API call. An email sent to
- * a lead's person is an outreach attempt (`moveLeadForEmail`). */
+/**
+ * Called only once the mail service has taken the mail. An email sent to a lead's person is an outreach
+ * attempt (`moveLeadForEmail`).
+ */
 export async function markEmailSent(
   tx: DbOrTx,
   emailMessageId: string,
   resendId: string | null,
+  actorUserId: string | null = null,
 ): Promise<void> {
   const msg = (
     await tx.select().from(emailMessages).where(eq(emailMessages.id, emailMessageId)).limit(1)
@@ -164,6 +154,7 @@ export async function markEmailSent(
     subjectId: msg.dealId ?? msg.contactId,
     contactId: msg.contactId,
     dealId: msg.dealId,
+    actorUserId,
     title: `Email sent: ${msg.subject}`,
     payload: { emailMessageId, toEmail: msg.toEmail },
   });
@@ -171,7 +162,7 @@ export async function markEmailSent(
     contactId: msg.contactId,
     activityId,
     at: sentAt,
-    actorUserId: null,
+    actorUserId,
     cause: "Email sent",
     source: "email-sent",
   });
@@ -199,11 +190,7 @@ type ResendEventType =
   | "email.clicked"
   | "email.bounced";
 
-/**
- * Apply a Resend delivery event to the stored message; records the
- * timeline activity and fires the matching automation trigger.
- */
-/** Delivery-status lifecycle rank; bounced/failed are terminal (5). */
+/** bounced and failed are terminal (5). */
 const EMAIL_STATUS_RANK: Record<string, number> = {
   queued: 0,
   sent: 1,
@@ -214,12 +201,8 @@ const EMAIL_STATUS_RANK: Record<string, number> = {
   failed: 5,
 };
 
-/**
- * Monotonic email status: webhook events can arrive out of order, so we
- * never downgrade a richer status (a late "delivered" must not overwrite
- * an already-recorded "clicked"). Returns whichever status ranks higher.
- */
-export function higherEmailStatus(current: string, incoming: string): string {
+/** Webhook events can arrive out of order, so a late "delivered" must not overwrite a recorded "clicked". */
+function higherEmailStatus(current: string, incoming: string): string {
   return (EMAIL_STATUS_RANK[incoming] ?? 0) >= (EMAIL_STATUS_RANK[current] ?? 0)
     ? incoming
     : current;

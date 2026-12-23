@@ -11,6 +11,8 @@ export interface FormSettings {
   reminders?: { cadenceDays: number; cap: number };
   respondentLinkTemplate?: string;
   ogImage?: boolean;
+  /** The hosted form's submit button, where it is not the language's "Submit" (a form's own words). */
+  submitLabel?: string;
 }
 
 export const forms = pgTable("forms", {
@@ -51,3 +53,15 @@ export const formAssets = pgTable("form_assets", {
   storageKey: text("storage_key").notNull().unique(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("form_assets_created_idx").on(t.createdAt)]);
+
+/**
+ * The unique key makes it once per form there, however often it is asked for. `origins` is kept apart from
+ * `forms.allowed_origins`: the framing policy and the embed allow list read both.
+ */
+export const growthForms = pgTable("growth_forms", {
+  growthFormKey: text("growth_form_key").primaryKey(),
+  formId: text("form_id").notNull().unique().references(() => forms.id, { onDelete: "cascade" }),
+  origins: text("origins").array().notNull().default([]),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});

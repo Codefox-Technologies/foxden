@@ -11,8 +11,8 @@ mode: both
 This page shows you what Foxden is made of and how the parts talk to each other, so you can reason about what
 happens on your server before you install it or change it.
 
-Foxden is a set of separate apps on one server. Each app (Fennec, Arctic, Corsac, Pampas, Culpeo, Cape and Vulpes)
-is its own program with its own database, and each can run alone. Foxden Admin joins them: it signs people in, holds
+Foxden is a set of separate apps on one server. Each app (Fennec, Arctic, Corsac, Pampas, Culpeo, Cape, Vulpes, Swift
+and Sechura) is its own program with its own database, and each can run alone. Foxden Admin joins them: it signs people in, holds
 the company's people and settings, and is the one door for AI and for assistants. Every request one part sends
 another is signed, and no app asks Admin who may see a page while drawing it.
 
@@ -35,7 +35,7 @@ another is signed, and no app asks Admin who may see a page while drawing it.
         |                    |                     v            v commands
    +----+--------+--------+--------+--------+-------+------+---------+
    | Fennec | Arctic | Corsac | Pampas | Culpeo | Cape | Vulpes       |
-   | each: its own database and its own updater                     |
+   | each: its own database; one updater serves them all              |
    +---+-------------+--------+--------+--------------------+--------+
        |             files: Fennec, Corsac, Pampas, Culpeo  |
        |             and Admin keep their bytes in Vulpes   |
@@ -55,8 +55,9 @@ that is not connected to Admin keeps its own sign-in and its own People page.
 
 One proxy owns ports 80 and 443 and forwards each address to the app behind it. When you install with `foxden`, each
 app gets an address under one domain: `admin.`, `crm.` (Fennec), `meet.` (Arctic), `sign.` (Corsac), `forms.`
-(Pampas), `agent.` (Culpeo), `calls.` (Cape) and `library.`. The proxy gets certificates from Let's Encrypt, or uses
-its own certificate authority on an office network. See [Install Foxden](/self-host/install).
+(Pampas), `agent.` (Culpeo), `calls.` (Cape), `library.`, `growth.` (Swift) and `work.` (Sechura). The proxy gets
+certificates from Let's Encrypt, or uses its own certificate authority on an office network. See
+[Install Foxden](/self-host/install).
 
 ### Foxden Admin
 
@@ -80,14 +81,15 @@ Admin is a component every connected app relies on, without being in the way of 
 
 ### Vulpes as the file store
 
-Vulpes is an app people use for pages and files, and it is also where Fennec, Corsac, Pampas, Culpeo and Admin keep
-the bytes of their files once the server links them. See [Vulpes as the file store](/how-it-works/file-store).
+Vulpes is an app people use for pages and files, and it is also where Fennec, Corsac, Pampas, Culpeo, Swift, Sechura
+and Admin keep the bytes of their files once the server links them. See
+[Vulpes as the file store](/how-it-works/file-store).
 
 ### The updater
 
-Every app's stack carries the same small updater container. It pulls a new build, takes a snapshot of the database,
-starts the new build, waits for it to report the new version, and puts the database and the previous build back if
-it does not. `foxden update`, Admin's **Update** buttons and automatic updates all ask it the same way. See
+One small updater container serves every app on the server, from its own folder, `/opt/foxden-updater`, and
+updates one app at a time. For each app it pulls a new build, takes a snapshot of the app's database, starts the new
+build, waits for it to report the new version, and puts the database and the previous build back if it does not. `foxden update`, Admin's **Update** buttons and automatic updates all ask it the same way. See
 [Update and restart the apps](/self-host/update).
 
 ### The renderer
@@ -96,6 +98,7 @@ The renderer turns HTML into PDF with a headless Chromium. Vulpes runs one for P
 you turn it on, for quote PDFs. It sits on an internal network with no route off the server, runs read-only as a user
 that is not root with no Linux capabilities, and aborts every request the page makes except to `data:` addresses, so
 a document cannot fetch anything while it prints.
+Sechura runs one of its own for the documents it makes.
 
 ### The `foxden` command line
 

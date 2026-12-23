@@ -11,7 +11,6 @@ import { Td } from "@/components/ui";
 import { anchorBefore } from "@/lib/reorder";
 import { moveStageAfterAction } from "../actions";
 
-/** One stage row as the server page drew it: its cells after the grip and number. */
 interface StageRow {
   id: string;
   slug: string;
@@ -23,10 +22,8 @@ interface StageRow {
 }
 
 /**
- * A pipeline's stages as table rows an admin drags into order (Corwin).
- * The ⋯ menu's Move up and Move down stay beside the grip as the way in
- * without a drag, and Alt+↑/↓ works on the grip. A drop is saved as "after
- * that stage", shown at once and put back if refused.
+ * Alt+Up/Down works on the grip, and the menu moves a row without a drag. A drop is saved as "after that
+ * stage", shown at once and put back if refused.
  */
 export function StageRows({ pipelineId, rows, editable }: { pipelineId: string; rows: StageRow[]; editable: boolean }) {
   const t = useTranslations("configKit");

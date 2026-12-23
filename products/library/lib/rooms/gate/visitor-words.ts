@@ -1,17 +1,9 @@
-/**
- * What a visitor reads about a gated item while it is shut (0044; the rooms redesign §2): when it opens, in
- * the words of the step it opens after ("Opens after you accept the terms", "Opens after Ada lets you in"),
- * and whether it is theirs to take now, waiting on someone, or refused. Read from the reader's own gate view.
- */
 import type { GateView, StepView } from "./engine";
 import { itemOpens } from "./opens";
 import type { PreparedDealDocument } from "./steps/deal-document";
 import type { PreparedApprover } from "./steps/owner-approval";
 
-/**
- * Whether an item's summary only says when it opens ("Opens once the NDA is accepted."): while the item is shut its
- * status line says that already, in the step's own words, so the summary is left out rather than said twice.
- */
+/** While the item is shut its status line already says it, so such a summary is left out. */
 export const restatesOpening = (summary: string | null): boolean =>
   !!summary && /^\s*(?:it\s+|this\s+)?(?:opens?|unlocks?|(?:is\s+|becomes\s+)?available|is\s+shown)\b.*\b(?:once|after|when|until)\b/i.test(summary);
 
@@ -22,7 +14,7 @@ export function itemStep(view: GateView, item: { gated: boolean; opensAfterStepI
 }
 
 /** "Opens after ..." for a step, in its own words: its kind's, or its own heading when its owner set one. */
-export function opensAfterWords(step: StepView): string {
+function opensAfterWords(step: StepView): string {
   const own = (step.config as { title?: string } | null)?.title;
   if (step.step.kind === "owner-approval") return `Opens after ${(step.prepared as PreparedApprover | null)?.name ?? "the room's owner"} lets you in`;
   if (own) return `Opens after: ${own}`;
@@ -50,12 +42,10 @@ export type ShutItem =
   /** They took it, and someone else decides or signs. */
   | { kind: "waiting"; current: StepView; words: string; on: string | null }
   | { kind: "refused"; words: string }
-  /** Could not be confirmed or checked just now, or cannot be taken here: try again later. */
   | { kind: "later"; current: StepView; words: string }
   /** No live step at all: it opens once the room's people open it. */
   | { kind: "nobody" };
 
-/** Where this reader stands with a shut item: what to say, and what (if anything) is theirs to do. */
 export function shutItem(view: GateView, item: { gated: boolean; opensAfterStepId: string | null }): ShutItem {
   const step = itemStep(view, item);
   if (!step) return { kind: "nobody" };

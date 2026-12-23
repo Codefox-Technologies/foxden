@@ -12,15 +12,19 @@ import { RowActions } from "@/packages/brand/react/RowActions";
 import { DeliveryLog, type DeliveryLogRow } from "./DeliveryLog";
 import {
   DestinationDialog,
-  humanError,
   privateAddress,
   TYPE_LABELS,
   type DestinationInput,
   type DestinationView,
+  type FieldOption,
+  type GrowthFormOption,
+  type GrowthSurveyOption,
   type EmailFieldOption,
   type MappableField,
 } from "./DestinationDialog";
 import { SecretReveal } from "./SecretReveal";
+import { EveryResponseALead } from "../Leads";
+import { humanError } from "@/lib/destinations/words";
 
 function summary(destination: DestinationView, emailFields: EmailFieldOption[]): string {
   const config = destination.config;
@@ -38,10 +42,18 @@ function summary(destination: DestinationView, emailFields: EmailFieldOption[]):
       return `To the address in "${field?.label ?? "a removed field"}"${extras.length > 0 ? `, with ${extras.join(" and ")}` : ""}`;
     }
     case "webhook":
-      return `${config.url} · ${config.events.length} event${config.events.length === 1 ? "" : "s"} · ${config.profile === "den" ? "signs the body only" : "signs timestamp and body"}`;
+      return `${config.url} · ${config.events.length} event${config.events.length === 1 ? "" : "s"}`;
     case "fennec": {
       const mapped = Object.keys(config.mapping).length;
-      return `A Fennec lead per response, ${mapped} field${mapped === 1 ? "" : "s"} mapped`;
+      return `${config.onlyWhenAsked ? "A lead in Customers when somebody presses Make a lead on a response" : "A lead in Customers per response"}, ${mapped} field${mapped === 1 ? "" : "s"} mapped`;
+    }
+    case "growth":
+      return "A sign-up in Marketing per response whose agreement is ticked, confirmed by email first";
+    case "growth_survey":
+      return "An answer to a survey in Marketing per response, joined to a person only by Marketing's own email link or a proven address; files and signatures stay here";
+    case "sechura": {
+      const matched = Object.keys(config.mapping).length;
+      return `A record on ${config.boardName} in Work per response, ${matched} field${matched === 1 ? "" : "s"} matched`;
     }
   }
 }
@@ -53,7 +65,10 @@ function target(destination: DestinationView): string {
     case "email_notify": return config.to.join(", ");
     case "auto_reply": return "respondents";
     case "webhook": return config.url;
-    case "fennec": return "Fennec";
+    case "fennec": return "Customers";
+    case "growth": return "Marketing";
+    case "growth_survey": return "Marketing";
+    case "sechura": return `${config.boardName} in Work`;
   }
 }
 
@@ -65,6 +80,8 @@ function disabledReasonCopy(reason: string): string {
 /** A destination's state, as a word and an icon (canon 6). */
 function state(destination: DestinationView): { word: string; tone: ChipTone; icon: IconName } {
   if (destination.disabledReason) return { word: "Stopped", tone: "danger", icon: "alert-triangle" };
+  if (destination.enabled && destination.blocked) return { word: "Not sending", tone: "warning", icon: "alert-triangle" };
+  if (destination.enabled && destination.config.type === "fennec" && destination.config.onlyWhenAsked) return { word: "When asked", tone: "info", icon: "circle-check" };
   return destination.enabled
     ? { word: "On", tone: "success", icon: "circle-check" }
     : { word: "Off", tone: "quiet", icon: "circle-slash" };
@@ -74,8 +91,12 @@ export function DestinationCard({
   destination,
   emailFields,
   mappableFields,
+  growthForms = [],
+  growthSurveys = [],
+  fields = [],
   log,
   logCapped,
+  setLeads,
   update,
   rotate,
   setEnabled,
@@ -86,8 +107,14 @@ export function DestinationCard({
   destination: DestinationView;
   emailFields: EmailFieldOption[];
   mappableFields: MappableField[];
+  /** For a Growth destination's edit: Growth's forms and the form's fields by id. */
+  growthForms?: GrowthFormOption[];
+  /** For a Growth survey destination's edit: Growth's longer surveys. */
+  growthSurveys?: GrowthSurveyOption[];
+  fields?: FieldOption[];
   log: DeliveryLogRow[];
   logCapped: boolean;
+  setLeads: (when: "every" | "asked") => Promise<{ error?: string }>;
   update: (input: DestinationInput) => Promise<{ ok: true } | { error: string }>;
   rotate: () => Promise<{ secret: string } | { error: string }>;
   setEnabled: (enabled: boolean) => Promise<{ ok: true; requeued?: number } | { error: string }>;
@@ -235,6 +262,12 @@ export function DestinationCard({
               {disabledReasonCopy(destination.disabledReason)}
             </Alert>
           ) : null}
+          {destination.enabled && destination.blocked ? <Alert tone="warning" live="off">{destination.blocked}</Alert> : null}
+          {destination.enabled && destination.config.type === "fennec" && destination.config.onlyWhenAsked ? (
+            <Alert tone="info" live="off" action={<EveryResponseALead setLeads={setLeads} />}>
+              Each new response can become a lead by itself instead.
+            </Alert>
+          ) : null}
           {testResult ? (
             <Alert tone={testResult.ok ? "success" : "danger"} size="sm" onDismiss={() => setTestResult(undefined)}>
               {testResult.text}
@@ -251,6 +284,7 @@ export function DestinationCard({
                 figure: true,
                 tone: destination.failed24h > 0 ? "urgent" : undefined,
               },
+              ...(destination.notSent24h > 0 ? [{ key: "not-sent", label: "Not sent, last 24 hours", value: String(destination.notSent24h), figure: true, tone: "attention" as const }] : []),
             ]}
           />
           <DeliveryLog rows={log} capped={logCapped} replay={replay} />
@@ -267,6 +301,9 @@ export function DestinationCard({
           initial={destination}
           emailFields={emailFields}
           mappableFields={mappableFields}
+          growthForms={growthForms}
+          growthSurveys={growthSurveys}
+          fields={fields}
           submit={submitEdit}
         />
       ) : null}

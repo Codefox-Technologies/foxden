@@ -54,8 +54,7 @@ export default async function TeamPage({
   const filtered = Boolean(query || role || status);
 
   await requireAdmin();
-  // Admin manages people (PEOPLE_MANAGED_BY=admin, FNC-497): there is no People page here (a setting has one
-  // home), and this address leads to Admin's, as the menu does.
+  // While Admin manages people there is no People page here, and this address leads to Admin's.
   const inAdmin = settingsInAdmin().people;
   if (inAdmin) redirect(inAdmin);
 
@@ -67,10 +66,8 @@ export default async function TeamPage({
     listPendingInvites(db),
   ]);
 
-  // `teamRoster` reads the whole roster in one go — it has no filters and no
-  // limit — so narrowing it here is over the COMPLETE set, not over a page of
-  // it, and the counts below stay true. `isRowLocked` also needs every member
-  // to know who the last admin is, which a partial read could not tell it.
+  // `teamRoster` reads the whole roster, so narrowing here keeps the counts true. `isRowLocked` also needs
+  // every member to know who the last admin is.
   const matched = roster.filter((member) => {
     if (role && member.role !== role) return false;
     if (status && member.status !== status) return false;
@@ -79,11 +76,10 @@ export default async function TeamPage({
   });
   const users = matched.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
-  // Signed in through Admin: Admin's People page is the one place to invite.
   const directory = centralDirectoryConfig();
   const join = workplaceJoin();
 
-  // People only: the company's agent has an account but is not a member.
+  // The company's agent has an account but is not a member.
   const people = roster.filter((m) => m.kind !== "agent").length;
   const agents = roster.length - people;
   const admins = roster.filter((m) => m.role === "admin").length;
@@ -101,17 +97,10 @@ export default async function TeamPage({
               {DIRECTORY_COPY.open}
             </LinkButton>
           ) : (
-            /* Fennec had no way to invite anybody: a colleague appeared by
-               signing in with Google and always landed as a member, because
-               "promotion stays a deliberate act rather than a side effect of
-               login". That reasoning is right — this is what makes it possible
-               to honour, by moving the deliberate act to BEFORE the login.
-
-               NOT `MEMBERSHIP_COPY.inviteBlurb`: the shared string says "They
-               will get an email with a link to set up their account", which is
-               true in Corsac and false here — Fennec sends no staff invite
-               mail at all. Correcting the shared string is a three-product
-               decision; this is the Fennec-side one. */
+            /*
+             * NOT `MEMBERSHIP_COPY.inviteBlurb`: it says they will get an email, and Fennec sends no staff invite
+             * mail.
+             */
             <Popup
               variant="primary"
               size="default"
@@ -145,13 +134,8 @@ export default async function TeamPage({
       <SettingsStack>
         <SettingsSection
           title={MEMBERSHIP_COPY.membersTitle}
-          // Who may let themselves in is this instance's own list: the line said
-          // "anyone with a Codefox Workspace account" on every instance. With
-          // Google's and Microsoft's doors closed, or nothing to join by (both
-          // stay on for invited people), it names no domain. Microsoft admits by
-          // domain as Google does, and also by a listed directory. In directory mode
-          // the header already says who signs in and there is no invite form
-          // here, so there is no subtitle.
+          // Who may let themselves in is this instance's own list. With both providers' doors closed, or nothing to
+          // join by, it names no domain. In directory mode there is no subtitle.
           description={
             directory
               ? undefined
@@ -241,7 +225,6 @@ export default async function TeamPage({
                         <Badge tone={user.role === "admin" ? "accent" : "neutral"}>
                           {ROLE_COPY[user.role].label}
                         </Badge>
-                        {/* A manager (PLAT-07): beside their role, set in the row's ⋯. An admin sees the team anyway. */}
                         {user.role !== "admin" && user.seesTeam ? (
                           <Badge tone="outline" title={t("seesTeamHint")}>
                             {t("seesTeam")}
@@ -249,7 +232,6 @@ export default async function TeamPage({
                         ) : null}
                         <ConsoleRoleNote member={user} />
                       </span>
-                      {/* The last-admin reason belongs to the ROW, stated once, under the role and not in the narrow actions cell. */}
                       {isRowLocked(roster, user.id) ? <span className="block whitespace-normal text-xs text-muted-foreground">{MEMBERSHIP_COPY.lastAdmin}</span> : null}
                     </Td>
                     <Td>
@@ -283,13 +265,11 @@ export default async function TeamPage({
           </div>
         </SettingsSection>
 
-        {/* Signed in through Admin, the list stays only while it has
-            something to revoke. */}
         {(!directory || invites.length > 0) && (
           <SettingsSection
             id="invites"
             title={MEMBERSHIP_COPY.invitesTitle}
-            // With no provider the invitation is accepted from its link, with a password (FNC-508).
+            // With no provider the invitation is accepted from its link, with a password.
             description={t(passwordIsTheDoor() ? "invitesBlurbPassword" : "invitesBlurb")}
             flush
           >
@@ -349,17 +329,8 @@ export default async function TeamPage({
 }
 
 /**
- * A member's ⋯ menu: promote or demote, deactivate or reactivate.
- *
- * Fennec had no role control at all: the seed made one admin and every account
- * created afterwards was a member forever. Demotion and deactivation are
- * confirmed, promotion and reactivation are not: one pair takes something away
- * from somebody who has it, the other is undone by the same menu. Both actions
- * can REFUSE (the last active admin), and the refusal comes back as the menu's
- * error toast. The last admin's row carries no menu at all — the page states
- * the reason instead, and the server refuses regardless. The agent's row has
- * no Promote or Demote: its role is fixed at member, and the server refuses
- * that too (`AgentAdminError`).
+ * Demotion and deactivation are confirmed. Both can be refused (the last active admin), and the server
+ * refuses regardless of what the menu shows. The agent's role is fixed at member (`AgentAdminError`).
  */
 function MemberActions({ member, words }: { member: RosterMember; words: { let: string; stop: string; stopConfirm: string } }) {
   const roleAction =
@@ -374,7 +345,6 @@ function MemberActions({ member, words }: { member: RosterMember; words: { let: 
           },
         }
       : { label: MEMBERSHIP_COPY.promote, run: setUserRoleAction.bind(null, member.id, "admin") };
-  // A manager (PLAT-07): a member who sees the team's numbers and records. Taking it away is confirmed, as a demotion is.
   const teamAction = member.seesTeam
     ? {
         label: words.stop,
@@ -406,10 +376,8 @@ function MemberActions({ member, words }: { member: RosterMember; words: { let: 
 }
 
 /**
- * The company's agent, told apart from the people at a glance. It arrives from
- * Codefox Admin, never signs in, and reaches Fennec only through MCP; nothing
- * renders for a person. Beside it, an admin's pencil for how its Slack posts
- * begin (INT-06, the configuration plan's Day 8): the agent is the team's own.
+ * The agent never signs in and reaches Fennec only through MCP. Beside it, an admin's pencil for how its
+ * Slack posts begin.
  */
 async function AgentChip({ member }: { member: RosterMember }) {
   if (member.kind !== "agent") return null;
@@ -425,23 +393,10 @@ async function AgentChip({ member }: { member: RosterMember }) {
 }
 
 /**
- * What Codefox Admin says, shown only when it disagrees with what Fennec says.
- *
- * Two systems hold a role for the same person: the console records which role
- * somebody was *granted*, Fennec's `users.role` decides what they can actually
- * do here, and neither writes to the other. That is the suite's rule, not an
- * oversight — the feed decides whether you are in, the product decides what you
- * can do — but it means an admin can set `fennec:admin` in the console, watch
- * nothing happen in Fennec, and have nowhere to find out why.
- *
- * So the disagreement gets a badge, and the row already carries the control
- * that resolves it: promoting here is one click, and it goes through the
- * last-admin rule and writes the audit event, which is exactly what a change
- * copied automatically from a cache would skip.
- *
- * Agreement renders nothing. A workspace whose console is not wired — local
- * development, and any deployment without `CODEFOX_AUTH_ORIGIN` — has no
- * console role for anybody, so this never appears at all.
+ * Shown only when Codefox Admin's granted role disagrees with Fennec's `users.role`. Neither writes to the
+ * other: the feed decides whether you are in, the product what you can do. Never copy the console's role
+ * over automatically: promoting here goes through the last-admin rule and the audit. With no console wired
+ * this never appears.
  */
 async function ConsoleRoleNote({ member }: { member: RosterMember }) {
   if (!rolesDisagree(member)) return null;

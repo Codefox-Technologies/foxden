@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Holds every portal page to the writing rules in contribute/write-docs.md that a machine can check.
-// Run by `npm run check`; prints each problem as path:line and exits 1 when there is one.
+// Run by `pnpm run check`; prints each problem as path:line and exits 1 when there is one.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';

@@ -1,30 +1,9 @@
 /**
- * Library under load (hardening H17): a new organisation the size of a working install, then a handful of people
- * reading and writing at once through the paths an agent and the screens take, measured.
- *
- *   node --import tsx scripts/load-test.ts [--pages 1600] [--spaces 40] [--readers 6] [--writers 2] [--seconds 60]
- *
- * Needs DATABASE_URL (a disposable local database, `scripts/test-db.sh`: the suite's integration guard refuses a
- * database whose name is not marked test, such as library_test, or that is not on this machine; the organisation it
- * makes is left there), BASE_URL and APP_SECRET (lib/config/env.ts). Prints one row per path:
- * how many, p50, p95, the slowest, and how many answered with an error.
- *
- * - **The install.** Its pages spread over team spaces (whose type lets AI write) and client spaces (whose type lets
- *   AI suggest, so a save there waits for a person), each doc an intro and 3 to 12 sections (Codefox's install: about
- *   1,600 pages in 40 spaces, 13,500 sections), linking [[pages]] of its space and naming others without a link.
- *   Written as the product writes them: pages and versions by insert, each version indexed by `indexDocVersion`.
- *   Some proposals wait before the run starts.
- * - **Vectors**, where the database has pgvector: every page embedded by the product's own pass (`embedPending`)
- *   with the deterministic stand-in model (lib/test/fake-embeddings.ts), served as Admin's gateway on this machine,
- *   so hybrid search and a save's related pages run their real queries. The stand-in answers in about a millisecond:
- *   a real model's time to embed a question is not in these numbers. Without pgvector, both are left out, and it says so.
- * - **The paths.** Readers: read_page, search by words, search by words and meaning (with vectors), list_waiting (each
- *   through the MCP dispatcher, as the gateway's call reaches it, without the audit rail's write), and a space's page
- *   tree as its screen reads it (`spaceTree`). Writers: save_page, a new page (most in a team space, with its link
- *   feedback: links made, mentions not linked, related pages), an update to one of their own, or a proposal in a
- *   client space.
- *
- * At most 8 people at once, 150 seconds, 20,000 pages and 500 spaces, so it never crowds a shared machine.
+ * node --import tsx scripts/load-test.ts [--pages 1600] [--spaces 40] [--readers 6] [--writers 2]
+ * [--seconds 60]
+ * DATABASE_URL must be a disposable local test database; the organisation it makes is left there. The
+ * embedding model is a stand-in, so a real model's time is not in the numbers. The caps keep it from
+ * crowding a shared machine.
  */
 import { parseArgs } from "node:util";
 import { assertIntegrationDatabase } from "@codefox/shared/testing/db-guard.ts";
@@ -57,7 +36,6 @@ function refuseUnsafe(): void {
   if (SECONDS < 5 || SECONDS > 150) throw new Error("Between 5 and 150 seconds.");
 }
 
-/** A small seeded generator, so a fixture is the same every time (scripts/search-load.ts'). */
 function rng(seed: number) {
   let s = seed >>> 0;
   return () => {
@@ -106,7 +84,7 @@ async function main(): Promise<void> {
   const { indexDocVersion } = await import("@/lib/search/index");
   const { embedPending } = await import("@/lib/search/embed");
   const { spaceTree } = await import("@/lib/pages/overview");
-  const { handleMcpMessage } = await import("@/lib/mcp/server");
+  const { handleToolRequest } = await import("@/lib/mcp/server");
   const { libraryToolset } = await import("@/lib/mcp/tools");
   const db = getDb();
 
@@ -120,7 +98,6 @@ async function main(): Promise<void> {
   // A team space's type lets AI write; a client space's lets it suggest, so a save there waits for a person.
   await db.update(spaceTypes).set({ agents: "write" }).where(and(eq(spaceTypes.organisationId, org), eq(spaceTypes.key, "team")));
   await db.update(spaceTypes).set({ agents: "suggest" }).where(and(eq(spaceTypes.organisationId, org), eq(spaceTypes.key, "clients")));
-  // Person 0 the admin; each reader and writer a member, and one more who files the proposals waiting at the start.
   const people = Array.from({ length: READERS + WRITERS + 2 }, (_, i) => ({ id: newId("usr"), role: i === 0 ? ("admin" as const) : ("member" as const), name: `Person ${i}` }));
   await db.insert(users).values(people.map((p) => ({ id: p.id, organisationId: org, email: `${p.id.toLowerCase()}@${domain}`, name: p.name, role: p.role })));
 
@@ -183,10 +160,9 @@ async function main(): Promise<void> {
     keyRef: "key_load",
     sessionId: `mcs_load${tag}${lane}`.replace(/[^0-9A-Za-z_]/g, "x"),
   });
-  let rpc = 0;
   const tool = async (ctx: ReturnType<typeof ctxFor>, name: string, args: Record<string, unknown>) => {
-    const res = await handleMcpMessage({ jsonrpc: "2.0", id: ++rpc, method: "tools/call", params: { name, arguments: args } }, ctx, libraryToolset);
-    const result = res!.result as { isError?: boolean; structuredContent?: Record<string, any>; content?: Array<{ text?: string }> };
+    const res = await handleToolRequest({ method: "tools/call", params: { name, arguments: args } }, ctx, libraryToolset);
+    const result = res.result as { isError?: boolean; structuredContent?: Record<string, any>; content?: Array<{ text?: string }> };
     if (result.isError) throw new Error(`${name}: ${result.structuredContent?.error ?? result.content?.[0]?.text?.slice(0, 120)}`);
     return result.structuredContent ?? {};
   };

@@ -38,7 +38,6 @@ export interface PickersMessages {
   moreOptions: (count: number) => string;
 }
 
-/** The English words, exactly as the library wrote them before they moved here. */
 export const PICKERS_MESSAGES: PickersMessages = {
   useValue: text => `Use '${text}'`,
   noMatches: 'No matches found.',

@@ -67,7 +67,7 @@ list each of its containers with its state and health. `foxden status --watch` r
 - `foxden logs caddy --product arctic`: the web server of Arctic installed on its own, where certificate errors
   show.
 
-Each app's services are named in its compose file: usually `app`, `worker`, `db`, `migrate` and `updater`. Each
+Each app's services are named in its compose file: usually `app`, `db` and `migrate`. Each
 app's page lists its own, for example [Running Fennec](/self-host/running-fennec).
 
 The shared web server in front of the apps is not part of any app, so `foxden logs` does not read it. On the server,
@@ -99,6 +99,8 @@ the build it runs (`version`).
 | Culpeo | `http://127.0.0.1:3024/api/healthz` |
 | Cape | `http://127.0.0.1:3430/api/healthz` (and `/api/healthz/deploy`, which also waits for the call engine) |
 | Vulpes | `http://127.0.0.1:3480/api/health` |
+| Swift | `http://127.0.0.1:3440/api/health` |
+| Sechura | `http://127.0.0.1:3443/api/healthz` |
 
 The same path answers on each app's public address, for example `https://crm.example.com/api/health`, so an uptime
 monitor outside the server can watch it. Arctic installed on its own is behind its sign-in gate, so its public

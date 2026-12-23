@@ -5,22 +5,10 @@ import { unsubscribeContact, verifyUnsubscribeToken } from "@/modules/messaging/
 export const runtime = "nodejs";
 
 /**
- * The other half of the `List-Unsubscribe` header — deliberately public.
- *
- * POST is the one-click path: mail providers fire it from their own
- * infrastructure with no cookies, no session and no browser, so requiring
- * auth here would make the header a lie. The token is the authorisation, and
- * it grants exactly one capability.
- *
- * GET is the footer-link path a human clicks. It performs the unsubscribe too
- * rather than showing a confirm button: an unsubscribe link that needs a
- * second click is the pattern the bulk-sender rules exist to stamp out, and
- * there is no destructive outcome to guard against — the contact stays in the
- * CRM, only the mail stops.
- *
- * Both paths answer identically for a good and a bad token beyond the status
- * code, and neither echoes the address back, so the endpoint cannot be used
- * to test whether a given contact id exists.
+ * The `List-Unsubscribe` header's other half, public on purpose: mail providers fire the POST with no
+ * session, and the token is the authorisation, for this one thing. GET unsubscribes too rather than asking
+ * for a second click, as the bulk-sender rules want. Neither echoes the address back, so it cannot be used
+ * to test whether a contact exists.
  */
 async function handle(req: NextRequest): Promise<NextResponse> {
   const token = req.nextUrl.searchParams.get("t");
@@ -39,7 +27,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 export async function GET(req: NextRequest): Promise<NextResponse> {
   const res = await handle(req);
   if (res.status !== 200) return res;
-  // A human followed the footer link — give them a page, not JSON.
+  // A human followed the footer link: a page, not JSON.
   return new NextResponse(
     `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
       `<title>Unsubscribed</title>` +

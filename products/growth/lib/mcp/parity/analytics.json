@@ -1,0 +1,60 @@
+{
+  "action:components/analytics/actions.ts#addResultsNoteAction": "add_results_note",
+  "action:components/analytics/actions.ts#fetchCountryFileAction": {
+    "exempt": "human",
+    "why": "Try again after a failed download of the country file, on the settings page that shows it. The file is fetched by itself every month, so there is nothing for an assistant to do."
+  },
+  "action:components/analytics/actions.ts#removeResultsNoteAction": "remove_results_note",
+  "action:components/analytics/actions.ts#saveCollectAction": "update_tracked_site",
+  "action:components/analytics/actions.ts#saveLinkCountriesAction": "update_short_link",
+  "action:components/analytics/actions.ts#saveSpikeAlertAction": "update_tracked_site",
+  "action:components/analytics/goals/actions.ts#addGoalAction": "add_goal",
+  "action:components/analytics/goals/actions.ts#archiveGoalAction": "archive_goal",
+  "action:components/analytics/goals/actions.ts#updateGoalAction": "update_goal",
+  "action:components/analytics/reports/actions.ts#answerReportAskAction": {
+    "exempt": "human",
+    "why": "An oversight guard: a person's answer to a Results mail a tool set up, or widened, while the hold is on. Deciding is a screen act of a person and has no tool on purpose; a tool asks through create_results_report or update_results_report and reads what waits through list_waiting (kind results_report) and list_results_reports."
+  },
+  "action:components/analytics/reports/actions.ts#archiveReportAction": "archive_results_report",
+  "action:components/analytics/reports/actions.ts#createReportAction": "create_results_report",
+  "action:components/analytics/reports/actions.ts#pauseReportAction": "pause_results_report",
+  "action:components/analytics/reports/actions.ts#previewReportAction": "send_results_report_preview",
+  "action:components/analytics/reports/actions.ts#removeRecipientAction": "update_results_report",
+  "action:components/analytics/reports/actions.ts#resumeReportAction": {
+    "exempt": "human",
+    "why": "Resume a paused Results mail: a person's only, by design, so a tool that paused a mail (or a person) can never start it sending again; pause_results_report is the tool."
+  },
+  "action:components/analytics/reports/actions.ts#updateReportAction": "update_results_report",
+  "action:components/analytics/share/actions.ts#answerShareAskAction": {
+    "exempt": "human",
+    "why": "An oversight guard: a person's answer to a shared Results link a tool made, or widened, while the hold is on. The link is a page anyone with it opens, so deciding is a screen act of a person and has no tool on purpose; a tool asks through create_results_share or update_results_share and reads what waits through list_waiting (kind results_share) and list_results_shares."
+  },
+  "action:components/analytics/share/actions.ts#createShareAction": "create_results_share",
+  "action:components/analytics/share/actions.ts#revokeShareAction": "revoke_results_share",
+  "action:components/analytics/share/actions.ts#shareLinkAction": {
+    "exempt": "human",
+    "why": "Copy link: a live link's address read again for a person to paste. A link's address is a key anyone can open the page with, so no tool reads it back; create_results_share answers it once, to the one who made it."
+  },
+  "action:components/analytics/share/actions.ts#updateShareAction": "update_results_share",
+  "page:/results/reports/mails/[id]": "get_results_report",
+  "page:/r/stop/[token]": {
+    "exempt": "visitor",
+    "why": "A reader's own stop page for a Results mail, opened from the mail with its token: the reader's surface, not the workspace's; the mail's recipients are get_results_report."
+  },
+  "page:/share/[token]": {
+    "exempt": "visitor",
+    "why": "A shared read-only page of results, opened with its token by whoever holds the link, without signing in: the viewer's surface, not the workspace's. The figures are in get_website_results and the area's read tools; the links are list_results_shares."
+  },
+  "page:/share/[token]/gone": {
+    "exempt": "visitor",
+    "why": "The company card a shared link that does not work, or no longer does, is drawn on, for whoever opened it, without signing in; it reads nothing of the link. The links are list_results_shares."
+  },
+  "route:POST /r/stop/[token]/post": {
+    "exempt": "visitor",
+    "why": "A reader's one-click stop (RFC 8058) or the stop page's button, posted with no session and the recipient's own token; never held."
+  },
+  "route:POST /share/[token]/password": {
+    "exempt": "visitor",
+    "why": "A viewer's password for a shared Results link, posted by its password card with no session, guarded by origin and limits; the link is list_results_shares."
+  }
+}

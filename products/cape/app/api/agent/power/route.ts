@@ -10,19 +10,12 @@ const body = z.discriminatedUnion("action", [
   agentRef.extend({ action: z.literal("start"), campaignId: z.string().regex(/^cmp_[A-Za-z0-9]{16}$/) }).strict(),
   agentRef.extend({ action: z.enum(["pause", "resume", "stop"]) }).strict()]);
 
-/** `GET /api/agent/power` (plan 07 P4): her session's run (or null) and the power campaigns she may start one on. A read. */
 export async function GET(req: Request) {
   const user = await consoleUser(req, false);
   if (user instanceof Response) return user;
   return Response.json(await readPowerForUser(user.id), { headers: noStore });
 }
 
-/**
- * `POST /api/agent/power` (plan 07 P3): her power run — `start` on a campaign set to power, `pause` (after this call),
- * `resume`, `stop`. One engine decision each (`lib/engine/power.ts` `powerAction`); the user comes from the session.
- *   200 { power: PowerView }
- *   409 { code: PowerActionRefusal, power } | stale_session / forced_offline
- */
 export async function POST(req: Request) {
   const user = await consoleUser(req, true);
   if (user instanceof Response) return user;

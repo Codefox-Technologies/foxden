@@ -7,24 +7,8 @@ import { createMarkdown } from "@/packages/brand/react/Markdown.tsx";
 import type { MessageView } from "@/lib/domain/types";
 
 /**
- * How this product renders an authored body as markdown — in one place, so the staff inbox, the
- * visitor panel and the assistance panel cannot disagree about it.
- *
- * It existed in only one of the three before this. `MessageHistory` rendered markdown when
- * `visitor && kind === "outgoing"`, which is the *visitor's* view of a team reply, so an operator
- * reading the same reply in the inbox — and every agent draft, which is the thing most likely to
- * arrive with a list in it — got the markdown source as plain text. The condition also did double
- * duty with the avatar row, which is why the two are separate now.
- *
- * **Why `incoming` stays plain.** A visitor's message was not written as markdown, so rendering it
- * as markdown changes what they said: `*` becomes emphasis, `#` becomes a heading, and a bare URL
- * in a complaint becomes a link an operator can click. Leaving it as text is both more faithful and
- * the side of the trust boundary to be dull on — the bodies here are the only ones a stranger
- * controls.
- *
- * The rendering itself (GFM, no raw HTML, safe hrefs, a link that leaves the app opening in its own
- * tab with no referrer) is the suite's, `packages/brand/react/Markdown.tsx`. What is this product's
- * is `remark-breaks`, because people type messages with single newlines, and `message-markdown`.
+ * `incoming` stays plain: a visitor did not write markdown, and these are the only bodies a stranger controls
+ * (a bare URL would become a link an operator can click).
  */
 
 /** The suite's renderer, bound to this app's react-markdown (knowledge text uses it bare). */

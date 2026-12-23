@@ -20,11 +20,7 @@ async function total(q: Promise<Array<{ total: string | number | null }>>): Prom
   return Number(row?.total ?? 0);
 }
 
-/**
- * Bytes one draft already accounts for: unpurged stored files PLUS the
- * declared sizes of its incomplete unexpired sessions — so parallel
- * sessions can't slip under the quota before any byte lands.
- */
+/** Declared sizes of open sessions count, so parallel sessions cannot slip under the quota before any byte lands. */
 export async function draftUploadBytes(dbx: DbOrTx, responseId: string): Promise<number> {
   const stored = await total(dbx.select({ total: sql<string>`coalesce(sum(${files.size}), 0)` }).from(files)
     .where(and(eq(files.responseId, responseId), isNull(files.purgedAt))));
@@ -34,12 +30,8 @@ export async function draftUploadBytes(dbx: DbOrTx, responseId: string): Promise
 }
 
 /**
- * Bytes the unsubmitted drafts hold (per form when `formId` is given,
- * instance-wide otherwise): unpurged stored files PLUS the bytes their
- * incomplete unexpired sessions have RECEIVED. Declared sizes do not count
- * here, so a session that sends nothing reserves nothing that could block
- * other respondents; acceptPart checks these quotas again as each part lands,
- * so parallel sessions still can't push past them.
+ * Declared sizes do not count here, so a session that sends nothing cannot block other respondents; acceptPart checks
+ * these quotas again as each part lands.
  */
 export async function unsubmittedUploadBytes(dbx: DbOrTx, formId?: string): Promise<number> {
   const draft = formId === undefined ? eq(responses.status, "draft") : and(eq(responses.status, "draft"), eq(responses.formId, formId));

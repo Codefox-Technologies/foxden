@@ -1,13 +1,11 @@
 import { extractMeta } from "@/lib/ceremony/http";
 import { db } from "@/lib/db/client";
 import { resolveVtoken } from "@/lib/documents/queries";
-import { attachmentDisposition, recordAccess, vtokenRateLimited } from "@/lib/seal/verify";
+import { contentDisposition } from "@codefox/shared/files/serve";
+import { recordAccess, vtokenRateLimited } from "@/lib/seal/verify";
 import { getObject } from "@/lib/storage";
 
-/**
- * The certificate of completion for a verification token. No auth: the
- * vtoken is the entitlement, and tombstoned documents still download (§10).
- */
+/** The vtoken is the entitlement, and tombstoned documents still download. */
 export async function GET(req: Request, ctx: { params: Promise<{ vtoken: string }> }) {
   const { vtoken } = await ctx.params;
   const meta = extractMeta(req);
@@ -23,7 +21,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ vtoken: string 
     headers: {
       "content-type": "application/pdf",
       "content-length": String(bytes.length),
-      "content-disposition": attachmentDisposition(`${doc.title} (certificate).pdf`),
+      "content-disposition": contentDisposition(`${doc.title} (certificate).pdf`),
       "cache-control": "no-store",
     },
   });

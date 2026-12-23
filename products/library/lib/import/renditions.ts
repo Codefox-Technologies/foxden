@@ -1,20 +1,9 @@
 /**
- * One page per document (H8; lib/pages/renditions.ts, 0078): which file is another format of a doc (a rendition: its
- * PDF, its Word copy), and which files an import leaves out (its skip list). Pure, so the folder, Notion and
- * Confluence importers and `suggest_renditions` pair by one rule.
- *
- * **The rule.** A file is a rendition of a doc when all of these hold:
- *
- * - its format is one a document is exported to (`RENDITION_FORMATS`: PDF, Word, OpenDocument text, rich text);
- * - they are in the same space, so whoever reads one reads the other;
- * - they answer to the same name: a name of each (its title, and its file's name when that is known), its extension
- *   gone, read as words in any case (`Sales_System-v2.pdf` reads as `sales system v2`, as does a doc titled "Sales
- *   System v2");
- * - they are in the same place: the same folder, or the file sits inside the doc, or a folder named for a format
- *   ("PDF", "Word", "Markdown") stands between either of them and that place (`notes/PDF/plan.pdf` beside
- *   `notes/plan.md`, or `notes/PDF/plan.pdf` beside `notes/Markdown/plan.md`).
- *
- * A file two docs answer to by that rule is paired with neither, and is said to be unsure.
+ * Which file is another format of a doc, and which files an import leaves out; one rule for every
+ * importer. A file is a rendition of a doc when it has one of `RENDITION_FORMATS`, is in the same space
+ * (so whoever reads one reads the other), answers to the same name read as words in any case, and is in
+ * the same place: the same folder, inside the doc, or with a folder named for a format ("PDF", "Word",
+ * "Markdown") between. A file two docs answer to is paired with neither.
  */
 import path from "node:path";
 
@@ -35,7 +24,7 @@ export function formatOf(name: string | null | undefined): string | null {
 }
 
 /** A name as the rule compares it: its document or rendition extension gone, words only, any case. */
-export function nameKey(name: string): string {
+function nameKey(name: string): string {
   const ext = extensionOf(name);
   const bare = DOC_EXTENSIONS.has(ext) || ext in RENDITION_FORMATS ? name.slice(0, -(ext.length + 1)) : name;
   return bare
@@ -53,7 +42,6 @@ export interface RenditionCandidate {
   kind: "doc" | "file" | "artifact";
   /** Its space: only two pages in one space are paired. */
   space: string;
-  /** The folder (or page) it sits in, by the same kind of id; null at the top. */
   parent: string | null;
   /** The names it answers to: its title, and its file's name when that is known. */
   names: string[];
@@ -65,7 +53,7 @@ export interface RenditionFolder {
   parent: string | null;
 }
 
-export type RenditionPlace = "same-folder" | "inside" | "format-folder";
+type RenditionPlace = "same-folder" | "inside" | "format-folder";
 
 export interface RenditionPair {
   file: string;
@@ -75,9 +63,8 @@ export interface RenditionPair {
 }
 
 /**
- * Which files of `candidates` are renditions of which of its docs, by the rule at the top. `folders` names the
- * folders the candidates sit in (by their `parent` ids); a candidate that is itself a folder or a template is
- * left out by the caller. `unsure` lists each file more than one doc answers to.
+ * `folders` names the folders the candidates sit in; the caller leaves out a candidate that is itself a
+ * folder or a template. `unsure` lists each file more than one doc answers to.
  */
 export function pairRenditions(candidates: RenditionCandidate[], folders: ReadonlyMap<string, RenditionFolder>): { pairs: RenditionPair[]; unsure: Array<{ file: string; docs: string[] }> } {
   // A page's place: its folder, or the folder above it when its own is named for a format.
@@ -113,14 +100,7 @@ export function pairRenditions(candidates: RenditionCandidate[], folders: Readon
   return { pairs, unsure };
 }
 
-// ---------------------------------------------------------------------------------------------
-// The skip list
-
-/**
- * What an import leaves out unless its map or options say otherwise: code, stylesheets, build and dependency
- * leftovers, test fixtures and system files, none of them a document a person reads. An SVG is kept (a doc may point
- * at its diagram); an install that wants it out adds `*.svg`.
- */
+/** None of these is a document a person reads. An SVG is kept, since a doc may point at its diagram. */
 export const DEFAULT_SKIP: readonly string[] = [
   "*.py",
   "*.pyc",
@@ -160,7 +140,6 @@ export const DEFAULT_SKIP: readonly string[] = [
   "__pycache__/",
 ];
 
-/** The most patterns a skip list holds, and the longest one. */
 export const SKIP_MAX = 200;
 export const SKIP_PATTERN_MAX = 200;
 
@@ -183,10 +162,8 @@ function globSource(glob: string): string {
 }
 
 /**
- * A skip list as a test: the pattern that leaves a path out (relative to the import's root, `/` between folders), or
- * null. A pattern is an extension (`.py`, which is `*.py`), a name glob matched against the file's own name (`*.css`,
- * `.DS_Store`), a folder named anywhere on the path (`fixtures/`), or a glob over the whole path (`tests/**`), any
- * case.
+ * The pattern that leaves a path out, or null: an extension (`.py`), a name glob (`*.css`), a folder
+ * anywhere on the path (`fixtures/`), or a glob over the whole path (`tests/**`), any case.
  */
 export function skipper(patterns: readonly string[]): (rel: string) => string | null {
   const tests = patterns.map((raw) => {
@@ -203,8 +180,8 @@ export function skipper(patterns: readonly string[]): (rel: string) => string | 
 }
 
 /**
- * An importer script's `--skip`: absent is the default (undefined), `none` (or nothing) skips nothing, else the
- * patterns between commas. Throws for a list `skipListIssue` refuses.
+ * Absent is the default (undefined), `none` (or nothing) skips nothing, else the patterns between commas.
+ * Throws for a list `skipListIssue` refuses.
  */
 export function skipOption(value: string | undefined): string[] | undefined {
   if (value === undefined) return undefined;
@@ -215,7 +192,7 @@ export function skipOption(value: string | undefined): string[] | undefined {
 }
 
 /** Why a skip list cannot be used, or null: a list of at most `SKIP_MAX` non-empty patterns. */
-export function skipListIssue(value: unknown): string | null {
+function skipListIssue(value: unknown): string | null {
   if (!Array.isArray(value) || value.length > SKIP_MAX) return `skip is a list of at most ${SKIP_MAX} patterns.`;
   for (const p of value) if (typeof p !== "string" || !p.trim() || p.length > SKIP_PATTERN_MAX) return `Each pattern in skip is a non-empty string of at most ${SKIP_PATTERN_MAX} characters.`;
   return null;

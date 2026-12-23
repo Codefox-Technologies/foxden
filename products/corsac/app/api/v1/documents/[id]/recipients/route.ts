@@ -7,7 +7,6 @@ import { db } from "@/lib/db/client";
 import { addRecipient } from "@/lib/documents/recipients";
 import { addRecipientBodySchema } from "./schemas";
 
-/** POST /api/v1/documents/{id}/recipients — add a recipient to a draft (spec §5/§8). */
 export async function POST(
   req: Request,
   ctx: { params: Promise<{ id: string }> },

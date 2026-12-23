@@ -1,13 +1,7 @@
 /**
- * The one way a product gets its object store.
- *
- * - **Linked to Library** (its `files:<app>` link resolves: both on `CODEFOX_SUITE` with `CODEFOX_BOX_KEY`, or the
- *   secret wired by hand, and Library's origin known): every byte the product writes goes to Library, and its
- *   old local directory is only read, for files from before the switch.
- * - **Standalone** (no link): the local directory, exactly as before. A product still runs alone.
- *
- * Resolved on every call, from the env the product hands in, so a product needs no restart logic of its own and a
- * test can swap the env. A product never builds `createObjectStore` itself.
+ * The one way a product gets its object store; never build `createObjectStore` yourself. Linked to Library (its
+ * `files:<app>` link and Library's origin resolve): every write goes there and the local directory is only read.
+ * No link: the local directory. Resolved on every call.
  */
 
 import { suiteLink } from "../env/suite.ts";
@@ -25,7 +19,7 @@ export interface ProductObjectStoreOptions {
   fetchImpl?: typeof fetch;
 }
 
-/** Where this product's bytes live right now, for its health page, Admin's Setup page and `foxden doctor`. */
+/** For its health page, Admin's Setup page and `foxden doctor`. */
 export function objectStoreTarget(app: LibraryObjectApp, env: Env): { kind: "library"; origin: string } | { kind: "local" } {
   const link = suiteLink(filesLinkPurpose(app), app, env, "library");
   return link?.origin ? { kind: "library", origin: link.origin } : { kind: "local" };

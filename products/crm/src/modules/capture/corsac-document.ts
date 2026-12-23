@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import {
   documentCompletedSchema,
   type DocumentCompleted,
@@ -15,29 +15,19 @@ import { counterpartyNames, recordClosingSigned } from "@/modules/deals/sow-sign
 import { allPaperKinds, closesDeal } from "@/modules/paper/kinds";
 import { templatesOfKind } from "@/modules/paper/config";
 import { recordPaper } from "@/modules/milestones/service";
-import { paperLeftDraft } from "@/modules/paper/send";
+import { paperEnded, paperLeftDraft } from "@/modules/paper/send";
 import { getSettings } from "@/modules/settings/registry";
 import { createTask } from "@/modules/tasks/service";
 import { isColleague } from "./colleague";
 
 /**
- * Corsac Sign → Fennec: "the SOW came back signed".
- *
- * The fact a CRM most needs and never had a channel for. Until this existed it
- * travelled by somebody saying it out loud, which meant the pipeline's most
- * important state change was the one the pipeline did not know about.
- *
- * The sealed PDF arrives as a **reference**, not as bytes: Fennec stores where
- * it lives and what it hashes to, and fetches it from Corsac — under Corsac's
- * own rules — only when a human actually opens it. See
- * `src/modules/documents/corsac-file.ts`.
+ * The sealed PDF arrives as a reference, never as bytes: it is fetched from Corsac, under Corsac's rules,
+ * when a person opens it (`modules/documents/corsac-file.ts`).
  */
 
 /**
- * Both endpoints that could ever feed this share one key namespace, and the
- * key is derived from the SIGNED body — never from a client header, which an
- * attacker who can replay a valid body could otherwise use to force a
- * duplicate or swallow a new event.
+ * From the signed body, never from a client header, which somebody replaying a valid body could use to
+ * force a duplicate or swallow a new event.
  */
 export function corsacDocumentIdempotencyKey(payload: Record<string, unknown>): string | null {
   return typeof payload.id === "string" && payload.id ? `corsac:${payload.id}` : null;
@@ -47,32 +37,24 @@ export function parseCorsacDocument(payload: unknown): DocumentCompleted {
   return documentCompletedSchema.parse(payload);
 }
 
-/** What the activity carries, so the UI can offer the signed PDF. */
 interface CorsacActivityPayload extends Record<string, unknown> {
   source: "corsac";
   corsacDocumentId: string;
   sourceUrl: string | null;
   verifyUrl: string | null;
-  /** The sealed artifact, as a reference. Never bytes, never a capability. */
+  /** A reference. Never bytes, never a capability. */
   sealed: FileRef | null;
 }
 
 /**
- * Record the signature against every contact who signed, on the deal the
- * document belongs to — the one Fennec drew it for, else the signer's open deal.
- *
- * Deliberately does **not** move the deal to won. A signature is evidence, and
- * the stage is a decision somebody at Codefox makes looking at that evidence —
- * a webhook that advanced the pipeline on its own would make an inbound event
- * from another product able to change this one's numbers.
+ * On the deal the document was drawn for, else the signer's open deal. Must not move the deal to won: the
+ * stage is a person's decision, and an event from another product must not change the pipeline's numbers.
  */
 export async function processCorsacDocument(
   tx: DbOrTx,
   event: DocumentCompleted,
 ): Promise<{ matchedContacts: number; skipped?: string }> {
-  // Paper Fennec prepared is found by its document id, not by who signed: the
-  // two systems reconcile without a search (play 17, D-7). The stage stays
-  // where it is — same one-way rule as below.
+  // Paper Fennec prepared is found by its document id, not by who signed. The stage stays where it is.
   const occurredAtPaper = new Date(event.completedAt);
   const [paper] = await tx
     .select()
@@ -80,25 +62,22 @@ export async function processCorsacDocument(
     .where(eq(dealPapers.corsacDocumentId, event.id))
     .limit(1);
   if (paper && paper.status !== "completed") {
-    await tx
+    const [moved] = await tx
       .update(dealPapers)
       .set({ status: "completed", completedAt: occurredAtPaper, updatedAt: new Date() })
-      .where(eq(dealPapers.id, paper.id));
+      .where(and(eq(dealPapers.id, paper.id), ne(dealPapers.status, "completed")))
+      .returning({ id: dealPapers.id });
     await paperLeftDraft(tx, paper, "completed", "webhook");
-    // The milestone log: a document signed, at the signing time. A test document
-    // is practice and proves nothing.
+    if (moved && !event.testMode) await paperEnded(tx, paper, "completed");
+    // At the signing time. A test document proves nothing.
     if (!event.testMode) await recordPaper(tx, paper, "completed", { completedAt: occurredAtPaper });
   }
-  // A test document is practice. Fennec's own record of its paper still says
-  // what Corsac says (above), but nothing else happens: no "Signed" line on a
-  // real contact, no stamp, no proposal (play 18, W-7). An older Corsac sends
-  // no flag, which reads as not a test.
+  // Fennec's own record of its paper is still updated above, but a test document leaves no line on a
+  // contact, no stamp and no proposal. An older Corsac sends no flag, which reads as not a test.
   if (event.testMode) return { matchedContacts: 0, skipped: "a test document" };
 
-  // Play 18: Fennec's own closing document (a kind its pipeline marks as
-  // closing the deal, DEAL-11) stamps its deal, even when the nightly sync
-  // marked the paper completed first, which is why this does not sit inside
-  // the branch above. Writing it twice is a no-op by construction.
+  // Stamps the deal even when the nightly sync marked the paper completed first, which is why this is
+  // outside the branch above. Writing it twice is a no-op.
   if (paper && (await closesDeal(tx, paper.dealId, paper.kind))) {
     await recordClosingSigned(tx, {
       dealId: paper.dealId,
@@ -116,9 +95,7 @@ export async function processCorsacDocument(
       event.signers.map((s) => normalizeEmail(s.email)).filter((e): e is string => Boolean(e)),
     ),
   ];
-  // Signed by nobody Fennec knows: Fennec's own paper has already recorded it
-  // above; anything else is passed over with the reason where the delivery log
-  // shows it, rather than "processed" with nothing written anywhere.
+  // Signed by nobody Fennec knows: passed over with the reason, so the delivery log shows it.
   const nobody = paper ? { matchedContacts: 0 } : { matchedContacts: 0, skipped: "signed by nobody Fennec knows" };
   if (emails.length === 0) return nobody;
 
@@ -132,8 +109,7 @@ export async function processCorsacDocument(
   const participants = event.signers.map((s) => s.name || s.email);
 
   for (const contact of matched) {
-    // By document first: Fennec's own paper lands on the deal it was drawn for,
-    // the same record its "opened" line went to (play 15).
+    // Fennec's own paper lands on the deal it was drawn for, the same record its "opened" line went to.
     const deal = await dealForCorsacDocument(tx, event.id, contact.id);
 
     const payload: CorsacActivityPayload = {
@@ -145,8 +121,7 @@ export async function processCorsacDocument(
     };
 
     await recordActivity(tx, {
-      // `system`, not `note`: nobody at Codefox authored this. It is something
-      // that happened to the record.
+      // `system`, not `note`: nobody here authored this.
       kind: "system",
       subjectType: deal ? "deal" : "contact",
       subjectId: deal ? deal.id : contact.id,
@@ -163,7 +138,7 @@ export async function processCorsacDocument(
   return { matchedContacts: matched.length };
 }
 
-/** The human-readable body on the activity. Links only — no bytes, no tokens. */
+/** Links only: no bytes, no tokens. */
 export function renderCorsacBody(event: DocumentCompleted): string {
   const lines = [
     `${event.title} was signed by ${event.signers.length} ${
@@ -177,13 +152,9 @@ export function renderCorsacBody(event: DocumentCompleted): string {
 }
 
 /**
- * Is this one of our closing templates? Recognised by the template it was made
- * from, never by its title, which a person typed: the template of any kind a
- * pipeline marks as closing the deal (its own, else a brand's paper_templates
- * row for that kind), and any template Fennec has ever drawn such a kind from:
- * a template replaced does not stop the documents already made from it
- * closing. A template a kind that closes nothing uses today is that kind's,
- * whatever an old misconfiguration once drew.
+ * Recognised by its template, never by its title, which a person typed: the template of any kind that
+ * closes the deal, and any template such a kind was ever drawn from, since replacing one does not stop its
+ * documents closing. A template that a kind which closes nothing uses today is that kind's.
  */
 async function isClosingTemplate(tx: DbOrTx, templateId: string): Promise<boolean> {
   const configured = (await getSettings(tx)).paperTemplates;
@@ -203,14 +174,9 @@ async function isClosingTemplate(tx: DbOrTx, templateId: string): Promise<boolea
 }
 
 /**
- * A closing document somebody made from our template by hand in Corsac, rather than with
- * Fennec's Prepare. No paper row says which deal it is for, so the signers say:
- * the client's people (never ours), and every deal of theirs it could close —
- * the open ones, and any won by hand before an SOW was heard of. One deal —
- * stamp it, and the rest of the play follows. More than one — guessing which
- * deal a signed contract closes is the one wrong answer here that costs money,
- * so nothing is stamped and a person is asked. None — the signature is still
- * recorded below, on the contact.
+ * No paper row says which deal a hand-made document is for, so the client's signers do: every deal of
+ * theirs it could close, open or won by hand before an SOW was heard of. One deal is stamped. With more
+ * than one, nothing is stamped and a person is asked: guessing which deal a contract closes costs money.
  */
 async function stampHandMadeClosing(tx: DbOrTx, event: DocumentCompleted): Promise<void> {
   const theirs: string[] = [];
@@ -247,7 +213,7 @@ async function stampHandMadeClosing(tx: DbOrTx, event: DocumentCompleted): Promi
       "Nothing was proposed. Win the right one by hand; its kickoff follows.",
     ].join("\n"),
     contactId: people[0]?.id ?? null,
-    // The one owner they all share, if there is one; the shared queue if not.
+    // The one owner they all share; the shared queue if not.
     ownerId: owners.size === 1 ? [...owners][0]! : null,
     dueAt: firstResponseDueAt(new Date()),
   });

@@ -1,11 +1,8 @@
 import type { Frame, Page } from "playwright";
 
 /**
- * Production half of Phase 1 speaker attribution.
- *
- * The page hook samples WebRTC receiver metadata only. It preserves exact
- * per-receiver packet co-occurrence and sends bounded numeric batches to Node;
- * it never reads audio bytes, participant names, meeting URLs, SDP or ICE.
+ * Samples WebRTC receiver metadata only: it never reads audio, names, meeting URLs, SDP or ICE. Exact
+ * per-receiver packet co-occurrence is kept.
  */
 
 export interface MeetCsrcContributor {
@@ -15,12 +12,11 @@ export interface MeetCsrcContributor {
 
 export interface MeetCsrcPacketGroup {
   receiverId: string;
-  /** Browser-provided WebRTC timestamp, used as part of the packet key. */
+  /** Part of the packet key. */
   timestamp: number;
-  /** Epoch milliseconds used to correlate the packet with Node/DOM samples. */
+  /** Epoch ms, to match with Node and DOM samples. */
   packetAtMs: number;
   rtpTimestamp: number;
-  /** Every CSRC reported for this exact receiver/timestamp pair. */
   contributors: MeetCsrcContributor[];
 }
 
@@ -34,16 +30,16 @@ export interface MeetCsrcReceiverHealth {
   readErrors: number;
 }
 
-export interface MeetCsrcCaptureHealth {
+interface MeetCsrcCaptureHealth {
   pollErrors: number;
   backpressuredPolls: number;
 }
 
 export interface MeetCsrcPacketBatch {
   version: 1;
-  /** Random per-document token. It is identity scope, never a log field. */
+  /** Random, per document. A scope for identity, never a log field. */
   documentEpoch: string;
-  /** Origin only; the path contains the meeting code and never crosses. */
+  /** Origin only: the path holds the meeting code and never crosses. */
   frameOrigin: string;
   topFrame: boolean;
   seq: number;
@@ -56,7 +52,7 @@ export interface MeetCsrcPacketBatch {
   receivers: MeetCsrcReceiverHealth[];
 }
 
-export interface MeetCsrcCaptureDocumentHealth {
+interface MeetCsrcCaptureDocumentHealth {
   documentEpoch: string;
   batches: number;
   packets: number;
@@ -68,18 +64,15 @@ export interface MeetCsrcCaptureDocumentHealth {
   healthyCurrentReceivers: number;
 }
 
-export type MeetCsrcBatchSubscriber = (
+type MeetCsrcBatchSubscriber = (
   batch: MeetCsrcPacketBatch
 ) => void | Promise<void>;
 
 export interface MeetCsrcCaptureHandle {
   subscribe(subscriber: MeetCsrcBatchSubscriber): () => void;
-  /**
-   * Per-document counters for tests/diagnosis. This includes opaque document
-   * tokens and therefore must not be written directly to service logs.
-   */
+  /** Holds document tokens, so never write it to the logs. */
   health(): MeetCsrcCaptureDocumentHealth[];
-  /** Stop every live frame sampler while the page still exists. Idempotent. */
+  /** While the page still exists. Idempotent. */
   stop(): Promise<void>;
 }
 
@@ -93,7 +86,7 @@ export interface InstallMeetCsrcCaptureOptions {
   stopTimeoutMs?: number;
 }
 
-export interface MeetCsrcCapturePageOptions {
+interface MeetCsrcCapturePageOptions {
   bindingName: string;
   pollIntervalMs: number;
   heartbeatIntervalMs: number;
@@ -102,13 +95,9 @@ export interface MeetCsrcCapturePageOptions {
 }
 
 /**
- * Received and sent video for one page. The gauges (`pcs`, `videoReceivers*`,
- * `maxFrame*`) cover its open peer connections; the counters are cumulative
- * over every connection it has had and every stream each one has carried, a
- * closed connection or a stream gone from its report counting what it last
- * reported, so they never go backwards and the cost of a stretch of meeting
- * is the difference between two reads. Numbers only: no track ids, stats ids,
- * SSRCs, codecs or names ever cross.
+ * `pcs`, `videoReceivers*` and `maxFrame*` cover open connections. The counters are cumulative over every
+ * connection and stream, closed ones included, so they never go backwards. Numbers only: no ids, SSRCs, codecs
+ * or names ever cross.
  */
 export interface MeetVideoStats {
   pcs: number;
@@ -125,7 +114,6 @@ export interface MeetVideoStats {
   outboundBytes: number;
 }
 
-/** Cumulative video counters: one stats row's, or a connection's running sum. */
 type MeetVideoTotals = Pick<
   MeetVideoStats,
   | "inboundBytes"
@@ -151,9 +139,7 @@ interface PageReceiverState {
   synchronizationSourcesCurrent: number;
   packetGroupsEmitted: number;
   readErrors: number;
-  /** Last poll at which getContributingSources() returned anything. */
   nativeCsrcAtMs: number;
-  /** Last group queued from an encoded frame, and its contributor key. */
   encodedQueuedAtMs: number;
   encodedKey: string;
 }
@@ -167,11 +153,8 @@ const DEFAULT_STOP_TIMEOUT_MS = 1_000;
 const MAX_BINDING_BATCH_PACKETS = 2_000;
 const VIDEO_STATS_TIMEOUT_MS = 1_000;
 
-/**
- * Runs inside each Meet document. Keep this function self-contained: Playwright
- * serializes its source and module-scope references do not exist in Chromium.
- */
-export function setupMeetCsrcCapture(
+/** Serialized into the page, so keep it self-contained. */
+function setupMeetCsrcCapture(
   opts: MeetCsrcCapturePageOptions
 ): void {
   try {
@@ -231,8 +214,7 @@ export function setupMeetCsrcCapture(
     };
 
     const pageTimestampToEpoch = (timestamp: number): number => {
-      // Current WebRTC defines this timestamp as timeOrigin + now (epoch-like).
-      // Older Chromium builds returned a time-origin-relative value.
+      // Older Chromium returns a value relative to timeOrigin.
       return timestamp >= 1_000_000_000_000
         ? timestamp
         : performance.timeOrigin + timestamp;
@@ -350,9 +332,7 @@ export function setupMeetCsrcCapture(
       receiverIds.set(receiver, receiverId);
       receiverStates.set(receiverId, state);
       try {
-        // Phase 3: announce the new audio receiver to the participant-audio
-        // tap (join/meetAudioDemux.ts), when installed. Advisory — a tap
-        // failure must never disturb the capture lane.
+        // Hands the receiver to join/meetAudioDemux.ts when installed. A failure there must never disturb the capture.
         const tap = root.__cfxAudioTap;
         if (typeof tap === "function") tap(receiver, receiverId);
       } catch {
@@ -375,8 +355,7 @@ export function setupMeetCsrcCapture(
         String(rtpTimestamp);
       if (seenPacketKeys.has(packetKey)) return;
       seenPacketKeys.set(packetKey, Date.now());
-      // The first successful API read contains up to ten seconds of retained
-      // history. Record it as a baseline; only later packet stamps are live.
+      // The first read holds up to ten seconds of history: a baseline, not live.
       if (!state.initialized) return;
 
       pendingPackets.push({
@@ -490,7 +469,7 @@ export function setupMeetCsrcCapture(
         }
       }
 
-      // Source rows expire after ten seconds. Bound the page-side dedup map too.
+      // Source rows expire after ten seconds; bound this map too.
       const cutoff = nowMs - 15_000;
       for (const [key, seenAt] of seenPacketKeys) {
         if (seenAt < cutoff) seenPacketKeys.delete(key);
@@ -550,30 +529,22 @@ export function setupMeetCsrcCapture(
         try {
           root[name] = wrapped;
         } catch {
-          /* one constructor alias failing must not block the other */
+          /* One constructor alias failing must not block the other. */
         }
       }
     }
 
-    // Meet can decode call audio itself: its NetEq/Lyra WebAssembly decoder
-    // (`rtc_audio_decoder`) takes each audio receiver's encoded frames through
-    // createEncodedStreams(). Chromium then never decodes on the receiver, so
-    // getContributingSources() stays empty for the whole call and every window
-    // reads "Speaker" (prod Meet calls, intermittently). Each
-    // encoded frame still carries its CSRCs, so wrap the readable Meet asks for
-    // and read them off the frames as they pass. Frames go through unchanged;
-    // video and every failure leave Meet's streams exactly as Chromium made them.
-    //
-    // While Chromium does decode, both paths see the same packets and only the
-    // native one carries per-CSRC levels, so the encoded path stays quiet for
-    // this long after a receiver's own getContributingSources() last reported.
+    // Meet can decode call audio itself in WebAssembly, and then getContributingSources() stays empty for the
+    // whole call. Its encoded frames still carry their CSRCs, so read them as they pass; frames go through
+    // unchanged, and a failure leaves Meet's streams alone.
+    // The native API also gives levels, so the encoded path stays quiet this long after the native one last
+    // reported.
     const ENCODED_NATIVE_GRACE_MS = 1_000;
     const observeEncodedFrame = (
       receiver: RTCRtpReceiver,
       frame: { getMetadata?: () => unknown }
     ): void => {
       if (stopped) return;
-      // Remembered by the next poll (pollIntervalMs) after Meet's ontrack.
       const receiverId = receiverIds.get(receiver);
       const state = receiverId ? receiverStates.get(receiverId) : undefined;
       if (!state) return;
@@ -597,8 +568,7 @@ export function setupMeetCsrcCapture(
         )
       ).sort((a, b) => a - b);
       if (unique.length === 0) return;
-      // A 20 ms frame per receiver is more than attribution needs: keep the
-      // native poll's cadence unless who is contributing changed.
+      // Keep the native poll's cadence unless who is contributing changed.
       const key = unique.join(",");
       if (
         key === state.encodedKey &&
@@ -608,7 +578,7 @@ export function setupMeetCsrcCapture(
       }
       state.encodedKey = key;
       state.encodedQueuedAtMs = nowMs;
-      // Per-CSRC levels are a native-API field; encoded metadata has none.
+      // Encoded metadata has no levels.
       queuePacket(
         state,
         performance.now(),
@@ -646,7 +616,7 @@ export function setupMeetCsrcCapture(
                   try {
                     observeEncodedFrame(receiver, frame);
                   } catch {
-                    /* observation is advisory; the frame always passes */
+                    /* The frame always passes. */
                   }
                   controller.enqueue(frame);
                 },
@@ -660,7 +630,7 @@ export function setupMeetCsrcCapture(
           },
         });
       } catch {
-        /* the native poll still runs; only the encoded path is lost */
+        /* Only the encoded path is lost. */
       }
     }
 
@@ -672,24 +642,15 @@ export function setupMeetCsrcCapture(
       stopped = true;
       if (timer) clearInterval(timer);
       timer = null;
-      // Send one final heartbeat after preventing later polls. If a binding is
-      // already in flight, its completion flushes the retained pending packet
-      // groups with `force=true`.
+      // One last heartbeat. A binding in flight flushes the pending groups when it completes.
       emit(true);
       settlePageStop();
       return pageStopPromise;
     };
 
-    // Cost measurement (#1462/#1463): how much participant video this page
-    // is receiving and decoding, and how much camera video it is encoding.
-    // A read only; it never registers a receiver, so video stays out of the
-    // packet batches exactly as before. Each connection keeps a running sum
-    // grown by what each stats row added since its last good read, so the
-    // counters never go backwards: a row that drops out of a later report
-    // (Chromium re-creates a receive stream when the SFU switches its SSRC,
-    // and drops the rows of a stopped transceiver) keeps what it reported, as
-    // does a connection Meet closes (the end screen, a reconnect) or whose
-    // read fails. Rows are keyed by their stats id, which stays in the page.
+    // Read only, and it never registers a receiver. A stats row can vanish from a later report (an SSRC switch, a
+    // stopped transceiver, a closed connection), so each connection keeps a running sum of what rows added. Stats
+    // ids stay in the page.
     const videoLedgers = new Map<
       RTCPeerConnection,
       { totals: MeetVideoTotals; rows: Map<string, MeetVideoTotals> }
@@ -754,7 +715,6 @@ export function setupMeetCsrcCapture(
             if (track.muted) stats.videoReceiversMuted += 1;
           }
         } catch {
-          /* receiver counts are diagnostic only */
         }
         if (typeof pc.getStats !== "function") continue;
         reads.push(
@@ -803,16 +763,14 @@ export function setupMeetCsrcCapture(
                 const before = ledger.rows.get(id);
                 for (const key of totalKeys) {
                   const was = before ? before[key] : 0;
-                  // Below its last value, the row's stream was re-created
-                  // under the same id and counts from zero again.
+                  // Below its last value: the stream was made again under the same id and counts from zero.
                   ledger.totals[key] += now[key] >= was ? now[key] - was : now[key];
                 }
                 ledger.rows.set(id, now);
               });
               addTotals(ledger.totals);
             } catch {
-              // One connection's stats failing leaves the others counted,
-              // and this one at what it last reported.
+              // This one counts at what it last reported.
               addTotals(videoLedgers.get(pc)?.totals);
             }
           })()
@@ -825,14 +783,14 @@ export function setupMeetCsrcCapture(
     addEventListener("pagehide", () => {
       void stop();
     }, { once: true });
-    // A heartbeat proves the init script ran even before Meet creates a PC.
+    // Proves the script ran even before Meet makes a connection.
     setTimeout(() => emit(), 0);
   } catch {
-    // Optional attribution lane: a hook failure must leave Meet untouched.
+    // A hook failure must leave Meet untouched.
   }
 }
 
-/** Exact source injected by Playwright, including the tsx keepNames shim. */
+/** With the tsx keepNames shim. */
 export function meetCsrcCaptureInitScript(
   opts: MeetCsrcCapturePageOptions
 ): string {
@@ -843,9 +801,8 @@ export function meetCsrcCaptureInitScript(
 }
 
 /**
- * Register before the first Meet navigation. Invalid or non-Meet binding calls
- * are ignored; installer failure returns a no-op handle so DOM attribution can
- * continue.
+ * Before the first Meet navigation. A failure returns a handle that does nothing, so DOM attribution carries
+ * on.
  */
 export async function installMeetCsrcCapture(
   page: Page,
@@ -984,11 +941,7 @@ export async function installMeetCsrcCapture(
   };
 }
 
-/**
- * How each video counter combines across frames. Also the exact key list the
- * page payload is copied through, so an extra page-supplied field never
- * reaches a log line.
- */
+/** Also the exact list of keys copied, so an extra field from the page never reaches a log line. */
 const MEET_VIDEO_STAT_FOLD: Record<keyof MeetVideoStats, "sum" | "max"> = {
   pcs: "sum",
   videoReceivers: "sum",
@@ -1007,12 +960,7 @@ const MEET_VIDEO_STAT_KEYS = Object.keys(
   MEET_VIDEO_STAT_FOLD
 ) as (keyof MeetVideoStats)[];
 
-/**
- * Read the capture's video counters from every Meet frame and sum them. Null
- * when no Meet frame answers: the capture is not installed (the Phase-0 probe
- * replaces it), the page is gone, or every read failed. Each frame gets a
- * bounded wait so a wedged one cannot stall the caller. Never throws.
- */
+/** Null when no Meet frame answers. Each frame gets a bounded wait. Never throws. */
 export async function readMeetVideoStats(
   page: Page
 ): Promise<MeetVideoStats | null> {
@@ -1053,7 +1001,7 @@ export async function readMeetVideoStats(
   }
 }
 
-/** One log line per read: the caller's bot id and label, then numbers only. */
+/** Numbers only, after the bot id and label. */
 export function formatMeetVideoLine(
   botId: string,
   when: string,
@@ -1077,7 +1025,7 @@ function parseMeetVideoStats(value: unknown): MeetVideoStats | null {
   return stats;
 }
 
-/** Strictly copy the page-owned payload into a bounded trusted shape. */
+/** The payload is the page's: copy only known fields, bounded. */
 export function parseMeetCsrcPacketBatch(
   value: unknown
 ): MeetCsrcPacketBatch | null {
@@ -1290,8 +1238,7 @@ async function withDeadline<T>(
 }
 
 async function drainCallbacks(callbacks: Set<Promise<void>>): Promise<void> {
-  // A page-side binding completion can synchronously enqueue the final forced
-  // batch. Re-snapshot until stable instead of waiting only for the first set.
+  // A finishing binding can queue the final batch, so look again until nothing is left.
   while (callbacks.size > 0) {
     await Promise.allSettled(Array.from(callbacks));
     await Promise.resolve();

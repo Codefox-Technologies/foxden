@@ -1,9 +1,8 @@
 import type { GmailMessage } from "./types";
 
 /**
- * Pure firm-wide engagement aggregation: bucket every message to the
- * counterparty domain, dedup across mailboxes by RFC Message-ID, and
- * keep only aggregate counts — never subjects or bodies.
+ * Pure. Buckets each message by the other side's domain, deduplicated by Message-ID. Keeps counts only,
+ * never subjects or bodies.
  */
 
 interface DomainEngagement {
@@ -29,13 +28,10 @@ export function domainOf(email: string | null | undefined): string | null {
 }
 
 /**
- * How a mailbox warmth score is made (INT-16, the configuration plan's Day 6):
- * up to `recency` points for the last message, halved every `halfLifeDays`
- * idle days; up to `volume` points, two per message in the window; and
- * `twoWay` points once mail has gone both ways. Capped at 100. The team's
- * `engagement_score` setting, changed on Reports' Engagement tab; the defaults
- * are what the code held. The firm-wide rollup and a person's mailbox panel
- * score by this one function.
+ * Up to `recency` points for the last message, halved every `halfLifeDays` idle days; up to `volume`
+ * points, two per message in the window; `twoWay` points once mail has gone both ways. Capped at 100. The
+ * team's `engagement_score` setting. The firm-wide rollup and a person's mailbox panel must both score by
+ * this.
  */
 export interface WarmthWeights {
   recency: number;

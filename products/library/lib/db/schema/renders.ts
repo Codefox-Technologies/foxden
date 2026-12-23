@@ -1,23 +1,16 @@
 import { boolean, customType, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
-/**
- * PDF export (design §10, 0020_renders): what each PDF was made from, and the
- * organisation's brand, which its PDFs wear.
- */
-
 export type RenderStatus = "queued" | "done" | "failed";
 
 /** Why a render was not made: the page's own fault (the first four), or Library's. */
 export type RenderError = "deadline" | "out-of-memory" | "crashed" | "too-many-pages" | "too-large" | "unreachable" | "refused" | "gone" | "over-quota";
 
-/** What the PDF was printed with. */
 export interface RenderOptions {
   paper: "A4" | "Letter";
   timeoutMs: number;
   maxPages: number;
 }
 
-/** Which renderer made it, as the renderer said. */
 export interface RendererProvenance {
   build: string;
   chromium: string;
@@ -57,9 +50,9 @@ export type LogoType = "image/png" | "image/jpeg" | "image/webp";
 export const brands = pgTable("brands", {
   organisationId: text("organisation_id").primaryKey(),
   name: text("name"),
-  /** `#rrggbb`, lowercase. */
   accent: text("accent"),
-  paper: text("paper").notNull().$type<Paper>().default("A4"),
+  /** Null until a manager chooses one: then the company's paper from Foxden Admin, else A4 (0107). */
+  paper: text("paper").$type<Paper>(),
   logo: bytea("logo"),
   logoType: text("logo_type").$type<LogoType>(),
   logoSha256: text("logo_sha256"),

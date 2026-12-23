@@ -9,12 +9,10 @@ import { partners, proposals } from "@/db/schema";
 import { documentStore, storedNameFor } from "./store";
 
 /**
- * Before Fennec's old files move to Library (`scripts/move-files-to-library.ts`): an upload saved before stored names
- * were kept to a store key (a space in its extension, `prop_….p df`) cannot be named through the store, so the move
- * would leave it on the volume. Each one is saved again under a fresh valid name, and its row repointed in the same
- * step, so the move then carries it like any other. The old file is removed only once the row points at the new
- * name and the store gives back the same bytes; nothing refers to it after that. Idempotent: a valid name is never
- * touched.
+ * An older stored name with a space in its extension is not a valid store key, so the move to Library
+ * (`scripts/move-files-to-library.ts`) would leave the file behind. Each is saved again under a valid name
+ * and its row repointed. The old file is removed only once the row points at the new name and the store
+ * gives back the same bytes. Idempotent.
  */
 export async function rekeyUnkeyedUploads(db: Db): Promise<{ rekeyed: Array<{ from: string; to: string }>; missing: string[] }> {
   const result = { rekeyed: [] as Array<{ from: string; to: string }>, missing: [] as string[] };

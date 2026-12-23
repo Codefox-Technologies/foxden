@@ -1,4 +1,4 @@
-/** Culpeo's caret boundary with Vulpes' punctuation guard. Mentions remain plain text. */
+/** Mentions remain plain text. */
 export function mentionAt(text: string, caret: number): { start: number; query: string } | null {
   if (caret < 0 || caret > text.length) return null;
   const match = /(?:^|\s)@([^\s@[\]()]{0,40})$/.exec(text.slice(0, caret));

@@ -2,12 +2,8 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 /**
- * pdf.js' own data, served by Library to the previews (`components/files/PdfPages.tsx`): the standard
- * fonts a PDF names without embedding, so a page reads the same on every machine instead of in the
- * reader's system fonts; the Adobe CMaps; the ICC profiles; and the image decoders' wasm. Only those
- * four folders of the installed pdfjs-dist, only a plain file name of a kind they hold, and only at the
- * installed version, so a reply can be cached for good. These are the library's public files, as its
- * scripts are, so no session is asked for. Nothing is fetched from anywhere else.
+ * pdf.js' public data, so no session is asked for. Only these folders, only a plain file name of a kind
+ * they hold, and only at the installed version, so a reply can be cached for good.
  */
 const ROOT = path.join(process.cwd(), "node_modules", "pdfjs-dist");
 const DIRS = new Set(["standard_fonts", "cmaps", "iccs", "wasm"]);

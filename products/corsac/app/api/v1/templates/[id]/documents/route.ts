@@ -8,13 +8,7 @@ import { getDocumentDetail } from "@/lib/documents/queries";
 import { instantiate } from "@/lib/documents/templates";
 import { instantiateBodySchema } from "./schemas";
 
-/**
- * POST /api/v1/templates/{id}/documents — instantiate (spec §4/§8): one
- * transaction deep-copies the template into a fresh draft with roles bound,
- * fresh signing tokens, prefill applied, and a templateId back-ref. An agent's
- * key may instantiate a template the organisation shares (0033); the draft is
- * the key creator's either way.
- */
+/** An agent's key may use a template the organisation shares; the draft is the key creator's either way. */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }): Promise<Response> {
   const key = await requireApiKey(req);
   if (key instanceof Response) return key;
@@ -29,7 +23,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     }
     const parsed = instantiateBodySchema.safeParse(json);
     if (!parsed.success) return zodProblem(parsed.error);
-    // /templates-namespace rule: a non-template id is nonexistent here.
+    // A non-template id is nonexistent here.
     const doc = await requireUsableTemplate(key, id);
     if (doc instanceof Response) return doc;
     try {

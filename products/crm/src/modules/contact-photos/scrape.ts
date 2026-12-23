@@ -1,8 +1,10 @@
 import robotsParser from "robots-parser";
 import sharp from "sharp";
 import { safeGet } from "@/modules/brand-kit/scrape";
+import { TookTooLong, within } from "@/common/time-limit";
 import { httpUrl, sameSite, parsePhotoPage, uniquePhotos, type PhotoCandidate, type PhotoPerson } from "./parse";
 
+const READ_MS = 2_000;
 const USER_AGENT = "FennecBrandKit";
 const decode = (body: ArrayBuffer) => new TextDecoder().decode(body);
 export async function portraitData(body: ArrayBuffer): Promise<string | null> {
@@ -40,7 +42,6 @@ export async function scrapeContactPhotos(website: string, people: PhotoPerson[]
       })());
     }
     const policy = await policies.get(origin)!;
-    // Conservative around sites that ask for slower crawling.
     return !!policy && !policy.getCrawlDelay(USER_AGENT) && policy.isAllowed(url, USER_AGENT) !== false;
   };
   const queue = [start];
@@ -54,7 +55,13 @@ export async function scrapeContactPhotos(website: string, people: PhotoPerson[]
     const result = await safeGet(url, "text/html", 1_500_000, { signal, allowUrl: async (hop) => sameSite(hop, start) && await allowed(hop) });
     if (!result.ok || !/text\/html|application\/xhtml\+xml/i.test(result.contentType) || /noimageindex|noindex|none/i.test(result.robots)) continue;
     pages++;
-    const parsed = parsePhotoPage(decode(result.body), result.url, people);
+    let parsed: ReturnType<typeof parsePhotoPage>;
+    try {
+      parsed = within(READ_MS, () => parsePhotoPage(decode(result.body), result.url, people));
+    } catch (error) {
+      if (error instanceof TookTooLong) continue;
+      throw error;
+    }
     candidates.push(...parsed.candidates);
     queue.push(...parsed.links.filter((link) => !seen.has(link) && !queue.includes(link)));
   }

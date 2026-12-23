@@ -9,10 +9,8 @@ import { PageList } from "@/components/spaces/PageList";
 import type { SpaceTreeNode } from "@/components/spaces/SpaceTree";
 import { AddExistingPages } from "@/components/spaces/MoveWithin";
 
-/** What "Add text" in a folder's "More actions" says to its body. */
 const ADD_TEXT = "library:folder-add-text";
 
-/** "Add text", in a folder's "More actions": its body (FolderView) starts the folder's own text in place. */
 export function AddTextMenuItem() {
   return (
     <MenuItem onSelect={() => window.dispatchEvent(new Event(ADD_TEXT))}>
@@ -24,26 +22,16 @@ export function AddTextMenuItem() {
   );
 }
 
-/**
- * A folder's page (`isFolder`, design §7.1): what it holds is its body, drawn as its space's table draws it
- * (ruling C: one card, its toolbar band, the dense table unfolding in place); a new page, a new folder and an
- * upload into it are the head's (the page view puts them there), and "Add text" is in its "More actions". It starts
- * the folder's own text in place, in
- * the live editor; once that text is saved the page is a doc that also holds pages, and lists them under its
- * text. Nothing is written until someone types.
- */
+/** "Add text" starts the folder's own text in the live editor; nothing is written until someone types. */
 export function FolderView({ pageId, spaceId, space, title, nodes, canEdit, live, addable = [] }: {
   pageId: string;
   spaceId: string;
-  /** Its space, which the toolbar's search reads. */
   space: { name: string; slug: string };
   title: string;
   nodes: SpaceTreeNode[];
   /** Add text: the edit right, on a page that is not in the trash. */
   canEdit: boolean;
-  /** The live editor's props, when the person may start the folder's text. */
   live: LivePageProps | null;
-  /** While it is empty, the space's pages that may be put in it ("Add existing pages"), for a person who may. */
   addable?: Array<{ id: string; label: string }>;
 }) {
   const [writing, setWriting] = useState(false);
@@ -66,7 +54,6 @@ export function FolderView({ pageId, spaceId, space, title, nodes, canEdit, live
     return () => watch.disconnect();
   }, [writing]);
 
-  // "Add text" is the head's, in its "More actions" (AddTextMenuItem): the folder's body is its pages alone.
   useEffect(() => {
     if (!canEdit || !live) return;
     const start = () => setWriting(true);
@@ -75,7 +62,6 @@ export function FolderView({ pageId, spaceId, space, title, nodes, canEdit, live
   }, [canEdit, live]);
 
   const contents = nodes.length ? (
-    // The space's card (den canon v9, 7.4): the toolbar band, then the table that owns the width.
     <PageList label={`Pages in ${title}`} place={title} space={space} nodes={nodes} storageKey={`library:space-open:${spaceId}`} />
   ) : (
     <EmptyState

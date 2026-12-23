@@ -32,10 +32,10 @@ migrations applied, and a production build.
 
 ## Agent tools are a contract
 
-Each app commits the list of its agent tools and their parameters (`mcp-contract.json`), and a test compares what the
-app serves with that list. The test fails when a tool is removed or renamed, when a parameter is removed, and when a
-parameter becomes required, so an assistant built on a tool keeps working after an update. A new need is a new tool
-or a new optional parameter. The [Agent tools](/reference/agent-tools/) reference is generated from the same files.
+Each app commits the list of its agent tools and their parameters (`mcp-contract.json`), changed in
+the same change as the tools. A tool's parameter is never removed or made required, and a tool that goes answers with
+what to use instead, so an assistant built on it keeps working after an update. A new need is a new tool or a new
+optional parameter. The [Agent tools](/reference/agent-tools/) reference is generated from the same files.
 
 ## Releases are signed
 
@@ -50,7 +50,7 @@ workflow and the `main` branch it ran from.
 
 ## Updates roll back
 
-Every app's stack runs the same updater. Before it applies a build, it takes a snapshot of the app's database. It
+One updater on each server updates every app there, one at a time. Before it applies a build, it takes a snapshot of the app's database. It
 then starts the new build and waits for the app to report the new version as healthy. When it does not, the updater
 restores the database from the snapshot and starts the previous build again. See
 [Update and restart the apps](/self-host/update).
@@ -63,8 +63,8 @@ was.
 
 The [public repository](https://github.com/Codefox-Technologies/foxden) is an export of Codefox's development
 repository, which also holds what is Codefox's alone: its sales material, its own servers' settings and a product it
-keeps private. Every three hours on weekdays, the export publishes the development repository's `main` as one commit
-that credits the people whose changes it carries. Before it publishes, it checks the copy:
+keeps private. About once a week, a person at Codefox starts the export, which publishes the development repository's
+`main` as one commit that credits the people whose changes it carries. Before it publishes, it checks the copy:
 
 - **Every file has a rule.** A file is included, or kept private with a written reason, and a file with no rule is
   never published. A new file with no rule stops the export; a test with no rule stays private.

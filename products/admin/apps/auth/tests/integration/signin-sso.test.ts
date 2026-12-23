@@ -3,14 +3,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { newId } from "@/common/ids";
 
 /**
- * Provider-neutral sign-in resolution (`resolveSsoIdentity`), against a real
- * database: a Microsoft sign-in is admitted by exactly the rules a Google one
- * is, `sso_links` is keyed on `(provider, subject)` — Entra's `oid` — and one
- * address is only ever one person. The Microsoft callback's own gates (state,
- * tenant, guest, `xms_edov`) are unit tests beside the route.
- *
- * Requires migrations already applied to TEST_DATABASE_URL:
- *   DATABASE_URL=$TEST_DATABASE_URL node scripts/db-migrate.mjs
+ * A Microsoft sign-in is admitted by exactly the rules a Google one is, `sso_links` is keyed on `(provider,
+ * subject)`, and one address is only ever one person. The Microsoft callback's own gates are unit tests beside
+ * the route.
  */
 
 const ALLOWED_DOMAIN = `allowed-${randomBytes(3).toString("hex")}.test`;
@@ -51,8 +46,7 @@ describe("SSO sign-in resolution — Google and Microsoft, one set of rules", ()
   }
 
   beforeAll(async () => {
-    // The door. Env parses once, on first use, so this is set before any import
-    // reaches it.
+    // Env parses once, on first use, so this is set before any import reaches it.
     savedAllowed = process.env.SIGNIN_ALLOWED_DOMAINS;
     process.env.SIGNIN_ALLOWED_DOMAINS = ALLOWED_DOMAIN;
 
@@ -101,7 +95,7 @@ describe("SSO sign-in resolution — Google and Microsoft, one set of rules", ()
     expect(await identitiesWithEmail(email)).toHaveLength(0);
   });
 
-  // What the setup link's window reads (`identities.last_login_method`, 0051): only an admitted sign-in is one.
+  // What the setup link's window reads: only an admitted sign-in is one.
   it("records the provider as the way in when the person is admitted, and nothing when they are refused", async () => {
     const subject = `g-${tag()}`;
     const email = `carol-${tag()}@${ALLOWED_DOMAIN}`;
@@ -120,9 +114,8 @@ describe("SSO sign-in resolution — Google and Microsoft, one set of rules", ()
   });
 
   it("refuses case 3: an unknown Entra subject whose address belongs to an already-linked identity", async () => {
-    // A Google-linked person; a Microsoft account arrives with the same address.
-    // Linking on the address would be account takeover, and a second identity
-    // would be two people for one address — so neither happens.
+    // A Microsoft account arrives with the address of a Google-linked person. Linking on the address would be
+    // account takeover, and a second identity would be two people for one address, so neither happens.
     const email = `alice-${tag()}@${ALLOWED_DOMAIN}`;
     const googleSubject = `g-${tag()}`;
     const id = await identityWith(email, [{ provider: "google", subject: googleSubject }]);
@@ -138,7 +131,6 @@ describe("SSO sign-in resolution — Google and Microsoft, one set of rules", ()
       .where(and(eq(schema.ssoLinks.provider, "entra"), eq(schema.ssoLinks.subject, oid)));
     expect(entraLinks).toHaveLength(0);
 
-    // …and the Google account still resolves to the same person.
     const viaGoogle = await resolveSsoIdentity(db, google(googleSubject, email));
     expect(viaGoogle.ok && viaGoogle.identity.id).toBe(id);
   });
@@ -156,8 +148,8 @@ describe("SSO sign-in resolution — Google and Microsoft, one set of rules", ()
     });
     const oid = `oid-${tag()}`;
 
-    // The provider spelled the address with capitals and padding; the person is
-    // still the one the invitation names.
+    // The provider spelled the address with capitals and padding; the person is still the one the invitation
+    // names.
     const result = await resolveSsoIdentity(db, entra(oid, `  ${email.toUpperCase()} `));
 
     expect(result.ok).toBe(true);
@@ -179,6 +171,30 @@ describe("SSO sign-in resolution — Google and Microsoft, one set of rules", ()
     expect(invitation?.acceptedIdentityId).toBe(result.identity.id);
   });
 
+  it("leaves an invitation to an org suspended since it was sent unused, and creates nobody", async () => {
+    const email = `guest-${tag()}@client-domain.test`;
+    const suspendedOrg = newId("org");
+    createdOrgIds.unshift(suspendedOrg);
+    await db.insert(schema.orgs).values({ id: suspendedOrg, name: "Suspended since", kind: "client", status: "suspended" });
+    const invitationId = newId("inv");
+    createdInvitationIds.push(invitationId);
+    await db.insert(schema.invitations).values({
+      id: invitationId,
+      email,
+      orgId: suspendedOrg,
+      tokenHash: `test-${tag()}`,
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+    });
+
+    expect(await resolveSsoIdentity(db, entra(`oid-${tag()}`, email))).toMatchObject({
+      ok: false,
+      refusal: "org_not_active",
+    });
+    const [invitation] = await db.select().from(schema.invitations).where(eq(schema.invitations.id, invitationId));
+    expect(invitation?.acceptedAt).toBeNull();
+    expect(await identitiesWithEmail(email)).toHaveLength(0);
+  });
+
   it("resolves an existing sso_links('entra', oid) even after the address changed", async () => {
     const oid = `oid-${tag()}`;
     const before = `renamed-${tag()}@${ALLOWED_DOMAIN}`;
@@ -195,9 +211,26 @@ describe("SSO sign-in resolution — Google and Microsoft, one set of rules", ()
     expect(await identitiesWithEmail(before)).toHaveLength(0);
   });
 
+  it("signs a known subject in when its new address belongs to someone else, keeping the address it had", async () => {
+    // The provider renamed the account to an address another person here holds. Following it would break the
+    // uniqueness of `identities.email` and lock the person out for good.
+    const oid = `oid-${tag()}`;
+    const own = `own-${tag()}@${ALLOWED_DOMAIN}`;
+    const id = await identityWith(own, [{ provider: "entra", subject: oid }]);
+    const taken = `taken-${tag()}@${ALLOWED_DOMAIN}`;
+    const holder = await identityWith(taken);
+
+    const result = await resolveSsoIdentity(db, entra(oid, taken));
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.identity.id).toBe(id);
+    expect(result.identity.email).toBe(own);
+    expect((await identitiesWithEmail(taken)).map((row) => row.id)).toEqual([holder]);
+  });
+
   it("lets the first Microsoft sign-in claim an identity that has no provider link yet", async () => {
-    // An imported or hand-created person: nothing to take over, so the first
-    // verified sign-in with that address binds — the same rule Google has.
+    // Nothing to take over, so the first verified sign-in with that address binds.
     const email = `imported-${tag()}@${ALLOWED_DOMAIN}`;
     const id = await identityWith(email);
     const oid = `oid-${tag()}`;

@@ -4,8 +4,18 @@ Parakeet TDT 0.6B v3 by NVIDIA, licensed CC-BY-4.0
   https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3
   ONNX export by istupakov, revision 8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce
   https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx
+  downloaded, byte for byte the same, from
+  https://huggingface.co/smcleod/parakeet-tdt-0.6b-v3-int8 (revision 2457ef738b36ee986b1b3bfebd5eedd0097b824a)
 
 Silero VAD by Silero Team, licensed MIT
   https://github.com/snakers4/silero-vad
   ONNX export by istupakov, revision b3e3ee3cce4c11ceb63b1a0b229d916069c1ddf6
   https://huggingface.co/istupakov/silero-vad-onnx
+
+Downloaded only when a recording is transcribed in Arabic:
+
+Nemotron 3.5 ASR Streaming 0.6B by NVIDIA, licensed OpenMDW-1.1
+  https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b
+  https://openmdw.ai/license/1-1/
+  ONNX export for sherpa-onnx, revision cba1c96ca5ef0e8393b50584ae153a79145dc492
+  https://huggingface.co/csukuangfj2/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-1120ms-int8-2026-06-11

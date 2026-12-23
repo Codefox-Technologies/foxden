@@ -8,7 +8,7 @@ mode: both
 
 # Set up Pampas for your team
 
-This page shows people who can manage Pampas how to set it up once for everyone: the link to Fennec, fonts, the
+This page shows people who can manage Pampas how to set it up once for everyone: the link to Fennec, the
 operator details respondents see, captcha keys and API keys. It also says what Foxden Admin manages instead.
 
 ## Before you start
@@ -25,23 +25,16 @@ installation. Pampas has no settings of a person's own, so there is no **You** p
 A Fennec destination on a form turns each response into a lead (see
 [Send responses to your team and tools](/apps/pampas/send-responses)). It needs Pampas paired with Fennec.
 
-When the two apps were set up together on the server, **Fennec pairing** says **By this server** and there is
-nothing to do. Otherwise:
+When the two apps were set up together on the server, they are already paired and Settings has nothing about it.
+Otherwise:
 
 1. Ask whoever manages your Fennec server for Fennec's address and its website secret.
-2. Under **Fennec pairing**, type Fennec's address in **Base URL**.
+2. Under **Customers pairing**, type Fennec's address in **Base URL**.
 3. Paste the secret in **Shared secret**. It needs at least 16 characters, is stored encrypted and is never shown
    again.
-4. Select **Pair Fennec**.
+4. Select **Pair Customers**.
 
 **Remove pairing** stops the Fennec destinations on every form until Fennec is paired again.
-
-## Install fonts
-
-1. Under **Fonts**, find a font in the **OFL catalog**, for example Inter, Fraunces or IBM Plex Sans.
-2. Select **Install**. Pampas downloads it once and serves it from your own server from then on.
-
-Anyone building a form can then choose it under **Installed font** in the form's theme.
 
 ## Name the operator of your forms
 
@@ -69,9 +62,9 @@ Pampas works with **Cloudflare Turnstile** and **hCaptcha**.
 
 **Remove keys** turns captcha off: forms set to ask for one are then sent without it.
 
-When Foxden Admin is connected, it holds the captcha keys instead, and **Captcha** says they are set on Pampas' page
-in Admin (**Server** › **Products** › Pampas). When the server's own settings file holds keys, **Captcha keys** shows
-**In use** and the keys are changed there by whoever runs the server.
+When Foxden Admin is connected, it holds the captcha keys, on Pampas' page there (**Server** › **Products** ›
+Pampas). When the server's own settings file holds keys, they are changed there by whoever runs the server. In both
+cases Pampas' **Settings** has no **Captcha** section.
 
 ## Create an API key
 
@@ -84,18 +77,17 @@ Scripts and other systems reach Pampas with an API key.
 
 Select **Revoke** on a key you no longer use. For what a key can do, see [the Pampas API page](/connect/pampas-api).
 
-## Check AI and updates
+## Check updates and activity
 
-- **AI usage** says **AI is off** when this server has no AI, or leads to Admin, where the model, limits and spend
-  for Pampas are set. See [Set up AI](/run-your-company/ai).
 - **Updates** shows Pampas' version and installs updates when Pampas runs alone. When Admin is connected, updates
   are on Admin's **Server** › **Products** page for every app.
+- **Activity log** lists what people, API keys and the server did across every form, newest first.
 
 ## What Foxden Admin manages instead
 
 When Pampas is connected to Admin:
 
-- People and their level: **People and access** leads to Admin, where you give people access to Pampas and choose
+- People and their level: Admin is where you give people access to Pampas and choose
   whether they can use it or manage it. A change reaches Pampas at the person's next sign-in, or within five
   minutes. See [Give people access to the apps](/run-your-company/people).
 - Your company's name and support address, which the operator details fall back to. See
@@ -103,7 +95,7 @@ When Pampas is connected to Admin:
 - Captcha keys, AI and updates, as described above.
 - Sign-in: people sign in to Pampas through Admin.
 
-Forms, destinations, fonts, the Fennec pairing, API keys and Pampas' own activity stay in Pampas.
+Forms, destinations, the Fennec pairing, API keys and Pampas' own activity stay in Pampas.
 
 Pampas has no page of its own to add people or change their level. Without Admin, people sign in through the
 server's own sign-in, and the first person who can manage Pampas is named when the server is set up. Connect Admin to
@@ -129,6 +121,6 @@ Copy the site key and the secret from the same hCaptcha account and site.
 The site key is wrong, or the provider does not allow the address people open the form on. Check both in the
 provider's dashboard, then save the keys again.
 
-### Captcha keys cannot be edited here
+### There is no Captcha section
 
 Admin or the server's settings file holds them. Change them in Admin's Pampas page, or ask whoever runs the server.

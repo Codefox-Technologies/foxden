@@ -1,18 +1,8 @@
 /**
- * The OAuth `/oauth/authorize` request, read and validated the same way by every
- * suite MCP server. Corsac and Fennec had this verbatim in their consent pages;
- * only the markup differs between them (CSS Modules vs Tailwind), so only the
- * markup stays there.
- *
- * The refusal strings are the page's user-visible copy, which is why they live
- * with the rule that produces them: a consent screen that says "not registered"
- * for one reason and something vaguer for another teaches an attacker which of
- * the six checks they tripped.
- *
- * The redirect_uri check is `matchesRegisteredMcpRedirectUri` — the RFC 8252
- * loopback-aware match from `./redirect-uri.ts`, where the attack it blocks is
- * documented. This is the check that decides where an authorization code is
- * sent; changing it is a security decision, not a refactor.
+ * The OAuth `/oauth/authorize` request, read and validated. Its redirect_uri check
+ * (`matchesRegisteredMcpRedirectUri`) decides where an authorization code is sent: changing it is a security
+ * decision, not a refactor. The refusal strings are user-visible copy; one vaguer than the rest teaches an
+ * attacker which check they tripped.
  */
 import { matchesRegisteredMcpRedirectUri } from "./redirect-uri.ts";
 
@@ -31,7 +21,7 @@ export interface AuthzParams {
   codeChallengeMethod: string;
 }
 
-/** Flatten the query string into the seven params the flow uses. Nothing is validated here. */
+/** Nothing is validated here. */
 export function readAuthzParams(sp: SP): AuthzParams {
   return {
     clientId: one(sp.client_id),
@@ -50,8 +40,8 @@ export interface AuthzClient {
 }
 
 /**
- * Validate the OAuth request BEFORE trusting the redirect_uri.
- * Returns the message to show the user, or null when the request is acceptable.
+ * Call it BEFORE trusting the redirect_uri. Returns the message to show the user, or null when the request is
+ * acceptable.
  */
 export function validateAuthzRequest(p: AuthzParams, client: AuthzClient | null): string | null {
   if (p.responseType !== "code") return "Unsupported response_type (must be 'code').";

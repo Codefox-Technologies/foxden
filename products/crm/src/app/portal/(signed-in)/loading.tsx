@@ -5,12 +5,6 @@ import { Section } from "./_parts";
 import { Bar, Line, ParagraphSkeleton, RowsSkeleton, StripSkeleton } from "./_skeletons";
 import styles from "../portal.module.css";
 
-/**
- * Home in outline: the greeting and the next step, the strip, the journey and
- * the rows, in the page's own cards (Corwin). Drawn for a partner with
- * referrals, which is most of them; the one line of the greeting that is the
- * same for everybody is in words.
- */
 export default async function PortalLoading() {
   const t = await getTranslations("portal");
   return (

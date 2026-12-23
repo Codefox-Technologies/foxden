@@ -12,12 +12,6 @@ const REFUSED: Record<string, string> = {
   not_found: "This recording could not be found.",
 };
 
-/**
- * Stage 5d review I5 on call detail: an admin's **Release from review** of a recording held for review (the deck's own
- * note above says why it is held: the provider recorded during a pause, or a paused stretch wasn't found). It asks why
- * it may be released — `POST /api/admin/recordings/{segmentId}/release`, access-logged with the reason. Released, the
- * call's agent and leads can play it; it is still never sent to AI.
- */
 export default function ReleaseFromReview({ segmentId, onReleased }: { segmentId: string; onReleased: () => void }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
@@ -29,7 +23,6 @@ export default function ReleaseFromReview({ segmentId, onReleased }: { segmentId
       headers: { "content-type": "application/json" }, body: JSON.stringify({ reason: reason.trim() }) });
     const body = await response.json().catch(() => ({})) as { code?: string };
     if (response.ok) { setOpen(false); toast("Recording released from review", { tone: "success", description: "The call’s agent and leads can play it now. It is still never sent to AI." }); onReleased(); return; }
-    // CC-32: a missing reason stays under the field; any other refusal is a toast.
     if (body.code === "reason_required") setError(REFUSED.reason_required);
     else toast("Recording not released", { tone: "danger", description: REFUSED[body.code ?? ""] ?? "Try again." });
   }

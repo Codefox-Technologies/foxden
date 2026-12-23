@@ -3,44 +3,14 @@ import { safeEqual } from "@/common/crypto";
 import { env } from "@/config/env";
 
 /**
- * Which partner submitted a referral — decided by Fennec, from a token Fennec
- * itself minted (Phase 3, S-3).
- *
- * ## Why not a hidden form field
- *
- * The obvious build is Pampas' `hiddenFields`: give each partner a link carrying
- * `partner_id=ptr_123` and read it back off the response. It works on the first
- * try, and it is wrong, because **a hidden field is hidden from the page, not
- * from the person**. It is a query parameter. The partner can read it, change
- * it, and send a referral credited to a different partner — or to one they
- * invent. Commission is money, and money attributed by a value the counterparty
- * controls is not attribution, it is a suggestion.
- *
- * Phase 2's scoping law already refuses this shape for reads: "`partnerId` comes
- * from the session and never from the request." A hidden form field is a
- * request. This is the same law applied to a write.
- *
- * ## What the token is
- *
- * `base64url(partnerId.partnerUserId.expiry) + "." + hmac(that, key)`, where the
- * key is derived from `APP_SECRET` under its own purpose — so it is not
- * interchangeable with a portal session or an invite, and Pampas never holds it.
- * A partner who edits any byte produces a signature that does not verify; one
- * who replays yesterday's produces an expired one; one who removes it produces a
- * lead with no credit at all.
- *
- * It carries the partner USER as well as the partner firm, because the audit row
- * has a column for exactly that (`audit_events.actor_partner_user_id`, added in
- * Phase 2 for this) and "a person at Stratix" is a better answer than "Stratix".
- *
- * Deliberately NOT an env var of its own. `PARTNER_INTAKE_SECRET` in the draft
- * would be one more variable to set on every box, one more thing to be unset,
- * and one more fail-closed path to explain — while `APP_SECRET` is already
- * required, already 32+ characters, and already the root of every other keyed
- * token here.
+ * Commission is money, so who submitted a referral is decided by a token Fennec minted, never by a hidden
+ * form field, which the partner can read and change. `base64url(partnerId.partnerUserId.expiry) + "." +
+ * hmac`, the key derived from `APP_SECRET` under its own purpose, so it cannot be swapped with a portal
+ * session or an invite. An edited or expired token does not verify, and a missing one gives a lead with no
+ * credit. It names the partner's user too, for the audit row.
  */
 
-/** Fifteen minutes: long enough to fill a form in, short enough that a link left in a tab is dead. */
+/** Long enough to fill in a form, short enough that a link left in a tab is dead. */
 export const INTAKE_TOKEN_TTL_MS = 15 * 60_000;
 
 interface IntakeIdentity {
@@ -50,11 +20,7 @@ interface IntakeIdentity {
 
 type IntakeVerdict =
   | { ok: true; identity: IntakeIdentity }
-  /**
-   * `reason` is recorded on the lead, never shown to the submitter — it is the
-   * difference between "a partner left the tab open over lunch" and "somebody is
-   * probing", and both are worth a look.
-   */
+  /** `reason` is recorded on the lead, never shown to the submitter. */
   | { ok: false; reason: "missing" | "malformed" | "bad_signature" | "expired" };
 
 function key(): Buffer {
@@ -87,8 +53,7 @@ export function verifyIntakeToken(
     return { ok: false, reason: "malformed" };
   }
 
-  // Signature BEFORE shape, and constant-time: the payload is attacker-supplied
-  // until this passes, so nothing is read out of it first.
+  // Signature before shape, and constant-time: nothing is read out of the payload until it verifies.
   if (!safeEqual(sign(payload), signature)) return { ok: false, reason: "bad_signature" };
 
   const parts = payload.split(".");

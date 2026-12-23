@@ -1,10 +1,6 @@
 import { boolean, date, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
-/**
- * Shares (design §8.4, 0021_shares): a page shared with a colleague, with someone outside
- * by email, or by a link, every view of one, and an outsider's verification and visit. Mirrors 0021's
- * columns (lib/db/schema.int.test.ts holds the two together); its constraints live there only.
- */
+/** Mirrors 0021's columns; the constraints live in the SQL. */
 
 export type ShareKind = "member" | "email" | "link";
 export type ShareRevokedWhy = "revoked" | "moved" | "replaced";
@@ -59,10 +55,12 @@ export const shareSessions = pgTable("share_sessions", {
 export const shareCodes = pgTable("share_codes", {
   id: text("id").primaryKey(),
   organisationId: text("organisation_id").notNull(),
-  /** The share the code opens, or null for a room's (0023: exactly one of the two). */
+  /** The share the code opens, or null for a room's or the door's (0023, 0110: exactly one). */
   shareId: text("share_id"),
   roomId: text("room_id"),
   inviteeId: text("invitee_id"),
+  /** True for the client door's codes (0110), which open neither a share nor a room; else null. */
+  door: boolean("door"),
   email: text("email").notNull(),
   codeHash: text("code_hash").notNull(),
   tries: integer("tries").notNull().default(0),
@@ -80,8 +78,8 @@ export const outsiderAttempts = pgTable("outsider_attempts", {
 });
 
 /**
- * A version a person says went outside Library another way (0073; lib/history/sent-outside.ts): by their own mail, in
- * a meeting, before Library existed. Counted with rooms and pinned shares as sent, so signed off. Withdrawn, never deleted.
+ * A version a person says went outside another way. Counted with rooms and pinned shares as sent, so
+ * signed off. Withdrawn, never deleted.
  */
 export const outsideSends = pgTable("outside_sends", {
   id: text("id").primaryKey(),

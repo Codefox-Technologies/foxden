@@ -4,22 +4,15 @@ import { isTestDeal } from "@/modules/test-records/service";
 import { NO_SHOW_STEP, REACHED_DEAL_STEPS } from "./progression-stages";
 import { STAGE_KEY } from "./stage-roles";
 import { stageSql } from "./stage-sql";
-export { reachedStep, type LeadProgressStage } from "./progression-stages";
+export type { LeadProgressStage } from "./progression-stages";
 
-/**
- * The progress step an opportunity stage stands for: its role (Anselm),
- * won and lost by its flags, and qualified as the converted lead stage. Since
- * the step is the role's own name; the names before, which
- * were Codefox's stages, are aliases (`REACHED_ALIASES`).
- */
+/** Its role, won and lost by its flags, and qualified as the converted lead stage. */
 const stageKey = (alias: string) => sql.raw(`CASE WHEN ${alias}.is_won THEN 'won' WHEN ${alias}.is_lost THEN 'lost'
   WHEN ${alias}.role = 'qualified' THEN '${STAGE_KEY.converted}' ELSE ${alias}.role END`);
 
 /**
- * Corrections explicitly identifying a mistaken move remove that evidence. Rework does not.
- * Nor does a slip: a move undone within a minute (straight back to where it was), and its
- * undo, are a misclick, not two moves (audit: deals bounced into Proposal for 3 to
- * 23 seconds, a lead clicked through four stages in 5).
+ * A correction removes the evidence of the move it names. So does a slip: a move undone within a minute,
+ * and its undo, are a misclick, not two moves.
  */
 export const validAudit = (alias: string) => sql.raw(`NOT EXISTS (
   SELECT 1 FROM audit_events correction WHERE correction.entity_type=${alias}.entity_type
@@ -34,11 +27,7 @@ export const validAudit = (alias: string) => sql.raw(`NOT EXISTS (
     AND slip.before->>'status' IS NOT DISTINCT FROM ${alias}.after->>'status' AND slip.after->>'status' IS NOT DISTINCT FROM ${alias}.before->>'status'
     AND slip.before->>'stageId' IS NOT DISTINCT FROM ${alias}.after->>'stageId' AND slip.after->>'stageId' IS NOT DISTINCT FROM ${alias}.before->>'stageId')`);
 
-/**
- * A set per lead, never a current-status histogram. Optional deal stages are
- * not inferred. Its steps are the instance's lead stages (an admin's own
- * included, N5), the opportunity roles and no_show.
- */
+/** A set per lead, never a current-status histogram. Optional deal stages are not inferred. */
 export function leadReachedStagesSql(id: SQLWrapper) {
   return sql<string[]>`(
     WITH deal_refs AS (

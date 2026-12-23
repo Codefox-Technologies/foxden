@@ -1,0 +1,27 @@
+/* Contacts: library components; this is only their layout, on chassis tokens. */
+.page { overflow-wrap: anywhere; }
+.muted { color: var(--fx-muted); }
+.mono { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rowLink { display: inline-flex; align-items: center; min-height: 24px; }
+
+/* A contact's numbers in a cell: one per line, its kind beside it. */
+.numberList { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.numberList li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; }
+
+/* The last call: when, then how it ended. */
+.lastCall { display: grid; gap: 2px; min-width: 0; }
+.ended { display: inline-flex; align-items: center; gap: var(--fx-space-1, 4px); color: var(--fx-muted); }
+
+
+/* A number shown as a person: the name (or the number and Save contact). */
+.name { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; }
+
+/* The New contact / Edit form. */
+.form { display: grid; gap: var(--fx-space-3, 12px); }
+.numbers { display: grid; gap: var(--fx-space-2, 8px); margin: 0; padding: 0; border: 0; min-width: 0; }
+.legend { padding: 0; margin-bottom: var(--fx-space-1, 4px); font-weight: 600; }
+.numberRow { display: grid; grid-template-columns: minmax(0, 1fr) 8.5rem auto; align-items: end; gap: var(--fx-space-2, 8px); }
+.removeNumber { margin-bottom: 2px; }
+@media (max-width: 479px) { .numberRow { grid-template-columns: minmax(0, 1fr) auto; } .numberRow > :nth-child(2) { grid-column: 1; } }
+
+.flush { margin: 0; }

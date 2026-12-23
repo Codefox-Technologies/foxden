@@ -13,11 +13,10 @@ import styles from "./rooms.module.css";
 
 const UNSET: Record<string, string> = {
   org: "Your organisation has no colour or logo set yet, so the room is plain: black on white, under your organisation's name. Set them once in Settings, under Brand, and every room that follows them changes with them.",
-  fennec: "The deal's company has no colour or logo in Fennec's brand kit (or this room is not linked to a deal), so the room is plain: black on white.",
+  fennec: "The deal's company has no colour or logo in its brand kit in Customers (or this room is not linked to a deal), so the room is plain: black on white.",
   manual: "Nothing is set on this room yet, so it is plain: black on white.",
 };
 
-/** Where the room's look comes from, its accent's roles as visitors will see them, and a logo set on the room. */
 export function LookForm({
   roomId,
   manage,
@@ -41,7 +40,6 @@ export function LookForm({
   logo: string | null;
   hasOwnLogo: boolean;
   logoKb: number;
-  /** The room's Fennec deal as Library last read it, for a room linked to one. */
   fennec?: { company: string | null; deal: string | null; readAt: string | null } | null;
 }) {
   return (
@@ -68,17 +66,17 @@ export function LookForm({
       </ActionForm>
       {fennec && (
         <section className={styles.section} aria-labelledby="look-fennec">
-          <h2 id="look-fennec" className={styles.sectionTitle}>From the Fennec deal</h2>
+          <h2 id="look-fennec" className={styles.sectionTitle}>From the deal in Customers</h2>
           <p className={styles.meta}>
             {fennec.readAt
-              ? `${fennec.company ? `${fennec.company}'s brand kit` : "The deal has no company, so no brand kit"}${fennec.deal ? `, for ${fennec.deal}` : ""}, read from Fennec on ${formatDate(new Date(fennec.readAt))}.`
-              : "Not read from Fennec yet."}{" "}
-            Choose "The deal's company, from Fennec" above to wear it; a look set on this room outranks it.
+              ? `${fennec.company ? `${fennec.company}'s brand kit` : "The deal has no company, so no brand kit"}${fennec.deal ? `, for ${fennec.deal}` : ""}, read from Customers on ${formatDate(new Date(fennec.readAt))}.`
+              : "Not read from Customers yet."}{" "}
+            Choose "The deal's company, from Customers" above to wear it; a look set on this room outranks it.
           </p>
           {manage && (
-            <ActionForm<ActionState> action={readFennecDealAction.bind(null, roomId)} className={styles.form} onError={toastRefusal("It was not read from Fennec")}>
+            <ActionForm<ActionState> action={readFennecDealAction.bind(null, roomId)} className={styles.form} onError={toastRefusal("It was not read from Customers")}>
               <div>
-                <button type="submit" className="fx-btn fx-btn-sm">Read it again from Fennec</button>
+                <button type="submit" className="fx-btn fx-btn-sm">Read it again from Customers</button>
               </div>
             </ActionForm>
           )}
@@ -87,7 +85,6 @@ export function LookForm({
       <section className={styles.section} aria-labelledby="look-roles">
         <h2 id="look-roles" className={styles.sectionTitle}>As visitors see it</h2>
         <p className={styles.meta}>{roles.from ? `From ${roles.from}, cut for contrast on the room's white page.` : "A plain black on a white page, until the room has a colour of its own. A room never wears another company's colour."}</p>
-        {/* Each role drawn as a visitor meets it on the white page: a rule, a line of text, a button. */}
         <div className={styles.swatches}>
           <span className={styles.swatch}>
             <span className={`${styles.swatchColour} ${styles.swatchMark}`}>
@@ -118,10 +115,7 @@ export function LookForm({
   );
 }
 
-/**
- * A logo set on this room, in the library's image picker (readiness L75: a bare file input and an Upload button that
- * did nothing until pressed). A picked image is saved at once; removing it takes the room's own logo away.
- */
+/** A picked image is saved at once. */
 function RoomLogo({ roomId, logo, logoKb }: { roomId: string; logo: string | null; logoKb: number }) {
   const [busy, start] = useTransition();
   const save = (file: File | null) => {

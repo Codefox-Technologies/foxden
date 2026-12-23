@@ -1,7 +1,8 @@
 
+import { bulkAssignLeads } from "@/modules/bulk/service";
 import { agreedAt, businessDateString, businessMonth, parseBusinessInstant } from "@/common/business-days";
 import { features } from "@/config/env";
-import type { AnyColumn } from "drizzle-orm";
+import { eq, type AnyColumn } from "drizzle-orm";
 import { db } from "@/db/client";
 import { getActivity, recordActivity, timelineFor } from "@/modules/activities/service";
 import { logComposerEntry } from "@/modules/activities/composer";
@@ -15,10 +16,17 @@ import {
   getContactWithCompany,
   listContacts,
 } from "@/modules/contacts/repository";
-import { createOrMergeContact, updateContact } from "@/modules/contacts/service";
+import { allowSwitchboard, createOrMergeContact, updateContact } from "@/modules/contacts/service";
+import { findDuplicate } from "@/modules/contacts/dedup";
 import { userSeesTeam } from "@/modules/auth/members";
 import { seesTeam } from "@/modules/auth/sees-team";
+import { newId } from "@/common/ids";
+import { addToGrowthSequence, marketingOf, stopGrowthOutreach } from "@/modules/integrations/growth/person";
+import { companySupport, contactSupport } from "@/modules/integrations/culpeo/support";
+import { clientShelf } from "@/modules/library/shelf";
+import { madeFromDeal, workOf } from "@/modules/integrations/sechura/work";
 import { enrichContact } from "@/modules/integrations/lusha/service";
+import { dialState } from "@/modules/calls/blocked-numbers";
 import { startCall } from "@/modules/calls/click-to-call";
 import { importProspects, searchProspects } from "@/modules/integrations/lusha/prospecting";
 import { lushaPersonLookup } from "@/modules/integrations/lusha/lookup";
@@ -28,9 +36,7 @@ import { canonicalLinkedin } from "@/modules/integrations/lusha/linkedin-url";
 import { enrichCompany } from "@/modules/integrations/lusha/company";
 import { getBrandKit, refreshBrandKit } from "@/modules/brand-kit/service";
 import { backfillPlan, logoAndPhotoCoverage, queueLogoAndPhotoBackfill } from "@/modules/brand-kit/backfill";
-import { queueContactPhoto } from "@/modules/contact-photos/service";
 import { bulkEnrichContacts } from "@/modules/integrations/lusha/bulk";
-import { bulkAssignDeals, bulkAssignLeads, bulkMoveDeals, bulkMoveLeads } from "@/modules/bulk/service";
 import { getAccountUsage } from "@/modules/integrations/lusha/client";
 import { getCompanyDetail, listCompanies } from "@/modules/companies/repository";
 import { withAliases } from "@/modules/companies/aliases";
@@ -39,27 +45,20 @@ import { listSites } from "@/modules/companies/sites";
 import { listPriceLists, listPricedProducts, listProducts } from "@/modules/products/service";
 import { expandBundle, listBundles } from "@/modules/products/bundles";
 import { getQuote, listQuotesForDeal } from "@/modules/proposals/quotes";
-import { countBoardDeals, getDealDetail, listBoardDeals, listLostDeals } from "@/modules/deals/repository";
+import { countBoardDeals, getDealDetail, listBoardDeals } from "@/modules/deals/repository";
 import { moveDealStage } from "@/modules/deals/service";
 import { convertChoices, listDealContacts } from "@/modules/deals/contacts";
 import { getCall } from "@/modules/calls/service";
 import { findContactByPhone } from "@/modules/calls/attribution";
-import { relinkUnmatchedCalls } from "@/modules/calls/relink";
 import { listUsers } from "@/modules/auth/service";
-import { listCampaigns } from "@/modules/acquisition/repository";
-import { searchesNoJobPosts } from "@/modules/acquisition/sectors";
-import { direction } from "@/modules/integrations/google/residue";
 import { listTemplates } from "@/modules/messaging/templates";
-import { listSequencesWithSteps } from "@/modules/sequences/service";
 import { getLeadByQualifiedDeal, getLeadDetail, listDiscoveryLeads, listLeads } from "@/modules/leads/repository";
 import { dateRangeFilter } from "@/modules/calendar/service";
-import { automaticStageMoves, leadStageHistory } from "@/modules/leads/stage-history";
+import { leadStageHistory } from "@/modules/leads/stage-history";
 import { logLeadComm } from "@/modules/leads/log-comm";
 import { listDocumentViews } from "@/modules/document-views/read";
 import { listStageProposals, resolveProposal } from "@/modules/deals/proposals";
-import { signatureToKickoff } from "@/modules/deals/signature-measure";
-import { recordCycleTimes, salesCycleTimes } from "@/modules/reporting/cycle-times";
-import { documentViewOutcomes } from "@/modules/document-views/measure";
+import { recordCycleTimes } from "@/modules/reporting/cycle-times";
 import { advanceLeadStatus, createDealForPerson, createInboundLead, deleteLead, LeadError, qualifyLead, reopenLead } from "@/modules/leads/service";
 import { getPartnerLeadDetail, listPartnerLeads, partnerLeadCounts } from "@/modules/partner-leads/repository";
 import { convertPartnerLead, createPartnerLead } from "@/modules/partner-leads/service";
@@ -77,7 +76,7 @@ import {
 } from "@/modules/partners/repository";
 import { createPartner, updatePartner } from "@/modules/partners/service";
 import { defaultPipeline, getPipelineBySlug, listPipelinesWithStages } from "@/modules/pipelines/service";
-import { callActivity as reportingCallActivity, forecastByMonth, forecastError, funnelForPipeline, leadDecisions, leadSourceBreakdown, leadsFunnel, leadsTrend, pipelineByStage, pipelineForecastComparison, predictedCloseVariance, predictionAccuracy, recentCalls, recentMeetings, reportWindow, responsiveness, riskiestDeals, revenueKpis, sourceBreakdown, targetProgress, topOfFunnel } from "@/modules/reporting/service";
+import { forecastByMonth, pipelineByStage, recentCalls, recentMeetings, reportWindow, targetProgress } from "@/modules/reporting/service";
 import { activeOwnerName, dismissTask, restoreTask, completeTask, createTask, getTaskDetail, listTasks, NO_ACTIVE_OWNER, reopenTask, updateTask } from "@/modules/tasks/service";
 import { sendRebookEmail } from "@/modules/tasks/rebook-email";
 import { listMissedCallers } from "@/modules/calls/rescue";
@@ -87,13 +86,14 @@ import {
   addLeadMeeting,
   dropOutLead,
   listLeadMeetings,
+  listRecordMeetings,
   recordDiscoveryHappened,
   removeLeadMeeting,
   setMeetingOutcome,
 } from "@/modules/meetings/service";
+import { marketingOfRecord, stopRecordOutreach, type MarketingSubject } from "@/modules/integrations/growth/record";
 import { getSettings, listSettings } from "@/modules/settings/registry";
 import { describeInstance } from "@/modules/settings/integrations";
-import { catalogue } from "@/common/catalogue";
 import { importLeadsCsv } from "@/modules/leads/import";
 import { leadStages } from "@/modules/settings/option-lists";
 import { activeCustomFields, setCustomValues } from "@/modules/custom-fields/service";
@@ -111,9 +111,8 @@ const CUSTOM_LIST: Record<CustomList, { entity: CustomEntity; tiebreak: AnyColum
 };
 
 /**
- * A list tool's `fields` as the list's own `cf.<key>` filter (K2; every list),
- * checked first: a key the record type has not got, or a value its
- * type cannot read, is refused rather than quietly matching everything.
+ * As the list's own `cf.<key>` filter, checked first: an unknown key, or a value its type cannot read, is
+ * refused rather than quietly matching everything.
  */
 async function customFilter(list: CustomList, fields: Record<string, string> | undefined) {
   if (!fields || !Object.keys(fields).length) return undefined;
@@ -123,13 +122,13 @@ async function customFilter(list: CustomList, fields: Record<string, string> | u
   return customListQuery(list, defs, params, { tiebreak: CUSTOM_LIST[list].tiebreak });
 }
 import { enforceRequired } from "@/modules/data-model/required";
-import { dealSignals, latestPrediction, listPredictions } from "@/modules/predictions/service";
-import { latestTeamNarrative } from "@/modules/insights/service";
+import { dealSignals } from "@/modules/deals/signals";
 import { searchRecords } from "@/modules/search/repository";
 import { arcticDataForDisplay } from "@/lib/arctic-display";
 import { isRole, type Role } from "@codefox/shared/access";
 import { listPapers } from "@/modules/paper/read";
 import { preparePaperNow, redrawPaperSubject } from "@/modules/paper/service";
+import { quoteValueOnWin, readQuoteBesideValue } from "@/modules/proposals/deal-value";
 import { sendPaper } from "@/modules/paper/send";
 import type { PaperStatus } from "@/db/schema";
 import { parseAmountToCentimes } from "@/common/money";
@@ -146,21 +145,17 @@ import { ownBindings } from "./bindings/own";
 import { adminBindings } from "./bindings/admin";
 import { customizeBindings } from "./bindings/customize";
 import { importBindings } from "./bindings/imports";
+import { onToolRail } from "@/db/tool-rail";
+import { recordQueries } from "@/modules/query/engine";
 
 /**
- * Shared MCP runtime: the real, DB-backed read layer plus a per-user write layer
- * factory. Importing this module has **no side effects** (it never opens a
- * transport), so the HTTP entry point (`http.ts`) binds these services and the
- * transport wiring stays there. `buildWriteLayer(userId)` is called per
- * authenticated request so writes are attributed to the real caller.
+ * Importing this module has **no side effects**. `buildWriteLayer(userId)` is called per authenticated
+ * request, so writes are attributed to the real caller.
  */
 
-/**
- * The slug a pipeline report runs on: the one asked for, else the instance's
- * default pipeline — the `default_pipeline` setting, then the seeded one.
- */
+/** The one asked for, else the `default_pipeline` setting, then the seeded one. */
 async function reportPipelineSlug(slug: string | undefined): Promise<string> {
-  // A slug or an id (pip_…), and one that names no pipeline is refused rather than read as the default.
+  // A slug or an id (pip_...); one that names no pipeline is refused rather than read as the default.
   if (slug) {
     const found = (await listPipelinesWithStages(db)).find((p) => p.slug === slug || p.id === slug);
     if (!found) throw new ToolInputError(`No pipeline is "${slug}": list_pipelines gives each one's slug and id.`);
@@ -171,25 +166,22 @@ async function reportPipelineSlug(slug: string | undefined): Promise<string> {
   return pipeline.slug;
 }
 
-/** One page of an in-memory list, for the reads whose service returns all of it. */
 function page<T>(rows: T[], p: { limit?: number; offset?: number }): T[] {
   const offset = p.offset ?? 0;
   return rows.slice(offset, p.limit === undefined ? undefined : offset + p.limit);
 }
 
 /**
- * Drop the internal on-disk name from the MCP surface; expose only whether a
- * signed-agreement file is attached (its name/type/size stay, they're the
- * human-useful bits). Download is via the app's authed route, not MCP. Both
- * partner reads go through here: list_partners used to hand the name out.
+ * Never hand the internal on-disk name to MCP: only whether a signed-agreement file is attached, with its
+ * name, type and size. Both partner reads go through here.
  */
-/** A new partner's fixed amount per won deal, from a tool's input (K3); a share partner writes none. */
+/** A share partner writes none. */
 const fixedTerms = (input: { commissionKind?: "share" | "fixed"; commissionFixedAmount?: string; commissionFixedCurrency?: string }) =>
   input.commissionKind === "fixed"
     ? { commissionKind: "fixed" as const, commissionFixedCentimes: input.commissionFixedAmount !== undefined ? parseFixedAmount(input.commissionFixedAmount) : null, commissionFixedCurrency: input.commissionFixedCurrency?.toUpperCase() ?? null }
     : {};
 
-/** A fixed amount per won deal as typed ("1 500"), in minor units (PART-12). */
+/** A fixed amount per won deal as typed ("1 500"), in minor units. */
 function parseFixedAmount(raw: string): bigint {
   try {
     return parseAmountToCentimes(raw);
@@ -203,9 +195,9 @@ function partnerMcpView({ partner: { agreementStoredName, ...partner }, ...row }
 }
 
 export const crm: CrmReadLayer = {
-  // A date range is the list's calendar days (Corwin, calendar/service.ts).
+  // A date range is the list's calendar days (calendar/service.ts).
   listLeads: async ({ dateField, dateFrom, dateTo, stageReached, fields, ...filters }) => {
-    // Any lead stage of the instance's, or an opportunity role (PROC-09); an old step name reads as its role.
+    // Any lead stage of the instance's, or an opportunity role; an old step name reads as its role.
     const reached = stageReached === undefined ? undefined : reachedStep(stageReached, (await leadStages(db)).map((s) => s.key));
     if (reached === null) {
       throw new ToolInputError(`"${stageReached}" is not a step a lead reaches: a lead stage key (list_lead_stages), an opportunity role (scoping, trial, proposal, negotiation, won, lost) or no_show.`);
@@ -229,24 +221,15 @@ export const crm: CrmReadLayer = {
     return listMilestones(db, companyId ? { companyId } : leadId ? { leadId } : { dealId: dealId! });
   },
   listLeadMeetings: ({ leadId }) => listLeadMeetings(db, leadId),
-  automaticStageMoves: (input) => automaticStageMoves(db, input),
+  listRecordMeetings: async ({ dealId, companyId }) => {
+    if ([dealId, companyId].filter(Boolean).length !== 1) throw new ToolInputError("Send exactly one of dealId or companyId.");
+    return listRecordMeetings(db, dealId ? { dealId } : { companyId: companyId! });
+  },
   listDocumentViews: (input) => listDocumentViews(db, input),
   listStageProposals: (input) => listStageProposals(db, input),
-  // The logos are the tab's pictures (data URIs, often kilobytes each), not figures.
-  salesCycleTimes: async ({ periodDays, from, to }) => {
-    const report = await salesCycleTimes(db, reportWindow({ periodDays, from, to }));
-    return {
-      ...report,
-      closed: report.closed.map(({ companyLogo: _logo, ...row }) => row),
-      open: report.open.map(({ companyLogo: _logo, ...row }) => row),
-    };
-  },
-  signatureToKickoff: ({ days, from, to }) =>
-    signatureToKickoff(db, from || to ? reportWindow({ periodDays: days ?? 90, from, to }) : { days }),
-  documentViewOutcomes: (input) => documentViewOutcomes(db, input),
-  // The rows and the counts the list's tabs and figures show, under the same filters.
+  // The logos are data URIs, often kilobytes each, so they are left out. The rows and the counts are under
+  // the same filters.
   listPartnerLeads: async ({ fields, ...rest }) => {
-    // Its own fields, as the list's cf.<key> (K2).
     const custom = await customFilter("partner_leads", fields);
     const filters = { ...rest, custom };
     const [list, counts] = await Promise.all([listPartnerLeads(db, filters), partnerLeadCounts(db, filters)]);
@@ -265,11 +248,14 @@ export const crm: CrmReadLayer = {
   },
   listPartnerPayouts: (filters) => listPartnerPayouts(db, filters),
   getPartnerSummary: (partnerId) => getPartnerSummary(db, partnerId),
-  // Everyone unless `people` asks for the Contacts list's default (PLAT-06): what the tool always returned.
+  // Everyone unless `people` asks for the Contacts list's default.
   listContacts: async ({ dateField, dateFrom, dateTo, people, fields, ...filters }) =>
     listContacts(db, { ...filters, converted: people === "opportunity", within: await dateRangeFilter(db, "contacts", { dateField, dateFrom, dateTo }), custom: await customFilter("contacts", fields) }),
   searchRecords: ({ query, limit }) => searchRecords(db, query, { limit, partners: features.module("partners") }),
-  getContact: async (id) => arcticDataForDisplay(await getContactWithCompany(db, id)),
+  getContact: async (id) => {
+    const row = await getContactWithCompany(db, id);
+    return arcticDataForDisplay(row && { ...row, refusedForClients: (await dialState(db, row.contact)).notFor });
+  },
   dealsForContact: (contactId, p) => dealsForContact(db, contactId, p),
   listDealPaper: (f) =>
     listPapers(db, {
@@ -284,14 +270,12 @@ export const crm: CrmReadLayer = {
       periodDays: f.periodDays,
       limit: f.limit,
       offset: f.offset,
-      // The blocklist rides along so a caller an operator has muted reads as
-      // muted here, rather than looking like a rescue nobody got round to.
+      // So a caller an operator has muted reads as muted, rather than as a rescue nobody got round to.
       blocklist: (await getSettings(db)).missedCallBlocklist,
     }),
   listTasks: (f) => {
-    // A malformed dueBefore/dueAfter must not reach drizzle as an Invalid Date
-    // (which throws and fails the whole tool call); drop anything unparseable.
-    // A date or time with no offset is the business clock's, as on the screens.
+    // A malformed date must not reach drizzle as an Invalid Date, which fails the whole call; drop anything
+    // unparseable. A date or time with no offset is the business clock's.
     const toDate = (s: string | undefined, bound: "start" | "end") =>
       s ? parseBusinessInstant(s, bound) : undefined;
     return listTasks(db, {
@@ -319,36 +303,36 @@ export const crm: CrmReadLayer = {
         industries: input.industries,
         companySizes: input.companySizes,
         companyDomains: input.companyDomains,
+        companyLocations: input.companyLocations,
+        maxPerCompany: input.maxPerCompany,
+        onlyWithMobile: input.onlyWithMobile,
+        onlyWithWorkEmail: input.onlyWithWorkEmail,
       },
       input.page ?? 0,
     ),
+  lushaCreditUsage: async () => {
+    const answer = await getAccountUsage();
+    return answer.ok ? answer.usage : answer;
+  },
   lookupByLinkedin: (url) => findContactByLinkedin(db, canonicalLinkedin(url)),
-  lushaCreditUsage: () => getAccountUsage(),
   listDeals: async ({ includeDiscovery, dateField, dateFrom, dateTo, fields, ...rest }) => {
     const filters = { ...rest, within: await dateRangeFilter(db, "deals", { dateField, dateFrom, dateTo }), custom: await customFilter("deals", fields) };
     const [rows, total] = await Promise.all([listBoardDeals(db, filters), countBoardDeals(db, filters)]);
     if (!includeDiscovery) return { rows, total };
-    // The board's first two columns: its pipeline's brand, or every brand when no pipeline is named.
     const brandId = filters.pipelineSlug ? ((await getPipelineBySlug(db, filters.pipelineSlug))?.brandId ?? "-") : undefined;
     const discoveryLeads = (
       await listDiscoveryLeads(db, { brandId, ownerId: filters.ownerId, source: filters.source, query: filters.query })
     ).map(({ contactAvatarUrl: _avatar, companyLogoUrl: _logo, ownerEmail: _email, brandId: _brand, ...lead }) => lead);
     return { rows, total, discoveryLeads };
   },
-  listLostDeals: (filters) => listLostDeals(db, filters),
-  // The extra people ride along on the detail rather than getting their own
-  // tool: add_deal_contact and remove_deal_contact shipped without a matching
-  // read, so MCP could put someone on an opportunity and take them off again
-  // without ever being able to see who was on it.
   getDeal: async (id) => {
     const detail = await getDealDetail(db, id);
     return arcticDataForDisplay(
       detail && {
         ...detail,
         additionalContacts: await listDealContacts(db, id),
-        // The lead the deal was converted from, the one its From-lead card names,
-        // and so where the deal came from: the contact's own `leadSource` is the
-        // person's, and conversion copies none onto it.
+        // The lead the deal was converted from, and so where the deal came from: the contact's own `leadSource` is
+        // the person's.
         originLead: await getLeadByQualifiedDeal(db, id).then(
           (lead) => lead && { id: lead.id, source: lead.source, leadSource: lead.leadSource, createdAt: lead.createdAt },
         ),
@@ -370,23 +354,6 @@ export const crm: CrmReadLayer = {
     const found = await findRecordFromSource(sourceRecordsRepo(db), source, id);
     return found ? { found: true, ...found } : { found: false, source, id };
   },
-  leadsFunnel: (periodDays, range) => leadsFunnel(db, reportWindow({ periodDays, ...range })),
-  leadDecisions: (periodDays, range) => leadDecisions(db, reportWindow({ periodDays, ...range })),
-  funnelForPipeline: async (slug, periodDays) => funnelForPipeline(db, await reportPipelineSlug(slug), periodDays),
-  sourceBreakdown: (periodDays, by, range) => {
-    const window = reportWindow({ periodDays, ...range });
-    return by === "leadSource" ? leadSourceBreakdown(db, window) : sourceBreakdown(db, window);
-  },
-  leadsTrend: (weeks) => leadsTrend(db, weeks),
-  responsiveness: (periodDays, range) => responsiveness(db, reportWindow({ periodDays, ...range })),
-  callActivity: (o) =>
-    reportingCallActivity(db, {
-      ...reportWindow({ periodDays: o.periodDays ?? 30, from: o.from, to: o.to }),
-      ownerId: o.ownerId,
-      outcome: o.outcome,
-      direction: o.direction,
-      campaign: o.campaign,
-    }),
   listMeetings: (o) =>
     recentMeetings(db, {
       ...reportWindow({ periodDays: o.periodDays ?? 90, from: o.from, to: o.to }),
@@ -405,45 +372,22 @@ export const crm: CrmReadLayer = {
       query: o.query,
       limit: o.limit,
       offset: o.offset,
-      // As the Calls tab passes it: whether "analyzing" is a state a call can be in.
       signalExtractionOn: features.callSignalExtraction(),
     }),
-  listCampaigns: async () =>
-    (await listCampaigns(db)).map((r) => ({
-      id: r.campaign.id,
-      name: r.campaign.name,
-      description: r.campaign.description,
-      enabled: r.campaign.enabled,
-      dryRun: r.campaign.dryRun,
-      archivedAt: r.campaign.archivedAt,
-      lastRunAt: r.campaign.lastRunAt,
-      nextRunAt: r.campaign.nextRunAt,
-      lastRunStatus: r.lastRunStatus,
-      prospectCount: r.prospectCount,
-      signalPacks: r.signalPacks ?? [],
-      // As the campaign's card says it: the job posts source is on and no pack gives it terms, so its runs find nothing.
-      searchesNoJobPosts: !r.campaign.legacy && searchesNoJobPosts(r.signalPacks, r.sourceConfiguration),
-      acceptAs: r.campaign.acceptAs,
-      brandName: r.brandName,
-      pipelineName: r.pipelineName,
-      defaultOwnerName: r.ownerName,
-    })),
-  // Projected rather than passed through: nothing here but who someone is and
-  // whether they can sign in.
+  // Projected: nothing here but who someone is and whether they can sign in.
   listUsers: async () =>
     (await listUsers(db)).map((u) => ({
       id: u.id,
       name: u.name,
       email: u.email,
       role: u.role,
-      // A manager (PLAT-07): sees the team's numbers and records. Always true for an admin.
+      // A manager: sees the team's numbers and records. Always true for an admin.
       seesTeam: seesTeam(u),
       kind: u.kind,
       disabled: u.disabledAt !== null,
     })),
   listCompanies: async ({ dateField, dateFrom, dateTo, fields, ...filters }) =>
     withAliases(db, await listCompanies(db, { ...filters, within: await dateRangeFilter(db, "companies", { dateField, dateFrom, dateTo }), custom: await customFilter("companies", fields) })),
-  // Groups are built in memory from one read, so they page in memory too.
   listDuplicateCompanies: async (p = {}) => page(await listDuplicateCompanies(db), p),
   listSites: (filters) => listSites(db, filters),
   listProducts: (filters) => listProducts(db, filters),
@@ -451,64 +395,30 @@ export const crm: CrmReadLayer = {
   listPricedProducts: ({ priceListId, ...filters }) => listPricedProducts(db, priceListId, filters),
   listBundles: (filters) => listBundles(db, filters),
   expandBundle: ({ bundleId, priceListId }) => expandBundle(db, bundleId, priceListId),
-  // A deal has a handful of quotes; paged in memory rather than in the service.
   listQuotes: async ({ dealId, ...p }) => page(await listQuotesForDeal(db, dealId), p),
   getQuote: ({ quoteId }) => getQuote(db, quoteId),
   listTemplates: (opts) => listTemplates(db, opts),
-  listSequences: () => listSequencesWithSteps(db),
   listSettings: () => listSettings(db),
-  // Reads the environment, not the database — but it belongs on the read
-  // layer with the other "what is this instance" questions.
+  // Reads the environment, not the database.
   describeInstance: async () => describeInstance(),
   listTargets: async (filters) => [
     ...(await listTargets(db, filters)),
-    // Measure targets (Day 3, REP-06): any number the engine counts. Scope and owner filter them; period and periodStart are a revenue target's.
     ...(await listMeasureTargets(db, filters.ownerId ? { ownerId: filters.ownerId } : {})).filter(
       (t) => (filters.scope !== "team" || t.ownerId === null) && (filters.scope !== "rep" || t.ownerId !== null) && !filters.period && !filters.periodStart,
     ),
   ],
   pipelineByStage: async (slug) => pipelineByStage(db, await reportPipelineSlug(slug)),
   listPipelines: () => listPipelinesWithStages(db),
-  revenueKpis: (o) => revenueKpis(db, reportWindow({ periodDays: o.periodDays })),
-  topOfFunnel: (o) =>
-    topOfFunnel(db, {
-      ...reportWindow({ periodDays: o.periodDays, from: o.from, to: o.to }),
-      ownerId: o.ownerId,
-      source: o.source,
-      vertical: o.vertical,
-      leadSource: o.leadSource,
-    }),
   forecastByMonth: (o) => {
-    // Counted from the business month, as the dashboard's chart is; see `businessMonth`.
     const now = new Date();
     const month = (offset: number) => new Date(`${businessMonth(now, offset)}-01T00:00:00Z`);
     return forecastByMonth(db, { from: month(-(o.monthsBack ?? 3)), to: month(o.monthsForward ?? 3) });
   },
-  // Today's business date is a day in the current period whatever the financial
-  // year; `targetProgress` snaps it under the workspace's. The calendar period's
-  // first day is not: 1 January sits in the previous year of a March year.
+  // `targetProgress` snaps today's business date under the workspace's financial year. The calendar period's
+  // first day would be wrong: 1 January sits in the previous year of a March year.
   targetProgress: (o) =>
     targetProgress(db, { period: o.period, periodStart: o.periodStart ?? businessDateString() }),
-  getDealPrediction: (dealId) => latestPrediction(db, dealId),
-  listDealPredictions: (o) => listPredictions(db, o.dealId, o.limit),
-  getDealSignals: (dealId) => dealSignals(db, dealId),
-  teamNarrative: () => latestTeamNarrative(db),
-  forecastError: (o) => {
-    const now = new Date();
-    const monthStart = (m: string) => new Date(`${m}-01T00:00:00Z`);
-    const from = monthStart(o.fromMonth || businessMonth(now, -6));
-    const to = o.toMonth
-      ? new Date(Date.UTC(monthStart(o.toMonth).getUTCFullYear(), monthStart(o.toMonth).getUTCMonth() + 1, 1))
-      : monthStart(businessMonth(now, 1));
-    return forecastError(db, { from, to });
-  },
-  pipelineForecastComparison: async (slug) => pipelineForecastComparison(db, await reportPipelineSlug(slug)),
-  predictedCloseVariance: (o) => predictedCloseVariance(db, o),
-  predictionAccuracy: (o) =>
-    predictionAccuracy(db, {
-      ...reportWindow({ periodDays: o.periodDays ?? 90 }),
-    }),
-  riskiestDeals: (o) => riskiestDeals(db, o),
+  getDealSignals: (dealId) => dealSignals(db, dealId)
 };
 
 function agreedAtFrom(input: string): Date {
@@ -524,18 +434,30 @@ function dueAtFrom(input: string): Date {
 }
 
 /**
- * The write layer for one actor, bound to the real DB-backed services. Every call
- * runs in its own transaction and is attributed to `actorUserId`, so the mutation
- * shows up in that user's audit log + timeline exactly like a UI action. Built
- * per authenticated request (the HTTP transport passes the key's owner), so
- * writes are attributed to the real caller.
+ * Every call runs in its own transaction, attributed to `actorUserId`, so it shows in that user's audit
+ * log like a UI action. Built per authenticated request.
+ */
+/**
+ * Every write is on the MCP rail (`@/db/tool-rail`): a contact it makes, or whose address or name it
+ * changes, is marked an assistant's (migration 0228), which a mirroring product reads.
  */
 export function buildWriteLayer(caller: { userId: string; role: string }): CrmWriteLayer {
+  return onToolRail(writeLayerFor(caller));
+}
+
+/** Exactly one of the two. */
+function marketingSubject(input: { dealId?: string; companyId?: string }): MarketingSubject {
+  if ([input.dealId, input.companyId].filter(Boolean).length !== 1) throw new ToolInputError("Send exactly one of dealId or companyId.");
+  return input.dealId ? { dealId: input.dealId } : { companyId: input.companyId! };
+}
+
+function writeLayerFor(caller: { userId: string; role: string }): CrmWriteLayer {
   const actorUserId = caller.userId;
   const isAdmin = caller.role === "admin";
-  /** The catalogue is admin-managed in the UI; the binding refuses too, so a
-   *  member's key cannot reach it even if a registration guard is ever missed.
-   *  A ToolInputError, so that agent reads "Admins only" rather than "Tool x failed." */
+  /**
+   * The binding refuses a member too, so a member's key cannot reach it even if a registration guard is
+   * missed. A ToolInputError, so the agent reads "Admins only" rather than "Tool x failed."
+   */
   const adminOnly = <T,>(run: () => Promise<T>): Promise<T> => {
     if (!isAdmin) throw new ToolInputError("Managers only");
     return run();
@@ -543,27 +465,38 @@ export function buildWriteLayer(caller: { userId: string; role: string }): CrmWr
   // Services that guard on the role want the word, not the boolean.
   const callerRole: Role = isRole(caller.role) ? caller.role : "member";
   const me = { id: actorUserId, role: callerRole };
-  // The team's numbers: an admin's, or a manager's (PLAT-07), read when a report asks, as the screen reads it.
+  // An admin's, or a manager's, read when a report asks.
   const team = async () => isAdmin || (await userSeesTeam(db, actorUserId));
   const whose = async (ownerId: string | undefined) => ((await team()) ? ownerId : actorUserId);
-  // The sections under bindings/ act for the same caller.
   const ctx: WriteCaller = { caller, actorUserId, isAdmin, adminOnly, callerRole, me, team, whose };
   return {
+    queries: recordQueries,
     callerSeesTeam: team,
     importLeads: ({ csv, onDuplicate }) => db.transaction((tx) => importLeadsCsv(tx, csv, actorUserId, onDuplicate)),
     createLead: async (input) => {
-      // The New Lead form's rule (newLeadSchema): an email, a mobile or the
-      // company's switchboard. The tool's shape leaves each optional because any
-      // one will do, so "none of them" is refused here, before anything is read —
-      // not in createInboundLead, where a LinkedIn capture may have no number yet.
-      if (!input.email && !input.phone?.trim() && !input.hqPhone?.trim()) {
+      // The New Lead form's rule (newLeadSchema): an email, a mobile, the switchboard, or the company itself.
+      // The shape leaves each optional because any one will do, so "none of them" is refused here, not in
+      // createInboundLead, where a LinkedIn capture may have no number yet.
+      if (!input.email && !input.phone?.trim() && !input.hqPhone?.trim() && !input.company?.trim()) {
         throw new ToolInputError(
-          "Send an email, a mobile (phone) or the company's switchboard (hqPhone); a name alone or a direct line alone is not enough.",
+          "Send an email, a mobile (phone), the company's switchboard (hqPhone), or the company name; a name alone or a direct line alone is not enough.",
         );
       }
       const pipeline = await defaultPipeline(db);
       if (!pipeline) throw new Error("No default pipeline configured (run npm run db:bootstrap).");
       const parts = input.name.trim().split(/\s+/);
+      // A person we already hold by the exact email or mobile gets the lead attached: merge folds onto their
+      // open lead, else opens a fresh one. Keyed on the exact identity only, so it never touches a different
+      // person; a fuzzy same-person-at-a-company match stays a refusal.
+      const dup = await findDuplicate(db, {
+        firstName: parts[0] ?? input.name,
+        lastName: parts.slice(1).join(" "),
+        email: input.email ?? null,
+        phone: input.phone ?? null,
+        companyName: input.company ?? null,
+      });
+      const knownPerson =
+        dup.verdict === "reject" && (dup.match.reason === "email" || dup.match.reason === "mobile");
       return db.transaction(async (tx) => {
         const created = await createInboundLead(tx, {
           firstName: parts[0] ?? input.name,
@@ -584,20 +517,19 @@ export function buildWriteLayer(caller: { userId: string; role: string }): CrmWr
           location: input.location || null,
           message: input.message ?? null,
           actorUserId,
-          // The key owner who creates a lead owns it (matches the UI's manual/CSV
-          // create) — a webhook-ingested lead, by contrast, stays in the shared inbox.
+          // The key owner who creates a lead owns it; a webhook-ingested lead stays in the shared inbox.
           ownerId: actorUserId,
-          // Interactive single create: link prior calls + backfill mail.
           attributeHistory: true,
-          // Reject a person we already hold unless the caller overrides.
-          onDuplicate: "reject",
+          // A person we already hold by a hard identity: merge. Otherwise reject a duplicate unless the caller
+          // overrides.
+          onDuplicate: knownPerson ? "merge" : "reject",
           allowDuplicate: input.allowDuplicate,
         });
         // In the same transaction: a value that does not fit refuses the lead too.
         if (input.customFields) {
           await setCustomValues(tx, { entity: "lead", recordId: created.leadId, values: input.customFields, actorUserId });
         }
-        // Required fields, as the New lead form (Corwin); a repeat folded onto an open lead made nothing.
+        // Required fields, as the New lead form; a repeat folded onto an open lead made nothing.
         if (created.createdLead) {
           await enforceRequired(tx, "lead", created.leadId);
           await enforceRequired(tx, "contact", created.contactId);
@@ -626,7 +558,7 @@ export function buildWriteLayer(caller: { userId: string; role: string }): CrmWr
           location: input.location ?? null,
           message: input.message ?? null,
           actorUserId,
-          // The key owner who logs a partnership lead owns it (matches the UI).
+          // The key owner who logs a partnership lead owns it.
           ownerId: actorUserId,
         }),
       );
@@ -735,26 +667,14 @@ export function buildWriteLayer(caller: { userId: string; role: string }): CrmWr
       ),
     createLeadFromMeeting: (input) =>
       db.transaction((tx) => createLeadsFromRecallMeeting(tx, input.meetingId, { actorUserId })),
-    // The list's bulk bar: each record through the single tool's service, refusals collected.
+    // Each record through the single tool's service, refusals collected.
     assignLeads: async (input) => {
       const r = await db.transaction((tx) => bulkAssignLeads(tx, { ...input, actorUserId }));
       return { assigned: r.done, refused: r.refused, reasons: r.reasons };
     },
-    advanceLeadsStatus: async (input) => {
-      const r = await db.transaction((tx) => bulkMoveLeads(tx, { ...input, actorUserId }));
-      return { moved: r.done, refused: r.refused, reasons: r.reasons };
-    },
-    assignDeals: async (input) => {
-      const r = await db.transaction((tx) => bulkAssignDeals(tx, { ...input, actorUserId }));
-      return { assigned: r.done, refused: r.refused, reasons: r.reasons };
-    },
-    moveDealsStage: async (input) => {
-      const r = await db.transaction((tx) => bulkMoveDeals(tx, { ...input, actorUserId }));
-      return { moved: r.done, refused: r.refused, reasons: r.reasons };
-    },
     advanceLeadStatus: async (input) => {
-      // The day the discovery happened writes its Sat meeting, which is the
-      // only way a company counts as sat; it has no meaning on another move.
+      // The day the discovery happened writes its Sat meeting, the only way a company counts as sat; it has no
+      // meaning on another move.
       if (input.meetingHappenedAt !== undefined && input.to !== STAGE_KEY.meeting_held) {
         throw new ToolInputError("meetingHappenedAt goes only with a move to the meeting-held stage (list_lead_stages, role meeting_held).");
       }
@@ -774,7 +694,7 @@ export function buildWriteLayer(caller: { userId: string; role: string }): CrmWr
       });
     },
     logOutreach: async (input) => {
-      // Like mark_opportunity_milestone: a time without an offset is on the business clock.
+      // A time without an offset is on the business clock.
       const at = input.occurredAt ? parseBusinessInstant(input.occurredAt, "start") : null;
       if (at === undefined) {
         throw new ToolInputError(`"${input.occurredAt}" is not a date: send YYYY-MM-DD, YYYY-MM-DDTHH:MM or an ISO timestamp with an offset.`);
@@ -796,8 +716,8 @@ export function buildWriteLayer(caller: { userId: string; role: string }): CrmWr
       db
         .transaction((tx) => deleteLead(tx, { leadId: input.leadId, actorUserId }))
         .then((r) => ({ ok: true, deletedContact: r.deletedContact }))
-        // Only the service's own refusals become an answer; anything else (a
-        // driver error carries SQL) is thrown on to the wrapper, which scrubs it.
+        // Only the service's own refusals become an answer; anything else (a driver error carries SQL) is thrown
+        // on to the wrapper, which scrubs it.
         .catch((e: unknown) => {
           if (e instanceof LeadError) return { ok: false, error: e.message };
           throw e;
@@ -815,14 +735,13 @@ export function buildWriteLayer(caller: { userId: string; role: string }): CrmWr
         return { ok: true as const };
       });
     },
-    // A reopen is a stage move, so the stage's required fields hold (Corwin).
     reopenLead: (input) =>
       db.transaction(async (tx) => {
         const reopened = await reopenLead(tx, { leadId: input.leadId, reason: input.reason, to: input.to, actorUserId });
         await enforceRequired(tx, "lead", input.leadId);
         return { ok: true as const, ...reopened };
       }),
-    // Anyone who can edit the lead, as the Meetings box on the lead page.
+    // Anyone who can edit the lead.
     addLeadMeeting: (input) =>
       db.transaction((tx) =>
         addLeadMeeting(tx, {
@@ -858,8 +777,8 @@ export function buildWriteLayer(caller: { userId: string; role: string }): CrmWr
           dealId: input.dealId,
           newOpportunity: input.newOpportunity,
           bringLeadIds: input.withLeadIds,
-          // contactId is re-derived from the lead under lock by qualifyLead, so
-          // this placeholder is overwritten before the deal is created.
+          // qualifyLead takes contactId from the lead under lock, so this placeholder is overwritten before the deal
+          // is created.
           deal:
             input.title && pipelineId
               ? {
@@ -911,8 +830,9 @@ export function buildWriteLayer(caller: { userId: string; role: string }): CrmWr
       }),
     updateContact: (input) =>
       db.transaction(async (tx) => {
-        const { id, customFields, ...patch } = input;
-        if (!customFields || Object.values(patch).some((v) => v !== undefined)) {
+        const { id, customFields, allowSwitchboard: allow, ...patch } = input;
+        if (allow) await allowSwitchboard(tx, id, actorUserId);
+        if (!(customFields || allow) || Object.values(patch).some((v) => v !== undefined)) {
           await updateContact(tx, id, patch, actorUserId, {
             attributeHistory: true,
           });
@@ -921,7 +841,7 @@ export function buildWriteLayer(caller: { userId: string; role: string }): CrmWr
         await enforceRequired(tx, "contact", id, { ...patch, ...customFields });
         return { ok: true as const };
       }),
-    // Manages its own tx + Lusha fetch; thin pass-through here.
+    // Manages its own transaction and Lusha fetch.
     enrichContact: (input) =>
       enrichContact({
         contactId: input.contactId,
@@ -930,7 +850,6 @@ export function buildWriteLayer(caller: { userId: string; role: string }): CrmWr
       }),
     importProspects: (input) =>
       importProspects({
-        requestId: input.requestId,
         contactIds: input.contactIds,
         customFields: input.customFields,
         onlyIfReady: input.onlyIfReady,
@@ -941,12 +860,6 @@ export function buildWriteLayer(caller: { userId: string; role: string }): CrmWr
     captureCompanyFromLinkedin: (input) => captureCompanyFromLinkedin({ ...input, actorUserId }),
     enrichCompany: (input) => enrichCompany({ companyId: input.companyId, actorUserId }),
     refreshCompanyBrandKit: (input) => refreshBrandKit({ ...input, actorUserId }),
-    refreshContactPhoto: async (input) => {
-      const queued = await queueContactPhoto(input.contactId, actorUserId);
-      if (!queued) throw new ToolInputError(`No contact ${input.contactId}: take the id from list_contacts or search_records.`);
-      return queued;
-    },
-    relinkCalls: (input) => adminOnly(() => relinkUnmatchedCalls(db, { run: input.run === true })),
     backfillLogosAndPhotos: (input) =>
       adminOnly(async () => {
         const coverage = await logoAndPhotoCoverage(db);
@@ -957,6 +870,40 @@ export function buildWriteLayer(caller: { userId: string; role: string }): CrmWr
         return { coverage, queued: await db.transaction((tx) => queueLogoAndPhotoBackfill(tx, actorUserId)) };
       }),
     bulkEnrichContacts: (input) => bulkEnrichContacts({ contactIds: input.contactIds, actorUserId }),
+    getSupportConversations: async ({ contactId, companyId }) => {
+      if (Boolean(contactId) === Boolean(companyId)) throw new ToolInputError("Give contactId or companyId, one of the two.");
+      return contactId ? contactSupport(db, contactId, actorUserId) : companySupport(db, companyId!, actorUserId);
+    },
+    getContactMarketing: (input) => marketingOf(db, { contactId: input.contactId, userId: actorUserId }),
+    getRecordMarketing: (input) => marketingOfRecord(db, { subject: marketingSubject(input), userId: actorUserId }),
+    stopRecordOutreach: async (input) => {
+      const done = await stopRecordOutreach(db, { subject: marketingSubject(input), userId: actorUserId });
+      if (!done.ok) throw new ToolInputError(done.words);
+      return done;
+    },
+    addContactToSequence: async (input) => {
+      const done = await addToGrowthSequence(db, { contactId: input.contactId, sequenceId: input.sequenceId, reason: input.reason ?? null, key: input.requestId ?? newId("add"), userId: actorUserId });
+      if (!done.ok) throw new ToolInputError(done.words);
+      return done;
+    },
+    stopContactOutreach: async (input) => {
+      const done = await stopGrowthOutreach(db, { contactId: input.contactId, userId: actorUserId });
+      if (!done.ok) throw new ToolInputError(done.words);
+      return done;
+    },
+    getClientShelf: async (input) => {
+      if (!input.dealId) {
+        if (!input.companyId) throw new ToolInputError("Send companyId or dealId.");
+        return clientShelf(db, { companyId: input.companyId, dealId: null, userId: actorUserId });
+      }
+      const [deal] = await db.select({ companyId: dealsTable.companyId }).from(dealsTable).where(eq(dealsTable.id, input.dealId)).limit(1);
+      if (!deal) throw new ToolInputError(`No deal ${input.dealId}: take the id from list_deals or search_records.`);
+      return clientShelf(db, { companyId: deal.companyId, dealId: input.dealId, userId: actorUserId });
+    },
+    getCompanyWork: async ({ companyId, dealId }) => ({
+      ...(await workOf(db, { companyId, userId: actorUserId })),
+      ...(dealId ? { madeFromDeal: await madeFromDeal(db, { dealId, userId: actorUserId }) } : {}),
+    }),
     createDeal: (input) =>
       db.transaction(async (tx) => {
         const dealId = await createDealForPerson(
@@ -990,14 +937,15 @@ export function buildWriteLayer(caller: { userId: string; role: string }): CrmWr
           actorUserId,
         });
         if (moved.ok) await enforceRequired(tx, "deal", input.dealId);
-        return moved;
+        // Won at one figure while the customer's quote says another: said, and left for the person to decide.
+        const otherValue = moved.ok ? await quoteValueOnWin(tx, input) : null;
+        return otherValue ? { ...moved, otherValue } : moved;
       }),
     addNote: (input) =>
       db.transaction(async (tx) => {
         const subjectId = input.dealId ?? input.contactId ?? input.companyId;
         if (!subjectId) throw new ToolInputError("Provide a contactId, a dealId or a companyId for the note.");
         const { kind, participants, durationMinutes, outcomeSummary, followUpTitle, followUpDays } = input;
-        // The composer's own entry (a meeting, a call, a follow-up), logged exactly as the timeline's composer logs it.
         if (kind || participants || durationMinutes !== undefined || outcomeSummary || followUpTitle) {
           const logged = await logComposerEntry(
             tx,
@@ -1029,7 +977,12 @@ export function buildWriteLayer(caller: { userId: string; role: string }): CrmWr
         });
         return { activityId };
       }),
-    resolveStageProposal: (input) => db.transaction((tx) => resolveProposal(tx, { ...input, actorUserId })),
+    resolveStageProposal: (input) =>
+      db.transaction(async (tx) => {
+        const resolved = await resolveProposal(tx, { ...input, actorUserId });
+        const otherValue = resolved.ok && "won" in resolved && resolved.won ? await readQuoteBesideValue(tx, resolved.dealId) : null;
+        return otherValue ? { ...resolved, otherValue } : resolved;
+      }),
     prepareDealPaper: (input) =>
       db.transaction((tx) => preparePaperNow(tx, { dealId: input.dealId, kind: input.kind, actorUserId })),
     sendDealPaper: (input) => sendPaper(db, { dealId: input.dealId, kind: input.kind, actorUserId }),
@@ -1080,8 +1033,8 @@ export function buildWriteLayer(caller: { userId: string; role: string }): CrmWr
         ),
       ),
     sendRebookEmail: (input) => sendRebookEmail(db, input.taskId, actorUserId),
-    // No transaction — a read + an outbound CloudTalk call, not a DB write. The
-    // finished call auto-logs later via the CloudTalk webhook.
+    // No transaction: a read and an outbound CloudTalk call. The finished call is logged later by the
+    // CloudTalk webhook.
     startCall: (input) =>
       startCall(db, {
         actorUserId,

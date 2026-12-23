@@ -4,12 +4,8 @@ import { useRef, useState, type FocusEvent, type PointerEvent, type ReactNode } 
 import { cx } from "@/components/ui";
 
 /**
- * The hover layer for Reports' pictures: any mark inside with a `data-tip`
- * shows it in one tooltip, on hover and on keyboard focus alike. The first
- * line is the value and reads strongest; the rest is what it is. The text goes
- * in as text, never as markup (a stage or a company is somebody's typing).
- * Tooltips add to a picture and never gate it: every number is also printed
- * or one click away.
+ * Any mark inside with a `data-tip` shows it, on hover and on keyboard focus. The text goes in as text,
+ * never as markup: a stage or a company is somebody's typing. A tooltip never gates a number.
  */
 export function ChartTips({ children, className }: { children: ReactNode; className?: string }) {
   const box = useRef<HTMLDivElement>(null);

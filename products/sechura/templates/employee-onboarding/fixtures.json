@@ -1,0 +1,251 @@
+{
+  "people": {
+    "femi": {"name": "Femi Adeyemi"},
+    "dev": {"name": "Dev Patel"},
+    "chloe": {"name": "Chloe Murphy"},
+    "grace": {"name": "Grace Lin"},
+    "hugo": {"name": "Hugo Martin"}
+  },
+  "records": [
+    {
+      "ref": "s0",
+      "board": "starters",
+      "title": "Aisha Begum",
+      "values": {
+        "stage": "preboarding",
+        "start_date": {"$date": 5},
+        "job_title": "Software engineer",
+        "department": "Engineering",
+        "manager": {"$who": "dev"},
+        "buddy": {"$who": "hugo"},
+        "location": "Hybrid",
+        "contract_signed": true,
+        "laptop_ready": true,
+        "accounts_ready": false,
+        "welcome_sent": true,
+        "review_date": {"$date": 95},
+        "email": "aisha@personal.example"
+      }
+    },
+    {
+      "ref": "s1",
+      "board": "starters",
+      "title": "Tom Fletcher",
+      "values": {
+        "stage": "preboarding",
+        "start_date": {"$date": 12},
+        "job_title": "Account executive",
+        "department": "Sales",
+        "manager": {"$who": "chloe"},
+        "buddy": {"$who": "grace"},
+        "location": "Office",
+        "contract_signed": true,
+        "laptop_ready": false,
+        "accounts_ready": false,
+        "welcome_sent": false,
+        "review_date": {"$date": 102},
+        "email": "tom@personal.example"
+      }
+    },
+    {
+      "ref": "s2",
+      "board": "starters",
+      "title": "Mei Wong",
+      "values": {
+        "stage": "accepted",
+        "start_date": {"$date": 26},
+        "job_title": "Product designer",
+        "department": "Engineering",
+        "manager": {"$who": "dev"},
+        "buddy": {"$who": "hugo"},
+        "location": "Remote",
+        "contract_signed": false,
+        "laptop_ready": false,
+        "accounts_ready": false,
+        "welcome_sent": false,
+        "review_date": {"$date": 116},
+        "email": "mei@personal.example"
+      }
+    },
+    {
+      "ref": "s3",
+      "board": "starters",
+      "title": "Luca Bianchi",
+      "values": {
+        "stage": "first_week",
+        "start_date": {"$date": -2},
+        "job_title": "Operations coordinator",
+        "department": "Operations",
+        "manager": {"$who": "femi"},
+        "buddy": {"$who": "grace"},
+        "location": "Office",
+        "contract_signed": true,
+        "laptop_ready": true,
+        "accounts_ready": true,
+        "welcome_sent": true,
+        "review_date": {"$date": 88},
+        "email": "luca@personal.example"
+      }
+    },
+    {
+      "ref": "s4",
+      "board": "starters",
+      "title": "Ruby Taylor",
+      "values": {
+        "stage": "first_month",
+        "start_date": {"$date": -18},
+        "job_title": "Content marketer",
+        "department": "Marketing",
+        "manager": {"$who": "grace"},
+        "buddy": {"$who": "chloe"},
+        "location": "Remote",
+        "contract_signed": true,
+        "laptop_ready": true,
+        "accounts_ready": true,
+        "welcome_sent": true,
+        "review_date": {"$date": 72},
+        "email": "ruby@personal.example"
+      }
+    },
+    {
+      "ref": "s5",
+      "board": "starters",
+      "title": "Omar Farouk",
+      "values": {
+        "stage": "first_month",
+        "start_date": {"$date": -25},
+        "job_title": "Finance assistant",
+        "department": "Finance",
+        "manager": {"$who": "femi"},
+        "buddy": {"$who": "hugo"},
+        "location": "Hybrid",
+        "contract_signed": true,
+        "laptop_ready": true,
+        "accounts_ready": true,
+        "welcome_sent": true,
+        "review_date": {"$date": 65},
+        "email": "omar@personal.example"
+      }
+    },
+    {
+      "ref": "s6",
+      "board": "starters",
+      "title": "Ellie Brooks",
+      "values": {
+        "stage": "settled",
+        "start_date": {"$date": -95},
+        "job_title": "Support specialist",
+        "department": "Operations",
+        "manager": {"$who": "femi"},
+        "buddy": {"$who": "grace"},
+        "location": "Office",
+        "contract_signed": true,
+        "laptop_ready": true,
+        "accounts_ready": true,
+        "welcome_sent": true,
+        "review_date": {"$date": -5},
+        "email": "ellie@personal.example"
+      }
+    },
+    {
+      "ref": "s7",
+      "board": "starters",
+      "title": "Jack Hughes",
+      "values": {
+        "stage": "settled",
+        "start_date": {"$date": -120},
+        "job_title": "Sales manager",
+        "department": "Sales",
+        "manager": {"$who": "chloe"},
+        "buddy": {"$who": "dev"},
+        "location": "Office",
+        "contract_signed": true,
+        "laptop_ready": true,
+        "accounts_ready": true,
+        "welcome_sent": true,
+        "review_date": {"$date": -30},
+        "email": "jack@personal.example"
+      }
+    },
+    {
+      "ref": "s8",
+      "board": "starters",
+      "title": "Nina Kowalska",
+      "values": {
+        "stage": "preboarding",
+        "start_date": {"$date": 8},
+        "job_title": "People partner",
+        "department": "People",
+        "manager": {"$who": "femi"},
+        "buddy": {"$who": "chloe"},
+        "location": "Hybrid",
+        "contract_signed": true,
+        "laptop_ready": true,
+        "accounts_ready": true,
+        "welcome_sent": false,
+        "review_date": {"$date": 98},
+        "email": "nina@personal.example"
+      }
+    },
+    {
+      "ref": "s9",
+      "board": "starters",
+      "title": "Sean Murphy",
+      "values": {
+        "stage": "accepted",
+        "start_date": {"$date": 33},
+        "job_title": "Data analyst",
+        "department": "Engineering",
+        "manager": {"$who": "dev"},
+        "buddy": {"$who": "hugo"},
+        "location": "Hybrid",
+        "contract_signed": false,
+        "laptop_ready": false,
+        "accounts_ready": false,
+        "welcome_sent": false,
+        "review_date": {"$date": 123},
+        "email": "sean@personal.example"
+      }
+    },
+    {
+      "ref": "s10",
+      "board": "starters",
+      "title": "Leah Adams",
+      "values": {
+        "stage": "first_week",
+        "start_date": {"$date": -1},
+        "job_title": "Marketing assistant",
+        "department": "Marketing",
+        "manager": {"$who": "grace"},
+        "buddy": {"$who": "chloe"},
+        "location": "Office",
+        "contract_signed": true,
+        "laptop_ready": true,
+        "accounts_ready": false,
+        "welcome_sent": true,
+        "review_date": {"$date": 89},
+        "email": "leah@personal.example"
+      }
+    },
+    {
+      "ref": "s11",
+      "board": "starters",
+      "title": "Kwame Mensah",
+      "values": {
+        "stage": "first_month",
+        "start_date": {"$date": -12},
+        "job_title": "Account manager",
+        "department": "Sales",
+        "manager": {"$who": "chloe"},
+        "buddy": {"$who": "grace"},
+        "location": "Remote",
+        "contract_signed": true,
+        "laptop_ready": true,
+        "accounts_ready": true,
+        "welcome_sent": true,
+        "review_date": {"$date": 78},
+        "email": "kwame@personal.example"
+      }
+    }
+  ]
+}

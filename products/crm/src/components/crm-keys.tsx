@@ -16,7 +16,6 @@ import {
   Phone,
   Plus,
   SlidersHorizontal,
-  Sparkles,
   Star,
   Upload,
   UserPlus,
@@ -41,27 +40,13 @@ import type {
   SearchTask,
 } from "@/modules/search/repository";
 import { pageOfPath } from "@/modules/settings/pages";
-import { openCopilot } from "@/components/copilot/copilot";
 import { FAVOURITE_ICONS, recordCommandId, useRecentRecords } from "@/components/favourites";
 import { Icon as BrandIcon } from "@brand/react/icons";
 import { useRecordWords } from "@/components/record-words";
 import { favouriteKind, type Favourite } from "@/modules/favourites/kinds";
 
-/**
- * Fennec's half of the suite keyboard (`packages/brand/react/CommandPalette`):
- * the rail's rows become the Pages group and the `g` letters, plus the records
- * people most often start from anywhere.
- *
- * Typing searches the records themselves through `/api/search` — people,
- * opportunities, companies, partners, open tasks — the way Arctic's palette
- * searches meetings. Enter opens a record; → opens what you can do with it
- * (email, call, copy, start an opportunity) without visiting it first.
- */
-
 const icon = "size-4";
 
-// Group names as written; an opportunity's and a partner's go through the
-// instance's words where they are drawn (`words.w`, Corwin).
 const PEOPLE = "People";
 const DEALS = "Opportunities";
 const PARTNERS = "Partners";
@@ -81,19 +66,18 @@ function copy(label: string, value: string): PaletteCommand {
   };
 }
 
-/** A panel's rows, keyed by their record so Recent never mistakes one for a top-level command. */
+/** Keyed by their record so Recent never mistakes one for a top-level command. */
 const actions = (owner: string, rows: PaletteCommand[]) => rows.map((row) => ({ ...row, id: `${owner}:${row.id}` }));
 
 const visit = (href: string) => () => window.location.assign(href);
 
 function personHref(p: SearchPerson): string {
-  // A person is a Contact once they have had an opportunity; before that they
-  // live in the Leads bucket, and their lead page is where the work is.
+  // A person is a Contact once they have had an opportunity; before that their lead page is where the work
+  // is.
   if (!p.converted && p.leadId) return `/leads/${p.leadId}`;
   return `/contacts/${p.id}`;
 }
 
-/** How the palette names a lead, from the catalogue so it is this instance's word, and `w` for its other words. */
 interface LeadWords {
   kind: (stage: string) => string;
   open: string;
@@ -129,7 +113,7 @@ function personCommand(p: SearchPerson, term: string, words: LeadWords): Palette
           label: words.w("New opportunity for them"),
           icon: <Plus className={icon} />,
           search: ["deal create add"],
-          href: `/deals/new?contact=${encodeURIComponent(p.id)}`,
+          href: `/deals?new=1&contact=${encodeURIComponent(p.id)}`,
         },
         ...(p.email
           ? [
@@ -139,7 +123,7 @@ function personCommand(p: SearchPerson, term: string, words: LeadWords): Palette
           : []),
         ...(p.phone
           ? [
-              { id: "call", group: "Actions", label: "Call", hint: p.phone, icon: <Phone className={icon} />, run: visit(`tel:${p.phone}`) },
+              ...(p.doNotCall ? [] : [{ id: "call", group: "Actions", label: "Call", hint: p.phone, icon: <Phone className={icon} />, run: visit(`tel:${p.phone}`) }]),
               copy("phone", p.phone),
             ]
           : []),
@@ -210,8 +194,6 @@ function taskCommand(t: SearchTask, term: string): PaletteCommand {
   };
 }
 
-// Built per render inside `CrmKeys`, where the catalogue is: `SuiteKeys` reads
-// its sources through a ref, so a new closure each render costs nothing.
 const searchRecords = (words: LeadWords): PaletteSource => async (term, signal) => {
   if (term.length < 2) return [];
   const r = await apiFetch<SearchResults>(`/api/search?q=${encodeURIComponent(term)}`, { signal });
@@ -235,11 +217,10 @@ const searchRecords = (words: LeadWords): PaletteSource => async (term, signal) 
 };
 
 /**
- * Leaves out every command that goes to a page nobody sees, at any depth: the
- * create and import entries, a record found by search and the actions in its
- * panel. A command that runs something rather than going somewhere stays.
+ * Leaves out every command that goes to a page nobody sees, at any depth. A command that runs something
+ * rather than going somewhere stays.
  */
-export function withoutPages(hidden: ReadonlySet<string>) {
+function withoutPages(hidden: ReadonlySet<string>) {
   const keep = (command: PaletteCommand): PaletteCommand[] => {
     const page = command.href ? pageOfPath(command.href) : undefined;
     if (page && hidden.has(page)) return [];
@@ -250,36 +231,28 @@ export function withoutPages(hidden: ReadonlySet<string>) {
   return (commands: PaletteCommand[]) => commands.flatMap(keep);
 }
 
-/** The lists that carry an Options menu (`ListOptions`, `data-list-options`). */
 const OPTION_LISTS = new Set(["/leads", "/deals", "/contacts", "/companies", "/partners", "/tasks"]);
 
 export function CrmKeys({
   destinations,
   hidden = [],
-  copilot = false,
   favourites = [],
   admin = false,
   onHelp,
 }: {
   destinations: readonly Destination[];
-  /** Opens Help: the "?" key opens the popover the rail carries rather than the bare shortcut sheet. */
+  /** The "?" key opens the popover the rail carries rather than the bare shortcut sheet. */
   onHelp?: () => void;
-  /** Pages switched off (`hiddenPages`); the rail has already dropped their rows. */
+  /** The rail has already dropped their rows. */
   hidden?: readonly string[];
-  /** The CRM Copilot is on: the palette offers it, and the sheet lists its keys. */
-  copilot?: boolean;
-  /** The person's starred records (Corwin, 20 Oct): a group of their own when nothing is typed. */
+  /** A group of their own when nothing is typed. */
   favourites?: readonly Favourite[];
-  /** An admin is offered "Customise this page" on a record. */
   admin?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
   const t = useTranslations("leads");
   const tf = useTranslations("nav.favourites");
-  // A starred or recently opened record is a row before anything is typed
-  // (Corwin, 20 Oct): the favourites as their own group, the visits through the
-  // palette's Recent, under the same id as their search hit so they are one row.
   const record = (f: Favourite, group: string): PaletteCommand => {
     return { id: recordCommandId(f.kind, f.recordId), group, label: f.name, hint: tf(`kinds.${f.kind}`), icon: <BrandIcon name={FAVOURITE_ICONS[f.kind]} className={icon} />, href: f.href };
   };
@@ -290,7 +263,6 @@ export function CrmKeys({
     ...(OPTION_LISTS.has(pathname)
       ? [{ id: "page:options", group: "This page", label: "Options", hint: "Fields, layout, group by, sort", icon: <SlidersHorizontal className={icon} />, search: ["columns fields layout sort group view"], run: () => document.querySelector<HTMLElement>("[data-list-options]")?.click() }]
       : []),
-    // Anyone's, for themselves; an admin's for the team as well (Corwin, 23 Oct).
     ...(onRecord && onRecord !== "partner"
       ? [{ id: "page:customise", group: "This page", label: "Edit layout", hint: admin ? "For you or the whole team" : "For you", icon: <LayoutTemplate className={icon} />, search: ["layout cards edit page customise"], run: () => router.push(`${pathname}?customise=1`) }]
       : []),
@@ -305,18 +277,11 @@ export function CrmKeys({
       commands={shown([
         ...favourites.map((f) => ({ ...record(f, "Favourites"), trailing: <Star className="size-3.5 text-warning-600" fill="currentColor" aria-hidden /> })),
         ...thisPage,
-        // New people start as leads. "lead" stays a search word on the commands
-        // that name one, so typing it still finds them on a renamed instance.
-        // `?new=1` opens the list's own New dialog on arrival (Corwin, 20 Oct).
         { id: "new:lead", group: "Create", label: t("new.title"), icon: <UserPlus className={icon} />, search: ["lead person contact create add"], href: "/leads?new=1" },
-        { id: "new:deal", group: "Create", label: w("New opportunity"), icon: <Plus className={icon} />, search: ["deal create add"], href: "/deals/new" },
+        { id: "new:deal", group: "Create", label: w("New opportunity"), icon: <Plus className={icon} />, search: ["deal create add"], href: "/deals?new=1" },
         { id: "new:task", group: "Create", label: "New task", icon: <CheckSquare className={icon} />, search: ["todo reminder follow up create add"], href: "/tasks?new=1" },
         { id: "new:company", group: "Create", label: "New company", icon: <Building2 className={icon} />, search: ["account organisation create add"], href: "/companies?new=1" },
-        { id: "import:leads", group: "Create", label: t("import.metaTitle"), icon: <Upload className={icon} />, search: ["leads csv upload people contacts"], href: "/leads/import" },
-        { id: "import:companies", group: "Create", label: "Import companies", icon: <Upload className={icon} />, search: ["csv upload accounts"], href: "/companies/import" },
-        ...(copilot
-          ? [{ id: "copilot", group: "Create", label: "Ask the CRM Copilot", icon: <Sparkles className={icon} />, search: ["assistant ai chat help question"], run: openCopilot }]
-          : []),
+        { id: "import", group: "Create", label: "Import a spreadsheet", icon: <Upload className={icon} />, search: ["csv upload leads people contacts companies accounts tasks notes"], href: "/import" },
         ...visits,
       ])}
       sources={[async (term, signal) => shown(await search(term, signal))]}
@@ -336,7 +301,6 @@ export function CrmKeys({
             { keys: ["#"], label: w("Start a search with it to find only opportunities") },
           ],
         },
-        ...(copilot ? [{ title: "CRM Copilot", rows: [{ keys: ["⌘J", "Ctrl J"], label: "Open or close the CRM Copilot" }] }] : []),
       ]}
       recentKey="fennec:palette-recent"
       placeholder={w("Search people, opportunities, companies, or run a command…")}

@@ -2,11 +2,7 @@ export type ChannelMode = "both" | "customer" | "heard";
 
 type Side<T> = { disconnect(): void; connect(node: T, output: number, input: number): unknown };
 
-/**
- * Plays each side in both ears: "both" mixes the caller and what they heard, a solo plays one side. "both"
- * used to keep the channel map, so the caller sat in the left ear and the agent in the right, swapping as they took
- * turns. `sides` are the two channels after their level (`sideGain`).
- */
+/** Keeping the channel map would put the caller in one ear and the agent in the other. */
 export function routeChannels<T>(sides: [Side<T>, Side<T>], merger: T, mode: ChannelMode) {
   for (const side of sides) side.disconnect();
   for (const c of mode === "customer" ? [0] : mode === "heard" ? [1] : [0, 1]) {
@@ -16,9 +12,8 @@ export function routeChannels<T>(sides: [Side<T>, Side<T>], merger: T, mode: Cha
 }
 
 /**
- * How much to lift one side (a quiet caller played back barely audible). Its speech should peak near
- * -6 dBFS: read from its loud buckets (the 95th percentile, so one click does not decide it), never turned down, and
- * lifted at most ×4 (+12 dB), past which it is line noise being raised.
+ * How much to lift one side. Its speech should peak near -6 dBFS: read from the 95th percentile, so one click does not decide
+ * it, never turned down, and lifted at most ×4 (+12 dB), past which it is line noise being raised.
  */
 export function sideGain(loudness: Float32Array | undefined): number {
   if (!loudness) return 1;
@@ -28,7 +23,6 @@ export function sideGain(loudness: Float32Array | undefined): number {
   return Math.min(4, Math.max(1, 0.5 / loud));
 }
 
-/** A plain player for a recording, mixed into both ears (the console's caller-history key). Null without Web Audio. */
 export function bothEars(audio: HTMLAudioElement): AudioContext | null {
   if (typeof AudioContext === "undefined") return null;
   const context = new AudioContext(), splitter = context.createChannelSplitter(2), merger = context.createChannelMerger(2);

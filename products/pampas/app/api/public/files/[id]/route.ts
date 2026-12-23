@@ -1,7 +1,8 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { files, responses } from "@/lib/db/schema";
-import { contentDispositionFor, servable, verifyFileSig } from "@/lib/files/signed-url";
+import { contentDisposition } from "@codefox/shared/files/serve.ts";
+import { servable, verifyFileSig } from "@/lib/files/signed-url";
 import { getObjectStream } from "@/lib/storage";
 import { jsonError } from "@/lib/http";
 export const dynamic = "force-dynamic";
@@ -41,7 +42,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       "content-security-policy": "sandbox",
       "referrer-policy": "no-referrer",
       "cache-control": "private, max-age=0",
-      "content-disposition": contentDispositionFor(file.name, inline),
+      "content-disposition": contentDisposition(file.name, inline ? "inline" : "attachment"),
     },
   });
 }

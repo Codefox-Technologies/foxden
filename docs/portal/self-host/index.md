@@ -43,3 +43,12 @@ What is specific to each app:
 - [Running Culpeo](/self-host/running-culpeo)
 - [Running Cape](/self-host/running-cape)
 - [Running Vulpes](/self-host/running-library)
+- [Running Swift](/self-host/running-swift)
+- [Running Sechura](/self-host/running-sechura)
+
+## You are the operator
+
+Foxden runs on your server, so the law where you and the people you deal with are is yours to follow: recording calls
+and meetings, telling people they are recorded, calling people for sales, consent and personal data. Foxden gives you
+the settings and does not decide for you. The software comes as it is, with no warranty and no liability, as sections
+7 and 8 of the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) say.

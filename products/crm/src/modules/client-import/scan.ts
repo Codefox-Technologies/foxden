@@ -12,15 +12,9 @@ import {
 } from "./rules";
 
 /**
- * The folders as a tree, with every folder that is taken whole already
- * decided: version control, build output and hidden folders are
- * skipped, code projects and the working folders around them are refused,
- * and none of them is descended into beyond counting its files by name. A
- * file inside a refused folder is never opened; the count is a `readdir`.
- *
- * The folders a person points at (the roots) are exempt from the repository
- * rule, since a person may well keep their client notes in a git repository,
- * but not from the manifest rule: a root that is a code project is refused.
+ * A folder taken whole is not descended into beyond counting its files by `readdir`, and no file in it is
+ * ever opened. The roots a person points at are exempt from the repository rule (client notes may live in
+ * a git repository) but not from the manifest rule.
  */
 
 export interface FileNode {
@@ -39,22 +33,22 @@ export interface DirNode {
   /** Set when the folder is taken whole: then `dirs` and `files` are empty. */
   verdict: Verdict | null;
   fileCount: number;
-  /** Files inside a folder taken whole whose names say they are credentials, named and never opened. */
+  /** Found by name in a folder taken whole; named and never opened. */
   credentialFiles: string[];
   dirs: DirNode[];
   files: FileNode[];
 }
 
-/** Output folder names that are sometimes a whole project instead. */
+/** These are sometimes a whole project instead of output. */
 const OUTPUT_NAMES = new Set(["build", "dist", "out"]);
 
-/** Counting stops here: a figure past it is reported as "at least". */
+/** A figure past this is reported as "at least". */
 const COUNT_CAP = 250_000;
 const CREDENTIAL_LIST_CAP = 20;
 
 const rel = (root: string, abs: string) => path.relative(root, abs).split(path.sep).join("/");
 
-/** Count the files under a folder by `readdir` alone, noting credential files by name outside third-party folders. */
+/** By `readdir` alone. Credential files are noted by name outside third-party folders. */
 async function countFiles(abs: string, prefix: string, found: string[], budget: { left: number }): Promise<number> {
   let entries;
   try {
@@ -88,13 +82,11 @@ async function takenWhole(node: DirNode, verdict: Verdict, collectCredentials: b
   return node;
 }
 
-/** Every file under a node that was not taken whole. */
 function* filesOf(node: DirNode): Generator<FileNode> {
   yield* node.files;
   for (const d of node.dirs) if (!d.verdict) yield* filesOf(d);
 }
 
-/** Folders taken whole as source code, anywhere below. */
 function codeProjectsIn(node: DirNode): DirNode[] {
   return node.dirs.flatMap((d) => (d.verdict?.rule === "source-tree" ? [d] : d.verdict ? [] : codeProjectsIn(d)));
 }
@@ -109,7 +101,7 @@ function totals(node: DirNode): { files: number; code: number } {
   return { files, code };
 }
 
-/** Everything inside a node already decided, gathered when the node itself is taken whole after all. */
+/** Gathered when the node itself is taken whole after all. */
 function collapse(node: DirNode): { count: number; credentials: string[] } {
   let count = node.files.length;
   const credentials = node.files.filter((f) => isCredentialName(f.name)).map((f) => f.name);
@@ -137,7 +129,7 @@ async function scanDir(root: string, abs: string, isRoot: boolean): Promise<DirN
   const node: DirNode = { name: path.basename(abs), rel: rel(root, abs), abs, verdict: null, fileCount: 0, credentialFiles: [], dirs: [], files: [] };
   if (!isRoot) {
     const byName = folderVerdict(node.name);
-    // "build" and "dist" are output, unless a manifest makes them a project (a scratch copy of a client's repo called build/).
+    // Output, unless a manifest makes them a project (a scratch copy of a client's repo called build/).
     const mayBeProject = byName?.rule === "build-output" && OUTPUT_NAMES.has(node.name.toLowerCase());
     const manifest = mayBeProject ? projectManifestIn(await readdir(abs).catch(() => [] as string[])) : null;
     if (manifest) return takenWhole(node, { action: "refuse", rule: "source-tree", reason: `a code project (${manifest} in it): source code stays in git or a restricted store, never in the record` }, true);
@@ -207,7 +199,6 @@ async function scanDir(root: string, abs: string, isRoot: boolean): Promise<DirN
   return node;
 }
 
-/** The tree under one folder a person pointed at. */
 export function scanRoot(root: string): Promise<DirNode> {
   return scanDir(path.resolve(root), path.resolve(root), true);
 }

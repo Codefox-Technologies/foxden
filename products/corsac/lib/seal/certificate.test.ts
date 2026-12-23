@@ -2,12 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import type { CertificateData, RecipientCard } from "./certificate";
 
-/**
- * Render tests against the REAL pdfmake output: hand-built CertificateData
- * (no DB), reopened with pdfjs and asserted on extracted text. Extraction
- * splits items at layout breaks, so assertions compare whitespace-squashed
- * strings — the character sequence itself must land verbatim.
- */
+/** Extraction splits items at layout breaks, so assertions compare whitespace-squashed strings. */
 
 type Pdfjs = typeof import("pdfjs-dist/legacy/build/pdf.mjs");
 let pdfjs: Pdfjs;
@@ -24,7 +19,6 @@ beforeAll(async () => {
   ({ renderCertificate, SEAL_DISCLAIMER } = await import("./certificate"));
 });
 
-/** 1×1 red PNG (pre-verified fixture bytes). */
 const PNG_1PX =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
@@ -124,14 +118,11 @@ describe("renderCertificate", () => {
     expect(bytes.subarray(0, 5).toString("latin1")).toBe("%PDF-");
     const text = await allText(bytes);
 
-    // Masthead: document label, id, verify affordance, test-mode banner.
     expectText(text, "Certificate of Completion");
     expectText(text, "Document ID: doc_certfixture01");
     expectText(text, "Verify");
     expectText(text, "TEST MODE");
 
-    // Document block: the title, the uploaded file beneath it, both hashes,
-    // generation time in prose form.
     expectText(text, "Master Services Agreement");
     expectText(text, "File: msa.pdf");
     expectText(text, "Original SHA-256:");
@@ -140,14 +131,13 @@ describe("renderCertificate", () => {
     expectText(text, RESULT_SHA);
     expectText(text, "Generated at: August 17, 2026 at 12:00 PM UTC");
 
-    // Party blocks: role, identity, verification, IP, UA, field values.
     expectText(text, "Party A");
     expectText(text, "Ada Lovelace");
     expectText(text, "ada@x.com");
     expectText(text, "Email verification: Verified");
     expectText(text, "IP: 203.0.113.5");
     expectText(text, `User agent: ${CHROME_UA}`);
-    expectText(text, "TITLE"); // small-caps field label
+    expectText(text, "TITLE");
     expectText(text, "Countess");
     expectText(text, "SIGNATURE");
 
@@ -155,14 +145,12 @@ describe("renderCertificate", () => {
     expectText(text, "Cee Copy");
     expectText(text, "cee@x.com");
 
-    // Event log: every row, timestamps in the same prose form.
     expectText(text, "Event Log");
     expectText(text, "August 17, 2026 at 10:00 AM UTC");
     expectText(text, "Invitation issued to ada@x.com");
     expectText(text, "Document viewed by ada@x.com");
     expectText(text, "Signing completed by ada@x.com");
 
-    // The signature rendition lands as an actual page image.
     await withPdf(bytes, async (pdf) => {
       let images = 0;
       for (let n = 1; n <= pdf.numPages; n++) {
@@ -233,7 +221,6 @@ describe("renderCertificate", () => {
       const bold = items.find((i) => i.str.includes("Original SHA-256"));
       expect(outcome).toBeDefined();
       expect(bold).toBeDefined();
-      // Terminal outcomes render bold, like DECLINED/VOIDED.
       expect(outcome!.fontName).toBe(bold!.fontName);
     });
   });

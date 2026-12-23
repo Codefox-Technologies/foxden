@@ -30,13 +30,10 @@ const useNarrow = () => useSyncExternalStore(subscribe, () => window.matchMedia(
 type Loaded = { key: string; page: PagePreview } | { key: string; failed: "gone" | "error" };
 
 /**
- * The side panel's page (PreviewProvider): its place, its title, the ways to the full page, and its body,
- * drawn read only by the renderers the page view uses (`PageBody` for a doc, `FilePreview` for a file), with
- * the pages directly inside it. What it shows comes from `/api/pages/<id>/preview`, under the page route's
- * check, so it never holds a page the reader could not open. A column beside the page at a desk, never modal;
- * the suite's `Drawer` as a full-screen sheet on a phone. Esc or Close lets it go.
+ * What it shows comes from `/api/pages/<id>/preview`, under the page route's check, so it never holds a
+ * page the reader could not open. A column at a desk, never modal; a full-screen sheet on a phone.
  */
-export function PreviewPanel({ pageId, version, leaving, onClose, onOpen }: { pageId: string; version: number | null; /** Closed, and playing its exit. */ leaving?: boolean; onClose: () => void; onOpen: (pageId: string) => void }) {
+export function PreviewPanel({ pageId, version, onClose, onOpen }: { pageId: string; version: number | null; onClose: () => void; onOpen: (pageId: string) => void }) {
   const key = `${pageId}@${version ?? ""}`;
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const narrow = useNarrow();
@@ -51,7 +48,6 @@ export function PreviewPanel({ pageId, version, leaving, onClose, onOpen }: { pa
       live = false;
     };
   }, [key, pageId, version]);
-  // Opened, the reader's focus goes with it; swapping what it shows leaves focus where it is.
   useEffect(() => {
     if (!narrow) panel.current?.focus({ preventScroll: true });
   }, [narrow]);
@@ -77,7 +73,6 @@ export function PreviewPanel({ pageId, version, leaving, onClose, onOpen }: { pa
     </>
   );
 
-  if (narrow && leaving) return null;
   if (narrow)
     return (
       <Drawer open onClose={onClose} aria-label="Page preview" className="lib-preview-sheet">
@@ -88,10 +83,7 @@ export function PreviewPanel({ pageId, version, leaving, onClose, onOpen }: { pa
     <aside
       ref={panel}
       className="lib-preview-panel"
-      data-leaving={leaving || undefined}
       // Closed, it is only the picture of its exit: no key, pointer or screen reader reaches a second copy of its page.
-      inert={leaving || undefined}
-      aria-hidden={leaving || undefined}
       aria-label={page ? `Preview of ${page.title}` : "Page preview"}
       tabIndex={-1}
       onKeyDown={(e) => {
@@ -100,7 +92,6 @@ export function PreviewPanel({ pageId, version, leaving, onClose, onOpen }: { pa
         onClose();
       }}
     >
-      {/* Its width is the reader's: drag the left edge, or focus it and use the arrow keys; the width is kept (`--lib-preview-w`). */}
       <PaneHandle
         className="lib-preview-grip"
         variable="--lib-preview-w"
@@ -117,7 +108,6 @@ export function PreviewPanel({ pageId, version, leaving, onClose, onOpen }: { pa
   );
 }
 
-/** Where "Open full page" goes: the page, or, for an older version, the version itself (a doc's in history, a file's `?v=`). */
 function fullHref(pageId: string, page: PagePreview | null): string {
   const v = page?.version;
   if (!v || v.latest) return `/p/${pageId}`;
@@ -159,7 +149,6 @@ function PreviewHead({ pageId, page, gone, onClose, onOpen }: { pageId: string; 
         {page?.version && !page.version.latest && <span className="lib-preview-panel-version"> Version {page.version.number}</span>}
       </h2>
       <div className="lib-preview-panel-actions">
-        {/* A page they cannot open has no way to it worth offering. */}
         {!gone && (
           <>
             <Link className="fx-btn fx-btn-sm fx-btn-primary" href={fullHref(pageId, page)}>
@@ -225,7 +214,7 @@ function PreviewBody({ page, onOpen }: { page: PagePreview; onOpen: (pageId: str
           !page.trashed && <p className="lib-preview-panel-note">No file to show here. The full page says why.</p>
         )
       ) : !page.folder ? (
-        <PageBody key={page.version?.number} markdown={page.markdown ?? ""} linksFrom={page.id} title={page.title} />
+        <PageBody key={page.version?.number} markdown={page.markdown ?? ""} linksFrom={page.id} closed={page.closed} title={page.title} />
       ) : null}
       {page.inside.length > 0 && (
         <section className="lib-preview-panel-inside" aria-label="Pages inside">

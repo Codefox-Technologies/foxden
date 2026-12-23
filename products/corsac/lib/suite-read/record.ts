@@ -5,10 +5,8 @@ import { deriveStatus, type DocumentStatus, type LifecycleTimestamps } from "@/l
 import { urlOn } from "@codefox/shared/http/base-path.ts";
 
 /**
- * One Corsac document as the suite graph names it: its title, a line saying
- * where it is and since when, its page on this origin, and its state in the
- * contract's four words. A declined or expired document is `voided`: like a
- * voided one, it will not be signed; the line beside it says which.
+ * A declined or expired document is `voided` in the contract's words: it will not be signed. The line beside
+ * it says which.
  */
 
 const STATE: Record<DocumentStatus, "draft" | "out" | "completed" | "voided"> = {
@@ -20,7 +18,6 @@ const STATE: Record<DocumentStatus, "draft" | "out" | "completed" | "voided"> = 
   voided: "voided",
 };
 
-/** What a suite record is made from, and what the ladder reads. */
 export const SUITE_DOCUMENT_COLUMNS = {
   id: documents.id,
   title: documents.title,
@@ -33,7 +30,7 @@ export const SUITE_DOCUMENT_COLUMNS = {
   expiresAt: documents.expiresAt,
 };
 
-export type SuiteDocumentRow = LifecycleTimestamps & { id: string; title: string };
+type SuiteDocumentRow = LifecycleTimestamps & { id: string; title: string };
 
 function detailOf(status: DocumentStatus, doc: SuiteDocumentRow): string | null {
   const on = (d: Date | null) => (d ? ` ${formatDate(d, { timeZone: "UTC" })}` : "");

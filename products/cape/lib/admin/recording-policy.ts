@@ -6,30 +6,23 @@ import { numbers } from "@/lib/db/schema/scope";
 import { DEFAULT_NOTICE_TEXT, NOTICE_MAX_CHARS } from "@/lib/recording/notice";
 import { logAccess } from "./access-log";
 
-export { DEFAULT_NOTICE_TEXT, NOTICE_MAX_CHARS };
 
 /**
- * The recording policy (`03` §3.9; `00` §2 M0.5 "policy, retention/deletion, recording notice"), one per tenant
- * (0014). No row means the defaults below.
- *
- * **The recording notice (0079).** While an inbound call will be recorded, the caller hears `noticeText` just before
- * joining the queue — after the number's own welcome, before any audio is captured — unless an admin has switched
- * `notice` off. On by default. Outbound calls carry no spoken notice: the founder's ruling (a spoken
- * notice was judged unsuitable for outbound calls) stands for them. 0015 had dropped the inbound notice with it; 0079 brings it back
- * as a setting, because a recorded inbound call should be one the caller was told about.
+ * One per tenant; no row means the defaults below. While an inbound call will be recorded, the caller hears `noticeText` before
+ * joining the queue, before any audio is captured, unless an admin has switched `notice` off. Outbound calls carry no spoken
+ * notice.
  */
 export const DEFAULT_RETENTION_DAYS = 365;
-export const MIN_RETENTION_DAYS = 30;
-export const MAX_RETENTION_DAYS = 3650;
+const MIN_RETENTION_DAYS = 30;
+const MAX_RETENTION_DAYS = 3650;
 
-/** 0047 (stage 5d): how long a sensitive-details pause runs before the agent is prompted and the lead alerted. It never
- * resumes the recording (`00` §5 rule 4). Plan 04 §7: 180 s, 30–900. */
+/** It never resumes the recording. */
 export const DEFAULT_PAUSE_LIMIT_SECONDS = 180;
-export const MIN_PAUSE_LIMIT_SECONDS = 30;
-export const MAX_PAUSE_LIMIT_SECONDS = 900;
+const MIN_PAUSE_LIMIT_SECONDS = 30;
+const MAX_PAUSE_LIMIT_SECONDS = 900;
 
 export interface RecordingPolicy { recordCalls: boolean; retentionDays: number; pauseLimitSeconds: number; notice: boolean; noticeText: string }
-export const DEFAULT_POLICY: RecordingPolicy = { recordCalls: true, retentionDays: DEFAULT_RETENTION_DAYS, pauseLimitSeconds: DEFAULT_PAUSE_LIMIT_SECONDS,
+const DEFAULT_POLICY: RecordingPolicy = { recordCalls: true, retentionDays: DEFAULT_RETENTION_DAYS, pauseLimitSeconds: DEFAULT_PAUSE_LIMIT_SECONDS,
   notice: true, noticeText: DEFAULT_NOTICE_TEXT };
 
 export async function recordingPolicy(q: DbOrTx, tenantId: string): Promise<RecordingPolicy> {
@@ -48,10 +41,10 @@ export const policyPut = z.object({
 }).strict();
 export type RecordingPolicyPut = z.infer<typeof policyPut>;
 
-/** DI A3: the tenant's policy lock. A policy write takes it before it
- * writes; the retention sweep takes it before re-checking a segment and holds
- * it through the deletion. An advisory lock rather than the row's, because
- * the first save inserts the row, and the no-row default must be covered too. */
+/**
+ * A policy write takes this lock before it writes; the retention sweep takes it before re-checking a segment and holds
+ * it through the deletion. An advisory lock rather than the row's, because the first save inserts the row.
+ */
 export async function lockRecordingPolicy(tx: Tx, tenantId: string): Promise<void> {
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`cape/recording-policy/${tenantId}`}, 0))`);
 }
@@ -72,7 +65,7 @@ export async function putRecordingPolicy(actor: { userId: string; req: Request }
   });
 }
 
-/** Does a call on this number record? The tenant's policy AND the number's own switch (`03` §3.2). */
+/** Does a call on this number record? The tenant's policy AND the number's own switch. */
 export async function recordsOn(q: DbOrTx, tenantId: string, numberId: string | null): Promise<{ records: boolean; policy: RecordingPolicy }> {
   const policy = await recordingPolicy(q, tenantId);
   if (!policy.recordCalls || !numberId) return { records: false, policy };

@@ -1,110 +1,93 @@
 import type { InvitedAttendee, MeetingStatus } from "./types";
-// Type-only import: `lib/calendar.ts` starts with `import "server-only"`, but
-// `import type` is fully erased at compile time (no runtime module load), so
-// this module stays pure despite borrowing calendar.ts's event shape.
+// Type-only: lib/calendar.ts is `server-only`, and this module must stay pure.
 import type { UpcomingEvent } from "./calendar";
 import { createHash } from "node:crypto";
 import { dispatchTiming, joinableLate } from "./auto-join";
 import { calendarJoinSlot } from "./join-slot";
 
 /**
- * Sync diff planner: given the events Google returns for one connection's
- * lookahead window and the calendar-sourced meeting rows we already have for
- * that owner in the same window, decide what to create/update/cancel.
- *
- * Pure (no `server-only`, no db import) ON PURPOSE — reschedule/cancel/rename
- * logic is exactly the kind of branchy, easy-to-get-wrong code that benefits
- * from being unit-tested directly against plain objects, with zero DB or
- * network mocking. `lib/sync.ts` (T7) is the only caller: it fetches events,
- * loads `ExistingCalRow[]` for the owner, calls `planEventSync`, then applies
- * the three arrays via `upsertMeeting`. Keeping the decision logic here means
- * the orchestrator can stay a thin, un-unit-tested shell by design.
+ * Compares the provider's events with the owner's rows and says what to create, update or cancel. Pure on
+ * purpose, so it is tested without a database or network.
  */
 
-/** Slim projection of a calendar-sourced `Meeting` — just what the planner needs to diff. */
 export interface ExistingCalRow {
   id: string;
   /**
-   * `${eventId}:${startISO}` (see `Meeting.calendarEventId`, `lib/types.ts`).
-   * The bare event id — used to match against `UpcomingEvent.id` — is
-   * everything before the FIRST `:`. Google event ids never contain `:`, but
-   * the ISO timestamp after it does (`2026-07-18T09:00:00.000Z`), so matching
-   * must split on the first colon only, not the last.
+   * `${eventId}:${startISO}`. The bare id is everything before the first `:`: the ISO time has colons of its
+   * own.
    */
   calendarEventId: string;
   status: MeetingStatus;
   botId: string | null;
   startedAt: string;
   title: string;
-  /** The owner's own RSVP as of the last sync — diffed to catch RSVP changes. */
+  /** The owner's own answer at the last sync. */
   selfResponseStatus?: InvitedAttendee["responseStatus"];
+  meetingUrl: string;
+  /** `inviteKey` of the event this row was last written from; undefined on older rows. */
+  inviteKey?: string;
 }
 
 export interface SyncPlan {
-  /** Confirmed events with no matching existing row. */
   creates: UpcomingEvent[];
-  /** Reschedule / rename / RSVP-change / restore-from-cancelled — same row id, refreshed fields. */
+  /** The row keeps its id. */
   updates: Array<{ row: ExistingCalRow; ev: UpcomingEvent }>;
-  /** Rows to flip to `status: "cancelled"` (event cancelled, or vanished from a non-truncated fetch). */
+  /** Cancelled, or gone from a fetch that was not cut short. */
   cancels: ExistingCalRow[];
 }
 
-/**
- * Statuses a row ends in once its slot is over. A row here is history for the
- * time it was at, which is why a later move of the same instance gets a new
- * row rather than rewriting this one (rule 6 below).
- */
+/** History of the time it was at: a later move of the instance gets a new row (rule 6 below). */
 export const FINISHED: ReadonlySet<MeetingStatus> = new Set(["done", "failed", "not_recorded"]);
 
-/**
- * What the owner deleted for one event (deleted_calendar_events), as rule 7
- * reads it: when the deleted row started, and whether it had FINISHED.
- */
+/** `finished`: whether the deleted row's slot was over. */
 export interface DeletedCalEvent {
   startedAt: string;
   finished: boolean;
 }
 
-/** A deleted_calendar_events row, as the sync reads them for the whole org. */
 export interface DeletedCalRow extends DeletedCalEvent {
   ownerUserId: string;
-  /** The bare event id in the owner's calendar. */
   eventId: string;
   /** `deletedJoinSlot` of the deleted row. */
   joinSlotHash: string;
 }
 
-/**
- * The join slot as deleted_calendar_events keeps it: a SHA-256 of
- * `calendarJoinSlot`, so a deleted meeting leaves no link behind while a
- * teammate's sync, which dedupes on the same slot, still knows the call.
- */
+/** A hash, so a deleted meeting leaves no link behind while a teammate's sync still knows the call. */
 export function deletedJoinSlot(orgId: string, meetingUrl: string, startIso: string): string {
   return createHash("sha256").update(calendarJoinSlot(orgId, meetingUrl, startIso)).digest("hex");
 }
 
 /**
- * The org-wide half of rule 7, for sync.ts's creates loop beside the org-wide
- * dedupe (one row per call, whoever's sync made it). A teammate's delete of the
- * call holds for everyone, or it comes back on the next tick of anyone else on
- * the invite, owned by them and out of the deleter's reach. Matched on the
- * hashed join slot, since Microsoft event ids differ per mailbox; and, for a
- * delete that was not finished, on the bare event id too, so a later move of
- * the instance stays deleted where the provider shares ids (Google).
+ * A teammate's delete holds for everyone, or the call would come back on anyone else's next tick, out of the
+ * deleter's reach. Matched on the hashed slot, because Microsoft event ids differ per mailbox; a delete that
+ * was not finished also matches the bare event id, so a later move stays deleted where ids are shared
+ * (Google).
  */
 export function deletedInOrg(ev: UpcomingEvent, orgId: string, tombs: readonly DeletedCalRow[]): boolean {
   if (tombs.length === 0) return false;
   const slot = deletedJoinSlot(orgId, ev.meetingUrl, ev.start);
-  return tombs.some((t) => t.joinSlotHash === slot || (!t.finished && t.eventId === ev.id));
+  return tombs.some((t) => t.joinSlotHash === slot || (!t.finished && (t.eventId === ev.id || t.eventId === ev.formerId)));
 }
 
-/** The event's length in seconds; 0 when it has no end (sync.ts reads it the same way). */
+/**
+ * The link, the length, the organizer and who is invited. Hashed, so the row says nothing new about anyone.
+ * Guests' answers are left out: they change all day and decide nothing here.
+ */
+export function inviteKey(ev: UpcomingEvent): string {
+  const guests = [...new Set((ev.attendees ?? []).map((a) => a.email.toLowerCase()))].sort();
+  return createHash("sha256")
+    .update(JSON.stringify([ev.meetingUrl, eventDurationSec(ev), ev.organizer?.email.toLowerCase() ?? null, guests]))
+    .digest("hex")
+    .slice(0, 32);
+}
+
+/** 0 when it has no end, as sync.ts reads it. */
 function eventDurationSec(ev: UpcomingEvent): number {
   const ms = ev.end ? Date.parse(ev.end) - Date.parse(ev.start) : 0;
   return Number.isFinite(ms) && ms > 0 ? Math.round(ms / 1000) : 0;
 }
 
-/** A bot can still reach `ev`: not yet past the join window, or the call is still running. */
+/** Not past the join window, or the call is still running. */
 function stillJoinable(ev: UpcomingEvent, nowMs: number): boolean {
   return (
     dispatchTiming(ev.start, nowMs) !== "missed" ||
@@ -113,12 +96,9 @@ function stillJoinable(ev: UpcomingEvent, nowMs: number): boolean {
 }
 
 /**
- * Rule 7: whether the owner's delete forbids a new row for `ev`. A deleted
- * row that was not finished (upcoming, scheduled, cancelled...) meant "no bot
- * for this", so it holds wherever the instance moves. A finished one was only
- * the record of its slot, so it holds for that slot and for any slot already
- * missed (the look-behind's re-import), but not for a move to a slot a bot can
- * still join, which is rule 6's case. Without `nowMs` it holds everywhere.
+ * Rule 7. Deleting a row that was not finished meant "no bot for this", so it holds wherever the instance
+ * moves. A finished one holds for its own slot and any already missed, but not for a move to a slot a bot can
+ * still join. Without `nowMs` it holds everywhere.
  */
 function deleteHolds(ev: UpcomingEvent, tomb: DeletedCalEvent | undefined, nowMs?: number): boolean {
   if (!tomb) return false;
@@ -126,67 +106,44 @@ function deleteHolds(ev: UpcomingEvent, tomb: DeletedCalEvent | undefined, nowMs
   return ev.start === tomb.startedAt || !stillJoinable(ev, nowMs);
 }
 
-/** Bare event id = everything before the FIRST `:` in `calendarEventId`. */
+/** Everything before the first `:`. */
 export function bareEventId(calendarEventId: string): string {
   const i = calendarEventId.indexOf(":");
   return i === -1 ? calendarEventId : calendarEventId.slice(0, i);
 }
 
-/** The connection owner's own RSVP, read off the event's attendee list (`self: true`). */
+/** From the attendee marked `self`. */
 function selfResponseStatusOf(ev: UpcomingEvent): InvitedAttendee["responseStatus"] | undefined {
   return ev.attendees?.find((a) => a.self)?.responseStatus;
 }
 
 /**
- * Diff this tick's fetched events against the owner's existing calendar rows.
- *
- * Matching key: the bare event id (see `ExistingCalRow.calendarEventId` doc).
- * With `singleEvents=true`, recurring instances carry unique per-instance
- * ids, so this stays instance-scoped by construction — two instances of the
- * same series never cross-match.
- *
- * Rules (architecture notes §3.1), in the order applied:
- * 1. event `cancelled` + matching row `status === "upcoming"` → **cancel**.
- *    Rows already dispatched/live/done are never touched by a cancelled
- *    event — the bot may already be in the call (see §6 reschedule-while-live).
- * 2. event confirmed + no matching row → **create**.
- * 3. event confirmed + matching row `status === "cancelled"` → **update**
- *    (restore to upcoming, refresh all fields).
- * 4. event confirmed + matching row `status === "upcoming"` AND
- *    (start ≠ OR title ≠ OR self-RSVP ≠) → **update** in place.
- * 5. row `status === "upcoming"`, in the fetched window, absent from the
- *    response, and `!opts.truncated` → **cancel** (disappearance — e.g. the
- *    owner was removed from the guest list, so Google stops returning it).
- *    Suppressed when `opts.truncated` is true, since a truncated page can't
- *    prove the event is really gone.
- * 6. event confirmed + the only matching rows are FINISHED at a different
- *    start, and the new start is not yet past the join window (or the call is
- *    still running, `joinableLate`) → **create**.
- *    A recurring instance moved after its old slot was over —: the
- *    Tuesday call nobody came to, moved to Wednesday. The Tuesday row is a
- *    true record of Tuesday and stays as it is; without a new row the owner's
- *    sync had nothing to dispatch on Wednesday. Needs `opts.nowMs`; without it
- *    the rule is off (the row is left alone, as before).
- * 7. Neither create (rule 2 or rule 6) happens while the owner's delete of
- *    the event holds (`opts.deleted`, keyed by bare id; see `deleteHolds`).
- *    Without it the look-behind imports a deleted past meeting again on the
- *    next tick, title and guests included. A finished row deleted and its
- *    instance then moved to a slot a bot can still join gets its row, as
- *    rule 6 would have given it. A row that still exists is diffed as usual.
- *
- * When one instance has several rows (rule 6 made one), the row at the event's
- * own start is the match; failing that an `upcoming`/`cancelled` one; failing
- * that whichever came first.
- *
- * Rows in any other status (scheduled/joining/waiting_admission/in_call/
- * recording/done/failed) are NEVER placed in `updates` or `cancels` — the
- * planner only ever mutates rows still in `upcoming` (or restores from
- * `cancelled`).
+ * Matched on the bare event id, which is unique per recurring instance. Rules, in order:
+ * 1. Event cancelled and its row `upcoming`: cancel. A row already dispatched, live or done is never touched.
+ * 2. Confirmed with no row: create.
+ * 3. Confirmed and the row is `cancelled`: restore it.
+ * 4. Confirmed, the row is `upcoming`, and the start, title, own answer, link, length or guests differ: update
+ * in place.
+ * 5. An `upcoming` row inside the window and missing from the answer: cancel, but never when the answer was
+ * cut short (`truncated`; `truncatedPast` for a row already past) or the row is past `windowTo`.
+ * 6. Confirmed, only FINISHED rows at another start, and the new start can still be joined: create. The old
+ * row is a true record of its slot. Needs `opts.nowMs`.
+ * 7. Rules 2 and 6 do nothing while the owner's delete holds (`deleteHolds`), or a deleted meeting would be
+ * imported again on the next tick.
+ * With several rows for one instance, the one at the event's own start is the match, then an `upcoming` or
+ * `cancelled` one, then the first.
  */
 export function planEventSync(
   events: UpcomingEvent[],
   existing: ExistingCalRow[],
-  opts: { truncated: boolean; nowMs?: number; deleted?: ReadonlyMap<string, DeletedCalEvent> }
+  opts: {
+    truncated: boolean;
+    truncatedPast?: boolean;
+    /** Ms. */
+    windowTo?: number;
+    nowMs?: number;
+    deleted?: ReadonlyMap<string, DeletedCalEvent>;
+  }
 ): SyncPlan {
   const creates: UpcomingEvent[] = [];
   const updates: Array<{ row: ExistingCalRow; ev: UpcomingEvent }> = [];
@@ -204,12 +161,14 @@ export function planEventSync(
 
   for (const ev of events) {
     seenBareIds.add(ev.id);
-    const rows = rowsByBareId.get(ev.id) ?? [];
+    if (ev.formerId) seenBareIds.add(ev.formerId);
+    const rows = rowsByBareId.get(ev.id) ?? (ev.formerId ? rowsByBareId.get(ev.formerId) : undefined) ?? [];
     const row =
       rows.find((r) => r.startedAt === ev.start) ??
       rows.find((r) => r.status === "upcoming" || r.status === "cancelled") ??
       rows[0];
-    const deleted = deleteHolds(ev, opts.deleted?.get(ev.id), opts.nowMs);
+    const tomb = opts.deleted?.get(ev.id) ?? (ev.formerId ? opts.deleted?.get(ev.formerId) : undefined);
+    const deleted = deleteHolds(ev, tomb, opts.nowMs);
 
     if (
       row &&
@@ -220,43 +179,52 @@ export function planEventSync(
       row.startedAt !== ev.start &&
       stillJoinable(ev, opts.nowMs)
     ) {
-      creates.push(ev); // rule 6: moved after its old slot was over
+      creates.push(ev);
       continue;
     }
 
     if (ev.status === "cancelled") {
-      if (row && row.status === "upcoming") cancels.push(row);
-      continue; // no row, or row already restored/cancelled/dispatched/live/done — nothing to do
+      cancels.push(...rows.filter((r) => r.status === "upcoming"));
+      continue;
     }
 
-    // Confirmed event from here on.
+    // Moved back onto a slot that has its row (a finished one, by rule 6): what was made for the other time goes.
+    if (row?.startedAt === ev.start) {
+      cancels.push(...rows.filter((r) => r !== row && r.status === "upcoming" && r.startedAt !== ev.start));
+    }
     if (!row) {
-      if (!deleted) creates.push(ev); // rule 7: the owner deleted it
+      if (!deleted) creates.push(ev);
       continue;
     }
 
     if (row.status === "cancelled") {
-      updates.push({ row, ev }); // restore
+      updates.push({ row, ev });
       continue;
     }
 
     if (row.status === "upcoming") {
       const selfRsvp = selfResponseStatusOf(ev);
       const changed =
-        row.startedAt !== ev.start || row.title !== ev.title || row.selfResponseStatus !== selfRsvp;
+        row.startedAt !== ev.start ||
+        row.title !== ev.title ||
+        row.selfResponseStatus !== selfRsvp ||
+        row.meetingUrl !== ev.meetingUrl ||
+        (row.inviteKey !== undefined && row.inviteKey !== inviteKey(ev)) ||
+        bareEventId(row.calendarEventId) !== ev.id;
       if (changed) updates.push({ row, ev });
       continue;
     }
 
-    // row.status is scheduled/joining/waiting_admission/in_call/recording/done/failed:
-    // dispatched/live/done rows are never mutated by the planner.
+    // A row already dispatched, live or done is never changed here.
   }
 
-  if (!opts.truncated) {
-    for (const row of existing) {
-      if (row.status !== "upcoming") continue;
-      if (!seenBareIds.has(bareEventId(row.calendarEventId))) cancels.push(row);
-    }
+  for (const row of existing) {
+    if (row.status !== "upcoming" || seenBareIds.has(bareEventId(row.calendarEventId))) continue;
+    const startMs = Date.parse(row.startedAt);
+    if (opts.windowTo !== undefined && startMs > opts.windowTo) continue;
+    const past = opts.nowMs !== undefined && startMs < opts.nowMs;
+    if (past ? (opts.truncatedPast ?? opts.truncated) : opts.truncated) continue;
+    cancels.push(row);
   }
 
   return { creates, updates, cancels };

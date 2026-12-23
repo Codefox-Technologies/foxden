@@ -15,14 +15,12 @@ export interface CopyMessages {
   source: (label: string) => string;
 }
 
-/** The English words, exactly as the library wrote them before they moved here. */
 export const COPY_MESSAGES: CopyMessages = {
   copy: 'Copy',
   copied: 'Copied',
   copyFailed: 'Copy failed',
   copyValue: 'Copy value',
-  // Existing output, kept byte-identical (it predates the house rule on dashes).
-  storeSecret: 'Store it now — it is shown once and cannot be recovered.',
+  storeSecret: 'Store it now: it is shown once and cannot be recovered.',
   code: 'Code',
   source: label => `${label} source`,
 };

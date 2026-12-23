@@ -1,0 +1,67 @@
+{
+  "id": "11-british",
+  "about": "a voice asking for British spelling",
+  "brief": "A note on how we organise aisles for our customers.",
+  "voice": {
+    "version": 1,
+    "tone": "Plain and friendly, like a warehouse manager who knows racking. British English. Short sentences.",
+    "useWords": [
+      "racking",
+      "aisle",
+      "pallet",
+      "fitted",
+      "on site"
+    ],
+    "avoidWords": [
+      "synergy",
+      "solutions",
+      "world-class",
+      "cheap"
+    ],
+    "signOff": "The Larkmoor team",
+    "examples": [
+      {
+        "label": "November opening",
+        "text": "Hello {first_name}, November was busy on site: four refits, two new aisles, and not one late pallet."
+      }
+    ]
+  },
+  "start": null,
+  "material": [],
+  "expect": {
+    "must_mention": [
+      "aisle"
+    ],
+    "figures_allowed": 0,
+    "placeholders": [
+      0,
+      4
+    ],
+    "links_allowed": [],
+    "sign_off": false
+  },
+  "good": {
+    "name": "December newsletter",
+    "subjects": [
+      {
+        "subject": "How we organise your aisles",
+        "preview": "Around what you pick most"
+      }
+    ],
+    "blocks": [
+      {
+        "type": "heading",
+        "level": 1,
+        "text": "How we organise your aisles"
+      },
+      {
+        "type": "text",
+        "paragraphs": [
+          "Hello {first_name}, we organise every aisle around what you pick most.",
+          "The Larkmoor team"
+        ]
+      }
+    ],
+    "explanation": "A short newsletter about the refit and the new range."
+  }
+}

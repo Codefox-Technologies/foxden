@@ -65,6 +65,8 @@ export const linode: CloudProvider = {
       {
         env: "LINODE_TOKEN",
         label: "Personal access token",
+        getUrl: "https://cloud.linode.com/profile/tokens",
+        getHint: "Create a Personal Access Token",
         secret: true,
         ambientCovers: true,
         shape: /^[A-Za-z0-9]{64}$/,

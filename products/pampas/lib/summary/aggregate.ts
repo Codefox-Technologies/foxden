@@ -6,9 +6,9 @@ import { answerText } from "@/lib/responses/answer-text";
 import { responseFilterWhere, type ResponseFilter } from "@/lib/responses/filter";
 import { CHART_FOR_TYPE, type ChartKind } from "./chart-for-type";
 
-export const LONG_TEXT_SAMPLE_LIMIT = 20;
+const LONG_TEXT_SAMPLE_LIMIT = 20;
 /** Latest values shown on a card with nothing to chart (an email, an address), when the caller asks for them. */
-export const RECENT_VALUE_LIMIT = 5;
+const RECENT_VALUE_LIMIT = 5;
 
 export interface QuestionSeries {
   fieldKey: string;
@@ -168,12 +168,7 @@ function bucketsFor(series: SeriesAccumulator, field: Field): QuestionSeries["bu
   });
 }
 
-/**
- * Aggregate filtered answer rows by the field definition pinned to each response.
- * `recentValues` adds the latest few answers to cards with nothing to chart
- * (email, URL, phone, address); off by default, so the API and MCP summaries
- * never start carrying personal answers.
- */
+/** `recentValues` is off by default, so the API and tool summaries never carry personal answers. */
 export async function aggregateSummary(
   formId: string,
   filter: ResponseFilter,

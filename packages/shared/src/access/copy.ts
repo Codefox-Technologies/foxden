@@ -1,7 +1,4 @@
-/**
- * Suite access vocabulary: markup per product, words here. Hard-coding one of
- * these labels in a product (or mirroring into next-intl) fails the parity tests.
- */
+/** A product takes these labels from here; hard-coding one, or copying it into next-intl, fails the parity tests. */
 
 import type { MemberStatus, Role } from "./membership.ts";
 import type { SpaceRight } from "./spaces.ts";
@@ -9,16 +6,15 @@ import type { Visibility } from "./visibility.ts";
 
 export interface LevelCopy {
   label: string;
-  /** Short form for badges and chips — lives here so products don't improvise one. */
+  /** Short form for badges and chips. */
   chip: string;
   blurb: string;
   audience: string;
 }
 
 /**
- * `private`'s "nobody else" is a promise `canView` keeps: not the people who manage the product, and not the suite's
- * Owner. The middle level is stored as `admins` and read as "managers": inside a product the word "admin" is not
- * used (product owner); the one admin is the Owner, in Codefox Admin.
+ * `private` excludes even the people who manage the product and the suite's Owner, as `canView` does. The level
+ * stored as `admins` reads "managers": no product's copy says "admin".
  */
 export const VISIBILITY_COPY: Readonly<Record<Visibility, LevelCopy>> = {
   org: {
@@ -48,10 +44,7 @@ export const VISIBILITY_FIELD = {
   anyLevel: "Any sharing level",
 } as const;
 
-/**
- * A person's level in one product. The stored words stay `admin` and `member`; what a person reads is what the
- * level lets them do. People and their levels are given in Codefox Admin, by the Owner.
- */
+/** A person's level in one product. The stored words stay `admin` and `member`; a screen never shows them. */
 export const ROLE_COPY: Readonly<Record<Role, LevelCopy>> = {
   admin: {
     label: "Can manage",
@@ -110,35 +103,28 @@ export const SPACE_RIGHT_COPY: Readonly<Record<SpaceRight, LevelCopy>> = {
   },
 };
 
-/** A space's members surface: its refusals, phrased as the way out. */
 export const SPACE_MEMBERSHIP_COPY = {
   lastHumanManager: "This is the only person managing this space. Make someone else a manager first.",
   lastHumanManagerRow: "Only person managing",
   noHumanManager: "Every space needs a person managing it. An agent can manage beside one, never alone.",
 } as const;
 
-/**
- * The word under a person's name for the level they hold (the account block of a rail, a roster chip): "Manager" or
- * "Member", never the stored word. A word this list does not know is shown as it is.
- */
+/** A stored level as the word a person reads. An unknown word is shown as it is. */
 export function levelChip(role: string): string {
   return (ROLE_COPY as Record<string, { chip: string } | undefined>)[role]?.chip ?? role;
 }
 
-/** The word under the suite's Owner's name in every product's rail, whatever their level in that product. */
+/** Shown for the suite's Owner in every product, whatever their level there. */
 export const OWNER_CHIP = "Owner";
 
 /**
- * What the rail's account block calls the signed-in person: "Owner" for the suite's Owner, whose grant in a product
- * is only how Admin lets them manage it, else their level there (`levelChip`). The suite rail applies the first half
- * itself: an `account` carrying `owner: true` (`AccountFace.owner`) reads `OWNER_CHIP` over the role it was given, so
- * a product that hands the rail Admin's face agrees with every other.
+ * "Owner" for the suite's Owner, whose grant in a product only lets them manage it, else `levelChip`. The suite
+ * rail applies the first half itself for an `account` with `owner: true`.
  */
 export function accountChip(role: string, owner: boolean): string {
   return owner ? OWNER_CHIP : levelChip(role);
 }
 
-/** People/Organization surface copy, including the one last-admin refusal. */
 export const MEMBERSHIP_COPY = {
   peopleTitle: "People",
   peopleBlurb: "Who can sign in, and what they can do.",
@@ -192,10 +178,7 @@ export const ORGANIZATION_COPY = {
 export const SHARE_GRANT_COPY = {
   title: "Shared with",
   blurb: "People you add can open this. They get to view it, nothing more.",
-  /**
-   * What a share does not do, in each product's own words: a Corsac share is not a place in the signing order, an
-   * Arctic share is not an invitation to the call. Both keep the "view access only" promise the arms enforce.
-   */
+  /** What a share does not do, in each product's own words. Both keep the "view access only" promise. */
   readerNote: {
     arctic: "A share grants view access only. It does not invite someone to the meeting or let them change it.",
     corsac: "A share grants view access only. It does not make someone a signer or an invitee.",
@@ -216,8 +199,8 @@ export const LINK_SHARING_COPY = {
   anyoneNote:
     "Anyone who has the link can open this without signing in. Revoke it to cut off access.",
   /**
-   * The same link on a server behind a shared password (a standalone install's edge gate): the recipient needs no
-   * account, but still has to get past the password, so "without signing in" would be a promise the box breaks.
+   * For a server behind a shared password: the recipient still has to pass it, so never promise "without signing
+   * in".
    */
   gatedNote:
     "Anyone who has the link and this server\u2019s password can open this, with no account here. Revoke it to cut off access.",
@@ -231,27 +214,19 @@ export const LINK_SHARING_COPY = {
   expired: "This link has expired.",
 } as const;
 
-export const SHARING_COPY = {
-  title: "Sharing",
-  blurb: "How new items are shared, and who can widen them.",
-  /** Fennec: no per-record ladder by design. */
-  alwaysOrgNote: "Records here are visible to every member of your organization.",
-  /** Fennec, beside it: where the levels do apply. Each names only the products the instance is connected to. */
-  suiteNote: {
-    arctic: "Sharing levels apply to meetings in Arctic.",
-    corsac: "Sharing levels apply to documents in Corsac Sign.",
-    both: "Sharing levels apply to meetings in Arctic and documents in Corsac Sign.",
-  },
-} as const;
-
-/**
- * The note in the Server part of a product's settings while Admin is connected (decision 5 of
- * the settings ruling): server settings are shown in one place, Admin's Workspace setup, and a
- * product's own page keeps only what is its own to run. One wording for every product; each draws it with the
- * library's `Alert` and nothing when Admin is not connected.
- */
+/** The Server part of a product's settings while Admin is connected; draw nothing when it is not. */
 export const SERVER_SETUP_COPY = {
   title: "Foxden Admin shows the whole server\u2019s setup",
   body: "Sign-in, email, AI and the links between products are set up once for every product on this server. Foxden Admin lists what is set up, what is missing and how to set it up.",
   link: "Open Server in Foxden Admin",
 } as const;
+
+/**
+ * Where a server setting is changed, to end a sentence: Admin's page while connected, else the commands. `product`
+ * is the id the command takes.
+ */
+export function serverSettingPlace(inAdmin: boolean, name: string, product: string): string {
+  return inAdmin
+    ? `in Foxden Admin, under Products, ${name}, Settings, and restart it there`
+    : `with foxden config edit --product ${product}, then foxden restart --product ${product}`;
+}

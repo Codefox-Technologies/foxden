@@ -1,0 +1,87 @@
+{
+  "boardsRequest": { "viewerEmail": "ruth@lindenmoor.example" },
+  "boardsResponse": {
+    "state": "found",
+    "boards": [{ "id": "5b0e2f6e-0f0d-4c59-9f3e-2a6c1d9e7a10", "name": "Site visits" }]
+  },
+  "boardRequest": { "viewerEmail": "ruth@lindenmoor.example", "boardId": "5b0e2f6e-0f0d-4c59-9f3e-2a6c1d9e7a10" },
+  "boardResponse": {
+    "state": "found",
+    "board": { "id": "5b0e2f6e-0f0d-4c59-9f3e-2a6c1d9e7a10", "name": "Site visits", "url": "https://work.example.test/b/visits" },
+    "fields": [
+      { "key": "contact_email", "name": "Contact email", "type": "email", "required": true },
+      { "key": "kind", "name": "Kind", "type": "select", "required": false, "choices": ["Survey", "Repair"] },
+      { "key": "visit_on", "name": "Visit on", "type": "date", "required": false },
+      { "key": "notes", "name": "Notes", "type": "long_text", "required": false },
+      { "key": "photos", "name": "Photos", "type": "file", "required": false }
+    ],
+    "blocked": []
+  },
+  "boardGone": { "state": "gone" },
+  "noAccess": { "state": "no_access" },
+  "recordRequest": {
+    "v": 1,
+    "destinationId": "dst_0123456789abcdef",
+    "responseId": "rsp_0123456789abcdef",
+    "viewerEmail": "ruth@lindenmoor.example",
+    "boardId": "5b0e2f6e-0f0d-4c59-9f3e-2a6c1d9e7a10",
+    "title": "Ivo Santini",
+    "values": {
+      "contact_email": "ivo@santini.example",
+      "kind": "Repair",
+      "visit_on": "2026-12-28",
+      "notes": "The gate sticks."
+    },
+    "extras": [{ "label": "May we call you?", "text": "Yes" }],
+    "files": [
+      {
+        "fieldKey": "photos",
+        "ref": {
+          "orgId": "org_lindenmoor.example",
+          "app": "pampas",
+          "objectId": "fil_0123456789abcdef",
+          "filename": "gate.png",
+          "contentType": "image/png",
+          "bytes": 8,
+          "sha256": "4c4b6a3be1314ab86138bef4314dde022e600960d8689a2c8f8631802d20dab6",
+          "href": "https://forms.example.test/api/integrations/sechura/files/fil_0123456789abcdef"
+        }
+      }
+    ],
+    "form": { "id": "frm_0123456789abcdef", "name": "Book a site visit" },
+    "responseUrl": "https://forms.example.test/forms/frm_0123456789abcdef/responses/rsp_0123456789abcdef",
+    "submittedAt": "2026-12-22T09:00:00.000Z"
+  },
+  "recordResponse": {
+    "state": "created",
+    "recordId": "0b9d6a3c-6f0b-4c0e-8a53-5d0c7f2b9e41",
+    "url": "https://work.example.test/records/0b9d6a3c-6f0b-4c0e-8a53-5d0c7f2b9e41",
+    "filesSkipped": 0
+  },
+  "recordRefusal": { "error": "board_gone" },
+  "noteRequest": {
+    "v": 1,
+    "destinationId": "dst_0123456789abcdef",
+    "responseId": "rsp_0123456789abcdef",
+    "kind": "deleted",
+    "ref": "dlv_0123456789abcdef",
+    "responseUrl": null
+  },
+  "noteResponse": { "state": "noted" },
+  "formsRequest": { "viewerEmail": "ruth@lindenmoor.example", "boardId": "5b0e2f6e-0f0d-4c59-9f3e-2a6c1d9e7a10" },
+  "formsResponse": {
+    "state": "found",
+    "forms": [{ "id": "frm_0123456789abcdef", "name": "Book a site visit", "live": true, "url": "https://forms.example.test/forms/frm_0123456789abcdef/destinations" }]
+  },
+  "makeFormRequest": {
+    "v": 1,
+    "viewerEmail": "ruth@lindenmoor.example",
+    "board": { "id": "5b0e2f6e-0f0d-4c59-9f3e-2a6c1d9e7a10", "name": "Site visits" },
+    "fields": [
+      { "key": "contact_email", "name": "Contact email", "type": "email", "required": true },
+      { "key": "kind", "name": "Kind", "type": "select", "required": false, "choices": ["Survey", "Repair"] },
+      { "key": "photos", "name": "Photos", "type": "file", "required": false }
+    ]
+  },
+  "makeFormResponse": { "state": "made", "formId": "frm_fedcba9876543210", "url": "https://forms.example.test/forms/frm_fedcba9876543210/build" }
+}

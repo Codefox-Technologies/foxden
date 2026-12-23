@@ -5,17 +5,6 @@ import { buttonClass } from "@brand/react/controls";
 import { Alert } from "@brand/react/Notice";
 import { Button, cx } from "@/components/ui";
 
-/*
- * Settings in the redesign's idiom (FNC-239), the pieces every settings screen
- * draws the same way: the screen's heading, its cards (a `border-b` head with
- * the setting's name and one line saying what it does, then the controls), a
- * row inside a card, and the Save at a form's foot.
- */
-
-/**
- * A settings screen's heading, beside the menu and under the Settings title:
- * its icon and name, one line of what it is for, and its own buttons.
- */
 export function SettingsPageHeader({
   icon: Icon,
   title,
@@ -30,8 +19,6 @@ export function SettingsPageHeader({
   actions?: React.ReactNode;
 }) {
   return (
-    // One line, as the page heads are (Dorian): the screen's name, then
-    // what it is for beside it, wrapping under it only when there is no room.
     <header className="mb-4 flex min-h-[var(--fx-control-h)] flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <div className="flex min-w-0 flex-1 basis-80 flex-wrap items-center gap-x-3 gap-y-0.5">
         <div className="flex items-center gap-2">
@@ -46,14 +33,6 @@ export function SettingsPageHeader({
   );
 }
 
-/**
- * One card of a settings screen, built as a record page's card is: the head
- * (`border-b`, the name in `text-base`, one plain line of what the setting
- * does, and the card's own buttons), then the controls. `help` is the rest of
- * the story (the rules, the caveats), read above the controls in the muted
- * tone. `flush` drops the body's padding for a list or a table that runs edge
- * to edge, the table's own frame folded into the card's.
- */
 export function SettingsSection({
   id,
   title,
@@ -64,7 +43,6 @@ export function SettingsSection({
   className,
   flush,
 }: {
-  /** The anchor an index or a notice links to. */
   id?: string;
   title: React.ReactNode;
   description?: React.ReactNode;
@@ -97,7 +75,6 @@ export function SettingsSection({
   );
 }
 
-/** A line of a card: an icon, what it is with its state, one line on it, and its control. */
 export function SettingsRow({
   icon: Icon,
   title,
@@ -130,11 +107,6 @@ export function SettingsRow({
   );
 }
 
-/**
- * A form's foot inside a card: what it does now (or why it does not) on the
- * left, and its Save on the right, spinning while it saves. Every settings
- * form ends in one, so Save is always in the same place.
- */
 export function SaveRow({ note, label = "Save", className }: { note?: React.ReactNode; label?: string; className?: string }) {
   return (
     <div className={cx("flex flex-wrap items-center justify-end gap-x-4 gap-y-2", className)}>
@@ -146,16 +118,10 @@ export function SaveRow({ note, label = "Save", className }: { note?: React.Reac
   );
 }
 
-/** The forms of one card, each its own save, ruled apart. */
 export function SettingsForms({ children }: { children: React.ReactNode }) {
   return <div className="divide-y divide-border/60 [&>*]:py-5 [&>*:first-child]:pt-0 [&>*:last-child]:pb-0">{children}</div>;
 }
 
-/**
- * A settings screen's few numbers on one card, drawn as the record pages'
- * strip is: the accent rule on top, a label, the figure, and a link to the
- * rows it counts. A warning figure reads in the warning ink.
- */
 export function SettingsMetrics({
   label,
   items,
@@ -200,11 +166,8 @@ export function SettingsMetrics({
 }
 
 /**
- * Where the server's own facts are while Codefox Admin is connected:
- * sign-in, email, AI and the links between products are set up once for every
- * product and shown on Admin's Server page, so a screen here names them once, with the way there, instead of
- * restating each. The suite's words (`SERVER_SETUP_COPY`); `url` is `serverSetupUrl()`, which a Fennec running alone
- * answers null, and then nothing is drawn.
+ * `url` is `serverSetupUrl()`, null on a Fennec running alone, and then nothing is drawn. The words are
+ * the suite's (`SERVER_SETUP_COPY`).
  */
 export function ServerSetupPointer({ url, className }: { url: string; className?: string }) {
   return (
@@ -220,10 +183,6 @@ export function ServerSetupPointer({ url, className }: { url: string; className?
   );
 }
 
-/**
- * The gap between a settings page's cards: 24px, the suite's gap between page
- * sections, in one place rather than each screen's own `space-y`.
- */
 export function SettingsStack({
   children,
   className,

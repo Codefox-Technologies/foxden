@@ -1,23 +1,8 @@
 /**
- * Reviewing a proposal (design §6.7): a page's editor accepts or rejects its changes,
- * one at a time or all together, and the accepted ones become one version through the write path.
- *
- * Under the page lock, before anything is applied:
- * - the reviewer's edit right is decided again (`pageAccess`, the space's row held), so a right lost
- *   between looking and accepting refuses; an AI never reviews;
- * - each decision names the hash of the change the reviewer was shown, and a change revised since is
- *   refused (`revised`: "look again");
- * - the accepted changes are applied to the page as it is now (lib/proposals/changes.ts `applyAccepted`):
- *   the base with them while the base is current, else merged three ways with the page's own edits since,
- *   where a change that conflicts needs its decision (take the suggestion, keep the page's, or the
- *   reviewer's own text) or nothing is applied.
- *
- * The result is one version on channel `proposal` with the reviewer and the proposer as its authors, written
- * by `applyWrite` as any outside write: it merges into a live session, and a page in clash refuses it as
- * retryable. The version carries no MCP session: an accepted AI proposal is a person's act, and the session
- * stays on the proposal. A decision made again is answered as it was (`replayed`) and applies nothing twice.
- * Once every change is decided the proposal is closed (`accepted`, `partly-accepted` or `rejected`) and its
- * proposer, if a person, is told (`proposal.decided`).
+ * Under the page lock, before anything is applied, the reviewer's edit right is decided again (an AI never
+ * reviews), and a change whose hash is not the one the reviewer was shown is refused. A change that
+ * conflicts with the page's own edits needs its decision, or nothing is applied. The version carries no
+ * MCP session: accepting is a person's act.
  */
 import { createHash } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
@@ -36,14 +21,13 @@ import { mayReview, REVIEW_FORBIDDEN } from "./access";
 import { applyAccepted, changesBetween, type Conflict } from "./changes";
 import { notifyProposals } from "./live";
 
-/** One change decided, by the hash of what the reviewer was shown. */
 export interface Decision {
   number: number;
   hash: string;
   decision: "accept" | "reject";
   /**
-   * For a change that conflicts with the page's edits since its base: `suggestion` (take it), `edit` (the
-   * reviewer's `markdown` in place of the passage) with `accept`, or `page` (keep the page's) with `reject`.
+   * For a change that conflicts: `suggestion` or `edit` (the reviewer's `markdown`) with `accept`, or `page`
+   * (keep the page's) with `reject`.
    */
   resolution?: ChangeResolution;
   markdown?: string;
@@ -59,8 +43,7 @@ export type DecideRefused =
 
 const NOT_FOUND = { ok: false, reason: "not-found", message: "There is no suggestion with that id that you can open." } as const;
 
-/** A proposal's status once its changes are decided as they are. */
-export function statusOf(decisions: ReadonlyArray<ChangeDecision | null>): ProposalStatus {
+function statusOf(decisions: ReadonlyArray<ChangeDecision | null>): ProposalStatus {
   if (decisions.length === 0 || decisions.some((d) => d === null)) return "open";
   const accepted = decisions.filter((d) => d === "accepted").length;
   return accepted === decisions.length ? "accepted" : accepted === 0 ? "rejected" : "partly-accepted";
@@ -68,10 +51,7 @@ export function statusOf(decisions: ReadonlyArray<ChangeDecision | null>): Propo
 
 const stored = (d: Decision): ChangeDecision => (d.decision === "accept" ? "accepted" : "rejected");
 
-/**
- * Decides some of a proposal's changes, applying the accepted ones as one version. `all` rejects every
- * change still waiting (rejecting the whole), with no hashes: what is turned down is never applied.
- */
+/** `all` rejects every waiting change with no hashes: what is turned down is never applied. */
 export async function decideChanges(
   input: { actor: Actor; organisationId: string; proposalId: string; decisions: Decision[] } | { actor: Actor; organisationId: string; proposalId: string; all: "reject" },
   db: Db = getDb(),
@@ -190,10 +170,6 @@ export async function decideChanges(
     return { ok: true, proposalId: proposal.id, status, version: version ?? proposal.decidedVersion, replayed: false };
   });
 }
-
-/** WS7's names for the two halves of a review. */
-export const acceptChanges = decideChanges;
-export const rejectProposal = (input: { actor: Actor; organisationId: string; proposalId: string }, db: Db = getDb()) => decideChanges({ ...input, all: "reject" }, db);
 
 /** A closed proposal's proposer is told, if a person and not the one who closed it. */
 async function tellProposer(tx: Tx, p: { organisationId: string; proposalId: string; proposerId: string; reviewerId: string }): Promise<void> {

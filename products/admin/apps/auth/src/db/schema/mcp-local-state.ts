@@ -3,13 +3,9 @@ import { sql } from "drizzle-orm";
 import { appId } from "./enums";
 
 /**
- * Projected state of the directive stream, kept locally so the request path
- * is one indexed lookup rather than a fold over `mcp_directives`. See
- * `0013_mcp_local_state.sql`.
- *
- * Admin's `publishDirective` updates these tables in the same transaction as
- * the `mcp_directives` insert, so admin's own MCP server feels a directive
- * the instant it is published — without a poll it does not have.
+ * The directive stream's current state, so the request path is one indexed lookup. `publishDirective` updates
+ * these tables in the same transaction as the `mcp_directives` insert, so Admin's own server feels a directive
+ * at once.
  */
 
 export const mcpDisabledKeys = pgTable(
@@ -50,7 +46,7 @@ export const mcpToolCallLimits = pgTable(
   {
     app: appId("app").notNull(),
     tool: text("tool").notNull(),
-    /** `null` means uncapped; absent (no row) also means uncapped by default. */
+    /** `null` and no row both mean uncapped. */
     callsPerDay: integer("calls_per_day"),
     appliedAt: timestamp("applied_at", { withTimezone: true }).notNull().defaultNow(),
   },

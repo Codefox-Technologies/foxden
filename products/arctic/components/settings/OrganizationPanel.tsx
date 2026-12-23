@@ -2,37 +2,25 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   ORGANIZATION_COPY,
-  VISIBILITY_COPY,
   VISIBILITY_ORDER,
   type Visibility,
 } from "@codefox/shared/access";
+import { MEETING_VISIBILITY_COPY } from "@/lib/access-ui";
 import { Button, Input, Select } from "@brand/react/controls";
 import { SkeletonText } from "@brand/react/Skeleton";
 import { SettingsGroup, SettingsRow } from "@brand/react/Frame";
 import { toastError } from "@brand/react/Toaster";
 
 /**
- * The organization's identity and its one default.
- *
- * Every product shows these fields, in this order — that is what
- * `ACCESS_SETTINGS_IA` fixes. What differs is how much of it is editable, and
- * Arctic's orgs are keyed by verified email domain (`lib/tenancy.ts`), so the
- * domain is a fact. The name is seeded from that domain ("acme.com" → "Acme")
- * and is the one identity field an admin can correct — it is what every
- * "Everyone at …" line in the app prints.
- *
- * With Codefox Admin connected the name is the company's, set there once for
- * every product (`lib/workspace-profile.ts`): it is shown as a fact with the
- * way to Admin, and no field is drawn.
+ * Orgs are keyed by verified email domain (`lib/tenancy.ts`), so the domain is a fact and only the name can be
+ * corrected. With Codefox Admin connected the name is set there, so it is shown with the way to Admin.
  */
 
 interface OrgPayload {
   orgId: string;
   name: string;
-  /** Set while Codefox Admin holds the company's name: shown, never edited here. */
   nameFromAdmin?: { adminUrl: string } | null;
   domain: string;
-  memberCount: number;
   defaultSharing: Visibility;
   canEdit: boolean;
 }
@@ -74,8 +62,7 @@ export function OrganizationPanel() {
       body: JSON.stringify({ name }),
     }).catch((e: unknown) => e);
     if (res instanceof Response && res.ok) {
-      // The label is resolved server-side into the brand context, so a reload
-      // is what makes every "Everyone at …" line pick it up.
+      // The name is resolved on the server, so only a reload updates every "Everyone at …" line.
       window.location.reload();
       return;
     }
@@ -97,9 +84,7 @@ export function OrganizationPanel() {
       body: JSON.stringify({ defaultSharing: level }),
     }).catch(() => null);
     if (!res?.ok) {
-      // Roll back rather than leave the control claiming a level that was
-      // refused: a sharing default that looks saved and is not is the one
-      // failure mode worth spending code on here.
+      // Roll back: a sharing default that looks saved and is not is the worst failure here.
       setData({ ...data, defaultSharing: previous });
       const why = (await res?.json().catch(() => ({})))?.error ?? (res ? "Could not save" : "Could not reach the server.");
       setError(why);
@@ -169,17 +154,11 @@ export function OrganizationPanel() {
         <span className="font-mono text-xs text-foreground">{data.domain || "Not set"}</span>
       </SettingsRow>
       <SettingsRow
-        label={ORGANIZATION_COPY.memberCountLabel}
-        hint="People who can sign in right now."
-      >
-        <span className="text-sm text-foreground">{data.memberCount}</span>
-      </SettingsRow>
-      <SettingsRow
         label={ORGANIZATION_COPY.defaultSharingLabel}
         hint={
           <>
             {ORGANIZATION_COPY.defaultSharingHelp}{" "}
-            {VISIBILITY_COPY[data.defaultSharing].audience}
+            {MEETING_VISIBILITY_COPY[data.defaultSharing].audience}
             {error && (
               <>
                 {" "}
@@ -197,7 +176,7 @@ export function OrganizationPanel() {
         >
           {VISIBILITY_ORDER.map((v) => (
             <option key={v} value={v}>
-              {VISIBILITY_COPY[v].label}
+              {MEETING_VISIBILITY_COPY[v].label}
             </option>
           ))}
         </Select>

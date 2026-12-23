@@ -11,31 +11,13 @@ import { linkedinSent, sentEmailsCte } from "./sent-emails";
 import type { CurrencyTotal } from "./service";
 
 /**
- * What the outreach led to (Bastian: "see calls made in the UK, filter
- * by a specific rep or lead source, compare connection and meeting conversion
- * rates, and then see how much pipeline that activity generated").
- *
- * The rule (Corwin): an opportunity counts as led to by outreach when it
- * is created within the team's credit window (`outreach_credit_days`, default
- * 30, set on the card's pencil) after an outreach touch (a call, an email
- * or a LinkedIn message, on a channel outreach_channels counts) by a rep on the
- * same contact or company, or on the lead it was converted from. Each
- * opportunity once, against the earliest such touch in the dates: that touch's
- * rep and lead source are the ones it counts for. So an opportunity opened in
- * the first days after the dates still counts for them.
- *
- * The dashboard's filters narrow every figure (Corwin): a few reps
- * together, a few lead sources, and the countries, each by Reports' rule
- * (`countryOf`): a touch is its person's, a meeting its lead's and an
- * opportunity its own. A dialer campaign does not: only calls have one.
- *
- * Touches, people reached, connected, meetings booked and held are the
- * Overview's own numbers (`outreachActivity`, `outboundCalls`,
- * `meetingBookings`' outreach side, `datedMeetings`' sat), read through the
- * same functions, so the two screens cannot disagree.
+ * An opportunity counts as led to by outreach when it is created within `outreach_credit_days` after an
+ * outreach touch, on a counted channel, on the same contact or company or on the lead it was converted
+ * from. Each opportunity once, against the earliest such touch in the dates, whose rep and lead source it
+ * counts for. Touches, people, meetings booked and held are read through the Overview's own functions, so
+ * the two screens cannot disagree. A dialer campaign does not narrow this: only calls have one.
  */
 
-/** A touch the attribution can credit: when, on whom, and who and which source it counts for. */
 interface CreditTouch {
   key: string;
   at: Date;
@@ -53,11 +35,10 @@ interface OpportunityKeys {
 }
 
 /**
- * Each opportunity's earliest touch that led to it: on one of its people or
- * companies, at or before it was created and no more than `days` before. An
- * opportunity no touch led to is left out. Pure, so the rule has its own test.
+ * The earliest touch on one of its people or companies, at or before it was created and no more than
+ * `days` before. An opportunity no touch led to is left out. Pure.
  */
-export function attribute<T extends CreditTouch>(touches: readonly T[], opportunities: readonly OpportunityKeys[], days = 30): Map<string, T> {
+function attribute<T extends CreditTouch>(touches: readonly T[], opportunities: readonly OpportunityKeys[], days = 30): Map<string, T> {
   const window = days * 86_400_000;
   const ordered = [...touches].sort((a, b) => a.at.getTime() - b.at.getTime() || a.key.localeCompare(b.key));
   const credit = new Map<string, T>();
@@ -73,27 +54,26 @@ export function attribute<T extends CreditTouch>(touches: readonly T[], opportun
   return credit;
 }
 
-/** One line of the figures: the team, one rep or one lead source. */
 export interface OutreachPipelineRow {
-  /** A user id or a lead source key; null for the whole (or for no lead source in a by-source table). */
+  /** A user id or a lead source key; null for the whole, or for no lead source in a by-source table. */
   key: string | null;
   label: string;
   touches: number;
   peopleReached: number;
-  /** Outreach calls made, the Overview's "Outreach calls": what connected is a share of. */
+  /** The Overview's "Outreach calls": what connected is a share of. */
   calls: number;
   connected: number;
   meetingsBooked: number;
   meetingsHeld: number;
   opportunities: number;
-  /** What the opportunities are worth, one figure per currency, never added together. */
+  /** One figure per currency, never added together. */
   pipeline: CurrencyTotal[];
-  /** Of those opportunities, the ones won by now. */
+  /** Won by now. */
   won: number;
   wonValue: CurrencyTotal[];
 }
 
-export interface FunnelStep {
+interface FunnelStep {
   key: "touches" | "peopleReached" | "connected" | "meetingsBooked" | "meetingsHeld" | "opportunities" | "won";
   label: string;
   count: number;
@@ -101,14 +81,13 @@ export interface FunnelStep {
   rate: number | null;
 }
 
-export interface AttributedOpportunity {
+interface AttributedOpportunity {
   dealId: string;
   title: string;
   createdAt: string;
   currency: string;
   valueCentimes: string;
   status: string;
-  /** The touch it counts against. */
   touch: { channel: OutreachChannel; at: string; repId: string | null; leadSource: string | null };
 }
 
@@ -116,12 +95,12 @@ export type OutreachGroupBy = "rep" | "leadSource";
 
 export interface OutreachPipeline {
   period: { from: string; to: string };
-  /** Opportunities are counted when created up to here: `attributionDays` after the dates, or now. */
+  /** `attributionDays` after the dates, or now. */
   opportunitiesUntil: string;
   attributionDays: number;
-  /** The channels outreach_channels counts, which touches and the attribution read. */
+  /** From `outreach_channels`. */
   counted: OutreachChannel[];
-  /** The reps, lead source keys and countries it is narrowed to; empty is everyone. */
+  /** Empty is everyone. */
   ownerIds: string[];
   leadSources: string[];
   country: string[];
@@ -142,8 +121,8 @@ const STEPS: Array<[FunnelStep["key"], string]> = [
   ["won", "Won"],
 ];
 
-/** The figures as a funnel from first touch to won, each step against the one before. */
-export function funnelOf(row: OutreachPipelineRow): FunnelStep[] {
+/** Each step against the one before. */
+function funnelOf(row: OutreachPipelineRow): FunnelStep[] {
   return STEPS.map(([key, label], i) => {
     const before = i === 0 ? null : row[STEPS[i - 1]![0]];
     return { key, label, count: row[key], rate: before ? row[key] / before : null };
@@ -153,10 +132,8 @@ export function funnelOf(row: OutreachPipelineRow): FunnelStep[] {
 type Tagged = Touch & { rep: string | null; companyId: string | null; source: string | null; sourceLabel: string | null; country: string | null };
 
 /**
- * The period's touches, as the Overview reads them (`outboundTouches`), each
- * with who made it (the column the Overview's owner filter reads: a call's rep,
- * an email's sender, a message's logger), the person's company, their
- * latest lead's source and, when asked, their country.
+ * As the Overview reads them (`outboundTouches`), with who made each (the column the Overview's owner
+ * filter reads), the person's company, their latest lead's source and, when asked, their country.
  */
 async function taggedTouches(db: DbOrTx, from: Date, to: Date, withCountry: boolean): Promise<Tagged[]> {
   const fromIso = from.toISOString(), toIso = to.toISOString();
@@ -199,7 +176,7 @@ interface Opportunity extends OpportunityKeys {
   country: string | null;
 }
 
-/** Opportunities created in [from, until), none a test, with the people and companies a touch can lead to them by. */
+/** In [from, until), none a test. */
 async function opportunitiesCreated(db: DbOrTx, from: Date, until: Date, withCountry: boolean): Promise<Opportunity[]> {
   const rows = await db.execute<Record<string, unknown>>(sql`
     SELECT d.id, d.title, d.created_at, d.currency, d.value_centimes::text AS value, d.status,
@@ -225,7 +202,7 @@ async function opportunitiesCreated(db: DbOrTx, from: Date, until: Date, withCou
   }));
 }
 
-/** Amounts per currency, largest first; never one currency added to another. */
+/** One currency is never added to another. */
 function perCurrency(opps: readonly Opportunity[]): CurrencyTotal[] {
   const sums = new Map<string, bigint>();
   for (const o of opps) sums.set(o.currency, (sums.get(o.currency) ?? 0n) + BigInt(o.valueCentimes));
@@ -237,9 +214,8 @@ function perCurrency(opps: readonly Opportunity[]): CurrencyTotal[] {
 type OutreachReads = Awaited<ReturnType<typeof outreachReads>>;
 
 /**
- * What every rep, source and grouping of the dates is folded from: one read of
- * the touches and the opportunities. Their countries only when a country
- * filter asks (the rule is a long expression per row).
+ * One read that every rep, source and grouping is folded from. Countries only when a filter asks: the rule
+ * is a long expression per row.
  */
 export async function outreachReads(db: DbOrTx, { from, to }: { from: Date; to: Date }, now = new Date(), withCountry = false) {
   const settings = await getSettings(db);
@@ -252,10 +228,9 @@ export async function outreachReads(db: DbOrTx, { from, to }: { from: Date; to: 
   return { touches, opportunities, counted: settings.outreachChannels, until, days };
 }
 
-/** Whose figures: no reps is the team; no lead sources is every source, null those with none. */
+/** No reps is the team; no lead sources is every source, null those with none. */
 interface Scope { ownerIds: readonly string[]; leadSources?: readonly string[] | null }
 
-/** Touches, people and connected calls for one scope: the Overview's folding of the touches it would read. */
 function touchFigures(touches: readonly Tagged[], counted: readonly OutreachChannel[]) {
   const units = touchUnits(touches);
   return {
@@ -267,15 +242,9 @@ function touchFigures(touches: readonly Tagged[], counted: readonly OutreachChan
 }
 
 /**
- * The outreach in the dates and what it led to, for the team or a few reps,
- * all lead sources or a few, every country or a few, and with `groupBy` the
- * same figures per rep or per lead
- * source (each row as the dashboard filtered to that rep or source would show
- * it; an opportunity counts for the rep and source of the touch it is credited
- * to). Test records are left out throughout.
- *
- * ponytail: two meeting reads per row of a table (a handful of reps, a dozen
- * sources); one grouped read if a team ever has hundreds.
+ * With `groupBy`, each row is what the dashboard filtered to that rep or source would show; an opportunity
+ * counts for the rep and source of the touch it is credited to. Test records are left out. Two meeting
+ * reads per row, fine for a handful of reps.
  */
 export async function outreachToPipeline(
   db: DbOrTx,
@@ -288,17 +257,17 @@ export async function outreachToPipeline(
     groupBy?: OutreachGroupBy;
   },
   now = new Date(),
-  /** The dates' reads, when a page already holds them for another widget (`outreachReads`). */
+  /** When a page already holds them for another widget. */
   reads?: Promise<OutreachReads>,
 ): Promise<OutreachPipeline> {
   const { from, to } = input;
   const countries = input.country?.length ? [...input.country] : null;
   const all = await (reads ?? outreachReads(db, { from, to }, now, countries !== null));
-  // A country narrows the touches and the opportunities before anything is credited.
+  // Narrowed before anything is credited.
   const inCountry = (r: { country: string | null }) => countries === null || countries.includes(r.country ?? "unknown");
   const touches = all.touches.filter(inCountry), opportunities = all.opportunities.filter(inCountry);
   const { counted, until, days } = all;
-  // The keys a filter compares, as the meeting reads compare them (`leadSourceKey`).
+  // Compared as the meeting reads compare them (`leadSourceKey`).
   const sourceKeys = input.leadSources?.length
     ? (
         await db.execute<Record<string, unknown>>(
@@ -321,7 +290,7 @@ export async function outreachToPipeline(
     const matches = inScope(scope);
     const opps = credited.filter((o) => matches(credit.get(o.id)!));
     const won = opps.filter((o) => o.status === "won");
-    // A null source ("no lead source") has no meeting filter: the caller fills those in.
+    // A null source has no meeting filter: the caller fills those in.
     const meetingScope = { from, to, ownerId: scope.ownerIds, leadSource: scope.leadSources ?? undefined, country: countries ?? undefined };
     const [booked, dated] = scope.leadSources === null
       ? [[], null]
@@ -342,9 +311,8 @@ export async function outreachToPipeline(
   const base: Scope = { ownerIds: input.ownerIds ?? [], ...(sourceKeys !== null ? { leadSources: sourceKeys } : {}) };
   const total = await row(null, "Total", base);
   let groups: OutreachPipelineRow[] | undefined;
-  // The rows a table can have: whoever made a touch, credited or not, and the
-  // owners and sources of the leads with a meeting or a stage move in the dates
-  // (a superset of the meeting reads'), so a team of hundreds reads a handful.
+  // Whoever made a touch, and the owners and sources of the leads with a meeting or a stage move in the
+  // dates, so a large team reads only a handful of rows.
   const inDates = (col: string) => sql`${sql.raw(col)} >= ${from.toISOString()}::timestamptz AND ${sql.raw(col)} < ${to.toISOString()}::timestamptz`;
   const meetingLeads = () => db.execute<Record<string, unknown>>(sql`
     SELECT DISTINCT l.owner_id, ${leadSourceKey(sql`l.lead_source`)} AS key, btrim(l.lead_source) AS label FROM leads l
@@ -373,9 +341,8 @@ export async function outreachToPipeline(
     );
     groups = named;
     if (sourceKeys === null) {
-      // No lead source: its touches and opportunities are its own; its meetings
-      // are what no named source took. ponytail: off by one where a meeting's
-      // people come from two sources, rare enough to read past.
+      // Its touches and opportunities are its own; its meetings are what no named source took, which is off by
+      // one where a meeting's people come from two sources.
       const none = await row("-", "No lead source", { ...base, leadSources: null });
       const rest = (key: "meetingsBooked" | "meetingsHeld") => Math.max(0, total[key] - named.reduce((n, r) => n + r[key], 0));
       groups.push({ ...none, meetingsBooked: rest("meetingsBooked"), meetingsHeld: rest("meetingsHeld") });

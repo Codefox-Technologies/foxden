@@ -10,13 +10,12 @@ import type { ExportStatus } from "@/lib/exports/status";
 const POLL_MS = 2_000;
 const TIMEOUT_MS = 120_000;
 
-/** "contact-responses-2026-11-13.csv", dated in the person's own time zone. */
-export function exportFileName(formKey: string, now = new Date()): string {
+function exportFileName(formKey: string, now = new Date()): string {
   return `${formKey}-responses-${now.toLocaleDateString("en-CA")}.csv`;
 }
 
 /** Data rows in a built CSV: every row ends in CRLF and cells never hold a CR (csvCell strips it), so header + n rows = n + 1. */
-export function csvRowCount(csv: string): number {
+function csvRowCount(csv: string): number {
   return Math.max(0, (csv.match(/\r\n/g)?.length ?? 0) - 1);
 }
 
@@ -33,11 +32,6 @@ async function saveCsv(url: string, fileName: string): Promise<number> {
   return rows;
 }
 
-/**
- * One click: start the export, poll the job worker until the file is ready
- * (see lib/exports/run.ts), then save it. Gives up after two minutes; an
- * empty export says so rather than saving a header-only file.
- */
 export function ExportCsvButton({
   start,
   checkStatus,

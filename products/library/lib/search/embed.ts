@@ -1,18 +1,8 @@
 /**
- * Hybrid search's vectors (0052), made by the extractor (lib/files/extractor.ts): one pass takes the pages whose
- * indexed version has no vectors yet, cuts each into its sections (./chunks.ts), sends the model only the sections it
- * has not embedded before (a section that did not change keeps its vector, matched by hash), and writes the page's
- * vectors and what they were made from (`page_embeddings`) in one transaction. Switching hybrid search on is the
- * backfill: every pass takes the next pages, newest first, until none are left, and Settings shows how far it is.
- *
- * What is never sent to a model: a page in an organisation with hybrid search off, or in a space its managers keep
- * out, or in the trash; and a credential-flagged version (§16.4), which is recorded as `flagged` and taken again once
- * the flag clears (a file waits so, until the extractor has read and scanned it). A file whose text is not read yet
- * waits as `pending`.
- *
- * A refusal about one page's own text (`bad_request`) is recorded on that page at that version, so it is not sent
- * again until it changes; any other (a key refused, a limit, an outage) ends the pass and is recorded for the
- * organisation, for Settings to say, and the extractor waits before the next pass.
+ * Never sent to a model: a page in an organisation with hybrid search off, in a space its managers keep
+ * out, or in the trash; and a credential-flagged version, taken again once the flag clears. A
+ * `bad_request` about one page is recorded on it, so it is not sent again until it changes; any other
+ * refusal ends the pass.
  */
 import { sql } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
@@ -21,13 +11,11 @@ import { chunkDoc, chunkText, type Chunk } from "./chunks";
 import { currentModel, HYBRID_DEFAULT, vectorsReady } from "./hybrid-settings";
 
 /** Pages one pass takes, and texts one call to the model carries. */
-export const PASS_PAGES = 24;
-export const CALL_TEXTS = 32;
+const PASS_PAGES = 24;
+const CALL_TEXTS = 32;
 
 export interface EmbedPass {
-  /** Pages whose vectors were written. */
   embedded: number;
-  /** Sections sent to the model, and sections whose vector was kept. */
   sent: number;
   kept: number;
   /** A refusal that ended the pass, code-shaped. */
@@ -45,10 +33,6 @@ interface Candidate {
   file_text: string | null;
 }
 
-/**
- * What one candidate comes to: its sections and their vectors (`kept`: those it already had under the current model),
- * or the reason it has none.
- */
 type Plan = { page: Candidate; chunks: Chunk[]; vectors: Map<string, string>; kept: number; note: null | "flagged" | "pending" };
 
 const errorCode = (err: unknown): string => (err instanceof Error && /^[\w.:-]{1,80}$/.test(err.message) ? err.message : "embed_failed");
@@ -71,7 +55,6 @@ async function candidates(db: Db, organisationId: string, model: string | null, 
      LIMIT ${limit}`)) as unknown as Candidate[];
 }
 
-/** The page's sections, and the vectors it already has for any of them under this model. */
 async function plan(db: Db, page: Candidate, model: string | null): Promise<Plan> {
   if (page.flagged) return { page, chunks: [], vectors: new Map(), kept: 0, note: "flagged" };
   let chunks: Chunk[];
@@ -87,7 +70,6 @@ async function plan(db: Db, page: Candidate, model: string | null): Promise<Plan
   return { page, chunks, vectors, kept: chunks.filter((c) => vectors.has(c.hash)).length, note: null };
 }
 
-/** Writes a page's sections and what they were made from, replacing whatever it had. */
 async function write(db: Db, p: Plan, model: string | null, error: string | null = null): Promise<void> {
   const { page } = p;
   const rows = error || p.note ? [] : p.chunks;
@@ -118,7 +100,6 @@ async function recordStatus(db: Db, organisationId: string, said: { error: strin
 
 type Item = { p: Plan; c: Chunk };
 
-/** The sections to send, whole pages to a call while they fit, a page longer than one call in calls of its own. */
 function calls(plans: Plan[]): Item[][] {
   const out: Item[][] = [];
   let current: Item[] = [];
@@ -206,11 +187,7 @@ async function passFor(db: Db, organisationId: string, embedder: LibraryEmbedder
   return out;
 }
 
-/**
- * One pass over every organisation with hybrid search switched on: removes the vectors of pages in a space kept out
- * since they were made (a page moved into one), then embeds the next pages. Nothing happens without the vectors table
- * or an embedding model.
- */
+/** A page moved into a space kept out loses its vectors first. */
 export async function embedPending(db: Db, embedder: LibraryEmbedder = libraryEmbedder(), opts: { pages?: number; organisationId?: string } = {}): Promise<EmbedPass> {
   const total: EmbedPass = { embedded: 0, sent: 0, kept: 0, stopped: null };
   if (!embedder.configured || !(await vectorsReady(db))) return total;

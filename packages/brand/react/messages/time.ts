@@ -1,10 +1,16 @@
-/** The words of Timeline, LocalTime and SpanLanes: LocaleProvider's
+/** The words of Timeline, LocalTime, SpanLanes and JobTimeline: LocaleProvider's
  * messages.time. A function receives what it must place in the sentence, so a
  * translation can reorder or pluralise it. */
 export interface TimeMessages {
   /** Day headings for today and yesterday; older days are dates. */
   today: string;
   yesterday: string;
+  /** Week and month headings for the period that holds now; other weeks are "Week of" their Monday, other months their name. */
+  thisWeek: string;
+  thisMonth: string;
+  weekOf: (monday: string) => string;
+  /** Between a span's start and its end. */
+  rangeTo: string;
   /** A time that cannot be read. */
   unknownTime: string;
   /** An event's action menu's accessible name. */
@@ -33,12 +39,28 @@ export interface TimeMessages {
   rulerEvents: string;
   /** One marked event, given what happened and its timecode. */
   eventAt: (event: string, at: string) => string;
+  /** JobTimeline's three column headings. */
+  job: string;
+  when: string;
+  doneBy: string;
+  /** A job's state words, beside its end date; late is also written in the gap itself. */
+  late: string;
+  jobDone: string;
+  /** A job with neither date, with no end, and with no start. */
+  noDates: string;
+  noEndDate: string;
+  noStartDate: string;
+  /** A job's bar as a sentence, given its dates and its work done as a formatted percentage. */
+  jobBar: (from: string, to: string, done: string) => string;
 }
 
-/** The English words, exactly as the library wrote them before they moved here. */
 export const TIME_MESSAGES: TimeMessages = {
   today: 'Today',
   yesterday: 'Yesterday',
+  thisWeek: 'This week',
+  thisMonth: 'This month',
+  weekOf: monday => `Week of ${monday}`,
+  rangeTo: 'to',
   unknownTime: 'Unknown time',
   eventActions: 'Event actions',
   readDetails: 'Read details',
@@ -53,4 +75,13 @@ export const TIME_MESSAGES: TimeMessages = {
   holdKey: 'Hatched intervals: on hold',
   rulerEvents: 'Events on the recording',
   eventAt: (event, at) => `${event} at ${at}`,
+  job: 'Job',
+  when: 'When',
+  doneBy: 'Done by',
+  late: 'Late',
+  jobDone: 'Done',
+  noDates: 'No dates yet',
+  noEndDate: 'No end date',
+  noStartDate: 'No start date',
+  jobBar: (from, to, done) => `${from} to ${to}, ${done} done`,
 };

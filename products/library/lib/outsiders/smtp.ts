@@ -1,11 +1,6 @@
 /**
- * Mail by SMTP (build phase §10.3: SMTP, Resend or none, as the suite's transport offers). The suite's transport
- * takes its SMTP driver from the product (`SmtpFactory`, `@codefox/shared/email/transport`), and the driver is
- * nodemailer, as Corsac's and Pampas' are, and Library depends on it (package.json). It is loaded at the first send,
- * so a build without it still starts, and a send then says what is missing.
- *
- * SMTP has no idempotency key, so a retry after a reply that never arrived can send twice, as it can in Corsac and
- * Pampas. Resend's sends keep theirs.
+ * The driver is loaded at the first send, so a build without it still starts. SMTP has no idempotency key,
+ * so a retry after a reply that never arrived can send twice.
  */
 import { finishMail } from "@codefox/shared/email/envelope.ts";
 import type { SmtpFactory, SmtpMailOptions, SmtpTransportLike } from "@codefox/shared/email/transport.ts";
@@ -15,13 +10,7 @@ const DRIVER = "nodemailer";
 
 let factory: SmtpFactory | null = null;
 
-/** A stand-in SMTP server for tests; null goes back to nodemailer. */
-export function setSmtpFactoryForTests(f: SmtpFactory | null): void {
-  factory = f;
-}
-
-/** The SMTP driver: nodemailer's transport over `SMTP_URL`. */
-export async function smtpFactory(): Promise<SmtpFactory> {
+async function smtpFactory(): Promise<SmtpFactory> {
   if (factory) return factory;
   let driver: { createTransport(url: string): SmtpTransportLike };
   try {

@@ -5,12 +5,8 @@ import { ThemeSync } from "@brand/react/use-theme";
 import { themeConfig, themeScript } from "@/lib/theme";
 import "./globals.css";
 
-// Fleet type stack (brand.md §3), self-hosted from @codefox/brand through the
-// committed products/admin/packages/brand symlink — the faces travel with the
-// brand package (all OFL), so there is no build-time Google fetch and one
-// source of truth for the fleet. Fragment Mono ships a single 400 weight.
-// Montserrat is the lockup face only: it is already outlined inside the shipped
-// lockup SVGs and is deliberately never loaded here.
+// Self-hosted from @codefox/brand through the symlink, so the build fetches nothing from Google. Montserrat is
+// outlined inside the lockup SVGs and is deliberately never loaded here.
 const sora = localFont({
   src: "../../../../packages/brand/scripts/fonts/Sora.ttf",
   variable: "--font-sora",
@@ -30,13 +26,7 @@ const fragmentMono = localFont({
   display: "swap",
 });
 
-/**
- * Root layout for Foxden Admin.
- *
- * `robots: noindex, nofollow` is not decoration — this console lists every
- * organization Codefox works with and every person inside them. It should never
- * appear in a search result, and the header costs nothing.
- */
+/** `noindex, nofollow`: this console lists the company's people and must never appear in a search result. */
 export const metadata: Metadata = {
   title: { default: "Foxden Admin", template: "%s · Foxden Admin" },
   description: "Your Foxden products, people and workspace settings",
@@ -50,7 +40,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    // The theme class is the pre-paint script's to set, before first paint, so the server never renders it.
+    // The pre-paint script sets the theme class, so the server never renders it.
     <html
       suppressHydrationWarning
       lang="en"

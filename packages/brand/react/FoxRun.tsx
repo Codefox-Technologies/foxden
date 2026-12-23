@@ -30,29 +30,11 @@ import { safeLocal } from "./storage";
 import { useKeydown } from "./use-keydown";
 
 /**
- * The fox's hidden run (the rules are fox-run.ts). SuiteKeys mounts this once
- * per shell, so it is in every product that has a palette, and it costs one
- * keydown listener until somebody types the code. Nothing points at it: it
- * is not in the palette or on the shortcut sheet, and there are two hints,
- * each given once: the tag the fox shows when you find the last of its eight
- * tricks, and the palette's empty line the first time somebody searches it
- * for the code (fox-game.ts).
- *
- * The code is "fox" (fox-run.ts has the Konami code too). It is heard like
- * the palette's own bare keys: never while typing in a field, with Cmd, Ctrl
- * or Alt held, inside a menu, or under a modal. Case and spaces don't
- * matter, the keys have to come within KEY_GAP_MS of each other, and the
- * last one is swallowed so a page's own `x` never sees it.
- *
- * The run is a canvas inside the suite's Dialog, and the fox on it is the
- * real one: Fox.tsx's drawing, posed by the same fox-motion.ts math, so it
- * trots, backflips in and tumbles out exactly as it does everywhere else.
- * Everything else is drawn in the chassis' colours, read off the dialog, so
- * it wears each product's accent and follows a dark theme. Opened at night
- * (fox-run.ts' isNight), the scrolling code behind it is a night sky instead,
- * with Vulpecula, the little fox, drifting across it (drawSky). The frame loop
- * runs only while something moves, and the run pauses itself when the tab
- * hides or the window loses focus.
+ * The fox's hidden run (rules in fox-run.ts). SuiteKeys mounts it once per shell; it costs one keydown listener
+ * until somebody types the code.
+ * The code is heard like the palette's own bare keys: never while typing in a field, with Cmd, Ctrl or Alt held,
+ * inside a menu, or under a modal. The last key is swallowed so a page's own `x` never sees it.
+ * The frame loop runs only while something moves, and the run pauses when the tab hides or the window loses focus.
  */
 
 const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock"]);
@@ -62,8 +44,8 @@ const wide = { "--fx-dialog-w": "1400px" } as CSSProperties;
 /** Mount once per shell to open the hidden fox runner when its keyboard code is entered. */
 export function FoxRun() {
   const [open, setOpen] = useState(false);
-  // Each open is a new run. The dialog keeps its content through the exit
-  // transition, so reopening inside it would otherwise resume the old one.
+  // Each open is a new run: the dialog keeps its content through the exit transition, so reopening inside it would
+  // resume the old one.
   const [opens, setOpens] = useState(0);
   const heard = useRef<string[]>([]);
   const heardAt = useRef(0);
@@ -308,9 +290,7 @@ function Run() {
         y = fox.y;
         pose.phase = stride;
         if (fox.grounded) {
-          // The duck is a crouch, not a squash: legs folded (curl), head held
-          // level against the fold, ears pinned back, tail streaming, eyes
-          // open. Its top is FOX_BOX.duck; the last 8% is the only squash.
+          // The duck is a crouch, not a squash: only the last 8% is squash. Its top must be FOX_BOX.duck.
           const c = crouch;
           Object.assign(pose, { stride: 1 + 0.6 * c, curl: 0.85 * c, tilt: -16 * c, ear: -7 * c, tail: 14 * c, stretch: 0.12 * c });
           awake = c > 0.01;
@@ -407,15 +387,12 @@ function Run() {
       onBlur={() => setFocused(false)}
       style={{
         position: "relative",
-        // As wide as the dialog, unless that would be taller than the window
-        // leaves room for: then as wide as the height allows, centred.
+        // As wide as the dialog, or as the window's height allows.
         maxWidth: `calc((100dvh - 190px) * ${WIDTH / HEIGHT})`,
         margin: "12px auto 0",
         borderRadius: "var(--fx-radius, 8px)",
         overflow: "hidden",
-        // It holds focus the whole time you play, so the ring is the chassis'
-        // focus colour drawn as its border rather than an outline around it.
-        // An outline, inset, because a box-shadow would paint under the canvas.
+        // It holds focus the whole time, so the ring is an inset outline: a box-shadow would paint under the canvas.
         outline: focused ? "2px solid var(--fx-focus, #221f1a)" : "1px solid var(--fx-line, #e6e1d8)",
         outlineOffset: focused ? -2 : -1,
         touchAction: "none",
@@ -511,13 +488,10 @@ function reached(phase: number, m: FoxMessages) {
 const INTRO_MS = 2900;
 const OUTRO_MS = 3000;
 
-/** `accent` fills shapes; `accentInk` is the accent as text, the chassis'
- *  4.5:1 cut of it (den.css), which three product accents need. */
+/** `accentInk` is the accent as text, the chassis' 4.5:1 cut of it (den.css). */
 type Colors = { surface: string; ink: string; muted: string; soft: string; line: string; strong: string; accent: string; accentInk: string; danger: string; success: string };
 
-/** The chassis colours as this product and theme resolve them. Canvas keeps
- *  its previous fill for a value it cannot parse, so each falls back to the
- *  brand token. */
+/** Canvas keeps its previous fill for a value it cannot parse, so each falls back to the brand token. */
 function readColors(el: Element, ctx: CanvasRenderingContext2D): Colors {
   const css = getComputedStyle(el);
   const read = (name: string, fallback: string) => {
@@ -572,18 +546,13 @@ function drawCode(ctx: CanvasRenderingContext2D, c: Colors, distance: number) {
   ctx.globalAlpha = 1;
 }
 
-/**
- * Vulpecula, the little fox, as Vulpes' head wears it in gilt
- * (assets/den/v9/vulpes.svg): each star's centre in that drawing's units,
- * and the lines that join them.
- */
+/** Each star's centre in the drawing's units (assets/den/v9/vulpes.svg), and the lines that join them. */
 const VULPECULA = {
   stars: [[645.8, 660], [699, 714.2], [772, 747], [730.7, 764.3], [677, 796.5], [786, 821.5]],
   lines: [[0, 1], [1, 3], [3, 2], [3, 4], [4, 5]],
 } as const;
 const SKY_PERIOD = WIDTH + 160;
-/** The rest of the sky: faint stars set by the golden ratio, so none clump,
- *  in the band the code used, clear of the score above it. */
+/** Faint stars set by the golden ratio, so none clump, clear of the score. */
 const SKY = Array.from({ length: 46 }, (_, i) => ({
   x: ((i * 0.618034) % 1) * SKY_PERIOD,
   y: 62 + ((i * 0.7548777 + 0.31) % 1) * (GROUND - 92),
@@ -591,8 +560,7 @@ const SKY = Array.from({ length: 46 }, (_, i) => ({
 }));
 const wrap = (x: number) => ((x % SKY_PERIOD) + SKY_PERIOD) % SKY_PERIOD;
 
-/** The night sky in place of the code: it drifts at a fifth of the code's
- *  speed, as far things do, and Vulpecula drifts with it. */
+/** It drifts at a fifth of the code's speed. */
 function drawSky(ctx: CanvasRenderingContext2D, c: Colors, distance: number) {
   const shift = distance * 0.04;
   ctx.fillStyle = c.strong;
@@ -601,8 +569,8 @@ function drawSky(ctx: CanvasRenderingContext2D, c: Colors, distance: number) {
     ctx.arc(wrap(s.x - shift) - 80, s.y, s.bright ? 1.6 : 1, 0, Math.PI * 2);
     ctx.fill();
   }
-  // It starts on the right, clear of the card the run opens with, and is
-  // wrapped from off the left edge to off the right, so it never pops.
+  // Starts clear of the card the run opens with, and wraps from off the left edge to off the right, so it never
+  // pops.
   const left = wrap(700 - shift) - 100;
   const [x0, y0] = VULPECULA.stars[0];
   const at = (i: number) => [left + (VULPECULA.stars[i]![0] - x0) * 0.62, 70 + (VULPECULA.stars[i]![1] - y0) * 0.62] as const;
@@ -807,8 +775,7 @@ function drawHud(ctx: CanvasRenderingContext2D, c: Colors, state: RunState, best
   ctx.fillStyle = c.ink;
   ctx.font = "700 18px ui-monospace, SFMono-Regular, Menlo, monospace";
   ctx.fillText(pad(state.score), WIDTH - 14, 40);
-  // Only once there is a previous best: a first run has nothing to chase.
-  // Passing it turns the line into the news, bold for a moment.
+  // Only once there is a previous best.
   if (best > 0) {
     ctx.fillStyle = state.beaten ? c.accentInk : c.muted;
     ctx.font = `${flash ? 700 : 500} 11px ui-monospace, SFMono-Regular, Menlo, monospace`;
@@ -841,9 +808,7 @@ function drawBanner(ctx: CanvasRenderingContext2D, c: Colors, phase: number, alp
   ctx.globalAlpha = 1;
 }
 
-// Fox.tsx's drawing, in the order it paints (tests/fox-run.test.mjs checks
-// every path here is still one of Fox.tsx's). The fills are the Codefox
-// mark's own, as they are there.
+// Must stay Fox.tsx's drawing, in the order it paints, with the same fills.
 const FAR_LEGS = ["#783822", "#783822"];
 const NEAR_LEGS = ["#D66638", "#E9843A"];
 const TAIL = [
@@ -860,8 +825,7 @@ const BODY = [
   { fill: "#DFDFE2", d: "M74 29L77 38L70 43L65 43Z" },
 ];
 const EYE = "#0A0908";
-// The tail and body never change shape, so they are parsed once; legs and
-// head are new strings every frame.
+// The tail and body never change shape, so they are parsed once; legs and head are new strings every frame.
 const parsed = new Map<string, Path2D>();
 const part = (d: string) => {
   let p = parsed.get(d);
@@ -876,10 +840,7 @@ const POSE_PX = 0.6;
 
 const still = (): FoxPose => ({ ...foxPose("listen", 0), turn: 0, ear: 0 });
 
-/**
- * The fox at rest, standing in profile, as an SVG image URL built from the
- * same paths: the drawing in the console's one line (fox-eggs.ts' foxHello).
- */
+/** An SVG image URL built from the same paths, for the console's one line (fox-eggs.ts' foxHello). */
 export function foxMark(): string {
   const pose = still();
   const head = foxHead(0, 0, false);
@@ -897,10 +858,8 @@ export function foxMark(): string {
 }
 
 /**
- * The fox, feet on `feet`, drawn at `left`. The same transforms Fox.tsx
- * writes as SVG attributes, applied to a canvas; `squash` flattens it toward
- * its feet a little on a landing. `awake` keeps the eyes open through a curl
- * (Fox.tsx shuts them past 0.5, which is sleep; here it is a crouch).
+ * The same transforms Fox.tsx writes as SVG attributes. `squash` flattens it toward its feet on a landing. `awake`
+ * keeps the eyes open through a curl, which past 0.5 is sleep in Fox.tsx.
  */
 function drawFox(ctx: CanvasRenderingContext2D, pose: FoxPose, left: number, feet: number, squash: number, awake = false) {
   const { phase, stride, curl, turn, tilt, tail, stretch, ear, blink, spin } = pose;
@@ -964,9 +923,8 @@ function drawFox(ctx: CanvasRenderingContext2D, pose: FoxPose, left: number, fee
 }
 
 /**
- * The same fox for another canvas game (the playground's Fox Flight): drawn in its own
- * 100-unit drawing, which the caller has already placed, turned and scaled. `closed`
- * shuts its eyes (a fall), whatever the pose's blink.
+ * For another canvas game: drawn in its own 100-unit drawing, which the caller has placed, turned and scaled.
+ * `closed` shuts its eyes, whatever the pose's blink.
  */
 export function paintFox(ctx: CanvasRenderingContext2D, pose: FoxPose, closed: boolean) {
   ctx.save();

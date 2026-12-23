@@ -44,7 +44,6 @@ export interface VersionsMessages {
 
 const counted = (count: number, text: string, one: string, many: string) => `${text} ${count === 1 ? one : many}`;
 
-/** The English words, exactly as the library wrote them before they moved here. */
 export const VERSIONS_MESSAGES: VersionsMessages = {
   before: 'Before',
   after: 'After',

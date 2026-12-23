@@ -7,10 +7,8 @@ export const dynamic = "force-dynamic";
 const MAX_WINDOW_MS = 62 * 86_400_000;
 
 /**
- * The times a booking link offers between `from` and `to` (ISO instants, at
- * most 62 days apart). Public: the visitor has no account. Answers start times
- * only, never what is in the host's calendar. A link that cannot take bookings
- * right now answers an empty list with `unavailable: true`, without saying why.
+ * Public. Answers start times only, never what is in the host's calendar, and `unavailable: true` without
+ * saying why.
  */
 export async function GET(req: Request, { params }: { params: Promise<{ slug: string }> }) {
   const limited = bookingRateLimit(req, "look");

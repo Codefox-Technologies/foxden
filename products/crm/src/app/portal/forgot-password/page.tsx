@@ -10,16 +10,14 @@ import { ForgotPasswordForm } from "./forgot-password-form";
 export const metadata = { title: "Reset your password" };
 
 export default async function PortalForgotPasswordPage() {
-  // A signed-in partner does not need a link emailed to them. No admissibility
-  // caveat here: `getCurrentPartner` already applies P-1's three gates, so a
-  // session that resolves at all is one that may proceed.
+  // `getCurrentPartner` already applies the three gates, so a session that resolves may proceed.
   if (await getCurrentPartner()) redirect("/portal");
   const [t, ownerName] = await Promise.all([getTranslations("portal"), portalOwnerName()]);
   return (
     <PortalAuthShell
       name={ownerName}
       title={t("forgotTitle")}
-      // A server that sends no mail cannot send the link: say who can, rather than promise one (soft-launch test).
+      // A server that sends no mail cannot send the link: say who can, rather than promise one.
       subtitle={t(features.email() ? "forgotSubtitle" : "forgotNoMail")}
       footer={
         <p className="text-sm">

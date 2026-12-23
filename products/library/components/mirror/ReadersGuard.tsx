@@ -4,12 +4,10 @@ import type { FormEvent, ReactNode } from "react";
 import { useConfirm } from "@/packages/brand/react/Dialog";
 
 /**
- * §5.7's explicit choice, asked again on a mirrored space's settings. It wraps the forms that change
- * who reads the space (its rung, and adding someone), and before one that would let more people read
- * it is sent, asks the manager whether they mean those people to read the mirrored files. A yes sends
- * the form with `mirrorReadersChosen`, without which the server refuses the change
- * (`requireReadersChoice`, lib/mirror/config.ts). The server decides who is new; this only asks where
- * a change might let someone in, in the words the page worked out for it.
+ * Wraps the forms that change who reads a mirrored space, and asks the manager whether they mean new
+ * readers to read the mirrored files. A yes sends `mirrorReadersChosen`, without which the server refuses
+ * the change (`requireReadersChoice`, lib/mirror/config.ts). The server decides who is new; this only asks
+ * where a change might let someone in.
  */
 export function MirrorReadersGuard({
   children,
@@ -17,7 +15,6 @@ export function MirrorReadersGuard({
   addWords,
 }: {
   children: ReactNode;
-  /** For each rung that would let more people in, what to say. */
   rungWords: Partial<Record<string, string>>;
   /** What to say before adding someone; null where everyone reads it already. */
   addWords: string | null;

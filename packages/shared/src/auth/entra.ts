@@ -2,67 +2,25 @@ import { createHash, randomBytes } from "node:crypto";
 import { decodeIdTokenClaims } from "./oidc.ts";
 
 /**
- * Microsoft Entra ID sign-in — the suite's second identity provider, beside
- * Google. Fennec signs people in with it, and Admin's console carries the same
- * app registration (`entraOAuthShape` in `../env/index.ts`).
- *
- * **Why this is not `oidc.ts`.** That module is the same authorization-code
- * dance, and everything provider-neutral in it is imported here rather than
- * copied (`decodeIdTokenClaims`, and `statesMatch` at each caller's callback).
- * What it is not is parameterised: its endpoints, its `iss` allowlist and its
- * `provider: "google"` literal are Google's. Entra's tenant-scoped issuer and
- * its `xms_edov` rule do not fit that shape, so the two stay separate modules.
- *
- * **Why `organizations` and never `common`.** The tenant segment of the
- * authority decides which account types Microsoft will even issue a token for.
- * `common` admits personal Microsoft accounts — an outlook.com address with no
- * directory behind it — and those carry the fixed "personal accounts" tenant
- * id, which no allowlist would name. `organizations` restricts the flow to
- * work and school accounts before a token is ever minted, so the tenant check
- * below is a second line rather than the only one.
- *
- * **What "verified" means here, and why `xms_edov` is required.** Google says
- * `email_verified`; Entra does not emit that claim at all. What it emits
- * instead is `xms_edov` — "email domain owner verified" — and requiring it is
- * not belt-and-braces, it is the whole control.
- *
- * The reason is that every product keys an account on its email address
- * (Fennec's `users.email`), and the `email` claim is a mutable directory
- * attribute. A tenant on the allowlist could set one of its members' `mail` to
- * an address belonging to somebody else — a colleague's `@codefox.ai`, say —
- * and that member would sign in AS the existing row, inheriting its role. That
- * is the nOAuth pattern, and it is exactly what `xms_edov: true` refuses:
- * Microsoft only asserts it when the address's domain is one the tenant has
- * proved it owns.
- *
- * So an absent `xms_edov` is a refusal, not a pass. The claim is opt-in per app
- * registration, which means an instance that has not configured it cannot sign
- * anyone in — the correct direction to fail, and the product's `.env.example`
- * gives the two steps. {@link evaluateEntraIdentity} additionally refuses a
- * B2B guest, who carries our `tid` while belonging to another directory.
- *
- * **Who may sign in: the same terms as Google.** A tenant on
- * `ENTRA_ALLOWED_TENANTS` admits its members outright, as a Google Workspace
- * domain on `ALLOWED_EMAIL_DOMAINS` does. With no list (or a tenant not on it),
- * a verified account is held to the product's own rule for a verified Google
- * address: its sign-in domains, an invitation, or an account it already knows.
- * The decision says which (`tenantListed`), and the caller applies its rule.
+ * Microsoft Entra ID sign-in.
+ * `organizations`, never `common`: `common` admits personal accounts, whose shared tenant id no allowlist would
+ * name.
+ * `xms_edov` is required, and absent is a refusal. Products key an account on its email, and Entra's `email` is a
+ * mutable directory attribute, so an allowed tenant could set a member's `mail` to somebody else's address and
+ * sign in AS them (nOAuth). Microsoft asserts `xms_edov` only for a domain the tenant proved it owns. It is opt-in
+ * per app registration.
+ * A tenant on `ENTRA_ALLOWED_TENANTS` admits its members outright; any other verified account meets the product's
+ * own rule for a verified Google address (`tenantListed` says which).
  */
 
-/** Microsoft's v2.0 endpoints. Constants, not discovery — one fewer network
- *  hop on a login path, and the same reasoning the shared Google module gives. */
+/** Constants, not discovery: one fewer network hop on a login path. */
 const AUTHORITY = "https://login.microsoftonline.com";
-/** Work and school accounts only. See the note above on `common`. */
+/** Work and school accounts only, never `common`. */
 const TENANT_SEGMENT = "organizations";
 
 /**
- * The authority segment to use for a given allowlist.
- *
- * With exactly one allowed tenant — the ordinary case, and Acme's — the
- * tenant id goes in the path, so Microsoft refuses an outsider at its own sign-in
- * page instead of letting them consent and be bounced by us afterwards. With
- * several we have to let the flow span them and rely on the `tid` check, which
- * runs on every path either way.
+ * With exactly one allowed tenant its id goes in the path, so Microsoft refuses an outsider at its own page. With
+ * several, the `tid` check decides; it runs either way.
  */
 function segment(allowedTenants: string[]): string {
   return allowedTenants.length === 1 ? allowedTenants[0]! : TENANT_SEGMENT;
@@ -73,10 +31,7 @@ const authorizeEndpoint = (allowedTenants: string[]) =>
 const tokenEndpoint = (allowedTenants: string[]) =>
   `${AUTHORITY}/${segment(allowedTenants)}/oauth2/v2.0/token`;
 
-/** Sign-in scopes, and only sign-in scopes. No Graph: mail and calendar
- *  through Microsoft Graph are a separate piece with their own consent, and
- *  asking for a mailbox to log somebody in makes a declined mailbox read as a
- *  failed login. */
+/** Sign-in scopes only. Asking for a mailbox here would make a declined mailbox read as a failed login. */
 export const ENTRA_SIGNIN_SCOPES = ["openid", "email", "profile"] as const;
 
 export interface EntraConfig {
@@ -84,17 +39,16 @@ export interface EntraConfig {
   clientSecret: string;
   /** Must match a redirect URI on the app registration, byte for byte. */
   redirectUri: string;
-  /** Directory (tenant) ids whose members join outright. May be empty: then
-   *  no directory is admitted wholesale and the product's sign-in rule for a
-   *  verified address decides (see the note at the top of the file). */
+  /**
+   * Directory (tenant) ids whose members join outright. Empty: none is, and the product's rule for a verified
+   * address decides.
+   */
   allowedTenants: string[];
 }
 
 /**
- * The three single-use values carried across the redirect in one httpOnly
- * cookie. `state` defeats CSRF, `nonce` defeats ID-token replay, `verifier` is
- * the PKCE secret. PKCE is not required of a confidential client but Microsoft
- * recommends it and the pair costs one hash, so it is here.
+ * Carried across the redirect in one httpOnly cookie, single use. `state` defeats CSRF, `nonce` ID-token replay,
+ * `verifier` is the PKCE secret.
  */
 export interface EntraOauthState {
   state: string;
@@ -106,9 +60,7 @@ export interface EntraAuthorizeRequest extends EntraOauthState {
   url: string;
 }
 
-/** Build the URL to send the user to, with fresh single-use secrets. */
-/** `prompt: "select_account"` asks Microsoft for the account picker, as Google's "use a different account" does;
- *  `"login"` asks for the credential again (a step-up). */
+/** `"select_account"` asks for the account picker; `"login"` asks for the credential again (a step-up). */
 export function entraAuthorizeRequest(
   config: EntraConfig,
   options: { extraScopes?: readonly string[]; prompt?: "select_account" | "login" } = {},
@@ -133,10 +85,7 @@ export function entraAuthorizeRequest(
   return { url: `${authorizeEndpoint(config.allowedTenants)}?${params}`, state, verifier, nonce };
 }
 
-/**
- * The sign-in scopes, plus a feature's own when a caller asks for one in a consent of its own (Admin's profile
- * photo import asks for `User.Read`). Sign-in itself never passes any: it stays `openid email profile`.
- */
+/** `extra` is for a feature's own consent (a photo import). Sign-in itself never passes any. */
 function entraScope(extra: readonly string[] = []): string {
   const out: string[] = [...ENTRA_SIGNIN_SCOPES];
   for (const scope of extra) if (!out.includes(scope)) out.push(scope);
@@ -147,9 +96,10 @@ export function packEntraState(value: EntraOauthState): string {
   return JSON.stringify(value);
 }
 
-/** Parse the cookie back, refusing anything that is not three non-empty
- *  strings — a `{state:null}` must not become a state of `null` that a
- *  comparison would happily accept. */
+/**
+ * Refuses anything that is not three non-empty strings: a `{state:null}` must not become a state a comparison
+ * would accept.
+ */
 export function unpackEntraState(raw: string | undefined): EntraOauthState | null {
   if (!raw) return null;
   try {
@@ -165,9 +115,7 @@ export function unpackEntraState(raw: string | undefined): EntraOauthState | nul
   }
 }
 
-/** The subset of an Entra v2.0 ID token this module reads. Everything is
- *  `unknown` at the parse boundary and narrowed by the checks — an absent
- *  claim must fail a check, never satisfy one by being `undefined`. */
+/** `unknown` until a check narrows it: an absent claim must fail a check, never satisfy one by being `undefined`. */
 export interface EntraClaims {
   iss?: unknown;
   aud?: unknown;
@@ -183,18 +131,14 @@ export interface EntraClaims {
   name?: unknown;
   /** 0 = member of the tenant, 1 = guest. Optional. */
   acct?: unknown;
-  /** The identity provider, when it is not the tenant itself. Present for
-   *  federated and guest accounts. */
+  /** The identity provider, when it is not the tenant itself (federated and guest accounts). */
   idp?: unknown;
-  /** "Email domain owner verified" — Microsoft's own signal that the mail
-   *  domain on this account is one the tenant proved it owns. Optional. */
+  /** "Email domain owner verified": the tenant proved it owns this mail domain. Optional. */
   xms_edov?: unknown;
 }
 
 /**
- * Why an Entra identity was refused. Kept coarse for the same reason the
- * Google rejections are: the login page shows one message either way, so a
- * stranger probing the endpoint learns nothing about which tenants exist. The
+ * The login page shows one message for all of these, so a stranger learns nothing about which tenants exist.
  * `detail` is for our logs.
  */
 export type EntraRejection = "unverified_email" | "tenant_not_allowed";
@@ -211,9 +155,7 @@ export type EntraDecision =
     }
   | { ok: false; reason: EntraRejection; detail: string };
 
-/** The address to provision on. `email` when the tenant publishes one,
- *  otherwise the UPN, which for a work account is an address. Anything without
- *  an `@` is not an address and is refused rather than guessed at. */
+/** `email`, else the UPN, which for a work account is an address. Anything without an `@` is refused. */
 function addressFromClaims(claims: EntraClaims): string | null {
   for (const raw of [claims.email, claims.preferred_username]) {
     if (typeof raw !== "string") continue;
@@ -224,26 +166,13 @@ function addressFromClaims(claims: EntraClaims): string | null {
 }
 
 /**
- * Decide whether an Entra identity may sign in.
- *
- * Four independent checks, all required:
- *
- *  1. `tid` names a tenant on the allowlist, when there is one. With an empty
- *     list any work or school tenant passes this step, `tenantListed` is
- *     false, and the caller's own admission rule decides (the same one a
- *     verified Google address meets).
- *  2. `iss` is *that tenant's* issuer. Entra's issuer is tenant-scoped
- *     (`.../{tid}/v2.0`), so a token whose `iss` and `tid` disagree is not a
- *     token Microsoft minted for that directory.
- *  3. Not a guest. A B2B guest carries our `tid` while belonging to somebody
- *     else's directory, and auto-provisioning an outsider as a member is the
- *     failure this whole rule exists to prevent. `acct` says so directly when
- *     present; an `idp` that differs from the issuer says so indirectly.
- *  4. `xms_edov` is true. This is the address check: Microsoft asserts it only
- *     when the mail domain is one the tenant proved it owns, so it is what
- *     stops a member of an allowed tenant signing in as somebody else's
- *     address. Absent is a refusal — the claim is opt-in, and a control that
- *     is off wherever nobody configured it is not a control.
+ * Four checks, all required:
+ * 1. `tid` is on the allowlist, when there is one. With an empty list `tenantListed` is false and the caller's own
+ * admission rule decides.
+ * 2. `iss` is *that tenant's* issuer: a token whose `iss` and `tid` disagree was not minted for that directory.
+ * 3. Not a guest: a B2B guest carries our `tid` while belonging to another directory. `acct` says so, or an `idp`
+ * that differs from the issuer.
+ * 4. `xms_edov` is true, so nobody signs in as somebody else's address. Absent is a refusal.
  */
 export function evaluateEntraIdentity(
   claims: EntraClaims | null,
@@ -272,10 +201,8 @@ export function evaluateEntraIdentity(
     return { ok: false, reason: "tenant_not_allowed", detail: "federated or guest account (idp differs from iss)" };
   }
 
-  // The address check, and the one that closes nOAuth. Absent is a refusal, not
-  // a pass: the claim is opt-in per app registration, so treating "not
-  // configured" as "fine" would mean the control is off on precisely the
-  // instances that never set it up. See the note at the top of the file.
+  // Closes nOAuth. Absent is a refusal: treating "not configured" as fine would switch the control off exactly where
+  // nobody set it up.
   if (claims.xms_edov !== true) {
     return {
       ok: false,
@@ -315,10 +242,7 @@ export type EntraExchangeResult =
   | {
       ok: true;
       claims: EntraClaims;
-      /**
-       * The Graph access token Microsoft issued with the ID token, when the flow asked for a Graph scope
-       * (`extraScopes`). Used once, at once, and never stored. Absent on a plain sign-in.
-       */
+      /** The Graph access token, when the flow asked for a Graph scope. Used once, at once, and never stored. */
       accessToken?: string;
     }
   | { ok: false; failure: EntraExchangeFailure; detail: string };
@@ -335,21 +259,10 @@ export interface EntraExchangeOptions {
 }
 
 /**
- * Exchange an authorization code for the ID token's claims.
- *
- * **On why the ID token's signature is not verified.** The same reasoning the
- * shared Google module sets out, and for the same flow: this is the
- * authorization-code exchange, the token arrives over a direct
- * server-to-server TLS POST carrying our client secret, and OpenID Connect
- * Core §3.1.3.7 clause 6 permits relying on TLS server authentication in
- * exactly that case. The claims are still checked, because those catch a
- * *misconfigured* client rather than a forged token. If a future caller ever
- * receives an Entra ID token from a browser, that token has crossed an
- * attacker-controllable path and its signature MUST be verified against
- * Microsoft's JWKS — do not reuse this function for that.
- *
- * Never throws: a login path that throws on a stale code turns a routine retry
- * into a 500.
+ * The ID token's signature is not verified: it arrives over a direct TLS POST carrying our client secret, which
+ * OpenID Connect Core 3.1.3.7 clause 6 permits. A token received from a browser MUST be verified against
+ * Microsoft's JWKS: do not reuse this function for that.
+ * Never throws: a stale code is a routine retry, not a 500.
  */
 export async function exchangeEntraCode(
   config: EntraConfig,
@@ -383,9 +296,7 @@ export async function exchangeEntraCode(
   }
 
   if (!response.ok) {
-    // Microsoft's `error`/`error_description` distinguishes a stale code from a
-    // wrong redirect URI, which are the two things that actually go wrong. The
-    // request that produced it carried no user data, so the body carries none.
+    // Tells a stale code from a wrong redirect URI. The request carried no user data, so the body carries none.
     const body = await response.text().catch(() => "");
     return {
       ok: false,

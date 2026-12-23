@@ -1,19 +1,10 @@
 #!/usr/bin/env node
 /**
- * Operator CLI: print a one-time password-reset link. The way back into a box
- * nobody can sign in to — SSO taken away from under its users, or the only
- * admin's password forgotten — without an admin session to click "Reset link"
- * on the People page. Same code as that button (`lib/password-reset-link.mjs`):
- * 24 hours, single use, stored hashed, and it retires any earlier link.
- *
- * On an install with no accounts at all, an unknown address becomes the first
- * admin (no password yet; the link sets it).
- *
- * Usage (inside the app container, which has DATABASE_URL and APP_URL):
- *   docker compose exec app node scripts/reset-link.mjs <email>
- *
- * Send the printed link to the person (or open it yourself). It changes their
- * password and signs them out everywhere they were signed in.
+ * Prints a one-time password-reset link, for a box nobody can sign in to. The same code as the People page's
+ * button (`lib/password-reset-link.mjs`): 24 hours, one use, and it retires any earlier link. On an install
+ * with no accounts, an unknown address becomes the first admin.
+ * docker compose exec app node scripts/reset-link.mjs <email>
+ * The link changes that person's password and signs them out everywhere.
  */
 import postgres from "postgres";
 import { resetLinkForEmail, RESET_TTL_HOURS } from "../lib/password-reset-link.mjs";

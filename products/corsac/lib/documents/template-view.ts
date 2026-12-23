@@ -2,21 +2,16 @@ import { formatDate } from "@codefox/shared/format";
 import { FIELD_TYPES, type FieldType } from "./field-types";
 import { canOwnFields, isParticipantRole } from "./roles";
 
-/**
- * What a template's page says about its roles, derived once from its
- * placeholder rows and its fields, and what deleting or archiving it says
- * about its use. Dependency-free (the page's client parts import it): only the
- * role and field-type vocabularies and the shared date format.
- */
+/** The page's client parts import this, so keep it free of server imports. */
 
-export interface TemplateRoleInput {
+interface TemplateRoleInput {
   id: string;
   name: string;
   roleName: string | null;
   role: string;
 }
 
-export interface TemplateFieldInput {
+interface TemplateFieldInput {
   recipientId: string;
   type: string;
   required: boolean;
@@ -25,12 +20,10 @@ export interface TemplateFieldInput {
 
 export interface RoleSummary {
   id: string;
-  /** The binding key a draft fills ("Client"); the placeholder's name on a legacy row without one. */
+  /** The binding key a draft fills; the placeholder's name on an old row without one. */
   roleName: string;
   role: string;
-  /** "Signs 1st", "Approves", "Receives a copy": what this role does, and when. */
   duty: string;
-  /** This role's fields, one entry per type in the palette's order, counted. */
   fields: { type: FieldType; count: number }[];
   /** A signer with no field they must fill: the draft would be refused at send. */
   missingFields: boolean;
@@ -38,18 +31,15 @@ export interface RoleSummary {
 
 const VERB: Record<string, string> = { signer: "Signs", approver: "Approves", viewer: "Reviews" };
 
-/** 1st, 2nd, 3rd, 4th … 11th, 12th, 13th, 21st. */
-export function ordinal(n: number): string {
+function ordinal(n: number): string {
   const tens = n % 100;
   const suffix = tens >= 11 && tens <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th";
   return `${n}${suffix}`;
 }
 
 /**
- * The roles in the template's order (rows arrive ordered by orderIndex), each
- * with its duty and its fields counted by type. In sequential signing a
- * participant's place is its position among the participants, not its raw
- * orderIndex, which need not start at 1 or be contiguous.
+ * A place is the position among the participants, not the raw orderIndex, which need not start at 1 or be
+ * contiguous.
  */
 export function roleSummaries(
   roles: readonly TemplateRoleInput[],
@@ -79,23 +69,19 @@ export function roleSummaries(
   });
 }
 
-/** Documents drawn from a template and not deleted (`templateUsage`, in ./templates). */
 export interface TemplateUsage {
   drawn: number;
   lastAt: Date | null;
-  /** Those an agent owns. An agent never signs in (0033), so each came through an integration's API key. */
+  /** An agent never signs in, so each came through an integration's API key. */
   byAgent: number;
   byAgentLastAt: Date | null;
 }
 
-/** What deleting or archiving a template says first about its use. */
 export interface InUseWords {
-  /** Added to Delete's confirm. */
   deleting: string;
   /**
-   * Archive's confirm, or null for Archive to ask nothing as before. Only an
-   * integration is told about: archiving takes a template out of the lists but
-   * not out of an API key's reach, and a person can restore it.
+   * Null: Archive asks nothing. Only an integration is told about, because archiving does not take a template
+   * out of an API key's reach.
    */
   archiving: string | null;
 }
@@ -103,7 +89,7 @@ export interface InUseWords {
 const day = (d: Date | null) => formatDate(d, { timeZone: "UTC" });
 const documentsCount = (n: number) => `${n} ${n === 1 ? "document" : "documents"}`;
 
-/** Null when nothing was drawn from it: its Delete and Archive say what they always said. */
+/** Null when nothing was drawn from it. */
 export function inUseWords(usage: TemplateUsage | undefined): InUseWords | null {
   if (!usage || usage.drawn === 0) return null;
   if (usage.byAgent === 0) {

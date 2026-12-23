@@ -19,7 +19,7 @@
  */
 import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { DbOrTx } from "@/lib/db/client";
-import { audit, pages, roomEntries, roomItems, roomPublications, rooms, spaces, spaceTypes, versions, type PageAudience, type PageKind } from "@/lib/db/schema";
+import { audit, roomEntries, roomItems, roomPublications, spaces, spaceTypes, versions, type PageAudience, type PageKind } from "@/lib/db/schema";
 import { newId } from "@/lib/ids";
 import { queueFennecSent } from "@/lib/integrations/fennec/sent";
 import { emitSignedOff } from "@/lib/suite-events/signed-off";
@@ -161,13 +161,6 @@ export async function entryOf(db: DbOrTx, item: Pick<ItemRow, "entryId" | "roomI
   return row ?? null;
 }
 
-/** Whether a room keeps up, for a caller that holds only its id. */
-export async function keepsUp(db: DbOrTx, room: Pick<RoomRow, "id" | "organisationId"> & { keepsUp?: boolean | null }): Promise<boolean> {
-  if (room.keepsUp !== undefined) return room.keepsUp === true;
-  const [row] = await db.select({ on: rooms.keepsUp }).from(rooms).where(and(eq(rooms.organisationId, room.organisationId), eq(rooms.id, room.id)));
-  return row?.on === true;
-}
-
 export const titleOf = (title: string) => title.replace(/\s+/g, " ").trim().slice(0, 200) || "Untitled";
 
 /** A page to bring into a room with its entry: the version it starts pinned to. */
@@ -245,7 +238,7 @@ export async function bringIn(tx: DbOrTx, room: RoomRow, entry: EntryRow, picks:
 }
 
 /** Where one whole space or folder stands at this view. */
-export interface EntryNow {
+interface EntryNow {
   entry: EntryRow;
   /** Why none of its pages show: its space no longer lets rooms show its pages, or is another party's. */
   off: "space" | "party" | null;

@@ -20,66 +20,34 @@ import type { GlossaryEntry } from "./glossary";
 import type { Meeting } from "./types";
 
 /**
- * `runCorrectionPass(meetingId)` (ARC-162): the whole local-LLM correction
- * pass for one ended meeting, load transcript to persisted corrections.
- *
- * WIRING: wired at exactly one point, `runCorrectionsAfterSwap` in
- * lib/retranscribe-queue.ts: after ARC-165's re-transcription swap succeeds
- * and before the enhance re-run is enqueued. The term list is the org's
- * curated glossary extended with ARC-166's per-meeting derived names
- * (`loadMeetingTerms` below, the default `loadTerms` dep: curated wins every
- * collision, and the meeting's own names sit behind it, already capped by
- * lib/meeting-terms.ts).
- *
- * Nothing here imports or edits lib/enhance-queue.ts, the bot webhook, or
- * lib/glossary.ts: this file stays the seam, not the wire.
- *
- * CPU budget: windows run strictly sequentially, one `/v1/chat/completions`
- * request at a time. The model server (Ollama / llama.cpp on this same box)
- * is the CPU consumer; this pass adds no concurrency of its own, so a batch
- * never competes with live STT beyond one core's worth of prompt waiting.
- * Run it off the live path (after the meeting ends).
- *
- * Privacy: transcript text from a meeting goes only to the locally configured
- * `TRANSCRIBE_LLM_URL` endpoint on the same box. No other destination exists
- * in this code path.
+ * Runs once after the re-transcription swap and before the notes are written again (`runCorrectionsAfterSwap`,
+ * lib/retranscribe-queue.ts). One window at a time, never on the live path. Transcript text goes only to the
+ * local `TRANSCRIBE_LLM_URL`.
  */
 
 export interface CorrectionPassResult {
   ran: boolean;
-  /** Why not, when ran is false. Also a log surface, never shown to the model. */
+  /** Why not, when ran is false. */
   reason?: "disabled" | "meeting_not_found" | "no_transcript" | "no_terms" | "llm_failed";
   windows?: number;
-  /** Raw candidates the model proposed across windows. */
   proposed?: number;
-  /** Corrections persisted (new rows; ones already stored are not counted). */
+  /** New rows only. */
   accepted?: number;
 }
 
 export interface CorrectionPassDeps {
-  /** Overridable for tests. Default: the process env. */
   getConfig?: () => CorrectionLlmConfig | null;
   getMeeting?: (meetingId: string) => Promise<Meeting | null>;
-  /**
-   * The allowed terms, as glossary entries: the org's curated list extended
-   * with this meeting's derived names. Default: `loadMeetingTerms` below.
-   * Takes the meeting because the derived half reads its roster and title.
-   */
+  /** Default: `loadMeetingTerms`. Takes the meeting because the derived half reads its roster and title. */
   loadTerms?: (meeting: Meeting) => Promise<GlossaryEntry[]>;
-  /** The model call itself. Default: correctWindow over the real endpoint. */
   askModel?: (cfg: CorrectionLlmConfig, prompt: { system: string; user: string }) => Promise<CorrectionCandidate[]>;
   record?: (meetingId: string, rows: ExpandedCorrection[]) => Promise<number>;
 }
 
-/** Same floor as the enhance queue: nothing to correct below it. */
+/** The same floor as the enhance queue. */
 const MIN_TRANSCRIPT_CHARS = 200;
 
-/**
- * The pass's terms by default: the org's curated glossary, then the names on
- * THIS meeting (lib/meeting-terms.ts), which never shadow a curated term and
- * are already capped against the curated count. The org's own name rides in
- * with the derived half, exactly as the glossary API serves it to the view.
- */
+/** The org's glossary first; the names on this meeting never shadow a curated term. */
 async function loadMeetingTerms(meeting: Meeting): Promise<GlossaryEntry[]> {
   const curated = await glossaryEntries(meeting.orgId);
   const org = meeting.orgId ? await getOrgRecord(meeting.orgId).catch(() => null) : null;
@@ -96,7 +64,6 @@ async function loadMeetingTerms(meeting: Meeting): Promise<GlossaryEntry[]> {
   );
 }
 
-/** Names this meeting could have said: invitees, participants, speaker labels. */
 function meetingNames(m: Meeting): string[] {
   const names: string[] = [];
   for (const a of m.invitedAttendees ?? []) if (a.displayName) names.push(a.displayName);
@@ -110,10 +77,8 @@ function windowText(segments: Array<{ text: string }>): string {
 }
 
 /**
- * Run the pass. Feature off, no meeting, no transcript or no terms: a no-op
- * result, never a throw. A window whose model call fails is logged and
- * skipped; only when every window fails does the pass report llm_failed, so a
- * partial answer still lands and a re-run picks the rest up.
+ * Never throws: a no-op result when there is nothing to do. A failed window is skipped; only when all fail
+ * does it report llm_failed.
  */
 export async function runCorrectionPass(meetingId: string, deps: CorrectionPassDeps = {}): Promise<CorrectionPassResult> {
   const cfg = (deps.getConfig ?? (() => correctionLlmConfig()))();

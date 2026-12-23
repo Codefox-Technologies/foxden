@@ -16,53 +16,21 @@ import { keyRefSpellings } from "@codefox/shared/mcp/gateway-key.ts";
 import { getDb, type Sql } from "./db";
 
 /**
- * Arctic's producer half of the fleet-wide MCP audit rail.
- *
- * Storage lives in `lib/schema.pg.sql`:
- *
- *  - `mcp_call_out`        — the outbox. One row per tool call, inserted
- *                            transactionally with the dispatch in mcp-server.
- *  - `mcp_directive_cursor` — the applier's fold cursor (singleton row).
- *  - `mcp_disabled_connections` / `_identities` / `_tools` — the disable sets
- *                            the request handler consults BEFORE dispatch.
- *  - `mcp_tool_call_limits` — per-tool ceiling; NULL means uncapped.
- *
- * The shared client
- * (`@codefox/shared/contracts/mcp-events-client.ts`) already owns the HMAC
- * transport, the outbox reader/marker interface, the applier's poll loop, and
- * `shouldRefuseMcpCall`. Everything in this file is the Postgres-shaped storage
- * behind those interfaces, plus a single-flight guard that piggybacks the
- * poll on Arctic's own MCP request handler — no cron, no Next background job.
- *
- * **`keyRef` in Arctic is always the gateway's** (`foxden_gateway`, the value
- * `McpAuthCtx.tokenId` carries): the suite token is the only
- * way into /api/mcp. Arctic's retired OAuth grants (`oauth_tokens`, whose
- * `disabled_at` this file used to dual-write) are no longer read or written;
- * the table stays in the schema.
- *
- * Every function is a no-op when the console isn't wired (`CODEFOX_AUTH_ORIGIN`
- * + `CODEFOX_AUTH_FEED_SECRET` missing) — the audit rail must never become a
- * hard dependency of the MCP handler.
+ * The audit rail's Postgres storage: the outbox, the directive cursor and the disable sets asked before each
+ * call. Polled from the tool handler itself, so it needs no cron. `keyRef` is always the gateway's. Everything
+ * here does nothing while Admin is not connected: the audit must never be a hard dependency of a tool call.
  */
 
 const APP = "recall" as const;
 const CURSOR_SINGLETON = "singleton";
 const POLL_INTERVAL_MS = 60_000;
 const FLUSH_BATCH_SIZE = 100;
-/** Rolling day window for the per-tool ceiling — matches admin's `callsPerDay`. */
+/** Matches Admin's `callsPerDay`. */
 const CALLS_PER_DAY_WINDOW_SEC = 24 * 60 * 60;
 
 /**
- * Insert one outbox row. Called from the MCP tool-dispatch path after every
- * call — success, failure, or refused. Safe to call with no DB configured or
- * with the audit rail unconfigured; both drop the event on the floor rather
- * than throwing on the request path (matching the access-feed decoupling
- * invariant read in the other direction — audit must not gate serving).
- *
- * Idempotency: the receiver dedups by `(app, requestId)`, so a retried enqueue
- * from a re-driven handler that generates the same requestId is inert on the
- * far side. That is the caller's responsibility — this function trusts its
- * input.
+ * After every call: success, failure or refused. Never throws on the request path. The receiver dedupes by
+ * `(app, requestId)`, so the caller must keep the requestId on a retry.
  */
 export async function enqueueMcpCallOut(
   event: McpCallEvent,
@@ -89,9 +57,7 @@ async function readPendingRows(db: Sql, limit: number): Promise<OutboxRow[]> {
     try {
       event = JSON.parse(r.payload) as McpCallEvent;
     } catch {
-      // A row whose payload is unparseable was written by an incompatible
-      // build — never dispatched, so mark it posted to drain and forget. The
-      // alternative is a stuck outbox that permanently blocks newer rows.
+      // Written by an incompatible build: marked posted, or it would block newer rows for good.
       await db`
         update mcp_call_out set posted_at = ${Math.floor(Date.now() / 1000)},
                last_error = 'unparseable payload'
@@ -103,13 +69,11 @@ async function readPendingRows(db: Sql, limit: number): Promise<OutboxRow[]> {
   return out;
 }
 
-/** Mark a batch as posted. Runs after a 2xx from admin's `/api/mcp/events`. */
 async function markPosted(db: Sql, ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   await db`update mcp_call_out set posted_at = ${Math.floor(Date.now() / 1000)} where id in ${db(ids)}`;
 }
 
-/** Increment attempts and record the last error. Retried on the next flush. */
 async function recordFailure(db: Sql, ids: string[], error: string): Promise<void> {
   if (ids.length === 0) return;
   await db`
@@ -119,7 +83,7 @@ async function recordFailure(db: Sql, ids: string[], error: string): Promise<voi
      where id in ${db(ids)}`;
 }
 
-/** Current cursor position, defaulting to the start sentinel. */
+/** The start sentinel when there is none. */
 export async function readDirectiveCursor(): Promise<string> {
   const db = getDb();
   if (!db) return MCP_DIRECTIVE_CURSOR_START;
@@ -138,11 +102,8 @@ async function saveDirectiveCursor(cursor: string, nowMs: number = Date.now()): 
 }
 
 /**
- * Apply one directive to Arctic's local state. Idempotent by construction —
- * every kind is upsert-or-delete. A directive that names something Arctic
- * cannot honour (a `key.disable` for a keyRef no call carries any more)
- * is intentionally not an error: admin publishes desired state, Arctic
- * reconciles what it can, and the next poll re-asserts on drift.
+ * Idempotent. A directive Arctic cannot honour is not an error: Admin publishes the desired state and the next
+ * poll asserts it again.
  */
 export async function applyDirective(
   directive: McpDirective,
@@ -161,7 +122,7 @@ export async function applyDirective(
       return;
     }
     case "key.enable": {
-      // The gateway's old and new spellings are one key: enabling either clears both, as in Fennec and the shared rail.
+      // The gateway's old and new spellings are one key: enabling either clears both.
       await db`delete from mcp_disabled_connections where key_ref in ${db(keyRefSpellings(directive.keyRef))}`;
       return;
     }
@@ -197,11 +158,7 @@ export async function applyDirective(
   }
 }
 
-/**
- * Build the DirectiveState the shared `shouldRefuseMcpCall` needs, in one
- * cheap round of small SELECTs. Read on the tool-dispatch hot path — every
- * lookup is a primary-key hit.
- */
+/** On the path of every tool call: primary-key lookups only. */
 export async function readDirectiveState(input: {
   keyRef: string;
   identityRef: string;
@@ -221,12 +178,8 @@ export async function readDirectiveState(input: {
   const nowSec = Math.floor((input.nowMs ?? Date.now()) / 1000);
   const sinceSec = nowSec - CALLS_PER_DAY_WINDOW_SEC;
 
-  // Independent primary-key lookups, so they go out together rather than one
-  // round trip after another on every tool call. The call count below depends
-  // on the limit, so it stays a second step.
-  // Every spelling the gateway's keyRef was ever written under matches: a row parked before the
-  // rename (`codefox_gateway`) still parks the gateway (`keyRefSpellings` narrows an
-  // ordinary key back to itself).
+  // Sent together, not one after another; the call count depends on the limit, so it comes second. Every
+  // spelling of the gateway's keyRef matches, so a row written under the old name still parks it.
   const [disabledConnection, disabledIdentity, disabledTool, [limitRow]] = await Promise.all([
     db`select 1 from mcp_disabled_connections where key_ref in ${db(keyRefSpellings(input.keyRef))} limit 1`,
     db`select 1 from mcp_disabled_identities where identity_ref = ${input.identityRef} limit 1`,
@@ -239,10 +192,7 @@ export async function readDirectiveState(input: {
   const toolDisabled = disabledTool.length > 0;
   const toolCallLimit = limitRow?.calls_per_day ?? null;
 
-  // Rolling window over this identity's calls of this tool. Counts every
-  // outbox row (success, fail, refused) — the ceiling is a runaway-loop
-  // backstop, not a per-status budget. `payload` is JSON in a TEXT column,
-  // cast to jsonb for the lookup.
+  // Counts every outbox row, whatever its outcome: the ceiling is a backstop against a runaway loop.
   let toolCallsToday = 0;
   if (toolCallLimit !== null) {
     const [countRow] = await db<{ n: number }[]>`
@@ -256,7 +206,6 @@ export async function readDirectiveState(input: {
   return { keyDisabled, identityDisabled, toolDisabled, toolCallLimit, toolCallsToday };
 }
 
-/** Convenience wrapper that composes the state read with the shared decision. */
 export async function shouldRefuseArcticMcpCall(input: {
   keyRef: string;
   identityRef: string;
@@ -271,24 +220,15 @@ interface PollCache {
   inFlight: Promise<void> | null;
 }
 
-/**
- * Pin the poll cache to globalThis so Next dev-mode hot reload does not
- * reset the staleness clock on every edit (mirrors `lib/access.ts` /
- * `feed-runtime.ts`'s cache-pinning pattern).
- */
+/** On globalThis, so dev hot reload does not reset the clock. */
 function pollCache(): PollCache {
   const bag = globalThis as unknown as { __arcticMcpPoll?: PollCache };
   return (bag.__arcticMcpPoll ??= { polledAt: 0, inFlight: null });
 }
 
 /**
- * Trigger the directive poll if we haven't polled in the last minute, and no
- * more than one at a time. Idle when unconfigured, and does not throw — the
- * MCP handler awaits this synchronously before dispatching a tool call and
- * cannot afford to fail on a network hiccup.
- *
- * Also flushes the outbox in the same visit: the two are cheap and both benefit
- * from a per-request cadence rather than a cron the deploy doesn't run.
+ * At most once a minute and one at a time. Never throws: the MCP handler awaits it before each call. Also
+ * flushes the outbox.
  */
 export function runMcpMaintenanceIfStale(nowMs: number = Date.now()): Promise<void> {
   const cfg = adminFeed();
@@ -336,9 +276,8 @@ export function runMcpMaintenanceIfStale(nowMs: number = Date.now()): Promise<vo
       },
     });
 
-    // Log failures; never let one lever's problem block the other. The applier
-    // returns ok:false for a bad response, and only advances the cursor to the
-    // last successfully applied directive, so a partial page self-heals.
+    // Neither step's failure blocks the other. The cursor only moves to the last directive applied, so a partial
+    // page heals itself.
     const applyResult = await applier.poll();
     if (!applyResult.ok) {
       console.warn(`[mcp-directives] apply failed: ${applyResult.error}`);
@@ -354,17 +293,4 @@ export function runMcpMaintenanceIfStale(nowMs: number = Date.now()): Promise<vo
   });
 
   return cache.inFlight;
-}
-
-/** Test-only: pending rows a flush would send. Same shape the shared reader uses. */
-export async function _readOutboxForTest(limit: number): Promise<OutboxRow[]> {
-  const db = getDb();
-  if (!db) return [];
-  return readPendingRows(db, limit);
-}
-
-/** Test-only: reset the module-level poll cache between suites. */
-export function _resetPollCacheForTest(): void {
-  const bag = globalThis as unknown as { __arcticMcpPoll?: PollCache };
-  delete bag.__arcticMcpPoll;
 }

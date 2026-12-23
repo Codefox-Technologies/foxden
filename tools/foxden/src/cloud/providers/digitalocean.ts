@@ -54,6 +54,8 @@ export const digitalocean: CloudProvider = {
       {
         env: "DIGITALOCEAN_TOKEN",
         label: "API token",
+        getUrl: "https://cloud.digitalocean.com/account/api/tokens",
+        getHint: "Generate New Token",
         secret: true,
         ambientCovers: true,
         // dop_v1_ since 2021; a token made before then is 64 hex characters, and still works.

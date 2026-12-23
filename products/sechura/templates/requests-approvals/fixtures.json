@@ -1,0 +1,179 @@
+{
+  "people": {
+    "rita": {"name": "Rita Alvarez"},
+    "sam": {"name": "Sam Kowalski"},
+    "mia": {"name": "Mia Chen", "team": "managers"},
+    "ben": {"name": "Ben Osei", "team": "finance"},
+    "cal": {"name": "Cal Murray", "team": "finance"},
+    "dan": {"name": "Dan Whitfield"}
+  },
+  "records": [
+    {"ref": "f_chairs", "board": "projects", "title": "Two standing desks", "values": {"owner": {"$who": "dan"}, "state": "open"}},
+    {"ref": "f_monitor", "board": "projects", "title": "Second monitor", "values": {"owner": {"$who": "sam"}, "state": "done"}},
+    {
+      "ref": "f_licence",
+      "board": "projects",
+      "title": "Font licence for the rebrand",
+      "values": {"owner": {"$who": "rita"}, "state": "done"}
+    },
+    {
+      "ref": "r_laptop",
+      "board": "requests",
+      "title": "Laptop for the new designer",
+      "values": {
+        "request_type": "Purchase",
+        "requester": {"$who": "rita"},
+        "manager": {"$who": "mia"},
+        "department": "Engineering",
+        "cost_centre": "ENG-200",
+        "amount": 1850,
+        "needed_by": {"$date": 12},
+        "justification": "Starts on the 3rd; needs a machine that runs the design tools.",
+        "status": "draft"
+      }
+    },
+    {
+      "ref": "r_conf",
+      "board": "requests",
+      "title": "Conference: Design Systems Summit",
+      "values": {
+        "request_type": "Expense",
+        "requester": {"$who": "sam"},
+        "manager": {"$who": "mia"},
+        "department": "Engineering",
+        "cost_centre": "ENG-200",
+        "amount": 1240,
+        "needed_by": {"$date": 30},
+        "justification": "Ticket and two nights; I'll run a session for the team afterwards.",
+        "status": "draft"
+      }
+    },
+    {
+      "ref": "r_discount",
+      "board": "requests",
+      "title": "15% discount for Hilltop renewal",
+      "values": {
+        "request_type": "Discount",
+        "requester": {"$who": "sam"},
+        "manager": {"$who": "mia"},
+        "department": "Sales",
+        "cost_centre": "SAL-100",
+        "amount": 2700,
+        "justification": "Three-year renewal; they have a competing quote.",
+        "status": "draft"
+      }
+    },
+    {
+      "ref": "r_leave",
+      "board": "requests",
+      "title": "Annual leave",
+      "values": {
+        "request_type": "Leave",
+        "requester": {"$who": "rita"},
+        "manager": {"$who": "mia"},
+        "department": "Engineering",
+        "period": {"$range": [21, 25]},
+        "justification": "Family visit.",
+        "status": "draft"
+      }
+    },
+    {
+      "ref": "r_access",
+      "board": "requests",
+      "title": "Admin access to the billing system",
+      "values": {
+        "request_type": "Access",
+        "requester": {"$who": "dan"},
+        "manager": {"$who": "mia"},
+        "department": "Finance",
+        "justification": "Covering month-end while Ben is away.",
+        "status": "draft"
+      }
+    },
+    {
+      "ref": "r_chairs",
+      "board": "requests",
+      "title": "Two standing desks",
+      "values": {
+        "request_type": "Purchase",
+        "requester": {"$who": "dan"},
+        "manager": {"$who": "mia"},
+        "department": "Operations",
+        "cost_centre": "OPS-300",
+        "amount": 960,
+        "justification": "Occupational health recommendation.",
+        "submitted_on": {"$date": -9},
+        "decided_on": {"$date": -7},
+        "status": "in_fulfilment",
+        "project": [{"$ref": "f_chairs"}]
+      }
+    },
+    {
+      "ref": "r_monitor",
+      "board": "requests",
+      "title": "Second monitor",
+      "values": {
+        "request_type": "Purchase",
+        "requester": {"$who": "sam"},
+        "manager": {"$who": "mia"},
+        "department": "Engineering",
+        "cost_centre": "ENG-200",
+        "amount": 240,
+        "submitted_on": {"$date": -20},
+        "decided_on": {"$date": -19},
+        "status": "done",
+        "project": [{"$ref": "f_monitor"}]
+      }
+    },
+    {
+      "ref": "r_offsite",
+      "board": "requests",
+      "title": "Team offsite venue",
+      "values": {
+        "request_type": "Expense",
+        "requester": {"$who": "rita"},
+        "manager": {"$who": "mia"},
+        "department": "People",
+        "cost_centre": "PPL-010",
+        "amount": 4200,
+        "justification": "Two days, twenty people.",
+        "submitted_on": {"$date": -14},
+        "decided_on": {"$date": -10},
+        "status": "rejected"
+      }
+    },
+    {
+      "ref": "r_licence",
+      "board": "requests",
+      "title": "Font licence for the rebrand",
+      "values": {
+        "request_type": "Purchase",
+        "requester": {"$who": "rita"},
+        "manager": {"$who": "mia"},
+        "department": "Engineering",
+        "cost_centre": "ENG-200",
+        "amount": 680,
+        "submitted_on": {"$date": -40},
+        "decided_on": {"$date": -38},
+        "status": "done",
+        "project": [{"$ref": "f_licence"}]
+      }
+    },
+    {
+      "ref": "r_ups",
+      "board": "requests",
+      "title": "Server room UPS replacement",
+      "values": {
+        "request_type": "Purchase",
+        "requester": {"$who": "rita"},
+        "manager": {"$who": "mia"},
+        "department": "Operations",
+        "cost_centre": "OPS-300",
+        "amount": 12500,
+        "needed_by": {"$date": 20},
+        "justification": "The current unit failed its battery test; it carries the server room through a power cut.",
+        "status": "draft"
+      }
+    }
+  ]
+}

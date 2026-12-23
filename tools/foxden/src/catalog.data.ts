@@ -16,13 +16,15 @@ export interface ManifestFacts {
 /** product id → facts, for every manifest this binary carries. A product
  * absent from this table is one with no manifest: neither operable nor installable. */
 export const MANIFEST_FACTS: Readonly<Record<string, ManifestFacts>> = {
-  "recall": { name: "Arctic", sizing: { vcpu: 2, ramGb: 4, diskGb: 40 }, installDirs: ["/opt/recall", "/opt/codefox-recall"], installable: true },
-  "fennec": { name: "Fennec", sizing: { vcpu: 2, ramGb: 4, diskGb: 40 }, installDirs: ["/opt/codefox-crm"], installable: true },
+  "recall": { name: "Arctic", sizing: { vcpu: 2, ramGb: 6, diskGb: 40 }, installDirs: ["/opt/recall", "/opt/codefox-recall"], installable: true },
+  "fennec": { name: "Fennec", sizing: { vcpu: 2, ramGb: 4, diskGb: 30 }, installDirs: ["/opt/codefox-crm"], installable: true },
   "management": { name: "Admin", sizing: { vcpu: 2, ramGb: 4, diskGb: 20 }, installDirs: ["/opt/codefox-auth"], installable: true },
-  "pampas": { name: "Pampas", sizing: { vcpu: 2, ramGb: 4, diskGb: 40 }, installDirs: ["/opt/pampas"], installable: true },
-  "corsac": { name: "Corsac", sizing: { vcpu: 2, ramGb: 4, diskGb: 40 }, installDirs: ["/opt/corsac"], installable: true },
-  "communications": { name: "Culpeo", sizing: { vcpu: 2, ramGb: 4, diskGb: 40 }, installDirs: ["/opt/communications"], installable: true },
+  "pampas": { name: "Pampas", sizing: { vcpu: 2, ramGb: 4, diskGb: 30 }, installDirs: ["/opt/pampas"], installable: true },
+  "corsac": { name: "Corsac", sizing: { vcpu: 2, ramGb: 4, diskGb: 30 }, installDirs: ["/opt/corsac"], installable: true },
+  "communications": { name: "Culpeo", sizing: { vcpu: 2, ramGb: 4, diskGb: 30 }, installDirs: ["/opt/communications"], installable: true },
   "cape": { name: "Cape", sizing: { vcpu: 2, ramGb: 4, diskGb: 60 }, installDirs: ["/opt/cape"], installable: true },
-  "library": { name: "Vulpes", sizing: { vcpu: 2, ramGb: 5, diskGb: 42 }, installDirs: ["/opt/library"], installable: true },
+  "library": { name: "Vulpes", sizing: { vcpu: 2, ramGb: 5, diskGb: 32 }, installDirs: ["/opt/library"], installable: true },
   "pulse": { name: "Pulse", sizing: { vcpu: 4, ramGb: 8, diskGb: 60 }, installDirs: ["/opt/pulse"], installable: false },
+  "growth": { name: "Swift", sizing: { vcpu: 2, ramGb: 3, diskGb: 21 }, installDirs: ["/opt/growth"], installable: true },
+  "sechura": { name: "Sechura", sizing: { vcpu: 2, ramGb: 5, diskGb: 30 }, installDirs: ["/opt/sechura"], installable: true },
 };

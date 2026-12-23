@@ -17,8 +17,6 @@ function initial(): { product: DenProduct; v9: boolean; rtl: boolean } {
   const rtl = (query.get("dir") ?? safeLocal.get("showroom:dir") ?? "ltr") === "rtl";
   return { product, v9, rtl };
 }
-// Acceptance screens never mount the picker, so the remembered direction is set as the page loads.
-if (initial().rtl) document.documentElement.dir = "rtl";
 
 export function useWearing() {
   const [state, setState] = useState(initial);

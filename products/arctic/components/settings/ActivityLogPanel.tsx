@@ -1,30 +1,18 @@
 "use client";
 import { useEffect, useState } from "react";
 import { SettingsGroup } from "@brand/react/Frame";
-import { Table, THead, TBody, Tr, Th, Td, TableEmpty, TableSkeleton } from "@brand/react/Table";
-import { LocalTime } from "@brand/react/LocalTime";
+import { ActivityLog } from "@brand/react/ActivityLog";
 import { Button } from "@brand/react/controls";
 import { Alert } from "@brand/react/Notice";
 import { EmptyState } from "@brand/react/feedback";
 import { SETTINGS_PAGE_NAMES } from "@codefox/shared/access";
 import { api } from "@/lib/api";
-import type { ActivityView } from "@/lib/activity-actions";
+import { activityActor, type ActivityView } from "@/lib/activity-actions";
 
 type Page = { entries: ActivityView[]; next: string | null };
 
-/** The person who acted, by name, else address; Arctic itself when nobody signed in did it. */
-function actorText(actor: ActivityView["actor"]): string {
-  if (actor.kind === "system" || actor.kind === "key") return "Arctic";
-  return actor.name || actor.email || "Someone no longer here";
-}
-
-/**
- * Settings, Activity log: who changed what in this workspace, newest first (lib/activity.ts). For the people who
- * manage Arctic. The same rows reach Codefox Admin's Activity log when Admin is connected; this page is the
- * workspace's own copy of them, connected or not.
- */
 export function ActivityLogPanel() {
-  // The pages read so far, newest first: `before` of page n is the `next` of page n - 1.
+  // `before` of page n is the `next` of page n - 1.
   const [befores, setBefores] = useState<(string | null)[]>([null]);
   const [page, setPage] = useState<Page | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -67,32 +55,14 @@ export function ActivityLogPanel() {
       {error ? null : page && !page.entries.length && befores.length === 1 ? (
         <EmptyState bare title="Nothing yet" hint="Changes a manager makes here are listed as they happen." />
       ) : (
-      <Table caption={SETTINGS_PAGE_NAMES.activity} stack aria-busy={!page && !error} footer={pager}>
-        <THead>
-          <Tr>
-            <Th>When</Th>
-            <Th>Who</Th>
-            <Th>What</Th>
-          </Tr>
-        </THead>
-        <TBody>
-          {!page && !error ? (
-            <TableSkeleton rows={4} columns={3} />
-          ) : !page?.entries.length ? (
-            <TableEmpty columns={3} title="Nothing on this page" hint="Go back to see newer changes." />
-          ) : (
-            page.entries.map((entry) => (
-              <Tr key={entry.id}>
-                <Td>
-                  <LocalTime at={entry.at} />
-                </Td>
-                <Td>{actorText(entry.actor)}</Td>
-                <Td>{entry.label}</Td>
-              </Tr>
-            ))
-          )}
-        </TBody>
-      </Table>
+        <ActivityLog
+          caption={SETTINGS_PAGE_NAMES.activity}
+          switchKey="arctic.activity.view"
+          loading={!page}
+          entries={(page?.entries ?? []).map((entry) => ({ id: entry.id, at: entry.at, who: activityActor(entry.actor), what: entry.label }))}
+          empty={{ title: "Nothing on this page", hint: "Go back to see newer changes." }}
+          pagination={pager}
+        />
       )}
     </SettingsGroup>
   );

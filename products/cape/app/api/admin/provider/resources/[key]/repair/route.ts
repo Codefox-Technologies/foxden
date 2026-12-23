@@ -1,3 +1,4 @@
+import { setupEnv } from "@/lib/provider/account";
 import { json, requireRole } from "@/lib/admin/http";
 import { logAccess } from "@/lib/admin/access-log";
 import { env } from "@/lib/config/env";
@@ -7,15 +8,10 @@ import { accountSetupApi, RepairRefused, repairResource, RESOURCE_KEYS, setupUns
 
 export const dynamic = "force-dynamic";
 
-/**
- * Stage 6 B4: Repair one row — the planner's diff applied, then read back. Refused
- * (409 `resource_not_capes`) for a resource Cape did not create. Access-logged
- * with the fields it changed.
- */
 export async function POST(req: Request, ctx: { params: Promise<{ key: string }> }) {
   const user = await requireRole(req, "admin", true);
   if (user instanceof Response) return user;
-  const e = env();
+  const e = setupEnv(env(), req);
   const unsupported = setupUnsupported(e);
   if (unsupported) return unsupported;
   const { key } = await ctx.params;

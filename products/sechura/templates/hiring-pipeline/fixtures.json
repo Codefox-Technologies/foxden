@@ -1,0 +1,359 @@
+{
+  "people": {
+    "grace": {"name": "Grace Lin"},
+    "femi": {"name": "Femi Adeyemi"},
+    "dev": {"name": "Dev Patel"},
+    "chloe": {"name": "Chloe Murphy"}
+  },
+  "records": [
+    {
+      "ref": "r0",
+      "board": "roles",
+      "title": "Senior software engineer",
+      "values": {
+        "status": "interviewing",
+        "department": "Engineering",
+        "hiring_manager": {"$who": "dev"},
+        "location": "Hybrid",
+        "openings": 2,
+        "salary_band": "£65,000 to £80,000",
+        "close_date": {"$date": 14}
+      }
+    },
+    {
+      "ref": "r1",
+      "board": "roles",
+      "title": "Account executive",
+      "values": {
+        "status": "interviewing",
+        "department": "Sales",
+        "hiring_manager": {"$who": "chloe"},
+        "location": "Office",
+        "openings": 1,
+        "salary_band": "£40,000 to £50,000 plus commission",
+        "close_date": {"$date": 7}
+      }
+    },
+    {
+      "ref": "r2",
+      "board": "roles",
+      "title": "Content marketer",
+      "values": {
+        "status": "open",
+        "department": "Marketing",
+        "hiring_manager": {"$who": "grace"},
+        "location": "Remote",
+        "openings": 1,
+        "salary_band": "£35,000 to £42,000",
+        "close_date": {"$date": 21}
+      }
+    },
+    {
+      "ref": "r3",
+      "board": "roles",
+      "title": "Operations coordinator",
+      "values": {
+        "status": "open",
+        "department": "Operations",
+        "hiring_manager": {"$who": "femi"},
+        "location": "Office",
+        "openings": 1,
+        "salary_band": "£28,000 to £32,000",
+        "close_date": {"$date": 30}
+      }
+    },
+    {
+      "ref": "r4",
+      "board": "roles",
+      "title": "Finance assistant",
+      "values": {
+        "status": "on_hold",
+        "department": "Finance",
+        "hiring_manager": {"$who": "femi"},
+        "location": "Hybrid",
+        "openings": 1,
+        "salary_band": "£26,000 to £30,000"
+      }
+    },
+    {
+      "ref": "c0",
+      "board": "candidates",
+      "title": "Alex Morgan",
+      "values": {
+        "stage": "final",
+        "role": [{"$ref": "r0"}],
+        "recruiter": {"$who": "grace"},
+        "source": "Referral",
+        "applied_on": {"$date": -18},
+        "email": "alex@candidate.example",
+        "rating": 5,
+        "next_interview": {"$at": [2, "10:00"]}
+      }
+    },
+    {
+      "ref": "c1",
+      "board": "candidates",
+      "title": "Priya Nair",
+      "values": {
+        "stage": "interview",
+        "role": [{"$ref": "r0"}],
+        "recruiter": {"$who": "grace"},
+        "source": "LinkedIn",
+        "applied_on": {"$date": -12},
+        "email": "priya@candidate.example",
+        "rating": 4,
+        "next_interview": {"$at": [3, "14:00"]}
+      }
+    },
+    {
+      "ref": "c2",
+      "board": "candidates",
+      "title": "Sam Okoro",
+      "values": {
+        "stage": "screening",
+        "role": [{"$ref": "r0"}],
+        "recruiter": {"$who": "grace"},
+        "source": "Job board",
+        "applied_on": {"$date": -6},
+        "email": "sam@candidate.example",
+        "rating": 3
+      }
+    },
+    {
+      "ref": "c3",
+      "board": "candidates",
+      "title": "Lena Fischer",
+      "values": {
+        "stage": "applied",
+        "role": [{"$ref": "r0"}],
+        "recruiter": {"$who": "grace"},
+        "source": "Careers page",
+        "applied_on": {"$date": -1},
+        "email": "lena@candidate.example"
+      }
+    },
+    {
+      "ref": "c4",
+      "board": "candidates",
+      "title": "Tom Bradley",
+      "values": {
+        "stage": "rejected",
+        "role": [{"$ref": "r0"}],
+        "recruiter": {"$who": "grace"},
+        "source": "Agency",
+        "applied_on": {"$date": -20},
+        "email": "tom@candidate.example",
+        "rating": 2
+      }
+    },
+    {
+      "ref": "c5",
+      "board": "candidates",
+      "title": "Maya Collins",
+      "values": {
+        "stage": "offer",
+        "role": [{"$ref": "r1"}],
+        "recruiter": {"$who": "femi"},
+        "source": "Referral",
+        "applied_on": {"$date": -25},
+        "email": "maya@candidate.example",
+        "rating": 5
+      }
+    },
+    {
+      "ref": "c6",
+      "board": "candidates",
+      "title": "Jordan Lee",
+      "values": {
+        "stage": "interview",
+        "role": [{"$ref": "r1"}],
+        "recruiter": {"$who": "femi"},
+        "source": "Careers page",
+        "applied_on": {"$date": -10},
+        "email": "jordan@candidate.example",
+        "rating": 4,
+        "next_interview": {"$at": [1, "11:30"]}
+      }
+    },
+    {
+      "ref": "c7",
+      "board": "candidates",
+      "title": "Ravi Kumar",
+      "values": {
+        "stage": "screening",
+        "role": [{"$ref": "r1"}],
+        "recruiter": {"$who": "femi"},
+        "source": "LinkedIn",
+        "applied_on": {"$date": -4},
+        "email": "ravi@candidate.example",
+        "rating": 3
+      }
+    },
+    {
+      "ref": "c8",
+      "board": "candidates",
+      "title": "Hannah Price",
+      "values": {
+        "stage": "withdrew",
+        "role": [{"$ref": "r1"}],
+        "recruiter": {"$who": "femi"},
+        "source": "Job board",
+        "applied_on": {"$date": -15},
+        "email": "hannah@candidate.example",
+        "rating": 3
+      }
+    },
+    {
+      "ref": "c9",
+      "board": "candidates",
+      "title": "Chris Evans",
+      "values": {
+        "stage": "screening",
+        "role": [{"$ref": "r2"}],
+        "recruiter": {"$who": "grace"},
+        "source": "Careers page",
+        "applied_on": {"$date": -5},
+        "email": "chris@candidate.example",
+        "rating": 4
+      }
+    },
+    {
+      "ref": "c10",
+      "board": "candidates",
+      "title": "Zara Ahmed",
+      "values": {
+        "stage": "applied",
+        "role": [{"$ref": "r2"}],
+        "recruiter": {"$who": "grace"},
+        "source": "Job board",
+        "applied_on": {"$date": -2},
+        "email": "zara@candidate.example"
+      }
+    },
+    {
+      "ref": "c11",
+      "board": "candidates",
+      "title": "Oliver Shaw",
+      "values": {
+        "stage": "applied",
+        "role": [{"$ref": "r2"}],
+        "recruiter": {"$who": "grace"},
+        "source": "Referral",
+        "applied_on": {"$date": 0},
+        "email": "oliver@candidate.example"
+      }
+    },
+    {
+      "ref": "c12",
+      "board": "candidates",
+      "title": "Fatima Hassan",
+      "values": {
+        "stage": "interview",
+        "role": [{"$ref": "r3"}],
+        "recruiter": {"$who": "femi"},
+        "source": "Careers page",
+        "applied_on": {"$date": -9},
+        "email": "fatima@candidate.example",
+        "rating": 4,
+        "next_interview": {"$at": [4, "09:30"]}
+      }
+    },
+    {
+      "ref": "c13",
+      "board": "candidates",
+      "title": "Ben Thompson",
+      "values": {
+        "stage": "applied",
+        "role": [{"$ref": "r3"}],
+        "recruiter": {"$who": "femi"},
+        "source": "Job board",
+        "applied_on": {"$date": -3},
+        "email": "ben@candidate.example"
+      }
+    },
+    {
+      "ref": "c14",
+      "board": "candidates",
+      "title": "Isla Campbell",
+      "values": {
+        "stage": "screening",
+        "role": [{"$ref": "r3"}],
+        "recruiter": {"$who": "femi"},
+        "source": "LinkedIn",
+        "applied_on": {"$date": -6},
+        "email": "isla@candidate.example",
+        "rating": 3
+      }
+    },
+    {
+      "ref": "c15",
+      "board": "candidates",
+      "title": "Noah Wilson",
+      "values": {
+        "stage": "hired",
+        "role": [{"$ref": "r0"}],
+        "recruiter": {"$who": "grace"},
+        "source": "Referral",
+        "applied_on": {"$date": -45},
+        "email": "noah@candidate.example",
+        "rating": 5
+      }
+    },
+    {
+      "ref": "c16",
+      "board": "candidates",
+      "title": "Emma Walsh",
+      "values": {
+        "stage": "rejected",
+        "role": [{"$ref": "r1"}],
+        "recruiter": {"$who": "femi"},
+        "source": "Agency",
+        "applied_on": {"$date": -22},
+        "email": "emma@candidate.example",
+        "rating": 2
+      }
+    },
+    {
+      "ref": "c17",
+      "board": "candidates",
+      "title": "Kai Robinson",
+      "values": {
+        "stage": "interview",
+        "role": [{"$ref": "r2"}],
+        "recruiter": {"$who": "grace"},
+        "source": "LinkedIn",
+        "applied_on": {"$date": -11},
+        "email": "kai@candidate.example",
+        "rating": 4,
+        "next_interview": {"$at": [5, "15:00"]}
+      }
+    },
+    {
+      "ref": "c18",
+      "board": "candidates",
+      "title": "Sofia Rossi",
+      "values": {
+        "stage": "screening",
+        "role": [{"$ref": "r0"}],
+        "recruiter": {"$who": "grace"},
+        "source": "Careers page",
+        "applied_on": {"$date": -3},
+        "email": "sofia@candidate.example",
+        "rating": 4
+      }
+    },
+    {
+      "ref": "c19",
+      "board": "candidates",
+      "title": "Daniel Park",
+      "values": {
+        "stage": "applied",
+        "role": [{"$ref": "r3"}],
+        "recruiter": {"$who": "femi"},
+        "source": "Referral",
+        "applied_on": {"$date": -1},
+        "email": "daniel@candidate.example"
+      }
+    }
+  ]
+}

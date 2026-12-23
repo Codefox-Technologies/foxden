@@ -9,6 +9,8 @@ import { Button, Chip } from '@brand/react/controls';
 import { SearchInput } from '@brand/react/inputs';
 import { Icon } from '@brand/react/icons';
 import { Pagination } from '@brand/react/Navigation';
+import { ActivityLog } from '@brand/react/ActivityLog';
+import { ApiKeysPanel } from '@brand/react/ApiKeysPanel';
 import { ToolbarBand } from '@brand/react/ToolbarBand';
 import { FilterMenu } from '@brand/react/Filter';
 import { Menu, MenuContent, MenuButton, MenuRadioGroup, MenuRadioItem } from '@brand/react/Popover';
@@ -29,6 +31,11 @@ const FORMS = [
   { id: 'contact', name: 'Website enquiries', status: 'published', n: 0, hue: 'blue' },
   { id: 'cx-survey-q3', name: 'Customer experience survey Q3', status: 'published', n: 132, hue: 'purple' },
 ] as const;
+const ACTIVITY = [
+  { id: 'e1', at: '2026-11-02T10:15:00Z', who: { name: 'Priya Raman' }, what: 'Moved to Proposal', detail: <a href="#deal">Northwind renewal</a>, details: 'stage: Qualified to Proposal' },
+  { id: 'e2', at: '2026-11-02T09:40:00Z', who: { name: 'Contract agent', kind: 'agent' as const }, what: 'Sent for signature', detail: 'Mutual NDA' },
+  { id: 'e3', at: '2026-11-01T02:00:00Z', who: { name: 'Fennec', kind: 'machine' as const }, what: 'Archived 12 stale leads' },
+];
 const statusWords: Record<string, string> = { draft: 'Draft', published: 'Published', closed: 'Closed' };
 
 /** A working list assembled only from library parts. Figures and FilterMenu
@@ -129,6 +136,27 @@ export function TableKitPage(_: PageProps) {
     </Section>
     <Section title="TableScroller and OpenRow" lede="Table wraps its rows in TableScroller, which keeps a pinned column's seam at its measured edge; use it directly only around a table drawn by hand. OpenRow lets the whole row open its record without adding a tab stop: the link in the row stays the keyboard's way in.">
       <Specimen wide caption="A row that opens its document"><Preview of="Selection/TableScroller" /></Specimen>
+    </Section>
+    <Section title="ActivityLog" lede="A product's activity log: what happened and to which record, who did it and when, newest first, with the product's filters above and its pager under. The product keeps its own query and its own words for each action and passes them in as entries. On a phone each entry is one record.">
+      <Specimen wide caption="A settings page's log, one page of many: a timeline by default"><Preview of="ActivityLog/ActivityLog" /></Specimen>
+      <Specimen wide caption="Both views offered: the switch remembers each person's choice for this list"><ActivityLog caption="Activity log" switchKey="den-showroom-activity-view" timeZone="Europe/London" entries={ACTIVITY} /></Specimen>
+      <Specimen wide caption="The table view"><ActivityLog caption="Activity log" view="table" timeZone="Europe/London" entries={ACTIVITY} /></Specimen>
+      <Specimen wide caption="Nothing recorded yet"><ActivityLog caption="Activity log" entries={[]} empty={{ title: 'Nothing yet', hint: 'Changes a manager makes here are listed as they happen.' }} /></Specimen>
+      <Specimen wide caption="Nothing recorded yet, as a table"><ActivityLog caption="Activity log" view="table" entries={[]} empty={{ title: 'Nothing yet', hint: 'Changes a manager makes here are listed as they happen.' }} /></Specimen>
+      <Specimen wide caption="Loading the first page"><ActivityLog caption="Activity log" entries={[]} loading /></Specimen>
+      <Specimen wide caption="Loading the first page, as a table"><ActivityLog caption="Activity log" view="table" entries={[]} loading /></Specimen>
+    </Section>
+    <Section title="ApiKeysPanel" lede="A product's API keys: what each is for and who it acts for, its scope, when it was made, last used and expires, and Revoke behind the row's menu, asked first. ApiKeyForm makes one, and shows the key once, above its fields. The product keeps its own query, actions and words.">
+      <Specimen wide caption="Keys with scopes and expiry, one expired"><Preview of="ApiKeysPanel/ApiKeysPanel" /></Specimen>
+      <Specimen wide caption="Nothing made yet"><ApiKeysPanel caption="API keys" keys={[]} revoke={async () => ({ ok: true })} empty={{ title: 'No keys yet', hint: 'Create one below to call the API.' }} /></Specimen>
+      <Specimen caption="Making a key: submit it to see the key shown once"><Preview of="ApiKeyForm/ApiKeyForm" /></Specimen>
+    </Section>
+    <Section title="WebhooksPanel" lede="A product's outgoing webhook endpoints: each address and the events it is sent, enabled or paused, when it was registered, and Pause or Resume, Rotate secret and Delete behind its menu (WebhookActions). WebhookForm registers one and shows its signing secret once. Delivery attempts are the product's own page, reached from the row.">
+      <Specimen wide caption="One enabled endpoint with a page of its own, one paused"><Preview of="WebhooksPanel/WebhooksPanel" /></Specimen>
+      <Specimen caption="Registering an endpoint"><Preview of="WebhookForm/WebhookForm" /></Specimen>
+    </Section>
+    <Section title="ViewSwitch" lede="Table or Timeline, for a list that offers both: the ViewSwitcher with the two views' words and marks, in the list's toolbar. Inside a ViewFrame it follows the frame's choice, which each person's browser remembers per list, and each ViewPane draws only while its view is the chosen one. Draw it only where both views are offered.">
+      <Specimen caption="In a list's frame"><Preview of="ViewSwitch/ViewSwitch" /></Specimen>
     </Section>
     <Section title="Count on the band" lede="A count on a toolbar band or in a segment, in tabular figures. It writes the same .fx-count as Notice's Count, so the two never drift apart.">
       <Specimen wide caption="Beside a band's label"><Preview of="ToolbarBand/Count" /></Specimen>

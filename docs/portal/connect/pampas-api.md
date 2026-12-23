@@ -11,12 +11,7 @@ mode: both
 This page lets you work with Pampas forms from your own code: list and create forms, publish them, read their
 responses, export them as CSV and invite people to fill them in. For what Pampas is, see [Pampas](/apps/pampas/).
 
-The API lives on Pampas's own address under `/api/v1`, for example `https://forms.example.com/api/v1`. Two
-descriptions come with it, both behind a key:
-
-- `GET /api/v1/openapi.json`: the OpenAPI 3.1 document.
-- `/api/docs`: a page that lists every endpoint and which key scope it needs. Someone signed in to Pampas can open it
-  in the browser without a key.
+The API lives on Pampas's own address under `/api/v1`, for example `https://forms.example.com/api/v1`.
 
 ## Before you start
 
@@ -134,11 +129,9 @@ A **Webhook** destination posts JSON to your address for the events ticked on it
 | `x-codefox-timestamp` | When it was signed, in Unix seconds. Sent only when the destination signs the timestamp and body. |
 | `x-codefox-signature` | `sha256=` and the hex HMAC-SHA256, keyed with the destination's secret |
 
-The destination's **How requests are signed** setting (`profile` in the API) decides what is signed:
-
-- **Timestamp and body (recommended)** (`standard`, the default): `<timestamp>.<raw body>`. Check it with the code
-  in [Verify a delivery](/connect/events#verify-a-delivery), which works unchanged.
-- **Body only** (`den`): the raw body alone, with no timestamp header.
+What is signed is `<timestamp>.<raw body>`. Check it with the code in
+[Verify a delivery](/connect/events#verify-a-delivery), which works unchanged. A few older destinations
+(`profile: "den"`) sign the raw body alone, with no timestamp header.
 
 The body is one JSON object:
 
@@ -187,5 +180,5 @@ the destination off.
   `revision_conflict`, `retention_required` or `definition_invalid`. A 403 with a `read` key means the call needs
   `readwrite`.
 
-Agents connected through [the AI gateway](/connect/gateway) reach the same actions as tools:
-see [Pampas agent tools](/reference/agent-tools/pampas).
+Agents connected through [the AI gateway](/connect/gateway) write a form as a file, `/pampas/forms/<key>.yaml`, and reach
+the other actions as tools: see [Pampas agent tools](/reference/agent-tools/pampas).

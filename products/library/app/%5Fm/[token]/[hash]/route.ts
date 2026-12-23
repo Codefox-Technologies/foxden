@@ -3,8 +3,8 @@ import { blobStore } from "@/lib/files/store";
 import { serveMedia } from "@/lib/artifacts/media";
 
 /**
- * GET /_m/<token>/<sha256>: a member's artifact media (lib/artifacts/media.ts). The folder is `%5Fm` because the
- * App Router keeps a folder named `_m` private.
+ * GET /_m/<token>/<sha256>: a member's artifact media. The directory is `%5Fm` because the App Router
+ * keeps a folder named `_m` private.
  */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

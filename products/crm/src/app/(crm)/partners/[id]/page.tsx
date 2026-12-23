@@ -28,9 +28,8 @@ import { db } from "@/db/client";
 import { env, features } from "@/config/env";
 import { callButtonMode, withCape } from "@/modules/calls/cape-dial";
 import { compactMoney, formatCentimes } from "@/common/money";
-import { normalizePhone } from "@/common/normalize";
 import { monthLabel } from "@codefox/shared/charts/geometry";
-import { requireUser } from "@/lib/session";
+import { recordTitle, requireUser } from "@/lib/session";
 import { externalHref } from "@/lib/utils";
 import { pageParam } from "@/lib/pager";
 import { toTaskItems } from "@/lib/task-items";
@@ -54,6 +53,7 @@ import { tasksForSubject } from "@/modules/tasks/service";
 import { timelineFor } from "@/modules/activities/service";
 import { listUsers } from "@/modules/auth/service";
 import { listBoardDeals } from "@/modules/deals/repository";
+import { dialState } from "@/modules/calls/blocked-numbers";
 import { cloudtalkApiReady } from "@/modules/calls/click-to-call";
 import { personAvatar } from "@/modules/contacts/avatar";
 import { ACTIVITY_GROUPS } from "@/modules/leads/detail-summary";
@@ -75,6 +75,8 @@ import { FilterMenu } from "@brand/react/Filter";
 import { Avatar, Person } from "@brand/react/Avatar";
 import { personHue } from "@/common/person-hue";
 import { EmptyState } from "@brand/react/feedback";
+import { ReaderTimeline } from "@brand/react/ReaderTimeline";
+import { ViewFrame, ViewPane, ViewSwitch } from "@brand/react/ViewSwitch";
 import { assignPartnerOwnerAction } from "../actions";
 import { RecordPayoutForm } from "../../deals/[id]/record-payout-form";
 import { EditPartnerForm } from "./edit-partner-form";
@@ -120,8 +122,7 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const detail = await partnerDetail(id);
-  return { title: detail?.partner.name ?? "Partner" };
+  return { title: await recordTitle(async () => (await partnerDetail(id))?.partner.name, "Partner") };
 }
 
 /**
@@ -359,7 +360,7 @@ export default async function PartnerDetailPage({
   ) : (
     <Avatar name={contactName || partner.name} image={personAvatar(avatarUrl, email)} hue={personHue(partner.contactId)} person={partner.contactId} size="xl" />
   );
-  const callMobile = doNotCall ? null : normalizePhone(phone);
+  const { phone: callMobile } = await dialState(db, { id: partner.contactId, phone, directPhone: null, hqPhone: null, doNotCall });
 
   return (
     <ModalRecord face={face} name={partner.name}>
@@ -628,11 +629,18 @@ export default async function PartnerDetailPage({
                   ) : null}
                 </RecordCard>
 
+                {/* The ledger is a table by default, with the same page of payouts as a timeline beside it (`fennec.partner-payouts.view`). */}
+                <ViewFrame storageKey="fennec.partner-payouts.view" defaultView="table">
                 <RecordCard
                   id="payouts"
                   title={t("detail.payoutsTitle")}
                   head={
-                    creditedDeals.length > 0 ? (
+                    creditedDeals.length > 0 || payouts.rows.length > 0 ? (
+                      <>
+                        {payouts.rows.length > 0 ? (
+                          <ViewSwitch words={{ view: tcommon("views.view"), table: tcommon("views.table"), timeline: tcommon("views.timeline") }} />
+                        ) : null}
+                        {creditedDeals.length > 0 ? (
                       <Popup icon={<Plus className="size-3.5" aria-hidden />} label={t("detail.recordPayout")} title={t("detail.recordPayout")} description={t("detail.recordPayoutHint")}>
                         <RecordPayoutForm
                           dealId={creditedDeals[0]!.id}
@@ -640,6 +648,8 @@ export default async function PartnerDetailPage({
                           deals={creditedDeals.map((deal) => ({ id: deal.id, title: deal.title, currency: payoutCurrency(deal.currency, terms) }))}
                         />
                       </Popup>
+                        ) : null}
+                      </>
                     ) : null
                   }
                 >
@@ -749,6 +759,8 @@ export default async function PartnerDetailPage({
                       />
                     </div>
                   ) : (
+                    <>
+                    <ViewPane view="table">
                     <Table className="min-w-[560px] rounded-none border-0">
                       <thead>
                         <tr>
@@ -788,6 +800,47 @@ export default async function PartnerDetailPage({
                         })}
                       </tbody>
                     </Table>
+                    </ViewPane>
+                    <ViewPane view="timeline">
+                      {/* Newest paid first, as the ledger lists them. A paid-on is a plain date, so its days are read in UTC as the table's date is. */}
+                      <div className="px-5 py-4">
+                        <ReaderTimeline
+                          order="descending"
+                          groupBy="day"
+                          timeZone="UTC"
+                          timeFormat="date"
+                          aria-label={t("detail.payoutsTitle")}
+                          words={{ today: tcommon("views.today"), yesterday: tcommon("views.yesterday") }}
+                          events={payouts.rows.map((payout) => {
+                            const clawback = payout.amountCentimes < 0n;
+                            return {
+                              key: payout.id,
+                              at: payout.paidOn,
+                              when: formatDate(payout.paidOn, locale),
+                              tone: clawback ? "danger" : "neutral",
+                              by: payout.createdByName ?? undefined,
+                              title: (
+                                <Link href={`/deals/${payout.dealId}`} className="font-medium hover:text-accent-700">
+                                  {payout.dealTitle}
+                                </Link>
+                              ),
+                              children: (
+                                <span className="flex flex-wrap items-center gap-2 text-sm">
+                                  {payout.testRecord ? <TestBadge /> : null}
+                                  <span className={`whitespace-nowrap tabular-nums ${clawback ? "text-danger-600" : ""}`}>
+                                    {formatCentimes(payout.amountCentimes, payout.currency)}
+                                  </span>
+                                  {clawback ? <Badge tone="serious">{ta("payoutClawback")}</Badge> : null}
+                                  {payout.reference ? <span className="text-muted-foreground">{payout.reference}</span> : null}
+                                  {payout.notes ? <span className="block w-full text-xs text-muted-foreground">{payout.notes}</span> : null}
+                                </span>
+                              ),
+                            };
+                          })}
+                        />
+                      </div>
+                    </ViewPane>
+                    </>
                   )}
                   {payouts.total > PAYOUT_PAGE ? (
                     <div className="border-t border-border/60 px-5 py-3">
@@ -797,6 +850,7 @@ export default async function PartnerDetailPage({
                   </>
                   )}
                 </RecordCard>
+                </ViewFrame>
               </>
             ) : (
               <RecordCard title={ta("introducedTitle")}>
@@ -899,7 +953,7 @@ export default async function PartnerDetailPage({
               {partner.paymentNotes ? <TextBlock label={t("form.paymentNotes")} text={partner.paymentNotes} /> : null}
             </RecordCard>
 
-            {portalAccounts ? <PortalAccessCard partnerId={partner.id} accounts={portalAccounts} defaultEmail={email} defaultName={contactName} /> : null}
+            {portalAccounts ? <PortalAccessCard partnerId={partner.id} active={partner.status === "active"} accounts={portalAccounts} defaultEmail={email} defaultName={contactName} /> : null}
 
             <RecordCard title={t("form.notes")} head={edit()}>
               <p className={`px-5 py-4 text-sm break-words whitespace-pre-wrap ${partner.notes ? "" : "text-muted-foreground"}`}>{partner.notes || t("detail.noNotes")}</p>

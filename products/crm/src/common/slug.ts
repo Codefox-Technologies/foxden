@@ -1,25 +1,16 @@
 /**
- * The value, stage slug or field key a label becomes when somebody adds it to
- * a list. Pure and client-safe: the editors preview it as the label is typed
- * ("Trade Show → trade_show") and refuse a repeat before the server sees it,
- * and the services make the same value from the same label.
- *
- * The value is permanent (records, filters, reports and history key on it),
- * while the label can be renamed at will. So it is made once, from the first
- * label, and never follows a rename.
- *
- * Accents fold rather than vanish ("Événement" → evenement), which the
- * registry's comma lists (`optionList`, registry.ts) never did. A label with
- * nothing in a–z or 0–9 (Arabic, Greek, emoji) slugs to nothing at all, and
- * takes the next free `opt_<n>`, `stage_<n>` or `field_<n>` instead.
+ * What a label becomes when it is added to a list. Pure and client-safe, so the editors and the services
+ * make the same value. The value is permanent (records, filters, reports and history key on it): made
+ * once, it never follows a rename. A label with nothing in a-z or 0-9 slugs to nothing and takes the next
+ * free `opt_<n>`, `stage_<n>` or `field_<n>`.
  */
 
-/** The longest a value may be: what `field_options.value` and the registry's lists accept. */
+/** What `field_options.value` and the registry's lists accept. */
 const MAX_LENGTH = 40;
 
 export type SlugPrefix = "opt" | "stage" | "field";
 
-/** "Trade Show" → trade_show; "Événement" → evenement; "معرض" → "". */
+/** "Trade Show" is trade_show, "Événement" is evenement, "معرض" is "". */
 export function toSlug(label: string): string {
   return (
     label
@@ -35,10 +26,9 @@ export function toSlug(label: string): string {
 }
 
 /**
- * `base` when nothing on the list has it; otherwise `base_2`, `base_3`…, and
- * `<prefix>_1`, `<prefix>_2`… when the label slugged to nothing. Two different
- * labels that slug alike ("Trade-show", "Trade show") are two values, so the
- * second is suffixed rather than refused. Never longer than forty characters.
+ * `base` when free, else `base_2`, `base_3`, or `<prefix>_1` when the label slugged to nothing. Two labels
+ * that slug alike are two values, so the second is suffixed rather than refused. Never longer than forty
+ * characters.
  */
 export function nextFreeSlug(base: string, taken: Iterable<string>, prefix: SlugPrefix): string {
   const used = new Set(taken);
@@ -53,21 +43,16 @@ export function nextFreeSlug(base: string, taken: Iterable<string>, prefix: Slug
 
 type Named = { value: string; label: string; archived?: boolean };
 
-/** One typed line: the value it would be added as, or the row it repeats. */
+/** The value it would be added as, or the row it repeats. */
 export type Addition = { label: string; value: string } | { label: string; existing: Named };
 
-/** A label's words as a repeat is judged: whatever their case, spacing or Unicode form. */
+/** As a repeat is judged: whatever their case, spacing or Unicode form. */
 const wordsOf = (label: string) => label.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
 
 /**
- * What adding each of `labels` to a list would do, in order: blank lines are
- * dropped, and a label that is already there (the same words in any case,
- * spacing or Unicode form, such as "Trade  Show" or an "Événement" typed with
- * combining accents, or exactly a stored value) names that row instead of becoming
- * `rung_2`. That is the rule a retried create needs, so an agent whose first
- * attempt timed out does not add the same stage twice. A label repeated within
- * the lines is caught the same way. Archived rows count: their values are
- * still on records.
+ * A label already there (the same words in any case, spacing or Unicode form, or exactly a stored value)
+ * names that row instead of becoming `rung_2`, so an agent retrying a create does not add it twice.
+ * Archived rows count: their values are still on records.
  */
 export function planAdditions(labels: readonly string[], rows: readonly Named[], prefix: SlugPrefix): Addition[] {
   const seen: Named[] = [...rows];

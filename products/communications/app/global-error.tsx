@@ -1,13 +1,9 @@
 "use client";
 
-/* The boundary of last resort: a throw in the root layout itself.
-
-   Nothing the root layout imports can be relied on here, because the root
-   layout is what failed — not the brand stylesheets, not the three local
-   fonts, not the fox. A stylesheet or font that failed to load is one of the
-   likelier ways to arrive on this page, so every rule below is inline and this
-   file deliberately uses no `fx-` class and no shared component.
-   `tests/error-boundaries.test.ts` fails if that stops being true. */
+/*
+ * A throw in the root layout itself, so nothing it imports can be relied on: every rule below is inline, with
+ * no `fx-` class and no shared component.
+ */
 export default function GlobalError({
   error,
   reset,

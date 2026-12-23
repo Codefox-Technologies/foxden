@@ -114,10 +114,9 @@ export const REFUSALS = {
 } satisfies Record<string, Help>;
 
 export type RefusalCode = keyof typeof REFUSALS;
-export const REFUSAL_CODES = Object.keys(REFUSALS) as RefusalCode[];
 
 /** Where a refusal is about, when the call's own arguments do not say it plainly (`page_id`, then `space`). */
-export type RefusalPlace = { spaceId: string } | { pageId: string };
+type RefusalPlace = { spaceId: string } | { pageId: string };
 
 /** What `refuse` takes beyond its reason and message: its own fix and who, and the space it is about. */
 export interface RefusalHelp {
@@ -146,7 +145,7 @@ export function refusal(error: RefusalCode, message: string, extra: Record<strin
 }
 
 /** At most this many people are named in a refusal; the space's settings list the rest. */
-export const MAX_NAMED = 5;
+const MAX_NAMED = 5;
 
 export interface NamedPerson {
   name: string;
@@ -154,7 +153,7 @@ export interface NamedPerson {
 }
 
 /** The people (never an agent) managing the space, active, by name. */
-export async function spaceManagersOf(spaceId: string): Promise<NamedPerson[]> {
+async function spaceManagersOf(spaceId: string): Promise<NamedPerson[]> {
   return getDb()
     .select({ name: users.name, email: users.email })
     .from(spaceMembers)
@@ -165,7 +164,7 @@ export async function spaceManagersOf(spaceId: string): Promise<NamedPerson[]> {
 }
 
 /** The organisation's admins, active people, by name. */
-export async function adminsOf(organisationId: string): Promise<NamedPerson[]> {
+async function adminsOf(organisationId: string): Promise<NamedPerson[]> {
   return getDb()
     .select({ name: users.name, email: users.email })
     .from(users)
@@ -210,7 +209,7 @@ async function spaceOf(ctx: McpCtx, args: Record<string, unknown>, at: RefusalPl
 }
 
 /** A refusal with its people named and the who sentence in its message; anything else is passed through as it is. */
-export async function nameWhoCan(ctx: McpCtx, args: Record<string, unknown>, result: McpToolResult): Promise<McpToolResult> {
+async function nameWhoCan(ctx: McpCtx, args: Record<string, unknown>, result: McpToolResult): Promise<McpToolResult> {
   if (!result.isError) return result;
   const data = (result.structuredContent ?? {}) as Record<string, unknown>;
   const role = (data.who as { role?: HelpRole } | undefined)?.role;
@@ -229,7 +228,7 @@ export async function nameWhoCan(ctx: McpCtx, args: Record<string, unknown>, res
   return structuredResult({ ...data, message, who: { role, ...(role === "you" || role === "your-owner" || role === "operator" ? {} : { people }) } }, { isError: true });
 }
 
-/** The toolset with every handler's refusal named (`nameWhoCan`): what /api/mcp serves. */
+/** The toolset with every handler's refusal named (`nameWhoCan`): what /api/suite/tools serves. */
 export function withRefusalHelp(tools: McpToolset<McpCtx>): McpToolset<McpCtx> {
   return tools.map((tool) => ({ ...tool, handler: async (ctx, args) => nameWhoCan(ctx, args, await tool.handler(ctx, args)) }));
 }

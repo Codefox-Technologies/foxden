@@ -4,11 +4,9 @@ import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 
 /**
- * A wide list's row clicks (Corwin, `Table`'s `wide`). Its name column
- * stays put while the table scrolls sideways, so the name's stretched link
- * (`row-link`) covers that cell only: a click anywhere else on the row opens
- * the same record from here, Ctrl or Cmd in a new tab. A control in the row
- * (a link, a box, a cell editor) keeps its own job, and so does selecting text.
+ * The name's stretched link covers only its own cell while the table scrolls sideways, so a click
+ * elsewhere on the row opens the record from here, Ctrl or Cmd in a new tab. A control in the row keeps
+ * its own job, and so does selecting text.
  */
 export function WideRowClicks() {
   const mark = useRef<HTMLSpanElement>(null);

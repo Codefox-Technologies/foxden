@@ -1,0 +1,21 @@
+{
+  "source": "docs https://docs.zernio.com/ad-audiences/list-ad-audiences.md, /create-ad-audience.md, /add-users-to-ad-audience.md, /remove-users-from-ad-audience.md, /get-ad-audience.md, /delete-ad-audience.md, /replace-ad-audience-companies.md read 2026-12-06 (the pages print field names and no example bodies: each body here is built from them, unconfirmed until the owner's key re-records it)",
+  "exchanges": [
+    {
+      "request": { "method": "GET", "url": "https://zernio.com/api/v1/ads/audiences?accountId=0123456789abcdef00000002&adAccountId=act_0123456789&type=customer_list" },
+      "response": { "status": 200, "body": { "audiences": [{ "id": null, "platformAudienceId": "23850000000000001", "name": "Trade customers", "type": "customer_list", "platform": "metaads", "size": 1200 }], "truncated": false } }
+    },
+    {
+      "request": { "method": "POST", "url": "https://zernio.com/api/v1/ads/audiences", "bodyIncludes": ["\"type\":\"customer_list\"", "\"dataSource\":\"first_party\"", "\"adAccountId\":\"act_0123456789\""] },
+      "response": { "status": 201, "body": { "audience": { "id": "0123456789abcdef0000ad01", "platformAudienceId": "23850000000000002", "name": "Trade customers", "type": "customer_list", "platform": "metaads", "status": "pending" }, "message": "Audience created" } }
+    },
+    {
+      "request": { "method": "POST", "url": "https://zernio.com/api/v1/ads/audiences/0123456789abcdef0000ad01/users" },
+      "response": { "status": 200, "body": { "message": "Users added", "numReceived": 3, "numInvalid": 0 } }
+    },
+    {
+      "request": { "method": "GET", "url": "https://zernio.com/api/v1/ads/audiences/0123456789abcdef0000ad01" },
+      "response": { "status": 200, "body": { "audience": { "id": "0123456789abcdef0000ad01", "name": "Trade customers", "type": "customer_list", "status": "ready", "size": 1200 }, "platformData": { "approximateCount": 1200 } } }
+    }
+  ]
+}

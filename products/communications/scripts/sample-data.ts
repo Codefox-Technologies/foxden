@@ -4,32 +4,14 @@ import { config } from "@/lib/config";
 import { createDatabase, type Database } from "@/lib/db/client";
 
 /**
- * Fill an inbox with sample conversations that look like real ones.
- *
- * `dev-seed.ts` is the other seeder and deliberately stays as it is: it makes three demonstration
- * inboxes whose message bodies say "This is synthetic demonstration data", which is right for a
- * local walk-through and wrong for a screen anybody is shown. This one writes into an inbox that
- * already exists and reads, at a glance, like a working inbox: a spread of statuses, threads with
- * more than one message, a staff reply, an internal note, timestamps across the last few days.
- *
- * **Every contact is suffixed `(sample)`, and that is not decoration.** An install's own inbox can
- * be reachable from the internet, so a real visitor's conversation can land beside these. The
- * suffix is what lets a person — or a later cleanup — tell the two apart for good. The same marker
- * is already used by the Acme University demonstration data for the same reason.
- *
- * The staff replies are attributed to a named, existing account, because `messages_check` refuses an
- * outgoing message with no author unless the agent wrote it. Marking them agent-authored instead
- * would have satisfied the constraint by claiming the product answered automatically when it did
- * not, so the caller names whose account appears and the script refuses an address it cannot find.
- *
- * No visitor session is written. Nothing needs one to render — the inbox reads conversations and
- * their messages — and a seeded session whose token could be derived from a fixed string would let
- * anybody resume a sample conversation on a reachable instance. So the messages carry no
- * `visitor_session_id`, which is nullable for exactly this kind of row.
- *
- * Reversible on purpose: every row has a derived, fixed id, so `--remove` deletes exactly what
- * this script inserted and nothing else. Writing sample rows into a live database is only a
- * reasonable thing to do if taking them back out is one command.
+ * Fill an existing inbox with sample conversations that look like real ones.
+ * Every contact is suffixed `(sample)`: a reachable inbox can hold a real visitor's conversation beside these, and
+ * the suffix tells the two apart.
+ * Staff replies are attributed to a named, existing account, because `messages_check` refuses an outgoing message
+ * with no author unless the agent wrote it, and the agent did not.
+ * No visitor session is written: one whose token could be derived from a fixed string would let anybody resume a
+ * sample conversation.
+ * Every row has a derived, fixed id, so `--remove` deletes exactly what this script inserted.
  */
 
 const PREFIX = "00000000-0000-4000-9000-0000";

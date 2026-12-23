@@ -5,9 +5,7 @@ import { superviseAvailability } from "@/lib/voice/inbound";
 
 export const dynamic = "force-dynamic";
 
-/** Stage 5e: each on-call agent's card also says who is monitoring the call and how many parties are on it; the board
- * says what each mode can do on this line (the engine's answer, which alone knows the harness's seam), and whether this
- * lead is busy in the console (`lead_busy`). */
+/** What each mode can do on this line is the engine's answer: only it knows the harness's test seam. */
 export async function GET(req: Request) {
   const user = await requireRole(req, "lead");
   if (user instanceof Response) return user;

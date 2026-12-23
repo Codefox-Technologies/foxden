@@ -3,22 +3,19 @@ import { Icon } from "@/packages/brand/react/icons";
 import { isSpaceIconName, type SpaceIconName } from "@/lib/spaces/icon-names";
 
 /**
- * The drawing for each icon a space or a space type may wear (`SPACE_ICON_NAMES`, lib/spaces/icon-names.ts), on the
- * kit's one icon set where it has the mark and in its geometry where it does not (a 24 grid, 1.75 stroke, round caps
- * and joins). Library's own destinations (Home, Graph, Rooms, Settings) keep their fixed icons and are never here, so
- * a space can never look like one of them. `space-icons.test.tsx` holds the two lists to each other.
+ * The drawing for each of `SPACE_ICON_NAMES` (lib/spaces/icon-names.ts); the two lists must match. A 24
+ * grid, 1.75 stroke, round caps and joins. Library's own destinations (Home, Rooms, Settings) are never
+ * here, so a space can never look like one of them.
  */
 
 const svg = { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.75, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 
-/** Lucide's folder-kanban: a project's folder, its work in columns. */
 const Project = ({ size }: { size: number }) => (
   <svg {...svg} width={size} height={size}>
     <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z" />
     <path d="M8 10v4M12 10v2M16 10v6" />
   </svg>
 );
-/** Lucide's map-pin-house: a place, and the house on it. */
 const Property = ({ size }: { size: number }) => (
   <svg {...svg} width={size} height={size}>
     <path d="M15 22a1 1 0 0 1-1-1v-4a1 1 0 0 1 .445-.832l3-2a1 1 0 0 1 1.11 0l3 2A1 1 0 0 1 22 17v4a1 1 0 0 1-1 1z" />
@@ -27,7 +24,6 @@ const Property = ({ size }: { size: number }) => (
     <circle cx="10" cy="10" r="3" />
   </svg>
 );
-/** Lucide's network: a department, and the teams under it. */
 const Department = ({ size }: { size: number }) => (
   <svg {...svg} width={size} height={size}>
     <rect x="16" y="16" width="6" height="6" rx="1" />
@@ -37,7 +33,7 @@ const Department = ({ size }: { size: number }) => (
   </svg>
 );
 
-export const SPACE_ICONS: Readonly<Record<SpaceIconName, (size: number) => ReactNode>> = {
+const SPACE_ICONS: Readonly<Record<SpaceIconName, (size: number) => ReactNode>> = {
   shelf: (size) => <Icon name="library" size={size} />,
   building: (size) => <Icon name="building-2" size={size} />,
   people: (size) => <Icon name="users" size={size} />,
@@ -52,7 +48,6 @@ export const SPACE_ICONS: Readonly<Record<SpaceIconName, (size: number) => React
   department: (size) => <Department size={size} />,
 };
 
-/** Each icon's name in the picker, for its tooltip and a screen reader. */
 export const SPACE_ICON_WORDS: Readonly<Record<SpaceIconName, string>> = {
   shelf: "Shelf",
   building: "Building",

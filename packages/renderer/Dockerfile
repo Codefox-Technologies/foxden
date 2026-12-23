@@ -10,7 +10,7 @@
 # SHA-256 recorded here when the version was chosen. Moving it is changing both ARGs together:
 #   curl -fsSLO https://storage.googleapis.com/chrome-for-testing-public/<v>/linux64/chrome-headless-shell-linux64.zip
 #   sha256sum chrome-headless-shell-linux64.zip
-ARG NODE_IMAGE=node:22-bookworm-slim@sha256:2f0e17f8955e766e776ae16d3ac47519ca3edf47c07e5c1423527926fdd5d568
+ARG NODE_IMAGE=node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214
 
 FROM ${NODE_IMAGE} AS browser
 ARG CHROME_VERSION=156.0.8078.80

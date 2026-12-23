@@ -6,31 +6,26 @@ import { ActionForm } from "@/packages/brand/react/ActionForm";
 import { toastRefusal } from "@/components/settings/saved";
 import { Field, Input, Select } from "@/packages/brand/react/controls";
 import { guardSubmit, useConfirm } from "@/packages/brand/react/Dialog";
-import { addMemberAction, renameSpaceAction, setGraphColourAction, setMemberRightAction, setVisibilityAction } from "@/app/(app)/actions";
+import { addMemberAction, renameSpaceAction, setMemberRightAction, setVisibilityAction } from "@/app/(app)/actions";
 import { ChooseForm } from "@/components/settings/ChooseForm";
-import { LegendSwatch } from "@/components/graph/look";
-import { SLOT_NAMES } from "@/components/graph/palette";
 import { WHO_CAN_OPEN } from "./access-words";
 
-/**
- * A space's settings forms. The rights' and rungs' names are the suite's (`SPACE_RIGHT_COPY`,
- * `VISIBILITY_COPY`); what each rung means for a space is `WHO_CAN_OPEN`. Every action re-checks manage.
- */
+/** Every action re-checks manage. What each rung means for a space is `WHO_CAN_OPEN`. */
 
-function RightOptions() {
+function RightOptions({ from = "read" }: { from?: SpaceRight }) {
   return (
     <>
-      {SPACE_RIGHTS.map((r) => (
+      {SPACE_RIGHTS.slice(SPACE_RIGHTS.indexOf(from)).map((r) => (
         <option key={r} value={r}>{SPACE_RIGHT_COPY[r].label}</option>
       ))}
     </>
   );
 }
 
-/** What removing a member takes from them, by who can open the space without being in it (canon 10: a confirm names what goes). */
-export function removeMemberWords(name: string, spaceName: string, right: SpaceRight, visibility: Visibility): string {
+function removeMemberWords(name: string, spaceName: string, right: SpaceRight, visibility: Visibility, ownersEdit: boolean): string {
   const kept = "What they wrote here stays.";
   if (visibility === "org") {
+    if (ownersEdit) return `${name} loses "${SPACE_RIGHT_COPY[right].label}" and can only read ${spaceName}, unless they own this client or a deal with it in Customers: then they can edit it. ${kept}`;
     return right === "read"
       ? `${name} can still read ${spaceName}, as everyone in the organisation can. ${kept}`
       : `${name} loses "${SPACE_RIGHT_COPY[right].label}" and can only read ${spaceName}, as everyone in the organisation can. ${kept}`;
@@ -41,11 +36,11 @@ export function removeMemberWords(name: string, spaceName: string, right: SpaceR
 }
 
 /**
- * One person's level in a space, and Remove. The only person managing it (`locked`, `isLastHumanManager`) is offered
- * neither, with the reason beside them, since the server refuses both (both were offered, then refused).
- * A refused change puts the menu back on the level they still hold, and is said once, as a toast.
+ * The only person managing it (`locked`, `isLastHumanManager`) is offered neither a change nor Remove,
+ * since the server refuses both. Somebody who edits because they own the client or a deal in Fennec
+ * (`follows`) can be given more here, never less: that is changed in Fennec.
  */
-export function MemberRightForm({ spaceId, spaceName, visibility, userId, name, right, locked = false }: { spaceId: string; spaceName: string; visibility: Visibility; userId: string; name: string; right: SpaceRight; locked?: boolean }) {
+export function MemberRightForm({ spaceId, spaceName, visibility, userId, name, right, locked = false, follows = false, ownersEdit = false }: { spaceId: string; spaceName: string; visibility: Visibility; userId: string; name: string; right: SpaceRight; locked?: boolean; follows?: boolean; ownersEdit?: boolean }) {
   const confirm = useConfirm();
   const why = useId();
   // Drawn again on a refusal, so the menu shows the level they still hold rather than the one refused.
@@ -56,34 +51,34 @@ export function MemberRightForm({ spaceId, spaceName, visibility, userId, name, 
       <ActionForm action={setMemberRightAction} onError={(state) => { setRound((n) => n + 1); refused(state); }} renderMessage={() => null} className="lib-member-controls">
         <input type="hidden" name="spaceId" value={spaceId} />
         <input type="hidden" name="userId" value={userId} />
-        {/* Choosing is the save (owner: no Save beside every person); the form answers "Saved." in its place. */}
-        <Select key={round} name="right" defaultValue={right} aria-label={`What ${name} can do`} aria-describedby={locked ? why : undefined} disabled={locked} search={false} onChange={(e) => e.currentTarget.form?.requestSubmit()}>
-          <RightOptions />
+        <Select key={round} name="right" defaultValue={right} aria-label={`What ${name} can do`} aria-describedby={locked || follows ? why : undefined} disabled={locked} search={false} onChange={(e) => e.currentTarget.form?.requestSubmit()}>
+          <RightOptions from={follows ? right : undefined} />
         </Select>
       </ActionForm>
       {locked && <span id={why} className="fx-hint">Make someone else a manager first.</span>}
-      {/* Set apart from Save and in the danger tone, so the destructive one is never the near neighbour at equal weight (H5). */}
-      <ActionForm action={setMemberRightAction} onError={toastRefusal(`Could not remove ${name}.`)} renderMessage={() => null} className="lib-member-remove">
-        <input type="hidden" name="spaceId" value={spaceId} />
-        <input type="hidden" name="userId" value={userId} />
-        <input type="hidden" name="right" value="remove" />
-        <button
-          type="submit"
-          className="fx-btn fx-btn-sm fx-btn-danger"
-          aria-label={`Remove ${name} from ${spaceName}`}
-          aria-describedby={locked ? why : undefined}
-          disabled={locked}
-          title={locked ? SPACE_MEMBERSHIP_COPY.lastHumanManager : undefined}
-          onClick={guardSubmit(confirm, { title: `Remove ${name} from ${spaceName}?`, message: removeMemberWords(name, spaceName, right, visibility), confirmLabel: "Remove from space" })}
-        >
-          Remove
-        </button>
-      </ActionForm>
+      {follows && <span id={why} className="fx-hint">Owns this client or a deal in Customers</span>}
+      {!follows && (
+        <ActionForm action={setMemberRightAction} onError={toastRefusal(`Could not remove ${name}.`)} renderMessage={() => null} className="lib-member-remove">
+          <input type="hidden" name="spaceId" value={spaceId} />
+          <input type="hidden" name="userId" value={userId} />
+          <input type="hidden" name="right" value="remove" />
+          <button
+            type="submit"
+            className="fx-btn fx-btn-sm fx-btn-danger"
+            aria-label={`Remove ${name} from ${spaceName}`}
+            aria-describedby={locked ? why : undefined}
+            disabled={locked}
+            title={locked ? SPACE_MEMBERSHIP_COPY.lastHumanManager : undefined}
+            onClick={guardSubmit(confirm, { title: `Remove ${name} from ${spaceName}?`, message: removeMemberWords(name, spaceName, right, visibility, ownersEdit), confirmLabel: "Remove from space" })}
+          >
+            Remove
+          </button>
+        </ActionForm>
+      )}
     </div>
   );
 }
 
-/** A space's name, its managers' to change (`renameSpace`): the address stays, so nothing linking to it breaks. */
 export function SpaceNameForm({ spaceId, name, hint }: { spaceId: string; name: string; hint: string }) {
   return (
     <ActionForm action={renameSpaceAction} className="lib-inline-form">
@@ -96,10 +91,10 @@ export function SpaceNameForm({ spaceId, name, hint }: { spaceId: string; name: 
   );
 }
 
-/** Adding someone to a space. A refusal is said once, in place above the field (it was said twice, in place and as a toast). */
+/** A refusal is said once, in place above the field. */
 export function AddMemberForm({ spaceId }: { spaceId: string }) {
   // Held here, not by the form: React resets a form after every action, refused or not, so the reset is turned down
-  // and only an add clears the address. A refused one stays in its field to be corrected (G7).
+  // and only an add clears the address. A refused one stays in its field to be corrected.
   const [email, setEmail] = useState("");
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -120,7 +115,6 @@ export function AddMemberForm({ spaceId }: { spaceId: string }) {
   );
 }
 
-/** Who can open the space: its rung on the ladder. Choosing saves (ChooseForm); a mirrored space's guard asks first. */
 export function VisibilityForm({ spaceId, visibility }: { spaceId: string; visibility: Visibility }) {
   return (
     <ChooseForm action={setVisibilityAction} failed="Could not change who can open it.">
@@ -131,8 +125,6 @@ export function VisibilityForm({ spaceId, visibility }: { spaceId: string; visib
           <label key={v} className="lib-choice">
             <input type="radio" name="visibility" value={v} defaultChecked={v === visibility} />
             <span className="lib-choice-text">
-              {/* The ladder's chip (Everyone, Managers, Private), as New space says it: its label's "members" means the
-                  whole organisation, which beside "this space's members" read as two things. */}
               <span className="lib-choice-label">{VISIBILITY_COPY[v].chip}</span>
               <span className="fx-hint">{WHO_CAN_OPEN[v]}</span>
             </span>
@@ -143,39 +135,5 @@ export function VisibilityForm({ spaceId, visibility }: { spaceId: string; visib
   );
 }
 
-/** V14: what "AI edits save at once" does, in the words that are true once suggestions and the session revert exist. */
 export const AI_WRITES_WORDS =
   "Off: an AI's edit here is a suggestion someone accepts. On: it saves as a version at once, marked as AI, and everything one session wrote can be reverted in one action.";
-
-/** The space's colour in the graph (§7.4): by its type unless a manager names one of the three, or none. */
-const COLOUR_CHOICES = [
-  { value: "kind", label: "As its type", hint: "The colour its type wears." },
-  { value: "1", label: SLOT_NAMES[1]!, slot: 1 },
-  { value: "2", label: SLOT_NAMES[2]!, slot: 2 },
-  { value: "3", label: SLOT_NAMES[3]!, slot: 3 },
-  { value: "0", label: SLOT_NAMES[0]!, hint: "A quiet grey.", slot: 0 },
-] as const;
-
-export function GraphColourForm({ spaceId, colour }: { spaceId: string; colour: number | null }) {
-  const current = colour === null ? "kind" : String(colour);
-  return (
-    <ChooseForm action={setGraphColourAction} failed="Could not change its colour.">
-      <input type="hidden" name="spaceId" value={spaceId} />
-      <fieldset className="lib-choices lib-tick-grid">
-        <legend className="fx-sr-only">Its colour in the graph</legend>
-        {COLOUR_CHOICES.map((c) => (
-          <label key={c.value} className="lib-choice">
-            <input type="radio" name="colour" value={c.value} defaultChecked={c.value === current} />
-            <span className="lib-choice-text">
-              <span className="lib-choice-label lib-colour-choice">
-                {"slot" in c && <LegendSwatch slot={c.slot} />}
-                {c.label}
-              </span>
-              {"hint" in c && <span className="fx-hint">{c.hint}</span>}
-            </span>
-          </label>
-        ))}
-      </fieldset>
-    </ChooseForm>
-  );
-}

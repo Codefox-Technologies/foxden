@@ -1,5 +1,5 @@
 // Demo only. Gives the seeded Fennec admin a password, so the demo needs no Google sign-in.
-// Agents reach Fennec through Admin's `codefox` gateway (demo/seed/admin-demo.mjs).
+// Agents reach Fennec through Admin's `foxden` gateway (demo/seed/admin-demo.mjs).
 // Mounted into the image as scripts/demo-password.ts and run with `npx tsx`.
 import { eq } from "drizzle-orm";
 import { hashPassword } from "@codefox/shared/auth/password.ts";

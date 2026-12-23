@@ -1,20 +1,9 @@
 /**
- * The migrate one-shot every Postgres product runs in its image: the DATABASE_URL guard, the max:1 client, the
- * migration run (migrate.mjs) and the optional runtime-role tail (roles.mjs). One CLI, not a copy per product:
- * the scripts it replaced were thirteen near-identical files
- * whose only differences were a directory name, an env var name and an options object.
- *
- * Each product's scripts/db-migrate.mjs is a data shim over this (its migrations directory, its password
- * variable, its runtime-role options). Migrations themselves stay in the owning product; this owns no SQL.
- *
- * Plain JS with no bare imports, like migrate.mjs and roles.mjs: it runs under plain `node` in images without
- * shared's node_modules, so the caller passes its own `postgres` factory. The wording and the exit codes are a
- * contract with the deploy tooling that runs the compose `migrate` one-shot (the updater's health wait,
- * deploy/restore.sh, CI), byte-identical with the scripts this replaced:
- *  - no DATABASE_URL: `DATABASE_URL is required` on stderr, exit 1;
- *  - the migration run's and the role tail's own lines (migrate.mjs's `Applying …`, `Database is up to date.`,
- *    `Applied N migration(s).`, and `Runtime login <role> is in place.`), a failure propagating as an unhandled
- *    rejection and exit 1.
+ * The migrate one-shot every Postgres product runs in its image. No bare imports: it runs under plain `node` in
+ * images without shared's node_modules, so the caller passes its own `postgres`.
+ * The wording and exit codes are a contract with the deploy tooling: `DATABASE_URL is required` on stderr with
+ * exit 1, `Applying …`, `Database is up to date.`, `Applied N migration(s).`, `Runtime login <role> is in place.`,
+ * and a failure as an unhandled rejection with exit 1.
  */
 import { runMigrations } from "./migrate.mjs";
 import { ensureGrants, ensureRoles, roleOptions } from "./roles.mjs";
@@ -28,6 +17,7 @@ import { ensureGrants, ensureRoles, roleOptions } from "./roles.mjs";
  *   "CAPE_DB_APP_PASSWORD"; unset or empty means no role tail (development, CI's owner-only job)
  * @param {Parameters<typeof roleOptions>[0]} [opts.roles] the product's runtime-role options (its
  *   scripts/runtime-role.mjs constant); required when the password is set
+ * @param {(sql: import("postgres").Sql) => Promise<void>} [opts.beforeMigrations] set up a dedicated owner on the migration connection
  * @param {(ctx: { url: string }) => Promise<void>} [opts.afterMigrations] run between the migrations and the role
  *   tail on the same validated url (Library's hybrid-search vectors), so its output order is unchanged
  * @returns {Promise<{ url: string }>} the validated DATABASE_URL, for a product's own steps after the CLI
@@ -39,6 +29,7 @@ export async function runMigrateCli({
   migrationsDir,
   appPasswordEnv,
   roles,
+  beforeMigrations,
   afterMigrations,
 }) {
   if (typeof postgres !== "function") throw new Error("runMigrateCli: the caller's postgres factory is required");
@@ -51,8 +42,16 @@ export async function runMigrateCli({
     process.exit(1);
   }
 
-  // Ends its own client.
-  await runMigrations(postgres(url, { max: 1, onnotice: () => {} }), migrationsDir);
+  const sql = postgres(url, { max: 1, onnotice: () => {} });
+  if (beforeMigrations) {
+    try {
+      await beforeMigrations(sql);
+    } catch (error) {
+      await sql.end();
+      throw error;
+    }
+  }
+  await runMigrations(sql, migrationsDir); // Ends its own client.
   if (afterMigrations) await afterMigrations({ url });
 
   const appPassword = appPasswordEnv === undefined ? undefined : process.env[appPasswordEnv];

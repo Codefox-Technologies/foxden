@@ -8,11 +8,8 @@ import { Citations } from "./assistance/Citations";
 import { Markdown, rendersMarkdown } from "./Markdown";
 import { Loading, Skeleton, SkeletonText } from "@/packages/brand/react/Skeleton";
 import { ProductMark } from "@/packages/brand/react/Lockup";
-// The staff route is cookie-only, so a plain <img src> works. The visitor route
-// also accepts a bearer token (the embedded, third-party-cookie-blocked
-// carrier), which an <img> tag can never send — so the visitor side fetches
-// with the same headers every other visitor API call already carries, and
-// hands the <img> a local blob: URL instead.
+// The visitor route may be authorised by a bearer token (where third-party cookies are blocked), which an
+// <img> tag cannot send. So the visitor side fetches with headers and hands the <img> a blob: URL.
 function AttachmentThumb({ url, headers }: { url: string; headers?: Record<string, string> }) {
   const [src, setSrc] = useState<string | null>(headers ? null : url);
   const [failed, setFailed] = useState(false);
@@ -70,11 +67,6 @@ function Sources({ runId, userId }: { runId: string; userId: string }) {
       {error ? (
         <p className="error">{error}</p>
       ) : !run ? (
-        /* Shaped like one citation inside the frame Citations itself draws —
-           the same `.ai-evidence` rule, its heading, and the link, note and
-           quote under it — so opening the disclosure does not jump when the
-           run lands. The last place in Culpeo that reported a wait as the
-           word for it. */
         <Loading label="Loading sources">
           <div className="ai-evidence">
             <Skeleton width={112} height={13} />
@@ -280,7 +272,11 @@ export function MessageHistory({
             )}
             {message.attachments.length > 0 && (
               <div className="message-attachments">
-                {message.attachments.map((attachment) => (
+                {message.attachments.map((attachment) => !attachment.contentType.startsWith("image/") ? (
+                  <a key={attachment.id} className="detail-link" href={attachmentUrl(attachment.id)} download={attachment.filename ?? true}>
+                    {attachment.filename ?? "File"}
+                  </a>
+                ) : (
                   <AttachmentThumb
                     key={attachment.id}
                     url={attachmentUrl(attachment.id)}

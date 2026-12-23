@@ -2,106 +2,53 @@ import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 
 /**
- * Silence-driven unit builder for live capture.
- *
- * The capture (./audio.ts) records fixed QUANTUM-second WAVs on the clock;
- * nothing transcribes them directly. This module turns them into UNITS: 26 to
- * 29 s of audio that end on a pause, so a sentence is never cut mid-word and
- * every STT pass sees whole phrases with their context. Leaning to the top of
- * the safe range keeps cut edges rare and gives every decode maximal
- * context. A hard 29 s cap keeps one unit under the STT server's 30 s
- * one-pass limit (and in line with the demux lane's 28 s utterance + 300 ms
- * pre-roll) even when nobody pauses (a panel discussion, a screen share
- * narration), and each unit carries 1.5 s of the previous unit's tail so a
- * word straddling a cut still reaches STT whole; the transcription loop
- * (./transcribe.ts) suppresses the duplicated words in that overlap at
- * emission.
- *
- * How a cut is chosen: finished quanta are scanned for pauses (frames whose
- * RMS stays under a quiet threshold for 400 ms or more; the same semantics as
- * ffmpeg's silencedetect, computed in-process rather than as a second decode
- * pass). Of the pauses that would leave the unit at least TARGET_MIN_MS long,
- * the longest one wins, and the cut lands inside it (its midpoint, at most
- * PAUSE_CUT_INSET_MS deep). If no pause arrives by CAP_MS the unit is cut at
- * the cap; the audio past the cut is not lost, the next unit starts
- * OVERLAP_MS before it. The decision is pure (planCut): pause intervals in,
- * one cut point out.
- *
- * Units land in `<chunkDir>/units/` as `unit-NNNNN.wav` plus a sidecar
- * `unit-NNNNN.json` carrying the unit's real [startMs, endMs) window on the
- * capture timeline. The manifest is renamed into place after the WAV, so the
- * loop's "has a manifest" check is its completeness signal.
+ * Builds units of 26 to 29 s that end on a pause, so no word is cut and each STT pass sees whole phrases. With
+ * no pause the cut is at 29 s, under the STT server's 30 s one-pass limit. Each unit repeats 1.5 s of the one
+ * before; ./transcribe.ts removes the repeated words.
+ * Each unit has a JSON manifest, renamed into place after the WAV: the loop reads "has a manifest" as
+ * "complete".
  */
 
-/** Capture quanta (the segment muxer's files) are this many seconds. */
 export const QUANTUM_SECONDS = 5;
 
-/**
- * A unit is cut only at a pause, and only once it is at least this long.
- * Chunks lean to the top of the safe range: fewer cut edges, more decode
- * context, at the cost of live latency (see the PR).
- */
-export const TARGET_MIN_MS = 26_000;
-/**
- * Hard cap, under the STT server's 30 s one-pass admission limit and in line
- * with the demux lane's maxUtteranceMs 28 s + preRoll 300 ms: a unit is
- * never longer than this even if nobody pauses.
- */
+/** Long on purpose: fewer cuts and more context, at the cost of live latency. */
+const TARGET_MIN_MS = 26_000;
+/** Under the STT server's 30 s one-pass limit, and in line with the demux lane's 28 s plus 300 ms pre-roll. */
 export const CAP_MS = 29_000;
-/**
- * How much of the previous unit's tail rides at the head of the next one, so
- * a word the cut clipped is still whole somewhere. The loop suppresses the
- * words that fall entirely inside this head before emitting.
- */
-export const OVERLAP_MS = 1_500;
+/** So a word the cut clipped is whole somewhere. The loop drops the words that fall inside this head. */
+const OVERLAP_MS = 1_500;
 
-/** An RMS frame is this long; pause detection runs at frame resolution. */
 const FRAME_MS = 30;
-/**
- * A frame counts as quiet when its RMS is under this level (dBFS, full-scale
- * sine = 0). Speech sits well above it, the monitor sink's noise floor well
- * below; meeting audio with aggressive gating still clears it.
- */
+/** dBFS RMS. Speech sits well above it, the sink's noise floor well below. */
 const SILENCE_DBFS = -38;
-/** A quiet run must last at least this long to count as a pause (a cut).
- * Enforced on the merged list, after adjacent quanta's runs have been joined:
- * a silence straddling two quanta is two short runs until then. */
+/** Applied to the merged list: a silence across two quanta is two short runs until they are joined. */
 const MIN_PAUSE_MS = 400;
-/** A cut lands at most this far into the winning pause, keeping speech-tail
- * context on both sides. */
 const PAUSE_CUT_INSET_MS = 500;
 
-/** A silence interval on the absolute capture timeline (endMs exclusive). */
+/** On the capture timeline, endMs exclusive. */
 export interface Pause {
   startMs: number;
   endMs: number;
 }
 
-export type UnitReason = "pause" | "cap" | "tail";
+type UnitReason = "pause" | "cap" | "tail";
 
-/** What the writer leaves beside each unit WAV. */
 export interface UnitManifest {
   v: 1;
-  /** Unit index; segment ids downstream are `c<idx>s<k>`. */
+  /** Segment ids downstream are `c<idx>s<k>`. */
   idx: number;
   file: string;
-  /** Real window on the capture timeline, endMs exclusive. */
+  /** On the capture timeline, endMs exclusive. */
   startMs: number;
   endMs: number;
-  /** How much of this unit's head repeats the previous unit's tail. */
   overlapMs: number;
   reason: UnitReason;
 }
 
-/** The capture format: 16 kHz mono 16-bit PCM (audio.ts's ffmpeg args). */
+/** 16 kHz mono 16-bit PCM, as audio.ts's ffmpeg args. */
 const BYTES_PER_MS = 32;
 
-// ---------------------------------------------------------------------------
-// Pure helpers
-// ---------------------------------------------------------------------------
-
 export interface WavData {
-  /** Byte range of the PCM samples inside the buffer. */
   body: number;
   end: number;
   sampleRate: number;
@@ -109,10 +56,8 @@ export interface WavData {
 }
 
 /**
- * Pure: locate the PCM data of a 16-bit PCM WAV buffer, walking the RIFF
- * chunks rather than assuming a 44-byte header (ffmpeg writes a LIST/INFO
- * chunk first; see silence.ts for the same walk). Null when the buffer is not
- * a readable 16-bit PCM WAV.
+ * Walks the RIFF chunks rather than assume a 44-byte header: ffmpeg writes a LIST/INFO chunk first. Null when
+ * it is not a 16-bit PCM WAV.
  */
 export function wavDataOf(buf: Buffer): WavData | null {
   if (buf.length < 12 || buf.toString("ascii", 0, 4) !== "RIFF" || buf.toString("ascii", 8, 12) !== "WAVE") {
@@ -139,7 +84,7 @@ export function wavDataOf(buf: Buffer): WavData | null {
       if (end <= body) return null;
       return { body, end, sampleRate, channels };
     }
-    // RIFF chunks are word aligned: an odd size is followed by a pad byte.
+    // An odd size is followed by a pad byte.
     offset = body + size + (size & 1);
   }
   return null;
@@ -151,8 +96,7 @@ function durationMsOf(data: WavData): number {
   return (data.end - data.body) / bytesPerMs;
 }
 
-/** Pure: the mean square of the int16 samples in a byte range, normalized to
- * full scale. Empty ranges count as silence. */
+/** Empty ranges count as silence. */
 function meanSquareOf(buf: Buffer, start: number, end: number): number {
   let total = 0;
   let count = 0;
@@ -169,12 +113,8 @@ function meanSquareOf(buf: Buffer, start: number, end: number): number {
 const SILENCE_MEAN_SQUARE = Math.pow(10, SILENCE_DBFS / 10);
 
 /**
- * Pure: the quiet runs of one quantum of 16-bit PCM, as absolute intervals. A
- * run is a maximal stretch of FRAME_MS frames whose RMS stays under
- * SILENCE_DBFS. Every run is returned, however short: the MIN_PAUSE_MS filter
- * is applied on the merged list (planCut), because a silence straddling two
- * quanta is two short runs until the chunker joins them. `startMs` anchors
- * the timeline.
+ * Every quiet run, however short: MIN_PAUSE_MS is applied to the merged list (planCut), because a silence
+ * across two quanta is two short runs here.
  */
 export function detectPauses(
   buf: Buffer,
@@ -202,19 +142,15 @@ export function detectPauses(
   return pauses;
 }
 
-/** Append a frame run as an interval. The end overshoots by at most one frame
- * (a partial trailing frame counts whole), which addPause's adjacency
- * tolerance absorbs when the next quantum's runs arrive. */
+/** The end overshoots by at most one frame, which addPause's tolerance absorbs. */
 function pushPause(pauses: Pause[], startMs: number, fromFrame: number, toFrame: number): void {
   pauses.push({ startMs: startMs + fromFrame * FRAME_MS, endMs: startMs + toFrame * FRAME_MS });
 }
 
-export interface PlanCutInput {
-  /** The unit being built starts here (absolute capture timeline). */
+interface PlanCutInput {
+  /** On the capture timeline. */
   windowStartMs: number;
-  /** Everything recorded so far ends here. */
   audioEndMs: number;
-  /** Pauses known inside the window (any interval; out-of-window parts ignored). */
   pauses: readonly Pause[];
 }
 
@@ -224,12 +160,10 @@ export interface Cut {
 }
 
 /**
- * Pure: where to cut the unit that starts at windowStartMs, or null to keep
- * recording. The longest pause whose cut point lands in the 26-29 s band
- * wins (a pause anywhere in the band beats the cap); failing that, the hard
- * cap at CAP_MS once that much audio exists.
+ * The longest pause that cuts in the 26 to 29 s band wins; failing that, the cap once that much audio exists.
+ * Null: keep recording.
  */
-export function planCut(input: PlanCutInput): Cut | null {
+function planCut(input: PlanCutInput): Cut | null {
   const lo = input.windowStartMs + TARGET_MIN_MS;
   const hi = Math.min(input.windowStartMs + CAP_MS, input.audioEndMs);
 
@@ -237,21 +171,19 @@ export function planCut(input: PlanCutInput): Cut | null {
   const candidates: Candidate[] = [];
 
   for (const pause of input.pauses) {
-    // Only a real pause (a merged quiet run at least MIN_PAUSE_MS long) is a
-    // cut candidate; the tails of the merged list are filtered here.
+    // Filtered here, after merging.
     if (pause.endMs - pause.startMs < MIN_PAUSE_MS) continue;
-    // Cut inside the pause where it crosses the eligible band [lo, hi].
     const start = Math.max(pause.startMs, lo);
     const end = Math.min(pause.endMs, hi);
     if (end <= start) continue;
-    // Midpoint of the pause, at most PAUSE_CUT_INSET_MS deep; a pause that
-    // began before the band cuts at the band's edge, which is still silence.
+    // The midpoint, at most PAUSE_CUT_INSET_MS deep; a pause that began before the band cuts at the band's edge,
+    // which is still silence.
     let cut = pause.startMs + Math.min((pause.endMs - pause.startMs) / 2, PAUSE_CUT_INSET_MS);
     cut = Math.min(Math.max(cut, start), end);
     candidates.push({ cut, dur: pause.endMs - pause.startMs });
   }
 
-  // Longest pause wins; ties go to the earliest cut.
+  // Ties go to the earliest cut.
   let best: Candidate | null = null;
   for (const c of candidates) {
     if (!best || c.dur > best.dur) best = c;
@@ -263,11 +195,6 @@ export function planCut(input: PlanCutInput): Cut | null {
   return null;
 }
 
-// ---------------------------------------------------------------------------
-// The unit writer
-// ---------------------------------------------------------------------------
-
-/** Canonical capture-format WAV header around a PCM payload of `dataBytes`. */
 function captureWavHeader(dataBytes: number): Buffer {
   const header = Buffer.alloc(44);
   header.write("RIFF", 0, "ascii");
@@ -275,23 +202,20 @@ function captureWavHeader(dataBytes: number): Buffer {
   header.write("WAVE", 8, "ascii");
   header.write("fmt ", 12, "ascii");
   header.writeUInt32LE(16, 16);
-  header.writeUInt16LE(1, 20); // PCM
-  header.writeUInt16LE(1, 22); // mono
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
   header.writeUInt32LE(16_000, 24);
-  header.writeUInt32LE(32_000, 28); // byte rate
-  header.writeUInt16LE(2, 32); // block align
-  header.writeUInt16LE(16, 34); // bits per sample
+  header.writeUInt32LE(32_000, 28);
+  header.writeUInt16LE(2, 32);
+  header.writeUInt16LE(16, 34);
   header.write("data", 36, "ascii");
   header.writeUInt32LE(dataBytes, 40);
   return header;
 }
 
 /**
- * Slice one quantum file's PCM for [fromMs, toMs) of its window and return it
- * headerless. A real capture quantum is cut sample-exactly by the segment
- * muxer, so ms offsets through BYTES_PER_MS are exact; a file that does not
- * parse as capture-format WAV (a test fixture, a truncated header) goes in
- * whole, which keeps it non-silent and non-empty rather than inventing PCM.
+ * Without its header. Millisecond offsets are exact for a real quantum; a file that is not capture-format WAV
+ * goes in whole.
  */
 async function quantumSlice(path: string, fromMs: number, toMs: number): Promise<Buffer> {
   const buf = await readFile(path).catch(() => null);
@@ -303,28 +227,23 @@ async function quantumSlice(path: string, fromMs: number, toMs: number): Promise
   return buf.subarray(from, to);
 }
 
-// ---------------------------------------------------------------------------
-// The chunker state machine
-// ---------------------------------------------------------------------------
-
 export const UNITS_DIR = "units";
 
 export interface ChunkerOptions {
   chunkDir: string;
-  /** Capture start (audio.captureStartMs); anchors the absolute timeline. */
   captureStartMs: number;
-  /** Nominal quantum length; quantum N covers [captureStartMs + N*q, +(q)). */
+  /** Quantum N covers [captureStartMs + N*q, +q). */
   quantumMs: number;
   log?: (message: string) => void;
 }
 
 export interface Chunker {
-  /** Feed completed quanta (the caller leaves the newest out while ffmpeg
-   * writes it; re-feeding absorbed ones is a no-op). May write units and
-   * delete quanta the live window has passed. */
+  /**
+   * The caller leaves out the newest while ffmpeg writes it; feeding one again is a no-op. Deletes quanta the
+   * window has passed.
+   */
   absorb(paths: readonly string[]): Promise<void>;
-  /** End of capture: emit whatever is still buffered (less than one cap's
-   * worth after absorb), as the last unit. */
+  /** The last unit, less than one cap's worth. */
   flushTail(): Promise<void>;
 }
 
@@ -341,9 +260,7 @@ export function createChunker(opts: ChunkerOptions): Chunker {
 
   const quantumStartMs = (idx: number) => opts.captureStartMs + idx * opts.quantumMs;
 
-  /** One pause into the rolling list, merging a pause that continues the
-   * previous one: a silence straddling two quanta is scanned as two adjacent
-   * runs (up to a frame apart), and it is one pause. */
+  /** Merges a pause that continues the previous one across two quanta, up to a frame apart. */
   const addPause = (p: Pause): void => {
     const last = pauses[pauses.length - 1];
     if (last && p.startMs - last.endMs <= 2 * FRAME_MS && p.endMs > last.endMs) {
@@ -353,7 +270,7 @@ export function createChunker(opts: ChunkerOptions): Chunker {
     pauses.push({ startMs: p.startMs, endMs: p.endMs });
   };
 
-  /** Write [startMs, endMs) from the retained quanta, manifest last. */
+  /** The manifest goes last. */
   const writeUnit = async (endMs: number, reason: UnitReason): Promise<void> => {
     const startMs = windowStartMs;
     const idx = nextIdx;
@@ -382,8 +299,7 @@ export function createChunker(opts: ChunkerOptions): Chunker {
       overlapMs: Math.max(0, Math.min(OVERLAP_MS, startMs - opts.captureStartMs)),
       reason,
     };
-    // The manifest is named after the unit index, not the wav: the loop's
-    // completeness check is a `unit-NNNNN.json` readdir match.
+    // Named after the unit index: the loop's completeness check looks for `unit-NNNNN.json`.
     const jsonPath = join(unitsDir, `${basename(file, ".wav")}.json`);
     const tmpJson = `${jsonPath}.tmp`;
     await writeFile(tmpJson, JSON.stringify(manifest));
@@ -395,8 +311,6 @@ export function createChunker(opts: ChunkerOptions): Chunker {
     );
   };
 
-  /** Drop quanta the live window has passed: nothing from them is read again
-   * (the overlap reaches back from the window start, and OVERLAP_MS < quantum). */
   const dropPassedQuanta = async (): Promise<void> => {
     for (const [idx, q] of [...quanta.entries()]) {
       if (quantumStartMs(idx) + opts.quantumMs <= windowStartMs) {
@@ -406,7 +320,6 @@ export function createChunker(opts: ChunkerOptions): Chunker {
     }
   };
 
-  /** Cut while planCut has an answer; each cut advances the live window. */
   const cutWhilePlanned = async (): Promise<void> => {
     for (;;) {
       const cut = planCut({ windowStartMs, audioEndMs, pauses });
@@ -422,8 +335,7 @@ export function createChunker(opts: ChunkerOptions): Chunker {
     async absorb(paths) {
       if (done) return;
       for (const path of paths) {
-        // The index lives in the file name (chunk-%05d.wav); the directory
-        // above it can contain any digits at all (a mkdtemp tmpdir does).
+        // From the file name only: the directory above can contain digits.
         const idx = Number(basename(path).match(/(\d+)/)?.[1] ?? -1);
         if (idx <= lastAbsorbed) continue;
         lastAbsorbed = idx;
@@ -437,7 +349,7 @@ export function createChunker(opts: ChunkerOptions): Chunker {
             continue;
           }
         }
-        // Not parseable: still count its nominal window, with no pauses read.
+        // Not parseable: still count its window, with no pauses.
         audioEndMs = Math.max(audioEndMs, quantumStartMs(idx) + opts.quantumMs);
       }
       await cutWhilePlanned();
@@ -450,7 +362,6 @@ export function createChunker(opts: ChunkerOptions): Chunker {
       if (audioEndMs > windowStartMs + 1) {
         await writeUnit(audioEndMs, "tail");
       }
-      // Everything left fed the last units; nothing here is read again.
       for (const [, q] of quanta) await unlink(q.path).catch(() => {});
       quanta.clear();
     },

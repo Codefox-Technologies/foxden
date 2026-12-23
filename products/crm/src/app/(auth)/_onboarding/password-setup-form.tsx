@@ -7,11 +7,10 @@ import { Button, Field, Input } from "@/components/ui";
 import type { OnboardingFormState } from "../actions";
 
 /**
- * Name and password, twice, for a setup or an invitation link. The token
- * rides in a hidden field and is checked only by the submit that consumes it.
- * The address is shown, never asked: the link decides it. The policy's
- * bounds arrive as props: the module that holds them imports argon2, which a
- * client component must not.
+ * The address is shown, never asked: the link decides it. The token is checked only by the submit that
+ * consumes it.
+ * The policy's bounds arrive as props: the module that holds them imports argon2, which a client component
+ * must not.
  */
 export function PasswordSetupForm({
   action,

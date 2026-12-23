@@ -6,10 +6,7 @@ import { requireActionUser, viewerOf } from "@/lib/auth/require";
 import { getDb } from "@/lib/db/client";
 import { acceptPageProposal, declinePageProposal } from "@/lib/proposals/new-page";
 
-/**
- * A proposed page's review (0060; lib/proposals/new-page.ts): accept it into the space, or decline it. lib/proposals
- * decides the right again under the proposal's lock: these only carry what the screen sent.
- */
+/** lib/proposals decides the right again under the proposal's lock. */
 
 export type AcceptState = ActionState<{ pageId?: string }>;
 

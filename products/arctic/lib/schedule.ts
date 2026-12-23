@@ -1,28 +1,24 @@
 import { dayLabel } from "@codefox/shared/format";
 import type { Meeting } from "./types";
 
-/**
- * The schedule: one ascending, day-first read of every meeting, the shape a
- * calendar's schedule page draws. Past and future share a single list, oldest
- * first, so the page can open anchored on what happens next and a scroll
- * reaches in either direction: up into history, down into what is coming.
- *
- * This replaces the Show menu's buckets (All / Upcoming / Done / Today / This
- * week): a meeting no longer has to be filed under one of them, it just sits
- * on the timeline where it belongs.
- */
+export interface Scheduled {
+  id: string;
+  startedAt: string;
+  durationSec: number;
+  status: string;
+  allDay?: boolean;
+}
 
-export interface ScheduleDay {
-  /** Local midnight of the day, ISO. Stable React key. */
+/** One ascending list of past and future, so the page can open on what comes next. */
+
+export interface ScheduleDay<T extends Scheduled = Meeting> {
+  /** Local midnight, ISO. */
   key: string;
-  /** Local midnight of the day. */
   date: Date;
-  /** Where the day sits against `now`: the page dims the past and marks today. */
   when: "past" | "today" | "future";
-  /** "Today", "Tomorrow", "Monday 10 Sept", "10 Sept 2025" (shared `dayLabel`). */
+  /** "Today", "Tomorrow", "Monday 10 Sept", "10 Sept 2025". */
   label: string;
-  /** The day's meetings, soonest first. */
-  items: Meeting[];
+  items: T[];
 }
 
 export function startOfDay(d: Date): Date {
@@ -31,33 +27,29 @@ export function startOfDay(d: Date): Date {
   return s;
 }
 
-/** When the call ends, when its length is known; otherwise its start. */
-function endMs(m: Meeting): number {
+/** Its start when the length is unknown. */
+function endMs(m: Scheduled): number {
   const start = new Date(m.startedAt).getTime();
   return m.durationSec > 0 ? start + m.durationSec * 1000 : start;
 }
 
-/**
- * Ascending by start; the id breaks ties, so two meetings at the same minute
- * keep one order whatever order a refetch hands them back in.
- */
-function byStart(a: Meeting, b: Meeting): number {
+/** The id breaks ties, so the order never depends on how a refetch returns them. */
+function byStart(a: Scheduled, b: Scheduled): number {
   const d = +new Date(a.startedAt) - +new Date(b.startedAt);
   return d !== 0 ? d : a.id.localeCompare(b.id);
 }
 
 /**
- * The meeting the schedule opens on: the first one that has not finished yet,
- * so a live call wins over a future slot. Cancelled meetings never anchor.
- * Null when everything on the list is behind us.
+ * The first one not finished, so a live call wins. Never a cancelled meeting or an all-day event. Null when
+ * everything is over.
  */
-export function anchorMeeting(meetings: Meeting[], now: Date = new Date()): Meeting | null {
+export function anchorMeeting<T extends Scheduled>(meetings: T[], now: Date = new Date()): T | null {
   const ascending = [...meetings].sort(byStart);
   const end = now.getTime();
-  return ascending.find((m) => m.status !== "cancelled" && endMs(m) > end) ?? null;
+  return ascending.find((m) => m.status !== "cancelled" && !m.allDay && endMs(m) > end) ?? null;
 }
 
-function scheduleDay(date: Date, now: Date): ScheduleDay {
+function scheduleDay<T extends Scheduled>(date: Date, now: Date): ScheduleDay<T> {
   const today = startOfDay(now).getTime();
   const t = date.getTime();
   return {
@@ -69,22 +61,15 @@ function scheduleDay(date: Date, now: Date): ScheduleDay {
   };
 }
 
-/**
- * Group ascending by calendar day. Days keep first-appearance order, which for
- * an ascending input is chronological; within a day, agenda order.
- *
- * `withToday` puts today on the schedule even when nothing is booked on it,
- * in its place between yesterday and tomorrow: the now-line always has a day
- * to sit on, and "nothing today" is an answer the page should say out loud.
- */
-export function buildSchedule(
-  meetings: Meeting[],
+/** `withToday` puts today in its place even when empty, so the now-line has a day to sit on. */
+export function buildSchedule<T extends Scheduled>(
+  meetings: T[],
   now: Date = new Date(),
   { withToday = false }: { withToday?: boolean } = {},
-): ScheduleDay[] {
+): ScheduleDay<T>[] {
   const ascending = [...meetings].sort(byStart);
-  const days: ScheduleDay[] = [];
-  const byKey = new Map<string, ScheduleDay>();
+  const days: ScheduleDay<T>[] = [];
+  const byKey = new Map<string, ScheduleDay<T>>();
   for (const m of ascending) {
     const date = startOfDay(new Date(m.startedAt));
     const key = date.toISOString();
@@ -106,19 +91,14 @@ export function buildSchedule(
   return days;
 }
 
-/**
- * How many meetings one stretch of the schedule draws: a few screens, the
- * part someone is likely to read. The page draws more as the reader scrolls,
- * like a feed, so a calendar with years of meetings never renders them all.
- */
-export const FEED_BUDGET = 40;
+/** In meetings, a few screens: a calendar with years of them is never drawn whole. */
+const FEED_BUDGET = 40;
 
 /**
- * From day `at`, walk in `dir` taking whole days until `budget` meetings are
- * in or the schedule ends; the index of the last day taken. A day is never
- * split, so the edge of a stretch always falls between two days.
+ * Whole days from `at` in `dir` until `budget` meetings are in; the index of the last day taken. A day is
+ * never split.
  */
-export function feedEdge(days: ScheduleDay[], at: number, dir: 1 | -1, budget: number = FEED_BUDGET): number {
+export function feedEdge(days: ScheduleDay<Scheduled>[], at: number, dir: 1 | -1, budget: number = FEED_BUDGET): number {
   if (days.length === 0) return -1;
   let i = Math.max(0, Math.min(days.length - 1, at));
   let count = days[i]!.items.length;
@@ -127,4 +107,26 @@ export function feedEdge(days: ScheduleDay[], at: number, dir: 1 | -1, budget: n
     count += days[i]!.items.length;
   }
   return i;
+}
+
+/** Negative is the past. */
+function dayDiff(iso: string, now: Date): number {
+  const ms = startOfDay(new Date(iso)).getTime() - startOfDay(now).getTime();
+  return Math.round(ms / 86_400_000);
+}
+
+function isPending(m: Meeting, now: Date): boolean {
+  if (new Date(m.startedAt) > now) return true;
+  // An import whose start just passed is still waiting for the dispatch sweep.
+  return m.status === "upcoming" && dayDiff(m.startedAt, now) === 0;
+}
+
+/**
+ * Also list_meetings' status='upcoming'. Not a cancelled call, nor an import from a past day that was never
+ * joined.
+ */
+export function isUpcoming(m: Meeting, now: Date): boolean {
+  if (m.status === "cancelled") return false;
+  const diff = dayDiff(m.startedAt, now);
+  return diff > 0 || (diff === 0 && isPending(m, now));
 }

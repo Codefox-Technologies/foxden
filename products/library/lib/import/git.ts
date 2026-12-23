@@ -1,56 +1,26 @@
 /**
- * The markdown-folder importer, with git history (design §18 phase 1, Appendix A.3): a folder of a
- * repository, sorted into spaces by a destination map (a file the install keeps), each file a page and
- * each commit that touched it a version, with its author, time and commit id.
- *
- * - **Only the ref given (`main`) is read**, its whole history: every commit reachable from it, in
- *   order, renames followed. The state at the ref is the last word: a file a merge changed gets the
- *   merge as its last version.
- * - **History only for a file that always lived in one destination.** A file that moved between
- *   destinations (or into one from a path no rule covers) arrives with its current version only, so a
- *   team space never inherits a confidential past; its full history stays in git.
- * - **Deleted files arrive in the trash** with their history, trashed at the import (so they keep the
- *   trash's 30 days from now, not from when git lost them).
- * - **Through the write path.** Every version is made by `insertVersion` on channel `import`, under
- *   the page lock, so links, search and credential flags apply; a file that is not markdown becomes a
- *   file page through the store (`lib/files/`), and the extractor reads it like any upload.
- * - **Authors** are matched by address to people here, and the version is theirs. A commit by anyone
- *   else names its git author, marked as imported (`versions.imported_author`), and is nobody's
- *   account; its note keeps the address. Whoever ran the import is on every version it writes
- *   (`versions.imported_by`) and in the audit trail (one `import.git` row a run).
- * - **Idempotent.** A page is found again by its file's first path and commit (`pages.import_key`),
- *   and a commit already on it (`versions.source_commit`) is not imported twice: a second run adds
- *   only what is new.
- * - **Titles read as Notion's import makes them** (`titles.ts`): a doc's frontmatter title, its first H1
- *   or its file name made readable, a folder's name made readable, and a doc's opening H1 dropped
- *   when it only repeats the title.
- * - **Relative links become Library's** (`links.ts`): a link by path to a file this import brings in
- *   (`[openers](09-warm-openers.md)`, across spaces too) is written `[[Title|openers]]` in every
- *   version that holds it, naming the file that held the path at that commit; any other stays as
- *   written, and the report lists it with why. A mirror keeps git's paths.
- * - **A map names each space's type**: a `type` (a key of this organisation's space types, 0043) or a
- *   legacy `kind` (`team`, `company`, `client`, read through the type that answers to it). A space of a type
- *   whose spaces are each one party's (`forOneParty`: Clients by default) is named as that party is (its
- *   proper name, not a folder's): one already here in that type is reused when its name matches, the same
- *   words ignoring case, spacing and punctuation (as `slugify` reads them; the client-plan import names
- *   each space after its Fennec company, so "Lakeside University" finds that one), and refused
- *   when two do; else the import makes it, unlinked to Fennec until someone links it. A map names
- *   the party, so routing a file to one is configuration, never code. Any other space is found by its slug.
- * - **A page stays where it is.** A file whose page is in another space than the map now sends it to
- *   (the map changed since the last run) is skipped and reported: moving a page is a person's act.
- * - **Only an admin imports**, and only into a space they can edit or one the import makes.
- * - **One page per document** (H8, `renditions.ts`): a PDF or Word file this run brings in that is another format of a
- *   doc of the same import (the same name, in the same folder or in a "PDF" or "Word" folder beside it, in the same
- *   space) is marked a rendition of that doc instead of standing as a page of its own; the report lists each pair
- *   (`renditions`) and each file two docs answer to (`renditionsUnsure`). Only a file page the run makes is marked:
- *   one already here is left as it is (`suggest_renditions` and `mark_rendition` mark it on request).
- * - **A skip list** (the map's `skip`, else `DEFAULT_SKIP`: code, stylesheets, build leftovers, fixtures, system files)
- *   leaves out each file it matches that has no page here yet, listed in the report (`leftOut`); a file already here
- *   keeps arriving, since someone brought it in. `"skip": []` brings everything.
- * - **A dry run** reads git and the database and writes nothing: what would be made, per destination.
- *
- * A mirrored space (§5.7, `lib/mirror/run.ts`) is this importer run on every push: `readHistory`
- * reads from its last commit on and only the paths it follows, and `writeLineage` writes by its rules.
+ * Imports a folder of a git repository, sorted into spaces by a destination map: each file a page, each
+ * commit that touched it a version.
+ * - Only the given ref's history, renames followed. A file a merge changed gets the merge as its last
+ * version.
+ * - A file that moved between destinations arrives with its current version only, so a space never
+ * inherits a confidential past.
+ * - Deleted files arrive in the trash, trashed at the import, so they keep its 30 days from now.
+ * - Every version goes through `insertVersion`.
+ * - Authors are matched by address; anyone else is named as the git author (`imported_author`) and is
+ * nobody's account.
+ * - Idempotent: a page is found by its file's first path and commit (`import_key`), a version by
+ * `source_commit`.
+ * - Relative links become Library's (links.ts); a mirror keeps git's paths.
+ * - A space for one party is reused when its name matches as `slugify` reads it, and refused when two do.
+ * The map names the party: configuration, never code.
+ * - A file whose page is in another space than the map now says is skipped: moving a page is a person's
+ * act.
+ * - Only an admin imports, into a space they can edit or one the import makes.
+ * - A PDF or Word copy of a doc is marked its rendition (renditions.ts), only on pages this run makes.
+ * - The skip list leaves out only files with no page here yet.
+ * - A dry run writes nothing.
+ * A mirrored space (lib/mirror/run.ts) is this importer run on every push.
  */
 import { execFile, spawn } from "node:child_process";
 import { isUtf8 } from "node:buffer";
@@ -83,12 +53,9 @@ import { adminImporter } from "./operator";
 import { DEFAULT_SKIP, pairRenditions, SKIP_MAX, SKIP_PATTERN_MAX, skipper, type RenditionCandidate, type RenditionFolder } from "./renditions";
 import { importedDocTitle, importTitles, sharedTitles, type ImportTitles } from "./titles";
 
-// ---------------------------------------------------------------------------------------------
-// The destination map
-
 /** Where a path goes when it does not go to a space here. */
-export const ELSEWHERE = ["git", "client", "fennec", "retire"] as const;
-export type Elsewhere = (typeof ELSEWHERE)[number] | "unmapped";
+const ELSEWHERE = ["git", "client", "fennec", "retire"] as const;
+type Elsewhere = (typeof ELSEWHERE)[number] | "unmapped";
 
 const MapSchema = z.object({
   format: z.literal("library-destination-map.v1"),
@@ -126,9 +93,6 @@ export function destinationOf(map: DestinationMap, rel: string): string {
   return best?.to ?? "unmapped";
 }
 
-// ---------------------------------------------------------------------------------------------
-// Reading git (argv arrays, never a shell)
-
 const run = promisify(execFile);
 
 async function git(repo: string, args: string[]): Promise<string> {
@@ -147,7 +111,7 @@ async function* gitStream(repo: string, sha: string): AsyncGenerator<Uint8Array>
   if ((await exited) !== 0) throw new Error(`git could not read blob ${sha}`);
 }
 
-export interface Commit {
+interface Commit {
   sha: string;
   author: { name: string; email: string };
   at: Date;
@@ -158,7 +122,6 @@ export interface Change {
   commit: Commit;
   /** The file's git blob id at that commit. */
   blob: string;
-  /** Under the root. */
   path: string;
 }
 
@@ -194,9 +157,9 @@ function parseCommit(fields: string[]): Commit {
 }
 
 /**
- * Which files are read, when they are not every file under the root: `pathspec` narrows what git
- * reads (`:(glob)` patterns), and `match` is the final word on each path (relative to the root).
- * `since`: only the commits after it, with the files already there at it as lineages to add to.
+ * `pathspec` narrows what git reads (`:(glob)` patterns), and `match` is the final word on each path
+ * (relative to the root). `since`: only the commits after it, with the files already there at it as
+ * lineages to add to.
  */
 export interface ReadOptions {
   pathspec?: string[];
@@ -307,9 +270,6 @@ export async function readHistory(repo: string, ref: string, root: string, opts:
   return { head, commits, lineages: all, skipped: [...skipped].filter(([p]) => !atHead.has(p)).map(([p, reason]) => ({ path: p, reason })), order };
 }
 
-// ---------------------------------------------------------------------------------------------
-// The import
-
 export interface GitImportInput {
   importer: Viewer;
   repo: string;
@@ -318,18 +278,14 @@ export interface GitImportInput {
   dryRun: boolean;
 }
 
-export interface DestinationCounts {
+interface DestinationCounts {
   space: { slug: string; outcome: "existing" | "create" | "created" | "refused"; note?: string };
-  /** Files (pages) this run makes or adds to, and the versions it writes. */
   files: number;
   versions: number;
   /** Files that moved between destinations: their current version only. */
   withoutHistory: number;
-  /** Deleted files, arriving in the trash. */
   trashed: number;
-  /** Pages made for folders. */
   folders: number;
-  /** Already imported, nothing new. */
   upToDate: number;
   /** Relative links (`links.ts`): those that now name a page, those this run rewrote, those left as written. */
   links: LinkCounts;
@@ -342,7 +298,6 @@ export interface GitImportReport {
   head: string;
   commits: number;
   destinations: Record<string, DestinationCounts>;
-  /** Files not imported here, by where they go instead. */
   notImported: Record<Elsewhere, number>;
   unmapped: string[];
   /** Each file imported without its history, and the paths it had. */
@@ -352,7 +307,6 @@ export interface GitImportReport {
   renditions: Array<{ path: string; of: string; format: string; place: string }>;
   /** Files more than one doc of the import answers to: left as pages of their own. */
   renditionsUnsure: Array<{ path: string; docs: string[] }>;
-  /** Files the skip list leaves out, with the pattern that did. */
   leftOut: Array<{ path: string; pattern: string }>;
 }
 
@@ -528,7 +482,6 @@ export async function importGit(input: GitImportInput, d: { db?: Db; store?: Blo
     if (rivals) return { left: `${rivals === 1 ? "another page" : `${rivals} other pages`} in ${into} titled ${page.title} would be found first (a [[link]] names the oldest)` };
     return { space: page.space === from ? null : report.destinations[page.space]!.space.slug, title: page.title, headings: page.headings };
   };
-  /** A file's latest version: the links that now name a page, and the ones left as written. */
   const tally = (l: Lineage, counts: DestinationCounts, to: string) => {
     const text = heads.get(l);
     if (text === undefined || l.deleted) return;
@@ -691,11 +644,7 @@ function titleClashes(map: DestinationMap, heads: Map<Lineage, string>): Set<str
   return sharedTitles(docs);
 }
 
-/**
- * Which file held a path at a commit, by the order commits were read in (`History.order`), so a link
- * written at one commit names the file at its path then, through renames and a path used twice.
- * When none held it then, the next file to take it: the link was written just before its file.
- */
+/** When no file held the path at that commit, the next one to take it counts: the link was written just before its file. */
 function pathHolder(history: History): (rel: string, sha: string) => Lineage | null {
   const index = new Map(history.order.map((sha, i) => [sha, i]));
   const at = (sha: string) => index.get(sha) ?? history.order.length;
@@ -733,10 +682,7 @@ async function newFolders(db: Db, org: string, map: DestinationMap, spaceKey: st
   return n;
 }
 
-/**
- * Where one file's versions are written, and by whose rules: this folder import's, or a mirror's
- * (`lib/mirror/run.ts`), which is this importer run on every push.
- */
+/** A folder import's rules, or a mirror's (lib/mirror/run.ts). */
 export interface LineageWriter {
   db: Db;
   store: BlobStore;
@@ -745,7 +691,6 @@ export interface LineageWriter {
   spaceId: string;
   /** Who runs the import (a mirror's: whoever set it up): on every version's record, and the author of a folder's page. */
   fallbackAuthorId: string;
-  /** People here by address. */
   people: Map<string, string>;
   /** A folder's page key, and its version's note, from the folder's path under the root. */
   folder: (dir: string) => { key: string; note: string };
@@ -754,9 +699,8 @@ export interface LineageWriter {
   skipped: Array<{ path: string; reason: string }>;
   counts: { versions: number; folders: number };
   /**
-   * How pages are titled and bodies kept (`titles.ts`): a folder import's readable titles, with a
-   * doc's opening H1 dropped when it says its title. Without it (a mirror), a doc is titled by
-   * `docTitle`, a folder by its name, and every body is the file as git has it.
+   * Without it (a mirror), a doc is titled by `docTitle`, a folder by its name, and every body is the file
+   * as git has it.
    */
   titles?: ImportTitles;
   /** A doc version's text with its relative links made Library's (`links.ts`), for a folder import; a mirror keeps git's paths. */
@@ -764,8 +708,8 @@ export interface LineageWriter {
 }
 
 /**
- * Who a version from a commit is credited to: the person here with the git author's address, else the git author by
- * name (shown as imported, never an account). `by` ran the import, or set up the mirror, and is on the record only.
+ * The person here with the git author's address, else the git author by name (shown as imported, never an
+ * account). `by` ran the import, or set up the mirror, and is on the record only.
  */
 export function commitCredit(people: ReadonlyMap<string, string>, by: string, gitAuthor: { name: string; email: string }): { authorIds: string[]; imported: { by: string; author: string | null } } {
   const author = people.get(gitAuthor.email);
@@ -773,10 +717,8 @@ export function commitCredit(people: ReadonlyMap<string, string>, by: string, gi
 }
 
 /**
- * The page of the folder a file at `rel` is in (the folders above it made once, each an empty doc made as a folder,
- * found again by key); null at the top. A folder made for a file is credited as the commit that brought the file is
- * (`from`, its git author), so a mirror's folders are not the work of whoever set the mirror up; without one, the
- * importer's.
+ * Null at the top. A folder made for a file is credited as the commit that brought the file is (`from`),
+ * so a mirror's folders are not the work of whoever set the mirror up; without one, the importer's.
  */
 export async function folderPage(tx: Tx, w: LineageWriter, rel: string, from?: { name: string; email: string }): Promise<string | null> {
   const org = w.organisationId;
@@ -805,8 +747,7 @@ function bodyOf(w: LineageWriter, c: { change: Change; markdown: string }, title
   return w.links ? w.links(body, c.change) : body;
 }
 
-/** A file this import may not write to, said in the report. */
-export class Refused extends Error {}
+class Refused extends Error {}
 
 type Content = { change: Change; markdown: string } | { change: Change; file: { hash: string; size: number } };
 
@@ -815,7 +756,7 @@ export async function writeLineage(w: LineageWriter, l: { rel: string; pageKey: 
   const { db, store } = w;
   const org = w.organisationId;
   const doc = isMarkdown(l.rel);
-  // Bytes first, each in the store and verified before any row refers to it (§15.3).
+  // Bytes first, each in the store and verified before any row refers to it.
   const contents: Content[] = [];
   for (const change of l.fresh) {
     if (doc) {

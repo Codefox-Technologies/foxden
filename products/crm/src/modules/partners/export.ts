@@ -4,14 +4,10 @@ import { toCsv } from "@/modules/contacts/export";
 import { withCustomColumns, type CustomField, type RelationNames } from "@/modules/custom-fields/values";
 import type { PartnerRow } from "./repository";
 
-/** Serialize the Partners list (as listed) to RFC-4180 CSV; the partner's own fields are the last columns (K2). */
 export function partnersToCsv(rows: PartnerRow[], custom: readonly CustomField[] = [], names?: RelationNames): string {
   const headers = [
-    // "Partnership name", not "Partner": the header the partners IMPORT matches
-    // (/partnership[_ ]?name|partner[_ ]?name/) and the one `partners-example.csv`
-    // ships. Exporting "Partner" meant the round trip everyone actually uses —
-    // export, edit in Excel, re-import — found no name column and named each new
-    // partner after its company instead, reported as a clean success.
+    // "Partnership name", not "Partner": the import matches this header, so a re-imported export would
+    // otherwise name each new partner after its company.
     "Partnership name",
     "Kind",
     "Contact",
@@ -28,7 +24,7 @@ export function partnersToCsv(rows: PartnerRow[], custom: readonly CustomField[]
     "Payment notes",
     "Owner",
     "Since",
-    // How they are paid (K3), after the columns a file always had, so an older sheet's columns stay put.
+    // New columns go after the ones a file always had, so an older sheet's columns stay put.
     "Paid by",
     "Fixed amount per won deal",
   ];

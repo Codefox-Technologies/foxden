@@ -4,7 +4,7 @@ import { Usage, componentHref, sectionId } from '../documentation';
 import catalogue from '../generated/examples.json';
 import { EXAMPLES } from '../examples';
 import { PAGES } from './pages-list';
-import { Icon, ICON_NAMES, type IconName } from '@brand/react/icons';
+import { Icon, type IconName } from '@brand/react/icons';
 import { SectionHead } from '@brand/react/Frame';
 import { ToolbarBand } from '@brand/react/ToolbarBand';
 import { SearchInput } from '@brand/react/inputs';
@@ -34,7 +34,7 @@ import "@brand/css/kit.css"; // every family, the v9 instruments included
 /** Helpers with no look of their own: the catalogue shows what they are for instead of an empty box. */
 const HELPERS: Record<string, { icon: IconName; label: string }> = {
   'Spinner/VisuallyHidden': { icon: 'eye-off', label: 'Words for screen readers only' },
-  'icons/Icon': { icon: 'shapes', label: `${ICON_NAMES.length} interface glyphs` },
+  'icons/Icon': { icon: 'shapes', label: 'Interface glyphs' },
   'Notice/NavProgress': { icon: 'loader-circle', label: 'A bar at the window edge while a page loads' },
   // Mounted once per shell, or a whole page: a thumbnail of one would be a second copy.
   'Rail/Rail': { icon: 'panel-left', label: 'The rail beside this page' },
@@ -44,10 +44,6 @@ const HELPERS: Record<string, { icon: IconName; label: string }> = {
   'Toaster/Toaster': { icon: 'message-square', label: 'One per app, where toasts appear' },
   'SignInScreen/SignInScreen': { icon: 'log-in', label: 'The sign-in page' },
   'PhoneSign/PhoneSign': { icon: 'smartphone', label: 'The phone leg of a signing handoff' },
-  'Tabs/AnchorBehaviour': { icon: 'list', label: 'The contents links of AnchorNav' },
-  // Float under the caret while text is being written: a thumbnail would draw them loose over the page.
-  'Editor/EditorSuggestions': { icon: 'list', label: 'The / menu under the caret' },
-  'Editor/EditorBubble': { icon: 'bold', label: 'The tools over a selection' },
 };
 
 const familyOf = (page: string) => PAGES.find(p => p.href === page)?.label ?? page;

@@ -1,19 +1,10 @@
 /**
- * Comparing two versions of a page (design §6.4, §15.4), and the one version download comparing a
- * large doc needs. Both are read only after the page is found readable (`getPage`), and a version is
- * looked up within that page and organisation, so a number never reaches another page's text.
- *
- * - A doc compares as markdown: the reading view (components/history/CompareBody.tsx) highlights the
- *   words added and removed, and the raw diff is `lineDiff`, the MCP tool's.
- * - At most `MAX_DIFF_BYTES` (2 MB) of text a side; beyond it the screen says so and offers both
- *   versions to download. The text of a side over the cap is never read. Two versions that differ in
- *   too many places for `lineDiff`'s bounded diff are offered for download the same way.
- * - A file compares by its extracted text, which arrives with the files work's text diff
- *   (`fileVersionText`, a seam).
- * - An artifact (§10) compares as its HTML source, a line diff (`kind: "source"`), under the same cap.
- * - A credential-flagged version cannot leave Library (§16.4), so it is never offered as a download.
+ * A version is read only after the page is found readable, and within that page and organisation, so a
+ * number never reaches another page's text. A side over `MAX_DIFF_BYTES` is never read; it, or two
+ * versions too different for the bounded diff, is offered for download instead. A credential-flagged
+ * version is never offered as a download.
  */
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { DbOrTx } from "@/lib/db/client";
 import { versions } from "@/lib/db/schema";
 import { artifactVersion, readText } from "@/lib/artifacts/read";
@@ -35,16 +26,15 @@ export type Comparison =
   | { kind: "unavailable"; page: PageView; from: ComparedVersion; to: ComparedVersion; message: string };
 
 /**
- * SEAM (files): a file version's extracted text, for comparing a file's versions as text (§6.4: "for a
- * PDF, the extracted text as a diff"). The files work keeps it in `file_texts`; until the text diff is
- * built on it, no file version is compared and the screen says when it will be.
+ * Not built: a file version's extracted text (`file_texts`), for comparing versions as text. Until it is,
+ * no file version is compared and the screen says so.
  */
-export async function fileVersionText(_db: DbOrTx, _versionId: string): Promise<string | null> {
+async function fileVersionText(_db: DbOrTx, _versionId: string): Promise<string | null> {
   return null;
 }
 
 const UNAVAILABLE = {
-  file: "Comparing a file's versions arrives with the text diff of what Vulpes reads from them.",
+  file: "Comparing a file's versions arrives with the text diff of what is read from them.",
 };
 
 /** Two versions of a readable page, compared; null when the page is missing or unreadable, or either version is not one of its own. */
@@ -86,15 +76,17 @@ export async function compareVersions(db: DbOrTx, viewer: Viewer, pageId: string
 
 export type VersionFile = { ok: true; title: string; number: number; markdown: string } | { ok: false; reason: "not-found" | "flagged" };
 
-/** A doc version's markdown, to download (§15.4: "too large to compare, download both"). */
-export async function versionMarkdown(db: DbOrTx, viewer: Viewer, pageId: string, number: number): Promise<VersionFile> {
+/** A doc version's markdown, to download ("too large to compare, download both"). */
+export async function versionMarkdown(db: DbOrTx, viewer: Viewer, pageId: string, number: number | "latest"): Promise<VersionFile> {
   const page = await getPage(db, viewer, pageId);
   if (!page || page.kind !== "doc") return { ok: false, reason: "not-found" };
   const [row] = await db
-    .select({ markdown: versions.markdown, credentialFlagged: versions.credentialFlagged })
+    .select({ number: versions.number, markdown: versions.markdown, credentialFlagged: versions.credentialFlagged })
     .from(versions)
-    .where(and(eq(versions.organisationId, viewer.organisationId), eq(versions.pageId, pageId), eq(versions.number, number)));
+    .where(and(eq(versions.organisationId, viewer.organisationId), eq(versions.pageId, pageId), number === "latest" ? undefined : eq(versions.number, number)))
+    .orderBy(desc(versions.number))
+    .limit(1);
   if (!row || row.markdown === null) return { ok: false, reason: "not-found" };
   if (row.credentialFlagged) return { ok: false, reason: "flagged" };
-  return { ok: true, title: page.title, number, markdown: row.markdown };
+  return { ok: true, title: page.title, number: row.number, markdown: row.markdown };
 }

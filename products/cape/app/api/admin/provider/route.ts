@@ -1,29 +1,27 @@
+import { checkAccount, setupEnv } from "@/lib/provider/account";
 import { json, readBody, requireRole } from "@/lib/admin/http";
 import { env } from "@/lib/config/env";
 import { envManagesTelnyx, ProviderCredentialsUnreadable } from "@/lib/config/provider";
-import { providerView, saveProviderAccount, savedApiKey, setupApi, setupUnsupported, telnyxInventory, verifyTelnyxAccount } from "@/lib/provider";
+import { providerView, saveProviderAccount, savedApiKey, setupApi, setupUnsupported } from "@/lib/provider";
 import { saveBody } from "./schema";
 
 export const dynamic = "force-dynamic";
 
-/** Stage 6 B1: Settings → Provider — where the phone account comes from, and whether the engine runs on it yet. Never the key. */
+/** Never the key. */
 export async function GET(req: Request) {
   const user = await requireRole(req, "admin");
   if (user instanceof Response) return user;
-  return json({ provider: await providerView(env()) });
+  return json({ provider: await providerView(setupEnv(env(), req)) });
 }
 
 /**
- * Save the account (stage 6 B1/B2): refused while the environment holds any
- * `TELNYX_*` (it is the source; the two are never merged); verified against
- * Telnyx again here, and the chosen TeXML app and credential connection must
- * be on that account. Writes nothing to Telnyx.
- * The engine binds at boot, so the answer says the change is pending.
+ * Refused while the environment holds any `TELNYX_*`: it is then the source, and the two are never merged. Verified against
+ * Telnyx again here; writes nothing to Telnyx. The engine binds at boot, so the answer says the change is pending.
  */
 export async function PUT(req: Request) {
   const user = await requireRole(req, "admin", true);
   if (user instanceof Response) return user;
-  const e = env();
+  const e = setupEnv(env(), req);
   const unsupported = setupUnsupported(e);
   if (unsupported) return unsupported;
   if (envManagesTelnyx(e)) return json({ code: "provider_env_managed" }, 409);
@@ -32,14 +30,25 @@ export async function PUT(req: Request) {
   const apiKey = body.apiKey ?? await savedApiKey(e);
   if (apiKey === null) return json({ code: "api_key_required", field: "apiKey" }, 422);
   const api = setupApi(e, apiKey);
-  const verified = await verifyTelnyxAccount(api, body);
-  if (!verified.ok) return json(verified.refusal, 422);
-  const inventory = await telnyxInventory(api, e.BASE_URL);
-  if (body.texmlAppId !== null && !inventory.apps.some(a => a.id === body.texmlAppId)) return json({ code: "app_not_on_account", field: "texmlAppId" }, 422);
-  if (body.connectionId !== null && !inventory.connections.some(c => c.id === body.connectionId)) return json({ code: "connection_not_on_account", field: "connectionId" }, 422);
+  const checked = await checkAccount(e, api, body);
+  if (checked.refused) return checked.refused;
+  const { inventory, accountSid, existing } = checked;
+  // A recheck keeps a previously chosen resource on this account. Never
+  // select an arbitrary application or attach to another server's URL.
+  function choose(list: Array<{ id: string; matchesInstance: boolean }>, saved?: string | null) {
+    if (existing?.accountSid === accountSid && list.some(item => item.id === saved)) return saved ?? null;
+    const matches = list.filter(item => item.matchesInstance);
+    return matches.length === 1 ? matches[0].id : null;
+  }
+  const texmlAppId = body.texmlAppId === undefined ? choose(inventory.apps, existing?.texmlAppId) : body.texmlAppId;
+  const connectionId = body.connectionId === undefined ? choose(inventory.connections, existing?.connectionId) : body.connectionId;
+  if (env().CAPE_VOICE_DRIVER === "telnyx" && existing?.connectionId && existing.texmlAppId && (!texmlAppId || !connectionId))
+    return json({ code: "live_account_incomplete" }, 409);
+  if (texmlAppId !== null && !inventory.apps.some(a => a.id === texmlAppId)) return json({ code: "app_not_on_account", field: "texmlAppId" }, 422);
+  if (connectionId !== null && !inventory.connections.some(c => c.id === connectionId)) return json({ code: "connection_not_on_account", field: "connectionId" }, 422);
   try {
-    await saveProviderAccount({ userId: user.id, req }, e, { apiKey: body.apiKey ?? null, publicKey: body.publicKey, accountSid: body.accountSid,
-      texmlAppId: body.texmlAppId, connectionId: body.connectionId, verifiedAt: new Date() });
+    await saveProviderAccount({ userId: user.id, req }, e, { apiKey: body.apiKey ?? null, publicKey: body.publicKey, accountSid,
+      texmlAppId, connectionId, verifiedAt: new Date() });
   } catch (error) {
     if (error instanceof ProviderCredentialsUnreadable) return json({ code: "api_key_required", field: "apiKey" }, 422);
     throw error;

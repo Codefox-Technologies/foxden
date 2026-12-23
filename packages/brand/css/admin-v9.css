@@ -63,7 +63,7 @@
     0 8px 18px -8px color-mix(in srgb, var(--fx-shadow-ink) 55%, transparent);
   font-weight: 600;
 }
-:root[data-den="v9"][data-product="management"] .fx-btn-primary:not(:disabled):hover {
+:root[data-den="v9"][data-product="management"] .fx-btn-primary:not(:disabled, [aria-disabled="true"]):hover {
   background-image: linear-gradient(180deg, color-mix(in srgb, var(--fx-accent-fill-ink) 26%, var(--fx-accent-fill)), color-mix(in srgb, var(--fx-accent-fill-ink) 6%, var(--fx-accent-fill)) 70%);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--fx-accent-fill-ink) 30%, transparent),
     0 2px 4px color-mix(in srgb, var(--fx-shadow-ink) 30%, transparent),
@@ -71,7 +71,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   :root[data-den="v9"][data-product="management"] .fx-btn-primary { transition: transform var(--fx-motion) var(--fx-ease), box-shadow var(--fx-motion) var(--fx-ease), background-color var(--fx-motion) var(--fx-ease); }
-  :root[data-den="v9"][data-product="management"] .fx-btn-primary:not(:disabled):hover { transform: translateY(-1px); }
+  :root[data-den="v9"][data-product="management"] .fx-btn-primary:not(:disabled, [aria-disabled="true"]):hover { transform: translateY(-1px); }
 }
 /* A page's own actions, in its heading, are a size up from a control inside a card: they are the page's verbs. */
 :root[data-den="v9"][data-product="management"] .fx-head-band .fx-btn:not(.fx-btn-xs, .fx-btn-sm) { min-block-size: 40px; padding-inline: 16px; border-radius: 10px; }

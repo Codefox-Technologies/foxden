@@ -7,15 +7,9 @@ import { ScreenField } from "@/packages/brand/react/ScreenField";
 import { acceptInviteAction } from "./actions";
 
 /**
- * Name + password, then straight into the app. The token rides as a bound
- * argument rather than a form field: it is the credential, not an input.
- *
- * The name is held in state because React 19 resets a `<form action>` once
- * its action settles, refusals included: "That address already has an
- * account" used to come back over an empty name field. A refusal keeps what
- * was typed (den gate G7); the password is the one field it never keeps.
- * Each field says what is wrong under it before the form is sent; `minLength`
- * is the server's own floor, passed down by the page.
+ * The token is a bound argument, not a form field: it is the credential. The name is held in state because
+ * React 19 resets a `<form action>` once its action settles, refusals included. The password is never kept.
+ * `minLength` is the server's own floor.
  */
 export default function AcceptInviteForm({ token, minLength }: { token: string; minLength: number }) {
   const [name, setName] = useState("");

@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolServer as McpServer } from "../registry";
 import { z } from "zod/v3";
 import type { DashboardsLayer } from "./dashboards";
 import type { DataModelLayer } from "./data-model";
@@ -10,14 +10,10 @@ import type { NotificationRulesLayer } from "./notification-rules";
 import type { SavedViewsLayer } from "./saved-views";
 
 /**
- * The instance's whole configuration in one read (Corwin: "every
- * configuration has an MCP way"). No new service: it calls the same layers the
- * single reads do (list_settings, list_fields, list_pipelines and the rest),
- * so the answer is exactly theirs, and the settings a switched-off module or a
- * missing integration hides stay hidden. `changeWith` names the write for each
- * part, so an agent that read it can set another instance up the same way.
+ * Calls the same layers the single reads do, so the settings a switched-off module or a missing
+ * integration hides stay hidden. `changeWith` names the write for each part.
  */
-export interface ConfigurationSources {
+interface ConfigurationSources {
   listSettings(): Promise<Array<{ key: string; value?: unknown }>>;
   describeInstance(): Promise<unknown>;
   listPipelines(): Promise<unknown>;
@@ -30,27 +26,25 @@ export interface ConfigurationSources {
   paperKinds?: Pick<PaperKindsLayer, "listPaperKinds">;
   savedViews?: Pick<SavedViewsLayer, "listSavedViews" | "listFavourites" | "listColumns">;
   dashboards?: Pick<DashboardsLayer, "listDashboards" | "getDashboard" | "getOverviewLayout" | "getSidebarLayout" | "recordLayouts">;
-  /** The key owner's own alert switches, as set_my_alerts reads them. */
+  /** The key owner's own alert switches. */
   myAlerts?(): Promise<unknown>;
-  /** Admin only, as list_brands and list_automations are. */
   listBrands?(): Promise<unknown>;
   listAutomations?(): Promise<unknown>;
 }
 
-/** Each part of the answer, and the tools that change it. */
-export const CHANGE_WITH = {
-  instance: "the environment file on the box (DISABLED_MODULES and each integration's variables), then a restart",
-  settings: "set_setting (managers): pages_off, record_layout, hidden_fields, required_fields, hidden_columns, lead_stage_labels, the nouns, the numbers a card states (expected_commission_pct, coverage_bands, connected_call_seconds, meeting_not_recorded_hours, rebook_overdue_days, task_reminder_minutes, deal_moved_days, deal_stuck_days, deal_warmth_bands, deal_warmth_score, deal_stage_age_shown_days, winback_due_days, winback_trend_months, closed_on_board_days, quote_numbering, quote_layout, engagement_bands, engagement_quiet_days, engagement_score, prediction_model, prediction_temperature, portal_closing_soon_days, portal_stalled_days, outreach_credit_days, meeting_length_minutes, win_rate_good_pct, document_view_windows, paper_stale_days, outbound_agent_post_formats), the business clock where the box does not set it (business_timezone, phone_region, business_week, business_hours, business_holidays, business_week_start) and the rest",
+const CHANGE_WITH = {
+  instance: "set_setting disabled_modules (managers) for the optional modules; each integration's variables in the environment file on the box, then a restart",
+  settings: "set_setting (managers): pages_off, record_layout, hidden_fields, required_fields, hidden_columns, lead_stage_labels, the nouns, the numbers a card states (expected_commission_pct, connected_call_seconds, meeting_not_recorded_hours, rebook_overdue_days, task_reminder_minutes, deal_moved_days, deal_stuck_days, deal_warmth_bands, deal_warmth_score, deal_stage_age_shown_days, winback_due_days, closed_on_board_days, quote_numbering, quote_layout, engagement_bands, engagement_score, portal_closing_soon_days, portal_stalled_days, outreach_credit_days, document_view_windows, paper_stale_days, outbound_agent_post_formats), the business clock where the box does not set it (business_timezone, phone_region, business_week, business_hours, business_holidays, business_week_start) and the rest",
   fields: "create_custom_field, update_custom_field (managers); set_setting hidden_fields and required_fields for built-in fields",
   picklists: "set_picklist_option, merge_picklist_option (managers)",
   leadStages: "set_lead_stage (managers)",
   pipelines:
-    "create_pipeline, rename_pipeline, duplicate_pipeline, archive_pipeline, add_stage, rename_stage, update_stage, move_stage, archive_stage, remove_stage, set_stage_probability, set_pipeline_pulse_handoff_stage (managers)",
+    "create_pipeline, update_pipeline, duplicate_pipeline, archive_pipeline, add_stage, update_stage, move_stage, archive_stage, remove_stage (managers)",
   milestoneSteps: "set_milestone_step (managers)",
   paperKinds: "set_paper_kind (managers); set_setting paper_templates for a brand's templates (managers)",
   targets: "set_target, set_call_target (managers)",
   views: "save_view, delete_view, pin_view",
-  dashboards: "create_dashboard, update_dashboard, delete_dashboard, set_default_dashboard",
+  dashboards: "create_dashboard, update_dashboard, delete_dashboard",
   overview: "set_overview_layout (scope everyone: managers)",
   sidebar: "set_sidebar_layout; its teamOff (or set_setting pages_off) for everyone (managers)",
   recordLayout: "set_record_layout (scope team: managers)",
@@ -59,22 +53,16 @@ export const CHANGE_WITH = {
   alerts: "set_my_alerts; set_setting new_lead_alert_sources, reply_task_sources and first_response_business_days for everyone (managers)",
   notificationRules: "set_notification_rule (managers); set_setting new_lead_alerts and partner_lead_alerts are its older names",
   brands: "update_brand (managers)",
-  automations: "create_automation, update_automation, set_automation_enabled, delete_automation (managers)",
+  automations: "save_automation, delete_automation (managers)",
   documents:
-    "set_setting confidential_documents_visible_to, client_documents_in, client_spaces_for and file_documents_in_library (managers); move_documents_to_library once client_documents_in is library (managers); set_picklist_option on the document kinds and the decision topics, with role for a decision topic (managers)",
+    "set_setting confidential_documents_visible_to and client_spaces_for (managers); clientDocumentsIn is not a setting: documents live in Vulpes Library while it is connected, and here otherwise; move_documents_to_library while it is library (managers); set_picklist_option on the document kinds and the decision topics, with role for a decision topic (managers)",
 } as const;
 
-/** The settings that are the documents module's; hidden, with the module, when it is off. */
+/** Hidden, with the documents module, when it is off. */
 const DOCUMENTS_SETTING = "confidential_documents_visible_to";
 const value = (settings: Array<{ key: string; value?: unknown }> | undefined, key: string) => settings?.find((row) => row.key === key)?.value;
 
-/**
- * The documents module's configuration (the client record): who
- * sees confidential documents, the kinds a document can be (the profile is
- * the system one) and the topics a decision can be about (a cumulative role
- * keeps every decision standing). Read from the same settings and option
- * lists as the rest of the answer; absent where the module is off.
- */
+/** Read from the same settings and option lists as the rest of the answer; absent where the module is off. */
 function documentsPart(settings: Array<{ key: string; value?: unknown }> | undefined, picklists: unknown) {
   const visibleTo = settings?.find((row) => row.key === DOCUMENTS_SETTING);
   if (!visibleTo) return undefined;
@@ -82,11 +70,9 @@ function documentsPart(settings: Array<{ key: string; value?: unknown }> | undef
   const options = (list: string) => lists.find((p) => p.list === list)?.options ?? [];
   return {
     confidentialDocumentsVisibleTo: visibleTo.value,
-    // Phase 2: where client documents live, and which companies get a client space in Library.
+    // Library while it is connected, never a choice, and which companies get a client space there.
     clientDocumentsIn: value(settings, "client_documents_in"),
     clientSpacesFor: value(settings, "client_spaces_for"),
-    // A copy of each new version filed in Library while documents live here.
-    fileDocumentsInLibrary: value(settings, "file_documents_in_library"),
     documentKinds: options("document_kind"),
     decisionTopics: options("decision_topic"),
   };
@@ -176,9 +162,8 @@ export function registerConfigurationTools(
 }
 
 /**
- * A setup as one file (the configuration plan's Day 5, PLAT-09), as Settings,
- * Workspace downloads and applies it: admin only, registered only for an
- * admin's key and refused by the binding too. `modules/setup` holds the rules.
+ * Admin only, registered only for an admin's key and refused by the binding too. `modules/setup` holds the
+ * rules.
  */
 export interface SetupLayer {
   exportConfiguration(): Promise<unknown>;

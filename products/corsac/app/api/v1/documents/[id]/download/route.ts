@@ -2,13 +2,13 @@ import { requireApiKey, requireKeyDocument } from "@/lib/api/auth";
 import { problem } from "@codefox/shared/http/problems";
 import { extractMeta } from "@/lib/ceremony/http";
 import { db } from "@/lib/db/client";
-import { attachmentDisposition, latestRevision, recordAccess } from "@/lib/seal/verify";
+import { contentDisposition } from "@codefox/shared/files/serve";
+import { latestRevision, recordAccess } from "@/lib/seal/verify";
 import { getObject } from "@/lib/storage";
 
 /**
- * GET /api/v1/documents/{id}/download — the sealed artifact, always the
- * LATEST revision (each revision is a strict byte extension of the last).
- * Every download leaves an access_log row, like the dashboard routes.
+ * Always the latest revision (each is a strict byte extension of the last). Every download leaves an
+ * access_log row.
  */
 export async function GET(
   req: Request,
@@ -28,7 +28,7 @@ export async function GET(
     headers: {
       "content-type": "application/pdf",
       "content-length": String(bytes.length),
-      "content-disposition": attachmentDisposition(`${doc.title} (signed).pdf`),
+      "content-disposition": contentDisposition(`${doc.title} (signed).pdf`),
       "cache-control": "private, no-store",
     },
   });

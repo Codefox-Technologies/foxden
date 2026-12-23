@@ -9,10 +9,7 @@ import { SyncIcon } from "./SyncIcon";
 import { NAVIGATION_MESSAGES, type NavigationMessages } from "./messages/navigation";
 export { Breadcrumbs, type BreadcrumbItem, type BreadcrumbsProps } from "./FrameBreadcrumbs";
 
-/** Page furniture over css/kit/frame.css. Static wrappers stay server-renderable;
- * only the breadcrumb overflow menu and the existing copy action need a client.
- * Slots accept the product's own actions, chips and people without new dialects.
- */
+/** Static wrappers stay server-renderable; only the breadcrumb overflow menu and the copy action need a client. */
 export interface TopBarProps extends ComponentProps<"header"> {
   /** Ancestor trail followed by the current page; also supplies the mobile back link. Omitted on a bar that is the
    * shell's own rather than a page's (a softphone's state above every page), which then draws its end alone. */

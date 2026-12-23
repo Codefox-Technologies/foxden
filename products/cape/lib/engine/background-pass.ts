@@ -1,13 +1,7 @@
 /**
- * A pass that runs beside the heartbeat tick, never inside it (DB A4): provider
- * reads can take their full timeout, and a tick that awaited them could let the
- * engine and executor leases expire. One pass at a time — a kick while one is
- * running starts nothing — and a failure is reported, never thrown into the
- * tick. Every decision the pass makes still takes the current lease checks.
- *
- * `stop()` refuses further kicks, tells the running pass to stop between steps,
- * and waits for it: shutdown must not stop the leases under a pass still using
- * them.
+ * Runs beside the heartbeat tick, never inside it: a tick that awaited provider reads could let the leases expire.
+ * One pass at a time, and a failure is reported, never thrown into the tick. `stop()` waits for the running pass:
+ * shutdown must not stop the leases under it.
  */
 export interface BackgroundPass { kick(): boolean; stop(): Promise<void> }
 

@@ -127,12 +127,6 @@ export function AssistancePanel({
   const notices = (
     <>
       {policy.aiBlocked && <p className="ai-notice">{AI_BLOCKED_WORDS[policy.aiBlocked]}</p>}
-      {/* The run list would not load, but the conversation beside it still
-          reads, so this is the banner rather than inline text — and it was the
-          last place in the product writing one by hand, as a `role="alert"`
-          paragraph with the retry button inside the paragraph, which is the
-          drift ErrorNotice.tsx's header names. Only before the first answer:
-          a refresh that fails after it is the poll's toast (usePoll). */}
       {!!result.error && !result.data && (
         <ErrorNotice
           retryLabel="Refresh assistance"
@@ -173,10 +167,6 @@ export function AssistancePanel({
       )}
     </>
   );
-  // A run with nothing to read (review, failure, staleness) is one quiet line under the mark; a run with a body
-  // earns the body, and the chrome around it stays just as small.
-  // The three states in which the agent produced something it would not send,
-  // so the machine line says so and names where the work went instead.
   const withheld = ["needs_review", "failed", "stale"].includes(run?.state ?? "");
   const card = shown && !pending && (
     <div className={`ai-result${run.body ? "" : " ai-result-note"}`}>
@@ -207,12 +197,6 @@ export function AssistancePanel({
                           : "Request in progress"}
           </h4>
         )}
-        {/* The suite's machine line (canon §7.6): the one voice for anything a
-            machine produced — who wrote it, then what and when, in the shared
-            mono register with its mark, and no colour of its own. This was a
-            hand-rolled muted paragraph at 12.5px, a size no type register has.
-            The separator between the attribution and the time is drawn by the
-            component's own CSS, so it is not written here. */}
         <MachineLine
           className="ai-attribution"
           by={

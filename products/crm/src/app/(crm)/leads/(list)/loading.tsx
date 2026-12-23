@@ -3,11 +3,6 @@ import { Skeleton } from "@brand/react/Skeleton";
 import { ListSkeleton } from "@/components/list-skeleton";
 import deck from "../lead-deck.module.css";
 
-// The page's own shape in the view the URL asks for, so nothing moves when it
-// arrives (Dorian, Corwin): the heading with its buttons, the bar
-// with the filter chip and the four views, the three tabs, the results line,
-// then the table (rows three lines tall), the compact table, the deck or the
-// board.
 export default function LeadsLoading() {
   return (
     <ListSkeleton
@@ -27,7 +22,6 @@ export default function LeadsLoading() {
   );
 }
 
-/** `LeadDeck`: its toolbar, the focused card on the stage, the slider line and the strip of names. */
 function DeckSkeleton() {
   return (
     <section className={deck.deck}>
@@ -42,7 +36,6 @@ function DeckSkeleton() {
           <Skeleton width={38} height={30} />
         </div>
       </div>
-      {/* The stage is the focused card's height and 48px: a card of six facts. */}
       <div className={deck.stage} style={{ height: 459 }}>
         <div className={`${deck.card} ${deck.focused}`} style={{ "--offset": 0, "--depth": 0 } as CSSProperties}>
           <div className={deck.identity}>

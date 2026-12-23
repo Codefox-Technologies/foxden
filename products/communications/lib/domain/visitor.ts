@@ -1,4 +1,5 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
+import { sha256Hex } from "@codefox/shared/auth/tokens.ts";
 import { sql } from "drizzle-orm";
 import { autoActive } from "@/lib/ai/policy";
 import type { Database } from "@/lib/db/client";
@@ -6,16 +7,13 @@ import { emailAvailable } from "@/lib/email/transport";
 import { AppError } from "@/lib/errors";
 import { notFound, validateBody } from "./access";
 import { appendIncomingMessage } from "./incoming";
+import { noteOwnerLookup } from "./owner-notice";
 import { ATTACHMENTS_MAX_PER_MESSAGE, storeAttachment, type AttachmentUpload } from "./attachments";
 import { INBOX_RETIRED_MESSAGE } from "./inboxes";
 import { decodeCursor, projectMessagePage } from "./projection";
 import type { ConversationStatus, MessageProjectionRow, MessageView } from "./types";
 
 const VISITOR_SESSION_MS = 30 * 24 * 60 * 60 * 1000;
-
-function tokenDigest(token: string): string {
-  return createHash("sha256").update(token).digest("hex");
-}
 
 type VisitorSessionRow = {
   id: string;
@@ -39,7 +37,7 @@ async function visitorSession(db: Database, token: string, lock = false): Promis
     join inboxes i on i.id = vs.inbox_id
     join channel_identities ci on ci.id = vs.channel_identity_id
     join contacts ct on ct.id = ci.contact_id
-    where vs.token_digest = ${tokenDigest(token)} and vs.expires_at > now()
+    where vs.token_digest = ${sha256Hex(token)} and vs.expires_at > now()
     limit 1
     ${lock ? sql`for update of vs` : sql.empty()}
   `);
@@ -48,7 +46,7 @@ async function visitorSession(db: Database, token: string, lock = false): Promis
 
 // Where reply emails go for this visitor, and whether they still want them.
 // available is false when this instance cannot send email, and the chat then never asks for an address for updates.
-export type VisitorEmail = { address: string | null; updates: boolean; available: boolean };
+type VisitorEmail = { address: string | null; updates: boolean; available: boolean };
 
 export async function startVisitorSession(
   db: Database,
@@ -62,11 +60,9 @@ export async function startVisitorSession(
   const inboxRows = await db.execute(sql`select id, retired_at from inboxes where slug = ${input.inboxSlug.trim().toLowerCase()} limit 1`);
   const inbox = inboxRows[0] as { id: string; retired_at: Date | string | null } | undefined;
   if (!inbox) throw notFound();
-  // One of the two doors a conversation comes through at a hosted address (`restartVisitorSession` is the
-  // other), so one of the two places a retired channel is refused. Distinct from `notFound`, and 410 rather
-  // than 404, because the address is not wrong — it is closed, and the visitor-facing copy that follows a 404
-  // ("check the address") would send a person looking for a typo. Everything a retired channel already holds
-  // keeps working: resuming a session, reading its messages, replying in it.
+  // One of the two places a retired channel is refused (`restartVisitorSession` is the other). 410 rather than 404:
+  // the copy after a 404 ("check the address") would send a person looking for a typo. What a retired channel already
+  // holds keeps working.
   if (inbox.retired_at) throw new AppError("inbox_retired", 410, INBOX_RETIRED_MESSAGE);
 
   const token = randomBytes(32).toString("base64url");
@@ -84,16 +80,15 @@ export async function startVisitorSession(
     `);
     await transaction.execute(sql`
       insert into visitor_sessions (id, inbox_id, channel_identity_id, token_digest, expires_at)
-      values (${sessionId}, ${inbox.id}, ${identityId}, ${tokenDigest(token)}, ${expiresAt.toISOString()}::timestamptz)
+      values (${sessionId}, ${inbox.id}, ${identityId}, ${sha256Hex(token)}, ${expiresAt.toISOString()}::timestamptz)
     `);
   });
   return { token, sessionId, expiresAt };
 }
 
-// A fresh session for the same contact: the visitor asked for a new conversation, so the new row keeps the inbox
-// and channel identity (no intro form again) and starts with no conversation — one is created lazily on the next
-// message, exactly as after startVisitorSession. The old session is left valid: a stale frame that loses its
-// credential tells the host page to drop the stored token, which would erase the replacement this returns.
+// A fresh session for the same contact, keeping the inbox and channel identity; the conversation is created on the
+// next message. The old session is left valid: a stale frame that loses its credential tells the host page to drop
+// the stored token, which would erase the replacement this returns.
 export async function restartVisitorSession(
   db: Database,
   token: string,
@@ -109,7 +104,7 @@ export async function restartVisitorSession(
   const expiresAt = new Date(Date.now() + VISITOR_SESSION_MS);
   await db.execute(sql`
     insert into visitor_sessions (id, inbox_id, channel_identity_id, token_digest, expires_at)
-    values (${sessionId}, ${session.inbox_id}, ${session.channel_identity_id}, ${tokenDigest(nextToken)}, ${expiresAt.toISOString()}::timestamptz)
+    values (${sessionId}, ${session.inbox_id}, ${session.channel_identity_id}, ${sha256Hex(nextToken)}, ${expiresAt.toISOString()}::timestamptz)
   `);
   return { token: nextToken, sessionId, expiresAt };
 }
@@ -166,10 +161,8 @@ export async function sendVisitorMessage(
     const tx = transaction as unknown as Database;
     const session = await visitorSession(tx, token, true);
     if (!session) throw notFound();
-    // Lock order is inbox, then conversation, matching lockAiConversation: the
-    // agent run this transaction may enqueue references the inbox, and a staff
-    // request holding the inbox while waiting on the conversation would
-    // otherwise deadlock with it.
+    // Lock order is inbox, then conversation, matching lockAiConversation, or this deadlocks with a staff request
+    // that holds the inbox while waiting on the conversation.
     await tx.execute(sql`select id from inboxes where id = ${session.inbox_id} for update`);
 
     let conversationId = session.conversation_id;
@@ -225,10 +218,8 @@ export async function sendVisitorMessage(
   return getVisitorConversation(db, token);
 }
 
-// Scoped to this visitor's own conversation: an attachment id from a different
-// conversation, or from before a reconnect changed which conversation this
-// session points at, is a 404 rather than a cross-conversation read. So is an
-// image on a staff note: the note never reaches the visitor, nor does its file.
+// Scoped to this visitor's own conversation: any other attachment id is a 404. So is an image on a staff note, which
+// never reaches the visitor.
 export async function getVisitorAttachment(db: Database, token: string, attachmentId: string): Promise<{ storageKey: string; contentType: string }> {
   const session = await visitorSession(db, token);
   if (!session || !session.conversation_id) throw notFound();
@@ -286,6 +277,7 @@ export async function setVisitorEmail(db: Database, token: string, input: { emai
     update contacts set email = ${email}, email_notifications = ${email !== null},
       email_verified = case when ${changed} then false else email_verified end
     where id = ${session.contact_id}`);
+  if (changed && session.conversation_id) await noteOwnerLookup(db, session.conversation_id);
   return { address: email, updates: email !== null, available: emailAvailable() };
 }
 
@@ -296,6 +288,7 @@ export async function resumeVisitorSession(
   db: Database,
   input: { inboxSlug: string; conversationId: string; contactId: string },
 ): Promise<{ token: string; sessionId: string; expiresAt: Date }> {
+  if (!input.conversationId) return askingVisitorSession(db, input);
   const rows = await db.execute(sql`
     select ci.id as identity_id, c.inbox_id from conversations c
     join inboxes i on i.id = c.inbox_id
@@ -309,7 +302,22 @@ export async function resumeVisitorSession(
   const expiresAt = new Date(Date.now() + VISITOR_SESSION_MS);
   await db.execute(sql`
     insert into visitor_sessions (id, inbox_id, channel_identity_id, conversation_id, token_digest, expires_at)
-    values (${sessionId}, ${row.inbox_id}, ${row.identity_id}, ${input.conversationId}, ${tokenDigest(token)}, ${expiresAt.toISOString()}::timestamptz)`);
+    values (${sessionId}, ${row.inbox_id}, ${row.identity_id}, ${input.conversationId}, ${sha256Hex(token)}, ${expiresAt.toISOString()}::timestamptz)`);
+  return { token, sessionId, expiresAt };
+}
+
+// The same for somebody with no question yet (lib/client-door.ts): the conversation is made by their first message.
+async function askingVisitorSession(db: Database, input: { inboxSlug: string; contactId: string }): Promise<{ token: string; sessionId: string; expiresAt: Date }> {
+  const token = randomBytes(32).toString("base64url");
+  const sessionId = randomUUID();
+  const expiresAt = new Date(Date.now() + VISITOR_SESSION_MS);
+  const made = await db.execute(sql`
+    insert into visitor_sessions (id, inbox_id, channel_identity_id, token_digest, expires_at)
+    select ${sessionId}::uuid, i.id, ci.id, ${sha256Hex(token)}, ${expiresAt.toISOString()}::timestamptz
+    from channel_identities ci join inboxes i on i.id = ci.inbox_id
+    where ci.contact_id = ${input.contactId} and ci.channel = 'web' and i.slug = ${input.inboxSlug.trim().toLowerCase()} and i.retired_at is null
+    order by ci.created_at limit 1 returning id`);
+  if (!made[0]) throw notFound();
   return { token, sessionId, expiresAt };
 }
 

@@ -1,48 +1,37 @@
 /**
- * What Meet's live captions said, kept by time.
- *
- * Meet revises the line it is writing in place and scrolls older lines away, so
- * a poll cannot treat each read as new text. `observe` follows a line across
- * polls (same speaker, the new text extends or rewrites the start of the old);
- * a read that matches nothing open starts a new line. A line SETTLES once it has
- * stopped changing or has scrolled off, and is then handed out exactly once. If
- * the speaker carries on in the block after it was handed out, only the new tail
- * becomes a line, so nothing is said twice. Pure: the caller supplies the clock
- * and the reads.
+ * Meet revises the line it is writing in place and scrolls older ones away, so a poll must not treat each read
+ * as new text. A line settles once it stops changing or scrolls off, and is handed out exactly once; if its
+ * block carries on, only the new tail becomes a line.
  */
 
 import type { CaptionLine } from "./join/meetCaptions.js";
 
-export interface LoggedCaption {
+interface LoggedCaption {
   id: number;
   speaker: string;
   text: string;
-  /** Wall-clock ms the line was first seen. Meet draws a line a beat after it is spoken. */
+  /** Wall-clock ms; Meet draws a line a moment after it is spoken. */
   firstMs: number;
-  /** Wall-clock ms it was last seen changing. */
   lastMs: number;
-  /** Handed out by `settle`. */
   emitted: boolean;
 }
 
 export interface CaptionLog {
   observe(nowMs: number, lines: readonly CaptionLine[]): void;
-  /** Lines that have stopped changing (or scrolled off) and were not handed out yet. */
   settle(nowMs: number, opts?: { force?: boolean }): LoggedCaption[];
-  /** Share (0 to 1) of [startMs, endMs] that some caption line was on screen for. */
+  /** 0 to 1. */
   coverage(startMs: number, endMs: number): number;
   size(): number;
 }
 
-/** A line is final once it has not changed for this long. */
 export const CAPTION_SETTLE_MS = 3000;
-/** Meet draws a line this long after its first word is spoken; a line's span starts that much earlier. */
+/** Meet draws a line this long after its first word, so a line's span starts that much earlier. */
 export const CAPTION_LAG_MS = 1500;
 
 const words = (s: string): string[] => s.toLowerCase().split(/\s+/).filter(Boolean);
 
-/** The same line, revised: one text extends the other, or they open with the same three words. */
-export function sameLine(a: string, b: string): boolean {
+/** One text extends the other, or they open with the same three words. */
+function sameLine(a: string, b: string): boolean {
   const x = a.toLowerCase();
   const y = b.toLowerCase();
   if (x.startsWith(y) || y.startsWith(x)) return true;
@@ -53,21 +42,20 @@ export function sameLine(a: string, b: string): boolean {
   return wa.slice(0, n).join(" ") === wb.slice(0, n).join(" ");
 }
 
-/** A block on screen: its whole text, and the line that carries what of it is not out yet. */
 interface Block {
   speaker: string;
   full: string;
-  /** Characters of `full` already handed out (or superseded) before `line` began. */
+  /** Characters of `full` handed out, or superseded, before `line` began. */
   base: number;
   line: LoggedCaption;
 }
 
 export function createCaptionLog(opts: { maxLines?: number } = {}): CaptionLog {
-  // A 4 h call stays small, but the log is bounded anyway: the oldest go first.
+  // A bound; the oldest go first.
   const maxLines = opts.maxLines ?? 5000;
   const lines: LoggedCaption[] = [];
   let nextId = 0;
-  // The blocks on screen at the last read, oldest first.
+  // Oldest first.
   let open: Block[] = [];
 
   const add = (speaker: string, text: string, nowMs: number): LoggedCaption => {
@@ -90,15 +78,12 @@ export function createCaptionLog(opts: { maxLines?: number } = {}): CaptionLog {
         next.push(block);
         if (text === block.full) continue;
         if (!block.line.emitted) {
-          // Still being written: the line follows the block, minus what an
-          // earlier line already carried.
+          // Still being written: the block's text, minus what an earlier line carried.
           block.line.text = text.slice(block.base).trim();
           block.line.lastMs = nowMs;
         } else {
-          // The line already went out. If the block carried on at a word
-          // boundary (Meet may add the full stop to the old words in the same
-          // update), only what is new is a new line; "Friday" to "Fridays" or
-          // a stop added on its own is a rewrite, and what was said stands.
+          // The line already went out. If the block carried on at a word boundary only the new part is a line; "Friday"
+          // to "Fridays", or a full stop added, is a rewrite and what was said stands.
           const rest = text.toLowerCase().startsWith(block.full.toLowerCase()) ? text.slice(block.full.length) : "";
           const tail = /^[.,!?;:]*\s/.test(rest) ? rest.replace(/^[.,!?;:]*/, "").trim() : "";
           if (tail) {
@@ -149,14 +134,14 @@ export function createCaptionLog(opts: { maxLines?: number } = {}): CaptionLog {
 
 export interface CaptionPollOptions {
   log: CaptionLog;
-  /** One read of the lines on screen; null when it could not be read. */
+  /** Null when it could not be read. */
   read: () => Promise<{ lines: readonly CaptionLine[] } | null>;
   signal: AbortSignal;
   intervalMs?: number;
   now?: () => number;
 }
 
-/** Poll the captions into the log until the signal fires. Never throws. */
+/** Never throws. */
 export async function pollCaptions(opts: CaptionPollOptions): Promise<void> {
   const now = opts.now ?? Date.now;
   const interval = opts.intervalMs ?? 700;

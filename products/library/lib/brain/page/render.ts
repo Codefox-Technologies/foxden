@@ -1,56 +1,40 @@
 /**
- * An overview page's text (H6): what the brain writes, line by line, and how it lands
- * on a page a person may have changed. Pure, so a test reads the page.
- *
- * - **Sections from the template.** The organisation's template keyed `overview` (the starter "Overview",
- *   lib/templates/starters.ts) gives the page its front matter, its opening lines and the heading of each of its seven
- *   sections, in order; a section the template lacks takes the starter's heading. An organisation renames, rewords or
- *   reorders headings there, never in code. The page keeps the headings it was first written with: a later run finds
- *   each section by the heading the brain last wrote for it.
- * - **Every line cites, and the page says when.** A claim ends with a numbered marker per source, `[1][2]`, each a
- *   link to the exact version it rests on (`[\[1\]](/p/<id>/cited?v=N)`, the briefing's address, lib/brain/brief/
- *   render.ts), so a line still resolves to its version and forgetting a call still finds it by that link
- *   (lib/brain/listen/scrub.ts). The sources are listed once, under Sources, each with its number, its title, its
- *   version and its dates; a page keeps its number for as long as a line cites it. The day is said once, in the status
- *   line: when the page was last checked and, where that was another day, when the sources were last read. A timeline
- *   line links its page. A claim with no source is never written.
- * - **The form earlier** ended each claim `(from [Title, vN](/p/<id>/cited?v=N); ...; checked <day>)`.
- *   Every reader here still reads it (`claimOf`, `withoutDays`, the owner rule, which goes by a line's whole text);
- *   `isLegacyLine` finds the brain's lines still in it, and ./keep.ts then writes the page's own lines again once.
- * - **Whose a line is.** A line is the brain's when the first version that holds it was written by the brain's agent,
- *   as scrub.ts decides it; a line of the template (a placeholder) counts as the brain's to replace; every other line is
- *   a person's and is never changed, moved out of its section or removed.
- * - **What is written and what is proposed.** The first time, every section is written. After that the brain rewrites
- *   its own lines of the opening status, "Where it stands", the timeline and the sources; for the four sections between,
- *   what a newer source adds or corrects is a proposal for a person to accept (`proposed`), never a write.
- * - **Delivery, once a deal is won** (H12). The seven sections are the template's first seven headings, by position,
- *   so a section that is there only once a deal is won cannot sit among them without moving every later heading of
- *   every organisation's template. It is an eighth: its heading the template's eighth where it has one, else the
- *   starter's ("Delivery"), added after the others the first time the space has a won deal, and from then on found by
- *   that heading or by the brain's own won lines in it. Its lines are the brain's, facts without AI, rewritten like the
- *   timeline's; a person's lines there stay. One a person removed after the brain started it is left removed.
+ * An overview page's text, and how it lands on a page a person may have changed.
+ * - The organisation's template keyed `overview` gives the seven headings, in order, so they are renamed
+ * there, never in code. A page keeps the headings it was first written with.
+ * - Every claim ends with numbered markers, each a link to the exact version it rests on
+ * (`[\[1\]](/p/<id>/cited?v=N)`), which is also how forgetting a call finds it
+ * (lib/brain/listen/scrub.ts). A page keeps its number while a line cites it. A claim with no source is
+ * never written.
+ * - An older form, `(from [Title, vN](...); checked <day>)`, is still read, and written again once
+ * (`isLegacyLine`).
+ * - A line is the brain's when the first version holding it was; a template placeholder is the brain's to
+ * replace; every other line is a person's and is never changed, moved or removed.
+ * - The first time every section is written. After that the brain rewrites its own lines of the status,
+ * "Where it stands", the timeline and the sources; the four sections between are proposals (`proposed`).
+ * - Delivery is an eighth section, added after the others once a deal is won, because the seven are found
+ * by position. One a person removed is left removed.
  */
 import { formatDate } from "@codefox/shared/format";
 import { STARTER_TEMPLATES } from "@/lib/templates/starters";
 import { PURGED } from "@/lib/write/purge";
 import { OVERVIEW_KEY } from "./key";
 import type { Cite } from "../brief/assemble";
-import { citeHref, label, liveBriefingHref, plain } from "../brief/render";
+import { citeHref, label, plain, roomsOfHref } from "../brief/render";
 
 /** The sections, in the template's order: 1 where it stands, 2 people, 3 asked, 4 proposed, 5 open, 6 timeline, 7 sources. */
 export const SECTIONS = ["stands", "people", "asked", "proposed", "open", "timeline", "sources"] as const;
 export type Section = (typeof SECTIONS)[number];
 /** The sections the brain writes the first time only; afterwards it proposes. */
-export const PROPOSED_SECTIONS: readonly Section[] = ["people", "asked", "proposed", "open"];
+const PROPOSED_SECTIONS: readonly Section[] = ["people", "asked", "proposed", "open"];
 
 export interface OverviewTemplate {
   front: string;
   intro: string[];
-  /** A heading per section, in `SECTIONS` order. */
   headings: string[];
   /**
-   * The Delivery section's heading (H12): the template's eighth where that is the starter's Delivery section (it holds
-   * the starter's line), renamed; else the starter's. Never one of the seven: null where the seven hold it already.
+   * The template's eighth heading where that section holds the starter's line, else the starter's. Null
+   * where the seven hold it already.
    */
   delivery: string | null;
   /** Every line the template holds (by `lineBody`): placeholders the brain may replace, and the opening it keeps. */
@@ -67,7 +51,6 @@ export interface Parsed {
   sections: Array<{ heading: string; lines: string[] }>;
 }
 
-/** A line's text after its list marker. */
 export const lineBody = (raw: string): string => raw.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, "").trim();
 const fold = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
 const isList = (raw: string) => /^\s*(?:[-*+]|\d+[.)])\s+/.test(raw);
@@ -76,15 +59,15 @@ const isList = (raw: string) => /^\s*(?:[-*+]|\d+[.)])\s+/.test(raw);
 const MARKER = /\[\\?\[(\d+)\\?\]\]\(\/p\/([^/)?\s]+)(?:\/cited)?\?v=(\d+)\)/g;
 /** A line's markers at its end (linked, or bare as a reader or a model copies them), and a day after them. */
 const MARKS_TAIL = /(?:\s*(?:\[\\?\[\d+\\?\]\]\([^)\s]*\)|\\?\[\d+\\?\]))+(?:\s*\(checked [^()]*\))?\s*$/;
-/** The form earlier: `... (from [Title, vN](/p/...); checked <day>)`. */
+/** The older form: `... (from [Title, vN](/p/...); checked <day>)`. */
 const LEGACY_TAIL = / \(from .*; checked \d{1,2} [A-Z][a-z]+ \d{4}\)$/;
 
-/** Whether a line is a claim in the form earlier, citing a page by its whole title. */
+/** Whether a line is a claim in the older form, citing a page by its whole title. */
 export const isLegacyLine = (body: string): boolean => LEGACY_TAIL.test(body) && body.includes("](/p/");
 
 /**
- * What a line claims, without its citation and checked day: how a claim already on the page, or turned down, is
- * recognised. Reads both forms: numbered markers at the line's end, and the older `(from ...; checked <day>)`.
+ * What a line claims without its citation and checked day, in either form: how a claim already on the
+ * page, or turned down, is recognised.
  */
 export function claimOf(raw: string): string {
   const body = lineBody(raw);
@@ -93,7 +76,7 @@ export function claimOf(raw: string): string {
 }
 
 /** A citation's marker: its number, linked to the exact version. */
-export const marker = (n: number, c: Pick<Cite, "pageId" | "kind" | "version">): string => `[\\[${n}\\]](${citeHref(c)})`;
+const marker = (n: number, c: Pick<Cite, "pageId" | "kind" | "version">): string => `[\\[${n}\\]](${citeHref(c)})`;
 
 export interface Numbered {
   pageId: string;
@@ -101,8 +84,8 @@ export interface Numbered {
 }
 
 /**
- * The numbers a page's text already gives its sources: each marker and each numbered source line, the first use of a
- * number winning. `skip` leaves out one section by its heading (Sources itself, when asking what the lines cite).
+ * The first use of a number wins. `skip` leaves out one section by its heading (Sources, when asking what
+ * the lines cite).
  */
 export function numbersOn(markdown: string, skip: string | null = null): Map<number, Numbered> {
   const out = new Map<number, Numbered>();
@@ -141,7 +124,7 @@ function tidy(lines: string[]): string[] {
   return out;
 }
 
-export function writeParsed(p: Parsed): string {
+function writeParsed(p: Parsed): string {
   const parts = [tidy(p.intro).join("\n"), ...p.sections.map((s) => `## ${s.heading}\n\n${tidy(s.lines).join("\n")}`.trimEnd())].filter(Boolean);
   return `${p.front}${p.front ? "\n" : ""}${parts.join("\n\n")}\n`;
 }
@@ -149,9 +132,8 @@ export function writeParsed(p: Parsed): string {
 const STARTER = STARTER_TEMPLATES.find((t) => t.key === OVERVIEW_KEY)!.markdown;
 
 /**
- * Delivery's heading (H12 review 4). An eighth section of an organisation's template is taken for it only where it is
- * the starter's Delivery section, its line kept and its heading the organisation's: a template made before Delivery
- * existed may have an eighth section of its own, which is never taken for it. Never one of the seven.
+ * A template's eighth section is taken only where it is the starter's Delivery section, its line kept: an
+ * older template may have an eighth section of its own. Never one of the seven.
  */
 function deliveryHeading(own: Parsed, headings: string[], starter: Parsed["sections"][number]): string | null {
   const starterLines = new Set(starter.lines.filter((l) => l.trim()).map(lineBody));
@@ -197,7 +179,6 @@ export interface PersonClaim extends Claim {
   link: string | null;
 }
 
-/** What the model wrote for sections 1 to 5, each claim citing pages the payload carried; `replaces` names a line it corrects. */
 export interface AiSections {
   stands: Claim[];
   people: Array<PersonClaim & { replaces: string | null }>;
@@ -226,7 +207,7 @@ export interface Stage {
   status: "open" | "won" | "lost";
 }
 
-/** A won deal, for the Delivery section (H12): the day Fennec says it was won, or null where nothing says. */
+/** A won deal, for the Delivery section: the day Fennec says it was won, or null where nothing says. */
 export interface Won {
   deal: { id: string; title: string };
   wonAt: Date | null;
@@ -236,9 +217,8 @@ export interface Won {
 export const WON_PREFIX = "Won in Fennec";
 
 /**
- * The brain's own won line and deal line, by their whole shape (H12 review 3): the words and then the deal's link as
- * its source, which no claim can hold (a model's text is written with its brackets taken out, `plain`). How a won
- * line's section is found again, how a run knows it started Delivery, and which line of "Where it stands" is the deal's.
+ * The brain's own won line and deal line, by their whole shape: the words, then the deal's link as its
+ * source. No claim can hold it, since a model's brackets are taken out (`plain`).
  */
 const WON_LINE = /^Won in Fennec(?: on [^()[\]]+)? \(from \[\[fennec:deal\/[^\]|]+\|/;
 const DEAL_LINE = /^(?:Stage in Fennec: [^[\]]* \(from \[\[fennec:deal\/[^\]|]+\||The deal in Fennec: \[\[fennec:deal\/[^\]|]+\]\])/;
@@ -256,21 +236,17 @@ const NOT_YET_PREFIX = "Not written yet:";
 export const NOT_YET = (why: string) => `${NOT_YET_PREFIX} ${why}`;
 export const STATUS_PREFIX = "Kept by the brain";
 /**
- * The starter's opening sentence earlier, which said each line names its day: a page (or an organisation's
- * template) that still holds it word for word gets the starter's sentence of today in its place. Any other opening
- * line, an organisation's own above all, stays.
+ * The starter's older opening sentence: a page that still holds it word for word gets the starter's
+ * current one. Any other opening line stays.
  */
 const OLD_OPENING = "Where things stand with them, on one page. Each line names the source it comes from and the day it was last checked; a line with no source is not written.";
 
 /** A line that holds no claim: the template's, "Nothing yet." or "Not written yet: ...". A proposal that adds to a section replaces them. */
-export const isPlaceholder = (template: OverviewTemplate, body: string): boolean => template.lines.has(body) || body === EMPTY || body.startsWith(NOT_YET_PREFIX);
+const isPlaceholder = (template: OverviewTemplate, body: string): boolean => template.lines.has(body) || body === EMPTY || body.startsWith(NOT_YET_PREFIX);
 /** A line that says the section was never written: the template's, or "Not written yet: ..." (the model did not answer). */
 const isUnwritten = (template: OverviewTemplate, body: string): boolean => template.lines.has(body) || body.startsWith(NOT_YET_PREFIX);
 
-/**
- * A page's text without the days the brain stamps on it (`checked <day>`, `read <day>`, `last checked <day>`): what two
- * runs' texts are compared by, so a page whose only change would be the day files nothing.
- */
+/** What two runs' texts are compared by, so a page whose only change would be the day files nothing. */
 export const withoutDays = (markdown: string): string => markdown.replace(/\b(checked|read) \d{1,2} [A-Z][a-z]+ \d{4}\b/g, "$1");
 
 /** A dash used as punctuation becomes a comma (the house style has none), a dash in a range a hyphen. */
@@ -290,8 +266,8 @@ export function statusDays(body: string): { checked: string; read: string } | nu
 }
 
 /**
- * The lines, as written on `day`. `number` gives each cited page its number on this page (./keep.ts keeps a page's
- * number from run to run); `roles` are the template's words for who a person is.
+ * `number` gives each cited page its number on this page; `roles` are the template's words for who a
+ * person is.
  */
 export function lineWords(day: string, o: { number?: (c: Cite) => number; roles?: Roles } = {}) {
   const number = o.number ?? (() => 0);
@@ -327,7 +303,7 @@ export function lineWords(day: string, o: { number?: (c: Cite) => number; roles?
       `- [${n}] ${titled(s.cite)}${s.why.length ? `: ${s.why.map((w) => `${w.what === "call" ? "the call of" : w.what} ${formatDate(w.at, { timeZone })}`).join(", ")}` : ""}`,
     /** A number a line still cites whose page is no longer one every reader of the space reads: never its title. */
     gone: (n: number) => `- [${n}] A page that is no longer among this space's open pages.`,
-    rooms: (slug: string) => `Room visits and signatures are shown to the people who may see this space's rooms, in [the live briefing](${liveBriefingHref(slug)}).`,
+    rooms: (slug: string) => `Room visits and signatures are shown to the people who may see [this space's rooms](${roomsOfHref(slug)}), in each room's Activity.`,
   };
 }
 
@@ -373,17 +349,15 @@ function propose(lines: string[], items: Array<{ line: string; replaces: string 
 export interface Composed {
   /** What the brain writes as a version, where it may. */
   direct: string;
-  /** `direct` with what it proposes made too: the proposal's text, where it differs. */
   proposed: string;
   /** Sections not found on the page (a person renamed or removed their heading): left as they are. */
   missing: Array<Section | "delivery">;
 }
 
 /**
- * The Delivery section this run would write (H12): `lines` null leaves it as it is; `heading` the template's (null: none
- * can be used); `startedUnder` the heading of the section the brain first wrote a won line in on this page, if it ever
- * did, so a section not found now is one a person removed, never added again; `start` says a section may be added at
- * all (the moment is on), where none is there yet.
+ * `lines` null leaves the section as it is; `heading` null: none can be used; `startedUnder` is where the
+ * brain first wrote a won line, so a section not found now is one a person removed and is never added
+ * again; `start` says a section may be added at all.
  */
 export interface DeliveryInput {
   heading: string | null;
@@ -393,8 +367,8 @@ export interface DeliveryInput {
 }
 
 /**
- * The page as this run leaves it. `latest` is the page's text now (null for a new page); `headings` the brain's last
- * written headings (else the template's); `first` whether the brain has written the page before.
+ * `latest` is null for a new page; `headings` the brain's last written ones, else the template's; `first`
+ * that the brain has not written the page before.
  */
 export function composeOverview(input: {
   latest: string | null;
@@ -409,9 +383,8 @@ export function composeOverview(input: {
   declined: ReadonlySet<string>;
   delivery?: DeliveryInput;
   /**
-   * The deal's line for "Where it stands" (none, or one), facts without AI (H12): where the run writes no other line
-   * there (the model did not answer, or had nothing new to read), it still takes the place of the brain's own deal line,
-   * so the stage on the page is Fennec's now whatever else the run writes.
+   * Where the run writes no other line there, it still takes the place of the brain's own deal line, so the
+   * stage on the page is Fennec's now.
    */
   deal?: string[];
 }): Composed {
@@ -437,7 +410,7 @@ export function composeOverview(input: {
     const section = at(s);
     if (section) section.lines = rewrite(section.lines, next, input.owner);
   }
-  // The deal's line follows Fennec on every run (H12), even where "Where it stands" is not written afresh.
+  // The deal's line follows Fennec on every run, even where "Where it stands" is not written afresh.
   if (input.deal && !input.lines.stands && !input.first) {
     const section = at("stands");
     if (section) {
@@ -448,7 +421,7 @@ export function composeOverview(input: {
       section.lines = [...kept.slice(0, pos), ...input.deal, ...kept.slice(pos)];
     }
   }
-  // Delivery (H12): only a section the brain started (one holding its won line, whatever a person renamed it, or the
+  // Delivery: only a section the brain started (one holding its won line, whatever a person renamed it, or the
   // one it started under), or, never started, the template's own untouched copy of it; added after the rest the first
   // time there is a won deal, never once a person removed it, and never beside a person's own section of that name.
   const d = input.delivery;
@@ -471,10 +444,9 @@ export function composeOverview(input: {
       else page.sections.push({ heading: d.heading, lines: d.lines });
     }
   }
-  // A middle section never written (it holds a template line or "Not written yet", and nothing else but blank lines)
-  // is written directly once the model answers (`proposals[s]` given, if empty), as the first time. Any other line,
-  // the brain's or a person's (a proposal they accepted, a line they wrote), or a section a person emptied, means
-  // the section was written: what is new there is proposed.
+  // A middle section that holds only a template line or "Not written yet" is written directly once the model
+  // answers. Any other line, or a section a person emptied, means it was written, and what is new is
+  // proposed.
   const unwritten = new Set<Section>();
   for (const s of PROPOSED_SECTIONS) {
     const items = input.proposals[s];
@@ -526,10 +498,9 @@ export const OVERVIEW_SCHEMA = {
 };
 
 /**
- * What kind of source a page is, where Library knows (./assemble.ts): `call`, a call's notes, a record of what was
- * said; `sent`, a version that was sent to them; `outside`, text that came from outside the organisation (a document,
- * an email); `plan`, our own preparation (a plan, a script, a call sheet), which says what we intend, never what
- * happened; `file`, an uploaded file, and `page`, any other page, where only the text says.
+ * `call`: a call's notes, a record of what was said. `sent`: a version sent to them. `outside`: text from
+ * outside the organisation. `plan`: our own preparation, which says what we intend, never what happened.
+ * `file` and `page`: only the text says.
  */
 export type SourceIs = "call" | "sent" | "outside" | "plan" | "file" | "page";
 
@@ -552,12 +523,11 @@ export interface Us {
 }
 
 /**
- * Why a claim of the model's was left out, counted for the run's log: `uncited`, no page the payload carried;
- * `empty`, nothing said; `ours`, one of our own people listed as theirs; `repeated`, a person named twice;
- * `not-verbatim`, a quote that is in no page it cites word for word; `our-plan`, something "they asked for" found only
- * in our own preparation or in what we sent; `not-sent`, something "we proposed" that no sent version or call record holds.
+ * `uncited`: no page the payload carried. `ours`: one of our own people listed as theirs. `not-verbatim`:
+ * a quote in no page it cites. `our-plan`: something "they asked for" found only in our preparation or in
+ * what we sent. `not-sent`: something "we proposed" that no sent version or call record holds.
  */
-export const DROP_WORDS = {
+const DROP_WORDS = {
   uncited: "citing no page that was read",
   empty: "saying nothing",
   ours: "naming one of our own people as theirs",
@@ -610,15 +580,12 @@ function withoutName(text: string, ...lead: string[]): string {
 }
 
 /**
- * The model's answer, kept only where each claim cites pages the payload carried (never `exclude`, the overview
- * itself) and says something, with what was left out counted (`dropped`). Null for an answer that is not the shape
- * asked for.
- *
- * - **People are theirs.** One of our own (`isOurs`) is left out; a name is written once, taken off the start of the
- *   title and the note where the model repeated it; a person named twice is kept once.
- * - **Asked is their words, from their side.** A quote only where its words are in a page it cites, word for word, and
- *   that page is not our own preparation (`plan`) or something we sent.
- * - **Proposed is what reached them.** Only where a version that was sent or a call record holds it; cited to those.
+ * A claim is kept only where it cites pages the payload carried (never `exclude`, the overview itself).
+ * What was left out is counted (`dropped`). Null for an answer that is not the shape asked for.
+ * - People are theirs: one of our own (`isOurs`) is left out.
+ * - Asked is their words, word for word in a page it cites, never from our own preparation or something we
+ * sent.
+ * - Proposed is only what a sent version or a call record holds.
  */
 export function readAnswer(answer: string, readable: Readable[], exclude: string | null, us: Us = { names: [], domain: null, people: [] }): (AiSections & { dropped: Dropped }) | null {
   let raw: Record<string, unknown>;

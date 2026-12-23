@@ -1,12 +1,12 @@
+import { ToolInputError } from "../errors";
 import type { CrmReadLayer, CrmWriteLayer } from "../server";
 import { CUSTOM_FIELD_FILTER, DATE_RANGE_NOTE, PARTNER_KIND_KEY, customFieldsInput, dateRangeInput, jsonContent } from "../tool-kit";
 import { withUntrustedNote } from "../untrusted";
 import { contactSource, partnerStatus } from "@/db/schema";
 import { LEAD_INVENTORY_STAGES } from "@/modules/leads/inventory";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolServer as McpServer } from "../registry";
 import { z } from "zod/v3";
 
-/** Lead reads: the Leads bucket, its stages, meetings and history. */
 export function registerLeadReads(server: McpServer, crm: CrmReadLayer, hidden: ReadonlySet<string>): void {
   server.registerTool(
     "list_leads",
@@ -158,12 +158,12 @@ export function registerLeadReads(server: McpServer, crm: CrmReadLayer, hidden: 
   );
 
   server.registerTool(
-    "list_lead_meetings",
+    "list_discovery_meetings",
     {
-      title: "List lead meetings",
+      title: "List discovery meetings",
       annotations: { readOnlyHint: true, openWorldHint: false },
       description:
-        "List a lead's discovery meetings, newest first (the Meetings box on the lead page). " +
+        "List the discovery meetings of one lead, one deal (those of the leads that became it) or one company, newest first, at most 100. Send exactly one id. A deal's and a company's also carry leadId, which set_meeting_outcome needs, and person. " +
         "Each: id (mtg_…), scheduledAt (its start), bookedAt (when it was agreed), outcome " +
         "(upcoming, sat, no_show, rescheduled, cancelled, not_recorded), shownOutcome (an " +
         "upcoming meeting meeting_not_recorded_hours past its start reads not_recorded), suggestedOutcome " +
@@ -175,35 +175,15 @@ export function registerLeadReads(server: McpServer, crm: CrmReadLayer, hidden: 
         "when a Rebook has gone rebook_overdue_days (list_settings) with no new meeting. nextSteps: the next steps on offer after a miss " +
         "(nurture only while the parked stage is active, list_lead_stages).",
       inputSchema: {
-        leadId: z.string().describe("Lead id (lead_…), from list_leads or search_records"),
+        leadId: z.string().optional().describe("Lead id (lead_…), from list_leads or search_records"),
+        dealId: z.string().optional().describe("Deal id (dl_…), from list_deals or search_records"),
+        companyId: z.string().optional().describe("Company id (cmp_…), from list_companies or search_records"),
       },
     },
-    async (input) => jsonContent(await crm.listLeadMeetings(input)),
-  );
-
-  server.registerTool(
-    "automatic_stage_moves",
-    {
-      title: "Automatic stage moves",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "List every lead stage move Fennec made on its own, newest first, each with its " +
-        "`source`: a matched meeting ('calendar') or a meeting recording ('arctic'), or an " +
-        "outreach move ('cloudtalk-call', 'cape-call', 'manual-call', 'email-sent', 'logged-email', " +
-        "'gmail-sync', 'gmail-import', 'outlook-sync', 'outlook-import', 'linkedin', 'contacted-check'). Each says whether a " +
-        "person put it back within 48 hours (`reversedAt`, `reversedTo`, `reversedBy`). " +
-        "Read the reversals one source at a time: near zero for 'calendar' and 'arctic' " +
-        "means the email matching is picking the right lead, and is the number to watch in " +
-        "the first week after switching the calendar feature on. `limit` counts every " +
-        "source, so raise it, or shorten `days`, when calls crowd out the meetings. " +
-        "`reversedOnly` narrows to just the moves a person undid.",
-      inputSchema: {
-        days: z.number().int().min(1).max(365).optional().describe("How far back (default 7)"),
-        reversedOnly: z.boolean().optional().describe("Only moves a person undid"),
-        limit: z.number().int().min(1).max(500).optional().describe("Default 200"),
-      },
+    async ({ leadId, dealId, companyId }) => {
+      if (leadId && (dealId || companyId)) throw new ToolInputError("Send one id: leadId, dealId or companyId.");
+      return jsonContent(leadId ? await crm.listLeadMeetings({ leadId }) : await crm.listRecordMeetings({ dealId, companyId }));
     },
-    async (input) => jsonContent(await crm.automaticStageMoves(input)),
   );
 
   server.registerTool(
@@ -227,32 +207,6 @@ export function registerLeadReads(server: McpServer, crm: CrmReadLayer, hidden: 
       },
     },
     async (input) => jsonContent(await crm.listDocumentViews(input)),
-  );
-
-  server.registerTool(
-    "document_view_outcomes",
-    {
-      title: "Document view outcomes",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "Measure whether ringing a signer while they have a document open gets it " +
-        "signed: the evidence for or against the document-view pop-up. Over the " +
-        "last `days` of document views: how many there were, how many popped up on " +
-        "the owner's phone (`pushed`), how many were followed by an outbound call to " +
-        "the person within `callWithinMinutes` (matched by contact and by any of their three " +
-        "numbers), and (the number that says whether ringing works) signed " +
-        "within `signWithinHours`, split `called` vs `notCalled`. `decided` counts only views " +
-        "whose sign window has run out (or that signed inside it). The windows and the default " +
-        "`days` are set_setting document_view_windows (30 minutes, 24 hours and 30 days unless the team " +
-        "changed them; the field names keep those defaults' words). Also the median " +
-        "days from Send to signature for Fennec's own agreements, by kind, and the newest " +
-        "200 views with their `calledAt`/`signedAt` (the counts cover every view in " +
-        "the window; `truncated` says if even that hit its ceiling).",
-      inputSchema: {
-        days: z.number().int().min(1).max(365).optional().describe("How far back (default: document_view_windows' days, 30)"),
-      },
-    },
-    async (input) => jsonContent(await crm.documentViewOutcomes(input)),
   );
 
   server.registerTool(
@@ -280,33 +234,8 @@ export function registerLeadReads(server: McpServer, crm: CrmReadLayer, hidden: 
     },
     async (input) => jsonContent(await crm.listStageProposals(input)),
   );
-
-  server.registerTool(
-    "signature_to_kickoff",
-    {
-      title: "Signature to kickoff",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "Measure the days from a signed closing agreement to the delivery kickoff, over deals won in the " +
-        "last `days` (default 90): signature → confirmation (from Corsac's completion time " +
-        "to the win: our clicking) and confirmation → kickoff (from the win to the kickoff " +
-        "task being done: delivery's scheduling), each as a median over the deals it could " +
-        "be measured for. A deal won before its closing agreement came back counts 0 days for the first " +
-        "half. Also how many kickoffs are waiting, how many wins have no kickoff task, and up " +
-        "to 200 deals with their dates (`truncated` if there were more; the counts cover all). " +
-        "from/to (business dates, as Reports picks them) count the deals won from midnight on `from` " +
-        "to the midnight after `to` instead.",
-      inputSchema: {
-        days: z.number().int().min(1).max(365).optional().describe("How far back (default 90)"),
-        from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("First day, YYYY-MM-DD on the business clock; wins over days"),
-        to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Last day, YYYY-MM-DD, inclusive; omit to run to now"),
-      },
-    },
-    async (input) => jsonContent(await crm.signatureToKickoff(input)),
-  );
 }
 
-/** Lead writes. */
 export function registerLeadWrites(server: McpServer, write: CrmWriteLayer): void {
   server.registerTool(
     "create_lead",
@@ -320,14 +249,18 @@ export function registerLeadWrites(server: McpServer, write: CrmWriteLayer): voi
       },
       description:
         "Log a new inbound lead (phone-in / referral) in the leads bucket; the way to " +
-        "record a new person (prefer it over create_contact). Rejects a duplicate person " +
-        "(same email/mobile, or same person at a matching company) with the existing " +
-        "contact's id, unless allowDuplicate is set. Needs a name and at least an email, " +
-        "a mobile, or the company's switchboard (hqPhone). A verified company with only its " +
-        "switchboard and a decider's title IS a lead: pass the title as name (e.g. \"Operations " +
-        "Director\"), the company and hqPhone; list_leads / get_lead then show it as " +
-        "contactChannel \"switchboard\" until update_contact, on the lead's contactId (get_lead " +
-        "returns it), adds the person's email or mobile. A lead or contact field a manager made required " +
+        "record a new person (prefer it over create_contact). If we already hold this person by the " +
+        "same email or mobile, a lead is attached to that existing contact (a note on their open " +
+        "lead if they have one), so a person captured earlier can still be entered into the funnel. " +
+        "A same-person-at-a-matching-company match is instead refused with the existing contact's id " +
+        "unless allowDuplicate is set. Needs a name and at least a way to reach " +
+        "them: an email, a mobile, the company's switchboard (hqPhone), or the company itself. " +
+        "An outbound prospect you have only by name, title and company IS a lead: pass the name, " +
+        "jobTitle and company, and work them through their company until update_contact (on the " +
+        "lead's contactId, which get_lead returns) adds a number or email. A verified company with " +
+        "only its switchboard and a decider's title IS a lead too: pass the title as name (e.g. " +
+        "\"Operations Director\"), the company and hqPhone; list_leads / get_lead then show it as " +
+        "contactChannel \"switchboard\". A lead or contact field a manager made required " +
         "(list_fields `required`) must be sent, or nothing is created and the refusal names it.",
       inputSchema: {
         name: z.string().min(1).max(200).describe("The person's full name, or for a switchboard lead the decider's title"),
@@ -369,27 +302,6 @@ export function registerLeadWrites(server: McpServer, write: CrmWriteLayer): voi
       },
     },
     async (args) => jsonContent(await write.createLead(args)),
-  );
-
-  server.registerTool(
-    "import_leads",
-    {
-      title: "Import leads from CSV",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-      description:
-        "Create many leads from a CSV's text, as the Import leads screen does: the header row is read the same way " +
-        "(name or first and last, email, mobile, company, job title, lead source, vertical, company size, region, notes, " +
-        "and any lead custom field by its name or key), each row a new lead you own, with no first-response task. " +
-        "A person already here is reported in skippedDuplicates; onDuplicate fill_blanks also fills their empty fields " +
-        "(and their newest lead's) from the row, never changing a value they have, and `filled` says how many. " +
-        "A lead source off a saved list, or a value a custom field refuses, refuses the whole file before anything is written. " +
-        "Returns created, merged, skipped, skippedDuplicates, refused and filled.",
-      inputSchema: {
-        csv: z.string().min(1).max(2_000_000).describe("The CSV text, header row first (comma or semicolon separated)"),
-        onDuplicate: z.enum(["skip", "fill_blanks"]).optional().describe("When someone is already here: skip (the default) or fill_blanks"),
-      },
-    },
-    async (args) => jsonContent(await write.importLeads(args)),
   );
 
   server.registerTool(

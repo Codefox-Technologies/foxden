@@ -1,6 +1,6 @@
 /**
- * `foxden config`: typed access to the `.env` contract (PRD §6.1).
- * Usage in `USAGE` below. On a terminal every missing piece is asked for (the value masked for a secret:
+ * `foxden settings`: typed access to the `.env` contract (PRD §6.1).
+ * On a terminal every missing piece is asked for (the value masked for a secret:
  * the one way to set one without a pipe); in a pipe or CI each is a flag or a
  * usage error, and a secret still demands --stdin.
  * The manifest is the type system: a key's kind decides what `set` may do:
@@ -29,7 +29,7 @@
  *     that says so out loud. A required key refuses to go blank at all.
  *   - a shape is checked at the WRITE. `TAG=not a sha` used to be accepted
  *     here and discovered at the next `restart`; `env/shape.ts` is the rule
- *     the updater sidecar has always applied, moved to where the value lands.
+ *     the box updater has always applied, moved to where the value lands.
  * Secrets never cross stdout unless `--reveal`, and never enter argv: `set` on a
  * secret demands `--stdin`, `import` prints key names only. Writes go through
  * `seedEnv`/`writeEnv`: the order-preserving, 0600, atomic path `init` uses.
@@ -42,10 +42,14 @@ import { effectiveValue, isBlankValue, parseEnv, serializeEnv, type EnvLine, typ
 import { composeDollarEscape, composeDollarEscapeOnce, composeDollarUnescape } from "../env/escape.ts";
 import { editorWords, LocalEditor, type EditorPort } from "../adapters/editor.ts";
 import { requireConfigHome } from "../auth/credentials.ts";
+import { aboutKeys } from "../env/about.ts";
+import { keySource, type ValueSource } from "../env/sources.ts";
 import { optionalEnvKeys, retiredJson, retiredKeysOf, retiredWords } from "../manifest/keys.ts";
+import { displayWord, plainName } from "../catalog.ts";
 import { renamedTargets, type RetiredKey } from "@codefox/shared/env/retired.ts";
 import { SUITE_APPS } from "@codefox/shared/apps/registry.ts";
 import type { EnvRow, Manifest } from "../manifest/schema.ts";
+import { LINKS } from "../links.ts";
 import { RealFs, type FsPort } from "../ports/fs.ts";
 import { productOrRefuse } from "../product.ts";
 import { refuseOnLaptop } from "./laptop.ts";
@@ -58,29 +62,12 @@ import { settleRows, type SettleKind, type SettleRowsDeps } from "../term/settle
 import { readAllStdin } from "../term/stdin.ts";
 import { contractKeys, readSuiteRecord, suiteMarks } from "../suite-record.ts";
 import { defaultStreams } from "../term/streams.ts";
-import { emitHelp, flagFailure, GLOBAL_FLAGS } from "../term/usage.ts";
+import { flagFailure, GLOBAL_FLAGS } from "../term/usage.ts";
 import { stripEscapes } from "../term/untrusted.ts";
-import { columns, dot, paint, symbol } from "../term/render.ts";
+import { columns, dot, paint, symbol, wrap } from "../term/render.ts";
 import { cancelled, clackAsk, type Ask } from "../term/ask.ts";
 import { plural } from "../term/format.ts";
 import { sleep as defaultSleep } from "../term/sleep.ts";
-
-const USAGE = [
-  "foxden config: usage:",
-  "  foxden config                       on a terminal: pick a verb, then the key",
-  "  foxden config list [--absent] [--reveal] [--raw] [--json]",
-  "                                      every key in the contract, whether this box carries it or not;",
-  "                                      --json carries what each key is for, whether it is yours to set,",
-  "                                      and what a valid value looks like; read it before writing",
-  "  foxden config get [KEY] [--reveal] [--raw]   the value the container sees; --raw: the file's bytes",
-  "  foxden config set [KEY] [value] | --stdin [--dry-run]",
-  "                                      (a secret: masked prompt on a terminal, --stdin otherwise)",
-  "  foxden config unset [KEY] [--dry-run]   back to unset (`# KEY=`); the product's own default applies",
-  "  foxden config import <file|-> [--dry-run]   many keys at once: KEY=value lines, `export` and quotes",
-  "                                      allowed; every key is judged before anything is written",
-  "  foxden config edit [--dry-run]      the whole .env in $EDITOR, judged the same way on save",
-  "  (all: [--install-dir <dir>] [--product <id>] [--json])",
-].join("\n");
 
 const KEY_PATTERN = /^[A-Z][A-Z0-9_]*$/;
 /** Secrets by convention where the manifest is silent (unmanaged rows carry no
@@ -238,9 +225,9 @@ export function retiredRefusal(manifest: Manifest, key: string, ledger?: readonl
   if (row === undefined) return null;
   if (typeof row.fate === "object") {
     const next = renamedTargets(row.fate).join(" and ");
-    return `${key} was renamed to ${next} in ${manifest.name}; set ${next} instead, then \`foxden config unset ${key}\`.`;
+    return `${key} was renamed to ${next} in ${manifest.title}; set ${next} instead, then \`foxden settings unset ${key}\`.`;
   }
-  return `${key} is retired in ${manifest.name} (${row.fate}: ${retiredWords(row.fate)}). It is not a value to set; \`foxden config unset ${key}\` removes the line.`;
+  return `${key} is retired in ${manifest.title} (${row.fate}: ${retiredWords(row.fate)}). It is not a value to set; \`foxden settings unset ${key}\` removes the line.`;
 }
 
 /** Why `set` refuses a key, or null when the key is the operator's to set.
@@ -255,7 +242,7 @@ export function refusal(manifest: Manifest, key: string, ledger?: readonly Retir
     case "unmanaged":
       return null;
     case "generated":
-      return `${key} is generated by foxden init, not typed; it is not a value to set by hand.`;
+      return `${key} is generated by foxden install, not typed; it is not a value to set by hand.`;
     case "derived":
       if (row?.kind === "derived" && row.initialOnly) return null;
       // An allow-list is only seeded from the admin email; `init` keeps what
@@ -265,14 +252,14 @@ export function refusal(manifest: Manifest, key: string, ledger?: readonly Retir
       // belong to it, so re-running init is not the fix and saying so was
       // an instruction that does nothing.
       if (row && "shape" in row && row.shape === "org-id") {
-        return `${key} names the organisation ${manifest.name}'s existing rows belong to; foxden init seeds it once and changing it orphans them.`;
+        return `${key} names the organisation ${manifest.title}'s existing rows belong to; foxden install seeds it once and changing it orphans them.`;
       }
       // The sender address has its own command, which init respects after it; the domain moves with `domain set`.
-      if (key === manifest.email?.fromEnv) return `${key} is the address ${manifest.name} sends from; \`foxden email set --from <address>\` sets it for every product at once.`;
-      if (row && "from" in row && row.from === "domain") return `${key} is derived from the domain; \`foxden domain set <domain>\` moves it, with every product's.`;
-      return `${key} is derived from the ${row && "from" in row ? row.from : "wizard"} answer; change that by re-running foxden init.`;
+      if (key === manifest.email?.fromEnv) return `${key} is the address ${manifest.title} sends from; \`foxden settings email --from <address>\` sets it for every app at once.`;
+      if (row && "from" in row && row.from === "domain") return `${key} is derived from the domain; \`foxden settings domain <domain>\` moves it, with every app's.`;
+      return `${key} is derived from the ${row && "from" in row ? row.from : "wizard"} answer; change that by re-running foxden install.`;
     case "fixed":
-      return `${key} is pinned to "${row && "value" in row ? row.value : ""}" by the ${manifest.name} manifest; it is the same on every install.`;
+      return `${key} is pinned to "${row && "value" in row ? row.value : ""}" by the ${manifest.title} manifest; it is the same on every install.`;
     case "immutable":
       return `${key} is immutable: changing it points the stack at a different data volume and orphans this one.`;
     case "unknown":
@@ -283,10 +270,20 @@ export function refusal(manifest: Manifest, key: string, ledger?: readonly Retir
       // carries one the apex advice changes nothing: that line is the one to set.
       if (SUITE_ORIGIN_KEYS.has(key) && onBox) return null;
       if (SUITE_ORIGIN_KEYS.has(key) && classify(manifest, "CODEFOX_APEX").kind !== "unknown") {
-        return `${key} resolves from CODEFOX_APEX in ${manifest.name}; \`foxden config set CODEFOX_APEX <domain>\` sets every suite origin at once.`;
+        return `${key} resolves from CODEFOX_APEX in ${manifest.title}; \`foxden settings set CODEFOX_APEX <domain>\` sets every suite origin at once.`;
       }
-      return `${key} is not in ${manifest.name}'s .env contract (${manifest.env.length + manifest.unmanaged.length} keys); the product would ignore it.`;
+      return `${key} is not in ${manifest.title}'s .env contract (${manifest.env.length + manifest.unmanaged.length} keys); the app would ignore it.`;
   }
+}
+
+/** What foxden writes to run an app and to connect it to the others. Some of it can be set by hand; none of it is a
+ * choice anybody has to make. */
+export function foxdensOwn(manifest: Manifest, key: string): boolean {
+  const wiring = LINKS.flatMap((l) => [l.keys[manifest.id], l.from === manifest.id ? l.url?.key : undefined]);
+  return (
+    refusal(manifest, key, undefined, true) !== null || wiring.includes(key) || SUITE_ORIGIN_KEYS.has(key) ||
+    /^(CODEFOX_|VAPID_)/.test(key) || ["TAG", "COMPOSE_FILE", "BOX_POSTGRES"].includes(key)
+  );
 }
 
 /**
@@ -315,7 +312,7 @@ export function unsetRefusal(manifest: Manifest, key: string): string | null {
   if (blankVerdict(manifest, key) === "refuse") {
     const { row } = classify(manifest, key);
     const what = row && "prompt" in row ? row.prompt : "the install";
-    return `${key} is required: ${manifest.name} does not start without it (${what}). Set it to something else instead.`;
+    return `${key} is required: ${manifest.title} does not start without it (${what}). Set it to something else instead.`;
   }
   return null;
 }
@@ -363,6 +360,10 @@ export interface KeyFacts {
    * for a rename the name that replaced it. Such a key reads `kind: unknown`
    * once its manifest row is gone, which on its own says nothing useful. */
   retired?: { fate: string; renamedTo?: string; alsoTo?: string[] };
+  /** Where the value comes from (`env/sources.json`): foxden makes it, an agent can decide it alone, or only the
+   * person can make it at a provider, with the page, the steps, where to look first and what blank does. So an agent
+   * never asks the person for a value foxden made or one it could find itself. */
+  source?: ValueSource;
 }
 
 export function keyFacts(manifest: Manifest, key: string, onBox = false): KeyFacts {
@@ -387,6 +388,8 @@ export function keyFacts(manifest: Manifest, key: string, onBox = false): KeyFac
   }
   if (row && row.kind === "prompted") facts.about = row.prompt;
   else if (row?.kind === "optional" && row.about !== undefined) facts.about = row.about;
+  const source = retired === undefined ? keySource(manifest, key) : null;
+  if (source !== null) facts.source = source;
   return facts;
 }
 
@@ -407,8 +410,8 @@ export function flagPosition(manifest: Manifest, key: string, rawValue: string |
 /**
  * What a written key needs before the box runs on it. Derived by rule, so no
  * manifest row has to say it:
- *   updater: `UPDATER_*`: only the sidecar reads them, and `foxden restart`
- *             recreates the whole stack for a value one container wants;
+ *   updater: `UPDATER_*`: only the box updater reads them, and `foxden restart`
+ *             recreates the whole stack for a value no product container wants;
  *   update : `TAG`: a restart moves the stack to another build with no
  *             snapshot and no rollback, which is what `update` exists for;
  *   none   : a retired key or one the product does not read;
@@ -416,7 +419,7 @@ export function flagPosition(manifest: Manifest, key: string, rawValue: string |
  */
 export type ApplyHow = "restart" | "updater" | "update" | "none";
 
-/** Only the sidecar reads it, whatever the manifest spells it. `UPDATER_` is
+/** Only the updater reads it, whatever the manifest spells it. `UPDATER_` is
  * the suite's prefix, but the pull pair wears the registry override's name
  * (`RECALL_REGISTRY_USERNAME` on Arctic): and telling an operator rotating a
  * pull token to `foxden restart` drops a notetaker bot mid-call for a value no
@@ -451,9 +454,9 @@ export function applyAdvice(manifest: Manifest, how: ApplyHow, key: string, valu
     case "updater":
       return key === "UPDATER_AUTO_UPDATE"
         ? `Only the updater reads it. Apply it: foxden update --auto ${value === "1" ? "on" : "off"}`
-        : `Only the updater reads it, at start. Recreate it alone: cd ${manifest.installDir} && docker compose up -d --no-deps --force-recreate updater`;
+        : "Only the updater reads it, from .env, each time it acts. Nothing to restart.";
     case "none":
-      return `nothing in ${manifest.name} reads it; no restart needed`;
+      return `nothing in ${manifest.title} reads it; no restart needed`;
   }
 }
 
@@ -553,18 +556,16 @@ interface ParsedArgs {
   /** `list` only: just the contract keys this box does not carry. */
   absent: boolean;
   installDir?: string;
-  help: boolean;
 }
 
 function parseArgs(args: readonly string[]): ParsedArgs {
-  const parsed: ParsedArgs = { stdin: false, reveal: false, raw: false, json: false, dryRun: false, absent: false, help: false };
+  const parsed: ParsedArgs = { stdin: false, reveal: false, raw: false, json: false, dryRun: false, absent: false };
   const positional: string[] = [];
   let rest = false;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
     // After `--` every word is a word: the one way to give a value that starts with a dash.
     if (rest) positional.push(arg);
-    else if (arg === "--help" || arg === "-h") parsed.help = true;
     else if (arg === "--stdin") parsed.stdin = true;
     else if (arg === "--reveal") parsed.reveal = true;
     else if (arg === "--raw") parsed.raw = true;
@@ -608,7 +609,7 @@ function stateDisplay(caps: Capabilities, row: ContractRow, reveal: boolean, raw
 }
 
 export async function run(args: string[], deps: ConfigDeps = {}): Promise<number> {
-  return withRunnerGuard("foxden config", args, deps.caps ?? processCapabilities(args), () => runConfig(args, deps));
+  return withRunnerGuard("foxden settings", args, deps.caps ?? processCapabilities(args), () => runConfig(args, deps));
 }
 
 async function runConfig(args: string[], deps: ConfigDeps): Promise<number> {
@@ -631,10 +632,7 @@ async function runConfig(args: string[], deps: ConfigDeps): Promise<number> {
     : null;
   const interactive = deps.interactive ?? caps.interactive;
   const ask = deps.ask ?? clackAsk;
-  if (parsed.help) {
-    return emitHelp(args, "config", USAGE, resolvedCaps);
-  }
-  const badFlag = flagFailure("foxden config", args, resolvedCaps, {
+  const badFlag = flagFailure("foxden settings", args, resolvedCaps, {
     boolean: ["--reveal", "--raw", "--stdin", "--dry-run", "--absent"],
     valued: ["--install-dir"],
   });
@@ -643,16 +641,15 @@ async function runConfig(args: string[], deps: ConfigDeps): Promise<number> {
   // (audit 03 §13).
   if (parsed.verb === "get" || parsed.verb === "set" || parsed.verb === "unset") {
     if (parsed.key === undefined && !interactive) {
-      return failJson(parsed.json, `foxden config ${parsed.verb}: a SCREAMING_SNAKE_CASE key is required.\n${USAGE}`, { caps: resolvedCaps });
+      return failJson(parsed.json, `foxden settings ${parsed.verb}: which setting? Name it, e.g. foxden settings ${parsed.verb} EMAIL_FROM\n  → foxden settings --help`, { caps: resolvedCaps });
     }
     if (parsed.key !== undefined && !KEY_PATTERN.test(parsed.key)) {
-      return failJson(parsed.json, `foxden config ${parsed.verb}: "${parsed.key}" is not a SCREAMING_SNAKE_CASE key.\n${USAGE}`, { caps: resolvedCaps });
+      return failJson(parsed.json, `foxden settings ${parsed.verb}: "${parsed.key}" is not the name of a setting (capitals and underscores, e.g. EMAIL_FROM).\n  → foxden settings --help`, { caps: resolvedCaps });
     }
   }
 
   const refused = refuseOnLaptop({
-    command: "foxden config",
-    verb: "reads the contract on",
+    command: "foxden settings",
     target: product.target,
     injectedRunner: deps.fs !== undefined,
     json: parsed.json,
@@ -663,7 +660,7 @@ async function runConfig(args: string[], deps: ConfigDeps): Promise<number> {
 
   // Flag, else the one installed, else ask: a compiled-in default typed Arctic's
   // contract on a Fennec box.
-  const resolved = await resolveProduct(args, fs, env, askIf(interactive, deps.ask));
+  const resolved = await resolveProduct(args, fs, env, askIf(interactive, deps.ask), product.target.host === null ? undefined : product.target.runner);
   if (!resolved.ok) {
     if (resolved.cancelled) return 130;
     return failJson(parsed.json, resolved.error, { caps: resolvedCaps });
@@ -672,12 +669,12 @@ async function runConfig(args: string[], deps: ConfigDeps): Promise<number> {
 
   if (parsed.verb === undefined && interactive && !parsed.json) {
     const verb = await ask.select({
-      message: `${manifest.name} config: what would you like to do?`,
+      message: `${manifest.title} config: what would you like to do?`,
       options: [
         { value: "list", label: "list", hint: "every key, its kind, whether it is set", recommended: true },
         { value: "get", label: "get", hint: "one value" },
         { value: "set", label: "set", hint: "one value; a secret is asked for masked" },
-        { value: "unset", label: "unset", hint: "one key back to unset; the product's own default applies" },
+        { value: "unset", label: "unset", hint: "one key back to unset; the app's own default applies" },
         { value: "edit", label: "edit", hint: "the whole .env in $EDITOR, judged on save" },
         { value: "import", label: "import", hint: "many values from a .env-style file, judged before written" },
       ],
@@ -687,7 +684,7 @@ async function runConfig(args: string[], deps: ConfigDeps): Promise<number> {
   }
   const VERBS = ["list", "get", "set", "unset", "import", "edit"] as const;
   if (!(VERBS as readonly string[]).includes(parsed.verb ?? "")) {
-    return failJson(parsed.json, USAGE, { caps: resolvedCaps });
+    return failJson(parsed.json, "foxden settings: what should it do? list, get, set, unset, import or edit.\n  → foxden settings --help", { caps: resolvedCaps });
   }
   let importSource = parsed.verb === "import" ? parsed.key : undefined;
   if (parsed.verb === "import" || parsed.verb === "edit") parsed.key = undefined;
@@ -698,16 +695,16 @@ async function runConfig(args: string[], deps: ConfigDeps): Promise<number> {
   if (parsed.verb === "edit" && (!interactive || parsed.json)) {
     return failJson(
       parsed.json,
-      "foxden config edit: opens $EDITOR, which needs a terminal.\n" +
-        "  → foxden config import <file>   the same judgement, from a file\n" +
-        "  → foxden config set KEY value   one key",
+      "foxden settings edit: opens $EDITOR, which needs a terminal.\n" +
+        "  → foxden settings import <file>   the same judgement, from a file\n" +
+        "  → foxden settings set KEY value   one key",
       { caps: resolvedCaps },
     );
   }
 
   if (parsed.verb === "import" && importSource === undefined) {
     if (!interactive || parsed.json) {
-      return failJson(parsed.json, `foxden config import: a file is required (or - for stdin).\n${USAGE}`, { caps: resolvedCaps });
+      return failJson(parsed.json, `foxden settings import: which file? (or - for stdin)\n  → foxden settings --help`, { caps: resolvedCaps });
     }
     const answer = await ask.text({
       message: "Which file? (KEY=value lines; - reads stdin)",
@@ -721,7 +718,7 @@ async function runConfig(args: string[], deps: ConfigDeps): Promise<number> {
   const installDir = parsed.installDir ?? manifest.installDir;
   const envPath = `${installDir}/.env`;
   if (!(await fs.exists(envPath))) {
-    return failJson(parsed.json, notInstalledRefusal("config", manifest, installDir), {
+    return failJson(parsed.json, notInstalledRefusal("config", manifest, installDir, resolved.defaulted && parsed.installDir === undefined), {
       extra: { installed: false },
       code: 3,
       caps: resolvedCaps,
@@ -792,10 +789,6 @@ async function runConfig(args: string[], deps: ConfigDeps): Promise<number> {
       contract: contractKeys(manifest),
       env: Object.fromEntries(kv.map((l) => [l.key, l.value])),
     });
-    const sourceWord = (key: string): string =>
-      marks.get(key) === "suite" ? "suite.env" : marks.get(key) === "differs" ? "own value, differs from suite.env" : "";
-    const counted = { set: 0, unset: 0 };
-    for (const r of listed) (r.state === "set" ? counted.set++ : counted.unset++);
     if (parsed.json) {
       emitJson({
         ok: true,
@@ -826,38 +819,45 @@ async function runConfig(args: string[], deps: ConfigDeps): Promise<number> {
       });
       return 0;
     }
-    console.log("");
-    console.log(
-      `  ${paint(caps, `${manifest.name} config`, "heading")}${paint(caps, `: ${envPath} ${dot(caps)} ${listed.length} keys ${dot(caps)} ${counted.set} set, ${counted.unset} not`, "dim")}`,
-    );
-    console.log("");
-    // One divider, once, where the file ends and the rest of the contract
-    // begins: above it is what `cat .env` shows, below it is what the product
-    // would also accept here.
-    const firstAbsent = shown.findIndex((r) => r.state === "absent");
-    const body = columns(
-      shown.map((r) => [
-        `  ${r.key}`,
-        paint(caps, r.kind, r.kind === "unknown" ? "warn" : "dim"),
-        stateDisplay(caps, r, parsed.reveal, parsed.raw),
-        ...(marks.size > 0 ? [paint(caps, sourceWord(r.key), marks.get(r.key) === "differs" ? "warn" : "dim")] : []),
-      ]),
-    );
-    for (const [i, line] of body.entries()) {
-      if (i === firstAbsent && firstAbsent > 0) {
-        console.log("");
-        console.log(paint(caps, `  not in this .env: ${shown.length - firstAbsent} more the contract allows`, "dim"));
+    const title = plainName(manifest.id);
+    const what = aboutKeys(manifest);
+    const unset = listed.filter((r) => r.state === "absent" || r.state === "commented");
+    if (parsed.absent) {
+      console.log(`\n  ${paint(caps, `${unset.length} more settings ${title} can have`, "heading")}${paint(caps, ". Until one is set, the app's own default holds.", "dim")}`);
+      for (const r of unset) {
+        console.log(`\n  ${r.key}`);
+        for (const line of wrap(what.get(r.key) ?? "", Math.max(40, caps.columns - 6))) if (line !== "") console.log(paint(caps, `    ${line}`, "dim"));
       }
-      console.log(line);
+      console.log("");
+      return 0;
     }
+    const there = listed.filter((r) => !unset.includes(r));
+    const unread = there.filter((r) => r.kind === "unknown" && !SUITE_ORIGIN_KEYS.has(r.key));
+    const foxdens = there.filter((r) => !unread.includes(r) && foxdensOwn(manifest, r.key));
+    const table = (rows: readonly ContractRow[]): void => {
+      const own = (r: ContractRow): string[] => (marks.get(r.key) === "differs" ? [paint(caps, "not what the other apps have", "warn")] : []);
+      for (const line of columns(rows.map((r) => [`  ${r.key}`, stateDisplay(caps, r, parsed.reveal, parsed.raw), ...own(r)]))) console.log(line);
+    };
+    console.log(`\n  ${paint(caps, `The settings of ${title}`, "heading")}${paint(caps, `, in ${envPath}`, "dim")}\n`);
+    table(there.filter((r) => !unread.includes(r) && !foxdens.includes(r)));
+    if (foxdens.length > 0) {
+      console.log(paint(caps, "\n  Made or worked out by foxden; leave these as they are:", "dim"));
+      table(foxdens);
+    }
+    if (unread.length > 0) {
+      console.log(paint(caps, `\n  Not read by ${title}; harmless, and foxden settings unset KEY takes one out:`, "dim"));
+      table(unread);
+    }
+    const word = displayWord(manifest.id);
+    const next = [
+      ["change one", `foxden settings set KEY value ${word}`],
+      ["what one is for", "foxden settings about KEY"],
+      ...(unset.length > 0 ? [[`the ${unset.length} others it can have`, `foxden settings ${word} --absent`]] : []),
+      ...(!parsed.reveal && there.some((r) => r.secret) ? [["show the hidden ones", `foxden settings ${word} --reveal`]] : []),
+    ];
     console.log("");
-    console.log(
-      paint(
-        caps,
-        `  set with: foxden config set KEY value  ${dot(caps)}  secrets: foxden config set KEY --stdin  ${dot(caps)}  many at once: foxden config edit  ${dot(caps)}  show them: --reveal`,
-        "dim",
-      ),
-    );
+    for (const line of columns(next.map(([say, how]) => [paint(caps, `  ${say}`, "dim"), how!]))) console.log(line);
+    console.log("");
     return 0;
   }
 
@@ -882,7 +882,7 @@ async function runConfig(args: string[], deps: ConfigDeps): Promise<number> {
     if (parsed.json) emitJson(doc({ dryRun: true, would: { key, was, changed: true }, apply: how, ...(warning ? { warning } : {}) }));
     else {
       note(sentence, undefined, caps);
-      if (warning) note(`foxden config set: ${warning}`, "warn", caps);
+      if (warning) note(`foxden settings set: ${warning}`, "warn", caps);
     }
     return 0;
   };
@@ -893,12 +893,12 @@ async function runConfig(args: string[], deps: ConfigDeps): Promise<number> {
       // "commented" should not have to read English to tell them apart.
       return failJson(
         parsed.json,
-        `foxden config get: ${key} is not set in ${envPath} (${kind === "unknown" ? "and not in the contract" : kind})`,
+        `foxden settings get: ${key} is not set in ${envPath} (${kind === "unknown" ? "and not in the contract" : kind})`,
         { code: 1, caps: resolvedCaps, extra: { key, kind, state, ...keyFacts(manifest, key) } },
       );
     }
     if (secret && !parsed.reveal) {
-      return failJson(parsed.json, `foxden config get: ${key} is a secret; pass --reveal to print it.`, { caps: resolvedCaps });
+      return failJson(parsed.json, `foxden settings get: ${key} is a secret; pass --reveal to print it.`, { caps: resolvedCaps });
     }
     // What the container reads, which is what `$(…)` wants: the file's
     // `APP_URL=https://x   # your domain` used to come back with its comment.
@@ -910,7 +910,7 @@ async function runConfig(args: string[], deps: ConfigDeps): Promise<number> {
 
   if (parsed.verb === "unset") {
     const no = unsetRefusal(manifest, key);
-    if (no) return failJson(parsed.json, `foxden config unset: ${no}`, { code: 1, caps: resolvedCaps });
+    if (no) return failJson(parsed.json, `foxden settings unset: ${no}`, { code: 1, caps: resolvedCaps });
     if (state !== "set" && state !== "blank") return unchanged(state, "already unset");
     // A renamed key is still the product's only copy of the value until its new name is set: dropping the old line
     // first loses it at the next restart (Admin's Google sign-in, had AUTH_GOOGLE_CLIENT_ID gone before GOOGLE_CLIENT_ID).
@@ -919,15 +919,15 @@ async function runConfig(args: string[], deps: ConfigDeps): Promise<number> {
     if (renamedTo !== undefined) {
       return failJson(
         parsed.json,
-        `foxden config unset: ${key} was renamed to ${renamedTo}, which this .env does not set; ${manifest.name} still runs on the old line, and unsetting it would drop the value at the next restart.\n` +
-          `  → move it first: foxden config get ${key} --reveal | foxden config set ${renamedTo} --stdin`,
+        `foxden settings unset: ${key} was renamed to ${renamedTo}, which this .env does not set; ${manifest.title} still runs on the old line, and unsetting it would drop the value at the next restart.\n` +
+          `  → move it first: foxden settings get ${key} --reveal | foxden settings set ${renamedTo} --stdin`,
         { code: 1, caps: resolvedCaps },
       );
     }
     // Nothing reads a retired or out-of-contract line (a rename's value already lives under its new name).
     const how = applyOf(manifest, key);
     if (parsed.dryRun) {
-      return dryRun(state, how, `foxden config unset: --dry-run; nothing was written (${key} would go from ${state} to \`# ${key}=\`).`);
+      return dryRun(state, how, `foxden settings unset: --dry-run; nothing was written (${key} would go from ${state} to \`# ${key}=\`).`);
     }
     await writeEnv(fs, envPath, [], [key]);
     if (parsed.json) {
@@ -939,7 +939,7 @@ async function runConfig(args: string[], deps: ConfigDeps): Promise<number> {
       paint(
         caps,
         how === "restart"
-          ? `  ${manifest.name}'s own default applies once the containers restart: foxden restart`
+          ? `  ${manifest.title}'s own default applies once the containers restart: foxden restart`
           : `  ${applyAdvice(manifest, how, key, "")}`,
         "dim",
       ),
@@ -949,13 +949,13 @@ async function runConfig(args: string[], deps: ConfigDeps): Promise<number> {
 
   // set
   const why = refusal(manifest, key, undefined, existing !== undefined);
-  if (why) return failJson(parsed.json, `foxden config set: ${why}`, { code: 1, caps: resolvedCaps });
+  if (why) return failJson(parsed.json, `foxden settings set: ${why}`, { code: 1, caps: resolvedCaps });
   // Both was one silently dropped: stdin won and the typed value vanished.
   if (parsed.stdin && parsed.value !== undefined) {
-    return failJson(parsed.json, `foxden config set: a value and --stdin; give one or the other.\n${USAGE}`, { caps: resolvedCaps });
+    return failJson(parsed.json, `foxden settings set: a value and --stdin; give one or the other.`, { caps: resolvedCaps });
   }
   const secretInArgv = (): number =>
-    failJson(parsed.json, `foxden config set: ${key} is a secret and must not appear in argv; pipe it: foxden config set ${key} --stdin`, { caps: resolvedCaps });
+    failJson(parsed.json, `foxden settings set: ${key} is a secret and must not appear in argv; pipe it: foxden settings set ${key} --stdin`, { caps: resolvedCaps });
   if (secret && parsed.value !== undefined) return secretInArgv();
   let value: string;
   if (parsed.stdin) {
@@ -972,10 +972,10 @@ async function runConfig(args: string[], deps: ConfigDeps): Promise<number> {
   } else if (secret) {
     return secretInArgv();
   } else {
-    return failJson(parsed.json, `foxden config set: a value is required (or --stdin).\n${USAGE}`, { caps: resolvedCaps });
+    return failJson(parsed.json, `foxden settings set: a value is required (or --stdin).`, { caps: resolvedCaps });
   }
   if (/[\r\n]/.test(value)) {
-    return failJson(parsed.json, "foxden config set: a value cannot contain a newline; .env is one KEY=value per line.", { caps: resolvedCaps });
+    return failJson(parsed.json, "foxden settings set: a value cannot contain a newline; .env is one KEY=value per line.", { caps: resolvedCaps });
   }
   // A blank value is not a value. `KEY=` is a SET empty string to Compose:
   // the shape that took Caddy's ACME directory URL to "" and stopped the
@@ -984,7 +984,7 @@ async function runConfig(args: string[], deps: ConfigDeps): Promise<number> {
   // not come back up. The typed value is literal, so only padding is blank.
   const blank = value.trim() === "";
   if (blank && blankVerdict(manifest, key) === "refuse") {
-    return failJson(parsed.json, `foxden config set: ${unsetRefusal(manifest, key)}`, { code: 1, caps: resolvedCaps });
+    return failJson(parsed.json, `foxden settings set: ${unsetRefusal(manifest, key)}`, { code: 1, caps: resolvedCaps });
   }
   // `$` doubled, as Compose collapses it: `pa$word` was written bare and the
   // container read `pa`.
@@ -992,11 +992,11 @@ async function runConfig(args: string[], deps: ConfigDeps): Promise<number> {
   if (!blank) {
     const badShape = valueRefusal(manifest, key, value);
     if (badShape !== null) {
-      return failJson(parsed.json, `foxden config set: ${badShape}`, { code: 1, caps: resolvedCaps });
+      return failJson(parsed.json, `foxden settings set: ${badShape}`, { code: 1, caps: resolvedCaps });
     }
     const unreadable = readsBackRefusal(key, stored);
     if (unreadable !== null) {
-      return failJson(parsed.json, `foxden config set: ${unreadable}`, { code: 1, caps: resolvedCaps });
+      return failJson(parsed.json, `foxden settings set: ${unreadable}`, { code: 1, caps: resolvedCaps });
     }
   }
 
@@ -1019,9 +1019,9 @@ async function runConfig(args: string[], deps: ConfigDeps): Promise<number> {
   const autoOn = effectiveValue(lastKv.get("UPDATER_AUTO_UPDATE")?.value ?? "") === "1";
   const warning =
     key === "TAG" && !blank && autoOn
-      ? `automatic updates are on, and the next check moves the box past a pin written here.\n  → foxden update --tag ${value}   holds it until a newer build is published`
+      ? `automatic updates are on, and the next check moves the server past a pin written here.\n  → foxden update --tag ${value}   holds it until a newer build is published`
       : null;
-  if (parsed.dryRun) return dryRun(was, how, `foxden config set: --dry-run; nothing was written (${key} would be ${was}).`, warning);
+  if (parsed.dryRun) return dryRun(was, how, `foxden settings set: --dry-run; nothing was written (${key} would be ${was}).`, warning);
   if (blank) await writeEnv(fs, envPath, [], [key]);
   else await seedEnv(fs, envPath, [{ key, value: stored }]);
   if (parsed.json) {
@@ -1033,10 +1033,10 @@ async function runConfig(args: string[], deps: ConfigDeps): Promise<number> {
   }
   console.log(`${paint(caps, symbol(caps, "ok"), "ok")} ${key} ${paint(caps, `(${kind}, ${was})`, "dim")}`);
   if (blank) {
-    console.log(paint(caps, `  A blank value is not the same as unset, so the line is now \`# ${key}=\`; foxden config unset says this out loud.`, "dim"));
+    console.log(paint(caps, `  A blank value is not the same as unset, so the line is now \`# ${key}=\`; foxden settings unset says this out loud.`, "dim"));
   }
   console.log(paint(caps, `  ${applyAdvice(manifest, how, key, blank ? "" : value)}`, "dim"));
-  if (warning) note(`foxden config set: ${warning}`, "warn", caps);
+  if (warning) note(`foxden settings set: ${warning}`, "warn", caps);
   return 0;
 }
 
@@ -1106,7 +1106,7 @@ async function readEdited(input: ImportInput, seed: string): Promise<{ text: str
   try {
     path = scratchPath(env, manifest);
   } catch (error) {
-    return { error: `foxden config edit: ${(error as Error).message}` };
+    return { error: `foxden settings edit: ${(error as Error).message}` };
   }
   await localFs.mkdir(path.slice(0, path.lastIndexOf("/")), 0o700);
   // `finally`, not an unlink per exit: an editor that failed to spawn threw
@@ -1125,7 +1125,7 @@ async function readEdited(input: ImportInput, seed: string): Promise<{ text: str
       ),
     );
     const code = await editor.edit(path);
-    if (code !== 0) return { error: `foxden config edit: ${argv[0]} exited ${code}; nothing was written.` };
+    if (code !== 0) return { error: `foxden settings edit: ${argv[0]} exited ${code}; nothing was written.` };
     return { text: await localFs.readFile(path) };
   } finally {
     if (await localFs.exists(path)) await localFs.unlink(path);
@@ -1145,14 +1145,14 @@ async function runImport(input: ImportInput): Promise<number> {
   } else if (source.path === "-") {
     text = await input.readStdin();
   } else {
-    if (!(await input.localFs.exists(source.path))) return failJson(json, `foxden config import: ${source.path}: no such file`, { caps });
+    if (!(await input.localFs.exists(source.path))) return failJson(json, `foxden settings import: ${source.path}: no such file`, { caps });
     text = await input.localFs.readFile(source.path);
   }
   const dump = parseEnvDump(text);
   if (dump.problems.length > 0) {
-    return failJson(json, `foxden config ${verb}: ${label} is not KEY=value text:\n` + dump.problems.map((p) => `  ${p}`).join("\n"), { caps });
+    return failJson(json, `foxden settings ${verb}: ${label} is not KEY=value text:\n` + dump.problems.map((p) => `  ${p}`).join("\n"), { caps });
   }
-  if (dump.vars.length === 0) return failJson(json, `foxden config ${verb}: ${label} has no KEY=value lines.`, { caps });
+  if (dump.vars.length === 0) return failJson(json, `foxden settings ${verb}: ${label} has no KEY=value lines.`, { caps });
 
   // An imported file holds values (dump.ts: "what is written is the value"),
   // so they are `$`-escaped on the way in; `edit` hands back the file's own
@@ -1213,7 +1213,7 @@ async function runImport(input: ImportInput): Promise<number> {
     .join(", ");
   console.log("");
   console.log(
-    `  ${paint(caps, `${manifest.name} config`, "heading")} ${paint(caps, `← ${label} ${dot(caps)} ${plural(rows.length, "key")} ${dot(caps)} ${summary}`, "dim")}`,
+    `  ${paint(caps, `${manifest.title} config`, "heading")} ${paint(caps, `← ${label} ${dot(caps)} ${plural(rows.length, "key")} ${dot(caps)} ${summary}`, "dim")}`,
   );
   console.log("");
   // Verdict glyph flashed bold by `settleRows`; an unchanged row has none.
@@ -1245,10 +1245,10 @@ async function runImport(input: ImportInput): Promise<number> {
   console.log("");
   if (refused.length > 0) {
     note(
-      `foxden config ${verb}: ${refused.length} key${refused.length === 1 ? " is" : "s are"} not yours to set; nothing was written.\n` +
+      `foxden settings ${verb}: ${refused.length} key${refused.length === 1 ? " is" : "s are"} not yours to set; nothing was written.\n` +
         (source.kind === "editor"
-          ? "  → reopen the editor and fix the rows above; `foxden config list` shows every key's kind"
-          : "  → drop them from the file and re-run; `foxden config list` shows every key's kind"), undefined, caps,
+          ? "  → reopen the editor and fix the rows above; `foxden settings list` shows every key's kind"
+          : "  → drop them from the file and re-run; `foxden settings list` shows every key's kind"), undefined, caps,
     );
     // Nothing was written, so the operator's edits are gone unless they go
     // back in. Offering the editor again is cheaper than making them retype,
@@ -1262,7 +1262,7 @@ async function runImport(input: ImportInput): Promise<number> {
   }
   if (dryRun) {
     const would = writes.length + unsets.length;
-    note(`foxden config ${verb}: --dry-run; nothing was written (${would} key${would === 1 ? "" : "s"} would change).`, undefined, caps);
+    note(`foxden settings ${verb}: --dry-run; nothing was written (${would} key${would === 1 ? "" : "s"} would change).`, undefined, caps);
     return 0;
   }
   if (!written) {

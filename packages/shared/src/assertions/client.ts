@@ -1,8 +1,7 @@
 /**
- * The one assertion verifier every app uses; plain Node (no next/server-only), jose only.
- * `alg` is pinned to EdDSA and checked, never read to choose. Base64url decoding is
- * lenient, so one signature has many spellings: key single-use on `claims.jti`, never on
- * the token string. Non-canonical encodings are also refused outright.
+ * The one assertion verifier; plain Node, jose only. `alg` is pinned to EdDSA and checked, never read to choose.
+ * One signature has many base64url spellings: key single-use on `claims.jti`, never on the token string.
+ * Non-canonical encodings are refused.
  */
 
 import { createRemoteJWKSet, customFetch, jwtVerify } from "jose";
@@ -35,6 +34,8 @@ import {
   type ReportLinkResult,
   type VerifyResult,
 } from "./types.ts";
+import { personLink } from "../suite/to-admin-messages.ts";
+import { tellAdmin } from "../suite/to-admin.ts";
 
 const TIMESTAMP_HEADER = "x-codefox-timestamp";
 
@@ -232,10 +233,7 @@ function refusalFromBody(body: unknown): AssertionErrorCode {
   return "http_error";
 }
 
-/**
- * The key lookup both verifiers use: the issuer's JWKS, cached, and a refusal of `kid` confusion (every key
- * published under this `kid` must be Ed25519).
- */
+/** Refuses `kid` confusion: every key published under this `kid` must be Ed25519. */
 function ed25519KeyResolver(jwksUri: string, fetchImpl: typeof fetch): JWTVerifyGetKey {
   const remoteJwks = createRemoteJWKSet(new URL(jwksUri), {
     cacheMaxAge: JWKS_CACHE_MAX_AGE_MS,
@@ -291,8 +289,7 @@ export function createAssertionClient(options: AssertionClientOptions): Assertio
     if (structural !== null) return { ok: false, code: structural };
 
     const now = clock();
-    // jose takes one `typ`; a list was already matched exactly in `checkStructure`, so jose's own
-    // (looser) check runs only for the single-string spellings.
+    // A list was already matched exactly in `checkStructure`, so jose's looser check runs only for a single string.
     const options: JWTVerifyOptions = {
       algorithms: [ASSERTION_ALG],
       issuer,
@@ -316,15 +313,18 @@ export function createAssertionClient(options: AssertionClientOptions): Assertio
     url: string,
     body: string,
     headers: Record<string, string>,
+    /** Asked first, with `send` for the address above. */
+    through: (send: () => Promise<Response>, signal: AbortSignal) => Promise<Response> = (send) => send(),
   ): Promise<{ ok: true; json: unknown } | { ok: false; code: AssertionErrorCode }> {
     let response: Response;
     try {
-      response = await fetchImpl(url, {
+      const signal = AbortSignal.timeout(ASSERTION_HTTP_TIMEOUT_MS);
+      response = await through(() => fetchImpl(url, {
         method: "POST",
         headers: { "content-type": "application/json", ...headers },
         body,
-        signal: AbortSignal.timeout(ASSERTION_HTTP_TIMEOUT_MS),
-      });
+        signal,
+      }), signal);
     } catch {
       // Never the error object: its URL can carry the code.
       return { ok: false, code: "transport_error" };
@@ -372,7 +372,7 @@ export function createAssertionClient(options: AssertionClientOptions): Assertio
     const result = await post(linkUrl, rawBody, {
       [TIMESTAMP_HEADER]: timestamp,
       [SIGNATURE_HEADER]: signBody(signedBodyPayload(timestamp, rawBody), linkSecret),
-    });
+    }, (send, signal) => tellAdmin(personLink, { identityId: input.identityId, externalUserId: input.externalUserId }, { app: appId, origin: issuer, secret: linkSecret, signal, now: clock, fetchImpl }, send));
     return result.ok ? { ok: true } : { ok: false, code: result.code };
   }
 
@@ -398,10 +398,9 @@ export function createAssertionClientFromEnv(
 }
 
 /**
- * The product's half of suite sign-out (OpenID Connect Back-Channel Logout 1.0 section 2.6, amendment S3):
- * check a `logout_token` Admin POSTed, and say which suite session (`sid`) it ends. Same keys and issuer
- * as the sign-in assertion, its own `typ`, so a sign-in assertion is never a logout and a logout never
- * signs anyone in. The caller deletes the sessions carrying that `sid`, and keys single use on `jti`.
+ * Checks a `logout_token` Admin POSTed (OpenID Connect Back-Channel Logout 1.0, section 2.6) and says which `sid`
+ * it ends. Its own `typ`: a sign-in assertion is never a logout, and a logout never signs anyone in. The caller
+ * deletes the sessions with that `sid` and keys single use on `jti`.
  */
 export function createLogoutTokenVerifier(options: LogoutVerifierOptions): (jws: string) => Promise<LogoutTokenResult> {
   const { appId, fetchImpl = fetch, clock = () => new Date() } = options;

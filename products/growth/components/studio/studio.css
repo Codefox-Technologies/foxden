@@ -1,0 +1,174 @@
+/* The Studio (the design trial's A+ in the den): a place where things get made. The desk where an email is
+   asked for, the sources it reads as cards, the drafts as cards with their state, the brand voice as a short card one
+   reads, and the routines beside it. Layout and chassis roles only: every control is the library's. */
+
+.growth-studio { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--fx-space-8) var(--fx-space-10); align-items: start; }
+.growth-studio-main, .growth-studio-aside { display: grid; gap: var(--fx-space-8); min-width: 0; align-content: start; }
+.growth-studio-aside { gap: var(--fx-space-5); }
+/* In one column the voice and routines come before the drafts, so a phone reaches them without passing every draft. */
+@media (max-width: 1100px) {
+  .growth-studio { grid-template-columns: minmax(0, 1fr); }
+  .growth-studio-main { display: contents; }
+  .growth-studio-aside { order: 1; }
+  .growth-studio-drafts { order: 2; }
+}
+
+/* ---------- the desk: what the email should say, and what it reads ---------- */
+.growth-desk {
+  display: grid; gap: var(--fx-space-4); padding: var(--fx-space-5) var(--fx-space-6) var(--fx-space-5);
+  border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); background: var(--fx-surface);
+  box-shadow: var(--fx-shadow-sm), 0 18px 40px -28px color-mix(in srgb, var(--fx-accent) 40%, transparent);
+}
+.growth-desk-head { display: flex; align-items: flex-start; gap: var(--fx-space-3); }
+.growth-desk-mark { display: inline-grid; place-items: center; inline-size: 32px; block-size: 32px; flex: none; border-radius: var(--fx-radius); background: var(--fx-accent-soft); color: var(--fx-accent-ink); }
+.growth-desk-title { margin: 0; font-family: var(--fx-font-display); font-size: var(--fx-text-body); font-weight: 600; letter-spacing: -.01em; color: var(--fx-ink); }
+.growth-desk-line { margin: 2px 0 0; font-size: var(--fx-text-sm); color: var(--fx-muted); }
+.growth-desk-form { display: grid; gap: var(--fx-space-4); }
+.growth-desk-from { display: grid; gap: var(--fx-space-2); }
+.growth-desk-from-label { font-size: var(--fx-text-xs); font-weight: 600; color: var(--fx-ink-2); }
+.growth-desk-sources { display: flex; flex-wrap: wrap; gap: var(--fx-space-2); list-style: none; margin: 0; padding: 0; }
+.growth-desk-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--fx-space-3); }
+.growth-desk-foot-note { display: inline-flex; align-items: center; gap: var(--fx-space-2); font-size: var(--fx-text-sm); color: var(--fx-muted); }
+/* Drawn while AI would not serve a draft: the box as it would be, and the true line under it. Nothing is asked. */
+.growth-desk[data-off] { box-shadow: none; background: var(--fx-surface-2); }
+.growth-desk-off { flex: 1 1 320px; display: flex; align-items: flex-start; gap: var(--fx-space-2); margin: 0; font-size: var(--fx-text-sm); color: var(--fx-ink-2); }
+.growth-desk-off svg { flex: none; margin-block-start: 2px; color: var(--fx-muted); }
+
+/* A source the draft reads, as a card: its kind's mark, its title and where it is from. */
+.growth-source {
+  display: inline-flex; align-items: center; gap: var(--fx-space-3); min-width: 0; max-inline-size: 100%;
+  padding: var(--fx-space-2) var(--fx-space-3) var(--fx-space-2) var(--fx-space-2);
+  border: 1px solid var(--fx-accent-line); border-radius: var(--fx-radius); background: var(--fx-accent-soft);
+}
+.growth-source-mark { display: inline-grid; place-items: center; inline-size: 28px; block-size: 28px; flex: none; border-radius: 7px; background: var(--fx-surface); color: var(--fx-accent-ink); box-shadow: 0 0 0 1px var(--fx-accent-line); }
+.growth-source-text { display: grid; min-width: 0; line-height: 1.3; }
+.growth-source-title { font-size: var(--fx-text-sm); font-weight: 600; color: var(--fx-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.growth-source-sub { font-size: var(--fx-text-xs); color: var(--fx-muted); }
+
+/* ---------- material: the last two weeks as cards ---------- */
+.growth-material { display: grid; gap: var(--fx-space-4); }
+.growth-material-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-3); }
+.growth-material-tools form { flex: 1 1 220px; min-width: 0; }
+.growth-material-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--fx-space-3); list-style: none; margin: 0; padding: 0; }
+.growth-material-card {
+  position: relative; display: grid; grid-template-rows: auto 1fr auto; gap: var(--fx-space-2); min-width: 0; padding: var(--fx-space-4);
+  border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); background: var(--fx-surface);
+  transition: border-color var(--fx-motion) var(--fx-ease), box-shadow var(--fx-motion) var(--fx-ease), transform var(--fx-motion) var(--fx-ease);
+}
+.growth-material-card:hover { border-color: var(--fx-control-line); box-shadow: var(--fx-shadow-md); transform: translateY(-1px); }
+.growth-material-card[data-picked] { border-color: var(--fx-accent-line); background: var(--fx-accent-soft); }
+.growth-material-kind { display: inline-flex; align-items: center; gap: var(--fx-space-2); font-size: var(--fx-text-xs); font-weight: 600; color: var(--fx-ink-2); }
+.growth-material-kind .growth-source-mark { inline-size: 24px; block-size: 24px; border-radius: 6px; }
+.growth-material-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--fx-text-ui); font-weight: 600; line-height: 1.35; color: var(--fx-ink); text-decoration: none; }
+.growth-material-title::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.growth-material-title:focus-visible { outline: none; }
+.growth-material-card:has(.growth-material-title:focus-visible) { outline: var(--fx-focus-width, 2px) solid var(--fx-focus); outline-offset: 2px; }
+.growth-material-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--fx-space-2); font-size: var(--fx-text-xs); color: var(--fx-muted); }
+.growth-material-foot > :last-child { position: relative; z-index: 1; }
+.growth-material-list .fx-list-item { padding-inline: 0; }
+.growth-material-notes { display: grid; gap: var(--fx-space-1); margin: 0; font-size: var(--fx-text-sm); color: var(--fx-muted); }
+
+/* ---------- the drafts, one list: each row its kind's mark, its name and its own first words ---------- */
+.growth-drafts .fx-list-item { align-items: flex-start; padding-inline: 0; }
+.growth-drafts .fx-list-main { padding-block: 2px; }
+.growth-draft-lead { display: inline-grid; place-items: center; inline-size: 40px; block-size: 40px; border-radius: var(--fx-radius); background: var(--fx-surface-2); color: var(--fx-ink-2); }
+.growth-draft-lead[data-kind="post"] { background: var(--fx-surface); box-shadow: inset 0 0 0 1px var(--fx-line); }
+.growth-draft-lead .growth-nets { gap: 0; }
+.growth-drafts [data-state="discarded"] .growth-draft-lead { opacity: .6; }
+.growth-draft-words { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Who made a draft and where it goes is never cut: it wraps on a narrow screen. */
+.growth-draft-by { display: block; white-space: normal; }
+.growth-draft-words { color: var(--fx-ink-2); }
+.growth-draft-subject { font-weight: 600; color: var(--fx-ink); }
+.growth-draft-by { font-size: var(--fx-text-xs); color: var(--fx-muted); }
+.growth-draft-by .fx-local-time { display: inline; white-space: nowrap; }
+
+/* ---------- the brand voice, a short card one reads ---------- */
+.growth-voice { display: grid; gap: var(--fx-space-4); }
+.growth-voice-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--fx-space-3); }
+.growth-voice-title, .growth-routines-title { margin: 0; font-size: var(--fx-text-ui); font-weight: 600; color: var(--fx-ink); }
+.growth-routines-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--fx-space-3); }
+.growth-voice-tone { margin: 0; font-size: var(--fx-text-ui); line-height: 1.5; color: var(--fx-ink-2); text-wrap: pretty; }
+.growth-voice-part { display: grid; gap: 6px; }
+.growth-voice-label { font-size: var(--fx-text-xs); font-weight: 600; color: var(--fx-ink-2); }
+.growth-voice-words { display: flex; flex-wrap: wrap; gap: 6px; }
+.growth-voice-avoid { text-decoration: line-through; text-decoration-color: var(--fx-danger); }
+.growth-voice-sign { margin: 0; font-size: var(--fx-text-ui); color: var(--fx-ink); }
+.growth-voice-foot { margin: 0; font-size: var(--fx-text-xs); color: var(--fx-muted); }
+
+/* ---------- routines beside it ---------- */
+.growth-routines { display: grid; gap: var(--fx-space-3); padding-block-start: var(--fx-space-6); border-block-start: 1px solid var(--fx-line); }
+.growth-routines-list { display: grid; list-style: none; margin: 0; padding: 0; }
+.growth-routine-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: start; gap: var(--fx-space-3); padding-block: var(--fx-space-3); border-block-start: 1px solid var(--fx-line); }
+.growth-routine-row:first-child { border-block-start: 0; padding-block-start: 0; }
+.growth-routine-mark { display: inline-grid; place-items: center; inline-size: 32px; block-size: 32px; border-radius: var(--fx-radius); background: var(--fx-surface-2); color: var(--fx-ink-2); }
+.growth-routine-text { display: grid; min-width: 0; line-height: 1.35; }
+.growth-routine-name { font-size: var(--fx-text-sm); font-weight: 600; color: var(--fx-ink); text-decoration: none; }
+.growth-routine-name:hover { text-decoration: underline; text-underline-offset: 3px; }
+.growth-routine-when { font-size: var(--fx-text-xs); color: var(--fx-muted); }
+.growth-routine-row > :last-child { flex: none; white-space: nowrap; }
+.growth-routine-when .growth-nowrap { white-space: nowrap; }
+
+
+/* ---------- a draft's own page ---------- */
+.growth-draft-page { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--fx-space-8); align-items: start; }
+.growth-draft-page-main, .growth-draft-page-aside { display: grid; gap: var(--fx-space-5); min-width: 0; align-content: start; }
+.growth-draft-email { display: grid; gap: var(--fx-space-3); }
+.growth-draft-email-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--fx-space-3); }
+.growth-draft-email-subject { margin: 0; font-size: var(--fx-text-sm); color: var(--fx-muted); }
+.growth-draft-email-subject b { color: var(--fx-ink); font-weight: 600; }
+.growth-draft-section { display: grid; gap: var(--fx-space-3); }
+/* Use it is the one thing on the page a person acts on: the one box. */
+.growth-draft-section[data-use] { padding: var(--fx-space-5); border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); background: var(--fx-surface); }
+.growth-draft-next { margin: 0; font-size: var(--fx-text-sm); color: var(--fx-ink-2); }
+.growth-draft-reads .fx-list-item { padding-inline: 0; }
+.growth-draft-section-title { margin: 0; font-size: var(--fx-text-ui); font-weight: 600; color: var(--fx-ink); }
+.growth-draft-section[data-use] { border-color: var(--fx-accent-line); box-shadow: var(--fx-shadow-sm); }
+.growth-draft-quote { margin: 0; padding-inline-start: var(--fx-space-3); border-inline-start: 3px solid var(--fx-accent-line); font-size: var(--fx-text-ui); color: var(--fx-ink-2); }
+@media (max-width: 1100px) { .growth-draft-page { grid-template-columns: minmax(0, 1fr); } }
+
+@media (max-width: 899px) {
+  .growth-desk { padding: var(--fx-space-4); }
+  .growth-material-grid { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; padding-block-end: var(--fx-space-2); }
+  .growth-material-grid > li { flex: 0 0 76%; scroll-snap-align: start; display: grid; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .growth-material-card { transition: none; }
+  .growth-material-card:hover { transform: none; }
+}
+
+/* Customers' words to quote (and a post's accounts), as rows to tick with a hairline between. */
+.growth-desk-quotes { display: grid; list-style: none; margin: 0; padding: 0; }
+.growth-desk-quote { padding-block: var(--fx-space-2); }
+.growth-desk-quote + .growth-desk-quote { border-block-start: 1px solid var(--fx-line-soft, var(--fx-line)); }
+.growth-inline-mark { display: inline-flex; align-items: center; gap: var(--fx-space-2); }
+.growth-draft-search { display: grid; gap: 2px; padding: var(--fx-space-3); border: 1px solid var(--fx-line); border-radius: var(--fx-radius); background: var(--fx-surface); }
+.growth-draft-search-title { font-size: var(--fx-text-body); color: var(--fx-accent-ink); }
+.growth-draft-search-line { font-size: var(--fx-text-sm); color: var(--fx-ink-2); }
+.growth-draft-search-row { grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--fx-space-3); align-items: center; }
+.growth-draft-search-row > :not(button) { grid-column: 1; }
+.growth-draft-search-row > button { grid-column: 2; grid-row: 1 / span 2; }
+
+.growth-desk form:has(.growth-desk-form) { min-inline-size: 0; }
+
+.growth-studio .growth-desk-title { font-size: var(--fx-text-lede); }
+
+/* A routine's own page and New routine: the form on the page ground, its Save at the end of its own column. */
+.growth-routine-section { display: grid; gap: var(--fx-space-4); align-content: start; min-width: 0; }
+.growth-routine-section .fx-list-item { padding-inline: 0; }
+/* A routine's day and time side by side, their labels on one line whatever hint sits under either. */
+.growth-routine-when-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); align-items: start; gap: var(--fx-space-4); }
+/* A draft's checks sit in Use it, each an icon and a line, before the buttons they are about. */
+.growth-draft-checks { display: grid; gap: var(--fx-space-2); margin: 0; padding: 0; list-style: none; font-size: var(--fx-text-sm); color: var(--fx-ink-2); }
+.growth-draft-checks li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: var(--fx-space-2); align-items: start; }
+.growth-draft-checks .fx-icon { margin-block-start: 2px; color: var(--fx-accent-ink); }
+.growth-draft-why { margin: 0; font-size: var(--fx-text-ui); line-height: 1.55; color: var(--fx-ink-2); }
+
+/* "Where is your website?": the address takes the row's room and Read my website sits beside it, below it on a phone. */
+.growth-site-ask { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); }
+.growth-site-ask > :first-child { flex: 1 1 16rem; min-inline-size: 0; }
+.growth-draft-section > p.growth-muted { margin: 0; font-size: var(--fx-text-sm); }
+.growth-desk-more { margin-inline-start: calc(var(--fx-control-px-sm) * -1); }
+
+/* The practice AI's line in a head's band: a caption, never larger than the description above it. */
+[data-practice-ai] { margin: 0; font-size: var(--fx-text-sm); }

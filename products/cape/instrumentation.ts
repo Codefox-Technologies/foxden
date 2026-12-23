@@ -1,8 +1,7 @@
 /**
- * Runs once as the server starts. The app reads its environment lazily, per request, so a key .env got wrong showed
- * nothing at start and then answered every page with a 500, the reason buried in each request's stack trace (,
- * a fresh install's walk). Read once here, it is said at start, one line per key. Never thrown: a build imports
- * this with placeholder values, and the engine is what refuses to start.
+ * The app reads its environment lazily, so a wrong key would show nothing at start and then answer every page with a 500. Read
+ * once here, it is said at start. Never thrown: a build imports this with placeholder values, and the engine is what refuses to
+ * start.
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
@@ -11,5 +10,10 @@ export async function register() {
   catch (error) {
     const problems = envProblems(error);
     if (problems) console.error(envRefusal(problems, "app"));
+    return;
+  }
+  if (process.env.NEXT_PHASE !== "phase-production-build") {
+    const { watchDriver } = await import("@/lib/config/selection");
+    await watchDriver();
   }
 }

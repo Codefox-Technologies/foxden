@@ -5,16 +5,7 @@ export const dynamic = "force-dynamic";
 
 const ACTIONS = { complete: "complete", conference: "conference", cancel: "cancel", take: "take" } as const;
 
-/**
- * Stage 5c: the consult's originator's three keys — `complete` (Hand over: her leg ends, the caller goes to the
- * colleague), `conference` (Three-way: the caller is unheld, three talk) and `cancel` (Back to caller: the
- * colleague's side ends, the caller is unheld with her) — and the colleague's `take` (ruling I1, review 5c: while the
- * owner's line is down, Take the caller — she owns the call, the caller is unheld with her). One engine decision each;
- * the user comes from the session.
- *   200 { ok: true }
- *   409 { code: "not_your_consult" | "not_connected" | "consult_closed" } | the session's own codes
- *   404 an unknown action
- */
+/** The user comes from the session. */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string; action: string }> }) {
   const user = await consoleUser(req, true);
   if (user instanceof Response) return user;

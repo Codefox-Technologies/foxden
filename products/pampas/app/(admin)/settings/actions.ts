@@ -1,19 +1,15 @@
 "use server";
 
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
 import { createApiKey, revokeApiKey } from "@/lib/api/keys";
-import { SESSION_COOKIE } from "@/lib/auth/cookies";
 import { confirmPassword } from "@/lib/auth/reauth";
-import { requireAdminPageUser } from "@/lib/auth/require-page-user";
-import { sessionDigest } from "@codefox/shared/auth/db-session.ts";
+import { requireStepUpActor } from "@/lib/auth/require-page-user";
 import { db } from "@/lib/db/client";
-import { apiKeys, sessions, users } from "@/lib/db/schema";
+import { apiKeys } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/write";
-import { clearPairing, type PairingActor, setPairing } from "@/lib/destinations/pairing";
-import { installFont, removeFont } from "@/lib/fonts/service";
+import { clearPairing, setPairing } from "@/lib/destinations/pairing";
+import { CUSTOMERS } from "@/lib/destinations/words";
 import { rateLimitInfo } from "@codefox/shared/http/rate-limit";
 import type { ActionState } from "@codefox/shared/http/action";
 import { clearCaptchaKeys, saveCaptchaKeys, updateInstanceSettings } from "@/lib/settings/instance";
@@ -21,29 +17,8 @@ import { clearCaptchaKeys, saveCaptchaKeys, updateInstanceSettings } from "@/lib
 // Every action here answers with the suite ActionState. `error: "reauth_required"`
 // tells the card to open the step-up dialog; any other error is display copy.
 
-/** The signed-in admin plus their CURRENT session row (the step-up stamp lives there) and whether they have a password. */
-async function currentActor(): Promise<PairingActor> {
-  const user = await requireAdminPageUser();
-  const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  const [row] = token
-    ? await db
-        .select({
-          id: sessions.id,
-          reauthAt: sessions.reauthAt,
-          codefoxSid: sessions.codefoxSid,
-          hasPassword: sql<boolean>`${users.passwordHash} is not null`,
-        })
-        .from(sessions)
-        .innerJoin(users, eq(users.id, sessions.userId))
-        .where(eq(sessions.id, sessionDigest(token)))
-    : [];
-  if (!row) redirect("/login");
-  const { hasPassword, ...session } = row;
-  return { userId: user.id, session, hasPassword };
-}
-
 export async function reauthAction(password: string): Promise<ActionState> {
-  const actor = await currentActor();
+  const actor = await requireStepUpActor();
   if (!rateLimitInfo("reauth", actor.userId, { max: 5, windowMs: 60_000 }).ok) {
     return { error: "Too many attempts. Wait a minute and try again." };
   }
@@ -54,13 +29,13 @@ export async function reauthAction(password: string): Promise<ActionState> {
 }
 
 export async function setPairingAction(baseUrl: string, secret: string): Promise<ActionState> {
-  const actor = await currentActor();
-  if (!baseUrl.trim()) return { error: "Enter Fennec's base URL." };
+  const actor = await requireStepUpActor();
+  if (!baseUrl.trim()) return { error: `Enter the ${CUSTOMERS} base URL.` };
   const result = await setPairing(actor, { kind: "fennec", baseUrl: baseUrl.trim(), secret });
   if ("error" in result) {
     if (result.error === "reauth_required") return { error: "reauth_required" };
     if (result.error === "webhook_url_blocked") {
-      return { error: "That URL is not reachable from here. Use Fennec's public https URL." };
+      return { error: `That URL is not reachable from here. Use the public https URL of ${CUSTOMERS}.` };
     }
     return { error: "Enter a base URL and a shared secret of at least 16 characters." };
   }
@@ -69,37 +44,9 @@ export async function setPairingAction(baseUrl: string, secret: string): Promise
 }
 
 export async function clearPairingAction(): Promise<ActionState> {
-  const actor = await currentActor();
+  const actor = await requireStepUpActor();
   const result = await clearPairing(actor, "fennec");
   if ("error" in result) return { error: "reauth_required" };
-  revalidatePath("/settings");
-  return { ok: true };
-}
-
-export async function installFontAction(catalogId: string): Promise<ActionState> {
-  const actor = await currentActor();
-  const result = await installFont(catalogId, actor.userId);
-  if ("error" in result) {
-    return {
-      error: result.error === "font_unknown"
-        ? "That font is not in the catalog."
-        : "The font could not be downloaded. Try again.",
-    };
-  }
-  revalidatePath("/settings");
-  return { ok: true };
-}
-
-export async function removeFontAction(id: string): Promise<ActionState> {
-  const actor = await currentActor();
-  const result = await removeFont(id, actor.userId);
-  if ("error" in result) {
-    return {
-      error: result.error === "font_not_found"
-        ? "The font could not be found."
-        : "The font could not be removed. Try again.",
-    };
-  }
   revalidatePath("/settings");
   return { ok: true };
 }
@@ -107,7 +54,7 @@ export async function removeFontAction(id: string): Promise<ActionState> {
 export async function createApiKeyAction(
   formData: FormData,
 ): Promise<{ secret: string } | { error: string }> {
-  const actor = await currentActor();
+  const actor = await requireStepUpActor();
   const label = String(formData.get("label") ?? "").trim();
   if (!label || label.length > 64) {
     return { error: "Give the key a label of at most 64 characters." };
@@ -131,7 +78,7 @@ export async function createApiKeyAction(
 }
 
 export async function revokeApiKeyAction(id: string): Promise<{ ok: true } | { error: string }> {
-  const actor = await currentActor();
+  const actor = await requireStepUpActor();
   const [row] = await db
     .select({ label: apiKeys.label, revokedAt: apiKeys.revokedAt })
     .from(apiKeys)
@@ -158,19 +105,15 @@ export async function updateInstanceSettingsAction(input: {
   orgName: string;
   operatorContact: string;
 }): Promise<ActionState> {
-  const actor = await currentActor();
+  const actor = await requireStepUpActor();
   // The shared path (MCP's update_instance_settings calls it too).
   await updateInstanceSettings({ type: "user", id: actor.userId }, input);
   revalidatePath("/settings");
   return { ok: true };
 }
 
-/**
- * The captcha keys kept in Pampas' own settings, for a Pampas that runs alone (`saveCaptchaKeys` says why each
- * refusal). MCP's set_captcha_keys saves through the same function.
- */
 export async function saveCaptchaKeysAction(input: { provider: string; siteKey: string; secret: string }): Promise<ActionState> {
-  const actor = await currentActor();
+  const actor = await requireStepUpActor();
   const outcome = await saveCaptchaKeys({ type: "user", id: actor.userId }, input);
   if (!outcome.ok) {
     const name = input.provider === "turnstile" ? "Cloudflare" : "hCaptcha";
@@ -189,7 +132,7 @@ export async function saveCaptchaKeysAction(input: { provider: string; siteKey: 
 }
 
 export async function clearCaptchaKeysAction(): Promise<ActionState> {
-  const actor = await currentActor();
+  const actor = await requireStepUpActor();
   const outcome = await clearCaptchaKeys({ type: "user", id: actor.userId });
   if (!outcome.ok) return { error: "Foxden Admin manages this server's captcha keys." };
   revalidatePath("/settings");

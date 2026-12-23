@@ -1,23 +1,6 @@
 /**
- * The Reports projector's operator tools (stage 4a review fixes, I3 and LF-3).
- * Run with the instance's environment loaded, as the worker runs:
- *
- *   npx tsx scripts/reports-projector.ts list
- *   npx tsx scripts/reports-projector.ts quarantine <int_…> --by <admin email> --reason "<why>"
- *   npx tsx scripts/reports-projector.ts retry <int_…> --by <admin email>
- *   npx tsx scripts/reports-projector.ts restate [--client <cli_…>] --by <admin email>
- *
- * `list` shows the calls the figures do not include yet for a reason a person
- * may need to act on: failing (retrying with backoff, with the last error),
- * quarantined, or held (a late change to a slot published more than 48 h
- * before it arrived, LF-3). `quarantine` stops the projector trying a poison
- * call; `retry` puts a quarantined or failing call back in line now;
- * `restate` is LF-3's explicit run — every held call's change is applied on
- * the worker's next pass and the slots it touches are marked restated.
- *
- * Every change is written to the access log under the named admin
- * (`report.quarantine`, `report.retry`, `report.restate`), in the same
- * transaction as the change.
+ * `npx tsx scripts/reports-projector.ts list|quarantine|retry|restate`, with the instance's environment loaded. Every
+ * change is written to the access log under the named admin, in the same transaction.
  */
 import { parseArgs } from "node:util";
 import { eq } from "drizzle-orm";

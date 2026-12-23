@@ -8,9 +8,8 @@ import { isSameOrigin } from "@/lib/auth/request-guard";
 import { unauthorized } from "@/lib/files/http";
 
 /**
- * POST /api/ask/save (design §13.2; lib/ask/save.ts): one of the asker's own answers, `{ answerId, question, claims }`,
- * saved as a doc in their personal space. Answers `{ pageId, href }`; the same answer saved again answers the same
- * page. Only citations the answer made, with quotes still in their versions, are kept.
+ * The same answer saved again answers the same page. Only citations the answer made, with quotes still in
+ * their versions, are kept.
  */
 export const runtime = "nodejs";
 

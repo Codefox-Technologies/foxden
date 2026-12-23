@@ -1,15 +1,7 @@
 /**
- * The Confluence importer (design §18 phase 5), as an admin: one Confluence space's export, the HTML
- * export or the XML export (which keeps every version), into one Library space. Offline: it reads the
- * file Confluence gave you and never calls Confluence.
- *
- *   node --import tsx scripts/import-confluence.ts --as <admin address> --from <export.zip | folder> --space <slug or name> [--type <space type key>] [--visibility org|admins|private] [--skip <patterns, comma-separated | none>] [--dry-run]
- *
- * `--space` names a space here by its slug or its name; when there is none, one of that name is made,
- * of `--type` (one of this organisation's space types) and readable as `--visibility` (the type's
- * default when left out). A dry run reads the export and the database and writes nothing; a real run
- * is idempotent, adding only what is new. The export is only read. Prints the report. Needs the app's
- * environment (DATABASE_URL, the file store).
+ * node --import tsx scripts/import-confluence.ts --as <admin address> --from <export.zip or folder>
+ * --space <slug or name> [--type <space type key>] [--visibility org|admins|private] [--skip <patterns,
+ * comma-separated, or none>] [--dry-run]
  */
 import { parseArgs } from "node:util";
 import { closeDb, getDb } from "@/lib/db/client";

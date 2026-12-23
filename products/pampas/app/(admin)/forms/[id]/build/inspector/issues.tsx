@@ -1,16 +1,5 @@
 import type { Issue } from "@codefoxai/pampas-core";
 
-/**
- * The inspector's one way to say a field is wrong.
- *
- * Every inspector input that can be invalid takes `issueProps(id, issues)` and
- * puts `<InlineIssues inputId={id} issues={issues} />` under itself: the input
- * is marked invalid and described by the message, and the message wears the
- * suite's `fx-error`. Issues come from two places: the definition's validation
- * (`Issue`, written for developers and the API) and the inspector's own draft
- * checks (a plain sentence). `issueText` turns the first kind into a sentence a
- * person can act on, so the panel never shows "bad cover image url".
- */
 export type InspectorIssue = string | Issue;
 
 /** The slug rule every key, variable and hidden field shares, said once. */
@@ -71,7 +60,7 @@ export function issueText(issue: InspectorIssue): string {
   return sentence(message);
 }
 
-export const issuesIdFor = (inputId: string) => `${inputId}-issues`;
+const issuesIdFor = (inputId: string) => `${inputId}-issues`;
 
 /** `aria-invalid` and `aria-describedby` for an input with these issues. */
 export function issueProps(inputId: string, issues: readonly InspectorIssue[]) {
@@ -103,10 +92,8 @@ export function InlineIssues({
 }
 
 /**
- * A number input's value, read on blur: `""` when it is empty, `null` when it
- * holds something that is not a number. The DOM reads both as `""` (a typed
- * "1e" or "-" is `validity.badInput`), and treating the second as a clear
- * would silently delete the setting the person was editing.
+ * `""` when it is empty, `null` when it holds something that is not a number. The DOM reads both as `""` (a
+ * typed "1e" is `validity.badInput`), and treating the second as a clear would silently delete the setting.
  */
 export function readNumber(input: HTMLInputElement): number | "" | null {
   if (input.validity.badInput) return null;

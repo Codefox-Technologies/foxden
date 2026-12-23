@@ -7,10 +7,8 @@ import { STAGE_ROLES, type StageRole } from "@/modules/pipelines/roles";
 import { setStageRoleAction } from "./actions";
 
 /**
- * The stage ⋯ on a board column, for admins (Anselm): what the stage is
- * for, which every rule reads instead of its name. "Counts as won" and "Counts
- * as lost" make it another closing column (DEAL-15); the service
- * refuses a stage that has been used, and the toast says why.
+ * What the stage is for, which every rule reads instead of its name. The service refuses to make a used
+ * stage a closing one, and the toast says why.
  */
 export function StageRoleMenu({ stage }: { stage: { id: string; name: string; role?: StageRole | null } }) {
   const t = useTranslations("stageRoles");

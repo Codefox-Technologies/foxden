@@ -1,5 +1,5 @@
 /* Corsac's public faces, layout only: the top bar and the centred column of
-   /verify, /trust and /limitations (components/brand/BrandScreen.tsx
+   /verify and /trust (components/brand/BrandScreen.tsx
    PublicPage), and the one standing-card tweak. Every surface, control and
    mark is the den library's; colour is chassis roles, never a hex. */
 
@@ -50,7 +50,7 @@
   gap: 16px;
 }
 
-/* A reading page (trust, limitations): the column a card needs for its prose
+/* A reading page (trust): the column a card needs for its prose
    to hold the library's 68ch measure, so no card is half empty. */
 .reading {
   max-width: 720px;

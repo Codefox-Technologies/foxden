@@ -2,9 +2,8 @@ import { z } from "zod/v3";
 import { FIELD_TYPES } from "@/lib/documents/field-types";
 
 /**
- * POST /api/v1/documents/{id}/fields body — types only; geometry stays in
- * the service (InvalidFieldError → 422) so builder and API enforce one rule.
- * strict(): unknown keys are a loud 422 (pinned /api/v1 convention).
+ * Types only: geometry stays in the service, so builder and API enforce one rule. strict(): an unknown key is
+ * a 422, as in every /api/v1 body.
  */
 export const addFieldBodySchema = z
   .object({
@@ -22,8 +21,7 @@ export const addFieldBodySchema = z
     readOnly: z.boolean().optional(),
     label: z.string().optional(),
     value: z.string().optional(),
-    // 1 to 50 unique strings of 1 to 100 chars: the service enforces the
-    // rules and the choice-types-only constraint (InvalidFieldError, 422).
+    // The service enforces 1 to 50 unique strings of 1 to 100 chars, on choice types only.
     options: z.array(z.string()).optional(),
   })
   .strict();

@@ -19,8 +19,8 @@ own; it is described in [The file store](/how-it-works/file-store).
 
 - **People who can use Vulpes** write and read pages in the spaces they belong to, make spaces of their own, share
   pages and make rooms.
-- **People who can manage Vulpes** also set it up for the company: space types, templates, room types, the brand
-  PDFs wear, search and Ask. See [Set up Vulpes for your team](/apps/library/set-up-for-your-team).
+- **People who can manage Vulpes** also set it up for the company: space types, the brand PDFs wear and what AI
+  does. See [Set up Vulpes for your team](/apps/library/set-up-for-your-team).
 - **People outside the company** read what you send them without an account: a page shared with them
   ([Open a page someone shared with you](/apps/library/open-a-shared-page)) or a room made for them
   ([Open a room someone made for you](/apps/library/visit-a-room)).
@@ -69,7 +69,7 @@ version, compares any two and restores an older one. Nothing in a page's history
 ## Comments and suggestions
 
 Anyone who can read a page can comment on a passage of it and mention a colleague, unless the space's managers have
-narrowed that to its editors. Instead of editing, a person can **Suggest** a change, which waits in **Inbox** for the
+narrowed that to its editors. Instead of editing, a person can **Suggest** a change, which waits on **Home** for the
 people the space asks to review it, until one of them accepts or turns it down.
 
 ## Sharing
@@ -93,14 +93,16 @@ client's space. Any other lands in a space named after the app, which people who
 folder called **Signed documents** (Corsac) or **Documents** (Fennec). Whether an app files there is a setting in
 that app, for someone who can manage it. Files that other apps keep for themselves, such as form uploads, are held in
 the file store but do not appear as pages.
+Swift and Sechura keep their files there too. Swift's studio can draft from the pages you may read, and a record in
+Sechura can show the pages linked to it.
 
 ## Ask, AI and the brain
 
 Vulpes can answer a question from the pages you can open, with each point linked to the passage it came from. It can
 draft a page from a short brief, search by meaning as well as by words, and do work on its own (filing call notes,
-drafting follow-ups, suggesting fixes to stale or duplicate pages), which Vulpes calls the brain. Every AI change is
-marked in a page's history, and everything one AI session wrote can be undone together from **Settings**,
-**AI sessions**, where each session also lists the rooms it prepared, each with its undo.
+drafting follow-ups, writing briefings), which Vulpes calls the brain. Every AI change is marked in a page's history.
+The mark opens the session it came from, which lists everything that session wrote and the rooms it prepared, and undoes
+it.
 
 ## What needs setting up first
 

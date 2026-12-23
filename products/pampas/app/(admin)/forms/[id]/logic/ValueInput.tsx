@@ -16,10 +16,9 @@ function sourceOptions(def: FormDefinition, source: string): Option[] {
 }
 
 /**
- * Typed value editor for one condition. Commits what the engine compares:
- * option IDS for choice sources (single id for `is`/`is_not`/`includes`,
- * id arrays for `includes_any`/`includes_all`), booleans for yes_no,
- * numbers via `Number()`, dates as `YYYY-MM-DD` strings.
+ * Commits what the engine compares: option ids for choice sources (one id for
+ * `is`/`is_not`/`includes`, an array for `includes_any`/`includes_all`), booleans for yes_no, numbers
+ * via `Number()`, dates as `YYYY-MM-DD`.
  */
 export function ValueInput({
   def,

@@ -11,12 +11,8 @@ import { refuseBeforePersist } from "@/lib/voice/unverified";
 export const dynamic = "force-dynamic";
 
 /**
- * The voicemail document's `<Record action>`. Without an action Twilio
- * re-requests the current document when recording ends, which for a redirect
- * or an inbound answer would loop (`00` §2.1 notes). The answer is always the
- * same `<Hangup/>`, so this checkpoint grants nothing and needs no token; the
- * verified receipt is kept as evidence (it carries the CallSid, RecordingSid
- * and duration) and nothing is decided from it.
+ * The voicemail document's `<Record action>`. Without an action Twilio re-requests the current document when recording ends,
+ * which would loop. Always `<Hangup/>`, so it grants nothing and needs no token; the receipt is kept as evidence.
  */
 export async function POST(req: NextRequest) {
   const v = await verifyWebhook(req);

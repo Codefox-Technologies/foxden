@@ -1,17 +1,19 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { businessDateString } from "@/common/business-days";
 import { newId } from "@/common/ids";
 import { parseAmountToCentimes } from "@/common/money";
 import { features } from "@/config/env";
 import { getSettings } from "@/modules/settings/registry";
 import type { DbOrTx } from "@/db/client";
-import { deals, priceListItems, priceLists, products, proposalLines, proposals } from "@/db/schema";
+import { dealPapers, deals, pipelineMilestones, priceListItems, priceLists, products, proposalLines, proposals, QUOTE_KIND } from "@/db/schema";
 import { writeAudit } from "@/modules/activities/service";
+import { dealSteps } from "@/modules/milestones/pipeline-steps";
+import { record } from "@/modules/milestones/service";
+import { paperSteps } from "@/modules/milestones/steps";
 import { expandBundle } from "@/modules/products/bundles";
 import { type QuoteLineAmounts, lineTotalCentimes, quoteTotals } from "./totals";
 import type { QuoteInput, QuoteLineInput, QuoteLineUpdate, QuoteUpdate } from "./validation";
 
-/** One line as the deal page and the quote document render it. */
 export interface QuoteLineRow {
   id: string;
   productId: string | null;
@@ -20,25 +22,18 @@ export interface QuoteLineRow {
   quantity: string;
   unitPriceCentimes: string;
   discountPct: string;
-  /** This line's own tax rate; null is the quote's (DEAL-13). */
+  /** null is the quote's rate. */
   taxPct: string | null;
   position: number;
-  /** What this line comes to after its own discount. */
   lineTotalCentimes: string;
 }
 
-/**
- * A quote: a `proposals` row with lines.
- *
- * A row with no lines is a document somebody uploaded — the deal page has
- * always had those and still shows them. `quoteNo` is what tells them apart on
- * screen, and what the customer quotes back at you on the phone.
- */
+/** A `proposals` row with a `quoteNo` and lines. A row without is a document somebody uploaded. */
 export interface QuoteRow {
   id: string;
   dealId: string;
   quoteNo: number | null;
-  /** Printed before the number, as it was when the quote was made. */
+  /** As it was when the quote was made. */
   quotePrefix: string;
   name: string;
   quoteDate: string | null;
@@ -55,9 +50,8 @@ export interface QuoteRow {
   /** Net of discount, before tax. */
   totalCentimes: string;
   taxCentimes: string;
-  /** The tax at each rate the lines carry, highest first, rates with no tax left out (DEAL-13). */
+  /** Highest rate first, rates with no tax left out. */
   taxes: Array<{ pct: string; taxCentimes: string }>;
-  /** What the customer pays. */
   grandTotalCentimes: string;
   hasFile: boolean;
   fileName: string | null;
@@ -85,8 +79,7 @@ const HEAD_COLUMNS = {
   createdAt: proposals.createdAt,
 };
 
-/** What `HEAD_COLUMNS` selects. Spelled out rather than derived, because the
- *  derived form loses the nullability the left join and the columns carry. */
+/** Spelled out, because the derived type loses the nullability of the left join and the columns. */
 interface Head {
   id: string;
   dealId: string;
@@ -107,7 +100,6 @@ interface Head {
   createdAt: Date;
 }
 
-/** Fold the head rows and their lines into the shape the UI reads. */
 function assemble(heads: Head[], lines: (typeof proposalLines.$inferSelect)[]): QuoteRow[] {
   const byProposal = new Map<string, QuoteLineRow[]>();
   const amountsByProposal = new Map<string, QuoteLineAmounts[]>();
@@ -139,18 +131,15 @@ function assemble(heads: Head[], lines: (typeof proposalLines.$inferSelect)[]): 
 
   return heads.map((head) => {
     const amounts = amountsByProposal.get(head.id) ?? [];
-    // A row with no lines is a document somebody uploaded, and the value it
-    // carries is the one they typed. Computing zero from the lines it does not
-    // have would blank a figure that has been on the deal page for months.
+    // A row with no lines is an uploaded document, and its value is the one somebody typed: computing it from
+    // lines would blank it.
     const totals =
       amounts.length === 0 && head.valueCentimes !== null
         ? {
             subtotalCentimes: head.valueCentimes,
             discountCentimes: 0n,
             totalCentimes: head.valueCentimes,
-            // An uploaded document's figure is the one a person typed, and
-            // nothing here knows whether tax is already in it. Taxing it would
-            // grow every legacy proposal on the deal page by a fictional 15%.
+            // An uploaded document's figure may already include tax, and nothing here knows, so it is never taxed.
             taxCentimes: 0n,
             taxes: [],
             grandTotalCentimes: head.valueCentimes,
@@ -162,7 +151,7 @@ function assemble(heads: Head[], lines: (typeof proposalLines.$inferSelect)[]): 
       quoteNo: head.quoteNo,
       quotePrefix: head.quotePrefix,
       name: head.name,
-      // A quote made before quotes were dated on creation reads as of the day it was made.
+      // An older quote may have no date: it reads as of the day it was made.
       quoteDate: head.quoteDate ?? (head.quoteNo !== null ? businessDateString(head.createdAt) : null),
       status: head.status,
       currency: head.currency,
@@ -186,11 +175,8 @@ function assemble(heads: Head[], lines: (typeof proposalLines.$inferSelect)[]): 
 }
 
 /**
- * Every quote and uploaded document on a deal, oldest first — the history
- * stays, which is the plan's word for it, so nothing here filters by status.
- *
- * Two queries rather than one join: a quote with eight lines would come back
- * eight times and the fold would have to undo it.
+ * Oldest first, every status. Two queries, not one join: a quote with eight lines would come back eight
+ * times.
  */
 export async function listQuotesForDeal(db: DbOrTx, dealId: string): Promise<QuoteRow[]> {
   const heads = await db
@@ -216,7 +202,6 @@ export async function listQuotesForDeal(db: DbOrTx, dealId: string): Promise<Quo
   return assemble(heads, lines);
 }
 
-/** One quote, for the document page and the MCP read tool. */
 export async function getQuote(db: DbOrTx, quoteId: string): Promise<QuoteRow | null> {
   const [head] = await db
     .select(HEAD_COLUMNS)
@@ -236,47 +221,27 @@ export async function getQuote(db: DbOrTx, quoteId: string): Promise<QuoteRow | 
 }
 
 /**
- * A deliberate refusal, as opposed to a bug. `actionError` passes these through
- * to the form verbatim while it swallows driver errors behind a fallback.
- *
- * The MCP client sees only "Tool <name> failed" — the tool wrapper scrubs every
- * thrown message on purpose — so the sentence here is written for the browser.
+ * A deliberate refusal: `actionError` passes it to the form as written, while a driver error is hidden
+ * behind a fallback.
  */
 export class QuoteError extends Error {}
 
 /**
- * A quote is CORE — a named, dated, valued document on a deal, which is what
- * `proposals` already was. The catalogue is optional. So the refusal is not
- * "you cannot quote", it is "you cannot reach the catalogue from here": with
- * `catalogue` switched off a quote is still built, from free-typed lines.
- *
- * The guard sits in the service rather than in the three server actions
- * because `/deals/<id>` is a core route — neither `proxy.ts` nor a route
- * guard ever sees those actions — and because the MCP tools `create_quote`
- * and `add_quote_line` take the same two catalogue ids and are deliberately
- * absent from `MODULE_TOOLS`, being core tools. One guard here covers a stale
- * browser tab, an agent, and whatever calls these next.
- *
- * It carries a `code`, which the two callers read differently and both need. A
- * server action shows `err.message` verbatim, so a person gets the sentence. An
- * MCP handler does NOT: `toolErrorResult` scrubs the message — deliberately,
- * because a raw throw can carry SQL — and passes on only a snake_case `code`.
- * Without one the agent is told `Tool create_quote failed.` and has no way to
- * learn that the instance simply has no catalogue.
+ * A quote is core and the catalogue optional: with `catalogue` off a quote is still built from free-typed
+ * lines. The guard is here because `/deals/<id>` is a core route, so no proxy or route guard sees these
+ * calls, and `save_quote` and `save_quote_line` are core tools absent from `MODULE_TOOLS`. The error needs
+ * its snake_case `code`: a form shows the message, but the MCP layer scrubs it and passes on only the
+ * code.
  */
 const CATALOGUE_OFF = "The product catalogue is switched off on this instance.";
 
-/** The refusal above, in the shape both callers can use. */
 function catalogueOff(): QuoteError {
   return Object.assign(new QuoteError(CATALOGUE_OFF), { code: "catalogue_off" });
 }
 
 /**
- * A percentage that `numeric(5,2)` will hold and the maths will read.
- *
- * The zod schemas guard the browser forms, but an MCP client hands over a bare
- * string — and a negative discount is a price rise the rep never typed, while
- * anything over 100 is a quote that pays the customer.
+ * The MCP tools hand over a bare string, and a negative discount is a price rise while over 100 pays the
+ * customer.
  */
 function checkPercent(value: string | undefined, what: string): void {
   if (value === undefined) return;
@@ -286,7 +251,7 @@ function checkPercent(value: string | undefined, what: string): void {
   if (Number(value) > 100) throw new QuoteError(`${what} cannot be more than 100%.`);
 }
 
-/** A quantity that `numeric(12,3)` will hold without silently rounding to nothing. */
+/** `numeric(12,3)` must hold it without rounding to nothing. */
 function checkQuantity(value: string | undefined): void {
   if (value === undefined) return;
   if (!/^\d{1,9}(\.\d{1,3})?$/.test(value.trim()) || !(Number(value) > 0)) {
@@ -294,13 +259,7 @@ function checkQuantity(value: string | undefined): void {
   }
 }
 
-/**
- * Recompute what a quote comes to and write it onto the head row.
- *
- * `proposals.value_centimes` predates lines and is what the deal header, the
- * exports and the reports already read, so the total lives there rather than in
- * a second place that could disagree with it.
- */
+/** The total lives on `proposals.value_centimes`, which the deal header, the exports and the reports read. */
 async function recomputeTotal(tx: DbOrTx, quoteId: string): Promise<bigint> {
   const head = await requireQuote(tx, quoteId);
 
@@ -319,18 +278,13 @@ async function recomputeTotal(tx: DbOrTx, quoteId: string): Promise<bigint> {
 }
 
 /**
- * Start a quote on a deal.
- *
- * The number is per deal and comes from the deal's own high-water mark. Two
- * reps starting a quote at the same moment would both read the same maximum,
- * so the deal row is locked first: quote creation on one opportunity is
- * serialised, and `proposals_deal_quote_no_key` is there for the case that
- * still slips through.
+ * The number is per deal. The deal row is locked first, or two quotes started at once would read the same
+ * maximum; `proposals_deal_quote_no_key` catches what still slips through.
  */
 export async function createQuote(
   tx: DbOrTx,
   input: QuoteInput & { dealId: string },
-  /** Null when no person asked for it — the quote shell a stage rule opens (play 17). */
+  /** Null when no person asked for it: the quote shell a stage rule opens. */
   actorUserId: string | null,
 ): Promise<{ quoteId: string; quoteNo: number }> {
   if (input.priceListId && !features.module("catalogue")) throw catalogueOff();
@@ -351,22 +305,19 @@ export async function createQuote(
       .where(eq(priceLists.id, input.priceListId))
       .limit(1);
     if (!list) throw new QuoteError("Price list not found.");
-    // The list decides the currency: every price on it is in that currency, so
-    // quoting them under the deal's currency would relabel them silently.
+    // Every price on the list is in its currency, so the deal's currency would relabel them silently.
     currency = list.currency;
   }
 
   checkPercent(input.discountPct, "The overall discount");
   checkPercent(input.taxPct, "The tax rate");
-  // Stamped once, here, from the instance's rate — never read live afterwards.
-  // A quote is a record of what the customer was offered, so raising the rate
-  // next year must not rewrite what was printed last year.
+  // Stamped once and never read live: a quote records what the customer was offered, so a later rate must
+  // not rewrite it.
   const settings = await getSettings(tx);
   const taxPct = input.taxPct ?? settings.quoteTaxPct;
 
-  // Per opportunity or across the instance (DEAL-04, `quote_numbering`). Across
-  // it, one lock for the instance's numbers, so two quotes made at once never
-  // share one (per opportunity, the deal's unique index already refuses that).
+  // Per opportunity or across the instance (`quote_numbering`). Across it, one lock, so two quotes made at
+  // once never share a number; per opportunity the deal's unique index refuses that.
   const { scope, prefix } = settings.quoteNumbering;
   if (scope === "across_all") await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('quote_no'))`);
   const [{ next } = { next: 1 }] = await tx
@@ -381,8 +332,7 @@ export async function createQuote(
     quoteNo: next,
     quotePrefix: prefix,
     name: input.name?.trim() || `Quote ${prefix}${next}`,
-    // A quote is dated the day it is made unless somebody picks another day,
-    // so the page and the PDF never print a dash where the date belongs.
+    // The day it is made unless somebody picks another, so the page never prints a dash.
     proposalDate: input.quoteDate ?? businessDateString(),
     status: input.status?.trim() || "draft",
     currency,
@@ -401,18 +351,27 @@ export async function createQuote(
     entityId: input.dealId,
     after: { quoteId: id, quoteNo: next, currency, priceListId: input.priceListId ?? null },
   });
+  if (input.status?.trim() === "sent") await quoteWentOut(tx, { id, dealId: input.dealId }, "manual");
   return { quoteId: id, quoteNo: next };
 }
 
 /**
- * Load a quote's head, refusing anything that is not one.
- *
- * `proposals` now holds two kinds of row. A row with no `quote_no` is a
- * document somebody uploaded, carrying a value they typed; running a quote
- * write over it would recompute that value from the lines it does not have and
- * overwrite it with zero. So the writes refuse it. The reads do not — the deal
- * page lists both.
+ * Refuses a row with no `quote_no`: that is an uploaded document, and a quote write would recompute its
+ * typed value from lines it does not have and overwrite it with zero.
  */
+/** What the customer has been given to sign is what they sign: its lines and terms stand until it comes back, and for good once signed. */
+async function requireUnsigned(tx: DbOrTx, quoteId: string) {
+  const quote = await requireQuote(tx, quoteId);
+  const [paper] = await tx
+    .select({ status: dealPapers.status })
+    .from(dealPapers)
+    .where(and(eq(dealPapers.proposalId, quoteId), inArray(dealPapers.status, ["preparing", "sent", "completed"]), ne(dealPapers.kind, QUOTE_KIND)))
+    .limit(1);
+  if (paper?.status === "completed") throw new QuoteError("The customer signed this quote, so it cannot change. Start a new quote instead.");
+  if (paper) throw new QuoteError("This quote is out to be signed, so it cannot change. Void it in Signatures first, or start a new quote.");
+  return quote;
+}
+
 async function requireQuote(tx: DbOrTx, quoteId: string) {
   const [head] = await tx.select().from(proposals).where(eq(proposals.id, quoteId)).limit(1);
   if (!head) throw new QuoteError("Quote not found.");
@@ -423,12 +382,8 @@ async function requireQuote(tx: DbOrTx, quoteId: string) {
 }
 
 /**
- * Add a line — from the catalogue, or typed free.
- *
- * With a `productId` and a quote built from a price list, the description, unit
- * and price are copied from the catalogue as it stands right now. That copy is
- * the point: the line is a record of what the customer was offered, so a later
- * price rise must not reach back into it.
+ * With a `productId` the description, unit and price are copied from the catalogue as it stands now, so a
+ * later price rise never reaches back into the quote.
  */
 export async function addQuoteLine(
   tx: DbOrTx,
@@ -437,7 +392,7 @@ export async function addQuoteLine(
 ): Promise<{ lineId: string }> {
   if (input.productId && !features.module("catalogue")) throw catalogueOff();
 
-  const head = await requireQuote(tx, input.quoteId);
+  const head = await requireUnsigned(tx, input.quoteId);
 
   let description = input.description?.trim() ?? "";
   let unit: string | null = input.unit?.trim() || null;
@@ -452,8 +407,7 @@ export async function addQuoteLine(
   }
 
   if (input.productId) {
-    // Left join, not inner: a product that this quote's list has no price for
-    // still has to come back, so the refusal below can name it.
+    // Left join: a product this list has no price for must still come back, so the refusal below can name it.
     const [priced] = await tx
       .select({
         name: products.name,
@@ -503,7 +457,7 @@ export async function addQuoteLine(
     quantity,
     unitPriceCentimes,
     discountPct: input.discountPct ?? "0",
-    // Blank or absent: the quote's rate (DEAL-13).
+    // Blank or absent: the quote's rate.
     taxPct: input.taxPct || null,
     position: input.position ?? (await nextLinePosition(tx, input.quoteId)),
   });
@@ -528,22 +482,18 @@ async function nextLinePosition(tx: DbOrTx, quoteId: string): Promise<number> {
 }
 
 /**
- * Drop a bundle onto a quote, expanded into its lines.
- *
- * A member the quote's price list has no price for is added at zero and left
- * visible rather than skipped: a rep can see a zero and fix it, and cannot see
- * a line that was never added.
+ * A member the list has no price for is added at zero and left visible rather than skipped: a rep can see
+ * a zero and fix it.
  */
 export async function addBundleToQuote(
   tx: DbOrTx,
   input: { quoteId: string; bundleId: string },
   actorUserId: string,
 ): Promise<{ added: number; unpriced: number }> {
-  // Unconditional, unlike the two above: a bundle is a catalogue object, so
-  // there is no catalogue-free version of this call.
+  // Unconditional: a bundle is a catalogue object.
   if (!features.module("catalogue")) throw catalogueOff();
 
-  const head = await requireQuote(tx, input.quoteId);
+  const head = await requireUnsigned(tx, input.quoteId);
   if (!head.priceListId) {
     throw new QuoteError("Build this quote from a price list before adding a bundle to it.");
   }
@@ -577,7 +527,6 @@ export async function addBundleToQuote(
   return { added: expanded.length, unpriced };
 }
 
-/** Change a line. Absent keys leave the column alone. */
 export async function updateQuoteLine(
   tx: DbOrTx,
   lineId: string,
@@ -619,7 +568,7 @@ export async function updateQuoteLine(
     .where(eq(proposalLines.id, lineId));
 
   await recomputeTotal(tx, before.proposalId);
-  const head = await requireQuote(tx, before.proposalId);
+  const head = await requireUnsigned(tx, before.proposalId);
   await writeAudit(tx, {
     actorUserId,
     action: "quote.line_updated",
@@ -630,7 +579,7 @@ export async function updateQuoteLine(
   });
 }
 
-/** Take a line off a quote. Deletes are idempotent. */
+/** Idempotent. */
 export async function removeQuoteLine(
   tx: DbOrTx,
   lineId: string,
@@ -641,7 +590,7 @@ export async function removeQuoteLine(
 
   await tx.delete(proposalLines).where(eq(proposalLines.id, lineId));
   await recomputeTotal(tx, before.proposalId);
-  const head = await requireQuote(tx, before.proposalId);
+  const head = await requireUnsigned(tx, before.proposalId);
   await writeAudit(tx, {
     actorUserId,
     action: "quote.line_removed",
@@ -652,14 +601,15 @@ export async function removeQuoteLine(
   return { removed: true };
 }
 
-/** Change a quote's own fields — its name, date, status or overall discount. */
 export async function updateQuote(
   tx: DbOrTx,
   quoteId: string,
   patch: QuoteUpdate,
   actorUserId: string,
 ): Promise<void> {
-  const before = await requireQuote(tx, quoteId);
+  // The status is ours to set; everything else is on the page they sign.
+  const { status: _status, ...printed } = patch;
+  const before = await (Object.values(printed).some((v) => v !== undefined) ? requireUnsigned : requireQuote)(tx, quoteId);
 
   if (patch.name !== undefined && !patch.name.trim()) {
     throw new QuoteError("A quote needs a name.");
@@ -675,14 +625,14 @@ export async function updateQuote(
     ...(patch.discountPct !== undefined ? { discountPct: patch.discountPct } : {}),
     ...(patch.taxPct !== undefined ? { taxPct: patch.taxPct } : {}),
   };
-  // `update_quote` with only a quoteId is a reachable no-op over MCP, and
-  // drizzle throws "No values to set" on an empty patch rather than doing
-  // nothing. Say so in a sentence instead.
+  // An empty patch is reachable over MCP, and drizzle throws "No values to set" on one.
   if (Object.keys(set).length === 0) throw new QuoteError("Nothing to change on that quote.");
 
   await tx.update(proposals).set(set).where(eq(proposals.id, quoteId));
 
   if (patch.discountPct !== undefined) await recomputeTotal(tx, quoteId);
+  // Marked sent by hand: the customer got it another way.
+  if (set.status === "sent" && before.status !== "sent") await quoteWentOut(tx, before, "manual");
 
   await writeAudit(tx, {
     actorUserId,
@@ -691,5 +641,42 @@ export async function updateQuote(
     entityId: before.dealId,
     before: { quoteId, status: before.status, discountPct: before.discountPct },
     after: { quoteId, ...patch },
+  });
+}
+
+/**
+ * Also proves the opportunity's "Quote sent" step, on a pipeline that lists one (`paperSteps`). A quote
+ * sent again proves nothing new.
+ */
+export async function quoteWentOut(tx: DbOrTx, quote: { id: string; dealId: string }, proof: "email" | "manual"): Promise<void> {
+  // An answer that came while the mail was on its way stands.
+  await tx
+    .update(proposals)
+    .set({ status: "sent" })
+    .where(and(eq(proposals.id, quote.id), sql`lower(trim(coalesce(${proposals.status}, ''))) NOT IN ('accepted', 'rejected')`));
+  const step = paperSteps("quote").sent;
+  if (!(await dealSteps(tx, quote.dealId)).some((s) => s.key === step)) return;
+  const [proved] = await tx
+    .select({ id: pipelineMilestones.id })
+    .from(pipelineMilestones)
+    .where(and(eq(pipelineMilestones.step, step), eq(pipelineMilestones.proofRef, quote.id), eq(pipelineMilestones.dealId, quote.dealId)))
+    .limit(1);
+  if (!proved) {
+    await record(tx, { step, proof, proofRef: quote.id, dealId: quote.dealId, happenedAt: new Date() });
+  }
+}
+
+/**
+ * The customer signed the quote: it is accepted. Called where a paper is told to have ended (`paperEnded`), so once,
+ * by whichever of Corsac's webhook and the nightly check hears of it first.
+ */
+export async function acceptSignedQuote(tx: DbOrTx, paperId: string): Promise<void> {
+  const [paper] = await tx.select({ quoteId: dealPapers.proposalId, dealId: dealPapers.dealId }).from(dealPapers).where(eq(dealPapers.id, paperId)).limit(1);
+  const quote = paper?.quoteId ? await getQuote(tx, paper.quoteId) : null;
+  if (!paper || !quote || quote.status === "accepted") return;
+  await tx.update(proposals).set({ status: "accepted" }).where(eq(proposals.id, quote.id));
+  await writeAudit(tx, {
+    action: "quote.signed", entityType: "deal", entityId: paper.dealId,
+    before: { quoteId: quote.id, status: quote.status }, after: { quoteId: quote.id, status: "accepted" },
   });
 }

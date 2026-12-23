@@ -1,49 +1,10 @@
 /**
- * Arctic tile motion — the SERVICE-WORKER proof rig.
- *
- * The beats shipped dead because meet.google.com is a service-worker-controlled
- * page: the assets were served on the meeting page's own origin through
- * `context.route`, Meet's worker answered those requests first (SW-initiated
- * fetches bypass Playwright's interception entirely), the <video> got a 404
- * body, and the engine failed closed behind a perfect idle tile.
- *
- * This rig runs the PRODUCT'S OWN install path — installVirtualCamera from
- * src/worker/camera.ts, and registerBeatAssetRoutes from src/beatAssets.ts on a
- * real Fastify — inside a real Chromium, on a page controlled by a Meet-shaped
- * service worker, and proves five things:
- *
- *   SW-PAGE     every beat asset loads 200 with the right bytes, under two
- *               different service-worker shapes (one that handles every
- *               request itself, one that ignores cross-origin) — plus a
- *               CONTROL that reproduces the original failure on the same page,
- *               so a pass here can't be vacuous.
- *   COMPOSITES  the canvas pixels mid-clip match the DECODED SOURCE FRAME and
- *               not the idle/end card, for every beat, and each beat rests on
- *               its ruled card.
- *   UNTAINTED   after video has been drawn, captureStream() / toDataURL() /
- *               getImageData() all still work, and the camera track handed to
- *               the "meeting" is still live. A tainted canvas would kill the
- *               bot's video in a real call.
- *   TEAMS-CSP   the current Teams media/img policy blocks both loopback and
- *               inline beats without the launch policy's CSP bypass; with the
- *               bypass, inline beats play without making the loopback request
- *               that Chrome's Local Network Access policy rejects live.
- *   CACHE       with no context.route registered, an `immutable` asset is
- *               fetched ONCE across 3 navigations (it was 3× with a route).
- *   PRESENT     a clip that was NEVER IN THE IMAGE — minted seconds earlier,
- *               held for one bot in the runtime lane (src/presentationAssets.ts)
- *               and pushed through the product's own helpers — loads over that
- *               lane in front of the same worker shape, composites onto the
- *               canvas, leaves the canvas UNTAINTED, and hands back to the
- *               canonical Arctic card. The shipped join beat runs first in the
- *               same page, so a runtime clip is proven to be an addition to the
- *               library rather than a replacement for it.
- *
- *   npm run rig:beats                 # all variants
- *   npm run rig:beats -- /tmp/out CACHE   # one variant, by name
- *
- * Needs ffmpeg (frame extraction for the pixel comparison) and, for the
- * production-shape HTTPS variant, a real certificate — see the TLS block.
+ * The camera tile's motion clips, played through the product's own install path in a real Chromium, on a page
+ * controlled by a Meet-shaped service worker. Meet's page is one, and a service worker's own requests bypass
+ * Playwright's `context.route`.
+ * pnpm run rig:beats                    # all variants
+ * pnpm run rig:beats /tmp/out CACHE     # one variant, by name
+ * Needs ffmpeg and, for the HTTPS variant, a real certificate (see TLS below).
  */
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
@@ -56,16 +17,7 @@ import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import Fastify from "fastify";
 import { registerBeatAssetRoutes } from "../src/beatAssets.js";
-import {
-  PRESENT_END_CARD,
-  PresentationStore,
-  registerPresentationAssetRoutes,
-} from "../src/presentationAssets.js";
-import {
-  installVirtualCamera,
-  pushCameraPresent,
-  pushCameraPresentation,
-} from "../src/worker/camera.js";
+import { installVirtualCamera } from "../src/worker/camera.js";
 
 const BOT = dirname(dirname(fileURLToPath(import.meta.url))); // bot-service/
 const TILE = join(BOT, "assets/tile");
@@ -74,48 +26,6 @@ const outDir = process.argv[2] || join(tmpdir(), "beat-assets-sw");
 
 const require = createRequire(join(BOT, "package.json"));
 const { chromium } = require("playwright") as typeof import("playwright");
-
-/**
- * The bot a presentation is held for in this rig. The store is bot-scoped, so
- * something has to play the part of the meeting's handle.
- */
-const PRESENT_BOT = "bot_rig";
-
-/**
- * A clip that was never in the image — which is the whole point of the
- * PRESENT variant.
- *
- * Deliberately TIME-VARYING (a mark that travels) rather than a flat colour:
- * the pixel proof below compares the canvas against the decoded SOURCE FRAME at
- * the clip's own currentTime, and a static clip would let a canvas that had
- * frozen — or that was showing a card — match anyway. It stands in for what the
- * app composes; bot-service neither knows nor cares what is in one.
- *
- * VP9-in-WebM because nothing else is playable here: the bot's Chromium has no
- * proprietary codecs (assets/README.md).
- */
-let uploadedClipCache: { bytes: Buffer; path: string } | null = null;
-function uploadedClip(): Buffer {
-  return uploadedClipFile().bytes;
-}
-function uploadedClipFile(): { bytes: Buffer; path: string } {
-  if (uploadedClipCache) return uploadedClipCache;
-  const path = join(outDir, "uploaded.webm");
-  mkdirSync(outDir, { recursive: true });
-  execFileSync(
-    "ffmpeg",
-    // prettier-ignore
-    ["-nostdin", "-v", "error", "-y",
-     "-f", "lavfi", "-i", "color=c=0x15130E:s=1280x720:r=24:d=5",
-     "-f", "lavfi", "-i", "color=c=0x2B5CE6:s=320x320:d=5",
-     "-filter_complex", "[0][1]overlay=x='120+t*180':y=200:format=auto,format=yuv420p[v]",
-     "-map", "[v]", "-an", "-t", "5",
-     "-c:v", "libvpx-vp9", "-pix_fmt", "yuv420p", "-b:v", "0", "-crf", "34",
-     "-row-mt", "1", "-deadline", "good", "-cpu-used", "4", path]
-  );
-  uploadedClipCache = { bytes: readFileSync(path), path };
-  return uploadedClipCache;
-}
 
 const SAMPLE_MS = 250;
 /** phase gate (≤2.62s) + clip (~5s) + hold (2s) + return gate (≤2.62s) + reverse clip (~5s) */
@@ -127,11 +37,6 @@ const say = (s: string): void => {
   log.push(s);
 };
 
-/**
- * The stand-in for a Meet tab: a page under a service worker, with a <video>
- * that consumes the camera stream exactly as Meet's does, and a <canvas> to
- * grab frames out of it.
- */
 const PAGE_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>sw meet</title></head>
 <body style="margin:0;background:#111">
 <video id="out" autoplay muted playsinline width="640" height="360"></video>
@@ -142,9 +47,8 @@ const PAGE_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>sw me
 </body></html>`;
 
 /**
- * Shape A — the harsh one, and the shape the bug was reproduced with: the
- * worker claims EVERY request its clients make (same-origin and cross-origin)
- * and answers it from the network itself.
+ * Shape A, the harsh one: the worker claims every request, same-origin and cross-origin, and answers it from
+ * the network.
  */
 const SW_ALL = `
 self.addEventListener('install', e => self.skipWaiting());
@@ -155,10 +59,7 @@ self.addEventListener('fetch', e => {
   e.respondWith(fetch(e.request).catch(() => new Response('sw-fallback', { status: 404 })));
 });`;
 
-/**
- * Shape B — the common one: the worker only cares about its own origin and
- * lets everything else go to the network untouched.
- */
+/** Shape B, the common one: the worker leaves other origins alone. */
 const SW_SAME_ORIGIN = `
 self.addEventListener('install', e => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
@@ -168,11 +69,8 @@ self.addEventListener('fetch', e => {
 });`;
 
 /**
- * The relevant directives observed on teams.live.com/gather.
- * Keep this intentionally smaller than Microsoft's full, changing header. In
- * particular, neither directive admits loopback HTTP, data:, or blob:; the
- * production Teams context must retain its CSP bypass as well as using an
- * inline transport that avoids Chrome's separate Local Network Access gate.
+ * The directives that matter on teams.live.com/gather. None admits loopback HTTP, data: or blob:, so the
+ * production Teams context needs both its CSP bypass and inline clips.
  */
 const TEAMS_MEDIA_CSP = [
   "default-src 'self'",
@@ -262,29 +160,17 @@ interface Servers {
   pageOrigin: string;
   close: () => Promise<void>;
   assetHits: string[];
-  /** The runtime lane a PRESENTATION is served from (src/presentationAssets.ts). */
-  presentations: PresentationStore;
 }
 
 /**
- * The production shape, as closely as this box can reproduce it: the meeting
- * page on a real HTTPS origin with a real certificate, at a PUBLIC-classified
- * address (tailnet 100.64/10 — not RFC1918, so Chromium's Private Network
- * Access calls it public), fetching the assets from LOOPBACK http. That
- * exercises the two things a 127.0.0.1 → 127.0.0.1 rig cannot: mixed content
- * (an http subresource on an https page) and the PNA public→local preflight.
+ * A real HTTPS origin at an address Chromium calls public, fetching from loopback http. Only this shape
+ * exercises mixed content and the private network preflight.
  */
 /**
- * Filled in from the environment, because a real certificate is the only way
- * to get a SERVICE WORKER onto a non-loopback https origin, and certificates
- * are per-box. On the devbox box:
- *
- *   sudo tailscale cert --cert-file /tmp/dev.crt --key-file /tmp/dev.key <name>
- *   RIG_TLS_HOST=<name> RIG_TLS_CERT=/tmp/dev.crt RIG_TLS_KEY=/tmp/dev.key \
- *     npm run rig:beats
- *
- * Unset, that variant is SKIPPED (and says so) rather than failing: the other
- * two still prove the service-worker path, just from a loopback page.
+ * A service worker on a non-loopback https origin needs a real certificate, and certificates are per box:
+ * sudo tailscale cert --cert-file /tmp/dev.crt --key-file /tmp/dev.key <name>
+ * RIG_TLS_HOST=<name> RIG_TLS_CERT=/tmp/dev.crt RIG_TLS_KEY=/tmp/dev.key pnpm run rig:beats
+ * Unset, that variant is skipped and says so.
  */
 const TLS = {
   host: process.env.RIG_TLS_HOST || "",
@@ -293,7 +179,6 @@ const TLS = {
 };
 const tlsReady = Boolean(TLS.host && TLS.cert && TLS.key);
 
-/** The product's own asset lane, on its own origin, plus a Meet-shaped page. */
 async function startServers(
   sw: string,
   https = false,
@@ -305,12 +190,6 @@ async function startServers(
     assetHits.push(`${req.method} ${req.url} origin=${req.headers.origin ?? "-"}`);
   });
   registerBeatAssetRoutes(app, { beatsDir: BEATS, cardsDir: TILE });
-  // The runtime lane, on the SAME origin as the shipped one — which is the
-  // point: a presentation's clip has to clear every hurdle the shipped clips
-  // clear (a Meet-shaped service worker in front of it, CORS, and the canvas
-  // taint rule) despite never having been in the image.
-  const presentations = new PresentationStore();
-  registerPresentationAssetRoutes(app, presentations);
   await app.listen({ port: 0, host: "127.0.0.1" });
   const assetPort = (app.server.address() as { port: number }).port;
 
@@ -332,8 +211,7 @@ async function startServers(
       res.end(PAGE_HTML);
       return;
     }
-    // Everything else is Google's 404 — including /__cfx-beat/*, which is the
-    // whole point of the control below.
+    // Everything else is a 404, /__cfx-beat/* included: the control below depends on it.
     res.writeHead(404, { "content-type": "text/html" });
     res.end("<h1>404</h1>");
   };
@@ -347,7 +225,6 @@ async function startServers(
     assetOrigin: `http://127.0.0.1:${assetPort}`,
     pageOrigin: https ? `https://${TLS.host}:${pagePort}` : `http://127.0.0.1:${pagePort}`,
     assetHits,
-    presentations,
     close: async () => {
       await app.close();
       await new Promise<void>((r) => page.close(() => r()));
@@ -396,8 +273,6 @@ interface PhaseResult {
   fired: boolean | null;
   samples: Sample[];
   taint: Record<string, string>;
-  /** For a `present` phase: the opaque asset name the store minted. */
-  presentedAs?: string;
 }
 
 const results: { name: string; ok: boolean; detail: string }[] = [];
@@ -409,7 +284,7 @@ const check = (name: string, ok: boolean, detail: string): void => {
 async function runVariant(
   label: string,
   sw: string,
-  phases: { name: string; kind: "join" | "sting" | "present" | null; ms: number }[],
+  phases: { name: string; kind: "join" | "sting" | null; ms: number }[],
   https = false
 ): Promise<PhaseResult[]> {
   say(`\n=== ${label} ===`);
@@ -426,11 +301,8 @@ async function runVariant(
   await context.grantPermissions(["camera", "microphone"], { origin: srv.pageOrigin });
   await context.addInitScript({ content: RIG_INIT });
 
-  // ---- THE PRODUCT'S OWN INSTALL, with the asset origin it will be given ----
-  // …with the targeted presentation primitive ON, which is what a deployment
-  // running BOT_CAMERA_PRESENTATION=1 installs.
   await installVirtualCamera(
-    context, join(BOT, "assets/fox.png"), TILE, BEATS, srv.assetOrigin, false, true
+    context, join(BOT, "assets/fox.png"), TILE, BEATS, srv.assetOrigin, false
   );
 
   const responses: { url: string; status: number; sw: boolean }[] = [];
@@ -448,18 +320,16 @@ async function runVariant(
 
   await page.goto(srv.pageOrigin, { waitUntil: "load" });
   await page.waitForTimeout(1500); // install + claim
-  await page.reload({ waitUntil: "load" }); // …now the page is CONTROLLED, like Meet's
+  await page.reload({ waitUntil: "load" }); // The page is now controlled, like Meet's.
   const controlled = await page.evaluate(() => Boolean(navigator.serviceWorker.controller));
   check(`${label}: page is service-worker controlled`, controlled, `navigator.serviceWorker.controller=${controlled}`);
 
-  // ---- CONTROL: the OLD design's URL, on this very page ----------------------
-  // Same page, same worker, a page-origin /__cfx-beat/ URL and nothing serving
-  // it — i.e. exactly what shipped. If this does not fail, the rig is blind.
+  // The control: a page-origin URL with nothing serving it must fail, or the rig is blind.
   const control = await page.evaluate(async () => {
     const v = document.createElement("video");
     v.muted = true;
     v.preload = "auto";
-    v.src = "/__cfx-beat/wink.webm"; // the page's own origin — the shipped bug
+    v.src = "/__cfx-beat/wink.webm";
     return await new Promise<string>((res) => {
       v.oncanplaythrough = () => res("CANPLAY");
       v.onerror = () => res("ERROR " + (v.error ? v.error.code + ": " + v.error.message : "?"));
@@ -490,33 +360,11 @@ async function runVariant(
   });
 
   const out: PhaseResult[] = [];
-  let presentedAs = "";
   for (const ph of phases) {
     const samples: Sample[] = [];
     let fired: boolean | null = null;
     const t0 = Date.now();
-    if (ph.kind === "present") {
-      // Exactly what the service does: hold the bytes for one bot, hand the
-      // page an absolute URL on our origin plus the SHIPPED card to rest on,
-      // then ask for it. The clip was made seconds ago and is in no image.
-      const name = srv.presentations.put(PRESENT_BOT, uploadedClip());
-      if (!name) throw new Error("the presentation store refused the rig's clip");
-      presentedAs = name;
-      // Through the PRODUCT'S OWN node-side helpers, not an inline evaluate:
-      // they are the seam a controller actually calls, and a typo in one of
-      // them is invisible everywhere else (the page would simply never be
-      // asked, and a tile that does nothing looks exactly like a healthy one).
-      const armed = await pushCameraPresentation(page, {
-        id: name,
-        clipUrl: `${srv.assetOrigin}/__cfx-present/${name}`,
-        endCardUrl: `${srv.assetOrigin}/__cfx-beat/${PRESENT_END_CARD}`,
-        holdMs: 0,
-      });
-      say(`  [${ph.name}] pushCameraPresentation(${name}) => ${armed}`);
-      const answer = await pushCameraPresent(page, name);
-      say(`  [${ph.name}] pushCameraPresent("${name}") => ${answer}`);
-      fired = answer === "scheduled";
-    } else if (ph.kind) {
+    if (ph.kind) {
       fired = await page.evaluate(
         (k) => (window as unknown as { __cfxCamera: { beat(k: string): boolean } }).__cfxCamera.beat(k),
         ph.kind
@@ -544,8 +392,8 @@ async function runVariant(
     const taint = (await page.evaluate(() =>
       (window as unknown as { __rigTaint(): Record<string, string> }).__rigTaint()
     )) as Record<string, string>;
-    out.push({ name: ph.name, fired, samples, taint, ...(presentedAs ? { presentedAs } : {}) });
-    // …the control element lives on the PAGE origin and is meant to be broken.
+    out.push({ name: ph.name, fired, samples, taint });
+    // The control element lives on the page origin and is meant to be broken.
     const errs = samples[samples.length - 1]?.clips.filter((c) => c.err && c.origin === srv.assetOrigin) ?? [];
     if (errs.length) say(`  [${ph.name}] CLIP ERRORS: ${JSON.stringify(errs)}`);
     const rolled = new Map<string, number>();
@@ -563,15 +411,8 @@ async function runVariant(
   for (const [url, r] of byUrl) say(`    ${r.status} fromServiceWorker=${r.sw}  ${url}`);
   const served = [...byUrl.entries()].filter(([u]) => u.startsWith(srv.assetOrigin));
   const controlResp = [...byUrl.entries()].filter(([u]) => u.startsWith(srv.pageOrigin));
-  // 200 or 206. The service never answers 206 (it has no Range support and says
-  // so: `accept-ranges: none`) — a 206 here is CHROMIUM's own status for a media
-  // resource it served partly from its HTTP cache and partly from the wire,
-  // which only happens because the assets are now cacheable (`no-cache` + an
-  // ETag; they were `no-store` while interception kept the cache off). So it is
-  // evidence the cache is working, not a partial load: which bytes actually
-  // reached the canvas is proven separately, against the ffmpeg-decoded source
-  // frame, by COMPOSITES below. At least one plain 200 is still required, so a
-  // run where nothing was fetched at all cannot pass this vacuously.
+  // The service never answers 206; Chromium reports one for media served partly from its cache. At least one
+  // plain 200 is still required, so a run that fetched nothing cannot pass.
   const okStatus = (s: number): boolean => s === 200 || s === 206;
   check(
     `${label}: every beat asset loaded 200/206 from bot-service`,
@@ -620,12 +461,8 @@ async function runVariant(
 }
 
 /**
- * Focused replay of the production failure, without a real meeting URL. The
- * first controls use the loopback HTTP transport and inline transport under
- * Teams' enforced CSP. The fixed pass combines the production CSP bypass with
- * the Teams-only inline transport through the same installer. The latter's
- * zero-request assertion is the synthetic proof against the separate Local
- * Network Access failure seen on the live public Teams page.
+ * The controls use loopback and inline clips under Teams' CSP; the fixed pass adds the CSP bypass and must
+ * make no loopback request, which Chrome's Local Network Access policy would reject.
  */
 async function teamsCspCheck(): Promise<void> {
   say("\n=== TEAMS-CSP ===");
@@ -693,16 +530,14 @@ async function teamsCspCheck(): Promise<void> {
         await output.play();
       });
 
-      // CSP rejections raise each element's error asynchronously; let the
-      // engine consume them before asking whether it can schedule the beat.
+      // CSP rejections raise each element's error later: let the engine see them before asking whether it can
+      // schedule.
       await page.waitForTimeout(750);
       const beatAccepted = await page.evaluate(() =>
         (window as unknown as { __cfxCamera: { beat(kind: string): boolean } })
           .__cfxCamera.beat("join"),
       );
-      // Playwright's waitForFunction injects an eval-backed poller. Teams'
-      // script-src deliberately rejects unsafe-eval, so polling belongs on the
-      // Node side with ordinary page.evaluate calls instead.
+      // Playwright's waitForFunction uses eval, which Teams' script-src rejects, so poll from Node.
       let clipAdvanced = false;
       const advanceDeadline = Date.now() + 8_000;
       while (beatAccepted && !clipAdvanced && Date.now() < advanceDeadline) {
@@ -787,11 +622,8 @@ async function teamsCspCheck(): Promise<void> {
   }
 }
 
-/** Which clip a phase actually played, and how the canvas tracked it. */
 function analysePhase(label: string, ph: PhaseResult, cards: Record<string, Buffer>): void {
-  // Which element rolled IN THIS PHASE — playing, not merely holding a
-  // currentTime left over from the last beat. The morph leg is the one that
-  // starts first (a reverse leg plays later in the same phase).
+  // Playing in this phase, not merely holding a currentTime left from the last beat.
   const firstRoll = new Map<string, number>();
   for (let i = 0; i < ph.samples.length; i++) {
     for (const c of ph.samples[i].clips) {
@@ -807,8 +639,7 @@ function analysePhase(label: string, ph: PhaseResult, cards: Record<string, Buff
   const arctic = cards["arctic-card.png"];
   const codefox = cards["codefox-card.png"];
 
-  // The instant the SOURCE is least like any card — i.e. where a canvas showing
-  // the card instead of the clip cannot hide.
+  // The instant the source is least like any card, where a canvas showing the card instead cannot hide.
   let best: { s: Sample; ct: number; distinct: number } | null = null;
   for (const s of ph.samples) {
     const c = s.clips.find((x) => x.src === clip && !x.paused);
@@ -822,9 +653,7 @@ function analysePhase(label: string, ph: PhaseResult, cards: Record<string, Buff
     return;
   }
   const canvas = rawOf(best.s.streamFile as string);
-  // The sampler reads currentTime and the pixels in one evaluate, but the tile
-  // paints at 15 fps — so allow the true frame to be within ±0.2s and report
-  // which offset matched.
+  // The tile paints at 15 fps, so allow the true frame to be within 0.2s.
   let dv = Infinity;
   let at = best.ct;
   for (let off = -0.2; off <= 0.201; off += 1 / 24) {
@@ -842,7 +671,6 @@ function analysePhase(label: string, ph: PhaseResult, cards: Record<string, Buff
       `(source is ${best.distinct.toFixed(1)} from any card at that instant)`
   );
 
-  // …and where it comes to rest: the ruled card for that beat.
   const expected = clip.startsWith("wink") ? "arctic-card.png" : "codefox-card.png";
   let restBest = Infinity;
   let restCard = "";
@@ -867,99 +695,7 @@ function analysePhase(label: string, ph: PhaseResult, cards: Record<string, Buff
   );
 }
 
-/**
- * The PRESENTATION composite: a clip that arrived at RUNTIME, over the new
- * lane, in front of a Meet-shaped service worker.
- *
- * Structurally the same proof `analysePhase` makes for the shipped library, and
- * that is deliberate — the presentation primitive reuses the beat engine whole,
- * so the evidence that it works should look identical. What is new is only
- * where the bytes came from.
- */
-function analysePresent(label: string, ph: PhaseResult, cards: Record<string, Buffer>): void {
-  const { path: clipPath } = uploadedClipFile();
-  const arctic = cards["arctic-card.png"];
-  const codefox = cards["codefox-card.png"];
-
-  // The sampler reports each <video>'s src as a basename, and the store's
-  // minted name IS that basename — so this is the presentation element and
-  // nothing else on the page can be mistaken for it.
-  const rolled = ph.samples.flatMap((s) =>
-    s.clips.filter((c) => c.src === ph.presentedAs && !c.paused && c.ct > 0)
-  );
-  check(
-    `${label}/${ph.name}: the RUNTIME clip loaded and rolled`,
-    rolled.length > 0,
-    rolled.length
-      ? `${rolled.length} samples with the presentation element advancing (${ph.presentedAs})`
-      : "the presentation <video> never advanced — it never loaded over the new lane"
-  );
-  if (!rolled.length) return;
-
-  // The instant the source is LEAST like either card, so a canvas showing a
-  // card instead of the clip has nowhere to hide.
-  let best: { s: Sample; ct: number; distinct: number } | null = null;
-  for (const s of ph.samples) {
-    const c = s.clips.find((x) => x.src === ph.presentedAs && !x.paused);
-    if (!c || c.ct <= 0.6 || !s.streamFile) continue;
-    const src = frameAt(clipPath, c.ct);
-    const distinct = Math.min(mae(src, arctic), mae(src, codefox));
-    if (!best || distinct > best.distinct) best = { s, ct: c.ct, distinct };
-  }
-  if (!best) {
-    check(`${label}/${ph.name}: the RUNTIME clip advanced past 0.6s`, false, "it never did");
-    return;
-  }
-  const canvas = rawOf(best.s.streamFile as string);
-  let dv = Infinity;
-  let at = best.ct;
-  for (let off = -0.2; off <= 0.201; off += 1 / 24) {
-    const v = mae(canvas, frameAt(clipPath, best.ct + off));
-    if (v < dv) {
-      dv = v;
-      at = best.ct + off;
-    }
-  }
-  const dCard = Math.min(mae(canvas, arctic), mae(canvas, codefox));
-  check(
-    `${label}/${ph.name}: the uploaded clip's own frames reach the meeting's canvas`,
-    dv < dCard && dv < 4,
-    `canvas vs SOURCE FRAME @${at.toFixed(2)}s = ${dv.toFixed(2)}  |  canvas vs nearest CARD = ${dCard.toFixed(2)}  ` +
-      `(source is ${best.distinct.toFixed(1)} from any card at that instant)`
-  );
-
-  // …and it hands back to CANON. A presentation is pinned to the Arctic card by
-  // the service (PRESENT_END_CARD) precisely so a client's frames can never be
-  // the state the tile comes to rest in (packages/brand DESIGN.md).
-  let restBest = Infinity;
-  let restCard = "";
-  const lastRoll = ph.samples.reduce(
-    (acc, s, i) =>
-      s.clips.some((c) => c.src === ph.presentedAs && !c.paused && c.ct > 0) ? i : acc,
-    -1
-  );
-  for (const s of ph.samples.slice(lastRoll + 1)) {
-    if (!s.streamFile) continue;
-    const px = rawOf(s.streamFile);
-    for (const [name, card] of Object.entries(cards)) {
-      const d = mae(px, card);
-      if (d < restBest) {
-        restBest = d;
-        restCard = name;
-      }
-    }
-  }
-  check(
-    `${label}/${ph.name}: returns to the canonical Arctic card, never resting on client frames`,
-    restCard === "arctic-card.png" && restBest < 2,
-    `closest resting frame: ${restCard} (MAE ${restBest.toFixed(2)}), expected arctic-card.png`
-  );
-}
-
-/**
- * The separately-measured penalty the route was also costing: registering ANY
- * route turns Chromium's HTTP cache off for the whole context.
- */
+/** Registering any route turns Chromium's HTTP cache off for the whole context. */
 async function cacheCheck(): Promise<void> {
   say("\n=== CACHE ===");
   let hits = 0;
@@ -984,10 +720,8 @@ async function cacheCheck(): Promise<void> {
     const browser = await chromium.launch({ headless: true, args: ["--no-sandbox"] });
     const context = await browser.newContext();
     if (withRoute) {
-      // What the shipped code did.
       await context.route("**/__cfx-beat/**", (route) => route.fulfill({ status: 404, body: "" }));
     } else {
-      // What the fix does: the product's install, with no interception at all.
       await installVirtualCamera(context, join(BOT, "assets/fox.png"), TILE, BEATS, "http://127.0.0.1:1");
     }
     const page = await context.newPage();
@@ -1017,8 +751,6 @@ async function main(): Promise<void> {
     "codefox-card.png": rawOf(join(TILE, "codefox-card.png")),
   };
 
-  // Shape A: the worker answers everything. Full sweep — join + three stings,
-  // so all four clips in the shipped library are exercised.
   if (wanted("SW-handles-everything")) {
   const a = await runVariant("SW-handles-everything", SW_ALL, [
     { name: "idle", kind: null, ms: 2000 },
@@ -1035,8 +767,7 @@ async function main(): Promise<void> {
   for (const ph of a) if (ph.name !== "idle") analysePhase("SW-handles-everything", ph, cards);
   }
 
-  // Shape B: the worker ignores cross-origin (the common shape) — one beat is
-  // enough to show the assets never touch its scope.
+  // Shape B: one beat is enough to show the assets never touch its scope.
   if (wanted("SW-ignores-cross-origin")) {
   const b = await runVariant("SW-ignores-cross-origin", SW_SAME_ORIGIN, [
     { name: "join", kind: "join", ms: PHASE_MS },
@@ -1051,9 +782,7 @@ async function main(): Promise<void> {
 
   if (wanted("TEAMS-CSP")) await teamsCspCheck();
 
-  // Shape C: production's own shape — an HTTPS page on a PUBLIC address, under
-  // a worker that claims everything, reaching loopback http. Mixed content and
-  // the Private Network Access preflight both live here, and nowhere else.
+  // Shape C, production's own: an HTTPS page on a public address reaching loopback http.
   if (wanted("HTTPS-public-page") && !tlsReady) {
     say("\n=== HTTPS-public-page: SKIPPED (set RIG_TLS_HOST/CERT/KEY — see the TLS block) ===");
   } else if (wanted("HTTPS-public-page")) {
@@ -1069,27 +798,6 @@ async function main(): Promise<void> {
     `join fired=${c[0].fired}`
   );
   analysePhase("HTTPS-public-page", c[0], cards);
-  }
-
-  // Shape D: the PRESENTATION primitive. A clip made seconds ago, held for one
-  // bot, served over the runtime lane, in front of the worker shape that killed
-  // the shipped beats. A join beat runs first so the proof is that a runtime
-  // clip coexists with the shipped library rather than replacing it.
-  if (wanted("PRESENT")) {
-  const d = await runVariant("PRESENT", SW_ALL, [
-    { name: "join", kind: "join", ms: PHASE_MS },
-    { name: "present", kind: "present", ms: PHASE_MS },
-  ]);
-  const present = d.find((p) => p.name === "present");
-  check(
-    'PRESENT: present() was accepted ("scheduled")',
-    present?.fired === true,
-    `present fired=${present?.fired}`
-  );
-  // The shipped library still works on the same tile — a runtime clip is an
-  // addition, not a replacement.
-  analysePhase("PRESENT", d[0], cards);
-  if (present) analysePresent("PRESENT", present, cards);
   }
 
   if (wanted("CACHE")) await cacheCheck();

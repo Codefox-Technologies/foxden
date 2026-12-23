@@ -77,12 +77,6 @@ export const FIELD_NAMES: Record<FieldType, string> = {
   section: "Section",
 };
 
-/**
- * Twenty types in one flat grid is twenty options at a single decision point,
- * which is five times what anyone holds at once. The runs below are the order
- * FIELD_TYPES already declares, cut where the kind of answer changes; the
- * exhaustiveness check keeps a new field type from quietly going missing.
- */
 export const FIELD_GROUPS: readonly { name: string; types: readonly FieldType[] }[] = [
   { name: "Text", types: ["short_text", "long_text", "email", "phone", "url", "number"] },
   { name: "Choice", types: ["select", "multi_select", "yes_no", "picture_choice", "ranking"] },

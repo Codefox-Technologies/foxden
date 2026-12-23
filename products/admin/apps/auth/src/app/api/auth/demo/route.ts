@@ -10,12 +10,9 @@ import { consoleLinks } from "@/lib/console-apps";
 import { demoDoorEmail, demoDoorLimited, signInDemoVisitor } from "@/modules/signin/demo-door";
 
 /**
- * "Enter the demo" (the playground's shared demo only; `modules/signin/demo-door.ts`).
- *
- * A POST from this console's own sign-in page, never a GET, so a prefetch or a link preview signs nobody
- * in, and another site's form is turned away by its Origin. The body is read for the return path only:
- * nothing a form carries can name who is signed in. With the door off it answers 404, as if it were not
- * there.
+ * "Enter the demo" (`modules/signin/demo-door.ts`). A POST, never a GET, so a prefetch or a link preview signs
+ * nobody in, and another site's form is turned away by its Origin. The body is read for the return path only:
+ * nothing in it can name who is signed in. With the door off it answers 404.
  */
 export const dynamic = "force-dynamic";
 
@@ -38,8 +35,8 @@ export async function POST(request: Request) {
     userAgent: request.headers.get("user-agent"),
   });
   await setSessionCookie(session);
-  // A persona is a team member, not an Owner: the console is not theirs, so with nowhere asked for they land in
-  // the first product, where their work is.
+  // A persona is a team member, so the console is not theirs: with nowhere asked for they land in the first
+  // product.
   if (!next && result.persona) {
     const first = consoleLinks().find((link) => link.href);
     if (first?.href) return NextResponse.redirect(first.href, 303);

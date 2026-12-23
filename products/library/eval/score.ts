@@ -1,23 +1,11 @@
 /**
- * What a task scores, and whether a run is worse than the committed baseline. Pure, so the gate's rule is tested on
- * its own (score.test.ts).
- *
- * Per task: `calls` (every `tools/call`), `refusals` (a tool's refusal or a JSON-RPC error), `dead_ends` (a call whose
- * result the agent could not use, a step no tool offers, and one more when the task did not finish), and `finished`.
- *
- * A run is compared task by task, in this order: finishing comes first, then fewer dead ends, then fewer refusals,
- * then fewer calls. So a task that newly finishes is better even if it took more calls to get there (the work it
- * could not do before costs calls), and a task that takes one more call to save a dead end is better too.
- *
- * A task that writes about pages the library already holds also measures its linking (H18): the pages the agent wrote,
- * the links they make, and the known pages they still name without a link. It must reach `LINKING_FLOOR`, and after
- * dead ends it is compared before refusals and calls: fewer mentions left, then more links a page. So the habit of
- * linking as it writes cannot slip for the sake of a call.
+ * A run is compared task by task: finishing first, then fewer dead ends, then fewer refusals, then fewer
+ * calls. So a task that newly finishes is better even if it took more calls.
+ * A linking task must reach `LINKING_FLOOR`, and its linking is compared after dead ends and before
+ * refusals and calls, so the habit of linking cannot slip for the sake of a call.
  */
 
-/** What the pages an agent wrote in a task link (eval/tasks.ts' `measureLinking`). */
 export interface Linking {
-  /** Docs whose latest version the agent wrote. */
   pages: number;
   /** The pages those link to, counted once each per page. */
   links: number;
@@ -30,14 +18,13 @@ export interface TaskScore {
   refusals: number;
   dead_ends: number;
   finished: boolean;
-  /** Only for a task that measures it. */
   linking?: Linking;
 }
 
 /** What every task that measures linking must reach: a link a page at least, and no known page named without one. */
-export const LINKING_FLOOR = { linksPerPage: 1, unlinkedMentions: 0 } as const;
+const LINKING_FLOOR = { linksPerPage: 1, unlinkedMentions: 0 } as const;
 
-export const linksPerPage = (l: Linking): number => (l.pages ? l.links / l.pages : 0);
+const linksPerPage = (l: Linking): number => (l.pages ? l.links / l.pages : 0);
 
 /** Why a task's linking is below the floor, or null. */
 export function belowFloor(l: Linking | undefined): string | null {
@@ -49,10 +36,9 @@ export function belowFloor(l: Linking | undefined): string | null {
   return why.length ? why.join(", ") : null;
 }
 
-export type Verdict = "same" | "better" | "worse" | "new" | "gone" | "below-floor";
+type Verdict = "same" | "better" | "worse" | "new" | "gone" | "below-floor";
 
 export interface Comparison {
-  /** Per task id, in the run's order, then any the baseline has and the run does not. */
   verdicts: Array<{ id: string; verdict: Verdict; was: TaskScore | null; now: TaskScore | null }>;
   /** True when any task is worse, below the linking floor, new (not recorded yet), or gone (recorded, and no longer run). */
   failed: boolean;
@@ -68,8 +54,7 @@ const rank = (s: TaskScore, both: boolean): number[] => [
   s.calls,
 ];
 
-/** -1 when `a` is better than `b`, 1 when worse, 0 when the same. */
-export function order(a: TaskScore, b: TaskScore): -1 | 0 | 1 {
+function order(a: TaskScore, b: TaskScore): -1 | 0 | 1 {
   const both = !!a.linking && !!b.linking;
   const [x, y] = [rank(a, both), rank(b, both)];
   for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i]! < y[i]! ? -1 : 1;
@@ -102,7 +87,6 @@ export function totals(scores: Record<string, TaskScore>): TaskScore & { tasks: 
   };
 }
 
-/** One line for a score: "5 calls, 1 refusal, 2 dead ends, finished", and its linking where it measures it. */
 export function describe(s: TaskScore): string {
   const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
   const linking = s.linking ? `; ${Number(linksPerPage(s.linking).toFixed(2))} links a page over ${n(s.linking.pages, "page", "pages")}, ${n(s.linking.unlinked_mentions, "mention", "mentions")} left` : "";

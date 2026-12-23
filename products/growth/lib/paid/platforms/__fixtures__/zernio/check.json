@@ -1,0 +1,13 @@
+{
+  "source": "docs https://docs.zernio.com/ad-accounts/list-ad-accounts.md and https://docs.zernio.com/ad-audiences/list-ad-audiences.md read 2026-12-06 (field names only on the pages: bodies built from them, unconfirmed until the owner's key re-records them)",
+  "exchanges": [
+    {
+      "request": { "method": "GET", "url": "https://zernio.com/api/v1/ads/accounts?accountId=0123456789abcdef00000002&adAccountId=act_0123456789" },
+      "response": { "status": 200, "body": { "accounts": [{ "id": "act_0123456789", "name": "Larkmoor ads", "currency": "GBP", "timezoneName": "Europe/London", "accountStatus": 1, "selectable": true, "selected": true }] } }
+    },
+    {
+      "request": { "method": "GET", "url": "https://zernio.com/api/v1/ads/audiences?accountId=0123456789abcdef00000002&adAccountId=act_0123456789" },
+      "response": { "status": 200, "body": { "audiences": [], "truncated": false } }
+    }
+  ]
+}

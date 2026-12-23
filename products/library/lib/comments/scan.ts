@@ -1,12 +1,9 @@
 /**
- * A comment and credentials (design §16.4): every comment's body, and every thread's quote with its
- * context, is scanned with the suite's scanner (`packages/shared/src/files/credentials.ts`). Flagged, it
- * is saved and shown to people, and withheld from agent identities, export and mail ("open Vulpes to read
- * it"), as a flagged version is.
+ * Every comment's body and every thread's quote with its context is scanned. Flagged, it is saved and
+ * shown to people, and withheld from agent identities, export and mail, as a flagged version is.
  */
 import { findCredentials } from "@codefox/shared/files/credentials.ts";
 
-/** Whether any of these texts holds a credential-shaped value. */
 export function holdsCredential(...texts: Array<string | null | undefined>): boolean {
   return texts.some((t) => !!t && findCredentials(t).length > 0);
 }

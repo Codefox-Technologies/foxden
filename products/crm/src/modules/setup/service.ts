@@ -38,43 +38,22 @@ import {
   type LinkTarget,
 } from "@/modules/custom-fields/values";
 import { stageLockReason, type LeadStageRole } from "@/modules/leads/stage-roles";
-import { ENVIRONMENT_SETTING_KEYS, SETTING_KEYS, SettingsError, storedSettingRefusal } from "@/modules/settings/registry";
+import { ENVIRONMENT_SETTING_KEYS, RETIRED_SETTING_KEYS, SETTING_KEYS, SettingsError, storedSettingRefusal } from "@/modules/settings/registry";
 
 /**
- * A setup: an instance's configuration as one file (the configuration plan of
- * Day 5, PLAT-09). Settings, Workspace downloads it ("Download this
- * setup") and applies one ("Apply a setup"); `export_configuration` and
- * `apply_configuration` do the same over MCP.
- *
- * What it holds is what `describe_configuration` reads, as rows keyed by what
- * never changes (a setting's key, a pipeline's and a stage's slug, a list's
- * key, a field's entity and key, a rule's event, a team dashboard's name, a
- * team view's list and name, a team target's period, currency and measure),
- * never by row id, so a file taken on one instance applies to another. A
- * pipeline's milestone steps and paper kinds name the pipeline by its slug.
- * Never in it: users, keys, tokens, records (leads, deals, contacts), and a
- * person's own views, layouts, dashboards and targets. A team view names the
- * owner it filters by with their sign-in address and its pipeline by slug
- * (`portableViewQuery`); applied, a filter that names nobody or nothing here
- * is dropped from the view and said in `warnings`.
- *
- * Applying matches by key: it adds what the instance lacks, renames, moves and
- * changes what differs, and archives (never deletes) what the file marks
- * archived. A row the file does not name is left as it is. A lead stage that
- * holds leads, or a stage or pipeline with open opportunities, is kept and
- * said so: the file cannot drop them. Always previewed first (a dry run), then
- * applied in one transaction.
+ * Rows are keyed by what never changes (a slug, a key, a name), never by row id, so a file from one
+ * instance applies to another. Never in it: users, keys, tokens, records, and a person's own views,
+ * layouts, dashboards and targets. Applying adds, renames and archives, and never deletes; a row the file
+ * does not name is left as it is, and a lead stage, stage or pipeline still in use is kept and said so. A
+ * filter that names nobody or nothing here is dropped from the view and said in `warnings`.
  */
 const SETUP_FORMAT = "fennec-setup";
 
 /**
- * The settings a setup carries: every setting and the business clock, except
- * the ones that are not the instance's configuration. lead_stage_labels is the
- * lead stages' words, new_lead_alerts and partner_lead_alerts the notification
- * rules' older names, the three addresses name a user of this instance, the two image keys
- * are keys, and calendar_lead_status_from is when this instance switched the
- * calendar on. lead_sources_unsaved is the mark that the lead sources are
- * offered, not enforced, until an admin saves them.
+ * Settings that are not the instance's configuration: older names of other rows (lead_stage_labels,
+ * new_lead_alerts, partner_lead_alerts), addresses that name a user of this instance, the image keys, when
+ * this instance switched the calendar on (calendar_lead_status_from), and lead_sources_unsaved, the mark
+ * that lead sources are offered, not enforced, until an admin saves them.
  */
 const LEFT_OUT = new Set([
   "lead_stage_labels",
@@ -88,7 +67,7 @@ const LEFT_OUT = new Set([
   "calendar_lead_status_from",
 ]);
 const UNSAVED_MARK = "lead_sources_unsaved";
-const CLOCK_KEYS: readonly string[] = ENVIRONMENT_SETTING_KEYS.filter((k) => k !== "allowed_email_domains" && k !== "disabled_modules");
+const CLOCK_KEYS: readonly string[] = ENVIRONMENT_SETTING_KEYS.filter((k) => k !== "allowed_email_domains");
 const SETUP_SETTING_KEYS: readonly string[] = [...SETTING_KEYS, ...CLOCK_KEYS, UNSAVED_MARK].filter((k) => !LEFT_OUT.has(k));
 
 /** A pipeline's own lists, named by the pipeline's slug in a file and by its id in the table. */
@@ -151,7 +130,7 @@ const SETUP = z.object({
         converts: z.boolean().default(false),
         onBoard: z.boolean().default(false),
         templateId: nullable(slug),
-        // A call outcome's (migration 0195); absent in a file from before, which then leaves them as they are.
+        // Absent in an older file, which then leaves them as they are.
         offeredAt: z.enum(["before_meeting", "discovery"]).nullable().optional(),
         dialerWords: z.array(z.string().min(1).max(60)).max(50).optional(),
         voicemailWords: z.array(z.string().min(1).max(60)).max(50).optional(),
@@ -159,7 +138,7 @@ const SETUP = z.object({
     )
     .default([]),
   picklists: z
-    // minHeadcount: a company size band's "From (employees)" (PLAT-16); absent in a file made before it.
+    // minHeadcount is a company size band's "From (employees)"; absent in an older file.
     .array(z.object({ list: slug, value: slug, label: nullable(text), color: nullable(slug), isDefault: z.boolean(), active: z.boolean(), minHeadcount: z.number().int().min(1).nullish() }))
     .default([]),
   customFields: z
@@ -193,18 +172,16 @@ const SETUP = z.object({
       }),
     )
     .default([]),
-  // The views everyone sees (smoke test): a list's saved query, by list and name.
   savedViews: z
     .array(z.object({ list: slug, name: z.string().min(1).max(60), query: z.string().max(2000) }))
     .default([]),
-  // The team's targets, the business's numbers a new instance starts from; a rep's is that person's.
+  // The team's targets only; a rep's is that person's.
   targets: z
     .array(
       z.object({
         period: z.enum(["day", "week", "month", "quarter", "year"]),
         periodStart: nullable(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)),
-        // A calling target counts calls and has no currency (stored as ""): soft-launch test, a file
-        // downloaded after setting one was refused by the same instance's Apply.
+        // A calling target counts calls and has no currency (stored as "").
         currency: z.string().regex(/^([A-Z]{3})?$/),
         measure: nullable(z.record(z.string(), z.unknown())),
         targetValueCentimes: nullable(z.string().regex(/^\d+$/)),
@@ -217,7 +194,6 @@ export type Setup = z.infer<typeof SETUP>;
 type PartName = Exclude<keyof Setup, "format" | "version" | "exportedAt" | "settings"> | "settings";
 type Row = Record<string, unknown>;
 
-/** One difference between a file and the instance. `kept`: the file archives it, and it is in use. */
 export interface SetupChange {
   part: PartName;
   key: string;
@@ -231,7 +207,6 @@ export interface SetupResult {
   changes: SetupChange[];
   /** What the file names that this instance has not, and what was left out for it. */
   warnings: string[];
-  /** Per part, how many of each kind. */
   summary: Partial<Record<PartName, Partial<Record<SetupChange["kind"], number>>>>;
 }
 
@@ -252,11 +227,10 @@ interface Ctx {
 interface Part {
   name: PartName;
   key(r: Row): string;
-  /** The field a rename changes. */
   label?: string;
   read(tx: DbOrTx, ctx: Ctx): Promise<Row[]>;
   write(tx: DbOrTx, ctx: Ctx, r: Row, existed: boolean): Promise<void>;
-  /** The file's row as this instance can hold it, saying what it had to leave out. */
+  /** The file's row as this instance can hold it, warning about what it had to leave out. */
   resolve?(tx: DbOrTx, ctx: Ctx, r: Row, warn: (warning: string) => void): Promise<Row>;
   /** Why the row cannot be archived now, or null. */
   inUse?(tx: DbOrTx, ctx: Ctx, r: Row): Promise<string | null>;
@@ -290,10 +264,8 @@ async function userByEmail(tx: DbOrTx, email: string) {
 }
 
 /**
- * A team view's query as a file carries it (smoke test): the owner it
- * filters by as their sign-in address and its pipeline by slug, never a row
- * id, so it means the same on another instance. Read after the pipelines
- * part, which fills `ctx.pipelineSlugs`.
+ * The owner as their sign-in address and the pipeline by slug, never a row id, so it means the same on
+ * another instance. Read after the pipelines part, which fills `ctx.pipelineSlugs`.
  */
 async function portableViewQuery(tx: DbOrTx, ctx: Ctx, query: string): Promise<string> {
   const params = new URLSearchParams(query);
@@ -308,16 +280,13 @@ async function portableViewQuery(tx: DbOrTx, ctx: Ctx, query: string): Promise<s
   return params.toString();
 }
 
-/** The record a relation field links to, by its target: on another instance it is nobody's. */
+/** On another instance these records are nobody's. */
 const LINK_TABLE = { lead: leads, contact: contacts, company: companies, deal: deals } as const;
 
 /**
- * A team view's own-field filters and its board grouping or sort by one, on
- * the instance it is copied to (smoke test): each must name a field
- * this instance has or the file brings, with a value that field reads (a
- * dropdown's option, by value or label), and a relation's record must exist
- * here. Anything else is dropped and said, never kept to open on everything
- * or on nothing.
+ * Each own-field filter, grouping or sort must name a field this instance has or the file brings, with a
+ * value that field reads. Anything else is dropped and said, never kept to open on everything or on
+ * nothing.
  */
 async function portableCustomFilters(
   tx: DbOrTx,
@@ -481,7 +450,8 @@ const PARTS: Part[] = [
         .values({ list, ...item })
         .onConflictDoUpdate({ target: [optionListItems.list, optionListItems.key], set: { ...fields, updatedAt: new Date() } });
     },
-    // What "Edit list…" keeps, it keeps: a lead stage a rule asks for, or one holding leads, and an option a rule names.
+    // Kept as "Edit list…" keeps them: a lead stage a rule asks for or one holding leads, and an option a rule
+    // names.
     inUse: async (tx, _ctx, r) => {
       const list = String(r.list);
       if (list === "lead_stage") {
@@ -556,7 +526,7 @@ const PARTS: Part[] = [
     key: (r) => String(r.name),
     async read(tx, ctx) {
       const rows = await tx.select().from(dashboards).where(sql`${dashboards.visibility} <> 'private' OR ${dashboards.isTemplate}`).orderBy(dashboards.createdAt, dashboards.id);
-      // ponytail: a team dashboard is matched by its name; two of one name keep the first.
+      // A team dashboard is matched by its name; two of one name keep the first.
       return rows.flatMap((d) => {
         if (ctx.dashboardIds.has(d.name)) return [];
         ctx.dashboardIds.set(d.name, d.id);
@@ -666,17 +636,15 @@ const PARTS: Part[] = [
   },
 ];
 
-/** Key order fixed, so two equal rows read as equal JSON whatever order their fields came in. */
+/** Key order fixed, so two equal rows read as equal JSON. */
 const canonical = (v: unknown): string =>
   JSON.stringify(v, (_k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b))) : x));
 
 const newCtx = (actor: string): Ctx => ({ actor, pipelineIds: new Map(), pipelineSlugs: new Map(), brandIds: new Map(), dashboardIds: new Map(), filePipelines: new Set(), fileStages: new Set(), fileFields: [] });
 
-/** Rows of one part as a file holds them: settings as one object, the rest as lists. */
 const partRows = (setup: Setup, part: PartName): Row[] =>
   part === "settings" ? Object.entries(setup.settings).map(([key, value]) => ({ key, value })) : (setup[part] as Row[]);
 
-/** The instance's setup, as `exportSetup` writes it and `applySetup` reads it. */
 export async function exportSetup(tx: DbOrTx, now = new Date()): Promise<Setup> {
   const ctx = newCtx("");
   const out: Record<string, unknown> = { format: SETUP_FORMAT, version: 1, exportedAt: now.toISOString() };
@@ -687,7 +655,6 @@ export async function exportSetup(tx: DbOrTx, now = new Date()): Promise<Setup> 
   return out as Setup;
 }
 
-/** A file's text or object as a setup, or a refusal that says what is wrong with it. */
 function parseSetup(input: unknown): Setup {
   let value = input;
   if (typeof input === "string") {
@@ -703,6 +670,10 @@ function parseSetup(input: unknown): Setup {
     throw new SettingsError(`That is not a Fennec setup: ${issue.path.join(".") || "the file"}: ${issue.message}.`);
   }
   for (const [key, value] of Object.entries(parsed.data.settings)) {
+    if (RETIRED_SETTING_KEYS.includes(key)) {
+      delete parsed.data.settings[key];
+      continue;
+    }
     if (!SETUP_SETTING_KEYS.includes(key)) throw new SettingsError(`A setup does not carry the setting ${key}.`);
     const refusal = key === UNSAVED_MARK ? (value === "true" ? null : `${key} is "true" or absent.`) : storedSettingRefusal(key, value);
     if (refusal) throw new SettingsError(`The setting ${key} in that file: ${refusal}`);
@@ -711,10 +682,8 @@ function parseSetup(input: unknown): Setup {
 }
 
 /**
- * What applying `setup` changes, and with `dryRun: false` the change itself, in
- * the caller's transaction. Parts go in order (brands before the pipelines that
- * name them, pipelines before their stages and lists), so a dry run reads a
- * row the file would add first as added too.
+ * Parts go in order (brands before the pipelines that name them, pipelines before their stages and lists),
+ * so a dry run reads a row the file would add first as added too. Runs in the caller's transaction.
  */
 export async function applySetup(tx: DbOrTx, actorUserId: string, input: unknown, opts: { dryRun: boolean }): Promise<SetupResult> {
   const setup = parseSetup(input);

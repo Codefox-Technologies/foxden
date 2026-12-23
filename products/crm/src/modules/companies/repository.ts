@@ -8,11 +8,9 @@ import { phoneMatches, phoneQuery } from "@/modules/search/phone";
 import { companyPeople } from "./people";
 import { listSites, type SiteRow } from "./sites";
 
-// Per-row counts, defined once so the ORDER BY reuses the exact same expression
-// as the SELECT (sort by Contacts / Open opportunities columns).
-// A company's people, as its own page counts them (`getCompanyDetail`): everyone
-// whose contact record is here, and everyone with a lead filed here. Counting the
-// first alone put companies with a person under "No people yet" (audit).
+// Defined once so the ORDER BY reuses the SELECT's exact expression. A company's people are everyone whose
+// contact record is here and everyone with a lead filed here, as its own page counts them
+// (`getCompanyDetail`).
 const peopleOfCompany = dsql`(
   SELECT c.id FROM contacts c WHERE c.company_id = ${companies}.id
   UNION SELECT l.contact_id FROM leads l WHERE l.company_id = ${companies}.id AND l.contact_id IS NOT NULL
@@ -23,9 +21,8 @@ export const openDealsSql = dsql<number>`(
 )`;
 
 /**
- * Look up a company by its canonical LinkedIn company URL — the dedup key for a
- * scraped company page (immune to name spelling: "Codefox FZ-LLC" vs "Codefox").
- * Not unique in the DB: dedup is lookup-then-decide, same doctrine as contacts.
+ * The canonical LinkedIn URL is the dedup key for a scraped company page. It is not unique in the DB:
+ * dedup is lookup-then-decide.
  */
 export async function findCompanyByLinkedin(db: DbOrTx, linkedinUrl: string) {
   const [row] = await db
@@ -36,7 +33,6 @@ export async function findCompanyByLinkedin(db: DbOrTx, linkedinUrl: string) {
   return row ?? null;
 }
 
-/** Whitelisted sortable columns for the companies list (server-side ORDER BY). */
 const COMPANY_SORT_COLUMNS = {
   name: companies.name,
   contacts: contactCountSql,
@@ -51,19 +47,18 @@ type CompanySortKey = keyof typeof COMPANY_SORT_COLUMNS;
 export interface CompanyListFilters {
   query?: string;
   hasOpenDeals?: boolean;
-  /** Only the accounts nobody has put a person on yet. */
   withoutContacts?: boolean;
   region?: string;
   sort?: string;
   dir?: string;
   limit?: number;
-  /** Rows to skip — the list pages page with this rather than raising the cap. */
+  /** The list pages page with this rather than raising the cap. */
   offset?: number;
-  /** The board (Corwin): each group's first `cap` companies by the list's sort; see `ListLeadsFilters.group`. */
+  /** The board: each group's first `cap` companies by the list's sort; see `ListLeadsFilters.group`. */
   group?: { key: SQL; cap: number };
-  /** An admin's money and relation fields, from the address (`custom-fields/lists.ts`; Corwin). */
+  /** Custom field filters, from the address (`custom-fields/lists.ts`). */
   custom?: CustomListQuery;
-  /** The calendar (Corwin): only the rows whose date falls on the days drawn (`calendar/service.ts`). */
+  /** The calendar: only the rows whose date falls on the days drawn (`calendar/service.ts`). */
   within?: SQL;
 }
 
@@ -71,13 +66,10 @@ interface CompanyListRow {
   company: typeof companies.$inferSelect;
   contactCount: number;
   openDeals: number;
-  /** Its group on the board; absent elsewhere, so list_companies reads as it did. */
+  /** Absent off the board, so list_companies does not carry it. */
   groupKey?: string | null;
 }
 
-/** List companies with per-row contact + open-deal counts, filterable by a
- *  name/website/phone search and a has-open-deals toggle. Backs the list page
- *  and the CSV export. */
 /** Shared by the list and the count, so the two can never disagree. */
 function companyListWhere(filters: CompanyListFilters) {
   const conditions = [];
@@ -89,8 +81,7 @@ function companyListWhere(filters: CompanyListFilters) {
         ilike(companies.name, q),
         ilike(companies.website, q),
         ilike(companies.phone, q),
-        // A switchboard number is stored however it was typed; companies carry
-        // no normalized column, so both forms go against the digits.
+        // Companies carry no normalized phone column, so the match is on the digits.
         ...(digits ? phoneMatches(digits, [companies.phone]) : []),
       ),
     );
@@ -152,16 +143,8 @@ export async function listCompanies(
 }
 
 /**
- * How many companies the same filters match.
- *
- * `listCompanies` returns a bare array capped at 200, and the Companies page
- * rendered `rows.length` as the count — so a workspace with 400 companies said
- * "200 companies" over a table of 200 and there was nothing to say the other
- * half existed. Its sibling repositories already return a `{ rows, total }`
- * pair; this is deliberately a separate function rather than a change to that
- * shape, because `listCompanies` has other callers (the CSV export and the MCP
- * `list_companies` tool) that want the array and would all have to be touched
- * to page ONE screen.
+ * `listCompanies` is capped at 200, so its length is not the count. Separate rather than a `{ rows, total
+ * }` pair because the CSV export and `list_companies` want the array.
  */
 export async function countCompanies(db: DbOrTx, filters: CompanyListFilters = {}): Promise<number> {
   const [row] = await db
@@ -171,7 +154,6 @@ export async function countCompanies(db: DbOrTx, filters: CompanyListFilters = {
   return row?.n ?? 0;
 }
 
-/** How many companies each group holds under the list's filters: the board's column counts (Corwin). */
 export async function companyGroupCounts(db: DbOrTx, filters: CompanyListFilters, key: SQL) {
   return db
     .select({ key: dsql<string | null>`${key}`, n: dsql<number>`count(*)::int` })
@@ -180,12 +162,12 @@ export async function companyGroupCounts(db: DbOrTx, filters: CompanyListFilters
     .groupBy(dsql`1`);
 }
 
-/** The same aggregates, one row per value of a board's `key` (`g`): the totals under its columns (Corwin). */
+/** One row per value of a board's `key` (`g`): the totals under its columns. */
 export async function companyGroupTotals(db: DbOrTx, filters: CompanyListFilters, select: Record<string, SQL>, key: SQL) {
   return (await db.select({ g: dsql<string | null>`${key}`, ...select }).from(companies).where(companyListWhere(filters)).groupBy(dsql`1`)) as Record<string, unknown>[];
 }
 
-/** One row of aggregates under the list's filters: the totals under its columns (Corwin); see `leadTotals`. */
+/** The totals under the list's columns; see `leadTotals`. */
 export async function companyTotals(db: DbOrTx, filters: CompanyListFilters, select: Record<string, SQL>) {
   const [row] = await db.select(select).from(companies).where(companyListWhere(filters));
   return (row ?? {}) as Record<string, unknown>;
@@ -197,14 +179,7 @@ interface CompanyListStats {
   regions: number;
 }
 
-/**
- * The four figures over the Companies list, counted under the SAME filters as
- * the table below them — one `count(*) FILTER` pass rather than four queries.
- *
- * "Nobody on it" is the one an account list cannot answer by eye: a company
- * with no contacts is a row that looks exactly like every other row and is the
- * only kind nobody can work.
- */
+/** Counted under the same filters as the table below them, in one pass. */
 export async function companyListStats(
   db: DbOrTx,
   filters: CompanyListFilters = {},
@@ -215,8 +190,7 @@ export async function companyListStats(
         SELECT 1 FROM deals d WHERE d.company_id = ${companies}.id AND d.status = 'open'
       )))::int`,
       withoutContacts: dsql<number>`(count(*) FILTER (WHERE NOT EXISTS ${peopleOfCompany}))::int`,
-      // NULLIF: a blank Region is not a region, and counting it as one made
-      // "Regions covered" one higher than the filter offers.
+      // NULLIF: a blank Region is not a region.
       regions: dsql<number>`count(DISTINCT NULLIF(${companies.location}, ''))::int`,
     })
     .from(companies)
@@ -224,15 +198,7 @@ export async function companyListStats(
   return row ?? { withOpenDeals: 0, withoutContacts: 0, regions: 0 };
 }
 
-/**
- * Every opportunity filed under this company, newest first.
- *
- * The Companies table advertises an open-opportunity count per row and the
- * detail page never mentioned a deal, so the number sent you somewhere that
- * could not answer it. `listBoardDeals` takes no company filter (it is built
- * around a pipeline), so this is its own small query rather than a sixth
- * filter on that one.
- */
+/** A query of its own because `listBoardDeals` is built around a pipeline and takes no company filter. */
 export async function dealsForCompany(db: DbOrTx, companyId: string) {
   return db
     .select({
@@ -242,7 +208,6 @@ export async function dealsForCompany(db: DbOrTx, companyId: string) {
       currency: deals.currency,
       status: deals.status,
       createdAt: deals.createdAt,
-      // Where each one stands, as the company page lists them.
       stageName: pipelineStages.name,
       expectedClose: deals.expectedClose,
       wonAt: deals.wonAt,
@@ -254,13 +219,7 @@ export async function dealsForCompany(db: DbOrTx, companyId: string) {
     .orderBy(desc(deals.createdAt));
 }
 
-/**
- * id + name only — the company `<select>` on the deal and lead detail pages.
- * Those were calling `listCompanies`, which carries every company column plus
- * the two correlated count subqueries: 500 rows of that on a deal, 200 on a
- * lead, for two strings each. Same filters, ordering and cap contract, so a
- * call site swaps one function name and gets the same list back.
- */
+/** id and name only: `listCompanies` carries every column and two correlated count subqueries. */
 export async function listCompanyPickerOptions(
   db: DbOrTx,
   filters: CompanyListFilters = {},
@@ -286,7 +245,6 @@ export interface CompanyPersonRef {
   jobTitle: string | null;
 }
 
-/** A person's face and ways to reach them, as the company page draws its people. */
 interface CompanyPersonChannels {
   avatarUrl?: string | null;
   /** Mobile, else their own line, else the switchboard. */
@@ -322,7 +280,6 @@ interface CompanyDetail {
   people: ReturnType<typeof companyPeople>;
   relatedLeads: CompanyRelatedLead[];
   relatedContacts: CompanyRelatedContact[];
-  /** The company's sites, each with the people attached to it. */
   sites: SiteRow[];
 }
 
@@ -335,10 +292,7 @@ const channelColumns = {
   doNotCall: contacts.doNotCall,
 };
 
-/** Backs the company detail page: the company row plus its account owner name,
- *  the designated Primary Contact / Decision-Maker (aliased contact joins), and
- *  the related-record list — every Lead and Contact linked to this company.
- *  Returns null when the company does not exist. */
+/** Null when the company does not exist. */
 export async function getCompanyDetail(db: DbOrTx, id: string): Promise<CompanyDetail | null> {
   const primary = alias(contacts, "primary_contact");
   const decision = alias(contacts, "decision_maker");

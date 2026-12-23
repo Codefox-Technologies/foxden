@@ -11,11 +11,6 @@ import { firstManagerInputSchema } from "@/lib/http/schemas";
 
 export const dynamic = "force-dynamic";
 
-/**
- * The first manager of an install running alone (`createFirstManager`), opened only by the setup link's token
- * (`COMMUNICATIONS_SETUP_TOKEN`, the suite's `setupTokenOk`). With Admin connected the first manager arrives through
- * Admin instead (the first-owner rule), so this refuses.
- */
 export async function POST(request: Request): Promise<Response> {
   return routeResponse(async () => {
     requireSameOrigin(request);

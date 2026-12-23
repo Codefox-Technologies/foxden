@@ -13,7 +13,7 @@
 const RESEND_LIST_ENDPOINT = "https://api.resend.com/webhooks";
 const DEFAULT_TIMEOUT_MS = 5000;
 
-export interface ResendWebhook {
+interface ResendWebhook {
   /** Callback URL Resend POSTs deliveries to. */
   endpoint: string;
   id: string;

@@ -52,7 +52,6 @@ export async function seedSpace(
   return { id, slug, name };
 }
 
-/** A doc page with one version, straight into the tables (no access check), for reads and leak tests. */
 export async function seedPage(
   org: Org,
   spaceId: string,
@@ -66,10 +65,7 @@ export async function seedPage(
   return { id, title };
 }
 
-/**
- * A file page with one version the extractor has read (`text`), indexed for search as it would be, straight into the
- * tables (no store, no access check), for reads and leak tests. `renditionOf` marks it a rendition of that doc (0078).
- */
+/** Straight into the tables: no store and no access check. */
 export async function seedFilePage(
   org: Org,
   spaceId: string,

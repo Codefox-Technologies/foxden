@@ -5,10 +5,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * An invitee chooses a password from their `/signin?invite=<token>` link. The
- * invitation's org and role become the account's; the link is spent in the
- * same transaction. A refusal goes back to the same link with a code, never
- * the address.
+ * The link is spent in the same transaction that makes the account. A refusal goes back to the link with a
+ * code, never the address.
  */
 export async function POST(req: Request) {
   const fields = await readForm(req);

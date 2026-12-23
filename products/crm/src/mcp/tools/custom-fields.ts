@@ -1,15 +1,11 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolServer as McpServer } from "../registry";
 import { z } from "zod/v3";
 import { TONES } from "@/common/tones";
 import { CUSTOM_ENTITIES, CUSTOM_FIELD_TYPES, LINK_TARGETS } from "@/modules/custom-fields/values";
 
 /**
- * Settings → Customize's own fields over MCP (Corwin): define a field on
- * leads, contacts, companies or opportunities, and change it. Both writes are
- * an admin's, like the screen: registered only for an admin's key and refused
- * by the binding too. The read is list_fields (every key's), and the values go
- * through `customFields` on the record tools. Bound in `runtime.ts`; faked in
- * the tests.
+ * Both writes are an admin's, registered only for an admin's key and refused by the binding too. The
+ * values go through `customFields` on the record tools.
  */
 export interface CustomFieldsLayer {
   createCustomField(input: {
@@ -46,7 +42,7 @@ export function registerCustomFieldTools(server: McpServer, layer: CustomFieldsL
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       description:
         "Add a field of your own to every lead, contact, company, opportunity, partner or partnership lead (managers only), " +
-        "as Settings → Customize and each record page's Fields card do: it shows on each record page, in reports and dashboards (a dropdown, yes/no and text field can be grouped " +
+        "as Settings → Fields and lists and each record page's Fields card do: it shows on each record page, in reports and dashboards (a dropdown, yes/no and text field can be grouped " +
         "by; a date bucketed; a number summed; money summed and averaged per currency), in the CSV export and in " +
         "list_fields. type is text, textarea (long text), number, date, checkbox (yes or no), select (a dropdown), " +
         "multiselect, url, email, phone, money (an amount with its currency, from the workspace's currencies) or " +

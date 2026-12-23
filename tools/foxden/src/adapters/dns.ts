@@ -3,7 +3,7 @@
  * compared against the domain's A record FIRST, entirely locally. `publicIpLookup` is the NATed-case fallback and is
  * never called from here: `commands/doctor.ts` decides, announces the call, and skips it on `--no-ip-lookup`.
  * A and TXT lookups (R12) go through the `DnsResolver` seam so tests inject a fake and never touch the network. */
-import { resolve4, resolveTxt as nodeResolveTxt } from "node:dns/promises";
+import { resolve4, resolveMx, resolveNs, resolveTxt as nodeResolveTxt } from "node:dns/promises";
 import { networkInterfaces } from "node:os";
 import type { CommandRunner } from "../ports/runner.ts";
 
@@ -49,6 +49,53 @@ export async function resolveAOrNone(domain: string, timeoutMs = DEFAULT_TIMEOUT
   } catch (err) {
     return NO_RECORD_CODES.has((err as { code?: string }).code ?? "") ? [] : null;
   }
+}
+
+/** One question to the resolver: true for any answer, false for "there is no such thing", null when it was not answered. */
+async function answered(question: Promise<readonly unknown[]>, timeoutMs: number): Promise<boolean | null> {
+  try {
+    return (await withTimeout(question, timeoutMs)).length > 0;
+  } catch (err) {
+    return NO_RECORD_CODES.has((err as { code?: string }).code ?? "") ? false : null;
+  }
+}
+
+/** Some resolvers answer addresses only, and say of everything else that it does not exist. One that knows who runs
+ * `com` answers the rest too, and only its "no such thing" is believed. */
+async function believed(no: boolean | null, timeoutMs: number): Promise<boolean | null> {
+  return no === false && (await answered(resolveNs("com"), timeoutMs)) !== true ? null : no;
+}
+
+/** Whether anybody runs this domain: it, or a name above it, has name servers or an address (`apps.acme.com` is
+ * acme.com's). Null when that could not be told. */
+export async function domainExists(domain: string, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<boolean | null> {
+  const labels = domain.split(".");
+  let found: boolean | null = false;
+  // A top level on its own (`com`) proves nothing.
+  for (let i = 0; i <= labels.length - 2; i++) {
+    const name = labels.slice(i).join(".");
+    const [ns, a] = await Promise.all([answered(resolveNs(name), timeoutMs), answered(resolve4(name), timeoutMs)]);
+    if (ns === true || a === true) return true;
+    if (ns === null || a === null) found = null;
+  }
+  return believed(found, timeoutMs);
+}
+
+/** The name a domain's records are managed under: the nearest with name servers of its own (`acme.com` for
+ * `apps.acme.com`). Null when that could not be told. */
+export async function zoneOf(domain: string, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<string | null> {
+  const labels = domain.split(".");
+  for (let i = 0; i <= labels.length - 2; i++) {
+    const name = labels.slice(i).join(".");
+    if ((await answered(resolveNs(name), timeoutMs)) === true) return name;
+  }
+  return null;
+}
+
+/** Whether mail can reach a domain: it names a mail server, or has an address itself. Null when that could not be told. */
+export async function takesMail(domain: string, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<boolean | null> {
+  const [mx, a] = await Promise.all([answered(resolveMx(domain), timeoutMs), answered(resolve4(domain), timeoutMs)]);
+  return mx === true || a === true ? true : believed(mx === null || a === null ? null : false, timeoutMs);
 }
 
 export const defaultDnsResolver: DnsResolver = {
@@ -135,10 +182,12 @@ export async function interfaceAddrs(runner: CommandRunner): Promise<string[]> {
 }
 
 /** The third-party fallback: this box's public IP via checkip.amazonaws.com, curled through the runner so the call is
- * visible to the FakeRunner. ONLY call after the caller has decided a NAT check is warranted and announced it. */
+ * visible to the FakeRunner. ONLY call after the caller has decided a NAT check is warranted and announced it. An
+ * answer that is no IPv4 address (a proxy's own page) is no answer: it would be shown as the DNS record to make. */
 export async function publicIpLookup(runner: CommandRunner, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<string | null> {
   const res = await runner
     .run(["curl", "-fsS", "--max-time", String(Math.ceil(timeoutMs / 1000)), "https://checkip.amazonaws.com"], { timeoutMs })
     .catch(() => null);
-  return (res?.code === 0 && res.stdout.trim()) || null;
+  const said = res?.code === 0 ? res.stdout.trim() : "";
+  return /^(?:\d{1,3}\.){3}\d{1,3}$/.test(said) ? said : null;
 }

@@ -6,44 +6,25 @@ import { relationNames } from "./service";
 import { CustomFieldError, type CustomField } from "./values";
 
 /**
- * The Leads, Contacts and Companies lists filtered and sorted by an admin's
- * money and relation fields (Corwin), and by their
- * dropdowns and yes/no fields too (PLAT-08), from the Filter menu or the
- * column's heading. Each is a URL param, so a saved view keeps it like any
- * other filter:
- *
- * - `cf.<key>=USD` any amount in USD, `cf.<key>=USD:1000` 1 000 USD or more
- *   (whole units), `USD:1000..5000` between the two, `USD:..5000` up to it,
- *   on a money field;
- * - `cf.<key>=cmp_…` the records linking to that one, on a relation;
- * - `cf.<key>=<option>` the records holding that option, on a dropdown
- *   (one of them, on a multi-select), by its value or its label;
- * - `cf.<key>=true` / `false` on a yes/no field;
- * - `cf.<key>=10..20` (either side may be blank) or `10`, on a number, and
- *   `2026-01-01..2026-03-31` or one day, on a date (smoke test);
- * - `cf.<key>=<text>` the records whose text contains it, on the text fields;
- * - `cf.<key>=-` the records holding nothing in it, on any of them;
- * - `sort=cf.<key>` a money column: by currency, then by amount, so two
- *   currencies are never ranked against each other; a number or a date column by it.
- *
- * The Partners and Partnership leads lists (K2), and their
- * list_partners / list_partner_leads `fields`; Opportunities
- * and every list_* tool's `fields`.
+ * A list filtered and sorted by its custom fields, from URL params a saved view keeps. Money:
+ * `cf.<key>=USD` any amount in USD, `USD:1000` that or more (whole units), `USD:1000..5000`, `USD:..5000`.
+ * Relation: a record id. Dropdown: an option's value or label. Yes/no: `true` / `false`. Number or date:
+ * `10..20` (either side may be blank) or one value. Text: contains. `-` on any of them: nothing held.
+ * `sort=cf.<key>` ranks money by currency, then amount, so two currencies are never ranked against each
+ * other.
  */
 
 export type CustomList = "leads" | "contacts" | "companies" | "deals" | "partners" | "partner_leads";
 const TABLE = { leads, contacts, companies, deals, partners, partner_leads: partnerLeads } as const;
 
-/** The URL param a field filters by. */
 export const customParam = (key: string) => `cf.${key}`;
-/** An MCP tool's `fields` ({key: value}, `cf.` optional) as the address's params (K2). */
+/** `cf.` is optional in an MCP tool's `fields`. */
 export const customFieldParams = (fields: Readonly<Record<string, string>> = {}) =>
   Object.fromEntries(Object.entries(fields).map(([key, value]) => [customParam(key.replace(/^cf\./, "")), value]));
-/** The sort key of a money, number or date column. */
 export const customSortKey = (key: string) => `cf.${key}`;
-/** The columns a list sorts by on the server: money by currency then amount, a number, a date. */
+/** Money sorts by currency then amount. */
 export const sortableField = (f: Pick<CustomField, "type">) => f.type === "money" || f.type === "number" || f.type === "date";
-/** The fields a list filters by: every active one, each by its type. */
+/** Every active one, each by its type. */
 export const filterableFields = (fields: readonly CustomField[]) => fields.filter((f) => !f.archived);
 
 const NUMBER = String.raw`-?\d{1,15}(?:\.\d{1,6})?`;
@@ -51,7 +32,7 @@ const DAY = String.raw`\d{4}-\d{2}-\d{2}`;
 const NUMBER_RANGE = new RegExp(`^(${NUMBER})?\\.\\.(${NUMBER})?$`);
 const DAY_RANGE = new RegExp(`^(${DAY})?\\.\\.(${DAY})?$`);
 const MONEY = /^([A-Z]{3})(?::(\d{1,12})?(?:\.\.(\d{1,12})?)?)?$/;
-/** A typed range as its two ends, either missing; one value is both. Null when it does not read. */
+/** Either end may be missing; one value is both. Null when it does not read. */
 function rangeOf(said: string, one: RegExp, range: RegExp): [string | undefined, string | undefined] | null {
   if (one.test(said)) return [said, said];
   const m = range.exec(said);
@@ -62,7 +43,7 @@ const likeText = (text: string) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}
 const optionOf = (field: CustomField, said: string) =>
   field.options.find((o) => o.value === said) ?? field.options.find((o) => o.label.toLowerCase() === said.toLowerCase());
 
-/** One field's filter as SQL over `column`, or null when the value does not read for its type. */
+/** Null when the value does not read for its type. */
 function customCondition(column: AnyColumn | SQL, field: CustomField, said: string): SQL | null {
   const held = sql`${column} -> ${field.key}`;
   if (said === "-") return sql`NOT (${column} ? ${field.key})`;
@@ -109,12 +90,10 @@ function customCondition(column: AnyColumn | SQL, field: CustomField, said: stri
       );
     }
     default:
-      // The text fields: contains, any case.
       return sql`${column} ->> ${field.key} ILIKE ${likeText(said)}`;
   }
 }
 
-/** What a filter on each type takes, for a refusal. */
 const TAKES: Partial<Record<CustomField["type"], string>> = {
   money: "a currency (USD), USD:1000 (that many whole units or more) or USD:1000..5000",
   checkbox: "true or false",
@@ -124,11 +103,8 @@ const TAKES: Partial<Record<CustomField["type"], string>> = {
 };
 
 /**
- * The `cf.<key>` params of a query checked against the record type's active
- * fields (smoke test: `save_view` refused `cf.emergency`, and a tool
- * sent a key nobody has silently got everything back). Throws the first
- * problem in words for whoever sent it; the list pages read the address
- * leniently instead, a value that does not read being no filter.
+ * The list pages read the address leniently (a value that does not read is no filter), but a tool or a
+ * saved view must be refused, or a key nobody has would silently return everything.
  */
 export function checkCustomFilters(fields: readonly CustomField[], params: Record<string, string | string[] | undefined>): void {
   const active = filterableFields(fields);
@@ -151,13 +127,11 @@ export function checkCustomFilters(fields: readonly CustomField[], params: Recor
 }
 
 export interface CustomListQuery {
-  /** Conditions to AND onto the list's own. */
   where: SQL[];
-  /** The list's ORDER BY when it is sorted by a money column, its tiebreak included. */
   order?: SQL;
 }
 
-/** What the list's address asks of its custom fields, as SQL over the list's own table. Values that do not parse are no filter. */
+/** Values that do not parse are no filter. */
 export function customListQuery(
   list: CustomList,
   fields: readonly CustomField[],
@@ -212,7 +186,7 @@ function typedLabel(field: CustomField, said: string): string | null {
   return `Contains “${said}”`;
 }
 
-/** What a facet types rather than picks (`FilterFacet.entry`): a range on a number, a date and money, words on text. */
+/** A range on a number, a date and money; words on text. */
 function entryOf(field: CustomField): { kind: "text" | "number" | "date"; units?: string[] } | undefined {
   if (field.type === "money") return { kind: "number", units: field.currencies ?? [] };
   if (field.type === "number" || field.type === "date") return { kind: field.type };
@@ -221,12 +195,8 @@ function entryOf(field: CustomField): { kind: "text" | "number" | "date"; units?
 }
 
 /**
- * The Filter menu's facets for the list's own fields: a money field's
- * currencies, then a From and To in one of them (any amount, never a
- * fixed ladder of steps; ranges); a dropdown's options; Yes and No; a
- * relation's records that some record links to now, by name; a From and To
- * on a number or a date, and a box on text. Each ends with Not set, and a
- * typed value on now is one more option, so the menu shows it set.
+ * A relation offers only records that some record links to now. A typed value on now is one more option,
+ * so the menu shows it set.
  */
 export async function customFacets(
   db: DbOrTx,
@@ -250,7 +220,7 @@ export async function customFacets(
       } else if (field.type === "select" || field.type === "multiselect") {
         options = field.options.filter((o) => !o.archived).map((o) => ({ value: o.value, label: o.label }));
       } else if (field.type === "relation") {
-        // ponytail: the first 200 records linked to, which is every one on a CRM this size; a search box past that.
+        // The first 200 records linked to; a search box past that.
         const held = await db
           .selectDistinct({ id: sql<string>`${column} ->> ${field.key}` })
           .from(TABLE[list])
@@ -266,7 +236,6 @@ export async function customFacets(
         ...base,
         options: [...options, { value: "-", label: "Not set" }],
         ...(entry ? { entry } : {}),
-        // The money heading's At least.
         ...(field.type === "money" ? { atLeast: field.currencies ?? [] } : {}),
       };
     }),

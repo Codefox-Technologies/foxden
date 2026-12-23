@@ -10,10 +10,9 @@ type Ctx = { params: Promise<{ token: string }> };
 const DEAD = "This upload address is not valid any more. Ask for a new one with upload_recording.";
 
 /**
- * PUT ?offset=N, the raw bytes as the body: one chunk of a recording an agent uploads from a computer, to the
- * address `upload_recording` answered. The token stands in for the session (`lib/import/upload-token.ts`), and the
- * chunk goes through the browser's own receiver, so the order, the 409 with the bytes the server holds, the size
- * checks and the queueing on the last byte are the same.
+ * One chunk of a recording an agent uploads. The token stands in for the session
+ * (`lib/import/upload-token.ts`); the chunk goes through the browser's own receiver, so the checks are the
+ * same.
  */
 export async function PUT(req: Request, { params }: Ctx) {
   const { token } = await params;

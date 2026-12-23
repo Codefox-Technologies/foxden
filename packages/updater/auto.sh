@@ -1,5 +1,5 @@
 #!/bin/sh
-# Opt-in automatic updates, run by the sidecar itself: once an hour, resolve
+# Opt-in automatic updates, run by the updater itself: once an hour, resolve
 # which commit `:latest` is, and when it is newer than what the app reports,
 # start the same sequence a signed /apply starts (handler.sh's start_update).
 #
@@ -7,9 +7,9 @@
 # shares, with the same rules:
 #
 #   - Off by default. A restart is a restart, so nothing updates itself until
-#     an operator sets UPDATER_AUTO_UPDATE=1 in .env (`foxden update --auto on`
-#     writes it and recreates the sidecar). entrypoint.sh starts this loop only
-#     then.
+#     an operator sets UPDATER_AUTO_UPDATE=1 in the product's .env (`foxden
+#     update --auto on` writes it). The box loop below reads it on every beat,
+#     so switching it needs no restart.
 #   - Nothing starts while an update is running, or while the app does not
 #     report a 40-hex version: an update with no known previous version has
 #     nothing to roll back to.
@@ -22,13 +22,13 @@
 #   - An operator's update sent with `hold` is not undone: the loop records
 #     `:latest`'s digest on its next tick and waits until a newer build is
 #     published.
-#   - The sidecar must be paired (UPDATER_SECRET set): an install that never
+#   - The updater must be paired (UPDATER_SECRET set): an install that never
 #     turned the updater on does not start updating itself because a variable
 #     appeared.
 #
 # Arctic keeps its own loop, because its switch is an admin decision stored in
 # the app (Settings -> Updates) and must win over .env; on app id
-# arctic-updater this script is never started (entrypoint.sh).
+# arctic-updater this loop never looks (journal.sh's auto_gate).
 #
 # Resolution mirrors tools/foxden/src/adapters/ghcr.ts: `:latest`'s manifest
 # digest, then the 40-hex tag sharing it. Tag names are only a filter; the
@@ -46,6 +46,41 @@
 set -u
 
 : "${UPDATER_LIB_DIR:=${ARCTIC_UPDATER_LIB_DIR:-/app}}"
+
+# A fresh draw before every check, not only the first: boxes behind one
+# registry would otherwise stay in step after a publish, pulling together hourly.
+auto_jitter() {
+  if [ "$UPDATER_AUTO_JITTER_SEC" -gt 0 ]; then
+    echo $(( $(od -An -N2 -tu2 /dev/urandom | tr -d ' ') % UPDATER_AUTO_JITTER_SEC ))
+  else
+    echo 0
+  fi
+}
+
+# The box updater's loop (--box-loop, started by entrypoint.sh with no product bound): one clock for the box, and on
+# every beat one look per product, each through app-run.sh (`auto.sh --tick`), so each look reads that product's own
+# row and .env as they are now. Turning automatic updates on or off for a product is UPDATER_AUTO_UPDATE in its own
+# .env, and needs no restart of anything. A look only starts an update; the update itself waits its turn in the
+# box's queue (box.sh), so a beat that finds three products behind starts three updates that run one after another.
+if [ "${1:-}" = --box-loop ]; then
+  # shellcheck source=./box.sh
+  . "$UPDATER_LIB_DIR/box.sh"
+  for _v in "${UPDATER_AUTO_INTERVAL_SEC:=3600}" "${UPDATER_AUTO_FIRST_SEC:=300}" "${UPDATER_AUTO_JITTER_SEC:=900}"; do
+    case "$_v" in ''|*[!0-9]*) echo "[auto-update] the loop's interval settings must be whole seconds; the loop is off." >&2; exit 64 ;; esac
+  done
+  [ "$UPDATER_AUTO_INTERVAL_SEC" -gt 0 ] || exit 64
+  # Every product's auto.json says the loop is about to look, or why it never will.
+  for _app in $(box_app_ids); do
+    "$UPDATER_LIB_DIR/app-run.sh" "$_app" "$UPDATER_LIB_DIR/auto.sh" --gate || true
+  done
+  sleep $((UPDATER_AUTO_FIRST_SEC + $(auto_jitter)))
+  while :; do
+    for _app in $(box_app_ids); do
+      "$UPDATER_LIB_DIR/app-run.sh" "$_app" "$UPDATER_LIB_DIR/auto.sh" --tick || true
+    done
+    sleep $((UPDATER_AUTO_INTERVAL_SEC + $(auto_jitter)))
+  done
+fi
 # handler.sh sources config.sh and journal.sh, and gives us validate_tag,
 # updater_secret and start_update. UPDATER_SOURCE_ONLY stops it serving.
 _auto_source_only=${UPDATER_SOURCE_ONLY:-0}
@@ -134,7 +169,7 @@ resolve_latest_tag() {
 }
 
 # The version the app reports — update.sh's health_version, same contract —
-# or nothing when it is not a tag this sidecar could have applied.
+# or nothing when it is not a tag this updater could have applied.
 auto_running() {
   _r=$(curl -fsS --max-time 5 "$UPDATER_HEALTH_URL" 2>/dev/null \
     | sed -n 's/.*"version":"\([^"]*\)".*/\1/p' | head -1)
@@ -165,7 +200,7 @@ auto_hold() {
 
 # auto_decide <latest> <running> — echoes the tag to update to, or nothing,
 # and leaves it in AUTO_CHOSEN with the why in AUTO_REASON. Arctic's
-# decideAutoUpdate, over the journal this sidecar keeps.
+# decideAutoUpdate, over the journal this updater keeps.
 auto_decide() {
   AUTO_CHOSEN=""
   if ! validate_tag "$1"; then AUTO_REASON=no-commit-tag; return 0; fi
@@ -215,16 +250,6 @@ auto_tick() {
   fi
 }
 
-# A fresh draw before every check, not only the first: after a publish, the
-# sidecars on one box would otherwise stay in step, pulling together hourly.
-auto_jitter() {
-  if [ "$UPDATER_AUTO_JITTER_SEC" -gt 0 ]; then
-    echo $(( $(od -An -N2 -tu2 /dev/urandom | tr -d ' ') % UPDATER_AUTO_JITTER_SEC ))
-  else
-    echo 0
-  fi
-}
-
 auto_loop() {
   auto_log "on: checking $(auto_repo) every $((UPDATER_AUTO_INTERVAL_SEC / 60)) minutes."
   AUTO_CHECKED=""
@@ -237,6 +262,23 @@ auto_loop() {
     sleep $((UPDATER_AUTO_INTERVAL_SEC + $(auto_jitter)))
   done
 }
+
+# One product's turn in the box updater's loop (above): --gate writes auto.json (pending, or why never) at boot,
+# --tick looks once. Both re-read the product's settings, so a product switched off since the last beat says so.
+case "${1:-}" in
+  --gate|--tick)
+    if [ -n "$UPDATER_CONFIG_ERROR" ]; then
+      auto_log "${UPDATER_APP_ID}: $UPDATER_CONFIG_ERROR"
+      exit 1
+    fi
+    auto_gate || exit 0
+    AUTO_CHECKED=""
+    AUTO_LATEST=""
+    AUTO_RUNNING=""
+    if [ "$1" = --gate ]; then auto_report none pending; else auto_tick; fi
+    exit 0
+    ;;
+esac
 
 if [ "${UPDATER_SOURCE_ONLY:-0}" != 1 ]; then
   auto_loop

@@ -1,0 +1,42 @@
+{
+  "id": "03-campaign-french",
+  "kind": "campaign",
+  "to": "fr",
+  "why": "the subject and words in French, the merge fields kept with their fallbacks translated, the button's link the source's, the pass holders' block shown to them alone, its condition's name in French and its rule as it was",
+  "answer": {
+    "subject": "Les tables de printemps sont là",
+    "document": {
+      "version": 1,
+      "blocks": [
+        {
+          "type": "text",
+          "id": "etext01",
+          "align": "left",
+          "content": {
+            "type": "doc",
+            "content": [
+              { "type": "paragraph", "content": [{ "type": "text", "text": "Bonjour " }, { "type": "mergeField", "attrs": { "field": "first_name", "fallback": "à vous" } }, { "type": "text", "text": ", les tables de printemps sont prêtes." }] }
+            ]
+          }
+        },
+        { "type": "button", "id": "ebtn01", "label": "Les télécharger", "href": "https://larkmoor.example/tables", "align": "left" },
+        {
+          "type": "text",
+          "id": "etext02",
+          "align": "left",
+          "show": { "when": "matches", "condition": "cvip" },
+          "content": {
+            "type": "doc",
+            "content": [
+              { "type": "paragraph", "content": [{ "type": "text", "text": "Votre passe portuaire : " }, { "type": "mergeField", "attrs": { "field": "attribute", "key": "pass", "fallback": "demandez-nous" } }, { "type": "text", "text": ". Le code VIP50 offre la moitié du prix." }] }
+            ]
+          }
+        }
+      ],
+      "settings": {
+        "conditions": [{ "id": "cvip", "name": "Détenteurs du passe portuaire", "when": { "kind": "rules", "rules": { "match": "all", "rules": [{ "field": "tag", "op": "has", "value": "pass" }] } } }]
+      }
+    },
+    "notes": []
+  }
+}

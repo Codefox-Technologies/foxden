@@ -6,10 +6,9 @@ import { blobStore } from "@/lib/files/store";
 import { downloadByLink, uploadByLink } from "@/lib/files/transfer";
 
 /**
- * /api/transfer/<token>: a single-use link (lib/files/transfer.ts), the way a file over 10 MB travels
- * to and from an MCP client (§12). GET downloads the version it names, once (an interactive page's as its
- * folder, zipped); PUT uploads the next version of its page, once. The token is the credential, so no
- * session is read; an unknown, used or expired token, and one whose person lost the page, is a 404.
+ * /api/transfer/<token>: GET downloads the version it names, once; PUT uploads the page's next version,
+ * once. The token is the credential, so no session is read; an unknown, used or expired token, and one
+ * whose person lost the page, is a 404.
  */
 export const runtime = "nodejs";
 
@@ -28,6 +27,5 @@ export async function PUT(request: Request, { params }: Params): Promise<Respons
   const result = await uploadByLink(getDb(), (await params).token, bodyOf(request));
   if (!result) return notFound();
   if (!result.ok) return refused(result);
-  // Bytes the latest version holds already make no version: that one is answered, and says so.
   return Response.json({ pageId: result.pageId, version: result.version, ...("unchanged" in result && result.unchanged ? { unchanged: true } : {}) }, { status: 201 });
 }

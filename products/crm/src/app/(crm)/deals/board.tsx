@@ -13,7 +13,7 @@ import { Avatar } from "@brand/react/Avatar";
 import { personHue } from "@/common/person-hue";
 import { toast } from "@brand/react/Toaster";
 import { CompanyMark } from "@/components/company-mark";
-import { useDealMoveCheck } from "@/components/stage-move-checks";
+import { useDealMoveCheck, useQuoteValueQuestion } from "@/components/stage-move-checks";
 import { TestBadge } from "@/components/test-record";
 import { barFraction } from "@codefox/shared/charts/geometry";
 import { moveDealAction, updateDealAction } from "./actions";
@@ -32,7 +32,7 @@ import { LeadStageHead } from "@/components/lead-stage-menu";
 import { ClosedColumnMenu } from "./closed-column-menu";
 import styles from "./opportunities.module.css";
 import { StageRoleMenu } from "./stage-role-menu";
-import { STAGE_KEY, type LeadStage } from "@/modules/leads/stage-roles";
+import type { LeadStage } from "@/modules/leads/stage-roles";
 import { BOARD_FIELDS_PARAM, parseBoardFields } from "@/modules/boards/card-fields";
 
 interface PipelineInfo {
@@ -42,15 +42,8 @@ interface PipelineInfo {
   stages: StageInfo[];
 }
 
-/** Cards a column starts with, and grows by. */
 const PAGE_SIZE = 12;
 
-/**
- * The opportunities list in its three views. The board groups the deals by
- * stage, owner, brand or channel and moves a card by drag or by its Move menu;
- * the table and the cards share the stage strip above them. Which view, which
- * grouping and which stage are all in the URL, so a link shows what you saw.
- */
 export function Board({
   pipelines,
   activePipelineSlug,
@@ -62,7 +55,6 @@ export function Board({
   stage,
   status,
   today,
-  winBackHref,
   admin = false,
   discovery = null,
   owners,
@@ -70,65 +62,55 @@ export function Board({
   editLostReasons,
   tableColumns,
   closedDays = 30,
+  askRenewal,
 }: {
   pipelines: PipelineInfo[];
   activePipelineSlug: string;
   deals: SerializedDeal[];
-  /** Whether any filter is on. The board cannot tell an empty pipeline from a
-   *  filter that matched nothing, and told both to clear a filter. */
+  /** Tells an empty pipeline from a filter that matched nothing. */
   filtered: boolean;
   view: View;
   group: BoardGroup;
   /**
-   * The own field `group` names, when it is one: a column per option
-   * in its order, then Empty. A card dropped on another column sets the field
-   * through the record page's own save (its checks, its refusal, its history
-   * row); Empty clears it. The owner, brand and channel groupings stay read-only.
+   * The own field `group` names, when it is one: a column per option in its order, then Empty. A drop sets
+   * the field through the record page's own save; Empty clears it. The owner, brand and channel groupings
+   * are read-only.
    */
   groupField?: BoardField;
   /** A stage slug the list is narrowed to, or null. */
   stage: string | null;
-  /** The status filter: closed columns say "All time" under won or lost, "Last N days" otherwise. */
+  /** Closed columns say "All time" under won or lost, "Last N days" otherwise. */
   status: "open" | "won" | "lost" | null;
-  /** The business date: what "passed" and "this month" are measured from. */
+  /** The business date. */
   today: string;
-  /** The Win-Back Hub, where lost deals are worked again; null while that page is off. */
-  winBackHref: string | null;
-  /** An admin may delete opportunities from the table. */
+  /** The Win-Back Hub; null while that page is off. */
   admin?: boolean;
   /**
-   * The leads at Discovery booked and Discovery sat (Bastian): the
-   * board's first two columns, and their own group over the table and the
-   * cards. Leads, not opportunities, so no value and no weight, and never in
-   * a count or a total of the deals. Null while a filter they cannot answer
-   * (a stage, a focus, a referral, won or lost) is on.
+   * The leads worked on the board. Leads, not opportunities: no value, no weight, and never in a count or a
+   * total of the deals. Null while a filter they cannot answer is on.
    */
   discovery?: DiscoveryInfo | null;
-  /** Who an opportunity can be given to, for the table's Owner cell (Corwin). */
   owners?: { value: string; label: string }[];
-  /** The instance's lost reasons for the lost dialog, and an admin's "Edit list…" (Anselm). */
   lostReasons?: LostReasonOption[];
   editLostReasons?: ReactNode;
-  /** The table's columns as the person arranged them (Corwin). */
   tableColumns?: { hidden: readonly string[]; order: readonly string[]; widths: Readonly<Record<string, number>>; custom?: readonly { key: string; label: string }[] };
   /** How many days a won or lost deal stays on the board (`closed_on_board_days`). */
   closedDays?: number;
+  askRenewal: boolean;
 }) {
   const searchParams = useSearchParams();
-  // What a card shows (Corwin): the board's Card fields, else all of its own.
   const cardFields = parseBoardFields(searchParams.get(BOARD_FIELDS_PARAM));
   const t = useTranslations("deals");
   const tc = useTranslations("common");
   const [pending, startTransition] = useTransition();
   const [moveDialog, checkMove] = useDealMoveCheck();
+  const [valueDialog, askValue] = useQuoteValueQuestion();
   const [lostDialog, askLost] = useLostReason(lostReasons, editLostReasons);
   const [fillDialog, askFill] = useRequiredFill("deal");
   const [dragged, setDragged] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Record<string, number>>({});
-  // Optimistic stage overrides so drops feel instant.
   const [overrides, setOverrides] = useState<Record<string, string>>({});
-  // The same for a drop between an own field's columns: the value it now holds.
   const [fieldOverrides, setFieldOverrides] = useState<Record<string, string>>({});
   const [discoveryDialogs, actOn, discoveryPending] = useDiscoveryActs(discovery, today);
   const [draggedLead, setDraggedLead] = useState<string | null>(null);
@@ -172,8 +154,8 @@ export function Board({
       }),
     [deals, overrides, fieldOverrides, pipeline],
   );
-  // The stage filter narrows the list here rather than in the query, so the
-  // strip over the table and the cards can still count every stage.
+  // Narrowed here rather than in the query, so the strip over the table and the cards can still count every
+  // stage.
   const shown = useMemo(
     () => (stage ? effectiveDeals.filter((d) => d.stageSlug === stage) : effectiveDeals),
     [effectiveDeals, stage],
@@ -205,8 +187,6 @@ export function Board({
     const keys = [...new Set(shown.map(keyOf))].sort();
     return keys.map((key) => ({
       key,
-      // The column carries its own reading, so the header and anything else
-      // labelling it cannot drift apart ("linkedin" under "LinkedIn").
       label:
         group === "source"
           ? tc(`sources.${key}`)
@@ -219,10 +199,8 @@ export function Board({
     }));
   }, [group, groupField, shown, stages, t, tc]);
 
-  // The currency most of the board's money is in. Each column's bar measures
-  // against it and skips a column holding only another: there is no rate here
-  // to convert with, and a bar that silently added AED to USD would picture a
-  // number nobody could reproduce.
+  // The currency most of the board's money is in. Each column's bar measures against it and skips a column
+  // holding only another: there is no rate here to convert with.
   const primaryCurrency = useMemo(() => sumByCurrency(shown)[0]?.currency ?? null, [shown]);
   const columnValues = useMemo(() => {
     if (!primaryCurrency) return null;
@@ -240,24 +218,22 @@ export function Board({
     const targetStage = stages.find((s) => s.id === toStageId);
     const fromStage = stages.find((s) => s.id === deal.stageId);
     if (!pipeline || !targetStage || !fromStage || fromStage.id === targetStage.id) return;
-    // The dialogs name the opportunity itself: a card's headline is its company, which two opportunities can share.
+    // The opportunity itself: a card's headline is its company, which two opportunities can share.
     const name = deal.title;
-    // A skip, a close or a move back asks before anything moves; Cancel leaves
-    // the card where it was. A loss asks once, its reason in the same dialog.
+    // A skip, a close or a move back asks before anything moves. A loss asks once, its reason in the same
+    // dialog.
     const checked = targetStage.isLost
       ? await askLost({ name, from: fromStage.name, to: targetStage.name })
-      : await checkMove(pipeline.stages, fromStage, targetStage, name);
+      : await checkMove(pipeline.stages, fromStage, targetStage, name, askRenewal && !deal.renewsOn);
     if (!checked) return;
     send(deal, toStageId, checked);
   };
 
-  // The move itself, optimistic; also what a filled-in popup sends again.
-  const send = (deal: SerializedDeal, toStageId: string, checked: { earlierMoveWasMistake?: boolean; lostReason?: string }) => {
+  const send = (deal: SerializedDeal, toStageId: string, checked: { earlierMoveWasMistake?: boolean; lostReason?: string; quoteValue?: string; renewsOn?: string }) => {
     setOverrides((prev) => ({ ...prev, [deal.id]: toStageId }));
     startTransition(async () => {
       const result = await moveDealAction({ dealId: deal.id, toStageId, ...checked });
-      // A win is the move a rep works for, and its card leaves for a column that
-      // may be scrolled off, so the board says it once, after the save.
+      // Said after the save: the card leaves for a column that may be scrolled off.
       if (result.ok && stages.find((s) => s.id === toStageId)?.isWon) {
         toast(t("page.journey.won", { name: deal.title }), { tone: "success" });
       }
@@ -267,7 +243,11 @@ export function Board({
           delete next[deal.id];
           return next;
         });
-        // A stage that needs a blank required field (Corwin): fill it in, then the move again.
+        if (result.quoteValue) {
+          void askValue(result.quoteValue).then((quoteValue) => quoteValue && send(deal, toStageId, { ...checked, quoteValue }));
+          return;
+        }
+        // A stage that needs a blank required field: fill it in, then the move again.
         if (result.missing?.length) {
           void askFill({
             sentence: result.error ?? "",
@@ -281,9 +261,7 @@ export function Board({
     });
   };
 
-  // A drop between an own field's columns, optimistic as a stage move is; a
-  // refusal (a required field emptied, an option withdrawn) puts the card back
-  // and says why.
+  // Optimistic as a stage move is; a refusal puts the card back and says why.
   const setField = (deal: SerializedDeal, field: string, value: string) => {
     setFieldOverrides((prev) => ({ ...prev, [deal.id]: value }));
     startTransition(async () => {
@@ -326,7 +304,6 @@ export function Board({
   const empty = <BoardEmpty filtered={filtered} pipelineSlug={activePipelineSlug} />;
   const closedNote = status === "won" || status === "lost" ? t("list.board.allTime") : t("list.board.recent", { days: closedDays });
   const terminal = stages.filter((s) => s.isWon || s.isLost);
-  // The stage map over the board: every column it draws, in its order, with the count its head shows.
   const mapItems: MapItem[] = [
     ...(leadsOn
       ? Object.keys(discovery!.labels).map((stage) => ({
@@ -357,8 +334,8 @@ export function Board({
           )}
         </>
       ) : columns.length === 0 || (shown.length === 0 && !(leadsOn && discovery!.leads.length > 0)) ? (
-        // Grouped by owner, brand or channel the columns come from the deals
-        // themselves, so no match used to draw nothing at all.
+        // Grouped by owner, brand or channel the columns come from the deals, so no match would draw nothing at
+        // all.
         empty
       ) : (
         <BoardScroller items={mapItems} dragging={Boolean(dragged || draggedLead)}>
@@ -393,7 +370,6 @@ export function Board({
                           {rows.length}
                         </span>
                       </h3>
-                      {/* Where the deal columns carry money: these are leads, so they say so instead. */}
                       <p className="mt-0.5 min-h-8 text-xs text-muted-foreground">
                         {t(discovery!.convertsAt.includes(stage) ? "list.discovery.satNote" : "list.discovery.bookedNote")}
                       </p>
@@ -443,14 +419,14 @@ export function Board({
                 tabIndex={-1}
                 className={cx(styles.column, dragOverCol === col.key && (group === "stage" || col.droppable) && "drag-over")}
                 onDragOver={(e) => {
-                  // An own field's column takes a deal card when the field lets it (not an archived option).
+                  // A deal card, when the field lets it (not an archived option).
                   if (groupField && col.droppable && dragged) {
                     e.preventDefault();
                     setDragOverCol(col.key);
                     return;
                   }
                   if (group !== "stage") return;
-                  // A lead lands only on an open stage: Qualify from there, or "sat first".
+                  // A lead lands only on an open stage.
                   if (lead && (!col.stage || col.stage.isWon || col.stage.isLost)) return;
                   e.preventDefault();
                   setDragOverCol(col.key);
@@ -469,16 +445,12 @@ export function Board({
                     >
                       {col.label}
                     </span>
-                    {/* Grouped by stage, the count wears the stage's hue, as its chips do in the table. */}
                     <span className={cx("mt-px rounded-full px-1.5 py-0.5 text-xs leading-none font-medium tabular-nums", col.stage ? `tag tag-${hues.get(col.stage.id)}` : "bg-card text-muted-foreground")}>
                       {col.deals.length}
                     </span>
                     {admin && col.stage && !closed ? <StageRoleMenu stage={col.stage} /> : null}
                     {admin && col.stage && closed ? <ClosedColumnMenu stage={col.stage} closedDays={closedDays} /> : null}
                   </h3>
-                  {/* Room for two lines of money, so the first cards of every column
-                      start level; the stage's weight sits beside the value it weighs,
-                      which leaves the stage's name the head's whole width. */}
                   <div className="mt-0.5 flex min-h-8 items-start justify-between gap-2 text-xs tabular-nums">
                     <div className="min-w-0">
                       {totals.length > 0 ? <p className="font-medium text-foreground">{totals.join(" · ")}</p> : null}
@@ -488,8 +460,8 @@ export function Board({
                       {closed ? (
                         <p className="flex flex-wrap items-center gap-x-2 text-muted-foreground">
                           {closedNote}
-                          {col.stage?.isLost && winBackHref ? (
-                            <Link href={winBackHref} className="inline-flex items-center gap-0.5 font-medium text-accent-700 hover:underline">
+                          {col.stage?.isLost ? (
+                            <Link href="/deals?view=table&status=lost" className="inline-flex items-center gap-0.5 font-medium text-accent-700 hover:underline">
                               {t("list.board.winBack")}
                               <ArrowUpRight size={12} aria-hidden />
                             </Link>
@@ -504,9 +476,6 @@ export function Board({
                     ) : null}
                   </div>
                   {columnValues && (columnValues.values[index] ?? 0) > 0 ? (
-                    // Two pixels of the pipeline's shape: which columns are fat
-                    // and which are thin, without reading a number. They sit on
-                    // the head's lower edge, so they cost the head no height.
                     <div className="absolute inset-x-3 bottom-0 h-0.5 overflow-hidden rounded-full bg-foreground/[0.07]" title={primaryCurrency ?? undefined}>
                       <div
                         className="h-full rounded-full bg-[var(--fx-accent)]"
@@ -551,12 +520,11 @@ export function Board({
         </BoardScroller>
       )}
 
-      {/* While a card is in the air, the two outcomes wait at the foot of the
-          screen: closing a deal never needs the board scrolled to its last
-          columns mid-drag. Both floating pieces go to <body>: the page's
-          entrance leaves a transform on an ancestor, and a transform turns
-          `position: fixed` into "fixed to that box", far below the fold. Both
-          only exist after a drag or a move has started, so never on the server. */}
+      {/*
+       * While a card is in the air, the two outcomes wait at the foot of the screen. They go to <body>: the
+       * page's entrance leaves a transform on an ancestor, which turns `position: fixed` into "fixed to that
+       * box". Never on the server.
+       */}
       {(dragged && group === "stage" && terminal.length > 0) || pending || discoveryPending
         ? createPortal(
             <>
@@ -589,6 +557,7 @@ export function Board({
           )
         : null}
       {moveDialog}
+      {valueDialog}
       {lostDialog}
       {fillDialog}
       {discoveryDialogs}
@@ -608,7 +577,7 @@ function DealCard({
   onDragEnd,
 }: {
   deal: SerializedDeal;
-  /** The Card fields picked in the board's Edit, in order; null for the card as it always was. */
+  /** The Card fields picked in the board's Edit, in order; null for the card's defaults. */
   fields: string[] | null;
   today: string;
   stages: StageInfo[];
@@ -628,8 +597,8 @@ function DealCard({
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
       className={cx(
-        // `row-host`: the name's link is stretched over the whole card
-        // (globals.css), so the card opens from anywhere on it.
+        // `row-host`: the name's link is stretched over the whole card (globals.css), so it opens from anywhere on
+        // it.
         "fx-card row-host board-card group relative p-3 motion-safe:hover:-translate-y-0.5 hover:border-primary/15 hover:shadow-md",
         draggable && "cursor-grab active:cursor-grabbing",
         isDragging && "dragging",
@@ -640,11 +609,9 @@ function DealCard({
         <div className="min-w-0 flex-1">
           <Link
             href={`/deals/${deal.id}`}
-            // Not draggable itself, so a drag that starts on the stretched
-            // link picks up the card rather than the URL.
+            // Not draggable itself, so a drag that starts on the stretched link picks up the card rather than the URL.
             draggable={false}
             title={deal.title}
-            // Two lines before it is cut, so a narrow column keeps the whole name.
             className="row-link line-clamp-2 text-sm leading-snug font-semibold break-words text-foreground group-hover:text-accent-700"
           >
             {company ?? deal.title}
@@ -669,7 +636,7 @@ function DealCard({
           ) : null}
         </div>
       ) : null}
-      {/* Its own fields marked "on the list", as facts (Corwin): the empty ones are left off a card this small. */}
+      {/* Its own fields marked "on the list": the empty ones are left off a card this small. */}
       {custom.length > 0 ? (
         <dl className="mt-1.5 grid gap-0.5 text-xs">
           {custom.map((fact) => (
@@ -710,11 +677,7 @@ function DealCard({
   );
 }
 
-/**
- * The stages above the table and the cards: each one's count, value and
- * weight, one press narrowing the list to it. The board's columns say the
- * same, so the board does not draw it.
- */
+/** The board's columns say the same, so the board does not draw it. */
 function StageStrip({
   stages,
   deals,
@@ -768,11 +731,6 @@ function StageStrip({
   );
 }
 
-/**
- * The board with nothing on it, which is two different nothings: a pipeline
- * nobody has sold into yet, and filters that matched nothing. Each gets its
- * own words and its own way forward.
- */
 function BoardEmpty({ filtered, pipelineSlug }: { filtered: boolean; pipelineSlug: string }) {
   const t = useTranslations("deals");
   if (!filtered) {
@@ -798,7 +756,6 @@ function BoardEmpty({ filtered, pipelineSlug }: { filtered: boolean; pipelineSlu
   );
 }
 
-/** A lead column's title, with the stage's own ⋯ for an admin (PROC-14): "Worked on the Opportunities board" is there to untick. */
 function LeadColumnTitle({ stage, stages, children }: { stage: string; stages?: LeadStage[]; children: ReactNode }) {
   const row = stages?.find((s) => s.key === stage);
   return row && stages ? (

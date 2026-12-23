@@ -14,7 +14,7 @@ import { twilioDriver } from "@/lib/driver/twilio";
 import { refuseBeforePersist } from "@/lib/voice/unverified";
 export const dynamic = "force-dynamic";
 
-/** OB-7/9: a synchronous single-use checkpoint, never callback deduplication. */
+/** A synchronous single-use checkpoint, never callback deduplication. */
 export async function POST(req: NextRequest) {
   const v = await verifyWebhook(req);
   if (!v) return new NextResponse("webhook_body_too_large", { status: 413 });
@@ -83,7 +83,7 @@ export async function POST(req: NextRequest) {
     return true;
   });
   if (!result) return new NextResponse("instruction_refused", { status: 409 });
-  // The attributed, admitted caller's Dial has ended. This M0 checkpoint has
-  // no queue/ACD continuation; it does not invent treatment for an unknown call.
+  // The attributed, admitted caller's Dial has ended. There is no treatment here for an unknown call, and none is
+  // invented.
   return new NextResponse(document([twiml.hangup()]), { status: 200, headers: { "content-type": "text/xml; charset=utf-8", "cache-control": "no-store" } });
 }

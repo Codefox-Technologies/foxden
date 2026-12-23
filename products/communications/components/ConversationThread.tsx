@@ -23,10 +23,11 @@ import { useHistory, usePoll } from "@/lib/client/poll";
 import { MessageHistory } from "./MessageHistory";
 import { MessageComposer } from "./MessageComposer";
 import { ConversationDetails } from "./ConversationDetails";
+import { MakeWork, useConversationWork, WorkStrip } from "./ConversationWork";
+import { PageStrip, useConversationPage, WriteUp } from "./ConversationPage";
 import { AssistancePanel } from "./assistance/AssistancePanel";
-import { AiPolicyDialog } from "./assistance/AiPolicyDialog";
 import "./assistance/assistance.css";
-import { canOpenAiSettings, reasonLabel, reasons } from "@/lib/ai/reasons";
+import { reasonLabel, reasons } from "@/lib/ai/reasons";
 import { ProductMark } from "@/packages/brand/react/Lockup";
 import { EmptyState } from "@/packages/brand/react/feedback";
 import { Loading, SkeletonCard } from "@/packages/brand/react/Skeleton";
@@ -305,19 +306,20 @@ export function ConversationThread({
 }) {
   const [refresh, setRefresh] = useState(0);
   const [audience, setAudience] = useState<"outgoing" | "note">("outgoing");
-  const [settings, setSettings] = useState(false);
   const [policyRefresh, setPolicyRefresh] = useState(0);
   const [context, setContext] = useState(false);
   const [pending, setPending] = useState(false);
   const [written, setWritten] = useState<ConversationDetail>();
   const headers = { "X-Communications-User": workspace.user.id };
   const confirm = useConfirm();
+  const work = useConversationWork(id, headers);
+  const [reply, setReply] = useState<{ text: string; n: number } | null>(null);
   // A visitor's right to have their data deleted: everything Culpeo holds about them, in every inbox, at once.
   async function eraseVisitor() {
     if (!data) return;
     const ok = await confirm({
       title: `Delete ${data.contactName}'s data?`,
-      message: "Culpeo deletes their contact details and every conversation they had, in every inbox, with each message, image, note and tag. This cannot be undone. Emails already sent and Slack threads already posted are not reached.",
+      message: "Their contact details and every conversation they had are deleted, in every inbox, with each message, image, note and tag. This cannot be undone. Emails already sent, Slack threads already posted and pages written up in Documents are not reached.",
       confirmLabel: "Delete their data",
     });
     if (!ok) return;
@@ -341,6 +343,7 @@ export function ConversationThread({
     : written && (!result.data || written.version > result.data.version)
       ? written
       : result.data;
+  const writtenUp = useConversationPage(id, data?.version ?? 0, headers);
   const history = useHistory(path, data, headers);
   // A mention notifies only people who can see this inbox (`notifyMentions`), so only they are offered: anyone else
   // would read as told and never hear of it.
@@ -412,7 +415,8 @@ export function ConversationThread({
       assigneeId === null ? "unassigned" : assigneeId === workspace.user.id ? "assigned to you" : `assigned to ${who}`,
       (error) => toastError(`${data!.contactName} was not reassigned.`, error),
     );
-  const auto = policy.data?.mode === "auto";
+  // The agent never answers an email, so there is nothing to hand back (`returnToAgent`).
+  const auto = policy.data?.mode === "auto" && data?.channel !== "email";
   const agentHeld = auto && data?.handledBy === "agent";
   const inboxName = workspace.inboxes.find(
     (item) => item.id === data?.inboxId,
@@ -563,15 +567,10 @@ export function ConversationThread({
             </button>
           </div>
         </header>
-        {/* Culpeo's instrument (den canon v9, 8), above the thread: how long
-            the visitor has waited, against the hour the reply is due and the
-            four hours that make it a breach.
-
-            `waitingSince` and nothing else is the anchor. It is the same
-            timestamp the row's wait gauge reads, so the two instruments can
-            never disagree, and it is null exactly when nobody is waiting — an
-            answered conversation has no reply due, and a clock drawn from the
-            last visitor message anyway would be counting a wait that ended. */}
+        {/*
+         * `waitingSince` is the only anchor: the row's gauge reads the same timestamp, so the two
+         * cannot disagree.
+         */}
         {data.status !== "resolved" && (
           <ReplyClock
             since={data.waitingSince}
@@ -606,6 +605,19 @@ export function ConversationThread({
               ))}
             </ul>
           )}
+          <PageStrip page={writtenUp.view?.page ?? null} inboxId={data.inboxId} manages={workspace.user.role === "admin"} />
+          <WorkStrip
+            conversationId={id}
+            contactName={data.contactName}
+            subject={data.subject}
+            items={work.view?.items ?? []}
+            headers={headers}
+            reload={work.reload}
+            reply={(text) => {
+              setAudience("outgoing");
+              setReply({ text, n: Date.now() });
+            }}
+          />
           <div
             className="audience-tabs"
             role="group"
@@ -625,12 +637,25 @@ export function ConversationThread({
             >
               <LockKeyhole size={15} /> Internal note
             </button>
+            {writtenUp.view?.offer && <WriteUp conversationId={id} headers={headers} made={writtenUp.reload} />}
+            {work.view?.linked && (
+              <MakeWork
+                conversationId={id}
+                subject={data.subject}
+                words={history.messages.findLast((message) => message.kind === "incoming")?.body ?? ""}
+                headers={headers}
+                made={work.reload}
+              />
+            )}
           </div>
           <MessageComposer
             key={`communications:staff:${workspace.user.id}:${id}:${audience}`}
             draftKey={`communications:staff:${workspace.user.id}:${id}:${audience}`}
             audience={audience}
             userId={workspace.user.id}
+            callHref={data.callUrl}
+            reachesNobody={data.replyReachesNobody}
+            byEmail={data.channel === "email"}
             mentions={[
               ...mentionable
                 .filter((colleague) => colleague.id !== workspace.user.id)
@@ -670,6 +695,8 @@ export function ConversationThread({
             }
             version={data.version}
             disabled={pending}
+            prefill={reply}
+            onPrefillApplied={() => setReply(null)}
             send={async (intent) => {
               setPending(true);
               try {
@@ -685,6 +712,7 @@ export function ConversationThread({
                   ),
                 );
                 reload();
+                work.reload();
               } catch (error) {
                 // The composer keeps the draft and says why inline; the toast is the suite's signal that it failed.
                 toastError(audience === "note" ? "Could not add the note" : "Could not send the reply", error);
@@ -696,18 +724,6 @@ export function ConversationThread({
           />
         </div>
       </section>
-      {settings && policy.data && (
-        <AiPolicyDialog
-          policy={policy.data}
-          inboxName={
-            workspace.inboxes.find((i) => i.id === data.inboxId)?.name ??
-            "Selected"
-          }
-          userId={workspace.user.id}
-          close={() => setSettings(false)}
-          updated={() => setPolicyRefresh((n) => n + 1)}
-        />
-      )}
       <ConversationDetails
         conversation={data}
         policy={policy.data}
@@ -720,14 +736,6 @@ export function ConversationThread({
             messages={history.messages}
             updated={() => setPolicyRefresh((n) => n + 1)}
           />
-        }
-        settings={
-          canOpenAiSettings(workspace.user.role, policy.data)
-            ? () => setSettings(true)
-            : undefined
-        }
-        chatHref={
-          workspace.inboxes.find((i) => i.id === data.inboxId)?.slug
         }
         userId={workspace.user.id}
         erase={workspace.user.role === "admin" ? eraseVisitor : undefined}

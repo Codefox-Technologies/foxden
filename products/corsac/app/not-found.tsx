@@ -4,12 +4,7 @@ import { BrandScreen } from "@/components/brand/BrandScreen";
 
 export const metadata: Metadata = { title: "Not found" };
 
-/**
- * Any address that names nothing: a mistyped or cut-off signing or verify link,
- * a document the viewer may not open (the page says not-found rather than
- * confirm it exists), or an old bookmark. On the same standing card as the
- * other entry screens, so a signer who lands here still knows where they are.
- */
+/** Also what a document the viewer may not open answers, so never confirm here that it exists. */
 export default function NotFound() {
   return (
     <BrandScreen>

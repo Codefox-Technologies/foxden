@@ -23,26 +23,24 @@
 
   /* Buttons that hold a state: a pressed button in a group, a date preset, a period. */
   @media (forced-colors: active) {
-    :is(.fx-btn[aria-pressed="true"], .fx-date-preset[aria-pressed="true"], .fx-period-link[aria-current]) { border-color: Highlight; }
-    :is(.fx-btn[aria-pressed="true"], .fx-date-preset[aria-pressed="true"], .fx-period-link[aria-current]):not(:focus-visible) { outline: 2px solid Highlight; outline-offset: -3px; }
-    :is(.fx-btn[aria-pressed="true"], .fx-date-preset[aria-pressed="true"], .fx-period-link[aria-current]):focus-visible { outline-color: Highlight; }
+    :is(.fx-btn[aria-pressed="true"], .fx-date-preset[aria-pressed="true"]) { border-color: Highlight; }
+    :is(.fx-btn[aria-pressed="true"], .fx-date-preset[aria-pressed="true"]):not(:focus-visible) { outline: 2px solid Highlight; outline-offset: -3px; }
+    :is(.fx-btn[aria-pressed="true"], .fx-date-preset[aria-pressed="true"]):focus-visible { outline-color: Highlight; }
   }
 
-  /* Navigation: the current tab's bar, pill and segment, the steps' rail, the contents entry. */
+  /* Navigation: the current tab's bar, pill and segment, the steps' rail. */
   @media (forced-colors: active) {
     .fx-tab[data-current]::after { background: Highlight; }
     :is(.fx-tabs[data-variant="pills"] .fx-tab[data-current], .fx-seg-item[aria-checked="true"], .fx-seg-item[aria-current="page"]):not(:focus-visible) { outline: 2px solid Highlight; outline-offset: -2px; }
     :is(.fx-tabs[data-variant="pills"] .fx-tab[data-current], .fx-seg-item[aria-checked="true"], .fx-seg-item[aria-current="page"]):focus-visible { outline-color: Highlight; }
     .fx-step:not(:last-child)::after { background: CanvasText; }
     .fx-step[data-joined]::after { background: Highlight; }
-    :is(.fx-anchor-link[aria-current="location"], .fx-settings-nav-link[aria-current="page"])::before { background: Highlight; }
+    .fx-settings-nav-link[aria-current="page"]::before { background: Highlight; }
   }
 
-  /* Lists: the current record's bar and the current tree row's. A tree chevron is not a box. */
+  /* Lists: the current record's bar. */
   @media (forced-colors: active) {
     .fx-list-item.fx-current { border-inline-start: 3px solid Highlight; }
-    .fx-tree-row.fx-current::before { background: Highlight; }
-    .fx-tree-toggle { border-color: Canvas; }
   }
 
   /* Tables: the open row's marker, and a pressed filter figure. */

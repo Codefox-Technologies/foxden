@@ -4,15 +4,9 @@ import type { NextAuthConfig } from "next-auth";
 vi.mock("server-only", () => ({}));
 
 /**
- * Invite-only admission at the Google and OIDC door, through `auth.ts`'s own
- * `signIn` callback against a real Postgres.
- *
- * Foxden Cloud can draw a customer's own Google door beside Codefox.
- * Under `ARCTIC_ADMISSION=members` that door must admit exactly what the
- * Codefox one does: members, live invitations and ADMIN_EMAILS. Two things
- * stood in the way and are pinned here: the domain allowlist ran first (and
- * refused a teammate invited from another domain), and `RECALL_AUTH_IMPL=shared`
- * never called the admission check at all.
+ * Under `ARCTIC_ADMISSION=members` the Google and OIDC door must admit exactly what the Codefox one does. The
+ * domain allowlist must not run first (it would refuse a teammate from another domain), nor may
+ * `RECALL_AUTH_IMPL=shared` skip the admission check.
  */
 
 const authState = vi.hoisted(() => ({ config: undefined as NextAuthConfig | undefined }));

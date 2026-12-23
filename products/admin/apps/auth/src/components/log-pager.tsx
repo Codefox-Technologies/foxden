@@ -5,19 +5,12 @@ import { CardFooter } from "@brand/react/Card";
 import { Pagination } from "@brand/react/Navigation";
 import { hrefWith } from "@codefox/shared/list/params";
 
-/**
- * The foot of a log's card: where you are, and the way to newer and older rows (`lib/keyset.ts`). A log is twenty
- * rows a page, so no page of this console grows with what it records. The library's `Pagination` draws it; its
- * links are plain anchors, so this takes the click and asks the router, and the shell stays where it is.
- */
+/** The library's `Pagination` draws plain anchors, so this takes the click and asks the router. */
 export function LogPager({ path, filters = {}, newer, older, label }: {
-  /** The log's page, as the console addresses it. */
   path: string;
-  /** The list's own filters, carried from page to page. */
   filters?: Record<string, string | undefined>;
   newer: string | null;
   older: string | null;
-  /** What is listed, in the place of a range: a log knows its order, not a row's number. */
   label: string;
 }) {
   const router = useRouter();

@@ -18,22 +18,9 @@ import { tickItem } from "./tick-item";
 import { dialInDecision, dialSwitches, salesWindowAt, withDestinationRate, type DialResult } from "./outbound";
 
 /**
- * Callbacks for me or the team (plan 03 P5; SQL 0038 tells a callback's life).
- *
- *  - **Booked at wrap-up** (`checkBooking` + `insertBooking`, inside `wrapUp`'s decision): "Call back later" on an
- *    outbound call, or "Follow up" on an inbound one, with a time in the callee's own zone, for Me or the Team, and
- *    whether the callee asked for that time. The number is the call's other party; the line is the call's; the kind of
- *    call is the call's own (an inbound call's is "Returning a call"). A booking the call could never be made at is
- *    refused before anything is written: a time already past (or under a minute away), more than four weeks out, when
- *    the line is closed, or — for a sales call the callee did not ask to be called at — outside the SA sales hours.
- *  - **Due** (`sweepCallbacks`, in the tick): at `due_at` a pending callback becomes `due`, one decision each.
- *  - **Offered** (`lib/callbacks/query.ts`): a personal callback only to its owner, a team one to everyone; dialling it
- *    (`dialCallback`) is one decision that holds the row — exclusive, like a worklist claim: a second agent is told who
- *    is calling it — and makes the dial pad's own dial (admission included) with `source: 'callback'`. A requested time
- *    is `requested-time` evidence on every admission row (`lib/engine/outbound.ts` `callbackBasis`).
- *  - **Settled**: a call that reached nobody gives it back as `due` (`outbound.ts` `returnDialledCallback`); its
- *    wrap-up closes it ("Mark the callback done", or a new booking on that call) or gives it back.
- *  - **Leads** reassign open ones in bulk, to the team or one agent (`reassignCallbacks`), access-logged.
+ * Callbacks for me or the team: booked in the wrap-up's decision, due by the sweep, offered to their owner or
+ * everyone, dialled in one decision that holds the row, and settled by that call's wrap-up. A call that reached
+ * nobody gives it back as `due`.
  */
 
 type Scope = { tenantId: string; clientId: string; interactionId: string };
@@ -43,7 +30,6 @@ const scopeOf = (cb: Callback): Scope => ({ tenantId: cb.tenantId, clientId: cb.
 export type BookingPlan = { e164: string; numberId: string | null; purpose: "reply" | "service" | "sales"; dueAt: Date; zone: string;
   zoneSource: "number" | "line"; owner: "me" | "team"; requested: boolean };
 
-/** The callee of a call, and the zone a time for them is read in: their country's, else the line's calendar zone. */
 export async function calleeOf(q: Tx | typeof db, interaction: typeof interactions.$inferSelect):
   Promise<{ e164: string | null; purpose: "reply" | "service" | "sales"; zone: string; zoneSource: "number" | "line" }> {
   let e164: string | null = null, purpose: "reply" | "service" | "sales" = "reply";
@@ -62,8 +48,8 @@ export async function calleeOf(q: Tx | typeof db, interaction: typeof interactio
 }
 
 /**
- * Whether a booking can be kept, read in the wrap-up's decision before it writes anything (a refusal leaves the
- * wrap-up unrecorded, so the agent fixes the time and saves once).
+ * Read before the wrap-up writes anything: a refusal leaves it unrecorded, so the agent fixes the time and saves
+ * once.
  */
 export async function checkBooking(d: Decision, interaction: typeof interactions.$inferSelect, callbackOutcome: boolean, booking: CallbackBooking):
   Promise<{ plan: BookingPlan } | { refused: CallbackBookingRefusal }> {
@@ -71,6 +57,19 @@ export async function checkBooking(d: Decision, interaction: typeof interactions
   if (!callbackOutcome) return { refused: "outcome" };
   const callee = await calleeOf(tx, interaction);
   if (!callee.e164) return { refused: "no_number" };
+  const checked = await checkDueTime(tx, interaction.tenantId, callee.purpose, booking);
+  if ("refused" in checked) return checked;
+  const { dueAt } = checked;
+  return { plan: { e164: callee.e164, numberId: interaction.numberId, purpose: callee.purpose, dueAt, zone: callee.zone, zoneSource: callee.zoneSource,
+    owner: booking.owner, requested: booking.requested } };
+}
+
+/**
+ * A minute away at least, four weeks at most, while the line is open, and for a sales call the callee did not ask to
+ * be called at, inside the SA sales hours.
+ */
+async function checkDueTime(tx: Tx, tenantId: string, purpose: string, booking: { dueAt: string; requested: boolean }):
+  Promise<{ dueAt: Date } | { refused: CallbackBookingRefusal }> {
   const dueAt = new Date(booking.dueAt);
   if (Number.isNaN(dueAt.getTime())) return { refused: "past" };
   const [clock] = await tx.execute<{ at: Date }>(sql`SELECT clock_timestamp() AS at`);
@@ -78,15 +77,13 @@ export async function checkBooking(d: Decision, interaction: typeof interactions
   if (dueAt.getTime() < now + CALLBACK_MIN_LEAD_SECONDS * 1000) return { refused: "past" };
   if (dueAt.getTime() > now + CALLBACK_MAX_DAYS * 86_400_000) return { refused: "too_far" };
   // The line's own hours apply to every call (admission rule 7), so a booking it could never be made at is refused now.
-  const spec = await loadCalendar(tx, interaction.tenantId, dueAt);
-  // No hours saved yet is its own reason: "the line is closed then" sent the agent hunting for an open time that no
-  // time could be (every booking is refused until an admin saves the week).
+  const spec = await loadCalendar(tx, tenantId, dueAt);
+  // "The line is closed then" would send the agent hunting for an open time when no time can be one.
   if (!spec) return { refused: "no_line_hours" };
   if (!evaluateCalendar(spec, dueAt).open) return { refused: "line_closed" };
   // A sales call outside the SA hours can be made only in the slot the callee asked for.
-  if (callee.purpose === "sales" && !booking.requested && !(await salesWindowAt(tx, interaction.tenantId, dueAt)).open) return { refused: "sales_hours" };
-  return { plan: { e164: callee.e164, numberId: interaction.numberId, purpose: callee.purpose, dueAt, zone: callee.zone, zoneSource: callee.zoneSource,
-    owner: booking.owner, requested: booking.requested } };
+  if (purpose === "sales" && !booking.requested && !(await salesWindowAt(tx, tenantId, dueAt)).open) return { refused: "sales_hours" };
+  return { dueAt };
 }
 
 /** Write a checked booking. A callback still open from this call is replaced (a corrected wrap-up books again). */
@@ -108,11 +105,11 @@ export async function insertBooking(d: Decision, interaction: typeof interaction
 }
 
 /**
- * The wrap-up of a call that dialled a callback settles it: done ("Mark the callback done", or a new callback booked on
- * this call) closes it as called; otherwise it goes back to `due` for whoever may call it. Any agent with a leg on the
- * call may wrap it up, so a callback handed over by a transfer is settled by the agent who finished it.
+ * Done, or a new callback booked on this call, closes it; otherwise it goes back to `due`. Any agent with a leg on
+ * the call may wrap it up, so one handed over by a transfer is settled by the agent who finished it. A skipped
+ * wrap-up has `outcome: null`.
  */
-export async function settleCallbackByWrapUp(d: Decision, args: { outboundInteractionId: string; userId: string; done: boolean; outcome: string }):
+export async function settleCallbackByWrapUp(d: Decision, args: { outboundInteractionId: string; userId: string; done: boolean; outcome: string | null }):
   Promise<string | null> {
   const { tx } = d;
   const [cb] = await tx.select().from(callbacks).where(and(eq(callbacks.dialledInteractionId, args.outboundInteractionId), eq(callbacks.state, "dialled")))
@@ -131,7 +128,6 @@ export async function settleCallbackByWrapUp(d: Decision, args: { outboundIntera
   return cb.id;
 }
 
-/** The tick's sweep: every pending callback whose time has come becomes `due`, one decision each. */
 export async function sweepCallbacks(owner: EngineLease): Promise<void> {
   const due = await db.execute<{ id: string }>(sql`SELECT id FROM callbacks WHERE state = 'pending' AND due_at <= clock_timestamp() ORDER BY due_at, id LIMIT 100`);
   for (const row of due) await tickItem(owner, "callback", row.id, () => decide(owner, d => markDue(d, row.id)));
@@ -147,11 +143,8 @@ async function markDue(d: Decision, callbackId: string): Promise<void> {
 
 export type CallbackDialRefusal = "callback_not_found" | "not_yours" | "already_taken" | "not_due" | "closed";
 /**
- * **Call now** on a due callback: one decision that holds the callback's row (so two agents never both call a team
- * callback — the second is told who has it), checks it is hers to call — a personal one only by its owner — and makes
- * the dial pad's own dial: the callback's number, from its line when this instance can call from it, as the kind of
- * call it was booked as (`source: 'callback'`, so the admission reads its basis). A refused dial takes nothing. The
- * agent who called it last may call it again once that call is over ("Try again").
+ * Holds the callback's row, so two agents never both call a team callback, and checks it is hers to call. The dial is
+ * the dial pad's own, with `source: 'callback'`, so the admission reads its basis. A refused dial takes nothing.
  */
 export async function dialCallback(owner: EngineLease, args: { userId: string; agentSessionId: string; generation: number; callbackId: string }):
   Promise<DialResult | { status: "refused"; reason: CallbackDialRefusal; detail?: string }> {
@@ -183,8 +176,8 @@ export async function dialCallback(owner: EngineLease, args: { userId: string; a
 
 export type CallbackDoneResult = { status: "ok" } | { status: "refused"; reason: "callback_not_found" | "not_yours" | "closed" | "on_call" };
 /**
- * **Mark done** without calling (it was dealt with another way): its owner's for a personal callback, anyone's for a
- * team one, and a lead's or admin's for any. Never while its call is live.
+ * Its owner's for a personal callback, anyone's for a team one, a lead's or admin's for any. Never while its call is
+ * live.
  */
 export async function closeCallback(owner: EngineLease, args: { userId: string; callbackId: string }): Promise<CallbackDoneResult> {
   return decide(owner, async d => {
@@ -206,11 +199,38 @@ export async function closeCallback(owner: EngineLease, args: { userId: string; 
   });
 }
 
+export type CallbackRescheduleResult = { status: "ok"; dueAt: string }
+  | { status: "refused"; reason: "callback_not_found" | "not_yours" | "closed" | "being_called" | CallbackBookingRefusal };
+/**
+ * By whoever may mark it done, and never while it is being called. "They asked for this time" is said again for the
+ * new time: it is the `requested-time` evidence its call will carry.
+ */
+export async function rescheduleCallback(owner: EngineLease, args: { userId: string; callbackId: string; dueAt: string; requested: boolean }):
+  Promise<CallbackRescheduleResult> {
+  return decide(owner, async d => {
+    const { tx } = d;
+    const [cb] = await tx.select().from(callbacks).where(eq(callbacks.id, args.callbackId)).for("update");
+    const [user] = await tx.select({ role: users.role, teamLead: users.teamLead, deactivatedAt: users.deactivatedAt }).from(users).where(eq(users.id, args.userId));
+    if (!cb || !user || user.deactivatedAt) return { status: "refused", reason: "callback_not_found" } as const;
+    if (cb.state === "closed") return { status: "refused", reason: "closed" } as const;
+    const lead = user.role === "admin" || user.teamLead;
+    if (cb.ownerKind === "user" && cb.ownerUserId !== args.userId && !lead) return { status: "refused", reason: "not_yours" } as const;
+    if (cb.state === "dialled") return { status: "refused", reason: "being_called" } as const;
+    const checked = await checkDueTime(tx, cb.tenantId, cb.purpose, args);
+    if ("refused" in checked) return { status: "refused", reason: checked.refused } as const;
+    await tx.update(callbacks).set({ dueAt: checked.dueAt, requested: args.requested, state: "pending", dueMarkedAt: null, updatedAt: sql`clock_timestamp()` })
+      .where(eq(callbacks.id, cb.id));
+    await d.event("callback.rescheduled", { callbackId: cb.id, from: cb.dueAt.toISOString(), to: checked.dueAt.toISOString(), requested: args.requested,
+      userId: args.userId }, scopeOf(cb));
+    return { status: "ok", dueAt: checked.dueAt.toISOString() } as const;
+  });
+}
+
 export type ReassignResult = { status: "reassigned"; reassigned: number }
   | { status: "refused"; reason: "not_reassignable"; ids: string[] } | { status: "refused"; reason: "unknown_agent" | "not_lead" };
 /**
- * A lead's bulk reassign: open callbacks (pending or due) to the team, or to one active member — all of them or none,
- * in one decision with its access-log row. One being called (or already closed) is not moved: the lead is told which.
+ * All of them or none, in one decision with its access-log row. One being called or already closed is not moved, and
+ * the lead is told which.
  */
 export async function reassignCallbacks(owner: EngineLease, args: { byUserId: string; ids: string[]; to: { kind: "team" } | { kind: "user"; userId: string } }
   & RequestMeta): Promise<ReassignResult> {

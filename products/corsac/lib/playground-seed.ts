@@ -1,35 +1,27 @@
 import { PDFDocument, StandardFonts, rgb } from "@cantoo/pdf-lib";
-import { and, eq, like } from "drizzle-orm";
+import { and, eq, like, sql } from "drizzle-orm";
 import { newToken } from "@codefox/shared/auth/tokens.ts";
 import { canonicalEventBytes, genesisHash, hashEvent, type EventActor } from "@/lib/audit/log";
 import { eventPayloadSchemas, type EventType } from "@/lib/audit/events";
 import type { Db, DbOrTx } from "@/lib/db/client";
-import { auditEvents, documents, fields, notifications, recipients, users } from "@/lib/db/schema";
+import { auditEvents, documents, fields, recipients, users } from "@/lib/db/schema";
 import { rememberContact } from "@/lib/documents/contacts";
 import { ingestPdf } from "@/lib/documents/service";
 import { newId } from "@/lib/ids";
+import { type NotifiableEvent, noticeFor } from "@/lib/notifications/service";
 import { putObject } from "@/lib/storage";
 
-// What a new playground visitor finds in their own Corsac: a desk that looks lived in. Every state
-// a document can be in (a draft ready to send, out for signature, half signed, completed, declined,
-// voided) and two templates, each with a believable trail of who did what and when. It is the
-// person's own and private like everything else here, and goes with the rest after the retention
-// window (the oldest row is nine days old, inside any window the playground runs).
-//
-// Written as rows, not through the services: the services take the visitor's daily upload and
-// send allowances, refuse any address but their own, and queue invitation, reminder and seal mail.
-// A sample must cost the visitor nothing and mail nobody. The other people on these documents use
-// example.com addresses (reserved, never delivered), and nothing here reminds anyone
-// (`reminder_cadence_days` is 0). The audit trail is hash-chained exactly as `appendEvent` would
-// chain it, only with the sample's own timestamps, so `verifyChain` passes on every document.
+// Written as rows, not through the services, which would spend the visitor's daily allowances, refuse other
+// addresses and queue mail. A sample must cost the visitor nothing and mail nobody: the other people have
+// example.com addresses and `reminder_cadence_days` is 0. The audit trail is hash-chained as `appendEvent`
+// would, so `verifyChain` passes on every document.
 
 /**
- * Every sample's `source_filename` starts with this. The samples are terminal rows with no sealed
- * revision and no seal job on purpose (sealing one would mail its people), so the hourly seal
- * re-arm reads this prefix to leave them alone.
+ * Every sample's `source_filename` starts with this. They have no sealed revision and no seal job on purpose
+ * (sealing would mail people), and the hourly seal re-arm reads this prefix to leave them alone.
  */
 export const PLAYGROUND_SAMPLE_PREFIX = "playground-sample-";
-/** Bumped when the samples change, so a returning visitor is not given a second set. */
+/** Bump when the samples change; a returning visitor is then not given a second set. */
 const SEED_MARK = `${PLAYGROUND_SAMPLE_PREFIX}v2`;
 
 const HOUR = 3_600_000;
@@ -40,7 +32,7 @@ interface Paper {
   body: string[];
 }
 
-export async function samplePdf(paper: Pick<Paper, "heading" | "body"> = PAPERS.nda): Promise<Buffer> {
+async function samplePdf(paper: Pick<Paper, "heading" | "body"> = PAPERS.nda): Promise<Buffer> {
   const pdf = await PDFDocument.create();
   const page = pdf.addPage([612, 792]);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
@@ -151,7 +143,7 @@ interface Person {
   email: string;
   role?: Role;
   roleName?: string;
-  /** Hours ago, or undefined when it has not happened. */
+  /** Hours ago; undefined when it has not happened. */
   viewed?: number;
   completed?: number;
   declined?: { hoursAgo: number; reason: string };
@@ -164,9 +156,7 @@ interface Sample {
   sentHoursAgo?: number;
   completedHoursAgo?: number;
   voided?: { hoursAgo: number; reason: string };
-  /** Hours ago the visitor put it in the archive. */
   archivedHoursAgo?: number;
-  /** The visitor signs it themselves (the draft they are invited to send). */
   people: Array<Person | "self">;
   fromTemplate?: string;
 }
@@ -255,7 +245,6 @@ const SAMPLES: Record<string, Sample> = {
   },
 };
 
-/** The sample events of one document, in order, each with its own time. */
 type Trail = Array<{ type: EventType; at: Date; payload: Record<string, unknown>; actor?: EventActor }>;
 
 async function writeTrail(tx: DbOrTx, documentId: string, trail: Trail): Promise<void> {
@@ -281,7 +270,6 @@ async function writeTrail(tx: DbOrTx, documentId: string, trail: Trail): Promise
   }
 }
 
-/** True once this visitor has the current samples. */
 async function seeded(dbx: Db, ownerId: string): Promise<boolean> {
   const [row] = await dbx.select({ id: documents.id }).from(documents)
     .where(and(eq(documents.ownerId, ownerId), like(documents.sourceFilename, `${SEED_MARK}-%`))).limit(1);
@@ -321,7 +309,6 @@ export async function seedPlaygroundCorsac(dbx: Db, ownerId: string, now = Date.
         createdAt: created,
       });
       await putObject(sourceKey, bytes);
-      // The visitor made and sent every sample, as the chain of a real one would say.
       const sender: EventActor = { name: self.name, email: self.email };
       const trail: Trail = [{ type: "created", at: created, payload: { kind }, actor: sender }];
       let order = 0;
@@ -345,7 +332,6 @@ export async function seedPlaygroundCorsac(dbx: Db, ownerId: string, now = Date.
         });
         if (p.email && kind === "document" && entry !== "self") await rememberContact(tx, ownerId, p);
         if (!participant) continue;
-        // A signature and a date beside it, on the lines the page draws.
         const done = p.completed === undefined ? null : ago(p.completed);
         await tx.insert(fields).values([
           { id: newId("fld"), documentId: id, recipientId: rid, type: "signature", page: 1, x: 0.09, y: 0.545, w: 0.36, h: 0.05, required: true, insertedAt: done },
@@ -370,15 +356,17 @@ export async function seedPlaygroundCorsac(dbx: Db, ownerId: string, now = Date.
     });
   }
 
-  // The bell: what signers did while the visitor was away; the oldest already read.
   const bell: Array<{ event: string; doc: string; actor: string | null; hoursAgo: number; read: boolean }> = [
     { event: "recipient.signed", doc: "partly", actor: "Jordan Lee", hoursAgo: 49, read: false },
     { event: "recipient.declined", doc: "declined", actor: "Chris Walker", hoursAgo: 4 * 24 - 1, read: false },
     { event: "document.completed", doc: "completed", actor: null, hoursAgo: 4 * 24, read: true },
   ];
-  await dbx.insert(notifications).values(bell.map((n) => ({
-    id: newId("ntf"), userId: ownerId, event: n.event, documentId: ids[n.doc]!, documentTitle: SAMPLES[n.doc]!.paper.title,
-    actorName: n.actor, readAt: n.read ? ago(n.hoursAgo - 1) : null, createdAt: ago(n.hoursAgo),
-  })));
+  for (const n of bell) {
+    const say = noticeFor(n.event as NotifiableEvent, { id: ids[n.doc]!, title: SAMPLES[n.doc]!.paper.title }, n.actor);
+    await dbx.execute(sql`
+      INSERT INTO inbox_notices (id, user_id, topic, title, href, actor_name, tone, read_at, created_at)
+      VALUES (${newId("ntf")}, ${ownerId}, ${say.topic}, ${say.title}, ${say.href}, ${say.actorName}, ${say.tone},
+        ${n.read ? ago(n.hoursAgo - 1) : null}, ${ago(n.hoursAgo)})`);
+  }
 }
 

@@ -1,37 +1,15 @@
 /**
- * Re-derive every stored company dedup key from its raw name under the CURRENT
- * `normalizeCompanyName`.
- *
- * Run this once after that function changes, and only then. `normalized_name`
- * is what all four duplicate-detection layers compare on, so a book imported
- * under the old rule carries the old rule's mistakes forever — fixing the
- * function does not go back and repair the column, this does.
- *
- * What the old rule got wrong, and therefore what this repairs:
- *   - it stripped legal suffixes ANYWHERE in the name, not just at the end, so
- *     "SA Metals" was stored as "metals" — the same key as an unrelated company
- *     called "Metals", and a silent merge waiting for someone to accept it;
- *   - it had no `pty`, so "Fairview Promotions (Pty) Ltd" and "Fairview Promotions"
- *     were two different companies. Every company registered in South Africa
- *     is "(Pty) Ltd", which made the whole feature blind on that book.
+ * Re-derive every stored company dedup key from its raw name. Run once after `normalizeCompanyName`
+ * changes, and only then: changing the function does not repair the column.
  *
  *   set -a && . ./.env && set +a
  *   npx tsx scripts/renormalize-company-names.ts           # dry run, prints a plan
  *   npx tsx scripts/renormalize-company-names.ts --apply   # writes
  *
- * Collisions are reported, never resolved. Two companies whose names now
- * normalize to the same key are a duplicate pair the old key was hiding —
- * `normalized_name` carries a plain index rather than a unique one, so nothing
- * refuses the write, and that is exactly why this has to say so out loud
- * instead of letting it pass. Merging two companies moves their contacts,
- * leads, deals and payouts; it is `merge_companies`' job and a person's
- * decision, not a backfill's.
- *
- * `acquisition_prospect_companies.identity_key` is deliberately NOT re-derived.
- * It is unique, it embeds the normalized name only when a prospect has neither
- * a domain nor a source id, and re-keying it would trade a stale key for a
- * failed insert. Its `normalized_name` column is re-derived, being a plain
- * index like the others.
+ * Collisions are reported, never resolved: `normalized_name` has no unique index, so nothing else would
+ * say so, and merging companies is a person's decision (`merge_companies`).
+ * `acquisition_prospect_companies.identity_key` is deliberately not re-derived: it is unique, so re-keying
+ * it would trade a stale key for a failed insert.
  */
 import { eq, isNotNull } from "drizzle-orm";
 import { db } from "@/db/client";
@@ -45,7 +23,6 @@ interface Change {
   to: string | null;
 }
 
-/** Report where a re-derived key lands on one another row already holds. */
 function collide(changes: Change[], staying: Map<string, string>) {
   const claimed = new Map<string, string>();
   const safe: Change[] = [];
@@ -98,9 +75,6 @@ async function main() {
   const company = collide(companyChanges, companyStaying);
   report(`companies (${companyRows.length} scanned)`, company.safe, company.collisions);
 
-  // ---- curated aliases -----------------------------------------------------
-  // Stored already-normalized, so the same drift applies: an alias added as
-  // "Big Blue Ltd" under the old rule is a key no lookup will produce now.
   const aliasRows = await db
     .select({ id: companyAliases.id, alias: companyAliases.alias, companyId: companyAliases.companyId })
     .from(companyAliases);
@@ -110,9 +84,8 @@ async function main() {
     if (next === row.alias) continue;
     aliasChanges.push({ id: row.id, label: `-> ${row.companyId}`, from: row.alias, to: next });
   }
-  // An alias is unique on (alias, company), so two aliases meeting on one key
-  // only clash when they point at the same company — in which case the second
-  // is redundant rather than a merge decision.
+  // An alias is unique on (alias, company), so two on one key only clash when they point at the same
+  // company, and then the second is redundant.
   const aliasStaying = new Map<string, string>();
   for (const row of aliasRows) {
     if (!aliasChanges.some((c) => c.id === row.id)) aliasStaying.set(`${row.alias}::${row.companyId}`, row.id);

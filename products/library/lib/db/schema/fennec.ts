@@ -1,8 +1,4 @@
-/**
- * Phase 2's tables for the Fennec link (design §14). Migration 0022_fennec_link is normative and these
- * mirror its columns (lib/db/schema.int.test.ts holds the two together); 0027_fennec_rooms adds deal
- * rooms' two.
- */
+/** Mirrors the columns of 0022, which is normative, and 0027. */
 import { boolean, integer, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
 import type { LogoType } from "./renders";
 import { bytea } from "./types";
@@ -40,6 +36,18 @@ export const fennecCompanies = pgTable(
     /** When the brain first gave the company a space (0083): once, ever. */
     brainSpaceAt: timestamp("brain_space_at", { withTimezone: true }),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.organisationId, t.companyId] })],
+);
+
+/** Who works on each account, as Fennec last said it, by address (0109, lib/integrations/fennec/accounts.ts). */
+export const fennecAccounts = pgTable(
+  "fennec_accounts",
+  {
+    organisationId: text("organisation_id").notNull(),
+    companyId: text("company_id").notNull(),
+    people: text("people").array().notNull(),
+    saidAt: timestamp("said_at", { withTimezone: true }).notNull(),
   },
   (t) => [primaryKey({ columns: [t.organisationId, t.companyId] })],
 );

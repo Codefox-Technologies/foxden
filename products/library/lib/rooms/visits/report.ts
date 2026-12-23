@@ -1,9 +1,6 @@
 /**
- * MCP's `room_activity` (design §12, §11.5): what happened in the rooms
- * the caller may see, newest first, as the room's Activity screen has it: visits (with their time per item and
- * per page or section), questions and downloads. A room is seen as on screen (`roomFor`): by its owner, and by
- * anyone who may edit pages in its space, an agent by its own right there (never its owner's). Any other room,
- * a reader's or another organisation's, answers nothing. It reads; nothing reaches a visitor through it.
+ * A room is seen as on screen (`roomFor`), an agent by its own right there, never its owner's. Any other
+ * room answers nothing.
  */
 import { and, desc, eq, gte, inArray, isNull } from "drizzle-orm";
 import { env, visitSettings } from "@/lib/config/env";
@@ -39,11 +36,7 @@ export interface Caller {
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
-/**
- * The rooms this caller may see (`roomFor`'s rule, over one read of their spaces), or the one named among them.
- * Seeing a room needs edit, which an agent's manage right includes whether or not a person manages beside it, so
- * the agent rule for manage (writes', `lib/write/access.ts`) changes nothing here.
- */
+/** `roomFor`'s rule, over one read of their spaces. */
 async function visibleRooms(db: DbOrTx, caller: Caller, roomId?: string): Promise<RoomRow[]> {
   // A deleted room (0044) answers as one that does not exist.
   const live = await db.select().from(rooms).where(and(eq(rooms.organisationId, caller.organisationId), isNull(rooms.deletedAt), ...(roomId ? [eq(rooms.id, roomId)] : []))).orderBy(desc(rooms.createdAt));

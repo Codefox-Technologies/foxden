@@ -2,10 +2,8 @@ import { FrontPageLink, NotFoundAt } from "@/components/rooms/NotFoundAt";
 import { VisitorMessage } from "@/components/rooms/VisitorShell";
 
 /**
- * A room link that does not open (unknown, revoked, a domain since blocked), or an address that is not in the
- * room: naming no room and no organisation (the old data room's rule). A page address says the page is not in
- * the room and gives the way to the room's front page, to everyone who asks for one, whoever they are and whatever
- * exists (lib/rooms/not-found-at.ts): someone in the room gets back to it, and a link that opens nothing says so there.
+ * Names no room and no organisation. The way to the front page is offered to everyone, whatever exists, so
+ * the answer confirms nothing.
  */
 export default function RoomNotFound() {
   return (

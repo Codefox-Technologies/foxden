@@ -1,8 +1,6 @@
 /**
- * The order of a run of requests, so only the latest one's answer is used
- * (Corwin: the card builder's preview "flashes" as selects change).
- * `begin` starts one and makes every earlier one stale; an answer that lands
- * late is used only while `isLatest` still holds for it.
+ * Only the latest answer is used: `begin` makes every earlier request stale, and a late answer counts only
+ * while `isLatest` holds for it.
  */
 export function requestOrder() {
   let latest = 0;

@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { Avatar } from "./Avatar";
 import { cx } from "./cx";
 import { matchFields, rankFuzzy } from "./fuzzy";
 import { Highlight } from "./Highlight";
+import { segmentedPick, segmentedThumb } from "./choice-state";
 import { logicalKey } from "./locale-defaults";
 import { readingDirection, useLocale } from "./locale";
 import { menuSeek, rove } from "./overlay";
@@ -13,28 +14,12 @@ import { useKeydown } from "./use-keydown";
 import { Popover, PopoverContent, PopoverTrigger } from "./Popover";
 
 /**
- * The suite's list filter: a pill that says what it filters and, once set,
- * what it is set to — `Owner` at rest, `Owner  Dana Reyes ×` when narrowed —
- * opening a listbox rather than the platform's select menu.
- *
- * A native select in a filter bar could not do the one thing a filter has to:
- * show at a glance which of six controls is narrowing the list. Every select
- * reads the same whether it says "All owners" or "Dana Reyes", so a list that
- * came back short gave no clue why. The pill is tinted with the accent while
- * it narrows, and the × clears it without opening anything.
- *
- * It works in both of the suite's list idioms:
- *   - a server-rendered GET form: pass `name`, and a hidden input carries the
- *     value (an empty string when cleared, so `name=` still submits and a list
- *     that defaults a filter can tell "cleared" from "absent"). `submitOnChange`
- *     submits the enclosing form through `requestSubmit()`, so the form's own
- *     validation and handlers run.
- *   - a client list: pass `value` + `onValueChange` and route however you like.
- *
- * Options are strings or `{ value, label, hint?, avatar? }`. `hint` is the
- * right-aligned count ("12"); `avatar: true` draws the label's monogram, for
- * owner and assignee filters, where a face is found faster than a name.
- * A search box appears on its own past eight options.
+ * The suite's list filter, in both list idioms:
+ * - a GET form: pass `name`. A hidden input carries the value, an empty string when cleared, so a list that
+ * defaults a filter can tell "cleared" from "absent". `submitOnChange` uses `requestSubmit()`, so the form's
+ * validation and handlers run.
+ * - a client list: pass `value` + `onValueChange`.
+ * A search box appears past eight options.
  */
 
 export type FilterOption =
@@ -59,7 +44,7 @@ type SegNorm = { value: string; label: ReactNode; hint?: ReactNode; icon?: React
 const norm = (o: FilterOption): Norm => (typeof o === "string" ? { value: o, label: o } : o);
 
 export interface FilterPickerProps {
-  /** What the filter narrows by — the pill's label and the listbox's name. */
+  /** What the filter narrows by, the pill's label and the listbox's name. */
   label: string;
   /** Available filter choices in display order. */
   options: readonly FilterOption[];
@@ -129,8 +114,7 @@ export function FilterPicker({
     if (controlled === undefined) setOwn(next);
     onValueChange?.(next);
     if (submitOnChange && hidden.current) {
-      // The DOM has to hold the new value before the form reads it; React's
-      // own write of the same value lands after and changes nothing.
+      // The DOM has to hold the new value before the form reads it.
       hidden.current.value = next;
       hidden.current.form?.requestSubmit();
     }
@@ -141,8 +125,7 @@ export function FilterPicker({
     const at = list.indexOf(document.activeElement as HTMLElement);
     const inSearch = (event.target as HTMLElement).tagName === "INPUT";
     if (inSearch && event.key === "Enter") {
-      // Enter in the box takes the best match; the clear row is hidden while
-      // a query is typed, so that is always the first row.
+      // Enter takes the best match; the clear row is hidden while a query is typed, so that is always the first row.
       event.preventDefault();
       if (query) list[0]?.click();
       return;
@@ -235,7 +218,7 @@ export function FilterPicker({
 }
 
 /**
- * Two to five mutually exclusive choices that are all worth seeing at once —
+ * Two to five mutually exclusive choices that are all worth seeing at once,
  * a status (Open / Won / Lost), a period, a view. Where a select hides the
  * other options behind a press, this shows them, and the thumb slides to the
  * choice so the change is seen rather than inferred.
@@ -295,9 +278,48 @@ export function Segmented({
 }) {
   const all: SegNorm[] = options.map(o => typeof o === "string" ? { value: o, label: o } : o as SegNorm);
   const [own, setOwn] = useState(defaultValue ?? all[0]?.value ?? "");
-  const value = controlled ?? own;
+  // The choice pressed is shown chosen from the press until the page answers. Any answer ends it: a new value, the
+  // page drawn again with the same one, Back, or ten seconds.
+  const [asked, setAsked] = useState<string | null>(null);
+  const settled = controlled ?? own;
+  const value = asked ?? settled;
+  useEffect(() => setAsked(null), [settled, options]);
+  useEffect(() => {
+    if (asked === null) return;
+    const giveUp = () => setAsked(null);
+    const late = setTimeout(giveUp, 10_000);
+    window.addEventListener("popstate", giveUp);
+    return () => {
+      clearTimeout(late);
+      window.removeEventListener("popstate", giveUp);
+    };
+  }, [asked]);
   const hidden = useRef<HTMLInputElement>(null);
-  const index = Math.max(0, all.findIndex((o) => o.value === value));
+  const { index: picked, tabStop } = segmentedPick(all.map((o) => o.value), value);
+  const index = tabStop;
+  const row = useRef<HTMLDivElement>(null);
+  const flat = variant === "underline";
+
+  // A row wider than its place scrolls and its items are not equal, so the thumb is measured to the chosen item,
+  // again whenever a size changes. Until then the thumb sits by index.
+  useEffect(() => {
+    const el = row.current;
+    if (!el || flat) return;
+    const place = (scroll: boolean) => {
+      const item = el.querySelector<HTMLElement>('.fx-seg-item:is([aria-checked="true"], [aria-current="page"], [aria-current="true"])');
+      if (!item) return;
+      const at = segmentedThumb(item, el);
+      el.style.setProperty("--fx-seg-x", `${at.x}px`);
+      el.style.setProperty("--fx-seg-w", `${at.w}px`);
+      el.dataset.measured = "";
+      if (scroll && at.scrollLeft !== el.scrollLeft) el.scrollLeft = at.scrollLeft;
+    };
+    place(true);
+    const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(() => place(false));
+    observer?.observe(el);
+    for (const child of el.children) observer?.observe(child);
+    return () => observer?.disconnect();
+  }, [value, all.length, flat]);
 
   const pick = (next: string) => {
     if (next === value) return;
@@ -320,11 +342,10 @@ export function Segmented({
     pick(all[next]!.value);
   };
 
-  // A link row whose page is none of its choices (a period chosen under PeriodPicker's More) draws no thumb.
+  // A link row whose page is none of its choices (a period chosen under a More menu) draws no thumb.
   if (options.some(option => typeof option !== "string" && "href" in option && option.href !== undefined)) {
-    const flat = variant === "underline";
     return (
-      <div role="group" aria-label={label} className={cx("fx-seg", flat && "fx-seg-line", size === "sm" && "fx-seg-sm", className)} style={{ "--fx-seg-count": all.length, "--fx-seg-index": index } as CSSProperties}>
+      <div ref={row} role="group" aria-label={label} className={cx("fx-seg", flat && "fx-seg-line", size === "sm" && "fx-seg-sm", className)} style={{ "--fx-seg-count": all.length, "--fx-seg-index": index } as CSSProperties}>
         {!flat && all.some((o) => o.value === value) && <span className="fx-seg-thumb" aria-hidden="true" />}
         {options.map(option => {
           const item = typeof option === "string" ? { value: option, label: option } as SegNorm : option as SegNorm;
@@ -332,7 +353,7 @@ export function Segmented({
           const to = item.href;
           // The router's link, so a period or a view changes without reloading the document.
           return to !== undefined
-            ? <Link key={item.value} href={to} scroll={false} title={item.title} aria-current={item.value === value ? current : undefined} className="fx-seg-item">{content}</Link>
+            ? <Link key={item.value} href={to} scroll={false} title={item.title} aria-current={item.value === value ? current : undefined} aria-busy={item.value === asked || undefined} className="fx-seg-item" onClick={(event) => { if (!event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0 && item.value !== settled) setAsked(item.value); }}>{content}</Link>
             : <button key={item.value} type="button" aria-pressed={item.value === value} className="fx-seg-item" onClick={() => pick(item.value)}>{content}</button>;
         })}
       </div>
@@ -341,6 +362,7 @@ export function Segmented({
 
   return (
     <div
+      ref={row}
       role="radiogroup"
       aria-label={label}
       className={cx("fx-seg", size === "sm" && "fx-seg-sm", className)}
@@ -348,14 +370,15 @@ export function Segmented({
       onKeyDown={keyDown}
     >
       {name ? <input ref={hidden} type="hidden" name={name} value={value} /> : null}
-      <span className="fx-seg-thumb" aria-hidden="true" />
-      {all.map((o) => (
+      {/* A value none of the options holds checks none and draws no thumb; the first option keeps the tab stop. */}
+      {picked >= 0 ? <span className="fx-seg-thumb" aria-hidden="true" /> : null}
+      {all.map((o, i) => (
         <button
           key={o.value}
           type="button"
           role="radio"
-          aria-checked={o.value === value}
-          tabIndex={o.value === value ? 0 : -1}
+          aria-checked={i === picked}
+          tabIndex={i === tabStop ? 0 : -1}
           className="fx-seg-item"
           onClick={() => pick(o.value)}
         >
@@ -369,9 +392,8 @@ export function Segmented({
 }
 
 /**
- * One facet of a `FilterMenu` — what a lone `FilterPicker` used to be.
- * `anyLabel: null` marks a facet that always holds a value (a period): its
- * chosen chip cannot be pressed off, and it never shows as a removable token.
+ * One facet of a `FilterMenu`. `anyLabel: null` marks a facet that always holds a value (a period): it cannot be
+ * pressed off and never shows as a removable token.
  */
 export interface FilterFacet {
   /** Form field name, and the key in FilterMenu's `value`. */
@@ -382,24 +404,18 @@ export interface FilterFacet {
   options: readonly FilterOption[];
   /** Label for the clear choice; null makes the facet non-clearable. */
   anyLabel?: string | null;
-  /**
-   * Whether the panel's one search reaches this facet (a scope button when
-   * more than one does). Unset: past twelve options.
-   */
+  /** Whether the panel's one search reaches this facet. Unset: past twelve options. */
   search?: boolean;
   /** Lets several options hold at once; the value joins them with commas, so no option value may contain one. */
   multiple?: boolean;
   /**
-   * `chips` lays every option out to press; `list` draws compact rows (check,
-   * name, count) in a scroll of their own. Unset is chips up to twelve options
-   * and a list past that, where a wall of chips stops being readable.
+   * `chips` lays every option out to press; `list` draws compact rows in a scroll of their own. Unset is chips up to
+   * twelve options, a list past that.
    */
   layout?: "chips" | "list";
   /**
-   * A value typed rather than picked, under the facet's chips: `text` one box,
-   * sent as typed; `number` or `date` a From and a To, sent as `from..to` with
-   * either end blank. `units` puts a choice of one ahead of the range (a money
-   * field's currencies), sent as `USD:from..to`.
+   * A value typed under the facet's chips: `text` sent as typed; `number` or `date` sent as `from..to` with either
+   * end blank. `units` puts a choice of one ahead of the range, sent as `USD:from..to`.
    */
   entry?: {
   /** Text input or number/date range entry, according to the facet data. */
@@ -499,10 +515,12 @@ export interface FilterMenuProps {
   disabled?: boolean;
   /** Additional CSS classes joined to the component classes. */
   className?: string;
-  /** Replaces what Clear all does, for a bar whose reset reaches past the panel (Pulse's Mine and Blocked toggles). */
+  /** Override Clear all when it also resets filters outside the panel, such as a Mine toggle. */
   onClear?: () => void;
   /** A bare key that opens the panel at once, unless the caret is in a field or a modal is open. */
   shortcut?: string;
+  /** Which edge of the Filter button the panel lines up with: "start" (the default) or "end", for a button at the end of its row, so the panel ends at its column. */
+  align?: "start" | "end";
 }
 
 const pickValues = (facets: readonly FilterFacet[], from?: Readonly<Record<string, string>>) =>
@@ -528,8 +546,8 @@ export function pressFacet(facet: FilterFacet, value: string, option: string): s
  *
  * A row of five pills each hiding a list of words asked for five presses to
  * learn what a list could be narrowed by. The button opens one panel with
- * every facet laid out as chips — every option in sight, the chosen one
- * filled — and a press toggles it without closing, so narrowing by owner and
+ * every facet laid out as chips, every option in sight, the chosen one
+ * filled, and a press toggles it without closing, so narrowing by owner and
  * then stage is two presses, not four. What narrows the list stays in view
  * outside the panel as tokens (`Owner  Dana Reyes ×`), so a short list still
  * explains itself, and the × clears one facet without opening anything.
@@ -558,6 +576,7 @@ export function FilterMenu({
   className,
   onClear,
   shortcut,
+  align = "start",
 }: FilterMenuProps) {
   const m = useLocale().messages.filter;
   const label = ownLabel ?? m.filter;
@@ -619,9 +638,8 @@ export function FilterMenu({
   const scoped = findable.filter((f) => !off[f.name]);
   const q = query.trim();
 
-  // The panel's keys: Down from the search into the first row or chip, Enter
-  // there takes the first match, Up off the first row goes back to the search.
-  // In a list the arrows walk its rows; Enter and Space on a row are the button's own.
+  // Down from the search enters the first row or chip, Enter there takes the first match, Up off the first row goes
+  // back. Enter and Space on a row are the button's own.
   const panelKeys = (event: KeyboardEvent<HTMLElement>) => {
     const panel = event.currentTarget;
     const find = panel.querySelector<HTMLInputElement>(".fx-filter-search");
@@ -693,7 +711,7 @@ export function FilterMenu({
             {/* The space makes the drawn text read "Filter 2", which the name starts with (WCAG 2.5.3); flex draws no gap for it. */}
             {activeFacets.length ? <>{" "}<span className="fx-filter-count">{activeFacets.length}</span></> : null}
           </PopoverTrigger>
-          <PopoverContent id={panelId} className="fx-filter-panel fx-filter-sheet" aria-label={label} onKeyDown={panelKeys}>
+          <PopoverContent id={panelId} className="fx-filter-panel fx-filter-sheet" align={align} aria-label={label} onKeyDown={panelKeys}>
             {findable.length ? (
               <div className="fx-filter-findbar">
                 <span className="fx-filter-find">

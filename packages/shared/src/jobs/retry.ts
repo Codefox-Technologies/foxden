@@ -1,28 +1,11 @@
 /**
- * The suite's one retry schedule: how long a failed attempt waits before the
- * next. Dependency-free on purpose, so a plain-Node worker, Pulse's API and a
- * Drizzle product all read the same formula (`./retry-sql.ts` is the same
- * formula as a SQL expression, for a queue that reschedules in the UPDATE).
- *
- * The delay after failure `n` (1-based, so `n` counts the failure being
- * scheduled) is:
- *
- *   grown    = baseMs * factor^(n - 1)    (exponential; factor defaults to 2)
- *            | baseMs * n^2               (quadratic)
- *   capped   = min(capMs, grown)
- *   jittered = min(capMs, round(capped * (1 - jitter + 2 * jitter * random())))
- *   delay    = max(jittered, retryAfterMs)  when honourRetryAfter is set
- *
- * `n` below 1 is read as 1, and the exponent stops growing at 40, so a policy
- * with no cap still yields a finite date. A server's Retry-After is never cut
- * by the cap: it is the server saying when it will answer, and asking sooner
- * only spends an attempt.
- *
- * The schedules in use (each pinned by `tests/jobs-retry.test.ts`):
- *   - `OUTBOX_RETRY`: the shared outbox's default, 2^n minutes (2, 4, 8, ...).
- *   - Fennec's outbox and Cape's AI jobs: n^2 minutes, at most an hour.
- *   - Culpeo's Slack and WhatsApp deliveries: 1 s / 2 s doubling to 5 min, ±20%.
- *   - Cape's report projector: 2 s doubling to 15 min.
+ * How long a failed attempt waits; `./retry-sql.ts` must say the same. Dependency-free. For failure `n` (1-based,
+ * counting the one being scheduled):
+ * grown = baseMs * factor^(n - 1), or baseMs * n^2 (quadratic)
+ * capped = min(capMs, grown)
+ * jittered = min(capMs, round(capped * (1 - jitter + 2 * jitter * random())))
+ * delay = max(jittered, retryAfterMs) when honourRetryAfter is set
+ * A server's Retry-After is never cut by the cap: asking sooner only spends an attempt.
  */
 
 export interface RetryPolicy {
@@ -42,7 +25,7 @@ export interface RetryPolicy {
   maxAttempts?: number;
 }
 
-/** The shared outbox's schedule since it was written: 2^attempts minutes, five attempts. */
+/** 2^attempts minutes, five attempts. */
 export const OUTBOX_RETRY: RetryPolicy = { baseMs: 2 * 60_000, maxAttempts: 5 };
 
 /** The exponent stops here, so an uncapped policy cannot overflow a date. */
@@ -72,9 +55,8 @@ export function retryDelayMs(policy: RetryPolicy, attempt: number, opts: RetryDe
 }
 
 /**
- * A Retry-After a handler attached to what it threw (`err.retryAfterMs`, in
- * milliseconds), or 0. The shared worker hands it to `failJob`, which honours
- * it only when the outbox's policy says so.
+ * A Retry-After a handler attached to what it threw, in milliseconds, or 0. `failJob` honours it only when the
+ * policy says so.
  */
 export function retryAfterOf(value: unknown): number {
   const ms =

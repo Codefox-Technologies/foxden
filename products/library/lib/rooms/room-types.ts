@@ -1,5 +1,5 @@
 /**
- * An organisation's room types (0098; Settings, Room types): what a new room starts with. The four
+ * An organisation's room types (0098; changed over MCP, `set_room_type`): what a new room starts with. The four
  * every organisation is given (deal, diligence, investor, custom) can be renamed, changed and hidden; a manager adds
  * the organisation's own beside them, and deletes one of those that no room was made from. One type is the usual
  * one: a new room starts from it unless its maker picks another.
@@ -41,19 +41,17 @@ const view = (p: Preset, made: number): RoomTypeView => ({
   usual: p.isDefault,
   hidden: p.hidden,
   own: isOwnKind(p.kind),
+  ownNda: p.terms !== null,
   rooms: made,
 });
 
-/** Every type, as the settings screen and list_room_types show them: the usual one first, hidden ones last. */
+/** Every type, as list_room_types shows them: the usual one first, hidden ones last. */
 export async function roomTypes(db: DbOrTx, organisationId: string): Promise<RoomTypeView[]> {
   const made = await roomsByKind(db, organisationId);
   const all = (await presetsOf(db, organisationId)).map((p) => view(p, made.get(p.kind) ?? 0));
   const rank = (t: RoomTypeView) => (t.usual ? 0 : t.hidden ? 2 : 1);
   return all.map((t, i) => ({ t, i })).sort((a, b) => rank(a.t) - rank(b.t) || a.i - b.i).map(({ t }) => t);
 }
-
-/** The types a new room may start from, the usual one first. */
-export const offeredRoomTypes = async (db: DbOrTx, organisationId: string): Promise<RoomTypeView[]> => (await roomTypes(db, organisationId)).filter((t) => !t.hidden);
 
 /** The kind a new room starts from when its maker picks none. */
 export const usualKind = async (db: DbOrTx, organisationId: string): Promise<RoomPreset> => (await presetsOf(db, organisationId)).find((p) => p.isDefault)!.kind;

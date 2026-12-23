@@ -1,37 +1,22 @@
-/**
- * A fake of Foxden Admin and of Fennec, Arctic and Corsac for the suite graph's tests (phase 4): Admin's
- * `/api/suite/read-token` and each product's `/api/suite/read`, answering through the shared contract
- * (`@codefox/shared/contracts/suite-graph`), with records built from its golden fixtures. Never a real product.
- *
- * - **Admin** checks the mint call's signature with the feed secret it holds for Library, as its gateway gate does,
- *   and mints one token per ask for a person it knows to be linked in that product, else `not_linked`. Its tokens
- *   look like a JWS and carry the claims a real one does (aud, azp, op, the person, jti, exp), unsigned.
- * - **Each product** takes a token only once, only for itself, only for the operation in the body and only before it
- *   expires, then answers with the records that person may see, built with `buildSuiteReadAnswer`.
- * - **Faults are switches** a test flips: a party `down` (the connection fails), `slow` (it answers after a delay),
- *   answering `garbage`, or Admin refusing one product's tokens with a code. Every call is recorded in `calls`.
- *
- * `fetch` is a drop-in `fetchImpl`; `listen(party, port)` serves one party over HTTP for a browser test.
- */
 import { createServer, type Server } from "node:http";
-import { signedGatewayPayload, verifySignature, SIGNATURE_HEADER } from "@codefox/shared/contracts/hmac.ts";
-import { TIMESTAMP_HEADER } from "@codefox/shared/contracts/feed-client.ts";
 import findFixture from "@codefox/shared/contracts/fixtures/suite-find.json";
 import maySeeFixture from "@codefox/shared/contracts/fixtures/suite-may-see.json";
 import {
   buildSuiteMintAnswer,
+  isSuiteGraphApp,
   buildSuiteReadAnswer,
   parseSuiteMintRequest,
   parseSuiteReadRequest,
-  SUITE_APP_HEADER,
   SUITE_READ_PATH,
-  SUITE_READ_REQUESTERS,
-  SUITE_READ_TOKEN_PATH,
   type SuiteGraphApp,
   type SuiteMintRefusal,
   type SuiteReadOp,
   type SuiteRecord,
 } from "@codefox/shared/contracts/suite-graph.ts";
+import { answers, refuse } from "@codefox/shared/suite/door.ts";
+import { SUITE_CALL_PATH } from "@codefox/shared/suite/message.ts";
+import { readTokensMint } from "@codefox/shared/suite/to-admin-messages.ts";
+import { standInDoor } from "@codefox/shared/testing/suite-door.ts";
 
 export type FakeParty = "admin" | SuiteGraphApp;
 
@@ -46,10 +31,11 @@ export const FAKE_ORIGINS = {
   fennec: "https://crm.example.test",
   recall: "https://meet.example.test",
   corsac: "https://sign.example.test",
+  sechura: "https://work.example.test",
 } as const satisfies Record<FakeParty, string>;
 
 /** The fixtures' records, each seen by everyone, plus one Arctic meeting. */
-export function fixtureRecords(): FakeRecord[] {
+function fixtureRecords(): FakeRecord[] {
   const of = (app: SuiteGraphApp, records: SuiteRecord[]): FakeRecord[] => records.map((r) => ({ ...r, app, seenBy: "everyone" }));
   return [
     ...of("fennec", findFixture.answer.records as SuiteRecord[]),
@@ -58,7 +44,7 @@ export function fixtureRecords(): FakeRecord[] {
   ];
 }
 
-export interface FakeCall {
+interface FakeCall {
   to: FakeParty;
   op: SuiteReadOp | "mint" | null;
   status: number;
@@ -104,32 +90,20 @@ export function fakeSuite(options: FakeSuiteOptions) {
   const partyOf = (url: URL): FakeParty | null => (Object.keys(origins) as FakeParty[]).find((p) => new URL(origins[p]).origin === url.origin) ?? null;
   const linked = (userId: string, app: SuiteGraphApp) => !state.people || (state.people[userId] ?? []).includes(app);
 
-  async function mint(request: Request): Promise<Response> {
-    const raw = await request.text();
-    const app = request.headers.get(SUITE_APP_HEADER) ?? "";
-    const ts = request.headers.get(TIMESTAMP_HEADER) ?? "";
-    if (!(SUITE_READ_REQUESTERS as readonly string[]).includes(app)) return json(403, { error: "unknown_requester" });
-    if (!verifySignature(signedGatewayPayload(ts, app, SUITE_READ_TOKEN_PATH, raw), options.feedSecret, request.headers.get(SIGNATURE_HEADER))) return json(401, { error: "bad_signature" });
-    let body: unknown;
-    try {
-      body = JSON.parse(raw);
-    } catch {
-      return json(400, { error: "invalid_body" });
-    }
-    const parsed = parseSuiteMintRequest(body);
-    if (!parsed.ok) return json(400, { error: "invalid_body" });
+  const admin = standInDoor("management", options.feedSecret, [answers(readTokensMint, (data, app) => {
+    const parsed = parseSuiteMintRequest(data);
+    if (!parsed.ok) return refuse("invalid_body", 400);
     const iat = Math.floor(now().getTime() / 1000);
-    return json(
-      200,
-      buildSuiteMintAnswer(parsed.request, (ask) => {
+    return buildSuiteMintAnswer(parsed.request, (ask) => {
+        // Library's own grant reaches the graph's three products only; Admin refuses anything else, and so does this.
+        if (!isSuiteGraphApp(ask.app)) return { ok: false, refused: "no_grant" };
         const refused = state.refuse.get(ask.app);
         if (refused) return { ok: false, refused };
         if (!linked(parsed.request.appUserId, ask.app)) return { ok: false, refused: "not_linked" };
         const claims = { aud: ask.app, azp: app, op: ask.op, app_user_id: parsed.request.appUserId, jti: `fake-${++minted}`, iat, exp: iat + 60 };
         return { ok: true, token: `${b64({ alg: "EdDSA", typ: "codefox-read+jwt" })}.${b64(claims)}.ZmFrZQ` };
-      }),
-    );
-  }
+      });
+  })]);
 
   async function read(app: SuiteGraphApp, request: Request): Promise<{ response: Response; op: SuiteReadOp | null }> {
     let body: unknown;
@@ -164,13 +138,14 @@ export function fakeSuite(options: FakeSuiteOptions) {
     }
     const delay = state.slow.get(party);
     if (delay) await new Promise((r) => setTimeout(r, delay));
-    const wanted = party === "admin" ? SUITE_READ_TOKEN_PATH : SUITE_READ_PATH;
+    const wanted = party === "admin" ? SUITE_CALL_PATH : SUITE_READ_PATH;
     if (request.method !== "POST" || url.pathname !== wanted) return json(404, { error: "not_found" });
     const copy = request.clone();
-    const { response, op } = party === "admin" ? { response: await mint(request), op: "mint" as const } : await read(party, request);
+    const { response, op } = party === "admin" ? { response: await admin(request), op: "mint" as const } : await read(party, request);
     let body: unknown = null;
     try {
       body = JSON.parse(await copy.text());
+      if (party === "admin") body = (body as { data: unknown }).data;
     } catch {
       body = null;
     }
@@ -207,5 +182,3 @@ export function fakeSuite(options: FakeSuiteOptions) {
 
   return { state, origins, fetch: fetchImpl, handle, listen };
 }
-
-export type FakeSuite = ReturnType<typeof fakeSuite>;

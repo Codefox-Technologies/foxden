@@ -5,7 +5,6 @@ import { db } from "@/lib/db/client";
 
 type Ctx = { params: Promise<{ token: string; id: string }> };
 
-/** The desktop's poll: has the phone delivered anything yet? */
 export async function GET(req: Request, ctx: Ctx) {
   try {
     const { token, id } = await ctx.params;
@@ -27,9 +26,8 @@ export async function POST(req: Request, ctx: Ctx) {
       await discardHandoff(db, token, id, meta);
       return Response.json({ ok: true });
     }
-    // Return the field the commit wrote, so the desktop paints it without a
-    // second round trip (and without re-POSTing the field, which would apply
-    // the recipient's master adoption instead of the ink they just accepted).
+    // Return the field the commit wrote. Re-POSTing the field would apply the recipient's master adoption instead
+    // of the ink they just accepted.
     return Response.json(await commitHandoff(db, token, id, meta));
   } catch (e) {
     return toResponse(e);

@@ -123,7 +123,7 @@ export const CLI_CONFIG = [
 ].join("\n");
 
 /** The Terraform this run uses: found, or fetched and verified. */
-export async function ensureTerraform(deps: CloudDeps): Promise<TerraformBinary> {
+async function ensureTerraform(deps: CloudDeps): Promise<TerraformBinary> {
   deps.progress({ rung: "terraform", state: "start", text: "find Terraform" });
   const tf = { runner: deps.runner, fs: deps.fs, env: deps.env, caps: deps.caps, cloudDir: deps.cloudDir };
   let bin = await findTerraform(tf);

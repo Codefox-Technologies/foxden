@@ -40,8 +40,8 @@ export function CompanyMark({ name, image, size = "sm" }: {
 
   function loaded(node: HTMLImageElement) {
     if (!image || prepared?.source === image || !image.startsWith("data:image/")) return;
-    // Embedded brand-kit images can be inspected without a cross-origin fetch.
-    // Remote-only logos retain the original and the normal image error fallback.
+    // Embedded brand-kit images can be inspected without a cross-origin fetch. Remote-only logos keep the
+    // original.
     let result = preparedLogos.get(image);
     if (!preparedLogos.has(image)) {
       try { result = prepareLogo(node); }

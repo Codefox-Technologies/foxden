@@ -17,12 +17,8 @@ import { getSettings } from "@/modules/settings/registry";
 import { EMPTY, boardColumns, customBoardField, groupable, type BoardColumn, type BoardField, type BoardList, type BoardOption } from "./columns";
 
 /**
- * The board on Leads, Contacts and Companies (Corwin): which fields a
- * list groups by, with their options as the rest of Fennec shows them, and the
- * expression a group is counted and ranked on. The lists read their rows
- * through their own repositories (`group` on each list's filters), so every
- * filter and search on screen applies to the board; `count_by_field` reads the
- * counts here.
+ * The lists read their rows through their own repositories (`group` on each list's filters), so every
+ * filter and search on screen applies to the board.
  */
 
 const ENTITY: Record<BoardList, CustomEntity> = { leads: "lead", contacts: "contact", companies: "company" };
@@ -31,7 +27,6 @@ const TABLE = { leads, contacts, companies } as const;
 /** The columns drawn even when empty. A booked meeting is worked on Opportunities; the rest are reached from the lead's page. */
 const LEAD_SHOWN: ReadonlySet<LeadStageRole> = new Set(["start", "attempted", "reached"]);
 
-/** The built-in fields each list groups by, as the field catalogue keys them. */
 const BUILTIN: Record<BoardList, readonly string[]> = {
   leads: ["status", "leadSource", "companySize", "ownerId"],
   contacts: ["leadSource", "companySize"],
@@ -39,7 +34,6 @@ const BUILTIN: Record<BoardList, readonly string[]> = {
 };
 const PICKLIST: Record<string, PicklistName> = { leadSource: "lead_source", companySize: "company_size" };
 
-/** The fields `list` groups by, with their options: the built-in ones, then an admin's yes/no and dropdown fields. */
 export async function boardFields(db: DbOrTx, list: BoardList): Promise<BoardField[]> {
   const [settings, looks, users, custom, stages] = await Promise.all([
     getSettings(db),
@@ -70,9 +64,8 @@ export async function boardFields(db: DbOrTx, list: BoardList): Promise<BoardFie
   const builtin = BUILTIN[list].map((key): BoardField => {
     const label = renameLead(catalogue.find((f) => f.key === key)?.label ?? key, settings.leadNoun);
     if (key === "status") {
-      // The lead stage list's order and words. A card drops into the
-      // ladder but the meeting-held stage, which asks the day it happened on
-      // the lead's page; an archived stage is a column only while a lead holds it.
+      // A card drops into any ladder stage but the meeting-held one, which asks the day it happened on the
+      // lead's page. An archived stage is a column only while a lead holds it.
       const ladder = ladderOf(stages);
       return {
         key,
@@ -100,12 +93,11 @@ export async function boardFields(db: DbOrTx, list: BoardList): Promise<BoardFie
 }
 
 /**
- * What a record's group is, as text: a picklist by its slug (however it was
- * typed, the rule `leadSourceKey` holds a report to), an owner by id, a custom
- * value as stored. NULL is the Empty column. The custom key is a bound
- * parameter, so the counts group by position rather than by expression.
+ * A picklist by its slug however it was typed (the rule `leadSourceKey` holds a report to), an owner by
+ * id, a custom value as stored. NULL is the Empty column. The custom key is a bound parameter, so the
+ * counts group by position rather than by expression.
  */
-export function boardGroupKey(list: BoardList, key: string): SQL {
+function boardGroupKey(list: BoardList, key: string): SQL {
   const table = TABLE[list];
   if (key === "status") return sql`${leads.status}::text`;
   if (key === "leadSource") return leadSourceKey(list === "leads" ? leads.leadSource : contacts.leadSource);
@@ -115,7 +107,6 @@ export function boardGroupKey(list: BoardList, key: string): SQL {
   return sql`(${table.customFields} ->> ${key})`;
 }
 
-/** Folds a grouped count's rows into `{ value: count }`, no value under `EMPTY`. */
 export function countsOf(rows: readonly { key: string | null; n: number }[]): Record<string, number> {
   const out: Record<string, number> = {};
   for (const r of rows) out[r.key ?? EMPTY] = (out[r.key ?? EMPTY] ?? 0) + r.n;
@@ -127,19 +118,17 @@ const BOARD_CAP = 48;
 const MAX_CAP = 480;
 
 /**
- * What a list page needs for its board: the fields the Group by menu offers,
- * the one in the URL's `group` (else the list's first), its group expression,
- * and how many cards each column loads (`?cards=`, raised by Show more).
+ * The Group by fields, the one in the URL's `group` (else the list's first), and how many cards each
+ * column loads (`?cards=`, raised by Show more).
  */
 export async function boardSetup(db: DbOrTx, list: BoardList, group: string | undefined, cards: string | undefined) {
   const fields = await boardFields(db, list);
-  // A saved view may name an admin's field `cf.<key>`, as the Opportunities board does.
+  // A saved view may name an admin's field `cf.<key>`.
   const field = fields.find((f) => f.key === group || (f.custom && `cf.${f.key}` === group)) ?? fields[0]!;
   const cap = Math.min(MAX_CAP, Math.max(BOARD_CAP, Math.floor(Number(cards)) || BOARD_CAP));
   return { fields, field, key: boardGroupKey(list, field.key), cap };
 }
 
-/** A refusal written for whoever asked: the page never sends one, `count_by_field` passes it through (mcp/errors.ts). */
 export class BoardError extends Error {}
 
 interface CountByFieldInput {
@@ -148,18 +137,12 @@ interface CountByFieldInput {
   field?: string;
   query?: string;
   region?: string;
-  /** Leads only. */
   ownerId?: string;
   status?: ListLeadsFilters["status"];
   leadSource?: string;
 }
 
-/**
- * How many records each value of one field holds, as the list's board heads
- * its columns: in the field's order, an archived option only while held, then
- * Empty. Contacts are the converted people the Contacts list shows; leads are
- * the bucket under the same filters as the Leads list.
- */
+/** Counts as the list's board does: contacts are the converted people, leads are the bucket. */
 export async function countByField(db: DbOrTx, input: CountByFieldInput) {
   const fields = await boardFields(db, input.list);
   const field = input.field === undefined ? fields[0] : fields.find((f) => f.key === input.field);

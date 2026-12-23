@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, type ReactNode } from "react";
 import { apiFetch } from "@codefox/shared/http/client.ts";
 import { modalOpen } from "@/packages/brand/react/keys";
 import { setPreviewOpener } from "@/lib/links/href";
@@ -9,43 +9,19 @@ import type { Followed } from "@/lib/links/follow";
 import { PreviewPanel } from "./PreviewPanel";
 
 /**
- * One side panel for the whole signed-in app: a page read beside whatever is on screen, so a list, a
- * search, the tree or a doc's own links never take the reader away from where they were. Mounted once
- * in the app layout; the palette is not one of its ways in (a page picked there opens in full); the address names what it shows (`?preview=<id>`, `&pv=<version>`), so a reload or a
- * shared link opens it again and any navigation that drops the parameter closes it. Opening it from a list adds an
- * entry rather than replacing the list's (H3): Back from the full page lands on the preview, and Back again on the
- * list as it was left (its words are in its own address, PageList). Reading another page in the open panel replaces
- * the entry, and closing the panel it opened goes back to the list's entry rather than writing a second one.
- *
- * Every plain click on a link to `/p/<id>` (or `/p/<id>?v=<n>`, a file's version) reads that page here
- * instead of going there: one listener on the document, so a list needs no wiring of its own. The click is
- * claimed in the capture phase (its default prevented, which `next/link` respects) and acted on in the
- * bubble phase, so a control inside a link that stops the click (the tree's twisty) still has it to itself.
- * A link opts out with `data-preview-off`, and opts in to a version with `data-preview-page` and
- * `data-preview-version`. Cmd/Ctrl, Shift, Alt, the middle button, a target, a download and a #fragment
- * keep the link's own behaviour; so does a link to the page already open, or to one of its versions. What is not a link (a `[[link]]`
- * in a doc, the small graphs) comes through `openInPreview` (lib/links/href.ts).
+ * One side panel for the whole signed-in app, mounted once in the app layout. The address names what it
+ * shows (`?preview=<id>`, `&pv=<version>`), so any navigation that drops the parameter closes it. Opening
+ * it adds a history entry, so Back lands on the list as it was left; reading another page in the open
+ * panel replaces the entry.
+ * Every plain click on a link to `/p/<id>` reads that page here: one listener on the document. The click
+ * is claimed in the capture phase (`next/link` respects a prevented default) and acted on in the bubble
+ * phase, so a control inside a link that stops the click still has it to itself. A link opts out with
+ * `data-preview-off`, and names a version with `data-preview-page` and `data-preview-version`. A modifier
+ * key, a target, a download and a #fragment keep the link's own behaviour.
  */
-interface Preview {
-  pageId: string | null;
-  version: number | null;
-  open: (pageId: string, version?: number | null) => void;
-  close: () => void;
-}
-
-const PreviewContext = createContext<Preview | null>(null);
-
-/** The side panel, from anywhere inside the signed-in app. */
-export function usePreview(): Preview {
-  const preview = useContext(PreviewContext);
-  if (!preview) throw new Error("usePreview needs the app's PreviewProvider");
-  return preview;
-}
-
 const PAGE = /^\/p\/([A-Za-z0-9_-]+)\/?$/;
 const LINK = /^\/p\/([A-Za-z0-9_-]+)\/link$/;
 
-/** What an in-app href reads in the panel: a page and maybe a version, a `[[link]]` to resolve, or nothing. */
 function readOf(url: URL): { page: string; version: number | null } | { from: string; to: string } | null {
   const link = LINK.exec(url.pathname);
   if (link) return { from: link[1]!, to: url.searchParams.get("to") ?? "" };
@@ -60,9 +36,7 @@ export function PreviewProvider({ children }: { children: ReactNode }) {
   const params = useSearchParams();
   const pageId = params.get("preview");
   const version = Number(params.get("pv")) || null;
-  // Where the reader was when it opened, to hand the focus back on close.
   const opener = useRef<HTMLElement | null>(null);
-  // The entry the panel added on opening (its address), while the reader is still on it.
   const pushed = useRef<string | null>(null);
 
   const write = useCallback((id: string | null, v: number | null, push = false) => {
@@ -133,7 +107,6 @@ export function PreviewProvider({ children }: { children: ReactNode }) {
     return () => setPreviewOpener(null);
   }, [take]);
 
-  // Plain clicks on page links: claimed on the way down, read on the way up (see above).
   useEffect(() => {
     let claimed: { event: MouseEvent; href: string; anchor: HTMLAnchorElement } | null = null;
     const claim = (e: MouseEvent) => {
@@ -165,7 +138,6 @@ export function PreviewProvider({ children }: { children: ReactNode }) {
     };
   }, [open, take]);
 
-  // Esc closes it wherever nothing else claims the key (a dialog, the graph's stage, a field that clears).
   useEffect(() => {
     if (!pageId) return;
     const onKey = (e: KeyboardEvent) => {
@@ -175,37 +147,14 @@ export function PreviewProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [pageId, close]);
 
-  // Arriving at the page being read beside it: the full page has it now.
   useEffect(() => {
     if (pageId && pathname === `/p/${pageId}`) write(null, null);
   }, [pathname, pageId, write]);
 
-  // Letting go is not abrupt: the panel is kept for the length of its exit (graph.css) and then dropped.
-  const [leaving, setLeaving] = useState<{ pageId: string; version: number | null } | null>(null);
-  const last = useRef<{ pageId: string; version: number | null } | null>(null);
-  useEffect(() => {
-    if (pageId) {
-      last.current = { pageId, version };
-      setLeaving(null);
-      return;
-    }
-    const gone = last.current;
-    last.current = null;
-    if (!gone || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    setLeaving(gone);
-    const t = setTimeout(() => setLeaving(null), 200);
-    return () => clearTimeout(t);
-  }, [pageId, version]);
-
-  const value = useMemo(() => ({ pageId, version, open, close }), [pageId, version, open, close]);
   return (
-    <PreviewContext.Provider value={value}>
+    <>
       {children}
-      {pageId ? (
-        <PreviewPanel pageId={pageId} version={version} onClose={close} onOpen={(id) => open(id)} />
-      ) : (
-        leaving && <PreviewPanel pageId={leaving.pageId} version={leaving.version} leaving onClose={close} onOpen={(id) => open(id)} />
-      )}
-    </PreviewContext.Provider>
+      {pageId && <PreviewPanel pageId={pageId} version={version} onClose={close} onOpen={(id) => open(id)} />}
+    </>
   );
 }

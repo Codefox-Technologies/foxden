@@ -1,7 +1,6 @@
-/** Pure LinkedIn-URL helpers — no DB/env imports, so they're unit-testable and
- * safe to use from client + server + capture service alike. */
+/** No database or env imports: used on client and server. */
 
-/** True for a real LinkedIn member-profile URL (`linkedin.com/in/<slug>`). */
+/** `linkedin.com/in/<slug>`. */
 export function isLinkedinProfileUrl(raw: string): boolean {
   try {
     const u = new URL(raw.trim());
@@ -14,9 +13,10 @@ export function isLinkedinProfileUrl(raw: string): boolean {
   }
 }
 
-/** True for a real LinkedIn company-page URL (`linkedin.com/company/<slug>`).
- * Parse-based like its profile twin, so it can never accept a URL that
- * `canonicalLinkedin` would then throw on. */
+/**
+ * `linkedin.com/company/<slug>`. Parsed, so it never accepts a URL that `canonicalLinkedin` would throw
+ * on.
+ */
 export function isLinkedinCompanyUrl(raw: string): boolean {
   try {
     const u = new URL(raw.trim());
@@ -30,15 +30,12 @@ export function isLinkedinCompanyUrl(raw: string): boolean {
 }
 
 /**
- * Drop query/tracking noise → canonical `https://www.linkedin.com/in/<slug>` (or
- * `/company/<slug>`). Bounded to 300 chars — the `linkedinUrl` cap in BOTH
- * companyUpdateSchema and contactUpdateSchema — because the slug comes from an
- * untrusted URL and neither the contacts nor companies column has a length
- * constraint: an over-long value persists silently, then bricks the edit form that
- * re-posts it through the schema. Capping at the one chokepoint covers every caller.
+ * Capped at 300, the `linkedinUrl` limit in companyUpdateSchema and contactUpdateSchema: the slug is
+ * untrusted and the columns have no length limit, so a longer value would save and then break the edit
+ * form that posts it back.
  */
 export function canonicalLinkedin(raw: string): string {
   const u = new URL(raw.trim());
-  const slug = u.pathname.split("/").filter(Boolean).slice(0, 2).join("/"); // in/<slug>
+  const slug = u.pathname.split("/").filter(Boolean).slice(0, 2).join("/");
   return `https://www.linkedin.com/${slug}`.slice(0, 300);
 }

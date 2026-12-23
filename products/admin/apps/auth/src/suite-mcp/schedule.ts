@@ -1,34 +1,24 @@
 /**
- * Scheduled gateway calls, the pure half: what a schedule is, how its next run
- * is computed, and what a scheduled run's outcome means for the job. No db, no
- * env, no clock of its own: every function takes `now`.
- *
- * **Three shapes, no cron.** A model writes these, so the format is the one it
- * cannot get subtly wrong: a single `runAt` instant, an interval in minutes, or
- * "at HH:MM on these weekdays in this timezone". That covers "every weekday at
- * 9" and "every hour" without a cron parser to trust, and every value is
- * checked against a short list rather than parsed.
+ * Pure: every function takes `now`. Three shapes and no cron, because a model writes these: one `runAt`
+ * instant, an interval in minutes, or "at HH:MM on these weekdays in this timezone".
  */
 
-/** A minute of jitter is fine; a schedule tighter than this is a poll loop wearing a schedule. */
-export const MIN_INTERVAL_MINUTES = 15;
-/** Thirty days; anything rarer is a `daily` on one weekday or a one-off. */
-export const MAX_INTERVAL_MINUTES = 30 * 24 * 60;
-/** A one-off further out than a year is more likely a typo'd year than a plan. */
-export const MAX_HORIZON_MS = 366 * 24 * 60 * 60_000;
-/**
- * Active plus paused jobs one identity may hold. Paused counts because resuming
- * one must never take a person past the cap; cancelled and completed do not.
- */
+import { isTimeZone, zoneWallClock, zoneWallToUtc } from "@codefox/shared/time/zone.ts";
+
+const MIN_INTERVAL_MINUTES = 15;
+/** Anything rarer is a `daily` on one weekday or a one-off. */
+const MAX_INTERVAL_MINUTES = 30 * 24 * 60;
+const MAX_HORIZON_MS = 366 * 24 * 60 * 60_000;
+/** Active plus paused. Paused counts because resuming one must never take a person past the cap. */
 export const MAX_SCHEDULES_PER_IDENTITY = 50;
-/** Stored arguments are a row, not a payload store; the gateway's own body cap is 1 MB. */
+/** Stored arguments are a row, not a payload store. */
 export const MAX_ARGUMENTS_BYTES = 32 * 1024;
 export const MAX_LABEL_CHARS = 120;
-/** What a run keeps of the result: enough to see what happened, never the output itself. */
-export const RESULT_SUMMARY_MAX_CHARS = 500;
+/** Enough to see what happened, never the output itself. */
+const RESULT_SUMMARY_MAX_CHARS = 500;
 
-export const DAY_NAMES = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
-type DayName = (typeof DAY_NAMES)[number];
+const DAY_NAMES = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
+const FULL_DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 const DAY_ALIASES: Record<string, number[]> = {
   weekdays: [1, 2, 3, 4, 5],
   weekend: [0, 6],
@@ -40,9 +30,9 @@ export type Schedule =
   /** `days`: 0 = Sunday … 6 = Saturday, sorted, distinct. */
   | { kind: "daily"; at: string; days: number[]; timezone: string };
 
-export type ScheduleStatus = "active" | "paused" | "cancelled" | "completed";
+type ScheduleStatus = "active" | "paused" | "cancelled" | "completed";
 
-/** One job as its owner (or the console) sees it. Never carries the arguments' values. */
+/** Never carries the arguments' values. */
 export interface ScheduledJobView {
   id: string;
   tool: string;
@@ -63,23 +53,11 @@ export type Parsed<T> = { ok: true; value: T } | { ok: false; message: string };
 
 const fail = (message: string): { ok: false; message: string } => ({ ok: false, message });
 
-/** An instant with an explicit offset: `2026-10-28T09:00:00Z` or `…+01:00`, never a bare local time. */
+/** An explicit offset (`Z` or `+01:00`), never a bare local time. */
 const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
 const CLOCK = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
-export function isTimeZone(tz: string): boolean {
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: tz });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * The tool input's `runAt` / `repeat` pair, to a stored schedule. Exactly one
- * of the two. Errors are sentences the model reads and can act on.
- */
+/** Exactly one of `runAt` and `repeat`. Errors are sentences the model can act on. */
 export function parseSchedule(input: { runAt?: unknown; repeat?: unknown }, now: number): Parsed<Schedule> {
   const hasRunAt = input.runAt !== undefined && input.runAt !== null;
   const hasRepeat = input.repeat !== undefined && input.repeat !== null;
@@ -133,57 +111,17 @@ function parseDays(raw: unknown): Parsed<number[]> {
   for (const item of raw) {
     const word = typeof item === "string" ? item.toLowerCase() : "";
     const alias = DAY_ALIASES[word];
-    const index = DAY_NAMES.indexOf(word as DayName);
+    const index = Math.max(DAY_NAMES.findIndex((d) => d === word), FULL_DAYS.indexOf(word));
     if (alias) alias.forEach((d) => set.add(d));
     else if (index >= 0) set.add(index);
-    else return fail(`repeat.days: "${String(item).slice(0, 20)}" is not one of ${DAY_NAMES.join(", ")}, weekdays, weekend.`);
+    else return fail(`repeat.days: "${String(item).slice(0, 20)}" is not one of monday to sunday, weekdays, weekend.`);
   }
   return { ok: true, value: [...set].sort((a, b) => a - b) };
 }
 
-/** Wall-clock parts of an instant in `tz`. */
-function wallParts(utcMs: number, tz: string) {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: tz,
-    hourCycle: "h23",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  }).formatToParts(new Date(utcMs));
-  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
-  return { y: get("year"), mo: get("month"), d: get("day"), h: get("hour"), mi: get("minute"), s: get("second") };
-}
-
-/** `tz`'s offset from UTC at that instant, in ms (positive east of Greenwich). */
-function offsetMs(utcMs: number, tz: string): number {
-  const p = wallParts(utcMs, tz);
-  return Date.UTC(p.y, p.mo - 1, p.d, p.h, p.mi, p.s) - Math.floor(utcMs / 1000) * 1000;
-}
-
 /**
- * The instant a wall-clock time in `tz` names. A time the clocks skip (02:30
- * on a spring-forward night) lands an hour later; a time they repeat (01:30 on
- * a fall-back night) lands on one of the two. Either way it is one run, near
- * the time asked for, and never a skipped day.
- */
-export function zonedToUtc(y: number, mo: number, d: number, h: number, mi: number, tz: string): number {
-  const wall = Date.UTC(y, mo - 1, d, h, mi);
-  let utc = wall - offsetMs(wall, tz);
-  const second = offsetMs(utc, tz);
-  if (second !== wall - utc) utc = wall - second;
-  return utc;
-}
-
-/**
- * When a job runs next, strictly after `now`, or null when it never will again.
- *
- * `previous` is the run time the job was last due at (its `next_run_at` when it
- * was claimed). An interval stays on its own grid from there, and a run missed
- * while Admin was down is caught up **once**: whatever the gap, the next time
- * is the first grid point after `now`, never a backlog.
+ * Strictly after `now`, or null when it never will again. An interval stays on its own grid from `previous`,
+ * and a run missed while Admin was down is caught up **once**, never as a backlog.
  */
 export function nextRunAt(schedule: Schedule, now: number, previous: number | null): number | null {
   switch (schedule.kind) {
@@ -197,12 +135,13 @@ export function nextRunAt(schedule: Schedule, now: number, previous: number | nu
     }
     case "daily": {
       const [hh, mm] = schedule.at.split(":").map(Number) as [number, number];
-      const today = wallParts(now, schedule.timezone);
+      const today = new Date(zoneWallClock(schedule.timezone, now));
       // Eight days always holds one of the chosen weekdays after `now`.
       for (let i = 0; i <= 8; i++) {
-        const date = new Date(Date.UTC(today.y, today.mo - 1, today.d + i));
+        const date = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() + i));
         if (!schedule.days.includes(date.getUTCDay())) continue;
-        const at = zonedToUtc(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate(), hh, mm, schedule.timezone);
+        // A time the clocks skip lands an hour later, and one they repeat on one of the two: always one run.
+        const at = zoneWallToUtc(schedule.timezone, date.getTime() + (hh * 60 + mm) * 60_000);
         if (at > now) return at;
       }
       return null;
@@ -210,7 +149,6 @@ export function nextRunAt(schedule: Schedule, now: number, previous: number | nu
   }
 }
 
-/** The schedule in words, for a list a person reads. */
 export function describeSchedule(schedule: Schedule): string {
   switch (schedule.kind) {
     case "once":
@@ -226,7 +164,7 @@ export function describeSchedule(schedule: Schedule): string {
   }
 }
 
-/** A stored schedule read back from jsonb; null for anything this code would not have written. */
+/** Null for anything this code would not have written. */
 export function readSchedule(raw: unknown): Schedule | null {
   if (typeof raw !== "object" || raw === null) return null;
   const s = raw as Record<string, unknown>;
@@ -252,19 +190,82 @@ export function readSchedule(raw: unknown): Schedule | null {
 }
 
 /**
- * Whether a refusal or failure in a scheduled run means the person's access is
- * gone, so the job pauses rather than failing again at every run. Every
- * control-plane refusal does (a revoked grant, a suspended person or org, an
- * unlinked account, a parked key, a disabled tool), except the daily ceiling,
- * which clears by itself. So does a product answering 401/403 to the call made
- * on their behalf: that is the product saying the same thing.
+ * Every control-plane refusal means the access is gone, except the daily ceiling and a full shell
+ * (`shell_busy`), which clear by themselves. So does a product answering 401 or 403.
  */
 export function pausesJob(outcome: "succeeded" | "failed" | "refused", code: string | null): boolean {
-  if (outcome === "refused") return code !== "tool_call_limit_exceeded";
+  if (outcome === "refused") return !["tool_call_limit_exceeded", "shell_busy", "waits_for_person", "too_many_waiting"].includes(code ?? "");
   return code === "upstream_401" || code === "upstream_403";
 }
 
-/** A tool result reduced to at most `RESULT_SUMMARY_MAX_CHARS` of its text. */
+/**
+ * Tools whose answer is another product's content read as the person. A scheduled script that calls one keeps
+ * only its outcome: the summary would otherwise copy part of a transcript into Admin's schedule history.
+ */
+export const CONTENT_TOOLS: ReadonlySet<string> = new Set([
+  "growth_get_studio_material",
+  "growth_list_studio_material",
+  "growth_create_studio_draft",
+  "growth_create_studio_post_draft",
+  "growth_create_studio_page_draft",
+  "growth_create_studio_blog_post_draft",
+  "growth_get_studio_draft",
+  "growth_list_studio_drafts",
+  // A stranger's words, name and handle: Growth's Forget must reach every copy, and could not reach a run's
+  // summary here.
+  "growth_list_inbox",
+  "growth_get_inbox_item",
+  "growth_read_item_again",
+  "growth_list_mentions",
+  "growth_test_watch_terms",
+  "growth_list_ideas",
+  // The same strangers through the bell: a notice names the author and quotes them.
+  "admin_list_my_notifications",
+  "growth_list_forgotten_authors",
+  // A contact's address, name or own words: an erase in Growth could not reach a copy here.
+  "growth_list_contacts",
+  "growth_get_contact",
+  "growth_export_contacts",
+  "growth_list_contact_emails",
+  "growth_get_contact_change",
+  "growth_get_contact_touches",
+  "growth_list_segment_contacts",
+  "growth_preview_segment",
+  "growth_list_campaign_recipients",
+  "growth_list_journey_contacts",
+  "growth_list_form_signups",
+  "growth_list_guide_requests",
+  "growth_list_testimonials",
+  "growth_get_testimonial",
+  "growth_list_suppressions",
+  "growth_get_import",
+  // The address and the receiving server's words.
+  "growth_list_bounce_reports",
+  // Everything kept about one person.
+  "growth_find_person_data",
+  "growth_export_person_data",
+]);
+
+/**
+ * Each with why: a stored job keeps its script, beyond the reach of a product's erasure and retention
+ * controls.
+ */
+export const NOT_SCHEDULABLE: ReadonlyMap<string, string> = new Map([
+  ["growth_file_mention", "a stored job would retain the submitted text and author. File the link directly."],
+  ["growth_find_person_data", "it takes a person's email address, which a stored job would keep. Find them when the request arrives."],
+  ["growth_stop_person_data", "it takes a person's email address, which a stored job would keep. Stop it when the request arrives."],
+  ["growth_erase_person_data", "it takes a person's email address, which a stored job would keep. Ask for the erase when the request arrives."],
+]);
+
+/** Why `tool` may never run on a schedule, or null. */
+export const unschedulable = (tool: string): string | null => {
+  const why = NOT_SCHEDULABLE.get(tool);
+  return why ? `${tool} cannot be scheduled: ${why}` : null;
+};
+
+/** The outcome, no content. */
+export const CONTENT_WITHHELD_SUMMARY = "Its answer holds another product's content, so only the outcome is kept.";
+
 export function summarizeResult(result: unknown): string | null {
   if (result === null || result === undefined) return null;
   let text = "";

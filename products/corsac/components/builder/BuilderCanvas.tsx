@@ -52,16 +52,6 @@ import FieldPalette, { TYPE_LABELS } from "./FieldPalette";
 import RecipientPanel from "./RecipientPanel";
 import SendPanel from "./SendPanel";
 
-/**
- * The authoring surface, a Workspace (canon 4.1: the head only, the primary
- * in the task region): Fields on the left (whom a field is for, the palette,
- * detection, the selected field's properties), the PDF in the middle,
- * Signers on the right (order, recipients, the address book, Send). Pick a
- * signer and a field type, click the page to place a default-sized field;
- * drag to move, corner handle to resize (snap to the 0.01 grid); Delete
- * removes the selection. Every mutation is a server action delegating to the
- * draft-guarded services.
- */
 export interface BuilderDoc {
   id: string;
   title: string;
@@ -73,8 +63,6 @@ export interface BuilderDoc {
   emailMessage: string | null;
   otpRequired: boolean;
   signersMayDelegate: boolean;
-  reminderCadenceDays: number | null;
-  reminderCap: number | null;
   expiresAt: Date | null;
   /** Its owner's or a manager's (`canRemoveDocument`): only they are offered Delete. */
   canRemove: boolean;
@@ -83,9 +71,8 @@ export interface BuilderDoc {
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /**
- * One line for the toast. Names the SOURCE of what was placed, because the
- * three sources carry very different trust: widgets and tags are what the
- * author put in the paper, guesses are ours and need checking.
+ * Names the source of what was placed: widgets and tags are what the author put in the paper, guesses are ours
+ * and need checking.
  */
 function detectionSummary(added: number, s: DetectionSummary, duplicates: number): string {
   if (added === 0) {
@@ -112,7 +99,6 @@ export default function BuilderCanvas({
   doc,
   recipients,
   fields,
-  suggestionsAvailable,
   mailOff,
   mailSetupHref,
   currentUser,
@@ -121,20 +107,14 @@ export default function BuilderCanvas({
   doc: BuilderDoc;
   recipients: RecipientRow[];
   fields: FieldRow[];
-  /** Resolved on the server: whether an LLM gateway is configured at all. */
-  suggestionsAvailable: boolean;
   /** No mail backend on this instance: Send emails nobody. */
   mailOff: boolean;
   /** Admin's email setup page, or null running alone. */
   mailSetupHref: string | null;
-  /** The signed-in sender — offered as a one-click "I sign too" signer. */
   currentUser: { name: string; email: string };
-  /** The sender's saved address book (0014), offered in the Signers pane. */
   contacts: Contact[];
 }) {
   const [recips, setRecips] = useState<RecipientRow[]>(recipients);
-  // The book is local state so a forget disappears at once and an add shows up
-  // without a reload; the server row is the record either way.
   const [book, setBook] = useState<Contact[]>(contacts);
   const [flds, setFlds] = useState<FieldRow[]>(fields);
   const [selectedRecipientId, setSelectedRecipientId] = useState<string | null>(
@@ -145,44 +125,30 @@ export default function BuilderCanvas({
   const [ordering, setOrdering] = useState(doc.ordering);
   const [pagesSeen, setPagesSeen] = useState(0);
   const [sendOpen, setSendOpen] = useState(false);
-  // A document with no signers cannot take a field, cannot be sent, and cannot
-  // run detection — so the form that unblocks all three opens by itself.
+  // A document with no signers can take no field, detection or send, so the form opens by itself.
   const [adding, setAdding] = useState(() => !recipients.some((r) => r.role === "signer"));
   const confirm = useConfirm();
   const [detecting, setDetecting] = useState(false);
 
   const signers = recips.filter((r) => r.role === "signer");
-  // Everyone with a turn: the signing order carries approvers and viewers too.
   const participants = recips.filter((r) => isParticipantRole(r.role));
   const fieldsFor = (recipientId: string) => flds.filter((f) => f.recipientId === recipientId);
-  // A signer with nothing they must fill (no field, or only optional and
-  // read-only ones) is the one draft state every control here accepts and the
-  // service then refuses at send: they could finish without signing. Derived
-  // once: the signer's card warns on it, the pane's foot and the send review
-  // block on it.
+  // A signer with nothing they must fill is a draft the service refuses at send: they could finish without
+  // signing.
   const signersWithoutFields = signers.filter((s) => !fieldsFor(s.id).some((f) => f.required && !f.readOnly));
   const selectedField = flds.find((f) => f.id === selectedFieldId) ?? null;
   const detectedCount = flds.filter((f) => f.detectedSource).length;
   const isTemplate = doc.kind === "template";
-  // On a template a recipient is a role, and every surface here calls it by its role name (#1049).
   const shown = (r: RecipientRow) => (isTemplate && r.roleName) || r.name;
   const pages = doc.pageCount ?? pagesSeen;
 
-  // One surface, one hue per person (canon 7.9), in order of prominence: the
-  // signers, then everyone else on the document, then the address book.
+  // Order of prominence: the signers, then everyone else on the document, then the address book.
   const hues = personHueMap(
     [...signers, ...recips.filter((r) => r.role !== "signer"), ...book].map((p) => ({ id: p.email.toLowerCase() })),
   );
   const hueOf = (email: string): PersonHue | undefined => hues.get(email.toLowerCase());
 
-  /**
-   * The builder's two toasts. Each has a fixed id, so a newer one replaces
-   * the older rather than stacking: the error optionally carries a retry
-   * for the action that produced it, and the notice is the running status
-   * of placing and detecting, which reads longer than a confirmation does.
-   * `failed` is the error's options, for `attempt`: every action here that is
-   * refused or throws answers with it, and whatever was shown early is put back.
-   */
+  /** Fixed ids, so a newer toast replaces the older. `failed` puts back whatever was shown early. */
   function failed(retry?: () => void) {
     return { id: ERROR_TOAST, duration: 6000, action: retry ? { label: "Retry", onClick: retry } : undefined };
   }
@@ -203,8 +169,7 @@ export default function BuilderCanvas({
     );
     if (res.error || !res.recipient) return false;
     setRecips((rs) => [...rs, res.recipient!]);
-    // Mirror what addRecipient just wrote to the book (templates excepted), so
-    // the pick list is right for the next add without a round trip.
+    // Mirror what addRecipient just wrote to the book (templates excepted).
     if (!isTemplate)
       setBook((b) =>
         b.some((c) => c.email.toLowerCase() === input.email.toLowerCase())
@@ -219,7 +184,7 @@ export default function BuilderCanvas({
   async function handleForgetContact(id: string) {
     const gone = book.find((c) => c.id === id);
     setBook((b) => b.filter((c) => c.id !== id));
-    // Optimistic: the row leaves at once, and comes back if the server kept it.
+    // The row leaves at once, and comes back if the server kept it.
     if (id.startsWith("new:") || !gone) return;
     const res = await attempt(
       `Could not forget ${gone.name}. Put back in the address book.`,
@@ -266,7 +231,6 @@ export default function BuilderCanvas({
       setSelectedRecipientId(signers.find((s) => s.id !== id)?.id ?? null);
   }
 
-  /** Parallel or in order is saved as it changes, as everything else here is. */
   async function handleOrdering(next: string) {
     const value = next === "sequential" ? "sequential" : "parallel";
     const before = ordering;
@@ -279,12 +243,7 @@ export default function BuilderCanvas({
     if (res.error) setOrdering(before);
   }
 
-  /**
-   * From the send review: close it and aim the builder at the signer who has
-   * nothing to fill, so the very next click on the page places their first
-   * field. The review is a dead end without this — it names the problem in a
-   * pane that covers the only place the problem can be fixed.
-   */
+  /** The review drawer covers the page, the only place the problem can be fixed: close it and aim at that signer. */
   function handlePlaceFieldsFor(id: string) {
     setSendOpen(false);
     setSelectedRecipientId(id);
@@ -311,13 +270,6 @@ export default function BuilderCanvas({
     }
   }
 
-  /**
-   * Undo every previously DETECTED field (a hand-placed one is never
-   * touched — see redetectFields) and guess again from zero, against
-   * today's recipient list. Detect fields only ever adds; this is the one
-   * that lets a wrong first pass, or a signer added afterwards, be
-   * corrected without deleting guesses one by one.
-   */
   async function handleRedetect() {
     if (
       !(await confirm({
@@ -346,7 +298,6 @@ export default function BuilderCanvas({
     }
   }
 
-  /** Place the armed type centred on a point of a page layer (a click, or a palette item dropped). */
   async function placeAt(pageNumber: number, vp: PageViewport, layerEl: HTMLElement, clientX: number, clientY: number) {
     if (!selectedRecipientId) {
       failWith("Add a signer first: every field belongs to someone.");
@@ -370,8 +321,7 @@ export default function BuilderCanvas({
       page: pageNumber,
       ...rect,
       required: selectedType !== "checkbox",
-      // A choice field cannot exist without a list: seed one the sender edits
-      // in the inspector, the way a read-only toggle seeds its prefill.
+      // A choice field cannot exist without a list, so seed one.
       ...(isChoiceType(selectedType) ? { options: [...DEFAULT_CHOICE_OPTIONS] } : {}),
     };
     const res = await attempt("Could not place the field", () => addFieldAction(doc.id, input), failed());
@@ -383,7 +333,6 @@ export default function BuilderCanvas({
   async function commitGeometry(field: FieldRow, rect: RectFrac) {
     if (rect.x === field.x && rect.y === field.y && rect.w === field.w && rect.h === field.h)
       return;
-    // Optimistic: the box already sits where the user dropped it.
     setFlds((fs) => fs.map((f) => (f.id === field.id ? { ...f, ...rect } : f)));
     const res = await attempt(
       "Could not move the field. Put back where it was.",
@@ -400,7 +349,6 @@ export default function BuilderCanvas({
   async function handlePatch(patch: FieldPatch) {
     if (!selectedField) return;
     const prev = selectedField;
-    // Optimistic: toggles and reassignments reflect immediately.
     setFlds((fs) => fs.map((f) => (f.id === prev.id ? ({ ...f, ...patch } as FieldRow) : f)));
     const res = await attempt(
       "Could not save the field. Put back as it was.",
@@ -420,7 +368,7 @@ export default function BuilderCanvas({
     if (res.error) return;
     setFlds((fs) => fs.filter((f) => f.id !== id));
     setSelectedFieldId((cur) => (cur === id ? null : cur));
-    // A removed field is put back by placing it again, so Delete asks nothing and offers Undo (G1).
+    // Delete asks nothing, because Undo places the field again.
     if (gone)
       toast(`Removed the ${TYPE_LABELS[gone.type as FieldType] ?? gone.type} field`, {
         action: { label: "Undo", onClick: () => void restoreField(gone) },
@@ -448,7 +396,6 @@ export default function BuilderCanvas({
     setSelectedFieldId(res.field.id);
   }
 
-  // Delete key removes the selected field (unless typing in a control).
   const deleteRef = useRef<() => void>(() => {});
   deleteRef.current = () => {
     if (selectedFieldId) void handleDeleteField(selectedFieldId);
@@ -679,9 +626,7 @@ export default function BuilderCanvas({
               currentUser={isTemplate ? null : currentUser}
               isTemplate={isTemplate}
             />
-            {/* Templates excepted: there a recipient is a role placeholder,
-                and a real person's address is the wrong thing to offer, and
-                nothing is sent from a template. */}
+            {/* Not on templates: a recipient there is a role, and nothing is sent from one. */}
             {!isTemplate && (
               <>
                 <CardSep />
@@ -729,10 +674,7 @@ export default function BuilderCanvas({
           initialMessage={doc.emailMessage ?? ""}
           initialOtpRequired={doc.otpRequired}
           initialSignersMayDelegate={doc.signersMayDelegate}
-          initialReminderCadenceDays={doc.reminderCadenceDays}
-          initialReminderCap={doc.reminderCap}
           initialExpiresAt={doc.expiresAt}
-          suggestionsAvailable={suggestionsAvailable}
           mailOff={mailOff}
           mailSetupHref={mailSetupHref}
           onClose={() => setSendOpen(false)}
@@ -742,12 +684,7 @@ export default function BuilderCanvas({
   );
 }
 
-/**
- * One draggable/resizable field box, in its signer's person hue. Drag state
- * lives in a ref (pointer capture on the box); the live rect renders locally
- * and only the drop commits — snapped fractions — to the server. Selected, it
- * turns ink and carries its toolbar.
- */
+/** Drag state lives in a ref; only the drop commits (snapped fractions) to the server. */
 function FieldBox({
   field,
   vp,
@@ -859,7 +796,6 @@ function FieldBox({
               ]
                 .filter(Boolean)
                 .join(" ")}
-              // Never wider than the page beside the field: the label gives way first.
               style={{ maxWidth: (atEnd ? rect.x + rect.w : vp.width - rect.x) - 4 }}
               onPointerDown={(e) => e.stopPropagation()}
             >

@@ -1,8 +1,7 @@
 /**
- * The shortcut sheet, generated from `keys.ts` and the product's `goToLetters`
- * map so a moved `g` letter is never out of date. Products pass only their own
- * extra sections. Each builder takes the words as a trailing argument, so a
- * product with a LocaleProvider passes `useLocale().messages`.
+ * The shortcut sheet, generated from `keys.ts` and the product's `goToLetters` map. Products pass only their own
+ * extra sections. Each builder takes the words as a trailing argument: pass `useLocale().messages` where there is
+ * a LocaleProvider.
  */
 import { goCaps } from "./keys.ts";
 import { KEYS_MESSAGES, type KeysMessages } from "./messages/keys.ts";
@@ -13,7 +12,7 @@ import { PALETTE_MESSAGES, type PaletteMessages } from "./messages/palette.ts";
  * key (`["Ctrl", "Shift", "↑"]`). A combination is drawn as its caps side by
  * side, never with "or" or "then" between them.
  */
-export type ShortcutKey = string | readonly string[];
+type ShortcutKey = string | readonly string[];
 
 export type ShortcutRow = {
   /** Alternatives for the same thing, or (with `sequence`) pressed one after the other. Each is a key or a combination. */
@@ -51,11 +50,7 @@ export function everywhere(
   return { title: m.everywhere, rows };
 }
 
-/**
- * A rail row's tooltip: its name and the whole chord that reaches it, "Home (G
- * then H)", from the letter `goToLetters` gave it, the one `SuiteKeys` listens
- * for and Help lists.
- */
+/** A rail row's tooltip: its name and the whole chord, "Home (G then H)", from the letter `goToLetters` gave it. */
 export function goTitle(label: string, letter: string, m: Pick<PaletteMessages, "goChord"> = PALETTE_MESSAGES): string {
   return m.goChord(label, ...goCaps(letter));
 }

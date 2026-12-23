@@ -1,8 +1,8 @@
 /**
  * Library's door to Corsac (phase 4, rooms by reference), on
  * `@codefox/shared/contracts/library-corsac.ts`: may this room's visitor have that signed document now? Corsac decides,
- * never Library. It is a pair, as Fennec's lookups are: one POST to Corsac's `CORSAC_LIBRARY_PATH`, signed over the
- * exact bytes with `LIBRARY_CORSAC_SECRET` (`corsacDoor()`), never the organisation's service identity's key, whose
+ * never Library. It is a pair, as Fennec's lookups are: one message to Corsac's suite door, `delivery.decide`, signed
+ * with `LIBRARY_CORSAC_SECRET` (`corsacDoor()`), never the organisation's service identity's key, whose
  * download is owner-only.
  *
  * The answer is the outsider-delivery contract's, read with `readOutsiderDeliveryAnswer`: anything that does not parse,
@@ -10,7 +10,9 @@
  * `LIBRARY_SUITE_TIMEOUT_MS`, or answers with an error, is `unavailable`. An allow's URL is a short grant on Corsac's
  * files route: a bearer credential, which Library's server uses at once and never keeps.
  */
-import { buildLibraryToCorsac, CORSAC_LIBRARY_PATH, signLibraryToCorsac } from "@codefox/shared/contracts/library-corsac.ts";
+import { buildLibraryToCorsac } from "@codefox/shared/contracts/library-corsac.ts";
+import { deliveryDecide } from "@codefox/shared/suite/app-messages.ts";
+import { askPeer } from "@codefox/shared/suite/call.ts";
 import { buildOutsiderDeliveryRequest, denyOutsider, readOutsiderDeliveryAnswer, type OutsiderDeliveryAnswer } from "@codefox/shared/contracts/outsider-delivery.ts";
 import { corsacDoor, suiteLimits } from "@/lib/config/env";
 import { newId } from "@/lib/ids";
@@ -37,24 +39,12 @@ export async function askSignedDocumentView(
   } catch {
     return denyOutsider("unreadable");
   }
-  const body = JSON.stringify(buildLibraryToCorsac({ orgId: input.organisationId, id: newId("lku"), delivery }));
-  const signals = [AbortSignal.timeout(opts.timeoutMs ?? suiteLimits().timeoutMs), ...(opts.signal ? [opts.signal] : [])];
-  let res: Response;
-  try {
-    res = await fetch(`${door.origin}${CORSAC_LIBRARY_PATH}`, {
-      method: "POST",
-      headers: signLibraryToCorsac(body, door.secret),
-      body,
-      redirect: "error",
-      cache: "no-store",
-      signal: AbortSignal.any(signals),
-    });
-  } catch {
-    // Never the error itself: it can carry the URL it failed on.
-    return denyOutsider("unavailable");
-  }
-  const answer = await res.json().catch(() => undefined);
+  const r = await askPeer(deliveryDecide, buildLibraryToCorsac({ orgId: input.organisationId, id: newId("lku"), delivery }), {
+    from: "library", to: "corsac", peer: door, timeoutMs: opts.timeoutMs ?? suiteLimits().timeoutMs, signal: opts.signal });
+  // Never the error itself: it can carry the URL it failed on.
+  if (!r.ok && (r.why === "timeout" || r.why === "network")) return denyOutsider("unavailable");
   // A refusal of the message itself is `{ error: <code> }` (CORSAC_LIBRARY_ERRORS): only "not set up" means more than "no".
-  if (!res.ok) return denyOutsider((answer as { error?: unknown } | undefined)?.error === "not_configured" ? "not_configured" : "unavailable");
+  if (!r.ok && r.why === "status") return denyOutsider((r.body as { error?: unknown } | undefined)?.error === "not_configured" ? "not_configured" : "unavailable");
+  const answer = r.ok ? r.data : undefined;
   return readOutsiderDeliveryAnswer(answer);
 }

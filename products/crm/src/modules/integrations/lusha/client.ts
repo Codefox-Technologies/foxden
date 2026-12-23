@@ -1,4 +1,5 @@
 import { env } from "@/config/env";
+import { OPEN_ENDED_SIZE } from "./prospect-filters";
 import type {
   LushaCandidate,
   LushaCompany,
@@ -6,28 +7,24 @@ import type {
   LushaContact,
   LushaEnrichResponse,
   LushaPersonQuery,
+  LushaPreview,
   LushaProspectFilters,
-  LushaRevealedPerson,
   LushaRevealResponse,
   LushaSearchResponse,
 } from "./types";
 
 const ENDPOINT = "https://api.lusha.com/v3/contacts/search-and-enrich";
 const COMPANY_ENDPOINT = "https://api.lusha.com/v3/companies/search-and-enrich";
-const PROSPECT_SEARCH = "https://api.lusha.com/prospecting/contact/search";
-const PROSPECT_ENRICH = "https://api.lusha.com/prospecting/contact/enrich";
+const PROSPECT_SEARCH = "https://api.lusha.com/v3/contacts/prospecting";
+const PROSPECT_ENRICH = "https://api.lusha.com/v3/contacts/enrich";
 
 const RETRY_DELAY_MS = 500;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
- * Fetch a Lusha endpoint with one retry on a **transient 5xx** (the server errored
- * before completing, so no reveal happened — safe to retry even for credit-spending
- * calls). `retryNetworkErrors` also retries a bare network throw, which is safe
- * ONLY for free calls: on a paid reveal a dropped connection may have already
- * charged, so those must not retry a throw. 4xx and 429 are never retried (a rate
- * limit is surfaced, not hammered). Returns the Response, or a `{networkError}`
- * marker once the (one) retry is spent. Never throws.
+ * One retry on a 5xx: the server failed before completing, so nothing was charged. `retryNetworkErrors`
+ * also retries a network throw, safe only for free calls: on a paid reveal a dropped connection may have
+ * already charged. 4xx and 429 are never retried. Never throws.
  */
 const LUSHA_TIMEOUT_MS = 20_000;
 
@@ -40,18 +37,15 @@ export async function lushaFetch(
   let netErr = "network error";
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      // A deadline, because a socket that accepts and never answers had none:
-      // undici gives up after 300s, and every caller here is either a page
-      // render or a worker slot. The abort surfaces as a caught TypeError, so it
-      // takes the same `{ networkError }` path a refused connection does — and
-      // gets the same single retry, which is right for a hang.
+      // undici otherwise gives up only after 300s, and every caller is a page render or a worker slot. The abort
+      // takes the same `{ networkError }` path as a refused connection.
       const res = await fetch(url, {
         ...init,
         signal: init.signal ?? AbortSignal.timeout(LUSHA_TIMEOUT_MS),
       });
       if (res.status >= 500 && res.status <= 599 && attempt === 0) {
         await sleep(delay);
-        continue; // one retry on a transient server error
+        continue;
       }
       return res;
     } catch (e) {
@@ -73,28 +67,23 @@ export type LushaFailReason =
   | "auth"
   | "error";
 
+type LushaFailure = { ok: false; reason: LushaFailReason; detail?: string };
+
 type LushaEnrichOutcome =
   | { ok: true; contact: LushaContact; creditsCharged: number; status?: string; statusReason?: string }
   | { ok: false; reason: LushaFailReason; detail?: string };
 
 /**
- * Enrich one person from Lusha's database. `search-and-enrich` auto-reveals
- * emails + phones, so a hit charges credits (email 1 + phone 5 + company 1 ≈ 7).
- * A miss (`{error:…}` result) charges nothing. Never throws — network/parse
- * failures degrade to `{ ok:false }` so the caller (a click) shows a message.
- *
- * Data Waterfall runs on this endpoint by itself whenever it is on for the
- * account, and the request takes no `waterfallEnabled` flag (Lusha's
- * search-and-enrich reference, read): the per-call opt-out exists
- * only on `/v3/contacts/enrich`. A waterfall match costs 8 credits a phone and
- * 2 an email. The outcome carries the waterfall `status` and each data point
- * keeps its `dataSource`, which `source.ts` reads.
+ * Reveals emails and phones, so a hit charges credits (email 1, phone 5, company 1, about 7); a miss
+ * charges nothing. Never throws. Data Waterfall runs by itself here when the account has it on, and the
+ * per-call opt-out exists only on `/v3/contacts/enrich`. A waterfall match costs 8 credits a phone and 2
+ * an email.
  */
 export async function enrichPerson(query: LushaPersonQuery): Promise<LushaEnrichOutcome> {
   const apiKey = env().LUSHA_API_KEY;
   if (!apiKey) return { ok: false, reason: "not_configured" };
 
-  // Paid reveal: retry a 5xx (pre-charge) but not a network throw (may have charged).
+  // Paid: retry a 5xx but not a network throw, which may have charged.
   const r = await lushaFetch(ENDPOINT, {
     method: "POST",
     headers: { api_key: apiKey, "content-type": "application/json" },
@@ -138,28 +127,60 @@ export type LushaSearchOutcome =
       candidates: LushaCandidate[];
       creditsCharged: number;
     }
-  | { ok: false; reason: LushaFailReason; detail?: string };
+  | LushaFailure;
 
 interface LushaRevealedContact {
   contactId: string;
-  contact: LushaContact | null; // null when the reveal failed for this id
+  contact: LushaContact | null;
+  /** Lusha's code when there is no contact: NOT_FOUND, COMPLIANCE_RESTRICTED or ENRICH_FAILED. */
+  error?: string;
 }
 
-type LushaRevealOutcome =
-  | { ok: true; revealed: LushaRevealedContact[]; creditsCharged: number }
-  | { ok: false; reason: LushaFailReason; detail?: string };
+type LushaRevealOutcome = { ok: true; revealed: LushaRevealedContact[]; creditsCharged: number } | LushaFailure;
 
-/** Auth/rate-limit HTTP statuses → a Lusha failure reason (shared by the calls). */
-function statusReason(status: number): LushaFailReason | null {
-  if (status === 401 || status === 403) return "auth";
-  if (status === 429) return "rate_limited";
-  return null;
+/** The answer's body, or why there is none: the HTTP status and Lusha's own words, so a retired address says so. */
+async function readAnswer<T>(r: Response | { networkError: string }): Promise<{ ok: true; body: T } | LushaFailure> {
+  if ("networkError" in r) return { ok: false, reason: "error", detail: r.networkError };
+  const body = (await r.json().catch(() => null)) as (T & { message?: string }) | null;
+  if (r.ok) return body ? { ok: true, body } : { ok: false, reason: "error", detail: `bad response (${r.status})` };
+  return {
+    ok: false,
+    reason: r.status === 401 || r.status === 403 ? "auth" : r.status === 429 ? "rate_limited" : "error",
+    detail: body?.message ? `http ${r.status}: ${body.message}` : `http ${r.status}`,
+  };
 }
+
+/** Whether Lusha itself holds the field; undefined when the preview does not say. */
+function holds(p: LushaPreview, field: "emails" | "phones"): boolean | undefined {
+  if (!p.has && !p.canReveal) return undefined;
+  return Boolean(
+    p.has?.includes(field) ||
+      p.canReveal?.some((c) => c.field === field && c.source === "lusha" && c.availability === "available"),
+  );
+}
+
+function toCandidate(p: LushaPreview, filters: LushaProspectFilters): LushaCandidate {
+  const hasEmails = holds(p, "emails");
+  const hasPhones = holds(p, "phones");
+  return {
+    contactId: p.id!,
+    name: [p.firstName, p.lastName].filter(Boolean).join(" ") || undefined,
+    jobTitle: p.jobTitle?.title,
+    companyName: p.company?.name,
+    fqdn: p.company?.domain,
+    hasEmails,
+    hasWorkEmail: filters.onlyWithWorkEmail ? true : hasEmails === false ? false : undefined,
+    hasMobilePhone: filters.onlyWithMobile ? true : hasPhones === false ? false : undefined,
+    hasPhones,
+  };
+}
+
+/** An answer whose shape we do not know is a failure, never "nobody found". */
+const NO_RESULTS: LushaFailure = { ok: false, reason: "error", detail: "Lusha's answer has no results in it" };
 
 /**
- * Search Lusha's database by ICP filters. Returns masked candidates (name/title/
- * company only — no email or phone) plus a `requestId` that ties the follow-up
- * reveal. Charges a small per-page search fee. Never throws.
+ * Candidates without an email or phone: a reveal needs only their ids. Charges a small fee per page. Never
+ * throws.
  */
 export async function searchProspects(
   filters: LushaProspectFilters,
@@ -170,146 +191,97 @@ export async function searchProspects(
   if (!apiKey) return { ok: false, reason: "not_configured" };
 
   const contactsInclude: Record<string, unknown> = {};
-  if (filters.jobTitles?.length) contactsInclude.jobTitles = filters.jobTitles;
-  if (filters.seniority?.length) contactsInclude.seniority = filters.seniority;
+  if (filters.jobTitles?.length) {
+    contactsInclude.jobTitles = filters.jobTitles;
+    // Lusha's default is "similar", which also returns related titles.
+    contactsInclude.jobTitlesMatchType = "contains";
+  }
+  if (filters.seniority?.length) contactsInclude.seniorityIds = filters.seniority;
   if (filters.departments?.length) contactsInclude.departments = filters.departments;
   if (filters.locations?.length)
     contactsInclude.locations = filters.locations.map((country) => ({ country }));
+  const held = [
+    ...(filters.onlyWithMobile ? ["mobile_phone"] : []),
+    ...(filters.onlyWithWorkEmail ? ["work_email"] : []),
+  ];
+  if (held.length) contactsInclude.existingDataPoints = held;
+  if (held.length > 1) contactsInclude.existingDataPointsCondition = "and";
 
   const companiesInclude: Record<string, unknown> = {};
   if (filters.industries?.length) companiesInclude.industriesLabels = filters.industries;
-  if (filters.companySizes?.length) companiesInclude.sizes = filters.companySizes;
+  if (filters.companySizes?.length)
+    // Lusha's top range has no max.
+    companiesInclude.sizes = filters.companySizes.map(({ min, max }) => (max >= OPEN_ENDED_SIZE ? { min } : { min, max }));
   if (filters.companyDomains?.length) companiesInclude.domains = filters.companyDomains;
+  if (filters.companyLocations?.length)
+    companiesInclude.locations = filters.companyLocations.map((country) => ({ country }));
 
   const filterBody: Record<string, unknown> = {};
   if (Object.keys(contactsInclude).length) filterBody.contacts = { include: contactsInclude };
   if (Object.keys(companiesInclude).length) filterBody.companies = { include: companiesInclude };
   if (!Object.keys(filterBody).length) return { ok: false, reason: "error", detail: "no filters" };
 
-  // Free discovery: retry both a 5xx and a network throw.
-  const r = await lushaFetch(
-    PROSPECT_SEARCH,
-    {
+  // A page costs credits: retry a 5xx but not a network throw, which may have charged.
+  const answer = await readAnswer<LushaSearchResponse>(
+    await lushaFetch(PROSPECT_SEARCH, {
       method: "POST",
       headers: { api_key: apiKey, "content-type": "application/json" },
-      // size is clamped to Lusha's 10–50 window; page tops out at 1000.
+      // Lusha takes a size of 10 to 100 and at most page 1000.
       body: JSON.stringify({
+        pagination: { page: Math.min(1000, Math.max(0, page)), size: Math.min(100, Math.max(10, size)) },
         filters: filterBody,
-        pages: { page: Math.min(1000, Math.max(0, page)), size: Math.min(50, Math.max(10, size)) },
+        ...(filters.maxPerCompany ? { options: { maxContactsPerCompany: filters.maxPerCompany } } : {}),
       }),
       cache: "no-store",
-    },
-    { retryNetworkErrors: true },
+    }),
   );
-  if ("networkError" in r) return { ok: false, reason: "error", detail: r.networkError };
-  const res = r;
-  const reason = statusReason(res.status);
-  if (reason) return { ok: false, reason };
-
-  let json: LushaSearchResponse;
-  try {
-    json = (await res.json()) as LushaSearchResponse;
-  } catch {
-    return { ok: false, reason: "error", detail: `bad response (${res.status})` };
-  }
-  if (!res.ok) {
-    const msg = (json as unknown as { message?: string }).message;
-    return { ok: false, reason: "error", detail: msg ?? `http ${res.status}` };
-  }
+  if (!answer.ok) return answer;
+  const { requestId, pagination, results, billing } = answer.body;
+  if (!Array.isArray(results)) return NO_RESULTS;
   return {
     ok: true,
-    requestId: json.requestId,
-    total: json.totalResults ?? 0,
-    page: json.currentPage ?? page,
-    candidates: json.data ?? [],
-    creditsCharged: json.billing?.creditsCharged ?? 0,
+    requestId: requestId ?? "",
+    total: pagination?.total ?? 0,
+    page: pagination?.page ?? page,
+    candidates: results.filter((p) => p.id && !p.error).map((p) => toCandidate(p, filters)),
+    creditsCharged: billing?.creditsCharged ?? 0,
   };
 }
 
-/**
- * Adapt a prospecting-reveal person to the `LushaContact` shape the fill-blanks
- * mapper consumes: `emailAddresses`→emails, `phoneNumbers`→phones, string
- * `jobTitle`→`{title}`, `companyName`/`company`→company.
- */
-export function normalizeRevealed(p: LushaRevealedPerson): LushaContact {
-  return {
-    firstName: p.firstName,
-    lastName: p.lastName,
-    fullName: p.fullName,
-    jobTitle: p.jobTitle ? { title: p.jobTitle } : null,
-    company:
-      p.companyName || p.company
-        ? {
-            name: p.companyName,
-            domain: p.company?.fqdn?.replace(/^www\./, ""),
-            industry: p.company?.mainIndustry,
-          }
-        : null,
-    location: p.location ?? null,
-    socialLinks: p.socialLinks ?? null,
-    emails: (p.emailAddresses ?? []).map((e) => ({
-      email: e.email,
-      type: e.emailType,
-      confidence: e.emailConfidence,
-      ...(e.dataSource ? { dataSource: e.dataSource } : {}),
-    })),
-    phones: (p.phoneNumbers ?? []).map((ph) => ({
-      number: ph.number,
-      type: ph.phoneType,
-      doNotCall: ph.doNotCall,
-      ...(ph.dataSource ? { dataSource: ph.dataSource } : {}),
-    })),
-  };
-}
+/** Lusha's limit for one reveal. */
+const MAX_REVEAL = 100;
 
 /**
- * Reveal (enrich) the selected candidates from a prior search. Spends the
- * per-datapoint credits. Returns a normalized `LushaContact` per id (null when
- * that id failed to reveal) plus the total credits charged. Never throws.
- *
- * This is the older prospecting API. Lusha's current reference
- * no longer documents it, and names Data Waterfall only on the v3 enrich
- * endpoints, so whether the waterfall reaches this call is not known, and its
- * response marks no data point's source. No flag is sent.
+ * Spends credits per data point. Null for a person Lusha could not reveal, with its reason. Never throws.
+ * Data Waterfall is off here, though the account has it on: a provider's phone costs 8 credits and its email
+ * 2, more than an import says it costs, and a slow provider answers later, in a job nobody here polls.
  */
-export async function revealProspects(
-  requestId: string,
-  contactIds: string[],
-): Promise<LushaRevealOutcome> {
+export async function revealProspects(contactIds: string[]): Promise<LushaRevealOutcome> {
   const apiKey = env().LUSHA_API_KEY;
   if (!apiKey) return { ok: false, reason: "not_configured" };
   if (!contactIds.length) return { ok: true, revealed: [], creditsCharged: 0 };
+  if (contactIds.length > MAX_REVEAL)
+    return { ok: false, reason: "error", detail: `Lusha reveals at most ${MAX_REVEAL} people at a time; nothing was revealed or charged` };
 
-  // Paid reveal: retry a 5xx (pre-charge) but not a network throw (may have charged).
-  const r = await lushaFetch(PROSPECT_ENRICH, {
-    method: "POST",
-    headers: { api_key: apiKey, "content-type": "application/json" },
-    body: JSON.stringify({ requestId, contactIds }),
-    cache: "no-store",
+  // Paid: retry a 5xx but not a network throw, which may have charged.
+  const answer = await readAnswer<LushaRevealResponse>(
+    await lushaFetch(PROSPECT_ENRICH, {
+      method: "POST",
+      headers: { api_key: apiKey, "content-type": "application/json" },
+      body: JSON.stringify({ ids: contactIds, reveal: ["emails", "phones"], waterfallEnabled: false }),
+      cache: "no-store",
+    }),
+  );
+  if (!answer.ok) return answer;
+  if (!Array.isArray(answer.body.results)) return NO_RESULTS;
+  const revealed = answer.body.results.map(({ error, ...contact }, i): LushaRevealedContact => {
+    const contactId = contact.id ?? contactIds[i] ?? "";
+    return error ? { contactId, contact: null, error: error.code ?? error.message } : { contactId, contact };
   });
-  if ("networkError" in r) return { ok: false, reason: "error", detail: r.networkError };
-  const res = r;
-  const reason = statusReason(res.status);
-  if (reason) return { ok: false, reason };
-
-  let json: LushaRevealResponse;
-  try {
-    json = (await res.json()) as LushaRevealResponse;
-  } catch {
-    return { ok: false, reason: "error", detail: `bad response (${res.status})` };
-  }
-  if (!res.ok) {
-    const msg = (json as unknown as { message?: string }).message;
-    return { ok: false, reason: "error", detail: msg ?? `http ${res.status}` };
-  }
-  const revealed: LushaRevealedContact[] = (json.contacts ?? []).map((c) => ({
-    contactId: c.id,
-    contact: c.isSuccess && c.data ? normalizeRevealed(c.data) : null,
-  }));
-  return { ok: true, revealed, creditsCharged: json.creditsCharged ?? 0 };
+  return { ok: true, revealed, creditsCharged: answer.body.billing?.creditsCharged ?? 0 };
 }
 
-const USAGE_ENDPOINT = "https://api.lusha.com/account/usage";
+const USAGE_ENDPOINT = "https://api.lusha.com/v3/account/usage";
 
 export interface LushaUsage {
   total: number;
@@ -317,29 +289,18 @@ export interface LushaUsage {
   remaining: number;
 }
 
-/**
- * The account's credit balance (`GET /account/usage`). Read-only, no credit cost.
- * Returns null when Lusha isn't configured or the call fails (the meter just hides
- * rather than erroring the page). Rate-limited by Lusha to ~5 req/min.
- */
-export async function getAccountUsage(): Promise<LushaUsage | null> {
+/** Costs no credits. Lusha allows about 5 a minute. Never throws. */
+export async function getAccountUsage(): Promise<{ ok: true; usage: LushaUsage } | LushaFailure> {
   const apiKey = env().LUSHA_API_KEY;
-  if (!apiKey) return null;
-  try {
-    // Free read: retry a 5xx and a network throw.
-    const r = await lushaFetch(USAGE_ENDPOINT, { headers: { api_key: apiKey }, cache: "no-store" }, {
-      retryNetworkErrors: true,
-    });
-    if ("networkError" in r || !r.ok) return null;
-    const body = (await r.json()) as {
-      usage?: { credits?: { total?: number; used?: number; remaining?: number } };
-    };
-    const c = body.usage?.credits;
-    if (!c) return null;
-    return { total: c.total ?? 0, used: c.used ?? 0, remaining: c.remaining ?? 0 };
-  } catch {
-    return null;
-  }
+  if (!apiKey) return { ok: false, reason: "not_configured" };
+  // Free: retry a 5xx and a network throw.
+  const answer = await readAnswer<{ credits?: Partial<LushaUsage> }>(
+    await lushaFetch(USAGE_ENDPOINT, { headers: { api_key: apiKey }, cache: "no-store" }, { retryNetworkErrors: true }),
+  );
+  if (!answer.ok) return answer;
+  const c = answer.body.credits;
+  if (!c) return { ok: false, reason: "error", detail: "Lusha's answer has no credits in it" };
+  return { ok: true, usage: { total: c.total ?? 0, used: c.used ?? 0, remaining: c.remaining ?? 0 } };
 }
 
 export type LushaCompanyQuery = { domain: string } | { name: string };
@@ -349,8 +310,8 @@ type LushaCompanyOutcome =
   | { ok: false; reason: LushaFailReason; detail?: string };
 
 /**
- * Enrich one company from Lusha by domain (preferred) or name. Charges credits on
- * a hit (~1–2). Paid call: retries a 5xx but not a network throw. Never throws.
+ * By domain (preferred) or name. Charges about 1 to 2 credits on a hit, so a 5xx is retried but not a
+ * network throw. Never throws.
  */
 export async function enrichCompanyLusha(query: LushaCompanyQuery): Promise<LushaCompanyOutcome> {
   const apiKey = env().LUSHA_API_KEY;

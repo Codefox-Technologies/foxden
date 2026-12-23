@@ -1,0 +1,86 @@
+/* Reviews (the design trial's A+ in the den): what customers say, shown as the words themselves. Layout and
+   chassis roles only: every control is the library's. */
+
+/* ---------- testimonials: the words themselves ---------- */
+/* A masonry of quotes: each card its own height, the columns filled top to bottom, so no card hangs alone in a row. */
+.growth-quotes { columns: 3 280px; column-gap: var(--fx-space-4); list-style: none; margin: 0; padding: 0; }
+.growth-quotes > .growth-quote { break-inside: avoid; margin-block-end: var(--fx-space-4); }
+.growth-quote {
+  position: relative; display: grid; gap: var(--fx-space-4); min-width: 0; padding: var(--fx-space-5);
+  border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); background: var(--fx-surface);
+  transition: border-color var(--fx-motion) var(--fx-ease), box-shadow var(--fx-motion) var(--fx-ease), transform var(--fx-motion) var(--fx-ease);
+}
+.growth-quote:hover { border-color: var(--fx-control-line); box-shadow: 0 2px 4px color-mix(in srgb, var(--fx-shadow-ink) 5%, transparent), 0 14px 30px -12px color-mix(in srgb, var(--fx-shadow-ink) 22%, transparent); transform: translateY(-2px); }
+.growth-quote:has(.growth-quote-words:focus-visible) { outline: var(--fx-focus-width, 2px) solid var(--fx-focus); outline-offset: 2px; }
+.growth-quote[data-featured] { border-color: var(--fx-accent-line); background: var(--fx-accent-soft); }
+.growth-quote[data-state="withdrawn"] { background: var(--fx-surface-2); }
+.growth-quote[data-state="withdrawn"] .growth-quote-words { color: var(--fx-muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--fx-muted) 50%, transparent); }
+.growth-quote-words {
+  display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; margin: 0; padding-inline-end: var(--fx-space-6);
+  font-family: var(--fx-font-display); font-size: var(--fx-text-body); font-weight: 500; line-height: 1.5; letter-spacing: -.01em; color: var(--fx-ink); text-decoration: none;
+}
+.growth-quote-words::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.growth-quote-words:focus-visible { outline: none; }
+.growth-quote-foot { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--fx-space-3); }
+.growth-quote-who { display: grid; min-width: 0; line-height: 1.35; }
+.growth-quote-name { font-size: var(--fx-text-sm); font-weight: 600; color: var(--fx-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.growth-quote-from { font-size: var(--fx-text-xs); color: var(--fx-muted); }
+.growth-quote-state { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); }
+.growth-quotes-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--fx-space-3); }
+
+/* ---------- a testimonial's own page: the words as a pull quote ---------- */
+.growth-pull { display: grid; gap: var(--fx-space-4); margin: 0; padding: var(--fx-space-6) var(--fx-space-6) var(--fx-space-5); border-radius: var(--fx-radius-lg); background: var(--fx-panel); }
+.growth-pull p { margin: 0; font-family: var(--fx-font-display); font-size: var(--fx-text-title); font-weight: 500; line-height: 1.4; letter-spacing: -.015em; color: var(--fx-accent-deep); }
+.growth-pull footer { display: flex; align-items: center; gap: var(--fx-space-3); font-size: var(--fx-text-sm); color: var(--fx-ink-2); }
+
+@media (max-width: 899px) {
+  .growth-quotes { columns: 1; }
+  .growth-pull { padding: var(--fx-space-5); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .growth-quote { transition: none; }
+  .growth-quote:hover { transform: none; }
+}
+.growth-quote-anon { display: inline-grid; place-items: center; inline-size: 32px; block-size: 32px; border-radius: 50%; background: var(--fx-surface-2); color: var(--fx-muted); }
+.growth-pull[data-state="withdrawn"] { background: var(--fx-surface-2); }
+.growth-pull[data-state="withdrawn"] p { color: var(--fx-muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--fx-muted) 50%, transparent); }
+
+/* Only a quote its author agreed to gets the featured treatment. */
+.growth-quote[data-featured][data-state="agreed"] { background: var(--fx-accent-deep); border-color: var(--fx-accent-deep); }
+.growth-quote[data-featured][data-state="agreed"] :is(.growth-quote-words, .growth-quote-name, .growth-quote-from, .fx-local-time) { color: var(--fx-accent-fill-ink); }
+.growth-quote-name { white-space: normal; overflow-wrap: anywhere; }
+/* A list's second line on a phone parts its values with space, never a dot (as Ads' lists). */
+@container table (width < 640px) {
+  .fx-table-kit.growth-lines[data-stack="line"] tbody tr > td::after { content: none !important; }
+  .fx-table-kit.growth-lines[data-stack="line"] tbody tr > td:not(:first-child):not([data-end]) { margin-inline-end: var(--fx-space-3); }
+  .fx-table-kit[data-stack="line"] tbody .growth-phone-hide { display: none; }
+}
+
+/* Reviews' sections on the page ground; a site's logo in a slot of one size, so every name starts on one line. */
+.growth-feedback-section { margin-block-start: var(--fx-space-4); }
+.growth-site-mark { display: inline-grid; place-items: center; inline-size: 20px; block-size: 20px; flex: none; }
+.growth-site-mark > .fx-logo-tile { inline-size: 20px; block-size: 20px; font-size: var(--fx-text-xs); }
+.growth-quote-state:empty { display: none; }
+.growth-feedback-measure { max-inline-size: var(--growth-field-max); }
+.growth-feedback-measure .fx-settings-copy { padding: 0; }
+.growth-num { font-variant-numeric: tabular-nums; }
+.growth-inline-mark { display: inline-flex; align-items: center; gap: var(--fx-space-2); }
+/* An answer waiting for a follow-up carries the accent at its edge. */
+.fx-table-kit tr[data-waiting] > td:first-child { box-shadow: inset 3px 0 0 var(--fx-accent); }
+.growth-score-cell { flex-wrap: nowrap; white-space: nowrap; }
+/* A finger's height for the links that sit in a sentence (a head's counts, a section's aside, a friend's name): the
+   reach grows on a touch screen, the line does not move. An inline link's box is its font's height, not its line's,
+   so the reach is padded from a little under 1.4em to pass 44px. */
+@media (pointer: coarse) {
+  :is(.fx-page-desc .fx-link-sentence-link, .fx-section-aside a, .growth-person-link) { padding-block: calc((44px - 1.25em) / 2); margin-block: calc((44px - 1.25em) / -2); }
+}
+.growth-nowrap { white-space: nowrap; }
+/* On a phone a row is one block: the accent of a row that waits runs down its whole edge, not beside its name only. */
+@container table (width < 640px) {
+  .fx-table-kit[data-stack="line"] tr[data-waiting] > td:first-child { box-shadow: none; }
+  .fx-table-kit[data-stack="line"] tr[data-waiting] { box-shadow: inset 3px 0 0 var(--fx-accent); }
+}
+/* A name's sub line that carries two facts (a programme's reward and its form) wraps on a phone, never cut. */
+@container table (640px <= width < 800px) {
+  .fx-table-kit .growth-score-cell { flex-wrap: wrap; white-space: normal; }
+}

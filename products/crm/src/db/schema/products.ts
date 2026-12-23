@@ -13,13 +13,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 
-/**
- * The catalogue: what the company sells, independent of what it charges.
- *
- * Price is deliberately absent. The Acme plan asks for "the same product
- * allowed at different prices per list", so the price is a fact about a product
- * *and* a list — see `priceListItems`.
- */
+/** Price is deliberately absent: it is a fact about a product and a list (`priceListItems`). */
 export const products = pgTable(
   "products",
   {
@@ -34,8 +28,8 @@ export const products = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    // Partial + case-insensitive: many products have no SKU, but "AB-1" and
-    // "ab-1" are one catalogue code and an import must collide on them.
+    // Partial and case-insensitive: many products have no SKU, but "AB-1" and "ab-1" are one code and an
+    // import must collide on them.
     uniqueIndex("products_sku_key")
       .on(sql`lower(${t.sku})`)
       .where(sql`${t.sku} IS NOT NULL`),
@@ -43,13 +37,7 @@ export const products = pgTable(
   ],
 );
 
-/**
- * A named set of prices, in one currency, for one grouping of the business.
- *
- * `department` is the plan's word for the grouping. It is free text because it
- * is the client's vocabulary, not ours — a list of departments we invented
- * would be the first thing a fork had to rip out.
- */
+/** In one currency. `department` is free text because it is the client's vocabulary. */
 export const priceLists = pgTable(
   "price_lists",
   {
@@ -64,17 +52,13 @@ export const priceLists = pgTable(
   },
   (t) => [
     unique("price_lists_name_key").on(t.name),
-    // One default, enforced by the database: two concurrent "make this the
-    // default" writes cannot both win.
+    // Two concurrent "make this the default" writes cannot both win.
     uniqueIndex("price_lists_one_default").on(t.isDefault).where(sql`${t.isDefault}`),
     index("price_lists_department_idx").on(sql`lower(${t.department})`),
   ],
 );
 
-/**
- * What one product costs on one list. The pair is the identity — a membership
- * carries no state a row could be addressed by other than its price.
- */
+/** The pair is the identity. */
 export const priceListItems = pgTable(
   "price_list_items",
   {
@@ -96,11 +80,8 @@ export const priceListItems = pgTable(
 );
 
 /**
- * A named set of products that expands into quote lines.
- *
- * No price column, deliberately: a bundle is priced by whichever price list
- * the quote is being built from, at the moment it is expanded. It is a
- * shortcut for typing four lines, not a thing that is itself sold.
+ * No price column, deliberately: a bundle is priced by the quote's price list at the moment it is
+ * expanded.
  */
 export const bundles = pgTable(
   "bundles",
@@ -116,9 +97,8 @@ export const bundles = pgTable(
 );
 
 /**
- * What is in a bundle. The pair is the identity — "twice as many" is the
- * quantity, not a second row — and `position` keeps the author's order, which
- * is usually the order the thing is sold in rather than alphabetical.
+ * The pair is the identity: "twice as many" is the quantity, not a second row. `position` keeps the
+ * author's order.
  */
 export const bundleItems = pgTable(
   "bundle_items",
@@ -129,7 +109,7 @@ export const bundleItems = pgTable(
     productId: text("product_id")
       .notNull()
       .references(() => products.id, { onDelete: "cascade" }),
-    /** Fractional on purpose: "2.5 days of installation" is a line somebody sells. */
+    /** Fractional on purpose: "2.5 days of installation". */
     quantity: numeric("quantity", { precision: 12, scale: 3 }).notNull().default("1"),
     position: integer("position").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

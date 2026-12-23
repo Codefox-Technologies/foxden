@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-/** Gravatar's address for an email: a SHA-256 hash of it, trimmed and lowercased. Null for a non-address. */
+/** A SHA-256 hash of the email, trimmed and lowercased. Null for a non-address. */
 export function gravatarUrl(email: string | null | undefined, size = 128): string | null {
   const normalized = email?.trim().toLowerCase();
   if (!normalized || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) return null;
@@ -10,10 +10,9 @@ export function gravatarUrl(email: string | null | undefined, size = 128): strin
 }
 
 /**
- * A saved photo wins. Otherwise a Gravatar link only where the instance allows
- * it (gravatar_photos): team members, whose photos are never stored. A
- * contact's Gravatar photo is looked up once and saved (contact-photos), so
- * contact call sites leave `gravatar` off.
+ * A saved photo wins, then a Gravatar link only where the instance allows it (gravatar_photos), for team
+ * members, whose photos are never stored. A contact's is looked up once and saved, so contact call sites
+ * leave `gravatar` off.
  */
 export function personAvatar(photo: string | null | undefined, email: string | null | undefined, gravatar = false): string | null {
   if (photo?.trim()) return photo.trim();

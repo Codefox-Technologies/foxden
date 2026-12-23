@@ -1,27 +1,39 @@
 import type { Metadata } from "next";
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
-import { formatDate, formatDateTime } from "@codefox/shared/format";
+import { formatDateTime } from "@codefox/shared/format";
 import dash from "@/components/dashboard/dashboard.module.css";
 import { requireAdminPageUser } from "@/lib/auth/require-page-user";
+import { env } from "@/lib/config/env";
 import { db } from "@/lib/db/client";
 import { apiKeys, users } from "@/lib/db/schema";
-import { Chip } from "@/packages/brand/react/controls";
 import { PageHeader } from "@/packages/brand/react/feedback";
-import { HeadBand, ScopeLine, SectionHead } from "@/packages/brand/react/Frame";
+import { HeadBand, SectionHead } from "@/packages/brand/react/Frame";
 import { SettingsSection } from "@/packages/brand/react/Layouts";
-import { RowActions } from "@/packages/brand/react/RowActions";
-import { IdentCell, Table, TableEmpty, TBody, Td, Th, THead, Tr } from "@/packages/brand/react/Table";
+import { ApiKeysPanel } from "@/packages/brand/react/ApiKeysPanel";
+import { ReadOnlyNote } from "@/packages/brand/react/Notice";
+import { WebhooksPanel } from "@/packages/brand/react/WebhooksPanel";
+import { playgroundOn } from "@/lib/playground";
+import { getInstanceSettings } from "@/lib/settings";
+import { webhookEventLabel } from "@/lib/webhooks/labels";
+import { lastDeliveries, listWebhooks, WEBHOOK_EVENTS } from "@/lib/webhooks/service";
 import CreateApiKeyForm from "./CreateApiKeyForm";
+import CreateWebhookForm from "./CreateWebhookForm";
+import EmbedOriginsForm from "./EmbedOriginsForm";
 import AgentKeyForm from "../people/AgentKeyForm";
-import { revokeApiKeyAction } from "../actions";
+import { deleteWebhookAction, revokeApiKeyAction, rotateWebhookSecretAction, setWebhookEnabledAction } from "../actions";
 import s from "../settings.module.css";
-import { orgName } from "@/lib/config/org";
 
-export const metadata: Metadata = { title: "API keys" };
+export const metadata: Metadata = { title: "API and webhooks" };
 export const dynamic = "force-dynamic";
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const DAY = 24 * 60 * 60 * 1000;
+
+function answered(d: { statusCode: number | null; responseSnippet: string | null; createdAt: Date } | undefined): string {
+  if (!d) return "Nothing sent yet";
+  const when = formatDateTime(d.createdAt);
+  if (d.statusCode !== null && d.statusCode >= 200 && d.statusCode < 300) return `Last delivered ${when}`;
+  const said = d.responseSnippet ? `: ${d.responseSnippet.slice(0, 120)}` : "";
+  return d.statusCode === null ? `No answer ${when}${said}` : `Refused with ${d.statusCode} ${when}${said}`;
+}
 
 export default async function SettingsApiKeysPage() {
   await requireAdminPageUser();
@@ -50,97 +62,39 @@ export default async function SettingsApiKeysPage() {
     .where(and(eq(users.kind, "agent"), isNull(users.deactivatedAt)))
     .orderBy(asc(users.createdAt));
 
-  const now = Date.now();
-  const usedLately = keys.filter((k) => k.lastUsedAt && now - k.lastUsedAt.getTime() <= 30 * DAY).length;
-  const expired = keys.filter((k) => k.expiresAt && k.expiresAt.getTime() <= now).length;
+  // The playground calls out to nobody and nobody may frame it.
+  const playground = playgroundOn();
+  // Never spread a webhook row into the client tree: it carries the encrypted secret.
+  const hooks = playground ? [] : await listWebhooks(db);
+  const last = await lastDeliveries(db, hooks.map((h) => h.id));
+  const { embedAllowedOrigins } = await getInstanceSettings(db);
+  const pinnedByEnv = Boolean(env().EMBED_ALLOWED_ORIGINS);
 
   return (
     <>
       <HeadBand composition="collection" className={dash.band}>
-        <PageHeader
-          title="API keys"
-          description={`${plural(keys.length, "key")}, ${usedLately} used in the last 30 days${expired ? `, ${expired} expired` : ""}`}
-        />
-        <ScopeLine scope={orgName()}>
-          , keys that let another app use Corsac as the person they were made for · a key is shown only once, when it is made
-        </ScopeLine>
+        <PageHeader title="API and webhooks" />
       </HeadBand>
 
       <div className={s.body}>
         <section className={s.list}>
           <SectionHead title="Keys" count={keys.length} aside="A revoked key stops working at once and cannot be turned back on." />
-          <Table caption="API keys" layout="fixed" stack="line">
-            <THead>
-              <Tr>
-                <Th>Key</Th>
-                <Th width={120}>Scope</Th>
-                <Th width={130}>Created</Th>
-                <Th width={170}>Last used</Th>
-                <Th width={130}>Expires</Th>
-                <Th width={56}>
-                  <span className="fx-sr-only">Actions</span>
-                </Th>
-              </Tr>
-            </THead>
-            <TBody>
-              {keys.length === 0 ? (
-                <TableEmpty
-                  columns={6}
-                  bare
-                  title="No keys yet"
-                  hint="Create one below to call the API as this instance."
-                />
-              ) : (
-                keys.map((k) => {
-                  const isExpired = k.expiresAt !== null && k.expiresAt.getTime() <= now;
-                  return (
-                    <Tr key={k.id}>
-                      <Td>
-                        <IdentCell
-                          title={k.label}
-                          sub={k.owner || k.ownerEmail ? `For ${k.owner || k.ownerEmail}` : undefined}
-                        />
-                      </Td>
-                      <Td>
-                        <Chip tone="quiet">{k.scope === "read" ? "Read-only" : "Full access"}</Chip>
-                      </Td>
-                      <Td title={formatDateTime(k.createdAt)}>{formatDate(k.createdAt)}</Td>
-                      <Td>{k.lastUsedAt ? formatDateTime(k.lastUsedAt) : "Never"}</Td>
-                      <Td title={k.expiresAt ? formatDateTime(k.expiresAt) : undefined}>
-                        {isExpired ? (
-                          <Chip tone="warning">Expired</Chip>
-                        ) : k.expiresAt ? (
-                          formatDate(k.expiresAt)
-                        ) : (
-                          "Never"
-                        )}
-                      </Td>
-                      <Td align="end">
-                        {/* Destructive and immediate: anything still using the
-                            key gets 401s from its next request. */}
-                        <RowActions
-                          label={`Actions for ${k.label}`}
-                          actions={[
-                            {
-                              label: "Revoke",
-                              tone: "danger",
-                              run: revokeApiKeyAction.bind(null, k.id),
-                              done: `Revoked the key ${k.label}`,
-                              confirm: {
-                                title: `Revoke the key “${k.label}”?`,
-                                message: "Anything using it stops working at once. A revoked key cannot be turned back on.",
-                                confirmLabel: "Revoke key",
-                              },
-                            },
-                          ]}
-                        />
-                      </Td>
-                    </Tr>
-                  );
-                })
-              )}
-            </TBody>
-          </Table>
+          <ApiKeysPanel
+            caption="API keys"
+            scopes
+            expiry
+            revoke={revokeApiKeyAction}
+            empty={{ title: "No keys yet", hint: "Create one below to call the API as this instance." }}
+            keys={keys.map((k) => ({
+              id: k.id,
+              label: k.label,
+              sub: k.owner || k.ownerEmail ? `For ${k.owner || k.ownerEmail}` : undefined,
+              scope: k.scope === "read" ? "Read-only" : "Full access",
+              createdAt: k.createdAt,
+              lastUsedAt: k.lastUsedAt,
+              expiresAt: k.expiresAt,
+            }))}
+          />
         </section>
 
         <SettingsSection title="Create a key" description="The key is shown once, here, when it is made.">
@@ -157,6 +111,54 @@ export default async function SettingsApiKeysPage() {
               <AgentKeyForm agents={agents} />
             </SettingsSection>
           </details>
+        )}
+
+        {playground ? (
+          <ReadOnlyNote data-testid="webhooks-playground">Webhooks and embedding are switched off in the playground.</ReadOnlyNote>
+        ) : (
+          <>
+            <section className={s.list}>
+              <SectionHead title="Webhooks" count={hooks.length} aside="A paused endpoint is skipped, and nothing queues for it." />
+              <WebhooksPanel
+                caption="Webhook endpoints"
+                setEnabled={setWebhookEnabledAction}
+                rotate={rotateWebhookSecretAction}
+                remove={deleteWebhookAction}
+                empty={{
+                  title: "No endpoints yet",
+                  hint: "Register one below and Corsac will tell it when a document is sent, signed or sealed.",
+                }}
+                endpoints={hooks.map((h) => ({
+                  id: h.id,
+                  url: h.url,
+                  events: (
+                    <span title={h.events.join(", ")}>
+                      {h.events.map(webhookEventLabel).join(", ")} · {answered(last.get(h.id))}
+                    </span>
+                  ),
+                  enabled: h.enabled,
+                  createdAt: h.createdAt,
+                }))}
+              />
+            </section>
+
+            <SettingsSection title="Register an endpoint" description="Choose the events it is sent; you can pause or delete it later.">
+              <CreateWebhookForm events={[...WEBHOOK_EVENTS]} />
+            </SettingsSection>
+
+            <SettingsSection
+              title="Embedding the signing page"
+              description="Websites allowed to show the signing page inside their own app."
+            >
+              {pinnedByEnv ? (
+                <ReadOnlyNote data-testid="embed-read-only">
+                  Set by this instance&rsquo;s configuration, which overrides this list. Whoever runs Corsac changes it there.
+                </ReadOnlyNote>
+              ) : (
+                <EmbedOriginsForm value={embedAllowedOrigins} />
+              )}
+            </SettingsSection>
+          </>
         )}
       </div>
     </>

@@ -6,8 +6,8 @@ import { serveBlob } from "@/lib/files/serve";
 import { blobStore } from "@/lib/files/store";
 
 /**
- * GET /api/files/<pageId>/<version>: one version's bytes, streamed with byte ranges (the preview's PDF.js
- * and video), `?download=1` as an attachment. Missing, unreadable, trashed and purged are one 404 (§7.5).
+ * GET /api/files/<pageId>/<version>, with byte ranges; `?download=1` as an attachment. Missing,
+ * unreadable, trashed and purged are one 404.
  */
 export const runtime = "nodejs";
 

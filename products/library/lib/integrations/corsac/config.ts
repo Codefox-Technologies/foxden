@@ -1,10 +1,4 @@
-/**
- * A "sign a document in Corsac" step's settings (design §11.4), all of them the room
- * owner's: the template (any one the organisation shares in Corsac), which of its roles the signatory
- * fills and who that is, a person for each other role, what fills each text field, whether the signatory
- * may pass it on in Corsac, and whether another invitee may name a different signatory. Nothing here is
- * Codefox's: no template, role or wording is built in.
- */
+/** All of these are the room owner's: no template, role or wording is built in. */
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod/v3";
 import type { DbOrTx } from "@/lib/db/client";
@@ -20,12 +14,11 @@ import { FIELD_SOURCES } from "./words";
 const name = z.string().min(1).max(200);
 const email = z.string().min(3).max(320);
 
-export const documentSettings = z.object({
+const documentSettings = z.object({
   templateId: z.string().min(1).max(200),
   /** The template's title as Corsac gave it when the step was saved (the owner's screens and the document's own title). */
   templateTitle: z.string().min(1).max(300),
   testMode: z.boolean(),
-  /** The template's role the signatory fills: a signer. */
   signatoryRole: name,
   /** The invitee who signs for everyone; null when each person signs their own. */
   signatoryId: z.string().min(1).nullable(),
@@ -33,14 +26,13 @@ export const documentSettings = z.object({
   others: z.array(z.object({ roleName: name, name, email })).max(20),
   /** What fills each of the template's text fields that is filled at all. */
   fields: z.array(z.object({ fieldId: z.string().min(1).max(200), label: z.string().max(200).nullable(), from: z.enum(FIELD_SOURCES), text: z.string().max(500).optional() })).max(100),
-  /** Corsac's own delegation: the signatory may pass their part to someone else there (founder: on). */
+  /** Corsac's own delegation: the signatory may pass their part to someone else there. */
   delegate: z.boolean(),
-  /** Another invitee may name a different signatory (founder: an owner option, off by default). */
+  /** Another invitee may name a different signatory. */
   nominate: z.boolean(),
 });
 export type DocumentSettings = z.infer<typeof documentSettings>;
 
-/** The step's settings. Without `document` (saved while Corsac was not connected) it is not ready. */
 export const corsacSignSchema = z.object({ ...wordingShape, document: documentSettings.optional() });
 export type CorsacSignConfig = z.infer<typeof corsacSignSchema>;
 
@@ -52,7 +44,6 @@ export function definingOf(config: unknown, opensFor: OpensFor): string | null {
   return JSON.stringify({ opensFor, templateId: d.templateId, signatoryRole: d.signatoryRole, signatoryId: opensFor === "everyone" ? d.signatoryId : null, others: d.others, fields: d.fields, delegate: d.delegate });
 }
 
-/** What the owner's form sends (one JSON field, as the questions step does). */
 const formShape = z.object({
   templateId: z.string(),
   signatoryRole: z.string(),
@@ -76,9 +67,9 @@ async function liveInvitee(db: DbOrTx, roomId: string, organisationId: string, i
 }
 
 /**
- * The settings from the owner's form, checked against Corsac (the template is one Library's key sees, the
- * roles are its own) and the room (the signatory is one of its invitees). While Corsac is not connected
- * only the wording is saved, and whatever document the step had stays as it was.
+ * Checked against Corsac (the template is one Library's key sees) and the room (the signatory is one of
+ * its invitees). While Corsac is not connected only the wording is saved, and the step's document stays as
+ * it was.
  */
 export async function configureCorsacSign(raw: FormValues, { db, room, before }: ConfigureContext): Promise<CorsacSignConfig> {
   const wording = wordingFrom(raw);

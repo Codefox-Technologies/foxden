@@ -2,7 +2,7 @@
  * What a NEW organisation starts with, so that it acts and connects by itself (product owner: "I want the
  * default to be automatic across the suite so that everything feels seamlessly connected").
  * Each is a choice the organisation's managers can switch off again where it
- * was always made (Settings, Brain; Settings, Connections; Settings, Space types), and each screen there says who then
+ * was always made (Settings, AI; Settings, Connections; Settings, Space types), and each screen there says who then
  * reads what, as it did when a person had to make the choice.
  *
  * - **Only for an organisation made now.** `seedAutomaticDefaults` runs once, from `seedFreshOrganisation`
@@ -41,11 +41,11 @@ import { SUBSCRIBE_JOB } from "./moments/subscribe";
 import type { ListenOptions, PageOptions } from "./settings";
 
 /** Call notes on a new organisation, beside the space for calls with no company. */
-export const AUTOMATIC_LISTEN: Pick<ListenOptions, "calls" | "makeSpaces"> = { calls: "matched", makeSpaces: true };
+const AUTOMATIC_LISTEN: Pick<ListenOptions, "calls" | "makeSpaces"> = { calls: "matched", makeSpaces: true };
 /** Overview pages on a new organisation. */
-export const AUTOMATIC_PAGE: Pick<PageOptions, "showStage"> = { showStage: true };
+const AUTOMATIC_PAGE: Pick<PageOptions, "showStage"> = { showStage: true };
 /** A new organisation's types link the known pages an AI's save names. */
-export const AUTOMATIC_LINK_MENTIONS = "on" as const;
+const AUTOMATIC_LINK_MENTIONS = "on" as const;
 
 /**
  * The choices above, written for an organisation made in this transaction. `companySpaceId` is its own space, named

@@ -9,46 +9,29 @@ import { cn as cx } from "@/lib/utils";
 import styles from "./modal.module.css";
 
 /**
- * The inside of every Fennec dialog (Anselm): a header with the record
- * it is about and what it changes, the fields in a body that scrolls inside
- * itself, and the actions in a footer that stays at its foot. `Popup` and
- * `ResponsiveModal` draw it; a dialog of its own draws `ModalContent` directly.
- *
- * What every form inside gets without a line of its own:
- * - a refused field says why under itself instead of in the browser's bubble,
- *   its border turns red, and the first one takes the focus;
- * - Cmd/Ctrl+Enter submits the form from any field, a textarea included
- *   (Enter in a one-line field already does, and Escape closes the dialog).
+ * The inside of every dialog. Every form inside gets: a refused field says why under itself instead of in
+ * the browser's bubble, and the first one takes the focus; Cmd/Ctrl+Enter submits from any field.
  */
 
 type ModalRecordValue = { face: ReactNode; name: string };
 const RecordContext = createContext<ModalRecordValue | null>(null);
 const InModal = createContext(false);
 
-/**
- * Wrap a record page in this and every dialog opened on it shows the record's
- * face and name in its header: the person's photo or initials, the company's
- * logo, as the page's own header draws them.
- */
 export function ModalRecord({ face, name, children }: ModalRecordValue & { children: ReactNode }) {
   return <RecordContext.Provider value={{ face, name }}>{children}</RecordContext.Provider>;
 }
 
-/** True inside a dialog's body: a form's footer then offers Cancel and sits at the foot. */
 export function useInModal(): boolean {
   return useContext(InModal);
 }
 
 const SELECT_TRIGGER = ".fx-select-trigger";
 
-/**
- * Under each refused field, its reason; cleared as soon as it is right. A ref
- * callback rather than an effect: the body mounts each time the dialog opens.
- */
+/** A ref callback rather than an effect: the body mounts each time the dialog opens. */
 function useInlineValidation(words: { required: string; choose: string }) {
   return useCallback((node: HTMLDivElement | null) => {
     if (!node) return;
-    // A radio's refusal is its group's, said once under the choices rather than on each one.
+    // A radio's refusal is its group's, said once under the choices.
     const radio = (el: Element) => el instanceof HTMLInputElement && el.type === "radio";
     const holder = (el: Element) =>
       (radio(el) ? el.closest<HTMLElement>('[role="radiogroup"], fieldset') : null) ??
@@ -61,7 +44,6 @@ function useInlineValidation(words: { required: string; choose: string }) {
     let focusing = false;
     const onInvalid = (event: Event) => {
       const el = event.target as HTMLInputElement;
-      // The bubble is the browser's, in the browser's words, gone on the next click.
       event.preventDefault();
       holder(el)?.setAttribute("data-error", reason(el));
       el.setAttribute("aria-invalid", "true");
@@ -101,7 +83,7 @@ function useInlineValidation(words: { required: string; choose: string }) {
   }, [words.required, words.choose]);
 }
 
-/** Cmd/Ctrl+Enter sends the form the key was pressed in, unless it is already saving. */
+/** Sends the form the key was pressed in, unless it is already saving. */
 function chordSubmit(event: KeyboardEvent<HTMLDivElement>) {
   if (event.defaultPrevented || !isSubmitChord(event)) return;
   const form = (event.target as Element).closest("form");
@@ -123,9 +105,8 @@ export function ModalContent({
 }: {
   title: ReactNode;
   description?: ReactNode;
-  /** Drawn in the header when the dialog is about no record (a list's New). */
   icon?: ReactNode;
-  /** The record it is about; by default the page's (`ModalRecord`), `null` for none. */
+  /** By default the page's (`ModalRecord`), `null` for none. */
   record?: ModalRecordValue | null;
   size?: DialogContentProps["size"];
   closeLabel?: string;
@@ -154,27 +135,7 @@ export function ModalContent({
   );
 }
 
-/**
- * What a dialog's body gives its form, for a form that is a page of its own
- * (New opportunity, opened from ⌘K): each refused field's reason under it, the
- * first one focused, and Cmd/Ctrl+Enter to submit.
- */
-export function InlineChecks({ className, children }: { className?: string; children: ReactNode }) {
-  const t = useTranslations("common.modal");
-  const ref = useInlineValidation({ required: t("required"), choose: t("choose") });
-  return (
-    <div ref={ref} className={cx(styles.checks, className)} onKeyDown={chordSubmit}>
-      {children}
-    </div>
-  );
-}
-
-/**
- * A form's last row: Cancel (in a dialog) and the primary action, named for
- * what it does and spinning while it saves (the app's pending `Button`), with
- * the server's refusal over them so it is read where the next click goes. In a
- * dialog it stays at the foot while the fields scroll.
- */
+/** The server's refusal sits over the buttons, so it is read where the next click goes. */
 export function ModalFooter({
   label,
   pendingLabel,
@@ -192,9 +153,7 @@ export function ModalFooter({
   pending?: boolean;
   error?: ReactNode;
   tone?: "danger";
-  /** On the left: a toggle, a note, the shortcut. */
   extra?: ReactNode;
-  /** A second way to submit, beside the primary (Log reply beside Log outreach). */
   secondary?: ReactNode;
   disabled?: boolean;
   className?: string;
@@ -224,7 +183,6 @@ export function ModalFooter({
   );
 }
 
-/** A group of fields under a micro-label (Deal, Money, Dates, Ownership). */
 export function FormSection({ title, className, children }: { title: ReactNode; className?: string; children: ReactNode }) {
   const id = useId();
   return (

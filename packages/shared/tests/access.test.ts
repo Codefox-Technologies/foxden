@@ -74,9 +74,7 @@ describe("visibility ladder", () => {
   });
 
   it("folds legacy NULL to org, preserving Arctic's pre-column reading", () => {
-    // Arctic's own visibilityOf has always read NULL as org-visible. Tightening
-    // that fold would retroactively hide every meeting imported before the
-    // column existed, from the whole org, on deploy day.
+    // Tightening this fold would hide every meeting imported before the column existed from the whole org.
     expect(effectiveVisibility(null)).toBe("org");
     expect(effectiveVisibility(undefined)).toBe("org");
     expect(effectiveVisibility("nonsense")).toBe("org");
@@ -145,9 +143,7 @@ describe("sharing arms — shares and links", () => {
     });
 
     it("still excludes a bystanding admin from a private item — no grant, no entry", () => {
-      // The invariant the whole model protects: shares and links widen view to
-      // *named* people and link holders, never re-admit the admin the label
-      // deliberately shut out.
+      // Shares and links widen view to *named* people and link holders, never re-admit the admin the label shut out.
       expect(canViewWithGrants(item("private"), bystandingAdmin, { nowMs: NOW })).toBe(false);
       // ...and adding an unrelated share for someone else does not change that.
       expect(
@@ -167,8 +163,7 @@ describe("sharing arms — shares and links", () => {
 
   describe("copy", () => {
     it("states the reader-only and anyone-with-link promises the arms keep", () => {
-      // These two sentences are the ones a user relies on; assert they exist and
-      // say what the code enforces, so a copy edit that softens them is caught.
+      // Users rely on these two sentences: they must say what the code enforces.
       for (const note of Object.values(SHARE_GRANT_COPY.readerNote)) {
         expect(note.toLowerCase()).toContain("view access only");
       }
@@ -187,8 +182,7 @@ describe("sharing arms — shares and links", () => {
 });
 
 describe("canView — the full matrix", () => {
-  // Five viewer kinds × three levels. Written out rather than generated: this
-  // table IS the access model, and a reader must be able to check it by eye.
+  // Written out rather than generated: this table IS the access model, and a reader must be able to check it by eye.
   const cases: Array<[Visibility, string, Viewer, boolean]> = [
     ["org", "owner", viewer(OWNER, "member", "owner@acme.com"), true],
     ["org", "admin", viewer(ADMIN, "admin", "admin@acme.com"), true],
@@ -216,14 +210,12 @@ describe("canView — the full matrix", () => {
   }
 
   it("gives an admin NO override on private — the label must not be a lie", () => {
-    // The single most load-bearing row above, asserted again on its own so a
-    // future edit to the table cannot quietly flip it in passing.
+    // Asserted again on its own so an edit to the table cannot quietly flip it.
     expect(canView(item("private"), viewer(ADMIN, "admin", "admin@acme.com"))).toBe(false);
   });
 
   it("keeps participants in at every level, including private", () => {
-    // The ladder governs bystanders, never counterparties: hiding a document
-    // from the person being asked to sign it is a broken product.
+    // The ladder governs bystanders, never counterparties: the person asked to sign must see the document.
     for (const level of VISIBILITY_ORDER) {
       expect(canView(item(level, ["signer@other.com"]), viewer("usr_s", "member", "signer@other.com"))).toBe(true);
     }
@@ -238,8 +230,8 @@ describe("canView — the full matrix", () => {
   });
 
   it("never treats two nulls as the same person", () => {
-    // A system-imported row has ownerId null and an internal caller has no id.
-    // A bare equality check would make the caller the owner of every such row.
+    // A system row has ownerId null and an internal caller has no id: a bare equality check would make the caller the
+    // owner of every such row.
     const orphan: Shareable = { visibility: "private", ownerId: null, participantEmails: [] };
     expect(canView(orphan, { id: undefined, role: "member" })).toBe(false);
     expect(canView(orphan, { id: undefined, role: "admin" })).toBe(false);
@@ -254,8 +246,7 @@ describe("canView — the full matrix", () => {
 
 describe("visibleVisibilitiesFor", () => {
   it("never includes private, for anyone", () => {
-    // Private rows reach a viewer through the ownership or participation arms
-    // of a list query's OR — never through the level arm.
+    // Private rows reach a viewer through the ownership or participation arms, never the level arm.
     expect(visibleVisibilitiesFor({ role: "member" })).not.toContain("private");
     expect(visibleVisibilitiesFor({ role: "admin" })).not.toContain("private");
   });
@@ -266,8 +257,7 @@ describe("visibleVisibilitiesFor", () => {
   });
 
   it("agrees with canView for a non-owner, non-participant at every level", () => {
-    // The SQL-side shortcut and the row-side predicate must not drift: for a
-    // pure bystander, "level is in the list" and "canView" are the same answer.
+    // For a pure bystander, the SQL-side shortcut and the row-side predicate must be the same answer.
     for (const role of ["admin", "member"] as const) {
       const allowed = visibleVisibilitiesFor({ role });
       for (const level of VISIBILITY_ORDER) {
@@ -289,9 +279,7 @@ describe("membership invariants", () => {
   const invitedAdmin: Member = { id: "usr_inv", email: "inv@acme.com", role: "admin", status: "invited" };
 
   it("counts only admins who can actually administer", () => {
-    // A deactivated admin administers nothing, and an invited one has never
-    // signed in — counting either would let an org demote its only working
-    // admin on the strength of an unaccepted email.
+    // Counting either would let an org demote its only working admin on the strength of an unaccepted email.
     expect(activeAdmins([admin, offAdmin, invitedAdmin, member]).map((m) => m.id)).toEqual([ADMIN]);
     expect(isLastActiveAdmin([admin, offAdmin, invitedAdmin, member], ADMIN)).toBe(true);
   });
@@ -304,8 +292,7 @@ describe("membership invariants", () => {
   });
 
   it("allows self-demotion once a second admin exists", () => {
-    // Blocking an admin from handing in their own badge when a colleague can
-    // cover is paternalism, not safety.
+    // An admin may hand in their own badge when a colleague can cover.
     expect(canChangeRole([admin, admin2], ADMIN, "member")).toEqual({ allowed: true });
   });
 
@@ -314,8 +301,7 @@ describe("membership invariants", () => {
   });
 
   it("reports an unchanged role as a no-op rather than an allowed write", () => {
-    // So a caller skips the write AND the audit event, instead of recording a
-    // change that did not happen.
+    // So a caller skips the write AND the audit event.
     expect(canChangeRole([admin, member], MEMBER, "member")).toEqual({
       allowed: false,
       reason: "no-op",
@@ -373,8 +359,7 @@ describe("space rights", () => {
   });
 
   it("grants nothing, not even read, for a stored value that is not a right", () => {
-    // A row written by hand or by an older build ("owner", "MANAGE") must fail
-    // closed rather than be read as the nearest right.
+    // A junk row ("owner", "MANAGE") must fail closed rather than be read as the nearest right.
     for (const junk of [null, undefined, "", "owner", "MANAGE", "admin"]) {
       expect(spaceRightIncludes(junk, "read")).toBe(false);
     }
@@ -400,8 +385,7 @@ describe("spaceRightFor: the ladder meets a space's rows", () => {
   });
 
   it("gives an org admin no way into a private space, with or without a lesser row elsewhere", () => {
-    // The attack: an admin opening, or rewriting, a space its members made
-    // private. `private` excludes admins everywhere in the suite.
+    // The attack: an admin opening, or rewriting, a space its members made private.
     expect(spaceRightFor({ visibility: "private", memberRight: null }, admin)).toBeNull();
     // A row in a private space is the space's own word, and an admin holding one keeps exactly it.
     for (const right of SPACE_RIGHTS) expect(spaceRightFor({ visibility: "private", memberRight: right }, admin)).toBe(right);
@@ -459,8 +443,7 @@ describe("space membership invariants", () => {
   });
 
   it("counts only people who can act: not deactivated, invited or agent managers", () => {
-    // Each of these would let a space shed its only working person on the
-    // strength of somebody, or something, that cannot answer for it.
+    // Each of these would let a space shed its only working person on the strength of one that cannot answer for it.
     const members = [manager, offManager, invitedManager, agentManager, editor];
     expect(isLastHumanManager(members, manager.id)).toBe(true);
     expect(canSetSpaceRight(members, manager.id, "read")).toEqual({
@@ -486,8 +469,7 @@ describe("space membership invariants", () => {
   });
 
   it("takes a space an agent creates only with its owner managing beside it", () => {
-    // The attack: a space governed by agents alone, where a model that reads
-    // untrusted text decides who reads it and whether AI writes land unreviewed.
+    // The attack: a space governed by agents alone, where a model that reads untrusted text decides who reads it.
     const owner = person("usr_owner", "manage");
     expect(hasHumanManager([agentManager])).toBe(false);
     expect(hasHumanManager([agentManager, owner])).toBe(true);
@@ -541,10 +523,7 @@ describe("memberStatus", () => {
 
 describe("copy", () => {
   it("has copy for every visibility, role and status — no unlabelled value", () => {
-    // An enum value with no entry renders as `undefined` in a picker, which is
-    // exactly the drift this table exists to prevent. Every field, not just
-    // `label`: a missing `chip` is an empty badge in a table row, which reads
-    // as "no sharing level" rather than as a bug.
+    // An enum value with no entry renders as `undefined` in a picker, and a missing `chip` as an empty badge.
     for (const v of VISIBILITY_ORDER) {
       expect(VISIBILITY_COPY[v]?.label).toBeTruthy();
       expect(VISIBILITY_COPY[v]?.chip).toBeTruthy();
@@ -568,8 +547,7 @@ describe("copy", () => {
   });
 
   it("keeps every chip short enough for a table badge", () => {
-    // The reason `chip` exists is that `label` does not fit. A "short" form
-    // that grew back to sentence length would quietly reintroduce the problem.
+    // `chip` exists because `label` does not fit, so it must stay short.
     for (const v of VISIBILITY_ORDER) expect(VISIBILITY_COPY[v].chip.length).toBeLessThanOrEqual(10);
     for (const r of ROLES) expect(ROLE_COPY[r].chip.length).toBeLessThanOrEqual(10);
     for (const s of MEMBER_STATUSES) expect(STATUS_COPY[s].chip.length).toBeLessThanOrEqual(10);
@@ -577,8 +555,7 @@ describe("copy", () => {
   });
 
   it("defines no copy for a value that is not in the union", () => {
-    // The other direction: a level deleted from the union must not leave a
-    // stale label behind that a product could still be rendering.
+    // A level deleted from the union must not leave a stale label behind.
     expect(Object.keys(VISIBILITY_COPY).sort()).toEqual([...VISIBILITY_ORDER].sort());
     expect(Object.keys(ROLE_COPY).sort()).toEqual([...ROLES].sort());
     expect(Object.keys(STATUS_COPY).sort()).toEqual([...MEMBER_STATUSES].sort());
@@ -586,17 +563,14 @@ describe("copy", () => {
   });
 
   it("says out loud that private excludes the people who manage the product, and the Owner", () => {
-    // The most surprising fact in the model, and the one an owner most needs to
-    // be sure of. If the code keeps the promise but the copy stops saying it,
-    // the feature is unusable for the reason it exists.
+    // The fact an owner most needs to be sure of: the copy must keep saying it.
     const said = VISIBILITY_COPY.private.audience.toLowerCase();
     expect(said).toContain("not to managers");
     expect(said).toContain("not to the owner");
   });
 
   it("never says admin inside a product: the levels are can use and can manage", () => {
-    // Product owner: one admin, the Owner, in Codefox Admin. The stored words stay `admin` and
-    // `admins`; what a person reads is "can manage" and "managers".
+    // The stored words stay `admin` and `admins`; what a person reads is "can manage" and "managers".
     expect(ROLE_COPY.admin.label).toBe("Can manage");
     expect(ROLE_COPY.member.label).toBe("Can use");
     expect(VISIBILITY_COPY.admins.label).toBe("Share with managers only");
@@ -633,8 +607,7 @@ describe("roles", () => {
 
 describe("settings information architecture", () => {
   it("has stable, unique slugs in one canonical order", () => {
-    // Products route on these. A renamed slug is a dead settings URL in three
-    // apps at once.
+    // Products route on these: a renamed slug is a dead settings URL.
     expect(ACCESS_SETTINGS_IA.map((s) => s.slug)).toEqual(["people", "organization", "sharing"]);
     expect(new Set(ACCESS_SETTINGS_IA.map((s) => s.slug)).size).toBe(ACCESS_SETTINGS_IA.length);
   });
@@ -684,14 +657,9 @@ describe("centralDirectory", () => {
   });
 });
 
-// Dependency boundary — the runtime graph, not a grep
-//
-// `/access` is imported by a Next.js server component in three apps, by an
-// Edge-capable middleware, and by a SQLite query builder. The same constraint
-// `/tenancy` and `/apps` carry applies here, and for the same reason: one zod
-// or next-auth edge and the module stops being importable from half of them.
-// This mirrors the walk in grants.test.ts rather than grepping the directory,
-// so a hop through `../tenancy` or `../contracts` is caught wherever it lands.
+// `/access` is imported by server components, an Edge middleware and a SQLite query builder, so one zod or
+// next-auth edge breaks it. This walks the runtime graph rather than grepping, so a hop through another module is
+// caught.
 
 const SRC = new URL("../src/", import.meta.url);
 
@@ -744,13 +712,8 @@ describe("package boundaries", () => {
     }
 
     expect(offenders).toEqual([]);
-    // The walk must actually have walked — a parser matching nothing would pass
-    // while proving nothing. `tenancy/domains.ts` is absent on purpose: every
-    // edge to it from this module is `import type`, so it is erased before
-    // anything runs. If one ever becomes a value import, this list changes and
-    // the assertion fails loudly rather than silently widening the graph.
-    // `apps/registry.ts` is the one value edge out: `centralDirectory` derives
-    // Admin's origin with `originFor`, and the registry is dependency-free too.
+    // Guards against a parser that matches nothing. `tenancy/domains.ts` is absent on purpose: every edge to it is
+    // `import type`. `apps/registry.ts` is the one value edge out.
     expect([...seen].sort()).toEqual([
       "access/copy.ts",
       "access/directory.ts",
@@ -766,9 +729,7 @@ describe("package boundaries", () => {
   });
 
   it("takes only type-only edges to tenancy", () => {
-    // Asserted directly as well as through the walk: `OrgRole` is the one thing
-    // /access borrows, and borrowing it as a value would drag tenancy's graph
-    // in behind it.
+    // Borrowing `OrgRole` as a value would drag tenancy's graph in behind it.
     for (const f of ["access/visibility.ts", "access/membership.ts"]) {
       const source = readFileSync(new URL(f, SRC), "utf8");
       expect(source, f).toContain('import type { OrgRole } from "../tenancy/domains.ts"');

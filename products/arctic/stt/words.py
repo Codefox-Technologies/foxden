@@ -62,3 +62,25 @@ def segments_of(words: list[dict]) -> list[dict]:
         }
         for i, seg in enumerate(segments)
     ]
+
+
+# Arabic comes back without full stops, so a phrase also ends at a pause or
+# once it is this long: whoever reads the segments names one speaker for each.
+PHRASE_PAUSE_SEC = 0.6
+PHRASE_MAX_SEC = 8.0
+_ARABIC_SENTENCE_END = re.compile(r"[.?!؟۔]$")
+
+
+def phrases_of(words: list[dict]) -> list[dict]:
+    """`segments_of`'s shape (ids aside) for a decoder that does not punctuate."""
+    phrases: list[dict] = []
+    ended = True
+    for w in words:
+        last = phrases[-1] if phrases else None
+        if ended or w["start"] - last["end"] > PHRASE_PAUSE_SEC or w["end"] - last["start"] > PHRASE_MAX_SEC:
+            phrases.append({"start": w["start"], "end": w["end"], "text": w["word"]})
+        else:
+            last["end"] = w["end"]
+            last["text"] += " " + w["word"]
+        ended = bool(_ARABIC_SENTENCE_END.search(w["word"]))
+    return phrases

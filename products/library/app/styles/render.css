@@ -1,20 +1,13 @@
-/* PDF export (components/render): the page's export row, and Settings, Brand. */
-
-.lib-export {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--fx-space-2);
-  margin: 0 0 var(--fx-space-4);
-}
+/* The latest export lives with the version in the byline, clear of the sticky bars. */
+#lib-pdf-status:empty { display: none; }
+#lib-pdf-status { flex-wrap: wrap; height: auto; white-space: normal; overflow-wrap: anywhere; min-width: 0; }
 
 .lib-made-from {
   color: var(--fx-muted);
   font-size: var(--fx-text-sm);
 }
 
-/* The links to a PDF and to its source, as the reading view's links are. */
-.lib-export a,
+/* The link from a PDF to its source. */
 .lib-made-from a {
   color: var(--fx-accent-ink);
   text-decoration: underline;
@@ -42,19 +35,4 @@
   font-weight: 600;
   letter-spacing: var(--fx-track-caps, 0.04em);
   text-transform: uppercase;
-}
-
-.lib-brand-accent {
-  display: flex;
-  align-items: center;
-  gap: var(--fx-space-2);
-}
-
-.lib-brand-accent input[type="color"] {
-  width: var(--fx-control-h);
-  height: var(--fx-control-h);
-  padding: 2px;
-  border: 1px solid var(--fx-line-strong);
-  border-radius: var(--fx-radius);
-  background: var(--fx-surface);
 }

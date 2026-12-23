@@ -9,11 +9,7 @@ import { getDocumentDetail } from "@/lib/documents/queries";
 import { templatize } from "@/lib/documents/templates";
 import { templatizeBodySchema } from "./schemas";
 
-/**
- * POST /api/v1/documents/{id}/templatize — "save as template" (spec §4):
- * deep-copies the document (any status) into a fresh template whose
- * recipients become role-labeled placeholders with no credentials.
- */
+/** The copy's recipients become role-labeled placeholders with no credentials. */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }): Promise<Response> {
   const key = await requireApiKey(req);
   if (key instanceof Response) return key;

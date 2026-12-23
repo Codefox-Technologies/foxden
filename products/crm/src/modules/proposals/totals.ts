@@ -1,22 +1,10 @@
 /**
- * What a quote comes to.
- *
- * All of it is integer arithmetic on bigints. A line is
- *
- *     quantity × unit price × (1 − line discount)
- *
- * and the quote is the sum of those, times (1 − overall discount). Doing that
- * in floating point would drift a cent at a time across a long quote and the
- * customer would be the one to notice, so the two fractional inputs are scaled
- * to integers first: quantity is `numeric(12,3)` so it becomes thousandths,
- * and a percentage is `numeric(5,2)` so it becomes basis points.
- *
- * Rounding is half away from zero, applied once per line and once at the end —
- * the same rule a spreadsheet uses, so a customer checking the arithmetic by
- * hand gets our number.
+ * Integer arithmetic on bigints only: floating point drifts cents across a long quote. Quantity
+ * `numeric(12,3)` becomes thousandths and a percentage `numeric(5,2)` basis points. Rounding is half away
+ * from zero, once per line and once at the end, as a spreadsheet does.
  */
 
-/** Read a fixed-point decimal string ("2.500", "-12.50") as a scaled integer. */
+/** A fixed-point decimal string ("2.500", "-12.50"). */
 export function scaledInt(value: string, decimals: number): bigint {
   const trimmed = value.trim();
   const match = /^(-?)(\d*)(?:\.(\d*))?$/.exec(trimmed);
@@ -24,15 +12,13 @@ export function scaledInt(value: string, decimals: number): bigint {
     throw new Error(`Not a number: ${value}`);
   }
   const [, sign, whole = "", frac = ""] = match;
-  // Longer fractions than the column holds are truncated, not rounded: the
-  // value came out of a numeric column of exactly this scale, so a longer one
-  // is a caller passing something the database would have rounded anyway.
+  // Longer fractions than the column holds are truncated, not rounded.
   const padded = frac.padEnd(decimals, "0").slice(0, decimals);
   const magnitude = BigInt(`${whole || "0"}${padded}`);
   return sign === "-" ? -magnitude : magnitude;
 }
 
-/** Divide, rounding half away from zero. */
+/** Half away from zero. */
 function divRound(numerator: bigint, denominator: bigint): bigint {
   const negative = numerator < 0n;
   const abs = negative ? -numerator : numerator;
@@ -46,11 +32,10 @@ export interface QuoteLineAmounts {
   unitPriceCentimes: bigint;
   /** numeric(5,2) as it comes back from the driver. */
   discountPct: string;
-  /** This line's own tax rate, numeric(5,2); null or absent is the quote's (DEAL-13). */
+  /** null or absent is the quote's rate. */
   taxPct?: string | null;
 }
 
-/** What one line comes to, after its own discount. */
 export function lineTotalCentimes(line: QuoteLineAmounts): bigint {
   const qtyMilli = scaledInt(line.quantity, 3);
   const discountBps = scaledInt(line.discountPct, 2);
@@ -61,7 +46,6 @@ export function lineTotalCentimes(line: QuoteLineAmounts): bigint {
 interface QuoteTotals {
   /** The lines added up, each already carrying its own discount. */
   subtotalCentimes: bigint;
-  /** What the overall discount takes off the subtotal. */
   discountCentimes: bigint;
   /** The net: after the overall discount, before tax. */
   totalCentimes: bigint;
@@ -69,22 +53,13 @@ interface QuoteTotals {
   taxCentimes: bigint;
   /** The tax at each rate the lines carry, highest rate first; one entry while they share the quote's. */
   taxes: Array<{ pct: string; taxCentimes: bigint }>;
-  /** What the customer pays. */
   grandTotalCentimes: bigint;
 }
 
 /**
- * What the whole quote comes to: the overall discount, then the tax.
- *
- * Tax is charged on the post-discount net, never per line: a per-line pass
- * would round once more per line for nothing a customer could see. A line may
- * carry its own rate (DEAL-13); the lines that share a rate are then taxed
- * together, each rate's subtotal taken through the overall discount and
- * rounded once, as an invoice's tax summary does. While every line is at one
- * rate, the quote's by default, that is exactly the single tax it always was.
- * The grand total is derived by ADDITION for the same reason
- * `discountCentimes` is derived by subtraction: the rows on the printed page
- * have to add up exactly, not nearly.
+ * The overall discount, then tax on the net, never per line. Lines that share a rate are taxed together:
+ * each rate's subtotal goes through the overall discount and is rounded once. The grand total is derived
+ * by addition and the discount by subtraction, so the printed rows add up exactly.
  */
 export function quoteTotals(
   lines: QuoteLineAmounts[],
@@ -93,7 +68,7 @@ export function quoteTotals(
 ): QuoteTotals {
   const discountBps = scaledInt(overallDiscountPct, 2);
   const net = (amount: bigint) => divRound(amount * (10_000n - discountBps), 10_000n);
-  // Lines by rate, keyed in basis points so "20" and "20.00" are one rate.
+  // Keyed in basis points, so "20" and "20.00" are one rate.
   const byRate = new Map<bigint, { pct: string; subtotal: bigint }>();
   let subtotalCentimes = 0n;
   for (const line of lines) {

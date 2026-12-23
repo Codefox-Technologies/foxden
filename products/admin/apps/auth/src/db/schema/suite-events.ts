@@ -4,19 +4,16 @@ import type { SuiteEvent } from "@codefox/shared/contracts/suite-events.ts";
 import { identities } from "./identity";
 
 /**
- * The suite event router (migration `0037_suite_events`, `modules/suite-events/service.ts`).
- * Events hold ids and enum-like facts only; a subscription's secret is encrypted at rest
- * and never read back to a page or a tool. `event_deliveries` is the queue and the log.
+ * Events hold ids and enum-like facts only. A subscription's secret is encrypted at rest and never read back
+ * to a page or a tool.
  */
 export const DELIVERY_STATUSES = ["pending", "delivered", "dead"] as const;
 
 export const suiteEvents = pgTable(
   "suite_events",
   {
-    /** `sev_…` */
     id: text("id").primaryKey(),
     product: text("product").notNull(),
-    /** The producer's own id; unique per product. */
     eventId: text("event_id").notNull(),
     type: text("type").notNull(),
     occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
@@ -27,7 +24,6 @@ export const suiteEvents = pgTable(
 );
 
 export const eventSubscriptions = pgTable("event_subscriptions", {
-  /** `esb_…` */
   id: text("id").primaryKey(),
   name: text("name").notNull(),
   url: text("url").notNull(),
@@ -36,7 +32,7 @@ export const eventSubscriptions = pgTable("event_subscriptions", {
   /** Empty means every type. */
   types: text("types").array().notNull().default(sql`'{}'::text[]`),
   enabled: boolean("enabled").notNull().default(true),
-  /** A suite product's own subscription (0042): made and changed only by that product's ask; NULL for an operator's. */
+  /** A suite product's own subscription, made and changed only by that product's ask; NULL for an operator's. */
   app: text("app"),
   createdBy: text("created_by").references(() => identities.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -45,7 +41,6 @@ export const eventSubscriptions = pgTable("event_subscriptions", {
 export const eventDeliveries = pgTable(
   "event_deliveries",
   {
-    /** `edl_…` */
     id: text("id").primaryKey(),
     subscriptionId: text("subscription_id")
       .notNull()

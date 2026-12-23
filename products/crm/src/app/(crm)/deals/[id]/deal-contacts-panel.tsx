@@ -15,7 +15,6 @@ import { RowActions } from "@brand/react/RowActions";
 import { Popup } from "@/components/popup";
 import { ModalFooter } from "@/components/modal";
 
-/** The panel's own slice of the query string, and the scroll target it comes back to: the People card's id. */
 const SEARCH_PARAM = "dcq";
 const PEOPLE_ANCHOR = "also-on";
 
@@ -44,18 +43,7 @@ interface DealPeopleLabels {
   noMatch: string;
 }
 
-/**
- * The "+" Bastian drew on the CONTACT card.
- *
- * "Kofi and Tomas sat with us, I converted Kofi into an opportunity and want
- * to do the same with Tomas but don't want my stats saying there's two
- * opportunities."
- *
- * So the extra people live under the main contact rather than in a second
- * opportunity. Adding a lead here converts it onto THIS deal — it leaves the
- * open-leads queue, and the funnel counts one opportunity, not two. The add
- * form opens in a dialog from the People card's head.
- */
+/** Adding a lead here converts it onto THIS deal, so the funnel counts one opportunity, not one per person. */
 export function AddDealPerson({
   dealId,
   options,
@@ -65,14 +53,11 @@ export function AddDealPerson({
 }: {
   dealId: string;
   options: DealContactOption[];
-  /** What the list was narrowed by, echoed back so the box keeps what you typed. */
   search: string;
   truncated: boolean;
   labels: DealPeopleLabels;
 }) {
   return (
-    // A search arrives as a fresh page render, so the dialog comes back open on
-    // the results you asked for.
     <Popup label={labels.add} icon={<Plus className="size-3.5" aria-hidden />} title={labels.addTitle} defaultOpen={Boolean(search)}>
       <AddPersonForm dealId={dealId} options={options} search={search} truncated={truncated} labels={labels} />
     </Popup>
@@ -103,9 +88,7 @@ function AddPersonForm({
   const elsewhere = options.filter((o) => !o.sameCompany);
   return (
     <div className="space-y-3">
-      {/* Ordering puts the right company on top; it cannot put everyone in a
-          200-row <select>. This goes back to the database for the name you
-          type, as a plain GET, and comes back to this card. */}
+      {/* A <select> cannot hold everyone, so this searches the database, as a plain GET back to this card. */}
       <form method="get" action={`#${PEOPLE_ANCHOR}`} className="flex gap-1.5">
         <input
           type="search"
@@ -124,9 +107,10 @@ function AddPersonForm({
           <option value="" disabled>
             {labels.choose}
           </option>
-          {/* Same company first — that is who you are looking for — but never
-              the only option: a colleague whose company was recorded
-              differently, or not at all, still has to be reachable. */}
+          {/*
+           * Same company first, but never the only option: a colleague's company may be recorded differently, or not
+           * at all.
+           */}
           {here.length > 0 ? (
             <optgroup label={labels.sameCompany}>
               {here.map((o) => (
@@ -146,8 +130,6 @@ function AddPersonForm({
             </optgroup>
           ) : null}
         </Select>
-        {/* A cut list says so. Silently dropping the person being looked for is
-            how the picker looked broken rather than full. */}
         {options.length === 0 ? (
           <p className="text-xs text-muted-foreground/80">{labels.noMatch}</p>
         ) : truncated ? (
@@ -159,7 +141,6 @@ function AddPersonForm({
   );
 }
 
-/** Everyone else on the opportunity, each with a way off it. */
 export function DealPeopleList({ dealId, people, labels }: { dealId: string; people: PanelContact[]; labels: DealPeopleLabels }) {
   const tc = useTranslations("common");
   if (people.length === 0) return <p className="text-xs text-muted-foreground/70">{labels.empty}</p>;

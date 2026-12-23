@@ -1,21 +1,6 @@
 /**
- * CSV import for the product catalogue — the plan's "an admin can import a
- * product list from a spreadsheet".
- *
- * Mirrors the companies importer (parse → map columns → preview → commit) and
- * reuses the RFC-4180 `parseCsv` and row cap from the capture module rather
- * than growing a second parser. What differs is the merge rule, and the
- * difference is deliberate:
- *
- *   - descriptive columns (name, description, unit) **fill blanks only**, the
- *     same rule companies use, so a re-import cannot quietly rewrite the
- *     catalogue somebody has been curating by hand;
- *   - the price column **overwrites**, because re-importing a price list is
- *     exactly how a price rise arrives, and a fill-blanks-only price would
- *     make the second import a no-op.
- *
- * A spreadsheet here means a CSV. Nothing in this app reads .xlsx, and adding
- * a parser for it is a bigger decision than this import needs.
+ * The merge rule: name, description and unit fill blanks only, so a re-import cannot rewrite a catalogue
+ * curated by hand. The price overwrites, because re-importing a price list is how a price rise arrives.
  */
 
 import { eq, sql } from "drizzle-orm";
@@ -29,14 +14,11 @@ import { ProductError, createProduct, setPrice, updateProduct } from "./service"
 
 import { PRODUCT_CSV_FIELD_LABELS, type ProductCsvField } from "./csv-fields";
 
-export { PRODUCT_CSV_FIELD_LABELS, type ProductCsvField };
+export type { ProductCsvField };
 
 /**
- * Guess a column mapping from header names (en + fr).
- *
- * Order matters and narrowest wins: a column headed "Product code" has to land
- * on `sku` before the broad `name` test can claim it, and "Unit price" has to
- * reach `price` before `unit` sees it.
+ * Order matters and narrowest wins: "Product code" has to reach `sku` before the broad `name` test, and
+ * "Unit price" has to reach `price` before `unit`.
  */
 export function guessProductMapping(headers: string[]): ProductCsvField[] {
   return headers.map((raw) => {
@@ -51,7 +33,7 @@ export function guessProductMapping(headers: string[]): ProductCsvField[] {
   });
 }
 
-export interface ProductCsvInput {
+interface ProductCsvInput {
   name: string;
   sku?: string;
   description?: string;
@@ -60,10 +42,8 @@ export interface ProductCsvInput {
 }
 
 /**
- * Per-column caps mirroring `productInputSchema` — nothing re-parses a row on
- * the way in, so an over-long name lands in the column and then bricks the
- * product's own edit form, which does parse. Truncating keeps the row rather
- * than dropping a real product.
+ * Must match `productInputSchema`: nothing re-parses a row on the way in, so an over-long name would break
+ * the product's own edit form.
  */
 /** What `parseAmountToCentimes` will accept once the cell is normalized. */
 const AMOUNT = /^-?\d+(\.\d{1,2})?$/;
@@ -76,7 +56,7 @@ const FIELD_MAX: Record<Exclude<ProductCsvField, "skip">, number> = {
   price: 30,
 };
 
-export function rowToProductInput(
+function rowToProductInput(
   row: string[],
   mapping: ProductCsvField[],
 ): ProductCsvInput | { error: string } {
@@ -88,8 +68,7 @@ export function rowToProductInput(
   const sku = get("sku");
   if (!name && !sku) return { error: "Missing name and code" };
   return {
-    // A price list exported from an ERP often carries the code but not a
-    // separate name column; the code is a usable label until someone edits it.
+    // A price list exported from an ERP often has the code but no name column.
     name: name || sku,
     sku: sku || undefined,
     description: get("description") || undefined,
@@ -98,7 +77,7 @@ export function rowToProductInput(
   };
 }
 
-/** Find the product a row means: by code first, then by exact name. */
+/** By code first, then by exact name. */
 async function findExisting(
   db: DbOrTx,
   input: ProductCsvInput,
@@ -109,10 +88,8 @@ async function findExisting(
     description: products.description,
     unit: products.unit,
   };
-  // A row that carries a code is identified BY that code, full stop. Falling
-  // back to the name would let "EP-9000 / Centrifuge" land on the existing
-  // "EP-5810R / Centrifuge" and update the wrong product — and then the new one
-  // never gets created at all. Only a row with no code is matched by name.
+  // A row with a code is identified by that code only: falling back to the name would update the wrong
+  // product and never create the new one.
   if (input.sku) {
     const [bySku] = await db
       .select(columns)
@@ -136,7 +113,6 @@ export interface ProductRowPreview {
   willUpdate: { id: string; name: string } | null;
 }
 
-/** Which rows create a product and which land on one that already exists. */
 export async function previewProductImport(
   db: DbOrTx,
   rows: string[][],
@@ -158,8 +134,7 @@ export async function previewProductImport(
     previews.push({
       index: i,
       input: parsed,
-      // The commit refuses a price it cannot read, and a row refused there is
-      // silently absent from a preview that said it was fine. Say it here.
+      // The commit refuses a price it cannot read, so the preview has to say so.
       problem: parsed.price !== undefined && !AMOUNT.test(parsed.price)
         ? `"${parsed.price}" is not an amount`
         : null,
@@ -176,13 +151,7 @@ export interface ProductImportResult {
   skipped: number;
 }
 
-/**
- * Apply the import. `priceListId` is where any mapped price column lands.
- *
- * Mapping a price column with no list chosen is refused outright rather than
- * imported without the prices: an admin who mapped the column meant the prices
- * to arrive, and a silent half-import is the worst of the three outcomes.
- */
+/** A mapped price column with no list chosen is refused, not imported without the prices. */
 async function commitProductImport(
   tx: DbOrTx,
   rows: string[][],
@@ -208,10 +177,8 @@ async function commitProductImport(
 
   const result: ProductImportResult = { created: 0, updated: 0, priced: 0, skipped: 0 };
 
-  // ponytail: a row at a time, like every other importer here — two lookups
-  // and up to two writes each. At the 10 000-row cap that is a long
-  // transaction; if a real catalogue makes it too long, the fix is to batch
-  // the lookups by code, not to loosen the cap.
+  // A row at a time, so at the 10 000-row cap this is a long transaction. If that hurts, batch the lookups
+  // by code rather than loosening the cap.
 
   for (const row of rows) {
     const parsed = rowToProductInput(row, mapping);
@@ -225,8 +192,7 @@ async function commitProductImport(
 
     if (existing) {
       productId = existing.id;
-      // Fill blanks only — a re-import must not overwrite a description
-      // somebody wrote by hand.
+      // Fill blanks only: a re-import must not overwrite a description somebody wrote by hand.
       const patch: { description?: string; unit?: string } = {};
       if (parsed.description && !existing.description) patch.description = parsed.description;
       if (parsed.unit && !existing.unit) patch.unit = parsed.unit;
@@ -239,8 +205,8 @@ async function commitProductImport(
         ({ productId } = await createProduct(tx, parsed, actorUserId));
         result.created++;
       } catch (err) {
-        // Two rows in one file claiming the same code: the first wins and the
-        // second is reported rather than taking the whole import down.
+        // Two rows in one file with the same code: the first wins and the second is reported, rather than taking
+        // the whole import down.
         if (err instanceof ProductError) {
           result.skipped++;
           continue;
@@ -258,8 +224,8 @@ async function commitProductImport(
         );
         result.priced++;
       } catch (err) {
-        // An unparseable price is a bad cell, not a bad import. The product is
-        // already in; the row is counted as skipped so the report is honest.
+        // A price that cannot be read is a bad cell, not a bad import. The product is already in; the row is
+        // counted as skipped.
         if (err instanceof ProductError) {
           result.skipped++;
           continue;
@@ -272,11 +238,6 @@ async function commitProductImport(
   return result;
 }
 
-/**
- * A CSV's text imported as Settings → Catalogue's import does (and
- * `import_products` over MCP, FNC-529): its headings mapped the same way, or
- * as `mapping` says, any price onto `priceListId`.
- */
 export async function importProductsCsv(
   tx: DbOrTx,
   text: string,

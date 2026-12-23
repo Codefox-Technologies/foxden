@@ -2,16 +2,8 @@ import { getTranslations } from "next-intl/server";
 import { RecordNotFound } from "@/components/route-states";
 
 /**
- * A 404 inside the CRM.
- *
- * Twelve `notFound()` calls — nine for a record that does not exist or was
- * deleted in another tab (a deal, contact, lead, company, partner, campaign),
- * one for an acquisition prospect somebody else owns, and two guarding the Lusha
- * feature flag — landed on Next's built-in "404 | This page could not be found":
- * black on white, no sidebar, no link back. Staff-facing, so unlike the portal's it
- * can afford to be helpful rather than deliberately vague; there is no
- * cross-tenant record to leak here, only rows this person is already allowed to
- * read.
+ * Unlike the portal's, this may be helpful: a person here may read every record, so there is nothing to
+ * leak.
  */
 export default async function CrmNotFound() {
   const t = await getTranslations("nav");

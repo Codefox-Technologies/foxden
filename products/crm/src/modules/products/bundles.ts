@@ -6,7 +6,6 @@ import { writeAudit } from "@/modules/activities/service";
 import { ProductError } from "./service";
 import type { BundleInput, BundleUpdate } from "./validation";
 
-/** One member of a bundle, with enough to render the row. */
 interface BundleItemRow {
   productId: string;
   sku: string | null;
@@ -17,7 +16,6 @@ interface BundleItemRow {
   position: number;
 }
 
-/** A bundle with what is in it, in the order the author put it. */
 interface BundleRow {
   id: string;
   name: string;
@@ -27,11 +25,8 @@ interface BundleRow {
 }
 
 /**
- * One line a bundle expands into, priced against a chosen list.
- *
- * `unitPriceCentimes` is null when the list carries no price for that product.
- * The caller decides what to do about it — the quote builder shows the line and
- * asks for a price rather than dropping a member on the floor silently.
+ * `unitPriceCentimes` is null when the list has no price for the product: the quote builder shows the line
+ * and asks for one rather than dropping it silently.
  */
 interface ExpandedBundleLine {
   productId: string;
@@ -42,12 +37,7 @@ interface ExpandedBundleLine {
   unitPriceCentimes: string | null;
 }
 
-/**
- * Bundles, name order, each with its members.
- *
- * Two queries rather than one join, same reason as the catalogue: a bundle of
- * four products would come back four times and the fold would have to undo it.
- */
+/** Two queries, not one join: a bundle of four products would come back four times. */
 export async function listBundles(
   db: DbOrTx,
   filters: { query?: string; includeInactive?: boolean; limit?: number; offset?: number } = {},
@@ -106,15 +96,9 @@ export async function listBundles(
 }
 
 /**
- * Turn a bundle into the lines a quote would carry, priced against one list.
- *
- * This is the whole point of a bundle. What comes back is a copy: nothing here
- * links a quote line back to the bundle, so editing the bundle afterwards
- * cannot reach into a quote a customer already has.
- *
- * Withdrawn products are still expanded. A bundle that names one is a bundle
- * that needs fixing, and silently shortening it would hide that from the rep
- * mid-quote.
+ * Returns a copy with no link back to the bundle, so editing the bundle later cannot reach into a quote a
+ * customer has. Withdrawn products are still expanded: silently shortening the quote would hide that the
+ * bundle needs fixing.
  */
 export async function expandBundle(
   db: DbOrTx,
@@ -157,7 +141,7 @@ export async function expandBundle(
   }));
 }
 
-/** Create a bundle. Empty to begin with — members go on with `setBundleItem`. */
+/** Empty to begin with. */
 export async function createBundle(
   tx: DbOrTx,
   input: BundleInput,
@@ -184,7 +168,6 @@ export async function createBundle(
   return { bundleId: id };
 }
 
-/** Patch a bundle's own fields. Its members are managed separately. */
 export async function updateBundle(
   tx: DbOrTx,
   bundleId: string,
@@ -197,8 +180,7 @@ export async function updateBundle(
   if (patch.name !== undefined) {
     const name = patch.name.trim();
     if (!name) throw new ProductError("A bundle needs a name.");
-    // Renaming into a name already taken hits the same unique constraint
-    // `createBundle` refuses on; catching it here keeps the message readable.
+    // The unique constraint would refuse it too, but as a driver error nobody can read.
     if (name !== before.name) {
       const [clash] = await tx
         .select({ id: bundles.id })
@@ -229,7 +211,7 @@ export async function updateBundle(
   });
 }
 
-/** Delete a bundle. Its membership rows go; the products stay. */
+/** Its membership rows go; the products stay. */
 export async function deleteBundle(
   tx: DbOrTx,
   bundleId: string,
@@ -249,18 +231,14 @@ export async function deleteBundle(
   return { deleted: true };
 }
 
-/**
- * Put a product in a bundle, or change how many of it. Idempotent — the pair is
- * the key, so calling it again sets the quantity rather than adding a row.
- */
+/** Idempotent: the pair is the key, so calling it again sets the quantity. */
 export async function setBundleItem(
   tx: DbOrTx,
   input: { bundleId: string; productId: string; quantity: string; position?: number },
   actorUserId: string,
 ): Promise<void> {
-  // Shape first, then value. `Number()` happily accepts "1e9", " 2 " and
-  // "Infinity"; numeric(12,3) accepts none of them, so the driver would raise
-  // instead of the service, and "0.0001" would round to 0.000 and quote nothing.
+  // Shape first, then value: `Number()` accepts "1e9", " 2 " and "Infinity", which numeric(12,3) refuses,
+  // and "0.0001" would round to 0.000 and quote nothing.
   if (
     !/^\d{1,9}(\.\d{1,3})?$/.test(input.quantity.trim()) ||
     !(Number(input.quantity) > 0)
@@ -302,7 +280,6 @@ export async function setBundleItem(
   });
 }
 
-/** Take a product out of a bundle. Every other bundle keeps it. */
 export async function removeBundleItem(
   tx: DbOrTx,
   input: { bundleId: string; productId: string },

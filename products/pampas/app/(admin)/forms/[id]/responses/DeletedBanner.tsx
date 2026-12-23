@@ -8,11 +8,6 @@ import { Alert } from "@/packages/brand/react/Notice";
 import { toast, toastError } from "@/packages/brand/react/Toaster";
 import { isRedirect } from "@/packages/brand/react/toast-store";
 
-/**
- * The notice on a respondent-deleted response (§10): the purge date and the
- * one way out, restoring inside the 30-day grace window. Deliveries the
- * deletion cancelled are never re-sent.
- */
 export function DeletedBanner({
   purgedOn,
   restore,

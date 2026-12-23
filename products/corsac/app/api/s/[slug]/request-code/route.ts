@@ -9,11 +9,7 @@ import { OtpLockedError } from "@/lib/otp";
 import { RateLimitedError } from "@/lib/rate-limit";
 import { boundedJson } from "@codefox/shared/http/body";
 
-/**
- * POST /api/s/{slug}/request-code — public identity capture for the §8
- * direct-link flow (no API key): validates name+email, then emails a
- * 6-digit code. Abuse-limited per IP and per slug inside the service.
- */
+/** Public, no API key. Abuse-limited per IP and per slug inside the service. */
 
 const bodySchema = z
   .object({
@@ -27,8 +23,7 @@ export async function POST(
   ctx: { params: Promise<{ slug: string }> },
 ): Promise<Response> {
   const { slug } = await ctx.params;
-  // No code can reach anyone with mail off: refuse rather than answer ok and
-  // leave the visitor waiting.
+  // No code can arrive with mail off: refuse rather than leave the visitor waiting.
   if (codesCannotArrive())
     return problem(503, "Mail is off", "This server does not send email yet, so no code can be sent. Ask the sender for the document instead.");
   const { ip } = extractMeta(req);

@@ -15,17 +15,8 @@ export interface PortalNavItem {
 }
 
 /**
- * The portal's whole navigation, marked where you are. Nothing here routes
- * into the CRM.
- *
- * Two shapes of one list: pills in the header from 640px, and on a phone a tab
- * bar at the thumb, where a partner who opens the portal from an email on the
- * train can reach every place without scrolling back up. Upload a lead is the
- * centre tab there, filled, because it is the one thing a partner does rather
- * than reads; in the header it is a button of its own (the layout's).
- *
- * Only this much is a client component: which items exist is a settings read
- * on the server, which one is active is a browser fact.
+ * Nothing here routes into the CRM. Which items exist is a settings read on the server; which one is
+ * active is a browser fact.
  */
 export function PortalNav({
   items,
@@ -39,8 +30,7 @@ export function PortalNav({
   shape: "pills" | "tabs";
 }) {
   const path = usePathname();
-  // Every href starts with `/portal`, so home needs an exact match or it would
-  // light up on every screen in the portal.
+  // Every href starts with `/portal`, so home needs an exact match.
   const isActive = (href: string) => (href === "/portal" ? path === "/portal" : path.startsWith(href));
   const tabs = upload ? [...items.slice(0, 2), upload, ...items.slice(2)] : items;
 

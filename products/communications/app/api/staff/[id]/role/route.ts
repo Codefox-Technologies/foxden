@@ -9,10 +9,7 @@ import { staffPathSchema, staffRoleInputSchema } from "@/lib/http/schemas";
 export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ id: string }> };
 
-// Its own route rather than a `role` field on `PATCH /api/staff/:id`: that body is `{ active }` and one carrying
-// both would be two changes under one audit row. The administrator check, the lock and the last-administrator
-// invariant all live in `setUserRole`, which `set_staff_role` calls too — the route adds the origin and guard
-// checks every staff mutation here makes, and nothing else.
+// Not a `role` field on `PATCH /api/staff/:id`: a body carrying both would be two changes under one audit row.
 export async function PATCH(request: Request, context: Context): Promise<Response> {
   return routeResponse(async () => {
     requireSameOrigin(request);

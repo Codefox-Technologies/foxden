@@ -20,13 +20,13 @@ import type { Capabilities, Env } from "../term/capabilities.ts";
 const HOST_PATTERN = /^(?:[A-Za-z0-9._-]+@)?[A-Za-z0-9._-]+(?::\d{1,5})?$/;
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
-export const ENVIRONMENT_STATUSES = ["provisioning", "installing", "healthy", "unhealthy", "failed", "ejected"] as const;
+const ENVIRONMENT_STATUSES = ["provisioning", "installing", "healthy", "unhealthy", "failed", "ejected"] as const;
 
 /** One stretch of a module being enabled in an environment (issue #736). The
  * registry: not the box, is the record billing reads, so a module enabled
  * mid-month and dropped later is two dates here, not a guess from `compose ps`.
  * `to` is null while the module is on. */
-export const ModuleSpanSchema = z.object({
+const ModuleSpanSchema = z.object({
   id: z.string().min(1),
   from: z.string().min(1),
   to: z.string().nullable(),
@@ -36,7 +36,7 @@ export type ModuleSpan = z.infer<typeof ModuleSpanSchema>;
 /** What the provisioner knows about a box it made (canon §5.5): customer, the
  * VM, the hosts, where the secrets are, and the phase the run reached: written
  * at every phase change, so a run that died still names the server it made. */
-export const EnvironmentSchema = z.object({
+const EnvironmentSchema = z.object({
   customer: z.string().regex(ID_PATTERN),
   domain: z.string().min(1),
   /** Every public host the products answer on. */
@@ -68,7 +68,7 @@ export const EnvironmentSchema = z.object({
 });
 export type Environment = z.infer<typeof EnvironmentSchema>;
 
-export const BoxSchema = z.object({
+const BoxSchema = z.object({
   id: z.string().regex(ID_PATTERN, "an id is lowercase letters, digits and hyphens"),
   host: z.string().regex(HOST_PATTERN, "a host is [user@]host[:port]"),
   identity: z.string().min(1).optional(),
@@ -79,7 +79,7 @@ export const BoxSchema = z.object({
   environment: EnvironmentSchema.optional(),
 });
 
-export const FleetSchema = z.object({
+const FleetSchema = z.object({
   v: z.literal(1),
   boxes: z.array(BoxSchema).min(1),
 });

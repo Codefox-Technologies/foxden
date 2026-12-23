@@ -11,22 +11,11 @@ export const metadata = { title: "Connect a device" };
 export const dynamic = "force-dynamic";
 
 /**
- * Where `foxden login` sends the operator — the human half of the device grant.
- *
- * Three things this page owes the person standing in front of it:
- *
- *  1. **Sign-in first, through the console's own front door.** No new
- *     credential path: it redirects to `/signin`, which is Google (and the
- *     email fallback), and comes back here. This page never authenticates
- *     anybody itself.
- *  2. **Name the risk in the copy.** The one attack a device grant has is a
- *     stranger reading their code to somebody over the phone, so "only approve
- *     a code you are looking at in your own terminal" is the page's most
- *     load-bearing sentence, and Deny is a real button beside Approve rather
- *     than a closed tab.
- *  3. **Say who is approving.** The token is issued to the signed-in identity,
- *     not to whoever typed the code, so the address it will be bound to is on
- *     screen before the button is pressed.
+ * The human half of the device grant (`foxden login`).
+ * 1. It never authenticates anybody itself: it redirects to `/signin` and back.
+ * 2. The one attack is a stranger reading their code to somebody, so the sentence about approving only a code
+ * in your own terminal must stay, and Deny is a real button.
+ * 3. The token is issued to the signed-in identity, so its address is on screen before the button is pressed.
  */
 export default async function DevicePage({
   searchParams,
@@ -39,9 +28,6 @@ export default async function DevicePage({
 
   const identity = await getCurrentIdentity();
   if (!identity) {
-    // Carry the code through the sign-in round trip, so the operator lands
-    // back here with the form already filled rather than having to find the
-    // terminal window again.
     const next = rawCode ? `/device?code=${encodeURIComponent(rawCode)}` : "/device";
     redirect(`/signin?next=${encodeURIComponent(next)}`);
   }
@@ -87,8 +73,7 @@ export default async function DevicePage({
           </div>
 
           <div className="mt-6 flex gap-3">
-            {/* Plain form posts: this page has to work with no JavaScript,
-                like the sign-in page it follows. */}
+            {/* Plain form posts: this page has to work with no JavaScript. */}
             <form action={approveDevice} className="flex-1">
               <input type="hidden" name="user_code" value={code} />
               <Button

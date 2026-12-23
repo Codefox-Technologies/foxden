@@ -7,18 +7,20 @@ import { Field } from "@brand/react/controls";
 import { DateField, useZoneHint } from "@/components/fields";
 import { ModalFooter } from "@/components/modal";
 import { buttonClass } from "@brand/react/controls";
+import { AppRecord } from "@brand/react/OtherApp";
 import { ActionForm } from "@/components/action-form";
-import { Card } from "@/components/ui";
+import { Card, Select } from "@/components/ui";
+import { useTranslations } from "next-intl";
+import { formatCentimes } from "@/common/money";
+import { thePaperFirst } from "@/modules/paper/quote-kind";
+import type { QuoteValueQuestion } from "@/modules/proposals/deal-value";
+import { quoteFigure } from "@/modules/proposals/quote-figure";
 import { confirmProposalAction, dismissProposalAction } from "../actions";
 
 /**
- * Play 18: the closing paper (its kind's own name, N1) came back signed, and a rule proposed the win.
- *
- * Nothing here moves the deal on its own. Confirm is the ordinary stage move —
- * every guard included — with the one field a signature cannot supply and Pulse
- * requires: the agreed start date. When a guard would refuse, the button says
- * why before anybody presses it; the evidence is never hidden because the
- * decision is blocked.
+ * The closing paper came back signed and a rule proposed the win. Nothing here moves the deal on its own:
+ * Confirm is the ordinary stage move, every guard included, with the agreed start date Pulse requires. A
+ * refusal is said before anybody presses it.
  */
 export function WinProposal({
   proposalId,
@@ -32,18 +34,18 @@ export function WinProposal({
   blocked,
   startDate,
   pulseHandoff,
+  askRenewal,
+  otherValue,
 }: {
   proposalId: string;
   dealId: string;
-  /** "Signed by Matthew Adams on 15 September." */
   headline: string;
   toStage: string;
-  /** The proposed stage is the won one, by its flag rather than its name (N1). */
+  /** The proposed stage is the won one, by its flag rather than its name. */
   toWon: boolean;
-  /** What the closing paper is called: its kind's own name ("SOW"). */
   paper: string;
   documentTitle: string | null;
-  /** The sealed PDF when the suite rail brought it, else Corsac's own page. */
+  /** The sealed PDF when Corsac sent it, else Corsac's own page. */
   documentHref: string | null;
   /** Why Confirm is refused right now, in the service's words. */
   blocked: string | null;
@@ -51,7 +53,10 @@ export function WinProposal({
   startDate: string;
   /** Pulse is configured: the win carries the start date to it, so it is required. */
   pulseHandoff: boolean;
+  askRenewal: boolean;
+  otherValue: QuoteValueQuestion | null;
 }) {
+  const t = useTranslations("stageMoves");
   const confirm = useConfirm();
   const zoneHint = useZoneHint();
   const pulse = blocked?.startsWith("Pulse qualification has not completed") ?? false;
@@ -60,17 +65,13 @@ export function WinProposal({
     <Card className="p-5 ring-2 ring-primary/25 v9:ring-1 v9:ring-[var(--fx-attention-edge)]">
       <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
         <FileCheck2 className="size-4 text-accent-600" aria-hidden />
-        The {paper} came back signed
+        {thePaperFirst(paper)} came back signed
       </h2>
       <p className="mt-1 text-sm text-foreground">
         {headline} {blocked ? null : won ? "Mark this opportunity won?" : `Move it to ${toStage}?`}
       </p>
       {documentHref ? (
-        <p className="mt-1 text-xs">
-          <a href={documentHref} target="_blank" rel="noreferrer" className="font-medium text-accent-700 underline">
-            {documentTitle ?? "The signed document"}
-          </a>
-        </p>
+        <AppRecord app="corsac" size="sm" className="mt-1" name={documentTitle ?? "The signed document"} href={documentHref} />
       ) : null}
       {blocked ? (
         <p className="mt-2 text-xs text-danger-600" role="alert">
@@ -98,6 +99,27 @@ export function WinProposal({
               <Field label="Agreed start date" hint={zoneHint}>
                 <DateField name="agreedStart" required={pulseHandoff} defaultValue={startDate} autoFocus />
               </Field>
+              {won && otherValue ? (
+                <Field
+                  label={t("valueTitle")}
+                  hint={t(otherValue.accepted ? "valueAccepted" : "valueSent", { no: otherValue.quoteNo, total: formatCentimes(otherValue.totalCentimes, otherValue.currency) })}
+                >
+                  <Select name="quoteValue" required defaultValue="">
+                    <option value="" disabled>
+                      {t("valueChoose")}
+                    </option>
+                    <option value={quoteFigure(otherValue)}>{t("valueUse", { total: formatCentimes(otherValue.totalCentimes, otherValue.currency) })}</option>
+                    <option value="keep">
+                      {otherValue.valueCentimes ? t("valueKeep", { value: formatCentimes(otherValue.valueCentimes, otherValue.valueCurrency) }) : t("valueKeepUnset")}
+                    </option>
+                  </Select>
+                </Field>
+              ) : null}
+              {won && askRenewal ? (
+                <Field label={t("winRenews")} hint={t("winRenewsHint")}>
+                  <DateField name="renewsOn" />
+                </Field>
+              ) : null}
               <ModalFooter label={won ? "Mark won" : "Move it"} />
             </ActionForm>
           </DialogContent>

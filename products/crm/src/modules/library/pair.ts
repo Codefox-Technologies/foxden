@@ -3,17 +3,12 @@ import { libraryClientSpacePath } from "@codefox/shared/contracts/library-fennec
 import { allowedEmailDomains, env, features } from "@/config/env";
 
 /**
- * Whether this Fennec can keep its client documents in Library (phase 2),
- * and what it tells Library it is.
- *
- * Two things must hold: the pair is configured (`LIBRARY_FENNEC_SECRET` and
- * `LIBRARY_ORIGIN`), and this instance has an organisation to name, which is
- * its first sign-in domain, as the Cape webhook derives it. Library refuses
- * an event for an organisation it does not have, so without one nothing
- * could ever be delivered.
+ * Needs the pair (`LIBRARY_FENNEC_SECRET` and `LIBRARY_ORIGIN`) and an organisation to name, which is this
+ * instance's first sign-in domain, as the Cape webhook derives it: Library refuses an event for an
+ * organisation it does not have.
  */
 
-/** This instance's organisation as Library knows it (`org_<domain>`), or null with no sign-in domain. */
+/** `org_<domain>`, or null with no sign-in domain. */
 export function libraryOrgId(): string | null {
   const domain = allowedEmailDomains()[0];
   return domain ? orgIdForDomain(domain) : null;

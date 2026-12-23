@@ -1,15 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { WorkItem } from "./types";
+import { kindWord, whoCalled, type WorkItem } from "./types";
+import { unavailableWords } from "./follow-words";
 import { toast } from "@/packages/brand/react/Toaster";
 import { loadFailedWords } from "../components/load-words";
 
 type Action = "claim" | "release" | "done";
-/** What a refused action is called in its toast. Done says "Filed" in the list itself, so only claim and release answer success here. */
-const FAILED: Record<Action, string> = { claim: "Not claimed", release: "Not released", done: "Not marked done" };
+const DONE_WORDS: Record<Action, string> = { claim: "You took", release: "You gave back", done: "Done" };
+const FAILED: Record<Action, string> = { claim: "Not taken", release: "Not given back", done: "Not marked done" };
 
-export function useWorklist(userId: string, done: boolean) {
+export function useWorklist(userId: string, done: boolean, enabled = true) {
   const [items, setItems] = useState<WorkItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** The last read was refused (signed out, or no access): Try again cannot help. */
@@ -32,7 +33,7 @@ export function useWorklist(userId: string, done: boolean) {
         if (shut) setItems(null);
         setRefused(shut);
         // An answer from Cape is not a connection problem: only an unreachable read (below) says check your connection.
-        if (reader.current === controller) setError(response.status === 403 ? "You do not have access to this worklist." : loadFailedWords("the worklist", response.status));
+        if (reader.current === controller) setError(response.status === 403 ? "You do not have access to Follow-ups." : loadFailedWords("your follow-ups", response.status));
         return null;
       }
       const { items: next } = await response.json() as { items: WorkItem[] };
@@ -41,13 +42,14 @@ export function useWorklist(userId: string, done: boolean) {
       setError(null); setRefused(false);
       return next;
     } catch {
-      if (reader.current === controller) setError(controller.signal.aborted ? "The worklist request timed out. Retry." : loadFailedWords("the worklist", null));
+      if (reader.current === controller) setError(controller.signal.aborted ? "The server took too long to answer. Try again." : loadFailedWords("your follow-ups", null));
       return null;
     } finally { clearTimeout(timer); }
   }, [done]);
 
   useEffect(() => {
     setItems(null);
+    if (!enabled) return;
     const poll = () => {
       if (writer.current) return;
       if (!document.hidden) void read();
@@ -64,37 +66,43 @@ export function useWorklist(userId: string, done: boolean) {
       const oldReader = reader.current; reader.current = null; oldReader?.abort();
       writer.current?.abort(); writer.current = null;
     };
-  }, [read]);
+  }, [read, enabled]);
 
+  /** Take, give back or finish an item. Done on an item nobody has taken takes it first (the engine finishes only what
+   * the finisher holds), so "Done" is one press from any open row. */
   async function act(item: WorkItem, action: Action, note?: string) {
     if (writer.current || item.state === "done") return false;
-    if (action === "claim" ? item.state !== "open" || item.claimedBy !== null : !userId || item.claimedBy?.userId !== userId) return false;
+    const free = item.state === "open" && item.claimedBy === null, mine = !!userId && item.claimedBy?.userId === userId;
+    if (action === "claim" ? !free : action === "release" ? !mine : !(free || mine)) return false;
     const oldReader = reader.current; reader.current = null; oldReader?.abort();
     const controller = new AbortController(); writer.current = controller;
     const timer = setTimeout(() => controller.abort(), 8000);
     setBusy(item.id);
-    const label = item.numberLabel || "Unlabelled number";
+    const label = `${kindWord(item.kind)} from ${whoCalled(item) ?? "an unknown caller"}`;
     const failed = (description: string) => toast(`${FAILED[action]}: ${label}`, { tone: "danger", description });
+    const post = (step: Action) => fetch(`/api/worklist/${encodeURIComponent(item.id)}/${step}`, {
+      method: "POST", credentials: "same-origin", signal: controller.signal,
+      ...(step === "done" ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(note?.trim() ? { note: note.trim() } : {}) } : {}),
+    });
     try {
-      const response = await fetch(`/api/worklist/${encodeURIComponent(item.id)}/${action}`, {
-        method: "POST", credentials: "same-origin", signal: controller.signal,
-        ...(action === "done" ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(note?.trim() ? { note: note.trim() } : {}) } : {}),
-      });
+      let response = action === "done" && free ? await post("claim") : null;
+      if (!response || response.ok) response = await post(action);
       if (controller.signal.aborted) return false;
       if (response.status === 409) {
         const result = await response.json() as { code?: string };
         const current = await read();
         if (writer.current !== controller) return false;
         const owner = current?.find(row => row.id === item.id)?.claimedBy?.name;
-        failed(result.code === "already_claimed" ? `${owner || "Another agent"} claimed this item first.${current ? " The list has been refreshed." : " Refresh to see the current owner."}` : "This item is no longer yours. Only its current claimer can release it or mark it done.");
+        failed(result.code === "already_claimed" ? `${owner || "Someone else"} took it first. Leave it to them, or ask them to give it back.`
+          : "Someone else has taken it. Only the person who took it can give it back or mark it done.");
         return false;
       }
-      if (!response.ok) throw new Error("Could not update this item. Refresh the list and retry.");
+      if (!response.ok) throw new Error(unavailableWords((await response.json().catch(() => ({})) as { code?: string }).code) ?? "That couldn’t be saved. Try again in a moment.");
       await read();
-      if (action !== "done") toast(`${action === "claim" ? "Claimed" : "Released"}: ${label}`, { tone: "success" });
+      toast(action === "done" ? `Done: ${label}` : `${DONE_WORDS[action]} the ${label.charAt(0).toLowerCase()}${label.slice(1)}`, { tone: "success" });
       return true;
     } catch (cause) {
-      if (writer.current === controller) failed(controller.signal.aborted ? "The update timed out. Refresh to check whether it completed before retrying." : cause instanceof Error ? cause.message : "Could not update this item.");
+      if (writer.current === controller) failed(controller.signal.aborted ? "The server took too long to answer. Check the list before trying again: it may have gone through." : cause instanceof Error ? cause.message : "That couldn’t be saved. Try again.");
       return false;
     } finally {
       clearTimeout(timer);

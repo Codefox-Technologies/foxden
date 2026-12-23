@@ -1,30 +1,17 @@
 import { and, eq, sql as dsql } from "drizzle-orm";
 import type { DbOrTx } from "@/db/client";
 import { activities, contacts, deals } from "@/db/schema";
+import { blockedNumbers } from "@/modules/calls/blocked-numbers";
 import { callableNumbers, type CallableField } from "@/modules/calls/click-to-call";
 import { documentSettled, viewTarget } from "./push";
 import { isRingingRow, viewKeysOf } from "./read";
 
 /**
- * The one automatic call a "they opened it" notification may place (play 15).
- *
- * Its Call button opens the deal told to dial, and on an instance that calls
- * through CloudTalk's API that rings the customer with no further tap. A side
- * effect reached by a URL has to be guarded where the URL cannot reach, so every
- * rule is checked here, on the server, at the moment the button is pressed:
- *
- *  - it names a real view, on an open deal;
- *  - the person pressing it owns that deal, is who the pop-up goes to on a deal
- *    nobody owns (`viewTarget`), or is an admin. A link forwarded to a colleague
- *    does not dial on their phone;
- *  - the document is still unsigned — a notification tapped an hour late must
- *    not chase a customer who has signed since;
- *  - and it has not dialled before: the view is stamped `dialedAt` in the same
- *    statement that checks it, so a reload, a restored address bar, a second tab
- *    or a second device all find it spent.
- *
- * Anything refused still leaves the page's own call buttons — a person choosing
- * to ring is never what this stops.
+ * The Call button is a URL that can ring a customer with no further tap, so every rule is checked here,
+ * when it is pressed: a real view on an open deal; pressed by the deal's owner, whoever the pop-up goes to
+ * on an unowned deal (`viewTarget`), or an admin; the document still unsigned; and not dialled before.
+ * `dialedAt` is stamped in the same statement that checks it, so a reload or a second device finds it
+ * spent. A refusal never removes the page's own call buttons.
  */
 export type DialClaim =
   | { ok: true; contactId: string; field: CallableField }
@@ -64,12 +51,11 @@ export async function claimDial(
 
   const p = (view.payload ?? {}) as Record<string, unknown>;
   const text = (v: unknown) => (typeof v === "string" && v ? v : null);
-  // Outside any transaction: for Fennec's paper this may ask Corsac, and a
-  // network call must not hold a row lock open.
+  // Outside any transaction: this may ask Corsac, and a network call must not hold a row lock open.
   const settled = await documentSettled(db, { ...viewKeysOf(p), paperId: text(p.paperId) });
   if (settled) return { ok: false, reason: "signed" };
 
-  const [best] = callableNumbers(view);
+  const [best] = callableNumbers(view, await blockedNumbers(db, [view.phone, view.directPhone, view.hqPhone]));
   if (!best) return { ok: false, reason: "no_number" };
 
   const stamped = await db

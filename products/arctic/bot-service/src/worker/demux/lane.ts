@@ -17,32 +17,16 @@ import {
 import { writeUtteranceWav } from "./wav.js";
 
 /**
- * Phase 3 composition: WS frames → identity routing → utterance segmentation
- * → bounded STT → transcript segments. One lane per call. Advisory end to
- * end: any internal failure degrades to "window not covered", which the chunk
- * loop then transcribes exactly as it does today.
- *
- * Unannounced CSRCs are dropped BY DESIGN: the bridge source duplicates
- * participant audio packet-for-packet (Phase-0 finding), so transcribing it
- * would double every line. Dropping it is also what poisons coverage when the
- * proto lane is broken — those windows fall back to mixed audio instead of
- * losing words.
- *
- * Failure bias, everywhere in this file: DUPLICATE over LOSE. With a merger
- * `sink` (the production wiring) every utterance is claimed the moment speech
- * starts and resolved when its STT settles, and ../merge.ts replaces exactly
- * the mixed words inside a successful utterance's span — a failed or empty
- * one costs nothing, because the mixed words stand. Without a sink, segments
- * stream straight out and `covered()` still describes what the lane proved,
- * for diagnostics and the rig.
+ * One person's audio at a time: frames, identity, utterances, STT, segments. Any failure reads as "window not
+ * covered" and the chunk loop transcribes it. The bias everywhere is a duplicate over a loss.
+ * Frames from an unannounced CSRC are dropped: the bridge repeats participant audio, so transcribing it would
+ * double lines. Dropping also poisons coverage, so those windows fall back to mixed audio.
  */
-export interface ParticipantAudioIdentity {
+interface ParticipantAudioIdentity {
   identityForSource(source: number): { deviceId: string } | null;
   /**
-   * True when an unresolved source is provably Meet's own bridge mix rather
-   * than a participant we cannot hear (see protoSpeaker). Optional: an
-   * identity that cannot tell keeps the conservative behaviour, where every
-   * unplaceable word poisons its window.
+   * The source is provably Meet's bridge, not a participant we cannot hear. Absent: every unplaceable word
+   * poisons its window.
    */
   unresolvedIsInfrastructure?(source: number): boolean;
   speakerIdForDevice(deviceId: string): string | null;
@@ -54,12 +38,11 @@ export interface ParticipantAudioLaneOptions {
   token: string;
   identity: ParticipantAudioIdentity;
   transcribe: Transcriber;
-  /** Direct delivery, used when no `sink` is given (the rig, tests). */
+  /** Used only without a `sink`. */
   onSegment?: (segment: TranscriptSegment) => Promise<void>;
   /**
-   * The overlap merger. When present, utterances are claimed on open and
-   * closed, and their results resolved here instead of delivered through
-   * `onSegment` — the merger owns delivery and ordering.
+   * The merger, which then owns delivery and order. An utterance is claimed when speech starts and resolved when
+   * its STT settles.
    */
   sink?: TranscriptMergerSink;
   captureStartMs: number;
@@ -68,21 +51,16 @@ export interface ParticipantAudioLaneOptions {
   warn?: (message: string) => void;
   now?: () => number;
   staleTickMs?: number;
-  /** Cap on utterances queued/being transcribed at once. Beyond it, new
-   * utterances are dropped (their PCM would otherwise pile up in RAM during a
-   * sustained STT stall) and their window is poisoned so the chunk path
-   * recovers the words. Default 200 (~a few hundred MB worst case). */
+  /**
+   * Past it new utterances are dropped, since their audio would pile up in memory during an STT stall, and their
+   * window is poisoned so the chunk path recovers the words. Default 200.
+   */
   maxQueuedUtterances?: number;
-  /** Bound on waiting for the STT pool at stop(). Past it, remaining jobs are
-   * abandoned (they self-clean) so teardown can never wedge on a hung STT
-   * call. Default 45s. */
+  /** How long stop() waits for the STT pool, so teardown never wedges on a hung call. Default 45s. */
   drainTimeoutMs?: number;
   /**
-   * Meet's captions first: asked once per closed utterance before it is sent
-   * to STT. True means the captions already carry it, so it is not
-   * transcribed and resolves as empty (the window is not poisoned: there is
-   * nothing for the mixed path to recover). Advisory: a throw or a false
-   * transcribes as usual.
+   * Asked once per closed utterance before STT. True: not transcribed, and the window is not poisoned. A throw
+   * or a false transcribes as usual.
    */
   captionsCover?: (startMs: number, endMs: number) => Promise<boolean>;
 }
@@ -102,9 +80,8 @@ export async function startParticipantAudioLane(
   const health = createLaneHealth();
   const pool = createWorkerPool(opts.sttConcurrency);
   const workDir = await mkdtemp(join(tmpdir(), "recall-demux-"));
-  // Utterance spans not yet fully settled (STT + delivery). covered() says no
-  // while one overlaps the window, so the chunk skip can't race a job that
-  // might still fail — preferring a possible duplicate over lost words.
+  // covered() says no while one of these overlaps the window: the job might still fail, and a duplicate is
+  // better than lost words.
   const inFlight = new Map<number, { startMs: number; endMs: number }>();
   let lastPageCounters: Record<string, number> = {};
   let sequence = 0;
@@ -115,9 +92,8 @@ export async function startParticipantAudioLane(
     stickyTailFrames: 0,
     onsetDropFrames: 0,
     droppedUnannounced: 0,
-    /** Of those, how many carried speech — the ones that can poison. */
+    /** Those that carried speech, the ones that can poison. */
     droppedUnannouncedLoud: 0,
-    /** Of those, how many the roster proved were Meet's bridge mix. */
     droppedInfrastructure: 0,
     utterances: 0,
     utteranceOverflow: 0,
@@ -125,43 +101,19 @@ export async function startParticipantAudioLane(
     emptyTranscripts: 0,
     sttFailures: 0,
     emitFailures: 0,
-    /** Utterances not transcribed because Meet's captions carried them. */
     captionCovered: 0,
   };
   const maxQueuedUtterances = opts.maxQueuedUtterances ?? 200;
 
   /**
-   * Bridge-frame coverage rescue.
-   *
-   * Meet mixes a bridge/infrastructure stream that is never an announced
-   * device, and it streams for the whole call. Poisoning coverage on every
-   * such frame — which is what "unresolved CSRC" used to do — means
-   * covered() is essentially never true in a real meeting, so the chunk loop
-   * skips nothing and this lane can only ever DUPLICATE the mixed path
-   * instead of replacing it. Measured live (Tier 2 run2): 957 bridge frames,
-   * 114 of 129 seconds poisoned, 0 chunks skipped, while the lane was
-   * meanwhile separating crosstalk correctly.
-   *
-   * So an unresolved frame poisons its second only if no announced device was
-   * heard SPEAKING in that same second. Speech is the test, not mere routing:
-   * a device stream that is merely alive and silent proves nothing about the
-   * loud unresolved audio beside it. If we did capture someone speaking
-   * there, the bridge is carrying a copy of audio we already have. If the
-   * second holds nothing but unresolved speech, it still poisons — that is
-   * the case where a participant might be going unheard, and losing words has
-   * to stay impossible.
-   *
-   * The verdict is deferred by a grace window because frame order within a
-   * second is not guaranteed: the bridge's copy often lands before the
-   * device's own. Bounded by the 4h meeting cap (`maxMeetingSec`), so the
-   * per-second sets cannot grow without limit.
+   * Meet's bridge streams for the whole call and is never an announced device, so poisoning on each of its
+   * frames would leave nothing covered. An unresolved frame poisons its second only if no announced device was
+   * heard speaking in it; a silent device stream proves nothing. The verdict waits a grace window, because the
+   * bridge's copy often lands first.
    */
   /**
-   * Per-source drop census, bounded. The open question is whether the ~950
-   * unresolved frames in a real call are all ONE infrastructure source (the
-   * bridge) or several — that decides whether an unresolved CSRC can ever be
-   * safely ignored, since a bridge and an unannounced PARTICIPANT need
-   * opposite treatment and are indistinguishable today.
+   * Bounded. Tells one infrastructure source from several: a bridge and an unheard participant need opposite
+   * treatment.
    */
   const DROP_CENSUS_MAX = 8;
   const dropCensus = new Map<number, { frames: number; loud: number }>();
@@ -183,14 +135,14 @@ export async function startParticipantAudioLane(
   const noteCaptured = (wallMs: number) => {
     const second = secondOf(wallMs);
     capturedSeconds.add(second);
-    pendingUnroutable.delete(second); // rescued: we heard a real device here
+    pendingUnroutable.delete(second); // A real device was heard in this second.
   };
   const noteMaybeUnroutable = (wallMs: number) => {
     const second = secondOf(wallMs);
     if (capturedSeconds.has(second)) return;
     if (!pendingUnroutable.has(second)) pendingUnroutable.set(second, wallMs);
   };
-  /** Settle verdicts older than the grace window (all of them when stopping). */
+  /** All of them when stopping. */
   const flushUnroutable = (nowMs: number, force = false) => {
     for (const [second, wallMs] of pendingUnroutable) {
       if (!force && nowMs - wallMs < UNROUTABLE_GRACE_MS) continue;
@@ -198,21 +150,15 @@ export async function startParticipantAudioLane(
       if (!capturedSeconds.has(second)) health.noteUnroutable(wallMs);
     }
   };
-  // Per-receiver sticky attribution for turn tails: decoded frames lag the
-  // contributor metadata, so a turn's last ~100–300ms can arrive loud but
-  // csrc-untagged. Within this window they still belong to the receiver's
-  // last routed device; poisoning them instead would thrash every turn end
-  // back to the mixed path (rig finding, Tier 1).
+  // Decoded audio lags the contributor data, so a turn's last 100 to 300 ms can arrive untagged. Within this
+  // window it belongs to the receiver's last device.
   const STICKY_TAIL_MS = 400;
   const stickyByReceiver = new Map<number, { deviceId: string; atMs: number }>();
-  // Turn-onset tolerance: the page's contributor poll can lag a stream's new
-  // CSRC by one tick, so the FIRST loud-untagged batch on a receiver (~120ms)
-  // is dropped without poisoning. A second consecutive one means a real
-  // metadata outage and poisons as before.
+  // The contributor poll can lag a new turn by one tick, so the first loud untagged batch is dropped without
+  // poisoning. A second in a row is a real outage.
   const loudIdleRunByReceiver = new Map<number, number>();
 
-  // Sequence numbers are minted when an utterance OPENS so the merger can
-  // hold the chunk window it falls in; the open seq is consumed at close.
+  // Numbered when an utterance opens, so the merger can hold the chunk window it falls in.
   const openSeqByDevice = new Map<string, number>();
   const hooks = {
     onOpen: (deviceId: string, startMs: number): void => {
@@ -238,19 +184,15 @@ export async function startParticipantAudioLane(
     const durationMs = (utterance.samples.length / utterance.sampleRate) * 1000;
     const span = { startMs: utterance.startMs, endMs: utterance.startMs + durationMs };
     if (inFlight.size >= maxQueuedUtterances) {
-      // RAM guard during a sustained STT stall: drop the audio but poison its
-      // window so the mixed chunk path transcribes those words instead.
+      // Drop the audio but poison its window, so the mixed path transcribes those words.
       counters.utteranceOverflow += 1;
       health.noteUnroutableRange(span.startMs, span.endMs);
       opts.sink?.resolve(seq, null);
       return;
     }
-    // Exact span now that the utterance has closed; the settle clock starts.
     opts.sink?.claim(seq, span);
     inFlight.set(seq, span);
-    // No per-device ordering: the merger orders by span and accepts resolves
-    // in any order, so a device's short utterance need not wait behind its
-    // own 28 s one.
+    // The merger orders by span, so a short utterance need not wait behind a long one.
     const transcribeIt = (): void => {
     void pool
       .submit(async () => {
@@ -258,27 +200,23 @@ export async function startParticipantAudioLane(
         try {
           await writeUtteranceWav(utterance.samples, utterance.sampleRate, wavPath);
           const result = await opts.transcribe(wavPath);
-          // Nothing came back, which is not silence: take the failure path
-          // below so the window falls back to the mixed words.
+          // Nothing came back, which is not silence: fail, so the window falls back to the mixed words.
           if (result.failed) throw new Error("STT request failed");
           const text = cleanTranscript(result.text);
           if (!text) {
-            // Silence / a cleaned hallucination — the mixed chunk would not
-            // have done better, so this does NOT poison coverage.
+            // Silence does not poison coverage: the mixed chunk would have done no better.
             counters.emptyTranscripts += 1;
             opts.sink?.resolve(seq, null);
             return;
           }
           const speakerId = opts.identity.speakerIdForDevice(utterance.deviceId);
           const segment: TranscriptSegment = {
-            // Stable per utterance: the app ignores a segment id it already
-            // has, so a redelivered line cannot appear twice.
+            // Stable: the app ignores an id it already has.
             id: `u${seq}`,
             t: Math.round(((utterance.startMs - opts.captureStartMs) / 1000) * 10) / 10,
             tEnd: Math.round(((span.endMs - opts.captureStartMs) / 1000) * 10) / 10,
             ...(speakerId ? { speakerId } : {}),
-            // Late-bound at completion time: a roster name that arrived after
-            // the utterance still labels it.
+            // Read now: a name that arrived after the utterance still labels it.
             speaker: opts.identity.labelForDevice(utterance.deviceId),
             text,
             source: "stt_speaker",
@@ -291,15 +229,14 @@ export async function startParticipantAudioLane(
               () => {},
               () => {
                 counters.emitFailures += 1;
-                // The words exist but never reached the app — let the chunk
-                // path re-deliver that window.
+                // The words never reached the app: let the chunk path deliver that window.
                 health.noteUnroutableRange(span.startMs, span.endMs);
               }
             );
           }
         } catch (err) {
           counters.sttFailures += 1;
-          // These words were never transcribed — fall the window back.
+          // Never transcribed: fall the window back.
           health.noteUnroutableRange(span.startMs, span.endMs);
           opts.sink?.resolve(seq, null);
           if (counters.sttFailures === 1) {
@@ -315,8 +252,7 @@ export async function startParticipantAudioLane(
       });
     };
     if (!opts.captionsCover) return transcribeIt();
-    // Captions first: asked before the STT pool, so the wait for Meet's
-    // caption to catch up never holds a pool slot.
+    // Before the STT pool, so waiting for Meet's caption never holds a pool slot.
     void opts
       .captionsCover(span.startMs, span.endMs)
       .catch(() => false)
@@ -346,8 +282,7 @@ export async function startParticipantAudioLane(
           loudIdleRunByReceiver.set(message.receiverKey, 0);
           return;
         }
-        // Loud but untagged. A fresh sticky match means this is a turn tail —
-        // route it to the receiver's last device so the words aren't lost.
+        // Loud but untagged, with a fresh sticky match: a turn's tail, so route it to the last device.
         const sticky = stickyByReceiver.get(message.receiverKey);
         if (sticky && message.wallMs - sticky.atMs <= STICKY_TAIL_MS) {
           counters.stickyTailFrames += 1;
@@ -359,15 +294,10 @@ export async function startParticipantAudioLane(
         const run = (loudIdleRunByReceiver.get(message.receiverKey) ?? 0) + 1;
         loudIdleRunByReceiver.set(message.receiverKey, run);
         if (run === 1) {
-          // Isolated onset batch — the poll simply hadn't seen the new CSRC
-          // yet. Bounded (~one batch) and about to be superseded by tagged
-          // audio; not worth thrashing the window back to the mixed path.
           counters.onsetDropFrames += 1;
           return;
         }
-        // Sustained: contributor metadata is genuinely out (poll outage,
-        // staleness beyond the tail window). Dropping silently would lose
-        // words behind healthy-looking coverage — poison the window instead.
+        // The contributor data is really out: poison the window, or words are lost behind healthy-looking coverage.
         counters.idleSpeechFrames += 1;
         health.noteUnroutable(message.wallMs);
         return;
@@ -378,36 +308,19 @@ export async function startParticipantAudioLane(
         counters.droppedUnannounced += 1;
         if (loud) counters.droppedUnannouncedLoud += 1;
         noteDrop(message.csrc, loud);
-        // Counted for diagnostics only — see the warning below.
+        // For diagnostics only: see the warning below.
         if (opts.identity.unresolvedIsInfrastructure?.(message.csrc) === true) {
           counters.droppedInfrastructure += 1;
         }
-        // Silence cannot hide words, so quiet unresolved frames are free.
-        //
-        // DO NOT extend that to the bridge, however positively identified.
-        // The obvious-looking optimisation — "the roster accounts for every
-        // participant, so this unresolved source is just Meet's mix of audio
-        // we already capture per device" — is FALSE, and was measured false
-        // on 2026-07-31: with it enabled the transcript lost both solo
-        // passages and the monologue, keeping only the crosstalk window.
-        // Meet routes SOLO speech over the bridge and only promotes
-        // participants to their own announced streams while several talk at
-        // once, so for most of a call the bridge is not a copy of anything —
-        // it is the sole carrier. Forgiving it lets covered() claim windows
-        // whose words exist nowhere else, and they are then skipped and lost.
+        // Quiet unresolved frames are free. Never extend that to the bridge, however well identified: Meet carries
+        // solo speech on the bridge alone, so forgiving it marks windows as covered whose words exist nowhere else,
+        // and they are lost.
         if (loud) noteMaybeUnroutable(message.wallMs);
         return;
       }
       counters.framesRouted += 1;
-      // Only SPEECH proves a second was genuinely captured. Meet keeps every
-      // participant's stream alive with comfort noise, so ~90% of routed
-      // frames are silent (860 routed vs 7 utterances in a real call): if a
-      // silent frame counted, one device's silence would "rescue" the second
-      // in which ANOTHER device's loud unresolved audio was dropped, the
-      // window would be claimed covered, and those words would be lost. That
-      // is not hypothetical — an earlier version of this rule did exactly
-      // that and cost the solo passages and the monologue of a live Tier 2
-      // run, which is the loss this lane exists to make impossible.
+      // Only speech proves a second was captured: Meet keeps every stream alive with comfort noise, so counting a
+      // silent frame would let one device's silence hide another's dropped words.
       if (rmsOf(message.samples) >= opts.utterance.rmsThreshold) noteCaptured(message.wallMs);
       loudIdleRunByReceiver.set(message.receiverKey, 0);
       stickyByReceiver.set(message.receiverKey, {
@@ -429,15 +342,11 @@ export async function startParticipantAudioLane(
   return {
     wsUrl: server.url,
     covered(startMs, endMs) {
-      // A still-running STT job might yet fail; until it settles its window
-      // must not be skipped. The chunk loop just transcribes it — a possible
-      // duplicate, never a loss.
+      // A running STT job might yet fail, so its window must not be skipped.
       for (const span of inFlight.values()) {
         if (span.startMs < endMs && span.endMs > startMs) return false;
       }
-      // Likewise a second whose unresolved-audio verdict is still inside the
-      // grace window: it may yet be ruled unroutable, so it cannot be claimed
-      // covered on the strength of not having been ruled so YET.
+      // So may a second whose verdict is still in the grace window.
       for (const wallMs of pendingUnroutable.values()) {
         if (wallMs >= startMs && wallMs < endMs) return false;
       }
@@ -456,16 +365,13 @@ export async function startParticipantAudioLane(
       if (stopping) return stopping;
       stopping = (async () => {
         clearInterval(staleTimer);
-        // Settle every deferred verdict: after ingest stops nothing can
-        // rescue a pending second, so leaving them unflushed would silently
-        // report cleaner coverage than the call actually had.
+        // Nothing can rescue a pending second now; left unflushed they would report cleaner coverage than the call
+        // had.
         flushUnroutable(now(), true);
-        // Order matters: stop ingest FIRST so a frame in flight can't arrive
-        // after the flush and strand an open utterance; then flush and drain.
+        // Stop ingest first, so no frame arrives after the flush and strands an open utterance.
         await server.stop();
         segmenter.flush();
-        // Bounded: a hung STT call must never wedge worker teardown. Abandoned
-        // jobs self-clean (their finally still runs when they eventually end).
+        // A hung STT call must never wedge teardown; abandoned jobs clean up after themselves.
         await Promise.race([
           pool.drain(),
           new Promise<void>((resolve) => {

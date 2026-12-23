@@ -1,8 +1,7 @@
 /**
- * Who may read a file's bytes (design §7.5, §17): every read joins through `readableSpace`, a trashed
- * page's files are not served, and a page that does not exist, one in another organisation and one the
- * viewer cannot read all come back the same: null. A hash is never enough on its own: bytes are reached
- * through a page the viewer can read that refers to them.
+ * Every read joins through `readableSpace`, a trashed page's files are not served, and a page that does
+ * not exist, one in another organisation and one the viewer cannot read are all the same null. A hash is
+ * never enough on its own.
  */
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { DbOrTx } from "@/lib/db/client";
@@ -14,7 +13,6 @@ export interface ServableBlob {
   hash: string;
   size: number;
   contentType: string;
-  /** What the download is called. */
   fileName: string;
 }
 
@@ -40,9 +38,8 @@ export async function readableFileVersion(db: DbOrTx, viewer: Viewer, pageId: st
 export const FILE_TEXT_SHOWN = 60_000;
 
 /**
- * The words the extractor read from one version of a readable, live file page, for its own page to show where the
- * file has no viewer (a Word document). Null when the page is not the viewer's to read, the version was not scanned,
- * or it holds something shaped like a credential (§16.4: its text stays where a manager's release puts it).
+ * Null when the page is not the viewer's to read, the version was not scanned, or it holds something
+ * shaped like a credential.
  */
 export async function readableFileText(db: DbOrTx, viewer: Viewer, pageId: string, number: number): Promise<{ text: string; more: boolean } | null> {
   const [row] = await db
@@ -77,7 +74,7 @@ export async function readablePageImage(db: DbOrTx, viewer: Viewer, pageId: stri
   return row ? { ...row, fileName: hash } : null;
 }
 
-export type ScanState = { status: "pending" } | { status: "scanned" } | { status: "not-scanned"; reason: NotScannedReason };
+type ScanState = { status: "pending" } | { status: "scanned" } | { status: "not-scanned"; reason: NotScannedReason };
 
 export interface FileVersionRow {
   number: number;

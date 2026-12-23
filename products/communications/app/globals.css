@@ -66,8 +66,7 @@ a {
 
    Layered, these still beat the engine's own heading styles — the only thing
    they were ever for — and a chassis class now wins on specificity as it
-   should. `components/about/landing.css` is unaffected: its sizes are
-   `.culpeo-landing h1`, which outranks these either way. */
+   should. */
 @layer components {
   h1,
   h2,
@@ -198,6 +197,19 @@ time {
 .brand-mark {
   flex: none;
 }
+/* One person as the other apps have them, a line for each. */
+.suite-known {
+  display: grid;
+  gap: 4px;
+}
+.suite-known + .suite-known {
+  margin-top: 12px;
+}
+/* A day inside a sentence reads as the sentence, not as a column of mono. */
+.suite-known time {
+  font-family: inherit;
+  font-size: inherit;
+}
 /* Culpeo's sign-in screen stands on
    the head band's wash, and the card one step deeper in the same calafate,
    so the fields, still on white, read as the places to type.
@@ -255,11 +267,8 @@ time {
      every chassis select — resolves against `.fx-shell-main`, which is
      `position: relative`. Those 1px boxes then sit at their static position
      far down a long form, outside this scroller's clip, and stretch the
-     shell: on /settings?tab=widget `.fx-shell` measured 900 tall with a
-     scrollHeight of 3244, so a focus jump could scroll the whole shell and
-     leave a blank page with only the rail drawn (slack 2088, whatsapp 1188
-     and staff 996 were the same bug, smaller). With this, every screen
-     measures 900/900 and only `.page-scroll` scrolls. */
+     shell, so a focus jump could scroll all of it and leave a blank page
+     with only the rail drawn. */
   position: relative;
 }
 /* Below the rail's breakpoint the shell's top bar is fixed and 56px tall, so

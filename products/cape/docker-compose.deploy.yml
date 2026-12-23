@@ -79,6 +79,7 @@ x-runtime-env: &runtime-env
   FENNEC_ORIGIN:
   CAPE_FENNEC_SECRET:
   LIBRARY_CAPE_SECRET:
+  GROWTH_CAPE_SECRET:
   CODEFOX_AUTH_ISSUER:
   PEOPLE_MANAGED_BY:
   ALLOWED_EMAIL_DOMAINS:
@@ -89,6 +90,8 @@ x-runtime-env: &runtime-env
   PAMPAS_ORIGIN:
   COMMUNICATIONS_ORIGIN:
   LIBRARY_ORIGIN:
+  GROWTH_ORIGIN:
+  SECHURA_ORIGIN:
   PULSE_BUG_INTAKE_SECRET:
   EMAIL_BACKEND:
   BACKUP_RCLONE_REMOTE:
@@ -100,14 +103,15 @@ x-runtime-env: &runtime-env
 
 services:
   db:
-    # postgres:17-alpine, the digest Admin and Arctic pin (already on the shared
+    # postgres:19-alpine, the digest Admin and Arctic pin (already on the shared
     # box, so no extra pull). Re-pin deliberately. A new MAJOR reaches a box only
     # through deploy/pg-major-upgrade.sh: the deploy refuses to ship this line
     # while the box's data is on another major (.github/actions/pg-major-guard).
-    image: postgres@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
+    image: postgres@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
     restart: unless-stopped
     logging: *default-logging
     environment:
+      PGDATA: /var/lib/postgresql/data
       POSTGRES_USER: cape
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in /opt/cape/.env}
       POSTGRES_DB: cape
@@ -148,7 +152,7 @@ services:
       <<: *runtime-env
       # D37: one Next process takes both webhook classes until traffic says otherwise.
       CAPE_WEBHOOK_POOL: ${CAPE_WEBHOOK_POOL:-all}
-      # Settings > Updates talks to the sidecar (lib/updater.ts). With the secret blank the app makes
+      # Settings > Updates talks to the box updater (lib/updater.ts). With the secret blank the app makes
       # no call and the panel only shows the `foxden update` commands. Only the app is given it.
       UPDATER_URL: http://updater:9010/cgi-bin
       UPDATER_SECRET: ${UPDATER_SECRET:-}
@@ -195,52 +199,8 @@ services:
       migrate:
         condition: service_completed_successfully
 
-  # The suite's updater sidecar (packages/updater), as Pampas'. Cape's
-  # constants: the health gate is /api/healthz/deploy, which reports the commit
-  # only when the engine runs it too and has reopened dispatch; and the engine
-  # and app stop before the snapshot (UPDATER_STOP_FIRST), so nothing old
-  # writes while the dump is taken or the new build migrates; a failed `up -d`
-  # (a migration that errors) then rolls back like a failed gate. Each update
-  # is 1–3 minutes with no phone service (the gate wants the new engine up a
-  # minute): callers hear the provider-hosted fallback (OB-10), and the deploy
-  # workflow refuses while a call is live.
-  #
-  # It keeps `env_file: .env` (its own UPDATER_* settings, and compose's
-  # interpolation of the owner's password when it recreates `db`/`migrate`):
-  # it holds docker.sock, which is every secret on the box anyway.
-  updater:
-    image: ${CAPE_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-updater:${TAG:-latest}
-    profiles: ["updater"]
-    restart: unless-stopped
-    logging: *default-logging
-    security_opt:
-      - no-new-privileges:true
-    env_file: .env
-    environment:
-      COMPOSE_FILE: ${COMPOSE_FILE:-docker-compose.deploy.yml}
-      UPDATER_APP_ID: cape-updater
-      UPDATER_SNAPSHOT: pg:db
-      UPDATER_HEALTH_URL: http://app:3000/api/healthz/deploy
-      UPDATER_STOP_FIRST: engine app
-      # 40 polls x 5 s: the previous engine's takeover inventory plus the gate's
-      # minute of settling (review F2 I2) does not fit the default 20.
-      UPDATER_ROLLBACK_POLLS: "40"
-      UPDATER_REGISTRY: ${CAPE_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}
-      UPDATER_MIN_FREE_GB: ${UPDATER_MIN_FREE_GB:-4}
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-      - .:/stack
-      - updater-state:/var/lib/updater
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9010/cgi-bin/health"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
-
 volumes:
   cape-pg:
   cape-data:
   # The engine's RPC socket, shared by app and engine (review F2 I1).
   cape-run:
-  updater-state:

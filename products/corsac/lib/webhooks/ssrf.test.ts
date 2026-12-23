@@ -3,14 +3,8 @@ import { parsePrivateTargets } from "@codefox/shared/net/outbound.ts";
 import { assertDeliverableUrl, type LookupFn, privateTargetsFromEnv, resolveDeliverableUrl, SsrfError } from "./service";
 
 /**
- * Corsac's slice of the suite SSRF guard. The guard itself — the private
- * ranges, the resolve-then-pin contract, DNS rebinding, NAT64, redirects —
- * is `@codefox/shared/net/outbound.ts`, tested in
- * `packages/shared/tests/outbound-guard.test.ts`. What is Corsac's, and
- * only Corsac's, is the policy: https to a public address (plain http only to
- * a private host the operator named), odd ports allowed, refusals arrive as `SsrfError`
- * because lib/api/errors.ts maps that to a 422, and the vetted addresses
- * come back for delivery to dial. dns.promises.lookup is never hit here.
+ * The guard itself is tested in packages/shared; this is Corsac's policy over it. dns.promises.lookup is never
+ * hit here.
  */
 
 const resolvesTo = (...addrs: Array<{ address: string; family: number }>): LookupFn =>
@@ -72,7 +66,6 @@ describe("Corsac's webhook URL policy", () => {
       assertDeliverableUrl("https://other.office.test/x", resolvesTo({ address: "192.168.7.7", family: 4 }), named),
     ).rejects.toThrow(SsrfError);
     await expect(assertDeliverableUrl("https://library.office.test/x", office)).rejects.toThrow(SsrfError);
-    // Plain http stays open to a host the operator named, and only to it.
     await expect(assertDeliverableUrl("http://library.office.test/x", office, named)).resolves.toBeUndefined();
   });
 

@@ -1,0 +1,3666 @@
+{
+  "people": {
+    "nadia": {"name": "Nadia Rahman", "team": "procurement"},
+    "owen": {"name": "Owen Hughes", "team": "procurement"},
+    "farah": {"name": "Farah Ali", "team": "finance"},
+    "hana": {"name": "Hana Kowalski"},
+    "marek": {"name": "Marek Novak"},
+    "theo": {"name": "Theo Grant"}
+  },
+  "accounts": [
+    {"key": "sample_cloudline", "name": "Cloudline Software"},
+    {"key": "sample_brightclean", "name": "Brightclean Facilities"},
+    {"key": "sample_printhouse", "name": "Printhouse Media"}
+  ],
+  "records": [
+    {
+      "ref": "cc0",
+      "board": "cost_centres",
+      "title": "IT",
+      "values": {"code": "CC-100", "budget": 18000000, "owner": {"$who": "marek"}}
+    },
+    {
+      "ref": "cc1",
+      "board": "cost_centres",
+      "title": "Facilities",
+      "values": {"code": "CC-200", "budget": 20000000, "owner": {"$who": "hana"}}
+    },
+    {
+      "ref": "cc2",
+      "board": "cost_centres",
+      "title": "Marketing",
+      "values": {"code": "CC-300", "budget": 9000000, "owner": {"$who": "theo"}}
+    },
+    {
+      "ref": "cc3",
+      "board": "cost_centres",
+      "title": "Sales",
+      "values": {"code": "CC-400", "budget": 4000000, "owner": {"$who": "theo"}}
+    },
+    {
+      "ref": "cc4",
+      "board": "cost_centres",
+      "title": "People",
+      "values": {"code": "CC-500", "budget": 3000000, "owner": {"$who": "hana"}}
+    },
+    {
+      "ref": "cc5",
+      "board": "cost_centres",
+      "title": "Finance",
+      "values": {"code": "CC-600", "budget": 2500000, "owner": {"$who": "farah"}}
+    },
+    {
+      "ref": "cc6",
+      "board": "cost_centres",
+      "title": "Operations",
+      "values": {"code": "CC-700", "budget": 6000000, "owner": {"$who": "marek"}}
+    },
+    {
+      "ref": "cc7",
+      "board": "cost_centres",
+      "title": "Leadership",
+      "values": {"code": "CC-800", "budget": 2000000, "owner": {"$who": "farah"}}
+    },
+    {
+      "ref": "sup0",
+      "board": "suppliers",
+      "title": "Cloudline Software",
+      "values": {
+        "status": "approved",
+        "category": "IT and software",
+        "risk": "Medium",
+        "email": "accounts@cloudlinesoftware.example",
+        "terms": "45 days",
+        "insurance_expiry": {"$date": 333},
+        "bank_checked": true,
+        "owner": {"$who": "nadia"},
+        "company_no": "12061187"
+      },
+      "account": "sample_cloudline"
+    },
+    {
+      "ref": "sup1",
+      "board": "suppliers",
+      "title": "Brightclean Facilities",
+      "values": {
+        "status": "approved",
+        "category": "Facilities",
+        "risk": "Low",
+        "email": "accounts@brightcleanfacilities.example",
+        "terms": "30 days",
+        "insurance_expiry": {"$date": 186},
+        "bank_checked": true,
+        "owner": {"$who": "nadia"},
+        "company_no": "10621890"
+      },
+      "account": "sample_brightclean"
+    },
+    {
+      "ref": "sup2",
+      "board": "suppliers",
+      "title": "Printhouse Media",
+      "values": {
+        "status": "approved",
+        "category": "Marketing",
+        "risk": "Low",
+        "email": "accounts@printhousemedia.example",
+        "terms": "60 days",
+        "insurance_expiry": {"$date": 117},
+        "bank_checked": true,
+        "owner": {"$who": "nadia"},
+        "company_no": "13993351"
+      },
+      "account": "sample_printhouse"
+    },
+    {
+      "ref": "sup3",
+      "board": "suppliers",
+      "title": "Elmfield Labs",
+      "values": {
+        "status": "approved",
+        "category": "Facilities",
+        "risk": "Low",
+        "email": "accounts@elmfieldlabs.example",
+        "terms": "30 days",
+        "insurance_expiry": {"$date": -6},
+        "bank_checked": true,
+        "owner": {"$who": "nadia"},
+        "company_no": "12500759"
+      }
+    },
+    {
+      "ref": "sup4",
+      "board": "suppliers",
+      "title": "Moorland Hotels",
+      "values": {
+        "status": "approved",
+        "category": "Facilities",
+        "risk": "Low",
+        "email": "accounts@moorlandhotels.example",
+        "terms": "60 days",
+        "insurance_expiry": {"$date": 65},
+        "bank_checked": true,
+        "owner": {"$who": "nadia"},
+        "company_no": "11716988"
+      }
+    },
+    {
+      "ref": "sup5",
+      "board": "suppliers",
+      "title": "Riverside Interiors",
+      "values": {
+        "status": "approved",
+        "category": "Professional services",
+        "risk": "Low",
+        "email": "accounts@riversideinteriors.example",
+        "terms": "30 days",
+        "insurance_expiry": {"$date": 300},
+        "bank_checked": true,
+        "owner": {"$who": "owen"},
+        "company_no": "10977647"
+      }
+    },
+    {
+      "ref": "sup6",
+      "board": "suppliers",
+      "title": "Seven Hills Brewing",
+      "values": {
+        "status": "approved",
+        "category": "Fleet",
+        "risk": "Medium",
+        "email": "accounts@sevenhillsbrewing.example",
+        "terms": "30 days",
+        "insurance_expiry": {"$date": 110},
+        "bank_checked": true,
+        "owner": {"$who": "owen"},
+        "company_no": "11530599"
+      }
+    },
+    {
+      "ref": "sup7",
+      "board": "suppliers",
+      "title": "Lumen Architects",
+      "values": {
+        "status": "approved",
+        "category": "Travel",
+        "risk": "Low",
+        "email": "accounts@lumenarchitects.example",
+        "terms": "30 days",
+        "insurance_expiry": {"$date": 281},
+        "bank_checked": true,
+        "owner": {"$who": "nadia"},
+        "company_no": "10993683"
+      }
+    },
+    {
+      "ref": "sup8",
+      "board": "suppliers",
+      "title": "Seven Hills Bakery",
+      "values": {
+        "status": "approved",
+        "category": "Fleet",
+        "risk": "High",
+        "email": "accounts@sevenhillsbakery.example",
+        "terms": "60 days",
+        "insurance_expiry": {"$date": 264},
+        "bank_checked": true,
+        "owner": {"$who": "owen"},
+        "company_no": "12820436"
+      }
+    },
+    {
+      "ref": "sup9",
+      "board": "suppliers",
+      "title": "Millbrook Labs",
+      "values": {
+        "status": "approved",
+        "category": "Travel",
+        "risk": "Low",
+        "email": "accounts@millbrooklabs.example",
+        "terms": "45 days",
+        "insurance_expiry": {"$date": 100},
+        "bank_checked": true,
+        "owner": {"$who": "owen"},
+        "company_no": "13921611"
+      }
+    },
+    {
+      "ref": "sup10",
+      "board": "suppliers",
+      "title": "Oakline Studio",
+      "values": {
+        "status": "approved",
+        "category": "Office supplies",
+        "risk": "High",
+        "email": "accounts@oaklinestudio.example",
+        "terms": "60 days",
+        "insurance_expiry": {"$date": 151},
+        "bank_checked": true,
+        "owner": {"$who": "owen"},
+        "company_no": "11826020"
+      }
+    },
+    {
+      "ref": "sup11",
+      "board": "suppliers",
+      "title": "Oakline Surveys",
+      "values": {
+        "status": "approved",
+        "category": "Fleet",
+        "risk": "Low",
+        "email": "accounts@oaklinesurveys.example",
+        "terms": "30 days",
+        "insurance_expiry": {"$date": 10},
+        "bank_checked": true,
+        "owner": {"$who": "nadia"},
+        "company_no": "12707685"
+      }
+    },
+    {
+      "ref": "sup12",
+      "board": "suppliers",
+      "title": "Millbrook Dental",
+      "values": {
+        "status": "approved",
+        "category": "Facilities",
+        "risk": "High",
+        "email": "accounts@millbrookdental.example",
+        "terms": "45 days",
+        "insurance_expiry": {"$date": 215},
+        "bank_checked": true,
+        "owner": {"$who": "nadia"},
+        "company_no": "10717899"
+      }
+    },
+    {
+      "ref": "sup13",
+      "board": "suppliers",
+      "title": "Ashgrove Media",
+      "values": {
+        "status": "approved",
+        "category": "Fleet",
+        "risk": "Medium",
+        "email": "accounts@ashgrovemedia.example",
+        "terms": "60 days",
+        "insurance_expiry": {"$date": 234},
+        "bank_checked": true,
+        "owner": {"$who": "nadia"},
+        "company_no": "13385815"
+      }
+    },
+    {
+      "ref": "sup14",
+      "board": "suppliers",
+      "title": "Hollow Oak Fitness",
+      "values": {
+        "status": "approved",
+        "category": "Office supplies",
+        "risk": "Low",
+        "email": "accounts@hollowoakfitness.example",
+        "terms": "30 days",
+        "insurance_expiry": {"$date": 187},
+        "bank_checked": true,
+        "owner": {"$who": "owen"},
+        "company_no": "11449080"
+      }
+    },
+    {
+      "ref": "sup15",
+      "board": "suppliers",
+      "title": "Bluebell Software",
+      "values": {
+        "status": "approved",
+        "category": "IT and software",
+        "risk": "High",
+        "email": "accounts@bluebellsoftware.example",
+        "terms": "60 days",
+        "insurance_expiry": {"$date": 10},
+        "bank_checked": true,
+        "owner": {"$who": "owen"},
+        "company_no": "11293299"
+      }
+    },
+    {
+      "ref": "sup16",
+      "board": "suppliers",
+      "title": "Foxglove Vets",
+      "values": {
+        "status": "approved",
+        "category": "Marketing",
+        "risk": "Low",
+        "email": "accounts@foxglovevets.example",
+        "terms": "60 days",
+        "insurance_expiry": {"$date": 143},
+        "bank_checked": true,
+        "owner": {"$who": "owen"},
+        "company_no": "12040789"
+      }
+    },
+    {
+      "ref": "sup17",
+      "board": "suppliers",
+      "title": "Millbrook Homes",
+      "values": {
+        "status": "approved",
+        "category": "Marketing",
+        "risk": "Low",
+        "email": "accounts@millbrookhomes.example",
+        "terms": "60 days",
+        "insurance_expiry": {"$date": 329},
+        "bank_checked": true,
+        "owner": {"$who": "nadia"},
+        "company_no": "13680344"
+      }
+    },
+    {
+      "ref": "sup18",
+      "board": "suppliers",
+      "title": "Riverside Brewing",
+      "values": {
+        "status": "approved",
+        "category": "Facilities",
+        "risk": "Low",
+        "email": "accounts@riversidebrewing.example",
+        "terms": "30 days",
+        "insurance_expiry": {"$date": 286},
+        "bank_checked": true,
+        "owner": {"$who": "nadia"},
+        "company_no": "11693351"
+      }
+    },
+    {
+      "ref": "sup19",
+      "board": "suppliers",
+      "title": "Brightwave Software",
+      "values": {
+        "status": "approved",
+        "category": "Professional services",
+        "risk": "Low",
+        "email": "accounts@brightwavesoftware.example",
+        "terms": "45 days",
+        "insurance_expiry": {"$date": 342},
+        "bank_checked": true,
+        "owner": {"$who": "owen"},
+        "company_no": "10024258"
+      }
+    },
+    {
+      "ref": "sup20",
+      "board": "suppliers",
+      "title": "Greystone Studio",
+      "values": {
+        "status": "in_review",
+        "category": "Office supplies",
+        "risk": "Low",
+        "email": "accounts@greystonestudio.example",
+        "terms": "60 days",
+        "insurance_expiry": {"$date": 126},
+        "bank_checked": false,
+        "owner": {"$who": "nadia"},
+        "company_no": "11600216"
+      }
+    },
+    {
+      "ref": "sup21",
+      "board": "suppliers",
+      "title": "Westmoor Facilities",
+      "values": {
+        "status": "on_hold",
+        "category": "Travel",
+        "risk": "Medium",
+        "email": "accounts@westmoorfacilities.example",
+        "terms": "30 days",
+        "insurance_expiry": {"$date": 166},
+        "bank_checked": false,
+        "owner": {"$who": "owen"},
+        "company_no": "11541849"
+      }
+    },
+    {
+      "ref": "sup22",
+      "board": "suppliers",
+      "title": "Redwood Physio",
+      "values": {
+        "status": "in_review",
+        "category": "IT and software",
+        "risk": "Low",
+        "email": "accounts@redwoodphysio.example",
+        "terms": "30 days",
+        "insurance_expiry": {"$date": 33},
+        "bank_checked": false,
+        "owner": {"$who": "nadia"},
+        "company_no": "12504938"
+      }
+    },
+    {
+      "ref": "sup23",
+      "board": "suppliers",
+      "title": "Copperleaf Legal",
+      "values": {
+        "status": "on_hold",
+        "category": "Marketing",
+        "risk": "Medium",
+        "email": "accounts@copperleaflegal.example",
+        "terms": "60 days",
+        "insurance_expiry": {"$date": 300},
+        "bank_checked": false,
+        "owner": {"$who": "nadia"},
+        "company_no": "12841322"
+      }
+    },
+    {
+      "ref": "sup24",
+      "board": "suppliers",
+      "title": "Elmfield Facilities",
+      "values": {
+        "status": "on_hold",
+        "category": "Office supplies",
+        "risk": "High",
+        "email": "accounts@elmfieldfacilities.example",
+        "terms": "45 days",
+        "insurance_expiry": {"$date": 346},
+        "bank_checked": false,
+        "owner": {"$who": "owen"},
+        "company_no": "13396643"
+      }
+    },
+    {
+      "ref": "sup25",
+      "board": "suppliers",
+      "title": "Tidewater Interiors",
+      "values": {
+        "status": "blocked",
+        "category": "Fleet",
+        "risk": "Medium",
+        "email": "accounts@tidewaterinteriors.example",
+        "terms": "60 days",
+        "insurance_expiry": {"$date": 111},
+        "bank_checked": false,
+        "owner": {"$who": "owen"},
+        "company_no": "10034146"
+      }
+    },
+    {
+      "ref": "sup26",
+      "board": "suppliers",
+      "title": "Juniper Facilities",
+      "values": {
+        "status": "prospect",
+        "category": "Facilities",
+        "risk": "Low",
+        "email": "accounts@juniperfacilities.example",
+        "terms": "30 days",
+        "insurance_expiry": {"$date": 216},
+        "bank_checked": false,
+        "owner": {"$who": "nadia"},
+        "company_no": "11658413"
+      }
+    },
+    {
+      "ref": "pr0",
+      "board": "requests",
+      "title": "New desk chairs",
+      "values": {
+        "status": "ordered",
+        "requester": {"$who": "hana"},
+        "cost_centre": [{"$ref": "cc1"}],
+        "budget_holder": {"$who": "hana"},
+        "category": "Facilities",
+        "amount": 280000,
+        "needed_by": {"$date": -45},
+        "preferred_supplier": [{"$ref": "sup4"}],
+        "description": "New desk chairs for the facilities team."
+      }
+    },
+    {
+      "ref": "po0",
+      "board": "purchase_orders",
+      "title": "PO: New desk chairs",
+      "values": {
+        "status": "closed",
+        "request": [{"$ref": "pr0"}],
+        "supplier": [{"$ref": "sup4"}],
+        "buyer": {"$who": "owen"},
+        "total": 280000,
+        "description": "New desk chairs for the facilities team.",
+        "issued_on": {"$date": -51},
+        "expected": {"$date": -45}
+      }
+    },
+    {
+      "ref": "grn0",
+      "board": "receipts",
+      "title": "Received: New desk chairs",
+      "values": {
+        "purchase_order": [{"$ref": "po0"}],
+        "value": 280000,
+        "received_on": {"$date": -48},
+        "received_by": {"$who": "marek"},
+        "condition": "Short"
+      }
+    },
+    {
+      "ref": "si0",
+      "board": "invoices",
+      "title": "Moorland Hotels INV-3824",
+      "values": {
+        "status": "paid",
+        "purchase_order": [{"$ref": "po0"}],
+        "invoice_no": "INV-3824",
+        "amount": 280000,
+        "invoice_date": {"$date": -43},
+        "due_date": {"$date": -15},
+        "paid_on": {"$date": -30}
+      }
+    },
+    {
+      "ref": "pr1",
+      "board": "requests",
+      "title": "Annual audit",
+      "values": {
+        "status": "ordered",
+        "requester": {"$who": "theo"},
+        "cost_centre": [{"$ref": "cc5"}],
+        "budget_holder": {"$who": "farah"},
+        "category": "Professional services",
+        "amount": 120000,
+        "needed_by": {"$date": -56},
+        "preferred_supplier": [{"$ref": "sup5"}],
+        "description": "Annual audit for the finance team."
+      }
+    },
+    {
+      "ref": "po1",
+      "board": "purchase_orders",
+      "title": "PO: Annual audit",
+      "values": {
+        "status": "issued",
+        "request": [{"$ref": "pr1"}],
+        "supplier": [{"$ref": "sup5"}],
+        "buyer": {"$who": "owen"},
+        "total": 120000,
+        "description": "Annual audit for the finance team.",
+        "issued_on": {"$date": -74},
+        "expected": {"$date": -56}
+      }
+    },
+    {
+      "ref": "pr2",
+      "board": "requests",
+      "title": "Product photography",
+      "values": {
+        "status": "approved",
+        "requester": {"$who": "hana"},
+        "cost_centre": [{"$ref": "cc2"}],
+        "budget_holder": {"$who": "theo"},
+        "category": "Marketing",
+        "amount": 3800000,
+        "needed_by": {"$date": -13},
+        "preferred_supplier": [{"$ref": "sup17"}],
+        "description": "Product photography for the marketing team."
+      }
+    },
+    {
+      "ref": "q0",
+      "board": "quotes",
+      "title": "Foxglove Vets: Product photography",
+      "values": {
+        "request": [{"$ref": "pr2"}],
+        "supplier": [{"$ref": "sup16"}],
+        "price": 3610000,
+        "lead_time": 5,
+        "valid_until": {"$date": 20},
+        "chosen": true
+      }
+    },
+    {
+      "ref": "q1",
+      "board": "quotes",
+      "title": "Printhouse Media: Product photography",
+      "values": {
+        "request": [{"$ref": "pr2"}],
+        "supplier": [{"$ref": "sup2"}],
+        "price": 3800000,
+        "lead_time": 6,
+        "valid_until": {"$date": 43},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "q2",
+      "board": "quotes",
+      "title": "Printhouse Media: Product photography",
+      "values": {
+        "request": [{"$ref": "pr2"}],
+        "supplier": [{"$ref": "sup2"}],
+        "price": 3800000,
+        "lead_time": 26,
+        "valid_until": {"$date": 54},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "pr3",
+      "board": "requests",
+      "title": "Backup storage upgrade",
+      "values": {
+        "status": "ordered",
+        "requester": {"$who": "marek"},
+        "cost_centre": [{"$ref": "cc0"}],
+        "budget_holder": {"$who": "marek"},
+        "category": "IT and software",
+        "amount": 45000,
+        "needed_by": {"$date": -56},
+        "preferred_supplier": [{"$ref": "sup15"}],
+        "description": "Backup storage upgrade for the it team."
+      }
+    },
+    {
+      "ref": "po2",
+      "board": "purchase_orders",
+      "title": "PO: Backup storage upgrade",
+      "values": {
+        "status": "received",
+        "request": [{"$ref": "pr3"}],
+        "supplier": [{"$ref": "sup15"}],
+        "buyer": {"$who": "nadia"},
+        "total": 45000,
+        "description": "Backup storage upgrade for the it team.",
+        "issued_on": {"$date": -79},
+        "expected": {"$date": -56}
+      }
+    },
+    {
+      "ref": "grn1",
+      "board": "receipts",
+      "title": "Received: Backup storage upgrade",
+      "values": {
+        "purchase_order": [{"$ref": "po2"}],
+        "value": 45000,
+        "received_on": {"$date": -56},
+        "received_by": {"$who": "farah"},
+        "condition": "Short"
+      }
+    },
+    {
+      "ref": "si1",
+      "board": "invoices",
+      "title": "Bluebell Software INV-8313",
+      "values": {
+        "status": "approved",
+        "purchase_order": [{"$ref": "po2"}],
+        "invoice_no": "INV-8313",
+        "amount": 45000,
+        "invoice_date": {"$date": -51},
+        "due_date": {"$date": -26}
+      }
+    },
+    {
+      "ref": "pr4",
+      "board": "requests",
+      "title": "Pool car lease",
+      "values": {
+        "status": "ordered",
+        "requester": {"$who": "theo"},
+        "cost_centre": [{"$ref": "cc6"}],
+        "budget_holder": {"$who": "marek"},
+        "category": "Fleet",
+        "amount": 1500000,
+        "needed_by": {"$date": -45},
+        "preferred_supplier": [{"$ref": "sup6"}],
+        "description": "Pool car lease for the operations team."
+      }
+    },
+    {
+      "ref": "q3",
+      "board": "quotes",
+      "title": "Oakline Surveys: Pool car lease",
+      "values": {
+        "request": [{"$ref": "pr4"}],
+        "supplier": [{"$ref": "sup11"}],
+        "price": 1425000,
+        "lead_time": 14,
+        "valid_until": {"$date": 33},
+        "chosen": true
+      }
+    },
+    {
+      "ref": "q4",
+      "board": "quotes",
+      "title": "Seven Hills Bakery: Pool car lease",
+      "values": {
+        "request": [{"$ref": "pr4"}],
+        "supplier": [{"$ref": "sup8"}],
+        "price": 1575000,
+        "lead_time": 23,
+        "valid_until": {"$date": 53},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "q5",
+      "board": "quotes",
+      "title": "Seven Hills Bakery: Pool car lease",
+      "values": {
+        "request": [{"$ref": "pr4"}],
+        "supplier": [{"$ref": "sup8"}],
+        "price": 1425000,
+        "lead_time": 20,
+        "valid_until": {"$date": 44},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "po3",
+      "board": "purchase_orders",
+      "title": "PO: Pool car lease",
+      "values": {
+        "status": "received",
+        "request": [{"$ref": "pr4"}],
+        "supplier": [{"$ref": "sup6"}],
+        "buyer": {"$who": "owen"},
+        "total": 1500000,
+        "description": "Pool car lease for the operations team.",
+        "issued_on": {"$date": -55},
+        "expected": {"$date": -45}
+      }
+    },
+    {
+      "ref": "grn2",
+      "board": "receipts",
+      "title": "Received: Pool car lease",
+      "values": {
+        "purchase_order": [{"$ref": "po3"}],
+        "value": 1500000,
+        "received_on": {"$date": -41},
+        "received_by": {"$who": "hana"},
+        "condition": "Good"
+      }
+    },
+    {
+      "ref": "si2",
+      "board": "invoices",
+      "title": "Seven Hills Brewing INV-7734",
+      "values": {
+        "status": "matched",
+        "purchase_order": [{"$ref": "po3"}],
+        "invoice_no": "INV-7734",
+        "amount": 1500000,
+        "invoice_date": {"$date": -41},
+        "due_date": {"$date": -15}
+      }
+    },
+    {
+      "ref": "pr5",
+      "board": "requests",
+      "title": "Plant care contract",
+      "values": {
+        "status": "approved",
+        "requester": {"$who": "farah"},
+        "cost_centre": [{"$ref": "cc1"}],
+        "budget_holder": {"$who": "hana"},
+        "category": "Facilities",
+        "amount": 900000,
+        "needed_by": {"$date": 12},
+        "preferred_supplier": [{"$ref": "sup4"}],
+        "description": "Plant care contract for the facilities team."
+      }
+    },
+    {
+      "ref": "pr6",
+      "board": "requests",
+      "title": "Security awareness training",
+      "values": {
+        "status": "ordered",
+        "requester": {"$who": "hana"},
+        "cost_centre": [{"$ref": "cc0"}],
+        "budget_holder": {"$who": "marek"},
+        "category": "IT and software",
+        "amount": 650000,
+        "needed_by": {"$date": -53},
+        "preferred_supplier": [{"$ref": "sup15"}],
+        "description": "Security awareness training for the it team."
+      }
+    },
+    {
+      "ref": "po4",
+      "board": "purchase_orders",
+      "title": "PO: Security awareness training",
+      "values": {
+        "status": "issued",
+        "request": [{"$ref": "pr6"}],
+        "supplier": [{"$ref": "sup15"}],
+        "buyer": {"$who": "nadia"},
+        "total": 650000,
+        "description": "Security awareness training for the it team.",
+        "issued_on": {"$date": -70},
+        "expected": {"$date": -53}
+      }
+    },
+    {
+      "ref": "pr7",
+      "board": "requests",
+      "title": "Fire safety inspection",
+      "values": {
+        "status": "ordered",
+        "requester": {"$who": "farah"},
+        "cost_centre": [{"$ref": "cc6"}],
+        "budget_holder": {"$who": "marek"},
+        "category": "Facilities",
+        "amount": 280000,
+        "needed_by": {"$date": 35},
+        "preferred_supplier": [{"$ref": "sup4"}],
+        "description": "Fire safety inspection for the operations team."
+      }
+    },
+    {
+      "ref": "po5",
+      "board": "purchase_orders",
+      "title": "PO: Fire safety inspection",
+      "values": {
+        "status": "closed",
+        "request": [{"$ref": "pr7"}],
+        "supplier": [{"$ref": "sup4"}],
+        "buyer": {"$who": "owen"},
+        "total": 280000,
+        "description": "Fire safety inspection for the operations team.",
+        "issued_on": {"$date": -1},
+        "expected": {"$date": 35}
+      }
+    },
+    {
+      "ref": "grn3",
+      "board": "receipts",
+      "title": "Received: Fire safety inspection",
+      "values": {
+        "purchase_order": [{"$ref": "po5"}],
+        "value": 280000,
+        "received_on": {"$date": -1},
+        "received_by": {"$who": "marek"},
+        "condition": "Short"
+      }
+    },
+    {
+      "ref": "si3",
+      "board": "invoices",
+      "title": "Moorland Hotels INV-8802",
+      "values": {
+        "status": "paid",
+        "purchase_order": [{"$ref": "po5"}],
+        "invoice_no": "INV-8802",
+        "amount": 280000,
+        "invoice_date": {"$date": -1},
+        "due_date": {"$date": 65},
+        "paid_on": {"$date": -1}
+      }
+    },
+    {
+      "ref": "pr8",
+      "board": "requests",
+      "title": "Pool car lease",
+      "values": {
+        "status": "approved",
+        "requester": {"$who": "nadia"},
+        "cost_centre": [{"$ref": "cc6"}],
+        "budget_holder": {"$who": "marek"},
+        "category": "Fleet",
+        "amount": 3800000,
+        "needed_by": {"$date": -53},
+        "preferred_supplier": [{"$ref": "sup8"}],
+        "description": "Pool car lease for the operations team."
+      }
+    },
+    {
+      "ref": "q6",
+      "board": "quotes",
+      "title": "Oakline Surveys: Pool car lease",
+      "values": {
+        "request": [{"$ref": "pr8"}],
+        "supplier": [{"$ref": "sup11"}],
+        "price": 3990000,
+        "lead_time": 11,
+        "valid_until": {"$date": 19},
+        "chosen": true
+      }
+    },
+    {
+      "ref": "q7",
+      "board": "quotes",
+      "title": "Tidewater Interiors: Pool car lease",
+      "values": {
+        "request": [{"$ref": "pr8"}],
+        "supplier": [{"$ref": "sup25"}],
+        "price": 3420000,
+        "lead_time": 19,
+        "valid_until": {"$date": 8},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "q8",
+      "board": "quotes",
+      "title": "Seven Hills Bakery: Pool car lease",
+      "values": {
+        "request": [{"$ref": "pr8"}],
+        "supplier": [{"$ref": "sup8"}],
+        "price": 4370000,
+        "lead_time": 17,
+        "valid_until": {"$date": 28},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "pr9",
+      "board": "requests",
+      "title": "Meeting room screens",
+      "values": {
+        "status": "ordered",
+        "requester": {"$who": "marek"},
+        "cost_centre": [{"$ref": "cc0"}],
+        "budget_holder": {"$who": "marek"},
+        "category": "IT and software",
+        "amount": 280000,
+        "needed_by": {"$date": 39},
+        "preferred_supplier": [{"$ref": "sup0"}],
+        "description": "Meeting room screens for the it team."
+      }
+    },
+    {
+      "ref": "po6",
+      "board": "purchase_orders",
+      "title": "PO: Meeting room screens",
+      "values": {
+        "status": "closed",
+        "request": [{"$ref": "pr9"}],
+        "supplier": [{"$ref": "sup0"}],
+        "buyer": {"$who": "owen"},
+        "total": 280000,
+        "description": "Meeting room screens for the it team.",
+        "issued_on": {"$date": -1},
+        "expected": {"$date": 39}
+      },
+      "account": "sample_cloudline"
+    },
+    {
+      "ref": "grn4",
+      "board": "receipts",
+      "title": "Received: Meeting room screens",
+      "values": {
+        "purchase_order": [{"$ref": "po6"}],
+        "value": 280000,
+        "received_on": {"$date": -1},
+        "received_by": {"$who": "hana"},
+        "condition": "Short"
+      }
+    },
+    {
+      "ref": "si4",
+      "board": "invoices",
+      "title": "Cloudline Software INV-9652",
+      "values": {
+        "status": "paid",
+        "purchase_order": [{"$ref": "po6"}],
+        "invoice_no": "INV-9652",
+        "amount": 280000,
+        "invoice_date": {"$date": -1},
+        "due_date": {"$date": 69},
+        "paid_on": {"$date": -1}
+      },
+      "account": "sample_cloudline"
+    },
+    {
+      "ref": "pr10",
+      "board": "requests",
+      "title": "Replace kitchen appliances",
+      "values": {
+        "status": "submitted",
+        "requester": {"$who": "marek"},
+        "cost_centre": [{"$ref": "cc1"}],
+        "budget_holder": {"$who": "hana"},
+        "category": "Facilities",
+        "amount": 1500000,
+        "needed_by": {"$date": -18},
+        "preferred_supplier": [{"$ref": "sup12"}],
+        "description": "Replace kitchen appliances for the facilities team."
+      }
+    },
+    {
+      "ref": "q9",
+      "board": "quotes",
+      "title": "Millbrook Dental: Replace kitchen appliances",
+      "values": {
+        "request": [{"$ref": "pr10"}],
+        "supplier": [{"$ref": "sup12"}],
+        "price": 1350000,
+        "lead_time": 29,
+        "valid_until": {"$date": 14},
+        "chosen": true
+      }
+    },
+    {
+      "ref": "q10",
+      "board": "quotes",
+      "title": "Brightclean Facilities: Replace kitchen appliances",
+      "values": {
+        "request": [{"$ref": "pr10"}],
+        "supplier": [{"$ref": "sup1"}],
+        "price": 1500000,
+        "lead_time": 10,
+        "valid_until": {"$date": 36},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "q11",
+      "board": "quotes",
+      "title": "Elmfield Labs: Replace kitchen appliances",
+      "values": {
+        "request": [{"$ref": "pr10"}],
+        "supplier": [{"$ref": "sup3"}],
+        "price": 1575000,
+        "lead_time": 22,
+        "valid_until": {"$date": 40},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "pr11",
+      "board": "requests",
+      "title": "Security awareness training",
+      "values": {
+        "status": "submitted",
+        "requester": {"$who": "hana"},
+        "cost_centre": [{"$ref": "cc0"}],
+        "budget_holder": {"$who": "marek"},
+        "category": "IT and software",
+        "amount": 120000,
+        "needed_by": {"$date": -3},
+        "preferred_supplier": [{"$ref": "sup15"}],
+        "description": "Security awareness training for the it team."
+      }
+    },
+    {
+      "ref": "pr12",
+      "board": "requests",
+      "title": "Stationery restock",
+      "values": {
+        "status": "ordered",
+        "requester": {"$who": "nadia"},
+        "cost_centre": [{"$ref": "cc1"}],
+        "budget_holder": {"$who": "hana"},
+        "category": "Office supplies",
+        "amount": 3800000,
+        "needed_by": {"$date": 20},
+        "preferred_supplier": [{"$ref": "sup10"}],
+        "description": "Stationery restock for the facilities team."
+      }
+    },
+    {
+      "ref": "q12",
+      "board": "quotes",
+      "title": "Greystone Studio: Stationery restock",
+      "values": {
+        "request": [{"$ref": "pr12"}],
+        "supplier": [{"$ref": "sup20"}],
+        "price": 3800000,
+        "lead_time": 15,
+        "valid_until": {"$date": 57},
+        "chosen": true
+      }
+    },
+    {
+      "ref": "q13",
+      "board": "quotes",
+      "title": "Greystone Studio: Stationery restock",
+      "values": {
+        "request": [{"$ref": "pr12"}],
+        "supplier": [{"$ref": "sup20"}],
+        "price": 3610000,
+        "lead_time": 3,
+        "valid_until": {"$date": 48},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "q14",
+      "board": "quotes",
+      "title": "Hollow Oak Fitness: Stationery restock",
+      "values": {
+        "request": [{"$ref": "pr12"}],
+        "supplier": [{"$ref": "sup14"}],
+        "price": 3420000,
+        "lead_time": 14,
+        "valid_until": {"$date": 55},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "po7",
+      "board": "purchase_orders",
+      "title": "PO: Stationery restock",
+      "values": {
+        "status": "acknowledged",
+        "request": [{"$ref": "pr12"}],
+        "supplier": [{"$ref": "sup10"}],
+        "buyer": {"$who": "nadia"},
+        "total": 3800000,
+        "description": "Stationery restock for the facilities team.",
+        "issued_on": {"$date": -2},
+        "expected": {"$date": 20}
+      }
+    },
+    {
+      "ref": "pr13",
+      "board": "requests",
+      "title": "Security awareness training",
+      "values": {
+        "status": "draft",
+        "requester": {"$who": "farah"},
+        "cost_centre": [{"$ref": "cc0"}],
+        "budget_holder": {"$who": "marek"},
+        "category": "IT and software",
+        "amount": 120000,
+        "needed_by": {"$date": 20},
+        "preferred_supplier": [{"$ref": "sup0"}],
+        "description": "Security awareness training for the it team."
+      }
+    },
+    {
+      "ref": "pr14",
+      "board": "requests",
+      "title": "Laptop refresh for the sales team",
+      "values": {
+        "status": "draft",
+        "requester": {"$who": "marek"},
+        "cost_centre": [{"$ref": "cc0"}],
+        "budget_holder": {"$who": "marek"},
+        "category": "IT and software",
+        "amount": 45000,
+        "needed_by": {"$date": 26},
+        "preferred_supplier": [{"$ref": "sup15"}],
+        "description": "Laptop refresh for the sales team for the it team."
+      }
+    },
+    {
+      "ref": "pr15",
+      "board": "requests",
+      "title": "Printer toner",
+      "values": {
+        "status": "submitted",
+        "requester": {"$who": "hana"},
+        "cost_centre": [{"$ref": "cc1"}],
+        "budget_holder": {"$who": "hana"},
+        "category": "Office supplies",
+        "amount": 650000,
+        "needed_by": {"$date": 26},
+        "preferred_supplier": [{"$ref": "sup14"}],
+        "description": "Printer toner for the facilities team."
+      }
+    },
+    {
+      "ref": "pr16",
+      "board": "requests",
+      "title": "Recruitment agency fee",
+      "values": {
+        "status": "ordered",
+        "requester": {"$who": "marek"},
+        "cost_centre": [{"$ref": "cc0"}],
+        "budget_holder": {"$who": "marek"},
+        "category": "Professional services",
+        "amount": 2400000,
+        "needed_by": {"$date": -3},
+        "preferred_supplier": [{"$ref": "sup19"}],
+        "description": "Recruitment agency fee for the it team."
+      }
+    },
+    {
+      "ref": "q15",
+      "board": "quotes",
+      "title": "Brightwave Software: Recruitment agency fee",
+      "values": {
+        "request": [{"$ref": "pr16"}],
+        "supplier": [{"$ref": "sup19"}],
+        "price": 2160000,
+        "lead_time": 30,
+        "valid_until": {"$date": 49},
+        "chosen": true
+      }
+    },
+    {
+      "ref": "q16",
+      "board": "quotes",
+      "title": "Riverside Interiors: Recruitment agency fee",
+      "values": {
+        "request": [{"$ref": "pr16"}],
+        "supplier": [{"$ref": "sup5"}],
+        "price": 2760000,
+        "lead_time": 15,
+        "valid_until": {"$date": 53},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "q17",
+      "board": "quotes",
+      "title": "Brightwave Software: Recruitment agency fee",
+      "values": {
+        "request": [{"$ref": "pr16"}],
+        "supplier": [{"$ref": "sup19"}],
+        "price": 2400000,
+        "lead_time": 14,
+        "valid_until": {"$date": 58},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "po8",
+      "board": "purchase_orders",
+      "title": "PO: Recruitment agency fee",
+      "values": {
+        "status": "closed",
+        "request": [{"$ref": "pr16"}],
+        "supplier": [{"$ref": "sup19"}],
+        "buyer": {"$who": "nadia"},
+        "total": 2400000,
+        "description": "Recruitment agency fee for the it team.",
+        "issued_on": {"$date": -27},
+        "expected": {"$date": -3}
+      }
+    },
+    {
+      "ref": "grn5",
+      "board": "receipts",
+      "title": "Received: Recruitment agency fee",
+      "values": {
+        "purchase_order": [{"$ref": "po8"}],
+        "value": 2400000,
+        "received_on": {"$date": -6},
+        "received_by": {"$who": "marek"},
+        "condition": "Good"
+      }
+    },
+    {
+      "ref": "si5",
+      "board": "invoices",
+      "title": "Brightwave Software INV-9717",
+      "values": {
+        "status": "paid",
+        "purchase_order": [{"$ref": "po8"}],
+        "invoice_no": "INV-9717",
+        "amount": 2400000,
+        "invoice_date": {"$date": -2},
+        "due_date": {"$date": 27},
+        "paid_on": {"$date": -1}
+      }
+    },
+    {
+      "ref": "pr17",
+      "board": "requests",
+      "title": "Laptop refresh for the sales team",
+      "values": {
+        "status": "approved",
+        "requester": {"$who": "nadia"},
+        "cost_centre": [{"$ref": "cc0"}],
+        "budget_holder": {"$who": "marek"},
+        "category": "IT and software",
+        "amount": 2400000,
+        "needed_by": {"$date": -44},
+        "preferred_supplier": [{"$ref": "sup15"}],
+        "description": "Laptop refresh for the sales team for the it team."
+      }
+    },
+    {
+      "ref": "q18",
+      "board": "quotes",
+      "title": "Cloudline Software: Laptop refresh for the sales team",
+      "values": {
+        "request": [{"$ref": "pr17"}],
+        "supplier": [{"$ref": "sup0"}],
+        "price": 2760000,
+        "lead_time": 5,
+        "valid_until": {"$date": 59},
+        "chosen": true
+      }
+    },
+    {
+      "ref": "q19",
+      "board": "quotes",
+      "title": "Redwood Physio: Laptop refresh for the sales team",
+      "values": {
+        "request": [{"$ref": "pr17"}],
+        "supplier": [{"$ref": "sup22"}],
+        "price": 2400000,
+        "lead_time": 27,
+        "valid_until": {"$date": 37},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "q20",
+      "board": "quotes",
+      "title": "Bluebell Software: Laptop refresh for the sales team",
+      "values": {
+        "request": [{"$ref": "pr17"}],
+        "supplier": [{"$ref": "sup15"}],
+        "price": 2520000,
+        "lead_time": 19,
+        "valid_until": {"$date": 59},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "pr18",
+      "board": "requests",
+      "title": "Laptop refresh for the sales team",
+      "values": {
+        "status": "ordered",
+        "requester": {"$who": "farah"},
+        "cost_centre": [{"$ref": "cc0"}],
+        "budget_holder": {"$who": "marek"},
+        "category": "IT and software",
+        "amount": 45000,
+        "needed_by": {"$date": 35},
+        "preferred_supplier": [{"$ref": "sup15"}],
+        "description": "Laptop refresh for the sales team for the it team."
+      }
+    },
+    {
+      "ref": "po9",
+      "board": "purchase_orders",
+      "title": "PO: Laptop refresh for the sales team",
+      "values": {
+        "status": "received",
+        "request": [{"$ref": "pr18"}],
+        "supplier": [{"$ref": "sup15"}],
+        "buyer": {"$who": "nadia"},
+        "total": 45000,
+        "description": "Laptop refresh for the sales team for the it team.",
+        "issued_on": {"$date": -1},
+        "expected": {"$date": 35}
+      }
+    },
+    {
+      "ref": "grn6",
+      "board": "receipts",
+      "title": "Received: Laptop refresh for the sales team",
+      "values": {
+        "purchase_order": [{"$ref": "po9"}],
+        "value": 45000,
+        "received_on": {"$date": -1},
+        "received_by": {"$who": "farah"},
+        "condition": "Good"
+      }
+    },
+    {
+      "ref": "si6",
+      "board": "invoices",
+      "title": "Bluebell Software INV-1546",
+      "values": {
+        "status": "approved",
+        "purchase_order": [{"$ref": "po9"}],
+        "invoice_no": "INV-1546",
+        "amount": 45000,
+        "invoice_date": {"$date": -1},
+        "due_date": {"$date": 65}
+      }
+    },
+    {
+      "ref": "pr19",
+      "board": "requests",
+      "title": "Product photography",
+      "values": {
+        "status": "approved",
+        "requester": {"$who": "nadia"},
+        "cost_centre": [{"$ref": "cc2"}],
+        "budget_holder": {"$who": "theo"},
+        "category": "Marketing",
+        "amount": 3800000,
+        "needed_by": {"$date": -16},
+        "preferred_supplier": [{"$ref": "sup16"}],
+        "description": "Product photography for the marketing team."
+      }
+    },
+    {
+      "ref": "q21",
+      "board": "quotes",
+      "title": "Copperleaf Legal: Product photography",
+      "values": {
+        "request": [{"$ref": "pr19"}],
+        "supplier": [{"$ref": "sup23"}],
+        "price": 3420000,
+        "lead_time": 15,
+        "valid_until": {"$date": 55},
+        "chosen": true
+      }
+    },
+    {
+      "ref": "q22",
+      "board": "quotes",
+      "title": "Millbrook Homes: Product photography",
+      "values": {
+        "request": [{"$ref": "pr19"}],
+        "supplier": [{"$ref": "sup17"}],
+        "price": 4370000,
+        "lead_time": 15,
+        "valid_until": {"$date": 36},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "q23",
+      "board": "quotes",
+      "title": "Copperleaf Legal: Product photography",
+      "values": {
+        "request": [{"$ref": "pr19"}],
+        "supplier": [{"$ref": "sup23"}],
+        "price": 3800000,
+        "lead_time": 13,
+        "valid_until": {"$date": 56},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "pr20",
+      "board": "requests",
+      "title": "Trade show stand",
+      "values": {
+        "status": "submitted",
+        "requester": {"$who": "nadia"},
+        "cost_centre": [{"$ref": "cc2"}],
+        "budget_holder": {"$who": "theo"},
+        "category": "Marketing",
+        "amount": 650000,
+        "needed_by": {"$date": -56},
+        "preferred_supplier": [{"$ref": "sup16"}],
+        "description": "Trade show stand for the marketing team."
+      }
+    },
+    {
+      "ref": "pr21",
+      "board": "requests",
+      "title": "Office deep clean",
+      "values": {
+        "status": "submitted",
+        "requester": {"$who": "hana"},
+        "cost_centre": [{"$ref": "cc1"}],
+        "budget_holder": {"$who": "hana"},
+        "category": "Facilities",
+        "amount": 2400000,
+        "needed_by": {"$date": 35},
+        "preferred_supplier": [{"$ref": "sup18"}],
+        "description": "Office deep clean for the facilities team."
+      }
+    },
+    {
+      "ref": "q24",
+      "board": "quotes",
+      "title": "Elmfield Labs: Office deep clean",
+      "values": {
+        "request": [{"$ref": "pr21"}],
+        "supplier": [{"$ref": "sup3"}],
+        "price": 2280000,
+        "lead_time": 29,
+        "valid_until": {"$date": 58},
+        "chosen": true
+      }
+    },
+    {
+      "ref": "q25",
+      "board": "quotes",
+      "title": "Juniper Facilities: Office deep clean",
+      "values": {
+        "request": [{"$ref": "pr21"}],
+        "supplier": [{"$ref": "sup26"}],
+        "price": 2760000,
+        "lead_time": 8,
+        "valid_until": {"$date": 7},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "q26",
+      "board": "quotes",
+      "title": "Brightclean Facilities: Office deep clean",
+      "values": {
+        "request": [{"$ref": "pr21"}],
+        "supplier": [{"$ref": "sup1"}],
+        "price": 2400000,
+        "lead_time": 6,
+        "valid_until": {"$date": 6},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "pr22",
+      "board": "requests",
+      "title": "Van servicing",
+      "values": {
+        "status": "rejected",
+        "requester": {"$who": "farah"},
+        "cost_centre": [{"$ref": "cc6"}],
+        "budget_holder": {"$who": "marek"},
+        "category": "Fleet",
+        "amount": 280000,
+        "needed_by": {"$date": -8},
+        "preferred_supplier": [{"$ref": "sup11"}],
+        "description": "Van servicing for the operations team."
+      }
+    },
+    {
+      "ref": "pr23",
+      "board": "requests",
+      "title": "Event catering",
+      "values": {
+        "status": "ordered",
+        "requester": {"$who": "theo"},
+        "cost_centre": [{"$ref": "cc2"}],
+        "budget_holder": {"$who": "theo"},
+        "category": "Marketing",
+        "amount": 120000,
+        "needed_by": {"$date": -22},
+        "preferred_supplier": [{"$ref": "sup2"}],
+        "description": "Event catering for the marketing team."
+      }
+    },
+    {
+      "ref": "po10",
+      "board": "purchase_orders",
+      "title": "PO: Event catering",
+      "values": {
+        "status": "part_received",
+        "request": [{"$ref": "pr23"}],
+        "supplier": [{"$ref": "sup2"}],
+        "buyer": {"$who": "owen"},
+        "total": 120000,
+        "description": "Event catering for the marketing team.",
+        "issued_on": {"$date": -35},
+        "expected": {"$date": -22}
+      },
+      "account": "sample_printhouse"
+    },
+    {
+      "ref": "grn7",
+      "board": "receipts",
+      "title": "Received: Event catering",
+      "values": {
+        "purchase_order": [{"$ref": "po10"}],
+        "value": 60000,
+        "received_on": {"$date": -25},
+        "received_by": {"$who": "marek"},
+        "condition": "Good"
+      }
+    },
+    {
+      "ref": "pr24",
+      "board": "requests",
+      "title": "Replace kitchen appliances",
+      "values": {
+        "status": "ordered",
+        "requester": {"$who": "marek"},
+        "cost_centre": [{"$ref": "cc1"}],
+        "budget_holder": {"$who": "hana"},
+        "category": "Facilities",
+        "amount": 650000,
+        "needed_by": {"$date": 28},
+        "preferred_supplier": [{"$ref": "sup18"}],
+        "description": "Replace kitchen appliances for the facilities team."
+      }
+    },
+    {
+      "ref": "po11",
+      "board": "purchase_orders",
+      "title": "PO: Replace kitchen appliances",
+      "values": {
+        "status": "closed",
+        "request": [{"$ref": "pr24"}],
+        "supplier": [{"$ref": "sup18"}],
+        "buyer": {"$who": "owen"},
+        "total": 650000,
+        "description": "Replace kitchen appliances for the facilities team.",
+        "issued_on": {"$date": -1},
+        "expected": {"$date": 28}
+      }
+    },
+    {
+      "ref": "grn8",
+      "board": "receipts",
+      "title": "Received: Replace kitchen appliances",
+      "values": {
+        "purchase_order": [{"$ref": "po11"}],
+        "value": 650000,
+        "received_on": {"$date": -1},
+        "received_by": {"$who": "marek"},
+        "condition": "Good"
+      }
+    },
+    {
+      "ref": "si7",
+      "board": "invoices",
+      "title": "Riverside Brewing INV-6935",
+      "values": {
+        "status": "paid",
+        "purchase_order": [{"$ref": "po11"}],
+        "invoice_no": "INV-6935",
+        "amount": 650000,
+        "invoice_date": {"$date": -1},
+        "due_date": {"$date": 58},
+        "paid_on": {"$date": -1}
+      }
+    },
+    {
+      "ref": "pr25",
+      "board": "requests",
+      "title": "Printer toner",
+      "values": {
+        "status": "ordered",
+        "requester": {"$who": "marek"},
+        "cost_centre": [{"$ref": "cc1"}],
+        "budget_holder": {"$who": "hana"},
+        "category": "Office supplies",
+        "amount": 3800000,
+        "needed_by": {"$date": 29},
+        "preferred_supplier": [{"$ref": "sup10"}],
+        "description": "Printer toner for the facilities team."
+      }
+    },
+    {
+      "ref": "q27",
+      "board": "quotes",
+      "title": "Elmfield Facilities: Printer toner",
+      "values": {
+        "request": [{"$ref": "pr25"}],
+        "supplier": [{"$ref": "sup24"}],
+        "price": 3610000,
+        "lead_time": 18,
+        "valid_until": {"$date": 23},
+        "chosen": true
+      }
+    },
+    {
+      "ref": "q28",
+      "board": "quotes",
+      "title": "Greystone Studio: Printer toner",
+      "values": {
+        "request": [{"$ref": "pr25"}],
+        "supplier": [{"$ref": "sup20"}],
+        "price": 3990000,
+        "lead_time": 25,
+        "valid_until": {"$date": 40},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "q29",
+      "board": "quotes",
+      "title": "Hollow Oak Fitness: Printer toner",
+      "values": {
+        "request": [{"$ref": "pr25"}],
+        "supplier": [{"$ref": "sup14"}],
+        "price": 3420000,
+        "lead_time": 29,
+        "valid_until": {"$date": 26},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "po12",
+      "board": "purchase_orders",
+      "title": "PO: Printer toner",
+      "values": {
+        "status": "closed",
+        "request": [{"$ref": "pr25"}],
+        "supplier": [{"$ref": "sup10"}],
+        "buyer": {"$who": "owen"},
+        "total": 3800000,
+        "description": "Printer toner for the facilities team.",
+        "issued_on": {"$date": -1},
+        "expected": {"$date": 29}
+      }
+    },
+    {
+      "ref": "grn9",
+      "board": "receipts",
+      "title": "Received: Printer toner",
+      "values": {
+        "purchase_order": [{"$ref": "po12"}],
+        "value": 3800000,
+        "received_on": {"$date": -1},
+        "received_by": {"$who": "marek"},
+        "condition": "Good"
+      }
+    },
+    {
+      "ref": "si8",
+      "board": "invoices",
+      "title": "Oakline Studio INV-5465",
+      "values": {
+        "status": "paid",
+        "purchase_order": [{"$ref": "po12"}],
+        "invoice_no": "INV-5465",
+        "amount": 3800000,
+        "invoice_date": {"$date": -1},
+        "due_date": {"$date": 59},
+        "paid_on": {"$date": -1}
+      }
+    },
+    {
+      "ref": "pr26",
+      "board": "requests",
+      "title": "Event catering",
+      "values": {
+        "status": "ordered",
+        "requester": {"$who": "nadia"},
+        "cost_centre": [{"$ref": "cc2"}],
+        "budget_holder": {"$who": "theo"},
+        "category": "Marketing",
+        "amount": 3800000,
+        "needed_by": {"$date": -30},
+        "preferred_supplier": [{"$ref": "sup17"}],
+        "description": "Event catering for the marketing team."
+      }
+    },
+    {
+      "ref": "q30",
+      "board": "quotes",
+      "title": "Millbrook Homes: Event catering",
+      "values": {
+        "request": [{"$ref": "pr26"}],
+        "supplier": [{"$ref": "sup17"}],
+        "price": 3990000,
+        "lead_time": 28,
+        "valid_until": {"$date": 27},
+        "chosen": true
+      }
+    },
+    {
+      "ref": "q31",
+      "board": "quotes",
+      "title": "Foxglove Vets: Event catering",
+      "values": {
+        "request": [{"$ref": "pr26"}],
+        "supplier": [{"$ref": "sup16"}],
+        "price": 3800000,
+        "lead_time": 9,
+        "valid_until": {"$date": 10},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "q32",
+      "board": "quotes",
+      "title": "Copperleaf Legal: Event catering",
+      "values": {
+        "request": [{"$ref": "pr26"}],
+        "supplier": [{"$ref": "sup23"}],
+        "price": 3420000,
+        "lead_time": 20,
+        "valid_until": {"$date": 21},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "po13",
+      "board": "purchase_orders",
+      "title": "PO: Event catering",
+      "values": {
+        "status": "issued",
+        "request": [{"$ref": "pr26"}],
+        "supplier": [{"$ref": "sup17"}],
+        "buyer": {"$who": "nadia"},
+        "total": 3800000,
+        "description": "Event catering for the marketing team.",
+        "issued_on": {"$date": -42},
+        "expected": {"$date": -30}
+      }
+    },
+    {
+      "ref": "pr27",
+      "board": "requests",
+      "title": "Pool car lease",
+      "values": {
+        "status": "approved",
+        "requester": {"$who": "theo"},
+        "cost_centre": [{"$ref": "cc6"}],
+        "budget_holder": {"$who": "marek"},
+        "category": "Fleet",
+        "amount": 1500000,
+        "needed_by": {"$date": 27},
+        "preferred_supplier": [{"$ref": "sup11"}],
+        "description": "Pool car lease for the operations team."
+      }
+    },
+    {
+      "ref": "q33",
+      "board": "quotes",
+      "title": "Seven Hills Bakery: Pool car lease",
+      "values": {
+        "request": [{"$ref": "pr27"}],
+        "supplier": [{"$ref": "sup8"}],
+        "price": 1425000,
+        "lead_time": 20,
+        "valid_until": {"$date": 54},
+        "chosen": true
+      }
+    },
+    {
+      "ref": "q34",
+      "board": "quotes",
+      "title": "Ashgrove Media: Pool car lease",
+      "values": {
+        "request": [{"$ref": "pr27"}],
+        "supplier": [{"$ref": "sup13"}],
+        "price": 1724999,
+        "lead_time": 19,
+        "valid_until": {"$date": 34},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "q35",
+      "board": "quotes",
+      "title": "Oakline Surveys: Pool car lease",
+      "values": {
+        "request": [{"$ref": "pr27"}],
+        "supplier": [{"$ref": "sup11"}],
+        "price": 1425000,
+        "lead_time": 19,
+        "valid_until": {"$date": 22},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "pr28",
+      "board": "requests",
+      "title": "Event catering",
+      "values": {
+        "status": "approved",
+        "requester": {"$who": "theo"},
+        "cost_centre": [{"$ref": "cc2"}],
+        "budget_holder": {"$who": "theo"},
+        "category": "Marketing",
+        "amount": 120000,
+        "needed_by": {"$date": -14},
+        "preferred_supplier": [{"$ref": "sup16"}],
+        "description": "Event catering for the marketing team."
+      }
+    },
+    {
+      "ref": "pr29",
+      "board": "requests",
+      "title": "Laptop refresh for the sales team",
+      "values": {
+        "status": "ordered",
+        "requester": {"$who": "marek"},
+        "cost_centre": [{"$ref": "cc0"}],
+        "budget_holder": {"$who": "marek"},
+        "category": "IT and software",
+        "amount": 45000,
+        "needed_by": {"$date": 3},
+        "preferred_supplier": [{"$ref": "sup0"}],
+        "description": "Laptop refresh for the sales team for the it team."
+      }
+    },
+    {
+      "ref": "po14",
+      "board": "purchase_orders",
+      "title": "PO: Laptop refresh for the sales team",
+      "values": {
+        "status": "received",
+        "request": [{"$ref": "pr29"}],
+        "supplier": [{"$ref": "sup0"}],
+        "buyer": {"$who": "nadia"},
+        "total": 45000,
+        "description": "Laptop refresh for the sales team for the it team.",
+        "issued_on": {"$date": -12},
+        "expected": {"$date": 3}
+      },
+      "account": "sample_cloudline"
+    },
+    {
+      "ref": "grn10",
+      "board": "receipts",
+      "title": "Received: Laptop refresh for the sales team",
+      "values": {
+        "purchase_order": [{"$ref": "po14"}],
+        "value": 45000,
+        "received_on": {"$date": -1},
+        "received_by": {"$who": "farah"},
+        "condition": "Good"
+      }
+    },
+    {
+      "ref": "si9",
+      "board": "invoices",
+      "title": "Cloudline Software INV-4313",
+      "values": {
+        "status": "matched",
+        "purchase_order": [{"$ref": "po14"}],
+        "invoice_no": "INV-4313",
+        "amount": 45000,
+        "invoice_date": {"$date": -1},
+        "due_date": {"$date": 33}
+      },
+      "account": "sample_cloudline"
+    },
+    {
+      "ref": "pr30",
+      "board": "requests",
+      "title": "Client visit flights",
+      "values": {
+        "status": "ordered",
+        "requester": {"$who": "theo"},
+        "cost_centre": [{"$ref": "cc3"}],
+        "budget_holder": {"$who": "theo"},
+        "category": "Travel",
+        "amount": 120000,
+        "needed_by": {"$date": -13},
+        "preferred_supplier": [{"$ref": "sup7"}],
+        "description": "Client visit flights for the sales team."
+      }
+    },
+    {
+      "ref": "po15",
+      "board": "purchase_orders",
+      "title": "PO: Client visit flights",
+      "values": {
+        "status": "closed",
+        "request": [{"$ref": "pr30"}],
+        "supplier": [{"$ref": "sup7"}],
+        "buyer": {"$who": "owen"},
+        "total": 120000,
+        "description": "Client visit flights for the sales team.",
+        "issued_on": {"$date": -24},
+        "expected": {"$date": -13}
+      }
+    },
+    {
+      "ref": "grn11",
+      "board": "receipts",
+      "title": "Received: Client visit flights",
+      "values": {
+        "purchase_order": [{"$ref": "po15"}],
+        "value": 120000,
+        "received_on": {"$date": -16},
+        "received_by": {"$who": "marek"},
+        "condition": "Damaged"
+      }
+    },
+    {
+      "ref": "si10",
+      "board": "invoices",
+      "title": "Lumen Architects INV-5945",
+      "values": {
+        "status": "paid",
+        "purchase_order": [{"$ref": "po15"}],
+        "invoice_no": "INV-5945",
+        "amount": 120000,
+        "invoice_date": {"$date": -9},
+        "due_date": {"$date": 17},
+        "paid_on": {"$date": -1}
+      }
+    },
+    {
+      "ref": "pr31",
+      "board": "requests",
+      "title": "Office deep clean",
+      "values": {
+        "status": "ordered",
+        "requester": {"$who": "hana"},
+        "cost_centre": [{"$ref": "cc1"}],
+        "budget_holder": {"$who": "hana"},
+        "category": "Facilities",
+        "amount": 120000,
+        "needed_by": {"$date": -40},
+        "preferred_supplier": [{"$ref": "sup18"}],
+        "description": "Office deep clean for the facilities team."
+      }
+    },
+    {
+      "ref": "po16",
+      "board": "purchase_orders",
+      "title": "PO: Office deep clean",
+      "values": {
+        "status": "issued",
+        "request": [{"$ref": "pr31"}],
+        "supplier": [{"$ref": "sup18"}],
+        "buyer": {"$who": "nadia"},
+        "total": 120000,
+        "description": "Office deep clean for the facilities team.",
+        "issued_on": {"$date": -49},
+        "expected": {"$date": -40}
+      }
+    },
+    {
+      "ref": "pr32",
+      "board": "requests",
+      "title": "Paid social campaign",
+      "values": {
+        "status": "ordered",
+        "requester": {"$who": "hana"},
+        "cost_centre": [{"$ref": "cc2"}],
+        "budget_holder": {"$who": "theo"},
+        "category": "Marketing",
+        "amount": 2400000,
+        "needed_by": {"$date": -29},
+        "preferred_supplier": [{"$ref": "sup17"}],
+        "description": "Paid social campaign for the marketing team."
+      }
+    },
+    {
+      "ref": "q36",
+      "board": "quotes",
+      "title": "Foxglove Vets: Paid social campaign",
+      "values": {
+        "request": [{"$ref": "pr32"}],
+        "supplier": [{"$ref": "sup16"}],
+        "price": 2280000,
+        "lead_time": 28,
+        "valid_until": {"$date": 15},
+        "chosen": true
+      }
+    },
+    {
+      "ref": "q37",
+      "board": "quotes",
+      "title": "Millbrook Homes: Paid social campaign",
+      "values": {
+        "request": [{"$ref": "pr32"}],
+        "supplier": [{"$ref": "sup17"}],
+        "price": 2160000,
+        "lead_time": 4,
+        "valid_until": {"$date": 11},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "q38",
+      "board": "quotes",
+      "title": "Copperleaf Legal: Paid social campaign",
+      "values": {
+        "request": [{"$ref": "pr32"}],
+        "supplier": [{"$ref": "sup23"}],
+        "price": 2520000,
+        "lead_time": 16,
+        "valid_until": {"$date": 17},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "po17",
+      "board": "purchase_orders",
+      "title": "PO: Paid social campaign",
+      "values": {
+        "status": "acknowledged",
+        "request": [{"$ref": "pr32"}],
+        "supplier": [{"$ref": "sup17"}],
+        "buyer": {"$who": "owen"},
+        "total": 2400000,
+        "description": "Paid social campaign for the marketing team.",
+        "issued_on": {"$date": -53},
+        "expected": {"$date": -29}
+      }
+    },
+    {
+      "ref": "pr33",
+      "board": "requests",
+      "title": "Plant care contract",
+      "values": {
+        "status": "submitted",
+        "requester": {"$who": "hana"},
+        "cost_centre": [{"$ref": "cc1"}],
+        "budget_holder": {"$who": "hana"},
+        "category": "Facilities",
+        "amount": 45000,
+        "needed_by": {"$date": 33},
+        "preferred_supplier": [{"$ref": "sup1"}],
+        "description": "Plant care contract for the facilities team."
+      }
+    },
+    {
+      "ref": "pr34",
+      "board": "requests",
+      "title": "Recruitment agency fee",
+      "values": {
+        "status": "ordered",
+        "requester": {"$who": "nadia"},
+        "cost_centre": [{"$ref": "cc5"}],
+        "budget_holder": {"$who": "farah"},
+        "category": "Professional services",
+        "amount": 900000,
+        "needed_by": {"$date": -22},
+        "preferred_supplier": [{"$ref": "sup5"}],
+        "description": "Recruitment agency fee for the finance team."
+      }
+    },
+    {
+      "ref": "po18",
+      "board": "purchase_orders",
+      "title": "PO: Recruitment agency fee",
+      "values": {
+        "status": "closed",
+        "request": [{"$ref": "pr34"}],
+        "supplier": [{"$ref": "sup5"}],
+        "buyer": {"$who": "nadia"},
+        "total": 900000,
+        "description": "Recruitment agency fee for the finance team.",
+        "issued_on": {"$date": -41},
+        "expected": {"$date": -22}
+      }
+    },
+    {
+      "ref": "grn12",
+      "board": "receipts",
+      "title": "Received: Recruitment agency fee",
+      "values": {
+        "purchase_order": [{"$ref": "po18"}],
+        "value": 900000,
+        "received_on": {"$date": -24},
+        "received_by": {"$who": "farah"},
+        "condition": "Good"
+      }
+    },
+    {
+      "ref": "si11",
+      "board": "invoices",
+      "title": "Riverside Interiors INV-3842",
+      "values": {
+        "status": "paid",
+        "purchase_order": [{"$ref": "po18"}],
+        "invoice_no": "INV-3842",
+        "amount": 900000,
+        "invoice_date": {"$date": -19},
+        "due_date": {"$date": 8},
+        "paid_on": {"$date": -5}
+      }
+    },
+    {
+      "ref": "pr35",
+      "board": "requests",
+      "title": "Client visit flights",
+      "values": {
+        "status": "ordered",
+        "requester": {"$who": "marek"},
+        "cost_centre": [{"$ref": "cc3"}],
+        "budget_holder": {"$who": "theo"},
+        "category": "Travel",
+        "amount": 2400000,
+        "needed_by": {"$date": -1},
+        "preferred_supplier": [{"$ref": "sup9"}],
+        "description": "Client visit flights for the sales team."
+      }
+    },
+    {
+      "ref": "q39",
+      "board": "quotes",
+      "title": "Lumen Architects: Client visit flights",
+      "values": {
+        "request": [{"$ref": "pr35"}],
+        "supplier": [{"$ref": "sup7"}],
+        "price": 2760000,
+        "lead_time": 11,
+        "valid_until": {"$date": 47},
+        "chosen": true
+      }
+    },
+    {
+      "ref": "q40",
+      "board": "quotes",
+      "title": "Westmoor Facilities: Client visit flights",
+      "values": {
+        "request": [{"$ref": "pr35"}],
+        "supplier": [{"$ref": "sup21"}],
+        "price": 2400000,
+        "lead_time": 8,
+        "valid_until": {"$date": 52},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "q41",
+      "board": "quotes",
+      "title": "Millbrook Labs: Client visit flights",
+      "values": {
+        "request": [{"$ref": "pr35"}],
+        "supplier": [{"$ref": "sup9"}],
+        "price": 2760000,
+        "lead_time": 13,
+        "valid_until": {"$date": 44},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "po19",
+      "board": "purchase_orders",
+      "title": "PO: Client visit flights",
+      "values": {
+        "status": "closed",
+        "request": [{"$ref": "pr35"}],
+        "supplier": [{"$ref": "sup9"}],
+        "buyer": {"$who": "owen"},
+        "total": 2400000,
+        "description": "Client visit flights for the sales team.",
+        "issued_on": {"$date": -6},
+        "expected": {"$date": -1}
+      }
+    },
+    {
+      "ref": "grn13",
+      "board": "receipts",
+      "title": "Received: Client visit flights",
+      "values": {
+        "purchase_order": [{"$ref": "po19"}],
+        "value": 2400000,
+        "received_on": {"$date": -2},
+        "received_by": {"$who": "theo"},
+        "condition": "Good"
+      }
+    },
+    {
+      "ref": "si12",
+      "board": "invoices",
+      "title": "Millbrook Labs INV-2933",
+      "values": {
+        "status": "paid",
+        "purchase_order": [{"$ref": "po19"}],
+        "invoice_no": "INV-2933",
+        "amount": 2400000,
+        "invoice_date": {"$date": -1},
+        "due_date": {"$date": 29},
+        "paid_on": {"$date": -1}
+      }
+    },
+    {
+      "ref": "pr36",
+      "board": "requests",
+      "title": "Plant care contract",
+      "values": {
+        "status": "ordered",
+        "requester": {"$who": "marek"},
+        "cost_centre": [{"$ref": "cc1"}],
+        "budget_holder": {"$who": "hana"},
+        "category": "Facilities",
+        "amount": 3800000,
+        "needed_by": {"$date": -8},
+        "preferred_supplier": [{"$ref": "sup1"}],
+        "description": "Plant care contract for the facilities team."
+      }
+    },
+    {
+      "ref": "q42",
+      "board": "quotes",
+      "title": "Millbrook Dental: Plant care contract",
+      "values": {
+        "request": [{"$ref": "pr36"}],
+        "supplier": [{"$ref": "sup12"}],
+        "price": 3800000,
+        "lead_time": 3,
+        "valid_until": {"$date": 26},
+        "chosen": true
+      }
+    },
+    {
+      "ref": "q43",
+      "board": "quotes",
+      "title": "Elmfield Labs: Plant care contract",
+      "values": {
+        "request": [{"$ref": "pr36"}],
+        "supplier": [{"$ref": "sup3"}],
+        "price": 3420000,
+        "lead_time": 4,
+        "valid_until": {"$date": 20},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "q44",
+      "board": "quotes",
+      "title": "Elmfield Labs: Plant care contract",
+      "values": {
+        "request": [{"$ref": "pr36"}],
+        "supplier": [{"$ref": "sup3"}],
+        "price": 3420000,
+        "lead_time": 9,
+        "valid_until": {"$date": 54},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "po20",
+      "board": "purchase_orders",
+      "title": "PO: Plant care contract",
+      "values": {
+        "status": "acknowledged",
+        "request": [{"$ref": "pr36"}],
+        "supplier": [{"$ref": "sup1"}],
+        "buyer": {"$who": "nadia"},
+        "total": 3800000,
+        "description": "Plant care contract for the facilities team.",
+        "issued_on": {"$date": -13},
+        "expected": {"$date": -8}
+      },
+      "account": "sample_brightclean"
+    },
+    {
+      "ref": "pr37",
+      "board": "requests",
+      "title": "Event catering",
+      "values": {
+        "status": "rejected",
+        "requester": {"$who": "farah"},
+        "cost_centre": [{"$ref": "cc2"}],
+        "budget_holder": {"$who": "theo"},
+        "category": "Marketing",
+        "amount": 120000,
+        "needed_by": {"$date": 1},
+        "preferred_supplier": [{"$ref": "sup17"}],
+        "description": "Event catering for the marketing team."
+      }
+    },
+    {
+      "ref": "pr38",
+      "board": "requests",
+      "title": "Event catering",
+      "values": {
+        "status": "approved",
+        "requester": {"$who": "marek"},
+        "cost_centre": [{"$ref": "cc2"}],
+        "budget_holder": {"$who": "theo"},
+        "category": "Marketing",
+        "amount": 3800000,
+        "needed_by": {"$date": 12},
+        "preferred_supplier": [{"$ref": "sup2"}],
+        "description": "Event catering for the marketing team."
+      }
+    },
+    {
+      "ref": "q45",
+      "board": "quotes",
+      "title": "Copperleaf Legal: Event catering",
+      "values": {
+        "request": [{"$ref": "pr38"}],
+        "supplier": [{"$ref": "sup23"}],
+        "price": 3420000,
+        "lead_time": 8,
+        "valid_until": {"$date": 49},
+        "chosen": true
+      }
+    },
+    {
+      "ref": "q46",
+      "board": "quotes",
+      "title": "Foxglove Vets: Event catering",
+      "values": {
+        "request": [{"$ref": "pr38"}],
+        "supplier": [{"$ref": "sup16"}],
+        "price": 4370000,
+        "lead_time": 6,
+        "valid_until": {"$date": 43},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "q47",
+      "board": "quotes",
+      "title": "Foxglove Vets: Event catering",
+      "values": {
+        "request": [{"$ref": "pr38"}],
+        "supplier": [{"$ref": "sup16"}],
+        "price": 3800000,
+        "lead_time": 13,
+        "valid_until": {"$date": 37},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "pr39",
+      "board": "requests",
+      "title": "Meeting room screens",
+      "values": {
+        "status": "submitted",
+        "requester": {"$who": "hana"},
+        "cost_centre": [{"$ref": "cc5"}],
+        "budget_holder": {"$who": "farah"},
+        "category": "IT and software",
+        "amount": 45000,
+        "needed_by": {"$date": -49},
+        "preferred_supplier": [{"$ref": "sup0"}],
+        "description": "Meeting room screens for the finance team."
+      }
+    },
+    {
+      "ref": "pr40",
+      "board": "requests",
+      "title": "Paid social campaign",
+      "values": {
+        "status": "submitted",
+        "requester": {"$who": "marek"},
+        "cost_centre": [{"$ref": "cc1"}],
+        "budget_holder": {"$who": "hana"},
+        "category": "Marketing",
+        "amount": 45000,
+        "needed_by": {"$date": 30},
+        "preferred_supplier": [{"$ref": "sup16"}],
+        "description": "Paid social campaign for the facilities team."
+      }
+    },
+    {
+      "ref": "pr41",
+      "board": "requests",
+      "title": "Recruitment agency fee",
+      "values": {
+        "status": "ordered",
+        "requester": {"$who": "farah"},
+        "cost_centre": [{"$ref": "cc5"}],
+        "budget_holder": {"$who": "farah"},
+        "category": "Professional services",
+        "amount": 45000,
+        "needed_by": {"$date": -36},
+        "preferred_supplier": [{"$ref": "sup5"}],
+        "description": "Recruitment agency fee for the finance team."
+      }
+    },
+    {
+      "ref": "po21",
+      "board": "purchase_orders",
+      "title": "PO: Recruitment agency fee",
+      "values": {
+        "status": "received",
+        "request": [{"$ref": "pr41"}],
+        "supplier": [{"$ref": "sup5"}],
+        "buyer": {"$who": "owen"},
+        "total": 45000,
+        "description": "Recruitment agency fee for the finance team.",
+        "issued_on": {"$date": -54},
+        "expected": {"$date": -36}
+      }
+    },
+    {
+      "ref": "grn14",
+      "board": "receipts",
+      "title": "Received: Recruitment agency fee",
+      "values": {
+        "purchase_order": [{"$ref": "po21"}],
+        "value": 45000,
+        "received_on": {"$date": -34},
+        "received_by": {"$who": "marek"},
+        "condition": "Good"
+      }
+    },
+    {
+      "ref": "si13",
+      "board": "invoices",
+      "title": "Riverside Interiors INV-3370",
+      "values": {
+        "status": "matched",
+        "purchase_order": [{"$ref": "po21"}],
+        "invoice_no": "INV-3370",
+        "amount": 45000,
+        "invoice_date": {"$date": -35},
+        "due_date": {"$date": -6}
+      }
+    },
+    {
+      "ref": "pr42",
+      "board": "requests",
+      "title": "Paid social campaign",
+      "values": {
+        "status": "draft",
+        "requester": {"$who": "farah"},
+        "cost_centre": [{"$ref": "cc2"}],
+        "budget_holder": {"$who": "theo"},
+        "category": "Marketing",
+        "amount": 3800000,
+        "needed_by": {"$date": 23},
+        "preferred_supplier": [{"$ref": "sup16"}],
+        "description": "Paid social campaign for the marketing team."
+      }
+    },
+    {
+      "ref": "pr43",
+      "board": "requests",
+      "title": "Replace kitchen appliances",
+      "values": {
+        "status": "draft",
+        "requester": {"$who": "theo"},
+        "cost_centre": [{"$ref": "cc1"}],
+        "budget_holder": {"$who": "hana"},
+        "category": "Facilities",
+        "amount": 45000,
+        "needed_by": {"$date": 14},
+        "preferred_supplier": [{"$ref": "sup1"}],
+        "description": "Replace kitchen appliances for the facilities team."
+      }
+    },
+    {
+      "ref": "pr44",
+      "board": "requests",
+      "title": "Stationery restock",
+      "values": {
+        "status": "ordered",
+        "requester": {"$who": "marek"},
+        "cost_centre": [{"$ref": "cc1"}],
+        "budget_holder": {"$who": "hana"},
+        "category": "Office supplies",
+        "amount": 2400000,
+        "needed_by": {"$date": 26},
+        "preferred_supplier": [{"$ref": "sup10"}],
+        "description": "Stationery restock for the facilities team."
+      }
+    },
+    {
+      "ref": "q48",
+      "board": "quotes",
+      "title": "Oakline Studio: Stationery restock",
+      "values": {
+        "request": [{"$ref": "pr44"}],
+        "supplier": [{"$ref": "sup10"}],
+        "price": 2400000,
+        "lead_time": 24,
+        "valid_until": {"$date": 49},
+        "chosen": true
+      }
+    },
+    {
+      "ref": "q49",
+      "board": "quotes",
+      "title": "Greystone Studio: Stationery restock",
+      "values": {
+        "request": [{"$ref": "pr44"}],
+        "supplier": [{"$ref": "sup20"}],
+        "price": 2760000,
+        "lead_time": 19,
+        "valid_until": {"$date": 33},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "q50",
+      "board": "quotes",
+      "title": "Elmfield Facilities: Stationery restock",
+      "values": {
+        "request": [{"$ref": "pr44"}],
+        "supplier": [{"$ref": "sup24"}],
+        "price": 2760000,
+        "lead_time": 21,
+        "valid_until": {"$date": 19},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "po22",
+      "board": "purchase_orders",
+      "title": "PO: Stationery restock",
+      "values": {
+        "status": "acknowledged",
+        "request": [{"$ref": "pr44"}],
+        "supplier": [{"$ref": "sup10"}],
+        "buyer": {"$who": "nadia"},
+        "total": 2400000,
+        "description": "Stationery restock for the facilities team.",
+        "issued_on": {"$date": -1},
+        "expected": {"$date": 26}
+      }
+    },
+    {
+      "ref": "pr45",
+      "board": "requests",
+      "title": "Plant care contract",
+      "values": {
+        "status": "ordered",
+        "requester": {"$who": "marek"},
+        "cost_centre": [{"$ref": "cc1"}],
+        "budget_holder": {"$who": "hana"},
+        "category": "Facilities",
+        "amount": 280000,
+        "needed_by": {"$date": -22},
+        "preferred_supplier": [{"$ref": "sup18"}],
+        "description": "Plant care contract for the facilities team."
+      }
+    },
+    {
+      "ref": "po23",
+      "board": "purchase_orders",
+      "title": "PO: Plant care contract",
+      "values": {
+        "status": "closed",
+        "request": [{"$ref": "pr45"}],
+        "supplier": [{"$ref": "sup18"}],
+        "buyer": {"$who": "owen"},
+        "total": 280000,
+        "description": "Plant care contract for the facilities team.",
+        "issued_on": {"$date": -29},
+        "expected": {"$date": -22}
+      }
+    },
+    {
+      "ref": "grn15",
+      "board": "receipts",
+      "title": "Received: Plant care contract",
+      "values": {
+        "purchase_order": [{"$ref": "po23"}],
+        "value": 280000,
+        "received_on": {"$date": -22},
+        "received_by": {"$who": "hana"},
+        "condition": "Good"
+      }
+    },
+    {
+      "ref": "si14",
+      "board": "invoices",
+      "title": "Riverside Brewing INV-8627",
+      "values": {
+        "status": "paid",
+        "purchase_order": [{"$ref": "po23"}],
+        "invoice_no": "INV-8627",
+        "amount": 280000,
+        "invoice_date": {"$date": -22},
+        "due_date": {"$date": 8},
+        "paid_on": {"$date": -1}
+      }
+    },
+    {
+      "ref": "pr46",
+      "board": "requests",
+      "title": "Fire safety inspection",
+      "values": {
+        "status": "submitted",
+        "requester": {"$who": "nadia"},
+        "cost_centre": [{"$ref": "cc1"}],
+        "budget_holder": {"$who": "hana"},
+        "category": "Facilities",
+        "amount": 900000,
+        "needed_by": {"$date": -29},
+        "preferred_supplier": [{"$ref": "sup18"}],
+        "description": "Fire safety inspection for the facilities team."
+      }
+    },
+    {
+      "ref": "pr47",
+      "board": "requests",
+      "title": "Tax advice",
+      "values": {
+        "status": "cancelled",
+        "requester": {"$who": "hana"},
+        "cost_centre": [{"$ref": "cc5"}],
+        "budget_holder": {"$who": "farah"},
+        "category": "Professional services",
+        "amount": 3800000,
+        "needed_by": {"$date": -18},
+        "preferred_supplier": [{"$ref": "sup19"}],
+        "description": "Tax advice for the finance team."
+      }
+    },
+    {
+      "ref": "q51",
+      "board": "quotes",
+      "title": "Riverside Interiors: Tax advice",
+      "values": {
+        "request": [{"$ref": "pr47"}],
+        "supplier": [{"$ref": "sup5"}],
+        "price": 4370000,
+        "lead_time": 9,
+        "valid_until": {"$date": 53},
+        "chosen": true
+      }
+    },
+    {
+      "ref": "q52",
+      "board": "quotes",
+      "title": "Brightwave Software: Tax advice",
+      "values": {
+        "request": [{"$ref": "pr47"}],
+        "supplier": [{"$ref": "sup19"}],
+        "price": 4370000,
+        "lead_time": 29,
+        "valid_until": {"$date": 24},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "q53",
+      "board": "quotes",
+      "title": "Riverside Interiors: Tax advice",
+      "values": {
+        "request": [{"$ref": "pr47"}],
+        "supplier": [{"$ref": "sup5"}],
+        "price": 3990000,
+        "lead_time": 13,
+        "valid_until": {"$date": 23},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "pr48",
+      "board": "requests",
+      "title": "Tax advice",
+      "values": {
+        "status": "ordered",
+        "requester": {"$who": "hana"},
+        "cost_centre": [{"$ref": "cc5"}],
+        "budget_holder": {"$who": "farah"},
+        "category": "Professional services",
+        "amount": 280000,
+        "needed_by": {"$date": 7},
+        "preferred_supplier": [{"$ref": "sup5"}],
+        "description": "Tax advice for the finance team."
+      }
+    },
+    {
+      "ref": "po24",
+      "board": "purchase_orders",
+      "title": "PO: Tax advice",
+      "values": {
+        "status": "closed",
+        "request": [{"$ref": "pr48"}],
+        "supplier": [{"$ref": "sup5"}],
+        "buyer": {"$who": "owen"},
+        "total": 280000,
+        "description": "Tax advice for the finance team.",
+        "issued_on": {"$date": -14},
+        "expected": {"$date": 7}
+      }
+    },
+    {
+      "ref": "grn16",
+      "board": "receipts",
+      "title": "Received: Tax advice",
+      "values": {
+        "purchase_order": [{"$ref": "po24"}],
+        "value": 280000,
+        "received_on": {"$date": -1},
+        "received_by": {"$who": "marek"},
+        "condition": "Good"
+      }
+    },
+    {
+      "ref": "si15",
+      "board": "invoices",
+      "title": "Riverside Interiors INV-7990",
+      "values": {
+        "status": "paid",
+        "purchase_order": [{"$ref": "po24"}],
+        "invoice_no": "INV-7990",
+        "amount": 280000,
+        "invoice_date": {"$date": -1},
+        "due_date": {"$date": 37},
+        "paid_on": {"$date": -1}
+      }
+    },
+    {
+      "ref": "pr49",
+      "board": "requests",
+      "title": "Product photography",
+      "values": {
+        "status": "ordered",
+        "requester": {"$who": "hana"},
+        "cost_centre": [{"$ref": "cc4"}],
+        "budget_holder": {"$who": "hana"},
+        "category": "Marketing",
+        "amount": 120000,
+        "needed_by": {"$date": 38},
+        "preferred_supplier": [{"$ref": "sup17"}],
+        "description": "Product photography for the people team."
+      }
+    },
+    {
+      "ref": "po25",
+      "board": "purchase_orders",
+      "title": "PO: Product photography",
+      "values": {
+        "status": "received",
+        "request": [{"$ref": "pr49"}],
+        "supplier": [{"$ref": "sup17"}],
+        "buyer": {"$who": "owen"},
+        "total": 120000,
+        "description": "Product photography for the people team.",
+        "issued_on": {"$date": -1},
+        "expected": {"$date": 38}
+      }
+    },
+    {
+      "ref": "grn17",
+      "board": "receipts",
+      "title": "Received: Product photography",
+      "values": {
+        "purchase_order": [{"$ref": "po25"}],
+        "value": 120000,
+        "received_on": {"$date": -1},
+        "received_by": {"$who": "farah"},
+        "condition": "Good"
+      }
+    },
+    {
+      "ref": "si16",
+      "board": "invoices",
+      "title": "Millbrook Homes INV-6347",
+      "values": {
+        "status": "exception",
+        "purchase_order": [{"$ref": "po25"}],
+        "invoice_no": "INV-6347",
+        "amount": 120000,
+        "invoice_date": {"$date": -1},
+        "due_date": {"$date": 68}
+      }
+    },
+    {
+      "ref": "pr50",
+      "board": "requests",
+      "title": "Tax advice",
+      "values": {
+        "status": "ordered",
+        "requester": {"$who": "hana"},
+        "cost_centre": [{"$ref": "cc5"}],
+        "budget_holder": {"$who": "farah"},
+        "category": "Professional services",
+        "amount": 2400000,
+        "needed_by": {"$date": -24},
+        "preferred_supplier": [{"$ref": "sup5"}],
+        "description": "Tax advice for the finance team."
+      }
+    },
+    {
+      "ref": "q54",
+      "board": "quotes",
+      "title": "Brightwave Software: Tax advice",
+      "values": {
+        "request": [{"$ref": "pr50"}],
+        "supplier": [{"$ref": "sup19"}],
+        "price": 2400000,
+        "lead_time": 28,
+        "valid_until": {"$date": 29},
+        "chosen": true
+      }
+    },
+    {
+      "ref": "q55",
+      "board": "quotes",
+      "title": "Riverside Interiors: Tax advice",
+      "values": {
+        "request": [{"$ref": "pr50"}],
+        "supplier": [{"$ref": "sup5"}],
+        "price": 2160000,
+        "lead_time": 25,
+        "valid_until": {"$date": 8},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "q56",
+      "board": "quotes",
+      "title": "Riverside Interiors: Tax advice",
+      "values": {
+        "request": [{"$ref": "pr50"}],
+        "supplier": [{"$ref": "sup5"}],
+        "price": 2520000,
+        "lead_time": 8,
+        "valid_until": {"$date": 36},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "po26",
+      "board": "purchase_orders",
+      "title": "PO: Tax advice",
+      "values": {
+        "status": "acknowledged",
+        "request": [{"$ref": "pr50"}],
+        "supplier": [{"$ref": "sup5"}],
+        "buyer": {"$who": "nadia"},
+        "total": 2400000,
+        "description": "Tax advice for the finance team.",
+        "issued_on": {"$date": -48},
+        "expected": {"$date": -24}
+      }
+    },
+    {
+      "ref": "pr51",
+      "board": "requests",
+      "title": "Meeting room screens",
+      "values": {
+        "status": "ordered",
+        "requester": {"$who": "hana"},
+        "cost_centre": [{"$ref": "cc0"}],
+        "budget_holder": {"$who": "marek"},
+        "category": "IT and software",
+        "amount": 45000,
+        "needed_by": {"$date": -4},
+        "preferred_supplier": [{"$ref": "sup15"}],
+        "description": "Meeting room screens for the it team."
+      }
+    },
+    {
+      "ref": "po27",
+      "board": "purchase_orders",
+      "title": "PO: Meeting room screens",
+      "values": {
+        "status": "part_received",
+        "request": [{"$ref": "pr51"}],
+        "supplier": [{"$ref": "sup15"}],
+        "buyer": {"$who": "nadia"},
+        "total": 45000,
+        "description": "Meeting room screens for the it team.",
+        "issued_on": {"$date": -28},
+        "expected": {"$date": -4}
+      }
+    },
+    {
+      "ref": "grn18",
+      "board": "receipts",
+      "title": "Received: Meeting room screens",
+      "values": {
+        "purchase_order": [{"$ref": "po27"}],
+        "value": 22500,
+        "received_on": {"$date": -1},
+        "received_by": {"$who": "hana"},
+        "condition": "Short"
+      }
+    },
+    {
+      "ref": "pr52",
+      "board": "requests",
+      "title": "Laptop refresh for the sales team",
+      "values": {
+        "status": "ordered",
+        "requester": {"$who": "theo"},
+        "cost_centre": [{"$ref": "cc0"}],
+        "budget_holder": {"$who": "marek"},
+        "category": "IT and software",
+        "amount": 900000,
+        "needed_by": {"$date": 33},
+        "preferred_supplier": [{"$ref": "sup15"}],
+        "description": "Laptop refresh for the sales team for the it team."
+      }
+    },
+    {
+      "ref": "po28",
+      "board": "purchase_orders",
+      "title": "PO: Laptop refresh for the sales team",
+      "values": {
+        "status": "acknowledged",
+        "request": [{"$ref": "pr52"}],
+        "supplier": [{"$ref": "sup15"}],
+        "buyer": {"$who": "nadia"},
+        "total": 900000,
+        "description": "Laptop refresh for the sales team for the it team.",
+        "issued_on": {"$date": -1},
+        "expected": {"$date": 33}
+      }
+    },
+    {
+      "ref": "pr53",
+      "board": "requests",
+      "title": "Backup storage upgrade",
+      "values": {
+        "status": "draft",
+        "requester": {"$who": "theo"},
+        "cost_centre": [{"$ref": "cc0"}],
+        "budget_holder": {"$who": "marek"},
+        "category": "IT and software",
+        "amount": 120000,
+        "needed_by": {"$date": 37},
+        "preferred_supplier": [{"$ref": "sup15"}],
+        "description": "Backup storage upgrade for the it team."
+      }
+    },
+    {
+      "ref": "pr54",
+      "board": "requests",
+      "title": "Security awareness training",
+      "values": {
+        "status": "approved",
+        "requester": {"$who": "marek"},
+        "cost_centre": [{"$ref": "cc0"}],
+        "budget_holder": {"$who": "marek"},
+        "category": "IT and software",
+        "amount": 1500000,
+        "needed_by": {"$date": 7},
+        "preferred_supplier": [{"$ref": "sup0"}],
+        "description": "Security awareness training for the it team."
+      }
+    },
+    {
+      "ref": "q57",
+      "board": "quotes",
+      "title": "Cloudline Software: Security awareness training",
+      "values": {
+        "request": [{"$ref": "pr54"}],
+        "supplier": [{"$ref": "sup0"}],
+        "price": 1350000,
+        "lead_time": 7,
+        "valid_until": {"$date": 38},
+        "chosen": true
+      }
+    },
+    {
+      "ref": "q58",
+      "board": "quotes",
+      "title": "Redwood Physio: Security awareness training",
+      "values": {
+        "request": [{"$ref": "pr54"}],
+        "supplier": [{"$ref": "sup22"}],
+        "price": 1500000,
+        "lead_time": 5,
+        "valid_until": {"$date": 6},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "q59",
+      "board": "quotes",
+      "title": "Cloudline Software: Security awareness training",
+      "values": {
+        "request": [{"$ref": "pr54"}],
+        "supplier": [{"$ref": "sup0"}],
+        "price": 1575000,
+        "lead_time": 12,
+        "valid_until": {"$date": 41},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "pr55",
+      "board": "requests",
+      "title": "Employment law advice",
+      "values": {
+        "status": "approved",
+        "requester": {"$who": "marek"},
+        "cost_centre": [{"$ref": "cc5"}],
+        "budget_holder": {"$who": "farah"},
+        "category": "Professional services",
+        "amount": 3800000,
+        "needed_by": {"$date": -53},
+        "preferred_supplier": [{"$ref": "sup5"}],
+        "description": "Employment law advice for the finance team."
+      }
+    },
+    {
+      "ref": "q60",
+      "board": "quotes",
+      "title": "Riverside Interiors: Employment law advice",
+      "values": {
+        "request": [{"$ref": "pr55"}],
+        "supplier": [{"$ref": "sup5"}],
+        "price": 3800000,
+        "lead_time": 23,
+        "valid_until": {"$date": 55},
+        "chosen": true
+      }
+    },
+    {
+      "ref": "q61",
+      "board": "quotes",
+      "title": "Brightwave Software: Employment law advice",
+      "values": {
+        "request": [{"$ref": "pr55"}],
+        "supplier": [{"$ref": "sup19"}],
+        "price": 3990000,
+        "lead_time": 10,
+        "valid_until": {"$date": 39},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "q62",
+      "board": "quotes",
+      "title": "Riverside Interiors: Employment law advice",
+      "values": {
+        "request": [{"$ref": "pr55"}],
+        "supplier": [{"$ref": "sup5"}],
+        "price": 3800000,
+        "lead_time": 22,
+        "valid_until": {"$date": 22},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "pr56",
+      "board": "requests",
+      "title": "Paid social campaign",
+      "values": {
+        "status": "cancelled",
+        "requester": {"$who": "farah"},
+        "cost_centre": [{"$ref": "cc2"}],
+        "budget_holder": {"$who": "theo"},
+        "category": "Marketing",
+        "amount": 45000,
+        "needed_by": {"$date": 37},
+        "preferred_supplier": [{"$ref": "sup17"}],
+        "description": "Paid social campaign for the marketing team."
+      }
+    },
+    {
+      "ref": "pr57",
+      "board": "requests",
+      "title": "Tax advice",
+      "values": {
+        "status": "ordered",
+        "requester": {"$who": "hana"},
+        "cost_centre": [{"$ref": "cc5"}],
+        "budget_holder": {"$who": "farah"},
+        "category": "Professional services",
+        "amount": 280000,
+        "needed_by": {"$date": -1},
+        "preferred_supplier": [{"$ref": "sup5"}],
+        "description": "Tax advice for the finance team."
+      }
+    },
+    {
+      "ref": "po29",
+      "board": "purchase_orders",
+      "title": "PO: Tax advice",
+      "values": {
+        "status": "issued",
+        "request": [{"$ref": "pr57"}],
+        "supplier": [{"$ref": "sup5"}],
+        "buyer": {"$who": "owen"},
+        "total": 280000,
+        "description": "Tax advice for the finance team.",
+        "issued_on": {"$date": -16},
+        "expected": {"$date": -1}
+      }
+    },
+    {
+      "ref": "pr58",
+      "board": "requests",
+      "title": "Laptop refresh for the sales team",
+      "values": {
+        "status": "approved",
+        "requester": {"$who": "theo"},
+        "cost_centre": [{"$ref": "cc0"}],
+        "budget_holder": {"$who": "marek"},
+        "category": "IT and software",
+        "amount": 45000,
+        "needed_by": {"$date": -55},
+        "preferred_supplier": [{"$ref": "sup0"}],
+        "description": "Laptop refresh for the sales team for the it team."
+      }
+    },
+    {
+      "ref": "pr59",
+      "board": "requests",
+      "title": "Meeting room screens",
+      "values": {
+        "status": "rejected",
+        "requester": {"$who": "theo"},
+        "cost_centre": [{"$ref": "cc0"}],
+        "budget_holder": {"$who": "marek"},
+        "category": "IT and software",
+        "amount": 120000,
+        "needed_by": {"$date": -52},
+        "preferred_supplier": [{"$ref": "sup15"}],
+        "description": "Meeting room screens for the it team."
+      }
+    },
+    {
+      "ref": "pr60",
+      "board": "requests",
+      "title": "Recruitment agency fee",
+      "values": {
+        "status": "draft",
+        "requester": {"$who": "farah"},
+        "cost_centre": [{"$ref": "cc5"}],
+        "budget_holder": {"$who": "farah"},
+        "category": "Professional services",
+        "amount": 900000,
+        "needed_by": {"$date": 10},
+        "preferred_supplier": [{"$ref": "sup5"}],
+        "description": "Recruitment agency fee for the finance team."
+      }
+    },
+    {
+      "ref": "pr61",
+      "board": "requests",
+      "title": "Backup storage upgrade",
+      "values": {
+        "status": "ordered",
+        "requester": {"$who": "hana"},
+        "cost_centre": [{"$ref": "cc0"}],
+        "budget_holder": {"$who": "marek"},
+        "category": "IT and software",
+        "amount": 280000,
+        "needed_by": {"$date": -13},
+        "preferred_supplier": [{"$ref": "sup15"}],
+        "description": "Backup storage upgrade for the it team."
+      }
+    },
+    {
+      "ref": "po30",
+      "board": "purchase_orders",
+      "title": "PO: Backup storage upgrade",
+      "values": {
+        "status": "closed",
+        "request": [{"$ref": "pr61"}],
+        "supplier": [{"$ref": "sup15"}],
+        "buyer": {"$who": "nadia"},
+        "total": 280000,
+        "description": "Backup storage upgrade for the it team.",
+        "issued_on": {"$date": -25},
+        "expected": {"$date": -13}
+      }
+    },
+    {
+      "ref": "grn19",
+      "board": "receipts",
+      "title": "Received: Backup storage upgrade",
+      "values": {
+        "purchase_order": [{"$ref": "po30"}],
+        "value": 280000,
+        "received_on": {"$date": -9},
+        "received_by": {"$who": "theo"},
+        "condition": "Damaged"
+      }
+    },
+    {
+      "ref": "si17",
+      "board": "invoices",
+      "title": "Bluebell Software INV-4476",
+      "values": {
+        "status": "paid",
+        "purchase_order": [{"$ref": "po30"}],
+        "invoice_no": "INV-4476",
+        "amount": 280000,
+        "invoice_date": {"$date": -11},
+        "due_date": {"$date": 17},
+        "paid_on": {"$date": -1}
+      }
+    },
+    {
+      "ref": "pr62",
+      "board": "requests",
+      "title": "Product photography",
+      "values": {
+        "status": "cancelled",
+        "requester": {"$who": "hana"},
+        "cost_centre": [{"$ref": "cc2"}],
+        "budget_holder": {"$who": "theo"},
+        "category": "Marketing",
+        "amount": 3800000,
+        "needed_by": {"$date": 13},
+        "preferred_supplier": [{"$ref": "sup2"}],
+        "description": "Product photography for the marketing team."
+      }
+    },
+    {
+      "ref": "q63",
+      "board": "quotes",
+      "title": "Millbrook Homes: Product photography",
+      "values": {
+        "request": [{"$ref": "pr62"}],
+        "supplier": [{"$ref": "sup17"}],
+        "price": 3610000,
+        "lead_time": 13,
+        "valid_until": {"$date": 10},
+        "chosen": true
+      }
+    },
+    {
+      "ref": "q64",
+      "board": "quotes",
+      "title": "Millbrook Homes: Product photography",
+      "values": {
+        "request": [{"$ref": "pr62"}],
+        "supplier": [{"$ref": "sup17"}],
+        "price": 3420000,
+        "lead_time": 8,
+        "valid_until": {"$date": 15},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "q65",
+      "board": "quotes",
+      "title": "Foxglove Vets: Product photography",
+      "values": {
+        "request": [{"$ref": "pr62"}],
+        "supplier": [{"$ref": "sup16"}],
+        "price": 3420000,
+        "lead_time": 23,
+        "valid_until": {"$date": 40},
+        "chosen": false
+      }
+    },
+    {
+      "ref": "pr63",
+      "board": "requests",
+      "title": "Team offsite travel",
+      "values": {
+        "status": "ordered",
+        "requester": {"$who": "marek"},
+        "cost_centre": [{"$ref": "cc3"}],
+        "budget_holder": {"$who": "theo"},
+        "category": "Travel",
+        "amount": 45000,
+        "needed_by": {"$date": -6},
+        "preferred_supplier": [{"$ref": "sup7"}],
+        "description": "Team offsite travel for the sales team."
+      }
+    },
+    {
+      "ref": "po31",
+      "board": "purchase_orders",
+      "title": "PO: Team offsite travel",
+      "values": {
+        "status": "received",
+        "request": [{"$ref": "pr63"}],
+        "supplier": [{"$ref": "sup7"}],
+        "buyer": {"$who": "nadia"},
+        "total": 45000,
+        "description": "Team offsite travel for the sales team.",
+        "issued_on": {"$date": -20},
+        "expected": {"$date": -6}
+      }
+    },
+    {
+      "ref": "grn20",
+      "board": "receipts",
+      "title": "Received: Team offsite travel",
+      "values": {
+        "purchase_order": [{"$ref": "po31"}],
+        "value": 45000,
+        "received_on": {"$date": -5},
+        "received_by": {"$who": "theo"},
+        "condition": "Good"
+      }
+    },
+    {
+      "ref": "si18",
+      "board": "invoices",
+      "title": "Lumen Architects INV-8233",
+      "values": {
+        "status": "exception",
+        "purchase_order": [{"$ref": "po31"}],
+        "invoice_no": "INV-8233",
+        "amount": 45000,
+        "invoice_date": {"$date": -3},
+        "due_date": {"$date": 24}
+      }
+    },
+    {
+      "ref": "pr_plants",
+      "board": "requests",
+      "title": "Plants for reception",
+      "values": {
+        "status": "draft",
+        "requester": {"$who": "theo"},
+        "cost_centre": [{"$ref": "cc1"}],
+        "budget_holder": {"$who": "hana"},
+        "category": "Facilities",
+        "amount": 90000,
+        "needed_by": {"$date": 14},
+        "preferred_supplier": [{"$ref": "sup1"}],
+        "description": "Six large plants and a year's care for reception."
+      }
+    },
+    {
+      "ref": "pr_windows",
+      "board": "requests",
+      "title": "Window cleaning, spring",
+      "values": {
+        "status": "ordered",
+        "requester": {"$who": "hana"},
+        "cost_centre": [{"$ref": "cc1"}],
+        "budget_holder": {"$who": "hana"},
+        "category": "Facilities",
+        "amount": 240000,
+        "needed_by": {"$date": 10},
+        "preferred_supplier": [{"$ref": "sup1"}],
+        "description": "Inside and out, all three floors."
+      }
+    },
+    {
+      "ref": "po_windows",
+      "board": "purchase_orders",
+      "title": "PO: Window cleaning, spring",
+      "values": {
+        "status": "draft",
+        "request": [{"$ref": "pr_windows"}],
+        "supplier": [{"$ref": "sup1"}],
+        "buyer": {"$who": "nadia"},
+        "total": 240000,
+        "description": "Inside and out, all three floors.",
+        "expected": {"$date": 10}
+      },
+      "account": "sample_brightclean"
+    },
+    {
+      "ref": "ct0",
+      "board": "contracts",
+      "title": "Fleet services: Oakline Surveys",
+      "values": {
+        "status": "active",
+        "supplier": [{"$ref": "sup11"}],
+        "owner": {"$who": "hana"},
+        "annual_value": 300000,
+        "start": {"$date": -80},
+        "end": {"$date": 1015},
+        "auto_renew": false,
+        "notice_days": 90
+      }
+    },
+    {
+      "ref": "ct1",
+      "board": "contracts",
+      "title": "Marketing services: Printhouse Media",
+      "values": {
+        "status": "active",
+        "supplier": [{"$ref": "sup2"}],
+        "owner": {"$who": "marek"},
+        "annual_value": 2500000,
+        "start": {"$date": -373},
+        "end": {"$date": 357},
+        "auto_renew": true,
+        "notice_days": 60
+      }
+    },
+    {
+      "ref": "ct2",
+      "board": "contracts",
+      "title": "Marketing services: Printhouse Media",
+      "values": {
+        "status": "expired",
+        "supplier": [{"$ref": "sup2"}],
+        "owner": {"$who": "nadia"},
+        "annual_value": 300000,
+        "start": {"$date": -385},
+        "end": {"$date": -20},
+        "auto_renew": true,
+        "notice_days": 90
+      }
+    },
+    {
+      "ref": "ct3",
+      "board": "contracts",
+      "title": "Facilities services: Brightclean Facilities",
+      "values": {
+        "status": "active",
+        "supplier": [{"$ref": "sup1"}],
+        "owner": {"$who": "owen"},
+        "annual_value": 6000000,
+        "start": {"$date": -430},
+        "end": {"$date": 300},
+        "auto_renew": true,
+        "notice_days": 60
+      }
+    },
+    {
+      "ref": "ct4",
+      "board": "contracts",
+      "title": "Fleet services: Ashgrove Media",
+      "values": {
+        "status": "active",
+        "supplier": [{"$ref": "sup13"}],
+        "owner": {"$who": "theo"},
+        "annual_value": 2500000,
+        "start": {"$date": -327},
+        "end": {"$date": 403},
+        "auto_renew": true,
+        "notice_days": 30
+      }
+    },
+    {
+      "ref": "ct5",
+      "board": "contracts",
+      "title": "Marketing services: Millbrook Homes",
+      "values": {
+        "status": "active",
+        "supplier": [{"$ref": "sup17"}],
+        "owner": {"$who": "hana"},
+        "annual_value": 300000,
+        "start": {"$date": -349},
+        "end": {"$date": 381},
+        "auto_renew": false,
+        "notice_days": 30
+      }
+    },
+    {
+      "ref": "ct6",
+      "board": "contracts",
+      "title": "Marketing services: Millbrook Homes",
+      "values": {
+        "status": "expired",
+        "supplier": [{"$ref": "sup17"}],
+        "owner": {"$who": "nadia"},
+        "annual_value": 2500000,
+        "start": {"$date": -407},
+        "end": {"$date": -42},
+        "auto_renew": false,
+        "notice_days": 30
+      }
+    },
+    {
+      "ref": "ct7",
+      "board": "contracts",
+      "title": "Travel services: Millbrook Labs",
+      "values": {
+        "status": "active",
+        "supplier": [{"$ref": "sup9"}],
+        "owner": {"$who": "theo"},
+        "annual_value": 800000,
+        "start": {"$date": -91},
+        "end": {"$date": 639},
+        "auto_renew": true,
+        "notice_days": 30
+      }
+    },
+    {
+      "ref": "ct8",
+      "board": "contracts",
+      "title": "IT and software services: Cloudline Software",
+      "values": {
+        "status": "active",
+        "supplier": [{"$ref": "sup0"}],
+        "owner": {"$who": "theo"},
+        "annual_value": 300000,
+        "start": {"$date": -575},
+        "end": {"$date": 520},
+        "auto_renew": true,
+        "notice_days": 60
+      }
+    },
+    {
+      "ref": "ct9",
+      "board": "contracts",
+      "title": "Professional services services: Riverside Interiors",
+      "values": {
+        "status": "active",
+        "supplier": [{"$ref": "sup5"}],
+        "owner": {"$who": "owen"},
+        "annual_value": 6000000,
+        "start": {"$date": -582},
+        "end": {"$date": 513},
+        "auto_renew": false,
+        "notice_days": 30
+      }
+    },
+    {
+      "ref": "ct10",
+      "board": "contracts",
+      "title": "Facilities services: Millbrook Dental",
+      "values": {
+        "status": "expired",
+        "supplier": [{"$ref": "sup12"}],
+        "owner": {"$who": "nadia"},
+        "annual_value": 1500000,
+        "start": {"$date": -524},
+        "end": {"$date": -159},
+        "auto_renew": true,
+        "notice_days": 60
+      }
+    },
+    {
+      "ref": "ct11",
+      "board": "contracts",
+      "title": "Fleet services: Oakline Surveys",
+      "values": {
+        "status": "active",
+        "supplier": [{"$ref": "sup11"}],
+        "owner": {"$who": "nadia"},
+        "annual_value": 6000000,
+        "start": {"$date": -150},
+        "end": {"$date": 215},
+        "auto_renew": true,
+        "notice_days": 30
+      }
+    },
+    {
+      "ref": "ct12",
+      "board": "contracts",
+      "title": "Facilities services: Brightclean Facilities",
+      "values": {
+        "status": "active",
+        "supplier": [{"$ref": "sup1"}],
+        "owner": {"$who": "hana"},
+        "annual_value": 800000,
+        "start": {"$date": -47},
+        "end": {"$date": 683},
+        "auto_renew": true,
+        "notice_days": 60
+      }
+    },
+    {
+      "ref": "ct13",
+      "board": "contracts",
+      "title": "Facilities services: Elmfield Labs",
+      "values": {
+        "status": "expired",
+        "supplier": [{"$ref": "sup3"}],
+        "owner": {"$who": "theo"},
+        "annual_value": 1500000,
+        "start": {"$date": -685},
+        "end": {"$date": -320},
+        "auto_renew": false,
+        "notice_days": 60
+      }
+    },
+    {
+      "ref": "ct14",
+      "board": "contracts",
+      "title": "Fleet services: Oakline Surveys",
+      "values": {
+        "status": "expired",
+        "supplier": [{"$ref": "sup11"}],
+        "owner": {"$who": "farah"},
+        "annual_value": 6000000,
+        "start": {"$date": -427},
+        "end": {"$date": -62},
+        "auto_renew": true,
+        "notice_days": 30
+      }
+    },
+    {
+      "ref": "ct15",
+      "board": "contracts",
+      "title": "Marketing services: Printhouse Media",
+      "values": {
+        "status": "active",
+        "supplier": [{"$ref": "sup2"}],
+        "owner": {"$who": "hana"},
+        "annual_value": 800000,
+        "start": {"$date": -473},
+        "end": {"$date": 622},
+        "auto_renew": true,
+        "notice_days": 90
+      }
+    }
+  ]
+}

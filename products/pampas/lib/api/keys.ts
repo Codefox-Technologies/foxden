@@ -9,14 +9,6 @@ export type ApiKeyRow = typeof apiKeys.$inferSelect;
 /** `pfk_` + a 32-char `newToken()` — the only shape a Pampas key ever has. */
 export const keyPlaintextShape = /^pfk_[A-Za-z0-9_-]{32}$/;
 
-/**
- * Mint / verify / revoke over the suite's one key store
- * (`@codefox/shared/keys/api-keys.ts`), which Pampas, Corsac and Fennec share.
- * What stays here is Pampas': the `pfk_` prefix, the bare-sha256 digest its
- * rows are stored under, the `read` / `readwrite` scope, and the three
- * refusals below. A Pampas key has no expiry column, so the store cannot hand
- * this product an `expired` it could never act on.
- */
 const keys = createApiKeyStore({
   table: {
     table: apiKeys,
@@ -29,10 +21,6 @@ const keys = createApiKeyStore({
   shape: keyPlaintextShape,
 });
 
-/**
- * Mint a `pfk_` API key. The plaintext is returned ONCE — only its sha256
- * digest is stored, so it can never be shown again.
- */
 export async function createApiKey(
   dbx: DbOrTx,
   opts: { label: string; createdBy: string; scope: "read" | "readwrite" },
@@ -45,10 +33,6 @@ export async function createApiKey(
   return { id, key }; // plaintext leaves this function exactly once
 }
 
-/**
- * Digest lookup. Refusals are distinguished so the 401 can say which of the
- * three happened: not our shape, no such digest, or revoked.
- */
 export async function verifyBearer(
   dbx: DbOrTx,
   token: string,

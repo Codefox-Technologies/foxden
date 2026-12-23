@@ -186,6 +186,8 @@ export const oracle: CloudProvider = {
       {
         env: "OCI_TENANCY_OCID",
         label: "tenancy OCID",
+        getUrl: "https://cloud.oracle.com",
+        getHint: "Profile menu, Tenancy, copy the OCID under Tenancy Information",
         secret: false,
         ambientCovers: true,
         shape: /^ocid1\.tenancy\.oc[0-9]+\.\.[a-z0-9]{20,}$/,
@@ -194,6 +196,8 @@ export const oracle: CloudProvider = {
       {
         env: "OCI_USER_OCID",
         label: "user OCID",
+        getUrl: "https://cloud.oracle.com",
+        getHint: "Profile menu, User settings, copy the OCID under User Information",
         secret: false,
         ambientCovers: true,
         shape: /^ocid1\.user\.oc[0-9]+\.\.[a-z0-9]{20,}$/,
@@ -202,6 +206,8 @@ export const oracle: CloudProvider = {
       {
         env: "OCI_FINGERPRINT",
         label: "API key fingerprint",
+        getUrl: "https://cloud.oracle.com",
+        getHint: "Profile menu, User settings, API keys, Add API key, then copy the fingerprint",
         secret: false,
         ambientCovers: true,
         shape: /^([0-9a-f]{2}:){15}[0-9a-f]{2}$/,
@@ -211,6 +217,8 @@ export const oracle: CloudProvider = {
         // The key itself never passes through foxden: the provider reads the file (and expands ~/).
         env: "OCI_PRIVATE_KEY_PATH",
         label: "private key file (.pem)",
+        getUrl: "https://cloud.oracle.com",
+        getHint: "Profile menu, User settings, API keys, Add API key, Download private key",
         secret: false,
         ambientCovers: true,
         shape: /^(~\/|\/|[A-Za-z]:[\\/])\S/,
@@ -220,6 +228,8 @@ export const oracle: CloudProvider = {
         // No Oracle tool reads a compartment from the environment, so this name is foxden's own.
         env: "OCI_COMPARTMENT_OCID",
         label: "compartment OCID",
+        getUrl: "https://cloud.oracle.com",
+        getHint: "the tenancy OCID is the root compartment; or Identity and Security, Compartments",
         secret: false,
         shape: /^ocid1\.(tenancy|compartment)\.oc[0-9]+\.\.[a-z0-9]{20,}$/,
         shapeHint: "a compartment OCID starts with ocid1.compartment. (or use the tenancy OCID, the root compartment)",

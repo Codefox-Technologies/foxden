@@ -11,7 +11,6 @@ import { useConfirm } from "@brand/react/Dialog";
 import { SettingsRow } from "../components";
 import { ImportPhotosRow } from "./import-photos-row";
 
-/** Microsoft 365 beside Google: the same rows, connect, disconnect and photo import. */
 export function MicrosoftConnectCard({
   provider,
   connected,

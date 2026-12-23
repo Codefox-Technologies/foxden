@@ -1,0 +1,51 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "esnext"
+    ],
+    "allowJs": false,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "react-jsx",
+    "incremental": true,
+    "allowImportingTsExtensions": true,
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ],
+    "paths": {
+      "@/*": [
+        "./*"
+      ],
+      // Raw TypeScript out of the monorepo, through the committed symlink.
+      // NOT an npm dependency: no product installs @codefox/shared.
+      "@codefox/shared/*": [
+        "./packages/shared/src/*"
+      ]
+    }
+  },
+  "include": [
+    "next-env.d.ts",
+    "**/*.ts",
+    "**/*.tsx",
+    ".next/types/**/*.ts",
+    ".next/dev/types/**/*.ts"
+  ],
+  // `packages/shared` and `packages/brand` are excluded from the ROOT file set, not from the program: the files this
+  // app imports are compiled anyway, and the rest (with peers this app does not install) stay out of its typecheck.
+  "exclude": [
+    "node_modules",
+    "packages/shared",
+    "packages/brand"
+  ]
+}

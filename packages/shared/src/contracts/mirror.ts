@@ -1,18 +1,12 @@
 /**
- * `GET /api/admin/mirror`: a product's row in Codefox Admin's Suite panel, answered once for every product.
- *
- * The console asks, on its own dashboard; nothing here is on a product request's path. `feedCursor` is what earns
- * it: a cursor that stops moving is a reader that stopped, and with it every revocation. Signed with the feed's
- * secret in the feed's scheme, over this path and query, so there is one credential per product, not two.
- *
- * Web-standard `Request`/`Response` only, so it runs under Next and plain Node alike.
+ * `mirror.read`: a product's row in Admin's console. A `feedCursor` that stops moving is a reader that
+ * stopped, and with it every revocation.
  */
 
-import { DEFAULT_MAX_SKEW_SECONDS, TIMESTAMP_HEADER } from "./feed-client.ts";
-import { SIGNATURE_HEADER, verifySignature } from "./hmac.ts";
 import { configStateFromEnv, type ConfigState, type LinkEnd } from "./config-state.ts";
 import { readBuildStamp, shortSha } from "../updates/build-stamp.ts";
 import type { AppId } from "./events.ts";
+import { monthBlock, type MonthBlock, type MonthFigures, type MonthSpans } from "./month.ts";
 
 export interface MirrorReport {
   /** `null` when the product cannot count (Arctic's in-memory fallback): "unknown", never "lost everyone". */
@@ -22,9 +16,8 @@ export interface MirrorReport {
   /** Who manages people here (`PEOPLE_MANAGED_BY`), verbatim; omitted by a product without the key. */
   peopleManagedBy?: string;
   /**
-   * `"admin"` when who may use the product is read from Admin's directory while its levels stay the product's own
-   * (Arctic paired with Admin, `MEMBERSHIP_ADMIN_URL`); omitted otherwise. Lets the console say so instead of
-   * reading a local `peopleManagedBy` as "people are managed here".
+   * `"admin"` when who may use the product is read from Admin's directory while its levels stay its own
+   * (`MEMBERSHIP_ADMIN_URL`); omitted otherwise.
    */
   membershipManagedBy?: "admin";
   /** What is configured, secret-free (`config-state.ts`); omitted by a product that has not adopted it. */
@@ -32,15 +25,17 @@ export interface MirrorReport {
   /** Which build is running (`updates/build-stamp.ts`), as facts the console words; omitted by an unstamped build. */
   build?: MirrorBuild;
   /**
-   * Whether the product reaches Library, where it keeps its files: omitted while its files are on its own disk, or by
-   * a product that does not say. A cached answer, never a probe on Admin's read.
+   * Whether Library, where its files are, answers; omitted while they are on its own disk. A cached answer, never a
+   * probe on Admin's read.
    */
   library?: LibraryReach;
+  /** This month in a few figures (`./month.ts`); omitted by a product with none, or that could not count in time. */
+  month?: MonthBlock;
 }
 
 export type LibraryReach = "reachable" | "unreachable";
 
-/** Read a mirror's `library` defensively: it crossed the network from another process. */
+/** Read defensively: it crossed the network from another process. */
 export function parseLibraryReach(value: unknown): LibraryReach | null {
   return value === "reachable" || value === "unreachable" ? value : null;
 }
@@ -52,14 +47,14 @@ export interface MirrorBuild {
   sha: string | null;
 }
 
-/** The build block of a mirror answer, from the stamp CI baked into the image; undefined when there is none. */
+/** From the stamp CI baked into the image; undefined when there is none. */
 export function mirrorBuild(env: Record<string, string | undefined>): MirrorBuild | undefined {
   const stamp = readBuildStamp(env);
   if (!stamp.release && stamp.build === null && !stamp.version) return undefined;
   return { release: stamp.release, number: stamp.build, sha: stamp.version ? shortSha(stamp.version) : null };
 }
 
-/** Read a mirror's build block defensively: it crossed the network from another process. */
+/** Read defensively: it crossed the network from another process. */
 export function parseMirrorBuild(value: unknown): MirrorBuild | null {
   if (typeof value !== "object" || value === null) return null;
   const { release, number, sha } = value as Record<string, unknown>;
@@ -71,7 +66,7 @@ export function parseMirrorBuild(value: unknown): MirrorBuild | null {
   return build.release || build.number !== null || build.sha ? build : null;
 }
 
-/** The process that answered: how much memory it holds and how long it has been up. Facts only; Admin words them. */
+/** The process that answered. Facts only; Admin words them. */
 export interface MirrorProcess {
   /** Resident memory of the answering process, in bytes. */
   memoryBytes: number;
@@ -79,7 +74,7 @@ export interface MirrorProcess {
   upSeconds: number;
 }
 
-/** This process, as a mirror reports it; undefined where the runtime cannot say (it is then left out, never zero). */
+/** Undefined where the runtime cannot say: then left out, never zero. */
 export function mirrorProcess(): MirrorProcess | undefined {
   try {
     const memoryBytes = process.memoryUsage().rss;
@@ -90,7 +85,7 @@ export function mirrorProcess(): MirrorProcess | undefined {
   }
 }
 
-/** Read a mirror's process block defensively: it crossed the network from another process. */
+/** Read defensively: it crossed the network from another process. */
 export function parseMirrorProcess(value: unknown): MirrorProcess | null {
   if (typeof value !== "object" || value === null) return null;
   const { memoryBytes, upSeconds } = value as Record<string, unknown>;
@@ -100,8 +95,6 @@ export function parseMirrorProcess(value: unknown): MirrorProcess | null {
 
 export interface MirrorOptions {
   app: AppId;
-  /** The feed secret, or null when the feed is not wired: then there is nothing to verify against and no endpoint. */
-  secret: string | null | undefined;
   /** Null when the product answers with no feed reader of its own (Culpeo with only the secret set). */
   cursor: () => string | null | Promise<string | null>;
   enforcement: () => string | null;
@@ -111,40 +104,24 @@ export interface MirrorOptions {
   process?: () => MirrorProcess | undefined;
 }
 
-/** Verify the console's signature and answer, or refuse with the one error vocabulary every product used. */
-export async function answerMirror(request: Request, options: MirrorOptions): Promise<Response> {
-  // An unauthenticated endpoint reporting who is here is not a default: no secret, no endpoint.
-  if (!options.secret) return Response.json({ error: "not_configured" }, { status: 404 });
-
-  const timestamp = request.headers.get(TIMESTAMP_HEADER);
-  if (!timestamp || !/^\d+$/.test(timestamp)) return Response.json({ error: "bad_timestamp" }, { status: 401 });
-  const nowSeconds = Math.floor((options.now?.() ?? Date.now()) / 1000);
-  if (Math.abs(nowSeconds - Number(timestamp)) > DEFAULT_MAX_SKEW_SECONDS) {
-    return Response.json({ error: "stale_request" }, { status: 401 });
-  }
-  const url = new URL(request.url);
-  if (!verifySignature(`${timestamp}.${url.pathname}${url.search}`, options.secret, request.headers.get(SIGNATURE_HEADER))) {
-    return Response.json({ error: "bad_signature" }, { status: 401 });
-  }
-
+/** What a mirror says, once Admin is known to ask. */
+export async function mirrorAnswer(options: Omit<MirrorOptions, "now">): Promise<Record<string, unknown>> {
   const report = await options.report();
   const self = (options.process ?? mirrorProcess)();
-  return Response.json(
-    {
-      app: options.app,
-      users: report.users,
-      feedCursor: await options.cursor(),
-      enforcement: options.enforcement(),
-      roles: report.roles,
-      ...(report.peopleManagedBy === undefined ? {} : { peopleManagedBy: report.peopleManagedBy }),
-      ...(report.membershipManagedBy === undefined ? {} : { membershipManagedBy: report.membershipManagedBy }),
-      ...(report.config === undefined ? {} : { config: report.config }),
-      ...(report.build === undefined ? {} : { build: report.build }),
-      ...(report.library === undefined ? {} : { library: report.library }),
-      ...(self === undefined ? {} : { process: self }),
-    },
-    { headers: { "cache-control": "no-store" } },
-  );
+  return {
+    app: options.app,
+    users: report.users,
+    feedCursor: await options.cursor(),
+    enforcement: options.enforcement(),
+    roles: report.roles,
+    ...(report.peopleManagedBy === undefined ? {} : { peopleManagedBy: report.peopleManagedBy }),
+    ...(report.membershipManagedBy === undefined ? {} : { membershipManagedBy: report.membershipManagedBy }),
+    ...(report.config === undefined ? {} : { config: report.config }),
+    ...(report.build === undefined ? {} : { build: report.build }),
+    ...(report.library === undefined ? {} : { library: report.library }),
+    ...(report.month === undefined ? {} : { month: report.month }),
+    ...(self === undefined ? {} : { process: self }),
+  };
 }
 
 /** One row of the roster a mirror reports: the product's own user id and the role it enforces for them. */
@@ -153,17 +130,9 @@ export interface MirrorUser {
   role: string;
 }
 
-/**
- * What a product's `/api/admin/mirror` route is made of, minus the parts only it knows. `mirrorRouteResponse` owns
- * the skeleton every route used to copy (`answerMirror` and the report built around its roster); the product owns
- * its roster query, the role the console shows for a row where that is not its own word, and who manages its people.
- * `secret`, `cursor` and `enforcement` are `MirrorOptions` verbatim, so a product's own gates and wrappers survive.
- */
+/** What only the product knows about its mirror. `secret`, `cursor` and `enforcement` are `MirrorOptions` verbatim. */
 export interface MirrorRouteOptions<User extends MirrorUser = MirrorUser> extends Omit<MirrorOptions, "report"> {
-  /**
-   * The roster, read once per probe; `null` when the product cannot count (Arctic's in-memory fallback): "unknown",
-   * never "lost everyone".
-   */
+  /** Read once per probe; `null` when the product cannot count: "unknown", never "lost everyone". */
   users: () => Promise<readonly User[] | null>;
   /** The role the console shows for a row, where it is not the product's own word (Fennec: a member who sees the team is a `manager`). Omit for the row's own `role`. */
   roleFor?: (user: User) => string;
@@ -177,6 +146,10 @@ export interface MirrorRouteOptions<User extends MirrorUser = MirrorUser> extend
   feedSecret: string | null | undefined;
   /** Whether Library, the product's file store, answers (`MirrorReport.library`); null or omitted says nothing. */
   library?: () => Promise<LibraryReach | null>;
+  /** This month's figures (`./month.ts`), between the instants given. Slow or failing, the answer goes without them. */
+  month?: (spans: MonthSpans) => Promise<MonthFigures>;
+  /** Local setup flags. */
+  extraFacts?: () => Promise<Record<string, string>>;
   /** Facts only the product's own data can tell (`STEP_FACTS`), added to the config block's link ends. */
   extraLinks?: () => Promise<readonly LinkEnd[]>;
 }
@@ -188,31 +161,29 @@ async function withExtraLinks(config: ConfigState, extra: MirrorRouteOptions["ex
   return more.length > 0 ? { ...config, links: [...(config.links ?? []), ...more] } : config;
 }
 
-/**
- * The body of a product's `/api/admin/mirror` route: everything the seven Next routes copied, in one call, so the
- * route file keeps only its roster and its own words. `answerMirror` still answers; this builds the report around it.
- */
-export function mirrorRouteResponse<User extends MirrorUser>(
-  request: Request,
-  options: MirrorRouteOptions<User>,
-): Promise<Response> {
-  return answerMirror(request, {
+/** A product's roster and its own words, as the report a mirror gives. */
+export function mirrorOf<User extends MirrorUser>(options: MirrorRouteOptions<User>): Omit<MirrorOptions, "now"> {
+  return {
     app: options.app,
-    secret: options.secret,
     cursor: options.cursor,
     enforcement: options.enforcement,
-    now: options.now,
     report: async () => {
-      const rows = await options.users();
+      const [rows, facts, month] = await Promise.all([
+        options.users(),
+        options.extraFacts?.().catch(() => undefined),
+        options.month && monthBlock(options.month, new Date(options.now?.() ?? Date.now())),
+      ]);
+      const env = facts ? { ...options.env, ...facts } : options.env;
       return {
         users: rows === null ? null : rows.length,
         roles: rows === null ? null : Object.fromEntries(rows.map((user) => [user.id, options.roleFor ? options.roleFor(user) : user.role])),
         ...(options.peopleManagedBy === undefined ? {} : { peopleManagedBy: options.peopleManagedBy }),
         ...(options.membershipManagedBy === undefined ? {} : { membershipManagedBy: options.membershipManagedBy }),
-        config: await withExtraLinks(configStateFromEnv(options.app, options.env, options.feedSecret), options.extraLinks),
+        config: await withExtraLinks(configStateFromEnv(options.app, env, options.feedSecret), options.extraLinks),
         build: mirrorBuild(options.env),
         library: (await options.library?.()) ?? undefined,
+        month,
       };
     },
-  });
+  };
 }

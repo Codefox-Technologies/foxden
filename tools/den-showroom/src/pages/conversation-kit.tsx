@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState, type ComponentProps } from 'react';
-import { Thread, MessageGroup, Message, ThreadDivider, ThreadEvent, TypingIndicator, type ThreadMessage } from '@brand/react/Conversation';
+import { useRef, useState, type ComponentProps } from 'react';
+import { Thread, MessageGroup, Message, ThreadDivider, ThreadEvent, type ThreadMessage } from '@brand/react/Conversation';
 import { Composer, type ComposerSubmission } from '@brand/react/Composer';
-import { streamText } from '@brand/react/thread-state';
 import { Button, Card, CardBody } from '@brand/react/controls';
 import { Force, InUse, Page, Section, Specimen } from '../kit';
 import { Preview } from '../examples';
@@ -17,29 +16,12 @@ const initial: ThreadMessage[] = [
   { id: 'm3', author: priya, own: true, note: true, time: '2026-11-02T09:21:00Z', children: 'Courier ticket DPD-99120 opened. Chase tomorrow at 10:00 if there is no movement.' },
   { id: 'm4', author: marcus, time: '2026-11-02T10:57:00Z', children: "Thanks. I'm heading off on Saturday so I need the boots before Friday. Is there anything else you can do?" },
 ];
-function Streaming() {
-  const [stream, setStream] = useState({ text: '', done: true }), [turn, setTurn] = useState(0);
-  const timer = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
-  useEffect(() => () => clearInterval(timer.current), []);
-  function start() {
-    clearInterval(timer.current); setTurn(n => n + 1); setStream({ text: '', done: false });
-    const chunks = ['The renewal ', 'template asks for ', 'a named approver. ', 'Priya Shah can ', 'review the delivery ', 'commitment before ', 'you send it.'];
-    let index = 0;
-    timer.current = setInterval(() => {
-      const delta = chunks[index++];
-      setStream(previous => streamText(previous, { delta, done: index === chunks.length }));
-      if (index === chunks.length) clearInterval(timer.current);
-    }, 240);
-  }
-  return <div style={{ display: 'grid', gap: 12 }}><Button onClick={start} disabled={!stream.done} size="sm">Stream an agent reply</Button>
-    <Thread label="Agent drafting demonstration" now={now} messages={turn ? [{ id: `stream-${turn}`, author: agent, time: now, status: stream.done ? 'sent' : 'streaming', children: stream.text, machineLine: stream.done ? 'Drafted from the renewal template' : 'Reading the renewal template' }] : []}>
-      {!turn && <ThreadEvent>The assistant is ready to draft a reply.</ThreadEvent>}
-    </Thread></div>;
-}
 function ArrivalDemo() {
   const [rows, setRows] = useState<ThreadMessage[]>(Array.from({ length: 9 }, (_, i) => ({ id: `history-${i}`, author: i % 2 ? priya : marcus, own: !!(i % 2), time: `2026-11-02T09:${String(i * 5).padStart(2, '0')}:00Z`, children: ['Could you confirm the delivery address?', 'The order is going to our Keswick shop.', 'Is the warehouse open on Friday?', 'Yes, the loading bay opens at seven.', 'Please use the side entrance for deliveries.', 'I have passed those instructions to the depot.', 'Will the driver call ahead?', 'The depot has your mobile number.', 'Thank you. I will keep my phone nearby.'][i] })));
   return <div style={{ display: 'grid', gap: 12 }}><Button size="sm" onClick={() => setRows(previous => [...previous, { id: `arrival-${previous.length}`, author: priya, time: now, children: `Courier update ${previous.length - 8}: the depot has confirmed the parcel is on its way.` }])}>Receive a courier update</Button><Thread label="Scroll up, then receive an update" messages={rows} now={now} style={{ maxHeight: 280 }} /></div>;
 }
+/** A reply counted the way Bluesky counts: one per grapheme, so an emoji family is one. */
+const graphemes = (text: string) => [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].length;
 function DraftDemo({ fail = false, ...props }: Partial<ComponentProps<typeof Composer>> & { fail?: boolean }) {
   const [sent, setSent] = useState(''); const attempts = useRef(0);
   return <div style={{ display: 'grid', gap: 8 }}><Composer name="message" people={people} {...props} onSubmit={async ({ text, files, mode }) => {
@@ -96,18 +78,17 @@ export function ConversationKitPage() {
       <Specimen caption="Agent with provenance"><Message author={agent} time={now} machineLine="Searched 3 documents">The returns policy allows unopened boots to be exchanged within 30 days.</Message></Specimen>
       <Specimen caption="Sending"><Message author={priya} time={now} own status="sending">I am sending you the updated tracking link.</Message></Specimen>
       <Specimen caption="Failed, with a working retry"><RetryMessage /></Specimen>
-      <Specimen wide caption="Partial text stays quiet, then the completed reply is announced once"><Streaming /></Specimen>
       <Specimen caption="Attachment chips"><Message author={priya} time={now} attachments={[{ name: 'Delivery instructions.pdf', size: 185200, type: 'application/pdf' }, { name: 'Loading bay.jpg', size: 92000, type: 'image/jpeg' }]}>These show the entrance the driver should use.</Message></Specimen>
       <Specimen caption="Long URL and name at 260px"><div style={{ width: '100%', maxWidth: 260 }}><Message author={{ name: 'Alexandra Montgomery-Wetherby', kind: 'person' }} time={now}>The complete delivery reference is <a href="https://northwind.example/track/NW48177DaventryWarehouseLoadingBayFriday">https://northwind.example/track/NW48177DaventryWarehouseLoadingBayFriday</a>.</Message></div></Specimen>
       {['hover', 'focus', 'pressed'].map(state => <Specimen key={state} caption={`Retry control, ${state}`}><Force state={state}><Message author={priya} time={now} own status="failed" error="Not delivered. Check your connection, then retry." onRetry={() => {}}>Please confirm the collection slot for order NW-48177.</Message></Force></Specimen>)}
     </div></Section>
     <Section title="ThreadDivider" lede="A calendar label or unread boundary. The words remain visible at narrow widths."><div className="sr-grid"><Specimen caption="Calendar day"><ThreadDivider>Monday 2 November</ThreadDivider></Specimen><Specimen caption="Unread boundary"><ThreadDivider unread /></Specimen></div></Section>
     <Section title="ThreadEvent" lede="A centred system line with an optional HH:mm timestamp. The full date and zone stay in its tooltip."><div className="sr-grid"><Specimen caption="Assignment"><ThreadEvent time={now}>Priya assigned this to Tobias</ThreadEvent></Specimen><Specimen caption="Outcome"><ThreadEvent time={now}>Conversation closed</ThreadEvent></Specimen></div></Section>
-    <Section title="TypingIndicator" lede="Shows who is typing in a conversation, with three quiet dots that stop under reduced motion."><div className="sr-grid"><Specimen caption="Team member"><TypingIndicator name="Priya" /></Specimen><Specimen caption="Visitor"><TypingIndicator name="Marcus" /></Specimen></div></Section>
     <Section title="Composer" lede="Where a reply or an internal note is written, with attachments, mentions and a send button. A draft survives switching between reply and note, and files survive a failed send."><div className="sr-grid">
       <Specimen wide caption="Persistent draft, mentions, attachments and internal notes"><DraftDemo draftKey="showroom:conversation:compose" allowNotes replyingAs="Maya Okafor" label="Message the support team" /></Specimen>
       <Specimen caption="Controlled text"><ControlledComposer /></Specimen>
       <Specimen caption="First send fails, second succeeds"><DraftDemo fail defaultValue="The replacement boots are reserved for Marcus." label="Retry delivery confirmation" /></Specimen>
+      <Specimen caption="Counted as a social network counts: graphemes, at most 300"><DraftDemo attachments={false} replyingAs="Larkmoor Supply Co. on Bluesky" label="Answer Maria on Bluesky" measure={graphemes} max={300} defaultValue={`Thanks Maria! Lead times are about three weeks ${"👍".repeat(240)}`} /></Specimen>
       <Specimen caption="Near the character limit"><DraftDemo maxLength={100} defaultValue="The courier has confirmed Friday delivery. Please keep the loading bay clear between nine and ten." label="Courier instruction" attachments={false} /></Specimen>
       <Specimen caption="Disabled"><DraftDemo disabled defaultValue="Waiting for permission to reply." label="Reply unavailable" /></Specimen>
       <Specimen caption="Read-only"><DraftDemo readOnly defaultValue="This archived conversation is kept for reference." label="Archived reply" /></Specimen>

@@ -1,10 +1,7 @@
 /**
- * An action's `inputSchema` (JSON Schema, from Admin's `actions` op) as a form, and the form's values back as
- * the call's arguments. Handles what a person can type in a palette: string, number, integer, boolean, enum,
- * and an array of strings as a comma list. A schema with anything else in it (an object, a nested array, a
- * union) becomes one JSON textarea for the whole call. An optional property its tool marks `deprecated` (JSON
- * Schema's own keyword: kept for callers that already send it, never asked of a person) is left off the form
- * instead. Pure, so a test imports it as it is.
+ * An action's `inputSchema` (JSON Schema) as a form, and the form's values back as the call's arguments. Handles
+ * string, number, integer, boolean, enum, and an array of strings as a comma list; a schema with anything else
+ * becomes one JSON textarea for the whole call. An optional property marked `deprecated` is left off the form.
  */
 
 export type FieldKind = "string" | "number" | "integer" | "boolean" | "enum" | "list";
@@ -70,12 +67,14 @@ function fieldOf(name: string, schema: unknown, required: boolean): FormField | 
 /** The form for an action: one field per property, or a single JSON box when any property it asks for is too complex. */
 export function formFor(inputSchema: unknown): ActionForm {
   const schema = isObject(inputSchema) ? inputSchema : {};
-  const required = Array.isArray(schema.required) ? schema.required.filter((r): r is string => typeof r === "string") : [];
+  const required = Array.isArray(schema.required) ? schema.required.filter((r): r is string => typeof r === "string" && r !== "confirm") : [];
   const properties = schema.properties;
   if (properties === undefined && (schema.type === undefined || schema.type === "object")) return { mode: "fields", fields: [] };
   if (!isObject(properties) || (schema.type !== undefined && declaredType(schema) !== "object")) return { mode: "json", required };
   const fields: FormField[] = [];
   for (const [name, property] of Object.entries(properties)) {
+    // Never typed: a write is confirmed on its card, and Admin answers the product's own question then.
+    if (name === "confirm") continue;
     if (isObject(property) && property.deprecated === true && !required.includes(name)) continue;
     const field = fieldOf(name, property, required.includes(name));
     if (!field) return { mode: "json", required };

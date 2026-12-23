@@ -1,11 +1,6 @@
 /**
- * The gate (design §11.4) in the delivery lane:
- *
- * - **Its reconciliation on a schedule** (lib/rooms/gate/reconcile.ts's `reconcileDue`), every
- *   `LIBRARY_GATE_RECONCILE_MINUTES`, so a void event that never arrived still locks the room. With no
- *   source set up there is nothing to ask, and the task reads one empty query.
- * - **The mail telling someone an approver let them in** (`library.deliver.email.gate-let-in`): not sent
- *   when the decision has since changed, the invitee was revoked, or the room has closed.
+ * Reconciled on a schedule, so a void event that never arrived still locks the room. The mail is not sent
+ * when the decision has since changed, the invitee was revoked, or the room has closed.
  */
 import { and, eq } from "drizzle-orm";
 import { gateSettings } from "@/lib/config/env";

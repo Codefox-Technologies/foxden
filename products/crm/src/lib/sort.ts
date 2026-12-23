@@ -8,10 +8,8 @@ interface ResolvedSort<K extends string> {
 }
 
 /**
- * Validate a requested (sort, dir) pair against a server-side whitelist. An
- * unknown/missing key falls back to `fallback.key`; an invalid/missing dir
- * falls back to `fallback.dir`. Pure — no DB — so list ORDER BY stays
- * URL-driven, shareable, and safe from column injection. Reusable across lists.
+ * A server-side whitelist, so the URL's sort is safe from column injection. An unknown key or dir falls
+ * back to `fallback`.
  */
 export function resolveSort<K extends string>(
   allowed: readonly K[],
@@ -25,16 +23,8 @@ export function resolveSort<K extends string>(
 }
 
 /**
- * ORDER BY expression for a resolved column + direction, NULLs always last,
- * closed by a unique `tiebreak` column so the ordering is TOTAL.
- *
- * The tiebreaker is required rather than optional because every caller pages
- * with LIMIT/OFFSET, and OFFSET over a partial order is undefined: Postgres may
- * return a tied block in a different order per execution (a parallel scan, or
- * any UPDATE moving a row between the two clicks), which serves a row at the
- * page boundary on both pages and a different one on neither. Sorting /leads by
- * Status — one status holds a hundred-odd rows — that is a lead nobody is ever
- * shown and nobody ever calls, with nothing on screen to say so.
+ * NULLs always last, closed by a unique `tiebreak` so the ordering is TOTAL. Required: OFFSET over a
+ * partial order is undefined, and a row at a page boundary could show on both pages or on neither.
  */
 export function orderByColumn(column: AnyColumn | SQL, dir: SortDir, tiebreak: AnyColumn): SQL {
   return dir === "asc"

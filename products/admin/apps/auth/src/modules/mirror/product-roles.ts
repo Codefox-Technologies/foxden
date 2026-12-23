@@ -5,12 +5,8 @@ import { appGrants, appIdentities } from "@/db/schema";
 import { isMirroredApp, readAppMirror, roleScopeOf, type MirroredApp } from "./service";
 
 /**
- * What each product's OWN `users.role` says about one person, read from each product's mirror. Shared by the person
- * drawer (`readProductRolesAction`) and Admin's MCP tool, so both answer the same thing.
- *
- * `null` for an app means "unknown", not "no role": the product is unreachable, predates the mirror's `roles` field,
- * or has no linked account for this identity yet. `scopes` names the products that follow this console's role
- * (`roleScope`), with the sentence to show; it covers apps held but not linked yet too.
+ * `null` for an app means "unknown", not "no role": unreachable, too old, or no linked account yet. `scopes`
+ * names the products that follow this console's role, also for apps held but not linked yet.
  */
 export async function readProductRoles(db: DbOrTx, identityId: string): Promise<{
   roles: Partial<Record<AppId, string | null>>;

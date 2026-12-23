@@ -1,10 +1,6 @@
 import { integer, pgTable, primaryKey, real, text, timestamp } from "drizzle-orm/pg-core";
 
-/**
- * Visits (design §11.5, §11.6, 0024_visits): each visit, the items and parts (a PDF's
- * pages, an artifact's or a doc's sections) it read, and the questions visitors send. Mirrors 0024's
- * columns, and 0045's (lib/db/schema.int.test.ts holds the two together); their constraints live there only.
- */
+/** Mirrors the columns of 0024 and 0045; the constraints live in the SQL. */
 
 export const visits = pgTable("visits", {
   id: text("id").primaryKey(),

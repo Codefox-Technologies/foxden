@@ -9,14 +9,13 @@ import { preparePaperNow, redrawPaperSubject } from "@/modules/paper/service";
 import { paperSigningLink, sendPaper } from "@/modules/paper/send";
 
 export type PaperActionState = ActionState<{
-  /** The counterparty's signing link — handed to the browser to copy, never stored. */
+  /** The counterparty's signing link, handed to the browser to copy, never stored. */
   url?: string;
 }>;
 
 /**
- * Bound arguments arrive from the browser and are not encrypted: check the
- * kind's shape. Whether the deal's pipeline sends it (DEAL-01) is the paper
- * service's to say, in a sentence.
+ * Bound arguments arrive from the browser: check the kind's shape. Whether the deal's pipeline sends it is
+ * the paper service's to say.
  */
 function paperKind(kind: string): CorsacPaperKind | null {
   return /^[a-z0-9][a-z0-9_]{0,39}$/.test(kind) && kind !== QUOTE_KIND ? kind : null;
@@ -30,7 +29,7 @@ export async function preparePaperAction(
 ): Promise<PaperActionState> {
   const user = await requireUser();
   const k = paperKind(kind);
-  if (!k) return { error: "Fennec cannot prepare that kind of agreement." };
+  if (!k) return { error: "That kind of agreement cannot be prepared here." };
   try {
     const result = await db.transaction((tx) => preparePaperNow(tx, { dealId, kind: k, actorUserId: user.id }));
     if (!result.ok) return { error: result.error };
@@ -38,7 +37,7 @@ export async function preparePaperAction(
     return actionError(err, "Could not prepare that agreement.");
   }
   revalidatePath(`/deals/${dealId}`);
-  return { notice: "Preparing in Corsac: it appears here in a few seconds." };
+  return { notice: "Preparing in Signatures: it appears here in a few seconds." };
 }
 
 export async function sendPaperAction(
@@ -49,7 +48,7 @@ export async function sendPaperAction(
 ): Promise<PaperActionState> {
   const user = await requireUser();
   const k = paperKind(kind);
-  if (!k) return { error: "Fennec cannot send that kind of agreement." };
+  if (!k) return { error: "That kind of agreement cannot be sent from here." };
   let result: Awaited<ReturnType<typeof sendPaper>>;
   try {
     result = await sendPaper(db, { dealId, kind: k, actorUserId: user.id });
@@ -60,8 +59,8 @@ export async function sendPaperAction(
   if (!result.ok) return { error: result.error };
   return {
     notice: result.emailed
-      ? "Sent. Corsac has emailed every signer their invitation."
-      : "Sent, but Corsac sends no mail yet, so nobody was emailed: copy each signer's link from the agreement and send it yourself.",
+      ? "Sent. Every signer has been emailed their invitation."
+      : "Sent, but Signatures cannot send mail yet, so nobody was emailed: copy each signer's link from the agreement and send it yourself.",
   };
 }
 
@@ -73,7 +72,7 @@ export async function redrawPaperSubjectAction(
 ): Promise<PaperActionState> {
   const user = await requireUser();
   const k = paperKind(kind);
-  if (!k) return { error: "Fennec cannot rewrite that kind of agreement." };
+  if (!k) return { error: "That kind of agreement cannot be rewritten here." };
   let result: Awaited<ReturnType<typeof redrawPaperSubject>>;
   try {
     result = await redrawPaperSubject(db, {

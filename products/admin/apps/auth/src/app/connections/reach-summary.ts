@@ -1,28 +1,25 @@
 import type { AppId } from "@codefox/shared/contracts/events.ts";
-import { CONSOLE_APPS } from "@/lib/console-apps";
+import { consoleApps } from "@/lib/console-apps";
 
 /**
- * What the connections page says a person's `codefox` connection reaches, from
- * the gateway's own answer (`resolveReach` in `src/suite-mcp/reach.ts`), so the
- * page and the gateway can never disagree. Ordered and named as the suite's app
- * list (`SUITE_APPS`). A product the person holds no grant for is left out; one
- * they hold but the gateway cannot reach yet is `waiting`, with the reason.
+ * From the gateway's own answer (`resolveReach` in `src/suite-mcp/reach.ts`), so the page and the gateway
+ * never disagree. A product the person holds no grant for is left out; one held but not reachable yet is
+ * `waiting`, with the reason.
  */
 
-export interface ConnectionApp {
+interface ConnectionApp {
   app: AppId;
   name: string;
   tagline: string;
 }
 
-export interface WaitingApp extends ConnectionApp {
+interface WaitingApp extends ConnectionApp {
   reason: "not_linked" | "not_configured";
 }
 
-export interface ReachInput {
+interface ReachInput {
   upstreams: ReadonlyArray<{ app: AppId }>;
   skipped: ReadonlyArray<{ app: AppId; reason: string }>;
-  /** Admin's console tools are served in-process to a `management` holder. */
   managementRole: string | null;
 }
 
@@ -31,7 +28,7 @@ export function connectionApps(reach: ReachInput): { reached: ConnectionApp[]; w
   if (reach.managementRole) reachedIds.add("management");
   const reached: ConnectionApp[] = [];
   const waiting: WaitingApp[] = [];
-  for (const app of CONSOLE_APPS) {
+  for (const app of consoleApps()) {
     const row = { app: app.id, name: app.name, tagline: app.tagline };
     if (reachedIds.has(app.id)) {
       reached.push(row);

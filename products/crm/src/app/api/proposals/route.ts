@@ -6,7 +6,7 @@ import { uploadProposal } from "@/modules/files/stored-uploads";
 
 export const runtime = "nodejs";
 
-/** A proposal on an opportunity from its form, with or without a file (`uploadProposal`, which `upload_proposal` calls too). */
+/** `uploadProposal`, which `upload_proposal` calls too. */
 export async function POST(req: NextRequest): Promise<NextResponse> {
   const user = await requireUser();
   const form = await req.formData();
@@ -28,10 +28,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     user.id,
   );
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
-  // Full-page form post: send the browser back to the Opportunity, which
-  // re-renders (force-dynamic) with the new proposal listed. Build the redirect
-  // from APP_ORIGIN, NOT req.url: behind nginx the container sees its own
-  // internal address (e.g. http://<container-id>:3000), so `new URL(path, req.url)`
-  // would send the browser to an unreachable host (DNS_PROBE_FINISHED_NXDOMAIN).
+  // Full-page form post: send the browser back to the opportunity. From APP_ORIGIN, not req.url: behind
+  // nginx the container sees its own internal address.
   return NextResponse.redirect(new URL(`/deals/${String(form.get("dealId") ?? "").trim()}`, env().APP_ORIGIN), { status: 303 });
 }

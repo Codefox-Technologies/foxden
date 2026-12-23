@@ -14,7 +14,6 @@ import type { Hue } from "@/common/tones";
 import type { SerializedDeal } from "./deal-row";
 import styles from "./opportunities.module.css";
 
-/** A stage as the board knows it. */
 export interface StageInfo {
   id: string;
   name: string;
@@ -22,20 +21,19 @@ export interface StageInfo {
   position: number;
   isWon: boolean;
   isLost: boolean;
-  /** The stage's own weight, 0 to 100. Null when nobody has set one. */
+  /** 0 to 100. Null when nobody has set one. */
   probability: number | null;
   /** The colour an admin gave it; null wears the hue of its place (`stageHues`). */
   color?: Hue | null;
-  /** What the stage is for, which rules read instead of its name (Anselm). */
+  /** What the stage is for, which rules read instead of its name. */
   role?: StageRole | null;
-  /** The won stage: a win needs a company (DEAL-16). */
+  /** The won stage: a win needs a company. */
   needsCompany?: boolean;
 }
 
 /**
- * A business date or an instant, in the instance's zone and date format. The
- * "D MMM YYYY" style keeps its short card form ("20 Nov", "3 Oct 2025"); a
- * numeric one is written whole ("20/11/2026"), as a year cannot be dropped from it.
+ * A business date or an instant, in the instance's zone and date format. "D MMM YYYY" keeps its short card
+ * form ("20 Nov"); a numeric one is written whole, as a year cannot be dropped from it.
  */
 export function day(value: string, today: string): string {
   if (displayDateFormat() !== "D MMM YYYY") return formatDate(value);
@@ -47,11 +45,6 @@ export function daysUntil(date: string, today: string): number {
   return Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
 }
 
-/**
- * The expected close as a mark: red once it has passed, the accent inside this
- * month, quiet after that, and a faint "No close date" on an open deal without
- * one. A closed deal shows how it closed instead (`Outcome`).
- */
 export function CloseDate({ deal, today, quietEmpty = false }: { deal: SerializedDeal; today: string; quietEmpty?: boolean }) {
   const t = useTranslations("deals.list.card");
   if (deal.status !== "open") return null;
@@ -72,7 +65,10 @@ export function CloseDate({ deal, today, quietEmpty = false }: { deal: Serialize
   );
 }
 
-/** Days in the current stage, from the team's `deal_stage_age_shown_days` on (N3); amber once the deal counts as stuck (by its stage's own days, else the team's `deal_stuck_days`). */
+/**
+ * Shown from the team's `deal_stage_age_shown_days` on; amber once the deal counts as stuck (by its
+ * stage's own days, else the team's `deal_stuck_days`).
+ */
 export function StageAge({ deal }: { deal: SerializedDeal }) {
   const t = useTranslations("deals");
   const stuck = deal.attention.includes("stuck");
@@ -85,7 +81,6 @@ export function StageAge({ deal }: { deal: SerializedDeal }) {
   );
 }
 
-/** Warm and cold only: a cooling deal is the normal case and says nothing. */
 export function Warmth({ deal }: { deal: SerializedDeal }) {
   const t = useTranslations("deals.list.card");
   if (deal.status !== "open") return null;
@@ -108,7 +103,6 @@ export function Warmth({ deal }: { deal: SerializedDeal }) {
   return null;
 }
 
-/** How a closed deal ended, when, and for a loss the stage it was lost at. */
 export function Outcome({ deal, today }: { deal: SerializedDeal; today: string }) {
   const t = useTranslations("deals.list.card");
   if (deal.status === "open") return null;
@@ -129,7 +123,6 @@ export function Outcome({ deal, today }: { deal: SerializedDeal; today: string }
   );
 }
 
-/** Who owns it: their face, or a dashed ring that says nobody does. */
 export function OwnerFace({ deal, size = "xs" }: { deal: Pick<SerializedDeal, "ownerId" | "ownerName" | "ownerPhoto">; size?: "xs" | "sm" }) {
   const t = useTranslations("deals.list.card");
   if (!deal.ownerName) {
@@ -142,11 +135,7 @@ export function OwnerFace({ deal, size = "xs" }: { deal: Pick<SerializedDeal, "o
   return <Avatar name={deal.ownerName} image={deal.ownerPhoto} hue={personHue(deal.ownerId)} person={deal.ownerId} size={size} label={deal.ownerName} />;
 }
 
-/**
- * Move a deal without dragging it: the board's drag needs a mouse, so on a
- * phone, a keyboard or a screen reader this menu is the way to change a stage.
- * It runs the same move as a drop, with the same questions.
- */
+/** The way to change a stage without a mouse. It runs the same move as a drop, with the same questions. */
 export function MoveMenu({
   deal,
   stages,

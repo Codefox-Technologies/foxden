@@ -1,13 +1,7 @@
 "use client";
 /**
- * The @ picker (design §6.8): the active people who can read a page, ranked as the suite's
- * select ranks its options (`rankFuzzy`, with its highlight), in a listbox a text field drives from the
- * keyboard. It is its own piece so anything that takes an @ can mount it: the comment composer here, and
- * WS2b's mentions in a page's own text. A pick is a person; what the field writes for one is
- * `mentionLink` (lib/comments/mentions.ts), `[@Name](mailto:address)`.
- *
- * The field keeps the focus and points at the active option (`aria-activedescendant`, `aria-controls`);
- * the options are pressed with the mouse without taking it (`onMouseDown`).
+ * A pick is written as `mentionLink` (lib/comments/mentions.ts). The field keeps the focus and points at
+ * the active option, so options are pressed with `onMouseDown`, which does not take it.
  */
 import { useCallback, useRef, useState } from "react";
 import { mentionPeopleAction } from "@/app/(app)/p/[id]/comments/actions";
@@ -16,10 +10,8 @@ import { Avatar } from "@/packages/brand/react/Avatar";
 import { rankFuzzy } from "@/packages/brand/react/fuzzy";
 import { Highlight } from "@/packages/brand/react/Highlight";
 
-/** The most people the list shows at once: typing narrows it. */
-export const PICKER_ROWS = 8;
+const PICKER_ROWS = 8;
 
-/** People ranked for what follows the @. */
 export function rankPeople(query: string, people: readonly Mentionable[]): Mentionable[] {
   return (query ? rankFuzzy(query, people, (p) => [p.name, p.email]) : [...people]).slice(0, PICKER_ROWS);
 }
@@ -39,7 +31,6 @@ export function useMentionPeople(pageId: string): { people: Mentionable[] | null
   return { people, load };
 }
 
-/** What the @ after the caret asks for: the text typed since it, and where it starts. */
 export function mentionQuery(text: string, caret: number): { query: string; at: number } | null {
   const m = /(?:^|\s)@([^\s@[\]()]{0,40})$/.exec(text.slice(0, caret));
   return m ? { query: m[1]!, at: caret - m[1]!.length - 1 } : null;

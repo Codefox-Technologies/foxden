@@ -1,0 +1,402 @@
+{
+  "people": {
+    "hugo": {"name": "Hugo Martin"},
+    "amira": {"name": "Amira Haddad"},
+    "ben": {"name": "Ben Carter"},
+    "chloe": {"name": "Chloe Murphy"},
+    "dev": {"name": "Dev Patel"}
+  },
+  "records": [
+    {
+      "ref": "a0",
+      "board": "assets",
+      "title": "MacBook Pro 14",
+      "values": {
+        "asset_tag": "LT-101",
+        "status": "assigned",
+        "category": "Laptop",
+        "location": "With the person",
+        "purchased": {"$date": -400},
+        "cost": 189900,
+        "managed_by": {"$who": "hugo"},
+        "serial": "SN48210",
+        "supplier": "Northgate IT Supplies",
+        "assigned_to": {"$who": "amira"},
+        "warranty_until": {"$date": 330}
+      }
+    },
+    {
+      "ref": "a1",
+      "board": "assets",
+      "title": "MacBook Pro 14",
+      "values": {
+        "asset_tag": "LT-104",
+        "status": "in_repair",
+        "category": "Laptop",
+        "location": "Head office",
+        "purchased": {"$date": -650},
+        "cost": 189900,
+        "managed_by": {"$who": "hugo"},
+        "serial": "SN48347",
+        "supplier": "Northgate IT Supplies",
+        "assigned_to": {"$who": "ben"},
+        "warranty_until": {"$date": 80}
+      }
+    },
+    {
+      "ref": "a2",
+      "board": "assets",
+      "title": "ThinkPad X1",
+      "values": {
+        "asset_tag": "LT-117",
+        "status": "assigned",
+        "category": "Laptop",
+        "location": "With the person",
+        "purchased": {"$date": -200},
+        "cost": 149900,
+        "managed_by": {"$who": "hugo"},
+        "serial": "SN48484",
+        "supplier": "Northgate IT Supplies",
+        "assigned_to": {"$who": "chloe"},
+        "warranty_until": {"$date": 530}
+      }
+    },
+    {
+      "ref": "a3",
+      "board": "assets",
+      "title": "ThinkPad X1",
+      "values": {
+        "asset_tag": "LT-121",
+        "status": "in_stock",
+        "category": "Laptop",
+        "location": "Head office",
+        "purchased": {"$date": -30},
+        "cost": 149900,
+        "managed_by": {"$who": "hugo"},
+        "serial": "SN48621",
+        "supplier": "Northgate IT Supplies",
+        "warranty_until": {"$date": 700}
+      }
+    },
+    {
+      "ref": "a4",
+      "board": "assets",
+      "title": "Dell 27-inch monitor",
+      "values": {
+        "asset_tag": "MN-12",
+        "status": "assigned",
+        "category": "Monitor",
+        "location": "With the person",
+        "purchased": {"$date": -500},
+        "cost": 32900,
+        "managed_by": {"$who": "hugo"},
+        "serial": "SN48758",
+        "supplier": "Northgate IT Supplies",
+        "assigned_to": {"$who": "amira"},
+        "warranty_until": {"$date": 230}
+      }
+    },
+    {
+      "ref": "a5",
+      "board": "assets",
+      "title": "Dell 27-inch monitor",
+      "values": {
+        "asset_tag": "MN-15",
+        "status": "in_stock",
+        "category": "Monitor",
+        "location": "Warehouse",
+        "purchased": {"$date": -120},
+        "cost": 32900,
+        "managed_by": {"$who": "hugo"},
+        "serial": "SN48895",
+        "supplier": "Northgate IT Supplies",
+        "warranty_until": {"$date": 610}
+      }
+    },
+    {
+      "ref": "a6",
+      "board": "assets",
+      "title": "iPhone 15",
+      "values": {
+        "asset_tag": "PH-27",
+        "status": "in_repair",
+        "category": "Phone",
+        "location": "Head office",
+        "purchased": {"$date": -300},
+        "cost": 79900,
+        "managed_by": {"$who": "hugo"},
+        "serial": "SN49032",
+        "supplier": "Northgate IT Supplies",
+        "assigned_to": {"$who": "chloe"},
+        "warranty_until": {"$date": 65}
+      }
+    },
+    {
+      "ref": "a7",
+      "board": "assets",
+      "title": "iPhone 15",
+      "values": {
+        "asset_tag": "PH-31",
+        "status": "assigned",
+        "category": "Phone",
+        "location": "With the person",
+        "purchased": {"$date": -260},
+        "cost": 79900,
+        "managed_by": {"$who": "hugo"},
+        "serial": "SN49169",
+        "supplier": "Northgate IT Supplies",
+        "assigned_to": {"$who": "ben"},
+        "warranty_until": {"$date": 105}
+      }
+    },
+    {
+      "ref": "a8",
+      "board": "assets",
+      "title": "iPad Air",
+      "values": {
+        "asset_tag": "TB-03",
+        "status": "assigned",
+        "category": "Tablet",
+        "location": "With the person",
+        "purchased": {"$date": -180},
+        "cost": 59900,
+        "managed_by": {"$who": "hugo"},
+        "serial": "SN49306",
+        "supplier": "Northgate IT Supplies",
+        "assigned_to": {"$who": "dev"},
+        "warranty_until": {"$date": 185}
+      }
+    },
+    {
+      "ref": "a9",
+      "board": "assets",
+      "title": "Standing desk",
+      "values": {
+        "asset_tag": "FN-22",
+        "status": "assigned",
+        "category": "Furniture",
+        "location": "Head office",
+        "purchased": {"$date": -700},
+        "cost": 45000,
+        "managed_by": {"$who": "hugo"},
+        "serial": "SN49443",
+        "supplier": "Office Works Ltd",
+        "assigned_to": {"$who": "amira"}
+      }
+    },
+    {
+      "ref": "a10",
+      "board": "assets",
+      "title": "Ergonomic chair",
+      "values": {
+        "asset_tag": "FN-30",
+        "status": "in_stock",
+        "category": "Furniture",
+        "location": "Warehouse",
+        "purchased": {"$date": -90},
+        "cost": 39000,
+        "managed_by": {"$who": "hugo"},
+        "serial": "SN49580",
+        "supplier": "Office Works Ltd"
+      }
+    },
+    {
+      "ref": "a11",
+      "board": "assets",
+      "title": "Cordless drill",
+      "values": {
+        "asset_tag": "TL-07",
+        "status": "assigned",
+        "category": "Tool",
+        "location": "Warehouse",
+        "purchased": {"$date": -800},
+        "cost": 14900,
+        "managed_by": {"$who": "hugo"},
+        "serial": "SN49717",
+        "supplier": "Office Works Ltd",
+        "assigned_to": {"$who": "dev"},
+        "warranty_until": {"$date": 20}
+      }
+    },
+    {
+      "ref": "a12",
+      "board": "assets",
+      "title": "Label printer",
+      "values": {
+        "asset_tag": "TL-11",
+        "status": "lost",
+        "category": "Tool",
+        "location": "Warehouse",
+        "purchased": {"$date": -900},
+        "cost": 12900,
+        "managed_by": {"$who": "hugo"},
+        "serial": "SN49854",
+        "supplier": "Office Works Ltd"
+      }
+    },
+    {
+      "ref": "a13",
+      "board": "assets",
+      "title": "ThinkPad T14",
+      "values": {
+        "asset_tag": "LT-088",
+        "status": "retired",
+        "category": "Laptop",
+        "location": "Warehouse",
+        "purchased": {"$date": -1500},
+        "cost": 119900,
+        "managed_by": {"$who": "hugo"},
+        "serial": "SN49991",
+        "supplier": "Northgate IT Supplies",
+        "warranty_until": {"$date": -400}
+      }
+    },
+    {
+      "ref": "a14",
+      "board": "assets",
+      "title": "Conference speaker",
+      "values": {
+        "asset_tag": "TL-15",
+        "status": "in_stock",
+        "category": "Tool",
+        "location": "Head office",
+        "purchased": {"$date": -60},
+        "cost": 24900,
+        "managed_by": {"$who": "hugo"},
+        "serial": "SN50128",
+        "supplier": "Office Works Ltd",
+        "warranty_until": {"$date": 300}
+      }
+    },
+    {
+      "ref": "a15",
+      "board": "assets",
+      "title": "Dell 24-inch monitor",
+      "values": {
+        "asset_tag": "MN-09",
+        "status": "assigned",
+        "category": "Monitor",
+        "location": "With the person",
+        "purchased": {"$date": -900},
+        "cost": 21900,
+        "managed_by": {"$who": "hugo"},
+        "serial": "SN50265",
+        "supplier": "Northgate IT Supplies",
+        "assigned_to": {"$who": "chloe"},
+        "warranty_until": {"$date": -170}
+      }
+    },
+    {
+      "ref": "s0",
+      "board": "stock",
+      "title": "USB-C chargers",
+      "values": {
+        "quantity": 4,
+        "reorder_at": 5,
+        "unit": "Each",
+        "store": "Head office",
+        "supplier": "Northgate IT Supplies",
+        "unit_cost": 2900,
+        "last_ordered": {"$date": -40}
+      }
+    },
+    {
+      "ref": "s1",
+      "board": "stock",
+      "title": "HDMI cables",
+      "values": {
+        "quantity": 18,
+        "reorder_at": 10,
+        "unit": "Each",
+        "store": "Head office",
+        "supplier": "Northgate IT Supplies",
+        "unit_cost": 800,
+        "last_ordered": {"$date": -90}
+      }
+    },
+    {
+      "ref": "s2",
+      "board": "stock",
+      "title": "Printer paper",
+      "values": {
+        "quantity": 6,
+        "reorder_at": 10,
+        "unit": "Box",
+        "store": "Warehouse",
+        "supplier": "Office Works Ltd",
+        "unit_cost": 2400,
+        "last_ordered": {"$date": -21}
+      }
+    },
+    {
+      "ref": "s3",
+      "board": "stock",
+      "title": "Toner cartridges",
+      "values": {
+        "quantity": 2,
+        "reorder_at": 3,
+        "unit": "Each",
+        "store": "Head office",
+        "supplier": "Office Works Ltd",
+        "unit_cost": 6500,
+        "last_ordered": {"$date": -60}
+      }
+    },
+    {
+      "ref": "s4",
+      "board": "stock",
+      "title": "Packing tape",
+      "values": {
+        "quantity": 30,
+        "reorder_at": 12,
+        "unit": "Roll",
+        "store": "Warehouse",
+        "supplier": "Office Works Ltd",
+        "unit_cost": 250,
+        "last_ordered": {"$date": -14}
+      }
+    },
+    {
+      "ref": "s5",
+      "board": "stock",
+      "title": "Laptop stands",
+      "values": {
+        "quantity": 7,
+        "reorder_at": 4,
+        "unit": "Each",
+        "store": "Warehouse",
+        "supplier": "Northgate IT Supplies",
+        "unit_cost": 2200,
+        "last_ordered": {"$date": -120}
+      }
+    },
+    {
+      "ref": "s6",
+      "board": "stock",
+      "title": "Wireless mice",
+      "values": {
+        "quantity": 3,
+        "reorder_at": 6,
+        "unit": "Each",
+        "store": "Head office",
+        "supplier": "Northgate IT Supplies",
+        "unit_cost": 1800,
+        "last_ordered": {"$date": -75}
+      }
+    },
+    {
+      "ref": "s7",
+      "board": "stock",
+      "title": "Batteries AA",
+      "values": {
+        "quantity": 40,
+        "reorder_at": 20,
+        "unit": "Pack",
+        "store": "Warehouse",
+        "supplier": "Office Works Ltd",
+        "unit_cost": 450,
+        "last_ordered": {"$date": -30}
+      }
+    }
+  ]
+}

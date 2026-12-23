@@ -83,3 +83,31 @@ export function unpackOauthState(raw: string | undefined): OauthState | null {
 export function oauthCookieOptions() {
   return sharedOauthCookieOptions(env().APP_ORIGIN.startsWith("https://"));
 }
+
+/**
+ * The Google account this browser last signed in with. The start route asks Google for it by
+ * `login_hint`, so a returning person is not made to pick, and without it Google shows its account picker instead of
+ * taking whichever account the browser has open first, which may be one this workspace's Google app refuses.
+ * Not secret from this browser: it is the address the person just signed in as. "Use a different Google account"
+ * still shows the picker.
+ */
+export const GOOGLE_ACCOUNT_COOKIE = "codefox_google_account";
+
+const ACCOUNT = /^[^\s@<>"',;]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63}$/;
+
+/** The remembered address when it is shaped like one; anything else is no account. */
+export function rememberedAccount(value: unknown): string | undefined {
+  return typeof value === "string" && value.length <= 254 && ACCOUNT.test(value) ? value.toLowerCase() : undefined;
+}
+
+/** A sign-in that ended in a session, judged by where its callback sends the browser: not back to a refusal. */
+export function signedIn(location: string | null): boolean {
+  if (!location) return false;
+  const path = new URL(location, "http://x").pathname;
+  return !path.startsWith("/signin") && !path.startsWith("/invite/");
+}
+
+/** `lax`, httpOnly, a year: long enough that a person picks their account once. */
+export function accountCookieOptions() {
+  return { ...oauthCookieOptions(), maxAge: 365 * 24 * 60 * 60 };
+}

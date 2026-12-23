@@ -1,14 +1,11 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolServer as McpServer } from "../registry";
 import { z } from "zod/v3";
 import { POST_KINDS } from "@/modules/outbound-agents/posts";
 import { withUntrustedNote } from "../untrusted";
 
 /**
- * The outbound agents over MCP: their Slack posts, what they wrote on a record,
- * and feedback to them. Every key's, as the lead page's button is every
- * member's. Bound in `runtime.ts` to `modules/outbound-agents`; faked in the
- * tests. The two that talk to Slack are listed under the `outbound_agents`
- * integration, so an instance without the channel never offers them.
+ * Every key's, as the lead page's button is every member's. The two that talk to Slack are listed under
+ * the `outbound_agents` integration, so an instance without the channel never offers them.
  */
 export interface OutboundAgentsLayer {
   agentPosts(input: {

@@ -2,16 +2,11 @@ import { db } from "@/db/client";
 import { getPhotoByKey } from "@/modules/profile/service";
 
 /**
- * A person's profile photo, drawn by every connected product beside their name.
- *
- * Public by its address, like the company logo: a product's page draws it as a plain `<img>`, and the browser
- * holds no Admin session on a product's origin. What protects it is the key, which is random (32 bytes), never
- * derived from an id, handed only to the products the person is granted (`/api/feed/people`), and replaced with
- * every new photo, so an old address stops working the moment a photo is changed or removed. A suspended person's
- * photo is not served at all.
- *
- * Only what `savePhoto` accepted is ever served: PNG, JPEG or WebP by the file's own first bytes, 256 KB at most.
- * `nosniff`, the stored type and the sandbox policy stop a browser reading it as anything else.
+ * Public by its address: products draw it as a plain `<img>`, and the browser holds no Admin session there.
+ * The key protects it: random (32 bytes), never derived from an id, handed only to products the person is
+ * granted (`people.read`) and replaced with every new photo. A suspended person's photo is not served.
+ * Only what `savePhoto` accepted is served, and `nosniff`, the stored type and the sandbox policy stop a
+ * browser reading it as anything else.
  */
 export const dynamic = "force-dynamic";
 
@@ -23,8 +18,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ key
   const etag = `"${photo.sha256}"`;
   const headers = {
     "content-type": photo.type,
-    // The key changes with the photo, so a copy may be kept; `private` keeps it out of shared caches, so a removed
-    // photo is not served on by a proxy.
+    // The key changes with the photo, so a copy may be kept; `private` keeps it out of shared caches, so a proxy
+    // does not serve a removed photo.
     "cache-control": "private, max-age=86400",
     etag,
     "x-content-type-options": "nosniff",

@@ -10,16 +10,8 @@ export const REASON_LABEL: Record<SkippedDuplicate["reason"], string> = {
 };
 
 /**
- * An import report's rejected rows. Two importers render this — /contacts and
- * /leads — and they had drifted: the leads copy named why the row was rejected,
- * the contacts copy showed the match but not the reason, so a rep could not tell
- * an exact-email hit from the fuzzy person-at-a-matching-company one. One
- * definition, so they cannot drift again.
- *
- * REASON_LABEL lives here rather than in dedup.ts: that module reaches the DB,
- * so exporting a *value* from it into a client bundle would drag the server
- * module along. The type import is erased. The New lead form's refusal reads
- * the same words.
+ * Shared by both importers. REASON_LABEL lives here rather than in dedup.ts, which reaches the DB:
+ * exporting a value from it would drag the server module into the client bundle.
  */
 export function SkippedDuplicates({ rows }: { rows: SkippedDuplicate[] }) {
   if (rows.length === 0) return null;
@@ -51,11 +43,7 @@ export function SkippedDuplicates({ rows }: { rows: SkippedDuplicate[] }) {
   );
 }
 
-/**
- * An import report's refused rows, each with the sentence: a blank required
- * field (Corwin) unless `title` says what else refuses them (the record
- * imports name a reason a row).
- */
+/** A blank required field unless `title` says what else refuses them. */
 export function RefusedRows({ rows, title }: { rows: readonly RefusedRow[] | undefined; title?: string }) {
   if (!rows?.length) return null;
   return (

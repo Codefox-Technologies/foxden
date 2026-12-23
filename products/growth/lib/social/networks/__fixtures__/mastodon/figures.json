@@ -1,0 +1,36 @@
+{
+  "source": "docs https://docs.joinmastodon.org/entities/Status/ (quotes_count from 4.5), read 2026-12-02",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://social.larkmoor-supply.example/api/v1/statuses/113575000000000099"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "113575000000000099",
+          "favourites_count": 4,
+          "reblogs_count": 1,
+          "replies_count": 2,
+          "quotes_count": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://social.larkmoor-supply.example/api/v1/statuses/113575000000000100"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "113575000000000100",
+          "favourites_count": 9,
+          "reblogs_count": 3,
+          "replies_count": 0
+        }
+      }
+    }
+  ]
+}

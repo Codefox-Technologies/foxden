@@ -1,7 +1,6 @@
 import { boolean, bigint, index, integer, jsonb, pgTable, primaryKey, smallint, text, timestamp } from "drizzle-orm/pg-core";
 import type { ListMapping } from "@/lib/lists/types";
 
-/** Plan 03 P6: a column mapping saved under a name — SQL 0048 is normative. */
 export const listTemplates = pgTable("list_templates", {
   id: text("id").primaryKey(), // ltp_
   tenantId: text("tenant_id").notNull(),
@@ -12,7 +11,6 @@ export const listTemplates = pgTable("list_templates", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-/** Plan 03 P6: one uploaded list (`lst_`) — SQL 0048 is normative. */
 export const lists = pgTable("lists", {
   id: text("id").primaryKey(),
   tenantId: text("tenant_id").notNull(),
@@ -49,11 +47,12 @@ export const lists = pgTable("lists", {
   archivedBy: text("archived_by"),
   archivedAt: timestamp("archived_at", { withTimezone: true }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-  /** 0053 (plan 03 P7): the campaign it is in — one of its own client and kind of call. */
   campaignId: text("campaign_id"),
+  /** 'upload', or the name of the product that feeds the list a row at a time; the sequence and step it came from. */
+  source: text("source").notNull().default("upload"),
+  growthKey: text("growth_key"),
 }, t => [index("lists_tenant_idx").on(t.tenantId, t.createdAt)]);
 
-/** Plan 03 P6: one kept row of a list (`led_`) — SQL 0048 is normative. */
 export const leads = pgTable("leads", {
   id: text("id").primaryKey(),
   tenantId: text("tenant_id").notNull(),
@@ -67,7 +66,7 @@ export const leads = pgTable("leads", {
   fields: jsonb("fields").$type<{ label: string; value: string }[]>().notNull().default([]),
   warnings: jsonb("warnings").$type<string[]>().notNull().default([]),
   customerRecordId: text("customer_record_id"),
-  state: text("state").notNull().default("new"), // 'new' | 'previewing' | 'resting' | 'blocked' (0053) | 'done'
+  state: text("state").notNull().default("new"), // 'new' | 'previewing' | 'resting' | 'blocked' | 'done'
   claimedBy: text("claimed_by"),
   claimedAt: timestamp("claimed_at", { withTimezone: true }),
   skippedAt: timestamp("skipped_at", { withTimezone: true }),
@@ -76,8 +75,6 @@ export const leads = pgTable("leads", {
   closedBy: text("closed_by"),
   closeReason: text("close_reason"), // `LeadCloseReason` (lib/campaigns/types.ts)
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  /** 0053 (plan 03 P7): where the retry engine left it — when it may be called again and on which number; the verdict of its
-   * last attempt (`retry` | `close` | `held`), why, and that attempt; its own caller ID (the chain's first link). */
   nextEligibleAt: timestamp("next_eligible_at", { withTimezone: true }),
   nextNumberId: text("next_number_id"),
   callerNumberId: text("caller_number_id"),
@@ -85,9 +82,12 @@ export const leads = pgTable("leads", {
   verdictReason: text("verdict_reason"),
   verdictAttemptId: text("verdict_attempt_id"),
   verdictAt: timestamp("verdict_at", { withTimezone: true }),
+  fennecContactId: text("fennec_contact_id"),
+  growthActive: boolean("growth_active"),
+  growthAnsweredAt: timestamp("growth_answered_at", { withTimezone: true }),
 });
 
-/** Plan 03 P6: a lead's numbers in the order they are tried (`lnm_`) — SQL 0048 is normative. */
+/** In the order they are tried. */
 export const leadNumbers = pgTable("lead_numbers", {
   id: text("id").primaryKey(),
   leadId: text("lead_id").notNull(),
@@ -104,7 +104,6 @@ export const leadNumbers = pgTable("lead_numbers", {
   zoneSource: text("zone_source").notNull(),
 });
 
-/** Plan 03 P6: a row that could not be kept, as uploaded, and why — SQL 0048 is normative. */
 export const listRowsRejected = pgTable("list_rows_rejected", {
   listId: text("list_id").notNull(),
   rowNumber: integer("row_number").notNull(),

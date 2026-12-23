@@ -6,31 +6,19 @@ import { isColleague } from "@/modules/capture/colleague";
 import { enqueueJob } from "@/modules/jobs/service";
 
 /**
- * Play 18 — "the signature closes the loop", its first rung: the deal learns
- * that a closing document came back signed: a paper kind its pipeline marks
- *  as closing the deal (DEAL-11; `modules/paper/kinds.ts`), such as an SOW. The
- * stamp and the rule trigger keep the SOW's names, `deals.sow_signed_at` and
- * `sow_signed`, which saved rules and reports hold.
- *
- * Two paths can see the signature. The live one is the suite rail's
- * `document.completed`, the moment Corsac seals it. The backstop is the 03:30
- * `paper.sync`, which asks Corsac about every open paper — so it only ever
- * covers Fennec's own, never one made by hand in Corsac. Whichever gets
- * there first writes the stamp; everything after it — a redelivery, the other
- * path, a retry — finds it written and does nothing. Only that first write
- * fires the `sow_signed` rules, so what a rule does with it (propose the win)
- * happens once per deal, ever.
- *
- * The stamp moves nothing. A signature is evidence; the stage stays a decision
- * somebody at Codefox makes looking at it (see `processCorsacDocument`).
+ * A closing document (a kind that closes the deal, `modules/paper/kinds.ts`) came back signed. The stamp
+ * and trigger keep the names `sow_signed_at` and `sow_signed`, which saved rules and reports hold. Two
+ * paths write it: the suite's `document.completed`, and the nightly `paper.sync`, which covers only
+ * Fennec's own paper. The first to write the stamp fires the `sow_signed` rules; everything after does
+ * nothing, so they fire once per deal, ever. The stamp moves no stage: that stays a person's decision.
  */
 interface SowSignature {
   dealId: string;
   documentId: string;
   documentTitle: string;
-  /** Corsac's completion time — never the time we heard about it. */
+  /** Corsac's completion time, never the time we heard about it. */
   signedAt: Date;
-  /** Who signed on the client's side, by name. Never an address. */
+  /** On the client's side, by name. Never an address. */
   signers: string[];
 }
 
@@ -66,11 +54,8 @@ export async function recordClosingSigned(tx: DbOrTx, sig: SowSignature): Promis
 }
 
 /**
- * The client's side of the signature, by name. Our own signatory countersigns
- * every SOW, and "signed by Anselm" is not the news; when nobody but us signed
- * (a test, or a document Corsac lists oddly) everybody is named rather than
- * nobody. A signer with no name — or whose "name" is an address — is left
- * out: a name is all this ever shows, on a lock screen included.
+ * Our own signatory is left out; when nobody but us signed, everybody is named. A signer with no name, or
+ * whose "name" is an address, is left out: this is shown on lock screens.
  */
 export async function counterpartyNames(
   tx: DbOrTx,
@@ -80,8 +65,7 @@ export async function counterpartyNames(
   const everyone: string[] = [];
   for (const person of people) {
     const name = person.name?.trim();
-    // Fennec binds a signer with no name by their address, so Corsac can hand
-    // that back as the "name" — and it would ride into a push on a lock screen.
+    // Fennec binds a signer with no name by their address, so Corsac can hand that back as the "name".
     if (!name || name.includes("@")) continue;
     everyone.push(name);
     const email = normalizeEmail(person.email);

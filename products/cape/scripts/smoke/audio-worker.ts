@@ -1,8 +1,4 @@
-/**
- * Stage 11 P1: the image's AI audio worker thread runs (a worker thread that loads TypeScript through tsx, under the
- * image's Node). One two-channel WAV, two seconds of tone, through `prepareAudio`; prints what came back. Run inside
- * the image by `scripts/compose-smoke.sh`: `npx tsx scripts/smoke/audio-worker.ts`.
- */
+/** Run inside the image by `scripts/compose-smoke.sh`, to prove a worker thread can load TypeScript through tsx there. */
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";

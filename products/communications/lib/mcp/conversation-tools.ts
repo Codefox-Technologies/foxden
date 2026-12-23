@@ -1,26 +1,26 @@
 import { returnToAgent } from "@/lib/ai/agent";
-import { dismissAiRun, requestAiRun } from "@/lib/ai/service";
+import { requestAiRun } from "@/lib/ai/service";
 import type { StaffUser } from "@/lib/auth/types";
 import { fileToolResult } from "@codefox/shared/mcp/file-result.ts";
 import { config } from "@/lib/config";
 import type { Database } from "@/lib/db/client";
 import { addConversationTag, getStaffAttachment, listAssignees, removeConversationTag, sendStaffMessage, updateConversation } from "@/lib/domain/staff";
 import { addLeadInFennec, fennecViewFor } from "@/lib/fennec";
-import { aiRunGetInputSchema, aiRunRequestToolInputSchema } from "@/lib/http/assistance";
+import { aiRunRequestToolInputSchema } from "@/lib/http/assistance";
 import { consumeLimit } from "@/lib/http/limits";
 import {
-  attachmentDownloadToolInputSchema, attachmentGetInputSchema, conversationIdToolInputSchema, conversationMessageToolInputSchema, conversationTagToolInputSchema,
+  attachmentDownloadToolInputSchema, conversationIdToolInputSchema, conversationMessageToolInputSchema, conversationTagToolInputSchema,
   conversationUpdateToolInputSchema, conversationVersionToolInputSchema, inboxAssigneesToolInputSchema,
 } from "@/lib/http/schemas";
 import { getObjectStream } from "@/lib/storage";
 import { failure, readAnnotations, run as read, runOutside, writeAnnotations, type ToolRegistrar } from "./shared";
 
 // What an operator does to a conversation, over MCP: answer it, note something on it, change its status or
-// assignee, tag it, hand it back to the agent, ask the agent for a draft or a summary, drop one, read who it can be
+// assignee, tag it, hand it back to the agent, ask the agent for a draft or a summary, read who it can be
 // handed to, look the visitor up in Fennec and add them there as a lead, and open an image it carries.
 //
 // Every tool calls the same service the browser route calls — `sendStaffMessage`, `updateConversation`,
-// `returnToAgent`, `requestAiRun`, `dismissAiRun` — so the inbox grant, the version check, the ownership rule
+// `returnToAgent`, `requestAiRun`, so the inbox grant, the version check, the ownership rule
 // ("take over this conversation before replying"), the idempotency comparison and the audit row happen once, in
 // the place the workspace also goes through. A member's key therefore reaches exactly the inboxes a member's
 // screen does.
@@ -34,7 +34,7 @@ import { failure, readAnnotations, run as read, runOutside, writeAnnotations, ty
 
 export function registerConversationTools(server: ToolRegistrar, db: Database, actor: StaffUser): void {
   server.registerTool("send_message", {
-    description: "Send a reply to the visitor (kind 'outgoing') or add a private internal note (kind 'note') on one visible conversation, optionally sending a ready assistance draft by its `aiRunId` and images as `attachments`. Supply the conversation version last read and a `requestId` you generated: the same `requestId` with the same text sends once, and with different text is refused. A reply takes the conversation over from the agent, assigns it to you if nobody holds it, and, where the inbox posts to Slack, is posted to its staff channel too. A note never reaches the visitor. Staff with access to the inbox; a reply needs the conversation unassigned or assigned to you.",
+    description: "Send a reply to the visitor (kind 'outgoing') or add a private internal note (kind 'note') on one visible conversation, optionally sending a ready assistance draft by its `aiRunId` and images as `attachments`. Supply the conversation version last read and a `requestId` you generated: the same `requestId` with the same text sends once, and with different text is refused. A reply takes the conversation over from the agent, assigns it to you if nobody holds it, and, where the inbox posts to Slack, is posted to its staff channel too. On an email conversation the reply leaves as an email, only a person may send it, and one a machine started is not answered. A note never reaches the visitor. Staff with access to the inbox; a reply needs the conversation unassigned or assigned to you.",
     inputSchema: conversationMessageToolInputSchema,
     // Idempotent on its `requestId`, which is why the argument is required rather than generated here: a caller
     // that cannot see whether its first call landed must be able to repeat it without sending twice. Generating
@@ -68,7 +68,7 @@ export function registerConversationTools(server: ToolRegistrar, db: Database, a
   }, async ({ id, tag }) => runOutside(() => removeConversationTag(db, actor, id, { tag })));
 
   server.registerTool("return_conversation_to_agent", {
-    description: "Hand one visible conversation back to the agent, so the agent answers the visitor's next message instead of a person. Supply the version last read. The inbox must be in auto mode; a conversation the agent already holds is left alone. Any pending staff reply draft is retired with the return, and the still-waiting line may be sent once more on the next wait. Staff with access to the inbox.",
+    description: "Hand one visible conversation back to the agent, so the agent answers the visitor's next message instead of a person. Supply the version last read. The inbox must be in auto mode, and an email conversation stays with people; a conversation the agent already holds is left alone. Any pending staff reply draft is retired with the return, and the still-waiting line may be sent once more on the next wait. Staff with access to the inbox.",
     inputSchema: conversationVersionToolInputSchema,
     // openWorld: what this arms is a model answering a visitor unreviewed. The call itself only moves state, but a
     // client deciding whether to confirm should be told where the next reply comes from.
@@ -80,15 +80,6 @@ export function registerConversationTools(server: ToolRegistrar, db: Database, a
     inputSchema: aiRunRequestToolInputSchema,
     annotations: writeAnnotations({ idempotent: true, openWorld: true }),
   }, async ({ id, ...input }) => runOutside(() => requestAiRun(db, actor, id, input)));
-
-  server.registerTool("dismiss_ai_run", {
-    description: "Dismiss one of your own assistance runs, so its draft can never be sent and the conversation's slot is free for another. A run that was already sent or dismissed is left as it is. Only the operator who requested the run may dismiss it.",
-    inputSchema: aiRunGetInputSchema,
-    // No concurrency argument, because a run carries no version: what refuses a collision is the run's own state —
-    // the service locks the row, dismisses only a run that is neither sent nor already dismissed, and refuses
-    // anybody but its requester. A caller cannot dismiss a draft that has since gone out.
-    annotations: writeAnnotations({ destructive: true, idempotent: true }),
-  }, async ({ id }) => runOutside(() => dismissAiRun(db, actor, id)));
 
   server.registerTool("list_assignees", {
     description: "List who a conversation in one inbox can be handed to, as the thread's owner picker shows them: each person's ID, name and email. Pass an ID as update_conversation's `assigneeId`; that call applies the same rule (an active person who can manage Culpeo, or one who can use it and was granted the inbox). Staff with access to the inbox.",
@@ -110,29 +101,18 @@ export function registerConversationTools(server: ToolRegistrar, db: Database, a
     annotations: writeAnnotations({ idempotent: true, openWorld: true }),
   }, async ({ id }) => read(() => addLeadInFennec(db, actor, id)));
 
-  server.registerTool("get_attachment", {
-    description: "Confirm one attachment on a visible conversation's message can be read, and get its media type and the HTTP path its bytes are served from. The bytes themselves are never returned: an upload inlined into a tool result costs the caller its context and tells it nothing a fetch would not.",
-    inputSchema: attachmentGetInputSchema,
-    annotations: readAnnotations,
-  }, async ({ id }) => read(async () => {
-    // The storage key stays here. It is this instance's internal object layout, of no use to a caller that cannot
-    // reach the bucket, and the service's access check is what this tool is really answering.
-    const { contentType } = await getStaffAttachment(db, actor, id);
-    return { id, contentType, path: `/api/attachments/${id}` };
-  }));
-
   server.registerTool("download_attachment", {
-    description: "Get one image attached to a message on a visible conversation, as the thread shows it: the file itself (PNG, JPEG, GIF or WebP) as an embedded resource, with its media type and size. Use get_attachment instead to check it can be read without fetching the bytes. Staff with access to the inbox.",
+    description: "Get one file attached to a message on a visible conversation: the file itself (an image, or any file that came by email) as an embedded resource, with its media type and size. Staff with access to the inbox.",
     inputSchema: attachmentDownloadToolInputSchema,
     annotations: readAnnotations,
   }, async ({ id }) => {
     try {
       // The same access check and the same stored object the thread's image request reads (`app/api/attachments/[id]`).
-      const { storageKey, contentType } = await getStaffAttachment(db, actor, id);
+      const { storageKey, contentType, filename } = await getStaffAttachment(db, actor, id);
       const bytes = new Uint8Array(await new Response(getObjectStream(storageKey)).arrayBuffer());
       const extension = contentType.split("/")[1] ?? "bin";
       return fileToolResult(
-        { bytes, mimeType: contentType, fileName: `attachment-${id}.${extension}`, url: `${config().BASE_URL}/api/attachments/${id}` },
+        { bytes, mimeType: contentType, fileName: filename ?? `attachment-${id}.${extension}`, url: `${config().BASE_URL}/api/attachments/${id}` },
         { id },
       );
     } catch (error) {

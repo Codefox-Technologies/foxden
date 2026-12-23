@@ -10,9 +10,7 @@ import {
   createDashboard,
   deleteDashboard,
   getDashboard,
-  setDefaultDashboard,
-  updateDashboard,
-  type DefaultScope,
+  updateDashboard
 } from "@/modules/dashboards/service";
 import { dashboardFiltersSchema, issuesText, widgetSchema } from "@/modules/dashboards/spec";
 import { resolveFilters, runWidget } from "@/modules/dashboards/widgets";
@@ -24,11 +22,8 @@ import { slotOptions } from "./slot-options";
 import { WidgetBody } from "./widget-body";
 
 /**
- * The dashboard pages' writes. Each acts as the signed-in person through the
- * dashboards service, which decides what they may change, and writes the audit
- * row in the same transaction. None of them revalidates: a layout change is
- * already on the screen, and re-running every widget for it would cost what
- * the whole page costs.
+ * Each acts as the signed-in person through the dashboards service, which decides what they may change and
+ * audits it in the same transaction. None revalidates: a layout change is already on the screen.
  */
 
 export type DashboardActionState = { ok?: boolean; error?: string; version?: number };
@@ -38,7 +33,6 @@ const viewerOf = async () => {
   return { id: user.id, role: user.role };
 };
 
-/** New dashboard: blank with a name, from a template, or a copy. Opens it in edit mode, naming what was left out. */
 export async function createDashboardAction(_prev: DashboardActionState, form: FormData): Promise<DashboardActionState> {
   const viewer = await viewerOf();
   const from = String(form.get("from") ?? "");
@@ -62,11 +56,7 @@ export async function createDashboardAction(_prev: DashboardActionState, form: F
   redirect(`/dashboard/${id}?${search.toString()}`);
 }
 
-/**
- * Save part of a dashboard against the version it was opened at: the widget
- * list after a move, a resize or a removal; the tabs with it; the name, who
- * sees it, or the filters. Answers the new version, which the next save is chained on.
- */
+/** Saved against the version it was opened at; answers the new version, which the next save is chained on. */
 export async function saveDashboardAction(
   dashboardId: string,
   input: { version: number; name?: string; visibility?: string; filters?: unknown; tabs?: unknown[]; widgets?: unknown[] },
@@ -80,11 +70,7 @@ export async function saveDashboardAction(
   }
 }
 
-/**
- * Rename from the dashboard's ⋯ or the switcher's row (Corwin), where no
- * version is to hand: the name is changed on the version it is at now, since a
- * name can never conflict with a layout change.
- */
+/** Changed on the version it is at now, since a name can never conflict with a layout change. */
 export async function renameDashboardAction(dashboardId: string, name: string): Promise<DashboardActionState> {
   const viewer = await viewerOf();
   try {
@@ -98,7 +84,6 @@ export async function renameDashboardAction(dashboardId: string, name: string): 
   }
 }
 
-/** Delete; where to go next is the caller's (the switcher deletes reports that are not open). */
 export async function deleteDashboardAction(dashboardId: string): Promise<DashboardActionState> {
   const viewer = await viewerOf();
   try {
@@ -109,11 +94,7 @@ export async function deleteDashboardAction(dashboardId: string): Promise<Dashbo
   }
 }
 
-/**
- * Save as template (Day 3, REP-02): a copy of the dashboard as one of the
- * team's templates, which New dashboard's Start from then offers. An admin's
- * is the whole team's; anyone else's is their own, as for any dashboard.
- */
+/** A copy, offered by New dashboard. An admin's is the whole team's; anyone else's is their own. */
 export async function saveAsTemplateAction(dashboardId: string): Promise<DashboardActionState> {
   const viewer = await viewerOf();
   try {
@@ -127,30 +108,9 @@ export async function saveAsTemplateAction(dashboardId: string): Promise<Dashboa
 }
 
 /**
- * Choose what /dashboard opens, for the signed-in person or (an admin) for
- * everyone; "overview" goes back to the built-in. The service refuses a member
- * scope everyone in a sentence the menu shows.
- */
-export async function setDefaultDashboardAction(dashboardId: string, scope: DefaultScope): Promise<DashboardActionState> {
-  const viewer = await viewerOf();
-  try {
-    await db.transaction((tx) => setDefaultDashboard(tx, viewer, { dashboardId, scope }));
-    return { ok: true };
-  } catch (err) {
-    return actionError(err, "The default dashboard could not be saved.");
-  }
-}
-
-/**
- * One widget, run and drawn: the builder's live preview of the widget as it
- * stands in the dialog, and a card the grid draws alone in edit mode (added,
- * duplicated, changed or renamed: Corwin, nothing else on the page is
- * counted again). With the dashboard's filters as the page has them, and on a
- * dashboard with the page's own clock, period and click-through (`kept`, the
- * URL's filters and tab, which a card in the grid sends and the builder's
- * preview does not, having no records to open), so the body is exactly what
- * the grid will show.
- * `renamed` says a builtin shows the name it was given above its own heading.
+ * One widget, run and drawn: the builder's live preview, and a card the grid draws alone. `kept` is the
+ * URL's filters and tab, for click-through; the builder's preview sends none. `renamed`: a builtin shows
+ * its given name above its own heading.
  */
 export async function previewWidgetAction(
   dashboardId: string | null,
@@ -172,7 +132,6 @@ export async function previewWidgetAction(
       { userId: viewer.id, now, fiscalYearStartMonth },
     );
     const output = await runWidget(parsed.data, { db, userId: viewer.id, resolved, now, cache: new Map() });
-    // The Overview's preview draws the widget alone; a dashboard's, as its page does.
     const options = dashboardId
       ? (await slotOptions({
           dashboardId,

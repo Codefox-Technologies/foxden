@@ -1,0 +1,63 @@
+{
+  "source": "docs https://docs.zernio.com/accounts/list-accounts.md, /posts/create-post.md, /posts/get-post.md, /analytics/get-analytics.md, /guides/media-uploads.md, /guides/rate-limits.md read 2026-12-02 (the pages print field names, no example bodies: each body here is built from them, unconfirmed until a live key, STEPS step 11)",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://zernio.com/api/v1/posts"
+      },
+      "response": {
+        "status": 207,
+        "body": {
+          "message": "Post saved, publish incomplete",
+          "post": {
+            "_id": "6750b0000000000000000003",
+            "status": "failed",
+            "platforms": [
+              {
+                "platform": "linkedin",
+                "accountId": "6750a1b2c3d4e5f600000001",
+                "status": "failed",
+                "errorMessage": "Content is a duplicate of a recent post",
+                "errorCategory": "content"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://zernio.com/api/v1/posts"
+      },
+      "response": {
+        "status": 403,
+        "body": {
+          "error": "The account is disconnected",
+          "code": "ACCOUNT_DISCONNECTED"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://zernio.com/api/v1/posts"
+      },
+      "response": {
+        "status": 429,
+        "headers": {
+          "retry-after": "12"
+        },
+        "body": {
+          "error": "Rate limit exceeded. Please retry after 12 seconds.",
+          "details": {
+            "currentCount": 601,
+            "limit": 600,
+            "retryAfterSeconds": 12
+          }
+        }
+      }
+    }
+  ]
+}

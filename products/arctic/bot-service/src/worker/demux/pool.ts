@@ -1,12 +1,6 @@
-/**
- * Bounded async pool for utterance STT jobs (bursts during
- * crosstalk queue and add latency instead of exhausting CPU). Fire-and-forget
- * by design: the lane submits and moves on; failures are counted, never
- * propagated — one bad utterance must not affect its neighbors.
- */
+/** A failed job is counted, never propagated: one bad utterance must not affect the others. */
 export interface WorkerPool {
-  /** Queue a job. The returned promise settles (never rejects — failures are
-   * counted) once the job has run, so callers can chain ordering on it. */
+  /** Never rejects. */
   submit(job: () => Promise<void>): Promise<void>;
   drain(): Promise<void>;
   stats(): { completed: number; failed: number; peakActive: number; peakQueued: number };
@@ -56,8 +50,7 @@ export function createWorkerPool(concurrency: number): WorkerPool {
       const settled = new Promise<void>((resolve) => {
         settle = resolve;
       });
-      // finally() passes the outcome through, so the pump's failed counter
-      // still sees a rejection while `settled` itself never rejects.
+      // finally() passes the outcome on, so the pump still counts a rejection while `settled` never rejects.
       queue.push(() => job().finally(settle));
       peakQueued = Math.max(peakQueued, queue.length);
       pump();

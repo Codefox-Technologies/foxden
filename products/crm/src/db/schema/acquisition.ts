@@ -12,7 +12,6 @@ import {
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
-import type { AcquisitionSignalPack } from "@/modules/acquisition/sectors";
 import { users } from "./auth";
 import { brands, companies, deals, pipelines, tasks } from "./crm";
 import { leads } from "./leads";
@@ -22,6 +21,23 @@ import {
   acquisitionRunStatus,
   acquisitionSourceType,
 } from "./enums";
+
+interface AcquisitionSignalConcept {
+  key: string;
+  label: string;
+  terms: readonly string[];
+  maximumPoints: number;
+  negative?: boolean;
+}
+
+interface AcquisitionSignalPack {
+  key: string;
+  label: string;
+  description: string;
+  family: "account_fit" | "pain_intent" | "timing_momentum" | "technical_fit" | "engagement" | "eligibility";
+  searchesJobs?: boolean;
+  concepts: readonly AcquisitionSignalConcept[];
+}
 
 export interface AcquisitionScoreWeights {
   campaignFit: number;
@@ -56,9 +72,9 @@ export interface AcquisitionCampaignSnapshot {
   dryRun: boolean;
 }
 
-export type AcquisitionEligibilityStatus = "unknown" | "eligible" | "ineligible";
-export type AcquisitionIdentityGateStatus = "unknown" | "passed" | "review" | "blocked";
-export type AcquisitionFreshnessStatus = "unknown" | "current" | "aging" | "stale";
+type AcquisitionEligibilityStatus = "unknown" | "eligible" | "ineligible";
+type AcquisitionIdentityGateStatus = "unknown" | "passed" | "review" | "blocked";
+type AcquisitionFreshnessStatus = "unknown" | "current" | "aging" | "stale";
 
 export interface AcquisitionV2Config {
   market: {
@@ -136,7 +152,7 @@ export const acquisitionCampaigns = pgTable(
     defaultOwnerId: text("default_owner_id").references(() => users.id, {
       onDelete: "set null",
     }),
-    /** What an accepted prospect becomes once a person is named (0203, PART-16): a lead in the funnel, or an opportunity. */
+    /** What an accepted prospect becomes once a person is named (0203): a lead, or an opportunity. */
     acceptAs: text("accept_as").$type<"lead" | "deal">().notNull().default("lead"),
     sourceType: acquisitionSourceType("source_type").notNull().default("linkedin_jobs"),
     modelVersion: integer("model_version").notNull().default(1),
@@ -200,7 +216,7 @@ export const acquisitionCampaignRevisions = pgTable(
     sourceConfiguration: jsonb("source_configuration").$type<Record<string, unknown>>().notNull().default({}),
     marketPolicy: jsonb("market_policy").$type<Record<string, unknown>>().notNull().default({}),
     icpProfile: jsonb("icp_profile").$type<Record<string, unknown>>().notNull().default({}),
-    /** The campaign's signal packs at this revision, whole (PART-01, migration 0191). */
+    /** The campaign's signal packs at this revision, whole (0191). */
     signalPacks: jsonb("signal_packs").$type<AcquisitionSignalPack[]>().notNull().default([]),
     eligibilityPolicy: jsonb("eligibility_policy").$type<Record<string, unknown>>().notNull().default({}),
     scoringPolicy: jsonb("scoring_policy").$type<Record<string, unknown>>().notNull().default({}),
@@ -531,7 +547,7 @@ export const acquisitionCampaignProspects = pgTable(
     convertedDealId: text("converted_deal_id").references(() => deals.id, {
       onDelete: "set null",
     }),
-    /** The lead it became, on a campaign whose prospects become leads (0203, PART-16). */
+    /** The lead it became, on a campaign whose prospects become leads (0203). */
     convertedLeadId: text("converted_lead_id").references(() => leads.id, {
       onDelete: "set null",
     }),

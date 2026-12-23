@@ -1,9 +1,6 @@
 /**
- * Runs once before the server takes its first request: reads the settings so
- * the first page after a start draws dates in the instance's `date_format`,
- * the one the root layout stamps for the browser (`common/date-format.ts`),
- * and on the business clock the instance chose where the box sets none
- * (`common/time-zone.ts`, `common/phone-regions.ts`).
+ * Reads the settings before the first request, so the first page draws dates in the instance's format and
+ * zone.
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
@@ -13,5 +10,10 @@ export async function register() {
     } catch {
       // A settings row must never take a page down, nor a database that is not up yet (a build) the server.
     }
+    // Fennec's own containers run the worker as a process of its own.
+    const { exitOnSignals, workerInServer } = await import("@/worker/in-server-switch");
+    if (workerInServer()) (await import("@/worker/in-server")).startWorkerInServer();
+    // Next's own signal handling is off and there is no worker to drain: a signal still ends the server.
+    else if (process.env.NEXT_MANUAL_SIG_HANDLE) exitOnSignals();
   }
 }

@@ -3,7 +3,7 @@ import { env } from "@/lib/config/env";
 import type { PowerAction } from "@/lib/campaigns/power";
 import type { PowerActionResult, PowerNextResult } from "@/lib/engine/power";
 import type { InboundContext } from "@/lib/engine/inbound";
-import type { AcceptResult, HangUpResult, LineResult, ReleaseResult, WrapUpResult } from "@/lib/engine/agent";
+import type { AcceptResult, HangUpResult, LineResult, ReleaseResult, SkipWrapUpResult, WrapUpResult } from "@/lib/engine/agent";
 import type { AgentJoinReply, deviceTokenService, MenuReply, WorkerReply } from "@/lib/worker/service";
 import type { WorklistResult } from "@/lib/engine/worklist";
 import type { HoldResult } from "@/lib/engine/hold";
@@ -13,7 +13,7 @@ import type { PauseResult } from "@/lib/engine/recording-pause";
 import type { ForceOfflineResult } from "@/lib/engine/agent-status";
 import type { WrapUpAi } from "@/lib/ai/draft-types";
 import type { DialResult } from "@/lib/engine/outbound";
-import type { CallbackDialRefusal, CallbackDoneResult, ReassignResult } from "@/lib/engine/callbacks";
+import type { CallbackDialRefusal, CallbackDoneResult, CallbackRescheduleResult, ReassignResult } from "@/lib/engine/callbacks";
 import type { CallbackBooking } from "@/lib/outbound/callbacks";
 import type { OutboundServer } from "@/lib/admin/calling";
 type CallbackDialResult = DialResult | { status: "refused"; reason: CallbackDialRefusal; detail?: string };
@@ -25,10 +25,9 @@ import type { superviseService } from "@/lib/worker/service";
 import type { EndResult, ModeResult, SupervisionAvailability } from "@/lib/engine/supervise";
 import type { SupervisionMode } from "@/lib/db/schema/supervision";
 
-// G7a is a measured latency gate, not permission for an unbounded RPC. This
-// hard refusal is below Twilio's ceiling; it never falls back to deciding here.
-export const ENGINE_RPC_TIMEOUT_MS = 1500;
-/** Telnyx slice 3: a device credential is minted through Telnyx's API (up to four round trips) and is not on a call path. */
+// This hard refusal is below Twilio's ceiling; it never falls back to deciding here.
+const ENGINE_RPC_TIMEOUT_MS = 1500;
+/** A device credential is minted through Telnyx's API (up to four round trips) and is not on a call path. */
 export const DEVICE_TOKEN_RPC_TIMEOUT_MS = 10_000;
 async function rpc(path: string, body: Record<string, unknown>, timeoutMs = ENGINE_RPC_TIMEOUT_MS): Promise<unknown> {
   const e = env();
@@ -41,20 +40,13 @@ async function rpc(path: string, body: Record<string, unknown>, timeoutMs = ENGI
   if (!response.ok) throw new Error(engineRefusal(response.status, await response.text().catch(() => "")));
   return response.json();
 }
-/**
- * Why the engine refused, as the console's routes name it: full review m5, reconnecting to the phone system after a
- * takeover (its inventory), not down; review F5, idle because no phone provider is connected; driver parity, a line
- * with no join app to put agents on calls. Anything else is down.
- * The TCP and socket paths share it — the socket's (production's, F2) had dropped both to `engine_unavailable`.
- */
+/** The refusals the console's routes name. Anything else is reported as down. */
 const NAMED_REFUSALS = new Set(["phone_system_reconnecting", "provider_unconfigured", "softphone_unconfigured", "agent_connection_unsafe"]);
 function engineRefusal(status: number | undefined, body: string): string {
   if (status !== 503) return "engine_unavailable";
   try { const said = (JSON.parse(body) as { error?: unknown }).error; return typeof said === "string" && NAMED_REFUSALS.has(said) ? said : "engine_unavailable"; }
   catch { return "engine_unavailable"; }
 }
-/** Review F2 I1: in compose, app and engine are separate containers sharing a volume, not a loopback; the engine
- * listens on a Unix socket there (`CAPE_ENGINE_SOCKET`, mode 0600, Cape's uid). Same bound, same refusals. */
 function socketRpc(socketPath: string, path: string, secret: string, payload: string, timeoutMs: number): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const req = request({ socketPath, path, method: "POST", signal: AbortSignal.timeout(timeoutMs),
@@ -72,13 +64,14 @@ function socketRpc(socketPath: string, path: string, secret: string, payload: st
   });
 }
 
-/** Stage 11 P1d: the engine's commit and whether its dispatch is open, for `/api/healthz/deploy`. */
 export async function engineHealth(): Promise<{ version: string | null; dispatchOpen: boolean; executorEpoch: number; provider?: "unconfigured" }> {
   return await rpc("/health", {}) as { version: string | null; dispatchOpen: boolean; executorEpoch: number; provider?: "unconfigured" };
 }
 
-/** The route is only a relay. A timed-out committed decision is found/refused
- * on the next call; it is never reminted in this process (OB-8 / XP-13). */
+/**
+ * The route is only a relay. A timed-out committed decision is found/refused on the next call; it is never reminted
+ * in this process.
+ */
 export async function planInboundCall(ctx: InboundContext): Promise<WorkerReply> {
   return await rpc("/plan", { inboxId: String(ctx.inboxId) }) as WorkerReply;
 }
@@ -86,7 +79,7 @@ export async function reportInboundDelivery(submissionId: string): Promise<void>
   await rpc("/delivered", { submissionId });
 }
 
-/** OR-2 relays. Same rule as `/plan`: the route never decides. */
+/** The route never decides. */
 export async function planAgentJoin(inboxId: bigint): Promise<AgentJoinReply> {
   return await rpc("/agent-join", { inboxId: String(inboxId) }) as AgentJoinReply;
 }
@@ -109,6 +102,9 @@ export async function wrapUpCall(args: { userId: string; agentSessionId: string;
   markDone?: boolean; callback?: CallbackBooking; ai?: WrapUpAi; outcomeSetId?: string; outcomeSetVersion?: number; optOut?: boolean }): Promise<WrapUpResult> {
   return await rpc("/wrapup", args) as WrapUpResult;
 }
+export async function skipWrapUpCall(args: { userId: string; agentSessionId: string; generation: number; interactionId: string }): Promise<SkipWrapUpResult> {
+  return await rpc("/wrapup-skip", args) as SkipWrapUpResult;
+}
 export async function holdCustomer(args: { userId: string; agentSessionId: string; generation: number; interactionId: string; hold: boolean }): Promise<HoldResult> {
   return await rpc("/hold", args) as HoldResult;
 }
@@ -119,7 +115,6 @@ export async function transferCall(args: { userId: string; agentSessionId: strin
 export async function declineOffer(args: { userId: string; agentSessionId: string; generation: number; interactionId: string }): Promise<DeclineResult> {
   return await rpc("/decline", args) as DeclineResult;
 }
-/** Stage 5c relays: consult a colleague, its Hand over / Three-way / Back to caller, and Leave call. The route never decides. */
 export async function consultColleague(args: { userId: string; agentSessionId: string; generation: number; interactionId: string;
   target: ConsultTarget; note: string | null }): Promise<ConsultResult> {
   return await rpc("/consult", args) as ConsultResult;
@@ -131,85 +126,73 @@ export async function consultAction(args: { userId: string; agentSessionId: stri
 export async function leaveCall(args: { userId: string; agentSessionId: string; generation: number; interactionId: string }): Promise<LeaveResult> {
   return await rpc("/leave", args) as LeaveResult;
 }
-/** Stage 5d relay: Pause recording / Resume recording (a sensitive-details pause). The route never decides. */
 export async function recordingPauseAction(args: { userId: string; agentSessionId: string; generation: number; interactionId: string;
   action: "pause" | "resume" }): Promise<PauseResult> {
   return await rpc("/recording", args) as PauseResult;
 }
-/**
- * 0081: the engine's own outbound switches (`CAPE_OUTBOUND`, the line's evidence, D9's install switch) for Settings → Calling
- * and Setup, or null when the engine isn't answering — a screen then says it can't tell, never guesses.
- */
+/** Null when the engine isn't answering: a screen then says it can't tell, never guesses. */
 export async function outboundServer(): Promise<OutboundServer | null> {
   try { return await rpc("/outbound-status", {}) as OutboundServer; }
   catch (error) {
     return error instanceof Error && error.message === "provider_unconfigured" ? { on: false, placesOutbound: false, ownB2bSales: false, providerUnconfigured: true } : null;
   }
 }
-/** Plan 03 P1: the dial pad's call. Same rule as `/plan`: the route never decides. */
 export async function dialCall(args: { userId: string; agentSessionId: string; generation: number; to: string; fromNumberId?: string | null;
   purpose: "reply" | "service" | "sales"; source: "dialpad" | "worklist" | "callback" | "list" | "fennec"; sourceRef?: string | null }): Promise<DialResult> {
   return await rpc("/dial", args) as DialResult;
 }
-/** Plan 03 P2: a worklist item's Call back — claim and dial, one engine decision. Same rule as `/plan`: the route never decides. */
 export async function callBackCall(args: { userId: string; agentSessionId: string; generation: number; itemId: string; fromNumberId?: string | null }): Promise<DialResult> {
   return await rpc("/call-back", args) as DialResult;
 }
-/** Plan 03 P5 relays: a callback's Call now and Mark done, and a lead's bulk reassign. The route never decides. */
 export async function callCallback(args: { userId: string; agentSessionId: string; generation: number; callbackId: string }): Promise<CallbackDialResult> {
   return await rpc("/callback-call", args) as CallbackDialResult;
 }
-/** REVIEW-2 m7: the Preview card's read waits this long — a few reads per number — and the worker's socket as long. */
+/** A few reads per number, and the worker's socket waits as long. */
 export const PREVIEW_RPC_TIMEOUT_MS = 5000;
-/** The Preview card's read, in the worker (where the outbound switches are). */
+/** In the worker, where the outbound switches are. */
 export async function previewCard(args: { userId: string; tenantId: string; claim: boolean; listId?: string | null;
   meta: { ip: string | null; userAgent: string | null } }): Promise<PreviewResponse> {
   return await rpc("/preview", args, PREVIEW_RPC_TIMEOUT_MS) as PreviewResponse;
 }
-/** Plan 03 P6: Call on the Preview card. The route never decides. */
 export async function callLead(args: { userId: string; agentSessionId: string; generation: number; leadId: string; numberId: string }): Promise<LeadCallResult> {
   return await rpc("/lead-call", args) as LeadCallResult;
 }
-/** Plan 07 P3: a power run's Start / Pause / Resume / Stop, and its next call. The route never decides. */
 export async function powerAct(args: { userId: string; agentSessionId: string; generation: number } & PowerAction): Promise<PowerActionResult> {
   return await rpc("/power", args) as PowerActionResult;
 }
 export async function powerNext(args: { userId: string; agentSessionId: string; generation: number; dial?: boolean }): Promise<PowerNextResult> {
-  // Review F4 C1: the step asks Fennec before it dials (outside its decisions): the Preview read's wait, not the 1.5 s cut.
+  // The step asks Fennec before it dials, so it gets the Preview read's wait.
   return await rpc("/power-next", args, PREVIEW_RPC_TIMEOUT_MS) as PowerNextResult;
 }
 export async function markCallbackDone(args: { userId: string; callbackId: string }): Promise<CallbackDoneResult> {
   return await rpc("/callback-done", args) as CallbackDoneResult;
 }
+export async function rescheduleCallbackCall(args: { userId: string; callbackId: string; dueAt: string; requested: boolean }): Promise<CallbackRescheduleResult> {
+  return await rpc("/callback-reschedule", args) as CallbackRescheduleResult;
+}
 export async function reassignCallbacksCall(args: { byUserId: string; ids: string[]; to: { kind: "team" } | { kind: "user"; userId: string };
   ip: string | null; userAgent: string | null }): Promise<ReassignResult> {
   return await rpc("/callback-reassign", args) as ReassignResult;
 }
-/** EC console watchdog relays. Same rule as `/plan`: the route never decides. */
 export async function releaseAccept(args: { userId: string; agentSessionId: string; generation: number; interactionId: string; reason: "no-leg" | "line-down" }): Promise<ReleaseResult> {
   return await rpc("/release", args) as ReleaseResult;
 }
 export async function noteLine(args: { userId: string; agentSessionId: string; generation: number; up: boolean; reason: string | null }): Promise<LineResult> {
   return await rpc("/line", args) as LineResult;
 }
-/** 0013: the menu's choice. Same rule as `/plan`: the route never decides. */
 export async function planMenuChoice(inboxId: bigint): Promise<MenuReply> {
   return await rpc("/menu", { inboxId: String(inboxId) }) as MenuReply;
 }
-/** M1 slice 4a relays. Same rule as `/plan`: the route never decides. */
 export async function forceAgentOffline(args: { userId: string; byUserId: string; reason: string; ip: string | null; userAgent: string | null }): Promise<ForceOfflineResult> {
   return await rpc("/force-offline", args) as ForceOfflineResult;
 }
 export async function endDeactivatedSessions(args: { userId: string; byUserId: string }): Promise<{ ended: string[] }> {
   return await rpc("/end-deactivated", args) as { ended: string[] };
 }
-/** Plan 04 Phase 1 relays: the lead's queue control and alerts, and the agent's "I'm back". The route never decides. */
 type Distribute<T> = T extends unknown ? Omit<T, "ip" | "userAgent"> : never;
 export async function leadAction(args: Distribute<LeadAction> & { ip: string | null; userAgent: string | null }): Promise<AssignResult | PriorityResult | BackResult | AckResult> {
   return await rpc("/lead", args) as AssignResult | PriorityResult | BackResult | AckResult;
 }
-/** Stage 5e relays: a lead's Listen / Whisper / Barge (the start mints her browser credential: the device-token timeout),
- * its mode keys, and Stop listening. The route never decides. */
 export async function superviseStart(args: { leadUserId: string; interactionId: string; mode: SupervisionMode; ip: string | null; userAgent: string | null }) {
   return await rpc("/supervise", args, DEVICE_TOKEN_RPC_TIMEOUT_MS) as Awaited<ReturnType<ReturnType<typeof superviseService>["start"]>>;
 }
@@ -220,10 +203,8 @@ export async function superviseEnd(args: { leadUserId: string; supervisionId: st
   return await rpc("/supervise-end", args) as EndResult;
 }
 /**
- * Stage 5e: the line's modes as the ENGINE sees them, for Team's keys and the strip. Only its process applies the
- * harness's seam — the web runs as production, where the seam is refused (5d review I4's rule). The board reads every
- * 5 s and the strip every second, so an answer is kept 30 s; no answer is null, asked again after 5 s, and the caller
- * falls back to its own reading (evidence only: never more than the engine would say).
+ * Only the engine's process applies the test seam, so its answer is the one used, kept 30 s. No answer is null, and
+ * the caller falls back to its own reading, never more than the engine would say.
  */
 let modesHeld: { until: number; modes: Record<SupervisionMode, SupervisionAvailability> | null } | null = null;
 export async function superviseAvailability(): Promise<Record<SupervisionMode, SupervisionAvailability> | null> {

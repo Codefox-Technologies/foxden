@@ -1,26 +1,7 @@
 /**
- * The HTTP layer around the suite's MCP authorization server, written once.
- *
- * `./oauth.ts` is the grant (DCR, CIMD, PKCE S256, single-use codes) over
- * Admin's tables. Admin, the one product that runs an authorization server
- * since the `foxden` gateway became the suite's only MCP server, wraps it in
- * four routes: the token endpoint, Dynamic Client Registration, the RFC 8414
- * metadata document and the consent decision. They live here so a second
- * authorization server, should one ever return, cannot drift from the first.
- *
- * A product hands each factory its own service and the one thing that is
- * genuinely its own: what the access token is (`mint`), who may register at
- * what rate (`allow`), which origin is the issuer. The factories return plain
- * `(Request) => Promise<Response>` handlers, so a route file is
- * `export const POST = createTokenRoute({ ... })` and nothing in this file
- * imports a framework.
- *
- * What stays the product's, on purpose: the access token itself, the gate
- * between consent and exchange, the session that tells the consent action who
- * is asking.
- *
- * Wire behaviour is the contract with every client that is already connected.
- * `tests/mcp-oauth-routes.test.ts` pins the bodies, statuses and headers.
+ * The HTTP layer around `./oauth.ts`. A product hands each factory its service, what the access token is (`mint`),
+ * who may register at what rate (`allow`) and the issuer. No framework import. The bodies, statuses and headers
+ * are the contract with every client already connected.
  */
 import { boundedJson } from "../http/body.ts";
 import {
@@ -34,12 +15,7 @@ import {
 import { readAuthzParams, validateAuthzRequest, type AuthzParams } from "./authorize-request.ts";
 import { isUnfamiliarMcpRedirectUri, redirectDisplayTarget } from "./redirect-uri.ts";
 
-/**
- * Anonymous registration is rate-limited per caller to bound table growth: a
- * client registers once per install, so ten in ten minutes is generous. Where
- * the counter lives is the product's (in memory, or Culpeo's table), the
- * number is the suite's.
- */
+/** A client registers once per install, so ten in ten minutes is generous. The counter lives in the product. */
 export const REGISTER_RATE_LIMIT = { max: 10, windowMs: 10 * 60_000 } as const;
 
 /** Largest registration body read: a client's metadata is a few hundred bytes. */
@@ -47,12 +23,8 @@ const REGISTER_BODY_LIMIT = 16384;
 
 const NO_STORE = { "cache-control": "no-store" } as const;
 
-/**
- * An OAuth error response (RFC 6749 §5.2). A failed client authentication is a
- * 401 carrying the scheme the client may retry with; every other error keeps
- * the status it was given.
- */
-export function oauthErrorResponse(
+/** RFC 6749 §5.2. A failed client authentication is a 401 carrying the scheme the client may retry with. */
+function oauthErrorResponse(
   realm: string,
   code: string,
   description?: string,
@@ -72,7 +44,7 @@ export function oauthErrorResponse(
 }
 
 /** The two service calls the authorization_code leg makes. */
-export interface TokenOAuth {
+interface TokenOAuth {
   authenticateClient(clientId: string, clientSecret: string | undefined): Promise<RegisteredClient>;
   consumeAuthCode(input: {
     code: string;
@@ -82,11 +54,11 @@ export interface TokenOAuth {
   }): Promise<{ userId: string; scope?: string | null }>;
 }
 
-export interface MintedToken {
+interface MintedToken {
   accessToken: string;
   /** The `scope` the response reports. */
   scope: string;
-  /** Seconds, for a token that expires. Omitted for a long-lived key, as before. */
+  /** Seconds, for a token that expires. Omitted for a long-lived key. */
   expiresIn?: number;
 }
 
@@ -96,10 +68,8 @@ export interface TokenRouteOptions {
   /** Resolved per request, so a product can build its service lazily. */
   oauth: () => TokenOAuth;
   /**
-   * Turn a redeemed code into the product's access token. Runs after the code
-   * is spent, so a refusal here (the approver was switched off since consent)
-   * is a thrown `OAuthError("invalid_grant", ...)` and the code cannot be
-   * retried into a key. `scope` is what the store read back with the code.
+   * Runs after the code is spent, so a refusal here is a thrown `OAuthError("invalid_grant", ...)` and the code
+   * cannot be retried into a key. `scope` is what the store read back with the code.
    */
   mint(ctx: {
     client: RegisteredClient;
@@ -108,9 +78,8 @@ export interface TokenRouteOptions {
     code: string;
   }): Promise<MintedToken>;
   /**
-   * The unattended grant (RFC 6749 §4.4), offered only by a product that binds
-   * a confidential client to a non-human principal (Admin's agents). Without
-   * it `client_credentials` is an unsupported grant, as it is everywhere else.
+   * The unattended grant (RFC 6749 §4.4), only for a product that binds a confidential client to a non-human
+   * principal. Without it the grant is unsupported.
    */
   clientCredentials?: {
     oauth: () => Pick<OAuthService, "authenticateConfidentialClient">;
@@ -132,15 +101,9 @@ function tokenBody(t: MintedToken): Record<string, unknown> {
 const TOKEN_HEADERS = { ...NO_STORE, pragma: "no-cache" } as const;
 
 /**
- * `POST /api/oauth/token` for the authorization_code grant with PKCE (RFC 6749
- * §4.1.3, RFC 7636), and optionally client_credentials.
- *
- * The order is the security posture, and it is the order every product had:
- * the client is authenticated BEFORE the code is touched, so a confidential
- * client with a missing or wrong secret cannot spend a code; PKCE, redirect
- * match, expiry and single use are `consumeAuthCode`'s; every failure of the
- * grant is an `OAuthError` answered with its own code, anything unexpected is
- * logged and answered as `server_error`.
+ * The authorization_code grant with PKCE, and optionally client_credentials. The order is the security posture:
+ * the client is authenticated BEFORE the code is touched, so a confidential client with a wrong secret cannot
+ * spend a code. Anything unexpected is logged and answered as `server_error`.
  */
 export function createTokenRoute(opts: TokenRouteOptions): (req: Request) => Promise<Response> {
   const fail = (code: string, description?: string, status = 400) =>
@@ -159,8 +122,8 @@ export function createTokenRoute(opts: TokenRouteOptions): (req: Request) => Pro
         return fail("invalid_request", "code, client_id, redirect_uri and code_verifier are required");
       }
       const oauth = opts.oauth();
-      // Before the code is touched: a confidential client with a missing or
-      // wrong secret must not spend it. A public client passes on its id alone.
+      // A confidential client with a missing or wrong secret must not spend the code. A public client passes on its id
+      // alone.
       const client = await oauth.authenticateClient(clientId, clientSecret);
       const { userId, scope } = await oauth.consumeAuthCode({ code, clientId, redirectUri, codeVerifier });
       const minted = await opts.mint({ client, userId, scope, code });
@@ -183,8 +146,7 @@ export function createTokenRoute(opts: TokenRouteOptions): (req: Request) => Pro
         clientSecret: String(form.get("client_secret") ?? "") || undefined,
       });
       if (!clientId) return fail("invalid_client", "client authentication failed");
-      // The secret first: nothing about what a client is bound to is learned
-      // by a caller who cannot prove it holds the secret.
+      // The secret first: a caller who cannot prove it learns nothing about what a client is bound to.
       const client = await cc.oauth().authenticateConfidentialClient(clientId, clientSecret);
       const minted = await cc.mint({ client });
       return Response.json(tokenBody(minted), { status: 200, headers: TOKEN_HEADERS });
@@ -219,11 +181,7 @@ export function createTokenRoute(opts: TokenRouteOptions): (req: Request) => Pro
 export interface RegisterRouteOptions {
   /** Resolved per request. */
   oauth: () => Pick<OAuthService, "registerClient">;
-  /**
-   * Whether this caller may register now; false is a 429. The product owns the
-   * counter (and its caller address: each nginx sets a different hop), the
-   * limit is `REGISTER_RATE_LIMIT`.
-   */
+  /** False is a 429. The product owns the counter and its caller address; the limit is `REGISTER_RATE_LIMIT`. */
   allow: (req: Request) => boolean | Promise<boolean>;
   /** True while the product's MCP surface is switched off: a 503. */
   disabled?: () => boolean;
@@ -233,12 +191,9 @@ const jsonNoStore = (body: unknown, status: number): Response =>
   Response.json(body, { status, headers: NO_STORE });
 
 /**
- * `POST /api/oauth/register` (RFC 7591). Anonymous by definition, which is safe
- * only because of what a registration cannot do: it grants nothing (a person
- * still signs in and clicks Allow, and for a callback Codefox does not
- * recognise must also confirm the host it names), issues no secret, and the
- * shared redirect-URI rule refuses schemes a browser runs itself, remote http,
- * credentials and fragments. What it can do is grow a table, hence the limit.
+ * RFC 7591, anonymous. Safe because a registration grants nothing (a person still clicks Allow, and confirms an
+ * unfamiliar host), issues no secret, and the redirect-URI rule refuses unsafe callbacks. It can still grow a
+ * table, hence the limit.
  */
 export function createRegisterRoute(opts: RegisterRouteOptions): (req: Request) => Promise<Response> {
   return async (req) => {
@@ -285,16 +240,14 @@ export function createRegisterRoute(opts: RegisterRouteOptions): (req: Request) 
 
 export interface MetadataRouteOptions {
   /**
-   * The issuer, no trailing slash. Never a request's Host header (a document
-   * that trusted it would hand a client an authorization server chosen by
-   * whoever sent the request); the request is passed only for the one product
-   * that derives its origin from the URL it was reached at.
+   * No trailing slash. Never a request's Host header: that would hand a client an authorization server chosen by
+   * whoever sent the request.
    */
   issuer: (req: Request) => string;
   scopes?: readonly string[];
   refreshTokens?: boolean;
   clientCredentials?: boolean;
-  /** The `cache-control` to send; omit for none, as the products that send none did. */
+  /** Omit for none. */
   cacheControl?: string;
 }
 
@@ -329,11 +282,8 @@ export function readAuthorizeForm(form: FormData): AuthzParams {
 }
 
 /**
- * Where the client is told the outcome: its own registered `redirect_uri`, with
- * the outcome and `state` set as query parameters (an existing parameter of the
- * same name is replaced, never duplicated). Only ever called with a URI that
- * `validateAuthzRequest` accepted, so a tampered form cannot make this an open
- * redirector.
+ * The client's registered `redirect_uri` with the outcome and `state` set, never duplicated. Call it only with a
+ * URI `validateAuthzRequest` accepted, or a tampered form makes this an open redirector.
  */
 export function authorizeCallbackUrl(
   redirectUri: string,
@@ -347,7 +297,7 @@ export function authorizeCallbackUrl(
 }
 
 /** A consent form, re-validated from scratch: the page's own check is not a guard on a posted form. */
-export async function validateAuthorizeForm(
+async function validateAuthorizeForm(
   oauth: Pick<OAuthService, "getClient">,
   form: FormData,
 ): Promise<{ params: AuthzParams; client: RegisteredClient | null; invalid: string | null }> {
@@ -368,14 +318,9 @@ export type AuthorizeOutcome =
   | { kind: "redirect"; url: string };
 
 /**
- * The consent decision as the signed-in person: validate the posted form, send
- * a refusal to the client's callback, and otherwise (after the product's
- * `gate`, asked only for an Allow so a Deny never needs it) issue the code
- * bound to `userId`, the client, the redirect URI and the PKCE challenge.
- *
- * Who `userId` is, and what happens to an `invalid` or `refused` outcome (a
- * redirect to the consent page, a thrown error, the error screen), is the
- * product's: its session and its pages differ, the validation does not.
+ * Validates the posted form, sends a refusal to the client's callback, and otherwise issues the code bound to
+ * `userId`, the client, the redirect URI and the PKCE challenge. `gate` is asked only for an Allow. Who `userId`
+ * is, and what an `invalid` or `refused` outcome shows, is the product's.
  */
 export async function decideAuthorization(
   oauth: Pick<OAuthService, "getClient" | "issueAuthCode">,
@@ -396,9 +341,8 @@ export async function decideAuthorization(
   if (form.get("decision") !== "allow") {
     return { kind: "redirect", url: authorizeCallbackUrl(params.redirectUri, { error: "access_denied" }, params.state) };
   }
-  // An unfamiliar callback (any non-loopback one off the familiar list) needs the
-  // person's own confirmation, posted as the callback's display target. A hand-
-  // posted form without it gets no code.
+  // An unfamiliar callback needs the person's own confirmation, posted as its display target. A hand-posted form
+  // without it gets no code.
   if (
     isUnfamiliarMcpRedirectUri(params.redirectUri, opts.trustedOrigins) &&
     form.get(REDIRECT_CONFIRM_FIELD) !== redirectDisplayTarget(params.redirectUri)

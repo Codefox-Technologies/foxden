@@ -1,88 +1,69 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import type { Report } from "@/lib/reports/read";
+import type { PersonReport, Report } from "@/lib/reports/read";
 import type { OutboundReport } from "@/lib/reports/outbound-read";
-import { EmptyState, LoadFailed } from "../components/States";
-import { agentTimes, clearTime, clock, DASH, definitionsCaption, drillHref, freshness, percent, tapeSpan } from "./figures";
+import { Page } from "../components/Page";
+import { EmptyState, LoadFailed, NotFoundState } from "../components/States";
+import { callsHref, clock, dayLabel, DASH, freshness, hourly, percent, periodWords, spent, withinWords, type Period } from "./figures";
+import { PeriodChoice } from "./PeriodChoice";
+import { outcomeLabel } from "../calls/types";
 import styles from "./Reports.module.css";
-import { CallQuality } from "./CallQuality";
-import { Loading, Skeleton, SkeletonTiles } from "@/packages/brand/react/Skeleton";
-import { HeadBand, ScopeLine, SyncState } from "@/packages/brand/react/Frame";
-import { PageHeader } from "@/packages/brand/react/feedback";
+import { Loading, SkeletonTiles } from "@/packages/brand/react/Skeleton";
+import { SectionHead, SyncState } from "@/packages/brand/react/Frame";
 import { Figure, FiguresBand, Tiles } from "@/packages/brand/react/Figures";
-import { Button, Chip } from "@/packages/brand/react/controls";
 import { CardBody, CardHeader } from "@/packages/brand/react/Card";
 import { ToolbarBand } from "@/packages/brand/react/ToolbarBand";
-import { Segmented } from "@/packages/brand/react/Filter";
+import { Menu, MenuButton, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator } from "@/packages/brand/react/Popover";
+import { FluidBarList, FluidChartSkeleton, FluidColumns } from "@/packages/brand/react/FluidCharts";
 import { Table, TBody, Td, Th, THead, Tr } from "@/packages/brand/react/Table";
 import { Person } from "@/packages/brand/react/Avatar";
 import { hueFor } from "@/packages/brand/react/person-hues";
-import { ChartFrame } from "@/packages/brand/react/ChartFrame";
-import { BarChart, HBars, type ChartBand, type ChartSeries } from "@/packages/brand/react/Charts";
-import { Alert, Meter } from "@/packages/brand/react/Notice";
 import { Link } from "@/packages/brand/react/Link";
 import { Icon } from "@/packages/brand/react/icons";
 
-type Range = "today" | "week" | "custom";
-type Rate = Report["totals"]["serviceLevel"];
-/** `/api/reports` carries the outbound section beside the rest (stage 10 P2). */
-type ReportBody = Report & { outbound: OutboundReport };
-type Slot = NonNullable<Report["slots"]>[number];
-/** A modest cadence: the API logs one `report.view` an hour for an unchanged view (review 4a M9), and the stamp ticks every second between reads. */
+type Pick = { userId: string; name: string };
+type TeamBody = Report & { kind: "team"; outbound: OutboundReport | null; people: Pick[] };
+type PersonBody = PersonReport & { people: Pick[] };
+type Body = TeamBody | PersonBody;
+type View = { period: Period; from?: string; to?: string; agent?: string };
+type Viewer = { id: string; lead: boolean; admin: boolean };
+
+/** The API logs one view an hour for an unchanged view, and the stamp is re-read every second between reads. */
 const POLL_MS = 15_000;
-/** The page's body column (theme.css `.cape-page`), which the head band's content lines up with. */
-const PAGE_MAX = 1180;
-
-const timeIn = (zone: string) => new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-const dayName = (date: string, opts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", ...opts }).format(Date.parse(`${date}T12:00:00Z`));
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const longDate = (date: string, year = false) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long", ...(year ? { year: "numeric" } : {}) })
+  .format(Date.parse(`${date}T12:00:00Z`));
+const shortDate = (date: string) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short" }).format(Date.parse(`${date}T12:00:00Z`));
 
-/**
- * Reports (stage 4b, plan 02 P4; direction A). A lead sees today, an admin
- * also a week or a custom range, the per-line table, the definitions, the data
- * quality and the CSV export. Every figure is the API's (`lib/reports/read.ts`)
- * (nothing here computes a rate), written as `figures.ts` says: "—" on a zero
- * denominator, "at least" / "at most" where a wait could only be bounded, a
- * board that greys once its figures are over a minute old. A figure links to
- * the calls list where the list has the same filter, and nowhere else.
- */
-export default function Reports({ isAdmin }: { isAdmin: boolean }) {
-  const [range, setRange] = useState<Range>("today");
+export default function Reports({ viewer, initialPerson }: { viewer: Viewer; initialPerson: string }) {
+  const [period, setPeriod] = useState<Period>("today");
   const [custom, setCustom] = useState<{ from: string; to: string } | null>(null);
-  const [draft, setDraft] = useState({ from: "", to: "" });
-  const [line, setLine] = useState("");
-  const [queue, setQueue] = useState("");
-  const [campaign, setCampaign] = useState("");
-  const [agent, setAgent] = useState("");
-  // `final`: a refusal no second read changes (signed out, not a lead, a range or filter it can't show), said without Try again.
-  const [state, setState] = useState<{ report: ReportBody | null; fetchedAt: number; error: string | null; final?: boolean }>({ report: null, fetchedAt: 0, error: null });
+  const [person, setPerson] = useState(viewer.lead ? initialPerson : "me");
+  const [state, setState] = useState<{ body: Body | null; fetchedAt: number; error: { status: number; reason?: string } | null }>({ body: null, fetchedAt: 0, error: null });
+  const [people, setPeople] = useState<Pick[]>([]);
   const [now, setNow] = useState(() => Date.now());
   const [revision, setRevision] = useState(0);
 
-  // The lines and queues of the last report, so the switcher stays put while the next one loads.
-  const [known, setKnown] = useState<Report["scope"] | null>(null);
-
-  // No custom range chosen yet: nothing to read.
   const query = useMemo(() => {
-    if (range === "custom" && !custom) return null;
-    const p = new URLSearchParams({ range });
-    if (range === "custom" && custom) { p.set("from", custom.from); p.set("to", custom.to); }
-    if (line) p.set("line", line);
-    if (queue) p.set("queue", queue);
-    if (campaign) p.set("campaign", campaign);
-    if (agent) p.set("agent", agent);
+    if (period === "custom" && !custom) return null;
+    const p = new URLSearchParams({ range: period });
+    if (period === "custom" && custom) { p.set("from", custom.from); p.set("to", custom.to); }
+    if (person) p.set("person", person);
     return p.toString();
-  }, [range, custom, line, queue, campaign, agent]);
+  }, [period, custom, person]);
 
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, []);
+    if (!viewer.lead) return;
+    const url = new URL(window.location.href);
+    if (person) url.searchParams.set("person", person); else url.searchParams.delete("person");
+    window.history.replaceState(null, "", url);
+  }, [person, viewer.lead]);
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
   useEffect(() => {
     let stopped = false, timer: ReturnType<typeof setTimeout> | undefined;
     const controller = new AbortController();
-    setState({ report: null, fetchedAt: 0, error: null });
+    setState({ body: null, fetchedAt: 0, error: null });
     if (query === null) return;
     async function read() {
       clearTimeout(timer);
@@ -90,18 +71,17 @@ export default function Reports({ isAdmin }: { isAdmin: boolean }) {
         const get = (q: string) => fetch(`/api/reports?${q}`, { cache: "no-store", credentials: "same-origin", signal: controller.signal });
         let res = await get(query!);
         let body = await res.json().catch(() => null);
-        // Over more than a week the API leaves the outbound section out; it is read next, on its own (stage 10).
-        if (res.ok && body?.outbound === null) {
+        if (res.ok && body?.kind === "team" && body.outbound === null) {
           const base = body;
           res = await get(`${query}&section=outbound`);
           body = await res.json().catch(() => null);
           if (res.ok) body = { ...base, outbound: body?.outbound };
         }
         if (stopped) return;
-        if (!res.ok) setState(s => ({ ...s, error: problem(res.status, body), final: res.status < 500 }));
-        else { setState({ report: body as ReportBody, fetchedAt: Date.now(), error: null }); setKnown((body as Report).scope); }
+        if (!res.ok) setState(s => ({ ...s, error: { status: res.status, reason: body?.reason ?? body?.code } }));
+        else { setState({ body: body as Body, fetchedAt: Date.now(), error: null }); if ((body as Body).people?.length) setPeople((body as Body).people); }
       } catch {
-        if (!stopped) setState(s => ({ ...s, error: "Cape could not be reached. Retrying.", final: false }));
+        if (!stopped) setState(s => ({ ...s, error: { status: 0 } }));
       } finally {
         if (!stopped) timer = setTimeout(() => { if (!document.hidden) void read(); else timer = setTimeout(read, POLL_MS); }, POLL_MS);
       }
@@ -112,334 +92,260 @@ export default function Reports({ isAdmin }: { isAdmin: boolean }) {
     return () => { stopped = true; controller.abort(); clearTimeout(timer); document.removeEventListener("visibilitychange", onShow); };
   }, [query, revision]);
 
-  const r = state.report;
+  const r = state.body;
   const fresh = r ? freshness(now, state.fetchedAt, r.quality.projectorLagMs ?? 0) : null;
   const stale = !!fresh?.stale;
-  const notProjected = r?.quality.notProjected.calls ?? 0;
-  const narrowed = !!line || !!queue;
-  const view = { range: r?.window.range ?? range, narrowed };
-  const caption = r ? definitionsCaption(r.definitions, queue ? r.scope.queues.filter(q => q.id === queue) : r.scope.queues) : null;
-  const lineName = line && r ? r.scope.lines.find(l => l.id === line)?.label : null;
+  const self = person === "me" || person === viewer.id;
+  const who = !viewer.lead || self ? "me" : person ? "one" : "team";
+  const known = r?.kind === "person" ? r.person.name : people.find(p => p.userId === person)?.name;
+  const named = known ?? "This person";
+  // Someone not (or not yet) known by name is just Statistics: a wrong address must not read as a person's page.
+  const title = who === "me" ? "My statistics" : who === "one" && known ? `${known}’s statistics` : "Statistics";
+  const view: View = { period, ...(custom && period === "custom" ? custom : {}), ...(who !== "team" ? { agent: r?.kind === "person" ? r.person.userId : person === "me" ? viewer.id : person } : {}) };
 
-  // Freshness, once, in the head: live while the figures are fresh; past a minute they are stale and say so.
-  const stamp = fresh && <span className={styles.fresh} data-stale={stale || undefined}>
-    <SyncState tone={stale ? "error" : "live"}><span aria-live="off">{fresh.text}</span></SyncState>
-    {notProjected > 0 && <Chip size="sm" tone="quiet">{plural(notProjected, "call")} not projected</Chip>}
-  </span>;
-  const exportLink = isAdmin && query ? <Button asChild size="sm" leading={<Icon name="download" />}><a href={`/api/reports/export.csv?${query}`} download>Export CSV</a></Button> : null;
-  // While the first read is out, the freshness stamp's place is held (it is the head's only data-driven part).
-  const head = <>
-    <PageHeader size="overview" title="Reports" description={r ? describe(r, lineName) : "Service on every line, in the centre's time."}
-      actions={<>{stamp || (!state.error && query !== null ? <Skeleton width={150} height={15} /> : null)}{exportLink}</>} />
-    <ScopeLine icon={<Icon name="headset" />} scope={lineName ?? "Every line"}>{`${queue && r ? `, ${r.scope.queues.find(q => q.id === queue)?.name ?? "one queue"}` : ""}, inbound calls by the slot they left the queue · read again every ${POLL_MS / 1000} seconds, greyed once a minute old`}</ScopeLine>
-  </>;
-
-  const controls = (isAdmin || (known && (known.lines.length > 1 || known.queues.length > 1))) && <ToolbarBand label="Choose what to report">
-    {isAdmin && <Segmented label="Period" value={range} onValueChange={value => setRange(value as Range)}
-      options={[{ value: "today", label: "Today" }, { value: "week", label: "This week" }, { value: "custom", label: "Custom range" }]} />}
-    {isAdmin && range === "custom" && <form className={styles.custom} onSubmit={event => { event.preventDefault(); if (draft.from && draft.to) setCustom({ ...draft }); }}>
-      <label><span>From</span><input className="fx-input fx-input-sm" type="date" required value={draft.from} onChange={e => setDraft(d => ({ ...d, from: e.target.value }))} /></label>
-      <label><span>To</span><input className="fx-input fx-input-sm" type="date" required value={draft.to} min={draft.from || undefined} onChange={e => setDraft(d => ({ ...d, to: e.target.value }))} /></label>
-      <Button size="sm" type="submit">Show</Button>
-    </form>}
-    {known && known.lines.length > 1 && <div className={styles.lines}><Segmented label="Line" value={line} onValueChange={setLine}
-      options={[{ value: "", label: "All lines" }, ...known.lines.map(l => ({ value: l.id, label: l.label }))]} /></div>}
-    {known && known.queues.length > 1 && <label className={styles.queue}><span className="fx-sr-only">Queue</span>
-      <select className={`fx-select fx-btn-sm ${styles.pick}`} value={queue} onChange={e => setQueue(e.target.value)}><option value="">All queues</option>{known.queues.map(q => <option key={q.id} value={q.id}>{q.name}</option>)}</select>
-    </label>}
+  const toolbar = <ToolbarBand label="Choose the period and whose figures">
+    <PeriodChoice period={period} onPeriod={setPeriod} custom={custom} onCustom={setCustom} />
+    {viewer.lead && <Menu>
+      <MenuButton size="sm" label="Showing" value={who === "team" ? "Team" : who === "me" ? "Me" : named} />
+      <MenuContent>
+        <MenuRadioGroup value={who === "team" ? "" : who === "me" ? "me" : person} onValueChange={setPerson}>
+          <MenuRadioItem value="">Team</MenuRadioItem>
+          <MenuRadioItem value="me">Me</MenuRadioItem>
+          {people.some(p => p.userId !== viewer.id) && <MenuSeparator />}
+          {people.filter(p => p.userId !== viewer.id).map(p => <MenuRadioItem key={p.userId} value={p.userId}>{p.name}</MenuRadioItem>)}
+        </MenuRadioGroup>
+      </MenuContent>
+    </Menu>}
   </ToolbarBand>;
 
-  if (!r) return <main className="fx-page">
-    <HeadBand composition="overview" maxWidth={PAGE_MAX}>{head}{controls}
-      {!state.error && query !== null && <div aria-hidden><SkeletonTiles count={4} /></div>}</HeadBand>
-    <div className={styles.body}>
-      {state.error ? <LoadFailed message={state.error} onRetry={state.final ? undefined : () => setRevision(v => v + 1)} />
-        : query === null ? <p className={styles.muted}>Choose the first and last day, then Show.</p>
-        : <Loading label="Loading reports"><div className={styles.board}><div className="fx-card"><CardBody><Skeleton width={180} height={18} /><Skeleton height={180} style={{ marginTop: 24 }} /></CardBody></div></div></Loading>}
-    </div>
-  </main>;
+  // Download (CSV) is a manager's: the raw rows of every line and person, access-logged. Everyone else reads the page.
+  const download = viewer.admin && who === "team" && query ? <Menu>
+    <MenuButton size="sm" label="Download" />
+    <MenuContent align="end">
+      <MenuItem asChild><a href={`/api/reports/export.csv?${query}`} download>Incoming calls, every 15 minutes (CSV)</a></MenuItem>
+      <MenuItem asChild><a href={`/api/reports/export.csv?${query}&section=outbound`} download>Calls made, by day and person (CSV)</a></MenuItem>
+    </MenuContent>
+  </Menu> : null;
+  const stamp = fresh ? <SyncState tone={stale ? "error" : "live"} icon={stale ? <Icon name="clock" size={14} /> : undefined}>{fresh.text}</SyncState> : null;
+  const description = r ? describe(r, who, named) : who === "me" ? "How your calls went." : "How the team’s calls went.";
+  const frame = (band: ReactNode, body: ReactNode) => <Page composition="overview" title={title} description={description} state={stamp}
+    actions={download} band={<>{toolbar}{band}</>}><div className={styles.body}>{body}</div></Page>;
 
-  const t = r.totals, slot = r.slots, days = r.window.days > 1;
-  const period = r.window.range === "today" ? "today" : r.window.range === "week" ? "this week" : "in this range";
-  const sl = percent(t.serviceLevel);
-  const slWords = `Service level ${sl.bound ? `${sl.bound} ` : ""}${sl.text === DASH ? "not available, nothing to divide by" : sl.text}, ${caption!.within}`;
-  const answeredHref = t.answered ? drillHref("answered", view) : null, abandonedHref = t.abandoned ? drillHref("abandoned", view) : null;
-  const missedHref = r.missed.total ? drillHref("missed", view) : null, voicemailHref = r.missed.voicemails ? drillHref("voicemail", view) : null;
-  return <main className="fx-page">
-    <HeadBand composition="overview" maxWidth={PAGE_MAX}>{head}{controls}
-      {/* One figure leads (service level); the three beside it open the calls they count, where the calls list has that filter. */}
-      <div data-stale={stale || undefined} className={styles.summary}><Tiles label="Service at a glance">
-        <Figure lead icon={<Icon name="headset" />} name="Service level" value={sl.text} unit={caption!.within}
-          detail={sl.text === DASH ? "Nothing has left the queue yet, so there is nothing to divide by"
-            : <>{sl.bound ? `${sl.bound[0].toUpperCase()}${sl.bound.slice(1)}: some waits could only be bounded · ` : ""}{plural(t.unserved.total, "call")} unserved</>}
-          foot={caption!.mixed ? <Link href="#definitions" data-mixed-marker>Mixed definitions</Link> : `Timed out ${t.unserved.timedOut} · nobody signed in ${t.unserved.rejectedEmpty} · exit unknown ${t.unserved.unknownExit}`}>
-          {t.serviceLevel.value !== null && <Meter inline tone="accent" label={slWords} value={Math.round(t.serviceLevel.value * 100)} max={100} />}
-        </Figure>
-        <Figure name="Answered" value={t.answered} href={answeredHref ?? undefined}
-          detail={t.entered ? <>{percent(t.answeredOfEntered).text} of {plural(t.entered, "queued call")}</> : "Nothing has left the queue yet"} />
-        <Figure name="Abandoned" value={t.abandoned} href={abandonedHref ?? undefined} detail={<RateText rate={t.abandonRate} suffix=" of answered + abandoned" />} />
-        <Figure name={`Missed ${period}`} value={r.missed.total} href={missedHref ?? undefined}
-          detail={r.missed.withheld ? `${r.missed.withheld} from a withheld number` : "Callers no agent took"} />
-      </Tiles></div>
-    </HeadBand>
-    <div className={styles.body}>
-    {(stale || state.error) && <Alert tone="warning" data-board-stale>
-      {state.error ? `${state.error} ` : ""}{stale ? `These figures are ${fresh!.text.replace("Updated ", "").replace(" ago", "")} old${(r.quality.projectorLagMs ?? 0) > 60_000 ? ": Reports is behind the calls and catches up on its own" : ""}. They are greyed until they are fresh.` : ""}
-    </Alert>}
-    {/* `scope.queueAppliesTo`: a queue filter narrows the queue's own figures only, said where it doesn't, not left implied. */}
-    {r.scope.queueId && <p className={styles.muted} data-queue-scope>Missed calls, arrivals and the worklist belong to a line, not a queue: those show every queue’s.</p>}
+  if (state.error) {
+    const e = state.error;
+    if (e.status === 404 && person) return frame(null, <NotFoundState title="That person isn’t here"
+      message="They may have been removed from Phone. Choose someone else under Showing, or go back to the team." back={{ href: "/reports", label: "Back to the team" }} />);
+    return frame(null, <LoadFailed title="Statistics didn’t load" message={problem(e)} onRetry={e.status === 401 || e.status === 403 ? undefined : () => setRevision(v => v + 1)} />);
+  }
+  if (query === null) return frame(null, <EmptyState moment="waiting" title="Choose the dates" hint="Pick the first and last day above, then Show." />);
+  if (!r) return frame(<div aria-hidden><SkeletonTiles count={4} /></div>, <Loading label="Loading statistics"><div className={styles.board}>
+    {[0, 1].map(i => <div key={i} className="fx-card"><CardBody><FluidChartSkeleton form={i ? "bars" : "columns"} /></CardBody></div>)}</div></Loading>);
+
+  return frame(<div data-stale={stale || undefined} className={styles.summary}>{r.kind === "team" ? <TeamTiles r={r} view={view} /> : <PersonTiles r={r} view={view} self={who === "me"} />}</div>,
     <div className={styles.board} data-stale={stale || undefined}>
-      <FiguresBand label="Waits and messages">
-        <Figure name="Average answer" value={clock(t.asa.ms)} unit={t.asa.atMost ? "at most" : undefined}
-          detail={t.asa.missing ? `${plural(t.asa.missing, "wait")} unknown, left out` : "Average speed of answer"} />
-        <Figure name="Longest wait" value={clock(t.longestWait.ms)} unit={t.longestWait.atMost ? "at most" : undefined}
-          detail={t.longestWait.missing ? `${plural(t.longestWait.missing, "unknown wait")} not in it` : "Any call that left the queue"} />
-        <Figure name="Short abandons" value={t.short} detail={`Callers who hung up ${caption!.short}: in neither rate`} />
-        <Figure name="Voicemails" value={r.missed.voicemails} href={voicemailHref ?? undefined} detail={`Left ${period}`} />
-      </FiguresBand>
-
-      <section className="fx-card" aria-label={days ? "Calls by day" : "Calls through the day"}>
-        <CardHeader title={days ? "Calls by day" : "Calls through the day"} aside={busiest(r, slot)} />
-        <CardBody>
-          {days ? <DaysChart days={r.days} /> : slot ? <DayTape slots={slot} zone={r.zone} now={now} live={r.window.range === "today"} /> : null}
-          {!days && <p className={styles.muted}>A shaded column is a slot outside the line’s hours. Calls count in the 15-minute slot they left the queue.</p>}
-        </CardBody>
-      </section>
-
-      <FiguresBand label="Worklist">
-        <Figure name="Cleared" value={r.worklist.done} detail={`Voicemails and missed calls closed ${period}`} />
-        <Figure name="New" value={r.worklist.created} detail={`Added ${period}`} />
-        <Figure name="Mean time to clear" value={clearTime(r.worklist.meanClearMs)} />
-        <Figure name="Longest to clear" value={clearTime(r.worklist.maxClearMs)} />
-      </FiguresBand>
-
-      <Agents report={r} queued={!!queue} />
-
-      <Outbound o={r.outbound} period={period} days={days} isAdmin={isAdmin} campaign={campaign} agent={agent} onCampaign={setCampaign} onAgent={setAgent}
-        exportHref={isAdmin && query ? `/api/reports/export.csv?${query}&section=outbound` : null} lineFiltered={!!r.scope.numberId} />
-
-      {isAdmin && <PerLine report={r} />}
-
-      <CallQuality />
-
-      <footer className={styles.footer} id="definitions" aria-label="How these figures are counted">
-        <p><strong>Service level</strong> is calls answered {caption!.within} out of every call that left the queue, except callers who hung up {caption!.short} (short abandons).
-          {" "}<strong>At least</strong> and <strong>at most</strong> mark a figure resting on a wait Cape could only bound; the truth can only be better than shown.
-          {r.totals.failure === null && " System failures are not measured yet, so they are not in these figures."}</p>
-        {caption!.mixed && <p data-mixed><Chip size="sm" tone="quiet">Mixed definitions</Chip> These figures span a change to the threshold:{" "}
-          {r.definitions.versions.map(v => `${plural(v.visits, "call")} at ${v.slThresholdSeconds} s / ${v.shortAbandonSeconds} s`).join(", ")}. Each call is counted under the setting it met.</p>}
-        {isAdmin && <Definitions report={r} />}
-      </footer>
-    </div>
-    </div>
-  </main>;
+      {r.kind === "team" ? <TeamSections r={r} view={view} onPerson={setPerson} /> : <PersonSections r={r} view={view} self={who === "me"} />}
+    </div>);
 }
 
-/** Why a call was decided but never placed (`lib/engine/outbound.ts` `endUnplaced`), as a lead reads it, it showed "outbound-off 1". */
-const UNPLACED_WORDS: Record<string, string> = {
-  "outbound-off": "outbound calling off on the server", "agent-not-joined": "agent's phone never joined", "agent-hung-up": "agent hung up first",
-  "agent-left": "agent left first", "room-ended": "call ended before dialling",
+function problem(e: { status: number; reason?: string }) {
+  if (e.status === 0) return "The server could not be reached. Check your connection, then try again.";
+  if (e.status === 401) return <>Your session ended. <a href="/login?next=/reports">Sign in again</a> to see your statistics.</>;
+  if (e.reason === "own_figures_only") return "You can see your own statistics only. Choose Me, or ask your team lead.";
+  if (e.reason === "zone_refused") return "The centre’s time zone can’t be counted for these dates. Choose other dates.";
+  if (e.status === 400) return "Those dates can’t be shown. Choose a range of at most 400 days, the first day before the last.";
+  return "Something went wrong reading the figures. Try again in a moment.";
+}
+
+function describe(r: Body, who: "me" | "one" | "team", name: string) {
+  const whose = who === "me" ? "Your calls" : who === "one" ? `${name}’s calls` : "The team’s calls";
+  const w = r.window;
+  const when = w.range === "today" ? `today, ${longDate(w.from)}` : w.range === "yesterday" ? `yesterday, ${longDate(w.from)}`
+    : w.from === w.to ? longDate(w.from, true) : `${shortDate(w.from)} to ${shortDate(w.to)}`;
+  return `${whose} ${when}, in the centre’s time.`;
+}
+
+function thresholds(r: Report) {
+  const source = r.definitions.versions.length ? r.definitions.versions : r.scope.queues;
+  return { within: withinWords(source.map(v => v.slThresholdSeconds)), short: withinWords(source.map(v => v.shortAbandonSeconds)) };
+}
+const answeredOf = (r: Report) => Math.max(0, r.contacts.total - r.missed.total - (r.contacts.byOutcome.unclassified ?? 0));
+
+function TeamTiles({ r, view }: { r: TeamBody; view: View }) {
+  const t = r.totals, when = periodWords(view.period), inTime = thresholds(r).within;
+  return <Tiles label="The team at a glance" pairs>
+    <Figure lead name="Calls answered" value={answeredOf(r)} unit="calls" href={callsHref(view, { outcome: "answered", direction: "inbound" })}
+      detail={`Incoming calls an agent took ${when}.`} />
+    <Figure name="Missed calls" value={r.missed.total} href={callsHref(view, { outcome: "missed", direction: "inbound" })}
+      detail="Nobody took them: the caller hung up, left a voicemail or rang when closed." />
+    <Figure name="Answered in time" value={t.serviceLevel.den ? t.slMet : DASH} unit={t.serviceLevel.den ? `of ${t.serviceLevel.den}` : undefined}
+      href={callsHref(view, { outcome: "answered", direction: "inbound" })}
+      detail={t.serviceLevel.den ? `Callers answered within ${inTime} of waiting.` : "No caller has waited in a queue yet."} />
+    <Figure name="Average wait" value={clock(t.asa.ms)} href={callsHref(view, { direction: "inbound" })}
+      detail={t.asa.ms === null ? "No caller has been answered from a queue yet." : "How long a caller waited before an agent answered."} />
+  </Tiles>;
+}
+
+function PersonTiles({ r, view, self }: { r: PersonBody; view: View; self: boolean }) {
+  const f = r.figures, o = r.outbound.totals;
+  return <Tiles label={self ? "Your figures at a glance" : `${r.person.name}’s figures at a glance`} pairs>
+    <Figure lead name={self ? "Calls I took" : "Calls taken"} value={f.calls} unit="calls" href={callsHref(view, { outcome: "answered" })}
+      detail="Every call answered, incoming or made." />
+    <Figure name="Time on calls" value={f.talk.timed ? spent(f.talk.ms) : DASH} href={callsHref(view, { outcome: "answered" })}
+      detail={f.talk.untimed ? `Talking, not on hold. ${plural(f.talk.untimed, "call")} could not be timed.` : "Talking, not counting time on hold."} />
+    <Figure name={self ? "Calls I made" : "Calls made"} value={o.dials} href={callsHref(view, { direction: "outbound" })}
+      detail={o.dials ? `${o.connects} answered, ${o.contacts} reached the person.` : "Calls dialled from here."} />
+    <Figure name="Callbacks done" value={f.cleared} detail="Missed calls, voicemails and callbacks marked done." />
+  </Tiles>;
+}
+
+function Card({ id, title, how, children, aside }: { id: string; title: string; how?: ReactNode; children: ReactNode; aside?: ReactNode }) {
+  return <section className="fx-card" aria-labelledby={id}>
+    <CardHeader title={<span id={id}>{title}</span>} aside={aside} />
+    <CardBody>{children}{how && <p className={styles.how}>{how}</p>}</CardBody>
+  </section>;
+}
+
+function Columns({ label, rows }: { label: string; rows: { label: string; value: number }[] }) {
+  return <FluidColumns label={label} integer format={v => String(v)} legend={[{ key: "calls", label: "Calls", tone: "accent" }]}
+    groups={rows.map(x => ({ label: x.label, bars: [{ key: "calls", value: x.value, tone: "accent" }] }))} />;
+}
+
+function endings(r: Report, view: View) {
+  const by = r.contacts.byOutcome, n = (k: string) => by[k] ?? 0;
+  const row = (label: string, value: number, outcome?: string) => ({ label, value, href: outcome ? callsHref(view, { outcome, direction: "inbound" }) : undefined });
+  return [row("Answered", answeredOf(r), "answered"), row("Hung up while waiting", n("abandoned"), "abandoned"), row("Went to voicemail", n("voicemail"), "voicemail"),
+    row("Outside opening hours", n("closed-hours"), "closed-hours"), row("Waited too long, nobody free", n("timed-out"), "timed-out"),
+    row("Nobody was taking calls", n("rejected"), "rejected"), row("Ended before the reason was known", n("unserved-unknown"), "unserved-unknown"),
+    row("Still being sorted", n("unclassified"))].filter(x => x.value > 0);
+}
+
+function TeamSections({ r, view, onPerson }: { r: TeamBody; view: View; onPerson: (id: string) => void }) {
+  const when = periodWords(view.period), t = r.totals, th = thresholds(r), oneDay = r.window.days === 1;
+  const hours = r.slots?.some(s => s.inHours === false);
+  const ring = oneDay && r.slots ? hourly(r.slots.map(s => ({ start: s.start, value: s.arrivals, open: hours ? s.inHours : null })), r.zone)
+    : r.days.map(d => ({ label: dayLabel(d.date, r.days.length > 14), value: d.arrivals }));
+  return <>
+    <SectionHead title="Incoming calls" />
+    <Card id="stats-ring" title="When do callers ring?" how={r.arrivals.total ? `Every incoming call, by the ${oneDay ? "hour" : "day"} it rang${
+      r.arrivals.outOfHours ? `. ${plural(r.arrivals.outOfHours, "call")} came outside opening hours` : ""}.` : undefined}>
+      {r.arrivals.total ? <Columns label={`Incoming calls by ${oneDay ? "hour" : "day"} ${when}`} rows={ring} />
+        : <EmptyState bare title={`No calls came in ${when}`} hint="Incoming calls appear here by the hour they rang." />}
+    </Card>
+    <div className={styles.pair}>
+      <Card id="stats-ended" title="What happened to incoming calls?" how={r.contacts.total ? "Every incoming call that ended, counted once by how it ended. Press a row for those calls." : undefined}>
+        <FluidBarList share rows={endings(r, view)} emptyLabel={<EmptyState bare title={`No incoming calls ended ${when}`} hint="Each call shows here once it ends." />} />
+      </Card>
+      <Card id="stats-wait" title="How long do callers wait?" how={t.entered ? "Counted for callers who waited in a queue for an agent." : undefined}>
+        {t.entered ? <FiguresBand label="Waiting" pairs>
+          <Figure name="Longest wait" value={clock(t.longestWait.ms)} detail="Any caller, answered or not" />
+          <Figure name="Wait before hanging up" value={clock(t.avgAbandon.ms)} detail="On average, for callers who gave up" />
+          <Figure name="Hung up straight away" value={t.short} unit="callers" detail={`Within ${th.short}: not counted as waiting`} />
+        </FiguresBand> : <EmptyState bare title={`Nobody waited ${when}`} hint="Waits appear once callers queue for an agent." />}
+      </Card>
+    </div>
+    {r.outbound && <Made o={r.outbound} view={view} who="team" />}
+    <ByPerson r={r} view={view} onPerson={onPerson} />
+    {r.scope.lines.length > 1 && <ByScope title="By number" head="Number" rows={r.perLine.map(l => ({ key: l.numberId, name: l.label, f: l.figures }))} within={th.within} when={when} />}
+    {r.scope.queues.length > 1 && <ByScope title="By queue" head="Queue" rows={r.perQueue.map(q => ({ key: q.queueId, name: q.name, f: q.figures }))} within={th.within} when={when} />}
+  </>;
+}
+
+function PersonSections({ r, view, self }: { r: PersonBody; view: View; self: boolean }) {
+  const when = periodWords(view.period), f = r.figures, oneDay = r.window.days === 1;
+  const rows = oneDay && r.slots ? hourly(r.slots.map(s => ({ start: s.start, value: s.calls })), r.zone)
+    : r.days.map(d => ({ label: dayLabel(d.date, r.days.length > 14), value: d.calls }));
+  const you = self ? "you" : r.person.name;
+  return <>
+    <Card id="stats-mine" title={self ? "When did I take calls?" : `When did ${r.person.name} take calls?`}
+      how={f.calls ? `Calls ${you} took, by the ${oneDay ? "hour" : "day"} ${self ? "you" : "they"} finished them.` : undefined}>
+      {f.calls ? <Columns label={`Calls taken by ${oneDay ? "hour" : "day"} ${when}`} rows={rows} />
+        : <EmptyState bare title={`No calls taken ${when}`} hint={self ? "Calls you answer or make appear here. Go available on the Phone page to take calls." : "Calls they answer or make appear here."}
+          action={self ? <Link href="/console" standalone>Open Phone</Link> : undefined} />}
+    </Card>
+    {f.calls > 0 && <Card id="stats-time" title={self ? "Where did my time go?" : "Where did their time go?"} how="Totals over the period. An average call is talking time divided by the calls that could be timed.">
+      <FiguresBand label="Time" pairs>
+        <Figure name="Average call" value={f.talk.timed ? clock(f.talk.ms / f.talk.timed) : DASH} detail="Talking time per call" />
+        <Figure name="On hold" value={f.talk.timed ? spent(f.hold.ms) : DASH} detail="Callers waiting on hold" />
+        <Figure name="After calls" value={f.wrap.n ? spent(f.wrap.ms) : DASH} detail="Writing notes and outcome" />
+      </FiguresBand>
+    </Card>}
+    <Made o={r.outbound} view={view} who={self ? "me" : r.person.name} />
+  </>;
+}
+
+const NOT_PLACED: Record<string, string> = {
+  "outbound-off": "Calling out was switched off", "agent-not-joined": "The agent’s phone never connected", "agent-hung-up": "The agent hung up before it rang",
+  "agent-left": "The agent left before it rang", "room-ended": "The call ended before it was dialled",
+  "not-sent": "The phone provider didn’t send it", rate_unavailable: "The price of calling there wasn’t known", concurrency: "Too many calls at once",
+  daily_limit: "The day’s limit of calls was reached", budget: "The spending limit was reached",
 };
 
-function problem(status: number, body: { code?: string; message?: string; issues?: { message: string }[] } | null) {
-  if (status === 401) return "Your session expired. Sign in again.";
-  if (status === 403) return "Reports are for team leads and managers.";
-  if (body?.code === "zone_refused") return body.message ?? "The centre's time zone cannot be reported on for this range.";
-  if (status === 400) return body?.issues?.[0]?.message ? `That range cannot be shown: ${body.issues[0].message}.` : "That range cannot be shown.";
-  // A line, queue, campaign or agent this viewer can't see (or one since removed): no retry brings it back.
-  if (status === 404) return "That line, queue, campaign or agent isn’t one you can report on (it may have been removed). Choose another in the filters.";
-  return "Reports could not be loaded. Retrying.";
-}
-
-function describe(r: Report, line: string | null | undefined) {
-  const on = line ? `on ${line}` : "on every line";
-  const when = r.window.range === "today" ? `Today, ${dayName(r.window.from, { weekday: "long", day: "numeric", month: "long" })}`
-    : r.window.from === r.window.to ? dayName(r.window.from, { weekday: "long", day: "numeric", month: "long", year: "numeric" })
-    : `${dayName(r.window.from, { day: "numeric", month: "short" })} to ${dayName(r.window.to, { day: "numeric", month: "short", year: "numeric" })}`;
-  return `${when}, ${on}, in the centre's time (${r.zone}).`;
-}
-
-function busiest(r: Report, slots: Report["slots"]) {
-  const arrivals = r.arrivals.total;
-  if (!arrivals) return "No calls yet.";
-  const out = r.arrivals.outOfHours ? ` · ${r.arrivals.outOfHours} out of hours` : "";
-  if (r.window.days > 1 || !slots) {
-    const top = r.days.reduce((a, d) => (d.arrivals > a.arrivals ? d : a), r.days[0]);
-    return `${plural(arrivals, "call")}${out} · busiest ${dayName(top.date, { weekday: "short", day: "numeric", month: "short" })}, ${top.arrivals}`;
-  }
-  const fmt = timeIn(r.zone), hours = new Map<string, number>();
-  for (const s of slots) { const h = fmt.format(Date.parse(s.start)).slice(0, 2); hours.set(h, (hours.get(h) ?? 0) + s.arrivals); }
-  const [hour, n] = [...hours].reduce((a, b) => (b[1] > a[1] ? b : a));
-  return `${plural(arrivals, "call")}${out} · busiest hour ${hour}:00, ${n} ${n === 1 ? "call" : "calls"}`;
-}
-
-function RateText({ rate, suffix }: { rate: Rate; suffix: string }) {
-  const p = percent(rate);
-  return <>{p.bound ? `${p.bound} ` : ""}{p.text}{p.text === DASH ? " rate: nothing to divide by" : suffix}</>;
-}
-
-/** Consecutive slot indices where `test` holds, as the chart's shaded bands. */
-function runs(count: number, test: (i: number) => boolean, label: string): ChartBand[] {
-  const bands: ChartBand[] = [];
-  for (let i = 0; i < count; i++) if (test(i)) { const last = bands.at(-1); if (last && last.to === i - 1) last.to = i; else bands.push({ from: i, to: i, label }); }
-  return bands;
-}
-const outcomeSeries = (rows: { answered: number; abandoned: number; short: number; unserved: number }[]): ChartSeries[] => [
-  // Answered is Cape's own series (series 1, the species colour); short abandons, in neither rate, stay grey.
-  { label: "Answered", values: rows.map(r => r.answered), series: 1 }, { label: "Abandoned", values: rows.map(r => r.abandoned), series: 2 },
-  { label: "Short abandon", values: rows.map(r => r.short), tone: "neutral" }, { label: "Unserved", values: rows.map(r => r.unserved), series: 3 },
-];
-
-/** One column per 15-minute slot, by the slot each queue visit left in (BK-4): answered, abandoned, short, unserved, stacked; closed hours shaded; now marked. */
-function DayTape({ slots, zone, now, live }: { slots: Slot[]; zone: string; now: number; live: boolean }) {
-  const span = tapeSpan(slots, live ? now : 0), shown = slots.slice(span.from, span.to);
-  const fmt = timeIn(zone);
-  const startMs = Date.parse(shown[0].start), endMs = Date.parse(shown[shown.length - 1].start) + 15 * 60_000;
-  const nowAt = live && now >= startMs && now < endMs ? (now - startMs) / (15 * 60_000) : undefined;
-  return <ChartFrame height={240}>{width => <BarChart label="Calls through the day, by the 15-minute slot they left the queue" width={width} height={240} stacked
-    categories={shown.map(s => fmt.format(Date.parse(s.start)))} series={outcomeSeries(shown)} bands={runs(shown.length, i => shown[i].inHours === false, "Closed hours")}
-    now={nowAt} nowLabel="Now" />}</ChartFrame>;
-}
-
-/** A week or a custom range: one column per day, the same stack as the day tape. */
-function DaysChart({ days }: { days: Report["days"] }) {
-  const many = days.length > 14;
-  return <ChartFrame height={240}>{width => <BarChart label="Calls by day" width={width} height={240} stacked
-    categories={days.map(d => dayName(d.date, many ? { day: "numeric", month: "short" } : { weekday: "short", day: "numeric" }))} series={outcomeSeries(days)} />}</ChartFrame>;
-}
-
-function Rate({ rate }: { rate: Rate }) {
-  const p = percent(rate);
-  return <>{p.bound && <span className={styles.bound}>{p.bound} </span>}{p.text}</>;
-}
-const Bounded = ({ atMost, text }: { atMost: boolean; text: string }) => <>{atMost && <span className={styles.bound}>at most </span>}{text}</>;
-/** A row's agent: the person, in their own hue (canon 7.9), never ranked. */
-const Agent = ({ userId, name }: { userId: string; name: string }) => <Person name={name} size="xs" hue={hueFor(userId)} />;
-
-/** The admin's comparison: one row per line (and per queue when there is more than one), the same figures as the tiles. */
-function PerLine({ report: r }: { report: Report }) {
-  const rows = (list: { key: string; name: string; f: Report["totals"] }[], head: string) => <Table caption={`By ${head.toLowerCase()}`} wide>
-    <THead><Tr><Th>{head}</Th><Th numeric>Queued</Th><Th numeric>Answered</Th><Th numeric>Service level</Th><Th numeric>Average answer</Th>
-      <Th numeric>Longest wait</Th><Th numeric>Abandoned</Th><Th numeric>Abandon rate</Th><Th numeric>Short</Th><Th numeric>Unserved</Th></Tr></THead>
-    <TBody>{list.map(({ key, name, f }) => <Tr key={key}><Th scope="row">{name}</Th><Td numeric>{f.entered}</Td><Td numeric>{f.answered}</Td>
-      <Td numeric><Rate rate={f.serviceLevel} /></Td><Td numeric><Bounded atMost={f.asa.atMost} text={clock(f.asa.ms)} /></Td>
-      <Td numeric><Bounded atMost={f.longestWait.atMost} text={clock(f.longestWait.ms)} /></Td>
-      <Td numeric>{f.abandoned}</Td><Td numeric><Rate rate={f.abandonRate} /></Td><Td numeric>{f.short}</Td><Td numeric>{f.unserved.total}</Td></Tr>)}</TBody>
-  </Table>;
-  return <section className="fx-card">
-    <CardHeader title="By line" aside="Queue visits, by the line the caller dialled" />
-    {r.perLine.length ? rows(r.perLine.map(l => ({ key: l.numberId, name: l.label, f: l.figures })), "Line") : <CardBody><EmptyState bare hint="No calls left a queue in this range." /></CardBody>}
-    {r.perQueue.length > 1 && rows(r.perQueue.map(q => ({ key: q.queueId, name: q.name, f: q.figures })), "Queue")}
-  </section>;
-}
-
-/**
- * Stage 4c (plan 02 P5; founder decision D6): each agent's calls, talk, hold, wrap and items cleared, for leads and
- * admins only (the API refuses everyone else). Rows in the API's order, which is by name: no sort control, no rank and
- * nothing singled out, because this is not a leaderboard. Talk Cape could not time is a dash and counted beside it,
- * never 0:00; a wrap the grace or the next call ended, rather than a wrap-up, is said as inferred.
- */
-function Agents({ report: r, queued }: { report: Report; queued: boolean }) {
-  const list = r.agents;
-  return <section className="fx-card" aria-label="Agents">
-    <CardHeader title="Agents" aside="Calls each agent took, by the slot they left them. Listed by name." />
-    {queued && <CardBody><p className={styles.muted} data-agents-by-line>Agents are counted by line, not by queue: this table is every queue on {r.scope.numberId ? "this line" : "every line"}.</p></CardBody>}
-    {list.length ? <Table caption="Agents table" data-agents>
-      <THead><Tr><Th>Agent</Th><Th numeric>Calls</Th><Th numeric>Talk</Th><Th numeric>Hold</Th><Th numeric>Wrap</Th><Th numeric>Cleared</Th></Tr></THead>
-      <TBody>{list.map(a => {
-        const t = agentTimes(a);
-        return <Tr key={a.userId}><Th scope="row"><Agent userId={a.userId} name={a.name} /></Th><Td numeric>{a.calls}</Td>
-          <Td numeric>{t.talk}{t.talkNote && <> <span className={styles.note}>{t.talkNote}</span></>}</Td>
-          <Td numeric>{t.hold}</Td>
-          <Td numeric>{t.wrap}{t.wrapNote && <> <span className={styles.note}>{t.wrapNote}</span></>}</Td>
-          <Td numeric>{a.cleared}</Td></Tr>;
-      })}</TBody>
-    </Table> : <CardBody><EmptyState bare hint="No agent took a call in this range." /></CardBody>}
-  </section>;
-}
-
-/** The admin's footer: T and S in force, the flags, BK-4's attribution, the failure register, and how much rests on uncertain timing. */
-function Definitions({ report: r }: { report: Report }) {
-  const d = r.definitions, q = r.quality, flags = Object.entries(d.flags);
+function Made({ o, view, who }: { o: OutboundReport; view: View; who: "team" | "me" | string }) {
+  const t = o.totals, when = periodWords(view.period);
+  const title = who === "team" ? "Calls we made" : who === "me" ? "Calls I made" : `Calls ${who} made`;
+  const notAnswered = [["Nobody answered", t.results.noAnswer], ["The line was busy", t.results.busy], ["The number doesn’t exist", t.results.invalid],
+    ["The call failed", t.results.failed], ["Hung up while it rang", t.results.cancelled], ["Answered after the agent had left", t.results.abandoned],
+    ["Still ringing", t.results.open]] as const;
   return <>
-    {(() => {
-      // Only what is not zero: a line of zeros says nothing a person can act on.
-      const parts = [q.bounded > 0 && `${plural(q.bounded, "wait")} bounded (at most)`, q.unknown > 0 && `${plural(q.unknown, "wait")} unknown`,
-        q.restatedSlots > 0 && `${plural(q.restatedSlots, "slot")} restated`, q.heldSlots > 0 && `${plural(q.heldSlots, "slot")} held for a restatement run`,
-        q.notProjected.calls > 0 && `${plural(q.notProjected.calls, "call")} not projected (${q.notProjected.failing} failing, ${q.notProjected.quarantined} quarantined, ${q.notProjected.held} held)`,
-        q.projectorLagMs ? `projector ${Math.round(q.projectorLagMs / 1000)} s behind` : ""].filter(Boolean);
-      return parts.length ? <p data-quality>Data quality: {parts.join(" · ")}.</p> : null;
-    })()}
-    <details className={styles.defs}>
-      <summary>Definitions and counting rules</summary>
-      <dl>
-        <dt>Thresholds</dt><dd>{d.versions.length ? d.versions.map(v => `T ${v.slThresholdSeconds} s, S ${v.shortAbandonSeconds} s (${plural(v.visits, "call")})`).join("; ")
-          : r.scope.queues.map(x => `${x.name}: T ${x.slThresholdSeconds} s, S ${x.shortAbandonSeconds} s`).join("; ")}. Set per queue in Settings → Queue; a change applies to new calls only.</dd>
-        <dt>Flags</dt><dd>{flags.map(([k, v]) => `${k} ${v ? "on" : "off"}`).join(", ")}: every contract flag is off.</dd>
-        <dt>Service level</dt><dd>{d.serviceLevel}</dd>
-        <dt>Abandon rate</dt><dd>{d.abandonRate}</dd>
-        <dt>Unserved</dt><dd>{d.unserved}</dd>
-        <dt>Uncertain waits</dt><dd>{d.bounded}</dd>
-        <dt>Answered</dt><dd>{d.answeredOfEntered}</dd>
-        <dt>Transfers</dt><dd>{d.transfers}</dd>
-        <dt>Hours</dt><dd>{d.inHours}</dd>
-        <dt>Failures</dt><dd>{r.failureRegister.measured ? "Measured." : d.failure}</dd>
-        <dt>Which slot</dt><dd><ul>{d.attribution.map(a => <li key={a}>{a}</li>)}</ul></dd>
-      </dl>
-    </details>
+    <SectionHead title={title} />
+    {t.dials === 0 && t.notDialled === 0 ? <div className="fx-card"><CardBody><EmptyState bare title={`No calls made ${when}`}
+      hint="Calls your team dials appear here: how many were answered and how many reached the person."
+      action={<Link href="/console" standalone>Make a call</Link>} /></CardBody></div> : <>
+      <div className="fx-card"><CardBody>
+        <FiguresBand label={title}>
+          <Figure name="Made" value={t.dials} href={callsHref(view, { direction: "outbound" })} detail="Calls dialled" />
+          <Figure name="Answered" value={t.connects} detail={`${percent(t.connects, t.dials)} of calls made, by a person or a machine`} />
+          <Figure name="Reached the person" value={t.contacts} detail={`${percent(t.contacts, t.dials)} of calls made, by the outcome chosen after the call`} />
+        </FiguresBand>
+        <p className={styles.how}>“Reached the person” leaves out voicemail machines and wrong numbers.</p>
+      </CardBody></div>
+      <div className={styles.pair}>
+        <Card id="made-ended" title="How did answered calls end?" how={o.outcomes.length ? "By the outcome chosen after each answered call." : undefined}>
+          <FluidBarList rows={o.outcomes.map(x => ({ label: x.noWrapup ? "No outcome chosen yet" : outcomeLabel(x.outcome), value: x.connects, tone: x.noWrapup ? "neutral" : "accent" }))}
+            emptyLabel={<EmptyState bare title="No answered calls yet" hint="Once a call is answered and its outcome chosen, it counts here." />} />
+        </Card>
+        <Card id="made-missed" title="Why didn’t calls get through?" how={t.notDialled || t.dials > t.connects ? "Calls that were not placed, and placed calls nobody took." : undefined}>
+          <FluidBarList rows={[...o.notDialled.reasons.map(x => ({ label: `Not placed: ${(NOT_PLACED[x.reason] ?? "Blocked by the calling rules").replace(/^./, c => c.toLowerCase())}`, value: x.calls, tone: "neutral" })),
+            ...notAnswered.map(([label, value]) => ({ label, value }))].filter(x => x.value > 0)}
+            emptyLabel={<EmptyState bare title="Every call got through" hint="Calls that were not placed, or not answered, show here with the reason." />} />
+        </Card>
+      </div>
+      {o.byCampaign.length > 1 && <div className="fx-card"><CardHeader title="By call list" /><Table caption={`${title}, by call list`}>
+        <THead><Tr><Th>Call list</Th><Th numeric>Made</Th><Th numeric>Answered</Th><Th numeric>Reached the person</Th></Tr></THead>
+        <TBody>{o.byCampaign.map(c => <Tr key={c.campaignId || "none"}><Th scope="row">{c.campaignId ? c.name : "Not from a call list"}</Th>
+          <Td numeric>{c.figures.dials}</Td><Td numeric>{c.figures.connects}</Td><Td numeric>{c.figures.contacts}</Td></Tr>)}</TBody>
+      </Table></div>}
+    </>}
   </>;
 }
 
-type OutFigures = OutboundReport["totals"];
-const rateOf = (rate: OutFigures["connectRate"]) => percent(rate).text;
-const talkOf = (f: OutFigures) => f.talk.timed ? clock(f.talk.ms) : DASH;
+/** Listed by name, never ranked or coloured by result. */
+function ByPerson({ r, view, onPerson }: { r: TeamBody; view: View; onPerson: (id: string) => void }) {
+  const made = new Map((r.outbound?.byAgent ?? []).map(a => [a.userId, a]));
+  const ids = [...new Set([...r.agents.map(a => a.userId), ...made.keys()])];
+  const rows = ids.map(id => ({ id, a: r.agents.find(x => x.userId === id), m: made.get(id) }))
+    .map(x => ({ ...x, name: x.a?.name ?? x.m?.name ?? "Former user" })).sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }));
+  return <>
+    <SectionHead title="By person" aside="Listed by name. Press a name to see their own statistics." />
+    <div className="fx-card">{rows.length ? <Table caption={`Each person’s calls ${periodWords(view.period)}`}>
+      <THead><Tr><Th>Person</Th><Th numeric>Calls taken</Th><Th numeric>Time on calls</Th><Th numeric>Average call</Th><Th numeric>Calls made</Th><Th numeric>Callbacks done</Th></Tr></THead>
+      <TBody>{rows.map(({ id, a, m, name }) => <Tr key={id}>
+        <Th scope="row"><Link href={`/reports?person=${encodeURIComponent(id)}`} onClick={event => { event.preventDefault(); onPerson(id); window.scrollTo({ top: 0 }); }}>
+          <Person name={name} size="xs" hue={hueFor(id)} /></Link></Th>
+        <Td numeric>{a?.calls ?? 0}</Td><Td numeric>{a?.talk.timed ? spent(a.talk.ms) : DASH}</Td>
+        <Td numeric>{a?.talk.timed ? clock(a.talk.ms / a.talk.timed) : DASH}</Td><Td numeric>{m?.figures.dials ?? 0}</Td><Td numeric>{a?.cleared ?? 0}</Td>
+      </Tr>)}</TBody>
+    </Table> : <CardBody><EmptyState bare title={`Nobody was on a call ${periodWords(view.period)}`} hint="Each person’s calls appear here once they take or make one." /></CardBody>}</div>
+  </>;
+}
 
-/**
- * Stage 10 P2 (plan 07): the outbound activity report, dials, connects, contacts, talk and outcomes, by agent, by
- * campaign and (over more than a day) by day, every figure the API's (`lib/reports/outbound.ts` holds the definitions).
- * Its own campaign and agent filters narrow this section only. Agents are listed by name, never ranked (D6).
- */
-function Outbound({ o, period, days, isAdmin, campaign, agent, onCampaign, onAgent, exportHref, lineFiltered }: { o: OutboundReport; period: string; days: boolean;
-  isAdmin: boolean; campaign: string; agent: string; onCampaign: (v: string) => void; onAgent: (v: string) => void; exportHref: string | null;
-  /** The board is filtered to a line, which outbound figures ignore (`lib/reports/outbound-read.ts`): said, not implied. */
-  lineFiltered?: boolean }) {
-  const t = o.totals, empty = t.dials === 0 && t.notDialled === 0;
-  const table = (label: string, head: string, rows: { key: string; name: ReactNode; f: OutFigures }[]) => <Table caption={label} data-outbound-table={label}>
-    <THead><Tr><Th>{head}</Th><Th numeric>Dials</Th><Th numeric>Connects</Th><Th numeric>Connect rate</Th><Th numeric>Contacts</Th><Th numeric>Contact rate</Th><Th numeric>Talk</Th><Th numeric>Per contact</Th></Tr></THead>
-    <TBody>{rows.map(({ key, name, f }) => <Tr key={key}><Th scope="row">{name}</Th><Td numeric>{f.dials}</Td><Td numeric>{f.connects}</Td>
-      <Td numeric>{rateOf(f.connectRate)}</Td><Td numeric>{f.contacts}</Td><Td numeric>{rateOf(f.contactRate)}</Td>
-      <Td numeric>{talkOf(f)}{f.talk.untimed > 0 && <> <span className={styles.note}>{f.talk.untimed} untimed</span></>}</Td>
-      <Td numeric>{clock(f.talk.perContactMs)}</Td></Tr>)}</TBody>
-  </Table>;
-  const results = [["answered with no agent (abandoned)", t.results.abandoned], ["busy", t.results.busy], ["no answer", t.results.noAnswer], ["invalid number", t.results.invalid], ["failed", t.results.failed],
-    ["hung up while ringing", t.results.cancelled], ["still ringing", t.results.open]] as const;
-  const filters = (o.scope.campaigns.length > 0 || o.scope.agents.length > 1 || (isAdmin && exportHref)) && <ToolbarBand label="Narrow the outbound figures">
-    {o.scope.campaigns.length > 0 && <select className={`fx-select fx-btn-sm ${styles.pick}`} value={campaign} onChange={e => onCampaign(e.target.value)} aria-label="Campaign">
-      <option value="">All campaigns</option>{o.scope.campaigns.map(c => <option key={c.campaignId || "none"} value={c.campaignId}>{c.name}</option>)}</select>}
-    {o.scope.agents.length > 1 && <select className={`fx-select fx-btn-sm ${styles.pick}`} value={agent} onChange={e => onAgent(e.target.value)} aria-label="Agent">
-      <option value="">All agents</option>{o.scope.agents.map(a => <option key={a.userId} value={a.userId}>{a.name}</option>)}</select>}
-    {isAdmin && exportHref && <Button asChild size="sm" leading={<Icon name="download" />}><a href={exportHref} download>Export outbound CSV</a></Button>}
-  </ToolbarBand>;
-  return <section className="fx-card" aria-label="Outbound" data-outbound>
-    <CardHeader title="Outbound" aside={`Calls dialled ${period}, on the day they were dialled. Listed by name.${lineFiltered ? " Every line’s: the line filter doesn’t narrow outbound calls." : ""}`} />
-    {filters}
-    {empty ? <CardBody><div data-outbound-empty><EmptyState bare filtered={!!(campaign || agent)} hint={`No calls were dialled ${period}${campaign || agent ? " for this choice" : ""}.`} /></div></CardBody> : <>
-      <CardBody>
-        <FiguresBand label="Outbound calls" data-outbound-tallies>
-          <Figure name="Dials" value={t.dials} detail={t.unknownPlacement ? `${t.unknownPlacement} not sure they rang` : "Every call placed"} />
-          <Figure name="Connects" value={t.connects} detail={`${rateOf(t.connectRate)} of dials`} />
-          <Figure name="Contacts" value={t.contacts} detail={`${rateOf(t.contactRate)} of dials`} />
-          <Figure name="Talk" value={talkOf(t)} detail={`${clock(t.talk.perContactMs)} per contact${t.talk.untimed ? ` · ${t.talk.untimed} untimed` : ""}`} />
-        </FiguresBand>
-        <p className={styles.outLine} data-outbound-not-dialled><span>Not dialled:</span> {t.notDialled}{o.notDialled.reasons.length ? ` · ${o.notDialled.reasons.map(r => `${UNPLACED_WORDS[r.reason] ?? r.reason.replace(/[_-]/g, " ")} ${r.calls}`).join(", ")}` : ""}</p>
-        <p className={styles.outLine} data-outbound-results><span>Not connected:</span> {results.filter(([, n]) => n > 0).map(([w, n]) => `${n} ${w}`).join(" · ") || "none"}</p>
-        {o.outcomes.length > 0 && <ChartFrame height={o.outcomes.length * 40}>{width => <HBars label="Outcomes of the connects" width={width}
-          rows={o.outcomes.map(x => ({ label: x.outcome, value: x.connects, tone: x.noWrapup ? "neutral" : "accent" }))} />}</ChartFrame>}
-      </CardBody>
-      {table("Outbound by agent", "Agent", o.byAgent.map(a => ({ key: a.userId, name: <Agent userId={a.userId} name={a.name} />, f: a.figures })))}
-      {o.byCampaign.length > 0 && table("Outbound by campaign", "Campaign", o.byCampaign.map(c => ({ key: c.campaignId || "none", name: c.name, f: c.figures })))}
-      {days && table("Outbound by day", "Day", o.byDay.map(d => ({ key: d.date, name: dayName(d.date, { weekday: "short", day: "numeric", month: "short" }), f: d.figures })))}
-    </>}
-    <CardBody><p className={styles.muted}>A <strong>connect</strong> is a dial answered with the agent there; a <strong>contact</strong> is a connect whose wrap-up outcome counts as a contact, so a voicemail machine or a wrong number is a connect, not a contact. A call answered after the agent had left is <strong>abandoned</strong>, not a connect.</p></CardBody>
-  </section>;
+function ByScope({ title, head, rows, within, when }: { title: string; head: string; rows: { key: string; name: string; f: Report["totals"] }[]; within: string; when: string }) {
+  return <>
+    <SectionHead title={title} aside={`Callers who waited in a queue ${when}. Answered in time is within ${within}.`} />
+    <div className="fx-card">{rows.length ? <Table caption={`Incoming calls ${title.toLowerCase()}`}>
+      <THead><Tr><Th>{head}</Th><Th numeric>Answered</Th><Th numeric>Hung up while waiting</Th><Th numeric>Answered in time</Th><Th numeric>Average wait</Th></Tr></THead>
+      <TBody>{rows.map(({ key, name, f }) => <Tr key={key}><Th scope="row">{name}</Th><Td numeric>{f.answered}</Td><Td numeric>{f.abandoned}</Td>
+        <Td numeric>{percent(f.slMet, f.serviceLevel.den)}</Td><Td numeric>{clock(f.asa.ms)}</Td></Tr>)}</TBody>
+    </Table> : <CardBody><EmptyState bare title={`No caller waited ${when}`} hint="Each number’s and queue’s calls appear here." /></CardBody>}</div>
+  </>;
 }

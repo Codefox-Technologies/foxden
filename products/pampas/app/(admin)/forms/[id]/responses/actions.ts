@@ -1,10 +1,14 @@
 "use server";
 
 import { acceptResponseAction, deleteResponseAction, restoreResponseAction } from "@/app/(admin)/forms/actions";
+import { summariseResponses, type SummariseResult } from "@/lib/ai/summarise";
+import { writeAudit } from "@/lib/audit/write";
 import { requirePageUser } from "@/lib/auth/require-page-user";
+import { db } from "@/lib/db/client";
 import { DeletedExportError, enqueueCsvExport } from "@/lib/exports/run";
 import { getExportStatus, type ExportStatus } from "@/lib/exports/status";
 import { RESPONSE_LIST_LIMIT } from "@/lib/responses/admin";
+import type { ResponseFilter } from "@/lib/responses/filter";
 import { readListParams, type ListSearchParams } from "./list-params";
 
 /** `params` is the list's own URL state, read by the list's own parser, so the export is the rows the list shows. */
@@ -48,4 +52,23 @@ export async function deleteManyFromListAction(formId: string, responseIds: stri
   }
   const failed = responseIds.length - deleted;
   return failed ? { deleted, error: `${failed} could not be deleted. Try again.` } : { deleted };
+}
+
+export async function summariseResponsesAction(formId: string, filter: ResponseFilter, force = false): Promise<SummariseResult> {
+  const user = await requirePageUser(`/forms/${formId}/responses?view=summary`);
+  try {
+    const result = await summariseResponses(formId, filter, { force, externalUserId: user.id });
+    if (result.status === "ready") {
+      await writeAudit(db, {
+        actor: { type: "user", id: user.id },
+        action: "ai.summarise",
+        targetType: "form",
+        targetId: formId,
+        meta: { responses: result.responses, dropped: result.dropped, cached: result.cached },
+      });
+    }
+    return result;
+  } catch {
+    return { status: "unavailable", reason: "request_failed" };
+  }
 }

@@ -1,104 +1,58 @@
-import { sql } from "drizzle-orm";
 import { composeEmail } from "@codefox/shared/email/compose";
 import { LINK_FALLBACK, productEmailBrand } from "@codefox/shared/email/shell";
+import type { InboxConn, Notice, NoticeMail } from "@codefox/shared/notifications/inbox";
+import { toRunner } from "@codefox/shared/notifications/inbox-sql";
 import { config } from "@/lib/config";
-import type { Database } from "@/lib/db/client";
-import { NOTIFICATION_TOPICS, type NotificationKind, notificationText } from "@/lib/domain/notification-words";
-import { BYLINE } from "./reply-template";
-import type { EmailMessage } from "./transport";
+import { NOTIFICATION_KINDS, NOTIFICATION_TOPICS, type NotificationKind } from "@/lib/domain/notification-words";
 import { organisationName } from "@/lib/org";
+import { BYLINE } from "./reply-template";
+import { emailAvailable, sendEmail } from "./transport";
 
-// The bell's email half (migration 0034). `notify` (lib/domain/notifications.ts) queues a row in the event's own
-// transaction for each person who chose email "now" for that topic; the worker drains the queue here. Each row is
-// claimed once under a row lock and never retried, as a visitor's reply email is: a failed send is recorded as a code.
-// The address, the subject and whether the person may still see the inbox are read at send time, so a teammate who
-// lost access between the event and the send is not mailed.
+// `deliver` is called inside the event's transaction, so this sends without waiting: a slow provider never holds the
+// transaction open. A failed send is logged as a code and never retried; the notice is in the bell either way.
 
-export type Sender = (message: EmailMessage, displayName: string) => Promise<unknown>;
-
-/** Sent rows are kept this long, for the cool-down and for anyone asking what went out. */
-const KEEP_DAYS = 30;
-
-export type StaffNotificationEmail = {
+type StaffNoticeEmail = {
   orgName: string;
-  kind: NotificationKind;
-  actorName: string;
-  subject: string;
-  inboxName: string;
-  conversationUrl: string;
+  notice: Pick<Notice, "topic" | "title" | "body">;
+  /** Where "Open" goes: this install's origin plus the notice's path. */
+  url: string;
 };
 
-export function conversationUrl(baseUrl: string, conversationId: string): string {
-  return `${baseUrl.replace(/\/$/, "")}/inbox?conversation=${encodeURIComponent(conversationId)}`;
-}
-
-function clip(value: string, max: number): string {
-  const flat = value.replace(/\s+/g, " ").trim();
-  return flat.length > max ? `${flat.slice(0, max - 1).trimEnd()}…` : flat;
-}
-
-/** What happened, on which conversation, and a link to it. Pure: nothing here reads the database or the environment. */
-export function renderStaffNotificationEmail(input: StaffNotificationEmail): { subject: string; html: string; text: string } {
-  const what = notificationText(input.kind, input.actorName);
-  const topic = clip(input.subject, 80) || "(no subject)";
-  const where = `In ${input.inboxName}: ${topic}`;
-  const why = `You're getting this because you chose email for "${NOTIFICATION_TOPICS[input.kind].label}". Change it from the bell in the sidebar, under Notification settings.`;
+/** What happened and where, with a link to it. Pure: nothing here reads the database or the environment. */
+export function renderStaffNoticeEmail(input: StaffNoticeEmail): { subject: string; html: string; text: string } {
+  const { notice } = input;
+  const topic = NOTIFICATION_TOPICS[notice.topic as NotificationKind];
+  const why = `You're getting this because you chose email for "${topic?.label ?? notice.topic}". Change it from the bell in the sidebar, under Notification settings.`;
   const mail = composeEmail({
     brand: productEmailBrand("communications", { name: input.orgName }),
-    preheader: where,
-    title: what,
-    body: [where],
-    action: { url: input.conversationUrl, label: "Open the conversation", fallbackLabel: LINK_FALLBACK },
+    preheader: notice.body ?? notice.title,
+    title: notice.title,
+    body: notice.body ? [notice.body] : [],
+    action: { url: input.url, label: "Open the conversation", fallbackLabel: LINK_FALLBACK },
     footer: [why],
     byline: BYLINE,
   });
-  return { subject: `${what}: ${topic}`, ...mail };
+  return { subject: notice.title, ...mail };
 }
 
-type Claimed = {
-  id: string; kind: NotificationKind; actor_name: string; conversation_id: string;
-  email: string; subject: string; inbox_name: string; eligible: boolean;
-};
-
-/** Sends up to `limit` queued emails and says how many went out. */
-export async function processStaffNotificationEmails(db: Database, send: Sender, limit = 10): Promise<number> {
-  await db.execute(sql`delete from staff_notification_emails where sent_at < now() - ${`${KEEP_DAYS} days`}::interval`);
-  const claimed = (await db.execute(sql`
-    with due as (
-      select id from staff_notification_emails where sent_at is null
-      order by created_at limit ${limit} for update skip locked
-    ), claimed as (
-      update staff_notification_emails e set sent_at = clock_timestamp() from due where e.id = due.id
-      returning e.id, e.user_id, e.kind, e.actor_name, e.conversation_id
-    )
-    select claimed.id, claimed.kind, claimed.actor_name, claimed.conversation_id, u.email, c.subject, i.name as inbox_name,
-      (u.status = 'active' and u.kind = 'person'
-        and (u.role = 'admin' or exists (select 1 from inbox_grants g where g.inbox_id = c.inbox_id and g.user_id = u.id))) as eligible
-    from claimed
-    join users u on u.id = claimed.user_id
-    join conversations c on c.id = claimed.conversation_id
-    join inboxes i on i.id = c.inbox_id
-  `)) as unknown as Claimed[];
+/**
+ * A notice that folded into an unread one (`count` above 1) was already mailed, so a visitor writing five
+ * lines is one email.
+ */
+export async function deliverStaffNotices(conn: InboxConn, mails: NoticeMail[]): Promise<void> {
+  const fresh = mails.filter(({ notice }) => notice.count === 1 && NOTIFICATION_KINDS.includes(notice.topic as NotificationKind));
+  if (fresh.length === 0 || !emailAvailable()) return;
+  const people = await toRunner(conn)(
+    `SELECT id::text AS id, email FROM users WHERE id::text IN (SELECT jsonb_array_elements_text(?::text::jsonb))`,
+    [JSON.stringify(fresh.map(({ userId }) => userId))],
+  );
+  const addresses = new Map(people.map((person) => [String(person.id), String(person.email)]));
   const { BASE_URL } = config();
   const orgName = organisationName();
-  let sent = 0;
-  for (const row of claimed) {
-    let error: string | null = null;
-    if (!row.eligible) error = "recipient_ineligible";
-    else if (!(row.kind in NOTIFICATION_TOPICS)) error = "unknown_kind";
-    else {
-      try {
-        const rendered = renderStaffNotificationEmail({
-          orgName, kind: row.kind, actorName: row.actor_name, subject: row.subject, inboxName: row.inbox_name,
-          conversationUrl: conversationUrl(BASE_URL, row.conversation_id),
-        });
-        await send({ to: row.email, ...rendered }, orgName);
-        sent++;
-      } catch (failure) {
-        error = failure instanceof Error && /^[a-z0-9_.:-]{1,64}$/.test(failure.message) ? failure.message : "send_failed";
-      }
-    }
-    if (error) await db.execute(sql`update staff_notification_emails set last_error = ${error} where id = ${row.id}`);
+  for (const { userId, notice } of fresh) {
+    const to = addresses.get(userId);
+    if (!to) continue;
+    const rendered = renderStaffNoticeEmail({ orgName, notice, url: `${BASE_URL.replace(/\/$/, "")}${notice.href ?? "/inbox"}` });
+    sendEmail({ to, ...rendered }, orgName).catch(() => console.error("staff_notice_email_failed"));
   }
-  return sent;
 }

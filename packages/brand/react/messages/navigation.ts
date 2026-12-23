@@ -14,8 +14,6 @@ export interface NavigationMessages {
   stepError: string;
   stepUpcoming: string;
   stepCurrent: string;
-  /** AnchorNav's landmark name and visible title when it is given none. */
-  onThisPage: string;
   /** TopBar's narrow-screen navigation. */
   page: string;
   /** TopBar's back link, given the parent page's name. */
@@ -45,7 +43,6 @@ export interface NavigationMessages {
   view: string;
 }
 
-/** The English words, exactly as the library wrote them before they moved here. */
 export const NAVIGATION_MESSAGES: NavigationMessages = {
   pagination: 'Pagination',
   range: (from, to, total) => `${from} to ${to}${total === undefined ? '' : ` of ${total}`}`,
@@ -55,7 +52,6 @@ export const NAVIGATION_MESSAGES: NavigationMessages = {
   stepError: 'Error',
   stepUpcoming: 'Upcoming',
   stepCurrent: 'Current step',
-  onThisPage: 'On this page',
   page: 'Page',
   backTo: label => `Back to ${label}`,
   backToParent: 'Back to parent page',

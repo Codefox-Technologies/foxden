@@ -13,15 +13,10 @@ const callRequestBody = agentRef.extend({
   fennecContactId: z.string().regex(/^[A-Za-z0-9_.:-]{1,120}$/).nullable().optional(),
 }).strict();
 
-/** How long `POST` waits for her console to take the request, and how often it looks (her idle console polls every second). */
 const PICKUP_WAIT_MS = 8000, PICKUP_LOOK_MS = 500;
 const noStore = { "cache-control": "no-store" };
 
-/**
- * Bastian: an assistant asks her open console to place a call. Nothing is dialled here: the console takes the
- * request on its next offers poll and dials it through `POST /api/agent/dial`, as its Call button does. The answer waits
- * a few seconds for that, so it usually already carries the call (`interactionId`) or the refusal.
- */
+/** Nothing is dialled here: her open console takes the request on its next offers poll and dials it. */
 export async function POST(req: Request) {
   const user = await consoleUser(req, true);
   if (user instanceof Response) return user;
@@ -41,7 +36,6 @@ export async function POST(req: Request) {
   return Response.json(view, { headers: noStore });
 }
 
-/** One of her requests: pending, dialling (with the call's progress), refused (why) or expired. */
 export async function GET(req: Request) {
   const user = await consoleUser(req, false);
   if (user instanceof Response) return user;

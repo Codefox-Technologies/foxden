@@ -3,17 +3,8 @@
 import { SegmentError, type ErrorBoundaryProps } from "@/components/route-states";
 
 /**
- * The densest page in the app: ten independent reads in one render — the deal,
- * its contacts, quotes, paper, tasks, timeline, the forecast card and the
- * prediction panel — and the page a rep sits on during a call. Under the
- * app-wide boundary a throw in any one panel said "something went wrong"
- * without saying it was this deal, so the rep could not tell whether the app
- * was down or the record was bad. This one says which, and that the rest of
- * the pipeline is fine.
- *
- * Board and list are unaffected by whatever this deal's panels did, so they are
- * the way out; `reset()` re-runs only this deal. The message it does not render
- * would carry the deal id and customer names.
+ * Says it is this deal that failed, not the app. Never render the message: it would carry the deal id and
+ * customer names.
  */
 export default function DealError(props: ErrorBoundaryProps) {
   return (

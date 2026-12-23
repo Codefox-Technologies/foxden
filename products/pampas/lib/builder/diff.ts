@@ -1,4 +1,4 @@
-import type { Field, FieldType, FormDefinition, Option } from "@codefoxai/pampas-core";
+import type { Field, FieldType, FormDefinition } from "@codefoxai/pampas-core";
 
 type FieldSummary = Pick<Field, "id" | "key" | "label" | "type">;
 
@@ -13,21 +13,18 @@ export type DefinitionDiff = {
   rulesRemoved: number;
 };
 
+/** The options of a question that came and went, a matrix's rows and columns among them. */
 function optionChanges(
   fieldKey: string,
-  previous: readonly Option[] | undefined,
-  next: readonly Option[] | undefined,
+  previous: Field | undefined,
+  next: Field | undefined,
 ): Pick<DefinitionDiff, "optionsAdded" | "optionsRemoved"> {
-  const previousById = new Map((previous ?? []).map((option) => [option.id, option]));
-  const nextById = new Map((next ?? []).map((option) => [option.id, option]));
-  return {
-    optionsAdded: [...nextById.values()]
-      .filter((option) => !previousById.has(option.id))
-      .map((option) => ({ fieldKey, label: option.label })),
-    optionsRemoved: [...previousById.values()]
-      .filter((option) => !nextById.has(option.id))
-      .map((option) => ({ fieldKey, label: option.label })),
-  };
+  const missing = (from: Field | undefined, to: Field | undefined) =>
+    (["options", "rows", "columns"] as const).flatMap((part) => {
+      const kept = new Set(to?.[part]?.map((option) => option.id));
+      return (from?.[part] ?? []).filter((option) => !kept.has(option.id)).map((option) => ({ fieldKey, label: option.label }));
+    });
+  return { optionsAdded: missing(next, previous), optionsRemoved: missing(previous, next) };
 }
 
 export function definitionDiff(
@@ -55,7 +52,7 @@ export function definitionDiff(
   for (const field of next.fields) {
     const previousField = previousById.get(field.id);
     if (!previousField) {
-      diff.optionsAdded.push(...optionChanges(field.key, undefined, field.options).optionsAdded);
+      diff.optionsAdded.push(...optionChanges(field.key, undefined, field).optionsAdded);
       continue;
     }
     if (field.type !== previousField.type) {
@@ -69,14 +66,14 @@ export function definitionDiff(
     if (field.required !== previousField.required) {
       diff.requiredToggled.push({ id: field.id, key: field.key, required: field.required });
     }
-    const options = optionChanges(field.key, previousField.options, field.options);
+    const options = optionChanges(field.key, previousField, field);
     diff.optionsAdded.push(...options.optionsAdded);
     diff.optionsRemoved.push(...options.optionsRemoved);
   }
 
   for (const field of previousFields) {
     if (nextById.has(field.id)) continue;
-    diff.optionsRemoved.push(...optionChanges(field.key, field.options, undefined).optionsRemoved);
+    diff.optionsRemoved.push(...optionChanges(field.key, field, undefined).optionsRemoved);
   }
 
   const previousRules = new Set((previous?.logic ?? []).map((rule) => rule.id));

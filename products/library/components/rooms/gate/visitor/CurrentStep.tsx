@@ -24,10 +24,8 @@ import { VerifyAddress } from "./VerifyAddress";
 import { WaitingRefresh } from "./WaitingRefresh";
 
 /**
- * The step a visitor is on, as they take it: on the gate's own page (`/r/<t>/gate`) and in the sheet over a
- * shut item (UnlockSheet). Each form's action goes back to the gate, carrying where they came from (`then`);
- * the gate sends them on to the item once it opens, or back to the sheet for the next step. While they wait on
- * someone, the page asks again by itself (WaitingRefresh).
+ * On the gate's own page and in the sheet over a shut item (UnlockSheet). `then` carries where they came
+ * from: the gate sends them on once it opens, or back to the sheet for the next step.
  */
 export function CurrentStep({ token, then, step, contact, mail, inviteeName, inviteeEmail, given, who, opens = false }: {
   token: string;
@@ -39,7 +37,6 @@ export function CurrentStep({ token, then, step, contact, mail, inviteeName, inv
   inviteeEmail: string;
   given: Record<string, string>;
   who: Taker;
-  /** Taking this step opens the item they came for: its button says so ("Accept and open"). */
   opens?: boolean;
 }) {
   const s = step.state;
@@ -55,7 +52,7 @@ export function CurrentStep({ token, then, step, contact, mail, inviteeName, inv
       }
       case "verify-email": {
         const c = step.config as VerifyEmailConfig;
-        // No email to send the code by: said once, plainly, rather than a button that can only fail (readiness L02).
+        // No email to send the code by: said once, plainly, rather than a button that can only fail.
         if (!mail) return <p className={styles.lede}>This step sends a code by email, which cannot be sent at the moment. {contact ? `Write to ${contact} about it.` : "Ask the person who shared this."}</p>;
         return <VerifyAddress fixed={asksForAddress(c) ? null : maskAddress(inviteeEmail)} request={gateRequestCodeAction.bind(null, token, id)} check={gateCheckCodeAction.bind(null, token, id, then)} />;
       }
@@ -90,9 +87,8 @@ export function CurrentStep({ token, then, step, contact, mail, inviteeName, inv
 }
 
 /**
- * The deal's own document, as its signatory takes it: Fennec hands the signing link only to an address a code
- * proved in this room, so until theirs is proved the step asks for the code right here, as a Corsac signing step
- * does, instead of a button that could only be refused.
+ * Fennec hands the signing link only to an address a code proved in this room, so until theirs is proved
+ * the step asks for the code here.
  */
 async function DealDocument({ token, then, step, who, mail, contact }: { token: string; then: string | null; step: StepView; who: Taker; mail: boolean; contact: string | null }) {
   const id = step.step.id;

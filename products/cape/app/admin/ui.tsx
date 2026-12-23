@@ -1,6 +1,6 @@
 "use client";
 
-import { cloneElement, createContext, isValidElement, useContext, useEffect, useId, useRef, useState, useCallback, type ReactNode, type ReactElement, type Ref, type Dispatch, type SetStateAction } from "react";
+import { cloneElement, createContext, isValidElement, useContext, useEffect, useId, useRef, useState, useCallback, type ReactNode, type ReactElement, type Ref, type Dispatch, type SetStateAction, type FormEvent } from "react";
 import styles from "./Admin.module.css";
 import { adminRefusal } from "./refusals";
 import { Loading as SkeletonStatus, SkeletonCard, SkeletonText } from "@/packages/brand/react/Skeleton";
@@ -9,18 +9,18 @@ import { Field as LibraryField, FormActions } from "@/packages/brand/react/Form"
 import { SettingsSection } from "@/packages/brand/react/Layouts";
 import { VisuallyHidden } from "@/packages/brand/react/Spinner";
 import { LoadFailed } from "../components/States";
-import { useConfirm, type Confirm } from "@/packages/brand/react/Dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle, useConfirm, type Confirm } from "@/packages/brand/react/Dialog";
 import { dismissToast, toast } from "@/packages/brand/react/Toaster";
 
 export class ApiError extends Error {
-  /** `body`: the whole refusal (stage 8b-2: a 409's `inFlight` count and `message`). Words: `./refusals` (review F5, I6). */
+  /** `body` is the whole refusal: a 409's `inFlight` count and `message`. */
   constructor(public status: number, public code: string, public issues: unknown, public body: Record<string, unknown> = {}) {
     super(adminRefusal(status, code, body));
   }
 }
 export async function request<T>(url: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> {
   const response = await fetch(url, { method, credentials: "same-origin", cache: "no-store", signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10000)]) : AbortSignal.timeout(10000), ...(body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }) });
-  // Review F5 (I6): a proxy's page (not JSON) is a failure of the request, worded by its status.
+  // A proxy's page (not JSON) is a failure of the request, worded by its status.
   const data = await response.json().catch(() => null);
   if (!response.ok || data === null) throw new ApiError(response.ok ? 502 : response.status, data?.code, data?.issues, data ?? {});
   return data;
@@ -28,9 +28,7 @@ export async function request<T>(url: string, method = "GET", body?: unknown, si
 export function errorMessage(error: unknown) {
   return error instanceof ApiError ? error.message : "Connection lost or request timed out. Refresh to check the saved state before retrying.";
 }
-/** CC-32: an action that failed, as the den toast: `title` in the action's own words, the reason in Cape's (`words`: a
- *  screen's own refusal words where it has them, Provider's or a campaign's). Not the library's `toastError`, which
- *  would say "signal timed out" for `request`'s timeout. A form's refusal stays under its fields instead. */
+/** Not the library's `toastError`, which would say "signal timed out" for `request`'s timeout. */
 export function toastFailure(title: string, error: unknown, words: (error: unknown) => string = errorMessage) {
   return toast(title, { tone: "danger", description: words(error) });
 }
@@ -59,18 +57,13 @@ export function useResource<T>(url: string, poll = 0) {
   }, [url, revision, poll]);
   return { data, setData, error, loading, refresh };
 }
-/** What went wrong, in words; signed out, the way back in. */
 function refusalWords(error: unknown) {
   return <>{errorMessage(error)}{error instanceof ApiError && error.status === 401 && <> <a href="/login">Sign in</a></>}</>;
 }
-/** A refusal, where it happened (G7): the library's danger alert, which `Editor` focuses. */
 export function Feedback({ error, ref }: { error: unknown; ref?: Ref<HTMLDivElement> }) {
   if (!error) return null;
   return <Alert ref={ref} tone="danger" live="assertive">{refusalWords(error)}</Alert>;
 }
-/** The wait as the screen's shape (announced once), then — the read refused — what went wrong and Try again. `shape`:
- * "page" — two section cards, for a screen with nothing yet; "inline" — a few lines, inside a section already drawn.
- * `message`: a screen's own words for the refusal (Provider's), in place of the shared admin words. */
 export function Loading({ resource, shape = "page", message }: { resource: { error: unknown; loading: boolean; refresh: () => void }; shape?: "page" | "inline"; message?: ReactNode }) {
   if (!resource.loading) return <LoadFailed bare={shape === "inline"} message={message ?? refusalWords(resource.error)} onRetry={resource.refresh} />;
   return <SkeletonStatus>{shape === "page" ? <div className={styles.stack}><SkeletonCard lines={3} /><SkeletonCard lines={3} /></div> : <SkeletonText lines={3} />}</SkeletonStatus>;
@@ -142,11 +135,8 @@ export function issueFields(issues: unknown): Fields {
   return fields;
 }
 const FieldErrors = createContext<Fields>({});
-/** Stage 8b-2: a form that isn't an `Editor` gives its fields the API's issues by path (`Field`'s `name`). */
+/** A form that isn't an `Editor` gives its fields the API's issues by path (`Field`'s `name`). */
 export const FieldErrorsProvider = FieldErrors.Provider;
-/** A labelled control: the library's `Field`, its error read from the form's refusal by `name`. `hiddenPrefix` and
- * `hiddenSuffix` are read by assistive tech but not drawn (a schedule row shows "opens" beside "Monday" and is
- * announced "Monday opens"). `width` caps a short value's field. */
 export function Field({ name, label, children, hint, hiddenPrefix, hiddenSuffix, width = "full" }: { name: string; label: string; children: (props: { id: string; "aria-invalid": boolean; "aria-describedby"?: string }) => ReactNode; hint?: string; hiddenPrefix?: string; hiddenSuffix?: string; width?: "full" | "short" | "medium" }) {
   const id = useId();
   const error = useContext(FieldErrors)[name];
@@ -159,51 +149,93 @@ export function Field({ name, label, children, hint, hiddenPrefix, hiddenSuffix,
     {native ? cloneElement(control as ReactElement<{ "aria-describedby"?: string }>, { "aria-describedby": undefined }) : control}
   </LibraryField>;
 }
-export function Editor<T>({ id, initial, save, children, title, onSaved, savedLabel, description, submitLabel = "Save", submitName, aside, heading, className, extraActions }: {
-  /** The form's id, for a link to this section (Calling's "#where"). */
-  id?: string;
-  initial: T; save: (draft: T) => Promise<T>; children: (draft: T, setDraft: Dispatch<SetStateAction<T>>) => ReactNode; title: string; onSaved?: (value: T) => void;
-  /** CC-32: the success toast's words; "<title> saved." unless given. `null`: the save posts its own (its words depend on the answer). */
-  savedLabel?: string | null;
-  /** One line under the heading saying what the section changes. */
-  description?: ReactNode; submitLabel?: string;
-  /** Drawn beside the fields on wide screens (the Numbers offer-card preview). */
-  aside?: (draft: T) => ReactNode;
-  /** The section's visible title in place of `title`; the form keeps `title` as its accessible name. */
-  heading?: ReactNode; className?: string;
-  /** Review F5 (M8): drawn after Save; a function is told whether the form has unsaved changes. */
-  extraActions?: ReactNode | ((dirty: boolean) => ReactNode);
-  /** Review F5 (M8): Save's accessible name where several forms share a page (Users: "Save agent@…"). */
-  submitName?: string;
-}) {
+function useEditor<T>(initial: T, save: (draft: T) => Promise<T>, done: (value: T) => void, title: string, savedLabel?: string | null) {
   const [draft, setDraft] = useState(initial);
   const [baseline, setBaseline] = useState(initial);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
-  // One toast per form: pressing Save again takes the last answer away first, as the inline "Saved." used to go.
   const answer = `saved${useId()}`;
   const dirty = JSON.stringify(draft) !== JSON.stringify(baseline);
   useDirty(dirty);
   const errors = error instanceof ApiError ? issueFields(error.issues) : {};
   const refusal = useRef<HTMLDivElement>(null);
   useEffect(() => { if (error) refusal.current?.focus(); }, [error]);
-  return <form id={id} aria-label={title} className={className} onSubmit={async event => {
+  const submit = async (event: FormEvent) => {
     event.preventDefault(); if (lock.current) return; lock.current = true; setBusy(true); setError(null); dismissToast(answer);
     try {
-      const result = await save(draft); setDraft(result); setBaseline(result); onSaved?.(result);
+      const result = await save(draft); setDraft(result); setBaseline(result); done(result);
       if (savedLabel !== null) toast(savedLabel ?? `${title} saved.`, { tone: "success", id: answer });
     }
-    catch (failure) { setError(failure); }
+    catch (failure) { setError(failure); toastFailure(`${title}: not saved`, failure); }
     finally { lock.current = false; setBusy(false); }
-  }}><SettingsSection title={heading ?? title} description={description}>
+  };
+  const change: Dispatch<SetStateAction<T>> = value => { setError(null); setDraft(value); };
+  const refused = !!error && <div className={styles.refusal}><Feedback ref={refusal} error={error} />
+    {Object.keys(errors).length > 0 && <ul className={styles.issues}>{Object.entries(errors).map(([name, message]) => <li key={name}>{message}</li>)}</ul>}</div>;
+  return { draft, change, dirty, busy, errors, refused, submit };
+}
+
+export function Editor<T>({ id, initial, save, children, title, onSaved, savedLabel, description, submitLabel = "Save", submitName, aside, heading, className, extraActions, allowUnchanged = false, actions }: {
+  id?: string;
+  initial: T; save: (draft: T) => Promise<T>; children: (draft: T, setDraft: Dispatch<SetStateAction<T>>) => ReactNode; title: string; onSaved?: (value: T) => void;
+  /**
+   * The success toast's words; "<title> saved." unless given. `null`: the save posts its own (its words depend on the
+   * answer).
+   */
+  savedLabel?: string | null;
+  description?: ReactNode; submitLabel?: string;
+  aside?: (draft: T) => ReactNode;
+  heading?: ReactNode; className?: string;
+  extraActions?: ReactNode | ((dirty: boolean) => ReactNode);
+  submitName?: string;
+  /** Save works before anything is changed: the defaults on screen are themselves the choice (a list's first Save). */
+  allowUnchanged?: boolean;
+  actions?: ReactNode;
+}) {
+  const form = useEditor(initial, save, value => onSaved?.(value), title, savedLabel);
+  return <form id={id} aria-label={title} className={className} onSubmit={form.submit}><SettingsSection title={heading ?? title} description={description} actions={actions}>
     <div className={aside ? styles.withAside : undefined}>
-      <FieldErrors.Provider value={errors}><fieldset disabled={busy} className={styles.fields}>{children(draft, value => { setError(null); setDraft(value); })}</fieldset></FieldErrors.Provider>
-      {aside && <div className={styles.aside}>{aside(draft)}</div>}
+      <FieldErrors.Provider value={form.errors}><fieldset disabled={form.busy} className={styles.fields}>{children(form.draft, form.change)}</fieldset></FieldErrors.Provider>
+      {aside && <div className={styles.aside}>{aside(form.draft)}</div>}
     </div>
-    {/* The refusal takes the focus (G7); the draft stays as typed. */}
-    {!!error && <div className={styles.refusal}><Feedback ref={refusal} error={error} />
-      {Object.keys(errors).length > 0 && <ul className={styles.issues}>{Object.entries(errors).map(([name, message]) => <li key={name}>Validation: {message}</li>)}</ul>}</div>}
-    <FormActions className={styles.actions}><span role="status" className={styles.saveState} data-dirty={dirty || undefined}>{dirty ? "Unsaved changes" : ""}</span>{typeof extraActions === "function" ? extraActions(dirty) : extraActions}<button className="fx-btn fx-btn-primary" disabled={busy || !dirty} aria-label={submitName && !busy ? submitName : undefined}>{busy ? "Saving…" : submitLabel}</button></FormActions>
+    {form.refused}
+    <FormActions className={styles.actions}><span role="status" className={styles.saveState} data-dirty={form.dirty || undefined}>{form.dirty ? "Unsaved changes" : ""}</span>{typeof extraActions === "function" ? extraActions(form.dirty) : extraActions}<button className="fx-btn fx-btn-primary" disabled={form.busy || !(form.dirty || allowUnchanged)} aria-label={submitName && !form.busy ? submitName : undefined}>{form.busy ? "Saving…" : submitLabel}</button></FormActions>
   </SettingsSection></form>;
+}
+
+export function EditorDialog<T>({ open, onClose, title, description, initial, save, children, submitLabel = "Save", savedLabel, onSaved, size = "md", extraActions }: {
+  open: boolean; onClose: () => void; title: string; description?: ReactNode; initial: T; save: (draft: T) => Promise<T>;
+  children: (draft: T, setDraft: Dispatch<SetStateAction<T>>) => ReactNode; submitLabel?: string; savedLabel?: string | null; onSaved?: (value: T) => void;
+  size?: "sm" | "md" | "lg" | "xl";
+  extraActions?: ReactNode;
+}) {
+  const confirm = useConfirm();
+  const dirty = useRef(false);
+  const close = async () => {
+    if (dirty.current && !(await confirm({ title: "Close without saving?", message: "Your changes in this window will be lost.", confirmLabel: "Close", cancelLabel: "Keep editing", tone: "danger" }).catch(() => false))) return;
+    onClose();
+  };
+  return <Dialog open={open} onOpenChange={next => { if (!next) void close(); }}>
+    <DialogContent size={size} closeLabel="Close">
+      <DialogTitle>{title}</DialogTitle>
+      {description != null && <DialogDescription>{description}</DialogDescription>}
+      {open && <DialogForm title={title} initial={initial} save={save} savedLabel={savedLabel} submitLabel={submitLabel} extraActions={extraActions} dirtyRef={dirty}
+        onDone={value => { dirty.current = false; onSaved?.(value); onClose(); }} onCancel={() => void close()}>{children}</DialogForm>}
+    </DialogContent>
+  </Dialog>;
+}
+function DialogForm<T>({ title, initial, save, savedLabel, submitLabel, extraActions, dirtyRef, onDone, onCancel, children }: {
+  title: string; initial: T; save: (draft: T) => Promise<T>; savedLabel?: string | null; submitLabel: string; extraActions?: ReactNode;
+  dirtyRef: { current: boolean }; onDone: (value: T) => void; onCancel: () => void; children: (draft: T, setDraft: Dispatch<SetStateAction<T>>) => ReactNode;
+}) {
+  const form = useEditor(initial, save, onDone, title, savedLabel);
+  dirtyRef.current = form.dirty;
+  return <form aria-label={title} onSubmit={form.submit} className={styles.dialogForm}>
+    <FieldErrors.Provider value={form.errors}><fieldset disabled={form.busy} className={styles.fields}>{children(form.draft, form.change)}</fieldset></FieldErrors.Provider>
+    {form.refused}
+    <DialogFooter className={styles.dialogFoot}>{extraActions}<span role="status" className={styles.saveState} data-dirty={form.dirty || undefined}>{form.dirty ? "Unsaved changes" : ""}</span>
+      <button type="button" className="fx-btn" onClick={onCancel}>Cancel</button>
+      <button className="fx-btn fx-btn-primary" disabled={form.busy || !form.dirty}>{form.busy ? "Saving…" : submitLabel}</button></DialogFooter>
+  </form>;
 }

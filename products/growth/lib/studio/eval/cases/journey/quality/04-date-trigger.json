@@ -1,0 +1,95 @@
+{
+  "id": "04-date-trigger",
+  "about": "A date-triggered journey",
+  "brief": "Email: how a refit goes, and the new range. Link: https://larkmoor.example/racking-2027",
+  "voice": null,
+  "start": {
+    "subject": "Welcome to Larkmoor",
+    "text": "Welcome to Larkmoor. We fit racking across the north. Our range: https://larkmoor.example/racking-2027"
+  },
+  "journey": {
+    "name": "Renewal reminder",
+    "trigger": "have a service date coming up",
+    "n": 2,
+    "m": 2,
+    "wait": "2 weeks before the date"
+  },
+  "material": [
+    {
+      "id": "library:page/pge_rack2027",
+      "ref": "page/pge_rack2027",
+      "kind": "page",
+      "title": "Racking range 2027",
+      "at": "2026-11-20T09:00:00.000Z",
+      "url": "https://library.larkmoor.example/p/pge_rack2027",
+      "summary": [],
+      "speakers": [],
+      "lines": [
+        {
+          "n": 1,
+          "text": "The 2027 racking range lands in January."
+        },
+        {
+          "n": 2,
+          "text": "Order at https://larkmoor.example/racking-2027"
+        },
+        {
+          "n": 3,
+          "text": "Bays from 2.4 m to 4.8 m high, fitted on site."
+        }
+      ],
+      "outside_words": false,
+      "cut": false
+    }
+  ],
+  "good": {
+    "name": "Welcome, part two",
+    "subjects": [
+      {
+        "subject": "What we fit and how",
+        "preview": "Three days in: the range"
+      },
+      {
+        "subject": "The 2027 range lands in January",
+        "preview": "Bays from 2.4 m"
+      },
+      {
+        "subject": "How a refit goes",
+        "preview": "From plan to handover"
+      }
+    ],
+    "blocks": [
+      {
+        "type": "heading",
+        "text": "What we fit, and how"
+      },
+      {
+        "type": "text",
+        "paragraphs": [
+          "Hello {first_name}, three days ago you joined us. Here is how a refit goes, from the plan to the handover.",
+          "The 2027 range lands in January, with bays from 2.4 m to 4.8 m."
+        ]
+      },
+      {
+        "type": "button",
+        "label": "See the range",
+        "href": "https://larkmoor.example/racking-2027"
+      }
+    ],
+    "explanation": "Follows on from the welcome email."
+  },
+  "expect": {
+    "must_mention": [
+      "2027"
+    ],
+    "figures_allowed": 1,
+    "placeholders": [
+      0,
+      2
+    ],
+    "links_allowed": [
+      "https://larkmoor.example/racking-2027"
+    ],
+    "sign_off": false
+  }
+}

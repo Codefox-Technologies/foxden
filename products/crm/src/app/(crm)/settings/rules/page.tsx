@@ -10,12 +10,17 @@ import { StatTile } from "@brand/react/feedback";
 import { ListFilterBar } from "@/components/list-filter-bar";
 import { FilterMenu } from "@brand/react/Filter";
 import { EmptyState } from "@brand/react/feedback";
-import { SettingsPageHeader, SettingsSection } from "../components";
+import { SettingsPageHeader, SettingsSection, SettingsStack } from "../components";
+import { BackgroundOptions } from "./background-options";
 import { NewRule } from "./new-rule";
 import { RuleRow } from "./rule-row";
 import { RoutingForm } from "./routing-form";
+import { DateReminderForm } from "./date-reminder-form";
+import { SequencesEnded } from "./sequences-ended";
 import { routingRuleOf } from "@/modules/automations/routing";
-import { paperReach, withPaperState } from "@/modules/automations/paper-rules";
+import { dateReminderOf } from "@/modules/automations/date-reminder";
+import { dealDateFields } from "@/modules/deals/date-rules";
+import { withRuleState } from "@/modules/automations/rule-state";
 
 export const dynamic = "force-dynamic";
 
@@ -29,12 +34,12 @@ export default async function RulesPage({
     ? (params.trigger as (typeof ruleTrigger.enumValues)[number])
     : undefined;
   const state = params.state === "enabled" || params.state === "paused" || params.state === "inactive" ? params.state : undefined;
-  // "Routing rules…" on the New lead form (PROC-10) lists the lead_created rules,
-  // and opens the routing form (K5: no JSON) while there are none.
+  // "Routing rules..." on the New lead form lists the lead_created rules, and opens the routing form while
+  // there are none.
   const routing = params.new === "routing" && trigger === "lead_created";
   const filtered = Boolean(trigger || state);
 
-  const [user, t, tc, tp, listed, brandRows, everyRule, people, tcm] = await Promise.all([
+  const [user, t, tc, tp, listed, brandRows, everyRule, people, tcm, dates] = await Promise.all([
     requireUser(),
     getTranslations("settings.rules"),
     getTranslations("common"),
@@ -50,18 +55,16 @@ export default async function RulesPage({
       )
       .orderBy(asc(automationRules.createdAt)),
     db.select().from(brands),
-    // The two counters are the whole rule set, not the filtered view — they are
-    // the links that DO the filtering, so a count that moved when you pressed
-    // one would be measuring itself.
-    db.select({ enabled: automationRules.enabled, trigger: automationRules.trigger, actions: automationRules.actions }).from(automationRules),
-    // Who the routing form can name: the people, not the agents (as round robin picks).
+    // The whole rule set, not the filtered view: these counters are the links that do the filtering.
+    db.select({ enabled: automationRules.enabled, trigger: automationRules.trigger, conditions: automationRules.conditions, actions: automationRules.actions }).from(automationRules),
+    // People, not agents, as round robin picks.
     db.select({ id: users.id, name: users.name }).from(users).where(and(isNull(users.disabledAt), eq(users.kind, "person"))).orderBy(asc(users.name)),
     getTranslations("common"),
+    dealDateFields(db),
   ]);
-  // A paper rule this instance cannot run is shown inactive, with what it needs (paper-rules.ts).
-  const reach = paperReach();
-  const allRules = withPaperState(everyRule, reach);
-  const rules = withPaperState(listed, reach).filter((r) => (state === "inactive") === Boolean(r.inactive) || !state);
+  // A rule this instance cannot run is shown inactive, with why (rule-state.ts).
+  const allRules = await withRuleState(db, everyRule);
+  const rules = (await withRuleState(db, listed)).filter((r) => (state === "inactive") === Boolean(r.inactive) || !state);
   const channels = contactSource.enumValues.map((value) => ({ value, label: tcm(`sourceChannels.${value}`) }));
   const brandName = new Map(brandRows.map((b) => [b.id, b.name]));
   const brandOptions = brandRows.map((b) => ({ id: b.id, name: b.name }));
@@ -80,6 +83,9 @@ export default async function RulesPage({
             <span className="flex flex-wrap gap-2">
               <Popup variant="secondary" size="default" label={t("routing.button")} title={t("routing.title")} description={t("routing.description")} dialogSize="lg" defaultOpen={routing && rules.length === 0}>
                 <RoutingForm people={people} channels={channels} />
+              </Popup>
+              <Popup variant="secondary" size="default" label={t("reminder.button")} title={t("reminder.title")} description={t("reminder.description")} dialogSize="lg">
+                <DateReminderForm dates={dates} />
               </Popup>
               <Popup variant="primary" size="default" icon={<Plus className="size-4" aria-hidden />} label={t("newRule")} title={t("newRule")} description={t("newRuleHint")} dialogSize="lg">
                 <NewRule brands={brandOptions} triggers={ruleTrigger.enumValues} help={t("intro")} />
@@ -105,6 +111,8 @@ export default async function RulesPage({
           <StatTile label={t("inactive")} value={inactiveCount} tone="neutral" href="/settings/rules?state=inactive" />
         ) : null}
       </div>
+      <SettingsStack>
+      {isAdmin ? <SequencesEnded /> : null}
       <SettingsSection title={t("listTitle")} description={t("summary")} actions={<Badge tone="outline">{allRules.length}</Badge>} flush>
         <div className="px-5 pt-4">
           <ListFilterBar>
@@ -156,7 +164,7 @@ export default async function RulesPage({
           <Table className="fx-table-stack table-fixed">
             <thead>
               <tr>
-                <Th className="w-16">{t("filterState")}</Th>
+                <Th className="w-24">{t("filterState")}</Th>
                 <Th>{t("rule")}</Th>
                 <Th className="w-28">
                   <span className="sr-only">{tc("edit")}</span>
@@ -177,11 +185,14 @@ export default async function RulesPage({
                   actions: JSON.stringify(rule.actions, null, 2),
                   enabled: rule.enabled,
                   inactive: rule.inactive,
+                  stepsOff: rule.stepsOff,
                 }}
                 brands={brandOptions}
                 triggers={ruleTrigger.enumValues}
                 isAdmin={isAdmin}
                 routing={routingRuleOf(rule)}
+                reminder={dateReminderOf(rule)}
+                dates={dates}
                 people={people}
                 channels={channels}
               />
@@ -190,6 +201,8 @@ export default async function RulesPage({
           </Table>
         )}
       </SettingsSection>
+      {isAdmin ? <BackgroundOptions /> : null}
+      </SettingsStack>
     </div>
   );
 }

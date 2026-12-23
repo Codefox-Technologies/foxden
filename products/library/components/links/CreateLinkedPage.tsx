@@ -5,14 +5,15 @@ import { isRedirect, toastError } from "@/packages/brand/react/toast-store";
 import { createLinkedPageAction } from "@/app/(app)/actions";
 
 /** One click from an unresolved link to the page it names (§7.3), made in the space the link names. */
-export function CreateLinkedPage({ spaceId, title }: { spaceId: string; title: string }) {
+export function CreateLinkedPage({ spaceId, title, spaceName }: { spaceId: string; title: string; spaceName?: string }) {
+  const label = spaceName ? `Create in ${spaceName}` : "Write this page";
   const [pending, start] = useTransition();
   return (
     <button
       type="button"
       className="fx-btn fx-btn-sm"
       disabled={pending}
-      aria-label={`Write this page: ${title}`}
+      aria-label={`${label}: ${title}`}
       onClick={() =>
         start(async () => {
           try {
@@ -26,7 +27,7 @@ export function CreateLinkedPage({ spaceId, title }: { spaceId: string; title: s
         })
       }
     >
-      Write this page
+      {label}
     </button>
   );
 }

@@ -9,35 +9,23 @@ import { isOverviewWidget, overviewCardShown, overviewOrder, overviewRuns, overv
 import { BOOKED_NOTE, MEETINGS_NOTE, OUTREACH_GRID, touchesNote } from "./overview-shared";
 import { OverviewWidgetSkeleton } from "./overview-board";
 
-/** The Overview's own shape while its reporting queries load, section by
- * section, so nothing jumps when it arrives (Dorian): the cards the
- * person signed in sees, in their order, under the same part headings
- * (`overviewRuns`, as the page groups them), each widget in its own boxes;
- * the CRM's layout hands their layout down, so this fetches nothing (Corwin).
- * Data decides some heights (how many tasks, a meeting nobody
- * marked), and there the usual case is drawn. */
+/**
+ * The Overview's own shape while its queries load. The CRM's layout hands their layout down, so this
+ * fetches nothing. Where data decides a height, the usual case is drawn.
+ */
 
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 
-/** A line box of the real text's height, the bar centred in it. */
 const Line = ({ height, children }: { height: number; children: ReactNode }) => (
   <div className="flex items-center" style={{ height }}>{children}</div>
 );
 
-/** Static words the page prints, as bars that wrap exactly as the words do. */
 const Words = ({ className, children }: { className: string; children: string }) => (
   <p className={className} aria-hidden>
     <span className="fx-skel text-transparent" style={{ display: "inline", height: "auto", boxDecorationBreak: "clone", WebkitBoxDecorationBreak: "clone" }}>{children}</span>
   </p>
 );
 
-/**
- * A part's head on its rule, in the page's classes: the name with its line
- * beside it as their words in outline, so the line wraps where the page's does
- * (to three rows on a phone), and on the first In these dates the dates'
- * controls. The dates are the period's, which the skeleton stands in for with
- * a week's.
- */
 const PartHead = ({ part, controls = false }: { part: string; controls?: boolean }) => part === "In these dates" ? (
   <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-border pb-2">
     <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5">
@@ -54,7 +42,6 @@ const PartHead = ({ part, controls = false }: { part: string; controls?: boolean
   </div>
 );
 
-/** A widget's own name over it (`text-lg`), with the line or link beside it. */
 const WidgetTitle = ({ width = 180, aside }: { width?: number; aside?: number }) => (
   <div className="mb-4 flex items-center justify-between gap-3">
     <Line height={30}><Skeleton width={width} height={18} /></Line>
@@ -62,7 +49,6 @@ const WidgetTitle = ({ width = 180, aside }: { width?: number; aside?: number })
   </div>
 );
 
-/** One tile of Meetings, Outreach or Pipeline movement: the label, the figure, its hint, and the stretch before under it. */
 const Tile = ({ before = false }: { before?: boolean }) => (
   <>
     <div className={before ? "p-4 pb-2" : "p-4"}>
@@ -74,7 +60,6 @@ const Tile = ({ before = false }: { before?: boolean }) => (
   </>
 );
 
-/** A Leads card (`LeadInventory`): the head, three columns of stages, then the note and the link. To date each stage says where its leads are now. */
 const LeadCard = ({ toDate }: { toDate: boolean }) => (
   <div className="fx-card overflow-hidden">
     <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4 pb-3">
@@ -87,7 +72,6 @@ const LeadCard = ({ toDate }: { toDate: boolean }) => (
           <Line height={27}><Skeleton height={14} /></Line>
           <Skeleton height={4} className="mt-2.5" />
         </div>
-        {/* Contacted, third on the first row, also counts the leads that moved back, which runs its line to two. */}
         {toDate && <div className="flex flex-col justify-center gap-2 px-2 pb-1" style={{ height: i === 2 ? 44 : 24 }}>
           <Skeleton width="80%" height={12} />{i === 2 && <Skeleton width="35%" height={12} />}
         </div>}
@@ -102,13 +86,10 @@ const LeadCard = ({ toDate }: { toDate: boolean }) => (
   </div>
 );
 
-/** The Overview's widgets, each in the boxes its component draws. */
 function Widget({ name, shows }: { name: OverviewWidgetKey; shows: (card: OverviewCardKey) => boolean }) {
   switch (name) {
-    // The calling targets: today, this week and today's net-new leads, then the target's button.
     case "callTargets": return <div className="fx-card grid divide-y divide-border overflow-hidden border-t-2 border-t-[var(--fx-accent)] sm:grid-cols-[1fr_1fr_1fr_auto] sm:divide-x sm:divide-y-0">
       <div className="px-5 py-3"><Line height={27}><Skeleton width="80%" height={14} /></Line><Skeleton height={6} className="mt-2" /></div>
-      {/* The week's count wraps under its label in a quarter of the row (beside it on a phone) and carries two lines of how the target is made. */}
       <div className="px-5 py-3">
         <Line height={27}><Skeleton width="70%" height={14} /></Line>
         <div className="max-sm:hidden"><Line height={28}><Skeleton width={80} height={16} /></Line></div>
@@ -118,7 +99,6 @@ function Widget({ name, shows }: { name: OverviewWidgetKey; shows: (card: Overvi
       <div className="px-5 py-3"><Line height={27}><Skeleton width="80%" height={14} /></Line><div className="mt-1.5"><Line height={20}><Skeleton width="45%" height={12} /></Line></div></div>
       <div className="flex items-center px-5 py-3"><Skeleton width={114} height="var(--fx-control-h)" /></div>
     </div>;
-    // Qualified pipeline: the three value cards, then a pipeline's stage row.
     case "pipelineNow": return <div>
       <WidgetTitle aside={130} />
       <div className="grid gap-3 md:grid-cols-3">{range(3).map((i) => <div key={i} className="fx-card p-5">
@@ -133,7 +113,6 @@ function Widget({ name, shows }: { name: OverviewWidgetKey; shows: (card: Overvi
     </div>;
     case "leadsToDate": return <LeadCard toDate />;
     case "leadProgress": return <LeadCard toDate={false} />;
-    // Meetings: four tiles with the stretch before, the line that adds them up, then the note.
     case "meetings": return <div>
       <WidgetTitle width={100} />
       <div className="fx-card overflow-hidden border-t-2 border-t-[var(--fx-accent)]">
@@ -143,7 +122,6 @@ function Widget({ name, shows }: { name: OverviewWidgetKey; shows: (card: Overvi
       <Words className="mt-3 text-xs">{MEETINGS_NOTE}</Words>
     </div>;
     case "outreach": {
-      // The tiles `OutreachSection` draws for these cards, on its grid; net-new leads carries the stretch before.
       const tiles = [shows("outreachAttempts"), true, true, "before", shows("connectRate"), shows("talkTime"), shows("avgCall"), true, true].filter(Boolean);
       const [grid, lastSpan] = OUTREACH_GRID[tiles.length] ?? OUTREACH_GRID[8]!;
       const people = shows("outreachPeople"), perDay = shows("outreachPerDay"), touches = shows("touchesBySide");
@@ -168,7 +146,6 @@ function Widget({ name, shows }: { name: OverviewWidgetKey; shows: (card: Overvi
             </div>)}</div>}
             {perDay && <div className="px-5 py-4">
               <div className="mb-3 flex flex-col justify-center gap-2" style={{ height: 40 }}><Skeleton width="95%" height={12} /><Skeleton width="20%" height={12} /></div>
-              {/* The columns, 88px, and the day under each. */}
               <Skeleton height={88} />
               <div className="mt-1"><Line height={15}><Skeleton height={10} /></Line></div>
             </div>}
@@ -177,12 +154,10 @@ function Widget({ name, shows }: { name: OverviewWidgetKey; shows: (card: Overvi
         {people && <Words className="mt-2 text-xs">{BOOKED_NOTE}</Words>}
       </div>;
     }
-    // Pipeline movement: one pipeline's four tiles and its stages, then the NDAs.
     case "pipelineMovement": return <div>
       <WidgetTitle width={170} aside={130} />
       <div className="fx-card overflow-hidden border-t-2 border-t-[var(--fx-accent)]">
         <div className="border-b border-border px-5 py-4"><Line height={24}><Skeleton width={140} height={14} /></Line></div>
-        {/* Fell off carries a line of where they fell off, which sets the row. */}
         <div className="grid grid-cols-2 border-b border-border lg:grid-cols-4">{range(4).map((i) => <div key={i} className="min-w-0 p-4 lg:border-r lg:last:border-r-0">
           <Line height={24}><Skeleton width="50%" height={14} /></Line>
           <div className="mt-3"><Line height={32}><Skeleton width={40} height={24} /></Line></div>
@@ -196,7 +171,6 @@ function Widget({ name, shows }: { name: OverviewWidgetKey; shows: (card: Overvi
       </div>
       <div className="mt-3"><Line height={24}><Skeleton width={360} height={14} style={{ maxWidth: "100%" }} /></Line></div>
     </div>;
-    // Next commitments: the head, the three counts, then the five earliest tasks, each under its record, and the line under them.
     case "commitments": return <div>
       <WidgetTitle width={120} aside={110} />
       <div className="mb-4"><Line height={20}><Skeleton width={260} height={12} /></Line></div>
@@ -210,10 +184,8 @@ function Widget({ name, shows }: { name: OverviewWidgetKey; shows: (card: Overvi
 }
 
 export default function OverviewLoading() {
-  // Outside the CRM's layout (a test) the team's starting layout of a fresh instance.
   const layout: OverviewLayout = useWorkspaceLayouts()?.overview ?? { order: overviewOrder([]), off: OVERVIEW_CARDS_OFF_DEFAULT, widgets: [] };
   const shows = (card: OverviewCardKey) => overviewCardShown(layout.off, card);
-  // Each run's places on the board's twelve columns; a dashboard widget somebody put here as its own card (Corwin).
   const places = (keys: OverviewSlot[]) => <div className="grid grid-cols-12 items-start gap-4">{keys.map((key) => {
     const widget = layout.widgets.find((w) => w.id === key);
     return <div key={key} className={`min-w-0 ${overviewSpan(key, layout.widgets)}`}>

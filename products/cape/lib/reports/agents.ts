@@ -4,53 +4,9 @@ import { wrapupSecondsSql } from "@/lib/engine/voicemail";
 import { slotStart } from "./zone";
 
 /**
- * Agent figures (plan 02 P5, stage 4c; founder decision D6): each agent's part
- * in a call, derived by the Reports projector from the engine's rows like every
- * other fact, and the items she cleared. Leads and admins read them per agent
- * (`/api/reports`), an agent only her own (`/api/agent/today`).
- *
- * **A call she took** is the set of her segments on it: her agent legs with
- * confirmed media — an applied `member.joined`, or a join operation effected
- * without one (the Telnyx participant read, ruling) — the same test as
- * `agentMediaEstablished`. A consult she only advised on is not one (ruling I2,
- * stage 5c review: the caller became hers only at `consults.target_took_at`).
- * Several segments of one call (a re-attach after a reload, a transfer that came
- * back) are one call with `segments` > 1; a transfer is one call for each agent.
- *
- * **Talk** runs from her join to her leave, both on our clock (CL-7: no provider
- * time in a metric), minus the caller's confirmed holds inside that window.
- *  - Her join is the first confirmation applied on our clock: her `member.joined`
- *    observation's `applied_at`, or — since the joining-state stage — the early
- *    participant read that confirmed it (`agent.join_read` with outcome
- *    `confirmed`, read 0.7, 2.5 or 10 s after her document was served; its
- *    `recorded_at` is our clock). That read is an upper bound on when she
- *    joined: the error is at most the gap since the read before it (≤ 0.7 s for
- *    the first), so talk can be short by that much, never long. A join proven
- *    only by a later read — RN-8, the takeover inventory, a read after the
- *    deadline — has no join time on our clock: talk is unknown (`null`), never 0.
- *  - A colleague who took the call from a consult starts at `target_took_at`:
- *    the consult before it was not talk with the caller, and its hold is not hers.
- *  - A call she dialled starts at the answer (plan 03 P2); nobody answered, no
- *    call taken and no talk (`connected: false`).
- *  - Her leave (stage 1d's rule): the first of her own `member.left` /
- *    `leg.ended` and the end of a room she was admitted to (on Telnyx the
- *    caller's hang-up ends the room and her own leave often never arrives); as
- *    a last resort the call's own close — a leg cannot outlast its call, nor
- *    the next leg she took on it.
- *
- * **Hold** is the caller's confirmed holds (`held_confirmed_at` →
- * `unheld_confirmed_at` / `closed_at`) inside her window, so a consult's hold is
- * the owner's. **Wrap** runs from her last leave to the first of her wrap-up,
- * the tenant's wrap-up window (`tenants.wrapup_seconds`, 0080; 300 s unless an
- * admin changed it) and her next leg — the window the Team screen shows as
- * "wrap-up". Ended by anything but her wrap-up, it is `wrapInferred`. Not ended
- * yet, it is open and the projector is woken when the window runs out. The
- * window is read when the call is derived, so a change applies to wraps still
- * open then and to later calls; a wrap already derived keeps the window it had.
- *
- * **Attribution (BK-4)**: a call counts in the slot of her (last) leave; its wrap
- * in the slot the wrap ended; an item cleared in the slot it was cleared. A call
- * still open counts nowhere yet, but is kept for "my today".
+ * No provider time is used in a metric: joins and leaves are on our clock. A join with no time on our clock makes
+ * talk unknown (`null`), never 0. A colleague who took the call from a consult starts at `target_took_at`. On Telnyx
+ * her own leave often never arrives, so the room's end, then the call's close, stand in for it.
  */
 export interface AgentFact {
   interactionId: string; userId: string; tenantId: string; clientId: string; numberId: string; direction: string;
@@ -69,10 +25,6 @@ type Interaction = { tenant_id: string; client_id: string; direction: string; nu
 type SegmentRow = { leg_id: string; user_id: string; started_at: Date; joined_obs: Date | null; joined_read: Date | null; left_at: Date | null;
   took_at: Date | null };
 
-/**
- * One call's agent facts and cleared items, now, from the engine's rows. `now` is the database clock: a wrap not yet
- * ended is open, and `wakeAt` says when the grace will end the first of them.
- */
 export async function agentFactsOf(tx: Tx, interactionId: string, i: Interaction, now: number):
   Promise<{ agents: AgentFact[]; cleared: ClearedFact[]; wakeAt: number | null }> {
   const segments = await tx.execute<SegmentRow>(sql`
@@ -106,7 +58,7 @@ export async function agentFactsOf(tx: Tx, interactionId: string, i: Interaction
     ORDER BY held_confirmed_at`);
   const wrapups = await tx.execute<{ leg_id: string; outcome: string | null; at: Date }>(sql`SELECT e.payload->>'legId' AS leg_id,
     e.payload->>'outcome' AS outcome, e.recorded_at AS at FROM call_events e
-    WHERE e.interaction_id = ${interactionId} AND e.type = 'wrapup.recorded' ORDER BY e.log_position`);
+    WHERE e.interaction_id = ${interactionId} AND e.type IN ('wrapup.recorded', 'wrapup.skipped') ORDER BY e.log_position`);
 
   const [window] = await tx.execute<{ seconds: number }>(sql`SELECT ${wrapupSecondsSql(i.tenant_id)} AS seconds`);
   const wrapGraceMs = Number(window.seconds) * 1000;
@@ -122,7 +74,6 @@ export async function agentFactsOf(tx: Tx, interactionId: string, i: Interaction
     let talk: number | null = 0, held: number | null = 0, open = false, left: number | null = null, joinedAt: number | null = null;
     const holds: { from: string; to: string }[] = [];
     for (const [k, s] of mine.entries()) {
-      // Her join on our clock: the notification applied, or the early read that confirmed it — whichever came first.
       const join = [msOrNull(s.joined_obs), msOrNull(s.joined_read)].filter((t): t is number => t !== null);
       let start: number | null = join.length ? Math.min(...join) : null;
       if (start !== null && s.took_at !== null) start = Math.max(start, ms(s.took_at));
@@ -146,7 +97,7 @@ export async function agentFactsOf(tx: Tx, interactionId: string, i: Interaction
     const legIds = new Set(mine.map(s => s.leg_id));
     const own = wrapups.filter(w => legIds.has(w.leg_id));
     const first = mine[0];
-    // Where the call sits on her tape (stage 1d): her talk's start, else her first join, else when her first leg was minted.
+    // Where the call sits on her tape: her talk's start, else her first join, else when her first leg was minted.
     const joins = mine.flatMap(s => [msOrNull(s.joined_obs), msOrNull(s.joined_read)]).filter((t): t is number => t !== null);
     const at = joinedAt ?? (joins.length ? Math.min(...joins) : ms(first.started_at));
     const leftAt = open ? null : left;
@@ -166,12 +117,11 @@ export async function agentFactsOf(tx: Tx, interactionId: string, i: Interaction
       segments: mine.length, at: new Date(at), joinedAt: joinedAt === null ? null : new Date(joinedAt), leftAt: leftAt === null ? null : new Date(leftAt),
       slotStart: leftAt === null ? null : new Date(slotStart(leftAt)), talkMs: !connected ? 0 : open ? null : talk, holdMs: open ? null : held,
       holds: holds.sort((a, b) => a.from.localeCompare(b.from)), wrapMs, wrapSlot: wrapEnd === null ? null : new Date(slotStart(wrapEnd)), wrapInferred,
-      outcome: own.length ? own[own.length - 1].outcome : null });
+      outcome: own.filter(w => w.outcome !== null).at(-1)?.outcome ?? null });
   }
   return { agents: agents.sort((a, b) => a.userId.localeCompare(b.userId)), cleared, wakeAt };
 }
 
-/** When she next took a leg on another call after `after` — the end of her wrap-up window at the latest. */
 async function nextLegOf(tx: Tx, userId: string, interactionId: string, after: number, graceMs: number): Promise<number | null> {
   const [row] = await tx.execute<{ at: Date | null }>(sql`SELECT min(l.started_at) AS at FROM legs l
     JOIN agent_sessions s ON s.id = l.agent_session_id
@@ -180,7 +130,6 @@ async function nextLegOf(tx: Tx, userId: string, interactionId: string, after: n
   return row ? msOrNull(row.at) : null;
 }
 
-/** The worklist item of this call marked done, and the callbacks booked on it closed as done or called (0038), by whom and when. */
 async function clearedOf(tx: Tx, interactionId: string, i: Interaction): Promise<ClearedFact[]> {
   const rows = await tx.execute<{ id: string; kind: "worklist" | "callback"; number_id: string | null; user_id: string; at: Date }>(sql`
     SELECT id, 'worklist' AS kind, number_id, done_by AS user_id, done_at AS at FROM worklist_items
@@ -193,7 +142,6 @@ async function clearedOf(tx: Tx, interactionId: string, i: Interaction): Promise
     userId: r.user_id, kind: r.kind, slotStart: new Date(slotStart(ms(r.at))) }));
 }
 
-/** One slot's agent buckets, folded from the facts alone: calls where she left, wraps where they ended, items where they were cleared. */
 export async function agentBucketsOf(tx: Tx, tenantId: string, clientId: string, slot: Date) {
   const at = slot.toISOString();
   const rows = await tx.execute<{ user_id: string; number_id: string; calls: number; segments: number; talk_ms: number; talk_n: number; unknown_n: number;

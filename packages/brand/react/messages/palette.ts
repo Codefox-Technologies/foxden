@@ -1,3 +1,6 @@
+import type { CardState, NoteReason } from '../palette-ask';
+import type { ChangeKind } from '../palette-codefox';
+
 /** The words of the command palette, the shortcut sheet and Help:
  * LocaleProvider's messages.palette. A function receives what it must place in
  * the sentence, so a translation can reorder or pluralise it. */
@@ -138,32 +141,59 @@ export interface PaletteMessages {
   formNumber: (label: string) => string;
   formInteger: (label: string) => string;
   formJson: string;
-  formConfirmTitle: string;
   formConfirm: string;
   formCancel: string;
   formResult: string;
   formToolError: string;
-  /** Ask Codefox (Codefox's own Culpeo agent, in its chat frame): its row and hint, the view's title and note, the
-   * frame's accessible name, the line while it connects, the line and hint when it cannot open here, and the two ways on. */
+  /** The suite's assistant: its row in the list (given what is typed), the row with nothing typed (new, or a conversation to go back to) and the hint. */
   askGroup: string;
   askRow: (query: string) => string;
+  askRowIdle: string;
+  askRowResume: string;
   askRowHint: string;
-  /** Extra words the ask row answers to, separated by spaces. */
-  askSearch: string;
+  /** The label of a product's own button into the conversation (`AssistantTrigger`). */
+  askTrigger: string;
+  /**
+   * The conversation: its title, its accessible name, what it says when empty and what it offers to ask, given the open
+   * record's noun and its kind (`app:type`, such as `fennec:lead`).
+   */
   askTitle: string;
-  askSubtitle: string;
-  askFrameTitle: string;
-  askConnecting: string;
-  askUnavailable: string;
-  askUnavailableHint: string;
-  askOpenPage: string;
+  askLog: string;
+  askWelcome: string;
+  askStarters: (noun: string | undefined, kind?: string) => readonly string[];
+  askPlaceholder: string;
+  askSend: string;
+  askStop: string;
+  askNew: string;
+  askThinking: string;
   askRetry: string;
-  /** The footer's words beside Tab and Esc. */
+  askSignIn: string;
+  /** The line an answer's steps fold into, given how many, and the words before the records it used. */
+  askSteps: (count: number) => string;
+  askRecords: string;
+  /** What is shared, given the record's kind (or null) and the page's title, and the two ways to change it. */
+  askSharing: (noun: string | null, title: string) => string;
+  askShareOff: string;
+  askShareOn: string;
+  /** Why an answer did not come. */
+  askNotes: Record<NoteReason, string>;
+  /** A change's card: what a screen reader hears, the line for each kind that is not a small edit, what became of it, and its other buttons. */
+  askCardWaiting: (title: string, app: string) => string;
+  askCardWarnings: Record<Exclude<ChangeKind, "edit">, string>;
+  askCardStates: Record<Exclude<CardState, "waiting">, string>;
+  askDecline: string;
+  askCheckAgain: string;
+  /** The footer's word beside Tab. */
   footerAsk: string;
-  footerList: string;
 }
 
-/** The English words, exactly as the library wrote them before they moved here. */
+/** What to ask of one kind of record (`app:type`), where the general three miss what people ask of it. */
+const STARTERS: Readonly<Record<string, readonly string[]>> = {
+  'fennec:lead': ['Summarise this lead', 'Where did this lead come from, and what do we know about it?', 'What should I do next here?'],
+  'sechura:record': ['Summarise this record', 'What is this waiting for?', 'Who else is working on this?'],
+  'sechura:board': ['What is overdue on this board?', 'How does this board break down by stage?', 'What changed on this board this week?'],
+};
+
 export const PALETTE_MESSAGES: PaletteMessages = {
   placeholder: 'Search or run a command…',
   searchLabel: 'Search pages and actions',
@@ -250,23 +280,63 @@ export const PALETTE_MESSAGES: PaletteMessages = {
   formNumber: label => `${label} must be a number.`,
   formInteger: label => `${label} must be a whole number.`,
   formJson: 'Arguments must be a JSON object with every required field.',
-  formConfirmTitle: 'This changes data. Run it?',
   formConfirm: 'Confirm and run',
   formCancel: 'Cancel',
   formResult: 'Result',
   formToolError: 'The action reported an error.',
-  askGroup: 'Ask Codefox',
-  askRow: query => `Ask Codefox: ${query}`,
-  askRowHint: 'Codefox’s assistant answers questions about the suite',
-  askSearch: 'ask codefox ai assistant agent question help support how',
-  askTitle: 'Ask Codefox',
-  askSubtitle: 'Answered by Codefox’s AI assistant, with the team behind it',
-  askFrameTitle: 'Chat with Codefox’s assistant',
-  askConnecting: 'Connecting to Codefox’s assistant…',
-  askUnavailable: 'Codefox’s assistant can’t open here.',
-  askUnavailableHint: 'Open the chat in a new tab instead, or try again.',
-  askOpenPage: 'Open in a new tab',
+  askGroup: 'Ask',
+  askRow: query => `Ask: ${query}`,
+  askRowIdle: 'Ask a question',
+  askRowResume: 'Continue your conversation',
+  askRowHint: 'Answers from every app you use',
+  askTitle: 'Ask',
+  askLog: 'Conversation',
+  askWelcome: 'Ask about your apps, or ask for a change. Nothing changes until you confirm it.',
+  askTrigger: 'Ask the assistant',
+  askStarters: (noun, kind) =>
+    (kind && STARTERS[kind]) ||
+    (noun
+      ? [`Summarise this ${noun}`, `What happened with this ${noun} recently?`, 'What should I do next here?']
+      : ['What needs my attention today?', 'What changed this week?', 'What is on my list?']),
+  askPlaceholder: 'Ask a question…',
+  askSend: 'Send',
+  askStop: 'Stop',
+  askNew: 'New conversation',
+  askThinking: 'Thinking…',
   askRetry: 'Try again',
+  askSignIn: 'Sign in',
+  askSteps: count => `Looked at ${count} ${count === 1 ? 'thing' : 'things'}`,
+  askRecords: 'From',
+  askSharing: (noun, title) => (noun ? `Sharing this ${noun}: ${title}` : `Sharing this page: ${title}`),
+  askShareOff: 'Stop sharing the open page',
+  askShareOn: 'Share the open page',
+  askNotes: {
+    stopped: 'Stopped.',
+    off: 'AI is not connected here, so the assistant cannot answer. An Owner connects it in Admin, under AI.',
+    limit: 'The AI limit for this workspace has been reached. Try again later, or ask an Owner to raise it.',
+    failed: 'No answer this time. Try again.',
+    signed_out: 'Sign in to ask across your apps.',
+    no_app_access: 'Your account has no app the assistant can read.',
+    rate_limited: 'That is a lot of questions at once. Try again in a few minutes.',
+    unavailable: 'The assistant is switched off right now.',
+    network: 'The assistant could not be reached just now. Try again in a moment.',
+    aborted: 'Stopped.',
+  },
+  askCardWaiting: (title, app) => `${title}, in ${app}. Nothing has changed yet. Check the card and confirm it, or leave it.`,
+  askCardWarnings: {
+    send: 'This goes out as soon as you confirm, and cannot be undone.',
+    publish: 'This makes it public, now or at the time set, and cannot be undone for anyone who has seen it.',
+    delete: 'This cannot be undone.',
+  },
+  askCardStates: {
+    running: 'Making the change…',
+    done: 'Done.',
+    failed: 'This did not go through.',
+    declined: 'Left as it was.',
+    gone: 'This can no longer be confirmed. Nothing ran from here. Ask again if you still want it.',
+    unsure: 'No answer came back, so it may have gone through. It will not run twice.',
+  },
+  askDecline: 'Not now',
+  askCheckAgain: 'Check again',
   footerAsk: 'ask',
-  footerList: 'list',
 };

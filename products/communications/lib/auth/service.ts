@@ -6,6 +6,7 @@ import type { AssertionClaims } from "@codefox/shared/assertions/types.ts";
 import { firstSignIn, isFirstOwner } from "@codefox/shared/auth/first-owner.ts";
 import { insertFirstAdmin } from "@codefox/shared/auth/first-admin.ts";
 import { newSessionToken, sessionDigest, sessionExpiry, type SessionPolicy } from "@codefox/shared/auth/db-session.ts";
+import { normalizeEmail } from "@codefox/shared/tenancy/domains.ts";
 import {
   assertPasswordPolicy,
   hashPassword,
@@ -28,23 +29,7 @@ const THROTTLE_WINDOW_MS = 15 * 60 * 1000;
 const MAX_FAILED_ATTEMPTS = 5;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function normalizeEmail(email: string): string {
-  return email.trim().toLowerCase();
-}
-
-/**
- * Why a role set *here* is refused while Codefox Admin governs them, or null while Culpeo does
- * (`STAFF_MANAGED_BY`, `lib/config.ts`).
- *
- * One sentence in one place for every local door, because there are four and they must agree:
- * `PATCH /api/staff/:id/role`, `set_staff_role` over MCP and the `<select>` on Settings › Staff
- * all reach a role through `setUserRole`, and `npm run staff-role` through `setUserRoleByEmail`.
- * Guarding the two services rather than the four doors is also what stops a fifth door being
- * written without the guard.
- *
- * It names the Admin URL and what Culpeo still does, because a refusal that only says "no"
- * leaves the operator looking for the control instead of for Admin.
- */
+/** The services are guarded, not the doors, so no door can be written without the guard. */
 function centralRoleRefusal(): AppError | null {
   const central = centralStaffGovernance();
   if (!central) return null;
@@ -55,11 +40,6 @@ function centralRoleRefusal(): AppError | null {
   );
 }
 
-/**
- * Why an account is not created here while Codefox Admin manages the people, or null while Culpeo does (product
- * owner: a connected product has no People controls of its own). One sentence for `POST /api/staff`,
- * the form that called it and `npm run provision-user`, because all three reach `provisionUser`.
- */
 function centralAddRefusal(): AppError | null {
   const central = centralStaffGovernance();
   if (!central) return null;
@@ -70,11 +50,6 @@ function centralAddRefusal(): AppError | null {
   );
 }
 
-/**
- * Why an account is not switched off or on here, or null while that is still Culpeo's to do
- * (`centralStatusGovernance`, `lib/access/feed.ts`: Admin manages the people AND its own switch reaches this box).
- * One sentence for `PATCH /api/staff/:id` and `set_staff_status`, which both reach `setUserStatus`.
- */
 function centralStatusRefusal(): AppError | null {
   const central = centralStatusGovernance();
   if (!central) return null;
@@ -122,17 +97,11 @@ export async function provisionUser(
     throw new AppError("auth.user_exists", 409, "A user with this email already exists with different account details.");
   }
 
-  // Past the idempotent answer above, so this refuses a *creation* and never a re-run that
-  // changes nothing: while Admin manages the people, nobody is added here. A person arrives at
-  // their first sign-in with Codefox, in the role Admin granted, and a password account made
-  // here would be one Admin never granted and, having no Codefox identity, one no assertion
-  // could ever reach again. **Unless it is the first administrator:** `scripts/provision-user.ts`
-  // is how one is made from the box (the page is /setup), so refusing it on a fresh install would hand
-  // the operator an instance nobody can administer, the same invariant `canChangeRole` keeps at
-  // the other end. That exemption also covers `scripts/evaluate-assistance.ts`, which provisions
-  // a synthetic administrator per case against an evaluation database `resetEvaluationDatabase()`
-  // has just emptied: no administrator exists there either, so the live evaluation gate keeps
-  // working in this mode.
+  // After the idempotent answer above, so this refuses a creation and never a re-run that changes nothing.
+  // While Admin manages the people, a password account made here would be one Admin never granted and no
+  // assertion could reach.
+  // Except the first administrator, made from the box by `scripts/provision-user.ts`: refusing it would leave an
+  // instance nobody can administer. `scripts/evaluate-assistance.ts` relies on the same exemption.
   const refusal = centralAddRefusal();
   if (refusal && (input.role !== "admin" || (await activeAdminCount(db)) > 0)) throw refusal;
 
@@ -142,6 +111,7 @@ export async function provisionUser(
       id: randomUUID(), email, name, passwordHash, role: input.role, status: "active",
     }).returning();
     if (!created) throw new Error("User insert returned no row");
+    await grantOnlyInbox(db, created.id);
     return toStaffUser(created);
   } catch (error) {
     const [raced] = await db.select().from(users).where(eq(users.email, email)).limit(1);
@@ -154,9 +124,8 @@ export async function provisionUser(
 }
 
 /**
- * The first manager of an install running alone, from the /setup page (the setup link `foxden init` prints), so the
- * first account needs no command on the box. The suite's `insertFirstAdmin`: one advisory lock, then an insert that
- * happens only while no person exists, so two first boots at once make one manager. Null once anybody exists.
+ * The first manager of an install running alone, from /setup. One advisory lock, then an insert only while no person
+ * exists, so two first boots at once make one manager. Null once anybody exists.
  */
 export async function createFirstManager(
   db: Database,
@@ -175,11 +144,8 @@ export async function createFirstManager(
 export type StaffListEntry = StaffUser & { inboxIds: string[] };
 
 /**
- * Who changed a role, for the audit row. `audit_events.actor_user_id` is nullable, but "null" alone
- * cannot tell the two actor-less paths apart — and they are not the same event: one is Codefox Admin
- * applying a central decision at sign-in, the other is somebody with a shell on the box running
- * `npm run staff-role`. So a null author names its source instead of leaving the reader to guess,
- * which is the one thing the older `writeInboxGrant` trail cannot do for its own null actor.
+ * Who changed a role, for the audit row. A null `actor_user_id` alone cannot tell Admin applying a central decision
+ * from somebody with a shell on the box, so a null author names its source.
  */
 type RoleAuthor = { userId: string } | { source: "codefox-admin" | "cli" };
 
@@ -200,11 +166,8 @@ export async function listStaff(db: Database, actor: StaffUser): Promise<StaffLi
 
 /**
  * Every administrator row plus the target, locked, as the snapshot the shared membership predicates read.
- *
- * One query for both writes that can leave an instance unadministrable. `canSetActive` and `canChangeRole`
- * (`packages/shared/src/access/membership.ts`) are pure predicates over a member list and say so: the product
- * keeps the lock and must re-check under it. Two copies of this `for update` would be two locks, and a demotion
- * racing a deactivation would then see a snapshot the other had already moved.
+ * One query for both writes that can leave an instance with no administrator: two locks would let a demotion
+ * race a deactivation.
  */
 async function lockMembership(tx: Database, targetId: string): Promise<(StaffUser & { kind: MemberKind })[]> {
   const rows = await tx.execute(sql`
@@ -221,10 +184,9 @@ async function lockMembership(tx: Database, targetId: string): Promise<(StaffUse
 }
 
 /**
- * How many administrators could actually administer this instance right now. Unlocked, and
- * deliberately: its one caller asks only whether this install still has a way in at all, and a
- * second administrator appearing or vanishing beside that read changes the answer from "refuse"
- * to "refuse" — the write that must not race is the demotion, and `lockMembership` holds that one.
+ * How many administrators could administer this instance right now. Unlocked on purpose: the one caller asks
+ * only whether this install still has a way in. The write that must not race is the demotion, and
+ * `lockMembership` holds that one.
  */
 /** Whether any active person can sign in with a password here: what the sign-in page's `passwordDoor` reads. */
 export async function hasPasswordAccounts(db: Database): Promise<boolean> {
@@ -238,16 +200,11 @@ async function activeAdminCount(db: Database): Promise<number> {
 }
 
 /**
- * Enable or disable a staff account. Disabling takes effect at once: `resolveSession` and the
- * gateway's `resolveSuiteActor` both require `status = 'active'`, so every existing session
- * for this user stops resolving the moment the row commits, and so does every gateway call.
- * Refuses to disable the last active administrator (`packages/shared/src/access/membership.ts`).
- *
- * **Refused while Codefox Admin switches people off and on** (`centralStatusRefusal`), in both directions: the
- * way to end somebody's access is then to take it away in Admin, which the access feed applies to every session
- * and gateway call here, and the way back is Admin's grant (`syncStaffRolesFromAdmin`). On a box where Admin
- * governs the roles but its switch does not reach (the feed unpaired, or not enforcing), this still works, so a
- * leaver can always be removed from somewhere.
+ * Disabling takes effect at once: `resolveSession` and `resolveSuiteActor` both require `status = 'active'`. Refuses
+ * to disable the last active administrator.
+ * Refused in both directions while Admin switches people off and on (`centralStatusRefusal`). Where Admin governs the
+ * roles but its switch does not reach (the feed unpaired, or not enforcing), this still works, so a leaver can always
+ * be removed from somewhere.
  */
 export async function setUserStatus(db: Database, actor: StaffUser, targetId: string, active: boolean): Promise<StaffUser> {
   const live = await requireLiveAdmin(db, actor);
@@ -274,30 +231,12 @@ export async function setUserStatus(db: Database, actor: StaffUser, targetId: st
 }
 
 /**
- * Promote a member to administrator, or demote an administrator to member.
- *
- * A role was assigned at creation and never again: `provisionUser` refuses an address it already has, the
- * Codefox sign-in path makes every new account a `member`, and nothing else wrote the column. On Codefox's own
- * install that left the product owner a member watching an empty inbox while 27 conversations sat in it, because
- * visibility is `role = 'admin'` or a matching `inbox_grants` row (`lib/domain/staff.ts`) — and the only way out
- * was a grant written by a script.
- *
- * **The last administrator cannot be demoted**, by anyone, including themselves: `canChangeRole` refuses it on
- * the snapshot `lockMembership` has locked, so a demotion racing another demotion or a deactivation cannot leave
- * the instance with nobody who can administer it. **Self-demotion is otherwise allowed** — an owner who promoted
- * a colleague and wants to step back is doing a normal thing, the invariant that matters is that one active
- * administrator remains, and refusing it would be a second rule buying no safety. The symmetry with
- * `setUserStatus`, which lets an administrator disable their own account while another is active, is deliberate.
- *
- * **Inbox grants are left exactly as they are, in both directions.** A promoted member keeps rows that are inert
- * while they are an administrator (an administrator reads every inbox), so a later demotion returns them to the
- * inboxes they had rather than to nothing; `applyGrant` writes only for a member, so the set cannot grow while
- * they are an administrator. The case to watch is the other one: an administrator who never held a grant becomes
- * a member who can see nothing, which is why this answers with `inboxIds` — what the account can now reach,
- * after the change, so the caller that demoted somebody is told rather than having to ask.
- *
- * Takes effect on the target's next request: `resolveSession` and `resolveSuiteActor` both read the role from this
- * row, so no session is revoked and none has to be.
+ * The last administrator cannot be demoted, by anyone, including themselves: checked on the snapshot `lockMembership`
+ * has locked. Self-demotion is otherwise allowed.
+ * Inbox grants are left as they are in both directions. A promoted member keeps rows that are inert until a later
+ * demotion. An administrator who never held a grant becomes a member who can see nothing, so this answers with
+ * `inboxIds`, what the account can now reach.
+ * Takes effect on the target's next request, because the role is read from this row, so no session is revoked.
  */
 export async function setUserRole(db: Database, actor: StaffUser, targetId: string, role: Role): Promise<StaffListEntry> {
   const live = await requireLiveAdmin(db, actor);
@@ -315,17 +254,7 @@ export async function setUserRole(db: Database, actor: StaffUser, targetId: stri
   return entry; // `no-op` (already in that role) answers with the row, not an error
 }
 
-/**
- * The locked write both role paths share: the membership lock, the invariant, the update and the audit row.
- *
- * Extracted when Codefox Admin became able to govern the role (`STAFF_MANAGED_BY=admin`), because that fold
- * has to hold exactly the same invariant as the local control — a second copy of this would be a second
- * answer to "can this leave the instance with no administrator", and the central one is the copy where
- * getting it wrong is unrecoverable.
- *
- * Refusals come back rather than thrown, because the three callers answer them differently — the local control
- * turns `last-admin` into a 409, the fold keeps the current role and logs, the CLI prints a sentence.
- */
+/** Every role path uses this one locked write, so the last-administrator rule holds for all of them. */
 async function applyRole(
   db: Database,
   author: RoleAuthor,
@@ -375,45 +304,44 @@ export type InboxAccessAction = "grant" | "revoke";
 export type InboxAccessResult = "granted" | "revoked" | "unchanged";
 
 /**
- * The grant row, written in one statement.
- *
- * The insert re-states the rule instead of trusting the lookup its caller just did: a grant is only ever written
- * for an active member and an inbox that exists, so a member deactivated in between gets no grant, and the
- * caller is told "unchanged" rather than a grant that outlived the account. A revoke carries no such predicate on
- * purpose — access taken away from a disabled account should still come away.
+ * The insert re-states the rule instead of trusting the caller's lookup: only an active member and an inbox that
+ * exists get a grant, so a member deactivated in between is answered "unchanged". A revoke carries no such predicate
+ * on purpose: access should still come away from a disabled account.
  */
 async function writeInboxGrant(
   db: Database,
   userId: string,
   inboxId: string,
   action: InboxAccessAction,
-  /**
-   * Who did it, when anybody did. Null for `npm run inbox-access`, where the shell is the authority and there is
-   * no Culpeo actor to name — the arrangement `provision-user` already has. The row says null rather than
-   * inventing an actor.
-   */
   actorUserId: string | null,
+  /** What gave it, when it was no person and no script. */
+  source?: string,
 ): Promise<InboxAccessResult> {
   return db.transaction(async (transaction) => {
     const tx = transaction as unknown as Database;
     const result = await applyGrant(tx, userId, inboxId, action);
-    // Only a real change is recorded: `unchanged` means the grant was already as asked, and a trail of writes that
-    // changed nothing makes the ones that did harder to find.
-    //
-    // In the same transaction as the grant, so a rolled-back write leaves no record of having happened — which is
-    // why this is not a second statement after the fact. Who may read which inbox is exactly what somebody asks
-    // about months later, and until now the answer was nobody knows: the HTTP route and the CLI both changed it
-    // silently, and since the keys were scoped an MCP tool can change it too.
+    // Only a real change is recorded, in the same transaction as the grant, so a rolled-back write leaves no record.
     if (result !== "unchanged") {
       await tx.execute(sql`
         insert into audit_events (id, inbox_id, actor_user_id, action, details)
         values (${randomUUID()}, ${inboxId}::uuid, ${actorUserId}::uuid,
           ${result === "granted" ? "inbox_access_granted" : "inbox_access_revoked"},
-          ${JSON.stringify({ targetId: userId })}::jsonb)
+          ${JSON.stringify({ targetId: userId, ...(source ? { source } : {}) })}::jsonb)
       `);
     }
     return result;
   });
+}
+
+/**
+ * A new person who can use Culpeo gets its inbox while there is only one, so nobody arrives at an empty queue waiting
+ * for a tick nobody was told about (product owner). With two or more inboxes, who reads which is a
+ * choice, and a manager makes it. Called once, when the account is made: never for somebody already here, whose
+ * inbox may have been taken away on purpose, and never for an agent. `applyGrant` refuses a manager, who sees all.
+ */
+async function grantOnlyInbox(db: Database, userId: string): Promise<void> {
+  const open = await db.select({ id: inboxes.id }).from(inboxes).where(isNull(inboxes.retiredAt)).limit(2);
+  if (open.length === 1) await writeInboxGrant(db, userId, open[0]!.id, "grant", null, "only-inbox");
 }
 
 async function applyGrant(
@@ -428,6 +356,14 @@ async function applyGrant(
       where inbox_id = ${inboxId}::uuid and user_id = ${userId}::uuid
       returning inbox_id
     `);
+    // The bell's notices name this inbox's conversations (their subject is in the words), so they leave with the grant.
+    if (revoked.length > 0) {
+      await tx.execute(sql`
+        delete from inbox_notices
+        where user_id = ${userId} and href like '/inbox?conversation=%'
+          and substring(href from 21) in (select id::text from conversations where inbox_id = ${inboxId}::uuid)
+      `);
+    }
     return revoked.length > 0 ? "revoked" : "unchanged";
   }
   const granted = await tx.execute(sql`
@@ -441,13 +377,8 @@ async function applyGrant(
 }
 
 /**
- * Grant or revoke one member's access to one inbox, by ID, as an administrator.
- *
- * The ids were the reason this moved. `POST /api/staff/:id/inbox-grants` used to map its user ID to an email and
- * its inbox ID to a slug and call the CLI's function with those, which is fine for one door and a trap for two:
- * an MCP tool would have had to repeat the mapping, and two mappings are two answers to "which member did you
- * mean". Both doors now call this with the ids they already hold, and the administrator check lives here rather
- * than in either of them — a tool that checks for itself is a tool whose check drifts from the route's.
+ * Grant or revoke one member's access to one inbox. The administrator check lives here rather than in the route or
+ * the tool, so the doors cannot drift.
  */
 export async function setInboxAccess(
   db: Database,
@@ -458,46 +389,16 @@ export async function setInboxAccess(
   const [member] = await db.select({ id: users.id }).from(users)
     .where(and(eq(users.id, input.userId), eq(users.role, "member"), eq(users.status, "active"))).limit(1);
   const [inbox] = await db.select({ id: inboxes.id }).from(inboxes).where(eq(inboxes.id, input.inboxId)).limit(1);
-  // One refusal for "no such account", "that account is not an active member" and "no such inbox". An
-  // administrator is the only caller, so there is nothing here to enumerate, and `listStaff` answers the question
-  // properly; three near-identical messages would only be three things for a caller to parse. An administrator
-  // target is refused with the rest: an administrator already reads every inbox, so a grant would be a row that
-  // means nothing and a revoke a promise this product cannot keep.
+  // One refusal for no such account, not an active member, and no such inbox. An administrator target is refused too:
+  // they already read every inbox, so a grant would mean nothing and a revoke could not be kept.
   if (!member || !inbox) throw notFound();
   // `live.id`, not `actor.id`: the audit row names the account proved live and administrator at write time.
   return writeInboxGrant(db, input.userId, input.inboxId, input.action, live.id);
 }
 
 /**
- * The same thing for the headless CLI (`npm run inbox-access`), which names a member by email and an inbox by
- * slug and has no actor — the shell is the authority there, as it is for `provision-user`. It resolves to the ids
- * above rather than carrying a second copy of the grant.
- */
-/**
- * `npm run staff-role` — change one account's role from the box, by email.
- *
- * The same arrangement `setInboxAccessByEmail` has, and for the same reason: a script has no signed-in
- * actor, so there is no `requireLiveAdmin` here and **a shell on the box is the authority**. That is not a
- * weaker door than the HTTP one, it is a different and higher one — whoever can run this can already read
- * the database directly, which is exactly what this exists to stop them having to do.
- *
- * It exists because there was no way to change a role from the box at all. `provisionUser` throws
- * `auth.user_exists` for an address it already has, so on the night Culpeo's own product owner was a
- * `member` and the only `admin` was a colleague, the choices were a hand-written `UPDATE` against
- * production or waiting for that colleague. `scripts/inbox-access.ts` was already the escape hatch for
- * grants; this is the same hatch for roles.
- *
- * **It goes through `applyRole`, so nothing is bypassed by using it**: the membership lock, the
- * last-administrator invariant and the audit row all hold, and the row records `source: "cli"` rather
- * than naming a person who was not there. **And it refuses in the Admin-governed mode**, with the same
- * sentence the screen and the MCP tool give — a script that quietly overrode central governance would
- * make `STAFF_MANAGED_BY` a lie, and a lie is worse than an inconvenience. The way out of a
- * misconfiguration is still here: unset the switch in `.env` (shell access, which this already assumes)
- * and the local doors come back.
- *
- * Errors are plain `Error`s, not `AppError`s, because the only caller prints `.message` to a terminal —
- * except the governance refusal, which is thrown as it stands so the sentence cannot drift from the
- * other two doors'.
+ * There is no `requireLiveAdmin`, because a shell on the box is the authority. It goes through `applyRole`, so the
+ * last-administrator invariant and the audit row hold, and it refuses while Admin governs roles.
  */
 export async function setUserRoleByEmail(db: Database, input: { email: string; role: string }): Promise<StaffListEntry> {
   const refusal = centralRoleRefusal();
@@ -592,9 +493,8 @@ export async function login(
 }
 
 /**
- * A legacy (scrypt) hash that just verified is re-written as argon2id, so the old format drains one sign-in at a
- * time. Best-effort: the sign-in already succeeded, and a failure here only means the next one tries again. The
- * `where` on the old hash stops it overwriting a password changed in between.
+ * Best-effort: the sign-in already succeeded. The `where` on the old hash stops it overwriting a password
+ * changed in between.
  */
 async function upgradePasswordHash(db: Database, userId: string, staleHash: string, password: string): Promise<void> {
   try {
@@ -607,8 +507,8 @@ async function upgradePasswordHash(db: Database, userId: string, staleHash: stri
 }
 
 /**
- * A staff session row; the password login writes one inside its transaction, the Codefox callback after it, with
- * the assertion's `sid` so Admin's back-channel sign-out can end it (`revokeSessionsBySid`).
+ * The Codefox callback passes the assertion's `sid`, so Admin's back-channel sign-out can end the
+ * session (`revokeSessionsBySid`).
  */
 export async function createSession(
   executor: Pick<Database, "insert">,
@@ -623,19 +523,10 @@ export async function createSession(
 }
 
 /**
- * Bring one account to the role Codefox Admin's assertion names, through the same locked write the local
- * control uses — so the last-administrator invariant holds here too, with Admin as the author.
- *
- * **A refusal is kept and logged, never raised.** Two reasons, and both matter:
- *
- * 1. *The lockout case.* If Admin's answer would demote the only active administrator, the demotion is
- *    skipped and that person stays an administrator. Admin can still have what it asked for — promote
- *    somebody else centrally first and the demotion lands on the next sign-in — whereas applying it leaves
- *    an instance where nobody can add staff, grant an inbox or configure anything, and no door anywhere can
- *    put that right. Taking *access* away is a different lever and Admin already has it: revoke the
- *    `communications` grant and the access feed ends the session and the gateway's calls (`lib/access/feed.ts`).
- * 2. *Sign-in must not depend on the fold.* A role sync that threw would turn any refusal, or any transient
- *    database error, into a locked front door for everybody — strictly worse than a stale role.
+ * Bring one account to the role Admin's assertion names, through the same locked write as the local control.
+ * A refusal is kept and logged, never raised. Demoting the only active administrator would leave an instance nobody
+ * can put right; Admin can promote somebody else first, or revoke the grant to take access away. And sign-in must not
+ * depend on the fold: a role sync that threw would lock the front door for everybody.
  */
 async function foldCentralRole(db: Database, account: StaffUser, role: Role): Promise<Role> {
   try {
@@ -649,11 +540,7 @@ async function foldCentralRole(db: Database, account: StaffUser, role: Role): Pr
 /** A refusal `applyRole` returned, thrown so the suite's fold (`@codefox/shared/access`) logs it and keeps the row. */
 class RoleFoldRefusal extends Error {}
 
-/**
- * Codefox Admin's role, written through `applyRole` (the membership lock, the last-administrator invariant and an
- * audit row with `source: "codefox-admin"`), for both folds: the sign-in one above and the worker's below. `no-op`
- * is not a refusal: a concurrent write already said what Admin says.
- */
+/** `no-op` is not a refusal: a concurrent write already said what Admin says. */
 function adminRoleFold(db: Database) {
   return {
     mapGrant: roleFromGrant,
@@ -666,23 +553,18 @@ function adminRoleFold(db: Database) {
 }
 
 /**
- * The worker's periodic fold while Admin governs roles (`STAFF_MANAGED_BY=admin`): every active account's role
- * brought to the word Admin's LIVE grant for this app names (`liveGrants`, the access feed's, keyed by Culpeo's
- * user id), so a role changed in Admin reaches a person who never signs in again with Codefox, a password or MCP
- * key user included. Nothing while Culpeo governs its own roles, and nothing for a person with no live grant: the
- * feed decides whether they are in (`decideAccess`), and an empty or stale fold must not demote a team.
- *
- * **Reactivation only where Admin is also the switch** (`centralStatusGovernance`). While enabling and disabling
- * stay Culpeo's, the members handed over carry no `disabledAt` and the kit's reactivation step finds nobody;
- * switched-off accounts are not handed over at all, and are folded when somebody here switches them back on. Once
- * `setUserStatus` refuses, nobody here can, so the switched-off accounts are handed over too and the suite's rule
- * applies: an account is switched back on by a grant Admin gave AFTER it was switched off, and by no older one.
- * "When" is the row's `updated_at`, which `setUserStatus` stamps and nothing moves backwards, so a later write to
- * the row can only make an account harder to switch back on, never easier.
+ * The worker's periodic fold while Admin governs roles: every active account's role brought to the word Admin's live
+ * grant names, so a change reaches a person who never signs in again with Codefox. Nothing for a person with no live
+ * grant: an empty or stale fold must not demote a team.
+ * Reactivation only where Admin is also the switch (`centralStatusGovernance`). Otherwise switched-off accounts are
+ * not handed over at all. Where it is, an account is switched off when Admin suspends the person or takes Culpeo from
+ * them, and back on only by a grant Admin gave after that. "When" is the row's `updated_at`, which nothing moves
+ * backwards, so a later write can only make an account harder to switch back on.
  */
 export async function syncStaffRolesFromAdmin(
   db: Database,
   liveGrants: () => Promise<ReadonlyMap<string, { role: string; grantedAt: string }>>,
+  removals?: () => Promise<ReadonlyMap<string, unknown> | null>,
 ): Promise<PeopleFoldResult> {
   if (!centralStaffGovernance()) return { changed: 0, refused: 0, reactivated: 0 };
   const statusInAdmin = centralStatusGovernance() !== null;
@@ -707,23 +589,35 @@ export async function syncStaffRolesFromAdmin(
         `);
       });
     },
+    // Only where Admin is the switch, as reactivation: a person it suspended or took Culpeo from is switched off
+    // under `setUserStatus`'s lock and last-administrator rule, so no conversation is offered to them and no notice sent.
+    ...(statusInAdmin && removals
+      ? {
+          removals,
+          deactivate: async (userId: string) => {
+            await db.transaction(async (transaction) => {
+              const members = await lockMembership(transaction as unknown as Database, userId);
+              const verdict = canSetActive(members, userId, false);
+              if (!verdict.allowed) {
+                if (verdict.reason === "last-admin") throw new RoleFoldRefusal("the last person who can manage Culpeo");
+                return;
+              }
+              await transaction.execute(sql`update users set status = 'deactivated', updated_at = now() where id = ${userId} and status = 'active'`);
+              await transaction.execute(sql`
+                insert into audit_events (id, actor_user_id, action, details)
+                values (${randomUUID()}, null, 'staff_disabled', ${JSON.stringify({ targetId: userId, source: "codefox-admin" })}::jsonb)
+              `);
+            });
+          },
+        }
+      : {}),
   });
 }
 
 /**
- * The local account a verified Codefox assertion becomes: the user Admin already knows us by (`app_user_id`, our
- * own id, reported back after a first sign-in) first, then the normalized email, else a new active member with no
- * password. Returns null for an account that is switched off — SSO is never a way around the switch.
- *
- * **While Admin governs roles (`STAFF_MANAGED_BY=admin`) the assertion's `app_role` is what the row says** —
- * on a new account and on an existing one whose role has since changed centrally. Until that switch existed
- * this function wrote `role: "member"` flat, which is how Codefox's own product owner signed in as a member
- * and watched an empty inbox with 27 conversations in it: visibility is `role = 'admin'` or an `inbox_grants`
- * row, and the role Admin had already granted never crossed the wire into the column.
- *
- * `app_role` is the target app's own word by contract (G8, `packages/shared/src/assertions/types.ts`), so it
- * is already `admin` or `member` here. A word this product does not know changes nobody: a new account lands
- * as a member exactly as before, and an existing one keeps the role it has.
+ * Returns null for an account that is switched off: SSO is never a way around the switch.
+ * A role word this product does not know changes nobody: a new account lands as a member, an existing
+ * one keeps its role.
  */
 export async function provisionCodefoxUser(
   db: Database,
@@ -736,6 +630,7 @@ export async function provisionCodefoxUser(
     : undefined;
   const byEmail = async () => (await db.select().from(users).where(eq(users.email, email)).limit(1))[0];
   let account = linked ?? await byEmail();
+  let isNew = false;
   if (!account) {
     if (!email) throw new AppError("auth.invalid_user", 400, "The assertion carried no email.");
     const name = claims.name?.trim() || email;
@@ -745,6 +640,7 @@ export async function provisionCodefoxUser(
       [account] = await db.insert(users).values({
         id: randomUUID(), email, name, passwordHash: null, role: granted ?? "member", status: "active",
       }).returning();
+      isNew = true;
     } catch (error) {
       account = await byEmail(); // a concurrent first sign-in won the unique email
       if (!account) throw error;
@@ -756,10 +652,8 @@ export async function provisionCodefoxUser(
   if (account.kind === "agent") return AGENT_SIGN_IN_REFUSAL;
   if (account.status !== "active") return null;
   const user = toStaffUser(account);
-  // While Culpeo manages its own people nothing above makes anybody a manager, so without this an install reached
-  // only through Admin had none, the Owner included, until somebody ran `npm run staff-role` on the box. The suite's
-  // first-owner rule: `SEED_OWNER_EMAIL` signing in while no active manager exists becomes one, under the rule's
-  // lock. Everybody else arrives as before, and once a manager exists this changes nothing.
+  // The suite's first-owner rule: `SEED_OWNER_EMAIL` signing in while no active manager exists becomes one, under the
+  // rule's lock. Without it an install reached only through Admin would have no manager.
   const owner = seedOwnerEmail();
   if (!centralStaffGovernance() && user.role !== "admin" && isFirstOwner(email, owner)) {
     const first = await firstSignIn<StaffUser>(db, {
@@ -770,6 +664,8 @@ export async function provisionCodefoxUser(
     });
     if (first.kind === "first_admin") return first.user;
   }
+  // After the first owner, who has just become a manager and needs no grant.
+  if (isNew) await grantOnlyInbox(db, user.id);
   // Only for an account that already existed: a new one was inserted at the granted role above, and an
   // account that is switched off has already been refused — folding a role onto it would write an audit
   // row for a sign-in that is not happening.
@@ -802,10 +698,6 @@ export async function resolveSession(db: Database, token: string): Promise<Staff
   return row ? toStaffUser(row) : null;
 }
 
-/**
- * Revokes the session the cookie names, and answers the suite session (`sid`) it belonged to, so the sign-out can
- * end that at Codefox Admin too. Null for a password session, one from before, or a token that names nothing live.
- */
 export async function revokeSession(db: Database, token: string): Promise<string | null> {
   const [row] = await db.update(staffSessions).set({ revokedAt: new Date() })
     .where(and(eq(staffSessions.tokenDigest, sessionDigest(token)), isNull(staffSessions.revokedAt)))

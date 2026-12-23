@@ -5,7 +5,6 @@ import { listPeople, SEARCH_LIMIT } from "@/lib/search";
 
 export const dynamic = "force-dynamic";
 
-/** Directory rollup: top people by meeting count, or trigram-fuzzy search when `q` set. */
 export async function GET(req: Request) {
   const ctx = await getSessionCtx();
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

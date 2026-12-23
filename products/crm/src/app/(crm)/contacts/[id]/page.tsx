@@ -1,5 +1,8 @@
+import { NextMeeting } from "@/components/arctic/next-meeting";
+import { OfferMeeting } from "@/components/arctic/offer-meeting";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { growthScoreWords } from "@codefox/shared/contracts/growth-fennec.ts";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { getLocale, getTranslations } from "next-intl/server";
@@ -23,9 +26,8 @@ import {
 import { db } from "@/db/client";
 import { env, features } from "@/config/env";
 import { callButtonMode, withCape } from "@/modules/calls/cape-dial";
-import { requireUser } from "@/lib/session";
+import { recordTitle, requireUser } from "@/lib/session";
 import { formatCentimes, sumByCurrency } from "@/common/money";
-import { normalizePhone } from "@/common/normalize";
 import { externalHref } from "@/lib/utils";
 import { arcticDisplayText } from "@/lib/arctic-display";
 import { pageParam } from "@/lib/pager";
@@ -38,6 +40,7 @@ import { EditOptionList } from "@/components/edit-option-list";
 import { picklistLooks } from "@/modules/settings/picklists";
 import { timelineFor } from "@/modules/activities/service";
 import { dealsForContact, getContactWithCompany } from "@/modules/contacts/repository";
+import { emailStopOf } from "@/modules/messaging/unsubscribe";
 import { personAvatar } from "@/modules/contacts/avatar";
 import { companyLogo } from "@/modules/brand-kit/logo";
 import { listContactSites } from "@/modules/companies/sites";
@@ -49,6 +52,7 @@ import { ACTIVITY_GROUPS, touchGroup } from "@/modules/leads/detail-summary";
 import { stageLabel } from "@/modules/leads/stage-labels";
 import { tasksForSubject } from "@/modules/tasks/service";
 import { listPipelinesWithStages } from "@/modules/pipelines/service";
+import { dialState } from "@/modules/calls/blocked-numbers";
 import { cloudtalkApiReady } from "@/modules/calls/click-to-call";
 import { activeCustomFields } from "@/modules/custom-fields/service";
 import { getSettings } from "@/modules/settings/registry";
@@ -56,12 +60,16 @@ import { requiredNow } from "@/modules/data-model/required-fields";
 import { fieldShown } from "@/modules/data-model/hidden-fields";
 import { Composer } from "@/components/composer";
 import { GooglePanel } from "@/components/google-panel";
+import { SwiftCard } from "@/components/swift/card";
+import { SupportCard } from "@/components/culpeo/card";
+import { CapeWaitingNotice } from "@/components/cape/waiting";
 import { Popup } from "@/components/popup";
 import { CompanyMark } from "@/components/company-mark";
 import { EnrichButton } from "@/components/enrich-button";
 import { Badge, formatDate, leadStatusTone, timeAgo } from "@/components/ui";
 import { RecordActivity } from "@/components/record/activity";
 import { RecordCommitments } from "@/components/record/commitments";
+import { AllowEmailForm } from "@/components/record/allow-email-form";
 import { RecordMenu } from "@/components/record/record-menu";
 import { ReferralPartner } from "@/components/record/referral-partner";
 import { ContactChips, Fact, Facts, MetricStrip, RecordCard, RecordColumns, RecordHeader, Unset } from "@/components/record/parts";
@@ -76,24 +84,20 @@ import { personHue } from "@/common/person-hue";
 import { buttonClass } from "@brand/react/controls";
 import { CallButton } from "../call-button";
 import { enrichContactAction, patchContactFieldAction } from "../actions";
-import { NewDealForm } from "../../deals/new/new-deal-form";
+import { NewDealForm } from "../../deals/new-deal-form";
 import { EditContactForm } from "./edit-contact-form";
 import { ModalRecord } from "@/components/modal";
 import { HeadBand } from "@brand/react/Frame";
+import { FromApp } from "@brand/react/OtherApp";
 
 export const dynamic = "force-dynamic";
 
-// Cached per request so the tab title and the page body share one query.
 const contactRow = cache((id: string) => getContactWithCompany(db, id));
 
-/** The person as the page and the tab title name them. */
 const nameOf = (contact: { firstName: string; lastName: string; email: string | null }) =>
   `${contact.firstName} ${contact.lastName}`.trim() || contact.email || "Contact";
 
-// The activity reads a page at a time, as on the lead and opportunity pages: a
-// full page probably has more behind it, and "Show earlier" reads one deeper.
 const ACTIVITY_PAGE_SIZE = 200;
-/** Entries shown before the fold. The rest are one click away. */
 const ACTIVITY_HEAD = 20;
 
 export async function generateMetadata({
@@ -102,8 +106,12 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const row = await contactRow(id);
-  return { title: row ? nameOf(row.contact) : "Contact" };
+  return {
+    title: await recordTitle(async () => {
+      const row = await contactRow(id);
+      return row ? nameOf(row.contact) : null;
+    }, "Contact"),
+  };
 }
 
 export default async function ContactDetailPage({
@@ -129,6 +137,8 @@ export default async function ContactDetailPage({
   const activityPages = pageParam(query.t);
   const activityLimit = ACTIVITY_PAGE_SIZE * activityPages;
 
+  // Taken before anything is read: "Allow email again" keeps a stop asked for after this.
+  const readAt = new Date();
   const row = await contactRow(id);
   if (!row) notFound();
   const { contact, company } = row;
@@ -149,6 +159,7 @@ export default async function ContactDetailPage({
     dealFields,
     languages,
     regions,
+    emailStop,
   ] = await Promise.all([
     timelineFor(db, { contactId: contact.id }, activityLimit),
     dealsForContact(db, contact.id),
@@ -159,40 +170,31 @@ export default async function ContactDetailPage({
     leadsForContact(db, contact.id),
     listContactSites(db, contact.id),
     getAttributionOptions(db, { partnerId: contact.partnerId, forContactId: contact.id }),
-    // Rides along: it keys off the viewer, not the contact, so waiting for it
-    // on its own bought nothing.
+    // Keyed on the viewer, not the contact.
     cloudtalkApiReady(db, user.id),
     getSettings(db),
-    // A person has no owner column. Who owns them is whoever owns the
-    // relationship: their open opportunity's owner, else their working lead's,
-    // the rule a missed call from them is routed by (modules/capture/service).
+    // A person has no owner column: it is their open opportunity's owner, else their working lead's, the rule
+    // a missed call from them is routed by (modules/capture/service).
     openDealForContact(db, contact.id),
     openWorkingLead(db, contact.id),
     picklistLooks(db),
-    // New opportunity asks for the opportunities' own fields (Corwin).
     activeCustomFields(db, "deal"),
-    // The language list (PLAT-15), beside the person's language.
     optionList(db, "language"),
-    // The region list (PLAT-18), beside the person's region.
     optionList(db, "region"),
+    emailStopOf(db, contact),
   ]);
 
   const now = new Date();
   const name = nameOf(contact);
   const logo = company ? companyLogo(company.brandKit) : null;
   const lushaEnabled = features.lusha();
-  // `off` is the instance with no CloudTalk at all: no button rather than one
-  // that opens a `ct+tel:` link nothing on the machine answers. With "Call
-  // with Cape" switched on (stage 9, review F6 I-3), it hands the number to Cape.
+  // `off` is an instance with no CloudTalk: no button rather than a `ct+tel:` link nothing answers. With
+  // "Call with Cape" on, it hands the number to Cape.
   const callMode = callButtonMode({ capeDial: features.capeDial(), cloudtalk: features.cloudtalk(), cloudtalkApi: canApiCall });
   const capeOrigin = withCape(callMode) ? env().CAPE_ORIGIN ?? null : null;
-  // Click-to-call: normalise each number, and hide the button on a Do-Not-Call
-  // contact (the server re-checks DNC regardless).
-  const callMobile = contact.doNotCall ? null : normalizePhone(contact.phone);
-  const callDirect = contact.doNotCall ? null : normalizePhone(contact.directPhone);
-  const callHq = contact.doNotCall ? null : normalizePhone(contact.hqPhone);
-  // The header's Call rings the person first: their mobile, then their own
-  // line, then the switchboard.
+  // The button is hidden on a Do-Not-Call contact; the server re-checks that regardless.
+  const dial = await dialState(db, contact);
+  const { phone: callMobile, directPhone: callDirect, hqPhone: callHq } = dial;
   const firstNumber = callMobile
     ? ({ field: "phone", e164: callMobile } as const)
     : callDirect
@@ -211,6 +213,16 @@ export default async function ContactDetailPage({
     )
   ) : null;
   const linkedin = externalHref(contact.linkedinUrl);
+  // Who asked for email to stop: the person's own use of the link comes before a product's ask.
+  let stopWords = emailStop?.link ? t("emailStop.byLink") : null;
+  let stopElsewhere: string | null = null;
+  if (emailStop?.setBy?.by === "growth") {
+    const ts = await getTranslations("swift");
+    const reason = emailStop.setBy.reason;
+    const asked = reason && ts.has(`emailStop.${reason}`) ? ts(`emailStop.${reason}`) : ts("emailStop.asked");
+    stopWords = stopWords ? ts("emailStop.both", { asked, link: stopWords }) : asked;
+    stopElsewhere = ts("emailStop.staysThere");
+  }
   const userById = new Map(users.map((u) => [u.id, u]));
   const actorNames = new Map(users.map((u) => [u.id, u.name]));
   const ownerId = openDeal?.ownerId ?? workingLead?.ownerId ?? null;
@@ -222,9 +234,7 @@ export default async function ContactDetailPage({
         (tl.has(`new.${kind}.${s}`) ? tl(`new.${kind}.${s}`) : humanizeOption(s)))
       : null;
 
-  // The built-in fields an admin hid on Settings → Customize (Corwin).
   const shown = (key: string) => fieldShown(settings.hiddenFields, "contact", key);
-  // The person's own details, in one form: the header's Edit and each card's pencil open it.
   const editForm = (
     <EditContactForm
       contactId={contact.id}
@@ -256,28 +266,25 @@ export default async function ContactDetailPage({
       {editForm}
     </Popup>
   );
-  // A note, a meeting or a call, in a dialog from the header and from Activity.
   const logActivity = (size: "default" | "sm") => (
     <Popup size={size} icon={<NotebookPen className={size === "sm" ? "size-3.5" : "size-4"} aria-hidden />} label={td("page.logActivity")} title={td("page.logActivity")} description={t("logActivityHint")}>
       <Composer contactId={contact.id} dialog />
     </Popup>
   );
 
-  // The relationship in five numbers. Money is summed PER CURRENCY and only the
-  // largest is shown: `deal.currency` varies, and adding AED into USD is the
-  // mistake the reports made.
+  // Money is summed per currency, never across, and only the largest is shown.
   const openDeals = deals.filter((d) => d.status === "open");
   const wonDeals = deals.filter((d) => d.status === "won");
   const money = (totals: ReturnType<typeof sumByCurrency>) =>
     totals[0]
       ? `${formatCentimes(totals[0].total, totals[0].currency)}${totals.length > 1 ? ` ${t("otherCurrencies", { count: totals.length - 1 })}` : ""}`
       : null;
-  const conversations = { calls: 0, emails: 0, meetings: 0 };
+  const conversations = { calls: 0, emails: 0, meetings: 0, linkedin: 0 };
   for (const item of timeline) {
     const group = touchGroup(item, now);
     if (group) conversations[group] += 1;
   }
-  const touchpoints = conversations.calls + conversations.emails + conversations.meetings;
+  const touchpoints = conversations.calls + conversations.emails + conversations.meetings + conversations.linkedin;
   // The leads list's "Last touch" (`lastContactedAtExpr`) over this feed.
   const lastContact = timeline.find((item) => touchGroup(item, now));
   const openTasks = tasks.filter((task) => !task.completedAt);
@@ -290,9 +297,7 @@ export default async function ContactDetailPage({
   const rowLink = "flex items-center gap-3 px-5 py-3 transition-colors hover:bg-[var(--fx-hover,var(--fx-accent-soft))]";
 
   const face = <Avatar name={name} image={personAvatar(contact.avatarUrl, contact.email)} hue={personHue(contact.id)} person={contact.id} size="xl" />;
-  // The person's own layout of the page, else the team's (Corwin).
   const layout = layoutFor(settings.recordLayout, await ownRecordLayout(db, user.id), "contact");
-  // "Edit layout" on the page (Corwin): this page in edit mode, for the person or, by an admin, the team.
   const editing = query.customise === "1";
   return (
     <ModalRecord face={face} name={name}>
@@ -333,6 +338,7 @@ export default async function ContactDetailPage({
                   {t("emailNow")}
                 </a>
               ) : null}
+              {contact.archivedAt ? null : <OfferMeeting record={{ kind: "contact", id: contact.id }} />}
               {logActivity("default")}
               <Popup size="default" label={tc("edit")} title={t("editTitle")} description={t("editDescription")} dialogSize="lg">
                 {editForm}
@@ -344,7 +350,9 @@ export default async function ContactDetailPage({
                 admin={user.role === "admin"}
                 isTest={false}
                 flaggedCompany={null}
-                doNotCall={{ contactId: contact.id, on: contact.doNotCall }}
+                doNotCall={{ contactId: contact.id, on: dial.doNotCall }}
+                switchboardRefused={dial.switchboardRefused || dial.refusedFor.switchboard.length > 0}
+                refusedForClient={dial.refusedFor.person.length > 0}
                 archive={!contact.archivedAt}
                 unarchive={Boolean(contact.archivedAt)}
               />
@@ -358,13 +366,32 @@ export default async function ContactDetailPage({
                   <Person name={owner.name} image={personAvatar(null, owner.email, settings.gravatarPhotos)} hue={personHue(owner.id)} person={owner.id} size="xs" />
                 </span>
               ) : null}
-              {/* The channel cased as the leads table shows it ("Manual"). */}
               <span>
                 {humanizeOption(contact.source)}
                 {contact.sourceDetail ? ` ${t("via", { detail: arcticDisplayText(contact.sourceDetail) })}` : null}
               </span>
               <span>{t("addedAgo", { ago: timeAgo(contact.createdAt, locale) })}</span>
-              {contact.doNotCall ? <Badge tone="serious">{tl("detail.doNotCall")}</Badge> : null}
+              <NextMeeting contactId={contact.id} />
+              {dial.doNotCall ? <Badge tone="serious">{dial.flaggedBy ? tl("detail.flaggedDoNotCall", { provider: dial.flaggedBy }) : tl("detail.doNotCall")}</Badge> : null}
+              {dial.switchboardRefused ? <Badge tone="serious">{tl("detail.switchboardDoNotCall")}</Badge> : null}
+              {dial.notFor.length ? <Badge tone="serious">{tl("detail.clientDoNotCall", { clients: dial.notFor.join(", ") })}</Badge> : null}
+              {emailStop ? (
+                <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <Badge tone="serious">{t("emailStop.badge")}</Badge>
+                  <span>{[stopWords, formatDate(emailStop.since, locale)].filter(Boolean).join(", ")}</span>
+                  {user.role === "admin" ? (
+                    <Popup
+                      variant="link"
+                      dialogSize="sm"
+                      label={t("emailStop.allow")}
+                      title={t("emailStop.confirmTitle", { name })}
+                      description={[stopWords ? `${stopWords}.` : t("emailStop.noRecord"), t("emailStop.confirm"), stopElsewhere].filter(Boolean).join(" ")}
+                    >
+                      <AllowEmailForm contactId={contact.id} seenAt={readAt.toISOString()} />
+                    </Popup>
+                  ) : null}
+                </span>
+              ) : null}
             </>
           }
           chips={
@@ -425,6 +452,8 @@ export default async function ContactDetailPage({
         ]}
       />
 
+      {features.capeLink() ? <CapeWaitingNotice subject={{ contactId: contact.id }} /> : null}
+
       <LayoutEditing editing={editing} object="contact" layout={layout} admin={user.role === "admin"} own={layout.own}>
       <RecordColumns
         work={
@@ -438,7 +467,6 @@ export default async function ContactDetailPage({
                 <Popup icon={<Plus className="size-3.5" aria-hidden />} label={td("new.title")} title={td("new.title")} description={td("new.subtitle")} dialogSize="lg">
                   <NewDealForm
                     defaultOwnerId={user.id}
-                    embedded
                     customFields={dealFields}
                     rules={settings.requiredFields}
                     hidden={settings.hiddenFields}
@@ -464,14 +492,13 @@ export default async function ContactDetailPage({
               {deals.length === 0 ? (
                 <p className="px-5 py-6 text-center text-sm text-muted-foreground">{t("noDeals")}</p>
               ) : (
-                // A person on thirty opportunities scrolls inside the card, not the page.
+                // Scrolls inside the card, not the page.
                 <ul className="max-h-[min(60dvh,460px)] divide-y divide-border/60 overflow-y-auto overscroll-contain">
                   {deals.map((deal) => {
                     const dealOwner = deal.ownerId ? userById.get(deal.ownerId) : undefined;
                     return (
                       <li key={deal.id}>
                         <Link href={`/deals/${deal.id}`} className={`${rowLink} flex-wrap`}>
-                          {/* On a phone the value and status drop under the title. */}
                           <div className="min-w-0 flex-1 basis-60">
                             <p className="truncate text-sm font-medium">{deal.title}</p>
                             <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
@@ -506,10 +533,20 @@ export default async function ContactDetailPage({
               <Facts>
                 {shown("leadSource") ? <Fact label={tl("new.leadSource")}>{option("leadSourceOptions", contact.leadSource) ?? <Unset>{tl("detail.notSet")}</Unset>}</Fact> : null}
                 <Fact label={tcon("table.added")}>{formatDate(contact.createdAt, locale)}</Fact>
+                {contact.growthScore !== null ? (
+                  <Fact label={t("marketingScore")}>
+                    {contact.growthScoreUrl ? (
+                      <FromApp app="growth" href={contact.growthScoreUrl}>
+                        {growthScoreWords({ score: contact.growthScore, band: contact.growthScoreBand })}
+                      </FromApp>
+                    ) : (
+                      growthScoreWords({ score: contact.growthScore, band: contact.growthScoreBand })
+                    )}
+                  </Fact>
+                ) : null}
               </Facts>
             </RecordCard>,
 
-            // Every field, built-in and the team's own, edited in place (Corwin).
             customFields: (
               <FieldsCard
                 entity="contact"
@@ -517,10 +554,6 @@ export default async function ContactDetailPage({
                 values={contact.customFields}
                 admin={user.role === "admin"}
                 builtin={[
-                  // A field shows once (Corwin): the name, job title, email, phone numbers
-                  // and LinkedIn are the header's, where a rep acts from (Edit changes them), the
-                  // lead source the Details card's, and size, vertical and region the Company
-                  // card's while that card is on.
                   ...(layout.off.includes("company")
                     ? [
                         {
@@ -534,7 +567,7 @@ export default async function ContactDetailPage({
                           key: "location",
                           value: contact.location,
                           action: patchContactFieldAction.bind(null, contact.id, "location"),
-                          // The region picker (K1); with no list, free text.
+                          // With no region list, free text.
                           options: regions.length ? offeredOptions(regions, contact.location) : undefined,
                           editList: user.role === "admin" && regions.length ? <EditOptionList list="region" title={tk("regions")} items={regions} /> : undefined,
                         },
@@ -577,7 +610,6 @@ export default async function ContactDetailPage({
               </Facts>
             </RecordCard>,
 
-            // Where the person came in: each lead they arrived as, at the stage it reached.
             leads: contactLeads.length > 0 ? (
               <RecordCard title={t("leads")}>
                 <ul className="max-h-80 divide-y divide-border/60 overflow-y-auto overscroll-contain">
@@ -599,8 +631,8 @@ export default async function ContactDetailPage({
               </RecordCard>
             ) : null,
 
-            /* Which of their company's places this person sits at. Attaching
-                happens on the company page, where the sites are; this is the read. */
+            support: features.culpeoSupport() ? <SupportCard subject={{ contactId: contact.id }} userId={user.id} /> : null,
+
             sites: contactSites.length > 0 ? (
               <RecordCard title={t("sites")}>
                 <ul className="max-h-80 divide-y divide-border/60 overflow-y-auto overscroll-contain">
@@ -622,8 +654,7 @@ export default async function ContactDetailPage({
               </RecordCard>
             ) : null,
 
-            /* The partners module can be switched off, and contacts are core, so
-                the gate sits here (see components/record/referral-partner.tsx). */
+            /* The partners module can be switched off, and contacts are core, so the gate sits here. */
             referralPartner: features.module("partners") ? (
               <ReferralPartner entity="contact" entityId={contact.id} attribution={attribution} conflict={false} />
             ) : null,
@@ -633,6 +664,8 @@ export default async function ContactDetailPage({
                 <p className="px-5 py-4 text-sm break-words whitespace-pre-wrap text-muted-foreground">{contact.notes}</p>
               </RecordCard>
             ) : null,
+
+            swift: features.growthLink() ? <SwiftCard contactId={contact.id} userId={user.id} /> : null,
 
             google: features.mailSync() ? <GooglePanel contactId={contact.id} /> : null,
           }, editing)

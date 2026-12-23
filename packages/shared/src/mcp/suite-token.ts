@@ -1,19 +1,7 @@
 /**
- * The per-call token the `foxden` suite MCP gateway (Admin) presents to a
- * product's own `/api/mcp`, so one sign-in at the gateway reaches every
- * product as the same person.
- *
- * It is the sign-in assertion's twin — same issuer, same Ed25519 keys and
- * JWKS, same claims (`sub`, `orgId`, `app_user_id`, `app_role`, `grants`) —
- * with two differences that keep the classes apart:
- *
- * - **its own `typ`** (`foxden-mcp+jwt`). The sign-in verifier pins `JWT`
- *   and this one pins `foxden-mcp+jwt`, so a sign-in assertion is never an
- *   MCP credential and a gateway token never starts a session.
- * - **a 60-second ceiling and single use**, keyed on `jti` in-process. The
- *   gateway mints one per upstream request; nothing holds one.
- *
- * No new trust: the issuer can already sign anyone into any product.
+ * The per-call token the `foxden` gateway presents to a product's tool endpoint. Same issuer, keys and claims as
+ * the sign-in assertion, kept apart by its own `typ` (so neither is ever accepted as the other), a 60-second
+ * ceiling and single use on `jti`, in process.
  */
 import { createAssertionClient } from "../assertions/client.ts";
 import type { AssertionClaims, AssertionErrorCode } from "../assertions/types.ts";
@@ -26,18 +14,17 @@ export {
   keyRefSpellings,
 } from "./gateway-key.ts";
 
-/** The `typ` the gateway mints, since the gateway was renamed. */
+/** The `typ` the gateway mints. */
 export const SUITE_MCP_TOKEN_TYP = "foxden-mcp+jwt";
 
 /**
- * The `typ` an earlier release minted, renamed with the gateway.
- * Every product's verifier accepts both: the minter flips in the same ship
- * run, but a token minted the moment before is still in flight for its
- * 60-second life, and an Admin process may roll a beat behind its products.
+ * The earlier `typ`, accepted by every product's verifier. A self-hosted box can update its products while its
+ * Admin stays on an older build, and every gateway call would otherwise be refused. Remove it only once the public
+ * release notes have told operators to update Admin first.
  */
 export const LEGACY_SUITE_MCP_TOKEN_TYPS: readonly string[] = ["codefox-mcp+jwt"];
 
-/** Every `typ` a suite token may carry: the one minted now, and the renamed one still in flight. */
+/** The one minted now, and the older one. */
 export const SUITE_MCP_TOKEN_TYPS: readonly string[] = [SUITE_MCP_TOKEN_TYP, ...LEGACY_SUITE_MCP_TOKEN_TYPS];
 
 export const SUITE_MCP_TOKEN_MAX_SECONDS = 60;
@@ -90,16 +77,9 @@ export type SuiteAuthResult =
   | { ok: false; code: AssertionErrorCode | "replayed" | "no_issuer" | "no_app_user_id" };
 
 /**
- * A product's acceptance of the gateway token, minus the one part that is the
- * product's: which local user an `app_user_id` is.
- *
- * It owns the verifier cache. One verifier per process (per issuer) holds the
- * JWKS cache and the replay set, so a fresh one per request would refetch keys
- * and forget every `jti` it saw; a changed issuer (a reconfigured box, a test)
- * gets its own. `authenticate` refuses with no issuer, a bad or replayed token,
- * or a token without `app_user_id`, and otherwise hands back that id. The
- * product then looks the user up **by that id only, never by email** (a person
- * or an agent identity alike) and decides what they may do.
+ * Owns the verifier cache, one per issuer for the process: a fresh one per request would refetch keys and forget
+ * every `jti` it saw. The product then looks the user up **by the returned id only, never by email**, and decides
+ * what they may do.
  */
 export function createSuiteAuth(opts: {
   appId: AppId;
@@ -143,25 +123,9 @@ export function createSuiteAuth(opts: {
 export type SuiteRefusalCode = Exclude<SuiteAuthResult, { ok: true }>["code"];
 
 /**
- * `createSuiteAuth` plus the half every product then wrote for itself: verify
- * the token, take the `app_user_id` it names, find that local user (by id
- * only, never by email), refuse the ones not allowed to act, and hand back
- * whatever key-shaped actor the product's tools already run as.
- *
- * What the factory owns: the verifier and its cache, the refusal path (null on
- * a bad, replayed or issuer-less token, and on an `app_user_id` that is absent
- * or names nobody active), and the order those happen in. What stays the
- * product's, as the two callbacks:
- *
- * - `findActiveUser` is the lookup, **by that id only** — a uuid guard, an
- *   `active`/`deactivated` filter, an access-feed decision, whatever the
- *   product's own key path checks. Null refuses.
- * - `toActor` builds the actor the rest of the product already understands —
- *   an `ApiKeyRow`, a caller, a user — stamping it with
- *   `SUITE_GATEWAY_KEY_REF` where its shape carries a key id.
- *
- * A product whose lookup wants a per-call handle (a request-scoped database)
- * passes it as `resolve`'s third argument; it reaches both callbacks as `ctx`.
+ * `createSuiteAuth` plus the user lookup. `findActiveUser` finds the user by that id only, with every check the
+ * product's own key path makes; null refuses. `toActor` builds the actor the product's tools run as, stamped with
+ * `SUITE_GATEWAY_KEY_REF` where it carries a key id. `resolve`'s third argument reaches both as `ctx`.
  */
 export function createSuiteUserAuth<User, Actor, Ctx = undefined>(opts: {
   appId: AppId;
@@ -183,9 +147,8 @@ export function createSuiteUserAuth<User, Actor, Ctx = undefined>(opts: {
     /** The process's verifier, or null with no issuer (the shared kit's cache). */
     verifier: suite.verifier,
     /**
-     * The actor a gateway token's user acts as, or null on every refusal. The
-     * reason is `onRefuse`'s to report, never the caller's to answer: every
-     * product answers all of them with its one 401.
+     * Null on every refusal. The reason is `onRefuse`'s to report, never the caller's to answer: answer all of them
+     * with one 401.
      */
     async resolve(
       token: string,

@@ -3,43 +3,20 @@ import { COMMON_WORDS } from "./common-words";
 import { dropTrailingS, foldLetters, fuzzyEditBudget, metaphone, withinEditDistance } from "./phonetics";
 
 /**
- * The org's meeting glossary, as pure functions: validation, the prompt block,
- * and the deterministic spelling pass. No DB and no `server-only`, because the
- * meeting page runs the same pass over the transcript it shows.
- *
- * An admin lists the names and terms the org uses ("Codefox", "Zoltan",
- * "kubectl"), each with the ways speech recognition gets it wrong ("code fox",
- * "soltan"). Two things read it:
- *
- * - the notes and recap prompts, as a fenced "spell these exactly" block
- *   (lib/anthropic.ts), and
- * - `applyGlossary`, which swaps a listed misspelling for its term, whole words
- *   only, in the transcript on screen and in the notes Enhance writes.
- *
- * With `fuzzy` the pass also catches mishearings nobody listed: a span whose
- * metaphone key equals the term's and whose spelling sits within a tight edit
- * budget of it, so long as no word involved is a common English word
- * (lib/common-words.ts). Only that conjunction counts as high confidence;
- * anything looser rewrites words that were never names.
- *
- * The term list itself may reach beyond the admin's list: lib/meeting-terms.ts
- * derives one per meeting from the people on it. Such entries carry
- * `source: "meeting"`.
- *
- * The STT model and the bot are untouched: the stored transcript keeps what
- * was heard, and the correction is a view of it.
+ * Pure, because the meeting page runs the same pass over the transcript it shows. The stored transcript keeps
+ * what was heard; a correction is only a view of it. The fuzzy pass needs all three to agree: the same
+ * metaphone key, a tight edit budget, and no common English word. Anything looser rewrites words that were
+ * never names.
  */
 
 export interface GlossaryEntry {
   term: string;
-  /** Misspellings and mishearings to correct to `term`. */
+  /** Mishearings to correct to `term`. */
   soundsLike: string[];
   note: string | null;
   /**
-   * Where the entry came from. Absent for a curated entry (the admin typed
-   * it, it lives in org_glossary_terms); "meeting" for one
-   * lib/meeting-terms.ts derived at read time from this meeting's people.
-   * Derived entries are never persisted.
+   * Absent for a curated entry; "meeting" for one derived at read time from this meeting's people, which is
+   * never stored.
    */
   source?: "curated" | "meeting";
 }
@@ -51,16 +28,15 @@ export const GLOSSARY_NOTE_MAX = 200;
 
 type Valid<T> = { ok: true; value: T } | { ok: false; error: string };
 
-/** One line, no control characters, collapsed spaces. */
+/** One line, no control characters. */
 function clean(s: string): string {
   // eslint-disable-next-line no-control-regex
   return s.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
 }
 
 /**
- * Validate an untrusted list into entries. Terms are unique ignoring case; a
- * variant may belong to one term only, and is dropped when it is the term
- * itself spelled the same way (nothing to correct).
+ * Terms are unique ignoring case; a variant belongs to one term only, and is dropped when it is the term
+ * itself.
  */
 export function validateGlossary(raw: unknown): Valid<GlossaryEntry[]> {
   if (!Array.isArray(raw)) return { ok: false, error: "Send entries as a list." };
@@ -121,10 +97,7 @@ export function validateGlossary(raw: unknown): Valid<GlossaryEntry[]> {
   return { ok: true, value: out };
 }
 
-/**
- * The prompt's glossary block body: one line per term. Fenced by the caller
- * (lib/prompt-fence.ts) like every other block an admin or participant wrote.
- */
+/** Must be fenced by the caller, like every block a person wrote. */
 export function glossaryPromptLines(entries: GlossaryEntry[]): string {
   return entries
     .map((e) => {
@@ -139,17 +112,11 @@ function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** A phrase as a pattern: literal, any run of whitespace between words. */
 function phrasePattern(s: string): string {
   return s.split(" ").map(escapeRegex).join("\\s+");
 }
 
-/**
- * The replacement for one hit. A term with any capital ("Codefox", "iPhone")
- * is a spelling and is written exactly. An all-lowercase term ("kubectl")
- * follows the shape of the text it replaces: capitalised at the start of a
- * sentence, upper case in a shouted word.
- */
+/** A term with any capital is written exactly. An all-lowercase one follows the shape of the text it replaces. */
 function caseLike(term: string, matched: string): string {
   if (term !== term.toLowerCase()) return term;
   const letters = matched.replace(/[^\p{L}]/gu, "");
@@ -160,39 +127,28 @@ function caseLike(term: string, matched: string): string {
 }
 
 export interface GlossaryMatcher {
-  /** Correct one run of plain text. */
   fix(text: string): string;
 }
 
-/**
- * Folded length below which a fuzzy comparison is noise: the token and the
- * term must both be at least this long. Short real names ("Max", "Amy")
- * sit one edit from ordinary words, so only a listed `soundsLike` (or the
- * exact term) corrects them; fuzzy never touches them.
- */
-export const FUZZY_MIN_LEN = 4;
+/** Short names ("Max", "Amy") sit one edit from ordinary words, so only a listed form corrects them. */
+const FUZZY_MIN_LEN = 4;
 
-/** Fuzzy replacements in one `fix()` call. A runaway fuzzy pass is a bug; the cap turns it into a partial one. */
-export const FUZZY_MAX_PER_TEXT = 100;
+/** Per `fix()` call. A runaway pass is a bug; the cap makes it a partial one. */
+const FUZZY_MAX_PER_TEXT = 100;
 
-/** A fuzzy candidate: a term, its folded spelling, under its metaphone key. */
 interface FuzzyTerm {
   term: string;
   folded: string;
 }
 
 /**
- * The fuzzy candidates of a glossary: single-word terms a mishearing nobody
- * listed could land on, keyed by their metaphone key. A term is not a
- * candidate when it is a common word (lib/common-words.ts), folds shorter
- * than `FUZZY_MIN_LEN`, or shares its key with another term: two terms one
- * sound means a fuzzy hit cannot say which to write, so the key is shelved
- * (null) and only exact listing corrects those.
+ * Keyed by metaphone key. Not a common word, not shorter than `FUZZY_MIN_LEN`, and null when two terms share a
+ * key, because a hit could not say which to write.
  */
 function fuzzyIndex(entries: GlossaryEntry[]): Map<string, FuzzyTerm | null> {
   const byKey = new Map<string, FuzzyTerm | null>();
   for (const e of entries) {
-    if (e.term.includes(" ")) continue; // fuzzy is single-word; a phrase is matched only as listed
+    if (e.term.includes(" ")) continue; // Single words only: a phrase is matched only as listed.
     const folded = foldLetters(e.term);
     if (folded.length < FUZZY_MIN_LEN) continue;
     if (COMMON_WORDS.has(folded)) continue;
@@ -203,12 +159,7 @@ function fuzzyIndex(entries: GlossaryEntry[]): Map<string, FuzzyTerm | null> {
   return byKey;
 }
 
-/**
- * Every spelling the glossary already accounts for, folded: its terms and its
- * listed variants. A token that folds to one of these is left exactly as it
- * stands, so the pass keeps its old contract: a word the admin listed (or a
- * term spelled some way they saw) is not the fuzzy pass's to change.
- */
+/** Terms and listed variants, folded: the fuzzy pass leaves these alone. */
 function knownSpellings(entries: GlossaryEntry[]): Set<string> {
   const known = new Set<string>();
   for (const e of entries) {
@@ -218,31 +169,16 @@ function knownSpellings(entries: GlossaryEntry[]): Set<string> {
   return known;
 }
 
-/** One whole-word run of letters, with a word character on neither side ("soltan2" is no candidate). */
+/** With no word character on either side ("soltan2" is no candidate). */
 const FUZZY_WORD = /(?<![\p{L}\p{N}_])[\p{L}]+(?![\p{L}\p{N}_])/gu;
 
-/**
- * Spans the pass never rewrites: links (a misheard word inside a URL is the
- * URL) and inline code.
- */
+/** Links and inline code are never rewritten. */
 const PROTECTED = /(https?:\/\/[^\s<>()]+|`[^`\n]*`)/g;
 
 /**
- * Build the correction pass once per glossary. The exact layer is one regex
- * over every term and variant, longest first, matched case-insensitively at
- * whole-word bounds (a letter, digit or underscore on either side is no bound,
- * so "soltan" never rewrites "soltana"). The terms are in the alternation too:
- * a term already spelled right is consumed as itself, so a variant that sits
- * inside a longer term ("Mendes" inside "Ty Mendes") can't double it, and a
- * second run changes nothing.
- *
- * On top of it, the fuzzy layer (lib/phonetics.ts) catches mishearings nobody
- * listed: a whole word whose metaphone key equals a term's AND whose spelling
- * sits within the edit budget of it, neither of them a common word. Both, or
- * nothing: phonetic equality alone accepts "sultan" for "Zoltan", the edit
- * budget alone accepts "sultana", and either half alone rewrites words that
- * were never names. Returns null only when there is nothing to do: no variant,
- * and no term the fuzzy layer could act on.
+ * Exact first: one regex over every term and variant, longest first, whole words. Terms are in it too, so one
+ * already spelled right is consumed as itself: a variant inside a longer term cannot double it, and a second
+ * run changes nothing. Then the fuzzy layer. Null when there is nothing to do.
  */
 export function glossaryMatcher(entries: GlossaryEntry[]): GlossaryMatcher | null {
   const variantTo = new Map<string, string>();
@@ -270,7 +206,7 @@ export function glossaryMatcher(entries: GlossaryEntry[]): GlossaryMatcher | nul
   const fixPlain = (text: string, budget: { n: number }): string => {
     let out = re
       ? text.replace(re, (m) => {
-          if (termSet.has(m)) return m; // already spelled right
+          if (termSet.has(m)) return m;
           const term = variantTo.get(m.replace(/\s+/g, " ").toLowerCase());
           return term === undefined ? m : caseLike(term, m);
         })
@@ -284,9 +220,7 @@ export function glossaryMatcher(entries: GlossaryEntry[]): GlossaryMatcher | nul
       if (COMMON_WORDS.has(folded)) return word; // "Marc" never rewires "mark"
       const cand = fuzzy.get(metaphone(folded));
       if (!cand) return word;
-      // The distance runs over the spellings with one word-final "s" dropped
-      // (lib/phonetics.ts): a term ending in "x" is written "ks", plurals
-      // wobble, and the key equality has already refused the +s word itself.
+      // One final "s" is dropped from both spellings, because plurals and a term ending in "x" ("ks") wobble.
       const a = dropTrailingS(folded);
       const b = dropTrailingS(cand.folded);
       if (!withinEditDistance(a, b, fuzzyEditBudget(Math.max(a.length, b.length)))) return word;
@@ -308,15 +242,11 @@ export function glossaryMatcher(entries: GlossaryEntry[]): GlossaryMatcher | nul
   };
 }
 
-/** `glossaryMatcher(entries).fix(text)`, for a one-off. */
 export function applyGlossary(text: string, entries: GlossaryEntry[]): string {
   return glossaryMatcher(entries)?.fix(text) ?? text;
 }
 
-/**
- * The recap's words through the same pass. Action items keep their ids: the
- * id is what ticks and removals follow across a re-run (lib/action-items.ts).
- */
+/** Action items keep their ids: ticks and removals follow them across a re-run. */
 export function applyGlossaryToSummary(summary: MeetingSummary, entries: GlossaryEntry[]): MeetingSummary {
   const m = glossaryMatcher(entries);
   if (!m) return summary;

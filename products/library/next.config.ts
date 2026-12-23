@@ -21,10 +21,9 @@ const sym = nextSymlinkConfig({
 });
 
 const config: NextConfig = {
-  // The image build skips `next build`'s own type check (SKIP_BUILD_TYPECHECK=1,
-  // set by the deploy's build-push): verify type-checked this code, and the
-  // deploy's `verified` job holds the rollout until it has.
-  // Every other build still checks.
+  // The image runs Next's standalone server (Dockerfile; packages/shared/src/build/runtime-image.mjs).
+  output: "standalone",
+  // Only the image build sets it: the deploy's `verified` job has already type-checked this code.
   typescript: { ignoreBuildErrors: process.env.SKIP_BUILD_TYPECHECK === "1" },
   ...(sym.linked ? { turbopack: sym.turbopack } : {}),
   // file-type reads a file through a dynamic import Turbopack cannot follow (lib/files/blobs.ts's sniff),
@@ -43,20 +42,10 @@ const config: NextConfig = {
   // This repo carries its own AGENTS.md/CLAUDE.md governance (root AGENTS.md);
   // Next's auto-generated per-product copies fight that, so keep them off.
   agentRules: false,
-  // No other site frames a page, a route or a file of this origin (clickjacking): X-Frame-Options
-  // everywhere, and CSP's frame-ancestors on everything but /api. A header here REPLACES one a route
-  // sends, and a file's own CSP (lib/files/serve.ts: default-src 'none'; sandbox) must survive, so
-  // routes keep theirs and X-Frame-Options covers them.
-  //
-  // An artifact's frame and media (`/_f/`, `/_m/`, and `/r/_f/`, `/r/_m/` for rooms; lib/artifacts/) are
-  // the one thing framed, and they loosen nothing else: each sends its own policy (csp.ts), whose
-  // frame-ancestors names only this origin and the rooms', and whose sandbox makes the frame an opaque
-  // origin with no cookies. Both rules here would replace that policy, so they skip those four paths.
-  //
-  // The rest of the baseline (HSTS, nosniff, referrer, permissions: packages/shared/src/http/security-headers.mjs) goes
-  // on every path that does not send its own policy: the four artifact paths own theirs (csp.ts sets all of them), and
-  // a room's `/preview` redirect sends `Referrer-Policy: no-referrer` itself, which a default here would replace.
-  // `/r/**` is where the referrer stays off, because its URLs carry the token.
+  // A header here REPLACES one a route sends, and a file's own CSP must survive, so frame-ancestors is not
+  // set on /api and X-Frame-Options covers it. The artifact paths (`/_f/`, `/_m/`, `/r/_f/`, `/r/_m/`) send
+  // their own policy (csp.ts), so every rule here skips them. A room's `/preview` sends its own
+  // Referrer-Policy. `/r/**` sends no referrer, because its URLs carry the token.
   async headers() {
     return [
       { source: "/((?!_f/|_m/|r/_f/|r/_m/).*)", headers: [{ key: "X-Frame-Options", value: "DENY" }] },
@@ -67,6 +56,34 @@ const config: NextConfig = {
         source: "/r/((?!_f/|_m/).*)",
         headers: [...baseSecurityHeaders({ framing: "leave", referrer: "no-referrer" }), { key: "X-Robots-Tag", value: "noindex, nofollow" }],
       },
+    ];
+  },
+  // Where the job of each address that is gone is done now, so a link kept in a page, a mail or a notification still
+  // arrives. Every one is a page a signed-in person opened; nothing an outsider holds (/r/**) is here.
+  async redirects() {
+    const to = (source: string, destination: string) => ({ source, destination, permanent: false });
+    return [
+      to("/inbox", "/"),
+      to("/changes", "/"),
+      to("/graph", "/"),
+      to("/clients", "/spaces"),
+      { ...to("/spaces", "/trash"), has: [{ type: "query" as const, key: "view", value: "deleted" }] },
+      to("/spaces/:key", "/spaces?type=:key"),
+      to("/s/:slug/trash", "/trash?space=:slug"),
+      to("/s/:slug/contents", "/s/:slug"),
+      to("/s/:slug/briefing", "/rooms?space=:slug"),
+      to("/s/:slug/settings/:part", "/s/:slug/settings"),
+      to("/p/:id/proposals", "/p/:id"),
+      to("/rooms/:id/gate", "/rooms/:id?panel=activity"),
+      to("/settings/brain", "/settings/ai"),
+      to("/settings/search", "/settings/ai"),
+      to("/settings/brand", "/settings/organisation"),
+      to("/settings/email", "/settings/notifications"),
+      to("/settings/setup", "/settings/organisation"),
+      to("/settings/ai-sessions", "/settings"),
+      to("/settings/templates", "/settings/space-types"),
+      to("/settings/space-types/:key", "/settings/space-types"),
+      to("/settings/room-types", "/rooms"),
     ];
   },
 };

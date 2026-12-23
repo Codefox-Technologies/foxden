@@ -1,11 +1,6 @@
 import { defaultSizeFor, type FieldType } from "@/lib/documents/field-types";
 import type { FracRect } from "@/lib/seal/transform";
 
-/**
- * One proposed field, before it is assigned to a signer and written. Every
- * detector (acroform, tags, heuristics) emits this shape; detect.ts merges
- * and ranks them, apply.ts turns the survivors into rows.
- */
 export interface FieldCandidate {
   type: FieldType;
   /** 1-based, matching the fields table. */
@@ -15,17 +10,11 @@ export interface FieldCandidate {
   label: string | null;
   /** Dropdown and radio candidates only: the choices read from the source. */
   options?: string[];
-  /** Role hint from a tag's `role=` — resolved against signers in apply.ts. */
+  /** From a tag's `role=`; resolved against signers in apply.ts. */
   role: string | null;
   /**
-   * A heuristic guess at which PARTY (not which named signer) this field
-   * belongs to, when the document itself draws the distinction but no
-   * explicit `role=` names anyone: either recognisable party vocabulary in
-   * the label ("Party A", "Buyer", ...) or a column position within a
-   * repeated block of same-shaped fields (a two-signer signature block).
-   * Two candidates that share a partyHint belong to the same party; two
-   * that differ belong to different ones. Never set for acroform/tag
-   * candidates — a tag's `role=` already says this explicitly.
+   * Which party, not which signer: from party words in the label ("Party A", "Buyer") or the column within a
+   * repeated block. Candidates that share a hint belong to one party. Never set for acroform or tag candidates.
    */
   partyHint?: string | null;
   source: CandidateSource;
@@ -33,10 +22,7 @@ export interface FieldCandidate {
 
 export type CandidateSource = "acroform" | "tag" | "heuristic";
 
-/**
- * Precedence when two candidates land on the same spot. A widget the author
- * actually drew beats a tag they typed, which beats a shape we guessed at.
- */
+/** On one spot, a widget the author drew beats a tag they typed, which beats a guess. */
 export const SOURCE_RANK: Record<CandidateSource, number> = {
   acroform: 3,
   tag: 2,
@@ -44,24 +30,9 @@ export const SOURCE_RANK: Record<CandidateSource, number> = {
 };
 
 /**
- * Field type from a human label ("Signature:", "Date signed", "E-mail").
- *
- * ORDER IS THE RULE, because contract labels overlap: "Date signed" is a
- * date, not a signature, and "Email dated" is an email, not a date. Each
- * test therefore runs from most-specific qualifier to least:
- *
- *   email → date → signature → initials → name → checkbox
- *
- * The vocabulary covers English, French and German: a UK/EU contract is as
- * likely to say "Unterschrift" or "Signez ici" as "Signature", and a label
- * nobody recognises costs a field its type. Labels are compared with their
- * diacritics stripped, so one ASCII pattern matches "signé" and "signe",
- * "prénom" and "prenom" — cheaper and less brittle than accented character
- * classes next to `\b`, which is ASCII-only and does not break where the
- * eye expects it to.
- *
- * Returns null when nothing is recognisable — the callers treat that as
- * "leave it alone", never as "guess text".
+ * The order is the rule, because labels overlap: "Date signed" is a date, not a signature, and "Email dated"
+ * is an email. Labels are compared without diacritics (English, French and German), because `\b` is
+ * ASCII-only. Null means "leave it alone", never "guess text".
  */
 export function inferType(label: string): FieldType | null {
   const s = label
@@ -85,12 +56,7 @@ export function inferType(label: string): FieldType | null {
   return null;
 }
 
-/**
- * Grow a detected box up to the builder's default size for its type. A tag
- * or a label is as tall as its text — a 9pt signature box is unusable — so
- * the detected origin is kept and the box is only ever enlarged, never
- * shrunk below what the author drew.
- */
+/** The box is only ever enlarged, never shrunk below what the author drew. */
 export function atLeastDefaultSize(type: FieldType, rect: FracRect): FracRect {
   const def = defaultSizeFor(type);
   return {

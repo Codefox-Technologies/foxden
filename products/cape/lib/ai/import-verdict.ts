@@ -5,13 +5,9 @@ import { aiOutbox, AI_MAX_ATTEMPTS } from "./jobs";
 import { lockAiPolicyShared } from "./policy";
 
 /**
- * The AI verdict on one recording segment, inside the import's own leased decision (plan 05 A1): the same transaction
- * that says `recording.imported` (or `recording.import_failed`) writes the segment's `call_ai` row — queued with its
- * `ai.transcribe` job, or excluded with its reason — and one event that carries the verdict and never a word of the
- * call. Nothing is sent anywhere from here; the job runs later, beside the tick.
- *
- * The facts are read under the tenant's AI-policy lock (shared), so a policy save cannot slip between the verdict and
- * its commit: a save that switches AI off either sees this row and excludes it, or is seen by it.
+ * The AI verdict on one segment, in the same transaction that says `recording.imported`. Nothing is sent from here, and the event
+ * never carries a word of the call. The facts are read under the tenant's AI-policy lock (shared), so a policy save cannot slip
+ * between the verdict and its commit.
  */
 export interface SegmentFacts { segmentId: string; recordingId: string }
 type Scope = { tenantId: string; clientId: string; interactionId: string };
@@ -19,9 +15,8 @@ type Scope = { tenantId: string; clientId: string; interactionId: string };
 export async function decideAi(d: Decision, scope: Scope, s: SegmentFacts): Promise<void> {
   const { tx } = d;
   await lockAiPolicyShared(tx, scope.tenantId);
-  // The segment row is already updated in this transaction, so `judge` reads the import's own verdict on the audio.
-  // Speech is not measured here (review 7b I2: no extra pass over the audio on the engine's thread): the job's worker
-  // measures it, and the job judges again before anything is sent.
+  // The segment row is already updated in this transaction, so `judge` reads the import's own verdict. Speech is not
+  // measured here: the job's worker does, and the job judges again before anything is sent.
   const judged = await judge(tx, s.segmentId);
   if (!judged) return;
   const { verdict } = judged;

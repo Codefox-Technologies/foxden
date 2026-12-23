@@ -10,8 +10,6 @@ export interface WorkMessages {
   failed: (count: number, formatted: string) => string;
   /** One piece failed, given its label. */
   oneFailed: (label: string) => string;
-  /** One piece finished, given its label: the bell's sentence. */
-  oneDone: (label: string) => string;
   /** How far one piece has got, given both numbers formatted. */
   progress: (done: string, total: string) => string;
   /** How far one piece has got when its total is not known yet. */
@@ -35,7 +33,6 @@ export const WORK_MESSAGES: WorkMessages = {
   running: (count, formatted) => `${formatted} ${count === 1 ? 'task' : 'tasks'} running`,
   failed: (count, formatted) => `${formatted} ${count === 1 ? 'task' : 'tasks'} failed`,
   oneFailed: label => `${label} failed`,
-  oneDone: label => `${label} finished`,
   progress: (done, total) => `${done} of ${total}`,
   soFar: done => `${done} so far`,
   stateRunning: 'Running',

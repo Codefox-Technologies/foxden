@@ -9,7 +9,7 @@ import { enqueueJob } from "@/lib/jobs/service";
 import { responseListConditions, type ResponseListNarrow } from "@/lib/responses/list-query";
 import type { ResponseFilter } from "@/lib/responses/filter";
 import { ObjectExistsError, putObject } from "@/lib/storage";
-import { buildCsv, type ExportRow } from "./csv";
+import { buildCsvBuffer, type ExportRow } from "./csv";
 
 const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 /** Ids per `IN (...)` read: one statement takes at most 65,535 bind parameters, and a big form has more responses. */
@@ -23,11 +23,6 @@ async function readByIdChunks<T>(ids: string[], read: (chunk: string[]) => Promi
   return out;
 }
 
-/**
- * The Responses list's filters, as the export takes them: the same `ResponseFilter` and narrowing the list reads
- * from its URL, run through the same query builder (`responseListConditions`). Absent, the export is every
- * submitted response not deleted, which is the list's unfiltered "All" view.
- */
 export interface ExportListFilter {
   filter: ResponseFilter;
   narrow: ResponseListNarrow;
@@ -40,14 +35,7 @@ export class DeletedExportError extends Error {
   }
 }
 
-/**
- * Inserts the `exports` row, its `export.csv` job, and the `export.request`
- * audit (§8 "Exports are audited") in one transaction. The audit actor is,
- * in order: `opts.actor` (e.g. the /api/v1 route's apiKey actor), else the
- * `requestedBy` user, else system — a bare call keeps the original audit
- * exactly. `requestedBy` stays a users-FK column, so it stays null for key
- * actors; `auditMeta` extends the audit's meta (the createEmptyForm seam).
- */
+/** `requestedBy` is a users FK, so it stays null for key actors. */
 export async function enqueueCsvExport(
   formId: string,
   opts: { requestedBy?: string; actor?: Actor; auditMeta?: Record<string, string | number | boolean | null>; list?: ExportListFilter } = {},
@@ -71,11 +59,8 @@ export async function enqueueCsvExport(
 }
 
 /**
- * A response was erased: the form's ready exports may hold it behind a
- * sign-in-less link for up to RETENTION_MS, so they go now (a CSV is
- * regenerable; one still pending reads the rows when it runs, so it stays).
- * One `kind export` ledger row each inside the caller's tx; returns the keys
- * for the caller's post-commit byte deletion.
+ * A ready export may hold the erased response behind a sign-in-less link, so it goes now. One still pending reads the
+ * rows when it runs, so it stays. The caller deletes the bytes after the commit.
  */
 export async function dropFormExports(tx: DbOrTx, formId: string): Promise<string[]> {
   const rows = await tx
@@ -96,24 +81,8 @@ export async function dropFormExports(tx: DbOrTx, formId: string): Promise<strin
 }
 
 /**
- * Columns come from the form's CURRENT published definition (spec §8:
- * exports use the current key order, not whatever order a response's own
- * version had) — but rows can span every version ever published, so every
- * version is loaded too, to resolve `ExportRow.version` (the response's
- * `form_versions.number`) and to add, after the current columns, one for each
- * since-removed field that still holds answers. Answers are matched by field
- * id, not key, so a renamed label doesn't move a column.
- *
- * Idempotent, so the worker's retry-on-failure can never wedge: if a crash
- * lands between a successful `putObject` and the `status='ready'` update
- * below, the retry's `putObject` call would otherwise throw
- * `ObjectExistsError` forever (storage is write-once) until the job goes
- * dead, leaving a correct CSV in storage that's never marked ready. So an
- * already-`ready` export is a no-op, and `ObjectExistsError` from
- * `putObject` is treated as "already written by an earlier attempt" and
- * falls through to the same success path — safe because `putObject` only
- * links a fully-written temp file, so an object existing under the key can
- * never be a partial write.
+ * Idempotent, or the worker's retry could wedge: `ObjectExistsError` from `putObject` (storage is write-once) means
+ * an earlier attempt wrote it. That is safe because `putObject` only links a fully-written file.
  */
 export async function runCsvExport(exportId: string, list?: ExportListFilter | null): Promise<void> {
   try {
@@ -158,10 +127,6 @@ export async function runCsvExport(exportId: string, list?: ExportListFilter | n
       }
     }
 
-    // §5: file_upload cells export as ;-joined signed URLs, 7-day TTL to
-    // match export retention (ruling 9). Every column's file_upload field
-    // maps, a removed one's too; a non-servable id exports as the literal `expired`.
-    // A signature cell exports the same way: a signed link to the image of the mark.
     const fileFieldIds = fields.filter((f) => f.type === "file_upload").map((f) => f.id);
     const signatureFieldIds = fields.filter((f) => f.type === "signature").map((f) => f.id);
     if ((fileFieldIds.length || signatureFieldIds.length) && responseIds.length) {
@@ -195,10 +160,9 @@ export async function runCsvExport(exportId: string, list?: ExportListFilter | n
       answers: answersByResponse.get(r.id) ?? {},
     }));
 
-    const csv = buildCsv({ fields }, exportRows);
     const storageKey = `exports/${exportId}.csv`;
     try {
-      await putObject(storageKey, Buffer.from(csv, "utf8"));
+      await putObject(storageKey, await buildCsvBuffer({ fields }, exportRows));
     } catch (err) {
       if (!(err instanceof ObjectExistsError)) throw err;
     }

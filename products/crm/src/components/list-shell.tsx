@@ -6,16 +6,15 @@ import type { ListName } from "@/modules/settings/columns";
 import type { TotalKind, TotalResult } from "@/modules/totals/calc";
 
 /**
- * Around a list's table, the two providers every Fennec list wraps it in: the
- * columns its header menus act on and, where the list totals, the row under it.
- * Without `totals` it is the columns alone (Partners, Partner leads).
+ * The columns the header menus act on and, where the list totals, the row under it. Without `totals` it is
+ * the columns alone.
  */
 export function ListShell({
   list,
   columns,
   filters,
   admin,
-  customize = `/settings/customize/${list}`,
+  customize = `/settings/customize?object=${list}`,
   totals,
   children,
 }: {

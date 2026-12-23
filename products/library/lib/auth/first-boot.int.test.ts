@@ -6,14 +6,15 @@ import { randomId } from "@codefox/shared/ids/index.ts";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { truncateAll } from "@codefox/shared/testing/truncate.ts";
+import { env } from "@/lib/config/env";
 import { getDb, type Db } from "@/lib/db/client";
 import * as schema from "@/lib/db/schema";
 import { organisations, spaceMembers, spaces, users } from "@/lib/db/schema";
 import { bootstrapAdmin, ensurePersonalSpace, findOrCreateSsoUser, needsSetup } from "./provision";
 
 /**
- * First boot needs an install with nobody in it, which the shared test database never is again after
- * its first test. So this file makes its own database, migrates it, and drops it at the end.
+ * First boot needs an install with nobody in it, which the shared test database never is again, so this
+ * file makes and drops its own.
  */
 
 const name = `library_first_boot_${randomId(8).toLowerCase().replace(/[^a-z0-9]/g, "x")}_test`;
@@ -88,5 +89,42 @@ describe("first boot through a door, for the named owner", () => {
     await truncateAll(client);
     const owner = await findOrCreateSsoUser(fresh, { email: "owner@acme.test", name: "Owner", orgId: "org_acme" });
     expect(owner).toMatchObject({ role: "admin", organisationId: "org_acme", email: "owner@acme.test" });
+  });
+
+  it("does not keep somebody Admin let in waiting for the owner, whose account is made for them to find", async () => {
+    await truncateAll(client);
+    // From another organisation, so the owner is made in their own and not in this person's.
+    const gina = await findOrCreateSsoUser(fresh, { email: "gina@client.test", name: "Gina", orgId: "org_client", admitted: true });
+    expect(gina).toMatchObject({ role: "member", organisationId: "org_client", name: "Gina" });
+    const [waiting] = await fresh.select().from(users).where(eq(users.email, "owner@acme.test"));
+    expect(waiting).toMatchObject({ role: "admin", organisationId: "org_acme_test", name: "owner", passwordHash: null });
+    expect(await findOrCreateSsoUser(fresh, { email: "owner@acme.test", name: "Olive Hart", orgId: "org_acme_test", admitted: true })).toMatchObject({ id: waiting!.id, name: "Olive Hart", role: "admin" });
+    expect(await fresh.select().from(users)).toHaveLength(2);
+  });
+
+  it("files the company of an owner with a personal address under this install's domain, whoever comes first", async () => {
+    const before = { ...env() };
+    Object.assign(env(), { SEED_OWNER_EMAIL: "ada@gmail.com", ALLOWED_EMAIL_DOMAINS: "brightpath.test" });
+    try {
+      const company = [{ id: "org_brightpath_test", domain: "brightpath.test", name: "Brightpath" }];
+      await truncateAll(client);
+      await findOrCreateSsoUser(fresh, { email: "ada@gmail.com", name: "Ada", orgId: "org_brightpath_test", admitted: true });
+      expect(await fresh.select().from(organisations)).toMatchObject(company);
+
+      await truncateAll(client);
+      await findOrCreateSsoUser(fresh, { email: "bob@brightpath.test", name: "Bob", orgId: "org_brightpath_test", admitted: true });
+      expect(await fresh.select().from(organisations)).toMatchObject(company);
+
+      // An id of Admin's that no domain makes is the owner's all the same.
+      await truncateAll(client);
+      expect(await findOrCreateSsoUser(fresh, { email: "ada@gmail.com", name: "Ada", orgId: "org_own", admitted: true })).toMatchObject({ organisationId: "org_own" });
+
+      // Somebody else at gmail.com, let in from another company: neither company is the other's.
+      await truncateAll(client);
+      await findOrCreateSsoUser(fresh, { email: "gina@gmail.com", name: "Gina", orgId: "org_client", admitted: true });
+      expect((await fresh.select().from(users)).map((u) => [u.email, u.organisationId]).sort()).toEqual([["ada@gmail.com", "org_brightpath_test"], ["gina@gmail.com", "org_client"]]);
+    } finally {
+      Object.assign(env(), before);
+    }
   });
 });

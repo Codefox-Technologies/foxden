@@ -18,23 +18,27 @@ import { movedAdminOrigin } from "@/modules/server-control/ops";
 
 type Variant = "primary" | "secondary" | "ghost" | "danger";
 
-/** How a started job is doing, as the page that asked reads it. */
 export type Run =
   | { state: "idle" }
-  /** `quiet`: the console did not answer just now (it is restarting). `restarted`: that has happened since the start. */
+  /**
+   * `quiet`: the console did not answer just now (it is restarting). `restarted`: that has happened since the
+   * start.
+   */
   | { state: "running"; doing: string; quiet: boolean; restarted: boolean; since: number }
-  /** The job moved Admin itself to another address (`domain-set`). `answering`: it answers there, and the browser is on its way. */
+  /**
+   * The job moved Admin itself to another address (`domain-set`). `answering`: it answers there, and the browser
+   * is on its way.
+   */
   | { state: "moved"; to: string; answering: boolean }
-  /** `asked` false: refused before the server started anything (a form that does not add up). */
+  /** `asked` false: refused before the server started anything. */
   | { state: "failed"; error: string; asked: boolean };
 
 const POLL_MS = 2000;
-/** How long a job's last word stays on screen: long enough to be read by someone who looked away while it ran. */
 const SAID_MS = 8000;
-/** How long the page waits for Admin's new address after the move has ended, before it says so and stops. */
+/** After the move has ended. */
 const MOVE_WAIT_MS = 180_000;
 
-/** Whether a web address answers at all. The answer cannot be read across origins, and does not need to be. */
+/** The answer cannot be read across origins, and does not need to be. */
 async function answers(origin: string): Promise<boolean> {
   try {
     await fetch(`${origin}/api/health`, { mode: "no-cors", cache: "no-store", signal: AbortSignal.timeout(4000) });
@@ -55,10 +59,7 @@ const watchers = new Set<() => void>();
 const tell = () => { for (const watcher of watchers) watcher(); };
 const watch = (watcher: () => void) => { watchers.add(watcher); return () => { watchers.delete(watcher); }; };
 
-/**
- * Say that a button's or a switch's job failed, with the reason the server gave. On a page that mounts
- * `ServerOpFailures` it stays there until it is dismissed; anywhere else it is a toast, the only place left.
- */
+/** On a page that mounts `ServerOpFailures` it stays until dismissed; anywhere else it is a toast. */
 function reportFailure(title: string, error: string): void {
   if (regions === 0) { toast(title, { tone: "danger", description: error, duration: 20_000 }); return; }
   failures = [...failures, { id: ++failureId, title, error }].slice(-3);
@@ -66,9 +67,8 @@ function reportFailure(title: string, error: string): void {
 }
 
 /**
- * Where a page keeps what its server buttons could not do: under the heading, with the reason, until the person
- * dismisses it (a toast was gone before it could be read, and the page went on saying all was well). Mount one
- * per server page, above the page's content. A new failure takes the focus, so it is read out and scrolled to.
+ * Mount one per server page, above the page's content. A new failure takes the focus, so it is read out and
+ * scrolled to.
  */
 export function ServerOpFailures() {
   const shown = useSyncExternalStore(watch, () => failures, () => NO_FAILURES);
@@ -88,17 +88,10 @@ export function ServerOpFailures() {
 }
 
 /**
- * Follow one server job to its end. The job runs on the server and may restart Admin itself, so a question that
- * gets no answer is not a failure: this keeps asking, and says the console is coming back.
- *
- * When it ends there is always a word: the success line as a toast, or the failure with the reason the job
- * returned. The following is not stopped when the control leaves the page (a table that redraws, a dialog that
- * closes): the job goes on either way, and its end should be said either way. The page's data is read again
- * afterwards; `refreshing` is true until that read is on screen, so a control can hold what the server confirmed
- * in the meantime.
- *
- * A job that moves Admin (`moving`, its new address) ends differently: the address this page is on stops
- * answering, so once the new one answers the browser is sent there.
+ * The job may restart Admin itself, so a question that gets no answer is not a failure: this keeps asking.
+ * Following does not stop when the control leaves the page, because the job goes on and its end must be said.
+ * `refreshing` is true until the new read of the page is on screen. A job that moves Admin (`moving`) sends
+ * the browser to the new address once it answers.
  */
 export function useServerJob(done: string, onDone?: () => void) {
   const router = useRouter();
@@ -107,7 +100,7 @@ export function useServerJob(done: string, onDone?: () => void) {
   const ended = useRef(onDone);
   ended.current = onDone;
 
-  const follow = useCallback((job: string, doing: string, said: string, moving: string | null) => {
+  const follow = useCallback((job: string, doing: string, said: string, moving: string | null, after?: () => void) => {
     const since = Date.now();
     let restarted = false;
     let lost = 0;
@@ -125,7 +118,7 @@ export function useServerJob(done: string, onDone?: () => void) {
         setRun({ state: "failed", error: next.error ?? "The server could not finish it, and did not say why.", asked: true });
         return;
       }
-      // The job's own word for where Admin is now, when it gives one; else the address worked out from the form.
+      // The job's own word for where Admin is now, else the address worked out from the form.
       const to = moving === null ? null : (typeof next.origin === "string" && next.origin ? next.origin : moving);
       if (to !== null && to !== window.location.origin) {
         if (await answers(to)) {
@@ -133,8 +126,7 @@ export function useServerJob(done: string, onDone?: () => void) {
           setTimeout(() => window.location.assign(`${to}/server/system`), 1500);
           return;
         }
-        // Done, or a server that came back without word of the job (it was restarted by the move): either way the
-        // move is over, and what is left is waiting for the new address.
+        // A server that came back without word of the job was restarted by the move: either way the move is over.
         if ((next.state === "done" || next.state === "lost") && movedAt === null) movedAt = Date.now();
         if (movedAt !== null && Date.now() - movedAt > MOVE_WAIT_MS) { setRun({ state: "moved", to, answering: false }); return; }
         setRun({ state: "running", doing: movedAt !== null || next.state === "waiting" ? `Admin is moving to ${hostOf(to)}. This page goes there as soon as it answers.` : doing, quiet: false, restarted, since });
@@ -142,14 +134,15 @@ export function useServerJob(done: string, onDone?: () => void) {
         return;
       }
       if (next.state === "done") {
+        if (after) { after(); return; }
         setRun({ state: "idle" });
         toast(said, { tone: "success", duration: SAID_MS });
         ended.current?.();
         startRefresh(() => router.refresh());
         return;
       }
-      // The server answers and no longer knows the job: it was restarted, and jobs live in its memory. Say so
-      // and show where things stand, instead of waiting for ever.
+      // Jobs live in the server's memory, so a restarted one no longer knows this job. Say so instead of waiting for
+      // ever.
       lost = next.state === "lost" ? lost + 1 : 0;
       if (lost >= 5) {
         setRun({ state: "idle" });
@@ -165,15 +158,16 @@ export function useServerJob(done: string, onDone?: () => void) {
     again();
   }, [router]);
 
-  // `said` is what the toast says at the end when it differs from the control's usual word (a switch says which
-  // way it went).
-  const start = useCallback(async (form: FormData, said: string = done) => {
+  // `said` replaces the control's usual last word. `then` are the operations that follow, each only when the one
+  // before it has finished.
+  const start = useCallback(async (form: FormData, said: string = done, then: readonly FormData[] = []) => {
     setRun({ state: "running", doing: "Asking the server.", quiet: false, restarted: false, since: Date.now() });
     try {
       const started = await startServerOpAction(form);
       if (!started.ok) { setRun({ state: "failed", error: started.error, asked: false }); return; }
       const moving = form.get("op") === "domain-set" ? movedAdminOrigin(window.location.hostname, String(form.get("domain") ?? "")) : null;
-      follow(started.job, started.doing, said, moving);
+      const [next, ...rest] = then;
+      follow(started.job, started.doing, said, moving, next && (() => void start(next, said, rest)));
     } catch {
       setRun({ state: "failed", error: "Admin could not reach the server. Try again in a moment.", asked: false });
     }
@@ -183,7 +177,6 @@ export function useServerJob(done: string, onDone?: () => void) {
   return { run, start, reset, refreshing };
 }
 
-/** What is happening, said beside the control: the work in progress, where Admin went, or why it stopped. */
 function RunLine({ run }: { run: Run }) {
   if (run.state === "running") return <p className="fx-hint flex items-center gap-2" role="status"><Spinner size="sm" label="Working" />{run.quiet ? "The console is restarting. This page carries on by itself." : run.doing}</p>;
   if (run.state === "moved" && run.answering) return <p className="fx-hint flex items-center gap-2" role="status"><Spinner size="sm" label="Working" />Admin is now at {hostOf(run.to)}. Taking you there.</p>;
@@ -194,32 +187,22 @@ function RunLine({ run }: { run: Run }) {
   return null;
 }
 
-/**
- * One thing the server does at a press: back up now, update, restart. `fields` are the operation's parameters;
- * `confirm` is asked first when the press interrupts people. While it runs the button waits; when it ends a line
- * says what happened and the page reads the new state. A failure is kept on the page with its reason
- * (`ServerOpFailures`).
- */
 export function ServerOpButton({ op, fields, label, done, confirm, variant = "secondary", size = "sm", icon, compact = false }: {
   op: string;
   fields?: Readonly<Record<string, string>>;
   label: string;
-  /** What the toast says when the server has finished. */
   done: string;
-  /** A headline, a blank line and the consequence, asked before anything starts. */
   confirm?: string;
   variant?: Variant;
   size?: "sm" | "default";
   icon?: IconName;
-  /** In a table row: on a phone the button is its icon alone (the name stays for a screen reader), so it does not
-   * crowd the row's second line. Needs `icon`. */
+  /** On a phone the button is its icon alone. Needs `icon`. */
   compact?: boolean;
 }) {
   const ask = useConfirm();
   const { run, start, reset } = useServerJob(done);
   const busy = run.state === "running";
-  // A button sits in a table row or a heading, where a sentence beside it would wrap: its failure goes to the
-  // page's own place for them.
+  // A sentence beside a button in a row would wrap, so the failure goes to the page's own place for them.
   useEffect(() => {
     if (run.state === "failed") { reportFailure(`${run.asked ? "Could not finish" : "Could not start"}: ${label}`, run.error); reset(); }
   }, [run, reset, label]);
@@ -240,13 +223,28 @@ export function ServerOpButton({ op, fields, label, done, confirm, variant = "se
   </Button>;
 }
 
+const withOp = (form: FormData, op: string): FormData => { form.set("op", op); return form; };
+
+function inTurn({ product, keys }: { product: string; keys: readonly string[] }, form: FormData): FormData[] {
+  const ask = (op: string, fields: Record<string, string>) => {
+    const one = new FormData();
+    for (const [key, value] of Object.entries({ product, ...fields })) one.set(key, value);
+    return withOp(one, op);
+  };
+  return [...keys.map((key) => ask("config-set", { key, value: String(form.get(key) ?? "") })), ask("restart", {})];
+}
+
 /**
- * A setting the server holds, changed in a form that opens over the page: the email sender, the Google client, the
- * domain. The form's fields are the operation's parameters. It stays open while the server works, so the person
- * sees it finish, and closes itself when it has. A move to another domain ends at Admin's new address instead.
+ * Stays open while the server works and closes itself when it has finished. A move to another domain ends at
+ * Admin's new address instead.
  */
-export function ServerOpDialog({ op, trigger, title, description, done, submit = "Save", variant = "secondary", size = "sm", icon, children }: {
-  op: string;
+export function ServerOpDialog({ op, settings, trigger, title, description, done, submit = "Save", variant = "secondary", size = "sm", icon, children }: {
+  op?: string;
+  /**
+   * Settings of one product that work only together, each field named after its key: saved one after another
+   * (`config-set`), then one restart at the end.
+   */
+  settings?: { product: string; keys: readonly string[] };
   trigger: string;
   title: string;
   description: ReactNode;
@@ -259,7 +257,7 @@ export function ServerOpDialog({ op, trigger, title, description, done, submit =
 }) {
   const [open, setOpen] = useState(false);
   const { run, start, reset } = useServerJob(done, () => setOpen(false));
-  // Working, or on its way to Admin's new address: the form is not to be closed or sent again.
+  // The form is not to be closed or sent again.
   const busy = run.state === "running" || (run.state === "moved" && run.answering);
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!busy) { setOpen(next); if (!next) reset(); } }}>
@@ -267,7 +265,12 @@ export function ServerOpDialog({ op, trigger, title, description, done, submit =
       <DialogContent closeLabel="Close">
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{description}</DialogDescription>
-        <form className="mt-4 grid gap-4" onSubmit={(event) => { event.preventDefault(); const form = new FormData(event.currentTarget); form.set("op", op); void start(form); }}>
+        <form className="mt-4 grid gap-4" onSubmit={(event) => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          const [first, ...then] = settings ? inTurn(settings, form) : [withOp(form, op ?? "")];
+          void start(first!, done, then);
+        }}>
           <fieldset disabled={busy} className="m-0 grid min-w-0 gap-4 border-0 p-0">{children}</fieldset>
           <RunLine run={run} />
           <DialogFooter>
@@ -281,32 +284,24 @@ export function ServerOpDialog({ op, trigger, title, description, done, submit =
 }
 
 /**
- * A setting the server holds that is simply on or off (a product installing new versions by itself, a kill
- * switch). The switch shows what the server last said; pressing it asks the server to change it and waits, so
- * it never shows a state the server has not confirmed. Once the server has confirmed, it shows that until the
- * page's own read of the server is back on screen, so it does not fall back to the old state in between.
- *
- * A switch whose off is a different operation says so with `opOff` (a config key: on sets it, off clears it,
- * as `foxden config set` and `foxden config unset` do). Without `opOff` the one operation receives the `on`
- * parameter itself.
+ * Never shows a state the server has not confirmed: it waits, then holds the confirmed state until the page's
+ * own read is back on screen.
+ * `opOff` is for a switch whose off is a different operation (a config key: on sets it, off clears it).
+ * Without it the one operation receives the `on` parameter.
  */
 export function ServerOpSwitch({ op, fields, on, label, doneOn, doneOff, opOff, fieldsOff }: {
   op: string;
-  /** The operation's other parameters; `on` is added as the state being asked for. */
+  /** `on` is added as the state being asked for. */
   fields: Readonly<Record<string, string>>;
   on: boolean;
-  /** What the switch is, for a screen reader: "Fennec CRM updates itself". */
   label: string;
-  /** What the toast says once it is on, and once it is off. */
   doneOn: string;
   doneOff: string;
-  /** The operation turning it off, when that is not `op` (a config key's off is `config-unset`). */
   opOff?: string;
-  /** `fieldsOff`'s parameters; without it the switch posts `fields` both ways. */
+  /** Without it the switch posts `fields` both ways. */
   fieldsOff?: Readonly<Record<string, string>>;
 }) {
   const [asked, setAsked] = useState(on);
-  // What the server confirmed at the end of the last job, held until the page has read the server again.
   const [confirmed, setConfirmed] = useState<boolean | null>(null);
   const { run, start, reset, refreshing } = useServerJob(doneOn, () => setConfirmed(asked));
   const busy = run.state === "running";
@@ -332,9 +327,8 @@ export function ServerOpSwitch({ op, fields, on, label, doneOn, doneOff, opOff, 
 }
 
 /**
- * One entry of a row's menu: a job the server runs (`op`, with `done` said when it ends), or a form-shaped action of
- * this console (`action`), for a product asked through its own updater. `confirm` is a headline, a blank line and the
- * consequence, asked first.
+ * `action` is for a product asked through its own updater. `confirm` is a headline, a blank line and the
+ * consequence.
  */
 export type ServerOpMenuEntry = {
   label: string;
@@ -346,10 +340,8 @@ export type ServerOpMenuEntry = {
 );
 
 /**
- * What a table row can ask the server to do, behind one ⋯ button, where a button on every row would repeat (restart on
- * eight products). Each entry runs as `ServerOpButton` does: the job is followed to its end, a spinner stands beside
- * the menu while it runs, and a failure is kept on the page with its reason (`ServerOpFailures`). An entry made for a
- * product's own updater is a form action, so it still posts, and is still confirmed, with scripts off.
+ * An entry made for a product's own updater is a form action, so it still posts, and is still confirmed, with
+ * scripts off.
  */
 export function ServerOpMenu({ name, entries }: { name: string; entries: readonly ServerOpMenuEntry[] }) {
   const { run, start, reset } = useServerJob("Done.");
@@ -368,7 +360,7 @@ export function ServerOpMenu({ name, entries }: { name: string; entries: readonl
   const withoutScripts = entries.flatMap((entry) => (entry.action ? [{ ...entry, action: entry.action }] : []));
   return <div className="admin-inline-actions">
     {busy && <Spinner size="sm" label="Working" />}
-    {/* Forms stay outside noscript, as `ConsoleRowActions` keeps them: a streamed placeholder cannot resolve inside it. */}
+    {/* Outside noscript, as in `ConsoleRowActions`: a streamed placeholder cannot resolve inside it. */}
     {withoutScripts.length > 0 && <>
       <noscript><style>{`.admin-row-fallback { display: block; } .admin-row-menu { display: none; }`}</style></noscript>
       <div className="admin-row-fallback">

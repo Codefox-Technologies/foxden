@@ -24,8 +24,16 @@ These marks belong to their owners. Admin shows each only to name the product it
   DeepSeek, Cursor, Windsurf, Cline, VS Code, Antigravity, Hermes and OpenClaw;
 - Google and Microsoft, on the buttons that sign in with them (`packages/brand/react/icons.tsx`).
 
-Admin's own marks and the other Foxden apps' marks (`public/brand/`, `public/logos/`, `src/app/icon.svg`) are
+Admin's own marks and the other Foxden apps' marks (`public/brand/`, `packages/brand/react/`, `src/app/icon.svg`) are
 Codefox's trademarks, not covered by Apache-2.0 (TRADEMARKS.md at the root of the repository).
+
+## The shell
+
+`foxden_shell` runs its scripts with **just-bash** 3.6.5 (Apache-2.0, https://github.com/vercel-labs/just-bash), which
+`scripts/build-shell.mjs` puts into one file of the image, unmodified, with what it is built from: `sprintf-js` 1.1.3
+and `diff` 8.0.4 (BSD-3-Clause), `@mixmark-io/domino` 2.3.0 (BSD-2-Clause and MIT), `turndown` 7.2.5 and `seek-bzip`
+2.0.0 (MIT), and the packages just-bash's own published files already contain. Its optional SQLite, Python, JavaScript
+and network parts are not shipped.
 
 ## Packages
 
@@ -75,7 +83,6 @@ Admin are not listed.
 | `lightningcss-linux-x64-musl` | 1.32.0 | MPL-2.0 |
 | `lop` | 0.4.2 | BSD-2-Clause |
 | `magic-string` | 0.30.21 | MIT |
-| `mammoth` | 1.13.0 | BSD-2-Clause |
 | `ms` | 2.1.3 | MIT |
 | `nanoid` | 3.3.20 | MIT |
 | `next` | 16.4.5 | MIT |
@@ -125,7 +132,6 @@ Admin are not listed.
 | `tslib` | 2.8.1 | 0BSD |
 | `uint8array-extras` | 1.6.0 | MIT |
 | `underscore` | 1.13.8 | MIT |
-| `unpdf` | 1.9.1 | MIT |
 | `util-deprecate` | 1.0.2 | MIT |
 | `xmlbuilder` | 10.1.1 | MIT |
 | `@xmldom/xmldom` | 0.8.15 | MIT |

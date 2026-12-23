@@ -8,13 +8,8 @@ import { withBasePath } from "@codefox/shared/http/base-path";
 import { toastError } from "@brand/react/Toaster";
 
 /**
- * The org's notetaker identity, editable in place: the name every participant
- * reads in the attendee list, and the picture the bot's camera tile shows.
- *
- * Both are ORG-level, not personal — they are what a customer on the other
- * side of a call sees — so a member sees the same card read-only and only an
- * admin gets the controls. The server decides that (`canEdit`), not this
- * component; the disabled state here is an affordance, never the check.
+ * Both belong to the org, not to a person: a customer in a call sees them. The server decides `canEdit`; the
+ * disabled state here is not the check.
  */
 
 export interface NotetakerIdentity {
@@ -26,7 +21,6 @@ export interface NotetakerIdentity {
   limits: { nameMax: number; imageMaxBytes: number; imageTypes: string[] };
 }
 
-/** File → data: URL, the shape the API stores and the bot renders. */
 function readAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -39,7 +33,6 @@ function readAsDataUrl(file: File): Promise<string> {
 export function NotetakerIdentityPanel({
   onChange,
 }: {
-  /** Told the new name after a successful save, so sibling copy can follow it. */
   onChange?: (identity: NotetakerIdentity) => void;
 }) {
   const [identity, setIdentity] = useState<NotetakerIdentity | null>(null);
@@ -52,9 +45,7 @@ export function NotetakerIdentityPanel({
 
   const apply = (next: NotetakerIdentity) => {
     setIdentity(next);
-    // The field shows the org's OWN name, empty when it has never set one — so
-    // the placeholder can carry the default instead of the field pretending the
-    // default was typed by someone.
+    // The org's own name, empty when never set, so the placeholder shows the default.
     setName(next.custom.botName ? next.botName : "");
     setImage(next.botImage);
     onChange?.(next);
@@ -91,8 +82,7 @@ export function NotetakerIdentityPanel({
       const res = await fetch("/api/settings/notetaker", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        // Empty string is a real request here — "put the name back to the
-        // install default" — which is why both fields are always sent.
+        // Both always sent: an empty string means "back to the install default".
         body: JSON.stringify({ botName: name.trim() || null, botImage: image }),
       });
       const body = await res.json().catch(() => ({}));
@@ -119,8 +109,7 @@ export function NotetakerIdentityPanel({
       setError(`Use a ${limits.imageTypes.map((t) => t.replace("image/", "")).join(", ")} image.`);
       return;
     }
-    // Checked here as well as on the server: a 4 MB upload rejected after the
-    // round trip is a worse answer than the same rejection instantly.
+    // Here as well as on the server, so the answer is instant.
     if (file.size > limits.imageMaxBytes) {
       setError(`That image is over ${Math.round(limits.imageMaxBytes / 1024)} KB.`);
       return;
@@ -140,9 +129,7 @@ export function NotetakerIdentityPanel({
     >
       <div className="flex flex-col gap-4 px-4 py-4 sm:flex-row sm:items-start">
         <div className="flex items-center gap-3">
-          {/* The tile art is arbitrary uploaded bytes, so it renders through
-              a plain <img>: next/image would proxy and cache it, and a data:
-              URL is already local. */}
+          {/* A plain <img>: next/image would proxy and cache the uploaded bytes, and a data: URL is already local. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={image || withBasePath("/brand/arctic.svg")}

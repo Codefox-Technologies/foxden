@@ -1,31 +1,34 @@
 # Library: one image, four commands. The app (`npm run start`, port 3480), the collab service
-# (`npm run collab`, port 3481: design §15.1), the extractor (`npm run extractor`) and the migration
-# one-shot (`npm run db:migrate`).
+# (`node --import tsx collab/server.ts`, port 3481: design §15.1), the files worker (`node --import tsx
+# lib/files/worker.ts`) and the migration one-shot (`npm run db:migrate`).
 #
 # Built from a materialized context (`rsync -aL`, so packages/shared and packages/brand are real
-# directories), as every product's deploy builds. No `output: "standalone"`: the collab service and
-# the migration runner run from source (tsx, node) and need the production node_modules anyway, so
-# the image carries the built .next beside the source and runs `next start`, as Cape's does. What it
-# does not carry: devDependencies, packages/shared's own node_modules (installed for the build only)
-# and Next's build cache.
-FROM node:24-alpine@sha256:a34ab6d7f6f4813f4d0c5469d74685604b962fbdbf5793a7bc7b4998ecb867c8 AS deps
+# directories), as every product's deploy builds. The app runs Next's standalone server, and the
+# runner carries what the suite's one recipe (packages/shared/src/build/runtime-image.mjs) lays out:
+# the standalone trace plus every package the other three commands import (the collab service, the
+# files worker and the migration runner run from source through tsx and node), read from their
+# sources and copied whole with what they depend on. Not shipped: devDependencies, packages/shared's
+# own node_modules (installed for the build only) and Next's build cache.
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS deps
 WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci
+COPY package.json ./
+# pnpm from the one pin, package.json's packageManager, installed with npm: no
+# corepack, which Node 25 and later no longer ship.
+RUN npm install -g "$(node -p "require('./package.json').packageManager")"
+COPY pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
 
-# What the image ships. The build stage prunes its own copy too, because the link check below runs
-# against it, but that copy sits behind `next build`: this one is the same on every build with the
-# same lockfile, so its layer stays cached.
-FROM deps AS prod-deps
-RUN npm prune --omit=dev
-
-FROM node:24-alpine@sha256:a34ab6d7f6f4813f4d0c5469d74685604b962fbdbf5793a7bc7b4998ecb867c8 AS build
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS build
 WORKDIR /app
+# The build runs through pnpm too, from the same pin. The runner copies files
+# out of /runtime, never /usr/local, so pnpm does not reach it.
+COPY package.json ./
+RUN npm install -g "$(node -p "require('./package.json').packageManager")"
 COPY --from=deps /app/node_modules ./node_modules
 # packages/shared is buildless TypeScript: its own dependencies must be installed for the typecheck
 # `next build` runs over the shared modules this app imports.
-COPY packages/shared/package.json packages/shared/package-lock.json ./packages/shared/
-RUN npm --prefix packages/shared ci
+COPY packages/shared/package.json packages/shared/pnpm-lock.yaml packages/shared/pnpm-workspace.yaml ./packages/shared/
+RUN pnpm --dir packages/shared install --frozen-lockfile
 COPY . .
 # Placeholders satisfy the env schema while `next build` imports modules; real values come from the
 # runtime environment, never the image. Nothing is prerendered against this database.
@@ -33,32 +36,33 @@ ENV DATABASE_URL=postgres://build:build@localhost:5432/build \
     APP_SECRET=build-time-placeholder-secret-32-chars-minimum
 # 1 skips next build's own type check (the deploy passes it; next.config).
 ARG SKIP_BUILD_TYPECHECK=0
-RUN npm run build
-RUN npm prune --omit=dev && rm -rf packages/shared/node_modules .next/cache
-# Turbopack links each server-external package it resolved from shared code at
-# packages/shared/node_modules, just deleted: point those links at the app's own copy, and fail the
-# build on any left dangling (Cape's rule, after production served 500s on one). A build that
-# externalised nothing has no .next/node_modules at all.
-RUN set -e; [ -d .next/node_modules ] || exit 0; for l in $(find .next/node_modules -type l 2>/dev/null); do \
-      t=$(readlink "$l"); \
-      case "$t" in *packages/shared/node_modules/*) \
-        pkg=${t#*packages/shared/node_modules/}; \
-        [ -d "node_modules/$pkg" ] || { echo "dangling: $l -> $t (no node_modules/$pkg)"; exit 1; }; \
-        ln -sfn "/app/node_modules/$pkg" "$l"; echo "relinked $l -> /app/node_modules/$pkg";; \
-      esac; \
-    done; \
-    bad=$(find .next/node_modules -type l ! -exec test -e {} \; -print 2>/dev/null); \
-    [ -z "$bad" ] || { echo "dangling links: $bad"; exit 1; }
+RUN pnpm run build
 
-# The build folder without node_modules, which has a layer of its own in the runner.
-FROM build AS app-files
-RUN rm -rf node_modules
+# The runtime tree, by the suite's recipe. The other commands are the compose files' (the migration
+# one-shot, the collab service, the files worker) and every script an operator runs in the container
+# (`scripts/`, which the demo's seed also joins). tsx is named because a command runs it and no source
+# imports it. pdfjs-dist is named because nothing imports it on the server: the viewer's assets are
+# served from node_modules/pdfjs-dist by a computed path (app/api/pdfjs and the rooms' copies of it).
+RUN node packages/shared/src/build/runtime-image.mjs --out /runtime \
+      --entry 'scripts/*.{ts,mjs,cjs}' --entry collab/server.ts --entry lib/files/worker.ts \
+      --package tsx --package pdfjs-dist
 
-FROM node:24-alpine@sha256:a34ab6d7f6f4813f4d0c5469d74685604b962fbdbf5793a7bc7b4998ecb867c8 AS runner
+# The document reader (packages/doc-reader-rs), for this image's own architecture: Alpine's Rust links it static
+# against musl. The toolchain is the suite image's pin.
+FROM rust:1-alpine@sha256:68c96a48cf7f805dc474b7f73379b03b79753d9894bf35d2fbdfa5c59b06e8b0 AS reader
+WORKDIR /crate
+COPY packages/doc-reader-rs/Cargo.toml packages/doc-reader-rs/Cargo.lock ./
+COPY packages/doc-reader-rs/src ./src
+RUN cargo build --release --locked
+
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS runner
 WORKDIR /app
-ENV NODE_ENV=production
-# `npm run` would otherwise ask the registry for a newer npm on every start.
-ENV NPM_CONFIG_UPDATE_NOTIFIER=false
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    NPM_CONFIG_UPDATE_NOTIFIER=false
+# Next's standalone server binds to $HOSTNAME, which Docker sets to the container's own name. Bind to
+# every interface instead, so the updater's health probe and the proxy reach it.
+ENV HOSTNAME=0.0.0.0
 # git (and ssh, for a deploy key) for mirrored spaces: the extractor fetches each mirror's repository
 # (lib/mirror/remote.ts, design §5.7).
 RUN apk add --no-cache git openssh-client
@@ -66,10 +70,19 @@ RUN apk add --no-cache git openssh-client
 # the library-files and library-mirrors volumes are created owned by them on first mount.
 RUN addgroup -S -g 10480 library && adduser -S -u 10480 -G library library \
     && mkdir -p /data/files /data/mirrors && chown library:library /data/files /data/mirrors
-# Dependencies first: this layer changes only with the lockfile, so a source change neither rebuilds
-# nor re-pulls it.
-COPY --from=prod-deps --chown=library:library /app/node_modules ./node_modules
-COPY --from=app-files --chown=library:library /app ./
+# The document reader, where packages/shared/src/files/read-document.ts looks for it: root's file, run by the app's
+# user. It has to answer a job here, or the build stops.
+COPY --from=reader /crate/target/release/foxden-doc-reader /usr/local/bin/foxden-doc-reader
+RUN echo '{"text":"Hello","maxInputBytes":1024,"maxChars":100,"keepFileText":true}' \
+    | /usr/local/bin/foxden-doc-reader --max-memory-mb 512 --max-cpu-seconds 60 | grep -q '"text":"Hello"'
+
+# Dependencies first: this layer changes only when the lockfile or what the commands import does, so a
+# source change neither rebuilds nor re-pulls it.
+COPY --from=build --chown=library:library /runtime/node_modules ./node_modules
+# The app: its sources (the collab service, the files worker and the scripts run from them through
+# tsx, with tsconfig.json, packages/shared and packages/brand), then the standalone server
+# (server.js, .next/server), .next/static, and a package.json whose `start` is `node server.js`.
+COPY --from=build --chown=library:library /runtime/app ./
 # The stamps come last, and nothing that runs goes below them: they change on every
 # commit, so a RUN after them would rebuild, and with it every layer that follows.
 # The commit this image was built from: both health endpoints report it as `version`, and the

@@ -4,33 +4,19 @@ import type { CorrectionLlmConfig } from "./corrections-config";
 import { parseCorrections, type CorrectionCandidate } from "./corrections-engine";
 
 /**
- * The OpenAI-compatible client for the local transcript-correction model
- * (ARC-162). Plain fetch against `/v1/chat/completions`, one window per call,
- * strictly sequential: the correction batch is deliberately one request at a
- * time so it never competes with live STT for the box. The model server is the
- * CPU consumer; from this process's side a batch costs one in-flight prompt
- * and its waiting.
- *
- * Failures are typed (`CorrectionLlmError`) so the runner can log a window as
- * skipped and go on. Timeouts, network errors, 429 and 5xx retry on the shared
- * schedule (packages/shared/src/jobs/retry.ts); a 4xx or a malformed answer
- * does not: with temperature 0 the same bytes come back, and an attempt spent
- * re-reading them buys nothing.
- *
- * No transcript text appears anywhere in this file's control flow except as
- * the request body sent to `config.url` on the same box.
+ * One window at a time, so the batch never competes with live speech-to-text. Timeouts, network errors, 429
+ * and 5xx retry; a 4xx or a malformed answer does not, because at temperature 0 the same answer comes back.
+ * Transcript text goes only into the request to `config.url`, never into a log or an error.
  */
 
 /** One attempt's retry budget. A busy local server recovers in seconds, not minutes. */
-export const CORRECTIONS_RETRY: RetryPolicy = { baseMs: 2_000, factor: 2, capMs: 8_000, maxAttempts: 3 };
+const CORRECTIONS_RETRY: RetryPolicy = { baseMs: 2_000, factor: 2, capMs: 8_000, maxAttempts: 3 };
 
-export type CorrectionLlmErrorKind = "network" | "timeout" | "status" | "bad_json";
+type CorrectionLlmErrorKind = "network" | "timeout" | "status" | "bad_json";
 
-export class CorrectionLlmError extends Error {
+class CorrectionLlmError extends Error {
   kind: CorrectionLlmErrorKind;
-  /** HTTP status when kind is "status". */
   status?: number;
-  /** Whether a retry could plausibly help (drives the runner's and our own retry loop). */
   retryable: boolean;
 
   constructor(kind: CorrectionLlmErrorKind, message: string, opts: { status?: number; retryable?: boolean } = {}) {
@@ -42,13 +28,8 @@ export class CorrectionLlmError extends Error {
   }
 }
 
-/**
- * The chat-completions endpoint for a base URL. Liberal about what it accepts:
- * `http://127.0.0.1:11434` (Ollama) and `http://127.0.0.1:8080` (llama-server)
- * both become `/v1/chat/completions`; a base already ending in `/v1` or the
- * full path is taken as given, so an unusual port layout still works.
- */
-export function chatCompletionsUrl(base: string): string {
+/** Accepts a bare base, one ending in `/v1`, or the full path. */
+function chatCompletionsUrl(base: string): string {
   const trimmed = base.replace(/\/+$/, "");
   if (trimmed.endsWith("/chat/completions")) return trimmed;
   if (trimmed.endsWith("/v1")) return `${trimmed}/chat/completions`;
@@ -115,11 +96,6 @@ async function onePost(
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/**
- * Correct one transcript window: POST it, parse the JSON array of candidate
- * replacements. Bounded retries on the retryable failures above, sequential
- * by construction (the caller awaits this one window at a time).
- */
 export async function correctWindow(
   cfg: CorrectionLlmConfig,
   body: { system: string; user: string },

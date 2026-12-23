@@ -13,9 +13,8 @@ import { RoomRefusal } from "@/lib/rooms/rooms";
 import { openVisit } from "@/lib/rooms/visitor";
 
 /**
- * A room's gate, as the person holding the link takes it (lib/rooms/gate/visit.ts). Each action reads the
- * link and its visit again and refuses one that has stopped; nothing here reads a member's session (the
- * proxy took it off). A step taken reloads the gate, which then shows the next step, or that they are in.
+ * Each action reads the link and its visit again and refuses one that has stopped; nothing here reads a
+ * member's session.
  */
 
 const GONE = "This link no longer works.";
@@ -23,7 +22,6 @@ type CodeState = ActionState<{ sentTo?: string }>;
 
 const visitToken = async () => (await cookies()).get(VISIT_COOKIE)?.value;
 
-/** The person taking the step; a preview (0044) is answered with its own words and takes nothing. */
 async function taker(token: string): Promise<Taker | null> {
   const v = await openVisit(getDb(), token, await visitToken());
   if (v?.preview) throw new RoomRefusal(PREVIEW_TAKES_NOTHING);
@@ -63,7 +61,6 @@ export async function gateCheckCodeAction(token: string, stepId: string, then: s
     const typed = form.has("email") ? String(form.get("email")) : null;
     const checked = await checkGateCode(db, who, stepId, typed, String(form.get("code") ?? ""));
     if (!checked.ok) return { error: checked.message, sentTo: typed ?? undefined };
-    // The visit now holds the address the code proved, as a room's own check does.
     const c = await passStepIn(db, { kind: "room", roomId: who.room.id, inviteeId: who.invitee.id, organisationId: who.room.organisationId }, roomPath(token), await visitToken(), { email: checked.email });
     (await cookies()).set(c.name, c.value, c.options);
   } catch (err) {
@@ -99,11 +96,10 @@ export async function askAction(token: string, stepId: string, then: string | nu
 }
 
 /**
- * The deal's own document, for its signatory: Fennec is asked for the signing link (only for the
- * signatory, with whether a code proved their address here), and they are sent straight to it. The link
+ * Fennec is asked for the signing link only for the signatory, and they are sent straight to it. The link
  * is never kept, and never drawn on a page anyone else could open.
  */
-/** The deal's own document: a code to the signatory's own address, before the signing link is theirs. */
+/** The code goes to the signatory's own address, before the signing link is theirs. */
 export async function dealDocumentCodeRequestAction(token: string, stepId: string, _prev: CodeState, _form: FormData): Promise<CodeState> {
   try {
     const who = await taker(token);

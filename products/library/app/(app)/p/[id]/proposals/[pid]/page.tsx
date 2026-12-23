@@ -6,6 +6,7 @@ import { requirePageUser, viewerOf } from "@/lib/auth/require";
 import { getDb } from "@/lib/db/client";
 import { proposalReview } from "@/lib/proposals/read";
 import { ExactTitle } from "@/components/LocalTime";
+import { reviewHref } from "@/components/proposals/marks";
 import { Review } from "@/components/proposals/Review";
 import styles from "@/components/proposals/proposals.module.css";
 import { Person } from "@/packages/brand/react/Avatar";
@@ -26,10 +27,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 /**
- * One suggestion's review (design §6.7): who made it and on which version, how far the page has moved on
- * since and how many of its changes now conflict, then each change with its word diff. A page's editors
- * decide; everyone who reads the page may look. Missing, unreadable, on another page or in the trash are
- * the same 404 (§7.5).
+ * A page's editors decide; everyone who reads the page may look. Missing, unreadable, on another page or
+ * in the trash are the same 404.
  */
 export default async function ProposalReviewPage({ params }: Props) {
   const user = await requirePageUser();
@@ -41,7 +40,7 @@ export default async function ProposalReviewPage({ params }: Props) {
   const moved = currentVersion !== null && currentVersion !== proposal.baseVersion;
   return (
     <div className="lib-page">
-      <Crumbs items={pageCrumbs(page, await breadcrumbs(getDb(), page), [{ label: "Suggestions", href: `/p/${page.id}/proposals` }, { label: `From ${proposal.proposer.name}` }])} />
+      <Crumbs items={pageCrumbs(page, await breadcrumbs(getDb(), page), [{ label: `Suggestion from ${proposal.proposer.name}` }])} />
       <PageBand>
         <PageHeader
           title={`Suggestion from ${proposal.proposer.name}`}
@@ -57,7 +56,11 @@ export default async function ProposalReviewPage({ params }: Props) {
               {moved ? `; the page is at ${currentVersion}` : ", the page's latest"}.
             </span>
             {open && conflicts > 0 && <span>{conflicts === 1 ? "One change conflicts" : `${conflicts} changes conflict`} with the page.</span>}
-            <Link className="lib-touch-link" href={`/p/${page.id}/proposals`}>All suggestions on this page</Link>
+            {review.othersWaiting.length > 0 && (
+              <Link className="lib-touch-link" href={reviewHref(page.id, review.othersWaiting[0]!)}>
+                {review.othersWaiting.length === 1 ? "Another suggestion waits on this page" : `${review.othersWaiting.length} more wait on this page`}
+              </Link>
+            )}
           </div>
           {proposal.note && <p className="lib-version-note">{proposal.note}</p>}
           {proposal.withheld && <p className="fx-hint">This suggestion holds a credential, so its text is not shown to an agent.</p>}

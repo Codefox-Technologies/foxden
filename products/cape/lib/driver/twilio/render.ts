@@ -11,21 +11,14 @@ import type { SayLanguage } from "@/lib/prompts/say-language";
 import { twilioSayAttributes } from "./voice";
 
 /**
- * The TwiML spelling of every committed plan (driver slice 0). The plans in
- * `lib/engine/plan/*` are neutral data; this is the only place their fields
- * become verbs and attributes. Pure: no env, attribution lookup, caller
- * context or token mint — each renders only the committed values it is given.
- *
- * 0078: a prompt with stored audio is a `<Play>` of its signed URL; without, a
- * `<Say>` of its words in the carrier voice for its language (`./voice.ts`). The
- * engine names audio only when its file is there, so a prompt is never silent.
+ * The TwiML spelling of every committed plan. Pure: each renders only the committed values it is given. The engine
+ * names audio only when its file is there, so a prompt is never silent.
  */
 const spoken = (prompt: { text: string; audio?: { url: string }; language?: SayLanguage }) =>
   prompt.audio ? twiml.play(prompt.audio.url) : twiml.say(prompt.text, twilioSayAttributes(prompt.language));
 
 export function renderInboundDocument(committed: InboundDocumentPlan): string {
   const p = parseInboundPlan(committed);
-  // 0094: with the number's caller intro off, the caller waits to the ringback, as on a call to a mobile.
   const waitUrl = p.dial.waitAudio === "ringback" ? ringbackUrl(p.dial.conference.callbackBase) : undefined;
   return document([...p.prejoin.map(v => v.kind === "say" ? spoken(v) : twiml.pause(v.seconds)), twiml.dialConference({
     name: p.mediaSessionId, timeLimit: p.dial.timeLimit, action: p.dial.action,
@@ -43,8 +36,8 @@ export function renderAgentDocument(committed: AgentDocumentPlan): string {
 }
 
 /**
- * Stage 5e (Twilio parity): a lead's browser leg, through the console's TwiML App, joined to the caller's room MUTED and
- * neither starting nor ending it — listen (`memberPolicy("supervisor")`). Whisper and barge are participant updates.
+ * A lead's browser leg joins the caller's room MUTED and neither starts nor ends it. Whisper and barge are
+ * participant updates.
  */
 export function renderSupervisorDocument(committed: SupervisorDocumentPlan): string {
   const p = parseSupervisorPlan(committed);
@@ -72,7 +65,7 @@ export function renderVoicemailDocument(committed: VoicemailDocumentPlan): strin
   ]);
 }
 
-export function renderHangupDocument(): string {
+function renderHangupDocument(): string {
   return document([twiml.hangup()]);
 }
 

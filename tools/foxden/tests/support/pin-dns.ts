@@ -19,13 +19,13 @@ const nxdomain = async (name: string): Promise<never> => {
 };
 
 // An A lookup is refused rather than answered "no such name": `resolveA` folds every failure into null (as it did),
-// and the DNS gate (init/dns-gate.ts) reads null as "could not ask" and stays out of a test about something else. A
-// name not created yet is `[]`, which a test of the gate injects as a probe.
+// and the DNS wait (init/dns.ts) reads null as "could not ask" and stays out of a test about something else. A
+// name not created yet is `[]`, which a test of it injects as a probe.
 const unreachable = async (name: string): Promise<never> => {
   throw Object.assign(new Error(`queryA ECONNREFUSED ${name}`), { code: "ECONNREFUSED" });
 };
 
-mock.module("node:dns/promises", () => ({ resolve4: unreachable, resolveTxt: nxdomain }));
+mock.module("node:dns/promises", () => ({ resolve4: unreachable, resolveTxt: nxdomain, resolveNs: unreachable, resolveMx: unreachable }));
 
 // The same for `fetch`. `init` now asks Codefox for a free address when a person takes the first row
 // of its address question, through the real `fetch` unless a test injects one (`InitDeps.hostedFetch`). A test that

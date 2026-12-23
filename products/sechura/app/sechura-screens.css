@@ -1,0 +1,493 @@
+/* Sechura's screens (design lane DS, pass 2), on the pass 1 tokens and
+ * components: Home, the shell, the calendar and timeline skins, dashboards,
+ * search and the inbox, forms and the automation screens. Nothing here
+ * defines a colour: every value is a chassis role, a --sx-* token or one of
+ * the nine palette keys (./colours.css). */
+
+/* ── Home ──────────────────────────────────────────────────────────────── */
+.sx-home { gap: var(--sx-space-4); }
+/* The day in one sentence: each count is a link in the colour of what it means. */
+.sx-home-summary a {
+  color: var(--fx-ink); font-weight: var(--sx-weight-medium); white-space: nowrap; text-decoration: underline; text-decoration-thickness: 1px;
+  text-underline-offset: 3px; text-decoration-color: var(--fx-line-strong);
+  transition: text-decoration-color var(--sx-dur-quick) var(--sx-ease-standard), color var(--sx-dur-quick) var(--sx-ease-standard);
+}
+.sx-home-summary a:hover { text-decoration-color: currentColor; }
+.sx-home-summary a[data-tone="overdue"], .sx-home-summary a[data-tone="sla"] { color: var(--wl-colour-rose-ink); text-decoration-color: var(--wl-colour-rose-line); }
+.sx-home-summary a[data-tone="approvals"] { color: var(--fx-accent-ink); text-decoration-color: color-mix(in srgb, var(--fx-accent) 40%, transparent); }
+.sx-home-summary a:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 2px; border-radius: var(--sx-r-mark); }
+
+.sx-home-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr); gap: var(--sx-space-3); align-items: start; }
+.sx-home-main, .sx-home-side { display: flex; flex-direction: column; gap: var(--sx-space-3); min-width: 0; }
+.sx-home-panel { border: 1px solid var(--fx-line); border-radius: var(--sx-r-panel); background: var(--fx-surface); box-shadow: var(--sx-elev-1); overflow: hidden; }
+.sx-home-panel-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sx-space-1) var(--sx-space-2); padding: var(--sx-space-3) var(--sx-space-4) var(--sx-space-2); }
+.sx-home-day { display: flex; flex-direction: column; gap: var(--sx-space-3); margin-block-end: var(--sx-space-4); min-width: 0; }
+/* Under the section's own title, so quieter than it. */
+.sx-home-day .fx-section-title { font: var(--sx-weight-medium) var(--sx-text-sm)/var(--sx-lh-md) var(--fx-font-body); letter-spacing: 0; color: var(--fx-muted); }
+.sx-home-panel-title { margin: 0; line-height: var(--sx-lh-md); font-weight: var(--sx-weight-strong); color: var(--fx-ink); font-size: var(--sx-text-md); }
+.sx-home-count { font-size: var(--sx-text-sm); color: var(--fx-muted); font-variant-numeric: tabular-nums; }
+.sx-home-tally { display: flex; gap: var(--sx-space-3); margin-left: auto; font-size: var(--sx-text-sm); color: var(--fx-muted); font-variant-numeric: tabular-nums; }
+.sx-home-tally-bad { color: var(--wl-colour-rose-ink); font-weight: var(--sx-weight-medium); }
+.sx-home-none { margin: 0; padding: 0 var(--sx-space-4) var(--sx-space-3); font-size: var(--sx-text-sm); color: var(--fx-muted); }
+.sx-home-rows { list-style: none; margin: 0; padding: 0; }
+.sx-home-rows > li + li { border-top: 1px solid var(--fx-line-soft); }
+.sx-home-row {
+  display: grid; align-items: center; gap: var(--sx-space-2); box-sizing: border-box;
+  min-height: var(--sx-control-touch); padding: var(--sx-space-1h) var(--sx-space-4); color: inherit; text-decoration: none;
+  transition: background-color var(--sx-dur-quick) var(--sx-ease-standard);
+}
+.sx-home-row:hover { background: var(--sx-hover); }
+.sx-home-row:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: -2px; }
+.sx-home-row-main { display: flex; flex-direction: column; gap: 0px; min-width: 0; }
+.sx-home-row-title { font-size: var(--sx-text-md); font-weight: var(--sx-weight-medium); color: var(--fx-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sx-home-meta { font-size: var(--sx-text-xs); line-height: var(--sx-lh-xs); color: var(--fx-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sx-home-meta .wl-mono { font-family: var(--sx-font-mono); }
+.sx-home-panel-foot { display: flex; justify-content: flex-end; padding: var(--sx-space-1h) var(--sx-space-4); border-top: 1px solid var(--fx-line-soft); }
+
+/* SLA rows: a bar down the left edge, the chassis warning while it's close, rose once it's breached. */
+.sx-home-sla { grid-template-columns: 20px minmax(0, 1fr) auto; box-shadow: inset 3px 0 0 var(--fx-warn); }
+.sx-home-sla-icon { color: var(--fx-warn); }
+.sx-home-sla-left { font-size: var(--sx-text-sm); font-weight: var(--sx-weight-strong); color: var(--fx-warn); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sx-home-sla[data-breached] { box-shadow: inset 3px 0 0 var(--wl-colour-rose); }
+.sx-home-sla[data-breached] .sx-home-sla-icon, .sx-home-sla[data-breached] .sx-home-sla-left { color: var(--wl-colour-rose-ink); }
+
+
+@media (max-width: 1100px) {
+  .sx-home-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .sx-home-panel-foot { padding-block: 0; }
+  .sx-home-tally { display: none; }
+}
+
+/* ── Shell ─────────────────────────────────────────────────────────────── *
+ * The rail is lane RD-CH's, in ./sechura-frame.css. */
+
+/* The calendar and the timeline: app/views.css (lane RD-KV gathered their whole skin there). */
+
+/* ── Search ────────────────────────────────────────────────────────────── */
+.sx-search-bar { display: flex; align-items: center; gap: var(--sx-space-2); flex-wrap: wrap; }
+.sx-search-field {
+  display: flex; align-items: center; gap: var(--sx-space-2); flex: 1 1 280px; min-width: 0; max-width: 640px; height: var(--fx-control-h); padding: 0 var(--sx-space-3); box-sizing: border-box;
+  border: 1px solid var(--fx-line-strong); border-radius: var(--sx-r-control); background: var(--fx-surface); color: var(--fx-muted);
+  transition: border-color var(--sx-dur-quick) var(--sx-ease-standard), box-shadow var(--sx-dur-quick) var(--sx-ease-standard);
+}
+.sx-search-field:focus-within { border-color: var(--fx-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--fx-accent) 18%, transparent); }
+.sx-search-field input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--fx-ink); font: inherit; font-size: var(--sx-text-md); }
+.sx-search-scope .fx-select-trigger { min-width: 180px; }
+.sx-results { list-style: none; margin: 0; padding: 0; border: 1px solid var(--fx-line); border-radius: var(--sx-r-panel); background: var(--fx-surface); box-shadow: var(--sx-elev-1); overflow: hidden; }
+.sx-results > li + li { border-top: 1px solid var(--fx-line-soft); }
+.sx-result {
+  display: flex; align-items: center; gap: var(--sx-space-3); color: inherit; text-decoration: none;
+  transition: background-color var(--sx-dur-quick) var(--sx-ease-standard); padding: var(--sx-space-2) var(--sx-space-3);
+}
+.sx-result:hover { background: var(--sx-hover); }
+.sx-result:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: -2px; }
+.sx-result-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sx-result-title { font-weight: var(--sx-weight-medium); color: var(--fx-ink); overflow-wrap: anywhere; font-size: var(--sx-text-md); }
+.sx-result-meta { overflow-wrap: anywhere; font-size: var(--sx-text-xs); color: var(--fx-muted); }
+.sx-result-meta .wl-mono { font-family: var(--sx-font-mono); }
+.sx-result-snippet { margin-top: 2px; font-size: var(--sx-text-sm); color: var(--fx-muted); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.sx-result-field { font-weight: var(--sx-weight-medium); color: var(--fx-ink); }
+.sx-result-side { display: flex; align-items: center; gap: var(--sx-space-3); flex: none; }
+.sx-result-nobody { width: 24px; }
+/* Lane RD-FD: types as pill chips with counts; each result led by its board's coloured tile, its
+   stage the board's vivid block. */
+.sx-search-types { display: flex; flex-wrap: wrap; gap: 6px; }
+.sx-search-type {
+  border: 1px solid var(--fx-line);
+  background: var(--fx-surface); color: var(--fx-ink); text-decoration: none;
+  transition: background-color var(--sx-dur-quick) var(--sx-ease-standard), border-color var(--sx-dur-quick) var(--sx-ease-standard), transform var(--sx-dur-instant) var(--sx-ease-standard);
+}
+.sx-search-type:hover { border-color: var(--sx-edge); }
+.sx-search-type:active { transform: scale(var(--sx-press-scale)); }
+.sx-search-type[aria-current="page"] { background: var(--fx-accent-fill); border-color: transparent; color: var(--fx-accent-fill-ink); }
+.sx-search-type:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 2px; }
+.sx-search-count { display: inline-grid; place-items: center; background: var(--fx-surface-2); color: var(--fx-muted); font-variant-numeric: tabular-nums; }
+.sx-search-type[aria-current="page"] .sx-search-count { background: transparent; color: inherit; }
+.sx-result-side .sx-pill { justify-content: center; min-width: 104px; }
+@media (max-width: 899px) {
+  :is(.sx-search-field, .sx-home-search) input { font-size: var(--sx-text-lg); }
+}
+@media (max-width: 640px) {
+  .sx-search-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .sx-search-field { grid-column: 1 / -1; }
+  .sx-search-scope :is(.fx-select-trigger, .fx-select) { width: 100%; min-width: 0; }
+  .sx-result { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--sx-space-1) var(--sx-space-2); }
+  .sx-result-side { grid-column: 2; flex-wrap: wrap; }
+  .sx-result-side .sx-pill { min-width: 0; }
+  .sx-result-nobody { display: none; }
+}
+.sx-results mark { background: color-mix(in srgb, var(--wl-colour-sand) 35%, transparent); color: inherit; border-radius: var(--sx-r-mark); padding: 0 0px; }
+
+/* ── Forms: in the board and on the public link ───────────────────────── */
+.wl-form-panel > .wl-form { min-width: 0; padding: var(--sx-space-4); gap: var(--sx-space-3); border: 1px solid var(--fx-line); border-radius: var(--sx-r-panel); background: var(--fx-surface); box-shadow: var(--sx-elev-1); box-sizing: border-box; }
+.wl-form-set legend { padding: 0 0 4px; font-size: var(--sx-text-md); font-weight: var(--sx-weight-strong); color: var(--fx-ink); }
+.wl-form-q [aria-invalid="true"], .wl-form-set[aria-invalid="true"] .sx-choice-opt { border-color: var(--wl-colour-rose); }
+.sx-form-foot { display: flex; justify-content: flex-end; padding-top: 4px; }
+/* Choice tiles: radios or checkboxes, the picked one in its colour's tint. */
+.sx-choice { flex-direction: row; flex-wrap: wrap; gap: 8px; }
+.sx-choice legend { width: 100%; padding-bottom: 8px; }
+.sx-choice-opt {
+  position: relative; display: inline-flex; align-items: center; max-width: 100%; overflow-wrap: anywhere;
+  border: 1px solid var(--fx-line-strong); background: var(--fx-surface); color: var(--fx-ink); cursor: pointer;
+  transition: background-color var(--sx-dur-quick) var(--sx-ease-standard), border-color var(--sx-dur-quick) var(--sx-ease-standard), transform var(--sx-dur-instant) var(--sx-ease-standard);
+}
+.sx-choice-opt:hover { background: var(--sx-hover); }
+.sx-choice-opt:active { transform: scale(var(--sx-press-scale)); }
+.sx-choice-opt input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.sx-choice-opt:has(input:checked) { background: var(--wl-tint, var(--fx-accent-soft)); border-color: var(--wl-colour, var(--fx-accent)); color: var(--wl-ink, var(--fx-accent-ink)); box-shadow: inset 0 0 0 1px var(--wl-colour, var(--fx-accent)); }
+.sx-choice-opt:has(input:focus-visible) { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 2px; }
+.sx-form-tick { display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--sx-r-pill); background: var(--wl-colour-moss-tint); color: var(--wl-colour-moss-ink); animation: sx-pop var(--sx-dur-slow) var(--sx-ease-emphasis); }
+.sx-form-thanks { margin: 0; font-family: var(--sx-font-title); font-size: var(--sx-text-xl); line-height: var(--sx-lh-xl); font-weight: var(--sx-weight-strong); color: var(--fx-ink); }
+
+/* The public page: a band of the accent behind one centred card, the lockup on it. */
+.sx-public-form {
+  flex-direction: column; align-items: center; gap: var(--sx-space-4); padding: 48px 16px 40px;
+  background: linear-gradient(var(--fx-accent-soft), var(--fx-accent-soft)) top / 100% 260px no-repeat, var(--fx-ground);
+}
+.sx-pf-card { width: min(600px, 100%); box-sizing: border-box; padding: 24px 32px 32px; border: 1px solid var(--fx-line); border-radius: var(--sx-r-modal); background: var(--fx-surface); box-shadow: var(--sx-elev-3); }
+.sx-pf-head { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sx-space-2); padding-bottom: 20px; margin-bottom: 24px; border-bottom: 1px solid var(--fx-line-soft); }
+.sx-pf-card .wl-form { width: 100%; }
+.sx-pf-card .wl-form-heading { font-size: var(--sx-text-2xl); line-height: var(--sx-lh-2xl); }
+.sx-pf-card .wl-form-done { padding: 8px 0; border: 0; background: none; }
+.sx-pf-foot { margin: 0; max-width: 600px; font-size: var(--sx-text-xs); color: var(--fx-muted); text-align: center; }
+@media (max-width: 640px) { .sx-pf-card { padding: 20px 16px 24px; } .sx-public-form { padding-top: 24px; } }
+/* Lane CFG-PORTAL (F2): a public page wearing the firm's portal brand: its logo or name where the lockup stood. */
+.sx-firm-logo { display: block; max-width: 220px; object-fit: contain; }
+.sx-firm-name { font-family: var(--sx-font-title); font-size: var(--sx-text-xl); line-height: var(--sx-lh-xl); font-weight: var(--sx-weight-strong); color: var(--fx-ink); }
+.sx-pf-foot .sx-byline { display: inline-flex; vertical-align: middle; margin-left: 4px; }
+
+/* ── Shared page parts (DS pass 2) ─────────────────────────────────────── *
+ * Eyebrows are a quiet sentence-case line, not mono caps; stat labels the
+ * same; a bare link in a page is the accent ink with a fine underline;
+ * chassis cards and tables sit on Sechura's radius and elevation. */
+.fx-shell .fx-stat-label { font-size: var(--sx-text-sm); font-weight: var(--sx-weight-medium); letter-spacing: 0; text-transform: none; }
+.fx-shell .fx-stat-value { font-family: var(--sx-font-title); font-weight: var(--sx-weight-strong); font-size: var(--sx-text-2xl); font-variant-numeric: tabular-nums; }
+.fx-shell-main a:not([class]) { color: var(--fx-accent-ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); }
+.fx-shell-main a:not([class]):hover { text-decoration-color: currentColor; }
+.fx-shell .fx-card { border-radius: var(--sx-r-panel); box-shadow: var(--sx-elev-1); }
+.fx-shell .fx-card-title { font-size: var(--sx-text-md); font-weight: var(--sx-weight-strong); }
+.fx-shell .fx-card-sub { font-size: var(--sx-text-sm); }
+.fx-shell .fx-table-wrap { border-radius: var(--sx-r-panel); box-shadow: var(--sx-elev-1); }
+.fx-shell .fx-table th { font-size: var(--sx-text-xs); font-weight: var(--sx-weight-strong); color: var(--fx-muted); background: var(--fx-surface); text-transform: none; letter-spacing: 0; font-family: var(--sx-font-ui); }
+.fx-shell .fx-table tbody tr { transition: background-color var(--sx-dur-quick) var(--sx-ease-standard); }
+.fx-shell .fx-table tbody tr:hover { background: var(--sx-hover); }
+.fx-shell .fx-table td a:not([class]) { color: var(--fx-ink); text-decoration: none; }
+.fx-shell .fx-table td a:not([class]):hover { color: var(--fx-accent-ink); text-decoration: underline; }
+
+/* ── Automations: list, builder, review, run viewer, replay ────────────── */
+.fx-shell .wl-auto-card { gap: var(--sx-space-2h); padding: var(--sx-space-3) var(--sx-space-4) var(--sx-space-4); }
+/* The plain-language sentence: When / Only if as quiet labels, numbered steps in circles. */
+.fx-shell .wl-auto-sentence { gap: 10px; }
+.fx-shell .wl-auto-sentence li { align-items: center; font-size: var(--sx-text-md); gap: 12px; min-height: 30px; }
+.fx-shell .wl-auto-tag { min-width: 56px; font-size: var(--sx-text-sm); font-weight: var(--sx-weight-strong); letter-spacing: 0; text-transform: none; color: var(--fx-muted); }
+.fx-shell .wl-auto-tag[data-tone="accent"] { color: var(--fx-accent-ink); }
+.fx-shell .wl-auto-sentence li > .wl-auto-tag:not([data-tone]):not(:empty) { margin-right: 32px; display: inline-grid; place-items: center;
+  background: var(--fx-surface-2); color: var(--fx-muted);
+}
+/* Steps (a plan or a run): rows in a panel, the state at the end. */
+.fx-shell .wl-auto-step { min-height: 46px; border-top-color: var(--fx-line-soft); font-size: var(--sx-text-md); position: relative; grid-template-columns: 28px minmax(140px, 200px) minmax(0, 1fr) auto; padding: 10px 0; border-top: 0; }
+.fx-shell .wl-auto-step-kind { font-weight: var(--sx-weight-strong); }
+.fx-shell .wl-auto-flow { border-radius: var(--sx-r-control); background: color-mix(in srgb, var(--fx-surface-2) 45%, var(--fx-surface)); border-left-width: 3px; font-size: var(--sx-text-md); }
+.fx-shell .wl-auto-flow[data-cross="true"] { border-left-color: var(--wl-colour-rose); }
+.fx-shell section[aria-label="Example run"] { display: flex; flex-direction: column; gap: 6px; }
+.fx-shell section[aria-label="Example run"] > p { margin: 0; font-size: var(--sx-text-sm); }
+/* The builder: numbered sections, step cards, a sticky bar for Try it / Review. */
+.fx-shell .wl-auto-builder { gap: 12px; }
+.fx-shell .wl-auto-section-head { font-size: var(--sx-text-lg); }
+.fx-shell .wl-auto-inline label { gap: 6px; font-size: var(--sx-text-sm); font-weight: var(--sx-weight-medium); color: var(--fx-muted); }
+.fx-shell .wl-auto-action { padding: 12px 16px; border-radius: var(--sx-r-card); background: color-mix(in srgb, var(--fx-surface-2) 30%, var(--fx-surface)); }
+.fx-shell .sx-auto-legend { padding-bottom: 8px; font-size: var(--sx-text-sm); font-weight: var(--sx-weight-medium); color: var(--fx-muted); }
+.fx-shell .wl-auto-checks.sx-choice { gap: 8px; margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+.fx-shell .wl-auto-foot {
+  margin: 0 -12px; padding: 12px; border: 1px solid var(--fx-line); border-bottom: 0; border-radius: var(--sx-r-panel) var(--sx-r-panel) 0 0;
+  background: var(--fx-surface); box-shadow: var(--sx-elev-3); /* PL-CF: solid; the steps scrolled visibly under a see-through bar */
+}
+.fx-shell .sx-auto-why { font-size: var(--sx-text-sm); }
+/* PL-CF: a stale proposal's way forward: what happened, and the one button that fixes it. */
+.fx-shell .wl-auto-issues { color: var(--wl-colour-rose-ink); }
+.fx-shell .wl-auto-card > .fx-card-head { padding: 0 0 12px; }
+
+/* ── Configuration (Merge-P3-5's CFG screens) and the SLA queue ─────────── *
+ * One register for every config page: section heads, each saved thing
+ * a panel with its name, a quiet key and meta line, and an "Edit" disclosure;
+ * each "New …" form a panel of its own; buttons size to their words. */
+.sx-cfg { gap: var(--sx-space-3); }
+.sx-cfg > section, .sx-cfg > div > section { display: flex; flex-direction: column; gap: var(--sx-space-3); }
+.sx-cfg h2 { margin: var(--sx-space-2) 0 0; font-family: var(--sx-font-ui); font-size: var(--sx-text-lg); line-height: var(--sx-lh-lg); font-weight: var(--sx-weight-strong); color: var(--fx-ink); }
+.sx-cfg h3 { margin: 0; font-size: var(--sx-text-md); line-height: var(--sx-lh-md); font-weight: var(--sx-weight-strong); color: var(--fx-ink); }
+.sx-cfg h2 small, .sx-cfg h3 small { margin-left: 6px; font-family: var(--sx-font-ui); font-size: var(--sx-text-sm); font-weight: var(--sx-weight-regular); color: var(--fx-muted); }
+/* Lane LO-B: a role bundle's name, renamed where it stands, with its key and count beside it (they sat inside the h2). */
+.sx-cfg-bundle-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 var(--sx-space-2); }
+.sx-cfg-bundle-head > h2 { min-width: 0; }
+/* Capability choices have no effect until the bundle limits its members. */
+.sx-cfg label:has(> input[name="narrow"]:not(:checked)) + .sx-bundle-limits { display: none; }
+.sx-cfg section.wl-card, .sx-cfg .fx-card, .sx-cfg article.fx-card {
+  display: flex; flex-direction: column; gap: var(--sx-space-2); padding: var(--sx-space-3) var(--sx-space-4) !important; margin: 0 !important;
+  border: 1px solid var(--fx-line); border-radius: var(--sx-r-panel); background: var(--fx-surface); box-shadow: var(--sx-elev-1); transform: none;
+}
+.sx-cfg section.wl-card:hover { transform: none; box-shadow: var(--sx-elev-1); border-color: var(--fx-line); }
+.sx-cfg section.wl-card h2 { margin: 0; font-size: var(--sx-text-lg); line-height: var(--sx-lh-lg); }
+.sx-cfg section.wl-card p, .sx-cfg .fx-card p { margin: 0; font-size: var(--sx-text-md); color: var(--fx-muted); }
+/* Suite accordions and the settings picker already draw their own chevrons. */
+:is(.sx-cfg, .fx-shell-main) details > summary {
+  display: inline-flex; align-items: center; gap: 6px; width: fit-content; min-height: 30px; padding: 0 10px; border-radius: var(--sx-r-control);
+  font-size: var(--sx-text-sm); font-weight: var(--sx-weight-medium); color: var(--fx-ink); cursor: pointer; list-style: none;
+  transition: background-color var(--sx-dur-quick) var(--sx-ease-standard);
+}
+:is(.sx-cfg, .fx-shell-main) details > summary::-webkit-details-marker { display: none; }
+:is(.sx-cfg, .fx-shell-main) details > summary:not(.fx-accordion-summary, .fx-settings-picker)::before { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform var(--sx-dur-base) var(--sx-ease-enter); }
+:is(.sx-cfg, .fx-shell-main) details[open] > summary::before { transform: rotate(45deg); }
+:is(.sx-cfg, .fx-shell-main) details > summary:hover { background: var(--sx-hover-strong); }
+:is(.sx-cfg, .fx-shell-main) details > summary:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 1px; }
+:is(.sx-cfg, .fx-shell-main) details[open] > :not(summary) { margin-top: 12px; }
+.sx-cfg details[open] > .wl-form { padding-top: 16px; border-top: 1px solid var(--fx-line-soft); }
+.sx-cfg .wl-form { width: 100%; max-width: 720px; gap: var(--sx-space-3); }
+.sx-cfg .wl-form > .fx-btn, .sx-cfg .wl-form .wl-row > .fx-btn { align-self: flex-start; width: auto; }
+/* A choice stays on its box's line, however long its words. */
+.sx-cfg label.wl-row:has(> input[type="checkbox"]) { flex-wrap: nowrap; align-items: flex-start; }
+.sx-cfg label.wl-row > input[type="checkbox"] { flex: none; margin-block: 2px 0; }
+.sx-cfg .wl-form-set .wl-row { font-size: var(--sx-text-md); font-weight: var(--sx-weight-regular); }
+/* A "New …" section is a panel of its own. */
+.sx-cfg section[aria-label^="New"] { padding: var(--sx-space-4); border: 1px dashed var(--fx-line-strong); border-radius: var(--sx-r-panel); background: color-mix(in srgb, var(--fx-surface) 60%, transparent); }
+.sx-cfg section[aria-label^="New"] > h2, .sx-cfg section[aria-label^="New"] > h3 { margin: 0; font-size: var(--sx-text-lg); }
+/* Lane RD-FD: a "New …" form is compact: its fields side by side, the note and the button under them. */
+.sx-cfg :is(section[aria-label^="New"], section[aria-labelledby$="-new"]) > .wl-form {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 12px 16px; align-items: end; max-width: none;
+}
+.sx-cfg :is(section[aria-label^="New"], section[aria-labelledby$="-new"]) > .wl-form > :is(p, fieldset, ul, table, details, [role="alert"], [role="status"], .wl-form-set, .wl-row, div:not(.fx-form-field)) { grid-column: 1 / -1; }
+.sx-cfg :is(section[aria-label^="New"], section[aria-labelledby$="-new"]) > .wl-form > .fx-btn { grid-column: 1 / -1; justify-self: start; }
+.sx-cfg :is(section[aria-label^="New"], section[aria-labelledby$="-new"]) > .wl-form > p { margin: 0; font-size: var(--sx-text-sm); }
+/* People's invite form: two fields a row, like a "New …" form. */
+.wl-settings section[aria-labelledby="people-invite"] > form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: none; gap: 12px 16px; align-items: end; }
+.wl-settings section[aria-labelledby="people-invite"] > form > :is(p, [role="alert"], [role="status"]) { grid-column: 1 / -1; margin: 0; font-size: var(--sx-text-sm); }
+.wl-settings section[aria-labelledby="people-invite"] > form > .fx-btn { grid-column: 1 / -1; justify-self: start; }
+@media (max-width: 640px) { .wl-settings section[aria-labelledby="people-invite"] > form { grid-template-columns: minmax(0, 1fr); } }
+.sx-cfg textarea.fx-textarea, .sx-cfg pre { font-family: var(--sx-font-mono); font-size: var(--sx-text-sm); }
+.sx-cfg > section > ul:not([class]) { list-style: none; margin: 0; padding: 0; border: 1px solid var(--fx-line); border-radius: var(--sx-r-panel); background: var(--fx-surface); overflow: hidden; }
+.sx-cfg > section > ul:not([class]) > li { display: flex; align-items: center; gap: 12px; padding: 8px 16px; font-size: var(--sx-text-md); color: var(--fx-muted); }
+.sx-cfg > section > ul:not([class]) > li + li { border-top: 1px solid var(--fx-line-soft); }
+.sx-cfg > section > ul:not([class]) > li form { margin-left: auto; }
+
+/* A settings page: the band, then the menu beside its content (components/config/SettingsPage.tsx). */
+.wl-page.sx-set { gap: var(--sx-space-6); }
+/* The few labels drawn by hand (over a chorded text area, a picker) match the library's Field. */
+.sx-cfg-page :is(.fx-label, .wl-form-q) { display: flex; flex-direction: column; gap: 6px; font-size: var(--sx-text-md); line-height: var(--sx-lh-md); font-weight: var(--sx-weight-strong); }
+.sx-cfg-page { display: flex; flex-direction: column; gap: var(--sx-space-4); min-width: 0; }
+.sx-set .fx-settings-layout-content { max-width: 1040px; }
+@container settings (min-width: 961px) { .sx-set .fx-settings-layout { grid-template-columns: 220px minmax(0, 1fr); } }
+
+/* The audit log (lane AU): one filter bar, one table; a private event's target is a quiet locked line. */
+.sx-audit-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sx-space-2); }
+/* The filter panel opens over a dense table: a solid surface, as the configure panels (sechura-configure.css). */
+.sx-audit-bar .fx-popover.fx-filter-panel { background: var(--fx-surface); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.sx-audit .fx-table td { vertical-align: top; }
+.sx-audit-when { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--fx-muted); }
+.sx-audit-private { display: inline-flex; align-items: center; gap: 6px; color: var(--fx-muted); font-style: italic; }
+.sx-audit-detail { min-width: 28ch; font-size: var(--sx-text-sm); color: var(--fx-muted); overflow-wrap: anywhere; }
+.sx-audit-pager { display: flex; justify-content: flex-end; gap: var(--sx-space-2); }
+/* Your own security (O-50): the settings register, two tables. */
+.sx-security > section { display: flex; flex-direction: column; gap: var(--sx-space-3); }
+.sx-security h2 { margin: var(--sx-space-2) 0 0; font-family: var(--sx-font-ui); font-size: var(--sx-text-lg); line-height: var(--sx-lh-lg); font-weight: var(--sx-weight-strong); color: var(--fx-ink); }
+.sx-security-device { max-width: 40ch; overflow-wrap: anywhere; font-size: var(--sx-text-sm); }
+
+/* The SLA queue: each row's edge says breached (rose) or close (the chassis warning). */
+.sx-cfg-list { border: 1px solid var(--fx-line); border-radius: var(--sx-r-panel); background: var(--fx-surface); box-shadow: var(--sx-elev-1); overflow: hidden; }
+.sx-cfg-page .fx-list-sub { white-space: normal; overflow-wrap: anywhere; }
+/* Inline rows in a config fieldset (working hours: day, start – end) stay one line: their
+   inputs size to their content instead of the form's full width. */
+.sx-cfg .wl-form-set > .wl-row { flex-wrap: nowrap; gap: 10px; }
+.sx-cfg .wl-form-set > .wl-row > span:first-child:not([aria-hidden]) { flex: 0 0 96px; }
+.sx-cfg .wl-form-set .wl-row > .fx-input { width: 140px; flex: none; }
+/* Lane LO-B: on a phone those rows fit the card. Working hours (96 + 140 + 140 px) ran the page sideways to
+   450 px, an SLA target's hours and clock ran past the card, and "Continue" beside a New ... picker fell off
+   the edge: the inputs share the row, a row that still can't fit wraps, the picker takes what is left.
+   A wide table (a client's contacts ran the page to 642 px) scrolls in its own box instead of the page. */
+@media (max-width: 640px) {
+  .sx-cfg .wl-form-set > .wl-row { flex-wrap: wrap; }
+  .sx-cfg .wl-form-set > .wl-row > span:first-child:not([aria-hidden]) { flex-basis: 72px; }
+  .sx-cfg .wl-form-set .wl-row > .fx-input { flex: 1 1 96px; width: auto; min-width: 0; }
+  .sx-cfg .sx-filterbar-form { flex-wrap: wrap; }
+  .sx-cfg .sx-filterbar-form .fx-select-trigger { min-width: 0; }
+  .sx-cfg .sx-filterbar-form > :not(.wl-muted, .fx-btn) { flex: 1 1 160px; min-width: 0; }
+  /* An SLA's "Only records where [field] is one of [values]" kept to one line and widened its whole form. */
+  .sx-cfg .wl-form-q > .wl-row { flex-wrap: wrap; }
+  .sx-cfg .wl-form-q > .wl-row > .fx-input { flex: 1 1 160px; min-width: 0; }
+}
+
+/* Client portal and Client accounts (lane DR): each form is one row, its fields side by side and
+   its button at their foot. The row's rule lived only in sechura-public.css, which these pages
+   don't load, so every field stacked full width with its label glued to the input above. */
+.sx-cfg .sx-share-row { display: flex; align-items: center; gap: var(--sx-space-3); flex-wrap: wrap; }
+.sx-cfg .sx-share-row:has(> .fx-form-field) { align-items: flex-end; }
+.sx-cfg .sx-share-row > .fx-form-field { flex: 1 1 220px; margin: 0; }
+.sx-cfg .wl-card > .sx-share-row + .sx-share-row { padding-top: 12px; border-top: 1px solid var(--fx-line-soft); }
+/* A filter bar's lead word stays on one line ("On board", lane DR). */
+.sx-filterbar-form > .wl-muted { white-space: nowrap; }
+
+/* ── O-143 (lane UX): approval policies, edited in a form ──
+   The list is the configuration grammar's item panels; the editor is a wide drawer of sections:
+   About, the steps as numbered cards (who approves as a list of faces and icons, how many, in
+   what order, only when), what happens when nobody decides, and more settings. A refusal sits
+   under what it is about. */
+.sx-pol-list { display: flex; flex-direction: column; gap: var(--sx-space-3); }
+.sx-pol-new {
+  display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 64px; padding: 16px;
+  border: 1px dashed var(--fx-line); border-radius: var(--sx-r-panel); background: transparent; color: var(--fx-muted);
+  font: inherit; font-size: var(--sx-text-md); font-weight: var(--sx-weight-medium); cursor: pointer;
+  transition: border-color var(--sx-dur-quick) var(--sx-ease-standard), color var(--sx-dur-quick) var(--sx-ease-standard), background-color var(--sx-dur-quick) var(--sx-ease-standard);
+}
+.sx-pol-new:hover { border-color: var(--fx-accent); color: var(--fx-accent-ink); background: var(--sx-selected); }
+.sx-pol-new:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 2px; }
+.sx-pol-form { display: flex; flex-direction: column; gap: 0; }
+.sx-pol-section { display: flex; flex-direction: column; gap: 10px; padding: 16px 24px; border-top: 1px solid var(--sx-grid-line); }
+.sx-pol-section:first-child { border-top: 0; }
+.sx-pol-h {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 10px; margin: 0; font-family: var(--sx-font-title);
+  font-size: var(--sx-text-lg); line-height: var(--sx-lh-lg); font-weight: var(--sx-weight-strong); color: var(--fx-ink);
+}
+.sx-pol-h svg { align-self: center; color: var(--fx-muted); }
+summary.sx-pol-h { cursor: pointer; list-style: none; }
+summary.sx-pol-h::-webkit-details-marker { display: none; }
+.sx-pol-more:not([open]) { padding-bottom: 16px; }
+.sx-pol-hint { font-family: var(--sx-font-ui); font-size: var(--sx-text-sm); font-weight: var(--sx-weight-regular); color: var(--fx-muted); }
+.sx-pol-form .sx-field-label { display: flex; flex-direction: column; gap: 6px; font-size: var(--sx-text-sm); font-weight: var(--sx-weight-medium); color: var(--fx-ink); }
+.sx-pol-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 16px; align-items: start; }
+.sx-pol-issue { margin: -4px 0 0; padding: 6px 10px; border-radius: var(--sx-r-control); background: var(--wl-colour-rose-tint); color: var(--wl-colour-rose-ink); font-size: var(--sx-text-sm); line-height: var(--sx-lh-sm); }
+.sx-pol-form [aria-invalid="true"] { border-color: var(--wl-colour-rose-ink); }
+.sx-pol-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; counter-reset: none; }
+.sx-pol-step {
+  position: relative; display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 16px;
+  border: 1px solid var(--fx-line-soft); border-radius: var(--sx-r-card); background: var(--fx-surface); box-shadow: var(--sx-elev-1);
+}
+.sx-pol-step + .sx-pol-step::before {
+  content: ""; position: absolute; left: 27px; top: -13px; width: 2px; height: 12px; background: var(--fx-line);
+}
+.sx-pol-step-head { display: flex; align-items: center; gap: 10px; }
+.sx-pol-step-n {
+  display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: var(--sx-r-pill);
+  background: var(--fx-accent-fill); color: var(--fx-accent-fill-ink); font-size: var(--sx-text-xs); font-weight: var(--sx-weight-strong);
+}
+.sx-pol-step-name {
+  flex: 1; min-width: 0; height: 32px; padding: 0 8px; margin-left: -8px; border: 1px solid transparent; border-radius: var(--sx-r-control);
+  background: none; color: var(--fx-ink); font: inherit; font-size: var(--sx-text-md); font-weight: var(--sx-weight-strong);
+}
+.sx-pol-step-name:hover { background: var(--sx-hover); }
+.sx-pol-step-name:focus { outline: 0; border-color: var(--fx-focus); background: var(--fx-surface); }
+.sx-pol-step-tools { display: inline-flex; gap: 2px; }
+.sx-pol-who { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--fx-line-soft); border-radius: var(--sx-r-control); }
+.sx-pol-who:empty { display: none; }
+.sx-pol-who-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto auto; align-items: center; gap: 10px; min-height: 42px; padding: 4px 6px 4px 10px; border-top: 1px solid var(--fx-line-soft); }
+.sx-pol-who-row:first-child { border-top: 0; }
+.sx-pol-who-row[data-invalid] { background: color-mix(in srgb, var(--wl-colour-rose-tint) 55%, transparent); }
+.sx-pol-who-row > .sx-pol-issue { grid-column: 1 / -1; margin: 0 0 4px; }
+.sx-pol-who-row .fx-select-trigger { min-width: 132px; height: var(--fx-control-h-sm); }
+.sx-pol-who-icon { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: var(--sx-r-pill); background: var(--sx-selected); color: var(--fx-accent-ink); }
+.sx-pol-who-name { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; font-size: var(--sx-text-md); color: var(--fx-ink); overflow-wrap: anywhere; }
+.sx-pol-outside { padding: 0 6px; border-radius: var(--sx-r-pill); background: var(--wl-colour-sand-tint, var(--sx-hover-strong)); color: var(--wl-colour-sand-ink, var(--fx-muted)); font-size: var(--sx-text-xs); line-height: var(--sx-lh-sm); }
+.sx-pol-none { margin: 0; font-size: var(--sx-text-sm); color: var(--fx-muted); }
+.sx-pol-add { display: flex; flex-direction: column; gap: 6px; }
+.sx-pol-add > .fx-select-trigger, .sx-pol-add-inline .fx-select-trigger { max-width: 280px; }
+.sx-pol-add-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sx-pol-add-inline .fx-input { flex: 1 1 220px; max-width: 320px; }
+.sx-pol-step-rules { padding-top: 4px; border-top: 1px dashed var(--fx-line-soft); }
+.sx-pol-min { display: flex; align-items: center; gap: 8px; }
+.sx-pol-min .fx-input { width: 72px; }
+.sx-pol-only { display: flex; flex-direction: column; gap: 6px; }
+.sx-pol-cond { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: var(--sx-r-control); background: color-mix(in srgb, var(--fx-surface-2) 50%, var(--fx-surface)); }
+.sx-pol-cond .sx-panel-title { margin: 0; font-size: var(--sx-text-sm); font-weight: var(--sx-weight-medium); }
+.sx-pol-cond > .fx-btn { align-self: flex-start; }
+.sx-pol-add-step { align-self: flex-start; }
+.sx-pol-times { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px 16px; }
+.sx-pol-dur { display: flex; flex-direction: column; gap: 6px; }
+.sx-pol-dur-row { display: flex; gap: 6px; }
+.sx-pol-dur-row .fx-input { width: 76px; }
+.sx-pol-dur-row .fx-select-trigger { flex: 1; min-width: 0; }
+.sx-pol-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 6px 12px; }
+.sx-pol-foot {
+  position: sticky; bottom: 0; display: flex; justify-content: flex-end; gap: 8px; padding: 12px 24px calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--sx-grid-line); background: var(--fx-surface);
+}
+.sx-pol .sx-labels-error { margin: 0 24px 12px; }
+@media (max-width: 600px) {
+  .sx-pol-section { padding: 16px; }
+  .sx-pol-step { padding: 12px; }
+  .sx-pol-who-row { grid-template-columns: 24px minmax(0, 1fr) auto; }
+  .sx-pol-who-row .fx-select-trigger { grid-column: 2 / 3; min-width: 0; }
+  .sx-pol-foot { padding-left: 16px; padding-right: 16px; }
+}
+
+/* ── O-144 (lane UX): the first-run Home ──
+   The fox waves above a short welcome; then the four templates as tiles (monday's first run),
+   and the other doors as cards: from scratch, bring your boards, ask the assistant. A dusk wash
+   behind the hero, as on the sign-in screen. */
+.sx-fr { max-width: 1120px; gap: var(--sx-space-6); }
+.sx-fr-hero {
+  position: relative; padding: 24px 24px 8px; border-radius: var(--sx-r-panel);
+  background: radial-gradient(120% 140% at 50% -20%, color-mix(in srgb, var(--fx-accent) 14%, transparent), transparent 62%);
+}
+.sx-fr-hero .fx-empty { padding: 8px 0 12px; }
+.sx-fr-hero .fx-empty-title { font-family: var(--sx-font-title); font-size: var(--sx-text-3xl); line-height: var(--sx-lh-3xl); letter-spacing: var(--fx-track-title, -0.01em); }
+.sx-fr-hero .fx-empty-hint { max-width: 56ch; font-size: var(--sx-text-lg); line-height: var(--sx-lh-lg); }
+.sx-fr-hero .fx-empty-fox { transform: scale(1.5); margin-bottom: 16px; }
+.sx-fr-skip { position: absolute; top: 12px; right: 12px; }
+.sx-fr-section { display: flex; flex-direction: column; gap: var(--sx-space-3); }
+.sx-fr-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.sx-fr-h { margin: 0; font-family: var(--sx-font-title); font-size: var(--sx-text-xl); line-height: var(--sx-lh-xl); font-weight: var(--sx-weight-strong); color: var(--fx-ink); }
+.sx-fr-more { display: inline-flex; align-items: center; gap: 4px; font-size: var(--sx-text-sm); font-weight: var(--sx-weight-medium); color: var(--fx-accent-ink); text-decoration: none; }
+.sx-fr-more:hover { text-decoration: underline; }
+.sx-fr-templates { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sx-space-3); }
+.sx-fr-template {
+  display: flex; flex-direction: column; gap: 6px; height: 100%; box-sizing: border-box; border: 1px solid var(--fx-line-soft);
+  border-radius: var(--sx-r-panel); background: var(--fx-surface); box-shadow: var(--sx-elev-1); color: inherit; text-decoration: none;
+  transition: transform var(--sx-dur-base) var(--sx-ease-enter), box-shadow var(--sx-dur-base) var(--sx-ease-standard), border-color var(--sx-dur-quick) var(--sx-ease-standard); padding: 0 16px 16px; overflow: hidden;
+}
+.sx-fr-template:hover { transform: translateY(-2px); box-shadow: var(--sx-elev-3); border-color: var(--fx-line-strong); }
+.sx-fr-template:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 2px; }
+.sx-fr-template-name { font-size: var(--sx-text-lg); line-height: var(--sx-lh-lg); font-weight: var(--sx-weight-strong); color: var(--fx-ink); }
+.sx-fr-template-text {
+  flex: 1; font-size: var(--sx-text-md); line-height: var(--sx-lh-md); color: var(--fx-muted);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden;
+}
+.sx-fr-template-meta { font-size: var(--sx-text-xs); color: var(--fx-muted); }
+.sx-fr-template-go { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; font-size: var(--sx-text-sm); font-weight: var(--sx-weight-medium); color: var(--fx-accent-ink); }
+.sx-fr-template:hover .sx-fr-template-go svg { transform: translateX(2px); }
+.sx-fr-template-go svg { transition: transform var(--sx-dur-quick) var(--sx-ease-standard); }
+.sx-fr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--sx-space-3); align-items: start; }
+.sx-fr-card { display: flex; flex-direction: column; gap: 10px; padding: 16px; border: 1px solid var(--fx-line-soft); border-radius: var(--sx-r-panel); background: var(--fx-surface); }
+.sx-fr-card-head { display: flex; align-items: center; gap: 10px; }
+.sx-fr-card-icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--sx-r-control); background: var(--sx-selected); color: var(--fx-accent-ink); }
+.sx-fr-card-title { margin: 0; font-size: var(--sx-text-lg); line-height: var(--sx-lh-lg); font-weight: var(--sx-weight-strong); color: var(--fx-ink); }
+.sx-fr-card-text { margin: 0; font-size: var(--sx-text-md); line-height: var(--sx-lh-md); color: var(--fx-muted); }
+.sx-fr-card-foot { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.sx-fr-ask-box {
+  display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; border: 1px solid var(--fx-line); border-radius: var(--sx-r-pill); background: var(--fx-surface);
+  transition: border-color var(--sx-dur-quick) var(--sx-ease-standard), box-shadow var(--sx-dur-quick) var(--sx-ease-standard);
+}
+.sx-fr-ask-box:focus-within { border-color: var(--fx-focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--fx-focus) 18%, transparent); }
+.sx-fr-ask-box input { flex: 1; min-width: 0; border: 0; background: none; outline: 0; font: inherit; font-size: var(--sx-text-md); color: var(--fx-ink); }
+.sx-fr-ask-send { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: var(--sx-r-pill); background: var(--fx-accent-fill); color: var(--fx-accent-fill-ink); cursor: pointer; }
+.sx-fr-ask-send:disabled { opacity: 0.4; cursor: default; }
+.sx-fr-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.sx-fr-chip {
+  width: 100%; padding: 8px 12px; border: 1px solid var(--fx-line-soft); border-radius: var(--sx-r-card); background: var(--fx-surface);
+  font: inherit; font-size: var(--sx-text-sm); text-align: left; color: var(--fx-ink); cursor: pointer;
+}
+.sx-fr-chip:hover { border-color: color-mix(in srgb, var(--fx-accent) 40%, var(--fx-line-soft)); background: var(--sx-selected); }
+.sx-fr-chip:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 1px; }
+@media (max-width: 1100px) { .sx-fr-templates { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) {
+  .sx-fr-hero { padding: 40px 8px 4px; }
+  .sx-fr-hero .fx-empty-title { font-size: var(--sx-text-2xl); line-height: var(--sx-lh-2xl); }
+  .sx-fr-hero .fx-empty-hint { font-size: var(--sx-text-md); line-height: var(--sx-lh-md); }
+  .sx-fr-templates { grid-template-columns: minmax(0, 1fr); }
+  .sx-fr-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* The sessions and activity tables stack on phones. Keep the end-session action in view. */
+@media (max-width: 640px) {
+  .sx-security .fx-table-wrap > .fx-table-stack { min-width: 0; }
+  .sx-security .fx-table-stack td { white-space: normal; overflow-wrap: anywhere; }
+  .sx-security .fx-cell-end button { min-height: var(--sx-control-touch); }
+}

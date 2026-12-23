@@ -6,10 +6,8 @@ import { withdrawProposal } from "@/lib/proposals/write";
 import type { Actor } from "@/lib/write/access";
 
 /**
- * A reverted session's open proposals, withdrawn by the person reverting it (design §6.4, §6.7; its comments
- * stay): every open proposal whose `mcp_session_id` is the session, on a page the reverter edits (the pages
- * the revert went through, `pageIds`, and any the session only proposed to), or that they made themselves,
- * each through `withdrawProposal`, and the pages it proposed that still wait (lib/proposals/new-page.ts). Answers how many went.
+ * The session's open proposals on pages the reverter edits, or that they made themselves, and the pages it
+ * proposed that still wait. Its comments stay. Answers how many went.
  */
 export async function withdrawSessionProposals(db: Db, input: { organisationId: string; sessionId: string; pageIds: string[]; by: Actor }): Promise<number> {
   const open = await db
@@ -22,6 +20,5 @@ export async function withdrawSessionProposals(db: Db, input: { organisationId: 
     const r = await withdrawProposal({ actor: input.by, organisationId: input.organisationId, proposalId: p.id, asReverter: true }, db);
     if (r.ok) withdrawn++;
   }
-  // And the pages it proposed that still wait (0060): none is made.
   return withdrawn + (await withdrawSessionPageProposals(db, { organisationId: input.organisationId, sessionId: input.sessionId, by: input.by }));
 }

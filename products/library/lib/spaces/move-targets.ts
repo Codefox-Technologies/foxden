@@ -5,7 +5,7 @@ import { spaceMembers, users } from "@/lib/db/schema";
 import { anothersPersonal, canEditPages, listSpaces, type SpaceView, type Viewer } from "./access";
 
 /** Who can open a space, by name where its members are all who can: what moving a page into it shows them. */
-export function audienceWords(visibility: Visibility, names: string[]): string {
+function audienceWords(visibility: Visibility, names: string[]): string {
   const listed = names.length > 3 ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more` : names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? "nobody yet");
   if (visibility === "org") return "Everyone in the organisation can open it there.";
   if (visibility === "admins") return `Managers can open it there, and its members: ${listed}.`;
@@ -13,11 +13,8 @@ export function audienceWords(visibility: Visibility, names: string[]): string {
 }
 
 /**
- * Where a page in `fromSpaceId` may move (§8.1): every other space the person may add pages to, grouped by type in
- * the sidebar's order (`listSpaces`), their own space last. An agent's personal space its owner manages beside it is not
- * one of theirs (`anothersPersonal`), so it is not offered. A space for one party (a client) is another
- * party's (den gate G6), so it carries who can open a page there, which a move into it says first; any other space
- * carries null. The move screen and a space's bulk move read the same list.
+ * A space for one party carries who can open a page there, which a move into it must say first; any other
+ * carries null.
  */
 export async function moveTargets(db: DbOrTx, viewer: Viewer, fromSpaceId: string): Promise<Array<{ space: SpaceView; audience: string | null }>> {
   const targets = (await listSpaces(db, viewer))

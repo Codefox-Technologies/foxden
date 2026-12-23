@@ -1,27 +1,7 @@
 /**
- * What a spam filter, a mailbox provider and a careful reader object to, as a check a test can run.
- *
- * `lintEmail` reads one finished mail (subject, HTML, text, headers) and names everything in it that costs
- * deliverability or trust. Each product runs its own templates through it (`tests/email-deliverable.test.ts`
- * and the product suites), so a mail that would trip one of these never ships. It is a reading of the mail,
- * not of the sending domain: SPF, DKIM, DMARC and reputation are outside any template's reach.
- *
- * The rules, by what they guard:
- *
- * - **Looks like bulk or a forgery to a filter**: no text part; no subject, or one that shouts, repeats its
- *   punctuation or pretends to be a reply; a script, a form, an embedded frame or an event handler; a link by
- *   IP address or through a link shortener; a link whose words show one address and whose target is another
- *   (the shape of a phishing mail); text hidden from the reader (other than the one inbox preview line);
- *   words the filters score ("act now", "risk-free").
- * - **Breaks in a mail client**: no doctype, language or title; an image with no alt text, or one that is not
- *   an absolute https address (a `data:` image is stripped); a link that is not https, mailto or tel; a body
- *   past the size at which Gmail cuts it off and hides the footer with it.
- * - **Leaves a person no way out**: mail a person can turn off (`optOut`) without `List-Unsubscribe`, or a
- *   one-click promise with no https address behind it.
- * - **House style**: an em dash (root AGENTS.md, "Writing style").
- *
- * Dependency-free. It is a set of regular expressions over HTML the suite itself writes, not a parser for
- * arbitrary markup.
+ * What a spam filter, a mail client or a careful reader objects to in a finished mail, for a test to run. It does
+ * not cover the sending domain (SPF, DKIM, DMARC, reputation). Regular expressions over HTML the suite itself
+ * writes, not a parser for arbitrary markup. Dependency-free.
  */
 
 export interface LintInput {
@@ -67,7 +47,7 @@ const SCORED_PHRASES = [
 const SHORTENERS = new Set(["bit.ly", "tinyurl.com", "t.co", "goo.gl", "ow.ly", "is.gd", "buff.ly", "rebrand.ly", "cutt.ly", "tiny.cc", "lnkd.in"]);
 
 const decode = (value: string) =>
-  value.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+  value.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 
 const strip = (html: string) => decode(html.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
 
@@ -124,8 +104,8 @@ function htmlIssues(html: string, out: LintIssue[]): void {
     if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.startsWith("[")) out.push({ rule: "html.link", detail: `an IP address: ${host}` });
     if (SHORTENERS.has(host)) out.push({ rule: "html.link", detail: `a link shortener: ${host}` });
     if (/^(click here|here|link|this link)$/i.test(label)) out.push({ rule: "html.link-text", detail: `"${label}" says nothing about where it goes` });
-    // Words that are themselves an address must be the address the link opens. An address is something with a
-    // scheme, a leading "www." or a path: a bare "report.pdf" is a file's name, not a host.
+    // Words that are themselves an address must be the address the link opens. An address has a scheme, a leading
+    // "www." or a path: a bare "report.pdf" is a file's name, not a host.
     const shown = /^(?:https?:\/\/([a-z0-9-]+(?:\.[a-z0-9-]+)+)|(www\.[a-z0-9-]+(?:\.[a-z0-9-]+)+)|([a-z0-9-]+(?:\.[a-z0-9-]+)+)(?=\/))(?:[/:?#]\S*)?$/i
       .exec(label)
       ?.slice(1)
@@ -168,9 +148,4 @@ export function lintEmail(mail: LintInput): LintIssue[] {
   copyIssues(mail, out);
   headerIssues(mail, out);
   return out;
-}
-
-/** The issues as lines, for a test's failure message. */
-export function lintReport(mail: LintInput): string[] {
-  return lintEmail(mail).map((issue) => `${issue.rule}: ${issue.detail}`);
 }

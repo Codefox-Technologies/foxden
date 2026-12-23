@@ -9,7 +9,6 @@ import { Avatar } from "@brand/react/Avatar";
 import { Button } from "@/components/ui";
 import { type CapturePayload, type CaptureState, captureLinkedinAction } from "./actions";
 
-/** A side card: its head, then its body. */
 function SideCard({ title, children }: { title: ReactNode; children: ReactNode }) {
   return (
     <section className="fx-card overflow-hidden">
@@ -19,15 +18,10 @@ function SideCard({ title, children }: { title: ReactNode; children: ReactNode }
   );
 }
 
-/** Confirm card for a captured LinkedIn profile — shows the scraped fields the
- * extension sent, the credit balance, and a single "Capture to CRM" button
- * (create the pre-filled lead + enrich). A deliberate click, since it spends Lusha
- * credits where Lusha is configured. Dedup happens on the page (already-known
- * people never reach here).
- *
- * Laid out like a record page (FNC-245): the profile in the wide column, with
- * the person's initials, name and line; what saving does and the button in the
- * narrow one, which turns into the outcome once it is pressed. */
+/**
+ * A deliberate click, since it spends Lusha credits where Lusha is configured. Already-known people never
+ * reach here: the page dedups.
+ */
 export function CaptureForm({
   payload,
   lushaEnabled,
@@ -35,16 +29,16 @@ export function CaptureForm({
   existing,
 }: {
   payload: CapturePayload;
-  /** Without a key the lead is created from the scraped fields alone, so the
-   * copy promises no enrichment and no credits. */
+  /**
+   * Without a key the lead is created from the scraped fields alone, so the copy promises no enrichment and
+   * no credits.
+   */
   lushaEnabled: boolean;
   creditsRemaining: number | null;
   existing?: { id: string; name: string } | null;
 }) {
   const action = captureLinkedinAction.bind(null, payload);
   const [state, formAction, pending] = useActionState<CaptureState, FormData>(action, {});
-  // The catalogue's words, so an instance that calls a lead something else
-  // reads its own word here too (`lead_noun`).
   const t = useTranslations("leads.capture");
   const titleLine = [payload.jobTitle, payload.company].filter(Boolean).join(" · ");
   const fullName = payload.name || [payload.firstName, payload.lastName].filter(Boolean).join(" ");

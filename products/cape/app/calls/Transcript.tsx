@@ -13,26 +13,14 @@ import { activeIndex, findLines, type Line, mergeLanes, parts, rowsOf } from "./
 import { clock } from "./waveform";
 import styles from "./Calls.module.css";
 
-const LANES = { customer: "Customer", agent: "Agent" } as const;
-/** Whose a line is: an agent-lane line said while a lead could be heard may be either of them (5e review M7). */
-const who = (line: Line) => line.sharedWith !== undefined ? `Agent or lead (${line.sharedWith})` : LANES[line.lane];
-/** The two voices keep one hue each, so a speaker reads apart without a column of their own. */
+const LANES = { customer: "Caller", agent: "Agent" } as const;
+const who = (line: Line) => line.sharedWith !== undefined ? `Agent or team lead (${line.sharedWith})` : LANES[line.lane];
 const HUES = { customer: "rose", agent: "bronze" } as const;
 const FLAGS: Record<string, string> = { complaint: "Complaint", callback_requested: "Asked for a call back", escalation_requested: "Asked for someone else",
   vulnerable_customer: "Customer may be vulnerable" };
-/** Keep the playhead's line in view, unless the reader scrolled the transcript themselves in the last few seconds. */
 const HANDS_OFF_MS = 4000;
 
-/**
- * A call's transcript under the recording (plan 05 A4), on the library's Transcript: each line with its speaker and its
- * timecode, the line under the playhead marked current and kept in view (inside the transcript, never the page);
- * pressing a line's time (or Enter on it) plays the recording from there — loading it first if needed, which is a play
- * like any other, and logged. One tab stop; arrows move between lines; find-in-transcript marks matches and steps
- * through them. Holds, paused stretches and a lead's barge sit where they happened. Above it, the call's AI summary,
- * labelled with the model that wrote it.
- *
- * The transcript is read once, when the page opens — and that read is access-logged (`call.transcript_view`).
- */
+/** That read is access-logged, so it happens once, when the page opens. */
 export default function Transcript({ interactionId, positionMs, onSeek, holds, pauses }: {
   interactionId: string; positionMs: number | null; onSeek(ms: number): void;
   holds: { fromMs: number; toMs: number }[]; pauses: { fromMs: number; toMs: number | null }[];
@@ -51,7 +39,7 @@ export default function Transcript({ interactionId, positionMs, onSeek, holds, p
   }, [interactionId]);
 
   const ready = data !== null && data !== "loading" && data !== "failed" ? data : null;
-  // 5e review M7: a lead who barged in spoke on the agent's lane, which cannot tell her voice from the agent's.
+  // A lead who barged in spoke on the agent's lane, which cannot tell her voice from the agent's.
   const barges = useMemo(() => ready?.barges ?? [], [ready]);
   const lines = useMemo(() => (ready ? mergeLanes(ready.transcript.lanes, barges) : []), [ready, barges]);
   const rows = useMemo(() => rowsOf(lines, [...holds.map(h => ({ kind: "hold" as const, ...h })), ...pauses.map(p => ({ kind: "paused" as const, ...p })),
@@ -60,11 +48,10 @@ export default function Transcript({ interactionId, positionMs, onSeek, holds, p
   const found = useMemo(() => findLines(lines, query), [lines, query]);
   const two = (ready?.transcript.lanes.length ?? 0) > 1;
 
-  /** Scroll the transcript (never the page) so line `i` sits in view. */
   const reveal = (i: number) => {
     const box = list.current, el = box?.querySelector<HTMLElement>(`[data-line="${i}"]`);
     if (!box || !el) return;
-    // Review 7c I-1: measured on screen, so the line's place in the list doesn't depend on which element is its offsetParent.
+    // Measured on screen, so the line's place in the list doesn't depend on which element is its offsetParent.
     const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop, bottom = top + el.offsetHeight;
     if (top >= box.scrollTop && bottom <= box.scrollTop + box.clientHeight) return;
     ours.current = true;
@@ -94,7 +81,7 @@ export default function Transcript({ interactionId, positionMs, onSeek, holds, p
         </Insight>}
     <Card role="region" aria-label="Transcript" data-lanes={two ? 2 : 1}>
       <CardHeader title="Transcript" count={lines.length} ruled
-        subtitle={`${two ? "Two voices: the customer, and the agent they heard" : "The caller’s voicemail"} · speech to text, ${ready.transcript.sttModel}`}
+        subtitle={two ? "The caller, and the agent they heard" : "The caller’s voicemail"}
         actions={<div className={styles.find} role="search">
           <Input type="search" aria-label="Find in transcript" placeholder="Find in transcript" value={query} onChange={e => setQuery(e.target.value)}
             onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); step(e.shiftKey ? -1 : 1); } }} />
@@ -112,7 +99,7 @@ export default function Transcript({ interactionId, positionMs, onSeek, holds, p
               : p.kind === "match" ? <mark key={i}>{p.text}</mark> : <span key={i}>{p.text}</span>)}
           </Utterance>
           : <TranscriptNote key={`s${r}`} data-span={row.kind}>
-            <strong>{row.kind === "hold" ? "On hold" : row.kind === "barge" ? `${row.lead} (lead) joined the conversation` : "Recording paused for sensitive details"}</strong>
+            <strong>{row.kind === "hold" ? "On hold" : row.kind === "barge" ? `${row.lead} (team lead) joined the call` : "Recording paused for card or ID details"}</strong>
             <span className={styles.mono}>{clock(row.fromMs)}{row.toMs !== null ? `–${clock(row.toMs)}` : ""}</span>
             <span>{row.kind === "hold" ? "hold music isn’t transcribed" : row.kind === "barge"
               ? "the customer could hear the lead; the agent lane can’t tell their voices apart" : "nothing here was recorded or sent to AI"}</span>

@@ -7,14 +7,8 @@ import { deleteObject } from "@/lib/storage";
 import { notFound, requireLiveActor } from "./access";
 
 /**
- * Erase a visitor: the contact behind one conversation, every conversation they had in any inbox, every message,
- * image, tag, note, draft and notification in those, and their contact details and sessions. A visitor's right to
- * have their data deleted (GDPR art. 17) needs a way to honour it that is not a database session.
- *
- * Someone who can manage Culpeo only, because it reaches inboxes a member may not see and cannot be undone. What
- * stays is one `visitor_erased` audit row naming who did it and how many conversations went, with no visitor data in
- * it. The AI usage counts of the erased runs go with them (they are keyed by run). Copies already outside Culpeo,
- * an email sent, a Slack thread, a Fennec lead, are not reached; the docs say so.
+ * Only someone who can manage Culpeo: it reaches inboxes a member may not see and cannot be undone. The audit row
+ * that stays has no visitor data in it.
  */
 export async function eraseVisitor(db: Database, actor: StaffUser, conversationId: string): Promise<{ conversations: number }> {
   const live = await requireLiveActor(db, actor);

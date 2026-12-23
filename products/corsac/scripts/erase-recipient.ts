@@ -1,19 +1,9 @@
 /**
  * GDPR Art. 17 erasure for one signer.
- *
- *   docker compose -f compose.prod.yaml run --rm --no-deps -T app \
- *     npx tsx scripts/erase-recipient.ts --email '<address>' --confirm
- *
- * Without --confirm it prints the scope and changes nothing. The stack must
- * already be up: `run --no-deps app` mounts the data volume but does not start
- * the database.
- *
- * What is erased, what is retained, and why, is documented on
- * lib/gdpr/erase-recipient.ts — which is also where the behaviour is tested.
- * The short version: severable ceremony PII is overwritten with `[erased]`;
- * the audit chain, the fields, the anchors, the sealed artifacts and every
- * stored object are retained under Art. 17(3)(e), and documents.deleted_at is
- * never touched.
+ * docker compose -f compose.prod.yaml run --rm --no-deps -T app \
+ *   npx tsx scripts/erase-recipient.ts --email '<address>' --confirm
+ * Without --confirm it prints the scope and changes nothing. The stack must already be up: this does not start
+ * the database. What is erased and what is retained is on lib/gdpr/erase-recipient.ts.
  */
 import { db, sql } from "@/lib/db/client";
 import { forgetSignature } from "@/lib/ceremony/signature-identity";
@@ -52,12 +42,11 @@ async function main() {
   console.log(
     `Erased ${scope.recipientRows} recipient row(s) across ${scope.documentIds.length} document(s). Placeholder: ${ERASED}`,
   );
-  // The signer's remembered signature is withdrawn consent, not evidence: its own table and its own image,
-  // referenced by no hash. Forgetting it never touches the audit chain re-verified below.
+  // The saved signature is withdrawn consent, not evidence: no hash refers to it, so deleting it never touches
+  // the audit chain checked below.
   if (await forgetSignature(db, email)) console.log("Deleted the saved signature (row and image).");
   if (runningJobs.length > 0) {
-    // Not silent, and not fatal: those rows are legitimately mid-flight and
-    // are gone within a lease. Re-running the script clears them.
+    // Those rows are mid-flight and gone within a lease: run the script again to clear them.
     console.warn(
       `WARNING: ${runningJobs.length} job_outbox row(s) were RUNNING and still carry the address ` +
         `(${runningJobs.map((r) => `${r.kind}/${r.id}`).join(", ")}). Re-run once they settle.`,

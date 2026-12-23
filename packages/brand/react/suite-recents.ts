@@ -3,15 +3,12 @@ import { suiteCookieDomain } from "./suite-theme";
 import { safeLocal } from "./storage";
 
 /**
- * Which suite apps this person opens, kept so the switcher and the dock can put the ones they use first.
- *
- * The record is one short cookie on the suite's parent domain (the way the theme travels, `suite-theme.ts`), so
- * opening Arctic from Fennec counts for Admin too; where there is no parent domain (localhost, an IP) each origin
- * keeps its own copy in browser storage. It holds only an app id, a count and a day number: no URL, no name, no time
- * of day. Anything that does not parse is ignored, so the cookie can never carry more than that.
- *
- * Rank = how often, discounted by how long ago: every ten days without an open halves an app's weight, so
- * last month's favourite gives way to this week's. An app never opened keeps the registry's order, after the used.
+ * Which suite apps this person opens, so the switcher and the dock can put the ones they use first. One short
+ * cookie on the suite's parent domain; without one (localhost, an IP) each origin keeps its own copy. It holds
+ * only an app id, a count and a day number, never a URL, a name or a time of day, and anything that does not parse
+ * is ignored.
+ * Every ten days without an open halves an app's weight. An app never opened keeps the registry's order, after the
+ * used.
  */
 export const SUITE_RECENTS_COOKIE = "fx-recent";
 const KEEP = 12;
@@ -79,20 +76,20 @@ export function recordOpen(id: string): void {
   }
 }
 
-/** Most used and most recent first; the rest keep their given order. Pure, so it can be tested. */
-export function rankApps<T extends { id: string }>(items: readonly T[], recents: Recents, now = today()): T[] {
+/** Most used and most recent first; the rest keep their given order. A place counts as its most used row. Pure, so it can be tested. */
+export function rankApps<T extends { id: string; rows?: readonly { app: string }[] }>(items: readonly T[], recents: Recents, now = today()): T[] {
   const score = (id: string) => {
     const seen = recents[id];
     return seen ? seen.n * 0.5 ** (Math.max(0, now - seen.day) / HALF_LIFE_DAYS) : 0;
   };
   return items
-    .map((item, index) => ({ item, index, score: score(item.id) }))
+    .map((item, index) => ({ item, index, score: item.rows ? Math.max(...item.rows.map((row) => score(row.app))) : score(item.id) }))
     .sort((a, b) => b.score - a.score || a.index - b.index)
     .map((row) => row.item);
 }
 
 /** The ranking after mount (the server and first paint keep the given order, so hydration matches). */
-export function useRankedApps<T extends { id: string }>(items: readonly T[]): T[] {
+export function useRankedApps<T extends { id: string; rows?: readonly { app: string }[] }>(items: readonly T[]): T[] {
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
   return ready ? rankApps(items, readRecents()) : [...items];

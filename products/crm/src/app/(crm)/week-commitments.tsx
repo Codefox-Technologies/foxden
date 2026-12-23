@@ -12,7 +12,7 @@ import type { TaskWithRefs } from "@/modules/tasks/service";
 const subjectKey = (task: TaskWithRefs) =>
   task.dealId ?? task.partnerId ?? task.contactId ?? task.subjectId ?? task.callId ?? task.id;
 
-/** Groups only this preview. Counts describe shown rows, never the whole account. */
+/** Counts describe the shown rows, never the whole account. */
 export function WeekCommitments({ tasks, team, now, locale, labels }: {
   tasks: TaskWithRefs[];
   team: boolean;

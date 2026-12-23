@@ -1,20 +1,10 @@
 /**
- * Link cards in Slack, the pure half: which pages may be carded at all, and the card itself. Nothing here reads a
- * database or calls Slack, so the rule and the card are tested as they are (./card.test.ts); ./unfurl.ts reads the
- * facts and sends the cards. Which links in an event are this Library's pages is ./links.ts, the only part the event
- * route reads.
- *
- * **Which pages.** Only a company-wide page: one every member of the organisation already reads with no row of
- * their own. That is the sharing ladder's answer for a plain member (`spaceRightFor` in
- * `@codefox/shared/access`, with no `space_members` row), asked of the page's space, since a page has no rung of
- * its own and its space decides who reads it (lib/spaces/access.ts, `readableSpace`). Then nothing on the page may
- * narrow it: not in the trash, not marked confidential, its space neither deleted nor archived (an archived space is
- * read by its address but newly shown nowhere). Anything else, an unknown id included, gets no card: Slack keeps
- * its own preview. A room's link (`/r/...`) is never a page link here, so it is never carded.
- *
- * **What a card says.** The title (linking to the page), the space, the kind, a description of at most
- * `MAX_DESCRIPTION` characters, and when it was last updated. Never an author, and never an image of the page:
- * the only image is the Vulpes mark, one fixed public file (`markUrl`).
+ * Which pages may be carded in Slack, and the card. Only a page every member already reads with no row of
+ * their own (`spaceRightFor` for a plain member), not in the trash, not confidential, its space neither
+ * deleted nor archived. Anything else, an unknown id included, gets no card. A room's link is never
+ * carded.
+ * A card never names an author and never shows an image of the page: the only image is the Vulpes mark
+ * (`markUrl`).
  */
 import { spaceRightFor, type Visibility } from "@codefox/shared/access";
 import { formatDate } from "@codefox/shared/format";
@@ -26,7 +16,6 @@ import { docSummary } from "@/lib/pages/summary";
 /** The longest description a card carries; past it, the words are cut at a space and end in an ellipsis. */
 export const MAX_DESCRIPTION = 180;
 
-/** What the rule reads of a page and its space. */
 export interface PageFacts {
   trashedAt: Date | null;
   confidential: boolean | null;
@@ -41,8 +30,7 @@ export function isCompanyWide(p: PageFacts): boolean {
   return spaceRightFor({ visibility: p.space.visibility, memberRight: null }, { role: "member" }) !== null;
 }
 
-/** Plain words, cut to `max` at a space with an ellipsis. */
-export function clip(text: string, max = MAX_DESCRIPTION): string {
+function clip(text: string, max = MAX_DESCRIPTION): string {
   const words = text.replace(/\s+/g, " ").trim();
   if (words.length <= max) return words;
   const cut = words.slice(0, max - 1);
@@ -50,7 +38,6 @@ export function clip(text: string, max = MAX_DESCRIPTION): string {
   return `${(space > max / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:.]+$/, "")}…`;
 }
 
-/** A doc's description: its description property, else its first words, markup stripped (`docSummary`). */
 export function docDescription(markdown: string | null | undefined): string | null {
   const said = markdown ? docSummary(markdown) : null;
   return said ? clip(said) : null;
@@ -59,7 +46,6 @@ export function docDescription(markdown: string | null | undefined): string | nu
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", "#39": "'" };
 const decode = (s: string) => s.replace(/&(amp|lt|gt|quot|apos|nbsp|#39);/g, (_, e: string) => ENTITIES[e]!);
 
-/** An artifact's description: its `<meta name="description">`, else the first words of its body, markup stripped. */
 export function artifactDescription(html: string | null | undefined): string | null {
   if (!html) return null;
   for (const tag of html.match(/<meta\b[^>]*>/gi) ?? []) {
@@ -78,7 +64,6 @@ export function artifactDescription(html: string | null | undefined): string | n
   return words ? clip(words) : null;
 }
 
-/** A file's description: its name and what kind of file it is ("Agreement.docx (Word document)"). */
 export function fileDescription(fileName: string | null | undefined): string | null {
   const name = fileName?.trim();
   if (!name) return null;
@@ -107,10 +92,8 @@ const mrkdwnSafe = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;")
 export const markUrl = (baseUrl: string) => `${baseUrl.replace(/\/+$/, "")}/icons/apple-touch-icon.png`;
 
 /**
- * The card's blocks: a section with the title as a link and the description, the mark beside it as a small
- * thumbnail, and a context line with the space, the kind and the date. Plain text in Slack's own colours, so it
- * reads in both themes. The date is Slack's own date token, which each reader sees in their time zone; the
- * fallback after the pipe is the suite's date in UTC.
+ * Plain text in Slack's own colours, so it reads in both themes. The date is Slack's own token, which each
+ * reader sees in their time zone; the fallback after the pipe is UTC.
  */
 export function unfurlCard(card: PageCard, baseUrl: string): SlackUnfurl {
   const href = `${baseUrl.replace(/\/+$/, "")}/p/${encodeURIComponent(card.id)}`;

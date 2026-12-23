@@ -1,10 +1,7 @@
 /**
- * One-time JSONL backlog import: replays the website
- * contact-form fallback file into the CRM so no historical lead is
- * lost. Historical submissions become leads in the New bucket + timeline
- * but NO first-response SLA task (they must not flood today's queue).
+ * Replay the website contact form's fallback file into the CRM. The leads get no first-response SLA task:
+ * old submissions must not flood today's queue.
  *
- * Usage:
  *   DATABASE_URL=... npm run import:jsonl -- /path/to/contact-submissions.jsonl
  */
 import { readFile } from "node:fs/promises";
@@ -19,7 +16,6 @@ if (!filePath) {
   process.exit(1);
 }
 
-/** Accept a few historical field spellings. */
 function normalizeRecord(raw: Record<string, unknown>): Record<string, unknown> {
   return {
     name: raw.name ?? raw.fullName ?? raw.full_name,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { checkImageUrl, checkUrl, type Field, type FormDefinition, type Issue, type Screen } from "@codefoxai/pampas-core";
 import { SectionHead } from "@/packages/brand/react/Frame";
@@ -9,6 +9,7 @@ import { Button, IconButton, Label, Select, Textarea } from "@/packages/brand/re
 import { Input } from "@/components/ui/input";
 import { updateScreen } from "@/lib/builder/commands";
 import type { Command, IssuesByPath } from "@/lib/builder/types";
+import { bookingEndAction, type BookingEnd } from "../booking-actions";
 import { ImageUpload } from "./ImageUpload";
 import { InlineIssues, issueProps, type InspectorIssue } from "./issues";
 import { useLiveText } from "./live-text";
@@ -244,6 +245,97 @@ function RedirectParamsEditor({
   );
 }
 
+/** An address with nothing after it: a booking link is the same one whatever it carries. */
+const bare = (url: string | undefined) => (url && URL.canParse(url) ? `${new URL(url).origin}${new URL(url).pathname}` : undefined);
+
+/**
+ * Where a finished form leaves somebody: on this screen, at an address, or picking a time with the person editing, whose
+ * booking links in Meetings are offered once they arrive. Without any, the address alone, as ever.
+ */
+function WhereNext({
+  def,
+  current,
+  dev,
+  messages,
+  formId,
+  save,
+}: {
+  def: FormDefinition;
+  current: Partial<Screen>;
+  dev: boolean;
+  messages: (suffix: string) => Issue[];
+  formId?: string;
+  save: (patch: Partial<Screen>) => void;
+}) {
+  const [booking, setBooking] = useState<BookingEnd | null>(null);
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    if (!formId) return;
+    let live = true;
+    bookingEndAction(formId).then((end) => live && setBooking(end), () => {});
+    return () => {
+      live = false;
+    };
+  }, [formId]);
+  const choices = booking?.choices.filter((choice) => checkUrl(choice.url, dev) === null) ?? [];
+  const chosen = choices.find((choice) => bare(choice.url) === bare(current.redirectUrl));
+  const where = chosen ? chosen.url : current.redirectUrl || typing ? "address" : "here";
+
+  return (
+    <>
+      {choices.length > 0 ? (
+        <div className="space-y-1.5">
+          <Label htmlFor="screen-next">After they answer</Label>
+          <Select
+            id="screen-next"
+            value={where}
+            aria-describedby={chosen ? "screen-next-says" : undefined}
+            onChange={(event) => {
+              const next = event.currentTarget.value;
+              setTyping(next === "address");
+              if (next === "address" && !chosen) return;
+              save({ redirectUrl: next === "here" || next === "address" ? undefined : next, redirectParams: undefined });
+            }}
+          >
+            <option value="here">Show this screen</option>
+            {choices.map((choice) => (
+              <option key={choice.url} value={choice.url}>
+                Pick a time: {choice.title}, {choice.durationMin} min
+              </option>
+            ))}
+            <option value="address">Go to an address</option>
+          </Select>
+          {chosen ? (
+            <p id="screen-next-says" className="text-xs text-muted">
+              {booking?.known
+                ? "They type nothing again, and the meeting is on their lead in Customers."
+                : "They type their name and email there. When this form's responses become leads by themselves, they do not."}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+      {choices.length === 0 || where === "address" ? (
+        <>
+          <UrlInput
+            value={current.redirectUrl}
+            dev={dev}
+            issues={messages("redirectUrl")}
+            onCommit={(redirectUrl) => save({ redirectUrl })}
+          />
+          {current.redirectUrl ? (
+            <RedirectParamsEditor
+              def={def}
+              params={current.redirectParams ?? {}}
+              messages={messages}
+              onCommit={(redirectParams) => save({ redirectParams })}
+            />
+          ) : null}
+        </>
+      ) : null}
+    </>
+  );
+}
+
 export function ScreenInspector({
   def,
   screen,
@@ -329,21 +421,7 @@ export function ScreenInspector({
       />
       {screen === "thankYou" ? (
         <>
-          <UrlInput
-            key={String(dev)}
-            value={current.redirectUrl}
-            dev={dev}
-            issues={messages("redirectUrl")}
-            onCommit={(redirectUrl) => save({ redirectUrl })}
-          />
-          {current.redirectUrl ? (
-            <RedirectParamsEditor
-              def={def}
-              params={current.redirectParams ?? {}}
-              messages={messages}
-              onCommit={(redirectParams) => save({ redirectParams })}
-            />
-          ) : null}
+          <WhereNext key={String(dev)} def={def} current={current} dev={dev} messages={messages} formId={formId} save={save} />
         </>
       ) : (
         <Button

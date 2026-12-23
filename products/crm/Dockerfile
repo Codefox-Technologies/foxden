@@ -1,18 +1,23 @@
-# Multi-stage build for the Codefox CRM app + worker (same image, two commands).
-FROM node:22-alpine@sha256:0e1754758c2df4cfa3e68d59e2e1b7374bb7fd9ea6328eaaacf15cc934af8202 AS deps
+# Multi-stage build for the Codefox CRM app + worker (same image). The production compose file
+# runs both in the app container through scripts/run-app-and-worker.mjs; CMD below is the app alone.
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS deps
 WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci
+COPY package.json ./
+# pnpm from the one pin, package.json's packageManager, installed with npm: no
+# corepack, which Node 25 and later no longer ship.
+RUN npm install -g "$(node -p "require('./package.json').packageManager")"
+COPY pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
 # The @codefox/shared submodule ships raw TypeScript with its own deps (e.g.
 # next-auth). `next build` compiles it via the tsconfig path alias, so those deps
 # must be installed here or the build fails with "Cannot find module 'next-auth'".
-# Mirrors the CI verify job's `npm --prefix packages/shared ci`. Install it from
-# just its lockfiles BEFORE copying app source, so this layer caches across
+# Mirrors the CI verify job's install of packages/shared. Install it from
+# just its manifests and lockfile BEFORE copying app source, so this layer caches across
 # source-only changes instead of reinstalling on every edit.
-COPY packages/shared/package.json packages/shared/package-lock.json ./packages/shared/
-RUN npm --prefix packages/shared ci
+COPY packages/shared/package.json packages/shared/pnpm-lock.yaml packages/shared/pnpm-workspace.yaml ./packages/shared/
+RUN pnpm --dir packages/shared install --frozen-lockfile
 
-FROM deps AS builder
+FROM deps AS build
 COPY . .
 # Placeholders satisfy typed env parsing during page-data collection;
 # real values come from the runtime environment, never the image.
@@ -20,16 +25,33 @@ ENV DATABASE_URL=postgres://build:build@localhost:5432/build \
     APP_SECRET=build-time-placeholder-secret-32-chars-minimum
 # 1 skips next build's type check; crm-deploy.yml type-checks in its own job.
 ARG SKIP_BUILD_TYPECHECK=0
-RUN SKIP_BUILD_TYPECHECK=$SKIP_BUILD_TYPECHECK npm run build
+RUN SKIP_BUILD_TYPECHECK=$SKIP_BUILD_TYPECHECK pnpm run build
 
-# The build without the dependency folders, which have layers of their own in the
-# runner. Next's standalone output carries a traced subset of them.
-FROM builder AS app-files
-RUN rm -rf .next/standalone/node_modules .next/standalone/packages/shared/node_modules packages/shared/node_modules
+# The runtime tree, by the suite's one recipe (packages/shared/src/build/runtime-image.mjs):
+# Next's standalone server, plus every package the other commands import, read from their
+# sources with esbuild and copied whole with what they depend on. The other commands are the
+# compose file's (the migration one-shot, scripts/run-app-and-worker.mjs, which starts
+# `node --import tsx src/worker/index.ts` beside the app) and every script an operator runs in the container (`scripts/`). tsx is
+# named because a command runs it and no source imports it. What it leaves out: typescript,
+# vitest, playwright-core, tailwind, every @types package, Next's compiler binaries and
+# packages/shared's build-only install (the image's 642 MB layer until Dec 2026).
+RUN node packages/shared/src/build/runtime-image.mjs --out /runtime \
+      --entry 'scripts/*.{ts,mjs,cjs}' --entry src/worker/index.ts \
+      --package tsx
 
-FROM node:22-alpine@sha256:0e1754758c2df4cfa3e68d59e2e1b7374bb7fd9ea6328eaaacf15cc934af8202 AS runner
+# The document reader (packages/doc-reader-rs), for this image's own architecture: Alpine's Rust links it static
+# against musl. The toolchain is the suite image's pin.
+FROM rust:1-alpine@sha256:68c96a48cf7f805dc474b7f73379b03b79753d9894bf35d2fbdfa5c59b06e8b0 AS reader
+WORKDIR /crate
+COPY packages/doc-reader-rs/Cargo.toml packages/doc-reader-rs/Cargo.lock ./
+COPY packages/doc-reader-rs/src ./src
+RUN cargo build --release --locked
+
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS runner
 WORKDIR /app
-ENV NODE_ENV=production
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    NPM_CONFIG_UPDATE_NOTIFIER=false
 # Next's standalone server binds to $HOSTNAME, which Docker sets to the
 # container's own name. On more than one network that name resolves to one
 # address only, so since the app joined the internal `render` network (the
@@ -46,31 +68,20 @@ RUN addgroup -S crm && adduser -S crm -G crm
 # EACCES on every upload (a 500). Existing volumes must be chowned once.
 RUN mkdir -p /app/uploads && chown crm:crm /app/uploads
 
-# Dependencies first and from the stage that installed them: these layers change
-# only with the lockfiles, so a source change neither rebuilds nor re-pulls them.
-COPY --from=deps --chown=crm:crm /app/node_modules ./node_modules
-COPY --from=deps --chown=crm:crm /app/packages/shared/node_modules ./packages/shared/node_modules
+# The document reader, where packages/shared/src/files/read-document.ts looks for it: root's file, run by the app's
+# user. It has to answer a job here, or the build stops.
+COPY --from=reader /crate/target/release/foxden-doc-reader /usr/local/bin/foxden-doc-reader
+RUN echo '{"text":"Hello","maxInputBytes":1024,"maxChars":100,"keepFileText":true}' \
+    | /usr/local/bin/foxden-doc-reader --max-memory-mb 512 --max-cpu-seconds 60 | grep -q '"text":"Hello"'
 
-# Next standalone server
-COPY --from=app-files --chown=crm:crm /app/.next/standalone ./
-COPY --from=builder --chown=crm:crm /app/.next/static ./.next/static
-COPY --from=builder --chown=crm:crm /app/public ./public
-
-# Worker + scripts run from source via tsx (kept out of the Next bundle)
-COPY --from=builder --chown=crm:crm /app/src ./src
-COPY --from=builder --chown=crm:crm /app/scripts ./scripts
-COPY --from=builder --chown=crm:crm /app/package.json ./package.json
-COPY --from=builder --chown=crm:crm /app/tsconfig.json ./tsconfig.json
-# The message catalogue: `common/catalogue.ts` reads messages/en.json, and the
-# worker and MCP run from source, so without it both crash at start.
-COPY --from=builder --chown=crm:crm /app/messages ./messages
-# The MCP process reaches @codefox/shared through the tsconfig path alias at
-# runtime (the Next bundle inlines it at build time; tsx does not).
-COPY --from=app-files --chown=crm:crm /app/packages/shared ./packages/shared
-# The same for @brand: the portal's accent check (modules/portal/accent.ts) reads
-# contrast.mjs and the product tokens, and the MCP server imports it from source.
-COPY --from=builder --chown=crm:crm /app/packages/brand/src ./packages/brand/src
-COPY --from=builder --chown=crm:crm /app/packages/brand/tokens ./packages/brand/tokens
+# Dependencies first: this layer changes only when the lockfile or what the commands import
+# does, so a source change neither rebuilds nor re-pulls it.
+COPY --from=build --chown=crm:crm /runtime/node_modules ./node_modules
+# The app: its sources (the worker and the scripts run from them through
+# tsx, with tsconfig.json, messages/, packages/shared and packages/brand), then the
+# standalone server (server.js, .next/server), .next/static, and a package.json whose
+# `start` is `node server.js`.
+COPY --from=build --chown=crm:crm /runtime/app ./
 
 # The stamps come last, and nothing that runs goes below them: they change on every
 # commit, so a RUN after them would rebuild, and with it every layer that follows.

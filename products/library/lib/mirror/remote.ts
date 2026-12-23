@@ -1,12 +1,8 @@
 /**
- * Reaching a mirror's repository (§5.7): `git ls-remote` for the poll, `git fetch` into the mirror's
- * own bare clone for a run. Argv arrays, never a shell; git never prompts (`GIT_TERMINAL_PROMPT=0`)
- * and speaks only https, ssh and file.
- *
- * The credential reaches git only through the child's environment and, for a deploy key, a file
- * readable by this process alone that lives for one command: a token as an `Authorization` header
- * scoped to the repository's own origin (`http.<origin>.extraHeader`, so a redirect elsewhere never
- * carries it), a key as `ssh -i`. Never in an argument, a URL, a config file or a log.
+ * Argv arrays, never a shell; git never prompts and speaks only https, ssh and file. The credential
+ * reaches git only through the child's environment (a token as `http.<origin>.extraHeader`, so a redirect
+ * elsewhere never carries it) or, for a deploy key, a file only this process can read that lives for one
+ * command. Never in an argument, a URL, a config file or a log.
  */
 import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
@@ -26,8 +22,8 @@ export interface Remote {
 const quote = (p: string) => `'${p.replace(/'/g, "'\\''")}'`;
 
 /**
- * Runs `fn` with the environment git is given for this remote. `knownHosts` keeps host keys between
- * runs: a deploy key's first fetch trusts the host's key, and every fetch after is held to it.
+ * `knownHosts` keeps host keys between runs: a deploy key's first fetch trusts the host's key, and every
+ * fetch after is held to it.
  */
 export async function withGitEnv<T>(remote: Remote, knownHosts: string, fn: (env: NodeJS.ProcessEnv) => Promise<T>): Promise<T> {
   const env: NodeJS.ProcessEnv = { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_ALLOW_PROTOCOL: "https:ssh:file", GCM_INTERACTIVE: "never" };
@@ -55,7 +51,7 @@ export async function withGitEnv<T>(remote: Remote, knownHosts: string, fn: (env
   }
 }
 
-/** git's own words for a failure, first line only, with nothing of the environment in them. */
+/** First line only, with nothing of the environment in it. */
 function failure(e: unknown): Error {
   const err = e as { stderr?: string; message?: string; killed?: boolean };
   if (err.killed) return new Error("git took too long and was stopped.");
@@ -75,10 +71,7 @@ export async function remoteHead(remote: Remote, branch: string, knownHosts: str
   }
 }
 
-/**
- * Brings the mirror's bare clone at `dir` up to the remote branch (made on first use, kept between
- * runs, so a run fetches only what is new) and answers the head it fetched.
- */
+/** The clone is made on first use and kept between runs. Answers the head it fetched. */
 export async function fetchBranch(remote: Remote, branch: string, dir: string, knownHosts: string): Promise<string> {
   const exists = await stat(dir).then(() => true, () => false);
   if (!exists) {

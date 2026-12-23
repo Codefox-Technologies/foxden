@@ -8,9 +8,10 @@ import { useKeydown } from './use-keydown';
 import { cx } from './cx';
 import { useLocale } from './locale';
 
-/** A non-modal preview using Popover's shared `place` positioner and top layer.
- * Pointer previews never move focus. Escape returns focus only from inside
- * the card, and suppresses reopening. The trigger keeps its link behaviour. */
+/**
+ * Pointer previews never move focus. Escape returns focus only from inside the card, and suppresses reopening. The
+ * trigger keeps its link behaviour.
+ */
 export interface HoverCardProps extends Omit<ComponentProps<'div'>, 'children' | 'content'> {
   /** Single element receiving hover, focus and accessibility handlers; its link behaviour is retained. */
   trigger: ReactElement;

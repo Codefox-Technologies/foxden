@@ -1,12 +1,13 @@
 
 import { THead, TBody, Tr } from "@brand/react/Table";
+import { Checkbox, CheckboxGroup } from "@brand/react/Choice";
 import { FormGrid } from "@brand/react/FormLayout";
 import { configuredApps } from "@/lib/configured-apps";
 import { notFound } from "next/navigation";
 import { EmptyState } from "@brand/react/feedback";
 import { AdminPageHeader as PageHeader } from "@/components/workspace";
 import { ActionForm } from "@/components/action-form";
-import { PersonRecord } from "@/components/people-table";
+import { PersonRecord } from "@/components/person-record";
 import { ConsoleRowActions } from "@/components/row-actions";
 import { StickyDisclosure } from "@/components/sticky-disclosure";
 import { Badge, Card, Disclosure, Field, Input, Mono, Select, TableWrap, Td, Th, When } from "@/components/ui";
@@ -18,50 +19,52 @@ import {
 } from "@/app/(console)/actions";
 import { db } from "@/db/client";
 import { requireAdmin } from "@/lib/session";
-import { grantsForIdentity } from "@/modules/grants/service";
+import { productName } from "@/lib/workspace-products";
+import { grantsForIdentity, onlyManagerOf, takenBySuspension } from "@/modules/grants/service";
+import { earlierRemovals } from "@/modules/earlier-removals/service";
 import { getIdentity } from "@/modules/identities/service";
-import { keyExpired, listMcpKeys } from "@/modules/mcp-keys/service";
+import { keyExpired, listMcpKeys, type KeyLimits } from "@/modules/mcp-keys/service";
+import { keysRunningSchedules } from "@/modules/suite-schedules/service";
 import { listAgentOAuthClients } from "@/modules/mcp-oauth/service";
 
 export const metadata = { title: "Person" };
 export const dynamic = "force-dynamic";
 
+/** What an Owner set on a key, in words; empty for a key that does all its agent may. */
+const limitWords = (key: KeyLimits): string =>
+  [key.onlyApps?.map(productName).join(", "), key.readOnly && "read only", key.sendsAlone && "sends without asking"].filter(Boolean).join("; ");
+
 /**
- * One person's record as a page, with the same controls the People drawer has.
- *
- * **This is the no-JavaScript path.** The drawer is a `<dialog>` opened by a
- * script, so a browser that runs none (the day something else is broken)
- * can read the People table but never reach a Suspend or Revoke button. The
- * table's Open control is a real link to here; with scripts on it opens the
- * drawer instead, and nothing about the scripted console changes.
- *
- * Every control below is a server action on a plain `<form>`, which posts back
- * to this URL and re-renders it with the result. `requireOwner()` in each
- * action is still the authority; `canWrite` only decides what is drawn.
- *
- * **An agent's record also carries its suite keys**, the one place a key is
- * minted for somebody other than its holder, because an agent cannot sign in
- * to mint its own (`createAgentSuiteKey` refuses for a person). The unattended
- * sign-in is the rarer way in, so it is folded.
+ * `requireOwner()` in each action is the authority; `canWrite` only decides what is drawn.
+ * An agent's keys are minted here because an agent cannot sign in; `createAgentSuiteKey` refuses for a person.
  */
-export default async function PersonPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+export default async function PersonPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ give?: string }> }) {
+  const [{ id }, { give }] = await Promise.all([params, searchParams]);
   const admin = await requireAdmin();
   const identity = await getIdentity(db, id);
   if (!identity) notFound();
   const isAgent = identity.kind === "agent";
-  const [grants, owner, keys, clients] = await Promise.all([
+  const [grants, taken, soleManager, earlier, owner, keys, clients] = await Promise.all([
     grantsForIdentity(db, identity.id),
+    identity.status === "suspended" ? takenBySuspension(db, identity.id) : Promise.resolve([]),
+    identity.status === "active" && !isAgent ? onlyManagerOf(db, identity.id) : Promise.resolve([]),
+    earlierRemovals(db, identity.id),
     identity.ownerIdentityId ? getIdentity(db, identity.ownerIdentityId) : Promise.resolve(null),
     isAgent ? listMcpKeys(db, identity.id) : Promise.resolve([]),
     isAgent ? listAgentOAuthClients(db, identity.id) : Promise.resolve([]),
   ]);
   const canWrite = admin.role === "owner";
   const columns = configuredApps().sort((a, b) => Number(b === "management") - Number(a === "management"));
-  // Tokens from the client_credentials grant expire within the hour and arrive
-  // one per exchange; once expired they are history, not something to manage.
+  // A `client_credentials` token expires within the hour, and once expired is history, unless a scheduled job
+  // still runs on it: a job ignores its key's expiry, so only a revoke stops it.
+  const scheduled = await keysRunningSchedules(
+    db,
+    keys.filter((key) => !key.revokedAt && keyExpired(key.expiresAt)).map((key) => key.id),
+  );
   const suiteKeys = keys.filter(
-    (key) => key.resource === "suite" && !(keyExpired(key.expiresAt) && key.label.startsWith("OAuth · ")),
+    (key) =>
+      key.resource === "suite" &&
+      !(keyExpired(key.expiresAt) && key.label.startsWith("OAuth · ") && !scheduled.has(key.id)),
   );
 
   const person = {
@@ -79,9 +82,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
     <div className="admin-page">
       <PageHeader title={person.name ?? person.email} description={person.name ? person.email : undefined} back={{ href: "/people", label: "People" }} />
 
-      <div className="fx-card">
-        <PersonRecord availableApps={columns} person={person} canWrite={canWrite} viewerId={admin.identityId} className="admin-person-drawer" />
-      </div>
+      <PersonRecord availableApps={columns} person={person} canWrite={canWrite} viewerId={admin.identityId} taken={taken} onlyManagerOf={soleManager} earlier={earlier[0]?.apps ?? []} give={give} />
 
       {isAgent && (
         <Card title="Suite keys">
@@ -96,6 +97,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
                 <Tr>
                   <Th>Label</Th>
                   <Th>Prefix</Th>
+                  <Th>Limits</Th>
                   <Th className="fit text-right">Created</Th>
                   <Th className="fit text-right">Last used</Th>
                   <Th className="fit text-right">Expires</Th>
@@ -109,6 +111,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
                     <Td>
                       <Mono>{key.prefix}…</Mono>
                     </Td>
+                    <Td>{limitWords(key) || <span className="text-faint-fg">none</span>}</Td>
                     <Td className="fit text-right fx-col-optional">
                       <When value={key.createdAt} />
                     </Td>
@@ -129,7 +132,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
                     <Td className="fit text-right fx-cell-end">
                       {key.revokedAt ? (
                         <Badge tone="neutral">revoked</Badge>
-                      ) : keyExpired(key.expiresAt) ? (
+                      ) : keyExpired(key.expiresAt) && !scheduled.has(key.id) ? (
                         <Badge tone="neutral">expired</Badge>
                       ) : canWrite ? (
                         <ConsoleRowActions
@@ -152,8 +155,8 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
             </TableWrap>
           )}
           {canWrite && (
-            // Open while there is no key: minting one is what comes next. The key itself is shown once, in the form's
-            // notice, so the section keeps the state it started in when the page draws again.
+            // The key is shown once, in the form's notice, so the section keeps the state it started in when the page
+            // draws again.
             <StickyDisclosure flush defaultOpen={suiteKeys.length === 0} summary="Mint a key">
               <ActionForm action={createAgentSuiteKeyAction} submitLabel="Mint key" tone="primary">
                 <input type="hidden" name="identityId" value={identity.id} />
@@ -171,6 +174,21 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
                     </Select>
                   </Field>
                 </FormGrid>
+                <CheckboxGroup
+                  name="onlyApps"
+                  orientation="horizontal"
+                  legend="Only these apps"
+                  hint="None ticked is every app the agent has."
+                  options={person.apps.map(({ app }) => ({ value: app, label: productName(app) }))}
+                />
+                <div className="mt-4 grid gap-2">
+                  <Checkbox name="readOnly" label="Read only" />
+                  <Checkbox
+                    name="sendsAlone"
+                    label="May send without asking"
+                    description="Emails, signature requests and public links go out at once, with nobody approving them."
+                  />
+                </div>
               </ActionForm>
             </StickyDisclosure>
           )}

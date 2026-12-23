@@ -12,18 +12,9 @@ import { Button, Notice } from "@/components/ui";
 import { appMessageForDisplay } from "@/components/app-mark";
 
 /**
- * The suite form (`@brand/react/ActionForm` — the in-flight guard, focus on a
- * refusal, the submit chord) wearing the console: `Notice` for the result, a
- * pending-aware submit button, and a confirm dialog for the destructive ones.
- *
- * The pending state is not polish. Every action in this console changes who can
- * reach a production system, and a button that looks idle after a click invites
- * a second click — which for `grantApp` hits the partial unique index and shows
- * a confusing "already granted", and for `revokeApp` shows "no live grant".
- * Disabling while in flight makes both unreachable.
- *
- * A refusal, or a throw, also answers with the suite's error toast (the den rule: every failed action toasts),
- * while the inline notice stays beside the control. A form in a drawer or below the fold is otherwise silent.
+ * The button is disabled while in flight because a second click shows a confusing refusal ("already granted",
+ * "no live grant"). A refusal or a throw also toasts: a form in a drawer or below the fold is otherwise
+ * silent.
  */
 export function ActionForm({
   action,
@@ -46,53 +37,30 @@ export function ActionForm({
   tone?: "default" | "primary" | "danger" | "ghost";
   size?: "sm" | "md";
   /**
-   * Confirmation text for the destructive actions, as a headline, a blank
-   * line, and the consequence — `"Suspend alex@acme.com?\n\nThis revokes …"`.
-   *
-   * Asked through the suite's `useConfirm()`, a modal `<dialog>`. It was `window.confirm`
-   * until the People and Organizations panels became drawers: `window.confirm`
-   * called from inside a modal dialog is a second blocking layer, and
-   * dismissing it drops focus somewhere the drawer does not control. The
-   * properties that made the browser prompt the right call — focus trap, Esc,
-   * announced as a dialog, no accidental outside-click dismissal of the
-   * *action* — are all `showModal()` behaviours, so styling it costs nothing.
-   *
-   * Without JavaScript the same text becomes a required checkbox inside the
-   * form (see the `<noscript>` below), so a destructive action still cannot be
-   * submitted without being confirmed.
+   * The headline, a blank line, then the consequence. Asked through `useConfirm()`, not `window.confirm`, which
+   * breaks focus inside a drawer. Without JavaScript the same text becomes a required checkbox (the `<noscript>`
+   * below), so a destructive action is always confirmed.
    */
   confirm?: string;
   className?: string;
   /**
-   * Hide the submit button while the form has nothing to submit.
-   *
-   * For the inline role controls: a permanently-visible "Change to member" next
-   * to a select already reading `member` is a button that does nothing, and a
-   * row of those trains an operator to click without reading. The button
-   * appearing *is* the signal that something is now pending.
-   *
-   * It hides the control, it does not disable the action — `requireOwner()` in
-   * the action is the authority, and this is presentation.
+   * Hides the button while there is nothing to submit. Presentation only: `requireOwner()` in the action is the
+   * authority.
    */
   hideSubmit?: boolean;
-  /** Align a control and its actions without the stacked form margin. */
   inline?: boolean;
   secondaryAction?: React.ReactNode;
   submitAriaLabel?: string;
   /**
-   * The form is the CSS-hidden fallback in `ConsoleRowActions`. Draw its
-   * confirmation directly, since the whole form appears only without scripts.
+   * The form is the CSS-hidden fallback in `ConsoleRowActions`, shown only without scripts, so its confirmation
+   * is drawn directly.
    */
   plainConfirm?: boolean;
-  /**
-   * Say a successful save in a toast instead of the form's own notice: for a form the save itself moves or removes
-   * (the first AI key turns the AI page from its setup state into its spend state, so the card is drawn anew and a
-   * notice inside it is gone before anyone reads it).
-   */
+  /** For a form the save itself moves or removes: a notice inside it would be gone before anyone reads it. */
   noticeAsToast?: boolean;
 }) {
   const formRef = useRef<HTMLFormElement | null>(null);
-  // The server action itself until hydration, so the form still posts without JavaScript (as the suite form does).
+  // The server action itself until hydration, so the form still posts without JavaScript.
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => setHydrated(true), []);
   const answered = useMemo(
@@ -100,14 +68,10 @@ export function ActionForm({
     [action, submitLabel, noticeAsToast],
   );
   const ask = useConfirm();
-  // Set for exactly one `requestSubmit()`, so the submit handler below lets
-  // the confirmed submission through instead of asking a second time. A piece
-  // of state would re-render the form between the two, which is how a
-  // half-typed role select loses its value on the way to being saved.
+  // Set for exactly one `requestSubmit()`, so the confirmed submission passes. State would re-render the form in
+  // between and lose a half-typed value.
   const confirmed = useRef(false);
 
-  // The headline is the first line, the consequence is the rest. One string at
-  // the call site keeps the two from drifting apart as separate props.
   const [confirmTitle, ...confirmRest] = (confirm ?? "").split("\n\n");
 
   const noscriptConfirm = (
@@ -127,8 +91,7 @@ export function ActionForm({
       renderMessage={({ tone: result, text, ref }) => (
         <div className="admin-form-message mt-3">
           <Notice ref={ref as React.RefObject<HTMLDivElement>} tone={result === "error" ? "bad" : "good"}>
-            {/* `whitespace-pre-line` so the invitation URL lands on its own
-                line rather than running into the sentence before it. */}
+            {/* `whitespace-pre-line` puts the invitation URL on its own line. */}
             <span className="whitespace-pre-line break-words">{appMessageForDisplay(text)}</span>
           </Notice>
         </div>
@@ -155,13 +118,8 @@ export function ActionForm({
     >
       {children}
       {confirm && (
-        // The same question for a browser that runs no scripts, where the
-        // dialog above never opens and the form would otherwise post on the
-        // first press. A required checkbox is enforced by the browser's own
-        // constraint validation, so the submit is still refused until the
-        // operator has read the consequence and ticked it. React renders
-        // `<noscript>` children on the server only, so with scripts on this
-        // is never drawn and the dialog stays the one confirmation.
+        // For a browser with no scripts, where the dialog never opens and the form would post on the first press. The
+        // browser enforces a required checkbox. React renders `<noscript>` children on the server only.
         plainConfirm ? noscriptConfirm : <noscript>{noscriptConfirm}</noscript>
       )}
     </SuiteActionForm>
@@ -169,11 +127,10 @@ export function ActionForm({
 }
 
 /**
- * The action, answering a refusal or a throw with the suite's error toast titled after the button
- * ("Save brand did not go through"). The refusal is returned as it came, for the inline notice; a throw
- * comes back as the form's `error` with what was typed kept. A redirect is a navigation and passes through.
+ * A throw comes back as the form's `error`, with what was typed kept. A redirect is a navigation and passes
+ * through.
  */
-export function toastFailures(action: (state: ActionState, form: FormData) => Promise<ActionState>, label: string) {
+function toastFailures(action: (state: ActionState, form: FormData) => Promise<ActionState>, label: string) {
   return async (prev: ActionState, form: FormData): Promise<ActionState> => {
     const failed = `${label} did not go through`;
     try {
@@ -189,10 +146,8 @@ export function toastFailures(action: (state: ActionState, form: FormData) => Pr
 }
 
 /**
- * The action of a form that lives in a dialog: when it answers without a refusal, `saved` is called (the dialog
- * closes there) and what the action said is toasted, so the person is told it worked where they can still see it. A
- * notice drawn inside a dialog that stays open is a save nobody sees confirmed ("Edit the brand").
- * A refusal comes back as it is, for the form's own notice, and the dialog stays open on what was typed.
+ * For a form in a dialog: a save closes the dialog and is toasted, because a notice inside it would not be
+ * seen. A refusal stays in the form.
  */
 export function savedThenClose(action: (state: ActionState, form: FormData) => Promise<ActionState>, saved: () => void, said = "Saved.") {
   return async (prev: ActionState, form: FormData): Promise<ActionState> => {
@@ -204,8 +159,7 @@ export function savedThenClose(action: (state: ActionState, form: FormData) => P
   };
 }
 
-/** Split out because `useFormStatus` only reports the status of the form it is
- *  rendered *inside* — read in `ActionForm` itself it would always be idle. */
+/** Split out because `useFormStatus` only reports the form it is rendered *inside*. */
 function Submit({
   label,
   tone,

@@ -18,12 +18,6 @@ import {
   type SourceReferences,
 } from "@/lib/builder/refs";
 
-/*
- * "This is referenced elsewhere — here is what deleting it changes", for a
- * field and for a hidden field or variable. The two were one dialog written
- * twice; a field has one more kind of reference (redirect parameters), which
- * is the only thing the source version lacked.
- */
 function DeleteReferencedDialog({
   definition,
   title,

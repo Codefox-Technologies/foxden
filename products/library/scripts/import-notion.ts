@@ -1,14 +1,7 @@
 /**
- * The Notion importer (design §18 phase 5), as an admin: a workspace, or any part of one, from Notion's
- * own export (Settings, Export, "Markdown & CSV", with subpages and files) into one space.
- *
- *   node --import tsx scripts/import-notion.ts --as <admin address> --from <export.zip | its folder> --space <slug or name> [--type <space type>] [--visibility org|admins|private] [--skip <patterns, comma-separated | none>] [--dry-run]
- *
- * The space is found by its slug or its name, and made (of `--type`, readable by `--visibility`, the
- * type's default when left out) when there is none. Offline: the export is only read, and Notion is never
- * called. A dry run reads the export and the database and writes nothing; a real run is idempotent, so
- * an export taken again later brings only what changed. Prints the report. Needs the app's environment
- * (DATABASE_URL, the file store).
+ * node --import tsx scripts/import-notion.ts --as <admin address> --from <export.zip or its folder>
+ * --space <slug or name> [--type <space type>] [--visibility org|admins|private] [--skip <patterns,
+ * comma-separated, or none>] [--dry-run]
  */
 import path from "node:path";
 import { parseArgs } from "node:util";

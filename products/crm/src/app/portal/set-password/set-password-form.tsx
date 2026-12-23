@@ -8,8 +8,6 @@ import { Button, Field, Input } from "@/components/ui";
 import { MIN_PORTAL_PASSWORD_LENGTH } from "@/modules/portal/password-policy";
 import { portalSetPasswordAction, type PortalSetPasswordState } from "../actions";
 
-/** The minimum is stated up front rather than only after a rejection — a rule
- *  a person meets first time is a rule that never becomes an error message. */
 export function SetPasswordForm({ token }: { token: string }) {
   const t = useTranslations("portal");
   const [state, action, pending] = useActionState<PortalSetPasswordState, FormData>(
@@ -21,9 +19,10 @@ export function SetPasswordForm({ token }: { token: string }) {
     <form action={action} className="mt-8 space-y-4">
       <input type="hidden" name="token" value={token} />
       <Field label={t("newPassword")} hint={t("passwordRule")}>
-        {/* The rule is already stated in the hint above; `minLength` is what
-            makes the browser hold the person to it before a round trip that can
-            only refuse. MIN_PORTAL_PASSWORD_LENGTH is the server's own bound. */}
+        {/*
+         * `minLength` holds the person to it before a round trip that can only refuse. MIN_PORTAL_PASSWORD_LENGTH
+         * is the server's own bound.
+         */}
         <Input
           name="password"
           type="password"

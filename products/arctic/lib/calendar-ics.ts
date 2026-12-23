@@ -2,6 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import ICAL from "ical.js";
 import { OutboundBlockedError, pinnedGet, resolveOutboundAddresses } from "@codefox/shared/net/outbound.ts";
+import { zoneOffsetMs } from "@codefox/shared/time/zone.ts";
 import { isOrgEmail } from "./attendees";
 import {
   meetingUrlInText,
@@ -15,34 +16,22 @@ import {
 } from "./calendar-shared";
 
 /**
- * A calendar connected by its private iCal address: Google's "Secret address
- * in iCal format", Outlook's published ICS link, or any calendar server's
- * subscription URL. No OAuth client is involved, which is the point: a Cloud
- * instance can sync a calendar without its owner registering one.
- *
- * The address is a bearer secret (anyone holding it reads the calendar), so it
- * is stored where an OAuth refresh token goes (encrypted at rest) and never
- * appears in an error, a log line or a response.
- *
- * Read-only by nature; there is nothing to refresh. A failed download throws,
- * which leaves the tick's plan unapplied, so a bad read never cancels a
- * meeting.
+ * The iCal address is a bearer secret: it is stored encrypted, where a refresh token goes, and never appears
+ * in an error, a log line or a response. A failed download throws, so a bad read never cancels a meeting.
  */
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const TIMEOUT_MS = 10_000;
 const MAX_REDIRECTS = 3;
 const MAX_OCCURRENCES = 2_000;
-// Steps through a series from its first DTSTART, so a daily standup that began
-// years ago costs thousands of steps before it reaches this week.
+// Steps from the series' first DTSTART: a daily standup that began years ago takes thousands to reach this
+// week.
 const MAX_STEPS = 100_000;
 const CACHE_MS = 55_000;
 
 /**
- * Every message is safe to show the person: none carries the address.
- * `revoked` marks an answer only a fresh link fixes (the address was reset,
- * unpublished or the calendar deleted), so the sync stops asking and the app
- * asks the person to reconnect instead.
+ * Every message is safe to show: none carries the address. `revoked` means only a fresh link fixes it, so the
+ * sync stops asking.
  */
 export class IcsFetchError extends Error {
   constructor(message: string, readonly revoked = false) {
@@ -68,7 +57,7 @@ function statusError(status: number): IcsFetchError {
   return new IcsFetchError(`The calendar link answered ${status}.`);
 }
 
-/** Normalise what a person pastes: `webcal://` is https by another name. */
+/** `webcal://` is https by another name. */
 export function normalizeIcsUrl(raw: string): string {
   const trimmed = raw.trim().replace(/^webcals?:\/\//i, "https://");
   let url: URL;
@@ -83,9 +72,8 @@ export function normalizeIcsUrl(raw: string): string {
 }
 
 /**
- * What a hop needs from the network: GET `url` dialing only `address`, the one the guard vetted. The
- * default is the suite's pinned client, so the connection cannot be rebound to a private address
- * between the check and the connect (fetch resolves the name a second time on its own).
+ * Dials only `address`, the one the guard vetted, so the name cannot be rebound to a private address between
+ * the check and the connect.
  */
 export type IcsGet = (url: URL, address: string) => Promise<{ status: number; headers: Record<string, string>; body: Buffer }>;
 
@@ -96,11 +84,11 @@ const pinned: IcsGet = (url, address) =>
     headers: { accept: "text/calendar" },
     timeoutMs: TIMEOUT_MS,
     timeoutLabel: "calendar download",
-    // One byte over the cap, so a feed past it is told from one exactly at it.
+    // One byte over the cap, to tell a feed past it from one exactly at it.
     maxBytes: MAX_BYTES + 1,
   });
 
-/** Resolve the host once and refuse anything that lands in this box's own network; the caller dials the answer. */
+/** Resolves once and refuses this box's own network; the caller dials the answer. */
 async function vettedAddress(url: URL): Promise<string> {
   try {
     // The suite's one block list, which also matches the hex form of a v4-mapped address (`[::ffff:7f00:1]`).
@@ -114,7 +102,7 @@ async function vettedAddress(url: URL): Promise<string> {
   }
 }
 
-/** Download a feed: https, public hosts only, connected to the vetted address, bounded in time and size. */
+/** https, public hosts only, connected to the vetted address, bounded in time and size. */
 export async function fetchIcs(rawUrl: string, get: IcsGet = pinned): Promise<string> {
   let url = new URL(normalizeIcsUrl(rawUrl));
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
@@ -142,8 +130,7 @@ export async function fetchIcs(rawUrl: string, get: IcsGet = pinned): Promise<st
   throw new IcsFetchError("The calendar link redirected too many times.");
 }
 
-// Sync reads the same feed twice a tick (lookahead and lookbehind); one
-// download serves both. Keyed by a hash so the address is not a map key.
+// One download serves both of a tick's reads. Keyed by a hash so the address is not a map key.
 const cache = new Map<string, { at: number; text: Promise<string> }>();
 function cachedFeed(url: string, fetcher: IcsGet | undefined): Promise<string> {
   const key = createHash("sha256").update(url).digest("hex");
@@ -154,12 +141,11 @@ function cachedFeed(url: string, fetcher: IcsGet | undefined): Promise<string> {
   text.catch(() => cache.delete(key));
   return text;
 }
-export function clearIcsCache(): void {
-  cache.clear();
-}
 
 interface Occurrence {
   id: string;
+  /** What a one-off event's id was while its start was part of it. */
+  formerId?: string;
   uid: string;
   title: string;
   start: string;
@@ -170,6 +156,7 @@ interface Occurrence {
   organizer?: { email: string; displayName?: string };
   attendees: { email: string; displayName?: string; responseStatus: CalendarEventResponseStatus }[];
   isAllDay: boolean;
+  busy: boolean;
   privateEvent: boolean;
 }
 
@@ -186,7 +173,7 @@ function mailto(value: unknown): string | null {
   return email.includes("@") ? email : null;
 }
 
-/** Bare ids must carry no `:` (the sync planner splits on it). */
+/** Bare ids must carry no `:`: the sync planner splits on it. */
 function occurrenceId(uid: string, recurrenceId: string): string {
   return createHash("sha256").update(`${uid}|${recurrenceId}`).digest("hex").slice(0, 32);
 }
@@ -204,8 +191,7 @@ function linkOf(component: ICAL.Component): string | null {
   );
 }
 
-// Windows zone names, which Outlook and Exchange write as a TZID. Their feeds
-// normally define them in a VTIMEZONE; this covers the ones that do not.
+// Outlook and Exchange write these as a TZID; some of their feeds do not define them.
 const WINDOWS_ZONES: Record<string, string> = {
   "UTC": "Etc/UTC",
   "GMT Standard Time": "Europe/London",
@@ -257,7 +243,7 @@ function validZone(name: string): boolean {
   }
 }
 
-/** A TZID as an IANA name: as written, a Windows name, or a path ending in one. */
+/** As written, a Windows name, or a path ending in one. */
 function ianaZone(tzid: string): string | null {
   const name = tzid.trim().replace(/^"|"$/g, "");
   if (WINDOWS_ZONES[name]) return WINDOWS_ZONES[name];
@@ -272,19 +258,7 @@ function ianaZone(tzid: string): string | null {
 }
 
 function offsetMinutes(zone: string, ms: number): number {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: zone,
-    hourCycle: "h23",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  }).formatToParts(ms);
-  const n = (type: string) => Number(parts.find((p) => p.type === type)?.value);
-  const wall = Date.UTC(n("year"), n("month") - 1, n("day"), n("hour"), n("minute"), n("second"));
-  return Math.round((wall - Math.floor(ms / 1000) * 1000) / 60_000);
+  return Math.round(zoneOffsetMs(zone, ms) / 60_000);
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -295,10 +269,8 @@ function icsLocal(ms: number): string {
 }
 
 /**
- * A VTIMEZONE for a zone the feed names but never defines, from the runtime's
- * own zone data: one entry per transition from two years back to three ahead.
- * Without it ical.js reads the time as floating, i.e. in this server's zone,
- * and a 10:00 New York meeting lands at 10:00 UTC.
+ * For a zone the feed names but never defines: without it ical.js reads the time in this server's zone. Two
+ * years back to three ahead.
  */
 function synthesizedZone(tzid: string, iana: string, nowMs: number): ICAL.Component {
   const WEEK = 7 * 86_400_000;
@@ -317,7 +289,6 @@ function synthesizedZone(tzid: string, iana: string, nowMs: number): ICAL.Compon
   for (let t = start; t < end; t += WEEK) {
     const next = offsetMinutes(iana, t + WEEK);
     if (next === prev) continue;
-    // Narrow the change down to the minute it happens.
     let lo = t;
     let hi = t + WEEK;
     while (hi - lo > 60_000) {
@@ -341,9 +312,8 @@ function synthesizedZone(tzid: string, iana: string, nowMs: number): ICAL.Compon
 }
 
 /**
- * Register the zones this feed uses. ical.js keeps one process-wide registry,
- * so every TZID is registered again for each feed: the feed's own definition
- * when it has one, otherwise the runtime's, never what another feed left.
+ * ical.js keeps one process-wide registry, so every TZID is registered again for each feed: its own
+ * definition, or the runtime's, never what another feed left.
  */
 function registerZones(root: ICAL.Component, ics: string): void {
   const defined = new Set<string>();
@@ -352,7 +322,7 @@ function registerZones(root: ICAL.Component, ics: string): void {
       ICAL.TimezoneService.register(tz);
       defined.add(String(tz.getFirstPropertyValue("tzid")));
     } catch {
-      /* a malformed zone is synthesized below when its name is a known one */
+      /* A malformed zone is synthesized below when its name is known. */
     }
   }
   const named = new Set<string>();
@@ -361,11 +331,11 @@ function registerZones(root: ICAL.Component, ics: string): void {
     if (defined.has(tzid)) continue;
     const iana = ianaZone(tzid);
     if (iana) ICAL.TimezoneService.register(new ICAL.Timezone(synthesizedZone(tzid, iana, Date.now())), tzid);
-    else ICAL.TimezoneService.remove(tzid); // unknown: floating, as the RFC allows
+    else ICAL.TimezoneService.remove(tzid); // Unknown: floating, as the RFC allows.
   }
 }
 
-/** Every occurrence overlapping [fromMs, toMs), recurrences expanded. */
+/** [fromMs, toMs). */
 export function occurrencesIn(feed: string, fromMs: number, toMs: number): Occurrence[] {
   // Outlook writes a byte-order mark, which the parser does not skip.
   const ics = feed.replace(/^\uFEFF/, "");
@@ -391,7 +361,7 @@ export function occurrencesIn(feed: string, fromMs: number, toMs: number): Occur
   }
 
   const out: Occurrence[] = [];
-  const push = (item: ICAL.Event, start: ICAL.Time, end: ICAL.Time, recurrenceId: string) => {
+  const push = (item: ICAL.Event, start: ICAL.Time, end: ICAL.Time, recurrenceId: string, formerRecurrenceId?: string) => {
     const component = item.component;
     if (String(component.getFirstPropertyValue("status") ?? "").toUpperCase() === "CANCELLED") return;
     const startMs = start.toJSDate().getTime();
@@ -402,10 +372,10 @@ export function occurrencesIn(feed: string, fromMs: number, toMs: number): Occur
     const cls = String(component.getFirstPropertyValue("class") ?? "").toUpperCase();
     out.push({
       id: occurrenceId(item.uid, recurrenceId),
+      formerId: formerRecurrenceId === undefined ? undefined : occurrenceId(item.uid, formerRecurrenceId),
       uid: item.uid,
       title: item.summary || "Meeting",
-      // An all-day date is a calendar day, not an instant: keep it as written
-      // so the server's own zone cannot move it.
+      // An all-day date is a calendar day, not an instant: kept as written so the server's zone cannot move it.
       start: start.isDate ? start.toString() : new Date(startMs).toISOString(),
       end: end.isDate ? end.toString() : new Date(endMs).toISOString(),
       description: item.description || undefined,
@@ -423,6 +393,7 @@ export function occurrencesIn(feed: string, fromMs: number, toMs: number): Occur
         }))
         .filter((a) => a.email),
       isAllDay: start.isDate,
+      busy: String(component.getFirstPropertyValue("transp") ?? "").toUpperCase() !== "TRANSPARENT",
       privateEvent: cls === "PRIVATE" || cls === "CONFIDENTIAL",
     });
   };
@@ -430,7 +401,11 @@ export function occurrencesIn(feed: string, fromMs: number, toMs: number): Occur
   for (const event of masters.values()) {
     if (!event.isRecurring()) {
       const end = event.endDate ?? event.startDate;
-      push(event, event.startDate, end, event.recurrenceId?.toString() ?? event.startDate.toString());
+      const recurrenceId = event.recurrenceId?.toString();
+      // A one-off event is its UID alone: with its start in the id, moving it would read as a new event and lose the
+      // owner's "don't record".
+      if (recurrenceId) push(event, event.startDate, end, recurrenceId);
+      else push(event, event.startDate, end, "", event.startDate.toString());
       continue;
     }
     const it = event.iterator();
@@ -446,8 +421,8 @@ export function occurrencesIn(feed: string, fromMs: number, toMs: number): Occur
       const details = event.getOccurrenceDetails(next);
       push(details.item, details.startDate, details.endDate, details.recurrenceId.toString());
     }
-    // An occurrence moved earlier, from past the window into it: the loop
-    // stopped at its original time, so it is read from its override instead.
+    // An occurrence moved earlier into the window: the loop stopped at its original time, so it is read from its
+    // override.
     if (reachedEnd) {
       for (const ex of Object.values(event.exceptions)) {
         if (ex.recurrenceId.toJSDate().getTime() >= toMs) push(ex, ex.startDate, ex.endDate ?? ex.startDate, ex.recurrenceId.toString());
@@ -468,7 +443,7 @@ function attendeesOf(o: Occurrence, ownDomain: string, selfEmail: string): Calen
   }));
 }
 
-/** The sync read: timed events with a meeting link inside the window. */
+/** Only timed events with a meeting link. */
 export async function listUpcomingMeetEventsIcs(
   url: string,
   ownDomain: string,
@@ -482,11 +457,14 @@ export async function listUpcomingMeetEventsIcs(
   const to = now + (opts.lookaheadDays ?? 7) * 86_400_000;
   const self = selfEmail.toLowerCase();
   const events: UpcomingEvent[] = [];
+  const all: CalendarEvent[] = [];
   for (const o of occurrencesIn(await cachedFeed(url, fetcher), from, to)) {
+    all.push(calendarEventOf(o, ownDomain, selfEmail));
     if (o.isAllDay || !o.meetingUrl) continue;
     const attendees = attendeesOf(o, ownDomain, selfEmail);
     events.push({
       id: o.id,
+      ...(o.formerId ? { formerId: o.formerId } : {}),
       title: o.title,
       meetingUrl: o.meetingUrl,
       start: o.start,
@@ -499,10 +477,10 @@ export async function listUpcomingMeetEventsIcs(
     });
   }
   // The whole feed is read every time, so a missing event really is gone.
-  return { events, truncated: false };
+  return { events, all, truncated: false };
 }
 
-/** The display read: every event in [fromISO, toISO), link or not. */
+/** With or without a meeting link. */
 export async function listAllUpcomingEventsIcs(
   url: string,
   ownDomain: string,
@@ -510,8 +488,11 @@ export async function listAllUpcomingEventsIcs(
   opts: ListAllUpcomingEventsOptions,
   fetcher?: IcsGet,
 ): Promise<CalendarEvent[]> {
-  const self = selfEmail.toLowerCase();
-  return occurrencesIn(await cachedFeed(url, fetcher), Date.parse(opts.fromISO), Date.parse(opts.toISO)).map((o) => ({
+  return occurrencesIn(await cachedFeed(url, fetcher), Date.parse(opts.fromISO), Date.parse(opts.toISO)).map((o) => calendarEventOf(o, ownDomain, selfEmail));
+}
+
+function calendarEventOf(o: Occurrence, ownDomain: string, selfEmail: string): CalendarEvent {
+  return {
     id: o.id,
     iCalUID: o.uid,
     title: o.title,
@@ -523,11 +504,13 @@ export async function listAllUpcomingEventsIcs(
     organizer: {
       email: o.organizer?.email ?? "",
       displayName: o.organizer?.displayName,
-      self: !!o.organizer && o.organizer.email.toLowerCase() === self,
+      self: !!o.organizer && o.organizer.email.toLowerCase() === selfEmail.toLowerCase(),
     },
     attendees: attendeesOf(o, ownDomain, selfEmail),
     meetingUrl: o.meetingUrl ?? undefined,
     isAllDay: o.isAllDay,
     status: "confirmed",
-  }));
+    busy: o.busy,
+    private: o.privateEvent,
+  };
 }

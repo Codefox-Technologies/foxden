@@ -15,30 +15,12 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * Capture endpoint for the Fennec browser extension's side panel. The panel can't
- * reuse the CRM session cookie (it's a chrome-extension:// origin), so it
- * authenticates with the rep's own API key (Settings → API keys) as a bearer
- * token, the `fmk_` key store with per-user attribution. CORS is
- * open because the only credential is that bearer key (no cookies), and the key is
- * the trust boundary. It is also the only way in: the extension's manifest grants
- * no host permission for any CRM (it used to name crm.codefox.ai), so every answer
- * below carries these headers or the panel cannot read it. The scraped fields are
- * untrusted and capped downstream in captureFromLinkedin.
- *
- * Because the credential is an MCP key, this endpoint owes the MCP control plane
- * everything a tool dispatch owes it: the directive check before the call (admin
- * can disable a key, an identity or a tool) and the per-day ceiling that caps
- * Lusha spend, then one outbox row after. Skipping that was a way to spend
- * credits the MCP path would have refused. It reuses the shared pieces —
- * `readDirectiveState` / `shouldRefuseMcpCall` / `enqueueMcpCall` — rather than
- * the dispatch wrapper in src/mcp/server.ts, which is a `registerTool`
- * monkey-patch and has no shape a REST route could call.
- *
- * One consequence worth knowing: the ceiling is per identity, not per key, so a
- * rep's panel captures and their MCP `capture_from_linkedin` calls now draw on
- * the same daily budget. That is the point — it is a Lusha spend cap, and two
- * doors onto the same spend should not each get their own allowance — but it is
- * a change for anyone who used both.
+ * The browser extension's capture endpoint. It authenticates with the rep's own API key (`fmk_`) as a
+ * bearer token, so CORS is open: no cookies, and the key is the trust boundary. Every answer must carry
+ * these headers or the panel cannot read it.
+ * The key is an MCP key, so this owes what a tool dispatch owes: the directive check and the per-day Lusha
+ * ceiling before the call, one outbox row after. The ceiling is per identity, so captures here and over
+ * MCP draw on one budget.
  */
 
 const CORS: Record<string, string> = {
@@ -60,8 +42,8 @@ function bearer(req: NextRequest): string | null {
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v : undefined);
 
 /**
- * One MCP outbox row, the same shape the dispatch wrapper writes. Never throws:
- * a dropped audit row must not fail a capture the rep is watching.
+ * The same shape the MCP dispatch wrapper writes. Never throws: a dropped audit row must not fail a
+ * capture the rep is watching.
  */
 function auditCall(
   caller: { userId: string; keyId: string },
@@ -96,37 +78,29 @@ function auditCall(
 export async function POST(req: NextRequest) {
   const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: CORS });
 
-  // Deliberately NOT gated on `features.lusha()`. Capture creates a named lead
-  // from the scraped fields; the Lusha reveal is an extra that
-  // `captureFromLinkedin` already skips when the panel brought its own key and
-  // that `enrichPerson` answers `not_configured` for when there is none. The
-  // three MCP twins (`capture_from_linkedin` and friends) are absent from
-  // INTEGRATION_TOOLS for exactly this reason and say so; this route refusing
-  // 503 was the same product decision made the other way, so an instance with
-  // the extension and no server key had a panel that could not file anybody.
+  // Deliberately NOT gated on `features.lusha()`: capture creates the lead, and the reveal is an extra that
+  // is skipped without a key, as for the MCP tools.
 
   const token = bearer(req);
   let caller: Awaited<ReturnType<typeof authenticateApiKey>> = null;
   try {
     caller = token ? await authenticateApiKey(db, token) : null;
   } catch (err) {
-    // A database error is still an answer the panel must be able to read (see
-    // the capture's own catch below), not "check your address".
+    // A database error is still an answer the panel must be able to read.
     console.error("[extension-capture] key lookup failed:", err);
     return json({ ok: false, error: "capture_failed" }, 500);
   }
   if (!caller) return json({ ok: false, error: "unauthorized" }, 401);
-  // A live key whose owner lost access: still `unauthorized` to the panel, with
-  // the suite's code and words for why (the creator gate).
+  // A live key whose owner lost access: still `unauthorized` to the panel, with the suite's code and words
+  // for why.
   if ("refused" in caller) {
     const { refused } = caller;
-    return json({ ok: false, error: "unauthorized", code: refused, detail: creatorRefusalDetail(refused, "Fennec") }, 401);
+    return json({ ok: false, error: "unauthorized", code: refused, detail: creatorRefusalDetail(refused, "Fennec", "Settings, Integrations") }, 401);
   }
 
   let payload: Record<string, unknown>;
   try {
-    // A body of literal `null` is valid JSON, so req.json() resolves rather than
-    // throwing — reject non-objects here or the field reads below would 500.
+    // A body of literal `null` is valid JSON: reject non-objects here or the field reads below throw.
     const parsed: unknown = await req.json();
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       return json({ ok: false, error: "bad_json" }, 400);
@@ -139,8 +113,8 @@ export async function POST(req: NextRequest) {
   const url = str(payload.url);
   if (!url) return json({ ok: false, error: "missing_url" }, 400);
 
-  // Provider ids the panel already consulted with its own keys ("lusha" here
-  // makes the server skip its own Lusha enrich — no double credit spend).
+  // Provider ids the panel already consulted with its own keys: "lusha" makes the server skip its own
+  // enrich, so no credit is spent twice.
   const providers = Array.isArray(payload.providers)
     ? payload.providers.filter((x): x is string => typeof x === "string").slice(0, 8)
     : undefined;
@@ -155,9 +129,7 @@ export async function POST(req: NextRequest) {
       await readDirectiveState(db, { keyRef: caller.keyId, identityRef: caller.userId, tool }),
     );
   } catch (err) {
-    // Fail CLOSED. Both capture tools carry a DEFAULT_TOOL_LIMITS ceiling, so a
-    // directive read we cannot complete means we cannot prove this call is under
-    // budget — the same trade the MCP wrapper makes for the money tools.
+    // Fail CLOSED: without the directive read we cannot prove this call is under budget.
     console.error("[extension-capture] directive read failed:", err);
     refusal = { refuse: true, code: "directive_unavailable" };
   }
@@ -205,13 +177,9 @@ export async function POST(req: NextRequest) {
     await auditCall(caller, tool, "succeeded", null, startedAt, bytesIn, JSON.stringify(res).length);
     return json(res);
   } catch (err) {
-    // The rail carries shape, not payloads — `handler_error` is what the MCP
-    // wrapper's safeErrorCode falls back to, and the message stays local.
+    // The rail carries shape, not payloads: the message stays local.
     await auditCall(caller, tool, "failed", "handler_error", startedAt, bytesIn, 0);
-    // Answered, not rethrown: Next's own 500 carries no CORS headers, and the
-    // extension holds no host permission for any CRM, so the panel could not
-    // read it and would tell the rep to check the address of a server that
-    // answered. The log keeps the stack the rethrow used to print.
+    // Answered, not rethrown: Next's own 500 carries no CORS headers, so the panel could not read it.
     console.error("[extension-capture] capture failed:", err);
     return json({ ok: false, error: "capture_failed" }, 500);
   }

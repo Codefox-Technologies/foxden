@@ -26,7 +26,7 @@ import { NOT_FOUND_ROOM, ROOM_ARG, roomAnswer } from "./room-publish";
 const DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false } as const;
 
 /** What an MCP caller is told where the room's space does not let AI write directly. */
-export const DELETING_IS_A_PERSONS = "Deleting a room and restoring one are a person's here: AI does these only in a space where it writes directly. Leave the room as it is: a person who manages it does this on its page, or from the Rooms list's Deleted filter.";
+const DELETING_IS_A_PERSONS = "Deleting a room and restoring one are a person's here: AI does these only in a space where it writes directly. Leave the room as it is: a person who manages it does this on its page, or from the Rooms list's Deleted filter.";
 
 const NOT_MANAGER = () => refuse("forbidden", "Only the room's owner and the people managing its space delete it or restore it.");
 
@@ -64,7 +64,7 @@ const deletedAnswer = (access: RoomAccess) => ({
   deleted_at: access.room.deletedAt ? iso(access.room.deletedAt) : null,
 });
 
-export const deleteRoomTool: Tool = {
+const deleteRoomTool: Tool = {
   def: {
     name: "delete_room",
     title: "Delete a room",
@@ -118,7 +118,7 @@ export const deleteRoomTool: Tool = {
   },
 };
 
-export const restoreRoomTool: Tool = {
+const restoreRoomTool: Tool = {
   def: {
     name: "restore_room",
     title: "Restore a deleted room",

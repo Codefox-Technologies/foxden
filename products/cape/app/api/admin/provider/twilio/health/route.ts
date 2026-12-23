@@ -1,3 +1,4 @@
+import { setupEnv } from "@/lib/provider/account";
 import { json, requireRole } from "@/lib/admin/http";
 import { env } from "@/lib/config/env";
 import { setupUnsupported, twilioHealth, twilioSetupClient, type TwilioHealth } from "@/lib/provider";
@@ -6,20 +7,13 @@ import { outboundServer } from "@/lib/voice/inbound";
 
 export const dynamic = "force-dynamic";
 
-/** One answer a minute per process, as Telnyx's checklist (`../../health/route.ts`): a list, two app reads and a geo-permission
- * read per allowed country. */
 const CACHE_MS = 60_000;
 let cache: { key: string; at: number; health: TwilioHealth } | null = null;
 
-/**
- * A Twilio instance's provider checklist (`lib/provider/twilio/health.ts`) — read only, cached 60 s (`?fresh=1` asks
- * again, at most twice a minute per admin). Refused on another driver, and while the server has no Twilio keys
- * (`twilio_not_configured`, which Settings → Provider words with all six names to set and the foxden commands).
- */
 export async function GET(req: Request) {
   const user = await requireRole(req, "admin");
   if (user instanceof Response) return user;
-  const e = env();
+  const e = setupEnv(env(), req);
   const unsupported = setupUnsupported(e, "twilio");
   if (unsupported) return unsupported;
   const setup = twilioSetupClient(e);

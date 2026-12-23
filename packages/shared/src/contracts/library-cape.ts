@@ -4,11 +4,8 @@
  * Arctic call's are. One contract with two owners, imported at both ends, in the shape of Library → Arctic
  * (`./library-arctic.ts`).
  *
- * - **One door on Cape's origin,** {@link CAPE_LIBRARY_PATH}, signed as every Library pair is (Library's lookups to
- *   Fennec, its door to Corsac: `signFennecToLibrary` / `verifyFennecToLibrary`, over `${timestamp}.${body}` inside the
- *   suite's 300 s window) with this pair's one secret (`LIBRARY_CAPE_SECRET`, the same on both boxes; `foxden` writes it
- *   as the `library->cape` link). A read that answers personal data, so a replay matters: the window bounds it, and a
- *   replayed read only answers again what the pair may already read.
+ * - **Signed** with the pair's one secret (`LIBRARY_CAPE_SECRET`; `foxden` writes it as the `library->cape` link),
+ *   through the suite door (`../suite/door.ts`).
  * - **What a page is made of, and nothing else:** the call's facts, its path on Cape (never an address), the Fennec
  *   contact Cape holds the other party as
  *   (the one a click-to-call named, or the number's one match: never a guess between two, and never the number
@@ -25,17 +22,11 @@
 import { z } from "zod/v4";
 import { boundedArray } from "../validation/bounded-array-v4.ts";
 import { codeShapedId } from "./events.ts";
-import { signFennecToLibrary, verifyFennecToLibrary, type VerifyFennecToLibraryResult } from "./library-fennec.ts";
-
-/** On Cape's origin: Library's read of a call. Beside `/api/suite/library`, which is an outsider-delivery door wherever it exists. */
-export const CAPE_LIBRARY_PATH = "/api/suite/library/calls";
 
 /** One call, by Cape's id, for the organisation the read names (`org_<domain>`, as every Library pair names it). */
 export const libraryCallReadSchema = z
   .object({ type: z.literal("library.call.read"), orgId: codeShapedId(120), callId: codeShapedId(120) })
   .strict();
-export type LibraryCallRead = z.infer<typeof libraryCallReadSchema>;
-
 /** The most summary lines one answer carries (Cape's summaries hold five). */
 export const CAPE_SUMMARY_MAX_LINES = 20;
 
@@ -70,12 +61,3 @@ export type CapeCall = z.infer<typeof capeCallSchema>;
 export const capeCallAnswerSchema = z.union([z.object({ found: z.literal(false) }), z.object({ found: z.literal(true), call: capeCallSchema })]);
 export type CapeCallAnswer = z.infer<typeof capeCallAnswerSchema>;
 
-/** The headers for one POST of exactly `body` to Cape's {@link CAPE_LIBRARY_PATH}: the suite's one Library pair signature. */
-export function signLibraryToCape(body: string, secret: string, now: () => Date = () => new Date()): Record<string, string> {
-  return signFennecToLibrary(body, secret, now);
-}
-
-/** Over the RAW body, before it is parsed. Never throws: a bad format and a bad key read the same. */
-export function verifyLibraryToCape(input: { rawBody: string; headers: { get(name: string): string | null }; secret: string; now?: () => Date }): VerifyFennecToLibraryResult {
-  return verifyFennecToLibrary(input);
-}

@@ -1,64 +1,46 @@
-/**
- * What Library tells people about, by topic (design §9): every kind of notice, the topic
- * a person's choices group it under, and §9's default for each topic until they (or their organisation's
- * admin) choose otherwise. The founder's ruling (question 7): at once for mentions, room
- * activity and a credential found; the daily digest for replies, suggestions, shares, clashes and watched
- * pages. Nothing here names an organisation's own process: each default is a person's to change.
- *
- * A person's own choice for a topic wins, then their organisation's default (an admin's, on Settings), then
- * the default here (./choices.ts, 0033).
- */
+import type { NoticeTone } from "@codefox/shared/notifications/inbox.ts";
+import type { TopicSpec } from "@codefox/shared/notifications/inbox.ts";
 
-export const TOPICS = ["mention", "reply", "proposal", "watch", "clash", "share", "credential", "room"] as const;
-export type Topic = (typeof TOPICS)[number];
+export type { EmailWhen } from "@codefox/shared/notifications/email.ts";
 
-/** When a notice is mailed: at once, in the daily digest, or never. */
-export type EmailWhen = "now" | "digest" | "off";
+const WHENS = ["now", "digest", "off"] as const;
+const topic = (id: string, label: string, hint: string, email: "now" | "digest" | "off"): TopicSpec => ({ id, label, hint, offers: WHENS, defaults: { inbox: true, email } });
 
-export interface TopicChoices {
-  inbox: boolean;
-  email: EmailWhen;
-}
+export const TOPIC_SPECS = [
+  topic("mention", "Mentions", "Someone @mentions you.", "now"),
+  topic("mention-ai", "Mentions made by an AI", "An AI, such as Claude writing for someone, @mentions you.", "now"),
+  topic("reply", "Replies", "A reply in a thread you are in.", "digest"),
+  topic("proposal", "Suggestions", "A suggestion waiting for your review, and what happened to yours.", "digest"),
+  topic("watch", "Pages you watch", "Changes and new threads on what you watch, one entry per page until you read it.", "digest"),
+  topic("clash", "Clashes", "Your unsaved edits clash with a new version, or a page you edit could not save.", "digest"),
+  topic("share", "Shared with you", "A colleague shares a page with you, or adds you to a space.", "digest"),
+  topic("credential", "Credentials found", "A version you wrote, or one in a space you manage, holds what looks like a password or key.", "now"),
+  topic("room", "Room activity", "Someone opens a room you own, reads it, asks a question, or asks to be let in.", "now"),
+  topic("other", "Other news", "A report from an interactive page.", "off"),
+] as const satisfies readonly TopicSpec[];
 
-/** §9's defaults, per topic. */
-export const TOPIC_DEFAULTS: Record<Topic, TopicChoices> = {
-  mention: { inbox: true, email: "now" },
-  reply: { inbox: true, email: "digest" },
-  proposal: { inbox: true, email: "digest" },
-  watch: { inbox: true, email: "digest" },
-  clash: { inbox: true, email: "digest" },
-  share: { inbox: true, email: "digest" },
-  credential: { inbox: true, email: "now" },
-  room: { inbox: true, email: "now" },
-};
+export type Topic = (typeof TOPIC_SPECS)[number]["id"];
+export const TOPICS = TOPIC_SPECS.map((t) => t.id);
 
 /**
- * Every phase 3 kind (`Notice.kind`) and its topic. Phase 2's room kinds (`room.*`) and a gate's ask
- * (`gate.*`) are `room`, by prefix.
+ * A room's kinds (`room.*`) and a gate's (`gate.*`) are `room`, by prefix; a kind nobody chose about is
+ * `other`.
  */
-export const KIND_TOPICS = {
-  /** Someone @mentioned you in a comment. */
+const KIND_TOPICS = {
   "comment.mention": "mention",
-  /** Someone @mentioned you in a page's own text. */
   "page.mention": "mention",
-  /** A reply in a thread you are in. */
   "comment.reply": "reply",
-  /** A suggestion waits for your review. */
   "proposal.opened": "proposal",
-  /** Your suggestion was accepted, partly accepted or turned down. */
   "proposal.decided": "proposal",
-  /** What waits for you to review, once a period (lib/waiting/summary.ts, 0082): suggestions' topic, so their choices hold. */
+  /** What waits for you to review, once a period (lib/waiting/summary.ts): suggestions' topic, so their choices hold. */
   "waiting.summary": "proposal",
-  /** A page you watch changed (one entry per page per digest period). */
+  /** A page you watch changed (one entry per page until you read it). */
   "watch.changed": "watch",
-  /** A new thread on a page you watch. */
   "watch.thread": "watch",
-  /** Your unsaved edits clash with a write from outside. */
   "clash.opened": "clash",
-  /** A page you edit could not save its session because it is in clash. */
   "clash.unsaved": "clash",
-  /** A colleague shared a page with you. */
   "share.received": "share",
+  "share.mail-failed": "share",
   /** A manager added you to a space, or changed what you can do in it (lib/spaces/write.ts). */
   "space.added": "share",
   "space.right-changed": "share",
@@ -66,12 +48,29 @@ export const KIND_TOPICS = {
   "space.archived": "share",
   "space.restored": "share",
   "space.deleted": "share",
-  /** A version you wrote, or one in a space you manage, holds a credential. */
   "credential.flagged": "credential",
 } as const satisfies Record<string, Topic>;
 
-/** The topic a kind falls under, or null for a kind nobody chooses about (always to the inbox, never mailed). */
-export function topicOf(kind: string): Topic | null {
+export function topicOf(kind: string): Topic {
   if (kind.startsWith("room.") || kind.startsWith("gate.")) return "room";
-  return (KIND_TOPICS as Record<string, Topic>)[kind] ?? null;
+  return (KIND_TOPICS as Record<string, Topic>)[kind] ?? "other";
 }
+
+/** How a notice reads in the bell: by its kind where that is the news (a question, a decision), else by its topic. */
+const KIND_TONE: Record<string, NoticeTone> = {
+  "room.reading": "success",
+  "room.question": "warning",
+  "room.invitation-failed": "danger",
+  "share.mail-failed": "danger",
+  "gate.approval": "warning",
+  "proposal.decided": "success",
+  "waiting.summary": "warning",
+  "space.restored": "success",
+  "space.deleted": "warning",
+  "space.access-requested": "warning",
+  "gate.accepted": "success",
+  "gate.verified": "success",
+};
+const TOPIC_TONE: Partial<Record<Topic, NoticeTone>> = { mention: "accent", "mention-ai": "accent", proposal: "accent", clash: "warning", share: "accent", credential: "danger", room: "accent" };
+
+export const toneOf = (kind: string): NoticeTone => KIND_TONE[kind] ?? TOPIC_TONE[topicOf(kind)] ?? "neutral";

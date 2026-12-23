@@ -11,13 +11,7 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/packa
 import { toast } from "@/packages/brand/react/toast-store";
 import { SpaceClosingDialog, type ClosingMode } from "./SpaceClosing";
 
-/**
- * A space's row in a list of spaces, its actions behind one button at the row's end (den canon v9, 7.5): pin it to
- * your sidebar or unpin it, open its people and settings, and for its managers archive or delete it, each behind the
- * confirm that says what stays and what goes (SpaceClosingDialog). The pin's own Undo is pressing it again, so its
- * toast offers that.
- */
-export function SpaceRowMenu({ space, pinned, manages, trashDays }: { space: { id: string; slug: string; name: string; typePlural: string | null }; pinned: boolean; /** They manage it, and it is not a personal space. */ manages: boolean; trashDays: number }) {
+export function SpaceRowMenu({ space, pinned, manages, trashDays }: { space: { id: string; slug: string; name: string; typePlural: string | null }; pinned: boolean; manages: boolean; trashDays: number }) {
   const router = useRouter();
   const [ending, setEnding] = useState<ClosingMode | null>(null);
   const pin = (next: boolean) =>
@@ -40,7 +34,7 @@ export function SpaceRowMenu({ space, pinned, manages, trashDays }: { space: { i
             {pinned ? "Unpin from your sidebar" : "Pin to your sidebar"}
           </MenuItem>
           <MenuItem asChild>
-            <Link href={`/s/${space.slug}/settings/people`}>
+            <Link href={`/s/${space.slug}/settings`}>
               {icon(<SettingsIcon size={16} />)}
               People and settings
             </Link>

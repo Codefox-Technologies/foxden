@@ -4,14 +4,7 @@ import { and, inArray, lt, sql } from "drizzle-orm";
 import { formAssets } from "@/lib/db/schema";
 import { deleteObject, getObject, putObject } from "@/lib/storage";
 
-/**
- * Theme and cover images an admin uploads in the builder (logo, background,
- * page and screen covers). The object lives at `assets/<formId>/<name>` and
- * its public path names both, so serving it is a storage read; the
- * `form_assets` row (migration 0020) exists only so the sweep below can find
- * the ones nothing uses. Every byte the browser gets is a sharp re-encode (metadata
- * dropped), of a type sniffed from the bytes, never the declared one.
- */
+/** Every byte served is a sharp re-encode, of a type sniffed from the bytes, never the declared one. */
 export const MAX_ASSET_BYTES = 5 * 1024 * 1024;
 /** lib/files/process.ts's cap, not imported: that module opens the database at import. */
 const PIXEL_LIMIT = 80_000_000;
@@ -34,7 +27,7 @@ const MIME: Record<Extension, string> = {
 const FORM_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const ASSET_NAME = /^[0-9a-f]{32}\.(png|jpg|webp|gif)$/;
 
-export type StoreAssetResult =
+type StoreAssetResult =
   | { ok: true; path: string; key: string }
   | { ok: false; code: "asset_too_large" | "asset_type_unsupported" | "asset_unreadable" };
 
@@ -68,12 +61,7 @@ export async function recordAsset(formId: string, key: string): Promise<void> {
 export const ASSET_GRACE_MS = 24 * 3_600_000;
 const ASSET_SWEEP_BATCH = 500;
 
-/**
- * Deletes, a batch per run, the recorded assets past the grace day whose `<formId>/<name>` appears in no form's
- * working definition and no version's, whichever form it was uploaded to (substring of the JSON text, so absolute URLs and
- * relative paths both count). Object first, then the row: a missing object is fine, any other storage failure keeps
- * the row for the next run. Returns how many went.
- */
+/** Object first, then the row: a missing object is fine, any other storage failure keeps the row for the next run. */
 export async function sweepUnusedAssets(now = new Date()): Promise<number> {
   // ponytail: strpos over every old asset's definitions each run; index the URLs if forms grow to thousands of versions.
   const { db } = await import("@/lib/db/client");

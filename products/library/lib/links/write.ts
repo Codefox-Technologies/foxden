@@ -1,27 +1,14 @@
 /**
- * The links table, rewritten from a page's new version (design §7.3), inside that version's
- * transaction and under its page lock, so only the latest version's links are live and a rolled back
- * write leaves the index as it was.
- *
- * A link resolves within the space it names (its page's own for `[[Page]]`, the named one for
- * `[[space-slug:Page]]`), by title and then by alias, case-insensitively, to a page not in the trash
- * (the oldest, when two share a title, a rendition after every page that is not one: a doc's PDF or Word copy
- * titled like it is never the page its title names, H8). One that names nothing is kept by its title; the page made,
- * renamed or restored later with that title claims it (the trigger on `pages`, 0006). A prefix that
- * names no space (`fennec:`, another product's record, §7.6) has no space and never resolves here.
- *
- * A link to a record in another product by id (`[[fennec:deal/dl_…|Apex Rigging]]`, phase 4) is a record, never a
- * page, whatever spaces exist: it has no space and no page, and its app, type and id are kept in their own columns
- * (0039) for the graph and `related`. Nothing here asks the product anything: the write path never waits on another
- * product, and whether a reader may see the record is decided when it is read (lib/suite).
- *
- * Both sides take the target space's links lock first, so a link written while its page appears is
- * resolved by one or the other: a version shares it (saves in one space never wait for each other),
- * and a page made, renamed or restored holds it alone, briefly. Lock order: the page lock, then
- * links locks in ascending space id, then link rows. Nothing that holds a links lock takes a page lock.
- *
- * A link to another file by its path (`[runbook](../ops/runbook.md)`) is kept only in a mirrored
- * space, with its path, and the mirror resolves it at the end of each run (`paths.ts`).
+ * The links table, rewritten from a page's new version inside its transaction and under its page lock. A
+ * link resolves within the space it names, by title and then alias, ignoring case, to the oldest page not
+ * in the trash, a rendition after every page that is not one. One that names nothing is kept by its title,
+ * and a page made or renamed to it later claims it (a trigger on `pages`).
+ * A link to a record in another product is a record, never a page, whatever spaces exist. Nothing here
+ * asks the product anything: the write path never waits on another product.
+ * Lock order: the page lock, then links locks in ascending space id, then link rows. A version shares the
+ * target space's links lock; a page made, renamed or restored holds it alone. Nothing that holds a links
+ * lock takes a page lock.
+ * A link by path is kept only in a mirrored space, and resolved at the end of each run (paths.ts).
  */
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { DbOrTx, Tx } from "@/lib/db/client";
@@ -104,10 +91,9 @@ export async function writeLinks(tx: Tx, from: From, parsed: ParsedLink[]): Prom
 }
 
 /**
- * When each of the page's links first appeared (0018's `since`), for its new version: a link the
- * page already had keeps its time, found by the page it resolves to and its type (so a rename's
- * rewrite of `[[Old]]` to `[[New]]` keeps it) or by its target as written and its type; a new one
- * takes the version's own time, which an importer sets to its commit's.
+ * A link the page already had keeps its time, found by the page it resolves to and its type (so a rename's
+ * rewrite keeps it) or by its target as written; a new one takes the version's own time, which an importer
+ * sets to its commit's.
  */
 async function carriedSince(tx: Tx, from: From): Promise<{ of: (link: ParsedLink, toPageId: string | null) => Date }> {
   const rows = (await tx.execute(sql`
@@ -140,7 +126,6 @@ async function carriedSince(tx: Tx, from: From): Promise<{ of: (link: ParsedLink
   };
 }
 
-/** How `resolveTitles` keys its answer. */
 export const key = (spaceId: string, title: string) => `${spaceId}\n${title.toLowerCase()}`;
 
 /** Each (space, title) to the page it names: a live page's title first, then an alias, the oldest page first, a rendition last. */
@@ -165,12 +150,8 @@ export async function resolveTitles(tx: DbOrTx, organisationId: string, wanted: 
 }
 
 /**
- * The links in an importer's pages (those whose import key starts `importKeyPrefix`) pointed again at
- * the page their title names now, by the rule a version's links are resolved by: the oldest live page
- * with the title, then an alias (`resolveTitles`). An import needs it at the end of a run. Its pages
- * arrive together, each as old as its first commit or file, so the page a link names can be made
- * after another with its title (the folder page made for a folder's README, say), and 0006's trigger
- * lets the first to appear claim a waiting link. Answers how many links changed.
+ * For the end of an import run: its pages arrive together, so the oldest page a title names can be made
+ * after another with that title had already claimed the link. Answers how many links changed.
  */
 export async function resolveImportedLinks(tx: Tx, organisationId: string, importKeyPrefix: string): Promise<number> {
   const rows = (await tx.execute(sql`

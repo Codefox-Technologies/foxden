@@ -13,19 +13,8 @@ import { deleteViewAction, pinViewAction, saveViewAction } from "@/app/(crm)/sav
 import { VIEW_LISTS, viewQuery, viewShowing, type ViewList } from "@/modules/saved-views/query";
 import type { SavedView } from "@/modules/saved-views/service";
 
-/** How many views show as tabs before the rest go under "+ n more". */
 const TABS = 4;
 
-/**
- * Saved views as tabs above every list (Corwin: "Views as tabs, saved
- * straight from the filters"): Default, then the views pinned to the sidebar,
- * then the others, the rest under "+ n more". When what is on screen differs
- * from the open view, the row offers Update view (your own) and Save as new
- * view, which is named from the filters in one click; a double-click on a tab
- * renames it there, and its ⋯ says who sees it, pins it, moves it and deletes
- * it. The open view is the one the address shows, else the last one opened
- * here, so changing a filter keeps its tab open with Update view beside it.
- */
 export function ViewTabs({ list, views, admin }: { list: ViewList; views: SavedView[]; admin: boolean }) {
   const search = useSearchParams();
   const confirm = useConfirm();
@@ -55,11 +44,9 @@ export function ViewTabs({ list, views, admin }: { list: ViewList; views: SavedV
   useEffect(() => {
     if (exact) remember(exact.id);
   }, [exact?.id]);
-  // The plain list is Default, whatever was open before.
   const open = exact ?? (here ? views.find((v) => v.id === remembered) : undefined) ?? null;
   const changed = open ? viewQuery(list, open.query).query !== here : here !== "";
 
-  // Pinned first, then the rest in the menu's order; the open one is always a tab.
   const ordered = [...views.filter((v) => v.pinned), ...views.filter((v) => !v.pinned)];
   let tabs = ordered.slice(0, TABS);
   if (open && !tabs.includes(open)) tabs = [...tabs.slice(0, TABS - 1), open];

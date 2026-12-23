@@ -7,6 +7,7 @@ import { importProspects, searchProspects } from "@/modules/integrations/lusha/p
 import { renameLead } from "@/modules/leads/noun";
 import { getSettings } from "@/modules/settings/registry";
 import type { LushaCandidate, LushaProspectFilters } from "@/modules/integrations/lusha/types";
+import { lushaMissing } from "@/modules/integrations/lusha/missing";
 
 export interface ProspectSearchState {
   status?: "ok" | "error";
@@ -16,7 +17,7 @@ export interface ProspectSearchState {
   candidates?: LushaCandidate[];
 }
 
-/** Split a comma/newline-separated field into a trimmed, non-empty list. */
+/** Comma or newline separated. */
 function list(v: FormDataEntryValue | null): string[] | undefined {
   if (typeof v !== "string") return undefined;
   const items = v
@@ -26,7 +27,7 @@ function list(v: FormDataEntryValue | null): string[] | undefined {
   return items.length ? items : undefined;
 }
 
-/** Search Lusha by ICP filters → masked candidates (no reveal, no lead created). */
+/** Masked candidates: no reveal, no lead created. */
 export async function searchProspectsAction(
   _prev: ProspectSearchState,
   formData: FormData,
@@ -49,14 +50,18 @@ export async function searchProspectsAction(
         parts.length === 2 && Number.isFinite(parts[0]) && Number.isFinite(parts[1]),
     )
     .map(([min, max]) => ({ min, max }));
+  const mustHave = formData.getAll("mustHave").map(String);
 
   const filters: LushaProspectFilters = {
     jobTitles: list(formData.get("jobTitles")),
     locations: list(formData.get("locations")),
+    companyLocations: list(formData.get("companyLocations")),
     industries: multi("industries"),
     departments: multi("departments"),
     seniority: seniority.length ? seniority : undefined,
     companySizes: companySizes.length ? companySizes : undefined,
+    onlyWithMobile: mustHave.includes("mobile"),
+    onlyWithWorkEmail: mustHave.includes("work_email"),
   };
   if (!Object.values(filters).some(Boolean)) {
     return { status: "error", message: "Add at least one filter to search Lusha." };
@@ -65,7 +70,7 @@ export async function searchProspectsAction(
   const res = await searchProspects(filters);
   if (!res.ok) {
     const messages: Record<string, string> = {
-      not_configured: "Lusha isn't configured (set LUSHA_API_KEY).",
+      not_configured: lushaMissing(),
       auth: "Lusha rejected the API key.",
       rate_limited: "Lusha rate limit reached: try again in a minute.",
     };
@@ -91,23 +96,18 @@ export interface ProspectImportState {
   created?: { contactId: string; leadId: string; name: string }[];
 }
 
-/**
- * Reveal + import the checked candidates as fresh, owned outbound leads. Reads the
- * requestId (hidden field) and the checked contactIds (`contactId` checkboxes)
- * straight from the form. Spends Lusha reveal credits.
- */
+/** Spends Lusha reveal credits. */
 export async function importProspectsAction(
   _prev: ProspectImportState,
   formData: FormData,
 ): Promise<ProspectImportState> {
   const user = await requireUser();
-  const requestId = String(formData.get("requestId") ?? "");
   const contactIds = formData.getAll("contactId").map(String).filter(Boolean);
-  if (!requestId || contactIds.length === 0) {
+  if (contactIds.length === 0) {
     return { status: "error", message: "Select at least one prospect to import." };
   }
 
-  const res = await importProspects({ requestId, contactIds, actorUserId: user.id });
+  const res = await importProspects({ contactIds, actorUserId: user.id });
   if (!res.ok) {
     return { status: "error", message: res.detail ? `Import failed: ${res.detail}` : "Import failed." };
   }

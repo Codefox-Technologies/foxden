@@ -1,20 +1,16 @@
-import { useState, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { Board, BoardColumn, BoardCard, type BoardColumnData, type BoardRecord } from '@brand/react/Board';
-import { moveCard } from '@brand/react/board-state';
-import { AgendaView, CalendarEventBlock, DayView, MonthView, WeekView, type CalendarEvent } from '@brand/react/CalendarViews';
-import { Age, LogoTile, Tag } from '@brand/react/Marks';
+import { MonthView, type CalendarEvent } from '@brand/react/CalendarViews';
+import { LogoTile, Tag } from '@brand/react/Marks';
 import { Person } from '@brand/react/Avatar';
-import { Tabs, TabPanel } from '@brand/react/Tabs';
 import { Button, Chip } from '@brand/react/controls';
 import { Icon } from '@brand/react/icons';
-import { PageHeader } from '@brand/react/feedback';
-import { Force, InUse, Page, Section, Specimen } from '../kit';
+import { Force, Page, Section, Specimen } from '../kit';
 
 /** Group 15: working pipeline moves and calendar views, with fixed clocks.
  * Products supply records, permissions, saving and event detail actions.
  */
 interface Deal extends BoardRecord { project: string; owner: string; kind: string; days?: number; close?: string; urgent?: boolean }
-const money = (value: number) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(value);
 const pipeline: readonly BoardColumnData<Deal>[] = [
   { id: 'booked', title: 'Discovery booked', ghost: true, total: 'Meetings to hold', items: [
     { id: 'belle', title: 'Belle Epoque Events', project: 'Emma Dubois', owner: 'Priya Raman', kind: 'Lead' },
@@ -35,7 +31,6 @@ const pipeline: readonly BoardColumnData<Deal>[] = [
   { id: 'won', title: 'Won', stage: 5, progress: 1, defaultCollapsed: true, items: [{ id: 'koi', title: 'Koi Games', project: 'Player support', owner: 'Anselm Clarke', kind: 'Delivery', value: 38000 }] },
 ];
 const opportunities = pipeline.slice(2);
-const stages = [{ label: 'Leads, not opportunities yet', columns: ['booked', 'sat'] }, { label: 'Opportunities', columns: ['qualified', 'scoping', 'poc', 'negotiation', 'won'] }];
 const now = '2026-10-15T10:20:00Z';
 const kinds = { external: { label: 'External', hue: 'purple' }, internal: { label: 'Internal', hue: 'teal' }, personal: { label: 'Personal', hue: 'pink' } } as const;
 const events: CalendarEvent[] = [
@@ -58,43 +53,9 @@ const kindGlyphs: Record<string, ReactNode> = { External: <Icon name="building-2
 const glyphed: CalendarEvent[] = events.filter(event => ['meridian', 'personal', 'weekly', 'vendor', 'cancelled'].includes(event.id))
   .map(event => ({ ...event, kind: { ...event.kind, icon: kindGlyphs[event.kind.label] }, ...(event.id === 'personal' ? { titleIcon: <Icon name="lock" />, icon: <Icon name="bot" /> } : {}) }));
 const states = ['hover', 'focus', 'pressed'] as const;
-function Pipeline() {
-  const [columns, setColumns] = useState(pipeline);
-  const [selected, setSelected] = useState('verde');
-  // A lead whose discovery meeting sat is qualified by its own action, which moves it on without opening it.
-  const qualify = (id: string) => setColumns(current => moveCard(current, { cardId: id, columnId: 'qualified', index: current.find(c => c.id === 'qualified')!.items.length }).map(c => ({ ...c, items: c.items.map(deal => deal.id === id ? { ...deal, kind: 'Discovery' } : deal) })));
-  return <div className="sr-stack">
-    <PageHeader title="Opportunities" description="Codefox Services · Q4 pipeline, leads before opportunities" actions={<Button onClick={() => setColumns(pipeline)}>Reset moves</Button>} />
-    <Board label="Opportunities by stage" columns={columns} onMove={setColumns} formatTotal={money} groups={stages} renderCard={deal => <BoardCard
-       title={deal.title} lead={<LogoTile name={deal.title} size="sm" />} tone={deal.urgent ? 'urgent' : undefined}
-      meta={deal.project} value={deal.value === undefined ? undefined : money(deal.value)}
-      endMeta={<>{deal.days ? <Age since={new Date(+new Date(now) - deal.days * 86400000)} now={now} thresholds={{ attention: 30 * 86400000, urgent: 60 * 86400000 }} /> : '0d'} in stage</>}
-      selected={selected === deal.id} onClick={() => setSelected(deal.id)}
-      action={columns.find(c => c.id === 'sat')?.items.includes(deal) ? <Button size="xs" aria-label={`Qualify ${deal.title}`} trailing={<Icon name="arrow-right" />} onClick={() => qualify(deal.id)}>Qualify</Button> : undefined}
-      chips={<>{deal.kind === 'Lead' ? <Tag hue="grey" size="sm">Lead</Tag> : deal.close ? <Tag hue="grey" size="sm">{deal.close}</Tag> : <span>No close date</span>}{!!deal.days && <Chip tone={deal.kind === 'Warm' ? 'success' : deal.kind === 'Cold' ? 'info' : 'danger'} icon={<Icon name={deal.kind === 'Past close' ? 'alert' : 'info'} size={12} />} size="sm">{deal.kind}</Chip>}</>}
-      face={<Person name={deal.owner} size="sm" />} />} />
-  </div>;
-}
-function MeetingCalendar() {
-  const [selected, setSelected] = useState<string | null>('meridian');
-  const selection = { selectedId: selected, onSelect: (event: CalendarEvent) => setSelected(event.id) };
-  return <div className="sr-stack">
-    <PageHeader title="October 2026" description="Every calendar you can see · Europe/London" />
-    <Tabs label="Calendar view" variant="pills" defaultValue="month" items={[{ value: 'month', label: 'Month' }, { value: 'week', label: 'Week' }, { value: 'day', label: 'Day' }, { value: 'agenda', label: 'Agenda' }]}>
-      <TabPanel value="month"><MonthView {...common} {...selection} month="2026-10" weekStartsOn={0} /></TabPanel>
-      <TabPanel value="week"><WeekView {...common} {...selection} weekStart="2026-10-15" /></TabPanel>
-      <TabPanel value="day"><DayView {...common} {...selection} date="2026-10-15" /></TabPanel>
-      <TabPanel value="agenda"><AgendaView {...common} {...selection} from="2026-10-12" to="2026-10-18" /></TabPanel>
-    </Tabs>
-  </div>;
-}
 export function ViewsKitPage() {
   return <Page title="Boards and calendars" lede="Deals move between stages. Meetings share a clock, a kind and a place in the week. These views own presentation and selection; products own saving and fetching.">
-    <InUse>
-      <Section title="Team calendar" lede="One controlled selection across the month, week, day and agenda. Change the view, open an event and dismiss its details with Escape."><Specimen wide caption="Arctic calendar composition"><MeetingCalendar /></Specimen></Section>
-    </InUse>
     <Section title="Board" lede="Deals or tasks as cards in stage columns, moved by dragging, a Move menu or the keyboard. A column's limit warns without blocking a move. A column loaded in part declares its true count, and its foot says how many it does not hold. Groups caption runs of columns, such as leads before opportunities; on a narrow board the tabs name each column instead.">
-      <Specimen wide caption="Controlled pipeline: groups over ghost lead columns and stages, urgent cards, totals, stage bars and an advisory limit"><Pipeline /></Specimen>
       <div className="sr-grid">
         <Specimen caption="Narrow frame, one column per view"><div style={{ width: '100%', maxWidth: 340 }}><Board label="Mobile pipeline" defaultColumns={opportunities.slice(0, 3)} /></div></Specimen>
         <Specimen caption="Disabled moves"><Board label="Sync in progress" defaultColumns={opportunities.slice(0, 1)} disabled /></Specimen>
@@ -126,35 +87,10 @@ export function ViewsKitPage() {
         <Specimen caption="Long title, 240px"><div style={{ width: '100%', maxWidth: 240 }}><BoardCard title="Meridian Logistics international operations and regional dispatch" meta="A phased rollout across six depots, with onboarding for each local team." /></div></Specimen>
       </div>
     </Section>
-    <Section title="WeekView" lede="A week of meetings on an hourly grid in one time zone. Meetings that overlap sit side by side, each at least half the day wide, with the later start drawn above. The now tag sits in the hour gutter, clear of every title.">
-      <Specimen wide caption="Monday first, all-day overflow, overlaps side by side and the now tag in the gutter"><WeekView {...common} weekStart="2026-10-15" defaultSelectedId="brightpath" /></Specimen>
-      <Specimen wide caption="Sunday first, another timezone"><WeekView {...common} weekStart="2026-10-15" weekStartsOn={0} timeZone="America/New_York" workingHour={4} /></Specimen>
-      <div className="sr-grid"><Specimen caption="360px frame, one contained scroll region"><div style={{ width: '100%', maxWidth: 360 }}><WeekView {...common} weekStart="2026-10-15" /></div></Specimen><Specimen caption="Empty week"><WeekView events={[]} timeZone="UTC" weekStart="2026-11-02" /></Specimen></div>
-    </Section>
-    <Section title="DayView" lede="One day's meetings on the same hourly grid. A short meeting shows only its title; the full time stays in its details.">
-      <Specimen wide caption="Working day"><DayView {...common} date="2026-10-15" /></Specimen>
-      <Specimen caption="Narrow day, 280px"><div style={{ width: '100%', maxWidth: 280 }}><DayView {...common} date="2026-10-15" /></div></Specimen>
-    </Section>
-    <Section title="CalendarEventBlock" lede="The same event block and details in a compact preview. Its time becomes a start time in a narrow frame, then yields to the title below 72px. A glyph and an outcome word follow the time; the outcome takes a status tone and its glyph, never the accent.">
-      <div className="sr-grid">
-        {states.map((state, index) => <Specimen key={state} caption={`Event: ${state}`}><Force state={state} target=".fx-calendar-event"><CalendarEventBlock event={events[index]} timeZone="Europe/London" /></Force></Specimen>)}
-        <Specimen caption="Selected event"><CalendarEventBlock event={events[3]} timeZone="Europe/London" defaultSelectedId="design" /></Specimen>
-        <Specimen caption="Read-only event"><CalendarEventBlock event={events[4]} timeZone="Europe/London" readOnly /></Specimen>
-        <Specimen caption="Disabled event"><CalendarEventBlock event={events[5]} timeZone="Europe/London" disabled /></Specimen>
-        <Specimen caption="Loading event"><CalendarEventBlock event={events[6]} timeZone="Europe/London" loading /></Specimen>
-        <Specimen caption="Narrow block, 100px"><div style={{ width: '100%', maxWidth: 100 }}><CalendarEventBlock event={events[1]} timeZone="Europe/London" /></div></Specimen>
-        <Specimen caption="Title only, 68px"><div style={{ width: '100%', maxWidth: 68 }}><CalendarEventBlock event={events[2]} timeZone="Europe/London" /></div></Specimen>
-        {(['danger', 'warning', 'success', 'info'] as const).map(tone => <Specimen key={tone} caption={`Glyph and outcome, ${tone} tone`}><CalendarEventBlock timeZone="Europe/London" event={{ ...events[1], id: `tone-${tone}`, icon: <Icon name="bot" />, outcome: { danger: 'Not admitted', warning: 'Waiting to join', success: 'Recorded', info: 'Shared with you' }[tone], tone }} /></Specimen>)}
-      </div>
-    </Section>
     <Section title="MonthView" lede="A month of meetings that fills its card, three to a day, with the rest behind a +n more link. Each event leads with its title, then its time, a glyph and an outcome word in its status tone. The legend counts the month, and may name a glyph the events draw. Under a 640px frame the month becomes its agenda. Today is underlined in ink.">
       <Specimen wide caption="Sunday-first month, selection, cancellation, glyphs with their key in the legend, toned outcomes and +n more"><MonthView {...common} month="2026-10" weekStartsOn={0} defaultSelectedId="meridian" legendExtra={<><Icon name="bot" />Notetaker will join</>} /></Specimen>
       <Specimen wide caption="Kind glyphs on the tags and leading each time; a private meeting's lock before its title, beside the bot"><MonthView {...common} events={glyphed} month="2026-10" weekStartsOn={0} legendExtra={<><Icon name="bot" />Notetaker will join</>} /></Specimen>
       <div className="sr-grid"><Specimen caption="Under 640px, the month's agenda"><div style={{ width: '100%', maxWidth: 320 }}><MonthView {...common} month="2026-10" /></div></Specimen><Specimen caption="Empty month"><MonthView events={[]} month="2026-11" timeZone="UTC" /></Specimen></div>
-    </Section>
-    <Section title="AgendaView" lede="Meetings as a list by day, skipping the empty days. Use it on a phone, or for the week ahead.">
-      <Specimen wide caption="Selected event, kind tags, faces and cancellation"><AgendaView {...common} from="2026-10-12" to="2026-10-18" defaultSelectedId="personal" /></Specimen>
-      <div className="sr-grid"><Specimen caption="No meetings"><AgendaView {...common} from="2026-11-01" to="2026-11-07" /></Specimen><Specimen caption="Long titles and faces at 280px"><div style={{ width: '100%', maxWidth: 280 }}><AgendaView {...common} events={events.slice(3, 5)} from="2026-10-15" to="2026-10-15" /></div></Specimen></div>
     </Section>
   </Page>;
 }

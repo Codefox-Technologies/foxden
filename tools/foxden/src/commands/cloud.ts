@@ -1,10 +1,10 @@
 /**
- * `foxden cloud`: a server for someone who has never rented one. It asks
+ * `foxden server rent`: a server for someone who has never rented one. It asks
  * what will run on it, which cloud, and where; works out the size from the
  * products' own floors; walks the person to a credential in that cloud's own
  * console, step by step; shows the price before anything is spent; then has
  * Terraform rent it in THEIR account, waits for it to boot, and saves it as the
- * connected box: so `foxden init` runs there next.
+ * connected box: so `foxden install` runs there next.
  *
  * Not a hosting middleman (PRD §3): the cloud bills the operator, foxden holds
  * no account, and the Terraform it writes is plain files in
@@ -20,7 +20,8 @@ import type { FetchLike } from "../adapters/issuer.ts";
 import { LocalRunner } from "../adapters/local-runner.ts";
 import { shellQuote } from "../adapters/ssh-runner.ts";
 import { homeDir } from "../auth/credentials.ts";
-import { catalog, disabledProducts, displayWord, withInstallSwitch } from "../catalog.ts";
+import { appIds, wordsAt } from "../app-words.ts";
+import { ADMIN_APP_ID, displayWord, fullName } from "../catalog.ts";
 import { createDisposition, createServer, destroyServer, CloudError, type Account, type CloudDeps, type Progress, type Rung } from "../cloud/create.ts";
 import {
   credentialsPath,
@@ -33,6 +34,7 @@ import {
   type ResolvedAccount,
 } from "../cloud/credentials.ts";
 import { detectAccounts } from "../cloud/detect.ts";
+import { hasDesktop, openPage, receipt, stepLinks } from "../cloud/guide.ts";
 import { AddressError, giveAddress, hostedIssuer, installRenewer, releaseAddress, RESPONDER_SECONDS } from "../cloud/hosted.ts";
 import { PROVIDERS, RELEASE_PROVIDERS, providerFor, releaseCloudNames } from "../cloud/providers/index.ts";
 import type { AccountField, CloudProvider, Continent, FoundAccount, Region } from "../cloud/providers/types.ts";
@@ -57,14 +59,14 @@ import { MUTE_LADDER, ladder, type Ladder, type LadderDeps } from "../term/ladde
 import { motion } from "../term/motion.ts";
 import { columns, paint, wrap } from "../term/render.ts";
 import { stripEscapes } from "../term/untrusted.ts";
-import { emitHelp, flagFailure, GLOBAL_FLAGS, truncateArg, wantsHelp } from "../term/usage.ts";
+import { emitHelp, flagFailure, GLOBAL_FLAGS, truncateArg, wantsHelp, wantsJson } from "../term/usage.ts";
 import { splitTarget } from "../target.ts";
 import { freeAddressGiven } from "./init/address.ts";
 import { productHost } from "./init/plan.ts";
 import { resolveProducts } from "./init/select-products.ts";
 import { sleep as defaultSleep } from "../term/sleep.ts";
 
-const USAGE = "foxden cloud: usage: foxden cloud [providers [<id>] | create | list | destroy [<name>]]";
+const USAGE = "foxden server rent: usage: foxden server rent [app...] [--dry-run]";
 
 const HELP = [
   USAGE,
@@ -74,8 +76,8 @@ const HELP = [
   "",
   "Options",
   "  --provider <id>         hetzner for the Arctic soft release",
-  "  --region <id>           where it lives: `foxden cloud providers <id>` lists them",
-  "  --products <a,b>        size it for these products (the words init takes)",
+  "  --region <id>           where it lives: `foxden server rent --list <id>` lists them",
+  "  --products <a,b>        the apps, for a script: exactly these, without Admin",
   "  --type <name>           rent exactly this server type instead",
   "  --preset <id>           Arctic on Hetzner: standard (default), team, enterprise,",
   "                          enterprise-team; starter needs more disk, advanced unvalidated",
@@ -89,19 +91,20 @@ const HELP = [
   "                          profile, a doctl context): `cloud providers <id>`",
   "  --credentials-file <f>  the cloud's KEY=value credentials (chmod 600)",
   "  --save-credentials      keep credentials you type for next time, unasked",
-  "  --no-connect            do not save it as the box commands run on",
+  "  --no-connect            do not save it as the server commands run on",
   "  --forget                destroy: one already deleted in the cloud's console",
   "  --dry-run               say what it would rent and the price; change nothing",
   "  --yes, -y               rent (or destroy) without asking",
   "  --json                  one JSON document",
   "",
   "Examples",
-  "  foxden cloud                               the wizard: what, which cloud, where",
-  "  foxden cloud providers                     Hetzner setup for this release",
-  "  foxden cloud providers hetzner             its places, sizes and sign-up steps",
-  "  foxden cloud create --provider hetzner --region nbg1 --products fennec --yes",
-  "  foxden cloud list                          what foxden rented, and the cost",
-  "  foxden cloud destroy foxden-fennec         delete it, and stop paying for it",
+  "  foxden server rent                               asks which apps, which cloud, and where",
+  "  foxden server rent customers forms               big enough for these, and Admin",
+  "  foxden server rent --list                     Hetzner setup for this release",
+  "  foxden server rent --list hetzner             its places, sizes and sign-up steps",
+  "  foxden server rent --provider hetzner --region nbg1 --products fennec --yes",
+  "  foxden server list                          what foxden rented, and the cost",
+  "  foxden server delete foxden-fennec         delete it, and stop paying for it",
   "",
   "Credentials",
   "  Each cloud's own names (HCLOUD_TOKEN, AWS_ACCESS_KEY_ID, ...) are read from",
@@ -139,7 +142,7 @@ export interface CloudCommandDeps {
   terminal?: { caps: Capabilities } & LadderDeps;
   /** How often the boot wait polls, and when it gives up. */
   waits?: { pollMs: number; giveUpMs: number };
-  /** The hand-off to `foxden init` once the server is up; a lazy import by default. */
+  /** The hand-off to `foxden install` once the server is up; a lazy import by default. */
   init?: (args: string[], caps: Capabilities, env: Env) => Promise<number>;
   /** The IANA zone the region list leads with; `TZ`, else this machine's. */
   timeZone?: string;
@@ -155,8 +158,6 @@ interface Parsed {
   verb: Verb | null;
   /** The word after `providers` or `destroy`. */
   target?: string;
-  /** A first word that is not a verb. */
-  unknownVerb?: string;
   json: boolean;
   dryRun: boolean;
   connect: boolean;
@@ -184,10 +185,7 @@ function parse(args: readonly string[]): Parsed {
     else if (!arg.startsWith("-")) words.push(arg);
   }
   const [first, second] = words;
-  if (first !== undefined) {
-    if ((VERBS as readonly string[]).includes(first)) out.verb = first as Verb;
-    else out.unknownVerb = first;
-  }
+  if (first !== undefined) out.verb = first as Verb;
   if (second !== undefined) out.target = second;
   return out;
 }
@@ -267,7 +265,7 @@ function sizeLine(sized: Sized): string {
 }
 
 function productNames(ids: readonly string[]): string {
-  return ids.map((id) => loadManifest(id).name).join(", ");
+  return ids.map(fullName).join(", ");
 }
 
 /** What `create` needs that a flag could have said: every missing piece, named once. */
@@ -291,7 +289,14 @@ interface Ctx {
 export async function run(args: string[], deps: CloudCommandDeps = {}): Promise<number> {
   const caps = deps.caps ?? processCapabilities(args, deps.env);
   if (wantsHelp(args)) return emitHelp(args, "cloud", HELP, caps);
-  const badFlag = flagFailure("foxden cloud", args, caps, {
+  // The apps as plain words, as everywhere else: `foxden server rent customers forms`.
+  const words = wordsAt(args, new Set([...GLOBAL_FLAGS.valued, ...VALUED]));
+  if (words.length > 0 && !(VERBS as readonly string[]).includes(args[words[0]!]!)) {
+    const named = appIds(words.map((i) => args[i]!));
+    if ("problem" in named) return failJson(wantsJson(args), `foxden server rent: ${named.problem}`, { caps });
+    args = [...args.filter((_, i) => !words.includes(i)), "--products", [...new Set([...named.ids, ADMIN_APP_ID])].join(",")];
+  }
+  const badFlag = flagFailure("foxden server rent", args, caps, {
     boolean: BOOLEAN,
     valued: VALUED,
     positionals: (words) => (words[0] === "destroy" || words[0] === "providers" ? 2 : 1),
@@ -302,8 +307,8 @@ export async function run(args: string[], deps: CloudCommandDeps = {}): Promise<
   if (splitTarget(args).host !== undefined) {
     return failJson(
       json,
-      "foxden cloud: --host names a box that already exists; `cloud` rents a new one from this machine.\n" +
-        "  → foxden cloud create   rent one, and connect to it",
+      "foxden server rent: --host names a server that already exists; `cloud` rents a new one from this machine.\n" +
+        "  → foxden server rent   rent one, and connect to it",
       { caps },
     );
   }
@@ -312,25 +317,18 @@ export async function run(args: string[], deps: CloudCommandDeps = {}): Promise<
   if (misread !== undefined) {
     return failJson(
       json,
-      `foxden cloud: ${misread} is not one of cloud's options.\n` +
-        (misread === "--identity" ? "  → foxden cloud create --ssh-key <file>   sign in to the new server with your own key" : "  → foxden cloud create --products <a,b>   size it for these products"),
-      { caps },
-    );
-  }
-  if (parsed.unknownVerb !== undefined) {
-    return failJson(
-      json,
-      `foxden cloud: unknown verb "${truncateArg(parsed.unknownVerb)}".\n  ${USAGE.replace(/^foxden cloud: /, "")}\n  → foxden cloud --help   every verb and option`,
+      `foxden server rent: ${misread} is not one of cloud's options.\n` +
+        (misread === "--identity" ? "  → foxden server rent --ssh-key <file>   sign in to the new server with your own key" : "  → foxden server rent --products <a,b>   size it for these apps"),
       { caps },
     );
   }
   const env = deps.env ?? {};
   const cloud = cloudDir(env);
-  if (cloud === null) return failJson(json, "foxden cloud: no home directory to keep the server's files in; set HOME.", { caps, code: 3 });
+  if (cloud === null) return failJson(json, "foxden server rent: no home directory to keep the server's files in; set HOME.", { caps, code: 3 });
   const ctx = ctxFor(args, caps, env, json, cloud, deps);
 
   let verb = parsed.verb;
-  // `foxden cloud --provider hetzner …` means create: every option belongs to a verb, and most to that one.
+  // `foxden server rent --provider hetzner …` means create: every option belongs to a verb, and most to that one.
   if (verb === null && parsed.given.length > 0) verb = "create";
   if (verb === null) {
     if (!caps.interactive || json) verb = "list";
@@ -356,10 +354,10 @@ export async function run(args: string[], deps: CloudCommandDeps = {}): Promise<
   }
   const stray = parsed.given.filter((f) => !FLAGS_FOR[verb!].includes(f));
   if (stray.length > 0) {
-    return failJson(json, `foxden cloud: ${stray.join(", ")} ${stray.length === 1 ? "does" : "do"} not apply to \`cloud ${verb}\`.\n  → foxden cloud --help   which options each verb takes`, { caps });
+    return failJson(json, `foxden server rent: ${stray.join(", ")} ${stray.length === 1 ? "does" : "do"} not apply to \`cloud ${verb}\`.\n  → foxden server rent --help   which options each verb takes`, { caps });
   }
   if (verb !== "providers" && verb !== "destroy" && parsed.target !== undefined) {
-    return failJson(json, `foxden cloud: unexpected extra argument "${truncateArg(parsed.target)}"; \`cloud ${verb}\` takes none.\n  → foxden cloud --help   every verb and option`, { caps });
+    return failJson(json, `foxden server rent: unexpected extra argument "${truncateArg(parsed.target)}"; \`cloud ${verb}\` takes none.\n  → foxden server rent --help   every verb and option`, { caps });
   }
 
   switch (verb) {
@@ -379,7 +377,7 @@ function ctxFor(args: readonly string[], caps: Capabilities, env: Env, json: boo
 }
 
 function bye(caps: Capabilities): number {
-  note("foxden cloud: cancelled; nothing was rented or changed.", undefined, caps);
+  note("foxden server rent: cancelled; nothing was rented or changed.", undefined, caps);
   return 130;
 }
 
@@ -462,9 +460,9 @@ async function providers(parsed: Parsed, ctx: Ctx): Promise<number> {
       true,
     ),
     "",
-    paint(caps, "  Prices are estimates for one product (2 vCPU, 4 GB) from each cloud's price page.", "dim"),
-    "  → foxden cloud providers <id>   its places, sizes, and where to get the credential",
-    "  → foxden cloud create           rent one (the wizard)",
+    paint(caps, "  Prices are estimates for one app (2 vCPU, 4 GB) from each cloud's price page.", "dim"),
+    "  → foxden server rent --list <id>   its places, sizes, and where to get the credential",
+    "  → foxden server rent           rent one (the wizard)",
   ];
   help(lines.join("\n"), caps);
   return 0;
@@ -482,7 +480,7 @@ function describe(p: CloudProvider): Record<string, unknown> {
     types: p.types,
     pricing: p.pricing,
     account: {
-      fields: p.account.fields.map((f) => ({ env: f.env, label: f.label, secret: f.secret, optional: f.optional === true, ambientCovers: f.ambientCovers === true })),
+      fields: p.account.fields.map((f) => ({ env: f.env, label: f.label, secret: f.secret, optional: f.optional === true, ambientCovers: f.ambientCovers === true, getUrl: f.getUrl ?? null, getHint: f.getHint ?? null })),
       ambient: p.account.ambient.map((a) => a.label),
       steps: p.account.steps,
       permissions: p.account.permissions,
@@ -500,7 +498,7 @@ function providerPage(p: CloudProvider, ready: string | null, accounts: readonly
           "",
           "Signed in on this machine",
           ...accounts.flatMap((a) => wrap(`  · ${accountLine(a)}${a.active ? " (the one in use)" : ""}`, caps.columns, 4)),
-          `  → foxden cloud create --provider ${p.id} --account <name>   rent with another of them`,
+          `  → foxden server rent --provider ${p.id} --account <name>   rent with another of them`,
         ]
       : []),
     "",
@@ -516,12 +514,16 @@ function providerPage(p: CloudProvider, ready: string | null, accounts: readonly
     "",
     "Getting the credential",
     ...p.account.steps.flatMap((s, i) => wrap(`  ${i + 1}. ${s}`, caps.columns, 3)),
+    ...p.account.fields.filter((f) => f.getUrl !== undefined).flatMap((f) => [
+      ...wrap(`  ${f.label}: ${f.getUrl}`, caps.columns, 4),
+      ...(f.getHint ? wrap(`    then ${f.getHint}`, caps.columns, 4) : []),
+    ]),
     ...wrap(`  It needs: ${p.account.permissions}.`, caps.columns),
     ...(p.account.ambient.length > 0 ? wrap(`  Already signed in? foxden uses ${p.account.ambient.map((a) => a.label).join(", or ")}.`, caps.columns) : []),
     ...wrap(`  Or set ${p.account.fields.map((f) => f.env).join(", ")} in the environment.`, caps.columns),
     ...(p.prerequisites.length > 0 ? ["", "Before the first one", ...p.prerequisites.flatMap((s) => wrap(`  · ${s}`, caps.columns, 2))] : []),
     "",
-    `  → foxden cloud create --provider ${p.id}   rent one there`,
+    `  → foxden server rent --provider ${p.id}   rent one there`,
   ];
   return lines.join("\n");
 }
@@ -529,8 +531,8 @@ function providerPage(p: CloudProvider, ready: string | null, accounts: readonly
 function unknownProvider(word: string, ctx: Ctx): number {
   return failJson(
     ctx.json,
-    `foxden cloud: no cloud called "${truncateArg(word)}"; foxden rents from ${PROVIDERS.map((p) => p.id).join(", ")}.\n` +
-      "  → foxden cloud providers   what each one is, and needs",
+    `foxden server rent: no cloud called "${truncateArg(word)}"; foxden rents from ${PROVIDERS.map((p) => p.id).join(", ")}.\n` +
+      "  → foxden server rent --list   what each one is, and needs",
     { caps: ctx.caps },
   );
 }
@@ -547,7 +549,7 @@ async function list(ctx: Ctx): Promise<number> {
     return 0;
   }
   if (servers.length === 0) {
-    help(["No servers rented with foxden on this machine.", "  → foxden cloud   rent one (the wizard)"].join("\n"), caps);
+    help(["No servers rented with foxden on this machine.", "  → foxden server rent   rent one (the wizard)"].join("\n"), caps);
     return 0;
   }
   const lines = [
@@ -583,9 +585,9 @@ async function list(ctx: Ctx): Promise<number> {
   const unreleased = servers.find((s) => s.status === "destroyed" && s.address !== undefined);
   lines.push(
     ...arrows([
-      ...(failed ? [[`foxden cloud create --name ${failed.name}`, `pick up where ${failed.name} stopped`] as const] : []),
-      ...(unreleased ? [[`foxden cloud destroy ${unreleased.name}`, `release ${unreleased.address!.fqdn}`] as const] : []),
-      ...(live.length > 0 ? [["foxden cloud destroy <name>", "delete one, and stop paying for it"] as const] : []),
+      ...(failed ? [[`foxden server rent --name ${failed.name}`, `pick up where ${failed.name} stopped`] as const] : []),
+      ...(unreleased ? [[`foxden server delete ${unreleased.name}`, `release ${unreleased.address!.fqdn}`] as const] : []),
+      ...(live.length > 0 ? [["foxden server delete <name>", "delete one, and stop paying for it"] as const] : []),
     ]),
   );
   help(lines.join("\n"), caps);
@@ -616,7 +618,7 @@ async function readCredentialsFile(path: string, provider: CloudProvider, ctx: C
   const read = readFieldsFile(provider, await ctx.fs.readFile(path), path);
   for (const p of read.problems) problems.push({ text: p, code: 2 });
   if (mode & 0o044 && provider.account.fields.some((f) => f.secret && read.values[f.env])) {
-    note(`foxden cloud: ${shown} holds a secret and other users can read it.\n  → chmod 600 ${shellQuote(path)}   let only you read it`, "warn", ctx.caps);
+    note(`foxden server rent: ${shown} holds a secret and other users can read it.\n  → chmod 600 ${shellQuote(path)}   let only you read it`, "warn", ctx.caps);
   }
   return { values: read.values, problems };
 }
@@ -675,7 +677,7 @@ async function chooseAccount(
         text:
           accounts.length > 0
             ? `this machine is signed in to no ${provider.name} account "${truncateArg(pinned)}"; it has ${accounts.map((a) => a.name).join(", ")}`
-            : `--account "${truncateArg(pinned)}": this machine is signed in to no ${provider.name} account at all\n    → foxden cloud providers ${provider.id}   where foxden looks, and how to sign in`,
+            : `--account "${truncateArg(pinned)}": this machine is signed in to no ${provider.name} account at all\n    → foxden server rent --list ${provider.id}   where foxden looks, and how to sign in`,
         code: 2,
       });
     } else {
@@ -704,7 +706,7 @@ async function chooseAccount(
     if (recorded !== undefined && !interactive) {
       // Another account would not find the server, and a destroy that finds nothing reports it gone.
       problems.push({
-        text: `it was rented through ${provider.name} account "${recorded}", and this machine is not signed in to that one now; sign in to it again, or pass its credentials\n    → foxden cloud providers ${provider.id}   the accounts this machine has`,
+        text: `it was rented through ${provider.name} account "${recorded}", and this machine is not signed in to that one now; sign in to it again, or pass its credentials\n    → foxden server rent --list ${provider.id}   the accounts this machine has`,
         code: 2,
       });
     } else if (accounts.length === 1 && recorded === undefined) found = accounts[0]!;
@@ -742,9 +744,40 @@ async function chooseAccount(
     note("", undefined, ctx.caps);
     const all = resolved.missing.length === provider.account.fields.filter((f) => !f.optional).length;
     const what = all ? provider.needs : resolved.missing.map((f) => f.label).join(" and ");
-    note(`${provider.name} needs ${what} from your account. Here is where to get ${resolved.missing.length === 1 ? "it" : "them"}:`, undefined, ctx.caps);
-    provider.account.steps.forEach((step, i) => note(`  ${i + 1}. ${step}`, undefined, ctx.caps));
+    note(`${provider.name} needs ${what} from your account.`, undefined, ctx.caps);
     note(paint(ctx.caps, `  It needs: ${provider.account.permissions}.`, "dim"), undefined, ctx.caps);
+    const desktop = hasDesktop(ctx.caps.platform, ctx.env);
+    /** One page, one line, and the click that is left on it. */
+    const showPage = (field: AccountField): void => {
+      if (field.getUrl === undefined) return;
+      note(`  ${field.label}: ${field.getUrl}`, undefined, ctx.caps);
+      if (field.getHint !== undefined) note(paint(ctx.caps, `    then ${field.getHint}`, "dim"), undefined, ctx.caps);
+    };
+    /** The steps one at a time, Enter to go on; a step's pages each on a line of their own. A walk beats the old
+     * numbered wall here: six steps on screen at once buried the one link a person needs, and select keeps the
+     * Enter-to-continue the other wizard questions already teach. */
+    const walk = async (): Promise<symbol | undefined> => {
+      const steps = provider.account.steps;
+      for (const [i, step] of steps.entries()) {
+        note("", undefined, ctx.caps);
+        note(`  ${i + 1} of ${steps.length}. ${step}`, undefined, ctx.caps);
+        for (const link of stepLinks(step)) note(`     ${link}`, undefined, ctx.caps);
+        if (i === steps.length - 1) break;
+        const next = await ctx.ask.select({
+          message: "Press Enter for the next step",
+          options: [
+            { value: "next", label: "next step", recommended: true },
+            { value: "done", label: "that is enough", hint: "go on to the prompt" },
+          ],
+          initialValue: "next",
+        });
+        if (cancelled(next)) return next;
+        if (next === "done") break;
+      }
+      return undefined;
+    };
+    let walked = false;
+    let offered = false;
     for (const field of [...resolved.missing]) {
       const validate = (value: string): string | undefined => {
         if (value.trim() === "") return `${field.label} is needed to go on`;
@@ -755,15 +788,52 @@ async function chooseAccount(
       // A masked prompt cannot validate as it is typed, so a wrong paste is said and asked again: three times.
       let value = "";
       let why: string | undefined = "";
-      for (let attempt = 0; attempt < 3 && why !== undefined; attempt++) {
+      let wrong = 0;
+      let offer = !offered;
+      showPage(field);
+      // An empty Enter at a secret prompt is "not yet", not a wrong try: it goes back to the choice. Only a
+      // pasted value that fails its shape counts, three times.
+      while (wrong < 3 && why !== undefined) {
+        if (offer) {
+          offered = true;
+          const choice = await ctx.ask.select({
+            message: `Getting the ${provider.name} ${field.label}`,
+            options: [
+              ...(field.getUrl !== undefined && desktop ? [{ value: "open", label: "open the page in my browser", recommended: true }] : []),
+              { value: "have", label: "I already have it", ...(field.getUrl !== undefined && desktop ? {} : { recommended: true }) },
+              { value: "steps", label: walked ? "show the steps again" : "walk me through the steps" },
+            ],
+          });
+          if (cancelled(choice)) return choice;
+          if (choice === "steps") {
+            walked = true;
+            const stopped = await walk();
+            if (stopped) return stopped;
+            showPage(field);
+            continue;
+          }
+          if (choice === "open" && field.getUrl !== undefined) {
+            if (await openPage(ctx.runner, ctx.caps.platform, field.getUrl)) note(paint(ctx.caps, "  Opened it in your browser.", "dim"), undefined, ctx.caps);
+            else note(`  Could not open a browser here. Open this page yourself:\n  ${field.getUrl}`, "warn", ctx.caps);
+          }
+        }
+        offer = false;
         const answer = field.secret
-          ? await ctx.ask.password({ message: `${provider.name} ${field.label} (paste it; it is not shown)` })
+          ? await ctx.ask.password({ message: `${provider.name} ${field.label} (paste it; it is not shown; Enter alone goes back)` })
           : await ctx.ask.text({ message: `${provider.name} ${field.label}`, validate });
         if (cancelled(answer)) return answer;
         value = answer.trim();
+        if (field.secret && value === "") {
+          offer = true;
+          continue;
+        }
         why = validate(value);
-        if (why !== undefined) note(`  ${why}`, "warn", ctx.caps);
+        if (why !== undefined) {
+          wrong++;
+          note(`  ${why}`, "warn", ctx.caps);
+        }
       }
+      if (why === undefined && field.secret) note(paint(ctx.caps, `  ${receipt(value)}`, "dim"), undefined, ctx.caps);
       if (why !== undefined) {
         problems.push({ text: `${field.env}: ${why}`, code: 2 });
         continue;
@@ -773,7 +843,7 @@ async function chooseAccount(
   }
   for (const field of resolved.missing) {
     problems.push({
-      text: `no ${provider.name} ${field.label}; set ${field.env} in the environment or in --credentials-file\n    → foxden cloud providers ${provider.id}   where to get it`,
+      text: `no ${provider.name} ${field.label}; set ${field.env} in the environment or in --credentials-file\n    → foxden server rent --list ${provider.id}   where to get it`,
       code: 2,
     });
   }
@@ -870,7 +940,7 @@ function runFailure(err: unknown, ctx: Ctx, next: string[], extra: Record<string
   if (err instanceof RunnerError && isMissingExecutable(err)) {
     return failJson(
       ctx.json,
-      `foxden cloud: ${err.argv[0]} is not installed on this machine, and renting a server needs it.\n` +
+      `foxden server rent: ${err.argv[0]} is not installed on this machine, and renting a server needs it.\n` +
         (err.argv[0] === "ssh-keygen" || err.argv[0] === "ssh"
           ? "  → install the OpenSSH client (it comes with macOS and most Linux desktops), then run this again"
           : "  → install curl, or OpenTofu (https://opentofu.org/docs/intro/install/), then run this again"),
@@ -885,7 +955,7 @@ function runFailure(err: unknown, ctx: Ctx, next: string[], extra: Record<string
     .slice(0, 8)
     .map((l) => `  ${l}`);
   const code = err instanceof CloudError ? err.exitCode : 1;
-  return failJson(ctx.json, [`foxden cloud: ${stripEscapes(message)}`, ...observed, ...next].join("\n"), { caps: ctx.caps, code, extra: { ...extra, ...(detail ? { detail } : {}) } });
+  return failJson(ctx.json, [`foxden server rent: ${stripEscapes(message)}`, ...observed, ...next].join("\n"), { caps: ctx.caps, code, extra: { ...extra, ...(detail ? { detail } : {}) } });
 }
 
 /** Adjacent `→` lines, the second column padded from the longest command, as the copy standard asks. */
@@ -931,31 +1001,26 @@ async function pickProducts(parsed: Parsed, ctx: Ctx, interactive: boolean): Pro
       // The install switch only: a server is never rented for a product init will then refuse.
       env: { FOXDEN_DISABLED_PRODUCTS: ctx.env.FOXDEN_DISABLED_PRODUCTS },
       caps: ctx.caps,
-      // Sized after selection: the wizard's fit check must not refuse here.
-      box: { vcpu: 1024, ramGb: 4096, freeDiskGb: 1_000_000 },
-      note: (line) => {
-        if (!ctx.json) note(line, undefined, ctx.caps);
-      },
-      motion: false,
+      // Sized for the apps once they are known.
+      box: null,
     });
     return selection.ok
       ? { ids: selection.ids }
-      : { problem: { text: selection.message.replace(/^foxden init: /, ""), code: selection.exitCode } };
+      : { problem: { text: selection.message.replace(/^foxden install: /, ""), code: selection.exitCode } };
   };
   if (flag !== undefined) return resolve(flag);
   if (parsed.flags["--type"] !== undefined) return { ids: [] };
   if (!interactive) return null;
-  const off = disabledProducts(ctx.env);
-  const options = withInstallSwitch(catalog(), "ids" in off ? off.ids : [])
-    .filter((c) => c.installable)
-    .map((c) => ({ value: c.id, label: c.name, hint: c.summary }));
-  for (;;) {
-    const picked = await ctx.ask.multiselect({ message: "What will run on it? (space to pick, enter when done)", options });
-    if (cancelled(picked)) return picked;
-    const got = await resolve(picked.join(","));
-    if ("ids" in got) return got;
-    note(`foxden cloud: ${got.problem.text}`, "warn", ctx.caps);
-  }
+  const picked = await resolveProducts({
+    args: [],
+    env: { FOXDEN_DISABLED_PRODUCTS: ctx.env.FOXDEN_DISABLED_PRODUCTS },
+    caps: ctx.caps,
+    box: null,
+    person: true,
+    ask: ctx.ask,
+  });
+  if (picked.ok) return { ids: picked.ids };
+  return picked.exitCode === 130 ? Symbol("stopped") : { problem: { text: picked.message.replace(/^foxden install: /, ""), code: picked.exitCode } };
 }
 
 /**
@@ -970,7 +1035,7 @@ export async function rentForConnect(
   deps: CloudCommandDeps & { caps: Capabilities; env: Env; args?: readonly string[]; next?: "init" | "say" },
 ): Promise<number> {
   const cloud = cloudDir(deps.env);
-  if (cloud === null) return failJson(false, "foxden cloud: no home directory to keep the server's files in; set HOME.", { caps: deps.caps, code: 3 });
+  if (cloud === null) return failJson(false, "foxden server rent: no home directory to keep the server's files in; set HOME.", { caps: deps.caps, code: 3 });
   const args = deps.args ?? [];
   const ctx = ctxFor(args, { ...deps.caps, yes: false }, deps.env, false, cloud, deps);
   return create(parse(["create", ...args]), ctx, deps, { next: deps.next ?? "say" });
@@ -982,7 +1047,7 @@ function unfinished(s: CloudServer): boolean {
 }
 
 /**
- * `next` is what follows a rent: `ask` (`foxden cloud`) offers to install now; `say` prints the next commands;
+ * `next` is what follows a rent: `ask` (`foxden server rent`) offers to install now; `say` prints the next commands;
  * `init` says nothing, because init is already carrying on.
  */
 async function create(parsed: Parsed, ctx: Ctx, deps: CloudCommandDeps, opts: { next: "ask" | "say" | "init" }): Promise<number> {
@@ -999,8 +1064,8 @@ async function create(parsed: Parsed, ctx: Ctx, deps: CloudCommandDeps, opts: { 
     (giving ??= freeAddressGiven({ localFs: ctx.fs, env: ctx.env, caps, fetch: deps.fetch ?? fetch }));
   if (offline) {
     // Two contradicting asks is the command that was wrong; offline alone is this machine's state.
-    if ("problem" in wanted) return failJson(json, `foxden cloud: ${wanted.problem.text}`, { caps, code: wanted.problem.code });
-    return failJson(json, "foxden cloud: renting a server needs the network, and foxden is offline (--offline or FOXDEN_OFFLINE).\n  → unset FOXDEN_OFFLINE, then run this again", { caps, code: 3 });
+    if ("problem" in wanted) return failJson(json, `foxden server rent: ${wanted.problem.text}`, { caps, code: wanted.problem.code });
+    return failJson(json, "foxden server rent: renting a server needs the network, and foxden is offline (--offline or FOXDEN_OFFLINE).\n  → unset FOXDEN_OFFLINE, then run this again", { caps, code: 3 });
   }
   const problems: Problem[] = [];
   if ("problem" in wanted) problems.push(wanted.problem);
@@ -1105,7 +1170,7 @@ async function create(parsed: Parsed, ctx: Ctx, deps: CloudCommandDeps, opts: { 
       } else if (demand !== null && (sized.type.vcpu < demand.vcpu || sized.type.ramGb < demand.ramGb || (sized.type.includedDiskGb !== null && sized.type.includedDiskGb < diskFor(demand, provider.minDiskGb)))) {
         problems.push({ text: `${typeWord} (${sized.type.vcpu} vCPU, ${sized.type.ramGb} GB) is smaller than ${productNames(products)} need (${demand.vcpu} vCPU, ${demand.ramGb} GB, ${diskFor(demand, provider.minDiskGb)} GB provisioned disk including OS/reserve). Choose a larger type.${arcticOnly && typeWord === "cx23" ? " CX23 cannot fit the current Arctic disk floor." : ""}`, code: 2 });
       } else if (demand?.sustainedCpu === true && sized.type.cpu === "burstable") {
-        problems.push({ text: `${typeWord} is burstable: once its CPU credits run out it drops to a fraction of each vCPU, and ${productNames(products)} keeps its CPUs busy for hours. Pick a size marked shared or dedicated in \`foxden cloud providers ${provider.id}\``, code: 2 });
+        problems.push({ text: `${typeWord} is burstable: once its CPU credits run out it drops to a fraction of each vCPU, and ${productNames(products)} keeps its CPUs busy for hours. Pick a size marked shared or dedicated in \`foxden server rent --list ${provider.id}\``, code: 2 });
       }
     } else if (demand !== null) {
       sized = pickType(provider, demand, where);
@@ -1133,7 +1198,7 @@ async function create(parsed: Parsed, ctx: Ctx, deps: CloudCommandDeps, opts: { 
     const wanted = [...products].sort().join(",");
     const same = records.find((s) => unfinished(s) && s.provider === provider!.id && s.region === region && [...s.products].sort().join(",") === wanted);
     if (same && presetWord !== undefined && preset && (same.type !== preset.type || (same.tier !== undefined && same.tier !== preset.tier))) {
-      return failJson(json, `foxden cloud: ${same.name} is unfinished with a different preset. Resume it with --name ${same.name}, or use a different --name to deliberately rent another server.`, { caps, code: 2, extra: { rented: false } });
+      return failJson(json, `foxden server rent: ${same.name} is unfinished with a different preset. Resume it with --name ${same.name}, or use a different --name to deliberately rent another server.`, { caps, code: 2, extra: { rented: false } });
     }
     if (same !== undefined && (parsed.flags["--type"] === undefined || parsed.flags["--type"] === same.type)) {
       resuming = same;
@@ -1167,9 +1232,9 @@ async function create(parsed: Parsed, ctx: Ctx, deps: CloudCommandDeps, opts: { 
     if (disposition.kind === "refuse") {
       const finish =
         record?.status === "destroying"
-          ? `\n    → foxden cloud destroy ${name}   finish giving it back`
+          ? `\n    → foxden server delete ${name}   finish giving it back`
           : record?.status === "destroyed" && record.address !== undefined
-            ? `\n    → foxden cloud destroy ${name}   release it`
+            ? `\n    → foxden server delete ${name}   release it`
             : "";
       problems.push({ text: disposition.why + finish, code: 2 });
     }
@@ -1188,8 +1253,8 @@ async function create(parsed: Parsed, ctx: Ctx, deps: CloudCommandDeps, opts: { 
       // A name given before its box renewed it (or by a foxden from before the lease): set the box to, and only that.
       if (up.address !== undefined && up.address.renewing === undefined && !parsed.dryRun) return renewerAgain(up, ctx, deps);
       if (json) emitJson({ ...(parsed.dryRun ? { dryRun: true } : {}), rented: false, already: true, server: publicServer(up), address: up.address ? "hosted" : mode, domain: up.address?.fqdn ?? null });
-      else if (retry) note(`foxden cloud: ${name} is already up at ${up.ipv4} (a run would ask Codefox for its free address); dry run, nothing changed.`, undefined, caps);
-      else note(`foxden cloud: ${name} is already up at ${up.ipv4}${up.address ? ` (${up.address.fqdn})` : ""}; nothing to rent.`, undefined, caps);
+      else if (retry) note(`foxden server rent: ${name} is already up at ${up.ipv4} (a run would ask Codefox for its free address); dry run, nothing changed.`, undefined, caps);
+      else note(`foxden server rent: ${name} is already up at ${up.ipv4}${up.address ? ` (${up.address.fqdn})` : ""}; nothing to rent.`, undefined, caps);
       return 0;
     }
   }
@@ -1213,9 +1278,9 @@ async function create(parsed: Parsed, ctx: Ctx, deps: CloudCommandDeps, opts: { 
   if (problems.length > 0) {
     const text =
       problems.length === 1
-        ? `foxden cloud: ${problems[0]!.text}`
-        : `foxden cloud: ${problems.length} things to settle first (nothing was rented):\n${problems.map((p) => `  • ${p.text}`).join("\n")}`;
-    const hint = missing.length > 0 ? "\n  → foxden cloud providers   every cloud, its regions and what it needs" : "";
+        ? `foxden server rent: ${problems[0]!.text}`
+        : `foxden server rent: ${problems.length} things to settle first (nothing was rented):\n${problems.map((p) => `  • ${p.text}`).join("\n")}`;
+    const hint = missing.length > 0 ? "\n  → foxden server rent --list   every cloud, its regions and what it needs" : "";
     return failJson(json, text + hint, { caps, code: problems[0]!.code, extra: { rented: false } });
   }
 
@@ -1250,7 +1315,7 @@ async function create(parsed: Parsed, ctx: Ctx, deps: CloudCommandDeps, opts: { 
   // What the plan's own rows may change: only what no flag, and no run being finished, already decided.
   const movable = parsed.flags["--region"] === undefined && parsed.flags["--type"] === undefined && resuming === null && demand !== null;
   const switchable = parsed.flags["--address"] === undefined;
-  // From `foxden cloud` itself, renting and installing are one decision: the button says both, and nothing asks again.
+  // From `foxden server rent` itself, renting and installing are one decision: the button says both, and nothing asks again.
   const installs = opts.next === "ask" && parsed.connect && products.length > 0;
   let installNow = false;
 
@@ -1269,14 +1334,14 @@ async function create(parsed: Parsed, ctx: Ctx, deps: CloudCommandDeps, opts: { 
       }
       if (unmet.length > 0) note(paint(caps, `  would ask for ${unmet.join(", ")}`, "dim"), undefined, caps);
       if (renewNote !== null) note(paint(caps, `  ${renewNote}`, "dim"), undefined, caps);
-      note("foxden cloud: dry run; nothing was rented.", undefined, caps);
+      note("foxden server rent: dry run; nothing was rented.", undefined, caps);
       return 0;
     }
     if (caps.yes) break;
     if (!interactive) {
       return failJson(
         json,
-        `foxden cloud: this would rent ${size.type.name} at ${p.name} (${formatUsd(size.estimateMonthlyUsd)}), and nothing here can confirm it.\n` +
+        `foxden server rent: this would rent ${size.type.name} at ${p.name} (${formatUsd(size.estimateMonthlyUsd)}), and nothing here can confirm it.\n` +
           "  → re-run with --yes to confirm, or run it on a terminal that can ask",
         { caps, code: 2, extra: { needsConfirmation: true, plan: planFor() } },
       );
@@ -1311,7 +1376,7 @@ async function create(parsed: Parsed, ctx: Ctx, deps: CloudCommandDeps, opts: { 
       break;
     }
     if (picked === "cancel") {
-      note("foxden cloud: not rented; nothing was created.", undefined, caps);
+      note("foxden server rent: not rented; nothing was created.", undefined, caps);
       // From connect or init, saying no is stopping: nothing is connected for them to go on with.
       return opts.next === "ask" ? 0 : 130;
     }
@@ -1355,13 +1420,13 @@ async function create(parsed: Parsed, ctx: Ctx, deps: CloudCommandDeps, opts: { 
       const offered = live.find((t) => t.name === size.type.name);
       if (!offered || offered.architecture !== "x86" || offered.deprecated || offered.availableIn?.(where) !== true) {
         const alternatives = demand ? typesThatFit(p, demand, where).filter((s) => live.some((t) => t.name === s.type.name && t.architecture === "x86" && !t.deprecated && t.availableIn?.(where) === true)).slice(0, 3) : [];
-        return failJson(json, `foxden cloud: ${size.type.name} is not available for a new x86-64 server in ${where}. Nothing was rented. No replacement was selected.` +
+        return failJson(json, `foxden server rent: ${size.type.name} is not available for a new x86-64 server in ${where}. Nothing was rented. No replacement was selected.` +
           (alternatives.length ? ` Available alternatives (review before buying): ${alternatives.map((s) => `${s.type.name}, ${formatUsd(s.estimateMonthlyUsd)}; use --type ${s.type.name} --tier ${tier} without --preset`).join(" | ")}` : " Try another location or retry later."),
           { caps, code: 2, extra: { rented: false, plan: planFor(), alternatives: alternatives.map((s) => ({ type: s.type.name, estimateMonthlyUsd: s.estimateMonthlyUsd })) } });
       }
       availability = "available_at_check";
     } catch {
-      return failJson(json, "foxden cloud: could not verify Hetzner availability. Check the API token and connection, then retry. Nothing was rented.", { caps, code: 1, extra: { rented: false } });
+      return failJson(json, "foxden server rent: could not verify Hetzner availability. Check the API token and connection, then retry. Nothing was rented.", { caps, code: 1, extra: { rented: false } });
     }
   }
   const plan = planFor();
@@ -1388,8 +1453,8 @@ async function create(parsed: Parsed, ctx: Ctx, deps: CloudCommandDeps, opts: { 
       err,
       ctx,
       arrows([
-        [`foxden cloud create --name ${name}${address === "hosted" ? " --address hosted" : ""}`, "run it again: it picks up where it stopped, and nothing is rented twice"],
-        ...(made ? [[`foxden cloud destroy ${name}`, "give back whatever was made"] as const] : []),
+        [`foxden server rent --name ${name}${address === "hosted" ? " --address hosted" : ""}`, "run it again: it picks up where it stopped, and nothing is rented twice"],
+        ...(made ? [[`foxden server delete ${name}`, "give back whatever was made"] as const] : []),
       ]),
       { rented: false, plan, ...(record ? { server: publicServer(record) } : {}) },
     );
@@ -1414,7 +1479,7 @@ async function create(parsed: Parsed, ctx: Ctx, deps: CloudCommandDeps, opts: { 
   }
   note("", undefined, caps);
   note(`Rented ${paint(caps, server.name, "heading")} at ${paint(caps, server.ipv4 ?? "", "heading")}: ${p.name}, ${regionLine(p, server.region)}.`, undefined, caps);
-  if (connected) note(paint(caps, `  Saved as ${server.name}: every foxden command now runs there, until \`foxden connect forget\`.`, "dim"), undefined, caps);
+  if (connected) note(paint(caps, `  Saved as ${server.name}: every foxden command now runs there, until \`foxden server forget\`.`, "dim"), undefined, caps);
   note(paint(caps, `  Its Terraform files are yours: ${directory}`, "dim"), undefined, caps);
   return endScreen(server, products, given, ctx, deps, { ...opts, installNow }, { connected, host });
 }
@@ -1525,9 +1590,9 @@ async function giveItAnAddress(server: CloudServer, ctx: Ctx, deps: CloudCommand
 /** The warning a failed address prints, in the refusal's three-line shape: the server is fine, the name is not. */
 function addressWarning(name: string, err: AddressError): string {
   return [
-    `foxden cloud: ${name} is up, but it has no free address; ${err.message}.`,
+    `foxden server rent: ${name} is up, but it has no free address; ${err.message}.`,
     ...(err.detail ? [`  Codefox said: "${err.detail}"`] : []),
-    `  → foxden cloud create --name ${name} --address hosted   ask for the free address again`,
+    `  → foxden server rent --name ${name} --address hosted   ask for the free address again`,
   ].join("\n");
 }
 
@@ -1551,8 +1616,8 @@ function addressDoc(mode: AddressMode, named: Named | null): Record<string, unkn
 /** The warning a box that does not renew its name prints: the name works, for a week. */
 function renewerWarning(name: string): string {
   return [
-    `foxden cloud: ${name} has its free address, but could not be set to renew it, so Codefox lets it lapse in a week.`,
-    `  → foxden cloud create --name ${name}   set it to renew the address again`,
+    `foxden server rent: ${name} has its free address, but could not be set to renew it, so Codefox lets it lapse in a week.`,
+    `  → foxden server rent --name ${name}   set it to renew the address again`,
   ].join("\n");
 }
 
@@ -1568,7 +1633,7 @@ async function renewerAgain(server: CloudServer, ctx: Ctx, deps: CloudCommandDep
     warn(ctx, renewerWarning(server.name));
     return 1;
   }
-  note(`foxden cloud: ${server.name} is already up at ${server.ipv4} (${server.address!.fqdn}), and now renews its address itself.`, undefined, ctx.caps);
+  note(`foxden server rent: ${server.name} is already up at ${server.ipv4} (${server.address!.fqdn}), and now renews its address itself.`, undefined, ctx.caps);
   return 0;
 }
 
@@ -1612,15 +1677,15 @@ async function endScreen(
     note(`Its address is ${paint(caps, fqdn, "heading")}: free, from Codefox, and pointed at ${server.ipv4}.`, undefined, caps);
     const urls = products.map((id) => {
       const manifest = loadManifest(id);
-      return [`  https://${productHost(manifest, fqdn)}`, manifest.name];
+      return [`  https://${productHost(manifest, fqdn)}`, fullName(id)];
     });
     if (urls.length > 0) note(columns(urls, caps.columns).join("\n"), undefined, caps);
     if (!named!.resolved) note(paint(caps, "  It does not resolve from here yet. DNS can take a few minutes; give it that long before installing.", "warn"), undefined, caps);
     if (!named!.renewing) warn(ctx, renewerWarning(server.name));
     if (!named!.stopped) note(paint(caps, `  Codefox's check may hold port 80 on it for up to ${RESPONDER_SECONDS / 60} minutes; install after that.`, "warn"), undefined, caps);
-    note(paint(caps, "  Your own domain, later: foxden domain set <yours> (every product moves at once).", "dim"), undefined, caps);
+    note(paint(caps, "  Your own domain, later: foxden settings domain <yours> (every app moves at once).", "dim"), undefined, caps);
   } else {
-    note(`Next, point your domain at ${server.ipv4}: one A record, *.your-domain, at whoever sells you the domain (it covers every product).`, undefined, caps);
+    note(`Next, point your domain at ${server.ipv4}: one A record, *.your-domain, at whoever sells you the domain (it covers every app).`, undefined, caps);
   }
   // Called from `connect` on the way to `init`: the install is next anyway, and asks for the address with this one first.
   if (opts.next === "init") return 0;
@@ -1645,8 +1710,8 @@ async function endScreen(
   const words = products.length > 0 ? ` --products ${products.map(displayWord).join(",")}` : "";
   note(
     arrows([
-      [`foxden init${target}${words}${server.tier ? ` --tier ${server.tier}` : ""}${fqdn !== null ? ` --domain ${fqdn}` : ""}`, "install on it"],
-      [`foxden cloud destroy ${server.name}`, "give it back, and stop paying"],
+      [`foxden install${target}${words}${server.tier ? ` --tier ${server.tier}` : ""}${fqdn !== null ? ` --domain ${fqdn}` : ""}`, "install on it"],
+      [`foxden server delete ${server.name}`, "give it back, and stop paying"],
     ]).join("\n"),
     undefined,
     caps,
@@ -1660,7 +1725,7 @@ async function destroy(parsed: Parsed, ctx: Ctx, deps: CloudCommandDeps): Promis
   const { caps, json } = ctx;
   const interactive = caps.interactive && !json;
   if (isOffline(ctx.args, ctx.env)) {
-    return failJson(json, "foxden cloud: giving a server back needs the network, and foxden is offline (--offline or FOXDEN_OFFLINE).\n  → unset FOXDEN_OFFLINE, then run this again", { caps, code: 3 });
+    return failJson(json, "foxden server rent: giving a server back needs the network, and foxden is offline (--offline or FOXDEN_OFFLINE).\n  → unset FOXDEN_OFFLINE, then run this again", { caps, code: 3 });
   }
   const servers = await listServers(ctx.fs, ctx.cloud);
   const live = servers.filter((s) => s.status !== "destroyed");
@@ -1670,8 +1735,8 @@ async function destroy(parsed: Parsed, ctx: Ctx, deps: CloudCommandDeps): Promis
       return failJson(
         json,
         live.length === 0
-          ? "foxden cloud: there is nothing to destroy (no server rented with foxden on this machine)."
-          : `foxden cloud: which one (${live.map((s) => s.name).join(", ")})?\n  → foxden cloud destroy <name>   delete that one`,
+          ? "foxden server rent: there is nothing to destroy (no server rented with foxden on this machine)."
+          : `foxden server rent: which one (${live.map((s) => s.name).join(", ")})?\n  → foxden server delete <name>   delete that one`,
         { caps },
       );
     }
@@ -1686,9 +1751,9 @@ async function destroy(parsed: Parsed, ctx: Ctx, deps: CloudCommandDeps): Promis
   if (server === null) {
     return failJson(
       json,
-      `foxden cloud: no server called "${truncateArg(name)}" was rented with foxden on this machine` +
+      `foxden server rent: no server called "${truncateArg(name)}" was rented with foxden on this machine` +
         (live.length > 0 ? ` (${live.map((s) => s.name).join(", ")}).` : ".") +
-        "\n  → foxden cloud list   the ones it knows",
+        "\n  → foxden server list   the ones it knows",
       { caps },
     );
   }
@@ -1696,7 +1761,7 @@ async function destroy(parsed: Parsed, ctx: Ctx, deps: CloudCommandDeps): Promis
     // Gone, but its free address was not released then: that, and only that, no account, no Terraform.
     if (server.address !== undefined) return releaseOnly(server, ctx, deps);
     if (json) emitJson({ destroyed: true, already: true, server: publicServer(server) });
-    else note(`foxden cloud: ${server.name} was already given back; nothing to do.`, undefined, caps);
+    else note(`foxden server rent: ${server.name} was already given back; nothing to do.`, undefined, caps);
     return 0;
   }
   const provider = providerFor(server.provider)!;
@@ -1706,7 +1771,7 @@ async function destroy(parsed: Parsed, ctx: Ctx, deps: CloudCommandDeps): Promis
   const signedOut = chosen.problems.length > 0 ? null : await signInStillGood(chosen.resolved.found, ctx, { interactive, dryRun: false });
   if (signedOut !== null && typeof signedOut !== "string") chosen.problems.push(signedOut);
   if (chosen.problems.length > 0) {
-    return failJson(json, [`foxden cloud: ${server.name} cannot be given back yet:`, ...chosen.problems.map((p) => `  • ${p.text}`)].join("\n"), { caps, code: chosen.problems[0]!.code });
+    return failJson(json, [`foxden server rent: ${server.name} cannot be given back yet:`, ...chosen.problems.map((p) => `  • ${p.text}`)].join("\n"), { caps, code: chosen.problems[0]!.code });
   }
   if (!caps.yes) {
     if (interactive) {
@@ -1720,13 +1785,13 @@ async function destroy(parsed: Parsed, ctx: Ctx, deps: CloudCommandDeps): Promis
       });
       if (cancelled(typed)) return bye(caps);
       if (typed.trim() !== server.name) {
-        note("foxden cloud: not deleted.", undefined, caps);
+        note("foxden server rent: not deleted.", undefined, caps);
         return 0;
       }
     } else {
       return failJson(
         json,
-        `foxden cloud: this would delete ${server.name} at ${provider.name} and everything on it, and nothing here can confirm it.\n` +
+        `foxden server rent: this would delete ${server.name} at ${provider.name} and everything on it, and nothing here can confirm it.\n` +
           "  → re-run with --yes to confirm, or run it on a terminal that can ask",
         { caps, code: 2, extra: { needsConfirmation: true, server: publicServer(server) } },
       );
@@ -1751,10 +1816,10 @@ async function destroy(parsed: Parsed, ctx: Ctx, deps: CloudCommandDeps): Promis
       ctx,
       notFound
         ? arrows([
-            [`foxden cloud destroy ${server.name}`, `again, with the credentials of the ${provider.name} account it was rented in`],
-            [`foxden cloud destroy ${server.name} --forget`, `only if you deleted it yourself, in ${provider.name}'s console`],
+            [`foxden server delete ${server.name}`, `again, with the credentials of the ${provider.name} account it was rented in`],
+            [`foxden server delete ${server.name} --forget`, `only if you deleted it yourself, in ${provider.name}'s console`],
           ])
-        : [`  → foxden cloud destroy ${server.name}   try again: whatever is left is removed`],
+        : [`  → foxden server delete ${server.name}   try again: whatever is left is removed`],
       { destroyed: false, server: publicServer(server) },
     );
   }
@@ -1786,7 +1851,7 @@ async function destroy(parsed: Parsed, ctx: Ctx, deps: CloudCommandDeps): Promis
   }
   note("", undefined, caps);
   note(`Gave back ${paint(caps, gone.name, "heading")}. ${provider.name} stops billing for it.`, undefined, caps);
-  if (box) note(paint(caps, `  Forgot the saved box ${box.name}.`, "dim"), undefined, caps);
+  if (box) note(paint(caps, `  Forgot the saved server ${box.name}.`, "dim"), undefined, caps);
   if (fqdn !== null && releaseError === null) note(paint(caps, `  Released its free address ${fqdn}.`, "dim"), undefined, caps);
   note(paint(caps, `  Its Terraform files stay in ${serverDir(ctx.cloud, gone.name)} until you delete them.`, "dim"), undefined, caps);
   if (releaseError) {
@@ -1807,9 +1872,9 @@ function asAddressError(err: unknown): AddressError {
 /** A name not released, in the refusal's shape: what is still true, why, and the command that finishes it. */
 function releaseWarning(server: CloudServer, fqdn: string, err: AddressError): string {
   return [
-    `foxden cloud: ${fqdn} still points at ${server.address?.ipv4 ?? server.ipv4}, which ${server.name} no longer holds; ${err.message}.`,
+    `foxden server rent: ${fqdn} still points at ${server.address?.ipv4 ?? server.ipv4}, which ${server.name} no longer holds; ${err.message}.`,
     ...(err.detail ? [`  Codefox said: "${err.detail}"`] : []),
-    `  → foxden cloud destroy ${server.name}   release the name (the server is already gone)`,
+    `  → foxden server delete ${server.name}   release the name (the server is already gone)`,
   ].join("\n");
 }
 

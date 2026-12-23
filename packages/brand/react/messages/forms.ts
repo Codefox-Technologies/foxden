@@ -30,13 +30,6 @@ export interface FormsMessages {
   hexColour: string;
   /** ColourPicker's browser colour chooser, given the picker's label. */
   customColour: (label: string) => string;
-  /** RangeSlider's default names for its two handles. */
-  sliderMinimum: string;
-  sliderMaximum: string;
-  /** A RangeSlider handle's accessible name, given the slider's label and the handle's own. */
-  sliderHandle: (label: string, handle: string) => string;
-  /** A RangeSlider's readout, given both values already formatted. */
-  sliderRange: (from: string, to: string) => string;
   /** PinInput's group name when no Field labels it. */
   verificationCode: string;
   /** PinInput's refusal of an incomplete code, given how many digits it has. */
@@ -60,9 +53,10 @@ export interface FormsMessages {
   savingValue: (label: string) => string;
   /** InlineEdit's refusal of a number it cannot read. */
   completeNumber: string;
+  /** Read after a part of a LinkSentence that has no answer yet. */
+  needsAnswer: string;
 }
 
-/** The English words, exactly as the library wrote them before they moved here. */
 export const FORMS_MESSAGES: FormsMessages = {
   clear: 'Clear',
   clearSearch: 'Clear search',
@@ -79,10 +73,6 @@ export const FORMS_MESSAGES: FormsMessages = {
   optional: 'Optional',
   hexColour: 'Use a six-digit hex colour, like #3A6EA5',
   customColour: label => `${label}: choose a custom colour`,
-  sliderMinimum: 'Minimum',
-  sliderMaximum: 'Maximum',
-  sliderHandle: (label, handle) => `${label}: ${handle}`,
-  sliderRange: (from, to) => `${from} to ${to}`,
   verificationCode: 'Verification code',
   pinIncomplete: length => length === 1 ? 'Enter the digit.' : `Enter all ${length} digits.`,
   pinDigit: (position, length) => `Digit ${position} of ${length}`,
@@ -96,4 +86,5 @@ export const FORMS_MESSAGES: FormsMessages = {
   saving: 'Saving',
   savingValue: label => `Saving ${label}`,
   completeNumber: 'Enter a complete number.',
+  needsAnswer: 'needs an answer',
 };

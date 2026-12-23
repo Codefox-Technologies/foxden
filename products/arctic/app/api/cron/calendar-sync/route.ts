@@ -6,13 +6,9 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 /**
- * Calendar auto-join tick, from outside. The app runs the same tick itself
- * every minute (lib/calendar-sync-loop.ts), so no install needs this; it stays
- * for a host cron that still calls it (`foxden init` installs one), and the two
- * share one gate: a call that lands just after the app's own run answers
- * `skipped: true`. Called with a shared secret, NOT a user session, so it's
- * exempt from the auth middleware and gated here by `X-Cron-Secret`. Refuses to
- * run if no secret is configured (so the endpoint is never left open).
+ * The app runs the same tick itself every minute; this stays for a host cron that still calls it, and both
+ * share one gate (`skipped: true`). Outside the session proxy, so it is gated here by `X-Cron-Secret` and
+ * refuses to run when no secret is set.
  */
 async function handle(req: Request): Promise<Response> {
   const secret = process.env.CRON_SECRET;

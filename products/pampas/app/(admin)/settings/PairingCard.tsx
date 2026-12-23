@@ -1,5 +1,6 @@
 "use client";
 
+import { placeName } from "@codefox/shared/apps/places.ts";
 import type { ActionState } from "@codefox/shared/http/action";
 import { useRef, useState, useTransition } from "react";
 import { Button } from "@/packages/brand/react/controls";
@@ -12,14 +13,13 @@ import { Alert } from "@/packages/brand/react/Notice";
 import { errorMessage, toast, toastError } from "@/packages/brand/react/Toaster";
 import { isRedirect } from "@/packages/brand/react/toast-store";
 import { ReauthDialog, type ReauthMethod } from "@/components/ReauthDialog";
+import { CUSTOMERS } from "@/lib/destinations/words";
 
-export interface PairingView {
+interface PairingView {
   baseUrl: string;
   /** Pre-formatted on the server — the secret itself is never sent down. */
   pairedAt: string;
   lastOkAt: string | null;
-  /** `server`: paired by this server's own settings (`foxden link set`), so there is nothing to pair or remove here. */
-  source?: "settings" | "server";
 }
 
 export function PairingCard({
@@ -68,12 +68,12 @@ export function PairingCard({
 
   function pair() {
     run(
-      "Could not pair Fennec",
+      `Could not pair ${CUSTOMERS}`,
       () => setPairing(baseUrl, secret),
       () => {
         setBaseUrl("");
         setSecret("");
-        toast("Fennec paired", { tone: "success" });
+        toast(`${CUSTOMERS} paired`, { tone: "success" });
       },
     );
   }
@@ -85,15 +85,10 @@ export function PairingCard({
 
   return (
     <SettingsGroup
-      title="Fennec pairing"
-      description={<>Send submissions to your Fennec site as leads. Pairing needs Fennec&apos;s address and its website secret, which whoever manages your Fennec server can give you. Connecting the products in Admin pairs them with no step here.</>}
+      title={`${CUSTOMERS} pairing`}
+      description={<>Send submissions to your {CUSTOMERS} site as leads. Pairing needs the {CUSTOMERS} address and its website secret, which whoever manages your {CUSTOMERS} server can give you. Connecting the products in Admin pairs them with no step here.</>}
     >
-      {pairing?.source === "server" ? (
-        <>
-          <SettingsRow dense label="Base URL"><code className="fx-code">{pairing.baseUrl}</code></SettingsRow>
-          <SettingsRow dense label="Paired" hint="Set up with the server, so Fennec destinations work with no step here.">By this server</SettingsRow>
-        </>
-      ) : pairing ? (
+      {pairing ? (
         <>
           <SettingsRow dense label="Base URL"><code className="fx-code">{pairing.baseUrl}</code></SettingsRow>
           <SettingsRow dense label="Paired"><LocalTime at={pairing.pairedAt} format="datetime" /></SettingsRow>
@@ -101,7 +96,7 @@ export function PairingCard({
           <SettingsRow
             tone="danger"
             label="Remove pairing"
-            hint="Fennec destinations on every form stop delivering until Fennec is paired again."
+            hint={`${CUSTOMERS} destinations on every form stop delivering until ${CUSTOMERS} is paired again.`}
             control={<Button type="button" size="sm" variant="danger" disabled={pending} onClick={() => setRemoveOpen(true)}>Remove pairing</Button>}
           />
         </>
@@ -136,7 +131,7 @@ export function PairingCard({
               }}
             />
           </Field>
-          <Button type="submit" disabled={pending}>Pair Fennec</Button>
+          <Button type="submit" disabled={pending}>Pair {CUSTOMERS}</Button>
         </form>
       )}
 
@@ -148,8 +143,8 @@ export function PairingCard({
 
       <ConfirmDialog
         open={removeOpen}
-        title="Remove the Fennec pairing?"
-        message={pairing ? `Pampas forgets ${pairing.baseUrl} and its shared secret, and Fennec destinations on every form stop delivering until Fennec is paired again.` : undefined}
+        title={`Remove the ${CUSTOMERS} pairing?`}
+        message={pairing ? `${placeName("pampas", "Pampas")} forgets ${pairing.baseUrl} and its shared secret, and ${CUSTOMERS} destinations on every form stop delivering until ${CUSTOMERS} is paired again.` : undefined}
         confirmLabel="Remove pairing"
         onConfirm={remove}
         onCancel={() => setRemoveOpen(false)}

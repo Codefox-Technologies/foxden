@@ -1,10 +1,7 @@
 /**
- * Where a product's real logo mark is, by registry id (`packages/shared/src/apps/registry.ts`): the one lookup every
- * surface that draws "this product" uses, so the update banner and Settings > Updates resolve it the same way.
- *
- * Convention: a product serves its own mark from its own `public/brand/<file>.svg`, copied from `assets/den/` (the species
- * heads) or `assets/machine/` (Admin, Pulse), so the path is the same origin-relative one in every product. A product
- * with no mark of its own (Library, Cloud) has no entry: the caller draws the suite fox, never a letter or a generic icon.
+ * Where a product's logo mark is, by registry id. A product serves its own mark from its own
+ * `public/brand/<file>.svg`, so the path is the same origin-relative one in every product. One with no mark has no
+ * entry: draw the suite fox, never a letter or a generic icon.
  */
 
 /** The registry ids that have a mark, and the file each serves. */

@@ -1,12 +1,11 @@
 import type { ReactNode } from "react";
-import { Gauge, Layers, Percent, PhoneCall, Scale, Sparkles, Target, Trophy } from "lucide-react";
+import { Gauge, Layers, Percent, PhoneCall, Scale, Target, Trophy } from "lucide-react";
 import { businessMonth } from "@/common/business-days";
 import { formatCentimes } from "@/common/money";
 import type { OutboundCalls } from "@/modules/reporting/outbound-calls";
 import type {
   ForecastMonth,
   PipelineByStage,
-  PipelineForecastComparison,
   RevenueKpis,
   TargetProgress,
 } from "@/modules/reporting/service";
@@ -15,19 +14,10 @@ import { chartCurrency, heroMonths } from "../forecast";
 import { Meter, Metric, SplitBar } from "../viz";
 import { moneyLine, pctLabel } from "./format";
 
-/**
- * The dashboard's figures: what closed and how the team is tracking, then
- * what is still open. Each one is a cell: the number is the fact, the line
- * under it is how we got here. The built-in page sets them in strips; a
- * dashboard draws one alone in a `MetricCard`. `aside` is the clock a figure
- * standing alone says it reads.
- */
-
 interface Cell {
   aside?: ReactNode;
 }
 
-/** Closed revenue over `from`–`to`, with its months as a spark in the chart's currency. */
 export function ClosedRevenuePanel({
   kpis,
   forecast,
@@ -45,17 +35,14 @@ export function ClosedRevenuePanel({
   from: Date;
   to: Date;
   period: number;
-  /** What the period is called where it is not the last N days: a dashboard's "This month". */
+  /** What the period is called where it is not the last N days. */
   periodLabel?: string;
 }) {
   const { hero: heroCurrency } = chartCurrency(forecast, currency);
   // Every month of the window, zeros where it has nothing in this currency.
   const chartMonths = heroMonths(forecast, heroCurrency);
-  // The tile's number is closed revenue over the selected period, so its spark
-  // has to be drawn over the same months or it is a 30-day figure under a
-  // seven-month line. The forecast spine only reaches three months back, so a
-  // period starting before it gets no spark at all rather than a short one
-  // drawn as though it were the whole window.
+  // The spark covers the same months as the number. The forecast spine reaches three months back, so a
+  // period starting before it gets no spark rather than a short one.
   const windowFrom = businessMonth(from);
   const thisMonth = businessMonth(to);
   const wonByMonth =
@@ -95,7 +82,6 @@ export function WinRatePanel({ kpis, aside }: Cell & { kpis: RevenueKpis }) {
       value={pctLabel(kpis.winRatePct, 1)}
       hint={kpis.wonCount + kpis.lostCount === 0 ? "no closed deals in this window" : undefined}
     >
-      {/* The split IS the percentage, so it is a bar, and its chips keep both figures. */}
       {kpis.wonCount + kpis.lostCount > 0 ? (
         <div className="mt-3">
           <SplitBar
@@ -111,13 +97,11 @@ export function WinRatePanel({ kpis, aside }: Cell & { kpis: RevenueKpis }) {
   );
 }
 
-/** One decimal, as the Overview and Reports' Calls tab print a rate. */
 const callRate = (rate: number | null) => (rate === null ? "—" : `${Math.round(rate * 1000) / 10}%`);
 
 /**
- * Outreach calls answered out of those made (`outboundCalls`), the figure
- * Reports' Calls tab prints for the same dates and rep, and with a comparison
- * its change in points against the period before.
+ * Outreach calls answered out of those made (`outboundCalls`), the figure Reports' Calls tab prints; the
+ * change is in points.
  */
 export function ConnectRatePanel({
   calls,
@@ -125,7 +109,7 @@ export function ConnectRatePanel({
   aside,
   label = "Connect rate",
   seconds,
-}: Cell & { calls: OutboundCalls; previous?: OutboundCalls; /** The widget's own title on a dashboard. */ label?: string; /** connected_call_seconds, said in the hint. */ seconds?: number }) {
+}: Cell & { calls: OutboundCalls; previous?: OutboundCalls; label?: string; seconds?: number }) {
   const change =
     previous && calls.connectRate !== null && previous.connectRate !== null
       ? Math.round((calls.connectRate - previous.connectRate) * 100)
@@ -153,8 +137,7 @@ export function AvgDealSizePanel({ kpis, aside }: Cell & { kpis: RevenueKpis }) 
 }
 
 export function TeamAttainmentPanel({ targets, aside }: Cell & { targets: TargetProgress }) {
-  // One figure per team currency, joined the way moneyLine joins money: there
-  // is no rate to fold an AED target into a USD one.
+  // One figure per team currency: there is no rate to fold an AED target into a USD one.
   return (
     <Metric
       label="Team attainment"
@@ -203,23 +186,5 @@ export function WeightedPipelinePanel({ pipeline, aside }: Cell & { pipeline: Pi
       value={moneyLine(pipeline.totalWeighted)}
       hint="after each stage's probability"
     />
-  );
-}
-
-/** The open pipeline as the AI weighs it. An AI panel: the page draws it only while AI is on. */
-export function ClaudePipelinePanel({ comparison, aside }: Cell & { comparison: PipelineForecastComparison }) {
-  return (
-    <Metric
-      label="AI pipeline"
-      icon={Sparkles}
-      family="ai"
-      aside={aside}
-      value={moneyLine(comparison.claudePredictedValues)}
-      hint={`${comparison.predictionCoveragePct}% of open deals scored`}
-    >
-      <div className="mt-3">
-        <Meter pct={comparison.predictionCoveragePct} label={`${comparison.predictionCoveragePct}%\nof open deals scored`} />
-      </div>
-    </Metric>
   );
 }

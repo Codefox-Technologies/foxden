@@ -7,7 +7,7 @@ import {
   resolveOutboundAddresses,
 } from "@codefox/shared/net/outbound.ts";
 import { originFor } from "@codefox/shared/apps/registry.ts";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { newToken } from "@codefox/shared/auth/tokens.ts";
 import { encryptSecret } from "@/lib/crypto/secretbox";
 import type { DbOrTx } from "@/lib/db/client";
@@ -16,14 +16,10 @@ import { newId } from "@/lib/ids";
 import { refuseOnPlayground } from "@/lib/playground";
 
 /**
- * Webhook registration (spec §8). The signing secret is returned ONCE in
- * plaintext and stored encrypted (secretbox over APP_SECRET, same posture
- * as seal keys) — delivery must decrypt it to sign, so a digest won't do.
- * Every URL passes the SSRF guard at registration AND again at delivery
- * time (DNS can change between the two).
+ * The signing secret is returned once and stored encrypted, not as a digest: delivery must decrypt it to sign.
+ * Every URL passes the SSRF guard at registration and again at delivery, because DNS can change in between.
  */
 
-/** Spec §8's event names. `document.expired` emits from Plan 4b's sweep. */
 export const WEBHOOK_EVENTS = [
   "document.sent",
   "document.completed",
@@ -36,18 +32,14 @@ export const WEBHOOK_EVENTS = [
   "recipient.declined",
 ] as const;
 
-/** Corsac's identity for a refused URL — lib/api/errors.ts maps it to 422. */
+/** lib/api/errors.ts maps it to 422. */
 export class SsrfError extends Error {}
 
 export type { LookupFn, ResolvedAddress };
 
 /**
- * Corsac's outbound policy (the guard itself is
- * `@codefox/shared/net/outbound.ts`): https to a public address, as the
- * Webhooks page and the docs say, because a delivery carries signers' names
- * and addresses. Plain http only to a private host the operator named
- * (`SUITE_EVENTS_PRIVATE_TARGETS`). Any port, no hostname-shape refusals, no
- * multicast block.
+ * https to a public address, because a delivery carries signers' names and addresses. Plain http only to a
+ * private host the operator named (`SUITE_EVENTS_PRIVATE_TARGETS`).
  */
 const POLICY: OutboundPolicy = {
   subject: "webhook",
@@ -56,14 +48,9 @@ const POLICY: OutboundPolicy = {
 };
 
 /**
- * The private hosts the operator named (`SUITE_EVENTS_PRIVATE_TARGETS`), or none. Off while unset. Read raw, so
- * the guard needs nothing else of the environment; lib/config/env.ts refuses a malformed list at boot.
- *
- * Fennec's activity webhook host is named too: the server's own setting (`FENNEC_ACTIVITY_WEBHOOK_URL`, written by
- * the installer), not a URL a member typed. On a box whose names resolve to a private address (internal TLS, a
- * LAN) every view and signature for Fennec was refused as non-routable (soft-launch test).
- * Library's host is named the same way: its origin (`LIBRARY_ORIGIN`, or the apex) is the server's own setting, and
- * Library registers its webhook at that host (refused as non-routable on a private-name install).
+ * None while unset. Read raw, so the guard needs nothing else of the environment. The hosts of Fennec's
+ * activity webhook and of Library are named too: they are the server's own settings, not a URL a member typed,
+ * and may resolve to a private address.
  */
 export function privateTargetsFromEnv(env: Record<string, string | undefined> = process.env): PrivateTargets | undefined {
   const hostOf = (url: string | null | undefined): string => {
@@ -78,14 +65,8 @@ export function privateTargetsFromEnv(env: Record<string, string | undefined> = 
 }
 
 /**
- * SSRF guard: http(s) only, and neither the host literal nor ANY resolved
- * A/AAAA address may fall in a private/special range (one private address
- * in a round-robin set rejects the lot), except one the operator named.
- * IP-literal hosts never touch DNS.
- * Returns the vetted addresses — delivery MUST dial exactly these (never a
- * second, independent lookup: DNS alternating public/private answers would
- * otherwise pass the check and rebind the connection). The lookup and the
- * named hosts are injectable so tests can pin them.
+ * http(s) only. Neither the host nor ANY resolved address may be private, except one the operator named.
+ * Delivery must dial exactly the returned addresses, never look the name up again.
  */
 export async function resolveDeliverableUrl(
   url: string,
@@ -95,7 +76,6 @@ export async function resolveDeliverableUrl(
   return resolveOutboundAddresses(url, { ...POLICY, lookup, privateTargets });
 }
 
-/** Check-only form of resolveDeliverableUrl (registration-time validation). */
 export async function assertDeliverableUrl(url: string, lookup?: LookupFn, privateTargets?: PrivateTargets): Promise<void> {
   await resolveDeliverableUrl(url, lookup, privateTargets ?? privateTargetsFromEnv());
 }
@@ -105,8 +85,7 @@ export async function createWebhook(
   args: { url: string; events: string[]; createdBy?: string | null },
   lookup?: LookupFn,
 ): Promise<{ id: string; secret: string }> {
-  // A webhook is an outbound call to a URL a member chose, carrying their
-  // documents' events: off on the playground (emit and delivery stand down too).
+  // A webhook calls a URL a member chose with their documents' events: off on the playground.
   refuseOnPlayground("Webhooks");
   await assertDeliverableUrl(args.url, lookup);
   const id = newId("wbh");
@@ -121,7 +100,7 @@ export async function createWebhook(
   return { id, secret };
 }
 
-/** Mint and store a fresh secret; signatures under the old one stop verifying. */
+/** Signatures under the old secret stop verifying. */
 export async function rotateWebhookSecret(dbx: DbOrTx, id: string): Promise<{ secret: string }> {
   const secret = `whsec_${newToken()}`;
   const rows = await dbx
@@ -134,9 +113,8 @@ export async function rotateWebhookSecret(dbx: DbOrTx, id: string): Promise<{ se
 }
 
 export type WebhookRow = typeof webhooks.$inferSelect;
-export type WebhookDeliveryRow = typeof webhookDeliveries.$inferSelect;
+type WebhookDeliveryRow = typeof webhookDeliveries.$inferSelect;
 
-/** All registered webhooks, newest first — instance-global, a handful of rows. */
 export async function listWebhooks(dbx: DbOrTx): Promise<WebhookRow[]> {
   return dbx.select().from(webhooks).orderBy(desc(webhooks.createdAt), desc(webhooks.id));
 }
@@ -146,12 +124,7 @@ export async function getWebhook(dbx: DbOrTx, id: string): Promise<WebhookRow | 
   return row ?? null;
 }
 
-/**
- * Pause or resume a webhook. False when the id is unknown. Emission reads
- * `enabled` (lib/webhooks/emit.ts), so a disabled hook is skipped before any
- * delivery job is enqueued — it misses the events it was off for; nothing
- * queues up for replay.
- */
+/** A disabled webhook misses its events: nothing queues up for replay. False when the id is unknown. */
 export async function setWebhookEnabled(
   dbx: DbOrTx,
   id: string,
@@ -165,16 +138,26 @@ export async function setWebhookEnabled(
   return rows.length > 0;
 }
 
-/** Delete a webhook (deliveries cascade via FK). False when the id is unknown. */
+/** Its deliveries go with it. False when the id is unknown. */
 export async function deleteWebhook(dbx: DbOrTx, id: string): Promise<boolean> {
   const rows = await dbx.delete(webhooks).where(eq(webhooks.id, id)).returning({ id: webhooks.id });
   return rows.length > 0;
 }
 
+/** One with none has no entry. */
+export async function lastDeliveries(dbx: DbOrTx, webhookIds: string[]): Promise<Map<string, WebhookDeliveryRow>> {
+  if (webhookIds.length === 0) return new Map();
+  const rows = await dbx
+    .selectDistinctOn([webhookDeliveries.webhookId])
+    .from(webhookDeliveries)
+    .where(inArray(webhookDeliveries.webhookId, webhookIds))
+    .orderBy(webhookDeliveries.webhookId, desc(webhookDeliveries.createdAt), desc(webhookDeliveries.id));
+  return new Map(rows.map((r) => [r.webhookId, r]));
+}
+
 /**
- * One webhook's delivery attempts, newest first, keyset-paginated at
- * MILLISECOND precision (same rationale as listDocuments: cursors
- * round-trip through JS Dates while Postgres stores microseconds).
+ * Paginated at millisecond precision, as listDocuments is: cursors go through JS Dates while Postgres stores
+ * microseconds.
  */
 export async function listWebhookDeliveries(
   dbx: DbOrTx,

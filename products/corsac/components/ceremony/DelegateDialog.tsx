@@ -18,10 +18,7 @@ import {
   useChordSubmit,
 } from "@/packages/brand/react/submit-chord";
 
-/**
- * "Ask someone else to sign": who should sign instead, and why. The sender
- * allowed it and the signer has not started; the server re-checks both.
- */
+/** The server re-checks that the sender allowed it and the signer has not started. */
 export default function DelegateDialog({
   onDelegate,
   onClose,
@@ -29,7 +26,6 @@ export default function DelegateDialog({
 }: {
   onDelegate(to: { name: string; email: string; reason: string }): Promise<void>;
   onClose(): void;
-  /** Mail is off: the sender, not an email, brings the delegate their link. */
   mailOff?: boolean;
 }) {
   const [name, setName] = useState("");

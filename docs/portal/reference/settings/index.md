@@ -18,4 +18,6 @@ The settings each app reads from its `.env` file on your server, grouped by who 
 - [Culpeo settings](./culpeo)
 - [Cape settings](./cape)
 - [Vulpes settings](./library)
+- [Swift settings](./swift)
+- [Sechura settings](./sechura)
 - [Foxden Admin settings](./admin)

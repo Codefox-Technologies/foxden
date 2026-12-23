@@ -5,11 +5,8 @@ import { db } from "@/db/client";
 import { requireUser } from "@/lib/session";
 import { writeAudit } from "@/modules/activities/service";
 import { deleteCall, updateCall } from "@/modules/calls/service";
-import { createLeadsFromRecallMeeting } from "@/modules/capture/service";
 
-/** Edit a logged call's outcome and/or notes (Bastian). Any logged-in user may
- * edit any call — the call log is a shared team record, so the edit is audited
- * to whoever made it, the same row the `update_call` MCP tool writes. */
+/** Any signed-in user may edit any call: a shared team record. Audited to whoever made the edit. */
 export async function updateCallAction(formData: FormData): Promise<void> {
   const user = await requireUser();
   const callId = String(formData.get("callId") ?? "").trim();
@@ -24,17 +21,14 @@ export async function updateCallAction(formData: FormData): Promise<void> {
       action: "call.updated",
       entityType: "call",
       entityId: callId,
-      // The form always posts both fields, so unlike the MCP tool there is no
-      // "notes untouched" case to distinguish.
+      // The form always posts both fields, so there is no "notes untouched" case, unlike the MCP tool.
       after: { outcome: outcome || null, notesEdited: true },
     });
   });
   revalidatePath("/reports");
 }
 
-/** Delete a logged call and its mirrored timeline entry. Any logged-in user —
- * a permanent delete of someone else's record, so it is audited to the deleter
- * like the `delete_call` MCP tool. */
+/** Any signed-in user: a permanent delete of someone else's record, so it is audited to the deleter. */
 export async function deleteCallAction(callId: string): Promise<void> {
   const user = await requireUser();
   if (!callId) return;
@@ -51,18 +45,3 @@ export async function deleteCallAction(callId: string): Promise<void> {
   revalidatePath("/reports");
 }
 
-
-/**
- * Create lead(s) from an unmatched Arctic meeting (Reports → Meetings): one lead
- * per external attendee not yet in the CRM, then attach the meeting to their
- * timeline. Any logged-in user may capture a lead.
- */
-export async function createLeadFromMeetingAction(formData: FormData): Promise<void> {
-  const user = await requireUser();
-  const meetingId = String(formData.get("meetingId") ?? "").trim();
-  if (!meetingId) return;
-  await db.transaction((tx) =>
-    createLeadsFromRecallMeeting(tx, meetingId, { actorUserId: user.id }),
-  );
-  revalidatePath("/reports");
-}

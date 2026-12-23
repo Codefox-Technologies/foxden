@@ -2,11 +2,7 @@ import { sql } from "@/lib/db/client";
 import type { Env } from "@/lib/config/env";
 import type { DriverId } from "@/lib/driver/types";
 
-/**
- * What both drivers' provider checklists share (stage 6 B5; Twilio parity): the row shape — a tone, a
- * word and why, the word carrying the state, never the colour alone — and the rows read from what Cape itself
- * received and runs, which do not depend on whose carrier it is.
- */
+/** The word carries the state, never the colour alone. */
 export type Tone = "on" | "warn" | "danger" | "off";
 export interface HealthRow { key: string; label: string; tone: Tone; word: string; why: string; fix: string | null }
 
@@ -20,10 +16,6 @@ const ago = (at: Date, now: Date) => {
 export type SelfCheck = () => Promise<{ ok: boolean; detail: string }>;
 const PROVIDER: Record<DriverId, string> = { telnyx: "Telnyx", twilio: "Twilio" };
 
-/**
- * Rows 3–5: what Cape itself received from this driver's carrier in the last 24 hours — signed deliveries, refused
- * signatures, and the last one ever — plus, when given, this server's own fetch of BASE_URL/api/healthz.
- */
 export async function receivedRows(driver: DriverId, e: Env, now: Date, words: { testCall: string; signatureFix: string }, selfCheck?: SelfCheck): Promise<HealthRow[]> {
   const name = PROVIDER[driver], rows: HealthRow[] = [];
   const [seen] = await sql<{ verified: number; refused: number; last: Date | null }[]>`
@@ -46,7 +38,6 @@ export async function receivedRows(driver: DriverId, e: Env, now: Date, words: {
   return rows;
 }
 
-/** Whether the engine worker holds its lease: nothing is placed, joined or recorded without it. */
 export async function engineRunning(): Promise<boolean> {
   const [engine] = await sql<{ epoch: number }[]>`SELECT epoch FROM engine_leases WHERE state = 'active'`;
   return !!engine;

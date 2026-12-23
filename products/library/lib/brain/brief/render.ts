@@ -1,30 +1,20 @@
 /**
- * A briefing's page (B4), made from its facts (./assemble.ts) by a fixed template, and its "what to
- * cover" points when a model wrote them (./write.ts). Pure, so its golden file is the page.
- *
- * - **Every reader's page.** It sits in the client's space, so it says only what everyone who reads the space may
- *   already open there: the meeting, how many of the client's people are invited (never who), the last calls and what
- *   changed. What was sent, what they read and what they asked are a room's activity and the sent record, kept to the
- *   space's editors and each room's owner: the page points to the live view (`/s/<slug>/briefing`) and never holds
- *   them, whatever facts it is given.
- * - **Every line cites** the page and version it comes from: a link where the page is in the briefing's own space
- *   (`/p/<id>/cited?v=<n>` for a doc, the version itself for a file), the title and version where it is not.
- * - **Outside words are data.** A call's decisions and actions are quoted on one line, never as a heading, a list of
- *   their own or a link, and the version is marked as outside text where it holds any.
- * - **An empty section says so,** so a reader knows it was looked at, not forgotten.
+ * A briefing's page, from its facts (./assemble.ts) and the points a model wrote (./write.ts).
+ * - It says only what everyone who reads the space may already open there. What was sent, read and asked
+ * is a room's activity, so the page points to the rooms and never holds them, whatever facts it is given.
+ * - Every line cites its page and version: a link only in the briefing's own space.
+ * - Outside words are data: a call's lines are quoted on one line, never as a heading, a list or a link,
+ * and the version is marked as outside text.
+ * - An empty section says so.
  */
 import { formatDate, formatDateTime } from "@codefox/shared/format";
 import type { Briefing, Cite } from "./assemble";
 
-/** The folder briefings go under, by its key, whatever a person later calls it. */
 export const BRIEFINGS_FOLDER_KEY = "brain/briefings";
-/** The page a briefing asked for with no meeting in sight is kept on, updated on each ask. */
-export const STANDING_KEY = "briefings/latest";
+const STANDING_KEY = "briefings/latest";
 
-/** The live briefing: everything the viewer may see of the space's rooms, read when it is opened. */
-export const liveBriefingHref = (slug: string): string => `/s/${slug}/briefing`;
+export const roomsOfHref = (slug: string): string => `/rooms?space=${encodeURIComponent(slug)}`;
 
-/** What the model wrote, each point citing lines of the facts; or why there is none. */
 export type Cover = { points: Array<{ text: string; cites: Cite[] }> } | { none: string };
 
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
@@ -45,8 +35,7 @@ export function citeHref(c: Pick<Cite, "pageId" | "kind" | "version">): string {
   return c.kind === "doc" ? `/p/${c.pageId}/cited?v=${c.version}` : `/p/${c.pageId}?v=${c.version}`;
 }
 
-/** A citation as the page writes it. */
-export function citeText(c: Cite | null, fallback: string): string {
+function citeText(c: Cite | null, fallback: string): string {
   if (!c) return label(fallback);
   const text = `${label(c.title)}, v${c.version}`;
   return c.linked ? `[${text}](${citeHref(c)})` : text;
@@ -103,7 +92,7 @@ export function renderBriefing(b: Briefing, opts: { timeZone: string; cover: Cov
 
   body.push(
     "## What was sent, read and asked",
-    `Shown live to the people who may see this space's rooms, as each room's Activity is: [the live briefing](${liveBriefingHref(b.space.slug)}).`,
+    `Shown to the people who may see [this space's rooms](${roomsOfHref(b.space.slug)}), in each room's Activity.`,
   );
 
   const calls = b.calls.map((c) => {

@@ -2,10 +2,7 @@ import type { ReactNode } from "react";
 import { requirePageUser } from "@/lib/auth/require";
 import { SignedInChrome } from "@/components/shell/SignedInChrome";
 
-/**
- * The signed-in chrome. Every page below asks for its person again (a layout is not an auth boundary
- * in Next); this one loads what the rail and the palette draw, already filtered by access (SignedInChrome).
- */
+/** A layout is not an auth boundary in Next, so every page below asks for its person again. */
 export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: ReactNode }) {

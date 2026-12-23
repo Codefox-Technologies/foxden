@@ -16,12 +16,7 @@ type EnrichCompanyResult =
       detail?: string;
     };
 
-/**
- * Enrich one CRM company from Lusha (fills blank website / phone / LinkedIn /
- * industry / size / location). Looks up by the company's website domain, else its
- * name. The Lusha call is outside the transaction; only the DB writes are
- * transactional. Reuses `updateCompany` (validation + audit).
- */
+/** By the website's domain, else the name. The Lusha call stays outside the transaction. */
 export async function enrichCompany(input: {
   companyId: string;
   actorUserId: string;

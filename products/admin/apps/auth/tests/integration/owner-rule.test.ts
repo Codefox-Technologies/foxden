@@ -2,14 +2,7 @@ import { randomBytes } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { newId } from "@/common/ids";
 
-/**
- * The Owner can manage every product (`modules/grants/owner-rule.ts`), against a real database: what an Owner is
- * given, that it is each product's own word and never the internal tool's, that it cannot be lowered while they are
- * an Owner, and that an Owner from before the rule keeps what they had until an Owner applies it.
- *
- * Requires migrations already applied to TEST_DATABASE_URL. The connected products are the origins
- * `tests/integration/setup.ts` sets.
- */
+/** The connected products are the origins `tests/integration/setup.ts` sets. */
 
 const tag = () => randomBytes(4).toString("hex");
 const PRODUCTS = ["cape", "communications", "corsac", "fennec", "pampas", "recall"];
@@ -63,7 +56,7 @@ describe("an Owner manages every connected product", () => {
     const now = await held(id);
     for (const app of PRODUCTS) expect(now[app], app).toBe("admin");
     expect(now.management).toBe("owner");
-    // Pulse is Codefox's own delivery tool: an Owner is admitted to it by hand, like anybody.
+    // An Owner is admitted to Pulse by hand, like anybody.
     expect(now.pulse).toBeUndefined();
   });
 

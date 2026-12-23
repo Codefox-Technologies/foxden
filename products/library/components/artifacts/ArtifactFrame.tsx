@@ -9,37 +9,22 @@ import type { FrameAnswer } from "./actions";
 import { laterLoad, NO_SIZE, readFrameMessage, sized, STILL_MS, stillThere, type Sizing } from "./frame-messages";
 
 /**
- * An artifact in its sandboxed frame (design §10): the page's half of the sandbox.
- *
- * - **The guard first.** Before it asks for a frame, it puts `frame-src <frame paths>` in the page's
- *   own policy (a `<meta http-equiv>` in the head; policies only ever add up). No browser's Navigation
- *   API runs in an opaque frame, so this is what stops a frame navigating itself: the browser checks the
- *   page's policy before the request leaves.
- * - **A load that is not the page it was given ends it.** The frame's one load is the page it was given.
- *   A later one (it navigated, to its own spent link or to a refused one) or a refused navigation the
- *   guard reports tears it down and reports the version, which is then shown with its scripts off. A
- *   sealed frame also reports a load when its page only moved within itself, so on a later load the frame
- *   is first asked whether the page it was given is still there, and is ended when nothing answers with
- *   the key it was drawn with (`laterLoad`, `stillThere` in ./frame-messages.ts).
- * - **Messages are trusted only from the frame's own window,** from an opaque origin, and only in the
- *   shapes below; anything else is ignored. A link the artifact asks to open is opened only once the
- *   reader says yes, in a new tab with no referrer.
- * - **It is as tall as its content,** so the page scrolls, not the frame (which iOS handles badly), and it
- *   follows the content both ways: taller when a tab opens, shorter when the page is shorter than the frame
- *   it was first drawn in (`sized` in ./frame-messages.ts, between a floor and a ceiling). Content whose
- *   height follows the frame's (`100vh` sections) would chase it without end, so a frame asked to move
- *   again the same way straight after it moved is given a fixed height and scrolls within it instead.
- * - **An app gets a window.** A page that says it is one (`library:window`) is given the screen under
- *   wherever the frame stands, and scrolls within it: its place on the page is measured once and handed
- *   to the stylesheet (`--lib-frame-top`, app/styles/artifacts.css), which does the rest.
- * - **A room's elements are the room's to act on**. A page that is a room is
- *   told what the room holds (`room`) and may name an item to open or hand over a question. Both are heard only
- *   while the reader has just pressed something (the browser's own record of it, where it keeps one), and neither
- *   is done here: `onOpen` gets the name, to look up in the server's list, and `onAsk` gets the words, to put to
- *   the reader before anything is sent. What `onAsk` answers goes back to the frame as two plain values.
+ * An artifact in its sandboxed frame: the page's half of the sandbox.
+ * - The guard first: before it asks for a frame it puts `frame-src <frame paths>` in the page's own
+ * policy. No browser's Navigation API runs in an opaque frame, so this is what stops a frame navigating
+ * itself.
+ * - A later load of the frame, or a navigation the guard refuses, ends it, and the version is then shown
+ * with its scripts off. A sealed frame also reports a load when its page only moved within itself, so it
+ * is first asked whether it is still there (./frame-messages.ts).
+ * - Messages are trusted only from the frame's own window, from an opaque origin, in the known shapes. A
+ * link opens only once the reader says yes, in a new tab with no referrer.
+ * - The frame is as tall as its content, because iOS handles a scrolling frame badly. Content whose height
+ * follows the frame's (`100vh`) would chase it without end, so it gets a fixed height (`sized`).
+ * - A room's page may name an item to open or hand over a question, heard only while the reader has just
+ * pressed something. `onOpen` looks the name up in the server's list, and `onAsk` puts the words to the
+ * reader before anything is sent.
  */
 
-/** The reader pressed or typed something a moment ago, as the browser records it; true where a browser keeps no record. */
 const justPressed = () => (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive !== false;
 
 type SectionGeometry = { id: string; top: number; height: number };
@@ -74,24 +59,19 @@ function ensureGuard(policy: string): void {
 
 export interface ArtifactFrameProps {
   title: string;
-  /** The page's `frame-src` guard (csp.ts's `frameGuardPolicy`). */
   guard: string;
   /** Asks for a frame (a token is spent by its one use, so every draw asks again). */
   mint: () => Promise<FrameAnswer>;
   /** Reports a frame that tried to leave; not given for a draft. */
   report?: (token: string) => Promise<void>;
-  /** The reader fields' values, passed in as the frame opens. */
   reader?: Record<string, string>;
   onSection?: (id: string, visible: boolean) => void;
-  /** Asks for a new frame when it changes (the editor's preview). */
   drawKey?: string | number;
-  /** A page that is a room: what the room holds, handed in as the frame opens (lib/rooms/elements.ts). */
   room?: RoomElements;
   /** The frame named an item of the room to open. The name is the frame's; which item, and where it is, are the caller's. */
   onOpen?: (item: string) => void;
   /** The frame handed over a question. The caller asks the reader before sending; its answer is told to the frame. */
   onAsk?: (body: string) => Promise<{ ok: boolean; note: string }>;
-  /** The colour the page stands on. */
   onTone?: (ground: string) => void;
   /** The reader pressed, typed, wheeled or scrolled inside the frame (at most once a second), which this page cannot see itself. */
   onActive?: () => void;
@@ -110,9 +90,7 @@ export function ArtifactFrame({ title, guard, mint, report, reader, onSection, d
   const [windowed, setWindowed] = useState<number | null>(null);
   const [visible, setVisible] = useState<string[]>([]);
   const [redraw, setRedraw] = useState(0);
-  /** Stopped for trying to leave its frame. Outlives the redraw with scripts off (the page's own notice, from the flag, then says why). */
   const [halted, setHalted] = useState(false);
-  /** The same, for the frame asked for after a stop: read as its answer arrives. */
   const haltedNow = useRef(false);
   const confirm = useConfirm();
   const props = useRef({ mint, report, reader, onSection, room, onOpen, onAsk, onTone, onActive, onRunning });
@@ -130,18 +108,14 @@ export function ArtifactFrame({ title, guard, mint, report, reader, onSection, d
   const asking = useRef(false);
   const running = state.phase === "loading" ? "loading" : state.phase === "shown" && state.mode === "scripts" ? "running" : "off";
   useEffect(() => props.current.onRunning?.(running), [running]);
-  /** This frame's loads, and its teardown: set as the frame is drawn, before it can load. */
   const loads = useRef(0);
   const stopRef = useRef<() => void>(() => {});
-  /** The key this frame was drawn with (its `name`), and the questions put to it that it has not answered yet. */
   const key = useRef("");
   const asked = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const grown = useRef<Sizing>(NO_SIZE);
-  /** Section geometry from the frame, and the recompute that reads the window's scroll against it. */
   const geometry = useRef<SectionGeometry[]>([]);
   const childScroll = useRef(0);
 
-  // Something else drawn (another version, a changed draft): the stop was about what came before.
   useEffect(() => {
     haltedNow.current = false;
     setHalted(false);
@@ -231,7 +205,6 @@ export function ArtifactFrame({ title, guard, mint, report, reader, onSection, d
       const m = readFrameMessage(event.data);
       if (!m) return;
       if (m.type === "library:here") {
-        // The page it was given is still there: the load that was asked about was the page moving within itself.
         const timer = asked.current.get(m.n);
         if (timer === undefined || !stillThere(m, m.n, key.current)) return;
         clearTimeout(timer);

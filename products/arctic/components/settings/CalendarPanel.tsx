@@ -1,12 +1,10 @@
 "use client";
-import { featureScopes, grantedFeatures } from "@codefox/shared/integrations/scopes";
 import { useEffect, useRef, useState } from "react";
-import { CalendarClock, CalendarX, Images, Lock } from "lucide-react";
-import { Button, Chip, Field, Input } from "@brand/react/controls";
+import { CalendarClock, CalendarX, Lock } from "lucide-react";
+import { Button, buttonClass, Field, Input } from "@brand/react/controls";
 import { useConfirm } from "@brand/react/Dialog";
 import { SkeletonCard } from "@brand/react/Skeleton";
 import { toast, toastError } from "@brand/react/Toaster";
-import { SyncButton } from "@/components/SyncButton";
 import { api, type CalendarStatus } from "@/lib/api";
 import {
   AUTO_SHARE_RULES,
@@ -15,31 +13,19 @@ import {
   CALENDAR_PROVIDER_META,
   type AutoShareRule,
 } from "@/lib/types";
+import { formatRelativeTime } from "@codefox/shared/format";
 import { cn, orgLabelFrom } from "@/lib/utils";
 import { useSession } from "next-auth/react";
 import { SettingsGroup, SettingsRow } from "@brand/react/Frame";
 import { useBrand, usePlayground } from "@/components/Providers";
 import { withBasePath } from "@codefox/shared/http/base-path";
 
-const DIRECTORY_SCOPE = featureScopes("google", "directory")[0]!;
-
-/**
- * Calendar: connect it, decide which meetings the bot joins, decide who those
- * meetings are visible to, and pull teammate photos.
- *
- * The rule pickers keep every bit of their previous keyboard and state
- * behavior verbatim — roving tabindex, arrow-key selection, the deliberate
- * refusal to set the native `disabled` attribute while a PATCH is in flight,
- * and the conditional revert that stops an older failure clobbering a newer
- * pick. What changed is only where they sit and how they read.
- */
 export function CalendarPanel() {
   const brand = useBrand();
   const { data: session } = useSession();
   const [status, setStatus] = useState<CalendarStatus | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [importState, setImportState] = useState({ busy: false, imported: false });
   const [shareBusy, setShareBusy] = useState(false);
   const confirm = useConfirm();
 
@@ -56,19 +42,12 @@ export function CalendarPanel() {
     load();
   }, []);
 
-  // "Calendar", not a provider name: until the status lands we don't know
-  // which provider this connection authenticates against, and the skeleton
-  // must not promise one it may have to take back a frame later.
+  // Not a provider's name: until the status lands we do not know which one it is.
   if (!loaded) {
     return <SkeletonCard lines={2} />;
   }
 
-  // No calendar provider is configured on this install, so there is nothing
-  // here to connect to. Say so rather than rendering an empty section the user
-  // can't act on. `oauthConfigured` is "at least one provider", so reaching
-  // here means neither pair of client credentials is set.
-  // No OAuth client on this install: the calendar link needs none, so it is
-  // the way in rather than a dead end.
+  // No OAuth client on this install: the calendar link needs none, so it is the way in.
   if (!status) {
     return (
       <SettingsGroup title="Calendar connection" className="mb-8 last:mb-0">
@@ -104,48 +83,10 @@ export function CalendarPanel() {
     }
   };
 
-  const importFailed = () => {
-    setImportState({ busy: false, imported: importState.imported });
-    toast("Import failed. Try again.", { tone: "danger" });
-  };
-
-  const importPhotos = async () => {
-    setImportState({ busy: true, imported: importState.imported });
-    try {
-      const resp = await fetch("/api/calendar/import-photos", { method: "POST" });
-      if (resp.ok) {
-        const body = (await resp.json()) as { imported: number };
-        setImportState({ busy: false, imported: true });
-        toast(`Imported ${body.imported} photo${body.imported === 1 ? "" : "s"}.`, { tone: "success" });
-      } else if (resp.status === 403 && photoProvider) {
-        // Back through the connection's OWN provider's consent: the other
-        // provider's screen would, one connection per user, silently replace
-        // this connection with one of its own.
-        window.location.href = withBasePath(grantPhotosUrl);
-      } else {
-        importFailed();
-      }
-    } catch {
-      importFailed();
-    }
-  };
-
   if (!status.connected) {
-    // One row per configured provider. On an install that only set the Google
-    // pair this is today's single row with today's copy — the picker exists
-    // only where there is a choice. No "Choose a provider" heading above it:
-    // two labelled rows in a card already read as a choice, and the Card's own
-    // divider separates them.
-    //
-    // A payload with no `providers` at all is a tab left open across a rolling
-    // deploy; the image that served it was Google-only, so read the absence
-    // that way rather than rendering a card with no rows.
+    // A payload without `providers` comes from an older, Google-only build during a deploy.
     const offered = CALENDAR_PROVIDERS.filter((p) => status.providers?.[p] ?? p === "google");
-    // An install that set neither OAuth pair has nothing to offer, and a Card
-    // with no rows reads as a broken panel rather than as a missing setting —
-    // the connect route would 400 anyway. Say which setting is absent: the
-    // person who can fix it is the operator, and this is the screen they land
-    // on when a colleague reports that the calendar "doesn't do anything".
+    // A card with no rows looks broken, so say which setting is missing.
     return (
       <SettingsGroup
         title="Calendar connection"
@@ -166,29 +107,16 @@ export function CalendarPanel() {
     );
   }
 
-  // Teammate photos read the connection's own directory: Google's People API,
-  // or the Microsoft 365 directory through Graph. The capability is ABSENT on
-  // an ICS feed, and on an organization-managed Microsoft calendar (whose
-  // app-only grant is the tenant's, and which a personal consent would
-  // replace), rather than disabled: a disabled control invites a click and
-  // then explains a refusal.
-  const photoProvider =
-    status.provider === "google" ? "Google" : status.provider === "microsoft" && !status.managed ? "Microsoft" : null;
-  const granted = status.grantedScopes ?? [];
-  const hasPhotoScope =
-    photoProvider === "Google"
-      ? granted.includes(DIRECTORY_SCOPE)
-      : photoProvider === "Microsoft" && grantedFeatures("microsoft", granted).includes("directory");
-  const grantPhotosUrl = `/api/calendar/connect?${photoProvider === "Microsoft" ? "provider=microsoft&" : ""}extras=directory`;
-
   return (
     <>
       <SettingsGroup
         title={status.provider ? CALENDAR_PROVIDER_META[status.provider].label : "Calendar"}
         description={
-          status.managed
-            ? "Connected by your organization. Meetings import automatically; the rules below decide what happens to them."
-            : "Connected. Meetings import automatically; the rules below decide what happens to them."
+          status.needsReconnect
+            ? "Nothing syncs until you reconnect. The meetings already here stay."
+            : status.managed
+            ? "Connected by your organization. Meetings import automatically; the rule below decides who sees them."
+            : "Connected. Meetings import automatically; the rule below decides who sees them."
         }
         className="mb-8 last:mb-0"
       >
@@ -202,12 +130,26 @@ export function CalendarPanel() {
             <CalendarLinkForm onConnected={load} />
           </>
         )}
+        {status.provider !== "ics" && status.needsReconnect && (
+          <SettingsRow
+            icon={<CalendarX className="h-4 w-4 text-danger" />}
+            label="Your calendar stopped syncing"
+            hint="Access was withdrawn, ran out, or was never given to the calendar."
+          >
+            <a href={withBasePath(status.reconnectUrl ?? "/api/calendar/connect")} className={buttonClass({ variant: "primary", size: "sm" })}>
+              Reconnect
+            </a>
+          </SettingsRow>
+        )}
         <SettingsRow
-          icon={<CalendarClock className="h-4 w-4 text-success" />}
-          label="Calendar connected"
-          hint={status.googleEmail}
+          icon={<CalendarClock className={cn("h-4 w-4", status.needsReconnect || status.unreadSince ? "text-muted-foreground" : "text-success")} />}
+          label={status.needsReconnect ? "Calendar" : status.unreadSince ? "Calendar not answering" : "Calendar connected"}
+          hint={
+            status.unreadSince
+              ? `${status.googleEmail}. Last read ${formatRelativeTime(status.unreadSince)}; still trying every minute.`
+              : status.googleEmail
+          }
         >
-          {/* Quiet at rest: a rare destructive action earns its red at the confirm step. */}
           <Button
             variant="ghost"
             size="sm"
@@ -226,42 +168,8 @@ export function CalendarPanel() {
             {status.managed ? "Turn off" : "Disconnect"}
           </Button>
         </SettingsRow>
-        <SettingsRow
-          label="Calendar sync"
-          hint={`${brand.name} syncs on its own every minute. This is for when you can't wait.`}
-        >
-          <SyncButton variant="labeled" onSynced={load} />
-        </SettingsRow>
-        {photoProvider && (
-          <SettingsRow
-            label="Teammate photos"
-            hint={
-              hasPhotoScope
-                ? `Pull profile pictures from your ${photoProvider} directory so attendees are recognisable at a glance.`
-                : `Needs one extra permission from ${photoProvider} before ${brand.name} can read directory photos.`
-            }
-          >
-            {hasPhotoScope ? (
-              <Button size="sm" onClick={importPhotos} loading={importState.busy}>
-                {!importState.busy && <Images className="h-3.5 w-3.5" />}
-                {importState.imported ? "Refresh photos" : "Import photos"}
-              </Button>
-            ) : (
-              <Button
-                size="sm"
-                onClick={() => {
-                  window.location.href = withBasePath(grantPhotosUrl);
-                }}
-              >
-                <Images className="h-3.5 w-3.5" />
-                Grant access
-              </Button>
-            )}
-          </SettingsRow>
-        )}
       </SettingsGroup>
 
-      {/* Which meetings the bot joins is the rail's Auto-join control, not a card here. */}
       <SettingsGroup
         title="Who imported meetings are for"
         description={
@@ -282,8 +190,7 @@ export function CalendarPanel() {
             onSelect={selectShareRule}
           />
         ) : (
-          /* Single-tenant install: there is no one else to share with, so the
-             picker would be a control with no effect. */
+          /* There is nobody else to share with. */
           <SettingsRow
             icon={<Lock className="h-4 w-4" />}
             label="Only you can see these meetings"
@@ -296,15 +203,8 @@ export function CalendarPanel() {
 }
 
 /**
- * The radio group both connection-level rules are picked with — one component
- * rather than two near-identical blocks, because the two sit next to each other
- * and have to stay indistinguishable, which is easier to guarantee than to
- * review twice.
- *
- * `value` is nullable for the sharing rule's unanswered state: no row is
- * checked, and the group's single tab stop falls to the first row (WAI-ARIA's
- * rule for a radio group with nothing selected — otherwise every row is
- * `tabIndex={-1}` and the keyboard can't reach the group at all).
+ * `value` is null before an answer: no row is checked and the first row takes the tab stop, or the keyboard
+ * cannot reach the group.
  */
 function RuleRadioGroup<T extends string>({
   ariaLabel,
@@ -325,9 +225,10 @@ function RuleRadioGroup<T extends string>({
 }) {
   const refs = useRef<Partial<Record<T, HTMLButtonElement | null>>>({});
 
-  /** Arrow-key roving selection, per the WAI-ARIA radio-group pattern: moving
-   *  focus also selects. From the unanswered state the two directions enter at
-   *  opposite ends. */
+  /**
+   * Moving focus also selects (the WAI-ARIA radio group). With nothing selected the two directions start at
+   * opposite ends.
+   */
   const cycle = (dir: 1 | -1) => {
     if (disabled) return;
     const idx = value === null ? -1 : rules.indexOf(value);
@@ -354,7 +255,6 @@ function RuleRadioGroup<T extends string>({
           e.preventDefault();
           cycle(-1);
         }
-        // Space selects the focused row for free — it's a native <button>.
       }}
     >
       {rules.map((rule, i) => {
@@ -380,12 +280,8 @@ function RuleRadioGroup<T extends string>({
             <span
               aria-hidden="true"
               className={cn(
-                // The unselected ring is `--muted-foreground`, not
-                // `--border-strong`: a radio's boundary is what tells you a
-                // choice exists, so WCAG 1.4.11 wants 3:1 against the
-                // surface. `--border-strong` measures 1.53:1 on dark and
-                // 1.50:1 on light — it was drawing an invisible control.
-                // `--muted-foreground` measures 5.09:1 / 5.19:1.
+                // `--muted-foreground`, not `--border-strong`, which is about 1.5:1 and invisible: a radio's boundary needs
+                // 3:1 (WCAG 1.4.11).
                 "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors",
                 selected ? "border-accent bg-accent" : "border-muted-foreground"
               )}
@@ -405,10 +301,7 @@ function RuleRadioGroup<T extends string>({
   );
 }
 
-/**
- * Connect by private iCal address: needs no OAuth client, so it is offered on
- * every install, including a Cloud instance whose owner registered none.
- */
+/** Needs no OAuth client, so it is offered on every install. */
 function CalendarLinkForm({ onConnected }: { onConnected: () => unknown }) {
   const playground = Boolean(usePlayground());
   const brand = useBrand();

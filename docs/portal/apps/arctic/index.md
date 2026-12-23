@@ -10,7 +10,8 @@ mode: both
 
 Arctic sends a notetaker into your video calls. It listens, turns the speech into a transcript on your own server, and
 writes notes, a summary and action items you can read, search and share afterwards. Arctic can also import recordings
-you already have, such as audio files, videos, voice memos and links, as past meetings.
+you already have, such as audio files, videos and voice memos, as past meetings, and transcribe a call from its
+[browser tab](/apps/arctic/send-the-notetaker#transcribe-a-call-with-no-notetaker-in-it) with no notetaker in it.
 
 ## Who uses it
 
@@ -56,13 +57,15 @@ Foxden Admin, so it works only when Arctic is connected to Admin and AI is set u
 plain notes on the server, marked "Written locally, without AI".
 
 **Who can see a meeting** is one of three levels: everyone at your company, you and the people who manage Arctic, or
-only you. People invited to the call and people the owner adds can always open it. A meeting you send the notetaker to
+only you. People the owner adds by name can always open it, and people invited to the call can too, except at **Only you**. A meeting you send the notetaker to
 by hand starts at **Only you**. See [Share a meeting](/apps/arctic/share-a-meeting).
 
 **What leaves Arctic.** When your server links Arctic to Fennec and Vulpes, a meeting shared with everyone at your company
 goes to them once its notes are written. Fennec receives the summary (the short version, decisions, action items and
 topics) and the full transcript, not the written notes. Vulpes receives the notes and the summary, never the
 transcript.
+When your server links Arctic to Swift, outreach mail can carry your own booking link, and Swift's studio can read a meeting you may open.
+A meeting that is booked, moved, cancelled or finished can start an automation in Sechura.
 
 ## Limits
 
@@ -79,9 +82,8 @@ transcript.
 - [Record your first meeting](/apps/arctic/get-started): send the notetaker to a call and read the notes.
 - [Send the notetaker to your meetings](/apps/arctic/send-the-notetaker): now, or from your calendar, and booking
   links that let people put a meeting in your calendar.
-- [Import recordings](/apps/arctic/import-recordings): turn files, Google Drive, links and voice memos into past
-  meetings.
-- [Read a meeting](/apps/arctic/read-a-meeting): notes, summary, transcript, recording and Ask.
+- [Import recordings](/apps/arctic/import-recordings): turn files and voice memos into past meetings.
+- [Read a meeting](/apps/arctic/read-a-meeting): notes, action items, transcript, recording and Ask.
 - [Share a meeting](/apps/arctic/share-a-meeting): who can see it, links, copies, Fennec and Vulpes.
 - [Set up Arctic for your team](/apps/arctic/set-up-for-your-team): people, the notetaker's accounts and defaults.
 - [Join a meeting that has a notetaker](/apps/arctic/meeting-guests): for guests in a call.

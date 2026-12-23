@@ -40,7 +40,7 @@ export function cursorKey(column: AnyPgColumn): SQL<string> {
   return sql<string>`to_char(${column} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 }
 
-export interface KeysetWindow {
+interface KeysetWindow {
   /** The page's own condition, to `and` with the list's filters. Undefined on the newest page. */
   where: SQL | undefined;
   orderBy: SQL[];

@@ -57,12 +57,8 @@
   .fx-thread-divider::before, .fx-thread-divider::after { content: ''; height: 1px; background: var(--fx-line); flex: 1; }
   .fx-thread-divider > span { min-width: 0; text-align: center; }
   .fx-thread-divider[data-unread] { color: var(--fx-accent-ink); }
-  .fx-thread-event, .fx-typing { display: flex; align-items: center; gap: 8px; color: var(--fx-muted); font: 400 13px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); overflow-wrap: break-word; }
+  .fx-thread-event { display: flex; align-items: center; gap: 8px; color: var(--fx-muted); font: 400 13px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); overflow-wrap: break-word; }
   .fx-thread-event { flex-wrap: wrap; justify-content: center; text-align: center; }
-  .fx-typing-dots { display: inline-flex; gap: 3px; }
-  .fx-typing-dots > span { width: 3px; height: 3px; border-radius: var(--fx-radius-pill); background: var(--fx-muted); animation: fx-conversation-pulse calc(6 * var(--fx-motion)) var(--fx-ease) infinite alternate; }
-  .fx-typing-dots > span:nth-child(2) { animation-delay: var(--fx-motion); }
-  .fx-typing-dots > span:nth-child(3) { animation-delay: calc(2 * var(--fx-motion)); }
   .fx-composer-frame { container: composer / inline-size; inline-size: 100%; min-inline-size: 0;  box-sizing: border-box; }
   .fx-composer { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 12px; border: 1px solid var(--fx-control-line, var(--fx-line-strong)); border-radius: var(--fx-radius-lg); background: var(--fx-surface); color: var(--fx-ink); font: 400 14px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); }
   .fx-composer[data-note] { background: var(--fx-surface-2); border: 1px dashed var(--fx-line-strong); }
@@ -73,8 +69,12 @@
   .fx-composer[data-disabled], .fx-composer[data-readonly] { color: var(--fx-muted-soft); background: transparent; border-color: var(--fx-line); box-shadow: none; }
   .fx-composer[data-disabled] .fx-composer-audience, .fx-composer[data-readonly] .fx-composer-audience { color: var(--fx-muted-soft); }
   .fx-composer .fx-btn:disabled:not(.fx-btn-primary) { color: var(--fx-muted-soft); background: transparent; border-color: var(--fx-line); box-shadow: none; opacity: 1; }
-  /* Send stays the region's one primary with nothing yet to send: the species fill, quietened, never a ghost. */
-  .fx-composer .fx-btn-primary:disabled { opacity: 0.55; }
+  /* Send with nothing yet to send reads as off: a neutral key in the muted ink, not the species fill faded (which
+     still read as a pressable green). The lift is important because a product's own primary skin (a feel.css of its own)
+     is unlayered and would draw its lip under a grey key. */
+  .fx-composer .fx-btn-primary:disabled:not([aria-busy="true"]) { border-color: var(--fx-line); background: var(--fx-surface-2); color: var(--fx-muted); box-shadow: none !important; opacity: 1; }
+  /* A finger has no Ctrl key: the chord's cap goes on a touch screen, so Send says only Send. */
+  @media (hover: none) and (pointer: coarse) { .fx-composer .fx-composer-actions .fx-kbd { display: none; } }
   .fx-composer-modes { min-width: 0; margin: 0; padding: 0; border: 0; }
   .fx-composer .fx-composer-modes:disabled .fx-seg { background: transparent; border-color: var(--fx-line); }
   .fx-composer .fx-composer-modes:disabled .fx-seg-thumb { background: transparent; box-shadow: none; }
@@ -105,6 +105,6 @@
   }
   @keyframes fx-conversation-pulse { from { opacity: .35; } to { opacity: 1; } }
   @media (prefers-reduced-motion: reduce) {
-    .fx-message-caret, .fx-typing-dots > span { animation: none; transition: none; }
+    .fx-message-caret { animation: none; transition: none; }
   }
 }

@@ -1,3 +1,4 @@
+import { inboxSourceFromEnv } from "@codefox/shared/notifications/inbox-http";
 import { getDatabase } from "@/lib/db/client";
 import { getWorkspace } from "@/lib/domain/staff";
 import { requireStaff } from "@/lib/http/auth";
@@ -11,6 +12,11 @@ export async function GET(request: Request): Promise<Response> {
     const db = getDatabase();
     const workspace = await getWorkspace(db, await requireStaff(request, db));
     // The rail's face for the signed-in operator: Admin's name and photo while Admin is connected, Culpeo's own name alone.
-    return dataResponse({ ...workspace, face: await accountFace({ email: workspace.user.email, name: workspace.user.name }) });
+    // And where the bell reads: the suite's inbox in Admin while connected, else Culpeo's own routes.
+    return dataResponse({
+      ...workspace,
+      face: await accountFace({ email: workspace.user.email, name: workspace.user.name }),
+      inbox: inboxSourceFromEnv(process.env, "/api/notifications"),
+    });
   });
 }

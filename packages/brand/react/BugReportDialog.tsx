@@ -5,12 +5,8 @@ import {
   collectBugReportContext,
   installBugReportTracking,
   type BugReportContext,
-  // Extensionless on purpose. A `.js` specifier pointing at a file that only
-  // exists as `.ts` typechecks under `moduleResolution: bundler` and resolves
-  // under NO bundler — the trap `packages/shared`'s AGENTS.md documents, which
-  // went unnoticed there until the first value import broke a build. A `.ts`
-  // specifier needs `allowImportingTsExtensions`, which not every consumer
-  // sets. Extensionless is the one form all five products' bundlers agree on.
+  // Extensionless on purpose: a `.js` specifier for a `.ts` file typechecks but resolves under no bundler, and `.ts`
+  // needs `allowImportingTsExtensions`, which not every consumer sets.
 } from "./bug-report-context";
 import {
   SubmitChordHint,
@@ -19,40 +15,12 @@ import {
 } from "./submit-chord";
 
 /**
- * The suite's bug-report button and its dialog — one component, five products.
- *
- * **Why this is shared and the rail's siblings are.** Every product in the den
- * and the machine family needs the same three things from a bug report: the
- * paragraph somebody typed, a severity, and a screenshot; and every one of them
- * needs the same context attached without asking for it. Five copies of that
- * would be five dialogs that ask slightly different questions, which is five
- * shapes of ticket arriving in one triage queue.
- *
- * It renders against `css/bug-report.css` and nothing else — no icon package,
- * no dialog primitive, no toast — because the five products between them have
- * three different dialog primitives, two toast implementations and two icon
- * sets. Chrome icons are inline 1.5px strokes, the same choice `Rail.tsx` made.
- *
- * The modal is a native `<dialog>` opened with `showModal()`, not a portal.
- * The top layer is above every stacking context on the page, so nothing an
- * enclosing rail does — `overflow: hidden`, a transform on a sliding drawer, a
- * z-index somebody picked in 2024 — can clip it or re-anchor it; and the
- * browser owns the focus trap and the inert background, which is the half of a
- * modal that gets reimplemented and gets subtly wrong. It also means this file
- * imports no `react-dom`, which two of the five products do not have types for.
- *
- * **The dialog never talks to Pulse.** It posts to `endpoint` on the product's
- * OWN origin, under the product's own session cookie; that route signs the
- * report and forwards it. A shared secret shipped to a browser is not a shared
- * secret, and this is the component that would have shipped it.
- *
- * One field, on purpose: a form asking for a title, steps to reproduce and an
- * expected-versus-actual is a form nobody fills in. The title is derived from
- * the first line server-side (`titleFromDescription`), and everything else is
- * read off the session by `bug-report-context.ts`.
+ * No icon package, dialog primitive, toast or `react-dom`: the products differ in all of them. A native `<dialog>`
+ * with `showModal()`: the top layer cannot be clipped, and the browser owns the focus trap.
+ * The dialog posts to `endpoint` on the product's OWN origin, and that route signs and forwards the report. The
+ * intake secret must never reach the browser.
+ * One field on purpose: the title is derived server-side and the rest read by `bug-report-context.ts`.
  */
-
-/* ---------------------------------------------------------------- icons -- */
 
 const svg = (children: ReactNode, size = 16) => (
   <svg
@@ -107,8 +75,6 @@ const IconTick = (
 );
 const IconRemove = svg(<path d="M18 6 6 18M6 6l12 12" />, 11);
 
-/* ------------------------------------------------------------- vocabulary -- */
-
 export type BugKind = "bug" | "feature";
 export type BugSeverity = "low" | "medium" | "high" | "critical";
 
@@ -141,13 +107,14 @@ const SEVERITIES: { value: BugSeverity; label: string }[] = [
 /** Must agree with `BUG_IMAGE_MAX_BYTES` in the shared contract. */
 const MAX_BYTES = 4 * 1024 * 1024;
 const MAX_SHOTS = 3;
-/** The field's own cap. `maxLength` enforces it by silently refusing the next
- *  keystroke, so the counter below is what makes that refusal legible. */
+/** `maxLength` silently refuses the next keystroke; the counter below makes that legible. */
 const MAX_CHARS = 5000;
-/** How close to the cap the counter appears. Far enough out to be a warning
- *  rather than a surprise; not so far that it is on screen for a normal report. */
+/** How close to the cap the counter appears. */
 const COUNTER_FROM = 500;
 const ALLOWED = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+
+/** No answer is not a refusal: the report may be filed, and sending it again files nothing twice. */
+const NO_ANSWER = "We could not confirm that it was sent. Try again in a moment: the same report is only filed once.";
 
 interface Shot {
   id: string;
@@ -156,8 +123,6 @@ interface Shot {
   contentBase64: string;
   preview: string;
 }
-
-/* ----------------------------------------------------------------- props -- */
 
 export interface BugReportButtonProps {
   /** The row's text. Left as a prop because Fennec is localised. */
@@ -182,9 +147,8 @@ export function BugReportButton({
 }: BugReportButtonProps) {
   const [open, setOpen] = useState(false);
 
-  // Recording starts when the shell mounts, not when the dialog opens — by the
-  // time somebody reaches for this button the interesting requests have
-  // already happened. Idempotent; see bug-report-context.ts.
+  // Recording starts when the shell mounts: by the time the dialog opens, the interesting requests have already
+  // happened. Idempotent.
   useEffect(() => installBugReportTracking(), []);
 
   return (
@@ -227,8 +191,6 @@ export interface BugReportDialogProps {
   theme?: "auto" | "light" | "dark";
 }
 
-/* ---------------------------------------------------------------- dialog -- */
-
 /** Collects a bug report or feature request and sends it through the current product relay. */
 export function BugReportDialog({
   onClose,
@@ -245,47 +207,44 @@ export function BugReportDialog({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sentRef, setSentRef] = useState<string | null>(null);
+  const [missing, setMissing] = useState(0);
 
   const dialogRef = useRef<HTMLDialogElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  /** The live list, for the two places a stale closure would be wrong: the
-   *  room-left check inside an async read, and the unmount cleanup below. */
+  /**
+   * The live list, where a stale closure would be wrong: the room-left check inside an async read, and the unmount
+   * cleanup.
+   */
   const shotsRef = useRef<Shot[]>([]);
   const closeTimer = useRef<number | undefined>(undefined);
+  /** The report last sent and its id: the same report sent again keeps the id, so it is filed once. */
+  const submission = useRef<{ key: string; id: string } | undefined>(undefined);
   const titleId = useId();
   const errorId = useId();
 
   const kindMeta = KINDS.find((k) => k.value === kind) ?? KINDS[0]!;
   const busy = sending || reading;
-  // Cmd/Ctrl+Enter, bound on the form below so it fires from the severity row
-  // and the dropzone too, not only from the field.
+  // Bound on the form, so it fires from the severity row and the dropzone too.
   const onChordKeyDown = useChordFormSubmit(!busy);
   const left = MAX_CHARS - description.length;
 
   /**
-   * Dismissal, refused while the report is in flight.
-   *
-   * Escape and a backdrop press both reach this, and both are things a person
-   * does absently in the two seconds a POST takes. Closing there unmounts the
-   * dialog mid-request: the report may well have been filed, and the reporter
-   * is never told which. Waiting for `sending` to settle costs them a moment
-   * and is the only answer that cannot lose a ticket.
+   * Refused while the report is in flight: closing then unmounts the dialog, and the reporter never learns whether
+   * it was filed.
    */
   const dismiss = useCallback(() => {
     if (sending) return;
     onClose();
   }, [sending, onClose]);
 
-  // Opened imperatively: `showModal()` is what puts the element in the top
-  // layer, traps focus and makes the rest of the page inert. The `open`
-  // ATTRIBUTE does none of that — a <dialog open> is just a visible box.
+  // `showModal()` puts it in the top layer, traps focus and makes the page inert. The `open` ATTRIBUTE does none of
+  // that.
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog || dialog.open) return;
     dialog.showModal();
-    // Focus starts in the one field the reporter is here to fill in, rather
-    // than on the first control the browser happens to reach.
+    // Focus starts in the one field the reporter is here to fill in.
     const id = requestAnimationFrame(() => textareaRef.current?.focus());
     return () => {
       cancelAnimationFrame(id);
@@ -293,9 +252,7 @@ export function BugReportDialog({
     };
   }, []);
 
-  // The page behind a modal must not scroll — showModal makes it inert, not
-  // unscrollable, and a wheel over the backdrop otherwise moves the app the
-  // reporter is trying to describe.
+  // showModal makes the page inert, not unscrollable.
   useEffect(() => {
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -304,14 +261,8 @@ export function BugReportDialog({
     };
   }, []);
 
-  // Object URLs are a document-lifetime leak until they are revoked, and the
-  // dialog is unmounted rather than hidden when it closes.
-  //
-  // Through the ref, not through `shots`: an unmount-only effect closes over
-  // the state as it was on the FIRST render, which is the empty list — so the
-  // obvious version of this revokes nothing at all and leaks every screenshot
-  // anyone ever attached. Revoking on every change is the other wrong answer;
-  // it kills the preview of a shot still on screen.
+  // Object URLs leak until revoked. Through the ref: an unmount-only effect closes over the first render's empty
+  // `shots` and would revoke nothing. Revoking on every change kills the preview of a shot still on screen.
   useEffect(() => {
     return () => {
       for (const shot of shotsRef.current) URL.revokeObjectURL(shot.preview);
@@ -320,16 +271,8 @@ export function BugReportDialog({
   }, []);
 
   /**
-   * Read, validate and keep a batch of files.
-   *
-   * Reading is async, so the room left is counted against `shotsRef` — the
-   * live list — rather than against `shots`, which is whatever this closure
-   * captured when it was created. Two files pasted at once would otherwise
-   * both see the same "room for two" and land as three.
-   *
-   * A bad file is skipped and named, not fatal: dragging four screenshots in
-   * because one of them is the interesting one should keep the three that are
-   * fine.
+   * Reading is async, so the room left is counted against `shotsRef`: two files pasted at once would otherwise both
+   * see the same room. A bad file is skipped and named, not fatal.
    */
   const addFiles = useCallback(async (files: File[]) => {
     setError(null);
@@ -382,12 +325,7 @@ export function BugReportDialog({
     });
   }, []);
 
-  /**
-   * Paste is the fastest way to attach a screenshot and the reason there is no
-   * "capture the page" button: every OS already has a shortcut that puts a
-   * region of the screen on the clipboard, and this catches it. A text paste
-   * carries no image items and falls through to the field unchanged.
-   */
+  /** A text paste carries no image items and falls through to the field unchanged. */
   const onPaste = useCallback(
     (e: React.ClipboardEvent) => {
       const items = e.clipboardData?.items;
@@ -418,40 +356,46 @@ export function BugReportDialog({
     setSending(true);
     try {
       const context: BugReportContext = collectBugReportContext(route);
+      const report = {
+        kind,
+        severity,
+        description: description.trim(),
+        screenshots: shots.map(({ filename, contentType, contentBase64 }) => ({
+          filename,
+          contentType,
+          contentBase64,
+        })),
+      };
+      const key = JSON.stringify(report);
+      if (submission.current?.key !== key) submission.current = { key, id: newSubmissionId() };
       const response = await fetch(endpoint, {
         method: "POST",
         headers: { "content-type": "application/json" },
         credentials: "same-origin",
-        body: JSON.stringify({
-          kind,
-          severity,
-          description: description.trim(),
-          context,
-          screenshots: shots.map(({ filename, contentType, contentBase64 }) => ({
-            filename,
-            contentType,
-            contentBase64,
-          })),
-        }),
+        body: JSON.stringify({ submissionId: submission.current.id, context, ...report }),
       });
       if (!response.ok) {
-        // Never the response body verbatim: it is an upstream error string and
-        // this is a dialog, not a log.
+        // Never the response body: it is an upstream error string.
         setError(
           response.status === 503
             ? "Bug reporting is not configured on this deployment."
-            : "That did not send. Try again in a moment.",
+            : response.status >= 500
+              ? NO_ANSWER
+              : "That did not send. Try again in a moment.",
         );
         return;
       }
-      const filed = (await response.json().catch(() => ({}))) as { ref?: string };
+      const filed = (await response.json().catch(() => ({}))) as {
+        ref?: string;
+        screenshotsMissing?: number;
+      };
+      const lost = filed.screenshotsMissing ?? 0;
+      setMissing(lost);
       setSentRef(filed.ref ?? "");
-      // Long enough to read the ref, short enough not to need dismissing. Held
-      // so the unmount effect can cancel it — a parent that closes the shell
-      // first would otherwise be called back after this component is gone.
-      closeTimer.current = window.setTimeout(onClose, 2200);
+      // Held so the unmount effect can cancel it. Longer when a screenshot is missing, which is a sentence to read.
+      closeTimer.current = window.setTimeout(onClose, lost > 0 ? 8000 : 2200);
     } catch {
-      setError("That did not send. Check your connection and try again.");
+      setError(NO_ANSWER);
     } finally {
       setSending(false);
     }
@@ -464,16 +408,13 @@ export function BugReportDialog({
       data-fxbug-theme={theme === "auto" ? undefined : theme}
       aria-labelledby={titleId}
       onCancel={(e) => {
-        // Escape. Prevented so the close goes through our own handler and the
-        // parent's `open` state cannot drift from the element's.
+        // Escape. Prevented so the close goes through our own handler and the parent's `open` state cannot drift.
         e.preventDefault();
         dismiss();
       }}
       onMouseDown={(e) => {
-        // A click on the backdrop targets the dialog element itself; a click
-        // anywhere inside targets a descendant. Only a press that STARTS there
-        // closes, or a selection dragged out of the textarea would dismiss the
-        // dialog and take the paragraph with it.
+        // Only a press that STARTS on the backdrop closes, or a selection dragged out of the textarea would dismiss the
+        // dialog.
         if (e.target === e.currentTarget) dismiss();
       }}
     >
@@ -485,6 +426,11 @@ export function BugReportDialog({
             <span className="fxbug-sent-mark">{IconTick}</span>
             <span className="fxbug-sent-ref">{sentRef ? `Filed as ${sentRef}` : "Report filed"}</span>
             <p className="fxbug-sent-note">Thanks, it is in the triage queue.</p>
+            {missing > 0 && (
+              <p className="fxbug-sent-note" role="alert">
+                {missing === 1 ? "One screenshot" : `${missing} screenshots`} could not be attached. The rest of the report was sent.
+              </p>
+            )}
           </div>
         ) : (
           <form onSubmit={submit} onKeyDown={onChordKeyDown} style={{ display: "contents" }}>
@@ -537,10 +483,7 @@ export function BugReportDialog({
                   <label className="fxbug-field-label" htmlFor={`${titleId}-text`}>
                     {kindMeta.prompt}
                   </label>
-                  {/* Silent until the cap is in sight: `maxLength` stops the
-                      next keystroke without saying so, and a reporter who has
-                      typed 5000 characters deserves to know why the field went
-                      dead rather than to lose the rest of the sentence. */}
+                  {/* Silent until the cap is in sight. */}
                   {left <= COUNTER_FROM && (
                     <span className="fxbug-hint" data-fxbug-spent={left <= 0 ? "true" : undefined}>
                       {left} left
@@ -660,8 +603,7 @@ export function BugReportDialog({
                   type="submit"
                   className="fxbug-btn fxbug-btn-primary"
                   disabled={busy}
-                  // The badge below is `aria-hidden`, so this is where the
-                  // shortcut is announced. Both modifiers, because both work.
+                  // The badge below is `aria-hidden`, so the shortcut is announced here. Both modifiers work.
                   aria-keyshortcuts={SUBMIT_CHORD_ARIA}
                 >
                   <span className={sending ? "fxbug-spin" : undefined} style={{ display: "flex" }}>
@@ -677,6 +619,13 @@ export function BugReportDialog({
       </div>
     </dialog>
   );
+}
+
+/** 32 hex digits. Not `crypto.randomUUID`, which a page served over plain HTTP does not have. */
+function newSubmissionId(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
 }
 
 /** `FileReader` gives `data:<type>;base64,<payload>`; the wire wants the payload. */

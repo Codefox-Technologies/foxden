@@ -2,7 +2,10 @@ import { boolean, customType, index, integer, jsonb, pgTable, text, timestamp, u
 import type { AnswerValue } from "@codefoxai/pampas-core";
 import { forms, formVersions } from "./forms";
 
-export interface ResponseMeta { deviceClass?: "mobile" | "desktop" | "tablet"; startedAt?: string; submittedAt?: string; durationMs?: number; ipHash?: string; ip?: string; ipExpiresAt?: string; resumeEmails?: number }
+export interface ResponseMeta { deviceClass?: "mobile" | "desktop" | "tablet"; startedAt?: string; submittedAt?: string; durationMs?: number; ipHash?: string; ip?: string; ipExpiresAt?: string; resumeEmails?: number;
+  /** The Growth context a draft was made with, verified on the server (`lib/growth/context.ts`): never read by a screen, export or other destination. */
+  growth?: { id: string; skip: string[]; fields: string[] };
+}
 
 export const responses = pgTable("responses", {
   id: text("id").primaryKey(),

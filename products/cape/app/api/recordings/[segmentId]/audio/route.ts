@@ -8,9 +8,10 @@ import { db } from "@/lib/db/client";
 
 export const dynamic = "force-dynamic";
 
-/** Human playback of an imported segment: signed-in, scoped like the call, never cached or indexed.
- * Every fetch is in the access log (M0.5; `03` §2.8 "every play and download is logged") —
- * a refused one too, and a served one before its bytes leave. */
+/**
+ * Scoped like the call, never cached or indexed. Every fetch is in the access log: a refused one too, and a served
+ * one before its bytes leave.
+ */
 export async function GET(req: Request, ctx: { params: Promise<{ segmentId: string }> }) {
   const user = await consoleUser(req, false);
   if (user instanceof Response) return user;

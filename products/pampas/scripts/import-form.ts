@@ -6,10 +6,7 @@ import { publishForm } from "@/lib/forms/publish";
 import { sql } from "@/lib/db/client";
 import { loadSampleResponses, readSampleResponses } from "./load-samples";
 
-// Wrapped in an async fn rather than top-level await: package.json has no
-// "type": "module", so Node/tsx treat this .ts file as CommonJS, which
-// esbuild rejects for top-level await (see lib/jobs/worker.ts for the same
-// convention).
+// Not top-level await: package.json has no "type": "module", so tsx treats this file as CommonJS.
 async function main() {
   const [file, key, name, ...flags] = process.argv.slice(2);
   if (!file || !key || !name) { console.error("usage: import-form.ts <file.json> <key> <name> [--publish] [--test-mode] [--samples]"); process.exit(2); }

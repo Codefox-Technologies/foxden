@@ -18,7 +18,7 @@ import { allPaperKinds } from "@/modules/paper/kinds";
 
 type Window = { from: Date; to: Date };
 
-/** Integer cents throughout, rounded once per amount, including very large deals. */
+/** Integer cents throughout, rounded once per amount. */
 export function percentOf(value: string, percent: number): string {
   return ((BigInt(value) * BigInt(percent) + 50n) / 100n).toString();
 }
@@ -38,26 +38,16 @@ interface SalesStage {
   probability: number | null;
   count: number;
   values: Array<Pick<SalesValue, "currency" | "total" | "weighted">>;
-  /** Opportunities that reached the stage in the period (cumulative), or ended the period there (distinct). */
+  /** Reached in the period (cumulative), or ended the period there (distinct). */
   inPeriod: number;
 }
 
 /**
- * Period activity and current open pipeline deliberately have separate clocks.
- * Calls use their rep, email its recorded sender, meetings their lead owner,
- * and deals their current owner. Automated mail without a sender stays team-only.
- * Stage counts in the period follow `mode` (`overview-progress.ts`): leads per
- * lead, opportunities per opportunity, however many people converted into one.
- *
- * Meetings are counted by the day they sit (`datedMeetings`, Bastian),
- * over `meetingWindow` when one is given: the whole range a preset names, this
- * week's or this month's meetings still to come included, where everything
- * else runs to now. Beside each figure, the same working days before:
- * `previous`, up to the same point as now, for the outcomes (sat, no-shows,
- * show rate), so a week half gone is not set against a whole one; and
- * `meetingPrevious`, all of it, for the meetings to sit, which are a plan
- * either way. The meetings booked in the dates, wherever they sit, are
- * outreach's `booked`.
+ * Period activity and the open pipeline have separate clocks. Calls use their rep, email its recorded
+ * sender (none: team only), meetings their lead's owner, deals their current owner. Meetings are counted
+ * by the day they sit, over `meetingWindow` when given, which may run past now; everything else runs to
+ * now. `previous` is the same working days before, up to the same point as now, for outcomes;
+ * `meetingPrevious` is all of it, for the meetings to sit.
  */
 export async function salesOverview(db: DbOrTx, input: { from: Date; to: Date; ownerId?: string; mode?: CountMode; meetingWindow?: Window; previous?: Window; meetingPrevious?: Window }, now = new Date()) {
   const { ownerId, from, to } = input;
@@ -99,14 +89,12 @@ export async function salesOverview(db: DbOrTx, input: { from: Date; to: Date; o
       GROUP BY d.pipeline_id, prior.id ORDER BY prior.position NULLS LAST`),
     leadsInPeriod(db, { ...input, mode }),
     dealsInPeriod(db, { ...input, mode }),
-    // The paper line: each step a document writes that a pipeline lists (an NDA's sent and signed, DEAL-01).
     paperLine(db, input),
-    // The stretch before, read beside the rest rather than after it.
     input.previous ? datedMeetings(db, { ...input.previous, ownerId }, now) : null,
     input.previous && input.meetingPrevious ? datedMeetings(db, { ...input.meetingPrevious, ownerId }, now) : null,
     input.previous ? meetingBookings(db, { ...input.previous, ownerId }).then(bookingSplit) : null,
     input.previous ? netNewLeads(db, { ...input.previous, ownerId }) : null,
-    // The expected commission is the instance's (expected_commission_pct; Anselm).
+    // expected_commission_pct is the instance's.
     getSettings(db),
   ]);
   const pipelines = new Map<string, { id: string; name: string; slug: string; stages: SalesStage[]; won: number; lost: number; wonValues: Array<{ currency: string; value: string }>; lostValues: Array<{ currency: string; value: string }>; losses: Array<{ stage: string | null; count: number }>; added: number; moved: number }>();
@@ -172,42 +160,37 @@ export async function salesOverview(db: DbOrTx, input: { from: Date; to: Date; o
     if (current) current.count += 1;
     else inventory.set(key, { stage, source, region, count: 1, sourceLabel });
   }
-  // The same for the stretch before, counted the same way, beside each figure
-  // (Bastian: "compare the same period"); null when no `previous` is asked for.
+  // null when no `previous` is asked for.
   const span = (w: Window) => ({ from: w.from.toISOString(), to: w.to.toISOString() });
   const previousMeetings = before && input.previous ? {
     period: span(input.previous), ...before.counts,
     toSitPeriod: span(input.meetingPrevious ?? input.previous), meetingsToSit: (beforeWhole ?? before).counts.meetingsToSit,
   } : null;
-  // The booking rates are outreach's: bookings from outreach over outreach dials (Bastian).
+  // Bookings from outreach over outreach dials.
   const booked = outreach.booked;
   const mail = outreach.channels.emails;
   return {
     period: { from: fromIso, to: toIso }, ownerId: ownerId ?? null, mode,
-    // Outreach calls; `total`, `toPipeline` and `unattributed` keep every dial in view (outbound-calls.ts).
     calls,
-    // Every email sent, split the same way; `noSender`: sent with no recorded sender, in the team's total only.
+    // `noSender`: sent with no recorded sender, in the team's total only.
     emails: { sent: mail.total, outreach: mail.outreach, toPipeline: mail.toPipeline, unattributed: mail.unattributed, noSender: Number(emailRows[0]?.no_sender ?? 0) },
-    // Every channel split by side, outreach attempts on the counted channels, people approached, per day and week, bookings from outreach.
     outreach,
-    // The meetings dated in `meetingWindow`, each once: to sit, and of those sat, missed (did not happen),
-    // not recorded and upcoming, with the show rate out of the ones with an outcome.
+    // Dated in `meetingWindow`, each once; the show rate is out of the ones with an outcome.
     meetings: { period: { from: dated.from.toISOString(), to: dated.to.toISOString() }, ...meetings.counts },
     unrecordedMeetings: meetings.lists.not_recorded,
-    // Outreach's Meetings booked, by side, for the stretch before, up to the same point as now.
+    // Up to the same point as now.
     previousBookings: bookedBefore && input.previous ? { period: span(input.previous), ...bookedBefore } : null,
-    // Outreach's net-new leads processed for the stretch before, up to the same point as now.
+    // Up to the same point as now.
     previousNetNewLeads: netNewBefore && input.previous ? { period: span(input.previous), count: netNewBefore.length } : null,
     previousMeetings,
-    // Leads with a step in the period, each at the stages `mode` counts it at.
+    // Each at the stages `mode` counts it at.
     leadProgress: { groups: [...progress.values()], total: [...progress.values()].reduce((sum, group) => sum + group.count, 0) },
-    // Every lead at every stage it has reached to date (the dates do not apply), and where each stands now.
-    // `convertedPeople`: the people converted now, of whom only the first into each opportunity counts.
-    // `parts`: per stage, where the leads that reached it are now (`stagePart`), summing to its count (Bastian).
+    // The dates do not apply. `convertedPeople`: only the first into each opportunity counts as converted.
+    // `parts`: per stage, where the leads that reached it are now, summing to its count.
     leadsToDate: { groups: [...toDate.values()], total: leads.length, since: firstLeadAt(leads), convertedPeople,
       parts: Object.fromEntries(LEAD_INVENTORY_STAGES.map((stage) => [stage, Object.fromEntries(stageParts([...toDate.values()], {}, stage))])) },
     leadInventory: { groups: [...inventory.values()], total: leads.length },
-    // Activity ratios, not attributed conversions. Never cap a real ratio to 100%.
+    // Activity ratios, not attributed conversions: never cap a real ratio at 100%.
     bookingRates: { booked, perCall: calls.made ? booked / calls.made : null, perConnection: calls.connected ? booked / calls.connected : null },
     pipelines: [...pipelines.values()], totals: [...totals.values()], unweighted,
     paper,
@@ -217,7 +200,7 @@ export async function salesOverview(db: DbOrTx, input: { from: Date; to: Date; o
 
 export type SalesOverview = Awaited<ReturnType<typeof salesOverview>>;
 
-/** The Overview's paper line: each paper step the pipelines list, once, in their order, with how many in the dates. */
+/** Each step the pipelines list, once, in their order. */
 async function paperLine(db: DbOrTx, input: { from: Date; to: Date; ownerId?: string }) {
   const kinds = (await allPaperKinds(db)).map((k) => k.key);
   const steps = [...new Map((await allSteps(db)).filter((s) => isPaperStep(s.key, kinds)).map((s) => [s.key, s.label]))];
@@ -226,7 +209,7 @@ async function paperLine(db: DbOrTx, input: { from: Date; to: Date; ownerId?: st
   );
 }
 
-/** When the first real lead in view was captured, as an ISO instant (null with none). */
+/** null with none. */
 function firstLeadAt(leads: ReadonlyArray<{ toDate: ReadonlyMap<string, Date> }>): string | null {
   const first = Math.min(...leads.flatMap((lead) => [...lead.toDate.values()].map(Number)));
   return Number.isFinite(first) ? new Date(first).toISOString() : null;

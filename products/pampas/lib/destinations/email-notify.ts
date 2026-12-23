@@ -22,11 +22,7 @@ export async function deliverEmailNotify(
   const { form, definition, response, answers } = ctx;
   const deepLink = `${env().BASE_URL}/forms/${form.id}/responses/${response.id}`;
 
-  // §8 attachment rule: walk the response's files in definition order; a
-  // servable file attaches while the running total stays ≤ 10 MB, anything
-  // past the budget rides as a signed 7-day link, expired files as a
-  // "name (expired)" line. storageKey stays server-side (attachment refs
-  // only) — it never reaches a rendered body.
+  // storageKey never reaches a rendered body.
   const fileMap = await filesForResponse(response.id);
   const files: NotifyFile[] = [];
   const attachmentKeys: { filename: string; fileKey: string }[] = [];

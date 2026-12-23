@@ -6,9 +6,8 @@ import type { z } from "zod/v3";
 import type { meResponseSchema } from "./schemas";
 
 /**
- * GET /api/v1/me: whose key this is. The key's creator, the principal every
- * other call acts as. A read-scope key may call it, like any GET, and a key
- * whose creator is switched off gets `requireApiKey`'s 401 instead.
+ * The key's creator, the principal every other call acts as. A key whose creator is switched off gets
+ * `requireApiKey`'s 401.
  */
 export async function GET(req: Request): Promise<Response> {
   const key = await requireApiKey(req);

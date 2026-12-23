@@ -15,6 +15,7 @@ import {
   SENIORITY_LEVELS,
 } from "@/modules/integrations/lusha/prospect-filters";
 import { worthRevealing } from "@/modules/integrations/lusha/source";
+import type { LushaCandidate } from "@/modules/integrations/lusha/types";
 import {
   importProspectsAction,
   type ProspectImportState,
@@ -22,15 +23,13 @@ import {
   searchProspectsAction,
 } from "./actions";
 
-/**
- * Prospect from Lusha in the new design (FNC-246): who to find in one card,
- * the candidates in the card under it. The form posts exactly what it did:
- * the lists are checkboxes under the names the native multi-selects used
- * (read server-side with formData.getAll), so every filter, the search and the
- * import are unchanged.
- */
+const MUST_HAVE = [
+  { value: "mobile", label: "Mobile" },
+  { value: "work_email", label: "Work email" },
+];
 
-/** A list filter as chips: tick as many as you like, each posts its value under `name`. */
+/** The lists are checkboxes under one name each, read server-side with formData.getAll. */
+
 function ChipGroup({
   name,
   label,
@@ -62,20 +61,19 @@ function ChipGroup({
   );
 }
 
-/** Data-availability for a candidate row (before any reveal). */
-function DataFlags({ mobile, email, any }: { mobile?: boolean; email?: boolean; any?: boolean }) {
-  if (mobile || email) {
-    return (
-      <span className="inline-flex gap-1">
-        {mobile ? <Badge tone="good">mobile</Badge> : null}
-        {email ? <Badge tone="good">email</Badge> : null}
-      </span>
-    );
-  }
-  return <span className="text-xs text-muted-foreground">{any ? "partial" : "none"}</span>;
+/** A plain "phone" or "email" is one Lusha holds without saying whether it is a mobile or a work address. */
+function DataFlags({ candidate: c }: { candidate: LushaCandidate }) {
+  const phone = c.hasMobilePhone ? <Badge tone="good">mobile</Badge> : c.hasPhones ? <Badge>phone</Badge> : null;
+  const email = c.hasWorkEmail ? <Badge tone="good">work email</Badge> : c.hasEmails ? <Badge>email</Badge> : null;
+  if (!phone && !email) return <span className="text-xs text-muted-foreground">none</span>;
+  return (
+    <span className="inline-flex gap-1">
+      {phone}
+      {email}
+    </span>
+  );
 }
 
-/** A card's head: its name, and a line beside it. */
 function Head({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-border px-5 py-3.5">
@@ -85,10 +83,7 @@ function Head({ title, children }: { title: string; children?: ReactNode }) {
   );
 }
 
-/**
- * What a prospect needs before it is ready to import (INT-09, `prospect_ready_when`):
- * the line says the rule, with an admin's pencil beside it.
- */
+/** What a prospect needs before it is ready to import (`prospect_ready_when`). */
 interface ReadyRule {
   readyWords: string;
   editReady?: ReactNode;
@@ -103,11 +98,7 @@ function ReadyLine({ readyWords, editReady }: ReadyRule) {
   );
 }
 
-/**
- * The filters. Submitted in a transition rather than as the form's action, so
- * the filters stay on screen beside the candidates they found (React clears a
- * form whose action completes); the action and what it posts are the same.
- */
+/** Submitted in a transition rather than as the form's action: React clears a form whose action completes. */
 function ProspectFilters({
   search,
   searching,
@@ -127,14 +118,18 @@ function ProspectFilters({
       <Head title="Who to find" />
       <form onSubmit={submit}>
         <div className="space-y-5 p-5">
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-3">
             <label className="block">
               <span className="mb-1 block text-xs font-medium text-muted-foreground">Job titles</span>
               <input name="jobTitles" placeholder="CTO, VP Engineering" className="fx-input" />
             </label>
             <label className="block">
-              <span className="mb-1 block text-xs font-medium text-muted-foreground">Countries</span>
+              <span className="mb-1 block text-xs font-medium text-muted-foreground">Countries the person is in</span>
               <input name="locations" placeholder="United States, United Kingdom" className="fx-input" />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-xs font-medium text-muted-foreground">Countries the company is in</span>
+              <input name="companyLocations" placeholder="United States, United Kingdom" className="fx-input" />
             </label>
           </div>
           <div className="grid gap-x-8 gap-y-5 lg:grid-cols-2">
@@ -148,6 +143,7 @@ function ProspectFilters({
               label="Company size"
               options={COMPANY_SIZE_BUCKETS.map((b) => ({ value: b.value, label: b.label }))}
             />
+            <ChipGroup name="mustHave" label="Must have" options={MUST_HAVE} />
             <ChipGroup name="departments" label="Department" options={DEPARTMENTS.map((d) => ({ value: d, label: d }))} />
             <ChipGroup name="industries" label="Industry" options={MAIN_INDUSTRIES.map((i) => ({ value: i, label: i }))} />
           </div>
@@ -172,7 +168,6 @@ function ProspectFilters({
   );
 }
 
-/** Before the first search: what the column will hold, and what it costs. */
 function BeforeSearch(rule: ReadyRule) {
   return (
     <section className="fx-card overflow-hidden">
@@ -193,8 +188,7 @@ function BeforeSearch(rule: ReadyRule) {
   );
 }
 
-/** A search's candidates, ticked and imported. */
-export function ProspectResults({
+function ProspectResults({
   search,
   imported,
   importing,
@@ -208,23 +202,20 @@ export function ProspectResults({
   rule: ReadyRule;
 }) {
   const candidates = search.candidates ?? [];
-  // Pre-selected: candidates that have a mobile or work email (the ones worth
-  // spending a reveal on), counted from the first render.
+  // Those with a mobile or work email, the ones worth spending a reveal on.
   const [selected, setSelected] = useState(() => candidates.filter(worthRevealing).length);
   const formRef = useRef<HTMLFormElement>(null);
 
   const boxes = () =>
     Array.from(formRef.current?.querySelectorAll<HTMLInputElement>('input[name="contactId"]') ?? []);
-  // Reading the boxes rather than holding a set in state: the checkboxes are
-  // uncontrolled (the form posts them), and a second source of truth for which
-  // ones are ticked is the thing that would drift.
+  // Reads the boxes rather than holding a set in state: the checkboxes are uncontrolled, and a second source
+  // of truth would drift.
   const toggleAll = (on: boolean) => {
     const all = boxes();
     for (const box of all) box.checked = on;
     setSelected(on ? all.length : 0);
   };
 
-  // When a fresh search lands, re-seed the selected count.
   useEffect(() => {
     setSelected(candidates.filter(worthRevealing).length);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -254,7 +245,6 @@ export function ProspectResults({
             setSelected(e.currentTarget.querySelectorAll<HTMLInputElement>('input[name="contactId"]:checked').length)
           }
         >
-          <input type="hidden" name="requestId" value={search.requestId ?? ""} />
           <div className="p-5 pb-0">
             <Table>
               <thead>
@@ -309,15 +299,12 @@ export function ProspectResults({
                       )}
                     </Td>
                     <Td>
-                      <DataFlags mobile={c.hasMobilePhone} email={c.hasWorkEmail} any={c.hasEmails || c.hasPhones} />
+                      <DataFlags candidate={c} />
                     </Td>
                   </tr>
                 ))}
               </tbody>
             </Table>
-            {/* Said plainly, because there is no page control to offer: a
-                search returns one page and the rest of the matches are only
-                reachable by asking Lusha a narrower question. */}
             {search.total && search.total > candidates.length ? (
               <p className="mt-2 text-xs text-muted-foreground">
                 This is the first {candidates.length} of {search.total.toLocaleString()} matches: narrow
@@ -327,11 +314,11 @@ export function ProspectResults({
           </div>
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border px-5 py-3.5">
             <p className="text-xs text-muted-foreground">
-              {/* Lusha charges on a match, not on a tick, and the pre-tick
-                  heuristic selects people who may not reveal, so this is
-                  the ceiling, not the bill. The real figure comes back with
-                  the import. */}
-              Revealing costs ~7 Lusha credits per match, up to {(selected * 7).toLocaleString()} for
+              {/*
+               * Lusha charges for each email and phone it finds, not for a tick, so this is an estimate. The real
+               * figure comes back with the import.
+               */}
+              Revealing costs ~7 Lusha credits per match, about {(selected * 7).toLocaleString()} for
               this selection.
             </p>
             <Button variant="primary" type="submit" disabled={importing || selected === 0}>

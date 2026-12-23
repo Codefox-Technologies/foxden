@@ -107,7 +107,7 @@ load_backup_env() {
   while IFS='=' read -r k v || [ -n "$k" ]; do
     k="${k#"${k%%[![:space:]]*}"}"; k="${k%"${k##*[![:space:]]}"}"
     case "$k" in
-      BACKUP_PASSPHRASE_FILE|BACKUP_PASSPHRASE|BACKUP_RCLONE_REMOTE|BACKUP_KEEP_DAYS|BACKUP_HOURLY_KEEP_HOURS|BACKUP_ALERT_CMD|BACKUP_HEARTBEAT_CMD|CAPE_RECORDINGS_REMOTE|CAPE_DATA_DIR)
+      BACKUP_PASSPHRASE_FILE|BACKUP_PASSPHRASE|BACKUP_RCLONE_REMOTE|BACKUP_KEEP_DAYS|BACKUP_HOURLY_KEEP_HOURS|BACKUP_ALERT_CMD|BACKUP_HEARTBEAT_CMD|CAPE_RECORDINGS_REMOTE|CAPE_DATA_DIR|BOX_POSTGRES)
         [ -n "${!k:-}" ] && continue
         v=${v%%$'\r'}
         v="${v#"${v%%[![:space:]]*}"}"; v="${v%"${v##*[![:space:]]}"}"
@@ -167,7 +167,12 @@ fi
 
 # ── the database ────────────────────────────────────────────────────────────
 COMPOSE_FILE=${COMPOSE_FILE:-docker-compose.deploy.yml}
-DB_EXEC=${BACKUP_DB_EXEC:-docker compose -f $COMPOSE_FILE exec -T db}
+if [ -n "${BOX_POSTGRES:-}" ]; then
+  # The box's one Postgres (BOX_POSTGRES, set by box-postgres.sh adopt): dumped as the database's owner.
+  DB_EXEC=${BACKUP_DB_EXEC:-docker exec -i $BOX_POSTGRES}
+else
+  DB_EXEC=${BACKUP_DB_EXEC:-docker compose -f $COMPOSE_FILE exec -T db}
+fi
 BACKUP_DIR=${BACKUP_DIR:-$COMPOSE_DIR/backups}
 KEEP_DAYS=${BACKUP_KEEP_DAYS:-14}
 HOURLY_KEEP_HOURS=${BACKUP_HOURLY_KEEP_HOURS:-48}

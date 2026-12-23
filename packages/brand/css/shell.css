@@ -1,4 +1,4 @@
-/* The app shell — the rail, the mobile bar and the drawer every den-family
+/* The app shell, the rail, the mobile bar and the drawer every den-family
  * operator surface puts its pages inside.
  *
  * Corsac and Pampas each shipped one of these. They agreed on the shape (a
@@ -8,14 +8,14 @@
  * edge and one with a tinted pill. Two people building the same product would
  * not have done that; two products in one suite should not either.
  *
- * The grammar is Corsac's, which was the more considered of the two — the
+ * The grammar is Corsac's, which was the more considered of the two, the
  * active row inks its label, grounds on the surface tint and grows a 3px mark
- * from its centre — with every colour taken from the chassis, so the mark and
+ * from its centre, with every colour taken from the chassis, so the mark and
  * the icons carry each product's own species accent.
  *
  * Behaviour lives in `react/Rail.tsx` (collapse, resize, folding groups, pins,
- * the drawer, the `[` key); what differs per app — which destinations exist,
- * whether there is a notification bell — arrives as its props. This file is
+ * the drawer, the `[` key); what differs per app, which destinations exist,
+ * whether there is a notification bell, arrives as its props. This file is
  * chrome only.
  */
 
@@ -24,10 +24,37 @@
    preamble and the hover floor stay per stylesheet. */
 @import "./icon-motion.css";
 
+/* A rail's nav fades at an edge with more rows past it (Rail's `fadeEdges`,
+   the rule on `.fx-rail-nav-fades` below). Registered so the fade's depth can
+   follow the nav's own scroll; unlayered, as at-rules that name things are. */
+@property --fx-rail-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --fx-rail-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+/* Each edge fades as deep as what is past it, up to 40px (about a row): the
+   head over the first 40px scrolled, the foot over the last 40px to go. */
+@keyframes fx-rail-nav-fade-start {
+  from { --fx-rail-fade-start: 0px; }
+  to { --fx-rail-fade-start: 40px; }
+}
+
+@keyframes fx-rail-nav-fade-end {
+  from { --fx-rail-fade-end: 40px; }
+  to { --fx-rail-fade-end: 0px; }
+}
+
 @layer components {
   /* The shell itself: the rail and the page column side by side, on the
      app ground. One container, so the breakpoint the rail appears at and the
-     breakpoint the layout goes side-by-side at cannot drift apart — they did,
+     breakpoint the layout goes side-by-side at cannot drift apart, they did,
      900px against Tailwind's lg (1024px), which left Pampas' rail stacked
      above its own pages for 124px of viewport width. */
   .fx-shell {
@@ -51,7 +78,7 @@
     position: sticky;
     top: 0;
     /* Sticky makes the rail a stacking context, so anything that opens out
-       of it (Corsac's notification panel) can only be layered inside it —
+       of it (Corsac's notification panel) can only be layered inside it,
        the rail itself has to sit above the page column, or the panel paints
        under the table beside it. 20: above a page's own sticky heads, below
        every overlay in the suite (the drawer and scrim here start at 40). */
@@ -131,6 +158,35 @@
     padding: 14px 12px 20px;
   }
 
+  /* A group kept in view under the nav (RailGroup's `foot`). */
+  .fx-rail-nav.fx-rail-nav-foot {
+    flex: none;
+    min-height: 0;
+    overflow: visible;
+    padding-block: 8px;
+    border-top: 1px solid var(--fx-line-soft);
+  }
+
+  /* A nav longer than its window says so before anyone tries to scroll it
+     (Rail's `fadeEdges`): the rows fade out at an edge that has more past it,
+     on any rail colour (a mask, not a paint). The fade follows the nav's own
+     scroll; a nav that fits has no scroll, so its timeline is idle and nothing
+     fades. Where scroll timelines are not supported the nav scrolls as before.
+     A focused row scrolled into view keeps room clear of the fade. */
+  .fx-rail-nav.fx-rail-nav-fades {
+    scroll-padding-block: 48px;
+  }
+
+  @supports (animation-timeline: scroll()) {
+    .fx-rail-nav-fades {
+      -webkit-mask-image: linear-gradient(to bottom, transparent, black var(--fx-rail-fade-start), black calc(100% - var(--fx-rail-fade-end)), transparent);
+      mask-image: linear-gradient(to bottom, transparent, black var(--fx-rail-fade-start), black calc(100% - var(--fx-rail-fade-end)), transparent);
+      animation: fx-rail-nav-fade-start linear both, fx-rail-nav-fade-end linear both;
+      animation-timeline: scroll(self block), scroll(self block);
+      animation-range: 0px 40px, calc(100% - 40px) 100%;
+    }
+  }
+
   /* Groups separate themselves; the first one does not need a line above it. */
   .fx-rail-group + .fx-rail-group {
     margin-top: 18px;
@@ -149,7 +205,7 @@
 
   /* A link is a two-part row: an accent mark and its label. The active state
      inks both, grounds them on the surface tint, and lays a rail down the
-     left — an underline register rotated 90°, so the shell has one grammar
+     left, an underline register rotated 90°, so the shell has one grammar
      for "you are here" wherever it appears. */
   .fx-rail-link {
     position: relative;
@@ -168,7 +224,7 @@
       transform var(--fx-motion-press) var(--fx-ease);
   }
 
-  /* Same press as .fx-btn. A rail link navigates — it is a control, and the
+  /* Same press as .fx-btn. A rail link navigates, it is a control, and the
      one place in the shell somebody taps most often is not the one place
      that answers only after the pointer comes back up. */
   .fx-rail-link:active {
@@ -228,7 +284,7 @@
   }
 
   /* A 1px lead on hover: the row acknowledges the pointer without moving its
-     text or reflowing anything. A resting pointer only — a tap's false hover
+     text or reflowing anything. A resting pointer only, a tap's false hover
      would leave the icon nudged. */
   @media (hover: hover) and (pointer: fine) {
     .fx-rail-link:hover .fx-rail-icon {
@@ -576,7 +632,7 @@
 
   /* ---------- the foot ----------
      One row above the account block, for the things a product puts at the
-     bottom of a rail rather than in its nav — today the bug-report button. It
+     bottom of a rail rather than in its nav, today the bug-report button. It
      is a slot, so it carries margin and a rule and nothing else: whatever goes
      in brings its own control geometry. The nav above already takes the slack
      (`flex: 1`), so this needs no `margin-top: auto` of its own. */
@@ -736,7 +792,7 @@
 
      Two things move: the rail's width, and the opacity of what the 72px
      column has no room for (plus the chevron's own rotation). Nothing
-     animates padding or margin — those relayout every frame, and the width
+     animates padding or margin, those relayout every frame, and the width
      is already carrying the motion.
      72px is the 40px hit target plus the 16px gutters the expanded rail
      already uses, so the marks stay on the same optical line. */
@@ -759,8 +815,8 @@
   }
 
   /* Collapsed there is no room for two things across 72px, so the head stacks:
-     the mark, then the control under it. The chevron stays visible either way
-     — a control you have to find by hovering is not a control. */
+     the mark, then the control under it. The chevron stays visible either way:
+     a control you have to find by hovering is not a control. */
   .fx-rail-collapsed .fx-rail-head {
     flex-direction: column;
     gap: 10px;
@@ -817,7 +873,7 @@
 
   /* Labels fade rather than being display:none'd, so the rail reads as one
      movement instead of a width change plus a pop. They stay in the
-     accessibility tree — the row keeps announcing its name. */
+     accessibility tree, the row keeps announcing its name. */
   .fx-rail-collapsed .fx-rail-label,
   .fx-rail-collapsed .fx-rail-group-label {
     opacity: 0;
@@ -825,7 +881,7 @@
 
   /* An invisible label must also leave the flow: at 72px it was still a
      flex item, shrinking to whatever the icon and the gap left over, which
-     pushed every icon a dozen pixels left of the rail's centre line — the
+     pushed every icon a dozen pixels left of the rail's centre line, the
      row was centred, its contents were not. Width 0 and no gap, so the icon
      is the row's only measured content and centres for real. The group label
      keeps its height: its space still separates the library from settings. */
@@ -848,7 +904,7 @@
     right: 10px;
   }
 
-  /* No lateral nudge on hover once collapsed — with the label gone there is
+  /* No lateral nudge on hover once collapsed, with the label gone there is
      nothing for the icon to lead into, and a 1px shift off a centred axis
      reads as jitter. */
   .fx-rail-collapsed .fx-rail-link:hover .fx-rail-icon {
@@ -877,7 +933,7 @@
     box-shadow: 0 0 0 3px var(--fx-line-soft);
   }
 
-  /* Collapsed, the address has nowhere to go — the avatar carries the block. */
+  /* Collapsed, the address has nowhere to go, the avatar carries the block. */
   .fx-rail-collapsed .fx-rail-account-text {
     display: none;
   }
@@ -938,6 +994,9 @@
     display: flex;
     align-items: center;
     gap: 4px;
+  }
+  .fx-topbar .fx-rail-brand {
+    min-height: 44px;
   }
 
   @media (min-width: 900px) {
@@ -1017,7 +1076,7 @@
     padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
     /* The heavier material: a drawer is a big surface and reads as thicker
        glass than the bar does, and it is carried above the page rather than
-       lifted off it — hence the deepest shadow in the chassis. */
+       lifted off it, hence the deepest shadow in the chassis. */
     background: var(--fx-material-thick);
     -webkit-backdrop-filter: var(--fx-material-blur-thick);
     backdrop-filter: var(--fx-material-blur-thick);
@@ -1054,6 +1113,13 @@
   .fx-drawer .fx-rail-group-toggle {
     box-sizing: border-box;
     min-height: 44px;
+  }
+
+  /* Its rows are already tall, so groups part by less here: at the rail's own gap a phone lost a destination's
+     height between every two groups. */
+  .fx-drawer .fx-rail-group + .fx-rail-group {
+    margin-top: 6px;
+    padding-top: 6px;
   }
 
   .fx-drawer .fx-rail-icon-btn {
@@ -1292,6 +1358,9 @@
     cursor: default;
   }
 
+  /* What is within a place: a shorter row under it, its small head on the line of the name above. */
+  .fx-suite-row-within { min-height: 40px; padding-inline-start: 34px; }
+
   .fx-suite-head-lg {
     width: 36px;
     height: 36px;
@@ -1354,8 +1423,8 @@
      One art source (react/product-art.data.ts), so no product keeps a copy of
      any master. A pinned ground renders one master; unpinned, both are drawn
      and this block picks. First by the theme word the product's own plumbing
-     sets on <html> — the suite's actual spellings: Fennec's and Arctic's
-     .dark/.light, Pulse's .theme-dark/.theme-light, Cape's data-theme — and
+     sets on <html>, the suite's actual spellings: Fennec's and Arctic's
+     .dark/.light, Pulse's .theme-dark/.theme-light, Cape's data-theme, and
      only when the root spells neither (Pampas, which follows the OS) by the
      scheme itself. This list must track the products' theme configs: a new
      spelling missing here is a wordmark nobody can read. A pinned master (`fx-cut-pin`) is never hidden
@@ -1404,19 +1473,19 @@
  *
  * Two ways in, because this suite draws marks two ways. A product on
  * lucide-react is reached by the class lucide emits (`.lucide-file-text`); a
- * product drawing its own marks — Corsac, and this package's own chrome —
+ * product drawing its own marks, Corsac, and this package's own chrome,
  * carries `data-ico="…"` on the svg. One engine, one motion vocabulary, either
  * spelling.
  *
  * A lucide SVG's parts are plain children, so a rule reaches one by position.
  * Those positions were read from each product's INSTALLED lucide (Pampas 1.33,
  * Communications 1.41) and an upgrade that reorders an icon's paths is the
- * thing that breaks them — `tests/icon-motion.test.mjs` is the gate that says
+ * thing that breaks them, `tests/icon-motion.test.mjs` is the gate that says
  * so out loud rather than letting a rule quietly stop matching.
  *
  * Deliberately left alone: the collapse chevron, which already carries the
  * rail's open/closed state in a transform of its own, and anything spinning.
- * The `.fx-rail-icon` 1px hover lead above still applies — it moves the slot,
+ * The `.fx-rail-icon` 1px hover lead above still applies, it moves the slot,
  * this moves what is drawn inside it, and the two compose.
  *
  * The same block, in the same motion vocabulary, is mirrored in Pulse
@@ -1442,7 +1511,7 @@
   @layer components {
     /* The floor: anything with no entry of its own still answers the pointer.
        The collapse toggle is excluded here in the selector rather than undone
-       by a later rule — an `animation: none` override loses this cascade on
+       by a later rule, an `animation: none` override loses this cascade on
        specificity, which is a quiet way to think a mark is exempt when it is
        not. */
     [data-icon-motion] :is(a, button):not(:disabled, .fx-rail-collapse-btn):hover :is(svg.lucide, svg[data-ico]):not(.animate-spin) {
@@ -1665,6 +1734,8 @@
   /* The switcher panel as a sidebar column: header, the product's home, the other apps, a footnote. */
   .fx-menu.fx-suite-panel {
     width: 332px;
+    /* Every place in sight where the window has the room, not a popover's usual height. */
+    max-height: calc(100dvh - 16px);
     padding: 8px;
     border-radius: 18px;
     animation: fx-suite-panel-in 220ms var(--fx-ease) both;
@@ -1682,15 +1753,6 @@
     color: var(--fx-muted);
   }
 
-  .fx-suite-panel-count {
-    min-width: 20px;
-    padding: 1px 6px;
-    border-radius: 999px;
-    text-align: center;
-    box-shadow: inset 0 0 0 1px var(--fx-line);
-    letter-spacing: 0;
-  }
-
   .fx-suite-panel-rule { height: 1px; margin: 6px 10px; background: var(--fx-line-soft); }
 
   .fx-suite-panel .fx-suite-row {
@@ -1698,6 +1760,8 @@
     min-height: 50px;
     transition: background-color 140ms, transform 160ms var(--fx-ease);
   }
+
+  .fx-suite-panel .fx-suite-row-within { min-height: 40px; }
 
   /* Each app's own colour: a bar that grows in on hover, a soft wash behind the row. */
   .fx-suite-panel .fx-suite-row::before {

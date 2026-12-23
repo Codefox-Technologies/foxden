@@ -1,19 +1,13 @@
 /**
- * The wrap-up replay (design pass Phase 3): the call just taken, redrawn from what the meters measured — never sent,
- * never stored. Two `Uint8Array`s at 10 Hz (one byte per side per 100 ms: 72 KB an hour), capped at 4 hours, grown as
- * the call runs, and freed when the wrap-up is saved. Each byte is the meter's fill (0–100) with the top bit marking
- * the caller held (caller lane) or you muted (your lane). A reload loses it: "Replay isn't kept after a reload".
- *
- * The talk share (founder decision D3) is computed here, in the agent's own browser, from this buffer only.
+ * Never sent, never stored, freed when the wrap-up is saved. One byte per side per 100 ms: the meter's fill (0–100),
+ * the top bit marking the caller held or you muted. The talk share is computed here only, in the agent's own browser.
  */
 import { meterFill, SPEECH_DBFS } from "./levels";
 
 export const REPLAY_STEP_MS = 100;
-export const REPLAY_CAP_SAMPLES = 4 * 3600 * 10;
-/** A gap up to this many samples (the 2 Hz clock of a hidden tab) repeats the last sample; a longer one is silence. */
+const REPLAY_CAP_SAMPLES = 4 * 3600 * 10;
 const FILL_GAP = 10;
 const MARK = 0x80;
-/** A sample at or above this fill is speech, the same line the meters' "talking" uses. */
 const SPEECH = Math.round(meterFill(SPEECH_DBFS) * 100);
 
 export type ReplaySide = { fill: number; mark: boolean };
@@ -31,7 +25,6 @@ export function createReplay(startedAt: number) {
     caller = c; you = y;
   };
   return {
-    /** One meter sample at `now` (the meters' clock). */
     record(now: number, c: ReplaySide, y: ReplaySide) {
       if (!caller || !you || capped) return;
       const at = Math.floor((now - startedAt) / REPLAY_STEP_MS);
@@ -77,7 +70,6 @@ function runs(lane: Uint8Array, length: number) {
 export function replaySummary(d: ReplayData): ReplaySummary {
   let callerTalk = 0, youTalk = 0;
   for (let i = 0; i < d.length; i++) {
-    // On hold the caller hears music, not you: neither side is talking to the other.
     if (d.caller[i] & MARK) continue;
     if ((d.caller[i] & ~MARK) >= SPEECH) callerTalk++;
     if (!(d.you[i] & MARK) && (d.you[i] & ~MARK) >= SPEECH) youTalk++;
@@ -90,7 +82,6 @@ export function replaySummary(d: ReplayData): ReplaySummary {
   };
 }
 
-/** The call in `n` columns: each side's mean fill (0–1), and whether any of it was held or muted. */
 export interface ReplayColumns { caller: number[]; you: number[]; held: boolean[]; muted: boolean[] }
 export function replayColumns(d: ReplayData, n: number): ReplayColumns {
   const out: ReplayColumns = { caller: [], you: [], held: [], muted: [] };
@@ -108,15 +99,3 @@ export function replayColumns(d: ReplayData, n: number): ReplayColumns {
   return out;
 }
 
-/** Kept columns (the filed card's copy, made at save when the buffer is freed) redrawn at another width. */
-export function resampleColumns(c: ReplayColumns, n: number): ReplayColumns {
-  const out: ReplayColumns = { caller: [], you: [], held: [], muted: [] };
-  const m = c.caller.length;
-  for (let k = 0; k < n && m; k++) {
-    const a = Math.floor((k * m) / n), b = Math.max(a + 1, Math.floor(((k + 1) * m) / n));
-    let cs = 0, ys = 0, held = false, muted = false;
-    for (let i = a; i < b; i++) { cs += c.caller[i]; ys += c.you[i]; held ||= c.held[i]; muted ||= c.muted[i]; }
-    out.caller.push(cs / (b - a)); out.you.push(ys / (b - a)); out.held.push(held); out.muted.push(muted);
-  }
-  return out;
-}

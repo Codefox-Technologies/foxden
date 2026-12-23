@@ -1,8 +1,9 @@
 import type { IconName } from "@/packages/brand/react/icons";
 import type { ChipTone } from "@/packages/brand/react/controls";
+import { isRetrying } from "@/lib/destinations/words";
 
 /** Why the anti-spam signals flagged a response, in plain words (spec §9). */
-export const REASON_WORDS: Record<string, string> = {
+const REASON_WORDS: Record<string, string> = {
   honeypot: "the hidden trap field was filled",
   fill_time: "submitted faster than the minimum fill time",
   disposable_email: "a disposable email domain",
@@ -10,16 +11,12 @@ export const REASON_WORDS: Record<string, string> = {
 
 export const reasonWords = (reasons: readonly string[]) => reasons.map((reason) => REASON_WORDS[reason] ?? reason);
 
-export interface StateMark {
+interface StateMark {
   label: string;
   tone: ChipTone;
   icon: IconName;
 }
 
-/**
- * A response's one state, worst first: deleted (restorable, so not act-now),
- * suspected spam (held back, needs a look), edited, or submitted.
- */
 export function responseState(response: { deletedAt: Date | null; suspectedSpam: boolean; status: string }): StateMark {
   if (response.deletedAt) return { label: "Deleted", tone: "quiet", icon: "trash-2" };
   if (response.suspectedSpam) return { label: "Suspected spam", tone: "warning", icon: "shield-alert" };
@@ -31,38 +28,27 @@ export const DESTINATION_WORDS: Record<string, string> = {
   email_notify: "Email notification",
   auto_reply: "Auto-reply",
   webhook: "Webhook",
-  fennec: "Fennec",
+  fennec: "Customers",
+  growth: "Marketing",
+  growth_survey: "Marketing survey",
 };
 
-/** A delivery's state: `failed` is retried, `dead` has stopped trying. */
-export function deliveryState(status: string): StateMark {
+/** A delivery's state, the same on a response and on the Destinations page. `dead` has stopped trying; `failed` is retried unless its reason is final. */
+export function deliveryState({ status, lastError }: { status: string; lastError: string | null }): StateMark {
   switch (status) {
     case "delivered": return { label: "Delivered", tone: "success", icon: "circle-check" };
-    case "failed": return { label: "Retrying", tone: "warning", icon: "refresh-cw" };
+    case "failed":
+      return isRetrying({ status, lastError })
+        ? { label: "Retrying", tone: "warning", icon: "refresh-cw" }
+        : { label: "Not sent", tone: "danger", icon: "x-circle" };
     case "dead": return { label: "Failed", tone: "danger", icon: "x-circle" };
-    case "cancelled": return { label: "Cancelled", tone: "quiet", icon: "ban" };
+    case "cancelled": return { label: "Not sent", tone: "quiet", icon: "ban" };
     default: return { label: "Sending", tone: "info", icon: "clock" };
   }
 }
 
-/** "2 delivered, 1 retrying": the deliveries in one line, in the order of their states' first appearance. */
-export function deliverySummary(statuses: readonly string[]): string {
-  if (statuses.length === 0) return "Nothing sent";
-  const counts = new Map<string, number>();
-  for (const status of statuses) {
-    const label = deliveryState(status).label.toLowerCase();
-    counts.set(label, (counts.get(label) ?? 0) + 1);
-  }
-  return [...counts].map(([label, n]) => `${n} ${label}`).join(", ");
-}
-
 const answerDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
 
-/**
- * An answer's stored text as a reader wants it: a date in words, a scale
- * point out of its top ("0 / 10"), and an email, phone or web address as
- * something to click. Anything else is the text as given.
- */
 export function answerDisplay(field: { type: string; scale?: { max: number } } | undefined, text: string): { text: string; href?: string } {
   switch (field?.type) {
     case "date": {

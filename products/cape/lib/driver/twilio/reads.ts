@@ -2,7 +2,6 @@ import type twilio from "twilio";
 
 import type { InventoryPage, ProviderReads } from "@/lib/driver/types";
 
-/** The reconciler and inventory reads (`ProviderReads`) over the Twilio REST client. */
 type Client = ReturnType<typeof twilio>;
 const notFound = (error: unknown) => typeof error === "object" && error !== null && (error as { status?: number }).status === 404;
 const PAGE_SIZE = 50;
@@ -26,8 +25,6 @@ export function twilioReads(client: Client, configuredAccount: string): Provider
     },
     async fetchParticipant(account, conferenceSid, callSid) {
       same(account);
-      // Stage 5c/5e (Twilio parity): `muted`, `coaching` and `call_sid_to_coach` too, where the read carries them — a consult
-      // hold that also mutes, and a supervisor's mode, read back.
       try {
         const p = await client.conferences(conferenceSid).participants(callSid).fetch();
         return { hold: p.hold, ...(typeof p.muted === "boolean" ? { muted: p.muted } : {}), ...(typeof p.coaching === "boolean" ? { coaching: p.coaching } : {}),
@@ -40,14 +37,15 @@ export function twilioReads(client: Client, configuredAccount: string): Provider
       try { return (await client.conferences(conferenceSid).participants.list({ limit: 50 })).map(p => ({ callSid: p.callSid, label: p.label ?? null })); }
       catch (error) { if (notFound(error)) return null; throw error; }
     },
-    // Review F1b: a conference's own status (`init` | `in-progress` | `completed`); Twilio keeps an ended one readable.
+    // A conference's own status (`init` 
+    //  `in-progress` 
+    //  `completed`); Twilio keeps an ended one readable.
     async fetchConference(account, conferenceSid) {
       same(account);
       try { return { status: String((await client.conferences(conferenceSid).fetch()).status) }; }
       catch (error) { if (notFound(error)) return null; throw error; }
     },
-    // Full review I-1: a join whose room was never bound (its callbacks lost) — the in-progress conference our
-    // document named. More than one match is never guessed between, as on Telnyx.
+    // More than one match is never guessed between.
     async findConference(account, friendlyName) {
       same(account);
       const named = (await client.conferences.list({ friendlyName, status: "in-progress", limit: 20 })).filter(c => c.friendlyName === friendlyName);

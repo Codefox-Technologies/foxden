@@ -18,11 +18,11 @@ email, and what a restore changes for people who were filling in a form.
 | Folder | `/opt/pampas` |
 | Address | `forms.<your-domain>` |
 | On the server | `127.0.0.1:3410` |
-| Services | `app`, `worker`, `db`, `migrate`, `updater` |
+| Services | `app` (with the background jobs, emails, exports and reminders, inside it), `db`, `migrate`, and `worker` only if you run the background jobs apart (`WORKER_IN_APP=0` and `worker` in `COMPOSE_PROFILES`) |
 | Settings | [Pampas settings](/reference/settings/pampas) |
 
 Pampas answers only at its own address: a request for any other name gets an error (421), except its health address
-`/api/healthz` and its assistant tools at `/api/mcp`. When you move the domain with `foxden domain set` or Admin, its
+`/api/healthz` and its assistant tools at `/api/suite/tools` (for the foxden gateway only). When you move the domain with `foxden domain set` or Admin, its
 address moves with it.
 
 ## Its data
@@ -80,3 +80,4 @@ that account exists.
 
 With Fennec on the server, the installer pairs Pampas with it, so a form with a Fennec destination turns each
 response into a lead. This pairing takes the place of any pairing made in Pampas' own settings.
+Pampas links to Swift with `GROWTH_PAMPAS_SECRET` and to Sechura with `PAMPAS_SECHURA_SECRET`, each the same on both.

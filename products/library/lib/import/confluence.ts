@@ -1,26 +1,12 @@
 /**
- * The Confluence importer (design §18 phase 5): a space's export, read offline from the file a person
- * downloaded (no call to Confluence), into one Library space through the shared writer
- * (`lib/import/tree.ts`), which says how pages, versions, files, images and links are written and why
- * a second run writes nothing new. This file only reads.
- *
- * Confluence exports a space two ways, and both are read (an `entities.xml` anywhere in it means XML):
- *
- * - **The HTML export** (Space settings, Export, HTML) holds each page's latest version as a rendered
- *   page, the tree as breadcrumbs and `index.html`'s list, who made the page and who last changed it
- *   (names, no addresses) and the day, and the attachments. It holds no history. Each page becomes one
- *   version, by the person who last changed it (shown by name, marked imported), dated that day.
- * - **The XML export** (Space settings, Export, XML) holds every version of every page in its storage
- *   format, with who made each version and when to the second, its comment, the tree and its order,
- *   each attachment's versions, pages in the trash and drafts. Each page's versions become Library
- *   versions with their authors (a person here when the export has their address) and times; the
- *   space's trash arrives in Library's trash; drafts, blog posts and comments are counted and left out.
- *
- * In both: a page's key is `confluence:<space key>:<page id>` and an attachment's
- * `confluence:<space key>:<page id>:<attachment id>`, so either export of one space finds the same pages.
- * An attachment a page shows as an image (PNG, JPEG, GIF, WebP or AVIF) is that page's image; any other
- * is a file page inside its page. Links between pages become Library links; a macro Library cannot draw
- * is kept as its text with a note (`confluence-markdown.ts`).
+ * Reads a Confluence space export offline, for the shared writer (tree.ts). An `entities.xml` anywhere in
+ * it means the XML export.
+ * - HTML: each page's latest version only, with names and no addresses, and the day.
+ * - XML: every version in storage format, with authors and times. Its trash arrives in Library's trash;
+ * drafts, blog posts and comments are counted and left out.
+ * Keys are `confluence:<space key>:<page id>` and `...:<attachment id>` in both, so either export of one
+ * space finds the same pages. A raster image a page shows is that page's image; any other attachment is a
+ * file page inside it.
  */
 import path from "node:path";
 import { parse, type DefaultTreeAdapterTypes as T } from "parse5";
@@ -32,26 +18,24 @@ import { readRecords, type XmlRecord } from "./xml";
 
 type Element = T.Element;
 
-export interface ConfluenceRead {
+interface ConfluenceRead {
   ok: true;
   format: "html" | "xml";
   spaceKey: string;
   spaceName: string;
   plan: ExportPlan;
   identity: "time" | "content";
-  /** Macros Library cannot draw, kept as their text with a note, by name. */
   macrosKeptAsText: Record<string, number>;
-  /** What the export holds that does not come in. */
   left: { blogPosts: number; comments: number; drafts: number };
 }
 
-export type ConfluenceReadResult = ConfluenceRead | { ok: false; reason: "invalid"; message: string };
+type ConfluenceReadResult = ConfluenceRead | { ok: false; reason: "invalid"; message: string };
 
 const SHOWN = /\.(png|jpe?g|gif|webp|avif)$/i;
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
 /** "Oct 05, 2026" (or "October 5, 2026") as that day, midnight UTC; null when it is not a date. */
-export function readDay(text: string): Date | null {
+function readDay(text: string): Date | null {
   const m = /([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})/.exec(text);
   const month = m ? MONTHS.indexOf(m[1]!.slice(0, 3).toLowerCase()) : -1;
   if (!m || month < 0) return null;
@@ -61,7 +45,7 @@ export function readDay(text: string): Date | null {
 }
 
 /** "2026-10-05 14:00:00.000", the XML export's time, read as UTC; null when it is not one. */
-export function readTime(text: string | null): Date | null {
+function readTime(text: string | null): Date | null {
   const m = text && /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?/.exec(text.trim());
   if (!m) return null;
   const at = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6]), Number((m[7] ?? "0").padEnd(3, "0"))));
@@ -98,14 +82,10 @@ function treeOrder(pages: PlannedPage[], order: (p: PlannedPage) => number): Pla
   return out;
 }
 
-// ---------------------------------------------------------------------------------------------
-// The HTML export
-
 const byId = (root: T.ParentNode, id: string) => findAll(root as T.Node, (e) => e.attrs.some((a) => a.name === "id" && a.value === id))[0] ?? null;
 const byClass = (root: T.Node, c: string) => findAll(root, (e) => e.attrs.some((a) => a.name === "class" && a.value.split(/\s+/).includes(c)));
 const hrefOf = (el: Element) => el.attrs.find((a) => a.name === "href")?.value ?? null;
 
-/** A page file's Confluence id: `Title_123.html` or `123.html`; else its name. */
 const pageIdOf = (file: string) => /(?:^|_)(\d+)\.html$/.exec(path.posix.basename(file))?.[1] ?? path.posix.basename(file, ".html");
 
 async function readHtmlExport(files: ExportFiles, index: string): Promise<ConfluenceReadResult> {
@@ -147,7 +127,6 @@ async function readHtmlExport(files: ExportFiles, index: string): Promise<Conflu
     // Its parent: the last breadcrumb that is a page here.
     const trail = byId(page, "breadcrumbs");
     const parentFile = trail ? findAll(trail, (e) => e.tagName === "a").map(hrefOf).filter((h): h is string => !!h && h !== "index.html" && /\.html$/.test(h) && h !== path.posix.basename(file)).at(-1) : undefined;
-    // Who made it, who changed it last, and when.
     const meta = byClass(page, "page-metadata")[0];
     const metaText = meta ? plainText(meta) : "";
     const author = meta ? byClass(meta, "author").map(plainText)[0] : undefined;
@@ -222,9 +201,6 @@ async function readHtmlExport(files: ExportFiles, index: string): Promise<Conflu
   };
 }
 
-// ---------------------------------------------------------------------------------------------
-// The XML export
-
 async function readXmlExport(files: ExportFiles, entities: string): Promise<ConfluenceReadResult> {
   const root = path.posix.dirname(entities) === "." ? "" : `${path.posix.dirname(entities)}/`;
   let records: XmlRecord[];
@@ -285,7 +261,6 @@ async function readXmlExport(files: ExportFiles, entities: string): Promise<Conf
   const lowerTitle = new Map([...titleToId].map(([t, id]) => [t.toLowerCase(), id]));
   const pageIdFor = (title: string) => titleToId.get(title) ?? lowerTitle.get(title.toLowerCase()) ?? null;
 
-  // Attachments: each one's versions, under the current attachment's id, on its page.
   const pageOfVersion = new Map<string, string>();
   for (const p of pageRecords) pageOfVersion.set(p.id, p.ref("originalVersion")?.id ?? p.id);
   const attachmentRecords = of("Attachment").filter((a) => status(a) !== "deleted" && status(a) !== "draft");
@@ -413,11 +388,7 @@ async function readXmlExport(files: ExportFiles, entities: string): Promise<Conf
   };
 }
 
-// ---------------------------------------------------------------------------------------------
-// The import
-
-/** What a Confluence export holds, read into the shared writer's plan. Reads the export only. */
-export async function readConfluence(files: ExportFiles): Promise<ConfluenceReadResult> {
+async function readConfluence(files: ExportFiles): Promise<ConfluenceReadResult> {
   const entities = files.paths.filter((p) => path.posix.basename(p) === "entities.xml").sort((a, b) => a.length - b.length)[0];
   if (entities) return readXmlExport(files, entities);
   const indexes = files.paths.filter((p) => path.posix.basename(p) === "index.html" && files.paths.some((q) => q !== p && q.endsWith(".html") && path.posix.dirname(q) === path.posix.dirname(p)));
@@ -438,7 +409,6 @@ export interface ConfluenceImportInput {
 export type ConfluenceReport = ExportWriteReport & {
   format: "html" | "xml";
   spaceKey: string;
-  /** The space's name in Confluence. */
   from: string;
   macrosKeptAsText: Record<string, number>;
   notImported: { blogPosts: number; comments: number; drafts: number };

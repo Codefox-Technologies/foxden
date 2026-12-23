@@ -1,21 +1,20 @@
 import { bigserial, boolean, index, integer, jsonb, numeric, pgTable, text, timestamp, unique } from "drizzle-orm/pg-core";
 
-/** Transcripts and the pipeline that makes them (plan 05 A1) — SQL 0040 is normative. */
-
-/** One per tenant; no row is off. What Cape does with calls only — the models, keys, prices and limits are Codefox Admin's (0083). */
+/**
+ * One per tenant; no row is off. What Cape does with calls only: the models, keys, prices and limits are Foxden
+ * Admin's.
+ */
 export const aiPolicies = pgTable("ai_policies", {
   tenantId: text("tenant_id").primaryKey(),
   transcribe: boolean("transcribe").notNull().default(false),
   summarise: boolean("summarise").notNull().default(false),
   redact: boolean("redact").notNull().default(true),
   languages: text("languages").array().notNull().default(["en"]),
-  /** 0084: words and names to expect (Settings → AI), sent with each transcription as its vocabulary hint. */
   vocabulary: text("vocabulary").array().notNull().default([]),
   updatedBy: text("updated_by"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-/** One per recording segment, written in the import's decision: queued, or excluded with its reason. */
 export const callAi = pgTable("call_ai", {
   segmentId: text("segment_id").primaryKey(),
   interactionId: text("interaction_id").notNull(),
@@ -68,12 +67,9 @@ export const aiUsage = pgTable("ai_usage", {
   audioMs: integer("audio_ms"),
   inputTokens: integer("input_tokens"),
   outputTokens: integer("output_tokens"),
-  /**
-   * Cape's own estimate, from before 0083 — NULL since: Codefox Admin prices every request (its `llm_usage`), and Cape
-   * keeps no prices. A row is now what Admin answered for a call, and with which model, for the call's own audit.
-   */
+  /** No longer written: Foxden Admin prices every request. Old rows still hold Cape's own estimate. */
   costUsd: numeric("cost_usd", { precision: 12, scale: 6 }),
-  /** 0044: `billed` or `at_most`, on the rows Cape priced before 0083; NULL since. */
+  /** Only on old rows Cape priced itself; NULL since. */
   costBasis: text("cost_basis"),
   at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -87,8 +83,6 @@ export const aiNeverSend = pgTable("ai_never_send", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-/** Plan 05 A2 (0052): one per transcript revision — the summary, the outcome hint and its confidence, the follow-up and
- * flags. Text until deleted (D18), like its transcript. */
 export const callAnalyses = pgTable("call_analyses", {
   id: text("id").primaryKey(), // ana_
   segmentId: text("segment_id").notNull(),
@@ -112,7 +106,7 @@ export const callAnalyses = pgTable("call_analyses", {
   deletedReason: text("deleted_reason"),
 });
 
-/** Plan 05 A2 (0052): the §2.5 gate. Empty is hint only; written only by `scripts/ai-eval/outcome-acceptance.ts`. */
+/** Empty means the outcome is a hint only. */
 export const outcomePrefillGates = pgTable("outcome_prefill_gates", {
   id: text("id").primaryKey(), // opg_
   tenantId: text("tenant_id").notNull(),
@@ -126,7 +120,6 @@ export const outcomePrefillGates = pgTable("outcome_prefill_gates", {
   approvedBy: text("approved_by").notNull(),
 });
 
-/** Plan 05 A4 (0052): a lead's blind label of a call's outcome, from the transcript alone. */
 export const outcomeLabels = pgTable("outcome_labels", {
   id: text("id").primaryKey(), // olb_
   tenantId: text("tenant_id").notNull(),

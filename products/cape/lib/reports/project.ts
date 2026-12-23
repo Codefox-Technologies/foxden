@@ -13,77 +13,24 @@ import { logAccess, type RequestMeta } from "@/lib/admin/access-log";
 import { logSafe } from "@/lib/log-safe";
 
 /**
- * The Reports projector (plan 02 P3; `02` v4 §10.5, §11.1). It runs in the
- * worker beside the tick (`lib/engine/main.ts`), never inside it, and writes
- * only the `report_*` tables. Three steps, each crash-safe on its own:
- *
- *  1. **Intake.** Read `call_events` past the watermark (`report_cursor`; the
- *     log is the order — `log_position` is allocated under the engine lease's
- *     row lock, so it is commit order) and mark each event's interaction
- *     dirty. The watermark and the marks commit together.
- *  2. **Derive.** For each dirty interaction, re-derive its facts — every
- *     visit that left, the contact, its worklist item — from the rows the
- *     engine keeps with its events (MP-1: the log plus its projections; the
- *     visit row is authoritative for its wait, stage 2a), and replace the old
- *     facts whole. Every slot whose contribution changed, old or new, is
- *     marked stale. A late `queue.left_amended` therefore moves its visit out
- *     of the slot it was counted in and into the new one: both are restated.
- *     LF-3 is decided here, for the whole call: when any slot the change
- *     touches was published and ended more than 48 h before the change
- *     arrived, nothing of it is applied — the call's facts stay as published,
- *     its dirty row is *held* with the slots it would touch, and only an
- *     explicit restatement run (`releaseHeldCalls`) lets it through. Holding
- *     per slot instead (0026) counted a visit moved out of a held slot twice
- *     (review 4a I1); per call, facts and buckets always agree.
- *  3. **Rebucket.** Each stale slot's buckets are recomputed from the facts —
- *     never patched by a delta (LF-2 "re-evaluate, do not patch"). A slot
- *     whose figures changed, because of a fact that arrived after the slot
- *     ended and after they were last computed, is marked restated, with its
- *     version (LF-2 item 5).
- *  4. **Roll up** (0042, plan 02 P6). A slot whose buckets changed marks its
- *     local day (in the reporting zone) stale in the same transaction, and
- *     once the day has ended its rollup (`report_*_days`) is recomputed from
- *     the slot buckets — so a restated slot restates its day, and a report
- *     reads a current day from one row per line × queue instead of up to 100
- *     slots. A report reads a stale day from its slots, so a day not yet
- *     rolled up is slower, never wrong. A held call changes no bucket and so
- *     no day. When the zone changes, every day is redrawn in the new one.
- *  5. **Wake** (0045, plan 02 P5). Agent figures are facts of the call too
- *     (`./agents.ts`): each agent's part in it and the items she cleared. Her
- *     wrap ends at her wrap-up, her next call or the wrap-up grace — and the
- *     grace running out logs nothing, so a call whose wrap is still open is
- *     woken when it runs out (`report_wakes`) and derived again. Nothing else
- *     in the projector is driven by the clock.
- *
- * Failure isolation (review 4a I3). Every derivation and every slot runs in
- * its own transaction through `each` (a try/catch), so one bad call never
- * stops the rest; the watermark has already moved past its events, so nothing
- * is lost and nothing is counted twice. A failing call or slot retries with
- * backoff (2 s doubling to 15 min), never every pass. The projector takes no
- * engine lock of its own: the one way it reaches the lease is the alert sink
- * (`lib/reports/alerts.ts`), called at most once a minute with every failing
- * item not yet alerted — so each is alerted once, and however many fail, the
- * tick meets at most one projector decision a minute. A failing, quarantined
- * or held call is not lag: `projectorState` counts each separately ("N calls
- * not projected"), and an operator can quarantine a call or let it retry
- * (`scripts/reports-projector.ts`, access-logged).
- *
- * Projector transactions serialise on one advisory lock: two workers (or a
- * test and a worker) can never interleave a derivation with a recompute.
+ * Runs beside the tick and writes only the `report_*` tables. The watermark and the dirty marks commit together.
+ * Facts are replaced whole and slots recomputed, never patched by a delta. A change touching a slot published more
+ * than 48 h ago holds the whole call until `releaseHeldCalls`: holding per slot would count a moved visit twice.
+ * Every derivation and slot runs in its own transaction, so one bad call never stops the rest. Projector transactions
+ * serialise on one advisory lock. It reaches the engine lease only through the alert sink.
  */
 export type EachItem = (sweep: string, itemId: string, work: () => Promise<unknown>) => Promise<boolean>;
-/** One failing call or slot, as the alert sink is told of it. `interactionId` is set for a call. */
-export interface ProjectorAlert { kind: "call" | "slot"; item: string; interactionId: string | null; reason: string | null; attempts: number }
-/** Raises the alerts — in the worker, one engine decision (`projectorAlerts`). `more`: failing items alerted only as a count. */
+interface ProjectorAlert { kind: "call" | "slot"; item: string; interactionId: string | null; reason: string | null; attempts: number }
 export type AlertSink = (alerts: ProjectorAlert[], more: number) => Promise<void>;
-/** LF-3: a late fact up to 48 h after the affected slot ended restates it automatically; later ones wait for an explicit run. */
-export const LATE_FACT_WINDOW_MS = 48 * 3_600_000;
-/** A failing call or slot is tried again after 2 s, then 4, 8 … up to 15 minutes — never on every pass. */
-export const RETRY_BASE_SECONDS = 2;
-export const RETRY_MAX_SECONDS = 15 * 60;
+/**
+ * A late fact up to 48 h after the affected slot ended restates it automatically; later ones wait for an explicit
+ * run.
+ */
+const LATE_FACT_WINDOW_MS = 48 * 3_600_000;
+const RETRY_BASE_SECONDS = 2;
+const RETRY_MAX_SECONDS = 15 * 60;
 /** At most one alert decision this often, however many items fail; each item is alerted once. */
-export const ALERT_EVERY_MS = 60_000;
-/** Items named one by one in an alert decision; beyond this, the rest as a count. */
+const ALERT_EVERY_MS = 60_000;
 export const ALERT_ITEMS = 5;
 const SWEEP = "report-projector";
 const INTAKE_BATCH = 5_000;
@@ -95,21 +42,14 @@ const logEach: EachItem = async (sweep, itemId, work) => {
   try { await work(); return true; }
   catch (error) { console.error(`Cape ${sweep}: ${itemId} failed; retried after its backoff: ${logSafe(error)}`); return false; }
 };
-/** 2 s doubling to 15 minutes: the suite's shared retry policy (`@codefox/shared/jobs/retry.ts`). */
 const PROJECTOR_RETRY: RetryPolicy = { baseMs: RETRY_BASE_SECONDS * 1_000, capMs: RETRY_MAX_SECONDS * 1_000 };
-/** `attempts` as it was before this failure: 2 s × 2^attempts, at most 15 minutes. */
 const backoff = (attempts: SQL) => retryAtSql(PROJECTOR_RETRY, sql`${attempts} + 1`, { from: sql`clock_timestamp()` });
-/** An item is due when it has never failed or its backoff has run out. */
 const due = (nextAttemptAt: SQL) => sql`(${nextAttemptAt} IS NULL OR ${nextAttemptAt} <= clock_timestamp())`;
 const lock = (tx: Tx) => tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('cape/report-projector'))`);
 const at = (v: unknown): Date => v instanceof Date ? v : new Date(String(v));
 const num = (v: unknown): number | null => v === null || v === undefined ? null : Number(v);
 
-/**
- * Step 5 (0045), taken with the intake: calls whose agent wrap-up grace has run out are marked dirty, as of when it ran
- * out, and derived again. Returns how many were woken.
- */
-export async function wakeDue(): Promise<number> {
+async function wakeDue(): Promise<number> {
   return db.transaction(async tx => {
     await lock(tx);
     const [r] = await tx.execute<{ n: number }>(sql`
@@ -122,7 +62,6 @@ export async function wakeDue(): Promise<number> {
   });
 }
 
-/** Step 1. Returns how many events were read (0 when caught up). */
 export async function intakeEvents(limit = INTAKE_BATCH): Promise<number> {
   return db.transaction(async tx => {
     await lock(tx);
@@ -147,7 +86,6 @@ type ContactRow = typeof reportContactFacts.$inferSelect;
 type WorklistRow = typeof reportWorklistFacts.$inferSelect;
 interface Facts { visits: VisitRow[]; contact: ContactRow | null; worklist: WorklistRow | null; agents: AgentFact[]; cleared: ClearedFact[]; attempts: AttemptFact[] }
 
-/** What one interaction's facts are now, from the engine's rows; `wakeAt`: when an agent's open wrap-up grace runs out. */
 async function currentFacts(tx: Tx, interactionId: string): Promise<Facts & { wakeAt: number | null }> {
   const [i] = await tx.execute<{ tenant_id: string; client_id: string; direction: string; state: string; outcome: string | null; started_at: Date;
     number_id: string | null; closed_at: Date | null; closed_recorded_at: Date | null; treatment: string | null; end_cause: string | null;
@@ -159,7 +97,7 @@ async function currentFacts(tx: Tx, interactionId: string): Promise<Facts & { wa
       (SELECT c.number_class FROM caller_numbers c WHERE c.interaction_id = i.id) AS number_class,
       (SELECT q.id FROM queues q WHERE q.client_id = i.client_id AND q.is_default ORDER BY q.created_at LIMIT 1) AS default_queue
     FROM interactions i WHERE i.id = ${interactionId}`);
-  if (!i) return { visits: [], contact: null, worklist: null, agents: [], cleared: [], attempts: [], wakeAt: null }; // gone: whatever it contributed is withdrawn
+  if (!i) return { visits: [], contact: null, worklist: null, agents: [], cleared: [], attempts: [], wakeAt: null }; // Gone: whatever it contributed is withdrawn.
   const scope = { tenantId: i.tenant_id, clientId: i.client_id, interactionId };
   const numberId = i.number_id ?? "";
   const visitRows = await tx.execute<{ id: string; queue_id: string | null; cause: string; state: string; exit_reason: string | null; entered_at: Date;
@@ -169,7 +107,7 @@ async function currentFacts(tx: Tx, interactionId: string): Promise<Facts & { wa
     FROM queue_visits WHERE interaction_id = ${interactionId} ORDER BY entered_at, created_at, id`);
   const visits: VisitRow[] = [];
   for (const v of visitRows) {
-    if (v.state !== "left") continue; // BK-4: a visit counts in the slot it left; one still waiting has not
+    if (v.state !== "left") continue; // A visit counts in the slot it left; one still waiting has not
     if (!v.exit_reason || !v.exited_at || !v.wait_completeness) throw new Error(`visit_left_incomplete: ${v.id}`);
     const fact: VisitFact = { visitId: v.id, ...scope, queueId: v.queue_id ?? i.default_queue ?? "", numberId,
       slotStart: new Date(slotStart(at(v.exited_at))), exitReason: v.exit_reason, waitMs: num(v.wait_ms), completeness: v.wait_completeness,
@@ -179,9 +117,9 @@ async function currentFacts(tx: Tx, interactionId: string): Promise<Facts & { wa
   }
   let contact: ContactRow | null = null;
   if (i.direction === "inbound") {
-    // BK-4: a contact counts in the slot it closed — on our clock, when the engine recorded the close (CL-7: `closed_at` is the provider's).
+    // The slot is on our clock, when the engine recorded the close: `closed_at` is the provider's.
     const closedAt = i.state === "closed" ? i.closed_recorded_at ?? i.closed_at : null;
-    // QM-3: the contact once, against the queue it first entered (by entry instant), with all its visits' waits.
+    // The contact counts once, against the queue it first entered.
     const entered = new Map(visitRows.map(r => [r.id, at(r.entered_at)]));
     const first = closedAt ? firstContactOf(visits.map(v => ({ queueId: v.queueId, enteredAt: entered.get(v.visitId)!, exitReason: v.exitReason,
       waitMs: v.waitMs, completeness: v.completeness }))) : null;
@@ -198,9 +136,7 @@ async function currentFacts(tx: Tx, interactionId: string): Promise<Facts & { wa
     numberId: i.number_id ?? item.number_id ?? "", kind: item.kind, createdSlot: new Date(slotStart(at(item.created_at))),
     doneSlot: item.done_at ? new Date(slotStart(at(item.done_at))) : null,
     clearMs: item.done_at ? Math.max(0, at(item.done_at).getTime() - at(item.created_at).getTime()) : null } : null;
-  // Plan 02 P5: each agent's part in the call and the items cleared on it (`./agents.ts`), against the database's clock.
   const { agents, cleared, wakeAt } = await agentFactsOf(tx, interactionId, i, at(i.now).getTime());
-  // Stage 10 P2: each outbound attempt of the call (`./outbound.ts`), its talk the dialling agent's own.
   const attempts = i.direction === "outbound" ? await attemptFactsOf(tx, interactionId, agents) : [];
   return { visits, contact, worklist, agents, cleared, attempts, wakeAt };
 }
@@ -220,7 +156,6 @@ async function storedFacts(tx: Tx, interactionId: string): Promise<Facts> {
 }
 
 const ms = (d: Date | null) => d === null ? null : d.getTime();
-/** Each slot this interaction's facts feed, and exactly what they feed it: equal maps mean equal buckets. */
 function contributions(f: Facts): Map<string, { tenantId: string; clientId: string; slot: number; parts: string[] }> {
   const out = new Map<string, { tenantId: string; clientId: string; slot: number; parts: string[] }>();
   const add = (tenantId: string, clientId: string, slot: Date, part: unknown[]) => {
@@ -242,13 +177,12 @@ function contributions(f: Facts): Map<string, { tenantId: string; clientId: stri
     add(w.tenantId, w.clientId, w.createdSlot, ["w+", w.itemId, w.numberId]);
     if (w.doneSlot) add(w.tenantId, w.clientId, w.doneSlot, ["w-", w.itemId, w.numberId, w.clearMs]);
   }
-  // Plan 02 P5: a call an agent took counts where she left it, its wrap where the wrap ended, an item where it was cleared.
+  // A call an agent took counts where she left it, its wrap where the wrap ended, an item where it was cleared.
   for (const g of f.agents) {
     if (g.slotStart && g.connected) add(g.tenantId, g.clientId, g.slotStart, ["g", g.userId, g.numberId, g.segments, g.talkMs, g.holdMs]);
     if (g.wrapSlot) add(g.tenantId, g.clientId, g.wrapSlot, ["gw", g.userId, g.numberId, g.wrapMs, g.wrapInferred]);
   }
   for (const c of f.cleared) add(c.tenantId, c.clientId, c.slotStart, ["gc", c.itemId, c.userId, c.numberId]);
-  // Stage 10 P2: an outbound attempt counts in the slot it was dialled (a pending one nowhere yet).
   for (const a of f.attempts) if (counts(a)) add(a.tenantId, a.clientId, a.slotStart, ["o", a.attemptId, a.userId, a.campaignId, a.outcome, a.placement,
     a.result, a.dialled, a.notDialled, a.abandoned, a.connected, a.contact, a.talkMs, a.holdMs]);
   for (const e of out.values()) e.parts.sort();
@@ -268,7 +202,7 @@ const factsKey = (f: Facts) => JSON.stringify([
     a.numberId, ms(a.slotStart), a.placement, a.result, a.dialled, a.notDialled, a.abandoned, a.connected, a.contact, a.talkMs, a.holdMs, a.disposition, a.outcome,
     a.refusal])]);
 
-/** Re-derive one dirty interaction; mark the slots whose contribution changed — or hold the whole change (LF-3). */
+/** Re-derive one dirty interaction; mark the slots whose contribution changed: or hold the whole change. */
 async function deriveOne(interactionId: string, sincePosition: string): Promise<"derived" | "held" | "skipped"> {
   return db.transaction(async tx => {
     await lock(tx);
@@ -282,8 +216,8 @@ async function deriveOne(interactionId: string, sincePosition: string): Promise<
       const changed = [...new Set([...old.keys(), ...now.keys()])]
         .filter(k => JSON.stringify(old.get(k)?.parts ?? []) !== JSON.stringify(now.get(k)?.parts ?? []))
         .map(k => (now.get(k) ?? old.get(k))!);
-      // LF-3, for the whole call: a change that reaches a slot published more than 48 h before the change arrived waits
-      // for an explicit run — none of it is applied, so no slot can count the call's old facts while another counts its new ones.
+      // A change that reaches a slot published more than 48 h before it arrived waits for an explicit run. None of it is
+      // applied, so no slot can count the call's old facts while another counts its new ones.
       if (!dirty.release && changed.length) {
         const published = await tx.execute<{ slot_start: Date }>(sql`SELECT slot_start FROM report_slots
           WHERE (client_id, slot_start) IN (${sql.join(changed.map(c => sql`(${c.clientId}, ${new Date(c.slot).toISOString()}::timestamptz)`), sql`, `)})
@@ -328,11 +262,7 @@ async function deriveOne(interactionId: string, sincePosition: string): Promise<
   });
 }
 
-/**
- * Step 2. Only calls that are due: not held, not quarantined, and past their
- * backoff. Failing ones go to the back of the line (by attempts), so they
- * never starve the rest.
- */
+/** Failing calls go to the back of the line, so they never starve the rest. */
 export async function deriveDirty(each: EachItem = logEach, limit = DERIVE_BATCH, stopped = () => false):
   Promise<{ derived: number; held: number; failed: number }> {
   const batch = await db.select({ id: reportDirty.interactionId, since: sql<string>`${reportDirty.sincePosition}::text` }).from(reportDirty)
@@ -361,7 +291,6 @@ const reasonOf = (error: unknown) => (error instanceof Error && error.cause inst
 const canon = (rows: Record<string, unknown>[]) => JSON.stringify(rows.map(r => JSON.stringify(Object.keys(r).sort()
   .map(k => [k, r[k] instanceof Date ? (r[k] as Date).getTime() : r[k]]))).sort());
 
-/** One slot's six bucket sets, recomputed from the facts alone. */
 async function bucketsOf(tx: Tx, tenantId: string, clientId: string, slot: Date) {
   const visitFacts = await tx.select().from(reportVisitFacts).where(and(eq(reportVisitFacts.clientId, clientId), eq(reportVisitFacts.slotStart, slot)));
   const visits = foldVisits(visitFacts.map(v => ({ ...v, waitMs: num(v.waitMs) })));
@@ -405,7 +334,7 @@ async function bucketsOf(tx: Tx, tenantId: string, clientId: string, slot: Date)
 const BUCKET_TABLES = [reportVisitBuckets, reportArrivalBuckets, reportContactBuckets, reportFirstContactBuckets, reportWorklistBuckets,
   reportAgentBuckets, reportAttemptBuckets] as const;
 
-/** The local day of the reporting zone a slot belongs to, or null on a date the zone is refused (BK-1: no report reads it). */
+/** Null on a date the zone is refused: no report reads it. */
 const days = new Map<string, ReportDay | null>();
 function dayOf(slot: number, zone: string): ReportDay | null {
   const date = localDateOf(slot, zone), key = `${zone}|${date}`;
@@ -416,14 +345,12 @@ function dayOf(slot: number, zone: string): ReportDay | null {
 }
 const isoOf = (t: number) => new Date(t).toISOString();
 
-/** Mark a client's local day stale: its rollup is no longer the fold of its slots (0042). */
 async function dayStale(tx: Tx, tenantId: string, clientId: string, d: ReportDay, zone: string) {
   await tx.execute(sql`INSERT INTO report_days (client_id, day_start, tenant_id, day_end, zone, stale)
     VALUES (${clientId}, ${isoOf(d.start)}::timestamptz, ${tenantId}, ${isoOf(d.end)}::timestamptz, ${zone}, true)
     ON CONFLICT (client_id, day_start) DO UPDATE SET stale = true, day_end = EXCLUDED.day_end, zone = EXCLUDED.zone`);
 }
 
-/** Recompute one stale slot; when its buckets changed, its day is stale too. */
 async function rebucketOne(clientId: string, slot: Date): Promise<"computed" | "skipped"> {
   return db.transaction(async tx => {
     await lock(tx);
@@ -441,13 +368,13 @@ async function rebucketOne(clientId: string, slot: Date): Promise<"computed" | "
       await tx.delete(table).where(where);
       if (nextRows[n].length) await tx.insert(table).values(nextRows[n] as never);
     }
-    // LF-2 item 5: figures computed for a slot — even while it was live, as the worker does every 2 s and a lead may
-    // have seen (review 4a M1) — changed by a fact that arrived after the slot ended and after they were computed, are
-    // a restatement. A catch-up that reaches older facts in a later round is not: they were always there.
+    // Figures computed for a slot, even while it was live (a lead may have seen them), and changed by a fact that arrived
+    // after both the slot's end and that computation, are a restatement. A catch-up that reaches older facts in a later
+    // round is not: they were always there.
     const restated = changed && !!s.computedAt && !!s.staleSince && s.staleSince.getTime() >= end && s.staleSince.getTime() > s.computedAt.getTime();
-    // A restated slot restates its day: the day is read from its slots until it is rolled up again (0042). The day is
-    // the one in the zone the day rows are drawn in, read under the lock `redrawDays` takes — never a zone this pass
-    // assumed — so no slot change can miss its day row. No zone yet: there are no day rows to keep, and the next pass draws them.
+    // A restated slot restates its day: the day is read from its slots until it is rolled up again. The day is the one in
+    // the zone the day rows are drawn in, read under the lock `redrawDays` takes: never a zone this pass assumed, so no
+    // slot change can miss its day row. No zone yet: there are no day rows to keep, and the next pass draws them.
     if (changed) {
       const [c] = await tx.execute<{ day_zone: string | null }>(sql`SELECT day_zone FROM report_cursor WHERE id = 'projector'`);
       const day = c?.day_zone ? dayOf(slot.getTime(), c.day_zone) : null;
@@ -461,7 +388,6 @@ async function rebucketOne(clientId: string, slot: Date): Promise<"computed" | "
   });
 }
 
-/** Step 3. Only slots that are due: a slot that failed waits out its backoff. */
 export async function rebucketStale(each: EachItem = logEach, limit = REBUCKET_BATCH, stopped = () => false): Promise<{ computed: number; failed: number }> {
   const batch = await db.select({ clientId: reportSlots.clientId, slotStart: reportSlots.slotStart }).from(reportSlots)
     .where(sql`${reportSlots.stale} AND ${due(sql`${reportSlots.nextAttemptAt}`)}`).orderBy(reportSlots.attempts, reportSlots.slotStart).limit(limit);
@@ -484,10 +410,8 @@ export async function rebucketStale(each: EachItem = logEach, limit = REBUCKET_B
 }
 
 /**
- * The rollup tables and the columns they sum: each is its bucket table (`from`, when it is not the table's own) with
- * `day_start` for `slot_start` (0042). An agent's day is rolled up twice (0045): by line, for a report narrowed to one,
- * and over every line (`agent_user`), so a year without a line filter reads one row per agent per day — a BPO year by
- * line was ~314 k rows and ~330 ms on its own.
+ * An agent's day is rolled up twice, by line and over every line, so a year without a line filter reads one row per
+ * agent per day.
  */
 export const ROLLUPS = [
   { table: "visit", keys: ["queue_id", "number_id", "sl_threshold_s", "short_s"],
@@ -503,9 +427,7 @@ export const ROLLUPS = [
     "wrap_inferred_n", "cleared"], maxes: [] },
   { table: "agent_user", from: "agent", keys: ["user_id"], sums: ["calls", "segments", "talk_ms", "talk_n", "unknown_n", "hold_ms", "wrap_ms", "wrap_n",
     "wrap_inferred_n", "cleared"], maxes: [] },
-  // Stage 10 P2 (0064): the outbound report's day per agent × campaign × outcome.
   { table: "attempt", keys: ["user_id", "campaign_id", "outcome"], sums: ATTEMPT_SUM_COLUMNS, maxes: [] },
-  // 0066: the same day per campaign, per agent, per agent × campaign (every sum), and per campaign × outcome — what a year's report reads.
   { table: "attempt_campaign", from: "attempt", keys: ["campaign_id"], sums: ATTEMPT_SUM_COLUMNS, maxes: [] },
   { table: "attempt_user", from: "attempt", keys: ["user_id"], sums: ATTEMPT_SUM_COLUMNS, maxes: [] },
   { table: "attempt_user_campaign", from: "attempt", keys: ["user_id", "campaign_id"], sums: ATTEMPT_SUM_COLUMNS, maxes: [] },
@@ -534,11 +456,7 @@ async function rollupOne(clientId: string, dayStart: Date): Promise<"rolled" | "
   });
 }
 
-/**
- * Step 4. Stale days that have ended and are due. The day in progress is not
- * rolled up: a report reads it from its slots (at most 100), and rolling it
- * up on every pass would only redo it every 2 s.
- */
+/** The day in progress is not rolled up: a report reads it from its slots. */
 export async function rollupDays(each: EachItem = logEach, limit = ROLLUP_BATCH, stopped = () => false): Promise<{ rolled: number; failed: number }> {
   const batch = await db.select({ clientId: reportDays.clientId, dayStart: reportDays.dayStart }).from(reportDays)
     .where(sql`${reportDays.stale} AND ${reportDays.dayEnd} <= clock_timestamp() AND ${due(sql`${reportDays.nextAttemptAt}`)}`)
@@ -562,13 +480,7 @@ export async function rollupDays(each: EachItem = logEach, limit = ROLLUP_BATCH,
   return { rolled, failed };
 }
 
-/**
- * The day rows are drawn in the reporting zone. When it is not the zone they
- * were drawn in (a calendar's zone changed, or the first pass after 0042),
- * every day that has a computed slot is drawn again in this zone, stale, and
- * rolled up on the passes that follow. Reports read those days from their
- * slots meanwhile. Returns whether it redrew.
- */
+/** A changed zone redraws every day. Reports read those days from their slots meanwhile. */
 export async function redrawDays(zone: string): Promise<boolean> {
   return db.transaction(async tx => {
     await lock(tx);
@@ -594,11 +506,6 @@ export async function redrawDays(zone: string): Promise<boolean> {
 
 export interface ProjectorPass { events: number; derived: number; computed: number; held: number; failed: number; alerted: number; rolled: number }
 
-/**
- * One pass: intake to the head of the log, derive, rebucket — repeated while
- * there is work, a bounded number of rounds — then, with an `alert` sink,
- * the failing items not yet alerted (at most one call of the sink a minute).
- */
 export async function projectReports(opts: { each?: EachItem; alert?: AlertSink; stopped?: () => boolean; maxRounds?: number } = {}): Promise<ProjectorPass> {
   const each = opts.each ?? logEach, stopped = opts.stopped ?? (() => false);
   const pass: ProjectorPass = { events: 0, derived: 0, computed: 0, held: 0, failed: 0, alerted: 0, rolled: 0 };
@@ -625,13 +532,10 @@ export async function projectReports(opts: { each?: EachItem; alert?: AlertSink;
 }
 
 /**
- * Hand the failing calls and slots not yet alerted to the sink — at most once
- * every `ALERT_EVERY_MS`, the first `ALERT_ITEMS` by name and the rest as a
- * count. The minute is claimed before the sink runs, so a sink that fails
- * (lost lease, say) is tried again a minute later, not on every pass; an item
- * is marked alerted only once the sink has succeeded. Returns the items alerted.
+ * The minute is claimed before the sink runs, so a sink that fails is tried again a minute later, not on every pass.
+ * An item is marked alerted only once the sink has succeeded.
  */
-export async function alertFailures(sink: AlertSink): Promise<number> {
+async function alertFailures(sink: AlertSink): Promise<number> {
   const claimed = await db.transaction(async tx => {
     await lock(tx);
     const [c] = await tx.execute<{ due: boolean }>(sql`SELECT (alerted_at IS NULL OR alerted_at + ${ALERT_EVERY_MS} * interval '1 millisecond' <= clock_timestamp()) AS due
@@ -658,15 +562,9 @@ export async function alertFailures(sink: AlertSink): Promise<number> {
   return claimed.length;
 }
 
-/** Who did it, for the access log: every operator act on the projector is logged in the same transaction. */
 export interface Operator { userId: string; meta?: RequestMeta }
 
-/**
- * LF-3's explicit restatement run [M5]: let held calls' changes through
- * despite the 48 h window — every held call, or only a client's. The next
- * pass derives them and restates the slots they touch. Logged as
- * `report.restate`. Returns the calls released.
- */
+/** The explicit way past the 48-hour hold: every held call, or only a client's. */
 export async function releaseHeldCalls(by: Operator, filter: { clientId?: string } = {}): Promise<number> {
   return db.transaction(async tx => {
     await lock(tx);
@@ -681,10 +579,8 @@ export async function releaseHeldCalls(by: Operator, filter: { clientId?: string
 }
 
 /**
- * Take one unprojected call out of the projector's way (review 4a I3): it is
- * never tried again until `retryCall`, and is counted as quarantined — not
- * lag, not failing. Logged as `report.quarantine`. False when the call is not
- * waiting to be projected (or is already quarantined).
+ * Never tried again until `retryCall`, and counted as quarantined, not as lag. False when the call is not waiting to
+ * be projected.
  */
 export async function quarantineCall(interactionId: string, reason: string, by: Operator): Promise<boolean> {
   return db.transaction(async tx => {
@@ -697,7 +593,6 @@ export async function quarantineCall(interactionId: string, reason: string, by: 
   });
 }
 
-/** Put a quarantined or failing call back in line now, its attempts and backoff cleared. Logged as `report.retry`. */
 export async function retryCall(interactionId: string, by: Operator): Promise<boolean> {
   return db.transaction(async tx => {
     await lock(tx);
@@ -710,7 +605,6 @@ export async function retryCall(interactionId: string, by: Operator): Promise<bo
   });
 }
 
-/** The calls the figures do not include yet for a reason a person may need to act on: failing, quarantined or held. */
 export async function unprojectedCalls(): Promise<{ interactionId: string; state: "failing" | "quarantined" | "held"; since: Date; attempts: number;
   lastError: string | null; nextAttemptAt: Date | null; reason: string | null; heldSlots: Date[] | null }[]> {
   const rows = await db.select().from(reportDirty)
@@ -721,12 +615,6 @@ export async function unprojectedCalls(): Promise<{ interactionId: string; state
     reason: r.quarantineReason, heldSlots: r.heldSlots ? r.heldSlots.map(at) : null }));
 }
 
-/**
- * RP-1's replay: forget every projection and rebuild (the next pass reads the
- * log from position 0 and re-derives every call from the engine's rows). It
- * performs any held restatement — a rebuild is an explicit run — but keeps a
- * quarantined call quarantined: it would only fail again.
- */
 export async function rebuildReports(): Promise<void> {
   await db.transaction(async tx => {
     await lock(tx);
@@ -743,17 +631,11 @@ export async function rebuildReports(): Promise<void> {
 
 export interface ProjectorState {
   through: number; head: number; lagMs: number;
-  /** Calls waiting to be derived, and stale slots, that the projector will get to on its own. */
   dirty: number; stale: number;
-  /** Calls and slots whose last attempt failed (retrying with backoff); quarantined and held calls. None of these is lag. */
+  /** None of these is lag. */
   failing: number; failingSlots: number; quarantined: number; held: number;
 }
-/**
- * How far behind the figures are: from the oldest fact the projector still
- * has to fold in on its own to now (0 when caught up). A failing, quarantined
- * or held call — and a failing slot — is not in it: one poison call would
- * otherwise pin the lag forever (review 4a I3). They are counted instead.
- */
+/** A failing, quarantined or held call is counted apart: one poison call would otherwise pin the lag forever. */
 export async function projectorState(): Promise<ProjectorState> {
   const [r] = await db.execute<{ through: string | null; head: string | null; oldest: Date | null; now: Date; dirty: number; failing: number;
     quarantined: number; held: number; stale: number; failing_slots: number }>(sql`
@@ -774,26 +656,4 @@ export async function projectorState(): Promise<ProjectorState> {
   const now = at(r.now).getTime();
   return { through: Number(r.through ?? 0), head: Number(r.head ?? 0), lagMs: r.oldest ? Math.max(0, now - at(r.oldest).getTime()) : 0,
     dirty: r.dirty, stale: r.stale, failing: r.failing, failingSlots: r.failing_slots, quarantined: r.quarantined, held: r.held };
-}
-
-/**
- * Stage 4c: wait (at most `budgetMs`) until the projector has folded in everything logged before this call — every
- * event up to the log's head now, every call it marked, every slot it made stale — so a read made right after an
- * action sees it: the console reads "my today" just after a wrap-up is saved. The worker projects every 2 s, so this
- * is normally one short wait. False when the budget ran out first (the read then shows the figures as they stand; a
- * failing, quarantined or held call is never waited for).
- */
-export async function awaitProjection(budgetMs = 3_000, pollMs = 150): Promise<boolean> {
-  const until = Date.now() + budgetMs;
-  const [h] = await db.execute<{ head: string | null }>(sql`SELECT max(log_position)::text AS head FROM call_events`);
-  const head = h.head ?? "0";
-  for (;;) {
-    const [r] = await db.execute<{ done: boolean }>(sql`SELECT
-      COALESCE((SELECT log_position FROM report_cursor WHERE id = 'projector'), 0) >= ${head}::bigint
-      AND NOT EXISTS (SELECT 1 FROM report_dirty WHERE since_position <= ${head}::bigint AND attempts = 0 AND quarantined_at IS NULL AND held_since IS NULL)
-      AND NOT EXISTS (SELECT 1 FROM report_slots WHERE stale AND attempts = 0) AS done`);
-    if (r.done) return true;
-    if (Date.now() + pollMs > until) return false;
-    await new Promise(resolve => setTimeout(resolve, pollMs));
-  }
 }

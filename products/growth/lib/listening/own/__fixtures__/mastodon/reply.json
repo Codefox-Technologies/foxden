@@ -1,0 +1,54 @@
+{
+  "source": "docs https://docs.joinmastodon.org/methods/statuses/ (in_reply_to_id, Idempotency-Key) and https://docs.joinmastodon.org/methods/search/ read 2026-12-04",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://social.larkmoor-supply.example/api/v2/search?type=statuses&resolve=true&limit=1&q=https%3A%2F%2Ffediverse.example%2Fusers%2Fkit%2Fstatuses%2F113000000000000001"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "accounts": [],
+          "hashtags": [],
+          "statuses": [
+            {
+              "id": "113000000000000777",
+              "uri": "https://fediverse.example/users/kit/statuses/113000000000000001",
+              "url": "https://fediverse.example/@kit/113000000000000001",
+              "content": "<p>@larkmoor do you deliver to Leeds?</p>",
+              "account": {
+                "id": "555",
+                "acct": "kit@fediverse.example"
+              },
+              "visibility": "unlisted"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://social.larkmoor-supply.example/api/v1/statuses",
+        "bodyIncludes": [
+          "\"in_reply_to_id\":\"113000000000000777\"",
+          "\"visibility\":\"unlisted\""
+        ],
+        "headerIncludes": {
+          "idempotency-key": "rpl_answerkey.0123456789abcdef"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "113000000000000900",
+          "uri": "https://social.larkmoor-supply.example/users/larkmoor/statuses/113000000000000900",
+          "url": "https://social.larkmoor-supply.example/@larkmoor/113000000000000900",
+          "created_at": "2026-12-04T09:00:00.000Z",
+          "content": "<p>@kit@fediverse.example yes, Tuesdays and Fridays.</p>"
+        }
+      }
+    }
+  ]
+}

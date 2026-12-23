@@ -13,7 +13,7 @@ import { gateHref, withinLink } from "@/lib/rooms/gate/paths";
 import { itemStep } from "@/lib/rooms/gate/visitor-words";
 import { CurrentStep } from "@/components/rooms/gate/visitor/CurrentStep";
 import { RoomTracker } from "@/components/rooms/RoomTracker";
-import { VisitorMessage, VisitorShell } from "@/components/rooms/VisitorShell";
+import { PreviewEnded, VisitorMessage, VisitorShell } from "@/components/rooms/VisitorShell";
 import { GateProgress, stepWords } from "@/components/rooms/gate/GateProgress";
 import styles from "@/components/rooms/visitor.module.css";
 import g from "@/components/rooms/gate/gate.module.css";
@@ -22,10 +22,8 @@ import { roomCheckCodeAction, roomRequestCodeAction } from "../actions";
 import { loadChrome, loadVisit, loadDoor } from "../load";
 
 /**
- * A room's gate as its visitor takes it (`/r/<t>/gate`, design §11.4, §11.9): the step they
- * are on, with what it asks, then every step and where they stand. Phone first. Before it answers, any gap
- * in a source's confirmations is closed by asking the source, within the budget; a source that did not
- * answer in time says so ("could not confirm, try again"). Fetching it records nothing.
+ * Any gap in a source's confirmations is closed by asking the source first, within a budget; one that did
+ * not answer in time says so. Fetching the page records nothing.
  */
 export const dynamic = "force-dynamic";
 
@@ -45,6 +43,7 @@ export default async function RoomGatePage({ params, searchParams }: Params) {
   const { token } = await params;
   const then = withinLink(token, (await searchParams).then);
   const v = await loadVisit(token);
+  if (v.step === "gone" && v.ended) return <PreviewEnded />;
   if (v.step === "gone" || v.step === "join") notFound();
   if (v.step === "closed") return <VisitorMessage door={await loadDoor(token, v.room, v.organisation)} title="This room has closed" hint={`Ask the person at ${v.organisation} who sent it to you if you still need what was in it.`} />;
   if (v.step === "verify")
@@ -60,8 +59,6 @@ export default async function RoomGatePage({ params, searchParams }: Params) {
   const { look, contact } = await loadChrome(v);
   const gate = await gateView(db, v.room, v.invitee.id, gateOptionsFor(v));
   const home = `${roomPath(token)}/`;
-  // Where they came from: an item they now may open is where they land (0044); one still shut, asked from its
-  // sheet (`?sheet=1`), is where they go back to, for their next step in the sheet.
   const target = then ? new URL(then, "http://room.invalid") : null;
   const back = target ? `${target.pathname}${target.hash}` : null;
   const slug = target ? /\/doc\/([^/]+)$/.exec(target.pathname)?.[1] : undefined;
@@ -80,7 +77,6 @@ export default async function RoomGatePage({ params, searchParams }: Params) {
 
   return (
     <VisitorShell token={token} organisation={v.organisation} roomName={v.room.name} look={look} contact={contact} preview={v.preview}>
-      {/* A page that waits on someone asks again by itself, so it mounts no tracker: its fetches record nothing. */}
       {!v.preview && current?.state.state !== "waiting" && <RoomTracker token={token} item={null} />}
       <Link className={styles.back} href={home}>Back to the room</Link>
       {gate.open ? (

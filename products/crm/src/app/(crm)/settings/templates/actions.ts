@@ -12,9 +12,7 @@ import {
   listTemplates,
 } from "@/modules/messaging/templates";
 
-// New template CRUD lives here (not the shared settings/actions.ts) so the
-// existing updateTemplateAction stays put and this stays conflict-free.
-// Permissions mirror updateTemplateAction: any signed-in user.
+// Any signed-in user, as for updateTemplateAction.
 
 export interface CreateTemplateState {
   error?: string;
@@ -58,9 +56,7 @@ export async function createTemplateAction(
       }
     });
   } catch (err) {
-    // Through `isUniqueViolation`, not `err.code`: drizzle wraps the driver
-    // error, so the SQLSTATE is on `.cause` and this branch never fired — a
-    // duplicate slug reached the error boundary instead of this sentence.
+    // Not `err.code`: drizzle wraps the driver error, so the SQLSTATE is on `.cause`.
     if (isUniqueViolation(err)) {
       return { error: `A template with slug "${slug}" already exists for this brand.` };
     }
@@ -98,7 +94,6 @@ export interface TemplateOption {
   bodyHtml: string;
 }
 
-/** Active templates for the compose-surface picker (all brands). */
 export async function listTemplatesAction(brandId?: string): Promise<TemplateOption[]> {
   await requireUser();
   const rows = await listTemplates(db, { brandId, activeOnly: true });

@@ -1,23 +1,13 @@
 /**
- * The runtime login, `corsac_app`: what the app and the worker connect as on a real deployment (suite database plan
- * §7.1, M0a-ii). It owns nothing, so a stolen DATABASE_URL reaches rows, never the schema: no DROP, no ALTER, no
- * TRUNCATE, no CREATE in `public`. Made by the owner after the migrations (`db-migrate.mjs`, when
- * `CORSAC_DB_APP_PASSWORD` is set); a restore makes it again, because `up -d` runs `migrate` before the app. A script
- * step, not a migration: the password belongs to the box. Idempotent; each run sets the password again and re-asserts
- * every attribute and grant, so a table a migration added reaches the role.
- *
- * The work is the suite's `packages/shared/src/db/roles.mjs` (Cape's pattern, generalised); this file is what is
- * Corsac's own: the options below.
- *
- * Plain JS under bare node (the image runs it beside db-migrate.mjs); the caller passes its `postgres` client.
+ * The login the app and the worker connect as. It owns nothing, so a stolen DATABASE_URL reaches rows, never
+ * the schema. Not a migration: the password belongs to the box. Every run sets the password again and
+ * re-asserts every grant, so a new table reaches the role. Runs under plain node.
  */
 import { ensureGrants, ensureRoles } from "../packages/shared/src/db/roles.mjs";
 
 export const CORSAC_RUNTIME_ROLE = Object.freeze({
   product: "corsac",
-  // The app's pool (10, lib/db/client.ts) and the worker's (10), plus a `docker compose exec app` script or two
-  // (scripts/promote-user.ts, create-api-key.ts), with room to spare: a runtime role is never unlimited (suite
-  // database plan §7.1).
+  // The app's pool (10) and the worker's (10), plus a script or two: a runtime role is never unlimited.
   connectionLimit: 30,
   revokes: [
     // The migration ledger is the owner's: the runtime only reads it.

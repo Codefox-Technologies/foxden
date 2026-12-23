@@ -1,15 +1,11 @@
 /**
- * Pasted HTML from Google Docs, Word and email, rewritten into the HTML the editor's schema reads
- * (design §6.1: paste keeps tables, lists, checklists and links). Whatever has no markdown form is
- * mapped onto the nearest block that has one: a shaded or bordered box becomes a callout, a merged
- * cell an ordinary one, a cell's paragraphs one line; colour, fonts, underline and highlight go.
- *
- * What the two editors put on the clipboard: Google Docs wraps everything in a
- * `<b id="docs-internal-guid-…" style="font-weight:normal">`, styles every run inline, nests a
- * sub-list as a sibling of its parent item, and marks a checklist item `role="checkbox"
- * aria-checked`. Word writes `mso-` classes and styles, lists as paragraphs with
- * `mso-list:lN levelM` and a bullet in an `mso-list:Ignore` span inside `<![if !supportLists]>`,
- * checkboxes as ☐ and ☒, and wraps its fragment in conditional comments.
+ * Pasted HTML rewritten into what the editor's schema reads. Whatever has no markdown form becomes the
+ * nearest block that has one; colour, fonts, underline and highlight go.
+ * Google Docs wraps everything in a `<b id="docs-internal-guid-…" style="font-weight:normal">`, styles
+ * every run inline, nests a sub-list as a sibling of its parent item, and marks a checklist item
+ * `role="checkbox" aria-checked`. Word writes lists as paragraphs with `mso-list:lN levelM` and a bullet
+ * in an `mso-list:Ignore` span inside `<![if !supportLists]>`, checkboxes as ☐ and ☒, and wraps its
+ * fragment in conditional comments.
  */
 
 const CHECKBOX = /^\s*([☐☑☒✓✔]|\[( |x|X)\])\s*/u;
@@ -33,7 +29,6 @@ export function normalizePastedHtml(html: string): string {
     el.remove();
   });
 
-  // Google Docs' wrapper.
   body.querySelectorAll('b[id^="docs-internal-guid"]').forEach((el) => unwrap(el));
 
   wordLists(doc);
@@ -64,7 +59,6 @@ function unwrap(el: Element) {
   el.replaceWith(...Array.from(el.childNodes));
 }
 
-/** Word's list paragraphs (`mso-list:lN levelM`) into nested lists. */
 function wordLists(doc: Document) {
   const paragraphs = [...doc.body.querySelectorAll<HTMLElement>("p")].filter((p) => /mso-list:\s*l\d+\s+level\d+/i.test(p.getAttribute("style") ?? ""));
   let stack: { level: number; list: HTMLElement }[] = [];

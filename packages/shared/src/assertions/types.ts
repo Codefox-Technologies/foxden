@@ -1,9 +1,6 @@
-/**
- * The assertion wire contract: shapes and closed code lists, no runtime dependency.
- * Constants are contract terms, not knobs.
- */
+/** The assertion wire contract, with no runtime dependency. Constants are contract terms, not knobs. */
 
-// Type-only: events.ts imports zod, and this subpath's only runtime dep is jose (pinned by assertion-client.test.ts).
+// Type-only: events.ts imports zod, and this subpath's only runtime dep must stay jose.
 import type { AppId } from "../contracts/events.ts";
 
 export const ASSERTION_ALG = "EdDSA" as const;
@@ -27,11 +24,9 @@ export const JWKS_COOLDOWN_MS = 30_000;
 export const ASSERTION_HTTP_TIMEOUT_MS = 5_000;
 
 /**
- * Suite sign-out (OpenID Connect Back-Channel Logout 1.0, amendment S3 of the assertion contract). When a
- * browser signs out of Admin, or of any product through Admin, Admin POSTs `logout_token=<jwt>` to each
- * product that browser's Admin session signed into, at {@link BACKCHANNEL_LOGOUT_PATH} beside its callback.
- * The token is signed with the assertion keys but carries its own `typ`, so neither verifier accepts the
- * other's token.
+ * OpenID Connect Back-Channel Logout 1.0: Admin POSTs `logout_token=<jwt>` to each product a browser's session
+ * signed into, at {@link BACKCHANNEL_LOGOUT_PATH}. Signed with the assertion keys but with its own `typ`, so
+ * neither verifier accepts the other's token.
  */
 export const LOGOUT_TOKEN_TYP = "logout+jwt" as const;
 /** The one event a logout token carries, as the spec names it. */
@@ -43,7 +38,7 @@ export const BACKCHANNEL_LOGOUT_PATH = "/api/auth/codefox/backchannel-logout" as
 /** The callback path every estate client registers (Admin's `estateClients`). */
 export const CODEFOX_CALLBACK_PATH = "/api/auth/codefox/callback" as const;
 
-/** `app` is `string`, not `AppId`, to avoid a zod value import; `role` is the target app's own word (G8). */
+/** `app` is `string`, not `AppId`, to avoid a zod value import; `role` is the target app's own word. */
 export interface AssertionGrant {
   app: string;
   role: string;
@@ -60,21 +55,19 @@ export interface AssertionClaims {
   jti: string;
   email: string;
   name: string | null;
-  /** Authoritative; never re-derive the org from the email domain (G9). */
+  /** Authoritative; never re-derive the org from the email domain. */
   orgId: string;
   app_user_id: string | null;
   app_role: string;
   grants: readonly AssertionGrant[];
   /**
-   * The suite session this sign-in belongs to (OpenID Connect `sid`), absent from an issuer that sends
-   * none (an Admin from before amendment S3, Foxden Cloud). A product keeps it on the session it mints, so
-   * a logout token naming it ends exactly that browser's session.
+   * OpenID Connect `sid`; absent from an issuer that sends none. A product keeps it on the session it mints, so a
+   * logout token ends exactly that browser's session.
    */
   sid?: string | null;
   /**
-   * When the person last actually signed in to the issuer, in seconds (OpenID Connect `auth_time`, amendment
-   * S4). Absent from an issuer that does not record it. A step-up accepts only a recent one and refuses an
-   * absent one: it never assumes a fresh sign-in.
+   * When the person last actually signed in to the issuer, in seconds. A step-up refuses an absent one: it never
+   * assumes a fresh sign-in.
    */
   auth_time?: number;
 }
@@ -158,12 +151,8 @@ export interface AssertionClientOptions {
   fetchImpl?: typeof fetch;
   clock?: () => Date;
   /**
-   * The JWS `typ` this client accepts; defaults to the sign-in assertion's
-   * `JWT`. A different token class (the suite MCP gateway's per-call token)
-   * passes its own, so neither can ever be verified as the other. A list
-   * accepts any one of the spellings, exact match, for a class that renamed
-   * its value (the suite token did) and must take both while the
-   * older spelling can still be in flight.
+   * The JWS `typ` this client accepts; defaults to `JWT`. Another token class passes its own, so neither is ever
+   * verified as the other. A list accepts any one spelling, exact match, while a class changes its value.
    */
   typ?: string | readonly string[];
 }
@@ -176,7 +165,7 @@ export interface LogoutVerifierOptions {
   clock?: () => Date;
 }
 
-/** A checked logout token: the suite session it ends, and its single-use key. Never the token itself. */
+/** The suite session it ends and its single-use key. Never the token itself. */
 export type LogoutTokenResult =
   | { ok: true; sid: string; jti: string; sub: string | null; exp: number }
   | { ok: false; code: AssertionErrorCode };

@@ -1,33 +1,11 @@
 /**
- * Does this text carry a live credential? (Fennec's client documents.)
- *
- * A document a client sends us can hold a private key, an API
- * token or a password line (an audit's appendix, a pasted `.env`, a brief
- * with a staging login, a spreadsheet of logins). A product that stores such
- * a document marks it confidential on arrival, says why, and keeps the text
- * with each value replaced by a marker (`redactCredentials`), so nobody quotes
- * it back to a client and nobody has to remember to check. A hit names only
- * "what kind, on which line", never the secret, so it can be stored, logged
- * and shown. It is best effort: a credential in a shape it does not know, or
- * in an image, is not found.
- *
- * The vendor shapes follow `tools/foxden/src/secret-names.ts`'s
- * `SECRET_SHAPES` (the suite CLI's support-bundle redactor), which is narrow
- * on purpose: every shape is anchored on a vendor prefix, a structural
- * separator or a literal header word, so a commit hash or an image digest is
- * never a hit. For documents it adds the shapes people write by hand: a
- * `password:` or `api_key=` assignment, a two-column table or a sentence
- * ("the password is ..."), a login written as "user / password", a CSV or
- * Markdown table column headed password or secret, and a connection string
- * with a password inline. All of them refuse placeholders ("password:
- * changeme", "postgres://user:password@host", "${DB_PASSWORD}") and prose
- * ("reset your password: click the link"), because a document wrongly marked
- * confidential is a document nobody can send.
- *
- * Linear time, whatever the text (the risk review: an unbounded
- * URL scheme made `"a.".repeat(4e4)` take a second): no pattern has a
- * quantifier that can re-scan what an earlier one consumed, and a line longer
- * than `WINDOW` is read in overlapping windows of that size.
+ * Whether a document's text carries a live credential, so it can be marked confidential and kept redacted. A hit
+ * names only the kind and the line, never the secret, so it can be stored, logged and shown. Best effort: an
+ * unknown shape, or an image, is not found.
+ * The vendor shapes follow `SECRET_SHAPES` in `tools/foxden/src/secret-names.ts`. Every shape is anchored, and
+ * refuses placeholders and prose: a document wrongly marked confidential is one nobody can send.
+ * Must stay linear time: no pattern has a quantifier that can re-scan what an earlier one consumed, and a line
+ * longer than `WINDOW` is read in overlapping windows.
  */
 
 export interface CredentialHit {
@@ -69,8 +47,8 @@ function plausiblePassword(value: string): boolean {
 }
 
 /**
- * After the short labels "pass" and "pw": "pass" is a test's verdict, a ticket and a decision in a sentence before
- * it is a password, so a plain word after it ("Passed", "Regression") is not taken; a real one has a digit or a symbol.
+ * "pass" is a test's verdict or a ticket before it is a password, so a plain word after it ("Passed") is not
+ * taken; a real one has a digit or a symbol.
  */
 function plausibleAfterShortLabel(value: string): boolean {
   return plausiblePassword(value) && /[^A-Za-z]/.test(value);
@@ -145,10 +123,9 @@ const SECRET_HEADER = new RegExp(`^(?:[a-z ]{0,24} )?(?:${PASSWORD_WORD}|pass|se
 const SHORT_HEADER = /^(?:[a-z ]{0,24} )?pass$/i;
 
 /**
- * A cell under a secret column that reads as one. Under the short label, or a header holding a space, never one
- * holding a space: a sentence ending in "we pass" or "send the token" makes such a header, and the clause wrapped
- * under it is the false alarm this stops ("API key" holds a space too, and a key holds none). Under a header that is
- * the secret word alone ("password", "secret") a passphrase with spaces is still one.
+ * Under the short label, or a header holding a space, never a cell holding a space: a sentence ending in "we pass"
+ * makes such a header, and the clause under it would be a false alarm. Under a header that is the secret word
+ * alone, a passphrase with spaces is still one.
  */
 function plausibleCell(text: string, column: Column): boolean {
   if (/\s/.test(text) && (column.short || column.worded)) return false;
@@ -255,7 +232,7 @@ function scan(text: string): Found[] {
   return found;
 }
 
-/** Each kind once per line, in line order. */
+/** In line order. */
 function hitsOf(found: readonly Found[]): CredentialHit[] {
   const seen = new Set<string>();
   const hits: CredentialHit[] = [];
@@ -268,16 +245,14 @@ function hitsOf(found: readonly Found[]): CredentialHit[] {
   return hits;
 }
 
-/** Every credential-shaped thing in `text`, by kind and line, once per kind per line, in line order. */
+/** Once per kind per line, in line order. */
 export function findCredentials(text: string): CredentialHit[] {
   return hitsOf(scan(text));
 }
 
 /**
- * `text` with every value found replaced by `REDACTED`, and what was found.
- * A private key keeps its BEGIN and END lines and loses everything between
- * them (or, with no END line, the rest of its paragraph). Text with nothing
- * found comes back exactly as given. Best effort, like the scan.
+ * A private key keeps its BEGIN and END lines and loses everything between them (with no END line, the rest of its
+ * paragraph). Best effort, like the scan.
  */
 export function redactCredentials(text: string): { text: string; hits: CredentialHit[] } {
   const found = scan(text);

@@ -4,19 +4,12 @@ import { cx } from "@/components/ui";
 import styles from "../portal.module.css";
 
 /*
- * The portal's screens in outline, drawn from the same pieces as the pages
- * (the strip, the rows, the cards), so nothing jumps when the numbers land.
- *
- * Each piece wears its page's own classes, and a line of text is a bar inside
- * the element the text will be in (`Line`), so it takes that text's line
- * height rather than a guessed one. They used to be bars of guessed heights in
- * generic cards, and on a phone the list came in 70px below its outline
- * (Corwin).
+ * Each piece wears its page's own classes, and a line of text is a bar inside the element the text will be
+ * in, so nothing jumps when the numbers land.
  */
 
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 
-/** The bar alone, sitting on the text's line as the words will. */
 export function Bar({ width, height = 12 }: { width: number | string; height?: number }) {
   return (
     <Skeleton
@@ -28,9 +21,8 @@ export function Bar({ width, height = 12 }: { width: number | string; height?: n
 }
 
 /**
- * One line of text in outline: the text's own classes, a bar for the words.
- * The bar sits in a span of its own, so a flex row (a strip's label is one)
- * still lays it out on a line of text rather than at the bar's height.
+ * The bar sits in a span of its own, so a flex row still lays it out on a line of text rather than at the
+ * bar's height.
  */
 export function Line({ className, width, height }: { className?: string; width: number | string; height?: number }) {
   return (
@@ -42,11 +34,6 @@ export function Line({ className, width, height }: { className?: string; width: 
   );
 }
 
-/**
- * `Strip` (_parts.tsx) in outline: the same grid, tiles and type. A tile's hint
- * is its words where they are the same for everybody (they wrap as the real
- * ones do), or a number of bar lines where they are the referral's own.
- */
 export function StripSkeleton({ cols = 4, hints = {} }: { cols?: number; hints?: Record<number, string | number> }) {
   return (
     <div className={cx("fx-card overflow-hidden", styles.strip)} style={{ "--cols": cols } as CSSProperties}>
@@ -71,7 +58,6 @@ export function StripSkeleton({ cols = 4, hints = {} }: { cols?: number; hints?:
   );
 }
 
-/** `ReferralRows` (_referral-rows.tsx) in outline: the same grid, one or two lines a cell. */
 export function RowsSkeleton({ rows = 6 }: { rows?: number }) {
   return (
     <ul className="divide-y divide-border">
@@ -98,7 +84,6 @@ export function RowsSkeleton({ rows = 6 }: { rows?: number }) {
   );
 }
 
-/** A card's text in outline, at the paragraph's own padding and type. */
 export function ParagraphSkeleton({ lines = 3, className = "px-5 py-4 text-sm leading-relaxed" }: { lines?: number; className?: string }) {
   return (
     <div className={className}>
@@ -109,12 +94,10 @@ export function ParagraphSkeleton({ lines = 3, className = "px-5 py-4 text-sm le
   );
 }
 
-/** A header card's accent band, as the account and a referral open. */
 export function BandSkeleton() {
   return <div className={styles.band} aria-hidden />;
 }
 
-/** The face on the band: the avatar's size and ring, without the initials. */
 export function FaceSkeleton() {
   return (
     <div className={styles.face}>

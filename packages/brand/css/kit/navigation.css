@@ -104,6 +104,15 @@
   .fx-steps[data-orientation="vertical"] .fx-step::after { inset-inline-start: 11px; inset-inline-end: auto; top: 24px; bottom: 3px; width: 1px; height: auto; background-position: center top, 0 0; background-size: 100% 0%, auto; }
   .fx-steps[data-orientation="vertical"] .fx-step[data-joined]::after { background-size: 100% 100%, auto; }
   .fx-steps-frame { container: fx-steps / inline-size; inline-size: 100%; min-inline-size: 0; min-width: 0;  box-sizing: border-box; }
+  .fx-steps[data-variant="checklist"] { margin-block: 0; padding-block: 0; }
+  .fx-steps[data-variant="checklist"] .fx-step-copy { flex: 1; }
+  .fx-steps[data-variant="checklist"] .fx-step-label { overflow-wrap: anywhere; font-weight: 600; }
+  .fx-steps[data-variant="checklist"] .fx-step[aria-current="step"] .fx-step-copy { border: 0; padding: 0; }
+  .fx-steps[data-variant="checklist"] .fx-step[aria-current="step"] .fx-step-mark { color: var(--fx-accent-ink); border-color: var(--fx-accent); background: var(--fx-accent-soft); }
+  .fx-step-state { margin-block-start: var(--fx-space-2); }
+  .fx-step-state + .fx-step-state { padding-block-start: var(--fx-space-2); border-top: 1px solid var(--fx-line-soft); }
+  .fx-step-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); margin-block-start: var(--fx-space-1); color: var(--fx-muted); }
+  .fx-step-actions > * { min-inline-size: 0; max-inline-size: 100%; }
   @container fx-steps (max-width: 559px) {
     .fx-steps[data-orientation="horizontal"] { grid-auto-flow: row; grid-auto-columns: auto; overflow: visible; }
     .fx-steps[data-orientation="horizontal"] .fx-step { padding: 0 0 24px; }
@@ -128,6 +137,8 @@
   .fx-accordion-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .fx-accordion-meta { flex: 0 0 auto; max-width: 40%; min-width: 0; overflow-wrap: anywhere; margin-inline-start: auto; text-align: end; color: var(--fx-muted); font: 400 13px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); font-variant-numeric: tabular-nums; }
   .fx-accordion-content { max-width: 70ch; padding: 0 16px 16px; padding-inline-start: 42px; color: var(--fx-ink); font: 400 14px/var(--fx-leading-body) var(--fx-font-body, "Source Sans 3", sans-serif); overflow-wrap: anywhere; }
+  .fx-accordion[data-full-width] > .fx-accordion-item > .fx-accordion-content { max-width: none; padding-inline: var(--fx-space-4); }
+  .fx-accordion[data-full-width] > .fx-accordion-item > .fx-accordion-content > * + .fx-steps-frame { margin-block-start: var(--fx-space-4); }
   .fx-accordion-content > :first-child { margin-top: 0; }
   .fx-accordion-content > :last-child { margin-bottom: 0; }
   /* A section glides open and shut where the browser can size to auto; elsewhere it snaps as before. The
@@ -146,22 +157,13 @@
     .fx-accordion-summary { flex-wrap: wrap; }
     .fx-accordion-meta { flex-basis: calc(100% - 26px); max-width: none; margin-inline-start: 26px; text-align: start; }
   }
-
-  .fx-anchor-nav { position: sticky; top: var(--fx-anchor-offset, 80px); align-self: start; min-width: 0; max-height: calc(100dvh - var(--fx-anchor-offset, 80px) - 16px); overflow-y: auto; padding: 4px; }
-  .fx-anchor-title { padding: 0 12px 8px; color: var(--fx-muted); font: 600 12px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); }
-  .fx-anchor-list { list-style: none; padding: 0; margin: 0; }
-  .fx-anchor-link { display: block; position: relative; padding: 8px 12px; padding-inline-start: calc(12px + var(--fx-anchor-level, 0) * 12px); border-radius: var(--fx-radius-sm, 4px); color: var(--fx-muted); font: 500 14px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); text-decoration: none; overflow-wrap: anywhere; }
-  .fx-anchor-link[aria-current="location"] { background: var(--fx-accent-soft); color: var(--fx-ink); font-weight: 600; border-start-start-radius: 0; border-end-start-radius: 0; }
-  .fx-anchor-link[aria-current="location"]::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 3px; background: var(--fx-accent); }
-  .fx-anchor-link:hover { color: var(--fx-ink); background: var(--fx-hover, var(--fx-surface-2)); }
-  .fx-anchor-link:active { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
   /* The collapsed rail clips at 72px, so its brand link is the 40px target the rail is built around and the
      one ring fits inside the rail at its usual offset (shell.css is shipped, so the kit carries this). */
   .fx-rail.fx-rail-collapsed .fx-rail-brand { width: 40px; margin-inline: auto; }
   .fx-navigation-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 
-  :is(.fx-tab, .fx-tab-panel, .fx-pagination a, .fx-step-body, .fx-accordion-summary, .fx-anchor-link):focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
-  .fx-tab-list:focus-visible, .fx-steps:focus-visible, .fx-anchor-nav:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: calc(-1 * var(--fx-focus-width)); border-radius: var(--fx-radius-sm, 4px); }
+  :is(.fx-tab, .fx-tab-panel, .fx-pagination a, .fx-step-body, .fx-accordion-summary):focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+  .fx-tab-list:focus-visible, .fx-steps:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: calc(-1 * var(--fx-focus-width)); border-radius: var(--fx-radius-sm, 4px); }
   @media (prefers-reduced-motion: reduce) {
     .fx-tab, .fx-tab::before, .fx-tab-list[data-indicator]::after, .fx-accordion-chevron, .fx-steps .fx-step:not(:last-child)::after { transition: none; animation: none; }
   }
@@ -170,7 +172,6 @@
     .fx-tabs-bar { flex-wrap: wrap; gap: 8px; }
     .fx-tab-list { flex-basis: 100%; }
     .fx-tabs-aside { padding-block: 4px; }
-    .fx-anchor-link { min-height: 44px; box-sizing: border-box; }
   }
   .fx-pagination .fx-btn:active:not(:disabled):not([aria-disabled="true"]) { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
 

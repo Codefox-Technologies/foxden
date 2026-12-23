@@ -3,30 +3,18 @@ import { postTranscription, readTranscription, TranscriptionError, type Transcri
 import type { ProviderConfig } from "./service";
 
 /**
- * The gateway's one call to an OpenAI-compatible speech-to-text endpoint —
- * Groq's `POST <base>/audio/transcriptions` (the base already ends in
- * `/openai/v1`, `providers.ts`), multipart: the audio, the model, and
- * `verbose_json` with segment timestamps, because a call transcript is lines on
- * the recording, not one blob of text.
- *
- * Its own adapter, like `systemone.ts`: this is not a chat dialect. **Never
- * retries** — the caller (Cape's AI jobs) owns backoff on its pinned route, and
- * one gateway call is one vendor call.
- *
- * **Privacy:** every failure is a fixed, code-shaped message. The vendor's
- * error body is never read into an Error, the audio and the segments are never
- * logged, and only the length of what was heard reaches `llm_usage`.
+ * **Never retries**: one gateway call is one vendor call, and the caller owns backoff.
+ * **Privacy:** every failure is a fixed, code-shaped message. The vendor's error body is never read into an
+ * Error, the audio and the segments are never logged, and only the length heard reaches `llm_usage`.
  */
 
 /**
- * Groq's upstream budget for one piece (Cape sends at most ~24 MB, 20 minutes
- * of audio). Under the caller's own 290 s, which is under Node fetch's 300 s
- * headers timeout, so the caller hears this gateway's 504 rather than its own
- * abort.
+ * Under the caller's own 290 s, itself under Node fetch's 300 s headers timeout, so the caller hears this
+ * gateway's 504 and not its own abort.
  */
-export const TRANSCRIBE_TIMEOUT_MS = 240_000;
+const TRANSCRIBE_TIMEOUT_MS = 240_000;
 
-export type TranscribeErrorCode =
+type TranscribeErrorCode =
   | "upstream_rate_limited"
   | "upstream_timeout"
   | "upstream_unreachable"
@@ -34,35 +22,30 @@ export type TranscribeErrorCode =
   | `upstream_${number}`;
 
 export class TranscribeUpstreamError extends Error {
+  readonly code: TranscribeErrorCode;
+  readonly retryAfter?: string;
   constructor(
-    readonly code: TranscribeErrorCode,
+    code: TranscribeErrorCode,
     /** A 429's `retry-after`, only when it is a plain seconds count. */
-    readonly retryAfter?: string,
+    retryAfter?: string,
   ) {
     super(code);
+    this.code = code;
+    this.retryAfter = retryAfter;
     this.name = "TranscribeUpstreamError";
   }
 }
 
-export interface TranscribeInput {
+interface TranscribeInput {
   audio: Uint8Array;
   language?: string;
   temperature?: number;
-  /**
-   * Whisper's `prompt`: the caller's vocabulary hint, already capped
-   * (`capVocabulary` in `@codefox/shared/ai/core.ts`) and joined. Words to
-   * spell as written; absent, no prompt is sent.
-   */
+  /** Whisper's vocabulary hint, already capped (`capVocabulary`) and joined. */
   prompt?: string;
-  /**
-   * What the audio is, from the caller's `content-type` (`audioFileFor`). The
-   * vendor reads the format from the file's name, so an MP3 named `.wav` is a
-   * gamble; absent, it is a WAV, as Cape's pieces always are.
-   */
+  /** The vendor reads the format from the file's name, so an MP3 named `.wav` is a gamble. Absent, it is a WAV. */
   file?: { name: string; type: string };
 }
 
-/** Audio types the vendor takes, by the extension its file name must carry. */
 const AUDIO_EXTENSIONS: Record<string, string> = {
   "audio/wav": "wav",
   "audio/x-wav": "wav",
@@ -79,10 +62,8 @@ const AUDIO_EXTENSIONS: Record<string, string> = {
 };
 
 /**
- * The file name and type to hand the vendor for a request's `content-type`:
- * the audio's own kind when it is one the vendor takes, a WAV otherwise (what
- * every caller sent before Fennec's call recordings came through here). Only a
- * name hint: the bytes are the signed ones, whatever the header says.
+ * Only a name hint: the bytes are the signed ones, whatever the header says. A WAV when the type is not one
+ * the vendor takes.
  */
 export function audioFileFor(contentType: string | null): { name: string; type: string } {
   const type = (contentType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
@@ -90,9 +71,9 @@ export function audioFileFor(contentType: string | null): { name: string; type: 
   return ext ? { name: `audio.${ext}`, type } : { name: "audio.wav", type: "audio/wav" };
 }
 
-export interface TranscribeUpstreamResult {
+interface TranscribeUpstreamResult {
   language: string | null;
-  /** Seconds the vendor heard; null when it did not say. */
+  /** Null when the vendor did not say. */
   duration: number | null;
   segments: AdminTranscribeSegment[];
 }
@@ -108,7 +89,6 @@ export async function transcribeViaOpenAiCompatible(
   const file = input.file ?? { name: "audio.wav", type: "audio/wav" };
   let answer: TranscriptionAnswer;
   try {
-    // The suite's one transcription client (`@codefox/shared/ai/transcribe.ts`): the form, the POST and the deadline.
     // No retry policy and no error body, on purpose (above).
     answer = await postTranscription(
       {
@@ -132,8 +112,7 @@ export async function transcribeViaOpenAiCompatible(
   const read = readTranscription(answer);
   if (!read?.segments) throw new TranscribeUpstreamError("upstream_malformed");
 
-  // Whisper's own field names, cut to what a transcript needs: the caller
-  // reads these exactly as it reads a direct Groq answer.
+  // Whisper's own field names, so a caller reads them as it reads a direct Groq answer.
   const segments: AdminTranscribeSegment[] = read.segments.map((s) => ({
     start: s.start,
     end: s.end,
@@ -144,7 +123,6 @@ export async function transcribeViaOpenAiCompatible(
   return { language: read.language, duration: read.duration, segments };
 }
 
-/** The shared client's failure as this route's code-shaped one; the vendor's body was never read. */
 function upstreamError(error: unknown): TranscribeUpstreamError {
   if (!(error instanceof TranscriptionError)) return new TranscribeUpstreamError("upstream_unreachable");
   if (error.kind === "timeout" && !error.status) return new TranscribeUpstreamError("upstream_timeout");

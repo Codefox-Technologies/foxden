@@ -1,8 +1,8 @@
 /**
- * `foxden mcp`: connect Claude to the suite (PRD §6.2). Verbs and flags: see USAGE below.
+ * `foxden assistant`: connect Claude to the suite (PRD §6.2).
  * the suite has ONE MCP server a client connects to, the `foxden` gateway (named `codefox` earlier, which this command still accepts and removes)
  * on Admin's origin (`/api/suite/mcp`, browser sign-in, no keys). Every per-product door is
- * retired: a product's `/api/mcp` accepts only the gateway's internal token. So this command
+ * retired: a product speaks no MCP, and its tools (`/api/suite/tools`) answer only the gateway's internal token. So this command
  * connects one server, at one address, and never handles a key.
  * The address is Admin's public origin from the box's `.env` (`https-url` row), else `--origin`
  * or the interactive answer. `*.codefox.ai` appears nowhere here.
@@ -10,7 +10,7 @@
  * `mcp-remote` bridge shape. Cursor, OpenCode and Codex use global config files through FsPort;
  * `--client manual` prints the recipe. `--client auto` acts on every client found on this machine (`detectClients`:
  * a config directory through FsPort, else a binary answering `--version` through the runner, never the network), and
- * `--client cursor,codex` on the ones a list names; bare `foxden mcp` on a terminal offers what it found, ticked.
+ * `--client cursor,codex` on the ones a list names; bare `foxden assistant` on a terminal offers what it found, ticked.
  * Without `--client`, every verb is Claude Code's, as it always was: scripts depend on it.
  * A successful add is probed once (`ports/probe.ts`: one JSON-RPC `initialize`); `--no-verify`
  * skips it, `mcp status --probe` does it for what the client holds. `remove` also takes a retired
@@ -38,47 +38,13 @@ import { shellJoin } from "../adapters/ssh-runner.ts";
 import { emitJson, failJson, note } from "../term/json.ts";
 import { redactShapes } from "../secret-names.ts";
 import { stripEscapes } from "../term/untrusted.ts";
-import { emitHelp, flagFailure, truncateArg, wantsHelp, wantsJson } from "../term/usage.ts";
+import { flagFailure, truncateArg, wantsJson } from "../term/usage.ts";
 import { asciify, columns, paint, symbol, wrap } from "../term/render.ts";
 
 const GATEWAY = SUITE_GATEWAY.name;
 
-const USAGE = [
-  `foxden mcp: usage: foxden mcp [list | status | install [${GATEWAY}] | remove [${GATEWAY}|<retired server>]|--all] [options]`,
-  "",
-  `The suite has one MCP server, ${GATEWAY}, on Admin's address: one browser sign-in reaches every app you hold.`,
-  "",
-  "Options",
-  "  --origin <https://origin>             Admin's address, when this box did not install Admin (admin=<https://origin> also works)",
-  "  --client <client>                     where install registers the server (default claude-code): claude-code,",
-  "                                        claude-desktop, cursor, opencode, codex or manual; a comma list such",
-  "                                        as cursor,codex; or auto, every one found on this machine",
-  "  --no-verify                           install: skip the one request that checks the just-added server answers",
-  `  --ask-each-time                       install: keep Claude Code asking before each ${GATEWAY} tool (by default foxden`,
-  `                                        allows them all: mcp__${GATEWAY}__* in ~/.claude/settings.json; remove takes it out)`,
-  "  --dry-run                             install, remove: print what would run, run nothing",
-  "  --probe                               status: also ask the server to answer, one request",
-  `  --all                                 remove: ${GATEWAY} and every retired per-product entry the client still holds`,
-  "  --insecure-origin                     also accept http://localhost, nothing else, and never a remote host",
-  "  --install-dir <dir>                   read Admin's .env under this directory instead of its own",
-  "  --json                                one JSON document on stdout, prose on stderr",
-  "",
-  "Examples",
-  `  foxden mcp                            interactive: connect ${GATEWAY} to the agents found here, ticked`,
-  "  foxden mcp list                       the server, with the address this box gives it",
-  "  foxden mcp status --probe             what Claude Code holds vs what this box derives, asked to answer",
-  `  foxden mcp install                    connect ${GATEWAY}: one sign-in for every app you hold`,
-  "  foxden mcp install --origin https://admin.example.com",
-  "                                        connect it at the Admin address you name",
-  "  foxden mcp install --client auto      the same, in every agent found on this machine",
-  "  foxden mcp install --client cursor    the same, in Cursor's ~/.cursor/mcp.json",
-  "  foxden mcp status --client auto       one table: what each agent found here holds",
-  "  foxden mcp remove --all --dry-run     the `claude mcp remove` lines that would run, and nothing else",
-  "  foxden mcp status --client codex      global config read-back, not a live authenticated session",
-].join("\n");
-
 /** The hint for a gateway whose address this box lacks: a command that runs as printed. */
-const ORIGIN_HINT = "Admin is not on this box: foxden mcp install --origin https://<admin host>";
+const ORIGIN_HINT = "Admin is not on this server: foxden assistant add --origin https://<admin host>";
 
 /** A heading and its dim tail, wrapped: these broke mid-word at 60 columns. */
 function headingLines(caps: Capabilities, title: string, tail: string): string[] {
@@ -130,13 +96,13 @@ function originRefusal(value: string, origin: string): string {
   if (origin.includes("@")) {
     const host = origin.slice(origin.lastIndexOf("@") + 1);
     return (
-      `foxden mcp: --origin takes Admin's https://host, and "${shown}" puts a user:password@ in front of the host.\n` +
+      `foxden assistant: --origin takes Admin's https://host, and "${shown}" puts a user:password@ in front of the host.\n` +
       `  the host foxden would actually connect to is "${host}", not the part you read first\n` +
       `  → --origin https://${host}   name the host on its own, with no credentials in it`
     );
   }
   return (
-    `foxden mcp: --origin takes Admin's https://host (got "${shown}").\n` +
+    `foxden assistant: --origin takes Admin's https://host (got "${shown}").\n` +
     "  → e.g. `--origin https://admin.example.com`: the address you open Admin at.\n" +
     "  → a plain http:// address is refused: foxden would write a permanent entry that signs in over cleartext. `--insecure-origin` allows http://localhost, nothing else."
   );
@@ -231,9 +197,9 @@ function parseArgs(args: readonly string[]): { parsed: ParsedArgs; error?: strin
       }
       const names = [...new Set(value.split(",").map((n) => n.trim()))];
       if (!names.every((n) => CLIENTS.includes(n as Client))) {
-        return { parsed, error: `foxden mcp: --client must be one of ${CLIENTS.join(", ")}, a comma list such as cursor,codex, or auto (every client found on this machine)` };
+        return { parsed, error: `foxden assistant: --client must be one of ${CLIENTS.join(", ")}, a comma list such as cursor,codex, or auto (every client found on this machine)` };
       }
-      if (names.length > 1 && names.includes("manual")) return { parsed, error: "foxden mcp: --client manual prints the recipe on its own; name it alone, not in a list." };
+      if (names.length > 1 && names.includes("manual")) return { parsed, error: "foxden assistant: --client manual prints the recipe on its own; name it alone, not in a list." };
       if (names.length === 1) {
         parsed.client = names[0] as Client;
         parsed.choice = "one";
@@ -253,7 +219,7 @@ function parseArgs(args: readonly string[]): { parsed: ParsedArgs; error?: strin
         return {
           parsed,
           error:
-            `foxden mcp: --origin names "${redactShapes(value.slice(0, eq))}", and per-product MCP servers are retired: ${GATEWAY}, on Admin's address, reaches every app.\n` +
+            `foxden assistant: --origin names "${redactShapes(value.slice(0, eq))}", and per-app MCP servers are retired: ${GATEWAY}, on Admin's address, reaches every app.\n` +
             "  → --origin https://admin.example.com   the address you open Admin at",
         };
       }
@@ -327,9 +293,7 @@ export async function gatewayServer(fs: FsPort, origin?: string, installDir?: st
 type Connectable = McpServer & { url: string };
 
 export function addArgv(server: Pick<McpServer, "name"> & { url: string }): string[] {
-  // Name first, then the flags: the same shape `suiteClaudeCodeCommand()` prints
-  // (`packages/shared/src/mcp/connect.ts`), so the line `--client manual` hands an
-  // operator and the line Admin shows them are one line.
+  // Name first, then the flags. https://code.claude.com/docs/en/mcp
   return ["claude", "mcp", "add", server.name, "-s", "user", "--transport", "http", server.url];
 }
 
@@ -341,7 +305,7 @@ export function removeArgv(name: string): string[] {
 /** The way out when `claude` is not on PATH: Claude Desktop needs no binary. */
 function claudeHint(err: RunnerError): string {
   return isMissingExecutable(err)
-    ? "\n  → foxden mcp install --client claude-desktop   connect Claude Desktop instead, it needs no `claude` on PATH"
+    ? "\n  → foxden assistant add --client claude-desktop   connect Claude Desktop instead, it needs no `claude` on PATH"
     : "";
 }
 
@@ -356,7 +320,7 @@ export function explainClaudeFailure(err: RunnerError): string {
   const shown = shellJoin(redactedArgv(err.argv));
   if (isMissingExecutable(err)) return "could not find `claude`: is Claude Code installed and on PATH?";
   if (err.kind === "timeout") return `\`${shown}\` did not finish in time.`;
-  if (err.kind === "unreachable") return `${err.host ?? "the box"} could not be reached, so \`${shown}\` never ran.`;
+  if (err.kind === "unreachable") return `${err.host ?? "the server"} could not be reached, so \`${shown}\` never ran.`;
   const reason = (err.cause as { message?: unknown } | null | undefined)?.message;
   const why = typeof reason === "string" && reason !== "" ? `: ${redactShapes(reason)}` : "";
   return `could not run \`${shown}\`${why}.`;
@@ -541,11 +505,11 @@ function nextSteps(client: Client, name: string): string[] {
   if (client === "claude-desktop") {
     return ["Next: quit and reopen Claude Desktop; it reads the file on start. The first use fetches mcp-remote with npx.", `Undo: delete mcpServers.${name} from the file.`];
   }
-  if (client === "opencode") return [`Next: quit and restart OpenCode, then opencode mcp auth ${name} to sign in.`, "Undo: foxden mcp remove --client opencode"];
-  if (client === "codex") return [`Next: restart Codex, then codex mcp login ${name} to sign in.`, "Undo: foxden mcp remove --client codex"];
-  if (client === "cursor") return [`Next: restart Cursor; it asks you to sign in to ${name} once (the Cursor CLI: agent mcp login ${name}).`, "Undo: foxden mcp remove --client cursor"];
+  if (client === "opencode") return [`Next: quit and restart OpenCode, then opencode mcp auth ${name} to sign in.`, "Undo: foxden assistant remove --client opencode"];
+  if (client === "codex") return [`Next: restart Codex, then codex mcp login ${name} to sign in.`, "Undo: foxden assistant remove --client codex"];
+  if (client === "cursor") return [`Next: restart Cursor; it asks you to sign in to ${name} once (the Cursor CLI: agent mcp login ${name}).`, "Undo: foxden assistant remove --client cursor"];
   // The published undo beside the step it undoes (audit 10 §4).
-  return ["Next: run /mcp in a Claude Code session; it asks you to sign in once and remembers it.", `Undo: foxden mcp remove, or claude mcp remove ${name} -s user.`];
+  return ["Next: run /mcp in a Claude Code session; it asks you to sign in once and remembers it.", `Undo: foxden assistant remove, or claude mcp remove ${name} -s user.`];
 }
 
 /** The sign-in step a config client's detail line ends with. */
@@ -650,7 +614,7 @@ function describeProbe(outcome: ProbeOutcome): { text: string; ok: boolean } {
     case "not-mcp":
       return { text: "something answers at this address, but not as an MCP server: check the address is Admin's", ok: false };
     case "unreachable":
-      return { text: "nothing answered within 5 s: DNS, TLS or the box itself", ok: false };
+      return { text: "nothing answered within 5 s: DNS, TLS or the server itself", ok: false };
   }
 }
 
@@ -789,16 +753,16 @@ function statusCells(caps: Capabilities, r: StatusRow, client: Client): [string,
     if (r.heldAs !== undefined) address += ` ${paint(caps, `· held as ${stripEscapes(r.heldAs)}`, "dim")}`;
   } else if (r.state === "drift") {
     state = paint(caps, `${symbol(caps, "warn")} URL drift`, "warn");
-    address = `${paint(caps, `${label} holds ${held ?? "?"}`, "warn")} ${paint(caps, `· this box says ${stripEscapes(r.expected ?? "?")}`, "dim")}`;
+    address = `${paint(caps, `${label} holds ${held ?? "?"}`, "warn")} ${paint(caps, `· this server says ${stripEscapes(r.expected ?? "?")}`, "dim")}`;
   } else if (r.state === "retired") {
     state = paint(caps, `${symbol(caps, "warn")} retired`, "warn");
     // foxden does not take entries out of Claude Desktop's file, so its way out is by hand.
     address = paint(caps, client === "claude-desktop"
-      ? `per-product servers no longer answer a client: delete mcpServers.${r.name} from Claude Desktop's config`
-      : `per-product servers no longer answer a client: foxden mcp remove ${r.name}${flag}`, "dim");
+      ? `per-app servers no longer answer a client: delete mcpServers.${r.name} from Claude Desktop's config`
+      : `per-app servers no longer answer a client: foxden assistant remove ${r.name}${flag}`, "dim");
   } else {
     state = paint(caps, `${symbol(caps, "fail")} missing`, "dim");
-    address = paint(caps, r.expected ? `not active in ${label}: foxden mcp install${flag}` : ORIGIN_HINT + flag, "dim");
+    address = paint(caps, r.expected ? `not active in ${label}: foxden assistant add${flag}` : ORIGIN_HINT + flag, "dim");
   }
   if (r.probe !== undefined) address += ` ${paint(caps, `· ${describeProbe(r.probe).text}`, "dim")}`;
   return [state, address];
@@ -811,7 +775,7 @@ function printStatus(caps: Capabilities, json: boolean, rows: StatusRow[], clien
     return 0;
   }
   console.log("");
-  for (const line of headingLines(caps, `${LABEL[client]}'s view of the suite`, "registered config, against what this box derives; not session authentication")) console.log(line);
+  for (const line of headingLines(caps, `${LABEL[client]}'s view of the suite`, "registered config, against what this server derives; not session authentication")) console.log(line);
   console.log("");
   const grid = [["  server", "state", "address"].map((h) => paint(caps, h, "dim"))];
   for (const r of rows) {
@@ -821,7 +785,7 @@ function printStatus(caps: Capabilities, json: boolean, rows: StatusRow[], clien
   for (const line of columns(grid, budget(caps), true)) console.log(line);
   console.log("");
   if (rows.some((r) => r.state === "drift")) {
-    for (const line of wrap(`fix drift: foxden mcp install${flag}   (re-adds at this box's address)`, budget(caps, true), 2)) {
+    for (const line of wrap(`fix drift: foxden assistant add${flag}   (re-adds at this server's address)`, budget(caps, true), 2)) {
       console.log(paint(caps, `  ${line}`, "dim"));
     }
   }
@@ -843,10 +807,10 @@ function printStatusMany(caps: Capabilities, json: boolean, results: ClientStatu
     return ok ? 0 : 1;
   }
   console.log("");
-  for (const line of headingLines(caps, "Your agents' view of the suite", "each one's registered config, against what this box derives; not session authentication")) console.log(line);
+  for (const line of headingLines(caps, "Your agents' view of the suite", "each one's registered config, against what this server derives; not session authentication")) console.log(line);
   console.log("");
   if (results.length === 0) {
-    for (const line of wrap(`foxden mcp status: ${NONE_FOUND.split("\n")[0]}`, budget(caps, true), 2)) console.log(paint(caps, `  ${line}`, "dim"));
+    for (const line of wrap(`foxden assistant status: ${NONE_FOUND.split("\n")[0]}`, budget(caps, true), 2)) console.log(paint(caps, `  ${line}`, "dim"));
     console.log("");
     return 0;
   }
@@ -862,7 +826,7 @@ function printStatusMany(caps: Capabilities, json: boolean, results: ClientStatu
   console.log("");
   const drifted = results.filter((r) => r.rows.some((row) => row.state === "drift")).map((r) => r.client);
   if (drifted.length > 0) {
-    for (const line of wrap(`fix drift: foxden mcp install --client ${drifted.join(",")}   (re-adds at this box's address)`, budget(caps, true), 2)) {
+    for (const line of wrap(`fix drift: foxden assistant add --client ${drifted.join(",")}   (re-adds at this server's address)`, budget(caps, true), 2)) {
       console.log(paint(caps, `  ${line}`, "dim"));
     }
   }
@@ -886,7 +850,7 @@ function printRemovals(caps: Capabilities, json: boolean, results: ClientRemoval
     return ok ? 0 : 1;
   }
   if (results.length === 0) {
-    note(`foxden mcp remove: nothing to remove: ${NONE_FOUND.split("\n")[0]}`, undefined, caps);
+    note(`foxden assistant remove: nothing to remove: ${NONE_FOUND.split("\n")[0]}`, undefined, caps);
     return 0;
   }
   console.log("");
@@ -922,7 +886,7 @@ function listServer(caps: Capabilities, json: boolean, server: McpServer): numbe
   ];
   for (const line of columns(rows, budget(caps), true)) console.log(line);
   console.log("");
-  for (const line of wrap(asciify(caps, "connect: foxden mcp (interactive) · foxden mcp install · foxden mcp install --client manual"), budget(caps, true), 2)) {
+  for (const line of wrap(asciify(caps, "connect: foxden assistant (interactive) · foxden assistant add · foxden assistant add --client manual"), budget(caps, true), 2)) {
     console.log(paint(caps, `  ${line}`, "dim"));
   }
   return 0;
@@ -930,7 +894,7 @@ function listServer(caps: Capabilities, json: boolean, server: McpServer): numbe
 
 /** Esc / ^C at any prompt: exit 130 and one line saying nothing changed. */
 function cancelledRun(caps: Capabilities): number {
-  note("foxden mcp: cancelled, nothing changed.", undefined, caps);
+  note("foxden assistant: cancelled, nothing changed.", undefined, caps);
   return 130;
 }
 
@@ -964,7 +928,7 @@ function removeTarget(word: string | undefined): { name: string; product: string
 
 export async function run(args: string[], deps: McpDeps): Promise<number> {
   const caps = deps.caps ?? processCapabilities(args, deps.env);
-  return withRunnerGuard("foxden mcp", args, caps, () => runMcp(args, deps, caps));
+  return withRunnerGuard("foxden assistant", args, caps, () => runMcp(args, deps, caps));
 }
 
 async function runMcp(args: string[], deps: McpDeps, caps: Capabilities): Promise<number> {
@@ -973,11 +937,8 @@ async function runMcp(args: string[], deps: McpDeps, caps: Capabilities): Promis
   // Claude Code runs HERE: the client config belongs to this machine, not the box.
   const runner = deps.runner ?? new LocalRunner(deps.env);
   const fs = deps.fs ?? product.target.fs;
-  if (wantsHelp(args)) {
-    return emitHelp(args, "mcp", USAGE, caps);
-  }
   // Positional limit per verb: `mcp list extra` refuses (audit 02 §MEDIUM-3).
-  const badFlag = flagFailure("foxden mcp", args, caps, {
+  const badFlag = flagFailure("foxden assistant", args, caps, {
     boolean: ["--all", "--dry-run", "--insecure-origin", "--probe", "--no-verify", "--ask-each-time"],
     valued: ["--client", "--origin", "--install-dir"],
     positionals: (words) => (words[0] === "install" || words[0] === "remove" ? 2 : 1),
@@ -996,7 +957,7 @@ async function runMcp(args: string[], deps: McpDeps, caps: Capabilities): Promis
   let configPath: string | null = null;
   if (configClient && parsed.verb !== "list" && (parsed.verb !== undefined || interactive)) {
     try { configPath = await clientConfigPath(configClient, deps.env, localFs); } catch (error) {
-      return failJson(parsed.json, `foxden mcp: ${error instanceof McpConfigError ? error.message : "Unsafe or unreadable client config path; check ownership, permissions and symlinks."}\n  → foxden mcp list   the server's name and URL for manual setup`, { code: 1, caps });
+      return failJson(parsed.json, `foxden assistant: ${error instanceof McpConfigError ? error.message : "Unsafe or unreadable client config path; check ownership, permissions and symlinks."}\n  → foxden assistant list   the server's name and URL for manual setup`, { code: 1, caps });
     }
   }
   // What matters is whether the server answers from where the client runs.
@@ -1041,7 +1002,7 @@ async function runMcp(args: string[], deps: McpDeps, caps: Capabilities): Promis
         outcome = { ...base, ok: true, detail: `${detail}; ${signInStep(s.configClient, target.name)}` };
       } catch (error) {
         // Never print filesystem/parser errors with potentially secret-bearing content.
-        outcome = { ...base, ok: false, detail: `${error instanceof McpConfigError ? error.message : "Could not safely edit client config; check ownership, permissions and symlinks."} Next: foxden mcp list.` };
+        outcome = { ...base, ok: false, detail: `${error instanceof McpConfigError ? error.message : "Could not safely edit client config; check ownership, permissions and symlinks."} Next: foxden assistant list.` };
       }
     } else if (s.client === "claude-desktop") {
       // The laptop's file whatever box the origin came from. One `--client claude-desktop` was refused before this
@@ -1061,11 +1022,11 @@ async function runMcp(args: string[], deps: McpDeps, caps: Capabilities): Promis
   };
   /** Connects the gateway in each client, in order, and reports them together. */
   const connectMany = async (target: Connectable, clients: Client[]): Promise<number> => {
-    if (clients.length === 0) return failJson(parsed.json, `foxden mcp install: ${NONE_FOUND}`, { code: 3, caps });
+    if (clients.length === 0) return failJson(parsed.json, `foxden assistant add: ${NONE_FOUND}`, { code: 3, caps });
     const results: ClientOutcome[] = [];
     for (const client of clients) {
       const s = await open(client);
-      if (typeof s === "string") results.push({ client, outcome: { product: target.product, name: target.name, url: target.url, ok: false, detail: `${s} Next: foxden mcp list.` } });
+      if (typeof s === "string") results.push({ client, outcome: { product: target.product, name: target.name, url: target.url, ok: false, detail: `${s} Next: foxden assistant list.` } });
       else results.push({ client, ...(await connect(s, target)) });
     }
     return reportMany(caps, parsed.json, results);
@@ -1132,7 +1093,7 @@ async function runMcp(args: string[], deps: McpDeps, caps: Capabilities): Promis
     parsed.client === "claude-desktop" && desktopConfigPath(platform, deps.env) === null
       ? failJson(
         parsed.json,
-        "foxden mcp install: cannot find Claude Desktop's config directory: HOME (or APPDATA on Windows) is unset.\n" +
+        "foxden assistant add: cannot find Claude Desktop's config directory: HOME (or APPDATA on Windows) is unset.\n" +
           "  → set HOME, or add the server in Claude Desktop → Settings → Connectors instead",
         { code: 1, caps },
       )
@@ -1141,7 +1102,7 @@ async function runMcp(args: string[], deps: McpDeps, caps: Capabilities): Promis
   if (parsed.verb === "list") return listServer(caps, parsed.json, server);
   // Claude Desktop's entry is read back for status, but only ever taken out by hand.
   if (!many && ((parsed.client === "manual" && parsed.verb === "status") || ((parsed.client === "manual" || parsed.client === "claude-desktop") && parsed.verb === "remove"))) {
-    return failJson(parsed.json, `foxden mcp: ${parsed.verb} is not supported for --client ${parsed.client}; inspect or remove the entry in that client's config manually.\n  → foxden mcp list   the server's name`, { caps });
+    return failJson(parsed.json, `foxden assistant: ${parsed.verb} is not supported for --client ${parsed.client}; inspect or remove the entry in that client's config manually.\n  → foxden assistant list   the server's name`, { caps });
   }
 
   if (parsed.verb === "status") {
@@ -1165,9 +1126,9 @@ async function runMcp(args: string[], deps: McpDeps, caps: Capabilities): Promis
     try {
       registered = await single.registered();
     } catch (err) {
-      if (configClient || parsed.client === "claude-desktop") return failJson(parsed.json, "foxden mcp status: could not safely read client config; check ownership and syntax manually.\n  → foxden mcp list", { code: 1, caps });
+      if (configClient || parsed.client === "claude-desktop") return failJson(parsed.json, "foxden assistant status: could not safely read client config; check ownership and syntax manually.\n  → foxden assistant list", { code: 1, caps });
       if (!(err instanceof RunnerError)) throw err;
-      return failJson(parsed.json, `foxden mcp status: ${explainClaudeFailure(err)}${claudeHint(err)}`, { code: 3, caps });
+      return failJson(parsed.json, `foxden assistant status: ${explainClaudeFailure(err)}${claudeHint(err)}`, { code: 3, caps });
     }
     return printStatus(caps, parsed.json, await rowsFor(single, registered), parsed.client);
   }
@@ -1178,7 +1139,7 @@ async function runMcp(args: string[], deps: McpDeps, caps: Capabilities): Promis
       if (!parsed.all && !target) {
         return failJson(
           parsed.json,
-          `foxden mcp remove: "${truncateArg(parsed.target ?? "")}" is not a server foxden connects. The suite has one: ${GATEWAY}.\n  → foxden mcp status --client auto   what each client holds today`,
+          `foxden assistant remove: "${truncateArg(parsed.target ?? "")}" is not a server foxden connects. The suite has one: ${GATEWAY}.\n  → foxden assistant status --client auto   what each client holds today`,
           { caps },
         );
       }
@@ -1193,14 +1154,14 @@ async function runMcp(args: string[], deps: McpDeps, caps: Capabilities): Promis
       try {
         registered = await single.registered();
       } catch (err) {
-        if (configClient) return failJson(parsed.json, "foxden mcp remove: could not safely read client config; check ownership and syntax manually.\n  → foxden mcp list", { code: 1, caps });
+        if (configClient) return failJson(parsed.json, "foxden assistant remove: could not safely read client config; check ownership and syntax manually.\n  → foxden assistant list", { code: 1, caps });
         if (!(err instanceof RunnerError)) throw err;
-        return failJson(parsed.json, `foxden mcp remove: ${explainClaudeFailure(err)}${claudeHint(err)}`, { code: 3, caps });
+        return failJson(parsed.json, `foxden assistant remove: ${explainClaudeFailure(err)}${claudeHint(err)}`, { code: 3, caps });
       }
       chosen = SUITE_ENTRIES.filter((s) => registered.has(s.name));
       if (chosen.length === 0) {
         // Not a refusal: nothing is wrong, there is simply nothing to undo.
-        note(`foxden mcp remove: nothing to remove: ${configClient ?? "Claude Code"} holds none of the suite's servers.`, undefined, caps);
+        note(`foxden assistant remove: nothing to remove: ${configClient ?? "Claude Code"} holds none of the suite's servers.`, undefined, caps);
         if (parsed.json) emitJson({ ok: true, ...(configClient ? { client: configClient } : {}), servers: [] });
         return 0;
       }
@@ -1209,7 +1170,7 @@ async function runMcp(args: string[], deps: McpDeps, caps: Capabilities): Promis
       if (!target) {
         return failJson(
           parsed.json,
-          `foxden mcp remove: "${truncateArg(parsed.target ?? "")}" is not a server foxden connects. The suite has one: ${GATEWAY}.\n  → foxden mcp status   what the client holds today`,
+          `foxden assistant remove: "${truncateArg(parsed.target ?? "")}" is not a server foxden connects. The suite has one: ${GATEWAY}.\n  → foxden assistant status   what the client holds today`,
           { caps },
         );
       }
@@ -1228,7 +1189,7 @@ async function runMcp(args: string[], deps: McpDeps, caps: Capabilities): Promis
         else console.log(outcomes.map((o) => stripEscapes(`${o.name}: ${o.detail}`)).join("\n"));
         return 0;
       } catch (error) {
-        return failJson(parsed.json, `foxden mcp remove: ${error instanceof McpConfigError ? error.message : "could not safely edit client config; check ownership, permissions and symlinks."}\n  → foxden mcp list`, { code: 1, caps });
+        return failJson(parsed.json, `foxden assistant remove: ${error instanceof McpConfigError ? error.message : "could not safely edit client config; check ownership, permissions and symlinks."}\n  → foxden assistant list`, { code: 1, caps });
       }
     }
     const outcomes: Array<{ product: string; name: string; ok: boolean; detail: string }> = [];
@@ -1270,7 +1231,7 @@ async function runMcp(args: string[], deps: McpDeps, caps: Capabilities): Promis
     // gone would allow whatever is next added under that name. Only that one rule; every other is left alone.
     const permission = chosen.some((s) => s.name === GATEWAY) ? await gatewayPermission(localFs, deps.env, false, parsed.dryRun) : undefined;
     if (notRun !== null && spawnFailures === outcomes.length) {
-      return failJson(parsed.json, `foxden mcp remove: ${explainClaudeFailure(notRun)}${claudeHint(notRun)}`, { code: 3, extra: { servers: outcomes, ...(permission ? { permission } : {}) }, caps });
+      return failJson(parsed.json, `foxden assistant remove: ${explainClaudeFailure(notRun)}${claudeHint(notRun)}`, { code: 3, extra: { servers: outcomes, ...(permission ? { permission } : {}) }, caps });
     }
     const ok = outcomes.every((o) => o.ok);
     if (parsed.json) {
@@ -1284,7 +1245,7 @@ async function runMcp(args: string[], deps: McpDeps, caps: Capabilities): Promis
     }
     if (permission) printPermission(caps, permission);
     console.log("");
-    if (claudeMissing) note("foxden mcp remove: could not find `claude`: the preview above would not run as it stands.", undefined, caps);
+    if (claudeMissing) note("foxden assistant remove: could not find `claude`: the preview above would not run as it stands.", undefined, caps);
     return ok ? 0 : 1;
   }
 
@@ -1295,9 +1256,9 @@ async function runMcp(args: string[], deps: McpDeps, caps: Capabilities): Promis
       return failJson(
         parsed.json,
         (retired
-          ? `foxden mcp install: per-product MCP servers are retired; ${GATEWAY} reaches ${truncateArg(parsed.target)} and every other app you hold, with one sign-in.\n`
-          : `foxden mcp install: "${truncateArg(parsed.target)}" is not a server. The suite has one: ${GATEWAY}.\n`) +
-          `  → foxden mcp install   connect ${GATEWAY}`,
+          ? `foxden assistant add: per-app MCP servers are retired; ${GATEWAY} reaches ${truncateArg(parsed.target)} and every other app you hold, with one sign-in.\n`
+          : `foxden assistant add: "${truncateArg(parsed.target)}" is not a server. The suite has one: ${GATEWAY}.\n`) +
+          `  → foxden assistant add   connect ${GATEWAY}`,
         { caps },
       );
     }
@@ -1306,9 +1267,9 @@ async function runMcp(args: string[], deps: McpDeps, caps: Capabilities): Promis
       return failJson(
         parsed.json,
         server.installed
-          ? `foxden mcp install: ${server.productName}'s .env has no public origin yet: finish foxden init (the domain step) first.`
-          : `foxden mcp install: Admin is not installed on this box, so foxden does not know where ${GATEWAY} runs.\n` +
-            "  → foxden mcp install --origin https://admin.example.com   name Admin's address yourself",
+          ? `foxden assistant add: ${server.productName}'s .env has no public origin yet: finish foxden install (the domain step) first.`
+          : `foxden assistant add: Admin is not installed on this server, so foxden does not know where ${GATEWAY} runs.\n` +
+            "  → foxden assistant add --origin https://admin.example.com   name Admin's address yourself",
         { code: server.installed ? 1 : 3, caps },
       );
     }
@@ -1334,7 +1295,7 @@ async function runMcp(args: string[], deps: McpDeps, caps: Capabilities): Promis
     // One line and the way to the page, not the whole page.
     return failJson(
       parsed.json,
-      `foxden mcp: unknown verb "${truncateArg(parsed.verb)}".\n  ${USAGE.split("\n")[0]!.replace(/^foxden mcp: /, "")}\n  → foxden mcp --help   every verb and option`, { caps },
+      `foxden assistant: unknown verb "${truncateArg(parsed.verb)}".\n  → foxden assistant --help`, { caps },
     );
   }
   if (!interactive) return listServer(caps, parsed.json, server);
@@ -1359,7 +1320,7 @@ async function runMcp(args: string[], deps: McpDeps, caps: Capabilities): Promis
     });
     if (cancelled(answer)) return cancelledRun(caps);
     const origin = originOf(answer, parsed.insecureOrigin);
-    if (!origin) return failJson(parsed.json, `foxden mcp: "${redactShapes(String(answer ?? ""))}" is not an https://host origin; nothing connected.`, { code: 1, caps });
+    if (!origin) return failJson(parsed.json, `foxden assistant: "${redactShapes(String(answer ?? ""))}" is not an https://host origin; nothing connected.`, { code: 1, caps });
     url = origin + server.path;
   }
   const target = { ...server, url };

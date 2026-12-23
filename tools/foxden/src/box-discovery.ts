@@ -261,7 +261,7 @@ const CLOUD_TIMEOUT_MS = 4000;
 /** Every server on each cloud account this machine's CLIs are signed in to.
  * Both providers' images log in as root, so that is the user offered: the
  * probe says plainly if the box wants another. */
-export async function cloudCandidates(runner: CommandRunner): Promise<BoxCandidate[]> {
+async function cloudCandidates(runner: CommandRunner): Promise<BoxCandidate[]> {
   const lists = await Promise.all(
     CLOUD_CLIS.map(async (cli) => {
       try {

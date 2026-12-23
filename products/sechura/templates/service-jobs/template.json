@@ -1,0 +1,1855 @@
+{
+  "format": "workspace.config.v1",
+  "template": {
+    "key": "service",
+    "name": "Service jobs",
+    "version": "1.1.0",
+    "description": "Field service for equipment you install and maintain: customers, sites and contacts; an asset register with components and certificates; service agreements that generate planned jobs; typed jobs with separate work and commercial statuses; visits, actuals and charge lines; tools you book; dispatch, upcoming services and SLA views."
+  },
+  "types": [
+    {
+      "key": "customer",
+      "name": "Customer",
+      "numberPrefix": "CUS",
+      "fields": [
+        {"key": "account_no", "name": "Account no.", "type": "text", "unique": true, "position": 0},
+        {
+          "key": "industry",
+          "name": "Industry",
+          "type": "select",
+          "description": "Admins can add to this list.",
+          "options": {
+            "choices": [
+              {"label": "Laboratory", "colour": "sky"},
+              {"label": "Healthcare", "colour": "teal"},
+              {"label": "Food & beverage", "colour": "sand"},
+              {"label": "Mining", "colour": "clay"},
+              {"label": "Education", "colour": "indigo"},
+              {"label": "Other", "colour": "grey"}
+            ]
+          },
+          "position": 1
+        },
+        {
+          "key": "billing_type",
+          "name": "Billing type",
+          "type": "select",
+          "options": {"choices": [{"label": "Account", "colour": "moss"}, {"label": "COD", "colour": "plum"}, {"label": "Prepaid", "colour": "sky"}]},
+          "position": 2
+        },
+        {
+          "key": "labour_rate",
+          "name": "Labour rate",
+          "type": "currency",
+          "description": "Per hour, before discount. Managers set it.",
+          "options": {"currency": "GBP"},
+          "position": 3
+        },
+        {
+          "key": "discount_pct",
+          "name": "Discount",
+          "type": "percent",
+          "description": "Reseller or department discount. Managers set it.",
+          "position": 4
+        },
+        {"key": "phone", "name": "Phone", "type": "phone", "position": 5},
+        {"key": "email", "name": "Accounts email", "type": "email", "position": 6}
+      ]
+    },
+    {
+      "key": "site",
+      "name": "Site",
+      "numberPrefix": "SITE",
+      "fields": [
+        {"key": "customer", "name": "Customer", "type": "link", "options": {"target": "customer", "many": false}, "position": 0},
+        {
+          "key": "customer_name",
+          "name": "Customer name",
+          "type": "lookup",
+          "options": {"via": "customer", "sourceField": "title"},
+          "position": 1
+        },
+        {"key": "address", "name": "Address", "type": "long_text", "position": 2},
+        {"key": "location", "name": "Location", "type": "location", "position": 3},
+        {
+          "key": "branch",
+          "name": "Branch",
+          "type": "select",
+          "description": "Admins can add to this list.",
+          "options": {
+            "choices": [
+              {"label": "North", "colour": "sky"},
+              {"label": "South", "colour": "sand"},
+              {"label": "East", "colour": "teal"},
+              {"label": "West", "colour": "plum"}
+            ]
+          },
+          "position": 4
+        },
+        {"key": "territory", "name": "Territory", "type": "text", "position": 5},
+        {
+          "key": "travel_distance_km",
+          "name": "Travel distance (km)",
+          "type": "number",
+          "description": "From the branch, one way.",
+          "position": 6
+        }
+      ]
+    },
+    {
+      "key": "contact",
+      "name": "Contact",
+      "numberPrefix": "CON",
+      "fields": [
+        {"key": "customer", "name": "Customer", "type": "link", "options": {"target": "customer", "many": false}, "position": 0},
+        {
+          "key": "customer_name",
+          "name": "Customer name",
+          "type": "lookup",
+          "options": {"via": "customer", "sourceField": "title"},
+          "position": 1
+        },
+        {"key": "site", "name": "Site", "type": "link", "options": {"target": "site", "many": false}, "position": 2},
+        {"key": "site_name", "name": "Site name", "type": "lookup", "options": {"via": "site", "sourceField": "title"}, "position": 3},
+        {
+          "key": "role",
+          "name": "Role",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Lab manager", "colour": "indigo"},
+              {"label": "Technician", "colour": "sky"},
+              {"label": "Procurement", "colour": "sand"},
+              {"label": "Finance", "colour": "moss"},
+              {"label": "Other", "colour": "grey"}
+            ]
+          },
+          "position": 4
+        },
+        {
+          "key": "language",
+          "name": "Language",
+          "type": "select",
+          "options": {"choices": [{"label": "English"}, {"label": "Afrikaans"}, {"label": "isiZulu"}, {"label": "Other"}]},
+          "position": 5
+        },
+        {"key": "decision_maker", "name": "Decision maker", "type": "checkbox", "position": 6},
+        {"key": "email", "name": "Email", "type": "email", "position": 7},
+        {"key": "phone", "name": "Phone", "type": "phone", "position": 8}
+      ]
+    },
+    {
+      "key": "asset",
+      "name": "Asset",
+      "numberPrefix": "AST",
+      "fields": [
+        {"key": "serial", "name": "Serial", "type": "text", "unique": true, "position": 0},
+        {
+          "key": "category",
+          "name": "Category",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Luminometer", "colour": "indigo"},
+              {"label": "Spectrophotometer", "colour": "sky"},
+              {"label": "Incubator", "colour": "sand"},
+              {"label": "Autoclave", "colour": "clay"},
+              {"label": "Balance", "colour": "teal"},
+              {"label": "Centrifuge", "colour": "plum"},
+              {"label": "Fume cupboard", "colour": "moss"},
+              {"label": "Other", "colour": "grey"}
+            ]
+          },
+          "position": 1
+        },
+        {"key": "manufacturer", "name": "Manufacturer", "type": "text", "position": 2},
+        {"key": "model", "name": "Model", "type": "text", "position": 3},
+        {"key": "site", "name": "Site", "type": "link", "options": {"target": "site", "many": false}, "position": 4},
+        {"key": "site_name", "name": "Site name", "type": "lookup", "options": {"via": "site", "sourceField": "title"}, "position": 5},
+        {"key": "customer", "name": "Customer", "type": "link", "options": {"target": "customer", "many": false}, "position": 6},
+        {
+          "key": "customer_name",
+          "name": "Customer name",
+          "type": "lookup",
+          "options": {"via": "customer", "sourceField": "title"},
+          "position": 7
+        },
+        {"key": "supplied_by_us", "name": "Supplied by us", "type": "checkbox", "position": 8},
+        {
+          "key": "original_sale",
+          "name": "Original sale ref.",
+          "type": "text",
+          "description": "The quote or deal it was sold on, when it was ours.",
+          "position": 9
+        },
+        {"key": "install_date", "name": "Installed", "type": "date", "position": 10},
+        {"key": "firmware", "name": "Firmware", "type": "text", "position": 11},
+        {"key": "warranty_end", "name": "Warranty ends", "type": "date", "position": 12},
+        {
+          "key": "service_frequency",
+          "name": "Service frequency",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Quarterly", "colour": "sky"},
+              {"label": "Six-monthly", "colour": "teal"},
+              {"label": "Annual", "colour": "moss"},
+              {"label": "On demand", "colour": "grey"}
+            ]
+          },
+          "position": 13
+        },
+        {
+          "key": "next_service_due",
+          "name": "Next service due",
+          "type": "date",
+          "description": "Set when a job with a next-service date closes.",
+          "position": 14
+        },
+        {"key": "last_service", "name": "Last service", "type": "date", "position": 15},
+        {"key": "documents", "name": "Documents", "type": "file", "position": 16},
+        {"key": "jobs", "name": "Jobs", "type": "link", "options": {"target": "job", "inverseOf": "asset"}, "position": 17},
+        {
+          "key": "job_count",
+          "name": "Jobs on it",
+          "type": "rollup",
+          "options": {"via": "jobs", "agg": "count", "sourceField": null},
+          "position": 18
+        },
+        {
+          "key": "lifecycle",
+          "name": "Status",
+          "type": "status",
+          "default": "active",
+          "stages": [
+            {"key": "active", "label": "Active", "category": "open", "colour": "moss", "position": 0},
+            {"key": "in_workshop", "label": "In the workshop", "category": "open", "colour": "sand", "position": 1},
+            {"key": "decommissioned", "label": "Decommissioned", "category": "done", "colour": "grey", "position": 2}
+          ],
+          "position": 19
+        },
+        {
+          "key": "certificates",
+          "name": "Certificates",
+          "type": "link",
+          "options": {"target": "certificate", "inverseOf": "asset"},
+          "position": 20
+        }
+      ]
+    },
+    {
+      "key": "component",
+      "name": "Component",
+      "numberPrefix": "CMP",
+      "allowedParents": ["asset"],
+      "fields": [
+        {"key": "part_no", "name": "Part no.", "type": "text", "position": 0},
+        {"key": "fitted", "name": "Fitted", "type": "date", "position": 1},
+        {"key": "notes", "name": "Notes", "type": "long_text", "position": 2}
+      ]
+    },
+    {
+      "key": "agreement",
+      "name": "Service agreement",
+      "numberPrefix": "AGR",
+      "fields": [
+        {"key": "customer", "name": "Customer", "type": "text", "position": 0},
+        {
+          "key": "customer_record",
+          "name": "Customer record",
+          "type": "link",
+          "options": {"target": "customer", "many": false},
+          "position": 1
+        },
+        {"key": "period", "name": "Period", "type": "date_range", "position": 2},
+        {
+          "key": "frequency",
+          "name": "Frequency",
+          "type": "select",
+          "options": {
+            "choices": [{"label": "Quarterly", "colour": "sky"}, {"label": "Six-monthly", "colour": "teal"}, {"label": "Annual", "colour": "moss"}]
+          },
+          "position": 3
+        },
+        {
+          "key": "service_level",
+          "name": "Service level",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Major and minor", "colour": "indigo"},
+              {"label": "Major only", "colour": "sky"},
+              {"label": "Inspection", "colour": "grey"}
+            ]
+          },
+          "position": 4
+        },
+        {"key": "covered_assets", "name": "Covered assets", "type": "link", "options": {"target": "asset"}, "position": 5},
+        {
+          "key": "covered_names",
+          "name": "Assets covered",
+          "type": "lookup",
+          "options": {"via": "covered_assets", "sourceField": "title"},
+          "position": 6
+        },
+        {"key": "labour_rate", "name": "Agreement rate", "type": "currency", "options": {"currency": "GBP"}, "position": 7},
+        {
+          "key": "state",
+          "name": "Status",
+          "type": "status",
+          "default": "active",
+          "stages": [
+            {"key": "draft", "label": "Draft", "category": "open", "colour": "grey", "position": 0},
+            {"key": "active", "label": "Active", "category": "open", "colour": "moss", "position": 1},
+            {"key": "expired", "label": "Expired", "category": "done", "colour": "sand", "position": 2}
+          ],
+          "position": 8
+        }
+      ]
+    },
+    {
+      "key": "certificate",
+      "name": "Certificate",
+      "numberPrefix": "CRT",
+      "fields": [
+        {
+          "key": "kind",
+          "name": "Kind",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "CP12", "colour": "clay"},
+              {"label": "EICR", "colour": "sky"},
+              {"label": "Electrical CoC", "colour": "indigo"},
+              {"label": "Gas CoC", "colour": "sand"}
+            ]
+          },
+          "position": 0
+        },
+        {"key": "issued", "name": "Issued", "type": "date", "position": 1},
+        {"key": "expires", "name": "Expires", "type": "date", "position": 2},
+        {"key": "issuer_reg_no", "name": "Issuer registration no.", "type": "text", "position": 3},
+        {"key": "asset", "name": "Asset", "type": "link", "options": {"target": "asset"}, "position": 4},
+        {"key": "asset_name", "name": "Asset name", "type": "lookup", "options": {"via": "asset", "sourceField": "title"}, "position": 5},
+        {"key": "file", "name": "Certificate", "type": "file", "position": 6}
+      ]
+    },
+    {
+      "key": "tool",
+      "name": "Tool",
+      "numberPrefix": "TL",
+      "fields": [
+        {"key": "serial", "name": "Serial", "type": "text", "position": 0},
+        {"key": "model", "name": "Model", "type": "text", "position": 1},
+        {"key": "calibration_cert", "name": "Calibration certificate", "type": "file", "position": 2},
+        {"key": "calibration_expiry", "name": "Calibration expires", "type": "date", "position": 3},
+        {
+          "key": "tool_status",
+          "name": "Status",
+          "type": "status",
+          "default": "available",
+          "stages": [
+            {"key": "available", "label": "Available", "category": "open", "colour": "moss", "position": 0},
+            {"key": "checked_out", "label": "Checked out", "category": "open", "colour": "sky", "position": 1},
+            {"key": "in_calibration", "label": "In calibration", "category": "waiting", "colour": "sand", "position": 2},
+            {"key": "retired", "label": "Retired", "category": "done", "colour": "grey", "position": 3}
+          ],
+          "position": 4
+        }
+      ]
+    },
+    {
+      "key": "order",
+      "name": "Order",
+      "numberPrefix": "ORD",
+      "fields": [
+        {"key": "erp_order_no", "name": "ERP order no.", "type": "text", "position": 0},
+        {
+          "key": "order_state",
+          "name": "Status",
+          "type": "status",
+          "default": "entered",
+          "stages": [
+            {"key": "entered", "label": "Order entry", "category": "open", "colour": "sky", "position": 0},
+            {"key": "invoiced", "label": "Invoiced", "category": "open", "colour": "indigo", "position": 1},
+            {"key": "closed", "label": "Closed", "category": "done", "colour": "moss", "position": 2}
+          ],
+          "position": 1
+        }
+      ]
+    },
+    {
+      "key": "job",
+      "name": "Job",
+      "numberPrefix": "JOB",
+      "fields": [
+        {
+          "key": "job_type",
+          "name": "Job type",
+          "type": "select",
+          "description": "Admins can add to this list.",
+          "options": {
+            "choices": [
+              {"label": "Complaint", "colour": "rose"},
+              {"label": "GRN", "colour": "sand"},
+              {"label": "Installation", "colour": "indigo"},
+              {"label": "Messenger", "colour": "grey"},
+              {"label": "Repair", "colour": "clay"},
+              {"label": "Service & calibration", "colour": "teal"},
+              {"label": "Service agreement", "colour": "moss"},
+              {"label": "Software support", "colour": "sky"},
+              {"label": "Startup", "colour": "plum"},
+              {"label": "Training", "colour": "indigo"},
+              {"label": "Validation", "colour": "sand"}
+            ]
+          },
+          "position": 0
+        },
+        {
+          "key": "priority",
+          "name": "Priority",
+          "type": "select",
+          "default": "Normal",
+          "options": {
+            "choices": [
+              {"label": "Low", "colour": "grey"},
+              {"label": "Normal", "colour": "sky"},
+              {"label": "High", "colour": "clay"},
+              {"label": "Urgent", "colour": "rose"}
+            ]
+          },
+          "position": 1
+        },
+        {
+          "key": "source",
+          "name": "Source",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Portal", "colour": "indigo"},
+              {"label": "Phone", "colour": "sky"},
+              {"label": "Culpeo", "colour": "teal"},
+              {"label": "Pampas", "colour": "sand"},
+              {"label": "Agreement", "colour": "moss"},
+              {"label": "Reminder", "colour": "plum"},
+              {"label": "Renewal", "colour": "clay"}
+            ]
+          },
+          "position": 2
+        },
+        {
+          "key": "classification",
+          "name": "Classification",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "fault", "colour": "rose"},
+              {"label": "enquiry", "colour": "sky"},
+              {"label": "complaint", "colour": "clay"},
+              {"label": "other", "colour": "grey"}
+            ]
+          },
+          "position": 3
+        },
+        {"key": "customer", "name": "Customer", "type": "link", "options": {"target": "customer", "many": false}, "position": 4},
+        {
+          "key": "customer_name",
+          "name": "Customer name",
+          "type": "lookup",
+          "options": {"via": "customer", "sourceField": "title"},
+          "position": 5
+        },
+        {"key": "site", "name": "Site", "type": "link", "options": {"target": "site", "many": false}, "position": 6},
+        {"key": "site_name", "name": "Site name", "type": "lookup", "options": {"via": "site", "sourceField": "title"}, "position": 7},
+        {"key": "contact", "name": "Contact", "type": "link", "options": {"target": "contact", "many": false}, "position": 8},
+        {"key": "contact_email", "name": "Customer email", "type": "email", "description": "Where the on-my-way email goes.", "position": 9},
+        {"key": "asset", "name": "Asset", "type": "link", "options": {"target": "asset"}, "position": 10},
+        {"key": "asset_name", "name": "Asset name", "type": "lookup", "options": {"via": "asset", "sourceField": "title"}, "position": 11},
+        {"key": "agreement", "name": "Agreement", "type": "link", "options": {"target": "agreement", "many": false}, "position": 12},
+        {"key": "certificate", "name": "Certificate", "type": "link", "options": {"target": "certificate", "many": false}, "position": 13},
+        {
+          "key": "coverage",
+          "name": "Coverage",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Under warranty", "colour": "moss"},
+              {"label": "Under contract", "colour": "teal"},
+              {"label": "Chargeable", "colour": "sand"}
+            ]
+          },
+          "position": 14
+        },
+        {"key": "fault", "name": "Fault", "type": "long_text", "position": 15},
+        {"key": "engineer", "name": "Engineer", "type": "person", "options": {"participant": true}, "position": 16},
+        {"key": "planned_date", "name": "Planned", "type": "date", "position": 17},
+        {"key": "estimate_hours", "name": "Estimate (h)", "type": "number", "position": 18},
+        {"key": "required_tools", "name": "Tools needed", "type": "link", "options": {"target": "tool"}, "position": 19},
+        {"key": "location", "name": "Location", "type": "location", "description": "Where the work is: the site's address.", "position": 20},
+        {"key": "customer_po", "name": "Customer PO", "type": "text", "position": 21},
+        {"key": "quote_ref", "name": "Quote ref.", "type": "text", "position": 22},
+        {
+          "key": "billing_type",
+          "name": "Billing type",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Account", "colour": "moss"},
+              {"label": "COD", "colour": "plum"},
+              {"label": "Warranty", "colour": "teal"},
+              {"label": "No charge", "colour": "grey"},
+              {"label": "Prepaid", "colour": "sky"}
+            ]
+          },
+          "position": 23
+        },
+        {"key": "billable", "name": "Billable", "type": "checkbox", "position": 24},
+        {
+          "key": "labour_rate",
+          "name": "Labour rate",
+          "type": "currency",
+          "description": "Per hour for this job. Managers set it.",
+          "options": {"currency": "GBP"},
+          "position": 25
+        },
+        {"key": "discount_pct", "name": "Discount", "type": "percent", "description": "Managers set it.", "position": 26},
+        {"key": "paid", "name": "Paid", "type": "checkbox", "position": 27},
+        {
+          "key": "escalated",
+          "name": "Escalated",
+          "type": "checkbox",
+          "description": "Set when an SLA target is breached. It stays set.",
+          "position": 28
+        },
+        {
+          "key": "outcome",
+          "name": "Outcome",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Completed", "colour": "moss"},
+              {"label": "Further commercial action", "colour": "sand"},
+              {"label": "Irreparable", "colour": "rose"},
+              {"label": "Closed other", "colour": "grey"}
+            ]
+          },
+          "position": 29
+        },
+        {"key": "next_service_due", "name": "Next service due", "type": "date", "position": 30},
+        {
+          "key": "notify_before_days",
+          "name": "Notify before (days)",
+          "type": "number",
+          "description": "Reminders go out 14 days before; this records what the customer asked for.",
+          "position": 31
+        },
+        {"key": "erp_order_no", "name": "ERP order no.", "type": "text", "position": 32},
+        {"key": "photos", "name": "Photos", "type": "file", "position": 33},
+        {"key": "signature_image", "name": "Signature image", "type": "file", "position": 34},
+        {"key": "signature", "name": "Customer signature", "type": "signature", "position": 35},
+        {
+          "key": "corsac_document",
+          "name": "Corsac document",
+          "type": "text",
+          "unique": true,
+          "description": "The service report sent for signature remotely.",
+          "position": 36
+        },
+        {
+          "key": "remote_signed",
+          "name": "Signed remotely",
+          "type": "checkbox",
+          "description": "Set when the report sent through Corsac comes back signed.",
+          "position": 37
+        },
+        {"key": "time", "name": "Time", "type": "time_tracking", "position": 38},
+        {"key": "order", "name": "Order", "type": "link", "options": {"target": "order"}, "position": 39},
+        {"key": "visits", "name": "Visits", "type": "link", "options": {"target": "visit", "inverseOf": "job"}, "position": 40},
+        {
+          "key": "visit_count",
+          "name": "Visits made",
+          "type": "rollup",
+          "options": {"via": "visits", "agg": "count", "sourceField": null},
+          "position": 41
+        },
+        {
+          "key": "first_time_fix",
+          "name": "First-time fix",
+          "type": "formula",
+          "options": {"formula": "IF({visit_count} = 0, BLANK(), IF({visit_count} <= 1, 100, 0))"},
+          "position": 42
+        },
+        {
+          "key": "work",
+          "name": "Work status",
+          "type": "status",
+          "default": "new",
+          "stages": [
+            {"key": "new", "label": "New", "category": "open", "colour": "grey", "position": 0},
+            {"key": "triage", "label": "Triage", "category": "open", "colour": "sand", "position": 1},
+            {"key": "awaiting_po", "label": "Awaiting PO", "category": "waiting", "colour": "plum", "position": 2},
+            {"key": "awaiting_parts", "label": "Awaiting parts", "category": "waiting", "colour": "plum", "position": 3},
+            {"key": "awaiting_customer", "label": "Awaiting customer", "category": "waiting", "colour": "plum", "position": 4},
+            {"key": "scheduled", "label": "Scheduled", "category": "open", "colour": "sky", "position": 5},
+            {"key": "in_progress", "label": "In progress", "category": "open", "colour": "indigo", "position": 6},
+            {"key": "signature_required", "label": "Customer signature required", "category": "open", "colour": "clay", "position": 7},
+            {
+              "key": "tech_complete",
+              "label": "Technically complete",
+              "category": "open",
+              "colour": "teal",
+              "entryRule": {
+                "any": [
+                  {"op": "is_not_empty", "left": {"field": "signature"}},
+                  {"op": "eq", "left": {"field": "remote_signed"}, "right": true},
+                  {"op": "in", "left": {"field": "job_type"}, "right": ["Messenger", "Software support", "Training"]}
+                ]
+              },
+              "position": 8
+            },
+            {"key": "report_submitted", "label": "Report submitted", "category": "open", "colour": "teal", "position": 9},
+            {"key": "closed", "label": "Closed", "category": "done", "colour": "moss", "position": 10},
+            {"key": "unsuccessful", "label": "Unsuccessful", "category": "cancelled", "colour": "rose", "position": 11},
+            {"key": "cancelled", "label": "Cancelled", "category": "cancelled", "colour": "grey", "position": 12}
+          ],
+          "position": 43
+        },
+        {
+          "key": "commercial",
+          "name": "Commercial status",
+          "type": "status",
+          "default": "not_ready",
+          "stages": [
+            {"key": "not_ready", "label": "Not ready", "category": "open", "colour": "grey", "position": 0},
+            {"key": "order_created", "label": "Order created", "category": "open", "colour": "sky", "position": 1},
+            {"key": "awaiting_payment", "label": "Awaiting payment (COD)", "category": "waiting", "colour": "plum", "position": 2},
+            {"key": "released", "label": "Released", "category": "done", "colour": "moss", "position": 3}
+          ],
+          "position": 44
+        }
+      ]
+    },
+    {
+      "key": "visit",
+      "name": "Visit",
+      "numberPrefix": "VIS",
+      "fields": [
+        {"key": "job", "name": "Job", "type": "link", "options": {"target": "job", "many": false}, "position": 0},
+        {"key": "job_name", "name": "Job name", "type": "lookup", "options": {"via": "job", "sourceField": "title"}, "position": 1},
+        {"key": "engineer", "name": "Engineer", "type": "person", "options": {"participant": true}, "position": 2},
+        {"key": "scheduled_start", "name": "Scheduled", "type": "datetime", "position": 3},
+        {"key": "duration", "name": "Duration", "type": "duration", "description": "On site, in minutes.", "position": 4},
+        {"key": "travel_minutes", "name": "Travel", "type": "duration", "description": "Out and back, in minutes.", "position": 5},
+        {"key": "location", "name": "Location", "type": "location", "position": 6},
+        {"key": "on_my_way_sent", "name": "On my way sent", "type": "checkbox", "position": 7},
+        {"key": "checked_in", "name": "Checked in", "type": "datetime", "position": 8},
+        {"key": "checked_out", "name": "Checked out", "type": "datetime", "position": 9},
+        {
+          "key": "visit_status",
+          "name": "Status",
+          "type": "status",
+          "default": "scheduled",
+          "stages": [
+            {"key": "scheduled", "label": "Scheduled", "category": "open", "colour": "sky", "position": 0},
+            {"key": "en_route", "label": "En route", "category": "open", "colour": "indigo", "position": 1},
+            {"key": "on_site", "label": "On site", "category": "open", "colour": "teal", "position": 2},
+            {"key": "complete", "label": "Complete", "category": "done", "colour": "moss", "position": 3},
+            {"key": "no_access", "label": "No access", "category": "cancelled", "colour": "rose", "position": 4}
+          ],
+          "position": 10
+        }
+      ]
+    },
+    {
+      "key": "charge",
+      "name": "Charge line",
+      "numberPrefix": "CHG",
+      "fields": [
+        {"key": "job", "name": "Job", "type": "link", "options": {"target": "job"}, "position": 0},
+        {"key": "job_name", "name": "Job name", "type": "lookup", "options": {"via": "job", "sourceField": "title"}, "position": 1},
+        {
+          "key": "kind",
+          "name": "Kind",
+          "type": "select",
+          "options": {"choices": [{"label": "Labour", "colour": "indigo"}, {"label": "Travel", "colour": "sky"}, {"label": "Parts", "colour": "sand"}]},
+          "position": 2
+        },
+        {"key": "hours", "name": "Hours", "type": "number", "position": 3},
+        {"key": "qty", "name": "Qty", "type": "number", "position": 4},
+        {"key": "rate", "name": "Rate", "type": "currency", "options": {"currency": "GBP"}, "position": 5},
+        {
+          "key": "billing",
+          "name": "Billing",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Charge", "colour": "moss"},
+              {"label": "No charge", "colour": "grey"},
+              {"label": "Warranty", "colour": "teal"},
+              {"label": "Prepaid", "colour": "sky"}
+            ]
+          },
+          "position": 6
+        }
+      ]
+    },
+    {
+      "key": "reminder",
+      "name": "Service reminder",
+      "numberPrefix": "REM",
+      "fields": [
+        {"key": "asset", "name": "Asset", "type": "link", "options": {"target": "asset"}, "position": 0},
+        {"key": "due", "name": "Due", "type": "date", "position": 1},
+        {
+          "key": "reminder_state",
+          "name": "Status",
+          "type": "status",
+          "default": "open",
+          "stages": [
+            {"key": "open", "label": "Open", "category": "open", "colour": "sky", "position": 0},
+            {"key": "booked", "label": "Booked", "category": "done", "colour": "moss", "position": 1},
+            {"key": "declined", "label": "Declined", "category": "cancelled", "colour": "grey", "position": 2}
+          ],
+          "position": 2
+        }
+      ]
+    }
+  ],
+  "boards": [
+    {
+      "key": "jobs",
+      "name": "Jobs",
+      "objectType": "job",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Every job, from the first call to the released order. Work status and commercial status move separately.",
+      "views": [
+        {
+          "key": "board",
+          "name": "Board",
+          "kind": "kanban",
+          "position": 0,
+          "definition": {
+            "filter": {"op": "not_in", "left": {"field": "work"}, "right": ["closed", "unsuccessful", "cancelled"]},
+            "sort": [{"operand": {"field": "planned_date"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "job_type", "priority", "engineer", "planned_date"],
+            "kanban": {"statusField": "work"}
+          }
+        },
+        {
+          "key": "all",
+          "name": "All jobs",
+          "kind": "table",
+          "position": 1,
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"attr": "number"}, "dir": "desc"}],
+            "groupBy": null,
+            "columns": [
+              "number",
+              "title",
+              "job_type",
+              "priority",
+              "work",
+              "commercial",
+              "engineer",
+              "planned_date",
+              "customer_name",
+              "site_name",
+              "billing_type"
+            ],
+            "colouring": [
+              {
+                "name": "Late",
+                "colour": "rose",
+                "when": {
+                  "all": [
+                    {"op": "lt", "left": {"field": "planned_date"}, "right": {"binding": "today"}},
+                    {
+                      "op": "not_in",
+                      "left": {"field": "work"},
+                      "right": ["tech_complete", "report_submitted", "closed", "unsuccessful", "cancelled"]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "dispatch",
+          "name": "Dispatch",
+          "kind": "dispatch",
+          "position": 2,
+          "definition": {
+            "filter": {"op": "not_in", "left": {"field": "work"}, "right": ["closed", "unsuccessful", "cancelled"]},
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "job_type", "priority"],
+            "dispatch": {"rowField": "engineer", "startField": "planned_date", "durationField": "estimate_hours"}
+          }
+        },
+        {
+          "key": "tools",
+          "name": "Tool bookings",
+          "kind": "dispatch",
+          "position": 3,
+          "definition": {
+            "filter": {"op": "not_in", "left": {"field": "work"}, "right": ["closed", "unsuccessful", "cancelled"]},
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "engineer"],
+            "dispatch": {"rowField": "required_tools", "startField": "planned_date", "durationField": "estimate_hours"}
+          }
+        },
+        {
+          "key": "mine",
+          "name": "My jobs",
+          "kind": "table",
+          "position": 5,
+          "definition": {
+            "filter": {
+              "all": [
+                {"op": "eq", "left": {"field": "engineer"}, "right": {"binding": "me"}},
+                {"op": "not_in", "left": {"field": "work"}, "right": ["closed", "unsuccessful", "cancelled"]}
+              ]
+            },
+            "sort": [{"operand": {"field": "planned_date"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "planned_date", "work", "site_name", "asset_name", "number"]
+          }
+        },
+        {
+          "key": "unscheduled",
+          "name": "Unscheduled",
+          "kind": "table",
+          "position": 6,
+          "definition": {
+            "filter": {
+              "all": [
+                {"op": "is_empty", "left": {"field": "planned_date"}},
+                {"op": "not_in", "left": {"field": "work"}, "right": ["closed", "unsuccessful", "cancelled"]}
+              ]
+            },
+            "sort": [{"operand": {"attr": "created_at"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["number", "title", "job_type", "priority", "work", "customer_name"]
+          }
+        },
+        {
+          "key": "invoicing",
+          "name": "Requires invoicing",
+          "kind": "table",
+          "position": 7,
+          "definition": {
+            "filter": {
+              "all": [
+                {"op": "in", "left": {"field": "work"}, "right": ["tech_complete", "report_submitted", "closed"]},
+                {"op": "neq", "left": {"field": "commercial"}, "right": "released"},
+                {"op": "eq", "left": {"field": "billable"}, "right": true}
+              ]
+            },
+            "sort": [{"operand": {"attr": "updated_at"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["number", "title", "commercial", "billing_type", "customer_name", "customer_po", "erp_order_no"]
+          }
+        },
+        {
+          "key": "commercial",
+          "name": "Commercial",
+          "kind": "kanban",
+          "position": 8,
+          "definition": {
+            "filter": {"op": "in", "left": {"field": "work"}, "right": ["tech_complete", "report_submitted", "closed"]},
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "billing_type", "customer_name"],
+            "kanban": {"statusField": "commercial"}
+          }
+        },
+        {
+          "key": "calendar",
+          "name": "Calendar",
+          "kind": "calendar",
+          "position": 9,
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "engineer"],
+            "calendar": {"startField": "planned_date", "endField": null}
+          }
+        },
+        {
+          "key": "workload",
+          "name": "Engineer workload",
+          "kind": "workload",
+          "position": 10,
+          "definition": {
+            "filter": {"op": "not_in", "left": {"field": "work"}, "right": ["closed", "unsuccessful", "cancelled"]},
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title"],
+            "workload": {"personField": "engineer", "dateField": "planned_date", "effortField": "estimate_hours"}
+          }
+        },
+        {
+          "key": "client_request",
+          "name": "Client request",
+          "kind": "form",
+          "position": 11,
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": [],
+            "form": {
+              "fields": ["job_type", "fault", "customer_po"],
+              "heading": "Book a visit or report a fault",
+              "intro": "Tell us what's wrong or what you need, and we'll arrange an engineer.",
+              "titleLabel": "What do you need?",
+              "submitLabel": "Send request",
+              "thanks": "Thanks: we have it, and we'll be in touch to arrange a visit."
+            }
+          }
+        }
+      ]
+    },
+    {
+      "key": "visits",
+      "name": "Visits",
+      "objectType": "visit",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Appointments on site. A job can need several.",
+      "views": [
+        {
+          "key": "today",
+          "name": "Dispatch",
+          "kind": "dispatch",
+          "position": 0,
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title"],
+            "dispatch": {"rowField": "engineer", "startField": "scheduled_start", "durationField": "duration"}
+          }
+        },
+        {
+          "key": "all",
+          "name": "All visits",
+          "kind": "table",
+          "position": 2,
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "scheduled_start"}, "dir": "desc"}],
+            "groupBy": null,
+            "columns": ["number", "title", "visit_status", "engineer", "scheduled_start", "duration", "travel_minutes", "job_name"]
+          }
+        }
+      ]
+    },
+    {
+      "key": "assets",
+      "name": "Assets",
+      "objectType": "asset",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Every installation you look after, yours or not. Its page holds its whole history.",
+      "views": [
+        {
+          "key": "register",
+          "name": "Register",
+          "kind": "table",
+          "position": 0,
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"attr": "number"}, "dir": "asc"}],
+            "groupBy": {"field": "category"},
+            "columns": ["number", "title", "serial", "manufacturer", "model", "site_name", "customer_name", "lifecycle", "next_service_due"]
+          }
+        },
+        {
+          "key": "upcoming",
+          "name": "Upcoming services",
+          "kind": "table",
+          "position": 1,
+          "definition": {
+            "filter": {
+              "all": [
+                {"op": "gte", "left": {"field": "next_service_due"}, "right": {"binding": "today"}},
+                {"op": "neq", "left": {"field": "lifecycle"}, "right": "decommissioned"}
+              ]
+            },
+            "sort": [{"operand": {"field": "next_service_due"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "next_service_due", "last_service", "service_frequency", "site_name", "customer_name"]
+          }
+        },
+        {
+          "key": "service_calendar",
+          "name": "Service calendar",
+          "kind": "calendar",
+          "position": 2,
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title"],
+            "calendar": {"startField": "next_service_due", "endField": null}
+          }
+        },
+        {
+          "key": "repeat_faults",
+          "name": "Most jobs",
+          "kind": "table",
+          "position": 3,
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "job_count"}, "dir": "desc"}],
+            "groupBy": null,
+            "columns": ["title", "job_count", "category", "site_name", "customer_name", "last_service"]
+          }
+        }
+      ]
+    },
+    {
+      "key": "components",
+      "name": "Components",
+      "objectType": "component",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Parts fitted to an asset over its life, as sub-items of the asset.",
+      "views": [
+        {
+          "key": "all",
+          "name": "Components",
+          "kind": "table",
+          "position": 0,
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"attr": "number"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["number", "title", "part_no", "fitted", "notes"]
+          }
+        }
+      ]
+    },
+    {
+      "key": "agreements",
+      "name": "Service agreements",
+      "objectType": "agreement",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "views": [
+        {
+          "key": "all",
+          "name": "Agreements",
+          "kind": "table",
+          "position": 0,
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"attr": "number"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["number", "title", "customer", "state", "period", "frequency", "service_level", "covered_names"]
+          }
+        }
+      ]
+    },
+    {
+      "key": "certificates",
+      "name": "Certificates",
+      "objectType": "certificate",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "views": [
+        {
+          "key": "expiring",
+          "name": "Expiring",
+          "kind": "table",
+          "position": 0,
+          "definition": {
+            "filter": {"op": "gte", "left": {"field": "expires"}, "right": {"binding": "today"}},
+            "sort": [{"operand": {"field": "expires"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "kind", "expires", "issued", "issuer_reg_no", "asset_name"]
+          }
+        },
+        {
+          "key": "calendar",
+          "name": "Calendar",
+          "kind": "calendar",
+          "position": 1,
+          "definition": {"filter": null, "sort": [], "groupBy": null, "columns": ["title"], "calendar": {"startField": "expires", "endField": null}}
+        }
+      ]
+    },
+    {
+      "key": "tools",
+      "name": "Tools",
+      "objectType": "tool",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Our own kit: reserve it on a job, check it out and in, keep its calibration current.",
+      "views": [
+        {
+          "key": "register",
+          "name": "Register",
+          "kind": "table",
+          "position": 0,
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "calibration_expiry"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["number", "title", "serial", "model", "tool_status", "calibration_expiry"]
+          }
+        },
+        {
+          "key": "status",
+          "name": "Check out",
+          "kind": "kanban",
+          "position": 1,
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "calibration_expiry"],
+            "kanban": {"statusField": "tool_status"}
+          }
+        }
+      ]
+    },
+    {
+      "key": "customers",
+      "name": "Customers",
+      "objectType": "customer",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "views": [
+        {
+          "key": "all",
+          "name": "Customers",
+          "kind": "table",
+          "position": 0,
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"attr": "title"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "account_no", "industry", "billing_type", "labour_rate", "discount_pct", "phone", "email"]
+          }
+        }
+      ]
+    },
+    {
+      "key": "sites",
+      "name": "Sites",
+      "objectType": "site",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "views": [
+        {
+          "key": "all",
+          "name": "Sites",
+          "kind": "table",
+          "position": 0,
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"attr": "title"}, "dir": "asc"}],
+            "groupBy": {"field": "branch"},
+            "columns": ["title", "customer_name", "address", "territory", "travel_distance_km"]
+          }
+        }
+      ]
+    },
+    {
+      "key": "contacts",
+      "name": "Contacts",
+      "objectType": "contact",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "views": [
+        {
+          "key": "all",
+          "name": "Contacts",
+          "kind": "table",
+          "position": 0,
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"attr": "title"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "customer_name", "site_name", "role", "decision_maker", "email", "phone", "language"]
+          }
+        }
+      ]
+    },
+    {
+      "key": "charges",
+      "name": "Charge lines",
+      "objectType": "charge",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "views": [
+        {
+          "key": "all",
+          "name": "Charge lines",
+          "kind": "table",
+          "position": 0,
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"attr": "number"}, "dir": "desc"}],
+            "groupBy": {"field": "kind"},
+            "columns": ["number", "title", "job_name", "kind", "hours", "qty", "rate", "billing"],
+            "summaries": {"hours": "sum", "qty": "sum"}
+          }
+        }
+      ]
+    },
+    {
+      "key": "orders",
+      "name": "Orders",
+      "objectType": "order",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "views": [
+        {
+          "key": "all",
+          "name": "Orders",
+          "kind": "table",
+          "position": 0,
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"attr": "number"}, "dir": "desc"}],
+            "groupBy": null,
+            "columns": ["number", "title", "order_state", "erp_order_no"]
+          }
+        }
+      ]
+    },
+    {
+      "key": "reminders",
+      "name": "Service reminders",
+      "objectType": "reminder",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "views": [
+        {
+          "key": "open",
+          "name": "Open reminders",
+          "kind": "table",
+          "position": 0,
+          "definition": {
+            "filter": {"op": "eq", "left": {"field": "reminder_state"}, "right": "open"},
+            "sort": [{"operand": {"field": "due"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "due", "asset", "reminder_state"]
+          }
+        }
+      ]
+    }
+  ],
+  "slaPolicies": [
+    {
+      "key": "standard_response",
+      "name": "Standard response",
+      "objectType": "job",
+      "definition": {
+        "statusField": "work",
+        "match": {"boards": ["jobs"]},
+        "response": {"target": {"hours": 4, "clock": "elapsed"}, "metBy": {"kind": "stage", "stage": "scheduled"}},
+        "resolution": {"target": {"hours": 48, "clock": "elapsed"}},
+        "warnAt": [0.75]
+      }
+    }
+  ],
+  "emailTemplates": [
+    {
+      "key": "on_my_way",
+      "name": "On my way",
+      "subject": "Your engineer is on the way: {{record.title}}",
+      "body": "Hello,\n\nYour engineer is on the way for {{record.display_id}} ({{record.title}}).\n\nThank you,\nThe service team"
+    }
+  ],
+  "documentTemplates": [
+    {
+      "key": "service_report",
+      "name": "Service report",
+      "objectType": "job",
+      "body": "<header><h1>Service report {{record.display_id}}</h1><p class=\"sub\">{{workspace.name}}</p></header>\n<table class=\"facts\"><tr><th>Job</th><td>{{record.title}}</td></tr><tr><th>Type</th><td>{{record.fields.job_type}}</td></tr><tr><th>Customer</th><td>{{record.fields.customer}}</td></tr><tr><th>Site</th><td>{{record.fields.site}}</td></tr><tr><th>Asset</th><td>{{record.fields.asset}}</td></tr><tr><th>Engineer</th><td>{{record.fields.engineer}}</td></tr><tr><th>Customer PO</th><td>{{record.fields.customer_po}}</td></tr></table>\n<h2>Fault reported</h2><p>{{record.fields.fault}}</p>\n<h2>Work done</h2>{{#time_entries}}<table class=\"lines\"><tr><th>Date</th><th>By</th><th>Hours</th><th>Note</th></tr>{{#time_entries}}<tr><td>{{date}}</td><td>{{person}}</td><td>{{hours}}</td><td>{{note}}</td></tr>{{/time_entries}}</table>{{/time_entries}}{{^time_entries}}<p>No time was logged.</p>{{/time_entries}}\n<h2>Outcome</h2><p>{{record.fields.outcome}}</p><p>Next service due: {{record.fields.next_service_due}}</p>\n<footer><p>Signed on site by the customer.</p></footer>",
+      "css": "body { font-family: sans-serif; font-size: 10pt; color: #1f1d24; } h1 { font-size: 16pt; margin: 0; } h2 { font-size: 11pt; margin: 16pt 0 4pt; } .sub { color: #5b5866; margin: 2pt 0 12pt; } table { border-collapse: collapse; width: 100%; } th, td { text-align: left; padding: 3pt 6pt; border-bottom: 0.5pt solid #d9d6df; vertical-align: top; } .facts th { width: 28%; color: #5b5866; font-weight: normal; } footer { margin-top: 24pt; color: #5b5866; }"
+    }
+  ],
+  "automations": [
+    {
+      "key": "agreement_planned_job",
+      "name": "Agreement occurrence → dispatcher",
+      "objectType": "agreement",
+      "boards": ["agreements"],
+      "definition": {
+        "trigger": {"kind": "recurrence.due"},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "role", "role": "dispatcher"}],
+            "message": "Planned service generated for {{record.title}}"
+          }
+        ]
+      }
+    },
+    {
+      "key": "job_completed_next_service",
+      "name": "Closed with next service due → asset + reminder",
+      "objectType": "job",
+      "boards": ["jobs"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "closed"},
+        "conditions": {"op": "is_not_empty", "left": {"field": "next_service_due"}},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "asset", "board": "assets"},
+            "do": [
+              {"kind": "set_field", "field": "next_service_due", "value": "{{record.next_service_due}}", "target": "linked"},
+              {"kind": "set_field", "field": "last_service", "value": "{{today}}", "target": "linked"},
+              {
+                "kind": "create_linked_record",
+                "link": "asset",
+                "board": "reminders",
+                "fields": {"title": "Service due: {{item.title}}", "due": "{{record.next_service_due - 14d}}"}
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "key": "certificate_renewal",
+      "name": "Certificate expiry − 30 days → renewal job",
+      "objectType": "certificate",
+      "boards": ["certificates"],
+      "definition": {
+        "trigger": {"kind": "date.reached", "field": "expires", "offset": "-30d"},
+        "actions": [
+          {
+            "kind": "create_linked_record",
+            "link": "certificate",
+            "board": "jobs",
+            "fields": {
+              "title": "Renewal: {{record.title}}",
+              "source": "Renewal",
+              "job_type": "Service & calibration",
+              "planned_date": "{{record.expires - 7d}}"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "key": "tool_calibration_due",
+      "name": "Tool calibration − 30 days → dispatcher",
+      "objectType": "tool",
+      "boards": ["tools"],
+      "definition": {
+        "trigger": {"kind": "date.reached", "field": "calibration_expiry", "offset": "-30d"},
+        "conditions": {"op": "neq", "left": {"field": "tool_status"}, "right": "retired"},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "role", "role": "dispatcher"}],
+            "message": "Calibration due {{record.calibration_expiry}}: {{record.title}}"
+          }
+        ]
+      }
+    },
+    {
+      "key": "sla_warning_dispatcher",
+      "name": "SLA 75% → dispatcher",
+      "objectType": "job",
+      "boards": ["jobs"],
+      "definition": {
+        "trigger": {"kind": "sla.warning", "policy": "standard_response"},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "role", "role": "dispatcher"}],
+            "message": "SLA 75% elapsed: {{record.title}}"
+          }
+        ]
+      }
+    },
+    {
+      "key": "sla_breach_escalate",
+      "name": "SLA breach → escalate",
+      "objectType": "job",
+      "boards": ["jobs"],
+      "definition": {
+        "trigger": {"kind": "sla.breached", "policy": "standard_response"},
+        "actions": [
+          {"kind": "set_field", "field": "escalated", "value": true},
+          {"kind": "notify", "channel": "in_app", "to": [{"by": "role", "role": "managers"}], "message": "SLA breached: {{record.title}}"}
+        ]
+      }
+    },
+    {
+      "key": "engineer_assigned",
+      "name": "Engineer assigned → notify + on my way",
+      "objectType": "job",
+      "boards": ["jobs"],
+      "definition": {
+        "trigger": {"kind": "record.updated", "fields": ["engineer"]},
+        "conditions": {"op": "is_not_empty", "left": {"field": "engineer"}},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "engineer"}],
+            "message": "You're on {{record.title}}"
+          },
+          {"kind": "send_email", "template": "on_my_way", "to": "contact_email"}
+        ]
+      }
+    },
+    {
+      "key": "report_signed",
+      "name": "Report signed on site → technically complete + report",
+      "objectType": "job",
+      "boards": ["jobs"],
+      "definition": {
+        "trigger": {"kind": "record.updated", "fields": ["signature"]},
+        "conditions": {"op": "is_not_empty", "left": {"field": "signature"}},
+        "actions": [{"kind": "move_stage", "stage": "tech_complete"}, {"kind": "render_document", "template": "service_report"}]
+      }
+    },
+    {
+      "key": "remote_report_signed",
+      "name": "Report signed in Corsac → technically complete",
+      "objectType": "job",
+      "boards": ["jobs"],
+      "definition": {
+        "trigger": {"kind": "suite.event", "source": "corsac", "event": "document.completed"},
+        "actions": [
+          {"kind": "find_record", "field": "corsac_document", "equals": "{{trigger.id}}"},
+          {"kind": "set_field", "field": "remote_signed", "value": true},
+          {"kind": "move_stage", "stage": "tech_complete"}
+        ]
+      }
+    },
+    {
+      "key": "tech_complete_billable",
+      "name": "Technically complete + billable → charges + order",
+      "objectType": "job",
+      "boards": ["jobs"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "tech_complete"},
+        "conditions": {"op": "eq", "left": {"field": "billable"}, "right": true},
+        "actions": [
+          {
+            "kind": "create_from_rows",
+            "source": "time_entry",
+            "where": {"op": "eq", "left": {"field": "billable"}, "right": true},
+            "link": "job",
+            "board": "charges",
+            "mapping": {"title": "Labour {{row.hours}} h", "kind": "Labour", "hours": "{{row.hours}}", "billing": "Charge"}
+          },
+          {
+            "kind": "create_linked_record",
+            "link": "order",
+            "board": "orders",
+            "fields": {"title": "Order for {{record.display_id}} {{record.title}}"}
+          },
+          {"kind": "move_stage", "stage": "order_created"}
+        ]
+      }
+    },
+    {
+      "key": "cod_hold",
+      "name": "COD → hold release until paid",
+      "objectType": "job",
+      "boards": ["jobs"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "order_created"},
+        "conditions": {"all": [{"op": "eq", "left": {"field": "billing_type"}, "right": "COD"}, {"op": "eq", "left": {"field": "paid"}, "right": false}]},
+        "actions": [{"kind": "move_stage", "stage": "awaiting_payment"}]
+      }
+    },
+    {
+      "key": "cod_paid_release",
+      "name": "COD paid → release",
+      "objectType": "job",
+      "boards": ["jobs"],
+      "definition": {
+        "trigger": {"kind": "record.updated", "fields": ["paid"]},
+        "conditions": {
+          "all": [
+            {"op": "eq", "left": {"field": "paid"}, "right": true},
+            {"op": "eq", "left": {"field": "commercial"}, "right": "awaiting_payment"}
+          ]
+        },
+        "actions": [{"kind": "move_stage", "stage": "released"}]
+      }
+    },
+    {
+      "key": "account_release",
+      "name": "Account customer → release",
+      "objectType": "job",
+      "boards": ["jobs"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "order_created"},
+        "conditions": {"op": "neq", "left": {"field": "billing_type"}, "right": "COD"},
+        "actions": [{"kind": "move_stage", "stage": "released"}]
+      }
+    },
+    {
+      "key": "culpeo_fault_triage",
+      "name": "Classified fault → Triage",
+      "objectType": "job",
+      "boards": ["jobs"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "conditions": {
+          "all": [
+            {"op": "eq", "left": {"field": "source"}, "right": "Culpeo"},
+            {"op": "eq", "left": {"field": "classification"}, "right": "fault"}
+          ]
+        },
+        "actions": [{"kind": "move_stage", "stage": "triage"}]
+      }
+    },
+    {
+      "key": "job_account_on_create",
+      "name": "New → client account from its link",
+      "objectType": "job",
+      "boards": ["jobs"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "customer", "board": "customers"},
+            "do": [{"kind": "set_field", "field": "client_account", "value": "{{item.client_account}}", "target": "trigger"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "job_account_on_link",
+      "name": "Linked → client account from its link",
+      "objectType": "job",
+      "boards": ["jobs"],
+      "definition": {
+        "trigger": {"kind": "record.updated", "fields": ["customer"]},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "customer", "board": "customers"},
+            "do": [{"kind": "set_field", "field": "client_account", "value": "{{item.client_account}}", "target": "trigger"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "asset_account_on_create",
+      "name": "New → client account from its link",
+      "objectType": "asset",
+      "boards": ["assets"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "customer", "board": "customers"},
+            "do": [{"kind": "set_field", "field": "client_account", "value": "{{item.client_account}}", "target": "trigger"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "asset_account_on_link",
+      "name": "Linked → client account from its link",
+      "objectType": "asset",
+      "boards": ["assets"],
+      "definition": {
+        "trigger": {"kind": "record.updated", "fields": ["customer"]},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "customer", "board": "customers"},
+            "do": [{"kind": "set_field", "field": "client_account", "value": "{{item.client_account}}", "target": "trigger"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "certificate_account_on_create",
+      "name": "New → client account from its link",
+      "objectType": "certificate",
+      "boards": ["certificates"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "asset", "board": "assets"},
+            "do": [{"kind": "set_field", "field": "client_account", "value": "{{item.client_account}}", "target": "trigger"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "certificate_account_on_link",
+      "name": "Linked → client account from its link",
+      "objectType": "certificate",
+      "boards": ["certificates"],
+      "definition": {
+        "trigger": {"kind": "record.updated", "fields": ["asset"]},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "asset", "board": "assets"},
+            "do": [{"kind": "set_field", "field": "client_account", "value": "{{item.client_account}}", "target": "trigger"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "portal_job_triage",
+      "name": "Raised in the portal → source Portal, Triage, dispatcher told",
+      "objectType": "job",
+      "boards": ["jobs"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "conditions": {"event": "actor_is", "kinds": ["client"]},
+        "actions": [
+          {"kind": "set_field", "field": "source", "value": "Portal"},
+          {"kind": "move_stage", "stage": "triage"},
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "role", "role": "dispatcher"}],
+            "message": "New from the portal: {{record.title}}"
+          }
+        ]
+      }
+    }
+  ],
+  "portal": [
+    {
+      "board": "jobs",
+      "enabled": true,
+      "exposure": {"all": []},
+      "fields": ["job_type", "work", "planned_date", "fault", "customer_po", "outcome", "next_service_due"],
+      "actions": ["comment", "upload", "request", "follow"],
+      "requestForm": "client_request"
+    },
+    {
+      "board": "assets",
+      "enabled": true,
+      "exposure": {"op": "neq", "left": {"field": "lifecycle"}, "right": "decommissioned"},
+      "fields": ["serial", "category", "manufacturer", "model", "last_service", "next_service_due", "warranty_end", "jobs", "certificates"],
+      "actions": ["comment", "follow"]
+    },
+    {
+      "board": "certificates",
+      "enabled": true,
+      "exposure": {"all": []},
+      "fields": ["kind", "issued", "expires", "file"],
+      "actions": ["follow"]
+    }
+  ],
+  "roleBundles": [{"key": "managers", "name": "Service managers", "capabilities": null}],
+  "accessRules": [
+    {
+      "kind": "field",
+      "key": "managers_set_job_labour_rate",
+      "objectType": "job",
+      "field": "labour_rate",
+      "access": "read_only",
+      "appliesTo": "everyone",
+      "except": ["admins", "bundle:managers"],
+      "description": "Rates and discounts are set by managers."
+    },
+    {
+      "kind": "field",
+      "key": "managers_set_job_discount_pct",
+      "objectType": "job",
+      "field": "discount_pct",
+      "access": "read_only",
+      "appliesTo": "everyone",
+      "except": ["admins", "bundle:managers"],
+      "description": "Rates and discounts are set by managers."
+    },
+    {
+      "kind": "field",
+      "key": "managers_set_customer_labour_rate",
+      "objectType": "customer",
+      "field": "labour_rate",
+      "access": "read_only",
+      "appliesTo": "everyone",
+      "except": ["admins", "bundle:managers"],
+      "description": "Rates and discounts are set by managers."
+    },
+    {
+      "kind": "field",
+      "key": "managers_set_customer_discount_pct",
+      "objectType": "customer",
+      "field": "discount_pct",
+      "access": "read_only",
+      "appliesTo": "everyone",
+      "except": ["admins", "bundle:managers"],
+      "description": "Rates and discounts are set by managers."
+    },
+    {
+      "kind": "field",
+      "key": "managers_set_agreement_labour_rate",
+      "objectType": "agreement",
+      "field": "labour_rate",
+      "access": "read_only",
+      "appliesTo": "everyone",
+      "except": ["admins", "bundle:managers"],
+      "description": "Rates and discounts are set by managers."
+    },
+    {
+      "kind": "field",
+      "key": "no_rates_for_guests",
+      "objectType": "job",
+      "field": "labour_rate",
+      "access": "hidden",
+      "appliesTo": ["guests"],
+      "description": "Subcontractors don't see our rates."
+    }
+  ],
+  "dashboards": [
+    {
+      "key": "service_kpis",
+      "name": "Service KPIs",
+      "widgets": [
+        {
+          "kind": "number",
+          "title": "Open jobs",
+          "definition": {
+            "source": {"boards": ["jobs"], "filter": {"op": "not_in", "left": {"field": "work"}, "right": ["closed", "unsuccessful", "cancelled"]}},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "Escalated (SLA breached)",
+          "definition": {
+            "source": {"boards": ["jobs"], "filter": {"op": "eq", "left": {"field": "escalated"}, "right": true}},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "Waiting (PO, parts, customer)",
+          "definition": {
+            "source": {
+              "boards": ["jobs"],
+              "filter": {"op": "in", "left": {"field": "work"}, "right": ["awaiting_po", "awaiting_parts", "awaiting_customer"]}
+            },
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "To invoice",
+          "definition": {
+            "source": {
+              "boards": ["jobs"],
+              "filter": {
+                "all": [
+                  {"op": "in", "left": {"field": "work"}, "right": ["tech_complete", "report_submitted", "closed"]},
+                  {"op": "neq", "left": {"field": "commercial"}, "right": "released"},
+                  {"op": "eq", "left": {"field": "billable"}, "right": true}
+                ]
+              }
+            },
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "First-time fix (%)",
+          "definition": {
+            "source": {"boards": ["jobs"], "filter": {"op": "eq", "left": {"field": "work"}, "right": "closed"}},
+            "metric": {"agg": "avg", "field": "first_time_fix"}
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Open jobs by work status",
+          "definition": {
+            "source": {"boards": ["jobs"], "filter": {"op": "not_in", "left": {"field": "work"}, "right": ["closed", "unsuccessful", "cancelled"]}},
+            "chart": "bar",
+            "groupBy": {"field": "work"},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Jobs by type",
+          "definition": {"source": {"boards": ["jobs"], "filter": null}, "chart": "pie", "groupBy": {"field": "job_type"}, "metric": {"agg": "count"}}
+        },
+        {
+          "kind": "chart",
+          "title": "Jobs per engineer",
+          "definition": {"source": {"boards": ["jobs"], "filter": null}, "chart": "bar", "groupBy": {"field": "engineer"}, "metric": {"agg": "count"}}
+        },
+        {
+          "kind": "chart",
+          "title": "Charged hours by kind",
+          "definition": {
+            "source": {"boards": ["charges"], "filter": null},
+            "chart": "bar",
+            "groupBy": {"field": "kind"},
+            "metric": {"agg": "sum", "field": "hours"}
+          }
+        },
+        {
+          "kind": "workload",
+          "title": "Engineer load",
+          "definition": {
+            "source": {"boards": ["jobs"], "filter": null},
+            "personField": "engineer",
+            "dateField": "planned_date",
+            "effortField": "estimate_hours",
+            "weeks": 2,
+            "openOnly": true
+          }
+        },
+        {
+          "kind": "timeline",
+          "title": "Upcoming services",
+          "definition": {
+            "source": {"boards": ["assets"], "filter": {"op": "gte", "left": {"field": "next_service_due"}, "right": {"binding": "today"}}},
+            "dateField": "next_service_due",
+            "limit": 12
+          }
+        },
+        {
+          "kind": "timeline",
+          "title": "Certificates expiring",
+          "definition": {
+            "source": {"boards": ["certificates"], "filter": {"op": "gte", "left": {"field": "expires"}, "right": {"binding": "today"}}},
+            "dateField": "expires",
+            "limit": 10
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Visits by status",
+          "definition": {
+            "source": {"boards": ["visits"], "filter": null},
+            "chart": "pie",
+            "groupBy": {"field": "visit_status"},
+            "metric": {"agg": "count"}
+          }
+        }
+      ]
+    }
+  ]
+}

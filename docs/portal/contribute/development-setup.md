@@ -16,7 +16,8 @@ change an app and check your change before you open a pull request.
 You need:
 
 - **Git**.
-- **Node.js 22** with npm. Arctic uses pnpm, which Node's `corepack` provides: run `corepack enable` once.
+- **Node.js 26** with npm. Every app uses pnpm 12: run `npm install -g pnpm@12` once. Each app pins its exact version.
+  So do `packages/shared` and this site.
 - **Bun**, only to work on the `foxden` command line (`tools/foxden`).
 - **Docker** with Compose v2, to run the demo and a local Postgres.
 - **A Bash shell.** The scripts are Bash and run on macOS, Linux, and Windows with WSL or Git Bash.
@@ -47,6 +48,8 @@ The names the scripts take:
 | `arctic` | Arctic, with its notetaker service |
 | `corsac`, `pampas`, `cape`, `library` | The app of that name |
 | `communications` | Culpeo (`products/communications`) |
+| `growth` | Swift (`products/growth`) |
+| `sechura` | Sechura (`products/sechura`) |
 | `shared`, `brand`, `updater` | The shared packages |
 | `foxden` | The command line (`tools/foxden`) |
 | `docs` | This site (`docs/portal`) |
@@ -80,12 +83,13 @@ to sign in. It needs no keys, no domain and no Google client.
 In the demo, AI and email are off, Cape places and takes no calls, and Arctic's notetaker joins no real meeting. To
 run a second demo beside the first, set `DEMO_PROJECT` and `DEMO_PORT_OFFSET`, for example
 `DEMO_PROJECT=foxden-demo-2 DEMO_PORT_OFFSET=100 scripts/demo.sh up`.
+The demo does not run Swift or Sechura.
 
 ## Run one app from source
 
-To work on one app with fast reloads, run it with its development server against a local Postgres 17.
+To work on one app with fast reloads, run it with its development server against a local Postgres 19.
 
-1. Start a Postgres 17 database, for example in Docker.
+1. Start a Postgres 19 database, for example in Docker.
 2. In the app's folder, copy its example environment file to `.env`:
 
    | App | Example file |
@@ -93,6 +97,8 @@ To work on one app with fast reloads, run it with its development server against
    | Admin, Fennec, Arctic, Pampas, Culpeo | `.env.example` |
    | Corsac | `.env.production.example` |
    | Cape, Vulpes | `.env.prod.example` |
+   | Swift | `.env.example` |
+   | Sechura | `.env.prod.example` |
 
 3. Fill in what the file marks as required. It names every setting the app reads; every app needs at least a
    database address (`DATABASE_URL`) and a secret.
@@ -100,11 +106,11 @@ To work on one app with fast reloads, run it with its development server against
    the file:
 
    ```bash
-   DATABASE_URL=postgres://<user>:<password>@localhost:5432/<database> npm run db:migrate
+   DATABASE_URL=postgres://<user>:<password>@localhost:5432/<database> pnpm db:migrate
    ```
 
-5. Start the development server with `npm run dev` (`pnpm dev` for Arctic). Vulpes listens on port 3480; the others
-   on Next.js's default port, 3000, unless you set another.
+5. Start the development server with `pnpm dev`. Vulpes listens on port 3480; the others on Next.js's default port,
+   3000, unless you set another.
 
 An app running alone has no AI and its own sign-in. To see an app connected to Admin, use the demo.
 
@@ -125,7 +131,7 @@ the pull request's checks run the same scripts again. See
 ### Database tests
 
 Admin, Fennec, Corsac, Pampas, Culpeo, Cape and Vulpes also have database tests. They delete what they find, so
-point them only at a throwaway Postgres 17 database on your own machine, with a name that marks it as a test
+point them only at a throwaway Postgres 19 database on your own machine, with a name that marks it as a test
 database (`foxden_test`, for example). Every app but Culpeo refuses a database on another machine; Admin, Fennec and
 Vulpes also refuse one whose name is not marked `test`. Culpeo checks neither, and without its variable (below) it
 uses its own default address.
@@ -133,13 +139,13 @@ uses its own default address.
 1. Apply the app's migrations to the test database:
 
    ```bash
-   DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/foxden_test npm run db:migrate
+   DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/foxden_test pnpm db:migrate
    ```
 
 2. Run the tests with the database's address in the variable the app reads:
 
    ```bash
-   TEST_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/foxden_test npm run test:integration
+   TEST_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/foxden_test pnpm test:integration
    ```
 
    | App | Variable |
@@ -147,6 +153,8 @@ uses its own default address.
    | Admin, Fennec | `TEST_DATABASE_URL` |
    | Corsac, Pampas, Cape, Vulpes | `DATABASE_URL` |
    | Culpeo | `COMMUNICATIONS_TEST_DATABASE_URL` |
+   | Swift | `DATABASE_URL` |
+   | Sechura | `TEST_DATABASE_URL` |
 
 ## Troubleshooting
 

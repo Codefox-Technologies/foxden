@@ -1,27 +1,11 @@
 /**
- * Upload quotas per space (design §15.4, §19: "content addressing stores each file once; quotas are
- * per space"). The operator sets the default (`LIBRARY_SPACE_QUOTA_MB`, 0 for none); an admin may give
- * a space its own (`spaces.upload_quota_mb`, here and over MCP). An upload that would take a space past
- * its quota is refused, before anything refers to its bytes, with what the space uses and what its
- * quota is, the same words in the browser and over MCP.
- *
- * **How a space's use is counted:** the size of every distinct file its pages hold, once per space:
- * each file version, each image a doc holds or a version uses, in the trash too until the trash's final
- * removal takes it, and never a purged one (its reference is gone). The same bytes twice in one space
- * count once, so a second upload of the same PDF costs that space nothing (§5.1). The same bytes in
- * another space count there as well. Why per space, though the store keeps them once for the install:
- * a quota is about what a space holds, so it must not change when another space uploads, purges or
- * moves the same file, and a space that is exported or moved out takes all of its bytes with it.
- * And a discount for bytes held elsewhere would tell an uploader that a file they cannot see is in a
- * space they cannot read (§7.5).
- *
- * Imports and mirrors (an operator's or an admin's runs) are not held to it: a quota limits what
- * people and agents upload, and a space an import fills past it takes no upload until it is under.
- *
- * Concurrent uploads to one space are serialised on a lock of the space's own (`QUOTA_LOCK`), taken
- * after the page lock where there is one, after the space's tree lock where a page is made, and before
- * the row lock `holdBlob` takes on the bytes: the order an upload, an artifact and a template copy all
- * take them in.
+ * Upload quotas per space (`LIBRARY_SPACE_QUOTA_MB`, 0 for none, or `spaces.upload_quota_mb`). An upload
+ * past it is refused before anything refers to its bytes.
+ * A space's use is the size of every distinct file its pages hold, the trash included, never a purged one.
+ * The same bytes in another space count there as well: a discount would tell an uploader that a file they
+ * cannot see is in a space they cannot read. Imports and mirrors are not held to it.
+ * Uploads to one space are serialised on `QUOTA_LOCK`, taken after the page lock or the space's tree lock
+ * and before the row lock `holdBlob` takes: everything must take them in that order.
  */
 import { formatBytes } from "@codefox/shared/format";
 import { and, eq, sql } from "drizzle-orm";
@@ -42,7 +26,6 @@ const heldBy = (spaceId: string) => sql`
   UNION
   SELECT r.hash FROM blob_refs r JOIN versions v ON v.id = r.version_id JOIN pages p ON p.id = v.page_id WHERE p.space_id = ${spaceId}`;
 
-/** What a space's files take, in bytes, as its quota counts them (above). */
 export async function spaceUsage(db: DbOrTx, spaceId: string): Promise<number> {
   const [row] = (await db.execute(sql`SELECT coalesce(sum(b.size), 0) AS used FROM blobs b WHERE b.hash IN (${heldBy(spaceId)})`)) as unknown as Array<{ used: string | number }>;
   return Number(row?.used ?? 0);
@@ -58,13 +41,11 @@ export interface SpaceQuota {
   used: number;
   /** In bytes; null for none. */
   quota: number | null;
-  /** Whether the space has its own, rather than the install's default. */
   own: boolean;
   /** Its own, in MB, as an admin set it; null for the install's default. */
   ownMb: number | null;
 }
 
-/** A space's use and quota, for its settings and MCP's list_spaces; the caller has checked the viewer reads it. */
 export async function spaceQuota(db: DbOrTx, spaceId: string): Promise<SpaceQuota> {
   const [space] = await db.select({ uploadQuotaMb: spaces.uploadQuotaMb }).from(spaces).where(eq(spaces.id, spaceId));
   const ownMb = space?.uploadQuotaMb ?? null;
@@ -103,10 +84,7 @@ export async function refuseIfFull(db: DbOrTx, spaceId: string): Promise<OverQuo
   return used >= quota ? overQuota(used, quota, null) : null;
 }
 
-/**
- * In the transaction that will refer to a stored blob from the space: refused when the bytes are new to
- * the space and would take it past its quota. Takes the space's quota lock until the transaction ends.
- */
+/** In the transaction that will refer to the blob. Takes the space's quota lock until it ends. */
 export async function refuseOverQuota(tx: Tx, spaceId: string, blob: { hash: string; size: number }): Promise<OverQuota | null> {
   const quota = await quotaOf(tx, spaceId);
   if (quota === null) return null;

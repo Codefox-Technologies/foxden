@@ -1,13 +1,7 @@
 /**
- * Watching by writing (design §9): you watch what you create or edit, while your
- * "watch what I create or edit" is on (it is, until you switch it off). A session's authors, an MCP write's
- * person, and an accepted suggestion's authors each start watching the page, alone. A row already there
- * stays as it is, so an explicit Stop watching wins over every later edit, and a branch watch is never
- * narrowed. Agents have no inbox and watch nothing.
- *
- * **Imports and mirror runs add no watches** (channel `import`, and `sync`): a git author who is a person
- * here would otherwise watch every mirrored page they ever committed to. Nor does a rename's rewrite of the
- * links in other pages (`rename`), nor a PDF made by export (`render`): neither is someone writing the page.
+ * A row already there stays as it is, so an explicit Stop watching wins over every later edit. Imports,
+ * mirror runs, a rename's rewrite of links and an exported PDF add no watches: a git author who is a
+ * person here would otherwise watch every page they ever committed to.
  */
 import { and, eq, inArray } from "drizzle-orm";
 import type { DbOrTx } from "@/lib/db/client";

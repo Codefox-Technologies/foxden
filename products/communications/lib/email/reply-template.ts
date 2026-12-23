@@ -9,7 +9,7 @@ export const BYLINE = "Culpeo Agent";
 // The reply email: what a visitor who left the chat receives when the team (or the agent) answers. The layout is the
 // suite's one email shell (`@codefox/shared/email/shell`) wearing the inbox's own accent; the plain-text part says
 // everything the HTML says. Nothing here reads the database or the environment.
-export type ReplyEmailInput = {
+type ReplyEmailInput = {
   title: string; // the inbox's chat title, e.g. "Ask Acme University"
   tagline: string; // the chat header's second line
   logoUrl: string | null; // an absolute https URL; data: URLs are stripped by most mail clients

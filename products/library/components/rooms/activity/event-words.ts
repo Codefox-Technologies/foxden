@@ -9,3 +9,9 @@ export const EVENT_WORDS: Record<TimelineEntry["kind"], (e: TimelineEntry) => st
   end: (e) => (e.seconds ? `left after reading for ${formatDuration(e.seconds)}` : "left without reading"),
   accept: () => "accepted the terms",
 };
+
+/** The same line as an activity log's "what happened", with the person in the byline: "Opened the room, on Terms". */
+export function eventWhat(e: TimelineEntry): string {
+  const words = EVENT_WORDS[e.kind](e);
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}

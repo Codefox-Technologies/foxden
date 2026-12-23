@@ -1,7 +1,10 @@
 import type { CrmWriteLayer } from "../server";
 import { filterBound, type WriteCaller } from "./kit";
+import { eq } from "drizzle-orm";
 import { db } from "@/db/client";
+import { users } from "@/db/schema";
 import { listActivity } from "@/modules/activities/service";
+import { offerMeeting } from "@/modules/integrations/arctic/booking";
 import { listApiKeys } from "@/modules/mcp-keys/service";
 import { outboundCalls } from "@/modules/reporting/outbound-calls";
 import { outreachActivity } from "@/modules/reporting/outreach";
@@ -11,27 +14,28 @@ import { salesOverview } from "@/modules/reporting/sales-overview";
 import { myWeek, reportWindow } from "@/modules/reporting/service";
 import { callTargetProgress, listMeasureTargets, measureTargetProgress } from "@/modules/targets/service";
 
-/** The caller's own: My Week, the activity feed and their MCP keys. */
 export function ownBindings({ actorUserId, isAdmin, team, whose }: WriteCaller) {
   return {
     myWeek: () => myWeek(db, actorUserId),
-    // The meetings come with the stretch before, as period_report's comparison takes it,
-    // and all of it for the meetings to sit, which may run past today.
+    getBookingLink: async (record) => {
+      const [me] = await db.select({ email: users.email }).from(users).where(eq(users.id, actorUserId)).limit(1);
+      return me ? offerMeeting(db, me, record) : null;
+    },
+    // The meetings come with the stretch before, and all of it for the meetings to sit, which may run past
+    // today.
     salesOverview: async (input) => {
       const ownerId = await whose(input.ownerId);
       if (input.drill) return overviewDrill(db,{...input,...reportWindow(input),metric:input.drill,ownerId});
       const window = reportWindow(input);
       return salesOverview(db, { ...window, previous: previousWindow(window, "custom", new Date()), meetingPrevious: previousWindow(window, "custom", window.to), ownerId, mode: input.mode });
     },
-    // The Overview's Outreach, on the same dates a report tool takes.
     outreachActivity: async (input) => {
       const scope = { ...reportWindow(input), ownerId: await whose(input.ownerId) };
       const [calls, outreach] = await Promise.all([outboundCalls(db, scope), outreachActivity(db, scope)]);
       return { period: { from: scope.from.toISOString(), to: scope.to.toISOString() }, ownerId: scope.ownerId ?? null, calls, ...outreach };
     },
-    // The Overview's strip per scope: an admin's or a manager's team and every rep with a target
-    // (or the one asked for), a member's own. ponytail: one progress read per
-    // scope, a handful of reps; one grouped query if a team ever has hundreds.
+    // An admin's or a manager's team and every rep with a target (or the one asked for), a member's own. One
+    // progress read per scope.
     callTargetProgress: async (input) => {
       const scopes = !(await team()) ? [actorUserId] : input.ownerId ? [input.ownerId]
         : [...new Set([null, ...(await listMeasureTargets(db)).map((t) => t.ownerId)])];
@@ -41,8 +45,7 @@ export function ownBindings({ actorUserId, isAdmin, team, whose }: WriteCaller) 
         ),
       };
     },
-    // Reports' views, on the same dates a report tool takes; the stretch before
-    // is as many working days as the dates hold, cut to the time that has passed.
+    // The stretch before is as many working days as the dates hold, cut to the time that has passed.
     periodReport: async (input) => {
       const window = reportWindow(input);
       const scope = { ...window, ownerId: await whose(input.ownerId) };
@@ -66,7 +69,6 @@ export function ownBindings({ actorUserId, isAdmin, team, whose }: WriteCaller) 
         limit: input.limit,
         offset: input.offset,
       }),
-
     listMyMcpKeys: () => listApiKeys(db, actorUserId),
   } satisfies Partial<CrmWriteLayer>;
 }

@@ -1,50 +1,12 @@
 /**
- * Renders the camera tile's shipped-asset artwork from @codefox/brand vectors.
- *
- *   node scripts/render-tile-cards.mjs            # write the assets
- *   node scripts/render-tile-cards.mjs --verify   # …and prove the split is exact
- *
- * Outputs (committed — regenerate with this script, never hand-edit; brand
- * law 06: assets flow from the brand package or not at all):
- *
- *   assets/tile/head-arctic.png          arctic fox head, transparent, ink-tight
- *   assets/tile/head-codefox.png         parent fox head, transparent, ink-tight
- *   assets/tile/wordmark-arctic-meet.png ARCTIC MEET type ALONE, transparent
- *   assets/tile/byline-by-codefox.png    the "by Codefox" device, transparent
- *   assets/tile/arctic-card.png          full-bleed 1280x720 endpoint card
- *   assets/tile/codefox-card.png         full-bleed 1280x720 endpoint card
- *
- * PARTICIPANT GRAMMAR (founder ruling). Google Meet draws a
- * participant as a centred avatar with the name beneath it, and the bot IS a
- * participant — so the tile is a centred HEAD, the ARCTIC MEET name beneath it,
- * and the "by Codefox" byline beneath that. A head-left lockup card would read
- * as somebody's logo dropped into the call. The stacked arrangement is
- * tile-internal (brand.md §5's camera-tile ruling), NOT a new fleet lockup:
- * nothing here ships back into packages/brand.
- *
- * THE SPLIT IS A RE-ARRANGEMENT OF SHIPPED OUTLINES, NEVER A RE-TYPESETTING.
- * `den/arctic-lockup-on-dark.svg` is structured as a nested <svg> carrying the
- * head, then a <g> carrying the ARCTIC MEET type as paths. `splitLockup()`
- * lifts those two nodes VERBATIM — the type keeps its own `d` attributes, and
- * only gains a tight viewBox measured off its own ink. Montserrat (the lockup
- * face) is not installed here and is not needed; --verify renders the derived
- * type back against the type region of the original and asserts the outlines
- * are pixel-identical.
- *
- * The cards are the ONLY resting frames the tile ever shows (spec: "motion
- * illustration" ruling — a generated frame is never a mark), so their ground,
- * glow and geometry are derived from `src/worker/camera.ts` draw() rather than
- * eyeballed: same den-ink field, same radial glow centre/radius/alpha, same
- * LAYOUT fractions — at 2x the 640x360 tile, so Meet's upscale has pixels to
- * work with. Both cards share an IDENTICAL lower block (name + byline) and
- * differ only in the head: the beat morphs the head alone, because a
- * participant's name may not change mid-call and "by Codefox" is the standing
- * attribution.
- *
- * sharp is not a dependency of bot-service (the runtime never rasterizes). It
- * is resolved from a sibling workspace's node_modules; set SHARP_MODULES_DIR to
- * a directory containing `sharp/` if none of the defaults are installed (e.g.
- * in a git worktree, which has no installs of its own).
+ * Renders the camera tile's artwork from @codefox/brand's vectors into assets/tile/. The outputs are
+ * committed: regenerate them with this script, never by hand.
+ * node scripts/render-tile-cards.mjs            # write the assets
+ * node scripts/render-tile-cards.mjs --verify   # and prove the split is exact
+ * The type is lifted from the shipped lockup's own paths, never set again. Ground, glow and layout come from
+ * `src/worker/camera.ts` draw(), at 2x the 640x360 tile. The two cards differ only in the head: a
+ * participant's name may not change mid-call.
+ * sharp is not a dependency here; it is found in a sibling's node_modules, or in SHARP_MODULES_DIR.
  */
 
 import { createRequire } from "node:module";
@@ -54,18 +16,16 @@ import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const BOT = resolve(HERE, "..");
-const REPO = resolve(HERE, "../../../.."); // scripts -> bot-service -> recall -> products -> repo
+const REPO = resolve(HERE, "../../../..");
 const BRAND = join(REPO, "packages/brand/assets");
 const OUT = join(BOT, "assets/tile");
 const VERIFY = process.argv.includes("--verify");
-
-// sharp, from whichever workspace has it installed.
 
 function loadSharp() {
   const candidates = [
     process.env.SHARP_MODULES_DIR,
     join(REPO, "products/arctic/node_modules"), // the app's own install
-    join(REPO, "packages/shared/node_modules"),
+    join(REPO, "products/arctic/node_modules/.pnpm/node_modules"), // pnpm's hidden hoist
     join(REPO, "node_modules"),
   ].filter(Boolean);
   const tried = [];
@@ -85,63 +45,45 @@ function loadSharp() {
 
 const sharp = loadSharp();
 
-// Geometry + colour, transcribed from src/worker/camera.ts draw().
+// Copied from src/worker/camera.ts draw().
 
-const TILE_W = 640; // CameraPageOpts defaults — the tile we render 2x of
+const TILE_W = 640; // CameraPageOpts defaults
 const TILE_H = 360;
 const SCALE = 2;
 const CARD_W = TILE_W * SCALE; // 1280
 const CARD_H = TILE_H * SCALE; // 720
 
-/** Den ground dark, --brand-den-ground-dark (tokens/products.json). */
+/** --brand-den-ground-dark (tokens/products.json). */
 const GROUND = "#15130E";
-/** Arctic accent.dark #7FB9D8 = rgb(127,185,216) (products.json id "recall"). */
+/** Arctic accent.dark, rgb(127,185,216) (products.json id "recall"). */
 const ARCTIC_GLOW = "#7FB9D8";
-/** THE orange — parent accent #E9843A = rgb(233,132,58) (tokens/core.json). */
+/** The parent accent, rgb(233,132,58) (tokens/core.json). */
 const CODEFOX_GLOW = "#E9843A";
 
-// camera.ts: createRadialGradient(w/2, h/2 - 14, 10, w/2, h/2 - 14, 150 + 25*pulse)
-// with alpha 0.28 + 0.1*pulse. Baked at mid-pulse (pulse = 0.5) so a crossfade
-// between the live card and a baked card lands mid-breath: alpha 0.33, r 162.5.
-// Mid-pulse is also where the breathing SCALE is exactly 1 (1 + 0.03*sin, sin =
-// 0), which is why the stack below is composited at its unscaled size.
+// camera.ts's gradient at mid-pulse, so a crossfade between the live card and a baked one matches: alpha 0.33,
+// r 162.5, and a breathing scale of exactly 1.
 const GLOW_CX = (TILE_W / 2) * SCALE; // 640
 const GLOW_CY = (TILE_H / 2 - 14) * SCALE; // 332
 const GLOW_R0 = 10 * SCALE; // 20
 const GLOW_R1 = (150 + 25 * 0.5) * SCALE; // 325
 const ARCTIC_ALPHA = 0.28 + 0.1 * 0.5; // 0.33
-const CODEFOX_ALPHA = 0.3; // parent beat sits a touch quieter than home ground
+const CODEFOX_ALPHA = 0.3; // Slightly quieter than Arctic's.
 
 /**
- * LAYOUT — the participant stack, as fractions of the TILE (never the card).
- *
- * SINGLE SOURCE OF TRUTH, and it is shared by copy: `setupVirtualCamera` in
- * src/worker/camera.ts is serialized into the Meet page and may not import
- * anything, so the same six numbers are spelled there as literals under the
- * same names. `camera.test.ts` ("the layout contract") reads BOTH files and
- * fails if they ever disagree — the cards are the crossfade partner of the live
- * idle draw and the first frame of every generated clip, so a card whose stack
- * sat anywhere else would pop at every handoff.
- *
- * Sizes are driven by the axis that governs each element: the head by HEIGHT
- * (it is the avatar, and the lockup grammar sizes a leading mark by ink height
- * — brand.md §4), the two type lines by WIDTH (legibility in a Meet grid is a
- * question of how wide the word runs).
+ * The stack, as fractions of the tile. `setupVirtualCamera` in src/worker/camera.ts is serialized into the
+ * page and cannot import, so it spells the same numbers: change both, or the picture jumps at every handoff
+ * between a card and the live draw. The head is sized by height, the two lines of type by width.
  */
 const LAYOUT = {
-  /** Head ink height / tile height. Avatar-scale: the dominant element. */
+  /** Head ink height / tile height. */
   headFraction: 0.365,
-  /** ARCTIC MEET ink width / tile width. */
   nameFraction: 0.4,
-  /** "by Codefox" ink width / tile width — subordinate to the name. */
+  /** "by Codefox" ink width / tile width. */
   bylineFraction: 0.175,
-  /** Head ink → name ink gap / tile height. */
   gapHeadName: 0.045,
-  /** Name ink → byline ink gap / tile height. */
   gapNameByline: 0.033,
 };
 
-/** LAYOUT at card scale — what actually gets composited below. */
 const HEAD_H = TILE_H * LAYOUT.headFraction * SCALE; // 288
 const NAME_W = TILE_W * LAYOUT.nameFraction * SCALE; // 512
 const BYLINE_W = TILE_W * LAYOUT.bylineFraction * SCALE; // 224
@@ -149,47 +91,23 @@ const GAP_HEAD_NAME = TILE_H * LAYOUT.gapHeadName * SCALE; // 32.4
 const GAP_NAME_BYLINE = TILE_H * LAYOUT.gapNameByline * SCALE; // 23.76
 
 /**
- * Where the live status block's topmost ink sits, in CARD px from the top —
- * the floor this composition has to clear. Not a layout input (the stack
- * centres on the card's own centre, full stop): a constraint, reported on
- * every run so a layout change cannot quietly crowd the REC line.
- *
- * camera.ts draws, in tile coords: the recording dot as an arc at cy h−58 with
- * r 6 (top h−64), the REC/status line at baseline h−51 in 20px type, and the
- * help hint at baseline h−22. Measured off a real Chromium render of that
- * block rather than assumed from font metrics, the highest status ink is the
- * REC cap top at h−65 tile px = CARD_H − 130.
+ * The topmost ink of the live status block (the REC cap, h-65 in tile px), which this stack must clear.
+ * Reported on every run, not a layout input.
  */
 const STATUS_INK_TOP = CARD_H - 130; // 590
-/** Below this much clearance, say so loudly — the founder trades sizes, not us. */
 const CLEARANCE_FLOOR = 25;
 
 const ARCTIC_LOCKUP = join(BRAND, "den/arctic-lockup-on-dark.svg");
-/** The arctic head's own standalone vector — the split's fidelity reference. */
 const ARCTIC_HEAD = join(BRAND, "den/arctic.svg");
-/** The parent fox head. NOT the wordmark lockup: the beat morphs heads only. */
 const CODEFOX_HEAD = join(BRAND, "codefox/fox.svg");
-/**
- * The byline device, outlined to paths for exactly this reason ("so image
- * contexts render them without webfonts", brand.md §1). Rasterizing the shipped
- * vector is what keeps "Codefox" in Sora 600 / #E9843A on a canvas that cannot
- * load a webfont — and keeps the card and the live draw glyph-identical.
- */
+/** Already outlined to paths, because the canvas cannot load a webfont. */
 const BYLINE = join(BRAND, "lockups/byline-dark.svg");
-
-// The split: shipped outlines, re-arranged. Never re-typeset.
 
 const NS = 'xmlns="http://www.w3.org/2000/svg"';
 
 /**
- * Pull the head and the type out of a den word-pair lockup, verbatim.
- *
- * The shipped file is `<svg viewBox=…><svg …>head paths</svg><g …>type
- * paths</g></svg>`. The head node already carries its own square, ink-tight
- * viewBox (it is `den/<species>.svg`), so it lifts straight out. The type node
- * keeps its `transform` and its path data untouched and is re-origined by
- * wrapping it in a viewBox measured off its own ink — no coordinate is
- * rewritten, so the outlines cannot drift.
+ * Takes the head and the type out of the lockup verbatim. The type is moved by a viewBox around its own ink:
+ * no coordinate is rewritten.
  */
 function splitLockup(svgText) {
   const outer = svgText.match(/<svg[^>]*viewBox="([^"]+)"/);
@@ -206,8 +124,7 @@ function splitLockup(svgText) {
   if (typeStart < 0 || typeEnd < 0) throw new Error("lockup has no type <g>");
   const typeNode = svgText.slice(typeStart, typeEnd + "</g>".length);
 
-  // The head node's own viewBox is the standalone species mark's box; drop the
-  // x/y/width/height placement attributes the lockup used to seat it.
+  // Drop the placement attributes the lockup used to seat the head.
   const headViewBox = headNode.match(/viewBox="([^"]+)"/);
   if (!headViewBox) throw new Error("nested head <svg> has no viewBox");
   const headInner = headNode.replace(/^<svg[^>]*>/, "").replace(/<\/svg>$/, "");
@@ -216,16 +133,14 @@ function splitLockup(svgText) {
     viewBox,
     typeNode,
     headSvg: `<svg ${NS} viewBox="${headViewBox[1]}">${headInner}</svg>`,
-    /** Still in the LOCKUP's coordinate space — re-origined by inkTight(). */
+    /** Still in the lockup's coordinates; inkTight() moves it. */
     typeInLockupSpace: `<svg ${NS} viewBox="${viewBox.join(" ")}">${typeNode}</svg>`,
   };
 }
 
 /**
- * Edit the ROOT <svg> tag only. Brand vectors open with a provenance comment
- * (`codefox/fox.svg` does), and one of them already ships width/height
- * attributes (`lockups/byline-dark.svg`), so neither `^<svg` nor a bare
- * attribute regex over the whole file is safe.
+ * The root <svg> tag only: brand vectors can open with a comment, and one already has width and height, so
+ * neither `^<svg` nor a regex over the whole file is safe.
  */
 function rootTag(svg) {
   const start = svg.indexOf("<svg");
@@ -246,15 +161,9 @@ const setViewBox = (svg, vb) =>
   rootSvg(svg, (tag) => tag.replace(/viewBox="[^"]+"/, `viewBox="${vb.join(" ")}"`));
 
 /**
- * Render an SVG so that ONE axis lands on an exact pixel count, as raw RGBA.
- *
- * Not `metadata()` + `resize()`: an SVG whose only intrinsic size is a
- * fractional viewBox (which every ink-tight box is) reports INTEGER natural
- * dimensions, and rendering into that rounded box makes preserveAspectRatio
- * letterbox — 512 px of ARCTIC MEET came out 508 px wide and drifting. Instead
- * the viewport is stated outright: exact on the governing axis, one pixel of
- * slack on the other so `meet` can never pick the other ratio, top-left
- * anchored so the ink starts at (0,0) with no centring half-pixel.
+ * Not `metadata()` + `resize()`: an SVG with a fractional viewBox reports whole dimensions, and rendering into
+ * that box letterboxes it. The viewport is exact on one axis with a pixel of slack on the other, anchored top
+ * left.
  */
 async function raw(svg, targetPx, axis) {
   const vb = viewBoxOf(svg);
@@ -269,13 +178,11 @@ async function raw(svg, targetPx, axis) {
   return sharp(Buffer.from(viewport)).raw().toBuffer({ resolveWithObject: true });
 }
 
-/** Raw RGBA → a PNG buffer of the same pixels. */
 const toPng = ({ data, info }) =>
   sharp(data, { raw: { width: info.width, height: info.height, channels: info.channels } })
     .png({ compressionLevel: 9 })
     .toBuffer();
 
-/** The alpha bounding box of a raw RGBA buffer, in pixels. */
 function alphaBox({ data, info }) {
   let minX = info.width;
   let minY = info.height;
@@ -295,13 +202,9 @@ function alphaBox({ data, info }) {
   return { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 };
 }
 
-/** Measurement resolution for the ink box — 0.03% of a lockup's width. */
 const PROBE_PX = 4000;
 
-/**
- * Re-origin an SVG onto a viewBox that hugs its own ink ("boxes hug ink",
- * brand.md §4), measured rather than typed in. The paths are untouched.
- */
+/** Puts an SVG on a viewBox that hugs its own ink. The paths are untouched. */
 async function inkTight(svg) {
   const viewBox = viewBoxOf(svg);
   const probe = await raw(svg, PROBE_PX, "width");
@@ -317,10 +220,8 @@ async function inkTight(svg) {
 }
 
 /**
- * Rasterize to an exact pixel size on one axis, rendering the vector AT that
- * size rather than upscaling a 72dpi raster (which is what makes marks mushy),
- * and cropped to its own ink — the stack below places assets by their ink, so
- * a stray transparent margin would be a silent layout offset.
+ * Renders the vector at the target size, never upscaled, and crops to its ink: the stack places assets by ink,
+ * so a transparent margin would shift the layout.
  */
 async function rasterize(svg, targetPx, axis = "width") {
   const rendered = await raw(svg, targetPx, axis);
@@ -334,9 +235,6 @@ async function rasterize(svg, targetPx, axis = "width") {
   return { data: await toPng(cut), info: { width: box.w, height: box.h } };
 }
 
-// Rendering
-
-/** The baked radial glow, as an SVG buffer sharp can composite. */
 function glowSvg(color, alpha) {
   const inner = (GLOW_R0 / GLOW_R1).toFixed(4);
   return Buffer.from(
@@ -351,15 +249,10 @@ function glowSvg(color, alpha) {
   );
 }
 
-/**
- * One endpoint card: ground, baked glow, then the participant stack — head,
- * name, byline — centred in the identity zone above the status band. `head` is
- * the ONLY argument that differs between the two cards.
- */
+/** `head` is the only argument that differs between the two cards. */
 async function renderCard({ out, head, name, byline, glowColor, glowAlpha }) {
   const stackH = head.info.height + GAP_HEAD_NAME + name.info.height + GAP_NAME_BYLINE + byline.info.height;
-  // Dead centre. Every render is ink-tight, so this centres INK, not a padded
-  // box around it — the card's ink bbox straddles CARD_H/2 exactly.
+  // Every render is ink-tight, so this centres the ink.
   const top = (CARD_H - stackH) / 2;
   const centred = (img, y) => ({
     input: img.data,
@@ -399,19 +292,8 @@ async function renderCard({ out, head, name, byline, glowColor, glowAlpha }) {
 }
 
 /**
- * Prove the derived type IS the shipped outline. Three claims, three checks:
- *
- * 1. VERBATIM — the type node is a character-for-character substring of the
- *    shipped file, so every `d` is the outline Montserrat was set into once,
- *    in 2026, by the type run that cut the lockups. Nothing was re-set here.
- * 2. TIGHT — the measured viewBox reproduces the type's ink box in the
- *    lockup's own space to a fraction of a pixel at PROBE_PX, so the wrapper
- *    neither clips a glyph edge nor pads the box.
- * 3. IDENTICAL PIXELS — the UNTOUCHED lockup file, rendered through that same
- *    window at the same viewport, is bit-identical to the derived asset. This
- *    is what catches a lost `transform`, a dropped node, a colour that came
- *    from somewhere other than the shipped paths, or ink from a neighbour
- *    bleeding into the window.
+ * Three checks: the type is a verbatim substring of the shipped file, the measured viewBox is tight, and the
+ * shipped lockup rendered through the same window is pixel-identical.
  */
 async function verifySplit(lockupSvg, split, typeSvg, derived) {
   if (!lockupSvg.includes(split.typeNode)) {
@@ -428,8 +310,7 @@ async function verifySplit(lockupSvg, split, typeSvg, derived) {
   );
   if (drift > u) throw new Error(`verify: the type viewBox is not ink-tight (${drift.toFixed(4)} units)`);
 
-  // The whole shipped file, windowed by the derived asset's own viewBox: the
-  // head sits outside it and clips away, leaving exactly the type.
+  // The head sits outside this window and clips away, leaving the type.
   const windowed = setViewBox(lockupSvg, tight);
   const theirs = await raw(windowed, NAME_W, "width");
   const mine = await raw(typeSvg, NAME_W, "width");
@@ -454,8 +335,7 @@ async function main() {
   const lockupSvg = await readFile(ARCTIC_LOCKUP, "utf8");
   const split = splitLockup(lockupSvg);
 
-  // Fidelity gate #1, free and unconditional: the head we lift out of the
-  // lockup must BE the shipped standalone species mark, byte for byte.
+  // The head lifted from the lockup must be the shipped species mark, byte for byte.
   const arcticSvg = await readFile(ARCTIC_HEAD, "utf8");
   const paths = (s) => s.replace(/^[\s\S]*?<svg[^>]*>/, "").replace(/<\/svg>\s*$/, "").trim();
   if (paths(split.headSvg) !== paths(arcticSvg)) {
@@ -510,9 +390,7 @@ async function main() {
     console.log(`${w.out.replace(BOT + "/", "")}  ${w.width}x${w.height}${ink}`);
   }
 
-  // The two cards' lower bands must be identical in position — the beat morphs
-  // the head and nothing else, and a name that shifted mid-morph would be a
-  // participant renaming themselves mid-call.
+  // The lower bands must match exactly: only the head changes mid-call.
   const [a, b] = written.filter((w) => w.ink).map((w) => w.ink);
   if (a.y !== b.y || a.h !== b.h) throw new Error("the two cards' stacks are not in the same place");
 

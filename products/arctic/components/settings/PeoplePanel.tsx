@@ -19,20 +19,6 @@ import { withBasePath } from "@codefox/shared/http/base-path";
 import { toastError } from "@brand/react/Toaster";
 import { formatDate } from "@codefox/shared/format";
 
-/**
- * Who can sign in, and what they can do.
- *
- * **Arctic had none of this.** Roles came from `ADMIN_EMAILS` in the
- * environment, so "make Sam an admin" meant editing a compose file and
- * restarting; "Sam has left" meant nothing at all, because their Google account
- * kept working until somebody remembered to remove them from Workspace. Fennec
- * and Corsac both had a Users page — this product was the gap in the suite.
- *
- * Every visible string comes from `MEMBERSHIP_COPY` / `ROLE_COPY` /
- * `STATUS_COPY`. The markup is the suite's shared controls around Arctic's
- * own `Row`, the one piece of the settings layout nothing else draws.
- */
-
 interface PendingInvite {
   id: string;
   email: string;
@@ -44,15 +30,10 @@ interface Payload {
   members: Member[];
   invites: PendingInvite[];
   viewerId: string;
-  /** Set when who is in is decided elsewhere — `lib/directory.ts`. */
+  /** Set when who is in is decided elsewhere (`lib/directory.ts`). */
   externalDirectory: { adminUrl: string } | null;
-  /** Set while Codefox Admin manages people (`PEOPLE_MANAGED_BY=admin`): a read-only roster. */
-  peopleFromAdmin?: { adminUrl: string | null } | null;
-  /** The built-in password door is on: reset links, and invitees set a password. */
   passwordSignIn?: boolean;
-  /** The sign-in button an invitee will press, as the sign-in screen labels it. */
   signInWith?: string;
-  /** True under `ARCTIC_ADMISSION=members`: an invitation is the only way in. */
   inviteOnly?: boolean;
 }
 
@@ -69,7 +50,7 @@ export function PeoplePanel() {
   const [resetLink, setResetLink] = useState<{ who: string; url: string } | null>(null);
   const confirm = useConfirm();
 
-  /** A one-time reset link, shown once under the list for the admin to send. */
+  /** Shown once, for the admin to send. */
   async function makeResetLink(m: Member) {
     const who = m.name || m.email;
     const ok = await confirm({
@@ -145,31 +126,11 @@ export function PeoplePanel() {
         title={MEMBERSHIP_COPY.membersTitle}
         className="mb-8 last:mb-0"
         description={
-          data.peopleFromAdmin ? (
-            /* Codefox Admin is the master (lib/people-from-admin.ts): who is
-               in, their role and their status are set there, and every door
-               here refuses, so none is drawn. */
-            <>
-              People, their roles and their access are managed in{" "}
-              {data.peopleFromAdmin.adminUrl ? (
-                <a
-                  href={data.peopleFromAdmin.adminUrl}
-                  className="text-primary underline-offset-2 hover:underline"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Codefox Admin
-                </a>
-              ) : (
-                "Codefox Admin"
-              )}
-              . This list is everyone with an account here; make changes there.
-            </>
-          ) : data.externalDirectory ? (
-            /* External-directory mode: who is in is decided at the link, and
-               this list is the record of who has signed in. The admin toggle
-               stays — Arctic admin is about this product (connect the bot,
-               edit the workspace), not about the platform. */
+          data.externalDirectory ? (
+            /*
+             * Who is in is decided at the link, so this list is only the record of who has signed in. The manager switch
+             * stays: it is about this product.
+             */
             <>
               Who can sign in is managed in{" "}
               <a
@@ -189,9 +150,7 @@ export function PeoplePanel() {
         }
       >
           {data.members.map((m) => {
-            /* The last-admin reason belongs to the ROW, stated once. Corsac
-               learned this by rendering it on two controls in one cell, which
-               printed the sentence twice run together with no separator. */
+            /* The reason belongs to the row, stated once, not on each of its controls. */
             const locked = isRowLocked(data.members, m.id);
             const nextRole: Role = m.role === "admin" ? "member" : "admin";
             return (
@@ -226,16 +185,14 @@ export function PeoplePanel() {
                 {m.status !== "active" && (
                   <Chip tone={STATUS_TONE[m.status]}>{STATUS_COPY[m.status].chip}</Chip>
                 )}
-                {!data.peopleFromAdmin && (
-                  <Button
-                    size="sm"
-                    disabled={locked || busyId === m.id}
-                    onClick={() => patch(m.id, { role: nextRole })}
-                  >
-                    {ROLE_COPY[nextRole].label}
-                  </Button>
-                )}
-                {!data.externalDirectory && !data.peopleFromAdmin && (
+                <Button
+                  size="sm"
+                  disabled={locked || busyId === m.id}
+                  onClick={() => patch(m.id, { role: nextRole })}
+                >
+                  {ROLE_COPY[nextRole].label}
+                </Button>
+                {!data.externalDirectory && (
                   <Button
                     size="sm"
                     variant={m.status === "deactivated" ? "secondary" : "ghost"}
@@ -248,7 +205,7 @@ export function PeoplePanel() {
                       : MEMBERSHIP_COPY.deactivate}
                   </Button>
                 )}
-                {data.passwordSignIn && !data.peopleFromAdmin && m.status !== "deactivated" && (
+                {data.passwordSignIn && m.status !== "deactivated" && (
                   <Button size="sm" variant="ghost" disabled={busyId === m.id} onClick={() => makeResetLink(m)}>
                     Reset link
                   </Button>
@@ -264,7 +221,7 @@ export function PeoplePanel() {
           )}
       </SettingsGroup>
 
-      {!data.externalDirectory && !data.peopleFromAdmin && (
+      {!data.externalDirectory && (
         <InvitePanel
           invites={data.invites}
           onChange={load}
@@ -324,10 +281,7 @@ function InvitePanel({
     <SettingsGroup
       title={MEMBERSHIP_COPY.inviteTitle}
       className="mb-8 last:mb-0"
-      /* Arctic has no account mail of its own — lib/email.ts sends meeting
-         notices, not invitations — so the admin gets the link and sends it
-         however they already talk to the person. Saying so beats implying an
-         email went out that never will. */
+      /* Arctic sends no account mail, so the admin gets the link: never imply that an email went out. */
       description={`${
         passwordSignIn
           ? "No invitation is sent for you. Copy the link and send it however you like. It lets them choose a password, and the role is already decided."
@@ -378,9 +332,7 @@ function InvitePanel({
               loading={revoking === i.id}
               loadingLabel="Revoking…"
               onClick={async () => {
-                // Confirm — revoking a live invite silently invalidates the
-                // link the invitee is holding, and the row disappears with
-                // no undo. Every sibling admin action goes through a confirm.
+                // Revoking kills the link the invitee holds, and there is no undo.
                 if (!(await confirm({ title: `Revoke the invitation to ${i.email}?`, confirmLabel: "Revoke" }))) return;
                 setRevoking(i.id);
                 try {

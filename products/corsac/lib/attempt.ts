@@ -1,24 +1,15 @@
 import { errorMessage, isRedirect, toastError, type ToastOptions } from "@/packages/brand/react/toast-store";
 
 /**
- * Every failure answers the person who acted, not only every success.
- *
- * `attempt` runs one action from a control. A refusal (`{ error }`) or a throw
- * (the network down, a 500, a service error the action did not expect) posts an
- * error toast titled in the action's words ("Could not void Q3 contract"), and
- * comes back as `{ error }`, so the caller can put back what it showed early and
- * stop its spinner: it never rejects, except for a redirect, which is a
- * navigation and passes through.
- *
- * `inline` is for a form whose refusals belong to a field: those stay the form's
- * to show, under the field, so only a throw is toasted. Either way the caller
- * gets `{ error }` for its own alert.
+ * Never rejects: a refusal or a throw posts an error toast and comes back as `{ error }`, so the caller can
+ * put back what it showed early. A redirect is a navigation and passes through. `inline` is for a refusal that
+ * belongs to a field: only a throw is toasted then.
  */
-export type AttemptOptions<T> = Omit<ToastOptions, "tone" | "description"> & {
+type AttemptOptions<T> = Omit<ToastOptions, "tone" | "description"> & {
   inline?: boolean | ((result: T) => boolean);
 };
 
-/** A server error in a production build is Next's sentence about digests; this is what it means to the reader. */
+/** A production server error is Next's sentence about digests; this is what it means to the reader. */
 function reasonOf(error: unknown): unknown {
   const digest = typeof error === "object" && error !== null && "digest" in error;
   return digest ? { status: 500 } : error;
@@ -45,9 +36,8 @@ export async function attempt<T>(
 }
 
 /**
- * `attempt` for an `ActionForm`'s action. A refusal stays the form's focused alert and is toasted too, so a form
- * below the fold or in a drawer still answers where the person is looking; a throw lands in both the same way.
- * `inline` keeps a refusal that belongs to one field (or a page with no Toaster: sign-in, invite, reset) to the form.
+ * A refusal is toasted as well as shown in the form, which may be below the fold. `inline` keeps it to the
+ * form: for a refusal of one field, or a page with no Toaster (sign-in, invite, reset).
  */
 export function guard<S>(
   title: string,

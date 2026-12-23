@@ -20,32 +20,14 @@ import { Popover, PopoverContent, PopoverTrigger } from "./Popover";
 import { useLocale } from "./locale";
 
 /**
- * The suite's select: a native `<select>` that grows a fuzzy search box.
- *
- * The native element is always rendered and always the one that holds the
- * value, so everything written against a select keeps working untouched —
- * `name` posts with a plain form, `defaultValue`/`value`/`onChange` behave as
- * React's own, `required` still blocks a submit, and the server render is the
- * native control. After hydration, on a device with a fine pointer, a trigger
- * is drawn over it and the list opens in a popover with a search box ranked by
- * `fuzzy.ts`; a pick writes the native value and dispatches `change`, which is
- * what React's `onChange` listens for on a select.
- *
- * Two places keep the bare native control, on purpose: a coarse pointer (the
- * phone's own wheel or sheet is better than any popover), and an environment
- * with no `matchMedia` — jsdom — so product unit tests that `selectOptions` a
- * select still find one. `multiple` and `size` lists are already lists.
- *
- * Enhanced, the trigger and its panel are one field for focus: `onFocus`,
- * `onBlur` and `onKeyDown` move to them, `onBlur` fires only when focus leaves
- * both, and focusing the native select through a ref (an inline editor opening)
- * lands on the trigger — unless the select is invalid, when the focus is the
- * browser pointing a `required` bubble at it.
- *
- * The options are read from the rendered `<option>`s rather than from props,
- * so `<optgroup>`, mapped children and fragments all work. A disabled option
- * with an empty value is a placeholder: it names the empty state on the
- * trigger and is left out of the list.
+ * A native `<select>` that grows a fuzzy search box. The native element is always rendered and always holds the
+ * value, so `name`, `defaultValue`/`value`/`onChange`, `required` and the server render behave as a select's. A
+ * pick writes the native value and dispatches `change`.
+ * A coarse pointer keeps the bare native control, and so does an environment with no `matchMedia` (jsdom).
+ * Enhanced, the trigger and its panel are one field for focus: `onBlur` fires only when focus leaves both, and
+ * focusing the native select through a ref lands on the trigger, unless it is invalid.
+ * Options are read from the rendered `<option>`s, so `<optgroup>`, mapped children and fragments work. A disabled
+ * option with an empty value is a placeholder, left out of the list.
  */
 
 type Option = { value: string; label: string; group: string; disabled: boolean; placeholder: boolean };
@@ -96,8 +78,7 @@ export function SearchSelect({
   "aria-invalid": ariaInvalid,
   ...props
 }: SearchSelectProps) {
-  // Inside Form.tsx's Field, the field names, describes and marks the control as the other controls
-  // there read it; outside one every value is undefined, so a legacy call renders exactly as before.
+  // Inside Form.tsx's Field, the field names, describes and marks the control; outside one every value is undefined.
   const field = useField();
   const m = useLocale().messages.pickers;
   id = id ?? field.id;
@@ -117,17 +98,21 @@ export function SearchSelect({
   const list = !!props.multiple || Number(props.size) > 1;
   useEffect(() => setEnhanced(!list && canEnhance()), [list]);
 
+  const drawn = useRef({ options, value });
   const sync = useCallback(() => {
     const el = native.current;
     if (!el) return;
     const next = readOptions(el);
-    setOptions((prev) => (same(prev, next) ? prev : next));
-    setValue(el.value);
+    if (!same(drawn.current.options, next)) setOptions(next);
+    if (el.value !== drawn.current.value) setValue(el.value);
   }, []);
 
-  // Children or a controlled value may have changed on any render; both
-  // setters bail out when nothing did.
-  useLayoutEffect(sync);
+  // Children or a controlled value may have changed on any render. Compared before setting: a set that changes
+  // nothing still queues a render, and React counts those against the page (error 185).
+  useLayoutEffect(() => {
+    drawn.current = { options, value };
+    sync();
+  });
 
   useEffect(() => {
     const el = native.current;
@@ -278,11 +263,10 @@ export function SearchSelect({
               </svg>
             ) : null}
           </PopoverTrigger>
-          {/* The panel is drawn inside whatever holds the trigger, often a
-              <label>: a click in it would be the label's, which re-clicks the
-              trigger and reopens the panel just closed (and the next click
-              anywhere only closes it again). preventDefault stops the
-              label's activation; nothing in the panel needs a click default. */}
+          {/*
+           * The panel is drawn inside whatever holds the trigger, often a <label>, whose click would re-click the trigger
+           * and reopen the panel just closed. preventDefault stops that; nothing in the panel needs a click default.
+           */}
           <PopoverContent className="fx-filter-panel fx-select-panel" style={{ minWidth: width }} onKeyDown={panelKeyDown} onBlur={fieldBlur} onClick={(event) => event.preventDefault()}>
             {search ? (
               <input

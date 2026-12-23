@@ -144,12 +144,12 @@ export async function shareNewRoom(db: Db, viewer: Viewer, input: { name: string
   if (!resolved) throw new RoomRefusal("You can make a room only in a space whose pages you may edit.");
   // Every document is checked before anything is made, with the reasons the list gave; `addItems` checks them again.
   if (picked.length !== ids.length) throw new RoomRefusal("One of those documents is not there any more. Untick it and try again.");
-  const spaces = await pickerSpaces(db, viewer, { organisationId: viewer.organisationId, spaceId: resolved.spaceId });
+  const spaces = await pickerSpaces(db, viewer, { organisationId: viewer.organisationId, spaceId: home! });
   for (const p of picked) {
     const why = refusedIn(p, spaces);
     if (why) throw new RoomRefusal(`${p.title} cannot be shared here. ${why.replace(/\.$/, "")}.`);
   }
-  const roomId = await createRoom(db, viewer, { spaceId: resolved.spaceId, preset: input.preset || resolved.preset, name: input.name, preparedFor: resolved.preparedFor || null, fennecDealId: null, lookSource: resolved.lookSource });
+  const roomId = await createRoom(db, viewer, { spaceId: home!, preset: input.preset || resolved.preset, name: input.name, preparedFor: resolved.preparedFor || null, fennecDealId: null, lookSource: resolved.lookSource });
   try {
     // A file goes in under its clean title: what visitors read, never the page's own name.
     if (picked.length) await addItems(db, viewer, roomId, picked.map((p) => ({ pageId: p.id, version: "named" as const, title: cleanTitle(p).title })));

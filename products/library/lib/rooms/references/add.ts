@@ -1,19 +1,9 @@
 /**
- * Adding a reference to a room (design §11.1): a document another product keeps, shown in
- * the room without being copied. Only the room's owner and its space's managers add one, and only with their own
- * eyes on the source: the picker is their own `find` (lib/suite/client.ts) and the add asks their own `may_see`
- * again, so a reference is never something the person adding it could not open themselves.
- *
- * - **Corsac** offers its completed documents; **Fennec** its documents, only where it keeps its own (Fennec's find
- *   answers none otherwise).
- * - **Pinned, never "the latest".** A reference holds one version: Fennec's version id and its SHA-256, or a Corsac
- *   document's latest sealed revision's SHA-256, and the title it had then, as the source's own find answers it
- *   (`pinFromSource`). A document the source answers no pin for is not added. Showing another version is a new
- *   reference (lib/rooms/publish.ts refuses to republish one).
- * - **Ready** means the product's door is set (Fennec's pair, or `LIBRARY_CORSAC_SECRET` for Corsac) and its suite
- *   links are live for the organisation (Admin connected, its origin known, its switch on): the picker needs the
- *   second, every view the first. A room needs neither: without them it shows its own pages exactly as before.
+ * The picker and the add both ask the source as the person adding, so a reference is never something they
+ * could not open themselves. It is pinned to one version and its SHA-256, never "the latest": showing
+ * another version is a new reference.
  */
+import { placeName } from "@codefox/shared/apps/places.ts";
 import { isRecordId } from "@codefox/shared/contracts/suite-graph.ts";
 import { eq, max } from "drizzle-orm";
 import { corsacDoor, fennecPeer } from "@/lib/config/env";
@@ -36,9 +26,7 @@ const TYPES: Record<ReferenceApp, ReferenceType> = { fennec: "document-version",
 export interface ReferenceSource {
   app: ReferenceApp;
   name: string;
-  /** Documents may be added from it now. */
   ready: boolean;
-  /** Why not, for the owner, when it is not. */
   why: string | null;
 }
 
@@ -47,34 +35,32 @@ export async function referenceSources(db: DbOrTx, organisationId: string): Prom
   const products = await suiteProducts(db, organisationId);
   const paired: Record<ReferenceApp, boolean> = { fennec: fennecPeer() !== null, corsac: corsacDoor() !== null };
   return REFERENCE_APPS.map((app) => {
-    const name = NAMES[app];
+    const name = placeName(app, NAMES[app]);
     const live = products.find((p) => p.app === app)?.live ?? false;
     const why = !paired[app]
-      ? `This Vulpes is not paired with ${name} for documents.`
+      ? `This server is not paired with ${name} for documents.`
       : !live
-        ? `${name}'s links are off for this organisation, or Foxden Admin is not connected. A manager switches them on in Settings.`
+        ? `Links to ${name} are off for this organisation, or Foxden Admin is not connected. A manager switches them on in Settings.`
         : null;
     return { app, name, ready: why === null, why };
   });
 }
 
 /** What pins a reference: the version the source holds now, and its SHA-256. */
-export interface Pin {
+interface Pin {
   /** Fennec's version id; null for Corsac. */
   versionId: string | null;
   sha256: string;
 }
 
 /** Reads the pin of a document the person adding it may see. Null: the source did not say. */
-export type PinSource = (viewer: Viewer, record: VisibleRecord) => Promise<Pin | null>;
+type PinSource = (viewer: Viewer, record: VisibleRecord) => Promise<Pin | null>;
 
 /**
- * The pin the source answers for this document in the person's own find (`pin` on a find record of the suite graph),
- * asked by the document's id, which Fennec's and Corsac's find match exactly, so a crowd of documents with the same
- * title cannot hide it. Fennec answers its latest version that may go outside; Corsac its latest sealed revision once
- * its timestamp revision is in. Null when the source answers none; a source that does not answer is refused.
+ * Asked by the document's id, which find matches exactly, so a crowd of documents with the same title
+ * cannot hide it. Null when the source answers no pin; a source that does not answer is refused.
  */
-export async function pinFromSource(viewer: Viewer, record: VisibleRecord, find: typeof suiteFind = suiteFind): Promise<Pin | null> {
+async function pinFromSource(viewer: Viewer, record: VisibleRecord, find: typeof suiteFind = suiteFind): Promise<Pin | null> {
   const app = record.app as ReferenceApp;
   const found = await find(viewer, app, record.id, ["document"]);
   if (found.unanswered) throw new RoomRefusal(`${NAMES[app]} did not answer just now. Try again in a minute.`);
@@ -82,7 +68,6 @@ export async function pinFromSource(viewer: Viewer, record: VisibleRecord, find:
   return pin ? { versionId: pin.version ?? null, sha256: pin.sha256 } : null;
 }
 
-/** Why a source answered no pin, in the words the person adding it sees. */
 const UNPINNED: Record<ReferenceApp, string> = {
   fennec: "Fennec does not let this document go outside (it is internal, confidential or retired, or Fennec keeps its client documents elsewhere), so a room cannot show it.",
   corsac: "Corsac is still sealing this document, so it cannot go in a room yet. Try again in a few minutes.",
@@ -94,7 +79,6 @@ export interface ReferenceDeps {
   pin?: PinSource;
 }
 
-/** A document the picker offers. */
 export interface Offer {
   id: string;
   title: string;
@@ -131,10 +115,7 @@ export interface NewReference {
 /** The words for a document the person adding it cannot see (or that is not a finished one), whichever it was. */
 const NOT_YOURS = (name: string) => `That document is not one you can see in ${name}, or it is not one a room can show.`;
 
-/**
- * Adds a reference, pinned, and publishes it. The source is asked as the person adding it whether they may see it
- * (a refusal, a timeout or an unreadable answer is a no), then what to pin. Its controls start from the room's preset.
- */
+/** A refusal, a timeout or an unreadable answer is a no. */
 export async function addReference(db: Db, viewer: Viewer, roomId: string, input: NewReference, deps: ReferenceDeps = {}): Promise<string> {
   const { room } = await requireRoomManager(db, viewer, roomId);
   // A held room (0068) publishes nothing, and a reference is published as it goes in: it waits for the room.

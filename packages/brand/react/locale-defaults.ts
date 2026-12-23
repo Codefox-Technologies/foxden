@@ -1,8 +1,6 @@
-/** The locale, time zone, reading direction and words the den library uses
- * when nobody has said otherwise. Server-safe: no React and no browser, so a
- * server component, a pure helper and a test can all import it. Every default
- * reproduces what the library rendered before the locale context existed, so
- * a product without a LocaleProvider renders exactly as it did.
+/**
+ * The locale, time zone, direction and words used when nobody has said otherwise. Server-safe: no React and no
+ * browser.
  */
 import { CHARTS_MESSAGES, type ChartsMessages } from './messages/charts.ts';
 import { CALENDAR_MESSAGES, type CalendarMessages } from './messages/calendar.ts';
@@ -33,6 +31,8 @@ import { RAIL_MESSAGES, type RailMessages } from './messages/rail.ts';
 import { FILTER_MESSAGES, type FilterMessages } from './messages/filter.ts';
 import { PDF_MESSAGES, type PdfMessages } from './messages/pdf.ts';
 import { WORK_MESSAGES, type WorkMessages } from './messages/work.ts';
+import { BLOCKS_MESSAGES, type BlocksMessages } from './messages/blocks.ts';
+import { APPS_MESSAGES, type AppsMessages } from './messages/apps.ts';
 
 export type LocaleDirection = 'ltr' | 'rtl';
 
@@ -91,8 +91,7 @@ export function viewerTimeZone(): string {
   }
 }
 
-/** The date family's own words: Calendar, the date, time and range fields and
- * the period picker. A function receives what it must place in the sentence,
+/** The date family's own words: Calendar, the date, time and range fields. A function receives what it must place in the sentence,
  * already formatted, so a translation can reorder or pluralise it. */
 export interface DateMessages {
   previousMonth: string;
@@ -127,12 +126,6 @@ export interface DateMessages {
   time: string;
   /** The business clock under a date and time, given the zone with spaces for underscores. */
   clockHint: (zone: string) => string;
-  period: string;
-  moreChoices: (label: string) => string;
-  more: string;
-  customPeriod: string;
-  /** The reporting period's first and last days, already formatted, and its length in days. */
-  periodSummary: (from: string, to: string, days: number) => string;
   /** Preset names by preset identifier. */
   periods: Record<string, string>;
 }
@@ -170,6 +163,8 @@ export interface DenMessages {
   filter: FilterMessages;
   pdf: PdfMessages;
   work: WorkMessages;
+  blocks: BlocksMessages;
+  apps: AppsMessages;
 }
 /** What a LocaleProvider may override: any family, any subset of its words. */
 export type MessageOverrides = { [Family in keyof DenMessages]?: Partial<DenMessages[Family]> };
@@ -202,19 +197,14 @@ export const DATE_MESSAGES: DateMessages = {
   rangeUnavailable: 'This range includes an unavailable date. Choose another range.',
   dateAndTime: 'Date and time',
   time: 'Time',
-  clockHint: zone => `24-hour clock · ${zone}`,
-  period: 'Period',
-  moreChoices: label => `${label}: more choices`,
-  more: 'More',
-  customPeriod: 'Custom period',
-  periodSummary: (from, to, days) => `${from} to ${to} · ${days} ${days === 1 ? 'day' : 'days'}`,
+  clockHint: zone => `24-hour clock, ${zone}`,
   periods: {
     today: 'Today', this_week: 'This week', last_7_days: 'Last 7 days', last_30_days: 'Last 30 days',
     this_month: 'This month', last_month: 'Last month', this_quarter: 'This quarter', last_quarter: 'Last quarter',
     this_year: 'This year', custom: 'Custom',
   },
 };
-export const EN_MESSAGES: DenMessages = {
+const EN_MESSAGES: DenMessages = {
   dates: DATE_MESSAGES,
   charts: CHARTS_MESSAGES,
   calendar: CALENDAR_MESSAGES,
@@ -245,6 +235,8 @@ export const EN_MESSAGES: DenMessages = {
   filter: FILTER_MESSAGES,
   pdf: PDF_MESSAGES,
   work: WORK_MESSAGES,
+  blocks: BLOCKS_MESSAGES,
+  apps: APPS_MESSAGES,
 };
 
 const isPlain = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);

@@ -1,48 +1,21 @@
 /**
- * Importing a `library-export.v4` archive (design §5.5), or a v1, v2 or v3 one, into this install, keeping
- * what it was: the ids of spaces, pages and versions, every space's settings and every page's template
- * mark, every version's number, authors, channel, time, name and note, every file's bytes, an
- * artifact's asset map, and the records (`records.ts`): phase 2's (render provenance, the brand, shares
- * and their views, and every room's history, its links' hashes included, so the links keep working
- * here) and phase 3's (comments, proposals, watches, AI sessions and their reverts, each person's notice
- * settings and the organisation's defaults) and phase 4's (Ask's and the suite links' switches, each space's
- * "Ask may read this space", and a room's references with their hashes, which open here only where the same
- * Fennec or Corsac is paired again). The round-trip test (`archive.int.test.ts`) is what holds it to that.
- *
- * - **Only an admin imports**, into their own organisation. Every space it writes is one they made
- *   in the import or one they can already edit; a personal space is imported only by its owner, into
- *   their own personal space. The importer manages each space it makes, beside the archive's own
- *   managers, unless the archive already gives them the edit right there.
- * - **Checked before anything is written.** A first pass reads the whole archive and holds every
- *   entry to the manifest's SHA-256 and size, and refuses anything it does not know; only then does
- *   a second pass write, checking each entry again as it goes.
- * - **Through the write path.** Each version is made by `insertVersion`, so it is indexed, linked,
- *   scanned for credentials (a file is flagged until the extractor has read it again) and queued
- *   for extraction like any other; a file's bytes go through the store, verified against their hash.
- * - **People** are matched by address in this organisation. Anyone not here is added as a member
- *   (never an admin: the report names who was one), with the archive's id where it is free.
- * - **Idempotent.** A page or space already here is left as it is, so a run that stopped part way
- *   is finished by running it again. Each page arrives whole (its row and all its versions in one
- *   transaction) or not at all.
- * - **It tells nobody anything.** A version made here emits the write path's events, which the notice
- *   lane consumes (watchers told, its authors set watching, whoever it mentions told). An imported
- *   version is history, not news, so each page's events are marked done in its own transaction, as 0033
- *   marked the backlog: no notice, no mail and no watch comes of an import beyond the watches it carries.
- *   That, not a copy of who was told (`text_mentions`, never exported), is what keeps a restored install
- *   from telling everyone again.
- * - **One name per version of a page** (0034): an archive made before it may hold two versions of a
- *   page under one name, ignoring case. They are named as 0034 named them: the newest keeps it, and
- *   each older one, newest first, takes the next free " (2)", " (3)"...; the report lists each.
- * - **Withheld versions** (§16.4) were never in the archive: the report lists each, as the manifest
- *   does, and the page's numbers keep the gap. A record naming one keeps the row without it where the
- *   row may be without it (a share's pin), and is left out where it may not.
- * - **Records** keep their ids and are written in the archive's order, a row's parents first, people
- *   mapped as for versions. A row whose parent is not here (its page skipped, its version withheld, its
- *   id or its link's hash already another organisation's on this install) is left out, and the report
- *   lists it with why; a row already here is left as it is. A person's own row (a watch, their notice
- *   settings) is never given to someone else: one whose address is another organisation's here is left out.
+ * Imports a `library-export` archive, keeping ids, versions, files, settings and records (records.ts).
+ * - Only an admin, into their own organisation, and only into spaces they make here or can already edit; a
+ * personal space only by its owner.
+ * - A first pass holds every entry to the manifest and refuses anything it does not know; only then does a
+ * second pass write.
+ * - Every version goes through `insertVersion`, so it is scanned for credentials again.
+ * - People are matched by address. Anyone not here is added as a member, never an admin.
+ * - Idempotent: a page or space already here is left as it is, and each page arrives whole or not at all.
+ * - It tells nobody anything: each page's events are marked done in its own transaction, or a restored
+ * install would tell everyone again.
+ * - Of versions sharing a name on a page, ignoring case, the newest keeps it and the others take " (2)", "
+ * (3)".
+ * - A record whose parent is not here is left out, and the report says why. A person's own row (a watch,
+ * notice settings) is never given to someone else.
  */
 import { createHash, randomBytes } from "node:crypto";
+import { sha256Hex } from "@codefox/shared/auth/tokens.ts";
 import { findCredentials, type CredentialHit } from "@codefox/shared/files/credentials.ts";
 import { createReadStream } from "node:fs";
 import { createGunzip } from "node:zlib";
@@ -91,7 +64,7 @@ import {
   type ManifestLine,
   type WithheldItem,
 } from "@/lib/export/archive";
-import { decodeRecord, keyOf, RECORD_NAMES, RECORDS, type RecordSpec, type RefKind } from "@/lib/export/records";
+import { decodeRecord, keyOf, RECORD_NAMES, RECORDS, RETIRED_RECORDS, type RecordSpec, type RefKind } from "@/lib/export/records";
 import { readTar, type TarEntry } from "@/lib/export/tar";
 
 export type ImportRefusal = { ok: false; reason: "forbidden" | "invalid"; message: string };
@@ -108,7 +81,6 @@ export interface ArchiveImportReport {
   blobs: number;
   /** Every version, image, comment, thread or proposal the exporter's Library kept back, as its manifest lists them. */
   withheld: WithheldItem[];
-  /** Each version whose name another of its page's versions already had, ignoring case, and its name here (0034). */
   renamed: Array<{ pageId: string; version: number; from: string; to: string }>;
   /** Each live page whose key (0047) a live page in its space here has already: it is imported without it. */
   keysLeftOff: Array<{ pageId: string; key: string }>;
@@ -129,7 +101,6 @@ const ADMINS_ONLY: ImportRefusal = { ok: false, reason: "forbidden", message: "O
 
 class Invalid extends Error {}
 
-/** The entries of a gzipped archive on disk. */
 function entries(file: string): AsyncGenerator<TarEntry> {
   const gunzip = createGunzip();
   createReadStream(file)
@@ -141,7 +112,7 @@ function entries(file: string): AsyncGenerator<TarEntry> {
 const known = (name: string) => {
   if (name === entry.format || name === entry.people || name === entry.spaceTypes || name === entry.links || name === entry.manifest) return true;
   const record = ENTRY.records.exec(name);
-  if (record) return RECORD_NAMES.includes(record[1]!);
+  if (record) return RECORD_NAMES.includes(record[1]!) || (RETIRED_RECORDS as readonly string[]).includes(record[1]!);
   return Object.values(ENTRY).some((re) => re.test(name));
 };
 const isFormat = (f: unknown): f is ArchiveFormat["format"] => (FORMATS as readonly unknown[]).includes(f);
@@ -162,7 +133,6 @@ async function* lines(body: AsyncIterable<Buffer>): AsyncGenerator<string> {
   if (rest) yield rest;
 }
 
-const sha256 = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 
 interface Verified {
   format: ArchiveFormat;
@@ -235,7 +205,6 @@ interface Run {
   store: BlobStore;
   importer: Viewer & { email: string };
   report: ArchiveImportReport;
-  /** The archive's people, to who they are here. */
   people: Map<string, string>;
   /** The archive's people whose address is someone's in another organisation here: their authorship is the importer's, their own rows nobody's. */
   elsewhere: Set<string>;
@@ -323,8 +292,14 @@ export async function importArchive(input: { importer: Viewer; file: string }, d
     }
     if ((m = ENTRY.records.exec(e.name))) {
       await flush();
-      const spec = RECORDS.find((r) => r.name === m![1])!;
+      const spec = RECORDS.find((r) => r.name === m![1]);
       const hash = createHash("sha256");
+      if (!spec) {
+        // A record no install keeps any more (0105): read past, and still checked against its hash.
+        for await (const c of e.body) hash.update(c);
+        if (hash.digest("hex") !== want) throw new Error(`import: ${e.name} changed since it was checked`);
+        continue;
+      }
       await importRecords(run, spec, (async function* () {
         for await (const c of e.body) {
           hash.update(c);
@@ -335,7 +310,7 @@ export async function importArchive(input: { importer: Viewer; file: string }, d
       continue;
     }
     const bytes = await readAll(e.body);
-    if (sha256(bytes) !== want) throw new Error(`import: ${e.name} changed since it was checked`);
+    if (sha256Hex(bytes) !== want) throw new Error(`import: ${e.name} changed since it was checked`);
     const text = bytes.toString("utf8");
     if (e.name === entry.format) continue;
     if (e.name === entry.people) await importPeople(run, JSON.parse(text) as ArchivePerson[]);
@@ -358,9 +333,8 @@ export async function importArchive(input: { importer: Viewer; file: string }, d
 }
 
 /**
- * The archive's rendition marks (0078), on the file pages this run made, once their docs may be here too (a page and
- * its doc come in either order): each where the doc came in, is a doc, and sits in the file's space here, as a mark
- * is checked where it is made. A page that was here already keeps its own mark, as it keeps everything else.
+ * After every page, since a page and its doc come in either order. A page that was here already keeps its
+ * own mark.
  */
 async function markRenditions(run: Run): Promise<void> {
   const pairs = run.renditions.filter((r) => run.here.has(r.doc));
@@ -375,11 +349,9 @@ async function markRenditions(run: Run): Promise<void> {
 }
 
 /**
- * A mirrored space's mirror, set up again (§5.7): what it follows, where it got to and which page
- * each file is, so its next run carries on from there. Never a credential (the archive has none: an
- * admin sets it again, until when a private repository is not read and the mirror says why) and a
- * webhook secret of this install's own, to paste into GitHub. A file whose page did not come in makes
- * the next run read the whole history again.
+ * Its next run carries on from where it got to. Never a credential, which an admin sets again, and a
+ * webhook secret of this install's own. A file whose page did not come in makes the next run read the
+ * whole history again.
  */
 async function importMirror(run: Run, spaceId: string, m: ArchiveMirror): Promise<void> {
   const org = run.importer.organisationId;
@@ -448,9 +420,8 @@ async function importPeople(run: Run, people: ArchivePerson[]): Promise<void> {
 const who = (run: Run, id: string | null) => (id ? (run.people.get(id) ?? null) : null);
 
 /**
- * v5's space types: each matched to the type here with its key, else the one answering to its legacy kind, else made
- * as the archive has it (a link another type here already holds is left off, and said so). A type here is never
- * changed by an import: its names and settings are this organisation's.
+ * Each is matched by its key, else by its legacy kind, else made. A link another type here already holds
+ * is left off, and said so. A type here is never changed by an import.
  */
 async function importSpaceTypes(run: Run, list: ArchiveSpaceType[]): Promise<void> {
   const org = run.importer.organisationId;
@@ -494,9 +465,8 @@ async function importSpaceTypes(run: Run, list: ArchiveSpaceType[]): Promise<voi
 }
 
 /**
- * The type a space of the archive takes here, and its mechanism: v5's by its key (`space-types.json`); before v5,
- * through the legacy kind (a mirrored space takes the team type, as 0043 gave them), the type answering to it here,
- * or, when the organisation no longer has one, that kind's default made again, said in the report.
+ * By its key; before v5, through the legacy kind (a mirrored space takes the team type). When the
+ * organisation no longer has such a type, that kind's default is made again and reported.
  */
 async function typeHere(run: Run, s: ArchiveSpace): Promise<{ kind: SpaceKind; type: SpaceType } | { refused: string }> {
   if (s.type !== undefined) {
@@ -632,7 +602,7 @@ async function importSpace(run: Run, s: ArchiveSpace): Promise<void> {
   report.spaces.push({ id: s.id, name: s.name, outcome: "created", slug, ...(notes.length ? { note: notes.join(" ") } : {}) });
 }
 
-/** One page and all its versions, in one transaction: here whole, or not at all. */
+/** One page and all its versions in one transaction: here whole, or not at all. */
 async function importPage(run: Run, p: Pending): Promise<void> {
   const { db, store, report } = run;
   const org = run.importer.organisationId;
@@ -773,11 +743,10 @@ async function importPage(run: Run, p: Pending): Promise<void> {
 }
 
 /**
- * Each version's name here, where 0034 would have changed it (`versions_page_name_unique`): of the
- * versions sharing a name ignoring case, the newest keeps it, and each older one, newest first, takes
- * the first of " (2)", " (3)"... no version of the page has. Only the changed ones, by number.
+ * Of the versions sharing a name ignoring case, the newest keeps it, and each older one, newest first,
+ * takes the first free " (2)", " (3)" (`versions_page_name_unique`). Only the changed ones, by number.
  */
-export function versionNames(vs: ReadonlyArray<{ number: number; name: string | null }>): Map<number, string> {
+function versionNames(vs: ReadonlyArray<{ number: number; name: string | null }>): Map<number, string> {
   const names = new Map(vs.flatMap((v) => (v.name ? [[v.number, v.name] as const] : [])));
   const taken = (name: string) => [...names.values()].some((n) => n.toLowerCase() === name.toLowerCase());
   const groups = new Map<string, number[]>();
@@ -796,11 +765,7 @@ export function versionNames(vs: ReadonlyArray<{ number: number; name: string | 
   return renamed;
 }
 
-/**
- * An artifact's version scanned again as it arrives (§16.4), as its save scans it: its HTML and every
- * text file it came with. The archive withheld any version that was flagged, so this finds nothing
- * unless the archive was written by hand.
- */
+/** The archive withheld any flagged version, so this finds nothing unless the archive was written by hand. */
 async function scanArtifact(store: BlobStore, v: ArchiveVersion): Promise<CredentialHit[]> {
   const hits: CredentialHit[] = [...findCredentials(await readText(store, v.blobHash!))];
   for (const a of v.artifact?.assets ?? []) {
@@ -943,12 +908,9 @@ async function importRecordBatch(run: Run, spec: RecordSpec, lines: Array<Record
 }
 
 /**
- * The link map, applied to every page of the archive that is here: imported by this run, or by an
- * earlier one that stopped before its link map (a page an earlier run finished matches already, and
- * is left alone). Their links were rebuilt from their latest versions as each was made; what a link resolved to also depends on what else existed then (a page
- * in the trash, two pages of one title), so each is set to what the archive says it resolved to,
- * where that page is here, and dated as the archive dates it. A link the archive says pointed outside
- * it is left as resolved here.
+ * What a link resolved to also depends on what else existed then, so each is set to what the archive says,
+ * where that page is here, and dated as the archive dates it. A page an earlier run finished matches
+ * already. A link the archive says pointed outside it is left as resolved here.
  */
 async function reconcileLinks(run: Run, body: AsyncIterable<Buffer>): Promise<void> {
   const org = run.importer.organisationId;

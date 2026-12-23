@@ -2,14 +2,6 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { EmptyState } from "@/packages/brand/react/feedback";
 
-/**
- * The three states every Cape screen draws the same way (the fourth, loading, is the brand's Skeleton shaped like the
- * content). Each is the brand's EmptyState, so the fox means what it means across the suite (fox-moments.ts):
- * - nothing here yet, or a filter that matched nothing → `EmptyState` itself (`filtered` for the second, `bare`
- *   inside a card);
- * - a read that failed → `LoadFailed`: what went wrong, and Try again. It is an alert, so a screen reader hears it;
- * - an address that names nothing (a removed call, list or campaign) → `NotFoundState`, with the way back.
- */
 export { EmptyState };
 
 export function LoadFailed({ title = "This didn’t load", message, onRetry, bare = false }: {

@@ -1,14 +1,12 @@
 import postgres from "postgres";
 
 /**
- * `CORSAC_TEST_WORKERS=n` (corsac-verify.yml): the integration suite runs n files at once instead of one, each worker on
- * a database of its own, as if it were alone. Half of a file's time is loading its modules, and one file at a time left
- * a CI job's CPUs mostly idle. Unset, one file at a time on DATABASE_URL, as before. Cape's pattern
- * (products/cape/lib/test/scratch-db.ts).
+ * `CORSAC_TEST_WORKERS=n`: n files at once, each worker on a database of its own. Unset, one file at a time on
+ * DATABASE_URL.
  */
 export const testWorkers = (): number => Math.max(1, Math.floor(Number(process.env.CORSAC_TEST_WORKERS)) || 1);
 
-/** Worker `k`'s database: DATABASE_URL's own for the first, a copy of it named `<name>_w<k>` for every other. */
+/** DATABASE_URL's own for the first, `<name>_w<k>` for every other. */
 export function workerDatabase(url: string, k: number): string {
   if (k <= 1) return url;
   const u = new URL(url);
@@ -17,13 +15,9 @@ export function workerDatabase(url: string, k: number): string {
 }
 
 /**
- * The integration config's globalSetup: before any worker starts, a copy of the migrated database for each worker past
- * the first, made by `CREATE DATABASE ... TEMPLATE` (the schema, the rows and every grant inside it, in a moment, with
- * nothing migrated twice), and given the database-level grants the original has. Those live in the cluster's catalogue
- * and a copy does not take them: without this, corsac_app would hold TEMPORARY on a copy (PUBLIC's default) and not on
- * the original. The workers read their URLs from the originals kept here (`lib/test/int-setup.ts`).
- *
- * The copies are left when the run ends, for a failure to be looked at; the next run drops and makes them again.
+ * Copies the migrated database with `CREATE DATABASE ... TEMPLATE` and gives each copy the original's
+ * database-level grants: they live in the cluster's catalogue and a copy does not take them, so corsac_app
+ * would hold TEMPORARY there. The copies are left after the run, for a failure to be looked at.
  */
 export async function setup(): Promise<void> {
   const n = testWorkers();
@@ -47,7 +41,7 @@ export async function setup(): Promise<void> {
       await admin`CREATE DATABASE ${admin(copy)} TEMPLATE ${admin(base)}`;
       if (defaults) continue; // the original keeps the defaults, and so does its copy
       await admin`REVOKE ALL ON DATABASE ${admin(copy)} FROM PUBLIC`;
-      // The original's grants, each written out by the server (format's %I and quote_ident quote the names).
+      // format's %I and quote_ident quote the names.
       const grants = await admin<{ statement: string }[]>`
         SELECT format('GRANT %s ON DATABASE %I TO %s', a.privilege_type, ${copy}::text,
           CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE quote_ident(pg_get_userbyid(a.grantee)) END) AS statement

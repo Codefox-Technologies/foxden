@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { apiGate } from "@/lib/api/gate";
+import { keyedPost } from "@/lib/api/idempotency";
 import { problem } from "@codefox/shared/http/problems";
 import { db } from "@/lib/db/client";
 import { forms } from "@/lib/db/schema";
@@ -14,9 +14,7 @@ type Ctx = { params: Promise<{ id: string }> };
  * inherits `runCsvExport`'s own filter (excludes test rows, includes
  * suspected spam — the known divergence raised in the plan).
  */
-export async function POST(req: Request, ctx: Ctx): Promise<Response> {
-  const gate = await apiGate(req, "read");
-  if (gate instanceof Response) return gate;
+export const POST = keyedPost<Ctx>("read", async (_req, gate, ctx) => {
   const { id } = await ctx.params;
   const [form] = await db.select({ id: forms.id }).from(forms).where(eq(forms.id, id)).limit(1);
   if (!form) return problem(404, "Not found", "There is no form with that id", gate.headers);
@@ -25,4 +23,4 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
     auditMeta: { keyLabel: gate.key.label },
   });
   return Response.json({ id: exportId, status: "pending" }, { status: 202, headers: gate.headers });
-}
+});

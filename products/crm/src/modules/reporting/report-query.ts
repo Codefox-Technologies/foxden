@@ -3,22 +3,16 @@ import { ReportError } from "./errors";
 import type { CurrencyTotal } from "./service";
 
 /**
- * What a report asks for: the shape a dashboard widget saves and `run_report`
- * takes. Pure zod and no database, so a builder can check a query before it is
- * saved. Which fields a record type has, and what each may do, is the
- * catalogue's (`data-model/catalog.ts`) and the engine checks it
- * (`aggregate.ts`), so a field added there needs no change here.
+ * Pure zod and no database, so a builder can check a query before it is saved. Which fields a record type
+ * has is the catalogue's (`data-model/catalog.ts`), and the engine checks it (`aggregate.ts`).
  */
 
-/** Mirrors `OBJECT_KEYS` in the catalogue, which loads the schema; report-query.test.ts holds them equal. */
+/** Must equal `OBJECT_KEYS` in the catalogue, which this cannot import because it loads the schema. */
 export const REPORT_OBJECTS = ["lead", "contact", "company", "deal", "task", "call", "activity", "meeting", "touch", "partner", "partner_lead"] as const;
 
 /**
- * The periods every period menu offers (REP-14): Reports, the
- * Overview and its cards, dashboards and their widgets, and Sales
- * performance. One list, so a name means the same stretch on every screen
- * (`periodWindow`). Each starts and ends at midnight on the business clock;
- * quarters and years follow the financial year.
+ * The one list for every period menu, so a name means the same stretch on every screen (`periodWindow`).
+ * Midnights on the business clock; quarters and years follow the financial year.
  */
 export const PERIOD_PRESETS = [
   "today",
@@ -37,7 +31,6 @@ export const PERIOD_PRESETS = [
 ] as const;
 export type PeriodPreset = (typeof PERIOD_PRESETS)[number];
 
-/** What a report's dateRange may name: a period, or all time. */
 export const DATE_PRESETS = [...PERIOD_PRESETS, "all_time"] as const;
 export const BUCKETS = ["day", "week", "month", "quarter", "year"] as const;
 export type Bucket = (typeof BUCKETS)[number];
@@ -73,26 +66,21 @@ const filter = z.discriminatedUnion("op", [
 export type ReportFilter = z.infer<typeof filter>;
 
 /**
- * A rate (Bastian: "connection rates... meetings booked, conversion
- * rates"): of the records the report counts, the share that also match every
- * condition in `match`, as a percentage. Groups and a series each get their own.
+ * Of the records counted, the share that match every condition in `match`, as a percentage. Groups and a
+ * series each get their own.
  */
 const MAX_RATE_CONDITIONS = 5;
 
 const measure = z.discriminatedUnion("fn", [
   z.object({ fn: z.literal("count") }).strict(),
-  /**
-   * How many different values of a field the records hold (Anselm: the
-   * engine, not a new widget): people reached, once each, or an email synced
-   * twice counted once. Any field the report can group by.
-   */
+  /** How many different values of a field the records hold. Any field the report can group by. */
   z.object({ fn: z.literal("distinct"), field }).strict(),
   z.object({ fn: z.literal("rate"), match: z.array(filter).min(1).max(MAX_RATE_CONDITIONS) }).strict(),
   z
     .object({
       fn: z.enum(["sum", "avg", "min", "max"]),
       field,
-      /** Money only: which currency's deals to add up. A metric without one answers every currency apart. */
+      /** Money only. A metric without one answers every currency apart. */
       currency: z
         .string()
         .regex(/^[A-Za-z]{3}$/, "send a three-letter currency code")
@@ -108,11 +96,7 @@ const dateRange = z
     preset: z.enum(DATE_PRESETS).optional(),
     from: reportDay.optional(),
     to: reportDay.optional(),
-    /**
-     * Stop at this moment rather than at the end of the last day: the period so
-     * far (Day 3, REP-06: a target counts what has happened, not what is
-     * dated later today). A date-only field is whole days either way.
-     */
+    /** Stop at this moment rather than at the end of the last day. A date-only field is whole days either way. */
     toNow: z.boolean().optional(),
   })
   .strict()
@@ -135,38 +119,32 @@ export const reportQuerySchema = z
     measure: measure.default({ fn: "count" }),
     /** A field, or a date field with a bucket for a series over time. */
     groupBy: z.object({ field, bucket: z.enum(BUCKETS).optional() }).strict().optional(),
-    /** A second grouping: each group split by another field's values (Corwin). Counts and sums only. */
+    /** Counts and sums only. */
     splitBy: z.object({ field }).strict().optional(),
     dateRange: dateRange.optional(),
     /** All of them must hold. */
     filters: z.array(filter).max(10).optional(),
     /**
-     * "anyone" (the default), "me", or a user id: whose records, on the types
-     * that have an owner; or a few of "me" and user ids, together (Bastian).
+     * "anyone" (the default), "me", a user id, or a few of "me" and user ids together, on the types that have
+     * an owner.
      */
     owner: z.union([z.string().trim().min(1).max(64), z.array(z.string().trim().min(1).max(64)).min(1).max(30)]).optional(),
-    /**
-     * Which person field `owner` reads: a user field of the record type (an
-     * email's sentBy). The record type's owner without it.
-     */
+    /** Which person field `owner` reads (an email's sentBy); the record type's owner without it. */
     ownerField: field.optional(),
-    /** A pipeline's slug or id: deals in it only. Stages are a pipeline's own, so a stage needs one. */
+    /** A slug or id. Stages are a pipeline's own, so a stage needs one. */
     pipeline: z.string().trim().min(1).max(80).optional(),
-    /** Groups shown before the rest fold into "Other". Default 10. */
+    /** Default 10; the rest fold into "Other". */
     limit: z.number().int().min(1).max(50).optional(),
     sort: z.enum(SORTS).optional(),
   })
   .strict();
 
-/** A query as the engine runs it: parsed, with the count measure filled in. */
 export type ReportQuery = z.infer<typeof reportQuerySchema>;
-/** A query as it is saved or sent. */
 export type ReportQueryInput = z.input<typeof reportQuerySchema>;
 
 /**
- * Which of a result's numbers to list the records of: a group's `key` (null
- * for None), the folded `other`, a series point's `bucket`, or none of them for
- * every record the query counts.
+ * A group's `key` (null for None), the folded `other`, a series point's `bucket`, or none of them for
+ * every record counted.
  */
 const reportRecordsSchema = z
   .object({
@@ -175,7 +153,7 @@ const reportRecordsSchema = z
     bucket: reportDay.optional(),
     limit: z.number().int().min(1).max(200).optional(),
     offset: z.number().int().min(0).max(1_000_000).optional(),
-    /** A date or number field to order by, latest or highest first, each row then showing it; newest first without it. */
+    /** A date or number field, latest or highest first; newest first without it. */
     orderBy: field.optional(),
   })
   .strict()
@@ -186,7 +164,7 @@ const reportRecordsSchema = z
   });
 type ReportRecordsRequest = z.infer<typeof reportRecordsSchema>;
 
-/** Up to three of zod's issues as `path: message`, so the sentence names what to change. */
+/** Up to three, as `path: message`. */
 function parsed<T extends z.ZodTypeAny>(schema: T, input: unknown, root: string): z.output<T> {
   const result = schema.safeParse(input);
   if (result.success) return result.data;
@@ -205,26 +183,23 @@ export function parseReportRecords(input: unknown): ReportRecordsRequest {
   return parsed(reportRecordsSchema, input, "records");
 }
 
-/**
- * A number to draw, and when it is money the exact amount beside it: `value`
- * is in major units for a chart's scale only, `valueCentimes` is the figure.
- */
+/** For money, `value` is in major units for a chart's scale only; `valueCentimes` is the figure. */
 export interface ReportValue {
   value: number;
   valueCentimes?: string;
 }
 
 export interface ReportRow extends ReportValue {
-  /** What the group is, as the records hold it (a slug, an id, a code); null for None. */
+  /** As the records hold it (a slug, an id, a code); null for None. */
   key: string | null;
   label: string;
-  /** The list showing exactly these records, where a list can. */
+  /** Only where a list can show exactly these records. */
   href?: string;
-  /** With splitBy: the group's value for each of the result's `splits`, in their order. */
+  /** In the order of the result's `splits`. */
   parts?: ReportValue[];
 }
 
-/** One value of a second grouping; `other` is the rest of its values folded together. */
+/** `other` is the rest of its values folded together. */
 export interface ReportSplit {
   key: string | null;
   label: string;
@@ -250,14 +225,14 @@ export type ReportResult =
       currency?: string;
       rows: ReportRow[];
       other?: ReportValue & { parts?: ReportValue[] };
-      /** With splitBy: the second grouping's values, the largest first, the rest folded into one. */
+      /** The largest first, the rest folded into one. */
       splits?: ReportSplit[];
-      /** What a reader needs to read the numbers right: a multi-select counts a record once in each value it holds. */
+      /** Such as: a multi-select counts a record once in each value it holds. */
       note?: string;
     }
   | { kind: "series"; currency?: string; bucket: Bucket; points: ReportPoint[] };
 
-/** The records behind one number: `total` is that number for a count, and pages with limit and offset. */
+/** For a count, `total` is the number the report shows. */
 export interface ReportRecords {
   total: number;
   /** `value` is the orderBy field's, as text to show. */

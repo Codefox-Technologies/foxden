@@ -13,26 +13,12 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * `GET /api/files/<versionId>`: one document version's file, to Library alone
- * (phase 2), so a document moved into a
- * client space arrives with every version's bytes. Modelled on Corsac's route
- * of the same name.
- *
- * 1. **Authenticity.** `verifyFileRequest` against the pair's secret, for the
- *    app the request names, which must be Library: no other product reads
- *    Fennec's documents this way. The path is inside the signed string, so a
- *    captured request cannot be replayed for another version.
- * 2. **Tenancy.** The signed organisation must be this instance's.
- * 3. **Exportability.** A version the arrival scan found a credential in never
- *    leaves (its file is as uploaded, and only an admin takes it away here). A
- *    confidential document leaves only for the move, so only while client
- *    documents are kept in Library (`client_documents_in`): filing a copy and
- *    showing one in a room both run only while they are kept here, and never
- *    take a confidential one. Whatever is served is what the move's reference
- *    hashed: the stored file, or the stored text.
- *
- * The person behind the move was decided in Fennec (an admin's action); this
- * route decides only whether Library may have the file.
+ * One document version's file, to Library alone, for a document moved into a client space.
+ * 1. Authenticity: `verifyFileRequest`, for the app the request names, which must be Library. The path is
+ * signed, so a request cannot be replayed for another version.
+ * 2. Tenancy: the signed organisation must be this instance's.
+ * 3. Exportability: a version the scan found a credential in never leaves. A confidential document leaves
+ * only for the move, while client documents are kept in Library.
  */
 function refuse(code: FileFetchCode, status: number) {
   // A code, never prose: it lands in Library's logs.
@@ -73,7 +59,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ objectId: s
 
   console.info(`[library] served ${objectId}` + (verified.requestedBy ? ` for ${verified.requestedBy}` : ""));
   const headers: Record<string, string> = {
-    // The type it was stored as: Library reads the bytes on a server, and names them by it.
+    // The type it was stored as: Library names the bytes by it.
     "content-type": row.contentType,
     "content-disposition": attachmentDisposition(versionFileName(row.title, row)),
     "x-content-type-options": "nosniff",

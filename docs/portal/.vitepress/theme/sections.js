@@ -39,6 +39,8 @@ export const APPS = [
   { dir: 'culpeo', name: 'Culpeo', what: 'Support chat, with an agent that can answer', accent: '#8F6295', dark: '#D0ACD5' },
   { dir: 'cape', name: 'Cape', what: 'A call centre in the browser', accent: '#748D53', dark: '#A6BE8A' },
   { dir: 'library', name: 'Vulpes', what: 'Pages, documents and files, and the suite\'s file store', accent: '#2F7A6C', dark: '#7CC2B2' },
+  { dir: 'swift', name: 'Swift', what: 'Marketing: emails, posts, outreach, pages and ads', accent: '#067555', dark: '#8AE4BF' },
+  { dir: 'sechura', name: 'Sechura', what: 'Boards, automations, approvals and a client portal', accent: '#7839A5', dark: '#CC95FA' },
 ];
 
 export const svg = (name, size = 18) =>

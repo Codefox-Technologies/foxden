@@ -20,14 +20,12 @@ import { rulesFor } from "./required-fields";
 import { stageLabel } from "@/modules/leads/stage-labels";
 import { pipelineStages } from "@/db/schema";
 
-/** One field as `list_fields` answers it, and as Settings → Customize draws it. */
 export interface ListedField {
   key: string;
   label: string;
   type: FieldType;
   /** Shipped with Fennec: its key, type and label cannot change. False for an admin's own field. */
   builtin: boolean;
-  /** The option list behind a dropdown. */
   list?: string;
   /** The fixed values of a dropdown that has no list. */
   values?: readonly string[];
@@ -36,11 +34,9 @@ export interface ListedField {
   report?: BuiltinField["report"];
   /** With usage: how many of the type's records hold a value. */
   filled?: number;
-  /** A custom dropdown's options, in order (archived ones flagged). */
   options?: CustomOption[];
-  /** A custom field shown as a column on its list. */
   inList?: boolean;
-  /** A custom relation's record type: what its value is the id of (Corwin). */
+  /** A custom relation's record type. */
   target?: string;
   /** A custom money field's currencies, the default first. */
   currencies?: string[];
@@ -48,18 +44,17 @@ export interface ListedField {
   archived?: boolean;
   /** A built-in field an admin may hide (Settings → Customize, `hidden_fields`). */
   hideable?: true;
-  /** Hidden: off the record pages, forms and lists; its values kept and still read and written over MCP. */
+  /** Off the record pages, forms and lists; its values are kept and still read and written over MCP. */
   hidden?: true;
-  /** A built-in field an admin may require (Settings → Customize, `required_fields`). Every custom field may be. */
+  /** A built-in field an admin may require. Every custom field may be. */
   requirable?: true;
-  /** Required (Corwin): `from` null on every record, else the stage it holds from, with `stage` its name. */
+  /** `from` null on every record, else the stage it holds from, with `stage` its name. */
   required?: { from: string | null; stage?: string };
 }
 
 export interface ListedObject {
   object: ObjectKey;
   label: string;
-  /** Has a page under Settings → Customize. */
   customizable: boolean;
   /** With usage: how many records there are (contacts: not archived). */
   total?: number;
@@ -67,23 +62,17 @@ export interface ListedObject {
 }
 
 /**
- * The data model as people and agents read it: every record type, or the one
- * asked for, with its fields in catalogue order and in this instance's words
- * for a lead, an opportunity and a partner. A switched-off module's fields are left out.
- *
- * `withUsage` adds one scan per record type, counting the records and how many
- * hold a value in each field, so a field nobody fills reads as one.
+ * In this instance's words for a lead, an opportunity and a partner. A switched-off module's fields are
+ * left out. `withUsage` adds one scan per record type.
  */
 export async function listFields(
   db: DbOrTx,
   opts: { object?: ObjectKey; withUsage?: boolean } = {},
 ): Promise<ListedObject[]> {
-  // The record words and the hidden fields (Corwin).
   const nouns = await getSettings(db);
   await noteCallColumns(db);
   const listed: ListedObject[] = [];
   const custom = await listCustomFields(db);
-  // A rule's stage by name: a lead's from its labels, an opportunity's from its row.
   const stageNames = new Map(
     (await db.select({ id: pipelineStages.id, name: pipelineStages.name }).from(pipelineStages)).map((s) => [s.id, s.name]),
   );
@@ -94,12 +83,10 @@ export async function listFields(
     const stage = object === "lead" ? stageLabel(nouns.leadStageLabels, rule.from) : stageNames.get(rule.from);
     return { required: { from: rule.from, ...(stage ? { stage } : {}) } };
   };
-  // One at a time: with usage each is a scan, and seven at once would hold
-  // seven of the pool's connections for an answer nobody is waiting on.
-  // A switched-off module's record types are left out with it (partners).
+  // One at a time: with usage each is a scan, and all at once would hold several of the pool's connections.
   for (const object of (opts.object ? [opts.object] : OBJECT_KEYS).filter(objectOn)) {
     const fields = builtinFields(object);
-    // An admin's own fields follow the built-in ones (Corwin), archived ones last.
+    // An admin's own fields follow the built-in ones, archived ones last.
     const own = custom.filter((f) => f.entity === object);
     const usage = opts.withUsage ? await fillCounts(db, object, fields, own) : null;
     listed.push({
@@ -129,9 +116,8 @@ export async function listFields(
 }
 
 /**
- * ponytail: NULL is empty and anything else is filled, so a blank string
- * counts; telling "" apart needs a cast per column type, worth it once a
- * report shows a text column people blank rather than clear.
+ * NULL is empty and anything else is filled, so a blank string counts; telling "" apart needs a cast per
+ * column type.
  */
 async function fillCounts(db: DbOrTx, object: ObjectKey, fields: BuiltinField[], own: CustomField[]) {
   const def = OBJECTS[object];
@@ -140,7 +126,7 @@ async function fillCounts(db: DbOrTx, object: ObjectKey, fields: BuiltinField[],
     .select({
       total: sql<number>`count(*)::int`,
       ...Object.fromEntries(fields.map((field) => [`f_${field.key}`, sql<number>`count(${field.column})::int`])),
-      // A custom value is filled when its key is there: clearing one removes it.
+      // Clearing a custom value removes its key, so a key that is there is filled.
       ...Object.fromEntries(own.map((field) => [`c_${field.key}`, sql<number>`count(*) FILTER (WHERE ${column} ? ${field.key})::int`])),
     })
     .from(def.table)
@@ -148,7 +134,7 @@ async function fillCounts(db: DbOrTx, object: ObjectKey, fields: BuiltinField[],
   return (row ?? {}) as Record<string, number | undefined>;
 }
 
-/** A custom field as `list_fields` and Customize show it, with what the report engine may do with it. */
+/** With what the report engine may do with it. */
 function customListed(field: CustomField, usage: Record<string, number | undefined> | null): ListedField {
   const report = field.archived ? undefined : customReportFields([field])[0]?.report;
   return {

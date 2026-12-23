@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import type { FirstBootProvider } from "@codefox/shared/auth/first-owner.ts";
+import { setupComesFirst, type FirstBootProvider } from "@codefox/shared/auth/first-owner.ts";
 import { codefoxDoorName, firstBoot } from "@/lib/auth/codefox";
 import { needsSetup, setupTokenMissing } from "@/lib/auth/provision";
 import { env } from "@/lib/config/env";
@@ -16,15 +16,14 @@ const ERRORS: Record<string, string> = {
 };
 
 /**
- * First boot. With a door that proves an address (Codefox, Google, Microsoft), the first admin is whoever signs
- * in through it as `SEED_OWNER_EMAIL`, and this page only says so; with none, the first account made
- * here becomes the admin of the organisation its address belongs to.
+ * With a door that proves an address, the first admin is whoever signs in as `SEED_OWNER_EMAIL`; with
+ * none, the first account made here is.
  */
 export default async function SetupPage({ searchParams }: { searchParams: Promise<{ error?: string; token?: string }> }) {
-  if (!(await needsSetup(getDb()))) redirect("/login");
+  const door = firstBoot();
+  if (!setupComesFirst(door) || !(await needsSetup(getDb()))) redirect("/login");
   // `token` is the setup link `foxden init`'s hand-over prints: it fills the field, and the post still checks it.
   const { error, token } = await searchParams;
-  const door = firstBoot();
   const tokenNeeded = Boolean(env().LIBRARY_SETUP_TOKEN);
   const doorName = (d: FirstBootProvider) => (d === "codefox" ? codefoxDoorName() : d === "google" ? "Google" : "Microsoft");
 

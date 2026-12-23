@@ -32,19 +32,11 @@ import { getInstanceSettings } from "@/lib/settings";
 import { runChainAnchor, runTerminalSeal, runTimestamp, sha256hex } from "./pipeline";
 import { verifyTimestampToken } from "./tsa";
 
-/**
- * The seal pipeline end-to-end against real terminal transitions: documents
- * reach completed/declined/voided through the REAL ceremony and document
- * services, then runTerminalSeal/runTimestamp/runChainAnchor are driven
- * directly (the worker's dispatch is one line; the handlers are the system).
- * The mock TSA is the only TST source — no external network.
- */
+/** The mock TSA is the only timestamp source: no external network. */
 
 /**
- * Rig for the lost-race pinning test: while `artIds` is non-empty, every
- * newId("art") call pops from it (all other prefixes pass through). Lets a
- * test force a PRIMARY KEY collision on the revision insert — a real 23505
- * that is NOT a won seal race — deterministically.
+ * While `artIds` is non-empty, every newId("art") pops from it, so a test can force a primary key collision on
+ * the revision insert: a real 23505 that is not a won seal race.
  */
 const rigged = vi.hoisted(() => ({ artIds: [] as string[] }));
 vi.mock("@/lib/ids", async (importOriginal) => {
@@ -58,7 +50,6 @@ vi.mock("@/lib/ids", async (importOriginal) => {
 
 const meta = { ip: "203.0.113.5", userAgent: "vitest" };
 
-/** 1×1 red PNG — stampFields embeds signature images for real. */
 const PNG_1PX = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
   "base64",
@@ -68,7 +59,7 @@ let tsa: Awaited<ReturnType<typeof startMockTsa>>;
 const DEFAULT_TSA_URLS = ["http://timestamp.digicert.com", "https://timestamp.sectigo.com"];
 
 async function setTsaUrls(urls: string[]): Promise<void> {
-  await getInstanceSettings(db); // self-seeds the row
+  await getInstanceSettings(db);
   await db.update(instanceSettings).set({ tsaUrls: urls }).where(eq(instanceSettings.id, "default"));
 }
 
@@ -78,7 +69,7 @@ beforeAll(async () => {
 });
 
 const ownerIds: string[] = [];
-// The auth suite bootstraps against an EMPTY users table — leave it as found.
+// The auth suite needs an empty users table: leave it as found.
 afterAll(async () => {
   await setTsaUrls(DEFAULT_TSA_URLS);
   await tsa.close();
@@ -124,7 +115,6 @@ async function addSigner(docId: string, name: string, email: string): Promise<Re
   return addRecipient(db, docId, { name, email, role: "signer" });
 }
 
-/** Full real ceremony for one signer: view, consent, sign, complete. */
 async function signThrough(r: RecipientRow, fieldId: string): Promise<void> {
   const token = r.signingToken!;
   await loadCeremony(db, token);
@@ -134,17 +124,12 @@ async function signThrough(r: RecipientRow, fieldId: string): Promise<void> {
   await completeCeremony(db, token, meta);
 }
 
-/**
- * One-signer document driven to completed through the real ceremony, with
- * a signature, a hand-typed text value, and an auto-inserted date — the
- * real inserted-field shapes the stamper must render.
- */
 async function completedDoc(opts: { ownerId?: string | null; testMode?: boolean } = {}): Promise<string> {
   const docId = await makeDoc(opts);
   const ada = await addSigner(docId, "Ada", `ada-${docId}@x.com`);
   const sig = await makeField(docId, ada.id, "signature");
   const txt = await makeField(docId, ada.id, "text");
-  await makeField(docId, ada.id, "date"); // left empty — auto-fills at completion
+  await makeField(docId, ada.id, "date");
   await sendDocument(db, docId);
   const token = ada.signingToken!;
   await loadCeremony(db, token);
@@ -180,7 +165,6 @@ async function docRow(docId: string) {
   return row;
 }
 
-/** Page-1 text of a PDF, extracted with pdfjs (same library as the builder). */
 async function pageOneText(bytes: Buffer): Promise<string> {
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const task = pdfjs.getDocument({
@@ -217,10 +201,8 @@ describe("seal pipeline", () => {
     expect(sealJobs[0].payload).toEqual({ documentId: docId });
     expect(sealJobs[0].idempotencyKey).toBe(`seal:${docId}`);
 
-    // Completion notices moved into the pipeline — the transition sends none.
     expect(await emailJobs(docId, "completion")).toHaveLength(0);
 
-    // chain.anchor carries the completed event's head.
     const completed = (await listEvents(db, docId)).find((e) => e.type === "completed")!;
     const anchors = await jobsFor(docId, "chain.anchor");
     expect(anchors).toHaveLength(1);
@@ -229,7 +211,7 @@ describe("seal pipeline", () => {
       seq: completed.seq,
       headHash: completed.eventHash,
     });
-    expect(anchors[0].maxAttempts).toBe(11); // §6 TSA-outage parity with seal.timestamp
+    expect(anchors[0].maxAttempts).toBe(11); // the same backoff as seal.timestamp
 
     // Idempotency: a duplicate transition attempt and a raw duplicate enqueue both no-op.
     expect((await completeCeremony(db, bob.signingToken!, meta)).already).toBe(true);
@@ -249,7 +231,7 @@ describe("seal pipeline", () => {
     expect(rev.revision).toBe(1);
     expect(rev.kind).toBe("sealed");
     const stored = await getObject(rev.fileKey);
-    expect(sha256hex(stored)).toBe(rev.sha256); // row hash IS the stored object's hash
+    expect(sha256hex(stored)).toBe(rev.sha256);
 
     const sealed = (await listEvents(db, docId)).find((e) => e.type === "sealed")!;
     const payload = sealed.payload as { revision: number; sha256: string; kind: string; preSealSha256: string };
@@ -257,27 +239,25 @@ describe("seal pipeline", () => {
     expect(payload.sha256).toBe(rev.sha256);
     expect(payload.kind).toBe("sealed");
     expect(payload.preSealSha256).toMatch(/^[0-9a-f]{64}$/);
-    expect(payload.preSealSha256).not.toBe(rev.sha256); // pre-seal ≠ sealed bytes
+    expect(payload.preSealSha256).not.toBe(rev.sha256);
 
     const doc = await docRow(docId);
-    expect(doc.verificationToken).toBeTruthy(); // minted for the certificate's verify URL
+    expect(doc.verificationToken).toBeTruthy();
     expect(doc.certificateFileKey).toBeTruthy();
     const certBytes = await getObject(doc.certificateFileKey!);
     const certDoc = await PDFDocument.load(new Uint8Array(certBytes));
     expect(certDoc.getPageCount()).toBeGreaterThanOrEqual(1);
 
-    // The sealed artifact carries the certificate pages appended to the source page.
     const artifactDoc = await PDFDocument.load(new Uint8Array(stored), { updateMetadata: false });
     expect(artifactDoc.getPageCount()).toBe(1 + certDoc.getPageCount());
-    // Real ceremony values render into the sealed page (ruling-2 confirmation:
-    // stampFields never met an empty inserted value through the real flows).
+    // The real flows never insert an empty value, so each one renders.
     const text = await pageOneText(stored);
     expect(text).toContain("Ada Lovelace");
-    expect(text).toContain(new Date().toISOString().slice(0, 10)); // auto-inserted date
+    expect(text).toContain(new Date().toISOString().slice(0, 10));
 
     const tsJobs = await jobsFor(docId, "seal.timestamp");
     expect(tsJobs).toHaveLength(1);
-    expect(tsJobs[0].maxAttempts).toBe(11); // backoff spread ≈ 24–34 h (§6 window)
+    expect(tsJobs[0].maxAttempts).toBe(11); // backoff spreads over about 24 to 34 h
     const ecJobs = await jobsFor(docId, "email.completion");
     expect(ecJobs).toHaveLength(1);
     expect(ecJobs[0].payload.awaitTimestamp).toBe(true);
@@ -303,9 +283,8 @@ describe("seal pipeline", () => {
         .length,
     ).toBe(jobsBefore.length);
 
-    // Crash-after-commit recovery: with the follow-up jobs gone, a re-run
-    // re-enqueues them (idempotency keys make that safe) instead of
-    // returning blind on the existing revision.
+    // Crash after commit: with the follow-up jobs gone, a re-run enqueues them again instead of returning on the
+    // existing revision.
     await db
       .delete(jobOutbox)
       .where(dsql`${jobOutbox.kind} in ('seal.timestamp', 'email.completion')
@@ -323,10 +302,7 @@ describe("seal pipeline", () => {
     await sendDocument(db, docId);
     await loadCeremony(db, ada.signingToken!);
     await declineCeremony(db, ada.signingToken!, { reason: "Terms unacceptable" }, meta);
-    // A torn completed+declined state is no longer forceable — migration 0007's
-    // single-terminal CHECK constraint rejects it — so deriveStatus precedence
-    // is guaranteed at the DB level (unit-tested in lifecycle.test) and the seal
-    // simply renders the one terminal outcome.
+    // A CHECK constraint refuses completed and declined together, so the seal renders one terminal outcome.
 
     await runTerminalSeal(db, docId);
 
@@ -343,7 +319,7 @@ describe("seal pipeline", () => {
     await runTerminalSeal(db, docId);
 
     expect(await revisions(docId)).toHaveLength(1);
-    expect(await jobsFor(docId, "seal.timestamp")).toHaveLength(0); // §8: no TSA in test mode
+    expect(await jobsFor(docId, "seal.timestamp")).toHaveLength(0); // no timestamp in test mode
     const ecJobs = await jobsFor(docId, "email.completion");
     expect(ecJobs).toHaveLength(1);
     expect(ecJobs[0].payload.awaitTimestamp).toBe(false);
@@ -401,7 +377,7 @@ describe("seal pipeline", () => {
     expect(alerts[0].payload.to).toBe(owner.email);
     expect(String(alerts[0].payload.subject)).toContain("Trusted timestamp failed");
     expect(String(alerts[0].payload.text)).toContain("sealed"); // artifact stands sealed without trusted time
-    expect(await revisions(docId)).toHaveLength(1); // no revision 2 fabricated
+    expect(await revisions(docId)).toHaveLength(1);
   });
 
   it("8. decline path: notices carry the chain head, chain.anchor carries the declined event", async () => {
@@ -432,7 +408,7 @@ describe("seal pipeline", () => {
       headHash: declined.eventHash,
     });
     expect(anchors[0].idempotencyKey).toBe(`anchor:${docId}:${declined.seq}`);
-    expect(anchors[0].maxAttempts).toBe(11); // §6 TSA-outage parity with seal.timestamp
+    expect(anchors[0].maxAttempts).toBe(11); // the same backoff as seal.timestamp
   });
 
   it("9. void path wiring + runChainAnchor: anchor row verifies against the head hash", async () => {
@@ -456,7 +432,7 @@ describe("seal pipeline", () => {
       seq: voided.seq,
       headHash: voided.eventHash,
     });
-    expect(anchorJobs[0].maxAttempts).toBe(11); // §6 TSA-outage parity with seal.timestamp
+    expect(anchorJobs[0].maxAttempts).toBe(11); // the same backoff as seal.timestamp
 
     await runChainAnchor(db, { documentId: docId, seq: voided.seq, headHash: voided.eventHash });
 
@@ -470,7 +446,6 @@ describe("seal pipeline", () => {
     const verdict = await verifyTimestampToken(rows[0].tst, digest);
     expect(verdict.ok).toBe(true);
 
-    // Re-run: onConflictDoNothing on (document_id, seq) — still one anchor.
     await runChainAnchor(db, { documentId: docId, seq: voided.seq, headHash: voided.eventHash });
     expect(
       await db.select().from(chainAnchors).where(eq(chainAnchors.documentId, docId)),
@@ -481,16 +456,15 @@ describe("seal pipeline", () => {
     const docId = await completedDoc();
     await runTerminalSeal(db, docId);
 
-    // Seed a foreign artifact row, then rig the revision-2 insert's id to
-    // collide with its PRIMARY KEY: a genuine 23505 from the revision
-    // insert that does NOT mean another worker timestamped this document.
+    // Collide the revision-2 insert's id with another document's artifact: a genuine 23505 that does not mean
+    // another worker timestamped this document.
     const otherDoc = await makeDoc();
     const collidingId = `art_collide_${otherDoc.slice(-8)}`;
     await db.insert(artifactRevisions).values({
       id: collidingId, documentId: otherDoc, revision: 1, kind: "sealed",
       sha256: "0".repeat(64), fileKey: `artifacts/${otherDoc}/seed.pdf`,
     });
-    rigged.artIds.push(collidingId, collidingId); // r2 file-key nonce + row id
+    rigged.artIds.push(collidingId, collidingId);
     try {
       await expect(
         runTimestamp(db, docId, { attempts: 1, maxAttempts: 11 }),
@@ -498,8 +472,7 @@ describe("seal pipeline", () => {
     } finally {
       rigged.artIds.length = 0;
     }
-    // The swallow must NOT have fired: no revision 2, no timestamped event —
-    // the job fails loudly and retries instead of completing sealed-but-lost.
+    // It must not be swallowed: the job fails loudly and retries.
     expect(await revisions(docId)).toHaveLength(1);
     expect((await listEvents(db, docId)).find((e) => e.type === "timestamped")).toBeUndefined();
   });
@@ -533,7 +506,6 @@ describe("seal pipeline", () => {
     const certBytes = await getObject(doc.certificateFileKey!);
     const certDoc = await PDFDocument.load(new Uint8Array(certBytes));
     expect(certDoc.getPageCount()).toBeGreaterThanOrEqual(1);
-    // The whole artifact (source page + certificate pages) parses too.
     const artifactDoc = await PDFDocument.load(new Uint8Array(artifact), { updateMetadata: false });
     expect(artifactDoc.getPageCount()).toBe(1 + certDoc.getPageCount());
   });
@@ -541,8 +513,7 @@ describe("seal pipeline", () => {
   it("13. exhausted seal attempts: ops alert to the owner, error still rethrown; non-final attempts stay silent", async () => {
     const owner = await makeOwner();
     const docId = await completedDoc({ ownerId: owner.id });
-    // Rig the seal to fail: point the document at a source object that
-    // does not exist — getObject throws on every attempt.
+    // The document points at a source object that does not exist, so getObject throws every time.
     await db
       .update(documents)
       .set({ sourceFileKey: `sources/${docId}/missing.pdf` })
@@ -558,14 +529,13 @@ describe("seal pipeline", () => {
     expect(alerts).toHaveLength(1);
     expect(alerts[0].payload.to).toBe(owner.email);
     expect(String(alerts[0].payload.subject)).toContain("Sealing failed");
-    expect(String(alerts[0].payload.subject)).toContain("Seal Pipeline NDA"); // subject names the doc
+    expect(String(alerts[0].payload.subject)).toContain("Seal Pipeline NDA");
     expect(String(alerts[0].payload.text)).toContain("5 attempts");
     expect(String(alerts[0].payload.text)).toContain("No sealed document");
-    expect(await revisions(docId)).toHaveLength(0); // nothing was sealed
-    expect(await jobsFor(docId, "email.completion")).toHaveLength(0); // and nothing downstream fired
+    expect(await revisions(docId)).toHaveLength(0);
+    expect(await jobsFor(docId, "email.completion")).toHaveLength(0);
 
-    // The hourly re-arm gives the dead seal a fresh budget; dying again must
-    // not write to the owner again (one alert an hour, forever).
+    // The hourly re-arm gives the dead seal a fresh budget; dying again must not write to the owner again.
     await expect(runTerminalSeal(db, docId, { attempts: 5, maxAttempts: 5 })).rejects.toThrow();
     expect(await emailJobs(docId, "ops_alert")).toHaveLength(1);
   });
@@ -575,15 +545,14 @@ describe("seal pipeline", () => {
     const ada = await addSigner(docId, "Ada", "ada@x.com");
     await makeField(docId, ada.id, "signature");
     await sendDocument(db, docId);
-    // Past expiresAt + the durable `expired` audit event — the sweep's
-    // transition shape (there is no expired timestamp column).
+    // Expired by expiresAt and the `expired` audit event: there is no expired timestamp column.
     await db
       .update(documents)
       .set({ expiresAt: new Date(Date.now() - 3600e3) })
       .where(eq(documents.id, docId));
     await appendEvent(db, { documentId: docId, type: "expired", payload: {} });
 
-    await runTerminalSeal(db, docId); // guard accepts expired — no "not terminal" throw
+    await runTerminalSeal(db, docId); // the guard accepts expired
 
     const revs = await revisions(docId);
     expect(revs).toHaveLength(1);
@@ -598,7 +567,6 @@ describe("seal pipeline", () => {
 });
 
 describe("seal pipeline, choice fields", () => {
-  /** Every page's text of a PDF, joined. */
   async function allText(bytes: Buffer): Promise<string> {
     const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
     const task = pdfjs.getDocument({
@@ -649,7 +617,7 @@ describe("seal pipeline, choice fields", () => {
     expect(page).not.toContain("Starter"); // the unpicked options are never drawn
 
     const certificate = await allText(await getObject((await docRow(docId)).certificateFileKey!));
-    expect(certificate.toLowerCase()).toContain("plan"); // the certificate sets labels in caps
+    expect(certificate.toLowerCase()).toContain("plan");
     expect(certificate).toContain("Enterprise");
     expect(certificate.toLowerCase()).toContain("billing");
     expect(certificate).toContain("Yearly");

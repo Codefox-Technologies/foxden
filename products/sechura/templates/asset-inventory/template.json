@@ -1,0 +1,258 @@
+{
+  "format": "workspace.config.v1",
+  "template": {
+    "key": "inventory",
+    "name": "Assets and inventory",
+    "version": "1.0.0",
+    "description": "Know what you own and where it is: every asset with its tag, category, who has it, cost and warranty date, as a table, cards or a warranty calendar. A stock board keeps consumables and spares with their reorder level and shows what needs ordering. Whoever manages an asset hears a month before its warranty ends, and an asset back in stock is unassigned by itself.",
+    "summary": "Equipment by asset tag and who has it, warranty dates, and stock to reorder.",
+    "category": "operations",
+    "icon": "box",
+    "colour": "clay"
+  },
+  "types": [
+    {
+      "key": "asset",
+      "name": "Asset",
+      "numberPrefix": "AST",
+      "fields": [
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "stages": [
+            {"key": "in_stock", "label": "In stock", "category": "open", "colour": "sky", "position": 0},
+            {"key": "assigned", "label": "Assigned", "category": "open", "colour": "moss", "position": 1},
+            {"key": "in_repair", "label": "In repair", "category": "waiting", "colour": "sand", "position": 2},
+            {"key": "lost", "label": "Lost", "category": "cancelled", "colour": "rose", "position": 3},
+            {"key": "retired", "label": "Retired", "category": "done", "colour": "grey", "position": 4}
+          ],
+          "position": 0
+        },
+        {"key": "asset_tag", "name": "Asset tag", "type": "text", "unique": true, "position": 1},
+        {
+          "key": "category",
+          "name": "Category",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Laptop", "colour": "indigo"},
+              {"label": "Monitor", "colour": "sky"},
+              {"label": "Phone", "colour": "plum"},
+              {"label": "Tablet", "colour": "teal"},
+              {"label": "Furniture", "colour": "sand"},
+              {"label": "Tool", "colour": "clay"}
+            ]
+          },
+          "position": 2
+        },
+        {"key": "assigned_to", "name": "Assigned to", "type": "person", "position": 3},
+        {"key": "managed_by", "name": "Managed by", "type": "person", "position": 4},
+        {
+          "key": "location",
+          "name": "Location",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Head office", "colour": "indigo"},
+              {"label": "Warehouse", "colour": "clay"},
+              {"label": "With the person", "colour": "moss"}
+            ]
+          },
+          "position": 5
+        },
+        {"key": "serial", "name": "Serial number", "type": "text", "position": 6},
+        {"key": "purchased", "name": "Purchased", "type": "date", "position": 7},
+        {"key": "cost", "name": "Cost", "type": "currency", "options": {"currency": "GBP"}, "position": 8},
+        {"key": "supplier", "name": "Supplier", "type": "text", "position": 9},
+        {"key": "warranty_until", "name": "Warranty until", "type": "date", "position": 10},
+        {"key": "photo", "name": "Photo", "type": "file", "position": 11},
+        {"key": "notes", "name": "Notes", "type": "long_text", "position": 12}
+      ]
+    },
+    {
+      "key": "stock_item",
+      "name": "Stock item",
+      "numberPrefix": "STK",
+      "fields": [
+        {"key": "quantity", "name": "In stock", "type": "number", "position": 0},
+        {
+          "key": "reorder_at",
+          "name": "Reorder at",
+          "type": "number",
+          "description": "Order more when stock falls to this.",
+          "position": 1
+        },
+        {
+          "key": "reorder",
+          "name": "Reorder",
+          "type": "formula",
+          "options": {"formula": "IF({quantity} <= {reorder_at}, \"Reorder\", \"OK\")"},
+          "position": 2
+        },
+        {
+          "key": "unit",
+          "name": "Unit",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Each", "colour": "grey"},
+              {"label": "Box", "colour": "sky"},
+              {"label": "Pack", "colour": "teal"},
+              {"label": "Roll", "colour": "sand"}
+            ]
+          },
+          "position": 3
+        },
+        {
+          "key": "store",
+          "name": "Kept in",
+          "type": "select",
+          "options": {"choices": [{"label": "Head office", "colour": "indigo"}, {"label": "Warehouse", "colour": "clay"}]},
+          "position": 4
+        },
+        {"key": "supplier", "name": "Supplier", "type": "text", "position": 5},
+        {"key": "unit_cost", "name": "Unit cost", "type": "currency", "options": {"currency": "GBP"}, "position": 6},
+        {"key": "last_ordered", "name": "Last ordered", "type": "date", "position": 7}
+      ]
+    }
+  ],
+  "boards": [
+    {
+      "key": "assets",
+      "name": "Assets",
+      "objectType": "asset",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Equipment you own, who has it and when its warranty ends.",
+      "views": [
+        {
+          "key": "all",
+          "name": "All assets",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "asset_tag"}, "dir": "asc"}],
+            "groupBy": {"field": "category"},
+            "columns": [
+              "title",
+              "asset_tag",
+              "status",
+              "category",
+              "assigned_to",
+              "location",
+              "purchased",
+              "cost",
+              "warranty_until"
+            ],
+            "summaries": {"cost": "sum", "status": "distribution"}
+          },
+          "position": 0
+        },
+        {
+          "key": "cards",
+          "name": "Cards",
+          "kind": "gallery",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": {"field": "category"},
+            "columns": ["asset_tag", "status", "assigned_to", "location"],
+            "gallery": {"coverField": "photo", "size": "m", "fit": "crop"}
+          },
+          "position": 1
+        },
+        {
+          "key": "warranty",
+          "name": "Warranty ends",
+          "kind": "calendar",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "asset_tag"],
+            "calendar": {"startField": "warranty_until", "endField": null}
+          },
+          "position": 2
+        },
+        {
+          "key": "board",
+          "name": "By status",
+          "kind": "kanban",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "asset_tag", "assigned_to"],
+            "kanban": {"statusField": "status"}
+          },
+          "position": 3
+        }
+      ]
+    },
+    {
+      "key": "stock",
+      "name": "Stock",
+      "objectType": "stock_item",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Consumables and spares, and what needs ordering.",
+      "views": [
+        {
+          "key": "all",
+          "name": "All stock",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"attr": "title"}, "dir": "asc"}],
+            "groupBy": {"field": "store"},
+            "columns": ["title", "quantity", "reorder_at", "reorder", "unit", "store", "supplier", "unit_cost", "last_ordered"]
+          },
+          "position": 0
+        },
+        {
+          "key": "reorder",
+          "name": "To reorder",
+          "kind": "table",
+          "definition": {
+            "filter": {"op": "eq", "left": {"field": "reorder"}, "right": "Reorder"},
+            "sort": [{"operand": {"field": "quantity"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "quantity", "reorder_at", "supplier", "last_ordered"]
+          },
+          "position": 1
+        }
+      ]
+    }
+  ],
+  "automations": [
+    {
+      "key": "warranty",
+      "name": "Warranty ends in 30 days → manager told",
+      "objectType": "asset",
+      "boards": ["assets"],
+      "definition": {
+        "trigger": {"kind": "date.reached", "field": "warranty_until", "offset": "-30d"},
+        "conditions": {"op": "not_in", "left": {"field": "status"}, "right": ["retired", "lost"]},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "managed_by"}],
+            "message": "The warranty on {{record.title}} ends in 30 days"
+          }
+        ]
+      }
+    },
+    {
+      "key": "returned",
+      "name": "Back in stock → assignee cleared",
+      "objectType": "asset",
+      "boards": ["assets"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "in_stock"},
+        "actions": [{"kind": "clear_field", "field": "assigned_to"}]
+      }
+    }
+  ]
+}

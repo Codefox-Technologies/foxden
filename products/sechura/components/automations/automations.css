@@ -1,0 +1,210 @@
+/* Automations (lane RS, C23): builder, review, run viewer. Layout only, on chassis
+   variables; the design lane restyles Sechura as a whole later (design/teardown.md). */
+
+.wl-auto-cols { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 1100px) { .wl-auto-cols { grid-template-columns: minmax(0, 1fr); } }
+.wl-auto-stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.wl-auto-card { padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.wl-auto-card > .fx-card-head { margin: 0; }
+
+/* The plain-language definition: trigger, conditions, then numbered steps. */
+.wl-auto-sentence { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.wl-auto-sentence li { display: flex; gap: 10px; align-items: baseline; padding-left: calc(var(--depth, 0) * 22px); }
+.wl-auto-tag { flex: none; min-width: 52px; font-size: var(--fx-text-xs, 12px); font-weight: var(--fx-weight-label); letter-spacing: .04em; text-transform: uppercase; color: var(--fx-muted); }
+.wl-auto-tag[data-tone="accent"] { color: var(--fx-accent-ink); }
+
+/* Steps of a run (recorded) or a plan (replay / shadow). */
+.wl-auto-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--fx-line); border-radius: var(--sx-r-panel); background: var(--fx-surface); }
+.wl-auto-step { display: grid; grid-template-columns: 28px minmax(140px, 220px) minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 12px; border-top: 1px solid var(--fx-line); min-width: 0; }
+.wl-auto-step:first-child { border-top: 0; }
+.wl-auto-step[data-depth="1"] { padding-left: 40px; }
+.wl-auto-step-n { display: inline-grid; place-items: center; background: var(--fx-surface-2); color: var(--fx-muted); }
+.wl-auto-step-kind { font-weight: var(--fx-weight-label); }
+.wl-auto-step-line { color: var(--fx-ink); overflow-wrap: anywhere; }
+.wl-auto-step-meta { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 700px) { .wl-auto-step { grid-template-columns: 28px minmax(0, 1fr); } .wl-auto-step-line, .wl-auto-step-meta { grid-column: 2; justify-content: flex-start; } }
+
+/* Information flows (ruling 7 guardrail 1): one line each, a cross-audience one marked. */
+.wl-auto-flows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.wl-auto-flow { display: flex; gap: 8px; align-items: baseline; padding: 8px 12px; border-radius: var(--sx-r-control); background: var(--fx-surface-tint); border-left: 3px solid var(--fx-line); }
+.wl-auto-flow[data-cross="true"] { border-left-color: var(--fx-danger); }
+.wl-auto-flow code, .wl-auto-diff code { font-family: var(--font-fragment-mono), var(--brand-font-mono), ui-monospace, monospace; font-size: var(--fx-text-sm); }
+
+/* The diff of a changed automation. */
+.wl-auto-diff { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--fx-text-ui); }
+.wl-auto-diff li { padding: 4px 10px; border-radius: var(--sx-r-control); white-space: pre-wrap; }
+.wl-auto-diff li[data-change="add"] { background: color-mix(in srgb, var(--fx-success) 10%, transparent); }
+.wl-auto-diff li[data-change="del"] { background: color-mix(in srgb, var(--fx-danger) 10%, transparent); text-decoration: line-through; color: var(--fx-muted); }
+.wl-auto-diff li::before { content: attr(data-sign); display: inline-block; width: 16px; color: var(--fx-muted); }
+
+/* The builder: three numbered sections, then the step cards. */
+.wl-auto-builder { display: flex; flex-direction: column; gap: 16px; max-width: 980px; }
+.wl-auto-section-head { display: flex; align-items: center; gap: 10px; margin: 0; font-size: var(--sx-text-lg); font-weight: var(--sx-weight-strong); }
+.wl-auto-inline label { display: flex; flex-direction: column; gap: 4px; font-size: var(--fx-text-sm); color: var(--fx-muted); }
+.wl-auto-inline { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+.wl-auto-inline .fx-input, .wl-auto-inline .fx-select { min-width: 140px; }
+.wl-auto-action { padding: 12px; border: 1px solid var(--fx-line); border-radius: var(--sx-r-panel); background: var(--fx-surface); display: flex; flex-direction: column; gap: 10px; }
+.wl-auto-json { width: 100%; font-family: var(--font-fragment-mono), var(--brand-font-mono), ui-monospace, monospace; font-size: var(--fx-text-sm); }
+.wl-auto-checks { display: flex; gap: 12px; flex-wrap: wrap; }
+.wl-auto-answer { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; border: 0; font-size: var(--fx-text-sm); }
+.wl-auto-checks label { flex-direction: row; align-items: center; gap: 6px; color: var(--fx-ink); }
+.wl-auto-foot { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; position: sticky; bottom: 0; padding: 12px 0; background: var(--fx-ground); border-top: 1px solid var(--fx-line); }
+.wl-auto-issues { margin: 0; padding-left: 16px; color: var(--fx-danger-ink); font-size: var(--fx-text-sm); }
+
+/* ── The recipe (lane RD-FD): the builder reads as a sentence you click ───────
+ * When / Only if / Then are coloured clauses joined by a rail. Every choice is a
+ * token in its clause's colour: tinted at rest, underlined so it reads as a
+ * choice, filled solid while its picker is open. A step is a lifted card whose
+ * verb starts the sentence. The pickers and inputs are the same controls as
+ * before (their accessible names are unchanged); only the words between them and
+ * the layout are new. */
+.sx-recipe-builder { gap: 12px; }
+.sx-recipe { position: relative; padding: 0; overflow: visible; }
+.sx-recipe-title { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 16px 20px 12px; border-bottom: 1px solid var(--fx-line-soft); }
+.sx-recipe-name {
+  flex: 1 1 320px; min-width: 0; height: 44px; margin-left: -10px; padding: 0 10px; box-sizing: border-box;
+  border: 1px solid transparent; border-radius: var(--sx-r-control); background: transparent; color: var(--fx-ink);
+  font: var(--sx-weight-strong) var(--sx-text-2xl-sm)/1.2 var(--sx-font-title); letter-spacing: var(--sx-track-title);
+  transition: background-color var(--sx-dur-quick) var(--sx-ease-standard), border-color var(--sx-dur-quick) var(--sx-ease-standard), box-shadow var(--sx-dur-quick) var(--sx-ease-standard);
+}
+.sx-recipe-name::placeholder { color: var(--fx-muted-soft); }
+.sx-recipe-name:hover { background: var(--fx-surface-2); }
+.sx-recipe-name:focus { outline: none; background: var(--fx-surface); border-color: var(--fx-accent); box-shadow: 0 0 0 3px var(--sx-ring); }
+.sx-recipe-key { display: inline-flex; align-items: center; gap: 8px; font-size: var(--sx-text-xs); font-weight: var(--sx-weight-medium); color: var(--fx-muted); }
+.sx-recipe-key .fx-input { width: 220px; }
+
+.sx-clauses { list-style: none; margin: 0; padding: 20px 20px 4px; display: flex; flex-direction: column; }
+.sx-clause {
+  --tok: var(--wl-colour-sky); --tok-fill: var(--wl-colour-sky-fill); --tok-on: var(--wl-colour-sky-on); --tok-tint: var(--wl-colour-sky-tint); --tok-ink: var(--wl-colour-sky-ink);
+  position: relative; display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 16px; padding-bottom: 20px;
+}
+.sx-clause[data-clause="if"] { --tok: var(--wl-colour-clay); --tok-fill: var(--wl-colour-clay-fill); --tok-on: var(--wl-colour-clay-on); --tok-tint: var(--wl-colour-clay-tint); --tok-ink: var(--wl-colour-clay-ink); }
+.sx-clause[data-clause="then"] { --tok: var(--wl-colour-moss); --tok-fill: var(--wl-colour-moss-fill); --tok-on: var(--wl-colour-moss-on); --tok-tint: var(--wl-colour-moss-tint); --tok-ink: var(--wl-colour-moss-ink); }
+.sx-clause::before { content: ""; position: absolute; left: 43px; top: 30px; bottom: 0; width: 2px; border-radius: var(--sx-r-mark); background: var(--fx-line); }
+.sx-clause:last-child::before { display: none; }
+.sx-clause-badge {
+  position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; align-self: start; box-sizing: border-box;
+  width: 88px; margin: 1px 0 0;
+  background: var(--tok-fill); color: var(--tok-on); font: var(--sx-weight-strong) 13px/1 var(--sx-font-ui); letter-spacing: 0.01em;
+}
+.sx-clause-body { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+
+.sx-sentence { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; min-height: 32px; font-size: var(--sx-text-lg); line-height: 1.4; color: var(--fx-ink); }
+.sx-word { color: var(--fx-muted); font-size: var(--sx-text-lg); }
+.sx-always { margin: 0; display: flex; align-items: center; min-height: 32px; }
+.sx-joiner { min-width: 26px; font-weight: var(--sx-weight-strong); color: var(--tok-ink); }
+.fx-shell .sx-recipe .sx-sentence .wl-auto-inline { display: contents; }
+.fx-shell .sx-recipe .sx-sentence label { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; min-width: 0; font-size: var(--sx-text-lg); font-weight: var(--sx-weight-regular); color: var(--fx-muted); }
+.fx-shell .sx-recipe .sx-sentence label:has(> textarea) { flex-direction: column; align-items: stretch; flex-basis: 100%; gap: 6px; font-size: var(--sx-text-sm); }
+.fx-shell .sx-recipe .sx-sentence > :is(p, fieldset, textarea, div:not(.wl-auto-inline)),
+.fx-shell .sx-recipe .sx-sentence .wl-auto-inline > p { flex-basis: 100%; margin: 2px 0 0; }
+
+/* A token: the picker's button, in the clause's colour. */
+.fx-shell .sx-recipe .sx-sentence .fx-select-trigger {
+  width: auto; min-width: 0; max-width: 340px; min-height: var(--fx-control-h-sm); padding: 0 var(--sx-space-8) 0 var(--sx-space-3);
+  border: 0; border-radius: var(--sx-r-control); background-color: var(--tok-tint); color: var(--tok-ink);
+  font-size: var(--sx-text-lg); font-weight: var(--sx-weight-strong); box-shadow: inset 0 -2px 0 var(--tok);
+  background-position: calc(100% - 16px) 55%, calc(100% - 11px) 55%;
+  transition: background-color var(--sx-dur-quick) var(--sx-ease-standard), color var(--sx-dur-quick) var(--sx-ease-standard), box-shadow var(--sx-dur-quick) var(--sx-ease-standard), transform var(--sx-dur-instant) var(--sx-ease-standard);
+}
+.fx-shell .sx-recipe .sx-sentence .fx-select-trigger:hover:not(:disabled) { background-color: color-mix(in srgb, var(--tok) 24%, var(--fx-surface)); box-shadow: inset 0 -2px 0 var(--tok); }
+.fx-shell .sx-recipe .sx-sentence .fx-select-trigger:active:not(:disabled) { transform: scale(var(--sx-press-scale)); }
+.fx-shell .sx-recipe .sx-sentence .fx-select-trigger[aria-expanded="true"]:not(:disabled) { background-color: var(--tok-fill); color: var(--tok-on); box-shadow: none; }
+.fx-shell .sx-recipe .sx-sentence .fx-select-trigger:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 2px; box-shadow: inset 0 -2px 0 var(--tok); }
+.fx-shell .sx-recipe .sx-sentence .fx-select-trigger:disabled { opacity: 1; background-color: transparent; background-image: none; padding-right: 4px; color: var(--fx-ink); box-shadow: none; }
+.fx-shell .sx-recipe .sx-sentence .fx-select-value { color: inherit; }
+/* Nothing picked yet: a dashed slot, so a gap in the sentence asks to be filled. */
+.fx-shell .sx-recipe .sx-sentence .fx-select-trigger:has(> .fx-select-value[data-placeholder]) {
+  background-color: transparent; color: var(--tok-ink); font-weight: var(--sx-weight-medium); box-shadow: none; outline: 1.5px dashed var(--tok); outline-offset: -1.5px;
+}
+.fx-shell .sx-recipe .sx-sentence .fx-select-trigger:has(> .fx-select-value[data-placeholder]):hover:not(:disabled) { background-color: var(--tok-tint); }
+
+/* Typed values in a sentence: a field, sized to what it holds. */
+.fx-shell .sx-recipe .sx-sentence .fx-input { width: auto; flex: 1 1 220px; min-width: 180px; max-width: 460px; min-height: 32px; font-size: var(--sx-text-md); }
+.fx-shell .sx-recipe .sx-sentence .fx-input.sx-input-short { flex: 0 1 170px; min-width: 120px; }
+.fx-shell .sx-recipe .sx-sentence .fx-input.sx-input-num { flex: 0 0 76px; width: 76px; min-width: 0; }
+
+/* A step: a lifted card, its number on the rail's side, its tools at the end. */
+.fx-shell .sx-recipe .sx-rstep {
+  display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 10px 10px 10px 12px;
+  border: 1px solid var(--fx-line); border-radius: var(--sx-r-card); background: var(--fx-surface); box-shadow: var(--sx-elev-1);
+  transition: border-color var(--sx-dur-quick) var(--sx-ease-standard), box-shadow var(--sx-dur-base) var(--sx-ease-enter);
+}
+.fx-shell .sx-recipe .sx-rstep:hover, .fx-shell .sx-recipe .sx-rstep:focus-within { border-color: color-mix(in srgb, var(--tok) 50%, var(--fx-line)); box-shadow: var(--sx-elev-2); }
+@starting-style { .fx-shell .sx-recipe .sx-rstep { box-shadow: 0 0 0 3px color-mix(in srgb, var(--tok) 30%, transparent); } }
+.sx-rstep-n { margin-top: 2px; background: var(--tok-tint); color: var(--tok-ink); }
+.sx-rstep-verb { color: var(--fx-ink); font-weight: var(--sx-weight-strong); }
+.sx-rstep-tools { display: flex; gap: 2px; align-items: center; opacity: 0.6; transition: opacity var(--sx-dur-quick) var(--sx-ease-standard); }
+.sx-rstep:hover .sx-rstep-tools, .sx-rstep:focus-within .sx-rstep-tools { opacity: 1; }
+.sx-cond-remove { opacity: 0.6; }
+.sx-cond:hover .sx-cond-remove, .sx-cond-remove:focus-visible { opacity: 1; }
+.fx-shell .sx-recipe .sx-add { color: var(--tok-ink); }
+.fx-shell .sx-recipe .sx-add:not(:disabled):hover { background: var(--tok-tint); }
+
+/* How it goes live: the closing sentence, in the accent. */
+.sx-recipe-live {
+  --tok: var(--fx-accent); --tok-fill: var(--fx-accent-fill); --tok-on: var(--fx-accent-fill-ink); --tok-tint: var(--fx-accent-soft); --tok-ink: var(--fx-accent-ink);
+  display: flex; flex-direction: column; gap: 10px; padding: 12px 20px 16px; border-top: 1px solid var(--fx-line-soft);
+  border-radius: 0 0 var(--sx-r-panel) var(--sx-r-panel); background: color-mix(in srgb, var(--fx-surface-2) 50%, var(--fx-surface));
+}
+.sx-recipe-live .sx-auto-legend { padding-bottom: 6px; }
+.sx-recipe-json { display: flex; flex-direction: column; gap: 12px; padding: 16px 20px; }
+.sx-recipe-more { padding: 0 4px; }
+
+@media (max-width: 640px) {
+  .sx-recipe-title, .sx-clauses, .sx-recipe-live { padding-inline: 16px; }
+  .sx-clause { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .sx-clause::before { display: none; }
+  .sx-clause-badge { justify-self: start; width: auto; }
+  .fx-shell .sx-recipe .sx-rstep { grid-template-columns: 26px minmax(0, 1fr); }
+  .sx-rstep-tools { grid-column: 2; opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .fx-shell .sx-recipe .sx-rstep, .sx-rstep-tools { transition: none; } }
+
+/* The automation described (review, its page): the same clause colours as the builder. */
+.fx-shell .wl-auto-sentence .wl-auto-tag[data-clause] {
+  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; margin: 0; text-transform: none;
+}
+.fx-shell .wl-auto-sentence .wl-auto-tag[data-clause="when"] { background: var(--wl-colour-sky-fill); color: var(--wl-colour-sky-on); }
+.fx-shell .wl-auto-sentence .wl-auto-tag[data-clause="if"] { background: var(--wl-colour-clay-fill); color: var(--wl-colour-clay-on); }
+.fx-shell .wl-auto-sentence li > .wl-auto-tag[data-clause="then"]:not(:empty) { margin: 0 48px 0 0;
+  background: var(--wl-colour-moss-tint); color: var(--wl-colour-moss-ink);
+}
+.fx-shell .wl-auto-sentence li > .wl-auto-tag[data-clause="then"]:empty { flex: 0 0 72px; min-width: 72px; background: none; }
+
+/* Recipes: a card per "when this, do that", the two clauses as coloured icons and tokens. */
+.sx-recipes { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
+.sx-recipes-head { display: flex; flex-direction: column; gap: 2px; }
+.sx-recipes-title { margin: 0; font-family: var(--sx-font-title); font-size: var(--sx-text-xl); line-height: var(--sx-lh-xl); font-weight: var(--sx-weight-strong); letter-spacing: var(--sx-track-title); }
+.sx-recipes-sub { margin: 0; color: var(--fx-muted); font-size: var(--sx-text-md); }
+.sx-recipe-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.sx-recipe-card {
+  position: relative; display: flex; flex-direction: column; gap: 12px; height: 100%; box-sizing: border-box; padding: 16px 16px 12px;
+  border: 1px solid var(--fx-line); border-radius: var(--sx-r-panel); background: var(--fx-surface); color: var(--fx-ink); text-decoration: none;
+  box-shadow: var(--fx-shadow-card);
+  transition: transform var(--sx-dur-base) var(--sx-ease-enter), box-shadow var(--sx-dur-base) var(--sx-ease-enter), border-color var(--sx-dur-quick) var(--sx-ease-standard);
+}
+.sx-recipe-card:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--fx-accent) 35%, var(--fx-line)); box-shadow: var(--sx-elev-3); }
+.sx-recipe-card:active { transform: translateY(-1px) scale(0.99); }
+.sx-recipe-card:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+.sx-recipe-icons { display: inline-flex; align-items: center; gap: 6px; color: var(--fx-muted-soft); }
+.sx-recipe-icon { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: var(--sx-r-control); }
+.sx-recipe-icon[data-clause="when"] { background: var(--wl-colour-sky-fill); color: var(--wl-colour-sky-on); }
+.sx-recipe-icon[data-clause="then"] { background: var(--wl-colour-moss-fill); color: var(--wl-colour-moss-on); }
+.sx-recipe-words { font-size: var(--sx-text-lg); line-height: 1.5; color: var(--fx-ink); }
+.sx-recipe-words b { font-weight: var(--sx-weight-strong); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.sx-recipe-words b[data-clause="when"] { color: var(--wl-colour-sky-ink); text-decoration-color: var(--wl-colour-sky); }
+.sx-recipe-words b[data-clause="then"] { color: var(--wl-colour-moss-ink); text-decoration-color: var(--wl-colour-moss); }
+.sx-recipe-use {
+  display: inline-flex; align-items: center; gap: 4px; margin-top: auto; font-size: var(--sx-text-sm); font-weight: var(--sx-weight-strong); color: var(--fx-accent-ink);
+  opacity: 0; transform: translateX(-4px); transition: opacity var(--sx-dur-quick) var(--sx-ease-standard), transform var(--sx-dur-base) var(--sx-ease-enter);
+}
+.sx-recipe-card:hover .sx-recipe-use, .sx-recipe-card:focus-visible .sx-recipe-use { opacity: 1; transform: none; }
+@media (hover: none) { .sx-recipe-use { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .sx-recipe-card, .sx-recipe-use { transition: none; } .sx-recipe-card:hover { transform: none; } }
+
+/* The list: an automation's name leads, its trigger reads as the recipe's first words. */
+.sx-autos .fx-table td { padding-block: 12px; }
+.sx-autos .sx-auto-icon { width: 32px; height: 32px; background: var(--wl-colour-sky-fill); color: var(--wl-colour-sky-on); }
+.sx-autos .sx-auto-icon[data-state="archived"] { background: var(--fx-surface-2); color: var(--fx-muted); }
+.sx-autos .sx-cell-link { font-weight: var(--sx-weight-strong); }

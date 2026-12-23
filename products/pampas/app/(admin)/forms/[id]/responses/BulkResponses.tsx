@@ -8,11 +8,6 @@ import { Table } from "@/packages/brand/react/Table";
 import { toast, toastError } from "@/packages/brand/react/Toaster";
 import { isRedirect } from "@/packages/brand/react/toast-store";
 
-/**
- * The responses table with its selection: the server draws the rows (and
- * their PickBoxes), this holds which are picked and swaps the toolbar for the
- * bulk bar while any are. `ids` are the rows that can be deleted.
- */
 export function BulkResponses({
   ids,
   remove,

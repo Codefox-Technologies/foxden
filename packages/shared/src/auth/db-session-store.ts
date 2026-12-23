@@ -1,18 +1,7 @@
 /**
- * The browser session's queries, over a product's own two tables.
- *
- * `db-session.ts` holds the decisions (token shape, digest, the 30-day
- * rolling policy); this file holds the four statements Cape, Corsac, Pampas
- * and Library each wrote around them, which differed only in the "is this
- * account switched off" predicate. Cape had not even taken the decisions: it
- * re-derived the same constants by hand. The tables stay in the product
- * (`AGENTS.md`: ports, never tables), arriving as arguments the way
- * `keys/api-keys.ts` takes its key table.
- *
- * Byte-for-byte compatibility is the point, not a nicety: the cookie value is
- * `ses_` + `newToken()` and the row id its bare SHA-256 hex, exactly
- * as every one of the four stored it, so no live session is signed out by the
- * move. `tests/product-auth.test.ts` pins both.
+ * The browser session's queries over a product's own tables; the policy is in `db-session.ts`. The cookie value
+ * (`ses_` + `newToken()`) and the row id (its bare SHA-256 hex) must stay byte for byte, or every live session is
+ * signed out.
  */
 
 import { and, eq, gt } from "drizzle-orm";
@@ -37,7 +26,7 @@ interface AnyDb {
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
-/** The session table. Every product spells these five columns the same way. */
+/** The session table; every product spells these columns the same way. */
 export interface SessionsTable {
   id: Col;
   userId: Col;
@@ -45,13 +34,12 @@ export interface SessionsTable {
   userAgent: Col;
   expiresAt: Col;
   /**
-   * The suite session (Admin's `sid`) a Codefox sign-in belongs to, so a suite sign-out can end exactly
-   * the sessions of that browser (`codefox_sid`, nullable). A product without the column is never told.
+   * Admin's `sid` for a Codefox sign-in (`codefox_sid`, nullable), so a suite sign-out ends exactly that browser's
+   * sessions.
    */
   codefoxSid?: Col;
 }
 
-/** The user table, read only through its id and `$inferSelect`. */
 export interface UsersTable {
   id: Col;
   $inferSelect: unknown;
@@ -61,11 +49,8 @@ export interface DbSessionStoreOptions<TUsers extends UsersTable> {
   sessions: SessionsTable;
   users: TUsers;
   /**
-   * The product's "may this account hold a session at all" conditions, built
-   * with its own drizzle (`isNull(users.deactivatedAt)`, Library's
-   * `eq(users.kind, "person")`). They run on every request, so switching an
-   * account off kills every browser it is open in, not just its next sign-in.
-   * Passed straight back to `and()`, never read here.
+   * The product's "may this account hold a session" conditions. They run on every request, so switching an account
+   * off ends every browser it is open in, not just its next sign-in.
    */
   live?: unknown[];
   /** Cookie-value prefix, `ses_` in every product. */
@@ -78,6 +63,8 @@ export interface SessionMeta {
   userAgent?: string;
   /** The assertion's `sid`, on a Codefox sign-in; none on the password door. */
   codefoxSid?: string | null;
+  /** The assertion's `auth_time`: when the person last actually signed in to Admin, in seconds. */
+  authTime?: number;
 }
 
 export interface DbSessionStore<User> {
@@ -89,7 +76,7 @@ export interface DbSessionStore<User> {
   destroyUserSessions(db: unknown, userId: string): Promise<void>;
   /** The suite session a browser session belongs to, or null (a password sign-in, or no column). */
   sessionSid(db: unknown, token: string): Promise<string | null>;
-  /** A suite sign-out: end every session of that browser's Admin session. How many ended. */
+  /** End every session of that browser's Admin session. Returns how many ended. */
   destroySessionsBySid(db: unknown, sid: string): Promise<number>;
 }
 

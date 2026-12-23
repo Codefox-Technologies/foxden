@@ -1,44 +1,13 @@
 "use client";
 /**
- * The page editor (design §6.1): Notion-style blocks over a page's Y.Doc, saving markdown
- * underneath. A `/` menu, the markdown shortcuts Notion users type, a toolbar on any selection,
- * drag handles and Cmd/Ctrl+Shift+Up/Down to move blocks, tables edited as a grid, `[[` to link a
- * page, `@` to mention a person, images dropped or pasted, paste from Google Docs, Word and email, the
- * markdown source as a toggle, others' carets with their names, and undo that undoes only your own edits.
- *
- * Props:
- * - `ydoc`: the page's Y.Doc. The doc is its `default` fragment (lib/doc/codec.ts); whoever made
- *   the Y.Doc (the collab provider, or the lab's relay) keeps it in sync.
- * - `awareness?`: a y-protocols Awareness for the same doc. Given, others' carets and selections
- *   show with their names, in their stored hue (den canon v9, 7.9: `hueFor` their id), the hue their face has,
- *   and this person's caret is published under `user.name`.
- * - `user`: `{ name }`, this person as others see them.
- * - `editable`: false shows the page read-only, with no menus or handles.
- * - `onUploadImage?(file)`: stores an image and resolves to its URL, or toasts why not and rejects. Without it,
- *   images cannot be added (dropped and pasted image files are refused).
- * - `searchPages?(query)`: the pages `[[` offers, as `{ target, title }`. Without it, `[[` is text.
- * - `linkHref?(target)`: where a click on a `[[link]]` goes (Cmd/Ctrl+click: a new tab). Without it, a
- *   page link is not followed.
- * - `mentionPeople?()`: the people `@` offers (the active people who can read the page, never an agent),
- *   asked for once, the first time someone types `@`, and ranked as the comment composer ranks them
- *   (components/comments/MentionPicker.tsx). A pick is a mention, `[@Name](mailto:address)` in the
- *   markdown (lib/editor/mention.ts). Without it, `@` is text.
- * - `label?`: the editor's accessible name (default "Page").
- * - `extensions?`: more TipTap extensions, made once with the doc (the live page's clash marks).
- * - `barStart?`, `barEnd?`: what the page's bar carries besides its tools and the Markdown switch, which is
- *   always last: the live page's save line first, then its people, Comments, Suggest and "Save a version".
- * - `children?`: drawn between the bar and the page (the live page's clash notices).
- * - `selectionActions?(editor)`: more buttons in the toolbar a selection opens, after the formatting
- *   ones (a comment's "Comment"). Given, the toolbar opens on a read-only page too,
- *   holding these alone; without it, the toolbar is only for a page you can edit.
- * - `keys?`: the page's own shortcuts by TipTap's key names (`Mod-Shift-m`), each answering whether it
- *   handled the key (`EditorKeys`). The names are read as the editor is made; each handler is the
- *   current render's.
- * - `suite?`: where the page's links into Fennec, Arctic and Corsac are answered (components/suite, phase 4). Given,
- *   such a link is drawn as a chip whose card opens on a click, or as the author's text where the reader may not see
- *   the record (asked again whenever the page's links change), and the `[[` picker also links records: typing
- *   `[[fennec:` (or choosing "Link a record in Fennec…") searches that product as the writer. Without it, the editor
- *   is exactly as before.
+ * The page editor: blocks over a page's Y.Doc (its `default` fragment, lib/doc/codec.ts), saving markdown
+ * underneath. Whoever made the Y.Doc keeps it in sync.
+ * An absent prop turns its feature off: without `searchPages`, `[[` is text; without `mentionPeople`, so
+ * is `@`; without `onUploadImage`, images are refused; without `linkHref`, a page link is not followed.
+ * `mentionPeople` offers the active people who can read the page, never an agent. `selectionActions` also
+ * open the toolbar on a read-only page, holding these alone. `extensions` and the names in `keys` are read
+ * once, as the editor is made; each key's handler is the current render's. `suite` draws a link into
+ * another product as the author's text where the reader may not see the record.
  */
 import { Collaboration } from "@tiptap/extension-collaboration";
 import { CollaborationCaret } from "@tiptap/extension-collaboration-caret";
@@ -62,7 +31,7 @@ import type { Mentionable } from "@/lib/comments/people";
 import { CALLOUT_KINDS, documentExtensions } from "@/lib/editor/extensions";
 import { mentionFor } from "@/lib/editor/mention";
 import { normalizePastedHtml } from "@/lib/editor/paste";
-import { followPageLink } from "@/lib/links/href";
+import { followPageLink, pageAddress } from "@/lib/links/href";
 import { hueFor, isPersonHue } from "@/packages/brand/react/person-hues";
 import { toolbarKey } from "@/packages/brand/react/editor-state";
 import { Icon, type IconName } from "@/packages/brand/react/icons";
@@ -71,19 +40,15 @@ import { Menu, MenuContent, MenuItem, MenuLabel, MenuRadioGroup, MenuRadioItem, 
 import { RecordCard } from "@/components/suite/RecordCard";
 import { choiceRow, productChoices, recordChoices, recordQuery, type SuiteChoice } from "@/components/suite/RecordPicker";
 import { mayNameRecord, SuiteLinks, type RecordView, type SuiteSource } from "@/components/suite/SuiteLink";
-import { BlockKeys, ClickSelection, PageKeys, PropertiesPanel, SuiteLinkViews, suggestionMenu, type EditorKeys, type MenuState } from "./behaviour";
+import { BlockKeys, ClickSelection, ClosedAddresses, PageKeys, PropertiesPanel, SuiteLinkViews, suggestionMenu, type EditorKeys, type MenuState } from "./behaviour";
 import styles from "./PageEditor.module.css";
 
-/** A page the `[[` menu and the Link box offer: what goes between the brackets, its title, and where it lives when that is another space. */
 export interface PageOption { target: string; title: string; id?: string; space?: { slug: string; name: string } }
 
-/** The `[[` menu's last row for a title no page has yet: a link written now to a page written later. */
 interface NewPageChoice { kind: "new"; title: string }
 
-/** What the `[[` menu lists: pages, and with `suite`, records and the products to link them in. */
 type LinkChoice = PageOption | SuiteChoice | NewPageChoice;
 
-/** How long after the page's links change they are asked about again. */
 const SUITE_REFRESH_MS = 500;
 
 export interface PageEditorProps {
@@ -99,26 +64,25 @@ export interface PageEditorProps {
   extensions?: Extensions;
   barStart?: ReactNode;
   barEnd?: ReactNode;
-  /** What closes the bar, after the Markdown switch (the reading layout's details switch). */
   barLast?: ReactNode;
   children?: ReactNode;
   selectionActions?: (editor: Editor) => ReactNode;
   keys?: EditorKeys;
   suite?: SuiteSource;
+  /** The page's links to pages this person may not open, as the server said them (lib/links/closed.ts); `suite` asks again as links change. */
+  closed?: readonly string[];
   /** What an empty page offers under its first line, to a person who may edit it: `apply` writes Markdown into the page. */
   starter?: (apply: (markdown: string) => void) => ReactNode;
-  /** Draw `children` in place of the page's body (the saved text, while the live page has not arrived). */
   bodyHidden?: boolean;
   /** The page's title, drawn above the editor. To someone who only reads the page, a first heading that says it again is hidden (lib/editor/repeats-title.ts); whoever may edit sees the page as written. */
   title?: string;
 }
 
 /** The origin of an edit made in the markdown source: this person's, so their undo covers it. */
-export const SOURCE_ORIGIN = Symbol("library-markdown-source");
+const SOURCE_ORIGIN = Symbol("library-markdown-source");
 
 interface BlockChoice { title: string; hint: string; keywords: string; icon: IconName; run: (editor: Editor) => void }
 
-/** Makes the block at the cursor a to-do: a bullet list's item, as a task. */
 function toDo(editor: Editor) {
   editor.chain().toggleBulletList().command(({ tr }) => {
     const { $from } = tr.selection;
@@ -192,28 +156,26 @@ function imageFiles(list: FileList | null | undefined): File[] {
   return [...(list ?? [])].filter((f) => f.type.startsWith("image/"));
 }
 
-export function PageEditor({ ydoc, awareness, user, editable, onUploadImage, searchPages, linkHref, mentionPeople, label = "Page", extensions = [], barStart, barEnd, barLast, children, selectionActions, keys, suite, starter, bodyHidden = false, title }: PageEditorProps) {
+export function PageEditor({ ydoc, awareness, user, editable, onUploadImage, searchPages, linkHref, mentionPeople, label = "Page", extensions = [], barStart, barEnd, barLast, children, selectionActions, keys, suite, closed, starter, bodyHidden = false, title }: PageEditorProps) {
   const [slash, setSlash] = useState<MenuState<BlockChoice> | null>(null);
   const [pages, setPages] = useState<MenuState<LinkChoice> | null>(null);
   const [card, setCard] = useState<{ chip: HTMLElement; view: RecordView } | null>(null);
   // The page's suite links, made once with the editor's first render; the source is always this render's.
   const suiteLinks = useRef<SuiteLinks | null>(null);
   if (suite) {
-    suiteLinks.current ??= new SuiteLinks(suite);
+    suiteLinks.current ??= new SuiteLinks(suite, new Set(closed));
     suiteLinks.current.source = suite;
   }
   const [people, setPeople] = useState<MenuState<Mentionable> | null>(null);
-  // The people `@` offers, asked for once (again only after a failure).
   const peopleAsked = useRef<Promise<Mentionable[]> | null>(null);
   const [linking, setLinking] = useState<{ top: number; left: number } | null>(null);
   const [source, setSource] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
-  // Where the selection's toolbar goes: above the words, unless the page's sticky bar is there (a selection on the first
-  // lines, or one the bar has scrolled over), and then under them, so the bar never covers it and its buttons take their
-  // own clicks. The bar's edge is read at each placing, since it moves as the page scrolls. Made once, so the menu is
-  // not given new options on every render.
+  // Above the words, unless the page's sticky bar is there, and then under them. The bar's edge is read at
+  // each placing, since it moves as the page scrolls. Made once, so the menu is not given new options on
+  // every render.
   const selectionPlacement = useRef({ flip: () => ({ padding: { top: barBottom(frame.current) + 8 } }) }).current;
   // What the editor's own handlers (made once, with the editor) reach for: always this render's.
   const actions = useRef<{
@@ -256,12 +218,9 @@ export function PageEditor({ ydoc, awareness, user, editable, onUploadImage, sea
         allowSpaces: true,
         items: async (query, signal) => {
           const links = actions.current.links;
-          // `[[fennec:apex`: the writer's records in that product (components/suite/RecordPicker.tsx).
           const records = links ? recordQuery(query, links.products) : null;
           if (links && records) return recordChoices(links, records.product, records.q, signal);
           const found: LinkChoice[] = actions.current.search ? (await actions.current.search(query)).slice(0, 8) : [];
-          // A wiki links first and writes later: a title no page has yet is offered as a link to a new page, which the
-          // page's space then lists under "Linked, not written yet" and anyone who follows it is offered to write.
           const title = query.trim();
           const fresh: LinkChoice[] = title.length > 1 && !title.includes(":") && !found.some((f) => "title" in f && !("kind" in f) && f.title.toLowerCase() === title.toLowerCase()) ? [{ kind: "new", title }] : [];
           return links ? [...found, ...fresh, ...productChoices(query, links.products)] : [...found, ...fresh];
@@ -280,11 +239,9 @@ export function PageEditor({ ydoc, awareness, user, editable, onUploadImage, sea
         },
         onChange: setPages,
       }),
-      // A `[[link]]` into Fennec, Arctic or Corsac, drawn as the page's suite links say; only with `suite`.
       ...(suiteLinks.current
-        ? [SuiteLinkViews.configure({ links: suiteLinks.current, onCard: (chip, view) => actions.current.card(chip, view), onChoose: (pos, node) => actions.current.choose(pos, node) })]
+        ? [SuiteLinkViews.configure({ links: suiteLinks.current, onCard: (chip, view) => actions.current.card(chip, view), onChoose: (pos, node) => actions.current.choose(pos, node) }), ClosedAddresses.configure({ links: suiteLinks.current })]
         : []),
-      // `@` names a person who can read the page: a mention node, written as `[@Name](mailto:address)`.
       suggestionMenu<Mentionable>("mentionMenu", {
         char: "@",
         items: async (query) => {
@@ -296,7 +253,6 @@ export function PageEditor({ ydoc, awareness, user, editable, onUploadImage, sea
         choose: (e, range, person) => e.chain().focus().deleteRange(range).insertContent([{ type: "mention", attrs: mentionFor(person) }, { type: "text", text: " " }]).run(),
         onChange: setPeople,
       }),
-      // The page's own shortcuts, only when it has some: an editor without them is made as before.
       ...(keys && Object.keys(keys).length > 0 ? [PageKeys.configure({ names: Object.keys(keys), run: (name, e) => actions.current.keys?.[name]?.(e) ?? false })] : []),
       ...extensions,
     ],
@@ -304,7 +260,6 @@ export function PageEditor({ ydoc, awareness, user, editable, onUploadImage, sea
       attributes: { role: "textbox", "aria-multiline": "true", "aria-label": label, class: styles.prose! },
       transformPastedHTML: normalizePastedHtml,
       transformPasted: withoutPlacement,
-      // A `[[link]]` opens the page it names, as Notion's page mentions do.
       handleClickOn: (_view, _pos, node, _nodePos, event) => {
         if (node.type.name !== "pageLink" || !actions.current.follow) return false;
         // A chip, a link to another product's page and the author's plain text are not page links: their own clicks, or none.
@@ -314,8 +269,8 @@ export function PageEditor({ ydoc, awareness, user, editable, onUploadImage, sea
         return true;
       },
       handlePaste: (view, event) => {
-        // A page's own address, pasted alone, becomes a link that says the page's title (owner: it stayed
-        // a bare address). It names the page by its id, so it follows the page through a rename or a move.
+        // A page's own address, pasted alone, becomes a link that says the page's title. It names the page by its
+        // id, so it survives a rename or a move.
         const pasted = event.clipboardData?.getData("text/plain").trim() ?? "";
         const own = pasted.match(/^https?:\/\/[^\s/]+\/p\/(pge_[0-9A-Za-z]{16})(?:[?#]\S*)?$/);
         if (own && view.editable && pasted.startsWith(window.location.origin)) {
@@ -347,9 +302,7 @@ export function PageEditor({ ydoc, awareness, user, editable, onUploadImage, sea
 
   actions.current.editor = editor;
   actions.current.links = suiteLinks.current;
-  // A chip opens its card, and a second click on it closes it.
   actions.current.card = (chip, view) => setCard((open) => (open?.chip === chip ? null : { chip, view }));
-  // "Choose the record" on a name typed by hand: it becomes `[[fennec:Apex Rigging` again, and the picker searches it.
   actions.current.choose = (pos, node) => {
     const text = `[[${String(node.attrs.target)}`;
     editor?.chain().focus().command(({ tr, state }) => {
@@ -387,7 +340,6 @@ export function PageEditor({ ydoc, awareness, user, editable, onUploadImage, sea
     setLinking({ top: at.bottom + 6, left: Math.max(8, Math.min(at.left, window.innerWidth - width - 8)) });
   };
 
-  // The active option of an open menu is announced through the editor itself.
   useEffect(() => {
     if (!editor) return;
     const open = slash ?? pages ?? people;
@@ -401,13 +353,11 @@ export function PageEditor({ ydoc, awareness, user, editable, onUploadImage, sea
     }
   }, [editor, slash, pages, people, menuId]);
 
-  // The active option stays in sight as the arrow keys move through a long menu.
   useEffect(() => {
     const open = slash ?? pages ?? people;
     if (open) document.getElementById(`${menuId}-${open.selected}`)?.scrollIntoView({ block: "nearest" });
   }, [slash, pages, people, menuId]);
 
-  // The page's suite links are asked about as the editor opens, and again a moment after its links change (anyone's edit).
   useEffect(() => {
     const links = suiteLinks.current;
     if (!editor || !links) return;
@@ -415,6 +365,8 @@ export function PageEditor({ ydoc, awareness, user, editable, onUploadImage, sea
       const out: string[] = [];
       editor.state.doc.descendants((n) => {
         if (n.type.name === "pageLink" && mayNameRecord(String(n.attrs.target))) out.push(String(n.attrs.target));
+        const address = pageAddress(String(n.marks.find((m) => m.type.name === "link")?.attrs.href ?? ""));
+        if (address) out.push(address);
       });
       return out;
     };
@@ -432,7 +384,6 @@ export function PageEditor({ ydoc, awareness, user, editable, onUploadImage, sea
     };
   }, [editor]);
 
-  // The source view follows edits made elsewhere (another person, a write from outside).
   useEffect(() => {
     if (source === null) return;
     const refresh = (_u: Uint8Array, origin: unknown) => { if (origin !== SOURCE_ORIGIN) setSource(yDocToMarkdown(ydoc)); };
@@ -464,7 +415,6 @@ export function PageEditor({ ydoc, awareness, user, editable, onUploadImage, sea
       data-editor
       data-view={source === null ? "rich" : "markdown"}
       onKeyDown={(e) => {
-        // Alt+F10: from the text to its tools, as editors do; Escape there comes back (Tools).
         if (e.defaultPrevented || !e.altKey || e.key !== "F10") return;
         const stop = frame.current?.querySelector<HTMLElement>(`[role="toolbar"][aria-label="Formatting"] ${TOOL}[tabindex="0"]`);
         if (stop) { e.preventDefault(); stop.focus(); }
@@ -512,9 +462,7 @@ export function PageEditor({ ydoc, awareness, user, editable, onUploadImage, sea
         {editable && <DragHandle editor={editor} frame={frame} body={body} />}
         <EditorContent editor={editor} />
       </div>
-      {/* An empty page, to someone who only reads it, says so rather than showing a blank sheet. */}
       {!editable && active?.empty && source === null && !bodyHidden && <p className={styles.nothing}>Nothing is written here yet.</p>}
-      {/* An empty page offers its ways to begin under its first line; a first keystroke puts them away. */}
       {editable && starter && active?.empty && source === null && !bodyHidden && (
         <div className={styles.starter}>
           {starter((markdown) => {
@@ -551,7 +499,6 @@ export function PageEditor({ ydoc, awareness, user, editable, onUploadImage, sea
         </BubbleMenu>
       )}
 
-      {/* An image, selected by someone who may edit the page: how wide it is drawn, and what it shows in words. */}
       {editable && (
         <BubbleMenu
           editor={editor}
@@ -616,7 +563,6 @@ export function PageEditor({ ydoc, awareness, user, editable, onUploadImage, sea
                 ? { title: `Link to a new page: "${fresh.title}"`, hint: "Not written yet" }
                 : choice
                   ? choiceRow(choice, products)
-                  // Where it lives, in words, when that is another space; a page of this space needs no more than its title.
                   : { title: page.title, hint: page.target.includes(":") ? (page.space?.name ?? page.target) : "" };
             return (
               <li
@@ -641,7 +587,6 @@ export function PageEditor({ ydoc, awareness, user, editable, onUploadImage, sea
       )}
 
       {!open && people?.rect && (
-        // WS2's picker, as the comment composer draws it; the editor keeps the focus and drives it.
         <div className={styles.people} style={{ top: people.rect.bottom, left: Math.max(8, Math.min(people.rect.left, window.innerWidth - 328)) }}>
           <MentionPicker id={menuId} options={people.items} query={people.query} active={people.selected} loading={false} onPick={(p) => people.choose(people.items.indexOf(p))} />
         </div>
@@ -671,10 +616,7 @@ const unchanging = () => () => {};
 const useMac = () => useSyncExternalStore(unchanging, isMac, () => false);
 const shortcut = (keys: string, mac: boolean) => (mac ? keys.replace("Mod+", "⌘").replace("Shift+", "⇧") : keys.replace("Mod", "Ctrl"));
 
-/**
- * One of the page's tools, as the library's editor draws one (`fx-editor-tool`): its icon, its name and keys in a hint,
- * and a press that keeps the caret where it was.
- */
+/** The press keeps the caret where it was. */
 function Tool({ label, keys, icon, on, disabled, run }: { label: string; keys?: string; icon: IconName; on?: boolean; disabled?: boolean; run: () => void }) {
   const mac = useMac();
   return (
@@ -696,7 +638,6 @@ function Tool({ label, keys, icon, on, disabled, run }: { label: string; keys?: 
   );
 }
 
-/** A menu among the tools: a named button, and choices that each run and hand the caret back. */
 function ToolMenu({ label, name, icon, children }: { label: string; name?: string; icon?: IconName; children: ReactNode }) {
   return (
     <Menu>
@@ -713,11 +654,8 @@ function ToolMenu({ label, name, icon, children }: { label: string; name?: strin
 const STYLES = [["Text", "paragraph"], ["Heading 1", "heading-1"], ["Heading 2", "heading-2"], ["Heading 3", "heading-3"]] as const;
 
 /**
- * The page's tools, always in sight on a page a person may edit (owner: the formatting was only a `/`
- * menu and a toolbar on a selection, which nobody finds), drawn as the library's editor toolbar draws its own: the
- * line's style, the marks, the lists, what can be put in, a table's rows and columns while the caret is in one, and
- * undo. Each is the `/` menu's own command (`blockChoices`), so the two never differ, and a press keeps the caret
- * where it was. One tab stop; the arrow keys move along it (APG toolbar), and Escape goes back to the text.
+ * Each is the `/` menu's own command (`blockChoices`), so the two never differ. One tab stop; the arrow
+ * keys move along it (APG toolbar), and Escape goes back to the text.
  */
 function Tools({ editor, active, openLink, pickImage }: { editor: Editor; active: Active; openLink: () => void; pickImage: (() => void) | null }) {
   const blocks = blockChoices(pickImage);
@@ -807,10 +745,8 @@ function Tools({ editor, active, openLink, pickImage }: { editor: Editor; active
 }
 
 /**
- * The page as its Markdown, with the one help a wiki's source needs (owner: linking had none here): type
- * `[[` and the pages of that name are listed in a strip over the text, as the rich page's menu lists them. The arrow
- * keys mark one, Enter or Tab writes it between the brackets and closes them, Escape puts the strip away. A title no
- * page has yet is simply typed and closed with `]]`: a link written now to a page written later.
+ * Typing `[[` lists the pages of that name over the text: arrows mark one, Enter or Tab writes it, Escape
+ * puts the strip away. A title no page has yet is closed with `]]`, a link to a page written later.
  */
 function SourceArea({ value, editable, search, onChange }: { value: string; editable: boolean; search?: (query: string) => Promise<PageOption[]>; onChange: (next: string) => void }) {
   const area = useRef<HTMLTextAreaElement>(null);
@@ -888,14 +824,12 @@ function SourceArea({ value, editable, search, onChange }: { value: string; edit
 const looksLikeAddress = (text: string) => /^(https?:\/\/|mailto:|tel:|\/|#)/i.test(text) || /^[^\s/]+\.[a-z]{2,}(\/\S*)?$/i.test(text);
 
 /**
- * The Link box (owner: it took an address only, so a page's name typed into it made a link to nowhere):
- * an address pasted or typed is a link to it, and anything else looks for a page as it is typed, the pages found
- * listed under the box. Enter takes the page marked; an address with no scheme gets https.
+ * An address typed or pasted is a link to it (one with no scheme gets https); anything else looks for a
+ * page.
  */
 /**
- * Where the editor's own bar ends: nothing that floats over the page may sit under it. Stuck to the top of the screen
- * that is its sticky offset and its height; on a page not yet scrolled the bar still sits where it is drawn, lower
- * down, and an image in the page's first lines had its tools under the bar, where no press reached them.
+ * Nothing that floats over the page may sit under the bar, where no press reaches it. Stuck, the bar ends
+ * at its sticky offset and height; on a page not yet scrolled it is lower down.
  */
 function barBottom(frame: HTMLElement | null): number {
   const bar = frame?.querySelector<HTMLElement>("[data-bar]");
@@ -904,13 +838,11 @@ function barBottom(frame: HTMLElement | null): number {
   return Math.max((Number.parseFloat(getComputedStyle(bar).top) || 0) + box.height, box.bottom);
 }
 
-/** The widths an image may be given, with "as it is" for none (lib/editor/image-size.ts). */
 const SIZE_OPTIONS = [{ value: "", label: "Its own size" }, ...IMAGE_SIZES.map((size) => ({ value: size, label: IMAGE_SIZE_WORDS[size] }))];
 
 /**
- * The selected image, to someone who may edit the page: how wide it is drawn (lib/editor/image-size.ts) and what it
- * shows, in words, for whoever cannot see it (lib/editor/image-alt.ts). Both are kept in the page's own Markdown. A
- * width is chosen at a press; Enter or Save writes the words, and an empty box leaves the image with none.
+ * The width (lib/editor/image-size.ts) and the words (lib/editor/image-alt.ts) are kept in the page's own
+ * Markdown.
  */
 function ImageTools({ editor }: { editor: Editor }) {
   // The selected image, read from the editor as it changes: choosing an image changes nothing else this component
@@ -927,10 +859,8 @@ function ImageTools({ editor }: { editor: Editor }) {
   const stored = image?.alt ?? "";
   const altId = useId();
   const [alt, setAlt] = useState(stored);
-  // Another image chosen, or the same one changed by someone else typing in the page: the box shows that image's words.
   useEffect(() => setAlt(stored), [at, stored]);
   if (!image) return null;
-  // The image stays the one chosen after the change, so its tools stay with it for the next one.
   const set = (attrs: Record<string, unknown>) => editor.chain().setNodeSelection(at).updateAttributes("image", attrs).setNodeSelection(at).run();
   const save = () => {
     const next = altFrom(alt);
@@ -941,7 +871,6 @@ function ImageTools({ editor }: { editor: Editor }) {
     <div className={`${styles.toolbar} ${styles.imageTools}`} role="group" aria-label="Image">
       <Segmented label="How wide the image is" size="sm" options={SIZE_OPTIONS} value={isImageSize(image.size) ? image.size : ""} onValueChange={(size) => set({ size: isImageSize(size) ? size : null })} />
       <form className={styles.altForm} onSubmit={(e) => { e.preventDefault(); save(); }}>
-        {/* Said in sight, since the box usually opens holding the file's name: what the words are for. */}
         <label className={styles.altLabel} htmlFor={altId}>
           Describe this image for people who cannot see it
         </label>
@@ -953,7 +882,6 @@ function ImageTools({ editor }: { editor: Editor }) {
             maxLength={ALT_MAX}
             value={alt}
             onChange={(e) => setAlt(e.target.value)}
-            // Escape goes back to the page with the image still chosen, and leaves the words as they were.
             onKeyDown={(e) => {
               if (e.key !== "Escape") return;
               e.preventDefault();
@@ -988,7 +916,7 @@ function LinkInput({ initial, done, cancel, search, pick }: { initial: string; d
   }, [typed, looking]);
   const submit = () => {
     if (looking && found[marked]) return pick(found[marked]!);
-    if (looking) return; // A name no page has, and not an address: nothing to link to yet.
+    if (looking) return;
     done(typed && !/^(https?:\/\/|mailto:|tel:|\/|#)/i.test(typed) ? `https://${typed}` : typed);
   };
   return (
@@ -1026,7 +954,6 @@ function LinkInput({ initial, done, cancel, search, pick }: { initial: string; d
   );
 }
 
-/** A handle beside the block under the pointer, placed in the editor's body; dragging it moves the block (PM drops the node). */
 function DragHandle({ editor, frame, body }: { editor: Editor; frame: RefObject<HTMLDivElement | null>; body: RefObject<HTMLDivElement | null> }) {
   const [block, setBlock] = useState<{ pos: number; top: number } | null>(null);
   const view = editor.view;
@@ -1076,5 +1003,3 @@ function DragHandle({ editor, frame, body }: { editor: Editor; frame: RefObject<
     </button>
   ) : null;
 }
-
-export default PageEditor;

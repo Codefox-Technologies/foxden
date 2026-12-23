@@ -30,6 +30,33 @@ const securityHeaders = [
   { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
 ];
 
+/** Every old page's address, and the page that does its job now. */
+const MOVED: Record<string, string> = {
+  "/dashboard": "/reports",
+  "/deals/new": "/deals?new=1",
+  "/deals/win-back": "/deals?view=table&status=lost",
+  "/acquisition/:path*": "/",
+  "/sequences": "/settings/rules",
+  "/leads/import": "/import?type=leads",
+  "/contacts/import": "/import?type=contacts",
+  "/companies/import": "/import?type=companies",
+  "/deals/import": "/import?type=deals",
+  "/tasks/import": "/import?type=tasks",
+  "/notes/import": "/import?type=notes",
+  "/partners/import": "/import?type=partners",
+  "/partner-leads/import": "/import?type=partnerLeads",
+  "/settings/catalogue/import": "/import?type=catalogue",
+  "/settings/options": "/settings",
+  "/settings/currencies": "/settings#currencies",
+  "/settings/picklists": "/settings/customize",
+  "/settings/customize/:object(leads|contacts|companies|deals)": "/settings/customize?object=:object",
+  "/settings/company-matching": "/companies",
+  "/settings/webhooks": "/settings/integrations#addresses",
+  "/settings/synced-email": "/settings/integrations",
+  "/settings/sharing": "/settings/people",
+  "/settings/organization": "/settings",
+};
+
 const nextConfig: NextConfig = {
   // AGENTS.md is hand-written here (see root AGENTS.md); Next's generated agent
   // rules would fight it, so keep them off, as Cape, Pampas and Library do.
@@ -48,8 +75,17 @@ const nextConfig: NextConfig = {
   },
   // `/settings/users` became `/settings/people`, the suite's slug (`ACCESS_SETTINGS_IA`). The old address is still
   // answered because it is in bookmarks and in Slack.
+  // Settings, Pages held one switch and Settings, API keys the browser extension's keys: the switch is on Settings,
+  // Workspace and the keys are on Integrations. The extension's "Get a Fennec key" link in installed
+  // copies still opens the old address.
   async redirects() {
-    return [{ source: "/settings/users", destination: "/settings/people", permanent: true }];
+    return [
+      { source: "/settings/users", destination: "/settings/people", permanent: true },
+      { source: "/settings/pages", destination: "/settings#modules", permanent: true },
+      { source: "/settings/mcp", destination: "/settings/integrations#extension-keys", permanent: true },
+      // One address each for the pages folded into another.
+      ...Object.entries(MOVED).map(([source, destination]) => ({ source, destination, permanent: true })),
+    ];
   },
   async headers() {
     return [

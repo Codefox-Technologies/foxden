@@ -1,43 +1,39 @@
-import { createNotificationStore } from "@codefox/shared/notifications/store";
-import { eq, inArray, type SQL, sql } from "drizzle-orm";
-import type { StaffUser } from "@/lib/auth/types";
+import { createInbox } from "@codefox/shared/notifications/inbox";
+import { drizzleRunner } from "@codefox/shared/notifications/inbox-drizzle";
+import { type SQL, sql } from "drizzle-orm";
+import { decideAccess } from "@/lib/access/feed";
 import type { Database } from "@/lib/db/client";
-import { conversations, inboxes, staffNotifications } from "@/lib/db/schema";
-import { fanOut, notificationPreferences } from "./notification-preferences";
-import { mentionedIn, NOTIFICATION_TOPICS, type NotificationKind, notificationText } from "./notification-words";
+import { deliverStaffNotices } from "@/lib/email/staff-notifications";
+import { emailAvailable } from "@/lib/email/transport";
+import { mentionedIn, NOTIFICATION_TONES, TOPIC_LIST, type NotificationKind, notificationText, WAITING_KINDS } from "./notification-words";
 
 /**
- * The staff bell's feed (migration 0033). `notify` is called from each event's own write path, inside its
- * transaction, so a notification commits or rolls back with the change it reports:
+ * The staff bell, on the suite's inbox (`@codefox/shared/notifications/inbox`, migration 0038). `notify` is called from
+ * each event's own write path, inside its transaction, so a notice commits or rolls back with the change it reports:
  *
  * - `appendIncomingMessage` (lib/domain/incoming.ts): a new conversation, from any channel, and a visitor writing again;
  * - `updateConversation` (lib/domain/staff.ts): an assignment by someone else;
  * - `sendStaffMessage` (lib/domain/staff.ts): an @mention in an internal note;
+ * - `processOwnerLookups` (lib/domain/owner-notice.ts): somebody using the email of a client this person has in Fennec;
+ * - `noteWorkFinished` (lib/work/service.ts): an item made from a conversation is finished;
+ * - `checkKnowledgePages` (lib/knowledge/pages.ts), to the managers: a page Support answers from has changed;
  * - `handoff` (lib/ai/agent.ts): the agent handing a conversation to people.
  *
- * One row per recipient. A recipient is always an active person (never an agent) who can see the conversation's
- * inbox, and never the person who acted. Each person's settings (migration 0034) then decide whether that row is
- * written, and whether an email is queued for them, in the same transaction.
+ * A recipient is always an active person (never an agent) who can see the conversation's inbox, and never the person
+ * who acted. The inbox then applies each person's choices: whether a notice is written, and whether it is mailed.
  */
+export const inbox = createInbox({ topics: TOPIC_LIST, deliver: deliverStaffNotices, mail: emailAvailable() });
 
-export type NotificationRow = {
-  id: string;
-  kind: NotificationKind;
-  conversationId: string | null;
-  /** The conversation's subject and inbox name, read live; null once the conversation is gone. */
-  subject: string | null;
-  inboxName: string | null;
-  actorName: string | null;
-  text: string;
-  readAt: string | null;
-  createdAt: string;
+/** The inbox over a connection or transaction of Culpeo's. */
+export const conn = (db: Database) => drizzleRunner(db as never);
+
+/** How long a notice stays in the bell. The worker sweeps what is older, hourly. */
+export const KEEP_DAYS = 30;
+
+const clip = (value: string, max: number) => {
+  const flat = value.replace(/\s+/g, " ").trim();
+  return flat.length > max ? `${flat.slice(0, max - 1).trimEnd()}…` : flat;
 };
-
-/** How many rows the bell reads, and how long one is kept (`sweepNotifications` drops what is older). */
-const FEED_LIMIT = 50;
-const KEEP_DAYS = 30;
-/** One email per person per kind per conversation in this window, however many times it happens. */
-export const EMAIL_COOLDOWN_SECONDS = 15 * 60;
 
 export async function notify(
   tx: Database,
@@ -47,6 +43,8 @@ export async function notify(
     actorName: string;
     /** The staff member who acted, who is never told about it. Null for a visitor or the agent. */
     actorUserId?: string | null;
+    /** The line under the sentence, given the inbox's name. Left out: the inbox and the conversation's subject. */
+    body?: (inboxName: string) => string;
     /** Who, among those who can see the inbox: everyone, the conversation's assignee, or these people. */
     /** `holder`: the assignee, or while nobody holds it and people (not the agent) are handling it, everyone. */
     to: "everyone" | "assignee" | "assignee_or_everyone" | "holder" | string[];
@@ -60,52 +58,71 @@ export async function notify(
         : to === "assignee_or_everyone" ? sql`(c.assignee_id is null or u.id = c.assignee_id)`
           : to === "holder" ? sql`(u.id = c.assignee_id or (c.assignee_id is null and c.handled_by = 'people'))`
           : sql`u.id in (${sql.join(to.map((id) => sql`${id}::uuid`), sql`, `)})`;
-  // ponytail: an unread row of the same kind on the same conversation already says it, so a second is not written
-  // (five visitor lines are one "wrote again"). The row keeps the first one's time. The same person is not emailed
-  // twice about one thing: not inside the cool-down, and not again while the row they were mailed about is unread. An
-  // unread row nobody mailed (email was off when it was written) does not stop the first email.
-  const rows = (await tx.execute(sql`
-    select u.id, c.inbox_id,
-      exists (
-        select 1 from staff_notifications n
-        where n.user_id = u.id and n.conversation_id = c.id and n.kind = ${input.kind} and n.read_at is null
-      ) as told,
-      exists (
-        select 1 from staff_notification_emails e
-        where e.user_id = u.id and e.conversation_id = c.id and e.kind = ${input.kind}
-          and (e.created_at > now() - make_interval(secs => ${EMAIL_COOLDOWN_SECONDS})
-            or e.created_at >= (
-              select min(n.created_at) from staff_notifications n
-              where n.user_id = u.id and n.conversation_id = c.id and n.kind = ${input.kind} and n.read_at is null
-            ))
-      ) as mailed
+  const found = (await tx.execute(sql`
+    select u.id::text as id, c.subject, i.name as inbox_name
     from conversations c
+    join inboxes i on i.id = c.inbox_id
     join users u on u.status = 'active' and u.kind = 'person'
       and (u.role = 'admin' or exists (select 1 from inbox_grants g where g.inbox_id = c.inbox_id and g.user_id = u.id))
     where c.id = ${input.conversationId}
       and u.id is distinct from ${input.actorUserId ?? null}::uuid
       and ${who}
-  `)) as unknown as { id: string; inbox_id: string; told: boolean; mailed: boolean }[];
+  `)) as unknown as { id: string; subject: string | null; inbox_name: string }[];
+  // A notice names a customer, and may be emailed: nobody whose access was taken away in Foxden Admin is told.
+  const allowed = await Promise.all(found.map(async (row) => (await decideAccess(row.id)).allow));
+  const rows = found.filter((_, i) => allowed[i]);
   if (rows.length === 0) return;
-  // Each person's choice for this kind (migration 0034), read in the same transaction as the writes it decides.
-  const wants = await notificationPreferences.wants(tx, rows.map((row) => row.id), NOTIFICATION_TOPICS[input.kind]);
-  const { feed, mail } = fanOut(rows, wants);
-  const inboxId = rows[0]!.inbox_id;
-  const text = notificationText(input.kind, input.actorName);
-  if (feed.length) {
-    await tx.execute(sql`
-      insert into staff_notifications (user_id, kind, conversation_id, inbox_id, actor_name, text)
-      values ${sql.join(feed.map((id) => sql`(${id}::uuid, ${input.kind}, ${input.conversationId}::uuid, ${inboxId}::uuid, ${input.actorName}, ${text})`), sql`, `)}
-    `);
-  }
-  // The email half is queued here and sent by the worker (lib/email/staff-notifications.ts), so a rolled-back change
-  // mails nobody and a slow provider never holds the event's transaction open.
-  if (mail.length) {
-    await tx.execute(sql`
-      insert into staff_notification_emails (user_id, kind, conversation_id, actor_name)
-      values ${sql.join(mail.map((id) => sql`(${id}::uuid, ${input.kind}, ${input.conversationId}::uuid, ${input.actorName})`), sql`, `)}
-    `);
-  }
+  // An unread notice of the same kind on the same conversation already says it, so a second folds into it (five visitor
+  // lines are one "wrote again", counted) and carries the newest words. Across the kinds, `showOne` leaves one in sight.
+  const waiting = WAITING_KINDS.includes(input.kind);
+  const people = rows.map((row) => row.id);
+  if (waiting) await settleHidden(tx, input.conversationId, people);
+  await inbox.notify(conn(tx), {
+    to: people,
+    topic: input.kind,
+    title: notificationText(input.kind, input.actorName),
+    body: input.body?.(rows[0]!.inbox_name) ?? `In ${rows[0]!.inbox_name}: ${clip(rows[0]!.subject ?? "", 80) || "(no subject)"}`,
+    href: `/inbox?conversation=${encodeURIComponent(input.conversationId)}`,
+    actorName: input.actorName,
+    tone: NOTIFICATION_TONES[input.kind],
+    groupKey: `${input.kind}:${input.conversationId}`,
+  });
+  if (waiting) await showOne(tx, input.kind, input.conversationId, people);
+}
+
+const inList = (values: readonly string[]) => sql.join(values.map((value) => sql`${value}`), sql`, `);
+const waitingKeys = (conversationId: string) => inList(WAITING_KINDS.map((kind) => `${kind}:${conversationId}`));
+
+/**
+ * One waiting conversation is one notice in the bell. Each kind keeps its own row, so what a person chose for it (the
+ * bell, an email, once until they read it) holds as ever; `showOne` leaves only one of those rows in sight.
+ *
+ * Before a new one is written: the rows out of sight behind a notice this person has since read or cleared are read
+ * too, so the next is new to them. A kind they keep out of their bell has no such notice and is left as it is.
+ */
+async function settleHidden(tx: Database, conversationId: string, people: readonly string[]): Promise<void> {
+  await tx.execute(sql`
+    update inbox_notices n set read_at = now()
+    where n.user_id in (${inList(people)}) and n.group_key in (${waitingKeys(conversationId)}) and n.read_at is null and not n.in_inbox
+      and not exists (select 1 from inbox_choices c where c.user_id = n.user_id and c.topic = n.topic and not c.inbox)
+      and not exists (select 1 from inbox_notices v where v.user_id = n.user_id and v.group_key in (${waitingKeys(conversationId)}) and v.read_at is null and v.in_inbox)`);
+}
+
+/** The newest stays in sight, except that an unread "this is your client" does, moved up: only it names the client. */
+async function showOne(tx: Database, kind: NotificationKind, conversationId: string, people: readonly string[]): Promise<void> {
+  const keys = waitingKeys(conversationId);
+  await tx.execute(sql`
+    with told as (
+      select n.id, n.user_id from inbox_notices n
+      where n.user_id in (${inList(people)}) and n.group_key = ${`${kind}:${conversationId}`} and n.read_at is null
+        and not exists (select 1 from inbox_choices c where c.user_id = n.user_id and c.topic = n.topic and not c.inbox)
+    ), shown as (
+      select told.user_id, coalesce(client.id, told.id) as id from told
+      left join inbox_notices client on client.user_id = told.user_id and client.group_key = ${`client_conversation:${conversationId}`}
+        and client.read_at is null and client.in_inbox
+    )
+    update inbox_notices n set in_inbox = (n.id = shown.id), created_at = case when n.id = shown.id then now() else n.created_at end
+    from shown where n.user_id = shown.user_id and n.group_key in (${keys})`);
 }
 
 /** The people an internal note @mentions, among those who can see its inbox, told in the note's transaction. */
@@ -119,58 +136,4 @@ export async function notifyMentions(tx: Database, conversationId: string, body:
   `)) as unknown as { id: string; name: string }[];
   const tagged = mentionedIn(body, people).map((person) => person.id);
   await notify(tx, { kind: "note_mention", conversationId, actorName: author.name, actorUserId: author.id, to: tagged });
-}
-
-/** The suite's notification store (`@codefox/shared/notifications/store`) over `staff_notifications`. */
-const store = createNotificationStore({ table: staffNotifications });
-
-/** Only on inboxes the person can still see: a grant revoked after a row was written takes the row out of the feed. */
-function visibleTo(actor: StaffUser): SQL {
-  return sql`(${actor.role === "admin"} or ${staffNotifications.inboxId} is null or exists (
-    select 1 from inbox_grants g where g.inbox_id = ${staffNotifications.inboxId} and g.user_id = ${actor.id}
-  ))`;
-}
-
-/**
- * The signed-in person's latest rows. Only their own, and only on inboxes they can still see (`visibleTo`). Reading
- * prunes nothing: old rows go in `sweepNotifications`, run by the worker.
- */
-export async function listNotifications(db: Database, actor: StaffUser): Promise<NotificationRow[]> {
-  const rows = await store.list(db, actor.id, { limit: FEED_LIMIT, where: visibleTo(actor) });
-  // The conversation's subject and inbox name are read live, in one more query for the rows this page holds.
-  const live = rows.length
-    ? await db
-        .select({ id: staffNotifications.id, subject: conversations.subject, inboxName: inboxes.name })
-        .from(staffNotifications)
-        .leftJoin(conversations, eq(conversations.id, staffNotifications.conversationId))
-        .leftJoin(inboxes, eq(inboxes.id, staffNotifications.inboxId))
-        .where(inArray(staffNotifications.id, rows.map((row) => row.id)))
-    : [];
-  const names = new Map(live.map((row) => [row.id, row]));
-  return rows.map((row) => ({
-    id: row.id,
-    kind: row.kind as NotificationKind,
-    conversationId: row.conversationId,
-    subject: names.get(row.id)?.subject ?? null,
-    inboxName: names.get(row.id)?.inboxName ?? null,
-    actorName: row.actorName,
-    text: row.text,
-    readAt: row.readAt ? row.readAt.toISOString() : null,
-    createdAt: row.createdAt.toISOString(),
-  }));
-}
-
-/** Marks these (or all) of the person's rows read. Another person's ids match nothing. */
-export async function markNotificationsRead(db: Database, actor: StaffUser, ids?: string[]): Promise<number> {
-  return store.markRead(db, actor.id, ids);
-}
-
-/** Clears (deletes) these (or all) of the person's rows. Another person's ids match nothing. */
-export async function clearNotifications(db: Database, actor: StaffUser, ids?: string[]): Promise<number> {
-  return store.clear(db, actor.id, ids);
-}
-
-/** Drops every row past its 30 days, a batch at a time. Run by the worker, never on a read path. */
-export async function sweepNotifications(db: Database, now: Date = new Date()): Promise<number> {
-  return store.sweep(db, { olderThan: new Date(now.getTime() - KEEP_DAYS * 24 * 60 * 60 * 1000) });
 }

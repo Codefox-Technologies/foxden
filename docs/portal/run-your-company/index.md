@@ -16,8 +16,8 @@ The sidebar in Admin has **Home**, then two groups. **Workspace** is your compan
 [Self-host](/self-host/).
 
 An Owner changes things on these pages. A person whose level in Admin is **View only** can open the other pages and
-read them, and the pages tell them that only an Owner can make changes. The assistant **Rules** and **Events** pages
-are for Owners only.
+read them, and the pages tell them that only an Owner can make changes. What is held
+back from assistants, and where events are sent, are shown to Owners only.
 
 ## Pages in this section
 
@@ -34,5 +34,5 @@ are for Owners only.
   and how to stop one.
 - [Read the activity log](/run-your-company/activity): what happened in Admin and in every app, by person and by
   app.
-- [Edit your profile](/run-your-company/your-profile): your name and photo, your access, your AI usage and your
+- [Edit your profile](/run-your-company/your-profile): your name and photo, what you can use and your
   assistant connections. For everyone.

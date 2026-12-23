@@ -1,11 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * /api/meetings/[id] — archive (PATCH `archived`) and DELETE.
- *
- * Both take a meeting off everyone's list, so both are owner-only (admins
- * included) rather than anyone-who-can-see-it; DELETE additionally refuses a
- * live meeting, and removes the recording files after the row.
+ * Both take a meeting off everyone's list, so both are the owner's only, admins included. DELETE also refuses
+ * a live meeting, and removes the recordings after the row.
  */
 
 const mocks = vi.hoisted(() => ({
@@ -114,7 +111,7 @@ describe("DELETE", () => {
     mocks.getMeeting.mockResolvedValue(meeting());
     expect((await del()).status).toBe(200);
     expect(mocks.deleteMeeting).toHaveBeenCalledWith("m_1", "org_a");
-    // The workspace's activity log keeps it (lib/activity.ts): ids only.
+    // Ids only.
     expect(mocks.recordActivity).toHaveBeenCalledWith({ orgId: "org_a", actorId: owner.userId, action: "meeting.deleted", subjectType: "meeting", subjectId: "m_1" });
   });
 

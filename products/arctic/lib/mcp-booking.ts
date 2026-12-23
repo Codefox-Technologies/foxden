@@ -11,15 +11,10 @@ import type { McpToolset } from "./mcp-server";
 import { errorResult, fromRoute, routeRequest, sessionOf, type Handler } from "./mcp-kit";
 
 /**
- * Booking links over MCP: the Booking view's links (the page a guest books a
- * meeting on), the meetings booked through them, and the host's cancel. Every
- * tool runs the route's own rules (lib/booking-handlers.ts) as the caller, so a
- * link is the caller's own exactly as on the screen: nobody reads or changes
- * another person's links. The guest's own pages (`/b/<slug>`, its slots, the
- * booking and the guest's cancel link) are the guest's, not the workspace's.
+ * Every tool runs the route's own rules (lib/booking-handlers.ts) as the caller: nobody reads or changes
+ * another person's links.
  */
 
-/** The link's settings, tool parameter to the route's body key. */
 const LINK_FIELDS: Record<string, string> = {
   title: "title",
   description: "description",

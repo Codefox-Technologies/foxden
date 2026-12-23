@@ -1,39 +1,16 @@
 /**
- * An overview's facts (H6), without AI: what Library holds about one space for one
- * outside party, read as the brain's agent, for every reader of the page it writes there.
- *
- * - **Only what every reader of the page reads.** The page sits in the space, so its sources are the space's own live
- *   pages (`everyReaderReads`, lib/links/queries.ts, holds for each), never a template, a rendition (its doc is the
- *   page), a briefing or the brain's own folders, and never a page marked confidential (counted in `heldBack`, nothing
- *   copied, not even a title). A version that may not go out (flagged for a credential, purged) gives nothing either.
- * - **The calls,** the brain's call pages (B2, keyed `calls/`), dated by the call.
- * - **What was sent,** only for a page with a key, and only what `sent_versions` already tells any reader of the space
- *   about it (lib/history/sent-versions.ts, which answers by key): a version added or published in a room, shared by
- *   email or link pinned to it, or recorded as sent another way, with the day. Never which room, who received it, who
- *   sent it or the note, and nothing of a page with no key, whose sends only its editors see (`page_history`'s sent
- *   record). A room's name and activity are its own people's (`roomFor`), so room visits and signatures stay in the
- *   live briefing, and the page says so.
- * - **What changed** since the page was last kept (or the last fortnight): each page's newest version.
- * - **The deal:** the deal the space is linked to, else the deal its newest call was filed with, else (while the
- *   deal-stage moment is on, H12) the deal of its company the brain last heard move in Fennec. Its stage, Fennec's,
- *   through the deal lookup Library already makes (`library.deal.read`), only where an admin chose to show it
- *   (`showStage`): otherwise Fennec is not asked, and the page links the deal alone. No deal, no line: Fennec has no
- *   lookup from a company to its deals for Library, and none is added here.
- * - **Delivery** (H12): while the deal-stage moment is on and the stage is shown, the deals of the space the brain heard
- *   move (`brain_deal_moves`, those last heard won first), each asked of Fennec again now, and those Fennec says are
- *   won, with the day it says each was won. Never what the moment's row says: only what Fennec answers at this run.
- *
- * - **What kind of source each page is** (`is`, ./render.ts `SourceIs`), only where Library holds something that says:
- *   a call page is a record of what was said; a sent version went to them; a version marked as outside text
- *   (`untrusted_sources`) came from outside the organisation; a page whose import kind, front matter type, title or
- *   first heading names it as preparation (`PLAN_KIND`, `PLAN_WORDS`: a script, a call sheet, prep, an agenda, talking
- *   points) is our own plan, which says what we intend and never what happened; any other file or page is only that.
- * - **The first time, broadly** (`broad`; production: the first page read 4 of a space's 19 pages): more
- *   calls and sent versions (`PAGE_FIRST`), then every other page the same rule lets every reader read, documents from
- *   outside first, then pages and files, then our own plans, each list newest first, up to `PAGE_FIRST.pages` in all.
- *   The same filter as any run: nothing confidential, nothing that may not go out.
- *
- * Bounded: each list is read newest first and cut (`PAGE_LIMITS`); `sources` is what the model may be sent, in order.
+ * An overview's facts, without AI, read as the brain's agent for every reader of the page.
+ * - Only the space's own live pages (`everyReaderReads`), never a template, a rendition, a briefing or the
+ * brain's own folders. A confidential page is counted in `heldBack` and nothing of it is copied, not even
+ * its title; a version that may not go out gives nothing either.
+ * - What was sent, only for a page with a key and only what `sent_versions` tells any reader of the space:
+ * never which room, who received or sent it, or the note. Room visits and signatures stay with the rooms.
+ * - The deal's stage only where an admin chose to show it (`showStage`); otherwise Fennec is not asked.
+ * - Delivery: the deals Fennec says are won at this run, never what the moment's row says.
+ * - `is` (./render.ts `SourceIs`) is set only where Library holds something that says it. A page named as
+ * preparation is our own plan, which says what we intend and never what happened.
+ * - The first run reads broadly (`PAGE_FIRST`), under the same filter. `sources` is what the model may be
+ * sent, in order.
  */
 import { and, desc, eq, gt, inArray, isNotNull, isNull, notLike, or, sql } from "drizzle-orm";
 import type { FennecDealAnswer } from "@codefox/shared/contracts/library-fennec.ts";
@@ -49,9 +26,8 @@ import type { Cite } from "../brief/assemble";
 import { callKey } from "../listen/render";
 import type { SourceIs, SourceLine, Stage, TimelineLine, Won } from "./render";
 
-export const PAGE_LIMITS = { calls: 4, sent: 4, changed: 4, timeline: 30, scan: 200, sinceDays: 14, deals: 5 } as const;
-/** What a space's first overview reads (`broad`): more calls and sent versions, and at most this many pages in all. */
-export const PAGE_FIRST = { calls: 12, sent: 8, pages: 40 } as const;
+const PAGE_LIMITS = { calls: 4, sent: 4, changed: 4, timeline: 30, scan: 200, sinceDays: 14, deals: 5 } as const;
+const PAGE_FIRST = { calls: 12, sent: 8, pages: 40 } as const;
 
 /** An import's own word for a page that is our preparation (`client_meta.kind`), or a page's front matter `type`. */
 const PLAN_KIND = /^(?:script|prep|preparation|call[ _-]?prep|call[ _-]?sheet|call[ _-]?plan|plan|agenda|talking[ _-]?points|internal[ _-]?notes?)$/i;
@@ -70,13 +46,12 @@ export function isPlan(page: { title: string; importKind?: string | null }, mark
   return !!heading && PLAN_WORDS.test(heading);
 }
 
-export interface OverviewSource {
+interface OverviewSource {
   pageId: string;
   title: string;
   kind: PageKind;
   versionId: string;
   version: number;
-  /** Pinned to a version that was sent, rather than read at its latest. */
   sent: boolean;
   /** What kind of source it is, where Library holds something that says. */
   is: SourceIs;
@@ -85,28 +60,26 @@ export interface OverviewSource {
 export interface OverviewFacts {
   space: { id: string; slug: string; name: string };
   companyId: string | null;
-  /** The deal the space is for, by id: what the page links in Fennec. */
   dealId: string | null;
   /** Its stage, only where an admin chose to show it. */
   stage: Stage | null;
   /**
-   * Why there is no stage line: no deal known for the space, Fennec's lookup failed, or the deal is no longer this
-   * space's (`elsewhere`: Fennec files it under another company now, so neither its stage nor its link is written).
+   * `elsewhere`: Fennec files the deal under another company now, so neither its stage nor its link is
+   * written.
    */
   stageWhy: "no-deal" | "not-found" | "elsewhere" | LookupFailure | null;
   /**
-   * The space's won deals for its Delivery section (H12), newest win first; empty where none is won or the stage is not
-   * shown; null where the section is to be left as it is (the moment off, or Fennec could not be asked just now).
+   * Newest win first; empty where none is won or the stage is not shown; null where the section is left as
+   * it is (the moment off, or Fennec could not be asked).
    */
   delivery: Won[] | null;
   timeline: TimelineLine[];
-  /** What the model may read, in order: the newest calls, then the newest sent versions, then what changed. */
   sources: OverviewSource[];
   /** Each source page, once, with why it is one: the Sources section (the newest calls, sends and changes, read or not). */
   sourceLines: SourceLine[];
   /**
-   * Every page of the space every reader reads, by id, with why it would be a source: how a number a line still cites
-   * is given its title again (./keep.ts), and never a page that is confidential now.
+   * Every page of the space every reader reads, by id, never one that is confidential now. A number a line
+   * still cites is given its title again from it (./keep.ts).
    */
   known: Map<string, { title: string; kind: PageKind; why: SourceLine["why"] }>;
   /** The day the space's oldest such page was made: the one dated fact for a timeline with no call and nothing sent. */
@@ -152,7 +125,6 @@ export async function assembleOverview(
   const why = new Map<string, SourceLine["why"]>();
   const addWhy = (pageId: string, what: SourceLine["why"][number]["what"], at: Date) => why.set(pageId, [...(why.get(pageId) ?? []), { what, at }]);
 
-  // The calls, newest first, each as its page says it now.
   const filed = await db
     .select({ meetingId: brainCallPages.meetingId, payload: brainCalls.payload })
     .from(brainCallPages)
@@ -337,11 +309,7 @@ type DealSpace = { id: string; type: { link: { recordType: string } | null } | n
 /** The deal a space of a type linked to Fennec deals is for; null for any other space. */
 const ownDeal = (space: DealSpace) => (space.type?.link?.recordType === "deal" ? space.linkedRecordId : null);
 
-/**
- * The deal-stage moment's rows for a space (H12): the deal it is for, or the deals of the company it is linked to,
- * whose newest move came after `since` (the moment on in the space since then: nothing heard before, or while it was
- * off there, counts). Null where it is for neither.
- */
+/** What was heard before the moment went on in the space, or while it was off there, does not count. */
 export function movesOf(org: string, space: DealSpace, since: Date | null = null) {
   const deal = ownDeal(space);
   const company = space.fennecCompanyId;
@@ -354,8 +322,8 @@ export function movesOf(org: string, space: DealSpace, since: Date | null = null
 }
 
 /**
- * The space's deal: its own (a type linked to Fennec deals), else the one its newest call was filed with, else, while
- * the deal-stage moment is on (on since `heard`), the one the brain last heard move.
+ * Its own deal, else the one its newest call was filed with, else, while the deal-stage moment is on
+ * (since `heard`), the one last heard to move.
  */
 async function dealOf(db: DbOrTx, org: string, space: DealSpace, heard: Date | null): Promise<string | null> {
   let dealId = ownDeal(space);
@@ -374,13 +342,10 @@ async function dealOf(db: DbOrTx, org: string, space: DealSpace, heard: Date | n
 }
 
 /**
- * The space's won deals (H12): the deals its Delivery section already names (`shown`, the brain's own lines), and,
- * while the moment is on (`heard`), the deals the brain heard move for it, those it last heard won first; at most
- * `PAGE_LIMITS.deals`, each asked of Fennec now. Kept where Fennec says it is won and still this space's (its company,
- * or the deal a deal's space is for), with the day Fennec says it was won (an older Fennec says none: then the time of
- * the move the brain last heard, where that move was into a won stage). So a won line the brain wrote is checked again
- * whether or not the moment is on, and only the moment adds one. Null when Fennec could not be asked: the section is
- * then left as it is, never emptied by an outage.
+ * The deals the section already names (`shown`) and, while the moment is on (`heard`), those heard to
+ * move, at most `PAGE_LIMITS.deals`, each asked of Fennec now. Kept where Fennec says it is won and still
+ * this space's. An older Fennec gives no day: then the time of the last move into a won stage. Null when
+ * Fennec could not be asked, so an outage never empties the section.
  */
 async function deliveryOf(db: DbOrTx, org: string, space: DealSpace, heard: Date | null, shown: string[], read: (o: string, d: string) => Promise<Looked<FennecDealAnswer>>): Promise<Won[] | null> {
   const moves = movesOf(org, space, heard);
@@ -409,10 +374,8 @@ async function deliveryOf(db: DbOrTx, org: string, space: DealSpace, heard: Date
 }
 
 /**
- * The deal's stage in Fennec, asked only where an admin chose to show it, and only while it is still this space's: the
- * deal a deal's space is for, else one Fennec files under the space's company now. A deal found through a call or a
- * move that Fennec has since put under another company is `elsewhere` (H12 review 1): its name and stage are that
- * company's readers', never this page's.
+ * Asked only where an admin chose to show it. A deal Fennec has since put under another company is
+ * `elsewhere`: its name and stage are that company's readers', never this page's.
  */
 async function stageOf(org: string, dealId: string, space: DealSpace, read: (o: string, d: string) => Promise<Looked<FennecDealAnswer>>): Promise<{ stage: Stage | null; stageWhy: OverviewFacts["stageWhy"] }> {
   const got = await read(org, dealId);

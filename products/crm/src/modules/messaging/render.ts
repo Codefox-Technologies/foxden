@@ -1,11 +1,8 @@
 import { escapeHtml } from "@codefox/shared/email/html.ts";
 
-/** The suite's one escape, re-exported so partner-facing mail modules import it without naming the vendor. */
-export { escapeHtml };
-
 /**
- * Minimal, safe template rendering: `{{variable}}` substitution only —
- * no logic, no partials. Unknown variables render as empty string.
+ * `{{variable}}` substitution only. Unknown variables render as an empty string, and values are not
+ * escaped here.
  */
 
 export interface TemplateVars {
@@ -25,7 +22,7 @@ export function renderTemplate(template: string, vars: TemplateVars): string {
   });
 }
 
-/** Same substitution but HTML-escapes variable values (for body_html). */
+/** Values are HTML-escaped, for body_html. */
 export function renderHtmlTemplate(template: string, vars: TemplateVars): string {
   return template.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_m, key: string) => {
     return escapeHtml(vars[key] ?? "");

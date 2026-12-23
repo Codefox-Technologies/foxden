@@ -6,10 +6,8 @@ import { lookLogo } from "@/lib/rooms/look";
 import { visitRoom } from "@/lib/rooms/visitor";
 
 /**
- * GET /r/<t>/logo: the room's logo from its look's source (lib/rooms/look.ts), to whoever holds a link of the room
- * that answers: an open visit, and the steps on the way in (saying who you are, the code, a room that has closed),
- * which wear the room's look. A link that opens nothing (unknown, revoked, a held or deleted room, a
- * draft) gets the same 404 as any other address of it.
+ * GET /r/<t>/logo, for an open visit and the steps on the way in. A link that opens nothing (unknown,
+ * revoked, a held or deleted room, a draft) gets the same 404 as any other address of it.
  */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

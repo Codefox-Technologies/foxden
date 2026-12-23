@@ -12,11 +12,8 @@ import { LinkRefused, OnboardingShell } from "../../_onboarding/shell";
 export const metadata = { title: "Set up your workspace" };
 
 /**
- * The first owner's setup link (`scripts/setup-link.mjs` prints it): on an
- * instance whose only door is the password, SEED_OWNER_EMAIL chooses a name
- * and a password and becomes the admin (`completeSetup`). This GET only reads
- * whether the link would work, rate-limited like the submit; the submit checks
- * again inside the write that consumes it.
+ * This GET only reads whether the link would work, rate-limited like the submit; the submit checks again
+ * inside the write that consumes it.
  */
 export default async function SetupPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;

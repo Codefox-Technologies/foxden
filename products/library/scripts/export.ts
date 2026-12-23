@@ -1,11 +1,4 @@
-/**
- * An export for an operator (design §5.5), as `GET /api/export` makes one:
- *
- *   node --import tsx scripts/export.ts --as <address> [--space <slug or id>] --out <file.tar.gz>
- *
- * Without `--space`, the whole organisation (an admin only); with it, that space (its managers, or an
- * admin). Needs the app's environment (DATABASE_URL, the file store). Prints the manifest's header.
- */
+/** node --import tsx scripts/export.ts --as <address> [--space <slug or id>] --out <file.tar.gz> */
 import { createWriteStream } from "node:fs";
 import { pipeline } from "node:stream/promises";
 import { parseArgs } from "node:util";

@@ -1,8 +1,6 @@
 /**
- * An artifact's version as stored (design §10): its HTML entry's blob, its assets and what the save read
- * from it. Nothing here decides access: every caller has found the page readable first (`getPage`), or
- * holds a token whose audience was decided (frame-token.ts), and looks the version up within that page
- * and organisation.
+ * Nothing here decides access: every caller has found the page readable first (`getPage`), or holds a
+ * token whose audience was decided, and looks the version up within that page and organisation.
  */
 import { and, desc, eq, inArray } from "drizzle-orm";
 import type { DbOrTx } from "@/lib/db/client";

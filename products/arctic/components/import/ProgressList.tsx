@@ -9,15 +9,11 @@ import { importStateWords, percentOf } from "./words";
 
 export interface ImportRowActions {
   onOpen: (meetingId: string) => void;
-  /** A failed import on the server: run it again. */
   onRetryImport: (meetingId: string) => void;
-  /** A file that did not finish going up: send it again. */
   onRetryUpload: (meetingId: string) => void;
-  /** Stop a file that is going up, and drop its meeting. */
   onCancelUpload: (meetingId: string) => void;
 }
 
-/** One import: its name, the step it is on, and what can be done about it. */
 export function ImportRow({ item, upload, actions }: { item: ImportSummary; upload?: UploadProgress; actions: ImportRowActions }) {
   const uploadFailed = upload?.status === "failed" || upload?.status === "cancelled";
   const going = upload?.status === "queued" || upload?.status === "uploading";
@@ -72,7 +68,6 @@ export function ImportRow({ item, upload, actions }: { item: ImportSummary; uplo
   );
 }
 
-/** Imports already made for these recordings: said once, with an Open link, nothing to wait on. */
 export function ExistingRow({ item, onOpen }: { item: ImportSummary; onOpen: (meetingId: string) => void }) {
   return (
     <li className="flex items-center gap-3 border-b border-border py-2.5 last:border-b-0">

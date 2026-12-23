@@ -1,22 +1,13 @@
 import { afterEach, beforeEach, expect } from "vitest";
 
 /**
- * 5e re-review N1, widened to every integration file: a tick item that throws is skipped and only logged and alerted
- * (`tickItem`), so a broken pass can hide behind a green suite. `int-setup.ts` installs this guard, and every test then
- * fails on any "Cape engine tick:" line logged, or `tick_item_failed` alert raised, while it ran — unless the test names
- * that sweep with `expectTickFailure` because it makes it fail on purpose (5e third review M-4).
- *
- * The database is imported lazily: the setup file runs before the environment's defaults are applied, and the client
- * reads the environment when it is first loaded.
+ * A tick item that throws is skipped and only logged, so a broken pass can hide behind a green suite. Every test
+ * fails on one unless it names that sweep with `expectTickFailure`. The database is imported lazily: the setup file
+ * runs before the environment's defaults are applied.
  */
 const expected = new Set<string>();
 const logged: string[] = [];
 let before = new Set<string>();
-
-/** The sweeps this test makes fail on purpose: their log lines and alerts are expected, nothing else's. */
-export function expectTickFailure(...sweeps: string[]): void {
-  for (const s of sweeps) expected.add(s);
-}
 
 async function tickAlerts() {
   const { sql } = await import("@/lib/db/client");

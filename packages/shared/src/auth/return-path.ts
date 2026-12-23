@@ -1,20 +1,9 @@
 import { oauthCookieOptions } from "./oauth-state-cookie.ts";
 
 /**
- * Where a signed-out visitor was headed, carried through sign-in and back.
- *
- * The route is: the page guard reads the path this request was for (set by the
- * product's proxy under `REQUEST_PATH_HEADER`) and redirects to
- * `/login?next=<path>`; the login page hands `next` to the password form and to
- * the central sign-in start route; the start route parks it in a short-lived
- * httpOnly cookie across the round trip to Codefox Admin; the callback lands
- * there instead of the product home.
- *
- * **Every hop re-validates with `safeReturnPath`.** The value came from a URL
- * or a cookie a browser holds, and a redirect straight after authentication is
- * exactly where an open redirect does the most harm. Only a same-origin
- * relative path survives; anything else is `null`, and the caller falls back to
- * its own home.
+ * Where a signed-out visitor was headed, carried through sign-in and back. Every hop re-validates with
+ * `safeReturnPath`: the value came from a URL or cookie, and a redirect right after authentication is where an
+ * open redirect does the most harm.
  */
 
 /** The request header a product's proxy sets to the path being requested. */
@@ -24,12 +13,9 @@ const MAX_LENGTH = 2048;
 const PROBE_ORIGIN = "http://return-path.invalid";
 
 /**
- * `raw` as a same-origin relative path (`/documents/doc_1?tab=audit`), or
- * `null`. Refused: anything not a string; anything not starting with exactly
- * one `/` (`https://…`, `//host`, `/\host`, `evil.com`); any backslash (browsers
- * read `\` as `/` in a URL); any control character (the URL parser strips tab,
- * CR and LF, so `/\t/host` becomes `//host`); and anything that still resolves
- * off-origin or to a `//` path once parsed (`/.//host`).
+ * `raw` as a same-origin relative path, or `null`. Refused: anything not starting with exactly one `/`; any
+ * backslash (browsers read `\` as `/`); any control character (the URL parser strips tab, CR and LF, so `/\t/host`
+ * becomes `//host`); anything that still resolves off-origin or to a `//` path once parsed (`/.//host`).
  */
 export function safeReturnPath(raw: unknown): string | null {
   if (typeof raw !== "string" || raw.length === 0 || raw.length > MAX_LENGTH) return null;
@@ -52,8 +38,7 @@ export function loginPathWithReturn(requested: unknown, loginPath = "/login"): s
   return next && next !== "/" ? `${loginPath}?next=${encodeURIComponent(next)}` : loginPath;
 }
 
-/** What a proxy puts under `REQUEST_PATH_HEADER`: the path and query, minus
- *  Next's `_rsc` cache-buster, which is not part of where the person was. */
+/** Without Next's `_rsc` cache-buster, which is not part of where the person was. */
 export function requestPathOf(url: URL): string {
   const search = new URLSearchParams(url.search);
   search.delete("_rsc");
@@ -61,8 +46,7 @@ export function requestPathOf(url: URL): string {
   return query ? `${url.pathname}?${query}` : url.pathname;
 }
 
-/** The return cookie rides the same `lax`, httpOnly, ten-minute budget as the
- *  state cookie beside it: admin's return is a cross-site top-level GET. */
+/** `lax`: Admin's return is a cross-site top-level GET. */
 export function returnCookieOptions(secure: boolean) {
   return oauthCookieOptions(secure);
 }

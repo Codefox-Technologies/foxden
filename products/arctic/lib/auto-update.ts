@@ -4,14 +4,8 @@ import { checkForUpdate, type UpdateCheck } from "./updates";
 import { requestUpdate, updaterConfigured, updaterStatus, type UpdaterJournal } from "./updater-client";
 
 /**
- * Automatic updates for a self-hosted install: the same sidecar sequence the
- * "Update now" button drives, started by the app itself when a newer build is
- * published and an admin has opted in.
- *
- * Off by default. Nothing changes on the box unless an
- * operator asks, and a restart mid-call drops the notetaker out of that call —
- * so the switch is an explicit admin decision stored in `app_secrets`, and
- * `ARCTIC_AUTO_UPDATE=1` in .env only seeds it for a box set up from the CLI.
+ * Off by default: a restart in the middle of a call drops the notetaker out of it. `ARCTIC_AUTO_UPDATE=1` in
+ * .env only seeds the stored choice.
  */
 
 const KEY = "ARCTIC_AUTO_UPDATE";
@@ -24,7 +18,7 @@ export function autoUpdateEnabled(env: Record<string, string | undefined> = proc
   return env.ARCTIC_AUTO_UPDATE?.trim() === "1";
 }
 
-/** Stores an explicit "0" rather than deleting, so turning it off beats a .env that says 1. */
+/** Stores "0" rather than deleting, so turning it off beats a .env that says 1. */
 export async function setAutoUpdate(on: boolean): Promise<void> {
   await setAppSecret(KEY, on ? "1" : "0");
 }
@@ -39,20 +33,19 @@ const BUSY: UpdaterJournal["state"][] = [
   "restoring-db",
 ];
 
-// An outcome that means "this tag did not take". Retrying it every hour would
-// restart the app into the same failure every hour; the next published build
-// (a different tag) is what gets tried next, or an admin presses the button.
+// This tag did not take: trying it again every hour would restart the app into the same failure. The next
+// published build is tried, or an admin presses the button.
 const GAVE_UP: UpdaterJournal["state"][] = ["rolled-back", "rollback-failed", "interrupted", "failed"];
 
-/** The tag to update to, or null. Pure, so the rules are testable without a sidecar. */
-export function decideAutoUpdate(check: UpdateCheck, journal: UpdaterJournal | null): string | null {
+/** null: nothing to update to. */
+function decideAutoUpdate(check: UpdateCheck, journal: UpdaterJournal | null): string | null {
   if (check.state !== "available") return null;
   if (journal && BUSY.includes(journal.state)) return null;
   if (journal?.tag === check.latest && GAVE_UP.includes(journal.state)) return null;
   return check.latest;
 }
 
-export async function runAutoUpdateTick(): Promise<void> {
+async function runAutoUpdateTick(): Promise<void> {
   if (!autoUpdateEnabled() || !updaterConfigured()) return;
   const check = await checkForUpdate();
   const journal = await updaterStatus();
@@ -64,7 +57,7 @@ export async function runAutoUpdateTick(): Promise<void> {
 
 let started = false;
 
-/** Hourly, from the server process. The app is restarted by the update itself, which starts a fresh loop. */
+/** Hourly. The update restarts the app, which starts a new loop. */
 export function startAutoUpdateLoop(): void {
   if (started) return;
   started = true;

@@ -3,54 +3,37 @@ import { ABANDON_LOCKOUT_HOURS, RETRY_LIMITS, type CampaignCaps, type LeadCloseR
   type OutcomeSetDefinition, type RetryRule, type SystemOutcome } from "./types";
 
 /**
- * Plan 03 P7: the retry engine (`01` §1.6) — when a campaign lead is called again, decided once, when an attempt ends:
- * at its final status for a call nobody answered, at the wrap-up for one somebody did. Pure: the engine reads the facts
- * (`lib/campaigns/verdict.ts`) and writes what this decides onto the lead. Table and property tests beside it.
- *
- * In order — the first that applies decides:
- *  1. a never-executed attempt changes nothing (`06` ES-25: it is not an attempt);
- *  2. an unknown placement holds the lead for a person (CB-24: never retried by itself — the first call may be ringing);
- *     an answered call with no wrap-up yet holds it until the wrap-up;
- *  3. an opt-out outcome closes it (`opted-out`), a terminal one closes it (`terminal`), a callback outcome with a booking
- *     closes it (`callback`: the callback owns the next call) — whatever the rules say;
- *  4. the lifetime cap reached closes it (`exhausted`);
- *  5. `invalid-number` retires that number and plans the lead's next active number after the minimum delay (`no-numbers`
- *     when none is left);
- *  6. the first rule that matches (outcome, and number kind when it says one) — none: closes it (`no-rule`); its cap
- *     reached (this attempt included): closes it (`exhausted`); else its Nth delay for the Nth match (the last repeats),
- *     from the call's end;
- *  7. `agent-lost` (answered, nobody there): never sooner than 72 hours (`01` §1.4 item 5);
- *  8. moved past every cap: the callee's local day (`daily`) and any 24 hours (`rolling24h`), counting every call the client
- *     made to the lead's numbers (`capsFreeAt`) — so a planned time never lands where the admission would refuse it;
- *  9. the number: the next active one after the dialled one (wrapping) when the rule advances; else the same one while it
- *     is active, else the next active one; none: closes it (`no-numbers`).
- *
- * The admission checks the caps and the lead's next-eligible time again at the dial, at the join and at the fence: a plan
- * is never authority to dial.
+ * When a campaign lead is called again, decided once, when an attempt ends. Pure. The first that applies decides:
+ * 1. a never-executed attempt changes nothing;
+ * 2. an unknown placement holds the lead for a person (the first call may be ringing); an answered call with no wrap-up holds it;
+ * 3. an opt-out, a terminal outcome or a booked callback closes it, whatever the rules say;
+ * 4. the lifetime cap reached closes it;
+ * 5. `invalid-number` retires that number and plans the next active one;
+ * 6. the first rule that matches: none, or its cap reached, closes it; else its Nth delay for the Nth match, from the call's end;
+ * 7. `agent-lost` (answered, nobody there): never sooner than 72 hours;
+ * 8. moved past every cap, so a planned time never lands where the admission would refuse it;
+ * 9. the number: the next active one when the rule advances, else the same one.
+ * The admission checks again at the dial, the join and the fence: a plan is never authority to dial.
  */
 export type AttemptStatus =
   | { kind: "system"; code: SystemOutcome }
   | { kind: "agent"; code: string; flags: OutcomeFlags; callbackBooked: boolean }
   | { kind: "unresolved" } | { kind: "awaiting-disposition" } | { kind: "never-executed" };
 
-export interface RetryNumber { id: string; position: number; active: boolean; kind: NumberKind }
+interface RetryNumber { id: string; position: number; active: boolean; kind: NumberKind }
 /** One of the lead's earlier counted attempts on this campaign (not the one that just ended): what it ended as (its
  * disposition, else its system result, else `unresolved`) and the kind of number it went to. */
 export interface PriorAttempt { status: string; numberKind: NumberKind }
 export interface RetryInput {
   rules: readonly RetryRule[];
   caps: CampaignCaps;
-  /** The dialled number's IANA zone: the callee's local day. */
   zone: string;
-  /** When the attempt ended: the delay runs from here. */
   endedAt: Date;
-  /** The number it went to. */
   numberId: string;
   status: AttemptStatus;
   prior: readonly PriorAttempt[];
-  /** When every counted call this client made to the lead's numbers was dialled (any source) — this one included. */
+  /** When every counted call this client made to the lead's numbers was dialled (any source), this one included. */
   personDials: readonly Date[];
-  /** The lead's numbers as they are now. */
   numbers: readonly RetryNumber[];
 }
 export type RetryWhy = "rule-delay" | "abandon-lockout" | "daily-cap" | "rolling-cap" | "invalid-number";
@@ -106,7 +89,6 @@ export function decideRetry(input: RetryInput): RetryVerdict {
 function matches(rule: RetryRule, code: string, kind: NumberKind): boolean {
   return rule.outcomes.includes(code) && (!rule.numberKinds || rule.numberKinds.includes(kind));
 }
-/** The next active number after `afterId` in order, wrapping round (the same one only when it is the only active one). */
 function nextActive(numbers: readonly RetryNumber[], afterId: string, wrap: boolean): RetryNumber | null {
   const active = numbers.filter(n => n.active);
   if (!active.length) return null;
@@ -118,7 +100,6 @@ function withCaps(input: RetryInput, at: number, why: RetryWhy[]): { at: Date; w
   return { at: free, why };
 }
 
-/** How many of `dials` fall in `t`'s local day (up to `t`) and in the 24 hours up to `t` — as the admission counts them. */
 export function countsAt(dials: readonly Date[], zone: string, t: Date): { daily: number; rolling24h: number } {
   const at = t.getTime(), dayStart = localMidnight(localDateOf(at, zone), zone);
   let daily = 0, rolling24h = 0;
@@ -131,10 +112,6 @@ export function countsAt(dials: readonly Date[], zone: string, t: Date): { daily
   return { daily, rolling24h };
 }
 
-/**
- * The earliest instant at or after `from` where a new call would find neither cap reached: fewer than `daily` calls in
- * the callee's local day so far and fewer than `rolling24h` in the 24 hours before it. `why` gains the caps that moved it.
- */
 export function capsFreeAt(dials: readonly Date[], caps: CampaignCaps, zone: string, from: Date, why: RetryWhy[] = []): Date {
   const sorted = dials.map(d => d.getTime()).sort((a, b) => a - b);
   let t = from.getTime();
@@ -157,10 +134,7 @@ export function capsFreeAt(dials: readonly Date[], caps: CampaignCaps, zone: str
   throw new Error("caps_free_at_unbounded");
 }
 
-/**
- * The rules a new campaign starts with, for its set — data the admin edits: the system outcomes nobody reached, and the
- * set's own machine and callback outcomes that aren't terminal. Never a terminal or opt-out outcome, never `invalid-number`.
- */
+/** The rules a new campaign starts with. Never a terminal or opt-out outcome, never `invalid-number`. */
 export function defaultRetryRules(definition: OutcomeSetDefinition): RetryRule[] {
   const outcomes = definition.groups.flatMap(g => g.outcomes).filter(o => !o.flags.terminal && !o.flags.optOut);
   const machines = outcomes.filter(o => o.flags.machine).map(o => o.code);

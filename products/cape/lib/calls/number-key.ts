@@ -2,15 +2,8 @@ import { createHmac, hkdfSync } from "node:crypto";
 import { isE164 } from "@/lib/routing/e164";
 
 /**
- * `02` PD-4: lookups by a caller's number go through a keyed hash with a
- * per-tenant secret, never the number itself. The tenant's key is HKDF-SHA256
- * of `APP_SECRET` (salt and info fixed below); the lookup value is
- * HMAC-SHA256 of the E.164 under it. Two tenants' keys for the same number
- * differ, and nothing outside `caller_numbers` holds one (the log never does).
- *
- * Rotating `APP_SECRET` changes every key: run `scripts/caller-number-keys.ts
- * --rekey` afterwards (`lib/calls/rekey.ts`), or caller history starts afresh
- * from the rotation.
+ * A caller's number is looked up through a hash keyed per tenant, never by the number itself. The tenant's key is derived from
+ * `APP_SECRET`, so after rotating it run `scripts/caller-number-keys.ts --rekey`, or caller history starts afresh.
  */
 const SALT = "cape/caller-number-key/v1";
 

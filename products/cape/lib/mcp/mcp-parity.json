@@ -5,7 +5,6 @@
   },
   "page:/admin": [
     "get_outbound_status",
-    "get_sign_in_setup",
     "list_unresolved_executions",
     "get_provider_health",
     "get_twilio_health",
@@ -15,43 +14,26 @@
     "get_recording_policy",
     "get_ai_policy",
     "list_users",
-    "whoami"
+    "whoami",
+    "list_prompts",
+    "list_transfer_destinations"
   ],
   "page:/admin/access-log": "get_access_log",
-  "page:/admin/ai": [
-    "get_ai_policy",
-    "list_ai_jobs",
-    "list_never_send_numbers"
-  ],
   "page:/admin/calling": [
     "get_calling_settings",
-    "get_outbound_status"
-  ],
-  "page:/admin/campaigns": [
-    "list_campaigns",
-    "get_campaign",
-    "list_campaign_leads",
-    "list_outcome_sets",
-    "list_call_lists"
-  ],
-  "page:/admin/do-not-call": "list_do_not_call",
-  "page:/admin/fennec": "get_fennec_link",
-  "page:/admin/hours": "get_hours",
-  "page:/admin/lists": [
-    "list_call_lists",
-    "get_call_list",
-    "get_call_list_rows"
-  ],
-  "page:/admin/numbers": [
-    "list_numbers",
-    "list_prompts"
-  ],
-  "page:/admin/outcome-sets": [
+    "get_outbound_status",
+    "list_do_not_call",
     "list_outcome_sets",
     "get_outcome_set"
   ],
+  "page:/admin/hours": [
+    "get_hours",
+    "get_queue"
+  ],
   "page:/admin/provider": [
     "get_provider",
+    "get_provider_switch",
+    "switch_provider",
     "get_provider_health",
     "get_twilio_health",
     "get_provider_inventory",
@@ -61,13 +43,18 @@
     "get_twilio_fallback",
     "list_number_orders"
   ],
-  "page:/admin/queue": "get_queue",
   "page:/admin/recording": [
     "get_recording_policy",
-    "get_monitoring_notices"
+    "get_monitoring_notices",
+    "get_ai_policy",
+    "list_ai_jobs",
+    "list_never_send_numbers",
+    "get_fennec_link"
   ],
-  "page:/admin/transfers": "list_transfer_destinations",
-  "page:/admin/updates": "get_update_status",
+  "page:/admin/updates": {
+    "exempt": "browser",
+    "why": "The Updates page of a Cape running alone. Tools are served only through Foxden Admin's gateway, whose update_product updates every product."
+  },
   "page:/admin/users": "list_users",
   "page:/calls": "list_calls",
   "page:/calls/[id]": [
@@ -79,24 +66,30 @@
   "page:/calls/[id]/caller": "get_caller_history",
   "page:/console": [
     "whoami",
-    "get_my_day",
     "get_console_status",
     "list_my_offers",
     "get_offer_caller_history",
     "list_my_lines",
     "get_preview_card",
     "get_power_dialing",
-    "list_my_notifications"
+    "get_dial_basis",
+    "place_call",
+    "list_contacts",
+    "create_contact"
   ],
   "page:/console/dial": [
     "get_fennec_contact",
     "get_dial_basis",
     "place_call"
   ],
-  "page:/dialer": [
-    "list_my_lines",
-    "get_dial_basis",
-    "place_call"
+  "page:/contacts": [
+    "list_contacts",
+    "create_contact",
+    "find_contacts_by_number",
+    "restore_contact",
+    "get_contact",
+    "update_contact",
+    "archive_contact"
   ],
   "page:/invite/[token]": {
     "exempt": "browser",
@@ -109,11 +102,21 @@
     "list_team_callbacks",
     "get_my_supervision"
   ],
-  "page:/lead/label": "get_next_call_to_label",
   "page:/login": {
     "exempt": "browser",
     "why": "The sign-in page."
   },
+  "page:/outreach": [
+    "get_preview_card",
+    "get_power_dialing",
+    "list_campaigns",
+    "get_campaign",
+    "list_campaign_leads",
+    "list_outcome_sets",
+    "list_call_lists",
+    "get_call_list",
+    "get_call_list_rows"
+  ],
   "page:/reports": "get_report",
   "page:/setup": {
     "exempt": "browser",
@@ -121,20 +124,17 @@
   },
   "page:/worklist": [
     "list_worklist",
-    "list_my_callbacks",
-    "get_preview_card",
-    "get_power_dialing"
+    "list_my_callbacks"
   ],
   "route:DELETE /api/admin/ai/never-send/[id]": "remove_never_send_number",
   "route:DELETE /api/admin/destinations/[id]": "remove_transfer_destination",
   "route:DELETE /api/admin/hours/days/[id]": "delete_hours_day",
   "route:DELETE /api/admin/prompts/[id]": "delete_prompt",
-  "route:DELETE /api/notifications": "clear_my_notifications",
-  "route:GET /api/admin/access-log": "get_access_log",
-  "route:GET /api/admin/activity": {
-    "exempt": "machine",
-    "why": "Codefox Admin's Activity log reads Cape's entries here, signed with the feed secret (answerActivity)."
+  "route:DELETE /api/notifications": {
+    "exempt": "browser",
+    "why": "The bell in a Cape running alone. Tools are served only through Foxden Admin's gateway, whose own notification tools read and change the one inbox of the suite."
   },
+  "route:GET /api/admin/access-log": "get_access_log",
   "route:GET /api/admin/ai-policy": "get_ai_policy",
   "route:GET /api/admin/ai/jobs": "list_ai_jobs",
   "route:GET /api/admin/ai/never-send": "list_never_send_numbers",
@@ -150,12 +150,9 @@
   "route:GET /api/admin/lists/[id]": "get_call_list",
   "route:GET /api/admin/lists/[id]/rejected": "get_call_list_rejected_csv",
   "route:GET /api/admin/lists/[id]/rows": "get_call_list_rows",
-  "route:GET /api/admin/mirror": {
-    "exempt": "machine",
-    "why": "Codefox Admin's access mirror, signed with the feed secret: who has Cape and at what level."
-  },
   "route:GET /api/admin/monitoring": "get_monitoring_notices",
   "route:GET /api/admin/numbers": "list_numbers",
+  "route:GET /api/admin/numbers/routing": "get_number_routes",
   "route:GET /api/admin/outcome-sets": "list_outcome_sets",
   "route:GET /api/admin/outcome-sets/[id]": "get_outcome_set",
   "route:GET /api/admin/prompts": "list_prompts",
@@ -166,25 +163,29 @@
   "route:GET /api/admin/provider/numbers/search": "search_numbers_to_buy",
   "route:GET /api/admin/provider/orders": "list_number_orders",
   "route:GET /api/admin/provider/resources": "list_provider_resources",
+  "route:GET /api/admin/provider/switch": "get_provider_switch",
   "route:GET /api/admin/provider/twilio/fallback": "get_twilio_fallback",
   "route:GET /api/admin/provider/twilio/health": "get_twilio_health",
   "route:GET /api/admin/provider/twilio/numbers": "list_twilio_numbers",
   "route:GET /api/admin/queue": "get_queue",
   "route:GET /api/admin/recording-policy": "get_recording_policy",
-  "route:GET /api/admin/sign-in": "get_sign_in_setup",
   "route:GET /api/admin/suppression": "list_do_not_call",
   "route:GET /api/admin/unresolved": "list_unresolved_executions",
   "route:GET /api/admin/update": {
     "exempt": "machine",
-    "why": "Codefox Admin's Products page reads Cape's update status here, signed with the feed secret (answerSuiteUpdate)."
+    "why": "Foxden Admin's Products page reads Cape's update status here, signed with the feed secret (answerSuiteUpdate)."
   },
-  "route:GET /api/admin/updates": "get_update_status",
+  "route:GET /api/admin/updates": {
+    "exempt": "browser",
+    "why": "The Updates page of a Cape running alone. Tools are served only through Foxden Admin's gateway, whose update_product updates every product."
+  },
   "route:GET /api/admin/users": "list_users",
   "route:GET /api/agent/call-request": "get_placed_call",
   "route:GET /api/agent/callback-zone": "get_callback_time_zone",
   "route:GET /api/agent/consent": "get_call_consent",
   "route:GET /api/agent/dial-basis": "get_dial_basis",
   "route:GET /api/agent/fennec-contact": "get_fennec_contact",
+  "route:GET /api/agent/fennec-lead": "get_call_fennec_contact",
   "route:GET /api/agent/lines": "list_my_lines",
   "route:GET /api/agent/offers": "list_my_offers",
   "route:GET /api/agent/offers/[interactionId]/caller": "get_offer_caller_history",
@@ -192,15 +193,14 @@
   "route:GET /api/agent/power": "get_power_dialing",
   "route:GET /api/agent/preview": "get_preview_card",
   "route:GET /api/agent/status": "get_console_status",
-  "route:GET /api/agent/today": "get_my_day",
   "route:GET /api/agent/transfer-targets": "list_transfer_targets",
   "route:GET /api/auth/codefox/callback": {
     "exempt": "browser",
-    "why": "The sign-in callback from Codefox Admin."
+    "why": "The sign-in callback from Foxden Admin."
   },
   "route:GET /api/auth/codefox/start": {
     "exempt": "browser",
-    "why": "Starts sign-in through Codefox Admin (a browser redirect)."
+    "why": "Starts sign-in through Foxden Admin (a browser redirect)."
   },
   "route:GET /api/auth/session": {
     "exempt": "machine",
@@ -211,35 +211,40 @@
   "route:GET /api/calls/[id]": "get_call",
   "route:GET /api/calls/[id]/caller": "get_caller_history",
   "route:GET /api/calls/[id]/transcript": "get_call_transcript",
+  "route:GET /api/contacts/[id]": "get_contact",
   "route:GET /api/files/[objectId]": {
     "exempt": "machine",
     "why": "Fennec fetches a call's recording here when someone presses play in Fennec, signed with the pair secret; an internal file transfer between products."
   },
-  "route:GET /api/healthz": {
+  "route:GET /api/health": {
     "exempt": "machine",
     "why": "Health check for the updater sidecar, the deploy and monitoring."
   },
-  "route:GET /api/healthz/deploy": {
+  "route:GET /api/health/deploy": {
     "exempt": "machine",
     "why": "The deploy's health check: the running build's commit, read by the updater sidecar."
+  },
+  "route:GET /api/healthz": {
+    "exempt": "machine",
+    "why": "The old health path, kept as an alias of /api/health for boxes and monitors in the field; the same handler."
+  },
+  "route:GET /api/healthz/deploy": {
+    "exempt": "machine",
+    "why": "The old path of /api/health/deploy, kept as an alias for boxes still configured with it; the same handler."
   },
   "route:GET /api/lead/agents": "list_team_agents",
   "route:GET /api/lead/alerts": "list_alerts",
   "route:GET /api/lead/callbacks": "list_team_callbacks",
-  "route:GET /api/lead/labels/next": "get_next_call_to_label",
   "route:GET /api/lead/queue": "list_waiting_callers",
   "route:GET /api/lead/supervise": "get_my_supervision",
-  "route:GET /api/mcp": {
-    "exempt": "machine",
-    "why": "The gateway's own MCP backend: Codefox Admin's foxden gateway forwards tool calls here."
-  },
   "route:GET /api/me": "whoami",
-  "route:GET /api/notifications": "list_my_notifications",
-  "route:GET /api/notifications/email": "get_notification_choices",
+  "route:GET /api/notifications": {
+    "exempt": "browser",
+    "why": "The bell in a Cape running alone. Tools are served only through Foxden Admin's gateway, whose own notification tools read and change the one inbox of the suite."
+  },
   "route:GET /api/recordings/[segmentId]/audio": "get_recording_audio",
   "route:GET /api/recordings/[segmentId]/peaks": "get_recording_waveform",
   "route:GET /api/reports": "get_report",
-  "route:GET /api/reports/call-quality": "get_call_quality",
   "route:GET /api/reports/export.csv": "export_report_csv",
   "route:GET /api/suite-links": {
     "exempt": "browser",
@@ -261,6 +266,14 @@
     "exempt": "machine",
     "why": "Telnyx's phone provider's webhook or media fetch during a live call (signed by the provider), never a person on a screen."
   },
+  "route:GET /api/voice/telnyx/wait-audio": {
+    "exempt": "machine",
+    "why": "Telnyx's phone provider's webhook or media fetch during a live call (signed by the provider), never a person on a screen."
+  },
+  "route:GET /api/voice/telnyx/wait-quiet": {
+    "exempt": "machine",
+    "why": "Telnyx's phone provider's webhook or media fetch during a live call (signed by the provider), never a person on a screen."
+  },
   "route:GET /api/voice/twilio/ringback": {
     "exempt": "machine",
     "why": "Twilio's phone provider's webhook or media fetch during a live call (signed by the provider), never a person on a screen."
@@ -274,13 +287,19 @@
   "route:PATCH /api/admin/campaigns/[id]/leads/[leadId]": "update_campaign_lead",
   "route:PATCH /api/admin/destinations/[id]": "update_transfer_destination",
   "route:PATCH /api/admin/numbers/[id]": "update_number",
+  "route:PATCH /api/admin/numbers/routing": "route_idle_number",
   "route:PATCH /api/admin/outcome-sets/[id]": "update_outcome_set",
   "route:PATCH /api/admin/prompts/[id]": "update_prompt",
   "route:PATCH /api/admin/queue": "update_queue",
   "route:PATCH /api/admin/users/[id]": "update_user",
-  "route:PATCH /api/notifications/email": "set_notification_choices",
+  "route:PATCH /api/contacts/[id]": "update_contact",
+  "route:PATCH /api/notifications": {
+    "exempt": "browser",
+    "why": "The bell in a Cape running alone. Tools are served only through Foxden Admin's gateway, whose own notification tools read and change the one inbox of the suite."
+  },
   "route:POST /api/admin/ai/jobs/[id]/retry": "retry_ai_job",
   "route:POST /api/admin/ai/never-send": "add_never_send_number",
+  "route:POST /api/admin/calling/repair": "repair_calling_rule",
   "route:POST /api/admin/calling": [
     "set_own_sales_calls",
     "add_existing_customer",
@@ -292,14 +311,11 @@
   "route:POST /api/admin/campaigns/[id]/state": "set_campaign_state",
   "route:POST /api/admin/destinations": "add_transfer_destination",
   "route:POST /api/admin/fennec/[clientId]/test": "test_fennec_link",
+  "route:POST /api/admin/fennec/contacts": "offer_contacts_to_fennec",
   "route:POST /api/admin/fennec/deliveries/[deliveryId]/resend": "resend_fennec_delivery",
   "route:POST /api/admin/hours/days": "set_hours_day",
   "route:POST /api/admin/lists/[id]/archive": "archive_call_list",
   "route:POST /api/admin/lists/upload": "upload_call_list",
-  "route:POST /api/admin/members": {
-    "exempt": "machine",
-    "why": "Codefox Admin's signed member invitation: Admin asks Cape to invite a person or make an agent identity."
-  },
   "route:POST /api/admin/outcome-sets": "create_outcome_set",
   "route:POST /api/admin/prompts": "create_prompt",
   "route:POST /api/admin/prompts/[id]/audio": "upload_prompt_audio",
@@ -310,6 +326,7 @@
   "route:POST /api/admin/provider/resources/[key]/create": "create_provider_resource",
   "route:POST /api/admin/provider/resources/[key]/repair": "repair_provider_resource",
   "route:POST /api/admin/provider/resources/profile/raise-daily-limit": "raise_provider_daily_limit",
+  "route:POST /api/admin/provider/switch": "switch_provider",
   "route:POST /api/admin/provider/twilio/numbers/attach": "attach_twilio_number",
   "route:POST /api/admin/recordings/[segmentId]/release": "release_recording_from_review",
   "route:POST /api/admin/suppression": [
@@ -318,9 +335,12 @@
   ],
   "route:POST /api/admin/update": {
     "exempt": "machine",
-    "why": "Codefox Admin's Update and Restart buttons ask Cape's sidecar through here, signed with the feed secret (answerSuiteUpdate)."
+    "why": "Foxden Admin's Update and Restart buttons ask Cape's sidecar through here, signed with the feed secret (answerSuiteUpdate)."
   },
-  "route:POST /api/admin/updates": "install_update",
+  "route:POST /api/admin/updates": {
+    "exempt": "browser",
+    "why": "The Updates page of a Cape running alone. Tools are served only through Foxden Admin's gateway, whose update_product updates every product."
+  },
   "route:POST /api/admin/users/[id]/invite": "reissue_invite",
   "route:POST /api/admin/users/invite": "invite_user",
   "route:POST /api/agent/accept": {
@@ -330,10 +350,6 @@
   "route:POST /api/agent/audio-report": {
     "exempt": "browser",
     "why": "The console's browser files what it measured of its own sound (devices, levels, jitter) at a call's end; it is read back on get_call's audioReport."
-  },
-  "route:POST /api/agent/call-rating": {
-    "exempt": "browser",
-    "why": "The agent rates how a call sounded at wrap-up, in the console she was on the call in; it is read back, by provider, on get_call_quality."
   },
   "route:POST /api/agent/back": "come_back_from_away",
   "route:POST /api/agent/call-request": "place_call",
@@ -346,6 +362,7 @@
     "why": "Mints the softphone token for the browser's audio device (live audio)."
   },
   "route:POST /api/agent/dial": "place_call",
+  "route:POST /api/agent/fennec-lead": "add_fennec_lead",
   "route:POST /api/agent/hangup": "hang_up_call",
   "route:POST /api/agent/hold": "hold_call",
   "route:POST /api/agent/leave": "leave_call",
@@ -371,9 +388,10 @@
   },
   "route:POST /api/agent/transfer": "transfer_call",
   "route:POST /api/agent/wrapup": "wrap_up_call",
+  "route:POST /api/agent/wrapup/skip": "skip_wrap_up",
   "route:POST /api/auth/codefox/backchannel-logout": {
     "exempt": "machine",
-    "why": "Codefox Admin's signed back-channel sign-out, ending a person's Cape sessions."
+    "why": "Foxden Admin's signed back-channel sign-out, ending a person's Cape sessions."
   },
   "route:POST /api/auth/invite": {
     "exempt": "browser",
@@ -391,17 +409,25 @@
     "exempt": "browser",
     "why": "First-run setup creating the install's first manager account, before any person exists for the gateway to act as."
   },
-  "route:POST /api/bug-report": "report_problem",
+  "route:POST /api/bug-report": {
+    "exempt": "browser",
+    "why": "The sidebar's report button. Tools are served only through Foxden Admin's gateway, whose own report_bug sends the same report."
+  },
   "route:POST /api/callbacks/[id]/call": {
     "exempt": "browser",
     "why": "Call now on a callback: holds it and mints the join token the console's browser joins the call's audio with. An agent asks the console to dial with place_call; the callback is completed with complete_callback."
   },
   "route:POST /api/callbacks/[id]/done": "complete_callback",
+  "route:POST /api/callbacks/[id]/reschedule": "reschedule_callback",
+  "route:POST /api/contacts": "create_contact",
+  "route:POST /api/contacts/[id]/archive": "archive_contact",
+  "route:POST /api/contacts/[id]/restore": "restore_contact",
+  "route:POST /api/contacts/lookup": "find_contacts_by_number",
+  "route:POST /api/contacts/search": "list_contacts",
   "route:POST /api/lead/agents/[userId]/back": "reset_agent_away",
   "route:POST /api/lead/agents/[userId]/force-offline": "force_agent_offline",
   "route:POST /api/lead/alerts/[eventId]/ack": "acknowledge_alert",
   "route:POST /api/lead/callbacks/reassign": "reassign_callbacks",
-  "route:POST /api/lead/labels": "label_call_outcome",
   "route:POST /api/lead/queue/[visitId]/assign": "assign_waiting_caller",
   "route:POST /api/lead/queue/[visitId]/priority": "set_waiting_caller_priority",
   "route:POST /api/lead/queue/[visitId]/pull": "take_waiting_caller",
@@ -415,14 +441,21 @@
     "exempt": "browser",
     "why": "Call on the Preview card: dials the held lead and mints the join token the console's browser joins the call's audio with. The lead is taken with take_next_preview_lead and skipped with skip_preview_lead."
   },
-  "route:POST /api/mcp": {
-    "exempt": "machine",
-    "why": "The gateway's own MCP backend: Codefox Admin's foxden gateway forwards tool calls here."
+  "route:POST /api/notifications": {
+    "exempt": "browser",
+    "why": "The bell in a Cape running alone. Tools are served only through Foxden Admin's gateway, whose own notification tools read and change the one inbox of the suite."
   },
-  "route:POST /api/notifications/read": "mark_my_notifications_read",
-  "route:POST /api/suite/library/calls": {
+  "route:POST /api/suite/read": {
     "exempt": "machine",
-    "why": "Vulpes Library reads one ended call's notes here to file them, signed with the pair secret."
+    "why": "Another product's studio reads the calls a person may open, as that person, with a reader-bound token Foxden Admin minted for them; no screen of Cape's calls it."
+  },
+  "route:POST /api/suite/call": {
+    "exempt": "machine",
+    "why": "The other apps' one signed door (packages/shared/src/suite/door.ts): no person and no agent holds its credential."
+  },
+  "route:POST /api/suite/tools": {
+    "exempt": "machine",
+    "why": "The gateway's own tool endpoint: Foxden Admin's foxden gateway forwards tool calls here. It speaks no MCP."
   },
   "route:POST /api/voice/agent-join": {
     "exempt": "machine",

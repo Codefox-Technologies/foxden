@@ -1,10 +1,6 @@
 import type { ReactNode } from "react";
 
-/**
- * A screen's title and the line under it. The screen's loading outline draws
- * this same heading with the same words, so it does not move when the rest
- * lands (Corwin).
- */
+/** The loading outline draws this same heading, so it does not move when the rest lands. */
 export function PageHeading({ title, subtitle }: { title: ReactNode; subtitle: ReactNode }) {
   return (
     <div>

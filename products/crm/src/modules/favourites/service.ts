@@ -3,22 +3,15 @@ import type { DbOrTx } from "@/db/client";
 import { companies, contacts, deals, favourites, leads, partners } from "@/db/schema";
 import { favouriteHref, favouriteKind, type Favourite, type FavouriteKind } from "./kinds";
 
-export type { Favourite } from "./kinds";
-
 /**
- * Favourites (Corwin, after Twenty): the records a person starred, at
- * the top of their own sidebar, in their own order. Private, so there is no
- * role check and no audit row, as with a pinned view. A record's id prefix
- * says what it is; a deleted record, or an archived person, is left out when
- * the list is read and so leaves the sidebar with no clean-up.
+ * Private to the person, so there is no role check and no audit row. A deleted record or an archived
+ * person is left out when the list is read, so no clean-up is needed.
  */
 
-/** A favourite change the service will not make, in a sentence for the person or agent who asked. */
 export class FavouriteError extends Error {}
 
 const personName = (first: string, last: string, email: string | null) => `${first} ${last}`.trim() || email || "Untitled";
 
-/** Each id's name, for the ids that are still there to open: one select per kind present. */
 async function namesOf(db: DbOrTx, ids: readonly string[]): Promise<Map<string, string>> {
   const of = (kind: FavouriteKind) => ids.filter((id) => favouriteKind(id) === kind);
   const [lead, contact, company, deal, partner] = (["lead", "contact", "company", "deal", "partner"] as const).map(of);
@@ -49,7 +42,6 @@ async function storedIds(db: DbOrTx, userId: string): Promise<string[]> {
   return rows.map((r) => r.id);
 }
 
-/** The person's favourites in their order, each still there to open. */
 export async function listFavourites(db: DbOrTx, userId: string): Promise<Favourite[]> {
   const ids = await storedIds(db, userId);
   if (!ids.length) return [];
@@ -69,7 +61,6 @@ export interface SetFavouriteInput {
   position?: number;
 }
 
-/** Star a record for the person, take it off, or move it to `position`. Returns their favourites. */
 export async function setFavourite(db: DbOrTx, viewer: { id: string }, input: SetFavouriteInput): Promise<Favourite[]> {
   const { recordId } = input;
   if (typeof recordId !== "string" || !favouriteKind(recordId)) {
@@ -94,7 +85,7 @@ export async function setFavourite(db: DbOrTx, viewer: { id: string }, input: Se
   if (input.position !== undefined) {
     const ids = (await storedIds(db, viewer.id)).filter((id) => id !== recordId);
     ids.splice(Math.min(input.position - 1, ids.length), 0, recordId);
-    // ponytail: one update per favourite; a person keeps a handful.
+    // One update per favourite is fine: a person keeps a handful.
     for (const [i, id] of ids.entries()) {
       await db.update(favourites).set({ position: i + 1 }).where(and(eq(favourites.userId, viewer.id), eq(favourites.recordId, id)));
     }

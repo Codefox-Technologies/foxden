@@ -30,29 +30,16 @@ import {
 } from "./posts";
 
 /**
- * The outbound agents in Fennec (Pulse FNC-218).
- *
- * The team's agent is a Fennec user of kind "agent" that writes leads and notes
- * over MCP at night, and talks to the sales team in a Slack channel: its
- * nightly summary, a weekly readout, a page per top-tier lead, and its
- * replies to the team's feedback, which arrives lead by lead as a Fennec link
- * and a note. This is that conversation brought into Fennec, as data an MCP
- * client (and the CRM Copilot) can read, plus the way back: feedback on a lead
- * sent from Fennec. The MCP tools and the lead page call these three and
- * nothing else.
- *
- * Slack text and the agents' notes are other people's words. They come back
- * as data, and every caller hands them on marked as such.
+ * Slack text and the agents' notes are other people's words: they come back as data, and every caller must
+ * hand them on marked as such.
  */
 
-/** A refusal written for the person or agent that asked. */
 export class OutboundAgentsError extends Error {}
 
 const NOT_CONNECTED =
   "The outbound agents' Slack channel is not connected: a manager sets SLACK_BOT_TOKEN and OUTBOUND_SLACK_CHANNEL on the box.";
 
-/** Where the agents talk, and how to reach it. */
-export interface OutboundSlack {
+interface OutboundSlack {
   slack: SlackClient;
   channel: string;
   /** This instance's origin, which the team's lead links start with. */
@@ -70,7 +57,6 @@ function outboundSlack(): OutboundSlack | null {
   };
 }
 
-/** Tests hand in their own Slack; everything else reads the environment. */
 interface Deps {
   slack?: OutboundSlack | null;
   now?: Date;
@@ -84,7 +70,7 @@ const connection = (deps: Deps): OutboundSlack => {
 
 const leadNotFound = async (db: DbOrTx) => renameLead("Lead not found.", (await getSettings(db)).leadNoun);
 
-/** A lead's company: its own, else its person's (the rule `isTestLead` reads by). */
+/** A lead's company is its own, else its person's (as `isTestLead` reads it). */
 const leadCompanyId = sql<string | null>`coalesce(${leads.companyId}, ${contacts.companyId})`;
 
 interface AgentPostAuthor {
@@ -105,18 +91,15 @@ interface AgentPost {
   at: string;
   kind: PostKind;
   author: AgentPostAuthor;
-  /**
-   * Who a post Fennec sent was sent for, from Fennec's own record of it. Never
-   * read from the text, which any bot in the channel can write.
-   */
+  /** From Fennec's own record, never from the text, which any bot in the channel can write. */
   viaFennec?: { userId: string; name: string };
   /** Cut at 2,000 characters in a list (`ts` reads one whole). */
   text: string;
   permalink: string | null;
-  /** The leads it links on this instance. */
+  /** On this instance only. */
   leadIds: string[];
   replyCount: number;
-  /** The thread under a post that links a lead, its newest 10, each cut at 1,000 characters: the agent's answers. */
+  /** Under a post that links a lead: its newest 10, each cut at 1,000 characters. */
   replies?: AgentReply[];
 }
 
@@ -138,18 +121,16 @@ const DEFAULT_DAYS = 14;
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
 /**
- * ponytail: ten pages of 200 is 2,000 posts, months of this channel at its
- * pace; past that the answer says `truncated` and a narrower window reads the rest.
+ * Ten pages of 200 is 2,000 posts; past that the answer says `truncated` and a narrower window reads the
+ * rest.
  */
 const MAX_PAGES = 10;
 /** Slack calls made at once for names, permalinks and threads: Slack rate limits each method. */
 const AT_ONCE = 8;
 /**
- * How much a list carries. Slack takes 40,000 characters a message, so fifty
- * long posts and a long thread were millions of characters, which a client
- * cuts silently and a prompt cannot hold. A post is cut at 2,000 and a reply
- * at 1,000, a thread keeps its newest ten (replyCount still counts them all),
- * and the whole answer stops at about 25,000 tokens, `truncated` saying so.
+ * Slack takes 40,000 characters a message, so an uncut answer can be millions, which a client cuts
+ * silently. Posts and replies are cut, a thread keeps its newest ten (replyCount counts them all), and the
+ * whole answer stops at about 25,000 tokens, with `truncated`.
  */
 const POST_TEXT_MAX = 2_000;
 const REPLY_TEXT_MAX = 1_000;
@@ -175,7 +156,6 @@ async function inBatches<T, R>(items: readonly T[], fn: (item: T) => Promise<R>)
   return out;
 }
 
-/** A company's name and its curated aliases, or none when there is no such company. */
 async function companyNames(db: DbOrTx, companyId: string): Promise<string[]> {
   const [company] = await db.select({ name: companies.name }).from(companies).where(eq(companies.id, companyId)).limit(1);
   if (!company) return [];
@@ -186,7 +166,6 @@ async function companyNames(db: DbOrTx, companyId: string): Promise<string[]> {
   return [company.name, ...aliases.map((a) => a.alias)];
 }
 
-/** What a lead or company filter matches: links to these leads, or these names. */
 async function postScope(
   db: DbOrTx,
   input: AgentPostsInput,
@@ -216,10 +195,8 @@ async function postScope(
 }
 
 /**
- * The newest REPLIES_SHOWN replies under a post, oldest of them first. Slack
- * gives a thread from its start, so it is read to the end keeping the tail.
- *
- * ponytail: ten pages of 200; a longer thread shows the newest of its first 2,000.
+ * Oldest of them first. Slack gives a thread from its start, so it is read to the end keeping the tail, at
+ * most ten pages of 200.
  */
 async function newestReplies(slack: SlackClient, channel: string, ts: string): Promise<SlackMessage[]> {
   let tail: SlackMessage[] = [];
@@ -233,10 +210,7 @@ async function newestReplies(slack: SlackClient, channel: string, ts: string): P
   return tail;
 }
 
-/**
- * Who each of Fennec's own posts was sent for, by ts: the notes
- * `sendAgentFeedback` writes carry the post's ts, and a ts is one post.
- */
+/** The notes `sendAgentFeedback` writes carry the post's ts, and a ts is one post. */
 async function sentThroughFennec(db: DbOrTx, ts: string[]): Promise<Map<string, { userId: string; name: string }>> {
   if (ts.length === 0) return new Map();
   const rows = await db
@@ -253,7 +227,6 @@ async function sentThroughFennec(db: DbOrTx, ts: string[]): Promise<Map<string, 
   return new Map(rows.map((r) => [r.ts, { userId: r.userId, name: r.name }]));
 }
 
-/** Who wrote a message: a bot names itself, anyone else is looked up in `people`. */
 function authorOf(m: SlackMessage, people: ReadonlyMap<string, SlackUser | null>): AgentPostAuthor {
   const isBot = Boolean(m.bot_id) || m.subtype === "bot_message";
   const botName = m.bot_profile?.name || m.username;
@@ -264,10 +237,8 @@ function authorOf(m: SlackMessage, people: ReadonlyMap<string, SlackUser | null>
 }
 
 /**
- * The agents' channel, newest first: by default the last 14 days on the
- * business clock and at most 50 posts. A lead or company filter keeps the posts
- * that link one of its leads or name the company; a post that links a lead
- * carries its thread. Long text is cut (POST_TEXT_MAX); `ts` reads one post whole.
+ * By default the last 14 days on the business clock, at most 50 posts, newest first. Long text is cut
+ * (POST_TEXT_MAX); `ts` reads one post whole.
  */
 export async function agentPosts(
   db: DbOrTx,
@@ -306,7 +277,6 @@ export async function agentPosts(
       cursor = page.nextCursor;
     } while (cursor && ++pages < MAX_PAGES);
   }
-  // How the agent's own posts begin is the team's (Day 8, D3).
   const formats = (await getSettings(db)).outboundAgentPostFormats;
   // Fennec's own posts, known by its notes; the head alone is only a claim.
   const fennecs = await sentThroughFennec(
@@ -314,8 +284,7 @@ export async function agentPosts(
     messages.filter((m) => saysFromFennec(m.text ?? "")).map((m) => m.ts),
   );
 
-  // Each person once (Slack's answer is cached for the process), a failed
-  // lookup leaving their id where the name would be.
+  // Each person once; a failed lookup leaves their id where the name would be.
   const people = new Map<string, SlackUser | null>();
   const lookUp = (ids: string[]) =>
     inBatches([...new Set(ids)].filter((id) => !people.has(id)), async (id) => {
@@ -338,8 +307,7 @@ export async function agentPosts(
     .sort((a, b) => Number(b.m.ts) - Number(a.m.ts));
   const shown = matching.slice(0, limit);
 
-  // Each shown post's link, and the thread under one that links a lead; then
-  // the names of everyone those mention or wrote.
+  // A thread only under a post that links a lead.
   const extras = await inBatches(shown, async (p) => {
     const replyCount = p.m.reply_count ?? 0;
     const [permalink, thread] = await Promise.all([
@@ -400,7 +368,6 @@ export async function agentPosts(
 }
 
 type AgentRead = {
-  /** A note on the timeline, or the message the agent created the lead with. */
   from: "note" | "lead";
   /** The note's activity id; null for a lead's message. */
   noteId: string | null;
@@ -420,15 +387,12 @@ interface AgentReadLead {
   testRecord: boolean;
 }
 
-/** ponytail: the newest 50 reads and 100 leads; a company with more is read lead by lead. */
+/** The newest 50 reads and 100 leads; a company with more is read lead by lead. */
 const MAX_READS = 50;
 const MAX_LEADS = 100;
 
 /**
- * What the agents wrote in Fennec about one lead, person or company: their
- * Signal reads and pre-sit notes, parsed as the timeline draws them, newest
- * first, and which of the leads an agent created. Only rows an agent account
- * wrote count; the same shapes typed by a person are a person's notes. Reads
+ * Only rows an agent account wrote count; the same shapes typed by a person are a person's notes. Reads
  * the database alone, so it answers with Slack unconfigured.
  */
 export async function agentReads(
@@ -472,9 +436,8 @@ export async function agentReads(
     if (!company) throw new OutboundAgentsError("Company not found.");
   }
 
-  // Who created each lead: the rows written in the transaction that created
-  // it share its created_at (Postgres' now() is the transaction's start), and
-  // carry its id. Their actor is whoever made the lead.
+  // Rows written in the transaction that created a lead share its created_at (Postgres' now() is the
+  // transaction's start) and carry its id, so their actor is whoever made the lead.
   const leadIds = leadRows.map((l) => l.id);
   const creators = new Map<string, { id: string; name: string }>();
   if (leadIds.length > 0) {
@@ -500,8 +463,7 @@ export async function agentReads(
     for (const r of rows) creators.set(r.leadId, { id: r.id, name: r.name });
   }
 
-  // The notes: on the people in scope, and for a company also on its
-  // opportunities and on the company itself.
+  // For a company, also the notes on its opportunities and on the company itself.
   const contactIds = [...new Set(leadRows.map((l) => l.contactId))];
   if (input.contactId && !contactIds.includes(input.contactId)) contactIds.push(input.contactId);
   const about: SQL[] = [];
@@ -583,27 +545,12 @@ const FEEDBACK_MAX = 4_000;
 const FEEDBACK_TITLE = "Feedback to the agent";
 
 /**
- * Post a person's feedback on a lead to the agents' channel, under the bot:
- * `<lead link|name> · feedback from <person> via Fennec`, a blank line, then
- * the text. The same text lands on the lead's timeline as a note (payload
- * `channel: "slack"`, the post's ts and permalink) with an audit row, so the
- * feedback is on the record whichever side it is read from.
- *
- * Claim, post, record. The note is written first as a claim (`pending`), in a
- * transaction that holds the per-lead lock for a few milliseconds; Slack is
- * asked with no transaction open, so a slow Slack never holds a pooled
- * connection; a second short transaction fills in the post and audits it.
- * The same person's same text on the same lead within a minute finds the claim
- * and is not posted again: a double click answers `alreadySent` (ts and
- * permalink null while the first is still out). Slack refusing deletes the
- * claim. Slack timing out, dropping the connection or failing on its own side
- * (a 5xx, `internal_error`) may still have posted, so the claim stays, marked
- * `unconfirmed`, and a retry within the minute is told to check the channel
- * instead of posting a second time. A record that fails after the post says
- * it is in the channel, for the same reason.
- *
- * ponytail: a process that dies between the post and the record leaves the
- * claim pending, which reads as the note it is; an outbox would settle it.
+ * Claim, post, record. The note is written first as a claim (`pending`) under a short per-lead lock; Slack
+ * is asked with no transaction open, so a slow Slack never holds a connection; a second transaction
+ * records the post. The same person's same text on the lead within a minute finds the claim and answers
+ * `alreadySent`. A refusal deletes the claim. A timeout, dropped connection or Slack 5xx may still have
+ * posted, so the claim stays `unconfirmed` and a retry is told to check the channel. A process that dies
+ * in between leaves the claim pending.
  */
 export async function sendAgentFeedback(
   db: DbOrTx,

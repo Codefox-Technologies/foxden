@@ -120,7 +120,7 @@
   /* The gutter is padding, not margin, and that is the whole point of this
      comment. The group label is a <p> in the palette and an <h3> in the
      shortcut sheet, and a product's own `h1, h2, h3, p { margin: 0 }` reset is
-     usually UNLAYERED — which outranks every rule in this file, because an
+     usually UNLAYERED, which outranks every rule in this file, because an
      unlayered author declaration beats anything inside @layer whatever its
      specificity. A margin here is therefore erased in exactly the products
      that ship such a reset, and the labels sit flush against the edge with
@@ -234,6 +234,14 @@
     margin-left: auto;
     gap: 12px !important;
   }
+  /* The same on a touch screen: no key caps on the rows, and no footer naming keys. */
+  @media (hover: none) and (pointer: coarse) {
+    .fx-palette-keys,
+    .fx-palette-enter,
+    .fx-palette-footer {
+      display: none;
+    }
+  }
   @media (max-width: 520px) {
     .fx-palette-footer-end,
     .fx-palette-option small {
@@ -262,7 +270,7 @@
   .fx-shortcuts h3.fx-palette-group {
     /* Padding for the same reason as above. The -4px this used to pull back
        cannot be expressed as padding, so the list below sits 4px lower than
-       it did — which nobody can see, and a heading that is actually spaced
+       it did, which nobody can see, and a heading that is actually spaced
        is worth more than the 4px. */
     padding: 16px 0 0;
   }
@@ -288,7 +296,7 @@
     gap: 4px;
   }
 
-  /* ---------- smart ⌘K: records, actions (react/PaletteSmart.tsx) and Ask Codefox (react/PaletteAsk.tsx) ---------- */
+  /* ---------- smart ⌘K: records, actions (react/PaletteSmart.tsx) and the assistant (react/PaletteAsk.tsx) ---------- */
   /* A row from another app wears that app's head (AppSwitcher's art), at the icon's size. */
   .fx-palette-option > .fx-suite-head {
     width: 22px;
@@ -380,29 +388,12 @@
     text-decoration: underline;
     text-underline-offset: 2px;
   }
-  .fx-palette-pending {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 10px 12px;
-    border: 1px solid var(--fx-line-strong);
-    border-radius: var(--fx-radius);
-    background: var(--fx-surface);
-  }
-  .fx-palette-pending-title {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    color: var(--fx-ink);
-    font-size: 13px;
-    font-weight: 600;
-  }
-
-  /* Ask Codefox: the agent's chat frame replaces the list, under the search row's chassis, and the dialog grows to
-   * hold a conversation. The frame draws itself (Culpeo's den chat); the palette only sizes it and covers it while it
-   * connects. */
+  /* The assistant: the conversation replaces the list under the same search row, and the dialog takes one height for it,
+   * so nothing moves while an answer arrives. Spacing is padding and gap, never margin (the note on .fx-palette-group). */
   .fx-dialog.fx-palette:has(.fx-palette-ask) {
-    max-height: min(720px, 86dvh);
+    height: min(680px, 80dvh);
+    max-height: none;
+    margin-top: 9vh;
   }
   .fx-palette-ask {
     display: flex;
@@ -410,53 +401,388 @@
     flex-direction: column;
     min-height: 0;
   }
-  /* The view holds focus only so Escape reaches it while the frame connects; it is not a control. */
+  /* The view holds focus only so Escape reaches it on a touch screen; it is not a control. */
   .fx-palette-ask:focus {
     outline: none;
   }
-  .fx-palette-ask-note {
-    overflow: hidden;
-    color: var(--fx-muted);
-    font-size: 12px;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-  /* No field to give the row its height here, so it keeps the field's. */
   .fx-palette-ask > .fx-palette-search {
     flex-shrink: 0;
     min-height: 54px;
   }
-  /* As tall as a conversation wants, and whatever the dialog has left when it has less. */
-  .fx-palette-agent {
-    position: relative;
-    flex: 1 1 min(640px, calc(86dvh - 56px));
+  .fx-palette-ask-log {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 14px;
     min-height: 0;
-    border-top: 1px solid var(--fx-line);
-    background: var(--fx-surface);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 18px 20px;
   }
-  .fx-palette-agent-frame {
-    display: block;
-    width: 100%;
-    height: 100%;
-    border: 0;
+  .fx-palette-ask-log:focus-visible {
+    outline: var(--fx-focus-width) solid var(--fx-focus);
+    outline-offset: calc(-1 * var(--fx-focus-width));
   }
-  .fx-palette-agent-cover {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    place-content: center;
-    padding: 24px;
-    background: var(--fx-surface);
+  .fx-palette-ask-log > * {
+    flex-shrink: 0;
   }
-  .fx-palette-agent-cover .fx-empty-action {
+  .fx-palette-ask-question {
+    align-self: flex-end;
+    max-width: 85%;
+    padding: 8px 14px;
+    border-radius: var(--fx-radius-lg);
+    background: var(--fx-surface-2);
+    color: var(--fx-ink);
+    font-size: 14px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .fx-palette-ask-answer {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+  .fx-palette-ask-answer .fx-prose {
+    max-width: none;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-size: 14px;
+    line-height: 1.55;
+    color: var(--fx-ink);
+  }
+  .fx-palette-ask-answer .fx-prose > * {
+    margin-block: 0;
+  }
+  .fx-palette-ask-answer .fx-prose p {
+    white-space: pre-line;
+  }
+  .fx-palette-ask-answer .fx-prose h4 {
+    font-size: 14px;
+  }
+  .fx-palette-ask-table {
+    overflow-x: auto;
+  }
+  .fx-palette-ask-table table {
+    min-width: 100%;
+    width: auto;
+    table-layout: auto;
+    font-size: 13px;
+  }
+  .fx-palette-ask-table :is(th, td) {
+    padding: 6px 10px;
+    white-space: nowrap;
+  }
+  .fx-palette-ask-records {
     display: flex;
     flex-wrap: wrap;
-    justify-content: center;
+    align-items: center;
+    gap: 6px 12px;
+    color: var(--fx-muted);
+    font-size: 12px;
+  }
+  .fx-palette-ask-record,
+  .fx-palette-ask-app {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+  }
+  .fx-palette-ask-record {
+    align-items: baseline;
+  }
+  .fx-palette-ask .fx-suite-head {
+    flex-shrink: 0;
+    align-self: center;
+    width: 16px;
+    height: 16px;
+    padding: 1px;
+    border-radius: 4px;
+  }
+  .fx-palette-ask-record a {
+    overflow: hidden;
+    color: var(--fx-accent-ink);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    text-overflow: ellipsis;
+  }
+
+  .fx-palette-ask-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--fx-muted);
+    font-size: 13px;
+  }
+  .fx-palette-ask-steps li,
+  .fx-palette-ask-thinking {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    color: var(--fx-muted);
+    font-size: 13px;
+  }
+  .fx-palette-ask-steps li[data-state="running"] {
+    color: var(--fx-ink);
+  }
+  .fx-palette-ask-steps :is(svg, .fx-spinner-status),
+  .fx-palette-ask-did > summary > svg {
+    flex-shrink: 0;
+  }
+  .fx-palette-ask-did > summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-radius: var(--fx-radius-sm, 4px);
+    color: var(--fx-muted);
+    font-size: 13px;
+    list-style: none;
+    cursor: pointer;
+  }
+  .fx-palette-ask-did > summary::-webkit-details-marker {
+    display: none;
+  }
+  .fx-palette-ask-did > summary:hover {
+    color: var(--fx-ink);
+  }
+  .fx-palette-ask-did[open] > summary > svg {
+    transform: rotate(90deg);
+  }
+  .fx-palette-ask-did > .fx-palette-ask-steps {
+    padding: 8px 0 0 20px;
+  }
+  .fx-palette-ask-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    color: var(--fx-muted);
+    font-size: 13px;
+  }
+
+  /* A change to confirm. An edit wears the ordinary edge; what leaves the workspace or cannot be undone wears its colour. */
+  .fx-palette-ask-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 16px;
+    border: 1px solid var(--fx-line-strong);
+    border-radius: var(--fx-radius-lg);
+    background: var(--fx-surface);
+  }
+  .fx-palette-ask-card > header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--fx-muted);
+  }
+  .fx-palette-ask-card > header > svg {
+    flex-shrink: 0;
+  }
+  .fx-palette-ask-card h3 {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    color: var(--fx-ink);
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+  .fx-palette-ask-app {
+    flex-shrink: 0;
+    font-size: 12px;
+  }
+  .fx-palette-ask-card .fx-fact {
+    grid-template-columns: minmax(5rem, 22%) minmax(0, 1fr);
+    padding-block: 6px;
+  }
+  .fx-palette-ask-value {
+    white-space: pre-wrap;
+  }
+  .fx-palette-ask-value small {
+    display: block;
+    color: var(--fx-muted);
+    font-size: 11px;
+  }
+  .fx-palette-ask-warning {
+    color: var(--fx-warn);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .fx-palette-ask-card:is([data-kind="send"], [data-kind="publish"])[data-state="waiting"] {
+    border-color: var(--fx-warn);
+  }
+  .fx-palette-ask-card:is([data-kind="send"], [data-kind="publish"]) > header > svg {
+    color: var(--fx-warn);
+  }
+  .fx-palette-ask-card[data-kind="delete"][data-state="waiting"] {
+    border-color: var(--fx-danger);
+  }
+  .fx-palette-ask-card[data-kind="delete"] :is(header > svg, .fx-palette-ask-warning) {
+    color: var(--fx-danger);
+  }
+  .fx-palette-ask-outcome {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    color: var(--fx-muted);
+    font-size: 13px;
+  }
+  .fx-palette-ask-outcome > svg {
+    flex-shrink: 0;
+  }
+  /* A long reason wraps beside its icon, not under it. */
+  .fx-palette-ask-outcome:not([data-state="done"]) > svg + span {
+    flex: 1;
+    min-width: 0;
+  }
+  .fx-palette-ask-outcome[data-state="done"] > svg {
+    color: var(--fx-success);
+  }
+  .fx-palette-ask-outcome:is([data-state="failed"], [data-state="unsure"]) > svg {
+    color: var(--fx-danger);
+  }
+
+  .fx-palette-ask-empty {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .fx-palette-ask-welcome {
+    text-wrap: pretty;
+    color: var(--fx-muted);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .fx-palette-ask-empty ul {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .fx-palette-ask-starter {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 38px;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: var(--fx-radius);
+    background: transparent;
+    color: var(--fx-muted);
+    font: inherit;
+    font-size: 14px;
+    text-align: start;
+    cursor: pointer;
+  }
+  .fx-palette-ask-starter span {
+    color: var(--fx-ink);
+  }
+  .fx-palette-ask-starter:is(:hover, :focus-visible) {
+    background: var(--fx-accent-soft);
+  }
+
+  .fx-palette-ask-composer {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 16px 14px;
+    border-top: 1px solid var(--fx-line);
+  }
+  .fx-palette-ask-share {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    min-height: 24px;
+    color: var(--fx-muted);
+    font-size: 12px;
+  }
+  .fx-palette-ask-share svg {
+    flex-shrink: 0;
+  }
+  .fx-palette-ask-shared {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .fx-btn.fx-palette-ask-unshare {
+    flex-shrink: 0;
+    width: 24px;
+    min-width: 24px;
+    height: 24px;
+    min-height: 24px;
+    padding: 0;
+  }
+  .fx-palette-ask-reshare {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--fx-radius-sm, 4px);
+    background: transparent;
+    color: var(--fx-muted);
+    font: inherit;
+    cursor: pointer;
+  }
+  .fx-palette-ask-reshare:hover {
+    color: var(--fx-ink);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .fx-palette-ask-field {
+    display: flex;
+    align-items: flex-end;
     gap: 8px;
   }
+  .fx-palette-ask-field .fx-textarea-wrap {
+    flex: 1;
+    min-width: 0;
+  }
+  .fx-palette-ask-field .fx-textarea-control {
+    resize: none;
+  }
+  .fx-palette-ask-field .fx-btn {
+    flex-shrink: 0;
+  }
+  /* On a phone the conversation is the screen. */
   @media (max-width: 559px) {
-    .fx-palette-ask-note {
+    .fx-dialog.fx-palette:has(.fx-palette-ask) {
+      width: 100%;
+      max-width: 100%;
+      height: 100dvh;
+      margin: 0;
+      border: 0;
+      border-radius: 0;
+    }
+    .fx-palette-ask .fx-palette-key {
       display: none;
+    }
+    .fx-palette-ask-log {
+      padding: 16px;
+    }
+    .fx-palette-ask-composer {
+      padding-bottom: max(14px, env(safe-area-inset-bottom));
+    }
+    /* Below 16px a phone zooms the page when the field takes focus. */
+    .fx-palette-ask-field .fx-textarea-control {
+      font-size: 16px;
+    }
+    .fx-btn.fx-palette-ask-unshare {
+      width: 36px;
+      height: 36px;
     }
   }
 

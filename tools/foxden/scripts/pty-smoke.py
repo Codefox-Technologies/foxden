@@ -1,23 +1,22 @@
 #!/usr/bin/env python3
 """
-The pty smoke — the compiled binary driven through a real terminal
-(plan §8). Every other test in this tree talks to a fake terminal through
-`caps`; this is the one place the alternate buffer, the cursor and the exit
-codes are observed as bytes a terminal would receive. Python's `pty` module
-because it is on every runner already: no bun or npm dependency, and the
-driver stays out of the coverage tree.
+The pty smoke: the compiled binary driven through a real terminal. Every
+other test in this tree talks to a fake terminal through `caps`; this is the
+one place the questions, the cursor and the exit codes are observed as bytes a
+terminal would receive. Python's `pty` module because it is on every runner
+already: no bun or npm dependency, and the driver stays out of the coverage
+tree.
 
 Run by scripts/pty-smoke.sh, which builds the binary first:
 
     python3 scripts/pty-smoke.py dist/foxden-smoke
 
 The environment handed to the binary is minimal on purpose: HOME is a fresh
-temp dir (no ~/.config/foxden, no credentials, no saved box) and CI /
-GITHUB_ACTIONS are NOT forwarded — with them the binary correctly refuses to
-be interactive, and the launcher would never open.
+temp dir (no ~/.config/foxden, no saved server) and CI / GITHUB_ACTIONS are
+NOT forwarded: with them the binary correctly asks nothing.
 
-Assertions are on words and on the four control sequences that matter, never
-on whole frames: a copy change should not turn this job red.
+Assertions are on words, exit codes and the cursor, never on whole frames: a
+copy change should not turn this job red.
 """
 import fcntl
 import os
@@ -33,9 +32,7 @@ import time
 
 TIMEOUT = 10.0
 ROWS, COLS = 40, 100
-ALT_ON, ALT_OFF = b"\x1b[?1049h", b"\x1b[?1049l"
 CURSOR_HIDE, CURSOR_SHOW = b"\x1b[?25l", b"\x1b[?25h"
-HUBS = ["setup", "check", "manage", "account"]
 # SGR, cursor CSI, OSC and lone escapes — removed before words are matched.
 ANSI = re.compile(rb"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\x1b[@-Z\\-_]")
 
@@ -120,97 +117,74 @@ def check(cond: bool, message: str) -> None:
         raise Failure(message)
 
 
-def assert_screen_released(buf: bytes) -> None:
-    """(c) The alternate buffer was entered and left, balanced and in order,
-    and the cursor shown again after the last time it was hidden."""
-    ons, offs = buf.count(ALT_ON), buf.count(ALT_OFF)
-    check(ons >= 1, "the alternate screen was never entered")
-    check(ons == offs, f"alternate screen entered {ons}x but left {offs}x")
-    check(buf.rfind(ALT_ON) < buf.rfind(ALT_OFF), "the last alternate-screen enter has no release after it")
+def assert_cursor_back(buf: bytes) -> None:
+    """A question hides the cursor; leaving it, however, shows it again."""
     if CURSOR_HIDE in buf:
         check(buf.rfind(CURSOR_HIDE) < buf.rfind(CURSOR_SHOW), "the cursor was hidden and never shown again")
 
 
+def plain(*args: str) -> subprocess.CompletedProcess:
+    """The binary with no terminal at all: what a script gets."""
+    return subprocess.run([BIN, *args], env=ENV, capture_output=True, text=True, timeout=TIMEOUT, stdin=subprocess.DEVNULL)
+
+
 def step_help() -> None:
-    """(a) --help: under 80 lines, exit 0. No pty."""
-    run = subprocess.run([BIN, "--help"], env=ENV, capture_output=True, text=True, timeout=TIMEOUT)
-    check(run.returncode == 0, f"--help exited {run.returncode}: {run.stderr[:400]!r}")
-    # Printed lines, not
-    # newlines — console.log adds one after a text that already ends in one.
+    """(a) `help` is one screen, and names the commands a person starts with."""
+    run = plain("help")
+    check(run.returncode == 0, f"help exited {run.returncode}: {run.stderr[:400]!r}")
     lines = len(run.stdout.rstrip("\n").split("\n"))
-    check(lines <= 80, f"--help is {lines} lines; the ceiling is 80")
-    check("Usage: foxden" in run.stdout, "--help did not print the usage line")
+    check(lines <= 26, f"help is {lines} lines; it is one screen, 26 at most")
+    for word in ("foxden install", "foxden status", "foxden update", "foxden backup"):
+        check(word in run.stdout, f"help does not name {word}")
 
 
-def step_launcher() -> None:
-    """(b) root → ? → any key → / termi → esc → q, exit 0. (c) on its bytes.
-
-    The palette offers only rows this state can run; with no box connected
-    the box commands are greyed and absent, so the word typed is one that
-    runs anywhere — `terminal` — not `doctor`. `--yes` is the guard that skips
-    the opener (a bare machine is asked what it wants first; step_opener)."""
-    s = Session("--yes")
-    s.expect("foxden", *HUBS, what="root screen")
-    mark = s.send("?")
-    s.expect("leave foxden", "jump to any command", since=mark, what="? overlay")
-    mark = s.send("x")
-    s.expect("esc quit", since=mark, what="root screen back after the overlay")
-    mark = s.send("/")
-    s.expect("jump to", since=mark, what="palette")
-    mark = s.send("termi")
-    # The rows are a function of the search since #2666 (no row matching hands the words to `foxden ask`), and
-    # clack draws no match count for those; it also redraws only lines that change, so once `terminal` is the only
-    # row it is not sent again. The typed words and the row, with its description, are what the screen shows.
-    s.expect("Search: termi", "terminal (what this terminal supports", since=mark, what="palette filtered to terminal")
-    mark = s.send("\x1b")
-    s.expect("esc quit", since=mark, what="root screen back after the palette")
-    s.send("q")
-    code = s.wait()
-    check(code == 0, f"q at the root exited {code}, expected 0")
-    assert_screen_released(s.captured)
-
-
-def step_interrupt() -> None:
-    """(d) ^C at the root: exit 130, and the screen still released."""
-    s = Session("--yes")
-    s.expect("foxden", *HUBS, what="root screen")
-    s.send("\x03")
-    code = s.wait()
-    check(code == 130, f"^C at the root exited {code}, expected 130")
-    assert_screen_released(s.captured)
-
-
-def step_opener() -> None:
-    """(f) Bare `foxden` with nothing set up asks what the person wants before it shows a menu: the five rows, ^C
-    leaves with 130 and the screen released."""
+def step_first_time() -> None:
+    """(b) Bare `foxden` with nothing set up asks which server, and ^C leaves."""
     s = Session()
-    s.expect("What do you want to do?", "try", "init", "cloud", "connect", "doctor", what="the opener")
+    s.expect("Foxden runs on a server. Which one?", "A server I already have", "A new one", "show me the demo", what="the first question")
     s.send("\x03")
     code = s.wait()
-    check(code == 130, f"^C at the opener exited {code}, expected 130")
-    assert_screen_released(s.captured)
+    check(code == 130, f"^C at the first question exited {code}, expected 130")
+    assert_cursor_back(s.captured)
 
 
-def step_status_refusal() -> None:
-    """(e) `foxden status` on a laptop with no box: exit 3, the refusal card,
-    and no alternate-screen bytes — a refusal never claims the terminal."""
+def step_have_a_server() -> None:
+    """(c) The next question takes an address, and says when one is not an address."""
     s = Session("status")
+    s.expect("Which server is this for?", "A server I already have", what="which server")
+    # On Linux "this machine" is offered first.
+    s.send("\x1b[B\r" if sys.platform.startswith("linux") else "\r")
+    s.expect("The server's address", what="the address")
+    mark = s.send("not an address\r")
+    s.expect("An address looks like", since=mark, what="a mistyped address")
+    s.send("\x03")
     code = s.wait()
-    check(code == 3, f"status with no box exited {code}, expected 3")
-    text = words(s.captured)
-    # The first line differs by platform ("no box is named" on Linux, "this
-    # machine is a Mac" on macOS); the fix line is the same everywhere.
-    check("foxden status" in text and "foxden connect" in text, "the refusal card did not print")
-    check(ALT_ON not in s.captured and ALT_OFF not in s.captured, "a refusal touched the alternate screen")
+    check(code == 130, f"^C at the address exited {code}, expected 130")
+    assert_cursor_back(s.captured)
+
+
+def step_no_terminal() -> None:
+    """(d) With nobody to ask, the same command refuses with the way on: exit 3."""
+    run = plain("status")
+    check(run.returncode == 3, f"status with no server and no terminal exited {run.returncode}, expected 3")
+    check("foxden server add" in run.stderr, "the refusal does not say how to name a server")
+
+
+def step_words() -> None:
+    """(e) A word from before still answers, and an unknown one is met with the closest."""
+    old = plain("list", "--json")
+    check(old.returncode == 0 and '"ok":true' in old.stdout, f"`list --json` exited {old.returncode}: {old.stdout[:200]!r}")
+    unknown = plain("stauts")
+    check(unknown.returncode == 2 and "foxden status" in unknown.stderr, f"`stauts` exited {unknown.returncode}: {unknown.stderr[:200]!r}")
 
 
 def main() -> int:
     steps = [
-        ("a. --help under 80 lines, exit 0", step_help),
-        ("b/c. launcher: ? / palette esc q, exit 0, screen released", step_launcher),
-        ("d. ^C at the root, exit 130", step_interrupt),
-        ("e. status with no box: exit 3, refusal, no alternate screen", step_status_refusal),
-        ("f. bare foxden, nothing set up: the opener first, ^C exit 130", step_opener),
+        ("a. help is one screen, exit 0", step_help),
+        ("b. bare foxden, nothing set up: which server, ^C exit 130", step_first_time),
+        ("c. status with no server: asks for its address, ^C exit 130", step_have_a_server),
+        ("d. status with nobody to ask: exit 3, and the way on", step_no_terminal),
+        ("e. old words answer, a typo is met with the closest word", step_words),
     ]
     failed = 0
     for name, fn in steps:

@@ -25,7 +25,6 @@ describe("formatCentimes", () => {
     expect(formatCentimes("1250050", "AED")).toBe("12 500.50 AED");
   });
 
-  // The printed quote: "3 963 GBP" sat over "792.60 GBP" in one column.
   it("keeps a whole amount's pence when asked to, and only then", () => {
     expect(formatCentimes(396300n, "GBP", { padCents: true })).toBe("3 963.00 GBP");
     expect(formatCentimes(79260n, "GBP", { padCents: true })).toBe("792.60 GBP");
@@ -63,8 +62,7 @@ describe("sumByCurrency", () => {
 });
 
 describe("parseAmountToCentimes and the decimal comma", () => {
-  // The bug, stated as the test that would have caught it: a hundred times the
-  // amount, silently, on every row.
+  // A lost decimal comma is a hundred times the amount, silently.
   it("reads a comma decimal as a decimal, not as grouping", () => {
     expect(parseAmountToCentimes("1 234,56")).toBe(123_456n);
     expect(parseAmountToCentimes("1234,56")).toBe(123_456n);
@@ -90,16 +88,14 @@ describe("parseAmountToCentimes and the decimal comma", () => {
     expect(parseAmountToCentimes("-5.00")).toBe(-500n);
   });
 
-  // The form boundary stays strict. The importer is the lenient one, and it
-  // calls normalizeImportedAmount itself before it gets here.
+  // The form boundary stays strict; the importer calls normalizeImportedAmount itself.
   it("refuses an amount with anything in it that is not an amount", () => {
     expect(() => parseAmountToCentimes("R 1 234,56")).toThrow(/Invalid amount/);
     expect(() => parseAmountToCentimes("100 units")).toThrow(/Invalid amount/);
     expect(() => parseAmountToCentimes("USD100")).toThrow(/Invalid amount/);
     expect(() => parseAmountToCentimes("")).toThrow(/Invalid amount/);
     expect(() => parseAmountToCentimes("1.234.567")).toThrow(/Invalid amount/);
-    // "+" would be stripped by the normalizer rather than parsed, turning
-    // "12000+3000" into 120 003 000. Refused instead.
+    // "+" would be stripped by the normalizer rather than parsed, turning "12000+3000" into 120 003 000.
     expect(() => parseAmountToCentimes("12000+3000")).toThrow(/Invalid amount/);
     expect(() => parseAmountToCentimes("+100")).toThrow(/Invalid amount/);
     // A stray "-" survives the normalizer and fails the shape check.
@@ -117,7 +113,7 @@ describe("parseAmountToCentimes and the decimal comma", () => {
 
 describe("compactMoney", () => {
   it("keeps the half-thousand an axis is ruled at", () => {
-    // 1 500 printed as "2k" was the bug: evenly spaced gridlines, uneven labels.
+    // Not "2k": evenly spaced gridlines need even labels.
     expect(compactMoney(150_000, "USD")).toBe("USD 1.5k");
     expect(compactMoney(250_000, "USD")).toBe("USD 2.5k");
     expect(compactMoney(200_000, "USD")).toBe("USD 2k");

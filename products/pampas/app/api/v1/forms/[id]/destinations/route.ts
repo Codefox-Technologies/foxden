@@ -16,11 +16,7 @@ function hostAndPath(url: string): string {
   }
 }
 
-/**
- * Field-by-field, never a spread (the dashboard page's `shapeConfig` rule):
- * `secretEnc` must never serialize, and the webhook URL rides redacted to
- * host + path. §11: the full URL, the secret and pairing are dashboard-only.
- */
+/** Field by field, never a spread: `secretEnc` must never serialize, and the webhook URL is redacted to host + path. */
 function redactConfig(config: DestinationConfig) {
   switch (config.type) {
     case "email_notify":
@@ -35,7 +31,11 @@ function redactConfig(config: DestinationConfig) {
     case "webhook":
       return { type: "webhook", url: hostAndPath(config.url), events: config.events, profile: config.profile };
     case "fennec":
-      return { type: "fennec", mapping: config.mapping };
+      return { type: "fennec", mapping: config.mapping, onlyWhenAsked: config.onlyWhenAsked };
+    case "growth":
+      return { type: "growth", growthFormKey: config.growthFormKey, emailFieldId: config.emailFieldId, consentFieldId: config.consentFieldId, mapping: config.mapping };
+    case "growth_survey":
+      return { type: "growth_survey", growthSurveyKey: config.growthSurveyKey };
   }
 }
 

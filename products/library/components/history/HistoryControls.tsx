@@ -14,7 +14,6 @@ import { REVERT_CONFIRM, useRevertSession } from "@/components/history/RevertSes
 import { focusWhenDrawn } from "@/components/focus-when-drawn";
 import { newKey } from "@/components/new-key";
 
-/** Restore's write: its text becomes a new version, made against the newest the screen showed, with a fresh key. */
 function restoreVersion(pageId: string, version: number, baseVersion: number | null) {
   const form = new FormData();
   form.set("pageId", pageId);
@@ -24,15 +23,14 @@ function restoreVersion(pageId: string, version: number, baseVersion: number | n
   return restoreVersionAction({}, form);
 }
 
-/** The focus to the version a restore (or its Undo) just made, the new top row, once the refresh has drawn it. */
 function focusVersion(version: number | undefined) {
   if (version === undefined) return;
   void focusWhenDrawn(() => document.querySelector<HTMLElement>(`#version-${version} a[aria-label="Read version ${version}"]`));
 }
 
 /**
- * Restore, from a row's menu or a button: nothing is rewritten, so there is nothing to confirm. Its toast says what
- * was made, and its Undo restores the version that was newest before, as one more version.
+ * Nothing is rewritten, so there is nothing to confirm. Undo restores the version that was newest before,
+ * as one more version.
  */
 function useRestore(pageId: string, version: number, baseVersion: number | null) {
   const router = useRouter();
@@ -65,11 +63,6 @@ function useRestore(pageId: string, version: number, baseVersion: number | null)
   };
 }
 
-/**
- * A version's row actions (den canon v9, 7.5): one named button at the row's end, its menu holding what changed in
- * it, Restore (with Undo, in place of a confirm), Name and Record as sent for an editor, and, last after a rule,
- * reverting the AI session that wrote it.
- */
 export function VersionActions({ pageId, version, name, changesHref, canRestore, canName, baseVersion, sessionId }: {
   pageId: string;
   version: number;
@@ -79,7 +72,6 @@ export function VersionActions({ pageId, version, name, changesHref, canRestore,
   canRestore: boolean;
   canName: boolean;
   baseVersion: number | null;
-  /** The AI session that wrote it, when one did. */
   sessionId: string | null;
 }) {
   const [naming, setNaming] = useState(false);
@@ -102,7 +94,6 @@ export function VersionActions({ pageId, version, name, changesHref, canRestore,
   );
 }
 
-/** Restore as a head's button (the compare screen's): the same write and the same Undo as the row's menu. */
 export function RestoreVersion({ pageId, version, baseVersion, label = "Restore", primary = false }: { pageId: string; version: number; baseVersion: number | null; label?: string; primary?: boolean }) {
   const [pending, start] = useTransition();
   // A second press would make a second version: the button stays shut from the first press until the refreshed
@@ -143,9 +134,8 @@ export function RestoreVersion({ pageId, version, baseVersion, label = "Restore"
   );
 }
 
-/** The history screen's controls (§6.4). Each server action re-checks the person's right; these only draw. */
+/** The history screen's controls. Each server action re-checks the person's right; these only draw. */
 
-/** History's filter (§6.4): every version, or the named ones only, as a GET form so the address says which. */
 export function HistoryFilter({ action, named }: { action: string; named: boolean }) {
   return (
     <form action={action} method="get" className="lib-row">
@@ -164,7 +154,7 @@ export function HistoryFilter({ action, named }: { action: string; named: boolea
   );
 }
 
-/** Names a version, or clears its name: what rooms and share links pin first (§6.4). A name means one version of the page. */
+/** Names a version, or clears its name: what rooms and share links pin first. A name means one version of the page. */
 function NameVersionDialog({ pageId, version, name, onClose }: { pageId: string; version: number; name: string | null; onClose: () => void }) {
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -187,13 +177,11 @@ function NameVersionDialog({ pageId, version, name, onClose }: { pageId: string;
   );
 }
 
-/** Today in the reader's own zone, as a date field writes it. */
 function today(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-/** Records that this version went out another way (0073): the day it went and, if they like, how. Sent means signed off. */
 function RecordSentDialog({ pageId, version, onClose }: { pageId: string; version: number; onClose: () => void }) {
   const max = today();
   return (
@@ -212,7 +200,7 @@ function RecordSentDialog({ pageId, version, onClose }: { pageId: string; versio
           <input type="hidden" name="pageId" value={pageId} />
           <input type="hidden" name="version" value={version} />
           <p className="fx-hint">For a version that went out another way, such as from your own mail or in a meeting. It then counts as sent, as a room or a share does, so it is the version you signed off.</p>
-          {/* The suite's date field, written as the rest of the app writes a day (19/11/2026), never the browser's own. */}
+          {/* The suite's date field, never the browser's own. */}
           <DatePicker label="Sent on" name="sentOn" defaultValue={max} max={max} min="2000-01-01" required />
           <label className="fx-field">
             <span className="fx-label">How it went (optional)</span>
@@ -228,7 +216,6 @@ function RecordSentDialog({ pageId, version, onClose }: { pageId: string; versio
   );
 }
 
-/** Withdraws a mistaken record of a send, with no confirm: its toast's Undo records it again, as it was. */
 export function WithdrawSent({ pageId, sendId, version, sentOn, note }: { pageId: string; sendId: string; version: number; sentOn: string; note: string | null }) {
   const router = useRouter();
   const [pending, start] = useTransition();

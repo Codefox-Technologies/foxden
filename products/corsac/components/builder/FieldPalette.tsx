@@ -17,7 +17,6 @@ export const TYPE_LABELS: Record<FieldType, string> = {
   radio: "Radio group",
 };
 
-/** One glyph per type: the palette, the signer cards' field chips. */
 export const TYPE_ICONS: Record<FieldType, IconName> = {
   signature: "signature",
   initials: "pen-line",
@@ -30,10 +29,6 @@ export const TYPE_ICONS: Record<FieldType, IconName> = {
   radio: "circle-dot",
 };
 
-/**
- * The field types. The armed one (pressed, in the builder's ink) is what a
- * click on the page places; dragging one onto the page places it where it lands.
- */
 export default function FieldPalette({
   selected,
   onSelect,
@@ -55,8 +50,6 @@ export default function FieldPalette({
           onDragStart={() => onSelect(t)}
         />
       ))}
-      {/* Until a signer exists nothing on this page does anything: state the
-          prerequisite where the controls are, as something to do. */}
       {hasSigner ? (
         <p className="fx-hint">Pick a signer, then click where the field goes on the page.</p>
       ) : (

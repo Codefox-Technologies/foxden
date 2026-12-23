@@ -1,15 +1,7 @@
 /**
- * The index a version leaves behind (design §7.3, §13.1): its links (lib/links/write.ts) and its
- * search text (`page_search`), written in the version's own transaction, so a search or a backlink
- * read right after a save sees it and a rolled back write leaves no trace. The page's title and
- * aliases reach `page_search` through the trigger on `pages` (0006), whoever makes or renames it.
- *
- * Three ways in:
- * - `indexDocVersion`: every doc version, from the write path's `indexVersion` seam.
- * - `indexFileVersion`: a file version, called by the files work (W7) twice, when the version is
- *   made and when its text has been extracted into `file_texts`.
- * - `purgeIndexText`: a purge (§5.3), so no index row keeps the text it removed, hybrid search's vectors included.
- * - `indexMissingProperties`: the extractor's sweep, for the rows indexed before 0069 gave each its front matter.
+ * Written in the version's own transaction, so a save's search and backlinks are right at once and a
+ * rolled back write leaves no trace. The title and aliases reach `page_search` through a trigger on
+ * `pages`.
  */
 import { desc, eq, sql } from "drizzle-orm";
 import type { DbOrTx, Tx } from "@/lib/db/client";
@@ -69,7 +61,7 @@ export async function indexDocVersion(tx: Tx, v: DocVersion): Promise<void> {
   });
 }
 
-/** `file_texts.reason` in the words search shows a person (§13.1). */
+/** `file_texts.reason` in the words search shows a person. */
 const NOT_SCANNED_WORDS: Record<string, string> = {
   "too-large": "too large to read (only the first 10 MB is read)",
   "no-text-layer": "no text layer (a scanned image; there is no OCR yet)",
@@ -78,12 +70,8 @@ const NOT_SCANNED_WORDS: Record<string, string> = {
 };
 
 /**
- * FOR W7. Indexes a file version's text: call it in the transaction that makes the version, and
- * again in the one that writes its `file_texts` row. It reads `file_texts` for that version: no row
- * yet is nothing to search; `scanned` indexes `text`; `not-scanned` indexes none and keeps `reason`,
- * so search lists the file under "not searchable" when its title matches (§13.1). Only the page's
- * latest version is indexed: a call for an older one (an extraction finishing after a newer upload)
- * changes nothing. A file holds no links.
+ * Call it in the transaction that makes the version, and again in the one that writes its `file_texts`
+ * row. A call for an older version than the latest changes nothing.
  */
 export async function indexFileVersion(tx: Tx, input: { organisationId: string; versionId: string }): Promise<void> {
   const [row] = (await tx.execute(sql`
@@ -112,9 +100,8 @@ export async function indexFileVersion(tx: Tx, input: { organisationId: string; 
 }
 
 /**
- * A purge's reach into the index (§5.3): the page is indexed again from its latest version (which
- * the purge has just rewritten), and any of the text a version left unpurged still holds is taken
- * out of the page's index rows too. Called under the page lock, from the purge's transaction.
+ * Under the page lock, from the purge's transaction. Text a version left unpurged still holds is taken out
+ * of the index too.
  */
 export async function purgeIndexText(tx: Tx, target: { organisationId: string; pageId: string; text: string; replacement: string }): Promise<void> {
   const [latest] = await tx
@@ -142,11 +129,7 @@ export async function purgeIndexText(tx: Tx, target: { organisationId: string; p
 /** Rows one pass of `indexMissingProperties` fills. */
 export const PROPERTIES_PASS = 500;
 
-/**
- * The rows indexed before 0069 (`properties` NULL) given their page's front matter, from the version each was indexed
- * at (a doc's; a file, an artifact or a page with no version yet has none, '{}'). Run by the extractor's sweep until
- * none are left; a row a newer version reindexed meanwhile is left as that version wrote it. Answers how many it filled.
- */
+/** A row a newer version reindexed meanwhile is left alone. */
 export async function indexMissingProperties(db: DbOrTx, limit = PROPERTIES_PASS): Promise<number> {
   const rows = (await db.execute(sql`
     SELECT ps.page_id, ps.version, v.markdown

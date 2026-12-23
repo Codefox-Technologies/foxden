@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { setupComesFirst } from "@codefox/shared/auth/first-owner.ts";
 import { loginPathWithReturn } from "@codefox/shared/auth/return-path.ts";
-import { operatorDoorLabel, operatorDoorName } from "@codefox/shared/auth/sign-in-methods.ts";
+import { operatorDoorName } from "@codefox/shared/auth/sign-in-methods.ts";
 import SignInBrand from "@/app/components/SignInBrand";
 import { needsSetup, setupTokenMissing, setupTokenOk } from "@/lib/auth/bootstrap";
 import { firstBoot } from "@/lib/auth/codefox";
@@ -9,6 +10,7 @@ import { setupError } from "@/app/login/errors";
 import { orgName } from "@/lib/config/org";
 import { db } from "@/lib/db/client";
 import { SignInScreen } from "@/packages/brand/react/SignInScreen";
+import { PHONE } from "@/lib/place-names";
 
 export const metadata: Metadata = { title: "First boot" };
 
@@ -20,51 +22,33 @@ export default async function SetupPage({
   const { error, next, token } = await searchParams;
   const nextPath = typeof next === "string" ? next : undefined;
 
-  // Past first boot this form can only ever 403 — `POST /api/auth/setup`
-  // refuses once the instance has users. Gate on the same fact rather than on
-  // a session: it sends a signed-in admin away *and* stops a signed-out
-  // visitor filling in a form that cannot succeed.
-  if (!(await needsSetup(db))) {
+  // Past first boot this form can only ever 403, so gate on the same fact rather than on a session. Nor with Admin
+  // connected: its first sign-in sets Cape up (`firstBoot`).
+  const boot = firstBoot();
+  if (!setupComesFirst(boot) || !(await needsSetup(db))) {
     redirect(loginPathWithReturn(nextPath));
   }
-  const boot = firstBoot();
   if (boot.by !== "password") {
-    const start = nextPath ? `/api/auth/codefox/start?next=${encodeURIComponent(nextPath)}` : "/api/auth/codefox/start";
     const door = operatorDoorName(orgName());
     return (
       <SignInScreen brand={<SignInBrand />} title="First boot">
-          {boot.by === "sign_in" ? (
-            <>
-              <p className="fx-screen-body">
-                This instance is waiting for the person who will manage Cape first, {boot.owner}. Sign in with {door} as {boot.owner}: that
-                makes their account and your organisation&rsquo;s tenant, client and first queue. No password is
-                needed.
-              </p>
-              <a className="fx-btn fx-btn-primary fx-btn-touch fx-screen-cta" href={start}>
-                {operatorDoorLabel(orgName())}
-              </a>
-            </>
-          ) : (
-            <p role="alert" className="fx-screen-alert">
-              This instance signs in with {door}, and nobody is named as its first manager yet. Whoever runs the server
-              sets SEED_OWNER_EMAIL to the address of the person who will manage Cape first and restarts Cape (foxden restart --product cape); then that person signs in
-              with {door}.
-            </p>
-          )}
+        <p role="alert" className="fx-screen-alert">
+          This instance signs in with {door}, and nobody is named as its first manager yet. Whoever runs the server
+          sets SEED_OWNER_EMAIL to the address of the person who will manage {PHONE} first and restarts {PHONE} (foxden restart --product cape); then that person signs in
+          with {door}.
+        </p>
       </SignInScreen>
     );
   }
-  // Stage 11 P0e (D36): with CAPE_SETUP_TOKEN set, only the setup link (`/setup?token=…`) draws the form.
+  // With CAPE_SETUP_TOKEN set, only the setup link (`/setup?token=…`) draws the form.
   const setupToken = typeof token === "string" ? token : undefined;
   if (!setupTokenOk(setupToken)) {
     return (
       <SignInScreen brand={<SignInBrand />} title="First boot">
-          {/* Review F5: F3's production refusal (no token configured) says what the operator must do; a wrong or
-              missing token says so, rather than the same line again. */}
           {setupTokenMissing() ? (
             <p role="alert" className="fx-screen-alert">
               This instance has no setup token, so nobody can create its first manager yet. Whoever runs the server sets
-              CAPE_SETUP_TOKEN, restarts Cape (foxden restart --product cape), then opens /setup?token=… with that value.
+              CAPE_SETUP_TOKEN, restarts {PHONE} (foxden restart --product cape), then opens /setup?token=… with that value.
             </p>
           ) : (
             <>
@@ -81,7 +65,6 @@ export default async function SetupPage({
   return (
     <SignInScreen brand={<SignInBrand />} title="First boot" intro="Create the manager account for this instance."
       error={error ? setupError(typeof error === "string" ? error : undefined) : null}>
-        {/* The sign-in screen's own form grammar (SignInScreen.tsx): a label holding its field, then the full-width submit. */}
         <form method="post" action="/api/auth/setup">
           {nextPath ? <input type="hidden" name="next" value={nextPath} /> : null}
           {setupToken ? <input type="hidden" name="token" value={setupToken} /> : null}

@@ -1,0 +1,76 @@
+{
+  "source": "docs https://endpoints.bsky.app/ (app.bsky.feed.getPosts, com.atproto.repo.createRecord, com.atproto.repo.getRecord) and https://bsky.network/docs/bluesky-api/creating-a-post read 2026-12-04",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://pds.larkmoor-supply.example/xrpc/app.bsky.feed.getPosts?uris=at://did:plc:maria0123456789abcdef/app.bsky.feed.post/3lbay1"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "posts": [
+            {
+              "uri": "at://did:plc:maria0123456789abcdef/app.bsky.feed.post/3lbay1",
+              "cid": "bafyreimaria0123456789abcdef",
+              "author": {
+                "did": "did:plc:maria0123456789abcdef",
+                "handle": "maria-santos.example",
+                "displayName": "Maria Santos"
+              },
+              "record": {
+                "text": "What are your lead times on long-span shelving?",
+                "createdAt": "2026-12-04T08:10:00.000Z",
+                "reply": {
+                  "root": {
+                    "uri": "at://did:plc:larkmoor0123456789abcdef/app.bsky.feed.post/3lpost1",
+                    "cid": "bafyreiroot0123456789abcdef"
+                  },
+                  "parent": {
+                    "uri": "at://did:plc:larkmoor0123456789abcdef/app.bsky.feed.post/3lpost1",
+                    "cid": "bafyreiroot0123456789abcdef"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://pds.larkmoor-supply.example/xrpc/com.atproto.repo.createRecord",
+        "bodyIncludes": [
+          "\"rkey\":\"3lanswer0000a\"",
+          "\"root\":{\"uri\":\"at://did:plc:larkmoor0123456789abcdef/app.bsky.feed.post/3lpost1\",\"cid\":\"bafyreiroot0123456789abcdef\"}",
+          "\"parent\":{\"uri\":\"at://did:plc:maria0123456789abcdef/app.bsky.feed.post/3lbay1\",\"cid\":\"bafyreimaria0123456789abcdef\"}"
+        ]
+      },
+      "response": {
+        "status": 500,
+        "body": {
+          "error": "InternalServerError",
+          "message": "Internal Server Error"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://pds.larkmoor-supply.example/xrpc/com.atproto.repo.getRecord?repo=did:plc:larkmoor0123456789abcdef&collection=app.bsky.feed.post&rkey=3lanswer0000a"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "uri": "at://did:plc:larkmoor0123456789abcdef/app.bsky.feed.post/3lanswer0000a",
+          "cid": "bafyreianswer0123456789abcdef",
+          "value": {
+            "text": "About three weeks, Maria.",
+            "createdAt": "2026-12-04T09:00:00.000Z"
+          }
+        }
+      }
+    }
+  ]
+}

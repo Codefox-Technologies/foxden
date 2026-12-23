@@ -1,0 +1,194 @@
+/* How each stage/choice colour key (CHIP_COLOURS in lib/core/fields/colours.ts)
+ * is drawn, in six roles per key (lane RD, the redesign):
+ *   solid: the graphic colour (group bar, column edge, calendar/Gantt bar,
+ *          chart bar). Gate: 3:1 against the grounds.
+ *   fill:  a status cell, a kanban column head, a picked label: the vivid,
+ *          full-strength colour a board is read by at a glance.
+ *   on:    text on its own fill. White where white clears 4.5:1, a deep ink
+ *          of the same hue on the bright fills (orange, yellow) and on grey,
+ *          which is a light, quiet "not started" rather than a dark slate.
+ *   tint:  a pale wash (row colour, notices). Never under white text.
+ *   ink:   text on its own tint. Gate: 4.5:1 on the tint, in both themes.
+ *   line:  the hairline around a tinted chip.
+ * Literal on purpose: lib/ui/accent.test.ts measures every pair. Colours keep
+ * their meaning: only these nine keys exist. */
+:root {
+  --wl-colour-grey: oklch(0.56 0.02 260);
+  --wl-colour-grey-fill: oklch(0.855 0.012 260);
+  --wl-colour-grey-on: oklch(0.3 0.02 260);
+  --wl-colour-grey-tint: oklch(0.95 0.006 260);
+  --wl-colour-grey-ink: oklch(0.42 0.012 260);
+  --wl-colour-grey-line: oklch(0.85 0.008 260);
+  --wl-colour-clay: oklch(0.645 0.158 58);
+  --wl-colour-clay-fill: oklch(0.79 0.144 58);
+  --wl-colour-clay-on: oklch(0.3 0.072 58);
+  --wl-colour-clay-tint: oklch(0.95 0.03 58);
+  --wl-colour-clay-ink: oklch(0.42 0.1 58);
+  --wl-colour-clay-line: oklch(0.85 0.07 58);
+  --wl-colour-sand: oklch(0.635 0.13 92);
+  --wl-colour-sand-fill: oklch(0.87 0.17 92);
+  --wl-colour-sand-on: oklch(0.3 0.062 92);
+  --wl-colour-sand-tint: oklch(0.95 0.05 92);
+  --wl-colour-sand-ink: oklch(0.42 0.086 92);
+  --wl-colour-sand-line: oklch(0.85 0.07 92);
+  --wl-colour-moss: oklch(0.545 0.15 150);
+  --wl-colour-moss-fill: oklch(0.545 0.15 150);
+  --wl-colour-moss-on: oklch(1 0 0);
+  --wl-colour-moss-tint: oklch(0.95 0.05 150);
+  --wl-colour-moss-ink: oklch(0.42 0.1 150);
+  --wl-colour-moss-line: oklch(0.85 0.07 150);
+  --wl-colour-teal: oklch(0.55 0.092 200);
+  --wl-colour-teal-fill: oklch(0.55 0.092 200);
+  --wl-colour-teal-on: oklch(1 0 0);
+  --wl-colour-teal-tint: oklch(0.95 0.05 200);
+  --wl-colour-teal-ink: oklch(0.42 0.07 200);
+  --wl-colour-teal-line: oklch(0.85 0.07 200);
+  --wl-colour-sky: oklch(0.555 0.166 252);
+  --wl-colour-sky-fill: oklch(0.555 0.166 252);
+  --wl-colour-sky-on: oklch(1 0 0);
+  --wl-colour-sky-tint: oklch(0.95 0.024 252);
+  --wl-colour-sky-ink: oklch(0.42 0.1 252);
+  --wl-colour-sky-line: oklch(0.85 0.07 252);
+  --wl-colour-indigo: oklch(0.52 0.2 285);
+  --wl-colour-indigo-fill: oklch(0.52 0.2 285);
+  --wl-colour-indigo-on: oklch(1 0 0);
+  --wl-colour-indigo-tint: oklch(0.95 0.024 285);
+  --wl-colour-indigo-ink: oklch(0.42 0.1 285);
+  --wl-colour-indigo-line: oklch(0.85 0.07 285);
+  --wl-colour-plum: oklch(0.56 0.22 325);
+  --wl-colour-plum-fill: oklch(0.56 0.22 325);
+  --wl-colour-plum-on: oklch(1 0 0);
+  --wl-colour-plum-tint: oklch(0.95 0.042 325);
+  --wl-colour-plum-ink: oklch(0.42 0.1 325);
+  --wl-colour-plum-line: oklch(0.85 0.07 325);
+  --wl-colour-rose: oklch(0.58 0.21 18);
+  --wl-colour-rose-fill: oklch(0.58 0.21 18);
+  --wl-colour-rose-on: oklch(1 0 0);
+  --wl-colour-rose-tint: oklch(0.95 0.024 18);
+  --wl-colour-rose-ink: oklch(0.42 0.1 18);
+  --wl-colour-rose-line: oklch(0.85 0.07 18);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --wl-colour-grey: oklch(0.56 0.02 260);
+    --wl-colour-grey-fill: oklch(0.44 0.016 260);
+    --wl-colour-grey-on: oklch(0.97 0.004 260);
+    --wl-colour-grey-tint: oklch(0.32 0.008 260);
+    --wl-colour-grey-ink: oklch(0.91 0.006 260);
+    --wl-colour-grey-line: oklch(0.46 0.008 260);
+    --wl-colour-clay: oklch(0.79 0.144 58);
+    --wl-colour-clay-fill: oklch(0.79 0.144 58);
+    --wl-colour-clay-on: oklch(0.3 0.072 58);
+    --wl-colour-clay-tint: oklch(0.32 0.06 58);
+    --wl-colour-clay-ink: oklch(0.91 0.05 58);
+    --wl-colour-clay-line: oklch(0.46 0.07 58);
+    --wl-colour-sand: oklch(0.87 0.17 92);
+    --wl-colour-sand-fill: oklch(0.87 0.17 92);
+    --wl-colour-sand-on: oklch(0.3 0.062 92);
+    --wl-colour-sand-tint: oklch(0.32 0.06 92);
+    --wl-colour-sand-ink: oklch(0.91 0.05 92);
+    --wl-colour-sand-line: oklch(0.46 0.07 92);
+    --wl-colour-moss: oklch(0.545 0.15 150);
+    --wl-colour-moss-fill: oklch(0.545 0.15 150);
+    --wl-colour-moss-on: oklch(1 0 0);
+    --wl-colour-moss-tint: oklch(0.32 0.06 150);
+    --wl-colour-moss-ink: oklch(0.91 0.05 150);
+    --wl-colour-moss-line: oklch(0.46 0.07 150);
+    --wl-colour-teal: oklch(0.55 0.092 200);
+    --wl-colour-teal-fill: oklch(0.55 0.092 200);
+    --wl-colour-teal-on: oklch(1 0 0);
+    --wl-colour-teal-tint: oklch(0.32 0.054 200);
+    --wl-colour-teal-ink: oklch(0.91 0.05 200);
+    --wl-colour-teal-line: oklch(0.46 0.07 200);
+    --wl-colour-sky: oklch(0.555 0.166 252);
+    --wl-colour-sky-fill: oklch(0.555 0.166 252);
+    --wl-colour-sky-on: oklch(1 0 0);
+    --wl-colour-sky-tint: oklch(0.32 0.06 252);
+    --wl-colour-sky-ink: oklch(0.91 0.044 252);
+    --wl-colour-sky-line: oklch(0.46 0.07 252);
+    --wl-colour-indigo: oklch(0.6 0.18 285);
+    --wl-colour-indigo-fill: oklch(0.52 0.2 285);
+    --wl-colour-indigo-on: oklch(1 0 0);
+    --wl-colour-indigo-tint: oklch(0.32 0.06 285);
+    --wl-colour-indigo-ink: oklch(0.91 0.044 285);
+    --wl-colour-indigo-line: oklch(0.46 0.07 285);
+    --wl-colour-plum: oklch(0.56 0.22 325);
+    --wl-colour-plum-fill: oklch(0.56 0.22 325);
+    --wl-colour-plum-on: oklch(1 0 0);
+    --wl-colour-plum-tint: oklch(0.32 0.06 325);
+    --wl-colour-plum-ink: oklch(0.91 0.05 325);
+    --wl-colour-plum-line: oklch(0.46 0.07 325);
+    --wl-colour-rose: oklch(0.58 0.21 18);
+    --wl-colour-rose-fill: oklch(0.58 0.21 18);
+    --wl-colour-rose-on: oklch(1 0 0);
+    --wl-colour-rose-tint: oklch(0.32 0.06 18);
+    --wl-colour-rose-ink: oklch(0.91 0.046 18);
+    --wl-colour-rose-line: oklch(0.46 0.07 18);
+  }
+}
+/* An in-app Dark choice on a light OS (sechura-tokens.css holds the switch). */
+:root.dark {
+  --wl-colour-grey: oklch(0.56 0.02 260);
+  --wl-colour-grey-fill: oklch(0.44 0.016 260);
+  --wl-colour-grey-on: oklch(0.97 0.004 260);
+  --wl-colour-grey-tint: oklch(0.32 0.008 260);
+  --wl-colour-grey-ink: oklch(0.91 0.006 260);
+  --wl-colour-grey-line: oklch(0.46 0.008 260);
+  --wl-colour-clay: oklch(0.79 0.144 58);
+  --wl-colour-clay-fill: oklch(0.79 0.144 58);
+  --wl-colour-clay-on: oklch(0.3 0.072 58);
+  --wl-colour-clay-tint: oklch(0.32 0.06 58);
+  --wl-colour-clay-ink: oklch(0.91 0.05 58);
+  --wl-colour-clay-line: oklch(0.46 0.07 58);
+  --wl-colour-sand: oklch(0.87 0.17 92);
+  --wl-colour-sand-fill: oklch(0.87 0.17 92);
+  --wl-colour-sand-on: oklch(0.3 0.062 92);
+  --wl-colour-sand-tint: oklch(0.32 0.06 92);
+  --wl-colour-sand-ink: oklch(0.91 0.05 92);
+  --wl-colour-sand-line: oklch(0.46 0.07 92);
+  --wl-colour-moss: oklch(0.545 0.15 150);
+  --wl-colour-moss-fill: oklch(0.545 0.15 150);
+  --wl-colour-moss-on: oklch(1 0 0);
+  --wl-colour-moss-tint: oklch(0.32 0.06 150);
+  --wl-colour-moss-ink: oklch(0.91 0.05 150);
+  --wl-colour-moss-line: oklch(0.46 0.07 150);
+  --wl-colour-teal: oklch(0.55 0.092 200);
+  --wl-colour-teal-fill: oklch(0.55 0.092 200);
+  --wl-colour-teal-on: oklch(1 0 0);
+  --wl-colour-teal-tint: oklch(0.32 0.054 200);
+  --wl-colour-teal-ink: oklch(0.91 0.05 200);
+  --wl-colour-teal-line: oklch(0.46 0.07 200);
+  --wl-colour-sky: oklch(0.555 0.166 252);
+  --wl-colour-sky-fill: oklch(0.555 0.166 252);
+  --wl-colour-sky-on: oklch(1 0 0);
+  --wl-colour-sky-tint: oklch(0.32 0.06 252);
+  --wl-colour-sky-ink: oklch(0.91 0.044 252);
+  --wl-colour-sky-line: oklch(0.46 0.07 252);
+  --wl-colour-indigo: oklch(0.6 0.18 285);
+  --wl-colour-indigo-fill: oklch(0.52 0.2 285);
+  --wl-colour-indigo-on: oklch(1 0 0);
+  --wl-colour-indigo-tint: oklch(0.32 0.06 285);
+  --wl-colour-indigo-ink: oklch(0.91 0.044 285);
+  --wl-colour-indigo-line: oklch(0.46 0.07 285);
+  --wl-colour-plum: oklch(0.56 0.22 325);
+  --wl-colour-plum-fill: oklch(0.56 0.22 325);
+  --wl-colour-plum-on: oklch(1 0 0);
+  --wl-colour-plum-tint: oklch(0.32 0.06 325);
+  --wl-colour-plum-ink: oklch(0.91 0.05 325);
+  --wl-colour-plum-line: oklch(0.46 0.07 325);
+  --wl-colour-rose: oklch(0.58 0.21 18);
+  --wl-colour-rose-fill: oklch(0.58 0.21 18);
+  --wl-colour-rose-on: oklch(1 0 0);
+  --wl-colour-rose-tint: oklch(0.32 0.06 18);
+  --wl-colour-rose-ink: oklch(0.91 0.046 18);
+  --wl-colour-rose-line: oklch(0.46 0.07 18);
+}
+[data-colour="grey"] { --wl-colour: var(--wl-colour-grey); --wl-fill: var(--wl-colour-grey-fill); --wl-on: var(--wl-colour-grey-on); --wl-tint: var(--wl-colour-grey-tint); --wl-ink: var(--wl-colour-grey-ink); --wl-line: var(--wl-colour-grey-line); }
+[data-colour="clay"] { --wl-colour: var(--wl-colour-clay); --wl-fill: var(--wl-colour-clay-fill); --wl-on: var(--wl-colour-clay-on); --wl-tint: var(--wl-colour-clay-tint); --wl-ink: var(--wl-colour-clay-ink); --wl-line: var(--wl-colour-clay-line); }
+[data-colour="sand"] { --wl-colour: var(--wl-colour-sand); --wl-fill: var(--wl-colour-sand-fill); --wl-on: var(--wl-colour-sand-on); --wl-tint: var(--wl-colour-sand-tint); --wl-ink: var(--wl-colour-sand-ink); --wl-line: var(--wl-colour-sand-line); }
+[data-colour="moss"] { --wl-colour: var(--wl-colour-moss); --wl-fill: var(--wl-colour-moss-fill); --wl-on: var(--wl-colour-moss-on); --wl-tint: var(--wl-colour-moss-tint); --wl-ink: var(--wl-colour-moss-ink); --wl-line: var(--wl-colour-moss-line); }
+[data-colour="teal"] { --wl-colour: var(--wl-colour-teal); --wl-fill: var(--wl-colour-teal-fill); --wl-on: var(--wl-colour-teal-on); --wl-tint: var(--wl-colour-teal-tint); --wl-ink: var(--wl-colour-teal-ink); --wl-line: var(--wl-colour-teal-line); }
+[data-colour="sky"] { --wl-colour: var(--wl-colour-sky); --wl-fill: var(--wl-colour-sky-fill); --wl-on: var(--wl-colour-sky-on); --wl-tint: var(--wl-colour-sky-tint); --wl-ink: var(--wl-colour-sky-ink); --wl-line: var(--wl-colour-sky-line); }
+[data-colour="indigo"] { --wl-colour: var(--wl-colour-indigo); --wl-fill: var(--wl-colour-indigo-fill); --wl-on: var(--wl-colour-indigo-on); --wl-tint: var(--wl-colour-indigo-tint); --wl-ink: var(--wl-colour-indigo-ink); --wl-line: var(--wl-colour-indigo-line); }
+[data-colour="plum"] { --wl-colour: var(--wl-colour-plum); --wl-fill: var(--wl-colour-plum-fill); --wl-on: var(--wl-colour-plum-on); --wl-tint: var(--wl-colour-plum-tint); --wl-ink: var(--wl-colour-plum-ink); --wl-line: var(--wl-colour-plum-line); }
+[data-colour="rose"] { --wl-colour: var(--wl-colour-rose); --wl-fill: var(--wl-colour-rose-fill); --wl-on: var(--wl-colour-rose-on); --wl-tint: var(--wl-colour-rose-tint); --wl-ink: var(--wl-colour-rose-ink); --wl-line: var(--wl-colour-rose-line); }

@@ -2,15 +2,6 @@ import { Loading, Skeleton } from "@brand/react/Skeleton";
 import { cx } from "@/components/ui";
 import { PageHeadSkeleton } from "@/components/skeletons";
 
-/**
- * A dashboard's frame while it loads, here and for every built dashboard under
- * it: the head with the switcher and its button, the period with the Filter
- * menu and the dates line under them, then the twelve-column grid of widget
- * cards (Corwin). Which widgets a dashboard holds and how wide each is
- * are its owner's, so the grid shows a wide card beside a narrow one and a row
- * of thirds, each card in a widget's chrome: the ruled head with its name and
- * the clock chips, then its body.
- */
 export default function DashboardLoading() {
   return (
     <Loading>
@@ -19,7 +10,6 @@ export default function DashboardLoading() {
         <div className="space-y-3">
           <div className="flex flex-wrap items-start gap-2">
             <Skeleton width={662} height={40} style={{ maxWidth: "100%" }} />
-            {/* The Filter menu's pill: the control height and its border, touch-sized on a phone. */}
             <Skeleton width={79} height="calc(var(--fx-control-h) + 2px)" />
           </div>
           <div className="flex h-5 items-center gap-1.5">
@@ -39,7 +29,6 @@ export default function DashboardLoading() {
   );
 }
 
-/** A widget: the ruled head (its name, then the clock and source chips), then labelled bars. */
 function Widget({ span, rows }: { span: string; rows: number }) {
   return (
     <div className={cx("fx-card min-w-0 overflow-hidden", span)}>

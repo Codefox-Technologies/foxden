@@ -1,0 +1,20 @@
+{
+  "action:app/(app)/reviews/actions.ts#turnOffSurveyLinkAction": "turn_off_survey_link",
+  "action:app/(app)/sites/actions.ts#turnOffSiteSurveyAction": "turn_off_site_survey",
+  "page:/q/[key]": {
+    "exempt": "visitor",
+    "why": "A survey's own link, the page anyone with it answers on while a person has it on, kept for the links already given out: no tool turns one on or reads single answers."
+  },
+  "route:POST /api/public/sites/[key]/known": {
+    "exempt": "visitor",
+    "why": "A visitor's own browser asking whether the company knows who is here, by its remembered browser or an email link's handle, for the site's survey card: it answers keys only. Who is known is read with get_contact."
+  },
+  "route:POST /api/public/surveys/[key]": {
+    "exempt": "visitor",
+    "why": "A visitor's own answer to a survey on the company's website or by its link, guarded by origin, start stamp, honeypot and limits per address. What was answered stands on the person's page; no tool reads single answers."
+  },
+  "route:POST /api/public/surveys/[key]/page": {
+    "exempt": "visitor",
+    "why": "A reader's own answer on a survey's link page, posted with no script and sent back to the page: the answer route's guards. What was answered stands on the person's page; no tool reads single answers."
+  }
+}

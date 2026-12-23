@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
-import type { EmailWhen } from "../../shared/src/notifications/email.ts";
+import { OPEN_NOTIFICATION_SETTINGS, type EmailWhen } from "../../shared/src/notifications/email.ts";
 import { Avatar } from "./Avatar";
 import { cx } from "./cx";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./Dialog";
@@ -28,6 +28,7 @@ import {
   bellLabel,
   groupByDay,
   rowTime,
+  opensOnLead,
   unreadOf,
   type NotificationLike,
   type NotificationTone,
@@ -111,6 +112,12 @@ const NOTIFICATION_TONE: Partial<Record<NotificationTone, string>> = { success: 
 type Props<T extends NotificationItem> = {
   /** Undefined while the first load is in flight. */
   items: readonly T[] | undefined;
+  /** Every unread notice, where `items` is only the newest page; without it the unread among `items`. */
+  unread?: number;
+  /** Older notices are there to read: draws the button under the last row. */
+  more?: boolean;
+  /** Adds the next page of older notices to `items`. */
+  onOlder?: () => void;
   /** The load failed; the panel says so rather than claiming nothing happened. */
   failed?: boolean;
   /** Retries the failed load; omission hides the retry action. */
@@ -127,6 +134,8 @@ type Props<T extends NotificationItem> = {
   onClearAll?: () => void;
   /** Tabs after All and Unread. */
   views?: NotificationView<T>[];
+  /** The id of one of `views` drawn before All (the suite bell's "this app" tab). The panel opens on it, or on All when everything unread is elsewhere. */
+  defaultView?: string;
   /** The empty state's second line: what lands here. */
   emptyHint?: string;
   /** Under the list: a settings link, "View all". */
@@ -135,6 +144,8 @@ type Props<T extends NotificationItem> = {
   email?: NotificationEmailSettings;
   /** Opens the settings modal its owner mounts outside the popover; without it the panel mounts its own. */
   onOpenSettings?: () => void;
+  /** With a settings page elsewhere (`email.href`), the Desktop switch sits under the list: it is this browser's own. */
+  desktop?: { enabled: boolean; onEnabledChange: (on: boolean) => void };
   /** Additional classes on the notification panel. */
   className?: string;
 };
@@ -195,6 +206,9 @@ function useMinuteClock(): number {
 /** Notification feed with day groups, unread tabs, optional read and clear actions, and keyboard row navigation. */
 export function NotificationPanel<T extends NotificationItem>({
   items,
+  unread: unreadInAll,
+  more = false,
+  onOlder,
   failed = false,
   onRetry,
   onOpen,
@@ -203,17 +217,22 @@ export function NotificationPanel<T extends NotificationItem>({
   onDismiss,
   onClearAll,
   views = [],
+  defaultView,
   emptyHint,
   footer,
   email,
   onOpenSettings,
+  desktop,
   className,
 }: Props<T>) {
   const { locale, timeZone, messages } = useLocale();
   const m = messages.notifications;
   const now = useMinuteClock();
-  const tabs = [ALL_VIEW as NotificationView<T>, UNREAD_VIEW as NotificationView<T>, ...views];
-  const [viewId, setViewId] = useState("all");
+  const lead = views.find((v) => v.id === defaultView);
+  const tabs = [...(lead ? [lead] : []), ALL_VIEW as NotificationView<T>, UNREAD_VIEW as NotificationView<T>, ...views.filter((v) => v !== lead)];
+  // Settled once, when there first are rows: reading the last one here must not move the person to another tab.
+  const [viewId, setViewId] = useState<string | null>(null);
+  if (viewId === null && items?.length) setViewId(lead && opensOnLead(items, lead) ? lead.id : "all");
   const view = tabs.find((t) => t.id === viewId) ?? tabs[0]!;
   const [confirmClear, setConfirmClear] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -245,7 +264,7 @@ export function NotificationPanel<T extends NotificationItem>({
   }, [confirmClear]);
 
   const all = items ?? [];
-  const unread = unreadOf(all).length;
+  const unread = unreadInAll ?? unreadOf(all).length;
   const shown = all.filter(view.match);
   const groups = groupByDay(shown, now, timeZone);
   // Nothing left, or nothing left unread on the Unread tab: either way the
@@ -286,7 +305,7 @@ export function NotificationPanel<T extends NotificationItem>({
 
   // A tab's count in the locale's own digits, ungrouped as before (ar-EG writes ٣).
   const digits = new Intl.NumberFormat(locale, { useGrouping: false });
-  const count = (tab: NotificationView<T>) => (tab.id === "all" ? all.length : all.filter(tab.match).length);
+  const count = (tab: NotificationView<T>) => (tab.id === "all" ? all.length : tab.id === UNREAD_VIEW.id ? unread : all.filter(tab.match).length);
   // All and Unread are the library's own tabs, so their names are its words; a product's tabs keep theirs.
   const panelId = `${tabsId}-panel`;
   const tabLabel = (tab: NotificationView<T>) => (tab === ALL_VIEW ? m.all : tab === UNREAD_VIEW ? m.unread : tab.label);
@@ -338,7 +357,7 @@ export function NotificationPanel<T extends NotificationItem>({
                   clearAll();
                 }}
               >
-                {m.clearCount(all.length)}
+                {more ? m.clearAllLabel : m.clearCount(all.length)}
               </button>
             ) : (
               <Tooltip content={m.clearAll}>
@@ -379,7 +398,7 @@ export function NotificationPanel<T extends NotificationItem>({
                 }}
               >
                 {tabLabel(tab)}
-                {n > 0 && <span className="fx-notif-tab-count">{n > 99 ? `${digits.format(99)}+` : digits.format(n)}</span>}
+                {n > 0 && <span className="fx-notif-tab-count">{n > 99 ? `${digits.format(99)}+` : `${digits.format(n)}${more && tab.id !== UNREAD_VIEW.id ? "+" : ""}`}</span>}
               </button>
             );
           })}
@@ -440,11 +459,33 @@ export function NotificationPanel<T extends NotificationItem>({
             </section>
           ))
         )}
+        {more && onOlder && all.length > 0 && (
+          <div className="fx-notif-foot">
+            <button
+              type="button"
+              className="fx-notif-link"
+              onClick={() => {
+                // The keyboard waits on the last row read: the older ones arrive under it, and this button may go.
+                rows().at(-1)?.focus();
+                onOlder();
+              }}
+            >
+              {m.showOlder}
+            </button>
+          </div>
+        )}
       </div>
 
-      {(footer || openSettings) && (
+      {(footer || openSettings || emailHref) && (
         <footer className="fx-notif-foot">
           {footer}
+          {!openSettings && emailHref && (
+            <a className="fx-notif-foot-settings" href={emailHref} onClick={routeWith(email?.onNavigate, emailHref)}>
+              {IconSettings}
+              {m.settings}
+            </a>
+          )}
+          {!openSettings && desktop && <DesktopSwitch {...desktop} words={m} withLabel />}
           {openSettings && (
             <button type="button" className="fx-notif-foot-settings" aria-haspopup="dialog" onClick={openSettings}>
               {IconSettings}
@@ -497,13 +538,8 @@ function Row<T extends NotificationItem>({
           <span className="fx-notif-sentence">{item.title}</span>
           {item.body && <span className="fx-notif-body">{item.body}</span>}
           <span className="fx-notif-meta">
-            <time dateTime={item.createdAt}>{rowTime(item.createdAt, now, locale, { timeZone, words: m })}</time>
-            {item.context && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="fx-notif-context">{item.context}</span>
-              </>
-            )}
+            <time dateTime={item.createdAt}>{rowTime(item.createdAt, now, locale, { timeZone, words: m })}{item.context && ","}</time>
+            {item.context && <span className="fx-notif-context">{item.context}</span>}
           </span>
         </span>
         {unread && (
@@ -544,10 +580,10 @@ export type NotificationBellDesktop<Row extends NotificationLike> = {
 
 export type NotificationBellProps<Row extends NotificationLike, Item extends NotificationItem> = {
   /**
-   * The feed: where to poll it (`NotificationFeedOptions`, the bell runs `useNotificationFeed`), or a feed the
-   * product already holds in that hook's shape (`NotificationFeed`: rows, unread, failed, load, markRead(ids?),
-   * clear(ids?)), for one that arrives another way (Pulse's socket and query cache). `markRead()` and `clear()`
-   * with no ids mean every row.
+   * Pass `NotificationFeedOptions` for the bell to poll with `useNotificationFeed`, or supply a
+   * `NotificationFeed` from an existing source such as a socket or query cache. It provides rows,
+   * unread, failed, load, markRead(ids?) and clear(ids?). Without ids, `markRead()` and `clear()`
+   * apply to every row.
    */
   feed: NotificationFeedOptions<Row> | NotificationFeed<Row>;
   /** One feed row as the panel draws it: its sentence, face, icon and tone. */
@@ -572,6 +608,8 @@ export type NotificationBellProps<Row extends NotificationLike, Item extends Not
   emptyHint?: string;
   /** Tabs after All and Unread. */
   views?: NotificationView<Item>[];
+  /** The id of one of `views` drawn before All. The panel opens on it, or on All when everything unread is elsewhere. */
+  defaultView?: string;
   /** A slot below the list, such as a link to the full inbox. A function is handed `close`, for a link that routes in the app. */
   footer?: ReactNode | ((close: () => void) => ReactNode);
   /** The person's notification settings (`useEmailPreferences`): the panel's settings buttons open them in a modal. */
@@ -665,6 +703,7 @@ function BellView<Row extends NotificationLike, Item extends NotificationItem>({
   badgeClassName,
   emptyHint,
   views,
+  defaultView,
   footer,
   email,
   desktop,
@@ -678,12 +717,24 @@ function BellView<Row extends NotificationLike, Item extends NotificationItem>({
   const desktopPref = useDesktopNoticePref();
   const notifies = Boolean(desktop) && desktopPref.enabled;
   useEffect(() => (notifies ? askOnFirstGesture() : undefined), [notifies]);
+  // The choices are a page elsewhere (Admin's, for every app): the settings buttons lead there and no modal is mounted.
+  const page = email?.load ? null : (email?.href ?? null);
   // The modal holds email choices, the Desktop row, or both.
-  const hasSettings = Boolean(email?.load) || Boolean(desktop);
+  const hasModal = !page && (Boolean(email?.load) || Boolean(desktop));
+  const hasSettings = hasModal || page !== null;
   const openSettings = () => {
     setOpen(false);
-    setSettingsOpen(true);
+    if (page) window.location.assign(page);
+    else setSettingsOpen(true);
   };
+  // A mail's "change how often you get this" lands on the product's home with this in its address (`inbox-http.ts`).
+  useEffect(() => {
+    const here = new URL(window.location.href);
+    if (!hasModal || !here.searchParams.has(OPEN_NOTIFICATION_SETTINGS) || !trigger.current?.getClientRects().length) return;
+    here.searchParams.delete(OPEN_NOTIFICATION_SETTINGS);
+    window.history.replaceState(window.history.state, "", here);
+    setSettingsOpen(true);
+  }, [hasModal]);
   // When whatever had the focus is gone (the popover that opened the modal, the palette that ran a command),
   // the keyboard goes home to the bell that is on screen rather than to <body>.
   const refocusBell = () => {
@@ -720,7 +771,7 @@ function BellView<Row extends NotificationLike, Item extends NotificationItem>({
 
   return (
     <div className={className} ref={wrapper}>
-      {hasSettings && (
+      {hasModal && (
         <NotificationSettingsDialog
           open={settingsOpen}
           onOpenChange={(next) => {
@@ -739,6 +790,9 @@ function BellView<Row extends NotificationLike, Item extends NotificationItem>({
         <PopoverContent aria-label={words.title} side={side} align={align} sideOffset={8}>
           <NotificationPanel
             items={feed.rows?.map(toItem)}
+            unread={feed.unread}
+            more={feed.more}
+            onOlder={feed.loadOlder}
             failed={feed.failed}
             onRetry={feed.load}
             onOpen={(item) => {
@@ -752,13 +806,45 @@ function BellView<Row extends NotificationLike, Item extends NotificationItem>({
             onClearAll={() => feed.clear()}
             emptyHint={emptyHint}
             views={views}
+            defaultView={defaultView}
             footer={typeof footer === "function" ? footer(() => setOpen(false)) : footer}
             email={email}
-            onOpenSettings={hasSettings ? openSettings : undefined}
+            onOpenSettings={hasModal ? openSettings : undefined}
+            desktop={desktop ? { enabled: desktopPref.enabled, onEnabledChange: desktopPref.setEnabled } : undefined}
           />
         </PopoverContent>
       </Popover>
     </div>
+  );
+}
+
+/** This browser's desktop notices, on or off; turning it on asks the browser when it has not been asked. Nothing is drawn beside the feed where the browser cannot show them. */
+function DesktopSwitch({ enabled, onEnabledChange, words, withLabel }: { enabled: boolean; onEnabledChange: (on: boolean) => void; words: NotificationsMessages; withLabel?: boolean }) {
+  const permission = useDesktopPermission();
+  if (withLabel && permission === "unsupported") return null;
+  const control = (
+    <label className="fx-notif-switch">
+      <input
+        type="checkbox"
+        role="switch"
+        checked={enabled && permission === "granted"}
+        aria-label={words.desktopTitle}
+        title={withLabel && permission === "denied" ? words.desktopBlocked : undefined}
+        disabled={permission === "unsupported" || permission === "denied"}
+        onChange={(e) => {
+          if (e.currentTarget.checked && permission === "default") void askForDesktopPermission().then(() => onEnabledChange(true));
+          else onEnabledChange(e.currentTarget.checked);
+        }}
+      />
+      <span className="fx-notif-switch-track" aria-hidden="true" />
+    </label>
+  );
+  if (!withLabel) return control;
+  return (
+    <span className="fx-notif-foot-desktop">
+      <span aria-hidden="true">{words.desktopTitle}</span>
+      {control}
+    </span>
   );
 }
 
@@ -801,7 +887,7 @@ export function NotificationSettingsDialog({
   const locale = useLocale();
   const permission = useDesktopPermission();
   const m = words ?? locale.messages.notifications;
-  const { preferences, failed, saving, load, change, pauseAll, setInbox, setDigest } = email;
+  const { preferences, failed, saving, load, change, pauseAll, setInbox, setDigest, setExtra } = email;
   // Saved shows for a moment after the last save lands, then gets out of the way.
   const [saved, setSaved] = useState(false);
   const wasSaving = useRef(false);
@@ -856,7 +942,7 @@ export function NotificationSettingsDialog({
             {preferences ? (on === 0 ? m.emailAllPaused : m.emailSummary(on, topics.length)) : m.emailLoading}
             {status && (
               <span className="fx-notif-email-status" data-saved={saved ? "" : undefined}>
-                {" · "}
+                {", "}
                 {status}
               </span>
             )}
@@ -895,23 +981,7 @@ export function NotificationSettingsDialog({
               </span>
             </span>
             <span className="fx-notif-settings-inbox">
-              <label className="fx-notif-switch">
-                <input
-                  type="checkbox"
-                  role="switch"
-                  checked={desktop.enabled && permission === "granted"}
-                  aria-label={m.desktopTitle}
-                  disabled={permission === "unsupported" || permission === "denied"}
-                  onChange={(e) => {
-                    if (e.currentTarget.checked && permission === "default") {
-                      void askForDesktopPermission().then(() => desktop.onEnabledChange(true));
-                    } else {
-                      desktop.onEnabledChange(e.currentTarget.checked);
-                    }
-                  }}
-                />
-                <span className="fx-notif-switch-track" aria-hidden="true" />
-              </label>
+              <DesktopSwitch {...desktop} words={m} />
             </span>
           </div>
         )}
@@ -932,6 +1002,16 @@ export function NotificationSettingsDialog({
             />
           </div>
         )}
+
+        {setExtra && preferences?.extras?.map((extra) => (
+          <div key={extra.id} className="fx-notif-settings-digest">
+            <span className="fx-notif-email-what">
+              <span className="fx-notif-email-label">{extra.label}</span>
+              {extra.hint && <span className="fx-notif-email-hint">{extra.hint}</span>}
+            </span>
+            <Segmented size="sm" label={extra.label} value={extra.value} options={extra.options} onValueChange={(value) => setExtra(extra.id, value)} className="fx-notif-email-choice" />
+          </div>
+        ))}
 
         {!hasTopics ? null : !preferences && !failed ? (
           <div className="fx-notif-loading" aria-busy="true" aria-label={m.emailLoading}>

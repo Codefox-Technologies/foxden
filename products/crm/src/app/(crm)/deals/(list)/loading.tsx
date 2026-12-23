@@ -10,12 +10,6 @@ import { FOCUS_RULE_DEFAULTS } from "@/modules/deals/board-focus";
 import { cn as cx } from "@/lib/utils";
 import styles from "../opportunities.module.css";
 
-// The page's own shape in the view the URL asks for, so nothing slides when it
-// arrives (Corwin). The board (the default) is the page's height: from
-// 1280px the summary is its right-hand column, the bar, the Group by row and
-// the stage map over the columns. Table and Cards put the summary over the
-// list, then the discovery row, the stage strip and the rows. Every band wears
-// the page's own classes, so the rail's narrower summary comes for free.
 export default function DealsLoading() {
   return (
     <Suspense fallback={<DealsSkeleton view="board" />}>
@@ -110,17 +104,9 @@ function DealsSkeleton({ view, weeks = 5 }: { view: "board" | "table" | "cards" 
   );
 }
 
-/**
- * `PipelineSummary`: the weighted hero beside the four tiles over the owners
- * band, in its own classes. The names and the lines under them are the
- * summary's words in outline, the figures in them a typical pipeline's, so a
- * tile whose name or line runs to two on a phone does here too (Corwin:
- * the strip came in 13px taller than its outline).
- */
 function Summary() {
   const t = useTranslations("deals.list.summary");
   const month = new Intl.DateTimeFormat("en-GB", { month: "long" }).format(new Date());
-  // The head band's scope line and figures band in outline (pipeline-summary.tsx), in the library's classes.
   const figures = [
     [t("weighted"), "3 800 USD", t("weightedHint")],
     [t("open"), "21 000 USD", t("openHint", { count: 8 })],

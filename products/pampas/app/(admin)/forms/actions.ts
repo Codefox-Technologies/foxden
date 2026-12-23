@@ -1,24 +1,20 @@
 "use server";
 
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
-import { checkUrl, type FormDefinition } from "@codefoxai/pampas-core";
+import { checkUrl } from "@codefoxai/pampas-core";
 import { isUniqueViolation, type ActionState } from "@codefox/shared/http/action";
 import { adminUsageUrl } from "@/lib/ai/client";
+import { installFont } from "@/lib/fonts/service";
 import { extractDocumentText } from "@/lib/ai/extract";
 import { aiUnavailableIssue, isGatewayRefusal } from "@/lib/ai/words";
-import { generateForm, generateIntoForm } from "@/lib/forms/generate";
-import { setRespondentLinkTemplate } from "@/lib/forms/link-template";
+import { generateForm } from "@/lib/forms/generate";
 import { writeAudit } from "@/lib/audit/write";
-import { SESSION_COOKIE } from "@/lib/auth/cookies";
-import { stepUpSatisfied, type StepUpActor } from "@/lib/auth/reauth";
-import { requireAdminPageUser, requirePageUser } from "@/lib/auth/require-page-user";
+import { stepUpSatisfied } from "@/lib/auth/reauth";
+import { requirePageUser, requireStepUpActor } from "@/lib/auth/require-page-user";
 import { sha256Hex } from "@codefox/shared/auth/tokens.ts";
-import { sessionDigest } from "@codefox/shared/auth/db-session.ts";
 import { db } from "@/lib/db/client";
-import { forms, recipients, sessions, users } from "@/lib/db/schema";
+import { forms } from "@/lib/db/schema";
 import { DOCUMENT_MAX_BYTES } from "@/lib/destinations/outbound";
 import { FORM_KEY, slugifyFormKey } from "@/lib/forms/keys";
 import {
@@ -26,17 +22,16 @@ import {
   deleteRecipient,
   parseRecipientLines,
   sendInvite,
-  updateRecipientPrefill,
+  sendUnsentInvites,
 } from "@/lib/recipients/service";
 import {
   createEmptyForm,
-  DefinitionInvalid,
   deleteDraftForm,
   duplicateForm,
   importDefinition,
   renameForm,
 } from "@/lib/forms/service";
-import { restoreVersion, withdrawVersion } from "@/lib/forms/versions";
+import { listPublishedVersions, restoreVersion, type PublishedVersion } from "@/lib/forms/versions";
 import { acceptResponseAsOperator, deleteResponseAsOperator, restoreResponseAsOperator } from "@/lib/responses/admin";
 import { PublicFormsOff } from "@/lib/forms/public-forms";
 import { reopenForm, unpublishForm } from "@/lib/forms/publish";
@@ -46,7 +41,6 @@ import {
   setAllowedOrigins,
   setCaptchaMode,
   setFormPassword,
-  setSocialPreview,
   type CaptchaMode,
 } from "@/lib/forms/share-settings";
 import { headHtmlWithinLimit } from "@/lib/head-html/stamp";
@@ -63,7 +57,7 @@ export type FormActionState = ActionState<{
 
 /**
  * A generation that never reached a model — AI is off, or Admin refused — as
- * the words to show, plus Admin → Usage when Admin refused (that is where the
+ * the words to show, plus Admin → AI when Admin refused (that is where the
  * switch, the limits and the routing live). Undefined for any other failure.
  */
 function aiUnavailableError(issues: { code: string; message: string }[] | undefined): { error: string; adminUsageUrl?: string } | undefined {
@@ -91,79 +85,6 @@ function mutationError(error: unknown, fallback: string): FormActionState {
   return { error: fallback };
 }
 
-function issueText(issues: { path: string; message: string }[]): string {
-  return issues.map((issue) => `${issue.path || "$"}: ${issue.message}`).join("\n");
-}
-
-export async function createFormAction(
-  _previousState: FormActionState,
-  formData: FormData,
-): Promise<FormActionState> {
-  const user = await requirePageUser("/forms");
-  const name = value(formData, "name");
-  const key = value(formData, "key");
-  const error = validateIdentity(name, key);
-  if (error) return { error };
-
-  try {
-    const result = await createEmptyForm({
-      name,
-      key,
-      testMode: formData.get("testMode") === "on",
-      createdBy: user.id,
-    });
-    revalidatePath("/forms");
-    return result;
-  } catch (caught) {
-    return mutationError(caught, "The form could not be created. Try again.");
-  }
-}
-
-export async function importFormAction(
-  _previousState: FormActionState,
-  formData: FormData,
-): Promise<FormActionState> {
-  const user = await requirePageUser("/forms");
-  const name = value(formData, "name");
-  const key = value(formData, "key");
-  const error = validateIdentity(name, key);
-  if (error) return { error };
-
-  let definition: unknown;
-  try {
-    definition = JSON.parse(value(formData, "definition"));
-  } catch {
-    return { error: "Enter a valid JSON definition." };
-  }
-
-  try {
-    const result = await importDefinition(definition, {
-      name,
-      key,
-      testMode: formData.get("testMode") === "on",
-      dev: process.env.NODE_ENV === "development",
-    });
-    await writeAudit(db, {
-      actor: { type: "user", id: user.id },
-      action: "form.import",
-      targetType: "form",
-      targetId: result.formId,
-      meta: { strippedCount: result.stripped.length },
-    });
-    revalidatePath("/forms");
-    return result;
-  } catch (caught) {
-    if (caught instanceof DefinitionInvalid) {
-      return {
-        error: caught.issues
-          .map((issue) => `${issue.path || "$"}: ${issue.message}`)
-          .join("\n"),
-      };
-    }
-    return mutationError(caught, "The definition could not be imported. Try again.");
-  }
-}
-
 /** `base`, or `base_2`, `base_3`… : the first key no form holds yet. */
 async function freeFormKey(base: string): Promise<string> {
   let key = base;
@@ -172,28 +93,49 @@ async function freeFormKey(base: string): Promise<string> {
 }
 
 /**
- * A template's form. `key` is the one the person typed, used as given; left
- * out, it is derived from the name and numbered past any key already taken,
- * so a template's suggested name always creates (Feedback → feedback_2).
+ * The new form's name and key. A key the person typed is used as given; otherwise it comes from the name, numbered
+ * past any key already taken, so a suggested name always creates (Feedback, then feedback_2).
  */
-export async function createFromTemplateAction(
-  templateId: string,
-  name: string,
-  key?: string,
+async function identityFrom(formData: FormData): Promise<{ name: string; key: string } | { error: string }> {
+  const name = value(formData, "name");
+  const typed = formData.get("keyTyped") === "1";
+  const key = typed ? value(formData, "key") : slugifyFormKey(name);
+  const error = validateIdentity(name, key);
+  if (error) return { error };
+  return { name, key: typed ? key : await freeFormKey(key) };
+}
+
+export async function createFormAction(
+  _previousState: FormActionState,
+  formData: FormData,
 ): Promise<FormActionState> {
   const user = await requirePageUser("/forms");
-  const trimmedName = name.trim();
-  const typedKey = key?.trim();
-  const derived = slugifyFormKey(trimmedName);
-  const error = validateIdentity(trimmedName, typedKey ?? derived);
-  if (error) return { error };
+  const identity = await identityFrom(formData);
+  if ("error" in identity) return identity;
+
+  try {
+    const result = await createEmptyForm({ ...identity, testMode: false, createdBy: user.id });
+    revalidatePath("/forms");
+    return result;
+  } catch (caught) {
+    return mutationError(caught, "The form could not be created. Try again.");
+  }
+}
+
+export async function createFromTemplateAction(
+  _previousState: FormActionState,
+  formData: FormData,
+): Promise<FormActionState> {
+  const user = await requirePageUser("/forms");
+  const templateId = value(formData, "templateId");
   if (!templateId) return { error: "Choose a template." };
+  const identity = await identityFrom(formData);
+  if ("error" in identity) return identity;
 
   try {
     const template = await loadTemplate(templateId);
     const result = await importDefinition(template.definition, {
-      name: trimmedName,
-      key: typedKey ?? await freeFormKey(derived),
+      ...identity,
       dev: process.env.NODE_ENV === "development",
     });
     await writeAudit(db, {
@@ -215,14 +157,13 @@ export async function generateFormAction(
   formData: FormData,
 ): Promise<FormActionState> {
   const user = await requirePageUser("/forms");
-  const name = value(formData, "name");
-  const key = value(formData, "key");
-  const error = validateIdentity(name, key) ?? (value(formData, "prompt") ? undefined : "Describe the form you want.");
-  if (error) return { error };
+  if (!value(formData, "prompt")) return { error: "Describe the form you want." };
+  const identity = await identityFrom(formData);
+  if ("error" in identity) return identity;
 
   try {
     // Uploaded-file bytes are extracted here — the File API and the size
-    // ceiling stay with the HTTP caller; the shared core takes text and a URL.
+    // ceiling stay with the HTTP caller; the shared core takes text.
     let documentText: string | undefined;
     let documentTruncated = false;
     const documentFile = formData.get("documentFile");
@@ -235,21 +176,13 @@ export async function generateFormAction(
     }
 
     const result = await generateForm({
-      name,
-      key,
+      ...identity,
       prompt: value(formData, "prompt"),
       documentText,
       documentTruncated,
-      documentUrl: value(formData, "documentUrl") || undefined,
-      templateId: value(formData, "templateId") || undefined,
-      testMode: formData.get("testMode") === "on",
       actor: { type: "user", id: user.id },
     });
     if (!result.ok) {
-      // Preserve the action's original error vocabulary exactly.
-      if (result.code === "document_url_blocked") return { error: "webhook_url_blocked" };
-      if (result.code === "document_too_large") return { error: "document_too_large" };
-      if (result.code === "document_fetch_failed") return { error: "The document could not be imported." };
       if (result.code === "key_in_use") return { error: "That form key is already in use." };
       if (result.code === "ai_unavailable") return aiUnavailableError(result.issues) ?? { error: result.message };
       return { error: result.message };
@@ -261,54 +194,9 @@ export async function generateFormAction(
   }
 }
 
-export type BuilderGenerationActionState = ActionState<{
-  definition?: FormDefinition;
-  notes: string[];
-  dropped: number;
-  /** As on FormActionState: Admin → Usage beside an AI refusal. */
-  adminUsageUrl?: string;
-}>;
-
-/** Generates for the builder without writing; the client applies one undoable command. */
-export async function generateDefinitionAction(
-  formId: string,
-  prompt: string,
-  templateId?: string,
-): Promise<BuilderGenerationActionState> {
-  const user = await requirePageUser(`/forms/${formId}/build`);
-  try {
-    // The shared path (MCP's generate_definition calls it too): the run is recorded against the form.
-    const generated = await generateIntoForm(formId, prompt, { templateId, externalUserId: user.id });
-    if (!generated) return { error: "The form could not be generated. Try again.", notes: [], dropped: 0 };
-    if (!generated.ok || !generated.definition) {
-      const unavailable = aiUnavailableError(generated.issues);
-      if (unavailable) return { ...unavailable, notes: [], dropped: 0 };
-      return {
-        error: issueText(generated.issues ?? []) || "The form could not be generated.",
-        notes: generated.notes,
-        dropped: generated.dropped,
-      };
-    }
-    return {
-      definition: generated.definition,
-      notes: generated.notes,
-      dropped: generated.dropped,
-    };
-  } catch {
-    return { error: "The form could not be generated. Try again.", notes: [], dropped: 0 };
-  }
-}
-
 export async function duplicateFormAction(formId: string): Promise<void> {
   const user = await requirePageUser("/forms");
   await duplicateForm(formId, { type: "user", id: user.id });
-  revalidatePath("/forms");
-}
-
-/** The forms list's bulk Duplicate: each picked form copied as a draft, in the order picked. */
-export async function duplicateFormsAction(formIds: string[]): Promise<void> {
-  const user = await requirePageUser("/forms");
-  for (const formId of formIds) await duplicateForm(formId, { type: "user", id: user.id });
   revalidatePath("/forms");
 }
 
@@ -349,28 +237,7 @@ function normalizeOrigin(
   return parsed.origin;
 }
 
-/** The signed-in admin plus their CURRENT session row (the step-up stamp lives there) and whether they have a password. */
-async function currentActor(): Promise<StepUpActor> {
-  const user = await requireAdminPageUser();
-  const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  const [row] = token
-    ? await db
-        .select({
-          id: sessions.id,
-          reauthAt: sessions.reauthAt,
-          codefoxSid: sessions.codefoxSid,
-          hasPassword: sql<boolean>`${users.passwordHash} is not null`,
-        })
-        .from(sessions)
-        .innerJoin(users, eq(users.id, sessions.userId))
-        .where(eq(sessions.id, sessionDigest(token)))
-    : [];
-  if (!row) redirect("/login");
-  const { hasPassword, ...session } = row;
-  return { userId: user.id, session, hasPassword };
-}
-
-export type HeadHtmlActionResult =
+type HeadHtmlActionResult =
   | { ok: true }
   | { error: "reauth_required" | "forbidden" | "head_html_too_large" | "head_html_hosts_invalid" };
 
@@ -379,11 +246,11 @@ export async function updateHeadHtmlAction(
   input: { html: string; hosts: string[]; mode: "immediate" | "after_welcome" },
 ): Promise<HeadHtmlActionResult> {
   // Unlike a page redirect, the action contract must give member callers a
-  // stable refusal. currentActor then applies the same admin + live-session
+  // stable refusal. requireStepUpActor then applies the same admin + live-session
   // step-up pattern as the instance settings actions.
   const user = await requirePageUser(`/forms/${formId}/share`);
   if (user.role !== "admin") return { error: "forbidden" };
-  const actor = await currentActor();
+  const actor = await requireStepUpActor();
   if (!stepUpSatisfied(actor)) return { error: "reauth_required" };
 
   if (typeof input.html !== "string" || !headHtmlWithinLimit(input.html)) {
@@ -521,25 +388,6 @@ export async function setAiEnabledAction(
   }
 }
 
-export async function setOgImageAction(
-  formId: string,
-  enabled: boolean,
-): Promise<{ error?: string }> {
-  const user = await requirePageUser(`/forms/${formId}/share`);
-  if (typeof enabled !== "boolean") {
-    return { error: "Choose whether to show the social preview image." };
-  }
-
-  try {
-    const outcome = await setSocialPreview(formId, { type: "user", id: user.id }, enabled);
-    if (outcome === "not_found") return { error: "The form could not be found." };
-    revalidatePath(`/forms/${formId}/share`);
-    return {};
-  } catch {
-    return { error: "The social preview setting could not be saved. Try again." };
-  }
-}
-
 /**
  * Accept a suspected-spam response (spec §9): clear the flag and fire the
  * withheld deliveries, in one transaction. The conditional UPDATE doubles as
@@ -613,7 +461,6 @@ export async function restoreResponseAction(
 function revalidateFormLifecycle(formId: string) {
   revalidatePath("/forms");
   revalidatePath(`/forms/${formId}/build`);
-  revalidatePath(`/forms/${formId}/versions`);
 }
 
 export async function unpublishFormAction(formId: string): Promise<void> {
@@ -647,25 +494,25 @@ export async function reopenFormAction(formId: string): Promise<FormActionState>
  */
 export async function deleteFormAction(formId: string): Promise<FormActionState> {
   const user = await requirePageUser("/forms");
-  // The shared path (MCP's delete_form calls it too).
+  // The shared path (rm in the gateway's forms folder calls it too).
   const deleted = await deleteDraftForm(formId, { type: "user", id: user.id });
   if (!deleted.ok) return { error: "Only a draft that was never published and has no responses can be deleted. Close it instead." };
   revalidatePath("/forms");
   return {};
 }
 
-export async function withdrawVersionAction(formId: string, versionId: string): Promise<void> {
-  const user = await requirePageUser(`/forms/${formId}/versions`);
-  const result = await withdrawVersion(formId, { type: "user", id: user.id }, versionId);
-  if (!result.ok) throw new Error("version not found");
-  revalidateFormLifecycle(formId);
+/** The builder's History, read when it opens so it holds the version just published. */
+export async function listVersionsAction(formId: string): Promise<PublishedVersion[]> {
+  await requirePageUser(`/forms/${formId}/build`);
+  return listPublishedVersions(formId);
 }
 
-export async function restoreVersionAction(formId: string, versionId: string): Promise<void> {
-  const user = await requirePageUser(`/forms/${formId}/versions`);
+export async function restoreVersionAction(formId: string, versionId: string): Promise<FormActionState> {
+  const user = await requirePageUser(`/forms/${formId}/build`);
   const result = await restoreVersion(formId, { type: "user", id: user.id }, versionId);
-  if (!result.ok) throw new Error("version not found");
+  if (!result.ok) return { error: "That version could not be found. Reload the page and try again." };
   revalidateFormLifecycle(formId);
+  return {};
 }
 
 async function formExists(formId: string): Promise<boolean> {
@@ -714,7 +561,7 @@ export async function sendInviteAction(
   const user = await requirePageUser(`/forms/${formId}/share`);
   try {
     const result = await sendInvite(formId, { type: "user", id: user.id }, recipientId);
-    if (!result.ok) return { error: result.code };
+    if (!result.ok) return { error: result.code === "send_failed" ? "The invite could not be sent. Check the address and try again." : result.code };
     revalidatePath(`/forms/${formId}/share`);
     return {};
   } catch {
@@ -724,27 +571,18 @@ export async function sendInviteAction(
 
 export async function sendAllInvitesAction(
   formId: string,
-): Promise<{ sent: number; limited?: boolean; mailOff?: boolean; error?: string }> {
+): Promise<{ sent: number; failed?: number; notTried?: number; limited?: boolean; mailOff?: boolean; error?: string }> {
   const user = await requirePageUser(`/forms/${formId}/share`);
   try {
-    const unsent = await db
-      .select({ id: recipients.id })
-      .from(recipients)
-      .where(and(eq(recipients.formId, formId), eq(recipients.status, "created"), isNull(recipients.deletedAt)))
-      .orderBy(asc(recipients.createdAt));
-
-    let sent = 0;
-    for (const row of unsent) {
-      const result = await sendInvite(formId, { type: "user", id: user.id }, row.id);
-      if (!result.ok && result.code === "mail_off") return { sent, mailOff: true }; // no mail service: none can go out
-      if (!result.ok && result.code === "email_limited") {
-        revalidatePath(`/forms/${formId}/share`);
-        return { sent, limited: true };
-      }
-      if (result.ok) sent += 1;
-    }
-    revalidatePath(`/forms/${formId}/share`);
-    return { sent };
+    const result = await sendUnsentInvites(formId, { type: "user", id: user.id });
+    if (result.stopped !== "mail_off") revalidatePath(`/forms/${formId}/share`);
+    return {
+      sent: result.sent,
+      failed: result.failed,
+      notTried: result.notTried,
+      limited: result.stopped === "email_limited",
+      mailOff: result.stopped === "mail_off",
+    };
   } catch {
     return { sent: 0, error: "The invites could not be sent. Try again." };
   }
@@ -764,48 +602,10 @@ export async function deleteRecipientAction(
   }
 }
 
-export async function updateRecipientPrefillAction(
-  formId: string,
-  recipientId: string,
-  lines: string,
-): Promise<{ error?: string }> {
-  const user = await requirePageUser(`/forms/${formId}/share`);
-
-  const prefill: Record<string, string> = {};
-  for (const raw of lines.split(/\r?\n/)) {
-    const line = raw.trim();
-    if (!line) continue;
-    const separator = line.indexOf("=");
-    const key = separator === -1 ? "" : line.slice(0, separator).trim();
-    if (!key) return { error: "Each line must be key=value." };
-    prefill[key] = line.slice(separator + 1).trim();
-  }
-
-  try {
-    await updateRecipientPrefill(formId, { type: "user", id: user.id }, recipientId, prefill);
-    revalidatePath(`/forms/${formId}/share`);
-    return {};
-  } catch {
-    return { error: "The prefill could not be saved. Try again." };
-  }
-}
-
-export async function setRespondentLinkTemplateAction(
-  formId: string,
-  template: string | null,
-): Promise<{ error?: string }> {
-  const user = await requirePageUser(`/forms/${formId}/share`);
-
-  try {
-    // The shared path (MCP's set_respondent_link_template calls it too):
-    // validated against the allowed origins under the row lock, merged into
-    // settings, audited as form.link_template.
-    const outcome = await setRespondentLinkTemplate(formId, { type: "user", id: user.id }, template);
-    if (outcome === "not_found") return { error: "The form could not be found." };
-    if (outcome !== "saved") return { error: outcome };
-    revalidatePath(`/forms/${formId}/share`);
-    return {};
-  } catch {
-    return { error: "The link template could not be saved. Try again." };
-  }
+/** Download a catalog font to this server, for the theme picker. The catalog is offered to managers only. */
+export async function installFontAction(catalogId: string): Promise<{ family: string } | { error: string }> {
+  const actor = await requireStepUpActor();
+  const result = await installFont(catalogId, actor.userId);
+  if (!("error" in result)) return result;
+  return { error: result.error === "font_unknown" ? "That font is not in the catalog." : "The font could not be downloaded. Try again." };
 }

@@ -17,12 +17,9 @@ import {
 import { Button, IconButton, Select } from "@/packages/brand/react/controls";
 import { Segmented as LibrarySegmented } from "@/packages/brand/react/Filter";
 import { Tooltip } from "@/packages/brand/react/Popover";
+import { isConditionGroup } from "@/lib/builder/refs";
 import { cn } from "@/lib/cn";
 import { ValueInput } from "./ValueInput";
-
-function isConditionGroup(member: Condition | ConditionGroup): member is ConditionGroup {
-  return "all" in member || "any" in member;
-}
 
 function familyOf(def: FormDefinition, source: string): ConditionFamily {
   return sourceFamily(def, source) ?? "other";

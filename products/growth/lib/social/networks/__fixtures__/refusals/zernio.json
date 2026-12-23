@@ -1,0 +1,389 @@
+{
+  "source": "docs https://docs.zernio.com/v2/errors, /guides/post-lifecycle, /guides/error-handling, /posts/create-post read 2026-12-21",
+  "cases": [
+    {
+      "network": "linkedin",
+      "via": "zernio",
+      "response": {
+        "status": 409,
+        "body": {
+          "error": "Same content posted within 24 hours",
+          "code": "duplicate_content"
+        }
+      },
+      "reason": "service.duplicate"
+    },
+    {
+      "network": "linkedin",
+      "via": "zernio",
+      "response": {
+        "status": 413,
+        "body": {
+          "error": "Payload too large",
+          "code": "payload_too_large"
+        }
+      },
+      "reason": "service.too_large"
+    },
+    {
+      "network": "linkedin",
+      "via": "zernio",
+      "response": {
+        "status": 400,
+        "body": {
+          "error": "Media is empty or corrupt",
+          "code": "media_empty_or_corrupt"
+        }
+      },
+      "reason": "service.media_corrupt"
+    },
+    {
+      "network": "linkedin",
+      "via": "zernio",
+      "response": {
+        "status": 422,
+        "body": {
+          "error": "The account is restricted",
+          "code": "account_restricted"
+        }
+      },
+      "reason": "service.restricted"
+    },
+    {
+      "network": "linkedin",
+      "via": "zernio",
+      "response": {
+        "status": 403,
+        "body": {
+          "error": "The account is suspended",
+          "code": "account_suspended"
+        }
+      },
+      "reason": "service.suspended"
+    },
+    {
+      "network": "linkedin",
+      "via": "zernio",
+      "response": {
+        "status": 403,
+        "body": {
+          "error": "The account is disconnected",
+          "code": "ACCOUNT_DISCONNECTED"
+        }
+      },
+      "kind": "auth",
+      "reason": "service.reconnect"
+    },
+    {
+      "network": "linkedin",
+      "via": "zernio",
+      "response": {
+        "status": 409,
+        "body": {
+          "error": "The account is disconnected",
+          "code": "account_disconnected"
+        }
+      },
+      "kind": "auth",
+      "reason": "service.reconnect"
+    },
+    {
+      "network": "linkedin",
+      "via": "zernio",
+      "response": {
+        "status": 403,
+        "body": {
+          "error": "Reconnect the account",
+          "code": "reconnect_required"
+        }
+      },
+      "kind": "auth",
+      "reason": "service.reconnect"
+    },
+    {
+      "network": "linkedin",
+      "via": "zernio",
+      "response": {
+        "status": 401,
+        "body": {
+          "error": "LinkedIn token refresh failed",
+          "code": "token_refresh_failed"
+        }
+      },
+      "kind": "auth",
+      "reason": "service.reconnect"
+    },
+    {
+      "network": "linkedin",
+      "via": "zernio",
+      "response": {
+        "status": 403,
+        "body": {
+          "error": "Reconnect LinkedIn",
+          "code": "linkedin_reconnect_required"
+        }
+      },
+      "kind": "auth",
+      "reason": "service.reconnect"
+    },
+    {
+      "network": "linkedin",
+      "via": "zernio",
+      "response": {
+        "status": 403,
+        "body": {
+          "error": "Not enabled for posting",
+          "code": "account_not_enabled_for_posting"
+        }
+      },
+      "reason": "zernio.not_for_posting"
+    },
+    {
+      "network": "linkedin",
+      "via": "zernio",
+      "response": {
+        "status": 403,
+        "body": {
+          "error": "Read only",
+          "code": "account_read_only"
+        }
+      },
+      "reason": "zernio.not_for_posting"
+    },
+    {
+      "network": "linkedin",
+      "via": "zernio",
+      "response": {
+        "status": 400,
+        "body": {
+          "error": "Notification only",
+          "code": "account_notification_only"
+        }
+      },
+      "reason": "zernio.not_for_posting"
+    },
+    {
+      "network": "linkedin",
+      "via": "zernio",
+      "response": {
+        "status": 409,
+        "body": {
+          "error": "Parked",
+          "code": "account_parked"
+        }
+      },
+      "reason": "zernio.not_for_posting"
+    },
+    {
+      "network": "linkedin",
+      "via": "zernio",
+      "response": {
+        "status": 402,
+        "body": {
+          "error": "Usage limit reached",
+          "code": "usage_limit_reached"
+        }
+      },
+      "reason": "service.spending"
+    },
+    {
+      "network": "linkedin",
+      "via": "zernio",
+      "response": {
+        "status": 402,
+        "body": {
+          "error": "Insufficient balance",
+          "code": "insufficient_balance"
+        }
+      },
+      "reason": "service.spending"
+    },
+    {
+      "network": "linkedin",
+      "via": "zernio",
+      "response": {
+        "status": 402,
+        "body": {
+          "error": "Payment required",
+          "code": "payment_required"
+        }
+      },
+      "reason": "service.spending"
+    },
+    {
+      "network": "linkedin",
+      "via": "zernio",
+      "response": {
+        "status": 402,
+        "body": {
+          "error": "Add a payment method",
+          "code": "payment_method_required"
+        }
+      },
+      "reason": "service.spending"
+    },
+    {
+      "network": "linkedin",
+      "via": "zernio",
+      "response": {
+        "status": 207,
+        "body": {
+          "post": {
+            "_id": "zp_1",
+            "status": "failed",
+            "platforms": [
+              {
+                "platform": "linkedin",
+                "accountId": "acc_1",
+                "status": "failed",
+                "errorMessage": "The post could not be published.",
+                "errorCategory": "auth_expired"
+              }
+            ]
+          }
+        }
+      },
+      "kind": "auth",
+      "reason": null
+    },
+    {
+      "network": "linkedin",
+      "via": "zernio",
+      "response": {
+        "status": 207,
+        "body": {
+          "post": {
+            "_id": "zp_1",
+            "status": "failed",
+            "platforms": [
+              {
+                "platform": "linkedin",
+                "accountId": "acc_1",
+                "status": "failed",
+                "errorMessage": "The post could not be published.",
+                "errorCategory": "quota_exhausted"
+              }
+            ]
+          }
+        }
+      },
+      "kind": "refused",
+      "reason": "zernio.quota"
+    },
+    {
+      "network": "linkedin",
+      "via": "zernio",
+      "response": {
+        "status": 207,
+        "body": {
+          "post": {
+            "_id": "zp_1",
+            "status": "failed",
+            "platforms": [
+              {
+                "platform": "linkedin",
+                "accountId": "acc_1",
+                "status": "failed",
+                "errorMessage": "The post could not be published.",
+                "errorCategory": "user_content"
+              }
+            ]
+          }
+        }
+      },
+      "reason": "zernio.content"
+    },
+    {
+      "network": "linkedin",
+      "via": "zernio",
+      "response": {
+        "status": 207,
+        "body": {
+          "post": {
+            "_id": "zp_1",
+            "status": "failed",
+            "platforms": [
+              {
+                "platform": "linkedin",
+                "accountId": "acc_1",
+                "status": "failed",
+                "errorMessage": "The post could not be published.",
+                "errorCategory": "platform_rejected"
+              }
+            ]
+          }
+        }
+      },
+      "reason": "zernio.rejected"
+    },
+    {
+      "network": "linkedin",
+      "via": "zernio",
+      "response": {
+        "status": 207,
+        "body": {
+          "post": {
+            "_id": "zp_1",
+            "status": "failed",
+            "platforms": [
+              {
+                "platform": "linkedin",
+                "accountId": "acc_1",
+                "status": "failed",
+                "errorMessage": "The post could not be published.",
+                "errorCategory": "account_issue"
+              }
+            ]
+          }
+        }
+      },
+      "reason": "zernio.account"
+    },
+    {
+      "network": "linkedin",
+      "via": "zernio",
+      "response": {
+        "status": 207,
+        "body": {
+          "post": {
+            "_id": "zp_1",
+            "status": "failed",
+            "platforms": [
+              {
+                "platform": "linkedin",
+                "accountId": "acc_1",
+                "status": "failed",
+                "errorMessage": "The post could not be published.",
+                "errorCategory": "platform_rate_limit"
+              }
+            ]
+          }
+        }
+      },
+      "reason": null
+    },
+    {
+      "network": "linkedin",
+      "via": "zernio",
+      "response": {
+        "status": 207,
+        "body": {
+          "post": {
+            "_id": "zp_1",
+            "status": "failed",
+            "platforms": [
+              {
+                "platform": "linkedin",
+                "accountId": "acc_1",
+                "status": "failed",
+                "errorMessage": "The post could not be published.",
+                "errorCategory": "system_error"
+              }
+            ]
+          }
+        }
+      },
+      "reason": null
+    }
+  ]
+}

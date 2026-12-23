@@ -26,7 +26,6 @@ export function CompleteTaskButton({
         fail(done ? tt("taskDoneFailed") : tt("taskReopenFailed"), error);
         return;
       }
-      // Done offers Undo, since reopening is the same button's other half.
       if (done) toast(tt("taskDone"), { tone: "success", action: { label: tt("undo"), onClick: () => run(false) } });
       else toast(tt("taskReopened"), { tone: "success" });
     });
@@ -37,8 +36,7 @@ export function CompleteTaskButton({
       onClick={() => run(!completed)}
       title={completed ? t("reopen") : t("markDone")}
       className={cx(
-        // The drawn circle stays 20px; the pseudo-element gives a finger the
-        // 36px it needs without changing how the row looks.
+        // The drawn circle stays 20px; the pseudo-element gives a finger 36px.
         "relative flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 fx-press",
         "after:absolute after:-inset-2 after:content-['']",
         completed

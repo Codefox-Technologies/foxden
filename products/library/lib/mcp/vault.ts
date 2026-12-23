@@ -3,9 +3,9 @@ import { buildVault, type LeftOutWhy } from "@/lib/export/vault";
 import { appUrl, findSpace, int, json, NOT_FOUND_SPACE, refuse, str, viewerOf, type Tool } from "./answer";
 
 /** Files one answer carries at most, and the text of its notes: past either, it says where to go on. */
-export const VAULT_FILES_MAX = 200;
+const VAULT_FILES_MAX = 200;
 const VAULT_FILES_DEFAULT = 100;
-export const VAULT_CHARS_PER_ANSWER = 200_000;
+const VAULT_CHARS_PER_ANSWER = 200_000;
 
 const WHY: Record<LeftOutWhy, string> = {
   credential: "Its latest version may hold a password or key.",

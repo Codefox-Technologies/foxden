@@ -37,7 +37,7 @@ export function proposedAnswer(p: Omit<Proposed, "ok">, ctx: McpCtx): Record<str
 }
 
 /** A proposal's refusal, with what the caller needs to try again. */
-export function proposeRefusal(r: ProposeRefused) {
+function proposeRefusal(r: ProposeRefused) {
   if (r.reason === "not-found") return NOT_FOUND_PAGE();
   if (r.reason === "stale-base") return refuse(r.reason, r.message, { current_version: r.currentVersion });
   return refuse(r.reason, r.message);

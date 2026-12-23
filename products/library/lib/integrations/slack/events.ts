@@ -1,15 +1,12 @@
 /**
- * Slack's Events API at `/api/slack/events`, for link cards (./unfurl.ts). What is checked, in order:
- *
- * 1. **Set up.** Without both `SLACK_BOT_TOKEN` and `SLACK_SIGNING_SECRET` (`slackUnfurls`) nothing is taken: 404.
- * 2. **The signature.** Slack's `v0=` signature over the raw body and its timestamp, in constant time, five minutes
- *    either way (`verifySlackSignature`, `@codefox/shared/integrations/slack-signature`). Anything else is 401, and
- *    nothing is read from the body before it holds.
- * 3. **The challenge.** Slack's `url_verification` is answered with its own challenge, so the request URL can be saved.
- * 4. **A `link_shared` event** with at least one link to this Library's pages (./links.ts) is queued as one
- *    `library.deliver.slack.unfurl` job keyed on the event's id, so Slack's retries and a replay inside the window
- *    queue nothing new. Nothing about a page is read here: the answer goes back within Slack's three seconds, and
- *    the lane decides which pages get a card. Every other event is answered 200 and ignored.
+ * Slack's Events API, checked in order:
+ * 1. Without both Slack secrets, 404.
+ * 2. Slack's `v0=` signature over the raw body and its timestamp. Anything else is 401, and nothing is
+ * read from the body before it holds.
+ * 3. `url_verification` is answered with its challenge.
+ * 4. A `link_shared` event is queued as one job keyed on the event's id, so retries and replays queue
+ * nothing new. No page is read here, since Slack wants its answer within three seconds. Every other event
+ * is answered 200 and ignored.
  */
 import { verifySlackSignature } from "@codefox/shared/integrations/slack-signature";
 import type { slackUnfurls } from "@/lib/config/env";

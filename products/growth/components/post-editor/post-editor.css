@@ -1,0 +1,36 @@
+/* The post editor's own layout (growth-post-*), chassis tokens only. It wears the page builder's layout
+   (components/pages/pages.css, growth-page-builder-*); the article on its canvas wears the blog's look from the
+   renderer's own stylesheet (lib/blog/render.ts, gp-* and gb-*), under the canvas's class. */
+
+/* The article at reading width in its window. */
+.growth-post-window { max-inline-size: 860px; }
+.growth-post-lead { display: flex; flex-direction: column; gap: var(--fx-space-6); }
+.growth-post-head .growth-mail-text { position: relative; }
+
+/* The editor's own words and buttons on the canvas wear the chassis' type, not the blog's. */
+.growth-post-chrome { font-family: var(--fx-font-body); font-size: var(--fx-text-sm); line-height: 1.4; font-style: normal; letter-spacing: normal; }
+.growth-post-head > .growth-post-chrome { align-self: flex-start; margin-inline-start: calc(-1 * var(--fx-space-2)); }
+.growth-post-hint { margin: 0; color: var(--fx-muted); }
+
+/* The byline and the cover are chosen, not typed in: pointed at, they show their edge; chosen, the accent's. */
+.growth-post-byline, .growth-post-cover { border-radius: var(--fx-radius); outline: 1px dashed transparent; outline-offset: var(--fx-space-1); cursor: pointer; }
+.growth-post-byline { align-self: flex-start; min-block-size: var(--fx-space-8); display: flex; align-items: center; padding-inline-end: var(--fx-space-2); }
+.growth-post-byline:hover, .growth-post-cover:hover { outline-color: var(--fx-line-strong); }
+.growth-post-cover[data-selected] { outline: 2px solid var(--fx-accent); }
+.growth-post-byline:focus-visible, .growth-post-cover:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); }
+.growth-post-byline .gb-byline { margin-block-start: 0; }
+/* The cover on the canvas is the figure alone, in the canvas's own wrap: none of a figure's own margins at its sides. */
+.growth-post-editor .growth-post-cover .gb-cover { margin-inline: 0; }
+
+/* Post settings: a field with its button beside it (New category). */
+.growth-post-inline { display: flex; align-items: center; gap: var(--fx-space-2); }
+.growth-post-inline > :first-child { flex: 1 1 auto; min-width: 0; }
+.growth-post-foot-address { display: inline-flex; align-items: center; gap: var(--fx-space-1); min-width: 0; }
+
+/* A phone: the article edge to edge in its frame, a little room at its sides. */
+.growth-post-editor[data-narrow] .growth-post-lead { padding-block-start: var(--fx-space-3); }
+
+/* The inspector beside the canvas: its fields spaced apart, its ruled sections kept as they are. */
+.growth-post-editor .growth-ins { row-gap: var(--fx-space-4); }
+.growth-post-editor .growth-ins > .growth-inspector-about { margin-block: 0; }
+.growth-post-editor .growth-ins > .growth-ins-sec { padding-block: 0 var(--fx-space-4); }

@@ -12,7 +12,7 @@ import { FIELD_TYPES, isChoiceType, parseFieldOptions, type FieldType } from "./
 export { FIELD_TYPES };
 export type { FieldType };
 
-/** Invalid field input (geometry, type, assignment) — the document state is fine. */
+/** The input is wrong (geometry, type, assignment); the document state is fine. */
 export class InvalidFieldError extends Error {}
 
 interface FieldGeometry {
@@ -39,7 +39,7 @@ function validateField(
     throw new InvalidFieldError(`unknown field type: ${f.type}`);
   if (!Number.isInteger(f.page) || f.page < 1 || f.page > pageCount)
     throw new InvalidFieldError(`page ${f.page} is out of range (document has ${pageCount} pages)`);
-  // Fractions of page dimensions, top-left origin (spec §4).
+  // Fractions of the page, top-left origin.
   if (f.x < 0 || f.y < 0 || f.w <= 0 || f.h <= 0 || f.x + f.w > 1 || f.y + f.h > 1)
     throw new InvalidFieldError(
       "field box is out of page bounds (0 <= x,y; 0 < w,h; x+w <= 1; y+h <= 1)",
@@ -61,7 +61,7 @@ function validateField(
     if (!parsed.ok) throw new InvalidFieldError(parsed.error);
     if (f.value != null && !parsed.options.includes(f.value))
       throw new InvalidFieldError("the prefill value must be one of the options");
-    f.options = parsed.options; // stored trimmed
+    f.options = parsed.options;
   } else if (f.options != null) {
     throw new InvalidFieldError("options are only for dropdown and radio fields");
   }
@@ -79,20 +79,18 @@ export interface AddFieldInput {
   readOnly?: boolean;
   label?: string;
   value?: string;
-  /** Dropdown and radio only: the values a signer may pick (1 to 50, unique). */
+  /** Dropdown and radio only: 1 to 50, unique. */
   options?: string[];
-  /** Set only by applyDetectedFields — absent/undefined means hand-placed. */
+  /** Set only by applyDetectedFields; absent means hand-placed. */
   detectedSource?: "acroform" | "tag" | "heuristic";
 }
 
 /**
- * What a field asks of its signer when the caller does not say: the builder's
- * rule (BuilderCanvas places every type but a checkbox as required), applied to
- * the API and MCP too. They used to default to optional, so a document built by
- * an agent could be finished at 0 of 5 fields and sealed with no signature. A
- * read-only field carries the sender's value and cannot be required.
+ * Every type but a checkbox is required unless the caller says otherwise, as in the builder: optional by
+ * default, a document built by an agent could be finished with no signature. A read-only field carries the
+ * sender's value and cannot be required.
  */
-export function defaultRequired(input: { type: FieldType; readOnly?: boolean }): boolean {
+function defaultRequired(input: { type: FieldType; readOnly?: boolean }): boolean {
   return !input.readOnly && input.type !== "checkbox";
 }
 
@@ -139,7 +137,7 @@ export interface FieldPatch {
   readOnly?: boolean;
   label?: string | null;
   value?: string | null;
-  /** Dropdown and radio only; null clears. Dropped on its own when the type changes away. */
+  /** Null clears. Dropped on its own when the type changes away. */
   options?: string[] | null;
 }
 
@@ -161,8 +159,8 @@ export async function updateField(outer: DbOrTx, fieldId: string, patch: FieldPa
       value: patch.value === undefined ? row.value : patch.value,
       options: patch.options === undefined ? row.options : patch.options,
     };
-    // Retyping a choice field to something else must not trip on options the
-    // sender never touched; an explicit non-null patch still reaches validateField.
+    // Retyping a choice field must not trip on options the sender never touched; an explicit non-null patch still
+    // reaches validateField.
     if (!isChoiceType(merged.type) && patch.options === undefined) merged.options = null;
     const label = patch.label === undefined ? row.label : patch.label;
     validateField(merged, doc.pageCount ?? 0, await getRecipient(dbx, merged.recipientId), row.documentId);

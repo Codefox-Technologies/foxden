@@ -4,9 +4,8 @@ import { useState, type ComponentProps } from "react";
 import { Disclosure } from "@/components/ui";
 
 /**
- * A Disclosure whose starting state is read once. A form that starts open because it is the next thing to do (no AI
- * provider yet) stops being that the moment it is saved, and the page that re-renders with the reason gone would
- * otherwise shut the section over the form's own "Saved" notice.
+ * The starting state is read once: a form that starts open stops being the next thing to do the moment it is
+ * saved, and would otherwise shut over its own "Saved" notice.
  */
 export function StickyDisclosure({ defaultOpen = false, ...props }: ComponentProps<typeof Disclosure>) {
   const [open] = useState(defaultOpen);

@@ -18,7 +18,7 @@
       "number"
     ],
     "role": "admin",
-    "screen": "/admin/do-not-call"
+    "screen": "/admin/calling"
   },
   "add_existing_customer": {
     "params": [
@@ -33,6 +33,17 @@
     "role": "admin",
     "screen": "/admin/calling"
   },
+  "add_fennec_lead": {
+    "params": [
+      "interactionId",
+      "name"
+    ],
+    "required": [
+      "interactionId"
+    ],
+    "role": "agent",
+    "screen": "/console"
+  },
   "add_never_send_number": {
     "params": [
       "e164",
@@ -42,7 +53,7 @@
       "e164"
     ],
     "role": "admin",
-    "screen": "/admin/ai"
+    "screen": "/admin/recording"
   },
   "add_transfer_destination": {
     "params": [
@@ -55,7 +66,7 @@
       "label"
     ],
     "role": "admin",
-    "screen": "/admin/transfers"
+    "screen": "/admin"
   },
   "archive_call_list": {
     "params": [
@@ -67,7 +78,19 @@
       "listId"
     ],
     "role": "admin",
-    "screen": "/admin/lists"
+    "screen": "/outreach"
+  },
+  "archive_contact": {
+    "params": [
+      "confirm",
+      "contactId"
+    ],
+    "required": [
+      "confirm",
+      "contactId"
+    ],
+    "role": "lead",
+    "screen": "/contacts"
   },
   "assign_waiting_caller": {
     "params": [
@@ -84,8 +107,10 @@
   "attach_provider_number": {
     "params": [
       "clientId",
+      "copyFromId",
       "move",
-      "phoneNumberId"
+      "phoneNumberId",
+      "prepare"
     ],
     "required": [
       "phoneNumberId"
@@ -96,7 +121,9 @@
   "attach_twilio_number": {
     "params": [
       "clientId",
+      "copyFromId",
       "move",
+      "prepare",
       "sid"
     ],
     "required": [
@@ -114,19 +141,6 @@
     ],
     "role": "agent",
     "screen": "/worklist"
-  },
-  "clear_my_notifications": {
-    "params": [
-      "confirm",
-      "ids",
-      "scope"
-    ],
-    "required": [
-      "confirm",
-      "scope"
-    ],
-    "role": "agent",
-    "screen": "/console"
   },
   "come_back_from_away": {
     "params": [],
@@ -163,7 +177,7 @@
       "action"
     ],
     "role": "agent",
-    "screen": "/console"
+    "screen": "/outreach"
   },
   "create_campaign": {
     "params": [
@@ -185,7 +199,23 @@
       "purpose"
     ],
     "role": "admin",
-    "screen": "/admin/campaigns"
+    "screen": "/outreach"
+  },
+  "create_contact": {
+    "params": [
+      "clientId",
+      "company",
+      "email",
+      "name",
+      "notes",
+      "numbers"
+    ],
+    "required": [
+      "name",
+      "numbers"
+    ],
+    "role": "agent",
+    "screen": "/contacts"
   },
   "create_outcome_set": {
     "params": [
@@ -197,7 +227,7 @@
       "name"
     ],
     "role": "admin",
-    "screen": "/admin/outcome-sets"
+    "screen": "/admin/calling"
   },
   "create_prompt": {
     "params": [
@@ -211,11 +241,12 @@
       "text"
     ],
     "role": "admin",
-    "screen": "/admin/numbers"
+    "screen": "/admin"
   },
   "create_provider_resource": {
     "params": [
-      "key"
+      "key",
+      "prepare"
     ],
     "required": [
       "key"
@@ -255,7 +286,7 @@
       "promptId"
     ],
     "role": "admin",
-    "screen": "/admin/numbers"
+    "screen": "/admin"
   },
   "end_supervision": {
     "params": [
@@ -281,6 +312,17 @@
     "required": [],
     "role": "admin",
     "screen": "/reports"
+  },
+  "find_contacts_by_number": {
+    "params": [
+      "clientId",
+      "numbers"
+    ],
+    "required": [
+      "numbers"
+    ],
+    "role": "agent",
+    "screen": "/contacts"
   },
   "finish_consult": {
     "params": [
@@ -321,7 +363,7 @@
     "params": [],
     "required": [],
     "role": "admin",
-    "screen": "/admin/ai"
+    "screen": "/admin/recording"
   },
   "get_call": {
     "params": [
@@ -343,6 +385,16 @@
     "role": "agent",
     "screen": "/console"
   },
+  "get_call_fennec_contact": {
+    "params": [
+      "interactionId"
+    ],
+    "required": [
+      "interactionId"
+    ],
+    "role": "agent",
+    "screen": "/console"
+  },
   "get_call_list": {
     "params": [
       "listId"
@@ -351,7 +403,7 @@
       "listId"
     ],
     "role": "admin",
-    "screen": "/admin/lists"
+    "screen": "/outreach"
   },
   "get_call_list_rejected_csv": {
     "params": [
@@ -361,7 +413,7 @@
       "listId"
     ],
     "role": "admin",
-    "screen": "/admin/lists"
+    "screen": "/outreach"
   },
   "get_call_list_rows": {
     "params": [
@@ -374,7 +426,7 @@
       "listId"
     ],
     "role": "admin",
-    "screen": "/admin/lists"
+    "screen": "/outreach"
   },
   "get_call_outcome_set": {
     "params": [
@@ -385,14 +437,6 @@
     ],
     "role": "agent",
     "screen": "/console"
-  },
-  "get_call_quality": {
-    "params": [
-      "days"
-    ],
-    "required": [],
-    "role": "lead",
-    "screen": "/reports"
   },
   "get_call_transcript": {
     "params": [
@@ -438,7 +482,7 @@
       "campaignId"
     ],
     "role": "admin",
-    "screen": "/admin/campaigns"
+    "screen": "/outreach"
   },
   "get_console_status": {
     "params": [
@@ -449,8 +493,19 @@
     "role": "agent",
     "screen": "/console"
   },
+  "get_contact": {
+    "params": [
+      "contactId"
+    ],
+    "required": [
+      "contactId"
+    ],
+    "role": "agent",
+    "screen": "/contacts"
+  },
   "get_dial_basis": {
     "params": [
+      "clientId",
       "fromNumberId",
       "to"
     ],
@@ -475,7 +530,7 @@
     "params": [],
     "required": [],
     "role": "admin",
-    "screen": "/admin/fennec"
+    "screen": "/admin/recording"
   },
   "get_hours": {
     "params": [],
@@ -489,29 +544,17 @@
     "role": "admin",
     "screen": "/admin/recording"
   },
-  "get_my_day": {
-    "params": [],
-    "required": [],
-    "role": "agent",
-    "screen": "/console"
-  },
   "get_my_supervision": {
     "params": [],
     "required": [],
     "role": "lead",
     "screen": "/lead"
   },
-  "get_next_call_to_label": {
+  "get_number_routes": {
     "params": [],
     "required": [],
-    "role": "lead",
-    "screen": "/lead/label"
-  },
-  "get_notification_choices": {
-    "params": [],
-    "required": [],
-    "role": "agent",
-    "screen": "/console"
+    "role": "admin",
+    "screen": "/admin"
   },
   "get_offer_caller_history": {
     "params": [
@@ -537,7 +580,7 @@
       "outcomeSetId"
     ],
     "role": "admin",
-    "screen": "/admin/outcome-sets"
+    "screen": "/admin/calling"
   },
   "get_placed_call": {
     "params": [
@@ -553,30 +596,43 @@
     "params": [],
     "required": [],
     "role": "agent",
-    "screen": "/console"
+    "screen": "/outreach"
   },
   "get_preview_card": {
     "params": [],
     "required": [],
     "role": "agent",
-    "screen": "/console"
+    "screen": "/outreach"
   },
   "get_provider": {
-    "params": [],
+    "params": [
+      "prepare"
+    ],
     "required": [],
     "role": "admin",
     "screen": "/admin/provider"
   },
   "get_provider_health": {
     "params": [
-      "fresh"
+      "fresh",
+      "prepare"
     ],
     "required": [],
     "role": "admin",
     "screen": "/admin/provider"
   },
   "get_provider_inventory": {
-    "params": [],
+    "params": [
+      "prepare"
+    ],
+    "required": [],
+    "role": "admin",
+    "screen": "/admin/provider"
+  },
+  "get_provider_switch": {
+    "params": [
+      "preview"
+    ],
     "required": [],
     "role": "admin",
     "screen": "/admin/provider"
@@ -585,7 +641,7 @@
     "params": [],
     "required": [],
     "role": "admin",
-    "screen": "/admin/queue"
+    "screen": "/admin/hours"
   },
   "get_recording_audio": {
     "params": [
@@ -620,20 +676,15 @@
       "campaign",
       "from",
       "line",
+      "person",
       "queue",
       "range",
       "section",
       "to"
     ],
     "required": [],
-    "role": "lead",
+    "role": "agent",
     "screen": "/reports"
-  },
-  "get_sign_in_setup": {
-    "params": [],
-    "required": [],
-    "role": "admin",
-    "screen": "/admin"
   },
   "get_twilio_fallback": {
     "params": [
@@ -645,17 +696,12 @@
   },
   "get_twilio_health": {
     "params": [
-      "fresh"
+      "fresh",
+      "prepare"
     ],
     "required": [],
     "role": "admin",
     "screen": "/admin/provider"
-  },
-  "get_update_status": {
-    "params": [],
-    "required": [],
-    "role": "admin",
-    "screen": "/admin/updates"
   },
   "hang_up_call": {
     "params": [
@@ -681,18 +727,6 @@
     "role": "agent",
     "screen": "/console"
   },
-  "install_update": {
-    "params": [
-      "confirm",
-      "tag"
-    ],
-    "required": [
-      "confirm",
-      "tag"
-    ],
-    "role": "admin",
-    "screen": "/admin/updates"
-  },
   "invite_user": {
     "params": [
       "email",
@@ -704,20 +738,6 @@
     ],
     "role": "admin",
     "screen": "/admin/users"
-  },
-  "label_call_outcome": {
-    "params": [
-      "interactionId",
-      "outcome",
-      "transcriptId"
-    ],
-    "required": [
-      "interactionId",
-      "outcome",
-      "transcriptId"
-    ],
-    "role": "lead",
-    "screen": "/lead/label"
   },
   "leave_call": {
     "params": [
@@ -735,7 +755,7 @@
     ],
     "required": [],
     "role": "admin",
-    "screen": "/admin/ai"
+    "screen": "/admin/recording"
   },
   "list_alerts": {
     "params": [],
@@ -747,12 +767,22 @@
     "params": [],
     "required": [],
     "role": "admin",
-    "screen": "/admin/lists"
+    "screen": "/outreach"
   },
   "list_calls": {
     "params": [
+      "agent",
+      "direction",
+      "from",
       "limit",
-      "query"
+      "note",
+      "outcome",
+      "page",
+      "period",
+      "query",
+      "recording",
+      "to",
+      "voicemail"
     ],
     "required": [],
     "role": "agent",
@@ -768,13 +798,23 @@
       "campaignId"
     ],
     "role": "admin",
-    "screen": "/admin/campaigns"
+    "screen": "/outreach"
   },
   "list_campaigns": {
     "params": [],
     "required": [],
     "role": "admin",
-    "screen": "/admin/campaigns"
+    "screen": "/outreach"
+  },
+  "list_contacts": {
+    "params": [
+      "archived",
+      "page",
+      "query"
+    ],
+    "required": [],
+    "role": "agent",
+    "screen": "/contacts"
   },
   "list_do_not_call": {
     "params": [
@@ -782,21 +822,17 @@
     ],
     "required": [],
     "role": "admin",
-    "screen": "/admin/do-not-call"
+    "screen": "/admin/calling"
   },
   "list_my_callbacks": {
-    "params": [],
+    "params": [
+      "state"
+    ],
     "required": [],
     "role": "agent",
     "screen": "/worklist"
   },
   "list_my_lines": {
-    "params": [],
-    "required": [],
-    "role": "agent",
-    "screen": "/console"
-  },
-  "list_my_notifications": {
     "params": [],
     "required": [],
     "role": "agent",
@@ -812,7 +848,7 @@
     "params": [],
     "required": [],
     "role": "admin",
-    "screen": "/admin/ai"
+    "screen": "/admin/recording"
   },
   "list_number_orders": {
     "params": [],
@@ -824,28 +860,32 @@
     "params": [],
     "required": [],
     "role": "admin",
-    "screen": "/admin/numbers"
+    "screen": "/admin"
   },
   "list_outcome_sets": {
     "params": [],
     "required": [],
     "role": "admin",
-    "screen": "/admin/outcome-sets"
+    "screen": "/admin/calling"
   },
   "list_prompts": {
     "params": [],
     "required": [],
     "role": "admin",
-    "screen": "/admin/numbers"
+    "screen": "/admin"
   },
   "list_provider_numbers": {
-    "params": [],
+    "params": [
+      "prepare"
+    ],
     "required": [],
     "role": "admin",
     "screen": "/admin/provider"
   },
   "list_provider_resources": {
-    "params": [],
+    "params": [
+      "prepare"
+    ],
     "required": [],
     "role": "admin",
     "screen": "/admin/provider"
@@ -866,7 +906,7 @@
     "params": [],
     "required": [],
     "role": "admin",
-    "screen": "/admin/transfers"
+    "screen": "/admin"
   },
   "list_transfer_targets": {
     "params": [],
@@ -875,7 +915,9 @@
     "screen": "/console"
   },
   "list_twilio_numbers": {
-    "params": [],
+    "params": [
+      "prepare"
+    ],
     "required": [],
     "role": "admin",
     "screen": "/admin/provider"
@@ -930,15 +972,13 @@
       "purpose"
     ],
     "role": "admin",
-    "screen": "/admin/lists"
+    "screen": "/outreach"
   },
-  "mark_my_notifications_read": {
-    "params": [
-      "ids"
-    ],
+  "offer_contacts_to_fennec": {
+    "params": [],
     "required": [],
-    "role": "agent",
-    "screen": "/console"
+    "role": "admin",
+    "screen": "/admin/recording"
   },
   "order_number": {
     "params": [
@@ -985,10 +1025,12 @@
       "voice"
     ],
     "role": "admin",
-    "screen": "/admin/numbers"
+    "screen": "/admin"
   },
   "raise_provider_daily_limit": {
-    "params": [],
+    "params": [
+      "prepare"
+    ],
     "required": [],
     "role": "admin",
     "screen": "/admin/provider"
@@ -1062,7 +1104,7 @@
       "id"
     ],
     "role": "admin",
-    "screen": "/admin/do-not-call"
+    "screen": "/admin/calling"
   },
   "remove_never_send_number": {
     "params": [
@@ -1074,7 +1116,7 @@
       "entryId"
     ],
     "role": "admin",
-    "screen": "/admin/ai"
+    "screen": "/admin/recording"
   },
   "remove_transfer_destination": {
     "params": [
@@ -1086,11 +1128,30 @@
       "destinationId"
     ],
     "role": "admin",
-    "screen": "/admin/transfers"
+    "screen": "/admin"
+  },
+  "repair_calling_rule": {
+    "params": [
+      "action",
+      "before",
+      "driver",
+      "key",
+      "value"
+    ],
+    "required": [
+      "action",
+      "before",
+      "driver",
+      "key",
+      "value"
+    ],
+    "role": "admin",
+    "screen": "/admin/calling"
   },
   "repair_provider_resource": {
     "params": [
-      "key"
+      "key",
+      "prepare"
     ],
     "required": [
       "key"
@@ -1098,20 +1159,18 @@
     "role": "admin",
     "screen": "/admin/provider"
   },
-  "report_problem": {
+  "reschedule_callback": {
     "params": [
-      "context",
-      "description",
-      "kind",
-      "screenshots",
-      "severity",
-      "steps"
+      "callbackId",
+      "dueAt",
+      "requested"
     ],
     "required": [
-      "description"
+      "callbackId",
+      "dueAt"
     ],
     "role": "agent",
-    "screen": "/console"
+    "screen": "/worklist"
   },
   "resend_fennec_delivery": {
     "params": [
@@ -1121,7 +1180,7 @@
       "deliveryId"
     ],
     "role": "admin",
-    "screen": "/admin/fennec"
+    "screen": "/admin/recording"
   },
   "reset_agent_away": {
     "params": [
@@ -1133,6 +1192,16 @@
     "role": "lead",
     "screen": "/lead"
   },
+  "restore_contact": {
+    "params": [
+      "contactId"
+    ],
+    "required": [
+      "contactId"
+    ],
+    "role": "lead",
+    "screen": "/contacts"
+  },
   "retry_ai_job": {
     "params": [
       "jobId"
@@ -1141,21 +1210,31 @@
       "jobId"
     ],
     "role": "admin",
-    "screen": "/admin/ai"
+    "screen": "/admin/recording"
+  },
+  "route_idle_number": {
+    "params": [
+      "destinationId",
+      "id"
+    ],
+    "required": [
+      "destinationId",
+      "id"
+    ],
+    "role": "admin",
+    "screen": "/admin"
   },
   "save_provider_account": {
     "params": [
       "accountSid",
       "apiKey",
       "connectionId",
+      "prepare",
       "publicKey",
       "texmlAppId"
     ],
     "required": [
-      "accountSid",
-      "connectionId",
-      "publicKey",
-      "texmlAppId"
+      "publicKey"
     ],
     "role": "admin",
     "screen": "/admin/provider"
@@ -1184,7 +1263,7 @@
       "transcribe"
     ],
     "role": "admin",
-    "screen": "/admin/ai"
+    "screen": "/admin/recording"
   },
   "set_campaign_lists": {
     "params": [
@@ -1198,7 +1277,7 @@
       "version"
     ],
     "role": "admin",
-    "screen": "/admin/campaigns"
+    "screen": "/outreach"
   },
   "set_campaign_state": {
     "params": [
@@ -1214,7 +1293,7 @@
       "version"
     ],
     "role": "admin",
-    "screen": "/admin/campaigns"
+    "screen": "/outreach"
   },
   "set_client_outbound_limits": {
     "params": [
@@ -1244,7 +1323,7 @@
       "orgId"
     ],
     "role": "admin",
-    "screen": "/admin/fennec"
+    "screen": "/admin/recording"
   },
   "set_hours": {
     "params": [
@@ -1281,16 +1360,6 @@
     ],
     "role": "admin",
     "screen": "/admin/recording"
-  },
-  "set_notification_choices": {
-    "params": [
-      "inbox"
-    ],
-    "required": [
-      "inbox"
-    ],
-    "role": "agent",
-    "screen": "/console"
   },
   "set_own_sales_calls": {
     "params": [
@@ -1403,6 +1472,16 @@
       "leadId"
     ],
     "role": "agent",
+    "screen": "/outreach"
+  },
+  "skip_wrap_up": {
+    "params": [
+      "interactionId"
+    ],
+    "required": [
+      "interactionId"
+    ],
+    "role": "agent",
     "screen": "/console"
   },
   "start_consult": {
@@ -1418,13 +1497,28 @@
     "role": "agent",
     "screen": "/console"
   },
+  "switch_provider": {
+    "params": [
+      "confirm",
+      "recover",
+      "revision",
+      "to"
+    ],
+    "required": [
+      "confirm",
+      "revision",
+      "to"
+    ],
+    "role": "admin",
+    "screen": "/admin/provider"
+  },
   "take_next_preview_lead": {
     "params": [
       "listId"
     ],
     "required": [],
     "role": "agent",
-    "screen": "/console"
+    "screen": "/outreach"
   },
   "take_waiting_caller": {
     "params": [
@@ -1444,7 +1538,7 @@
       "clientId"
     ],
     "role": "admin",
-    "screen": "/admin/fennec"
+    "screen": "/admin/recording"
   },
   "transfer_call": {
     "params": [
@@ -1463,7 +1557,9 @@
   },
   "update_calling_settings": {
     "params": [
+      "anyNumber",
       "countries",
+      "dailyBudget",
       "defaultNumberId",
       "homeCountry",
       "maxCallMinutes",
@@ -1495,7 +1591,7 @@
       "version"
     ],
     "role": "admin",
-    "screen": "/admin/campaigns"
+    "screen": "/outreach"
   },
   "update_campaign_lead": {
     "params": [
@@ -1509,7 +1605,22 @@
       "leadId"
     ],
     "role": "admin",
-    "screen": "/admin/campaigns"
+    "screen": "/outreach"
+  },
+  "update_contact": {
+    "params": [
+      "company",
+      "contactId",
+      "email",
+      "name",
+      "notes",
+      "numbers"
+    ],
+    "required": [
+      "contactId"
+    ],
+    "role": "agent",
+    "screen": "/contacts"
   },
   "update_number": {
     "params": [
@@ -1527,7 +1638,7 @@
       "numberId"
     ],
     "role": "admin",
-    "screen": "/admin/numbers"
+    "screen": "/admin"
   },
   "update_outcome_set": {
     "params": [
@@ -1542,7 +1653,7 @@
       "version"
     ],
     "role": "admin",
-    "screen": "/admin/outcome-sets"
+    "screen": "/admin/calling"
   },
   "update_prompt": {
     "params": [
@@ -1556,22 +1667,17 @@
       "promptId"
     ],
     "role": "admin",
-    "screen": "/admin/numbers"
+    "screen": "/admin"
   },
   "update_queue": {
     "params": [
       "aiEnabled",
       "maxWaitSeconds",
-      "missedOfferLimit",
-      "name",
-      "shortAbandonSeconds",
-      "slThresholdSeconds",
-      "voicemailMaxSeconds",
       "wrapupSeconds"
     ],
     "required": [],
     "role": "admin",
-    "screen": "/admin/queue"
+    "screen": "/admin/hours"
   },
   "update_transfer_destination": {
     "params": [
@@ -1583,7 +1689,7 @@
       "destinationId"
     ],
     "role": "admin",
-    "screen": "/admin/transfers"
+    "screen": "/admin"
   },
   "update_user": {
     "params": [
@@ -1609,7 +1715,7 @@
       "csv"
     ],
     "role": "admin",
-    "screen": "/admin/lists"
+    "screen": "/outreach"
   },
   "upload_prompt_audio": {
     "params": [
@@ -1621,16 +1727,16 @@
       "promptId"
     ],
     "role": "admin",
-    "screen": "/admin/numbers"
+    "screen": "/admin"
   },
   "verify_provider_account": {
     "params": [
       "accountSid",
       "apiKey",
+      "prepare",
       "publicKey"
     ],
     "required": [
-      "accountSid",
       "publicKey"
     ],
     "role": "admin",

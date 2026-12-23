@@ -1,41 +1,27 @@
 /**
- * One page per document (H8, 0078): a file page marked a rendition of a doc (`pages.rendition_of`) is that document in
- * another format, its PDF or its Word copy. The doc is the page: search answers it once and names its renditions
- * (lib/search/query.ts), lint and the graph do not count a rendition as a page of its own, and the two pages name each
- * other. The rule an importer pairs by is lib/import/renditions.ts.
- *
- * - **Marked only on request.** An importer marks the pages it makes; on pages already here, only a person or an agent
- *   with the edit right marks one (`mark_rendition`), each mark audited (`page.rendition`) with its AI session, so
- *   reverting the session takes it off again (`revertSessionRenditions`). Nothing is marked by upgrading.
- * - **The same readers.** A file is marked only as a rendition of a live doc in its own space, so whoever reads one
- *   reads the other. Every read still checks both pages against the reader: a rendition whose doc the reader cannot
- *   open (moved since, trashed) is a page of its own to them, and a doc never names a rendition they cannot open.
+ * A file is marked only for a live doc in its own space, yet every read still checks both pages against
+ * the reader: a doc never names a rendition they cannot open.
  */
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { spaceRightIncludes } from "@codefox/shared/access";
 import type { Db, DbOrTx, Tx } from "@/lib/db/client";
-import { audit, pages, type ClientMeta, type PageKind } from "@/lib/db/schema";
+import { audit, pages, type PageKind } from "@/lib/db/schema";
 import { newId } from "@/lib/ids";
-import { formatOf, pairRenditions, type RenditionCandidate, type RenditionFolder, type RenditionPlace } from "@/lib/import/renditions";
+import { formatOf } from "@/lib/import/renditions";
 import { readableSpaceIds } from "@/lib/links/queries";
-import { getSpace, type Viewer } from "@/lib/spaces/access";
+import { type Viewer } from "@/lib/spaces/access";
 import { isFolder } from "./folder";
 import { getPage } from "./queries";
 
-/** A rendition as a doc names it: its page, its title and its format (PDF, Word), from its file's name. */
 export interface RenditionRef {
   id: string;
   title: string;
   format: string | null;
 }
 
-/** A file's format by its latest version's file name, else its title. */
 const formatFrom = (fileName: string | null, title: string) => formatOf(fileName) ?? formatOf(title);
 
-/**
- * The live renditions the viewer reads of each of these docs (pages the caller already reads), by doc id, in title
- * order. `withoutFlagged` leaves out a rendition whose latest version is credential-flagged, as an agent's search does.
- */
+/** `docIds` are pages the caller already reads. */
 export async function renditionsOf(db: DbOrTx, viewer: Viewer, docIds: string[], opts: { withoutFlagged?: boolean } = {}): Promise<Map<string, RenditionRef[]>> {
   const out = new Map<string, RenditionRef[]>();
   if (!docIds.length) return out;
@@ -71,10 +57,7 @@ export interface MarkEnd {
   trashedAt: Date | null;
 }
 
-/**
- * Why `file` cannot be marked a rendition of `doc` (both pages the caller reads), or null: a live file page, and a live
- * doc in the same space that is not a folder (`docIsFolder`). `code` is the refusal's kind.
- */
+/** `file` must be a live file page, and `doc` a live doc in the same space that is not a folder. */
 export function renditionIssue(file: MarkEnd, doc: MarkEnd, docIsFolder: boolean, docSpace: string): { code: "invalid-argument" | "in-trash" | "other-space"; message: string } | null {
   const bad = (message: string) => ({ code: "invalid-argument" as const, message });
   if (file.kind !== "file") return bad(`${file.title} is ${file.kind === "doc" ? "a doc" : "an artifact"}: only a file page (a PDF, a Word copy) is marked a rendition of a doc.`);
@@ -90,7 +73,6 @@ export function renditionIssue(file: MarkEnd, doc: MarkEnd, docIsFolder: boolean
   return null;
 }
 
-/** Whether a doc page the caller reads is a folder, by the facts `isFolder` reads. */
 export async function isFolderPage(db: DbOrTx, pageId: string): Promise<boolean> {
   const [row] = (await db.execute(sql`
     SELECT p.kind, p.made_as_folder,
@@ -101,13 +83,7 @@ export async function isFolderPage(db: DbOrTx, pageId: string): Promise<boolean>
   return !!row && isFolder({ kind: row.kind, empty: row.empty, live: row.live, holdsPages: row.holds, madeAsFolder: row.made_as_folder });
 }
 
-/**
- * Marks (or, with `to` null, unmarks) a file page as a rendition of a doc, in the caller's transaction, audited as
- * `page.rendition` with the AI session it was made in (null outside one), so reverting the session takes it off.
- * `how` says who asked: an MCP call, a session's revert, or a person accepting the gardener's suggestion on screen
- * (`screen`, lib/waiting/decide.ts). The caller has checked the rights and the pages (`renditionIssue`). Answers what
- * it was before, and whether it changed.
- */
+/** The caller has checked the rights and the pages (`renditionIssue`). */
 export async function setRendition(
   tx: Tx,
   input: { organisationId: string; actorId: string; pageId: string; to: string | null; session: string | null; how: "mcp" | "revert" | "screen"; revertOf?: string; expect?: string | null },
@@ -129,12 +105,6 @@ export async function setRendition(
   return { before, changed: true };
 }
 
-/**
- * An import's pairs (lib/import/renditions.ts), by page id, marked on the file pages it made: each only where the
- * file is a live file page with no mark yet and its doc a live doc in the same space. The import's own audit row
- * records the run. Export to PDF marks the page it makes for a doc's PDF the same way, its `renders` row the record
- * (lib/render/jobs.ts). Answers the file pages marked.
- */
 export async function markImported(tx: Tx, organisationId: string, pairs: Array<{ file: string; doc: string }>): Promise<Set<string>> {
   if (!pairs.length) return new Set();
   const rows = (await tx.execute(sql`
@@ -146,73 +116,6 @@ export async function markImported(tx: Tx, organisationId: string, pairs: Array<
        AND d.kind = 'doc' AND d.trashed_at IS NULL AND d.space_id = f.space_id
     RETURNING f.id`)) as unknown as Array<{ id: string }>;
   return new Set(rows.map((r) => r.id));
-}
-
-// ---------------------------------------------------------------------------------------------
-// What to mark: the importer's rule over a space already here
-
-/** A pair the rule proposes: the file, its doc, and why (the import's rule, or what a client import said). */
-export interface RenditionSuggestion {
-  file: RenditionRef;
-  doc: { id: string; title: string };
-  rule: "same-name" | "client-import";
-  place: RenditionPlace | null;
-}
-
-interface SpacePageRow {
-  id: string;
-  title: string;
-  kind: PageKind;
-  parent_id: string | null;
-  template_scope: string | null;
-  made_as_folder: boolean;
-  holds: boolean;
-  empty: boolean | null;
-  rendition_of: string | null;
-  client_meta: ClientMeta | null;
-  file_name: string | null;
-}
-
-/**
- * The files in a space the viewer reads that look like renditions of its docs and are not marked yet: by the
- * importer's rule (lib/import/renditions.ts), and each pair a client import said is one document in two formats
- * (`client_meta.pairedWith`). Read only: it writes nothing, and names only pages of the space. Null when the viewer
- * cannot read the space.
- */
-export async function suggestRenditions(db: DbOrTx, viewer: Viewer, spaceId: string): Promise<{ suggestions: RenditionSuggestion[]; unsure: Array<{ file: RenditionRef; docs: Array<{ id: string; title: string }> }>; marked: number } | null> {
-  const space = await getSpace(db, viewer, { id: spaceId });
-  if (!space) return null;
-  const rows = (await db.execute(sql`
-    SELECT p.id, p.title, p.kind, p.parent_id, p.template_scope, p.made_as_folder, p.rendition_of, p.client_meta,
-           EXISTS (SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.trashed_at IS NULL) AS holds,
-           v.blob_hash IS NULL AND coalesce(octet_length(v.markdown), 0) = 0 AS empty, v.file_name
-      FROM pages p
-      LEFT JOIN LATERAL (SELECT blob_hash, markdown, file_name FROM versions WHERE page_id = p.id ORDER BY number DESC LIMIT 1) v ON true
-     WHERE p.organisation_id = ${viewer.organisationId} AND p.space_id = ${space.id} AND p.trashed_at IS NULL
-     ORDER BY p.id`)) as unknown as SpacePageRow[];
-  const byId = new Map(rows.map((r) => [r.id, r]));
-  const folders = new Map<string, RenditionFolder>(rows.map((r) => [r.id, { name: r.title, parent: r.parent_id }]));
-  const folder = (r: SpacePageRow) => isFolder({ kind: r.kind, empty: r.empty ?? true, live: false, holdsPages: r.holds, madeAsFolder: r.made_as_folder });
-  const ref = (r: SpacePageRow): RenditionRef => ({ id: r.id, title: r.title, format: formatFrom(r.file_name, r.title) });
-  const candidates: RenditionCandidate[] = rows
-    .filter((r) => !r.template_scope && (r.kind === "doc" ? !folder(r) : r.kind === "file" && !r.rendition_of))
-    .map((r) => ({ id: r.id, kind: r.kind, space: space.id, parent: r.parent_id, names: [r.title, ...(r.file_name ? [r.file_name] : [])] }));
-  const { pairs, unsure } = pairRenditions(candidates, folders);
-  const suggestions: RenditionSuggestion[] = pairs.map((p) => ({ file: ref(byId.get(p.file)!), doc: { id: p.doc, title: byId.get(p.doc)!.title }, rule: "same-name", place: p.place }));
-  // What a client import said: the same document in its other format, a doc and a file both here.
-  const named = new Set(pairs.map((p) => p.file));
-  for (const c of candidates) {
-    const other = c.kind === "file" && !named.has(c.id) ? byId.get(byId.get(c.id)!.client_meta?.pairedWith ?? "") : undefined;
-    if (!other || other.kind !== "doc" || other.template_scope || folder(other)) continue;
-    suggestions.push({ file: ref(byId.get(c.id)!), doc: { id: other.id, title: other.title }, rule: "client-import", place: null });
-    named.add(c.id);
-  }
-  suggestions.sort((a, b) => a.file.title.localeCompare(b.file.title) || a.file.id.localeCompare(b.file.id));
-  return {
-    suggestions,
-    unsure: unsure.filter((u) => !named.has(u.file)).map((u) => ({ file: ref(byId.get(u.file)!), docs: u.docs.map((d) => ({ id: d, title: byId.get(d)!.title })) })),
-    marked: rows.filter((r) => r.rendition_of).length,
-  };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -228,7 +131,6 @@ export interface RenditionRevert {
   renditionOf: string | null;
 }
 
-/** Each outcome's words, before (a dry run) and after. */
 export const RENDITION_REVERT_WORDS: Record<RenditionRevertOutcome, { would: string; did: string }> = {
   reverted: { would: "Its rendition mark would go back to how it was before the session.", did: "Its rendition mark is back to how it was before the session." },
   "changed-since": { would: "Left as it is: someone marked it again after the session.", did: "Left as it is: someone marked it again after the session." },
@@ -267,12 +169,7 @@ export async function sessionMarksSeen(db: Db, reader: Viewer, sessionId: string
   return false;
 }
 
-/**
- * Takes off (or, with `dryRun`, says it would take off) every rendition mark the session made on a page `person` can
- * open: each goes back to what it was before the session's first mark, unless someone has marked it since (left, for a
- * person) or `person` cannot edit it. A page they cannot open is never touched or named. A second run finds each page
- * as it was, and changes nothing; one marked again after a revert, even as the session had it, is someone's since.
- */
+/** A page `person` cannot open is never touched or named, and one marked again since is left for a person. */
 export async function revertSessionRenditions(db: Db, person: Viewer, sessionId: string, opts: { dryRun: boolean }): Promise<RenditionRevert[]> {
   const out: RenditionRevert[] = [];
   const marks = await sessionMarks(db, person.organisationId, sessionId);

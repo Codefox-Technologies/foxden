@@ -10,24 +10,12 @@ import { getInstanceSettings } from "@/lib/settings";
 import { getBranding } from "@/lib/branding";
 
 /**
- * The auto-reminder sweep body (spec §9). Binding cadence rules:
- *
- * - cadence = `doc.reminderCadenceDays ?? settings.reminderCadenceDays`;
- *   **0 = reminders off** (null = instance default).
- * - cap = `doc.reminderCap ?? settings.reminderCap`, counted against
- *   `recipients.reminderCount` — manual resendInvite nudges share the same
- *   counter (§9's cap is per recipient, not per source).
- * - basis = `lastRemindedAt ?? sentAt`; due when `now - basis ≥ cadence` days.
- * - Eligible: derived-`pending` non-deleted `kind='document'` docs; signers
- *   with `sentAt` set, unfinished, and `isActionableTurn` (sequential docs
- *   remind only the current stage). A doc past its `expiresAt` is already
- *   derived-expired — it belongs to the expiry sweep, never this one.
- * - Reminders are never metered.
- *
- * One transaction per reminder with an under-tx re-check (the expiry
- * sweep's shape); each reminder bumps the counter, stamps lastRemindedAt,
- * appends `reminder_sent`, and enqueues the email — atomically. Wiring
- * into the hourly tick is Task 5.
+ * - cadence and cap: the document's own, else the instance's; cadence 0 = reminders off.
+ * - the cap is per recipient: manual resends share `reminderCount`.
+ * - due when `now - (lastRemindedAt ?? sentAt)` reaches the cadence.
+ * - only pending documents and invited, unfinished signers whose turn it is. A document past `expiresAt`
+ * belongs to the expiry sweep.
+ * One transaction per reminder, with a re-check under it.
  */
 
 interface ReminderDefaults {
@@ -35,7 +23,6 @@ interface ReminderDefaults {
   reminderCap: number;
 }
 
-/** Pending doc + invited, unfinished signer, under the cap, past the cadence. */
 function dueConds(defaults: ReminderDefaults, now: Date) {
   const cadence = sql`coalesce(${documents.reminderCadenceDays}, ${defaults.reminderCadenceDays})`;
   return and(
@@ -52,11 +39,10 @@ function dueConds(defaults: ReminderDefaults, now: Date) {
     isNull(recipients.declinedAt),
     sql`${cadence} > 0`,
     sql`${recipients.reminderCount} < coalesce(${documents.reminderCap}, ${defaults.reminderCap})`,
-    // Raw params have no column encoder — bind `now` as ISO text and cast.
+    // Raw params have no column encoder, so bind `now` as ISO text and cast.
     sql`coalesce(${recipients.lastRemindedAt}, ${recipients.sentAt}) + ${cadence} * interval '1 day' <= ${now.toISOString()}::timestamptz`,
-    // Never nag the owner's own "I sign too" row — they reach the ceremony
-    // directly from their own document page (owner.users left-joined below,
-    // so an ownerless doc's users row is null and this condition passes).
+    // Never remind the owner's own signing row. An ownerless document's users row is null, and this condition
+    // passes.
     or(isNull(users.email), ne(sql`lower(${users.email})`, sql`lower(${recipients.email})`)),
   );
 }
@@ -72,12 +58,8 @@ export async function sendDueReminders(dbx: Db, now: Date = new Date()): Promise
   let sent = 0;
   for (const { id } of candidates) {
     await dbx.transaction(async (tx) => {
-      // Re-check under a row lock — a signature, terminal transition, or
-      // concurrent sweep since the candidate query skips the row. FOR UPDATE
-      // on the recipient serializes two overlapping sweeps: the loser blocks,
-      // then re-reads the incremented reminderCount / lastRemindedAt and its
-      // dueConds no longer holds, so the cap can't be overshot and a reminder
-      // can't be sent twice with the same reminderNumber.
+      // Re-check under a row lock: of two overlapping sweeps the loser blocks, then reads the new count, so the cap
+      // cannot be overshot and no reminder number is sent twice.
       const [row] = await tx
         .select({ doc: documents, rcp: recipients })
         .from(recipients)
@@ -88,7 +70,6 @@ export async function sendDueReminders(dbx: Db, now: Date = new Date()): Promise
       if (!row) return;
       const { doc, rcp } = row;
 
-      // Sequential docs remind only the current stage (§9).
       if (!isActionableTurn(doc, await listSigners(tx, doc.id), rcp)) return;
 
       const reminderNumber = rcp.reminderCount + 1;

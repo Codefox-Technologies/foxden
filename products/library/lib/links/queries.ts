@@ -1,29 +1,27 @@
 /**
- * What the links index answers (design §7.3, §7.4), for the page view now and for MCP and the graph
- * later: backlinks, a page's neighbourhood (`related`), unresolved links, and change impact. Every
- * function takes the viewer, and every page it names is one they can read and that is not in the
- * trash (§7.5): a link to or from anything else is left out, never counted, and never changes what
- * else is said. A page they cannot read is answered as a missing one, with null.
+ * Every page named here is one the viewer can read and that is not in the trash: a link to or from
+ * anything else is left out, never counted, and never changes what else is said. A page they cannot read
+ * is answered as a missing one, with null.
  */
-import { sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { env } from "@/lib/config/env";
 import type { DbOrTx } from "@/lib/db/client";
-import { spaces, type PageKind } from "@/lib/db/schema";
+import { links, spaces, type PageKind } from "@/lib/db/schema";
 import { getPage } from "@/lib/pages/queries";
-import { activeSpace, canEditPages, getSpace, listSpaces, type Viewer } from "@/lib/spaces/access";
+import { activeSpace, type Viewer } from "@/lib/spaces/access";
+import { closedTargets } from "./closed";
+import { pageAddress } from "./href";
 
 /**
- * The ids of every space the viewer can read and browse, as a subquery (`activeSpace`, the one rule): an archived
- * space (0094) is out of the graph, search, feeds and suggestions that ask this, though its pages still open.
+ * `activeSpace` is the rule: an archived space is out of search, feeds and suggestions that ask this,
+ * though its pages still open.
  */
 export const readableSpaceIds = (viewer: Viewer): SQL => sql`(SELECT ${spaces.id} FROM ${spaces} WHERE ${activeSpace(viewer)})`;
 
 /**
- * Whether a link written in a page of the space `fromSpaceId` may name a page of the space `to` without telling anyone
- * what they cannot read (design §7.3, narrowed for §7.5): only where every reader of the linking page can read the page
- * named, that is in the same space, or in one open to the whole organisation. Anywhere else the link would tell the
- * linking page's readers that the page exists and what it is called. A rename's rewrite holds to it
- * (lib/links/rename.ts), and so does every link a write is told to make or makes for itself (H18: its mentions,
- * lib/graph/suggestions.ts, and its pages near in meaning, lib/search/nearest-pages.ts).
+ * Whether a link in a page of `fromSpaceId` may name a page of the space `to` without telling anyone what
+ * they cannot read: only in the same space, or one open to the whole organisation. A rename's rewrite and
+ * every link a write is told to make hold to it.
  */
 export const everyReaderReads = (to: { id: string; visibility: string }, fromSpaceId: string): boolean => to.id === fromSpaceId || to.visibility === "org";
 
@@ -31,7 +29,6 @@ export const everyReaderReads = (to: { id: string; visibility: string }, fromSpa
 export const spacesEveryReaderReads = (organisationId: string, fromSpaceId: string): SQL =>
   sql`(SELECT ${spaces.id} FROM ${spaces} WHERE ${spaces.organisationId} = ${organisationId} AND (${spaces.id} = ${fromSpaceId} OR ${spaces.visibility} = 'org'))`;
 
-/** A page at one end of a link. */
 export interface LinkEnd {
   id: string;
   title: string;
@@ -73,6 +70,33 @@ async function readableLivePage(db: DbOrTx, viewer: Viewer, pageId: string) {
   return page && !page.trashedAt ? page : null;
 }
 
+const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
+
+/**
+ * A link's context is left out where its sentence, or the heading over it, also holds a link this reader
+ * may not follow: the other page's name is among the words. A sentence too long to keep whole is cut
+ * around each link, so any cut one under the same heading is taken for the same.
+ */
+async function closedSentences(db: DbOrTx, viewer: Viewer, fromPageIds: string[]): Promise<(r: { id: string; context: string; heading: string | null }) => { context?: string; heading?: null }> {
+  if (!fromPageIds.length) return () => ({});
+  const others = await db.select({ page: links.fromPageId, target: links.target, context: links.context, heading: links.heading }).from(links).where(and(eq(links.organisationId, viewer.organisationId), inArray(links.fromPageId, fromPageIds)));
+  const origin = new URL(env().BASE_URL).origin;
+  const asked = others.map((o) => ({ ...o, asked: pageAddress(o.target, origin) ?? o.target }));
+  const closed = new Set(await closedTargets(db, viewer, asked.map((o) => o.asked)));
+  const shut = asked.filter((o) => closed.has(o.asked));
+  const cut = (context: string) => context.startsWith("…") || context.endsWith("…");
+  const whole = (context: string) => context.replace(/^…|…$/g, "").trim();
+  // A link whose own words hold a full stop is kept with every sentence it runs through, so two contexts are compared
+  // sentence by sentence, never as one string.
+  const parts = (context: string) => [...sentences.segment(context)].map((x) => x.segment.trim()).filter(Boolean);
+  const same = (a: string, b: string) => (cut(a) && cut(b)) || whole(a).includes(whole(b)) || whole(b).includes(whole(a)) || parts(a).some((p) => parts(b).includes(p));
+  const headings = new Set(shut.filter((o) => o.heading?.includes(whole(o.context))).map((o) => JSON.stringify([o.page, o.heading])));
+  return (r) => ({
+    ...(shut.some((o) => o.page === r.id && o.heading === r.heading && same(o.context, r.context)) ? { context: "" } : {}),
+    ...(headings.has(JSON.stringify([r.id, r.heading])) ? { heading: null } : {}),
+  });
+}
+
 /** "Linked from": every link to the page from a page the viewer can read, typed links first. Null when the page is missing or unreadable. */
 export async function backlinks(db: DbOrTx, viewer: Viewer, pageId: string): Promise<Backlink[] | null> {
   if (!(await getPage(db, viewer, pageId))) return null;
@@ -84,45 +108,19 @@ export async function backlinks(db: DbOrTx, viewer: Viewer, pageId: string): Pro
      WHERE l.organisation_id = ${viewer.organisationId} AND l.to_page_id = ${pageId} AND l.from_page_id <> ${pageId}
        AND fp.trashed_at IS NULL AND fp.space_id IN ${readableSpaceIds(viewer)}
      ORDER BY l.link_type IS NULL, lower(fp.title), fp.id, l.ordinal`)) as unknown as Array<EndRow & Parameters<typeof why>[0]>;
-  return rows.map((r) => ({ from: end(r), ...why(r) }));
+  const shut = await closedSentences(db, viewer, [...new Set(rows.map((r) => r.id))]);
+  return rows.map((r) => ({ from: end(r), ...why({ ...r, ...shut(r) }) }));
 }
 
-export interface ImpactedPage {
-  page: LinkEnd;
-  /** Whether the viewer may edit it, and so propose or make the update. */
-  canEdit: boolean;
-  links: LinkContext[];
-}
-
-/**
- * Change impact (§7.4): the pages linking to this one, which may now be wrong, each once with every
- * link it makes and whether the viewer can edit it. Null when the page is missing or unreadable.
- */
-export async function changeImpact(db: DbOrTx, viewer: Viewer, pageId: string): Promise<{ page: LinkEnd; linkedFrom: ImpactedPage[] } | null> {
-  const page = await getPage(db, viewer, pageId);
-  if (!page) return null;
-  const [links, readable] = await Promise.all([backlinks(db, viewer, pageId), listSpaces(db, viewer)]);
-  const editable = new Set(readable.filter(canEditPages).map((s) => s.id));
-  const byPage = new Map<string, ImpactedPage>();
-  for (const { from, ...link } of links ?? []) {
-    const entry = byPage.get(from.id) ?? { page: from, canEdit: editable.has(from.space.id), links: [] };
-    entry.links.push(link);
-    byPage.set(from.id, entry);
-  }
-  return { page: { id: page.id, title: page.title, kind: page.kind, space: { id: page.space.id, slug: page.space.slug, name: page.space.name } }, linkedFrom: [...byPage.values()] };
-}
-
-/** The most `related` returns in one call, and how far it walks (§15.4). */
+/** The most `related` returns in one call, and how far it walks. */
 export const RELATED_MAX_PAGES = 200;
 export const RELATED_MAX_DEPTH = 2;
 
 export interface RelatedPage extends LinkEnd {
-  /** Steps from the page asked about. */
   depth: 1 | 2;
 }
 
-export interface RelatedEdge extends LinkContext {
-  /** The page the link is written in. */
+interface RelatedEdge extends LinkContext {
   from: string;
   to: string;
 }
@@ -130,17 +128,15 @@ export interface RelatedEdge extends LinkContext {
 export interface Related {
   page: LinkEnd;
   pages: RelatedPage[];
-  /** Every link found between the page and its neighbours, typed where the link is typed, each with its context. */
   edges: RelatedEdge[];
   /** True when the neighbourhood had more pages than `limit`: the best connected were kept. */
   truncated: boolean;
 }
 
 /**
- * A page's neighbourhood (§7.4): its links and backlinks, one or two steps out, at most `limit`
- * pages (200 at most). A step goes only through pages the viewer can read, so a path through a page
- * they cannot read is not walked either. Nearer pages come first; within a step, the pages with the
- * most links to what is already found. Null when the page is missing, trashed or unreadable.
+ * One or two steps out, 200 pages at most. A step goes only through pages the viewer can read. Nearer
+ * pages come first, then those with the most links to what is already found. Null when the page is
+ * missing, trashed or unreadable.
  */
 export async function related(db: DbOrTx, viewer: Viewer, pageId: string, opts: { depth?: 1 | 2; limit?: number } = {}): Promise<Related | null> {
   const root = await readableLivePage(db, viewer, pageId);
@@ -188,49 +184,3 @@ export async function related(db: DbOrTx, viewer: Viewer, pageId: string, opts: 
   return { page: rootEnd, pages: [...found.values()].filter((p): p is RelatedPage => "depth" in p), edges: [...edges.values()], truncated };
 }
 
-export interface UnresolvedLink {
-  /** As first written. */
-  title: string;
-  /** Where the page would be made: the space the link names. */
-  space: { id: string; slug: string; name: string };
-  /** Whether the viewer may make it there. */
-  canCreate: boolean;
-  from: Array<{ page: LinkEnd; context: string; heading: string | null }>;
-}
-
-/**
- * Links written in a space's pages to pages that do not exist yet, or are in the trash (§7.3), each
- * with the pages that make it, for "one click to create". A link into a space the viewer cannot read
- * is never listed, whether or not its page exists there, so the list cannot tell them that (§7.5).
- * Null when the space is missing or unreadable.
- */
-export async function unresolvedLinks(db: DbOrTx, viewer: Viewer, spaceId: string): Promise<UnresolvedLink[] | null> {
-  if (!(await getSpace(db, viewer, { id: spaceId }))) return null;
-  const rows = (await db.execute(sql`
-    SELECT l.target_title, ts.id AS target_space_id, ts.slug AS target_slug, ts.name AS target_name, l.context, l.heading,
-           fp.id, fp.title, fp.kind, s.id AS space_id, s.slug, s.name AS space_name
-      FROM links l
-      JOIN pages fp ON fp.id = l.from_page_id
-      JOIN spaces s ON s.id = fp.space_id
-      JOIN spaces ts ON ts.id = l.target_space_id
-     WHERE l.organisation_id = ${viewer.organisationId} AND fp.space_id = ${spaceId} AND fp.trashed_at IS NULL
-       AND l.target_title IS NOT NULL AND l.target_space_id IN ${readableSpaceIds(viewer)}
-       AND (l.to_page_id IS NULL OR EXISTS (SELECT 1 FROM pages t WHERE t.id = l.to_page_id AND t.trashed_at IS NOT NULL))
-     ORDER BY lower(l.target_title), lower(fp.title), fp.id, l.ordinal`)) as unknown as Array<
-    EndRow & { target_title: string; target_space_id: string; target_slug: string; target_name: string; context: string; heading: string | null }
-  >;
-  const editable = new Set((await listSpaces(db, viewer)).filter(canEditPages).map((s) => s.id));
-  const out = new Map<string, UnresolvedLink>();
-  for (const r of rows) {
-    const k = `${r.target_space_id}\n${r.target_title.toLowerCase()}`;
-    const entry = out.get(k) ?? {
-      title: r.target_title,
-      space: { id: r.target_space_id, slug: r.target_slug, name: r.target_name },
-      canCreate: editable.has(r.target_space_id),
-      from: [],
-    };
-    entry.from.push({ page: end(r), context: r.context, heading: r.heading });
-    out.set(k, entry);
-  }
-  return [...out.values()];
-}

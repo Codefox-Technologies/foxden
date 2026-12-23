@@ -1,9 +1,7 @@
 /**
- * What a notice about a comment says (design §9), for the two fan-outs that tell people
- * (lib/notifications/fanout/{mention,reply}.ts). It quotes the comment as a person reads it (mentions as
- * `@Name`), never a flagged one (§16.4: "open Vulpes to read it"), and links to the thread. `notify()`
- * decides at telling whether each person may still read the page, and what they chose; it never tells the
- * author (`actorId`), and a mention an AI wrote (`byAi`) follows its person's choice for those.
+ * It quotes the comment as a person reads it, never a flagged one ("open Vulpes to read it"). `notify()`
+ * decides at telling whether each person may still read the page; it never tells the author (`actorId`).
+ * `byAi` is its person's "mentions made by an AI" topic.
  */
 import { and, eq } from "drizzle-orm";
 import type { DbOrTx } from "@/lib/db/client";
@@ -25,8 +23,6 @@ export interface CommentFacts {
   byAi: boolean;
   body: string;
   flagged: boolean;
-  /** When it was written, or last changed. */
-  at: Date;
   href: string;
 }
 
@@ -41,8 +37,6 @@ export async function commentFacts(db: DbOrTx, organisationId: string, commentId
       mcpSessionId: comments.mcpSessionId,
       body: comments.body,
       flagged: comments.credentialFlagged,
-      createdAt: comments.createdAt,
-      editedAt: comments.editedAt,
       deletedAt: comments.deletedAt,
       pageId: commentThreads.pageId,
       kind: commentThreads.anchorKind,
@@ -56,7 +50,7 @@ export async function commentFacts(db: DbOrTx, organisationId: string, commentId
     .where(and(eq(comments.organisationId, organisationId), eq(comments.id, commentId)));
   if (!row || row.deletedAt) return null;
   const onVersion = row.kind === "pdf-page" && row.version !== null ? `?v=${row.version}` : "";
-  // A review thread opens on its suggestion's review (WS3, lib/proposals/thread-links.ts).
+  // A review thread opens on its suggestion's review (lib/proposals/thread-links.ts).
   const review = row.kind === "proposal" ? await reviewThreadHref(db, organisationId, row.threadId) : null;
   return {
     organisationId,
@@ -69,12 +63,10 @@ export async function commentFacts(db: DbOrTx, organisationId: string, commentId
     byAi: row.authorKind === "agent" || row.mcpSessionId !== null,
     body: row.body,
     flagged: row.flagged,
-    at: row.editedAt ?? row.createdAt,
     href: review ?? `/p/${row.pageId}${onVersion}#thread-${row.threadId}`,
   };
 }
 
-/** One person's notice about a comment. */
 export function commentNotice(c: CommentFacts, userId: string, kind: "comment.mention" | "comment.reply"): Notice {
   return {
     organisationId: c.organisationId,
@@ -86,10 +78,6 @@ export function commentNotice(c: CommentFacts, userId: string, kind: "comment.me
     actorId: c.authorId,
     actorName: c.authorName,
     byAi: kind === "comment.mention" && c.byAi,
-    context: c.pageTitle,
     pageId: c.pageId,
-    subject: c.threadId,
-    dedupeKey: `${kind}:${c.commentId}:${userId}`,
-    at: c.at,
   };
 }

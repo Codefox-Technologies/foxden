@@ -4,9 +4,8 @@ import { startExport } from "@/lib/export/export";
 import { unauthorized } from "@/lib/files/http";
 
 /**
- * GET /api/export?space=<spaceId>: that space as a `library-export.v2` archive (its managers, or an
- * admin), streamed as it is read (design §5.5). GET /api/export: the whole organisation (an admin).
- * A space the person cannot read is a 404 like a missing one (§7.5).
+ * GET /api/export[?space=<spaceId>]: a space for its managers or an admin, the whole organisation for an
+ * admin. A space the person cannot read is a 404 like a missing one.
  */
 export const runtime = "nodejs";
 

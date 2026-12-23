@@ -14,9 +14,7 @@ import { ssoProvenance, type SsoIdentity } from "@/lib/sso-identity";
 import { withBasePath } from "@codefox/shared/http/base-path";
 
 const ERROR_MESSAGES: Record<string, string> = {
-  // No "ask an admin" tail: the footer names a real address when one is set,
-  // and the prompt still carries the fallback sentence when one is not. This
-  // string is the refusal — the one screen state where a dead end is worst.
+  // No "ask an admin" here: the footer names an address when one is set, and the prompt says it when none is.
   AccessDenied: "That account isn't approved yet.",
   OAuthAccountNotLinked: "This email is already linked to another sign-in method.",
   Configuration: "Sign-in isn't configured yet. Ask someone who can manage Arctic.",
@@ -24,41 +22,28 @@ const ERROR_MESSAGES: Record<string, string> = {
   MicrosoftAuth: "Microsoft sign-in didn't complete. Please try again.",
 };
 
-/** The providers `auth.config.ts` registered for this box. */
-export interface Providers {
+interface Providers {
   google: boolean;
-  /** Microsoft Entra ID: a link to its own leg, not an Auth.js provider. */
+  /** Microsoft Entra ID: a link to its own route, not an Auth.js provider. */
   entra?: boolean;
   oidc: boolean;
-  /** Central sign-in through Codefox Auth — a link, not an Auth.js provider. */
+  /** Codefox Auth: a link, not an Auth.js provider. */
   codefox: boolean;
 }
 
-/** Who is vouching, and who to write to — see `lib/sso-identity.ts`. */
 interface Props {
   providers: Providers;
-  /** Whose name the Codefox door carries (`signInOperator`). */
   operator?: string | null;
   sso: SsoIdentity;
-  /** `ARCTIC_ADMISSION=members`: only invited addresses get in. */
   inviteOnly?: boolean;
-  /** The Auth.js provider id the single sign-on button signs in with (`oidcProviderId`). */
   oidcProviderId?: "oidc" | "auth0";
-  /**
-   * Start the single sign-on door as soon as the page loads, as if its button
-   * were pressed (`AUTH_OIDC_AUTO_START=on`, decided by the page). Someone
-   * already signed in to the identity provider comes straight back signed in.
-   */
+  /** Goes to single sign-on as soon as the page loads (`AUTH_OIDC_AUTO_START=on`, decided by the page). */
   autoStart?: boolean;
 }
 
 /**
- * The line under the card: which directory is about to be asked, and the way
- * out when it says no. Both are omitted when this install has nothing true to
- * say, so a zero-config box renders exactly the screen it always did.
- *
- * It is the card's foot (`SignInScreen`'s `footer`, one `<p>`), so its two
- * sentences are block spans rather than paragraphs of their own.
+ * Nothing when this install has nothing true to say. The library puts this inside one `<p>`, so the two
+ * sentences are spans.
  */
 function provenanceFooter(sso: SsoIdentity) {
   const provenance = ssoProvenance(sso);
@@ -69,15 +54,10 @@ function provenanceFooter(sso: SsoIdentity) {
       {sso.supportEmail && (
         <span className={provenance ? "mt-1 block" : "block"}>
           Need access?{" "}
-          {/* Underlined at rest, not on hover: against the muted sentence around
-              it the accent alone is 1.03:1, so colour is the ONLY thing marking
-              this as a link (WCAG 1.4.1, technique F73). The decoration pattern
-              is the house one from components/MeetingView.tsx. The focus recipe
-              is the Button's, verbatim: a bare anchor otherwise draws the
-              browser's amber square outline 40px below the button's blue
-              rounded ring, on the same card. Long addresses break rather than
-              run past the card edge: browsers never break after a dot, so a
-              hyphen-free address is one unbreakable token. */}
+          {/*
+           * Underlined at rest: the accent against the text around it is only 1.03:1, so the line is what marks this as
+           * a link (WCAG 1.4.1). Long addresses break, because a browser never breaks after a dot.
+           */}
           <a
             href={`mailto:${sso.supportEmail}`}
             className="rounded-sm break-words text-accent-ink underline decoration-accent-ink/40 underline-offset-2 outline-none hover:decoration-accent-ink focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
@@ -96,14 +76,8 @@ function SignInInner(props: Props) {
 }
 
 /**
- * The SSO-only screen, on the suite's `SignInScreen`. The card, brand block,
- * title, intro and foot are the library's; the middle is Arctic's own, through
- * the `children` slot, because Google and OIDC are Auth.js providers whose
- * sign-in is a CSRF-bearing `signIn()` call rather than the link the
- * component's `sso` doors draw. So the doors stay buttons, named as before.
- *
- * `pending` is the Suspense fallback: the same card with the same buttons,
- * disabled, so hydration swaps nothing that has a size.
+ * Google and OIDC are Auth.js providers whose sign-in is a CSRF-bearing `signIn()` call, so they are buttons
+ * rather than the library's link doors. `pending` is the Suspense fallback: the same card, disabled.
  */
 function SignInCard({
   providers,
@@ -121,9 +95,8 @@ function SignInCard({
   const errorMessage = errorParam
     ? ERROR_MESSAGES[errorParam] ?? "Sign-in failed. Please try again."
     : null;
-  // An unexpected code is not printed: this screen is member-facing, and den
-  // gate G4 keeps raw identifiers off it. Support still has it in the address
-  // bar (`?error=`) and in the server log of the callback that sent it.
+  // An unknown code is not printed: raw identifiers stay off this screen. Support has it in the address bar and
+  // the server log.
 
   const [inlineError, setInlineError] = useState<string | null>(null);
 
@@ -131,9 +104,7 @@ function SignInCard({
     setBusy(provider);
     setInlineError(null);
     try {
-      // signIn can resolve with { error } without navigating (e.g. the
-      // provider callback failed before the redirect happened). Read the
-      // response so the button doesn't just re-enable with no explanation.
+      // signIn can resolve with { error } without navigating.
       const res = await signIn(provider, { callbackUrl: withBasePath(callbackUrl), redirect: false });
       if (res?.error) {
         setInlineError(ERROR_MESSAGES[res.error] ?? "Sign-in failed. Please try again.");
@@ -149,8 +120,7 @@ function SignInCard({
     }
   };
 
-  // The same CSRF-bearing signIn() the button makes, once. Never beside an
-  // error: a refusal is drawn, not retried into a loop.
+  // Once, and never beside an error: a refusal is drawn, not retried into a loop.
   const started = useRef(false);
   useEffect(() => {
     if (!autoStart || pending || errorParam || started.current) return;
@@ -160,24 +130,16 @@ function SignInCard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoStart, pending, errorParam, oidcProviderId]);
 
-  // Whose account a person is being asked for. An install wired to a platform's
-  // own OIDC provider has no Google account to name; telling those people to
-  // use one is the fastest way to have them ask an admin for the wrong thing.
-  // The second sentence is a dead end unless somebody is named. When
-  // `SUPPORT_EMAIL` is set the footer carries a real address instead, and
-  // repeating "ask an admin" above it would say the same thing twice.
+  // An install on its own OIDC provider has no Google account to name. "Ask an admin" is left out when
+  // `SUPPORT_EMAIL` is set, because the footer says it.
   const who = signInPrompt(providers, operator);
-  // Invite-only boxes say what access means there: an invitation for the
-  // exact address, which is what an admin needs to be asked for.
   const ask = inviteOnly ? "Ask a manager to invite the address you sign in with." : "Ask a manager if you need access.";
   const prompt = sso.supportEmail ? who : `${who} ${ask}`;
   const disabled = pending || busy !== null;
 
   return (
     <SignInScreen
-      // The shipped ARCTIC · MEET lockup with the canon byline device below it:
-      // byline, never the anchor wordmark. The same block as the password
-      // door's screens (PasswordScreens.tsx), so the two doors are one card.
+      // The byline, never the anchor wordmark. Keep it the same block as PasswordScreens.tsx.
       brand={
         <>
           <ArcticLockup height={36} />
@@ -204,9 +166,7 @@ function SignInCard({
       )}
       {providers.entra && (
         <Button
-          // Same weight rule as the doors below: primary alone, secondary
-          // under Google. A plain navigation, like the Codefox door: the leg
-          // is the suite's Entra flow, not an Auth.js provider.
+          // Primary alone, secondary under another button.
           variant={providers.google ? "secondary" : "primary"}
           size="touch"
           className="fx-screen-cta"
@@ -224,8 +184,7 @@ function SignInCard({
       )}
       {providers.oidc && (
         <Button
-          // Primary when it is the only way in; secondary when it sits under
-          // the Google or Microsoft button, so they don't compete for the same weight.
+          // Primary alone, secondary under another button.
           variant={providers.google || providers.entra ? "secondary" : "primary"}
           size="touch"
           className="fx-screen-cta"
@@ -237,9 +196,7 @@ function SignInCard({
       )}
       {providers.codefox && (
         <Button
-          // Same weight rule as the OIDC door: primary alone, secondary under another
-          // button. A plain navigation rather than `signIn()`: the leg is
-          // not an Auth.js provider, and its start route does the redirect.
+          // Primary alone, secondary under another button.
           variant={providers.google || providers.entra || providers.oidc ? "secondary" : "primary"}
           size="touch"
           className="fx-screen-cta"

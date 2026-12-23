@@ -1,14 +1,13 @@
 import { MAX_PROBE_SECONDS, PROBE_HZ, probeToneWav, type ProbeHz } from "@/scripts/harness/tone";
 
 /**
- * M0 harness only (E4): the caller-side probe tone Twilio <Play>s into a test
- * call. Public under the Funnel's `/api/voice` prefix, so it takes no secret
- * and does bounded work: two frequencies, at most 120 s (≈1.9 MB) of audio.
+ * A probe tone Twilio <Play>s into a test call. Public, so it takes no secret and does bounded work: at most 120 s of
+ * audio.
  */
 export function GET(req: Request) {
-  // Review M8 (security): up to 1.9 MB of synthesis a request, unauthenticated — never on a line that takes callers. The
-  // spike runs in production too, and is told apart by the harness's self-dial number (a test seam production never
-  // sets). Read straight from the process: this route needs nothing else of the configuration.
+  // Up to 1.9 MB of synthesis a request, unauthenticated: never on a line that takes callers. The spike runs in
+  // production too, and is told apart by the harness's self-dial number (a test seam production never sets). Read
+  // straight from the process: this route needs nothing else of the configuration.
   if (process.env.NODE_ENV === "production" && !process.env.CAPE_TEST_ONLY_SELF_DIAL_E164) return new Response(null, { status: 404 });
   const q = new URL(req.url).searchParams;
   const hz = Number(q.get("hz") ?? 1000);

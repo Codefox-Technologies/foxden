@@ -21,7 +21,7 @@ import { enqueueChainOnBoot, enqueueNextRun } from "@/lib/jobs/service";
 import { bumpResponsesRevision } from "@/lib/responses/revision";
 import { tombstoneResponse } from "@/lib/responses/rights";
 import { deleteObject } from "@/lib/storage";
-import { NOTIFICATION_RETENTION_DAYS, sweepNotifications } from "@/lib/notifications/service";
+import { inbox, inboxConn, NOTIFICATION_RETENTION_DAYS } from "@/lib/notifications/service";
 import { sweepUnusedAssets } from "@/lib/forms/assets";
 
 export const HOUR_MS = 3_600_000;
@@ -31,21 +31,12 @@ export const DRAFT_FILE_TTL_MS = 72 * HOUR_MS;
 /** A respondent-deleted response stays restorable this long, then hard-deletes (§10). */
 export const TOMBSTONE_GRACE_MS = 30 * DAY_MS;
 /** Per-step row cap per run — the hourly cadence absorbs any backlog. */
-export const SWEEP_BATCH = 500;
+const SWEEP_BATCH = 500;
 /** An export still pending or failed this long after it was asked for is never coming; the sweep drops it. */
-export const STALE_EXPORT_MS = 7 * DAY_MS;
-/**
- * How long an automated erasure waits for its `response.deleted` deliveries to
- * leave `pending` before the hard delete goes anyway (the FK cascade then
- * takes a delivery still queued with the row).
- */
-export const DELETE_SIGNAL_WAIT_MS = DAY_MS;
+const STALE_EXPORT_MS = 7 * DAY_MS;
+/** How long an erasure waits for its `response.deleted` deliveries to leave `pending`; then the delete goes anyway. */
+const DELETE_SIGNAL_WAIT_MS = DAY_MS;
 
-/**
- * Boot-enqueue guard (the `maintenance.purge_test` pattern): one live
- * retention chain at a time; the daily boot key dedupes racing boots while
- * still letting a fresh boot recover from a dead prior-day job.
- */
 export async function enqueueRetentionOnBoot(
   dbx: DbOrTx = db,
   now = new Date(),
@@ -57,30 +48,17 @@ export async function enqueueRetentionOnBoot(
 type StepResult = { count: number; keys: string[] };
 const NOTHING: StepResult = { count: 0, keys: [] };
 
-/**
- * Post-commit, best-effort byte deletion. For FILE storage keys the `-p`
- * re-encode sibling goes too — a purge racing `file.process` can leave the
- * re-encoded bytes beside the original key (a key already ending in `-p`
- * IS the re-encode; nothing extra beside it). A failure here leaves only
- * unreachable objects whose keys the committed ledger rows record.
- */
+/** For file keys the `-p` re-encode sibling goes too: a purge racing `file.process` can leave it beside the original. */
 export async function purgeBytes(keys: string[], fileSiblings: boolean): Promise<void> {
   const targets = keys.flatMap((k) => (fileSiblings && !k.endsWith("-p") ? [k, `${k}-p`] : [k]));
   await Promise.all(targets.map((k) => deleteObject(k).catch(() => {})));
 }
 
 /**
- * Shared hard-delete for responses (retention + tombstone sweeps; AI-run
- * bodies join here in their owning plan): one `kind response` ledger row per
- * response carrying its unpurged file keys (a purged file's erasure was
- * already ledgered when it was purged), then DELETE — FK cascade takes
- * answers, files, sessions, and response_revisions (revisions carry no
- * ledger row of their own: they ride the response's). Recipients addressed
- * by the batch keep their rows — status and timestamps remain for counts —
- * but lose email/name/prefill with the response. Returns the keys for the
- * caller's post-commit byte deletion.
+ * Recipients keep their rows for counts but lose email, name and prefill. The caller deletes the bytes
+ * after the commit.
  */
-export async function hardDeleteResponses(
+async function hardDeleteResponses(
   tx: DbOrTx,
   rows: Array<{ id: string; formId: string }>,
   reason: "retention" | "tombstone" | "test_purge",
@@ -104,12 +82,9 @@ export async function hardDeleteResponses(
     .from(responses)
     .where(and(inArray(responses.id, ids), isNotNull(responses.recipientId)));
   const recipientIds = [...new Set(addressed.map((r) => r.recipientId as string))];
-  // Nulling fires when ANY of the recipient's responses hard-deletes: a
-  // non-single-use recipient with a newer draft still in flight loses
-  // OTP/reminder capability by design (§10's letter — every failure mode
-  // degrades to the same uniform 404s).
-  // A test purge is not an erasure of anyone's data: a test-mode draft from a real
-  // recipient ages out, and the recipient keeps their address and prefill.
+  // This fires when any of the recipient's responses is hard-deleted, so one with a newer draft still in flight loses
+  // OTP and reminders, by design.
+  // A test purge is not an erasure of anyone's data, so the recipient keeps their address and prefill.
   if (recipientIds.length > 0 && reason !== "test_purge") {
     await tx
       .update(recipients)
@@ -131,17 +106,9 @@ export async function hardDeleteResponses(
 }
 
 /**
- * Automated erasure (retention, test purge) of the responses `where` matches,
- * emitting what a manual delete emits. A submitted response is first
- * tombstoned through the manual delete's own core (`tombstoneResponse`:
- * `response.delete` audit, pending deliveries cancelled, `response.deleted`
- * emitted, the form's ready exports dropped) and hard-deleted once no
- * `response.deleted` delivery of it is still pending: at once when no
- * destination wants the event, else on a later run, since a delivery reads the
- * row and the FK cascade would erase one still queued. DELETE_SIGNAL_WAIT_MS
- * caps the wait. A response already tombstoned emitted when it was, and a
- * draft never reached a destination, so both go without a second signal.
- * Returns the hard-deleted count and the keys for post-commit byte deletion.
+ * A submitted response is first tombstoned and hard-deleted once no `response.deleted` delivery of it is still
+ * pending, since a delivery reads the row and the FK cascade would erase one still queued.
+ * DELETE_SIGNAL_WAIT_MS caps the wait.
  */
 export async function eraseResponses(
   tx: DbOrTx,
@@ -175,19 +142,10 @@ export async function eraseResponses(
 }
 
 /**
- * Hourly retention sweep (§10). Eleven steps, EACH its own transaction and
- * EACH capped at SWEEP_BATCH rows; every erasure writes its deletion_ledger
- * rows INSIDE the erasing transaction (ids and storage keys only — never
- * content or filenames), and storage bytes are deleted only AFTER that
- * commit, best-effort. One `system.retention_sweep` audit per run when any
- * count is nonzero; the +1h successor is enqueued before the first step,
- * so a run that fails (or a worker that dies under it) cannot end the chain.
- *
- * The drafts step runs BEFORE the draft-files step so a draft dying of old
- * age ledgers ONE `kind draft` row aggregating its file keys — were the
- * per-file step to run first it would strip those files individually (any
- * draft past the instance retention window is also past the 72 h file TTL)
- * and the draft's own ledger row could never carry its keys.
+ * Every erasure writes its deletion_ledger rows inside the erasing transaction (ids and storage keys only, never
+ * content or filenames), and storage bytes are deleted only after that commit.
+ * The drafts step runs before the draft-files step, so a draft dying of old age gets one ledger row with all its file
+ * keys; the per-file step would strip them first.
  */
 export async function runRetentionSweep(
   jobId: string,
@@ -199,14 +157,9 @@ export async function runRetentionSweep(
     if (r.count > 0) counts[key] = r.count;
   };
 
-  // 1. Expired incomplete upload sessions (§10: partial sessions sweep after
-  //    their TTL). Part keys run part-0…next_part INCLUSIVE — an accepting tx
-  //    that died between putObject and commit leaves an object one past the
-  //    counted index. The deterministic destKey rides along too: a complete
-  //    that died between assembly and its DB tx leaves the assembled bytes
-  //    at `files/{responseId}/{sessionId}` with no files row (no `-p`
-  //    sibling can exist — file.process is enqueued by the row insert that
-  //    never happened). deleteObject is a no-op for keys never written.
+  // 1. Expired upload sessions. Part keys run part-0 to next_part inclusive: an accept that died between putObject
+  //    and commit leaves an object one past the counted index. The destKey goes too: a complete that died before its
+  //    DB transaction leaves assembled bytes with no files row.
   {
     const step = await db.transaction(async (tx): Promise<StepResult> => {
       const rows = await tx
@@ -447,10 +400,7 @@ export async function runRetentionSweep(
     note("otpChallenges", step);
   }
 
-  // 10. Recipients past their expires_at still awaiting a submission flip to
-  //     'expired' — a status flip, not an erasure: no ledger. updated_at
-  //     moves to `now`, which restarts the purge clock below (§10: the
-  //     form's clock runs from expiresAt or the last status change).
+  // 10. Recipients past expires_at become 'expired'. updated_at moves to `now`, which restarts the purge clock below.
   {
     const step = await db.transaction(async (tx): Promise<StepResult> => {
       const rows = await tx
@@ -471,11 +421,7 @@ export async function runRetentionSweep(
     note("recipientsExpired", step);
   }
 
-  // 11. Recipients past the owning form's responseDays (null = keep), aged
-  //     from the later of expires_at and updated_at (§10). One `kind
-  //     recipient` ledger row each — ids only, no storage keys — then
-  //     DELETE: sessions and challenges FK-cascade, responses.recipient_id
-  //     SET NULLs while the response rows stay on their own clock.
+  // 11. Recipients past the form's responseDays (null = keep), aged from the later of expires_at and updated_at.
   {
     const step = await db.transaction(async (tx): Promise<StepResult> => {
       const retentionForms = await tx
@@ -512,9 +458,9 @@ export async function runRetentionSweep(
     note("recipientsPurged", step);
   }
 
-  // 12. Bell rows past their retention, read or not. Derived convenience that
-  //     names no one (migration 0017), so no ledger.
-  note("notifications", { count: await sweepNotifications(db, new Date(now.getTime() - NOTIFICATION_RETENTION_DAYS * DAY_MS)), keys: [] });
+  // 12. Bell notices past their retention, read or not. Derived convenience that
+  //     names no one (migration 0023), so no ledger.
+  note("notifications", { count: await inbox.sweep(inboxConn(), new Date(now.getTime() - NOTIFICATION_RETENTION_DAYS * DAY_MS)), keys: [] });
 
   // 13. Builder images no definition uses, or whose form is gone (migration 0020). Admin-chosen artwork, no
   //     respondent data, so no ledger.

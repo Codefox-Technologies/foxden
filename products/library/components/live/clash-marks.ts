@@ -1,12 +1,7 @@
 /**
- * Clashes drawn inline in the editor (design §6.6: "shown both ways inline"). Each open clash's live
- * side is marked where it sits in the doc, block by block, and the clash's card (its incoming side
- * and what to do about it, drawn by the live page through a portal) is placed right after it.
- *
- * Where a passage is comes from its Yjs relative positions (`LiveClash.start`, `.end`), resolved
- * against this browser's own copy of the doc: they name the passage's first block and the end of its
- * last, so they move as anyone types above or inside it. They are positions on the doc's top-level
- * fragment, whose children are the editor's top-level blocks one for one.
+ * Each open clash's live side is marked block by block, with its card right after it. `start` and `end`
+ * are Yjs relative positions on the doc's top-level fragment, whose children are the editor's top-level
+ * blocks one for one, so they move as anyone types.
  */
 import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
@@ -18,8 +13,8 @@ import { YDOC_FRAGMENT } from "@/lib/doc/codec";
 const bytes = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 
 /**
- * The top-level blocks [from, to) a clash's live side holds in `doc` now, or null when this copy
- * cannot place it (the update it points into has not arrived, or its blocks were deleted).
+ * The top-level blocks [from, to), or null when this copy cannot place it (the update it points into has
+ * not arrived, or its blocks were deleted).
  */
 export function locateClash(doc: Y.Doc, clash: Pick<LiveClash, "start" | "end">): { from: number; to: number } | null {
   const fragment = doc.getXmlFragment(YDOC_FRAGMENT);
@@ -32,7 +27,6 @@ export function locateClash(doc: Y.Doc, clash: Pick<LiveClash, "start" | "end">)
 
 export interface ClashSource {
   clashes(): readonly LiveClash[];
-  /** Called whenever `clashes()` may answer differently. */
   subscribe(fn: () => void): () => void;
   /** The element a clash's card is drawn in, the same one every time for one clash. */
   slot(id: string): HTMLElement;
@@ -40,7 +34,6 @@ export interface ClashSource {
 
 const key = new PluginKey("libraryClashes");
 
-/** Marks each clash's live side with `lib-clash-live` (and `data-clash`), and puts its slot after it. */
 export function clashMarks(doc: Y.Doc, source: ClashSource) {
   return Extension.create({
     name: "libraryClashes",

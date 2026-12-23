@@ -12,19 +12,18 @@ This page lets you send documents for signature from your own code with Corsac's
 and fields, send it, follow its progress and download the signed copy. For what Corsac is, see
 [Corsac](/apps/corsac/).
 
-The API lives on Corsac's own address under `/api/v1`, for example `https://sign.example.com/api/v1`. Its full
-description is an OpenAPI 3.1 document at `GET /api/v1/openapi.json` (it needs a key, like every other call).
+The API lives on Corsac's own address under `/api/v1`, for example `https://sign.example.com/api/v1`.
 
 ## Before you start
 
-- Someone who **can manage** Corsac creates the key: the API keys page is in Corsac's settings, under **Server**.
+- Someone who **can manage** Corsac creates the key: the **API and webhooks** page is in Corsac's settings, under **Server**.
 - To let signers receive their invitations by email, email must be set up on the server (see
   [email on the server](/self-host/email)). Without it Corsac sends no email: fetch each signer's link with the API and share
   it yourself (see [Get a signing link](#get-a-signing-link)).
 
 ## Create a key
 
-1. In Corsac's settings, select **API keys**.
+1. In Corsac's settings, select **API and webhooks**.
 2. Under **Create a key**, fill in **Label** with what will use the key, such as "Zapier".
 3. Choose a **Scope**: **Read-only (GET requests)** or **Full access (create, send, void, manage webhooks)**.
 4. Choose when it **Expires**: **In 30 days**, **In 90 days** (the default), **In a year** or **Never**.
@@ -154,7 +153,7 @@ Create a draft with `-F test_mode=true` to try things out. A test document:
 Register a webhook with `POST /webhooks`, giving `url` and the `events` you want: `document.sent`,
 `document.completed`, `document.sealed`, `document.declined`, `document.voided`, `document.expired`,
 `recipient.viewed`, `recipient.signed`, `recipient.declined`. The answer holds the signing secret, shown once. People
-who can manage Corsac can also do this in its settings, under **Webhooks**.
+who can manage Corsac can also do this in its settings, under **API and webhooks**.
 
 Each delivery is a JSON POST with `event`, `timestamp`, `documentId` and `title` (and `test_mode` for a test document).
 `recipient.*` events add `recipientId`, `name` and `email`; `document.sealed` adds `status`, `signedPdfUrl` and
@@ -169,8 +168,8 @@ Corsac also sends `corsac.document.completed` to the suite's event feed: see
 
 ## Requests and errors
 
-- **Retries.** Calls that create, change or send a document or template take an `Idempotency-Key` header (the
-  OpenAPI document marks each one). Repeating a request with the same key returns the first answer, or a 409 while
+- **Retries.** Calls that create, change or send a document or template take an `Idempotency-Key` header.
+  Repeating a request with the same key returns the first answer, or a 409 while
   the first is still running; reusing the key for a different request is a 422. Voiding, deleting, creating a webhook
   and direct links do not use the header.
 - **Errors** are `application/problem+json` (RFC 9457) with `title`, `status` and a `detail` that says what to fix.

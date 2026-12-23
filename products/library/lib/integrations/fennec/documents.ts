@@ -1,29 +1,14 @@
 /**
- * Fennec's documents, moved in (design §14: "switching offers to move the existing documents in with
- * their versions"). Fennec sends one document and every version of it as a `fennec.document.move`
- * (`@codefox/shared/contracts/library-fennec.ts`); Library answers in the same request, so it sends
- * nothing back to Fennec afterwards (lib/outbox/handlers/fennec.ts stays empty until deal rooms).
- *
- * - **Bytes first, through `fetchFile` only**: pinned to Fennec's origin, signed with the pair's secret,
- *   checked against each version's SHA-256, and stored (`storeBlob`, unreferenced) before any row. A
- *   version that cannot be fetched just now answers 502 and nothing is written, so Fennec tries the
- *   whole document again later; a version whose bytes are wrong refuses the document for good.
- * - **Then one transaction**: the company's client space (linked, adopted or made, as its `created`
- *   event would), a file page at the top of it (`import_key = fennec:<document id>`, the document's
- *   deal, kind and audience in `client_meta`, its time Fennec's), one version per Fennec version in the
- *   same order on the `import` channel, each with its own time, file name and note, credited to the
- *   member with its author's address or marked as imported under their name, and the ledger row
- *   (`fennec_documents`).
- * - **Asked again, answered again**: a document in the ledger gets its page back and nothing is written,
- *   so a rerun of Fennec's move, or a retry after a lost answer, moves nothing twice.
- * - **A confidential document never reaches more readers than in Fennec** (phase 2, item 2). Its
- *   page is marked confidential (0059), so no room takes it. Library restricts a space, not a page, and a
- *   confidential page is read like any other there, by people and agents alike; so one Fennec shows its admins
- *   only (`visibleTo`) goes only into a client space that nobody but this Vulpes' admins reads: not on the `org`
- *   rung, and with no member who is not an admin (an agent identity never is). Any other is refused
- *   `space_too_wide`, saying who else reads it, and Fennec moves it again on its next run, once a manager has
- *   narrowed the space. The bytes fetched before that are left unreferenced for the sweeper, as for every
- *   refusal made in the transaction.
+ * Moves one Fennec document in, with every version, answered in the same request.
+ * - Bytes first, through `fetchFile` only: pinned to Fennec's origin, signed, and checked against each
+ * SHA-256, before any row. A version that cannot be fetched just now answers 502 and nothing is written,
+ * so Fennec tries again; wrong bytes refuse the document for good.
+ * - Then one transaction: the company's space, the page (`import_key = fennec:<document id>`), its
+ * versions in order, and the ledger row, so a retry gets the page back and moves nothing twice.
+ * - A confidential document never reaches more readers than in Fennec. Its page is marked confidential, so
+ * no room takes it, and one Fennec shows its admins only (`visibleTo`) goes only into a space nobody but
+ * this Vulpes' admins reads. Any other is refused `space_too_wide`, for Fennec to try again once a manager
+ * has narrowed it.
  */
 import { fetchFile, type FetchFileResult } from "@codefox/shared/contracts/files.ts";
 import { libraryMoveAnswerSchema, type FennecDocumentMove, type LibraryFennecError, type LibraryMoveAnswer, type LibraryMoveRefusal } from "@codefox/shared/contracts/library-fennec.ts";
@@ -44,7 +29,6 @@ import { markUntrusted } from "@/lib/write/untrusted";
 import { ensureClientSpace } from "./client-spaces";
 
 export interface MoveDeps {
-  /** Fennec, as `fetchFile` reaches it; the network's fetch unless a test stands one in. */
   fetchImpl?: typeof fetch;
   store?: BlobStore;
 }
@@ -66,28 +50,27 @@ const REFUSAL_WORDS: Record<Exclude<LibraryMoveRefusal, "space_too_wide">, strin
 };
 
 /** `space_unavailable` when no space type here is linked to Fennec companies (0043): said so the admin can link one. */
-export const NO_LINKED_TYPE =
+const NO_LINKED_TYPE =
   "No space type in this Vulpes is linked to Fennec companies, so the document has no space to move into. A manager links one under Settings, Space types, then moves it again.";
 
 /** `space_unavailable` when two spaces of that type are named like the company (lib/integrations/fennec/client-spaces.ts). */
-export const TWO_SPACES_MATCH =
-  "More than one space in this Vulpes is named like this company, so it was not guessed which is the company's. A manager links the right one to it in that space's settings (Settings, Fennec lists them), then moves the document again.";
+const TWO_SPACES_MATCH =
+  "More than one space in this Vulpes is named like this company, so it was not guessed which is the company's. A manager links the right one to it in that space's settings (Settings, Connections lists them), then moves the document again.";
 
 /** `space_unavailable` when the company's client space is archived or deleted (0094). */
-export const CLOSED_SPACE =
+const CLOSED_SPACE =
   "This company's client space in this Vulpes is archived or deleted, so nothing is filed into it. A manager of the space restores it, then moves the document again.";
 
 /** `space_too_wide`: who reads the space beyond its admins (`readBeyondAdmins`), and what lifts it. */
-export const tooWide = (who: string) =>
+const tooWide = (who: string) =>
   `This document is confidential and Fennec shows it to its managers only, but its client space here is read by ${who}. ` +
   "A manager of the space narrows it to managers, with only managers added to it, then a manager moves the documents again.";
 
 /**
- * Who reads the space besides this Vulpes' admins, in words, or null when nobody does. On the `org` rung every
- * member reads it; on `admins` or `private` its members do, and an agent identity is never an admin. A type never
- * grants reading (lib/spaces/types.ts), so the rung and the members are all of it.
+ * Null when nobody does. An agent identity is never an admin. A type never grants reading
+ * (lib/spaces/types.ts), so the rung and the members are all of it.
  */
-export async function readBeyondAdmins(tx: Tx, spaceId: string): Promise<string | null> {
+async function readBeyondAdmins(tx: Tx, spaceId: string): Promise<string | null> {
   const [space] = await tx.select({ visibility: spaces.visibility }).from(spaces).where(eq(spaces.id, spaceId));
   if (effectiveVisibility(space?.visibility, "private") === "org") return "every member";
   const others = await tx
@@ -122,7 +105,6 @@ export const once = (bytes: Uint8Array): AsyncIterable<Uint8Array> => ({
   },
 });
 
-/** The page a document already became, from the ledger. */
 async function ledgered(db: Db | Tx, organisationId: string, documentId: string) {
   const [row] = await db
     .select({ pageId: fennecDocuments.pageId, versions: fennecDocuments.versions })
@@ -147,7 +129,6 @@ export const notAfterNow = (iso: string) => {
   return at.getTime() > Date.now() ? new Date() : at;
 };
 
-/** One document moved in, or refused, or put off: see the header. */
 export async function receiveDocumentMove(db: Db, move: FennecDocumentMove, d: MoveDeps = {}): Promise<MoveResult> {
   const peer = fennecPeer();
   if (!peer) return { ok: false, status: 503, error: "not_configured" };

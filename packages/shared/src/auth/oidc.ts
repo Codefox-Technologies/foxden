@@ -1,8 +1,6 @@
 /**
- * Google sign-in as a plain authorization-code exchange, for products that own a
- * server-side session table (Fennec, the auth console) — `next-auth.ts` would give
- * them a second, disagreeing session. Decides nothing (tenancy does) and stores
- * nothing (state/nonce are the caller's to persist).
+ * Google sign-in for products that own a server-side session table; `next-auth.ts` would give them a second,
+ * disagreeing session. Decides and stores nothing: state and nonce are the caller's to persist.
  */
 
 const AUTHORIZE_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -31,15 +29,16 @@ export interface OidcIdentity {
   picture: string | null;
   /** Workspace `hd` claim. Never the tenancy key. */
   hostedDomain: string | null;
-  /** `auth_time` (seconds since the epoch): when the person last actually signed in to Google, sent when `maxAge`
-   * was asked for. Null when absent — a step-up that needs a fresh sign-in must refuse it, never assume it. */
+  /**
+   * When the person last actually signed in to Google, in seconds since the epoch; sent when `maxAge` was asked for.
+   * A step-up must refuse null, never assume it.
+   */
   authTime?: number | null;
 }
 
 /**
- * `state` defeats CSRF, `nonce` defeats ID-token replay; both single-use. Store in a
- * short-lived httpOnly `SameSite=Lax` cookie (Strict withholds it on the cross-site
- * callback GET) and delete on read, success or not.
+ * `state` defeats CSRF, `nonce` ID-token replay; both single-use. Keep them in a short-lived httpOnly
+ * `SameSite=Lax` cookie (Strict withholds it on the callback) and delete on read, success or not.
  */
 export interface AuthorizationRequest {
   url: string;
@@ -122,11 +121,9 @@ export interface ExchangeOptions {
 }
 
 /**
- * Exchange an authorization code for the caller's identity. Never throws.
- *
- * The ID token signature is not verified: in the code flow it arrives over a direct
- * TLS POST (OIDC Core §3.1.3.7 cl. 6). Claims are still checked. A token that came
- * from a browser (implicit, One Tap) MUST be JWKS-verified — do not reuse this.
+ * Never throws. The ID token signature is not verified: in the code flow it arrives over a direct TLS POST (OIDC
+ * Core 3.1.3.7 cl. 6). A token that came from a browser (implicit, One Tap) MUST be JWKS-verified: do not reuse
+ * this.
  */
 export async function exchangeGoogleCode(
   config: GoogleOidcConfig,

@@ -8,8 +8,8 @@ import { VISIT_COOKIE } from "@/lib/outsiders/session";
 import { visitLink } from "@/lib/shares/visit";
 
 /**
- * GET /r/_s/<token>/i/<sha256>: an image the shared doc version shows, once the link's steps are passed.
- * Any other hash, an image only another version shows included, is 404 (lib/outsiders/deliver.ts).
+ * An image the shared version shows, once the link's steps are passed. Any other hash is 404, an image
+ * only another version shows included.
  */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

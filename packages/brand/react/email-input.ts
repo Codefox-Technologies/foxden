@@ -1,11 +1,8 @@
 import { FORMS_MESSAGES, type FormsMessages } from './messages/forms.ts';
 
 /**
- * A plain address: one @, nothing blank, and a dotted domain. The browser's own
- * `type="email"` rule takes `dana@northwind`, which no mail server delivers to
- * and every server-side check here (zod's `.email()`) refuses; this is the
- * same rule, so the form refuses it before anything is sent. A native pattern
- * (v flag), so it holds before hydration too.
+ * The browser's `type="email"` takes `dana@northwind`, which every server-side check here refuses, so the form
+ * refuses it first. A native pattern (v flag), so it holds before hydration.
  */
 export const EMAIL_PATTERN = '[^\\s@]+@[^\\s@.]+(?:\\.[^\\s@.]+)+';
 

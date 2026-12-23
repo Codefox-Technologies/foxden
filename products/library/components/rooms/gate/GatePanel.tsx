@@ -24,11 +24,7 @@ import { OpensForField } from "./steps/common";
 import { STEP_FIELDS } from "./steps";
 import { SendNewDocument } from "./steps/corsac-sign";
 
-/**
- * A room's gate as its owner sets it (design §11.4): its steps in order, each of a kind
- * configured here, whom each opens the room for, and who is through. Asks waiting on a decision are at
- * the top of who is through. People who may only see the room see all of it without the controls.
- */
+/** People who may only see the room see all of it without the controls. */
 
 type Ctx = Pick<GateScreen, "docs" | "people" | "invitees" | "owner" | "dealLinked" | "deal">;
 
@@ -78,7 +74,6 @@ function AddStep({ roomId, kinds: all, ctx }: { roomId: string; kinds: KindChoic
   );
 }
 
-/** A step's settings, opened from its row's actions menu. */
 function EditStep({ roomId, step, kind, ctx, open, onOpenChange }: { roomId: string; step: StepCard; kind: KindChoice; ctx: Ctx; open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -129,8 +124,6 @@ function useRun() {
   return { pending, run };
 }
 
-/** A step of the gate, its moves, its settings and its removal in its row's one actions menu (den canon v9, 7.5). */
-/** What removing a step does to the items that open after it (A's `removeStep`: the next live step takes them). */
 function removalWords(opening: readonly string[], next: string | null, left: number): string {
   const base = "Nobody is asked it from now on. What people accepted, answered or were let in by under it stays on record.";
   if (!opening.length) return base;
@@ -184,7 +177,6 @@ function StepRow({ roomId, step, n, count, manage, kinds, ctx, opening, next }: 
   );
 }
 
-/** Who a step opens the room for, as its row says it. */
 const ROW_OPENS_FOR: Record<keyof typeof OPENS_FOR_WORDS, string> = { everyone: "Done once, for everyone invited.", each_person: "Each person takes it." };
 
 export function Requests({ roomId, waiting, manage }: { roomId: string; waiting: GateScreen["waiting"]; manage: boolean }) {
@@ -226,7 +218,6 @@ export function Requests({ roomId, waiting, manage }: { roomId: string; waiting:
   );
 }
 
-/** What one person did at the room's steps, opened from their row in People ("What they did at each step"). */
 export function Records({ roomId, name, records, steps, decides, open, onOpenChange }: { roomId: string; name: string; records: PersonRecords; steps: StepCard[]; decides: (approverId: string) => boolean; open: boolean; onOpenChange: (open: boolean) => void }) {
   const { pending, run } = useRun();
   const titled = (stepId: string) => steps.find((s) => s.id === stepId)?.title ?? "A step since removed";
@@ -289,12 +280,7 @@ export function Records({ roomId, name, records, steps, decides, open, onOpenCha
   );
 }
 
-/**
- * The room's Access section (rooms redesign §1): its steps in order, as flat rows, and, unless the builder shows them
- * under "Waiting on you", the asks waiting on a decision. Where each person stands is People's (one list of people).
- */
 export function GatePanel({ roomId, manage, screen, waitingShown = false, items = [] }: { roomId: string; manage: boolean; screen: GateScreen; waitingShown?: boolean; items?: Array<{ title: string; gated: boolean; opensAfterStepId: string | null }> }) {
-  // The items each step opens: those named on it, and on the last step those on every step.
   const live = new Set(screen.steps.map((s) => s.id));
   const opening = (stepId: string, last: boolean) => items.filter((i) => i.gated && (i.opensAfterStepId === stepId || (last && (!i.opensAfterStepId || !live.has(i.opensAfterStepId))))).map((i) => i.title);
   const ctx: Ctx = { docs: screen.docs, people: screen.people, invitees: screen.invitees, owner: screen.owner, dealLinked: screen.dealLinked, deal: screen.deal };

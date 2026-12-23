@@ -4,14 +4,10 @@ import { reissueInvite } from "@/lib/admin/users";
 
 export const dynamic = "force-dynamic";
 
-/**
- * A new one-time link for an invitation nobody has accepted (`reissueInvite`): returned once, stored only as a hash,
- * every earlier link of theirs closed. 409 `not_invited` for an account already in use or deactivated.
- */
+/** The new link is returned once and stored only as a hash; every earlier link of theirs is closed. */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await requireRole(req, "admin", true);
   if (user instanceof Response) return user;
-  // PEOPLE_MANAGED_BY=admin: Codefox Admin manages people, so this door refuses, naming where to go.
   const managed = peopleDoorRefusal();
   if (managed) return managed;
   const { id } = await params;

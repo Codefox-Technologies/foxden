@@ -8,11 +8,12 @@ import { toApiDocument } from "@/lib/api/serialize";
 import { db } from "@/lib/db/client";
 import { getDocumentDetail, listDocumentsWithRecipients } from "@/lib/documents/queries";
 import { createDocument } from "@/lib/documents/service";
+import { sourceRefSchema } from "@/app/api/v1/templates/[id]/documents/schemas";
 
 /*
  * The two halves /api/v1/documents and /api/v1/templates share, which is all of
  * them: a template is a document row of another `kind`. The route files keep
- * their own schema (templates' is strict; each feeds its own OpenAPI entry) and
+ * their own schema (templates' is strict) and
  * their own doc comment; the handling was the same fifty lines twice.
  */
 
@@ -22,7 +23,7 @@ type Kind = "document" | "template";
 export async function createFromUpload(
   req: Request,
   kind: Kind,
-  schema: z.ZodType<{ title: string; test_mode?: "true" | "false" }>,
+  schema: z.ZodType<{ title: string; test_mode?: "true" | "false"; source_app?: string; source_kind?: string; source_id?: string }>,
 ): Promise<Response> {
   const key = await requireApiKey(req);
   if (key instanceof Response) return key;
@@ -42,14 +43,21 @@ export async function createFromUpload(
     const parsed = schema.safeParse({
       title: form.get("title") ?? undefined,
       test_mode: form.get("test_mode") ?? undefined,
+      source_app: form.get("source_app") ?? undefined,
+      source_kind: form.get("source_kind") ?? undefined,
+      source_id: form.get("source_id") ?? undefined,
     });
     if (!parsed.success) return zodProblem(parsed.error);
+    const { source_app: app, source_kind, source_id } = parsed.data;
+    const source = app || source_kind || source_id ? sourceRefSchema.safeParse({ app, kind: source_kind, id: source_id }) : null;
+    if (source && !source.success) return zodProblem(source.error);
     try {
       const { id } = await createDocument(db, {
         ownerId: key.createdBy,
         title: parsed.data.title,
         ...(kind === "template" ? { kind } : {}),
         testMode: parsed.data.test_mode === "true",
+        ...(source ? { source: source.data } : {}),
         pdf: { bytes: Buffer.from(await file.arrayBuffer()), filename: file.name },
         actor: apiActor(key),
       });

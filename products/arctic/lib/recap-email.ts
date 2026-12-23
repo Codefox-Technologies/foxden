@@ -1,70 +1,52 @@
 import "server-only";
+import { isEmailAddress } from "@codefox/shared/email/address.ts";
 import type { Role } from "@codefox/shared/access";
-import { dbConfigured, getDb } from "./db";
+import { runEvery } from "@codefox/shared/jobs/every";
+import { retryDelayMs, type RetryPolicy } from "@codefox/shared/jobs/retry";
+import { dbConfigured, getDb, getMeetingById } from "./db";
 import { appBase } from "./deployment";
-import { emailConfigured, sendMeetingShareEmail, validateEmail, type ShareEmailPayload } from "./email";
+import { emailConfigured, sendMeetingShareEmail, type RecapPayload } from "./email";
 import { orgBrand } from "./org-brand";
 import { canViewMeeting, visibilityOf, type Meeting } from "./types";
 import { slugForMeeting } from "./utils";
+import { companyBrand } from "./workspace-profile";
 
 /**
- * The opt-in recap email. The meeting's owner decides everything about it.
- *
- * Built on the on-demand sender (`lib/email.ts`, the same renderer and Resend
- * call the "Email notes…" sheet uses) and fired from the enhancement queue when
- * a meeting's notes land. Four rules:
- *
- *  - **The owner decides; an invitee is passive** (product owner).
- *    `users.recap_email` is the owner's own copy of their meetings'
- *    recap; `users.recap_invitees` is the owner's choice to also send it to the
- *    workspace members they invited. Both default to false, and an upgrade opts
- *    nobody in. An invitee has no switch: nothing they set, by accident or
- *    otherwise, pulls another person's notes into their inbox. The old
- *    `missed_summary_email` column (default on) is no longer read.
- *  - **Never mail someone who cannot open the meeting.** A recipient must be
- *    an active member of the meeting's org who passes the same `canViewMeeting`
- *    predicate the app uses, with the role the users table gives them. A
- *    `private` meeting is narrower still: its recap goes to the owner only,
- *    never to an invitee, because an email is a copy that outlives any later
- *    change to who may see the meeting.
- *  - **Exactly once per meeting per person.** `meeting_recap_sends` is keyed on
- *    (meeting, user); a send happens only after winning a claim on that row,
- *    and a sent row is never claimed again — so a re-enhance, an enhancement
- *    retry or two processes racing cannot double-send. Resend's
- *    `Idempotency-Key` covers the one gap the row cannot: a send that went out
- *    before its process died, ahead of the row being marked.
- *  - **Needs a mail transport and a database.** Without either, the setting is
- *    reported unavailable (Settings shows why) and nothing is attempted.
- *
- * Best-effort throughout: a failure logs ids only, never addresses or content,
- * and never touches the meeting or its enhancement state.
+ * Rules: only the owner's two switches count, both off by default, and an invitee has none. Never mail someone
+ * who cannot open the meeting (`canViewMeeting`); a private meeting's recap goes to its owner only, because an
+ * email outlives any later change of access. Once per meeting and person: a send needs a claim on its
+ * `meeting_recap_sends` row, and the provider's idempotency key covers a crash between sending and marking. A
+ * failure logs ids only, never addresses or content.
  */
 
-/** A claim older than this is presumed dead (its process went away mid-send). */
+/** An older claim's process went away mid-send. */
 const CLAIM_LEASE_MS = 10 * 60_000;
-/** After this many failed attempts a (meeting, person) row stops being retried. */
 const MAX_ATTEMPTS = 5;
+/** A quarter of an hour, an hour, four hours, sixteen. */
+const RETRY: RetryPolicy = { baseMs: 15 * 60_000, factor: 4 };
+/** So a deleted meeting's row is not asked about for ever. */
+const RETRY_WITHIN_MS = 48 * 60 * 60_000;
+const RETRY_EVERY_MS = 5 * 60_000;
 
-export type RecapUnavailableReason = "no_transport" | "no_database";
+type RecapUnavailableReason = "no_transport" | "no_database";
 
 export interface RecapAvailability {
   available: boolean;
   reason?: RecapUnavailableReason;
 }
 
-/** Whether recaps can be sent on this install at all. */
 export function recapAvailability(): RecapAvailability {
   if (!emailConfigured()) return { available: false, reason: "no_transport" };
   if (!dbConfigured()) return { available: false, reason: "no_database" };
   return { available: true };
 }
 
-/** The recap's idempotency key, also sent to the provider. */
-export function recapIdempotencyKey(meetingId: string, userId: string): string {
+/** Also sent to the provider. */
+function recapIdempotencyKey(meetingId: string, userId: string): string {
   return `arctic-recap/${meetingId}/${userId}`;
 }
 
-/** The owner's choice to send their meetings' recap to the workspace members they invite. */
+/** To the workspace members they invite. */
 export async function getInviteesRecapPreference(userId: string): Promise<boolean> {
   const db = getDb();
   if (!db || !userId) return false;
@@ -73,7 +55,6 @@ export async function getInviteesRecapPreference(userId: string): Promise<boolea
   return rows[0]?.recap_invitees === true;
 }
 
-/** Returns false when there is no such user (nothing was written). */
 export async function setInviteesRecapPreference(userId: string, on: boolean): Promise<boolean> {
   const db = getDb();
   if (!db || !userId) return false;
@@ -89,7 +70,6 @@ export async function getRecapPreference(userId: string): Promise<boolean> {
   return rows[0]?.recap_email === true;
 }
 
-/** Returns false when there is no such user (nothing was written). */
 export async function setRecapPreference(userId: string, on: boolean): Promise<boolean> {
   const db = getDb();
   if (!db || !userId) return false;
@@ -102,22 +82,18 @@ export interface RecapCandidate {
   email: string;
   orgId: string;
   role: Role;
-  /** Owner only: wants their own copy of their meetings' recap. */
   recapEmail: boolean;
-  /** Owner only: sends their meetings' recap to the workspace members they invite. */
+  /** Also to the workspace members they invite. */
   recapInvitees: boolean;
   deactivated: boolean;
 }
 
 /**
- * Who of `candidates` gets this meeting's recap. Pure, so the privacy rules
- * are tested without a database. Only the owner's two switches count: the
- * owner gets it when they turned recaps on, an invitee only when the owner
- * sends to invitees. A recipient must also be active, in the meeting's org,
- * not have declined, and be able to open the meeting; a private meeting, and an
- * imported one, goes to its owner only.
+ * The owner when they turned recaps on; an invitee only when the owner sends to invitees. A recipient must
+ * also be active, in the org, not have declined, and able to open the meeting. A private or imported meeting
+ * goes to its owner only.
  */
-export type RecapReason = "opted_in" | "owner";
+type RecapReason = "opted_in" | "owner";
 export type RecapRecipient = RecapCandidate & { reason: RecapReason };
 
 export function recapRecipients(meeting: Meeting, candidates: RecapCandidate[]): RecapRecipient[] {
@@ -131,8 +107,7 @@ export function recapRecipients(meeting: Meeting, candidates: RecapCandidate[]):
       .filter((a) => a.responseStatus !== "declined")
       .map((a) => a.email.trim().toLowerCase()),
   );
-  // An imported recording is an old meeting, often one of a folder's worth: its recap is its owner's alone,
-  // never one email per meeting to every colleague who was in it.
+  // An import is often one of a folder's worth: never one email per old meeting to everyone who was in it.
   const toInvitees = meeting.source !== "import" && ownerRow.recapInvitees && visibilityOf(meeting) !== "private";
   const seen = new Set<string>();
   const out: RecapRecipient[] = [];
@@ -141,7 +116,7 @@ export function recapRecipients(meeting: Meeting, candidates: RecapCandidate[]):
     if (c.orgId !== meeting.orgId) continue;
     if (seen.has(c.id)) continue;
     const email = c.email.trim().toLowerCase();
-    if (!validateEmail(email)) continue;
+    if (!isEmailAddress(email)) continue;
     const isOwner = c.id === ownerRow.id;
     if (isOwner ? !ownerRow.recapEmail : !(toInvitees && invitees.has(email))) continue;
     if (!canViewMeeting(meeting, c.id, email, c.role)) continue;
@@ -186,7 +161,7 @@ async function loadCandidates(meeting: Meeting): Promise<RecapCandidate[]> {
   }));
 }
 
-/** Win the right to send this (meeting, person) recap. False: sent, in flight, or given up. */
+/** False: sent, in flight, or given up. */
 async function claim(meetingId: string, userId: string, orgId: string, now: Date): Promise<boolean> {
   const db = getDb();
   if (!db) return false;
@@ -232,36 +207,38 @@ export interface RecapRunResult {
 }
 
 /**
- * Send this meeting's recap to everyone entitled to one who has not had it.
- * Called when a meeting's notes finish; safe to call any number of times.
+ * Safe to call any number of times. `only` narrows it: a retry is for who was owed one then, not for whoever
+ * turned recaps on since.
  */
-export async function sendMeetingRecaps(meeting: Meeting, now: Date = new Date()): Promise<RecapRunResult> {
+export async function sendMeetingRecaps(
+  meeting: Meeting,
+  now: Date = new Date(),
+  only?: ReadonlySet<string>,
+): Promise<RecapRunResult> {
   const result: RecapRunResult = { sent: 0, skipped: 0, failed: 0 };
   if (!recapAvailability().available) return result;
-  // Nothing to recap without the summary the notes produce.
   if (!meeting.summary || !meeting.orgId) return result;
 
-  const recipients = recapRecipients(meeting, await loadCandidates(meeting));
+  const recipients = recapRecipients(meeting, await loadCandidates(meeting)).filter((r) => !only || only.has(r.id));
   if (recipients.length === 0) return result;
 
   const base = appBase();
   const path = `/m/${slugForMeeting(meeting)}`;
   const brand = await orgBrand(meeting.orgId);
+  const company = companyBrand(meeting.orgId);
 
   for (const r of recipients) {
     if (!(await claim(meeting.id, r.id, meeting.orgId, now))) {
       result.skipped += 1;
       continue;
     }
-    const payload: ShareEmailPayload = {
+    const payload: RecapPayload = {
       meeting,
       recipients: [r.email],
-      fromName: brand.name,
-      fromEmail: "",
-      include: { summary: true, notes: false, transcript: false, recording: false },
       shareUrl: base ? `${base}${path}` : path,
-      settingsUrl: base ? `${base}/settings/email` : "/settings/email",
+      settingsUrl: base ? `${base}/settings/notifications` : "/settings/notifications",
       brand,
+      company,
       kind: "recap",
       reason: r.reason,
     };
@@ -285,4 +262,42 @@ export async function sendMeetingRecaps(meeting: Meeting, now: Date = new Date()
     }
   }
   return result;
+}
+
+export async function retryRecaps(now: Date = new Date()): Promise<RecapRunResult> {
+  const total: RecapRunResult = { sent: 0, skipped: 0, failed: 0 };
+  const db = getDb();
+  if (!db || !recapAvailability().available) return total;
+  const rows = await db<Array<{ meeting_id: string; user_id: string; attempts: number; updated_at: string }>>`
+    select meeting_id, user_id, attempts, updated_at from meeting_recap_sends
+     where sent_at is null and attempts < ${MAX_ATTEMPTS}
+       and created_at > ${new Date(now.getTime() - RETRY_WITHIN_MS).toISOString()}
+       and (claimed_at is null or claimed_at < ${new Date(now.getTime() - CLAIM_LEASE_MS).toISOString()})`;
+  const due = new Map<string, Set<string>>();
+  for (const r of rows) {
+    if (Date.parse(r.updated_at) + retryDelayMs(RETRY, r.attempts) > now.getTime()) continue;
+    due.set(r.meeting_id, (due.get(r.meeting_id) ?? new Set()).add(r.user_id));
+  }
+  for (const [meetingId, people] of due) {
+    const meeting = await getMeetingById(meetingId);
+    if (!meeting) continue;
+    const one = await sendMeetingRecaps(meeting, now, people);
+    total.sent += one.sent;
+    total.skipped += one.skipped;
+    total.failed += one.failed;
+  }
+  return total;
+}
+
+let retrying = false;
+
+/** Does nothing on a second call. */
+export function startRecapRetryLoop(): void {
+  if (retrying) return;
+  retrying = true;
+  runEvery(() => retryRecaps(), {
+    everyMs: RETRY_EVERY_MS,
+    unref: true,
+    onError: (err) => console.error(`[recap] retry failed: ${err instanceof Error ? err.message : err}`),
+  });
 }

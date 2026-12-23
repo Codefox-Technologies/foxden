@@ -7,21 +7,21 @@ export const dealInputSchema = z.object({
   contactId: z.string().min(1),
   companyId: z.string().optional(),
   ownerId: z.string().optional(),
-  /** User-entered amount like "12 500.50"; empty = no value yet. */
+  /** A typed amount like "12 500.50"; empty = no value yet. */
   value: z.string().max(30).optional(),
-  /** Shape only — `createDeal` resolves it against the instance's configured
-   * currencies (settings registry). Omitted means "the instance's default". */
+  /**
+   * Shape only: `createDeal` resolves it against the instance's currencies. Omitted means the instance's
+   * default.
+   */
   currency: z.string().max(3).optional(),
   expectedClose: z.string().date().optional().or(z.literal("")).transform((v) => v || undefined),
-  /** Bastian (go-live): free-text region, e.g. "Europe", "UK", "USA". */
+  /** Free-text region, such as "Europe", "UK", "USA". */
   location: z.string().max(120).optional(),
 });
 
 export type DealInput = z.infer<typeof dealInputSchema>;
 
-/** Patch validation for the deal edit path — length caps mirror create,
- * every field optional; ownerId/expectedClose nullable so they can be
- * cleared. Guards against unbounded title/value into text columns. */
+/** Every field optional; ownerId and expectedClose are nullable so they can be cleared. */
 export const dealUpdateSchema = z.object({
   title: z.string().max(300).optional(),
   value: z.string().max(30).optional(),
@@ -31,6 +31,7 @@ export const dealUpdateSchema = z.object({
   location: z.string().max(120).nullable().optional(),
   companyId: z.string().max(64).nullable().optional(),
   agreedStartAt: z.string().datetime().nullable().optional(),
+  renewsOn: z.string().date().nullable().optional(),
 });
 
 export const moveDealSchema = z.object({
@@ -40,10 +41,10 @@ export const moveDealSchema = z.object({
   earlierMoveWasMistake: z.boolean().optional(),
 });
 
-/** Bastian's Win-Back Hub (#4): qualitative loss capture on a closed-lost
- * opportunity. Every field optional and nullable so each can be cleared; the
- * suggested win-back date is an ISO date string (or null). Length caps guard
- * unbounded free-text into these columns, mirroring the other deal edit paths. */
+/**
+ * Every field optional and nullable so each can be cleared; the win-back date is an ISO date string (or
+ * null).
+ */
 export const winbackUpdateSchema = z.object({
   lostReason: z.string().max(500).nullable().optional(),
   detailedExplanation: z.string().max(5000).nullable().optional(),

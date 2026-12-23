@@ -3,10 +3,8 @@ import type { DbOrTx } from "@/lib/db/client";
 import { audit, users, versions } from "@/lib/db/schema";
 
 /**
- * Who gave each version its name (§6.4), read back from the `version.named` row every naming writes
- * (lib/write/versions.ts `auditName`), for `page_history`'s `named_by`: the person or agent, and how, on screen
- * or over MCP. A person's own Claude names as the person, so `how` is what tells the two apart. Outside Library
- * (a deck emailed as a PDF), a version a person named on screen is the sign-off.
+ * Read back from the `version.named` audit row. A person's own Claude names as the person, so `how` (on
+ * screen or over MCP) is what tells the two apart: a version a person named on screen is the sign-off.
  */
 export interface NamedBy {
   name: string;
@@ -22,9 +20,9 @@ interface Named {
 }
 
 /**
- * Each named version's naming, by number; a version with no name, or whose name nobody is on record giving (an
- * import's), is absent. A row from before 0048 says no `how`: the History screen's is on screen, and a name given
- * as a version was saved is on screen for the editor's own cut and over MCP for any other.
+ * By number; a version with no name, or whose name nobody is on record giving (an import's), is absent.
+ * Older rows say no `how`: a name given as a version was saved is on screen for the editor's own cut and
+ * over MCP for any other.
  */
 export async function namedBy(db: DbOrTx, organisationId: string, pageId: string, window: Named[]): Promise<Map<number, NamedBy>> {
   const out = new Map<number, NamedBy>();

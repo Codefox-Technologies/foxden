@@ -2,20 +2,13 @@ import { and, eq, isNull, sql as query } from "drizzle-orm";
 import { db } from "@/db/client";
 import { companies, contacts } from "@/db/schema";
 import { recordActivity } from "@/modules/activities/service";
-import { enqueueJob } from "@/modules/jobs/service";
-import { getSettings } from "@/modules/settings/registry";
 import { gravatarPhoto } from "./gravatar";
 import { personName } from "./parse";
 import { scrapeContactPhotos } from "./scrape";
 
 /**
- * The automatic photo sources, in order: the company's own team pages, then
- * Gravatar. Photos a person captured or imported (the LinkedIn extension,
- * Apollo or Lusha through it, Google People) arrive by themselves and are
- * never replaced: every source only fills a contact with no photo.
- *
- * One company's people, or one contact (who may have no company). Network
- * work happens outside transactions.
+ * Every source only fills a contact with no photo, so one a person captured or imported is never replaced.
+ * Network work happens outside transactions.
  */
 export async function refreshContactPhotos(input: {
   companyId?: string | null;
@@ -82,12 +75,4 @@ export async function refreshContactPhotos(input: {
     }
   });
   return { saved, checked: pending.length, pages, reason };
-}
-
-/** Queue one contact's photo lookup as somebody's request (refresh_contact_photo). Null: no such contact. */
-export async function queueContactPhoto(contactId: string, actorUserId: string | null) {
-  const [found] = await db.select({ id: contacts.id }).from(contacts).where(eq(contacts.id, contactId)).limit(1);
-  if (!found) return null;
-  const queued = !!(await enqueueJob(db, "company.contact_photos", { contactId, actorUserId, manual: true }));
-  return { queued, sources: ["company team pages", ...((await getSettings(db)).gravatarPhotos ? ["Gravatar"] : [])] };
 }

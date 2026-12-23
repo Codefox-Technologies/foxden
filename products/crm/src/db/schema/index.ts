@@ -1,6 +1,5 @@
 export * from "./enums";
 export * from "./auth";
-export * from "./oauth";
 export * from "./crm";
 export * from "./targets";
 export * from "./predictions";
@@ -26,4 +25,3 @@ export * from "./integrations";
 export * from "./mcp-audit";
 export * from "./suite-events";
 export * from "./dashboards";
-export * from "./copilot";

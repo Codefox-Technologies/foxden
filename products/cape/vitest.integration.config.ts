@@ -6,11 +6,8 @@ import { symlinkAliases } from "./packages/shared/src/testing/vitest-aliases";
 import { testWorkers } from "./lib/test/scratch-db";
 
 /**
- * `--shard=k/n` (cape-verify.yml's test legs) dealt by size: the files, largest first, each to the leg with the least so
- * far. Vitest's own deal is by a hash of the path, an equal number of files a leg whatever they hold, and the
- * run's nine legs took 126 to 242 s for that alone. A file's size follows its time closely (0.88 over that run's 121
- * files), so the legs come out within about 5% of each other with no table of timings to keep. Every leg deals the same
- * files the same way, so each file runs in exactly one leg.
+ * Dealt by file size, which follows a file's time closely, so the shards come out about even. Every shard must deal
+ * the same files the same way, so each file runs in exactly one.
  */
 class BySize extends BaseSequencer {
   async shard(files: TestSpecification[]): Promise<TestSpecification[]> {
@@ -32,14 +29,11 @@ export default defineConfig({
     // with CAPE_TEST_WORKERS, a database per worker (lib/test/scratch-db.ts).
     globalSetup: ["lib/test/tmp-root.ts", "lib/test/scratch-db.ts"], environment: "node",
     fileParallelism: workers > 1, maxWorkers: workers, testTimeout: 20000,
-    // A hook gets what a test gets. At Vitest's 10 s default, a `beforeEach` slowed by a busy box timed out but went on
-    // running, took the executor lease after the next test's reset and failed that test too (`executor_takeover_blocked`):
-    // 8 of the 13 red integration jobs, none of them a bug.
+    // A hook that timed out would go on running, take the executor lease after the next test's reset and fail that test
+    // too.
     hookTimeout: 20000,
     sequence: { sequencer: BySize } },
   resolve: { alias: {
-    // The suite's symlink-alias preset, as the unit config takes it: zod, jose,
-    // drizzle-orm, argon2, react and react-dom pinned to this app's copy.
     ...symlinkAliases({ dir: path.resolve(__dirname) }),
     // Next aliases `server-only` to its own compiled copy, so no package.json
     // declares it and Vitest cannot resolve it. See the shared stub for why

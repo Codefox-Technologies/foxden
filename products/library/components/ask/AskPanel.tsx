@@ -18,7 +18,6 @@ export interface Turn {
 
 const UNREACHABLE: AskResult = { type: "refused", reason: "unavailable", message: "Ask could not be reached just now. Try again in a minute." };
 
-/** Reads POST /api/ask's lines of JSON as they arrive (lib/ask/wire.ts): the pages being read, then the answer. */
 async function asking(body: unknown, onReading: (r: Turn["reading"]) => void): Promise<AskResult> {
   const res = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   if (!res.ok || !res.body) return UNREACHABLE;
@@ -26,9 +25,8 @@ async function asking(body: unknown, onReading: (r: Turn["reading"]) => void): P
 }
 
 /**
- * The conversation (design §13.2): a question, the pages being read while it works, the answer with its citations,
- * and follow-ups below it. A follow-up sends the earlier questions only; the conversation lives here, in the panel
- * (its box holds it while the panel is closed), and nowhere else until the reader saves an answer as a page.
+ * A follow-up sends the earlier questions only. The conversation lives here and nowhere else until the
+ * reader saves an answer as a page.
  */
 export function AskPanel({
   spaceId,
@@ -41,7 +39,6 @@ export function AskPanel({
   spaceId: string | null;
   scopeName: string;
   initial?: string;
-  /** Ask `initial` as the panel opens, when nothing has been asked in it yet. */
   asked?: boolean;
   turns: Turn[];
   setTurns: Dispatch<SetStateAction<Turn[]>>;
@@ -51,14 +48,12 @@ export function AskPanel({
   const input = useRef<HTMLInputElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const end = useRef<HTMLDivElement>(null);
-  // The question the person already gave is asked as the panel opens, once.
   const opened = useRef(false);
   useEffect(() => {
     if (opened.current) return;
     opened.current = true;
     if (asked && initial?.trim() && turns.length === 0) form.current?.requestSubmit();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  // The newest turn stays in sight as it is asked, read and answered.
   const last = turns.at(-1);
   useEffect(() => {
     if (turns.length) end.current?.scrollIntoView({ block: "end" });
@@ -86,7 +81,6 @@ export function AskPanel({
       result = UNREACHABLE;
     }
     update({ result });
-    // The refusal stays drawn as the turn's answer; the toast says it was not answered wherever the reader is looking.
     if (result.type === "refused") toastError("Ask did not answer", new Error(result.message));
     setBusy(false);
     setStatus(result.type === "answer" ? `Answered, with ${result.claims.length} ${result.claims.length === 1 ? "point" : "points"}.` : result.message);

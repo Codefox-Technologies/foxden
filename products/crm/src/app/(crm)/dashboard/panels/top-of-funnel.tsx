@@ -6,13 +6,8 @@ import { FluidSpark } from "@brand/react/FluidCharts";
 import { Aside, ChangeRows, Legend, Panel, SplitBar, ValueBars } from "../viz";
 
 /**
- * Activity in the period for one rep or the team (calls made and connected,
- * meetings booked and held, opportunities created), against the period before,
- * with twelve weeks of lead intake under it. It counts events, not companies:
- * each step is its own group, so it shows no conversion between them (Bastian's
- * PRD, section 8 item 3). Conversion is the Sales cycle funnel's.
- * Against the period before each step is Reports' dumbbell, on its own scale;
- * with nothing earlier to compare, plain bars.
+ * It counts events, not companies: each step is its own group, so it shows no conversion between them (the
+ * Sales cycle funnel does). Each step is on its own scale; with nothing earlier to compare, plain bars.
  */
 export async function TopOfFunnelPanel({
   funnel,
@@ -21,25 +16,20 @@ export async function TopOfFunnelPanel({
   period,
   clock,
 }: {
-  /** Its counts: the dashboard's builtin hands them over without the conversions. */
+  /** Its counts, without the conversions. */
   funnel: Pick<TopOfFunnel, "earlierData"> & { stages: Array<Pick<FunnelStageMetric, "label" | "count" | "countDelta">> };
   trend: LeadsTrendPoint[];
-  /** Whose funnel this is: a rep's name, or the team. */
   repLabel: string;
   period: number;
-  /** Which dates it reads, as a chip. */
   clock?: ReactNode;
 }) {
   // The built-in dashboard's namespace: `dashboard` is My Week's.
   const t = await getTranslations("dashboardPage");
-  // Twelve weeks of intake, and how much of it has landed. `leadsTrend` returns
-  // the converted count on every point and the panel used to drop it, which is
-  // the difference between "we are capturing leads" and "any of it is working".
   const captured12 = trend.reduce((acc, w) => acc + w.captured, 0);
   const converted12 = trend.reduce((acc, w) => acc + w.converted, 0);
   const capturedByWeek = trend.map((w) => w.captured);
-  // Before an instance's first record the earlier window holds nothing, so a
-  // change would only repeat the count.
+  // Before an instance's first record the earlier window holds nothing, so a change would only repeat the
+  // count.
   const compared = funnel.earlierData && funnel.stages.every((s) => s.countDelta !== null);
   return (
     <Panel
@@ -93,12 +83,12 @@ export async function TopOfFunnelPanel({
               <span>{t("capturedTitle")}</span>
               <span className="tabular-nums">{capturedByWeek[capturedByWeek.length - 1]} this week</span>
             </div>
-            {/* The leads' own hue: the steps above are the pipeline's. */}
             <FluidSpark values={capturedByWeek} tone="leads" label={t("capturedLabel")} />
           </div>
-          {/* The same twelve weeks as a cohort: a second sparkline would be
-              normalised to its own scale and read as tall as the first,
-              which is a lie about a number a tenth the size. */}
+          {/*
+           * No second sparkline for these: on its own scale it would read as tall as the first, for a number a tenth
+           * the size.
+           */}
           {captured12 === 0 ? (
             <p className="text-xs text-muted-foreground">{t("capturedEmpty")}</p>
           ) : (

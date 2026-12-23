@@ -1,8 +1,6 @@
 /**
- * What a room's pages tell whoever listens about what is on screen (design §11.5): a PDF's pages and an
- * artifact's sections, as they come into view and leave it, and the reader's own input inside a frame.
- * Window events, so the reader components (RoomPdf, RoomArtifact) never import the tracker: phase 2's
- * visits work fills RoomTracker, which listens, and edits neither.
+ * Window events, so the reader components (RoomPdf, RoomArtifact) never import the tracker (RoomTracker),
+ * which listens.
  */
 export const ROOM_PDF_PAGE = "library:room-pdf-page";
 export const ROOM_SECTION = "library:room-section";

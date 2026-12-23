@@ -6,11 +6,7 @@ import { db, type DbOrTx } from "@/db/client";
 import { requireUser } from "@/lib/session";
 import { deleteView, pinView, saveView, type SaveViewInput, type Viewer } from "@/modules/saved-views/service";
 
-/**
- * Every list's Views menu (Corwin): the same service as the MCP tools,
- * so the refusals and the audit rows are the same. Each revalidates the whole
- * layout, because a pinned view is a row in the sidebar.
- */
+/** Each revalidates the whole layout, because a pinned view is a row in the sidebar. */
 async function run(write: (tx: DbOrTx, viewer: Viewer) => Promise<unknown>, fallback: string): Promise<ActionState> {
   const user = await requireUser();
   try {

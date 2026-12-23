@@ -1,23 +1,14 @@
 /**
- * A page's comment threads as live clients draw them (design §6.8). The collab service
- * (collab/room.ts) sends the whole list to each client as it joins (protocol type `comments`, 11), and to
- * every client again whenever it changes: a NOTIFY on `THREADS_CHANNEL` with the page id, which a write to
- * a page's threads sends in its transaction (`notifyThreads`), so it is heard at commit. Every client of a
- * page is someone who reads it, so the list is the same for all of them.
- *
- * The list is the page's open threads on its text or on the page as a whole, each with its comments, in
- * the order they were started; a resolved thread leaves it (the panel asks for those when someone shows
- * them: `resolvedThreadsAction`), and so does a thread on a suggested change (WS3's review draws those).
- * A trashed page's list is empty. Positions go with a thread only while they belong to the page's epoch.
- *
- * The channel and its notice are this file's contract with the collab service; the list is its stream's.
+ * A page's open threads as live clients draw them, sent whole on joining and again on a NOTIFY on
+ * `THREADS_CHANNEL`, which a write sends in its transaction. Every client of a page reads it, so the list
+ * is the same for all. A thread on a suggested change is not in it, and a trashed page's list is empty.
+ * Positions go with a thread only while they belong to the page's epoch.
  */
 import { sql } from "drizzle-orm";
 import type { DbOrTx } from "@/lib/db/client";
 import type { AnchorKind, ThreadState } from "@/lib/db/schema";
 import { threadViews } from "./read";
 
-/** One comment as a client draws it. */
 export interface LiveComment {
   id: string;
   author: { id: string; name: string };
@@ -26,11 +17,10 @@ export interface LiveComment {
   createdAt: string;
   editedAt: string | null;
   deleted: boolean;
-  /** It may hold a credential (§16.4): shown to people, withheld (an empty body) from an agent identity. */
+  /** It may hold a credential: shown to people, withheld (an empty body) from an agent identity. */
   flagged: boolean;
 }
 
-/** One thread as a client draws it. */
 export interface LiveThread {
   id: string;
   kind: AnchorKind;
@@ -60,7 +50,6 @@ export async function notifyThreads(tx: DbOrTx, pageId: string): Promise<void> {
   await tx.execute(sql`SELECT pg_notify(${THREADS_CHANNEL}, ${pageId})`);
 }
 
-/** The page's threads for its live clients, in the order they are drawn. */
 export async function liveThreads(db: DbOrTx, pageId: string): Promise<LiveThread[]> {
   return threadViews(db, pageId, { resolved: false, kinds: ["text", "page"], live: true });
 }

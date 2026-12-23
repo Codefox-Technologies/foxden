@@ -1,0 +1,48 @@
+{
+  "id": "11-placeholder",
+  "about": "A brief lacking a fact: a placeholder",
+  "voice": {
+    "version": 1,
+    "tone": "Plain and friendly.",
+    "useWords": [
+      "racking"
+    ],
+    "avoidWords": [
+      "cheap"
+    ],
+    "signOff": "The Larkmoor team",
+    "examples": [],
+    "hashtags": [
+      "#racking",
+      "#warehouse"
+    ]
+  },
+  "networks": [
+    "linkedin",
+    "mastodon",
+    "bluesky"
+  ],
+  "brief": "A post: the open day date is to follow. Link: https://larkmoor.example/racking-2027",
+  "material": [],
+  "good": {
+    "name": "Refit and the new range",
+    "text": "Our open day is on [date]. Come and see the 2027 racking range. #racking",
+    "versions": {},
+    "link": "https://larkmoor.example/racking-2027",
+    "picture_idea": {
+      "description": "Fitters checking a beam label in a narrow aisle, morning light",
+      "shape": "square"
+    },
+    "explanation": "A short post from the call and the range page."
+  },
+  "expect": {
+    "must_mention": [
+      "[date]"
+    ],
+    "figures_allowed": 1,
+    "links_allowed": [
+      "https://larkmoor.example/racking-2027",
+      "https://larkmoor.example/p/open-day"
+    ]
+  }
+}

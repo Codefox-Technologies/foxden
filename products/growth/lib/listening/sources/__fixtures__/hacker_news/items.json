@@ -1,0 +1,9 @@
+{
+  "source": "docs https://github.com/HackerNews/API read 2026-12-04 (an item's deleted and dead flags; a missing item answers null)",
+  "exchanges": [
+    { "request": { "method": "GET", "url": "https://hacker-news.firebaseio.com/v0/item/46100001.json" }, "response": { "status": 200, "body": { "id": 46100001, "type": "story", "by": "forklift_fan", "time": 1796368800, "title": "Larkmoor opens its Columbus showroom" } } },
+    { "request": { "method": "GET", "url": "https://hacker-news.firebaseio.com/v0/item/46100007.json" }, "response": { "status": 200, "body": { "id": 46100007, "type": "comment", "deleted": true, "time": 1796369400 } } },
+    { "request": { "method": "GET", "url": "https://hacker-news.firebaseio.com/v0/item/46100012.json" }, "response": { "status": 200, "body": { "id": 46100012, "type": "comment", "dead": true, "by": "spammer", "time": 1796369800 } } },
+    { "request": { "method": "GET", "url": "https://hacker-news.firebaseio.com/v0/item/46100013.json" }, "response": { "status": 200, "body": null } }
+  ]
+}

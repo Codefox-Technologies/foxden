@@ -6,15 +6,7 @@ import { users } from "@/lib/db/schema";
 import { type ApiKeyRow, verifyBearer } from "./keys";
 import { problem } from "@codefox/shared/http/problems";
 
-/**
- * 401 wording per refusal cause (Corsac's shape, corsac lib/api/auth.ts).
- * Saying "not a Pampas key" leaks nothing (the `pfk_` prefix is public and
- * printed in this very message), and it is the difference between an
- * integrator debugging for an hour and reading one line. Task 1 distinguishes
- * revoked from unknown on purpose, so the 401 may say so; no detail ever
- * echoes the presented token. The creator refusals are the suite's wording
- * (`creatorRefusalDetail`).
- */
+/** No detail ever echoes the presented token. */
 const BEARER_DETAIL: Record<"malformed" | "unknown" | "revoked", string> = {
   malformed: "That is not a Pampas API key: a Pampas key starts with `pfk_`",
   unknown: "This API key is not recognised",
@@ -22,16 +14,9 @@ const BEARER_DETAIL: Record<"malformed" | "unknown" | "revoked", string> = {
 };
 
 /**
- * A key acts as the person who minted it, so it stops when they do: the suite's
- * creator gate (`@codefox/shared/keys/creator-gate.ts`). One indexed read of the
- * creator's row, then the access feed's decision, which is answered from the
- * process's folded copy of Admin's feed (no network on the request path beyond
- * its usual refresh; `off` and an unwired box allow before reading anything). A
- * suspended person, or one whose Pampas access was taken away in Admin, is
- * denied there. Pampas has no local switch on a user: People is Admin's.
- *
- * Roles do not narrow a key: every /api/v1 operation is one a member may do in
- * the app, so a creator who can still use Pampas keeps the key's scope.
+ * A key acts as the person who minted it, so it stops when they do. One read of the creator's row, then the access
+ * feed's decision from the process's folded copy.
+ * Roles do not narrow a key: every /api/v1 operation is one a member may do in the app.
  */
 export function creatorRefusal(createdBy: string): Promise<CreatorRefusal | null> {
   return keyCreatorRefusal(createdBy, {
@@ -41,15 +26,6 @@ export function creatorRefusal(createdBy: string): Promise<CreatorRefusal | null
   });
 }
 
-/**
- * Bearer auth for the keyed REST surface (/api/v1; /api/mcp takes only the
- * suite gateway's token, lib/mcp/suite-auth.ts). Returns the API key
- * row, or a 401/403 problem Response (with WWW-Authenticate: Bearer on the
- * 401) the route hands back as-is. Scope is declared by the caller: a route
- * that mutates passes `need: "readwrite"`, which a `read` key fails. A key
- * whose creator was removed or lost access is a 401 too (`creatorRefusal`),
- * with the cause in `code`.
- */
 export async function requireApiKey(
   req: Request,
   need: "read" | "readwrite",

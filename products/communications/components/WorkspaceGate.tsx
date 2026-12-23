@@ -7,15 +7,6 @@ import type { StaffWorkspace } from "@/lib/client/types";
 import { EmptyState } from "@/packages/brand/react/feedback";
 import { WorkspaceSkeleton } from "./WorkspaceSkeleton";
 
-// Every staff page starts the same way: poll the workspace, send a signed-out
-// operator to /login, and until the workspace lands show the placeholder, or
-// the error with a retry. Inbox, Knowledge, People, About and the widget
-// settings each carried these thirty lines; Knowledge's copy had already lost
-// the EmptyState the others drew.
-//
-// The placeholder is WorkspaceSkeleton, which the route's Suspense fallback
-// draws too. It used to be a centred spinner, so a staff member watched the
-// wait change shape once before the content arrived.
 export function WorkspaceGate({ children }: { children: (workspace: StaffWorkspace) => ReactNode }) {
   const [refresh, setRefresh] = useState(0);
   const workspace = usePoll<StaffWorkspace>("/workspace", refresh);

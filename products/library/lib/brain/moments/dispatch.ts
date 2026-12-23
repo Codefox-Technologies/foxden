@@ -1,12 +1,7 @@
 /**
- * One kept event, handed to its moment in the delivery lane (H11): `library.deliver.brain.moment`.
- *
- * - **Once.** A row that is no longer `queued` is done with, so a job run twice acts once; each moment is idempotent
- *   by the event as well (its run's slot, its page's key).
- * - **Switched off since it arrived** is `skipped`, and nothing is done.
- * - **A handler that throws is tried again** by the delivery lane's own schedule (the shared retry policy and
- *   `LIBRARY_DELIVERY_ATTEMPTS`); on its last try it is `parked` with a reason an admin reads on the Brain screen,
- *   never a body or an address.
+ * Hands one kept event to its moment. A row no longer `queued` is done with, so a job run twice acts once.
+ * A handler that throws is tried again; on its last try the event is `parked` with a reason an admin
+ * reads, never a body or an address.
  */
 import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
@@ -20,20 +15,18 @@ import { noteStageChange, type StageDeps } from "./stage";
 
 export type InboxRow = typeof suiteEventInbox.$inferSelect;
 
-/** What a moment made of one event: a status, a code, and ids only. */
+/** A status, a code, and ids only. */
 export interface MomentResult {
   status: Exclude<SuiteEventInboxStatus, "queued" | "parked">;
   result: string;
   detail?: Record<string, unknown>;
 }
 
-/** What a handler may be given instead of the real thing, in a test: an identity's decision, Fennec's deal, the environment. */
 export type MomentDeps = StageDeps;
 
-export type MomentHandler = (db: Db, row: InboxRow, deps: MomentDeps) => Promise<MomentResult>;
+type MomentHandler = (db: Db, row: InboxRow, deps: MomentDeps) => Promise<MomentResult>;
 
-/** One handler per event kind. */
-export const HANDLERS: Record<MomentId, MomentHandler> = {
+const HANDLERS: Record<MomentId, MomentHandler> = {
   "corsac-signed": fileSigned,
   "fennec-stage": noteStageChange,
   "cape-calls": takeCapeCall,

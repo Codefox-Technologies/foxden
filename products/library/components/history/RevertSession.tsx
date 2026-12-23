@@ -8,7 +8,6 @@ import { revertSessionAction } from "@/app/(app)/ai-sessions/[id]/actions";
 import { sessionHref } from "@/lib/ai-sessions/words";
 import { newKey } from "@/components/new-key";
 
-/** What the confirm says before a session is reverted: everything it does, and that nothing is lost. */
 export const REVERT_CONFIRM = {
   title: "Revert this AI session?",
   message:
@@ -17,10 +16,7 @@ export const REVERT_CONFIRM = {
   tone: "danger" as const,
 };
 
-/**
- * The revert itself, once confirmed: run to the end with one key (each call carries on where the last stopped),
- * then the session's page, which lists what was done to each page and what was left for a person.
- */
+/** Runs to the end with one key: each call carries on where the last stopped. */
 export function useRevertSession(sessionId: string) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -45,10 +41,6 @@ export function useRevertSession(sessionId: string) {
   return { revert, pending };
 }
 
-/**
- * "Revert this session" (design §6.4), on the session's own page (a history row has it in its row menu):
- * confirmed first, then `useRevertSession`.
- */
 export function RevertSession({ sessionId, label = "Revert this session", primary = false, describedBy }: { sessionId: string; label?: string; primary?: boolean; describedBy?: string }) {
   const confirm = useConfirm();
   const { revert, pending } = useRevertSession(sessionId);

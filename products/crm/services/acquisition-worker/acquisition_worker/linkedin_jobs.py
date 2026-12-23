@@ -47,10 +47,15 @@ def is_missing(value: Any) -> bool:
         return False
 
 
+def _is_linkedin_host(hostname: str | None) -> bool:
+    host = (hostname or "").lower()
+    return host == "linkedin.com" or host.endswith(".linkedin.com")
+
+
 def canonicalize_job_url(url: str) -> str | None:
     try:
         parsed = urlparse(url)
-        if not parsed.hostname or not parsed.hostname.lower().endswith("linkedin.com"):
+        if not _is_linkedin_host(parsed.hostname):
             return None
         match = re.search(r"/jobs/view/(?:[^/]*-)?(\d+)", parsed.path, re.I)
         if not match:
@@ -63,7 +68,7 @@ def canonicalize_job_url(url: str) -> str | None:
 def canonicalize_company_url(url: str) -> str | None:
     try:
         parsed = urlparse(url)
-        if not parsed.hostname or not parsed.hostname.lower().endswith("linkedin.com"):
+        if not _is_linkedin_host(parsed.hostname):
             return None
         match = re.match(r"^/company/([^/]+)/?", parsed.path, re.I)
         if not match:
@@ -168,13 +173,19 @@ class LinkedInJobsAdapter:
         jitter_max_seconds: float,
         scrape: Callable[..., Any] | None = None,
     ) -> None:
-        if scrape is None:
-            from jobspy import scrape_jobs
-
-            scrape = scrape_jobs
-        self.scrape = scrape
+        # jobspy pulls in pandas, so it loads on the first query, not here: a
+        # one-shot poll that finds no work never pays for it.
+        self._scrape = scrape
         self.jitter_min_seconds = jitter_min_seconds
         self.jitter_max_seconds = jitter_max_seconds
+
+    @property
+    def scrape(self) -> Callable[..., Any]:
+        if self._scrape is None:
+            from jobspy import scrape_jobs
+
+            self._scrape = scrape_jobs
+        return self._scrape
 
     def estimate(self, campaign: Campaign) -> RequestBudget:
         logical = min(40, len(campaign.search_terms) * len(campaign.locations))

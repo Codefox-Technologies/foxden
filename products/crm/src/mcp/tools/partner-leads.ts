@@ -1,9 +1,8 @@
 import type { CrmReadLayer } from "../server";
 import { CUSTOM_FIELD_FILTER, PARTNER_KIND_KEY, jsonContent } from "../tool-kit";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolServer as McpServer } from "../registry";
 import { z } from "zod/v3";
 
-/** Partnership-lead reads. */
 export function registerPartnerLeadReads(server: McpServer, crm: CrmReadLayer): void {
   server.registerTool(
     "list_partner_leads",

@@ -10,10 +10,9 @@ import { countText, progressState, meterState, noticeRole, type MeterOptions, ty
 import type { PersonHue } from "./person-hues";
 import type { ControlSize } from "./vocabulary";
 
-/** Feedback for the den library, over css/kit/feedback.css.
- * Hook-free and server-renderable. Products own dismissal, navigation and retry
- * state; callbacks work when composed by a client. Native props include refs.
- * Import Notice (capital N), not the existing page furniture in feedback.tsx.
+/**
+ * Hook-free and server-renderable. Products own dismissal, navigation and retry state. Import Notice (capital N),
+ * not the page furniture in feedback.tsx.
  */
 export type NoticeTone = "plain" | "info" | "success" | "warning" | "danger";
 export type MeasureTone = "accent" | "success" | "warning" | "danger";
@@ -195,28 +194,6 @@ export interface CountProps extends Omit<ComponentProps<"span">, "children"> {
 /** One count treatment for feedback, toolbar bands and tabs. */
 export function Count({ value, max, tone = "plain", className, ...props }: CountProps) {
   return <span {...props} className={cx("fx-count", className)} data-tone={tone}>{countText(value, max, props.lang || HOUSE_LOCALE)}</span>;
-}
-
-export interface BadgeProps extends ComponentProps<"span"> {
-  /** Count displayed in the marker; defaults to zero. */
-  value?: number;
-  /** Optional visible count cap; larger values display the cap followed by +. */
-  max?: number;
-  /** Marker emphasis; defaults to urgent. */
-  tone?: "plain" | "urgent";
-  /** Shows a dot instead of a numeric count; defaults to false. */
-  dot?: boolean;
-  /** The complete meaning, even when the visible count is capped: "120 unread". */
-  label: string;
-}
-/** The marker is named separately, leaving the wrapped button's name intact. */
-export function Badge({ value = 0, max, tone = "urgent", dot = false, label, children, className, ...props }: BadgeProps) {
-  return <span {...props} className={cx("fx-badge", className)}>
-    {children}
-    <span className="fx-badge-mark" data-tone={tone} data-dot={dot || undefined} role="img" aria-label={label}>
-      {!dot && <Count value={value} max={max} tone={tone} lang={props.lang} aria-hidden="true" />}
-    </span>
-  </span>;
 }
 
 export interface MeterProps extends Omit<ComponentProps<"div">, "children">, MeterOptions {

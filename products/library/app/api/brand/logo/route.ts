@@ -7,12 +7,8 @@ import { bodyOf } from "@/lib/files/serve";
 import { brandLogo, BrandRefusal, logoMaxBytes, setBrandLogo } from "@/lib/render/brand";
 
 /**
- * The organisation's logo (Settings, Brand; lib/render/brand.ts).
- *   GET     the logo, to a member of the organisation; 404 when it has none
- *   POST    an admin's new logo, the body its bytes (a PNG, JPEG or WebP up to LIBRARY_BRAND_LOGO_KB)
- *   DELETE  an admin removes it
- * A route rather than a server action, so a logo as large as the operator allows is not cut short at an
- * action's own body limit.
+ * A route rather than a server action, so a logo as large as `LIBRARY_BRAND_LOGO_KB` allows is not cut
+ * short at an action's own body limit.
  */
 export const runtime = "nodejs";
 

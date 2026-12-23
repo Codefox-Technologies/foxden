@@ -1,19 +1,8 @@
 /**
- * Is a newer image available than the one this container is running? One answer for every product.
- *
- * This answers a narrower question than "check for updates" usually implies: it does not diff features or
- * changelogs, it compares the `GIT_SHA` this image was built from (the same value `/api/health` reports, and the one
- * the deploy health gate rolls on) against the `GIT_SHA` baked into whatever image `<registry>/<image>:latest`
- * points at. Comparing that one field is deliberate: the registry's tag list has no ordering and no semver, and a
- * manifest's digest is a hash of its content, not a commit; the git SHA is the only value that cannot disagree with
- * what a running box reports about itself.
- *
- * Two ways to get the answer, one shape (`UpdateCheck`):
- *  - `createRegistryCheck`: the app asks the registry itself, with the pull pair in its own environment (Arctic's
- *    installs have always passed `RECALL_REGISTRY_*` to the app).
- *  - `sidecarCheck`: the app asks its updater sidecar (`GET /latest`), which holds the pull pair and runs the same
- *    digest-to-tag walk (`packages/updater/auto.sh`). No other product's app holds registry credentials, so this is
- *    how they learn there is a newer build without a second place to keep a secret.
+ * Whether `:latest` is another build than the one running, by comparing the `GIT_SHA` in each image: tags have no
+ * order, and a digest is not a commit. `createRegistryCheck` asks the registry with the app's own pull pair
+ * (Arctic only); `sidecarCheck` asks the updater, which holds the pair, so no other app needs registry
+ * credentials.
  */
 
 import { updaterLatest, type UpdaterEndpoint } from "./updater-client.ts";
@@ -22,7 +11,7 @@ type Env = Record<string, string | undefined>;
 
 export type UpdateCheck =
   | { state: "off" }
-  /** No way to ask on this box (no sidecar paired, no registry pair): the build is shown, the question is not. */
+  /** No way to ask on this box (no updater paired, no registry pair): the build is shown, the question is not. */
   | { state: "none"; running: string | null }
   | { state: "unknown"; running: string | null; error: string }
   | { state: "current"; running: string; latest: string; checkedAt: string }
@@ -128,10 +117,7 @@ export interface RegistryCheck {
   reset(): void;
 }
 
-/**
- * The registry-direct check for one product. Never throws (it feeds a settings page). Only a successful ladder run is
- * memoised: a network blip is retried on the next call, not cached as "unknown" for a minute.
- */
+/** Never throws. Only a successful run is memoised, so a network blip is retried on the next call. */
 export function createRegistryCheck(cfg: RegistryConfig): RegistryCheck {
   let memo: { result: UpdateCheck; fetchedAt: number } | null = null;
   const check = (async (env: Env = process.env, fetchImpl: typeof fetch = fetch): Promise<UpdateCheck> => {
@@ -165,10 +151,7 @@ export function createRegistryCheck(cfg: RegistryConfig): RegistryCheck {
   return check;
 }
 
-/**
- * The check through the sidecar. `none` when no sidecar is paired (nothing can be asked), `unknown` with the sidecar's
- * own words when it could not resolve `:latest`.
- */
+/** `none` when no updater is paired, `unknown` with the updater's own words when it could not resolve `:latest`. */
 export async function sidecarCheck(ep: UpdaterEndpoint, env: Env = process.env, fetchImpl: typeof fetch = fetch): Promise<UpdateCheck> {
   const running = env.GIT_SHA || null;
   if (!running) return { state: "unknown", running: null, error: NO_STAMP_ERROR };

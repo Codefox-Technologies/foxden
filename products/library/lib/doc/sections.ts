@@ -1,13 +1,8 @@
 /**
- * A doc's outline (design §12, release 3): its front matter and its headings, each a section with its anchor
- * (lib/doc/anchors.ts), its place in the markdown and its size, read through the codec's own markdown-it
- * (lib/editor/markdown/markdown-it.ts), so a heading is exactly what the editor shows as one: never a `#` line in
- * code, and never a heading inside a list, a quote or a callout (those are no section of the page).
- *
- * Offsets count characters of the markdown as stored, as `read_page`'s windows do. A section runs from its heading
- * to the next heading at its level or above (its subsections inside it), or to the end of the doc.
- *
- * Pure: `read_page`'s outline and section modes and `edit_page`'s section edits read it.
+ * A doc's front matter and headings, read through the codec's own markdown-it, so a heading is exactly
+ * what the editor shows as one: never a `#` line in code, nor a heading inside a list, a quote or a
+ * callout. Offsets count characters of the markdown as stored. A section runs to the next heading at its
+ * level or above.
  */
 import type { Token } from "markdown-it";
 import { markdownIt } from "@/lib/editor/markdown/markdown-it";
@@ -16,17 +11,11 @@ import { anchorSlug, assignAnchors } from "./anchors";
 export interface Section {
   /** Its anchor: what `read_page`'s section mode, `edit_page` and `[[Page#id]]` name it by. */
   id: string;
-  /** 1 to 6, as the markdown writes it. */
   level: number;
-  /** The heading's words, as plain text. */
   text: string;
-  /** The headings from the top of the doc down to this one, its own last. */
   path: string[];
-  /** The heading's first line, from 1. */
   line: number;
-  /** Where its heading starts. */
   offset: number;
-  /** Where its text starts: the line after its heading. */
   bodyOffset: number;
   /** Where its own text ends: the next heading of any level, or the end of the doc. */
   ownEnd: number;
@@ -38,7 +27,6 @@ export interface Outline {
   /** The front matter block, its fences included, when the doc opens with one: [0, end). */
   frontMatter: { end: number } | null;
   sections: Section[];
-  /** The doc's length in characters. */
   length: number;
 }
 
@@ -98,8 +86,7 @@ export type SectionFound = { ok: true; section: Section } | { ok: false; reason:
 const names = (s: Section, wanted: string) => s.id === wanted || anchorSlug(s.text) === anchorSlug(wanted);
 
 /**
- * The section `ref` names: its anchor id (`#` before it or not), its heading's words (the anchor a `[[Page#Heading]]`
- * link writes), or a heading path, headings joined by `>` from the top down (`Plan > Risks`), where a heading above
+ * `ref` is an anchor id, the heading's words, or a path of headings joined by `>`, where a heading above
  * may be left out. Words are compared as anchors are made, so case and punctuation do not count.
  */
 export function findSection(outline: Outline, ref: string): SectionFound {
@@ -125,7 +112,6 @@ export function findSection(outline: Outline, ref: string): SectionFound {
   return { ok: false, reason: "no-section", candidates: [] };
 }
 
-/** A section as an outline lists it: what an agent needs to read it, cite it or edit under it. */
 export function sectionSummary(s: Section) {
   return { id: s.id, level: s.level, heading: s.text, path: s.path, line: s.line, offset: s.offset, chars: s.end - s.offset };
 }

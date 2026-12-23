@@ -1,9 +1,5 @@
-/**
- * What each webhook event is called to a person. The event key is the contract
- * an integration matches on, so it stays visible beside the words in the form
- * and in a row's title; it is never the only thing a person reads.
- */
-export const WEBHOOK_EVENT_LABEL: Record<string, string> = {
+/** The event key is the contract an integration matches on, so it stays visible beside these words. */
+const WEBHOOK_EVENT_LABEL: Record<string, string> = {
   "document.sent": "Document sent",
   "document.completed": "Everyone signed",
   "document.sealed": "Document sealed",
@@ -17,10 +13,6 @@ export const WEBHOOK_EVENT_LABEL: Record<string, string> = {
 
 export const webhookEventLabel = (event: string): string => WEBHOOK_EVENT_LABEL[event] ?? event;
 
-/**
- * The outbound guard's refusal (`packages/shared/src/net/outbound.ts`), said to the person registering a webhook,
- * with the fix in it. Shared by Settings, Webhooks and the `create_webhook` tool.
- */
 export function webhookUrlRefusal(message: string): string {
   const host = message.split(": ").pop();
   if (/did not resolve/.test(message))

@@ -2,27 +2,13 @@ import type { SafeStorage } from "./storage";
 import { FOX_MESSAGES } from "./messages/fox.ts";
 
 /**
- * The fox's run: the hidden one. Type "fox" anywhere in the suite, in any
- * case (or the Konami code, for the people who try that first), and the fox
- * backflips into a runner across a codebase (FoxRun.tsx, mounted by
- * SuiteKeys). You take a client from intake to production
- * through the five phases of Protocol, jumping bugs and vendor lock-in,
- * ducking the 3am page, and collecting passing checks. The score is your
- * Production Readiness, and the best one is remembered per browser, per
- * product, like the tricks (fox-game.ts).
- *
- * Pure, with the storage passed in and the randomness seeded, so
- * tests/fox-run.test.mjs drives whole runs without a DOM, including a bot
- * that proves every pattern the spawner can make is clearable. FoxRun.tsx
- * only feeds it keys and draws what it says.
- *
- * Units are logical px on a 720 x 200 strip and seconds. Heights are above
- * the ground line, x is from the strip's left edge; the fox stays at FOX_X
- * and the world moves.
+ * The fox's hidden run. Pure, with storage passed in and randomness seeded, so whole runs can be driven without a
+ * DOM; FoxRun.tsx feeds it keys and draws what it says.
+ * Units are logical px on the strip and seconds. Heights are above the ground line, x from the strip's left edge;
+ * the fox stays at FOX_X and the world moves.
  */
 
-// The ways in, as KeyboardEvent `key` values with letters lowered. "fox" is
-// the one to tell people; the Konami code is for whoever tries it anyway.
+// As KeyboardEvent `key` values with letters lowered.
 export const FOX_CODE = ["f", "o", "x"] as const;
 export const KONAMI = ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a"] as const;
 const CODES: readonly (readonly string[])[] = [FOX_CODE, KONAMI];
@@ -32,9 +18,8 @@ const LONGEST = Math.max(...CODES.map((code) => code.length));
 export const secretLabel = () => FOX_CODE.join("");
 
 /**
- * The keys heard so far and whether they just finished a code. Case is
- * ignored and so are spaces, so "fox", "FOX", "f o x" and "play fox" all
- * open it; the last few keys are kept, so ↑ ↑ ↑ ↓ ↓ … still counts.
+ * The keys heard so far and whether they just finished a code. Case and spaces are ignored; the last few keys are
+ * kept, so ↑ ↑ ↑ ↓ ↓ … still counts.
  */
 export function hearKey(heard: readonly string[], key: string): { heard: string[]; open: boolean } {
   if (key === " ") return { heard: [...heard], open: false };
@@ -43,67 +28,62 @@ export function hearKey(heard: readonly string[], key: string): { heard: string[
   return done ? { heard: [], open: true } : { heard: next, open: false };
 }
 
-/**
- * Night, in local hours: a run opened from 19:00 until 06:00 runs under a
- * night sky with Vulpecula, the little fox, in it (FoxRun.tsx's drawSky)
- * instead of the scrolling code. Read once, when the run opens.
- */
-export const NIGHT = { from: 19, until: 6 } as const;
+/** In local hours. Read once, when the run opens. */
+const NIGHT = { from: 19, until: 6 } as const;
 export function isNight(at: Date): boolean {
   const hour = at.getHours();
   return hour >= NIGHT.from || hour < NIGHT.until;
 }
 
 export const WIDTH = 720;
-/** Width is what fairness rides on (how far ahead you can see); the height
- *  above the fox is sky, there so the dialog can fill a screen. */
+/** Fairness rides on the width (how far ahead you can see); the height above the fox is only sky. */
 export const HEIGHT = 260;
 /** The ground line, from the top of the strip. */
 export const GROUND = HEIGHT - 34;
 /** The fox's drawing starts here, 72 px wide. */
 export const FOX_X = 48;
 
-/** What the fox collides with: its body and head, not the tail (a tail
- *  clipping a bug should never end a run). The tops are the drawing's own:
- *  its ear tips standing, and its ears pinned back in FoxRun.tsx's crouch. */
+/**
+ * Its body and head, not the tail. The tops are the drawing's own: its ear tips standing, and its ears pinned back
+ * in FoxRun.tsx's crouch.
+ */
 export const FOX_BOX = { left: FOX_X + 26, right: FOX_X + 64, stand: 34, duck: 25 } as const;
 
 export const GRAVITY = 2400;
-/** Falls harder than it rises: the same gravity both ways reads as floating
- *  (fox-interact.ts' FALL, for the same reason). */
+/** The same gravity both ways reads as floating. */
 export const FALL = 1.7;
 export const JUMP_SPEED = 760;
-/** Let go of jump while rising faster than this and the rise is cut to it:
- *  a tap is a hop, a hold is a leap. */
-export const HOP_SPEED = 420;
+/** Let go of jump while rising faster than this and the rise is cut to it: a tap is a hop, a hold is a leap. */
+const HOP_SPEED = 420;
 /** A jump pressed this long before landing still happens on landing. */
-export const JUMP_BUFFER = 0.12;
-/** Ducking in the air drops you this many times faster. Only a duck pressed
- *  in the air dives: one still held from the ground (keys rolling over from
- *  a duck into a jump) would otherwise cut the jump short. */
-export const DIVE = 3;
+const JUMP_BUFFER = 0.12;
+/**
+ * Ducking in the air drops you this many times faster. Only a duck pressed in the air dives: one still held from
+ * the ground would otherwise cut the jump short.
+ */
+const DIVE = 3;
 
-export const START_SPEED = 380;
+const START_SPEED = 380;
 export const MAX_SPEED = 900;
 /** px/s gained every second: flat out after 69 s. */
-export const ACCEL = 7.5;
+const ACCEL = 7.5;
 
 export const CHECK_POINTS = 25;
 export const MAX_STREAK = 5;
 /** Invulnerable this long after the Probe shield takes a hit. */
 export const MERCY = 0.6;
 
-/** Protocol's five phases, then what it was all for.
- *  The names are the English of messages.fox.phases, which FoxRun.tsx draws. */
+/** The names are the English of messages.fox.phases, which FoxRun.tsx draws. */
 export const PHASES: readonly { at: number; name: string }[] = [0, 300, 800, 1600, 2800, 4200].map((at, i) => ({ at, name: FOX_MESSAGES.phases[i] ?? "" }));
 
 export type Hazard = "bug" | "swarm" | "lock" | "page";
 export type Pickup = "check" | "probe";
-export type ThingKind = Hazard | Pickup;
+type ThingKind = Hazard | Pickup;
 
-/** Bottom and height above the ground, left edge and width in strip px.
- *  `done` once it can no longer touch the fox; `taken` (collected, or broken
- *  on the shield) and it leaves the world at the end of the step. */
+/**
+ * Bottom and height above the ground, left edge and width in strip px. `done` once it can no longer touch the fox;
+ * `taken` and it leaves the world at the end of the step.
+ */
 export type Thing = { kind: ThingKind; x: number; y: number; w: number; h: number; done: boolean; taken?: boolean };
 
 const SIZE: Record<ThingKind, { w: number; h: number; y: number }> = {
@@ -118,9 +98,6 @@ const SIZE: Record<ThingKind, { w: number; h: number; y: number }> = {
 
 /** Which hazards a phase can throw at you: they arrive one phase at a time. */
 const HAZARDS: readonly (readonly Hazard[])[] = [["bug"], ["bug", "swarm"], ["bug", "swarm", "lock"], ["bug", "swarm", "lock", "page"]];
-
-/** What ended the run, as the card says it: the English of messages.fox.causes. */
-export const CAUSE: Record<Hazard, string> = FOX_MESSAGES.causes;
 
 export type RunEvent = "jump" | "land" | "check" | "miss" | "probe" | "shield" | "phase" | "best" | "over";
 
@@ -188,9 +165,8 @@ export function runStart(seed: number, best = 0): RunState {
 export const phaseAt = (score: number) => PHASES.reduce((at, p, i) => (score >= p.at ? i : at), 0);
 
 /**
- * The room a hazard needs after the one before it, in px: enough to land a
- * full jump and take off again at this speed, plus a random stretch that
- * tightens phase by phase.
+ * In px: enough to land a full jump and take off again at this speed, plus a random stretch that tightens phase by
+ * phase.
  */
 export function gapAfter(speed: number, phase: number, roll: number): number {
   return speed * 0.62 + 70 + roll * speed * (0.9 - 0.08 * Math.min(phase, 5));
@@ -231,17 +207,13 @@ export function foxBox(fox: RunState["fox"]) {
   return { l: FOX_BOX.left, r: FOX_BOX.right, b: fox.y, t: fox.y + (fox.ducking ? FOX_BOX.duck : FOX_BOX.stand) };
 }
 
-/** Hazards are 3px smaller than they look, pickups 6px bigger: near misses
- *  count for you, never against you. */
+/** Hazards are 3px smaller than they look, pickups 6px bigger: near misses count for you. */
 function box(t: Thing) {
   const give = t.kind === "check" || t.kind === "probe" ? 6 : -3;
   return { l: t.x - give, r: t.x + t.w + give, b: t.y - give, t: t.y + t.h + give };
 }
 
-/**
- * Remembers `score` when it beats the best, and returns the best either way.
- * An unreadable value (another build's, or a hand edit) reads as none.
- */
+/** Returns the best either way. An unreadable value reads as none. */
 export const BEST_KEY = "fx-fox:run-best";
 export function readBest(store: SafeStorage): number {
   const n = Number(store.get(BEST_KEY));
@@ -257,18 +229,16 @@ export function saveBest(store: SafeStorage, score: number): number {
 const STEP = 1 / 240;
 
 /**
- * A jump press, heard between frames. `RunInput.jump` is what is held when a
- * step runs, so a tap shorter than a frame would come and go unseen; the
- * renderer calls this on the press itself, and the next step jumps (or
- * buffers it) whether or not the key is still down.
+ * A jump press between frames. A tap shorter than a frame would go unseen in `RunInput.jump`, so the renderer
+ * calls this on the press itself.
  */
 export function pressJump(state: RunState): void {
   state.fox.buffered = state.time;
 }
 
 /**
- * Advances the run by `dt` seconds (substepped, so a slow frame cannot carry
- * the fox through a bug). `events` holds only what happened during this call.
+ * By `dt` seconds, substepped so a slow frame cannot carry the fox through a bug. `events` holds only what
+ * happened during this call.
  */
 export function runStep(state: RunState, input: RunInput, dt: number): void {
   state.events = [];

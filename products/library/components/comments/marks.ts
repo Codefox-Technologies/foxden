@@ -1,17 +1,8 @@
 /**
- * A live doc's comment threads drawn in it (design §6.8): each anchored passage marked as a decoration,
- * never as text, placed by the thread's Yjs relative positions so it moves with the text, as
- * components/live/clash-marks.ts places a clash. The threads are the provider's (`snapshot.comments`,
- * which the collab service sends). Made once with the provider, as the editor's extensions are.
- *
- * - **Where.** A thread's positions, resolved through the editor's own binding, while they hold anything
- *   (people typing inside a passage move its mark with them; the next version cut decides whether it still
- *   holds its quote); otherwise its quote found once in this copy of the doc (lib/comments/quote.ts); else
- *   it is not marked, and the panel says so. A detached thread is never marked.
- * - **When.** Again when the threads change, when one is made active, and a moment after typing stops;
- *   between those the marks are mapped through each edit, as ProseMirror maps any decoration.
- * - **Talking to the panel** (`threadsBridge(provider)`): which thread is active (a click on a mark makes
- *   it so, and the panel's card shows it), and which threads are marked now.
+ * A live doc's threads drawn as decorations, never as text. A thread is placed by its Yjs relative
+ * positions while they hold anything, otherwise by its quote found once in this copy of the doc, else not
+ * at all; a detached one is never marked. Marks are placed again when the threads or the active one
+ * change, and a moment after typing stops; between those they are mapped through each edit.
  */
 import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
@@ -23,15 +14,14 @@ import { heldBy, type LiveText } from "@/lib/comments/positions";
 import { findAnchor, plainText, rangeOf } from "@/lib/comments/quote";
 import { YDOC_FRAGMENT } from "@/lib/doc/codec";
 
-/** What the marks and the panel share for one provider. */
 export interface ThreadsBridge {
   active: string | null;
-  /** The passage of a thread being started, marked while its comment is written. */
   pending: { start: string; end: string } | null;
-  /** Each marked thread's range in the editor now. */
   placed: ReadonlyMap<string, { from: number; to: number }>;
   /** Counts each time someone asks to see a thread (a click on its mark), whether or not it was active already. */
   reveals: number;
+  /** The start of the passage in the mounted editor, including where two marks overlap. */
+  passage(id: string): Element | null;
   setActive(id: string | null): void;
   /** Makes the thread active and asks for its card to be shown. */
   reveal(id: string): void;
@@ -42,7 +32,6 @@ export interface ThreadsBridge {
 type Bridge = ThreadsBridge & { setPlaced(next: Map<string, { from: number; to: number }>): void };
 const bridges = new WeakMap<CollabProvider, Bridge>();
 
-/** The one bridge for this provider, made on first use. */
 export function threadsBridge(provider: CollabProvider): ThreadsBridge {
   return bridgeOf(provider);
 }
@@ -57,6 +46,7 @@ function bridgeOf(provider: CollabProvider): Bridge {
       pending: null as { start: string; end: string } | null,
       reveals: 0,
       placed: new Map<string, { from: number; to: number }>() as ReadonlyMap<string, { from: number; to: number }>,
+      passage: (_id: string): Element | null => null,
       setActive(id: string | null) {
         if (b.active === id) return;
         b.active = id;
@@ -89,8 +79,7 @@ function bridgeOf(provider: CollabProvider): Bridge {
   return bridge;
 }
 
-/** Where each thread is in this editor's doc now. */
-export function placeThreads(
+function placeThreads(
   state: EditorState,
   provider: CollabProvider,
   threads: readonly LiveThread[],
@@ -117,9 +106,7 @@ export function placeThreads(
 }
 
 const key = new PluginKey<DecorationSet>("libraryComments");
-/** The id the passage of a thread being started is placed under. */
-export const PENDING = "new";
-/** How long after the last keystroke the marks are placed again. */
+const PENDING = "new";
 const SETTLE_MS = 250;
 
 function decorate(state: EditorState, placed: ReadonlyMap<string, { from: number; to: number }>, active: string | null): DecorationSet {
@@ -144,6 +131,14 @@ export function commentMarks(provider: CollabProvider) {
               apply: (tr, set) => (tr.getMeta(key) as DecorationSet | undefined) ?? (tr.docChanged ? set.map(tr.mapping, tr.doc) : set),
             },
             view(view) {
+              // Read the mapped decoration, since typing can move it before the panel gets fresh positions.
+              const passage = (id: string) => {
+                const mark = key.getState(view.state)?.find(undefined, undefined, (spec) => spec.thread === id)[0];
+                if (!mark) return null;
+                const { node } = view.domAtPos(mark.from, 1);
+                return (node instanceof Element ? node : node.parentElement)?.closest(".lib-comment-mark") ?? null;
+              };
+              bridge.passage = passage;
               let timer: ReturnType<typeof setTimeout> | null = null;
               let drawn = provider.snapshot.comments;
               let shown = [bridge.active, bridge.pending];
@@ -178,6 +173,11 @@ export function commentMarks(provider: CollabProvider) {
                   if (timer) clearTimeout(timer);
                   offThreads();
                   offActive();
+                  // A suggestion draft replaces the live editor and has no comment marks.
+                  if (bridge.passage === passage) {
+                    bridge.passage = () => null;
+                    bridge.setPlaced(new Map());
+                  }
                 },
               };
             },

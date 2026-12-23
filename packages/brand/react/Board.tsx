@@ -14,10 +14,9 @@ import { boardAnnouncement, boardKeyMove, boardSegments, boardStay, columnSummar
 import { readingDirection, useLocale } from './locale';
 export type { BoardGroup, BoardMove, BoardRecord } from './board-state';
 
-/** A data-owned board. columns/onMove is controlled; defaultColumns keeps moves
- * here. onMove receives the next columns and the final insertion position.
- * Stable, board-wide card IDs preserve focus after moves across columns.
- * Limits are advisory. Rendering a card never grants permission to move it.
+/**
+ * `columns`/`onMove` is controlled; `defaultColumns` keeps moves here. Card IDs must be stable and board-wide, or
+ * focus is lost after a move. Limits are advisory. Rendering a card never grants permission to move it.
  */
 export interface BoardColumnData<T extends BoardRecord = BoardRecord> extends BoardLane<T> {
   /** Stage colour index from 1 to 5; omitted for a neutral stage. */
@@ -74,9 +73,8 @@ export function Board<T extends BoardRecord>({ label, columns: controlled, defau
   const [active, setActive] = useState(columns[0]?.id ?? '');
   const current = columns.some(c => c.id === active) ? active : columns[0]?.id ?? '';
   const [said, setSaid] = useState({ text: '', serial: 0 });
-  // A keyboard move that cannot happen (the card is at the edge, or the way is locked) says
-  // why in the same live region, rather than doing nothing in silence. It listens on the
-  // frame, before the move handler, and leaves every move that will happen to it.
+  // A keyboard move that cannot happen says why in the live region. It listens on the frame, before the move
+  // handler, and leaves every move that will happen to it.
   useEffect(() => {
     const node = frame.current;
     if (!node || disabled || readOnly || loading) return;
@@ -208,8 +206,7 @@ export function Board<T extends BoardRecord>({ label, columns: controlled, defau
               {!readOnly && <div className="fx-board-actions">
                 <Menu><MenuTrigger data-board-move="" className="fx-board-action" disabled={!canMove} aria-label={m.move(card.title)} aria-describedby={hint}
                   onKeyDown={event => {
-                    // MenuTrigger owns plain Up/Down. Claim modified nudges
-                    // first, including a boundary nudge that changes nothing.
+                    // MenuTrigger owns plain Up/Down, so claim modified nudges first, a boundary nudge that changes nothing included.
                     const key = { ...event, isComposing: event.nativeEvent.isComposing };
                     if (reorderKey(key) === null) return;
                     event.preventDefault();
@@ -346,7 +343,7 @@ export type BoardCardProps = CardSlots & (
     href: string
   }
 );
-/** An urgent card's words, a component of its own so that BoardCard itself calls no hook. */
+/** A component of its own so that BoardCard itself calls no hook. */
 function UrgentWords() { return <>{`, ${useLocale().messages.board.urgent}`}</>; }
 /** A record button or link with identity, amount and footer slots; move controls remain siblings. */
 export function BoardCard({ title, lead, meta, value, chips, face, endMeta, action, selected, tone = 'plain', disabled, asChild, children, className, ...props }: BoardCardProps) {
@@ -371,8 +368,8 @@ export function BoardCard({ title, lead, meta, value, chips, face, endMeta, acti
     }
     return <button type="button" {...attrs as ComponentProps<'button'>} disabled={disabled}>{content}</button>;
   };
-  // A control inside the card's button would be invalid and unreachable, so a card with an action of its own is
-  // paper, not a target: its title is the open target, stretched over the card (board.css), and the action a sibling.
+  // A control inside the card's button would be invalid, so a card with an action is paper: its title is the open
+  // target, stretched over the card (board.css), and the action a sibling.
   if (action != null) return <div {...card} data-action="" aria-disabled={disabled || undefined}>{body(target({ ...props, className: 'fx-board-card-open', 'aria-current': current }, name))}</div>;
   return target({ ...props, ...card, 'aria-current': current, 'aria-disabled': disabled || undefined }, body(name));
 }

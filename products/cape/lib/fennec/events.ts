@@ -6,6 +6,7 @@ import {
   type CallCompleted,
   type CallDeleted,
   type CapeCallResult,
+  type RefusedClient,
   type FileRef,
 } from "@codefox/shared/contracts/events.ts";
 import type { OutcomeFlags } from "@/lib/campaigns/types";
@@ -25,6 +26,8 @@ export type CallRow = {
   att_source: string | null; att_source_ref: string | null; att_answered_at: Date | null; att_result: string | null; campaign_id: string | null;
   campaign_name: string | null; worklist_kind: "voicemail" | "missed" | null;
   wr_outcome: string | null; wr_label: string | null; wr_flags: OutcomeFlags | null; wr_note: string | null;
+  /** The call's client, when a no said on the call is that client's alone (`./refusals.ts`). */
+  refused_client?: RefusedClient | null;
   seg_id: string | null; seg_key: string | null; seg_sha: string | null;
 };
 
@@ -74,6 +77,7 @@ export function completedFromRow(row: CallRow, f: { agents: { joinedAt: Date | n
     result,
     disposition: row.wr_outcome && flags ? { code: row.wr_outcome, label: row.wr_label ?? OUTCOME_LABELS[row.wr_outcome as Outcome] ?? row.wr_outcome,
       category: categoryOf(flags) } : null,
+    refusedClient: row.refused_client ?? null,
     note: row.wr_note,
     campaign: row.campaign_id && row.campaign_name ? { id: row.campaign_id, name: row.campaign_name } : null,
     recording: f.recording,

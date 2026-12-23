@@ -1,30 +1,8 @@
 /**
- * The pages nearest a page by meaning (H9; hybrid search's vectors, 0052, design §13.1), from the vectors already
- * kept for its sections (`page_chunks`). **No model is called**: nothing is embedded here, so this costs no AI and
- * works wherever the extractor has embedded the page.
- *
- * - **Exactly search's rights.** The page asked about must be one the viewer may find by search, and every page
- *   offered is narrowed by the same `filtered()` the keyword and meaning halves of search use (readable spaces only,
- *   nothing in the trash, an agent's credential-flagged versions left out), in the same statement, and only from a
- *   space whose managers let its pages be embedded. A page the viewer cannot open is never offered or named, and no
- *   count of them is answered. The trade-off accepted for `page` mode's speed: whether its answer is short, and
- *   whether it takes a second, wider look (and so how long it takes), depend on how many sections of pages the
- *   viewer cannot open sit near the page, which says nothing about which pages those are.
- * - **Pages that stand for themselves.** A rendition (H8: its doc stands for it), a template or a page inside one,
- *   and a space's instructions page are never offered; a folder has no text, so no vectors, and never appears.
- * - **Two ways to compare** (`mode`). `sections` (the default, the gardener's): each of the page's first sections
- *   against every section, so a suggestion can quote the two that matched best, one of each page, and how alike they
- *   are; up to 8 searches in one statement, about a second on a space of hundreds of pages. `page` (a write's
- *   `related`, which must be quick): the page's sections averaged into one vector and one indexed search, H18's, tens
- *   of milliseconds; it answers the section of each page nearest that vector, and `from` is null. The organisation's
- *   nearest sections are read first (a bounded number, by the index, where it has many) and every check follows in the
- *   same statement, so a reader who may open few of them can be answered with fewer pages than asked for
- *   (`PAGE_LOOKS`). Either way at least `minSimilarity` alike (cosine similarity, 0 to 1).
- * - **Off where hybrid search is off** for the organisation, or the vectors table is not there: the answer is empty.
- *
- * The one implementation: the gardener's link suggestions (lib/brain/garden/run.ts) call it, and a write's
- * `links.related` through `pagesNearInMeaning` (lib/search/nearest-pages.ts, H18), which adds the version read for
- * meaning; small on purpose, for any caller that wants "pages like this one".
+ * The pages offered are narrowed by search's own `filtered()`, in the same statement. A page the viewer
+ * cannot open is never named or counted. Accepted for speed: a short answer, or a slower one, can depend
+ * on how many sections they cannot open sit near the page, which says nothing about which pages those are.
+ * No model is called.
  */
 import { sql, type SQL } from "drizzle-orm";
 import { driverErrorOf } from "@codefox/shared/http/action.ts";
@@ -37,18 +15,14 @@ import type { Viewer } from "@/lib/spaces/access";
 import { hybridOn, vectorsReady } from "./hybrid-settings";
 import { filtered } from "./query";
 
-export interface RelatedPage {
+interface RelatedPage {
   id: string;
   title: string;
   kind: PageKind;
   space: { id: string; slug: string; name: string };
-  /** How alike the two best-matching sections are: cosine similarity, 0 to 1. */
+  /** How alike the page asked about and its best section are: cosine similarity, 0 to 1. */
   similarity: number;
-  /**
-   * Those two sections: one of the page asked about (`from`), one of this page (`to`), each its heading path and opening
-   * words. `from` is null in `page` mode, which compares the page as a whole.
-   */
-  from: { heading: string; excerpt: string } | null;
+  /** The section of it that matched best: its heading path and opening words. */
   to: { heading: string; excerpt: string };
 }
 
@@ -57,25 +31,13 @@ export interface NearestOptions {
   limit?: number;
   /** The least similarity a page is offered at (default the box's `LIBRARY_HYBRID_MIN_SIMILARITY`). */
   minSimilarity?: number;
-  /** Only pages in these spaces; every space the viewer reads otherwise. */
-  spaceIds?: string[];
-  /**
-   * Only pages a link from a page of this space may name: its own space, or one open to the whole organisation, so
-   * every reader of the linking page reads it (`everyReaderReads`, lib/links/queries.ts).
-   */
+  /** Its own space, or one open to the whole organisation, so every reader of the linking page reads it. */
   linkFrom?: string;
   /** Leave out these pages (a write's: the pages its text links already). */
   exclude?: string[];
-  /** Leave out a page that links to this one or that it links to. */
-  unlinked?: boolean;
   /** Leave out pages whose indexed version is credential-flagged, as an agent's search does. */
   withoutFlagged?: boolean;
-  /** `sections` (the default) or `page`: see the header. */
-  mode?: "sections" | "page";
-  /**
-   * Called before each statement, to hold a caller's one deadline across them (lib/search/nearest-pages.ts' budget):
-   * it throws `OutOfTime` once the deadline has passed, and may give the statement a `statement_timeout`.
-   */
+  /** It throws `OutOfTime` once the caller's deadline has passed, and may set a `statement_timeout`. */
   within?: () => Promise<void>;
 }
 
@@ -86,28 +48,16 @@ const QUERY_CANCELED = "57014";
 /** Whether `e` is the caller's deadline: `within`'s `OutOfTime`, or a statement its `statement_timeout` cancelled. */
 export const outOfTime = (e: unknown): boolean => e instanceof OutOfTime || driverErrorOf(e)?.code === QUERY_CANCELED;
 
-export const NEAREST_MAX = 20;
+const NEAREST_MAX = 20;
 
-/**
- * The organisation's pages that are a template or inside one (0035 marks only a template's own page; the pages under
- * it are its contents), as a subquery for `NOT IN`.
- */
-export const templatedPageIds = (organisationId: string): SQL => sql`(
+/** 0035 marks only a template's own page; the pages under it are its contents. */
+const templatedPageIds = (organisationId: string): SQL => sql`(
   WITH RECURSIVE down AS (
     SELECT id FROM pages WHERE organisation_id = ${organisationId} AND template_scope IS NOT NULL
     UNION
     SELECT k.id FROM pages k JOIN down ON k.parent_id = down.id
   ) SELECT id FROM down)`;
-/** The page's own sections compared: its first ones, where a page says what it is about. */
-const OWN_SECTIONS = 8;
-/** Sections of other pages considered for each of its own, before they are grouped by page. */
-const PER_SECTION = 20;
-/**
- * In `page` mode, how many of the organisation's sections nearest the page's one vector are read before any check
- * (`asAWhole`). An organisation with no more sections than the widest look is read whole; a bigger one by the index, a
- * first look, then one wider look when the checks left fewer pages than asked for and the first could have missed
- * some. Never more than the widest.
- */
+/** A wider look is taken only when the checks left too few pages and the first look could have missed some. */
 const PAGE_LOOKS = [400, 2000] as const;
 const WIDEST_LOOK = PAGE_LOOKS[PAGE_LOOKS.length - 1];
 
@@ -119,8 +69,6 @@ interface Row {
   slug: string;
   space_name: string;
   similarity: number;
-  from_heading: string | null;
-  from_excerpt: string | null;
   heading: string;
   excerpt: string;
 }
@@ -135,13 +83,7 @@ export async function nearestPages(db: DbOrTx, viewer: Viewer, pageId: string, o
   const limit = Math.min(Math.max(Math.floor(opts.limit ?? 5), 1), NEAREST_MAX);
   const min = opts.minSimilarity ?? env().LIBRARY_HYBRID_MIN_SIMILARITY;
   const where = filtered(viewer, {}, { withoutFlagged: opts.withoutFlagged });
-  const inSpaces = opts.spaceIds ? sql`AND ps.space_id = ANY(${sql.param(opts.spaceIds)}::text[])` : sql``;
   const linkable = opts.linkFrom ? sql`AND ps.space_id IN ${spacesEveryReaderReads(viewer.organisationId, opts.linkFrom)}` : sql``;
-  const exclude = opts.exclude?.length ? sql`AND c.page_id <> ALL(${sql.param(opts.exclude)}::text[])` : sql``;
-  const unlinked = opts.unlinked
-    ? sql`AND NOT EXISTS (SELECT 1 FROM links l WHERE l.organisation_id = ${viewer.organisationId}
-            AND ((l.from_page_id = ${pageId} AND l.to_page_id = c.page_id) OR (l.from_page_id = c.page_id AND l.to_page_id = ${pageId})))`
-    : sql``;
   const stands = sql`p.rendition_of IS NULL AND p.key IS DISTINCT FROM ${INSTRUCTIONS_KEY} AND c.page_id NOT IN ${templatedPageIds(viewer.organisationId)}`;
   return db.transaction(async (tx) => {
     // HNSW keeps scanning past sections the filters drop until it has enough (pgvector 0.8's iterative scans).
@@ -149,70 +91,22 @@ export async function nearestPages(db: DbOrTx, viewer: Viewer, pageId: string, o
     await tx.execute(sql`SET LOCAL hnsw.ef_search = 200`);
     await tx.execute(sql`SET LOCAL hnsw.iterative_scan = relaxed_order`);
     await within();
-    const rows = opts.mode === "page" ? await asAWhole(tx) : ((await tx.execute(sql`
-      WITH mine AS (
-        SELECT c.heading, c.excerpt, c.embedding, c.model
-          FROM page_chunks c
-         WHERE c.organisation_id = ${viewer.organisationId} AND c.page_id = ${pageId}
-           AND EXISTS (SELECT 1 FROM page_search ps WHERE ps.page_id = c.page_id AND ${where})
-         ORDER BY c.ordinal
-         LIMIT ${OWN_SECTIONS}
-      ),
-      near AS (
-        SELECT m.heading AS from_heading, m.excerpt AS from_excerpt, n.page_id, n.heading, n.excerpt, n.distance
-          FROM mine m
-          CROSS JOIN LATERAL (
-            SELECT c.page_id, c.heading, c.excerpt, c.embedding <=> m.embedding AS distance
-              FROM page_chunks c
-              JOIN page_search ps ON ps.page_id = c.page_id
-              JOIN spaces hs ON hs.id = ps.space_id AND hs.hybrid_search IS NOT FALSE
-              JOIN pages p ON p.id = c.page_id
-             WHERE c.organisation_id = ${viewer.organisationId} AND c.model = m.model AND c.page_id <> ${pageId} AND ${where} ${inSpaces} ${linkable} ${exclude}
-               AND ${stands}
-               ${unlinked}
-             ORDER BY c.embedding <=> m.embedding
-             LIMIT ${PER_SECTION}
-          ) n
-      ),
-      best AS (
-        SELECT DISTINCT ON (page_id) * FROM near ORDER BY page_id, distance
-      )
-      SELECT b.page_id AS id, ps.title, ps.kind, s.id AS space_id, s.slug, s.name AS space_name, 1 - b.distance AS similarity,
-             b.from_heading, b.from_excerpt, b.heading, b.excerpt
-        FROM best b
-        JOIN page_search ps ON ps.page_id = b.page_id
-        JOIN spaces s ON s.id = ps.space_id
-       WHERE 1 - b.distance >= ${min}
-       ORDER BY b.distance, b.page_id
-       LIMIT ${limit}`)) as unknown as Row[]);
+    const rows = await asAWhole(tx);
     return rows.map((r) => ({
       id: r.id,
       title: r.title,
       kind: r.kind,
       space: { id: r.space_id, slug: r.slug, name: r.space_name },
       similarity: Number(r.similarity),
-      from: r.from_heading === null || r.from_excerpt === null ? null : { heading: r.from_heading, excerpt: r.from_excerpt },
       to: { heading: r.heading, excerpt: r.excerpt },
     }));
   });
 
   /**
-   * `page` mode, H18's: the page's sections averaged into one vector (its model's), then the organisation's sections
-   * nearest it, read by the index alone (`near`: the organisation, the model and the caller's own exclusions are the
-   * sections' own columns), and only then every check, in the outer part of the same statement. With the checks beside
-   * the vector ordering Postgres left the index and measured every section instead (half a second at 1,700 pages).
-   *
-   * How the sections are read depends on how many the organisation has (`sections`, which only chooses the plan and
-   * is never shown). No more than the widest look: all of them, measured exactly, which the planner does by itself
-   * and which costs little at that size (a section's vector is read out of line, about 20 µs each). More: by the
-   * index, through `library_nearest_sections` (0085), which leaves the planner no sort to choose for that one step:
-   * it cannot see what measuring costs, and for a look of more than a couple of hundred would measure every section
-   * and sort them (a quarter of a second at 13,500) rather than walk the index (tens of milliseconds). A walk visits
-   * at most `hnsw.max_scan_tuples` sections (20,000 by default).
-   *
-   * A look the checks leave short is taken once more, wider (`PAGE_LOOKS`), only when it was full and its farthest
-   * section still met the floor, so a wider one could find more; past the widest the answer is short, never wider.
-   * Out of time for the wider look, the answer is the first look's pages.
+   * The nearest sections are read by the index alone, and only then checked, in the outer part of the
+   * statement: with the checks beside the vector ordering Postgres leaves the index and measures every
+   * section. A small organisation is read whole. A larger one goes through `library_nearest_sections`, which
+   * leaves the planner no sort to choose, since it cannot see what measuring costs.
    */
   async function asAWhole(tx: DbOrTx): Promise<Row[]> {
     const [own] = (await tx.execute(sql`
@@ -247,14 +141,13 @@ export async function nearestPages(db: DbOrTx, viewer: Viewer, pageId: string, o
             JOIN page_search ps ON ps.page_id = c.page_id
             JOIN spaces hs ON hs.id = ps.space_id AND hs.hybrid_search IS NOT FALSE
             JOIN pages p ON p.id = c.page_id
-           WHERE ${where} ${inSpaces} ${linkable}
+           WHERE ${where} ${linkable}
              AND ${stands}
-             ${unlinked}
            ORDER BY c.page_id, c.distance
         ),
         shown AS (
           SELECT b.page_id AS id, ps.title, ps.kind, s.id AS space_id, s.slug, s.name AS space_name, b.distance, 1 - b.distance AS similarity,
-                 NULL AS from_heading, NULL AS from_excerpt, b.heading, b.excerpt
+                 b.heading, b.excerpt
             FROM best b
             JOIN page_search ps ON ps.page_id = b.page_id
             JOIN spaces s ON s.id = ps.space_id

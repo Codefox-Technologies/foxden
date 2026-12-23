@@ -1,12 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 /**
- * The `authorized` callback is the only thing standing between an unauthenticated
- * request and every meeting recording on a managed box. `lib/deployment.test.ts`
- * pins how the mode is resolved; this pins what the gate DOES with it.
- *
- * The env is read at call time (not module load), but the config object is built
- * at import, so each case re-imports with a fresh module registry.
+ * `authorized` alone stands between a request with no session and every recording on a managed box. The config
+ * object is built at import, so each case imports it again.
  */
 async function providerIds(env: Record<string, string | undefined>) {
   vi.resetModules();
@@ -15,17 +11,13 @@ async function providerIds(env: Record<string, string | undefined>) {
   for (const [k, v] of Object.entries(env)) if (v === undefined) delete process.env[k];
   try {
     const config = (await import("../auth.config")).default;
-    // Auth.js providers are factory functions here; call them for their id.
     return config.providers.map((p) => (typeof p === "function" ? p({}) : p)).map((p) => (p as { id: string }).id);
   } finally {
     process.env = prev;
   }
 }
 
-/**
- * What the gate answered, with a refusal read as `false`: a redirect to /signin for a page, a 401 for an API
- * request (`signInOrDeny`). The refusal's exact shape is pinned by `authorizeRaw` below.
- */
+/** A refusal reads as `false`; its exact shape is `authorizeRaw`'s below. */
 async function authorize(env: Record<string, string | undefined>, path = "/") {
   const res = await authorizeRaw(env, path);
   if (!(res instanceof Response)) return res;
@@ -37,8 +29,7 @@ async function authorizeRaw(env: Record<string, string | undefined>, path = "/")
   vi.resetModules();
   const prev = { ...process.env };
   Object.assign(process.env, env);
-  // Clear keys the caller explicitly left undefined, so a stray real env var
-  // (a developer's own .env) can't turn a "no SSO" case into a configured one.
+  // So a developer's own .env cannot turn a "no SSO" case into a configured one.
   for (const [k, v] of Object.entries(env)) if (v === undefined) delete process.env[k];
   try {
     const config = (await import("../auth.config")).default;
@@ -60,13 +51,11 @@ const NO_SSO = {
   ENTRA_CLIENT_SECRET: undefined,
   CODEFOX_AUTH_ISSUER: undefined,
   AUTH_LEGACY_PROVIDERS: undefined,
-  // No password door either: it opens by default on a box with a database
-  // and a secret, which a developer's own env (or CI's) may well have.
+  // The password door opens by default on a box with a database and a secret, which a developer or CI may have.
   ARCTIC_PASSWORD_SIGNIN: undefined,
   DATABASE_URL: undefined,
 };
 
-/** A self-host box with no SSO, but a database and a secret: the password door is on. */
 const PASSWORD_ONLY = {
   ...NO_SSO,
   ARCTIC_DEPLOYMENT: "selfhost",
@@ -107,26 +96,22 @@ describe("authorized — unconfigured SSO", () => {
   });
 
   it("refuses a managed box that has no Codefox coupling at all", async () => {
-    // The regression that motivated the split: before, an absent
-    // CODEFOX_AUTH_ORIGIN meant "self-host", so a client's managed box served
-    // every meeting unauthenticated.
+    // A managed box with no CODEFOX_AUTH_ORIGIN must not read as self-host and serve every meeting without a
+    // sign-in.
     await expect(
       authorize({ ...NO_SSO, ARCTIC_DEPLOYMENT: "managed", CODEFOX_AUTH_ORIGIN: undefined })
     ).resolves.toBe(false);
   });
 
   it("keeps refusing a console-integrated box with no ARCTIC_DEPLOYMENT set", async () => {
-    // Codefox's own box, unchanged: the legacy signal still resolves to managed.
     await expect(
       authorize({ ...NO_SSO, ARCTIC_DEPLOYMENT: undefined, CODEFOX_AUTH_ORIGIN: "https://admin.example.com" })
     ).resolves.toBe(false);
   });
 
   it("refuses a managed box on the webhook path too", async () => {
-    // The HMAC exemption sits BELOW the SSO check, so an unconfigured managed
-    // box refuses everything. Webhooks are signed, not session-authenticated,
-    // so this is a liveness bug on a broken box — not an auth hole. Pinned so a
-    // future reorder is a deliberate decision.
+    // The webhook exemption is below the SSO check, so an unconfigured managed box refuses everything. Changing
+    // that order must be deliberate.
     await expect(
       authorize({ ...NO_SSO, ARCTIC_DEPLOYMENT: "managed" }, "/api/webhooks/bot")
     ).resolves.toBe(false);
@@ -159,8 +144,8 @@ describe("authorized — SSO configured", () => {
   });
 });
 
-// The live test: a signed-out page's polling followed redirects into a new sign-in (minting a state
-// cookie over the visitor's own), and a deep link lost its path because the callbackUrl was absolute.
+// A signed-out page's polling must not start a new sign-in over the visitor's own, and a deep link must keep
+// its path.
 describe("authorized: what a request with no session gets", () => {
   const CODEFOX = { ...NO_SSO, CODEFOX_AUTH_ISSUER: "https://auth.codefox.ai", APP_URL: "https://meet.example" };
 
@@ -180,9 +165,7 @@ describe("authorized: what a request with no session gets", () => {
 });
 
 describe("providers — only what the box is configured for", () => {
-  // A dead button is not cosmetic here: an install signing in through another
-  // platform's OIDC provider had Google as its ONLY button, so nobody could
-  // sign in at all.
+  // With Google drawn as the only button, nobody could sign in on an OIDC-only install.
   it("registers the OIDC door alone when only it is configured", async () => {
     await expect(providerIds({ ...NO_SSO, AUTH_OIDC_ID: "a" })).resolves.toEqual(["oidc"]);
   });
@@ -206,9 +189,8 @@ describe("providers — only what the box is configured for", () => {
   });
 
   it("registers NO provider on a Codefox-Auth box — the leg is its own routes, and Google must not be a back door", async () => {
-    // Even with a Google client present (it is also the calendar's client),
-    // there is no /api/auth/signin/google to sign in through once the console
-    // is the directory. Auth.js accepts an empty list; `authorized` still gates.
+    // The Google client may be set for the calendar, but there is no /api/auth/signin/google while the console is
+    // the directory.
     await expect(
       providerIds({ ...NO_SSO, AUTH_GOOGLE_ID: "g", CODEFOX_AUTH_ISSUER: "https://auth.codefox.ai" })
     ).resolves.toEqual([]);
@@ -227,9 +209,7 @@ describe("providers — only what the box is configured for", () => {
 });
 
 describe("the OIDC door", () => {
-  // The single sign-on door is plain OpenID Connect against whatever issuer the
-  // box names (Acme meet: Acme Identity). Its id fixes the callback the client
-  // registers, and PKCE, state and nonce are all checked.
+  // The id fixes the callback the client registers. PKCE, state and nonce are all checked.
   it("is a standard OIDC provider with id oidc, read from AUTH_OIDC_*", async () => {
     const { oidcProvider } = await import("../auth.config");
     const provider = oidcProvider({
@@ -251,9 +231,7 @@ describe("the OIDC door", () => {
 });
 
 describe("an external directory caps a session at a day from sign-in", () => {
-  // Auth.js re-issues a JWT session cookie on every request, so its maxAge
-  // alone is a sliding window: a busy tab would never go back to the identity
-  // provider, where a revoked grant is refused. The cap counts from sign-in.
+  // Auth.js re-issues the cookie on every request, so the cap must count from sign-in.
   async function gate(env: Record<string, string | undefined>, authedAt: unknown) {
     vi.resetModules();
     const prev = { ...process.env };
@@ -285,7 +263,7 @@ describe("an external directory caps a session at a day from sign-in", () => {
     expect(res).toBeInstanceOf(Response);
     expect(res.headers.get("location")).toBe("https://meet.example/signin");
     expect(res.headers.get("set-cookie") ?? "").toContain("authjs.session-token=;");
-    // A browser ignores a `__Secure-` cookie cleared without `Secure`, which kept the ended session alive.
+    // A browser ignores a `__Secure-` cookie cleared without `Secure`.
     expect(res.headers.get("set-cookie") ?? "").toMatch(/;\s*Secure/i);
   });
 

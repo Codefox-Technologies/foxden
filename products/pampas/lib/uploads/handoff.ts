@@ -9,24 +9,14 @@ import { alphabet, newId } from "@/lib/ids";
 import { draftRecipient, loadDraft, sessionMismatch } from "@/lib/responses/drafts";
 
 /**
- * "Sign on my phone" — Corsac Sign's handoff, on Pampas's draft model.
- *
- * A handoff row is a CAPABILITY, and a weak one on purpose. Anyone who can see
- * the desktop screen can photograph the QR, so the design assumes the pair
- * code is public the moment it is drawn:
- *
- *   1. A resolved handoff can do exactly one thing: deliver one PNG for one
- *      signature field of one draft. It cannot read the draft, cannot answer,
- *      cannot enumerate, and cannot be replayed.
- *   2. What the phone delivers is a PROPOSAL. The desktop session that minted
- *      the code looks at it and, if it accepts, pushes the bytes through the
- *      ordinary upload pipeline itself — so admission, sharp re-encode and
- *      quotas apply exactly as to a mark drawn on the desktop, and the file
- *      row is written by the authenticated draft, never by the phone.
- *   3. The phone authenticates nothing. Its only identifier is the code.
+ * Anyone who can see the desktop screen can photograph the QR, so the pair code is treated as public the moment it is
+ * drawn. A resolved handoff can only deliver one PNG for one signature field of one draft; it cannot read, answer,
+ * enumerate or be replayed.
+ * What the phone delivers is a proposal: the desktop session that minted the code uploads it through the ordinary
+ * pipeline, and the phone never writes the file row.
  */
 
-/** ~71 bits. Guessing is bounded by entropy plus the durable per-row counter, not by an IP limiter. */
+/** ~71 bits. Guessing is bounded by entropy, not by an IP limiter. */
 const PAIR_CODE_LENGTH = 12;
 const pairCode = () => randomId(PAIR_CODE_LENGTH, alphabet);
 
@@ -55,11 +45,8 @@ export const HANDOFF_STATUS: Record<string, number> = {
 type Fail = { ok: false; code: string };
 
 /**
- * The phone leg carries a mark over a link the signer reads off a screen. Over
- * plain http that link, and the PNG on it, are readable and rewritable by
- * anything on the path — so the feature does not exist without TLS, rather
- * than existing weakly. A loopback origin is the one exception: it never
- * leaves the machine, and it is how the feature is exercised in development.
+ * Over plain http the link and the PNG are readable and rewritable by anything on the path, so the feature does not
+ * exist without TLS. A loopback origin is the one exception.
  */
 export function handoffAvailable(origin = env().FORMS_ORIGIN): boolean {
   try {
@@ -96,10 +83,9 @@ export async function mintHandoff(
 }
 
 /**
- * Pair code → a handoff the phone may deliver to. Says the same thing for "no
- * such code", "expired" and "already used": a phone holding a guessed code
- * must not learn which guesses were close. A wrong guess counts against the
- * row it aimed at, durably; at the cap the row dies.
+ * The same answer for "no such code", "expired" and "already used": a phone holding a guessed code must not
+ * learn which guesses were close. Presenting an expired or used code counts against its row, durably; at the
+ * cap the row dies.
  */
 export async function resolveHandoff(code: string, now = new Date()): Promise<{ ok: true; id: string; expiresAt: string } | Fail> {
   const [row] = await db.select().from(signatureHandoffs).where(eq(signatureHandoffs.pairCode, code)).limit(1);
@@ -136,13 +122,8 @@ async function ownHandoff(resumeToken: string, handoffId: string, session: Respo
   return { ok: true as const, row };
 }
 
-export type HandoffState = "pending" | "captured" | "consumed" | "discarded";
+type HandoffState = "pending" | "captured" | "consumed" | "discarded";
 
-/**
- * The desktop's poll. Once captured, the proposal rides along as base64 so the
- * signer can look at it — this is the human gate, and the desktop needs the
- * bytes anyway to upload them if it says yes.
- */
 export async function handoffStatus(
   resumeToken: string, handoffId: string, session: RespondentSession | null = null, now = new Date(),
 ): Promise<{ ok: true; id: string; state: HandoffState; pngBase64?: string; capturedAt?: string } | Fail> {
@@ -156,12 +137,7 @@ export async function handoffStatus(
   };
 }
 
-/**
- * The human gate. `accept` only records that the desktop took the proposal —
- * the bytes reach a files row through the desktop's own upload, not here.
- * `discard` keeps the row (state only) so a dropped proposal leaves a trace
- * until the sweep. Either way the bytes are cleared: nothing outlives the decision.
- */
+/** The bytes are cleared either way. */
 export async function decideHandoff(
   resumeToken: string, handoffId: string, decision: "accept" | "discard", session: RespondentSession | null = null,
 ): Promise<{ ok: true } | Fail> {

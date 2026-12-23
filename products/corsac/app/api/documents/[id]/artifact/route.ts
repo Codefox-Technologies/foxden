@@ -3,13 +3,13 @@ import { extractMeta } from "@/lib/ceremony/http";
 import { db } from "@/lib/db/client";
 import { documentShareEmails } from "@/lib/documents/shares";
 import { getDocument } from "@/lib/documents/service";
-import { attachmentDisposition, latestRevision, recordAccess } from "@/lib/seal/verify";
+import { contentDisposition } from "@codefox/shared/files/serve";
+import { latestRevision, recordAccess } from "@/lib/seal/verify";
 import { getObject } from "@/lib/storage";
 
 /**
- * Dashboard download of the sealed artifact (latest revision) — session-guarded
- * and scoped to the document's owner (admins see all); the dashboard keeps
- * hiding tombstoned documents (the vtoken routes are the retention surface).
+ * Scoped by the document's access. Tombstoned documents stay hidden here; the vtoken routes are the retention
+ * surface.
  */
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const user = await requireApiUser();
@@ -27,7 +27,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     headers: {
       "content-type": "application/pdf",
       "content-length": String(bytes.length),
-      "content-disposition": attachmentDisposition(`${doc.title} (${doc.status === "completed" ? "signed" : doc.status}).pdf`),
+      "content-disposition": contentDisposition(`${doc.title} (${doc.status === "completed" ? "signed" : doc.status}).pdf`),
       "cache-control": "private, no-store",
     },
   });

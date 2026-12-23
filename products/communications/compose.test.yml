@@ -1,8 +1,9 @@
 services:
   postgres:
-    image: postgres:17-alpine
+    image: postgres:19-alpine
     container_name: communications-test-postgres
     environment:
+      PGDATA: /var/lib/postgresql/data
       POSTGRES_DB: communications_test
       POSTGRES_USER: communications_test
       POSTGRES_PASSWORD: communications_test

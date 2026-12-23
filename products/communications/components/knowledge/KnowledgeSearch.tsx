@@ -64,12 +64,6 @@ function verdict(passages: KnowledgePassage[]): { tone: string; text: string } {
   };
 }
 
-/**
- * The register's search box. Titles filter the list as you type and fuzzy
- * match in the menu; the text of every published and draft version is
- * searched on the server the way the assistant retrieves, so a staff member
- * can type a visitor's question and see what it would be answered from.
- */
 export function KnowledgeSearch({
   workspace,
   sources,

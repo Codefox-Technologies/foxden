@@ -10,7 +10,7 @@ const ICONS: Record<StandupBuiltinId, LucideIcon> = {
 };
 
 
-/** "6 Oct" or "6 to 10 Oct": the days a figure counts, as the dashboards print them. */
+/** "6 Oct" or "6 to 10 Oct". */
 function daysLabel(period: { from: string; to: string }): string {
   const day = (date: string, month: boolean) =>
     new Intl.DateTimeFormat("en-GB", { day: "numeric", ...(month ? { month: "short" } : {}), timeZone: "UTC" }).format(
@@ -29,13 +29,12 @@ function figureText(figure: StandupFigure): string {
   return (figure.value ?? 0).toLocaleString("en-GB");
 }
 
-/** The change in percent of the earlier count; none for coverage, or from zero. */
+/** In percent of the earlier count; none for coverage, or from zero. */
 function standupChange(now: StandupFigure, before: StandupFigure | undefined): number | null {
   if (!before || now.value === null || before.value === null || before.value === 0) return null;
   return Math.round(((now.value - before.value) / before.value) * 100);
 }
 
-/** One of the weekly standup's numbers, under its own title, against the same working days before when compared. */
 export function StandupPanel({ data, title, aside }: { data: StandupData; title: string; aside?: ReactNode }) {
   const before = data.previous;
   const coverage = data.coverage;

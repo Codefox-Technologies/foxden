@@ -1,80 +1,36 @@
 import "server-only";
-import { onMeetingFinished } from "@/features/server";
 import { probeBot, type BotEnded, type BotProbe } from "./bot";
-import { BOT_MAX_MEETING_SEC, getDb, STUCK_REASON_EMPTY } from "./db";
+import { BOT_MAX_MEETING_SEC, getDb, getMeetingById, listMeetingsWithoutTheirEnd, STUCK_REASON_EMPTY } from "./db";
 import { enqueueEnhance } from "./enhance-queue";
 import { publish } from "./live";
+import { notifyBotsLost } from "./notifications";
+import { enqueueRetranscribe } from "./retranscribe-queue";
+import { announceMeetingEnded } from "./suite-events";
 import { ACTIVE_STATUSES } from "./types";
 import { playgroundMaxMeetingSec } from "./playground-limits";
 import { applyStatus, autoTitleByBotId } from "./webhook-handlers";
 
 /**
- * Lost-bot reaper: settle a meeting whose bot has gone without saying so.
- *
- * A bot reports its own end ("done" or "failed") through a callback. When that
- * callback never lands (the app was restarting, or the bot-service process died
- * with the bot inside it), the row stays active until markStuckMeetingsFailed
- * (lib/db.ts) gives up on it at the bot's 4h cap plus 10 minutes. Until then the
- * meeting shows a live bot, and a call that captured an hour of transcript ends
- * as `failed` with no notes.
- *
- * So ask. Every sync tick probes each active meeting's own instance (probeBot)
- * and settles the row once that instance has said "gone" twice, at least
- * CONFIRM_AFTER_MS apart:
- *
- *  - With transcript: `done`, as the bot's own "done" would have left it
- *    (bot_id kept, so recording playback and a late append still resolve), plus
- *    `endedUnreported`. Then the webhook's "done" tail: extensions, title, notes.
- *  - Without: `failed` / capture_interrupted, the row markStuckMeetingsFailed
- *    writes for an empty meeting, plus `lostVia: "registry_404"`.
- *
- * Both of those are guesses at an end nobody reported. An instance that still
- * remembers the bot (bot-service/src/finishedOutcomes.ts) answers the 404 with
- * how it ended, and then the guess gives way to the bot's own report:
- *
- *  - `failed`: the bot's code and reason, through the status webhook's own
- *    applyStatus, plus `lostVia: "registry_ended"`. A join that was blocked
- *    reads as join_blocked, not as a capture that was interrupted.
- *  - `done`: `done` and the done tail, as above, whether or not anyone spoke,
- *    since that is what the bot's "done" would have written.
- *
- * Either way `data.captureStoppedAt` records when audio capture stopped on its
- * own, mid-call, if it did.
- *
- * A false reap would close a live meeting and write its notes from half a
- * transcript, so every rule leans one way. Only a registry 404 from the owning
- * instance counts as "gone"; "unknown" (timeout, unreachable, any other answer)
- * never reaps and never clears a sighting; "alive" clears it. A bot id never
- * re-enters a registry once it has left (each dispatch mints a new one), so the
- * second 404 confirms the first rather than guessing again.
- *
- * All of this leans on the registry holding a bot until its worker has sent
- * its last callback (bot-service/src/server.ts `drop`, after `runWorker`
- * settles). The hard cap breaks that: it aborts the worker and drops the entry
- * on a fixed timer, which can run out while the worker is still draining the
- * transcript and has yet to report "done". A 404 there means "finishing", so a
- * bot near its cap is never asked (CAP_MARGIN_MS). markStuckMeetingsFailed
- * stays as the fallback for whatever this cannot prove: those bots, rows with
- * no recorded instance, and instances that stopped answering.
+ * Settles a meeting whose bot has gone without reporting its end, by asking the bot's own instance each tick.
+ * With a transcript the row becomes `done` and gets its notes, without one `failed`; when the instance
+ * remembers the bot's own report, that decides instead.
+ * A false reap closes a live meeting and writes its notes from half a transcript. So only a registry 404 from
+ * the owning instance counts as "gone", and it takes two, at least CONFIRM_AFTER_MS apart. "unknown" never
+ * reaps and never clears a sighting; "alive" clears it. A bot id never re-enters a registry.
+ * A bot near its hard cap is never asked: its instance can drop it while the worker is still sending the
+ * transcript. markStuckMeetingsFailed (lib/db.ts) stays as the fallback for whatever this cannot prove.
  */
 
-/** A just-dispatched row may not carry its bot id yet; leave it alone. */
+/** A row just dispatched may not carry its bot id yet. */
 const MIN_AGE_MS = 2 * 60_000;
+/** The least time between the first "gone" coming back and the second being asked for. */
+const CONFIRM_AFTER_MS = 60_000;
 /**
- * The second "gone" must be asked for at least this long after the first one
- * came back. With a one-minute cron tick that settles a lost bot within about
- * two to three minutes of its registry entry going.
- */
-export const CONFIRM_AFTER_MS = 60_000;
-/**
- * How long before its hard cap a bot stops being asked, measured from the
- * current bot's `botDispatchedAt` (or `started_at` on a row without one). The
- * cap's clock starts on the bot-service, which can be earlier than either: by
- * the dispatch round trip for `botDispatchedAt`, by up to DISPATCH_LEAD_MS for
- * a calendar row's `started_at`. This covers both with room to spare.
+ * Not asked this long before its cap. The cap's clock starts on the bot-service, earlier than our
+ * `botDispatchedAt` or a calendar row's `started_at` by up to DISPATCH_LEAD_MS.
  */
 export const CAP_MARGIN_MS = 5 * 60_000;
-/** Probes in flight at once, so a hung instance cannot hold the tick for long. */
+/** So a hung instance cannot hold the tick for long. */
 const PROBE_CONCURRENCY = 4;
 
 interface Candidate {
@@ -84,43 +40,34 @@ interface Candidate {
   origin: string;
 }
 
-/** When each meeting's current bot was first reported gone. */
 interface Sighting {
   botId: string;
-  /** When that first 404 came back. */
   at: number;
-  /** How the bot ended, if that 404 said. */
   ended?: BotEnded;
 }
 
 interface Probe extends BotProbe {
-  /** When the request went out: the earliest the answer can describe. */
+  /** The earliest the answer can describe. */
   askedAt: number;
-  /** When it came back: the latest. */
+  /** The latest it can describe. */
   at: number;
 }
 
-// globalThis so dev hot-reload and route-bundle duplication share one map (same
-// pattern as lib/enhance-queue.ts). Lost on restart, which only costs a minute.
+// globalThis, so dev hot reload and duplicated route bundles share one map. A restart only costs a minute.
 const globalForReaper = globalThis as unknown as { __lostBotSightings?: Map<string, Sighting> };
 function sightings(): Map<string, Sighting> {
   return (globalForReaper.__lostBotSightings ??= new Map());
 }
 
-/**
- * One pass. Returns how many meetings it settled. A no-op without a database:
- * the in-memory store is a dev fallback, and markStuckMeetingsFailed covers it.
- */
+/** Returns how many it settled. Does nothing without a database. */
 export async function reconcileLostBots(): Promise<number> {
   const db = getDb();
   if (!db) return 0;
   const cutoff = new Date(Date.now() - MIN_AGE_MS).toISOString();
-  // The playground ends a call sooner (lib/playground.ts), so its bots near
-  // THAT cap are the ones draining, and are left alone the same way.
+  // The playground ends a call sooner, so the margin counts from that cap.
   const capSec = Math.min(BOT_MAX_MEETING_SEC, playgroundMaxMeetingSec() ?? BOT_MAX_MEETING_SEC);
   const capCutoff = new Date(Date.now() - (capSec * 1000 - CAP_MARGIN_MS)).toISOString();
-  // TEXT comparisons against Z bounds, as in markStuckMeetingsFailed and
-  // findKnockingBotOnLink.
+  // TEXT comparisons against Z bounds, as in markStuckMeetingsFailed and findKnockingBotOnLink.
   const rows = await db<Candidate[]>`
     select id, org_id, bot_id, data->>'botOrigin' as origin
       from meetings
@@ -131,8 +78,7 @@ export async function reconcileLostBots(): Promise<number> {
        and coalesce(data->>'botDispatchedAt', started_at) > ${capCutoff}`;
 
   const seen = sightings();
-  // A meeting that left the candidate set (settled, or its bot was stopped)
-  // takes its sighting with it.
+  // A meeting that settled, or whose bot was stopped, takes its sighting with it.
   const current = new Set(rows.map((r) => r.id));
   for (const id of seen.keys()) if (!current.has(id)) seen.delete(id);
 
@@ -153,13 +99,11 @@ export async function reconcileLostBots(): Promise<number> {
   let settled = 0;
   for (const [i, row] of rows.entries()) {
     const { answer, ended, askedAt, at } = probes[i];
-    // A rejoin gives the meeting a new bot, and a sighting of the old one says
-    // nothing about it.
+    // A sighting of the old bot says nothing about a new one.
     const prior = seen.get(row.id);
     const first = prior?.botId === row.bot_id ? prior : undefined;
     if (answer === "alive") {
-      // Impossible after a genuine 404, so worth a line: the two-404 rule just
-      // stopped a false reap.
+      // Impossible after a genuine 404, so it is logged: the two-404 rule just stopped a false reap.
       if (first) {
         console.warn(`[reaper] meeting=${row.id} bot=${row.bot_id}: answered again after a 404; sighting cleared`);
       }
@@ -172,12 +116,10 @@ export async function reconcileLostBots(): Promise<number> {
       console.log(`[reaper] meeting=${row.id} bot=${row.bot_id}: not in its instance's registry; confirming`);
       continue;
     }
-    // From the first answer's return to this one's request, so the two 404s are
-    // at least CONFIRM_AFTER_MS apart however long either probe took.
+    // From the first answer's return to this request, so the two are far enough apart however long a probe took.
     if (askedAt - first.at < CONFIRM_AFTER_MS) continue;
     seen.delete(row.id);
-    // The latest word on the end, or the first 404's if the instance has
-    // forgotten since (a restart empties its memory).
+    // The first 404's word if the instance has forgotten since: a restart empties its memory.
     const end = ended ?? first.ended;
     const outcome = await reap(row, end);
     if (!outcome) continue;
@@ -187,30 +129,25 @@ export async function reconcileLostBots(): Promise<number> {
       : "the bot never reported its end";
     console.log(`[reaper] meeting=${row.id} bot=${row.bot_id}: settled as ${outcome}, ${why}`);
     if (row.org_id) publish(row.org_id, { topic: "meeting", id: row.id });
-    // Off the tick: a title is a model call, and the calendar dispatch that
-    // follows in this tick should not wait on it.
+    // Off the tick: a title is a model call, and the calendar dispatch must not wait on it.
     if (outcome === "done") void finish(row);
   }
   return settled;
 }
 
 /**
- * Settle one row, guarded by its id, its bot and an active status, so a "done"
- * that arrived since the probe (or a rejoin that swapped the bot) wins. Which
- * of the two outcomes is decided inside each statement, not from an earlier
- * read, so a segment that lands in between cannot fail a meeting that spoke.
- * With the bot's own `ended`, that decides instead.
+ * Guarded by its id, its bot and an active status, so a late "done" or a rejoin wins. The outcome is decided
+ * inside each statement, so a segment that lands in between cannot fail a meeting that spoke.
  */
 async function reap(row: Candidate, ended: BotEnded | undefined): Promise<"done" | "failed" | null> {
   const db = getDb()!;
-  // jsonb_strip_nulls drops the key, rather than writing a null, when capture
-  // never stopped on its own (or the instance did not say).
+  // jsonb_strip_nulls drops the key when capture never stopped by itself.
   const stoppedAt = ended?.captureStoppedAt ? new Date(ended.captureStoppedAt).toISOString() : null;
   const stopped = db`jsonb_strip_nulls(jsonb_build_object('captureStoppedAt', ${stoppedAt}::text))`;
 
   if (ended?.status === "failed") {
-    // Claim the row first, under the same guard as below; applyStatus is keyed
-    // by bot id alone, so it must not run once the row has settled otherwise.
+    // Claimed first under the same guard: applyStatus is keyed by bot id alone, so it must not run once the row
+    // has settled otherwise.
     const claimed = await db`
       update meetings
          set data = data || jsonb_build_object('lostVia', 'registry_ended') || ${stopped}
@@ -236,8 +173,7 @@ async function reap(row: Candidate, ended: BotEnded | undefined): Promise<"done"
             or exists (select 1 from transcript_segments s where s.meeting_id = meetings.id))`;
   if (done.count > 0) return "done";
   if (ended) return null;
-  // bot_id nulled as markStuckMeetingsFailed does: a row declared dead must
-  // stop accepting appends, or it contradicts its own status.
+  // bot_id is nulled so a row declared dead stops accepting transcript.
   const failed = await db`
     update meetings
        set status = 'failed',
@@ -252,13 +188,15 @@ async function reap(row: Candidate, ended: BotEnded | undefined): Promise<"done"
      where id = ${row.id} and bot_id = ${row.bot_id}
        and status in ${db([...ACTIVE_STATUSES])}
        and not exists (select 1 from transcript_segments s where s.meeting_id = meetings.id)`;
-  return failed.count > 0 ? "failed" : null;
+  if (failed.count === 0) return null;
+  const lost = await getMeetingById(row.id);
+  if (lost) await notifyBotsLost([lost]);
+  return "failed";
 }
 
-/** The bot webhook's "done" tail (app/api/webhooks/bot/route.ts), in its order. */
+/** The same steps and order as app/api/webhooks/bot/route.ts on "done". */
 async function finish(row: Candidate): Promise<void> {
   try {
-    await onMeetingFinished({ botId: row.bot_id });
     // A title failure must not cost the meeting its notes.
     await autoTitleByBotId(row.bot_id).catch((err) =>
       console.warn(`[reaper] meeting=${row.id}: title failed: ${err instanceof Error ? err.message : String(err)}`),
@@ -268,4 +206,31 @@ async function finish(row: Candidate): Promise<void> {
   } catch (err) {
     console.warn(`[reaper] meeting=${row.id}: finish failed: ${err instanceof Error ? err.message : String(err)}`);
   }
+}
+
+const UNFINISHED_AFTER_MS = 5 * 60_000;
+const UNFINISHED_WITHIN_MS = 24 * 60 * 60_000;
+
+/** Meetings that ended, had their end claimed, and never got notes. Returns how many. */
+export async function finishInterruptedMeetings(now: Date = new Date()): Promise<number> {
+  const ids = await listMeetingsWithoutTheirEnd(new Date(now.getTime() - UNFINISHED_WITHIN_MS).toISOString());
+  let started = 0;
+  for (const id of ids) {
+    if (await enqueueRetranscribe(id)) started++;
+    else await announceMeetingEnded(id);
+  }
+  if (started > 0) console.log(`[reaper] started the notes of ${started} meeting(s) a restart had left without`);
+  return started;
+}
+
+/**
+ * Once per start, a few minutes in, when the process this one replaced is certainly gone: the end is claimed
+ * in the database but worked on in memory.
+ */
+export function startInterruptedMeetingRecovery(): void {
+  setTimeout(() => {
+    void finishInterruptedMeetings().catch((err) =>
+      console.warn(`[reaper] looking for interrupted meetings failed: ${err instanceof Error ? err.message : String(err)}`),
+    );
+  }, UNFINISHED_AFTER_MS).unref();
 }

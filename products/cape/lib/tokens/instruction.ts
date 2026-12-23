@@ -1,5 +1,4 @@
 import { createHash, randomBytes } from "node:crypto";
-import { safeEqual } from "@codefox/shared/crypto/purpose-keys.ts";
 import { and, eq, isNull, sql } from "drizzle-orm";
 
 import { db, type DbOrTx } from "@/lib/db/client";
@@ -10,31 +9,11 @@ import { driverConfig } from "@/lib/driver/config";
 import type { DriverId } from "@/lib/driver/types";
 
 /**
- * The instruction token (`05` v3 OB-9, `06` r2 OBS-24).
- *
- * A TwiML webhook is a **request, not an observation occurrence**. OB-1 still
- * requires a receipt for every presentation; it is not deduplicated. Its
- * idempotency is this token: single-use,
- * generation-bound, minted into the voice URL we hand Twilio, and **refused**
- * on a second presentation.
- *
- * Refused, not deduplicated, is the whole point. Two different things present a
- * spent token:
- *
- *  - an **authenticated retry for the same bound call** — same signature, same
- *    token, same call identity: a lost-response redelivery, which OB-9 would
- *    allow to be answered with the same plan at the same revision; and
- *  - **reuse by another call**, which is always refused.
- *
- * Freeze correction `9C` B settles which way the doubt runs: until experiment
- * XP-13 establishes which delivered fields actually identify the same bound
- * call across a Twilio retry, **both are refused**. The refusal stands until
- * the distinction is established, never the other way round — so this module
- * refuses every second presentation and records why, and `boundCallIdentity`
- * below is the seam XP-13 will fill rather than a behaviour it already has.
+ * A second presentation is refused, not deduplicated. It may be a genuine retry for the same call, but no delivered
+ * field is proven to tell that from reuse by another call, so both are refused.
  */
 
-export type InstructionPurpose = "inbound" | "agent-join" | "originate" | "fallback";
+type InstructionPurpose = "inbound" | "agent-join" | "originate" | "fallback";
 
 export interface MintArgs {
   interactionId: string;
@@ -46,7 +25,6 @@ export interface MintArgs {
   planRevision: number;
   purpose: InstructionPurpose;
   ttlSeconds?: number;
-  /** OB-8: full initial document, sealed by the decision owner before insertion. */
   documentPlan?: (credential: MintedToken) => Record<string, unknown>;
 }
 
@@ -70,10 +48,8 @@ export type SpendResult =
   | { status: "refused"; reason: "unknown" | "expired" | "already_spent" | "purpose_mismatch" | "call_mismatch" | "stale_generation" | "authority_revoked" | "unsupported_purpose" | "driver_not_instance_driver" };
 
 /**
- * A voice URL can sit in Twilio's logs, in a support ticket and in a previously
- * delivered TwiML document, so the token is a secret with real entropy rather
- * than an id, and only its hash is stored — a database read cannot mint a token
- * that passes.
+ * A voice URL can sit in Twilio's logs or a support ticket, so the token has real entropy and only its hash is
+ * stored.
  */
 const TOKEN_BYTES = 32;
 const DEFAULT_TTL_SECONDS = 15 * 60;
@@ -108,10 +84,8 @@ export async function mintInstructionToken(args: MintArgs, writer: DbOrTx = db):
 
 export interface InstructionUse {
   /**
-   * DT C4: the driver of the route the token was presented on (never the
-   * body). The engine binds legs only under the instance driver, so a spend
-   * from another driver's route is refused by name rather than falling
-   * through to a binding miss in the other driver's namespace.
+   * The driver of the route the token was presented on, never one from the body. The engine binds legs only under the
+   * instance driver, so another driver's route is refused by name.
    */
   driver: DriverId;
   /** Handler-owned expectations, never read from the token being presented. */
@@ -124,9 +98,8 @@ export interface InstructionUse {
 }
 
 /**
- * OB-9 / GEN-3 / 9L A5: spending is an authorization transaction. Lock the
- * token and every authority row so revocation cannot race the authorization.
- * Check expiry with the DB clock AFTER lock acquisition, never transaction now().
+ * Lock the token and every authority row so revocation cannot race the authorization, and check expiry with the DB
+ * clock AFTER the locks, never with transaction now().
  */
 export async function spendInstructionToken(token: string, expected: InstructionUse): Promise<SpendResult> {
   if (expected.driver !== driverConfig().id) return { status: "refused", reason: "driver_not_instance_driver" };
@@ -176,28 +149,4 @@ export async function spendInstructionToken(token: string, expected: Instruction
       routingGeneration: row.routingGeneration, purpose: row.purpose,
     };
   });
-}
-
-/**
- * The XP-13 seam.
- *
- * OB-9 permits answering a **lost-response redelivery for the same bound call**
- * with the same plan, and that is worth having: without it, a dropped response
- * turns a live call into a fallback. But it requires knowing which delivered
- * fields identify the same bound call across a Twilio retry, and we do not yet
- * — `I-Twilio-Idempotency-Token` explicitly does not, since Twilio documents it
- * as the way to *distinguish* retries [T14].
- *
- * Until XP-13 answers that, this returns `false` for everything and every
- * second presentation is refused. It exists as a named function so the
- * experiment has somewhere to land and so a reader can see the rule is
- * deliberate rather than missing.
- */
-export function isSameBoundCall(_spentTokenId: string, _presented: URLSearchParams): boolean {
-  return false;
-}
-
-/** Constant-time compare, for callers matching a token against a known value. */
-export function sameToken(a: string, b: string): boolean {
-  return safeEqual(a, b);
 }

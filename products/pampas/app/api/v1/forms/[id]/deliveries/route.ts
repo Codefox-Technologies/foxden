@@ -17,12 +17,6 @@ function serializeAttempt(row: DeliveryAttempt) {
   return { ...row, at: row.at.toISOString() };
 }
 
-/**
- * GET /api/v1/forms/{id}/deliveries — the form's delivery log across all its
- * destinations, the `listDeliveryLog` row shape (`{ delivery, attempts }`),
- * keyset-paginated on (created_at, id) DESC (plan 9 ruling 6). The query is
- * `listFormDeliveryLog`, shared with MCP's `get_delivery_log`.
- */
 export async function GET(req: Request, ctx: Ctx): Promise<Response> {
   const gate = await apiGate(req, "read");
   if (gate instanceof Response) return gate;

@@ -4,10 +4,6 @@ import { resendInviteAction } from "@/app/(dashboard)/documents/actions";
 import { copyText } from "@/packages/brand/react/copy";
 import { RowActions } from "@/packages/brand/react/RowActions";
 
-/**
- * A pending signer's ⋯: copy their signing link, or re-send their invite.
- * Each entry is offered only where the page decided it applies.
- */
 export default function RecipientActions({
   docId,
   recipientId,

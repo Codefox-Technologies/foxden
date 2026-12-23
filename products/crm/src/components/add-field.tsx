@@ -9,12 +9,6 @@ import { Field, Input, Select, Textarea, Th } from "@/components/ui";
 import { createCustomFieldAction } from "@/app/(crm)/settings/customize/actions";
 import { CUSTOM_FIELD_TYPES, LINK_TARGETS, LISTED, type CustomEntity } from "@/modules/custom-fields/values";
 
-/**
- * The one "add a field" form (Corwin), wherever an admin adds one:
- * Settings → Customize, a list's "+" column and a record's Fields card (Corwin,
- * configurability where people work). A new field is a column on its
- * list from the start, as in Twenty; the box takes it off.
- */
 export function AddFieldButton({
   entity,
   noun,
@@ -23,7 +17,6 @@ export function AddFieldButton({
   className,
 }: {
   entity: CustomEntity;
-  /** The record type in the instance's word: "leads". */
   noun: string;
   label?: string;
   variant?: "secondary" | "link" | "icon";
@@ -79,7 +72,6 @@ export function AddFieldButton({
   );
 }
 
-/** The admin's "+" at the end of a list's header row (Corwin): a field added right there becomes a column at once. */
 export function AddFieldTh({ entity, noun }: { entity: CustomEntity; noun: string }) {
   return (
     <Th className="w-12 !px-2 text-center" data-add-field="">

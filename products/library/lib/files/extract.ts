@@ -1,37 +1,16 @@
 /**
- * Text extraction and credential scanning for one file version (design §5.4, §15.1, §16.4), run by
- * the extractor (`lib/files/worker.ts`) from the job `insertVersion` enqueued, never inline in an
- * upload. It follows Fennec's `content.ts`: the bytes are read by the shared reader in a child process
- * with a heap ceiling, a deadline and a cap on the text (`readDocument`), which also scans the text and
- * puts a marker where each credential value was, so the stored text never holds one.
- *
- * An artifact's version (§10) is read here too (`readArtifact`): its visible text for search, its source
- * and text assets for credentials.
- *
- * What it writes is `file_texts` (0005), the table search indexes:
- * - `scanned`, with the text (redacted), for a PDF with a text layer, a Word, PowerPoint or Excel file
- *   (DOCX, PPTX, XLSX; the last two, `@codefox/shared/files/office.ts`), or UTF-8 text;
- * - `not-scanned`, with why: `too-large` (over the shared extractor's 10 MB), `no-text-layer` (a
- *   scanned PDF: there is no OCR yet), `unsupported-type` (an image, a video, an archive...) or
- *   `failed` (the reader ran out of memory or time, or could not parse it).
- *
- * XML is text: an SVG with an XML prolog, which the sniffer calls `application/xml`, is read and
- * scanned as text, as one without a prolog (`text/plain`) always was.
- *
- * **An unreadable file is never treated as clean.** A file version is flagged from the moment it is
- * made (`insertVersion`); a clean scan clears the flag, a scan that finds a credential keeps it and
- * tells the version's authors and the space's managers (an outbox event), and a file that was not
- * scanned stays flagged until an admin releases it (lib/files/release.ts, which says which of the two
- * holds a version back). A picture or a film is the exception (`heldWhenNotScanned`, owner):
- * it has no text to hold a credential, so not scanning it holds nothing, whatever its size.
- *
- * A version is read once, with one exception: one this extractor once called `unsupported-type` whose
- * type it now reads (a deck or a workbook earlier, queued again by 0050) is read again.
+ * Text extraction and credential scanning for one file version, run by the extractor, never inline in an
+ * upload. The bytes are read in a child process with a memory ceiling, a deadline and a cap on the text,
+ * and a marker replaces each credential, so the stored text never holds one. It writes `file_texts`:
+ * `scanned`, or `not-scanned` with why.
+ * An unreadable file is never treated as clean: a version is flagged from the moment it is made, only a
+ * clean scan clears it, and one not scanned stays flagged until an admin releases it. A picture or a film
+ * has no text to hold a credential, so it is not held (`heldWhenNotScanned`).
+ * A version is read once, except one called `unsupported-type` whose type is now read. An SVG with an XML
+ * prolog is sniffed as `application/xml` and read as text.
  */
-import path from "node:path";
 import { findCredentials, redactCredentials } from "@codefox/shared/files/credentials.ts";
-import { PPTX_MIME, XLSX_MIME } from "@codefox/shared/files/office.ts";
-import { readDocument } from "@codefox/shared/files/read-document.ts";
+import { PPTX_MIME, XLSX_MIME, readDocument } from "@codefox/shared/files/read-document.ts";
 import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { artifactAssets, blobs, fileTexts, pages, renders, versions, type NotScannedReason } from "@/lib/db/schema";
@@ -44,31 +23,22 @@ import { DOCX_MIME } from "./blobs";
 import { heldWhenNotScanned } from "./types";
 import type { BlobStore } from "./store";
 
-/** The shared extractor's limit (`EXTRACT_MAX_INPUT_BYTES` in packages/shared/src/files/extract.ts): it reads no more. */
+/** The most of a file the reader is given: it reads no more. */
 export const EXTRACT_MAX_BYTES = 10 * 1024 * 1024;
 /** The most text one version keeps (Fennec's `MAX_STORED_CHARS`): past it the text is cut, the file kept whole. */
-export const MAX_STORED_CHARS = 10_000_000;
-/** One reader's heap ceiling and deadline. */
-export const READ_MEMORY_MB = 512;
-export const READ_TIMEOUT_MS = 60_000;
+const MAX_STORED_CHARS = 10_000_000;
+/** One reader's memory ceiling and deadline. */
+const READ_MEMORY_MB = 512;
+const READ_TIMEOUT_MS = 60_000;
 
-/**
- * Where the reader's worker is: beside the shared package's source, which the image carries at
- * `packages/shared` under the working directory as a checkout does through the symlink (Fennec's
- * `READ_WORKER`, for the same reason: a bundle's `import.meta.url` does not point at the package).
- */
-const READ_WORKER = path.join(process.cwd(), "packages", "shared", "src", "files", "read-document.worker.ts");
-
-/** The reader; replaceable in a test that must not start a process. */
-export const reader = { read: readDocument };
+const reader = { read: readDocument };
 
 export type Extraction = { status: "scanned"; text: string; hits: Array<{ kind: string; line: number }> } | { status: "not-scanned"; reason: NotScannedReason };
 
 /** XML (an SVG with its prolog among it), which the sniffer names but which is text to read and scan. */
 const XML_TYPES: ReadonlySet<string> = new Set(["application/xml", "image/svg+xml"]);
 
-/** The types the shared extractor reads; anything else is not sent to it. */
-export const readableType = (contentType: string) =>
+const readableType = (contentType: string) =>
   contentType === "application/pdf" || contentType === DOCX_MIME || contentType === PPTX_MIME || contentType === XLSX_MIME || contentType.startsWith("text/") || XML_TYPES.has(contentType);
 
 async function readAll(stream: AsyncIterable<Uint8Array>): Promise<Buffer> {
@@ -77,14 +47,13 @@ async function readAll(stream: AsyncIterable<Uint8Array>): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
-/** What one blob holds, read in the child process. */
-export async function readBlob(store: BlobStore, blob: { hash: string; size: number; contentType: string }): Promise<Extraction> {
+async function readBlob(store: BlobStore, blob: { hash: string; size: number; contentType: string }): Promise<Extraction> {
   if (blob.size > EXTRACT_MAX_BYTES) return { status: "not-scanned", reason: "too-large" };
   if (!readableType(blob.contentType)) return { status: "not-scanned", reason: "unsupported-type" };
   const bytes = await readAll(await store.read(blob.hash));
   const read = await reader.read(
     { bytes },
-    { maxInputBytes: EXTRACT_MAX_BYTES, maxChars: MAX_STORED_CHARS, maxMemoryMb: READ_MEMORY_MB, timeoutMs: READ_TIMEOUT_MS, workerPath: READ_WORKER },
+    { maxInputBytes: EXTRACT_MAX_BYTES, maxChars: MAX_STORED_CHARS, maxMemoryMb: READ_MEMORY_MB, timeoutMs: READ_TIMEOUT_MS },
   );
   if ("error" in read) {
     if (read.error === "document_too_large") return { status: "not-scanned", reason: "too-large" };
@@ -98,13 +67,11 @@ export async function readBlob(store: BlobStore, blob: { hash: string; size: num
 }
 
 /**
- * An artifact's version (§10): what a reader sees of it, as text, for search, and its source and every
- * file its folder holds that a scan reads, scanned for credentials, as its save scanned them. A file its page
- * uses that is over the size a scan reads leaves the version not scanned; a file of another kind that large is
- * passed over, since no page is ever sent it and an agent is held from it where the folder is handed back. Read here rather than in a child process: it is HTML,
- * parsed by the standard's own parser in linear time, and bounded by the same 10 MB.
+ * A file its page uses that is over the size a scan reads leaves the version not scanned; one of another
+ * kind is passed over, since no page is ever sent it and an agent is held from it at download. Read here
+ * rather than in a child process: it is HTML, parsed in linear time and bounded by the same size.
  */
-export async function readArtifact(db: Db, store: BlobStore, v: { versionId: string; hash: string; size: number }): Promise<Extraction> {
+async function readArtifact(db: Db, store: BlobStore, v: { versionId: string; hash: string; size: number }): Promise<Extraction> {
   if (v.size > EXTRACT_MAX_BYTES) return { status: "not-scanned", reason: "too-large" };
   const html = await readText(store, v.hash);
   const hits = findCredentials(html);
@@ -123,8 +90,8 @@ export async function readArtifact(db: Db, store: BlobStore, v: { versionId: str
 }
 
 /**
- * Whether a version stays flagged once read (see the header): it holds something shaped like a credential, it is a
- * PDF made of a flagged page (`inherited`), or it was not scanned, unless it is a picture or a film.
+ * It holds something shaped like a credential, it is a PDF made of a flagged page (`inherited`), or it was
+ * not scanned, unless it is a picture or a film.
  */
 export const heldAfterRead = (outcome: Extraction, contentType: string, inherited: boolean): boolean =>
   (outcome.status === "not-scanned" && heldWhenNotScanned(contentType)) || (outcome.status === "scanned" && outcome.hits.length > 0) || inherited;

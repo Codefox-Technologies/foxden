@@ -1,9 +1,8 @@
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from "node:crypto";
 
 /**
- * AES-256-GCM secretbox for at-rest secrets. scrypt with a fixed per-product salt
- * (domain separation; the app secret is already ≥ 32 chars).
- * Box format: `v1:<iv b64>:<tag b64>:<ciphertext b64>`.
+ * AES-256-GCM for at-rest secrets. scrypt with a fixed per-product salt (domain separation; the app secret is
+ * already ≥ 32 chars). Box format: `v1:<iv b64>:<tag b64>:<ciphertext b64>`.
  */
 
 const IV_BYTES = 12;
@@ -43,7 +42,7 @@ export function legacyPacked(encoding: "base64" | "base64url"): LegacyReader {
   };
 }
 
-/** Legacy: `<iv b64>.<tag b64>.<ciphertext b64>` (Cloud's provisioning secrets). */
+/** Legacy: `<iv b64>.<tag b64>.<ciphertext b64>`. */
 export const legacyDotted: LegacyReader = (box) => {
   const parts = box.split(".");
   if (parts.length !== 3 || !parts.every((p) => /^[A-Za-z0-9+/]*={0,2}$/.test(p))) return null;

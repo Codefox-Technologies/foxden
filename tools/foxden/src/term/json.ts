@@ -14,18 +14,19 @@
  *          → <the exact command that fixes it>   <what it will do>
  *    First line always carries the `foxden <command>: ` prefix; `→` lines are indented two spaces, and `failJson`
  *    derives `hints` from them: an affordance written any other way is invisible to a machine caller.
- * 2. `→` IS THE ONLY AFFORDANCE GRAMMAR (not `Next:`, not an inline "run `foxden init`"). Two adjacent arrow lines
+ * 2. `→` IS THE ONLY AFFORDANCE GRAMMAR (not `Next:`, not an inline "run `foxden install`"). Two adjacent arrow lines
  *    pad their second column from the actual command length: see `commands/laptop.ts`.
  * 3. PREFIX + LOWERCASE ON STDERR: `foxden <command>: <lowercase>`. Sentence case is for success on stdout.
- * 4. PRODUCT NAMES, NEVER MANIFEST IDS: `Arctic`, not `recall`. `catalog.ts`'s `displayWord`/`canonicalProductId`
- *    are the only conversion; a path on disk (`/opt/recall`) is a supporting fact, never the name.
+ * 4. AN APP GOES BY WHAT IT IS FOR: `Customers`, never `Fennec` alone and never the id `fennec`. `catalog.ts`'s
+ *    `plainName`, `fullName` ("Customers (Fennec)", once, where the product's name helps) and `displayWord` (what a
+ *    person types) are the only conversions; a path on disk (`/opt/recall`) is a supporting fact, never the name.
  * 5. NO PRD CITATIONS OR INTERNAL DOCUMENT REFERENCES: they name a document the customer cannot open.
  * 6. THE BANNED NOUNS (audit 12 §H4), unless the same line says what they mean: sovereignty matrix · eject runner ·
- *    manifest · health gate · the .env contract · sizing floor · co-tenants · tier · updater sidecar · preflight ·
+ *    manifest · health gate · the .env contract · sizing floor · co-tenants · tier · box updater · preflight ·
  *    one-shot · check id tuples · the bare `kind` words (prompted, derived, generated, unmanaged, immutable, fixed).
  *    A poetic name may survive as a subtitle after the plain description in that command's own `--help`: never as
- *    the only definition, and never in the top-level help or launcher.
- * 7. TWO WORDS FOR TWO THINGS: **box** is the server being operated, **this machine** is where foxden runs.
+ *    the only definition, and never in the top-level help or the first screen.
+ * 7. TWO WORDS FOR TWO THINGS: **the server** is what is looked after, **this computer** is where foxden runs.
  * 8. QUOTE EVERY INTERPOLATED USER VALUE (`"${truncateArg(word)}"`): it stops an RTL or CJK argument reordering the
  *    sentence, and reads as data. */
 
@@ -39,6 +40,8 @@ export const SCHEMA_VERSION = 1;
 
 /** Set while `captureJson` is collecting instead of printing. */
 let sink: ((doc: unknown) => void) | null = null;
+/** Set while a captured run's prose is dropped too: its caller reads the document and says what matters. */
+let hushed = false;
 
 /** Where a command writes its one document. A command run inside another's document takes this as a dep (`DoctorDeps.emit`). */
 export type EmitJson = (doc: unknown) => void;
@@ -66,15 +69,17 @@ export function collectJson(): { emit: EmitJson; docs: unknown[] } {
 
 /** Runs `fn` with every `emitJson` collected rather than written. Tracker 1.22 moved `doctor` onto an injected `emit`
  * (`collectJson`); this is the fallback for a command with no such seam (only a `connect` test). Caveat: `sink` is
- * process-wide, so two commands emitting concurrently interleave: give the command an `emit` dep instead. */
-export async function captureJson<T>(fn: () => Promise<T>): Promise<[T, unknown[]]> {
+ * process-wide, so two commands emitting concurrently interleave: give the command an `emit` dep instead. `hush` drops
+ * what the run says on stderr as well: a look whose caller reads the documents and says what matters itself. */
+export async function captureJson<T>(fn: () => Promise<T>, opts: { hush?: boolean } = {}): Promise<[T, unknown[]]> {
   const docs: unknown[] = [];
-  const previous = sink;
+  const before = { sink, hushed };
   sink = (doc) => docs.push(doc);
+  hushed = hushed || opts.hush === true;
   try {
     return [await fn(), docs];
   } finally {
-    sink = previous;
+    ({ sink, hushed } = before);
   }
 }
 
@@ -140,6 +145,7 @@ export function refuseThrough(
 
 /** Prose on stderr: the choke point every refusal passes through, which is why the ASCII fold lives here. */
 export function note(msg: string, role: Role | undefined, caps: Capabilities): void {
+  if (hushed) return;
   const text = fitNote(caps, asciify(caps, msg));
   defaultStreams().err(`${role ? paint(caps, text, role) : text}\n`);
 }

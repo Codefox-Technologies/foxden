@@ -1,19 +1,8 @@
 /**
- * Ask's evaluation (phase 4; lib/ask/eval.ts says what it checks): a fixture library, in an organisation of its own,
- * run through the model this environment is configured for, ten questions asked as one person.
- *
- *   node --import tsx scripts/ask-eval.ts
- *
- * Fails when any citation is outside the readable set (structural: one is enough), or when the expected page is cited
- * for fewer than 8 of the 10 questions. Prints each question, what it cited and why it passed or not.
- *
- * Everything comes from the environment, as Library's own (lib/config/env.ts):
- *   DATABASE_URL                   a database named for tests (`..._test`), migrated (`npm run db:test` prints one).
- *                                  The fixture is written into it, as a new organisation each run.
- *   the AI:
- *     CODEFOX_AUTH_ORIGIN +        Foxden Admin's gateway, by tier, as Library calls it (Admin holds this secret as
- *     CODEFOX_AUTH_FEED_SECRET     FEED_SECRET_LIBRARY, and its own provider key and models)
- *   BASE_URL, APP_SECRET           as the app's; defaulted here when unset, since nothing is served
+ * node --import tsx scripts/ask-eval.ts
+ * DATABASE_URL must be a migrated test database: each run writes a new organisation into it. AI goes
+ * through the connected Foxden Admin. Fails when one citation is outside the readable set, or the expected
+ * page is cited for fewer than 8 of 10 questions.
  */
 import { randomBytes } from "node:crypto";
 

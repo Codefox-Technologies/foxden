@@ -3,10 +3,8 @@ import { getDb } from "./db";
 import type { GlossaryEntry } from "./glossary";
 
 /**
- * The stored half of the meeting glossary (`org_glossary_terms` in
- * lib/schema.pg.sql). The settings page edits the list as one thing, so a save
- * replaces it whole, in one transaction: a reader never sees half of an edit.
- * With no DATABASE_URL a process Map stands in, like lib/org-brand.ts.
+ * A save replaces the whole list in one transaction, so a reader never sees half an edit. Without DATABASE_URL
+ * a process Map stands in.
  */
 
 export interface StoredGlossary {
@@ -45,7 +43,7 @@ export async function getGlossary(orgId: string): Promise<StoredGlossary> {
   };
 }
 
-/** The entries alone, for the enhance job. A failed read is no glossary, never a failed job. */
+/** For the enhance job: a failed read is no glossary, never a failed job. */
 export async function glossaryEntries(orgId: string | null | undefined): Promise<GlossaryEntry[]> {
   if (!orgId) return [];
   try {
@@ -56,7 +54,7 @@ export async function glossaryEntries(orgId: string | null | undefined): Promise
   }
 }
 
-/** Replace the org's list. `entries` are already validated (`validateGlossary`). */
+/** `entries` are already validated. */
 export async function setGlossary(
   orgId: string,
   entries: GlossaryEntry[],

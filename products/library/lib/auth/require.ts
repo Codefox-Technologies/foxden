@@ -10,9 +10,8 @@ import { auth } from "./kit";
 import type { User } from "./session";
 
 /**
- * The signed-in person, or a redirect to /login (with `?next=`), or /setup before first boot; Codefox
- * Admin's answer on top of the local session, never in place of it (`enforce` sends them to
- * `/login?error=refused`). The guard is `@codefox/shared/auth/product-auth`'s `pageUser`.
+ * Redirects to /login (with `?next=`), or /setup before first boot. Admin's answer comes on top of the
+ * local session, never in place of it.
  */
 export async function requirePageUser(): Promise<User> {
   return auth.pageUser();

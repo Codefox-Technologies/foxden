@@ -4,20 +4,11 @@ import { users } from "./auth";
 import { targetPeriod } from "./enums";
 
 /**
- * Sales targets (brief §21-23). One table, two grains: a NULL `ownerId` is a
- * team-level target; a set `ownerId` is that rep's target. `period` +
- * `periodStart` identify the window. Money is bigint cents (house rule).
- *
- * The DB unique index (migration 0089, which widened 0030's to take currency) is
- * NULLS NOT DISTINCT, so there is one team target per period and currency, and it
- * is the upsert conflict target — that nuance lives in the SQL, not here (we ship
- * committed migrations, not drizzle-kit push).
- *
- * Since migration 0165 a target can also name its measure: any number the
- * report engine counts (`measure`, a report query), with `targetValue` in the
- * measure's units, standing (no `periodStart`: every day, every week) or dated.
- * A row without a measure is a revenue target, as before. `measureKey` is
- * generated from the measure and joins the unique key.
+ * A NULL `ownerId` is the team's target, a set one a rep's. Money is bigint cents. The unique index is
+ * NULLS NOT DISTINCT (migration 0089) and is the upsert conflict target; that lives in the SQL, not here.
+ * A target can also name its measure (migration 0165): `measure` is a report query, `targetValue` is in
+ * its units, standing (no `periodStart`) or dated. Without one it is a revenue target. `measureKey` is
+ * generated and joins the unique key.
  */
 export const salesTargets = pgTable(
   "sales_targets",
@@ -40,11 +31,9 @@ export const salesTargets = pgTable(
 );
 
 /**
- * Calling targets (Bastian's review): net-new outbound calls a day and a
- * week, on the same two grains: a NULL `ownerId` is the team's, a set one a
- * rep's. A standing number, not a dated window: nobody sets a target every
- * morning. Unique per (owner-or-team, period), NULLS NOT DISTINCT in
- * migration 0110, which makes `setCallTarget` an upsert. 0 retires one.
+ * Outbound calls a day and a week; a NULL `ownerId` is the team's. A standing number, not a dated window.
+ * Unique per (owner-or-team, period), NULLS NOT DISTINCT (migration 0110), which makes `setCallTarget` an
+ * upsert. 0 retires one.
  */
 export const callTargets = pgTable(
   "call_targets",

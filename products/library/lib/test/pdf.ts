@@ -1,7 +1,4 @@
-/**
- * Small, valid PDFs for tests: each string is one page's text in Helvetica, and an empty string is a
- * page with no text at all (a filled square), which is what a scan reads as to an extractor without OCR.
- */
+/** An empty string is a page with no text at all, which is what a scan reads as without OCR. */
 export function makePdf(pages: string[]): Buffer {
   const objects: string[] = [];
   const pageIds = pages.map((_, i) => 4 + i * 2);
@@ -27,10 +24,8 @@ export function makePdf(pages: string[]): Buffer {
   return Buffer.from(out, "latin1");
 }
 
-/** A 1x1 PNG. */
 export const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 
-/** Bytes as the store takes them, in chunks, as a request body arrives. */
 export async function* chunks(bytes: Buffer, size = 64 * 1024): AsyncIterable<Uint8Array> {
   for (let i = 0; i < bytes.length; i += size) yield bytes.subarray(i, i + size);
 }

@@ -1,134 +1,210 @@
 "use client";
 
 import NextLink from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { clampLimit, hrefWith } from "@codefox/shared/list/params.ts";
+import { clockTime, dayLabel } from "@codefox/shared/format/index.ts";
 import { Person } from "@/packages/brand/react/Avatar";
-import { PartsBar } from "@/packages/brand/react/Charts";
-import { Button, buttonClass } from "@/packages/brand/react/controls";
-import { PageHeader } from "@/packages/brand/react/feedback";
+import { Button } from "@/packages/brand/react/controls";
+import { DateRangePicker } from "@/packages/brand/react/DateField";
 import { Figure, FiguresBand } from "@/packages/brand/react/Figures";
-import { FilterMenu, Segmented } from "@/packages/brand/react/Filter";
-import { HeadBand, ScopeLine, SyncState } from "@/packages/brand/react/Frame";
+import { FilterMenu } from "@/packages/brand/react/Filter";
+import { SyncState } from "@/packages/brand/react/Frame";
 import { Icon } from "@/packages/brand/react/icons";
 import { Link } from "@/packages/brand/react/Link";
-import { Dot } from "@/packages/brand/react/Marks";
-import { Meter } from "@/packages/brand/react/Notice";
+import { ReaderTimeline } from "@/packages/brand/react/ReaderTimeline";
+import { ViewFrame, ViewPane, ViewSwitch } from "@/packages/brand/react/ViewSwitch";
+import { SearchInput } from "@/packages/brand/react/inputs";
+import { Pagination } from "@/packages/brand/react/Navigation";
+import { Skeleton, SkeletonRows } from "@/packages/brand/react/Skeleton";
 import { IdentCell, Table, TableEmpty, TableSkeleton, TBody, Td, Th, THead, Tr } from "@/packages/brand/react/Table";
 import { ToolbarBand } from "@/packages/brand/react/ToolbarBand";
+import { callFilterParams, isFiltered, parseCallFilters, type CallFilters, type CallPeriod } from "@/lib/calls/list-filters";
+import { callerNameFrom } from "@/lib/fennec/contact-view";
+import { Page } from "../components/Page";
 import { EmptyState, LoadFailed } from "../components/States";
+import FennecContact from "../components/FennecContact";
+import { CallButton } from "../components/CallButton";
+import { ContactName } from "../contacts/ContactName";
 import { useCalls } from "./useCalls";
 import { type CallSummary, durationLabel } from "./types";
-import { callerHref, callerWord } from "./caller-links";
-import { CALL_LOAD_LIMIT, callResult, filterCalls, filtersFromSearch, lineup, noFilters, OUTCOME_FILTERS, type CallFilters, type CallResult, type Direction, type Period } from "./call-filters";
-import { OutcomeChip, RecordingChips } from "./chips";
-import FennecContact from "../components/FennecContact";
+import { callerWord } from "./caller-links";
+import { RESULT_OPTIONS } from "./results";
+import { ResultChip } from "./chips";
 import styles from "./Calls.module.css";
 
-const periods: { value: Period; label: string }[] = [{ value: "all", label: "All loaded" }, { value: "today", label: "Today" }, { value: "week", label: "This week" }];
-/** Plan 03 P2: which way the calls went. Segmented needs a value for "both", so it is `both` here and `""` in the filter. */
-const directions: { value: string; label: string }[] = [{ value: "both", label: "In and out" }, { value: "inbound", label: "In" }, { value: "outbound", label: "Out" }];
-const COLUMNS = ["Started", "Number", "Line", "Agent", "Duration", "Outcome", "Recording"];
+const PAGE_SIZE = 50;
+type ListAnswer = { calls: CallSummary[]; total: number; counts: { answered: number; missed: number; unanswered: number; live: number };
+  page: number; limit: number; zone: string; agents?: { id: string; name: string }[] };
 
-function startedParts(iso: string) {
-  const date = new Date(iso);
-  return {
-    time: date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }),
-    day: date.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" }),
-    // The year only when it isn't this one.
-    mark: date.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", ...(date.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) }),
-  };
+const PERIOD_OPTIONS: { value: CallPeriod; label: string }[] = [{ value: "today", label: "Today" }, { value: "yesterday", label: "Yesterday" },
+  { value: "week", label: "This week" }, { value: "last-week", label: "Last week" }, { value: "month", label: "This month" }, { value: "custom", label: "Custom dates" }];
+const PERIOD_WORDS: Record<CallPeriod, string> = { today: "today", yesterday: "yesterday", week: "this week", "last-week": "last week", month: "this month", custom: "in these dates" };
+const calls_ = (n: number) => `${n.toLocaleString("en-GB")} ${n === 1 ? "call" : "calls"}`;
+const unit = (n: number | undefined) => n === undefined ? undefined : n === 1 ? "call" : "calls";
+
+const when = (iso: string) => ({ time: clockTime(iso), day: dayLabel(iso) });
+
+/** A Save contact dialog opened from a row is drawn in a portal, but React still bubbles its clicks to the row: kept there. */
+const keepInCell = (event: React.MouseEvent) => { if (!event.currentTarget.contains(event.target as Node)) event.stopPropagation(); };
+
+function Who({ call }: { call: CallSummary }) {
+  const number = call.callerNumber;
+  if (!number) return <IdentCell title={callerWord(call.callerClass ?? null)} titleText={callerWord(call.callerClass ?? null)} />;
+  const saved = call.savedContact ?? null;
+  const name = callerNameFrom(call.contact, saved), known = call.contact?.people.length === 1;
+  return <IdentCell title={saved || !call.contact?.people.length
+      ? <span onClick={keepInCell}><ContactName number={number} lookup={{ [number]: saved && { ...saved, name: name! } }} clientId={call.clientId} /></span>
+      : name ?? <span className={styles.mono}>{number}</span>}
+    titleText={name ?? number} sub={name ? <span className={styles.mono}>{number}</span> : undefined}
+    flags={<FennecContact contact={call.contact} compact named={known} />} />;
 }
-/** Each result's words; a count is always said beside its mark. */
-const RESULT_WORDS: Record<CallResult, string> = { live: "Live", answered: "Answered", missed: "Missed", unanswered: "We called, not answered", open: "No outcome" };
-/** A row's mark: live is lit, a call that did not happen (missed, ours not answered) is a ring, the rest a plain dot. */
-const resultDot = (result: CallResult) => result === "live" ? { tone: "success" as const } : result === "missed" ? { tone: "attention" as const, hollow: true }
-  : result === "unanswered" ? { tone: "neutral" as const, hollow: true } : { tone: "neutral" as const };
-const calls_ = (n: number) => n === 1 ? "call" : "calls";
+
+function Marks({ call }: { call: CallSummary }) {
+  const recorded = !!call.recording && call.recording.importState !== "deleted-by-retention";
+  const marks = ([recorded && { icon: "disc-3", word: "Recording" }, call.voicemail && { icon: "mic", word: "Voicemail" },
+    call.note && { icon: "notebook-pen", word: "Note" }].filter(Boolean)) as { icon: "disc-3" | "mic" | "notebook-pen"; word: string }[];
+  if (!marks.length) return <span className="fx-sr-only">Nothing attached</span>;
+  return <span className={styles.marks}>{marks.map(m => <span key={m.word} className={styles.mark} title={m.word}><Icon name={m.icon} size={14} /><span className="fx-sr-only">{m.word}</span></span>)}</span>;
+}
 
 export default function CallsList({ seesAll }: { seesAll: boolean }) {
-  // Review F5 (M7): while a call on the list is live, the list reads itself again until it ends.
-  const { data, error, status, retry } = useCalls<{ calls: CallSummary[]; zone?: string }>(`/api/calls?limit=${CALL_LOAD_LIMIT}`,
-    d => d.calls.some(call => call.state === "live") ? 15_000 : null);
-  const [filters, setFilters] = useState<CallFilters>(noFilters);
-  // Stage 4b: a figure on Reports links here with its filters in the address (`?period=today&outcome=missed`).
-  useEffect(() => { if (location.search) setFilters(filtersFromSearch(location.search)); }, []);
-  // Today and this week are the centre's days (its reporting zone), the same boundary Reports uses (plan 02 P2).
-  const zone = data?.zone;
-  const calls = useMemo(() => data ? filterCalls(data.calls, filters, new Date(), zone) : [], [data, filters, zone]);
-  // The figures are the outcome filter, so they count what the other filters leave, whatever outcome is chosen.
-  const counted = useMemo(() => new Map(data ? lineup(filterCalls(data.calls, { ...filters, outcome: "" }, new Date(), zone)) : []), [data, filters, zone]);
-  const otherZone = !!zone && zone !== Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const filtered = filters.period !== "all" || !!filters.outcome || filters.recording || !!filters.direction;
-  const live = !!data?.calls.some(call => call.state === "live");
-  // Each duration's meter is scaled to the longest call loaded, so a row reads against the whole list, not the filter.
-  const longest = useMemo(() => Math.max(1, ...(data?.calls ?? []).map(call => call.durationMs ?? 0)), [data]);
-  const set = (patch: Partial<CallFilters>) => setFilters(current => ({ ...current, ...patch }));
-  const press = (outcome: string) => set({ outcome: filters.outcome === outcome ? "" : outcome });
-  const count = (result: CallResult) => counted.get(result) ?? 0;
-  const period = periods.find(p => p.value === filters.period)!.label;
+  const router = useRouter();
+  const search = useSearchParams();
+  const filters = useMemo(() => parseCallFilters(new URLSearchParams(search.toString())), [search]);
+  const page = clampLimit(search.get("page"), { fallback: 1, max: 100_000 });
+  const { data, error, status, retry, loading } = useCalls<ListAnswer>(hrefWith("/api/calls", { ...callFilterParams(filters), page: page > 1 ? page : undefined, limit: PAGE_SIZE }),
+    d => d.calls.some(call => call.state === "live") ? 15_000 : null, { keep: true });
+  const listHref = (next: CallFilters, nextPage?: number) => hrefWith("/calls", { ...callFilterParams(next), page: nextPage && nextPage > 1 ? nextPage : undefined });
+  const go = (next: CallFilters) => router.replace(listHref(next), { scroll: false });
+  const set = (patch: Partial<CallFilters>) => go({ ...filters, ...patch });
 
-  return <main className={styles.page}>
-    <HeadBand maxWidth="1180px">
-      <PageHeader title="Calls" description={seesAll ? "Recent calls across your centre, newest first." : "Calls you took, newest first."}
-        actions={<Button size="sm" onClick={retry}><Icon name="refresh-cw" />Refresh calls</Button>} />
-      <ScopeLine icon={<Icon name="headset" />} scope={seesAll ? "Every call in your centre" : "Your calls"}>
-        {`, the latest ${CALL_LOAD_LIMIT} at most${live ? " · live, read again every 15 seconds while a call is live" : ""}`}
-      </ScopeLine>
-      {data && data.calls.length > 0 && <FiguresBand label={`Calls by result, ${period.toLowerCase()}`}>
-        {count("live") > 0 && <Figure name={<Dot tone="success">Live</Dot>} value={count("live")} unit={calls_(count("live"))} detail="In progress now" />}
-        <Figure name="Answered" value={count("answered")} unit={calls_(count("answered"))} detail="An agent took the call"
-          pressed={filters.outcome === "answered"} onPress={() => press("answered")} />
-        <Figure name="Missed" value={count("missed")} unit={calls_(count("missed"))} tone={count("missed") ? "attention" : "plain"}
-          detail={count("missed") ? "Open callbacks are counted in the worklist" : "Every caller reached someone"} pressed={filters.outcome === "missed"} onPress={() => press("missed")} />
-        <Figure name="We called, not answered" value={count("unanswered")} unit={calls_(count("unanswered"))} detail="Calls we placed that nobody picked up"
-          pressed={filters.outcome === "unanswered"} onPress={() => press("unanswered")} />
-      </FiguresBand>}
-    </HeadBand>
-    <div className="cape-page">
-      {/* A refusal (403) or a lapsed session (401) is not fixed by reading again: said, without Try again. */}
-      {error ? <LoadFailed message={error} onRetry={status === 401 || status === 403 ? undefined : retry} />
-        : data && !data.calls.length ? <EmptyState title="No calls yet" hint="Calls appear here as soon as they start." action={<NextLink className={buttonClass()} href="/console">Open console</NextLink>} />
-        : <Table caption="Recent calls" stack aria-busy={!data || undefined} toolbar={<ToolbarBand label="Filter calls">
-          <Segmented label="Period" size="sm" options={periods} value={filters.period} onValueChange={value => set({ period: value as Period })} />
-          <Segmented label="Direction" size="sm" options={directions} value={filters.direction || "both"} onValueChange={value => set({ direction: (value === "both" ? "" : value) as Direction })} />
-          <FilterMenu size="sm" value={{ outcome: filters.outcome, recording: filters.recording ? "1" : "" }}
-            onValueChange={next => set({ outcome: next.outcome ?? "", recording: next.recording === "1" })}
-            facets={[{ name: "outcome", label: "Outcome", anyLabel: "Any outcome", options: OUTCOME_FILTERS.filter(([value]) => value).map(([value, label]) => ({ value, label })) },
-              { name: "recording", label: "Recording", anyLabel: "Any", options: [{ value: "1", label: "Has a recording" }] }]} />
-          {filtered && <Button size="sm" variant="ghost" onClick={() => setFilters(noFilters)}>Clear filters</Button>}
-          {/* The shown calls by result, the count beside them. */}
-          {data && <span className={styles.readings}>
-            {calls.length > 0 && <PartsBar label="Shown calls by result" width={120} size="sm" tableView="hidden" showLegend={false} interactive={false}
-              parts={lineup(calls).map(([result, n]) => ({ label: RESULT_WORDS[result], value: n }))} />}
-            <span className="fx-toolbar-note" aria-live="polite">{filtered ? `${calls.length} of ${data.calls.length} loaded calls match` : `${data.calls.length} ${calls_(data.calls.length)}`}{data.calls.length >= CALL_LOAD_LIMIT ? ` · filters search the latest ${CALL_LOAD_LIMIT} only` : ""}{filters.period !== "all" && otherZone ? ` · days in ${zone}, the centre's time zone` : ""}</span>
-          </span>}
-        </ToolbarBand>}>
-          <THead><Tr>{COLUMNS.map(label => <Th key={label}>{label}</Th>)}</Tr></THead>
-          <TBody>{!data ? <TableSkeleton columns={7} rows={6} label="Loading calls" />
-            : !calls.length ? <TableEmpty columns={7} filtered title="No calls match" hint="Nothing in the loaded calls fits these filters."
-              action={<Button size="sm" onClick={() => setFilters(noFilters)}>Clear filters</Button>} />
-            : calls.map(call => {
-              const started = startedParts(call.startedAt), isLive = call.state === "live", result = callResult(call), out = call.direction === "outbound";
-              return <Tr key={call.interactionId} data-live={isLive || undefined}>
-                <Td><IdentCell title={<Dot {...resultDot(result)} data-result={result}><Link asChild><NextLink className={styles.rowLink} href={`/calls/${encodeURIComponent(call.interactionId)}`}>{started.time}<span className="fx-sr-only"> {started.day}</span></NextLink></Link></Dot>}
-                  titleText={`${started.time}, ${started.day}`} sub={started.mark} /></Td>
-                {/* Plan 03 P2: the other party — who called in, or the number we dialled — marked In or Out. */}
-                <Td><IdentCell data-dir={call.direction ?? "inbound"} lead={<Icon name={out ? "phone-outgoing" : "phone-incoming"} />} title={out ? "Out" : "In"}
-                  mono={!!call.callerNumber} sub={call.callerNumber
-                    ? <Link asChild><NextLink href={callerHref(call.interactionId)} aria-label={`Caller history for ${call.callerNumber}`}>{call.callerNumber}</NextLink></Link>
-                    : call.callerClass === undefined ? "—" : callerWord(call.callerClass)}
-                  flags={<FennecContact contact={call.contact} compact />} /></Td>
-                <Td><IdentCell title={call.numberLabel || "Unlabelled number"} sub={call.lineNumber ?? call.clientLabel} mono={!!call.lineNumber} /></Td>
-                <Td>{call.agentName ? <Person name={call.agentName} size="xs" /> : <span className={styles.muted}>Unassigned</span>}</Td>
-                <Td>{isLive ? <SyncState tone="live" />
-                  : call.durationMs === null ? <span className={styles.muted}>—</span>
-                  : <IdentCell title={<span className={styles.mono}>{durationLabel(call.durationMs)}</span>} titleText={durationLabel(call.durationMs)}
-                    sub={<Meter label="Call duration" value={call.durationMs} max={longest} tone="accent" inline aria-valuetext={`${durationLabel(call.durationMs)}, against the longest call loaded`} />} />}</Td>
-                <Td>{call.outcome ? <OutcomeChip outcome={call.outcome} label={call.outcomeLabel} /> : <span className={styles.muted}>{isLive ? "In progress" : "No outcome"}</span>}</Td>
-                <Td><RecordingChips call={call} /></Td>
+  const [typed, setTyped] = useState(filters.query ?? "");
+  useEffect(() => { setTyped(filters.query ?? ""); }, [filters.query]);
+  useEffect(() => {
+    if (typed.trim() === (filters.query ?? "")) return;
+    const timer = setTimeout(() => set({ query: typed.trim() || undefined }), 350);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [typed]);
+
+  const filtered = isFiltered(filters);
+  const counts = data?.counts;
+  const total = data?.total ?? 0;
+  const period = filters.period ? PERIOD_WORDS[filters.period] : null;
+  const press = (outcome: string) => set({ outcome: filters.outcome === outcome ? undefined : outcome });
+  const agents = data?.agents ?? [];
+  const facets = [
+    { name: "period", label: "When", anyLabel: "Any time", options: PERIOD_OPTIONS },
+    { name: "direction", label: "Direction", anyLabel: "Both", options: [{ value: "inbound", label: "Incoming" }, { value: "outbound", label: "Outgoing" }] },
+    { name: "outcome", label: "Result", anyLabel: "Any result", options: RESULT_OPTIONS.map(o => ({ ...o })) },
+    ...(seesAll && agents.length ? [{ name: "agent", label: "Who took it", anyLabel: "Anyone", options: agents.map(a => ({ value: a.id, label: a.name })) }] : []),
+    { name: "has", label: "With", anyLabel: "Anything", multiple: true,
+      options: [{ value: "recording", label: "With a recording" }, { value: "voicemail", label: "With a voicemail" }, { value: "note", label: "With a note" }] },
+  ];
+  const facetValue = { period: filters.period ?? "", direction: filters.direction ?? "", outcome: filters.outcome ?? "", agent: filters.agent ?? "",
+    has: (["recording", "voicemail", "note"] as const).filter(k => filters[k]).join(",") };
+  const onFacets = (next: Record<string, string>) => {
+    const has = new Set((next.has ?? "").split(",").filter(Boolean));
+    const p = (next.period || undefined) as CallPeriod | undefined;
+    go({ query: filters.query, period: p, ...(p === "custom" ? { from: filters.from, to: filters.to } : {}),
+      direction: (next.direction || undefined) as CallFilters["direction"], outcome: next.outcome || undefined, agent: next.agent || undefined,
+      recording: has.has("recording"), voicemail: has.has("voicemail"), note: has.has("note") });
+  };
+  const columns = ["When", "Who", "Direction", "Result", "Length", ...(seesAll ? ["Agent"] : []), "With", "Call back"];
+  const from = (page - 1) * PAGE_SIZE;
+  const wait = <Skeleton width={40} height={28} />;
+
+  const figures = <FiguresBand pairs label={`Calls by result${period ? `, ${period}` : ""}`}>
+    {counts && counts.live > 0 && <Figure name="On a call now" value={counts.live} unit={unit(counts.live)} detail="Still going"
+      pressed={filters.outcome === "live"} onPress={() => press("live")} />}
+    <Figure name="Answered" value={counts ? counts.answered : wait} unit={unit(counts?.answered)}
+      detail="Someone took the call" pressed={filters.outcome === "answered"} onPress={() => press("answered")} />
+    <Figure name="Missed" value={counts ? counts.missed : wait} unit={unit(counts?.missed)} tone={counts?.missed ? "attention" : "plain"}
+      detail="Nobody answered: they hung up, left a voicemail or rang while closed" pressed={filters.outcome === "missed"} onPress={() => press("missed")} />
+    <Figure name="No answer" value={counts ? counts.unanswered : wait} unit={unit(counts?.unanswered)}
+      detail="Calls we made that nobody picked up" pressed={filters.outcome === "unanswered"} onPress={() => press("unanswered")} />
+  </FiguresBand>;
+
+  const description = !data ? (error ? undefined : <Skeleton width={260} height={15} style={{ maxWidth: "100%", display: "inline-block", verticalAlign: "middle" }} />)
+    : filtered ? (total ? `${calls_(total)} match${total === 1 ? "es" : ""} these filters.` : "No calls match these filters.")
+    : !total ? undefined : seesAll ? `${calls_(total)} across your centre, newest first.` : `${calls_(total)} you took or made, newest first.`;
+
+  const toolbar = <ToolbarBand label="Find calls">
+    <SearchInput className="fx-toolbar-grow" size="sm" aria-label="Search calls by name or number" placeholder="Search by name or number" value={typed} onValueChange={setTyped}
+      loading={loading && !!filters.query} data-fx-search />
+    <FilterMenu size="sm" facets={facets} value={facetValue} onValueChange={onFacets} onClear={() => go({})} />
+    {filters.period === "custom" && <DateRangePicker size="sm" label="Calls between" value={{ from: filters.from, to: filters.to }} presets={[]}
+      onValueChange={range => { if (range.from && range.to) set({ period: "custom", from: range.from, to: range.to }); }} />}
+    {filtered && <Button size="sm" variant="ghost" onClick={() => go({})}>Clear filters</Button>}
+    <ViewSwitch />
+  </ToolbarBand>;
+
+  const pager = data && total > PAGE_SIZE ? <Pagination from={Math.min(from + 1, total)} to={Math.min(from + data.calls.length, total)} total={total}
+            prevHref={page > 1 ? listHref(filters, page - 1) : null} nextHref={from + data.calls.length < total ? listHref(filters, page + 1) : null}
+            onClickCapture={event => {
+              const link = (event.target as Element).closest<HTMLAnchorElement>("a[href]");
+              if (!link || event.metaKey || event.ctrlKey) return;
+              event.preventDefault(); router.push(link.getAttribute("href")!);
+            }} /> : undefined;
+
+  const callBack = (call: CallSummary) => <CallButton number={call.callerNumber} name={callerNameFrom(call.contact, call.savedContact) ?? call.callerNumber} clientId={call.clientId}
+    purpose={call.direction === "outbound" ? "service" : "reply"} label={call.direction === "outbound" ? "Call again" : "Call back"} variant="ghost" />;
+
+  const timeline = <ReaderTimeline order="descending" groupBy="day" aria-busy={loading || undefined} filters={toolbar}
+    empty={!data ? <SkeletonRows rows={6} /> : total ? "This page is past the end. Go back to its first page."
+      : `No call ${filters.query ? `with “${filters.query}” in its name or number ` : ""}fits these filters. Change a filter or clear them all.`}
+    events={(data?.calls ?? []).map(call => {
+      const isLive = call.state === "live", out = call.direction === "outbound";
+      const href = `/calls/${encodeURIComponent(call.interactionId)}`;
+      const name = callerNameFrom(call.contact, call.savedContact) ?? call.callerNumber ?? callerWord(call.callerClass ?? null);
+      return { key: call.interactionId, at: call.startedAt, by: seesAll && call.agentName ? call.agentName : undefined,
+        title: <Link asChild><NextLink href={href}>{name}</NextLink></Link>,
+        children: <span className={styles.eventLine}>
+          <span className={styles.direction}><Icon name={out ? "phone-outgoing" : "phone-incoming"} size={14} />{out ? "Outgoing" : "Incoming"}</span>
+          {isLive ? <SyncState tone="live" /> : <ResultChip call={call} />}
+          {isLive ? <span className={styles.muted}>Still going</span> : <span className={styles.mono}>{durationLabel(call.durationMs)}</span>}
+          <Marks call={call} />
+          {callBack(call)}
+        </span> };
+    })} />;
+
+  return <Page title="Calls" description={description} className={styles.page}
+    band={!(error && !data) && !(data && !data.total && !filtered) ? figures : undefined}>
+    {/* A refusal (403) or a lapsed session (401) is not fixed by reading again: said, without Try again. */}
+    {error && !data ? <LoadFailed title="Calls didn’t load" message={error} onRetry={status === 401 || status === 403 ? undefined : retry} />
+      : data && !data.total && !filtered ? <EmptyState title="No calls yet" hint={seesAll ? "Every call your centre takes or makes will be listed here, newest first, with its recording and notes."
+          : "Calls you take or make will be listed here, newest first, with their recordings and your notes."}
+        action={<NextLink className="fx-btn fx-btn-primary" href="/console"><Icon name="phone-outgoing" />Make a call</NextLink>} />
+      : <ViewFrame storageKey="cape.calls.view" defaultView="table"><div className={styles.stack}>
+        {error && <LoadFailed bare title="These calls didn’t refresh" message={error} onRetry={retry} />}
+        <ViewPane view="timeline">{timeline}{pager}</ViewPane>
+        <ViewPane view="table">
+        <Table caption={`Calls${filtered ? ", filtered" : ""}`} stack="line" aria-busy={loading || undefined} toolbar={toolbar}
+          footer={pager}>
+          <THead><Tr>{columns.map(label => label === "Call back" ? <Th key={label}><span className="fx-sr-only">{label}</span></Th> : <Th key={label}>{label}</Th>)}</Tr></THead>
+          <TBody>{!data ? <TableSkeleton columns={columns.length} rows={8} label="Loading calls" />
+            : !data.calls.length ? <TableEmpty columns={columns.length} filtered title={total ? "This page is past the end" : "No calls match"}
+              hint={total ? "The list is shorter than this page. Go back to its first page." : `No call ${filters.query ? `with “${filters.query}” in its name or number ` : ""}fits these filters. Change a filter or clear them all.`}
+              action={total ? <Button size="sm" onClick={() => go(filters)}>First page</Button> : <Button size="sm" onClick={() => go({})}>Clear filters</Button>} />
+            : data.calls.map(call => {
+              const at = when(call.startedAt), isLive = call.state === "live", out = call.direction === "outbound";
+              const href = `/calls/${encodeURIComponent(call.interactionId)}`;
+              return <Tr key={call.interactionId} href={href} data-live={isLive || undefined}>
+                <Td><IdentCell title={<NextLink className={styles.rowLink} href={href}>{at.time}<span className="fx-sr-only">, {at.day}</span></NextLink>}
+                  titleText={`${at.time}, ${at.day}`} sub={at.day} /></Td>
+                <Td><Who call={call} /></Td>
+                <Td><span className={styles.direction}><Icon name={out ? "phone-outgoing" : "phone-incoming"} size={14} />{out ? "Outgoing" : "Incoming"}</span></Td>
+                <Td>{isLive ? <SyncState tone="live" /> : <ResultChip call={call} />}</Td>
+                <Td>{isLive ? <span className={styles.muted}>Still going</span> : <span className={styles.mono}>{durationLabel(call.durationMs)}</span>}</Td>
+                {seesAll && <Td>{call.agentName ? <Person name={call.agentName} size="xs" /> : <span className={styles.muted}>Nobody</span>}</Td>}
+                <Td><Marks call={call} /></Td>
+                <Td align="end">{callBack(call)}</Td>
               </Tr>;
             })}</TBody>
-        </Table>}
-    </div>
-  </main>;
+        </Table>
+        </ViewPane>
+      </div></ViewFrame>}
+  </Page>;
 }

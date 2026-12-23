@@ -1,11 +1,7 @@
 /**
- * One delivery attempt of a suite event to a subscriber's URL: the SSRF guard, the signed
- * POST and the retry schedule. Admin's router calls it; it is here so the attack tests
- * (a private address, a redirect, a rebinding host) sit beside the other outbound ones.
- *
- * The guard and the connection share ONE resolution (`resolveOutboundAddresses` then
- * `pinnedPost`), exactly as Corsac's webhooks do: fetch() would look the host up a second
- * time and reopen the rebinding window the guard exists to close. Redirects are never followed.
+ * One delivery attempt to a subscriber's URL. The guard and the connection share ONE resolution
+ * (`resolveOutboundAddresses` then `pinnedPost`): fetch() would look the host up again and reopen the rebinding
+ * window. Redirects are never followed.
  */
 
 import {
@@ -52,9 +48,8 @@ export async function deliverSuiteEvent(args: {
   /** Test seam: allow loopback so a local receiver can be the subscriber. */
   allowPrivate?: boolean;
   /**
-   * The operator's private hosts and ranges (`SUITE_EVENTS_PRIVATE_TARGETS`, parsed by `parsePrivateTargets`).
-   * Off unless given. Only what the list names is let through, plain http included; link-local and
-   * cloud metadata addresses are refused whatever it says.
+   * The operator's private hosts and ranges (`SUITE_EVENTS_PRIVATE_TARGETS`). Only what the list names is let
+   * through, plain http included; link-local and cloud metadata addresses are refused whatever it says.
    */
   privateTargets?: PrivateTargets;
   now?: Date;

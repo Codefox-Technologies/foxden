@@ -3,6 +3,7 @@ import type { AppId } from "@codefox/shared/contracts/events.ts";
 import {
   SUITE_MINT_REFUSALS,
   buildSuiteMintAnswer,
+  readGranted,
   suiteMintKey,
   type SuiteMintAnswer,
   type SuiteMintAsk,
@@ -15,6 +16,7 @@ import { rateLimit } from "@codefox/shared/http/rate-limit.ts";
 import { newId } from "@/common/ids";
 import { env } from "@/config/env";
 import type { Db } from "@/db/client";
+import { writeAudit } from "@/modules/audit/service";
 import { grantsForIdentity } from "@/modules/grants/service";
 import { activeSigningKey, ensureKeyring, type ActiveSigningKey } from "@/modules/keys/service";
 import {
@@ -24,36 +26,24 @@ import {
   signClaims,
   type AssertionClaims,
 } from "@/modules/oidc/issuance";
+import { checkPresence } from "./presence";
+import { STANDING_READ_ACTIONS } from "./standing";
 
 /**
- * Minting reader-bound tokens (Library phase 4, design §7.6): one per ask, for
- * one person, one product and one operation, so Library can ask Fennec, Arctic
- * or Corsac "may this person see these records" as that person.
- *
- * The person is whoever the requester's own user id is linked to in
- * `app_identities`, never an address. The issuance floor runs for the
- * requester's app and for the target (active identity, active organisation, a
- * live grant to each, home-org-only apps), and the person's id in the target
- * is the token's `app_user_id`; without one the ask is `not_linked`.
- *
- * **An agent identity gets tokens only through its own grants.** Nothing here
- * reads an agent's owner: the floor is the resolved identity's, so a scope
- * given to an agent later applies to suite reads with no change here.
- *
- * Each token is signed fresh with the sign-in keys and stored nowhere, and no
- * row is written per token: what is kept is two in-process counters.
+ * One token per ask, for one person, one product and one operation. The person is whoever the requester's own
+ * user id is linked to in `app_identities`, never an address. The issuance floor runs for the requester's app
+ * and for the target.
+ * **An agent gets tokens only through its own grants**: nothing here reads its owner.
+ * **Reading as a person needs that person** (`presence.ts`): without a presence that verifies, every ask is
+ * `no_presence` before anything else is read. Unattended, the person's standing grant stands in for them, and
+ * each token is an entry in their own activity, the only row written per token.
  */
 
-/** One person's tokens a minute, every requester and product together (in process, like MCP's 120 a minute). */
+/** Every requester and product together, in process. */
 export const READ_TOKENS_PER_MINUTE = 120;
 const RATE_BUCKET = "suite-read-token";
 
 const counts = { minted: 0, refused: {} as Partial<Record<SuiteMintRefusal, number>> };
-
-/** Tokens minted and refused (by code) since this process started. */
-export function suiteReadCounts(): { minted: number; refused: Partial<Record<SuiteMintRefusal, number>> } {
-  return { minted: counts.minted, refused: { ...counts.refused } };
-}
 
 function tally(result: SuiteMintResult): void {
   if (result.ok) counts.minted++;
@@ -75,10 +65,7 @@ async function resolveSubject(db: Db, identityId: string, app: AppId): Promise<S
   return { ok: true, floor, appUserId };
 }
 
-/**
- * Answers one mint call: one result per ask, in the ask's order. A requester
- * id linked to nobody refuses every ask as `not_linked`.
- */
+/** One result per ask, in the ask's order. A requester id linked to nobody refuses every ask as `not_linked`. */
 export async function mintReaderTokens(
   db: Db,
   requester: SuiteReadRequester,
@@ -86,9 +73,12 @@ export async function mintReaderTokens(
   now: () => Date = () => new Date(),
 ): Promise<SuiteMintAnswer> {
   const identityId = await identityForAppUser(db, requester, request.appUserId);
-  const mint = identityId
-    ? readerMinter(db, identityId, requester, now)
-    : async (): Promise<SuiteMintResult> => ({ ok: false, refused: "not_linked" });
+  const presence = await checkPresence(db, { requester, identityId, appUserId: request.appUserId, presence: request.presence, now: now() });
+  const mint = !presence.ok
+    ? async (): Promise<SuiteMintResult> => ({ ok: false, refused: presence.refused })
+    : identityId
+      ? readerMinter(db, identityId, requester, now, presence.unattended)
+      : async (): Promise<SuiteMintResult> => ({ ok: false, refused: "not_linked" });
   const results = new Map<string, SuiteMintResult>();
   for (const ask of request.asks) {
     const result = await mint(ask);
@@ -99,11 +89,10 @@ export async function mintReaderTokens(
 }
 
 /**
- * One call's minter. What the tokens say about the person, and the key, are
- * read once per call and never kept past it, so a grant revoked in the
- * console stops the next call.
+ * What the tokens say about the person, and the key, are read once per call and never kept past it, so a
+ * revoked grant stops the next call.
  */
-function readerMinter(db: Db, identityId: string, requester: SuiteReadRequester, now: () => Date) {
+function readerMinter(db: Db, identityId: string, requester: SuiteReadRequester, now: () => Date, unattended = false) {
   const issuer = env().APP_ORIGIN.replace(/\/+$/, "");
   const subjects = new Map<AppId, Promise<Subject>>();
   const subject = (app: AppId) => {
@@ -113,24 +102,43 @@ function readerMinter(db: Db, identityId: string, requester: SuiteReadRequester,
   };
   let grants: Promise<Array<{ app: string; role: string }>> | null = null;
   let key: Promise<ActiveSigningKey> | null = null;
+  // Unattended, a floor refusal means what the standing grant rests on is gone. An id the person never had stays
+  // `not_linked`.
+  const floorRefusal = (refused: SuiteMintRefusal): SuiteMintResult => ({
+    ok: false,
+    refused: unattended && refused !== "not_linked" ? "no_standing_grant" : refused,
+  });
 
   return async (ask: SuiteMintAsk): Promise<SuiteMintResult> => {
+    // The gate refused this already; a minter never signs one whoever calls it.
+    if (!readGranted(requester, ask.op, ask.app)) return { ok: false, refused: "no_grant" };
     if (!rateLimit(RATE_BUCKET, identityId, { max: READ_TOKENS_PER_MINUTE, windowMs: 60_000 })) {
       return { ok: false, refused: "rate_limited" };
     }
     const own = await subject(requester);
-    if (!own.ok) return own;
+    if (!own.ok) return floorRefusal(own.refused);
     const target = await subject(ask.app);
-    if (!target.ok) return target;
+    if (!target.ok) return floorRefusal(target.refused);
     grants ??= grantsForIdentity(db, identityId).then((gs) => gs.map((g) => ({ app: g.app, role: g.role })));
     key ??= ensureKeyring(db).then(() => activeSigningKey(db));
     const [g, k] = await Promise.all([grants, key]);
     const claims = readerTokenClaims({ identityId, app: ask.app, now: now(), floor: target.floor, appUserId: target.appUserId, grants: g });
-    return { ok: true, token: await signClaims(k, issuer, claims, SUITE_READ_TOKEN_TYP, { azp: requester, op: ask.op }) };
+    const token = await signClaims(k, issuer, claims, SUITE_READ_TOKEN_TYP, { azp: requester, op: ask.op });
+    // Written before the token leaves: who asked, which product, which operation; never content. No actor, because
+    // nobody at a screen did it; the entry names the person it was read as.
+    if (unattended) {
+      await writeAudit(db, {
+        actorIdentityId: null,
+        action: STANDING_READ_ACTIONS.used,
+        entityType: "identity",
+        entityId: identityId,
+        after: { identityId, app: ask.app, requester, op: ask.op },
+      });
+    }
+    return { ok: true, token };
   };
 }
 
-/** The person claims, pure: the sign-in assertion's, for the target, with a 60-second life and a fresh `jti`. */
 export function readerTokenClaims(input: {
   identityId: string;
   app: AppId;

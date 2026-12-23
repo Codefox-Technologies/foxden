@@ -17,6 +17,7 @@ import { GATEWAY_REFUSAL_WORDS, isGatewayRefusal } from "@/lib/ai/words";
 import { AdminUsageLink } from "@/components/AdminUsageLink";
 import { renderSafeMarkdown } from "@/lib/markdown/render";
 import type { AttachBriefResult } from "./actions";
+import { madeInApp } from "@/packages/brand/react/made-in-app";
 
 type ReadyBrief = Extract<BriefResult, { status: "ready" }>;
 type RunBrief = (force?: boolean) => Promise<BriefResult>;
@@ -26,7 +27,7 @@ type AttachBrief = () => Promise<AttachBriefResult>;
 const ATTACH_REFUSAL_WORDS: Record<string, string> = {
   brief_unavailable: "The brief is not available right now. Try again later.",
   response_not_submitted: "Only a submitted response can be attached.",
-  attach_failed: "Fennec did not take the brief. Try again.",
+  attach_failed: "The brief could not be added to the lead. Try again.",
 };
 
 /** The card shows the RAW artifact; only the Markdown export escapes. */
@@ -65,7 +66,7 @@ export function BriefCard({
   attachBrief,
 }: {
   unavailableReason?: string;
-  /** Admin → Usage, linked beside Admin's refusal. */
+  /** Admin → AI, linked beside Admin's refusal. */
   adminUsageUrl?: string | null;
   runBrief: RunBrief;
   attachBrief?: AttachBrief;
@@ -110,11 +111,11 @@ export function BriefCard({
     startTransition(async () => {
       try {
         const attached = await attachBrief();
-        if (attached.ok) toast("Brief attached to the Fennec lead", { tone: "success" });
-        else toastError("Could not attach the brief to Fennec", ATTACH_REFUSAL_WORDS[attached.reason] ?? attached.reason);
+        if (attached.ok) madeInApp({ app: "fennec", says: "Brief attached to the lead" });
+        else toastError("Could not attach the brief to the lead in Customers", ATTACH_REFUSAL_WORDS[attached.reason] ?? attached.reason);
       } catch (err) {
         if (isRedirect(err)) throw err;
-        toastError("Could not attach the brief to Fennec", err);
+        toastError("Could not attach the brief to the lead in Customers", err);
       }
     });
   }
@@ -151,7 +152,7 @@ export function BriefCard({
                     Copy as Markdown
                   </Button>
                   {attachBrief ? (
-                    <Button type="button" size="sm" loading={pending} loadingLabel="Attaching…" onClick={attach}>Attach to Fennec lead</Button>
+                    <Button type="button" size="sm" loading={pending} loadingLabel="Attaching…" onClick={attach}>Attach to its lead</Button>
                   ) : null}
                 </>
               }

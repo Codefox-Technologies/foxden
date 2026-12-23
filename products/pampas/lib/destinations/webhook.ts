@@ -33,21 +33,9 @@ export class DeliveryHttpError extends Error {
 export type WebhookOutcome = { outcome: "delivered" | "gone"; detail: AttemptDetail };
 
 /**
- * Deliver one webhook: render the envelope ONCE (response- or
- * recipient-subject, per the context), sign those exact bytes per the
- * destination's profile, and POST through the outbound guard with the
- * connection pinned at the vetted address.
- *
- * Profiles: `den` signs the raw body with no timestamp header (what Fennec's
- * receiver verifies today); `standard` signs `signedBodyPayload(ts, body)`
- * and sends the timestamp (in seconds) so receivers can enforce the 300 s
- * replay window.
- *
- * 2xx delivers; 410 auto-disables the destination (`receiver_gone`, ruling 5)
- * and returns `gone` — terminal, no retry; anything else throws
- * `DeliveryHttpError` so the job rides Corsac's backoff. An
- * `OutboundBlockedError` propagates the same way — retry/dead like any
- * failure. The secret is decrypted here and never logged or echoed.
+ * Render the envelope once and sign those exact bytes. `den` sends no timestamp header, which is what Fennec's
+ * receiver verifies; `standard` sends it, in seconds, for the 300 s replay window. The secret is decrypted here and
+ * never logged or echoed.
  */
 export async function deliverWebhook(
   ctx: DeliveryContext | RecipientDeliveryContext,

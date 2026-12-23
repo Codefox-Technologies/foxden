@@ -5,12 +5,9 @@ import { pageGlyph } from "@/components/kinds";
 import type { SpaceTreeNode } from "@/components/spaces/SpaceTree";
 
 /**
- * Each row as a page list draws it (a space's, or a page's own list of what is inside it): its glyph
- * (`isFolder`, with the rows below it; a template's own mark), and when it (or, for a folder, anything in it) last
- * changed. An empty version (a folder an import made, a page just started) is not a change worth
- * naming, as home counts it, so a folder changed when anything in it did. A row with nothing written
- * anywhere in it (a folder whose pages and files all went to the trash, a page just started) shows
- * its own newest version's time rather than nothing.
+ * An empty version (a folder an import made, a page just started) does not count as a change, so a folder
+ * changed when anything in it did. A row with nothing written anywhere in it shows its own newest
+ * version's time.
  */
 export function treeNodes(rows: SpaceTreeRow[]): SpaceTreeNode[] {
   const kids = new Map<string, SpaceTreeRow[]>();

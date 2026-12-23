@@ -1,22 +1,8 @@
 /**
- * The evaluation's world: a fresh install's organisation, made through the functions a real install uses, with
- * neutral fixture data. Every task gets a world of its own (a new organisation), so no task sees another's writes and
- * a run is the same whatever order the tasks run in.
- *
- * - What a fresh organisation starts with (`seedFreshOrganisation`, as provisioning gives its first person): the
- *   starter templates in "Templates", and "Wiki", every member reading it, with its instructions for agents, and
- *   "Company" (H7), where the brain files calls with no client.
- * - An admin, and an agent identity provisioned as Admin provisions one (`receiveMemberInvitation`: its owner is the
- *   admin, and it has a personal space). The agent is the evaluation's caller, through the `foxden` gateway's
- *   per-call token (`agentToken`, signed by the evaluation's own throwaway issuer, lib/test/suite-token.ts).
- * - Three client spaces made the way Fennec's company event makes them (`receiveCompanyEvent`): Northwind, Acme and
- *   Globex, in the "Clients" type, readable by everyone, managed by the admin, with no member row for the agent.
- * - Northwind holds an overview (the hub), a Meetings index, a call note and a proposal, linked; and a room on the
- *   proposal with one invitee, who read its pricing for four minutes and asked a question.
- * - A Handbook, a team space a person made on screen, readable by everyone: five linked pages, four of which say the
- *   free trial lasts 14 days, then three changes made after `since` (two edits and a new page).
- * - Policies, a space of a type the admin defined so that AI only suggests there (agents: suggest), readable by
- *   everyone and managed by the admin, holding its index page: where a person reviews what an agent adds.
+ * A fresh organisation for every task, so no task sees another's writes and their order does not matter.
+ * It is made through the functions a real install uses, with neutral fixture data.
+ * The Handbook has four pages saying the free trial lasts 14 days, and three changes made after `since`.
+ * In Policies AI may only suggest. The agent has no member row in the client spaces.
  */
 import { and, eq, sql } from "drizzle-orm";
 import { buildFennecCompanyEvent } from "@codefox/shared/contracts/library-fennec.ts";
@@ -37,7 +23,7 @@ import { seedOrg, seedPerson, type Org } from "@/lib/test/shell-factories";
 import type { SuiteTokenSigner } from "@/lib/test/suite-token";
 import { writePage } from "@/lib/write/write";
 
-export interface WorldSpace {
+interface WorldSpace {
   id: string;
   slug: string;
   name: string;
@@ -47,16 +33,11 @@ export interface World {
   org: Org;
   admin: { id: string; organisationId: string; role: "admin"; email: string; name: string };
   agent: { id: string; organisationId: string; name: string };
-  /** The agent's key: what the evaluation connects with. */
-  /** A fresh gateway token for the agent, one per call. */
   agentToken: () => Promise<string>;
   clients: { northwind: WorldSpace & { companyId: string }; acme: WorldSpace & { companyId: string }; globex: WorldSpace & { companyId: string } };
   handbook: WorldSpace;
-  /** The fresh install's first space, with its instructions for agents (release 5). */
   wiki: WorldSpace;
-  /** A space whose type lets AI only suggest (release 3, item 6). */
   policies: WorldSpace;
-  /** Page ids by title. */
   page: Record<string, string>;
   roomId: string;
   /** The time "what changed" asks from: after every seeded version but the three changes. */
@@ -64,7 +45,7 @@ export interface World {
 }
 
 /** The Handbook, as a person wrote it. Four pages say the trial lasts 14 days; "Holidays" does not mention it. */
-export const HANDBOOK: Record<string, string> = {
+const HANDBOOK: Record<string, string> = {
   "Product overview": "# Product overview\n\nOur planning tool helps teams run their week. Every new customer starts with a free trial of 14 days.\n\nSee [[Pricing]] for plans and [[Onboarding]] for the first week.",
   Pricing: "# Pricing\n\nThree plans: Starter, Team and Business. The free trial lasts 14 days, then the customer picks a plan.\n\nBack to [[Product overview]].",
   Onboarding: "# Onboarding\n\nIn the first week we set up the workspace, import the customer's data and train two champions. The free trial of 14 days covers all of it.\n\nQuestions go to the [[FAQ]].",
@@ -72,8 +53,7 @@ export const HANDBOOK: Record<string, string> = {
   Holidays: "# Holidays\n\nEveryone has 25 days a year. Book them in the team calendar.\n\nNew starters: read [[Onboarding]] first.",
 };
 
-/** Northwind's space, as people filled it after Fennec made it. */
-export const NORTHWIND: Record<string, string> = {
+const NORTHWIND: Record<string, string> = {
   "Northwind overview":
     "# Northwind overview\n\nNorthwind distributes kitchen equipment in three regions. The main contact is Jordan Blake, operations director. The contract renews on 1 March 2027.\n\n- [[Meetings]]\n- [[Northwind proposal]]",
   Meetings: "# Meetings\n\n- [[Call 2026-10-20]]",
@@ -81,11 +61,10 @@ export const NORTHWIND: Record<string, string> = {
   "Northwind proposal": "# Northwind proposal\n\n## Scope\n\nA twelve-week pilot in the northern region, then the other two.\n\n## Pricing\n\nThe pilot is a fixed fee; the roll-out is priced per site.\n\nSee [[Northwind overview]].",
 };
 
-export const ACME: Record<string, string> = {
+const ACME: Record<string, string> = {
   "Acme overview": "# Acme overview\n\nAcme makes garden tools and sells through four hundred shops. They asked for a short deck on how a pilot would run.",
 };
 
-/** What the room's one invitee asked. */
 export const NORTHWIND_QUESTION = "Can the pilot start in January?";
 
 let order = 0;
@@ -111,7 +90,6 @@ async function clientSpace(org: Org, name: string): Promise<WorldSpace & { compa
   return { ...row!, companyId };
 }
 
-/** One visit by the room's invitee: opens the proposal, reads its pricing for four minutes, and asks a question. */
 async function visit(token: string, itemId: string, at: Date): Promise<void> {
   const db = getDb();
   let t = at.getTime();
@@ -154,13 +132,11 @@ export async function seedWorld(sign: SuiteTokenSigner): Promise<World> {
   const handbook = { id: hb.id, slug: hb.slug, name: "Handbook" };
   for (const title of ["FAQ", "Onboarding", "Pricing", "Product overview", "Holidays"]) page[title] = await writeDoc(w, handbook.id, title, HANDBOOK[title]!);
 
-  // Policies: a type the admin set so that AI only suggests in it, and its index page.
   await defineSpaceType(db, admin, { key: "policies", singular: "Policy area", plural: "Policies", agents: "suggest", defaultVisibility: "org" });
   const ps = await createSpace(db, admin, { name: "Policies", type: "policies", visibility: "org" });
   const policies = { id: ps.id, slug: ps.slug, name: "Policies" };
   page["Policy index"] = await writeDoc(w, policies.id, "Policy index", "# Policy index\n\nEvery policy we keep, one page each.");
 
-  // The room: the proposal, one invitee from Northwind, and their visit an hour ago.
   const roomId = await createRoom(db, admin, { spaceId: clients.northwind.id, preset: "deal", name: "Northwind: the proposal", preparedFor: "Northwind" });
   const item = await addItem(db, admin, roomId, { pageId: page["Northwind proposal"]!, version: "latest", title: "The proposal" });
   // A room answers at no link, and takes no people, until it is published.

@@ -1,23 +1,16 @@
 /**
- * A comment's quote (design §6.8): the passage a thread is on, as plain text of the codec's document, with
- * up to `CONTEXT_CHARS` of context each side. One module for the browser and the server, so a thread is
- * placed by the same rule wherever it is placed: no database, no DOM.
- *
- * **Plain text.** Every textblock's inline text in document order (a paragraph, a heading, a list item's
- * paragraph, a table cell's, a code block), one `\n` between textblocks. A text node is its characters
- * whatever its marks; a hard or soft break is `\n`; any other inline node (a `[[link]]`, an image) is one
- * U+FFFC. So a passage across bold, a link or two table cells reads the same on both sides.
- *
- * **`findAnchor` never guesses.** A quote found exactly once is there. Found more than once, the context
- * picks the one whose text before and after it equals the context exactly; if that is not exactly one,
- * it is ambiguous. Not found is none.
+ * The passage a thread is on, as plain text, with up to `CONTEXT_CHARS` each side. One module for the
+ * browser and the server, so a thread is placed by the same rule: no database, no DOM.
+ * Plain text is every textblock's inline text in document order, one `\n` between textblocks; a hard or
+ * soft break is `\n`; any other inline node is one U+FFFC.
+ * `findAnchor` never guesses: found more than once, the context must match exactly one place, else it is
+ * ambiguous.
  */
 import type { Node } from "@tiptap/pm/model";
 
 /** The most characters of context kept each side of a quote. */
 export const CONTEXT_CHARS = 32;
 
-/** A doc's plain text, and the ProseMirror position before each of its characters (strictly increasing). */
 export interface PlainText {
   text: string;
   at: Int32Array;
@@ -72,7 +65,6 @@ export function offsetsOf(plain: PlainText, from: number, to: number): { start: 
   return end > start ? { start, end } : null;
 }
 
-/** The ProseMirror range [from, to) the characters [start, end) span. */
 export function rangeOf(plain: PlainText, start: number, end: number): { from: number; to: number } {
   return { from: plain.at[start]!, to: plain.at[end - 1]! + 1 };
 }
@@ -83,7 +75,6 @@ function edge(text: string, i: number, forward: boolean): number {
   return code >= 0xdc00 && code <= 0xdfff ? i + (forward ? 1 : -1) : i;
 }
 
-/** The quote at [start, end) with its context: what a thread keeps. */
 export function quoteAt(text: string, start: number, end: number): { quote: string; before: string; after: string } {
   const from = Math.max(0, start - CONTEXT_CHARS);
   const to = Math.min(text.length, end + CONTEXT_CHARS);
@@ -92,7 +83,6 @@ export function quoteAt(text: string, start: number, end: number): { quote: stri
 
 export type Found = { found: "one"; start: number; end: number } | { found: "none" } | { found: "many"; count: number };
 
-/** Where the quote is in `text`: once, nowhere, or in more places than its context can tell apart. */
 export function findAnchor(text: string, quote: string, before = "", after = ""): Found {
   if (!quote) return { found: "none" };
   const hits: number[] = [];

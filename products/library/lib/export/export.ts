@@ -1,45 +1,17 @@
 /**
- * Export (design §5.5, §16.4): a space, or the whole organisation, as a `library-export.v5` archive
- * (`archive.ts`), streamed as it is read so a large space never has to fit in memory.
- *
- * - **Who may:** a space's managers export it (an admin may export any space they can read, since
- *   they may export the organisation that holds it); only an admin exports the organisation, and
- *   that is every space the admin can read, so another person's private space stays theirs (§8.2).
- *   Export takes a space's whole history out at once, past every boundary a share or a room keeps,
- *   so it is the managers' decision, as letting a space share outside is (§8.4).
- * - **One consistent point:** everything is read in one repeatable-read, read-only transaction, so
- *   the archive is the space as it stood at one instant, whatever is written meanwhile.
- * - **Never the app's connections:** that transaction lasts as long as the download does, so it runs
- *   on a connection of its own (`dedicatedDb`), one export per person at a time, and one whose reader
- *   takes nothing for `EXPORT_STALL_MS` fails and rolls back.
- * - **What may not leave does not:** a credential-flagged version, or a file version not scanned
- *   (or not yet), keeps its facts in the archive and leaves its content behind; the manifest lists
- *   it as withheld, with why. A picture or a film has no text to hold a credential, so it is never
- *   held for not being scanned (lib/files/types.ts, owner): an image in a doc, an image
- *   or a video uploaded as a file, and an artifact's images and videos go, like its styles, scripts
- *   and SVG, scanned with it. Anything else Vulpes reads no text from (an artifact's font) stays
- *   behind and is listed withheld. A file an admin released (§16.4, lib/files/release.ts) is no
- *   longer flagged, so it goes like any other. A page whose latest version is withheld leaves its links out too, since a link's
- *   context is a sentence of that version.
- * - **Phase 2's records** (`records.ts`): each table's rows in scope, a line each, after the pages
- *   they name. Shares, invitations and join links go as the hashes the install keeps, so the links
- *   keep working where the archive is imported (`NOTES` says so to whoever holds it); verification
- *   codes, visitors' sessions and frame tokens never go. A row naming a page or version outside the
- *   archive names it no more (the id is cleared), and the importer leaves out a row that cannot be
- *   without it.
- * - **Phase 3's records** (v3, `records.ts`): comments, proposals, watches, AI sessions and their
- *   reverts beside the pages they are on, and in a whole-organisation export each person's notice
- *   settings and the organisation's defaults. A flagged comment, a thread whose quote is flagged and a
- *   proposal holding a credential stay behind as a flagged version does (`withheldTogether`), listed in
- *   the manifest. Never an inbox, a digest or who was told what. Each space carries its managers'
- *   settings and each page its template mark.
- * - **Phase 4's** (v4): each space's "Ask may read this space", and in a whole-organisation export Ask's switch
- *   and each product's links switch; a room's references in its items, as references with their hashes; and a
- *   link into a Fennec, Arctic or Corsac record named in the link map by its id. Never Ask's log.
- * - **Space types** (v5, 0043): the types its spaces are of (a whole organisation's every type), each space's type
- *   key, linked record and look, a logo a manager uploaded among it. Never the logo copied from a linked record.
- * - **Nothing out of scope is named:** a link to a page outside the archive keeps the words written
- *   in the doc and says only that it pointed outside; people are only those its rows name.
+ * Export: a space or the whole organisation as an archive (archive.ts), streamed as it is read.
+ * - A space's managers export it, or an admin who can read it. Only an admin exports the organisation, and
+ * only the spaces they can read, so another person's private space stays theirs.
+ * - One repeatable-read, read-only transaction, so the archive is one instant. It lasts as long as the
+ * download, so it runs on a connection of its own (`dedicatedDb`), one export per person at a time, and
+ * fails when its reader takes nothing for `EXPORT_STALL_MS`.
+ * - A credential-flagged version, or a file not scanned, keeps its facts and leaves its content behind,
+ * listed as withheld. A picture or a film has no text, so it is never held for that. A page whose latest
+ * version is withheld leaves its links out too, since a link's context is a sentence of it.
+ * - Shares, invitations and join links go as hashes, so they keep working where the archive is imported.
+ * Verification codes, visitors' sessions, frame tokens, inboxes and Ask's log never go.
+ * - Nothing out of scope is named: a link to a page outside the archive keeps the doc's words and says
+ * only that it pointed outside, and people are only those its rows name.
  */
 import { createReadStream, createWriteStream, type WriteStream } from "node:fs";
 import { mkdtemp, rm, stat } from "node:fs/promises";
@@ -91,14 +63,12 @@ const ADMINS_ONLY: ExportRefusal = { ok: false, reason: "forbidden", message: "O
 const BUSY: ExportRefusal = { ok: false, reason: "busy", message: "You have an export downloading already. Let it finish (or cancel it), then start the next." };
 
 /**
- * How long an export waits on a reader that takes nothing before it fails: a paused or abandoned
- * download does not hold a connection and a snapshot for good. Measured here, not by Postgres'
+ * A paused download must not hold a connection and a snapshot for good. Measured here, not by Postgres'
  * `idle_in_transaction_session_timeout`: postgres.js (3.4.9) throws an uncaught TypeError when the
- * transaction's rollback reaches a connection the server has closed, which would end the app.
+ * rollback reaches a connection the server has closed, which would end the app.
  */
-export const EXPORT_STALL_MS = 5 * 60_000;
+const EXPORT_STALL_MS = 5 * 60_000;
 
-/** The people with an export running in this process. */
 const running = new Set<string>();
 
 /** Pages read per query: their versions' text comes with them. */
@@ -158,7 +128,6 @@ interface Context {
   tmp: string;
 }
 
-/** A line file in the temp directory, for an entry whose size is known only once it is written. */
 class Lines {
   private readonly out: WriteStream;
   count = 0;
@@ -200,7 +169,7 @@ async function writeArchive(ctx: Context): Promise<void> {
 
   const inSpaces = sql.param(spaceIds);
   const recordScope: Scope = { organisationId: org, spaceIds, wholeOrg: scope.kind === "organisation" };
-  // What of phase 3's records stays behind (§16.4), decided before anyone is named, so nobody is named for it.
+  // What of phase 3's records stays behind, decided before anyone is named, so nobody is named for it.
   const together = await withheldTogether(tx, recordScope);
   recordScope.withheld = together.withheld;
   // Everyone a record in scope names (`RecordSpec.people`).
@@ -216,7 +185,7 @@ async function writeArchive(ctx: Context): Promise<void> {
       UNION SELECT v.imported_by FROM versions v JOIN pages p ON p.id = v.page_id WHERE p.organisation_id = ${org} AND p.space_id = ANY(${inSpaces}::text[]) AND v.imported_by IS NOT NULL
       UNION SELECT created_by FROM mirrors WHERE organisation_id = ${org} AND space_id = ANY(${inSpaces}::text[])
       UNION SELECT readers_chosen_by FROM mirrors WHERE organisation_id = ${org} AND space_id = ANY(${inSpaces}::text[]) AND readers_chosen_by IS NOT NULL
-      UNION SELECT user_id FROM space_members WHERE organisation_id = ${org} AND space_id = ANY(${inSpaces}::text[])
+      UNION SELECT user_id FROM space_members WHERE organisation_id = ${org} AND space_id = ANY(${inSpaces}::text[]) AND via IS NULL
       UNION SELECT owner_id FROM spaces WHERE organisation_id = ${org} AND id = ANY(${inSpaces}::text[]) AND owner_id IS NOT NULL
       UNION SELECT created_by FROM spaces WHERE organisation_id = ${org} AND id = ANY(${inSpaces}::text[]) AND created_by IS NOT NULL
       ${sql.join(recordPeople, sql` `)}
@@ -244,7 +213,8 @@ async function writeArchive(ctx: Context): Promise<void> {
   const uploads = spaceIds.length
     ? new Map((await tx.select().from(spaceLogos).where(and(eq(spaceLogos.organisationId, org), inArray(spaceLogos.spaceId, spaceIds), eq(spaceLogos.source, "upload")))).map((l) => [l.spaceId, l]))
     : new Map<string, typeof spaceLogos.$inferSelect>();
-  const memberRows = spaceIds.length ? await tx.select().from(spaceMembers).where(and(eq(spaceMembers.organisationId, org), inArray(spaceMembers.spaceId, spaceIds))) : [];
+  // Not a right that follows who owns the client in Fennec (0109): brought in elsewhere it would be one given by hand.
+  const memberRows = spaceIds.length ? await tx.select().from(spaceMembers).where(and(eq(spaceMembers.organisationId, org), inArray(spaceMembers.spaceId, spaceIds), isNull(spaceMembers.via))) : [];
   const mirrorRows = spaceIds.length ? await tx.select().from(mirrors).where(and(eq(mirrors.organisationId, org), inArray(mirrors.spaceId, spaceIds))) : [];
   const mirrorFileRows = mirrorRows.length ? await tx.select().from(mirrorFiles).where(inArray(mirrorFiles.spaceId, mirrorRows.map((m) => m.spaceId))).orderBy(mirrorFiles.path) : [];
   // Never the credential or the webhook secret: both are secrets, sealed with this install's own.
@@ -384,13 +354,13 @@ async function writeArchive(ctx: Context): Promise<void> {
       for (const [k, { v, scan, scanReason }] of mine.entries()) {
         let reason: WithheldReason | null = null;
         if (v.purgedAt === null && v.credentialFlagged) {
-          // An artifact is scanned as it is saved (§10), so its flag is a credential even before the extractor reads it.
+          // An artifact is scanned as it is saved, so its flag is a credential even before the extractor reads it.
           reason =
             v.blobHash === null ? "credential-flagged" : scan === "not-scanned" ? "not-scanned" : scan === null && p.kind !== "artifact" ? "not-yet-scanned" : "credential-flagged";
         }
         versionsInScope.add(v.id);
         if (!reason && v.blobHash) await writeBlob(v.blobHash);
-        // An artifact's files (§10): what was scanned with it goes with it, what Vulpes cannot read stays.
+        // An artifact's files: what was scanned with it goes with it, what Vulpes cannot read stays.
         let artifact: ArchiveArtifact | null = null;
         const shipped: string[] = [];
         if (p.kind === "artifact" && !reason) {
@@ -516,9 +486,8 @@ async function writeArchive(ctx: Context): Promise<void> {
 const RECORD_BATCH = 2000;
 
 /**
- * One record's entry (`records.ts`): its rows in scope, a line each, every id of a page, version or
- * space outside the archive cleared so it names nothing out of scope, and the columns its spec drops
- * cleared. Written only when it has a row.
+ * Every id of a page, version or space outside the archive is cleared, so a row names nothing out of
+ * scope. Written only when it has a row.
  */
 async function writeRecords(
   ctx: Context,

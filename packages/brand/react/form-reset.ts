@@ -1,9 +1,7 @@
 /**
- * Run `after` once a form's native reset has finished. The reset event fires
- * before the browser restores each field, and a microtask queued in its
- * listener runs before that restore too (the stack is empty between the
- * listener and the reset), so a controlled control that re-applies its value
- * there is overwritten. A zero-delay timeout runs after the restore.
+ * Runs `after` once a form's native reset has finished. The reset event and a microtask queued in its listener
+ * both run before the browser restores each field, so a value re-applied there is overwritten; a zero-delay
+ * timeout runs after.
  */
 export function onFormReset(form: HTMLFormElement, after: () => void): () => void {
   const listener = (event: Event) => {

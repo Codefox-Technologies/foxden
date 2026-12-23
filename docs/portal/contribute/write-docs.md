@@ -9,7 +9,7 @@ mode: both
 # Write a docs page
 
 This page lets you add or change a page on this site so it reads like every other page. The site lives in
-`docs/portal` in the Foxden repository, and `npm run check` there holds every page to the rules a machine can check.
+`docs/portal` in the Foxden repository, and `pnpm run check` there holds every page to the rules a machine can check.
 
 ## Before you write
 
@@ -104,8 +104,8 @@ lists its pages, the first one to read on top.
 - Write words from the screen in bold, exactly as the screen shows them: **Save**, **People**.
 - Task titles start with a verb; concept titles are nouns. Never title a page "Overview", "Introduction", "How it
   works", "Miscellaneous" or "Important notes".
-- Call the apps by their names: Fennec, Arctic, Corsac, Pampas, Culpeo, Cape and Vulpes. Write "Foxden Admin" the
-  first time on a page and "Admin" after it.
+- Call the apps by their names: Fennec, Arctic, Corsac, Pampas, Culpeo, Cape, Vulpes, Swift and Sechura. Write
+  "Foxden Admin" the first time on a page and "Admin" after it. Swift's folder, address and tool names say `growth`.
 - Say levels the way the screens say them: a person **can use** an app or **can manage** it, a **Team lead**, the
   **Owner**. The words **can use**, **can manage** and **Owner** come from `packages/shared/src/access/copy.ts`;
   **Team lead** is the word the apps with that level show (Cape's is in `products/cape/lib/role-words.ts`).
@@ -119,9 +119,9 @@ lists its pages, the first one to read on top.
 
 ```bash
 cd docs/portal
-npm ci
-npm run dev      # preview at the address it prints
-npm run check    # generated pages up to date, writing rules, build
+pnpm install --frozen-lockfile
+pnpm run dev     # preview at the address it prints
+pnpm run check   # generated pages up to date, writing rules, build
 ```
 
-`npm run check` names each problem as `file:line`. Fix the page, not the rule.
+`pnpm run check` names each problem as `file:line`. Fix the page, not the rule.

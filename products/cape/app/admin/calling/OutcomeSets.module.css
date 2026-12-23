@@ -1,0 +1,22 @@
+/* Settings › Calling rules, Call outcomes: the library's table, chips and checkboxes; what is left here is a set's ordered list. */
+.title { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.actions { display: inline-flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.chips { display: inline-flex; flex-wrap: wrap; gap: 4px 6px; }
+
+/* A heading and its outcomes, in order: each outcome its words, then what it does next, then the buttons that move it. */
+.group { display: grid; gap: 14px; margin: 0; padding: 16px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius); min-width: 0; }
+.groupHead { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.outcomes { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; counter-reset: outcome; }
+.outcome { display: grid; gap: 12px; padding: 14px 14px 12px 44px; border-radius: var(--fx-radius); background: var(--fx-surface-2); position: relative; counter-increment: outcome; }
+.outcome::before { content: counter(outcome); position: absolute; left: 14px; top: 16px; width: 20px; text-align: center; font: 600 13px/20px var(--brand-font-mono), monospace; color: var(--fx-muted); }
+.outcomeFields { display: grid; grid-template-columns: minmax(0, 1fr) 140px; gap: 12px 16px; }
+.outcomeFields > :last-child { grid-column: 1 / -1; }
+.flags { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.outcomeActions { display: flex; flex-wrap: wrap; gap: 6px; }
+
+@media (max-width: 699px) {
+  .outcome { padding-left: 14px; }
+  .outcome::before { position: static; text-align: left; }
+  .outcomeFields { grid-template-columns: minmax(0, 1fr); }
+  .actions { justify-content: flex-start; }
+}

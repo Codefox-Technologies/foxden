@@ -3,7 +3,7 @@
  * before mutate).
  * `config set` judged the key and never the value, so `set TAG "not a sha"` was
  * accepted, written, and discovered at the next `restart` from a pull failure:
- * having already overwritten the tag that was working. The updater sidecar has
+ * having already overwritten the tag that was working. The box updater has
  * gated the same value on `^[0-9a-f]{40}$` since it shipped (threat model §5);
  * this is that rule stated once, at the write, for every key a manifest gives a
  * shape.
@@ -21,7 +21,11 @@
  * The manifest schema builds its `z.enum` from this array, so the two cannot
  * drift into a shape a manifest may declare and nothing checks. */
 /** `PEOPLE_MANAGED_BY` per product: `admin` or that product's own word; its env schema refuses anything else at boot. */
-const PEOPLE_SHAPES = ["admin-or-fennec", "admin-or-corsac", "admin-or-pampas", "admin-or-cape", "admin-or-library"] as const;
+const PEOPLE_SHAPES = [
+  "admin-or-fennec", "admin-or-corsac", "admin-or-pampas", "admin-or-cape", "admin-or-library",
+  "admin-or-growth",
+  "admin-or-sechura",
+] as const;
 
 export const VALUE_SHAPES = ["domain", "https-url", "email", "sha40-or-latest", "port", "flag01", "presence", "whole-number", "captcha-provider", "twilio-region", ...PEOPLE_SHAPES] as const;
 
@@ -42,7 +46,7 @@ export const SHAPE_HINT: Record<ValueShape, string> = {
   "captcha-provider": "`turnstile` (Cloudflare Turnstile) or `hcaptcha`",
   "twilio-region": "a Twilio region its account can be homed in: `us1`, `ie1` or `au1`",
   ...(Object.fromEntries(
-    PEOPLE_SHAPES.map((s) => [s, `\`admin\` (Codefox Admin manages the people) or \`${s.slice(9)}\` (the product's own People page)`]),
+    PEOPLE_SHAPES.map((s) => [s, `\`admin\` (Codefox Admin manages the people) or \`${s.slice(9)}\` (the app's own People page)`]),
   ) as Record<(typeof PEOPLE_SHAPES)[number], string>),
 };
 
@@ -97,7 +101,7 @@ export function shapeProblem(shape: ValueShape, value: string): string | null {
     }
     // The updater's own reading: `entrypoint.sh` turns the loop on only for
     // a literal `1`, so `true` or `yes` is silently off; `config.sh` refuses
-    // a non-digit number at startup, so `5GB` is a sidecar that will not start.
+    // a non-digit number at startup, so `5GB` is an updater that will not start.
     case "flag01":
       return value === "0" || value === "1" ? null : "it is not 0 or 1";
     // A presence-checked lever (a kill switch): any value at all is ON, the

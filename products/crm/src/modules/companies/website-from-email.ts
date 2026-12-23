@@ -5,18 +5,12 @@ import type { DbOrTx } from "@/db/client";
 import { companies, contacts } from "@/db/schema";
 
 /**
- * A company with no website usually still has people with work email
- * addresses, and their shared domain is its website. Most companies in a CRM
- * are added from a lead, so they arrive without one, and without a website
- * there is nothing to read a logo from.
- *
- * Only a domain that clearly belongs to this company's people counts: public
- * and internet-provider mailboxes never do, nor this instance's own domains,
- * nor a domain somebody at another company also uses, nor a company whose
- * people use two different ones.
+ * People's shared work domain, as the website of a company that has none. Only a domain that clearly
+ * belongs to this company counts: never a public or provider mailbox, this instance's own domains, a
+ * domain somebody at another company also uses, or one of two different ones.
  */
 
-/** Internet-provider and country-variant consumer mailboxes the shared list does not carry. */
+/** Internet-provider and country-variant mailboxes the shared list does not carry. */
 const PROVIDER_MAIL = new Set([
   "comcast.net", "verizon.net", "att.net", "sbcglobal.net", "bellsouth.net", "charter.net", "cox.net",
   "earthlink.net", "optonline.net", "frontier.com", "btinternet.com", "sky.com", "virginmedia.com",
@@ -29,11 +23,11 @@ const PROVIDER_MAIL = new Set([
   "inbox.ru", "list.ru", "bk.ru", "rambler.ru", "ukr.net", "seznam.cz", "wp.pl", "o2.pl", "interia.pl",
   "onet.pl", "juno.com", "netzero.net", "rocketmail.com", "aim.com",
 ]);
-// yahoo.co.uk, hotmail.fr, outlook.co.za, live.co.za, gmx.de, web.de and friends.
+// yahoo.co.uk, hotmail.fr, outlook.co.za, gmx.de, web.de and the like.
 const CONSUMER_BRAND = /^(yahoo|ymail|hotmail|outlook|live|msn|gmail|googlemail|aol|gmx|web|yandex|proton|protonmail|icloud)\.[a-z.]+$/;
 const DOMAIN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/;
 
-/** The domain of an address that could be a company's own, or null for a public or provider mailbox. */
+/** Null for a public or provider mailbox. */
 export function workDomain(email: string | null | undefined, ourDomains: readonly string[] = allowedEmailDomains()): string | null {
   const domain = email?.trim().toLowerCase().split("@")[1]?.replace(/\.$/, "");
   if (!domain || domain.length > 253 || !DOMAIN.test(domain)) return null;
@@ -42,16 +36,13 @@ export function workDomain(email: string | null | undefined, ourDomains: readonl
   return domain;
 }
 
-/** The one work domain among these addresses, or null when there is none or more than one. */
-export function soleWorkDomain(emails: Array<string | null>, ourDomains?: readonly string[]): string | null {
+/** Null when there is none or more than one. */
+function soleWorkDomain(emails: Array<string | null>, ourDomains?: readonly string[]): string | null {
   const domains = new Set(emails.map((e) => workDomain(e, ourDomains)).filter((d): d is string => !!d));
   return domains.size === 1 ? [...domains][0]! : null;
 }
 
-/**
- * The website a company with none can be given from its people, or null.
- * Read-only: the caller saves it, once the domain has answered over HTTP.
- */
+/** Read-only: the caller saves it, once the domain has answered over HTTP. */
 export async function websiteFromPeople(db: DbOrTx, companyId: string): Promise<string | null> {
   const people = await db
     .select({ email: contacts.email })
@@ -59,15 +50,15 @@ export async function websiteFromPeople(db: DbOrTx, companyId: string): Promise<
     .where(and(eq(contacts.companyId, companyId), isNull(contacts.archivedAt)));
   const domain = soleWorkDomain(people.map((p) => p.email));
   if (!domain) return null;
-  // Somebody at another company writes from it too (a group domain, an agency,
-  // a misfiled person): it is not clearly this company's.
+  // Somebody at another company writes from it too (a group domain, an agency), so it is not clearly this
+  // company's.
   const [elsewhere] = await db
     .select({ id: contacts.id })
     .from(contacts)
     .where(and(ne(contacts.companyId, companyId), isNull(contacts.archivedAt), sql`lower(split_part(${contacts.email}, '@', 2)) = ${domain}`))
     .limit(1);
   if (elsewhere) return null;
-  // Another company already has it as its website (a duplicate record, or a parent).
+  // Another company already has it as its website (a duplicate, or a parent).
   const sites = await db
     .select({ website: companies.website })
     .from(companies)

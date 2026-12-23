@@ -10,11 +10,9 @@ const NO_STORE = { "cache-control": "no-store" };
 let verifier: { issuer: string; verify: ReturnType<typeof createCodefoxLogoutVerifier> } | null = null;
 
 /**
- * `POST /api/auth/codefox/backchannel-logout`: Admin saying a browser signed out of the suite (OpenID Connect
- * Back-Channel Logout, amendment S3), the same answer the product kit gives (`backchannelLogout` in
- * `@codefox/shared/auth/product-auth`). Server to server, so no Origin rule and no cookie: the signed logout
- * token is the whole authority. It ends every Fennec session carrying the token's `sid` and answers 200; a
- * token that does not verify gets 400 and changes nothing.
+ * OpenID Connect Back-Channel Logout, server to server: no Origin rule and no cookie, the signed logout
+ * token is the whole authority. It ends every Fennec session carrying the token's `sid`; a token that does
+ * not verify gets 400 and changes nothing.
  */
 export async function POST(req: Request): Promise<Response> {
   const config = codefoxAuthConfig();

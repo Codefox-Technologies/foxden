@@ -2,9 +2,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Meeting } from "./types";
 import { createTestDatabase } from "../tests/pg";
 
-// Transcript text at rest, end to end through lib/db.ts against a real
-// database: what is stored, what the app reads back, what search finds, and
-// what an existing install's plaintext rows go through on upgrade.
+// What is stored, what the app reads back, what search finds, and what plaintext rows go through on upgrade.
 
 vi.mock("server-only", () => ({}));
 
@@ -56,9 +54,8 @@ function meeting(id: string): Meeting {
 }
 
 /**
- * Every stored transcript column of every row, as one string: what a copy of
- * the table would show. A plaintext word must appear nowhere in it once sealed
- * — not in `text`, and not in `bi_terms`, which holds keyed hashes only.
+ * What a copy of the table would show. Once sealed, a plaintext word must appear nowhere in it, `bi_terms`
+ * included.
  */
 async function stored(): Promise<string> {
   const rows = await raw<{ text: string; bi_terms: string[] | null }[]>`
@@ -66,7 +63,7 @@ async function stored(): Promise<string> {
   return rows.map((r) => `${r.text} ${(r.bi_terms ?? []).join(" ")}`).join("\n");
 }
 
-/** Insert a row as an earlier build left it: plaintext, key_id NULL, not indexed. */
+/** As an earlier build left it: plaintext, key_id NULL, not indexed. */
 async function legacyRow(meetingId: string, segId: string, t: number, text: string, keyId: string | null = null) {
   await raw`insert into transcript_segments (meeting_id, seg_id, t, speaker, text, key_id)
             values (${meetingId}, ${segId}, ${t}, 'Ana', ${text}, ${keyId})`;
@@ -83,7 +80,7 @@ async function found(q: string): Promise<string[]> {
 async function sealAll() {
   let total = { sealed: 0, unreadable: 0 };
   for (;;) {
-    const b = await db.sealTranscriptBatch(2); // tiny batches, so paging is exercised
+    const b = await db.sealTranscriptBatch(2); // Tiny batches, so paging is exercised.
     total = { sealed: total.sealed + b.sealed, unreadable: total.unreadable + b.unreadable };
     if (!b.more) return total;
   }
@@ -99,7 +96,7 @@ describe("new transcript lines", () => {
       select text, key_id, bi_terms from transcript_segments where seg_id = 's1' and meeting_id = 'm_new'`;
     expect(row.text).not.toContain("Xylophonic");
     expect(row.key_id).toMatch(/^[0-9a-f]{12}$/);
-    // One hash per distinct word, and none of them spells one.
+    // One hash per distinct word, and none spells one.
     expect(row.bi_terms).toHaveLength(transcriptWords("Xylophonic merger talk").length);
     for (const t of row.bi_terms) expect(t).toMatch(/^[0-9a-f]{16}$/);
     expect((await stored()).toLowerCase()).not.toMatch(/xylophonic|merger/);
@@ -126,24 +123,23 @@ describe("new transcript lines", () => {
 
 describe("upgrading an install whose transcripts are plaintext", () => {
   it("reads a mixed database, then seals and indexes the old rows", async () => {
-    // The pre-upgrade shape: plaintext rows (key_id NULL) with no index entry,
-    // as the SQLite importer or a pre-encryption build leaves them.
+    // Plaintext rows with no index entry, as an earlier build leaves them.
     await db.upsertMeeting(meeting("m_old"));
     for (let i = 0; i < 5; i++) await legacyRow("m_old", `s${i}`, i, `Quinquagenarian legacy line ${i}`);
     expect(await stored()).toContain("Quinquagenarian");
 
-    // Mixed: old plaintext rows and new sealed rows side by side, all readable.
+    // Old plaintext rows and new sealed ones side by side, all readable.
     await db.appendTranscriptSegment("bot_m_old", { id: "s_new", t: 9, speaker: "Ben", text: "Fresh sealed line" });
     const mixed = await db.getMeetingById("m_old");
     expect(mixed?.transcript.map((s) => s.text)).toEqual([
       ...[0, 1, 2, 3, 4].map((i) => `Quinquagenarian legacy line ${i}`),
       "Fresh sealed line",
     ]);
-    // Old rows reach search only once sealed — the boot sweep's window.
+    // Old rows reach search only once sealed.
     expect(await found("quinquagenarian")).toEqual([]);
 
     expect(await sealAll()).toEqual({ sealed: 5, unreadable: 0 });
-    expect(await sealAll()).toEqual({ sealed: 0, unreadable: 0 }); // idempotent
+    expect(await sealAll()).toEqual({ sealed: 0, unreadable: 0 });
 
     expect(await found("quinquagenarian")).toEqual(["m_old"]);
     expect((await db.getMeetingById("m_old"))?.transcript.map((s) => s.text)).toEqual(mixed?.transcript.map((s) => s.text));
@@ -161,8 +157,7 @@ describe("upgrading an install whose transcripts are plaintext", () => {
   });
 
   it("indexes a row already on the current key but missing from the index, without re-sealing it", async () => {
-    // What the SQLite importer produces: sealed text carried over verbatim,
-    // bi_terms NULL because the old contentless index cannot be read back.
+    // What the SQLite importer produces: sealed text, bi_terms NULL.
     const { sealTranscriptText } = await import("./transcript-crypto");
     await db.upsertMeeting(meeting("m_imported"));
     const sealed = sealTranscriptText("Perspicacious imported line", { meetingId: "m_imported", segId: "s0" });
@@ -184,7 +179,7 @@ describe("the key", () => {
     const snapshot = () => raw`select seq, text, key_id, bi_terms from transcript_segments order by seq`;
     const before = [...(await snapshot())];
 
-    process.env.AUTH_SECRET = KEY_B; // rotated with no PREVIOUS: the failure to guard against
+    process.env.AUTH_SECRET = KEY_B; // Rotated with no PREVIOUS: the failure to guard against.
     await expect(db.getMeetingById("m_new")).rejects.toThrow(TranscriptKeyError);
     const swept = await sealAll();
     expect(swept.sealed).toBe(0);
@@ -195,7 +190,7 @@ describe("the key", () => {
     expect((await db.getMeetingById("m_new"))?.transcript[0].text).toBe("Xylophonic merger talk");
     expect((await sealAll()).unreadable).toBe(0);
 
-    // Every row is now on KEY_B: the previous key can go.
+    // Every row is on KEY_B now: the previous key can go.
     delete process.env.CALENDAR_TOKEN_KEY_PREVIOUS;
     expect((await db.getMeetingById("m_new"))?.transcript[0].text).toBe("Xylophonic merger talk");
     expect((await db.getMeetingById("m_old"))?.transcript).toHaveLength(6);
@@ -214,7 +209,7 @@ describe("the key", () => {
     expect(await found("zephyrine")).toEqual(["m_dev"]);
 
     process.env.AUTH_SECRET = KEY_B;
-    expect(await found("zephyrine")).toEqual(["m_dev"]); // unkeyed index still queried
+    expect(await found("zephyrine")).toEqual(["m_dev"]); // The unkeyed index is still queried.
     await sealAll();
     expect((await row()).text).not.toContain("Zephyrine");
     expect(await found("zephyrine")).toEqual(["m_dev"]);

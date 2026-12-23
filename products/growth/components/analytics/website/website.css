@@ -1,0 +1,38 @@
+.growth-web-range { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); }
+.growth-web-filters { display: inline-flex; }
+/* Website's question in one toolbar band (the UI sweep): the site, the period, the comparison and the filters, with the
+   saved views at the band's end; a period's segments keep their labels' width (they print over each other squeezed). */
+.growth-web-band .fx-seg { flex-shrink: 0; }
+.growth-web-band .fx-btn { white-space: nowrap; }
+/* The site's select as wide as what it says (All sites, or a site's address), so on a laptop the site, the period, other
+   dates, the comparison and Filter keep to one line (the UI pass). */
+.growth-web-band .fx-select-trigger { inline-size: auto; min-inline-size: 9rem; max-inline-size: 14rem; }
+/* On a phone the site takes the band's first line, and a segment too wide for the line scrolls inside itself. */
+@media (max-width: 599px) {
+  .growth-web-band > :first-child, .growth-web-band .fx-select-trigger { flex: 1 1 100%; inline-size: 100%; max-inline-size: none; }
+  .growth-web-band .fx-seg { flex-shrink: 1; }
+}
+.growth-web-chart-row { display: grid; gap: var(--fx-space-4); grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; }
+.growth-web-now-figures { display: grid; gap: var(--fx-space-2); }
+.growth-web-now-figures p { margin: 0; }
+.growth-web-now-number { font-size: var(--fx-text-title); font-variant-numeric: tabular-nums; }
+.growth-web-marks { display: grid; gap: var(--fx-space-1); margin: 0; padding: 0; list-style: none; }
+.growth-web-marks li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); }
+/* Small named parts side by side (Right now's, a goal's properties, a funnel's breakdown): the area's own. */
+.growth-web-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: var(--fx-space-6); align-items: start; }
+.growth-web-parts > section { display: grid; gap: var(--fx-space-2); min-width: 0; }
+.growth-web-parts-title { margin: 0; color: var(--fx-ink); font-size: var(--fx-text-sm); font-weight: var(--fx-weight-label, 600); }
+.growth-web-note-form { display: flex; flex-wrap: wrap; align-items: end; gap: var(--fx-space-3); }
+@media (max-width: 900px) {
+  .growth-web-chart-row { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Website as plain sections on the page ground (the redesign): a heading and its content, no card round either. */
+.growth-web-section { display: flex; flex-direction: column; gap: var(--fx-space-4); min-width: 0; }
+.growth-web-section > .fx-section-head { margin: 0; }
+.growth-web-pair { display: grid; gap: var(--fx-space-10) var(--fx-space-8); grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); align-items: start; }
+.growth-web-three { display: grid; gap: var(--fx-space-6) var(--fx-space-8); grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 720px) { .growth-web-three { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.growth-web-line { margin: 0; max-inline-size: 88ch; color: var(--fx-ink-2); text-wrap: pretty; }
+.growth-web-foot { max-inline-size: 88ch; }
+.growth-web-side { display: flex; flex-direction: column; gap: var(--fx-space-10); min-width: 0; }

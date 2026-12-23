@@ -1,0 +1,6 @@
+/* Waiting for you: three figures side by side while there is room. */
+.day { min-width: 0; }
+.figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--fx-space-2); padding: 0 var(--fx-space-4) var(--fx-space-4); }
+.skel { display: grid; gap: var(--fx-space-2); padding: var(--fx-space-3); }
+.failed { margin: 0; padding: 0 var(--fx-space-4) var(--fx-space-4); font-size: var(--fx-text-ui); color: var(--fx-muted); }
+.failed a { color: var(--fx-ink); text-underline-offset: 2px; }

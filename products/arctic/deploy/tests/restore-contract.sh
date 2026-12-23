@@ -4,7 +4,7 @@
 # stub `docker` on PATH records every argv and answers the way the real
 # containers would, so the test can assert the ORDER of the destructive
 # sequence (verify -> stop -> copy aside -> swap -> start), for both kinds of
-# snapshot (a Postgres dump, and a SQLite file from before the move), and the
+# snapshot (a Postgres dump, and a SQLite file from before the move, which is refused), and the
 # two failure shapes:
 #   - a failure BEFORE the swap leaves the data alone and restarts app;
 #   - a failure AFTER the swap leaves app stopped and names the copy.
@@ -72,43 +72,33 @@ case "$*" in
   "run -d --name arctic-restore-verify-"*) exit 0 ;;
   "rm -f -v arctic-restore-verify-"*) exit 0 ;;
   "volume rm arctic-restore-verify-"*) exit 0 ;;
-  "exec arctic-restore-verify-"*" pg_isready "*) exit 0 ;;
-  "exec arctic-restore-verify-"*" pg_restore "*) report; exit 0 ;;
+  "exec -i arctic-restore-verify-"*" pg_restore "*) cat >/dev/null; report; exit 0 ;;
   "exec arctic-restore-verify-"*" psql "*)
     case "$script" in
+      *"select 1"*)          echo 1 ;;
       *information_schema*)  echo "${STUB_TABLES:-28}" ;;
       *schema_migrations*)   echo "${STUB_MIGRATIONS:-2}" ;;
-      *"from users"*)        echo "${STUB_USERS:-2}" ;;
-      *"from meetings"*)     echo "${STUB_MEETINGS:-215}" ;;
+      *"FROM users"*)        echo "${STUB_USERS:-2}" ;;
+      *"FROM meetings"*)     echo "${STUB_MEETINGS:-215}" ;;
       *transcript_segments*) echo "${STUB_SEGMENTS:-12010}" ;;
     esac
     exit 0 ;;
   # ---- the live database
   "exec -i pgcid psql "*"to_regclass"*) echo "${STUB_PG_TABLES:-t}"; exit 0 ;;
   "exec -i pgcid psql "*"DROP DATABASE"*) exit 0 ;;
+  # ---- the box server's variants (BOX_POSTGRES): superuser and owner steps run through `sh -c` in the container
+  "exec -i pgcid sh -c "*"DROP DATABASE"*) exit 0 ;;
+  "exec -i pgcid sh -c "*"CREATE EXTENSION"*) exit 0 ;;
+  "exec -i pgcid sh -c "*"FROM pg_extension"*) echo "${STUB_BOX_EXTS-}"; exit 0 ;;
+  "exec -i pgcid sh -c "*"pg_restore"*)
+    [ "${STUB_SWAP_FAIL:-0}" = 1 ] && { cat >/dev/null; exit 1; }
+    cat > "$STUB_SWAPPED_IN"; exit 0 ;;
   "exec pgcid pg_dump "*)
     [ "${STUB_PRECOPY_FAIL:-0}" = 1 ] && exit 1
     printf 'PGDMP\001live-database-before-restore'; exit 0 ;;
   "exec -i pgcid pg_restore "*)
     [ "${STUB_SWAP_FAIL:-0}" = 1 ] && { cat >/dev/null; exit 1; }
     cat > "$STUB_SWAPPED_IN"; exit 0 ;;
-  run*)
-    case "$script" in
-      *".backup"*)
-        [ "${STUB_PRECOPY_FAIL:-0}" = 1 ] && exit 1
-        [ "${STUB_NO_LIVE_DB:-0}" = 1 ] && { echo "no /data/recall.db on this box yet — nothing to copy aside"; exit 0; }
-        printf 'SQLite format 3\000live-file-before-restore' > "$(mount_of /out)/$(env_of PRE)"
-        exit 0 ;;
-      *"PRAGMA integrity_check"*)
-        report
-        printf 'integrity=%s\ntables=%s\nmigrations=%s\nusers=%s\nmeetings=%s\nsegments=%s\n' \
-          "${STUB_INTEGRITY:-ok}" "${STUB_TABLES:-28}" "${STUB_MIGRATIONS:-18}" "${STUB_USERS:-2}" "${STUB_MEETINGS:-215}" "${STUB_SEGMENTS:-12010}"
-        exit 0 ;;
-      *'cp "/in/$SNAP"'*)
-        [ "${STUB_SWAP_FAIL:-0}" = 1 ] && exit 1
-        cp "$(mount_of /in)/$(env_of SNAP)" "$STUB_SWAPPED_IN"
-        exit 0 ;;
-    esac ;;
 esac
 echo "stub docker: unexpected call: $*" >&2
 exit 99
@@ -137,7 +127,7 @@ run_case() { # <name> [ENV=val ...] -- <restore.sh args...>
   local name=$1; shift
   CASE="$WORK/$name"; mkdir -p "$CASE/stack/deploy" "$CASE/stack/backups" "$CASE/archives"
   : > "$CASE/stack/docker-compose.yml"
-  printf 'STACK_NAME=codefox-recall\nCOMPOSE_PROFILES=tls,updater\n' > "$CASE/stack/.env"
+  printf 'STACK_NAME=codefox-recall\nCOMPOSE_PROFILES=tls\n' > "$CASE/stack/.env"
   fixtures "$CASE/archives"
   LOG="$CASE/docker.log"; : > "$LOG"
   local envs=()
@@ -146,7 +136,7 @@ run_case() { # <name> [ENV=val ...] -- <restore.sh args...>
   OUT="$CASE/out.log"
   # ${envs[@]+…}: bash < 4.4 calls an empty array unbound under set -u.
   env PATH="$STUB:$PATH" STUB_LOG="$LOG" STUB_SWAPPED_IN="$CASE/swapped-in" \
-      COMPOSE_DIR="$CASE/stack" PG_IMAGE=postgres:17-alpine BACKUP_PASSPHRASE="$PASS" RESTORE_VERIFY="$HERE/../restore-verify.sh" \
+      COMPOSE_DIR="$CASE/stack" PG_IMAGE=postgres:19-alpine BACKUP_PASSPHRASE="$PASS" RESTORE_VERIFY="$HERE/../restore-verify.sh" \
       ${envs[@]+"${envs[@]}"} bash "$SCRIPT" "$@" > "$OUT" 2>&1
   RC=$?
 }
@@ -185,25 +175,20 @@ assert_contains "dry-run: names the pre-restore copy" "$(cat "$OUT")" "recall.pr
 assert_contains "dry-run: says nothing changed" "$(cat "$OUT")" "nothing was changed"
 [ -s "$LOG" ] && bad "dry-run: docker was called" || ok "dry-run: docker never called"
 [ -z "$(ls -A "$CASE/stack/backups")" ] && ok "dry-run: wrote nothing to backups/" || bad "dry-run: wrote into backups/"
-run_case dry_sqlite -- "$CASE/archives/$FILE" --dry-run
-assert_eq "dry-run (SQLite): exit 0" "$RC" 0
-assert_contains "dry-run (SQLite): names the volume from STACK_NAME" "$(cat "$OUT")" "volume codefox-recall_recall-data"
-assert_contains "dry-run (SQLite): says it is imported on the next boot" "$(cat "$OUT")" "imported into Postgres"
-
 # ---- 3. a Postgres dump, the happy path, in order ------------------------
 run_case happy -- "$CASE/archives/$DUMP"
 assert_eq "happy: exit 0" "$RC" 0
 assert_contains "happy: logs OK with the counts" "$(cat "$OUT")" "OK: restored $DUMP — 28 tables, 2 migrations applied, 2 users, 215 meetings, 12010 transcript segments"
 assert_contains "happy: verified in a throwaway Postgres with no network" "$(cat "$LOG")" "--network none"
 assert_contains "happy: the throwaway uses the live locale" "$(cat "$LOG")" "--locale-provider=builtin --builtin-locale=C.UTF-8"
-assert_before "happy: verify before stop"        "$LOG" "pg_restore -U arctic -d arctic --no-owner --exit-on-error /w/" "compose stop app"
+assert_before "happy: verify before stop"        "$LOG" "pg_restore -U arctic -d arctic --no-owner --no-privileges --exit-on-error" "compose stop app"
 assert_before "happy: stop before the copy-aside" "$LOG" "compose stop app" "exec pgcid pg_dump"
 assert_before "happy: copy-aside before the drop" "$LOG" "exec pgcid pg_dump" "DROP DATABASE"
 assert_before "happy: drop before the restore"   "$LOG" "DROP DATABASE" "exec -i pgcid pg_restore"
 assert_before "happy: restore before start"      "$LOG" "exec -i pgcid pg_restore" "compose start app"
 assert_contains "happy: the db container is the STACK_NAME project's" "$(cat "$LOG")" "label=com.docker.compose.project=codefox-recall"
 assert_absent "happy: db was running, so it is not started" "$(cat "$LOG")" "up -d --wait"
-assert_absent "happy: the SQLite file is not touched" "$(cat "$LOG")" "recall-data"
+assert_absent "happy: no SQLite volume is touched" "$(cat "$LOG")" "recall-data"
 assert_absent "happy: never up -d of the app (start resumes the container as created)" "$(cat "$LOG")" "up -d app"
 assert_eq "happy: pg_restore was fed the DECRYPTED dump" "$(tr -d '\001' < "$CASE/swapped-in")" "PGDMPdump-from-the-old-box"
 pre_db=$(ls "$CASE/stack/backups"/recall.pre-restore-*.pgdump.gpg 2>/dev/null | head -1)
@@ -225,34 +210,39 @@ run_case db_down STUB_PG_RUNNING=0 -- "$CASE/archives/$DUMP"
 assert_eq "db down: exit 0" "$RC" 0
 assert_before "db down: db started before the restore" "$LOG" "compose up -d --wait db" "exec -i pgcid pg_restore"
 
-# ---- 4. a SQLite snapshot on a box that has not moved: the file swap -------
-run_case sqlite_old STUB_PG_RUNNING=0 -- "$CASE/archives/$FILE"
-assert_eq "SQLite, not moved: exit 0" "$RC" 0
-assert_contains "SQLite, not moved: logs OK with the counts" "$(cat "$OUT")" "OK: restored $FILE — 28 tables, 18 migrations applied"
-assert_before "SQLite, not moved: verify before stop"        "$LOG" "PRAGMA integrity_check" "compose stop app"
-assert_before "SQLite, not moved: stop before the copy-aside" "$LOG" "compose stop app" ".backup"
-assert_before "SQLite, not moved: copy-aside before the swap" "$LOG" ".backup" 'cp "/in/$SNAP"'
-assert_before "SQLite, not moved: swap before start"          "$LOG" 'cp "/in/$SNAP"' "compose start app"
-assert_contains "SQLite, not moved: the volume is the STACK_NAME one" "$(cat "$LOG")" "-v codefox-recall_recall-data:/data"
-assert_contains "SQLite, not moved: stale -wal/-shm are removed before the mv" "$(cat "$LOG")" 'rm -f "$d-wal" "$d-shm"'
-assert_absent "SQLite, not moved: db is not started for a file restore" "$(cat "$LOG")" "up -d --wait"
-assert_absent "SQLite, not moved: no database to empty" "$(cat "$LOG")" "DROP DATABASE"
-assert_eq "SQLite, not moved: the swap was fed the DECRYPTED snapshot" "$(tr -d '\000' < "$CASE/swapped-in")" "SQLite format 3snapshot-from-the-old-box"
-pre_file=$(ls "$CASE/stack/backups"/recall.pre-restore-*.db.gpg 2>/dev/null | head -1)
-[ -n "$pre_file" ] && assert_eq "SQLite, not moved: the pre-restore copy is the live file" "$(decrypt "$pre_file")" "SQLite format 3live-file-before-restore" \
-  || bad "SQLite, not moved: no encrypted pre-restore copy"
+# ---- 3d. on the box's one Postgres (BOX_POSTGRES) ---------------------------
+run_case box_dry BOX_POSTGRES=foxden-postgres -- "$CASE/archives/$DUMP" --dry-run
+assert_eq "box, dry-run: exit 0" "$RC" 0
+assert_contains "box, dry-run: names the box server" "$(cat "$OUT")" "on the box server foxden-postgres"
+assert_contains "box, dry-run: says it is never started" "$(cat "$OUT")" "never started here"
+[ -s "$LOG" ] && bad "box, dry-run: docker was called" || ok "box, dry-run: docker never called"
+run_case box BOX_POSTGRES=foxden-postgres STUB_BOX_EXTS=vector -- "$CASE/archives/$DUMP"
+assert_eq "box: exit 0" "$RC" 0
+assert_contains "box: the server is found by its name" "$(cat "$LOG")" 'name=^/foxden-postgres$'
+assert_absent "box: the own db service is not asked about" "$(cat "$LOG")" "com.docker.compose.service=db"
+assert_absent "box: nothing is started" "$(cat "$LOG")" "up -d"
+assert_contains "box: the superuser drops and recreates over the socket" "$(cat "$LOG")" 'POSTGRES_USER'
+assert_contains "box: the new database is shut to PUBLIC" "$(cat "$LOG")" "REVOKE CONNECT, TEMPORARY ON DATABASE"
+assert_contains "box: the saved extension is recreated" "$(cat "$LOG")" "CREATE EXTENSION IF NOT EXISTS"
+assert_contains "box: the owner restores without the extension entries" "$(cat "$LOG")" "EXTENSION|COMMENT - EXTENSION"
+assert_absent "box: no plain owner pg_restore of the whole dump" "$(cat "$LOG")" "exec -i pgcid pg_restore"
+assert_before "box: copy-aside before the drop" "$LOG" "exec pgcid pg_dump" "DROP DATABASE"
+assert_before "box: drop before the restore" "$LOG" "DROP DATABASE" "-L"
+assert_before "box: restore before start" "$LOG" "-L" "compose start app"
+assert_eq "box: pg_restore was fed the DECRYPTED dump" "$(tr -d '\001' < "$CASE/swapped-in")" "PGDMPdump-from-the-old-box"
+run_case box_down BOX_POSTGRES=foxden-postgres STUB_PG_RUNNING=0 -- "$CASE/archives/$DUMP"
+assert_eq "box down: exit 1" "$RC" 1
+assert_contains "box down: names the server" "$(cat "$OUT")" "BOX_POSTGRES=foxden-postgres is not running"
+assert_absent "box down: nothing dropped" "$(cat "$LOG")" "DROP DATABASE"
+assert_absent "box down: the server is not started" "$(cat "$LOG")" "up -d"
+assert_contains "box down: app started again" "$(cat "$LOG")" "compose start app"
 
-# ---- 4b. a SQLite snapshot on a box that moved: swap, then empty Postgres --
-run_case sqlite_moved -- "$CASE/archives/$FILE"
-assert_eq "SQLite, moved: exit 0" "$RC" 0
-assert_before "SQLite, moved: Postgres copied aside before anything changes" "$LOG" "exec pgcid pg_dump" 'cp "/in/$SNAP"'
-assert_before "SQLite, moved: the file goes in before Postgres is emptied" "$LOG" 'cp "/in/$SNAP"' "DROP DATABASE"
-assert_before "SQLite, moved: emptied before the app starts (it imports on boot)" "$LOG" "DROP DATABASE" "compose start app"
-assert_absent "SQLite, moved: no pg_restore of a SQLite file" "$(cat "$LOG")" "exec -i pgcid pg_restore"
-assert_eq "SQLite, moved: the copy to go back to is the Postgres one" \
-  "$(sed -n 's/.*Previous data kept at recall\.pre-restore-[0-9-]*\(\.pgdump\.gpg\)\.$/\1/p' "$OUT")" ".pgdump.gpg"
-[ -n "$(ls "$CASE/stack/backups"/recall.pre-restore-*.pgdump.gpg 2>/dev/null)" ] && [ -n "$(ls "$CASE/stack/backups"/recall.pre-restore-*.db.gpg 2>/dev/null)" ] \
-  && ok "SQLite, moved: both live stores copied aside" || bad "SQLite, moved: expected a .pgdump.gpg and a .db.gpg pre-restore copy"
+# ---- 4. a SQLite snapshot is refused before docker is touched ---------------
+run_case sqlite_refused -- "$CASE/archives/$FILE"
+assert_eq "SQLite: exit 2 (refused)" "$RC" 2
+assert_contains "SQLite: says nothing imports it any more" "$(cat "$OUT")" "nothing imports one any more"
+[ -s "$LOG" ] && bad "SQLite: docker was called" || ok "SQLite: docker never called"
+[ -z "$(ls -A "$CASE/stack/backups")" ] && ok "SQLite: wrote nothing to backups/" || bad "SQLite: wrote into backups/"
 
 # ---- 5. a bad snapshot is refused before app is touched -------------------
 run_case corrupt STUB_VERIFY_FAIL=1 -- "$CASE/archives/$DUMP"
@@ -263,9 +253,6 @@ run_case floor STUB_MEETINGS=0 -- "$CASE/archives/$DUMP"
 assert_eq "below MIN_MEETINGS: exit 1" "$RC" 1
 assert_contains "below MIN_MEETINGS: says which floor" "$(cat "$OUT")" "meetings has 0 rows"
 assert_absent "below MIN_MEETINGS: app never stopped" "$(cat "$LOG")" "compose stop"
-run_case corrupt_sqlite STUB_VERIFY_FAIL=1 -- "$CASE/archives/$FILE"
-assert_eq "corrupt SQLite snapshot: exit 1" "$RC" 1
-assert_absent "corrupt SQLite snapshot: app never stopped" "$(cat "$LOG")" "compose stop"
 
 # ---- 6. a failure BEFORE the swap: data untouched, app back up -------------
 run_case precopy_fails STUB_PRECOPY_FAIL=1 -- "$CASE/archives/$DUMP"

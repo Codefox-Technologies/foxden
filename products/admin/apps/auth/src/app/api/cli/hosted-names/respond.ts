@@ -2,12 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/db/client";
 import { writeAudit } from "@/modules/audit/service";
 
-/**
- * The hosted-name routes' one refusal shape — `{ error, message }`, never
- * cached. The codes
- * are the contract; the CLI branches on them, and the message is one sentence
- * a person can act on.
- */
+/** The CLI branches on the codes, so they are the contract. Never cached. */
 export const NO_STORE = { "Cache-Control": "no-store" } as const;
 
 export function refuse(status: number, error: string, message: string): NextResponse {
@@ -23,13 +18,8 @@ export function rateLimited(): NextResponse {
 }
 
 /**
- * A refusal the route decides before the service is reached (not configured,
- * an unreadable body). Same row as the service's own refusals; best-effort,
- * like `cli_artifact.refused`.
- *
- * The per-IP rate limit is the one refusal that is NOT audited, as on the
- * download and release routes: a row per refused request is exactly the
- * write amplification the limiter is there to stop.
+ * Refusals the route decides before the service is reached. The per-IP rate limit is the one refusal NOT
+ * audited: a row per refused request is the write amplification the limiter stops.
  */
 export async function auditRouteRefusal(step: string, entityId: string, ip: string, reason: string): Promise<void> {
   await writeAudit(db, {

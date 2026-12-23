@@ -12,10 +12,8 @@ const WORDS = { here: "Points at this server", found: "Is in DNS", elsewhere: "P
 const TONE = { here: "success", found: "success", elsewhere: "urgent", missing: "attention" } as const;
 
 /**
- * The domain a suite moves to, with the question worth asking first: does every product's new name already point at
- * this server? Every product is a name under the domain, so one wildcard record covers them all, and products added
- * later too. The check changes nothing: it shows that one record, asks again by itself until it is live, and names any
- * product whose own older record would win over the wildcard.
+ * Every product is a name under the domain, so one wildcard record covers them all, and products added later.
+ * The check changes nothing; it also names any product whose own older record would win over the wildcard.
  */
 export function DomainField({ current }: { current: string | null }) {
   const [domain, setDomain] = useState(current ?? "");
@@ -33,7 +31,7 @@ export function DomainField({ current }: { current: string | null }) {
       setBusy(false);
     }
   };
-  // Once a check has run, ask again every 15 seconds for up to 10 minutes, until the record is in place.
+  // Asks again every 15 seconds for up to 10 minutes, until the record is in place.
   const lookRef = useRef(look);
   lookRef.current = look;
   const watching = check !== null && !check.ready;

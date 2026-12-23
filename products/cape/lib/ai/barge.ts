@@ -1,21 +1,14 @@
 import { clockToFileMs, type Splice } from "./audio";
 
 /**
- * 5e review M7: when a lead may have been heard by the customer. A barging lead speaks on channel 2 with the agent, and
- * a mixed lane cannot say which of them spoke — so the transcript and the summary say when a lead could be heard
- * instead of filing her words under the agent. Pure; the trail is read from the supervision rows and their events
- * (`lib/calls/transcript.ts`, `bargeSpansFor`).
- *
- * Conservative, as the banner is (third review M-3): a stretch opens at the earliest she could be heard — the Barge
- * she asked once in the room, her join in barge, a read that found her in barge or unmuted with no `coaching` (N5's
- * unknown) — and closes only when a read proves her quiet (listen or whisper) with no Barge of hers still asked (a
- * late Barge may yet land, C1), or when her leg ends, else at the end of the file. The supervision's own end closes
- * nothing: her leg is muted after it, and stays up until that is proven (M-2).
+ * When a lead may have been heard by the customer. She speaks on channel 2 with the agent, and a mixed lane cannot say which of them
+ * spoke, so the transcript says when a lead could be heard. Conservative: a stretch opens at the earliest she could be heard, and
+ * closes only when a read proves her quiet with no Barge of hers still asked, or when her leg ends. The supervision's own end
+ * closes nothing: her leg stays up until it is proven muted.
  */
 export interface SupervisionTrail {
   supervisionId: string;
   leadUserId: string;
-  /** When her leg ended, if it has. */
   legEndedAt: string | null;
   /** The supervision's events in log order: `at` is the provider's time where there is one, else ours. */
   events: { type: string; at: string; payload: Record<string, unknown> }[];
@@ -25,9 +18,8 @@ export interface BargeSpan { fromMs: number; toMs: number; leadUserId: string }
 const quiet = (mode: unknown) => mode === "listen" || mode === "whisper";
 
 /**
- * Each lead's stretches on the file's clock: placed by the segment's `recording.capturing` (as holds are), moved back
- * past any gap the provider cut out, clamped to the file. With no anchor nothing can be placed, but a barge is still
- * said: over the whole file. Ordered by start.
+ * On the file's clock, moved back past any gap the provider cut out. With no anchor a barge is still said: over the
+ * whole file.
  */
 export function bargeSpansInFile(trails: SupervisionTrail[], anchorAt: string | null, durationMs: number, splices: Splice[] = []): BargeSpan[] {
   const out: BargeSpan[] = [];

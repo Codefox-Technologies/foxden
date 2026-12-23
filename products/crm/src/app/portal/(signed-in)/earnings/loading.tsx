@@ -4,11 +4,6 @@ import { PageHeading } from "../_heading";
 import { Section } from "../_parts";
 import { Bar, Line, ParagraphSkeleton, StripSkeleton } from "../_skeletons";
 
-/**
- * Earnings in outline: the page's heading, the strip, the shares, the payments
- * and how a share is paid, in the page's own cards and order (Corwin).
- * It had a list of rows where the shares card is and the cards in another order.
- */
 export default async function PortalEarningsLoading() {
   const t = await getTranslations("portal");
   return (

@@ -8,16 +8,9 @@ import { CUSTOM_PREFIX, MAX_WIDTH, MIN_WIDTH, clampWidth, serializeColumnChoice,
 import { columnsOf, hideable, LIST_NAMES, type ListName } from "./columns";
 import { SettingsError } from "./registry";
 
-/**
- * Each person's own list columns, on their row rather than in one browser's
- * cookie (Corwin: every configuration has an MCP way): the list's
- * Options menu and column headers write it, `set_list_columns` writes the same
- * thing, and `describe_configuration` reads it. The team's word still wins on
- * screen (column-choice.ts).
- */
+/** Kept on the person's row. The team's word still wins on screen (column-choice.ts). */
 type ListColumns = Partial<Record<ListName, ColumnChoice>>;
 
-/** The record type behind a list whose admin fields can be columns. */
 const LIST_ENTITY: Partial<Record<ListName, CustomEntity>> = { leads: "lead", contacts: "contact", companies: "company", deals: "deal", partners: "partner", partnerLeads: "partner_lead" };
 
 function readListColumns(raw: unknown): ListColumns {
@@ -37,13 +30,12 @@ function readListColumns(raw: unknown): ListColumns {
   return out;
 }
 
-/** Every list the person has chosen columns for. */
 export async function listColumnsFor(db: DbOrTx, userId: string): Promise<ListColumns> {
   const [row] = await db.select({ columns: users.listColumns }).from(users).where(eq(users.id, userId)).limit(1);
   return readListColumns(row?.columns);
 }
 
-/** One list's choice as the page's `columnSetup` reads it, or undefined when the person has none saved. */
+/** undefined when the person has none saved. */
 export async function savedColumnChoice(db: DbOrTx, userId: string, list: ListName): Promise<string | undefined> {
   const choice = (await listColumnsFor(db, userId))[list];
   return choice ? serializeColumnChoice(choice) : undefined;
@@ -52,14 +44,10 @@ export async function savedColumnChoice(db: DbOrTx, userId: string, list: ListNa
 type ListColumnsInput = { list: string; order?: unknown; off?: unknown; widths?: unknown; reset?: boolean };
 
 /**
- * Save the caller's own columns on one list. `order` and `off` each replace
- * that half, as column keys (an admin's own field as `cf.<key>`); `widths`
- * replaces the dragged widths, `{ key: px }`, an empty object back to the
- * list's own (Corwin: a column resized from its header's edge); `reset`
- * goes back to the list's own. A key the list does not have, or the column
- * that links to the record, is refused with the list's keys. Only theirs, so
- * no role check. One `list.columns_set` audit row. Returns the list's choice,
- * null after a reset.
+ * `order` and `off` each replace that half (an admin's own field as `cf.<key>`); `widths` is `{ key: px
+ * }`, an empty object back to the list's own; `reset` goes back to the list's own. A key the list does not
+ * have, or the column that links to the record, is refused. Only the caller's own, so no role check.
+ * Returns null after a reset.
  */
 export async function setListColumns(db: DbOrTx, viewer: { id: string }, input: ListColumnsInput): Promise<ColumnChoice | null> {
   const list = input.list as ListName;

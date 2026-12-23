@@ -1,0 +1,51 @@
+{
+  "source": "docs https://docs.zernio.com/ad-campaigns/list-ad-campaigns.md (its example campaign: platformCampaignId, platform, campaignName, status, currency, metrics; pagination) and https://docs.zernio.com/ad-insights/get-campaign-analytics.md (backfillPending, campaign, analytics.daily; 202 with the covered part while older days import; the daily items' fields are not enumerated there, so each is built from the shared metrics names spend, impressions, clicks) read 2026-12-06, unconfirmed until the owner's key re-records them",
+  "exchanges": [
+    {
+      "request": { "method": "GET", "url": "https://zernio.com/api/v1/ads/campaigns?accountId=0123456789abcdef00000002&adAccountId=act_0123456789&fromDate=2026-12-01&toDate=2026-12-03&page=1" },
+      "response": {
+        "status": 200,
+        "body": {
+          "campaigns": [
+            { "platformCampaignId": "120250000000000001", "platform": "facebook", "campaignName": "Racking checks", "status": "active", "currency": "GBP", "platformAdAccountId": "act_0123456789" },
+            { "platformCampaignId": "120250000000000099", "platform": "facebook", "campaignName": "Another account's campaign", "status": "active", "currency": "USD", "platformAdAccountId": "act_9999999999" }
+          ],
+          "pagination": { "page": 1, "limit": 100, "total": 2, "pages": 1 }
+        }
+      }
+    },
+    {
+      "request": { "method": "GET", "url": "https://zernio.com/api/v1/ads/campaigns/120250000000000001/analytics?fromDate=2026-12-01&toDate=2026-12-03" },
+      "response": {
+        "status": 200,
+        "body": {
+          "backfillPending": false,
+          "campaign": { "id": "120250000000000001", "name": "Racking checks", "platform": "facebook", "status": "active", "currency": "GBP" },
+          "analytics": {
+            "summary": { "spend": 81.35, "impressions": 6120, "clicks": 602 },
+            "daily": [
+              { "date": "2026-12-01", "spend": 41.2, "impressions": 3120, "clicks": 312 },
+              { "date": "2026-12-02", "spend": "40.05", "impressions": 3000, "clicks": 290 },
+              { "date": "2026-12-03", "spend": 0.1, "impressions": 0, "clicks": 0 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "request": { "method": "GET", "url": "https://zernio.com/api/v1/ads/campaigns?accountId=0123456789abcdef00000002&adAccountId=act_0123456789&fromDate=2025-12-04&toDate=2026-12-03&page=1" },
+      "response": { "status": 200, "body": { "campaigns": [{ "platformCampaignId": "120250000000000001", "campaignName": "Racking checks", "status": "active", "platformAdAccountId": "act_0123456789" }], "pagination": { "page": 1, "limit": 100, "total": 1, "pages": 1 } } }
+    },
+    {
+      "request": { "method": "GET", "url": "https://zernio.com/api/v1/ads/campaigns/120250000000000001/analytics?fromDate=2025-12-04&toDate=2026-12-03" },
+      "response": {
+        "status": 202,
+        "body": {
+          "backfillPending": true,
+          "campaign": { "id": "120250000000000001", "name": "Racking checks", "status": "active" },
+          "analytics": { "daily": [{ "date": "2026-12-03", "spend": 0.1, "impressions": 0, "clicks": 0 }] }
+        }
+      }
+    }
+  ]
+}

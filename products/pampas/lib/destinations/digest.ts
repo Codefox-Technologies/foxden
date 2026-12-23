@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, inArray } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import { writeAudit } from "@/lib/audit/write";
 import { env } from "@/lib/config/env";
 import { db, type DbOrTx } from "@/lib/db/client";
@@ -7,19 +7,19 @@ import { renderDigestEmail, renderOwnerDigestEmail } from "@/lib/email/templates
 import { MAIL_OFF, mailConfigured, sendMail } from "@/lib/email/transport";
 import { newId } from "@/lib/ids";
 import { enqueueChainOnBoot, enqueueNextRun } from "@/lib/jobs/service";
+import { notifyForm } from "@/lib/notifications/service";
 import { INSTANCE_DRAFTS_TOTAL_BYTES, unsubmittedUploadBytes } from "@/lib/uploads/quotas";
 import { orgName } from "@/lib/config/org";
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
-/** Row cap per destination per run — the hourly cadence absorbs any backlog. */
-export const DIGEST_BATCH = 200;
+/** Responses a digest lists by link; it counts them all, and the rest are one link to the form's responses. */
+const DIGEST_LISTED = 200;
+/** Delivery rows written per statement, well inside Postgres' parameter limit. */
+const WRITE_CHUNK = 1000;
+/** Hourly tries before a digest's deliveries are given up on: the tries an immediate delivery gets. */
+const DIGEST_ATTEMPTS = 8;
 
-/**
- * Boot-enqueue guard (the `reminder.sweep` pattern): one live digest
- * chain at a time; the daily boot key dedupes racing boots while still
- * letting a fresh boot recover from a dead prior-day job.
- */
 export async function enqueueDigestsOnBoot(
   dbx: DbOrTx = db,
   now = new Date(),
@@ -27,29 +27,49 @@ export async function enqueueDigestsOnBoot(
   await enqueueChainOnBoot(dbx, "digest.sweep", `digest.sweep:boot:${now.toISOString().slice(0, 10)}`);
 }
 
+type OpenDelivery = { id: string; attempts: number; responseId: string; submittedAt: Date | null };
+
+function idChunks(rows: Array<{ id: string }>): string[][] {
+  const ids = rows.map((r) => r.id);
+  return Array.from({ length: Math.ceil(ids.length / WRITE_CHUNK) }, (_, i) => ids.slice(i * WRITE_CHUNK, (i + 1) * WRITE_CHUNK));
+}
+
+/** One attempt on every delivery of a digest, and the state it leaves them in. */
+async function recordAttempt(
+  tx: DbOrTx,
+  rows: OpenDelivery[],
+  now: Date,
+  outcome: { status: "delivered" | "cancelled" | "failed" | "dead"; statusCode?: number; error?: string },
+): Promise<void> {
+  const { status, statusCode, error } = outcome;
+  for (const ids of idChunks(rows)) {
+    await tx.insert(deliveryAttempts).values(ids.map((deliveryId) => ({ id: newId("att"), deliveryId, at: now, statusCode, error })));
+    await tx
+      .update(deliveries)
+      .set({ status, attempts: sql`${deliveries.attempts} + 1`, lastStatusCode: statusCode, lastError: error ?? null, updatedAt: now })
+      .where(inArray(deliveries.id, ids));
+  }
+}
+
+/** A digest the mail service did not take: the attempt on each delivery, and the end of those out of tries. */
+async function recordFailedDigest(dest: typeof destinations.$inferSelect, open: OpenDelivery[], now: Date, error: string): Promise<void> {
+  const dead = open.filter((r) => r.attempts + 1 >= DIGEST_ATTEMPTS);
+  await db.transaction(async (tx) => {
+    await recordAttempt(tx, open.filter((r) => r.attempts + 1 < DIGEST_ATTEMPTS), now, { status: "failed", error });
+    await recordAttempt(tx, dead, now, { status: "dead", error });
+    await tx.update(destinations).set({ consecutiveFailures: sql`${destinations.consecutiveFailures} + 1` }).where(eq(destinations.id, dest.id));
+    for (const r of dead) {
+      await writeAudit(tx, { actor: { type: "system" }, action: "delivery.dead", targetType: "delivery", targetId: r.id, meta: { destinationId: dest.id, event: "response.submitted" } });
+    }
+  });
+  for (const r of dead) await notifyForm(db, { event: "delivery.failed", formId: dest.formId, responseId: r.responseId, detail: dest.type });
+}
+
 /**
- * Hourly digest sweep (§8, rulings 8/9). Two jobs in one pass:
- *
- * Destination fold — enabled hourly/daily `email_notify` destinations
- * whose window has elapsed (`last_digest_at IS NULL OR <= now - window`)
- * get their open deliveries (`pending` AND `failed` — Task 4 creates them
- * jobless) folded into ONE digest email; on success each folds to
- * `delivered` with a `{ statusCode: 250 }` attempt row and the destination
- * stamps `last_digest_at`, all in one transaction. Tombstoned responses'
- * deliveries cancel instead (§10 — the tombstone removes the response from
- * every destination's view). A failed send leaves everything untouched for
- * the next hour's retry.
- *
- * Owner daily digest — gated on the newest `system.owner_digest` audit
- * being older than 24h; gathers the last day's dead deliveries,
- * respondent deletions, ceiling hit, soft-limit trips, and the §10 upload
- * quota (>= 80% of `quotaBytesTotal`, injectable for tests). ANY signal
- * sends one mail to every admin user and writes the gate audit with
- * scalar counts; no signal writes nothing (the gate re-checks hourly).
- *
- * Both ride `sendMail` directly (operator email, ruling 9) — never the
- * respondent daily ceiling. The +1h successor is enqueued before the
- * sweep starts, so a failing run cannot end the chain.
+ * The owner digest's audit is written once any admin took the mail, so an address that refuses does not bring the
+ * others the same digest every hour.
+ * Both digests use `sendMail` directly, never the respondent daily ceiling. The next run is enqueued before the sweep
+ * starts, so a failing run cannot end the chain.
  */
 export async function runDigestSweep(
   jobId: string,
@@ -77,16 +97,14 @@ export async function runDigestSweep(
       .from(deliveries)
       .innerJoin(responses, eq(responses.id, deliveries.responseId))
       .where(and(eq(deliveries.destinationId, dest.id), inArray(deliveries.status, ["pending", "failed"])))
-      .orderBy(asc(deliveries.createdAt))
-      .limit(DIGEST_BATCH);
+      .orderBy(asc(deliveries.createdAt));
     // §10: a tombstoned response leaves every destination's view — its
     // delivery cancels terminally (no attempt row), never folds.
     const deleted = rows.filter((r) => r.deletedAt !== null);
     if (deleted.length > 0) {
-      await db
-        .update(deliveries)
-        .set({ status: "cancelled", lastError: "response deleted", updatedAt: now })
-        .where(inArray(deliveries.id, deleted.map((r) => r.id)));
+      for (const ids of idChunks(deleted)) {
+        await db.update(deliveries).set({ status: "cancelled", lastError: "response deleted", updatedAt: now }).where(inArray(deliveries.id, ids));
+      }
     }
     const open = rows.filter((r) => r.deletedAt === null);
     if (open.length === 0) continue;
@@ -95,13 +113,7 @@ export async function runDigestSweep(
       // records why and cancels (Replay sends it once mail is set up),
       // rather than folding to a 250 nobody returned.
       await db.transaction(async (tx) => {
-        for (const r of open) {
-          await tx.insert(deliveryAttempts).values({ id: newId("att"), deliveryId: r.id, at: now, error: MAIL_OFF });
-          await tx
-            .update(deliveries)
-            .set({ status: "cancelled", attempts: r.attempts + 1, lastError: MAIL_OFF, updatedAt: now })
-            .where(eq(deliveries.id, r.id));
-        }
+        await recordAttempt(tx, open, now, { status: "cancelled", error: MAIL_OFF });
         await tx.update(destinations).set({ lastDigestAt: now }).where(eq(destinations.id, dest.id));
       });
       continue;
@@ -112,7 +124,8 @@ export async function runDigestSweep(
       formName: form.name,
       orgName: orgName(),
       count: open.length,
-      rows: open.map((r) => ({
+      responsesUrl: `${env().BASE_URL}/forms/${dest.formId}/responses`,
+      rows: open.slice(0, DIGEST_LISTED).map((r) => ({
         responseId: r.responseId,
         submittedAt: r.submittedAt,
         deepLink: `${env().BASE_URL}/forms/${dest.formId}/responses/${r.responseId}`,
@@ -122,18 +135,13 @@ export async function runDigestSweep(
       // Operator email (ruling 9): straight through the transport, never the
       // respondent daily ceiling.
       await sendMail({ to: config.to.join(", "), subject: mail.subject, html: mail.html, text: mail.text, emailType: "notify_digest" });
-    } catch {
-      continue; // ruling 8: a failed send leaves everything for the next hour
+    } catch (err) {
+      await recordFailedDigest(dest, open, now, (err as Error).message.slice(0, 1000));
+      continue; // ruling 8: the next hour tries again
     }
     await db.transaction(async (tx) => {
-      for (const r of open) {
-        await tx.insert(deliveryAttempts).values({ id: newId("att"), deliveryId: r.id, at: now, statusCode: 250 });
-        await tx
-          .update(deliveries)
-          .set({ status: "delivered", attempts: r.attempts + 1, lastStatusCode: 250, lastError: null, updatedAt: now })
-          .where(eq(deliveries.id, r.id));
-      }
-      await tx.update(destinations).set({ lastDigestAt: now }).where(eq(destinations.id, dest.id));
+      await recordAttempt(tx, open, now, { status: "delivered", statusCode: 250 });
+      await tx.update(destinations).set({ lastDigestAt: now, consecutiveFailures: 0 }).where(eq(destinations.id, dest.id));
     });
     digests += 1;
   }
@@ -195,18 +203,23 @@ export async function runDigestSweep(
         quotaPct,
       });
       const admins = await db.select({ email: users.email }).from(users).where(eq(users.role, "admin"));
-      try {
-        for (const admin of admins) {
+      let reached = 0;
+      for (const admin of admins) {
+        try {
           await sendMail({ to: admin.email, subject: mail.subject, html: mail.html, text: mail.text, emailType: "owner_digest" });
+          reached += 1;
+        } catch {
+          // counted as `failed` below; the next person still gets theirs
         }
+      }
+      // Nobody reached writes no gate audit: the hourly re-check retries.
+      if (reached > 0) {
         await writeAudit(db, {
           actor: { type: "system" },
           action: "system.owner_digest",
-          meta: { dead: deadTotal, deletes, softLimits: softLimits.length, ceiling, quotaPct },
+          meta: { dead: deadTotal, deletes, softLimits: softLimits.length, ceiling, quotaPct, failed: admins.length - reached },
         });
         ownerDigests = 1;
-      } catch {
-        // a failed send writes no gate audit — the hourly re-check retries
       }
     }
   }

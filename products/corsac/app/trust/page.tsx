@@ -20,12 +20,11 @@ import { orgName } from "@/lib/config/org";
 
 export const metadata: Metadata = { title: "Trust and subprocessors" };
 
-/** Never prerendered: the table is this instance's configuration, not the image build's. */
+/** Never prerendered: the table is this instance's configuration. */
 export const dynamic = "force-dynamic";
 
-/** The database's half of the table. Every login page links here, so a failed read costs a row's detail, never the page. */
+/** Every login page links here, so a failed read costs a row's detail, never the page. */
 async function instanceFacts(): Promise<InstanceFacts> {
-  // Whether Admin's gateway would serve Corsac now: its status, cached 30 s and never throwing, asked beside the reads.
   const ready = aiReady("fast");
   try {
     const [{ tsaUrls }, [{ n }]] = await Promise.all([
@@ -40,9 +39,8 @@ async function instanceFacts(): Promise<InstanceFacts> {
 }
 
 /**
- * The trust pack. The subprocessor table is built from this instance's own
- * configuration (`lib/trust.ts`), so a self-hosted box lists its own parties
- * and Codefox's instance lists Codefox's. Public: no session, nothing required.
+ * Public. The subprocessor table is built from this instance's own configuration (`lib/trust.ts`), so a
+ * self-hosted box lists its own parties.
  */
 export default async function TrustPage() {
   const e = env();
@@ -124,11 +122,31 @@ export default async function TrustPage() {
           </CardBody>
         </Card>
 
+        <Card>
+          <CardBody>
+            <Prose>
+              <h2>What the seal is not</h2>
+              <p>
+                The seal shows that a document has not changed since it was signed. It is not an eIDAS advanced or
+                qualified electronic signature or seal, so a signature validator that looks for an EU Trusted List
+                reports INDETERMINATE: read that as &ldquo;not qualified&rdquo;, not as &ldquo;not valid&rdquo;.
+              </p>
+              <p>
+                Unless the operator imported a certificate from an authority, the sealing certificate is this
+                instance&apos;s own, and every one it has sealed with is listed at{" "}
+                <a href={withBasePath("/.well-known/corsac-seal")}>/.well-known/corsac-seal</a>. When no timestamp
+                authority answers, a document is still sealed, and its time is then the server&apos;s own. A timestamp is
+                checked in full, but its authority is not compared with a list of trusted ones.
+              </p>
+              <p>
+                A document&apos;s evidence export carries each signer&apos;s IP address and browser, because the hashes it
+                proves were taken over them. Only someone with the document&apos;s verify link can download it.
+              </p>
+            </Prose>
+          </CardBody>
+        </Card>
+
         <footer className={pub.footer}>
-          <p>
-            The other half of this page: <a href={withBasePath("/limitations")}>what Corsac Sign does not do</a>.
-          </p>
-          {/* The one byline on this view (brand.md §1), at the quiet foot. */}
           <p>
             <CodefoxByline ground="light" className={pub.byline} />
           </p>

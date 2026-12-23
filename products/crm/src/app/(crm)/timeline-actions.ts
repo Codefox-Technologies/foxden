@@ -17,11 +17,7 @@ export interface ComposerState {
   ok?: boolean;
 }
 
-/**
- * Enriched activity composer: logs a note / meeting /
- * call summary with participants, duration and outcome, optionally
- * spawning a linked follow-up task in the same transaction.
- */
+/** The optional follow-up task is made in the same transaction. */
 export async function logActivityAction(
   _prev: ComposerState,
   formData: FormData,
@@ -68,13 +64,8 @@ export async function reopenTaskAction(taskId: string): Promise<void> {
 }
 
 /**
- * Delete a note / meeting / call timeline entry. Any logged-in user may delete
- * any such entry — a shared team timeline. System events stay immutable (the
- * service enforces the kind allow-list).
- *
- * Audited to the deleter, the same row the `delete_activity` MCP tool writes:
- * with ~20 staff sharing one timeline, an unrecorded delete means another rep's
- * call is simply gone with nothing to ask about.
+ * Any signed-in user may delete any note, meeting or call: a shared team timeline. System events stay
+ * immutable (the service enforces the kinds). Audited to the deleter.
  */
 export async function deleteActivityAction(activityId: string, path: string): Promise<void> {
   const user = await requireUser();
@@ -93,9 +84,8 @@ export async function deleteActivityAction(activityId: string, path: string): Pr
 }
 
 /**
- * Edit the body of a note / meeting / call timeline entry. Any logged-in user;
- * system events stay immutable (service-enforced kind allow-list). Audited to
- * the editor, like the `update_activity` MCP tool.
+ * Any signed-in user; system events stay immutable (the service enforces the kinds). Audited to the
+ * editor.
  */
 export async function editActivityAction(formData: FormData): Promise<void> {
   const user = await requireUser();

@@ -1,20 +1,10 @@
 "use client";
 /**
- * Comments on a live doc (design §6.8): what they add to the live page
- * (components/live/LivePage.tsx), which asks for it once per render and draws it where it goes:
- * - `extensions`: the threads' marks in the doc (./marks.ts), made once with the provider;
- * - `selectionActions`: "Comment" in the toolbar a selection opens, read-only pages included;
- * - `keys`: Cmd/Ctrl+Shift+M (`Mod-Shift-m`), as in Notion;
- * - `panel`: the threads, a rail beside the doc on a desk and a sheet on a phone, drawn after the editor.
- *
- * The threads themselves are the provider's (`snapshot.comments`). `canComment` is the page view's
- * decision from the space's setting (lib/spaces/collaboration.ts), `canEdit` the live edit right (which is
- * also the right to resolve anyone's thread).
- *
- * Starting a thread takes the selection as the passage's quote, with its context and its positions in this
- * copy of the doc (lib/comments/positions.ts), and opens a card for it at the top of the threads; the server
- * finds it again under the page lock before it keeps it. A thread opened by its address (`#thread-<id>`)
- * or by a click on its mark is the active one: its mark is drawn darker, and its card is brought into view.
+ * What comments add to the live page, which draws each part where it goes: `extensions` (made once with
+ * the provider), `selectionActions` (read-only pages included), `keys` (Cmd/Ctrl+Shift+M) and `panel`.
+ * `canComment` is the page view's decision from the space's setting; `canEdit` is also the right to
+ * resolve anyone's thread. The server finds a new thread's passage again under the page lock before it
+ * keeps it.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -30,9 +20,12 @@ import { positionsFor } from "@/lib/comments/positions";
 import { offsetsOf, plainText, quoteAt } from "@/lib/comments/quote";
 import { YDOC_FRAGMENT } from "@/lib/doc/codec";
 import { newKey } from "@/components/new-key";
+import { Button } from "@/packages/brand/react/controls";
+import { toast } from "@/packages/brand/react/Toaster";
 import { Icon } from "@/packages/brand/react/icons";
 import { Drawer, DrawerHeader } from "@/packages/brand/react/Dialog";
 import { commentMarks, threadsBridge } from "./marks";
+import { CommentDrafts } from "./Composer";
 import { ThreadPanel } from "./ThreadPanel";
 import { focusThread, said } from "./ThreadCard";
 import { useCommentViewer } from "./viewer";
@@ -50,16 +43,15 @@ export interface LiveComments {
   selectionActions?: (editor: Editor) => ReactNode;
   keys?: EditorKeys;
   panel: ReactNode;
-  /** The bar's switch for the comments: how many are open, and the column (a phone's sheet) opened and closed. */
   barItem: ReactNode;
 }
 
 /** Wide enough for the column beside the doc (the shell's own rail included); narrower, the threads are a sheet. */
-export const RAIL_QUERY = "(min-width: 1200px)";
+const RAIL_QUERY = "(min-width: 1200px)";
 
 /**
- * The comments' place in the page's own column beside the reading card (`#lib-read-comments`, app/(app)/p/[id]/page.tsx),
- * found once the page is drawn; where a page has no such column (a folder's text), they stay where they are drawn.
+ * Found once the page is drawn; where a page has no such column (a folder's text), they stay where they
+ * are drawn.
  */
 function InColumn({ children }: { children: ReactNode }) {
   const [slot, setSlot] = useState<HTMLElement | null | undefined>(undefined);
@@ -80,9 +72,8 @@ function useWide(): boolean {
   );
 }
 
-const NO_BRIDGE = { active: null, pending: null, reveals: 0, placed: new Map(), setActive: () => {}, reveal: () => {}, setPending: () => {}, subscribe: () => () => {} };
+const NO_BRIDGE = { active: null, pending: null, reveals: 0, placed: new Map(), passage: () => null, setActive: () => {}, reveal: () => {}, setPending: () => {}, subscribe: () => () => {} };
 
-/** A thread being started: its passage as the browser found it, and the key its write keeps for a retry. */
 interface Started {
   quote: string;
   before: string;
@@ -119,46 +110,88 @@ export function useLiveComments({ pageId, provider, canEdit, canComment }: LiveC
   const [opened, setOpened] = useState(false);
   const [started, setStarted] = useState<Started | null>(null);
 
-  // A thread named by the address, now and whenever it changes.
+  // Once per address change, wait for the editor to place the mark before centring it.
+  const linked = useRef<string | null>(null);
   useEffect(() => {
     const read = () => {
       const id = /^#thread-([\w-]+)$/.exec(window.location.hash)?.[1];
+      linked.current = id ?? null;
       if (id) bridge.reveal(id);
     };
     read();
     window.addEventListener("hashchange", read);
     return () => window.removeEventListener("hashchange", read);
   }, [bridge]);
-  // A thread someone asked to see (its mark, its address): its card in view, in the rail or in the sheet,
-  // opened for it, once its thread has arrived.
   const shown = useRef(0);
   useEffect(() => {
-    if (reveals === shown.current || !active || !threads.some((t) => t.id === active)) return;
+    if (reveals === shown.current || !active) return;
+    if (!threads.some((t) => t.id === active)) {
+      if (linked.current === active && provider?.commentsReceived) {
+        shown.current = reveals;
+        linked.current = null;
+        toast("This comment has been resolved or removed.", { tone: "info" });
+      }
+      return;
+    }
     shown.current = reveals;
     setOpened(true);
     if (!wide) setSheet(true);
     requestAnimationFrame(() => document.getElementById(`thread-${active}`)?.scrollIntoView({ block: "nearest" }));
-  }, [reveals, active, wide, threads]);
+  }, [reveals, active, wide, threads, provider]);
+
+  useEffect(() => {
+    if (!active || linked.current !== active || !placed.has(active)) return;
+    const frame = requestAnimationFrame(() => {
+      if (linked.current !== active) return;
+      linked.current = null;
+      bridge.passage(active)?.scrollIntoView({ block: "center", inline: "nearest" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [bridge, active, placed, reveals]);
 
   const begin = (editor: Editor): boolean => {
+    if (started) {
+      if (!wide) setSheet(true);
+      return true;
+    }
     if (!provider || !canComment) return false;
     const passage = passageOf(editor, provider);
     if (!passage) return false;
     setStarted({ ...passage, key: newKey() });
     bridge.setActive(null);
-    // The passage stays marked while the comment is written; the selection and its toolbar go.
     bridge.setPending(passage.positions);
     editor.commands.setTextSelection(editor.state.selection.to);
     if (!wide) setSheet(true);
     return true;
   };
 
-  // In the doc's order: marked passages first, by where they are; then the rest as they came.
   const ordered = useMemo(() => {
     const at = (t: LiveThread) => placed.get(t.id)?.from ?? Number.MAX_SAFE_INTEGER;
     return threads.map((t, i) => ({ t, i })).sort((a, b) => at(a.t) - at(b.t) || a.i - b.i).map((x) => x.t);
   }, [threads, placed]);
   const placedIds = useMemo(() => new Set(placed.keys()), [placed]);
+
+  const anchored = ordered.filter((t) => t.state === "anchored" && !t.resolved && placed.has(t.id));
+  const index = anchored.findIndex((t) => t.id === active);
+  const jump = (id: string, showCard = false) => {
+    const mark = bridge.passage(id);
+    if (!mark) return;
+    linked.current = null;
+    bridge.setActive(id);
+    const editor = mark.closest("[data-editor]");
+    if (editor?.getAttribute("data-view") === "markdown") editor.querySelector<HTMLButtonElement>("[data-view-switch]")?.click();
+    if (!wide) setSheet(false);
+    // Let the drawer release focus and the editor redraw its active mark first.
+    requestAnimationFrame(() => {
+      if (bridge.active !== id) return;
+      if (wide && showCard) document.getElementById(`thread-${id}`)?.scrollIntoView({ block: "nearest" });
+      bridge.passage(id)?.scrollIntoView({ block: "center", inline: "nearest" });
+    });
+  };
+  const step = (direction: 1 | -1) => {
+    const from = index < 0 && direction < 0 ? 0 : index;
+    jump(anchored[(from + direction + anchored.length) % anchored.length]!.id, true);
+  };
 
   const list = (
     <ThreadPanel
@@ -169,6 +202,7 @@ export function useLiveComments({ pageId, provider, canEdit, canComment }: LiveC
       canModerate={canEdit}
       active={active}
       onActivate={(id) => bridge.setActive(id)}
+      onJump={jump}
       placed={placedIds}
       empty={canComment ? "Select some text and press Comment." : "Only the people who can edit this space can comment on its pages."}
       draft={
@@ -193,13 +227,19 @@ export function useLiveComments({ pageId, provider, canEdit, canComment }: LiveC
           },
         }
       }
-    />
+    >
+      {anchored.length > 0 && (
+        <nav className="lib-thread-panel-head lib-thread-nav" aria-label="Open comments with passages">
+          <Button size="sm" variant="ghost" aria-label="Previous open comment" onClick={() => step(-1)}>Previous</Button>
+          <span className="lib-thread-count" role="status">{index < 0 ? `${anchored.length} linked` : `${index + 1} of ${anchored.length}`}</span>
+          <Button size="sm" variant="ghost" aria-label="Next open comment" onClick={() => step(1)}>Next</Button>
+        </nav>
+      )}
+    </ThreadPanel>
   );
 
-  // Nothing to read and nothing to write (a reader the space keeps from commenting, a page in the trash): nothing drawn.
-  // The column opens by itself the first time there is something in it (a thread that arrives, one being started), and
-  // is the reader's to close and open after that with the bar's Comments (owner: with a comment on the
-  // page the column could not be put away, and with none its only way in was hidden until the bar was hovered).
+  // Nothing to read and nothing to write: nothing drawn. The column opens by itself the first time there is
+  // something in it, and is the reader's to close and open after that.
   const arrived = useRef(false);
   useEffect(() => {
     if (started || (threads.length > 0 && !arrived.current)) setOpened(true);
@@ -231,7 +271,11 @@ export function useLiveComments({ pageId, provider, canEdit, canComment }: LiveC
       className="fx-editor-tool"
       aria-label={open ? `Comments ${open} open` : "Comments"}
       aria-expanded={wide ? !folded : sheet}
-      onClick={() => (wide ? setOpened(folded) : setSheet(true))}
+      onClick={() => {
+        if (wide) setOpened(folded);
+        else setSheet(true);
+        if ((!wide || folded) && active) bridge.reveal(active);
+      }}
     >
       <Icon name="message-square" />
       <span className="lib-wide-label">Comments</span>{" "}
@@ -251,6 +295,6 @@ export function useLiveComments({ pageId, provider, canEdit, canComment }: LiveC
         )
       : undefined,
     keys: canComment ? { "Mod-Shift-m": (editor) => begin(editor) } : undefined,
-    panel,
+    panel: <CommentDrafts key={pageId}>{panel}</CommentDrafts>,
   };
 }

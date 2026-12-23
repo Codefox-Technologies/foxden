@@ -1,14 +1,7 @@
 import type { ProvisionRefusal } from "@codefox/shared/auth/codefox-callback.ts";
 import { AppError } from "@/lib/errors";
 
-/**
- * Agents in Culpeo (migration 0032).
- *
- * An agent is a `users` row with `kind = 'agent'`: a non-human principal such as the organisation's service
- * identity, made only by Codefox Admin's signed member invitation (`receiveMemberInvitation`). It never signs in,
- * it is always a `member`, and it reaches Culpeo only through the suite gateway's per-call token (or a personal
- * key an administrator mints for it). What it can then do is its member role's and its inbox grants', nothing more.
- */
+/** An agent never signs in, is always a `member`, and reaches Culpeo only through the suite gateway's per-call token. */
 
 /** The refusal every sign-in door gives an agent. Admin's word for it, so a log line reads the same in both. */
 export const AGENT_CANNOT_SIGN_IN = "agent_cannot_sign_in";

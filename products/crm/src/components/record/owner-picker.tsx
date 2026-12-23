@@ -9,11 +9,8 @@ import { toastError } from "@brand/react/toast-store";
 import { cx } from "@/components/ui";
 
 /**
- * Who owns the record, as a face, and the menu that hands it to someone else or
- * leaves it with nobody. One pick saves through the record's own action (the
- * lead's assign, the opportunity's update) and shows the new owner at once; the
- * action's revalidation redraws the page in its answer, and a refusal puts the
- * old owner back with a message.
+ * One pick saves through the record's own action and shows the new owner at once; a refusal puts the old
+ * owner back with a message.
  */
 export function OwnerPicker({
   assign,
@@ -22,11 +19,10 @@ export function OwnerPicker({
   label,
   unassigned,
 }: {
-  /** Saves the owner; an empty id is nobody. */
+  /** An empty id is nobody. */
   assign: (ownerId: string) => Promise<{ error?: string }>;
   owner: { id: string; name: string; image?: string | null } | null;
   people: Array<{ id: string; name: string }>;
-  /** "Owner": the menu's accessible name. */
   label: string;
   /** "Unassigned": the empty owner, and the item that empties it. */
   unassigned: string;

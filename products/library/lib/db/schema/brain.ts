@@ -1,10 +1,11 @@
 import { boolean, date, integer, jsonb, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
 
 /**
- * The brain's tables (0064, 0065, 0066, 0076, 0081, 0084, 0087, 0102). Mirrors their columns (lib/db/schema.int.test.ts holds the two
- * together); the constraints live in the SQL.
+ * Mirrors the migrations' columns; the constraints live in the SQL. `garden` rows stay in these tables and
+ * are read by nothing.
  */
-export const BRAIN_CAPABILITIES = ["listen", "followup", "brief", "garden", "page", "moments"] as const;
+// `garden` rows from before it was removed stay in these tables and are read by nothing.
+export const BRAIN_CAPABILITIES = ["listen", "followup", "brief", "page", "moments"] as const;
 export type BrainCapability = (typeof BRAIN_CAPABILITIES)[number];
 
 export type BrainRunStatus = "running" | "done" | "stopped" | "failed";
@@ -14,16 +15,13 @@ export type QuestionOutcome = "not-behind" | "written" | "proposed" | "partial" 
 
 /** One question a run asked (0080), ids and counts only: no page text but the model's one-line reason. */
 export interface QuestionRecord {
-  /** The page asked about. */
   pageId: string;
   /** The versions read for it together, hashed: a later run tells the same question from a new one by it. */
   set: string;
   outcome: QuestionOutcome;
-  /** The model's edits that fit the page, written or proposed. */
   edits: number;
   /** Its edits that did not fit: the text to find not in the page word for word, or in it more than once, or not usable at all. */
   unfit: number;
-  /** The model's one-line reason, where it gave one. */
   reason: string | null;
   /** Why the edits that fit were not filed (`refused`): the write path's code, or `held` while the space's most suggestions wait. */
   refusal: string | null;
@@ -70,7 +68,7 @@ export const brainOrgSettings = pgTable("brain_org_settings", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-/** The agents a manager chose to read the brain's daily report (0102; lib/brain/report-readers.ts). */
+/** The agents a manager chose to read the brain's daily report. */
 export const brainReportReaders = pgTable(
   "brain_report_readers",
   {
@@ -131,9 +129,8 @@ export interface BrainCallPayload {
   summary: { tldr: string; decisions: string[]; actionItems: Array<{ text: string; owner: string | null }>; topics: string[] } | null;
   notes: string | null;
   /**
-   * A phone call from Cape (H14, 0087): what its page says beyond the fields above, as Cape's read answers it
-   * (`@codefox/shared/contracts/library-cape.ts`). The other party is the Fennec contact Cape holds them as, by id: a
-   * call has no address. Absent on an Arctic call.
+   * A phone call from Cape. The other party is the Fennec contact Cape holds them as, by id: a call has no
+   * address. Absent on an Arctic call.
    */
   phone?: { direction: "inbound" | "outbound"; contactId: string | null; outcome: string | null; summary: string[]; followUp: string | null; note: string | null };
 }
@@ -216,10 +213,9 @@ export const brainCallLoads = pgTable("brain_call_loads", {
 });
 
 /**
- * Of the calls a count of past calls would send (0083): how many it could ask Fennec about (`checked`), how many have
- * someone Fennec files under a company with no space here (`calls`), how many of those have no company with a space at
- * all (`only`), and how many such companies there are (`companies`); how many addresses Arctic named were left out as
- * not addresses (`dropped`), and why it stopped short of every call (`stopped`); or why it could not say (`unknown`).
+ * `checked`: calls Fennec could be asked about. `calls`: those with someone filed under a company with no
+ * space here. `only`: those with no company that has one. `companies`: how many such companies. `dropped`:
+ * addresses left out as not addresses. `stopped`: why it stopped short. `unknown`: why it could not say.
  */
 export type CallsWithoutSpace =
   | { checked: number; calls: number; only: number; companies: number; dropped?: number; stopped?: "fennec" | "deadline" }
@@ -258,12 +254,10 @@ export const brainFollowups = pgTable("brain_followups", {
   visitId: text("visit_id"),
   runId: text("run_id").notNull(),
   state: text("state").notNull().default("draft").$type<FollowupState>(),
-  /** What the brain wrote. */
   draft: text("draft").notNull(),
   /** What a person sent; null until it is sent. */
   body: text("body"),
   points: jsonb("points").notNull().default([]).$type<FollowupPoint[]>(),
-  /** The questions its points answer. */
   answers: text("answers").array().notNull().default([]),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   decidedAt: timestamp("decided_at", { withTimezone: true }),
@@ -274,10 +268,7 @@ export const brainFollowups = pgTable("brain_followups", {
 
 export type SuiteEventInboxStatus = "queued" | "done" | "no-place" | "skipped" | "parked";
 
-/**
- * Each suite event Admin delivered for a moment that was on (0084): kept once by (product, event id),
- * ids and enum-like facts only, with what the moment made of it.
- */
+/** Kept once by (product, event id): ids and enum-like facts only, with what the moment made of it. */
 export const suiteEventInbox = pgTable(
   "suite_event_inbox",
   {
@@ -337,9 +328,8 @@ export const brainMomentFilings = pgTable(
 );
 
 /**
- * The newest stage change the deal-stage moment heard for each deal (H12, 0086), with what Fennec said of the deal when
- * the brain read it then: ids, a status and a time. An older change arriving later never replaces it. The overview page
- * reads which deals moved for a space from here, and reads each of them again from Fennec before it writes a line.
+ * The newest stage change heard for each deal; an older one arriving later never replaces it. The overview
+ * page reads each deal again from Fennec before it writes a line.
  */
 export const brainDealMoves = pgTable(
   "brain_deal_moves",

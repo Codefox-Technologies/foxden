@@ -9,12 +9,9 @@ import {
   setAiEnabledAction,
   setCaptchaModeAction,
   setFormPasswordAction,
-  setOgImageAction,
   reopenFormAction,
-  setRespondentLinkTemplateAction,
   unpublishFormAction,
   updateHeadHtmlAction,
-  updateRecipientPrefillAction,
   updateOriginsAction,
 } from "@/app/(admin)/forms/actions";
 import { reauthAction } from "@/app/(admin)/settings/actions";
@@ -23,29 +20,28 @@ import { aiReady, effectiveAiEnabled } from "@/lib/ai/client";
 import { env } from "@/lib/config/env";
 import { reauthMethod } from "@/lib/auth/reauth";
 import { requirePageUser } from "@/lib/auth/require-page-user";
-import { getFormFrame } from "@/lib/forms/admin";
 import { db } from "@/lib/db/client";
 import { forms } from "@/lib/db/schema";
-import { listRecipients, recipientLinkFor } from "@/lib/recipients/service";
+import { linkTemplateOf, listRecipients, recipientLinkFor } from "@/lib/recipients/service";
 import { deriveRecipientToken } from "@/lib/recipients/tokens";
 import { CodeBlock } from "@/packages/brand/react/CodeBlock";
-import { CopyRow, HeadBand, ScopeLine, SettingsGroup, SettingsRow } from "@/packages/brand/react/Frame";
+import { CopyRow, HeadBand, SettingsGroup, SettingsRow } from "@/packages/brand/react/Frame";
 import { Icon } from "@/packages/brand/react/icons";
 import { HeadHtmlCard } from "./HeadHtmlCard";
-import { HiddenUtmCard } from "./HiddenUtmCard";
-import { LinkTemplateCard } from "./LinkTemplateCard";
 import { OriginsEditor } from "./OriginsEditor";
 import { PasswordCard } from "./PasswordCard";
-import { QrCard, SocialPreviewRow } from "./QrCard";
+import { QrCard } from "./QrCard";
 import { RecipientsCard } from "./RecipientsCard";
 import { SpamProtectionCard } from "./SpamProtectionCard";
 import { AiCard } from "./AiCard";
-import { ShareAside } from "./ShareAside";
-import { TestModeRow } from "./LinkLifecycle";
-import { setTestModeAction } from "./actions";
+import { CloseFormButton, OwnLinkRow, TestModeRow } from "./LinkLifecycle";
+import { clearLinkTemplateAction, setTestModeAction } from "./actions";
 import { publicFormTitle } from "@/lib/forms/public-payload";
 import NextLink from "next/link";
 import { buttonClass } from "@/packages/brand/react/controls";
+import { leadsState } from "@/lib/destinations/leads";
+import { LeadsOffer } from "../Leads";
+import { setLeadsAction } from "../leads-actions";
 import { PAGE_WIDTH, PageBody } from "../page-frame";
 import { PageHeader } from "@/packages/brand/react/feedback";
 
@@ -84,10 +80,10 @@ export default async function SharePage({ params }: { params: Promise<{ id: stri
     status: r.status,
     reminderCount: r.reminderCount,
     expiresAt: r.expiresAt ? r.expiresAt.toISOString().slice(0, 10) : null,
-    prefill: r.prefill,
     link: recipientLinkFor(form, deriveRecipientToken(r.id)),
   }));
 
+  const ownLink = linkTemplateOf(form);
   const formsOrigin = env().FORMS_ORIGIN;
   const publicUrl = `${formsOrigin}/f/${form.key}`;
   // The hosted page in an iframe works on any site (no build step); ?embed=1 drops the page's own
@@ -98,46 +94,37 @@ export default async function SharePage({ params }: { params: Promise<{ id: stri
   style="width: 100%; min-height: 720px; border: 0;"
   loading="lazy"
 ></iframe>`;
-  const frame = await getFormFrame(id);
   const live = form.status === "published";
   // Never published: there is no working link yet, so no link, QR code or download is offered.
   const unpublished = form.status === "draft";
-  const origins = form.allowedOrigins.length;
+  const [captcha, ai] = await Promise.all([captchaPublic(), aiReady("best")]);
 
   return (
     <>
       <HeadBand maxWidth={PAGE_WIDTH}>
         <PageHeader
           title="Share"
-          description={live ? "Send the link, invite people by email, and decide who can open the form." : unpublished ? "Publish the form to get a link to send." : "The form is closed. Reopen it, or publish from the builder, to take answers again."}
+          description={live
+            ? `Anyone with the link can answer${form.passwordSet ? ", after the password" : ""}.${form.testMode ? " Test mode is on: answers are not kept." : ""}`
+            : unpublished ? "Not open yet: publish the form to get its link." : "Closed: the link says the form no longer takes answers."}
+          actions={(
+            <>
+              {live ? (
+                <a className={buttonClass()} href={publicUrl} target="_blank" rel="noreferrer">
+                  <Icon name="external-link" />
+                  Open the form
+                  <span className="fx-sr-only"> (opens in a new tab)</span>
+                </a>
+              ) : null}
+              <CloseFormButton status={form.status} close={unpublishFormAction.bind(null, id)} reopen={reopenFormAction.bind(null, id)} />
+            </>
+          )}
         />
-        <ScopeLine icon={<Icon name={live ? "globe" : "lock"} />} scope={live ? "Open to anyone with the link" : form.status === "closed" ? "Closed" : "Not open yet"}>
-          {live
-            ? `${form.passwordSet ? "· a password is asked first" : "· no password"}${form.testMode ? " · in test mode, answers are not kept" : ""}`
-            : form.status === "closed" ? "· the link says the form no longer takes answers" : "· publish the form to get its link"}
-        </ScopeLine>
       </HeadBand>
 
-      <PageBody
-        asideTitle="Sharing at a glance"
-        aside={
-          <ShareAside
-            formId={id}
-            status={form.status}
-            publicUrl={publicUrl}
-            responseCount={frame?.responseCount ?? 0}
-            passwordSet={form.passwordSet}
-            captcha={form.settings.antiSpam?.captcha ?? "off"}
-            socialPreview={form.settings.ogImage !== false}
-            recipientStatuses={recipientRows.map((r) => r.status)}
-            origins={form.allowedOrigins}
-            testMode={form.testMode}
-            closeForm={unpublishFormAction.bind(null, id)}
-            reopenForm={reopenFormAction.bind(null, id)}
-          />
-        }
-      >
+      <PageBody>
         <div className="grid min-w-0 gap-6">
+          {!unpublished && (await leadsState(id, form.workingDefinition)) === "offer" ? <LeadsOffer setLeads={setLeadsAction.bind(null, id)} /> : null}
           <SettingsGroup title="Public link" description="Send this link directly to respondents, or put the code on paper.">
             {unpublished ? (
               <SettingsRow
@@ -158,7 +145,6 @@ export default async function SharePage({ params }: { params: Promise<{ id: stri
               />
             </>}
             <TestModeRow initialEnabled={form.testMode} setTestMode={setTestModeAction.bind(null, id)} />
-            <SocialPreviewRow initialEnabled={form.settings.ogImage !== false} setOgImage={setOgImageAction.bind(null, id)} />
           </SettingsGroup>
 
           <RecipientsCard
@@ -167,74 +153,57 @@ export default async function SharePage({ params }: { params: Promise<{ id: stri
             sendInvite={sendInviteAction.bind(null, id)}
             sendAll={sendAllInvitesAction.bind(null, id)}
             deleteRecipient={deleteRecipientAction.bind(null, id)}
-            updatePrefill={updateRecipientPrefillAction.bind(null, id)}
           />
 
-          <SettingsGroup title="Access" description="Who can open the form, and what a response must pass before it is accepted.">
+          {ownLink ? <OwnLinkRow {...ownLink} clear={clearLinkTemplateAction.bind(null, id)} /> : null}
+
+          <SettingsGroup title="Access" description="Who can open the form and what a response must pass.">
             <PasswordCard passwordSet={form.passwordSet} setPassword={setFormPasswordAction.bind(null, id)} />
-            <SpamProtectionCard
-              captchaConfigured={(await captchaPublic()) !== null}
-              initialMode={form.settings.antiSpam?.captcha ?? "off"}
-              setMode={setCaptchaModeAction.bind(null, id)}
-            />
-          </SettingsGroup>
-
-          <SettingsGroup title="Answers" description="What travels with each response, and what may read it.">
-            <HiddenUtmCard
-              hiddenFields={form.workingDefinition.hiddenFields}
-              captureUtm={form.workingDefinition.settings.captureUtm}
-            />
-            <AiCard
-              configured={await aiReady("best")}
-              initialEnabled={effectiveAiEnabled(form.settings, form.passwordSet)}
-              passwordDefault={form.passwordSet && form.settings.aiEnabled === undefined}
-              setEnabled={setAiEnabledAction.bind(null, id)}
-            />
+            {captcha ? (
+              <SpamProtectionCard
+                initialMode={form.settings.antiSpam?.captcha ?? "off"}
+                setMode={setCaptchaModeAction.bind(null, id)}
+              />
+            ) : null}
+            {ai ? (
+              <AiCard
+                initialEnabled={effectiveAiEnabled(form.settings, form.passwordSet)}
+                passwordDefault={form.passwordSet && form.settings.aiEnabled === undefined}
+                setEnabled={setAiEnabledAction.bind(null, id)}
+              />
+            ) : null}
           </SettingsGroup>
 
           <SettingsGroup
-            title="Embed on your own site"
-            description="Paste the iframe into any web page. First add your site to Allowed origins below: until it is there, browsers refuse to show the form on it."
-          >
-            <div className="grid min-w-0 gap-4 px-4 py-3">
-              <CodeBlock label="Iframe (any site)" language="html" code={iframe} />
-            </div>
-          </SettingsGroup>
-
-          <SettingsGroup
-            title="Allowed origins"
-            description={origins === 0
-              ? "No site may embed this form yet. Add the address of each site that shows it, like https://example.com (or http://localhost while you try it out). These sites may frame the hosted page and save answers through the embed."
-              : "The sites that may frame this form's hosted page and save answers through the embed."}
+            title="On your own site"
+            description="Add the address of each site that shows the form, like https://example.com, then paste this into its page. A browser refuses to show the form on any other site."
           >
             <OriginsEditor
               initialOrigins={form.allowedOrigins}
               allowHttp={process.env.NODE_ENV === "development"}
               saveOrigins={updateOriginsAction.bind(null, id)}
             />
+            <div className="grid min-w-0 gap-4 px-4 py-3">
+              <CodeBlock label="Embed code" language="html" code={iframe} />
+            </div>
           </SettingsGroup>
 
-          <details className="group min-w-0">
-            <summary className="cursor-pointer select-none text-sm font-medium text-muted hover:text-fg">More options: your own link and page scripts</summary>
-            <div className="mt-4 grid min-w-0 gap-6">
-            <LinkTemplateCard
-              initialTemplate={form.settings.respondentLinkTemplate ?? null}
-              save={setRespondentLinkTemplateAction.bind(null, id)}
-            />
-
-            {user.role === "admin" ? (
-              <HeadHtmlCard
-                initialHtml={form.customHeadHtml ?? ""}
-                initialHosts={form.customHeadHosts}
-                initialMode={form.settings.headHtml?.mode === "after_welcome" ? "after_welcome" : "immediate"}
-                hasWelcome={Boolean(form.workingDefinition.screens.welcome)}
-                saveHeadHtml={updateHeadHtmlAction.bind(null, id)}
-                reauth={reauthAction}
-                reauthMethod={reauthMethod(user)}
-              />
-            ) : null}
-            </div>
-          </details>
+          {user.role === "admin" ? (
+            <details className="group min-w-0" open={Boolean(form.customHeadHtml)}>
+              <summary className="cursor-pointer select-none text-sm font-medium text-muted hover:text-fg">Page scripts</summary>
+              <div className="mt-4 grid min-w-0">
+                <HeadHtmlCard
+                  initialHtml={form.customHeadHtml ?? ""}
+                  initialHosts={form.customHeadHosts}
+                  initialMode={form.settings.headHtml?.mode === "after_welcome" ? "after_welcome" : "immediate"}
+                  hasWelcome={Boolean(form.workingDefinition.screens.welcome)}
+                  saveHeadHtml={updateHeadHtmlAction.bind(null, id)}
+                  reauth={reauthAction}
+                  reauthMethod={reauthMethod(user)}
+                />
+              </div>
+            </details>
+          ) : null}
         </div>
       </PageBody>
     </>

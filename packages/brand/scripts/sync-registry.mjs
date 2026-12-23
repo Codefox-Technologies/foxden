@@ -1,13 +1,6 @@
-// Sync the shared app registry's hues from the brand tokens.
-//
-// For each product in tokens/products.json that carries an accent, rewrites
-// the `color` on its SUITE_APPS entry in packages/shared/src/apps/registry.ts
-// to the accent's light value, and adds the generated marker above SUITE_APPS
-// if absent. Registry entries with no products.json counterpart (e.g.
-// `management`) are left untouched on purpose — their renames land via their
-// own migration plans, not this script.
-//
-// Idempotent: running it twice changes nothing.
+// For each product in tokens/products.json that carries an accent, rewrites the `color` on its SUITE_APPS entry in
+// packages/shared/src/apps/registry.ts to the accent's light value, and adds the generated marker above SUITE_APPS
+// if absent. Entries with no products.json counterpart are left untouched on purpose. Idempotent.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";

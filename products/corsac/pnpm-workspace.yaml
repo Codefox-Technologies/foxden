@@ -1,0 +1,15 @@
+# pnpm 11 reads its settings from this file only, and fails an install when a
+# dependency's build script has no ruling. esbuild is the one in this tree; its
+# prebuilt binary arrives as an optional package, so it need not run.
+allowBuilds:
+  esbuild: false
+# npm's `overrides` from package.json, carried over. pdf-lib is the @cantoo
+# fork everywhere, so @signpdf/placeholder-pdf-lib's pdf-lib and the product's
+# own (package.json, loaded by lib/seal/assemble.ts) are one package.
+overrides:
+  pdf-lib: npm:@cantoo/pdf-lib@2.8.4
+# @signpdf/placeholder-pdf-lib asks for pdf-lib ^1.17 as a peer and gets the
+# fork's 2.8.4 by the override above, on purpose; npm's override kept quiet about it.
+peerDependencyRules:
+  allowedVersions:
+    '@signpdf/placeholder-pdf-lib>pdf-lib': 2.8.4

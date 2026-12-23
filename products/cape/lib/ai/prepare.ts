@@ -4,12 +4,10 @@ import { Worker } from "node:worker_threads";
 import type { PrepareInput, PrepareOutput } from "./audio-worker";
 
 /**
- * Run `./audio-worker.ts` for one job (review 7b I2): a worker thread of its own, so the engine's event loop never
- * carries a call's decode, split, cut or WAV writing. The worker loads TypeScript through tsx (`--import tsx`, as the
- * engine itself runs), its JS heap is capped (the audio itself streams through 256 KB buffers, never whole), and an
- * abort (the engine stopping) terminates it at once. One worker per job: it exits when done, and its memory goes with it.
+ * The worker loads TypeScript through tsx, as the engine does; its JS heap is capped (the audio streams, never whole), and an abort
+ * terminates it at once. One worker per job.
  */
-export const PREPARE_HEAP_MB = 192;
+const PREPARE_HEAP_MB = 192;
 // The engine loads this file as CommonJS (tsx), vitest as ESM: the worker's path from whichever this module has.
 const HERE = typeof __dirname === "string" ? __dirname : path.dirname(fileURLToPath(import.meta.url));
 

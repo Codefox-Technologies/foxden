@@ -8,24 +8,16 @@ import { PAGES, firstShownHref, hiddenPages, type PageKey } from "@/modules/sett
 import { RecordNotFound } from "@/components/route-states";
 import { ShowForTeamButton } from "@/components/sidebar-customise";
 
-/** The pages nobody sees on this request: switched off in Settings, or by the box. */
 export async function hiddenNow(): Promise<Set<PageKey>> {
   const { pagesOff } = await getSettings(db);
   return hiddenPages(pagesOff, features.enabledModules());
 }
 
 /**
- * A page an admin hid for the team (the sidebar item's ⋯, Corwin it was
- * Settings, Pages): its address shows this instead of the page, with nothing
- * deleted, and an admin's Show it for the team brings everything back.
- *
- * Read in each page's own `layout.tsx` rather than in `(crm)/layout.tsx` or the
- * proxy. The CRM layout is kept across client navigations, so it never sees
- * which page is being entered, and the proxy stays off the database (see its
- * header). A segment's layout renders every time somebody enters it.
- *
- * A module switched off on the box never gets here: its own layout's
- * `notFound()` comes first, as it always has.
+ * Shown in place of a page an admin hid for the team; nothing is deleted. Read in each page's own
+ * `layout.tsx`: the CRM layout is kept across client navigations, so it never sees which page is being
+ * entered, and the proxy stays off the database. A module switched off never gets here: its layout's
+ * `notFound()` comes first.
  */
 export async function PageSwitch({ page, children }: { page: PageKey; children: ReactNode }) {
   const hidden = await hiddenNow();

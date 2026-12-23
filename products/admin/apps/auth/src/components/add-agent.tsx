@@ -7,10 +7,6 @@ import { createAgentIdentityAction } from "@/app/(console)/actions";
 import { ActionForm } from "@/components/action-form";
 import { Field, Input, Select } from "@/components/ui";
 
-/**
- * Add an agent: an assistant with access of its own and a person answerable for it. Opened from People's heading,
- * because it is done rarely and a form left open above the table pushed the people a screen down.
- */
 export function AddAgent({ owners, emailExample }: { owners: ReadonlyArray<{ id: string; name: string | null; email: string }>; emailExample: string }) {
   return (
     <Dialog>

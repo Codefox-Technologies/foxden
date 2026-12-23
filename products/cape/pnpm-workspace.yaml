@@ -1,0 +1,10 @@
+# pnpm 11 reads its settings from this file only, and fails an install when a
+# dependency's build script has no ruling. esbuild (under tsx and vite) is the
+# one in this tree; its prebuilt binary arrives as an optional package, so it
+# need not run.
+allowBuilds:
+  esbuild: false
+# npm's `overrides` from package.json, carried over: uuid (@telnyx/webrtc and
+# @peermetrics/webrtc-stats ask for older majors) held at the patched 11.x.
+overrides:
+  uuid: ^11.1.1

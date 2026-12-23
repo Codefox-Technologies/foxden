@@ -3,9 +3,10 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createProductAuth } from "@codefox/shared/auth/product-auth.ts";
+import { setupComesFirst } from "@codefox/shared/auth/first-owner.ts";
 import { decideAccess, refreshAccessNow } from "@/lib/access/feed";
 import { needsSetup, type User } from "@/lib/auth/bootstrap";
-import { codefoxAuthClient } from "@/lib/auth/codefox";
+import { codefoxAuthClient, firstBoot } from "@/lib/auth/codefox";
 import { stampReauth } from "@/lib/auth/reauth";
 import { clientIp, isSameOrigin } from "@/lib/auth/request-guard";
 import { sessionStore } from "@/lib/auth/session";
@@ -14,10 +15,6 @@ import { db } from "@/lib/db/client";
 import { users } from "@/lib/db/schema";
 import { rateLimit } from "@codefox/shared/http/rate-limit";
 
-/**
- * Pampas' half of `@codefox/shared/auth/product-auth`: its names, tables and
- * rules. Every port is an arrow, read at call time (and a test may mock any).
- */
 export const auth = createProductAuth<User>({
   cookiePrefix: "pampas",
   baseUrl: () => env().BASE_URL,
@@ -37,7 +34,8 @@ export const auth = createProductAuth<User>({
   codefoxClient: () => codefoxAuthClient(),
   decideAccess: (userId) => decideAccess(userId),
   refreshAccess: () => refreshAccessNow(),
-  needsSetup: () => needsSetup(db),
+  // With Admin connected the first sign-in, whoever's it is, sets the install up: there is no /setup to stop at.
+  needsSetup: async () => setupComesFirst(firstBoot()) && (await needsSetup(db)),
   // A step-up through Codefox Admin, proven by the kit (a fresh sign-in, the same person), stamps this session.
   onStepUp: (sessionId) => stampReauth(sessionId),
 });

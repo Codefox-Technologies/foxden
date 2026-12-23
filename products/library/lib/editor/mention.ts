@@ -1,13 +1,7 @@
 /**
- * A mention in a page's own text (design §6.1, §9): an inline node the editor draws as
- * `@Name`, stored as the same ordinary link a comment's mention is, `[@Name](mailto:address)`
- * (lib/comments/mentions.ts). So the markdown round-trips by construction: the codec reads exactly that
- * link as a mention (`mentionOf`, lib/editor/markdown/parse.ts) and writes a mention back as exactly that
- * link (lib/editor/markdown/serialize.ts). Any other link to an address (`[Ada](mailto:…)`, one with a
- * title, one whose words carry a mark, an autolink) stays a link.
- *
- * Its name and address are kept as written, so an imported doc is written back byte for byte; people are
- * matched by address ignoring case (lib/notifications/fanout/text-mention.ts).
+ * A mention in a page's own text, stored as the link a comment's mention is, `[@Name](mailto:address)`.
+ * Any other link to an address stays a link. Its name and address are kept as written, so an imported doc
+ * is written back byte for byte; people are matched by address ignoring case.
  */
 import { Node } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
@@ -20,13 +14,12 @@ export interface MentionAttrs {
 
 /** What follows the @, as `mentionLink` writes it (lib/comments/mentions.ts): no brackets, one line. */
 const NAME = /^[^[\]\n]{1,120}$/;
-/** The address a mention's link holds, as a comment's mention reads it. */
 const ADDRESS = /^[^()\s<>]{3,320}$/;
 const MAILTO = "mailto:";
 
 /**
- * The mention a link is, or null: a link to `mailto:<address>` with no title whose words are `@` and a name
- * alone. `auto` is markdown-it's mark of an autolink (`<…>` or a bare address), never a mention.
+ * A link to `mailto:<address>` with no title whose words are `@` and a name alone. `auto` is markdown-it's
+ * mark of an autolink, never a mention.
  */
 export function mentionOf(link: { href: string | null; title: string | null; auto?: boolean }, words: string): MentionAttrs | null {
   if (link.auto || link.title || !link.href?.startsWith(MAILTO) || !words.startsWith("@")) return null;
@@ -35,7 +28,6 @@ export function mentionOf(link: { href: string | null; title: string | null; aut
   return NAME.test(name) && ADDRESS.test(email) ? { name, email } : null;
 }
 
-/** The address a mention's link holds, as `mailto:` and the address. */
 export const mentionHref = (email: string) => MAILTO + email;
 
 /** A name with what the link cannot hold taken out: brackets and line breaks, past 120 characters. */
@@ -75,8 +67,8 @@ export interface DocMention extends MentionAttrs {
 }
 
 /**
- * Every person a doc mentions, by address ignoring case, in the order first mentioned, with how many times
- * and the words of each textblock that names them (mentions as `@Name`, breaks as spaces).
+ * By address ignoring case, in the order first mentioned, with how many times and the words of each
+ * textblock that names them.
  */
 export function mentionsInDoc(doc: PMNode): Map<string, DocMention> {
   const out = new Map<string, DocMention>();

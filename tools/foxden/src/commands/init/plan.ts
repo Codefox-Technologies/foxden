@@ -1,8 +1,7 @@
 /**
- * `foxden init`'s plan: install.sh's mutation sequence, once. Each step mirrors
+ * `foxden install`'s plan: install.sh's mutation sequence, once. Each step mirrors
  * a numbered step of `products/arctic/scripts/install.sh` (research §1) with
- * its line range and owns BOTH preview and execution; argv is diffed against
- * `tests/fixtures/install-sh-transcript.json`, so drift fails CI. `mutating` =
+ * its line range and owns BOTH preview and execution. `mutating` =
  * "changes the box on THIS run" (§4.3); every side effect crosses the injected
  * `ExecContext` (arch notes §2): no Docker/VPS in CI. `T9(a|b|c)` = the Phase
  * 1 gap fixes: sizing overlay, backup+passphrase, cron secret.
@@ -12,19 +11,23 @@ import { combinedCapacity } from "./capacity.ts";
 import type { BoxResources } from "../../sizing/engine.ts";
 import { INGRESS_KEY, assertSharedInstallation, sharedManifest } from "../../stack/ingress-topology.ts";
 import { SUITE_APPS } from "@codefox/shared/apps/registry.ts";
-import { adminPairable } from "../../catalog.ts";
+import { orgIdForDomain } from "@codefox/shared/tenancy/domains.ts";
+import { adminPairable, displayWord, plainName } from "../../catalog.ts";
 import { generateKeyPairSync, randomBytes } from "node:crypto";
 import * as path from "node:path";
-import { registryKeys, resolveLatestSha } from "../../adapters/ghcr.ts";
+import { pullPair, registryKeys, resolveLatestSha } from "../../adapters/ghcr.ts";
 import { composeDollarEscape } from "../../env/escape.ts";
 import { composeBaseArgv, composeEnv, OPERATOR_OVERRIDE } from "../../stack/compose.ts";
-import { CADDY_ROOT_PATH, INTERNAL_ROOT_PATH, mergeTrustOverride, TRUST_MARKER, trustServices } from "../../stack/internal-trust.ts";
+import { activeTrustServices, CADDY_ROOT_PATH, INTERNAL_ROOT_PATH, mergeTrustOverride, TRUST_MARKER, trustServices } from "../../stack/internal-trust.ts";
 import { hasStackFile, stackFile } from "../../stack/files.ts";
+import { BOX_CONTAINER, BOX_DIR, BOX_SCRIPT, BOX_SRC_DIR, boxServerFiles } from "../../stack/box-postgres.ts";
+import { BOX_UPDATER_CONTAINER, BOX_UPDATER_DIR, applyBoxUpdater, boxUpdaterUpArgv, planBoxUpdater, planRecreates, planWrites, type BoxFs } from "../../stack/box-updater.ts";
+import { boxBusy, waitForUpdater } from "../../updater/enable.ts";
 import { PG_UPGRADE_SCRIPT } from "../../stack/postgres.ts";
 import { CADDY_IMAGE } from "../../stack/images.ts";
 import { stripEscapes } from "../../term/untrusted.ts";
 import { waitHealthy } from "../../adapters/health.ts";
-import { effectiveValue, parseEnv, readEnvValues, serializeEnv, type EnvLine } from "../../env/parse.ts";
+import { effectiveValue, isBlankValue, parseEnv, readEnvValues, serializeEnv, type EnvLine, type KvLine } from "../../env/parse.ts";
 import { applySeedOps, commentOutBlankOptional, type SeedOp } from "../../env/seed.ts";
 import { optionalEnvKeys, publicOriginKey, seededOnce } from "../../manifest/keys.ts";
 import { localOrigin, type Manifest } from "../../manifest/schema.ts";
@@ -32,14 +35,15 @@ import type { CommandRunner, RunOptions, RunResult } from "../../ports/runner.ts
 import { BOX_KEY_PATH, deriveLinkSecret, ensureBoxKey, inAnyLink, LINKS, planLinks, type LinkProduct } from "../../links.ts";
 import { pullProgressParser } from "./pull-progress.ts";
 import { gatherCronSchedules } from "../backup.ts";
+import { foxdensOwn } from "../config.ts";
 import { emailOps } from "../email.ts";
-import type { Answers } from "./steps.ts";
+import { companyDomain, type Answers } from "./steps.ts";
 import { AUTO_UPDATE_KEY } from "../update-auto.ts";
-import { ARCTIC_APP_ID } from "../../updater/client.ts";
+import { ARCTIC_APP_ID, TAG_PATTERN } from "../../updater/client.ts";
 import { aiFor, peopleFor } from "./suite-answers.ts";
 import { BUILD_TAG } from "../../version.ts";
 
-import { arcticGate, checkedIngressHost, ingressCaddyfile, savedRedirects, type IngressSite, type TlsMode } from "./ingress.ts";
+import { arcticGate, checkedIngressHost, ingressCaddyfile, ON_DEMAND_KEY, savedRedirects, type IngressSite, type TlsMode } from "./ingress.ts";
 export { ingressCaddyfile, type IngressSite, type IngressRoute } from "./ingress.ts";
 
 /** Source label: THIS binary (`src/stack/files.ts`), never the network:
@@ -90,7 +94,12 @@ export interface ExecContext {
   /** Sub-progress; absent on every non-live path, so never depend on it. */
   progress?(p: StepProgress): void;
   /** Values one step produces and a later one consumes. */
-  shared: { basicAuthHash?: string; ingressChanged?: boolean };
+  shared: {
+    basicAuthHash?: string;
+    ingressChanged?: boolean;
+    /** The ask key a run made for the product that takes unknown hosts, to hand it once Caddy carries it. */
+    onDemandKey?: { productId: string; keyEnv: string; key: string };
+  };
 }
 
 export interface StepOutcome {
@@ -120,7 +129,7 @@ export interface InitFacts {
   cronMarkersPresent: string[];
   envExists: boolean;
   envValues: Record<string, string>;
-  /** Best-fitting sizing tier id (`tierFor`, sizing/engine.ts). */
+  /** Best-fitting sizing tier id (`assessProduct`, sizing/engine.ts). */
   tier: string;
   passphraseFileExists: boolean;
 }
@@ -146,6 +155,8 @@ export interface PlanOptions {
   importedFiles?: Record<string, { content: string; from: string }>;
   /** This product's half of the Admin pairing (`pairingFor`): key → value. */
   pairing?: Record<string, string>;
+  /** The domain the company is filed under in every app; `companyDomain` of the answers when absent. */
+  company?: string;
   /** The suite-wide answers for this product (suite-answers.ts): the keys to write where nothing is set, and the
    * reasons anything was left out. Absent for a single product: `buildPlan` derives its AI answer itself. */
   suite?: { keys: Record<string, string>; notes: string[] };
@@ -212,7 +223,7 @@ export async function resolveInstallTag(input: {
     {
       usernameKey: keys.userKey,
       tokenKey: keys.tokenKey,
-      command: "foxden init",
+      command: "foxden install",
       ...(input.registry ? { registry: input.registry } : {}),
       // An install that writes TAG=latest is the one state `foxden update`
       // cannot roll back from, and a rebuilt :latest with no matching commit
@@ -238,9 +249,9 @@ export function registryRefusal(manifest: Manifest, answers: Answers, tag: Insta
   const given = Boolean(answers.registryUsername && answers.registryToken);
   return (
     (given
-      ? `foxden init: ${where} refused the registry credentials given for ${manifest.name}, so its images cannot be pulled.\n`
-      : `foxden init: ${manifest.name}'s images (${where}) are private, and no registry credentials were given, so they cannot be pulled.\n`) +
-    "This run stopped before changing anything on the box.\n" +
+      ? `foxden install: ${where} refused the registry credentials given for ${manifest.title}, so its images cannot be pulled.\n`
+      : `foxden install: ${manifest.title}'s images (${where}) are private, and no registry credentials were given, so they cannot be pulled.\n`) +
+    "This run stopped before changing anything on the server.\n" +
     (given
       ? "  → check the registry username, and that the token Codefox issued you has read:packages"
       : "  → pass --registry-username <name> and --registry-token-file <file> (the pull token Codefox issued you),\n" +
@@ -249,9 +260,9 @@ export function registryRefusal(manifest: Manifest, answers: Answers, tag: Insta
 }
 
 /** The one warn line an unpinned install prints (the env step's note). */
-export function unpinnedWarning(manifest: Manifest, why: string): string {
+function unpinnedWarning(manifest: Manifest, why: string): string {
   return (
-    `warning: ${manifest.name} is unpinned (TAG=latest): ${why.replace(/\.$/, "")}; ` +
+    `warning: ${manifest.title} is unpinned (TAG=latest): ${why.replace(/\.$/, "")}; ` +
     "foxden restart will run whatever :latest is until foxden update pins a commit"
   );
 }
@@ -271,7 +282,7 @@ export interface Plan {
 // Sizing → overlay (T9a)
 
 /** The overlay for this box's tier: the small box (one bot) and the large one (eight), neither of which install.sh handles. */
-export function overlayForTier(manifest: Manifest, tier: string): { id: string; file: string } | null {
+function overlayForTier(manifest: Manifest, tier: string): { id: string; file: string } | null {
   const overlay = manifest.stack.overlays.find((o) => o.appliesWhen.tier === tier);
   return overlay ? { id: overlay.id, file: overlay.file } : null;
 }
@@ -285,6 +296,8 @@ export function hex32(): string {
 export interface SeedInput {
   manifest: Manifest;
   answers: Answers;
+  /** `PlanOptions.company`. */
+  company?: string;
   /** key → value for every `gen: hex32` row, generated once per run. */
   secrets: Record<string, string>;
   basicAuthHash: string;
@@ -308,9 +321,12 @@ export interface SeedInput {
   /** The plan's compose files as `COMPOSE_FILE`, so `deploy/restore.sh` and a
    * bare `docker compose` run the same stack. Re-seeded every run. */
   composeFile?: string;
+  /** The box Postgres server's host name, for a product this run puts on it (`BOX_POSTGRES`), written where the operator
+   * set nothing. Absent for a product that keeps its own `db`: it is never seeded by a re-run or an update. */
+  boxPostgres?: string;
   /** This run makes the box's first `.env` for the product: none was there when it was planned, not even one `--force` replaces. A
    * new install starts with automatic updates on (product owner); a box that exists keeps its choice,
-   * so this is never the sidecar's fallback (packages/updater/config.sh stays 0) and never a re-run's write. */
+   * so this is never the updater's fallback (packages/updater/config.sh stays 0) and never a re-run's write. */
   newInstall?: boolean;
 }
 
@@ -341,7 +357,27 @@ function kvValues(lines: readonly EnvLine[]): Record<string, string> {
   return out;
 }
 
-/** A new install of this product is given automatic updates: it has a sidecar, and the sidecar reads the key. */
+/** A new install's `.env`, from the shipped example with its values filled in: the keys that have one, those that are a
+ * choice first. What every setting is for stays in the example, which lies beside it. A blank key is left out, so the
+ * app sees it unset; a `fixed` one says something by being blank. */
+function newEnv(manifest: Manifest, installDir: string, lines: readonly EnvLine[]): string {
+  const fixed = new Set(manifest.env.flatMap((row) => (row.kind === "fixed" ? [row.key] : [])));
+  const kept = lines.filter((line): line is KvLine => line.kind === "kv" && (!isBlankValue(line.value) || fixed.has(line.key)));
+  const own = kept.filter((line) => foxdensOwn(manifest, line.key));
+  return [
+    `# The settings of ${plainName(manifest.id)} on this server. They hold its keys and passwords: keep this file to yourself.`,
+    `# To change one:  foxden settings set KEY value ${displayWord(manifest.id)}`,
+    `# Every setting there is, and what it is for:  ${installDir}/${path.basename(manifest.envExample)}`,
+    "",
+    ...kept.filter((line) => !own.includes(line)).map((line) => line.raw),
+    "",
+    "# Made or worked out by foxden; leave these as they are.",
+    ...own.map((line) => line.raw),
+    "",
+  ].join("\n");
+}
+
+/** A new install of this product is given automatic updates: it has an updater, and the updater reads the key. */
 export function startsAutoUpdating(manifest: Manifest): boolean {
   return manifest.updater !== undefined && manifest.updater.appId !== ARCTIC_APP_ID && manifest.updater.manualOnly !== true;
 }
@@ -364,6 +400,7 @@ export function seedOpsFor(input: SeedInput): SeedOp[] {
   const fresh = input.fresh ?? false;
   const domain = answers.domain ?? "";
   const adminEmail = answers.adminEmail ?? "";
+  const company = input.company ?? companyDomain(answers) ?? "";
   if (!fresh && input.pairing) assertPairing(manifest, current, input.pairing);
   const ops: SeedOp[] = [];
   /** key → the value THIS run settles, so the template pass is not stale. */
@@ -382,9 +419,6 @@ export function seedOpsFor(input: SeedInput): SeedOp[] {
     const example = exampleValues[key];
     return example !== undefined && current[key] === example;
   };
-
-  const emailDomainOf = (email: string): string =>
-    email.includes("@") ? email.slice(email.lastIndexOf("@") + 1) : email;
 
   for (const row of manifest.env) {
     switch (row.kind) {
@@ -406,7 +440,7 @@ export function seedOpsFor(input: SeedInput): SeedOp[] {
         // and why. A single admin ADDRESS is not one of them: freezing those
         // left a mistyped one unreachable, since `config set` sends it here.
         if (seededOnce(row) && !notOperatorSet(row.key)) break;
-        // The sender address (Corsac's EMAIL_FROM) starts as the admin's and then is whatever `foxden email set
+        // The sender address (Corsac's EMAIL_FROM) starts as the admin's and then is whatever `foxden settings email
         // --from` made it: a re-run must not put mail back on the admin's own mailbox.
         if (row.key === manifest.email?.fromEnv && !notOperatorSet(row.key)) break;
         const source = row.from === "domain" ? domain : adminEmail;
@@ -414,9 +448,9 @@ export function seedOpsFor(input: SeedInput): SeedOp[] {
           row.shape === "https-url"
             ? `https://${source}`
             : row.shape === "email-domain"
-              ? emailDomainOf(source)
+              ? company
               : row.shape === "org-id"
-                ? `org_${emailDomainOf(source).toLowerCase().replace(/[^a-z0-9]/g, "_")}`
+                ? orgIdForDomain(company)
                 : source;
         push(row.key, value);
         break;
@@ -424,9 +458,9 @@ export function seedOpsFor(input: SeedInput): SeedOp[] {
       case "prompted": {
         // `answerKey` is the linkage (schema.ts); a row without one is left alone.
         if (row.answerKey === undefined || answers[row.answerKey] === undefined) break;
-        // A blank optional answer never clears an operator's value (a hand-set
+        // A blank optional answer writes nothing where nothing is set, and never clears an operator's value (a hand-set
         // Google client, say), as the blank rclone remote below does not.
-        if (answers[row.answerKey] === "" && row.optional && !notOperatorSet(row.key)) break;
+        if (answers[row.answerKey] === "" && row.optional && (isUnset(current[row.key]) || !notOperatorSet(row.key))) break;
         push(row.key, answers[row.answerKey] ?? "");
         break;
       }
@@ -466,7 +500,7 @@ export function seedOpsFor(input: SeedInput): SeedOp[] {
   }
 
   // Automatic updates, on a new install only: the key `foxden update --auto on` writes, for every product with a
-  // sidecar. Arctic is left alone (its switch is in the app, Settings → Updates, and its sidecar ignores the key).
+  // updater. Arctic is left alone (its switch is in the app, Settings → Updates, and its updater ignores the key).
   // `foxden update --auto off` switches it off.
   if (input.newInstall && startsAutoUpdating(manifest)) push(AUTO_UPDATE_KEY, "1");
 
@@ -478,6 +512,11 @@ export function seedOpsFor(input: SeedInput): SeedOp[] {
   if (input.composeFile !== undefined && manifest.env.some((row) => row.key === "COMPOSE_FILE")) {
     const stripped = (current.COMPOSE_FILE ?? "").replace(/#.*$/, "").trim();
     if (fresh || stripped !== input.composeFile) ops.push({ key: "COMPOSE_FILE", value: input.composeFile });
+  }
+
+  // The box's one Postgres: named only for a product this run put on it, beside its overlay in COMPOSE_FILE above.
+  if (input.boxPostgres !== undefined && manifest.env.some((row) => row.key === "BOX_POSTGRES") && notOperatorSet("BOX_POSTGRES")) {
+    ops.push({ key: "BOX_POSTGRES", value: input.boxPostgres });
   }
 
   // Existing pairing values were checked above. A generated row already
@@ -517,7 +556,7 @@ async function stageFile(
 
 /** The cron markers `buildPlan` branches on. `cronMarkersPresent` fills
  * `InitFacts.cronMarkersPresent` from every place a schedule can live. */
-export const CRON_MARKERS = ["disk-guard.sh", "calendar-sync"] as const;
+const CRON_MARKERS = ["disk-guard.sh", "calendar-sync"] as const;
 
 export async function cronMarkersPresent(runner: CommandRunner): Promise<string[]> {
   const present: string[] = [];
@@ -553,15 +592,15 @@ export async function installCron(
   const res = await ctx.mutate(["crontab", "-"], { stdin: body });
   // A refused table (no daemon, full disk, bad line) once read as "cron installed".
   if (res.code !== 0) {
-    throw new Error(`foxden init: \`crontab -\` refused the new table (${marker}):\n${res.stderr.trim() || res.stdout.trim() || `exit ${res.code}`}`);
+    throw new Error(`foxden install: \`crontab -\` refused the new table (${marker}):\n${res.stderr.trim() || res.stdout.trim() || `exit ${res.code}`}`);
   }
   // Verify-after-write: a zero exit from `crontab -` is not proof.
   const after = await ctx.probe(["crontab", "-l"]);
   if (after.code === 0 && !after.stdout.includes(marker)) {
     throw new Error(
-      `foxden init: \`crontab -\` exited 0 but the new table does not contain ${marker}.\n` +
-        "Something else rewrote root's crontab during this run (a second `foxden init`?).\n" +
-        "Check it with `crontab -l`, then run `foxden init --resume`.",
+      `foxden install: \`crontab -\` exited 0 but the new table does not contain ${marker}.\n` +
+        "Something else rewrote root's crontab during this run (a second `foxden install`?).\n" +
+        "Check it with `crontab -l`, then run `foxden install` again.",
     );
   }
   return { changed: true, note: `cron installed (${marker})` };
@@ -596,7 +635,7 @@ export function commandFailure(what: string, res: RunResult, remedy: string, spe
   // The tool's words are the box's bytes: where an OSC 52 would sit (term/untrusted.ts).
   const said = stripEscapes(res.stderr.trim() || res.stdout.trim()).trimEnd();
   return (
-    `foxden init: ${what} (exit ${res.code}).\n` +
+    `foxden install: ${what} (exit ${res.code}).\n` +
     (said ? `  ${speaker}:\n${said.split("\n").map((l) => `    ${l}`).join("\n")}\n` : "") +
     `  → ${remedy}`
   );
@@ -612,18 +651,24 @@ export async function mustMutate(ctx: ExecContext, argv: readonly string[], opts
       commandFailure(
         `\`${argv.join(" ")}\` failed`,
         res,
-        "fix what it names on the box, then run `foxden init --resume`; the steps already done are not repeated",
+        "fix what it names on the server, then run `foxden install` again; the steps already done are not repeated",
       ),
     );
   }
   return res;
 }
 
-/** A docker call whose failure ends the run in docker's own words (`commandFailure`). */
+/** A docker call whose failure ends the run in docker's own words (`commandFailure`). An `up -d` that made a container
+ * and did not start it runs once more: a recreate stopped half way (^C while the old container stops) leaves two, and
+ * the next `up -d` tidies them, exits 0 and starts neither (seen with Compose 5.8.1). */
 async function dockerMust(ctx: ExecContext, argv: string[], what: string, remedy: string, opts?: MutateOptions): Promise<RunResult> {
   const res = await ctx.mutate(argv, opts);
   if (res.code !== 0) throw new Error(commandFailure(what, res, remedy, "docker said"));
-  return res;
+  const up = argv[0] === "docker" && argv[1] === "compose" ? argv.indexOf("up") : -1;
+  if (up === -1 || (await ctx.probe([...argv.slice(0, up), "ps", "-a", "--status", "created", "-q"], opts)).stdout.trim() === "") return res;
+  const again = await ctx.mutate(argv.filter((a) => a !== "--force-recreate"), opts);
+  if (again.code !== 0) throw new Error(commandFailure(what, again, remedy, "docker said"));
+  return again;
 }
 
 // Which docker apt repo this box gets (audit 20.F1)
@@ -720,7 +765,11 @@ export function buildPlan(
     throw new Error("This Arctic uses the shared suite proxy. Re-run the combined selection; standalone init cannot change its layout.");
   }
   const overlay = overlayForTier(manifest, facts.tier);
-  const composeFiles = [...manifest.stack.composeFiles, ...(overlay ? [overlay.file] : [])];
+  // A product goes onto the box's one Postgres when it is installed fresh, or already names it. One that exists and
+  // runs its own `db` is never moved by a re-run: its data is `box-postgres.sh adopt`'s to carry across.
+  const boxSpec = manifest.stack.boxPostgres;
+  const onBox = boxSpec !== undefined && (options.force || !facts.envExists || !isUnset(facts.envValues.BOX_POSTGRES));
+  const composeFiles = [...manifest.stack.composeFiles, ...(overlay ? [overlay.file] : []), ...(onBox ? [boxSpec.overlay] : [])];
   const profiles = !facts.envExists || options.force
     ? manifest.stack.profiles.join(",")
     : effectiveValue(facts.envValues.COMPOSE_PROFILES ?? "");
@@ -799,10 +848,10 @@ export function buildPlan(
         osReleaseCodename(osRelease) ?? (await ctx.probe(["lsb_release", "-cs"])).stdout.trim();
       if (codename === "") {
         throw new Error(
-          "foxden init: this box does not say which release it is; neither /etc/os-release's\n" +
+          "foxden install: this server does not say which release it is; neither /etc/os-release's\n" +
             "VERSION_CODENAME nor `lsb_release -cs` answered, and docker's apt repo is pinned by\n" +
             "codename. Without it the repo line would be silently wrong.\n" +
-            "  → install docker yourself, then re-run `foxden init --resume` (it skips this step\n" +
+            "  → install docker yourself, then run `foxden install` again (it skips this step\n" +
             "    once docker is present)",
         );
       }
@@ -883,6 +932,7 @@ export function buildPlan(
     ...manifest.stack.files.map((f): [string, string] => [f, `${installDir}/${f}`]),
   ];
   if (overlay) stagedFiles.push([overlay.file, `${installDir}/${overlay.file}`]); // T9(a)
+  if (onBox) stagedFiles.push([boxSpec.overlay, `${installDir}/${boxSpec.overlay}`]);
 
   steps.push({
     id: "stage-files",
@@ -892,13 +942,15 @@ export function buildPlan(
       ...stagedFiles.map(([src]) => `write ${src} (from this binary)`),
       ...(overlay
         ? [
-            `overlay ${overlay.file} selected: this box fits the "${facts.tier}" tier, and every compose call uses it`,
+            `overlay ${overlay.file} selected: this server fits the "${facts.tier}" tier, and every compose call uses it`,
           ]
         : []),
+      ...(onBox ? [`overlay ${boxSpec!.overlay} selected: ${manifest.title}'s database lives on the shared Postgres (${BOX_CONTAINER}), and every compose call uses it`] : []),
       ...(isRecall ? ["remove the pre-consolidation compose files, if any"] : []),
     ],
     async execute(ctx) {
       await ctx.mkdir(installDir);
+      if (onBox) await ctx.mkdir(`${installDir}/${path.posix.dirname(boxSpec.overlay)}`);
       if (isRecall) await ctx.mkdir(`${installDir}/infra/caddy`);
       for (const dir of new Set(manifest.stack.files.map((f) => path.posix.dirname(f)).filter((d) => d !== "."))) await ctx.mkdir(`${installDir}/${dir}`);
       for (const [src, dst] of stagedFiles) await stageFile(ctx, manifest.id, src, dst);
@@ -949,7 +1001,7 @@ export function buildPlan(
     title: "Install backups (script, cron, passphrase, weekly drill)",
     mutating: true,
     preview: [
-      `write ${manifest.backup.script}, deploy/restore.sh and deploy/restore-verify.sh (from this binary)`,
+      `write ${manifest.backup.script}, deploy/restore.sh, deploy/restore-verify.sh and the drill it sources, deploy/restore-drill.sh (from this binary)`,
       ...(stagesUpgrade ? [`write ${PG_UPGRADE_SCRIPT} (from this binary): the Postgres major upgrade, run only by a person`] : []),
       ...(stagesBackupBody ? [`write deploy/backup-restore.sh (from this binary): the shared body backup.sh and restore.sh source`] : []),
       `install the ${manifest.backup.cron} nightly backup root cron (if absent)`,
@@ -962,11 +1014,12 @@ export function buildPlan(
                 ? `copy ${importedPassphrase.from} (on this machine) to ${answers.backupPassphraseFile} (mode 0600)`
                 : `generate ${answers.backupPassphraseFile} (mode 0600); escrow it, it is the only key to every backup`,
           ]
-        : ["BACKUP_PASSPHRASE_FILE stays operator-set (see the product's .env)"]),
+        : ["BACKUP_PASSPHRASE_FILE stays operator-set (see the app's .env)"]),
     ],
     async execute(ctx) {
       await ctx.mkdir(`${installDir}/deploy`);
       await stageFile(ctx, manifest.id, manifest.backup.script, backupScript, 0o700);
+      await stageFile(ctx, manifest.id, "deploy/restore-drill.sh", `${installDir}/deploy/restore-drill.sh`, 0o644);
       await stageFile(ctx, manifest.id, "deploy/restore-verify.sh", drillScript, 0o700);
       await stageFile(ctx, manifest.id, "deploy/restore.sh", restoreScript, 0o700);
       if (stagesBackupBody) await stageFile(ctx, manifest.id, "deploy/backup-restore.sh", `${installDir}/deploy/backup-restore.sh`, 0o644);
@@ -1028,8 +1081,8 @@ export function buildPlan(
       });
       if (res.code !== 0) {
         throw new Error(
-          `foxden init: could not hash the Basic-Auth password (caddy hash-password exited ${res.code}).\n` +
-            `${stripEscapes(res.stderr).trim()}\nCheck Docker can pull ${CADDY_IMAGE}, then run \`foxden init --resume\`.`,
+          `foxden install: could not hash the Basic-Auth password (caddy hash-password exited ${res.code}).\n` +
+            `${stripEscapes(res.stderr).trim()}\nCheck Docker can pull ${CADDY_IMAGE}, then run \`foxden install\` again.`,
         );
       }
       ctx.shared.basicAuthHash = res.stdout.trim();
@@ -1044,7 +1097,7 @@ export function buildPlan(
     preview: [
       ...(freshEnv
         ? [
-            `copy ${path.basename(manifest.envExample)} → ${envPath} (mode 0600)`,
+            `write ${envPath} (mode 0600): what is set, and nothing else; every setting is explained in ${examplePath}`,
             `generate ${Object.keys(secrets).join(", ")}`,
             `set the domain/email/registry${hasBcryptRow ? "/Basic-Auth" : ""} values from your answers`,
             ...(!facts.envExists && startsAutoUpdating(manifest)
@@ -1058,7 +1111,7 @@ export function buildPlan(
           ]),
       ...linkPreview(manifest, options.linkPeers),
       ...(Object.keys(options.linkPeers ?? {}).length + (options.installedSiblings?.length ?? 0) > 1 ? [
-        "tell it the other products' addresses (CODEFOX_SUITE and their *_ORIGIN); a value you set by hand is kept",
+        "tell it the other apps' addresses (CODEFOX_SUITE and their *_ORIGIN); a value you set by hand is kept",
       ] : []),
       ...(options.pairing ? [
         "pair with the customer Admin; refuse conflicting existing identity settings",
@@ -1072,6 +1125,7 @@ export function buildPlan(
       ...suite.notes,
       ...(tagPreview === null ? [] : [tagPreview]),
       ...(manifest.env.some((row) => row.key === "COMPOSE_FILE") ? [`COMPOSE_FILE=${composeFiles.join(":")}`] : []),
+      ...(onBox ? [`BOX_POSTGRES=${BOX_CONTAINER}, where nothing names another server`] : []),
       "comment out every optional key left blank, so the container sees it unset rather than empty",
     ],
     async execute(ctx) {
@@ -1086,7 +1140,7 @@ export function buildPlan(
         const example = await ctx.read(examplePath);
         if (example === null) {
           throw new Error(
-            `foxden init: ${examplePath} is missing; the staging step must run before .env can be written. Run \`foxden init --resume\`.`,
+            `foxden install: ${examplePath} is missing; the staging step must run before .env can be written. Run \`foxden install\` again.`,
           );
         }
         base = example;
@@ -1113,8 +1167,10 @@ export function buildPlan(
         newInstall: !facts.envExists && previous === null,
         tag: installTag.tag,
         pairing: options.pairing,
+        ...(options.company ? { company: options.company } : {}),
         settings: suite.keys,
         composeFile: composeFiles.join(":"),
+        ...(onBox ? { boxPostgres: BOX_CONTAINER } : {}),
       });
       ops.push(...(await linkOpsFor(ctx, manifest, previous === null ? {} : current, options.linkPeers, options.boxKeyPath)));
       if (options.registry && effectiveValue((previous === null ? {} : current)[manifest.images.registryEnv] ?? "").trim() === "") {
@@ -1124,7 +1180,8 @@ export function buildPlan(
       ops.push(...suiteOps(manifest.id, previous === null ? {} : current, suitePeers, options.installedPeers));
       ops.push(...mailOpsFor(manifest, { ...(previous === null ? {} : current), ...Object.fromEntries(ops.map((op) => [op.key, op.value])) }, answers));
       ops.push(...vapidOpsFor(manifest, previous === null ? {} : current, answers.adminEmail, vapid));
-      const next = serializeEnv(commentOutBlankOptional(applySeedOps(baseLines, ops), optionalEnvKeys(manifest)));
+      const seededLines = applySeedOps(baseLines, ops);
+      const next = previous === null ? newEnv(manifest, installDir, seededLines) : serializeEnv(commentOutBlankOptional(seededLines, optionalEnvKeys(manifest)));
       // The one warn line, only when THIS run left the box unpinned: or, when
       // it pinned a commit that is not :latest's, the line saying which and why.
       const tagNote = !ops.some((op) => op.key === "TAG")
@@ -1132,13 +1189,13 @@ export function buildPlan(
         : !installTag.pinned && installTag.why !== null
           ? `; ${unpinnedWarning(manifest, installTag.why)}`
           : installTag.notice
-            ? `; warning: ${manifest.name} pinned TAG=${installTag.tag}: ${installTag.notice}`
+            ? `; warning: ${manifest.title} pinned TAG=${installTag.tag}: ${installTag.notice}`
             : "";
 
       const existingStack = facts.envValues.STACK_NAME?.trim();
       const stackNote =
         existingStack && existingStack !== manifest.stack.name
-          ? `; note: .env pins STACK_NAME=${existingStack}, not the manifest's ${manifest.stack.name}; left as-is (run \`foxden doctor\`)`
+          ? `; note: .env pins STACK_NAME=${existingStack}, not the manifest's ${manifest.stack.name}; left as-is (run \`foxden status --full\`)`
           : "";
 
       if (previous !== null && next === previous) {
@@ -1210,15 +1267,66 @@ export function buildPlan(
       );
       if (res.code !== 0) {
         throw new Error(
-          "foxden init: the registry rejected those credentials.\n" +
+          "foxden install: the registry rejected those credentials.\n" +
             "The token needs the read:packages scope and must be authorised for the\n" +
             "Codefox-Technologies organisation. Ask Codefox to re-issue it, then run\n" +
-            "`foxden init --resume`.",
+            "`foxden install` again.",
         );
       }
       return { changed: true };
     },
   });
+
+  // --- The box's one Postgres: the server first (once per box, however many products), then this product's database
+  // on it. After the registry login, since the server's image may be a private one; before the pull, because the migrate
+  // one-shot and the app reach the database only there.
+  if (onBox) {
+    steps.push({
+      id: "box-postgres",
+      title: `Start the shared Postgres (${BOX_CONTAINER})`,
+      mutating: true,
+      preview: [
+        `write ${boxServerFiles().map((f) => f.name).join(", ")} into ${BOX_SRC_DIR} (from this binary)`,
+        `bash ${BOX_SCRIPT} up, unless ${BOX_CONTAINER} already runs healthy`,
+      ],
+      async execute(ctx) {
+        await ctx.mkdir(BOX_SRC_DIR);
+        let wrote = false;
+        for (const file of boxServerFiles()) {
+          const there = await ctx.read(`${BOX_SRC_DIR}/${file.name}`);
+          if (there === file.content) continue;
+          await ctx.write(`${BOX_SRC_DIR}/${file.name}`, file.content, file.mode);
+          wrote = true;
+        }
+        const health = await ctx.probe(["docker", "inspect", "--format", "{{.State.Health.Status}}", BOX_CONTAINER]);
+        if (health.code === 0 && health.stdout.trim() === "healthy") {
+          return { changed: wrote, note: `${BOX_CONTAINER} already runs healthy; left as it is` };
+        }
+        await dockerMust(
+          ctx,
+          ["bash", BOX_SCRIPT, "up"],
+          `the shared Postgres (${BOX_DIR}) did not start`,
+          `foxden install   again once what it said above is fixed; ${BOX_DIR}/.env holds the server's own password, which no app ever sees`,
+        );
+        return { changed: true, note: `${BOX_CONTAINER} started` };
+      },
+    });
+    steps.push({
+      id: "box-postgres-provision",
+      title: `Give ${manifest.title} its database on ${BOX_CONTAINER}`,
+      mutating: true,
+      preview: [`bash ${BOX_SCRIPT} provision ${boxSpec.tenant} --install-dir ${installDir}: its login, database ${boxSpec.database} and its own network (safe to repeat)`],
+      async execute(ctx) {
+        await dockerMust(
+          ctx,
+          ["bash", BOX_SCRIPT, "provision", boxSpec.tenant, "--install-dir", installDir],
+          `the server's Postgres could not give ${manifest.title} its database`,
+          `foxden install   again once what it said above is fixed (provisioning is safe to repeat)`,
+        );
+        return { changed: true };
+      },
+    });
+  }
 
   // --- 10. Pull and bring up (install.sh:345-346) --------------------------
   // `--progress plain` is the transcript's twelfth recorded deviation (UX plan
@@ -1243,7 +1351,7 @@ export function buildPlan(
         ctx,
         pullArgv,
         "docker could not pull this stack's images",
-        "foxden doctor   whether the registry login and this box's egress are what they should be",
+        "foxden status --full   whether the registry login and this server's egress are what they should be",
         {
           env: composeEnvironment,
           onOutput: (chunk) => {
@@ -1270,7 +1378,7 @@ export function buildPlan(
           ctx,
           composeArgv("run", "--rm", migrateService),
           `the ${migrateService} one-shot did not apply the database migrations`,
-          `foxden init --resume   once what docker said above is fixed (the one-shot removes its container, so there is no log to read)`,
+          `foxden install   again once what docker said above is fixed (the one-shot removes its container, so there is no log to read)`,
           { env: composeEnvironment },
         );
         return { changed: true };
@@ -1288,7 +1396,7 @@ export function buildPlan(
         ctx,
         composeArgv("up", "-d", "--remove-orphans"),
         "docker could not start this stack",
-        "foxden doctor   what on this box is stopping the containers coming up",
+        "foxden status --full   what on this server is stopping the containers coming up",
         { env: composeEnvironment },
       );
       return { changed: true };
@@ -1337,12 +1445,75 @@ export function buildPlan(
         return { changed: false, note: `healthy ${HEALTH_CONSECUTIVE_OK}× in a row (version ${health.version ?? "unknown"})` };
       }
       throw new Error(
-        `foxden init: the stack did not report healthy at ${manifest.health.url} ` +
+        `foxden install: the stack did not report healthy at ${manifest.health.url} ` +
           `${HEALTH_CONSECUTIVE_OK}× in a row within ${(HEALTH_ATTEMPTS * HEALTH_INTERVAL_MS) / 1000}s.\n` +
           "The containers are up. Inspect them with `foxden status` and `foxden logs app`.",
       );
     },
   });
+
+  // --- The box's one updater: after the product is up and healthy, it gets its row (and the box its overlay), and the
+  // updater starts or moves to this build. One container serves every product here, so a re-run on a box that already
+  // has it recreates it only when a file compose reads changed, and never while any product's update is running.
+  if (manifest.updater) {
+    const appId = manifest.updater.appId;
+    steps.push({
+      id: "box-updater",
+      title: `Start the updater (${BOX_UPDATER_CONTAINER})`,
+      mutating: true,
+      preview: [
+        `write compose.yml, .env, apps.compose.yml and apps/${appId}.env (${manifest.title}'s row) into ${BOX_UPDATER_DIR}, from this binary`,
+        `${boxUpdaterUpArgv(false).join(" ")}, unless ${BOX_UPDATER_CONTAINER} already runs on what is written`,
+      ],
+      async execute(ctx) {
+        const fs: BoxFs = {
+          readFile: async (target) => (await ctx.read(target)) ?? "",
+          exists: (target) => ctx.exists(target),
+          writeFileAtomic: (target, content, mode) => ctx.write(target, content as string, mode),
+          mkdir: (target) => ctx.mkdir(target),
+        };
+        const reader: CommandRunner = { run: (argv, opts) => ctx.probe(argv, opts) };
+        const env = readEnvValues((await ctx.read(`${installDir}/.env`)) ?? "");
+        const pinned = (env.get("TAG") ?? "").trim();
+        const plan = await planBoxUpdater({
+          fs, manifest, installDir, registry: pullPair(manifest, env).registry, tag: TAG_PATTERN.test(pinned) ? pinned : null,
+        });
+        const running = await ctx.probe(["docker", "ps", "--filter", `name=^${BOX_UPDATER_CONTAINER}$`, "--format", "{{.Names}}"]);
+        const up = running.code === 0 && running.stdout.split("\n").some((l) => l.trim() === BOX_UPDATER_CONTAINER);
+        const force = planRecreates(plan);
+        if (up && !planWrites(plan)) return { changed: false, note: `${BOX_UPDATER_CONTAINER} already runs on what this build writes; left as it is` };
+        if (up && force) {
+          const busy = await boxBusy(fs, reader, manifest, env);
+          if (busy) {
+            throw new Error(
+              `foxden install: an update of ${busy.appId} is running (${busy.journal.state}), so the updater cannot be recreated for ${manifest.title}'s row.\n` +
+                `  → foxden update ${manifest.word}   once \`foxden status\` shows it finished; ${manifest.title} itself is up`,
+            );
+          }
+        }
+        await applyBoxUpdater(fs, plan);
+        if (!up || force) {
+          await dockerMust(
+            ctx,
+            boxUpdaterUpArgv(up && force),
+            `the updater (${BOX_UPDATER_DIR}) did not start`,
+            `foxden update ${manifest.word}   once what it said above is fixed; ${manifest.title} itself is up`,
+          );
+        }
+        const secret = (env.get(manifest.updater!.secretEnv) ?? "").trim();
+        if (secret !== "") {
+          const answered = await waitForUpdater(reader, appId, secret, 2000, () => true, ctx.sleep);
+          if (!answered) {
+            throw new Error(
+              `foxden install: the updater started but did not answer for ${manifest.title}.\n` +
+                "  → foxden logs updater   says why; the app itself is up",
+            );
+          }
+        }
+        return { changed: true, note: `${BOX_UPDATER_CONTAINER} runs ${plan.image.split("/").slice(1).join("/")}` };
+      },
+    });
+  }
 
   return {
     steps,
@@ -1394,12 +1565,17 @@ export function ingressComposeYaml(): string {
   ].join("\n");
 }
 
-/** The manifest → Caddy site mapping, shared by the epilogue and its tests. */
-export function ingressSiteFor(manifest: Manifest, baseDomain: string): IngressSite {
+/** The manifest → Caddy site mapping, shared by the epilogue and its tests. A product that takes unknown hosts
+ * (`ingress.onDemand`) gets its catch-all only with the ask's key its `.env` holds (`env`), or one a run passes in. */
+export function ingressSiteFor(manifest: Manifest, baseDomain: string, env?: ReadonlyMap<string, string>, newKey?: string): IngressSite {
+  const onDemand = manifest.ingress.mode === "shared" ? manifest.ingress.onDemand : undefined;
+  const held = onDemand ? effectiveValue(env?.get(onDemand.keyEnv) ?? "").trim() : "";
+  const key = onDemand ? (ON_DEMAND_KEY.test(held) ? held : newKey) : undefined;
   return {
     host: productHost(manifest, baseDomain),
     upstreamPort: manifest.ingress.mode === "shared" ? manifest.ingress.upstreamPort : 0,
     ...(manifest.ingress.mode === "shared" && manifest.ingress.routes ? { routes: manifest.ingress.routes } : {}),
+    ...(onDemand && key ? { onDemand: { ask: onDemand.ask, key } } : {}),
   };
 }
 
@@ -1451,12 +1627,12 @@ export async function resolveSshPorts(ctx: ExecContext, declared: number | null,
   if (ports.length > 0) return ports;
   if (isSshSession(env)) {
     throw new Error(
-      "foxden init: refusing to enable the firewall; this session is over SSH and nothing on this box\n" +
+      "foxden install: refusing to enable the firewall; this session is over SSH and nothing on this server\n" +
         "says which port sshd listens on.\n" +
         "  ufw's OpenSSH profile opens 22/tcp only. If sshd is on another port, `ufw --force enable`\n" +
         "  closes the door on this very session, and getting back in needs console access.\n" +
-        "  → ufw allow <your sshd port>/tcp   then `foxden init --resume`\n" +
-        "  → or install from your laptop with `foxden init --host <box>:<port>`, which tells foxden the port",
+        "  → ufw allow <your sshd port>/tcp   then `foxden install` again\n" +
+        "  → or install from your laptop with `foxden install --host <server>:<port>`, which tells foxden the port",
     );
   }
   return [];
@@ -1484,11 +1660,11 @@ export function firewallArgvs(
 }
 
 /** The review lines for that sequence, from the same inputs. */
-export function firewallPreview(allows: readonly string[], reset: boolean): string[] {
+function firewallPreview(allows: readonly string[], reset: boolean): string[] {
   return [
-    "apt-get install ufw first, if this box has none",
+    "apt-get install ufw first, if this server has none",
     reset
-      ? "ufw reset (--reset-firewall: every existing rule on this box is deleted)"
+      ? "ufw reset (--reset-firewall: every existing rule on this server is deleted)"
       : "existing rules are left alone (pass --reset-firewall to wipe them first)",
     "default deny incoming / allow outgoing",
     `allow OpenSSH${allows.length > 0 ? `, ${allows.join(", ")}` : ""}`,
@@ -1508,7 +1684,7 @@ export function buildFirewallStep(
 ): PlanStep {
   const ports = [...new Set(manifests.flatMap((m) => m.ports))].sort((a, b) => a - b);
   const allows = [...ports.map((p) => `${p}/tcp`), ...(openHttp ? ["80/tcp", "443/tcp"] : [])];
-  return firewallStep("Configure the firewall (ufw), once for the whole box", allows, reset, sshPort, env);
+  return firewallStep("Configure the firewall (ufw), once for the whole server", allows, reset, sshPort, env);
 }
 
 function firewallStep(title: string, allows: readonly string[], reset: boolean, sshPort: number | null, env: SshEnv): PlanStep {
@@ -1554,25 +1730,35 @@ export function buildIngressSteps(shared: readonly Manifest[], answers: Answers,
   ingressCaddyfile(sites, answers.adminEmail ?? "", options.tlsMode);
   if (options.arctic) checkedIngressHost(options.arctic.host);
 
-  // Each shared product's site at the host its installed .env records (a domain move rewrote it), else this run's.
+  // Each shared product's site at the host its installed .env records (a domain move rewrote it), else this run's. A
+  // product that takes unknown hosts asks with the key its .env holds; with none yet, a new one, which the product is
+  // given only after Caddy is up with it (`ingress:on-demand`).
   const readInstalledSites = async (ctx: ExecContext): Promise<IngressSite[]> => {
     const installedSites: IngressSite[] = [];
     for (const [index, manifest] of shared.entries()) {
       const text = await ctx.read(`${manifest.installDir}/.env`);
       const key = publicOriginKey(manifest);
       const origin = text !== null && key ? readEnvValues(text).get(key) : undefined;
+      const onDemand = manifest.ingress.mode === "shared" ? manifest.ingress.onDemand : undefined;
+      let asks: Pick<IngressSite, "onDemand"> = {};
+      if (onDemand) {
+        const fresh = ctx.shared.onDemandKey?.productId === manifest.id ? ctx.shared.onDemandKey.key : hex32();
+        const site = ingressSiteFor(manifest, domain, readEnvValues(text ?? ""), fresh);
+        if (site.onDemand?.key === fresh) ctx.shared.onDemandKey = { productId: manifest.id, keyEnv: onDemand.keyEnv, key: fresh };
+        if (site.onDemand) asks = { onDemand: site.onDemand };
+      }
       let host = sites[index]!.host;
       if (origin) {
         let url: URL;
         try { url = new URL(origin); } catch {
-          throw new Error(`Shared ingress: ${manifest.name}'s public origin must be a valid HTTPS origin.`);
+          throw new Error(`Shared ingress: ${manifest.title}'s public origin must be a valid HTTPS origin.`);
         }
         if (url.protocol !== "https:" || url.port || url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
-          throw new Error(`Shared ingress: ${manifest.name}'s public origin must be an HTTPS origin without credentials, a port or a path.`);
+          throw new Error(`Shared ingress: ${manifest.title}'s public origin must be an HTTPS origin without credentials, a port or a path.`);
         }
         host = checkedIngressHost(url.hostname);
       }
-      installedSites.push({ ...sites[index]!, host });
+      installedSites.push({ ...sites[index]!, ...asks, host });
     }
     return installedSites;
   };
@@ -1585,7 +1771,7 @@ export function buildIngressSteps(shared: readonly Manifest[], answers: Answers,
       preview: [
         `write ${composePath} (caddy by digest, host network; owns 80/443)`,
         `write ${caddyfilePath}:`,
-        "preserve each installed product's recorded HTTPS origin",
+        "preserve each installed app's recorded HTTPS origin",
         ...(options.tlsMode === "internal" ? ["internal CA: install its root certificate on every client and application trust store; restrict access to the LAN/VPN"] : []),
         ...(options.arctic ? [`  ${options.arctic.host} -> Arctic app and protected assistant console (gate read from installed configuration)`] : []),
         "validate the candidate before changing the active files",
@@ -1615,7 +1801,7 @@ export function buildIngressSteps(shared: readonly Manifest[], answers: Answers,
         await dockerMust(ctx,
           ["docker", "run", "--rm", "--network", "none", "-i", CADDY_IMAGE, "caddy", "validate", "--config", "-", "--adapter", "caddyfile"],
           "the proposed ingress configuration was rejected; the current configuration was preserved",
-          "foxden doctor   check the installed origins and ingress configuration", { stdin: caddyfile });
+          "foxden status --full   check the installed origins and ingress configuration", { stdin: caddyfile });
         await ctx.mkdir(INGRESS_DIR);
         const a = await writeIfDifferent(ctx, composePath, compose, undefined, "compose file already current");
         const b = await writeIfDifferent(ctx, caddyfilePath, caddyfile, 0o600, "Caddyfile already current");
@@ -1638,8 +1824,8 @@ export function buildIngressSteps(shared: readonly Manifest[], answers: Answers,
         await dockerMust(
           ctx,
           [...ingressCompose, "up", "-d"],
-          "docker could not start the shared ingress (Caddy owns 80/443 for every product on this box)",
-          "foxden doctor   whether something else on this box already holds 80 or 443",
+          "docker could not start the shared ingress (Caddy owns 80/443 for every app on this server)",
+          "foxden status --full   whether something else on this server already holds 80 or 443",
         );
         // `!== false`, not `=== true`: a --resume that skipped the files step
         // cannot know, and a redundant restart beats serving the wrong sites.
@@ -1656,7 +1842,38 @@ export function buildIngressSteps(shared: readonly Manifest[], answers: Answers,
       },
     },
     ...(options.tlsMode === "internal" ? [trustStep()] : []),
+    ...(shared.some((m) => m.ingress.mode === "shared" && m.ingress.onDemand) ? [onDemandStep()] : []),
   ];
+
+  // The product that takes unknown hosts gets the ask's key only now, with Caddy up and carrying it: the key is what
+  // turns the feature on there, so a front door that did not take it leaves the product saying it cannot yet.
+  function onDemandStep(): PlanStep {
+    return {
+      id: "ingress:on-demand",
+      title: "Let the app that takes unknown hosts answer Caddy's ask",
+      mutating: true,
+      preview: ["write the ask's key into that app's .env once Caddy carries it, and recreate it so it reads it (down for a moment)"],
+      async execute(ctx) {
+        const made = ctx.shared.onDemandKey;
+        const manifest = made ? shared.find((m) => m.id === made.productId) : undefined;
+        if (!made || !manifest) return { changed: false, note: "the app already holds the key Caddy asks with" };
+        const envPath = `${manifest.installDir}/.env`;
+        const text = await ctx.read(envPath);
+        if (text === null) return { changed: false, note: `${envPath} is gone; no key written` };
+        if (effectiveValue(readEnvValues(text).get(made.keyEnv) ?? "") === made.key) return { changed: false, note: "already holds the key" };
+        const next = serializeEnv(applySeedOps(parseEnv(text), [{ key: made.keyEnv, value: made.key }]));
+        await ctx.write(envPath, next, ENV_MODE);
+        const files = readEnvValues(next).get("COMPOSE_FILE")?.split(":").filter(Boolean) ?? [...manifest.stack.composeFiles];
+        await dockerMust(
+          ctx,
+          [...composeBaseArgv(manifest.installDir, files), "up", "-d"],
+          `docker could not recreate ${manifest.title} with the key Caddy asks with`,
+          `foxden logs ${manifest.word}   what it said`,
+        );
+        return { changed: true, note: `${manifest.title} answers Caddy's ask now` };
+      },
+    };
+  }
 
   // Internal TLS: every app calls the others through Caddy's private CA, so each one must trust its root
   // (`stack/internal-trust.ts`). Merged into for every shared app on each run, so an app added later is a host the
@@ -1668,7 +1885,7 @@ export function buildIngressSteps(shared: readonly Manifest[], answers: Answers,
       mutating: true,
       preview: [
         `copy Caddy's root certificate to ${INTERNAL_ROOT_PATH}`,
-        `write each app's ${OPERATOR_OVERRIDE}: that root for Node, and each app's host mapped to this box (an override you wrote yourself is left alone)`,
+        `write each app's ${OPERATOR_OVERRIDE}: that root for Node, and each app's host mapped to this server (an override you wrote yourself is left alone)`,
         "recreate each app whose file changed",
       ],
       async execute(ctx) {
@@ -1680,7 +1897,7 @@ export function buildIngressSteps(shared: readonly Manifest[], answers: Answers,
           root = res.code === 0 ? res.stdout : "";
         }
         if (!root.includes("BEGIN CERTIFICATE")) {
-          throw new Error(`Caddy has no internal root certificate at ${CADDY_ROOT_PATH} yet, so the apps cannot be told to trust it.\n  → foxden init --resume   once \`foxden logs caddy\` shows the ingress serving`);
+          throw new Error(`Caddy has no internal root certificate at ${CADDY_ROOT_PATH} yet, so the apps cannot be told to trust it.\n  → foxden install   again once \`foxden logs caddy\` shows the ingress serving`);
         }
         await ctx.mkdir(INTERNAL_ROOT_PATH.slice(0, INTERNAL_ROOT_PATH.lastIndexOf("/")));
         const rootChanged = (await writeIfDifferent(ctx, INTERNAL_ROOT_PATH, root, 0o644, "")).changed;
@@ -1693,10 +1910,11 @@ export function buildIngressSteps(shared: readonly Manifest[], answers: Answers,
           const values = readEnvValues(envText);
           const files = values.get("COMPOSE_FILE")?.split(":").filter(Boolean) ?? [...manifest.stack.composeFiles];
           const services = trustServices((await ctx.read(`${manifest.installDir}/${manifest.stack.composeFiles[0]}`)) ?? "");
+          const running = activeTrustServices(services, values.get("COMPOSE_PROFILES") ?? "");
           const target = `${manifest.installDir}/${OPERATOR_OVERRIDE}`;
           const held = await ctx.read(target);
           if (held !== null && !held.startsWith(TRUST_MARKER)) {
-            notes.push(`${manifest.name}: ${OPERATOR_OVERRIDE} is yours, left alone; it must mount ${INTERNAL_ROOT_PATH} and set NODE_EXTRA_CA_CERTS`);
+            notes.push(`${manifest.title}: ${OPERATOR_OVERRIDE} is yours, left alone; it must mount ${INTERNAL_ROOT_PATH} and set NODE_EXTRA_CA_CERTS`);
             continue;
           }
           const wrote = (await writeIfDifferent(ctx, target, mergeTrustOverride(held, services, hosts), 0o644, "")).changed;
@@ -1704,9 +1922,9 @@ export function buildIngressSteps(shared: readonly Manifest[], answers: Answers,
           changed = true;
           await dockerMust(
             ctx,
-            [...composeBaseArgv(manifest.installDir, [...files.filter((f) => f !== OPERATOR_OVERRIDE), OPERATOR_OVERRIDE]), "up", "-d", ...(rootChanged ? ["--force-recreate"] : []), ...services],
-            `docker could not recreate ${manifest.name} with the internal root certificate`,
-            `foxden restart --product ${manifest.id}   once what docker said above is fixed`,
+            [...composeBaseArgv(manifest.installDir, [...files.filter((f) => f !== OPERATOR_OVERRIDE), OPERATOR_OVERRIDE]), "up", "-d", ...(rootChanged ? ["--force-recreate"] : []), ...running],
+            `docker could not recreate ${manifest.title} with the internal root certificate`,
+            `foxden restart ${manifest.word}   once what docker said above is fixed`,
             { env: composeEnv(values) },
           );
         }
@@ -1722,7 +1940,7 @@ export interface ProductPlanInput {
   options: PlanOptions;
 }
 
-export interface ProductPlan {
+interface ProductPlan {
   id: string;
   name: string;
   installDir: string;
@@ -1735,6 +1953,8 @@ export interface ProductPlan {
 
 export interface MultiPlanOptions {
   tlsMode?: TlsMode;
+  /** The domain the apps already on the box file the company under. */
+  company?: string;
   /** Measured resources for the whole combined installation. */
   box?: BoxResources;
   /** An unselected Arctic whose shared route and capacity must survive. */
@@ -1761,13 +1981,13 @@ export interface MultiPlan {
 function linkPreview(manifest: Manifest, peers: PlanOptions["linkPeers"]): string[] {
   const here = LINKS.filter((l) => peers && (l.from === manifest.id || l.to === manifest.id) && peers[l.from] && peers[l.to]);
   return here.length === 0 ? [] : [
-    `wire ${here.map((l) => l.id).join(", ")} from the box key (${BOX_KEY_PATH}); a value you set by hand is kept`,
+    `wire ${here.map((l) => l.id).join(", ")} from the server key (${BOX_KEY_PATH}); a value you set by hand is kept`,
   ];
 }
 
 /**
  * Admin's Resend answer (the sender and the key `init` asks for Admin's sign-in mail), handed to this product exactly
- * as `foxden email set` would write it (`emailOps`), so the hand-over does not ask for the two again. Only a product
+ * as `foxden settings email` would write it (`emailOps`), so the hand-over does not ask for the two again. Only a product
  * that sends nothing yet takes it: one holding a key of its own, or switched to SMTP, keeps what it has. Admin itself
  * already holds the key from its own rows, so it is never written twice.
  */
@@ -1788,7 +2008,7 @@ function mailOpsFor(manifest: Manifest, env: Record<string, string>, answers: An
  * P-256 public key as its 65-byte uncompressed point, the private key as its 32-byte scalar. The subject is the
  * installer's mailbox. Only while both keys are blank: a pair already there is what every subscription was made with.
  */
-export function vapidOpsFor(
+function vapidOpsFor(
   manifest: Manifest,
   env: Record<string, string>,
   adminEmail: string | undefined,
@@ -1807,7 +2027,7 @@ export function vapidOpsFor(
 }
 
 /** A fresh P-256 pair as web-push reads it: the uncompressed public point and the private scalar, base64url. */
-export function vapidPair(): { publicKey: string; privateKey: string } {
+function vapidPair(): { publicKey: string; privateKey: string } {
   const jwk = generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ format: "jwk" });
   const point = Buffer.concat([Buffer.from([4]), Buffer.from(jwk.x!, "base64url"), Buffer.from(jwk.y!, "base64url")]);
   return { publicKey: point.toString("base64url"), privateKey: jwk.d! };
@@ -1885,9 +2105,9 @@ async function ownOrigins(ctx: ExecContext, siblings: readonly Manifest[]): Prom
  * Fennec without Pampas's and Library's addresses, and its CODEFOX_SUITE without them, while Admin called the pairing
  * Working). The same `suiteOps` as the run's own products, limited to the keys its contract names: the new products
  * join its CODEFOX_SUITE and their origins fill the keys it reads and has not set. When its `.env` changed it is
- * recreated, so it reads them; down for a moment, as `foxden link set` does.
+ * recreated, so it reads them; down for a moment, as `foxden settings sync` does.
  */
-export function siblingSuiteStep(
+function siblingSuiteStep(
   sibling: Manifest,
   peers: Record<string, { installDir: string; origin: string }>,
   installed: readonly string[],
@@ -1896,7 +2116,7 @@ export function siblingSuiteStep(
   const envPath = `${sibling.installDir}/.env`;
   return {
     id: `${sibling.id}:suite`,
-    title: `[${sibling.name}] Tell it about the products added`,
+    title: `[${sibling.name}] Tell it about the apps added`,
     mutating: true,
     preview: [
       `add ${added.join(", ")} to CODEFOX_SUITE and fill the origins it reads and has not set; a value you set by hand is kept`,
@@ -1919,7 +2139,7 @@ export function siblingSuiteStep(
         ctx,
         [...composeBaseArgv(sibling.installDir, files), "up", "-d"],
         `docker could not recreate ${sibling.name} with the new addresses`,
-        `foxden restart --product ${sibling.id}   once what docker said above is fixed`,
+        `foxden restart ${sibling.word}   once what docker said above is fixed`,
         { env: composeEnv(values) },
       );
       return { changed: true, note: `set ${ops.map((op) => op.key).join(", ")}; recreated` };
@@ -1958,22 +2178,22 @@ function assertPairing(manifest: Manifest, current: Record<string, string>, expe
     for (const key of ["PEOPLE_MANAGED_BY", "ACCESS_ENFORCEMENT"]) {
       const held = configured(current[key]);
       if (expected[key] === undefined || held === undefined || held === expected[key]) continue;
-      throw new Error(`foxden init: Fennec's ${key} is already set, and not to ${expected[key]}, which this install's ` +
+      throw new Error(`foxden install: Fennec's ${key} is already set, and not to ${expected[key]}, which this install's ` +
         `--people ${expected.PEOPLE_MANAGED_BY === "admin" ? "admin" : "own"} needs. Choose --people to match it, or change it first with ` +
-        `\`foxden config set ${key} ${expected[key]} --product fennec\`; existing access is not changed automatically.`);
+        `\`foxden settings set ${key} ${expected[key]} --product fennec\`; existing access is not changed automatically.`);
     }
   }
   if (manifest.id === "recall" && expected.MEMBERSHIP_ADMIN_URL) {
     const admission = configured(current.ARCTIC_ADMISSION)?.toLowerCase();
     if (admission && admission !== "open") {
-      throw new Error("foxden init: Arctic's ARCTIC_ADMISSION uses local invitations. Reconcile admission before moving membership to customer Admin; existing access will not be changed automatically.");
+      throw new Error("foxden install: Arctic's ARCTIC_ADMISSION uses local invitations. Reconcile admission before moving membership to customer Admin; existing access will not be changed automatically.");
     }
   }
   for (const [key, value] of Object.entries(expected)) {
     const held = configured(current[key]);
     if (held !== undefined && held !== configured(value)) {
-      throw new Error(`foxden init: ${manifest.name}'s ${key} conflicts with the customer Admin pairing. ` +
-        "Reconcile the existing identity configuration before retrying; use foxden domain for an intentional hostname change.");
+      throw new Error(`foxden install: ${manifest.title}'s ${key} conflicts with the customer Admin pairing. ` +
+        "Reconcile the existing identity configuration before retrying; use foxden settings domain for an intentional hostname change.");
     }
   }
 }
@@ -2050,7 +2270,7 @@ export function buildMultiPlan(
     if (arctic.options.force && arctic.facts.envExists) throw new Error("Combined Arctic installation cannot replace an existing configuration with --force. Preserve the recorded layout and credentials.");
     const projected = sharedManifest(arctic.manifest);
     if (arctic.facts.envExists && effectiveValue(arctic.facts.envValues.APP_URL ?? "") !== `https://${productHost(projected, answers.domain ?? "")}`) {
-      throw new Error("The requested Arctic host differs from its recorded APP_URL. Use foxden domain for an intentional hostname change before re-running init.");
+      throw new Error("The requested Arctic host differs from its recorded APP_URL. Use foxden settings domain for an intentional hostname change before re-running init.");
     }
     inputs = inputs.map((i) => i === arctic ? { ...i, manifest: projected } : i);
   }
@@ -2065,7 +2285,7 @@ export function buildMultiPlan(
       arctic?.facts.envExists ? arctic.facts.envValues : retainedArctic?.envValues,
       [...inputs.filter((i) => i.facts.envExists).map((i) => i.manifest.id),
         ...(opts.installedShared ?? []).map((m) => m.id), ...(retainedArctic ? ["recall"] : [])]);
-    if (sizing.verdict === "refuse") throw new Error("This server cannot carry the selected and installed products at their required capacity. Add resources or use a separate Arctic server.");
+    if (sizing.verdict === "refuse") throw new Error("This server cannot carry the selected and installed apps at their required capacity. Add resources or use a separate Arctic server.");
     inputs = inputs.map((i) => ({ ...i, facts: { ...i.facts, tier: sizing.products.find((p) => p.id === i.manifest.id)!.tier.id } }));
   }
   const pairing = pairingFor(inputs, answers.domain ?? "", answers.people);
@@ -2082,16 +2302,18 @@ export function buildMultiPlan(
   }]));
   const installedSiblings = [...(opts.installedShared ?? []).filter((m) => !inputs.some((i) => i.manifest.id === m.id)), ...(retainedArctic ? [retainedArctic.manifest] : [])];
   const installedPeers = installedSiblings.map((m) => m.id);
+  // From the base domain, never from one app's own address below.
+  const company = opts.company ?? companyDomain(answers);
   const products: ProductPlan[] = inputs.map(({ manifest, facts, options }) => {
     const host = productHost(manifest, answers.domain ?? "");
     const backupPassphraseFile = passphraseFileFor(manifest.id, answers, facts.envValues);
     const productAnswers: Answers = { ...answers, domain: host, backupPassphraseFile };
     const paired = pairing[manifest.id];
-    const plan = buildPlan(manifest, productAnswers, facts, { ...options, ...(paired ? { pairing: paired } : {}), suite: suiteFor(manifest.id), linkPeers, installedPeers, installedSiblings });
+    const plan = buildPlan(manifest, productAnswers, facts, { ...options, ...(paired ? { pairing: paired } : {}), ...(company ? { company } : {}), suite: suiteFor(manifest.id), linkPeers, installedPeers, installedSiblings });
     plan.steps = plan.steps.filter((s) => s.id !== "firewall");
     for (const step of plan.steps) {
       step.id = `${manifest.id}:${step.id}`;
-      step.title = `[${manifest.name}] ${step.title}`;
+      step.title = `[${manifest.title}] ${step.title}`;
     }
     return { id: manifest.id, name: manifest.name, installDir: options.installDir, url: `https://${host}`, plan, backupPassphraseFile };
   });

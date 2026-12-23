@@ -1,12 +1,9 @@
 
 /**
- * Pure builder geometry shared by the authoring UI. No React, no fetch —
- * unit-tested directly (builder-logic.test.ts). This is the golden contract
- * Plan 3's sealer inverts: fields live in the database as fractions of the
- * page (top-left origin, spec §4); the builder works in viewport CSS px.
+ * The sealer inverts this geometry: fields are stored as fractions of the page, top-left origin; the builder
+ * works in viewport CSS px.
  */
 
-// Re-exported so the builder keeps one import for its geometry helpers.
 export { defaultSizeFor } from "@/lib/documents/field-types";
 
 /** Fractions of the page (0..1), top-left origin — the stored representation. */
@@ -25,25 +22,21 @@ export interface RectPx {
   h: number;
 }
 
-export interface ViewportLike {
+interface ViewportLike {
   width: number;
   height: number;
 }
 
-/** Placement grid: hundredths of the page. */
-export const GRID = 0.01;
-/** Smallest storable field (fractions) — resize can't go below this. */
-export const MIN_W = 0.02;
-export const MIN_H = 0.015;
+/** Smallest storable field: resize cannot go below this. */
+const MIN_W = 0.02;
+const MIN_H = 0.015;
 
-// Fractions are quantized to 6 decimals: a raw px/width double multiplied
-// back by width drifts off by an ulp, but the quantized value re-rounds to
-// the exact source px for any viewport narrower than ~500k px (verified by
-// the round-trip sweep in builder-logic.test.ts).
+// Quantized to 6 decimals: a raw px/width double multiplied back drifts by an ulp, and the quantized value
+// re-rounds to the exact source px.
 const PRECISION = 1e6;
 const quant = (v: number) => Math.round(v * PRECISION) / PRECISION;
 
-/** Viewport px → page fractions. Exact inverse of fractionToViewport for integer px. */
+/** Exact inverse of fractionToViewport for integer px. */
 export function viewportToFraction(vp: ViewportLike, r: RectPx): RectFrac {
   return {
     x: quant(r.x / vp.width),
@@ -53,7 +46,6 @@ export function viewportToFraction(vp: ViewportLike, r: RectPx): RectFrac {
   };
 }
 
-/** Page fractions → viewport px (rounded to whole CSS px). */
 export function fractionToViewport(vp: ViewportLike, r: RectFrac): RectPx {
   return {
     x: Math.round(r.x * vp.width),
@@ -64,10 +56,8 @@ export function fractionToViewport(vp: ViewportLike, r: RectFrac): RectPx {
 }
 
 /**
- * Snap a rect to the 0.01 grid and clamp it fully inside the page:
- * w/h ≥ minimums, ≤ 1, and x+w ≤ 1 / y+h ≤ 1 (the service refuses anything
- * outside). Snapping runs in integer hundredths so the clamp arithmetic is
- * exact; the sums stay ≤ 1 in float too (asserted exhaustively in the test).
+ * The service refuses a rect outside the page. Snapping runs in integer hundredths so the clamp is exact and
+ * the sums stay at most 1 in float.
  */
 export function snap(r: RectFrac): RectFrac {
   const grid = (v: number) => Math.round(v * 100);

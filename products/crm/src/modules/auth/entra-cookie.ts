@@ -2,11 +2,8 @@ import { oauthCookieOptions } from "@codefox/shared/auth/oauth-state-cookie.ts";
 import { env } from "@/config/env";
 
 /**
- * The one-time cookie the Entra flow carries `state`, `nonce` and the PKCE
- * verifier in. Named for this product, like `fennec_codefox_oauth`, so two
- * Codefox apps on sibling hostnames never read each other's login attempt.
- * Its attributes (`lax`, httpOnly, ten minutes) are the suite's
- * `oauthCookieOptions`; only the name and the `secure` decision are Fennec's.
+ * Holds `state`, `nonce` and the PKCE verifier. Named for this product, so two apps on sibling hostnames
+ * never read each other's login attempt.
  */
 export const ENTRA_OAUTH_COOKIE = "fennec_entra_oauth";
 

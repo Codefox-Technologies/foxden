@@ -1,43 +1,22 @@
 /**
- * Meet's own verdict on the bot's browser, read off the wire.
- *
- * When the green room loads, Meet's client registers the browser as a meeting
- * device with an RPC whose path ends in `MeetingDeviceService/CreateMeetingDevice`.
- * The answer is a protobuf message, sent as base64 text, and its field
- * 36 is a small integer that other meeting-bot operators report as Google's
- * "detected as a bot" flag: 0 for an ordinary browser, non-zero when Google
- * thinks it is automated. That meaning is a third-party inference, not a
- * documented API, so it is telemetry for an operator and never a decision: it
- * is logged on every join and quoted in a refusal, and nothing branches on it.
- *
- * Passive by construction. The response is observed with `page.on("response")`
- * and never intercepted: re-sending a request from Node (page.route plus
- * route.fetch) changes its TLS fingerprint, which is itself a tell. Written
- * from the wire format alone; no other project's source is copied here.
+ * Field 36 of Meet's CreateMeetingDevice answer, which other bot operators report as "detected as a bot" (0
+ * for an ordinary browser). That is an inference, not a documented API, so it is logged and quoted in a
+ * refusal, and nothing branches on it.
+ * Observed with `page.on("response")`, never intercepted: a request sent again from Node has another TLS
+ * fingerprint, which is itself a tell.
  */
 
-/**
- * The RPC Meet's client calls to register the browser as a meeting device. No
- * leading slash: the service name is package-qualified in the path
- * (`google.rtc.meetings.v1.MeetingDeviceService`).
- */
-export const CREATE_DEVICE_PATH = "MeetingDeviceService/CreateMeetingDevice";
+/** No leading slash: the path has a package-qualified service name. */
+const CREATE_DEVICE_PATH = "MeetingDeviceService/CreateMeetingDevice";
 
-/** The top-level response field that carries the flag. */
 const FLAG_FIELD = 36;
 
-/** Answers decoded per page. The first is the one a join is judged on; the cap
- * stops the listener once the join is long past. */
+/** A join is judged on the first; the cap stops the listener. */
 const MAX_DECODES = 3;
 
-/** A varint is at most ten bytes on the wire. */
 const MAX_VARINT_BYTES = 10;
 
-/**
- * Read one base-128 varint at `offset`. Null when it runs off the end of the
- * buffer or past ten bytes. Arithmetic rather than bit shifts, which would
- * wrap at 32 bits.
- */
+/** Arithmetic, not bit shifts, which wrap at 32 bits. Null past the buffer or ten bytes. */
 export function readVarint(
   bytes: Uint8Array,
   offset: number,
@@ -53,12 +32,10 @@ export function readVarint(
 }
 
 /**
- * The value of a top-level varint field, walking the message without a schema.
- * A field that is absent reads as 0, which is what protobuf means by absent. A
- * truncated message, a group or an unknown wire type, or the field arriving as
- * anything but a varint reads as null: unreadable, never a guess.
+ * An absent field reads as 0, as protobuf means it. A truncated message, an unknown wire type or a field that
+ * is not a varint reads as null, never a guess.
  */
-export function protobufVarintField(bytes: Uint8Array, field: number): number | null {
+function protobufVarintField(bytes: Uint8Array, field: number): number | null {
   let value = 0;
   let offset = 0;
   while (offset < bytes.length) {
@@ -71,7 +48,7 @@ export function protobufVarintField(bytes: Uint8Array, field: number): number | 
     if (wireType === 0) {
       const v = readVarint(bytes, offset);
       if (!v) return null;
-      // A repeated scalar keeps its last value, as a protobuf parser would.
+      // A repeated scalar keeps its last value, as in a protobuf parser.
       if (fieldNumber === field) value = v.value;
       offset = v.next;
       continue;
@@ -89,22 +66,20 @@ export function protobufVarintField(bytes: Uint8Array, field: number): number | 
   return value;
 }
 
-/** The flag in a CreateMeetingDevice response body, or null when unreadable. */
-export function decodeDeviceFlag(body: string): number | null {
+/** Null when unreadable. */
+function decodeDeviceFlag(body: string): number | null {
   const text = body.replace(/\s+/g, "");
   if (!text || !/^[A-Za-z0-9+/_-]+={0,2}$/.test(text)) return null;
   return protobufVarintField(Buffer.from(text, "base64"), FLAG_FIELD);
 }
 
 export interface MeetDeviceSignal {
-  /** HTTP status of the CreateMeetingDevice response. */
   status: number;
-  /** Field 36, or null when the body could not be read or decoded. */
+  /** Null when the body could not be decoded. */
   flag: number | null;
 }
 
-/** The two methods the watcher needs; a Playwright Page and Response fit them. */
-export interface DeviceResponse {
+interface DeviceResponse {
   url(): string;
   status(): number;
   text(): Promise<string>;
@@ -114,13 +89,7 @@ export interface DevicePage {
   off(event: "response", listener: (response: DeviceResponse) => void): unknown;
 }
 
-/**
- * Watch `page` for CreateMeetingDevice answers and report each one. Install it
- * before the first navigation, or the call is already over. Never throws and
- * never rejects: a broken decode is a missing log line, not a failed join.
- * Stops listening after a few matches. `flag()` is the last readable flag, for
- * the refusal message.
- */
+/** Install it before the first navigation, or the call is already over. Never throws and never rejects. */
 export function watchMeetDevice(
   page: DevicePage,
   onSignal: (signal: MeetDeviceSignal) => void,
@@ -144,7 +113,7 @@ export function watchMeetDevice(
         )
         .catch(() => {});
     } catch {
-      // Telemetry only: nothing here may reach the join.
+      // Nothing here may reach the join.
     }
   };
   page.on("response", listener);

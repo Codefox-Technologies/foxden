@@ -1,29 +1,24 @@
-/**
- * LLM backends as values. A backend never owns credentials — it is handed a key
- * or a signer, so credential rotation stays in the product.
- */
+/** A backend never owns credentials: it is handed a key or a signer. */
 
 import {
-  AI_CLASSIFY_CONTRACT_VERSION,
   AI_GATEWAY_CONTRACT_VERSION,
   AI_GATEWAY_TOOLS_CONTRACT_VERSION,
   AiError,
   type AiErrorKind,
   aiErrorKindForStatus,
+  GATEWAY_IN_PROGRESS,
+  GATEWAY_IN_PROGRESS_RETRY_AFTER_SECONDS,
+  answeredCostMicroUsd,
   aiRetryDelayMs,
+  aiRetryWait,
   type AiRetryPolicy,
   extractJsonObject,
   jsonSchemaInstruction,
   safeErrorCode,
   unwrapSchemaEnvelope,
-  type AdminClassifyRequest,
   type AdminGatewayRequest,
-  type ClassifyAnswer,
-  type ClassifyQuestion,
   type ChatBlock,
   type ChatMessage,
-  type ClassifyRequest,
-  type ClassifyResult,
   type AdminGatewayResponse,
   type CompletionRequest,
   type DetailedCompletion,
@@ -48,7 +43,6 @@ function withTimeout(signal: AbortSignal | undefined, ms: number): AbortSignal {
   return signal ? AbortSignal.any([signal, timeout]) : timeout;
 }
 
-/** A non-2xx answer as the suite's error: the code-shaped message `safeErrorCode` allows, and the kind its status means. */
 function httpError(name: string, status: number, raw: string): AiError {
   const message = safeErrorCode(name, status, raw);
   // Admin answers a model's refusal 422 `anthropic_refusal`: still a refusal, from whichever side it arrives.
@@ -56,46 +50,43 @@ function httpError(name: string, status: number, raw: string): AiError {
   return new AiError(name, kind, message, status);
 }
 
-/** A wait the call's deadline (or the caller) can cut short: it rejects with the signal's reason, like `fetch` does. */
-function sleep(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal.aborted) return reject(signal.reason);
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(signal.reason);
-    };
-    const timer = setTimeout(() => {
-      signal.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-    signal.addEventListener("abort", onAbort, { once: true });
-  });
+/** The shortest wait between two asks after Admin's `in_progress`, so a `Retry-After: 0` never spins. */
+const IN_PROGRESS_MIN_WAIT_MS = 100;
+
+/** How long to wait after Admin's 409 `in_progress`: its `Retry-After` in seconds, or the gateway's own default. */
+function inProgressWaitMs(retryAfter: string | null): number {
+  const seconds = retryAfter ? Number(retryAfter) : Number.NaN;
+  return Number.isFinite(seconds) && seconds >= 0
+    ? Math.max(IN_PROGRESS_MIN_WAIT_MS, seconds * 1000)
+    : GATEWAY_IN_PROGRESS_RETRY_AFTER_SECONDS * 1000;
 }
 
 /**
- * One POST to a provider, the same way for every backend: the call's deadline, a deadline that fired told apart from
- * the caller's own abort (which rethrows exactly as it came), a non-2xx turned into an {@link AiError}, and, under a
- * {@link AiRetryPolicy}, the same body sent again for a busy provider, every attempt inside the one deadline. The body
- * is resent byte for byte, so a gateway's idempotency key (`requestId`) stays one call's. Exported for the embedding
- * backends (`./embed.ts`), which keep the same rules.
+ * One POST with the call's deadline over every attempt. The caller's own abort rethrows as it came; a non-2xx
+ * becomes an {@link AiError}.
+ * The body is resent byte for byte, so a gateway's `requestId` stays one call's. `headers` may be a function,
+ * called per attempt: Admin's gateway needs a fresh timestamp or a long wait outlives its replay window.
+ * `waitWhileInProgress` waits out Admin's 409 `in_progress` inside the same deadline and spends no retry.
  */
 export async function postJson(
   name: string,
   fetchImpl: FetchLike,
   url: string,
-  headers: Record<string, string>,
+  headers: Record<string, string> | (() => Record<string, string>),
   body: string,
   request: Pick<CompletionRequest, "timeoutMs" | "signal">,
   defaultTimeoutMs: number,
   retry?: AiRetryPolicy,
+  waitWhileInProgress = false,
 ): Promise<{ payload: unknown; latencyMs: number }> {
   const deadline = AbortSignal.timeout(request.timeoutMs ?? defaultTimeoutMs);
   const signal = request.signal ? AbortSignal.any([request.signal, deadline]) : deadline;
   const attempts = Math.max(1, retry?.attempts ?? 1);
   try {
-    for (let attempt = 1; ; attempt++) {
+    let attempt = 1;
+    for (;;) {
       const startedAt = Date.now();
-      const resp = await fetchImpl(url, { method: "POST", headers, body, signal });
+      const resp = await fetchImpl(url, { method: "POST", headers: typeof headers === "function" ? headers() : headers, body, signal });
       const raw = await resp.text();
       const latencyMs = Date.now() - startedAt;
       if (resp.ok) {
@@ -107,11 +98,16 @@ export async function postJson(
         }
       }
       const error = httpError(name, resp.status, raw);
+      if (waitWhileInProgress && error.message === `${name}_409:${GATEWAY_IN_PROGRESS}`) {
+        await aiRetryWait(inProgressWaitMs(resp.headers.get("retry-after")), signal);
+        continue;
+      }
       const wait = retry && attempt < attempts && retry.retryOn.includes(error.kind)
         ? aiRetryDelayMs(retry, attempt - 1, resp.headers.get("retry-after"))
         : null;
       if (wait === null) throw error;
-      await sleep(wait, signal);
+      await aiRetryWait(wait, signal);
+      attempt++;
     }
   } catch (err) {
     if (err instanceof AiError) throw err;
@@ -120,7 +116,6 @@ export async function postJson(
   }
 }
 
-/** What every dialect's 2xx comes down to, before the contract's rules are applied. */
 interface Answer {
   text: string | undefined;
   refused: boolean;
@@ -129,16 +124,15 @@ interface Answer {
   usage?: DetailedCompletion["usage"];
 }
 
-/** A 2xx the contract refuses, with what it cost (`${name}_${kind}`, the code every backend has always thrown). */
+/** A 2xx the contract refuses, with what it cost. */
 function refusedAnswer(name: string, kind: AiErrorKind, answer: Answer): AiError {
   return new AiError(name, kind, `${name}_${kind}`, undefined, answer.usage);
 }
 
 /**
- * The completion contract's one ending, for every backend: a refusal, an empty answer, and (schema mode only) a
- * truncated or unparseable answer each throw their own {@link AiError}, carrying the answer's usage. In schema mode the
- * text returned is the JSON object alone; `instructed` says the schema travelled as {@link jsonSchemaInstruction},
- * whose wording can wrap the object in a `{"<name>": …}` envelope that is stripped here.
+ * A refusal, an empty answer and (schema mode only) a truncated or unparseable one each throw an {@link AiError}
+ * carrying the usage. `instructed`: the schema travelled as {@link jsonSchemaInstruction}, whose wording can wrap
+ * the object in a `{"<name>": …}` envelope, stripped here.
  */
 function finishText(name: string, request: CompletionRequest, answer: Answer, instructed: boolean): string {
   if (answer.refused) throw refusedAnswer(name, "refusal", answer);
@@ -169,11 +163,10 @@ function firstText(content: ChatBlock[]): string | undefined {
 }
 
 /**
- * The ending of a turn that was offered tools. A refusal still throws. A turn that only calls tools has no text, which
- * is its normal shape, so an empty answer is an error only when there were no calls either. A turn cut off by the token
- * ceiling is returned (`stopReason: "max_tokens"`) for the caller to decide, never parsed.
+ * A turn that only calls tools has no text, so empty is an error only without calls. A turn cut off by the token
+ * ceiling is returned (`stopReason: "max_tokens"`), never parsed.
  */
-function finishTurn(name: string, request: CompletionRequest, answer: Answer, content: ChatBlock[]): string {
+function finishTurn(name: string, answer: Answer, content: ChatBlock[]): string {
   if (answer.refused) throw refusedAnswer(name, "refusal", answer);
   const called = content.some((b) => b.type === "tool_use");
   if (!called && !answer.truncated && !(answer.text && answer.text.trim())) {
@@ -204,7 +197,6 @@ interface MessagesPayload {
 
 const EPHEMERAL = { type: "ephemeral" } as const;
 
-/** A history block in the Messages wire shape; `cache` marks it as the end of the cached prefix. */
 function messagesBlock(block: ChatBlock, cache: boolean): Record<string, unknown> {
   const mark = cache ? { cache_control: EPHEMERAL } : {};
   if (block.type === "text") return { type: "text", text: block.text, ...mark };
@@ -218,7 +210,7 @@ function messagesBlock(block: ChatBlock, cache: boolean): Record<string, unknown
   };
 }
 
-/** The conversation as Messages turns. With `cache`, the last block of the last turn ends the cached prefix. */
+/** With `cache`, the last block of the last turn ends the cached prefix. */
 function messagesTurns(request: CompletionRequest) {
   const history: ChatMessage[] = request.messages ?? [{ role: "user", content: request.user }];
   return history.map((message, i) => {
@@ -279,7 +271,7 @@ function stopReasonOf(reason: string | null | undefined): StopReason {
   return "other";
 }
 
-/** A Messages-dialect call, start to finish. Anthropic and OpenRouter's Anthropic-compatible endpoint differ only in where and how they authenticate. */
+/** Anthropic and OpenRouter's Anthropic-compatible endpoint differ only in where and how they authenticate. */
 async function messagesCompletion(
   name: string,
   call: { fetchImpl: FetchLike; url: string; headers: Record<string, string>; body: object; timeoutMs: number; retry?: AiRetryPolicy },
@@ -306,7 +298,7 @@ async function messagesCompletion(
     cacheReadTokens: p.usage?.cache_read_input_tokens ?? 0,
   };
   const text = asked
-    ? finishTurn(name, request, { text: firstText(content), refused: p.stop_reason === "refusal", truncated, usage }, content)
+    ? finishTurn(name, { text: firstText(content), refused: p.stop_reason === "refusal", truncated, usage }, content)
     : finishText(name, request, { text: blocks.find((b) => typeof b?.text === "string")?.text, refused: p.stop_reason === "refusal", truncated, usage }, false);
   return {
     text,
@@ -374,104 +366,8 @@ export function anthropicBackend(options: AnthropicBackendOptions): LlmBackend {
 }
 
 /**
- * `claude-opus-4-8` → `anthropic/claude-opus-4.8`; namespaced ids pass through.
- * Throws on unknown ids (a wrong slug is a 404 at call time). Must agree with
- * AcmeCRM's `to_openrouter_slug`.
- */
-const CLAUDE_FAMILIES = new Set(["opus", "sonnet", "haiku", "fable", "mythos"]);
-// OpenRouter exposes only the undated slug.
-const DATE_SUFFIX = /-\d{8}$/;
-const CLAUDE_ID = /^claude-(?<family>[a-z]+)-(?<version>\d+(?:-\d+)*)$/;
-
-export function toOpenRouterSlug(model: string): string {
-  const trimmed = model?.trim();
-  if (!trimmed) throw new Error("openrouter_empty_model");
-  if (trimmed.includes("/")) return trimmed;
-
-  const groups = CLAUDE_ID.exec(trimmed.replace(DATE_SUFFIX, ""))?.groups;
-  const family = groups?.family;
-  const version = groups?.version;
-  if (!family || !version || !CLAUDE_FAMILIES.has(family)) {
-    throw new Error(
-      `openrouter_unmappable_model: cannot map "${model}" — pass a namespaced slug (e.g. "anthropic/claude-opus-5") instead`
-    );
-  }
-  return `anthropic/claude-${family}-${version.replace(/-/g, ".")}`;
-}
-
-export interface OpenRouterRouting {
-  /** Privacy gate: ZDR plus `data_collection: "deny"`; no eligible endpoint fails the request. */
-  zdr?: boolean;
-  order?: string[];
-  allowFallbacks?: boolean;
-}
-
-export interface OpenRouterBackendOptions {
-  apiKey: string;
-  model?: string;
-  models?: Partial<Record<ModelTier, string>>;
-  routing?: OpenRouterRouting;
-  appTitle?: string;
-  appUrl?: string;
-  baseUrl?: string;
-  timeoutMs?: number;
-  fetchImpl?: FetchLike;
-  retry?: AiRetryPolicy;
-}
-
-/** OpenRouter's Anthropic-compatible endpoint: same Messages JSON, different host and auth. */
-export function openRouterBackend(options: OpenRouterBackendOptions): LlmBackend {
-  const {
-    apiKey,
-    model = "claude-sonnet-5",
-    models,
-    routing,
-    appTitle = "Arctic",
-    appUrl = "https://codefox.ai",
-    baseUrl = "https://openrouter.ai/api/v1",
-    timeoutMs = DEFAULT_TIMEOUT_MS,
-    fetchImpl = fetch,
-    retry,
-  } = options;
-
-  const provider: Record<string, unknown> = {};
-  if (routing?.zdr) {
-    provider.zdr = true;
-    provider.data_collection = "deny";
-  }
-  if (routing?.order?.length) provider.order = routing.order;
-  if (routing?.allowFallbacks !== undefined) provider.allow_fallbacks = routing.allowFallbacks;
-
-  return detailedBackend("openrouter", true, (request) =>
-    messagesCompletion(
-      "openrouter",
-      {
-        fetchImpl,
-        url: `${baseUrl.replace(/\/+$/, "")}/messages`,
-        headers: {
-          authorization: `Bearer ${apiKey}`,
-          "content-type": "application/json",
-          "http-referer": appUrl,
-          "x-openrouter-title": appTitle,
-        },
-        body: {
-          ...messagesBody(request, toOpenRouterSlug(models?.[request.tier] ?? model)),
-          ...(Object.keys(provider).length ? { provider } : {}),
-        },
-        timeoutMs,
-        retry,
-      },
-      request,
-    ),
-  );
-}
-
-/**
- * How a `/chat/completions` endpoint takes the request's thinking depth:
- *  - `reasoning_effort`: OpenAI's and Gemini's own field (`"low" | "medium" | "high"`).
- *  - `reasoning`: OpenRouter's normalized `{ reasoning: { effort } }`.
- *  - `none`: an endpoint whose support is unknown (any compatible base URL), so the hint is dropped rather than risk
- *    a 400 on a field it does not take.
+ * How a `/chat/completions` endpoint takes the thinking depth: `reasoning_effort` (OpenAI, Gemini), `reasoning`
+ * (OpenRouter), or `none` where support is unknown, dropping the hint rather than risking a 400.
  */
 export type ChatEffortParam = "reasoning_effort" | "reasoning" | "none";
 
@@ -479,13 +375,13 @@ export interface OpenAiChatBackendOptions {
   apiKey: string;
   /** The API root without `/chat/completions`, e.g. `https://api.openai.com/v1`. */
   baseUrl: string;
-  /** The model for each tier the caller uses. There is no default: a tier without one refuses before any call. */
+  /** There is no default: a tier without a model refuses before any call. */
   models: Partial<Record<ModelTier, string>>;
   /** The provider's name in error codes and in {@link DetailedCompletion.provider}. Default `openai`. */
   name?: string;
   /**
-   * Send the schema as `response_format: { type: "json_schema" }`. Off, the schema travels as
-   * {@link jsonSchemaInstruction} and the answer is extracted, for endpoints where structured output is not certain.
+   * Send the schema as `response_format`. Off, it travels as {@link jsonSchemaInstruction}, for endpoints where
+   * structured output is not certain.
    */
   structuredOutput?: boolean;
   effortParam?: ChatEffortParam;
@@ -493,10 +389,7 @@ export interface OpenAiChatBackendOptions {
   maxTokensParam?: "max_tokens" | "max_completion_tokens";
   /** Extra request headers, such as OpenRouter's attribution pair. */
   headers?: Record<string, string>;
-  /**
-   * Also send the key as `api-key`, the header Azure OpenAI reads, to the same host. For an endpoint whose auth
-   * header is unknown (`openai-compatible`); the key goes nowhere it was not already going.
-   */
+  /** Also send the key as `api-key`, the header Azure OpenAI reads. Same host, so the key goes nowhere new. */
   apiKeyHeader?: boolean;
   timeoutMs?: number;
   fetchImpl?: FetchLike;
@@ -583,12 +476,9 @@ function chatContent(content: ChatContent | undefined): string | undefined {
 }
 
 /**
- * Any provider speaking OpenAI's `/chat/completions`: OpenAI itself, Gemini's OpenAI-compatible endpoint, OpenRouter,
- * and every compatible server (Mistral, Groq, Together, Azure OpenAI's v1 surface, a local Ollama or vLLM). One
- * backend, never one per vendor: they differ in host, model ids and three optional fields, which are options here.
- *
- * Usage is normalized onto the four classes the suite prices: cached input is a subset of `prompt_tokens` for every
- * vendor here, so it is taken out of `inputTokens` and reported as `cacheReadTokens`; none of them bills a cache write.
+ * Any provider speaking OpenAI's `/chat/completions`. Every vendor here counts cached input inside
+ * `prompt_tokens`, so it is taken out of `inputTokens` and reported as `cacheReadTokens`; none bills a cache
+ * write.
  */
 export function openAiChatBackend(options: OpenAiChatBackendOptions): LlmBackend {
   const {
@@ -669,7 +559,7 @@ export function openAiChatBackend(options: OpenAiChatBackendOptions): LlmBackend
       }
     }
     const text = asked
-      ? finishTurn(name, request, { text: chatContent(choice?.message?.content), refused, truncated, usage }, content)
+      ? finishTurn(name, { text: chatContent(choice?.message?.content), refused, truncated, usage }, content)
       : finishText(
           name,
           request,
@@ -693,8 +583,8 @@ export function openAiChatBackend(options: OpenAiChatBackendOptions): LlmBackend
     };
   };
 
-  // True whichever way the schema travels: this backend inlines and extracts it itself when the endpoint has no
-  // structured output, so the client must not inline it a second time.
+  // True whichever way the schema travels: this backend inlines it itself, so the client must not do it a second
+  // time.
   return detailedBackend(name, true, completeDetailed);
 }
 
@@ -703,8 +593,8 @@ export interface AdminGatewayBackendOptions {
   /** App id as admin's `feedSecretFor()` recognizes it. */
   app: string;
   /**
-   * Returns `X-Codefox-Signature`. Build the payload with `signedGatewayPayload`,
-   * never `signedBodyPayload` (no domain separation from `/api/apps/link`).
+   * Returns `X-Codefox-Signature`. Build the payload with `signedGatewayPayload`, never `signedBodyPayload` (no
+   * domain separation from `/api/apps/link`).
    */
   signRequest: (timestamp: string, app: string, path: string, rawBody: string) => string;
   path?: string;
@@ -712,10 +602,31 @@ export interface AdminGatewayBackendOptions {
   timeoutMs?: number;
   fetchImpl?: FetchLike;
   /**
-   * Off unless given (see the PR's decisions): Admin answers its own limits with 429s (`daily_call_limit_exceeded`)
-   * that a retry cannot mend. A retry resends the same `requestId`, so it is never metered twice.
+   * Off unless given: Admin's own limits answer 429s a retry cannot mend. A retry resends the same `requestId`, so
+   * it is never metered twice.
    */
   retry?: AiRetryPolicy;
+}
+
+/**
+ * A fresh timestamp for each attempt, or a call that waited is refused as stale. The body and its request id stay
+ * the same.
+ */
+export function adminGatewayHeaders(
+  app: string,
+  path: string,
+  rawBody: string,
+  signRequest: (timestamp: string, app: string, path: string, rawBody: string) => string,
+): () => Record<string, string> {
+  return () => {
+    const timestamp = Math.floor(Date.now() / 1000).toString();
+    return {
+      "content-type": "application/json",
+      "x-codefox-app": app,
+      "x-codefox-timestamp": timestamp,
+      "x-codefox-signature": signRequest(timestamp, app, path, rawBody),
+    };
+  };
 }
 
 export function adminGatewayBackend(options: AdminGatewayBackendOptions): LlmBackend {
@@ -733,8 +644,8 @@ export function adminGatewayBackend(options: AdminGatewayBackendOptions): LlmBac
   const completeDetailed = async (request: CompletionRequest): Promise<DetailedCompletion> => {
     assertToolsAllowed(name, request);
     const asked = Boolean(request.tools?.length);
-    // A tool-use turn (a history, or tools) goes as v3; an Admin that predates it refuses it rather than dropping the
-    // tools and answering a different question. A plain completion is the v2 body it always was.
+    // A tool-use turn goes as v3: an older Admin refuses it rather than dropping the tools and answering a different
+    // question.
     const turn = asked || request.messages !== undefined;
     // No `model`: admin's `llm_routing_policy` routes spend, never the client.
     const body: AdminGatewayRequest = {
@@ -746,7 +657,12 @@ export function adminGatewayBackend(options: AdminGatewayBackendOptions): LlmBac
       schema: request.schema,
       temperature: request.temperature,
       effort: request.effort,
-      requestId: crypto.randomUUID(),
+      // The caller's own id when it gives one, so asking again for the same draft is answered from what Admin did.
+      requestId: request.requestId ?? crypto.randomUUID(),
+      // How long this call waits, so Admin never finishes (and bills) a vendor call after it has stopped waiting.
+      deadlineMs: request.timeoutMs ?? timeoutMs,
+      // Only a caller that will ask again for the same work, under its own id, asks Admin to keep the answer.
+      ...(request.keepForRepeat && request.requestId ? { keepForRepeat: true } : {}),
       // Attribution only: admin meters the call on this person's org.
       ...(request.externalUserId ? { externalUserId: request.externalUserId } : {}),
       ...(turn ? { messages: request.messages ?? [{ role: "user", content: request.user }] } : {}),
@@ -754,29 +670,25 @@ export function adminGatewayBackend(options: AdminGatewayBackendOptions): LlmBac
       ...(turn && request.cache ? { cache: true } : {}),
     };
     const rawBody = JSON.stringify(body);
-    const timestamp = Math.floor(Date.now() / 1000).toString();
 
     const { payload: answer } = await postJson(
       name,
       fetchImpl,
       `${baseUrl.replace(/\/+$/, "")}${path}`,
-      {
-        "content-type": "application/json",
-        "x-codefox-app": app,
-        "x-codefox-timestamp": timestamp,
-        "x-codefox-signature": signRequest(timestamp, app, path, rawBody),
-      },
+      adminGatewayHeaders(app, path, rawBody, signRequest),
       rawBody,
       request,
       timeoutMs,
       retry,
+      true,
     );
     const payload = (answer ?? {}) as AdminGatewayResponse;
     const said = { text: payload.text, refused: false, truncated: Boolean(payload.truncated), usage: payload.usage };
     // A turn offered tools ends as the same blocks every backend answers; an Admin that sent none answered text only.
     const content: ChatBlock[] = Array.isArray(payload.content) ? payload.content : payload.text ? [{ type: "text", text: payload.text }] : [];
     // The gateway inlines the schema into the prompt upstream, so its answer is extracted (and unwrapped) here.
-    const text = asked ? finishTurn(name, request, said, content) : finishText(name, request, said, true);
+    const text = asked ? finishTurn(name, said, content) : finishText(name, request, said, true);
+    const cost = answeredCostMicroUsd(payload.cost_micro_usd);
 
     return {
       text,
@@ -787,153 +699,19 @@ export function adminGatewayBackend(options: AdminGatewayBackendOptions): LlmBac
       truncated: payload.truncated,
       // Passed on only when Admin said it: an absent answer must stay absent, never become a guess.
       ...(typeof payload.evaluated === "boolean" ? { evaluated: payload.evaluated } : {}),
+      // The same for the cost: a missing or malformed figure is "not known", never zero.
+      ...(cost !== undefined ? { costMicroUsd: cost } : {}),
       ...(asked ? { content, stopReason: payload.stopReason ?? (payload.truncated ? "max_tokens" : "end_turn") } : {}),
     };
   };
 
   return {
     name,
-    // Not native upstream: the gateway inlines the schema into the prompt and we
-    // extract above. True so the client doesn't inline the schema a second time.
+    // Not native upstream: the gateway inlines the schema. True so the client doesn't inline it a second time.
     nativeJsonSchema: true,
     async complete(request) {
       return (await completeDetailed(request)).text;
     },
     completeDetailed,
-  };
-}
-
-export interface AdminGatewayClassifier {
-  classify(request: ClassifyRequest): Promise<ClassifyResult>;
-}
-
-/** Realtime callers: the gateway's own upstream budget is 5s, plus transport. */
-const DEFAULT_CLASSIFY_TIMEOUT_MS = 8_000;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const isFiniteNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
-
-const isProbabilityMap = (value: unknown): value is Record<string, number> =>
-  isRecord(value) && Object.values(value).every(isFiniteNumber);
-
-/** One answer, narrowed to the contract's fields (vendor extras like `legend` are dropped), or `null`. */
-function parseClassifyAnswer(expected: ClassifyQuestion["type"], raw: unknown): ClassifyAnswer | null {
-  if (!isRecord(raw) || raw.type !== expected) return null;
-  switch (expected) {
-    case "noul":
-      return isFiniteNumber(raw.noul) ? { type: "noul", noul: raw.noul } : null;
-    case "choice":
-      return typeof raw.choice === "string" && isProbabilityMap(raw.probabilities) && isFiniteNumber(raw.confidence)
-        ? { type: "choice", choice: raw.choice, probabilities: raw.probabilities, confidence: raw.confidence }
-        : null;
-    case "score":
-      return isFiniteNumber(raw.score) && isProbabilityMap(raw.probabilities) && isFiniteNumber(raw.confidence)
-        ? { type: "score", score: raw.score, probabilities: raw.probabilities, confidence: raw.confidence }
-        : null;
-    default:
-      return null;
-  }
-}
-
-/**
- * Answers keyed by exactly the requested ids, each of its question's type, or
- * `null`. Exported so admin's gateway validates the vendor's reply with the
- * same rule the client applies to the gateway's.
- */
-export function parseClassifyAnswers(
-  questions: Record<string, ClassifyQuestion>,
-  raw: unknown,
-): Record<string, ClassifyAnswer> | null {
-  if (!isRecord(raw)) return null;
-  const ids = Object.keys(questions);
-  if (Object.keys(raw).length !== ids.length) return null;
-  const answers: Record<string, ClassifyAnswer> = {};
-  for (const id of ids) {
-    const question = questions[id];
-    if (!question || !Object.hasOwn(raw, id)) return null;
-    const answer = parseClassifyAnswer(question.type, raw[id]);
-    if (!answer) return null;
-    answers[id] = answer;
-  }
-  return answers;
-}
-
-/**
- * Admin's classify endpoint (TypeSafe's Jev behind it). Same options, signing
- * and error shape as {@link adminGatewayBackend}; a non-2xx throws
- * `<name>_<status>[:<code>]`, a reply that does not answer exactly what was
- * asked throws `<name>_classify_malformed`. Never retries: callers are realtime.
- */
-export function adminGatewayClassifier(options: AdminGatewayBackendOptions): AdminGatewayClassifier {
-  const {
-    baseUrl,
-    app,
-    signRequest,
-    path = "/api/llm/classify",
-    name = "admin",
-    timeoutMs = DEFAULT_CLASSIFY_TIMEOUT_MS,
-    fetchImpl = fetch,
-  } = options;
-  const malformed = () => new Error(`${name}_classify_malformed`);
-
-  return {
-    async classify(request) {
-      const body: AdminClassifyRequest = {
-        v: AI_CLASSIFY_CONTRACT_VERSION,
-        state: request.state,
-        questions: request.questions,
-        tier: request.tier,
-        requestId: crypto.randomUUID(),
-        // Attribution only: admin meters the call on this person.
-        ...(request.externalUserId ? { externalUserId: request.externalUserId } : {}),
-      };
-      const rawBody = JSON.stringify(body);
-      const timestamp = Math.floor(Date.now() / 1000).toString();
-
-      const resp = await fetchImpl(`${baseUrl.replace(/\/+$/, "")}${path}`, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-codefox-app": app,
-          "x-codefox-timestamp": timestamp,
-          "x-codefox-signature": signRequest(timestamp, app, path, rawBody),
-        },
-        body: rawBody,
-        signal: withTimeout(request.signal, request.timeoutMs ?? timeoutMs),
-      });
-
-      const raw = await resp.text();
-      if (!resp.ok) throw new Error(safeErrorCode(name, resp.status, raw));
-
-      let payload: unknown;
-      try {
-        payload = JSON.parse(raw);
-      } catch {
-        throw malformed();
-      }
-      if (!isRecord(payload)) throw malformed();
-      const answers = parseClassifyAnswers(request.questions, payload.answers);
-      const usage = payload.usage;
-      if (
-        !answers ||
-        typeof payload.model !== "string" ||
-        typeof payload.provider !== "string" ||
-        !isFiniteNumber(payload.latencyMs) ||
-        !isRecord(usage) ||
-        !isFiniteNumber(usage.inputTokens)
-      ) {
-        throw malformed();
-      }
-
-      return {
-        answers,
-        model: payload.model,
-        provider: payload.provider,
-        latencyMs: payload.latencyMs,
-        usage: { inputTokens: usage.inputTokens },
-      };
-    },
   };
 }

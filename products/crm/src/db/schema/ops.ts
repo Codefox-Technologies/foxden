@@ -61,8 +61,7 @@ export const webhookDeliveries = pgTable(
   (t) => [
     uniqueIndex("webhook_deliveries_source_key_uq").on(t.source, t.idempotencyKey),
     index("webhook_deliveries_status_idx").on(t.status),
-    // Backs the meetings report's window read (source = 'recall' + received_at
-    // range, ordered by received_at) over this shared inbox.
+    // Backs the meetings report's window read (source and received_at range) over this shared inbox.
     index("webhook_deliveries_source_received_idx").on(t.source, t.receivedAt),
   ],
 );
@@ -72,8 +71,8 @@ export const auditEvents = pgTable(
   {
     id: text("id").primaryKey(),
     actorUserId: text("actor_user_id").references(() => users.id, { onDelete: "set null" }),
-    // A portal partner is not a `users` row, so it cannot go in actorUserId.
-    // Both actor columns stay nullable: a failed sign-in has no actor at all.
+    // A portal partner is not a `users` row, so it cannot go in actorUserId. Both actor columns stay nullable:
+    // a failed sign-in has no actor at all.
     actorPartnerUserId: text("actor_partner_user_id").references(() => partnerUsers.id, {
       onDelete: "set null",
     }),

@@ -1,9 +1,6 @@
 /**
- * A question asked in a room, as a task on the Fennec deal, as the old data room
- * made one: its words, where it was asked, whom to reply to, due that day on Fennec's business clock
- * (`renderRoomQuestionTask`). One `library.deliver.fennec.room-question` job per question, keyed by it, so
- * a retried call or a racing tab never makes two; Fennec takes the event's id once as well. The visit's
- * entry is brought up to date with it too (./visits.ts). A preview link's questions stay in Library.
+ * A room's question as a task on the Fennec deal. One job per question, keyed by it, so a retried call or
+ * a racing tab never makes two. A preview link's questions stay in Library.
  */
 import { buildLibraryEvent, type LibraryRoomQuestion } from "@codefox/shared/contracts/library-fennec.ts";
 import { and, eq } from "drizzle-orm";
@@ -22,6 +19,9 @@ export async function queueFennecQuestion(tx: DbOrTx, at: { room: RoomRow; invit
   await enqueueDelivery(tx, "library.deliver.fennec.room-question", { organisationId: at.room.organisationId, questionId: at.questionId }, { idempotencyKey: `fennec-question:${at.questionId}` });
   await queueFennecVisit(tx, at);
 }
+
+/** What names a question on its Fennec task: the visit's own line, and ten characters of the question's id. */
+export const questionRef = (q: { id: string; visitId: string | null }) => `${visitRef(q.visitId ?? q.id)}-q${q.id.slice(q.id.indexOf("_") + 1).slice(0, 10)}`;
 
 /** The question as `library.room.question`; null when it has gone or should not be told. */
 export async function questionEvent(db: DbOrTx, organisationId: string, questionId: string, opts: { id: string; now?: Date }): Promise<LibraryRoomQuestion | null> {
@@ -42,6 +42,6 @@ export async function questionEvent(db: DbOrTx, organisationId: string, question
     emittedAt: opts.now ?? new Date(),
     room: roomRef(room),
     invitee: visitorRef(invitee),
-    question: { id: q.id, ref: `${visitRef(q.visitId ?? q.id)}-q${q.id.slice(q.id.indexOf("_") + 1).slice(0, 10)}`, body: q.body, on: where(title, part ?? null).slice(0, 700), askedAt: q.createdAt.toISOString() },
+    question: { id: q.id, ref: questionRef(q), body: q.body, on: where(title, part ?? null).slice(0, 700), askedAt: q.createdAt.toISOString() },
   });
 }

@@ -2,10 +2,8 @@ import { buttonClass } from "@brand/react/controls";
 import { AuthShell } from "@/components/auth-shell";
 
 /**
- * The setup link's one refusal. A wrong token, no token, a link whose window
- * has shut and a console with no setup link at all are drawn exactly alike, so
- * the page never says which it was. `expired` is the one other thing it says,
- * and only to somebody who held a confirm page this console drew.
+ * A wrong token, no token, a shut window and no setup link at all are drawn exactly alike, so the page never
+ * says which. `expired` is said only to somebody who held a confirm page this console drew.
  */
 export function SetupLinkClosed({ expired = false }: { expired?: boolean }) {
   return (

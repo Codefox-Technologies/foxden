@@ -4,8 +4,8 @@ import { users } from "./auth";
 import { companies, contacts, deals, proposals, tasks } from "./crm";
 
 /**
- * What a deal's paper is: a kind its pipeline lists (`paper_kind:<pipelineId>`,
- * DEAL-01, migration 0171), or `quote`, the shell Gate 2 opens in Fennec itself.
+ * A kind the deal's pipeline lists (`paper_kind:<pipelineId>`, migration 0171), or `quote`, the shell
+ * opened in Fennec itself.
  */
 export const QUOTE_KIND = "quote";
 export type PaperKind = string;
@@ -25,16 +25,16 @@ export const PAPER_STATUSES = [
 ] as const;
 export type PaperStatus = (typeof PAPER_STATUSES)[number];
 
-/** The exact create body sent for one attempt — resent byte for byte on a retry (0081). */
+/** The exact create body sent for one attempt, resent byte for byte on a retry (0081). */
 export interface PaperRequest {
   body: {
     title?: string;
     bindings: Array<{ roleName: string; name: string; email: string }>;
     prefill?: Record<string, { value: string; readOnly?: boolean }>;
   };
-  /** fact → TEMPLATE field id. */
+  /** Fact to TEMPLATE field id. */
   templateFields: Record<string, string>;
-  /** fact → the value sent. */
+  /** Fact to the value sent. */
   sent: Record<string, string>;
   /** The template role the counterparty was bound to. */
   counterpartyRole: string;
@@ -43,14 +43,11 @@ export interface PaperRequest {
 /** One piece of evidence the subject line was drawn from, verbatim. */
 export interface PaperEvidence {
   quote: string;
-  /** `call:<id>`, `meeting:<id>` or `lead:<id>` — where the quote was read. */
+  /** `call:<id>`, `meeting:<id>` or `lead:<id>`: where the quote was read. */
   source: string;
 }
 
-/**
- * The NDA, SOW and quote shell prepared for a deal at a stage (play 17).
- * Migration 0078 — see it for why each constraint exists.
- */
+/** Migration 0078 says why each constraint exists. */
 export const dealPapers = pgTable(
   "deal_papers",
   {
@@ -66,11 +63,14 @@ export const dealPapers = pgTable(
     taskId: text("task_id").references(() => tasks.id, { onDelete: "set null" }),
     contactId: text("contact_id").references(() => contacts.id, { onDelete: "set null" }),
     companyId: text("company_id").references(() => companies.id, { onDelete: "set null" }),
-    /** Bumped by a deliberate re-prepare; part of every idempotency key, so a retry after a discard is a new request. */
+    /**
+     * Bumped by a deliberate re-prepare; part of every idempotency key, so a retry after a discard is a new
+     * request.
+     */
     attempt: integer("attempt").notNull().default(1),
-    /** fact → the value Fennec sent, at the moment of creation. */
+    /** Fact to the value Fennec sent, at the moment of creation. */
     prefill: jsonb("prefill").$type<Record<string, string>>().notNull().default({}),
-    /** fact → the DRAFT's field id (Corsac mints new ids on instantiate). */
+    /** Fact to the DRAFT's field id (Corsac mints new ids on instantiate). */
     fieldIds: jsonb("field_ids").$type<Record<string, string>>().notNull().default({}),
     counterpartyRecipientId: text("counterparty_recipient_id"),
     subject: text("subject"),

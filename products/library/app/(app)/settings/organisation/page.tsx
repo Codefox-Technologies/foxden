@@ -1,49 +1,57 @@
 import type { Metadata } from "next";
-import { ORGANIZATION_COPY } from "@codefox/shared/access";
-import { requireAdminPageUser, viewerOf } from "@/lib/auth/require";
+import { requireAdminPageUser } from "@/lib/auth/require";
+import { env, renderer } from "@/lib/config/env";
 import { getDb } from "@/lib/db/client";
-import { organisationName } from "@/lib/rooms/rooms";
+import { brandOf } from "@/lib/render/brand";
+import { overCompany } from "@/lib/render/company-brand";
 import { COMPANY_NAME_MAX } from "@/lib/settings/company";
-import { opensAdmin, workspaceAdminUrl, workspaceProfile } from "@/lib/settings/workspace";
+import { settingsInAdmin } from "@/lib/settings/in-admin";
+import { opensAdmin, workspaceProfile } from "@/lib/settings/workspace";
+import { BrandForm, LogoForm } from "@/components/settings/BrandForms";
 import { CompanyNameForm } from "@/components/settings/CompanyNameForm";
-import { NotificationDefaultsSettings } from "@/components/settings/NotificationDefaultsSettings";
 import { SettingsCard } from "@/components/settings/SettingsCard";
 import { SettingsFrame } from "@/components/settings/SettingsFrame";
-import { SettingsGroup, SuiteManagedRow } from "@/packages/brand/react/Frame";
 
 export const metadata: Metadata = { title: "Company" };
 
 /**
- * Settings, Company, a manager's: the company's name, and what everyone's notifications are until they choose (§9).
- * Anyone else is answered as if the page were not there.
- *
- * A setting has one home (product owner): connected to Foxden Admin, the company's name is Admin's
- * and reaches Library through the workspace profile, so it is shown without a field, with the way to Admin. A
- * Library running alone keeps its own field (`renameCompany`). The notification defaults are Library's own either
- * way, which is why Library keeps this page (`settingsInAdmin().company` is null).
+ * A manager's page; anyone else is answered as if it were not there. Connected to Foxden Admin, the name
+ * and brand are Admin's, and this edits only what a PDF wears over them (lib/render/company-brand.ts).
  */
 export default async function CompanySettingsPage() {
   const user = await requireAdminPageUser();
-  const own = await organisationName(getDb(), user.organisationId);
-  const adminUrl = workspaceAdminUrl();
-  const profile = adminUrl ? await workspaceProfile() : null;
-  // Only the suite's Owner can open Admin's console; for anyone else who manages Library the link would end at Admin's
-  // sign-in, so the row says where the name is set without linking there.
-  const linkToAdmin = adminUrl !== null && (await opensAdmin(user));
+  const brand = await brandOf(getDb(), user.organisationId);
+  const companyUrl = settingsInAdmin().company;
+  const companyBrand = (await workspaceProfile())?.brand ?? null;
+  const look = overCompany(brand, companyBrand);
+  const borrowed = [look.fromCompany.logo && "logo", look.fromCompany.accent && "accent", look.fromCompany.paper && "paper size"].filter(Boolean);
   return (
-    <SettingsFrame page="company" manage>
-      {adminUrl ? (
-        <section className="lib-section lib-measure" aria-label={ORGANIZATION_COPY.nameLabel}>
-          <SettingsGroup>
-            <SuiteManagedRow label="Company name" value={profile?.name ?? own} href={linkToAdmin ? adminUrl : null} hint={linkToAdmin ? "Set once in Foxden Admin, for every product." : "Set once in Foxden Admin by the Owner, for every product."} />
-          </SettingsGroup>
-        </section>
-      ) : (
+    <SettingsFrame page={companyUrl ? "brand" : "company"} manage>
+      {!companyUrl && (
         <SettingsCard id="settings-company-name" title="Company name" subtitle="What emails, rooms and PDFs call your company.">
-          <CompanyNameForm name={own} max={COMPANY_NAME_MAX} />
+          <CompanyNameForm name={brand.organisationName} max={COMPANY_NAME_MAX} />
         </SettingsCard>
       )}
-      <NotificationDefaultsSettings viewer={viewerOf(user)} />
+
+      <SettingsCard id="brand-look" title="On PDFs and rooms" subtitle={renderer() ? undefined : "PDF export is not set up on this server yet. What you set here is kept for when it is."}>
+        <div className="lib-stack lib-setting-body">
+          <div className="lib-brand-preview" style={look.accent ? ({ "--lib-brand-accent": look.accent } as React.CSSProperties) : undefined}>
+            {brand.logo ? <img src={`/api/brand/logo?v=${brand.logo.sha256.slice(0, 12)}`} alt="" /> : look.companyLogoUrl && <img src={look.companyLogoUrl} alt="" />}
+            <span className="lib-brand-preview-name">{brand.name}</span>
+          </div>
+          {borrowed.length > 0 && companyUrl && (
+            <p className="fx-hint">
+              The {borrowed.length > 1 ? `${borrowed.slice(0, -1).join(", the ")} and the ${borrowed.at(-1)}` : borrowed[0]} {borrowed.length > 1 ? "are" : "is"} your company&apos;s, from Foxden Admin, used here until you set your own below.
+              {(await opensAdmin(user)) && <> <a className="fx-link" href={companyUrl}>Open Foxden Admin</a></>}
+            </p>
+          )}
+          <BrandForm name={brand.ownName} orgName={brand.organisationName} accent={brand.accent} paper={brand.paper} companyAccent={companyBrand?.accent ?? null} companyPaper={companyBrand?.paper ?? null} connected={companyUrl !== null} />
+        </div>
+      </SettingsCard>
+
+      <SettingsCard id="brand-logo" title="Logo" subtitle="It heads the first page of every PDF.">
+        <LogoForm logoUrl={brand.logo ? `/api/brand/logo?v=${brand.logo.sha256.slice(0, 12)}` : null} maxKb={env().LIBRARY_BRAND_LOGO_KB} />
+      </SettingsCard>
     </SettingsFrame>
   );
 }

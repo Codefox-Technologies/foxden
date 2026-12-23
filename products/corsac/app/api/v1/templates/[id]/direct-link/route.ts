@@ -6,12 +6,8 @@ import { mintDirectLink, revokeDirectLink } from "@/lib/directlink/manage";
 type Ctx = { params: Promise<{ id: string }> };
 
 /**
- * POST /api/v1/templates/{id}/direct-link — idempotent slug mint (spec §8).
- * v1 restriction: single-role templates only (422). Deliberately NOT wrapped
- * in withIdempotency: the guarded UPDATE in `mintDirectLink` (fill a NULL
- * slot, read back the one winner) is the real idempotency — a stored replay
- * could resurrect a slug that DELETE has since cleared. The MCP tools call the
- * same two functions (lib/directlink/manage.ts).
+ * Single-role templates only (422). Not wrapped in withIdempotency: a stored replay could bring back a slug
+ * that DELETE has since cleared. The guarded UPDATE in `mintDirectLink` is the idempotency.
  */
 export async function POST(req: Request, ctx: Ctx): Promise<Response> {
   const key = await requireApiKey(req);
@@ -27,7 +23,7 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
   }
 }
 
-/** DELETE /api/v1/templates/{id}/direct-link — clear the slug (kills the public URL). */
+/** Clearing the slug kills the public URL. */
 export async function DELETE(req: Request, ctx: Ctx): Promise<Response> {
   const key = await requireApiKey(req);
   if (key instanceof Response) return key;

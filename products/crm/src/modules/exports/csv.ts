@@ -32,31 +32,26 @@ import { getSettings } from "@/modules/settings/registry";
 import { tasksToCsv } from "@/modules/tasks/export";
 import { listOpenTasks, TASK_DUE_FILTERS, TASK_KINDS, TASK_SLA_FILTERS, TASK_STATUSES } from "@/modules/tasks/service";
 
-/**
- * Each list's CSV export, from the same filters its page puts in the address (`q`, `owner`, `status` and the rest),
- * so the file holds what the list showed. The `/api/<list>/export` routes and the `export_records` MCP tool both
- * call `exportCsv`: the routes read the session and send the file, the tool returns it as a file.
- */
+/** The same filters each page puts in its address, so the file holds what the list showed. */
 
-export const EXPORT_OBJECTS = ["leads", "contacts", "companies", "deals", "tasks", "partners", "partner_leads"] as const;
-export type ExportObject = (typeof EXPORT_OBJECTS)[number];
+const EXPORT_OBJECTS = ["leads", "contacts", "companies", "deals", "tasks", "partners", "partner_leads"] as const;
+type ExportObject = (typeof EXPORT_OBJECTS)[number];
+export const isExportObject = (value: string): value is ExportObject => (EXPORT_OBJECTS as readonly string[]).includes(value);
 
-// Cap so a pathologically large list can't OOM the export. 50k rows is a few MB of CSV; beyond that, filter first.
+// A cap so a very large list cannot run the export out of memory.
 const MAX_EXPORT_ROWS = 50_000;
 const STAGE_KEY_SHAPE = /^[a-z0-9][a-z0-9_]{0,39}$/;
 
-/** The page's words for the instance's records, as `i18n/request.ts` renames them per request. */
 type Words = { (key: string): string; has(key: string): boolean };
 function words(namespace: "leads" | "common", nouns: RecordNouns): Promise<Words> {
   return Promise.resolve(createTranslator({ locale: "en", messages: renameMessages(messages, nouns), namespace }) as unknown as Words);
 }
 
-export interface CsvExport {
+interface CsvExport {
   csv: string;
   fileName: string;
 }
 
-/** One list's CSV, filtered by the page's own address parameters. `userId` is who asks (a task list's `owner=me`). */
 export function exportCsv(object: ExportObject, params: URLSearchParams, userId: string): Promise<CsvExport> {
   switch (object) {
     case "companies":
@@ -81,11 +76,8 @@ async function companiesCsv(params: URLSearchParams): Promise<CsvExport> {
     query: params.get("q") ?? undefined,
     region: params.get("region") ?? undefined,
     hasOpenDeals: params.get("hasOpenDeals") === "1",
-    // The rest of what the bar offers. Without these the CSV was a different
-    // list under the name of the one on screen: "Nobody on it yet" narrowed the
-    // table and not the file, so exporting that view handed back every company,
-    // and the column you had just sorted by was thrown away. The contacts
-    // export already read its own pair back; this one never did.
+    // Every filter and sort the bar offers has to be read here, or the file is a different list than the one
+    // on screen.
     withoutContacts: params.get("noContacts") === "1",
     sort: params.get("sort") ?? undefined,
     dir: params.get("dir") ?? undefined,
@@ -118,15 +110,11 @@ async function contactsCsv(params: URLSearchParams): Promise<CsvExport> {
     companyId: params.get("companyId") ?? undefined,
     region: params.get("region") ?? undefined,
     hasOpenDeals: params.get("hasOpenDeals") === "1",
-    // The rest of what the list offers. Without these the CSV was a different
-    // list under the name of the one on screen: archived people missing from an
-    // export taken on the Archived tab, and the column you had just sorted by
-    // thrown away.
+    // The archived tab and the sort too, or the file is a different list than the one on screen.
     archivedOnly: params.get("archived") === "1",
     sort: params.get("sort") ?? undefined,
     dir: params.get("dir") ?? undefined,
-    // Mirror the Contacts page: the people on an opportunity, unless the list
-    // is set to Everyone (PLAT-06), so the export is the list on screen.
+    // As the Contacts page: the people on an opportunity, unless the list is set to Everyone.
     converted: contactPeople(params.get("people")) === "opportunity",
     limit: MAX_EXPORT_ROWS,
   });
@@ -177,17 +165,15 @@ async function dealsCsv(params: URLSearchParams): Promise<CsvExport> {
     status,
     stageSlug: params.get("stage") ?? undefined,
     query: params.get("q") ?? undefined,
-    // The referral queue and the per-partner view are board filters like any
-    // other; without them the button beside a narrowed board exported the whole
+    // The referral queue and the per-partner view are board filters too: without them the export is the whole
     // pipeline.
     partnerId: params.get("partner") ?? undefined,
     unconfirmedReferral: params.get("unconfirmed") === "1",
-    // The opportunity's own fields, as the list filters by them.
+    winbackDue: params.get("winback") === "due",
     custom: customListQuery("deals", custom, Object.fromEntries(params), { tiebreak: deals.id }),
     limit: MAX_EXPORT_ROWS,
   });
-  // The list's working views (closing this month, needs attention…), by the
-  // same rule the page applies, so the file holds what the list showed.
+  // By the same rule the page applies.
   const rows = listed.filter(
     (d) =>
       (owner !== "unassigned" || d.ownerId === null) &&
@@ -205,7 +191,7 @@ async function dealsCsv(params: URLSearchParams): Promise<CsvExport> {
         )),
   );
 
-  // The channel by the name the lists show, not its stored key (soft-launch test). The import does not read it back.
+  // The channel by the name the lists show, not its stored key. The import does not read it back.
   const tc = await words("common", settings);
   const channelName = (value: string) => (tc.has(`sources.${value}`) ? tc(`sources.${value}`) : value);
   const csv = dealsToCsv(
@@ -246,7 +232,7 @@ async function leadsCsv(p: URLSearchParams): Promise<CsvExport> {
         ? (statusRaw as Lead["status"])
         : undefined;
 
-  // Any lead stage of the instance's, or an opportunity role (PROC-09), as the list takes it.
+  // Any lead stage of the instance's, or an opportunity role, as the list takes it.
   const reachedParam = p.get("stageReached");
   const stageReached = reachedParam ? (reachedStep(reachedParam, (await leadStages(db)).map((s) => s.key)) ?? undefined) : undefined;
   const inventoryStage = enumParam(p.get("inventoryStage") ?? undefined, LEAD_INVENTORY_STAGES);
@@ -259,26 +245,23 @@ async function leadsCsv(p: URLSearchParams): Promise<CsvExport> {
       region: p.get("region") || undefined,
       stageReached,
       inventoryStage,
-      // All leads exports the bucket the list shows: not the discovery stages,
-      // which the Opportunities board holds (the list page's `bucket`).
+      // The list page's `bucket`: not the discovery stages, which the Opportunities board holds.
       bucket: !status && !inventoryStage && !stageReached,
       realOnly: p.get("realOnly") === "1",
       query: p.get("q") || undefined,
       limit: MAX_EXPORT_ROWS,
-      // The CSV has no Last-contacted column, and at this limit the per-row
-      // lookup is 50,000 probes into `activities` for a value never written out.
+      // The CSV has no Last-contacted column, and at this limit the per-row lookup is 50,000 probes into
+      // `activities`.
       withLastContacted: false,
     }),
     getSettings(db),
   ]);
   const custom = await activeCustomFields(db, "lead");
 
-  // Status as the workspace calls the stage, else in words, never the slug.
+  // Stages and lead sources by the names a person sees, never the stored slug.
   const stage = (slug: string) => stageLabel(settings.leadStageLabels, slug);
-  // Lead sources by the names the list shows, never the stored slug.
   const [t, tc, looks] = await Promise.all([words("leads", settings), words("common", settings), picklistLooks(db)]);
   const sourceName = (value: string) => leadSourceLabel(value, settings.leadSources, t, looks) ?? value;
-  // The channel by the name the list shows, as the lead source is (soft-launch test: it came out as "manual").
   const channelName = (value: string) => (tc.has(`sources.${value}`) ? tc(`sources.${value}`) : value);
   const csv = leadsToCsv(rows, stage, custom, await relationNames(db, custom, rows.map((r) => r.lead.customFields)), sourceName, channelName);
   const date = businessDateString();
@@ -287,8 +270,7 @@ async function leadsCsv(p: URLSearchParams): Promise<CsvExport> {
 
 async function partnerLeadsCsv(p: URLSearchParams): Promise<CsvExport> {
   const statusRaw = p.get("status");
-  // The list's tabs: a status on the instance's list, or To work (every working status). Either is
-  // compared as written, so a value no status has filters to nothing rather than to everything.
+  // A status is compared as written, so a value no status has filters to nothing rather than to everything.
   const status = statusRaw || undefined;
   const kind = p.get("kind") || undefined;
 
@@ -298,7 +280,6 @@ async function partnerLeadsCsv(p: URLSearchParams): Promise<CsvExport> {
     ownerId: p.get("owner") || undefined,
     region: p.get("region") || undefined,
     query: p.get("q") || undefined,
-    // Its own fields, as the list filters by them (K2).
     custom: customListQuery("partner_leads", await activeCustomFields(db, "partner_lead"), Object.fromEntries(p), { tiebreak: partnerLeads.id }),
     limit: MAX_EXPORT_ROWS,
   });
@@ -314,7 +295,6 @@ async function partnersCsv(p: URLSearchParams): Promise<CsvExport> {
     ? (statusRaw as Partner["status"])
     : undefined;
 
-  // The partner's own fields: they filter the file as the list, and are its last columns (K2).
   const custom = await activeCustomFields(db, "partner");
   const { rows } = await listPartners(db, {
     status,
@@ -334,10 +314,8 @@ async function tasksCsv(params: URLSearchParams, userId: string): Promise<CsvExp
   
   const status = enumParam(params.get("status"), TASK_STATUSES);
   const ownerParam = params.get("owner") ?? undefined;
-  // The whole SLA set plus "none", and the two filters the bar gained with the
-  // due-window tiles. This read `sla === "first_response"` and nothing else, so
-  // every other filter on screen was dropped and the CSV was a different list
-  // under the name of the one being looked at.
+  // The whole SLA set plus "none", and the two due-window filters, or the file is a different list than the
+  // one on screen.
   const sla = enumParam(params.get("sla"), TASK_SLA_FILTERS);
   const kind = enumParam(params.get("kind"), TASK_KINDS);
   const due = enumParam(params.get("due"), TASK_DUE_FILTERS);

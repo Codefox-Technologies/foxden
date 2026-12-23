@@ -7,21 +7,12 @@ import { isSlackAppToken, liveConnection } from "./connection";
 import { releaseConnection, releaseSlackInbound } from "./outbox";
 import { sealSlackSecret, slackEnvFingerprint } from "./secrets";
 
-// Slack connected at install (spec §12 item 7): `foxden init` can ask for a bot token, a signing secret and — for a
-// box Slack cannot reach — an app-level token, and the worker imports them at boot so a fresh box comes up already
-// connected, with no Settings visit.
-//
-// The whole design is in one rule: the environment is applied **once**, identified by a fingerprint of its own
-// values (lib/slack/secrets.ts). So —
-//
-//   - an unchanged environment never overrides what an administrator later did in Settings;
-//   - a changed environment is applied at the next start, and audited as a credentials replacement;
-//   - a disconnect is not undone by a restart, because the fingerprint stays on the disconnected row;
-//   - a restore to a new box re-imports, because APP_SECRET keyed the fingerprint and the old boxes cannot be
-//     opened anyway — which is exactly the hand-over §12 describes.
-//
-// It runs in the worker rather than the web process: that is where the Slack backend and its one network call
-// already live, and the worker starts on every deploy.
+// Slack connected at install: the worker imports the credentials `foxden init` put in the environment. It is applied
+// once, identified by a fingerprint of its own values (lib/slack/secrets.ts):
+// - an unchanged environment never overrides what an administrator later did in Settings;
+// - a changed one is applied at the next start, and audited as a credentials replacement;
+// - a disconnect is not undone by a restart, because the fingerprint stays on the disconnected row;
+// - a restore to a new box imports again, because APP_SECRET keys the fingerprint.
 
 /** The credentials an environment carries, or null when it carries none. */
 // A plain record rather than NodeJS.ProcessEnv: the only thing read here is three keys, and a test
@@ -38,7 +29,7 @@ export function slackEnvironment(env: Record<string, string | undefined> = proce
   return appToken ? { botToken, signingSecret, appToken } : { botToken, signingSecret };
 }
 
-export type SlackEnvironmentOutcome =
+type SlackEnvironmentOutcome =
   /** No credentials in the environment: the ordinary case. */
   | "none"
   /** These exact values have been applied before — including before a disconnect. Settings keeps what it has. */
@@ -56,17 +47,6 @@ async function audit(tx: Database, action: string, details: Record<string, unkno
   await tx.execute(sql`insert into audit_events (id, actor_user_id, action, details) values (${randomUUID()}, null, ${action}, ${JSON.stringify(details)}::jsonb)`);
 }
 
-/**
- * A seeded credential that cannot work.
- *
- * With a connection to protect, the refusal is recorded against it with the fingerprint, so an operator sees in
- * Settings why the environment did not take and it is not re-reported at every start.
- *
- * With no connection there is nowhere to keep that — `slack_connections` cannot hold a row for a workspace Slack
- * would not name — so the refusal is only returned, and the worker logs it at every boot. That is the right place
- * for a boot problem, and a value that starts working (a scope added, an app reinstalled, a typo fixed) then
- * connects on the next start without anybody having to clear anything.
- */
 async function recordRefusal(db: Database, fingerprint: string, code: string): Promise<void> {
   const current = await liveConnection(db);
   if (!current) return;
@@ -77,10 +57,7 @@ async function recordRefusal(db: Database, fingerprint: string, code: string): P
   });
 }
 
-/**
- * Import the environment's Slack credentials if they have not been imported before. Returns what it did, for the
- * worker's log; it never throws, because a boot must not fail over a connector.
- */
+/** It never throws: a boot must not fail over a connector. */
 export async function importSlackEnvironment(
   db: Database,
   backend: SlackBackend,
@@ -88,10 +65,9 @@ export async function importSlackEnvironment(
 ): Promise<SlackEnvironmentOutcome> {
   const credentials = slackEnvironment(env);
   if (!credentials) return "none";
-  // Every value the environment carries is in the fingerprint, or adding an app token to an instance that already
-  // imported would read as "unchanged" and be ignored for good. The two-value shape is kept exactly when there is
-  // no app token, so an install that imported before this key existed is not re-imported by the upgrade — which
-  // would overwrite whatever Settings has done since.
+  // Every value is in the fingerprint, or adding an app token later would read as "unchanged" and be ignored for
+  // good. The two-value shape is kept when there is no app token, so an install that imported before that key existed
+  // is not imported again, which would overwrite Settings.
   const fingerprint = slackEnvFingerprint(
     credentials.appToken
       ? [credentials.botToken, credentials.signingSecret, credentials.appToken]
@@ -134,10 +110,8 @@ export async function importSlackEnvironment(
       return "other_workspace";
     }
     if (current) {
-      // The app token is set when the environment names one and left alone when it does not: an operator who
-      // removed the key has not asked for a token Settings may have pasted to be deleted, and a connection that is
-      // already on Socket Mode would otherwise stop working at a restart with nothing saying why. Settings is
-      // where a credential is removed. `transport` is deliberately untouched here — see the note below.
+      // The app token is set when the environment names one and left alone when it does not: one pasted in Settings
+      // must not be deleted, or a connection on Socket Mode would stop at a restart with nothing saying why.
       await tx.execute(sql`
         update slack_connections set bot_token_box = ${tokenBox}, signing_secret_box = ${secretBox},
           app_token_box = coalesce(${appBox}, app_token_box),
@@ -155,11 +129,8 @@ export async function importSlackEnvironment(
     // A workspace this instance used before keeps its row, so its threads continue — as a Settings connect does.
     const previous = await tx.execute(sql`
       select id from slack_connections where team_id = ${who.teamId} and state = 'disconnected' order by connected_at desc limit 1`);
-    //
-    // `transport` is 'http' whether or not an app token came with the credentials, and that is a decision rather
-    // than an omission: inferring Socket Mode from the presence of a credential is the same kind of default as
-    // inferring it from an http:// origin, which was reverted today for surprising people. The token is seeded so
-    // that choosing Socket Mode in Settings is one switch and no paste; the switch stays a human's.
+    // `transport` is 'http' even when an app token came with the credentials: choosing Socket Mode is a person's
+    // switch in Settings, never inferred from a credential.
     if (previous[0]) {
       await tx.execute(sql`
         update slack_connections set state = 'active', transport = 'http', bot_token_box = ${tokenBox}, signing_secret_box = ${secretBox},

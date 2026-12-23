@@ -1,15 +1,8 @@
 /**
- * A room's visits on the Fennec deal's timeline (design §11.5), as the old data room
- * wrote them: one entry per visit, which Fennec keeps current from the snapshots Library sends at the
- * visit's moments, the same moments its owner's inbox entry is rewritten at (lib/rooms/visits/alerts.ts):
- * when it passes the room's threshold (an open), at most every `LIBRARY_ROOM_PROGRESS_MINUTES` while it is
- * read, when a question is asked, and when it ends. Each moment is one `library.deliver.fennec.room-visit`
- * job, keyed by the visit and the moment, built when the lane sends it, so it carries the visit as it
- * stands then; Fennec keeps the newest and rewrites the one entry. The words are the shared contract's
- * (`renderRoomVisitNote`), written in Fennec's business time zone.
- *
- * Nothing goes to Fennec without the pair set, for a room with neither a deal nor a visitor Fennec knows
- * (`invitees.fennec_contact_id`), or for a preview link (the owner's own look), as the old room skipped it.
+ * One entry per visit on the deal's timeline, which Fennec keeps current from the snapshots Library sends.
+ * Each moment is one job, keyed by the visit and the moment and built when the lane sends it, so it
+ * carries the visit as it stands then. Nothing is sent without the pair, for a room with neither a deal
+ * nor a visitor Fennec knows, or for a preview link.
  */
 import { buildLibraryEvent, type LibraryRoomVisit } from "@codefox/shared/contracts/library-fennec.ts";
 import { and, asc, eq, inArray } from "drizzle-orm";
@@ -24,17 +17,14 @@ import { servedItem } from "@/lib/rooms/visits/parts";
 import { HOME_KEY, REACHED_SECONDS } from "@/lib/rooms/visits/track";
 import { where } from "@/lib/rooms/visits/words";
 
-/** Whether anything about this invitee's visits goes to Fennec. */
 export const tellsFennec = (room: Pick<RoomRow, "fennecDealId" | "deletedAt">, invitee: Pick<InviteeRow, "fennecContactId" | "role">) =>
   fennecPeer() !== null && (!!room.fennecDealId || !!invitee.fennecContactId) && !isPreview(invitee) && !room.deletedAt;
 
-/** One of a visit's moments, queued for Fennec in the transaction that caused it. */
 export async function queueFennecVisit(tx: DbOrTx, at: { room: RoomRow; invitee: InviteeRow; visitId: string; now: Date }): Promise<void> {
   if (!tellsFennec(at.room, at.invitee)) return;
   await enqueueDelivery(tx, "library.deliver.fennec.room-visit", { organisationId: at.room.organisationId, visitId: at.visitId }, { idempotencyKey: `fennec-visit:${at.visitId}:${at.now.getTime()}` });
 }
 
-/** The same, for a visit known by its id (its progress and its end). */
 export async function queueFennecVisitById(tx: DbOrTx, visitId: string, now: Date): Promise<void> {
   if (!fennecPeer()) return;
   const [row] = await tx
@@ -49,7 +39,6 @@ export async function queueFennecVisitById(tx: DbOrTx, visitId: string, now: Dat
 /** The line the note carries to name the visit, as the old room's did ("dr-" and ten characters of its id). */
 export const visitRef = (visitId: string) => `dr-${visitId.slice(visitId.indexOf("_") + 1).slice(0, 10)}`;
 
-/** An item's title as the old room's note named it: the home is "Room home". */
 export async function noteTitles(db: DbOrTx, organisationId: string, keys: readonly string[]): Promise<Map<string, string>> {
   const ids = [...new Set(keys.filter((k) => k !== HOME_KEY))];
   const rows = ids.length ? await db.select({ id: roomItems.id, title: roomItems.title }).from(roomItems).where(and(eq(roomItems.organisationId, organisationId), inArray(roomItems.id, ids))) : [];

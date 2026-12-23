@@ -1,21 +1,13 @@
 /**
- * A request Slack sends a product (the Events API, an interaction), checked before anything in it is read.
- *
- * `X-Slack-Signature` is `v0=` and the hex HMAC-SHA256 of `v0:{X-Slack-Request-Timestamp}:{raw body}` under the
- * app's signing secret. It is compared in constant time over the raw bytes Slack sent (never a re-serialised body),
- * and a timestamp more than five minutes from now is refused, so a captured request cannot be replayed later. Inside
- * the window a replay carries the same event id, which the receiver keys its work on. Verification tokens, which
- * Slack deprecated, are not used.
- *
- * Kept apart from `./slack.ts`, which is dependency-free so Pulse's `shared-dist` build can compile it; this file
- * needs `node:crypto`. Culpeo's receiver (products/communications/lib/slack/signature.ts) states the same rule and
- * can take this one.
+ * `v0=` and the hex HMAC-SHA256 of `v0:{X-Slack-Request-Timestamp}:{raw body}` under the app's signing secret.
+ * Compared over the raw bytes Slack sent, never a re-serialised body; a timestamp more than five minutes off is
+ * refused. A replay inside the window carries the same event id, so key the work on that. Slack's verification
+ * tokens are deprecated and not used.
+ * Kept apart from `./slack.ts`, which must stay dependency-free; this needs `node:crypto`.
  */
 import { createHmac } from "node:crypto";
 import { safeEqual } from "../crypto/purpose-keys.ts";
 
-export const SLACK_SIGNATURE_HEADER = "x-slack-signature";
-export const SLACK_TIMESTAMP_HEADER = "x-slack-request-timestamp";
 export const SLACK_SIGNATURE_WINDOW_SECONDS = 300;
 
 const SIGNATURE = /^v0=[0-9a-f]{64}$/;
@@ -42,7 +34,6 @@ export function verifySlackSignature(input: {
   const now = input.nowSeconds ?? Math.floor(Date.now() / 1_000);
   if (Math.abs(now - Number(timestamp)) > SLACK_SIGNATURE_WINDOW_SECONDS) return "stale";
   if (!SIGNATURE.test(signature)) return "bad_signature";
-  // Both are `v0=` and 64 hex characters by now, so the lengths match and the comparison takes the same time
-  // whichever byte differs.
+  // Both are `v0=` and 64 hex characters by now, so the comparison takes the same time whichever byte differs.
   return safeEqual(slackSignature(input.signingSecret, timestamp, input.rawBody), signature) ? "ok" : "bad_signature";
 }

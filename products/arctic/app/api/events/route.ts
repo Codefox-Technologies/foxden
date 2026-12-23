@@ -4,19 +4,10 @@ import { subscribe, type RealtimeEvent } from "@/lib/live";
 export const dynamic = "force-dynamic";
 
 /**
- * Org-wide realtime stream (SSE). One per client for the whole session. Emits a
- * `message` event carrying `{ topic, id? }` whenever anything in the caller's
- * org changes — a bot event, a calendar sync, a teammate's edit, a chat
- * command; the client refetches the affected slice through the normal authz'd
- * GETs. Payload-light on purpose (see lib/live.ts): the signal names WHAT
- * changed, never the content, so this stream can't leak across a tenant.
- *
- * The viewer's cookie authenticates the stream (EventSource sends cookies on
- * same-origin requests) and the org is resolved once at connect time via
- * getSessionCtx — a subscriber only ever receives its own org's events. A 25s
- * comment heartbeat keeps nginx (60s idle-kill) and browsers from reaping the
- * idle connection; `X-Accel-Buffering: no` disables nginx buffering for this
- * response with no nginx config change.
+ * The org's realtime stream (SSE). It carries `{ topic, id? }` only, never content, so it cannot leak what a
+ * viewer may not read; the client refetches through the authorized GETs. The org is resolved once, at connect.
+ * The 25s heartbeat keeps nginx (60s idle limit) from closing the stream; `X-Accel-Buffering: no` turns off
+ * its buffering.
  */
 export async function GET(req: Request) {
   const ctx = await getSessionCtx();
@@ -47,8 +38,7 @@ export async function GET(req: Request) {
         try {
           controller.enqueue(enc.encode(chunk));
         } catch {
-          // The runtime tore the stream down without an abort (e.g. client
-          // vanished) — release the subscription and the heartbeat too.
+          // The runtime can tear the stream down without an abort, so release the subscription and heartbeat here too.
           teardown();
         }
       };
@@ -56,9 +46,6 @@ export async function GET(req: Request) {
       const send = (evt: RealtimeEvent) =>
         write(`event: message\ndata: ${JSON.stringify(evt)}\n\n`);
 
-      // `hello` lets the client distinguish "stream open, nothing yet" from
-      // "still connecting", and its `onopen`-driven resync catches up on any
-      // changes it missed while disconnected.
       write(`event: hello\ndata: {}\n\n`);
       unsubscribe = subscribe(orgId, send);
       heartbeat = setInterval(() => write(`: ping\n\n`), 25_000);

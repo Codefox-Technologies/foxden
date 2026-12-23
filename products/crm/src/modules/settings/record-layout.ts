@@ -17,20 +17,16 @@ import {
 import { SettingsError, getSettings, setSetting } from "./registry";
 
 /**
- * A record page's layout where it is read (Corwin): Edit layout on the
- * page, saved for the person or, by an admin, for the team. The team's is the
- * `record_layout` setting; a person's own is `users.record_layout` (0180), in
- * the same entries and only for the record types they changed. The page's
- * Done and `set_record_layout` both come here.
+ * The team's is the `record_layout` setting; a person's own is `users.record_layout`, in the same entries
+ * and only for the record types they changed.
  */
 
-/** The person's own layouts, as entries; [] when they keep the team's everywhere. */
+/** [] when they keep the team's everywhere. */
 export async function ownRecordLayout(db: DbOrTx, userId: string): Promise<string[]> {
   const [row] = await db.select({ layout: users.recordLayout }).from(users).where(eq(users.id, userId)).limit(1);
   return parseRecordLayout(row?.layout ?? []);
 }
 
-/** Every record type's page as `userId` reads it, and whether it is their own. */
 export async function recordLayoutsFor(db: DbOrTx, userId: string) {
   const [{ recordLayout }, mine] = await Promise.all([getSettings(db), ownRecordLayout(db, userId)]);
   return Object.fromEntries(RECORD_OBJECTS.map((object) => [object, layoutFor(recordLayout, mine, object)])) as {
@@ -42,22 +38,19 @@ type RecordLayoutInput = {
   object: string;
   /** "me" (the default) or "team", an admin's. */
   scope?: string;
-  /** Card keys in their order; one left out keeps its place after them. */
+  /** Card keys; one left out goes after them. */
   order?: unknown;
-  /** Card keys switched off. */
   off?: unknown;
-  /** Side-column card key to the tab it sits in; a blank name takes it out of its tab. */
+  /** Side-column card key to its tab; a blank name takes it out. */
   tabs?: unknown;
-  /** Drop the person's own layout of the type (scope me), or the team's (scope team), back to the page's own. */
+  /** Drops the person's own layout of the type (scope me), or the team's (scope team). */
   reset?: boolean;
 };
 
 /**
- * Save one record type's layout for the caller (`scope: "me"`) or, as an
- * admin, for the team. `order`, `off` and `tabs` each replace that part of
- * the layout the caller reads now; the rest is kept. Refuses a card the type
- * does not have, switching off the card with the Edit button, or a tab on a
- * main-column card, in the setting's own words. Returns the layout saved.
+ * For the caller, or for the team as an admin. `order`, `off` and `tabs` each replace that part of what
+ * the caller reads now. Refuses a card the type does not have, switching off the card with the Edit
+ * button, or a tab on a main-column card.
  */
 export async function setRecordLayout(db: DbOrTx, viewer: { id: string; role: Role }, input: RecordLayoutInput) {
   const refuse = (message: string): never => { throw new SettingsError(message); };

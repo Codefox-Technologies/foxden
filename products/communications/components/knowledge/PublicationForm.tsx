@@ -112,13 +112,6 @@ export function PublicationForm({
       if (mounted.current) setBusy(false);
     }
   }
-  /* The library's fields: name label, meta hint above the control, meta error
-     below. This read unfinished as two bare `<label>`s over `fx-input`s with
-     the hint that belongs to one of them floating under both.
-
-     The two dates stay one `datetime-local` input each rather than the
-     library's DateInput + TimeInput pair: a publication window is one instant,
-     and splitting it into four controls is a worse form than the native one. */
   return (
     <Card
       className="knowledge-publication"

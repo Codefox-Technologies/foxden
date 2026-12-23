@@ -1,7 +1,6 @@
 /**
- * The consumer half of the access-change feed: fetch, authenticate, fold, persist.
- * The feed is the correctness mechanism (webhooks can be lost); run the poller even where
- * the webhook is wired. Data shapes and folds live in `revocations.ts`.
+ * The consumer half of the access-change feed. The feed is the correctness mechanism (webhooks can be lost): run
+ * the poller even where the webhook is wired.
  */
 
 import {
@@ -14,25 +13,12 @@ import {
   type RevocationCursor,
 } from "./revocations.ts";
 import { signBody, SIGNATURE_HEADER } from "./hmac.ts";
-import type { AppId } from "./events.ts";
+import type { AppId, RevocationReason } from "./events.ts";
+import { accessChanges } from "../suite/to-admin-messages.ts";
+import { tellAdmin } from "../suite/to-admin.ts";
+import { FEED_HTTP_TIMEOUT_MS, TIMESTAMP_HEADER, feedSigningPayload } from "./signed-request.ts";
 
-export const TIMESTAMP_HEADER = "x-codefox-timestamp";
-
-export const DEFAULT_MAX_SKEW_SECONDS = 300;
-
-/**
- * Required: single-flight polls sit on every request path, so a hung identity service would stall
- * the whole app (auth AGENTS.md invariant 1). Same value as `ASSERTION_HTTP_TIMEOUT_MS`.
- */
-export const FEED_HTTP_TIMEOUT_MS = 5_000;
-
-/**
- * A GET has no body, so the signature covers timestamp + full path/query (else a header replays
- * against another cursor). The server must build the identical string.
- */
-export function feedSigningPayload(timestamp: string, pathWithQuery: string): string {
-  return `${timestamp}.${pathWithQuery}`;
-}
+export * from "./signed-request.ts";
 
 export interface AccessFeedStore {
   /** `null` on a cold start. */
@@ -75,6 +61,8 @@ export type PollResult =
       state: AccessChangeState;
       applied: number;
       caughtUp: boolean;
+      /** The page's `switchOffAfter`, null when Admin sent none. */
+      switchOffAfter: string | null;
     }
   | {
       ok: false;
@@ -108,15 +96,16 @@ export function createAccessFeedClient(options: AccessFeedClientOptions): Access
   }
 
   async function fetchPage(since: RevocationCursor): Promise<unknown> {
-    // `kinds` must be explicit (endpoint defaults to `revoked`). Every value is percent-encoded:
-    // Next normalizes a raw `,` to `%2C`, and the signed path must match what the server sees.
+    // `kinds` must be explicit (the endpoint defaults to `revoked`). Every value is percent-encoded: Next normalizes a
+    // raw `,` to `%2C`, and the signed path must match what the server sees.
     const path =
       `/api/feed/access-changes?app=${encodeURIComponent(app)}` +
       `&since=${encodeURIComponent(since)}` +
       `&kinds=${encodeURIComponent("granted,revoked")}&limit=${pageSize}`;
 
     const timestamp = Math.floor(now().getTime() / 1000).toString();
-    const response = await fetchImpl(`${origin}${path}`, {
+    const signal = AbortSignal.timeout(timeoutMs);
+    const response = await tellAdmin(accessChanges, { since, limit: pageSize }, { app, origin, secret, signal, now, fetchImpl }, () => fetchImpl(`${origin}${path}`, {
       method: "GET",
       headers: {
         accept: "application/json",
@@ -125,8 +114,8 @@ export function createAccessFeedClient(options: AccessFeedClientOptions): Access
       },
       // Never cached: a cached empty page keeps a revoked user in for the TTL.
       cache: "no-store",
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+      signal,
+    }));
 
     if (!response.ok) {
       const body = await response.text().catch(() => "");
@@ -143,6 +132,7 @@ export function createAccessFeedClient(options: AccessFeedClientOptions): Access
       let state = before;
       let applied = 0;
       let caughtUp = true;
+      let switchOffAfter: string | null = null;
 
       try {
         for (let page = 0; page < maxPagesPerPoll; page++) {
@@ -153,6 +143,7 @@ export function createAccessFeedClient(options: AccessFeedClientOptions): Access
             throw new Error(`feed page failed validation: ${parsed.error.issues[0]?.message}`);
           }
 
+          switchOffAfter = parsed.data.switchOffAfter ?? null;
           const next = mergeAccessChanges(state, parsed.data);
           applied += parsed.data.entries.length;
           const advanced = next.cursor > state.cursor;
@@ -172,7 +163,7 @@ export function createAccessFeedClient(options: AccessFeedClientOptions): Access
       }
 
       if (state !== before) await store.save(state);
-      return { ok: true, state, applied, caughtUp };
+      return { ok: true, state, applied, caughtUp, switchOffAfter };
     },
   };
 }
@@ -188,13 +179,13 @@ export interface AppAccess {
   grantedAt: string | null;
   /** Lets an app deny on its own clock before `grant_expired` arrives. */
   expiresAt: string | null;
+  /** Why and when Admin took the access away; both `null` while granted. */
+  reason: RevocationReason | null;
+  revokedAt: string | null;
   cursor: RevocationCursor;
 }
 
-/**
- * Highest cursor wins, ties toward `revoked` — same rule as `projectAccess`.
- * An absent user has no fact yet and must not be read as granted.
- */
+/** Highest cursor wins, ties toward `revoked`. An absent user has no fact yet and must not be read as granted. */
 export function projectAppAccess(state: AccessChangeState, app: AppId): Map<string, AppAccess> {
   const latest = new Map<string, AccessChangeEntry>();
 
@@ -214,6 +205,8 @@ export function projectAppAccess(state: AccessChangeState, app: AppId): Map<stri
       role: entry.kind === "granted" ? entry.role : null,
       grantedAt: entry.kind === "granted" ? entry.grantedAt : null,
       expiresAt: entry.kind === "granted" ? entry.expiresAt : null,
+      reason: entry.kind === "revoked" ? entry.reason : null,
+      revokedAt: entry.kind === "revoked" ? entry.revokedAt : null,
       cursor: entry.cursor,
     });
   }

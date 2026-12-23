@@ -9,15 +9,16 @@ import { ColourPicker } from "@/packages/brand/react/ColourPicker";
 import { buttonClass, Field, Input, Select } from "@/packages/brand/react/controls";
 import { ImageUpload } from "@/packages/brand/react/FileDrop";
 import { toast } from "@/packages/brand/react/Toaster";
-import { setBrandAction } from "@/app/(app)/settings/brand/actions";
+import { setBrandAction } from "@/app/(app)/settings/company-actions";
+import { paperChoice } from "@/lib/render/paper-choice";
 
 /**
- * The organisation's name, accent and paper: blank or unchecked is Library's own. `companyAccent` while the company
- * has an accent in Foxden Admin: unchecked then falls to that one, and the hint says so; checked, it is where the
- * colour starts.
+ * Blank or unchecked is Library's own, or the company's accent from Foxden Admin (`companyAccent`) while
+ * it has one, and the hint says which. Admin's paper (`paperChoice`) saves as unset.
  */
-export function BrandForm({ name, orgName, accent, paper, companyAccent = null }: { name: string | null; orgName: string; accent: string | null; paper: "A4" | "Letter"; companyAccent?: string | null }) {
+export function BrandForm({ name, orgName, accent, paper, companyAccent = null, companyPaper = null, connected = false }: { name: string | null; orgName: string; accent: string | null; paper: "A4" | "Letter" | null; companyAccent?: string | null; companyPaper?: "A4" | "Letter" | null; connected?: boolean }) {
   const [useAccent, setUseAccent] = useState(accent !== null);
+  const paperList = paperChoice({ paper, companyPaper, connected });
   return (
     <ActionForm action={setBrandAction} onError={toastRefusal("Could not save the brand.")} onSuccess={toastNotice} renderMessage={() => null} className="lib-stack">
       <Field label="Name on PDFs" hint={`Blank uses your company's name, ${orgName}${orgName.endsWith(".") ? "" : "."}`}>
@@ -31,10 +32,11 @@ export function BrandForm({ name, orgName, accent, paper, companyAccent = null }
         label="Use our own colour"
         description={`The line under each PDF's head, and its callouts. Off uses ${companyAccent ? "your company's colour, set in Foxden Admin" : "Vulpes' own"}.`}
       />
-      {/* It starts from the company's colour where Admin has one; otherwise it starts empty, for the person to choose. */}
       {useAccent && <ColourPicker label="Our colour" name="accent" defaultValue={accent ?? companyAccent ?? ""} swatches={[]} native />}
       <Field label="Paper" hint="What a PDF is printed on.">
-        <Select name="paper" defaultValue={paper} search={false}>
+        <Select name="paper" defaultValue={paperList.selected} search={false}>
+          {/* Saved as unset, so the PDFs follow the company's paper if it changes in Foxden Admin. */}
+          {paperList.companyLabel && <option value="">{paperList.companyLabel}</option>}
           <option value="A4">A4</option>
           <option value="Letter">US Letter</option>
         </Select>
@@ -47,7 +49,7 @@ export function BrandForm({ name, orgName, accent, paper, companyAccent = null }
 }
 
 /** The logo: sent as its bytes to /api/brand/logo (not an action, whose body limit is smaller than a logo may be). */
-export function LogoForm({ logoUrl, maxKb }: { /** The saved logo's address, or null while there is none. */ logoUrl: string | null; maxKb: number }) {
+export function LogoForm({ logoUrl, maxKb }: { logoUrl: string | null; maxKb: number }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const send = async (init: RequestInit, done: string) => {
@@ -66,7 +68,6 @@ export function LogoForm({ logoUrl, maxKb }: { /** The saved logo's address, or 
   };
   return (
     <ImageUpload
-      // The saved logo, by its address; a new pick is sent at once, and Remove takes the saved one away.
       value={logoUrl}
       accept="image/png,image/jpeg,image/webp"
       maxSize={maxKb * 1024}

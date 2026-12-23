@@ -1,11 +1,5 @@
 "use client";
 
-/**
- * Choice counts as horizontal bars, on the library's HBars, most chosen first
- * and all in one colour (the bars compare counts, not categories). A picture-choice question shows each option's picture, which
- * an SVG row cannot, so it is the library's List: the picture, the option, a
- * Meter for its share and the count, every one of them text a reader reads.
- */
 import { HBars } from "@/packages/brand/react/Charts";
 import { ChartFrame } from "@/packages/brand/react/ChartFrame";
 import { List, ListItem } from "@/packages/brand/react/List";

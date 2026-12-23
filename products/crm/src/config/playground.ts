@@ -1,38 +1,19 @@
 /**
- * Fennec in the public playground (`PLAYGROUND_MODE=on`): an install that
- * belongs to exactly ONE visitor.
- *
- * Fennec is one organisation per install and has no per-record owner (a CRM
- * where reps hide deals from each other is a worse CRM), so unlike Corsac's shared playground install there is nothing
- * inside it that could keep two visitors apart. The playground therefore gives
- * each visitor an install of their own (a stack: database, app, worker, mcp),
- * seeded with the neutral demo data, and this mode is what makes that install
- * refuse everyone else even if a router sends them to it:
- *
- *  1. **One person.** `PLAYGROUND_VISITOR_ORG` (the `pg_<cloud user id>` that
- *     Cloud's playground issuer puts in the assertion) and
- *     `PLAYGROUND_VISITOR_EMAIL` name the visitor. Sign-in admits an assertion
- *     only when both match (`admitsVisitor`), and the password door is dark.
- *  2. **Nothing reaches outward.** Every key the env schema reads is refused
- *     unless `PLAYGROUND_ALLOWED_KEYS` lists it. A key added to Fennec later is
- *     refused here until somebody decides it is safe, which a list of
- *     forbidden keys could not promise. Mail goes only to the visitor's own
- *     address (`modules/messaging/transport.ts`); invitations are refused.
- *  3. **AI is off.** AI runs only through Codefox Admin's gateway, and the
- *     feed secret that connects it is refused, so nothing is spent on a stranger.
- *
- * Unset, every function here answers "not the playground" and no other
- * install changes. This file imports nothing from env.ts (env.ts imports it).
+ * The public playground (`PLAYGROUND_MODE=on`): an install that belongs to exactly ONE visitor. Fennec has
+ * no per-record owner, so nothing inside one install could keep two visitors apart.
+ * 1. One person: sign-in admits an assertion only when the workspace id and the address both match
+ * (`admitsVisitor`), and the password door is dark.
+ * 2. Nothing reaches outward: every key the env schema reads is refused unless `PLAYGROUND_ALLOWED_KEYS`
+ * lists it, so a new key is refused until somebody decides it is safe. Mail goes only to the visitor's own
+ * address; invitations are refused.
+ * 3. AI is off: the feed secret that connects it is refused.
+ * This file imports nothing from env.ts (env.ts imports it).
  */
 
-/** The shape of the id Cloud's playground issuer mints: `pg_` and a Cloud user id. */
-export const PLAYGROUND_ORG_PATTERN = /^pg_[A-Za-z0-9_-]{8,}$/;
+/** `pg_` and a user id. */
+const PLAYGROUND_ORG_PATTERN = /^pg_[A-Za-z0-9_-]{8,}$/;
 
-/**
- * The only keys of the env schema a playground install may set. Everything
- * else the schema reads (sign-in doors, mail servers, webhooks, integrations,
- * AI, peers, the apex) is refused at boot.
- */
+/** Everything else the schema reads is refused at boot. */
 export const PLAYGROUND_ALLOWED_KEYS: readonly string[] = Object.freeze([
   "NODE_ENV",
   "DATABASE_URL",
@@ -48,8 +29,7 @@ export const PLAYGROUND_ALLOWED_KEYS: readonly string[] = Object.freeze([
   "BUSINESS_HOURS",
   "BUSINESS_HOLIDAYS",
   "PHONE_REGION",
-  "MCP_ALLOWED_HOSTS",
-  // Cloud's playground issuer: the only door.
+  // The playground issuer: the only door.
   "CODEFOX_AUTH_ISSUER",
   "PLAYGROUND_MODE",
   "PLAYGROUND_VISITOR_ORG",
@@ -59,8 +39,7 @@ export const PLAYGROUND_ALLOWED_KEYS: readonly string[] = Object.freeze([
 const present = (v: string | undefined): v is string => typeof v === "string" && v.trim() !== "";
 
 /**
- * The boot rules, each naming its variable. `source` is the environment after
- * blanks are stripped; `schemaKeys` is every key the schema reads. Returns
+ * `source` is the environment after blanks are stripped; `schemaKeys` is every key the schema reads.
  * `[key, message]` pairs, empty when the mode is off or the setup is sound.
  */
 export function playgroundIssues(
@@ -97,7 +76,7 @@ export function playgroundIssues(
   return issues;
 }
 
-export interface PlaygroundVisitor {
+interface PlaygroundVisitor {
   org: string;
   email: string;
 }
@@ -105,15 +84,14 @@ export interface PlaygroundVisitor {
 const normal = (email: string): string => email.trim().toLowerCase();
 
 /**
- * Whether a sign-in assertion is the one person this install belongs to. Both
- * the workspace id and the address must match, so neither a visitor with the
- * right address on a forged id nor another visitor routed here gets in.
+ * Both the workspace id and the address must match, so neither the right address on a forged id nor
+ * another visitor gets in.
  */
 export function admitsVisitor(visitor: PlaygroundVisitor, claims: { orgId?: string | null; email: string }): boolean {
   return !!claims.orgId && claims.orgId === visitor.org && normal(claims.email) === normal(visitor.email);
 }
 
-/** Whether `to` (one address or several) is only the visitor's own. An empty list is refused. */
+/** An empty list is refused. */
 export function mailsOnlyVisitor(visitorEmail: string, to: string | readonly string[]): boolean {
   const list = typeof to === "string" ? [to] : [...to];
   if (list.length === 0) return false;
@@ -124,5 +102,4 @@ export function mailsOnlyVisitor(visitorEmail: string, to: string | readonly str
   });
 }
 
-/** The words for something the playground turns off. */
 export const offOnPlayground = (what: string): string => `${what} is turned off on the playground.`;

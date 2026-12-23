@@ -12,28 +12,17 @@ import { Input } from "@/packages/brand/react/inputs";
 import { copyRoomLink } from "../WhoCanOpen";
 import e from "./editor.module.css";
 
-/**
- * A room's working surface: the room itself on the left, as its visitors see
- * it, and beside it one panel for everything that is not the room's content (Share, Activity, Settings). The panel
- * folds away on a wide screen; on a phone the room and each part of the panel are tabs of one strip. The room's bar
- * opens a part of the panel from anywhere under it (`useRoomSide`), and from a screen that has no panel it goes to
- * the room's page with that part open.
- */
-
 export type SideTab = "share" | "activity" | "settings";
 
-/** What Settings can ask the room's page to open: the rare things a room for a few documents does not show. */
 export type RoomOption = "section" | "document" | "design" | "standard";
 
 interface Side {
   tab: SideTab;
-  /** A phone's one pane: the room, or a part of the panel. */
   pane: "room" | SideTab;
   folded: boolean;
   show: (tab: SideTab) => void;
   setPane: (pane: "room" | SideTab) => void;
   setFolded: (folded: boolean) => void;
-  /** Counts up each time something asks for the Add people dialog. */
   addPeople: number;
   askAddPeople: () => void;
   /** The last thing Settings asked the room's page for; `n` counts up, so the same ask twice is two asks. */
@@ -90,7 +79,6 @@ export function RoomSideProvider({ roomId, roomName, children }: { roomId: strin
       },
       option,
       askOption: (what) => {
-        // On a phone the room is its own pane: what was asked for opens there.
         setPane("room");
         setOption((was) => ({ what, n: (was?.n ?? 0) + 1 }));
       },
@@ -150,7 +138,6 @@ export interface SideTabItem {
   count?: number;
 }
 
-/** The room and its panel, side by side. `children` are the panel's `TabPanel`s. */
 export function RoomWork({ canvas, tabs, initial, children }: { canvas: ReactNode; tabs: SideTabItem[]; initial: SideTab | null; children: ReactNode }) {
   const side = useRoomSide()!;
   const { mount } = side;
@@ -158,7 +145,6 @@ export function RoomWork({ canvas, tabs, initial, children }: { canvas: ReactNod
     mount(true);
     return () => mount(false);
   }, [mount]);
-  // Opened with a part named (?panel=activity, or a link from another of the room's screens).
   useEffect(() => {
     if (!initial) return;
     side.setPane(initial);

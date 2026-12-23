@@ -1,17 +1,8 @@
 /**
- * A room's reference at each view (design §11.1 and §14): a document another product keeps,
- * pinned to one version and its SHA-256, which the room shows without ever holding a copy.
- *
- * - **The source decides, every view.** Fennec is asked over the existing pair (`askDocumentView`), Corsac over its
- *   door (`askSignedDocumentView`), each with the visitor's address and whether a code proved it in this room. A
- *   refusal, a timeout or an answer that does not parse is a no (the outsider-delivery contract reads all three as a
- *   deny), and Library never guesses past it.
- * - **The bytes are checked, then forgotten.** On an allow, Library's server alone fetches the URL the source gave
- *   (only that document's file on the source's own origin, signed with the pair's secret) and checks the bytes
- *   against the pinned SHA-256 before a byte leaves (`changed` if they no longer match). They are held in memory for
- *   the one response and never written to the file store. The URL is a bearer credential and is never kept.
- * - **A refusal reads two ways.** The visitor sees one neutral line ({@link REFERENCE_UNAVAILABLE}); the room's owner
- *   sees why, as the source's code ({@link REFUSAL_WORDS}), kept as a `reference.refused` room event on the visit.
+ * The source decides at every view: a refusal, a timeout or an answer that does not parse is a no. The
+ * bytes are fetched by the server alone, checked against the pinned SHA-256 before one leaves, held in
+ * memory for the one response and never stored. The URL is a bearer credential and is never kept.
+ * The visitor sees one neutral line ({@link REFERENCE_UNAVAILABLE}); only the owner sees why.
  */
 import { fetchFile } from "@codefox/shared/contracts/files.ts";
 import { corsacLibraryFilePath } from "@codefox/shared/contracts/library-corsac.ts";
@@ -32,21 +23,21 @@ import { provedAddress, type Taker } from "@/lib/rooms/gate/visit";
 export const REFERENCE_UNAVAILABLE = "This document is not available just now";
 
 /** The event a refusal is kept as, for the room's owner. */
-export const REFUSED_EVENT = "reference.refused";
+const REFUSED_EVENT = "reference.refused";
 
 /** Why the source said no, in the words the room's owner reads beside the code. */
-export const REFUSAL_WORDS: Record<OutsiderDenial, string> = {
+const REFUSAL_WORDS: Record<OutsiderDenial, string> = {
   unreadable: "The request or the answer could not be read.",
   unverified: "The visitor's address has not been checked with a code in this room.",
   not_signatory: "It is for someone else.",
   not_out_for_signature: "It is not out for signature.",
   not_found: "The source no longer has this document or this version of it.",
   unavailable: "The source did not answer in time, or could not hand it over just now.",
-  not_configured: "This Vulpes is not paired with the source for documents, or the source is not set up for them.",
+  not_configured: "This server is not paired with the source for documents, or the source is not set up for them.",
   expired: "The source's allow ran out before it was used.",
   not_deliverable: "The source does not let it go outside: internal, confidential, withdrawn, private or voided.",
-  not_recipient: "The source gives it only to the people it lets have it (Corsac: by default, the document's own recipients), and this visitor is not one.",
-  changed: "It is no longer the version this room pinned: its SHA-256 has moved (for Corsac, a later sealed revision). Take it out and add it again to show the new one.",
+  not_recipient: "The source gives it only to the people it lets have it (in Signatures, by default, the document's own recipients), and this visitor is not one.",
+  changed: "It is no longer the version this room pinned: its SHA-256 has moved (in Signatures, a later sealed revision). Take it out and add it again to show the new one.",
 };
 
 export type ReferenceAnswer = { ok: true; url: string } | { ok: false; code: OutsiderDenial };
@@ -79,9 +70,8 @@ export async function askReference(db: DbOrTx, who: Taker, reference: Reference)
 export type Fetched = { ok: true; bytes: Uint8Array } | { ok: false; code: OutsiderDenial };
 
 /**
- * The bytes an allow points at, fetched by Library's server and checked against the pinned SHA-256. Only the
- * reference's own file on the source's own origin is fetched (`fetchFile` pins the origin and never follows a
- * redirect), signed with the pair's secret. Never stored.
+ * Only the reference's own file on the source's own origin (`fetchFile` pins it and never follows a
+ * redirect). Never stored.
  */
 export async function fetchReference(organisationId: string, reference: Reference, url: string): Promise<Fetched> {
   const peer = reference.app === "fennec" ? fennecPeer() : corsacDoor();
@@ -120,11 +110,9 @@ export interface Refusal {
   code: OutsiderDenial;
   words: string;
   at: Date;
-  /** The invitee it was for, by name. */
   for: string | null;
 }
 
-/** Each item's latest refusal, for the owner's screens. */
 export async function latestRefusals(db: DbOrTx, organisationId: string, itemIds: string[]): Promise<Map<string, Refusal>> {
   const out = new Map<string, Refusal>();
   if (!itemIds.length) return out;

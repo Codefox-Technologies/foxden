@@ -9,10 +9,11 @@ import { fennecLinks } from "@/lib/db/schema/fennec";
 import { announceLinkOrgChanged } from "@/lib/suite-events/calls";
 import { sendAgain } from "./deliver";
 import { testConnection } from "./lookup";
+import { savedPeopleToOffer } from "./offer-contacts";
 import { capeOrigin, clientLinks, fennecPeer, putLink, type ClientLinkView } from "./settings";
 
 /**
- * Settings → Fennec (plan 06 P1): each client's switch, its Fennec org id, Test connection, and the deliveries — with
+ * Settings → Recording and AI (plan 06 P1): each client's switch, its Fennec org id, Test connection, and the deliveries — with
  * Send again for one that died. Admin only; every change and test is in the access log, in the change's transaction.
  */
 export interface FennecDelivery {
@@ -24,6 +25,8 @@ export interface FennecView {
   /** The pair secret and Fennec's address are both set on this server. */
   configured: boolean; fennecOrigin: string | null; capeOrigin: string;
   clients: ClientLinkView[]; deliveries: FennecDelivery[]; counts: { pending: number; delivered: number; dead: number };
+  /** Saved people of linked clients that Fennec has not been offered (`offer-contacts.ts`). */
+  savedPeople: number;
 }
 
 export async function fennecView(tenantId: string, e: Env = env()): Promise<FennecView> {
@@ -48,7 +51,7 @@ export async function fennecView(tenantId: string, e: Env = env()): Promise<Fenn
     FROM fennec_deliveries d LEFT JOIN deleted x ON x.interaction_id = d.interaction_id WHERE d.tenant_id = ${tenantId}`);
   const at = (d: Date | null) => d ? new Date(d).toISOString() : null;
   return { configured: !!peer, fennecOrigin: peer?.origin ?? null, capeOrigin: capeOrigin(e), clients: await clientLinks(tenantId, e),
-    counts: counts ?? { pending: 0, delivered: 0, dead: 0 },
+    counts: counts ?? { pending: 0, delivered: 0, dead: 0 }, savedPeople: await savedPeopleToOffer(tenantId, e),
     deliveries: rows.map(r => ({ id: r.id, type: r.event_type, interactionId: r.interaction_id, clientName: r.client_name, direction: r.direction,
       number: r.e164 ? displayCallerNumber(r.e164) : null, trigger: r.trigger, state: r.state, attempts: r.attempts, lastCode: r.last_code,
       createdAt: at(r.created_at)!, deliveredAt: at(r.delivered_at), deadAt: at(r.dead_at) })) };

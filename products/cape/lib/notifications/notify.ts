@@ -1,37 +1,20 @@
 import { and, eq, isNull, or, sql, type SQL } from "drizzle-orm";
+import type { NoticeTone } from "@codefox/shared/notifications/inbox.ts";
 import type { Tx } from "@/lib/db/client";
 import { users } from "@/lib/db/schema/auth";
-import { notifications, type NotificationKind } from "@/lib/db/schema/notifications";
-import { newId } from "@/lib/ids";
+import { POWER_REASON_WORDS, type PowerReason } from "@/lib/campaigns/power";
 import { describeAlert } from "@/lib/lead/alerts";
+import { conn, inbox, TOPIC_OF_KIND, type NotificationKind } from "./inbox";
 
 /**
- * The bell's writer (CC-31, migrations 0090 and 0093). Every Cape event is written by one function, `decide`'s `event`
- * (lib/engine/decide.ts), and it hands each one here inside the same transaction, so a notification commits or rolls
- * back with the change it reports. Six events reach the bell:
- *
- *  - `worklist.item_created`: a voicemail or missed call on the worklist, to every person (M1: every member sees the
- *    tenant's list);
- *  - `callback.due`: a personal callback to its owner, a team callback to every person;
- *  - `callback.reassigned`: callbacks a lead gave to one person, to that person (never to the lead who gave them);
- *  - `alert.raised`: to the team leads and admins, in the words of the lead's Alerts list (`describeAlert`);
- *  - `power.paused`: her power run paused itself for a reason not about her (a cap, the budget, the hours, Fennec, a
- *    call that could not be placed), to her;
- *  - `agent.forced_offline`: a lead took her offline, to her, with the lead's name and reason (never when she did it).
- *
- * A call list's import has no engine event: the worker's list pass calls `notify` directly, in the transaction that
- * marks the list ready or failed (lib/lists/process.ts), to the admin who uploaded it.
- *
- * A recipient is always an active person: never an agent principal, a deactivated account or an invitation not yet
- * taken up. While a row of the same kind and subject is unread it counts ("3 new voicemails") instead of a second row,
- * and moves back to the top.
- *
- * A failure here is logged and swallowed inside a savepoint: the bell must never cost a call its decision.
+ * Runs inside the event's transaction, so a notice commits or rolls back with the change it reports. A recipient is
+ * always an active person. A failure is logged and swallowed inside a savepoint: the bell must never cost a call its
+ * decision.
  */
 
 type Recipients = SQL | string | null;
 export type NotificationRow = { kind: NotificationKind; to: Recipients; subject?: string; actorName?: string | null; title?: string | null; detail?: string | null;
-  tone?: "urgent" | "warning" | "info" | null; interactionId?: string | null };
+  tone?: "urgent" | "warning" | "info" | null };
 
 const person = and(eq(users.kind, "person"), isNull(users.deactivatedAt), or(isNull(users.invitedAt), sql`${users.inviteAcceptedAt} IS NOT NULL`))!;
 const everyone = sql`true`;
@@ -47,7 +30,7 @@ async function nameOf(tx: Tx, userId: unknown): Promise<string | null> {
 }
 
 /** What one event puts in the bell, or null for the many it does not. */
-export async function rowFor(tx: Tx, type: string, payload: Record<string, unknown>, interactionId: string | null): Promise<NotificationRow | null> {
+export async function rowFor(tx: Tx, type: string, payload: Record<string, unknown>): Promise<NotificationRow | null> {
   switch (type) {
     case "worklist.item_created":
       return payload.kind === "voicemail" || payload.kind === "missed" ? { kind: payload.kind, to: everyone } : null;
@@ -63,7 +46,7 @@ export async function rowFor(tx: Tx, type: string, payload: Record<string, unkno
     }
     case "alert.raised": {
       const said = describeAlert(payload, await nameOf(tx, payload.userId));
-      return { kind: "alert", to: leads, subject: String(payload.kind ?? "unknown"), title: said.title, detail: said.detail, tone: said.tone, interactionId };
+      return { kind: "alert", to: leads, subject: String(payload.kind ?? "unknown"), title: said.title, detail: said.detail, tone: said.tone };
     }
     case "power.paused":
       return typeof payload.userId === "string" && SELF_PAUSES.has(String(payload.reason))
@@ -77,12 +60,39 @@ export async function rowFor(tx: Tx, type: string, payload: Record<string, unkno
   }
 }
 
-export async function notifyEvent(tx: Tx, type: string, payload: Record<string, unknown>, interactionId: string | null = null): Promise<void> {
-  if (!EVENTS.has(type)) return;
-  await write(tx, sp => rowFor(sp, type, payload, interactionId), { type });
+const many = (n: number, one: string, more: string) => (n === 1 ? one : more.replace("#", String(n)));
+
+function words(row: NotificationRow, n: number): { title: string; body: string | null; href: string; tone: NoticeTone } {
+  switch (row.kind) {
+    case "voicemail":
+      return { title: many(n, "A new voicemail is waiting in Follow-ups", "# new voicemails are waiting in Follow-ups"), body: null, href: "/worklist?tab=voicemail", tone: "accent" };
+    case "missed":
+      return { title: many(n, "A missed call is waiting in Follow-ups", "# missed calls are waiting in Follow-ups"), body: null, href: "/worklist?tab=missed", tone: "accent" };
+    case "callback_due":
+      return { title: many(n, "Your callback is due", "# of your callbacks are due"), body: null, href: "/worklist?tab=callbacks", tone: "warning" };
+    case "team_callback_due":
+      return { title: many(n, "A team callback is due", "# team callbacks are due"), body: many(n, "Anyone on the team can call it.", "Anyone on the team can call them."), href: "/worklist?tab=callbacks", tone: "accent" };
+    case "callback_given":
+      return { title: `${row.actorName ?? "A lead"} ${many(n, "gave you a callback", "gave you # callbacks")}`, body: null, href: "/worklist?tab=callbacks", tone: "accent" };
+    case "alert":
+      return { title: row.title ?? "Alert", body: n > 1 ? `${row.detail ? `${row.detail} ` : ""}(${n} times)` : (row.detail ?? null), href: "/lead",
+        tone: row.tone === "urgent" ? "danger" : row.tone === "warning" ? "warning" : "neutral" };
+    case "list_ready":
+      return { title: `“${row.title ?? "Your list"}” is ready to call`, body: "Its report shows every row it kept or set aside.", href: "/outreach", tone: "success" };
+    case "list_failed":
+      return { title: `“${row.title ?? "Your list"}” couldn’t be imported`, body: row.detail ?? null, href: "/outreach", tone: "danger" };
+    case "power_paused":
+      return { title: many(n, "Auto-dial paused", "Auto-dial paused # times"), body: POWER_REASON_WORDS[row.subject as PowerReason] ?? null, href: "/outreach", tone: "warning" };
+    case "taken_offline":
+      return { title: `${row.actorName ?? "A lead"} took you offline`, body: row.detail ?? null, href: "/console", tone: "warning" };
+  }
 }
 
-/** One row that has no engine event behind it (a call list's import), written as `notifyEvent` writes. */
+export async function notifyEvent(tx: Tx, type: string, payload: Record<string, unknown>): Promise<void> {
+  if (!EVENTS.has(type)) return;
+  await write(tx, sp => rowFor(sp, type, payload), { type });
+}
+
 export const notify = (tx: Tx, row: NotificationRow): Promise<void> => write(tx, async () => row, { kind: row.kind });
 
 async function write(tx: Tx, rowOf: (sp: Tx) => Promise<NotificationRow | null>, said: Record<string, string>): Promise<void> {
@@ -93,11 +103,17 @@ async function write(tx: Tx, rowOf: (sp: Tx) => Promise<NotificationRow | null>,
       const people = await sp.select({ id: users.id }).from(users)
         .where(and(person, typeof row.to === "string" ? eq(users.id, row.to) : row.to));
       if (!people.length) return;
-      await sp.insert(notifications).values(people.map(p => ({ id: newId("ntf"), userId: p.id, kind: row.kind, subject: row.subject ?? "",
-        actorName: row.actorName ?? null, title: row.title ?? null, detail: row.detail ?? null, tone: row.tone ?? null, interactionId: row.interactionId ?? null })))
-        .onConflictDoUpdate({ target: [notifications.userId, notifications.kind, notifications.subject], targetWhere: sql`read_at IS NULL`,
-          set: { count: sql`${notifications.count} + 1`, createdAt: sql`clock_timestamp()`, actorName: sql`excluded.actor_name`, title: sql`excluded.title`,
-            detail: sql`excluded.detail`, tone: sql`excluded.tone`, interactionId: sql`excluded.interaction_id` } });
+      const run = conn(sp), key = `${row.kind}:${row.subject ?? ""}`;
+      // Each person's unread notice of this key has its own count, so people are told in groups that share the next one.
+      const unread = await run(`SELECT user_id AS "userId", count FROM inbox_notices WHERE group_key = ? AND read_at IS NULL AND user_id IN (SELECT jsonb_array_elements_text(?::text::jsonb))`,
+        [key, JSON.stringify(people.map(p => p.id))]);
+      const had = new Map(unread.map(r => [String(r.userId), Number(r.count)]));
+      const next = new Map<number, string[]>();
+      for (const { id } of people) { const n = (had.get(id) ?? 0) + 1; next.set(n, [...(next.get(n) ?? []), id]); }
+      for (const [n, to] of next) {
+        const w = words(row, n);
+        await inbox.notify(run, { to, topic: TOPIC_OF_KIND[row.kind], groupKey: key, title: w.title, body: w.body, href: w.href, tone: w.tone, actorName: row.actorName });
+      }
     });
   } catch (error) {
     console.error("notifications: write failed", { ...said, error: error instanceof Error ? error.message : String(error) });

@@ -1,29 +1,7 @@
 /**
- * The starter templates (build phase release 5, item 3; ruling D5, design §7.2): seven organisation templates in the
- * house shape that works for agents, the narrow exception to "Vulpes ships no templates". Person, company, project,
- * meeting and decision pages each start with a one-paragraph summary, then a dated timeline, then the sources each
- * claim rests on, with `type`, `aliases`, `sources` and `reviewed` properties for lint and search to read;
- * "Overview" (H6), the sections of the page the brain keeps in each space for one outside party (its key, `overview`);
- * and "Instructions for agents", whose copy is a space's instructions page (its key, `instructions`, carried to the copy).
- *
- * - **A fresh install gets them**, in a space of their own ("Templates", which every member can open), made with its
- *   first admin, who manages it (`seedStarterTemplates`, from `ensureOrganisation`'s first person), beside a first
- *   space ("Wiki") whose instructions page is a copy of the starter's (`seedFreshOrganisation`), and every space type
- *   follows "Instructions for agents" (0077), so each space an agent may write in names what to read first. Then a
- *   "Company" space agents write in, named as the brain's space for calls with no client (H7). An upgrade never adds
- *   any of it: nothing here runs for an organisation that exists.
- * - **An admin adds them in one step** (`addStarterTemplates`: Settings, Templates, or `add_starter_templates` over
- *   MCP): the ones not already among the organisation's templates they can open, matched by title, go into a space
- *   named Templates they may edit, made when there is none, and every space type with no instructions for agents
- *   follows "Instructions for agents". Nothing that exists is changed, moved or renamed: a starter here already is
- *   left as it is, and so is a type's own choice of instructions. Over MCP the pages are written in the caller's
- *   session, and each type's instructions before it are recorded against the session (`space_type.instructions`), so
- *   reverting it takes the pages back and puts each type's instructions back as they were
- *   (`revertSessionInstructions`), even where no page was written or what they named is in the trash now.
- * - **Neutral content only**: placeholders say what goes where, and the link forms are written in code so that no
- *   template holds a link to a page that does not exist.
- *
- * Each is an ordinary page once made: people edit, rename, narrow or stop them like any other template.
+ * A fresh install is seeded; nothing here ever runs by itself for an organisation that exists. An admin's
+ * `addStarterTemplates` adds only what is missing and changes nothing that is there. The link forms are
+ * written in code, so no template holds a link to a page that does not exist.
  */
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { seedAutomaticDefaults } from "@/lib/brain/automatic";
@@ -111,7 +89,7 @@ export const STARTER_TEMPLATES: readonly Starter[] = [
   },
   {
     // H6: the page the brain keeps in each space for one outside party (lib/brain/page/render.ts reads its headings, in
-    // order, and its opening lines; an organisation changes either here). The eighth, Delivery (H12), the brain adds to
+    // order, and its opening lines; an organisation changes either here). The eighth, Delivery, the brain adds to
     // a page only once one of the space's deals is won in Fennec.
     title: "Overview",
     key: OVERVIEW_KEY,
@@ -145,35 +123,25 @@ export const STARTER_TEMPLATES: readonly Starter[] = [
       "2. Update every page it touches: the summary on top, a dated line on the timeline, and the source beside each claim and in `sources`.\n" +
       "3. Make a page, from its template, for anything the source names that has none yet, and link it.\n\n" +
       "## Before you finish\n\n" +
-      "- Run lint on the space and fix what it lists.\n" +
       "- Where two sources disagree, say so on the page and cite both; never drop a claim without a source.\n",
   },
 ];
 
 /** The space the starters live in, by name: an admin's to rename or move like any other. */
-export const STARTER_SPACE_NAME = "Templates";
+const STARTER_SPACE_NAME = "Templates";
 
-/**
- * Whether an organisation template is one of the starters, matched by title as `missingStarters` matches them. Their
- * text is written for agents (the house shape above), so an empty page's outlines leave them out and offer a person
- * the plain outlines instead (components/pages/PageStarter.tsx); New page's "Start from" and Settings still list them.
- */
+/** Their text is written for agents, so an empty page's outlines leave them out. */
 export const isStarterTemplate = (title: string): boolean => STARTER_TEMPLATES.some((s) => s.title.toLowerCase() === title.trim().toLowerCase());
 
 /** Who the text Vulpes ships is credited to: nobody here, so it is not the first person's writing. */
 export const SEED_AUTHOR = "Vulpes Library";
 
 /**
- * How a version a fresh organisation starts with is written: by nobody here, as an import from Vulpes made while
- * `firstPersonId` arrived. So their first steps on Home still wait for a page they wrote, Home's week never says they
- * changed it, and they watch none of it (lib/watches/auto.ts: an import adds no watches).
+ * By nobody, as an import, so a new person's first steps still wait for a page they wrote and they watch
+ * none of it.
  */
 export const seededVersion = (firstPersonId: string) => ({ authorIds: [] as string[], channel: "import" as const, imported: { by: firstPersonId, author: SEED_AUTHOR } });
 
-/**
- * Writes each starter as an organisation template in the space, in the caller's transaction: by `authorId` when a
- * manager adds them (over MCP, in its session), or as what a fresh organisation starts with (`seeded`).
- */
 async function writeStarters(tx: Tx, at: { organisationId: string; spaceId: string; authorId: string; mcpSessionId?: string | null; seeded?: boolean }, which: readonly Starter[]): Promise<string[]> {
   const made: string[] = [];
   for (const s of which) {
@@ -209,33 +177,22 @@ async function makeStarterSpace(tx: Tx, organisationId: string, managerId: strin
 }
 
 /** A fresh organisation's starters, with its first person managing their space, and every type following its instructions; in the transaction that made both. */
-export async function seedStarterTemplates(tx: Tx, organisationId: string, firstPersonId: string): Promise<void> {
+async function seedStarterTemplates(tx: Tx, organisationId: string, firstPersonId: string): Promise<void> {
   const space = await makeStarterSpace(tx, organisationId, firstPersonId);
   await writeStarters(tx, { organisationId, spaceId: space.id, authorId: firstPersonId, seeded: true }, STARTER_TEMPLATES);
   const [instructions] = await tx.select({ id: pages.id }).from(pages).where(and(eq(pages.spaceId, space.id), eq(pages.key, INSTRUCTIONS_KEY), isNull(pages.trashedAt)));
   await tx.update(spaceTypes).set({ instructionsTemplateId: instructions!.id }).where(and(eq(spaceTypes.organisationId, organisationId), isNull(spaceTypes.instructionsTemplateId)));
 }
 
-/** The fresh organisation's first space, an admin's to rename like any other (build phase §10 item 4). */
+/** The fresh organisation's first space, an admin's to rename like any other. */
 export const FIRST_SPACE_NAME = "Wiki";
 
-/** The fresh organisation's own space (hardening H7, ruling R2): its decisions, and the brain's calls with no client. An admin's to rename. */
+/** The fresh organisation's own space: its decisions, and the brain's calls with no client. An admin's to rename. */
 export const COMPANY_SPACE_NAME = "Company";
 
 /**
- * What a fresh organisation starts with once its first person exists (release 5; build phase §9's acceptance, §10
- * item 4): the starter templates in their space, and a first space every member reads, with its instructions for
- * agents (the starter's text, keyed `instructions`, the space's own page and never a template), so an agent told
- * only to keep the wiki finds where and how before anyone sets anything up. Its type is the organisation's first
- * (Team spaces), which on a fresh install lets AI write. In the transaction that made the organisation.
- *
- * Then "Company" (H7), of the same type and rung: every member reads it, so every agent of the organisation does
- * too, and the type's word for agents (write) lets each save there as a version with no member row (`rightWithType`,
- * `brainFiling`), the brain's agent among them whenever one is named. It follows its type's instructions for agents
- * and offers the organisation's templates, Decision among them. It is named as call notes' space for calls with no
- * client, so a weekly sync shared with the organisation has somewhere to go once Arctic is paired, with the rest of
- * what a new organisation starts with so that it acts and connects by itself (`seedAutomaticDefaults`,
- * lib/brain/automatic.ts; product owner).
+ * In the transaction that made the organisation. "Company" is named as the space for calls with no client,
+ * and its type lets the brain's agent write there with no member row.
  */
 export async function seedFreshOrganisation(tx: Tx, organisationId: string, firstPersonId: string): Promise<void> {
   await seedStarterTemplates(tx, organisationId, firstPersonId);
@@ -247,8 +204,7 @@ export async function seedFreshOrganisation(tx: Tx, organisationId: string, firs
   await seedAutomaticDefaults(tx, organisationId, company.id);
 }
 
-/** The starters not yet among the organisation's templates the viewer can open, by title. */
-export async function missingStarters(db: DbOrTx, viewer: Viewer): Promise<Starter[]> {
+async function missingStarters(db: DbOrTx, viewer: Viewer): Promise<Starter[]> {
   const have = new Set((await organisationTemplates(db, viewer)).map((t) => t.title.trim().toLowerCase()));
   return STARTER_TEMPLATES.filter((s) => !have.has(s.title.toLowerCase()));
 }
@@ -265,7 +221,6 @@ export async function typesWithoutInstructions(db: DbOrTx, organisationId: strin
   return types.filter((t) => !t.instructionsTemplateId || !live.has(t.instructionsTemplateId));
 }
 
-/** What the one step would do here: the starters missing and those kept, the types with no instructions and those with their own. */
 export async function starterState(db: DbOrTx, viewer: Viewer): Promise<{ missing: Starter[]; kept: string[]; bare: SpaceType[]; typesKept: string[] }> {
   const missing = await missingStarters(db, viewer);
   const bare = await typesWithoutInstructions(db, viewer.organisationId);
@@ -278,7 +233,6 @@ export async function starterState(db: DbOrTx, viewer: Viewer): Promise<{ missin
 }
 
 export interface StartersAdded {
-  /** The starters made now, by title. */
   added: string[];
   /** The starters here already (matched by title), left exactly as they are. */
   kept: string[];
@@ -290,13 +244,7 @@ export interface StartersAdded {
   typesKept: string[];
 }
 
-/**
- * An admin's "Add the starter templates" (Settings, Templates; `add_starter_templates` over MCP, in the caller's
- * session): those not already here go into a space named Templates the admin may edit, made (every member can open it,
- * the admin managing it) when there is none, and every space type with no instructions for agents follows the
- * organisation's "Instructions for agents" (the one just made, else the one here by that title). Nothing that exists is
- * touched. Idempotent: run again, it adds nothing. Answers what it added and what it left.
- */
+/** Nothing that exists is touched; run again, it adds nothing. */
 export async function addStarterTemplates(db: DbOrTx, viewer: Viewer, opts: { mcpSessionId?: string | null } = {}): Promise<StartersAdded> {
   if (viewer.role !== "admin" || viewer.kind === "agent") throw new Error("Only a manager adds the starter templates.");
   const { missing, kept, bare, typesKept } = await starterState(db, viewer);
@@ -339,7 +287,6 @@ export async function addStarterTemplates(db: DbOrTx, viewer: Viewer, opts: { mc
 // ---------------------------------------------------------------------------------------------
 // Reverting the one step's AI session (lib/ai-sessions/revert.ts): each type's instructions as they were
 
-/** The audit row of a type's instructions set in an AI session, or put back by its revert. */
 const INSTRUCTIONS_SET = "space_type.instructions";
 
 export type InstructionsRevertOutcome = "reverted" | "changed-since" | "read-only";
@@ -350,7 +297,6 @@ export interface InstructionsRevert {
   outcome: InstructionsRevertOutcome;
 }
 
-/** Each outcome's words, before (a dry run) and after. */
 export const INSTRUCTIONS_REVERT_WORDS: Record<InstructionsRevertOutcome, { would: string; did: string }> = {
   reverted: { would: "Its instructions for agents would go back to what the type followed before the session.", did: "Its instructions for agents are back to what the type followed before the session." },
   "changed-since": { would: "Left as it is: someone chose its instructions for agents after the session.", did: "Left as it is: someone chose its instructions for agents after the session." },
@@ -373,10 +319,7 @@ async function sessionInstructions(db: DbOrTx, organisationId: string, sessionId
   return out;
 }
 
-/**
- * Whether the type's instructions were chosen after the session last set them: on Settings or by a setup file
- * (`space_type.update` naming them), or put back by a revert. Compared in the database, to the microsecond.
- */
+/** Compared in the database, to the microsecond. */
 async function chosenSince(db: DbOrTx, organisationId: string, typeId: string, sessionId: string): Promise<boolean> {
   const rows = (await db.execute(sql`
     SELECT 1 FROM audit a
@@ -394,10 +337,8 @@ export async function sessionInstructionsSeen(db: Db, reader: Viewer, sessionId:
 }
 
 /**
- * Puts back (or, with `dryRun`, says it would put back) each type's instructions for agents the session set: what the
- * type followed before, even a template in the trash now (the type follows it again once it is restored; one purged
- * since is none). Left as it is where someone chose them since, and for a reverter who is not an admin. A second run
- * finds each type as it was, and changes nothing.
+ * Left as it is where someone chose them since, and for a reverter who is not an admin. A template in the
+ * trash now is still put back.
  */
 export async function revertSessionInstructions(db: Db, person: Viewer, sessionId: string, opts: { dryRun: boolean }): Promise<InstructionsRevert[]> {
   const out: InstructionsRevert[] = [];

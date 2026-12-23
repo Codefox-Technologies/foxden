@@ -4,21 +4,12 @@ import { Avatar } from "@brand/react/Avatar";
 import { useCopy } from "@brand/react/copy";
 import { useEffect, useId, useState } from "react";
 import { LINK_SHARING_COPY, SHARE_GRANT_COPY } from "@codefox/shared/access";
-import { isEmailish } from "@/lib/utils";
+import { isEmailAddress } from "@codefox/shared/email/address.ts";
 import { usePlayground } from "./Providers";
+import { Checkbox } from "@brand/react/Choice";
 import { Select } from "@brand/react/controls";
 import { withBasePath } from "@codefox/shared/http/base-path";
 import { toastError } from "@brand/react/Toaster";
-
-/**
- * Zone 2 of the share sheet: the two arms the visibility ladder does not carry
- * — per-person shares and link sharing. Owner-only (the sheet gates on it).
- *
- * The markup is Arctic's (Tailwind, the sheet's own idiom); the words are the
- * suite's, from `@codefox/shared/access`. Both controls are self-contained:
- * people writes ride the parent's meeting update (`onSetShares`), the link
- * talks to `/api/meetings/[id]/link` directly and keeps its own state.
- */
 
 type MemberOption = { id: string; name: string | null; email: string };
 
@@ -60,11 +51,8 @@ export function PeopleShareZone({
   const nameOf = (email: string) =>
     members.find((m) => m.email.toLowerCase() === email.toLowerCase())?.name ?? null;
 
-  // What the typed value is, before it's submitted — drives the hint below the
-  // field: a valid outside address still works (that is the point of sharing
-  // by email), it just deserves saying so before the person commits.
   const typed = value.trim().toLowerCase();
-  const typedValid = isEmailish(typed);
+  const typedValid = isEmailAddress(typed);
   const typedIsMember = members.some((m) => m.email.toLowerCase() === typed);
 
   function add(e: React.FormEvent) {
@@ -153,19 +141,21 @@ const EXPIRY_PRESETS = [
   { label: "30 days", value: "30", days: 30 },
 ];
 
-type Link = { token: string; expiresAt: number | null };
+type Link = { token: string; expiresAt: number | null; forClients?: boolean };
 
 /** No public link on the playground (lib/playground.ts): the zone is not drawn, and the API refuses it anyway. */
-export function LinkShareZone({ meetingId }: { meetingId: string }) {
+export function LinkShareZone({ meetingId, onlyYou = false }: { meetingId: string; onlyYou?: boolean }) {
   const playground = usePlayground();
-  return playground ? null : <PublicLinkZone meetingId={meetingId} />;
+  return playground ? null : <PublicLinkZone meetingId={meetingId} onlyYou={onlyYou} />;
 }
 
-function PublicLinkZone({ meetingId }: { meetingId: string }) {
+function PublicLinkZone({ meetingId, onlyYou }: { meetingId: string; onlyYou: boolean }) {
   // undefined = still loading; null = no live link; object = live link.
   const [link, setLink] = useState<Link | null | undefined>(undefined);
   // The server says what a live link lets its holder do on this box (lib/edge-gate.ts): the sheet only prints it.
   const [note, setNote] = useState<string>(LINK_SHARING_COPY.anyoneNote);
+  // People from outside who were invited, when the owner may also show it on their client page (lib/client-door.ts).
+  const [clients, setClients] = useState<string[]>([]);
   const [origin, setOrigin] = useState("");
   const { status: copiedStatus, copy: copyToClipboard } = useCopy();
   const copied = copiedStatus === "copied";
@@ -183,6 +173,7 @@ function PublicLinkZone({ meetingId }: { meetingId: string }) {
         if (!live) return;
         setLink(d.link ?? null);
         if (typeof d.note === "string") setNote(d.note);
+        if (Array.isArray(d.clients)) setClients(d.clients);
       })
       .catch(() => {
         if (live) setLink(null);
@@ -210,7 +201,7 @@ function PublicLinkZone({ meetingId }: { meetingId: string }) {
   async function revoke() {
     setBusy(true);
     const r = await fetch(`/api/meetings/${meetingId}/link`, { method: "DELETE" }).catch(() => null);
-    // Still working is the one thing a revoke must not leave in doubt.
+    // A failed revoke must say so: the link still works.
     if (r?.ok) setLink(null);
     else toastError("The link still works", r ? r.statusText : "Could not reach the server.");
     setBusy(false);
@@ -229,11 +220,23 @@ function PublicLinkZone({ meetingId }: { meetingId: string }) {
     setBusy(false);
   }
 
+  async function showClients(on: boolean) {
+    setBusy(true);
+    const r = await fetch(`/api/meetings/${meetingId}/link`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ forClients: on }),
+    }).catch(() => null);
+    if (r?.ok) setLink((prev) => (prev ? { ...prev, forClients: on } : prev));
+    else toastError(on ? "Could not show it to them" : "They can still see it", r ? r.statusText : "Could not reach the server.");
+    setBusy(false);
+  }
+
   async function copy() {
     await copyToClipboard(url);
   }
 
-  if (link === undefined) return null; // don't flash "off" before the load lands
+  if (link === undefined) return null; // Do not flash "off" before the load lands.
 
   const expiresText =
     !link || link.expiresAt == null
@@ -253,6 +256,12 @@ function PublicLinkZone({ meetingId }: { meetingId: string }) {
       ) : (
         <>
           <p className="mb-2 text-xs leading-snug text-muted">{note}</p>
+          {/* The level above reads "Only you", and the screen does not learn of a live link until this zone opens. */}
+          {onlyYou && (
+            <p className="mb-2 text-xs leading-snug text-foreground">
+              This meeting is at Only you, but anyone with this link can still open it. Revoke the link to close that.
+            </p>
+          )}
           <div className="flex items-center gap-1.5">
             <input
               type="text"
@@ -270,9 +279,7 @@ function PublicLinkZone({ meetingId }: { meetingId: string }) {
             <label className="flex items-center gap-1.5 text-xs text-muted">
               {LINK_SHARING_COPY.expiryLabel}
               <Select
-                // A form field, not a filter: it stays native, wearing the
-                // suite's select for the shared chevron (padding-right is the
-                // chevron's, so only the left inset is restated here).
+                // Native on purpose; padding-right belongs to the shared chevron.
                 className="w-auto min-h-0 rounded-md border-border bg-surface-2 py-1.5 pl-2.5 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                 disabled={busy}
                 value=""
@@ -298,6 +305,16 @@ function PublicLinkZone({ meetingId }: { meetingId: string }) {
               {LINK_SHARING_COPY.revoke}
             </button>
           </div>
+          {(clients.length > 0 || link.forClients) && (
+            <Checkbox
+              className="mt-2 text-xs"
+              checked={!!link.forClients}
+              disabled={busy}
+              onChange={(e) => void showClients(e.target.checked)}
+              label={clients.length ? `Also show it to ${clients.length > 3 ? `the ${clients.length} people from outside who were invited` : clients.join(", ")}` : "Also show it to the clients who were invited"}
+              description="On the page they sign in to, once somebody has let them in from Customers. They get no email about it."
+            />
+          )}
         </>
       )}
     </div>

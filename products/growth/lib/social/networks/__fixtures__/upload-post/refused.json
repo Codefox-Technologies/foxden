@@ -1,0 +1,33 @@
+{
+  "source": "docs https://docs.upload-post.com/api/upload-text.md (errors: 503 reddit_unavailable, 429 monthly limit), /guides/rate-limits.md (409 IDEMPOTENCY_KEY_IN_USE), /api/upload-history.md (a failed row) read 2026-12-06; unconfirmed until a live key",
+  "exchanges": [
+    {
+      "request": { "method": "POST", "url": "https://api.upload-post.com/api/upload_text", "bodyIncludes": ["name=\"platform[]\"\r\n\r\nreddit"] },
+      "response": { "status": 503, "body": { "error_code": "reddit_unavailable", "error": "Reddit posting is currently unavailable." } }
+    },
+    {
+      "request": { "method": "POST", "url": "https://api.upload-post.com/api/upload_text" },
+      "response": { "status": 409, "headers": { "content-type": "application/json", "retry-after": "5" }, "body": { "success": false, "code": "IDEMPOTENCY_KEY_IN_USE", "message": "A request with this Idempotency-Key is still being processed." } }
+    },
+    {
+      "request": { "method": "POST", "url": "https://api.upload-post.com/api/upload_text" },
+      "response": { "status": 200, "body": { "success": true, "message": "Upload initiated successfully in background.", "request_id": "ae8e8d98-dead-40bd-a206-8bacc9efea84", "total_platforms": 1 } }
+    },
+    {
+      "request": { "method": "GET", "url": "https://api.upload-post.com/api/uploadposts/history?request_id=ae8e8d98-dead-40bd-a206-8bacc9efea84&limit=10" },
+      "response": {
+        "status": 200,
+        "body": {
+          "history": [{ "profile_username": "larkmoor", "platform": "x", "media_type": "text", "upload_timestamp": "2026-12-11T09:00:30.000Z", "success": false, "platform_post_id": null, "post_url": null, "error_message": "You are not allowed to create a Tweet with duplicate content.", "request_id": "ae8e8d98-dead-40bd-a206-8bacc9efea84" }],
+          "total": 1,
+          "page": 1,
+          "limit": 10
+        }
+      }
+    },
+    {
+      "request": { "method": "GET", "url": "https://api.upload-post.com/api/uploadposts/status?request_id=ae8e8d98-dead-40bd-a206-8bacc9efea84" },
+      "response": { "status": 200, "body": { "request_id": "ae8e8d98-dead-40bd-a206-8bacc9efea84", "status": "completed", "results": [{ "platform": "x", "success": false, "status": "failed", "message": "You are not allowed to create a Tweet with duplicate content." }] } }
+    }
+  ]
+}

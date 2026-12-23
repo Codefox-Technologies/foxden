@@ -34,32 +34,27 @@ manage Fennec can choose **Everyone** under **Save for** to set the layout the w
 ## Open a report
 
 1. Select **Reports** in the menu. The page lists **Your reports**, the ones **Shared with the team**, templates under
-   **Start from a template**, and **Detailed lists**.
+   **Start from a template**, and the **Call log**.
 2. Open a report.
 3. Set the dates with **Period**, and narrow it with **Owner**, **Lead source**, **Pipeline** and the other filters.
    Select **Apply**.
 4. To compare, set **Compare** to **With the period before**.
 5. Select a card's figure to see the records behind it.
 
-One report is your default: Reports marks it **opens first for you**. Until you or your team choose one, it is
-Fennec's built-in **Sales overview**.
-
-The **Detailed lists** are the records themselves, line by line: **Period overview**, **Lead progress**, **Call log**,
-**Sales cycle**, **Recorded meetings** and **Company engagement**.
+The **Call log** is the calls themselves, line by line. Recorded meetings with people Fennec does not know are on **Leads**, under
+**From meetings**, where you can make a lead of an attendee.
 
 ## Build a report
 
-1. On **Reports**, select **New report**.
-2. Under **Start from**, pick **A blank report** or a template, such as **Sales overview**, **Pipeline health**,
-   **Lead generation** or **My performance**.
-3. Give it a **Name**, or leave it empty to use the template's name.
-4. Select **Create the report**. Fennec makes it and opens it.
-5. Select **Edit** to add, change, move or remove cards. A card counts what its query asks over the report's dates, and
+1. On **Reports**, select **Use this template** on one of the templates, such as **Sales overview**, **Pipeline health**, **Lead generation** or
+   **My performance**. For a blank one, select **New report**, give it a **Name** and select **Create the report**.
+2. Fennec makes it and opens it.
+3. Select **Edit** to add, change, move or remove cards. A card counts what its query asks over the report's dates, and
    shows it as a number, a list, a chart, a funnel or a table.
 
 To start from a template in one step, select **Use this template** under **Start from a template**.
 
-## Share a report and make it your default
+## Share a report
 
 A report has one of three levels:
 
@@ -71,9 +66,6 @@ A report has one of three levels:
 
 Only a person who can manage Fennec publishes a report for others. If you can use Fennec, your reports stay private:
 ask a person who can manage Fennec to publish one for the team.
-
-To make a report your default, open it, select **Default**, then **Set as my default**. A person who can manage Fennec
-can choose **Set as everyone's default** for the people who have not chosen their own.
 
 A report someone shared with you shows who shared it. To change it, select **Edit a copy** and change your copy.
 
@@ -108,5 +100,5 @@ own page, or on its company's page when the company is flagged."
 
 ### A template left cards out
 
-"Left out because this Fennec has nothing for them to count yet (no calls, or a field switched off)." The cards appear
+"Left out because there is nothing for them to count yet (no calls, or a field switched off)." The cards appear
 in new reports once there is something to count.

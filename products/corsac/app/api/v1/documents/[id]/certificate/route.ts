@@ -2,13 +2,11 @@ import { requireApiKey, requireKeyDocument } from "@/lib/api/auth";
 import { problem } from "@codefox/shared/http/problems";
 import { extractMeta } from "@/lib/ceremony/http";
 import { db } from "@/lib/db/client";
-import { attachmentDisposition, recordAccess } from "@/lib/seal/verify";
+import { contentDisposition } from "@codefox/shared/files/serve";
+import { recordAccess } from "@/lib/seal/verify";
 import { getObject } from "@/lib/storage";
 
-/**
- * GET /api/v1/documents/{id}/certificate — the certificate of completion,
- * minted by the terminal seal. Every download leaves an access_log row.
- */
+/** Every download leaves an access_log row. */
 export async function GET(
   req: Request,
   ctx: { params: Promise<{ id: string }> },
@@ -30,7 +28,7 @@ export async function GET(
     headers: {
       "content-type": "application/pdf",
       "content-length": String(bytes.length),
-      "content-disposition": attachmentDisposition(`${doc.title} (certificate).pdf`),
+      "content-disposition": contentDisposition(`${doc.title} (certificate).pdf`),
       "cache-control": "private, no-store",
     },
   });

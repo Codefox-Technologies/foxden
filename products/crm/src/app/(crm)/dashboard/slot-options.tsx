@@ -6,11 +6,8 @@ import { recordsUrl, type BodyOptions } from "./widget-body";
 import { Clock, datesLabel } from "./viz";
 
 /**
- * What a widget's body is drawn with on its dashboard: the click-through to its
- * records, the clock in its head, whose numbers and which period it names. One
- * place for the page and for one card drawn again in edit mode (an added,
- * duplicated, changed or renamed card, Corwin), so a card drawn alone is
- * the card the page draws and nothing moves when the page is drawn again.
+ * One place for the page and for one card drawn again in edit mode, so a card drawn alone is the card the
+ * page draws.
  */
 export async function slotOptions({
   dashboardId,
@@ -25,10 +22,8 @@ export async function slotOptions({
   filters: DashboardFilters;
   resolved: ResolvedFilters;
   now: Date;
-  /** The URL's filters and the open tab, which a click-through keeps. */
   kept: Record<string, string | string[]>;
   repPage: number;
-  /** The one rep the owner filter names, when it names one. */
   ownerName?: string;
 }): Promise<(widget: Widget | UnparsedWidget, widgetId: string) => BodyOptions> {
   const t = await getTranslations("dashboards");
@@ -39,7 +34,6 @@ export async function slotOptions({
     range === "custom" && filters.from && filters.to
       ? t("rangeCustomLabel", { from: filters.from, to: filters.to })
       : t(`ranges.${range === "custom" ? "this_month" : range}`);
-  // Which clock each widget reads, in its head: the dashboard's dates, its own period, or now.
   const dates = datesLabel(
     { from: businessWallClock(resolved.window.from, "00:00"), to: businessWallClock(resolved.window.to, "00:00") },
     now,

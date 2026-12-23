@@ -1,0 +1,120 @@
+/* Results (the design trial's A+ in the den): a send's story beside its usual, the clicks on the email
+   beside the opens over time, then how things are going overall. Chassis tokens only; the moments are the library's
+   (StoryCard, AgainstUsual) and the charts are the library's. */
+
+.growth-send-results { display: flex; flex-direction: column; gap: var(--fx-space-6); }
+.growth-results-grid { display: grid; gap: var(--fx-space-6); align-items: start; }
+.growth-results-story { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); }
+/* Fit more of the creative and the opening curve alongside the send's first read. */
+.growth-results-story .fx-story-dots { gap: var(--fx-space-2); }
+.growth-results-story .fx-story-dots .fx-story-dot { inline-size: var(--fx-space-3); block-size: var(--fx-space-3); }
+.growth-results-story .fx-story-steps { justify-content: space-between; }
+.growth-results-story .fx-usual-note { display: flex; align-items: center; gap: var(--fx-space-1); }
+.growth-results-story .fx-usual-note svg { flex: none; }
+@media (max-width: 600px) {
+  .growth-results-story .fx-story-dots { gap: var(--fx-space-1); }
+  .growth-results-story .fx-story-dots .fx-story-dot { inline-size: var(--fx-space-2); block-size: var(--fx-space-2); }
+  .growth-results-story .fx-story-key { gap: var(--fx-space-2); }
+}
+.growth-results-two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.growth-results-aud { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); }
+.growth-results-soc { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+@media (max-width: 1100px) {
+  .growth-results-story, .growth-results-two, .growth-results-aud, .growth-results-soc { grid-template-columns: minmax(0, 1fr); }
+}
+
+.growth-results-card { display: flex; flex-direction: column; gap: var(--fx-space-4); min-width: 0; padding: 20px 22px 22px; border: 1px solid var(--fx-line); border-radius: calc(var(--fx-radius-lg) + 4px); background: var(--fx-surface); }
+.growth-results-card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.growth-results-card-head h2 { margin: 0; color: var(--fx-ink); font-size: var(--fx-text-ui); font-weight: 600; }
+.growth-results-card-head span { color: var(--fx-muted); font-size: var(--fx-text-xs); font-variant-numeric: tabular-nums; }
+.growth-results-muted { margin: 0; color: var(--fx-muted); font-size: var(--fx-text-sm); line-height: 1.5; }
+.growth-results-foot { margin: 0; padding-block-start: var(--fx-space-3); border-block-start: 1px solid var(--fx-line); color: var(--fx-ink-2); font-size: var(--fx-text-sm); }
+.growth-results-foot a, .fx-usual-foot a, .growth-results-going-skipped a { color: inherit; text-decoration: none; }
+.growth-results-foot a:hover, .fx-usual-foot a:hover, .growth-results-going-skipped a:hover { color: var(--fx-accent-ink); text-decoration: underline; text-underline-offset: 3px; }
+
+/* clicks on the email itself */
+.growth-results-clicks > * { min-width: 0; }
+.growth-results-clicks { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--fx-space-5); align-items: start; }
+.growth-results-mail { overflow: hidden; border: 1px solid var(--fx-line-soft); border-radius: var(--fx-radius-lg); }
+@media (max-width: 600px) { .growth-results-clicks { grid-template-columns: minmax(0, 1fr); } }
+
+/* opens over time: the figures under the chart */
+.growth-results-timing { margin: 0; color: var(--fx-ink-2); text-wrap: pretty; }
+.growth-results-timing b { color: var(--fx-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.growth-results-title { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--fx-space-3); padding-block-end: var(--fx-space-3); border-block-end: 1px solid var(--fx-line); }
+.growth-results-title p { margin: 0 0 2px; color: var(--fx-muted); font-size: var(--fx-text-xs); font-weight: 600; }
+.growth-results-title h2 { margin: 0; color: var(--fx-ink); font-family: var(--fx-font-display); font-size: var(--fx-text-title); font-weight: 600; letter-spacing: -.02em; }
+.growth-results-tiles { display: flex; flex-direction: column; gap: var(--fx-space-4); min-width: 0; }
+
+/* social posts: each network's own figure, never added together */
+.growth-results-posts { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; border-block-start: 1px solid var(--fx-line); }
+.growth-results-post { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 12px; padding-block: 10px; border-block-end: 1px solid var(--fx-line); color: inherit; text-decoration: none; }
+.growth-results-post-thumb { display: block; inline-size: 44px; block-size: 44px; overflow: hidden; border-radius: 8px; background: var(--fx-surface-2); }
+.growth-results-post-thumb > img { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; }
+.growth-results-post-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.growth-results-post-title { overflow: hidden; color: var(--fx-ink); font-size: var(--fx-text-sm); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.growth-results-post-figures { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; color: var(--fx-muted); font-size: var(--fx-text-xs); }
+.growth-results-post-figures span { display: inline-flex; align-items: center; gap: 5px; }
+.growth-results-post-figures b { color: var(--fx-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* every send */
+.growth-results-sends { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.growth-results-send a { display: grid; grid-template-columns: minmax(0, 1fr) 120px 48px; align-items: center; gap: 12px; margin-inline: -10px; padding: 9px 10px; border-radius: var(--fx-radius); color: inherit; text-decoration: none; }
+.growth-results-send a:hover { background: var(--fx-surface-2); }
+.growth-results-send[data-current] a { background: var(--fx-accent-soft); }
+.growth-results-send-name { display: flex; flex-direction: column; min-width: 0; }
+.growth-results-send-name b { overflow: hidden; color: var(--fx-ink); font-size: var(--fx-text-sm); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.growth-results-send-name span { color: var(--fx-muted); font-size: var(--fx-text-xs); }
+.growth-results-track { position: relative; display: block; block-size: 6px; overflow: hidden; border-radius: 3px; background: var(--fx-surface-2); }
+.growth-results-track > i, .growth-results-track > em { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: 3px; }
+.growth-results-track > i { background: var(--fx-accent-soft-2, var(--fx-accent-line)); }
+.growth-results-track > em { background: var(--fx-accent-fill); }
+.growth-results-send-value { color: var(--fx-ink); font-size: var(--fx-text-sm); font-weight: 600; text-align: end; font-variant-numeric: tabular-nums; }
+.growth-results-key { display: flex; gap: 14px; color: var(--fx-muted); font-size: var(--fx-text-xs); }
+.growth-results-key span { display: inline-flex; align-items: center; gap: 5px; }
+.growth-results-key i { inline-size: 8px; block-size: 8px; border-radius: 2px; background: var(--fx-accent-soft-2, var(--fx-accent-line)); }
+.growth-results-key i.clicked { background: var(--fx-accent-fill); }
+
+/* the head's picker and export */
+.growth-results-actions { display: flex; align-items: center; gap: var(--fx-space-2); }
+.growth-results-inherit { color: inherit; }
+.growth-results-actions .fx-picker-trigger { min-inline-size: 240px; }
+/* A period's segmented control keeps its labels' width: its columns are minmax(0, 1fr), so in a full row it shrank until
+   "7 days", "30 days" and "90 days" printed over each other (Results, Website, with the site picker and Export). */
+.growth-results-actions .fx-seg { flex-shrink: 0; }
+@media (max-width: 899px) {
+  .growth-results-actions { inline-size: 100%; flex-wrap: wrap; }
+  .growth-results-actions > :first-child { flex: 1; }
+}
+
+/* Against your usual sits on the page ground beside the story: its title as a section's, every row the same. */
+.growth-results-story .fx-usual-title, .growth-send-results .growth-results-card-head h2 {
+  font: 600 var(--fx-text-lede)/1.25 var(--fx-font-display); letter-spacing: -.025em;
+}
+.growth-results-story .fx-usual-note, .growth-results-story .fx-usual-foot { font-size: var(--fx-text-sm); }
+.growth-results-story .fx-usual-row:has([data-tone="worse"]) .fx-usual-fill { background: var(--fx-warn-solid); }
+
+/* A part of the results as a plain section on the page ground: its heading, then what it shows. */
+.growth-results-section { display: flex; flex-direction: column; gap: var(--fx-space-4); min-width: 0; }
+.growth-results-section > .fx-section-head { margin: 0; }
+.growth-results-section .fx-section-aside a { color: inherit; text-decoration: underline; text-decoration-color: var(--fx-accent-line); text-underline-offset: 3px; }
+.growth-send-results > .growth-results-two { column-gap: var(--fx-space-10); }
+/* Sharing: a link's name with what it shows under it. */
+.growth-sharing-name { display: grid; gap: var(--fx-space-1); min-width: 0; }
+.growth-sharing-name .growth-muted { font-size: var(--fx-text-sm); text-wrap: pretty; }
+/* A phone's row: room under the two lines of the name before the row's second line. */
+@container table (width < 640px) {
+  .growth-sharing-name { padding-block: var(--fx-space-2) var(--fx-space-3); }
+}
+/* A Results mail: what it holds as one sentence, each recipient a line with their face and Remove at its end. */
+/* A goal's row: its name and what it counts, with room above and below inside the hairlines. */
+.growth-goal-name { display: grid; min-width: 0; padding-block: var(--fx-space-2); }
+.growth-goal-name .growth-muted { font-size: var(--fx-text-sm); }
+.growth-mail-holds { margin: 0; max-inline-size: 72ch; text-wrap: pretty; }
+.growth-mail-recipient { gap: var(--fx-space-3); }
+.growth-mail-recipient > :first-child { flex: 1; min-width: 0; }
+/* A send with nothing handed over yet: what it is, then the email, on the page ground. */
+.growth-results-going { display: grid; gap: var(--fx-space-4); justify-items: start; }
+.growth-results-going .growth-results-mail { inline-size: min(100%, 88ch); }
+/* Against your usual's "were not sent it" opens those recipients: a finger's target on a phone. */
+@media (pointer: coarse) { .growth-results-not-sent { display: inline-block; min-block-size: 44px; padding-block: var(--fx-space-3); } }

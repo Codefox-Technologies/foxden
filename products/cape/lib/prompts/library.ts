@@ -12,25 +12,19 @@ import { promptAudioUrl } from "./files";
 import { PROMPT_TEXT_MAX } from "./slots";
 
 /**
- * The tenant's caller-prompt library (0078), as Settings → Numbers edits it inline. A prompt keeps its words always;
- * its source says what callers hear. AI audio is made when a prompt is saved with source `ai` and its words or voice
- * changed (or it has none yet) — once, cached by words and voice (`./audio.ts`) — never per phone call. A generation
- * that fails still saves the prompt, with `ai_error` set: callers hear the carrier read the words until it succeeds.
- *
- * Every change writes its access-log row in the same transaction. The app and the engine share STORAGE_DIR.
+ * AI audio is made when a prompt is saved, never per phone call. One that fails still saves the prompt with
+ * `ai_error`: callers hear the carrier read the words. The app and the engine share STORAGE_DIR.
  */
-export interface AdminPrompt {
+interface AdminPrompt {
   id: string; name: string; text: string; source: PromptSource; voice: TtsVoice | null;
-  /** What a caller hears right now: the source when its audio is there, else the carrier reading the words. */
   hears: PromptSource;
   ai: { ready: boolean; error: string | null; previewUrl: string | null };
   upload: { ready: boolean; previewUrl: string | null; durationMs: number | null };
-  /** How many number slots play this prompt. */
   usedBy: number;
   updatedAt: string;
 }
 
-/** `voices` are those of the model Codefox Admin routes Cape's speech to, empty while AI voice is unavailable. */
+/** `voices` are those of the model Foxden Admin routes Cape's speech to, empty while AI voice is unavailable. */
 export interface PromptLibrary { prompts: AdminPrompt[]; voice: VoiceAvailability; voices: SpeakVoice[] }
 
 type Actor = { userId: string; meta: RequestMeta };
@@ -38,7 +32,7 @@ type PromptRow = typeof prompts.$inferSelect;
 type AudioDeps = { env?: Pick<Env, "STORAGE_DIR" | "APP_SECRET" | "CODEFOX_AUTH_ORIGIN" | "CODEFOX_AUTH_FEED_SECRET">;
   fetchImpl?: typeof fetch };
 
-/** A preview is played by the operator's browser, on this origin: the same signed path as the carrier's, relative. */
+/** Relative: a preview is played by the operator's browser, on this origin. */
 const previewUrl = (secret: string, audioId: string | null) => audioId ? promptAudioUrl("", secret, audioId) : null;
 
 async function shape(q: DbOrTx, rows: PromptRow[], secret: string): Promise<AdminPrompt[]> {
@@ -67,28 +61,19 @@ export async function listPrompts(tenantId: string, deps: AudioDeps = {}): Promi
 }
 
 const text = z.string().trim().min(1).max(PROMPT_TEXT_MAX);
-/** A voice id as Codefox Admin names it; whether Admin offers it is checked when the audio is made (`generate`). */
 const voiceId = z.string().trim().min(1).max(40);
 export const promptCreate = z.object({
   name: z.string().trim().min(1).max(80),
   text,
-  /** Absent is `carrier`. */
   source: z.enum(PROMPT_SOURCES).optional(),
   voice: voiceId.nullable().optional(),
 }).strict();
 export const promptPatch = promptCreate.partial().strict();
 
-/** `voice_unavailable`: an `ai` prompt with no voice while AI voice is unavailable; `code` says why (`VoiceUnavailableReason`). */
 export type PromptResult = { status: "ok"; prompt: AdminPrompt } | { status: "not_found" } | { status: "invalid"; code: string }
   | { status: "voice_unavailable"; code: string };
 
-/**
- * The AI audio a prompt should now point at, or the reason it has none, and the voice it is in. Only called when the
- * prompt's source is `ai` and its words or voice changed (or it has no audio yet). Network work, outside any
- * transaction. No voice yet is Admin's first voice for the model it routes Cape's speech to; a voice Admin no longer
- * offers is `voice_unavailable`. `userId` is the admin who saved or previewed it: through the gateway, Admin meters the
- * speech on their org instead of `unresolved`.
- */
+/** Network work, so it runs outside any transaction. */
 async function generate(tenantId: string, words: string, voice: TtsVoice | null, deps: AudioDeps,
   userId?: string): Promise<{ audioId: string | null; error: string | null; voice: TtsVoice | null }> {
   const e = deps.env ?? env();
@@ -156,7 +141,6 @@ export async function updatePrompt(actor: Actor, tenantId: string, id: string, p
 
 export type UploadResult = PromptResult | { status: "refused"; code: AudioRefused["code"] };
 
-/** An operator's recording for a prompt: checked by its bytes, stored, and made the prompt's source. */
 export async function attachUpload(actor: Actor, tenantId: string, id: string, bytes: Buffer, deps: AudioDeps = {}): Promise<UploadResult> {
   const e = deps.env ?? env();
   const [current] = await db.select().from(prompts).where(and(eq(prompts.id, id), eq(prompts.tenantId, tenantId)));
@@ -174,7 +158,6 @@ export async function attachUpload(actor: Actor, tenantId: string, id: string, b
   return { status: "ok", prompt: (await shape(db, [row], e.APP_SECRET))[0] };
 }
 
-/** Remove a prompt no number plays. One that is in use is refused: unlink it from its numbers first. */
 export async function deletePrompt(actor: Actor, tenantId: string, id: string): Promise<{ status: "ok" | "not_found" | "in_use" }> {
   return db.transaction(async tx => {
     const [current] = await tx.select().from(prompts).where(and(eq(prompts.id, id), eq(prompts.tenantId, tenantId))).for("update");
@@ -190,10 +173,6 @@ export async function deletePrompt(actor: Actor, tenantId: string, id: string): 
 export const previewRequest = z.object({ text, voice: voiceId }).strict();
 export type PreviewResult = { status: "ok"; previewUrl: string } | { status: "unavailable"; code: string };
 
-/**
- * The words in a voice, for the operator to hear before saving. Made once and cached like a saved prompt's audio, so
- * saving the same words in the same voice afterwards costs nothing more.
- */
 export async function previewPrompt(actor: Actor, tenantId: string, input: z.infer<typeof previewRequest>, deps: AudioDeps = {}): Promise<PreviewResult> {
   const result = await generate(tenantId, input.text, input.voice, deps, actor.userId);
   await logAccess(db, { userId: actor.userId, action: "admin.prompt.preview", subject: `tenant:${tenantId}`, meta: actor.meta,
@@ -202,7 +181,6 @@ export async function previewPrompt(actor: Actor, tenantId: string, input: z.inf
   return { status: "ok", previewUrl: previewUrl((deps.env ?? env()).APP_SECRET, result.audioId)! };
 }
 
-/** Each number's slot → prompt id, for the numbers given. */
 export async function slotsOf(q: DbOrTx, numberIds: string[]): Promise<Map<string, Record<string, string>>> {
   const out = new Map<string, Record<string, string>>();
   if (!numberIds.length) return out;

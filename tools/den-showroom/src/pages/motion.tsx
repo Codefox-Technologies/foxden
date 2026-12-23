@@ -10,7 +10,6 @@ import { Loading, SkeletonText } from "@brand/react/Skeleton";
 import { Table, THead, TBody, Tr, Th, Td } from "@brand/react/Table";
 import { toast } from "@brand/react/Toaster";
 import { InUse, Page, Section, Specimen } from "../kit";
-import { ACCEPTANCE_SCREENS } from "../acceptance/screens";
 import { useVars } from "../vars";
 import type { PageProps } from "./index";
 
@@ -18,9 +17,8 @@ import type { PageProps } from "./index";
 const DRAWN = 1440;
 const TALL = 900;
 
-/** The worn product's first acceptance screen, live, with a button that opens it again. */
-function Arriving({ product }: { product: string }) {
-  const screen = ACCEPTANCE_SCREENS.find((s) => s.product === product) ?? ACCEPTANCE_SCREENS[0]!;
+/** A page of this showroom, live, with a button that opens it again. */
+function Arriving() {
   const box = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.5);
   const [run, setRun] = useState(0);
@@ -31,15 +29,15 @@ function Arriving({ product }: { product: string }) {
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
-  const href = `#/acceptance/${screen.slug}`;
+  const href = "#/table-kit";
   return (
     <div className="sr-motion-arrive">
       <div className="sr-motion-arrive-bar">
         <Button size="sm" onClick={() => setRun((n) => n + 1)}><Icon name="rotate-ccw" />Play again</Button>
-        <Link href={href} standalone>Open {screen.title}</Link>
+        <Link href={href} standalone>Open the page</Link>
       </div>
       <div ref={box} className="sr-motion-frame" style={{ height: TALL * scale }}>
-        <iframe key={run} title={`${screen.title}, arriving`} src={href} width={DRAWN} height={TALL} style={{ scale: String(scale) }} tabIndex={-1} />
+        <iframe key={run} title="A page arriving" src={href} width={DRAWN} height={TALL} style={{ scale: String(scale) }} tabIndex={-1} />
       </div>
     </div>
   );
@@ -202,11 +200,11 @@ function HiddenThings() {
   );
 }
 
-export function MotionPage({ product }: PageProps) {
+export function MotionPage(_: PageProps) {
   return (
     <Page title="Motion" lede="How the suite moves: two curves, three durations, and a short list of what moves and what never does. Everything here is drawn by the real stylesheets and timed from css/den.css (brand.md section 6).">
       <InUse>
-        <Arriving product={product.id} />
+        <Arriving />
       </InUse>
 
       <Section title="Timing" lede="One place sets every speed, so a drawer, a rail and a dialog in two products open at the same pace. Under reduced motion each duration falls to almost nothing.">

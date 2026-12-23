@@ -2,9 +2,7 @@ import { index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 import { documents } from "./documents";
 import { artifactRevisions } from "./evidence";
 
-// Vulpes Library rooms by reference (migration 0034, lib/library/delivery.ts).
-
-/** What an allow hands Library: one fetch of one sealed revision, before `expiresAt`. Only the grant's hash is kept. */
+/** One fetch of one sealed revision, before `expiresAt`. Only the grant's hash is kept. */
 export const libraryFileGrants = pgTable(
   "library_file_grants",
   {
@@ -19,7 +17,7 @@ export const libraryFileGrants = pgTable(
   (t) => [index("library_file_grants_expires_idx").on(t.expiresAt)],
 );
 
-/** Each door message's id, so the same signed message is answered once. */
+/** Kept so the same signed message is answered once. */
 export const libraryDoorMessages = pgTable(
   "library_door_messages",
   {

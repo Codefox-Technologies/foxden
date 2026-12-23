@@ -1,6 +1,5 @@
 import type { IconName } from "@/packages/brand/react/icons";
 
-/** Outlines any team can begin from: the bones of a page, for the person to fill. */
 export const OUTLINES: Array<{ title: string; hint: string; icon: IconName; markdown: string }> = [
   { title: "Meeting notes", icon: "notebook-pen", hint: "Who, what was decided, who does what", markdown: "## Attendees\n\n- \n\n## Agenda\n\n1. \n\n## Notes\n\n\n\n## Decisions\n\n- \n\n## Actions\n\n- [ ] \n" },
   { title: "Plan", icon: "target", hint: "Goal, scope, steps, risks", markdown: "## Goal\n\n\n\n## Scope\n\n**In:** \n\n**Out:** \n\n## Steps\n\n| Step | Owner | When |\n| --- | --- | --- |\n|  |  |  |\n\n## Risks\n\n- \n\n## Open questions\n\n- \n" },
@@ -11,8 +10,8 @@ export const OUTLINES: Array<{ title: string; hint: string; icon: IconName; mark
 const named = (title: string) => title.replace(/\s+/g, " ").trim().toLocaleLowerCase("en-GB");
 
 /**
- * The outlines offered beside a space's templates: one whose name a template already has is left out, so the page
- * never offers "Decision" twice (the organisation's own template is the one its people meant to be used).
+ * One whose name a template already has is left out: the organisation's own template is the one meant to
+ * be used.
  */
 export function outlinesBeside(templates: ReadonlyArray<{ title: string }>): typeof OUTLINES {
   const taken = new Set(templates.map((t) => named(t.title)));

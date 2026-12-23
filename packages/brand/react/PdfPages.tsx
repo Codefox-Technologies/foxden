@@ -5,13 +5,13 @@ import { cx } from './cx';
 import { Icon } from './icons';
 import { isTypingTarget } from './keys';
 import { readingDirection, useLocale } from './locale';
-import { fitPage, clampZoom, zoomStep, pageLayouts, visiblePages, pageAt, pageFromKey, stripFromKey, cropPlacement, type PdfPageSize, type PdfRegion, type PdfViewport } from './pdf-layout';
+import { fitPage, clampZoom, zoomStep, pageLayouts, visiblePages, pageAt, pageFromKey, stripFromKey, type PdfPageSize, type PdfViewport } from './pdf-layout';
 
-/** Products load pdfjs and own its document lifecycle. Supply scale-1 page
- * sizes, as the existing viewers do, so overlays and scroll targets are exact
- * before painting. loadPage is zero-based; page and callbacks are one-based.
- * render receives a private canvas and a device-pixel scale. It may return a
- * cancellable task or a promise. Superseded paints never touch a live canvas. */
+/**
+ * Products load pdfjs and own its document lifecycle. Supply scale-1 page sizes, so overlays and scroll targets
+ * are exact before painting. loadPage is zero-based; `page` and callbacks are one-based. `render` gets a private
+ * canvas and may return a cancellable task or a promise: superseded paints never touch a live canvas.
+ */
 export interface PdfDocument { id: string; pages: readonly PdfPageSize[] }
 export interface PdfRenderTask { promise: Promise<void>; cancel: () => void }
 export interface PdfPage extends PdfPageSize {
@@ -75,8 +75,8 @@ function PageCanvas({ index, viewport, load, label, onPaint, preview = false }: 
       const page = await load(index);
       if (cancelled || !target) return;
       const dpr = Math.min(window.devicePixelRatio || 1, 3);
-      // Detached canvases prevent late or uncancellable tasks overwriting a
-      // newer zoom or document. Only a completed, current paint is published.
+      // Stops a late or uncancellable task overwriting a newer zoom or document: only a completed, current paint is
+      // published.
       const buffer = window.document.createElement('canvas');
       buffer.width = Math.ceil(viewport.width * dpr);
       buffer.height = Math.ceil(viewport.height * dpr);
@@ -220,53 +220,11 @@ function Viewer({ document, loadPage, label, page: controlledPage, defaultPage =
     </div>
   </div>;
 }
-export interface PdfCropProps extends Omit<ComponentProps<'div'>, 'children'> {
-  /** Document identity and scale-1 page sizes; null draws the region's shape while it loads. */
-  document: PdfDocument | null;
-  /** Loads a zero-based page and its renderer, as PdfPages takes it. */
-  loadPage: PdfPageLoader;
-  /** The one-based page the region is cut from, clamped to the document. */
-  page: number;
-  /** The region in scale-1 page units (the units of `document.pages`), so the crop shows the same
-   * part of the page at any width; its width fills the frame and its height follows. */
-  region: PdfRegion;
-  /** What the region shows, read after its page: "the signature block" is spoken "Page 2, the signature block". */
-  label: string;
-}
 
-/** One region of one page as a picture: the signature block beside a record, the page's edge implied
- * by the crop's own. Until it paints, and if a paint fails, the region is blank paper in its own shape:
- * a picture has no retry, and the whole document is a viewer's job. */
-export function PdfCrop({ document, loadPage, page, region, label, className, style, ...props }: PdfCropProps) {
-  const m = useLocale().messages.pdf;
-  const frame = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-  useMeasure(() => {
-    const element = frame.current;
-    if (!element) return;
-    const measure = () => setWidth(element.clientWidth);
-    measure();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  const count = document?.pages.length ?? 0;
-  const index = Math.max(1, Math.min(count, Math.floor(page))) - 1;
-  const size = document?.pages[index];
-  const place = size ? cropPlacement(size, region) : null;
-  const percent = (value: number) => `${value * 100}%`;
-  return <div {...props} ref={frame} className={cx('fx-pdf-crop', className)} role="img" aria-label={m.pageRegion(index + 1, label)}
-    style={{ ...style, aspectRatio: String(place?.ratio ?? region.width / region.height) }}>
-    {size && place && width > 0 && <div className="fx-pdf-crop-page" aria-hidden="true" style={{ left: percent(place.left), top: percent(place.top), width: percent(place.width), height: percent(place.height) }}>
-      <PageCanvas index={index} viewport={fitPage(size, width * place.width)} load={loadPage} label={m.pagePreview(index + 1)} preview />
-    </div>}
-  </div>;
-}
-
-/** `flow`: every page at the frame's width (at most 820px), in the page's own
- * scroll. A page paints once it comes within 600px of the screen, the way
- * Corsac's signing surface always has; geometry follows the frame's width. */
+/**
+ * `flow`: every page at the frame's width (at most 820px), in the page's own scroll. A page paints once it comes
+ * within 600px of the screen.
+ */
 function FlowViewer({ document, loadPage, label, overlay, onViewport, onFirstPagePainted }: Pick<PdfPagesProps, 'loadPage' | 'label' | 'overlay' | 'onViewport' | 'onFirstPagePainted'> & { document: PdfDocument }) {
   const m = useLocale().messages.pdf;
   const frame = useRef<HTMLDivElement>(null);
@@ -316,34 +274,8 @@ function FlowViewer({ document, loadPage, label, overlay, onViewport, onFirstPag
   </div>;
 }
 
-export interface PdfThumbnailsProps extends Omit<ComponentProps<'nav'>, 'children'> {
-  /** Document identity and scale-1 page sizes, as PdfPages takes them. */
-  document: PdfDocument;
-  /** Loads a zero-based page and its renderer; each thumbnail paints as it nears view. */
-  loadPage: PdfPageLoader;
-  /** Accessible document name; the strip is named for its pages ("Q4 Renewal pages"). */
-  label: string;
-  /** Controlled current page, one-based and clamped to the document. */
-  page?: number;
-  /** Initial uncontrolled page, one-based; defaults to 1. */
-  defaultPage?: number;
-  /** Reports the page a person chose, one-based. The arrows only move focus; Enter, Space or a click chooses. */
-  onPageChange?: (page: number) => void;
-  /** Words under a page's number in the product's own terms, such as "7 fields" or "No fields"; they are read with the page too. */
-  detail?: (page: number) => string | undefined;
-}
-
-/** A document's page strip on its own, beside a canvas the product draws (Corsac's builder): the current
- * page marked, a line of the product's words under each, and the arrows of PdfPages' own strip. */
-export function PdfThumbnails({ document, loadPage, label, page: controlledPage, defaultPage = 1, onPageChange, detail, className, ...props }: PdfThumbnailsProps) {
-  const [ownPage, setOwnPage] = useState(defaultPage);
-  const page = Math.max(1, Math.min(document.pages.length, Math.floor(controlledPage ?? ownPage) || 1));
-  return <PageStrip {...props} className={cx('fx-pdf-strip', className)} pages={document.pages} load={loadPage} label={label} page={page} detail={detail}
-    onChoose={next => { if (controlledPage === undefined) setOwnPage(next); if (next !== page) onPageChange?.(next); }} />;
-}
-
 /** One tab stop, on the current page until an arrow moves it; leaving the strip returns it there. */
-function PageStrip({ pages, load, label, page, onChoose, detail, onKeyDown, onBlur, ...props }: Omit<ComponentProps<'nav'>, 'children'> & { pages: readonly PdfPageSize[]; load: PdfPageLoader; label: string; page: number; onChoose: (page: number) => void; detail?: (page: number) => string | undefined }) {
+function PageStrip({ pages, load, label, page, onChoose, onKeyDown, onBlur, ...props }: Omit<ComponentProps<'nav'>, 'children'> & { pages: readonly PdfPageSize[]; load: PdfPageLoader; label: string; page: number; onChoose: (page: number) => void }) {
   const m = useLocale().messages.pdf;
   const [focused, setFocused] = useState<number>();
   const stop = focused ?? page;
@@ -358,10 +290,10 @@ function PageStrip({ pages, load, label, page, onChoose, detail, onKeyDown, onBl
       setFocused(next);
       event.currentTarget.querySelectorAll<HTMLElement>('.fx-pdf-thumbnail')[next - 1]?.focus();
     }}>
-    {pages.map((size, index) => <Thumbnail key={index} index={index} size={size} load={load} current={page === index + 1} stop={stop === index + 1} detail={detail?.(index + 1)} onFocus={() => setFocused(index + 1)} onClick={() => onChoose(index + 1)} />)}
+    {pages.map((size, index) => <Thumbnail key={index} index={index} size={size} load={load} current={page === index + 1} stop={stop === index + 1} onFocus={() => setFocused(index + 1)} onClick={() => onChoose(index + 1)} />)}
   </nav>;
 }
-function Thumbnail({ index, size, load, current, stop, detail, onFocus, onClick }: { index: number; size: PdfPageSize; load: PdfPageLoader; current: boolean; stop?: boolean; detail?: string; onFocus?: () => void; onClick: () => void }) {
+function Thumbnail({ index, size, load, current, stop, onFocus, onClick }: { index: number; size: PdfPageSize; load: PdfPageLoader; current: boolean; stop?: boolean; onFocus?: () => void; onClick: () => void }) {
   const m = useLocale().messages.pdf;
   const button = useRef<HTMLButtonElement>(null);
   const [near, setNear] = useState(false);
@@ -373,9 +305,8 @@ function Thumbnail({ index, size, load, current, stop, detail, onFocus, onClick 
     return () => observer.disconnect();
   }, []);
   const viewport = fitPage(size, 72);
-  return <button ref={button} type="button" className="fx-pdf-thumbnail" aria-label={detail ? m.goToPageWith(index + 1, detail) : m.goToPage(index + 1)} aria-current={current ? 'page' : undefined} tabIndex={stop ? 0 : -1} onFocus={onFocus} onClick={onClick}>
+  return <button ref={button} type="button" className="fx-pdf-thumbnail" aria-label={m.goToPage(index + 1)} aria-current={current ? 'page' : undefined} tabIndex={stop ? 0 : -1} onFocus={onFocus} onClick={onClick}>
     <span className="fx-pdf-thumbnail-paper" aria-hidden="true" style={{ width: viewport.width, height: viewport.height }}>{near && <PageCanvas index={index} viewport={viewport} load={load} label={m.pagePreview(index + 1)} preview />}</span>
     <span>{m.page(index + 1)}</span>
-    {detail && <span className="fx-pdf-thumbnail-detail">{detail}</span>}
   </button>;
 }

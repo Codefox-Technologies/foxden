@@ -3,41 +3,11 @@ import { roleOf, type StageRoleOrClose } from "@/modules/pipelines/roles";
 import { STAGE_KEY } from "@/modules/leads/stage-roles";
 
 /**
- * The one ladder a referral moves along (PRD P-3).
- *
- * The stages Bastian listed span two different systems: `leads.status` runs the
- * early life, then conversion creates a `deals` row and `pipeline_stages` takes
- * over. A partner should never have to know that, so the portal shows one
- * continuous ladder — mapped here, in one pure function, rather than in a
- * component where the rules would drift.
- *
- * Four decisions in this mapping came from reading Bastian's list rather than
- * transcribing it:
- *
- *  - **Qualified is on the ladder.** It was missing from the list, and it is the
- *    moment that matters — where a lead becomes a deal and where the partner's
- *    percentage gets confirmed. Leaving it out hides the single transition a
- *    partner most wants to see.
- *  - **Proposal & Commercials is ONE rung**, under its real name. It is one
- *    seeded pipeline stage; showing two would mean splitting a live stage,
- *    which reorders every existing deal and moves the funnel's historical
- *    baseline. That is a CRM change with reporting consequences, not a portal
- *    detail.
- *  - **Decision is a real rung.** It is where deals sit longest. A partner
- *    watching a deal go quiet between "proposal" and "deal", with no rung to
- *    explain it, will ring you.
- *  - **There is a terminal rung.** Without one a dead referral sits on the board
- *    forever and the portal quietly becomes a list of unanswered questions. The
- *    fact and the date are shown; the reason never is — `lost_reason`,
- *    `objections`, `competitor` and the win-back fields stay inside the CRM.
- *
- * And the one that would bite: **"Won" is not "paid"**. Closed Won ends the
- * sale; it does not start the commission clock. That starts at
- * `referral_revenue_started_on`, the date Codefox first *collects* revenue.
- * Labelling this rung "Deal" would invite a partner to expect payment, so it is
- * labelled Won and the revenue-start state is shown beside it (P-5). That holds
- * on every instance: a won stage renamed "Paid" or "Invoice settled" still reads
- * Won, because the instance's word is the one that would promise the money.
+ * One ladder over two systems: `leads.status`, then the deal's pipeline stage. A referral that ended shows
+ * the fact and the date, never the reason: `lost_reason`, `objections`, `competitor` and the win-back
+ * fields must stay inside the CRM. "Won" is not "paid": the commission clock starts at
+ * `referral_revenue_started_on`, so a won stage always reads Won, even one renamed "Paid", because that
+ * word would promise money.
  */
 export const LADDER_RUNGS = [
   "received",
@@ -56,25 +26,17 @@ export type LadderRung = (typeof LADDER_RUNGS)[number];
 /** Not a rung: a referral that ended. It has no position on the ladder. */
 export const NOT_PROCEEDING = "not_proceeding" as const;
 
-/**
- * Not a rung either: a lead in nurture, parked to come back to later (Bastian's
- * PRD of 5 October). It has no position on the ladder, but it has not ended,
- * so a partner reads "On hold" and it stays among the open referrals.
- */
+/** A lead in nurture: not a rung, but not ended either, so it stays among the open referrals. */
 export const ON_HOLD = "on_hold" as const;
 
 export type ReferralStage = LadderRung | typeof NOT_PROCEEDING | typeof ON_HOLD;
 
-/** A lead's status: a key of the lead stage list, an admin's own stage included (migration 0146). */
+/** A key of the lead stage list, an admin's own stage included. */
 type LeadStatus = string;
 
 /**
- * The rung each stage role stands for (Anselm: the rungs used to be
- * Codefox's seeded stage slugs). A stage's role is the instance's own choice
- * (`modules/pipelines/roles.ts`), so a reseller whose offer stage is
- * "Quotation" gives it the proposal role and its partners see Proposal. Roles
- * with no rung (scoping, trial) and stages with no role are placed by
- * `stageRung` from where they sit.
+ * A stage's role is the instance's own choice. Roles with no rung (scoping, trial) and stages with no role
+ * are placed by `stageRung` from where they sit.
  */
 const ROLE_RUNG: Partial<Record<StageRoleOrClose, ReferralStage>> = {
   qualified: "qualified",
@@ -84,56 +46,34 @@ const ROLE_RUNG: Partial<Record<StageRoleOrClose, ReferralStage>> = {
   lost: NOT_PROCEEDING,
 };
 
-/** The rung a stage's role stands for, or undefined. */
 function roleRung(stage: StageFlags): ReferralStage | undefined {
   const role = roleOf(stage);
   return role ? ROLE_RUNG[role] : undefined;
 }
 
-/** Whether a stage's role (or won or lost flag) is a rung of its own, so it needs no placing. */
+/** By its role, or its won or lost flag, so it needs no placing. */
 export const hasRung = (stage: StageFlags): boolean => roleRung(stage) !== undefined;
 
 /**
- * Exhaustive over `lead_status`: this is a `Record` keyed by the enum's own
- * union, so adding a value to `lead_status` fails the type check here until
- * someone decides what a partner should see for it.
- *
- * `converted` has no rung of its own — a converted lead's position is its
- * deal's, which is why `referralStage` needs both halves.
+ * `converted` has no rung of its own: a converted lead's position is its deal's, which is why
+ * `referralStage` needs both halves.
  */
 const LEAD_RUNG: Record<string, ReferralStage> = {
   [STAGE_KEY.start]: "received",
-  // We called, emailed or messaged and nobody has replied yet: the partner
-  // reads "We're reaching out", which tells them the introduction is in hand.
+  // Nobody has replied yet, but the introduction is in hand.
   [STAGE_KEY.attempted]: "reaching_out",
   [STAGE_KEY.reached]: "in_contact",
   [STAGE_KEY.meeting_booked]: "discovery_booked",
-  // The meeting-held stage is shown to the partner as "Discovery held", the
-  // same fact in the partner's own words.
   [STAGE_KEY.meeting_held]: "discovery_held",
   [STAGE_KEY.parked]: ON_HOLD,
   [STAGE_KEY.disqualified]: NOT_PROCEEDING,
 };
 
 /**
- * A stage whose role has no rung, or that has no role.
- *
- * Guessing forward is the dangerous direction — reading a new "Legal review"
- * stage as `won` would tell a partner they had earned a commission they had
- * not — so the floor is Qualified: a deal cannot exist without having been
- * qualified into one, which makes it the last rung statable truthfully.
- *
- * But the inverse matters too. If the new stage is a *terminal* one, calling it
- * Qualified shows a dead referral as live, and the partner waits on something
- * that ended. `pipeline_stages` already records which stages are won and lost,
- * so the flags decide it rather than the role.
- *
- * And a mid-pipeline one is placed, not floored, when we know where it sits.
- * Settings → Pipelines adds a stage at the end of the open run, after
- * Negotiation, so a "Contract signing" stage read as Qualified for as long as a
- * deal sat in it, and the partner watched it go backwards. It takes the rung of
- * the nearest stage with a rung at or before it in its own pipeline — never one
- * after it, and never Won, so the floor still holds.
+ * For a stage with no rung of its own. Never guess forward: reading an unknown stage as `won` would tell a
+ * partner they had earned a commission. The floor is Qualified, which every deal has passed. The won and
+ * lost flags decide a terminal stage, so a dead referral never reads as live. An open one takes the rung
+ * of the nearest stage with a rung at or before it in its pipeline, never one after it and never Won.
  */
 export interface StageFlags {
   role?: string | null;
@@ -141,7 +81,6 @@ export interface StageFlags {
   isLost?: boolean | null;
 }
 
-/** Where a stage sits in its pipeline, and where that pipeline keeps its stages that have a rung. */
 interface StagePlace {
   position: number;
   pipeline: readonly { role: string | null; position: number }[];
@@ -161,60 +100,46 @@ export function stageRung(flags: StageFlags = {}, place?: StagePlace): ReferralS
 interface ReferralPosition {
   /** The lead's status, if this referral began life as a lead. */
   leadStatus?: LeadStatus | null;
-  /** The slug of the stage its deal sits at, if it has been converted. */
+  /** If it has been converted. */
   dealStageSlug?: string | null;
-  /** That stage's role and terminal flags: what decides its rung. */
+  /** Its role and terminal flags decide its rung. */
   dealStageFlags?: StageFlags;
-  /** Where that stage sits, so an unmapped open stage is placed rather than floored. */
+  /** So an unmapped open stage is placed rather than floored. */
   dealStagePlace?: StagePlace;
 }
 
-/**
- * Where a referral stands, as one answer across both systems.
- *
- * The deal wins when there is one: once converted, the deal is the live record
- * and the lead's `converted` status is just a pointer to it. A referral that
- * converts therefore moves along one ladder without changing identity or losing
- * its history in the list.
- */
+/** The deal wins when there is one: once converted, the lead's status is only a pointer to it. */
 export function referralStage(position: ReferralPosition): ReferralStage {
   if (position.dealStageSlug) {
     return stageRung(position.dealStageFlags ?? {}, position.dealStagePlace);
   }
   const status = position.leadStatus;
   if (!status) {
-    // A deal-only referral with no stage should not be reachable — a deal
-    // always has a stage — but answering "qualified" is the truthful floor.
+    // The truthful floor for a deal with no stage, which should not happen.
     return "qualified";
   }
   if (status === STAGE_KEY.converted) {
-    // Converted, but its deal was not readable — most often because the deal
-    // was re-attributed to another partner, in which case its current stage is
-    // not this partner's to see. Qualification is the last thing we can state.
+    // Converted, but its deal was not readable, most often because it was re-attributed to another partner,
+    // whose stage is not this partner's to see. Qualification is the last thing we can state.
     return "qualified";
   }
   // A stage an admin added has no role: the lead is being worked, so the partner reads "In contact".
   return LEAD_RUNG[status] ?? "in_contact";
 }
 
-/** Terminal referrals are listed apart from the ones still moving. */
 export function isOpen(stage: ReferralStage): boolean {
   return stage !== NOT_PROCEEDING && stage !== "won";
 }
 
-/** Position on the ladder, for ordering and for a progress indicator. */
 export function rungIndex(stage: ReferralStage): number | null {
   if (stage === NOT_PROCEEDING || stage === ON_HOLD) return null;
   return LADDER_RUNGS.indexOf(stage);
 }
 
 /**
- * The lead stage behind each early rung — `LEAD_RUNG` read backwards — so the
- * workspace's own word for the stage is the partner's word for the rung.
- *
- * Not proceeding is not here: it is a disqualified lead and a lost deal alike,
- * so neither stage's label speaks for it, and it keeps the portal's own words.
- * On hold is not a rung, and keeps the portal's own words too.
+ * `LEAD_RUNG` read backwards, so the workspace's word for the stage is the partner's word for the rung.
+ * Not proceeding is both a disqualified lead and a lost deal, so it keeps the portal's own words, and so
+ * does On hold.
  */
 const RUNG_LEAD_STATUS: Partial<Record<LadderRung, LeadStatus>> = {
   received: STAGE_KEY.start,
@@ -224,18 +149,13 @@ const RUNG_LEAD_STATUS: Partial<Record<LadderRung, LeadStatus>> = {
   discovery_held: STAGE_KEY.meeting_held,
 };
 
-/** This instance's own words for the rungs, where it has any; the rest read from the catalogue. */
+/** Where it has any; the rest read from the catalogue. */
 export type RungWords = Partial<Record<ReferralStage, string>>;
 
 /**
- * A stage's name where it is the instance's own, or null where the portal has
- * a word for it: a stage whose role has a rung and that still carries the name
- * it was seeded with (`showsOwnName` false, migration 0137) reads the portal's
- * word, "Decision" rather than "Negotiation / Decision". Any other name is one
- * the instance chose, and a partner reads it as it stands, but only on an open
- * rung: a lost stage only ever reads "Not proceeding", because its name can
- * carry the reason, and a won stage only ever reads "Won", because its name can
- * promise the payment.
+ * Null where the portal has a word for it: a stage with a rung that still has its seeded name. A name the
+ * instance chose is shown as it stands, but only on an open rung: a lost stage's name can carry the reason
+ * and a won stage's can promise the payment.
  */
 export function ownStageName(stage: StageFlags & { name?: string | null; showsOwnName?: boolean | null }): string | null {
   if (!stage.name) return null;
@@ -243,18 +163,14 @@ export function ownStageName(stage: StageFlags & { name?: string | null; showsOw
 }
 
 /**
- * The instance's words for the ladder.
- *
- * An early rung takes the configured label of its lead stage; an open deal rung
- * the name of the pipeline's stage with that role, once renamed. `configuredStageLabel`
- * rather than `stageLabel`, so a workspace that configured nothing keeps the
- * partner's words ("Received", "Discovery held") instead of the CRM's ("New",
- * "Discovery sat").
+ * An early rung takes the configured label of its lead stage, an open deal rung the renamed name of the
+ * pipeline's stage with that role. `configuredStageLabel`, not `stageLabel`, so a workspace that
+ * configured nothing keeps the partner's words instead of the CRM's.
  */
 export function rungWords(
   labels: LeadStageLabels,
   stages: readonly { role: string | null; name: string; showsOwnName: boolean }[],
-  /** The portal's own word for a step (`portal_step_words`), over everything else. */
+  /** The portal's own word for a step (`portal_step_words`) wins over everything else. */
   own: readonly string[] = [],
 ): RungWords {
   const words: RungWords = {};
@@ -276,19 +192,8 @@ export function rungWords(
 }
 
 /**
- * The ladder in the four steps a partner follows: submitted, contacted, in
- * discussion, won (the brief of 13 October: "submitted, contacted, in
- * discussion, won or lost").
- *
- * The nine rungs stay the record, and the referral page still lists them with
- * their dates. They are too fine for a glance: "Discovery held", "Qualified" and
- * "Decision" are our own stages, and a partner on a phone wants to know whether
- * we are talking to their contact or not. So the rungs fold into four phases
- * here, once, rather than in each screen that draws them.
- *
- * On hold is parked after contact, so it sits in Contacted; the screens badge
- * it. Not proceeding is the fifth answer and has no step: it ends the journey
- * wherever it stopped.
+ * The nine rungs folded into the four steps a partner follows. On hold sits in Contacted; Not proceeding
+ * has no step and ends the journey wherever it stopped.
  */
 export const REFERRAL_PHASES = ["submitted", "contacted", "discussion", "won"] as const;
 
@@ -313,10 +218,8 @@ export function referralPhase(stage: ReferralStage): ReferralPhase {
 }
 
 /**
- * How far an ENDED referral got before it stopped, as a phase index. Fennec
- * keeps no stage history, so this reads what it can prove: a deal means it was
- * discussed, a held discovery likewise, and anything else ended after it was
- * submitted. Never further than the proof.
+ * Fennec keeps no stage history, so this reads only what it can prove: a deal or a held discovery means it
+ * was discussed, anything else ended after it was submitted.
  */
 export function endedPhaseIndex(referral: {
   dealId: string | null;

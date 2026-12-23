@@ -224,33 +224,6 @@
   font-size: 12px;
   color: var(--fx-muted);
 }
-.ai-policy-dialog h2 {
-  margin: 0;
-  font-size: 22px;
-}
-.ai-policy-dialog h3 {
-  margin: 24px 0 0;
-  font-size: 15px;
-}
-.ai-policy-dialog p {
-  line-height: 1.5;
-}
-.ai-policy-dialog label:not(.fx-choice) {
-  display: grid;
-  gap: 6px;
-  margin: 18px 0;
-  font-weight: 600;
-}
-.ai-policy-dialog .fx-choice {
-  margin: 14px 0;
-}
-.ai-policy-dialog .fx-hint + .fx-hint {
-  margin-top: 8px;
-}
-.ai-policy-dialog .ai-actions {
-  justify-content: flex-end;
-  margin-top: 20px;
-}
 /* The suite's one failure banner (ErrorNotice) is shaped for the top of a
    scrolling pane, where its bottom rule is what separates it from the content
    under it. In the composer's stack it needs the rule the whole way round. */
@@ -294,11 +267,4 @@
 }
 .ai-provenance p {
   margin: 0 0 4px;
-}
-.inbox-ai-status {
-  margin-top: 12px;
-  font-size: 13px;
-}
-.inbox-ai-status p {
-  margin: 6px 0;
 }

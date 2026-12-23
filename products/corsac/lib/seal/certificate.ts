@@ -11,13 +11,9 @@ import { deriveStatus, type DocumentStatus } from "@/lib/lifecycle";
 import { getObject } from "@/lib/storage";
 
 /**
- * Certificate of completion (spec §7), laid out as an audit log: a document
- * block, one party block per recipient, then the event log. Every value is
- * DERIVED from audit_events — one ordered read folded into party blocks and
- * log rows — never recomputed from live rows: the certificate cites what the
- * evidence chain recorded, timestamps included. Only identity/config data
- * (title, source hash, recipient roster, field labels, signature PNGs) comes
- * from rows.
+ * Every value is derived from audit_events, never recomputed from live rows: the certificate cites what the
+ * evidence chain recorded, timestamps included. Only identity and config data (title, source hash, roster,
+ * field labels, signature images) comes from rows.
  */
 
 export interface RecipientCard {
@@ -25,17 +21,15 @@ export interface RecipientCard {
   name: string;
   email: string;
   emailVerified: boolean | null;      // null = never entered the ceremony (CC, unsent)
-  /** The method the signer actually exercised, as recorded on their completion; absent before they finish. */
+  /** As recorded on their completion; absent before they finish. */
   authentication?: string | null;
   ip: string | null;
   userAgent: string | null;
-  /** "Name <email>" of the signer who passed this part on, when it was delegated (0028). */
   delegatedFrom?: string;
-  fieldValues: { label: string; value: string }[];   // completed values, from the log
+  fieldValues: { label: string; value: string }[];
   signatures: { label: string; png: Buffer }[];
 }
 
-/** One event-log row: the time and the sentence the log prints for it. */
 export interface CertificateEvent {
   at: Date;
   text: string;
@@ -44,7 +38,7 @@ export interface CertificateEvent {
 export interface CertificateData {
   documentId: string; title: string; filename: string;
   status: DocumentStatus; testMode: boolean;
-  outcomeReason: string | null;       // decline/void reason for terminal wording
+  outcomeReason: string | null;
   originalSha256: string; resultSha256: string;
   verifyUrl: string;
   recipients: RecipientCard[];
@@ -52,35 +46,28 @@ export interface CertificateData {
   generatedAt: Date;
 }
 
-// Event log wording
-
 /**
- * Per-field churn stays out of the log — a 30-field document would bury the
- * ceremony under 30 rows. The values themselves are printed in the party
- * blocks, and the events remain in the chain export either way.
+ * Per-field events stay out of the log, or they would bury the ceremony. The values are printed in the party
+ * blocks, and the events remain in the chain export.
  */
 const LOG_EXCLUDED: ReadonlySet<string> = new Set(["field_completed", "field_cleared"]);
 
 const contactLine = (c: { name: string; email: string }): string => `${c.name} <${c.email}>`;
 
 /**
- * A saved signature needs a proved mailbox. On a document that asked for no
- * code, the proof was the signer's own account, and the log says so rather
- * than leaving a reader to wonder what stood in for the code.
+ * On a document that asked for no code, the proof of the mailbox was the signer's own account, and the log
+ * says so.
  */
 const signedIn = (payload: Record<string, unknown>): string =>
   payload.provedBy === "account" ? ", signed in to their account" : "";
 
-/** A kept mark is a signature unless its event says initials (0041). */
+/** A kept mark is a signature unless its event says initials. */
 const markWord = (payload: Record<string, unknown>): string =>
   payload.kind === "initials" ? "initials" : "signature";
 
 /**
- * The person (or API key) an event's actor slot names, as " by …", for the
- * sender's acts the log attributes (create, send, contact edit, reminder, void).
- * Empty when the slot is: chains written before those carried an actor, and
- * the system's own acts (the next stage of a sequential document, a delegate's
- * invitation, the reminder sweep) never do.
+ * As " by …", for the sender's acts. Empty when the slot is: older chains and the system's own acts name
+ * nobody.
  */
 function byActor(actor: { name: string | null; email: string | null }): string {
   if (actor.name && actor.email) return ` by ${contactLine({ name: actor.name, email: actor.email })}`;
@@ -88,7 +75,7 @@ function byActor(actor: { name: string | null; email: string | null }): string {
   return one ? ` by ${one}` : "";
 }
 
-/** `who` is the recipient the event resolved to, when it resolved to one; `actor` is the event's actor slot. */
+/** `who` is the recipient the event resolved to; `actor` is the event's actor slot. */
 function eventText(
   type: string,
   payload: Record<string, unknown>,
@@ -98,8 +85,8 @@ function eventText(
   const to = who?.email ?? "recipient";
   switch (type) {
     case "created": return `Document created${byActor(actor)}`;
-    // Not "Email sent": the mail events after it say what became of the message,
-    // and on an instance with mail off nothing was emailed at all.
+    // Not "Email sent": the mail events after it say what became of the message, and with mail off nothing was
+    // emailed.
     case "sent": return `Invitation issued to ${payload.email ?? to}${byActor(actor)}`;
     case "email_accepted":
       return payload.relay
@@ -121,9 +108,8 @@ function eventText(
     case "access_code_failed": return `Access code failed for ${to} (${payload.attempts} attempts)`;
     case "access_code_set": return payload.reset ? `Access code reset for ${to}` : `Access code set for ${to}`;
     case "signature_adopted": return `Signature adopted by ${to}`;
-    // Non-attributive on purpose. The chain can prove a saved mark was applied
-    // in this verified session; it cannot prove the hand that first drew it was
-    // here today, and the certificate is the document a court actually reads.
+    // Non-attributive on purpose: the chain proves a saved mark was applied in this verified session, not that the
+    // hand that first drew it was here today.
     case "signature_reused":
       return `Previously saved ${markWord(payload)} applied by ${to}${signedIn(payload)} (saved ${new Date(String(payload.savedAt)).toISOString().slice(0, 10)})`;
     case "signature_remembered":
@@ -155,8 +141,6 @@ function eventText(
   }
 }
 
-// Derivation
-
 interface Fold {
   authMethod: string | null;
   emailVerified: boolean | null;
@@ -185,10 +169,8 @@ export async function buildCertificateData(
   if (events.length === 0) throw new Error(`document has no audit events: ${documentId}`);
 
   const folds = new Map<string, Fold>(rcps.map((r) => [r.id, emptyFold()]));
-  // Who a recipient row was at each point in the log. A delegation (0028)
-  // swaps the identity on the same row, so an event from before it belongs to
-  // the person named in `from`, not to whoever holds the row now. Seeded with
-  // today's identity, and with the first delegation's `from` where there is one.
+  // Who a recipient row was at each point in the log: a delegation swaps the identity on the same row, so an
+  // earlier event belongs to the person named in `from`.
   const identity = new Map<string, { name: string; email: string }>(
     rcps.map((r) => [r.id, { name: r.name, email: r.email }]),
   );
@@ -201,7 +183,6 @@ export async function buildCertificateData(
     identity.set(p.recipientId, p.from);
   }
   const byToken = new Map(rcps.filter((r) => r.signingToken).map((r) => [r.signingToken!, r.id]));
-  // fieldId → the value the log last recorded for it (a clear removes it).
   const values = new Map<string, string>();
   const log: CertificateEvent[] = [];
   let outcomeReason: string | null = null;
@@ -211,9 +192,8 @@ export async function buildCertificateData(
       recipientId?: string; subject?: string; reason?: string;
       fieldId?: string; value?: string;
     };
-    // otp_* carry the signing token instead of a recipient id. Edits after
-    // viewing are refused, so a rotated token is always the one the OTP was
-    // exercised on.
+    // otp_* carry the signing token instead of a recipient id. Edits after viewing are refused, so the token is
+    // always the one the OTP was exercised on.
     const recipientId = p.recipientId ?? (p.subject ? byToken.get(p.subject) : undefined);
     const f = recipientId ? folds.get(recipientId) : undefined;
 
@@ -224,7 +204,7 @@ export async function buildCertificateData(
       case "otp_failed":
         if (f && f.emailVerified === null) f.emailVerified = false;
         break;
-      case "recipient_completed": // the cited event: IP/UA (founder ruling)
+      case "recipient_completed": // the cited event: IP and user agent
       case "recipient_approved": // an approver's and a viewer's act is cited the same way
       case "recipient_acknowledged":
         if (f) {
@@ -258,7 +238,7 @@ export async function buildCertificateData(
     }
   }
 
-  // Everyone with a turn first (send order, then id for determinism), then CCs.
+  // In send order, then id for determinism; CCs last.
   const orderOf = (r: { orderIndex: number | null }) => r.orderIndex ?? Number.MAX_SAFE_INTEGER;
   const signers = rcps
     .filter((r) => isParticipantRole(r.role))
@@ -268,7 +248,6 @@ export async function buildCertificateData(
   const cards: RecipientCard[] = [];
   for (const r of [...signers, ...ccs]) {
     const f = folds.get(r.id)!;
-    // Reading order down the page: page, then top-to-bottom, then left-to-right.
     const mine = flds
       .filter((x) => x.recipientId === r.id)
       .sort((a, b) => a.page - b.page || a.y - b.y || a.x - b.x);
@@ -312,36 +291,31 @@ export async function buildCertificateData(
   };
 }
 
-// Rendering (pdfmake)
-
-// cwd is the product root in every runtime: next dev/start, the tsx worker,
-// vitest, and the Docker image (WORKDIR /app carries the full source tree).
+// cwd is the product root in every runtime, the Docker image included.
 const FONT_DIR = join(process.cwd(), "assets", "fonts", "inter");
 const INTER = {
   normal: join(FONT_DIR, "Inter-Regular.ttf"),
   bold: join(FONT_DIR, "Inter-SemiBold.ttf"),
 };
 pdfmake.setFonts({ Inter: INTER });
-// The certificate embeds only data: URIs and the inlined lockup; the two font
-// files are the only local reads pdfmake is ever allowed.
+// The two font files are the only local reads pdfmake is ever allowed.
 pdfmake.setUrlAccessPolicy(() => false);
 pdfmake.setLocalAccessPolicy((p) => p === INTER.normal || p === INTER.bold);
 
-// Read once at module load — the lockup is a shipped asset, not user input.
 const LOCKUP = readFileSync(
   join(process.cwd(), "packages", "brand", "assets", "den", "corsac-lockup-on-light.svg"),
   "utf8",
 );
 
-// Verify-page palette (spec §12.8 contrast floor): ink on warm ground.
+// The verify page's palette.
 const INK = "#221f1a";
 const BODY = "#3d372f";
 const MUTED = "#777068";
 const RULE = "#dcd7d0";
 const GROUND = "#faf8f5";
 const RED = "#96423a";
-// Stamp fills. White on each clears the §12.8 floor by the same margin the
-// verify page uses: 6.03:1 green, 6.97:1 amber, 6.69:1 red, 5.56:1 stone.
+// White on each clears the contrast floor, as on the verify page: 6.03:1 green, 6.97:1 amber, 6.69:1 red,
+// 5.56:1 stone.
 const GREEN = "#4c6b3f";
 const AMBER = "#6e5620";
 const STONE = "#6f675d";
@@ -366,7 +340,7 @@ const rule = (margin: [number, number, number, number]): Content => ({
   margin,
 });
 
-/** Printed on every certificate, whatever its status; quoted verbatim on the /limitations page. */
+/** Printed on every certificate, whatever its status; /trust says the same. */
 export const SEAL_DISCLAIMER =
   "The seal on this document is cryptographic tamper evidence applied via Corsac Sign. " +
   "It is not an eIDAS advanced or qualified electronic signature or seal.";
@@ -381,9 +355,8 @@ function outcomeLine(data: CertificateData): string | null {
 }
 
 /**
- * The stamp struck on the masthead. Test mode outranks the lifecycle — a test
- * artifact is never certified, whatever state it reached — and no branch below
- * can promote a non-completed document to the green fill.
+ * Test mode outranks the lifecycle: a test artifact is never certified. No branch below may give a document
+ * that is not completed the green fill.
  */
 type StampMark = "check" | "cross" | "bang" | "dot";
 
@@ -400,7 +373,7 @@ function stampOf(data: CertificateData): Stamp {
   }
 }
 
-/** The mark inside the pill — never a tick on a document that was not certified. */
+/** Never a tick on a document that was not certified. */
 function stampCanvas(mark: StampMark): CanvasElement[] {
   const line = { type: "polyline" as const, lineWidth: 1.7, lineColor: PAPER, lineCap: "round" as const };
   if (mark === "check") {
@@ -422,10 +395,8 @@ function stampCanvas(mark: StampMark): CanvasElement[] {
 }
 
 /**
- * A filled pill: the vector mark in the first cell, the word in the second,
- * both cells carrying the same fill so they read as one shape. The mark is
- * drawn rather than typed — Inter's glyph coverage is not a thing to bet the
- * masthead on.
+ * The mark is drawn, not typed, so it does not depend on Inter's glyph coverage. Both cells carry the same
+ * fill and read as one shape.
  */
 function stampBadge(stamp: Stamp): Column {
   const { label, fill } = stamp;
@@ -463,10 +434,8 @@ function stampBadge(stamp: Stamp): Column {
   };
 }
 
-/** A field's printed heading: the small-caps label above its value. */
 const fieldLabel = (label: string): Content => ({ text: label.toUpperCase(), style: "label" });
 
-/** What each recorded auth method means, in the words the certificate prints. */
 const AUTH_METHOD_LABELS: Record<string, string> = {
   email_link: "Email link",
   email_link_otp: "Email link and emailed one-time code",
@@ -513,10 +482,8 @@ function partyBlock(r: RecipientCard): Content {
     ),
   ];
 
-  // Identity + the first entry travel together: a page break between "Party B"
-  // and its values would strand the heading. Later entries stay individually
-  // whole but flow freely, so a party with many fields never overflows the
-  // page it starts on.
+  // Identity and the first entry stay together, or a page break would strand the heading. Later entries flow
+  // freely, so a party with many fields never overflows its page.
   return {
     stack: [
       { stack: [...identity, ...entries.slice(0, 1)], unbreakable: true },
@@ -529,8 +496,7 @@ function partyBlock(r: RecipientCard): Content {
 export async function renderCertificate(data: CertificateData): Promise<Buffer> {
   const content: Content[] = [];
 
-  // Masthead: shipped lockup left at chrome scale, stamp opposite (brand.md §1
-  // — the descriptor only ever appears via the asset, never as live text).
+  // The descriptor only ever appears through the asset, never as live text.
   const stamp = stampOf(data);
   content.push({
     columns: [
@@ -560,7 +526,7 @@ export async function renderCertificate(data: CertificateData): Promise<Buffer> 
   const outcome = outcomeLine(data);
   if (outcome) content.push({ text: outcome, bold: true, color: RED, margin: [0, 6, 0, 0] });
   if (data.testMode) {
-    // §8 copy, never "not legally binding".
+    // Never write "not legally binding".
     content.push({
       text: "TEST MODE: not intended for execution",
       bold: true,
@@ -571,8 +537,7 @@ export async function renderCertificate(data: CertificateData): Promise<Buffer> 
 
   content.push(rule([0, 14, 0, 14]));
 
-  // Document block: the title left (the file it was uploaded as beneath, when
-  // that says something the title does not), hashes and generation time right.
+  // The uploaded file's name only when it says something the title does not.
   content.push({
     columns: [
       {
@@ -605,12 +570,9 @@ export async function renderCertificate(data: CertificateData): Promise<Buffer> 
   content.push({ text: "Parties", style: "h2", margin: [0, 0, 0, 10] });
   for (const r of data.recipients) content.push(partyBlock(r));
 
-  // Event log: one row per chain event, in chain order.
   content.push({ text: "Event Log", style: "h2" });
   content.push({
     layout: {
-      // Hairline between rows, none at the outer edges — the log reads as a
-      // list, not a boxed table.
       hLineWidth: (i: number, node: { table: { body: unknown[] } }) =>
         i === 0 || i === node.table.body.length ? 0 : 0.5,
       hLineColor: () => RULE,
@@ -629,7 +591,7 @@ export async function renderCertificate(data: CertificateData): Promise<Buffer> 
     },
   });
 
-  // README "Status" and /limitations both promise this on every certificate.
+  // The README and /trust both promise this on every certificate.
   content.push(rule([0, 14, 0, 10]));
   content.push({ text: SEAL_DISCLAIMER, color: BODY, fontSize: 8 });
 
@@ -637,8 +599,6 @@ export async function renderCertificate(data: CertificateData): Promise<Buffer> 
     pageSize: "LETTER",
     pageMargins: [MARGIN, MARGIN, MARGIN, MARGIN],
     info: { title: `Certificate of completion: ${data.title}` },
-    // Warm bands top and bottom — the verify page's ground, so the printed
-    // artifact and the web view read as the same surface.
     background: (_page, size) => [
       {
         canvas: [

@@ -44,13 +44,12 @@ for your team only.
 | Mode | What happens |
 |---|---|
 | **Off** | People write every reply. |
-| **Drafts for human review** | People can ask the agent for a suggested reply or a summary. A person reviews and sends every reply. |
-| **Auto: the agent answers inside the evidence policy** | The agent answers visitors itself, citing approved knowledge, and hands the conversation to people when it cannot. |
+| **Drafts replies for people** | People can ask the agent for a suggested reply or a summary. A person reviews and sends every reply. |
+| **Answers visitors** (Auto) | The agent answers visitors itself, citing approved knowledge, and hands the conversation to people when it cannot. |
 
 An answer the agent writes cites the knowledge it rests on. When nothing it may use supports an answer, it does not
-guess: in Drafts it says why, and in Auto it hands the conversation to your team. Three switches per Auto inbox, all
-off by default, let it also write a few words without a citation: a reply to small talk, one clarifying question, and
-**Converse**, which can also offer to pass a question it cannot answer to your team. See
+guess: in Drafts it says why, and in Auto it hands the conversation to your team. **Talk between answers**, off by
+default, lets it also write a few words without a citation, and offer to pass a question it cannot answer to your team. See
 [Let the agent answer](/apps/culpeo/let-the-agent-answer).
 
 ## What needs Foxden Admin
@@ -58,6 +57,8 @@ off by default, let it also write a few words without a citation: a reply to sma
 AI in Culpeo goes through Admin: without Admin connected, the agent is off and drafts are not offered. Sign-in through
 Admin and the AI assistant connection also need Admin. Answering conversations, inboxes, the widget and knowledge all
 work without it.
+
+With Swift linked, an outreach sequence can send approved WhatsApp templates from Culpeo's number, and a mention in Swift's inbox can be handed to your team as a conversation.
 
 ## Limits
 

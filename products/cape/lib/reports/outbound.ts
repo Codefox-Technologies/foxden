@@ -4,40 +4,22 @@ import type { AgentFact } from "./agents";
 import { slotStart } from "./zone";
 
 /**
- * The outbound activity report (stage 10 P2, plan 07; migration 0064): one fact per `outbound_attempts` row, derived by
- * the Reports projector with the rest of its call (`./project.ts`), bucketed per client × agent × campaign × outcome ×
- * slot and rolled up by day. The definitions are written once, here (`classifyAttempt`, a table test):
- *
- *  - **Dialled**: placement `placed` or `unknown` — an unknown placement may have rung someone, so it is counted (ES-25),
- *    and said apart (`unknownPlacement`).
- *  - **Not dialled**: placement `never-executed` (the dial was decided, then refused or failed before anything was sent);
- *    shown apart, with its reason. A dial refused at the decision makes no attempt row and is not here.
- *  - **Connect**: dialled and answered with an agent there (`01` §1.2). **Abandoned**: answered, and the agent had gone
- *    (`answered-without-agent`, CB-21) — a dial, never a connect, counted apart. **Contact**: a connect whose wrap-up
- *    outcome carries the `contact` flag in the set the call was wrapped up under (`01` §1.3; review F4 I1 — not
- *    `humanAnswered`, which a Wrong number also carries) — so a voicemail machine or a wrong number is a connect, not a
- *    contact.
- *  - **Talk / hold**: the dialling agent's own measure (`./agents.ts`: the answer to her leave, less the caller's
- *    confirmed holds); unknown is never 0.
- *  - **Outcome**: the set's own label; "No wrap-up" for a connect with none yet. **Result**: busy, no answer, invalid
- *    number, failed (a network failure is one), cancelled (the agent hung up while it rang), or still open.
- *
- * A call counts in the slot it was dialled (`created_at`), on the day it was dialled in the reporting zone; a late
- * wrap-up re-derives the fact and restates that slot (LF-2). A pending attempt counts nowhere until it is decided.
+ * An unknown placement may have rung someone, so it is counted, and said apart. An answer with no agent there is a
+ * dial, never a connect. A contact needs the outcome's `contact` flag, not `humanAnswered`, which a wrong number also
+ * carries. Unknown talk is never 0. A call counts in the slot it was dialled.
  */
 export const NO_WRAPUP = "~";
 
-export type AttemptResult = "answered" | "abandoned" | "busy" | "no-answer" | "invalid" | "failed" | "cancelled" | "open";
-export interface AttemptClass { dialled: boolean; unknownPlacement: boolean; notDialled: boolean; abandoned: boolean; connected: boolean; contact: boolean;
+type AttemptResult = "answered" | "abandoned" | "busy" | "no-answer" | "invalid" | "failed" | "cancelled" | "open";
+interface AttemptClass { dialled: boolean; unknownPlacement: boolean; notDialled: boolean; abandoned: boolean; connected: boolean; contact: boolean;
   result: AttemptResult | null; outcome: string }
-/** An answer the customer gave with no agent left in the room (CB-21; it starts the 72 h lockout). */
-export const ANSWERED_WITHOUT_AGENT = "answered-without-agent";
+/** An answer the customer gave with no agent left in the room: it starts the 72 h lockout. */
+const ANSWERED_WITHOUT_AGENT = "answered-without-agent";
 
 const RESULTS: Record<string, AttemptResult> = { answered: "answered", busy: "busy", "no-answer": "no-answer", "invalid-number": "invalid",
   "network-failure": "failed", failed: "failed", "cancelled-by-us": "cancelled" };
 
-/** What one attempt counts as. `outcome` is the disposition's code here ('' not connected, `NO_WRAPUP` none yet). */
-export function classifyAttempt(a: { placement: string; result: string | null; resultDetail: string | null; disposition: string | null; contact: boolean | null }): AttemptClass {
+function classifyAttempt(a: { placement: string; result: string | null; resultDetail: string | null; disposition: string | null; contact: boolean | null }): AttemptClass {
   const dialled = a.placement === "placed" || a.placement === "unknown";
   const notDialled = a.placement === "never-executed";
   const answered = dialled && a.result === "answered";
@@ -56,11 +38,7 @@ type AttemptRow = { id: string; tenant_id: string; client_id: string; user_id: s
   from_number_id: string; created_at: Date; placement: string; result: string | null; result_detail: string | null; disposition: string | null;
   label: string | null; contact: boolean | null };
 
-/**
- * One call's attempt facts, now, from the engine's rows. `agents` are the call's agent facts as the projector derives them
- * in the same pass: talk and hold are the dialling agent's, given to the call's last connected attempt (a call is one
- * attempt in practice; were there two, the talk is not counted twice).
- */
+/** Talk goes to the call's last connected attempt, so it is never counted twice. */
 export async function attemptFactsOf(tx: Tx, interactionId: string, agents: AgentFact[]): Promise<AttemptFact[]> {
   const rows = await tx.execute<AttemptRow>(sql`
     SELECT a.id, a.tenant_id, a.client_id, s.user_id, a.campaign_id,
@@ -86,10 +64,8 @@ export async function attemptFactsOf(tx: Tx, interactionId: string, agents: Agen
   });
 }
 
-/** Whether a fact counts anywhere (a pending attempt does not, yet). */
 export const counts = (f: Pick<AttemptFact, "dialled" | "notDialled">) => f.dialled || f.notDialled;
 
-/** One slot's attempt buckets, folded from the facts alone. */
 export async function attemptBucketsOf(tx: Tx, tenantId: string, clientId: string, slot: Date) {
   const at = slot.toISOString();
   const rows = await tx.execute<Record<string, number | string>>(sql`
@@ -130,11 +106,6 @@ export const ZERO_SUMS: AttemptSums = { dials: 0, unknownPlacement: 0, notDialle
 export const addSums = (a: AttemptSums, b: AttemptSums): AttemptSums =>
   Object.fromEntries(Object.keys(ZERO_SUMS).map(k => [k, a[k as keyof AttemptSums] + Number(b[k as keyof AttemptSums] ?? 0)])) as unknown as AttemptSums;
 
-/**
- * A row's figures, every rate as its numerator and denominator (MP-3): connect rate = connects / dials, contact rate =
- * contacts / dials; talk is the connects whose talk is known (`timed` of them), and its average per contact over the
- * contacts whose talk is known.
- */
 export function outboundFigures(s: AttemptSums) {
   return { dials: s.dials, unknownPlacement: s.unknownPlacement, notDialled: s.notDialled, connects: s.connects, contacts: s.contacts,
     connectRate: { num: s.connects, den: s.dials, value: s.dials ? s.connects / s.dials : null, bound: null },

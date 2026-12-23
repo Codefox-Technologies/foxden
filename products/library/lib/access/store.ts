@@ -1,15 +1,10 @@
 /**
- * Where Library keeps Foxden Admin's access feed, folded: the `access_feed` row for Admin's origin
- * (0015), read and written by every process that decides access, the app and the collab service alike.
- * The shared runtime (`@codefox/shared/contracts/feed-runtime`) polls, folds and decides; this is its
- * store, so a revocation one process folds is the next decision of every other, and the row's trigger
- * tells the collab service to decide again for every open connection (collab/room.ts).
- *
- * - `load` is on every request's path, so it costs one primary-key read: the entries come back only
- *   when the row's `version` moved since this process last read them.
- * - `save` merges into what is stored, under the row's lock, with the fold's own merge (idempotent and
- *   order-independent), so two processes polling at once never lose each other's entries, and the
- *   cursor only moves forward. A save that adds nothing changes nothing, and announces nothing.
+ * Admin's access feed, folded, in the `access_feed` row that every process deciding access reads.
+ * - `load` is on every request's path: one primary-key read, the entries only when the row's `version`
+ * moved.
+ * - `save` merges under the row's lock with the fold's own merge, so two processes polling at once never
+ * lose each other's entries, and the cursor only moves forward. A save that adds nothing announces
+ * nothing.
  */
 import { eq, sql } from "drizzle-orm";
 import type { AccessFeedStore } from "@codefox/shared/contracts/feed-client.ts";
@@ -56,7 +51,6 @@ export function storedFeed(db: () => Db, origin: () => string | null): AccessFee
   };
 }
 
-/** The cursor stored for `origin`: how far the install has folded Admin's feed, whoever folded it. */
 export async function storedCursor(db: Db, origin: string): Promise<string> {
   const [row] = await db.select({ cursor: accessFeed.cursor }).from(accessFeed).where(eq(accessFeed.origin, origin));
   return row?.cursor ?? REVOCATION_CURSOR_START;

@@ -1,0 +1,25 @@
+{
+  "source": "docs https://docs.zernio.com/guides/error-handling.md (the envelope, read 2026-12-06), /ad-accounts/list-ad-accounts.md (409 ads_connection_required), /ad-audiences/add-users-to-ad-audience.md (403 ad_account_not_selected, 400 custom_audience_terms_not_accepted), /guides/rate-limits.md (the 429 body): each body built from the documented fields",
+  "exchanges": [
+    {
+      "request": { "method": "GET", "url": "https://zernio.com/api/v1/accounts?limit=1" },
+      "response": { "status": 401, "body": { "error": "The key is invalid, revoked or expired: zk-0123456789abcdef", "type": "authentication_error", "code": "invalid_credentials" } }
+    },
+    {
+      "request": { "method": "GET", "url": "https://zernio.com/api/v1/ads/accounts?accountId=0123456789abcdef00000002&adAccountId=act_0123456789" },
+      "response": { "status": 409, "body": { "error": "The account is inactive or needs reconnecting.", "type": "invalid_request_error", "code": "ads_connection_required" } }
+    },
+    {
+      "request": { "method": "GET", "url": "https://zernio.com/api/v1/ads/audiences?accountId=0123456789abcdef00000003&adAccountId=508877321" },
+      "response": { "status": 403, "body": { "error": "The ad account this request targets is not among the connection's selected ad accounts.", "type": "permission_error", "code": "ad_account_not_selected", "details": { "accountId": "0123456789abcdef00000003", "adAccountId": "508877321", "selectedAdAccountIds": [] } } }
+    },
+    {
+      "request": { "method": "GET", "url": "https://zernio.com/api/v1/ads/audiences?accountId=0123456789abcdef00000001&adAccountId=1234567890" },
+      "response": { "status": 403, "body": { "error": "Ads are not enabled for the team.", "type": "permission_error", "code": "ads_addon_required" } }
+    },
+    {
+      "request": { "method": "GET", "url": "https://zernio.com/api/v1/ads/audiences?accountId=0123456789abcdef00000004&adAccountId=1500123456" },
+      "response": { "status": 429, "headers": { "content-type": "application/json", "retry-after": "12" }, "body": { "error": "Rate limit exceeded. Please retry after 12 seconds.", "type": "rate_limit_error", "code": "rate_limited", "details": { "currentCount": 601, "limit": 600, "retryAfterSeconds": 12 } } }
+    }
+  ]
+}

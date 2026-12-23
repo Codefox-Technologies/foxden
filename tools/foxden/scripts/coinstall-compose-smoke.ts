@@ -7,7 +7,8 @@ import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { buildMultiPlan, ingressComposeYaml, type ExecContext, type ProductPlanInput } from "../src/commands/init/plan.ts";
-import { loadManifest } from "../src/manifest/load.ts";
+import { INSTALLABLE_IDS, UNTIL_LAUNCH, loadManifest } from "../src/manifest/load.ts";
+import { appRow, appsCompose, BOX_UPDATER_COMPOSE, parseRow } from "../src/stack/box-updater.ts";
 import { readEnvValues } from "../src/env/parse.ts";
 import { RealFs } from "../src/ports/fs.ts";
 import { composeBaseArgv, presentComposeFiles, readComposeEnv } from "../src/stack/compose.ts";
@@ -15,13 +16,14 @@ import { composeBaseArgv, presentComposeFiles, readComposeEnv } from "../src/sta
 const docker = Bun.argv[2] ?? "docker";
 const root = await mkdtemp(join(tmpdir(), "foxden-compose-"));
 const fs = new RealFs();
-const answers = { domain: "suite.example.test", adminEmail: "owner@example.test", basicAuthUser: "arctic", basicAuthPass: "smoke-test-only" };
+const answers = { orgName: "Example", domain: "suite.example.test", adminEmail: "owner@example.test", basicAuthUser: "arctic", basicAuthPass: "smoke-test-only" };
 const hash = await Bun.password.hash(answers.basicAuthPass, { algorithm: "bcrypt", cost: 4 });
 const baseFacts = { dockerPresent: true, daemonJsonExists: true, journaldCapPresent: true, cronMarkersPresent: [], envExists: false, envValues: {}, tier: "baseline", passphraseFileExists: false };
 interface Service {
   environment?: Record<string, string>;
   ports?: Array<{ host_ip?: string; published?: string; target?: number }>;
   network_mode?: string;
+  networks?: Record<string, { aliases?: string[] }>;
 }
 interface Model { name: string; services: Record<string, Service>; volumes?: Record<string, { name: string }> }
 
@@ -79,7 +81,11 @@ async function scenario(label: string, ids: string[], vcpu: number, ramGb: numbe
     const model = await compose(product.installDir, files.present, await readComposeEnv(fs, product.installDir));
     models.set(product.id, model);
     assert.ok(!model.services.caddy, "products must not claim the shared proxy ports");
-    assert.ok(model.services.updater, "updater must remain enabled");
+    assert.ok(!model.services.updater, "only the shared box updater should run");
+    assert.ok(product.plan.steps.some((s) => s.id === `${product.id}:box-updater`), "install must start the box updater");
+    const manifest = loadManifest(product.id);
+    const env = readEnvValues(await fs.readFile(join(product.installDir, ".env")));
+    assert.ok(env.get(manifest.updater!.secretEnv), "updater needs its own secret");
     for (const service of Object.values(model.services)) {
       for (const port of service.ports ?? []) {
         assert.equal(port.host_ip, "127.0.0.1", "product ports must stay on loopback");
@@ -90,6 +96,20 @@ async function scenario(label: string, ids: string[], vcpu: number, ramGb: numbe
     for (const volume of Object.values(model.volumes ?? {})) {
       assert.ok(!volumeNames.has(volume.name), "product data volumes must stay separate");
       volumeNames.add(volume.name);
+    }
+  }
+  const rows = plan.products.map((p) => parseRow(appRow(loadManifest(p.id), p.installDir))!);
+  const updaterDir = join(root, label, "foxden-updater");
+  await fs.mkdir(updaterDir);
+  await fs.writeFile(join(updaterDir, "compose.yml"), BOX_UPDATER_COMPOSE);
+  await fs.writeFile(join(updaterDir, "apps.compose.yml"), appsCompose(rows));
+  const boxModel = await compose(updaterDir, ["compose.yml", "apps.compose.yml"], { UPDATER_BOX_IMAGE: "updater:smoke" });
+  assert.deepEqual(Object.keys(boxModel.services), ["updater"]);
+  for (const row of rows) {
+    assert.ok(boxModel.services.updater!.networks?.[`app-${row.project}`]?.aliases?.includes("updater"));
+    if (row.drain) for (const kind of ["acks", "signal"]) {
+      const mount = boxModel.volumes?.[`drain-${row.appId}-${kind}`];
+      assert.ok(mount && volumeNames.has(mount.name), "updater drain volume must match the installed stack");
     }
   }
   const arctic = models.get("recall")!;
@@ -103,7 +123,26 @@ async function scenario(label: string, ids: string[], vcpu: number, ramGb: numbe
   assert.equal(app.MEMBERSHIP_ADMIN_URL, `${app.CODEFOX_AUTH_ISSUER}/people`);
   assert.equal(app.ARCTIC_SIGN_IN_MANAGED_BY, "Foxden server configuration");
   assert.notEqual(app.AUTH_SECRET, admin.APP_SECRET);
-  assert.equal(arctic.services.updater!.environment!.COMPOSE_PROFILES, "updater");
+  assert.equal(app.ARCTIC_UPDATER_URL, "http://updater:9010/cgi-bin");
+  for (const id of UNTIL_LAUNCH.filter((id) => models.has(id))) {
+    const services = models.get(id)!.services;
+    const runtime = services.app!.environment!;
+    assert.equal(runtime.CODEFOX_AUTH_ISSUER, app.CODEFOX_AUTH_ISSUER);
+    assert.ok(runtime.CODEFOX_AUTH_FEED_SECRET);
+    assert.equal(runtime.CODEFOX_AUTH_FEED_SECRET, admin[`FEED_SECRET_${id.toUpperCase()}`]);
+    assert.equal(runtime.BASE_URL, admin[`${id.toUpperCase()}_ORIGIN`]);
+    const library = models.get("library")!.services.app!.environment!;
+    assert.equal(runtime.LIBRARY_ORIGIN, library.BASE_URL);
+    assert.ok(runtime.LIBRARY_FILES_SECRET);
+    assert.equal(runtime.LIBRARY_FILES_SECRET, library[`FILES_SECRET_${id.toUpperCase()}`]);
+    assert.equal(runtime.SEED_OWNER_EMAIL, answers.adminEmail);
+    assert.ok(runtime.UPDATER_SECRET);
+    assert.equal(runtime.UPDATER_URL, "http://updater:9010/cgi-bin");
+    assert.ok(!services.worker!.environment!.UPDATER_SECRET);
+    for (const svc of [services.app!, services.worker!]) {
+      assert.ok(!svc.environment!.POSTGRES_PASSWORD && !svc.environment!.UPDATER_REGISTRY_TOKEN);
+    }
+  }
 
   // A larger host must not change the recorded capacity or credentials.
   const again = await Promise.all(inputs.map(async (i) => ({ ...i, facts: { ...i.facts, envExists: true,
@@ -130,9 +169,10 @@ async function scenario(label: string, ids: string[], vcpu: number, ramGb: numbe
 }
 
 try {
-  await scenario("one-bot", ["recall", "management"], 4, 8, 1);
-  await scenario("two-bots", ["recall", "management", "fennec"], 8, 16, 2);
-  await scenario("suite", ["recall", "management", "fennec", "pampas", "corsac", "communications"], 32, 64, 4);
+  await scenario("one-bot", ["recall", "management"], 3, 8, 1);
+  await scenario("two-bots", ["recall", "management", "fennec"], 4, 16, 2);
+  const privateInstalls = INSTALLABLE_IDS.filter((id) => UNTIL_LAUNCH.includes(id));
+  await scenario("suite", ["recall", "management", "fennec", "pampas", "corsac", "communications", "library", ...privateInstalls], 32, 64, 4);
   const edge = join(root, "ingress");
   await fs.mkdir(edge);
   await fs.writeFile(join(edge, "docker-compose.yml"), ingressComposeYaml());

@@ -10,16 +10,12 @@ import {
 import { clientIp, rateLimiter } from "@/modules/device/rate-limit";
 
 /**
- * `POST /api/device/code` — RFC 8628 §3.2, the start of `foxden login`.
- *
- * Unauthenticated by necessity: the caller is a CLI with no credential yet,
- * which is the entire point of the grant. What it gets back is worthless on
- * its own — a pending row that only a signed-in human can approve.
+ * RFC 8628 §3.2, the start of `foxden login`. Unauthenticated because the CLI has no credential yet; the
+ * pending row it gets back is worth nothing until a signed-in human approves it.
  */
 export const dynamic = "force-dynamic";
 
-/** Per-IP. Generous enough for a retry loop, tight enough that nobody fills
- * the table with pending rows for free. */
+/** Per IP: room for a retry loop, but nobody fills the table with pending rows. */
 const limiter = rateLimiter({ limit: 10, windowMs: 60_000 });
 
 export async function POST(request: Request) {
@@ -27,8 +23,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "slow_down" }, { status: 429 });
   }
 
-  // Cheap and idempotent, on the one path that creates rows: the table is
-  // short-lived by nature, so it gets swept where it grows.
+  // Swept here because this is the one path that creates rows.
   await pruneExpiredDeviceCodes(db).catch(() => {});
 
   const auth = await startDeviceAuthorization(db);
@@ -40,9 +35,7 @@ export async function POST(request: Request) {
       device_code: auth.deviceCode,
       user_code: displayCode,
       verification_uri: `${origin}/device`,
-      // RFC 8628 §3.3.1. The CLI prints this for a click; the code is still
-      // shown separately, because a terminal that mangles long URLs is the
-      // normal case and the typed path has to keep working.
+      // RFC 8628 §3.3.1. The code is still shown on its own, because terminals often mangle long URLs.
       verification_uri_complete: `${origin}/device?code=${encodeURIComponent(displayCode)}`,
       expires_in: Math.floor((auth.expiresAt.getTime() - Date.now()) / 1000),
       interval: POLL_INTERVAL_SECONDS,

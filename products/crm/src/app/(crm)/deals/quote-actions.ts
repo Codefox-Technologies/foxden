@@ -5,10 +5,14 @@ import { db } from "@/db/client";
 import { requireUser } from "@/lib/session";
 import { actionError, type ActionState } from "@codefox/shared/http/action";
 import { addBundleToQuote, addQuoteLine, createQuote, removeQuoteLine, updateQuote, updateQuoteLine } from "@/modules/proposals/quotes";
+import { getTranslations } from "next-intl/server";
+import { readQuoteBesideValue, takeQuoteValue } from "@/modules/proposals/deal-value";
+import { sendQuote } from "@/modules/proposals/quote-mail";
+import { sendQuoteToSign } from "@/modules/proposals/quote-sign";
+import type { Translate } from "@/modules/proposals/quote-print";
 import { deleteProposal } from "@/modules/proposals/service";
 import { quoteInputSchema, quoteLineInputSchema, quoteLineUpdateSchema, quoteUpdateSchema } from "@/modules/proposals/validation";
 
-/** Everything a quote change is visible on: the deal page, and the board's value. */
 function revalidateQuote(dealId: string): void {
   revalidatePath(`/deals/${dealId}`);
   revalidatePath("/deals");
@@ -79,14 +83,9 @@ export async function addBundleToQuoteAction(
     return actionError(err, "Could not add that bundle.");
   }
   revalidateQuote(dealId);
-  // `addBundleToQuote` puts a member the price list has no price for on the
-  // quote at zero rather than dropping it, and hands back the count precisely
-  // so somebody can say so. Thrown away here, the gap was only visible as a
-  // "0.00" among four-figure lines — indistinguishable from an item genuinely
-  // thrown in free — and the rep printed the document short.
-  // ponytail: a count, not the product names, and useActionState keeps it up
-  // until the next submit, so it lingers after the prices are filled in.
-  // Naming the products means widening the service's return for little gain.
+  // `addBundleToQuote` puts a member with no price on the quote at zero and hands back the count so somebody
+  // is told: otherwise it reads as an item thrown in free. A count, not names, and useActionState keeps it
+  // up until the next submit.
   return unpriced > 0
     ? {
         notice: `${unpriced} of these ${added} lines have no price on this list and were added at 0; set them before sending.`,
@@ -94,10 +93,7 @@ export async function addBundleToQuoteAction(
     : {};
 }
 
-/**
- * The line and quote edits are inline, so they take the value positionally and
- * return `{ error? }` — the same contract `InlineEdit` expects everywhere else.
- */
+/** Inline edits: the value is positional and the answer is `{ error? }`, the contract `InlineEdit` expects. */
 const QUOTE_LINE_FIELDS = ["description", "unit", "quantity", "unitPrice", "discountPct", "taxPct"] as const;
 type QuoteLineField = (typeof QUOTE_LINE_FIELDS)[number];
 
@@ -145,16 +141,9 @@ export async function removeQuoteLineAction(dealId: string, lineId: string): Pro
 }
 
 /**
- * Take a whole quote — or an uploaded proposal document — off the deal.
- *
- * `deleteProposal` rather than anything in `quotes.ts`, because the row that
- * most needs a way out is the uploaded one, and every quote write refuses those.
- * It is also where the draft-only rule lives, so this action and the MCP tool
- * cannot disagree about it; the panel simply does not draw the button on a
- * quote that has left draft.
- *
- * ponytail: an uploaded document's file is left on disk, per `deleteProposal`'s
- * own note — nothing serves it once the row naming it is gone.
+ * `deleteProposal` holds the draft-only rule and also takes uploaded documents, which every write in
+ * `quotes.ts` refuses. An uploaded document's file is left on disk; nothing serves it once its row is
+ * gone.
  */
 export async function removeProposalAction(
   dealId: string,
@@ -164,14 +153,48 @@ export async function removeProposalAction(
   try {
     await db.transaction((tx) => deleteProposal(tx, proposalId, user.id));
   } catch (err) {
-    // `deleteProposal` refuses a quote past draft in a sentence written for the
-    // rep reading it — "Only a draft quote can be removed. Mark it rejected
-    // instead." A `Promise<void>` action has nowhere to put that, so it reached
-    // the error boundary and replaced the deal page with "Something went wrong"
-    // and a hex digest. The UI never draws this button on a quote past draft, so
-    // the path needs a stale tab or an agent; it is still the difference between
-    // a sentence and a wall.
+    // `deleteProposal`'s refusal is a sentence for the rep; thrown from a `Promise<void>` action it would
+    // replace the page with an error.
     return actionError(err, "Could not remove that quote.");
+  }
+  revalidateQuote(dealId);
+  return {};
+}
+
+/**
+ * By mail to read (`sendQuote`) or to be signed (`sendQuoteToSign`). The answer names who it went to, or
+ * says why it did not go.
+ */
+export async function sendQuoteAction(dealId: string, quoteId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireUser();
+  const [t, tm] = await Promise.all([getTranslations("deals.page.quotes"), getTranslations("quoteDocument")]);
+  const input = { quoteId, contactId: String(formData.get("contactId") ?? ""), message: String(formData.get("message") ?? "").slice(0, 5000) };
+  const sender = { id: user.id, name: user.name, email: user.email };
+  let notice: string;
+  try {
+    if (formData.get("how") === "sign") {
+      const sent = await sendQuoteToSign(db, input, sender, tm as unknown as Translate);
+      notice = t(sent.emailed ? "sentToSign" : "sentToSignNoMail", { name: sent.name });
+    } else {
+      notice = t("sent", await sendQuote(db, input, sender, tm as unknown as Translate));
+    }
+  } catch (err) {
+    return actionError(err, t("sendFailed"));
+  }
+  revalidateQuote(dealId);
+  return { notice };
+}
+
+/** The figure is read again here, never taken from the page. */
+export async function takeQuoteValueAction(dealId: string): Promise<ActionState> {
+  const user = await requireUser();
+  try {
+    await db.transaction(async (tx) => {
+      const question = await readQuoteBesideValue(tx, dealId);
+      if (question) await takeQuoteValue(tx, dealId, question, user.id);
+    });
+  } catch (err) {
+    return actionError(err, "Could not change the value.");
   }
   revalidateQuote(dealId);
   return {};

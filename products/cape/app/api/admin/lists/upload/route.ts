@@ -6,10 +6,8 @@ import { uploadList } from "@/lib/lists/admin";
 export const dynamic = "force-dynamic";
 
 /**
- * `POST /api/admin/lists/upload` (plan 03 P6): the file as the raw body — `x-cape-file-name` and `x-cape-list-name`
- * (URI-encoded) say what it is called — streamed to disk as it arrives, never held whole (this path is left out of
- * `proxy.ts`, which would otherwise copy the body into memory and cut it at 10 MB). Admin only, same origin.
- *   201 { list }  ·  400 { code: "name_required" | "empty" }  ·  413 { code: "too_large" }  ·  415 { code: "old_excel" | "unsupported_format" }
+ * The file is the raw body, streamed to disk as it arrives and never held whole. This path is left out of `proxy.ts`, which
+ * would otherwise copy the body into memory and cut it at 10 MB. `x-cape-file-name` and `x-cape-list-name` are URI-encoded.
  */
 export async function POST(req: Request) {
   const user = await requireRole(req, "admin", true);

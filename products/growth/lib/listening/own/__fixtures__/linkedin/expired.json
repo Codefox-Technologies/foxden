@@ -1,0 +1,9 @@
+{
+  "source": "docs https://learn.microsoft.com/en-us/linkedin/shared/authentication/authorization-code-flow (an expired token answers 401) read 2026-12-04",
+  "exchanges": [
+    {
+      "request": { "method": "GET", "url": "https://api.linkedin.com/rest/organizationalEntityNotifications?q=criteria" },
+      "response": { "status": 401, "body": { "status": 401, "serviceErrorCode": 65601, "code": "REVOKED_ACCESS_TOKEN", "message": "The token used in the request has been revoked by the user" } }
+    }
+  ]
+}

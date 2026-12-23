@@ -5,12 +5,7 @@ import {
   type CursorPosition,
 } from "@codefox/shared/list/cursor.ts";
 
-/**
- * Corsac's keyset cursors: the shared `{ k, id }` cursor
- * (`@codefox/shared/list/cursor`) under this product's column name. Corsac
- * keysets on `created_at`, which is NOT NULL, so a null `k` is a position no
- * row can occupy — it decodes as "invalid" rather than as a NULL keyset.
- */
+/** Corsac keysets on `created_at`, which is NOT NULL, so a null `k` decodes as "invalid", not as a NULL keyset. */
 export function encodeCursor(row: { createdAt: Date; id: string }): string {
   return encodeSharedCursor({ k: row.createdAt, id: row.id });
 }
@@ -24,14 +19,8 @@ function toCreatedAt(
 }
 
 /**
- * Cursors issued before this product moved onto the shared one spelled the
- * keyset `createdAt`, not `k`. They are opaque and the docs say so, which is
- * exactly why a client may be holding one — mid-pagination across the deploy,
- * or persisted between runs — and a 400 on the next page is a worse answer
- * than reading the key it was minted with.
- *
- * Read-only and one-directional: nothing mints this shape any more, so this
- * can go once no live client can still be carrying one.
+ * Older cursors spell the keyset `createdAt`, not `k`, and a client may still hold one. Nothing mints this
+ * shape any more.
  */
 function decodeLegacyCursor(raw: string): { createdAt: string; id: string } | "invalid" {
   try {
@@ -46,18 +35,16 @@ function decodeLegacyCursor(raw: string): { createdAt: string; id: string } | "i
   }
 }
 
-/** null → no cursor; undecodable/misshapen input → "invalid" (caller 400s). */
+/** null: no cursor. "invalid": the caller answers 400. */
 export function decodeCursor(raw: string | null): { createdAt: string; id: string } | null | "invalid" {
   const decoded = toCreatedAt(decodeSharedCursor(raw));
   if (decoded !== "invalid" || raw === null) return decoded;
   return decodeLegacyCursor(raw);
 }
 
-/** Reads ?limit= (default 25, clamped to [1, 100]) and ?cursor= from a request URL. */
+/** Default 25, clamped to [1, 100]. */
 export function pageParams(url: URL): { limit: number; cursor: ReturnType<typeof decodeCursor> } {
-  // The limit only: the cursor goes back through this module's own decode, so
-  // the routes — which all read pageParams, not decodeCursor — get the legacy
-  // reading too.
+  // The limit only: the cursor goes through this module's own decode, which also reads older cursors.
   const { limit } = sharedPageParams(url);
   return { limit, cursor: decodeCursor(url.searchParams.get("cursor")) };
 }

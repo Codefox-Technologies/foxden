@@ -3,18 +3,9 @@ import { sql } from "drizzle-orm";
 import { enqueueAgentRun } from "@/lib/ai/agent";
 import type { Database } from "@/lib/db/client";
 import { recordSlack } from "@/lib/slack/record";
+import { announceConversationOpened } from "@/lib/suite-events/conversations";
 import { notify } from "./notifications";
-
-// What happens to a conversation when a customer writes, whatever channel they wrote from.
-//
-// Extracted when WhatsApp arrived as a second inbound channel (0021). Before that this was the tail of
-// `sendVisitorMessage` and nowhere else, which was fine while the web widget was the only way in. With two channels
-// it has to be one function: these five steps are a unit, and the failure mode of two copies is that somebody adds
-// a sixth step to one of them. The agent not being enqueued on one channel, or Slack not being told, is exactly the
-// kind of bug that only shows up for the customers using the newer channel.
-//
-// What stays with each caller is identity and idempotency, because those genuinely differ: the web widget has a
-// session token and dedupes per session, where WhatsApp has a phone number and dedupes on Meta's message id.
+import { noteOwnerLookup } from "./owner-notice";
 
 export type IncomingMessage = {
   conversationId: string;
@@ -27,14 +18,16 @@ export type IncomingMessage = {
   /** Whether this message created the conversation, and whether it reopened a resolved one — what Slack is told. */
   isNew: boolean;
   reopened: boolean;
+  /** False where only a person answers (email): no agent run is queued. */
+  agentAnswers?: boolean;
+  /** False where the sender is not who they say as far as anyone can tell: no client's owner is told they wrote. */
+  senderChecked?: boolean;
 };
 
 /**
- * Append the message, move the conversation on, and tell everything that needs to know.
- *
  * Caller is inside the transaction that owns the conversation lock. The order matters: the message exists before
- * anything references it, the conversation is reopened if it had been resolved, and the agent is enqueued last so a
- * run never sees a conversation mid-update.
+ * anything references it, a resolved conversation is reopened, and the agent is enqueued last so a run never sees a
+ * conversation mid-update.
  */
 export async function appendIncomingMessage(tx: Database, input: IncomingMessage): Promise<{ messageId: string }> {
   const messageId = randomUUID();
@@ -64,6 +57,9 @@ export async function appendIncomingMessage(tx: Database, input: IncomingMessage
     actorName: input.authorName,
     to: input.isNew ? "everyone" : "holder",
   });
-  await enqueueAgentRun(tx, input.conversationId);
+  // The suite hears that a conversation started (ids and the channel, never the message); inert without Admin.
+  if (input.isNew) await announceConversationOpened(tx, input.conversationId);
+  if (input.isNew && input.senderChecked !== false) await noteOwnerLookup(tx, input.conversationId);
+  if (input.agentAnswers !== false) await enqueueAgentRun(tx, input.conversationId);
   return { messageId };
 }

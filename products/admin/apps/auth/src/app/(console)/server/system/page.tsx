@@ -3,31 +3,34 @@ import Link from "next/link";
 import { CardBody, CardHeader, CardSep } from "@brand/react/Card";
 import { Card, Chip, buttonClass } from "@brand/react/controls";
 import { EmptyState } from "@brand/react/feedback";
-import { SettingsGroup, SettingsRow } from "@brand/react/Frame";
+import { KeyFacts, SettingsRow } from "@brand/react/Frame";
 import { Dot } from "@brand/react/Marks";
+import { Meter } from "@brand/react/Notice";
 import { Skeleton } from "@brand/react/Skeleton";
 import { IdentCell, Table, TBody, Td, Th, THead, Tr } from "@brand/react/Table";
+import { formatBytes, formatDuration } from "@codefox/shared/format";
 import type { AppId } from "@codefox/shared/contracts/events.ts";
-import { AppMark, appDisplayName } from "@/components/app-mark";
+import { SuiteHead } from "@brand/react/SuiteHead";
+import { appDisplayName } from "@/components/app-mark";
 import { DomainField } from "@/components/domain-check";
 import { RefreshStatus } from "@/components/refresh-status";
 import { DemoKeepsOff, ServerActionsOff } from "@/components/server-actions-off";
 import { ServerOpDialog } from "@/components/server-op";
 import { Disclosure } from "@/components/ui";
-import { SettingLink, WorkspaceHeader } from "@/components/workspace";
+import { WorkspaceHeader } from "@/components/workspace";
 import { env } from "@/config/env";
+import { readServerResources, usedPercent } from "@/lib/server-resources";
 import { requireAdmin } from "@/lib/session";
 import { isDemoVisitor, maySetUp } from "@/modules/signin/demo-door";
 import { loadWorkspace } from "@/lib/workspace";
 import { productName } from "@/lib/workspace-products";
-import { servesCliReleases } from "@/modules/cli-artifacts/service";
 import { controlState, tryControlRead } from "@/modules/server-control/client";
 import { healthView, sharedDomain, type HealthItem } from "@/modules/server-control/readers";
 
 export const metadata = { title: "System" };
 export const dynamic = "force-dynamic";
 
-/** A web address or an IP number in what the server saw: said only inside a row's details, never on the row. */
+/** An address the server saw is said only inside a row's details, never on the row. */
 const ADDRESS = /https?:\/\/[^\s)]+|\b\d{1,3}(?:\.\d{1,3}){3}(?::\d{1,5})?\b|\blocalhost\b/i;
 const ADDRESS_ANYWHERE = new RegExp(ADDRESS.source, "gi");
 
@@ -36,18 +39,14 @@ interface HealthGroup {
   state: HealthItem["state"];
   seen: string;
   todo: string | null;
-  /** Every product it is about, each with the page that deals with it for that product, when there is one. */
   products: { id: string; link: HealthItem["link"] }[];
-  /** The one page that deals with it, when it is the same for every product. */
   link: HealthItem["link"];
-  /** What the server saw where it names an address, for the row's details. */
   raw: { products: string[]; text: string }[];
 }
 
 /**
- * One row for one cause, whatever the product: the same failure in six products reads as one row naming the six. The
- * server's list keeps two products apart when the page that fixes it differs (each has its own settings), so this
- * puts them together again by what was seen, with an address taken out of the comparison.
+ * One row for one cause: the server's list keeps two products apart when the page that fixes it differs, so
+ * they are put together by what was seen, with addresses left out of the comparison.
  */
 function groupHealth(items: readonly HealthItem[]): HealthGroup[] {
   const causes = new Map<string, HealthItem[]>();
@@ -73,19 +72,12 @@ function groupHealth(items: readonly HealthItem[]): HealthGroup[] {
 
 const nameOf = (id: string) => appDisplayName(id as AppId);
 
-/** Names in a sentence: "A, B and C". */
 function named(ids: readonly string[]) {
   return ids.map(nameOf).reduce<string>((text, name, at) => (at === 0 ? name : `${text}${at === ids.length - 1 ? " and " : ", "}${name}`), "");
 }
 
-/**
- * One cause, one row: what it is about and for how many products, what was seen, what to do, the products by name
- * (each leads to its own page when the fix is one page a product) and the page that does it. Where what was seen
- * names an address, the row says so in a few words and keeps the server's own sentence behind "Details".
- */
 function healthRow(group: HealthGroup, at: number) {
   const technical = group.raw.length > 0;
-  // One page a product (each has its own settings): the names are the links, and the lead-in says what they open.
   const perProduct = group.link === null ? group.products.find((product) => product.link)?.link ?? null : null;
   return <Fragment key={at}>
     {at > 0 && <CardSep />}
@@ -113,10 +105,8 @@ function healthRow(group: HealthGroup, at: number) {
 }
 
 /**
- * The server's own check of itself: ports, disk, DNS, mail, each product's settings. It takes a while, so it arrives
- * after the rest of the page. What needs a person comes first, one row for each cause; what is optional or only a
- * reminder is folded under "Good to know" and is not counted; what passed is counted. The check is written for a
- * terminal, so its words are read by `healthView`, never pasted in.
+ * Takes a while, so it arrives after the rest of the page. The check is written for a terminal, so its words
+ * are read by `healthView`, never pasted in.
  */
 async function Health() {
   const view = healthView(await tryControlRead("doctor"));
@@ -139,22 +129,47 @@ async function Health() {
   </Card>;
 }
 
-/**
- * The server itself: what is wrong with it first, then the address everything is reached at, and the way to the
- * command-line tool. Its memory, disk and load are on Home, the one dashboard. With server actions on, the domain is
- * changed and the check is run from here (product owner: actions, not lines to copy).
- */
+const upFor = (seconds: number) => (seconds >= 86_400 ? `${Math.floor(seconds / 86_400)} ${seconds < 172_800 ? "day" : "days"}` : formatDuration(seconds, { minutes: true }));
+
+/** Load is jobs waiting for a processor, so it is read against the processor count. */
+async function Machine() {
+  const server = await readServerResources();
+  const busy = server.load === null || server.cpus === null ? null : Math.min(100, Math.round((server.load / server.cpus) * 100));
+  return <Card id="server">
+    <CardHeader title="This server" ruled />
+    <CardBody>
+      <div className="grid gap-5">
+        <div className="grid gap-x-8 gap-y-5 sm:grid-cols-3">
+        {server.memoryUsed !== null && server.memoryTotal !== null
+          ? <Meter label="Memory" value={server.memoryUsed} max={server.memoryTotal} low={server.memoryTotal * 0.8} high={server.memoryTotal * 0.9} optimum={0} aria-valuetext={`${usedPercent(server.memoryUsed, server.memoryTotal)}% · ${formatBytes(server.memoryUsed)} of ${formatBytes(server.memoryTotal)}`} />
+          : <p className="fx-hint">Memory: this server does not report it.</p>}
+        {server.diskUsed !== null && server.diskTotal !== null
+          ? <Meter label="Disk" value={server.diskUsed} max={server.diskTotal} low={server.diskTotal * 0.8} high={server.diskTotal * 0.9} optimum={0} aria-valuetext={`${usedPercent(server.diskUsed, server.diskTotal)}% · ${formatBytes(server.diskUsed)} of ${formatBytes(server.diskTotal)}`} />
+          : <p className="fx-hint">Disk: this server does not report it.</p>}
+        {busy !== null
+          ? <Meter label="Processors" value={busy} max={100} low={80} high={90} optimum={0} aria-valuetext={`${busy}% busy`} />
+          : <p className="fx-hint">Processors: this server does not report its load.</p>}
+        </div>
+        <KeyFacts
+          columns={2}
+          items={[
+            { label: "Running for", value: server.uptimeSeconds === null ? null : upFor(server.uptimeSeconds), figure: true, sub: server.cpus === null ? "Since its last restart" : `${server.cpus} ${server.cpus === 1 ? "processor" : "processors"}, since its last restart` },
+            { label: "Load, 1, 5 and 15 minutes", value: server.loads ? server.loads.map(n => n.toFixed(2)).join("  ·  ") : server.load === null ? null : server.load.toFixed(2), figure: true, sub: server.cpus === null ? undefined : `Under ${server.cpus} is comfortable` },
+          ]}
+        />
+      </div>
+    </CardBody>
+  </Card>;
+}
+
 export default async function SystemPage() {
   const [admin, { products }, control] = await Promise.all([requireAdmin(), loadWorkspace(), controlState()]);
-  // The playground's shared demo shows where each product is reached, and keeps the box's own check and its
-  // actions off: the server under it is a real one (`maySetUp`).
+  // The server under the demo is a real one: its check and its actions stay off for the visitor.
   const demo = isDemoVisitor(admin);
   const owner = maySetUp(admin);
   const canMove = owner && control.state === "on" && control.info.ops.includes("domain-set");
   const without = products.filter((product) => !product.href).length;
-  // Admin is a product on this server too, and the first address a person needs: it leads the table.
   const own = env().APP_ORIGIN;
-  // The domain the server was told, or the one every address is plainly under.
   const apex = process.env.CODEFOX_APEX?.trim() || sharedDomain([own, ...products.flatMap((product) => (product.href ? [product.href] : []))]);
 
   return (
@@ -175,6 +190,8 @@ export default async function SystemPage() {
         <Health />
       </Suspense>}
 
+      {!demo && <Machine />}
+
       <Card id="addresses">
         <CardHeader title={apex ? "Web address" : "Web addresses"} ruled aside={<span className="inline-flex flex-wrap items-center gap-3">
           {apex ? <code className="fx-code">{apex}</code> : <span>One for each product</span>}
@@ -184,20 +201,17 @@ export default async function SystemPage() {
           <THead><Tr><Th>Product</Th><Th>Address</Th></Tr></THead>
           <TBody>
             <Tr>
-              <Td><IdentCell lead={<AppMark appId="management" className="size-6" />} title={appDisplayName("management")} /></Td>
+              <Td><IdentCell lead={<SuiteHead app="management" tile size={24} />} title={appDisplayName("management")} /></Td>
               <Td><a className="admin-text-link" href={own}>{new URL(own).host}</a></Td>
             </Tr>
             {products.map((product) => <Tr key={product.id}>
-              <Td><IdentCell lead={<AppMark appId={product.id} className="size-6" />} title={productName(product.id)} /></Td>
+              <Td><IdentCell lead={<SuiteHead app={product.id} tile size={24} />} title={productName(product.id)} /></Td>
               <Td>{product.href ? <a className="admin-text-link" href={product.href}>{new URL(product.href).host}</a> : <span className="fx-hint">No address</span>}</Td>
             </Tr>)}
           </TBody>
         </Table>
       </Card>
 
-      {!demo && servesCliReleases() && <SettingsGroup>
-        <SettingLink href="/cli-access" icon="code" title="Command-line tool" description="Install codes for your team." />
-      </SettingsGroup>}
     </div>
   );
 }

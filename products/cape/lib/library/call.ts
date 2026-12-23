@@ -9,22 +9,12 @@ import { ownerWrapUpFirstSql } from "@/lib/engine/consult";
 import { OUTCOME_LABELS, type Outcome } from "@/lib/outbound/outcomes";
 
 /**
- * One call as Library reads it to file its notes (H14; `@codefox/shared/contracts/library-cape.ts`, app/api/suite/library/calls),
- * from the facts the suite feed carries too (lib/calls/suite-facts.ts).
- *
- * - **A closed customer call told to the suite under the organisation the read names** (`cape.call.ended`, which
- *   records it), else nothing, alike for each reason: a call never told (its client's Fennec link off, or switched on
- *   after it closed) is nobody's; a call told stays served when the link is switched off or on again, and is not once
- *   the link names another organisation; and never one whose number is on the never-send-to-AI list.
- * - **What a page is made of:** the owner's wrap-up outcome and note, and the summary and follow-up of the newest
- *   transcript, from a recording Cape keeps (never a quarantined one, which never leaves Cape). Never the transcript,
- *   the recording or the number.
- * - **Settled** when nothing more is coming: its wrap-up settled as Fennec's deliveries say (`wrapUpSettledSql`), no
- *   recording still importing (or 15 minutes past), and no AI work on it still running that moved in the last
- *   {@link AI_WAIT_HOURS} (measured from the work's last change of state, so a Retry pressed days later holds the call
- *   back again, and a gateway that is down never holds it back for good).
+ * Nothing, alike for each reason, unless the call was told to the suite under the organisation the read names. Never
+ * the transcript, the recording or the number, never a call on the never-send-to-AI list, and nothing from a
+ * quarantined recording. AI work holds a call back only for {@link AI_WAIT_HOURS} from its last change of state, so a
+ * gateway that is down never holds it for good.
  */
-export const AI_WAIT_HOURS = 6;
+const AI_WAIT_HOURS = 6;
 
 /** One closed customer call as Library reads it for `orgId`, or null: no such call, not a customer's, or another organisation's. */
 export async function callForLibrary(q: DbOrTx, orgId: string, interactionId: string, e: Env = env()): Promise<CapeCall | null> {

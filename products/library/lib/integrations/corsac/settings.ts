@@ -1,8 +1,6 @@
 /**
- * Settings, Corsac (design §14), an admin's: whose key Library holds (`GET /api/v1/me`,
- * warned about when it is a person's rather than the organisation service identity's), the templates the
- * organisation shares there, and the webhook address and events to register in Corsac. Corsac is asked
- * when the page is drawn, within the gate's budget; one that does not answer is said so, never waited on.
+ * Warns when the key is a person's rather than the organisation service identity's. Corsac is asked as the
+ * page is drawn, within the gate's budget; one that does not answer is said so, never waited on.
  */
 import { corsacEvents, env } from "@/lib/config/env";
 import { connection, CorsacError, whoAmI, type CorsacIdentity } from "./client";
@@ -14,7 +12,6 @@ export interface CorsacConnectionView {
   origin: string | null;
   identity: CorsacIdentity | null;
   templates: TemplateSummary[] | null;
-  /** Why Corsac could not be read, in words for the admin. */
   problem: string | null;
   webhookUrl: string;
   events: readonly string[];

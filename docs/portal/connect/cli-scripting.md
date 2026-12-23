@@ -71,6 +71,22 @@ A command that acts on a server needs to know which one:
 `foxden --agent` (with no command) prints a JSON guide to every command: its name, whether it runs on the server or on
 this machine, and a summary. `foxden help <command> --json` returns one command's usage.
 
+## Know where a value comes from before asking for it
+
+`foxden env` says, for every answer an install takes and every setting an app reads, who supplies it and where it
+comes from. It runs anywhere, with no server:
+
+```bash
+foxden env --products admin,fennec --agent            # every answer, with who, url, steps and what blank does
+foxden env --products admin --template > install.env  # the answers file: required lines set, optional ones commented
+foxden env GOOGLE_CLIENT_ID                            # one value
+```
+
+`who` is `foxden` (it makes the value: never supply it), `agent` (a default, or something readable on the machine,
+listed in `lookFirst`) or `person` (an account at a provider, with its `url` and `steps`). `foxden config list --json`
+carries the same `source` for every key on an installed server. See
+[Install with a coding agent](/self-host/with-an-agent).
+
 ## Keep secrets off the command line
 
 Anything on the command line can be read from the process list, so `foxden` never takes a secret as a flag value:

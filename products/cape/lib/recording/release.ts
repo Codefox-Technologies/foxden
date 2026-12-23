@@ -3,12 +3,8 @@ import { db } from "@/lib/db/client";
 import { logAccess } from "@/lib/admin/access-log";
 
 /**
- * Stage 5d review I5: Release from review. A recording is held for review (`quarantined`) when a sensitive-details pause
- * could not be placed in it — card or ID audio may be in it — and only admins can play it. An admin who has listened
- * may release it: it then has normal access (`imported`: the call's agent and leads can play it) and keeps its retention.
- * It is never sent to AI: its pause is still not placed, so `judge` refuses it (`pause_not_found`), and nothing queues it.
- * One transaction: the segment row (locked, still quarantined, not deleted), who/when/why on it, and the access-log row
- * — which says whether the call recorded during one of its pauses (`undone`, re-review M-2).
+ * A released recording is never sent to AI: its pause is still not placed, so `judge` refuses it. One transaction
+ * with the access-log row.
  */
 export async function releaseFromReview(actor: { userId: string; req: Request }, tenantId: string, segmentId: string, reason: string): Promise<"released" | "not_found" | "not_held"> {
   return db.transaction(async tx => {

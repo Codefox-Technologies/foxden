@@ -1,12 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { DbOrTx } from "@/db/client";
 
-/**
- * What the dashboard's campaign and industry filters offer (Bastian:
- * "trends and comparisons (periods, teams, regions, industries, campaigns,
- * lead sources)"): the values in use, most used first. A campaign is a call's
- * dialer campaign; an industry is the Vertical field of leads and companies.
- */
+/** The values in use, most used first. An industry is the Vertical field of leads and companies. */
 export async function filterChoices(db: DbOrTx): Promise<{ campaigns: string[]; industries: string[] }> {
   const [campaigns, industries] = await Promise.all([
     db.execute<{ v: string }>(sql`

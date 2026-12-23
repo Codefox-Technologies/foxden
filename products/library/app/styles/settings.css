@@ -1,4 +1,4 @@
-/* Settings (components/settings/SettingsFrame.tsx): the menu of its pages beside each one, the home's index, and each
+/* Settings (components/settings/SettingsFrame.tsx): the menu of its pages beside each one, and each
    page's sections in the column. Layout only, in chassis variables; the menu's own look is the den library's settings
    nav (kit/layout.css). */
 
@@ -7,15 +7,15 @@
 .lib-settings-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--fx-space-5); align-items: start; margin-top: var(--fx-space-6); }
 .lib-settings-content { min-width: 0; }
 .lib-settings-content > :first-child { margin-top: 0; }
-/* Below a desk the menu is one row that names this page and opens the list (the kit's picker). */
-.lib-settings-side { display: none; }
-.lib-settings-pick { display: block; }
-.lib-settings-pick > .fx-settings-nav { box-shadow: var(--fx-shadow-pop, none); }
-.lib-settings-out { margin-inline-start: auto; }
+/* Below a desk the menu is one row that names this page and opens the list (the library's SettingsMenu picker); from
+   1100px, not the kit's 1280, it is the side list, since Library's page has no rail beside it. */
+.lib-settings-layout > .fx-settings-desktop { display: none; }
+.lib-settings-layout > .fx-settings-mobile { display: block; }
+.lib-settings-layout > .fx-settings-mobile > .fx-settings-nav { box-shadow: var(--fx-shadow-pop, none); }
 @media (min-width: 1100px) {
   .lib-settings-layout { grid-template-columns: 208px minmax(0, 1fr); gap: var(--fx-space-10); }
-  .lib-settings-side { display: block; position: sticky; top: calc(var(--lib-topbar-h, 52px) + var(--fx-space-5)); max-height: calc(100dvh - var(--lib-topbar-h, 52px) - var(--fx-space-8)); overflow-y: auto; overscroll-behavior: contain; }
-  .lib-settings-pick { display: none; }
+  .lib-settings-layout > .lib-settings-side { display: block; position: sticky; top: calc(var(--lib-topbar-h, 52px) + var(--fx-space-5)); max-height: calc(100dvh - var(--lib-topbar-h, 52px) - var(--fx-space-8)); overflow-y: auto; overscroll-behavior: contain; }
+  .lib-settings-layout > .fx-settings-mobile { display: none; }
 }
 
 /* One measure for a settings page's cards and forms, so their right edges agree down the page. */
@@ -24,29 +24,12 @@
 
 @media (max-width: 639px) { .lib-settings .fx-form-section-description { max-width: none; } }
 
-/* The home: who you are, then a card of rows per part. A row's state sits at its end and never crowds its name. */
-.lib-settings-me { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--fx-space-3); margin-top: var(--fx-space-6); }
-.lib-settings-home > :is(.lib-settings-me, .lib-section, .lib-settings-foot) { max-width: 860px; }
-.lib-settings-home .lib-section { margin-top: var(--fx-space-6); }
-.lib-settings-home .fx-list-item + .fx-list-item { border-top: 1px solid var(--fx-line-soft); }
-.lib-settings-home .lib-section > h2 { margin-bottom: 0; }
-.lib-settings-home .fx-list-meta { color: var(--fx-muted); }
-.lib-settings-home > .lib-settings-foot { margin-top: var(--fx-space-5); }
-@media (max-width: 639px) { .lib-settings-home .fx-list-meta { display: none; } }
-
-/* A long form's Save (components/settings/SaveBar.tsx): its wrapper takes no box, so the suite's sticky action row
-   sticks within the form itself. */
-.lib-save-bar { display: contents; }
-
 .lib-settings .lib-section > h2 { margin-bottom: var(--fx-space-3); }
 /* A note under a preview or a list keeps a step of air above it. */
 .lib-settings .lib-section > :is(.lib-brand-preview, .lib-card-list, .lib-rows) + .fx-hint { margin-top: var(--fx-space-3); }
 /* A group inside a settings section is headed as a heading, in the display face one step under the section's: the
    12px muted label read as a caption, quieter than the hint beneath it. */
 :root[data-den="v9"] .lib-settings :is(legend, h3).lib-group-label { margin-bottom: var(--fx-space-1); padding: 0; font-family: var(--brand-font-display), sans-serif; font-size: 16px; color: var(--fx-ink); }
-/* A long form's Save stays in reach (the kit's sticky action row), at the form's own leading edge. */
-.lib-settings .lib-form-save { padding: var(--fx-space-3) var(--fx-space-4); margin-inline: calc(-1 * var(--fx-space-4)); }
-.lib-settings .lib-form-save > .fx-hint { margin-inline-end: auto; }
 /* A setting drawn as a card (Ask, Search): its switch and notes run the card's width. */
 .lib-settings .lib-setting-body { max-width: none; }
 .lib-settings .lib-setting-body > p { margin: 0; }
@@ -87,8 +70,6 @@
 
 /* A person's set-your-password link, made from their row menu, under the row's controls at the row's full width. */
 .lib-member-controls > .lib-person-link { flex-basis: 100%; }
-/* A link in a settings sentence (Admin's People page, the directory) wears the accent's ink, never the browser's blue. */
-.lib-settings-form p > a { color: var(--fx-accent-ink); }
 
 /* A list of switches (Connections, Links to other products): one card, a row per switch, ruled between. */
 .lib-settings .lib-switch-rows { margin: 0; padding: 0; list-style: none; }
@@ -113,11 +94,3 @@
     var(--fx-surface);
 }
 
-/* Room types (components/settings/RoomTypes.tsx): a row is its name, what it does in a sentence (read in ink and
-   whole: it is the row's point), then what it is for, quieter, on a line of its own. Its editor is two headed parts
-   under the name, each parted from what is above it by a rule. */
-.lib-room-types .fx-list-sub { white-space: normal; }
-.lib-room-types .fx-list-sub > span { display: block; }
-.lib-room-types .fx-list-sub > span:first-child { color: var(--fx-ink); }
-.lib-room-type-part { min-width: 0; margin: var(--fx-space-2) 0 0; padding: var(--fx-space-4) 0 0; border: 0; border-top: 1px solid var(--fx-line-soft); }
-.lib-room-type-part > .fx-hint { margin: 0; }

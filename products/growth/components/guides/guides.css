@@ -1,0 +1,100 @@
+/* Guides (the blog area): the list's thumbnails, the builder's file card and the cover picker. Tokens only. */
+
+/* ---------- a guide's thumbnail: its cover as a portrait, or a page with its kind ---------- */
+.growth-guide-thumb {
+  display: inline-grid;
+  flex: none;
+  inline-size: 44px;
+  block-size: 56px;
+  overflow: hidden;
+  border-radius: 4px 7px 7px 4px;
+  background: var(--brand-den-ground-light);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--fx-shadow-ink) 8%, transparent), 2px 2px 0 color-mix(in srgb, var(--fx-shadow-ink) 5%, transparent);
+}
+.growth-guide-thumb[data-size="lg"] { inline-size: 72px; block-size: 92px; }
+/* On a phone a list row stacks its facts under the name: a smaller book keeps clear of them. */
+@media (max-width: 600px) { .growth-guide-thumb:not([data-size="lg"]) { inline-size: 36px; block-size: 46px; } .growth-guide-thumb:not([data-size="lg"]) .growth-guide-thumb-page { gap: 3px; padding: 7px 5px 5px 8px; } }
+.growth-guide-thumb img { inline-size: 100%; block-size: 100%; object-fit: cover; }
+.growth-guide-thumb-page { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 9px 7px 7px 10px; background: var(--fx-surface); }
+.growth-guide-thumb-page::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; inline-size: 3px; background: var(--fx-accent); }
+.growth-guide-thumb-page i { display: block; inline-size: 70%; block-size: 4px; border-radius: 1px; background: var(--fx-accent-deep); opacity: .85; }
+.growth-guide-thumb-line { display: block; inline-size: 100%; block-size: 2px; border-radius: 1px; background: var(--fx-line-soft); }
+.growth-guide-thumb-line[data-short] { inline-size: 60%; }
+.growth-guide-thumb-page b { margin-block-start: auto; font-size: var(--fx-text-xs); line-height: 1; font-weight: 700; letter-spacing: .02em; color: var(--fx-accent-ink); }
+.growth-guide-thumb[data-size="lg"] .growth-guide-thumb-page { gap: 6px; padding: 14px 10px 10px 14px; }
+.growth-guide-thumb[data-size="lg"] .growth-guide-thumb-page b { font-size: var(--fx-text-xs); }
+
+/* ---------- the builder's file card: what people get ---------- */
+/* The download sits under the name, so a long name keeps its line beside a narrow column. */
+.growth-guide-file { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--fx-space-2) var(--fx-space-4); padding: var(--fx-space-3) var(--fx-space-4); border: 1px solid var(--fx-line-soft); border-radius: var(--fx-radius-lg); background: var(--fx-surface); }
+.growth-guide-file > :first-child { grid-row: span 2; }
+.growth-guide-file > :last-child { justify-self: start; }
+.growth-guide-file-words { display: grid; gap: 2px; min-width: 0; }
+.growth-guide-file-name { overflow-wrap: anywhere; font-weight: 600; color: var(--fx-ink); }
+.growth-guide-file-meta { color: var(--fx-muted); font-size: var(--fx-text-sm); }
+/* The library's framed reader: its own toolbar and a scrolling window of pages, kept short beside the form. */
+.growth-guide-pages { min-width: 0; --fx-pdf-viewport-height: 520px; }
+@media (max-width: 560px) { .growth-guide-pages { --fx-pdf-viewport-height: 420px; } }
+
+/* ---------- the cover: the picture as it shows, and its two buttons ---------- */
+.growth-guide-cover { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-3); }
+
+/* ---------- the email's line: what the email says, read back ---------- */
+.growth-guide-mail { display: grid; gap: var(--fx-space-2); margin: 0; padding: var(--fx-space-4); border-radius: var(--fx-radius-lg); background: var(--growth-canvas-ground); }
+.growth-guide-mail-subject { margin: 0; font-weight: 600; color: var(--fx-ink); }
+.growth-guide-mail-line { margin: 0; color: var(--fx-ink-2); white-space: pre-line; overflow-wrap: anywhere; }
+.growth-guide-mail-open { justify-self: start; }
+.growth-guide-mail-button { justify-self: start; padding: var(--fx-space-1) var(--fx-space-3); border-radius: var(--fx-radius); background: var(--fx-accent-fill); color: var(--fx-accent-fill-ink); font-size: var(--fx-text-sm); font-weight: 600; }
+
+/* ---------- the newsletter box: its form's topics and consent wording, read only ---------- */
+.growth-guide-box { margin: 0; padding: var(--fx-space-3) var(--fx-space-4); border-inline-start: 3px solid var(--fx-accent-line); background: var(--fx-panel); border-radius: 0 var(--fx-radius) var(--fx-radius) 0; color: var(--fx-ink-2); font-size: var(--fx-text-sm); }
+.growth-guide-box p { margin: 0; }
+.growth-guide-box p + p { margin-block-start: var(--fx-space-1); }
+
+/* ---------- a guide's requests: where each was asked ---------- */
+.growth-guide-host {
+  display: block;
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fx-text-sm);
+}
+/* On a phone a request is one line: where, how often and the newsletter; the host, the usual Delivered and the first download wait for a wider screen. */
+@media (max-width: 639px) {
+  .growth-guide-req-detail { display: none; }
+  td:has(> .growth-guide-req-detail:only-child) { display: none; }
+}
+/* The 7, 30 or 90 day sentence and its switch, on one line where there is room. */
+.growth-guide-results {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fx-space-3) var(--fx-space-6);
+  margin-block-end: var(--fx-space-6);
+}
+.growth-guide-results .growth-page-results-line { margin: 0; color: var(--fx-ink-2); }
+.growth-guide-results .growth-page-results-line b { color: var(--fx-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* ---------- Make a landing page, and the page editor's Make a guide: a button at the start of its row ---------- */
+.growth-guide-make { justify-self: start; }
+
+/* ---------- where it is shown: the line under the website's snippet, kept to a reading width ---------- */
+.growth-guide-site-line { max-inline-size: 72ch; margin: 0; }
+
+/* Guides: when the content column is narrow (the rail open on a laptop), Changed gives its room to the figures. */
+@media (min-width: 640px) and (max-width: 1179px) {
+  .growth-col-wide { display: none; }
+}
+
+/* A list's Show filter on a phone: every option a finger's height, and all of them inside the screen. */
+@media (max-width: 639px) {
+  .growth-list-filter .fx-seg-item { min-block-size: var(--fx-control-h); padding-inline: var(--fx-space-1); }
+}
+
+/* A list's phone form: the second line's parts stand apart by space and their bold labels, never a middle dot. */
+@container table (width < 640px) {
+  .growth-lined[data-stack="line"] tbody tr > td::after { content: none !important; }
+  .growth-lined[data-stack="line"] tbody tr > td:not(:first-child):not(:last-child) { margin-inline-end: var(--fx-space-3); }
+}

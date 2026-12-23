@@ -9,17 +9,8 @@ import { ModalFooter } from "@/components/modal";
 import { invitePartnerToPortalAction, type PortalInviteState } from "../portal-actions";
 
 /**
- * Issue (or re-issue) a portal invite.
- *
- * The link comes back to the screen as well as going out by email, for two
- * reasons: email is not configured in local development, and an admin sitting
- * with a partner on a call should be able to read it out rather than wait for a
- * delivery. It is shown once and not stored anywhere we could show it again —
- * only its hash exists after this render.
- *
- * When the send fails, the copy says so plainly. "Invited" while the mail
- * bounced is the one outcome worth engineering against: the owner walks away
- * believing the partner has access.
+ * The link is shown once, on screen as well as by email: only its hash exists after this render. When the
+ * send fails the copy says so, or the admin believes the partner has access.
  */
 export function PortalInviteForm({
   partnerId,
@@ -60,8 +51,7 @@ export function PortalInviteForm({
       ) : null}
 
       {state.link ? (
-        // A callout like the record pages': green when the mail went, the warn
-        // rule when it did not and the link is the admin's to pass on.
+        // Green when the mail went, the warn rule when it did not and the link is the admin's to pass on.
         <div
           role="status"
           className={cx(

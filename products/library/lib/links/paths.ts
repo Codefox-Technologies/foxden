@@ -1,29 +1,17 @@
 /**
- * Links between mirrored files by their paths (design §5.7, §7.3): a repository's docs link to each
- * other as `[runbook](../ops/runbook.md#restore)`, not by title, so a mirrored page keeps each such
- * link with its path as written (`links.target_path`, 0015) and the mirror resolves it to the page
- * that file is, as a link and a backlink like `[[Page]]`, with its anchor kept. A link to any mirrored
- * file counts, a PDF as much as a doc.
- *
- * A link's page is found from where the file that holds it is and where every file is, both of which
- * only `mirror_files` knows, and only once a run has finished (it is rewritten at the run's end, with
- * renames). So every run resolves its space's path links again at its end, in the transaction that
- * rewrites `mirror_files` (`lib/mirror/run.ts`): a link to a file the same push added, to one renamed
- * since, or from one renamed since, is right once the push is. A link to a path the mirror does not
- * hold (code, a file outside its globs, a deleted one) stays unresolved, and is never offered to be
- * written as a page: it names no title.
- *
- * Only a mirrored space keeps them: a relative link in any other doc names a file on someone's disk,
- * not a page.
+ * Links between mirrored files by their paths. A page keeps each such link as written
+ * (`links.target_path`), and every run resolves its space's path links again at its end, in the
+ * transaction that rewrites `mirror_files`, since only then is every file's place known. A path the mirror
+ * does not hold stays unresolved and is never offered to be written as a page: it names no title. In any
+ * other doc a relative link names a file on someone's disk, so it is not kept.
  */
 import { sql } from "drizzle-orm";
 import type { Tx } from "@/lib/db/client";
 import { lockLinks } from "./write";
 
 /**
- * Where a file at `from` (from the repository's root) points with `target`: `../x.md` from
- * `docs/a/b.md` is `docs/x.md`, and `/x.md` is the root's own. Null when it climbs out of the
- * repository, or names a folder rather than a file.
+ * From the repository's root, or from there with a leading `/`. Null when it climbs out of the repository,
+ * or names a folder rather than a file.
  */
 export function resolveFilePath(from: string, target: string): string | null {
   if (target.endsWith("/")) return null;
@@ -38,11 +26,7 @@ export function resolveFilePath(from: string, target: string): string | null {
   return parts.length ? parts.join("/") : null;
 }
 
-/**
- * Every path link written in a mirrored space's pages, pointed at the page its file is now (or at
- * nothing, when the mirror holds no file there), from `mirror_files` as this transaction sees it.
- * The caller has just rewritten `mirror_files`. Answers how many links changed.
- */
+/** The caller has just rewritten `mirror_files` in this transaction. Answers how many links changed. */
 export async function resolveMirrorLinks(tx: Tx, spaceId: string): Promise<number> {
   await lockLinks(tx, [spaceId]);
   const rows = (await tx.execute(sql`

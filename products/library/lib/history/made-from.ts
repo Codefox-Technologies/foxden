@@ -5,16 +5,10 @@ import { getPage } from "@/lib/pages/queries";
 import { readableSpace, type Viewer } from "@/lib/spaces/access";
 
 /**
- * What a version was made from (0058; build phase release 2, item 1): the page versions a caller said it built a
- * version from (`save_page`'s `made_from`), kept per version in `version_sources` and read back by `read_page`,
- * `page_history` and History, as a render's provenance is (lib/render/provenance.ts). It replaces a run id written
- * into a version's note: an agent saves its sources first, then the document naming them.
- *
- * - **Only versions the caller can read may be named**: a page in a space they read, a version it has, not purged,
- *   and for an agent identity not credential-flagged (an agent never reads one).
- * - **Reads never reveal a source the reader cannot open.** A source in a space they cannot read is left out, with
- *   no count and no title. A source since removed from the trash is named by the title it had, only to a reader
- *   who can read the space it was in when it was named; a source in the trash is named, and says so.
+ * The page versions a caller said it built a version from (`save_page`'s `made_from`). Only versions the
+ * caller can read may be named, and for an agent identity not a credential-flagged one. A source in a
+ * space the reader cannot read is left out, with no count and no title; one since removed is named only to
+ * a reader of the space it was in when it was named.
  */
 
 /** The most sources one version names. */
@@ -25,7 +19,6 @@ export interface SourceRef {
   version: number;
 }
 
-/** A source checked for a save: what `recordSources` keeps. */
 export interface CheckedSource {
   pageId: string;
   versionId: string;
@@ -126,7 +119,6 @@ export async function sourcesOf(db: DbOrTx, viewer: Viewer, pageId: string, numb
   return out;
 }
 
-/** A source as MCP answers it. */
 export const sourceJson = (s: MadeFromSource) => ({
   page_id: s.pageId,
   title: s.title,

@@ -6,24 +6,19 @@ import {
   peopleChangeRefusal as kitPeopleChangeRefusal,
   type FoldMember,
   type PeopleFoldPort,
+  type PeopleFoldResult,
   type Role,
 } from "@codefox/shared/access";
 import { centralDirectoryConfig, features } from "@/config/env";
 import type { DbOrTx } from "@/db/client";
 import { AgentAdminError, MembershipError, listMembers, setMemberActive, setMemberRole, setMemberSeesTeam, type FennecMember } from "@/modules/auth/members";
-import { liveGrants } from "./feed";
+import { liveGrants, removals } from "./feed";
 
-// Shared by the Next.js app, the worker and the standalone MCP process: no
-// `server-only` marker (see `./roster.ts`).
+// No `server-only` marker (see `./roster.ts`).
 
 /**
- * People managed in Codefox Admin (`PEOPLE_MANAGED_BY=admin`, FNC-497).
- *
- * Admin invites, sets each person's Fennec role and removes access; Fennec's
- * People page shows the roster and offers none of its own controls, and every
- * door to them — the server actions and the MCP tools — refuses with the
- * sentence below. Unset, nothing here says anything and Fennec manages its
- * people as it always has.
+ * With `PEOPLE_MANAGED_BY=admin`, every door to a people change here (the server actions and the MCP
+ * tools) refuses with the sentence below.
  */
 
 /** Why a people change is refused while Admin manages people, or null when Fennec does. */
@@ -35,11 +30,8 @@ export function peopleChangeRefusal(): string | null {
 }
 
 /**
- * What a Fennec grant's role word means here. Admin's words are `admin`,
- * `manager` and `member`; a manager is Fennec's member who sees the team
- * (`users.sees_team`, PLAT-07). An admin sees the team whatever the column
- * says, so it is left as it is (`seesTeam` absent). Null for any other word:
- * an unknown word changes nobody.
+ * Admin's `manager` is Fennec's member who sees the team. An admin sees the team whatever the column says,
+ * so `seesTeam` is left absent. Null for any other word: an unknown word changes nobody.
  */
 export function membershipFromGrant(word: string | null | undefined): { role: Role; seesTeam?: boolean } | null {
   switch (word) {
@@ -57,12 +49,9 @@ export function membershipFromGrant(word: string | null | undefined): { role: Ro
 type Membership = NonNullable<ReturnType<typeof membershipFromGrant>>;
 
 /**
- * Who the fold changes, and to what (pure): a person Admin grants a role whose
- * meaning differs from their row. Nobody Admin has no live grant for — the
- * feed says whether they are in, and an empty or stale fold must not demote
- * a team. Never the agent, whose role is fixed (`AgentAdminError`). Promotions
- * first, so Admin moving the admin badge from one person to another is not
- * refused as removing the last admin.
+ * Nobody without a live grant is changed: the feed says whether they are in, and an empty or stale fold
+ * must not demote a team. Never the agent, whose role is fixed. Promotions first, so moving the admin
+ * badge from one person to another is not refused as removing the last admin.
  */
 export function grantsToFold(
   members: Pick<FennecMember, "id" | "kind" | "role" | "seesTeam">[],
@@ -77,11 +66,8 @@ function sameMembership(m: Pick<FennecMember, "role" | "seesTeam">, to: Membersh
 }
 
 /**
- * The write side the shared fold borrows: one person's row made to say what
- * Admin granted, through the same services the People page used, so the
- * last-admin rule and the audit events hold, with Admin (no Fennec actor) as
- * the author. A refusal (`MembershipError`, `AgentAdminError`) is logged and
- * skipped by the kit: the last active admin stays admin until Admin grants
+ * Uses the same services as the People page, so the last-admin rule and the audit events hold, with no
+ * Fennec actor. A refusal is logged and skipped: the last active admin stays admin until Admin grants
  * somebody else first.
  */
 function foldPort(db: DbOrTx): PeopleFoldPort<FennecMember, Membership> {
@@ -95,40 +81,32 @@ function foldPort(db: DbOrTx): PeopleFoldPort<FennecMember, Membership> {
       if (to.seesTeam !== undefined) await setMemberSeesTeam(db, null, userId, to.seesTeam);
     },
     reactivate: (userId) => setMemberActive(db, null, userId, true),
+    removals,
+    // The People page's own switch: sessions ended, the last admin refused.
+    deactivate: (userId) => setMemberActive(db, null, userId, false),
     isRefusal: (e) => e instanceof MembershipError || e instanceof AgentAdminError,
   };
 }
 
-/** At a Codefox sign-in while Admin manages people: the assertion's `app_role` becomes the person's row. */
 export async function foldSignInRole(db: DbOrTx, userId: string, appRole: string): Promise<void> {
   if (!features.peopleFromAdmin()) return;
   await foldSignInRoleWith(foldPort(db), userId, appRole);
 }
 
 /**
- * Who Admin switches back on (pure): a person Fennec deactivated who holds a
- * live Fennec grant given AFTER that deactivation, in a word Fennec has a
- * meaning for. A grant older than the deactivation is the one Fennec already
- * overruled, so it re-enables nobody; and a revoked or expired grant is not
- * live, so it is not here at all. Admin taking access away never switches an
- * account off from here: that is the access feed's enforcement, at sign-in and
- * on every request (`decideAccess`), which leaves the row as it is.
+ * Only a grant given after the deactivation re-enables somebody: an older one is the grant Fennec already
+ * overruled. A revoked or expired grant is not live, so it is not here at all.
  */
 export function grantsToReactivate(
   members: Pick<FennecMember, "id" | "kind" | "disabledAt">[],
   grants: Map<string, { role: string; grantedAt: string }>,
 ): string[] {
-  // The kit's member type carries `role` for the fold; reactivation never reads it.
+  // The kit's member type carries `role`; reactivation never reads it.
   return kitGrantsToReactivate(members as (Pick<FennecMember, "id" | "kind" | "disabledAt"> & FoldMember)[], grants, membershipFromGrant);
 }
 
-/**
- * The worker's fold (`people.sync_from_admin`): every person's row brought to
- * the role Admin's live grant names, and a person Fennec deactivated switched
- * back on by a grant given since (audited "via codefox-admin"). Nothing while
- * Fennec manages people.
- */
-export async function syncRolesFromAdmin(db: DbOrTx): Promise<{ changed: number; refused: number; reactivated: number }> {
+/** Nothing while Fennec manages people. Each change is audited "via codefox-admin". */
+export async function syncRolesFromAdmin(db: DbOrTx): Promise<PeopleFoldResult> {
   if (!features.peopleFromAdmin()) return { changed: 0, refused: 0, reactivated: 0 };
   return foldPeopleFromAdmin(foldPort(db));
 }

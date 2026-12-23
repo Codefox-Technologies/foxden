@@ -1,10 +1,7 @@
 "use client";
 /**
- * A page's threads as a list (design §6.8): the live page's rail and sheet draw it, and so does a page that
- * is not drawn live. Open threads in the order given (a live page's in the order of their passages), the
- * ones no longer in the page at the end with where they were, and the resolved ones only when someone asks
- * ("Show resolved"), read then and again whenever the open list changes. A thread being started (`draft`)
- * comes first, with its passage and a field that has the focus.
+ * Threads whose passage is no longer in the page come last, with where they were. Resolved ones are read
+ * only when asked for, and again whenever the open list changes.
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { resolvedThreadsAction } from "@/app/(app)/p/[id]/comments/actions";
@@ -14,8 +11,7 @@ import { toastError } from "@/packages/brand/react/toast-store";
 import { Composer } from "./Composer";
 import { ThreadCard } from "./ThreadCard";
 
-export interface Draft {
-  /** What it is on: a passage, or a PDF's page. */
+interface Draft {
   quote: string | null;
   label: string;
   onSubmit: (body: string) => Promise<boolean>;
@@ -24,28 +20,25 @@ export interface Draft {
 
 export interface ThreadPanelProps {
   pageId: string;
-  /** Open threads, in the order they are drawn. */
   threads: readonly LiveThread[];
   me: { id: string } | null;
   canComment: boolean;
   canModerate: boolean;
   active?: string | null;
   onActivate?: (id: string) => void;
+  onJump?: (id: string) => void;
   /** On a live page: the threads whose passage is marked in the doc now. */
   placed?: ReadonlySet<string>;
   draft?: Draft | null;
-  /** What the list says before anyone has commented. */
   empty: string;
-  /** More, after the heading's line (the page's own "Comment on this page"). */
   children?: ReactNode;
-  /** More, after the open threads (a file's threads on another version). */
   after?: ReactNode;
   /** How many open threads the page has, where some are drawn elsewhere (a PDF's, on its pages); `threads`' count otherwise. */
   openCount?: number;
   onChanged?: () => void;
 }
 
-export function ThreadPanel({ pageId, threads, me, canComment, canModerate, active, onActivate, placed, draft, empty, children, after, openCount, onChanged }: ThreadPanelProps) {
+export function ThreadPanel({ pageId, threads, me, canComment, canModerate, active, onActivate, onJump, placed, draft, empty, children, after, openCount, onChanged }: ThreadPanelProps) {
   const [showResolved, setShowResolved] = useState(false);
   const [resolved, setResolved] = useState<LiveThread[] | null>(null);
   useEffect(() => {
@@ -83,6 +76,7 @@ export function ThreadPanel({ pageId, threads, me, canComment, canModerate, acti
       // Only an open thread's passage is marked in the doc, so a resolved one is never said to be out of place.
       unplaced={placed && !t.resolved ? t.kind === "text" && !placed.has(t.id) : false}
       onActivate={onActivate ? () => onActivate(t.id) : undefined}
+      onJump={onJump && placed?.has(t.id) ? () => onJump(t.id) : undefined}
       onChanged={onChanged}
     />
   );

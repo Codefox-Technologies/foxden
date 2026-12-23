@@ -15,6 +15,9 @@ from .spool import DeliverySpool
 
 LOGGER = logging.getLogger("acquisition-worker")
 
+# How long one campaign run may collect before it stops and reports partial.
+RUN_DEADLINE_SECONDS = 40 * 60
+
 
 class Worker:
     def __init__(self, settings: Settings, client: CRMClient, spool: DeliverySpool, adapter: LinkedInJobsAdapter) -> None:
@@ -74,7 +77,7 @@ class Worker:
         old["searchTerms"] = "|".join(sorted(terms))[:500]
         old["queryLocations"] = "|".join(sorted(locations))[:500]
 
-    def run_campaign(self, lease: Lease) -> None:
+    def run_campaign(self, lease: Lease, max_seconds: float = RUN_DEADLINE_SECONDS) -> None:
         progress = Progress()
         self.spool.start_run(lease.run_id, lease.lease_token, getattr(lease, "campaign_revision_id", None))
         heartbeat_stop = threading.Event()
@@ -84,7 +87,7 @@ class Worker:
         source_errors: list[str] = []
         successful_queries = 0
         throttle_error: str | None = None
-        deadline = time.monotonic() + 40 * 60
+        deadline = time.monotonic() + max_seconds
         try:
             try:
                 progress.spool_depth = self.spool.count()

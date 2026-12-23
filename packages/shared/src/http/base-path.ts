@@ -1,16 +1,11 @@
-// A product served under a path of a shared origin (the playground: Arctic at
-// <playground origin>/meet, Corsac at /sign) instead of at the root of its own
-// host. Opt-in at build time: `NEXT_PUBLIC_BASE_PATH=/meet` sets Next's `basePath`
-// and is inlined into server and browser code alike. Unset, every function here is
-// the identity, so a product built without it behaves exactly as before.
-//
-// Next prefixes what it owns (Link, router, redirect(), its assets). It does not
-// prefix a root-relative `fetch`, `EventSource`, `<a href>` or `window.location`,
-// and `new URL("/x", base)` drops the base's path: those are what this file is for.
-// Dependency-free, so a browser bundle can take it.
+// A product served under a path of a shared origin. `NEXT_PUBLIC_BASE_PATH=/meet` at build time sets Next's
+// `basePath`; unset, every function here is the identity.
+// Next prefixes what it owns (Link, router, redirect(), assets), but not a root-relative `fetch`, `EventSource`,
+// `<a href>` or `window.location`, and `new URL("/x", base)` drops the base's path: use these for those.
+// Dependency-free.
 
 /** "/meet" or "" (never a trailing slash). The literal `process.env.NEXT_PUBLIC_BASE_PATH` is what Next inlines. */
-export function basePathFromEnv(): string {
+function basePathFromEnv(): string {
   return normalizeBasePath(process.env.NEXT_PUBLIC_BASE_PATH);
 }
 
@@ -38,9 +33,8 @@ export function withoutBasePath(path: string, base: string = BASE_PATH): string 
 }
 
 /**
- * `path` on `base`, keeping the base's own path: `urlOn("https://h/sign", "/login")` is
- * https://h/sign/login, where `new URL("/login", "https://h/sign")` would be https://h/login.
- * An absolute `path` is returned as is.
+ * Keeps the base's own path: `urlOn("https://h/sign", "/login")` is https://h/sign/login, where `new URL` gives
+ * https://h/login. An absolute `path` is returned as is.
  */
 export function urlOn(base: string, path: string): URL {
   if (!path.startsWith("/") || path.startsWith("//")) return new URL(path, base);
@@ -50,11 +44,9 @@ export function urlOn(base: string, path: string): URL {
 }
 
 /**
- * In the browser, prefix root-relative URLs given to `fetch`, `EventSource`,
- * `XMLHttpRequest` and `navigator.sendBeacon`. Shared components (the bug-report
- * dialog, the palette, the update banner) call `fetch("/api/…")` and cannot know
- * where their product is mounted. Called once from the product's
- * `instrumentation-client.ts`, which runs before hydration; a no-op without a base.
+ * In the browser, prefix root-relative URLs given to `fetch`, `EventSource`, `XMLHttpRequest` and
+ * `navigator.sendBeacon`: shared components cannot know where their product is mounted. Call it from
+ * `instrumentation-client.ts`, which runs before hydration.
  */
 export function installBasePathShim(base: string = BASE_PATH): void {
   if (!base || typeof window === "undefined") return;

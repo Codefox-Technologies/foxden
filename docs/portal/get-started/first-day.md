@@ -32,9 +32,12 @@ company has no name, then **Get your workspace ready**. A finished step shows **
 ## Name your company
 
 1. On **Home**, type your **Company name**, and **Your name** if Admin asks for it.
-2. Select **Save and continue**. The name now shows in every app, on emails and on documents.
+2. Look at the **Country** and the **Time zone**, filled in from your browser, and change them if your company works
+   somewhere else. The apps you open from now on start with them, so none of them asks again.
+3. Select **Save and continue**. The name now shows in every app, on emails and on documents.
 
-Your logo, brand colour, paper size and support address are on **Workspace** › **Company**.
+Your logo, brand colour, paper size and support address are on **Workspace** › **Company**, with the country and time
+zone under **Where you work**.
 
 Read more: [Set your company's name and brand](/run-your-company/company).
 
@@ -67,20 +70,22 @@ Read more: [Set up outgoing email](/self-host/email).
 
 ## Check your apps are connected
 
-1. On **Home**, find the **Products** table.
-2. Check that every app shows **Running** under **Status**. An app that does not answer shows why, and
-   **Needs your attention** on **Home** says what to do.
+1. Open **Server** › **Products**.
+2. Check that every app shows **Running** or **Up to date** under **Status**. An app that does not answer is named at the
+   top of **Home**, with what to do.
+
+**To finish**, on the same page, lists what your apps still need, each thing once however many apps it holds back.
 
 ## Invite your team
 
 1. On **Home**, select **Invite someone**.
-2. Type the person's **Email**, and their **Name** if you want.
-3. Open **Product access** and give them a level in each app they need. Everything starts at **No access**.
-4. Select **Create invitation**. Admin shows the invitation link once.
-5. Copy the link and send it to the person yourself. Admin sends no invitation email. The link expires after 7 days.
+2. Type the people's **Email addresses**, one per line.
+3. Choose their level in each app, or select **Every app: Can use**. Everything starts at **No access**.
+4. Select **Invite and email**. Each person gets one email that leads to sign-in. To send the links yourself, select
+   **Make links only**. An invitation expires after 7 days.
 
-When they accept, they sign in with one of the ways in you set up. You change what each person can do later on
-**Workspace** › **People**.
+When they accept, they sign in with one of the ways in you set up and can open every app you gave them straight away. You
+change what each person can do later on **Workspace** › **People**.
 
 Read more: [Give people access to the apps](/run-your-company/people).
 
@@ -97,6 +102,16 @@ its AI features stay off.
 Each app starts with a limit of 500 calls a day and $100 per 30 days. Change them under **Limits and models**.
 
 Read more: [Turn on AI and watch what it costs](/run-your-company/ai).
+
+## Keep backups somewhere else too
+
+Every app is backed up on the server each night. This step puts a copy in storage of your own, so losing the server does
+not lose your data. It shows only when Admin can manage your server's backups.
+
+1. Open **Server** › **Backups**.
+2. Under **Off-site copy**, select **Set up**, and give the bucket and the key that may write to it.
+
+Read more: [Back up and restore](/self-host/backup).
 
 ## Connect your assistant
 

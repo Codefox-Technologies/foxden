@@ -1,39 +1,20 @@
 "use client";
 
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
-import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
+import type { PDFDocumentProxy, RenderTask, TextLayer } from "pdfjs-dist";
 import { buttonClass } from "@/packages/brand/react/controls";
 import { ChevronIcon, ZoomInIcon, ZoomOutIcon } from "@/components/icons";
 
 /**
- * A PDF drawn page by page in the browser with PDF.js (design §5.4: a PDF shows as pages, on a phone
- * too), pinned in package.json and bundled, never fetched from a CDN. After Corsac's `PdfPages`, cut
- * to what a preview needs, and made to read on a phone:
- *
- * - **The first page first.** Only page 1 is read before anything is drawn; every other page is laid
- *   out at page 1's size and takes its own when it is read, as it nears the screen.
- * - **Lazy, both ways.** A page is painted to its canvas when it comes within a screen of view, and let
- *   go (its canvas emptied, which is what frees the memory) when it is three screens away, so a long
- *   PDF on an older phone holds a handful of pages, never all of them. A canvas is also capped in
- *   pixels, which a zoomed page would otherwise blow through (iOS refuses a canvas over 16.7 million).
- * - **Fit to width, then zoom.** Pages are drawn to the column's width (on a phone, the screen's) and
- *   redrawn when it changes (a phone turned). Zoom is the page bar's, in steps; a zoomed page scrolls
- *   sideways inside the viewer, never the page around it. Pinching still zooms the whole screen.
- * - **Where you are.** The page bar floats at the foot of the screen while the PDF is on it: the page
- *   you are on, the one before and after, and the zoom.
- *
- * - **Comments** (design §6.8), when the page that draws it says so: `pageAside(n)` is
- *   drawn under page n (its threads), and `barItems(current)` in the page bar (Comment on the page you are
- *   on). A share or a room never passes either: a thread never reaches them (§8.4).
- *
- * The legacy build, main thread and worker alike (Corsac's finding): pdfjs 6's modern build calls
- * ES2026 methods a browser without them renders as blank pages, and only a polyfill inside the worker
- * file reaches the worker. PDF.js reads the file with range requests (app/api/files serves them), so a
- * long PDF's first page shows before the rest arrives.
- *
- * Its own data comes from Library too (app/api/pdfjs): a font a PDF names without embedding is drawn
- * from PDF.js' standard fonts, never from whatever the reader's machine has installed, and the CMaps,
- * ICC profiles and image decoders are there for the PDFs that need them.
+ * A PDF drawn page by page with PDF.js, bundled, never fetched from a CDN.
+ * - Only page 1 is read before anything is drawn; the others are laid out at its size until they are read.
+ * - A page is painted within a screen of view and its canvas emptied, which frees the memory, when three
+ * screens away. A canvas is capped in pixels: iOS refuses one over 16.7 million.
+ * - `pageAside` and `barItems` carry comments. A share or a room never passes either: a thread must never
+ * reach them.
+ * The legacy build, main thread and worker alike: pdfjs 6's modern build calls ES2026 methods, and a
+ * browser without them draws blank pages. Fonts, CMaps, ICC profiles and decoders come from Library
+ * (app/api/pdfjs), never from the reader's machine.
  */
 const MAX_WIDTH = 820;
 const ZOOMS = [1, 1.5, 2, 3];
@@ -43,10 +24,11 @@ const MAX_PIXELS = 8_000_000;
 const NEAR = "100% 0px";
 const FAR = "300% 0px";
 
+type Paint = { canvas?: RenderTask; text?: TextLayer };
 type Size = { width: number; height: number };
 
 /** `data` is where PDF.js' own data is served: app/api/pdfjs, or a share link's own copy on the rooms' origin. */
-export function PdfPages({
+function PdfViewer({
   src,
   title,
   data: dataBase = "/api/pdfjs",
@@ -56,16 +38,13 @@ export function PdfPages({
   src: string;
   title: string;
   data?: string;
-  /** Drawn under page n (1-based). */
   pageAside?: (n: number) => ReactNode;
-  /** Drawn at the end of the page bar, given the page you are on. */
   barItems?: (current: number) => ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const pdf = useRef<PDFDocumentProxy | null>(null);
   const canvases = useRef(new Map<number, HTMLCanvasElement>());
-  const tasks = useRef(new Map<number, RenderTask>());
-  const painted = useRef(new Set<number>());
+  const paints = useRef(new Map<number, Paint>());
   /** The pages within a screen of view: painted, and kept painted. */
   const near = useRef(new Set<number>());
   const [sizes, setSizes] = useState<Size[]>([]);
@@ -85,6 +64,7 @@ export function PdfPages({
     let loading: ReturnType<typeof import("pdfjs-dist").getDocument> | undefined;
     (async () => {
       const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+      if (cancelled) return;
       pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/legacy/build/pdf.worker.min.mjs", import.meta.url).toString();
       // Absolute: the worker fetches these, and a relative address would resolve against its script.
       const data = (dir: string) => new URL(`${dataBase}/${pdfjs.version}/${dir}/`, window.location.origin).href;
@@ -112,16 +92,13 @@ export function PdfPages({
     });
     return () => {
       cancelled = true;
-      tasks.current.forEach((t) => t.cancel());
-      tasks.current.clear();
-      painted.current.clear();
+      paints.current.forEach((_, n) => letGo(n));
       near.current.clear();
       pdf.current = null;
       void loading?.destroy();
     };
   }, [src, dataBase]);
 
-  // The column's width: pages are drawn to it, and redrawn when it changes (a phone turned).
   useEffect(() => {
     const el = box.current;
     if (!el) return;
@@ -132,13 +109,10 @@ export function PdfPages({
     return () => ro.disconnect();
   }, []);
 
-  // Paint what nears the screen, let go of what is far from it. A new width repaints what is near.
   useEffect(() => {
     const el = box.current;
     if (!count || !width || !el) return;
-    tasks.current.forEach((t) => t.cancel());
-    tasks.current.clear();
-    painted.current.clear();
+    paints.current.forEach((_, n) => letGo(n));
     const pageOf = (target: Element) => Number((target as HTMLElement).dataset.pdfPage);
     const nearby = new IntersectionObserver(
       (entries) => {
@@ -173,7 +147,6 @@ export function PdfPages({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [count, width]);
 
-  // The page you are on: the one across the middle of the screen.
   useEffect(() => {
     const el = box.current;
     if (!count || !el) return;
@@ -199,46 +172,67 @@ export function PdfPages({
   async function paint(n: number) {
     const doc = pdf.current;
     const canvas = canvases.current.get(n);
-    if (!doc || !canvas || painted.current.has(n)) return;
-    painted.current.add(n);
+    const layer = canvas?.parentElement?.querySelector<HTMLElement>(".lib-pdf-text");
+    const note = canvas?.parentElement?.querySelector<HTMLElement>(".fx-hint");
+    if (!doc || !canvas || !layer || !note || paints.current.has(n)) return;
+    // A previous zoom or a page that left and re-entered the viewport can finish late.
+    const paint: Paint = {};
+    paints.current.set(n, paint);
+    const current = () => paints.current.get(n) === paint;
     try {
       const page = await doc.getPage(n);
+      if (!current()) return;
+      if (!near.current.has(n)) return void paints.current.delete(n);
       const base = page.getViewport({ scale: 1 });
       // Laid out at page 1's size until now: a page of another size takes its own.
       const known = view.current.sizes[n - 1];
       if (known && (Math.abs(known.width - base.width) > 0.5 || Math.abs(known.height - base.height) > 0.5)) {
         setSizes((all) => all.map((s, i) => (i === n - 1 ? { width: base.width, height: base.height } : s)));
       }
-      if (!near.current.has(n) || !painted.current.has(n)) return void painted.current.delete(n);
-      let scale = (view.current.width / base.width) * Math.min(window.devicePixelRatio || 1, 3);
+      const fitScale = view.current.width / base.width;
+      let scale = fitScale * Math.min(window.devicePixelRatio || 1, 3);
       const pixels = base.width * base.height * scale * scale;
       if (pixels > MAX_PIXELS) scale *= Math.sqrt(MAX_PIXELS / pixels);
       const viewport = page.getViewport({ scale });
-      tasks.current.get(n)?.cancel();
       canvas.width = Math.floor(viewport.width);
       canvas.height = Math.floor(viewport.height);
       const canvasContext = canvas.getContext("2d");
-      if (!canvasContext) return;
-      const task = page.render({ canvas, canvasContext, viewport });
-      tasks.current.set(n, task);
-      await task.promise;
-      tasks.current.delete(n);
-      page.cleanup();
+      if (!canvasContext) throw new Error("Cannot draw the PDF page.");
+      paint.canvas = page.render({ canvas, canvasContext, viewport });
+      await paint.canvas.promise;
+      if (!current()) return;
+      delete paint.canvas;
       canvas.dataset.painted = "true";
+
+      // The text runs use CSS pixels, independent of the canvas's pixel ratio and memory cap.
+      const { TextLayer } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+      if (!current()) return;
+      const textViewport = page.getViewport({ scale: fitScale });
+      layer.style.setProperty("--total-scale-factor", String(fitScale * page.userUnit));
+      paint.text = new TextLayer({ container: layer, viewport: textViewport, textContentSource: page.streamTextContent() });
+      await paint.text.render();
+      if (!current()) return;
+      if (!layer.textContent?.trim()) note.textContent = "No selectable text on this page. It may be a scan.";
+      delete paint.text;
+      page.cleanup();
     } catch (e) {
-      painted.current.delete(n);
-      tasks.current.delete(n);
-      if (!(e instanceof Error && e.name === "RenderingCancelledException")) console.error(e);
+      if (!current()) return;
+      console.error(e);
+      note.textContent = canvas.dataset.painted ? "Text is unavailable on this page." : "This page could not be displayed.";
     }
   }
 
-  /** Empties a far page's canvas: a zero-sized canvas is how a browser gives its memory back. */
+  /** Release both layers together, including work in progress when the reader zooms or scrolls away. */
   function letGo(n: number) {
+    const paint = paints.current.get(n);
+    if (!paint) return;
+    paints.current.delete(n);
+    paint.canvas?.cancel();
+    paint.text?.cancel();
     const canvas = canvases.current.get(n);
-    tasks.current.get(n)?.cancel();
-    tasks.current.delete(n);
-    painted.current.delete(n);
-    if (!canvas || !canvas.dataset.painted) return;
+    if (!canvas) return;
+    canvas.parentElement?.querySelector(".lib-pdf-text")?.replaceChildren();
+    canvas.parentElement?.querySelector(".fx-hint")?.replaceChildren();
     canvas.width = 0;
     canvas.height = 0;
     delete canvas.dataset.painted;
@@ -265,16 +259,17 @@ export function PdfPages({
             const height = Math.round((base.height * width) / base.width);
             return (
               <Fragment key={i + 1}>
-                <div data-pdf-page={i + 1} className="lib-pdf-page" style={{ width, height }}>
+                <div data-pdf-page={i + 1} className="lib-pdf-page" style={{ width }} role="group" aria-label={`Page ${i + 1} of ${count}`} tabIndex={0}>
                   <canvas
-                    aria-label={`Page ${i + 1} of ${count}`}
-                    role="img"
+                    aria-hidden="true"
                     ref={(el) => {
                       if (el) canvases.current.set(i + 1, el);
                       else canvases.current.delete(i + 1);
                     }}
                     style={{ width, height }}
                   />
+                  <div className="lib-pdf-text" />
+                  <div className="fx-hint" />
                 </div>
                 {pageAside?.(i + 1)}
               </Fragment>
@@ -314,4 +309,9 @@ export function PdfPages({
       )}
     </div>
   );
+}
+
+/** A different file must start with empty layers, even if it has the same number of pages. */
+export function PdfPages(props: Parameters<typeof PdfViewer>[0]) {
+  return <PdfViewer key={props.src} {...props} />;
 }

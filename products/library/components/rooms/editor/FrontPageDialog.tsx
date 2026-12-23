@@ -29,13 +29,6 @@ import { caught } from "../failed";
 import { designWords, savedWhere, type DesignOutlook } from "./design-words";
 import e from "./editor.module.css";
 
-/**
- * A custom front page, made from the room (owner, lib/rooms/front-design.ts).
- * One dialog, four ways in, each a plain choice that opens its own short step: a page the company already has, one
- * of its saved layouts, HTML uploaded or pasted, or a first design drafted by AI from what the room holds. Every way
- * ends with a normal interactive page in the room's space, set as the page that opens the room.
- */
-
 type Way = "choose" | "layout" | "html" | "ai";
 
 const WAYS: Array<{ way: Way; icon: IconName; title: string; hint: string }> = [
@@ -55,15 +48,12 @@ export function FrontPageDialog({
   outlook,
   previous,
 }: {
-  /** What the AI way has to work with here: an empty room and a missing brand colour are said before it is pressed. */
   outlook: DesignOutlook;
-  /** The custom front page this one replaces, when there is one: it leaves the room, since it was only there to open it. */
   previous: { id: string; title: string } | null;
   roomId: string;
   roomName: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** The room's own interactive pages that are not its front page. */
   inRoom: Array<{ id: string; title: string }>;
   /** Null when AI can draft here; else why not, in a sentence. */
   ai: string | null;
@@ -118,7 +108,7 @@ export function FrontPageDialog({
         const left = "dropped" in done && done.dropped ? ` ${done.dropped === 1 ? "One thing it names on another site was" : `${done.dropped} things it names on other sites were`} left out: a room's pages load nothing from elsewhere.` : "";
         return void toast(`Saved as a draft front page. People keep the front page they have until you use this one.${left}`, { tone: "success" });
       }
-      // A page made here replaces the one before it, which was in the room only to open it: that one goes out (it stays in the library). Choosing among pages already in the room moves the mark and takes nothing out.
+      // A page made here replaces the one before it, which leaves the room but stays in the library. Choosing a page already in the room takes nothing out.
       const gone = previous && "pageId" in done && done.pageId ? await caught("The page before it stayed in the room", removeItemAction(roomId, previous.id)) : null;
       const before = gone && !gone.error ? ` ${previous!.title} is out of the room; it is still in your library.` : "";
       const dropped = "dropped" in done && done.dropped ? ` ${done.dropped === 1 ? "One thing it names on another site was" : `${done.dropped} things it names on other sites were`} left out: a room's pages load nothing from elsewhere.` : "";

@@ -1,0 +1,59 @@
+{
+  "source": "docs https://learn.microsoft.com/en-us/linkedin/shared/authentication/authorization-code-flow, /consumer/integrations/self-serve/sign-in-with-linkedin-v2, /marketing/community-management/shares/posts-api, /shares/images-api, /organizations (organizationAcls), read 2026-12-02",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.linkedin.com/rest/images?action=initializeUpload",
+        "headerIncludes": {
+          "linkedin-version": "202611"
+        },
+        "bodyIncludes": [
+          "urn:li:person:abcDEF123"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "value": {
+            "uploadUrlExpiresAt": 1764662400000,
+            "uploadUrl": "https://www.linkedin.com/dms-uploads/sp/v2/D4E10AQ/uploaded-image/0?ca=vector_feedshare&cn=uploads",
+            "image": "urn:li:image:C4E10AQFoyyAjHPMQuQ"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "PUT",
+        "url": "https://www.linkedin.com/dms-uploads/sp/v2/D4E10AQ/uploaded-image/0?ca=vector_feedshare&cn=uploads"
+      },
+      "response": {
+        "status": 201,
+        "body": ""
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.linkedin.com/rest/posts",
+        "headerIncludes": {
+          "x-restli-protocol-version": "2.0.0",
+          "linkedin-version": "202611"
+        },
+        "bodyIncludes": [
+          "\"author\":\"urn:li:person:abcDEF123\"",
+          "\"media\":{\"id\":\"urn:li:image:C4E10AQFoyyAjHPMQuQ\",\"altText\":\"A pine stool\"}",
+          "\"lifecycleState\":\"PUBLISHED\""
+        ]
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "x-restli-id": "urn:li:share:6844785523593134080"
+        },
+        "body": ""
+      }
+    }
+  ]
+}

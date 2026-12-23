@@ -10,11 +10,8 @@ import { CardSettingForm } from "../card-setting-form";
 import { setStageNeedsCompanyAction, setStageRoleAction } from "./actions";
 
 /**
- * The Won or Lost column's ⋯ on the board, for an admin: how many
- * days a closed opportunity stays on the board (`closed_on_board_days`), the
- * same setting as set_setting; on a Won column, whether a win needs a
- * company (DEAL-16), as update_stage needsCompany; and making it an open
- * stage again (DEAL-15), as update_stage role null, refused once it is used.
+ * For an admin: `closed_on_board_days`; on a Won column, whether a win needs a company; and making it an
+ * open stage again, refused once it is used.
  */
 export function ClosedColumnMenu({ stage, closedDays }: { stage: { id: string; name: string; isWon: boolean; needsCompany?: boolean }; closedDays: number }) {
   const t = useTranslations("deals.list.board");

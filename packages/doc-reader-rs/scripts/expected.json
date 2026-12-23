@@ -1,0 +1,459 @@
+{
+  "file": {
+    "DOCX bomb: ~200M characters (the 491 KB file of 21 Oct)": {
+      "error": "document_too_large"
+    },
+    "Text, 5 MB, a made-up credential every 4th line": {
+      "file": {
+        "kind": "text",
+        "mime": null,
+        "truncated": false,
+        "text": {
+          "length": 5038513,
+          "sha256": "69851d8bdf89144236d7d70d05da65686fb548edc3dbdb158fb84f1923e22776"
+        },
+        "hits": {
+          "length": 13750,
+          "sha256": "168387ee513a18eafb5859a3f4060a59f95ecee6314de9971d9121ba2d7f85d7"
+        }
+      }
+    },
+    "DOCX with tables, fields, edits and a control": {
+      "file": {
+        "kind": "docx",
+        "mime": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "truncated": false,
+        "text": "Account notes \ttabbedafter a break\n\na link inserted\n\n7\n\nuser\n\npassword\n\nadmin\n\nTr0ub4dor&0123456789abcdef\n\njoined to the next ☺ <ok>\n\nin a control\n\n‑­api_key = 0123456789abcdefXYZ\n\n",
+        "hits": []
+      }
+    },
+    "PPTX with ordered slides and notes": {
+      "file": {
+        "kind": "pptx",
+        "mime": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "truncated": false,
+        "text": "## Slide 1\nShown first\nsecond line & more\n\nNotes:\nSpeaker notes\n\n## Slide 2\nFirst slide, token: [credential removed]\nsecond line & more\n",
+        "hits": [
+          {
+            "kind": "secret-assignment",
+            "line": 9
+          }
+        ]
+      }
+    },
+    "XLSX with shared strings, a hidden sheet and a far column": {
+      "file": {
+        "kind": "xlsx",
+        "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "truncated": false,
+        "text": {
+          "length": 16500,
+          "sha256": "0384a56e6a8506a7971239bc2bbb6a430de4400ae646797e7180b0f07daaeaa0"
+        },
+        "hits": [
+          {
+            "kind": "password-column",
+            "line": 3
+          }
+        ]
+      }
+    },
+    "PDF, the reader tests' one-line pages": {
+      "file": {
+        "kind": "pdf",
+        "mime": "application/pdf",
+        "truncated": false,
+        "text": "Alpha page words\npassword: [credential removed]",
+        "hits": [
+          {
+            "kind": "password-assignment",
+            "line": 2
+          }
+        ]
+      }
+    },
+    "PDF, a CID font's /W ranges, glyph by glyph": {
+      "file": {
+        "kind": "pdf",
+        "mime": "application/pdf",
+        "truncated": false,
+        "text": "2027 g",
+        "hits": []
+      }
+    },
+    "PDF, a ToUnicode CMap with an odd-length string": {
+      "file": {
+        "kind": "pdf",
+        "mime": "application/pdf",
+        "truncated": false,
+        "text": "A\u001f䱀B",
+        "hits": []
+      }
+    },
+    "PDF, a space glyph kerned back to nothing": {
+      "file": {
+        "kind": "pdf",
+        "mime": "application/pdf",
+        "truncated": false,
+        "text": "closeup and wide apart",
+        "hits": []
+      }
+    },
+    "PDF, wide text by its matrix, kerned a tenth apart": {
+      "file": {
+        "kind": "pdf",
+        "mime": "application/pdf",
+        "truncated": false,
+        "text": "widetype then gap",
+        "hits": []
+      }
+    },
+    "PDF, text turned a quarter": {
+      "file": {
+        "kind": "pdf",
+        "mime": "application/pdf",
+        "truncated": false,
+        "text": "Turned words\nnext line",
+        "hits": []
+      }
+    },
+    "PDF, a word outside the crop box": {
+      "file": {
+        "kind": "pdf",
+        "mime": "application/pdf",
+        "truncated": false,
+        "text": "Inside the page",
+        "hits": []
+      }
+    },
+    "PDF, text squeezed by Tz, kerned a tenth apart": {
+      "file": {
+        "kind": "pdf",
+        "mime": "application/pdf",
+        "truncated": false,
+        "text": "abcd\nabcdefgh",
+        "hits": []
+      }
+    },
+    "PDF, one /W range repeated 65 times": {
+      "file": {
+        "kind": "pdf",
+        "mime": "application/pdf",
+        "truncated": false,
+        "text": "2027",
+        "hits": []
+      }
+    },
+    "PDF, a crop box without area": {
+      "file": {
+        "kind": "pdf",
+        "mime": "application/pdf",
+        "truncated": false,
+        "text": "The crop box is refused",
+        "hits": []
+      }
+    },
+    "PDF, the text matrix rescaled mid-line": {
+      "file": {
+        "kind": "pdf",
+        "mime": "application/pdf",
+        "truncated": false,
+        "text": "Hello x\nHello y",
+        "hits": []
+      }
+    },
+    "PDF, a Devanagari word with a spacing vowel sign": {
+      "file": {
+        "kind": "pdf",
+        "mime": "application/pdf",
+        "truncated": false,
+        "text": "काम",
+        "hits": []
+      }
+    },
+    "PDF, a combining accent with a width of its own": {
+      "file": {
+        "kind": "pdf",
+        "mime": "application/pdf",
+        "truncated": false,
+        "text": "éx",
+        "hits": []
+      }
+    },
+    "PDF, a combining accent, then a text object placed by its CTM": {
+      "file": {
+        "kind": "pdf",
+        "mime": "application/pdf",
+        "truncated": false,
+        "text": "éx x",
+        "hits": []
+      }
+    },
+    "PDF, a form with accents drawn in the middle of squeezed text": {
+      "file": {
+        "kind": "pdf",
+        "mime": "application/pdf",
+        "truncated": false,
+        "text": "éxééx\nx",
+        "hits": []
+      }
+    },
+    "PDF, a form drawn after the text moves on from an accent": {
+      "file": {
+        "kind": "pdf",
+        "mime": "application/pdf",
+        "truncated": false,
+        "text": "éxx x",
+        "hits": []
+      }
+    },
+    "PDF, a form that moves after its last glyph, inside text with an accent": {
+      "file": {
+        "kind": "pdf",
+        "mime": "application/pdf",
+        "truncated": false,
+        "text": "éxxx",
+        "hits": []
+      }
+    },
+    "PDF, an emoji with a variation selector starting a line": {
+      "file": {
+        "kind": "pdf",
+        "mime": "application/pdf",
+        "truncated": false,
+        "text": "AA⚠️\nFF",
+        "hits": []
+      }
+    },
+    "PDF, letters a few hundredths apart": {
+      "file": {
+        "kind": "pdf",
+        "mime": "application/pdf",
+        "truncated": false,
+        "text": "SPACED CAPS\nW I D E R",
+        "hits": []
+      }
+    }
+  },
+  "pages": {
+    "PDF, the reader tests' one-line pages": {
+      "pdf": {
+        "pages": [
+          {
+            "hits": [],
+            "page": 1,
+            "text": "Alpha page words"
+          },
+          {
+            "hits": [
+              {
+                "kind": "password-assignment",
+                "line": 1
+              }
+            ],
+            "page": 2,
+            "text": "password: [credential removed]"
+          }
+        ]
+      }
+    },
+    "PDF, a CID font's /W ranges, glyph by glyph": {
+      "pdf": {
+        "pages": [
+          {
+            "hits": [],
+            "page": 1,
+            "text": "2027 g"
+          }
+        ]
+      }
+    },
+    "PDF, a ToUnicode CMap with an odd-length string": {
+      "pdf": {
+        "pages": [
+          {
+            "hits": [],
+            "page": 1,
+            "text": "A\u001f䱀B"
+          }
+        ]
+      }
+    },
+    "PDF, a space glyph kerned back to nothing": {
+      "pdf": {
+        "pages": [
+          {
+            "hits": [],
+            "page": 1,
+            "text": "closeup and wide apart"
+          }
+        ]
+      }
+    },
+    "PDF, wide text by its matrix, kerned a tenth apart": {
+      "pdf": {
+        "pages": [
+          {
+            "hits": [],
+            "page": 1,
+            "text": "widetype   then gap"
+          }
+        ]
+      }
+    },
+    "PDF, text turned a quarter": {
+      "pdf": {
+        "pages": [
+          {
+            "hits": [],
+            "page": 1,
+            "text": "Turned words\nnext line"
+          }
+        ]
+      }
+    },
+    "PDF, a word outside the crop box": {
+      "pdf": {
+        "pages": [
+          {
+            "hits": [],
+            "page": 1,
+            "text": "Inside the page"
+          }
+        ]
+      }
+    },
+    "PDF, text squeezed by Tz, kerned a tenth apart": {
+      "pdf": {
+        "pages": [
+          {
+            "hits": [],
+            "page": 1,
+            "text": "abcd\nabcdefgh"
+          }
+        ]
+      }
+    },
+    "PDF, one /W range repeated 65 times": {
+      "pdf": {
+        "pages": [
+          {
+            "hits": [],
+            "page": 1,
+            "text": "2027"
+          }
+        ]
+      }
+    },
+    "PDF, a crop box without area": {
+      "pdf": {
+        "pages": [
+          {
+            "hits": [],
+            "page": 1,
+            "text": "The crop box is refused"
+          }
+        ]
+      }
+    },
+    "PDF, the text matrix rescaled mid-line": {
+      "pdf": {
+        "pages": [
+          {
+            "hits": [],
+            "page": 1,
+            "text": "Hello x\nHello   y"
+          }
+        ]
+      }
+    },
+    "PDF, a Devanagari word with a spacing vowel sign": {
+      "pdf": {
+        "pages": [
+          {
+            "hits": [],
+            "page": 1,
+            "text": "काम"
+          }
+        ]
+      }
+    },
+    "PDF, a combining accent with a width of its own": {
+      "pdf": {
+        "pages": [
+          {
+            "hits": [],
+            "page": 1,
+            "text": "éx"
+          }
+        ]
+      }
+    },
+    "PDF, a combining accent, then a text object placed by its CTM": {
+      "pdf": {
+        "pages": [
+          {
+            "hits": [],
+            "page": 1,
+            "text": "éx x"
+          }
+        ]
+      }
+    },
+    "PDF, a form with accents drawn in the middle of squeezed text": {
+      "pdf": {
+        "pages": [
+          {
+            "hits": [],
+            "page": 1,
+            "text": "éx éé x\nx"
+          }
+        ]
+      }
+    },
+    "PDF, a form drawn after the text moves on from an accent": {
+      "pdf": {
+        "pages": [
+          {
+            "hits": [],
+            "page": 1,
+            "text": "éx x   x"
+          }
+        ]
+      }
+    },
+    "PDF, a form that moves after its last glyph, inside text with an accent": {
+      "pdf": {
+        "pages": [
+          {
+            "hits": [],
+            "page": 1,
+            "text": "éx x x"
+          }
+        ]
+      }
+    },
+    "PDF, an emoji with a variation selector starting a line": {
+      "pdf": {
+        "pages": [
+          {
+            "hits": [],
+            "page": 1,
+            "text": "AA ⚠️\nFF"
+          }
+        ]
+      }
+    },
+    "PDF, letters a few hundredths apart": {
+      "pdf": {
+        "pages": [
+          {
+            "hits": [],
+            "page": 1,
+            "text": "SPACED CAPS\nW I D E R"
+          }
+        ]
+      }
+    }
+  }
+}

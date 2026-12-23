@@ -18,15 +18,9 @@ import { RowActions } from "@/packages/brand/react/RowActions";
 import { isRedirect, toast, toastError } from "@/packages/brand/react/toast-store";
 
 /**
- * Destructive and save-as-template controls for the detail header, behind
- * one ⋯ at the header's end — the same menu each row of the list carries.
- *
- * One destructive entry, chosen by where the document is. While it is
- * pending, signers hold live links and the honest action is Void — deleting
- * it there would cut them off with no audit event and no VOIDED stamp, so the
- * service refuses it. Everywhere else (draft, voided, declined, expired,
- * completed) the answer is Delete, which retires the row without touching the
- * evidence the document already produced; the confirm says what survives.
+ * One destructive entry, by status. While pending it is Void: signers hold live links, and a delete would cut
+ * them off with no audit event and no VOIDED stamp, so the service refuses it. Otherwise it is Delete, which
+ * keeps the evidence the document already produced.
  */
 export default function DocumentActions({
   docId,
@@ -40,9 +34,8 @@ export default function DocumentActions({
   title: string;
   status: DocumentStatus;
   kind: string;
-  /** Void and Delete are its owner's and a manager's (`canRemoveDocument`); nobody else is offered them. */
+  /** Its owner's and a manager's (`canRemoveDocument`). */
   canRemove: boolean;
-  /** A template's use (`inUseWords`), said before it is archived or deleted. */
   inUse?: InUseWords | null;
 }) {
   const router = useRouter();
@@ -57,10 +50,8 @@ export default function DocumentActions({
         {
           label: "Save as template",
           hidden: kind !== "document",
-          // Asks for the template's name first; the dialog does the saving.
           run: () => setTemplating(true),
         },
-        // Out of the lists, back with Undo or from the Archive (0039); this page then goes to the list.
         {
           label: "Archive",
           hidden: status === "pending",
@@ -75,8 +66,6 @@ export default function DocumentActions({
               run: () => voidDocumentAction(docId),
               done: `${title} is void. Its signing links no longer work.`,
               confirm: {
-                // Canon 10: a destructive confirm names the document and what
-                // it discards.
                 title: `Void ${title}?`,
                 message:
                   "Every signer's link stops working and nobody can sign it again. What was signed so far stays in its record, marked void. This can't be undone.",
@@ -89,8 +78,7 @@ export default function DocumentActions({
               hidden: !canRemove,
               run: async () => {
                 const res = await deleteDocumentAction(docId);
-                // This page is the deleted document; staying on it would
-                // render a 404.
+                // This page is the deleted document; staying would render a 404.
                 if (!res.error) router.push("/documents");
                 return res;
               },
@@ -105,9 +93,8 @@ export default function DocumentActions({
 }
 
 /**
- * Name the template, then save it. One save per dialog: the ref holds the
- * button shut from the first press until the save fails (success navigates to
- * the new template), so a double click cannot make two templates.
+ * The ref holds the button shut from the first press until the save fails, so a double click cannot make two
+ * templates.
  */
 function SaveAsTemplateDialog({ docId, title, onClose }: { docId: string; title: string; onClose(): void }) {
   const [name, setName] = useState(title);

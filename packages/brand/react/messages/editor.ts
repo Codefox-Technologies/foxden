@@ -25,15 +25,12 @@ export interface EditorMessages {
   textStyle: string;
   /** The toolbar's name; a label prop replaces it. */
   formatting: string;
-  /** The selection bubble's name; a label prop replaces it. */
-  formatSelection: string;
   /** A link address that is not a web or mail address. */
   webOrEmail: string;
   /** A link address with no domain to go to. */
   fullAddress: string;
 }
 
-/** The English words, exactly as the library wrote them before they moved here. */
 export const EDITOR_MESSAGES: EditorMessages = {
   tools: {
     bold: 'Bold', italic: 'Italic', underline: 'Underline', strike: 'Strikethrough', code: 'Code', bulletList: 'Bulleted list',
@@ -50,7 +47,6 @@ export const EDITOR_MESSAGES: EditorMessages = {
   textStyleOf: style => `Text style, ${style}`,
   textStyle: 'Text style',
   formatting: 'Formatting',
-  formatSelection: 'Format selection',
   webOrEmail: 'Use a web or email address.',
   fullAddress: 'Enter a full address, such as northwind.example.',
 };

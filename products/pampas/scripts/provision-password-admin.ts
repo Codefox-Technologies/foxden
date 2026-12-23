@@ -1,22 +1,11 @@
 #!/usr/bin/env tsx
 /**
- * Provision (or promote) an administrator who signs in with a **password**.
+ * Provision (or promote) an administrator who signs in with a password, for when single sign-on is unavailable and
+ * `/setup` has closed.
+ * Run it again with a new password to rotate it. An existing member is promoted; an existing admin just has
+ * the password reset.
  *
- * **Why this exists.** `/setup` is the only path that mints a password admin,
- * and it closes the moment any user exists. `provision-admin.ts` covers the
- * SSO case but leaves `password_hash` NULL, so its account can only sign in
- * with Google. When SSO is unavailable (e.g. a redirect-URI mismatch on the
- * OAuth client) there was no reviewable way to get a working admin back in —
- * only a hand-edited row, which the house rule forbids. This script is that
- * act made repeatable: it hashes the password through the app's own argon2
- * path and enforces the same length policy as every other password surface.
- *
- * Idempotent on identity: run it again with a new password to rotate it. An
- * existing member is promoted to admin; an existing admin keeps the role and
- * just has its password reset.
- *
- *   DATABASE_URL=postgres://... npx tsx scripts/provision-password-admin.ts \
- *     me@codefox.ai 'a-strong-passphrase' "My Name"
+ *   DATABASE_URL=postgres://... npx tsx scripts/provision-password-admin.ts me@codefox.ai 'a-strong-passphrase' "My Name"
  *
  * The email is stored lowercased; sign in with the lowercased form.
  */

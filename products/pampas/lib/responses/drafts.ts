@@ -1,9 +1,10 @@
-import { and, desc, eq, sql as dsql } from "drizzle-orm";
-import { UTM_KEYS, type Answers, type FormDefinition } from "@codefoxai/pampas-core";
+import { isEmailAddress } from "@codefox/shared/email/address.ts";
+import { and, desc, eq, isNull, sql as dsql } from "drizzle-orm";
+import { evaluate, UTM_KEYS, type Answers, type FormDefinition } from "@codefoxai/pampas-core";
 import { env } from "@/lib/config/env";
 import { publicFormTitle } from "@/lib/forms/public-payload";
 import { db } from "@/lib/db/client";
-import { forms, formVersions, instanceSettings, recipients, responses, type Recipient, type RespondentSession, type ResponseMeta } from "@/lib/db/schema";
+import { files, forms, formVersions, instanceSettings, recipients, responses, type Recipient, type RespondentSession, type ResponseMeta } from "@/lib/db/schema";
 import { newId } from "@/lib/ids";
 import { mintToken, hashToken } from "./tokens";
 import { verifyPasswordProof } from "./password-gate";
@@ -11,6 +12,9 @@ import { loadPublished, type FormRow } from "@/lib/forms/service";
 import { closedState, submittedResponseCount } from "@/lib/forms/closing";
 import { advanceRecipientStatus, RECIPIENT_STATUS_ORDER, type RecipientStatus } from "@/lib/recipients/service";
 import { enqueueRecipientDeliveries, type RecipientEvent } from "@/lib/destinations/enqueue";
+import { GROWTH_CONTEXT_PARAM } from "@codefox/shared/contracts/pampas-growth.ts";
+import { growthDestinationOf, growthMetaOf, verifyGrowthContext, withoutFields } from "@/lib/growth/context";
+import { reservedHidden, shownHidden } from "@/lib/responses/hidden";
 import { deriveRecipientResumeToken } from "@/lib/recipients/tokens";
 import { sessionForRequest } from "@/lib/recipients/session";
 import { renderResumeEmail, sendRespondentEmail } from "@/lib/email/respondent";
@@ -35,7 +39,7 @@ export function stripDraft(meta: ResponseMeta): ResponseMeta {
   return rest as ResponseMeta;
 }
 
-export type CreateDraftResult =
+type CreateDraftResult =
   | { error: "form_not_found" | "form_closed" | "version_withdrawn" | "version_changed" | "password_required" }
   | { resumeToken: string; responseId: string; versionNumber: number; startedAt: string; testMode: boolean };
 
@@ -47,8 +51,10 @@ async function openPublished(formKey: string): Promise<{ error: "form_not_found"
   return { pub };
 }
 
-function filterHidden(def: FormDefinition, hidden: Record<string, string>): Record<string, string> {
-  return Object.fromEntries(Object.entries(hidden).filter(([k, v]) => def.hiddenFields.includes(k) && typeof v === "string" && v.length <= 500));
+function filterHidden(def: FormDefinition, hidden: Record<string, string>, reserved: Record<string, string> = {}): Record<string, string> {
+  const declared = Object.fromEntries(Object.entries(hidden).filter(([k, v]) => def.hiddenFields.includes(k) && typeof v === "string" && v.length <= 500));
+  // Keys a destination reserves for itself (`lib/responses/hidden.ts`), under the declared ones.
+  return { ...reserved, ...declared };
 }
 
 function filterUtm(def: FormDefinition, utm: Record<string, string>): Record<string, string> {
@@ -69,13 +75,22 @@ export async function createDraft(input: { formKey: string; hidden: Record<strin
   // Gate only NEW access: saveDraft/submit stay ungated — an existing draft proves access,
   // and stays submittable even after the password changes (same philosophy as closing).
   if (pub.form.passwordHash && !verifyPasswordProof(input.pw, pub.form.id, pub.form.passwordHash)) return { error: "password_required" as const };
-  const hidden = filterHidden(def, input.hidden);
+  const hidden = filterHidden(def, input.hidden, await reservedHidden(pub.form.id, input.hidden));
+  // Growth's context token rides in `hidden` under `gc` from the hosted address; it is read again here, and what this
+  // finds is what the response keeps (an absent or bad one is no error: the whole form, no context). On a form with a
+  // Growth destination `gc` is that token, never a person's own hidden value.
+  const growthConfig = await growthDestinationOf(pub.form.id);
+  const growth = verifyGrowthContext(growthConfig, pub.form, def, input.hidden[GROWTH_CONTEXT_PARAM]);
+  if (growthConfig) delete hidden[GROWTH_CONTEXT_PARAM];
   const utm = filterUtm(def, input.utm);
   const { token, hash } = mintToken();
   const id = newId("rsp");
   const startedAt = new Date();
   const testMode = pub.form.testMode || input.forceTestMode === true;
-  await db.insert(responses).values({ id, formId: pub.form.id, versionId: pub.version.id, resumeTokenHash: hash, hidden, utm, currentPage: def.pages[0].id, startedAt, testMode, meta: { startedAt: startedAt.toISOString() } });
+  await db.insert(responses).values({ id, formId: pub.form.id, versionId: pub.version.id, resumeTokenHash: hash, hidden, utm, currentPage: def.pages[0].id, startedAt, testMode, meta: {
+    startedAt: startedAt.toISOString(),
+    ...(growth ? { growth } : {}),
+  } });
   return { resumeToken: token, responseId: id, versionNumber: pub.version.number, startedAt: startedAt.toISOString(), testMode };
 }
 
@@ -125,7 +140,7 @@ function statusAfterOpened(status: string): string {
 
 // `existing` (beyond the brief's CreateDraftResult & { prefill?, recipientStatus? })
 // carries create-vs-return to the route: 201 on a fresh draft, 200 on a returned one.
-export type CreateRecipientDraftResult =
+type CreateRecipientDraftResult =
   | { error: "form_not_found" | "form_closed" | "version_withdrawn" | "link_used" }
   | { resumeToken: string; responseId: string; versionNumber: number; startedAt: string; testMode: boolean; prefill: Record<string, string>; hidden: Record<string, string>; recipientStatus: string; existing: boolean };
 
@@ -170,7 +185,8 @@ export async function createRecipientDraft(
   const { pub } = g;
   const def = pub.version.definition;
   // §5 hidden merge: the recipient's server-set prefill wins over the request's hidden values
-  const hidden = filterHidden(def, input.hidden);
+  const hidden = filterHidden(def, input.hidden, await reservedHidden(pub.form.id, input.hidden));
+  if (await growthDestinationOf(pub.form.id)) delete hidden[GROWTH_CONTEXT_PARAM];
   for (const [k, v] of Object.entries(recipient.prefill ?? {})) {
     if (def.hiddenFields.includes(k) && typeof v === "string") hidden[k] = v.slice(0, 500);
   }
@@ -195,10 +211,13 @@ export async function createRecipientDraft(
 /**
  * Read a draft for resuming (ruling 13). Submitted/edited/deleted rows
  * answer `{ status: "submitted" }` and NOTHING else — no rights token
- * here; unknown tokens answer null (uniform 404 upstream).
+ * here; unknown tokens answer null (uniform 404 upstream). A file the sweep
+ * has deleted since (72 h without a change) is taken out of the answers, and
+ * `filesRemoved` names its question, so the form can ask for it again
+ * instead of listing a file submit would drop.
  */
 export async function readDraft(resumeToken: string): Promise<
-  | { status: "draft"; formKey: string; versionNumber: number; definition: FormDefinition; answers: Answers; hidden: Record<string, string>; currentPageId: string | null; updatedAt: string; startedAt: string }
+  | { status: "draft"; formKey: string; versionNumber: number; definition: FormDefinition; answers: Answers; filesRemoved: string[]; hidden: Record<string, string>; currentPageId: string | null; updatedAt: string; startedAt: string }
   | { status: "submitted" }
   | null
 > {
@@ -206,21 +225,59 @@ export async function readDraft(resumeToken: string): Promise<
   if (!d) return null;
   if (d.response.status !== "draft") return { status: "submitted" };
   const meta = d.response.meta as ResponseMeta & { draftAnswers?: Answers };
+  let definition = d.version.definition;
+  // A draft made with Growth's context leaves out the questions Growth already had answers to (`lib/growth/context.ts`).
+  definition = withoutFields(definition, growthMetaOf(d.response.meta)?.fields ?? []);
+  const { answers, filesRemoved } = await withoutMissingFiles(d.response, definition, meta.draftAnswers ?? {});
   return {
     status: "draft",
     formKey: d.form.key,
     versionNumber: d.version.number,
-    definition: d.version.definition,
-    answers: meta.draftAnswers ?? {},
-    // The values the server evaluates logic with at submit: the browser must use the same.
-    hidden: d.response.hidden,
+    definition,
+    answers,
+    filesRemoved,
+    // The values the server evaluates logic with at submit: the browser must use the same. A destination's handle is never one a
+    // form's logic reads (a reserved key), and a resume link travels: it goes without it.
+    hidden: shownHidden(d.response.hidden),
     currentPageId: d.response.currentPage,
     updatedAt: d.response.updatedAt.toISOString(),
     startedAt: d.response.startedAt.toISOString(),
   };
 }
 
-const RESUME_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/; // mirrors lib/recipients/service.ts's EMAIL
+/**
+ * The draft's answers without the files that no longer exist, by submit's own rule (this response's unpurged files,
+ * on that question), and the visible questions that lost one.
+ */
+async function withoutMissingFiles(
+  response: { id: string; hidden: Record<string, string> },
+  definition: FormDefinition,
+  saved: Answers,
+): Promise<{ answers: Answers; filesRemoved: string[] }> {
+  const isSignature = (v: unknown): v is { fileId: string } => typeof v === "object" && v !== null && typeof (v as { fileId?: unknown }).fileId === "string";
+  const holding = definition.fields.filter((f) => (f.type === "file_upload" && Array.isArray(saved[f.id])) || (f.type === "signature" && isSignature(saved[f.id])));
+  if (holding.length === 0) return { answers: saved, filesRemoved: [] };
+  const kept = await db.select({ id: files.id, fieldId: files.fieldId }).from(files).where(and(eq(files.responseId, response.id), isNull(files.purgedAt)));
+  const exists = new Set(kept.map((f) => `${f.fieldId}:${f.id}`));
+  const answers = { ...saved };
+  const lost: string[] = [];
+  for (const f of holding) {
+    const value = saved[f.id];
+    if (Array.isArray(value)) {
+      const left = (value as string[]).filter((id) => exists.has(`${f.id}:${id}`));
+      if (left.length === value.length) continue;
+      answers[f.id] = left;
+    } else {
+      if (isSignature(value) && exists.has(`${f.id}:${value.fileId}`)) continue;
+      delete answers[f.id];
+    }
+    lost.push(f.id);
+  }
+  if (lost.length === 0) return { answers, filesRemoved: [] };
+  const { visible } = evaluate(definition, answers, { now: new Date().toISOString().slice(0, 10), currentPageId: definition.pages[definition.pages.length - 1].id, hidden: response.hidden });
+  return { answers, filesRemoved: lost.filter((id) => visible.has(id)) };
+}
+
 const RESUME_EMAILS_MAX = 3;
 
 /**
@@ -243,7 +300,7 @@ export async function sendResumeLink(
   const d = await loadDraft(resumeToken);
   if (!d) return { ok: false, code: "draft_not_found" };
   if (d.response.status !== "draft") return { ok: false, code: "already_submitted" };
-  if (!RESUME_EMAIL_REGEX.test(email)) return { ok: false, code: "email_invalid" };
+  if (!isEmailAddress(email)) return { ok: false, code: "email_invalid" };
   if (isDisposableEmail(email)) return { ok: false, code: "email_disposable" };
   const sentSoFar = d.response.meta.resumeEmails ?? 0;
   if (sentSoFar >= RESUME_EMAILS_MAX) return { ok: false, code: "resume_limit" };
@@ -252,7 +309,7 @@ export async function sendResumeLink(
   }
   const [settingsRow] = await db.select({ days: instanceSettings.draftRetentionDays }).from(instanceSettings).limit(1);
   const resumeUrl = `${env().FORMS_ORIGIN}/e/${resumeToken}`;
-  const rendered = renderResumeEmail({ formName: publicFormTitle(d), resumeUrl, orgName: orgName(), expiresInDays: settingsRow?.days });
+  const rendered = renderResumeEmail({ formName: publicFormTitle(d), resumeUrl, orgName: orgName(), expiresInDays: settingsRow?.days, takesFiles: d.version.definition.fields.some((f) => f.type === "file_upload" || f.type === "signature") });
   const sent = await sendRespondentEmail({ to: email, emailType: "resume", ...rendered }, now);
   // No mail service: nothing went out, so the respondent gets the link itself. They already hold the
   // token it carries (this request named it), so handing it back reveals nothing new.
@@ -317,7 +374,7 @@ export async function requireDraftSession(
   return { ok: true, session };
 }
 
-export type SaveDraftResult = { error: "draft_not_found" | "already_submitted" | "unknown_page" | "invalid_body" } | { updatedAt: string };
+type SaveDraftResult = { error: "draft_not_found" | "already_submitted" | "unknown_page" | "invalid_body" } | { updatedAt: string };
 
 /** True for a plain JSON object (not null, not an array) — what `answers` must be. */
 export function isPlainObject(v: unknown): v is Record<string, unknown> {

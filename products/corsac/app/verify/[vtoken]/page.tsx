@@ -30,10 +30,10 @@ import { withBasePath } from "@codefox/shared/http/base-path.ts";
 
 export const metadata: Metadata = { title: "Verify document" };
 
-// Every load records evidence (access_log) — never prerender or cache.
+// Every load records evidence (access_log): never prerender or cache.
 export const dynamic = "force-dynamic";
 
-/** en-GB, in UTC: the evidence is recorded in UTC, and every printed time says so. */
+/** The evidence is recorded in UTC, and every printed time says so. */
 const utc = (d: Date) => `${formatDateTime(d, { timeZone: "UTC" })} UTC`;
 
 function eventLabel(type: string): string {
@@ -41,7 +41,6 @@ function eventLabel(type: string): string {
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
-/** Tone on outcomes only (canon §8): a step that finished the work, or one that ended it. */
 const OUTCOME: Record<string, "success" | "danger"> = {
   recipient_completed: "success",
   completed: "success",
@@ -61,10 +60,8 @@ const STATUS_ICON: Record<DocumentStatus, IconName> = {
 };
 
 /**
- * The lifecycle chip. A document can be `completed` and still fail
- * verification — when it does, nothing on the page is allowed to read
- * affirmatively, so the chip drops to quiet rather than sitting green
- * beside a failed verdict.
+ * A document can be `completed` and still fail verification: then nothing on the page may read affirmatively,
+ * so the chip goes quiet.
  */
 function statusTone(status: VerifyView["status"], tone: SealTone): ChipTone {
   return tone === "danger" && status === "completed" ? "quiet" : statusChipTone(status);
@@ -84,7 +81,6 @@ const TIMESTAMP_COPY: Record<VerifyView["timestampStatus"], string> = {
   none: "No trusted timestamp applies to this document.",
 };
 
-/** The timestamp's standing, for the verdict's evidence list. */
 const TIMESTAMP_CHIP: Record<VerifyView["timestampStatus"], { label: string; ok: boolean } | null> =
   {
     timestamped: { label: "Trusted timestamp applied", ok: true },
@@ -93,7 +89,6 @@ const TIMESTAMP_CHIP: Record<VerifyView["timestampStatus"], { label: string; ok:
     none: null,
   };
 
-/** One piece of evidence: a word and an icon, success or danger (canon §6). */
 function Evidence({ ok, children }: { ok: boolean; children: string }) {
   return (
     <li>
@@ -108,20 +103,15 @@ function Evidence({ ok, children }: { ok: boolean; children: string }) {
 }
 
 /**
- * Public verification page (spec §6): no auth — the vtoken IS the
- * entitlement; it lives on the certificate and its QR code, so holders
- * are entitled parties. Shows actor identity in the timeline but never
- * IP/UA — the full evidence bytes live in the chain export download.
- *
- * A record (canon §4.1): the document's name and state chip in the head
- * band with its key facts, then the verdict, then the working.
+ * The vtoken is the entitlement. The timeline shows who acted but never IP or user agent: those are only in
+ * the chain export.
  */
 export default async function VerifyPage({ params }: { params: Promise<{ vtoken: string }> }) {
   const { vtoken } = await params;
   const h = await headers();
   const ip = clientIp(h);
-  // A page cannot set a status code; the byte-serving routes are the real
-  // cost and they hard-429. This keeps the page itself off the database.
+  // A page cannot set a status code; the byte-serving routes answer 429. This keeps the page itself off the
+  // database.
   if (vtokenRateLimited(ip)) {
     return (
       <PublicPage label="Document verification">
@@ -147,7 +137,6 @@ export default async function VerifyPage({ params }: { params: Promise<{ vtoken:
   const sealed = view.revisions.find((r) => r.revision === 1);
 
   return (
-    // The shipped lockup, or the organisation's own mark when it set one.
     <PublicPage
       label="Document verification"
       mark={
@@ -188,8 +177,6 @@ export default async function VerifyPage({ params }: { params: Promise<{ vtoken:
       </HeadBand>
 
       <main className={pub.main}>
-        {/* The verdict: the sentence, and the evidence that backs it.
-            Everything below it is the working. */}
         <Alert tone={VERDICT_TONE[verdict.tone]} title={verdict.headline} live="off" role="note">
           <p className={styles.verdictDetail}>{verdict.detail}</p>
           <ul className={styles.evidence} aria-label="Evidence">
@@ -216,7 +203,7 @@ export default async function VerifyPage({ params }: { params: Promise<{ vtoken:
           <CardHeader title="Downloads" />
           <CardBody>
             <div className={styles.downloads}>
-              {/* Not on the playground: the route behind it serves nothing there (it is the owner's download, signed in). */}
+              {/* Not on the playground: the route behind it serves nothing there. */}
               {!playgroundOn() && (
                 <a
                   className={buttonClass({ variant: "primary" })}
@@ -323,9 +310,7 @@ export default async function VerifyPage({ params }: { params: Promise<{ vtoken:
           </CardBody>
         </Card>
 
-        {/* Corsac's instrument (canon §8): each event with its hash prefix
-            in mono, tone on outcomes only. Oldest first, the order the chain
-            is computed in. */}
+        {/* Oldest first, the order the chain is computed in. */}
         <Card>
           <CardHeader title="Event timeline" count={view.events.length} aside="Times in UTC" />
           <CardBody>
@@ -351,7 +336,6 @@ export default async function VerifyPage({ params }: { params: Promise<{ vtoken:
             This page is served to holders of the document&apos;s verification link. Each view and
             download is recorded in the document&apos;s access log.
           </p>
-          {/* The one byline on this view (brand.md §1), at the quiet foot. */}
           <p>
             <CodefoxByline ground="light" className={pub.byline} />
           </p>

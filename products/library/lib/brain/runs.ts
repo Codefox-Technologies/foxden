@@ -14,16 +14,14 @@
  * - **What each question came to** (`questions`, 0080): per question to the model, the page, the versions read for
  *   it (hashed), the outcome, how many of its edits fit the page and how many did not, and the model's one-line
  *   reason. Never the page's text.
- * - **Seen by admins,** on Settings, Brain and over MCP (`brain_runs`), with the titles of what it read and made that
- *   the admin may open, and kept for the organisation's `run_log_days`.
+ * - **Kept** for the organisation's `run_log_days`.
  */
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import type { AiFailure } from "@/lib/ai/complete";
 import type { Db, DbOrTx } from "@/lib/db/client";
-import { brainItems, brainRuns, pages, spaces, versions, type BrainCapability, type BrainItemKind, type BrainRunStatus, type QuestionOutcome, type QuestionRecord } from "@/lib/db/schema";
+import { brainItems, brainRuns, type BrainCapability, type BrainItemKind, type BrainRunStatus, type QuestionRecord } from "@/lib/db/schema";
 import { newId } from "@/lib/ids";
-import { readableSpace, type Viewer } from "@/lib/spaces/access";
 import { CAPABILITIES } from "./settings";
 
 /** A run left `running` this long by a process that died is taken over by the next attempt at its slot. */
@@ -92,29 +90,7 @@ export async function recordRead(db: DbOrTx, run: Run, versionIds: string[]): Pr
      WHERE id = ${run.id}`);
 }
 
-/** Why a model call failed (0075's `ai_failure`), in words an admin reads on Settings, Brain. */
-export const AI_FAILURE_WORDS = {
-  "cut-off": "the answer was cut off at its length limit",
-  empty: "the model answered with nothing",
-  "wrong-shape": "the answer was not in the shape asked for",
-  refused: "the model declined to answer",
-  limited: "Foxden Admin's limit for AI was reached",
-  unreachable: "the AI service could not be reached",
-} as const satisfies Record<AiFailure, string>;
 export type { AiFailure };
-
-/** What each question to the model came to (0080's `questions`), in words an admin reads on Settings, Brain. */
-export const QUESTION_OUTCOMES = {
-  "not-behind": "not behind: nothing to correct",
-  written: "edits written",
-  proposed: "edits suggested for a person to review",
-  partial: "some edits fit and were suggested for a person to review; the rest did not fit",
-  unfit: "edits that did not fit the page",
-  "wrong-shape": "an answer not in the shape asked for",
-  refused: "edits the page did not take",
-  "no-answer": "no answer",
-} as const satisfies Record<QuestionOutcome, string>;
-export type { QuestionOutcome, QuestionRecord };
 
 /** One question the run asked and what came of it (0080): ids and counts, and the model's one-line reason. */
 export async function recordQuestion(db: DbOrTx, run: Run, q: QuestionRecord): Promise<void> {
@@ -161,117 +137,9 @@ export async function recordItem(db: DbOrTx, run: Run, item: ItemInput): Promise
   await db.update(brainRuns).set({ made: sql`${brainRuns.made} + 1` }).where(eq(brainRuns.id, run.id));
 }
 
-/** Whether any run of this capability already made something with this content, in the organisation. */
-export async function madeBefore(db: DbOrTx, organisationId: string, content: string): Promise<boolean> {
-  const [hit] = await db.select({ id: brainItems.id }).from(brainItems).where(and(eq(brainItems.organisationId, organisationId), eq(brainItems.contentHash, contentHash(content)))).limit(1);
-  return !!hit;
-}
-
 /** Ends a run: done, stopped short (with its reason) or failed (tried again by the next attempt at its slot). */
 export async function finishRun(db: DbOrTx, run: Run, status: Exclude<BrainRunStatus, "running">, reason: string | null = null): Promise<void> {
   await db.update(brainRuns).set({ status, reason, finishedAt: new Date() }).where(eq(brainRuns.id, run.id));
-}
-
-export interface RunView {
-  id: string;
-  capability: BrainCapability;
-  space: { id: string; name: string } | null;
-  status: BrainRunStatus;
-  reason: string | null;
-  /** Why its latest model call failed (an {@link AiFailure}); null when it answered, or none was made. */
-  aiFailure: string | null;
-  startedAt: Date;
-  finishedAt: Date | null;
-  /** What it read: each version the viewer may open, by its page's title, and how many they may not. */
-  read: Array<{ pageId: string; title: string; version: number }>;
-  readHidden: number;
-  /** What it made, each with its page's title where the viewer may open it. */
-  made: Array<{ kind: BrainItemKind; pageId: string | null; title: string | null; versionId: string | null; proposalId: string | null }>;
-  /**
-   * Each question it asked the model, in order (0080; empty for a run before it): the page, named where the viewer may
-   * open it (else counted with no title and no reason, as `made` does), what came of it, and the model's reason.
-   */
-  questions: Array<{ pageId: string | null; title: string | null; outcome: QuestionOutcome; edits: number; unfit: number; reason: string | null; refusal: string | null }>;
-  spent: { aiCalls: number; inputTokens: number; outputTokens: number };
-}
-
-export interface RunFilter {
-  capability?: BrainCapability;
-  spaceId?: string;
-  runId?: string;
-  limit?: number;
-}
-
-export const RUNS_MAX = 100;
-
-/**
- * The organisation's recent runs, newest first, for an admin. Titles are only of pages the admin may open: a run
- * that read a page in a space they cannot read counts it in `readHidden`, never names it.
- */
-export async function listRuns(db: DbOrTx, admin: Viewer, filter: RunFilter = {}): Promise<RunView[]> {
-  const where = and(
-    eq(brainRuns.organisationId, admin.organisationId),
-    filter.capability ? eq(brainRuns.capability, filter.capability) : undefined,
-    filter.spaceId ? eq(brainRuns.spaceId, filter.spaceId) : undefined,
-    filter.runId ? eq(brainRuns.id, filter.runId) : undefined,
-  );
-  const runs = await db.select().from(brainRuns).where(where).orderBy(desc(brainRuns.startedAt), desc(brainRuns.id)).limit(Math.min(Math.max(filter.limit ?? 20, 1), RUNS_MAX));
-  if (!runs.length) return [];
-  const runIds = runs.map((r) => r.id);
-  const items = await db.select().from(brainItems).where(inArray(brainItems.runId, runIds)).orderBy(brainItems.createdAt);
-  const readIds = [...new Set(runs.flatMap((r) => r.readVersionIds))];
-  const pageIds = [...new Set([...items.map((i) => i.pageId), ...runs.flatMap((r) => (r.questions ?? []).map((q) => q.pageId))].filter((p): p is string => !!p))];
-  const spaceIds = [...new Set(runs.map((r) => r.spaceId).filter((s): s is string => !!s))];
-
-  const readable = readableSpace(admin);
-  const readRows = readIds.length
-    ? await db
-        .select({ versionId: versions.id, number: versions.number, pageId: pages.id, title: pages.title })
-        .from(versions)
-        .innerJoin(pages, and(eq(pages.organisationId, versions.organisationId), eq(pages.id, versions.pageId)))
-        .innerJoin(spaces, and(eq(spaces.organisationId, pages.organisationId), eq(spaces.id, pages.spaceId)))
-        .where(and(inArray(versions.id, readIds), readable))
-    : [];
-  const byVersion = new Map(readRows.map((r) => [r.versionId, r]));
-  const pageRows = pageIds.length
-    ? await db
-        .select({ id: pages.id, title: pages.title })
-        .from(pages)
-        .innerJoin(spaces, and(eq(spaces.organisationId, pages.organisationId), eq(spaces.id, pages.spaceId)))
-        .where(and(inArray(pages.id, pageIds), readable))
-    : [];
-  const titles = new Map(pageRows.map((p) => [p.id, p.title]));
-  const spaceRows = spaceIds.length ? await db.select({ id: spaces.id, name: spaces.name }).from(spaces).where(and(inArray(spaces.id, spaceIds), readable)) : [];
-  const spaceNames = new Map(spaceRows.map((s) => [s.id, s.name]));
-
-  return runs.map((r) => {
-    const seen = r.readVersionIds.map((v) => byVersion.get(v)).filter((v): v is NonNullable<typeof v> => !!v);
-    return {
-      id: r.id,
-      capability: r.capability,
-      space: r.spaceId && spaceNames.has(r.spaceId) ? { id: r.spaceId, name: spaceNames.get(r.spaceId)! } : null,
-      status: r.status,
-      reason: r.reason,
-      aiFailure: r.aiFailure,
-      startedAt: r.startedAt,
-      finishedAt: r.finishedAt,
-      read: seen.map((v) => ({ pageId: v.pageId, title: v.title, version: v.number })),
-      readHidden: r.readVersionIds.length - seen.length,
-      made: items
-        .filter((i) => i.runId === r.id)
-        .map((i) => {
-          const title = i.pageId ? (titles.get(i.pageId) ?? null) : null;
-          // A page the admin may not open is counted, never named.
-          return { kind: i.kind, pageId: title ? i.pageId : null, title, versionId: title ? i.versionId : null, proposalId: i.proposalId };
-        }),
-      questions: (r.questions ?? []).map((q) => {
-        // The reason speaks of the page and the pages beside it: shown only with its title.
-        const title = titles.get(q.pageId) ?? null;
-        return { pageId: title ? q.pageId : null, title, outcome: q.outcome, edits: q.edits, unfit: q.unfit, reason: title ? q.reason : null, refusal: q.refusal ?? null };
-      }),
-      spent: { aiCalls: r.aiCalls, inputTokens: r.inputTokens, outputTokens: r.outputTokens },
-    };
-  });
 }
 
 /** Runs older than their organisation's `run_log_days` (90 until an admin sets it) go, with what they made. */

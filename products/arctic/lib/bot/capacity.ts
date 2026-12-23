@@ -1,32 +1,18 @@
 /**
- * How many meetings this box can carry at once, from its CPU and memory.
- *
- * A bot is one live meeting is one `bot-service` container (maxConcurrent is 1),
- * so the fleet's ceiling is the number of replicas the compose file runs — four
- * in the shipped stack. Nothing here changes that number: it only says what the
- * box could carry, so an admin can see when the two disagree.
- *
- * `BOT_COST` is the one place these planning numbers live in code. The per-tier install floors are a different thing and live only in
- * `tools/foxden/manifests/recall.yaml`, which `foxden doctor` enforces —
- * `capacity.test.ts` checks this model agrees with them.
- *
- * GB is 10^9 bytes throughout, as `os.totalmem()` and the sizing doc count it.
+ * Only advice: nothing here changes the number of bots. `BOT_COST` is the one place these planning numbers
+ * live; the install floors are `tools/foxden/manifests/recall.yaml`'s, and a test checks the two agree. GB is
+ * 10^9 bytes, as `os.totalmem()` counts.
  */
 export const BOT_COST = {
-  /** Per live meeting. */
   perBot: {
-    /** One headful Chromium, 0.5–1.0 GB, budgeted at the top. [ESTIMATE] */
-    ramGb: 1.0,
+    /** One headful Chromium in a live meeting, 1.72 to 1.80 GiB on a production box. [MEASURED] */
+    ramGb: 1.8,
     /** The browser: about one core. [MEASURED] */
     browserCpu: 1.0,
-    /**
-     * The meeting's share of the on-box `stt` service. Whisper cost about one
-     * core per meeting; Parakeet, which replaced it, "runs
-     * several times faster on CPU" (stt/server.py), so a quarter. [ESTIMATE]
-     */
+    /** The meeting's share of the `stt` service. [ESTIMATE] */
     sttCpu: 0.25,
   },
-  /** Before the first meeting: everything that is not a bot. */
+  /** Everything that is not a bot. */
   base: {
     ramGb: {
       /** Parakeet TDT 0.6B v3, int8, loaded. */
@@ -47,23 +33,20 @@ export const BOT_COST = {
 
 export type BotCost = typeof BOT_COST;
 
-/** What the box offers, as the app container sees it (lib/bot/host.ts). */
 export interface HostResources {
-  /** CPU cores, fractional when a cgroup quota says so. */
+  /** Fractional when a cgroup quota says so. */
   cpus: number;
-  /** Total memory in GB (10^9 bytes). */
+  /** GB of 10^9 bytes. */
   memoryGb: number;
 }
 
 export interface BotRecommendation {
-  /** Concurrent meetings the box can carry; 0 when not even one fits. */
+  /** 0 when not even one fits. */
   bots: number;
-  /** The resource that runs out first. CPU wins a tie: it is the usual ceiling. */
+  /** CPU wins a tie. */
   limitedBy: "cpu" | "memory";
-  /** What each resource alone would allow. */
   byCpu: number;
   byMemory: number;
-  /** One sentence an admin can read. */
   reason: string;
 }
 
@@ -71,7 +54,6 @@ const sum = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a +
 const fmt = (n: number) => String(Math.round(n * 10) / 10);
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-/** Whole bots that fit in `have` after `base`, at `each` per bot. */
 function fit(have: number, base: number, each: number): number {
   if (!Number.isFinite(have) || have <= base) return 0;
   // The epsilon keeps 1.7 - 0.3 = 1.3999999… from rounding a whole bot away.
@@ -105,24 +87,22 @@ export function recommendBots(host: HostResources, cost: BotCost = BOT_COST): Bo
   return { bots, limitedBy, byCpu, byMemory, reason };
 }
 
-/** The recommendation next to the fleet's actual size, worded for Settings → System and the MCP tool. */
 export interface CapacityAdvice {
   recommendedBots: number;
   configuredBots: number;
   limitedBy: "cpu" | "memory";
-  /** "This server can run about N bots at once (limited by memory). Currently set to M." */
   summary: string;
-  /** What to do about a mismatch; null when the fleet already matches the box. */
+  /** Null when the fleet matches the box. */
   advice: string | null;
-  /** `warn` when the fleet is set above what the box can carry. */
+  /** `warning` when the fleet is set above what the box can carry. */
   tone: "success" | "warning";
   reason: string;
-  /** What the estimate assumes. */
   basis: string;
 }
 
 export const CAPACITY_BASIS =
-  "Estimated from this server's CPU and memory, assuming Arctic has the server to itself. " +
+  "Estimated from this server's CPU and memory with nothing else on it busy. Each meeting starts only when the " +
+  "server has the memory and CPU free at that moment, so other products sharing it are counted as they run. " +
   "It is a suggestion only: the fleet size is the number of bot-service replicas in the compose file.";
 
 export function capacityAdvice(rec: BotRecommendation, configuredBots: number): CapacityAdvice {
@@ -132,7 +112,7 @@ export function capacityAdvice(rec: BotRecommendation, configuredBots: number): 
   const summary =
     n === 0
       ? `This server is too small for even one bot (limited by ${limit}). Currently set to ${m}.`
-      : `This server can run about ${plural(n, "bot")} at once (limited by ${limit}). Currently set to ${m}.`;
+      : `With nothing else busy, this server could run about ${plural(n, "bot")} at once (limited by ${limit}). Currently set to ${m}.`;
 
   let advice: string | null = null;
   if (m > n) {
@@ -141,7 +121,7 @@ export function capacityAdvice(rec: BotRecommendation, configuredBots: number): 
         ? "Move Arctic to a larger server: meetings on this one are likely to lag, drop audio or fail."
         : `The fleet is set higher than this server can carry: with more than ${plural(n, "meeting")} live ` +
           "at once, bots may lag, drop audio or fail. Run fewer bot-service replicas " +
-          "(docker-compose.single-bot.yml runs one) or move to a larger server.";
+          "(docker-compose.two-bot.yml runs two, docker-compose.single-bot.yml one) or move to a larger server.";
   } else if (m < n) {
     advice =
       "There is room for more: each extra bot-service replica adds one concurrent meeting. " +

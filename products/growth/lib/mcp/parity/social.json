@@ -1,0 +1,70 @@
+{
+  "action:app/(app)/posts/[id]/actions.ts#draftFollowUpAction": {
+    "exempt": "human",
+    "why": "The AI runs only on a person's press on the post's page. A tool that wants a follow-up writes one with create_studio_post_draft from the post."
+  },
+  "action:app/(app)/posts/[id]/actions.ts#addNoteAction": "add_post_note",
+  "action:app/(app)/posts/[id]/actions.ts#createShareLinkAction": "create_post_share_link",
+  "action:app/(app)/posts/[id]/actions.ts#deleteNoteAction": "delete_post_note",
+  "action:app/(app)/posts/[id]/actions.ts#editNoteAction": "update_post_note",
+  "action:app/(app)/posts/[id]/actions.ts#markPostedByHandAction": {
+    "exempt": "human",
+    "why": "Saying a post went out when nothing was sent through Growth: the overdue reminder stops, the post settles as published, and figures are read from the link given. Only the person who posted it says so, on the post's page; a tool call may be the person's own assistant, so mark_posted_by_hand refuses every call, whoever's connection it is, and gives the line's address. get_post and list_waiting read the lines due by hand."
+  },
+  "action:app/(app)/posts/[id]/actions.ts#queuePostAction": "add_post_to_queue",
+  "action:app/(app)/posts/[id]/actions.ts#refreshShareLinkAction": {
+    "exempt": "human",
+    "why": "Showing the outside reader a newer version of the post sends new words out of the company: a person does it on the post's page, on what that page drew."
+  },
+  "action:app/(app)/posts/[id]/actions.ts#releaseShareLinkAction": {
+    "exempt": "human",
+    "why": "A person releases a link an assistant asked for, bound to the post as their page drew it, and only then is there an address. A tool that could release it would send past the hold."
+  },
+  "action:app/(app)/posts/[id]/actions.ts#repeatPostAction": "repeat_post",
+  "action:app/(app)/posts/[id]/actions.ts#resolveCommentAction": {
+    "exempt": "human",
+    "why": "Saying a comment from outside is dealt with is the judgement of the person who handles it, made on the post's notes. get_post reads each comment and whether it is resolved."
+  },
+  "action:app/(app)/posts/[id]/actions.ts#revokeShareLinkAction": "revoke_post_share_link",
+  "action:app/(app)/posts/[id]/actions.ts#shortenAddressesAction": "shorten_post_link",
+  "action:app/(app)/posts/[id]/actions.ts#shortenPostLinkAction": "shorten_post_link",
+  "action:app/(app)/posts/[id]/actions.ts#stopRepeatsAction": "stop_repeats",
+  "action:app/(app)/posts/[id]/actions.ts#unshortenPostLinkAction": "update_post",
+  "action:app/(app)/posts/actions.ts#cropPictureAction": "crop_image",
+  "action:app/(app)/posts/actions.ts#findHandlesAction": "find_social_handles",
+  "action:app/(app)/posts/video-actions.ts#listVideosAction": "list_videos",
+  "action:app/(app)/settings/studio/feed-actions.ts#setBlogSourceAction": "set_post_feed",
+  "action:app/(app)/settings/studio/feed-actions.ts#setFeedSourceAction": "set_post_feed",
+  "action:app/(app)/social/accounts/actions.ts#connectByHandAction": "add_by_hand_account",
+  "action:app/(app)/social/accounts/actions.ts#listBoardsAction": "set_social_account_place",
+  "action:app/(app)/social/accounts/actions.ts#moveStrandedAction": "move_calendar_item",
+  "action:app/(app)/social/accounts/actions.ts#serviceConnectAction": {
+    "exempt": "browser",
+    "why": "It opens the posting service's own page, where a person signs in to a network to connect an account there: a third party's consent flow in the person's browser. list_service_accounts then reads what was connected, and add_service_accounts adds it."
+  },
+  "action:app/(app)/social/accounts/actions.ts#setAccountPlaceAction": "set_social_account_place",
+  "action:app/(app)/social/accounts/actions.ts#setPostingTimesAction": "set_posting_times",
+  "page:/post-preview/[token]": {
+    "exempt": "visitor",
+    "why": "One post shown by a review link to someone outside, opened with its token without signing in: the reader's surface, not the workspace's. The links are list_post_share_links; the post is get_post."
+  },
+  "route:DELETE /api/social/videos/uploads/[id]": {
+    "exempt": "browser",
+    "why": "Stop, pressed while the composer is sending a video's parts: it drops that unfinished upload. upload_video takes a video whole in one call, so a tool never has an upload under way to stop; delete_video removes a video from the library."
+  },
+  "route:GET /api/social/documents/[id]/file": "get_post",
+  "route:GET /api/public/post-share/[token]/[kind]/[name]": {
+    "exempt": "visitor",
+    "why": "A picture, card or video of the post a review link shows, read with the link's token by its reader without signing in, and only while the link is on. The post is get_post."
+  },
+  "route:GET /api/social/videos/[id]/file": "get_video",
+  "route:POST /api/social/documents": "upload_document",
+  "route:POST /api/public/post-share/[token]": {
+    "exempt": "visitor",
+    "why": "A review link's reader's comment, posted with no session and the link's token, guarded by origin and limits; the comments are get_post's notes, marked from_outside."
+  },
+  "route:POST /api/social/videos/uploads": "upload_video",
+  "route:POST /api/social/videos/uploads/[id]": "upload_video",
+  "route:PUT /api/social/videos/uploads/[id]/parts/[n]": "upload_video",
+  "action:app/(app)/social/accounts/actions.ts#setSignatureAction": "set_account_signature"
+}

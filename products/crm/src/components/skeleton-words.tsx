@@ -1,10 +1,7 @@
 /**
- * Words the skeleton knows (a screen's name, its line, a hint), drawn in
- * outline: the real text, transparent, on the skeleton's sweep. It takes the
- * room the words will and wraps where they will at every width, each line a
- * bar, so a line that runs to two on a phone is two here too (Corwin).
- * Put it inside an element with the real text's classes. The outer span is
- * what a flex row lays out, so the words inside stay a run of lines.
+ * The real text, transparent, on the skeleton's sweep, so it takes the room the words will and wraps where
+ * they will. Put it inside an element with the real text's classes. The outer span is what a flex row lays
+ * out.
  */
 export function SkeletonWords({ children }: { children: string }) {
   return (
@@ -17,8 +14,8 @@ export function SkeletonWords({ children }: { children: string }) {
 }
 
 /**
- * `.fx-skel` is a block bar; words are inline, each line a bar of its own,
- * masked to the middle of the line so two lines read as two bars, not a block.
+ * `.fx-skel` is a block bar; words are inline, each line a bar of its own, masked to the middle so two
+ * lines read as two bars.
  */
 const WORDS = {
   display: "inline",

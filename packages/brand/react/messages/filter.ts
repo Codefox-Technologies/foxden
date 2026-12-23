@@ -42,7 +42,6 @@ export interface FilterMessages {
   list: (labels: readonly string[]) => string;
 }
 
-/** The English words, exactly as the library wrote them before they moved here. */
 export const FILTER_MESSAGES: FilterMessages = {
   anyOption: facet => `Any ${facet.toLowerCase()}`,
   selected: (facet, value) => `${facet}: ${value}`,

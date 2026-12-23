@@ -173,7 +173,7 @@ export function allowAllRule(server: string): string {
 /** The settings text with `rule` present in `permissions.allow` (`want`) or absent, everything else as it was;
  * null when it already is. Strict JSON, as Claude Code reads it. A parser's diagnostic is never shown: this
  * file can hold `env` secrets. */
-export function mergeAllowRule(existing: string | null, rule: string, want: boolean): string | null {
+function mergeAllowRule(existing: string | null, rule: string, want: boolean): string | null {
   let doc: Record<string, unknown> = {};
   if (existing !== null && existing.trim() !== "") {
     let parsed: unknown;

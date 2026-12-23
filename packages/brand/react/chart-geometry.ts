@@ -1,7 +1,6 @@
-/** The den's count-chart geometry, promoted from Fennec's chart-geometry.
- * Pure layout and contrast arithmetic, no DOM or clock. Counts are non-negative; absent or
- * non-finite readings occupy their original position as zero, never a gap.
- * Pass explicit zero readings for quiet periods and a complete time spine.
+/**
+ * No DOM or clock. Counts are non-negative; an absent or non-finite reading keeps its position as zero, never a
+ * gap. Pass explicit zeros for quiet periods and a complete time spine.
  */
 import { CHARTS_MESSAGES } from './messages/charts.ts';
 import type { PersonHue } from './person-hues.ts';
@@ -19,17 +18,17 @@ export type ChartRow = {
 };
 export type ChartSlot = 1 | 2 | 3 | 4 | 5;
 export type ChartTone = "accent" | "neutral" | `stage-${ChartSlot}` | `sequential-${ChartSlot}` | `diverging-${ChartSlot}`;
-/** Two marks a part of a whole may wear that a series never does, because they keep their canon meaning (canon 6).
- * They are for a split that is a read-out of how one measure stands, not a chart comparing series: Culpeo's open
- * conversations, split into held by people (the measure's own `accent`), held by the agent and held by nobody.
- * `machine` is the agent's part: a machine has no colour of its own (canon 7.6), so it takes the grey mark a party that
- * is not a person takes. `attention` is "needs doing", the topaz edge an attention tile wears (3.28:1 on white), for the
- * part someone has to pick up. Neither is a status colour, and neither reaches a series (`ChartTone`). */
+/**
+ * Two marks only a part of a whole may wear, never a series (`ChartTone`). `machine` is the agent's part, in grey:
+ * a machine has no colour of its own. `attention` is the part someone has to pick up. Neither is a status colour.
+ */
 export type PartTone = ChartTone | "machine" | "attention";
 export type ChartPart = {
   label: string; value: number; series?: ChartSlot; tone?: PartTone;
-  /** A part that is one person (or one company) wears their stored hue's mark (canon 7.9), never a series colour, so the
-   * bar agrees with their face beside it; it wins over `series` and `tone`. Name them in the label: colour repeats identity. */
+  /**
+   * A part that is one person wears their stored hue, never a series colour; it wins over `series` and `tone`. Name
+   * them in the label: colour repeats identity.
+   */
   hue?: PersonHue;
 };
 export type ChartSeries = { label: string; values: readonly number[]; series?: ChartSlot; tone?: ChartTone };
@@ -41,8 +40,7 @@ export function niceTicks(max: number, count = 4, integer = false): number[] {
   const raw = max / Math.max(1, Math.min(10, count));
   const magnitude = 10 ** Math.floor(Math.log10(raw));
   let step = ([1, 2, 2.5, 5, 10].find(n => n * magnitude >= raw) ?? 10) * magnitude;
-  // An axis over things you can count has no half: two conversations over four gridlines gave a step of 0.5.
-  // The same rule as shared/src/charts/geometry.ts's niceTicks, which FluidCharts draws.
+  // A count has no half. The same rule as shared/src/charts/geometry.ts's niceTicks.
   if (integer) step = Math.max(1, Math.ceil(step));
   return Array.from({ length: Math.ceil(precise(max / step)) + 1 }, (_, i) => precise(i * step));
 }
@@ -109,35 +107,14 @@ export function movingAverage(values: readonly number[], window = 7): number[] {
 }
 
 /** x may be timestamps; unequal intervals remain unequal on the plot. */
-export function lineShape(values: readonly number[], ceiling: number, x?: readonly number[]) {
-  const start = x?.[0] ?? 0;
-  const end = x?.[values.length - 1] ?? values.length - 1;
+export function lineShape(values: readonly number[], ceiling: number, x?: readonly number[], domain?: readonly [number, number]) {
+  const start = domain?.[0] ?? x?.[0] ?? 0;
+  const end = domain?.[1] ?? x?.[values.length - 1] ?? values.length - 1;
   const scale = linearScale(ceiling, 100);
   const points = values.map((v, i) => ({ value: countValue(v), x: end === start ? 50 : ((x?.[i] ?? i) - start) / (end - start) * 100, y: 100 - scale(v) }));
   const line = points.map((p, i) => `${i ? "L" : "M"}${p.x} ${p.y}`).join(" ");
   const area = points.length ? `${line} L${points.at(-1)!.x} 100 L${points[0]!.x} 100 Z` : "";
   return { points, line, area };
-}
-
-function arcPoint(angle: number, radius: number, cx: number, cy: number) {
-  return `${cx + Math.cos(angle) * radius} ${cy + Math.sin(angle) * radius}`;
-}
-
-export function donutShape(parts: readonly ChartPart[], width = 240, height = 240, inset = 20, other = CHARTS_MESSAGES.other) {
-  const cx = width / 2, cy = height / 2, outer = Math.max(16, Math.min(width, height) / 2 - inset), inner = Math.max(4, outer - 24), radius = (outer + inner) / 2;
-  const folded = foldParts(parts, other);
-  const shape = partsShape(folded.map(p => p.value));
-  const positive = shape.filter(p => p.value > 0).length;
-  return folded.map((part, i) => {
-    const share = shape[i]!;
-    const start = -Math.PI / 2 + share.offset * Math.PI * 2;
-    const end = start + share.fraction * Math.PI * 2;
-    // Angular space is a surface gap, not a border painted over the data.
-    const gap = positive > 1 ? Math.min(2 / radius, (end - start) / 2) : 0;
-    const a = start + gap / 2, b = end - gap / 2, mid = (a + b) / 2;
-    const path = !part.value ? "" : `M${arcPoint(a, outer, cx, cy)} A${outer} ${outer} 0 0 1 ${arcPoint(mid, outer, cx, cy)} A${outer} ${outer} 0 0 1 ${arcPoint(b, outer, cx, cy)} L${arcPoint(b, inner, cx, cy)} A${inner} ${inner} 0 0 0 ${arcPoint(mid, inner, cx, cy)} A${inner} ${inner} 0 0 0 ${arcPoint(a, inner, cx, cy)} Z`;
-    return { ...part, ...share, path, outer, x: cx + Math.cos(mid) * radius, y: cy + Math.sin(mid) * radius };
-  });
 }
 
 export function nearestPoint(positions: readonly number[], value: number): number {
@@ -165,9 +142,9 @@ export type ChartTipPoint = {
   path?: string;
 };
 
-/** Source Sans 3 regular advances, in 1000 units/em, from scripts/fonts.
- * Font metrics keep server geometry deterministic without a canvas or DOM.
- * Unlisted glyphs reserve one em; native title and the table retain all text.
+/**
+ * Source Sans 3 regular advances, in 1000 units/em, from scripts/fonts, so server geometry needs no canvas or DOM.
+ * Unlisted glyphs reserve one em.
  */
 const advances = [200,289,426,497,497,824,609,249,303,303,418,497,249,311,249,350,497,497,497,497,497,497,497,497,497,497,249,249,497,497,497,425,847,543,588,571,615,527,494,617,652,263,479,579,486,727,647,664,566,664,569,534,536,645,515,786,513,476,539,303,350,303,497,500,542,504,553,456,555,496,292,504,544,246,247,495,255,829,547,542,555,555,347,419,338,544,467,719,446,467,425,303,241,303,497];
 export function textWidth(text: string, size = 12): number {
@@ -179,7 +156,7 @@ export function fitLabel(text: string, width: number, size = 12): string {
   while (chars.length && textWidth(`${chars.join("")}…`, size) > width) chars.pop();
   return chars.length ? `${chars.join("")}…` : "…";
 }
-export function labelColumn(labels: readonly string[], width: number): number {
+function labelColumn(labels: readonly string[], width: number): number {
   return Math.min(Math.max(0, ...labels.map(label => textWidth(label))), width * 0.4);
 }
 export function plotLayout(width = 600, height = 280, directLabels: readonly string[] = [], tickLabels: readonly string[] = []) {
@@ -223,17 +200,14 @@ export function hbarLayout(labels: readonly string[], values: readonly string[],
   const w = Math.max(width, label + value + 48), h = Math.max(labels.length * 32, height);
   return { width: w, height: h, label, track: w - label - value - 24, rowHeight: h / Math.max(1, labels.length) };
 }
-/** HBars under a 420px container: each row's label and value on one line above a bar the full width wide, so the
- * bar never shrinks to a stub beside them. A weighted row adds its paired value on a line under the bar. */
+/**
+ * Under a 420px container each row's label and value take a line above a full-width bar. A weighted row adds its
+ * paired value under the bar.
+ */
 export function hbarStackLayout(rows: number, width: number, height = 0, { size = "default", weighted = false }: { size?: "default" | "lg"; weighted?: boolean } = {}) {
   const bar = size === "lg" ? 16 : 8, barY = 22;
   const rowHeight = weighted ? barY + bar + 28 : barY + bar + 14;
   return { width: Math.max(1, width), height: Math.max(height, rows * rowHeight), rowHeight, textY: 14, barY, bar, pairedY: barY + bar + 15 };
-}
-export function gaugeLayout(width = 216, height = 140) {
-  const radius = Math.max(12, Math.min(width / 2 - 20, height - 52));
-  const cx = width / 2, baseline = radius + 20;
-  return { cx, baseline, path: `M${cx - radius} ${baseline} A${radius} ${radius} 0 0 1 ${cx + radius} ${baseline}` };
 }
 
 
@@ -268,26 +242,6 @@ export function rankedParts(parts: readonly ChartPart[], other = CHARTS_MESSAGES
   return foldParts(parts, other).sort((a, b) => b.value - a.value);
 }
 
-/** Reserve side gutters for value tags, wholly outside the ring with leader lines. */
-export function donutTags(parts: readonly ChartPart[], width = 240, height = 240, format: (value: number) => string = String, other = CHARTS_MESSAGES.other) {
-  const folded = foldParts(parts, other);
-  const gutter = Math.max(20, ...folded.map(p => textWidth(format(p.value), 13) + 16));
-  // Keep a 64px centre hole for the total. If a tag cannot fit outside that
-  // ring, the legend carries its full value rather than squeezing the centre.
-  const inset = Math.min(gutter + 8, Math.max(12, Math.min(width, height) / 2 - 56));
-  const arcs = donutShape(parts, width, height, inset, other);
-  const tags = arcs.map(arc => {
-    const boxWidth = textWidth(format(arc.value), 13) + 8;
-    const right = arc.x >= width / 2;
-    return { ...arc, boxWidth, boxX: right ? width / 2 + arc.outer + 8 : width / 2 - arc.outer - 8 - boxWidth, boxY: arc.y - 10, right };
-  });
-  for (const right of [false, true]) {
-    const side = tags.filter(t => t.right === right && t.value > 0);
-    const positions = labelPositions(side.map(t => t.boxY), 4, height - 24, 24);
-    side.forEach((tag, i) => { tag.boxY = positions[i]!; });
-  }
-  return tags.map(tag => ({ ...tag, showTag: tag.boxX >= 0 && tag.boxX + tag.boxWidth <= width }));
-}
 
 export type ChartAnswers = {
   /** The row's name (a question, an option). */
@@ -302,12 +256,8 @@ export function divergingStep(index: number, count: number): ChartSlot {
 }
 
 /**
- * A stacked bar per row centred on its neutral answer (the middle category, split
- * across the centre), negative answers to its left and positive to its right.
- * Shares are of each row's own total, and every row shares one scale, so the
- * centre stands at the same place in all of them. `net` is positive minus
- * negative, in whole percent, leaving neutral out. Positions are 0 to 1. Tick
- * labels are written by `percent`, so they follow the chart's locale.
+ * Each row centred on its neutral answer, split across the centre. Shares are of each row's own total, on one
+ * shared scale. `net` is positive minus negative, in whole percent, leaving neutral out. Positions are 0 to 1.
  */
 export function divergingRows(rows: readonly ChartAnswers[], count: number, percent: (whole: number) => string = whole => `${whole}%`) {
   const mid = (count - 1) / 2;
@@ -337,23 +287,4 @@ export function divergingRows(rows: readonly ChartAnswers[], count: number, perc
       return { label: row.label, total: row.total, net: row.net, segments };
     }),
   };
-}
-
-/**
- * Rankings as rows of 100% stacked bars, one segment per rank, ordered by mean
- * rank (lower is more important; ties keep their input order). Shares are of
- * each row's own total.
- */
-export function rankedRows(rows: readonly ChartAnswers[], count: number) {
-  return rows.map((row, order) => {
-    const values = Array.from({ length: count }, (_, i) => countValue(row.values[i] ?? 0));
-    const total = values.reduce((sum, v) => sum + v, 0);
-    const mean = total > 0 ? values.reduce((sum, v, i) => sum + v * (i + 1), 0) / total : null;
-    return { label: row.label, values, total, mean, order, shares: values.map(v => total > 0 ? v / total : 0) };
-  }).sort((a, b) => (a.mean ?? Infinity) - (b.mean ?? Infinity) || a.order - b.order);
-}
-
-/** A rank's step on the sequential ramp: the first rank darkest (5), each later one a step lighter. */
-export function rankStep(index: number, count: number): ChartSlot {
-  return (count > 5 ? 5 - Math.round(index / (count - 1) * 4) : Math.max(1, 5 - index)) as ChartSlot;
 }

@@ -1,16 +1,8 @@
 /**
- * The bell's commands, for the command palette: a module-level registry, the
- * way `toast-store.ts` is a module-level queue, so the palette (`SuiteKeys`)
- * can open notifications, open their settings and mark them all read in every
- * app without the product wiring the two together.
- *
- * A mounted `NotificationBell` registers itself and unregisters on unmount.
- * Products draw the bell twice (the rail head and the phone bar, one hidden by
- * the shell's breakpoint), so a command goes to the bell that is on screen
- * when it runs (`visible`, asked at call time), else to the last one mounted.
- * The palette reads one snapshot, however many bells are registered.
- *
- * React-free, so tests/notification-commands.test.mjs runs it in Node.
+ * The bell's commands, for the command palette: a module-level registry, so neither has to be wired to the other.
+ * A mounted `NotificationBell` registers itself. Products draw the bell twice (the rail head and the phone bar,
+ * one hidden), so a command goes to the bell on screen when it runs (`visible`, asked at call time), else to the
+ * last one mounted.
  */
 
 /** What the palette can do with the bell. */
@@ -74,10 +66,4 @@ export function subscribeNotificationCommands(listener: () => void): () => void 
   return () => {
     listeners.delete(listener);
   };
-}
-
-/** Forgets every registration; for tests. */
-export function resetNotificationCommands(): void {
-  entries = [];
-  rebuild();
 }

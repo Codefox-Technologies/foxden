@@ -6,24 +6,10 @@ import { env, roomsOrigin } from "@/lib/config/env";
 import { routeFor, withoutMemberSession } from "@/lib/outside/host";
 
 /**
- * Tells the page guard which path a request was for, so a signed-out visitor lands on
- * `/login?next=<path>` and comes back to it. `set`, never `append`: a value the browser sent under
- * the same name is overwritten, and the guard re-validates whatever arrives anyway.
- *
- * And routes by host (lib/outside/host.ts): the rooms host, when there is one, serves only `/r/**`
- * (404 for the rest, nothing read, no cookie set), the app host sends `/r/**` there, and a request
- * under `/r/` reaches its route without the member's session cookie.
- *
- * And answers the two 301s of a room's address grammar that a page cannot (lib/rooms/aliases.ts): a room
- * link without its trailing slash, and a room item's old address. Only a path shaped like one is looked up.
- *
- * And the old data room's admin page, `/r/_admin/<token>`: the founder's own, never sent
- * to anyone outside. When the token's SHA-256 is an import's (lib/import/data-room.ts; the lookup is lib/rooms/aliases.ts'), it leads to the rooms
- * list on the app's own host, behind sign-in, with no referrer, so the token never travels on; any other
- * answers the same 404 as an unknown room.
- *
- * And answers a link-preview fetcher (Slack, WhatsApp, LinkedIn...) on an address behind sign-in with the
- * generic Vulpes card, instead of the sign-in redirect it would follow to Admin's page (lib/brand/link-preview.ts).
+ * The path header is `set`, never `append`, so a value the browser sent under that name is overwritten. A
+ * request under `/r/` reaches its route without the member's session cookie, and the rooms host serves
+ * nothing else. The old admin address leads to the app's own host with no referrer, so its token never
+ * travels on, and any other token answers the same 404 as an unknown room.
  */
 export async function proxy(req: NextRequest): Promise<NextResponse> {
   if (showsSignedOutCard(req, roomsOrigin())) return signedOutCard(env().BASE_URL);
@@ -54,9 +40,8 @@ const OLD_ADMIN = /^\/r\/_admin\/([^/]{24,200})(?:\/.*)?$/;
 /** `/r/<token>` (no trailing slash) and `/r/<token>/doc/<name>`: the addresses that may answer 301. */
 const ROOM_ADDRESS = /^\/r\/(?:[A-Za-z0-9_-]{22}|[A-Za-z0-9_-]{43})(?:\/doc\/[^/]+)?$/;
 
-/** The proxy with the rooms origin given (proxy.test.ts). */
 export function routeRequest(req: NextRequest, rooms: string | null): NextResponse {
-  const route = routeFor(req.nextUrl, req.headers.get("host"), rooms);
+  const route = routeFor(req.nextUrl, req.headers.get("host"), rooms, req.headers.get("x-forwarded-host"));
   switch (route.kind) {
     case "refuse":
       return new NextResponse("Not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
@@ -80,13 +65,9 @@ export function routeRequest(req: NextRequest, rooms: string | null): NextRespon
 }
 
 /**
- * Every page and `/r/**`, and the API only when a request carries no body. The rooms host must answer
- * 404 to the API too, but Next buffers the whole body of any request its proxy sees, and past 10 MB
- * cuts it short: a file upload through here would arrive truncated. So a request with a body reaches
- * the API as before. On the rooms host it meets the API's own checks (the routes that set a cookie or
- * take an upload refuse another origin; the rest want a member's session, which a browser never sends
- * to another host, or a key), and the rooms' vhost must pass only `/r/` and `/_next/static/`.
- * `/_next/static` never comes here: both hosts serve it.
+ * The API only when a request carries no body: Next buffers the body of any request its proxy sees and
+ * cuts it at 10 MB, so an upload would arrive truncated. A request with a body on the rooms host meets the
+ * API's own checks, and the rooms' vhost must pass only `/r/` and `/_next/static/`.
  */
 export const config = {
   matcher: [

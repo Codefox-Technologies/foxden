@@ -1,22 +1,10 @@
 /**
- * Empty every table between integration tests, read from `pg_tables` instead
- * of a hand-kept list.
- *
- * Pampas, Cape, Culpeo (twice) and Corsac each named their tables in one long
- * `TRUNCATE`, and Cape's comment said what that costs: a table added to a
- * migration and forgotten in the list leaks rows into the next test, which
- * reads as a test that passes alone and fails in a suite. Library's e2e reset
- * already read the catalogue; this is that shape for everyone.
- *
- * What a product must NOT empty (its migration ledger, reference data a
- * migration seeded, an instance's settings row) is named in `keep`, so the
- * exception is the list somebody has to think about, not the rule.
- *
- * Only for a database `assertIntegrationDatabase` (`./db-guard.ts`) has
- * already vetted: this truncates everything it can see.
+ * Empties every table between integration tests, read from `pg_tables`, so a new table cannot be forgotten. What
+ * must NOT be emptied is named in `keep`. Only for a database `assertIntegrationDatabase` has vetted: this
+ * truncates everything it can see.
  */
 
-/** The slice of a postgres.js `Sql` (or `TransactionSql`) this needs. */
+/** The slice of a postgres.js `Sql` this needs. */
 export interface TruncateSql {
   unsafe(query: string, params?: unknown[]): PromiseLike<unknown>;
 }
@@ -35,8 +23,8 @@ export interface TruncateAllOptions {
   /** Tables left as they are: the migration ledger, migration-seeded reference data. */
   keep?: readonly string[];
   /**
-   * Runs first, in the same transaction: Cape's ledgers refuse TRUNCATE unless
-   * the transaction says `set_config('cape.allow_ledger_truncate', 'on', true)`.
+   * Runs first, in the same transaction: Cape's ledgers refuse TRUNCATE without
+   * `set_config('cape.allow_ledger_truncate', 'on', true)`.
    */
   before?: (tx: TruncateSql) => Promise<void>;
   /** Runs last, in the same transaction: re-seed what a test world needs. */
@@ -44,9 +32,8 @@ export interface TruncateAllOptions {
   /** The schema to empty. `public` unless a product keeps its tables elsewhere. */
   schema?: string;
   /**
-   * A client whose host this can see (postgres.js) must be loopback or a Unix socket, else this
-   * refuses before it runs anything. Pass the process's `CI === "true"` here for ephemeral CI's
-   * service containers; never set it by hand.
+   * A client whose host this can see must be loopback or a Unix socket. Pass the process's `CI === "true"` for
+   * ephemeral CI's service containers; never set it by hand.
    */
   allowRemote?: boolean;
 }
@@ -71,10 +58,16 @@ export async function tablesToTruncate(sql: TruncateSql, options: Pick<TruncateA
   return rows.map((r) => r.tablename).filter((t) => !keep.has(t));
 }
 
-/** `TRUNCATE` every table in the schema but `keep`, `RESTART IDENTITY CASCADE`, in one transaction. Returns what it emptied. */
+/** Postgres's code for a deadlock it broke by cancelling one side. */
+const DEADLOCK = "40P01";
+
+/**
+ * `RESTART IDENTITY CASCADE`, in one transaction. Returns what it emptied. A page the last test drew may still be
+ * reading: when Postgres cancels the reset for that read, nothing was emptied, and it runs again.
+ */
 export async function truncateAll(sql: TruncateRoot, options: TruncateAllOptions = {}): Promise<string[]> {
   assertLocalClient(sql, options.allowRemote);
-  return sql.begin(async (tx) => {
+  const reset = () => sql.begin(async (tx) => {
     await options.before?.(tx);
     const tables = await tablesToTruncate(tx, options);
     const schema = quote(options.schema ?? "public");
@@ -84,4 +77,11 @@ export async function truncateAll(sql: TruncateRoot, options: TruncateAllOptions
     await options.after?.(tx);
     return tables;
   });
+  for (let left = 2; ; left--) {
+    try {
+      return await reset();
+    } catch (error) {
+      if (left === 0 || (error as { code?: string }).code !== DEADLOCK) throw error;
+    }
+  }
 }

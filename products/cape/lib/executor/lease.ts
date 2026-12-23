@@ -17,11 +17,11 @@ export async function acquireExecutorLease(instanceIdentity: string, auditOwner:
     await tx.execute(sql`SELECT pg_advisory_xact_lock('public.executor_leases'::regclass::bigint)`);
     const [last] = await tx.select().from(executorLeases).orderBy(desc(executorLeases.epoch)).limit(1).for("update");
     if (last && last.state !== "stopped") {
-      // Review F2/RV2: and quiet past every send it could have started (a frozen engine's session can end under it).
+      // Quiet past every send it could have started: a frozen engine's session can end under it.
       if (!await terminated(last.instanceIdentity, last.heartbeatAt)) return { blocked: last.epoch } as const;
       const count = await tx.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM commands
         WHERE executor_epoch = ${last.epoch} AND state = 'submitted'`);
-      // FX-4: nonzero in-flight is recorded, never a reason to reject proof 2.
+      // Nonzero in-flight is recorded, never a reason to reject proof 2.
       await tx.update(executorLeases).set({ state: "stopped", stopProof: "process-instance-terminated",
         inFlightAtProof: count[0].n, stoppedAt: sql`clock_timestamp()` }).where(eq(executorLeases.epoch, last.epoch));
     }
@@ -31,14 +31,11 @@ export async function acquireExecutorLease(instanceIdentity: string, auditOwner:
       for (const command of changed) await tx.update(commandSubmissions).set({ knowledgeState: "execution-unknown", proofSource: null })
         .where(eq(commandSubmissions.commandId, command.id));
     }
-    // EX-5: only executor history determines this epoch; leaderEpoch is audit context.
+    // Only executor history determines this epoch; leaderEpoch is audit context.
     const executorEpoch = (last?.epoch ?? 0) + 1;
     await tx.insert(executorLeases).values({ epoch: executorEpoch, instanceIdentity, heartbeatAt: sql`clock_timestamp()` });
-    // FX-7 requires inventory on every takeover, including a clean stop. A
-    // previously accepted command may still own live provider resources, so
-    // takeover grants authority but keeps new sends closed until
-    // the takeover inventory (lib/executor/inventory.ts) has inventoried and
-    // reconciled; timers and incoming evidence keep running meanwhile.
+    // Even after a clean stop: a previously accepted command may still own live provider resources, so new sends stay
+    // closed until the takeover inventory is done.
     return { executorEpoch, instanceIdentity, recoveryRequired: !!last };
   });
   if ("blocked" in result) {
@@ -62,27 +59,23 @@ export async function heartbeatExecutor(owner: ExecutorLease): Promise<void> {
   });
 }
 
-/** The fence's refusal of a send the leases could no longer cover (review E7 C4): nothing was sent; it waits for the next tick. */
+/** The fence's refusal of a send the leases could no longer cover: nothing was sent; it waits for the next tick. */
 export const LEASE_BUDGET_SHORT = "lease_budget_short";
 /** Room a reservation leaves beside the send for the fence's own transaction. */
 const FENCE_SLACK_MS = 1000;
 
-/** Review E7 C4: how the serial tick keeps both leases ahead of its sends. */
 export interface LeaseRenewal {
-  /** Heartbeat both leases; throws when either is lost. */
   renew(): Promise<void>;
-  /** The driver's worst case per mutation (`DriverConnection.sendBudgets`). */
   sendBudgets: SendBudgets;
   /** A monotonic clock in ms (tests inject one). */
   now?: () => number;
 }
 
-/** FX-3 proof 1 is an in-process egress gate plus a real drain, not a DB flag. */
+/** Stopping is an in-process egress gate plus a real drain, not a DB flag. */
 export class ExecutorGate {
   private closed = false;
   private pending = new Set<Promise<unknown>>();
   private renewedAt = -Infinity;
-  /** Without `leases` (dispatcher tests) nothing is renewed and no budget is fenced. */
   constructor(readonly owner: ExecutorLease, private readonly leases?: LeaseRenewal) {}
   private now(): number { return this.leases?.now ? this.leases.now() : performance.now(); }
   /** Heartbeat both leases. Timed from BEFORE the round trip, so what this
@@ -94,11 +87,8 @@ export class ExecutorGate {
     this.renewedAt = started;
   }
   /**
-   * Review E7 C4: called by a dispatcher before each send's fence. Renews the
-   * leases first when what is left could not cover this mutation's worst case
-   * (ruling 26: still only between sends, in the serial tick — a hung send
-   * stops renewal and loses authority). Returns the budget for the fence to
-   * enforce against the database's own clock.
+   * Renews only between sends, so a hung send loses authority. Returns the budget for the fence to enforce against the
+   * database's clock.
    */
   async reserve(mutation: keyof SendBudgets): Promise<number> {
     if (!this.leases) return 0;
@@ -106,7 +96,6 @@ export class ExecutorGate {
     if (this.renewedAt + Math.min(ENGINE_LEASE_MS, EXECUTOR_LEASE_MS) - this.now() < budget + FENCE_SLACK_MS) await this.renew();
     return budget;
   }
-  /** Stage 11 P1d: whether `run` would take new work now — not self-fenced, and takeover recovery (FX-7) finished. */
   get dispatchOpen(): boolean { return !this.closed && !this.owner.recoveryRequired; }
   async run<T>(work: () => Promise<T>): Promise<T> {
     if (this.closed) throw new Error("executor_self_fenced");

@@ -12,11 +12,6 @@ import g from "../gate.module.css";
 
 type Action = (prev: ActionState, form: FormData) => Promise<ActionState>;
 
-/**
- * Answer questions, as the visitor takes it (lib/rooms/gate/steps/answer-questions.ts): each question as
- * the owner wrote it, a choice as buttons a thumb can press, and their earlier answers filled in when a
- * question has been added since.
- */
 export function Questions({ questions, given, action }: { questions: Question[]; given: Record<string, string>; action: Action }) {
   const [values, setValues] = useState<Record<string, string>>(given);
   const set = (id: string, value: string) => setValues((all) => ({ ...all, [id]: value }));

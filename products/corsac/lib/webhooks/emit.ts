@@ -7,10 +7,8 @@ import { enqueueJob } from "@/lib/jobs/service";
 import { playgroundOn } from "@/lib/playground";
 
 /**
- * Lifecycle emission: called INSIDE the transition's transaction so the
- * delivery jobs commit (or roll back) with the domain write. With zero
- * subscribed webhooks this is a no-op — emission never blocks a lifecycle,
- * and a delivery failure only ever fails the delivery job.
+ * Call it inside the transition's transaction, so the delivery jobs commit or roll back with it. A delivery
+ * failure only ever fails the delivery job.
  */
 
 const DELIVER_MAX_ATTEMPTS = 8;
@@ -20,8 +18,9 @@ export async function emitWebhookEvent(
   event: string,
   doc: { id: string; title: string; testMode: boolean; ownerId: string | null; visibility: string },
   extras: Record<string, unknown> = {},
+  opts: { occurrence?: string } = {},
 ): Promise<void> {
-  // The playground calls no webhook, even one registered before the mode was on.
+  // Not even one registered before the mode was on.
   if (playgroundOn()) return;
   const subscribed = (
     await tx
@@ -40,9 +39,10 @@ export async function emitWebhookEvent(
     ...(doc.testMode ? { test_mode: true } : {}),
     ...extras,
   };
-  // recipient.* events fire once per recipient — the recipientId keys them
-  // apart (two signers signing = two events). Document events use "".
-  const discriminator = typeof extras.recipientId === "string" ? extras.recipientId : "";
+  // recipient.* events are keyed per recipient. A delegated row is a new person on the same recipientId, so
+  // `occurrence` keys their events apart from the delegator's.
+  const discriminator =
+    (typeof extras.recipientId === "string" ? extras.recipientId : "") + (opts.occurrence ? `:${opts.occurrence}` : "");
   for (const { webhook: w } of subscribed) {
     await enqueueJob(tx, "webhook.deliver", { webhookId: w.id, event, payload }, {
       idempotencyKey: `wh:${w.id}:${event}:${doc.id}:${discriminator}`,
@@ -52,13 +52,8 @@ export async function emitWebhookEvent(
 }
 
 /**
- * A webhook hears what the person or agent who registered it may see, the way
- * a key reaches only its creator's paper (every webhook, Fennec's
- * included, was sent every document, private ones too). The ladder is read with
- * the registrant's role today, so a demotion narrows what their webhook hears
- * from the next event on. A registrant switched off hears nothing, like their
- * keys. A webhook from before registrants were recorded (0023) has none: it
- * keeps what the whole organisation sees and loses private paper.
+ * A webhook hears only what the person or agent who registered it may see, by their role today. One switched
+ * off hears nothing. A webhook with no registrant hears what the whole organisation sees, never private paper.
  */
 function mayHear(
   doc: { ownerId: string | null; visibility: string },

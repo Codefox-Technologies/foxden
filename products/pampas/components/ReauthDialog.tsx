@@ -29,14 +29,7 @@ function here(): string {
   return `${url.pathname}${url.search}`;
 }
 
-/**
- * Step-up (spec §9). Opened by a card when an action returns `reauth_required`.
- * With a password, on success the card re-submits the original action; the
- * password never lands in card state, it lives and dies here. Without one
- * (`method="codefox"`), the person signs in at Codefox Admin again
- * (`/api/auth/codefox/step-up`, a fresh sign-in the server checks) and comes
- * back to this page to try the action again.
- */
+/** The password never lands in card state. */
 export function ReauthDialog({
   open,
   onOpenChange,

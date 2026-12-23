@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { formatDate } from "@codefox/shared/format";
 import type { ActionState } from "@codefox/shared/http/action.ts";
 import { ActionForm } from "@/packages/brand/react/ActionForm";
-import { toastRefusal } from "./failed";
+import { toastNotice, toastRefusal } from "@/components/settings/saved";
 import { Field, Input, Select, Textarea } from "@/packages/brand/react/controls";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/packages/brand/react/Dialog";
+import { Alert } from "@/packages/brand/react/Notice";
 import { EmptyState } from "@/packages/brand/react/feedback";
 import { readChoice, writeChoice } from "@/packages/brand/react/storage";
 import { toastError } from "@/packages/brand/react/toast-store";
@@ -35,23 +36,41 @@ const people = (names: readonly string[]) => (names.length < 2 ? (names[0] ?? ""
 /** The room this person added a page to last: the next page usually goes to the same deal's room. */
 const ROOM_KEY = "library:last-room";
 
-/**
- * The page view's "Add to a room": which room, which version, what visitors call it. It opens on the
- * room used last (where this page may go there), with the version already picked, so the common case
- * is one press of Add and publish, or ⌘↩.
- */
+type Choice = AddToRoomView["rooms"][number];
+
+function audience(room: Choice) {
+  if (room.status === "draft") return "This room is a draft. Visitors cannot open it until you publish it.";
+  if (room.status === "closed") return "This room stays closed until you publish it again.";
+  if (room.access === "open") return "Anyone with the room link can join.";
+  const names = people(room.people.slice(0, 3));
+  const others = room.people.length > 3 ? ` and ${room.people.length - 3} more` : "";
+  const named = names ? `Invited guests include ${names}${others}.` : "";
+  if (room.access === "domain") return `People with a verified address at ${people(room.allowedDomains) || "an allowed domain"} can join. ${named}`;
+  return named || "Only named guests can open this room. No one has been invited yet.";
+}
+
 export function AddToRoomDialog({ pageId, title }: { pageId: string; title: string }) {
   const [view, setView] = useState<AddToRoomView | { error: string } | null>(null);
-  /** The room whose people were named, after a first press of Add and publish. */
-  const [warned, setWarned] = useState<AddToRoomView["rooms"][number] | null>(null);
+  const [roomId, setRoomId] = useState("");
+  const [version, setVersion] = useState("");
+  const [warned, setWarned] = useState(false);
+  const request = useRef(0);
   const [, start] = useTransition();
+  const room = view && !("error" in view) ? view.rooms.find((r) => r.id === roomId) : null;
+  const needsReview = room?.status === "live" && (room.access !== "named" || room.people.length > 0);
   return (
     <Dialog
       onOpenChange={(open) => {
-        setWarned(null);
+        const current = ++request.current;
+        setWarned(false);
         if (open)
           start(async () => {
             const got = await readRooms(pageId);
+            if (request.current !== current) return;
+            if (!("error" in got)) {
+              setRoomId(readChoice(ROOM_KEY, got.rooms.map((r) => r.id)) ?? got.rooms[0]?.id ?? "");
+              setVersion(String(got.preselect ?? got.versions[0]?.number ?? ""));
+            }
             setView(got);
             if ("error" in got) toastError("The rooms could not be read", new Error(got.error));
           });
@@ -64,7 +83,7 @@ export function AddToRoomDialog({ pageId, title }: { pageId: string; title: stri
       </DialogTrigger>
       <DialogContent size="md" closeLabel="Close" aria-label={`Add ${title} to a room`}>
         <DialogTitle>Add to a room</DialogTitle>
-        <DialogDescription>Visitors see the version you pick, and nothing newer until it is published to the room.</DialogDescription>
+        <DialogDescription>Choose a room and check what visitors will see.</DialogDescription>
         {!view ? (
           <p className="fx-hint">Reading the rooms…</p>
         ) : "error" in view ? (
@@ -74,7 +93,7 @@ export function AddToRoomDialog({ pageId, title }: { pageId: string; title: stri
           <p className="lib-banner" role="note">
             This page is marked {view.marked}, so it cannot go in a room. Its editors can change how it is marked in its page info, under More actions, Mark as.
           </p>
-        ) : !view.rooms.length ? (
+        ) : !room ? (
           <EmptyState bare moment="empty" title="No room can show this page yet" hint="A room shows pages from its own space, and from spaces that let rooms show theirs. Make a room for whoever this page is for, and it goes in.">
             <Link className="fx-btn fx-btn-sm fx-btn-primary" href={newRoomHref(pageId, view.spaceSlug)}>New room</Link>
           </EmptyState>
@@ -87,41 +106,64 @@ export function AddToRoomDialog({ pageId, title }: { pageId: string; title: stri
             closeDialogOnSuccess
             onError={toastRefusal("It was not added to the room")}
             onSubmit={(event) => {
-              // Into a room people already have: name them first, and publish on the second press (den gate G6).
-              const room = view.rooms.find((r) => r.id === String(new FormData(event.currentTarget).get("roomId") ?? ""));
-              if (!room?.people.length || warned?.id === room.id) return;
+              if (!needsReview || warned) return;
               event.preventDefault();
-              setWarned(room);
+              setWarned(true);
             }}
-            onSuccess={(_state, form) => writeChoice(ROOM_KEY, String(new FormData(form).get("roomId") ?? "") || null)}
+            onSuccess={(state) => {
+              writeChoice(ROOM_KEY, room.id);
+              toastNotice(state);
+            }}
           >
+            <input type="hidden" name="review" value={room.review} />
             <Field label="Room">
-              <Select name="roomId" required defaultValue={readChoice(ROOM_KEY, view.rooms.map((r) => r.id)) ?? view.rooms[0]!.id} search={view.rooms.length > 8}>
+              <Select name="roomId" required value={room.id} onChange={(event) => {
+                setRoomId(event.currentTarget.value);
+                setWarned(false);
+              }} search={view.rooms.length > 8}>
                 {view.rooms.map((r) => (
                   <option key={r.id} value={r.id}>{`${r.name} (${r.space})`}</option>
                 ))}
               </Select>
             </Field>
-            <Field label="Version">
-              <Select name="version" defaultValue={String(view.preselect ?? view.versions[0]!.number)} search={view.versions.length > 8}>
-                {view.versions.map((v) => (
-                  <option key={v.number} value={v.number}>{`Version ${v.number}${v.name ? `, ${v.name}` : ""}, ${formatDate(v.createdAt)}`}</option>
-                ))}
-              </Select>
-            </Field>
+            {room.keepsUp ? (
+              <>
+                <input type="hidden" name="version" value={view.followingVersion ?? ""} />
+                <Alert tone="warning" size="sm" title="This room follows updates">
+                  {view.followingVersion
+                    ? `Version ${view.followingVersion} is available now. Later saved versions appear automatically once they can be shared. Choose a room with fixed versions to keep this one unchanged.`
+                    : "No saved version can be shared yet."}
+                </Alert>
+              </>
+            ) : (
+              <Field label="Version" hint="Visitors see this version until you publish another one.">
+                <Select name="version" required value={version} onChange={(event) => {
+                  setVersion(event.currentTarget.value);
+                  setWarned(false);
+                }} search={view.versions.length > 8}>
+                  {view.versions.map((v) => (
+                    <option key={v.number} value={v.number}>{`Version ${v.number}${v.name ? `, ${v.name}` : ""}, ${formatDate(v.createdAt)}`}</option>
+                  ))}
+                </Select>
+              </Field>
+            )}
             <Field label="Title (optional)" hint="What visitors see. The page's title when blank.">
               <Input name="title" maxLength={200} defaultValue="" placeholder={view.title} autoComplete="off" />
             </Field>
             <Field label="Summary (optional)">
               <Textarea name="summary" maxLength={600} rows={2} />
             </Field>
-            {warned && (
-              <p className="lib-banner" role="note">
-                {warned.name} is for {people(warned.people)}: once published, they see this version there.
-              </p>
-            )}
+            <div role="status">
+              {warned ? (
+                <Alert tone="warning" size="sm" title={`Publish version ${room.keepsUp ? view.followingVersion : version} to ${room.name}?`}>
+                  {audience(room)}
+                </Alert>
+              ) : <p className="fx-hint">{audience(room)}</p>}
+            </div>
             <div className={styles.formActions}>
-              <button type="submit" className="fx-btn fx-btn-primary">{warned ? "Publish to them" : "Add and publish"}</button>
+              <button type="submit" className="fx-btn fx-btn-primary" disabled={room.keepsUp && !view.followingVersion}>
+                {room.status === "draft" ? "Add to draft" : room.status === "closed" ? "Add to closed room" : warned ? "Publish to room" : needsReview ? "Review and publish" : "Add and publish"}
+              </button>
               <Link className="fx-btn fx-btn-ghost" href={newRoomHref(pageId, view.spaceSlug)}>New room for this page</Link>
             </div>
           </ActionForm>

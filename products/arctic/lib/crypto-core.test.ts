@@ -2,12 +2,7 @@ import { createCipheriv, createHash, randomBytes } from "node:crypto";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { encryptSecret, decryptSecret, CURRENT_KEY_VERSION } from "./crypto-core";
 
-/**
- * Round-trip + key-rotation fallback for the token encryption core. We mutate
- * process.env per test to simulate the current/previous key pair, restoring it
- * afterwards. AES-256-GCM authenticates, so a wrong key must FAIL (throw), never
- * silently return garbage.
- */
+/** A wrong key must throw, never return garbage. */
 
 const KEY_A = "key-alpha-0000000000000000000000000000";
 const KEY_B = "key-bravo-1111111111111111111111111111";
@@ -31,7 +26,7 @@ describe("crypto-core encrypt/decrypt", () => {
     process.env.CALENDAR_TOKEN_KEY = KEY_A;
     const secret = "ya29.super-secret-refresh-token";
     const blob = encryptSecret(secret);
-    expect(blob).not.toContain(secret); // ciphertext, not plaintext
+    expect(blob).not.toContain(secret);
     expect(decryptSecret(blob, CURRENT_KEY_VERSION)).toBe(secret);
   });
 
@@ -43,35 +38,31 @@ describe("crypto-core encrypt/decrypt", () => {
 
   it("CALENDAR_TOKEN_KEY wins over AUTH_SECRET (identical precedence to stateSecret)", () => {
     process.env.CALENDAR_TOKEN_KEY = KEY_A;
-    process.env.AUTH_SECRET = KEY_B; // different value — must be ignored
+    process.env.AUTH_SECRET = KEY_B;
     const blob = encryptSecret("token");
     // Decrypts only because KEY_A (CALENDAR_TOKEN_KEY) was used, not AUTH_SECRET.
     expect(decryptSecret(blob)).toBe("token");
   });
 
   it("decrypts an old row during a rotation window via the previous key", () => {
-    // Row was written under KEY_A (the old current).
     process.env.CALENDAR_TOKEN_KEY = KEY_A;
     const oldBlob = encryptSecret("old-token");
     const oldVersion = CURRENT_KEY_VERSION;
 
-    // Rotate: KEY_B is now current, KEY_A demoted to previous.
+    // Rotate: KEY_B is current, KEY_A is previous.
     process.env.CALENDAR_TOKEN_KEY = KEY_B;
     process.env.CALENDAR_TOKEN_KEY_PREVIOUS = KEY_A;
 
-    // New writes use KEY_B…
     const newBlob = encryptSecret("new-token");
     expect(decryptSecret(newBlob, CURRENT_KEY_VERSION)).toBe("new-token");
-    // …and the old row still decrypts via the previous key in the ring.
     expect(decryptSecret(oldBlob, oldVersion)).toBe("old-token");
-    // Even without a version hint, the ring fallback finds the right key.
     expect(decryptSecret(oldBlob)).toBe("old-token");
   });
 
   it("throws (never returns garbage) when no key in the ring can decrypt", () => {
     process.env.CALENDAR_TOKEN_KEY = KEY_A;
     const blob = encryptSecret("token");
-    // Key rotated entirely away, no previous key kept → undecryptable.
+    // No previous key kept: it cannot be decrypted.
     process.env.CALENDAR_TOKEN_KEY = KEY_B;
     delete process.env.CALENDAR_TOKEN_KEY_PREVIOUS;
     expect(() => decryptSecret(blob)).toThrow();

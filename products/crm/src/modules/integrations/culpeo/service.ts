@@ -1,4 +1,5 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, lte, sql } from "drizzle-orm";
+import { originFor } from "@codefox/shared/apps/registry.ts";
 import {
   CULPEO_LOOKUP_MAX_MATCHES,
   type CulpeoLeadRequest,
@@ -6,30 +7,67 @@ import {
   type CulpeoMatch,
 } from "@codefox/shared/contracts/culpeo-fennec.ts";
 import { newId } from "@/common/ids";
-import { env } from "@/config/env";
+import { env, features } from "@/config/env";
 import type { Db, DbOrTx } from "@/db/client";
-import { companies, contacts, deals, leads, pipelineStages, webhookDeliveries } from "@/db/schema";
+import { activities, calls, companies, contacts, deals, leads, pipelineStages, webhookDeliveries } from "@/db/schema";
+import { arcticMeetingLinkFromPayload } from "@/lib/arctic-display";
+import { decideAccess } from "@/modules/access/feed";
 import { recordActivity, writeAudit } from "@/modules/activities/service";
 import { activeUserIdByEmail } from "@/modules/auth/members";
 import { splitName } from "@/modules/capture/service";
+import { standingOf } from "@/modules/contacts/standing";
 import { openDealForContact } from "@/modules/deals/contacts";
 import { createInboundLead, openWorkingLead } from "@/modules/leads/service";
 import { defaultStageLabel } from "@/modules/leads/stage-labels";
 import { defaultPipeline } from "@/modules/pipelines/service";
 import { leadStages } from "@/modules/settings/option-lists";
 
-/** The trace's source: the timeline badge reads it (`lib/activity-source.ts`), and the delivery row is keyed by it. */
-export const CULPEO_SOURCE = "culpeo";
+/** The timeline badge reads it (`lib/activity-source.ts`), and the delivery row is keyed by it. */
+const CULPEO_SOURCE = "culpeo";
 
 const origin = () => env().APP_ORIGIN.replace(/\/+$/, "");
 
+type LastTouch = NonNullable<CulpeoMatch["lastMeeting"]>;
+
 /**
- * Who Fennec has on an email, for Culpeo's conversation panel (FNC-550): each live contact with that address, with
- * their open deal (title and stage), else their lead still being worked (its stage's word), and the record a person
- * would open: the deal, else the lead, else the contact. At most five, by name; Culpeo shows how many and lets the
- * person pick. Archived contacts are left out.
+ * The last meeting Arctic filed here and the last call Cape carried, each with its date and link. A call
+ * Cape has since deleted is passed over. Left out where Fennec has none or does not know that product's
+ * address.
  */
-export async function findPeopleForCulpeo(db: DbOrTx, email: string): Promise<CulpeoMatch[]> {
+async function lastTouches(db: DbOrTx, contactId: string, now: Date): Promise<{ lastMeeting?: LastTouch; lastCall?: LastTouch }> {
+  const arcticOrigin = originFor("recall", process.env);
+  const [meeting] = arcticOrigin
+    ? await db
+        .select({ at: activities.occurredAt, payload: activities.payload })
+        .from(activities)
+        .where(and(eq(activities.contactId, contactId), eq(activities.kind, "meeting"), sql`${activities.payload}->>'source' = 'recall'`, lte(activities.occurredAt, now)))
+        .orderBy(desc(activities.occurredAt))
+        .limit(1)
+    : [];
+  const meetingUrl = meeting ? arcticMeetingLinkFromPayload(meeting.payload, arcticOrigin) : null;
+
+  const capeOrigin = features.capeLink() ? env().CAPE_ORIGIN?.replace(/\/+$/, "") : null;
+  const [call] = capeOrigin
+    ? await db
+        .select({ at: calls.startedAt, id: calls.providerCallId })
+        .from(calls)
+        .where(and(eq(calls.contactId, contactId), eq(calls.provider, "cape"), sql`NOT coalesce(${calls.payload} ? 'erasedAt', false)`, lte(calls.startedAt, now)))
+        .orderBy(desc(calls.startedAt))
+        .limit(1)
+    : [];
+
+  return {
+    ...(meeting && meetingUrl ? { lastMeeting: { at: meeting.at.toISOString(), url: meetingUrl } } : {}),
+    ...(call && capeOrigin ? { lastCall: { at: call.at.toISOString(), url: `${capeOrigin}/calls/${encodeURIComponent(call.id)}` } } : {}),
+  };
+}
+
+/**
+ * At most five, by name; archived contacts are left out. The link is to the open deal, else the lead still
+ * being worked, else the contact. The last meeting and call are added only when the support person looking
+ * (`reader`) may open Fennec themselves.
+ */
+export async function findPeopleForCulpeo(db: DbOrTx, email: string, opts: { reader?: string; owner?: boolean; now?: Date } = {}): Promise<CulpeoMatch[]> {
   const rows = await db
     .select({ id: contacts.id, firstName: contacts.firstName, lastName: contacts.lastName, company: companies.name, companyId: companies.id })
     .from(contacts)
@@ -39,6 +77,8 @@ export async function findPeopleForCulpeo(db: DbOrTx, email: string): Promise<Cu
     .limit(CULPEO_LOOKUP_MAX_MATCHES);
   if (!rows.length) return [];
 
+  const reader = opts.reader ? await activeUserIdByEmail(db, opts.reader) : null;
+  const touches = reader !== null && (await decideAccess(reader)).allow;
   const words = new Map((await leadStages(db)).map((s) => [s.key, s.label]));
   const out: CulpeoMatch[] = [];
   for (const r of rows) {
@@ -61,21 +101,25 @@ export async function findPeopleForCulpeo(db: DbOrTx, email: string): Promise<Cu
       deal: deal ? { title: deal.title, stage: deal.stage } : null,
       lead: lead ? { status: words.get(lead.status) ?? defaultStageLabel(lead.status) } : null,
       url: `${origin()}${encodeURI(path)}`,
+      ...(opts.owner ? { ownerEmail: await ownerWhoMayLook(db, r.id) } : {}),
+      ...(touches ? await lastTouches(db, r.id, opts.now ?? new Date()) : {}),
     });
   }
   return out;
 }
 
+/** Only while they may still open Fennec themselves. */
+async function ownerWhoMayLook(db: DbOrTx, contactId: string): Promise<string | null> {
+  const { ownerEmail } = await standingOf(db, contactId);
+  const id = ownerEmail ? await activeUserIdByEmail(db, ownerEmail) : null;
+  return id && (await decideAccess(id)).allow ? ownerEmail : null;
+}
+
 /**
- * "Add as a lead" from a Culpeo conversation (FNC-550): an inbound lead, through the same `createInboundLead` the
- * website form takes, so its duplicate handling is the form's: a person already here by that email is the contact
- * the lead opens on, and a person with a lead still being worked gets the message on that lead instead of a second
- * one. The lead is the website's channel (a web chat is the site's), its detail `culpeo-chat`; it is owned by the
- * Fennec user with the email of the Culpeo person who pressed it, else nobody, and the team's routing decides, as
- * for every inbound lead. A trace on the person's timeline says it came from a Culpeo chat and links back.
- *
- * Idempotent per conversation: the first press is kept as a `webhook_deliveries` row (source `culpeo`, keyed by the
- * conversation id), under a lock on that id, so a second press, or two at once, returns the same lead.
+ * Through the same `createInboundLead` the website form takes, so duplicates are handled the same way.
+ * Owned by the Fennec user with the presser's email, else routed. Idempotent per conversation: the first
+ * press is kept as a `webhook_deliveries` row under a lock on the conversation id, so a second press, or
+ * two at once, returns the same lead.
  */
 export async function leadFromCulpeoChat(db: Db, input: CulpeoLeadRequest): Promise<CulpeoLeadResponse> {
   return db.transaction(async (tx) => {
@@ -89,7 +133,7 @@ export async function leadFromCulpeoChat(db: Db, input: CulpeoLeadRequest): Prom
     if (earlier) {
       const [lead] = await tx.select({ id: leads.id, contactId: leads.contactId }).from(leads).where(eq(leads.id, earlier)).limit(1);
       if (lead) return { leadId: lead.id, contactId: lead.contactId, url: `${origin()}/leads/${lead.id}`, created: false };
-      // The lead was deleted since: this press makes a new one, and the row below points at it.
+      // The lead was deleted since: this press makes a new one.
     }
 
     const pipeline = await defaultPipeline(tx);

@@ -8,12 +8,13 @@ import { moveItem, reachableIndex, moveAnnouncement, pastMiddle, reorderKey } fr
 import { motionEase, motionMs } from './motion-tokens';
 import { useLocale } from './locale';
 
-/** The id every reorder glide carries, so a new move retargets only these and never a product's own. */
+/** A new move retargets only glides with this id, never a product's own. */
 const GLIDE = 'sortable-glide';
 
-/** Fennec's pointer reorder, Alt with arrows and nudge buttons. Drag previews
- * stay local until release; Escape cancels. Stable IDs keep focus with a record.
- * A locked row is a barrier. Native props and ref reach the ordered list. */
+/**
+ * Drag previews stay local until release; Escape cancels. Stable IDs keep focus with a record. A locked row is a
+ * barrier.
+ */
 export interface SortableRecord {
   /** Stable unique record ID used to preserve focus during reordering. */
   id: string;
@@ -62,9 +63,8 @@ export function SortableList<T extends SortableRecord>({ label, items: controlle
     row?.querySelector<HTMLButtonElement>('[data-sort-grip]')?.focus();
     pendingFocus.current = null;
   }, [orderKey, said.serial]);
-  // FLIP: the moved row and the rows it displaced start where they were drawn and settle into their new
-  // places over --fx-motion on --fx-ease. A row still gliding from the last step starts from where it is
-  // now, so a quick run of moves never jumps. Reduced motion (a duration under 1ms) skips it.
+  // The moved row and those it displaced start where they were drawn and settle over --fx-motion. A row still
+  // gliding starts from where it is now, so a quick run of moves never jumps. Reduced motion skips it.
   useLayoutEffect(() => {
     const first = glideFrom.current;
     glideFrom.current = null;

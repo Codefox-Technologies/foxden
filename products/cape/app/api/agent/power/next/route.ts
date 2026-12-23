@@ -9,16 +9,8 @@ const noStore = { "cache-control": "no-store" };
 const body = agentRef.extend({ dial: z.boolean().optional() }).strict();
 
 /**
- * `POST /api/agent/power/next` (plan 07 P3). `{ dial: false }` when the countdown starts: Cape takes her next lead on the
- * run's campaign and names it (`ready`; the Preview card shows it). Then (`dial` omitted or true) when it runs out or she
- * presses Call now: that lead — or, refused for a reason about the person, the next — is dialled, in one engine decision
- * (`nextPowerCall`): the lawful-call admission, the caps and the ledger exactly as for Call on the Preview card. The
- * console then joins with the token, as there.
- *   200 { status: "ready", lead: { id, name }, power } | { status: "dialling", interactionId, joinToken, expiresAt, to, line, power }
- *   200 { status: "refused", code: PowerRefusal, detail?, power } — an answer, not an error (the countdown asks between
- *       every call, and "her last call is still closing" or "nobody left to call" is routine): on_call, wrapup_owed,
- *       offer_ringing and not_running leave the run as it was; the rest paused it (or, session_gone, stopped it)
- *   409 stale_session / forced_offline, as every console route
+ * A refusal is a 200: the countdown asks between every call. on_call, wrapup_owed, offer_ringing and not_running
+ * leave the run as it was; the rest paused it (session_gone stopped it).
  */
 export async function POST(req: Request) {
   const user = await consoleUser(req, true);

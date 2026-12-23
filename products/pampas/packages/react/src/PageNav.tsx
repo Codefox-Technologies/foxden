@@ -16,15 +16,13 @@ export function PageNav({ index, total, canBack, isLast, busy, onBack, onNext, p
       {total > 1 && !hasVisibleText && <span className="pf-sr-only">{progress}</span>}
       <div className="pf-nav-buttons">
         {canBack && <button type="button" className="pf-button pf-button--secondary" onClick={onBack} disabled={busy}>{s.back}</button>}
-        {/* The submit button is the ONLY submit trigger: type="submit" hands off to the
-            <form onSubmit> on Form.tsx, once. It must never also carry its own onClick —
-            that duplicated the submit call (one draft POST + one submit POST per extra
-            invocation) since a submit-type button click fires both its own click handler
-            AND the form's native submit event.
-            The distinct keys are load-bearing: without them React reuses one DOM node for
-            Next and Submit, so clicking Next on the second-to-last page mutates that node
-            to type="submit" DURING the click dispatch — and the browser's activation
-            behavior then natively submits the form with the last page unanswered. */}
+        {/*
+         * The submit button must never carry its own onClick: a submit-type click fires both its handler and
+         * the form's native submit, so it would submit twice.
+         * The distinct keys matter: without them React reuses one DOM node for Next and Submit, so clicking
+         * Next on the second-to-last page turns that node into type="submit" during the click, and the
+         * browser submits the form with the last page unanswered.
+         */}
         {isLast ? <button key="submit" type="submit" className={primaryClass} disabled={busy}>{busy ? s.submitting : s.submit}</button>
                 : <button key="next" type="button" className={primaryClass} onClick={onNext} disabled={busy}>{s.next}</button>}
       </div>

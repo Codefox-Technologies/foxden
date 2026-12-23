@@ -10,12 +10,11 @@ export function isDisposableEmail(addr: string): boolean {
   return i >= 0 && DISPOSABLE.has(addr.slice(i + 1).trim().toLowerCase());
 }
 
-export type SpamReason = "honeypot" | "fill_time" | "disposable_email";
+type SpamReason = "honeypot" | "fill_time" | "disposable_email";
 
 /**
- * Spam signals (spec §9): these NEVER hard-reject. The caller marks the
- * response (`suspected_spam` + `spam_reasons`) and withholds deliveries;
- * the respondent-facing result stays byte-identical to a clean submit.
+ * These never hard-reject. The caller marks the response and withholds deliveries; what the respondent sees stays
+ * byte-identical to a clean submit.
  */
 export function spamSignals(input: {
   hp: string | undefined; // submitted honeypot value

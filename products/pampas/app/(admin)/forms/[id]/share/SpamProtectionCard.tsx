@@ -17,11 +17,9 @@ const MODES: { value: CaptchaMode; label: string }[] = [
 
 /** When a respondent must pass a captcha: a settings row whose choice applies at once. */
 export function SpamProtectionCard({
-  captchaConfigured,
   initialMode,
   setMode,
 }: {
-  captchaConfigured: boolean;
   initialMode: CaptchaMode;
   setMode: SetMode;
 }) {
@@ -48,15 +46,6 @@ export function SpamProtectionCard({
     });
   }
 
-  if (!captchaConfigured) {
-    // Share is open to members: the operator's variables are not named here.
-    return (
-      <SettingsRow
-        label="Captcha"
-        hint="No captcha keys are set yet. A manager adds a provider's keys once, in Settings under Captcha, and every form can then ask for one."
-      />
-    );
-  }
   return (
     <SettingsRow
       id="captcha-mode"

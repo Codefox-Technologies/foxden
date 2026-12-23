@@ -9,17 +9,17 @@ order: 10
 
 This page is generated from the code. To change it, change the code it is read from.
 
-These are the settings in Corsac's `.env` file on your server, 60 in all: the ones `foxden init` asks for or creates, and the ones you set yourself. Read one with `foxden config get <KEY>` (add `--reveal` for a secret). Change one you set with `foxden config set <KEY> <value>`, or for a secret `foxden config set <KEY> --stdin`. `foxden config list --json` says, key by key, whether it is yours to set.
+These are the settings in Corsac's `.env` file on your server: the ones `foxden init` asks for or creates, and the ones you set yourself. Read one with `foxden config get <KEY>` (add `--reveal` for a secret). Change one you set with `foxden config set <KEY> <value>`, or for a secret `foxden config set <KEY> --stdin`. `foxden config list --json` says, key by key, whether it is yours to set.
 
 ## You answer at install
 
 The installer asks for these. Change one later with `foxden config set` (a secret with `--stdin`).
 
-| Setting | Secret | What the installer asks | What it is for |
-| --- | --- | --- | --- |
-| `ORG_NAME` |  | Organisation name (shown in the app and on outbound email) | Your organisation's name, shown in the product, as the sender name on email and in the seal certificate; while Admin is connected, the product shows the workspace name from Admin instead. |
-| `UPDATER_REGISTRY_USERNAME` |  | Registry username (from Codefox) | The username for pulling the product's images from a private registry; blank pulls public images without signing in. |
-| `UPDATER_REGISTRY_TOKEN` | Yes | Registry pull token | The token for pulling the product's images from a private registry, with UPDATER_REGISTRY_USERNAME; blank pulls without signing in. |
+| Setting | Secret | What the installer asks | What it is for | Where to get it |
+| --- | --- | --- | --- | --- |
+| `ORG_NAME` |  | Organisation name (shown in the app and on outbound email) | Your organisation's name, shown in the product, as the sender name on email and in the seal certificate; while Admin is connected, the product shows the workspace name from Admin instead. | The company's name. With Admin in the install it is worked out from the Owner's email domain (from the apps' own domain when that address is a personal one), and renamed later on Admin's Company page.. Blank: With Admin: the company's domain until it is renamed in Admin. Alone: refused. |
+| `UPDATER_REGISTRY_USERNAME` |  | Registry username, only for private images (blank = public) | The username for pulling the product's images from a private registry; blank pulls public images without signing in. | Only for private images. Foxden's images are public.. Blank: Pulls without signing in, which is all public images need. |
+| `UPDATER_REGISTRY_TOKEN` | Yes | Registry pull token, only for private images (blank = public) | The token for pulling the product's images from a private registry, with UPDATER_REGISTRY_USERNAME; blank pulls without signing in. | Only for private images. Foxden's images are public.. Blank: Pulls without signing in. |
 
 ## Created at install
 
@@ -31,7 +31,7 @@ Random secrets the installer creates. Keep a copy: restoring a backup needs the 
 | `APP_SECRET` | Yes | The root secret every encryption and signing key in the product is derived from; at least 32 characters, and back it up with the database. |
 | `CORSAC_DB_APP_PASSWORD` | Yes | The password of `corsac_app`, the database login the app and worker connect as, which owns nothing and is made by the migration step; hex only, since it is placed in a connection URL. |
 | `CORSAC_SETUP_TOKEN` | Yes | A setup code of at least 16 characters that opens the first-account page, as `/setup?token=<code>`, on an install with no sign-in provider; unset in production, nobody can create the first account that way, and once an account exists it opens nothing (`foxden init` generates it). |
-| `UPDATER_SECRET` | Yes | The secret that signs requests to the updater sidecar, which installs updates and restarts the product; `foxden init` generates it. |
+| `UPDATER_SECRET` | Yes | The secret that signs requests to the box updater, which installs updates and restarts the product; `foxden init` generates it. |
 
 ## Worked out at install
 
@@ -58,6 +58,7 @@ The app works without these. A new install starts each one as it is in the examp
 | `UPDATER_AUTO_UPDATE` |  | Set to `1` to have the updater install each new release on its own (it checks hourly), or `0` to leave updates to you; `foxden init` writes `1` on a new install. | `0` |
 | `UPDATER_CHECK` |  | Whether the updater asks the image registry for a newer build when Settings, Updates is opened: `1` asks, `0` never asks unprompted and keeps automatic updates off, so the registry is reached only when someone runs `foxden update`. | `1` |
 | `COMPOSE_FILE` |  | The Compose files this install runs, separated by `:`, written by `foxden init` so the scripts and a plain `docker compose` run the same stack. | `compose.prod.yaml` |
+| `BOX_POSTGRES` |  | The box's one Postgres server the product's database lives on (foxden-postgres); blank means the product's own db service. | Unset |
 | `CODEFOX_APEX` |  | The domain every suite product's address is built from, such as `example.com` for `crm.example.com`; a bare domain with no scheme, and it never turns a feature on by itself. | Unset |
 | `ACCESS_ENFORCEMENT` |  | What the product does with Admin's access feed: `off` ignores it, `shadow` only logs who would be turned away, and `enforce` turns them away. | `shadow` |
 | `PEOPLE_MANAGED_BY` |  | Who manages this product's people and roles: `admin` hands it to Foxden Admin, and the product's own name keeps its own People page in charge. | the product's own name |
@@ -68,7 +69,7 @@ The same on every install. Do not change these.
 
 | Setting | Secret | What it is for | Default |
 | --- | --- | --- | --- |
-| `COMPOSE_PROFILES` |  | The Compose profiles this install runs, comma separated; `updater` turns on the updater sidecar that installs updates and restarts the product, and `foxden update` adds it the first time it runs. | `updater` |
+| `COMPOSE_PROFILES` |  | The Compose profiles this install runs, comma separated; none are needed for updates, which the box updater does. | Unset |
 
 ## Set by you
 
@@ -76,6 +77,7 @@ The installer does not manage these. It writes some of them itself: the links to
 
 | Setting | Secret | What it is for | Default |
 | --- | --- | --- | --- |
+| `WORKER_IN_APP` |  | Whether this product's background jobs (sealing, emails, reminders) run inside the app container (`1`, the default, one container less) or in a separate worker (`0`, which also needs `worker` added to COMPOSE_PROFILES). | `1` |
 | `RESEND_API_KEY` | Yes | The Resend API key used to send email when EMAIL_BACKEND is `resend`. | Unset |
 | `SMTP_URL` | Yes | The SMTP server to send email through when EMAIL_BACKEND is `smtp`, as smtp://user:password@host:port. | Unset |
 | `RESEND_WEBHOOK_SECRET` | Yes | The signing secret of the Resend delivery webhook, so the product can record deliveries and bounces; unset, those events are not received. | Unset |
@@ -97,6 +99,8 @@ The installer does not manage these. It writes some of them itself: the links to
 | `FENNEC_ACTIVITY_WEBHOOK_SECRET` | Yes | The signing secret, at least 32 characters, of the webhook to FENNEC_ACTIVITY_WEBHOOK_URL; the same value as Fennec's CORSAC_ACTIVITY_WEBHOOK_SECRET. | Unset |
 | `LIBRARY_SERVICE_KEY` | Yes | The `csk_` API key Vulpes holds as CORSAC_API_KEY; set, the worker keeps it live for a Vulpes agent so a room's document is filed in Vulpes, and unset, no such agent is made. | Unset |
 | `LIBRARY_WEBHOOK_SECRET` | Yes | The signing secret, at least 32 characters, of the webhook the worker keeps to Vulpes' `/api/webhooks/corsac` (found by LIBRARY_ORIGIN); the same value as Vulpes' CORSAC_WEBHOOK_SECRET. | Unset |
+| `GROWTH_SERVICE_KEY` | Yes | The `csk_` API key Swift holds as CORSAC_API_KEY; set, the worker keeps it live for a Swift Growth agent so Swift can send a customer a release to sign from a template shared with your organisation, and unset, no such agent is made. | Unset |
+| `SECHURA_SERVICE_KEY` | Yes | The `csk_` API key Sechura holds as CORSAC_API_KEY; set, the worker keeps it live for a Sechura agent so a person can send a document for signature from a Sechura record, and unset, no such agent is made. | Unset |
 | `SUITE_FILE_READERS` |  | The suite products allowed to fetch this server's document files, as comma-separated app ids such as `fennec`, each signing with its secret in SUITE_FILE_SECRETS; empty, the file endpoint serves no other product. | Unset |
 | `SUITE_FILE_SECRETS` | Yes | The secret each product in SUITE_FILE_READERS signs its file requests with, as comma-separated `app=secret` pairs such as `fennec=<secret>`; the same secret that pair uses for suite events. | Unset |
 | `LIBRARY_CORSAC_SECRET` | Yes | The shared secret that lets Vulpes show and file Corsac's signed documents; the same value on both, and the link is off while unset. | Unset |
@@ -108,6 +112,9 @@ The installer does not manage these. It writes some of them itself: the links to
 | `PAMPAS_ORIGIN` |  | The address of Pampas, the forms app, for the app switcher and links to it; filled from CODEFOX_APEX when unset. | Unset |
 | `COMMUNICATIONS_ORIGIN` |  | The address of Culpeo, the support inbox, for the app switcher and links to it; filled from CODEFOX_APEX when unset. | Unset |
 | `CAPE_ORIGIN` |  | The address of Cape, the calls app, for the app switcher and links to it; filled from CODEFOX_APEX when unset. | Unset |
+| `GROWTH_ORIGIN` |  | The address of Swift, the marketing app (campaigns, sign-up forms and their audience), for the app switcher; CODEFOX_APEX never fills it. | Unset |
+| `SECHURA_ORIGIN` |  | The work management app address for the app switcher. Leave blank to hide its tile. | Unset |
+| `CODEFOX_OAUTH_RELAY` |  | Optional HTTPS origin of the Foxden portal that relays provider sign-in callbacks. | Unset |
 | `EMBED_ALLOWED_ORIGINS` |  | Origins allowed to show the signing page inside a frame (embedded signing), comma or space separated, exact origins such as `https://app.example.com` and never a wildcard; set, it replaces the choice in Corsac's settings, and empty leaves it to that setting, which allows no one. | Unset |
 | `SUITE_EVENTS_PRIVATE_TARGETS` |  | Private hosts a webhook may reach, such as Vulpes on your office network, as IPs, CIDRs or host names separated by commas or spaces; unset, webhooks go only to public addresses, and link-local and cloud metadata addresses are always refused. | Unset |
 | `TSA_ENABLED` |  | Whether sealed documents get an RFC 3161 timestamp from the timestamp authorities in Corsac's settings, `true` or `false`; `false` turns timestamping off (for example while an authority is down) and documents are still sealed without one. | `true` |

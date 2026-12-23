@@ -4,12 +4,7 @@ import { isImageFile } from "./rules";
 import type { Plan, PlanFile, PlanGroup } from "./types";
 import { formatDateTime } from "@codefox/shared/format";
 
-/**
- * The plan and the apply as a person reads them: one section
- * per client, then everything nobody could place. The report names files and
- * says why; it never quotes what a file holds, so it can be shared, and a
- * credential file or a client's code appears only by its name.
- */
+/** Names files and says why, and never quotes what a file holds, so it can be shared. */
 
 const cell = (s: string | number | null | undefined) => String(s ?? "").replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;

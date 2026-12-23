@@ -74,18 +74,15 @@ import {
 } from "./state";
 
 /**
- * Ceremony actions — every mutation of a signing ceremony. Each action is
- * one transaction: the domain write, its audit event (actor = the
- * recipient + request meta, presented-state hash computed AFTER the
- * mutation), and any outbound email all commit or roll back together.
+ * Each action is one transaction: the domain write, its audit event (actor = the recipient and request meta,
+ * presented-state hash computed after the mutation) and any email commit or roll back together.
  */
 
 export { type ActionMeta, MAX_SIGNATURE_BYTES } from "./guards";
 
 /**
- * `requireActiveCeremony` under the document row lock, the order finishing, declining and delegating take it. The turn
- * is checked and the write made while nothing else can finish the signer or end the document, so a second tab or a
- * scripted request cannot land its write after the signer finished or the document was declined or voided.
+ * Under the document row lock, so a second tab or a scripted request cannot land its write after the signer
+ * finished or the document was declined or voided.
  */
 async function requireActiveCeremonyLocked(tx: DbOrTx, token: string) {
   const { doc: { id: docId } } = await resolveCeremony(tx, token);
@@ -94,9 +91,8 @@ async function requireActiveCeremonyLocked(tx: DbOrTx, token: string) {
 }
 
 /**
- * Resolve a signing token to its ceremony state. First-GET side effect:
- * set openedAt + append `link_opened` exactly once — first-touch metadata
- * that never arms anything (mail scanners fire it too, spec §5).
+ * The first GET sets openedAt and appends `link_opened` exactly once. It never arms anything: mail scanners
+ * fire it too.
  */
 export async function loadCeremony(
   db: Db,
@@ -127,7 +123,7 @@ export async function loadCeremony(
   });
 }
 
-/** The JS beacon after the PDF paints — human-verified render. Idempotent. */
+/** Sent after the PDF paints: proof that a person saw it. Idempotent. */
 export async function recordViewed(db: Db, token: string, meta: ActionMeta): Promise<void> {
   await db.transaction(async (tx) => {
     const ctx = await resolveCeremony(tx, token);
@@ -137,7 +133,7 @@ export async function recordViewed(db: Db, token: string, meta: ActionMeta): Pro
   });
 }
 
-/** Consent click. Counts as a human-verified render too (spec §5). Idempotent. */
+/** Counts as a human-verified render too. Idempotent. */
 export async function acceptConsent(db: Db, token: string, meta: ActionMeta): Promise<void> {
   await db.transaction(async (tx) => {
     const ctx = await requireActiveCeremonyLocked(tx, token);
@@ -154,10 +150,7 @@ export async function acceptConsent(db: Db, token: string, meta: ActionMeta): Pr
   });
 }
 
-/**
- * Check the sender-shared access code. Verified state is bound to this
- * browser's ceremony cookie, like the emailed code's (0009).
- */
+/** The verified state is bound to this browser's ceremony cookie. */
 export async function submitAccessCode(
   db: Db,
   token: string,
@@ -180,8 +173,8 @@ export async function submitAccessCode(
 }
 
 export async function requestOtp(db: Db, token: string): Promise<void> {
-  // Each call emails a real code — throttle per token BEFORE any DB work,
-  // or a leaked signing link becomes a spam cannon at the recipient.
+  // Each call emails a real code: throttle per token before any database work, or a leaked signing link becomes
+  // a spam cannon.
   if (!rateLimit("otp-request", token, { max: 3, windowMs: 10 * 60_000 })) {
     throw new RateLimitedError("Too many code requests. Try again shortly");
   }
@@ -206,20 +199,17 @@ export async function submitOtp(
     const ctx = await requireActiveCeremony(tx, token);
     if (!otpRequiredFor(ctx.doc, ctx.recipient))
       throw new ValidationError("This signer does not require a code");
-    // sessionToken binds the verified state to the browser cookie, not the
-    // shareable link, so a forwarded link cannot inherit the proof (0009).
+    // Binds the verified state to the browser cookie, so a forwarded link cannot inherit the proof.
     const verified = await verifyOtp(tx, { subject: token, code, documentId: ctx.doc.id, sessionToken });
     return {
       verified,
-      // The page was rendered before the code was entered, when it could be
-      // told nothing about a saved mark; the proof exists now, so say it now.
+      // The page was rendered before the code was entered, so it could not be told about a saved mark then.
       saved: verified ? await savedMarks(tx, ctx.recipient.email) : NOTHING_SAVED,
       lockedUntil: verified ? null : await otpLockedUntil(tx, token),
     };
   });
-  // A locked subject refuses every code, the right one included: say so (429, with when), instead of "that code
-  // isn't right", which sends the signer back to an inbox that cannot help. Thrown after the commit, so the failure
-  // count and its evidence stand.
+  // A locked subject refuses the right code too, so say it is locked, not that the code is wrong. Thrown after
+  // the commit, so the failure count and its evidence stand.
   if (result.lockedUntil) throw new OtpLockedError(result.lockedUntil);
   return { verified: result.verified, saved: result.saved };
 }
@@ -227,11 +217,9 @@ export async function submitOtp(
 const savedMark = (kind: MarkKind): string => (kind === "initials" ? "saved initials" : "a saved signature");
 
 /**
- * The proof that saving, reusing and deleting a kept mark all need (0011).
- * Possession of a forwarded link is not proof of a mailbox. Without proof,
- * anyone holding the URL could seed their own handwriting under the real
- * counterparty's digest, and it would then be offered to that person on every
- * future document on this instance; or be handed the real one.
+ * Saving, reusing and deleting a kept mark all need proof of the mailbox. A forwarded link is not proof: its
+ * holder could seed their own handwriting to be offered to the real person on every future document, or be
+ * handed the real one.
  */
 async function requireMailboxProof(
   tx: DbOrTx,
@@ -244,7 +232,7 @@ async function requireMailboxProof(
   return provedBy;
 }
 
-/** Keep a mark for this mailbox's later documents: the proof, the row, and the signer's consent in the chain. */
+/** The proof, the row, and the signer's consent in the chain. */
 async function rememberMark(
   tx: DbOrTx,
   ctx: CeremonyContext,
@@ -280,7 +268,7 @@ async function rememberMark(
   });
 }
 
-/** The bytes of the mark this mailbox asked us to remember, with the reuse written to the chain. */
+/** The reuse is written to the chain. */
 async function applySavedMark(
   tx: DbOrTx,
   ctx: CeremonyContext,
@@ -294,8 +282,7 @@ async function applySavedMark(
       `No saved ${kind === "initials" ? "initials" : "signature"} for this email address`,
     );
   }
-  // Throws on mismatch rather than repairing: applying ink that nobody's
-  // consent covers to a legal document is not a recoverable condition.
+  // Throws rather than repairing: ink that nobody's consent covers must never reach a legal document.
   const bytes = await readSavedSignature(saved);
   await appendEvent(tx, {
     documentId: ctx.doc.id,
@@ -316,10 +303,8 @@ async function applySavedMark(
 }
 
 /**
- * Adopt a signature for one-click reuse. The client always sends the
- * rendered PNG (typed adoptions rasterize client-side with the OFL fonts);
- * `mode` is the evidence of how it was made. Re-adoption writes the next
- * versioned key — write-once storage, nothing is overwritten.
+ * `mode` is the evidence of how the mark was made. Re-adoption writes the next versioned key: storage is
+ * write-once.
  */
 export async function adoptSignature(
   db: Db,
@@ -350,9 +335,7 @@ export async function adoptSignature(
 }
 
 /**
- * Adopt the signature this mailbox asked us to remember, as this document's
- * master: every signature field after it is one click, as after a fresh
- * adoption. Initials have no master, so a saved set is applied field by field
+ * Becomes this document's master. Initials have no master, so a saved set is applied field by field
  * (`insertField` with `saved`).
  */
 export async function adoptSavedSignature(
@@ -370,9 +353,8 @@ export async function adoptSavedSignature(
 }
 
 /**
- * The signer deletes a mark they saved: the row and its bytes, and their act
- * in the chain. Needs the proof and nothing else of the ceremony, because
- * withdrawing consent must not wait on agreeing to sign this document.
+ * The row, its bytes, and the act in the chain. Needs the mailbox proof and nothing else: withdrawing consent
+ * must not wait on agreeing to sign.
  */
 export async function forgetSavedMark(
   db: Db,
@@ -396,11 +378,8 @@ export async function forgetSavedMark(
 }
 
 /**
- * An inline PNG must say how it was made. This used to default to "draw",
- * which was harmless while draw was the only raster mode and became a lie the
- * moment uploads existed — it would stamp a photograph of paper into the
- * hash chain as a mark drawn in the browser. An unlabelled raster is a bug in
- * the caller, not a signature to record under a guess.
+ * Never default this: a guess would record a photograph of paper in the hash chain as a mark drawn in the
+ * browser.
  */
 function requireMode(mode: AdoptionMode | undefined): AdoptionMode {
   if (!mode) throw new ValidationError("An inline signature must carry its adoption mode");
@@ -415,9 +394,9 @@ export async function insertField(
     value?: string;
     signaturePng?: Buffer;
     signatureMode?: AdoptionMode;
-    /** Keep the inline mark for this mailbox's later documents (a proved mailbox only). */
+    /** A proved mailbox only. */
     remember?: boolean;
-    /** Apply the mark of this field's kind that the mailbox saved, instead of a PNG or the master. */
+    /** Apply the mailbox's saved mark of this field's kind, instead of a PNG or the master. */
     saved?: boolean;
   },
   meta: ActionMeta,
@@ -435,7 +414,7 @@ export async function insertField(
       if (args.signaturePng) {
         assertSignaturePng(args.signaturePng);
         bytes = args.signaturePng;
-        // An inline PNG is an adoption exercised directly on the field.
+        // An inline PNG is an adoption made directly on the field.
         const mode = requireMode(args.signatureMode);
         await appendEvent(tx, {
           documentId: ctx.doc.id,
@@ -467,18 +446,13 @@ export async function insertField(
         throw new ValidationError(`A field value is at most ${MAX_FIELD_VALUE_CHARS} characters`);
       if (field.type === "checkbox" && value !== "checked")
         throw new ValidationError('A checkbox is either "checked" or cleared');
-      // Checked against the options stored on the field, never against what
-      // the client rendered: a picked value is evidence, so a value the sender
+      // Checked against the options stored on the field, never against what the client rendered: a value the sender
       // never offered must not reach the audit chain.
       if (isChoiceType(field.type) && !(field.options ?? []).includes(value))
         throw new ValidationError("That is not one of the choices for this field");
       if (field.type === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(value))
         throw new ValidationError("Dates use the YYYY-MM-DD format");
-      // Deliberately the loosest shape that is still a shape: one @, something
-      // either side, a dot in the domain. No format library and no per-type
-      // presets — every preset is a locale bug waiting ("that IS a valid Irish
-      // postcode"), and this runs upstream of appendEvent on a legally binding
-      // surface, where a false refusal costs a signature.
+      // Deliberately the loosest shape: a false refusal here costs a signature.
       if (field.type === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))
         throw new ValidationError("That does not look like an email address");
       [updated] = await tx
@@ -504,7 +478,7 @@ export async function insertField(
   });
 }
 
-/** Mirror of insertField. Unchecking a checkbox is a clear. Idempotent on empty fields. */
+/** Unchecking a checkbox is a clear. Idempotent on empty fields. */
 export async function clearField(
   db: Db,
   token: string,
@@ -532,14 +506,8 @@ export async function clearField(
 }
 
 /**
- * date/name/email fields left empty fill themselves at completion (spec §5).
- *
- * These values are NOT put through insertField's checks, on purpose. None of
- * them is signer input: the date is generated here, and name/email are the
- * recipient row, already `z.string().email()`-checked at every path that
- * creates a recipient. Re-checking would only add a way for completion to
- * throw at the last step of a ceremony with nothing the signer could fix —
- * an unfinishable document to prevent a value the sender already typed.
+ * Not put through insertField's checks, on purpose: none of these is signer input, and a check that throws at
+ * the last step would leave a document nobody can finish.
  */
 const AUTO_VALUES: Record<string, (r: RecipientRow, now: Date) => string> = {
   date: (_r, now) => now.toISOString().slice(0, 10), // YYYY-MM-DD, UTC
@@ -547,25 +515,15 @@ const AUTO_VALUES: Record<string, (r: RecipientRow, now: Date) => string> = {
   email: (r) => r.email,
 };
 
-/**
- * How each role finishes its turn. A signer completes (and owns fields); an
- * approver approves; a viewer acknowledges. Each is its own audit event so the
- * certificate says what the person actually did.
- */
+/** Each is its own audit event, so the certificate says what the person actually did. */
 const FINISH_EVENT = {
   signer: "recipient_completed",
   approver: "recipient_approved",
   viewer: "recipient_acknowledged",
 } as const;
 
-/**
- * What a finished turn answers. `complete` says the whole document is now
- * done, so the last person to act is told everyone has finished rather than
- * being promised an email "once every signer has finished". It is added
- * beside `already`, which keeps its meaning, so an older client reading only
- * `already` is unaffected.
- */
-export type FinishResult = { already: boolean; complete: boolean };
+/** `complete`: the whole document is now done. `already` keeps its meaning for a client that reads only that. */
+type FinishResult = { already: boolean; complete: boolean };
 
 export async function completeCeremony(
   db: Db,
@@ -575,7 +533,7 @@ export async function completeCeremony(
   return finishTurn(db, token, meta, "signer");
 }
 
-/** An approver's Approve. Same turn, consent, OTP and completion rules as a signer. */
+/** The same turn, consent, OTP and completion rules as a signer. */
 export async function approveCeremony(
   db: Db,
   token: string,
@@ -584,7 +542,7 @@ export async function approveCeremony(
   return finishTurn(db, token, meta, "approver");
 }
 
-/** A viewer's "I have read this". Same rules; the next stage is invited only after it. */
+/** The same rules; the next stage is invited only after it. */
 export async function acknowledgeCeremony(
   db: Db,
   token: string,
@@ -600,23 +558,18 @@ async function finishTurn(
   role: keyof typeof FINISH_EVENT,
 ): Promise<FinishResult> {
   return db.transaction(async (tx) => {
-    // Serialize completions per document: lock the documents row, then read
-    // everything fresh under the lock. Without this, the last two signers
-    // completing concurrently each still see the other open — neither takes
-    // the all-done branch and the document stays pending forever.
+    // Lock the documents row, then read everything fresh under it. Otherwise the last two signers completing at
+    // once each see the other open, and the document stays pending forever.
     const { doc: { id: docId } } = await resolveCeremony(tx, token);
     await tx.select({ id: documents.id }).from(documents).where(eq(documents.id, docId)).for("update");
     const ctx = await resolveCeremony(tx, token);
     const { doc, recipient } = ctx;
-    // Own-completion fast-path FIRST: a final signer's duplicate submit gets
-    // { already: true }, not "document is completed" — uniform idempotency.
-    // A replay still reports the document's state: a last signer whose first
-    // answer was lost should still hear that everyone has signed.
+    // First, so a duplicate submit gets { already: true }, not "document is completed". A replay still reports
+    // whether everyone has signed.
     if (recipient.completedAt) return { already: true, complete: doc.completedAt !== null };
     if (doc.status !== "pending")
       throw new InvalidStateError(`Document is ${doc.status}, so signing is closed`);
-    // A link only does what its role does: an approver cannot "sign" and a
-    // signer cannot skip their fields by calling the approval endpoint.
+    // An approver cannot sign, and a signer cannot skip their fields by calling the approval endpoint.
     if (recipient.role !== role)
       throw new ValidationError(`This link is for a ${recipient.role}, not a ${role}`);
     const signers = await listSigners(tx, doc.id);
@@ -633,7 +586,7 @@ async function finishTurn(
     if (missing.length > 0)
       throw new ValidationError(`Required fields are incomplete: ${missing.length} left to fill`);
 
-    // Completion mutex — the loser of a concurrent double-submit no-ops.
+    // Completion mutex: the loser of a concurrent double submit does nothing.
     const now = new Date();
     const won = await tx
       .update(recipients)
@@ -665,9 +618,7 @@ async function finishTurn(
       presentedStateHash: await currentPresentedState(tx, doc.id),
       actor: actorOf(recipient, meta, exercised),
     });
-    // The webhook and the bell say "signed"; an approval or an acknowledgement
-    // is not a signature, so they stay quiet (the owner's email and the audit
-    // log carry it).
+    // The webhook and the bell say "signed", so they stay quiet for an approval or an acknowledgement.
     if (role === "signer") {
       await emitWebhookEvent(tx, "recipient.signed", doc, {
         recipientId: recipient.id,
@@ -690,22 +641,19 @@ async function finishTurn(
 
     const open = signers.filter((s) => s.id !== recipient.id && !s.completedAt && !s.declinedAt);
     if (open.length === 0) {
-      // Everyone with a turn is done: the document completes and the seal pipeline
-      // takes over — completion notices ship from there, with the sealed
-      // artifact attached (spec §6/§7).
+      // The completion notices ship from the seal pipeline, with the sealed artifact attached.
       const completed = await tx
         .update(documents)
         .set({ completedAt: now })
         .where(and(eq(documents.id, doc.id), isNull(documents.completedAt)))
         .returning({ id: documents.id });
-      // The one place a document becomes complete. The documents row is locked
-      // and the recipient mutex was won above, so this is once; the guard keeps
-      // it once if that ever changes.
+      // The one place a document becomes complete. The lock and the mutex above make it once; the guard keeps it
+      // once if that ever changes.
       if (completed.length > 0) {
         await emitSuiteEvent(tx, {
           type: "corsac.document.completed",
           subject: { documentId: doc.id },
-          // Everyone with a turn (signers, approvers, viewers; not CC).
+          // Signers, approvers and viewers, not CC.
           data: { recipientCount: signers.length },
         });
       }
@@ -719,14 +667,12 @@ async function finishTurn(
       });
       await enqueueJob(tx, "chain.anchor", { documentId: doc.id, seq, headHash: eventHash }, {
         idempotencyKey: `anchor:${doc.id}:${seq}`,
-        maxAttempts: 11, // §6 TSA-outage parity with seal.timestamp: backoff spreads ≈ 24 h
+        maxAttempts: 11, // the same as seal.timestamp: backoff spreads over about 24 h of TSA outage
       });
-      // No artifact URLs here — the vtoken is minted at seal time, and the
-      // document.sealed event carries them (never fabricated early).
+      // No artifact URLs: the vtoken is minted at seal time, and document.sealed carries them.
       await emitWebhookEvent(tx, "document.completed", doc);
       await notifyDocumentEvent(tx, { event: "document.completed", doc });
     } else if (doc.ordering === "sequential") {
-      // Advance: invite the next stage (ties go out together).
       const nextOrder = Math.min(...open.map(signerOrder));
       for (const s of open) {
         if (signerOrder(s) !== nextOrder || s.sentAt) continue;
@@ -736,8 +682,7 @@ async function finishTurn(
           type: "sent",
           payload: { recipientId: s.id, email: s.email },
         });
-        // Including the owner's own row: "it is your turn" is exactly the
-        // mail a sender-signer sits waiting for (see isOwnerRecipient).
+        // Including the owner's own row: a sender who signs waits for this mail too (see isOwnerRecipient).
         await enqueueJob(tx, "email.send", {
           ...yourTurnEmail({ doc, recipient: s, branding: await getBranding(tx) }),
         });
@@ -747,7 +692,7 @@ async function finishTurn(
   });
 }
 
-/** One decline ends the document (spec §4): both timestamps in one transaction. */
+/** One decline ends the document: both timestamps in one transaction. */
 export async function declineCeremony(
   db: Db,
   token: string,
@@ -756,21 +701,14 @@ export async function declineCeremony(
 ): Promise<void> {
   await db.transaction(async (tx) => {
     if (!args.reason?.trim()) throw new ValidationError("A reason is required to decline");
-    // Lock the document row and re-read under it, exactly as completeCeremony
-    // does. Without the lock a sign-and-decline race sets both completedAt and
-    // declinedAt, and deriveStatus then ranks declined over completed — sealing
-    // an executed contract with a DECLINED banner (migration 0007 also makes
-    // the torn state a constraint violation).
-    const { doc: { id: docId } } = await resolveCeremony(tx, token);
-    await tx.select({ id: documents.id }).from(documents).where(eq(documents.id, docId)).for("update");
-    const ctx = await requireActiveCeremony(tx, token);
-    // Decline is destructive — it kills the document, seals a terminal
-    // artifact, and mails every party, recording this signer as the actor. It
-    // must prove mailbox control just like every other mutation, or a
-    // forwarded link on an OTP-required document terminates the agreement.
+    // Lock and re-read under it, as completeCeremony does: a sign-and-decline race would set both timestamps and
+    // seal an executed contract with a DECLINED banner.
+    const ctx = await requireActiveCeremonyLocked(tx, token);
+    // Decline ends the document and records this signer as the actor, so it must prove mailbox control, or a
+    // forwarded link could terminate the agreement.
     await requireOtpSatisfied(tx, ctx, meta);
     const { doc, recipient, signers } = ctx;
-    // A viewer acknowledges; there is nothing for them to decline.
+    // A viewer has nothing to decline.
     if (recipient.role === "viewer")
       throw new ValidationError("A viewer acknowledges the document and cannot decline it");
     const now = new Date();
@@ -790,7 +728,7 @@ export async function declineCeremony(
     });
     await enqueueJob(tx, "chain.anchor", { documentId: doc.id, seq, headHash: eventHash }, {
       idempotencyKey: `anchor:${doc.id}:${seq}`,
-      maxAttempts: 11, // §6 TSA-outage parity with seal.timestamp: backoff spreads ≈ 24 h
+      maxAttempts: 11, // the same as seal.timestamp: backoff spreads over about 24 h of TSA outage
     });
     await emitWebhookEvent(tx, "recipient.declined", doc, {
       recipientId: recipient.id,
@@ -811,7 +749,7 @@ export async function declineCeremony(
         }),
       });
     }
-    // Previously-invited signers hear about it; the decliner performed it.
+    // Previously invited signers hear about it, not the decliner.
     for (const r of signers) {
       if (!r.sentAt || r.id === recipient.id) continue;
       await enqueueJob(tx, "email.send", {
@@ -824,23 +762,12 @@ export async function declineCeremony(
 }
 
 /**
- * "Ask someone else to sign" (0028). The signer's identity is replaced ON THE
- * SAME recipients row rather than a successor row being created: the fields,
- * the signing order and every "who is still to sign" count are keyed on that
- * row, so a successor would mean moving fields and teaching the completion
- * arithmetic, the certificate roster and the API to skip a dead row.
- *
- * What keeps one row honest is that the hand-over is only possible before the
- * signer has started: no consent (which is keyed on the row) and no field of
- * their own completed, so nothing in the chain under this recipientId is
- * evidence of the delegate yet. The chain's earlier events under it (opened,
- * viewed, a code requested) were the delegator's, and `recipient_delegated`
- * records where the identity changed; the certificate reads them that way.
- *
- * One transaction: the row, the rotated token (the old link dies with the old
- * identity, and with it any code verified on it), the events, and the mail.
- * Test-mode documents may delegate: the whole ceremony is exercisable there,
- * and the mail is held back by the same gate as every other message.
+ * The signer's identity is replaced on the same recipients row, because fields, signing order and every count
+ * are keyed on it. That is honest only before the signer has started: no consent and no field of their own
+ * completed, so nothing in the chain under this recipientId is the delegate's yet. `recipient_delegated`
+ * records where the identity changed, and the certificate reads the earlier events as the delegator's.
+ * One transaction: the row, the rotated token (the old link and any code verified on it die), the events and
+ * the mail.
  */
 export async function delegateCeremony(
   db: Db,
@@ -848,24 +775,20 @@ export async function delegateCeremony(
   args: { name: string; email: string; reason: string },
   meta: ActionMeta,
 ): Promise<{ recipientId: string }> {
-  // A hand-over mails an address the sender never chose: off on the playground,
-  // whatever the document's own setting says (updateSendSettings refuses it too).
+  // A hand-over mails an address the sender never chose: off on the playground, whatever the document's setting
+  // says.
   refuseOnPlayground("Passing a document to someone else");
-  // Each call emails a real person: throttle per link before any DB work.
+  // Each call emails a real person: throttle per link before any database work.
   if (!rateLimit("delegate", token, { max: 5, windowMs: 10 * 60_000 }))
     throw new RateLimitedError("Too many attempts. Try again shortly");
   return db.transaction(async (tx) => {
-    // Lock and re-read under it, as decline does: a delegation must not race
-    // the signer's own completion or a void.
-    const { doc: { id: docId } } = await resolveCeremony(tx, token);
-    await tx.select({ id: documents.id }).from(documents).where(eq(documents.id, docId)).for("update");
-    const ctx = await requireActiveCeremony(tx, token);
-    // Passing the document on is as consequential as declining it, and the
-    // actor on the event is this signer: prove mailbox control first.
+    // Lock and re-read under it: a delegation must not race the signer's completion or a void.
+    const ctx = await requireActiveCeremonyLocked(tx, token);
+    // As consequential as declining, and the actor is this signer: prove mailbox control first.
     await requireOtpSatisfied(tx, ctx, meta);
     const { doc, recipient } = ctx;
-    // A second line of defence behind the per-link limit, which a delegation
-    // resets by rotating the token: a chain of hand-overs cannot be a mail cannon.
+    // A delegation rotates the token, which resets the per-link limit, so this one is per document: a chain of
+    // hand-overs cannot be a mail cannon.
     if (!rateLimit("delegate-doc", doc.id, { max: 5, windowMs: 60 * 60_000 }))
       throw new RateLimitedError("Too many hand-overs on this document. Try again later");
 
@@ -885,11 +808,8 @@ export async function delegateCeremony(
 
     const from = { name: recipient.name, email: recipient.email };
     const now = new Date();
-    // An access code is a secret the sender shared with THIS person. The
-    // delegator knows it and may pass it on, which would make it no gate at
-    // all, so it is deleted rather than inherited. authMethod stays
-    // email_link_code, so the delegate is met by the gate and refused
-    // everything until the sender sets a new code (fail closed, never open).
+    // The delegator knows the access code, so it is deleted, never inherited. authMethod stays email_link_code, so
+    // the delegate is refused everything until the sender sets a new code: fail closed, never open.
     const hadAccessCode = recipient.authMethod === "email_link_code";
     if (hadAccessCode)
       await tx.delete(recipientAccessCodes).where(eq(recipientAccessCodes.recipientId, recipient.id));
@@ -898,8 +818,7 @@ export async function delegateCeremony(
       .set({
         ...to,
         signingToken: newSigningToken(),
-        // The new person starts from nothing: first-touch and render evidence
-        // belonged to the old one, and the reminder cap is theirs to spend.
+        // First-touch and render evidence belonged to the old person, and the reminder cap is the new one's to spend.
         sentAt: now,
         openedAt: null,
         viewedAt: null,

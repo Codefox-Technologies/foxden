@@ -5,13 +5,9 @@ import { useSearchParams } from "next/navigation";
 import { TabPanel, Tabs } from "@brand/react/Tabs";
 
 /**
- * The side column's tabs (Corwin): a small strip, the first tab open
- * unless the address names another (`?tab=sales`), so a reload keeps it.
- * Every panel is drawn by the server and only hidden, so a click shows its
- * cards at once; the address is replaced in place (Next keeps
- * `useSearchParams` in step), which neither reloads the record nor adds a
- * Back step. The strip is the suite's `Tabs` (pills), which owns the
- * arrow keys and the panel wiring.
+ * The first tab is open unless the address names another (`?tab=sales`). Every panel is drawn by the
+ * server and only hidden; the address is replaced in place, which neither reloads the record nor adds a
+ * Back step.
  */
 export function RecordTabs({ tabs }: { tabs: { slug: string; name: string; content: ReactNode }[] }) {
   const params = useSearchParams();

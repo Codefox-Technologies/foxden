@@ -5,9 +5,8 @@ import { canonicalize } from "@/lib/audit/canonical";
 import { auditEvents, documents, fields } from "@/lib/db/schema";
 
 /**
- * Spec §12.4: the hash of what a signer was shown — source PDF digest plus
- * every inserted field value across ALL recipients, canonicalized (RFC 8785)
- * so key order can never change the hash.
+ * The hash of what a signer was shown: the source PDF digest and every inserted value across all recipients,
+ * canonicalized (RFC 8785) so key order cannot change it.
  */
 export function presentedStateHash(sourceSha256: string, values: Record<string, string>): string {
   return createHash("sha256")
@@ -24,7 +23,6 @@ async function docSourceSha256(dbx: DbOrTx, documentId: string): Promise<string>
   return row.sourceSha256;
 }
 
-/** Hash the presented state as the fields table stands right now. */
 export async function currentPresentedState(dbx: DbOrTx, documentId: string): Promise<string> {
   const sourceSha256 = await docSourceSha256(dbx, documentId);
   const rows = await dbx
@@ -33,7 +31,7 @@ export async function currentPresentedState(dbx: DbOrTx, documentId: string): Pr
     .where(and(eq(fields.documentId, documentId), isNotNull(fields.insertedAt)));
   const values: Record<string, string> = {};
   for (const row of rows) {
-    // Signature fields contribute their image ref; everything else its value.
+    // A signature field contributes its image key, everything else its value.
     const contribution = row.signatureImageKey ?? row.value;
     if (contribution == null) throw new Error(`inserted field ${row.id} has no value`);
     values[row.id] = contribution;
@@ -42,10 +40,8 @@ export async function currentPresentedState(dbx: DbOrTx, documentId: string): Pr
 }
 
 /**
- * The golden check: rebuild the presented state at any point in the ceremony
- * from the evidence log alone — replay field_completed/field_cleared up to
- * atSeq. A completed event missing its value fails loudly: a recompute that
- * silently skips evidence is worse than one that fails.
+ * Rebuilds the presented state from the evidence log alone, up to atSeq. A completed event without its value
+ * must fail loudly, never be skipped.
  */
 export async function recomputeFromLog(dbx: DbOrTx, documentId: string, atSeq: number): Promise<string> {
   const sourceSha256 = await docSourceSha256(dbx, documentId);
@@ -71,11 +67,7 @@ export async function recomputeFromLog(dbx: DbOrTx, documentId: string, atSeq: n
   return presentedStateHash(sourceSha256, values);
 }
 
-/**
- * The exported golden check (spec §12.4): every event that recorded a
- * presented-state hash must be reproducible from the log alone. Returns the
- * first seq whose stored hash a replay cannot reproduce.
- */
+/** Returns the first seq whose stored hash a replay of the log cannot reproduce. */
 export async function verifyPresentedState(
   dbx: DbOrTx, documentId: string,
 ): Promise<{ ok: true } | { ok: false; seq: number }> {

@@ -176,6 +176,8 @@ export const hetzner: CloudProvider = {
       {
         env: "HCLOUD_TOKEN",
         label: "API token",
+        getUrl: "https://console.hetzner.com/",
+        getHint: "open your foxden project, then Security, API tokens, Generate API token",
         secret: true,
         // The provider refuses anything but 64 characters; Hetzner's own example token is letters and digits.
         shape: /^[A-Za-z0-9]{64}$/,

@@ -8,7 +8,8 @@ import { Alert } from "@brand/react/Notice";
 import { IdentCell, Table, TBody, Td, Th, THead, Tr } from "@brand/react/Table";
 import { formatBytes, formatRelativeTime } from "@codefox/shared/format/index.ts";
 import type { AppId } from "@codefox/shared/contracts/events.ts";
-import { AppMark, appDisplayName } from "@/components/app-mark";
+import { SuiteHead } from "@brand/react/SuiteHead";
+import { appDisplayName } from "@/components/app-mark";
 import { RefreshStatus } from "@/components/refresh-status";
 import { DemoKeepsOff, ServerActionsOff } from "@/components/server-actions-off";
 import { ServerOpButton, ServerOpDialog, ServerOpFailures, ServerOpMenu } from "@/components/server-op";
@@ -26,8 +27,8 @@ const DAY = 24 * 60 * 60 * 1000;
 const names = new Intl.ListFormat("en-GB", { style: "long", type: "conjunction" });
 
 /**
- * Where a product's newest backup is. "Copied" is said only when the server says that backup is in the bucket: a
- * destination that is set, with nothing in it yet, is "Not copied yet".
+ * "Copied" is said only when the server says that backup is in the bucket: a destination with nothing in it
+ * yet is "Not copied yet".
  */
 function copyCell(row: BackupRow) {
   switch (copyState(row)) {
@@ -40,26 +41,22 @@ function copyCell(row: BackupRow) {
 }
 
 /**
- * Backups, read from the server and run from here (product owner: actions, not lines to copy). The
- * server takes and keeps them itself; through the control service Admin sees the newest backup of each product,
- * whether a copy of it has left the server, and can ask for one now. Putting a backup back stays on the server:
- * it replaces data, often on a new machine, and Admin may be the thing put back.
+ * Restoring stays on the server: it replaces data, often on a new machine, and Admin may be the thing put
+ * back.
  */
 export default async function BackupsPage() {
   const admin = await requireAdmin();
   const control = await controlState();
   const view = control.state === "on" ? backupsView(await tryControlRead("backups")) : null;
-  // The playground's shared demo shows the backups and runs none (`maySetUp`).
+  // The demo shows the backups and runs none.
   const owner = maySetUp(admin);
   const canAct = owner && control.state === "on" && control.info.ops.includes("backup-run");
   const name = (id: string) => appDisplayName(id as AppId);
   const list = (ids: readonly string[]) => names.format(ids.map(name));
   const stale = view?.oldest ? Date.now() - view.oldest.getTime() > 1.5 * DAY : false;
   const backed = view ? view.rows.length - view.missing.length : 0;
-  // A destination is set for at least one product: the copy can be changed or stopped, and its state is worth saying.
   const copying = view ? view.rows.some((row) => row.offsite) : false;
   const failed = view?.rows.find((row) => copyState(row) === "failed");
-  // Where the copies stand, in one line beside the destination. A failed copy has the alert above instead.
   const copyLine: { tone: "success" | "attention" | "neutral"; text: string } | null = !view || !copying || view.copyFailed.length > 0 ? null
     : view.uncopied.length > 0 ? { tone: "attention", text: `${view.copied.length === 0 ? "The next backup is the first to be copied." : `The newest backup of ${list(view.uncopied)} is not in the bucket yet.`} Old backups stay on this server; a copy leaves with each new one.${canAct ? " Back up now to copy today." : ""}` }
     : view.onsiteOnly.length > 0 ? { tone: "attention", text: `${list(view.onsiteOnly)} ${view.onsiteOnly.length === 1 ? "is" : "are"} kept on this server only.` }
@@ -74,15 +71,12 @@ export default async function BackupsPage() {
       </> : undefined} />
       {isDemoVisitor(admin) && <DemoKeepsOff />}
       {owner && control.state !== "on" && <ServerActionsOff state={control.state} />}
-      {/* What a button on this page could not do, with the server's reason, until it is dismissed. */}
       <ServerOpFailures />
 
       {view && failed && <Alert tone="danger" title="The last off-site copy failed">
         {failed.copyError} The backups are still on this server. Check the destination below, then back up again.
       </Alert>}
 
-      {/* Two figures a person acts on: a product with no backup, and how far behind the oldest one is. The schedule
-          and the off-site copy are said where they are set. */}
       {view && <Tiles label="Backups at a glance" layout="hero">
         <Figure lead name="Backed up" value={backed} unit={`of ${view.rows.length} products`} tone={view.missing.length > 0 ? "urgent" : view.unscheduled.length > 0 ? "attention" : "plain"} act={view.missing.length > 0}
           detail={view.missing.length > 0 ? `${list(view.missing)} ${view.missing.length === 1 ? "has" : "have"} no backup yet` : view.unscheduled.length > 0 ? `${list(view.unscheduled)} ${view.unscheduled.length === 1 ? "is" : "are"} backed up only when asked` : "Every product has one the server can put back"} />
@@ -119,9 +113,8 @@ export default async function BackupsPage() {
           <THead><Tr><Th>Product</Th><Th>Last backup</Th><Th>Size</Th><Th>Off-site</Th>{canAct && <Th><span className="sr-only">Actions</span></Th>}</Tr></THead>
           <TBody>
             {view.rows.map((row) => <Tr key={row.product}>
-              <Td><IdentCell lead={<AppMark appId={row.product as AppId} className="size-8" />} title={name(row.product)} titleText={name(row.product)} /></Td>
+              <Td><IdentCell lead={<SuiteHead app={row.product as AppId} tile size={32} />} title={name(row.product)} titleText={name(row.product)} /></Td>
               <Td className="whitespace-nowrap">{row.at ? <LocalTime at={row.at} format="relative" /> : <Dot tone="urgent" title={row.error ?? undefined}>{row.error ? "Could not be read" : "None yet"}</Dot>}</Td>
-              {/* On a phone the row's second line holds when and where; the size is the one to give up. */}
               <Td className="whitespace-nowrap max-sm:hidden">{row.bytes !== null ? formatBytes(row.bytes) : <span className="fx-hint">Not known</span>}</Td>
               <Td>{copyCell(row)}</Td>
               {canAct && <Td><ServerOpMenu name={name(row.product)} entries={[{ label: "Back up", op: "backup-run", fields: { product: row.product }, done: `${name(row.product)} is backed up.` }]} /></Td>}
@@ -132,8 +125,7 @@ export default async function BackupsPage() {
       </Card>}
 
       {control.state === "on" && !view && <Card><EmptyState title="The server did not say" hint="It answered, but not with its backups. Check again in a moment." /></Card>}
-      {/* Backups stays in the sidebar on every server (no hidden rows): here the page says why it is empty and what
-          would fill it, never a command to copy. */}
+      {/* Backups stays in the sidebar on every server; the page says why it is empty, never a command to copy. */}
       {control.state === "off" && <Card><EmptyState title="Admin cannot see this server's backups" hint="Admin reads backups through the server's control service, and this server does not run it, so whether its products are backed up is not known here. On a server installed with Foxden the control service is on: each product's newest backup, its off-site copy and a Back up now button then show on this page." /></Card>}
       {!owner && control.state === "unreachable" && <Card><EmptyState title="The server is not answering" hint="Each product's backups show here again when it answers. Check again in a moment." /></Card>}
     </div>

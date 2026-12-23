@@ -2,16 +2,15 @@
 # Apply the (idempotent) Postgres migration, then start the standalone Next
 # server — as a non-root user. scripts/migrate.mjs exits non-zero (and so does
 # this script, under set -e) when DATABASE_URL is unset or the migration or
-# the one-time SQLite import fails: the container never serves on a database
+# the SQLite guard refuses: the container never serves on a database
 # it could not prepare, and the updater's health gate rolls it back.
 #
 # Root is used for exactly one thing and then given up: taking ownership of
 # /app/data. That directory is the `recall-data` named volume, which holds the
 # SQLite file every pre-Postgres image wrote — owned by root on boxes that ran
-# the oldest images. The first Postgres boot imports that file (read-only) and
-# leaves it there as the rollback copy, and the previous image, if the updater
-# rolls back to it, writes it again; a container that simply declared USER
-# could do neither. So: chown, then drop, then never regain.
+# the oldest images. The previous image, if the updater rolls back to it, may
+# still write there; a container that simply declared USER could not. So:
+# chown, then drop, then never regain.
 #
 # APP_USER is set by the Dockerfile. If the entrypoint is already running
 # unprivileged (someone set `user:` in compose, or a future image declares

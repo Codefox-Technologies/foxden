@@ -39,29 +39,14 @@ import { draftSubject, MAX_SUBJECT_CHARS, subjectSources } from "./subject";
 import { reasonText } from "./templates";
 
 /**
- * Play 17: the paper is already drawn when the call starts.
- *
- * A deal reaching a stage STAGES its paper — a row, a task, a job — inside the
- * automation transaction, which touches nothing outside this database. The job
- * then draws the draft in Corsac, outside any transaction, so Corsac being slow
- * never makes qualifying a lead slow and Corsac being down never makes it fail.
- *
- * Three idempotency layers, because one is not enough for a legal document a
- * rule can fire more than once:
- *   1. the outbox key `paper:{deal}:{kind}` — a duplicate enqueue is a no-op;
- *   2. the `deal_papers (deal_id, kind)` UNIQUE row — a row in ANY state means
- *      nothing new is staged, so a re-qualified deal never gets a second NDA;
- *   3. the same key as Corsac's `Idempotency-Key` — a retry that got past both
- *      still cannot make a second document.
- *
- * Nothing here sends anything. Sending is a person pressing Send.
+ * A stage writes a row, a task and a job in the automation transaction; the job draws the draft in Corsac
+ * outside any transaction, so Corsac being down never fails a lead. Three idempotency layers: the outbox
+ * key `paper:{deal}:{kind}`; the `deal_papers (deal_id, kind)` UNIQUE row, in any state, so a re-qualified
+ * deal never gets a second NDA; and the same key as Corsac's `Idempotency-Key`. Nothing here sends
+ * anything.
  */
 
-/**
- * Naming the check in the task is what gets the editable line looked at. The
- * same words for every kind, with its own name and line (DEAL-09: they were
- * written per kind, the NDA's and the SOW's, in Codefox's process).
- */
+/** Naming the check in the task is what gets the editable line looked at. */
 const readyTask = (label: string, line: string | null) =>
   line ? `${label} ready: check the ${line} line, then send it` : `${label} ready: check it, then send it`;
 
@@ -69,32 +54,25 @@ function failedTaskTitle(label: string): string {
   return `${label} could not be prepared: draw it up by hand`;
 }
 
-/**
- * A deal's kind as its pipeline lists it (DEAL-01): its name, the template it is
- * drawn from (its own, else the brand's paper_templates row) and its editable
- * line. Null when the pipeline offers no such kind.
- */
+/** Null when the deal's pipeline offers no such kind. */
 async function kindFor(tx: DbOrTx, deal: DealForPaper, kind: string): Promise<{ label: string; templateId: string | null; line: string | null } | null> {
   const row = await dealPaperKind(tx, deal.id, kind);
   if (!row) return null;
   const settings = await getSettings(tx);
   const templateId = kindTemplate(row, settings.paperTemplates, deal.brandSlug);
-  // The line the task names: the box the template fills, if it fills one.
+  // The box the template fills, if it fills one.
   const facts = templateId ? fieldMapFor(settings.paperFields, templateId).facts : {};
   return { label: row.label, templateId, line: facts.purpose ? "purpose" : facts.scope ? "scope" : null };
 }
 
 /**
- * The outbox and Corsac key for one attempt. The first attempt is exactly the
- * play's `paper:{dealId}:{kind}`; a deliberate re-prepare (after a failure, or
- * after the draft was deleted in Corsac) is a NEW request, and must not replay
- * the old one from Corsac's 24-hour idempotency store.
+ * A deliberate re-prepare is a new request with a new key, and must not replay the old one from Corsac's
+ * 24-hour idempotency store.
  */
 function paperJobKey(dealId: string, kind: CorsacPaperKind, attempt: number): string {
   return attempt <= 1 ? `paper:${dealId}:${kind}` : `paper:${dealId}:${kind}:${attempt}`;
 }
 
-/** Corsac's lifecycle, in the words the card uses. */
 export function paperStatusFor(status: CorsacDocumentStatus) {
   return status === "pending" ? ("sent" as const) : status;
 }
@@ -115,8 +93,8 @@ async function dealForPaper(tx: DbOrTx, dealId: string): Promise<DealForPaper | 
       title: deals.title,
       ownerId: deals.ownerId,
       contactId: deals.contactId,
-      // The deal's own company, else the company its contact works at — the
-      // same person the NDA is bound to, so never somebody else's firm.
+      // The deal's own company, else the company its contact works at: the person the NDA is bound to, so never
+      // somebody else's firm.
       companyId: sql<string | null>`coalesce(${deals.companyId}, ${contacts.companyId})`,
       brandSlug: brands.slug,
     })
@@ -130,11 +108,8 @@ async function dealForPaper(tx: DbOrTx, dealId: string): Promise<DealForPaper | 
 }
 
 /**
- * Stage a deal's paper: the row, the task and the job, in the caller's
- * transaction. Null when nothing was staged — the feature is dark, no template
- * is configured for this kind, or the deal already has one. None of those is
- * an error, and none of them leaves a trace: with the key unset, qualifying a
- * lead looks exactly as it did before this existed.
+ * In the caller's transaction. Null when nothing was staged: the feature is off, no template is configured
+ * for this kind, or the deal already has one. None of those is an error or leaves a trace.
  */
 export async function stagePaper(
   tx: DbOrTx,
@@ -162,9 +137,8 @@ export async function stagePaper(
     .returning({ id: dealPapers.id });
   if (!row) return null;
 
-  // Created with the row and never again, so exactly one per deal and kind
-  // however often the rule fires — the task is the half that still appears when
-  // Corsac is down, with its wording changed to say so.
+  // Created with the row and never again, so there is one per deal and kind however often the rule fires. It
+  // still appears when Corsac is down.
   const taskId = await createTask(tx, {
     title: readyTask(kind.label, kind.line),
     body: `Prepared in Corsac, not sent. Open the deal to ${kind.line ? `read the ${kind.line} line` : "check it"} and send it while the buyer is on the call.`,
@@ -179,20 +153,10 @@ export async function stagePaper(
 }
 
 /**
- * Gate 2's other half: a quote on the deal, named after it, dated, in the
- * deal's currency — and with NO lines and no value. A number nobody chose, in
- * front of a customer, is worse than a blank, and the play's own rule is no
- * pricing before the posture session. The shell's use is that the quote
- * number exists, the currency is already right, and the price list is attached,
- * so pricing is picking items rather than setting up a document at 22:00.
- *
- * A price list is attached only when its currency IS the deal's: `createQuote`
- * lets a list override the deal's currency (every price on it is in that
- * currency), so attaching another currency's list would relabel the quote.
- *
- * One per deal, ever, on the same `deal_papers` UNIQUE row as the other paper
- * — a rep who deletes the shell has decided about it, and the next pass
- * through the stage must not open another.
+ * A quote with no lines and no value: a number nobody chose must never reach a customer. A price list is
+ * attached only when its currency is the deal's, since `createQuote` lets a list override the currency.
+ * One per deal, ever, on the same `deal_papers` UNIQUE row: a rep who deletes the shell has decided about
+ * it.
  */
 export async function prepareQuoteShell(
   tx: DbOrTx,
@@ -208,9 +172,8 @@ export async function prepareQuoteShell(
     .where(eq(deals.id, input.dealId))
     .limit(1);
   if (!deal) return null;
-  // Part of Gate 2, so armed by the same thing that arms the closing document
-  // (DEAL-01: a kind that closes the deal, with a template): a pipeline that
-  // draws only paper that closes nothing has not asked for quotes to appear.
+  // Only where the pipeline has a kind that closes the deal with a template: one that draws only other paper
+  // has not asked for quotes to appear.
   const { paperTemplates } = await getSettings(tx);
   const closing = (await dealPaperKinds(tx, deal.id)).filter((k) => k.active && k.closesDeal);
   if (!closing.some((k) => kindTemplate(k, paperTemplates, deal.brandSlug))) return null;
@@ -251,11 +214,8 @@ export async function prepareQuoteShell(
 type PrepareOutcome = { ok: true; paperId: string } | { ok: false; error: string };
 
 /**
- * A person asking for the paper: for a deal that predates the rule, or again
- * after a failure or after the draft was deleted in Corsac. Anything else —
- * a draft waiting, a document sent or signed — is refused, because a new draft
- * silently replacing one that already went out is the thing that must never
- * happen.
+ * Only for a deal with no paper, after a failure, or after the draft was deleted in Corsac. Anything else
+ * is refused: a new draft must never silently replace one that already went out.
  */
 export async function preparePaperNow(
   tx: DbOrTx,
@@ -272,7 +232,7 @@ export async function preparePaperNow(
   }
   const { label, templateId } = kind;
   if (!templateId) {
-    return { ok: false, error: `No ${label} template is configured. Set one in Settings → Options (paper_templates).` };
+    return { ok: false, error: `No ${label} template is configured. Set one in Settings → Integrations (paper_templates).` };
   }
 
   const [existing] = await tx
@@ -318,8 +278,7 @@ export async function preparePaperNow(
       subjectVersion: null,
       subjectOverride: null,
       sentSubject: null,
-      // A new attempt is planned from live data again: whatever was wrong the
-      // first time may have been fixed.
+      // A new attempt is planned from live data again.
       request: null,
       error: null,
       failedAt: null,
@@ -328,8 +287,8 @@ export async function preparePaperNow(
     })
     .where(eq(dealPapers.id, existing.id));
 
-  // Back to the ready wording if the task is still open; a fresh one if it was
-  // closed — the rep who closed "draw it up by hand" has not seen this attempt.
+  // Back to the ready wording if the task is still open; a fresh one if it was closed, since that rep has
+  // not seen this attempt.
   const reopened = existing.taskId
     ? await tx
         .update(tasks)
@@ -363,10 +322,8 @@ export async function preparePaperNow(
 }
 
 /**
- * Record a paper that could not be drawn, where a rep will see it: the card
- * (the row), the task (its wording) and a push. A silent failure here is the
- * worst outcome — the rep believes the NDA is ready, gets on the call, and
- * there is nothing to send.
+ * Shown on the card, the task and a push: a silent failure would leave the rep on the call with nothing to
+ * send.
  */
 async function failPaper(
   db: DbOrTx,
@@ -411,7 +368,6 @@ async function failPaper(
   });
 }
 
-/** What a failed Corsac call means for the job: try again, or record the verdict. */
 function verdict(
   res: { reason: CorsacFailReason; status?: number; detail?: string },
   job: { attempts: number; maxAttempts: number },
@@ -424,14 +380,9 @@ function verdict(
 }
 
 /**
- * The `paper.prepare` job: draw the draft in Corsac and record it. Runs OUTSIDE
- * a transaction — a network call must not hold one open — and re-reads the row
- * first, so a job for a paper that is no longer preparing does nothing.
- *
- * Throws only to ask the outbox for another attempt (Corsac down, on the
- * ladder); every other outcome is recorded on the row and the job completes.
- * If the LAST attempt dies on something else entirely, the row is failed too,
- * so the card offers Prepare again instead of saying "Preparing…" for good.
+ * Runs outside a transaction, because a network call must not hold one open, and re-reads the row first,
+ * so a paper no longer preparing does nothing. Throws only to ask the outbox for another attempt. If the
+ * last attempt dies on something else, the row is failed too, or the card would say "Preparing…" for good.
  */
 export async function runPaperPrepare(
   db: DbOrTx,
@@ -477,11 +428,8 @@ async function preparePaper(
     return failPaper(db, paper, kind, `${paper.templateId} is a document, not a template; check paper_templates.`);
   }
 
-  // The body is planned ONCE per attempt and frozen on the row. Corsac's
-  // Idempotency-Key compares the whole body, so a retry that rebuilt it — a new
-  // effective date after midnight, a contact fixed while the card said
-  // "preparing" — would be refused as a different request, and the draft the
-  // first try created would be orphaned.
+  // The body is planned once per attempt and frozen on the row: Corsac's Idempotency-Key compares the whole
+  // body, so a rebuilt one (a new date after midnight) would be refused and the first draft orphaned.
   let request = paper.request;
   let subjectOutcome: string | null = null;
   if (!request) {
@@ -508,7 +456,7 @@ async function preparePaper(
   await recordDraft(db, paper, template.value, created.value, request, now, subjectOutcome);
 }
 
-/** Record a drawn draft on its row — only if the row is still waiting for one. */
+/** Only if the row is still waiting for one. */
 async function recordDraft(
   db: DbOrTx,
   paper: typeof dealPapers.$inferSelect,
@@ -534,8 +482,7 @@ async function recordDraft(
       .where(and(eq(dealPapers.id, paper.id), eq(dealPapers.status, fromStatus)))
       .returning({ id: dealPapers.id });
     if (!recorded) {
-      // Re-prepared or discarded while we were talking to Corsac. The draft
-      // stays in Corsac, unsent, and says so in the log rather than being
+      // Re-prepared or discarded while we were talking to Corsac: the unsent draft stays there rather than being
       // attached to a row that has moved on.
       console.warn(`[paper] ${paper.id} changed during preparation; Corsac draft ${draft.id} left unattached`);
       return false;
@@ -556,11 +503,6 @@ async function recordDraft(
   });
 }
 
-/**
- * Everything Fennec knows, planned into a create body: the facts, the parties,
- * and the subject line — drawn once from the calls when that is on, or the
- * line a rep wrote. Stored on the row by the caller.
- */
 async function planFor(
   db: DbOrTx,
   paper: typeof dealPapers.$inferSelect,
@@ -584,8 +526,7 @@ async function planFor(
   const map = fieldMapFor(settings.paperFields, template.id);
   const subjectFact = subjectFactOf(map);
 
-  // The subject line, drawn once and kept on the row: a retry after a Corsac
-  // outage must not pay for — or get a different answer from — a second pass.
+  // Kept on the row: a retry must not pay for a second pass, or get a different answer from one.
   let subject: string | null = paper.subjectOverride ?? paper.subject;
   let subjectOutcome: string | null = null;
   const subjectField = template.fields.find((f) => f.id === map.facts[subjectFact]);
@@ -596,7 +537,7 @@ async function planFor(
       client,
       boxCapacity(subjectField),
       await paperKindLabel(db, paper.kind, paper.dealId),
-      // The deal's owner: the paper is drawn for their deal, so the subject's AI is theirs.
+      // The paper is drawn for the owner's deal, so the subject's AI is metered as theirs.
       ctx.ownerId ?? undefined,
     );
     subject = drawn.subject;
@@ -624,7 +565,7 @@ async function planFor(
       signatory_name: contactName,
       signatory_title: ctx.contact.jobTitle,
       signatory_email: ctx.contact.email,
-      // The day the deal reached the stage, not the day a retry happened to run.
+      // The day the deal reached the stage, not the day a retry ran.
       effective_date: effectiveDate(paper.createdAt, businessTimeZone()),
       our_company_name: brand.name,
       our_signatory_name: brand.signatoryName,
@@ -653,10 +594,8 @@ async function planFor(
 }
 
 /**
- * The rep's own purpose (or scope) line. Corsac cannot change a box on a
- * draft, so the line is changed the only way it can be: the draft is drawn
- * again with the new line, and the old one is deleted. Only while it is a
- * draft — a sent document is the instrument, and is never replaced.
+ * Corsac cannot change a box on a draft, so the draft is drawn again with the new line and the old one
+ * deleted. Only while it is a draft: a sent document is the instrument, and is never replaced.
  */
 export async function redrawPaperSubject(
   db: DbOrTx,
@@ -707,8 +646,8 @@ export async function redrawPaperSubject(
   );
   if (!created.ok) return { ok: false, error: reasonText(created.reason, created.detail, paper.templateId) };
 
-  // The new draft first, then the old one removed: a failure between the two
-  // leaves an extra unsent draft in Corsac, never a deal with no draft at all.
+  // The new draft first, then the old one removed: a failure between leaves an extra unsent draft, never a
+  // deal with none.
   const previous = paper.corsacDocumentId;
   await db
     .update(dealPapers)

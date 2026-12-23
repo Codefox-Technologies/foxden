@@ -1,0 +1,27 @@
+.stack { display: grid; gap: var(--fx-space-6); min-width: 0; }
+/* A list and the window that uploads it: the library's table, figures, steps and dialog; what is left here is their arrangement. */
+.title { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.actions { display: inline-flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+
+/* A row's numbers: each in mono, one Cape won't call struck through with why beside it, never by colour alone. */
+.numbers { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.numbers li { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; }
+.numbers li:not([data-active]) > span { text-decoration: line-through; color: var(--fx-muted); }
+.numbers small, .warning { font-size: 12px; color: var(--fx-muted); }
+.warning { display: block; margin-top: 2px; }
+.why { display: block; font-weight: 600; }
+.detail { display: block; margin-top: 2px; font-size: 13px; color: var(--fx-muted); }
+.filter { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; white-space: nowrap; }
+
+/* The upload window: its steps, then the step's fields. */
+.steps { margin-top: 16px; }
+.dialogBody { display: grid; gap: 16px; margin-top: 18px; min-width: 0; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.phones { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius); }
+.extra { border: 0; margin: 0; padding: 0; min-width: 0; }
+.extra legend { padding: 0; margin-bottom: 8px; font-size: 14px; font-weight: 600; }
+.extraGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 4px 16px; }
+@media (max-width: 699px) {
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  .actions { justify-content: flex-start; }
+}

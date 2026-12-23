@@ -1,0 +1,53 @@
+{
+  "id": "01-brief-only",
+  "about": "brief only (a newsletter)",
+  "brief": "The December newsletter: the open day went well, the new racking range lands in January, holiday opening hours.",
+  "voice": null,
+  "start": null,
+  "material": [],
+  "expect": {
+    "must_mention": [
+      "open day",
+      "January"
+    ],
+    "figures_allowed": 0,
+    "placeholders": [
+      0,
+      3
+    ],
+    "links_allowed": [],
+    "sign_off": false
+  },
+  "good": {
+    "name": "December newsletter",
+    "subjects": [
+      {
+        "subject": "December at Larkmoor",
+        "preview": "A refit back early, and what lands in January"
+      },
+      {
+        "subject": "Your racking news for December",
+        "preview": "The new range and our holiday hours"
+      },
+      {
+        "subject": "A bay back a day early",
+        "preview": "What Velmora told us"
+      }
+    ],
+    "blocks": [
+      {
+        "type": "heading",
+        "level": 1,
+        "text": "December at Larkmoor"
+      },
+      {
+        "type": "text",
+        "paragraphs": [
+          "Hello {first_name},",
+          "A short note before the holidays: the open day went well, our new racking range lands in January, and our holiday opening hours are [holiday hours]."
+        ]
+      }
+    ],
+    "explanation": "A short newsletter about the refit and the new range."
+  }
+}

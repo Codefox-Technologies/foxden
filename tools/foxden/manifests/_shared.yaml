@@ -21,7 +21,7 @@
 tag-pin:
   - key: TAG
     kind: optional
-    # 40-hex or `latest`: the updater sidecar accepts nothing else
+    # 40-hex or `latest`: the box updater accepts nothing else
     # (commands/update.ts TAG_PATTERN), so the write is gated the same way.
     shape: sha40-or-latest
 
@@ -34,6 +34,15 @@ compose-file:
   - key: COMPOSE_FILE
     kind: optional
 
+# The box's one Postgres (packages/postgres/box): the host name a product's database is reached at, set with its
+# `deploy/shared-db.compose.yml` last in COMPOSE_FILE. `foxden init` writes it for a product it installs, and
+# `box-postgres.sh adopt` for one it moves; blank is the product's own `db`. Never `fixed`: a re-run or an update
+# must not move a box that runs its own database onto an empty one.
+box-postgres:
+  - key: BOX_POSTGRES
+    kind: optional
+    about: "The box's one Postgres server the product's database lives on (foxden-postgres); blank means the product's own db service."
+
 # The suite apex (packages/shared/src/apps/registry.ts): every peer origin a
 # product reads resolves from it, so no origin is restated per product.
 # Blank = the explicit *_ORIGIN variables, if any, or the feature off.
@@ -45,7 +54,7 @@ apex:
     # `https://crm.https://…` and fails three layers away.
     shape: domain
 
-# Signs every /apply to the updater sidecar (packages/updater) and opens its
+# Signs every /apply to the box updater (packages/updater) and opens its
 # status route.
 updater-secret:
   - key: UPDATER_SECRET
@@ -54,22 +63,22 @@ updater-secret:
     secret: true
 
 # The pull pair. The host's own `docker login` does not reach the updater
-# sidecar — it pulls with its own client — so the pair lives in .env, and
+# updater (it pulls with its own client), so the pair lives in .env, and
 # both halves are optional, blank means public images and no login.
 updater-pull:
   - key: UPDATER_REGISTRY_USERNAME
     kind: prompted
-    prompt: "Registry username (from Codefox)"
+    prompt: "Registry username, only for private images (blank = public)"
     answerKey: registryUsername
     optional: true
   - key: UPDATER_REGISTRY_TOKEN
     kind: prompted
-    prompt: "Registry pull token"
+    prompt: "Registry pull token, only for private images (blank = public)"
     answerKey: registryToken
     secret: true
     optional: true
 
-# The sidecar's three tunables, all blank-is-the-default.
+# The updater's three tunables, all blank-is-the-default.
 updater-knobs:
   # The updater's free-disk floor in GB; blank is the compose default, 4.
   - key: UPDATER_MIN_FREE_GB
@@ -79,11 +88,11 @@ updater-knobs:
   - key: UPDATER_SNAPSHOT_KEEP
     kind: optional
     shape: whole-number
-  # Automatic updates, read by the updater when it starts: 1 on, blank/0 off.
+  # Automatic updates, read by the box updater on every hourly check: 1 on, blank/0 off.
   # `foxden update --auto on|off` writes it, and `foxden init` writes 1 into the
-  # first `.env` it makes for any product with a sidecar but Arctic (17 Nov
+  # first `.env` it makes for any product with an updater but Arctic (17 Nov
   # 2026: a new install starts on; a box that exists is never switched, so the
-  # sidecar's own fallback stays 0).
+  # updater's own fallback stays 0).
   - key: UPDATER_AUTO_UPDATE
     kind: optional
     shape: flag01

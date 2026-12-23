@@ -1,12 +1,9 @@
 import Link from "next/link";
 import type { Backlink } from "@/lib/links/queries";
+import { linkWords } from "@/lib/pages/properties";
 import { Chip } from "@/packages/brand/react/controls";
 
-/**
- * "Linked from" (§7.3): each page that links here, once, with the sentence each of its links sits in
- * and the heading above it, so a reader sees why before opening it. Typed links show their type.
- * Already filtered to pages the reader can open.
- */
+/** Already filtered to pages the reader can open. */
 export function LinkedFrom({ links, spaceId }: { links: Backlink[]; spaceId: string }) {
   const pages = new Map<string, { from: Backlink["from"]; links: Backlink[] }>();
   for (const l of links) pages.set(l.from.id, { from: l.from, links: [...(pages.get(l.from.id)?.links ?? []), l] });
@@ -19,10 +16,10 @@ export function LinkedFrom({ links, spaceId }: { links: Backlink[]; spaceId: str
             <Link href={`/p/${from.id}`}>{from.title}</Link>
             {from.space.id !== spaceId && <span className="lib-meta">{from.space.name}</span>}
           </div>
-          {links.map((l, i) => (
+          {links.filter((l) => l.context || l.type || l.heading).map((l, i) => (
             <p key={i} className="lib-context">
-              {l.type && <Chip tone="quiet">{l.type}</Chip>} {l.context}
-              {l.heading && <span className="lib-meta"> · under {l.heading}</span>}
+              {l.type && <Chip tone="quiet">{l.type}</Chip>} {linkWords(l.context)}
+              {l.heading && <span className="lib-meta">{l.context ? " · under " : "Under "}{l.heading}</span>}
             </p>
           ))}
         </li>

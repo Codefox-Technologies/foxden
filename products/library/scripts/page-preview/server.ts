@@ -1,8 +1,3 @@
-/**
- * The server behind `scripts/page-preview.ts` and `scripts/seal-probe.ts`: something a save would hold, served in
- * the three places the Library shows an interactive page, by the Library's own code. See page-preview.ts for what
- * is the Library's own here and what is written again.
- */
 import { createHash, randomBytes } from "node:crypto";
 import { readdir, readFile, stat } from "node:fs/promises";
 import http from "node:http";
@@ -33,13 +28,11 @@ const isPlace = (s: string): s is Place => Object.hasOwn(PLACES, s);
 // The Library's own limits, with an operator's settings where the environment has them. Its environment insists on
 // three keys nothing here uses.
 const LIMITS = ["LIBRARY_ARTIFACT_INLINE_KB", "LIBRARY_ARTIFACT_MAX_FILES", "LIBRARY_MAX_FILE_MB", "LIBRARY_FRAME_TOKEN_SECONDS", "LIBRARY_MEDIA_TOKEN_HOURS"];
-export const settings = artifactSettings(
+const settings = artifactSettings(
   parseEnv({ DATABASE_URL: "postgres://unused", BASE_URL: "http://localhost", APP_SECRET: randomBytes(32).toString("hex"), ...Object.fromEntries(LIMITS.map((k) => [k, process.env[k]])) }),
 );
 
-/** What the save's answer tells its author (lib/artifacts/write.ts `ArtifactSaved`). */
-export interface SaveNotes {
-  /** Every file the version holds beside its HTML. */
+interface SaveNotes {
   kept: string[];
   /** Kept scripts, stylesheets and fonts that nothing in the page names, which so never load. */
   unnamed: string[];
@@ -64,10 +57,6 @@ export type Loaded = { ok: true; saved: Saved } | { ok: false; message: string }
 
 const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 
-/**
- * What a save of this upload would hold: the Library's own rule for what a folder keeps (`keptPaths` in parse.ts),
- * with no version before it, and its own for which files a scan for credentials reads (`scansAsText`).
- */
 export async function save(upload: Buffer): Promise<Loaded> {
   const unpacked = await unpackArtifact(upload, settings);
   if ("ok" in unpacked) return unpacked;
@@ -99,7 +88,6 @@ export async function save(upload: Buffer): Promise<Loaded> {
   return { ok: true, saved: { html: unpacked.html, assets, bytes, notes } };
 }
 
-/** What is previewed: its name, and what a save of it would hold now. */
 export interface Source {
   title: string;
   load: () => Promise<Loaded>;
@@ -132,7 +120,7 @@ export function folderSource(folder: string): Source {
   return { title: path.basename(folder), load };
 }
 
-export function say(notes: SaveNotes): string {
+function say(notes: SaveNotes): string {
   const list = (title: string, items: string[]) => (items.length ? [`${title} (${items.length}):`, ...items.map((i) => `  ${i}`)] : []);
   return [
     ...list("A save keeps index.html and", notes.kept),
@@ -157,7 +145,6 @@ interface Grant {
   inFolder?: boolean;
 }
 
-/** What was saved, as the store the Library reads a file's bytes from. */
 const inMemory = (saved: Saved) => ({
   read: async (hash: string, range?: { start: number; end: number }) => {
     const all = saved.bytes.get(hash)!;

@@ -19,11 +19,13 @@ if [ -z "$IMAGE" ]; then
 fi
 RUN="pgimage-test-$$"
 VOL="$RUN-data"
-cleanup() { docker rm -f "$RUN-base" "$RUN-new" >/dev/null 2>&1 || true; docker volume rm "$VOL" >/dev/null 2>&1 || true; }
+cleanup() { docker rm -f -v "$RUN-base" "$RUN-new" >/dev/null 2>&1 || true; docker volume rm "$VOL" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
 start() { # name image
-  docker run -d --name "$1" -e POSTGRES_PASSWORD=test -v "$VOL:/var/lib/postgresql/data" "$2" >/dev/null
+  # PGDATA is named: since 18 the image's own default is /var/lib/postgresql/<major>/docker, and every suite stack
+  # keeps its volume at /var/lib/postgresql/data.
+  docker run -d --name "$1" -e POSTGRES_PASSWORD=test -e PGDATA=/var/lib/postgresql/data -v "$VOL:/var/lib/postgresql/data" "$2" >/dev/null
   until docker exec "$1" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; do sleep 0.3; done
 }
 psql() { docker exec -i "$1" psql -U postgres -tAq -v ON_ERROR_STOP=1; }
@@ -37,7 +39,7 @@ CREATE TABLE words (w text PRIMARY KEY);
 INSERT INTO words VALUES ('apple'), ('Apple'), ('Zebra'), ('zebra'), ('éclair'), ('eclair'), ('_under'), ('10'), ('9'), ('Ölm'), ('olm');
 SQL
 want_order=$(echo "SELECT string_agg(w, ',' ORDER BY w) FROM words" | psql "$RUN-base")
-docker stop "$RUN-base" >/dev/null && docker rm "$RUN-base" >/dev/null
+docker stop "$RUN-base" >/dev/null && docker rm -v "$RUN-base" >/dev/null
 
 start "$RUN-new" "$IMAGE"
 got_version=$(echo "SELECT version()" | psql "$RUN-new")

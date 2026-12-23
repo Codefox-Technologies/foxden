@@ -3,7 +3,6 @@ import { newId } from "@/common/ids";
 import { features } from "@/config/env";
 import type { DbOrTx } from "@/db/client";
 import {
-  acquisitionCampaigns,
   analyticsEvents,
   automationRules,
   brands,
@@ -18,7 +17,7 @@ import { writeAudit } from "@/modules/activities/service";
 import { workspaceProfile } from "@/modules/access/workspace-profile";
 import { getSettings } from "@/modules/settings/registry";
 import { paperKindList } from "@/modules/settings/option-lists";
-import { isHue, type Hue } from "@/common/tones";
+import { isHue } from "@/common/tones";
 import { moveAfter } from "@/lib/reorder";
 import { isStageRole, STAGE_ROLES, type StageRole } from "./roles";
 
@@ -32,9 +31,8 @@ export interface PipelineWithStages extends Pipeline {
 }
 
 /**
- * Every pipeline and its stages in board order: the choices every picker,
- * the board and Settings offer. Archived pipelines and stages are left out
- * unless `archived` asks for them, for a page that names what a record was in.
+ * In board order. Archived ones are left out unless `archived` asks for them, for a page that names what a
+ * record was in.
  */
 export async function listPipelinesWithStages(
   db: DbOrTx,
@@ -69,38 +67,14 @@ export async function getPipelineBySlug(db: DbOrTx, slug: string) {
 }
 
 /**
- * The pipeline this instance works out of: the brand every new lead,
- * partnership lead and partner is filed under, whichever way it arrives; the
- * dashboard's stage panels; the pipeline the MCP pipeline reports run on when
- * none is named; the partner portal's words for a deal's steps; and the won
- * and lost stage names copy uses (`closingStageName`).
- *
- * Not where a converted lead lands. The convert form offers every pipeline with
- * the first one selected, and `qualify_lead` names its own.
- *
- * It used to be the constant `codefox-services`, which is the slug OUR seed
- * writes. Every other installation names its own pipelines, so on a
- * self-hosted instance the dashboard's by-stage panel read "No open
- * opportunities" and its pipeline tiles read "—" while /reports, which loops
- * every pipeline, showed the same deals — and a lead added by hand went
- * looking for a pipeline that does not exist.
- *
- * Two answers, in order:
- *
- * 1. `default_pipeline`, when an operator has named one. A slug rather than an
- *    id because it is typed into a settings box by a person. Codefox's own
- *    instance names its seeded pipeline there (migration 0138; Anselm),
- *    which this function used to find by Codefox's slug.
- * 2. The first pipeline by position — an instance with one pipeline should
- *    never have had to configure anything at all.
- *
- * Null only when the instance genuinely has no pipeline. Callers say what that
- * means for them; it is not this function's business to throw.
+ * The brand every new lead, partnership lead and partner is filed under. Not where a converted lead lands:
+ * the convert form and `qualify_lead` name their own. `default_pipeline` (a slug, since a person types it)
+ * when it is set, else the first pipeline by position; never a slug in code. Null only when the instance
+ * has no pipeline.
  */
 export async function defaultPipeline(db: DbOrTx): Promise<Pipeline | null> {
   const { defaultPipeline: configured } = await getSettings(db);
-  // An archived pipeline is never the default (Corwin): archivePipeline
-  // refuses the default, and a setting named after it later falls through.
+  // An archived pipeline is never the default.
   if (configured) {
     const named = await getPipelineBySlug(db, configured);
     if (named && !named.archivedAt) return named;
@@ -115,11 +89,8 @@ export async function defaultPipeline(db: DbOrTx): Promise<Pipeline | null> {
 }
 
 /**
- * What the default pipeline calls the stage a deal is won or lost in, for copy
- * that names it ("Closed Won", "Won", "Order placed"). Null with no pipeline,
- * no such stage, or more than one (DEAL-15): a funnel step that counts
- * every won stage must not wear one of their names. The caller keeps its own
- * word then.
+ * Null with no pipeline, no such stage, or more than one: a funnel step that counts every won stage must
+ * not wear one of their names. The caller keeps its own word then.
  */
 export async function closingStageName(db: DbOrTx, which: "won" | "lost"): Promise<string | null> {
   const pipeline = await defaultPipeline(db);
@@ -161,14 +132,8 @@ export async function getStageBySlug(
 }
 
 /**
- * Stage-transition state machine for deals.
- *
- * Rules:
- *  - both stages must belong to the same pipeline;
- *  - a closed deal (in a won/lost stage) may only be reopened into a
- *    non-terminal stage — never moved directly between terminal stages;
- *  - open → any stage of the same pipeline is allowed (sales reality:
- *    stages are skippable in both directions).
+ * Both stages must belong to the same pipeline. A closed deal may only be reopened into an open stage,
+ * never moved between won and lost. An open deal may go to any stage of its pipeline.
  */
 export function canTransition(from: Stage, to: Stage): { ok: true } | { ok: false; reason: string } {
   if (from.pipelineId !== to.pipelineId) {
@@ -197,10 +162,9 @@ interface StageInput {
 }
 
 /**
- * Add a stage to an existing pipeline: an open one at the end of the open run,
- * a won one after the other won stages, a lost one last (DEAL-15: a pipeline
- * may count several stages as won or lost). A closing stage takes its weight
- * by definition, and a won one asks for a company when the pipeline's others do.
+ * An open stage goes at the end of the open run, a won one after the other won stages, a lost one last. A
+ * closing stage takes its weight by definition, and a won one asks for a company when the pipeline's
+ * others do.
  */
 export async function addStage(
   db: DbOrTx,
@@ -216,9 +180,8 @@ export async function addStage(
     .orderBy(asc(pipelineStages.position));
   const maxPosition = existing.length > 0 ? Math.max(...existing.map((s) => s.position)) : -1;
 
-  // A new stage goes at the end of the *active* run, not after Closed Won and
-  // Closed Lost. Those are terminal: put anything after them and the board
-  // columns, the funnel report and the stage picker all read out of order.
+  // At the end of the open run, not after won and lost: the board, the funnel report and the stage picker
+  // all read in position order.
   const terminal = existing.filter((s) => s.isWon || s.isLost);
   const won = existing.filter((s) => s.isWon);
   const lost = existing.filter((s) => s.isLost);
@@ -242,8 +205,8 @@ export async function addStage(
       );
   }
 
-  // (pipeline_id, slug) is unique, so a second stage named "Negotiation" would
-  // raise a constraint violation the settings form has no way to show.
+  // (pipeline_id, slug) is unique, so a second stage named "Negotiation" would raise a constraint violation
+  // the settings form cannot show.
   const taken = new Set(existing.map((s) => s.slug));
   let slug = input.slug;
   for (let n = 2; taken.has(slug); n += 1) slug = `${input.slug}-${n}`;
@@ -264,14 +227,12 @@ export async function addStage(
 }
 
 export async function renameStage(db: DbOrTx, stageId: string, name: string): Promise<void> {
-  // A renamed stage's name is the instance's own, which partners then read too (migration 0137).
+  // A renamed stage's name is the instance's own, which partners then read too.
   await db.update(pipelineStages).set({ name, showsOwnName: true }).where(eq(pipelineStages.id, stageId));
 }
 
 /**
- * A pipeline, by its id or its slug, with its stages in board order, and the
- * one stage a move or a removal is about. The stage rows are locked for the
- * rest of the transaction, so two admins reshaping one pipeline at once cannot
+ * The stage rows are locked for the rest of the transaction, so two admins reshaping one pipeline cannot
  * both renumber from the same positions.
  */
 async function stageInPipeline(db: DbOrTx, pipeline: string, stageSlug: string) {
@@ -294,10 +255,7 @@ async function stageInPipeline(db: DbOrTx, pipeline: string, stageSlug: string) 
   return { stages, stage };
 }
 
-/**
- * Write positions 0..n-1 in the order given. There is no unique index on
- * position, so the rows can be rewritten one at a time; only those that moved are.
- */
+/** There is no unique index on position, so the rows can be rewritten one at a time. */
 async function renumber(db: DbOrTx, ordered: Stage[]): Promise<void> {
   for (const [position, stage] of ordered.entries()) {
     if (stage.position === position) continue;
@@ -306,20 +264,10 @@ async function renumber(db: DbOrTx, ordered: Stage[]): Promise<void> {
 }
 
 /**
- * Move an open stage one place up or down the board, or to just after another
- * open stage (`after`, null for the top: a drag on Settings → Pipelines, Corwin).
- * A drop is sent as "after that one" rather than as a whole order, so
- * it stays right when somebody else moved another stage meanwhile
- * (`lib/reorder.ts`). The slug stays, so the rules, links and history keyed on
- * it keep working.
- *
- * Won and Lost never move and no open stage crosses them: the board, the
- * funnel and the stage pickers all read the run in position order, which is
- * why `addStage` puts a new stage before them. The first open stage is where
- * `createDeal` puts a deal that names none — a conversion nobody picked a stage
- * for among them — so moving another one to the top changes where those land.
- * That is why a move to or from the top returns the new first stage (null
- * otherwise): the ⋯ menu asks before it, and MCP's answer names it.
+ * `after` is null for the top. A drop is sent as "after that one" rather than as a whole order, so it
+ * stays right when somebody else moved another stage meanwhile. Won and Lost never move and no open stage
+ * crosses them. The first open stage is where `createDeal` puts a deal that names none, so a move to or
+ * from the top returns the new first stage (null otherwise) and the ⋯ menu asks before it.
  */
 export async function moveStage(
   db: DbOrTx,
@@ -369,19 +317,9 @@ export async function moveStage(
 }
 
 /**
- * Remove an open stage that was never used, then close the gap it leaves.
- *
- * "Never used" rather than "empty", because deleting a stage takes more than
- * its deals' column with it: its stage proposals go (ON DELETE CASCADE) and its
- * funnel events lose their stage (SET NULL), so a stage opportunities have been
- * through would quietly drop out of the reports. A used stage can be renamed.
- *
- * The rest keep the pipeline working: a deal that names no stage starts in the
- * first open one, so one has to stay; the Pulse handoff stage hands
- * opportunities over (only where Pulse is configured, since without it the
- * seed's flag does nothing (`isHandoffStage`) and no screen or tool can move
- * it); and a rule naming the slug would match nothing again:
- * the shipped signature rule's floor (`minStageSlug`) would stop guarding at all.
+ * Only a stage that was never used, not merely empty: deleting one cascades its stage proposals and nulls
+ * its funnel events, so opportunities that passed through would drop out of the reports. Also refused: the
+ * only open stage, the Pulse handoff stage (only where Pulse is configured), and a stage a rule names.
  */
 export async function removeStage(
   db: DbOrTx,
@@ -419,8 +357,6 @@ export async function removeStage(
   }
   if (stages.filter((s) => !s.isWon && !s.isLost).length === 1) {
     throw new StageError(
-      // A converted lead becomes an opportunity, so this names no lead and needs
-      // no lead_noun.
       `${stage.name} is the only open stage, and every new opportunity needs one to start in. Add another stage before removing it.`,
     );
   }
@@ -446,13 +382,9 @@ export async function removeStage(
 }
 
 /**
- * A rule naming the slug would match nothing once the stage is gone or
- * archived: the shipped signature rule's floor (`minStageSlug`) would stop
- * guarding at all.
- * ponytail: every rule, whatever pipeline or brand it is scoped to, so a rule
- * for another pipeline can refuse this one's stage of the same slug; honour
- * `conditions.pipelineSlug` here if that ever bites. A refusal is one rule
- * edit away, where a rule left matching nothing is silent.
+ * A rule naming the slug would silently match nothing once the stage is gone, and the shipped signature
+ * rule's floor (`minStageSlug`) would stop guarding. Every rule counts, whatever pipeline it is scoped to,
+ * so a rule for another pipeline can refuse this one's stage of the same slug.
  */
 async function refuseIfRuleNames(db: DbOrTx, stage: Stage): Promise<void> {
   const rules = await db
@@ -475,20 +407,11 @@ async function refuseIfRuleNames(db: DbOrTx, stage: Stage): Promise<void> {
 }
 
 /**
- * Archive an open stage that has been used (Corwin): its open
- * opportunities move to `moveTo` first, in this transaction, and the row
- * stays, so every audit row, funnel event, proposal and report that names it
- * still resolves; only the lists of choices leave it out.
- *
- * Each move goes through `moveDealStage` as `quiet`: it is in the deal's
- * timeline and audit trail like any move, with the reason, but no automation
- * rule, Pulse handoff or milestone reacts to it. An admin tidying the
- * pipeline is not the opportunity progressing, and a rule that emails the
- * customer on entering a stage must not fire for a reshuffle. A proposed move
- * into the stage is settled as overtaken, with its task.
- *
- * Refused for the reasons a removal is that still apply: won and lost, the
- * only open stage, the Pulse handoff stage and a stage a rule names.
+ * Its open opportunities move to `moveTo` first, in this transaction, and the row stays, so everything
+ * that names it still resolves. The moves are `quiet`: in the timeline and audit trail, but no automation
+ * rule, Pulse handoff or milestone reacts, because an admin tidying the pipeline is not the opportunity
+ * progressing. A proposed move into the stage is settled as overtaken, with its task. Refused for the only
+ * open stage, won and lost, the Pulse handoff stage and a stage a rule names.
  */
 export async function archiveStage(
   db: DbOrTx,
@@ -520,7 +443,7 @@ export async function archiveStage(
     if (!target || target.id === stage.id || target.isWon || target.isLost) {
       throw new StageError("Move them to another open stage of this pipeline.");
     }
-    // Here rather than at the top: deals/service imports this module.
+    // Imported here, not at the top: deals/service imports this module.
     const { moveDealStage } = await import("@/modules/deals/service");
     for (const { id } of held) {
       const moved = await moveDealStage(db, {
@@ -561,10 +484,7 @@ export async function archiveStage(
   return { moved: held.length };
 }
 
-/**
- * The stages a new pipeline starts with: three open ones, each with its role, then Won and Lost.
- * The weights are a fresh install's (scripts/bootstrap.mjs), so a second pipeline is weighted as the first.
- */
+/** The weights must match a fresh install's (scripts/bootstrap.mjs). */
 const NEW_PIPELINE_STAGES = [
   { name: "Qualification", slug: "qualification", probability: 30, isWon: false, isLost: false, role: "qualified" },
   { name: "Proposal", slug: "proposal", probability: 60, isWon: false, isLost: false, role: "proposal" },
@@ -580,10 +500,7 @@ function pipelineName(name: string): string {
   return next;
 }
 
-/**
- * A new pipeline row, last on the list, under a slug no pipeline has (archived
- * ones included: the slug is unique across them all).
- */
+/** Last on the list. The slug is unique across archived pipelines too. */
 async function insertPipeline(db: DbOrTx, name: string, brandId: string): Promise<Pipeline> {
   const rows = await db.select({ slug: pipelines.slug, position: pipelines.position }).from(pipelines);
   const taken = new Set(rows.map((r) => r.slug));
@@ -596,10 +513,8 @@ async function insertPipeline(db: DbOrTx, name: string, brandId: string): Promis
 }
 
 /**
- * A new pipeline sends the same kinds of agreement as the one it comes from
- * (its words, which one closes the deal, its own template): an instance's
- * NDA and SOW are its data, so a second pipeline drafts them too instead of
- * starting with none. Archived kinds stay behind.
+ * A pipeline's agreement kinds are data, so a new pipeline copies them or it drafts none. Archived kinds
+ * stay behind.
  */
 async function copyPaperKinds(db: DbOrTx, fromPipelineId: string, toPipelineId: string): Promise<void> {
   const kinds = await db
@@ -613,10 +528,8 @@ async function copyPaperKinds(db: DbOrTx, fromPipelineId: string, toPipelineId: 
 }
 
 /**
- * Pipelines from Settings (Corwin): a new one, named, with three open
- * stages and Won and Lost. Its brand is the one named, else the default
- * pipeline's: a pipeline belongs to one brand, which every lead and deal on
- * it is filed under (`brand_id`).
+ * Three open stages, Won and Lost. A pipeline belongs to one brand, the one named or the default
+ * pipeline's, and every lead and deal on it is filed under it.
  */
 export async function createPipeline(
   db: DbOrTx,
@@ -644,11 +557,7 @@ export async function createPipeline(
   return pipeline;
 }
 
-/**
- * A copy of a pipeline's active stages (name, slug, order, weight, colour,
- * days before stuck, won and lost, and whether a win needs a company) under a new name and the same brand. No
- * opportunities, and no Pulse handoff stage: that is chosen per pipeline.
- */
+/** The active stages only. No opportunities, and no Pulse handoff stage: that is chosen per pipeline. */
 export async function duplicatePipeline(
   db: DbOrTx,
   input: { pipelineId: string; name: string },
@@ -676,10 +585,8 @@ export async function duplicatePipeline(
         probability: s.probability,
         color: s.color,
         rottingDays: s.rottingDays,
-        // The copy plays the same part in every rule (Anselm).
         role: s.role,
         showsOwnName: s.showsOwnName,
-        // A copy keeps the won stage's "Needs a company to win" (DEAL-16).
         needsCompany: s.needsCompany,
       })),
     );
@@ -696,14 +603,9 @@ export async function duplicatePipeline(
 }
 
 /**
- * Archive a pipeline nobody works in any more (Corwin). Its closed
- * opportunities stay on it, so their history and the reports still resolve;
- * it leaves the board, the pickers and Settings.
- *
- * Refused for the last pipeline; for the default one (new leads are filed
- * under its brand); while it holds an open opportunity (an opportunity never
- * changes pipeline, so close or delete them first); and while an acquisition
- * campaign still sends opportunities to it.
+ * Its closed opportunities stay on it, so their history and the reports still resolve. Refused for the
+ * last pipeline, for the default one (new leads are filed under its brand), and while it holds an open
+ * opportunity (an opportunity never changes pipeline).
  */
 export async function archivePipeline(db: DbOrTx, pipelineId: string, actorUserId: string): Promise<void> {
   const [pipeline] = await db.select().from(pipelines).where(eq(pipelines.id, pipelineId)).for("update").limit(1);
@@ -716,7 +618,7 @@ export async function archivePipeline(db: DbOrTx, pipelineId: string, actorUserI
     throw new StageError(`${pipeline.name} is the only pipeline, and every opportunity needs one. Add another first.`);
   }
   if ((await defaultPipeline(db))?.id === pipelineId) {
-    throw new StageError(`${pipeline.name} is the default pipeline. Choose another default in Settings → Options first.`);
+    throw new StageError(`${pipeline.name} is the default pipeline. Choose another default in Settings → Pipelines first.`);
   }
   const [open] = await db
     .select({ n: sql<number>`count(*)::int` })
@@ -725,16 +627,6 @@ export async function archivePipeline(db: DbOrTx, pipelineId: string, actorUserI
   if (open && open.n > 0) {
     throw new StageError(
       `${pipeline.name} has ${open.n === 1 ? "an open opportunity" : `${open.n} open opportunities`}. Close or delete ${open.n === 1 ? "it" : "them"} first.`,
-    );
-  }
-  const [campaign] = await db
-    .select({ name: acquisitionCampaigns.name })
-    .from(acquisitionCampaigns)
-    .where(and(eq(acquisitionCampaigns.targetPipelineId, pipelineId), isNull(acquisitionCampaigns.archivedAt)))
-    .limit(1);
-  if (campaign) {
-    throw new StageError(
-      `The acquisition campaign “${campaign.name}” sends opportunities to ${pipeline.name}. Point it at another pipeline first.`,
     );
   }
   await db.update(pipelines).set({ archivedAt: new Date() }).where(eq(pipelines.id, pipelineId));
@@ -747,11 +639,7 @@ export async function archivePipeline(db: DbOrTx, pipelineId: string, actorUserI
   });
 }
 
-/**
- * The slug a new stage is added under: the name, lowercased, with every run of
- * anything else collapsed to a hyphen. Empty for a punctuation-only name ("?!"),
- * which no URL can address — the caller refuses that rather than store it.
- */
+/** Empty for a punctuation-only name ("?!"), which the caller refuses. */
 export function stageSlug(name: string): string {
   return name
     .toLowerCase()
@@ -759,14 +647,11 @@ export function stageSlug(name: string): string {
     .replace(/^-|-$/g, "");
 }
 
-/** A deliberate refusal, written for whoever is about to read it. */
 export class StageError extends Error {}
 
 /**
- * The pipeline or stage a move or a removal names is not there. The ⋯ menu
- * offers only what its page loaded, so for a person it has gone since; an
- * agent types the slug, which may never have existed, so the MCP binding names
- * what was typed instead (`mcp/runtime.ts`).
+ * For a person the stage has gone since the page loaded; an agent types the slug, which may never have
+ * existed, so the MCP binding names what was typed instead (`mcp/runtime.ts`).
  */
 export class StageGoneError extends StageError {
   constructor(readonly missing: "pipeline" | "stage") {
@@ -775,13 +660,8 @@ export class StageGoneError extends StageError {
 }
 
 /**
- * Rename a pipeline. Only its name: the slug is the board's URL, the
- * `default_pipeline` setting and the condition every automation rule matches
- * on, so it never changes.
- *
- * The seed names the one pipeline a fresh install gets "Codefox Services", and
- * that name is on every deal's breadcrumb, in both pickers and on My Week;
- * until this there was no way to change it short of SQL.
+ * Only its name: the slug is the board's URL, the `default_pipeline` setting and what automation rules
+ * match on, so it never changes.
  */
 export async function renamePipeline(
   db: DbOrTx,
@@ -839,9 +719,7 @@ export async function setStageProbability(
     if (!Number.isInteger(probability) || probability < 0 || probability > 100) {
       throw new StageError("A stage weight is a whole number from 0 to 100, or blank for unweighted.");
     }
-    // A won stage is 100 and a lost stage is 0 by definition; letting somebody
-    // type something else there would put two answers in the database for one
-    // question, and the reports read the flags rather than this column.
+    // A won stage is 100 and a lost stage 0 by definition; the reports read the flags, not this column.
     if (stage.isWon && probability !== 100) {
       throw new StageError("A won stage is 100% by definition.");
     }
@@ -864,16 +742,10 @@ export async function setStageProbability(
 }
 
 /**
- * A stage's colour, its days before stuck (Corwin), its role and, on a
- * won stage, whether a win needs a company (DEAL-16). Only what is given
- * changes; null puts colour or days back to the default (the hue of its place,
- * and the team's deal_stuck_days). A won or lost deal never sits in a stage
- * waiting, so a closing stage takes no days.
- *
- * The role "won" or "lost" makes the stage count as won or lost, and an open
- * role (or none) on a closing stage makes it an open one again (DEAL-15):
- * every report, the board and the rules read the flags, never one
- * stage id, so a pipeline may have several of each. `changeOutcome` says when.
+ * Only what is given changes; null puts colour or days back to the default. A closing stage takes no days,
+ * since a closed deal never sits waiting. The role "won" or "lost" makes the stage count as won or lost,
+ * and an open role (or none) makes it open again, when `changeOutcome` allows it. A pipeline may have
+ * several of each, so read the flags, never one stage id.
  */
 export async function updateStage(
   db: DbOrTx,
@@ -890,14 +762,12 @@ export async function updateStage(
   }
   const outcome = patch.role === "won" || patch.role === "lost" ? patch.role : patch.role !== undefined ? "open" : null;
   if (outcome) Object.assign(next, await changeOutcome(db, found, outcome));
-  // What the stage reads as once its outcome has changed, for the checks below.
   const stage = { ...found, ...next };
-  // "Needs a company to win" (DEAL-16): asked of a won stage only, where a win lands.
+  // Asked of a won stage only, where a win lands.
   if (patch.needsCompany !== undefined) {
     if (!stage.isWon) throw new StageError("Only a won stage asks for a company before a win.");
     next.needsCompany = patch.needsCompany;
   }
-  // What an open stage is for, which every rule reads instead of its name (Anselm).
   if (patch.role !== undefined && outcome === "open") next.role = (patch.role as StageRole | null);
   if (patch.color !== undefined) {
     if (patch.color !== null && !isHue(patch.color)) throw new StageError("Pick one of the stage colours.");
@@ -929,14 +799,9 @@ export async function updateStage(
 }
 
 /**
- * Make a stage count as won, lost or open (DEAL-15). Only a stage that has
- * never been used changes what it counts as: an opportunity in it, a funnel
- * event or a proposed move naming it would be read again as a win, a loss or
- * an open step, which rewrites the history every report is built from (the
- * same rule as `removeStage`). A pipeline keeps one open, one won and one lost
- * stage, and the Pulse handoff stage stays open. The stage moves into place:
- * open stages first, then the won ones, then the lost ones. Returns the
- * fields to write, its weight by definition among them.
+ * Only a stage that has never been used may change what it counts as, or the history every report is built
+ * from would be read again. A pipeline keeps at least one open, one won and one lost stage, and the Pulse
+ * handoff stage stays open. Returns the fields to write, its weight by definition among them.
  */
 async function changeOutcome(db: DbOrTx, stage: Stage, outcome: "won" | "lost" | "open") {
   const now = stage.isWon ? "won" : stage.isLost ? "lost" : "open";
@@ -967,7 +832,7 @@ async function changeOutcome(db: DbOrTx, stage: Stage, outcome: "won" | "lost" |
     );
   }
   const moved = { ...stage, isWon: outcome === "won", isLost: outcome === "lost" };
-  // Open, then won, then lost, each run in its own order: the board and the funnel read stages by position.
+  // Open, then won, then lost: the board and the funnel read stages by position.
   const rank = { open: 0, won: 1, lost: 2 } as const;
   const ordered = [...others, moved].sort((a, b) => rank[kind(a)] - rank[kind(b)] || (a === moved ? 1 : b === moved ? -1 : a.position - b.position));
   await renumber(db, ordered.map((s) => (s === moved ? stage : s)));
@@ -983,8 +848,7 @@ async function changeOutcome(db: DbOrTx, stage: Stage, outcome: "won" | "lost" |
   } satisfies Partial<Stage>;
 }
 
-/** Select the one stable Pulse qualification trigger for a pipeline. The caller
- * owns the transaction so clearing the old marker and setting the new one commit together. */
+/** The caller owns the transaction, so clearing the old marker and setting the new one commit together. */
 export async function setPulseHandoffStage(
   db: DbOrTx,
   pipelineId: string,

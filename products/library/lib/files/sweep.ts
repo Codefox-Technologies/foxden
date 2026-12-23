@@ -1,35 +1,27 @@
 /**
- * The sweeper (design §15.3 rule 2): bytes go only after continuous disuse longer than the retention
- * period (`LIBRARY_BLOB_RETENTION_DAYS`, whose comment in lib/config/env.ts says why it outlasts every
- * backup and rollback snapshot). `unreferenced_since` is kept by the triggers on `blob_refs`; the sweeper
- * only reads it, and then re-checks everything under the blob's row lock, one blob per transaction:
- *
- * - `FOR UPDATE` on the row, past the retention period. A referrer mid-transaction holds the row (its
- *   `holdBlob`, and the foreign key of the reference it writes), so the lock waits for it, and the
- *   re-check then finds the mark cleared.
- * - Then, in a second statement (a fresh snapshot, after the lock), that no reference, no version and no
- *   product's object (`suite_objects`, 0074) names the hash. A mark on a blob something refers to is stale (0001's trigger could leave one, 0013
- *   says how): it is cleared, so the retention period counts from the real last reference.
- * - The bytes are deleted while the lock is held, and the row after, in the same transaction. A
- *   crash between the two leaves a row with no bytes and no reference, which the next pass removes; a
- *   new upload of the same bytes waits on the lock, then writes a fresh row and places them again.
+ * Bytes go only after continuous disuse longer than `LIBRARY_BLOB_RETENTION_DAYS`. Everything is
+ * re-checked under the blob's row lock, one blob per transaction:
+ * - `FOR UPDATE` waits for a referrer mid-transaction, and the re-check then finds the mark cleared.
+ * - Then, in a second statement (a fresh snapshot, after the lock), that no reference, version or
+ * product's object names the hash. A stale mark is cleared, so the period counts from the real last
+ * reference.
+ * - The bytes are deleted while the lock is held, and the row after. A crash between the two leaves a row
+ * the next pass removes; a new upload of the same bytes waits on the lock.
  */
 import { sql } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import type { BlobStore } from "./store";
 
 export interface SweepResult {
-  /** Hashes whose bytes and row were deleted. */
   deleted: string[];
   /** Candidates the re-check under the lock kept (a reference arrived). */
   kept: number;
-  /** Staged files a crash left behind, removed. */
   staging: number;
 }
 
 const BATCH = 200;
 /** A staged file older than this belongs to no upload still running. */
-export const STAGING_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const STAGING_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 export async function sweepBlobs(db: Db, store: BlobStore, opts: { retentionDays: number }): Promise<SweepResult> {
   const cutoff = sql`now() - make_interval(days => ${opts.retentionDays})`;

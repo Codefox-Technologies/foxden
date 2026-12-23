@@ -3,9 +3,8 @@ import { getDb } from "@/lib/db/client";
 import { spaceLogo } from "@/lib/spaces/logo";
 
 /**
- * GET /s/<slug>/logo: the logo a space's row draws (its manager's upload, else its linked record's), for anyone who
- * can read the space. The headers are the room logo's; a request naming the logo's SHA-256 (`?v=<sha>`, as a row
- * links it) is cached for good, since that URL can only ever be those bytes.
+ * GET /s/<slug>/logo, for anyone who can read the space. A request naming the logo's SHA-256 (`?v=<sha>`)
+ * is cached for good, since that URL can only ever be those bytes.
  */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

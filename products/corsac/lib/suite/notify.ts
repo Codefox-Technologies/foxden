@@ -11,77 +11,30 @@ import { finalArtifact, TIMESTAMP_RECHECK_MS, timestampComing } from "@/lib/seal
 import { fennecMayHave } from "./may-leave";
 
 /**
- * Corsac → the suite: "the document came back signed".
- *
- * **The one cross-product fact this estate most cares about and has never had
- * a channel for.** A signed SOW is what turns a deal into work, and until now
- * that news travelled by a human telling somebody. This is the same mechanism
- * Arctic uses to tell Fennec about a meeting — `@codefox/shared/contracts`,
- * one schema on both ends, HMAC over the raw body, per-org destination.
- *
- * **Deliberately not the `webhooks` table.** That system is the customer-facing
- * one: its payload shapes are a public API for self-hosters and its events are
- * Corsac's own vocabulary (`document.sealed` carries verify-token URLs). This
- * is the suite's shared contract, a different audience with a different
- * compatibility promise, and mixing them would make one a hostage of the other.
- *
- * **The sealed PDF travels as a reference, never as bytes.** `FileRef` names
- * where it lives and what it hashes to; Fennec fetches it from this instance,
- * under this instance's rules, only if somebody actually opens it. Corsac keeps
- * its write-once local store and Fennec never learns it exists.
+ * Not the `webhooks` table on purpose: those payloads are Corsac's public API, this is the suite's shared
+ * contract. The sealed PDF travels as a reference, never as bytes: Fennec fetches it from here, under this
+ * instance's rules.
  */
 
 /**
- * The tenant this instance's documents belong to.
- *
- * Corsac has no per-document tenancy column yet, which is exactly why `corsac`
- * is still in `HOME_ORG_ONLY_APPS` — one instance, one org. The instance's own
- * org is therefore the honest answer, and it is the same one its sign-in policy
- * derives. When `documents.org_id` lands, this becomes a column read and
- * nothing else about the bridge changes.
- *
- * **Derived from this product's own `env()`, not from `process.env`.**
- * `policyFromEnv()` reads `ALLOWED_EMAIL_DOMAINS` raw and falls back to the
- * literal `"codefox.ai"`; `lib/config/env.ts` independently defaults the same
- * variable to the same literal. Two hardcoded copies of one fact that must
- * agree is one copy too many — the first time they disagree, this instance
- * stamps refs with an org its own file endpoint then refuses. One source.
+ * One instance, one organisation: there is no per-document tenancy column. Derived from `env()`, never from
+ * `process.env`, or this instance could stamp refs with an organisation its own file endpoint then refuses.
  */
 export function instanceOrgId(): string {
   return orgIdForDomain(allowedEmailDomains()[0] ?? "codefox.ai");
 }
 
 export interface SealedArtifact {
-  /** `artifact_revisions.id` — the object id a peer asks for. */
   artifactId: string;
   sha256: string;
   bytes: number;
 }
 
+/** Runs inside the seal pipeline, so a peer that is down must never fail a seal. */
 /**
- * Emit `document.completed` for a document whose terminal artifact now exists.
- *
- * Best-effort, and it must stay that way: this runs inside the seal pipeline,
- * and a peer that is down must never be able to fail a seal. `deliverEvent`
- * never throws.
- */
-/**
- * Enqueue the notification, inside the caller's transaction.
- *
- * **Durable, not fire-and-forget.** The first cut of this called `deliverEvent`
- * directly after the seal committed, and lost the event two ways: the seal
- * pipeline's lost-race path returns before reaching it, and a crash between the
- * commit and the call left nothing to retry. Corsac's *own* `document.sealed`
- * has always ridden the outbox; the event that tells the CRM the SOW came back
- * signed was strictly less reliable than it, which is backwards.
- *
- * Idempotency-keyed on the document, so a re-entered seal (crash-after-commit
- * recovery) enqueues nothing new — the same shape `ensureFollowUpJobs` uses.
- *
- * **Only a document Fennec may have** (`./may-leave.ts`): one shared with the
- * whole organisation, or the paper Fennec's own agent drew. Fennec shows what
- * it is told to every member, so a private document, or one only managers
- * open, queues nothing; the job asks again when it runs.
+ * In the caller's transaction, so a crash cannot lose it, and keyed on the document, so a re-entered seal
+ * enqueues nothing new. Only for a document Fennec may have (`./may-leave.ts`); the job asks again when it
+ * runs.
  */
 export async function enqueueSuiteNotification(
   tx: DbOrTx,
@@ -98,9 +51,8 @@ export async function enqueueSuiteNotification(
 }
 
 /**
- * A completed document its owner has just shared with the whole organisation:
- * Fennec is told now, since the seal told it nothing. The same job key as the
- * seal's, so a document Fennec was already told of is not told again.
+ * The seal told Fennec nothing of a document that was not shared then. The same job key as the seal's, so
+ * nothing is told twice.
  */
 export async function announceNowShared(tx: DbOrTx, documentId: string): Promise<void> {
   if (!suiteEventDestination()) return;
@@ -115,7 +67,6 @@ export async function announceNowShared(tx: DbOrTx, documentId: string): Promise
   await enqueueSuiteNotification(tx, documentId, artifact);
 }
 
-/** Wired by the worker entrypoint, alongside the seal and webhook handlers. */
 export function registerSuiteHandlers(): void {
   registerHandler("suite.notify", async (p) => {
     const documentId = p.documentId as string;
@@ -132,10 +83,10 @@ export function registerSuiteHandlers(): void {
       .where(eq(documents.id, documentId))
       .limit(1);
     if (!doc) throw new Error(`document not found: ${documentId}`);
-    // Asked again here: its owner may have narrowed it since the seal queued this.
+    // Asked again: its owner may have narrowed it since the seal queued this.
     if (!(await fennecMayHave(db, documentId))) return;
-    // The final copy (lib/seal/final.ts): wait for the trusted timestamp, then hand on the latest revision. The
-    // check back is a new job, with no key: this one has run.
+    // Wait for the trusted timestamp, then hand on the latest revision (lib/seal/final.ts). The check back is a
+    // new job with no key: this one has run.
     if (await timestampComing(db, documentId)) {
       await enqueueJob(db, "suite.notify", p, { runAt: new Date(Date.now() + TIMESTAMP_RECHECK_MS) });
       return;
@@ -150,16 +101,14 @@ export function registerSuiteHandlers(): void {
   });
 }
 
-export async function notifySuiteDocumentCompleted(
+async function notifySuiteDocumentCompleted(
   dbx: DbOrTx,
   doc: { id: string; title: string; completedAt: Date | null; templateId?: string | null; testMode?: boolean },
   artifact: SealedArtifact | null,
   verificationToken: string | null,
 ): Promise<void> {
   const destination = suiteEventDestination();
-  // Only a genuinely completed document is news. A sealed *declined* or
-  // *voided* document is a terminal artifact too, and it is not "the SOW came
-  // back signed" — the seal pipeline fires for all three.
+  // The seal pipeline also fires for declined and voided documents, which are not news.
   if (!destination || !doc.completedAt) return;
 
   const base = env().BASE_URL.replace(/\/+$/, "");
@@ -168,8 +117,7 @@ export async function notifySuiteDocumentCompleted(
       name: recipients.name,
       email: recipients.email,
       role: recipients.role,
-      // A recipient's own `completed_at` is when THEY finished signing — the
-      // document's is when the last one did.
+      // A recipient's own `completed_at` is when they finished; the document's is when the last one did.
       signedAt: recipients.completedAt,
     })
     .from(recipients)
@@ -196,7 +144,7 @@ export async function notifySuiteDocumentCompleted(
       title: doc.title,
       sourceUrl: `${base}/documents/${encodeURIComponent(doc.id)}`,
       signers: signed
-        // CC rows never sign; a signer with no `completed_at` did not finish.
+        // CC rows never sign; a signer without `completed_at` did not finish.
         .filter((r): r is typeof r & { signedAt: Date } =>
           r.role === "signer" && r.signedAt !== null,
         )
@@ -204,15 +152,13 @@ export async function notifySuiteDocumentCompleted(
       completedAt: doc.completedAt.toISOString(),
       sealed,
       verifyUrl: verificationToken ? `${base}/verify/${verificationToken}` : null,
-      // What kind of document this is, for a receiver that must tell an SOW
-      // from an NDA without reading its title, and whether it was practice.
+      // So a receiver can tell an SOW from an NDA without reading the title, and see that it was practice.
       templateId: doc.templateId ?? null,
       testMode: doc.testMode === true,
       emittedAt: new Date().toISOString(),
     });
   } catch (err) {
-    // A build failure is a bug in this mapping, not a delivery problem — and it
-    // must not take a seal down with it. Only the document id is logged.
+    // A bug in this mapping must not take a seal down. Only the document id is logged.
     console.error(`[suite] could not build document.completed for ${doc.id}:`, err);
     return;
   }
@@ -225,12 +171,7 @@ export async function notifySuiteDocumentCompleted(
     },
   });
 
-  // **Throws on failure, on purpose.** `deliverEvent` never throws so that an
-  // export cannot fail the operation that triggered it — correct when this ran
-  // inline in the seal pipeline, and wrong now that it runs as its own job.
-  // Swallowing here would mark the job done and lose the event; throwing hands
-  // it back to the outbox, which retries and eventually dead-letters it where
-  // an operator can see it.
+  // Throws on failure, on purpose: swallowing it would mark the job done and lose the event. The outbox retries.
   if (result.status === "failed") {
     throw new Error(`suite delivery failed: ${result.reason}`);
   }

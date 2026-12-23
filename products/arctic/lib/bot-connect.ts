@@ -1,3 +1,4 @@
+import { isEmailAddress } from "@codefox/shared/email/address.ts";
 import { NextResponse } from "next/server";
 import type { SessionCtx } from "./auth";
 import { botOperatorRefusal } from "./bot-operator";
@@ -8,15 +9,9 @@ import { listMembers } from "./members";
 import { configValueIssue } from "./app-config-core";
 
 /**
- * The Connect page's rules, shared by its route (app/api/connect) and the
- * notetaker-account MCP tools (lib/mcp-workspace.ts).
- *
- * Proxy between the app's Connect page and the bot-service Connect endpoints.
- * Keeps BOT_SERVICE_SECRET server-side; the browser never sees it. The live
- * browser stream itself (noVNC) is proxied separately by nginx at /bot-connect/.
- *
- * Targets the primary instance: signing the bot's Google account in once there,
- * its profile is copied to the rest of the fleet (see lib/bot/fleet.ts).
+ * Keeps BOT_SERVICE_SECRET on the server: the browser never sees it. Always the primary instance, whose
+ * signed-in profile is copied to the rest of the fleet. nginx proxies the live browser itself at
+ * /bot-connect/.
  */
 
 function service(): { url: string; secret?: string } | null {
@@ -29,10 +24,8 @@ function headers(secret?: string): HeadersInit {
   return { "Content-Type": "application/json", ...(secret ? { "X-Bot-Secret": secret } : {}) };
 }
 
-/** GET → connect status (active / connected / noVnc port). */
 export async function connectStatusRoute(ctx: SessionCtx): Promise<Response> {
-  // The playground (lib/playground.ts): the notetaker's sign-in state is the
-  // operators' business, not every workspace's. Unchanged elsewhere.
+  // On the playground the notetaker's sign-in state is the operators' business only.
   const installWide = installWideRefusal(ctx);
   if (installWide) return NextResponse.json({ error: installWide }, { status: 403 });
   const svc = service();
@@ -40,9 +33,8 @@ export async function connectStatusRoute(ctx: SessionCtx): Promise<Response> {
   try {
     const r = await fetch(`${svc.url}/connect/status`, { headers: headers(svc.secret), cache: "no-store" });
     const status = await r.json();
-    // The full status names the notetaker's account emails and 2FA state: a manager's to read, as POST is theirs to
-    // drive. A member still needs to know whether the notetaker is signed in (New meeting warns, a refused Meet
-    // call says who can fix it), so they get those three answers and nothing else.
+    // The full status names the account emails and 2FA state, so it is for managers. A member gets only what New
+    // meeting and a refused Meet call need.
     if (ctx.role !== "admin") {
       return NextResponse.json(
         {
@@ -65,17 +57,8 @@ export async function connectStatusRoute(ctx: SessionCtx): Promise<Response> {
 }
 
 /**
- * POST → drive the login session.
- *   { action: "start", account?, email?, password?, remember?, allowMember? }
- *       Opens the bot's browser for `account`. With an email (and password) the
- *       bot signs itself in, and the live browser is only shown if the provider
- *       asks for a person. A second start on the open session is a new attempt.
- *   { action: "code", code }  types a one-time code into the waiting sign-in.
- *   { action: "stop" }        closes the browser, keeping whatever signed in.
- *
- * The password passes through to the bot-service and is not stored here; the
- * page saves it to Settings → Install itself, and only after the sign-in
- * worked and the admin asked it to.
+ * `start` with an email and password signs the bot in by itself; `code` types a one-time code; `stop` closes
+ * the browser and keeps what signed in. The password passes through and is not stored here.
  */
 export async function connectActionRoute(ctx: SessionCtx, req: Request): Promise<Response> {
   if (ctx.role !== "admin") return NextResponse.json({ error: "Managers only" }, { status: 403 });
@@ -89,7 +72,6 @@ export async function connectActionRoute(ctx: SessionCtx, req: Request): Promise
     const parsed = await req.json();
     if (parsed && typeof parsed === "object") body = parsed as Record<string, unknown>;
   } catch {
-    /* no body */
   }
   const action = body.action;
   if (action !== "start" && action !== "stop" && action !== "code") {
@@ -100,13 +82,11 @@ export async function connectActionRoute(ctx: SessionCtx, req: Request): Promise
   let payload: Record<string, unknown> = {};
   if (action === "start") {
     const email = typeof body.email === "string" ? body.email.trim() : "";
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (email && !isEmailAddress(email)) {
       return NextResponse.json({ error: "That doesn't look like an email address." }, { status: 400 });
     }
-    // The notetaker should never be somebody: a colleague's own account puts
-    // their mailbox and Drive on this box and their name in every meeting.
-    // Asked once, so a deliberate choice (a shared bot user that also signs
-    // in here) still goes through.
+    // The notetaker should never be a colleague's own account: that puts their mailbox and Drive on this box.
+    // Asked once, so a deliberate choice still goes through.
     if (email && body.allowMember !== true) {
       const member = (await listMembers(ctx.orgId)).find((m) => m.email.toLowerCase() === email.toLowerCase());
       if (member) {
@@ -142,8 +122,7 @@ export async function connectActionRoute(ctx: SessionCtx, req: Request): Promise
     const r = await fetch(`${svc.url}/connect/${action}`, {
       method: "POST",
       headers: headers(svc.secret),
-      // Always a JSON object: Fastify rejects an empty body when Content-Type
-      // is application/json (FST_ERR_CTP_EMPTY_JSON_BODY).
+      // Always a JSON object: Fastify rejects an empty body with this Content-Type.
       body: JSON.stringify(payload),
     });
     return NextResponse.json(await r.json(), { status: r.status });

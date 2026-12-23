@@ -8,23 +8,13 @@ import { toast } from "@brand/react/toast-store";
 import { ModalFooter } from "@/components/modal";
 import { cx } from "@/components/ui";
 
-/**
- * Putting a document on the record (founder: "upload is one
- * gesture"): a file dropped, pasted or picked, or text pasted, goes straight
- * to `/api/client-documents` and is saved. Nothing is asked first: the title
- * comes from the name, the kind is guessed and shown on the card with its
- * one-click change, and the toast says what it was filed as.
- */
-
 /** The file route's cap, said before a byte is sent. */
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 
 interface UploadTarget {
   companyId: string;
   dealId?: string | null;
-  /** A new version of this document rather than a new document. */
   documentId?: string;
-  /** A kind to file it under, instead of the guess (the Profile card's). */
   kind?: string;
 }
 
@@ -36,7 +26,7 @@ interface UploadResult {
   protected?: { reason: string };
 }
 
-/** One POST; the refusal is the route's sentence. */
+/** The refusal is the route's sentence. */
 async function send(target: UploadTarget, part: { file?: File; text?: string; title?: string }): Promise<UploadResult> {
   const form = new FormData();
   form.set("companyId", target.companyId);
@@ -52,10 +42,6 @@ async function send(target: UploadTarget, part: { file?: File; text?: string; ti
   return body;
 }
 
-/**
- * Save files or text on the record, one after another, each with its toast,
- * then redraw the page. `kindName` turns a guessed kind's slug into its name.
- */
 export function useRecordUpload(target: UploadTarget, kindName: (kind: string) => string) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -98,7 +84,6 @@ export function useRecordUpload(target: UploadTarget, kindName: (kind: string) =
   return { busy, save };
 }
 
-/** What a drop or a paste carried: its files, else its text. */
 function partsOf(data: DataTransfer | null): Array<{ file?: File; text?: string }> {
   if (!data) return [];
   const files = [...data.files];
@@ -107,11 +92,6 @@ function partsOf(data: DataTransfer | null): Array<{ file?: File; text?: string 
   return text.trim() ? [{ text }] : [];
 }
 
-/**
- * The card's drop and paste target: everything inside it takes a file
- * dropped on it, and a paste while it has focus. The outline shows while a
- * file is held over it.
- */
 export function DropZone({
   onParts,
   disabled,
@@ -122,7 +102,6 @@ export function DropZone({
   onParts: (parts: Array<{ file?: File; text?: string }>) => void;
   disabled?: boolean;
   className?: string;
-  /** What a screen reader hears for the zone. */
   label: string;
   children: ReactNode;
 }) {
@@ -165,10 +144,7 @@ export function DropZone({
   );
 }
 
-/**
- * Pasted Markdown or plain text, in a dialog: the text is required, a title
- * is not (its first line stands in). Closes once it is saved.
- */
+/** The text is required, a title is not (its first line stands in). */
 export function PasteText({
   save,
   busy,

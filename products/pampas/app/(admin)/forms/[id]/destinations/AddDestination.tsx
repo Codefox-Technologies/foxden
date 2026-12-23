@@ -7,23 +7,37 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/packages/brand/react
 import { toast } from "@/packages/brand/react/Toaster";
 import {
   DestinationDialog,
-  humanError,
   type DestinationInput,
   type DestinationType,
   type EmailFieldOption,
+  type FieldOption,
+  type GrowthFormOption,
+  type GrowthSurveyOption,
   type MappableField,
 } from "./DestinationDialog";
 import { SecretReveal } from "./SecretReveal";
+import { humanError } from "@/lib/destinations/words";
 
 export function AddDestination({
   emailFields,
   mappableFields,
   fennecPaired,
+  growth,
+  growthSurveys = null,
+  fields,
+  sechura = false,
   create,
 }: {
   emailFields: EmailFieldOption[];
   mappableFields: MappableField[];
   fennecPaired: boolean;
+  /** Growth's forms while the link is on; null draws no Growth choice. */
+  growth: GrowthFormOption[] | null;
+  /** Growth's longer surveys while the link is on; null draws no Growth survey choice. */
+  growthSurveys?: GrowthSurveyOption[] | null;
+  fields: FieldOption[];
+  /** This server is linked to a Sechura: the choice is drawn. Sechura says, in the dialog, which boards are the person's to connect. */
+  sechura?: boolean;
   create: (input: DestinationInput) => Promise<{ id: string; secret?: string } | { error: string }>;
 }) {
   const [createType, setCreateType] = useState<DestinationType>();
@@ -59,12 +73,27 @@ export function AddDestination({
           </MenuItem>
           <MenuItem disabled={!fennecPaired} onSelect={() => setCreateType("fennec")}>
             <span className="flex flex-col">
-              <span>Fennec</span>
+              <span>Customers</span>
               {!fennecPaired ? (
-                <span className="text-xs text-muted">Pair Fennec in Settings first</span>
+                <span className="text-xs text-muted">Pair it in Settings first</span>
               ) : null}
             </span>
           </MenuItem>
+          {growth ? (
+            <MenuItem onSelect={() => setCreateType("growth")}>
+              Marketing
+            </MenuItem>
+          ) : null}
+          {growthSurveys ? (
+            <MenuItem onSelect={() => setCreateType("growth_survey")}>
+              Marketing survey
+            </MenuItem>
+          ) : null}
+          {sechura ? (
+            <MenuItem onSelect={() => setCreateType("sechura")}>
+              Work
+            </MenuItem>
+          ) : null}
         </MenuContent>
       </Menu>
 
@@ -77,6 +106,9 @@ export function AddDestination({
           type={createType}
           emailFields={emailFields}
           mappableFields={mappableFields}
+          growthForms={growth ?? []}
+          growthSurveys={growthSurveys ?? []}
+          fields={fields}
           submit={submit}
         />
       ) : null}

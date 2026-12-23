@@ -3,12 +3,8 @@ import { RATE_PRESETS, rateQuery } from "./rates";
 import type { Viz, Width } from "./spec";
 
 /**
- * The gallery's ready-made report widgets: every report a template uses, also
- * offered alone. Each is an ordinary report widget once added, so it can be
- * renamed, resized or rebuilt like one somebody made by hand.
- *
- * English here rather than message keys, like the catalogue's labels: the MCP
- * process carries no message files, and `list_dashboards` offers these too.
+ * Each is an ordinary report widget once added. In English, not message keys: `list_dashboards` offers
+ * these where no message files are loaded.
  */
 export interface Preset {
   key: string;
@@ -214,10 +210,6 @@ export const PRESETS = [
       ownPeriod: true,
     },
   },
-  // Sales numbers read at a standup, each an ordinary report widget (Anselm,
-  // "first build it as a preset... If the engine can't express it,
-  // add the missing piece to the engine"). Until then they were builtins; a
-  // stored one is read as its preset here (`upgradeRetiredWidget`).
   {
     key: "total_dials",
     title: "Total dials",
@@ -301,7 +293,7 @@ export const PRESETS = [
       ownPeriod: true,
     },
   },
-  // The last four standup builtins, on the touch and meeting record types (REP-01, Corwin): each counts what the Overview does.
+  // On the touch and meeting record types; each counts what the Overview does.
   {
     key: "net_new_leads",
     title: "Net new leads added",
@@ -366,7 +358,7 @@ export const PRESETS = [
 
 export type PresetKey = (typeof PRESETS)[number]["key"];
 
-/** Each named rate by rep, side by side (Bastian: "compare connection and meeting conversion rates"). */
+/** Side by side by rep. */
 export const RATE_WIDGETS: readonly Preset[] = RATE_PRESETS.map((rate) => ({
   key: `${rate.key}_by_rep`,
   title: `${rate.title} by rep`,
@@ -379,8 +371,8 @@ export function presetByKey(key: string): Preset | undefined {
   return [...(PRESETS as readonly Preset[]), ...RATE_WIDGETS].find((p) => p.key === key);
 }
 
-/** Builtins that are report widgets now, each read as the preset of its name. */
-export const RETIRED_BUILTINS = [
+/** Report widgets now: each is read as the preset of its name. */
+const RETIRED_BUILTINS = [
   "total_dials",
   "emails_sent",
   "opportunities_created",
@@ -394,10 +386,8 @@ export const RETIRED_BUILTINS = [
 ] as const satisfies readonly PresetKey[];
 
 /**
- * A stored widget naming a retired builtin, read as that preset's report
- * widget, its id, title, width and tab kept: a dashboard or an Overview that
- * held one loses nothing, and an agent that sends one still gets the number.
- * Anything else is returned as it came.
+ * A stored widget, or one an agent sends, that names a retired builtin becomes that preset's report
+ * widget, its id, title, width and tab kept. Anything else is returned as it came.
  */
 export function upgradeRetiredWidget(raw: unknown): unknown {
   if (!raw || typeof raw !== "object") return raw;

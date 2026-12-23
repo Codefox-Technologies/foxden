@@ -1,21 +1,17 @@
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import type { DbOrTx } from "@/db/client";
-import { brands, deals, optionListItems, pipelines } from "@/db/schema";
+import { brands, dealPapers, deals, optionListItems, pipelines, proposals } from "@/db/schema";
 import { writeAudit } from "@/modules/activities/service";
 import { changeOptionListItem, paperKindList, type OptionChange } from "@/modules/settings/option-lists";
 import { getSettings, SettingsError } from "@/modules/settings/registry";
-import { fieldMapFor, templateFor, type PaperFact, type TemplateMap } from "./config";
+import { templateFor, type PaperFact, type TemplateMap } from "./config";
+import { quoteNoOf } from "./quote-kind";
 import { templateRefusal } from "./templates";
 
 /**
- * The kinds of document a pipeline's deals send (DEAL-01, DEAL-11; the
- * configuration plan): rows of its list `paper_kind:<pipelineId>` in
- * `option_list_items`, edited with "Edit list…" on a deal's paper panel and
- * `set_paper_kind`. Each has its words (the label), whether a signed one closes
- * the deal (role `closes`), and its own Corsac template, else the brand's from
- * `paper_templates`. Migration 0171 wrote the NDA and the closing SOW on every
- * running instance, a fresh install gets the same two (scripts/bootstrap.mjs),
- * and a new pipeline copies the kinds of the one it comes from.
+ * The documents a pipeline's deals send: rows of its list `paper_kind:<pipelineId>` in
+ * `option_list_items`. Role `closes` means a signed one closes the deal. A fresh install gets the NDA and
+ * the closing SOW (scripts/bootstrap.mjs), and a new pipeline copies the kinds of the one it comes from.
  */
 interface PaperKindRow {
   key: string;
@@ -38,7 +34,6 @@ const rowOf = (r: typeof optionListItems.$inferSelect, position: number | null):
   position,
 });
 
-/** One pipeline's kinds: active in order, then archived. */
 export async function pipelinePaperKinds(db: DbOrTx, pipelineId: string): Promise<PaperKindRow[]> {
   const rows = await db
     .select()
@@ -49,23 +44,34 @@ export async function pipelinePaperKinds(db: DbOrTx, pipelineId: string): Promis
   return [...active.map((r, i) => rowOf(r, i + 1)), ...rows.filter((r) => !r.active).map((r) => rowOf(r, null))];
 }
 
-/** The kinds of a deal's pipeline. */
 export async function dealPaperKinds(db: DbOrTx, dealId: string): Promise<PaperKindRow[]> {
   const [deal] = await db.select({ pipelineId: deals.pipelineId }).from(deals).where(eq(deals.id, dealId)).limit(1);
   return deal ? pipelinePaperKinds(db, deal.pipelineId) : [];
 }
 
-/** A deal's kind `kind`, while its pipeline offers it: what may be prepared and sent. */
+/** Only while its pipeline offers it: what may be prepared and sent. */
 export async function dealPaperKind(db: DbOrTx, dealId: string, kind: string): Promise<PaperKindRow | null> {
   return (await dealPaperKinds(db, dealId)).find((k) => k.key === kind && k.active) ?? null;
 }
 
-/** Whether a signed document of `kind` closes this deal (its pipeline's kind, archived or not). */
+/**
+ * The kind may be archived. A signed quote closes the deal where the pipeline has no closing agreement
+ * ready to be drawn: then it is the last thing the customer signs.
+ */
 export async function closesDeal(db: DbOrTx, dealId: string, kind: string): Promise<boolean> {
+  if (quoteNoOf(kind) !== null) return !(await drawsClosing(db, dealId));
   return (await dealPaperKinds(db, dealId)).some((k) => k.key === kind && k.closesDeal);
 }
 
-/** Every pipeline's kinds, each key once (the first pipeline's words): for a page or a report across pipelines. */
+async function drawsClosing(db: DbOrTx, dealId: string): Promise<boolean> {
+  const [[brand], { paperTemplates }, kinds] = await Promise.all([
+    db.select({ slug: brands.slug }).from(deals).innerJoin(pipelines, eq(pipelines.id, deals.pipelineId)).innerJoin(brands, eq(brands.id, pipelines.brandId)).where(eq(deals.id, dealId)).limit(1),
+    getSettings(db),
+    dealPaperKinds(db, dealId),
+  ]);
+  return kinds.some((k) => k.active && k.closesDeal && kindTemplate(k, paperTemplates, brand?.slug ?? null) !== null);
+}
+
 export async function allPaperKinds(db: DbOrTx): Promise<PaperKindRow[]> {
   const rows = await db
     .select({ item: optionListItems })
@@ -78,11 +84,8 @@ export async function allPaperKinds(db: DbOrTx): Promise<PaperKindRow[]> {
 }
 
 /**
- * Every active kind of every pipeline, a row each, not a key once as
- * `allPaperKinds` gives them: a second pipeline's NDA may name its own
- * template. What the checks that ask Corsac about each template read
- * (Settings, and the daily `reportUnreadablePaperTemplates`); an archived
- * kind, or a kind of an archived pipeline, is drawn from by nothing, so it is not asked about.
+ * A row each, not a key once: a second pipeline's NDA may name its own template. For the checks that ask
+ * Corsac about each template; nothing is drawn from an archived kind or pipeline, so those are left out.
  */
 export async function activePaperKinds(db: DbOrTx): Promise<PaperKindRow[]> {
   const rows = await db
@@ -95,46 +98,47 @@ export async function activePaperKinds(db: DbOrTx): Promise<PaperKindRow[]> {
 }
 
 /**
- * What a deal's closing paper is called (N1): its pipeline's first
- * kind that closes the deal ("SOW" on Codefox's), else "closing paper". The
- * proposal, its task and push, the kickoff's title and the timeline say it.
- * ponytail: the first closing kind; with two, carry the signed kind on the evidence.
+ * The pipeline's first kind that closes the deal, else "closing paper". ponytail: the first closing kind;
+ * with two, carry the signed kind on the evidence.
  */
 export async function closingPaperName(db: DbOrTx, dealId: string): Promise<string> {
+  // Closed by its quote: that is what came back signed.
+  const [signed] = await db
+    .select({ kind: dealPapers.kind })
+    .from(deals)
+    .innerJoin(dealPapers, eq(dealPapers.corsacDocumentId, deals.sowCorsacDocumentId))
+    .where(eq(deals.id, dealId))
+    .limit(1);
+  if (signed && quoteNoOf(signed.kind) !== null) return paperKindLabel(db, signed.kind, dealId);
   return (await dealPaperKinds(db, dealId)).find((k) => k.closesDeal && k.active)?.label ?? "closing agreement";
 }
 
-/** What a signed closing paper is called across pipelines, for a page about all of them: the first kind that closes a deal ("SOW" on Codefox's), else "closing paper". */
 export async function closingPaperWord(db: DbOrTx): Promise<string> {
   return (await allPaperKinds(db)).find((k) => k.closesDeal && k.active)?.label ?? "closing agreement";
 }
 
-/** A kind's word, from the lists; its key when no list names it any more. */
 export async function paperKindLabel(db: DbOrTx, kind: string, dealId?: string): Promise<string> {
+  const quoteNo = quoteNoOf(kind);
+  if (quoteNo !== null) {
+    const [quote] = dealId ? await db.select({ prefix: proposals.quotePrefix }).from(proposals).where(and(eq(proposals.dealId, dealId), eq(proposals.quoteNo, quoteNo))).limit(1) : [];
+    return `quote ${quote?.prefix ?? ""}${quoteNo}`;
+  }
   const kinds = dealId ? await dealPaperKinds(db, dealId) : [];
   return kinds.find((k) => k.key === kind)?.label ?? (await allPaperKinds(db)).find((k) => k.key === kind)?.label ?? kind;
 }
 
-/** The template a kind is drawn from for a brand: the kind's own, else the brand's row of paper_templates. */
 export function kindTemplate(kind: PaperKindRow, configured: readonly string[], brandSlug: string | null): string | null {
   return kind.templateId ?? templateFor(configured, brandSlug, kind.key);
 }
 
-/**
- * The editable line of a template: purpose where its field map fills a
- * purpose, else scope. It was a constant per kind (the NDA's purpose, the
- * SOW's scope); the template's own map says it now, so a kind an admin adds
- * needs nothing more.
- */
+/** The editable line of a template: purpose where its field map fills a purpose, else scope. */
 export const subjectFactOf = (map: TemplateMap): Extract<PaperFact, "purpose" | "scope"> => (map.facts.purpose ? "purpose" : "scope");
 
 const TEMPLATE_ID = /^[A-Za-z0-9_-]{1,100}$/;
 
 /**
- * One kind's change, as "Edit list…" on the paper panel and `set_paper_kind`
- * make it, in the caller's transaction: add, rename, move, archive, whether it
- * closes the deal (`closesDeal`) and its own template (`templateId`, null for
- * the brand's). Admins only, at every call site. Returns the pipeline's kinds.
+ * Admins only, at every call site; runs in the caller's transaction. A null `templateId` means the
+ * brand's.
  */
 export async function setPaperKind(
   tx: DbOrTx,
@@ -162,11 +166,8 @@ export async function setPaperKind(
 }
 
 /**
- * A kind's own template is asked of Corsac as one saved in `paper_templates` is
- * (`templateRefusal`): one this instance's key is not given is refused. Called
- * by every caller of `setPaperKind` (Edit list…'s `paper-kind-actions.ts`, the
- * MCP `set_paper_kind` binding) BEFORE its transaction opens, so no row it
- * writes is held while Corsac answers. Only a template that changes is asked.
+ * A template this instance's Corsac key is not given is refused. Call it BEFORE `setPaperKind`'s
+ * transaction opens, so no row is held while Corsac answers. Only a template that changes is asked about.
  */
 export async function refusePaperKindTemplate(
   db: DbOrTx,
@@ -178,19 +179,4 @@ export async function refusePaperKindTemplate(
   if (id === kind?.templateId) return;
   const refusal = await templateRefusal(id);
   if (refusal) throw new SettingsError(refusal);
-}
-
-/** The line a deal's document of `kind` fills, from its template: what a preview drafts. */
-export async function kindLine(db: DbOrTx, dealId: string, kind: string): Promise<"purpose" | "scope"> {
-  const [deal] = await db
-    .select({ brandSlug: brands.slug })
-    .from(deals)
-    .innerJoin(pipelines, eq(pipelines.id, deals.pipelineId))
-    .innerJoin(brands, eq(brands.id, pipelines.brandId))
-    .where(eq(deals.id, dealId))
-    .limit(1);
-  const row = await dealPaperKind(db, dealId, kind);
-  const { paperTemplates, paperFields } = await getSettings(db);
-  const templateId = row && deal ? kindTemplate(row, paperTemplates, deal.brandSlug) : null;
-  return templateId ? subjectFactOf(fieldMapFor(paperFields, templateId)) : "scope";
 }

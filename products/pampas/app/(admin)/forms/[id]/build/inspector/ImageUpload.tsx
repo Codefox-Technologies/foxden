@@ -10,11 +10,6 @@ const REASONS: Record<string, string> = {
   asset_unreadable: "That image could not be read.",
 };
 
-/**
- * The upload half of an image URL setting: a thumbnail of what is set, an
- * Upload button that stores a file and sets the URL to it, and Remove. The URL
- * field beside it stays the way to point at an image hosted elsewhere.
- */
 export function ImageUpload({
   formId,
   label,

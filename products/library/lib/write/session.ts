@@ -1,9 +1,6 @@
 /**
- * The live session's side of the page state machine (design §6.3, §6.6): the real implementation of
- * the collab service's `SessionHooks`, and the gate every browser edit goes through.
- *
- * The collab service has checked the collab token (who may edit which page) before it calls any of
- * these, so none of them decides access. Each runs in one transaction under the page lock.
+ * The collab service has checked the token before it calls any of these, so none of them decides access.
+ * Each runs in one transaction under the page lock.
  */
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { getDb, type Db, type Tx } from "@/lib/db/client";
@@ -26,11 +23,7 @@ export function createSessionHooks(db: Db = getDb()): SessionHooks {
   };
 }
 
-/**
- * Someone opens the page: idle becomes live on the latest version, carrying into the live doc any
- * version written while it was idle (outside writes to an idle page make versions only). Live and
- * clash are joined as they are.
- */
+/** An outside write to an idle page makes versions only, so opening carries them into the live doc. */
 export function openSession(db: Db, pageId: string): Promise<void> {
   return withPageLock(db, pageId, async (tx, state) => {
     if (state.state !== "idle") return;
@@ -45,16 +38,9 @@ export function openSession(db: Db, pageId: string): Promise<void> {
 }
 
 /**
- * The session ends: live cuts a version (if anything changed) and goes idle; clash stays clash, and
- * its editors are told. With `stayLive` (nobody typed for the idle period, but the page is still on
- * someone's screen) the version is cut and the page stays live on it: an idle page's text is its
- * latest version, which an open editor's doc stops being the moment a write lands (§6.6).
- *
- * A session whose space is archived or deleted (0094) and whose doc differs from its base is left as it is, live and
- * uncut: no version is made in a closed space, and its text waits in the live doc until the space is restored, when
- * the next end cuts it. Archiving and deleting cut every open session first (`cutSessionsOf`), and no edit lands in a
- * closed space (`appendEdit`), so this is only a session from before either rule; it is never an error, so the
- * minute sweep (collab/sweep.ts) does not fail on it.
+ * `stayLive` cuts the version but keeps the page live, since it is still on someone's screen. A session in
+ * an archived or deleted space is left live and uncut, never an error: no version is made in a closed
+ * space, and its text waits for a restore.
  */
 export function endSession(db: Db, pageId: string, by: { authorIds: string[] }, opts: { stayLive?: boolean } = {}): Promise<void> {
   return withPageLock(db, pageId, async (tx, state) => {
@@ -72,13 +58,9 @@ export function endSession(db: Db, pageId: string, by: { authorIds: string[] }, 
 }
 
 /**
- * Cuts every live session of a space's pages into a version and leaves each page idle, in the caller's transaction:
- * what archiving and deleting a space do before they close it (lib/spaces/lifecycle.ts), so nothing typed is lost and
- * no page is left live in a space that takes no version. The caller holds the page lock of every id in `locked`
- * (`lockPages`, taken before the space's row, the order every writer keeps) and then the space's row `FOR UPDATE`, so
- * no edit lands meanwhile (`appendEdit` holds the row `FOR SHARE`). Answers false, having changed nothing, when a page
- * outside `locked` is live: the caller starts again with it locked too. A page in clash stays in clash, as at any
- * session end. `fallbackAuthor` signs a version whose log names nobody (compacted away) on a page with no version.
+ * The caller holds the page lock of every id in `locked`, taken before the space's row, then that row `FOR
+ * UPDATE`. False, having changed nothing, when a page outside `locked` is live: start again with it locked
+ * too. `fallbackAuthor` signs a version whose log names nobody.
  */
 export async function cutSessionsOf(tx: Tx, spaceId: string, locked: DocState[], fallbackAuthor: string): Promise<boolean> {
   const live = await tx
@@ -115,18 +97,11 @@ export async function liveSessionsOf(db: Db | Tx, spaceId: string): Promise<stri
 export type EditResult = { ok: true; seqs: number[]; resolvedClashIds: string[] } | { ok: false; reason: "idle" | "epoch" | "too-large" | "closed" };
 
 /**
- * A browser's edit (§6.6's "An edit" row). Appended while live or in clash, where it may resolve a
- * clash by typing the passage into agreement with the incoming side. Refused while idle, so an edit
- * arriving after its session ended never lands in a doc whose text is supposed to be its latest
- * version: the client opens the page again and resends. Refused too when `epoch` is not the page's:
- * the edits were made on a copy from before a purge, and may hold the text it removed (§5.3). Refused
- * as "too-large" when it would take the doc past its limit (`editTooLarge`, §15.4): nothing of it is
- * appended, and the collab service tells its sender so (collab/room.ts). Refused as "closed" when the page's space is
- * archived or deleted (0094), read under the page lock with the space's row held, so an edit either lands before the
- * space closes (and is cut into a version by it) or not at all: the collab service closes the sender's connection, and
- * its editor comes back read only. The collab service appends
- * every client edit through this rather than calling `appendUpdates` itself; acknowledge nothing
- * before it resolves (it commits before it returns).
+ * Refused while idle, so an edit arriving after its session ended never lands in a doc whose text is its
+ * latest version. Refused when `epoch` is not the page's: it may hold purged text. "closed" is read under
+ * the page lock with the space's row held, so an edit lands before the space closes or not at all. The
+ * collab service must append through this, never `appendUpdates`, and acknowledge nothing before it
+ * resolves.
  */
 export function appendEdit(db: Db, input: { organisationId: string; pageId: string; updates: Uint8Array[]; authorId: string; epoch: number }): Promise<EditResult> {
   return withPageLock(db, input.pageId, async (tx, state): Promise<EditResult> => {

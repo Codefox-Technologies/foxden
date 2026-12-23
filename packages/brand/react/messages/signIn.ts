@@ -28,7 +28,6 @@ export interface SignInMessages {
   passwordMismatch: string;
 }
 
-/** The English words, exactly as the library wrote them before they moved here. */
 export const SIGN_IN_MESSAGES: SignInMessages = {
   title: 'Sign in',
   or: 'or',
@@ -46,24 +45,13 @@ export const SIGN_IN_MESSAGES: SignInMessages = {
 };
 
 /**
- * The sign-in screen's words for `?error=`: one sentence per refusal in the
- * suite's vocabulary (the issuer's refusals, plus the password door's
- * `invalid` / `too_many` from `@codefox/shared/auth/product-auth` and first
- * boot's `setup_required`). Cape, Corsac, Pampas, Library and Culpeo each kept
- * a table of these and they drifted: Pampas still said "Google sign-in" under
- * Codefox, Cape called the rate limit `rate_limited` where the others said
- * `too_many`, two products printed a switched-off account as a missing grant.
- *
- * None of them echoes anything a provider or the form sent; that detail goes
- * to the log, where it cannot become a place to put content of an attacker's
- * choosing. An unrecognised code reads as the generic failure rather than
- * rendering the caller's string ({@link signInError}).
- *
- * `account_disabled` gets its own sentence: it is reachable only after Admin
- * has authenticated the person, so it tells a stranger nothing, and "switched
- * off" is the one thing they need to know. The password door never sends it:
- * a switched-off account typed with its password reads `invalid`, like any
- * other wrong guess.
+ * The sign-in screen's words for `?error=`: one sentence per refusal in the suite's vocabulary (the issuer's, plus
+ * the password door's `invalid` / `too_many` and first boot's `setup_required`). None echoes anything a provider
+ * or the form sent: that goes to the log, so an attacker cannot choose what the page says. An unrecognised code
+ * reads as the generic failure ({@link signInError}).
+ * `account_disabled` gets its own sentence: it is reachable only after Admin has authenticated the person, so it
+ * tells a stranger nothing. The password door never sends it: a switched-off account there reads `invalid`, like
+ * any wrong guess.
  */
 export type SignInErrorCode =
   | 'invalid'
@@ -76,7 +64,7 @@ export type SignInErrorCode =
   | 'setup_required'
   | 'agent_cannot_sign_in';
 
-export const SIGN_IN_FALLBACK = 'Sign-in failed. Check your details and try again.';
+const SIGN_IN_FALLBACK = 'Sign-in failed. Check your details and try again.';
 
 export function signInErrorCopy(
   product: string,
@@ -88,7 +76,7 @@ export function signInErrorCopy(
       ? "That email and password don't match an account here. Check them and try again, or reset your password."
       : "That email and password don't match an account here. Check them and try again.",
     too_many: tooMany,
-    // Cape's old spelling of the same refusal, for a link somebody kept.
+    // An older spelling of the same refusal, for a link somebody kept.
     rate_limited: tooMany,
     not_configured: 'That way of signing in is not set up on this instance.',
     cancelled: 'Sign-in was cancelled.',
@@ -113,35 +101,39 @@ export function signInError(
 }
 
 /**
- * A refusal that is about the person's access, not their typing (`refused`, and Fennec's `no_grant` and
- * `access_revoked`). On a product connected to Admin the page says it without the sign-in doors and offers the
- * way back to Admin's home, where the person's own products are; a form here could only repeat the refusal.
- * `adminHome` is Admin's home address (`adminHome()` in `@codefox/shared/access/directory`), null while the
- * product runs alone, and then the page keeps its doors.
+ * A refusal that is about the person's access, not their typing. Connected to Admin, the page says it without the
+ * sign-in doors (a form could only repeat it) and leads to the person's profile in Admin, where one press asks an
+ * Owner for this app (`app`, its registry id). `adminHome` is Admin's home address, null while the product runs
+ * alone, and then the page keeps its doors.
  */
-export const NO_ACCESS_CODES: readonly string[] = ['refused', 'no_grant', 'access_revoked'];
+const NO_ACCESS_CODES: readonly string[] = ['refused', 'no_grant', 'access_revoked'];
 
-export const NO_ACCESS_COPY = { title: 'No access', home: 'Back to your Foxden apps' } as const;
+const NO_ACCESS_COPY = {
+  title: 'No access',
+  // Connected to Admin, a product's own managers cannot let anybody in: an Owner does, in Admin.
+  message: "You don't have access to this app yet. An Owner can give it to you.",
+  ask: 'Ask for access',
+} as const;
 
 export interface NoAccessEntry {
   title: string;
+  message: string;
   label: string;
   href: string;
 }
 
-export function noAccessEntry(code: string | undefined | null, adminHome: string | null | undefined): NoAccessEntry | null {
+export function noAccessEntry(code: string | undefined | null, adminHome: string | null | undefined, app: string): NoAccessEntry | null {
   if (!code || !adminHome || !NO_ACCESS_CODES.includes(code)) return null;
-  return { title: NO_ACCESS_COPY.title, label: NO_ACCESS_COPY.home, href: adminHome };
+  return { title: NO_ACCESS_COPY.title, message: NO_ACCESS_COPY.message, label: NO_ACCESS_COPY.ask, href: `${adminHome.replace(/\/+$/, '')}/profile?ask=${encodeURIComponent(app)}` };
 }
 
 /** The refusals the password form itself sends back (the page keeps the address and focuses them). */
 export const PASSWORD_REFUSALS: readonly string[] = ['invalid', 'too_many', 'rate_limited'];
 
 /**
- * The line a sign-in page shows above its doors (suite sign-in and sign-out): what a sign-out just
- * did, or that Codefox Admin is not answering. `all` is set only by Admin, after it signed the browser out of
- * every product; `1` is this product's own session alone, so the page never claims a sign-out that did not
- * happen. Null when there is nothing to say.
+ * The line above a sign-in page's doors: what a sign-out just did, or that Codefox Admin is not answering. `all`
+ * is set only by Admin, after it signed the browser out of every product; `1` is this product's own session alone,
+ * so the page never claims a sign-out that did not happen. Null when there is nothing to say.
  */
 export function signInNotice(signedOut: string | string[] | undefined, adminDown: boolean): string | null {
   if (adminDown) return "Foxden Admin isn't answering right now. Sign in with your password, or try again in a minute.";

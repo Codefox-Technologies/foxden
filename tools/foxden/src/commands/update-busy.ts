@@ -1,5 +1,5 @@
 /**
- * The refusal `restart`, `restore` and `backup` share while the updater sidecar
+ * The refusal `restart`, `restore` and `backup` share while the box updater
  * is mid-update. With automatic updates on, one can start at any hour; recreating
  * the stack under it kills the sequence that owns the rollback, and a restore or
  * a backup would race its database snapshot.
@@ -33,25 +33,31 @@ export async function updateInFlight(
 }
 
 /** The head every busy refusal shares. The journal's tag is the box's bytes. */
-function busyHead(command: string, manifest: Manifest, journal: UpdaterJournal): string {
+function busyHead(command: string, name: string, journal: UpdaterJournal): string {
   const to = journal.tag ? ` to ${shortTag(stripEscapes(journal.tag))}` : "";
-  return `${command}: an update of ${manifest.name}${to} is running right now (${journal.state})`;
+  return `${command}: an update of ${name}${to} is running right now (${journal.state})`;
 }
 
 /** `what` finishes "…so foxden <command> would <what>". */
 export function busyMessage(command: string, manifest: Manifest, journal: UpdaterJournal, what: string): string {
   return (
-    `${busyHead(command, manifest, journal)}, so this would ${what}.\n` +
+    `${busyHead(command, manifest.title, journal)}, so this would ${what}.\n` +
     "  → foxden status   run this again once it shows the update finished"
   );
 }
 
 /** The same refusal for a step of `foxden update` that would recreate the
- * sidecar mid-update: the one moment its rollback matters. `why` finishes the
- * sentence, `retry` is the command to run once it has finished. */
-export function busyRestartRefusal(manifest: Manifest, journal: UpdaterJournal, why: string, retry: string): string {
+ * updater mid-update: the one moment its rollback matters. `why` finishes the
+ * sentence, `retry` is the command to run once it has finished. `name` is the
+ * product whose update is running: one updater serves every product, so it may
+ * not be the one being updated. */
+export function busyAppRefusal(name: string, journal: UpdaterJournal, why: string, retry: string): string {
   return (
-    `${busyHead("foxden update", manifest, journal)}, ${why}\n` +
+    `${busyHead("foxden update", name, journal)}, ${why}\n` +
     `  → ${retry}   again once \`foxden status\` shows it finished`
   );
+}
+
+export function busyRestartRefusal(manifest: Manifest, journal: UpdaterJournal, why: string, retry: string): string {
+  return busyAppRefusal(manifest.title, journal, why, retry);
 }

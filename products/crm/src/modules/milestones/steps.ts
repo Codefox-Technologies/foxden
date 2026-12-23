@@ -1,40 +1,25 @@
 import { STAGE_KEY } from "@/modules/leads/stage-roles";
 import { MILESTONE_STEP_ROLES } from "@/modules/settings/option-roles";
-/**
- * The steps of the sales cycle and the rules between them (Bastian's PRD of 5
- * October, section 5, Part C). Pure and import-free, so the company page and
- * the tests read the same lists the service writes by.
- */
+/** Import-free, so screens read the same lists the service writes by. Rule numbers: see `service.ts`. */
 
-/**
- * The steps every pipeline shares: the lead side, the opportunity, and the
- * three a deal's stage proves (`dealMoveStep`). Text in the database, so a
- * pipeline's own steps (its list, `ListedStep`) need no migration.
- */
+/** The steps every pipeline shares. Text in the database, so a pipeline's own steps need no migration. */
 export const LIFECYCLE_STEPS = [
-  // The lead side.
   "outreach_attempted",
   "contacted",
   "discovery_booked",
   "discovery_sat",
   "opportunity",
-  // The opportunity side.
   "negotiation",
   "won",
   "lost",
 ] as const;
 type LifecycleStep = (typeof LIFECYCLE_STEPS)[number];
-/** A step's key: a lifecycle step or one a pipeline's list holds. */
 export type MilestoneStep = string;
 
 /**
- * One of a pipeline's own steps (PROC-08, the configuration plan):
- * an option of its list `milestone_step:<pipelineId>`, the steps a person
- * marks by hand on its opportunities. Its role says where it sits: reaching
- * negotiation, won or lost fills it in (rule 3), and one filled in by
- * negotiation or won stands on the main funnel just before that step; one
- * with no role, or lost, is a route step, counted with its share of the
- * opportunities. Codefox's steps (migration 0170) are its data, not code.
+ * An option of a pipeline's list `milestone_step:<pipelineId>`. Its role says where it sits: reaching
+ * negotiation, won or lost fills it in; one filled in by negotiation or won stands on the main funnel just
+ * before that step; one with no role, or lost, is a route step beside it.
  */
 export interface ListedStep {
   key: string;
@@ -43,12 +28,12 @@ export interface ListedStep {
 }
 export type StepRole = (typeof MILESTONE_STEP_ROLES)[number];
 
-/** What proved a step. `filled_in` is a row rule 3 wrote for an earlier step. */
-export const MILESTONE_PROOFS = [
+/** `filled_in` is a row written for an earlier step. */
+const MILESTONE_PROOFS = [
   "call",
   "meeting",
   "email",
-  // Paper drawn through Fennec and Corsac, of any kind; the name is the NDA's, which came first.
+  // Paper of any kind; the name is kept because stored rows and an index use it.
   "nda_paper",
   "stage_move",
   "manual",
@@ -57,36 +42,26 @@ export const MILESTONE_PROOFS = [
 export type MilestoneProof = (typeof MILESTONE_PROOFS)[number];
 
 /**
- * Rule 3: reaching a step fills in the steps before it, in these cases, and
- * the pipeline's own steps whose role is the step reached (`fillsIn`). Rule 4
- * is the absence of discovery_sat on any right-hand side: a sat discovery
- * comes only from a meeting. Rule 5: reaching negotiation says nothing of a
- * route step.
+ * A pipeline's own steps also fill in, by role (`fillsIn`). discovery_sat must never be on a right-hand
+ * side: a sat discovery comes only from a meeting.
  */
-export const FILLS_IN: Partial<Record<LifecycleStep, readonly LifecycleStep[]>> = {
+const FILLS_IN: Partial<Record<LifecycleStep, readonly LifecycleStep[]>> = {
   contacted: ["outreach_attempted"],
   discovery_booked: ["contacted", "outreach_attempted"],
   discovery_sat: ["discovery_booked"],
   won: ["negotiation"],
 };
 
-/**
- * The two steps a document of `kind` writes (DEAL-01): sent, and signed. A
- * pipeline that lists them hears of its paper; one that does not hears
- * nothing. Codefox's NDA writes nda_sent and nda_signed this way.
- */
+/** A pipeline that lists these hears of its paper; one that does not hears nothing. */
 export const paperSteps = (kind: string) => ({ sent: `${kind}_sent`, signed: `${kind}_signed` });
 
-/** Whether a step is one a document of these kinds writes (`paperSteps`), as the Overview's paper line counts them. */
 export const isPaperStep = (step: string, kinds: readonly string[]) =>
   kinds.some((kind) => step === paperSteps(kind).sent || step === paperSteps(kind).signed);
 
 /**
- * Every step `step` fills in, carried through, each step once, nearest first:
- * won fills in negotiation, which fills in the pipeline's negotiation step, so
- * a deal won straight from a proposal counts at all three. `listed` is the
- * deal's pipeline's steps; a signed document also counts as sent where its
- * pipeline lists both (`paperSteps`).
+ * Carried through, each step once, nearest first: a deal won straight from a proposal counts at every step
+ * before. `listed` is the deal's pipeline's steps; a signed document also counts as sent where the
+ * pipeline lists both.
  */
 export function fillsIn(step: string, listed: readonly ListedStep[] = []): string[] {
   const keys = new Set(listed.map((s) => s.key));
@@ -106,13 +81,12 @@ export function fillsIn(step: string, listed: readonly ListedStep[] = []): strin
 }
 
 /**
- * Whether an opportunity proves `step` on its own: it counts in the cycle of
- * that opportunity's own row, so an old deal's NDA or stage move does not land
- * in a cycle the company began after it. Every step a pipeline lists is one.
+ * It counts in the cycle of its opportunity's own row, so an old deal's NDA does not land in a cycle the
+ * company began after it. Every step a pipeline lists is one.
  */
 export const isDealStep = (step: string) => !LEAD_SIDE.has(step);
 
-/** The main funnel every pipeline shares, in order: a group starts at one of these. */
+/** In order: a group starts at one of these. */
 export const MAIN_STEPS = [
   "outreach_attempted",
   "contacted",
@@ -124,25 +98,20 @@ export const MAIN_STEPS = [
 ] as const satisfies readonly LifecycleStep[];
 export type MainStep = (typeof MAIN_STEPS)[number];
 
-/** The lead's side of the log, up to the opportunity: every other step counts in its opportunity's own cycle (`isDealStep`). */
+/** Every other step counts in its opportunity's own cycle (`isDealStep`). */
 const LEAD_SIDE: ReadonlySet<string> = new Set(MAIN_STEPS.slice(0, MAIN_STEPS.indexOf("opportunity") + 1));
 
-/**
- * The main funnel with the pipelines' own steps on it: each step filled in by
- * negotiation or won just before it, in the lists' order. What "the stage
- * reached" is measured along.
- */
+/** Each pipeline step filled in by negotiation or won goes just before it, in the lists' order. */
 export function mainChain(listed: readonly ListedStep[]): string[] {
   const before = (role: StepRole) => [...new Set(listed.filter((s) => s.role === role).map((s) => s.key))];
   return MAIN_STEPS.flatMap((step) => (step === "negotiation" || step === "won" ? [...before(step), step] : [step]));
 }
 
-/** The route steps: the pipelines' own steps off the main funnel, each once, in the lists' order. */
 export function routeSteps(listed: readonly ListedStep[]): string[] {
   return [...new Set(listed.filter((s) => s.role !== "negotiation" && s.role !== "won").map((s) => s.key))];
 }
 
-/** The furthest step of `chain` (default the shared main funnel) among `steps`, or null when none is on it. */
+/** null when none is on `chain`. */
 export function furthestOf(steps: Iterable<string>, chain: readonly string[] = MAIN_STEPS): string | null {
   let best = -1;
   for (const step of steps) best = Math.max(best, chain.indexOf(step));
@@ -150,29 +119,19 @@ export function furthestOf(steps: Iterable<string>, chain: readonly string[] = M
 }
 
 /**
- * The step a lead's move into `status` proves. Discovery sat is not here: a
- * click into it proves nothing (rule 4), so only a move that carries the
- * meeting writes it.
+ * Discovery sat is not here: a click into it proves nothing, so only a move that carries the meeting
+ * writes it.
  */
 export function leadMoveStep(status: string): LifecycleStep | null {
   return status === STAGE_KEY.attempted || status === STAGE_KEY.reached || status === STAGE_KEY.meeting_booked ? status : null;
 }
 
-/**
- * The lead stage a step on the lead's side is named after, so a screen says the
- * workspace's word for it ("Visit booked", not "Discovery booked"): the stage
- * whose move proves it, and the meeting-held stage for discovery_sat. Null for
- * every other step.
- */
+/** So a screen says the workspace's word for the step. Null for a step not on the lead's side. */
 export function leadStageOfStep(step: string): string | null {
   return step === "discovery_sat" ? STAGE_KEY.meeting_held : leadMoveStep(step);
 }
 
-/**
- * The step a deal's move into this stage proves, if any: won, lost, or the
- * negotiation step for a stage whose role is negotiation (Anselm, it
- * was the seeded stage's slug).
- */
+/** Won, lost, or negotiation for a stage whose role is negotiation. */
 export function dealMoveStep(stage: { role?: string | null; isWon: boolean; isLost: boolean }): LifecycleStep | null {
   if (stage.isWon) return "won";
   if (stage.isLost) return "lost";
@@ -180,11 +139,8 @@ export function dealMoveStep(stage: { role?: string | null; isWon: boolean; isLo
 }
 
 /**
- * One line per cycle and step, for a screen: the earliest row that counts (else
- * the first voided one, to show why it stopped counting), how many more rows
- * the step has, and the ids of every row that counts, which the line's Void
- * voids together so the step stops counting in one go. Every row stays in the
- * log; `list_milestones` returns them all.
+ * The earliest row that counts (else the first voided one, to show why it stopped), and the ids of every
+ * row that counts, so the line's Void takes them all.
  */
 export function stepLines<T extends { id: string; cycle: number; step: string; happenedAt: Date; voided: boolean }>(
   rows: readonly T[],

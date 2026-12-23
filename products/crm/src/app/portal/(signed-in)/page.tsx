@@ -9,7 +9,7 @@ import { portalRungWords } from "@/lib/portal-rung-words";
 import { requirePartner } from "@/lib/portal-session";
 import { REFERRAL_PHASES } from "@/modules/portal/ladder";
 import { partnerIntakeEnabled } from "@/modules/portal/intake";
-import { getPortalNetPaid } from "@/modules/portal/money";
+import { hasAgreedShare, getPortalNetPaid } from "@/modules/portal/money";
 import { portalNextStep } from "@/modules/portal/next-step";
 import { getPortalPartnerTerms, listReferrals, summariseReferrals } from "@/modules/portal/repository";
 import { closingSoon, commissionTerms, listPortalWindows } from "@/modules/portal/window";
@@ -36,7 +36,7 @@ const LATEST = 5;
  */
 export default async function PortalHomePage() {
   const session = await requirePartner();
-  const [t, referrals, netPaid, windows, canUpload, words, terms, partner] = await Promise.all([
+  const [t, referrals, netPaid, windows, canUpload, words, terms, partner, shareAgreed] = await Promise.all([
     getTranslations("portal"),
     listReferrals(db, session.partnerId),
     getPortalNetPaid(db, session.partnerId),
@@ -45,6 +45,7 @@ export default async function PortalHomePage() {
     portalRungWords(db),
     commissionTerms(db),
     getPortalPartnerTerms(db, session.partnerId),
+    hasAgreedShare(db, session.partnerId),
   ]);
   const summary = summariseReferrals(referrals, terms.stalledDays);
   const closing = closingSoon(windows);
@@ -77,7 +78,7 @@ export default async function PortalHomePage() {
   // beside the empty card for a partner who has not made one yet.
   const how = (
     <Section title={t("howTitle")}>
-      <p className="px-5 py-4 text-sm leading-relaxed text-muted-foreground">{t("howBody", terms)}</p>
+      <p className="px-5 py-4 text-sm leading-relaxed text-muted-foreground">{shareAgreed ? t("howBody", terms) : t("howNoneAgreed")}</p>
       {canUpload ? (
         <div className="border-t border-border px-5 py-3">
           <LinkButton href="/portal/leads/new" size="sm">

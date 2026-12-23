@@ -54,16 +54,8 @@ interface SitesPanelLabels {
 }
 
 /**
- * A company's sites, each with the people who work at them.
- *
- * From the Acme scoping call: a customer is a company, its branches are
- * sites, and a contact can sit on more than one of them. The picker only offers
- * this company's own contacts, which is also what the service enforces — a
- * person filed under another company standing in this one's building is a
- * mis-click, not a relationship.
- *
- * A side card of the record pages: read-only, with Add site in its head and a
- * pencil on each site, both opening a dialog, so nothing unfolds in place.
+ * A contact can sit on several sites. The picker offers only this company's own contacts, which the
+ * service enforces too.
  */
 export function SitesPanel({
   companyId,
@@ -135,7 +127,6 @@ export function SitesPanel({
   );
 }
 
-/** A site's name, address and region: the Add site dialog's form, and the Edit one's. */
 function SiteForm({
   action,
   labels,
@@ -167,7 +158,6 @@ function SiteForm({
   );
 }
 
-/** Everything about one site in its dialog: its details, the people on it, and deleting it. */
 function EditSite({
   companyId,
   site,
@@ -187,7 +177,6 @@ function EditSite({
   const attached = new Set(site.contacts.map((c) => c.contactId));
   const available = people.filter((p) => !attached.has(p.contactId));
   const remove = () =>
-    // One click otherwise drops the site and every membership on it, with no undo.
     void confirm({ ...confirmOptions(labels.deleteSiteConfirm), confirmLabel: labels.deleteSite }).then((yes) => {
       if (!yes) return;
       startDelete(async () => {
@@ -229,10 +218,10 @@ function EditSite({
             ))}
           </ul>
         )}
-        {/* Only this company's contacts, minus whoever is already here. An empty
-            list says so rather than rendering a picker that can pick nothing —
-            and says WHICH empty it is, because "everyone is already here" is a lie
-            on a company that has no contacts at all. */}
+        {/*
+         * Only this company's contacts, minus whoever is already here. An empty list says which empty it is: none
+         * at all, or all here already.
+         */}
         {available.length === 0 ? (
           <p className="mt-3 text-xs text-muted-foreground">{people.length === 0 ? labels.noContacts : labels.noneLeft}</p>
         ) : (

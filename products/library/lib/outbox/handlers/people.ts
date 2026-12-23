@@ -1,9 +1,4 @@
-/**
- * Foxden Admin as the master for people (`PEOPLE_MANAGED_BY=admin`, lib/people/from-admin.ts) in the
- * delivery lane: every few minutes, each person's role brought to what Admin's live grant names, and a
- * person Library switched off switched back on by a grant given since. It reads the access feed Library
- * already folds, never asks Admin anything, and does nothing while Library manages its own people.
- */
+/** It reads the access feed Library already folds and never asks Admin anything. */
 import { syncPeopleFromAdmin } from "@/lib/people/from-admin";
 import type { DeliveryHandlers } from "../jobs";
 

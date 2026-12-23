@@ -1,265 +1,241 @@
 /**
- * `foxden update --all`: the whole box in one pass: this binary first, then
- * every product installed on the target, in catalog order.
+ * `foxden update`: the newest version of everything, in one go. It looks first, says what is newer, asks once, and then
+ * does it: this program, then each app that has a newer build.
  *
- * Two rules it does not bend, both inherited from `update`:
+ *  - **This program goes first.** The apps' own files and the update itself are inside it, so an old foxden would hand a
+ *    server old files. It replaces itself and the new one carries on in the same terminal, with the yes already given.
+ *  - **Each app is `update`'s own path**, with its backup, its health check and its way back, one after another. One that
+ *    fails is back on the version it had, and does not stop the others.
+ *  - **An app with no updater is left alone**, never `pull && up -d`: that is a weaker promise that looks the same.
  *
- *  - **The binary before the products.** The manifests, the compose files and
- *    the update logic all live in this binary (`manifest/load.ts`,
- *    `stack/files.ts`), so a box updated by a stale foxden is a box handed
- *    stale files. A newer release therefore STOPS the run and names the two
- *    commands to type, rather than updating products from the old one. It is a
- *    stop, not a failure: nothing has been touched, so the exit code is 0. The
- *    release is asked about from THIS machine: where the binary and its
- *    sign-in live: never from the box.
- *  - **A product with no updater sidecar is skipped, never downgraded to a
- *    `pull && up -d`.** `update` refuses one by name for the reason in its
- *    header (§4.7); doing it five times in a row does not make it safer. The
- *    summary says which product was skipped and what to run instead.
- *
- * Everything else is `update`'s own path, once per product: including its
- * consent gate, so `--all` without `--yes` asks per product rather than once
- * for the box. One question for one restart is the same rule `update` states.
- * Where nothing can ask, the pass is refused once rather than failing every
- * product in turn. `--all --auto on|off` is the exception: a switch restarts
- * no product, so it is one question for the box and one summary.
+ * `--auto on|off` for every app is here too: a switch restarts nothing, so it is one question and one answer.
  */
-import { locateInstall } from "./resolve-product.ts";
-import { manualOnlyWhy } from "./update-auto.ts";
+import { displayWord, plainName } from "../catalog.ts";
 import { readInstallRecord } from "../install-record.ts";
 import { loadManifest, manifestIds } from "../manifest/load.ts";
-import { PUBLIC_AUTH, resolveAuth, latestTag, versionOfTag } from "./self-update.ts";
-import { compareVersions } from "../release.ts";
-import { VERSION } from "../version.ts";
-import { captureJson, emitJson, failJson, note } from "../term/json.ts";
-import { dot, paint, symbol } from "../term/render.ts";
-import { cancelled, type Ask } from "../term/ask.ts";
-import type { Capabilities } from "../term/capabilities.ts";
 import type { FsPort } from "../ports/fs.ts";
 import type { CommandRunner } from "../ports/runner.ts";
+import { compareVersions } from "../release.ts";
+import { cancelled, type Ask } from "../term/ask.ts";
+import type { Capabilities } from "../term/capabilities.ts";
+import { sentenceList } from "../term/format.ts";
+import { captureJson, emitJson, failJson, note } from "../term/json.ts";
+import { statusLine } from "../term/live.ts";
+import { dot, paint, symbol } from "../term/render.ts";
+import { VERSION } from "../version.ts";
+import { locateAll } from "./resolve-product.ts";
+import { latestTag, versionOfTag } from "./self-update.ts";
+import { manualOnlyWhy } from "./update-auto.ts";
 
-/** What one product's `update` run did, when it ended at exit 0. `seeded` is
- * `--auto` on Arctic, whose switch lives in the app. */
+/** What one app's `update` run did, when it ended at exit 0. `seeded` is `--auto` on Arctic, whose switch lives in the app. */
 export type UpdateOutcome = "applied" | "unchanged" | "declined" | "planned" | "seeded";
 
-/** What happened to one product in a `--all` pass. */
-export type ProductOutcome =
+type AppOutcome =
   | { id: string; name: string; status: "updated" | "unchanged" | "declined" | "planned" | "seeded"; ran?: unknown[] }
   | { id: string; name: string; status: "failed"; code: number; ran?: unknown[] }
   /** Installed, but this build cannot update it safely. */
   | { id: string; name: string; status: "skipped"; why: string };
 
-export interface UpdateAllReport {
-  /** Products with an `<installDir>/.env` on the target, in catalog order. */
-  products: ProductOutcome[];
-  /** The newer release that stopped the run before any product was touched. */
-  stoppedBy?: { current: string; latest: string };
-}
-
-/** `update`'s single-product entry point, passed in rather than imported:
- * `update.ts` dispatches here, and importing it back would be a cycle. It
- * says what it did through `onOutcome`: an exit 0 is a decline as often as
- * an update. */
-export type UpdateOne = (args: string[], onOutcome: (outcome: UpdateOutcome) => void) => Promise<number>;
+/** `update`'s single-app entry point, passed in rather than imported: `update.ts` dispatches here, and importing it back
+ * would be a cycle. It says what it did through `onOutcome`: an exit 0 is a decline as often as an update. */
+type UpdateOne = (args: string[], onOutcome?: (outcome: UpdateOutcome) => void) => Promise<number>;
 
 export interface UpdateAllInput {
-  /** `update`'s argv with `--all` and `--product` already removed. */
+  /** `update`'s argv with `--all`, `--no-self` and the apps already removed. */
   passThrough: string[];
-  /** The box's filesystem and runner: where the products are found. */
+  /** The apps named; empty for every one installed. */
+  only: readonly string[];
+  /** The server's filesystem and runner: where the apps are found. */
   fs: FsPort;
   runner: CommandRunner;
-  /** This machine's, where the binary and its sign-in live: the release check. */
-  localFs: FsPort;
+  /** This machine's, where the program lives: the release check. */
   localRunner: CommandRunner;
   caps: Capabilities;
-  env: Record<string, string | undefined>;
   json: boolean;
   dryRun: boolean;
-  /** `--no-self`: the binary check is skipped and the products run anyway. */
+  /** `--no-self`: the program itself is left as it is. */
   skipSelf: boolean;
-  /** `--auto on|off` for every product, or absent for an update. */
+  /** `--auto on|off` for every app, or absent for an update. */
   auto?: "on" | "off";
-  /** A terminal that can ask; the one question `--auto` puts. */
+  /** A terminal that can ask. */
   interactive: boolean;
-  ask?: Ask;
+  ask: Ask;
   /** `[user@]host[:port]`, or null for this machine, printed, never dialled. */
   host: string | null;
   updateOne: UpdateOne;
+  /** Replaces this program with the newest release; its exit code. */
+  updateSelf: () => Promise<number>;
+  /** Runs the program just installed in this terminal, with these words. */
+  rerun: (words: string[]) => Promise<number>;
 }
 
-/**
- * Is this binary the newest release? `{ newer }` only when the console named a
- * tag higher than `VERSION`. Every other answer: no release,
- * network, an unreadable version: is `null`: a check that cannot be made is
- * not a reason to refuse to update a box, and `self-update` is where the
- * operator hears about a broken release channel. Best-effort by design.
- */
-async function newerRelease(
-  fs: FsPort,
-  runner: CommandRunner,
-  env: Record<string, string | undefined>,
-  caps: Capabilities,
-): Promise<{ latest: string } | null> {
-  const auth = (await resolveAuth(fs, env, caps)) ?? PUBLIC_AUTH;
-  const lookup = await latestTag(runner, auth);
-  if (!lookup.ok) return null;
+/** The newer release of this program, null when there is none, and undefined when it could not be asked, which is no
+ * reason to leave the apps as they are. */
+async function newerRelease(runner: CommandRunner): Promise<string | null | undefined> {
+  const lookup = await latestTag(runner).catch(() => null);
+  if (!lookup?.ok) return undefined;
   const latest = versionOfTag(lookup.tag);
-  const order = compareVersions(latest, VERSION);
-  return order !== null && order > 0 ? { latest } : null;
+  return (compareVersions(latest, VERSION) ?? 0) > 0 ? latest : null;
 }
 
 export async function updateAll(input: UpdateAllInput): Promise<number> {
   const { caps, json, host } = input;
-  const where = host ?? "this box";
   const canAsk = input.interactive && !json;
-
-  // Every product's run would refuse for the same reason and the pass would
-  // read as N failures; it is one wrong invocation.
-  if (!caps.yes && !canAsk && !input.dryRun) {
-    const what = input.auto ? `switches automatic updates ${input.auto} for every product` : "restarts every product it updates";
-    return failJson(json, `foxden update --all: this ${what} on ${where}, and nothing here can confirm it.\n  → re-run with --yes to confirm, or run it on a terminal that can ask`, {
-      caps,
-    });
+  // Over SSH each probe is a round trip, so the apps are looked for once here and each run is given the folder found.
+  const ids = manifestIds().filter((id) => input.only.length === 0 || input.only.includes(id));
+  const located = await locateAll(ids, input.fs, await readInstallRecord(input.fs), input.runner);
+  const installed = ids.flatMap((id, i) => (located[i] ? [{ id, name: plainName(id), dir: located[i]!, manifest: loadManifest(id) }] : []));
+  const missing = input.only.filter((id) => !installed.some((a) => a.id === id));
+  if (missing.length > 0) {
+    return failJson(json, `foxden update: ${sentenceList(missing.map(plainName))} ${missing.length === 1 ? "is" : "are"} not installed on this server.\n  → foxden install ${missing.map(displayWord).join(" ")}`, { caps, code: 3, extra: { installed: false } });
   }
-
-  // A switch installs nothing from this binary, so its age does not matter.
-  if (!input.skipSelf && !input.auto) {
-    const newer = await newerRelease(input.localFs, input.localRunner, input.env, caps);
-    if (newer) {
-      const report: UpdateAllReport = { products: [], stoppedBy: { current: VERSION, latest: newer.latest } };
-      if (json) {
-        emitJson({ ok: true, stopped: "self-update-first", dryRun: input.dryRun, host, ...report });
-      } else {
-        note(
-          `foxden update --all: the foxden command is out of date: ${VERSION}, newest is ${newer.latest}. The manifests and compose files that would be installed come from this binary, so nothing was touched.`,
-          undefined,
-          caps,
-        );
-        note("  → foxden self-update        take the newer command", undefined, caps);
-        note("  → foxden update --all       then update the products", undefined, caps);
-        note("  → foxden update --all --no-self   update the products from this binary anyway", undefined, caps);
-      }
-      return 0;
-    }
-  }
-
-  // Installed = an `<installDir>/.env` on the target, the same question every
-  // operate command asks. Over SSH each probe is a round trip, so they are
-  // asked once here and the per-product runs are given the directory found.
-  // The record is read once for the whole sweep and the probes go out together:
-  // serially, and without it, this was ~20 round-trips to answer six questions.
-  const record = await readInstallRecord(input.fs);
-  const located = await Promise.all(manifestIds().map((id) => locateInstall(id, input.fs, record)));
-  const installed = manifestIds().flatMap((id, i) => {
-    const dir = located[i];
-    return dir === undefined || dir === null ? [] : [{ id, name: loadManifest(id).name, dir }];
-  });
-
-  if (installed.length === 0) {
-    const message = `foxden update --all: no product is installed on ${where}.\n  → foxden init   install one first`;
-    if (json) emitJson({ ok: true, dryRun: input.dryRun, host, products: [] });
-    else note(message, undefined, caps);
+  if (installed.length === 0 && !json) {
+    note("Nothing is installed on this server yet.\n  → foxden install", undefined, caps);
     return 0;
   }
+  // Every app's run would refuse for the same reason; it is one command, so it is refused once.
+  if (!caps.yes && !canAsk && !input.dryRun) {
+    const what = input.auto ? `switches automatic updates ${input.auto} for every app` : "restarts every app that has a newer version";
+    return failJson(json, `foxden update: this ${what}, and nothing here can confirm it.\n  → run it again with --yes, or on a terminal that can ask`, { caps, extra: { needsConfirmation: true } });
+  }
 
-  if (input.auto && !caps.yes && !input.dryRun) {
-    const names = installed.map((p) => p.name).join(", ");
-    const go = await input.ask!.confirm({
-      message: `Turn automatic updates ${input.auto} on ${where} for ${names}? (only the updater restarts; Arctic's is a starting value its managers can change)`,
+  const outcomes: AppOutcome[] = [];
+  const apps = installed.filter((app) => {
+    const { updater } = app.manifest;
+    const why = !updater ? "it has no updater" : input.auto === "on" && updater.manualOnly === true ? manualOnlyWhy(app.name).replace(`${app.name} is `, "") : null;
+    if (why !== null) outcomes.push({ id: app.id, name: app.name, status: "skipped", why });
+    return why === null;
+  });
+  const one = (app: (typeof apps)[number], extra: string[], onOutcome?: (o: UpdateOutcome) => void): Promise<number> =>
+    input.updateOne(["--product", app.id, "--install-dir", app.dir, ...input.passThrough, ...extra], onOutcome);
+
+  // What is newer, before anything is asked. A document's reader gets each app's own answer instead (`ran`).
+  let due = apps;
+  if (!input.auto) {
+    const pulse = statusLine(caps, "looking for newer versions", {});
+    let newer: string | null | undefined = null;
+    let unread: string[] = [];
+    let why = "";
+    // Already on the newest build, with something about its updates to put right.
+    let repairs: string[] = [];
+    try {
+      const looking = input.skipSelf ? null : newerRelease(input.localRunner);
+      if (!json) {
+        const [codes, docs] = await captureJson(() => Promise.all(apps.map((app) => one(app, ["--dry-run", "--json"]))), { hush: true });
+        const plans = new Map((docs as Array<{ product: string; changed?: boolean; current?: string | null; target?: string }>).map((d) => [d.product, d]));
+        due = apps.filter((app) => plans.get(app.id)?.changed === true);
+        repairs = due.filter((app) => plans.get(app.id)!.current === plans.get(app.id)!.target).map((app) => app.name);
+        unread = apps.filter((_, i) => codes[i] !== 0).map((app) => app.name);
+        why = (docs as Array<{ error?: string }>).find((d) => d.error !== undefined)?.error?.replace(/^foxden update: /, "") ?? "";
+      }
+      newer = await looking;
+    } finally {
+      pulse.stop();
+    }
+    if (!json) {
+      if (unread.length > 0) note(`foxden could not find out whether ${sentenceList(unread)} ${unread.length === 1 ? "has" : "have"} a newer version: ${why}`, "warn", caps);
+      if (newer === undefined) note(paint(caps, "foxden could not find out whether there is a newer version of itself.", "dim"), undefined, caps);
+      const names = [...due.map((a) => a.name).filter((n) => !repairs.includes(n)), ...(newer ? [`foxden itself (${VERSION} to ${newer})`] : [])];
+      if (due.length === 0 && names.length === 0) {
+        if (unread.length === 0) note(`${paint(caps, symbol(caps, "ok"), "ok")} Everything is up to date.`, undefined, caps);
+        return unread.length === 0 ? 0 : 1;
+      }
+      if (names.length > 0) note(`There is a newer version of ${sentenceList(names)}.`, undefined, caps);
+      if (repairs.length > 0) note(`What updates ${sentenceList(repairs)} has to be put right too; ${repairs.length === 1 ? "it keeps" : "they keep"} running meanwhile.`, undefined, caps);
+      const same = apps.filter((a) => !due.includes(a) && !unread.includes(a.name)).map((a) => a.name);
+      if (same.length > 0) note(paint(caps, `${sentenceList(same)} ${same.length === 1 ? "is" : "are"} up to date.`, "dim"), undefined, caps);
+      if (input.dryRun) {
+        note(paint(caps, "Nothing was changed: this only looked.", "dim"), undefined, caps);
+        return 0;
+      }
+      if (!caps.yes) {
+        if (due.length > repairs.length) note(paint(caps, "Each app is backed up first and is away for about a minute. If one does not come back, it returns to the version it had.", "dim"), undefined, caps);
+        const go = await input.ask.confirm({ message: names.length === 0 ? "Do that now?" : names.length === 1 ? "Update it now?" : "Update them now?", initialValue: true });
+        if (cancelled(go)) return 130;
+        if (!go) {
+          note("Nothing was changed.", undefined, caps);
+          return 0;
+        }
+      }
+    }
+    if (newer && !input.dryRun) {
+      // Under --json the one document is the new program's.
+      const [code] = json ? await captureJson(input.updateSelf) : [await input.updateSelf()];
+      if (code !== 0) {
+        note("foxden could not update itself, so your apps were left as they are.\n  → foxden update --no-self   update them with this version", undefined, caps);
+        return code;
+      }
+      // The new program takes over in this terminal: it has the newest files for the apps, and the yes is given.
+      return input.rerun(["update", ...input.only.map(displayWord), ...input.passThrough.filter((a) => a !== "--yes" && a !== "-y"), "--yes", "--no-self"]);
+    }
+  } else if (!caps.yes && !input.dryRun) {
+    const go = await input.ask.confirm({
+      message: input.auto === "on" ? "Let every app update itself as soon as a new version is out?" : "Stop every app updating itself?",
       initialValue: true,
     });
-    if (cancelled(go) || go !== true) {
-      note("foxden update --all: nothing changed.", undefined, caps);
+    if (cancelled(go)) return 130;
+    if (!go) {
+      note("Nothing was changed.", undefined, caps);
       return 0;
     }
   }
 
-  const outcomes: ProductOutcome[] = [];
-  for (const { id, name, dir } of installed) {
-    const manifest = loadManifest(id);
-    if (!manifest.updater) {
-      // The same refusal `update` gives one product, said once per product and
-      // without ending the pass: the other products on the box are still
-      // updatable, and a run that stopped at the first one would leave a box
-      // half on the new build.
-      outcomes.push({ id, name, status: "skipped", why: "ships no updater sidecar; update it with its own deploy workflow" });
-      continue;
-    }
-    if (input.auto === "on" && manifest.updater.manualOnly === true) {
-      // Not a failure of the pass: Cape is kept to hand updates on purpose (`update-auto.ts`).
-      outcomes.push({ id, name, status: "skipped", why: manualOnlyWhy(name).replace(`${name} is `, "") });
-      continue;
-    }
-    const perProduct = ["--product", id, "--install-dir", dir, ...input.passThrough];
+  for (const app of due) {
     let reported: UpdateOutcome | undefined;
     const onOutcome = (outcome: UpdateOutcome) => void (reported = outcome);
     let code: number;
     let ran: unknown[] | undefined;
-    if (json) {
-      // One document out of `--all`, not one per product: each run's own
-      // `--json` output is captured and nested under `products[].ran`
-      // (term/json.ts's `captureJson`), so a caller parses one thing.
-      [code, ran] = await captureJson(() => input.updateOne(perProduct, onOutcome));
-    } else {
-      note(paint(caps, `── ${name}`, "dim"), undefined, caps);
-      code = await input.updateOne(perProduct, onOutcome);
+    // One document out of the whole run: each app's own is nested under `products[].ran`.
+    if (json) [code, ran] = await captureJson(() => one(app, [], onOutcome));
+    else {
+      note(`\n${paint(caps, app.name, "heading")}`, undefined, caps);
+      code = await one(app, caps.yes ? [] : ["--yes"], onOutcome);
     }
     const extra = ran ? { ran } : {};
-    if (code !== 0) outcomes.push({ id, name, status: "failed", code, ...extra });
-    else outcomes.push({ id, name, status: statusOf(reported), ...extra });
+    if (code !== 0) outcomes.push({ id: app.id, name: app.name, status: "failed", code, ...extra });
+    else outcomes.push({ id: app.id, name: app.name, status: statusOf(reported), ...extra });
   }
 
   const failed = outcomes.filter((o) => o.status === "failed");
   if (json) {
-    emitJson({ ok: failed.length === 0, dryRun: input.dryRun, host, ...(input.auto ? { auto: input.auto } : {}), counts: countOutcomes(outcomes), products: outcomes });
+    emitJson({ ok: failed.length === 0, dryRun: input.dryRun, host, ...(input.auto ? { auto: input.auto } : {}), counts: countOutcomes(outcomes), products: outcomes.map((o) => ({ ...o, name: loadManifest(o.id).name })) });
     return failed.length === 0 ? 0 : 1;
   }
-
-  note("", undefined, caps);
-  note(`foxden update --all${input.auto ? ` --auto ${input.auto}` : ""} on ${where}:`, undefined, caps);
-  for (const outcome of outcomes) note(`  ${summaryLine(caps, outcome, input.auto)}`, undefined, caps);
-  if (!input.auto) note(`  ${countsLine(countOutcomes(outcomes))}`, undefined, caps);
-  if (failed.length > 0) {
-    const verb = input.auto ? "did not switch" : "did not update";
-    return failJson(false, `foxden update --all: ${failed.length} of ${outcomes.length} ${verb}.`, { code: 1, caps });
+  // One app has just said how it went.
+  if (outcomes.length > 1 || input.auto) {
+    note("", undefined, caps);
+    for (const outcome of outcomes) note(`  ${summaryLine(caps, outcome, input.auto)}`, undefined, caps);
   }
-  return 0;
+  return failed.length === 0 ? 0 : 1;
 }
 
-/** An exit 0 that said nothing is taken as an update: `update` reports every
- * other ending, so silence is the one path that applied. */
+/** An exit 0 that said nothing is taken as an update: `update` reports every other ending. */
 function statusOf(outcome: UpdateOutcome | undefined): "updated" | "unchanged" | "declined" | "planned" | "seeded" {
   return outcome === undefined || outcome === "applied" ? "updated" : outcome;
 }
 
-/** How many products changed, were already current, or were left alone. */
+/** How many apps changed, were already current, or were left alone. */
 export function countOutcomes(outcomes: ReadonlyArray<{ status: string }>): { updated: number; current: number; skipped: number } {
   const n = (...statuses: string[]) => outcomes.filter((o) => statuses.includes(o.status)).length;
   return { updated: n("updated", "seeded"), current: n("unchanged"), skipped: n("skipped", "declined", "planned") };
 }
 
-function countsLine(c: { updated: number; current: number; skipped: number }): string {
-  const parts = [`${c.updated} updated`, `${c.current} up to date`];
-  if (c.skipped > 0) parts.push(`${c.skipped} skipped`);
-  return parts.join(", ");
-}
-
-function summaryLine(caps: Capabilities, outcome: ProductOutcome, auto: "on" | "off" | undefined): string {
+function summaryLine(caps: Capabilities, outcome: AppOutcome, auto: "on" | "off" | undefined): string {
   const quiet = paint(caps, dot(caps), "dim");
   switch (outcome.status) {
     case "updated":
-      return `${paint(caps, symbol(caps, "ok"), "ok")} ${outcome.name}${auto ? `: updates itself ${auto}` : ": Updated"}`;
+      return `${paint(caps, symbol(caps, "ok"), "ok")} ${outcome.name} ${auto === "on" ? "updates itself" : auto === "off" ? "no longer updates itself" : "is updated"}`;
     case "seeded":
-      return `${paint(caps, symbol(caps, "ok"), "ok")} ${outcome.name}: starts ${auto ?? "on"}; once a manager chooses in the product, that choice wins`;
+      return `${paint(caps, symbol(caps, "ok"), "ok")} ${outcome.name} starts ${auto ?? "on"}; its own setting wins once somebody chooses there`;
     case "unchanged":
-      return `${quiet} ${outcome.name}: ${auto ? `already ${auto}` : "Up to date"}`;
+      return `${quiet} ${outcome.name} ${auto ? `was already ${auto}` : "is up to date"}`;
     case "declined":
-      return `${quiet} ${outcome.name}: Skipped: not applied`;
+      return `${quiet} ${outcome.name} was left as it is`;
     case "planned":
-      return `${quiet} ${outcome.name}: would ${auto ? `switch ${auto}` : "update"} (see above)`;
+      return `${quiet} ${outcome.name} would ${auto ? `be switched ${auto}` : "be updated"}`;
     case "skipped":
-      return `${paint(caps, symbol(caps, "warn"), "warn")} ${outcome.name}: Skipped: ${outcome.why}`;
+      return `${paint(caps, symbol(caps, "warn"), "warn")} ${outcome.name} was left as it is: ${outcome.why}`;
     case "failed":
-      return `${paint(caps, symbol(caps, "fail"), "error")} ${outcome.name}: see the output above (exit ${outcome.code})`;
+      return `${paint(caps, symbol(caps, "fail"), "error")} ${outcome.name} did not ${auto ? "switch" : "update"}: the reason is above`;
   }
 }

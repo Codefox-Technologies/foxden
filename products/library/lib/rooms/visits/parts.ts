@@ -1,16 +1,7 @@
 /**
- * What a beat may count time against (design §11.5): the item a visitor is on, the cut and
- * version the room serves them now, and its parts. A part a beat names that the served cut does not have
- * is dropped, as the old room dropped an unknown section.
- *
- * - **A doc:** its sections (./track.ts's `docSections`), read from the version's text as the room draws it.
- * - **An artifact:** the `[data-section]` sections its save read (`artifact_meta`).
- * - **A PDF:** its pages, numbered from 1. A reference to another product's PDF (0041) has the pages its pinned
- *   bytes had when this process last fetched them (lib/rooms/references/stream.ts): until then, none.
- * - **A gated item shown as its title and summary alone:** one part, `locked`, as in the old room.
- * - **Anything else** (an image, a video, the home list): no parts; its seconds count on the item alone.
- *
- * Versions are immutable, so what is read from one is kept for the life of the process.
+ * A part a beat names that the served cut does not have is dropped. A gated item shown as its title and
+ * summary alone has one part, `locked`. A reference's PDF has no pages until this process has fetched it.
+ * Versions are immutable, so what is read from one is cached for the life of the process.
  */
 import { Readable } from "node:stream";
 import { and, eq } from "drizzle-orm";
@@ -29,7 +20,6 @@ export interface Part {
 }
 
 export interface ServedItem {
-  /** `_home` (the room's home without a home item) or the item's id. */
   key: string;
   item: RoomItemRow | null;
   cut: "open" | "locked" | null;
@@ -61,7 +51,6 @@ export function docBlocks(markdown: string): Block[] {
   return (json.content ?? []).map((n) => ({ level: n.type === "heading" ? Number(n.attrs?.level ?? 0) : 0, text: textOf(n) }));
 }
 
-/** A doc version's sections, with where each starts among its drawn blocks (the tracker needs `at`). */
 export function docSectionsOf(markdown: string): DocSection[] {
   return docSections(docBlocks(markdown));
 }
@@ -89,8 +78,7 @@ export async function rememberPdf(sha256: string, bytes: Uint8Array): Promise<Pa
   }
 }
 
-/** The parts of the cut a view serves. */
-export async function partsOf(db: DbOrTx, view: ItemView): Promise<Part[]> {
+async function partsOf(db: DbOrTx, view: ItemView): Promise<Part[]> {
   if (view.state === "locked") return [{ id: "locked", title: "Not open yet" }];
   if (view.state === "reference") return cache.get(`pdf:${view.reference.sha256}`) ?? [];
   if (view.state !== "open") return [];
@@ -122,10 +110,7 @@ export async function servedItem(db: DbOrTx, room: RoomRow, reader: Reader, key:
   return { key, item, cut: view.state === "locked" ? "locked" : null, version: null, sha256: null, parts };
 }
 
-/**
- * The parts of one saved version of a page, read for the room's managers' report alone (never served to a visitor):
- * what a reader who was shown that version had on screen. A version purged since has none.
- */
+/** For the room's managers' report alone, never served to a visitor. */
 async function versionParts(db: DbOrTx, organisationId: string, pageId: string, number: number): Promise<Part[]> {
   const [v] = await db
     .select({ id: versions.id, markdown: versions.markdown, blobHash: versions.blobHash, purgedAt: versions.purgedAt, kind: pages.kind, contentType: blobs.contentType })
@@ -145,11 +130,8 @@ async function versionParts(db: DbOrTx, organisationId: string, pageId: string, 
 }
 
 /**
- * The parts of an item's open cut, for the owner's report (never a gate's say). A room that does not keep up shows
- * the version published to it, so its parts are that version's. A room that keeps up (0091) shows the newest saved
- * version that may leave, and showed others before it: its parts are that version's, then those of each version a
- * visit recorded being shown (`shown`, the open cut's version numbers from `visit_items`) that the newest no longer
- * has, so time counted against a section is named as the reader saw it.
+ * For the owner's report, never a gate's say. A room that keeps up showed other versions before, so parts
+ * only those had (`shown`) are added, and time counted against them is still named.
  */
 export async function openCutParts(db: DbOrTx, room: RoomRow, item: RoomItemRow, sources: ReadonlySet<string>, shown: readonly number[] = []): Promise<Part[]> {
   const reference = referenceOf(item);

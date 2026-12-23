@@ -4,10 +4,7 @@ import { CopyButton } from './copy';
 import { codeSpans } from './code-text';
 import { COPY_MESSAGES, type CopyMessages } from './messages/copy';
 
-/** Exact source, with no inferred syntax colours. CopyButton owns useCopy,
- * including its HTTP fallback and live copied or failed announcement.
- * .fx-code is the same mono register for ids and keys inside prose.
- */
+/** `.fx-code` is the same mono register for ids and keys inside prose. */
 export interface CodeBlockProps extends Omit<ComponentProps<'figure'>, 'children'> {
   /** Exact source text displayed and copied. */
   code: string;

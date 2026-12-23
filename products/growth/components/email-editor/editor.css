@@ -1,0 +1,50 @@
+/* The email editor, as the design trial's page builder lays out a builder: the slim head, then three panes filling the
+   window (what the email holds and the blocks to add; the email on paper on the canvas's ground; the chosen block's
+   settings), then a campaign's sticky foot. Layout on chassis roles only; the parts are the library's. */
+.growth-email-editor { display: flex; flex-direction: column; min-width: 0; }
+@media (min-width: 900px) { .growth-email-editor { block-size: 100dvh; } }
+.growth-email-notices { display: grid; gap: var(--fx-space-2); padding: var(--fx-space-3) var(--fx-space-5); border-block-end: 1px solid var(--fx-line); background: var(--fx-surface); }
+.growth-email-body { flex: 1 1 auto; display: grid; grid-template-columns: 236px minmax(0, 1fr) 316px; min-block-size: 0; }
+@media (max-width: 1300px) { .growth-email-body { grid-template-columns: 216px minmax(0, 1fr) 296px; } }
+/* A laptop's narrow window: the panes give the canvas room for its view switch on one line and the format bar whole. */
+@media (max-width: 1120px) { .growth-email-body { grid-template-columns: 200px minmax(0, 1fr) 272px; } .growth-email-canvas .growth-format-bar { margin-inline: var(--fx-space-3); } .growth-email-canvas .growth-format-hint { display: none; } }
+
+/* The left pane: what the email holds, then the blocks to add as tiles. */
+.growth-email-left { box-sizing: border-box; min-block-size: 0; overflow: auto; padding: var(--fx-space-4) var(--fx-space-3) var(--fx-space-6); border-inline-end: 1px solid var(--fx-line); background: var(--fx-surface); }
+.growth-email-left .fx-tabs, .growth-sheet-body .fx-tabs { margin-block-end: var(--fx-space-2); }
+.growth-email-sec { display: grid; gap: var(--fx-space-2); min-width: 0; padding-block: var(--fx-space-3); }
+.growth-email-sec > .growth-ins-label { padding-inline: var(--fx-space-2); }
+.growth-palette { display: grid; gap: var(--fx-space-2); }
+/* Every tile the height of the tallest, so a two-line name does not make one row taller than the rest. */
+.growth-palette .fx-palette-tiles { grid-auto-rows: 1fr; }
+.growth-palette-where { margin: 0; padding-inline: var(--fx-space-2); font-size: var(--fx-text-xs); }
+
+/* The canvas: the email on paper on the surface's grey, the view switch floating at its top. */
+.growth-email-canvas { position: relative; display: flex; flex-direction: column; min-width: 0; min-block-size: 0; overflow: auto; background: color-mix(in oklab, var(--fx-grey-mark) 14%, var(--fx-surface)); }
+.growth-email-tools { position: sticky; inset-block-start: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--fx-space-2); padding: var(--fx-space-3) var(--fx-space-4) var(--fx-space-2); }
+.growth-email-canvas .growth-editor-canvas { flex: 1 1 auto; }
+.growth-email-canvas .growth-format-bar { inset-block-start: 52px; margin: 0 var(--fx-space-6); border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); box-shadow: var(--fx-shadow-sm); }
+.growth-email-canvas .growth-mail { padding: var(--fx-space-5) var(--fx-space-6) var(--fx-space-10); }
+.growth-email-canvas .growth-mail-card { box-shadow: 0 0 0 1px color-mix(in srgb, var(--fx-shadow-ink) 7%, transparent), 0 24px 56px -24px color-mix(in srgb, var(--fx-shadow-ink) 30%, transparent); border-radius: var(--fx-radius-lg); }
+.growth-email-canvas .growth-editor-preview { flex: 1 1 auto; min-block-size: 560px; padding: var(--fx-space-2) var(--fx-space-6) var(--fx-space-8); }
+
+/* The right pane is the inspector (components/inspector/inspector.css); the email's own fields are its sections. */
+.growth-email-right .growth-stack { gap: var(--fx-space-4); }
+.growth-email-right .growth-inspector-about { margin: 0; font-size: var(--fx-text-sm); }
+
+/* A phone: the canvas, then along the screen's foot the two panels' buttons, on the page's ground over a rule. */
+.growth-email-editor[data-narrow] .growth-email-canvas { overflow: visible; }
+.growth-email-editor[data-narrow] .growth-email-canvas .growth-mail { padding: var(--fx-space-4) var(--fx-space-3) var(--fx-space-6); }
+.growth-email-editor[data-narrow] .growth-email-canvas .growth-format-bar { margin: 0 var(--fx-space-3); inset-block-start: var(--fx-topbar-h); }
+.growth-email-editor[data-narrow] .growth-email-tools { position: static; justify-content: flex-start; }
+.growth-email-dock { position: sticky; inset-block-end: 0; z-index: 6; display: grid; grid-template-columns: 1fr 1fr; gap: var(--fx-space-2); padding: var(--fx-space-2) var(--fx-space-4) calc(var(--fx-space-2) + env(safe-area-inset-bottom)); border-block-start: 1px solid var(--fx-line); background: var(--fx-surface); }
+.growth-email-dock > .fx-btn { inline-size: 100%; justify-content: center; }
+.growth-email-note { margin: 0; font-size: var(--fx-text-sm); }
+/* A campaign's stages in the foot, beside Next. */
+/* With a foot of its own (a campaign's stages and Next), the panels' buttons sit at the canvas's end and the foot
+   keeps the screen's foot; on a phone the stages give way to the buttons. */
+.growth-email-editor:has(.growth-editor-foot) .growth-email-dock { position: static; border-block-start: 0; background: transparent; }
+@media (max-width: 899px) {
+}
+.growth-email-editor[data-narrow] .growth-email-tools { gap: var(--fx-space-1); padding-inline: var(--fx-space-3); }
+@media (max-width: 899px) { .growth-email-editor .growth-editor-head .fx-pagebar-end { flex: 1 1 100%; margin-inline-start: 0; } }

@@ -1,20 +1,11 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 /**
- * Svix webhook signing (what Resend sends). Written once here because Fennec's
- * `/api/webhooks/resend` and Corsac's `/api/hooks/email` had it twice — Corsac's
- * header even said "hand-rolled (no new dependency)", i.e. written a second time.
- *
- * The wire format is fixed by Svix and is NOT ours to change: signed content is
- * `${svix-id}.${svix-timestamp}.${rawBody}`, HMAC-SHA256 under the base64-decoded
- * `whsec_…` secret, base64 output, carried as space-separated `v1,<sig>` entries
- * in `svix-signature`. Verify over the RAW body — re-serializing changes bytes.
- *
- * Pure and dependency-free (no `process.env`, no Request): the trust boundary is
- * unit-testable, and `nowMs` is injectable so the replay window is testable too.
- *
- * Only `v1` entries are considered (Corsac's rule, adopted here): a future scheme
- * label must be re-examined, not accepted because its MAC happens to match.
+ * Svix webhook signing (what Resend sends). Svix's format, NOT ours to change:
+ * `${svix-id}.${svix-timestamp}.${rawBody}`, HMAC-SHA256 under the base64-decoded `whsec_…` secret, base64, as
+ * space-separated `v1,<sig>` entries.
+ * Verify over the RAW body. Only `v1` entries count: a future scheme must be re-examined, not accepted because its
+ * MAC happens to match.
  */
 
 /** ±5 minutes, the Svix-recommended replay window. Seconds. */
@@ -32,10 +23,8 @@ export function svixSignature(
 }
 
 /**
- * Verify an inbound Svix signature. Rejects missing headers, timestamps outside
- * the replay window, and any signature that doesn't match (constant-time).
- * Returns false rather than throwing, so a malformed header and a wrong key are
- * indistinguishable to the caller. `nowMs` is injectable for deterministic tests.
+ * Constant-time. False rather than a throw, so a malformed header and a wrong key are indistinguishable to the
+ * caller.
  */
 export function verifySvixSignature(
   headers: { id: string | null; timestamp: string | null; signatures: string | null },

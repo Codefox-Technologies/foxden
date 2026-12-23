@@ -5,26 +5,22 @@ import { bugReportDestination, env } from "@/config/env";
 import { db } from "@/db/client";
 import { grantsForIdentity } from "@/modules/grants/service";
 import { getIdentity, setIdentityName } from "@/modules/identities/service";
-import { usageByApp, usageByDay, usageByModel, usageTotals } from "@/modules/llm/queries";
-import { listMcpKeys, maySuiteConnect } from "@/modules/mcp-keys/service";
-import { clearNotifications, listNotifications, markRead, unreadCount } from "@/modules/notifications/service";
-import { applyPreferences, preferencesOf } from "@/modules/notifications/topics";
-import { suiteRunWithoutAsking } from "@/modules/orgs/service";
-import { followSignInName, getProfile, personalActivity, removePhoto, savePhoto } from "@/modules/profile/service";
+import { applySuitePreferences, suiteFeed, suitePreferences, suiteSettle } from "@/modules/suite-inbox/service";
+import { followSignInName, getProfile, removePhoto, savePhoto } from "@/modules/profile/service";
+import { mountName, SUITE_PRODUCTS } from "@/suite-mcp/names";
 import { toolError, toolText, type McpToolset } from "./protocol";
-import { BadArgument, NO_ARGS, base64Arg, destructiveWrite, optionalBool, optionalInt, optionalStr, read, str, write } from "./kit";
+import { BadArgument, NO_ARGS, base64Arg, destructiveWrite, optionalBool, optionalStr, read, str, write } from "./kit";
 
 /**
- * Each person's own corner of the console as MCP tools (MCP parity): their profile (You, AI usage,
- * Access, Activity, Connections), their notification bell and its settings, and the bug-report button. Every one
- * acts on the caller and nobody else: no tool here takes an identity id, as no form on those pages does, so a call
- * cannot be pointed at somebody else's profile. They are self-service writes, open to every management holder, and
- * the playground's demo visitor may use them as the pages let them.
+ * Every tool here acts on the caller and nobody else: none takes an identity id. Self-service writes, open to
+ * every management holder and to the demo's visitor. The bell and the bug report are everybody's
+ * (`everyonesTools`).
  */
+
+const REPORTABLE = SUITE_PRODUCTS.map((p) => [mountName(p), p.app] as const);
 
 const MINE = { selfService: true, demoMayUse: true } as const;
 
-/** Ids of the caller's own notifications, or undefined for all of them (the bell's "no body" case). */
 function notificationIds(args: Record<string, unknown>): string[] | undefined {
   const value = args.ids;
   if (value === undefined || value === null) return undefined;
@@ -45,15 +41,17 @@ export const personalTools: McpToolset = [
       title: "Get my profile",
       description:
         "Your own profile, as every product shows you: your name and whether you chose it, your photo's address " +
-        "and where it came from, and the addresses to open in a browser to import a photo from Google or Microsoft.",
+        "and where it came from, the products you can use and your level in each, and the addresses to open in a " +
+        "browser to import a photo from Google or Microsoft.",
       inputSchema: NO_ARGS,
     },
     async (caller) => {
-      const profile = await getProfile(db, caller.identityId);
+      const [profile, grants] = await Promise.all([getProfile(db, caller.identityId), grantsForIdentity(db, caller.identityId)]);
       if (!profile) return toolError("Your profile could not be found. Sign in again.");
       const origin = env().APP_ORIGIN.replace(/\/+$/, "");
       return toolText({
         ...profile,
+        products: grants,
         importPhotoUrls: { google: `${origin}/api/profile/photo/google`, microsoft: `${origin}/api/profile/photo/microsoft` },
       });
     },
@@ -116,90 +114,14 @@ export const personalTools: McpToolset = [
 
   read(
     {
-      name: "get_my_access",
-      title: "Get my product access",
-      description: "The products you can use and your level in each, as your profile's Access tab shows them.",
-      inputSchema: NO_ARGS,
-    },
-    async (caller) => toolText(await grantsForIdentity(db, caller.identityId)),
-  ),
-
-  read(
-    {
-      name: "get_my_activity",
-      title: "Get my activity",
-      description: "What you did across the suite lately, newest first, as your profile's Activity tab shows it.",
-      inputSchema: {
-        type: "object",
-        properties: { limit: { type: "integer", minimum: 1, maximum: 200, description: "Max entries (default 50, max 200)." } },
-        additionalProperties: false,
-      },
-    },
-    async (caller, args) => toolText(await personalActivity(db, caller.identityId, Math.min(optionalInt(args, "limit") ?? 50, 200))),
-  ),
-
-  read(
-    {
-      name: "get_my_ai_usage",
-      title: "Get my AI usage",
-      description:
-        "The AI calls Foxden apps made for you and what they cost, by product, model and day, as your profile's AI " +
-        "usage tab shows them. days is 7, 30 or 90 (default 30).",
-      inputSchema: {
-        type: "object",
-        properties: { days: { type: "integer", enum: [7, 30, 90], description: "The window in days (default 30)." } },
-        additionalProperties: false,
-      },
-    },
-    async (caller, args) => {
-      const days = optionalInt(args, "days") ?? 30;
-      if (![7, 30, 90].includes(days)) throw new BadArgument("days must be 7, 30 or 90.");
-      const options = { windowDays: days, identityId: caller.identityId };
-      const [totals, byApp, byModel, byDay] = await Promise.all([
-        usageTotals(db, options),
-        usageByApp(db, options),
-        usageByModel(db, options),
-        usageByDay(db, options),
-      ]);
-      return toolText({ windowDays: days, totals, byApp, byModel, byDay });
-    },
-  ),
-
-  read(
-    {
-      name: "list_my_connections",
-      title: "List my assistant connections",
-      description:
-        "Your own live connections to the Foxden gateway (Connections): each key's label, when it was made and last " +
-        "used, metadata only; whether you may connect; and whether assistants run without asking. revoke_mcp_key " +
-        "ends one.",
-      inputSchema: NO_ARGS,
-    },
-    async (caller) => {
-      const [mine, canConnect, withoutAsking] = await Promise.all([
-        listMcpKeys(db, caller.identityId),
-        maySuiteConnect(db, caller.identityId),
-        suiteRunWithoutAsking(db, caller.orgId),
-      ]);
-      const now = new Date();
-      return toolText({
-        connections: mine.filter((k) => !k.revokedAt && (!k.expiresAt || k.expiresAt > now)).map((k) => ({ ...k, thisConnection: k.id === caller.keyId || undefined })),
-        canConnect,
-        runWithoutAsking: withoutAsking,
-      });
-    },
-  ),
-
-  read(
-    {
       name: "list_my_notifications",
       title: "List my notifications",
-      description: "Your notification bell in Admin: the recent notifications, newest first, and how many are unread.",
+      description: "Your notifications from every product (the suite inbox your bell shows): the recent ones, newest first, and how many are unread.",
       inputSchema: NO_ARGS,
     },
     async (caller) => {
-      const [rows, unread] = await Promise.all([listNotifications(db, caller.identityId), unreadCount(db, caller.identityId)]);
-      return toolText({ unread, notifications: rows });
+      const { data, unread } = await suiteFeed(caller.identityId, { limit: 30 });
+      return toolText({ unread, notifications: data });
     },
   ),
 
@@ -210,7 +132,7 @@ export const personalTools: McpToolset = [
       description: "Mark some of your notifications read (ids), or all of them when ids is left out.",
       inputSchema: { type: "object", properties: { ids: IDS }, additionalProperties: false },
     },
-    async (caller, args) => toolText({ marked: await markRead(db, caller.identityId, notificationIds(args)) }),
+    async (caller, args) => toolText({ marked: await suiteSettle(caller.identityId, "read", notificationIds(args)) }),
     MINE,
   ),
 
@@ -226,7 +148,7 @@ export const personalTools: McpToolset = [
       expect: (args) => (Array.isArray(args.ids) ? `${args.ids.length} notifications` : "all"),
       describe: 'Repeat "all" to clear every notification, or "N notifications" for the ids given.',
     },
-    async (caller, args) => toolText({ cleared: await clearNotifications(db, caller.identityId, notificationIds(args)) }),
+    async (caller, args) => toolText({ cleared: await suiteSettle(caller.identityId, "clear", notificationIds(args)) }),
     MINE,
   ),
 
@@ -234,10 +156,10 @@ export const personalTools: McpToolset = [
     {
       name: "get_my_notification_preferences",
       title: "Get my notification settings",
-      description: "Which topics of Admin notifications reach your bell (access, health, AI, security, delivery).",
+      description: "Which topics of every product's notifications reach your bell, and which are emailed. Topics are named <app>:<topic>.",
       inputSchema: NO_ARGS,
     },
-    async (caller) => toolText(await preferencesOf(db, caller.identityId)),
+    async (caller) => toolText(await suitePreferences(caller.identityId)),
   ),
 
   write(
@@ -245,15 +167,15 @@ export const personalTools: McpToolset = [
       name: "set_my_notification_preferences",
       title: "Change my notification settings",
       description:
-        "Choose which topics reach your bell in Admin: inbox maps a topic to true or false. Admin sends no " +
-        "notification email, so only the bell is chosen here. Answers with your settings after the change.",
+        "Choose which topics reach your bell, in any product: inbox maps a topic (named <app>:<topic>) to true or " +
+        "false. Answers with your settings after the change.",
       inputSchema: {
         type: "object",
         properties: {
           inbox: {
             type: "object",
             additionalProperties: { type: "boolean" },
-            description: "Topic to on or off, e.g. { \"health\": false }; topics are listed by get_my_notification_preferences.",
+            description: "Topic to on or off, e.g. { \"management:health\": false }; topics are listed by get_my_notification_preferences.",
           },
         },
         required: ["inbox"],
@@ -261,14 +183,11 @@ export const personalTools: McpToolset = [
       },
     },
     async (caller, args) => {
-      const current = await preferencesOf(db, caller.identityId);
+      const current = await suitePreferences(caller.identityId);
       const change = readPreferencesChange({ inbox: args.inbox }, current);
       if (!change) throw new BadArgument("inbox maps a topic to true or false.");
-      const next = await db.transaction(async (tx) => {
-        await applyPreferences(tx, caller.identityId, change);
-        return preferencesOf(tx, caller.identityId);
-      });
-      return toolText(next);
+      await applySuitePreferences(caller.identityId, change);
+      return toolText(await suitePreferences(caller.identityId));
     },
     MINE,
   ),
@@ -276,17 +195,18 @@ export const personalTools: McpToolset = [
   write(
     {
       name: "report_bug",
-      title: "Report a bug in Admin",
+      title: "Report a bug",
       description:
-        "File a bug report or a feature request about Admin, as the console's bug-report button does: it goes to the " +
-        "team's work tracker with you as the reporter, and the answer is the ticket's name.",
+        "File a bug report or a feature request about any app here (app), as the bug-report button in its sidebar does: " +
+        "it goes to the work tracker of Foxden's makers with you as the reporter, and the answer is the ticket's name.",
       inputSchema: {
         type: "object",
         properties: {
+          app: { type: "string", enum: REPORTABLE.map(([word]) => word), description: "The app it is about (default admin)." },
           kind: { type: "string", enum: [...BUG_KINDS], description: "bug, or feature for a request." },
           severity: { type: "string", enum: [...BUG_SEVERITIES], description: "How bad it is." },
           description: { type: "string", description: "What happened and what you expected, 10 to 5000 characters." },
-          pageUrl: { type: "string", description: "The console page it happened on (optional)." },
+          pageUrl: { type: "string", description: "The page it happened on (optional)." },
           screenshots: {
             type: "array",
             description: "Images of it (optional), each as base64.",
@@ -309,6 +229,9 @@ export const personalTools: McpToolset = [
     async (caller, args) => {
       const destination = bugReportDestination();
       if (!destination) return toolError("not_configured: bug reporting is not set up on this server.");
+      const word = optionalStr(args, "app") ?? "admin";
+      const about = REPORTABLE.find(([name]) => name === word);
+      if (!about) throw new BadArgument(`app must be one of ${REPORTABLE.map(([name]) => name).join(", ")}.`);
       const person = await getIdentity(db, caller.identityId);
       const result = await relayBugReport({
         body: {
@@ -319,7 +242,7 @@ export const personalTools: McpToolset = [
           ...(args.screenshots !== undefined ? { screenshots: args.screenshots } : {}),
         },
         destination,
-        source: "management",
+        source: about[1],
         orgId: caller.orgId,
         reporter: { email: caller.email, name: person?.name ?? null },
       });
@@ -328,3 +251,15 @@ export const personalTools: McpToolset = [
     { ...MINE, openWorld: true },
   ),
 ];
+
+const EVERYONES = new Set([
+  "list_my_notifications",
+  "mark_my_notifications_read",
+  "clear_my_notifications",
+  "get_my_notification_preferences",
+  "set_my_notification_preferences",
+  "report_bug",
+]);
+
+/** What the gateway serves of Admin to somebody without a `management` grant. */
+export const everyonesTools: McpToolset = personalTools.filter((tool) => EVERYONES.has(tool.def.name));

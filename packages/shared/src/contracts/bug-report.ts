@@ -1,11 +1,12 @@
 import { boundedArray } from "../validation/bounded-array-v4.ts";
 /**
- * Sending half of `bug.reported`, called by each product's relay route (the intake is HMAC-signed, so no browser posts to it).
- * Screenshots upload first and the event carries their ids, keeping it small enough to sign, log and replay.
- * Base64 in JSON, not multipart: every receiver already verifies an HMAC over a raw JSON body.
+ * The sending half of `bug.reported`. The intake is HMAC-signed, so no browser posts to it. Screenshots upload
+ * first and the event carries their ids, which keeps it small enough to sign, log and replay. Base64 in JSON, not
+ * multipart: the receiver verifies an HMAC over a raw JSON body.
  */
 
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
+import { sha256Hex } from "../auth/tokens.ts";
 import { z } from "zod/v4";
 import {
   BUG_IMAGE_MAX_BYTES,
@@ -71,10 +72,6 @@ export interface BugScreenshot {
   filename: string;
   contentType: string;
   content: Uint8Array;
-}
-
-export function sha256Hex(content: Uint8Array): string {
-  return createHash("sha256").update(content).digest("hex");
 }
 
 /** Leading bytes of each allowed format. The receiver sniffs too; this is not the security boundary. */
@@ -155,6 +152,8 @@ export async function uploadBugAttachment(
 
 /** What the dialog posts. Trusted only for what the person chose; `reporter`, `orgId` and `source` come from the session. */
 export const bugReportSubmissionSchema = z.object({
+  /** Made by the dialog and kept while the same report is sent again, so a lost answer never files it twice. Optional: older dialogs and tools send none. */
+  submissionId: z.string().regex(/^[a-f0-9]{32}$/).optional(),
   kind: z.enum(BUG_KINDS),
   severity: z.enum(BUG_SEVERITIES),
   description: z.string().min(10).max(5000),
@@ -203,7 +202,7 @@ export interface RelayBugReportOptions {
   orgId: string;
   /** The signed-in person, from the session. Never read from the body. */
   reporter: { email: string; name?: string | null };
-  /** Overrides the generated report id. Only a test should pass this. */
+  /** Overrides the report id, which is the submission's own or a new one. Only a test should pass this. */
   reportId?: string;
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
@@ -236,7 +235,7 @@ export async function relayBugReport(
     report: {
       orgId: options.orgId,
       source: options.source,
-      reportId: options.reportId ?? newReportId(),
+      reportId: options.reportId ?? (parsed.data.submissionId ? `bug_${parsed.data.submissionId}` : newReportId()),
       kind: parsed.data.kind,
       severity: parsed.data.severity,
       description: parsed.data.description,
@@ -259,13 +258,14 @@ export async function relayBugReport(
     // 502: the failure is upstream.
     return { status: 502, body: { error: "delivery_failed" } };
   }
+  // A duplicate keeps the screenshots of its first send, whose number is not known here.
+  const missing = result.duplicate ? 0 : (parsed.data.screenshots?.length ?? 0) - result.attachments;
   return {
     status: 200,
-    body: { ref: result.ref ?? null, duplicate: result.duplicate ?? false },
+    body: { ref: result.ref ?? null, duplicate: result.duplicate ?? false, ...(missing > 0 ? { screenshotsMissing: missing } : {}) },
   };
 }
 
-/** What a relay route adds to `bugReportResponse`: the things only it knows. */
 export interface BugReportRouteOptions {
   /** The intake pair this product resolved from its own env. Null means unwired, and the answer is a 503. */
   destination: BugReportDestination | null;
@@ -276,10 +276,8 @@ export interface BugReportRouteOptions {
   /** The signed-in person, from the session. Never read from the body. */
   reporter: { email: string; name?: string | null };
   /**
-   * Which 503 body an unwired instance answers with: `"json"` is
-   * `{ error: "not_configured" }` (Fennec, Arctic, Admin), `"text"` is the plain
-   * string the other five shipped. The two shapes predate this helper; both are
-   * kept byte for byte, and each route pins the one it has always answered with.
+   * Which 503 body an unwired instance answers: `"json"` is `{ error: "not_configured" }`, `"text"` a plain string.
+   * Keep both byte for byte; each route pins the one it has always answered with.
    */
   notConfigured: "json" | "text";
   /** Tests only, forwarded to `relayBugReport`. */
@@ -289,19 +287,16 @@ export interface BugReportRouteOptions {
 }
 
 /**
- * The body of every product's `/api/bug-report` route: the 503 when this install
- * is not wired, the JSON parse (400 `invalid_json`), the relay, and the status
- * mapping. The route keeps only what it alone knows: its session lookup and 401,
- * the orgId, the reporter and its `source`. Framework-free (a Request in, a
- * Response out), so any product's bundler takes it.
+ * The body of every product's `/api/bug-report` route. The route adds only its session lookup and 401, the orgId,
+ * the reporter and its `source`.
  */
 export async function bugReportResponse(
   request: Request,
   options: BugReportRouteOptions,
 ): Promise<Response> {
   const { destination, notConfigured } = options;
-  // The rail hides the button while the destination is null, so reaching the
-  // route is a stale tab or a direct call: 503 rather than a silent success.
+  // The button is hidden while the destination is null, so this is a stale tab or a direct call: a 503, not a silent
+  // success.
   if (!destination) {
     return notConfigured === "json"
       ? Response.json({ error: "not_configured" }, { status: 503 })
@@ -347,8 +342,8 @@ export type SubmitBugReportResult =
   | { status: "failed"; reason: string };
 
 /**
- * Upload the screenshots, then deliver. A failed upload drops that screenshot, never the report.
- * Posts directly rather than via `deliverEvent` because the receipt's ref is shown to the reporter.
+ * A failed upload drops that screenshot, never the report. Not `deliverEvent`: the receipt's ref is shown to the
+ * reporter.
  */
 export async function submitBugReport(
   options: SubmitBugReportOptions,

@@ -64,10 +64,8 @@ export const staffMessageInputSchema = z.object({
   // The same images, caps and checks as a visitor's message (`visitorMessageInputSchema`).
   attachments: z.array(attachmentUploadSchema).max(ATTACHMENTS_MAX_PER_MESSAGE).optional(),
 }).strict();
-// The MCP forms of the conversation writes: the HTTP body's fields, plus the `id` that travels in the path over
-// HTTP. Plain objects rather than the refined schema above, because the MCP SDK renders a tool's input schema to
-// JSON Schema and a `.refine()` wrapper does not survive that; `updateConversation` refuses an empty change itself
-// (`invalid_update`), so nothing is lost but the error's shape.
+// Plain objects rather than the refined schema above, because a `.refine()` wrapper does not survive
+// rendering to JSON Schema.
 export const conversationUpdateToolInputSchema = conversationUpdateFields.extend({ id: z.string().uuid() });
 // The same images the composer pastes, as base64 (a `foxden-file:` handle becomes one at the gateway), under the
 // HTTP body's own caps and checks: what a person can attach to a reply or a note, an agent can.
@@ -92,7 +90,7 @@ export const conversationTagToolInputSchema = z.object({
   tag: tagText.describe("The tag, up to 32 characters. Stored trimmed and lower-cased, so 'Billing ' and 'billing' are the same tag."),
 }).strict();
 export const tagListInputSchema = z.object({
-  inboxId: z.string().uuid().optional().describe("Only tags on conversations in this inbox, from get_workspace. Omit for every inbox you can see."),
+  inboxId: z.string().uuid().optional().describe("Only tags on conversations in this inbox, from list_inboxes. Omit for every inbox you can see."),
 }).strict();
 
 export const visitorConversationInputSchema = z.object({
@@ -117,12 +115,6 @@ export const inboxCreateInputSchema = z.object({
   slug: z.string().min(1).max(60),
 }).strict();
 export const inboxPathSchema = z.object({ id: z.string().uuid() }).strict();
-/**
- * Managing a channel afterwards. No `slug`: the address is the uniqueness constraint on a channel and the half
- * already printed on somebody's card, so it is not editable from anywhere. `retired` true closes the address to
- * new conversations and false reopens it; both fields are optional, and a body carrying neither is refused by
- * the domain rather than silently doing nothing.
- */
 export const inboxUpdateInputSchema = z.object({
   name: z.string().min(1).max(120).optional(),
   retired: z.boolean().optional(),
@@ -139,19 +131,14 @@ export const staffCreateInputSchema = z.object({
   role: z.enum(["admin", "member"]),
 }).strict();
 export const staffStatusInputSchema = z.object({ active: z.boolean() }).strict();
-// Enabling or disabling one account over MCP: the PATCH body with its path `id`.
-export const staffStatusToolInputSchema = staffStatusInputSchema.extend({ id: z.string().uuid() });
-// The one role field, shared by `PATCH /api/staff/:id/role` and `set_staff_role`, so neither door can accept a
-// role the other refuses. Deliberately not merged into `staffStatusInputSchema`: a body carrying both would be
-// two writes with one audit row, and one route per thing changed is what the inbox-grants route already does.
+// Its own route and body: one route per thing changed, as the inbox grants are.
 export const staffRoleInputSchema = z.object({ role: z.enum(["admin", "member"]) }).strict();
-export const staffRoleToolInputSchema = staffRoleInputSchema.extend({ id: z.string().uuid() });
 export const staffInboxGrantInputSchema = z.object({
   inboxId: z.string().uuid(),
   action: z.enum(["grant", "revoke"]),
 }).strict();
 // Granting or revoking one member's inbox access over MCP: the POST body with its path `id`, which is the staff
-// account's, as it is for `set_staff_status`.
+// account's.
 export const staffInboxGrantToolInputSchema = staffInboxGrantInputSchema.extend({ id: z.string().uuid() });
 
 export function searchParams(request: Request): Record<string, string> {
@@ -159,35 +146,14 @@ export function searchParams(request: Request): Record<string, string> {
   for (const [key, value] of new URL(request.url).searchParams) values[key] = value;
   return values;
 }
-// The bell's mark-read and clear (`/api/notifications`): these rows, or all of them when `ids` is absent.
-export const notificationIdsInputSchema = z.object({ ids: z.array(z.string().uuid()).max(500).optional() }).strict();
-// The bell's settings (`/api/notifications/preferences`): the shape here, then `readPreferencesChange` holds each topic
-// and choice to what this person can choose. Culpeo has no digest, so `digest` is accepted by the shape and refused there.
-export const notificationPreferencesInputSchema = z.object({
-  choices: z.record(z.enum(["now", "digest", "off"])).optional(),
-  inbox: z.record(z.boolean()).optional(),
-  digest: z.string().max(64).optional(),
-}).strict();
-
 // The MCP forms of the rest of the workspace's screens (`lib/mcp/*-tools.ts`): each the HTTP body's own bounds, with
 // every field described for the agent reading the tool list.
-export const notificationIdsToolInputSchema = z.object({
-  ids: notificationIdsInputSchema.shape.ids.describe("Notification IDs from list_notifications, up to 500. Omit to act on every one of your notifications."),
-}).strict();
-export const notificationPreferencesToolInputSchema = z.object({
-  choices: notificationPreferencesInputSchema.shape.choices.describe("Per topic ID (from get_notification_preferences), whether it is emailed at once ('now') or not ('off'). Culpeo sends no digest, so 'digest' is refused."),
-  inbox: notificationPreferencesInputSchema.shape.inbox.describe("Per topic ID, whether it reaches your notification feed (true) or not (false); only topics that offer the switch."),
-  digest: notificationPreferencesInputSchema.shape.digest.describe("Not offered by Culpeo; any value is refused. Present only because the suite's settings shape carries it."),
-}).strict();
 export const conversationIdToolInputSchema = z.object({
   id: z.string().uuid().describe("The conversation's ID, from list_conversations or get_conversation."),
 }).strict();
 export const inboxAssigneesToolInputSchema = z.object({
-  inboxId: z.string().uuid().describe("The inbox's ID, from get_workspace or list_inboxes."),
+  inboxId: z.string().uuid().describe("The inbox's ID, from list_inboxes."),
 }).strict();
 export const attachmentDownloadToolInputSchema = z.object({
   id: z.string().uuid().describe("The attachment's ID, from a message's `attachments` in get_conversation."),
-}).strict();
-export const updateApplyToolInputSchema = z.object({
-  tag: z.string().max(200).describe("The release to move to: get_updates' newest release tag, exactly as it answered it."),
 }).strict();

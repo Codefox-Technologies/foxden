@@ -3,10 +3,6 @@ import { fennecView, resend } from "@/lib/fennec/admin";
 
 export const dynamic = "force-dynamic";
 
-/**
- * Plan 06 P1: Send again — a dead delivery goes again with fresh attempts. POST → FennecView | 404 | 409 { code:
- * "not_dead" | "gone" } (gone: Cape deleted the call's data since). Logged `admin.fennec.resend`.
- */
 export async function POST(req: Request, ctx: { params: Promise<{ deliveryId: string }> }) {
   const user = await requireRole(req, "admin", true);
   if (user instanceof Response) return user;

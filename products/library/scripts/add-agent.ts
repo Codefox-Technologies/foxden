@@ -1,10 +1,7 @@
 /**
- * Adds an agent identity, as an admin, with no Foxden Admin to invite one (lib/people/agents.ts):
- *
- *   node --import tsx scripts/add-agent.ts --as <admin address> --name "Wiki keeper"
- *
- * The admin becomes its owner and manages its personal space beside it. Prints the agent's id. It holds no key: MCP
- * reaches Library only through the `foxden` gateway in Foxden Admin. Needs the app's environment (DATABASE_URL).
+ * node --import tsx scripts/add-agent.ts --as <admin address> --name "Wiki keeper"
+ * For a Library with no Foxden Admin to invite one. It holds no key: MCP reaches Library only through the
+ * gateway.
  */
 import { parseArgs } from "node:util";
 import { closeDb, getDb } from "@/lib/db/client";

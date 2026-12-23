@@ -3,13 +3,13 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { CHASSIS_FRAGMENTS } from "../src/db/chassis.mjs";
 import { runMigrations } from "../src/db/migrate.mjs";
 
 /**
- * What the runner records and refuses, against a fake client that keeps `schema_migrations` in a map. The public
- * copy rewrites words in some migrations' comments, so a box moving between a public image and a private one reads
- * the other build's checksum from `checksum-equivalents.json`, and never rewrites a row (a rolled-back image, whose
- * runner knows nothing of the file, must still read every one).
+ * The runner against a fake client. A box moving between a public image and a private one reads the other build's
+ * checksum from `checksum-equivalents.json`, and never rewrites a row: a rolled-back image must still read every
+ * one.
  */
 function fakeSql(rows: Map<string, string>) {
   const ran: string[] = [];
@@ -82,5 +82,27 @@ describe("runMigrations checksums", () => {
     const { sql } = fakeSql(new Map([["0001_t.sql", sha(PRIVATE)]]));
     const dir = migrations({ "0001_t.sql": PRIVATE.replace("id int", "id bigint"), "checksum-equivalents.json": pair });
     await expect(run(sql, dir)).rejects.toThrow(/checksum mismatch/);
+  });
+});
+
+describe("runMigrations and the chassis fragments", () => {
+  const BODY = "CREATE TABLE things (id int);\n\\chassis suite_event_outbox@1\n";
+
+  it("runs the fragment in place of its line and records the file's own checksum", async () => {
+    const rows = new Map<string, string>();
+    const { sql, ran } = fakeSql(rows);
+    await run(sql, migrations({ "0001_t.sql": BODY }));
+    expect(ran).toEqual([`CREATE TABLE things (id int);\n${CHASSIS_FRAGMENTS["suite_event_outbox@1"].trim()}\n`]);
+    expect(rows.get("0001_t.sql")).toBe(sha(BODY));
+  });
+
+  it("refuses an unknown fragment before it starts that file", async () => {
+    const rows = new Map<string, string>();
+    const { sql, ran } = fakeSql(rows);
+    await expect(
+      run(sql, migrations({ "0001_a.sql": PRIVATE, "0002_b.sql": "\\chassis job_outbox@9\n" })),
+    ).rejects.toThrow(/0002_b\.sql: unknown chassis fragment "job_outbox@9"/);
+    expect(ran).toEqual([PRIVATE]);
+    expect(rows.has("0002_b.sql")).toBe(false);
   });
 });

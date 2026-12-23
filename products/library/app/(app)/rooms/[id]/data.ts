@@ -6,11 +6,7 @@ import { roomActivity } from "@/lib/rooms/visits/activity";
 import { waitingQuestions } from "@/lib/rooms/visits/questions";
 import { loadRoom } from "./room";
 
-/**
- * What both the room's bar (the layout) and its page read, once per request: where the room stands, its gate, the
- * questions waiting on its owner, and its activity. Each asks `loadRoom` first, so a room the person may not see
- * answers none of them.
- */
+/** Each reader asks `loadRoom` first, so a room the person may not see answers none of them. */
 export const roomReady = cache(async (id: string) => {
   const { room } = await loadRoom(id);
   return roomReadiness(getDb(), room, new Date());
@@ -30,7 +26,6 @@ export const roomActivityOf = cache(async (id: string) => {
   return state === "shared" || state === "closed" ? roomActivity(getDb(), room, new Date(), { timeline: 8 }) : null;
 });
 
-/** The three states a person reads: a room ready to publish is still a draft. */
 export const barState = (state: "draft" | "ready" | "shared" | "closed"): "draft" | "published" | "closed" => (state === "shared" ? "published" : state === "closed" ? "closed" : "draft");
 
 /** The part of the side panel an address names (`?panel=`), or null. */

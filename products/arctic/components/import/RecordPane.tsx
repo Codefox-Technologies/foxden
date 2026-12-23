@@ -9,7 +9,7 @@ import { formatDateTime } from "@codefox/shared/format";
 
 type Phase = "idle" | "recording" | "recorded";
 
-/** Opus in WebM where the browser has it; Safari records MP4. */
+/** Safari records MP4. */
 function pickMime(): string | undefined {
   if (typeof MediaRecorder === "undefined" || typeof MediaRecorder.isTypeSupported !== "function") return undefined;
   return ["audio/webm;codecs=opus", "audio/mp4"].find((m) => MediaRecorder.isTypeSupported(m));
@@ -30,7 +30,7 @@ function clock(totalSec: number): string {
 function micError(e: unknown): string {
   const name = e instanceof DOMException ? e.name : "";
   if (name === "NotAllowedError" || name === "SecurityError") {
-    return "Arctic can't use the microphone. Allow microphone access for this site in your browser, then try again.";
+    return "The microphone can't be used here. Allow microphone access for this site in your browser, then try again.";
   }
   if (name === "NotFoundError" || name === "OverconstrainedError") {
     return "No microphone was found on this device. Plug one in, or upload a file instead.";
@@ -39,7 +39,6 @@ function micError(e: unknown): string {
   return "Couldn't start the microphone. Try again, or upload a file instead.";
 }
 
-/** Record audio in the browser. What it makes travels as an upload, so it hands back a File. */
 export function RecordPane({ onAdd }: { onAdd: (file: File) => void }) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -59,7 +58,7 @@ export function RecordPane({ onAdd }: { onAdd: (file: File) => void }) {
     stream.current = null;
   }, []);
 
-  // Leaving the dialog with the microphone open would leave the browser's recording light on.
+  // Otherwise the browser's recording light stays on.
   useEffect(() => {
     return () => {
       discarding.current = true;

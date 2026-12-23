@@ -5,8 +5,8 @@ import { rowsMeeting } from './virtual-rows.ts';
  * loadPage port; the viewer's public page value and labels are one-based. */
 export interface PdfPageSize { width: number; height: number }
 export interface PdfViewport extends PdfPageSize { scale: number }
-export interface PdfPageLayout extends PdfViewport { top: number }
-export const PDF_ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3] as const;
+interface PdfPageLayout extends PdfViewport { top: number }
+const PDF_ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3] as const;
 export function clampZoom(zoom: number): number {
   return Number.isFinite(zoom) ? Math.min(3, Math.max(0.5, zoom)) : 1;
 }
@@ -28,18 +28,6 @@ export function pageLayouts(pages: readonly PdfPageSize[], width: number, zoom =
     top += layout.height + Math.max(0, gap);
     return layout;
   });
-}
-/** A region of one page in scale-1 page units, the units of PdfPageSize. */
-export interface PdfRegion { x: number; y: number; width: number; height: number }
-/** Where the whole page sits inside a crop of one region, as fractions of the
- * crop's own box (a negative left or top lies outside it), so the crop shows
- * the same region at any width. A region is clamped to its page. */
-export function cropPlacement(page: PdfPageSize, region: PdfRegion): { left: number; top: number; width: number; height: number; ratio: number } {
-  fitPage(page, 0);
-  const x = Math.min(page.width, Math.max(0, region.x)), y = Math.min(page.height, Math.max(0, region.y));
-  const width = Math.min(page.width - x, region.width), height = Math.min(page.height - y, region.height);
-  if (!(width > 0 && height > 0)) throw new RangeError('A PDF region must overlap its page');
-  return { left: -x / width, top: -y / height, width: page.width / width, height: page.height / height, ratio: width / height };
 }
 /** Half-open intervals exclude a page that only touches the viewport edge.
  * Pages are rows of a known height, so the window is virtual-rows' search. */

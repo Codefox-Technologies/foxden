@@ -8,23 +8,18 @@ import { upgradeRetiredWidget } from "./presets";
 import { isSalesBuiltin, salesFamily, startSteps } from "./sales-cycle";
 
 /**
- * What a dashboard is made of, as it is saved and sent: pure zod and no
- * database, so the builder, the service and the MCP tools agree on one shape
- * (Bastian's PRD, section 6, "What configurable means").
- *
- * Widgets are parsed one at a time (`parseWidgets`): a widget that no longer
- * parses, because a builtin was retired or a query names something this
- * instance dropped, is kept as it was and shown as unavailable, so a save never
- * loses somebody's work.
+ * Pure zod and no database, so the builder, the service and the MCP tools agree on one shape. Widgets are
+ * parsed one at a time: one that no longer parses is kept as it was and shown as unavailable, so a save
+ * never loses somebody's work.
  */
 
 export const MAX_WIDGETS = 24;
 
-/** Of twelve columns on a wide screen; every widget is full width on a phone. */
+/** Of twelve columns on a wide screen; full width on a phone. */
 export const WIDTHS = [3, 4, 6, 8, 12] as const;
 export type Width = (typeof WIDTHS)[number];
 
-/** The four sizes people choose from, and the width each saves. Small is 3 or 4 columns. */
+/** Small is 3 or 4 columns. */
 export const SIZES = ["small", "medium", "large", "full"] as const;
 export type Size = (typeof SIZES)[number];
 export const SIZE_WIDTH: Record<Size, Width> = { small: 4, medium: 6, large: 8, full: 12 };
@@ -33,27 +28,15 @@ export function sizeOf(w: Width): Size {
   return w <= 4 ? "small" : w === 6 ? "medium" : w === 8 ? "large" : "full";
 }
 
-/**
- * Where a drag of a widget's right edge lands: the nearest of the four sizes
- * to the columns it was dragged across (Corwin: drag to resize).
- */
 export function snapWidth(columns: number): Width {
   return SIZES.map((size) => SIZE_WIDTH[size]).reduce((best, w) => (Math.abs(w - columns) < Math.abs(best - columns) ? w : best));
 }
 
-/**
- * How a report widget draws its result. A pie is a whole in its parts; a list
- * is the records themselves, newest first or by `orderBy`, `query.limit` of
- * them (Corwin: dashboards catch up with Twenty).
- */
+/** A list is the records themselves, newest first or by `orderBy`, `query.limit` of them. */
 export const VIZ = ["number", "funnel", "bar", "pie", "column", "line", "table", "list"] as const;
 export type Viz = (typeof VIZ)[number];
 
-/**
- * The ready-made panels a dashboard can hold: today's dashboard, one panel
- * each, and the Sales cycle numbers (`sales-cycle.ts`). `builtins.ts` runs
- * them. A new builtin is a row here and one there.
- */
+/** `builtins.ts` runs them: a new builtin is a row here and one there. */
 export const BUILTIN_IDS = [
   "closed_revenue",
   "win_rate",
@@ -61,16 +44,12 @@ export const BUILTIN_IDS = [
   "team_attainment",
   "open_pipeline",
   "weighted_pipeline",
-  "claude_pipeline",
   "top_of_funnel",
   "connect_rate",
   "pipeline_by_stage",
-  "weighted_two_ways",
   "revenue_forecast",
   "team_target",
   "rep_targets",
-  "team_insights",
-  "riskiest_deals",
   "pipeline_conversion",
   "sales_funnel",
   "route_steps",
@@ -78,10 +57,8 @@ export const BUILTIN_IDS = [
   "booked_to_sat",
   "meeting_activity",
   "meetings_now",
-  // The standup number that is maths against a target (`standup.ts`); the
-  // rest are report widgets (presets.ts, Anselm Corwin).
+  // Maths against a target (`standup.ts`).
   "pipeline_coverage",
-  // What the outreach led to (Bastian, Corwin's 30-day rule).
   "outreach_to_pipeline",
   "outreach_funnel",
   "outreach_by_rep",
@@ -90,32 +67,27 @@ export const BUILTIN_IDS = [
 export type BuiltinId = (typeof BUILTIN_IDS)[number];
 
 /**
- * Which of `params`' pipeline, targetPeriod and limit each builtin reads
- * (`builtins.ts`), so a card's Configure panel offers only those (Corwin,
- * "no fake options"). The Sales cycle builtins' own params are
- * `sales-cycle.ts`'s.
+ * Must match what `builtins.ts` reads, so a card's Configure panel offers no fake options. The Sales cycle
+ * builtins' own params are in `sales-cycle.ts`.
  */
 export const BUILTIN_PARAMS: Partial<Record<BuiltinId, ReadonlyArray<"pipeline" | "targetPeriod" | "limit">>> = {
   open_pipeline: ["pipeline"],
   weighted_pipeline: ["pipeline"],
-  claude_pipeline: ["pipeline"],
   pipeline_by_stage: ["pipeline"],
-  weighted_two_ways: ["pipeline"],
   pipeline_conversion: ["pipeline"],
   team_attainment: ["targetPeriod"],
   team_target: ["targetPeriod"],
   rep_targets: ["targetPeriod"],
-  riskiest_deals: ["limit"],
 };
 
-/** The dashboard's periods: the engine's own (REP-14), or any two dates. */
+/** The engine's own periods, or any two dates. */
 export const DASHBOARD_RANGES = [...PERIOD_PRESETS, "custom"] as const;
 export type DashboardRange = (typeof DASHBOARD_RANGES)[number];
 export const DEFAULT_RANGE: DashboardRange = "this_month";
 
 const id = z.string().regex(/^wdg_[0-9a-z]{1,40}$/, "a widget id is wdg_ and up to 40 lowercase letters and digits");
 const tabId = z.string().regex(/^tab_[0-9a-z]{1,40}$/, "a tab id is tab_ and up to 40 lowercase letters and digits");
-/** The tab a widget sits on; none, or a tab that is gone, is the first. */
+/** None, or a tab that is gone, is the first. */
 const tab = tabId.optional();
 const title = z.string().trim().min(1, "give the widget a title").max(80, "a title is at most 80 characters");
 const width = z.union([z.literal(3), z.literal(4), z.literal(6), z.literal(8), z.literal(12)], {
@@ -128,7 +100,7 @@ const reportConfig = z
     viz: z.enum(VIZ),
     /** Keep the query's own period instead of the dashboard's. */
     ownPeriod: z.boolean().optional(),
-    /** A list's order: a date or number field, latest or highest first. Newest first without it. */
+    /** A date or number field, latest or highest first. Newest first without it. */
     orderBy: z.string().trim().min(1).max(64).optional(),
   })
   .strict()
@@ -158,7 +130,7 @@ const builtinConfig = z
     }),
     params: z
       .object({
-        /** A pipeline's slug, for the panels that read one pipeline; the default one otherwise. */
+        /** A slug; the default pipeline otherwise. */
         pipeline: z.string().trim().min(1).max(80).optional(),
         targetPeriod: z.enum(["month", "quarter", "year"]).optional(),
         limit: z.number().int().min(1).max(20).optional(),
@@ -215,7 +187,6 @@ export type Widget = z.infer<typeof widgetSchema>;
 export type ReportWidget = Extract<Widget, { kind: "report" }>;
 export type BuiltinWidget = Extract<Widget, { kind: "builtin" }>;
 
-/** A stored widget that no longer parses: kept as it was, with why. */
 export interface UnparsedWidget {
   kind: "unparsed";
   id: string | null;
@@ -226,10 +197,7 @@ export interface UnparsedWidget {
   error: string;
 }
 
-/**
- * A dashboard's tabs, in order (Corwin). None is one page, as every
- * dashboard was before tabs; each widget names the tab it sits on.
- */
+/** None is one page; each widget names the tab it sits on. */
 export const MAX_TABS = 12;
 export const tabsSchema = z
   .array(
@@ -256,16 +224,15 @@ export function parseTabs(raw: unknown): Tab[] {
   return parsed.success ? parsed.data : [];
 }
 
-/** The tab a widget is drawn on: the one it names while the dashboard has it, else the first; null without tabs. */
+/** The one it names while the dashboard has it, else the first; null without tabs. */
 export function tabOf(tabs: readonly Tab[], widgetTab: unknown): string | null {
   if (tabs.length === 0) return null;
   return tabs.find((t) => t.id === widgetTab)?.id ?? tabs[0]!.id;
 }
 
 /**
- * A tab moved one place left (-1) or right (+1) (Corwin), each widget
- * first pinned to the tab it is on: one that names no tab sits on the first,
- * so without the pin, moving another tab to the front would take it along.
+ * Each widget is first pinned to the tab it is on: one that names no tab sits on the first, so moving
+ * another tab to the front would take it along.
  */
 export function moveTab<W extends Record<string, unknown>>(
   tabs: readonly Tab[],
@@ -277,7 +244,6 @@ export function moveTab<W extends Record<string, unknown>>(
   return { tabs: move(tabs, from, from + by), widgets: widgets.map((w) => ({ ...w, tab: tabOf(tabs, w.tab) })) };
 }
 
-/** One value, or several together (Bastian: "for a few reps in isolation"). */
 const oneOrMore = <T extends z.ZodTypeAny>(one: T, max: number) => z.union([one, z.array(one).min(1).max(max)]);
 
 export const dashboardFiltersSchema = z
@@ -288,17 +254,16 @@ export const dashboardFiltersSchema = z
     to: reportDay.optional(),
     /** "anyone" (the default), "me", a user id, or a few of "me" and user ids together. */
     owner: oneOrMore(z.string().trim().min(1).max(64), 30).optional(),
-    /** One value of the workspace's lead source list, or several. */
+    /** From the workspace's lead source list. */
     leadSource: oneOrMore(z.string().trim().min(1).max(200), 50).optional(),
-    /** Countries (ISO codes, or unknown), any of them (Bastian: "see calls made in the UK"). */
+    /** ISO codes, or unknown. */
     country: z
       .array(z.string().refine((code) => COUNTRY_KEYS.includes(code), "send ISO country codes (GB, ZA…) or unknown"))
       .min(1)
       .max(COUNTRY_KEYS.length)
       .optional(),
-    /** A call's dialer campaign, for the call widgets. */
     campaign: z.string().trim().min(1).max(200).optional(),
-    /** An industry (the Vertical field), for the leads, contacts and companies. */
+    /** The Vertical field, for the leads, contacts and companies. */
     industry: z.string().trim().min(1).max(200).optional(),
     /** Show each number against the period before. */
     compare: z.boolean().optional(),
@@ -326,7 +291,7 @@ export const dashboardNameSchema = z
   .min(1, "give the dashboard a name")
   .max(80, "a name is at most 80 characters");
 
-/** Zod's issues as `path: message`, up to three, so the sentence says what to change. */
+/** Up to three, as `path: message`. */
 export function issuesText(error: z.ZodError, root: string): string {
   return error.issues
     .slice(0, 3)
@@ -334,13 +299,15 @@ export function issuesText(error: z.ZodError, root: string): string {
     .join("; ");
 }
 
-/**
- * A stored widget list, a widget at a time: what parses is a widget, what does
- * not is kept beside it with the reason. Never throws.
- */
+/** Panels an earlier Fennec had: a stored report that holds one is drawn without it. */
+const RETIRED_BUILTINS: readonly unknown[] = ["claude_pipeline", "weighted_two_ways", "team_insights", "riskiest_deals"];
+const isRetiredWidget = (item: unknown): boolean =>
+  RETIRED_BUILTINS.includes((item as { config?: { builtin?: unknown } } | null)?.config?.builtin);
+
+/** What does not parse is kept beside the rest with the reason. Never throws. */
 export function parseWidgets(raw: unknown): Array<Widget | UnparsedWidget> {
   if (!Array.isArray(raw)) return [];
-  return raw.map((item, i) => {
+  return raw.filter((item) => !isRetiredWidget(item)).map((item, i) => {
     const parsed = widgetSchema.safeParse(item);
     if (parsed.success) return parsed.data;
     const obj = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
@@ -367,12 +334,12 @@ export function isVisibilityWord(value: unknown): value is Visibility {
   return typeof value === "string" && (VISIBILITY_ORDER as readonly string[]).includes(value);
 }
 
-/** The next widget id: `wdg_` and the next number not yet used. Ids are never reused within a dashboard. */
+/** Ids are never reused within a dashboard. */
 export function nextWidgetId(taken: Iterable<string | null>): string {
   return nextNumbered("wdg", taken);
 }
 
-/** The next tab id, the same way. */
+/** Never reused, as widget ids. */
 export function nextTabId(taken: Iterable<string | null>): string {
   return nextNumbered("tab", taken);
 }
@@ -387,18 +354,16 @@ function nextNumbered(prefix: string, taken: Iterable<string | null>): string {
   return `${prefix}_${max + 1}`;
 }
 
-/** The filter bar's URL parameters: `range`, not the built-in page's `?period=`, so a link never means two things. */
+/** `range`, not the built-in page's `?period=`, so a link never means two things. */
 export const FILTER_PARAMS = ["range", "from", "to", "owner", "leadSource", "country", "campaign", "industry", "compare", "pipeline", "currency"] as const;
 
-/** The filters a URL may repeat, one value each: several reps, several lead sources, several countries. */
+/** The filters a URL may repeat, one value each. */
 export const MANY_PARAMS = new Set<string>(["owner", "leadSource", "country"]);
 
 /**
- * The filters a URL asks for, each checked on its own: one that does not
- * parse is simply not there, and the dashboard's saved value applies. They
- * win over the saved ones (`{...saved, ...fromUrl}`). `compare=0` turns a
- * saved comparison off, `owner=anyone` a saved owner, and `*` a saved lead
- * source, country, pipeline or currency. Countries repeat like reps: country=GB&country=FR.
+ * One that does not parse is not there, and the saved value applies; the URL's win over the saved ones.
+ * `compare=0` turns a saved comparison off, `owner=anyone` a saved owner, and `*` a saved lead source,
+ * country, pipeline or currency.
  */
 export function filtersFromSearch(params: Record<string, string | string[] | undefined>): DashboardFilters {
   const one = (key: string) => {
@@ -406,7 +371,7 @@ export function filtersFromSearch(params: Record<string, string | string[] | und
     const value = (Array.isArray(raw) ? raw[raw.length - 1] : raw)?.trim();
     return value ? value : undefined;
   };
-  // A repeated rep, lead source or country is several; "*" or "anyone" among them is all of them.
+  // "*" or "anyone" among repeated values is all of them.
   const many = (key: string) => {
     const values = [params[key] ?? []].flat().map((v) => v.trim()).filter(Boolean);
     if (values.length === 0) return undefined;
@@ -422,8 +387,7 @@ export function filtersFromSearch(params: Record<string, string | string[] | und
     candidate[key] = key === "compare" ? value === "1" : key === "country" && value !== "*" ? [value].flat() : value;
   }
   const out: Record<string, unknown> = {};
-  // "*" is the bar's "All lead sources" and "The default pipeline/currency":
-  // it clears a saved value rather than naming one.
+  // "*" clears a saved value rather than naming one.
   for (const key of ["leadSource", "country", "campaign", "industry", "pipeline", "currency"] as const) {
     if (candidate[key] !== "*") continue;
     out[key] = undefined;

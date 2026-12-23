@@ -1,46 +1,18 @@
 /**
- * Archiving and deleting a space, and bringing one back (0094; the owner: "of course we do").
- *
- * **Archive.** For a space that is finished but worth keeping (a client who left, a project that shipped). It leaves
- * everyone's sidebar, lists, search, graph, Ask and feeds, and it is read only: no page, comment, suggestion, member
- * or setting changes until it is restored. Nothing is lost and nobody loses reading: whoever could open it still can,
- * by its address, by a link from another page, or from the Archived view. Its rooms and the pages shared from it stay
- * open exactly as they are (a client's link never breaks because a space was tidied away), and their owners and the
- * space's managers can still close them. A mirror stops following git, watches stay and are silent, and all of it
- * picks up again on restore. Its managers archive and restore it.
- *
- * **Delete.** For a space that should not exist. It is gone for everyone at once: its pages, files and rooms answer
- * as if they never were, the rooms made in it close (every link of theirs answers as an unknown one) and every share
- * of its pages stops. For `TRASH_DAYS` days its managers, and a manager of the organisation who could open it, can
- * restore it from Deleted spaces, exactly as it was, rooms and shares included. After that the sweeper
- * (`removeDeletedSpaces`, run hourly beside the trash's) removes its pages and files for good, as the trash removes a
- * page (`deletePagesForGood`), and frees its address and its record. The row stays, unreadable, so the visit history of
- * its rooms is kept, as a deleted room's is (0044).
- *
- * **What is refused, in words the screen shows** (`closingRefusal`):
- * - a personal space: it goes with its person, never before;
- * - a space a product files its documents into (`suite_app`): the product would have nowhere to file;
- * - deleting a space while a room in *another* space shows its pages: that room would lose them without its owner
- *   knowing, so they are taken out of that room first (or the space is archived, which keeps them showing);
- * - an agent, unless a person manages the space beside it (§5d), as for every other use of its manage right.
- *
- * A space linked to a record (a Fennec company) keeps its link while archived or deleted, so nothing makes a second
- * space for the record and a restore brings it back linked; nothing is filed into it meanwhile. The last space of a
- * type may go: the type stays, empty, and the confirm says so.
- *
- * **Open editors.** Archiving and deleting first cut every live editing session of the space's pages into a version,
- * in the same transaction (`closing`, `cutSessionsOf`), so nothing typed before it is lost and no page is left live in
- * a space that takes no version. After it no edit lands (`appendEdit` refuses under the page lock, lib/write/session.ts)
- * and every open connection is decided again at commit (0095's notice): an archived space's editors come back read
- * only, a deleted space's pages close. A restore lets editing resume.
- *
- * Every change runs under the space's row lock (`FOR UPDATE`), is audited, and tells the space's other members.
+ * Archived: read only and out of every list, search, Ask and feed, but still read by address, and its
+ * rooms and shares stay open, so a client's link never breaks. Deleted: gone for everyone at once, its own
+ * rooms closed and shares stopped, restorable for `TRASH_DAYS`, then removed for good, the row kept
+ * unreadable for its rooms' history.
+ * Refused (`closingRefusal`): a personal space, one a product files into, deleting one whose pages another
+ * space's room shows, and an agent unless a person manages beside it. A linked space keeps its record's
+ * link meanwhile, so nothing makes a second space for it.
+ * Both first cut every live session into a version in the same transaction, so nothing typed is lost.
  */
 import { and, eq, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { hasHumanManager, memberStatus, SPACE_MEMBERSHIP_COPY, visibleVisibilitiesFor, type SpaceRight } from "@codefox/shared/access";
 import { getDb, type Db, type DbOrTx, type Tx } from "@/lib/db/client";
 import { lockPages } from "@/lib/doc/log";
-import { audit, mirrors, pages, rooms, spaceMembers, spacePins, spaces, spaceSlugAliases, spaceTypes, spaceWatches, users } from "@/lib/db/schema";
+import { audit, mirrors, pages, spaceMembers, spacePins, spaces, spaceSlugAliases, spaceTypes, spaceWatches, users } from "@/lib/db/schema";
 import { newId } from "@/lib/ids";
 import { notify } from "@/lib/notifications/notify";
 import { TRASH_DAYS, trashCutoff } from "@/lib/pages/queries";
@@ -50,30 +22,23 @@ import { cutSessionsOf, liveSessionsOf } from "@/lib/write/session";
 import { deletePagesForGood } from "@/lib/write/trash";
 import { getSpace, listSpaces, NotFoundError, readableSpace, type SpaceView, type Viewer } from "./access";
 
-/** A manager archived a space you are in, restored it, or deleted it. */
-export const SPACE_ARCHIVED_KIND = "space.archived";
-export const SPACE_RESTORED_KIND = "space.restored";
-export const SPACE_DELETED_KIND = "space.deleted";
+const SPACE_ARCHIVED_KIND = "space.archived";
+const SPACE_RESTORED_KIND = "space.restored";
+const SPACE_DELETED_KIND = "space.deleted";
 
-/** A refusal to archive, delete or restore a space, in words for the person asking. */
 export class SpaceClosingRefusal extends Error {}
 
 const n = (count: number, one: string, many: string) => `${count.toLocaleString("en-GB")} ${count === 1 ? one : many}`;
 
-/** What a space holds, for the confirm in front of archiving or deleting it (canon 10: a confirm names what goes). */
 export interface SpaceHoldings {
-  /** Live pages, the files among them, and what is in its trash. */
   pages: number;
   files: number;
   trashed: number;
   /** Rooms made in this space that are not deleted, and of those the ones people outside can open now. */
   rooms: number;
   openRooms: number;
-  /** The people invited to its rooms whose links work now. */
   roomPeople: number;
-  /** Live shares of its pages: with a colleague, by email, by link. */
   shares: number;
-  /** People in it, and people watching it. */
   members: number;
   watchers: number;
   /** Rooms in other spaces that show its pages: each named where the viewer can open that room (`roomFor`), else counted. */
@@ -83,7 +48,6 @@ export interface SpaceHoldings {
   linked: string | null;
   /** It is the only space of its type that is neither archived nor deleted. */
   lastOfType: boolean;
-  /** Its pages come from git. */
   mirrored: boolean;
   /** Why it can be neither archived nor deleted, or null; and why it cannot be deleted though it can be archived. */
   cannotClose: string | null;
@@ -117,9 +81,8 @@ async function suiteAppOf(db: DbOrTx, spaceId: string): Promise<string | null> {
 }
 
 /**
- * What the space holds and what stands in the way, for a manager about to archive or delete it. Refused for anyone
- * who does not manage it (by the right they hold, so an archived space's managers are answered too); a space they
- * cannot read is not found.
+ * Refused for anyone who does not manage it, by the right they hold, so an archived space's managers are
+ * answered too. A space they cannot read is not found.
  */
 export async function spaceHoldings(db: DbOrTx, viewer: Viewer, spaceId: string): Promise<SpaceHoldings> {
   const space = await getSpace(db, viewer, { id: spaceId });
@@ -144,7 +107,7 @@ export async function spaceHoldings(db: DbOrTx, viewer: Viewer, spaceId: string)
   const shownIn: SpaceHoldings["shownIn"] = [];
   let shownInOthers = 0;
   for (const r of elsewhere) {
-    // A room the viewer cannot open is counted, never named (§7.5): reading its space is not enough, as it is not
+    // A room the viewer cannot open is counted, never named: reading its space is not enough, as it is not
     // enough to see the room anywhere else (`roomFor`: its owner, or someone who may edit pages in its space).
     const its = await roomFor(db, viewer, r.roomId);
     if (its) shownIn.push({ room: its.room.name, space: its.space.name });
@@ -194,13 +157,13 @@ async function record(tx: Tx, organisationId: string, actorId: string | null, ac
 }
 
 /** The space's other members are told in their inbox, once each: what happened to a space they are in, and where it is now. */
-async function tellMembers(tx: Tx, viewer: Viewer, spaceId: string, notice: { kind: string; title: (who: string) => string; body: string; href: string; context: string }): Promise<void> {
+async function tellMembers(tx: Tx, viewer: Viewer, spaceId: string, notice: { kind: string; title: (who: string) => string; body: string; href: string }): Promise<void> {
   const [actor] = await tx.select({ name: users.name }).from(users).where(eq(users.id, viewer.id));
   const who = actor?.name ?? "Someone";
   const members = await tx.select({ userId: spaceMembers.userId }).from(spaceMembers).where(eq(spaceMembers.spaceId, spaceId));
   await notify(
     tx,
-    members.map((m) => ({ organisationId: viewer.organisationId, userId: m.userId, kind: notice.kind, title: notice.title(who), body: notice.body, href: notice.href, actorId: viewer.id, actorName: who, context: notice.context })),
+    members.map((m) => ({ organisationId: viewer.organisationId, userId: m.userId, kind: notice.kind, title: notice.title(who), body: notice.body, href: notice.href, actorId: viewer.id, actorName: who })),
   );
 }
 
@@ -217,10 +180,8 @@ export function stoppedForAnother(err: unknown): boolean {
 }
 
 /**
- * Runs an archive or a delete with every open editing session of the space cut into a version first. The page locks
- * come before the space's row (the order every writer keeps, lib/doc/log.ts), so the live pages are read, locked, and
- * read again under the space's lock by `cutOpen`; one that went live in between sends the whole thing round again. A
- * space people keep opening pages in faster than that is refused in words, and nothing is changed.
+ * The page locks come before the space's row (lib/doc/log.ts), so the live pages are read, locked, and
+ * read again under the space's lock; one that went live in between sends the whole thing round again.
  */
 async function closing<T>(db: DbOrTx, viewer: Viewer, spaceId: string, fn: (tx: Tx, space: SpaceView, cutOpen: () => Promise<void>) => Promise<T>): Promise<T> {
   for (let attempt = 0; ; attempt++) {
@@ -258,7 +219,6 @@ export async function archiveSpace(db: DbOrTx, viewer: Viewer, spaceId: string):
       title: (who) => `${who} archived ${space.name}`,
       body: "It is out of the sidebar and read only. You can still open it, from Archived spaces.",
       href: `/s/${space.slug}`,
-      context: space.name,
     });
     return { name: space.name, slug: space.slug, changed: true };
   });
@@ -276,7 +236,6 @@ export async function unarchiveSpace(db: DbOrTx, viewer: Viewer, spaceId: string
       title: (who) => `${who} restored ${space.name}`,
       body: "It is back in the sidebar, and can be edited again.",
       href: `/s/${space.slug}`,
-      context: space.name,
     });
     return { name: space.name, slug: space.slug, changed: true };
   });
@@ -284,11 +243,7 @@ export async function unarchiveSpace(db: DbOrTx, viewer: Viewer, spaceId: string
 
 const sameName = (a: string, b: string) => a.replace(/\s+/g, " ").trim().toLowerCase() === b.replace(/\s+/g, " ").trim().toLowerCase();
 
-/**
- * Deletes a space (the rules at the top). `confirmName` is the space's name as the person typed it, asked for
- * whenever the space holds anything (`nameToDelete`). The rooms made in it close with it, marked with the same
- * instant so a restore opens exactly those again.
- */
+/** The rooms made in it close marked with the same instant, so a restore opens exactly those again. */
 export async function deleteSpace(db: DbOrTx, viewer: Viewer, spaceId: string, confirmName?: string | null): Promise<{ name: string; holdings: SpaceHoldings }> {
   return closing(db, viewer, spaceId, async (tx, space, cutOpen) => {
     const holdings = await spaceHoldings(tx, viewer, spaceId);
@@ -309,8 +264,7 @@ export async function deleteSpace(db: DbOrTx, viewer: Viewer, spaceId: string, c
       kind: SPACE_DELETED_KIND,
       title: (who) => `${who} deleted ${space.name}`,
       body: `Its pages, files and rooms are gone. The people managing it can restore it for ${TRASH_DAYS} days.`,
-      href: "/spaces?view=deleted",
-      context: space.name,
+      href: "/trash",
     });
     return { name: space.name, holdings };
   });
@@ -333,8 +287,8 @@ export interface DeletedSpace {
 }
 
 /**
- * Who may restore a deleted space, as SQL over its row: the people who manage it, and a manager of the organisation
- * for a space on a rung they could open (never a `private` one, which is its members' alone, an Owner's included).
+ * The people who manage it, and a manager of the organisation for a space on a rung they could open: never
+ * a `private` one, an Owner included.
  */
 const restorableBy = (viewer: Viewer) => sql`(
   EXISTS (SELECT 1 FROM ${spaceMembers} m WHERE m.space_id = ${spaces.id} AND m.user_id = ${viewer.id} AND m.space_right = 'manage')
@@ -363,11 +317,7 @@ export async function deletedSpaces(db: DbOrTx, viewer: Viewer): Promise<Deleted
   return rows.map((r) => ({ ...r, deletedAt: r.deletedAt!, removedOn: new Date(r.deletedAt!.getTime() + TRASH_DAYS * 86_400_000) }));
 }
 
-/**
- * Restores a deleted space within its `TRASH_DAYS`, exactly as it was: its pages, members, settings, address, record
- * link, the rooms that closed with it (those marked with its instant) and the shares of its pages. Refused for anyone
- * but `restorableBy`; one that is past its days, or was never deleted, is not found.
- */
+/** Refused for anyone but `restorableBy`. Only the rooms marked with its instant open again. */
 export async function restoreDeletedSpace(db: DbOrTx, viewer: Viewer, spaceId: string): Promise<{ name: string; slug: string; rooms: number }> {
   return db.transaction(async (tx) => {
     await tx.select({ id: spaces.id }).from(spaces).where(eq(spaces.id, spaceId)).for("update");
@@ -382,7 +332,6 @@ export async function restoreDeletedSpace(db: DbOrTx, viewer: Viewer, spaceId: s
       title: (who) => `${who} restored ${row.name}`,
       body: "It is back as it was, with its pages, its rooms and its shares.",
       href: `/s/${row.slug}`,
-      context: row.name,
     });
     return { name: row.name, slug: row.slug, rooms: opened.length };
   });
@@ -398,9 +347,8 @@ export interface OpenShare {
 }
 
 /**
- * The live shares of a space's pages, oldest first, for its managers (by the right they hold): what an archived
- * space's Archive or delete tab lists so each can be stopped without restoring the space (`revokeShare`). Anyone else
- * is answered with none.
+ * By the right they hold, so an archived space's managers can stop a share without restoring it. Anyone
+ * else is answered with none.
  */
 export async function openShares(db: DbOrTx, viewer: Viewer, spaceId: string): Promise<OpenShare[]> {
   const space = await getSpace(db, viewer, { id: spaceId });
@@ -445,12 +393,9 @@ export async function closedCounts(db: DbOrTx, viewer: Viewer): Promise<{ archiv
 }
 
 /**
- * The final removal of the spaces deleted more than `TRASH_DAYS` ago, one transaction each: every page of the space
- * goes as the trash's own removal takes a page (`deletePagesForGood`: versions, the live doc's log, links, the search
- * row, blob references, which is what frees its files' bytes and its quota), then what was the space's alone (its
- * members, pins, watches, mirror and old addresses). The row is kept, marked `removed_at`, without its address or its
- * record, so a new space can take both and its rooms' history stays (0044). A space whose pages a live room in another
- * space has come to show is left for the next pass, never stranded. It runs in the extractor's hourly sweep.
+ * The row is kept without its address or record, so a new space can take both and its rooms' history
+ * stays. A space whose pages a live room in another space has come to show is left for the next pass,
+ * never stranded.
  */
 export async function removeDeletedSpaces(db: Db = getDb()): Promise<{ removed: string[] }> {
   const due = await db.select({ id: spaces.id }).from(spaces).where(and(isNotNull(spaces.deletedAt), isNull(spaces.removedAt), lt(spaces.deletedAt, trashCutoff())));

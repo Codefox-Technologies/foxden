@@ -10,55 +10,37 @@ import {
   type SuiteEventType,
 } from "@codefox/shared/contracts/suite-events.ts";
 import { adminFeed } from "./admin-feed";
-import { getDb, type Sql } from "./db";
+import type { TransactionSql } from "postgres";
+import { getDb, hasNotesSql, type Sql } from "./db";
 
 /**
- * Arctic's producer half of the suite event feed (the twin of the MCP audit
- * rail in `lib/mcp-directives.ts`, and wired the same way).
- *
- * Storage is `suite_event_outbox` in `lib/schema.pg.sql`. {@link emitSuiteEvent}
- * writes a row with the handle it is given, so a caller inside a transaction
- * gets the row or loses it with the domain write. A flush
- * ({@link flushSuiteEvents}, run every minute by {@link startSuiteEventLoop},
- * never on a request path) POSTs pending rows to Admin through the shared
- * producer.
- *
- * Everything here is a no-op while Codefox Admin is not connected (the same
- * `adminFeed()` pair the MCP rail uses), so a self-hosted box with no Admin
- * never grows the table.
- *
- * The one event today is `arctic.meeting.ended`; see {@link announceMeetingEnded}
- * for where it is emitted and why.
+ * {@link emitSuiteEvent} writes with the handle it is given, so the event commits or is lost with the change
+ * it describes. The flush runs every minute, never on a request path. Everything does nothing while Admin is
+ * not connected, so the table never grows there.
  */
 
-/** The feed's app id for Arctic (`arctic` in an event type, `recall` in the grant and feed vocabulary). */
+/** `arctic` in an event type, `recall` in the grant and feed vocabulary. */
 const APP = "recall" as const;
 const FLUSH_BATCH_SIZE = 100;
 const LOOP_EVERY_MS = 60_000;
 const LOOP_FIRST_RUN_MS = 20_000;
-/** Posted rows are kept this long (a look at what was sent), then pruned by the flush. */
 const POSTED_RETENTION = "24 hours";
 
 interface EmitInput {
   type: SuiteEventType;
   subject: Record<string, string>;
   data: Record<string, unknown>;
-  /** Arctic's tenant: the meeting's org. Null for a single-tenant install. */
+  /** Null for a single-tenant install. */
   orgId?: string | null;
-  /** Defaults to a random id. A caller whose transition can run twice passes a stable one. */
+  /** A random id by default. A caller whose transition can run twice passes a stable one. */
   eventId?: string;
 }
 
 /**
- * Write one event to the outbox with the caller's postgres.js handle (a
- * transaction, or the pool). Returns true when a row was written.
- *
- * Never throws for a non-database reason: a build or validation failure is
- * logged (type only) and dropped, because an event must not fail the domain
- * write it describes. A database error is the caller's own (it is the same
- * handle as the domain write). A repeated `eventId` writes nothing.
+ * True when a row was written. A build or validation failure is logged (type only) and dropped, because an
+ * event must not fail the write it describes. A repeated `eventId` writes nothing.
  */
-export async function emitSuiteEvent(sql: Sql, input: EmitInput): Promise<boolean> {
+async function emitSuiteEvent(sql: Sql | TransactionSql, input: EmitInput): Promise<boolean> {
   return emitSuiteEventVia(
     {
       enabled: () => Boolean(adminFeed()),
@@ -78,49 +60,28 @@ export async function emitSuiteEvent(sql: Sql, input: EmitInput): Promise<boolea
   );
 }
 
-/** Event ids are 8 to 64 of `[A-Za-z0-9_-]`; a meeting id is hashed so its shape never matters. */
-export function meetingEndedEventId(meetingId: string): string {
+/** Event ids are 8 to 64 of `[A-Za-z0-9_-]`, so the meeting id is hashed. */
+function meetingEndedEventId(meetingId: string): string {
   return `mend_${createHash("sha256").update(meetingId).digest("hex").slice(0, 32)}`;
 }
 
 /**
- * Announce that a meeting ended, once. `arctic.meeting.ended` means: the
- * meeting is over AND its notes have been settled (written, or not coming).
- *
- * Why not at the "done" webhook: the notes do not exist yet there. The webhook
- * (`app/api/webhooks/bot/route.ts`) only queues enhancement, which is minutes
- * of model calls (`lib/enhance-queue.ts`), so an event emitted at "done" would
- * always say `notesReady: false`, and an agent woken by it would find nothing
- * to read. Notes are also not guaranteed (no AI configured, a transcript under
- * the floor, a failed run), so the notes-ready transition alone is not
- * enough either. The chokepoint is therefore "the end-of-meeting work has
- * settled", and it has exactly three exits, each calling this function:
- *
- *  1. the webhook, when `enqueueEnhance` queued nothing (no notes to wait for);
- *  2. `runJob` writing the first enhanced notes (`notesReady: true`);
- *  3. `runJob` failing for good (`notesReady: false`).
- *
- * Exactly once per meeting: the event id is derived from the meeting id and
- * the outbox has a unique index on it, so a second exit (a retry that later
- * succeeds, a re-enhance) writes nothing. The reads happen here, so the
- * caller passes only the id. Only a meeting that is `done` announces (a
- * manual enhance on a live or failed meeting does not).
- *
- * Best effort and off the domain path: it never throws, and it is a no-op
- * without Admin. It runs after the meeting row is written rather than in the
- * same transaction (the enhancement write is `upsertMeeting`'s own statement),
- * so a process death in that gap drops the event; the unique id makes the
- * retry side safe.
+ * Means the meeting is over and its notes are settled: written, or not coming. Never sent at the "done"
+ * webhook, where the notes do not exist yet. The three exits that call this are the webhook with nothing to
+ * enhance, the first notes written, and enhancing failed for good. The event id comes from the meeting id, so
+ * only the first counts. Only a `done` meeting announces. Never throws.
  */
 export async function announceMeetingEnded(meetingId: string): Promise<void> {
   try {
     if (!adminFeed()) return;
     const db = getDb();
     if (!db) return;
-    const [row] = await db<{ org_id: string | null; status: string; notes: boolean }[]>`
-      select org_id, status, coalesce(data->>'enhancedNotes', '') <> '' as notes
+    const [row] = await db<{ org_id: string | null; status: string; visibility: string; notes: boolean }[]>`
+      select org_id, status, visibility, ${hasNotesSql(db)} as notes
         from meetings where id = ${meetingId}`;
     if (!row || row.status !== "done") return;
+    // People the meeting is not shared with read Admin's feed.
+    if (row.visibility === "private") return;
     await emitSuiteEvent(db, {
       type: "arctic.meeting.ended",
       subject: { meetingId },
@@ -133,7 +94,54 @@ export async function announceMeetingEnded(meetingId: string): Promise<void> {
   }
 }
 
-export async function readPendingSuiteEvents(db: Sql, limit: number): Promise<SuiteEventOutboxRow[]> {
+/**
+ * Written with the confirmation's own handle, so both commit together, once per booking. `ref` is the
+ * reference the link carried, another product's own, or null. A failure to build it never fails the booking.
+ */
+export async function announceMeetingBooked(sql: Sql | TransactionSql, input: { bookingId: string; bookingTypeId: string; orgId: string | null; ref: string | null }): Promise<boolean> {
+  return emitSuiteEvent(sql, {
+    type: "arctic.meeting.booked",
+    subject: { meetingId: input.bookingId, bookingTypeId: input.bookingTypeId },
+    data: { ref: input.ref },
+    orgId: input.orgId,
+    eventId: `mbook_${createHash("sha256").update(input.bookingId).digest("hex").slice(0, 32)}`,
+  });
+}
+
+/** The link is null once deleted. */
+interface BookingChange {
+  bookingId: string;
+  bookingTypeId: string | null;
+  orgId: string | null;
+  ref: string | null;
+}
+
+/**
+ * By the guest or the host. Written with the cancellation's own handle, once per booking. Never says who the
+ * guest is.
+ */
+export async function announceMeetingCancelled(sql: Sql | TransactionSql, input: BookingChange & { by: "guest" | "host" }): Promise<boolean> {
+  return emitSuiteEvent(sql, {
+    type: "arctic.meeting.cancelled",
+    subject: { meetingId: input.bookingId },
+    data: { bookingTypeId: input.bookingTypeId, ref: input.ref, by: input.by },
+    orgId: input.orgId,
+    eventId: `mcanc_${createHash("sha256").update(input.bookingId).digest("hex").slice(0, 32)}`,
+  });
+}
+
+/** Written with the move's own handle, once per booking and new start. */
+export async function announceMeetingMoved(sql: Sql | TransactionSql, input: BookingChange & { startsAt: string }): Promise<boolean> {
+  return emitSuiteEvent(sql, {
+    type: "arctic.meeting.moved",
+    subject: { meetingId: input.bookingId },
+    data: { bookingTypeId: input.bookingTypeId, ref: input.ref, startsAt: input.startsAt },
+    orgId: input.orgId,
+    eventId: `mmove_${createHash("sha256").update(`${input.bookingId}|${input.startsAt}`).digest("hex").slice(0, 32)}`,
+  });
+}
+
+async function readPendingSuiteEvents(db: Sql, limit: number): Promise<SuiteEventOutboxRow[]> {
   const rows = await db<{ id: string; event: unknown }[]>`
     select id, event from suite_event_outbox
      where posted_at is null
@@ -143,8 +151,7 @@ export async function readPendingSuiteEvents(db: Sql, limit: number): Promise<Su
   for (const r of rows) {
     const checked = validateSuiteEvent(r.event);
     if (!checked.ok) {
-      // Written by an incompatible build: it can never be dispatched, so drain
-      // it rather than let it block every newer row.
+      // Written by an incompatible build: drained, or it would block every newer row.
       await db`update suite_event_outbox set posted_at = now(), last_error = 'invalid event' where id = ${r.id}`;
       continue;
     }
@@ -153,12 +160,12 @@ export async function readPendingSuiteEvents(db: Sql, limit: number): Promise<Su
   return out;
 }
 
-export async function markSuiteEventsPosted(db: Sql, ids: string[]): Promise<void> {
+async function markSuiteEventsPosted(db: Sql, ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   await db`update suite_event_outbox set posted_at = now() where id in ${db(ids)}`;
 }
 
-export async function recordSuiteEventFailure(db: Sql, ids: string[], error: string): Promise<void> {
+async function recordSuiteEventFailure(db: Sql, ids: string[], error: string): Promise<void> {
   if (ids.length === 0) return;
   await db`
     update suite_event_outbox
@@ -166,21 +173,20 @@ export async function recordSuiteEventFailure(db: Sql, ids: string[], error: str
      where id in ${db(ids)}`;
 }
 
-/** Drop rows Admin has had for a day. */
-export async function pruneSuiteEvents(db: Sql): Promise<void> {
+async function pruneSuiteEvents(db: Sql): Promise<void> {
   await db`
     delete from suite_event_outbox
      where posted_at is not null and posted_at < now() - ${POSTED_RETENTION}::interval`;
 }
 
-/** Single-flight, pinned to globalThis like the MCP poll (dev hot reload, route-bundle duplication). */
+/** On globalThis, for hot reload and duplicated route bundles. */
 function flightBag(): { inFlight: Promise<void> | null } {
   const bag = globalThis as unknown as { __arcticSuiteEventFlush?: { inFlight: Promise<void> | null } };
   return (bag.__arcticSuiteEventFlush ??= { inFlight: null });
 }
 
-/** Post pending events to Admin and prune. Idle and silent when Admin is not connected; never throws. */
-export function flushSuiteEvents(fetchImpl?: typeof fetch): Promise<void> {
+/** Never throws; idle while Admin is not connected. */
+function flushSuiteEvents(fetchImpl?: typeof fetch): Promise<void> {
   const cfg = adminFeed();
   if (!cfg) return Promise.resolve();
   const flight = flightBag();
@@ -215,11 +221,7 @@ export function flushSuiteEvents(fetchImpl?: typeof fetch): Promise<void> {
 
 let loopStarted = false;
 
-/**
- * Flush every minute from the process itself (instrumentation.ts), as the CRM
- * outbox does: the MCP rail's flush only rides MCP requests, and a meeting
- * ending should not wait for someone to call a tool. Quiet while Admin is off.
- */
+/** From the process itself: a meeting's end should not wait for someone to call a tool. */
 export function startSuiteEventLoop(): void {
   if (loopStarted) return;
   loopStarted = true;

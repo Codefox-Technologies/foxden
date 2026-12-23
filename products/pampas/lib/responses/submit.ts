@@ -9,13 +9,16 @@ import { writeAudit } from "@/lib/audit/write";
 import { deleteObject } from "@/lib/storage";
 import { spamSignals, DEFAULT_MIN_FILL_SECONDS } from "@/lib/anti-spam/signals";
 import { CAPTCHA_TRIP_MS, SOFT_SUBMITS_PER_HOUR, captchaRequired, verifyCaptchaToken } from "@/lib/anti-spam/captcha";
+import { withBookingRef } from "@/lib/destinations/booking";
 import { enqueueResponseDeliveries } from "@/lib/destinations/enqueue";
 import { notifyForm } from "@/lib/notifications/service";
+import { announceResponse } from "@/lib/suite-events/responses";
 import { submittedResponseCount } from "@/lib/forms/closing";
 import { answerText } from "./answer-text";
 import { guardedPatternRunner } from "./pattern-guard";
 import { bumpResponsesRevision } from "./revision";
 import { deriveRightsToken, hashToken, rightsUrlFor } from "./tokens";
+import { growthMetaOf, withoutFields } from "@/lib/growth/context";
 import { draftRecipient, loadDraft, metaWith, sessionMismatch, stripDraft, isPlainObject } from "./drafts";
 
 type ThankYou = { title?: string; message?: string; redirectUrl?: string };
@@ -23,11 +26,20 @@ type ThankYou = { title?: string; message?: string; redirectUrl?: string };
  * responseId (it's the row); the rights token is re-derived on read. */
 type StoredSubmitOutcome = { thankYou: ThankYou };
 
-export type SubmitOutcome =
+type SubmitOutcome =
   | { ok: true; responseId: string; rightsToken: string; rightsUrl: string; thankYou: ThankYou; alreadySubmitted: boolean }
   | { ok: false; code: string; issues?: AnswerIssue[] };
 
-export async function submitDraft(resumeToken: string, body: { answers: Answers; hp?: unknown; captchaToken?: unknown }, ctx: { nowDate: string }, session: RespondentSession | null = null): Promise<SubmitOutcome> {
+type SubmitArgs = [resumeToken: string, body: { answers: Answers; hp?: unknown; captchaToken?: unknown }, ctx: { nowDate: string }, session?: RespondentSession | null];
+
+/** Submit, and where the form ends on picking a time, the booking link knows who answered. Never kept with the outcome. */
+export async function submitDraft(...args: SubmitArgs): Promise<SubmitOutcome> {
+  const outcome = await submitOnce(...args);
+  if (!outcome.ok || !outcome.thankYou.redirectUrl) return outcome;
+  return { ...outcome, thankYou: { ...outcome.thankYou, redirectUrl: await withBookingRef(outcome.thankYou.redirectUrl, outcome.responseId) } };
+}
+
+async function submitOnce(...[resumeToken, body, ctx, session = null]: SubmitArgs): Promise<SubmitOutcome> {
   if (!isPlainObject(body.answers)) return { ok: false, code: "invalid_body" };
   if (JSON.stringify(body.answers).length > LIMITS.answerPayloadBytes) return { ok: false, code: "answers_too_large" };
   const d = await loadDraft(resumeToken);
@@ -37,7 +49,11 @@ export async function submitDraft(resumeToken: string, body: { answers: Answers;
   const recipient = await draftRecipient(d.response.recipientId);
   if (recipient?.deletedAt && d.response.status === "draft") return { ok: false, code: "recipient_withdrawn" };
   if (sessionMismatch(recipient, session)) return { ok: false, code: "respondent_session_expired" };
-  const def = d.version.definition;
+  let def = d.version.definition;
+  // Growth's context, as it was verified when the draft was made (never what this request says): the questions Growth
+  // already had answers to are neither required nor kept, and an answer sent to one anyway is dropped, not refused.
+  const skipped = growthMetaOf(d.response.meta)?.fields ?? [];
+  def = withoutFields(def, skipped);
   if (d.response.status !== "draft") {
     // idempotent repeat (spec §6): re-derive the rights token the submit
     // returned (only `thankYou` is ever persisted in meta.submitOutcome). Once
@@ -51,6 +67,7 @@ export async function submitDraft(resumeToken: string, body: { answers: Answers;
     return { ok: false, code: "already_submitted" };
   }
   if (d.version.withdrawnAt) return { ok: false, code: "version_withdrawn" };
+  for (const id of skipped) delete body.answers[id];
   const lastPage = def.pages[def.pages.length - 1].id;
   const r = evaluate(def, body.answers, { now: ctx.nowDate, currentPageId: lastPage, hidden: d.response.hidden });
   const issues = validateAnswers(def, body.answers, r, guardedPatternRunner(d.form.id));
@@ -176,6 +193,8 @@ export async function submitDraft(resumeToken: string, body: { answers: Answers;
     }
     // `verified` mirrors the verifiedEmail write above — §8's auto-reply gate.
     if (reasons.length === 0) await enqueueResponseDeliveries(tx, d.form.id, responseId, "response.submitted", { verified: recipient?.authMode === "otp" && session !== null });
+    // The suite hears of it too (lib/suite-events/responses.ts): a held response waits for its accept, a test is never told.
+    await announceResponse(tx, responseId);
     // Activity: ids and flags only, never an answer. A race loser threw above, so a submission is recorded once.
     await writeAudit(tx, {
       actor: { type: "respondent" },
@@ -199,16 +218,15 @@ export async function submitDraft(resumeToken: string, body: { answers: Answers;
         event: reasons.length > 0 ? "response.spam" : recipient !== null ? "recipient.completed" : "response.submitted",
         formId: d.form.id,
         responseId,
-        recipientId: recipient?.id ?? null,
       });
       // The submit that fills the form is news of its own: it takes no more.
       // ponytail: exact match, so two submits racing past the limit tell nobody; the cap check before submit keeps that rare.
       const limit = def.settings.closing.responseLimit;
       if (limit != null && (await submittedResponseCount(d.form.id)) === limit) await notifyForm(db, { event: "form.full", formId: d.form.id });
     }
-    // §9 e: soft ceiling — the 101st submit in an hour trips the captcha slot and
-    // writes the owner-notice audit (the notice's substrate until Plan 7's digests);
-    // never a blanket 429, and a still-fresh trip is never re-stamped.
+    // §9 e: soft ceiling: the 101st submit in an hour trips the captcha slot,
+    // writes the owner-notice audit and rings the bell; never a blanket 429,
+    // and a still-fresh trip is never re-stamped.
     const soft = rateLimitInfo("form_soft", d.form.id, { max: SOFT_SUBMITS_PER_HOUR, windowMs: 3_600_000 });
     if (!soft.ok && (d.form.captchaTrippedAt === null || Date.now() - d.form.captchaTrippedAt.getTime() >= CAPTCHA_TRIP_MS)) {
       await db.update(forms).set({ captchaTrippedAt: new Date() }).where(eq(forms.id, d.form.id));

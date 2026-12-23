@@ -5,7 +5,8 @@
  */
 import { and, asc, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import type { DbOrTx } from "@/lib/db/client";
-import { invitees, pages, spaces, versions, type PageKind } from "@/lib/db/schema";
+import { pages, spaces, versions, type PageKind } from "@/lib/db/schema";
+import { newestThatMayLeave } from "./keeps-up";
 import { namedFirst } from "@/lib/history/names";
 import { getPage } from "@/lib/pages/queries";
 import { classificationsOf, keptFromRooms } from "@/lib/pages/classification";
@@ -78,7 +79,9 @@ export async function candidates(db: DbOrTx, viewer: Viewer, room: RoomRow, limi
 export interface AddToRoomView {
   title: string;
   /** `people`: who the room is for (its invitees not revoked), by name: who sees what is published to it. */
-  rooms: Array<{ id: string; name: string; space: string; people: string[] }>;
+  rooms: Awaited<ReturnType<typeof roomsForPage>>;
+  /** What a room that follows updates can show now, even when the latest save is held. */
+  followingVersion: number | null;
   /** Every named version, then the 200 newest others (§6.4: a room pins named versions), each group newest first. */
   versions: Array<{ number: number; name: string | null; createdAt: Date }>;
   /** The version the picker starts on: the latest named one, else the latest. */
@@ -96,18 +99,10 @@ export async function addToRoomView(db: DbOrTx, viewer: Viewer, pageId: string):
   const rooms = await roomsForPage(db, viewer, page.spaceId);
   const picked = await pageVersions(db, viewer.organisationId, page.id);
   const space = await getSpace(db, viewer, { id: page.spaceId });
-  // Who each room is for, so publishing into one names them first (den gate G6).
-  const people = rooms.length
-    ? await db
-        .select({ roomId: invitees.roomId, name: invitees.name })
-        .from(invitees)
-        .where(and(eq(invitees.organisationId, viewer.organisationId), inArray(invitees.roomId, rooms.map((r) => r.id)), isNull(invitees.revokedAt)))
-        .orderBy(asc(invitees.createdAt))
-    : [];
-  const withPeople = rooms.map((r) => ({ ...r, people: people.filter((p) => p.roomId === r.id).map((p) => p.name) }));
+  const following = rooms.some((r) => r.keepsUp) ? await newestThatMayLeave(db, { organisationId: viewer.organisationId, pageId }) : null;
   const marks = (await classificationsOf(db, viewer.organisationId, [page.id])).get(page.id);
   const marked = marks && keptFromRooms(marks) ? (marks.audience === "internal" ? "internal" : "confidential") : null;
-  return { title: page.title, rooms: withPeople, versions: picked.versions, preselect: picked.preselect, spaceSlug: space?.slug ?? null, marked };
+  return { title: page.title, rooms, followingVersion: following?.ok ? following.version.number : null, versions: picked.versions, preselect: picked.preselect, spaceSlug: space?.slug ?? null, marked };
 }
 
 /** A page's versions as a room picks them (§6.4): every named one, then the 200 newest others, and the one to start on. */

@@ -1,15 +1,6 @@
 /**
- * Set a number's M1 menu template (0013) until slice 4's admin form exists.
- *
- *   DATABASE_URL=… npx tsx scripts/seed-menu.ts --number +15705550164 --template menu
- *   DATABASE_URL=… npx tsx scripts/seed-menu.ts --number +15705550164 --template menu --settings '{"prompt":"…","options":[…]}'
- *   DATABASE_URL=… npx tsx scripts/seed-menu.ts --number +15705550164 --template straight-to-queue
- *
- * Without `--settings`, `menu` gets the two-option default below (1 → the
- * queue, 2 → voicemail) and `open-closed` gets no greeting. Settings are
- * validated by the same schema the engine uses; an invalid menu is refused
- * here rather than discovered by a caller (the engine would fall back to the
- * queue and log `menu.settings_invalid`).
+ * `npx tsx scripts/seed-menu.ts --number <E.164> --template <name> [--settings '<json>']`. Settings are validated by
+ * the schema the engine uses, so an invalid menu is refused here rather than discovered by a caller.
  */
 import { parseArgs } from "node:util";
 import postgres from "postgres";

@@ -14,12 +14,6 @@ import {
 import type { PortalReferral } from "@/modules/portal/repository";
 import styles from "../portal.module.css";
 
-/*
- * The pieces every signed-in portal screen draws the same way: a card with its
- * head, a strip of numbers, and the four-step journey at two sizes.
- */
-
-/** A card: its title, what it offers beside it, then the body. */
 export function Section({
   title,
   aside,
@@ -53,7 +47,6 @@ interface StripItem {
   href?: string;
 }
 
-/** Numbers in one strip, drawn like the CRM's record pages: the accent rule on top. */
 export function Strip({ label, items }: { label: string; items: StripItem[] }) {
   return (
     <section
@@ -93,14 +86,12 @@ interface JourneyStep {
   state: StepState;
   /** The date we recorded for it, where we have one. Never guessed. */
   date: string | null;
-  /** Under the current step: the finer stage it is at ("Proposal & commercials"). */
   detail: string | null;
 }
 
 /**
- * Where one referral is on the four steps. The phase it is in is current, the
- * ones before it done. A won referral ends green; one that stopped ends red,
- * after the furthest step we can prove it reached (`endedPhaseIndex`).
+ * A won referral ends green; one that stopped ends red, after the furthest step we can prove it reached
+ * (`endedPhaseIndex`).
  */
 export function journeySteps(
   referral: PortalReferral,
@@ -116,8 +107,6 @@ export function journeySteps(
     discussion: referral.reachedOn.discovery_held ?? referral.reachedOn.qualified ?? null,
     won: referral.reachedOn.won ?? null,
   };
-  // The step it sits at, in the instance's word for it, where that says more
-  // than the phase does: "Proposal & commercials" under In discussion.
   const detail =
     referral.stage === ON_HOLD
       ? rungWord(ON_HOLD)
@@ -139,7 +128,6 @@ export function journeySteps(
   });
 }
 
-/** The four steps, large: on a referral's own page. */
 export function Journey({
   label,
   steps,
@@ -177,7 +165,6 @@ export function Journey({
   );
 }
 
-/** The four steps at row size, with the step's name beside them. */
 export function MiniJourney({ steps, label }: { steps: JourneyStep[]; label: string }) {
   return (
     <span className={styles.mini} role="img" aria-label={label}>
@@ -193,7 +180,6 @@ export function MiniJourney({ steps, label }: { steps: JourneyStep[]; label: str
   );
 }
 
-/** Where a referral stands, in one phrase: the step, or the finer stage within it. */
 export function standing(steps: JourneyStep[], phaseWord: (phase: ReferralPhase) => string): string {
   const last = steps[steps.length - 1]!;
   if (last.state === "won" || last.state === "lost") return phaseWord(last.phase);

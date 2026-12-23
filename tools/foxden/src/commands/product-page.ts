@@ -8,36 +8,16 @@
 import type { CatalogEntry } from "../catalog.ts";
 import { loadManifest } from "../manifest/load.ts";
 import type { Manifest } from "../manifest/schema.ts";
-import { displayWord, switchedOffLine } from "../catalog.ts";
-import type { Capabilities } from "../term/capabilities.ts";
+import { displayWord } from "../catalog.ts";
 import { plural } from "../term/format.ts";
-import { asciify, dot, paint, symbol, visibleWidth, wrap } from "../term/render.ts";
 import { ADMIN_PRODUCT_ID } from "./init/select-products.ts";
 import { startsAutoUpdating } from "./init/plan.ts";
 import { stepsForSelection, type InitStep } from "./init/steps.ts";
-import { localIsServer } from "./menu.ts";
-
-/** Which box a page is about: the connected host, this machine, or none. */
-export interface Where {
-  /** The words the page uses: the host, "this box", or the laptop line. */
-  label: string;
-  /** False on an unconnected laptop: `ways in` starts with `foxden connect`. */
-  hasBox: boolean;
-  host: string | null;
-}
-
-/** Being Linux is not being the box: a Linux laptop was offered "the wizard, on
- * this box" where `init` refuses. One predicate: `menu.ts`'s `localIsServer`. */
-export function whereFor(host: string | null, platform: string, env: Record<string, string | undefined>): Where {
-  if (host) return { label: host, hasBox: true, host };
-  if (localIsServer(platform, env)) return { label: "this box", hasBox: true, host: null };
-  return { label: "a Linux VPS (connect to one first)", hasBox: false, host: null };
-}
 
 /** The install one-liner served by the auth app. */
-export const INSTALL_ONE_LINER = "curl -fsSL https://admin.codefox.ai/cli | bash";
+const INSTALL_ONE_LINER = "curl -fsSL https://admin.codefox.ai/cli | bash";
 
-export interface Question {
+interface Question {
   /** The operator's words: "registry pull token", not the flag. */
   label: string;
   /** The non-interactive spelling (§4.2). */
@@ -48,7 +28,7 @@ export interface Question {
   optional: boolean;
 }
 
-export interface WayIn {
+interface WayIn {
   label: string;
   command: string;
 }
@@ -97,16 +77,16 @@ export function productFacts(entry: CatalogEntry, where: string, hasBox: boolean
 
   const needs: string[] = [
     "a Linux server on Ubuntu/Debian (apt), reached as root or with passwordless sudo",
-    "Docker Engine + Compose, installed for you when the box has neither",
+    "Docker Engine + Compose, installed for you when the server has neither",
   ];
   if (manifest.ingress.mode === "self") {
     needs.push("ports 80 and 443 free: it ships its own TLS proxy and takes both");
-    needs.push("a domain with an A record pointing at the box (Let's Encrypt issues the certificate)");
+    needs.push("a domain with an A record pointing at the server (Let's Encrypt issues the certificate)");
   } else {
     needs.push(
       `ports 80 and 443 for the shared foxden ingress (installed beside it); the app itself listens on loopback :${manifest.ingress.upstreamPort}`,
     );
-    needs.push(`${manifest.ingress.subdomain}.<your domain> with an A record pointing at the box`);
+    needs.push(`${manifest.ingress.subdomain}.<your domain> with an A record pointing at the server`);
   }
   needs.push(
     `outbound HTTPS to ${manifest.images.default.split("/")[0]}: ${plural(images.length, "image")} to pull (a registry login only if yours are private)`,
@@ -114,10 +94,10 @@ export function productFacts(entry: CatalogEntry, where: string, hasBox: boolean
 
   const runsWith: string[] = [];
   if (entry.id === ADMIN_PRODUCT_ID) {
-    runsWith.push("joins any box that gets two or more products, automatically: it is the suite's one sign-in");
+    runsWith.push("joins any server that gets two or more apps, automatically: it is the suite's one sign-in");
   } else if (manifest.ingress.mode === "shared") {
     runsWith.push(
-      `shares a box with the other ingress products; beside any of them, ${loadManifest(ADMIN_PRODUCT_ID).name} is added automatically (one sign-in for the suite)`,
+      `shares a server with the other ingress apps; beside any of them, ${loadManifest(ADMIN_PRODUCT_ID).title} is added automatically (one sign-in for the suite)`,
     );
   }
   if (manifest.ingress.mode === "self") {
@@ -149,7 +129,7 @@ export function productFacts(entry: CatalogEntry, where: string, hasBox: boolean
   does.push(`start the stack (${manifest.stack.name}) and wait for ${manifest.health.url} to report healthy`);
   does.push(`install the nightly backup (${manifest.backup.script}, cron ${manifest.backup.cron})`);
   if (manifest.updater) {
-    does.push("start the updater sidecar that `foxden update` drives");
+    does.push("start the updater (foxden-updater), which `foxden update` drives");
     if (manifest.updater.manualOnly === true) {
       does.push("leave automatic updates off: it rolls only when you run foxden update, never by itself");
     } else if (startsAutoUpdating(manifest)) {
@@ -161,24 +141,24 @@ export function productFacts(entry: CatalogEntry, where: string, hasBox: boolean
 
   const required = questions(manifest).filter((q) => !q.optional);
   const ways: WayIn[] = [
-    { label: `the wizard, on ${where}`, command: `foxden init --products ${displayWord(entry.id)}` },
+    { label: `the wizard, on ${where}`, command: `foxden install ${displayWord(entry.id)}` },
   ];
   if (!hasBox) {
-    ways.unshift({ label: "first, name the VPS it goes on", command: "foxden connect user@host" });
+    ways.unshift({ label: "first, name the VPS it goes on", command: "foxden server add user@host" });
   } else {
-    ways.push({ label: "on a different VPS, from here", command: `foxden --host user@host init --products ${displayWord(entry.id)}` });
+    ways.push({ label: "on a different VPS, from here", command: `foxden --host user@host install --products ${displayWord(entry.id)}` });
   }
   ways.push({
     label: "unattended: every answer as a flag (secrets from files, never argv)",
-    command: `foxden init --non-interactive --products ${displayWord(entry.id)} ${required.map((q) => q.flag).join(" ")}`,
+    command: `foxden install --non-interactive --products ${displayWord(entry.id)} ${required.map((q) => q.flag).join(" ")}`,
   });
   ways.push({
     label: `unattended, from one file: ${required.map((q) => `${q.envVar}=…`).join(" ")}, one per line (or an env dump on stdin: --env-file -)`,
-    command: `foxden init --non-interactive --products ${displayWord(entry.id)} --env-file <file>`,
+    command: `foxden install --non-interactive --products ${displayWord(entry.id)} --env-file <file>`,
   });
   ways.push({
-    label: "on the box itself, with nothing but a shell",
-    command: `${INSTALL_ONE_LINER}  &&  foxden init --products ${displayWord(entry.id)}`,
+    label: "on the server itself, with nothing but a shell",
+    command: `${INSTALL_ONE_LINER}  &&  foxden install ${displayWord(entry.id)}`,
   });
 
   return {
@@ -194,101 +174,4 @@ export function productFacts(entry: CatalogEntry, where: string, hasBox: boolean
     does,
     ways,
   };
-}
-
-/** The page's lines below the title block; the caller indents. EVERY section
- * goes through `wrap`: one that did not emitted a 257-cell line into 80. */
-export function factsLines(caps: Capabilities, facts: ProductFacts, full = false): string[] {
-  const dim = (t: string) => paint(caps, t, "dim");
-  const head = (t: string) => paint(caps, t, "heading");
-  const d = dot(caps);
-  const lines: string[] = [];
-  // The caller indents by two; every line adds its own bullet gutter on top.
-  const room = Math.max(24, caps.columns - 4);
-  /** One line, wrapped, its tail hanging under the text not at column 0. */
-  const push = (prefix: string, text: string, hang = 0) => {
-    const indent = visibleWidth(prefix);
-    for (const [i, line] of wrap(asciify(caps, text), room - indent, 0).entries()) {
-      lines.push(i === 0 ? `${prefix}${line}` : `${" ".repeat(indent + hang)}${line}`);
-    }
-  };
-
-  lines.push(head("box"));
-  if (facts.tiers.length === 1) {
-    const t = facts.tiers[0]!;
-    push("  ", `smallest box: ${t.vcpu} vCPU ${d} ${t.ramGb} GB RAM ${d} ${t.diskGb} GB disk`);
-  } else {
-    const t = facts.tiers[0]!;
-    push("  ", `smallest box: ${t.vcpu} vCPU ${d} ${t.ramGb} GB RAM ${d} ${t.diskGb} GB disk  ${dim(`(${t.id})`)}`);
-    for (const tier of facts.tiers.slice(1)) {
-      push("  ", `${dim("or")} ${tier.vcpu} vCPU ${d} ${tier.ramGb} GB RAM ${d} ${tier.diskGb} GB disk  ${dim(`(${tier.id})`)}`);
-    }
-  }
-
-  // The smallest box and the ways to install are the page. What it needs, runs with, asks and does is `--full`.
-  if (full) {
-  lines.push("");
-  lines.push(head("needs"));
-  for (const need of facts.needs) push(`  ${dim(d)} `, need);
-
-  if (facts.runsWith.length > 0) {
-    lines.push("");
-    lines.push(head("runs with"));
-    for (const line of facts.runsWith) push(`  ${dim(d)} `, line);
-  }
-
-  lines.push("");
-  lines.push(head("the wizard asks for"));
-  // Wrapped: at 40 columns it ran off the edge and broke mid-word.
-  const asks = facts.asks.map((q) => q.label + (q.secret ? dim(" (secret)") : "") + (q.optional ? dim(" (optional)") : ""));
-  let row = "";
-  for (const ask of asks) {
-    const next = row === "" ? ask : `${row}${dim(` ${d} `)}${ask}`;
-    if (row !== "" && visibleWidth(next) > room) {
-      push("  ", row);
-      row = ask;
-    } else {
-      row = next;
-    }
-  }
-  // One ask alone can exceed 40 columns, so the row still gets wrapped.
-  if (row !== "") push("  ", row);
-
-  lines.push("");
-  lines.push(head("install will"));
-  facts.does.forEach((step, i) => push(`  ${dim(`${i + 1}.`)} `, step));
-
-  }
-
-  lines.push("");
-  lines.push(head("ways in"));
-  // Three at most: the wizard (or connecting first), another server, unattended. The rest is `--full`.
-  for (const way of full ? facts.ways : facts.ways.slice(0, 3)) {
-    // Hangs two in, so a continuation cannot read as the next command.
-    push("  ", paint(caps, way.command, "accent"), 2);
-    push("    ", dim(way.label));
-  }
-  if (!full) {
-    lines.push("");
-    lines.push(dim(`foxden list ${displayWord(facts.id)} --full   what it needs, what the wizard asks and what the install does`));
-  }
-  return lines;
-}
-
-/** The "installable" verdict line for a card or a page. */
-export function installableLine(
-  caps: Capabilities,
-  entry: CatalogEntry,
-  where: string,
-  /** Kept for the caller's shape: the no-box label carries its own dash. */
-  _hasBox: boolean,
-): string {
-  if (entry.disabled) return paint(caps, asciify(caps, `${dot(caps)} ${switchedOffLine(entry.name)}`), "dim");
-  // A manifest with no install path (Cape, Pulse: `operateOnly`) is still operated
-  // here, so "no manifest" would be untrue of it; sizing comes only from a manifest.
-  if (!entry.installable && entry.sizing !== null)
-    return paint(caps, asciify(caps, `${dot(caps)} operated by foxden, not installed by it`), "dim");
-  if (!entry.installable)
-    return paint(caps, asciify(caps, `${dot(caps)} not installable with this build: no manifest compiled in`), "dim");
-  return `${paint(caps, symbol(caps, "ok"), "ok")} installable on ${asciify(caps, where)}`;
 }

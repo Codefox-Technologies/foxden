@@ -9,8 +9,12 @@
 .ai { gap: 0 4px; }
 /* A row's time opens the call: a 24px target on a phone, where the row is a card. */
 .rowLink { display: inline-flex; align-items: center; min-height: 24px; font-variant-numeric: tabular-nums; }
-/* The toolbar's reading: the shown calls by result, and how many. */
-.readings { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-inline-start: auto; }
+/* A row's direction (icon and word) and its marks: a recording, a voicemail, a note, each named on hover and to a reader. */
+.direction, .marks { display: inline-flex; align-items: center; gap: var(--fx-space-2, 8px); white-space: nowrap; }
+.mark { display: inline-flex; color: var(--fx-muted); }
+
+/* A call's page: the after-call card's rows, and a note as the agent wrote it. */
+.note { margin: 0; white-space: pre-wrap; }
 
 /* The recording: its transport above the lanes. */
 .transport { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 8px; }
@@ -30,3 +34,15 @@
 .find { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; }
 .find > :first-child { flex: 1 1 180px; min-width: 0; }
 .summary { margin: 0; padding-inline-start: 18px; display: grid; gap: 4px; }
+
+/* Why an outgoing call was allowed: one check after another on the audit timeline, its sentences under its heading. */
+.checks p { margin: 0 0 var(--fx-space-1, 4px); }
+.checks ul { margin: 0; padding-inline-start: var(--fx-space-5, 20px); }
+/* A call's note under its row on "All calls with this number", as the agent wrote it. */
+.rowNote { display: block; margin-top: var(--fx-space-1); color: var(--fx-ink); white-space: pre-wrap; }
+
+/* A saved contact's name heading a call: the heading's own size, underlined as a link. */
+.titleLink { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.15em; }
+.titleLink:hover { color: var(--fx-accent-ink); }
+/* A call on the timeline: its direction, result, length, marks and Call back on one wrapping line. */
+.eventLine { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2, 8px) var(--fx-space-3, 12px); }

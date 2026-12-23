@@ -1,0 +1,35 @@
+{
+  "source": "docs https://www.reddit.com/dev/api#GET_api_info read 2026-12-04 (the same post read again by its fullname; the post is made up)",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://oauth.reddit.com/api/info?id=t3_abc1&raw_json=1"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "kind": "Listing",
+          "data": {
+            "after": null,
+            "children": [
+              {
+                "kind": "t3",
+                "data": {
+                  "name": "t3_abc1",
+                  "title": "Larkmoor racking for a small unit?",
+                  "selftext": "[deleted]",
+                  "author": "[deleted]",
+                  "created_utc": 1796395200
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

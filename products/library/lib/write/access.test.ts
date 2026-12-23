@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { aiReachIn, aiReadOnlyWords, aiWriteRefused, aiWritesDirectlyIn, type AiWriteSpace } from "./access";
 
-/**
- * What an MCP write may do in a space (§8.3; 0049, ruling D3): the space type's word, with each space's own "AI edits
- * save at once" counting only where the type says suggest, and the actor's own personal space always taking it.
- */
 const space = (over: Partial<AiWriteSpace> = {}): AiWriteSpace => ({ kind: "shared", ownerId: null, aiWritesDirectly: false, agents: "suggest", typePlural: "Clients", ...over });
 const PROPOSALS_ONLY = { ok: false, reason: "proposals-only", message: "Proposals only." } as const;
 

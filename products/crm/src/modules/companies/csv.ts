@@ -1,9 +1,4 @@
-/**
- * CSV import for companies — mirrors the contacts import (parse → map columns →
- * dedup preview → commit) but keyed on normalized company name. Reuses the
- * RFC-4180 `parseCsv` and row cap from the contacts capture module, and creates
- * rows through `findOrCreateCompany` so name dedup stays identical everywhere.
- */
+/** Rows are created through `findOrCreateCompany`, so name dedup is the same everywhere. */
 
 import { eq } from "drizzle-orm";
 import { normalizeCompanyName } from "@/common/normalize";
@@ -22,9 +17,8 @@ import { builtinMapping, mapCustomHeaders, rowCustomValues, type CustomColumn, t
 
 import { COMPANY_CSV_FIELD_LABELS, type CompanyCsvField } from "./csv-fields";
 
-export { COMPANY_CSV_FIELD_LABELS, type CompanyCsvField };
+export type { CompanyCsvField };
 
-/** Guess a column mapping from header names (en + fr). */
 export function guessCompanyMapping(headers: string[]): CompanyCsvField[] {
   return headers.map((raw) => {
     const h = raw.trim().toLowerCase();
@@ -37,17 +31,17 @@ export function guessCompanyMapping(headers: string[]): CompanyCsvField[] {
   });
 }
 
-export interface CompanyInput {
+interface CompanyInput {
   name: string;
   website?: string;
   phone?: string;
   notes?: string;
 }
 
-/** Per-column caps, mirroring `companyUpdateSchema` — nothing re-parses a row on
- * the way in, so an over-long name or website landed in the column and then bricked
- * the company's own edit form, which does parse. Same failure as the contacts
- * import; truncating keeps the row rather than dropping a real company. */
+/**
+ * Must match `companyUpdateSchema`: nothing re-parses a row on the way in, so an over-long value would
+ * break the company's own edit form.
+ */
 const FIELD_MAX: Record<Exclude<CompanyCsvField, "skip">, number> = {
   name: 200,
   website: 500,
@@ -55,7 +49,7 @@ const FIELD_MAX: Record<Exclude<CompanyCsvField, "skip">, number> = {
   notes: 10_000,
 };
 
-export function rowToCompanyInput(
+function rowToCompanyInput(
   row: string[],
   mapping: CompanyCsvField[],
 ): CompanyInput | { error: string } {
@@ -80,7 +74,6 @@ export interface CompanyRowPreview {
   willMergeWith: { id: string; name: string } | null;
 }
 
-/** Dedup preview: which rows create vs merge into an existing company. */
 export async function previewCompanyImport(
   db: DbOrTx,
   rows: string[][],
@@ -111,9 +104,8 @@ export async function previewCompanyImport(
 }
 
 /**
- * `columns` may name the companies' custom fields (`cf:<key>`, Corwin):
- * a row whose value the field refuses is skipped, as the review said; the rest
- * fill a new company's values, or a held company's blanks.
+ * `columns` may name custom fields (`cf:<key>`): a row whose value the field refuses is skipped, as the
+ * review said.
  */
 export async function commitCompanyImport(
   tx: DbOrTx,
@@ -137,7 +129,7 @@ export async function commitCompanyImport(
       skipped++;
       continue;
     }
-    // A savepoint a row: one refused for a blank required field (Corwin) leaves nothing.
+    // A savepoint a row: one refused for a blank required field leaves nothing.
     try {
       if (await tx.transaction((sp) => importCompanyRow(sp, parsed, custom.values, actorUserId))) created++;
       else merged++;
@@ -150,7 +142,6 @@ export async function commitCompanyImport(
   return { created, merged, skipped, refused };
 }
 
-/** One company row: fill a known one's blanks, else make it. True when it was made. */
 async function importCompanyRow(
   tx: DbOrTx,
   parsed: CompanyInput,
@@ -162,7 +153,7 @@ async function importCompanyRow(
 
   if (existing) {
     await setCustomValues(tx, { entity: "company", recordId: existing.id, values, actorUserId, onlyBlank: true });
-    // Fill blanks only — never overwrite existing data with a re-import.
+    // Fill blanks only: a re-import never overwrites existing data.
     const patch: Partial<typeof companies.$inferInsert> = {};
     if (parsed.website && !existing.website) patch.website = parsed.website;
     if (parsed.phone && !existing.phone) patch.phone = parsed.phone;
@@ -173,16 +164,14 @@ async function importCompanyRow(
         .set({ ...patch, updatedAt: new Date() })
         .where(eq(companies.id, existing.id));
     }
-    // The company just gained a website, so its brand kit is read like any
-    // other's — the worker decides whether the workspace wants that.
+    // The company just gained a website; the worker decides whether the workspace wants its brand kit read.
     if (patch.website) await enqueueJob(tx, "company.brand_kit", { companyId: existing.id });
-    // What the row filled is what it is held to.
+    // Only what the row filled is checked.
     await enforceRequired(tx, "company", existing.id, { ...patch, ...values });
     return false;
   }
 
-  // findOrCreateCompany inserts name + normalizedName + website; it does not
-  // carry phone/notes, so patch those onto the fresh row.
+  // findOrCreateCompany does not carry phone or notes, so patch those onto the fresh row.
   const id = await findOrCreateCompany(tx, parsed.name, { website: parsed.website ?? null });
   await setCustomValues(tx, { entity: "company", recordId: id, values, actorUserId });
   const patch: Partial<typeof companies.$inferInsert> = {};
@@ -198,11 +187,6 @@ async function importCompanyRow(
   return true;
 }
 
-/**
- * A CSV's text imported as the Import companies screen imports it (and
- * `import_companies` over MCP, FNC-529): its headings mapped the same way, or
- * as `mapping` says.
- */
 export async function importCompaniesCsv(
   tx: DbOrTx,
   text: string,

@@ -1,61 +1,46 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod/v3";
+import { db } from "@/db/client";
 import { getAllowedUser } from "@/lib/session";
-import { importPhotos } from "@/modules/integrations/panels";
+import { deleteConnection as deleteGoogleConnection } from "@/modules/integrations/google/connection";
+import { invalidateCachePrefix } from "@/modules/integrations/google/signals";
+import { deleteConnection as deleteMicrosoftConnection } from "@/modules/integrations/microsoft/connection";
+import { googlePanel, importPhotos, mailboxConnectUrl, mailboxStatus, microsoftPanel } from "@/modules/integrations/panels";
 import { panelEvents, panelImport, panelMessages, panelSignals, type PanelAnswer, type PanelProvider } from "./panel-core";
 
-export type { PanelProvider } from "./panel-core";
+interface Mailbox {
+  name: "google" | "microsoft";
+  panel: PanelProvider;
+  /** Forgets the person's grant, and what was read with it. */
+  disconnect: (userId: string) => Promise<void>;
+}
 
-/**
- * The record panel's four routes (messages, events, signals, import), once,
- * for every mailbox provider. `/api/integrations/google/*` and
- * `/api/integrations/microsoft/*` are each a line over these. What each one
- * does is `panel-core.ts`, which the mailbox MCP tools call too: this file only
- * reads the request and the session and writes the answer.
- */
+const MAILBOXES: Record<Mailbox["name"], Mailbox> = {
+  google: {
+    name: "google",
+    panel: googlePanel,
+    disconnect: async (userId) => {
+      await db.transaction((tx) => deleteGoogleConnection(tx, userId));
+      invalidateCachePrefix(`signals:${userId}:`);
+    },
+  },
+  microsoft: {
+    name: "microsoft",
+    panel: microsoftPanel,
+    disconnect: async (userId) => {
+      await db.transaction((tx) => deleteMicrosoftConnection(tx, userId));
+      invalidateCachePrefix(`ms-signals:${userId}:`);
+    },
+  },
+};
 
-const notConnected = () => NextResponse.json({ error: "not_connected" }, { status: 409 });
-const answer = (a: PanelAnswer) => NextResponse.json(a.body, { status: a.status });
+type Call = (box: Mailbox, userId: string, req: NextRequest) => Promise<NextResponse>;
+const json = (body: unknown, status = 200) => NextResponse.json(body, { status });
+const answer = (a: PanelAnswer) => json(a.body, a.status);
 
 function subjectOf(req: NextRequest) {
   const params = req.nextUrl.searchParams;
   return { dealId: params.get("dealId"), leadId: params.get("leadId"), contactId: params.get("contactId") };
-}
-
-export function messagesRoute(p: PanelProvider) {
-  return async (req: NextRequest): Promise<NextResponse> => {
-    const user = await getAllowedUser();
-    if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-    const params = req.nextUrl.searchParams;
-    const skip = Math.max(0, Number(params.get("skip") ?? 0) || 0);
-    return answer(await panelMessages(p, user.id, subjectOf(req), { query: params.get("q"), skip }));
-  };
-}
-
-export function eventsRoute(p: PanelProvider) {
-  return async (req: NextRequest): Promise<NextResponse> => {
-    const user = await getAllowedUser();
-    if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-    return answer(await panelEvents(p, user.id, subjectOf(req)));
-  };
-}
-
-export function signalsRoute(p: PanelProvider) {
-  return async (req: NextRequest): Promise<NextResponse> => {
-    const user = await getAllowedUser();
-    if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-    return answer(await panelSignals(p, user.id, subjectOf(req)));
-  };
-}
-
-export function photosRoute(p: PanelProvider) {
-  return async (): Promise<NextResponse> => {
-    const user = await getAllowedUser();
-    if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-    if (!p.enabled()) return NextResponse.json({ error: p.offError }, { status: 503 });
-    const result = await importPhotos(p, user.id);
-    return result === "not_connected" ? notConnected() : NextResponse.json(result);
-  };
 }
 
 const importSchema = z
@@ -69,14 +54,54 @@ const importSchema = z
     message: "dealId, leadId or contactId required",
   });
 
-/** POST …/import: one message onto a timeline (`panelImport` says how). */
-export function importRoute(p: PanelProvider) {
-  return async (req: NextRequest): Promise<NextResponse> => {
-    const user = await getAllowedUser();
-    if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-    if (!p.enabled()) return NextResponse.json({ error: p.offError }, { status: 503 });
-    const parsed = importSchema.safeParse(await req.json().catch(() => null));
-    if (!parsed.success) return NextResponse.json({ error: "invalid body" }, { status: 400 });
-    return answer(await panelImport(p, user.id, parsed.data));
-  };
+const CALLS: Record<"GET" | "POST", Record<string, Call>> = {
+  GET: {
+    /** Off to the provider's consent page. */
+    connect: async (box, userId) => {
+      const connect = mailboxConnectUrl(box.name, userId);
+      return connect.ok ? NextResponse.redirect(connect.url) : json({ error: connect.error }, 400);
+    },
+    /** `?dealId=|leadId=|contactId=` */
+    events: async (box, userId, req) => answer(await panelEvents(box.panel, userId, subjectOf(req))),
+    /** `?dealId=|leadId=|contactId=&q=&skip=` */
+    messages: async (box, userId, req) => {
+      const params = req.nextUrl.searchParams;
+      const skip = Math.max(0, Number(params.get("skip") ?? 0) || 0);
+      return answer(await panelMessages(box.panel, userId, subjectOf(req), { query: params.get("q"), skip }));
+    },
+    /** `?dealId=|leadId=|contactId=` */
+    signals: async (box, userId, req) => answer(await panelSignals(box.panel, userId, subjectOf(req))),
+    status: async (box, userId) => json(await mailboxStatus(box.name, userId)),
+  },
+  POST: {
+    disconnect: async (box, userId) => {
+      await box.disconnect(userId);
+      return json({ ok: true });
+    },
+    import: async (box, userId, req) => {
+      if (!box.panel.enabled()) return json({ error: box.panel.offError }, 503);
+      const parsed = importSchema.safeParse(await req.json().catch(() => null));
+      if (!parsed.success) return json({ error: "invalid body" }, 400);
+      return answer(await panelImport(box.panel, userId, parsed.data));
+    },
+    /** A real provider only. */
+    "import-photos": async (box, userId) => {
+      if (!box.panel.enabled()) return json({ error: box.panel.offError }, 503);
+      const result = await importPhotos(box.panel, userId);
+      return result === "not_connected" ? json({ error: "not_connected" }, 409) : json(result);
+    },
+  },
+};
+
+export type MailboxRouteContext = { params: Promise<{ provider: string; call: string }> };
+
+/** For somebody signed in whom the access feed still allows. */
+export async function mailboxRoute(method: "GET" | "POST", req: NextRequest, ctx: MailboxRouteContext): Promise<NextResponse> {
+  const { provider, call } = await ctx.params;
+  const known = Object.hasOwn(MAILBOXES, provider) && (Object.hasOwn(CALLS.GET, call) || Object.hasOwn(CALLS.POST, call));
+  if (!known) return json({ error: "not found" }, 404);
+  if (!Object.hasOwn(CALLS[method], call)) return new NextResponse(null, { status: 405 });
+  const user = await getAllowedUser();
+  if (!user) return json({ error: "unauthorized" }, 401);
+  return CALLS[method][call]!(MAILBOXES[provider as Mailbox["name"]], user.id, req);
 }

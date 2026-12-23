@@ -18,21 +18,20 @@ import {
   useChordSubmit,
 } from "@/packages/brand/react/submit-chord";
 
-/** Decline requires a reason (spec §5); one decline closes the document. */
+/** One decline closes the document. */
 export default function DeclineDialog({
   approver = false,
   onDecline,
   onClose,
 }: {
-  /** An approver declines to approve, not to sign: the menu item that opens this says so, and so does the dialog. */
+  /** An approver declines to approve, not to sign, and the dialog says so. */
   approver?: boolean;
   onDecline(reason: string): Promise<void>;
   onClose(): void;
 }) {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
-  // Cmd/Ctrl+Enter declines. Guarded on the same condition the button is, so
-  // the chord cannot post the empty reason the spec requires (§5).
+  // The same condition as the button, so the Cmd/Ctrl+Enter chord cannot post an empty reason.
   const canDecline = !busy && reason.trim().length > 0;
   const onChordKeyDown = useChordSubmit(canDecline && (() => void decline()));
 

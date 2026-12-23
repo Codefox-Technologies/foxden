@@ -1,14 +1,7 @@
 /**
- * One-shot operator lever: link the calls stored with nobody to whoever owns
- * the number now (their mobile, direct line, HQ line or company number, by
- * `matchCallNumber`'s rule). The worker runs the same sweep hourly
- * (`call.relink_unmatched`) and the admin `relink_calls` MCP tool runs it on
- * demand; this is for an instance without a worker, or right after
- * `scripts/renormalize-phones.ts`. Idempotent: a call already linked is skipped.
- *
- * Email history is NOT swept here: the Google auto-sync's first-run backfill
- * already pulls 90 days of mail for every contact that exists at a rep's first
- * sync, so existing contacts get their correspondence on deploy automatically.
+ * Link the calls stored with nobody to whoever owns the number now (`matchCallNumber`). The worker sweeps
+ * hourly (`call.relink_unmatched`); this is for an instance without a worker, or right after
+ * `scripts/renormalize-phones.ts`. Safe to run again.
  *
  *   source .env && npx tsx scripts/relink-orphan-calls.ts [--dry-run]
  */

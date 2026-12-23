@@ -1,6 +1,5 @@
 import { LISTS_MESSAGES, type ListsMessages } from './messages/lists.ts';
 
-/** Fennec's reorder arithmetic, independent of React, pointer events and saving. */
 export function moveItem<T>(items: readonly T[], from: number, to: number): T[] {
   const next = [...items];
   if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || from >= items.length || to < 0 || to >= items.length || from === to) return next;

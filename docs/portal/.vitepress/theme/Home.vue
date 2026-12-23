@@ -52,7 +52,8 @@ function openSearch() {
           <h1 class="fx-hero__title">Use, run and build on Foxden</h1>
           <p class="fx-hero__lead">
             The business suite you host on your own server: a CRM, meeting notes, e-signatures, forms, support chat,
-            calls and documents, with one sign-in and one connection for AI assistants.
+            calls, documents, marketing and boards for your team's work, with one sign-in and one connection for AI
+            assistants.
           </p>
           <button type="button" class="fx-hero__search" @click="openSearch">
             <span v-html="svg('search', 18)" />

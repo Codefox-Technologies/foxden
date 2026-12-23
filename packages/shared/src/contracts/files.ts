@@ -1,7 +1,6 @@
 /**
- * Fetching a file that lives in another product, and verifying that request on the owner.
- * A `FileRef` grants nothing; the request is signed with the pair's own event secret (the identity
- * service is never on the per-request path). The owner authorizes; `requestedBy` is audit-only.
+ * A `FileRef` grants nothing. The request is signed with the pair's own event secret; the owner authorizes, and
+ * `requestedBy` is audit-only.
  */
 
 import { signBody, signedGatewayPayload, SIGNATURE_HEADER, verifySignature } from "./hmac.ts";
@@ -16,10 +15,9 @@ export const FILE_FETCH_TIMEOUT_MS = 15_000;
 export const REQUESTED_BY_HEADER = "x-codefox-requested-by";
 
 /**
- * The requester's own signature (Cape full review, security M11): without it the owner's log named whoever the
- * header claimed. A header of its own rather than a wider main signature, so an owner that does not know it accepts
- * the request unchanged and neither end has to deploy first. Still audit only: it proves which name the consumer
- * attached, never that the name may read anything.
+ * Without it the owner's log names whoever the header claimed. A header of its own, so an owner that does not know
+ * it still accepts the request. Audit only: it proves which name the consumer attached, never that the name may
+ * read anything.
  */
 export const REQUESTED_BY_SIGNATURE_HEADER = "x-codefox-requested-by-signature";
 
@@ -45,8 +43,8 @@ export type FileFetchCode = (typeof FILE_FETCH_CODES)[number];
 const CODES = new Set<string>(FILE_FETCH_CODES);
 
 /**
- * The body slot carries the org, so a captured header can't be replayed for another tenant.
- * The owner must build the identical string.
+ * The body slot carries the org, so a captured header can't be replayed for another tenant. The owner must build
+ * the identical string.
  */
 export function fileFetchPayload(
   timestamp: string,
@@ -57,10 +55,7 @@ export function fileFetchPayload(
   return signedGatewayPayload(timestamp, app, pathWithQuery, orgId);
 }
 
-/**
- * What the requester signature covers: the same request (timestamp, app, path, org) and the name. The prefix keeps it
- * from ever equalling a main signature's string.
- */
+/** The same request and the name. The prefix keeps it from ever equalling a main signature's string. */
 export function requestedByPayload(
   timestamp: string,
   app: AppId,
@@ -164,10 +159,7 @@ export async function fetchFile(options: FetchFileOptions): Promise<FetchFileRes
   };
 }
 
-/**
- * Reads the body chunk by chunk and aborts past the cap (`arrayBuffer()` would allocate first).
- * `null` means over the cap.
- */
+/** Aborts past the cap (`arrayBuffer()` would allocate first). `null` means over the cap. */
 async function readCapped(response: Response): Promise<Uint8Array | null> {
   const declared = Number(response.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > FILE_FETCH_MAX_BYTES) return null;

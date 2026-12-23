@@ -1,15 +1,12 @@
-/**
- * The notification rules' vocabulary (`rules.ts`), pure so the bell on the
- * screen and the MCP tools share it with the service.
- */
+/** Pure, so the bell on the screen can import it. */
 export const NOTIFICATION_EVENTS = ["new_lead", "repeat_enquiry", "referral", "partner_lead", "missed_call", "outreach_move"] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
 export const AUDIENCES = ["everyone", "owner", "admins", "nobody"] as const;
 export type Audience = (typeof AUDIENCES)[number];
 
-/** Email is reserved for the email port: the CHECK takes it, no event sends it yet. */
-export const CHANNELS = ["push", "email"] as const;
+/** The CHECK takes email, but no event sends it yet. */
+const CHANNELS = ["push", "email"] as const;
 
 /** The three events a person's own new-lead switch takes them off. */
 export const LEAD_EVENTS: readonly NotificationEvent[] = ["new_lead", "repeat_enquiry", "referral"];

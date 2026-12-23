@@ -38,17 +38,9 @@ import { STAGE_KEY } from "@/modules/leads/stage-roles";
 import { contactNameLike } from "@/modules/search/name";
 
 /**
- * More than one person on an opportunity.
- *
- * Bastian: "Kofi and Tomas sat with us, I converted Kofi into an
- * opportunity and want to do the same with Tomas but don't want my stats saying
- * there's two opportunities or Pulse potentially creating a duplicate opportunity
- * for the same company."
- *
- * So attaching a lead here does what converting it would have done — the lead
- * ends up `converted` and pointed at this deal, and its history moves onto this
- * deal — except that no second deal is created. One opportunity, both people, one
- * row in the pipeline.
+ * Attaching a lead does what converting it would have done (it ends up `converted`, points at this deal,
+ * and its history moves here), except that no second deal is created: two people from one company must not
+ * count as two opportunities.
  */
 
 interface DealContactRow {
@@ -58,13 +50,13 @@ interface DealContactRow {
   jobTitle: string | null;
   email: string | null;
   phone: string | null;
-  /** The lead they arrived on, if any — so the card can link back to it. */
+  /** The lead they arrived on, if any. */
   leadId: string | null;
   addedByName: string | null;
   createdAt: Date;
 }
 
-/** The extra people on a deal, oldest first. Never includes the primary contact. */
+/** Never includes the primary contact. Oldest first. */
 export async function listDealContacts(db: DbOrTx, dealId: string): Promise<DealContactRow[]> {
   return db
     .select({
@@ -86,17 +78,8 @@ export async function listDealContacts(db: DbOrTx, dealId: string): Promise<Deal
 }
 
 /**
- * The open opportunity a person's calls, meetings and signed documents belong on.
- *
- * Attaching someone moves the history they already had onto the deal. Everything
- * they do afterwards has to land there too, or the feature only fixes the past:
- * Tomas's next call went on his contact timeline while Kofi's went on the
- * opportunity, because live attribution keyed on `deals.contact_id` alone.
- *
- * Being the deal's primary contact outranks being attached to it — someone filed
- * under their own opportunity keeps it even while they sit on a second one as an
- * extra name. Oldest open deal breaks the rest, which is the tie-break each call
- * site used before they shared this one.
+ * Where a person's calls, meetings and signed documents belong. Being the deal's primary contact outranks
+ * being attached to it; the oldest open deal breaks a tie.
  */
 export async function openDealForContact(
   db: DbOrTx,
@@ -120,13 +103,9 @@ export async function openDealForContact(
 }
 
 /**
- * Every deal a signed SOW from these people could be for — as its primary
- * contact or attached — oldest first: the open ones, and the won ones that
- * never had an SOW stamped (won by hand before the signature was heard of).
- * Where `openDealForContact` picks one, this is for the case that must refuse
- * to pick: a signed SOW whose signers span two opportunities (play 18). Leaving
- * the won-by-hand deal out would make its own SOW look like the only candidate
- * for the signer's NEXT deal, and stamp that one instead.
+ * Oldest first: the open deals, and the won ones with no SOW stamped (won by hand first). For the case
+ * that must refuse to pick: a signed SOW whose signers span two opportunities. Leaving the won-by-hand
+ * deal out would stamp its SOW on the signer's next deal.
  */
 export async function sowCandidateDeals(
   db: DbOrTx,
@@ -152,24 +131,10 @@ export async function sowCandidateDeals(
 export class DealContactError extends Error {}
 
 /**
- * Attach a person to an opportunity — by lead, or by contact directly.
- *
- * Exactly one of `leadId` / `contactId`. A lead brings four side effects, all of
- * them the ones converting it would have had:
- *
- * 1. it becomes `converted` and points at THIS deal, so it leaves the open-leads
- *    queue and the funnel counts it once;
- * 2. its previous status is kept on the join row, so detaching can put it back
- *    exactly rather than guessing at a stage;
- * 3. the activity logged during that lead's life moves onto this deal, bounded
- *    the same way `qualifyLead` bounds it — this lead's era only, and never a
- *    partnership-workflow row;
- * 4. the partner who introduced it is credited on the deal — unless the deal
- *    already credits someone else, which is flagged for a human rather than
- *    resolved either way.
- *
- * Idempotent: attaching someone already on the deal changes nothing and reports
- * it, rather than erroring or writing a second row.
+ * Exactly one of `leadId` and `contactId`. A lead becomes `converted` and points at this deal; its
+ * previous status is kept on the join row, so detaching restores it exactly; the activity of that lead's
+ * era moves here, never a partnership row; and its partner is credited, unless the deal credits someone
+ * else, which is flagged for a human. Idempotent.
  */
 export async function addDealContact(
   tx: DbOrTx,
@@ -186,10 +151,8 @@ export async function addDealContact(
     .limit(1);
   if (!deal) throw new DealContactError("Opportunity not found.");
 
-  // Take the row lock before reading the status, the way `qualifyLead` and
-  // `advanceLeadStatus` do. Without it two concurrent attaches — or an attach
-  // racing a real conversion — both read "not converted", and the second write
-  // silently overwrites the first lead→deal pointer.
+  // Lock before reading the status, as `qualifyLead` does, or two concurrent attaches would both read "not
+  // converted" and the second would overwrite the first's pointer.
   const lockLead = async (id: string) => {
     await tx.execute(dsql`SELECT id FROM ${leads} WHERE id = ${id} FOR UPDATE`);
     const [row] = await tx
@@ -212,14 +175,8 @@ export async function addDealContact(
     lead = await lockLead(input.leadId);
     if (!lead) throw new DealContactError(renameLead("Lead not found.", (await getSettings(tx)).leadNoun));
   } else {
-    // A person with an open lead is offered by the picker twice — once as a lead
-    // and once as a contact — and the two entries are indistinguishable to read.
-    // Picking the contact one used to attach them WITHOUT touching the lead,
-    // which left it sitting in the open queue for someone to convert later into
-    // exactly the second opportunity this feature exists to prevent. So a bare
-    // contact id resolves to their open lead when they have one, and the caller
-    // gets the same outcome either way. That covers MCP too, where there is no
-    // picker to fix.
+    // A bare contact id resolves to their open lead when they have one, or that lead would stay in the open
+    // queue for someone to convert into a second opportunity.
     const [open] = await tx
       .select({ id: leads.id })
       .from(leads)
@@ -234,8 +191,8 @@ export async function addDealContact(
     if (open) lead = await lockLead(open.id);
   }
 
-  // A disqualified lead is a decision someone made; attaching must not quietly
-  // reverse it into "converted". `qualifyLead` gates on the same terminal states.
+  // Disqualifying is a decision someone made, and attaching must not quietly reverse it. `qualifyLead` gates
+  // on the same terminal states.
   if (lead && lead.status === STAGE_KEY.disqualified) {
     throw new DealContactError(
       renameLead("That lead was disqualified; requalify it first.", (await getSettings(tx)).leadNoun),
@@ -244,17 +201,15 @@ export async function addDealContact(
 
   const contactId = lead ? lead.contactId : input.contactId!;
 
-  // The primary contact is already on the deal by definition. Saying so is
-  // kinder than a unique-violation, and it is the likeliest mistake to make.
+  // The primary contact is already on the deal; say so rather than raise a unique violation.
   if (contactId === deal.contactId) {
     throw new DealContactError("That person is already the opportunity's main contact.");
   }
 
-  // Carried out of the conversion branch below so the attach's own audit row
-  // names the partner this deal ends up crediting.
+  // Carried out of the branch below so the attach's own audit row names the credited partner.
   let creditedPartnerId: string | null = deal.partnerId;
-  // When this attach is what converts the lead: its opportunity row is written
-  // below, once the attach's own audit row can be named as the proof.
+  // Set when this attach converts the lead: its opportunity row is written below, once the attach's audit
+  // row can be its proof.
   let convertedAt: Date | null = null;
 
   const inserted = await tx
@@ -287,12 +242,11 @@ export async function addDealContact(
       })
       .where(eq(leads.id, lead.id));
 
-    // Converted here as by `qualifyLead`, so its custom values carry the same way (Corwin).
+    // Converted here as by `qualifyLead`, so its custom values carry the same way.
     await carryLeadCustomValues(tx, { leadId: lead.id, dealId: deal.id, contactId: lead.contactId, actorUserId: input.actorUserId });
 
-    // The same bounded sweep `qualifyLead` runs: this lead's era only, and never
-    // a partnership-workflow row. The moved ids are kept on the join row so
-    // detaching can put back these rows and ONLY these — see removeDealContact.
+    // The same bounded sweep as `qualifyLead`: this lead's era only, never a partnership row. The moved ids
+    // are kept on the join row, so detaching puts back these rows and only these.
     const swept = await tx
       .update(activities)
       .set({ dealId: deal.id })
@@ -313,19 +267,10 @@ export async function addDealContact(
         .where(eq(dealContacts.id, inserted[0]!.id));
     }
 
-    // A lead that arrives with a partner arrives with a commission. Converting it
-    // carries that onto the deal; attaching it has to do the same, or the
-    // introduction lands on a deal crediting nobody while the partner's portal
-    // still ticks "Qualified" off the ladder — a milestone reached with no money
-    // behind it. Same resolution `qualifyLead` uses, kind gate included.
-    //
-    // The one case conversion never meets: this deal may already credit someone
-    // else. Re-pointing it is not this operation's call — a confirmed percentage
-    // and its payouts hang off that partner, which is why `setPartnerAttribution`
-    // guards that edit — so the existing credit stands and the disagreement is
-    // flagged and audited, the way disagreeing sources are on convert. The deal
-    // page shows the flag and the portal stops calling the split agreed until a
-    // human decides who introduced this opportunity.
+    // The lead's partner must be credited here too, or the introduction earns nobody a commission; the kind
+    // gate is `qualifyLead`'s. A deal that already credits someone else keeps them, since a confirmed
+    // percentage and payouts hang off that partner (`setPartnerAttribution`): the disagreement is flagged and
+    // audited for a human.
     const referral = await referralPartnerForLead(tx, lead, lead.companyId);
     const credit = referral.partnerId !== null && deal.partnerId === null;
     const conflict =
@@ -377,8 +322,8 @@ export async function addDealContact(
     after: { contactId, leadId: lead?.id ?? null, partnerId: creditedPartnerId },
   });
 
-  // The milestone log, as `qualifyLead` writes it: the lead's rows move to its
-  // company, and the company became an opportunity with this deal.
+  // As `qualifyLead` writes the milestone log: the lead's rows move to its company, and the company became
+  // an opportunity with this deal.
   if (lead && convertedAt) {
     await rekeyLeads(tx, { leadId: lead.id });
     await record(tx, {
@@ -395,15 +340,8 @@ export async function addDealContact(
 }
 
 /**
- * Detach a person, and put their lead back where it was.
- *
- * The restore is exact rather than a guess: the join row kept the status the lead
- * had before attaching. A lead that was already converted when it was attached
- * stored no previous status and is left alone — attaching did not change it, so
- * detaching should not either.
- *
- * The primary contact cannot be detached; that is a different operation (change
- * the deal's contact) with different consequences.
+ * Restores the status the join row kept. A lead already converted when it was attached stored none and is
+ * left alone. The primary contact cannot be detached.
  */
 export async function removeDealContact(
   tx: DbOrTx,
@@ -423,12 +361,8 @@ export async function removeDealContact(
     .limit(1);
   if (!row) return { removed: false };
 
-  // Put the history back where it came from. By id, not by re-running the
-  // sweep's predicate: a re-sweep would also claw back work logged against this
-  // person on this deal AFTER the attach, and would strip the "Lead added to
-  // this Opportunity" row the attach itself wrote. Without this, a mis-attach is
-  // permanent — the rows keep pointing at the wrong deal, and a later proper
-  // conversion finds nothing to move because they are no longer deal-less.
+  // By id, not by re-running the sweep's predicate, which would also take back work logged on this deal
+  // after the attach.
   const swept = row.sweptActivityIds ?? [];
   if (swept.length > 0) {
     await tx
@@ -448,12 +382,11 @@ export async function removeDealContact(
         qualifiedAt: null,
         updatedAt: new Date(),
       })
-      // Only if it is still pointed at THIS deal — if someone has since converted
-      // it properly, that is the newer truth and detaching must not undo it.
+      // Only if it still points at this deal: a proper conversion since is the newer truth.
       .where(and(eq(leads.id, row.leadId), eq(leads.qualifiedDealId, input.dealId)))
       .returning({ id: leads.id });
-    // The attach converted it, so its opportunity row goes with the conversion
-    // it proved: the rows whose proof is an attach of this lead to this deal.
+    // The opportunity rows whose proof is an attach of this lead to this deal go with the conversion they
+    // proved.
     if (reverted.length > 0) {
       const attaches = await tx
         .select({ id: auditEvents.id })
@@ -484,17 +417,11 @@ export async function removeDealContact(
 }
 
 /**
- * What converting a lead can do instead of minting another opportunity (Bastian,
- * three people from one Midfin meeting, converted one by one, became
- * three Qualified opportunities where he wanted one carrying all three).
- *
- * - `opportunities`: the open ones at the lead's company (the lead's, else its
- *   person's), and any the person is already on; oldest first.
- * - `meetingMates`: the other open leads at that company who sat a discovery
- *   meeting with this one (`meetingKey`: one calendar event at one time, else
- *   one company at one time), a recorded miss on either side left out.
- * - `suggestedDealId`: the only open opportunity, else the only one already
- *   carrying somebody from that meeting, else none (the person picks).
+ * What converting a lead can do instead of making another opportunity. `opportunities`: the open ones at
+ * the lead's company (its own, else its person's) and any the person is on, oldest first. `meetingMates`:
+ * the other open leads there who sat a discovery meeting with this one (`meetingKey`), a recorded miss
+ * left out. `suggestedDealId`: the only open opportunity, else the only one carrying somebody from that
+ * meeting, else none.
  */
 export interface ConvertChoices {
   opportunities: Array<{ id: string; title: string; stage: string; people: string[] }>;
@@ -546,8 +473,7 @@ export async function convertChoices(db: DbOrTx, leadId: string): Promise<Conver
     people: [o.primary, ...extra.filter((e) => e.dealId === o.id).map((e) => e.name)],
   }));
 
-  // The meetings this lead sat (or has not missed), then everybody else at the
-  // company on one of them.
+  // The meetings this lead sat or has not missed, then everybody else at the company on one of them.
   const meeting = {
     id: discoveryMeetings.id,
     googleEventId: discoveryMeetings.googleEventId,
@@ -585,7 +511,7 @@ export async function convertChoices(db: DbOrTx, leadId: string): Promise<Conver
         .map((m) => [m.leadId, { leadId: m.leadId, name: m.name }]),
     ).values(),
   ];
-  // ponytail: "clearly the match" = the only open opportunity a meeting mate was converted into.
+  // Only when meeting mates were converted into one single open opportunity.
   const matched = new Set(sat.map((m) => m.dealId).filter((id) => id && opportunities.some((o) => o.id === id)));
   const suggestedDealId =
     opportunities.length === 1 ? opportunities[0]!.id : matched.size === 1 ? ([...matched][0] as string) : null;
@@ -593,10 +519,9 @@ export async function convertChoices(db: DbOrTx, leadId: string): Promise<Conver
 }
 
 export interface DealContactOption {
-  /** `lead:<id>` or `contact:<id>` — the form posts this verbatim. */
+  /** `lead:<id>` or `contact:<id>`; the form posts this as it is. */
   value: string;
   label: string;
-  /** Same company as the deal. Those are the ones being looked for. */
   sameCompany: boolean;
 }
 
@@ -607,21 +532,9 @@ interface DealContactPicker {
 }
 
 /**
- * Who can be added to this opportunity.
- *
- * Open leads first, because that is the case Bastian described — a second person
- * from the same meeting who has their own lead row. Contacts follow, for the
- * people who never came in as one.
- *
- * Same-company entries are flagged rather than filtered: Tomas is at Fairview
- * Promotions like Kofi, so he should be at the top, but the picker must not
- * refuse someone whose company was recorded differently or not at all.
- *
- * Ordering alone is not enough to find anybody on a real database. Past a few
- * hundred people the cap cuts the list before Tomas's letter comes up and there
- * is no way to reach him, so the search narrows it in the database rather than in
- * the rendered `<select>`, and a cut list says it was cut instead of pretending
- * to be everyone.
+ * Open leads first, then contacts. Same-company entries are flagged, not filtered: a company may be
+ * recorded differently or not at all. The search runs in the database, because past the cap the rendered
+ * list would not hold everyone, and a cut list says it was cut.
  */
 export async function dealContactOptions(
   db: DbOrTx,
@@ -644,7 +557,7 @@ export async function dealContactOptions(
   const name = dsql<string>`trim(coalesce(${contacts.firstName}, '') || ' ' || coalesce(${contacts.lastName}, ''))`;
   const sameCompany = dsql<boolean>`${contacts.companyId} IS NOT DISTINCT FROM ${deal.companyId}`;
 
-  // The same fields the option label shows, so what you typed is what you read.
+  // The same fields the option label shows.
   const q = filters.search?.trim();
   const matches = q
     ? or(
@@ -654,8 +567,7 @@ export async function dealContactOptions(
       )
     : undefined;
 
-  // One row past the cap: enough to know the list was cut without paying for a
-  // count, and without calling 200 exact matches "truncated".
+  // One row past the cap: enough to know the list was cut without paying for a count.
   const leadRows = await db
     .select({ id: leads.id, name, company: companies.name, sameCompany })
     .from(leads)
@@ -672,9 +584,7 @@ export async function dealContactOptions(
     .orderBy(desc(sameCompany), leads.createdAt)
     .limit(limit + 1);
 
-  // Anyone with an open lead is offered ABOVE as a lead. Offering them here too
-  // gives two entries that read the same and behave differently, so the contact
-  // list excludes them.
+  // Anyone with an open lead is offered above as a lead, so the contact list excludes them.
   const hasOpenLead = db
     .select({ contactId: leads.contactId })
     .from(leads)
@@ -717,19 +627,10 @@ export async function dealContactOptions(
 }
 
 /**
- * The deal a Corsac document belongs on, for the person who opened or signed it.
- *
- * Paper Fennec drew (play 17) belongs to the deal it was drawn for, found by the
- * document id — the two systems reconcile without a search. Only a document
- * somebody made by hand in Corsac falls back to the person's open deal.
- *
- * The case that decides it: one buyer on two open opportunities, each with its
- * own NDA. By email alone both documents land on the older one, and the owner
- * of the newer one hears about neither. By document id each lands on its own
- * deal — and so on its own pipeline's brand — whether that deal is open or not.
- *
- * Opened and signed both come through here, so a document's view and its
- * signature always land on the same record.
+ * Paper Fennec drew belongs to the deal it was drawn for, found by document id, open or not; only a
+ * document made by hand in Corsac falls back to the person's open deal. By email alone, one buyer's two
+ * NDAs would both land on the older deal. Opened and signed both come through here, so they always land on
+ * the same record.
  */
 export async function dealForCorsacDocument(
   db: DbOrTx,

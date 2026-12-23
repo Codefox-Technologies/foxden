@@ -14,12 +14,9 @@ import { setCustomFieldValueAction } from "./custom-field-actions";
 import { enforceRequired, RequiredFieldsError, type MissingField } from "@/modules/data-model/required";
 
 /**
- * A card dropped on another column of a list's board (Corwin): the
- * field set through the very action its record page saves it with, so the
- * checks, the refusal and the audit row are the page's. A lead's stage moves
- * through the stage bar's service, by the ladder's rules: only to a column the
- * board offers, a move back carrying the person's answer to "Was the earlier
- * move a mistake?".
+ * A card dropped on another column, saved by the action its record page uses, so the checks and the audit
+ * row are the same. A lead's stage follows the ladder's rules, a move back carrying the answer to "Was the
+ * earlier move a mistake?".
  */
 export async function moveBoardCardAction(
   list: BoardList,
@@ -32,8 +29,7 @@ export async function moveBoardCardAction(
   if (!isBoardList(list)) return { error: "That list has no board." };
   const target = (await boardFields(db, list)).find((f) => f.key === field);
   const option = target?.options.find((o) => o.value === value);
-  // Only a column the board lets you drop on: an archived option or a stage
-  // reached from the lead's page is refused here as it is on screen.
+  // Only a column the board lets you drop on: refused here as it is on screen.
   if (!target || (value === EMPTY ? !target.clearable : !option?.droppable)) {
     return { error: "A card can't be moved there. Change it on its page." };
   }
@@ -45,7 +41,6 @@ export async function moveBoardCardAction(
         await enforceRequired(tx, "lead", recordId);
       });
     } catch (err) {
-      // The sentence and the fields, for the board's fill-in popup (Corwin).
       if (err instanceof RequiredFieldsError) return { error: err.message, missing: err.missing };
       return actionError(err, "Could not move the lead.");
     }

@@ -4,39 +4,19 @@ import { NON_PROVISIONABLE_DOMAINS, domainOf, normalizeEmail } from "../tenancy/
 import type { DirectorySnapshot, DirectoryUser } from "./types.ts";
 
 /**
- * Turn a directory snapshot, the operator's rules and the people a consumer
- * already has into the writes that make them agree — and the rows that cannot
- * be decided safely.
- *
- * Pure: no database, no clock, no network. The consumer owns the tables and
- * applies the actions; this module decides.
- *
- * **One person per email.** Matching is by normalised email. An existing
- * person with the address is updated, never duplicated; two directory users
- * with one address are a problem, not two people. The provider's subject is
- * bound onto a person only when the tenant has proved it owns the address's
- * domain — otherwise a tenant could set a member's `mail` to somebody else's
- * address and take over their account (the nOAuth pattern `../auth/entra.ts`
- * refuses at sign-in).
- *
- * **The directory only ever undoes what the directory did.** It revokes a
- * grant only when the grant is rule-sourced, and reactivates a person only
- * when it was the directory that suspended them. A grant or a suspension an
- * operator made by hand is never touched.
- *
- * **Problems skip rows, not the run.** Unlike the one-shot importer
- * (`products/admin/apps/auth/src/modules/import/service.ts`), a sync runs
- * again tomorrow: a row with a problem is reported and left exactly as it is,
- * and every other row applies.
- *
+ * Turns a directory snapshot, the operator's rules and the current people into writes, and the rows that cannot be
+ * decided safely. Pure.
+ * - Matching is by normalised email. The provider's subject is bound only when the tenant proved it owns the
+ * address's domain, or a tenant could set a member's `mail` to somebody else's address and take over their
+ * account.
+ * - The directory only undoes what the directory did: a grant or suspension made by hand is never touched.
+ * - A row with a problem is reported and left as it is; every other row applies.
  * Applying the actions and planning again yields no actions.
  */
 
 /**
- * Members of `groupId` (or every active directory user, for `"*"`) get `role`
- * in `app`. `role` is the app's own word, checked against its vocabulary and
- * never mapped across apps. Rules are ordered: when two give one person a role
- * in the same app, the first wins.
+ * Members of `groupId` (or every active user, for `"*"`) get `role` in `app`, in that app's own word. Rules are
+ * ordered: the first that gives a person a role in an app wins.
  */
 export interface DirectoryRule {
   groupId: string;
@@ -55,9 +35,8 @@ export interface CurrentGrant {
 export interface CurrentPerson {
   email: string;
   /**
-   * The subject of THIS provider bound to the person, or null. A bound person
-   * is one the directory speaks for: suspended when the directory disables
-   * them or drops them.
+   * The subject of THIS provider bound to the person, or null. A bound person is suspended when the directory
+   * disables or drops them.
    */
   subject: string | null;
   status: "active" | "suspended";
@@ -80,11 +59,7 @@ export type DirectoryAction =
   /** Lift a suspension the directory made, now that the user is active again. */
   | { kind: "reactivate"; email: string };
 
-/**
- * Every way the planner declines a row, as a closed set — codes an operator
- * reads in a report and a runbook documents. Names follow the importer's where
- * the meaning is the same.
- */
+/** Every way the planner declines a row, as codes an operator reads. */
 export const DIRECTORY_PROBLEM_CODES = [
   /** The address is on a freemail/disposable domain. */
   "freemail_domain",
@@ -123,8 +98,7 @@ export function planDirectorySync(input: {
   const actions: DirectoryAction[] = [];
   const problems: DirectoryProblem[] = [];
 
-  // Rules: an app with any invalid rule is frozen, so a typo cannot revoke
-  // everything the valid rules used to give.
+  // An app with any invalid rule is frozen, so a typo cannot revoke everything the valid rules used to give.
   const frozen = new Set<AppId>();
   for (const rule of input.rules) {
     if (!isRoleValid(rule.app, rule.role)) {

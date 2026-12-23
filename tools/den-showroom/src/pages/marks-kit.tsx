@@ -1,23 +1,23 @@
 import { useState, type ReactNode } from "react";
-import { Age, Dot, LogoTile, Tag, Threshold, Urgency, type TagHue } from "@brand/react/Marks";
+import { Dot, LogoTile, Tag, Threshold, Urgency, type TagHue } from "@brand/react/Marks";
 import { Avatar, AvatarStack, Person, type AvatarSize } from "@brand/react/Avatar";
 import { PERSON_HUES } from "@brand/react/person-hues";
 import { Button, Card, Chip, type ChipTone } from "@brand/react/controls";
 import { CardBody, CardHeader } from "@brand/react/Card";
 import { Icon, type IconName } from "@brand/react/icons";
-import { Menu, MenuButton, MenuCheckboxItem, MenuContent, MenuItem, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger } from "@brand/react/Popover";
+import { Menu, MenuButton, MenuContent, MenuItem, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger } from "@brand/react/Popover";
 import { Force, InUse, Page, Section, Specimen } from "../kit";
 import { markUrl } from "../products";
 import type { PageProps } from "./index";
 import { Preview } from "../examples";
+import { PlacesStates } from "./home-demos";
 import { CodefoxByline, CodefoxWordmark, ProductLockup, ProductMark } from "@brand/react/Lockup";
 import { SuiteHead } from "@brand/react/SuiteHead";
+import { madeInApp } from "@brand/react/made-in-app";
+import { AppAction, AppNote, AppRecord, AppsJoined, FromApp } from "@brand/react/OtherApp";
 import { HeadToy } from "@brand/react/HeadToy";
 
 const categories: Array<[TagHue, string]> = [["blue", "Customer support"], ["teal", "Internal"], ["purple", "External"], ["orange", "Returns"], ["pink", "Personal"], ["green", "Production"], ["yellow", "Research"], ["red", "Marketing"], ["grey", "Other"]];
-const now = Date.parse("2026-10-15T11:21:00Z");
-const hour = 3_600_000;
-const thresholds = { attention: hour, urgent: 4 * hour };
 const avatarSizes: AvatarSize[] = ["xs", "sm", "md", "lg", "xl"];
 const groupings = ["Stage", "Owner", "Brand", "Channel"];
 const longName = "Customer experience research across every Northwind workspace and external partner";
@@ -35,7 +35,7 @@ function SortMenu({ value, onValueChange }: { value: string; onValueChange: (val
     <MenuLabel>Sort forms</MenuLabel><MenuRadioGroup value={value} onValueChange={onValueChange} aria-label="Order">
       {["Recently updated", "Name", "Most responses"].map(option => <MenuRadioItem key={option} value={option}>{option}</MenuRadioItem>)}
     </MenuRadioGroup>
-    <MenuSeparator /><MenuCheckboxItem value="drafts" defaultChecked>Include drafts</MenuCheckboxItem>
+    <MenuSeparator />
   </MenuContent></Menu>;
 }
 
@@ -72,7 +72,7 @@ function MenuForm() {
     <Row><Menu><MenuButton label="Form settings" /><MenuContent aria-label="Form settings">
       <MenuRadioGroup name="group" defaultValue="Stage" aria-label="Group forms by">
         <MenuRadioItem value="Stage">Stage</MenuRadioItem><MenuRadioItem value="Owner">Owner</MenuRadioItem>
-      </MenuRadioGroup><MenuSeparator /><MenuCheckboxItem name="drafts" value="include" defaultChecked>Include drafts</MenuCheckboxItem>
+      </MenuRadioGroup><MenuSeparator />
     </MenuContent></Menu><Button type="reset">Reset</Button><Button type="submit">Save settings</Button></Row>
     <p role="status" className="fx-hint">{result}</p>
   </form>;
@@ -81,7 +81,6 @@ function MenuForm() {
 export function MarksKitPage({ product, v9 }: PageProps) {
   const [group, setGroup] = useState("Stage");
   const [sort, setSort] = useState("Recently updated");
-  const [archived, setArchived] = useState(false);
   const head = <img src={markUrl(product.fox, "head", v9)} alt="" />;
   const forms = [
     { name: "Mobile app waitlist", hue: "teal" as const, status: "Draft", responses: 0 },
@@ -102,7 +101,7 @@ export function MarksKitPage({ product, v9 }: PageProps) {
           </div></CardBody>
         </Card></Specimen>
         <Grid><Specimen caption="Calendar key"><Row><Tag hue="purple" icon={<Icon name="users" />}>External 7</Tag><Tag hue="teal">Internal 9</Tag><Tag hue="pink" icon={<Icon name="user" />}>Personal 1</Tag></Row></Specimen>
-          <Specimen caption="A conversation needs an owner"><Card><CardBody><div style={{ display: "grid", gap: 16 }}><Person name="Fatima Noor" hue="green" size="md" detail="Club kit with our logo" /><Row><Tag hue="teal" variant="plain">Sales and group orders</Tag><Age since={now - 3 * hour - 2 * 60_000} now={now} thresholds={thresholds} /></Row><Threshold>1h reply line</Threshold><Row><Person empty /><Button size="sm">Assign conversation</Button></Row></div></CardBody></Card></Specimen></Grid>
+          </Grid>
       </Section>
     </InUse>
     <Section title="Tag" lede="Names a category, such as a department or a kind of meeting, with a square mark beside its words. A tag never says how something is going; that is a Chip.">
@@ -127,12 +126,6 @@ export function MarksKitPage({ product, v9 }: PageProps) {
         <Specimen caption="Long text, narrow width"><Narrow><Urgency tone="attention">Three conversations are unassigned and need a reply before the visitor leaves</Urgency></Narrow></Specimen>
       </Grid>
     </Section>
-    <Section title="Age" lede="How long something has waited, such as a visitor's reply: gold once it needs attention, red once it is late. Pass the current time from the server so the first render matches.">
-      <Grid>{[0, 24 * 60_000, hour - 1, hour, 4 * hour - 1, 4 * hour, 96 * hour].map(elapsed => <Specimen key={elapsed} caption={elapsed === hour - 1 ? "1ms before attention" : elapsed === 4 * hour - 1 ? "1ms before urgent" : `${elapsed / hour}h elapsed`}><Age since={now - elapsed} now={now} thresholds={thresholds} /></Specimen>)}
-        <Specimen caption="Future event"><Age since={now + hour} now={now} thresholds={thresholds} /></Specimen>
-        <Specimen caption="Missing date, no invented age"><Age since="" now={now} thresholds={thresholds} /><span className="fx-hint">No message received yet</span></Specimen>
-      </Grid>
-    </Section>
     <Section title="Threshold" lede="Labels the line a value is measured against, such as a one-hour reply target. Keep it beside the value it governs."><Grid>
       <Specimen caption="Reply clock"><Threshold>1h reply line</Threshold></Specimen><Specimen caption="Narrow and long"><Narrow><Threshold>4h from the visitor's last message</Threshold></Narrow></Specimen>
     </Grid></Section>
@@ -151,10 +144,30 @@ export function MarksKitPage({ product, v9 }: PageProps) {
         <Specimen caption="Named, standing alone"><ProductMark app="fennec" size={32} alt="Fennec CRM" /></Specimen>
       </Grid>
     </Section>
-    <Section title="SuiteHead" lede="An app's head alone, the app switcher's own art (react/suite-heads.data.ts) with no tile and no ring, for a page that presents the apps themselves, such as the playground's front door. The caller sizes it.">
+    <Section title="SuiteHead" lede="An app's logo: the app switcher's own art (react/suite-heads.data.ts), wherever one app shows another. Bare, or on a small paper tile for a column of apps. A screen that shows its own app draws ProductMark.">
       <Grid>
         <Specimen caption="The suite"><Row>{(["recall", "corsac", "fennec", "pampas", "communications", "cape", "library"] as const).map(id => <SuiteHead key={id} app={id} width={48} height={48} />)}</Row></Specimen>
+        <Specimen caption="On a tile"><Row>{(["recall", "corsac", "fennec", "management"] as const).map(id => <SuiteHead key={id} app={id} tile size={24} />)}</Row></Specimen>
         <Specimen caption="Large, named"><SuiteHead app="recall" alt="Arctic" width={120} height={120} /></Specimen>
+      </Grid>
+    </Section>
+    <Section title="Another app" lede="What one app shows of another, the same everywhere (react/OtherApp.tsx). The other app's logo is the signal: no colour or surface of its own. An app that is not connected is not drawn.">
+      <Grid>
+        <Specimen caption="AppRecord: a record that lives there"><div style={{ display: "grid", gap: 16, width: "100%" }}>
+          <AppRecord app="fennec" name="Northwind renewal" detail="At Proposal, with Priya Raman" href="#fennec" target="_self" />
+          <AppRecord app="communications" name="The export stops at 500 rows" detail="Last activity 2 hours ago" state={<Chip tone="accent">Open</Chip>} href="#support" target="_self" />
+          <AppRecord app="library" name="Security questionnaire" detail="You cannot open this one" />
+        </div></Specimen>
+        <Specimen caption="Small, on one line"><div style={{ display: "grid", gap: 8, width: "100%" }}>
+          <AppRecord app="fennec" size="sm" name="Harbor Logistics" detail="Lead, New" href="#fennec" target="_self" />
+          <AppRecord app="recall" size="sm" place={false} name="Kick-off call" detail="21 Dec 2026" href="#meet" target="_self" />
+        </div></Specimen>
+        <Specimen caption="Long words, narrow"><Narrow><AppRecord app="fennec" name={longName} detail="At Negotiation, with Priya Raman, closing 21 Dec 2026" state={<Chip>Open</Chip>} href="#fennec" target="_self" /></Narrow></Specimen>
+        <Specimen caption="AppAction: a press that goes there"><Row><AppAction app="fennec" variant="primary">Add as a lead</AppAction><AppAction app="fennec" size="sm">Add as a lead</AppAction><AppAction app="cape" size="xs" variant="ghost">Call</AppAction><AppAction app="fennec" loading loadingLabel="Adding…">Add as a lead</AppAction><AppAction app="library" size="sm" href="#library" target="_self">Open the client space</AppAction></Row></Specimen>
+        <Specimen caption="madeInApp: the answer to a press that made something there"><Row><Button size="sm" onClick={() => madeInApp({ app: "fennec", says: "Lead added", name: "Harbor Logistics", href: "#fennec", target: "_self" })}>Lead added</Button><Button size="sm" onClick={() => madeInApp({ app: "corsac", says: "Sent for signature", name: "Mutual NDA" })}>Sent for signature</Button></Row></Specimen>
+        <Specimen caption="FromApp: where it came from"><Row><FromApp app="cape">From a call</FromApp><FromApp app="recall" href="#meet" target="_self">Agreed in Kick-off call</FromApp><FromApp app="pampas" /></Row></Specimen>
+        <Specimen caption="AppsJoined: connected, and not"><Row><AppsJoined apps={["cape", "fennec"]} /><AppsJoined apps={["pampas", "library"]} joined={false} /></Row></Specimen>
+        <Specimen caption="AppNote: when it cannot say"><div style={{ display: "grid", gap: 12 }}><AppNote app="communications" state="asking" /><AppNote app="communications" state="silent" action={<Button size="xs">Try again</Button>} /><AppNote app="recall" state="denied" /></div></Specimen>
       </Grid>
     </Section>
     <Section title="HeadToy" lede="An app's head as a toy, for a page that wants the apps to feel alive (the playground's front door). It leans toward the pointer while on screen, hops when poked by a click, a tap, Enter or Space, turns a full circle every fifth poke, and says one of its lines in a bubble a screen reader hears too. Nothing moves under reduced motion; the bubble still answers.">
@@ -202,6 +215,9 @@ export function MarksKitPage({ product, v9 }: PageProps) {
         {(["accepted", "tentative", "declined", "needsAction"] as const).map(responseStatus => <Specimen key={responseStatus} caption={responseStatus}><Row>{(["member", "invited", "external"] as const).map(tier => <Avatar key={tier} name="Priya Raman" hue="bronze" label="Priya Raman" responseStatus={responseStatus} tier={tier} size="md" />)}</Row></Specimen>)}
       </Grid>
     </Section>
+    <Section title="People and places" lede="Who has come so far as faces, with each place still free left open up to the goal. Without a goal, only the people. Past forty places the count stands alone.">
+      <PlacesStates />
+    </Section>
     <Section title="Chip" lede="Names the state of a record, such as Published, Declined or In progress, with a tone and an icon. A category is a Tag, never a chip."><Grid>
       {(["default", "sm"] as const).map(size => <Specimen key={size} caption={`Size: ${size}`}><Row>{tones.map((tone, index) => <Chip key={tone} tone={tone} size={size} icon={<Icon name={chipIcons[index]!} />}>{["Draft", "Not started", "Scheduled", "Published", "Needs review", "Declined", "In progress"][index]}</Chip>)}</Row></Specimen>)}
     </Grid></Section>
@@ -219,10 +235,6 @@ export function MarksKitPage({ product, v9 }: PageProps) {
         <Specimen caption="Long label, narrow width"><Narrow><Menu><MenuSurface label="Group by"><MenuRadioGroup defaultValue="workspace" aria-label="Group by"><MenuRadioItem value="workspace">{longName}</MenuRadioItem></MenuRadioGroup></MenuSurface></Menu></Narrow></Specimen>
       </Grid>
     </Section>
-    <Section title="MenuCheckboxItem" lede="A menu item that turns an option on or off, such as including drafts. It can keep the menu open so several options change in one visit."><Grid>
-      <Specimen caption="Controlled, live"><Menu><MenuButton label="Display" value={archived ? "Including archived" : "Active only"} /><MenuContent aria-label="Display forms"><MenuCheckboxItem value="archived" checked={archived} onCheckedChange={setArchived} onSelect={event => event.preventDefault()}>Include archived forms</MenuCheckboxItem></MenuContent></Menu></Specimen>
-      {states.map(state => <Specimen key={state} caption={`Checked, ${state}`}><Menu><MenuSurface label="Display"><Force state={state === "rest" ? undefined : state}><MenuCheckboxItem value="drafts" defaultChecked>Include drafts</MenuCheckboxItem></Force><MenuCheckboxItem value="archived">Include archived</MenuCheckboxItem><MenuCheckboxItem value="private" disabled>Private forms, unavailable</MenuCheckboxItem></MenuSurface></Menu></Specimen>)}
-    </Grid></Section>
     <Section title="MenuSub, MenuSubTrigger and MenuSubContent" lede="A menu inside a menu, for a choice that needs its own list, such as the stage to move a deal to. ArrowRight, Enter or Space opens it on its first item; ArrowLeft or Escape goes back to its row. The pointer opens it after a short rest and can cross to it on a diagonal."><Grid>
       <Specimen caption="Live, with a nested submenu"><DealMenu /></Specimen>
       {[...states, "open"].map(state => <Specimen key={state} caption={state === "open" ? "Row, submenu open" : `Row, ${state}`}><Menu><MenuSurface label="Deal actions"><MenuItem>Open deal</MenuItem><MenuSub open={state === "open"}><Force state={state === "rest" || state === "open" ? undefined : state}><MenuSubTrigger>Move to stage</MenuSubTrigger></Force></MenuSub><MenuSub><MenuSubTrigger disabled>Merge into</MenuSubTrigger></MenuSub></MenuSurface></Menu></Specimen>)}

@@ -8,8 +8,8 @@
 #
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/Codefox-Technologies/foxden/main/products/arctic/scripts/install.sh | sudo bash
-# or, from a checkout:
-#   sudo bash scripts/install.sh
+# or, from a checkout (it asks sudo for root itself when it needs it):
+#   bash scripts/install.sh
 #
 # Prompts for:
 #   - Public domain (e.g. meet.example.com — DNS must already point at this box)
@@ -35,10 +35,10 @@ set -euo pipefail
 # ---------------------------------------------------------------------------
 INSTALL_DIR="${INSTALL_DIR:-/opt/recall}"
 # One canonical compose file (docker-compose.yml, named explicitly so a stray
-# override file can never join the stack); the optional edge (caddy) and
-# one-click updater ride compose profiles that this installer turns on via
-# COMPOSE_PROFILES in the .env, and passes explicitly on its own bring-up as
-# belt-and-braces.
+# override file can never join the stack); the optional edge (caddy) rides a
+# compose profile that this installer turns on via COMPOSE_PROFILES in the
+# .env, and passes explicitly on its own bring-up as belt-and-braces. Updates
+# are the box updater's, which `foxden` installs; this script does not.
 # Where the staged files are fetched from: the public repository, whose compose
 # file names the public images (FL-40; the repository's name must equal
 # tools/foxden/src/public-release.json, which
@@ -61,7 +61,17 @@ done
 # ---------------------------------------------------------------------------
 # Preflight — root, OS, terminal, ports.
 # ---------------------------------------------------------------------------
-[[ $EUID -eq 0 ]] || { echo "run as root (sudo bash $0)" >&2; exit 1; }
+# Not root: ask for it here rather than sending the operator off to become root. Run from a file, the script
+# re-runs itself through sudo (which prompts for the password only if it needs one); piped, there is no file to
+# re-run, so the one-liner itself carries the sudo.
+if [[ $EUID -ne 0 ]]; then
+  if [[ -f "$0" ]] && command -v sudo >/dev/null; then
+    echo "Installing Arctic writes $INSTALL_DIR and runs docker, which needs root; asking sudo for it." >&2
+    exec sudo -- bash "$0" "$@"
+  fi
+  echo "this installer needs root: pipe it to sudo bash, as in the header (curl -fsSL <url> | sudo bash)" >&2
+  exit 1
+fi
 command -v apt-get >/dev/null || { echo "this installer targets Debian/Ubuntu (apt-based)" >&2; exit 1; }
 
 # Under the documented `curl ... | sudo bash`, stdin IS the script — every
@@ -74,7 +84,7 @@ if [[ ! -t 0 ]]; then
   else
     echo "error: this installer prompts for its configuration, but there is no" >&2
     echo "terminal to read the answers from. Run it from an interactive shell," >&2
-    echo "or download it first: curl -fsSLO <url>; sudo bash install.sh" >&2
+    echo "or download it first: curl -fsSLO <url>; bash install.sh" >&2
     exit 1
   fi
 fi
@@ -231,7 +241,7 @@ rm -f "$INSTALL_DIR/docker-compose.deploy.yml" "$INSTALL_DIR/docker-compose.stt.
 # Keep-lean, part 2: the daily disk-guard (image retention + weekly clean).
 # Catches cruft between updates and long no-update gaps. Never touches meeting
 # recordings (the only copy lives in the bot-recordings volume). The updater
-# sidecar deliberately never prunes. On a box where scripts/host-disk-guard.sh
+# updater deliberately never prunes. On a box where scripts/host-disk-guard.sh
 # is scheduled the guard defers to it; otherwise it runs the fleet's retention
 # rule, scoped to this stack when /usr/local/sbin/prune-images.sh is absent —
 # never an unscoped `docker image prune -a`. See scripts/disk-guard.sh.
@@ -285,7 +295,7 @@ if [[ -f "$ENV_FILE" && $FORCE_REGEN_ENV -ne 1 ]]; then
   # secrets. STACK_NAME must match what the running stack was created as,
   # which the compose default has always pinned.
   seed_kv STACK_NAME "codefox-recall"
-  seed_kv COMPOSE_PROFILES "tls,updater"
+  seed_kv COMPOSE_PROFILES "tls"
   seed_kv ARCTIC_DOMAIN "$DOMAIN"
   seed_kv ARCTIC_ACME_EMAIL "$ADMIN_EMAIL"
   seed_kv ARCTIC_BASIC_AUTH_USER "$BASIC_AUTH_USER"
@@ -302,7 +312,8 @@ if [[ -f "$ENV_FILE" && $FORCE_REGEN_ENV -ne 1 ]]; then
   grep -q '^ARCTIC_SETUP_TOKEN=..*' "$ENV_FILE" || seed_kv ARCTIC_SETUP_TOKEN "$(openssl rand -hex 32)"
   # No ARCTIC_UPDATER_URL to seed: docker-compose.yml sets it on the app
   # service as a literal (http://updater:9010/cgi-bin), so a pre-consolidation
-  # .env without one still reaches the sidecar.
+  # .env without one still reaches the box updater. This script does not
+  # install that updater: `foxden` does (one container per box).
 else
   echo "== Generating fresh .env with new secrets =="
   # Start from the example and substitute values in place — preserves the
@@ -316,7 +327,7 @@ else
   seed_kv APP_URL "https://$DOMAIN"
   seed_kv ADMIN_EMAILS "$ADMIN_EMAIL"
   seed_kv STACK_NAME "codefox-recall"
-  seed_kv COMPOSE_PROFILES "tls,updater"
+  seed_kv COMPOSE_PROFILES "tls"
   seed_kv ARCTIC_DOMAIN "$DOMAIN"
   seed_kv ARCTIC_ACME_EMAIL "$ADMIN_EMAIL"
   seed_kv ARCTIC_BASIC_AUTH_USER "$BASIC_AUTH_USER"
@@ -348,8 +359,8 @@ fi
 echo
 echo "== Pulling images and starting the stack =="
 cd "$INSTALL_DIR"
-docker compose -f docker-compose.yml --profile tls --profile updater pull
-docker compose -f docker-compose.yml --profile tls --profile updater up -d --remove-orphans
+docker compose -f docker-compose.yml --profile tls pull
+docker compose -f docker-compose.yml --profile tls up -d --remove-orphans
 
 # ---------------------------------------------------------------------------
 # Success — tell the operator what to do next.

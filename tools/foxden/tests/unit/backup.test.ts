@@ -1,6 +1,8 @@
 import "../support/pin-terminal.ts";
 import { describe, expect, test } from "bun:test";
 import { newestBackupSet, newestOf, parseArtifactListing, run, type BackupDeps } from "../../src/commands/backup.ts";
+import { run as backupPage } from "../../src/commands/backups.ts";
+import { scriptedAsk } from "../../src/term/ask.ts";
 import { resolveCapabilities } from "../../src/term/capabilities.ts";
 import { FakeFs, FakeRunner, type ScriptEntry } from "../support/fake-runner.ts";
 import { captured, INSTALL_DIR, ok } from "../support/ops-box.ts";
@@ -106,12 +108,12 @@ async function backup(
 }
 
 describe("foxden backup: refusals name the exact fix", () => {
-  test("no backup.sh: refuses and names `foxden init`", async () => {
+  test("no backup.sh: refuses and names `foxden install`", async () => {
     const { code, output } = await backup(["--now"], { fs: makeFs({ scripts: false }) });
     expect(code).toBe(3);
     expect(output).toContain(`${SCRIPT} is not installed`);
-    expect(output).toContain("foxden init");
-    expect(output).toContain("foxden init --resume");
+    expect(output).toContain("foxden install");
+    expect(output).toContain("--reapply");
   });
 
   test("BACKUP_PASSPHRASE_FILE unset: refuses rather than take an unencrypted backup", async () => {
@@ -130,7 +132,7 @@ describe("foxden backup: refusals name the exact fix", () => {
     expect(spawned).toEqual([]);
   });
 
-  test("--verify with backup.sh but no restore-verify.sh: refuses, names --resume", async () => {
+  test("--verify with backup.sh but no restore-verify.sh: refuses and names the way to put it back", async () => {
     const { code, output } = await backup(["--verify"], { fs: makeFs({ verifyScript: false }) });
     expect(code).toBe(3);
     expect(output).toContain("restore-verify.sh is not installed");
@@ -165,7 +167,7 @@ describe("foxden backup: the scripts are told which install this is (audit D F1/
     // No injected runner: an injected one would skip the laptop refusal.
     const { value: code, err } = await captured(() => run(["--schedule"], { fs: makeFs(), interactive: false, env: {}, caps }));
     expect(code).toBe(3);
-    expect(err).toContain("this machine is a Mac");
+    expect(err).toContain("this computer is not one");
   });
 
   test("--now waits out an update in flight: exit 1, nothing spawned, → foxden status", async () => {
@@ -220,7 +222,7 @@ describe("foxden backup --now: the receipt after the script exits", () => {
     expect(output).toContain(`Backed up ${NEW_ARTIFACT}, 412.6 MB, in 3m12s`);
     expect(output).toContain(`${INSTALL_DIR}/backups/${NEW_ARTIFACT}`);
     expect(output).toContain(`previous: ${PREVIOUS}, 36.0h before this one`);
-    expect(output).toContain("→ foxden backup --verify");
+    expect(output).toContain("→ foxden backup check");
   });
 
   test("no off-site remote: says so; with one configured, it does not", async () => {
@@ -386,7 +388,7 @@ describe("foxden backup --schedule (the default)", () => {
     const { code, output } = await backup([], { runner: makeRunner({ crontab: "17 4 * * * /opt/recall/scripts/disk-guard.sh\n" }) });
     expect(code).toBe(1);
     expect(output).toContain("not scheduled");
-    expect(output).toContain("foxden init --resume");
+    expect(output).toContain("--reapply");
   });
 
   test("--json emits one document with the documented shape", async () => {
@@ -470,8 +472,8 @@ describe("foxden backup: per-product resolution and artifact prefix", () => {
     };
     const fresh = await run1("", `${nightly}\n`);
     expect(fresh.code).toBe(0);
-    expect(fresh.output).toContain("recordings are not backed up: they stay only on this box");
-    expect(fresh.output).toContain("foxden config set CAPE_DATA_DIR <disk> --product cape");
+    expect(fresh.output).toContain("recordings are not backed up: they stay only on this server");
+    expect(fresh.output).toContain("foxden settings set CAPE_DATA_DIR <disk> --product cape");
     // The keys alone copy nothing: the --recordings schedule is what does, and it is not a second nightly.
     const keys = "CAPE_DATA_DIR=/mnt/cape-recordings\nCAPE_RECORDINGS_REMOTE=cape-recordings:\n";
     expect((await run1(keys, `${nightly}\n`)).output).toContain("recordings are not backed up");
@@ -497,8 +499,8 @@ describe("foxden backup: per-product resolution and artifact prefix", () => {
     const remote = "BACKUP_RCLONE_REMOTE=foxden-offsite:foxden-offsite/box/library\n";
     const fresh = await run1(remote);
     expect(fresh.code).toBe(0);
-    expect(fresh.output).toContain("uploaded files are not copied off this server: they stay only on this box");
-    expect(fresh.output).toContain("foxden config set LIBRARY_FILES_REMOTE <remote> --product library");
+    expect(fresh.output).toContain("uploaded files are not copied off this server");
+    expect(fresh.output).toContain("foxden settings set LIBRARY_FILES_REMOTE <remote> --product library");
     // The nightly line copies them once both are set: no schedule of its own.
     expect((await run1(`${remote}LIBRARY_FILES_REMOTE=library-files:\n`)).output).not.toContain("uploaded files are not");
   });
@@ -655,7 +657,7 @@ describe("foxden backup on a server with several products and none named", () =>
     const { code, output } = await backup([], { fs: several(), dir: false, interactive: false });
     // 1, not 2: neither has a nightly schedule on this fake box, which each one's view says.
     expect(code).toBe(1);
-    expect(output).toMatch(/Arctic\n[\s\S]*\/opt\/recall\/backups[\s\S]*\nFennec\n[\s\S]*\/opt\/codefox-crm\/backups/);
+    expect(output).toMatch(/Meetings\n[\s\S]*\/opt\/recall\/backups[\s\S]*\nCustomers\n[\s\S]*\/opt\/codefox-crm\/backups/);
     expect(output).not.toContain("--product");
   });
 
@@ -670,4 +672,33 @@ describe("foxden backup on a server with several products and none named", () =>
     expect(code).toBe(2);
     expect(spawned).toEqual([]);
   });
+});
+
+test("putting back one of the server's own: only what can be put back is offered, and nothing is said about moving servers", async () => {
+  const artifacts = [
+    { name: "recall-20261222-013500.pgdump.gpg", ageHours: 30 },
+    { name: "recall-uploads-20261222-013500.tar.gpg", ageHours: 29 },
+    { name: "recall.pre-restore-20261223-090000.pgdump.gpg", ageHours: 2 },
+  ];
+  const fs = makeFs({ artifacts });
+  fs.seed(`${INSTALL_DIR}/deploy/restore.sh`, "#!/usr/bin/env bash\n", 0o755);
+  const nightly = `${INSTALL_DIR}/backups/${artifacts[0]!.name}`;
+  const spawned: string[][] = [];
+  const page = (args: string[], answers: unknown[]) => {
+    const ask = scriptedAsk(answers);
+    const caps = { ...resolveCapabilities({ argv: [], env: {}, isTTY: true, platform: "linux" }), interactive: true };
+    const deps = { fs, runner: makeRunner({ listing: artifacts }), env: {}, caps, ask, spawnInherit: async (a: string[]) => (spawned.push(a), 0), runDoctor: async () => 0, waitForHealth: async () => {} };
+    return captured(() => backupPage(["restore", ...args], deps as never)).then((r) => ({ ...r, asked: ask.asked }));
+  };
+  const picked = await page([], [nightly, true]);
+  expect(picked.value).toBe(0);
+  expect(picked.asked[0]!.options).toEqual([`${INSTALL_DIR}/backups/${artifacts[2]!.name}`, nightly]);
+  expect(spawned).toEqual([[VERIFY, nightly], [`${INSTALL_DIR}/deploy/restore.sh`, nightly]]);
+  expect(picked.out + picked.err).not.toContain("another server");
+  // Answered no: nothing runs. A name on its own is the file `backup list` printed.
+  spawned.length = 0;
+  expect((await page([], [nightly, false])).value).toBe(130);
+  expect(spawned).toEqual([]);
+  expect((await page([artifacts[0]!.name, "--yes"], [])).value).toBe(0);
+  expect(spawned[0]).toEqual([VERIFY, nightly]);
 });

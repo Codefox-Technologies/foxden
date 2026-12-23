@@ -3,10 +3,8 @@ import type { BatchProgress } from "@/lib/bulk/service";
 import type { DocumentStatus } from "@/lib/lifecycle";
 
 /**
- * /api/v1 response shapes — a strict whitelist over the DB rows. Credentials
- * and storage internals NEVER appear here: no signingToken (the signing-url
- * endpoint is the sanctioned path), no file keys, no verification token,
- * no sha256. Dates serialize as ISO strings. Every API task reuses these.
+ * A strict whitelist over the rows. Never here: signingToken (only the signing-url endpoint gives it), file
+ * keys, the verification token, sha256.
  */
 
 type DocumentRow = typeof documents.$inferSelect;
@@ -55,7 +53,7 @@ export function toApiField(f: FieldRow) {
   };
 }
 
-/** NEVER the secret — it egresses only from create/rotate, straight off the mint. */
+/** Never the secret: it leaves only from create and rotate. */
 export function toApiWebhook(w: WebhookRow) {
   return {
     id: w.id,
@@ -66,7 +64,7 @@ export function toApiWebhook(w: WebhookRow) {
   };
 }
 
-/** No payload and no webhookId — the §8 delivery-log shape, nothing more. */
+/** No payload and no webhookId. */
 export function toApiWebhookDelivery(d: WebhookDeliveryRow) {
   return {
     id: d.id,
@@ -109,7 +107,7 @@ export function toApiDocument(
   };
 }
 
-/** A bulk batch's progress (migration 0030). Nothing here identifies a recipient: a failure names its row. */
+/** Nothing here identifies a recipient: a failure names its row. */
 export function toApiBatch(b: BatchProgress) {
   return {
     id: b.id,

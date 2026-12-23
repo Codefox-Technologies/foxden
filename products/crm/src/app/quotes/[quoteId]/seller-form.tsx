@@ -8,7 +8,6 @@ import type { ActionState } from "@codefox/shared/http/action";
 import { ModalFooter } from "@/components/modal";
 import { saveQuoteSellerAction } from "@/app/(crm)/quote-seller-actions";
 
-/** What the quote's seller-details pencil edits: every quote's lines, and this brand's logo. */
 export function SellerForm({ brandId, details, logoUrl, labels }: {
   brandId: string;
   details: string;

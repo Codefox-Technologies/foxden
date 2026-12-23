@@ -4,9 +4,8 @@ import { companies, contacts, tasks } from "./crm";
 import { leads } from "./leads";
 
 /**
- * The Meetings box (migration 0095): one row per discovery meeting, with its
- * outcome and the next step chosen after a miss. The values and the rules
- * between them live in `modules/meetings`.
+ * One row per discovery meeting (migration 0095). The values and the rules between them live in
+ * `modules/meetings`.
  */
 export const discoveryMeetings = pgTable(
   "discovery_meetings",

@@ -9,10 +9,8 @@ import { proposalInputSchema, type ProposalInput } from "./validation";
 import type { Proposal } from "./repository";
 
 /**
- * Create a proposal on an Opportunity — an uploaded file, a metadata-only
- * record, or both (Bastian's "upload OR create"). Runs in the caller's
- * transaction and is audited. The FK also guards the deal, but we look it up
- * first for a clear error and to inherit its currency when none is given.
+ * Runs in the caller's transaction. The deal is looked up first for a clear error and to inherit its
+ * currency.
  */
 export async function createProposal(
   tx: DbOrTx,
@@ -38,11 +36,8 @@ export async function createProposal(
     proposalDate: data.proposalDate ?? null,
     status: data.status?.trim() || null,
     valueCentimes: data.value ? parseAmountToCentimes(data.value) : null,
-    // Blank inherits the Opportunity's currency rather than the instance
-    // default, so a proposal cannot be filed in a currency its own deal is not
-    // billed in. A stated one still has to be one the instance bills in.
-    // The opportunity's own code is always acceptable here, even if the
-    // workspace has since dropped it — the proposal is priced with the deal.
+    // Blank inherits the opportunity's currency, not the instance default. A stated one must be one the
+    // instance bills in, except the opportunity's own code, which is always accepted.
     currency: await resolveCurrency(tx, data.currency, deal.currency),
     notes: data.notes?.trim() || null,
     fileName: data.fileName ?? null,
@@ -64,26 +59,11 @@ export async function createProposal(
 }
 
 /**
- * Delete a proposal. Returns the removed row (so the caller can also unlink its
- * file) or null if it didn't exist. Audited. ponytail: file cleanup is left to
- * the caller/route — orphaned bytes are harmless and never served (no DB row
- * points at them); add a sweep only if disk pressure ever shows up.
- *
- * A built quote (it has a `quote_no`) can only go while it is still a draft,
- * and the rule lives here rather than in the callers because this is the only
- * removal code in the app — the deal page, the MCP tool and whatever calls it
- * next all route through here. Two things break if a sent quote can be
- * deleted: `quote_no` is a per-deal high-water mark, so dropping the latest one
- * hands its number to the next quote and the customer ends up holding two
- * different documents both called #2; and a quote marked sent, accepted or
- * rejected is counted in Reports → Proposals Sent, so removing it silently
- * rewrites a month that has been reported. A quote that really is off the
- * table is `rejected`: the status vocabulary already has the word, and that is
- * the paper trail.
- *
- * An uploaded document has no number to hand on and no other way out at all:
- * the module has no `updateProposal`, and every quote write refuses a row with
- * a null `quote_no`. So it goes whatever its status says.
+ * Returns the removed row so the caller can unlink its file, or null; orphaned bytes are never served. A
+ * built quote (it has a `quote_no`) can only go while it is a draft: the number is a per-deal high-water
+ * mark, so deleting a sent one would give two documents the same number, and sent quotes are counted in
+ * reports. Mark it `rejected` instead. An uploaded document has no number and no other way out, so it goes
+ * whatever its status.
  */
 export async function deleteProposal(
   tx: DbOrTx,
@@ -105,9 +85,7 @@ export async function deleteProposal(
     action: "proposal.deleted",
     entityType: "proposal",
     entityId: id,
-    // The number goes in the trail too: it is the only record left of which
-    // quote this was once the row is gone, and it is the one the next quote on
-    // this deal may reuse.
+    // The number is the only record left of which quote this was, and the next quote may reuse it.
     before: { dealId: existing.dealId, name: existing.name, quoteNo: existing.quoteNo },
   });
 

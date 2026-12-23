@@ -5,7 +5,7 @@ import { IdentCell, THead, TBody, Tr } from "@brand/react/Table";
 import type { AppId } from "@codefox/shared/contracts/events.ts";
 import { ActionForm } from "@/components/action-form";
 import { ConsoleRowActions } from "@/components/row-actions";
-import { AppLabel, appDisplayName } from "@/components/app-mark";
+import { appDisplayName } from "@/components/app-mark";
 import { Badge, Disclosure, Field, Mono, Select, TableWrap, Td, Th, When } from "@/components/ui";
 import {
   EVALUABLE_TIERS,
@@ -16,36 +16,28 @@ import {
 import { modelsByProvider } from "@/modules/llm/pricing";
 import { PROVIDERS, isChatProvider } from "@/modules/llm/providers";
 import { markLlmModelEvaluatedAction, unmarkLlmModelEvaluatedAction } from "../actions";
-import { CONSOLE_APP_IDS } from "@/lib/console-apps";
 
-/** An {@link EVALUATION_REQUIRED} pair with the model it routes to right now. */
-export type RequiredPair = EvaluationRequirement & { model: string };
+type RequiredPair = EvaluationRequirement & { model: string };
 
 export const evaluatedKey = (app: string, tier: string, model: string) => `${app}:${tier}:${model}`;
 
 /**
- * The models marked evaluated per (app, tier), beside the routing that picks them (`modules/llm/evaluated.ts`). The
- * gateway answers `evaluated: true` only for a model marked here, and Culpeo sends a visitor reply only then, so
- * for every pair that needs it this says whether the model it routes to now is marked, and what the product does
- * when it is not.
- *
- * Reference, so it is closed, and open only when a pair that needs a mark has none.
+ * Culpeo sends a visitor reply only when the gateway answers `evaluated: true`, which it does only for a model
+ * marked here (`modules/llm/evaluated.ts`).
  */
 export function EvaluatedModels({
   rows,
   required,
   canWrite,
   app,
-  apps = CONSOLE_APP_IDS,
 }: {
   rows: EvaluatedModelRow[];
   required: RequiredPair[];
   canWrite: boolean;
-  /** Set on a product's own page: the marks and pairs passed in are that app's, and the form does not ask which. */
-  app?: AppId;
-  /** The products the form offers when it asks which: the ones this server has. */
-  apps?: readonly AppId[];
+  app: AppId;
 }) {
+  // Only a product whose answers go out unreviewed needs a model vouched for.
+  if (required.length === 0 && rows.length === 0) return null;
   const marked = new Set(rows.map((row) => evaluatedKey(row.app, row.tier, row.model)));
   const lacking = required.filter((pair) => !marked.has(evaluatedKey(pair.app, pair.tier, pair.model))).length;
   const hint = lacking > 0 ? `${lacking} not evaluated` : rows.length === 0 ? "None marked" : `${rows.length} marked`;
@@ -59,7 +51,6 @@ export function EvaluatedModels({
               return (
                 <li key={`${pair.app}:${pair.tier}`} className="grid gap-2 text-sm">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    {!app && <AppLabel appId={pair.app} />}
                     <span className="text-muted-fg">{pair.tier}</span>
                     <Mono>{pair.model}</Mono>
                     <Badge tone={ok ? "good" : "bad"} dot>
@@ -97,7 +88,6 @@ export function EvaluatedModels({
             <caption className="sr-only">Evaluated models: who marked each one, and when.</caption>
             <THead>
               <Tr>
-                {!app && <Th>Product</Th>}
                 <Th>Tier</Th>
                 <Th>Model</Th>
                 {canWrite && <Th><span className="sr-only">Actions</span></Th>}
@@ -110,17 +100,11 @@ export function EvaluatedModels({
                 );
                 return (
                   <Tr key={evaluatedKey(row.app, row.tier, row.model)}>
-                    {!app && (
-                      <Td className="fx-cell-primary">
-                        <AppLabel appId={row.app} />
-                      </Td>
-                    )}
-                    <Td className={app ? "fx-cell-primary" : "text-muted-fg"}>{row.tier}</Td>
+                    <Td className="fx-cell-primary">{row.tier}</Td>
                     <Td>
                       <IdentCell
                         title={row.model}
                         sub={
-                          // Wraps rather than ending in an ellipsis: it names a person and a date.
                           <span className="whitespace-normal">
                             Marked by {row.markedByName ?? row.markedByEmail ?? "a removed person"}, <When value={row.markedAt} />
                           </span>
@@ -154,23 +138,8 @@ export function EvaluatedModels({
 
         {canWrite && (
           <ActionForm action={markLlmModelEvaluatedAction} submitLabel="Mark evaluated" tone="primary">
-            <FormGrid columns={app ? 2 : 3}>
-              {app ? (
-                <input type="hidden" name="app" value={app} />
-              ) : (
-                <Field label="Product">
-                  <Select name="app" required defaultValue="">
-                    <option value="" disabled>
-                      Choose a product…
-                    </option>
-                    {apps.map((appId) => (
-                      <option key={appId} value={appId}>
-                        {appDisplayName(appId)}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
-              )}
+            <input type="hidden" name="app" value={app} />
+            <FormGrid>
               <Field label="Tier">
                 <Select name="tier" required defaultValue="">
                   <option value="" disabled>
@@ -209,11 +178,7 @@ export function EvaluatedModels({
   );
 }
 
-/**
- * The extra sentence a routing reset's confirmation carries when it would move
- * an {@link EVALUATION_REQUIRED} pair onto a fallback model nobody marked
- * evaluated for it, or "" when there is nothing to warn about.
- */
+/** "" when the reset would not move an {@link EVALUATION_REQUIRED} pair onto a model nobody marked evaluated. */
 export function resetEvaluationWarning(
   app: string,
   tier: string,

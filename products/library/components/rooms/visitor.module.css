@@ -243,12 +243,6 @@ a.item:active {
   overflow-wrap: anywhere;
 }
 
-.itemSummary {
-  color: var(--fx-muted);
-  font-size: 1rem;
-  line-height: var(--fx-leading-body);
-}
-
 .tags {
   display: flex;
   flex-wrap: wrap;
@@ -885,4 +879,18 @@ a.item:active {
 
 .page[data-custom-item] .body a {
   color: var(--ra-ink);
+}
+
+/* Under a person's own link, the way in for someone else at the room's company. */
+.notYou {
+  margin-top: var(--fx-space-5);
+  padding-top: var(--fx-space-4);
+  border-top: 1px solid var(--fx-line-soft);
+}
+.notYou > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.notYou[open] > summary {
+  margin-bottom: var(--fx-space-3);
 }

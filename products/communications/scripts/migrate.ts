@@ -3,6 +3,7 @@ import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import postgres from "postgres";
+import { expandChassis } from "../packages/shared/src/db/chassis.mjs";
 import { ensureRuntimeRole } from "./runtime-role";
 
 const defaultMigrationsDirectory = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "lib", "db", "migrations");
@@ -44,9 +45,12 @@ export async function migrate(url: string, migrationsDirectory = defaultMigratio
         continue;
       }
 
+      // A `\chassis <name>@<n>` line includes a suite table's definition (packages/shared/src/db/chassis.mjs); the
+      // checksum above stays the file's own bytes.
+      const statements = expandChassis(body, name);
       await client.begin(async (transaction) => {
         await transaction`set local lock_timeout = '30s'`;
-        await transaction.unsafe(body);
+        await transaction.unsafe(statements);
         await transaction`insert into schema_migrations (name, checksum) values (${name}, ${checksum})`;
       });
       count += 1;

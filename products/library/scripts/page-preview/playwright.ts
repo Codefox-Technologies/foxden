@@ -1,12 +1,8 @@
-/**
- * Playwright, for the scripts that look at a page in three browser engines (page-preview.ts, seal-probe.ts). It is
- * not one of the Library's dependencies, so it is found where the caller says one is installed, and only the part of
- * it these scripts use is described here.
- */
+/** Not one of the Library's dependencies, so it is found where the caller says one is installed. */
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-export interface PwPage {
+interface PwPage {
   on(event: "console", heard: (m: { type(): string; text(): string }) => void): void;
   on(event: "pageerror", heard: (e: Error) => void): void;
   on(event: "response", heard: (r: { status(): number; url(): string }) => void): void;
@@ -21,7 +17,7 @@ export interface PwPage {
   evaluate<T>(expression: string): Promise<T>;
   url(): string;
 }
-export interface PwContext {
+interface PwContext {
   newPage(): Promise<PwPage>;
   pages(): PwPage[];
   close(): Promise<void>;

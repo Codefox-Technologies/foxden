@@ -9,6 +9,8 @@
 #  - `corsac-data` is mounted on BOTH `app` and `worker` (spec §3). The app
 #    writes uploads and the worker writes sealed artifact revisions into the
 #    same tree; splitting them makes seals land where nothing can serve them.
+#    (By default the worker runs inside the app, WORKER_IN_APP=1, and the
+#    `worker` service is behind its own profile; the rule is the same.)
 #  - `migrate` runs to completion before `app` and `worker` boot. Schema
 #    changes reach this database only through the committed migration runner
 #    (AGENTS.md, "Database changes"), never by hand. It runs as the owner;
@@ -27,14 +29,15 @@ x-logging: &default-logging
 
 services:
   db:
-    # postgres:17-alpine, pinned by digest (the one Admin and Arctic run on the
+    # postgres:19-alpine, pinned by digest (the one Admin and Arctic run on the
     # shared box). Re-pin deliberately. A new MAJOR reaches a box only through
     # deploy/pg-major-upgrade.sh: the deploy refuses to ship this line while the
     # box's data is on another major (.github/actions/pg-major-guard).
-    image: postgres@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
+    image: postgres@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
     restart: unless-stopped
     logging: *default-logging
     environment:
+      PGDATA: /var/lib/postgresql/data
       POSTGRES_USER: corsac
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in /opt/corsac/.env}
       POSTGRES_DB: corsac
@@ -60,6 +63,10 @@ services:
     # owner's URL and makes that login. lib/config/env.test.ts pins this list.
     environment: &env
       NODE_ENV: production
+      # 1 = the job worker (seal pipeline, emails, sweeps) runs inside this app process, from instrumentation.ts,
+      # and the `worker` service below stays off. 0 = it runs apart: set WORKER_IN_APP=0 in .env AND add `worker`
+      # to COMPOSE_PROFILES, or nothing leases the queue.
+      WORKER_IN_APP: ${WORKER_IN_APP:-1}
       DATABASE_URL: postgres://corsac_app:${CORSAC_DB_APP_PASSWORD:?set in /opt/corsac/.env}@db:5432/corsac
       APP_SECRET: ${APP_SECRET:?set in /opt/corsac/.env — 48 hex chars}
       # The one host this instance answers on, from /opt/corsac/.env. No
@@ -106,6 +113,7 @@ services:
       # invites are the break-glass path), so an unset pair must not fail boot.
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      CODEFOX_OAUTH_RELAY: ${CODEFOX_OAUTH_RELAY:-}
       ENTRA_CLIENT_ID: ${ENTRA_CLIENT_ID:-}
       ENTRA_CLIENT_SECRET: ${ENTRA_CLIENT_SECRET:-}
       ENTRA_ALLOWED_TENANTS: ${ENTRA_ALLOWED_TENANTS:-}
@@ -142,6 +150,8 @@ services:
       PAMPAS_ORIGIN: ${PAMPAS_ORIGIN:-}
       COMMUNICATIONS_ORIGIN: ${COMMUNICATIONS_ORIGIN:-}
       CAPE_ORIGIN: ${CAPE_ORIGIN:-}
+      GROWTH_ORIGIN: ${GROWTH_ORIGIN:-}
+      SECHURA_ORIGIN: ${SECHURA_ORIGIN:-}
       PULSE_BUG_INTAKE_SECRET: ${PULSE_BUG_INTAKE_SECRET:-}
       # shadow = the feed's answer is evaluated and logged, and denies nobody.
       ACCESS_ENFORCEMENT: ${ACCESS_ENFORCEMENT:-shadow}
@@ -161,13 +171,14 @@ services:
       # (lib/suite/notify.ts). Both halves, or the bridge is off.
       CODEFOX_EVENT_URL: ${CODEFOX_EVENT_URL:-}
       CODEFOX_EVENT_SECRET: ${CODEFOX_EVENT_SECRET:-}
-      # The Fennec and Library links, written by foxden (lib/api/fennec-link.ts,
-      # lib/api/library-link.ts). Blank = no link.
+      # The links to other suite products, written by foxden (lib/api/*-link.ts). Blank = no link.
       FENNEC_SERVICE_KEY: ${FENNEC_SERVICE_KEY:-}
       FENNEC_ACTIVITY_WEBHOOK_URL: ${FENNEC_ACTIVITY_WEBHOOK_URL:-}
       FENNEC_ACTIVITY_WEBHOOK_SECRET: ${FENNEC_ACTIVITY_WEBHOOK_SECRET:-}
       LIBRARY_SERVICE_KEY: ${LIBRARY_SERVICE_KEY:-}
       LIBRARY_WEBHOOK_SECRET: ${LIBRARY_WEBHOOK_SECRET:-}
+      GROWTH_SERVICE_KEY: ${GROWTH_SERVICE_KEY:-}
+      SECHURA_SERVICE_KEY: ${SECHURA_SERVICE_KEY:-}
       # Peers allowed to fetch this instance's files (app ids) and their
       # `fennec=<secret>` pairs. Blank = the file endpoint serves nobody.
       SUITE_FILE_READERS: ${SUITE_FILE_READERS:-}
@@ -186,6 +197,9 @@ services:
       SUITE_EVENTS_PRIVATE_TARGETS: ${SUITE_EVENTS_PRIVATE_TARGETS:-}
     volumes:
       - corsac-data:/data
+    # The in-app worker stops leasing on SIGTERM and a seal in flight gets this long to finish; one cut off by the
+    # exit is put back by the lease reaper after 60 seconds.
+    stop_grace_period: 30s
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -207,7 +221,11 @@ services:
       db:
         condition: service_healthy
 
+  # Off by default: the app runs the job worker itself (WORKER_IN_APP=1, above). To run it apart, set
+  # WORKER_IN_APP=0 in .env and add `worker` to COMPOSE_PROFILES; never both, two workers would
+  # each lease jobs (safe, but twice the memory for nothing).
   worker:
+    profiles: ["worker"]
     image: ${CORSAC_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-corsac:${TAG:-latest}
     restart: unless-stopped
     logging: *default-logging
@@ -219,62 +237,12 @@ services:
       migrate:
         condition: service_completed_successfully
 
-  # The in-stack `backup` service (a postgres:16-alpine loop writing an
+  # The in-stack `backup` service (a postgres:19-alpine loop writing an
   # unencrypted backups/corsac-YYYY-MM-DD.sql.gz nightly) was retired with the
   # move to Postgres 17 (plan M0a.6): deploy/backup.sh is the nightly backup,
   # and the deploy's pre-migration dump is the shared pre-migration-backup
   # action's. Its old dumps stay in ./backups and nothing prunes them now.
 
-  # The suite's updater sidecar (packages/updater): pull, pg_dump, up -d, health
-  # gate, and on a failed gate the dump goes back and the previous build comes
-  # up. `foxden update` drives it with a signed /apply; nothing else does.
-  #
-  # Behind the `updater` profile, so a stack that never asked for it does not
-  # run a root-equivalent container: COMPOSE_PROFILES=updater in .env turns it
-  # on, and `foxden update` writes that (with UPDATER_SECRET) the first time.
-  # The image is the updater at this same TAG — every Corsac build publishes
-  # one (.github/actions/build-updater).
-  #
-  # The product's constants are `environment:`, which env_file cannot override:
-  # which files, which database, which health URL, which app id the /apply is
-  # signed for. What an operator sets — the secret, the pull pair, the disk
-  # floor — comes from .env.
-  updater:
-    image: ${CORSAC_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-updater:${TAG:-latest}
-    profiles: ["updater"]
-    restart: unless-stopped
-    logging: *default-logging
-    security_opt:
-      - no-new-privileges:true
-    env_file: .env
-    environment:
-      # The files this install runs. Without it the sidecar reads
-      # docker-compose.yml, which is not this stack; an operator's own
-      # COMPOSE_FILE in .env still wins through the interpolation.
-      COMPOSE_FILE: ${COMPOSE_FILE:-compose.prod.yaml}
-      UPDATER_APP_ID: corsac-updater
-      # POSTGRES_USER / POSTGRES_DB (both `corsac`), read inside the db container.
-      UPDATER_SNAPSHOT: pg:db
-      # In-network, past nginx.
-      UPDATER_HEALTH_URL: http://app:3000/api/healthz
-      UPDATER_REGISTRY: ${CORSAC_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}
-      UPDATER_MIN_FREE_GB: ${UPDATER_MIN_FREE_GB:-4}
-      # Whose `:latest` automatic updates follow (UPDATER_AUTO_UPDATE=1 in .env).
-      UPDATER_IMAGE: codefox-corsac
-    volumes:
-      # Root-equivalent access to the host's Docker daemon — what lets it pull
-      # and recreate its siblings. No ports: reachable only on this network.
-      - /var/run/docker.sock:/var/run/docker.sock
-      - .:/stack
-      - updater-state:/var/lib/updater
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9010/cgi-bin/health"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
-
 volumes:
   corsac-pg:
   corsac-data:
-  updater-state:

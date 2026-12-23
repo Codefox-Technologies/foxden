@@ -1,7 +1,6 @@
 /**
- * Deliberately narrower than the portable Pampas definition. Generation does
- * not accept styling, logic, variables, hidden fields, or other executable
- * configuration from a prose prompt.
+ * Deliberately narrower than the portable definition: a prose prompt cannot set styling, logic, variables, hidden
+ * fields or other executable configuration.
  */
 export const GENERATION_JSON_SCHEMA = {
   name: "form_definition",

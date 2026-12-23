@@ -40,13 +40,10 @@ export function EditCompanyForm({
   };
   owners: { id: string; name: string }[];
   contacts: { id: string; name: string }[];
-  /** This instance's configured size bands — see `settings/registry.ts`. */
   companySizes: string[];
-  /** Settings → Picklists' labels, which the bands read before the catalogue's. */
   looks?: PicklistLooks;
-  /** `hidden_fields` (Corwin): a hidden field keeps its value unseen. */
+  /** `hidden_fields`: a hidden field keeps its value unseen. */
   hidden?: readonly string[];
-  /** `required_fields` (Corwin): a required field is marked and the browser asks for it. */
   rules?: readonly string[];
 }) {
   const shown = (key: string) => fieldShown(hidden, "company", key);

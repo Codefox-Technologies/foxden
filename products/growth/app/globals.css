@@ -1,0 +1,560 @@
+/* The suite chassis (packages/brand, through the committed symlink), in den canon v9: the v9 files below read only
+   under <html data-den="v9">, which the root layout sets on every page. Growth's accent and neutrals are generated
+   from its row in packages/brand/tokens/products.json (emerald), each after its core.css. Then the
+   operator shell (the rail, the phone bar), the command palette, the bug-report dialog and the "updated to" notice,
+   and last the den library's kit. */
+@import "../packages/brand/dist/core.css";
+@import "../packages/brand/dist/product-growth.css";
+@import "../packages/brand/css/den.css";
+@import "../packages/brand/css/ui.css";
+@import "../packages/brand/css/shell.css";
+@import "../packages/brand/css/palette.css";
+@import "../packages/brand/css/bug-report.css";
+@import "../packages/brand/css/updates.css";
+@import "../packages/brand/dist/v9/core.css";
+@import "../packages/brand/dist/v9/product-growth.css";
+@import "../packages/brand/css/den-v9.css";
+@import "../packages/brand/css/kit.css";
+@import "../components/moments/moments.css";
+@import "../components/calendar/calendar.css";
+@import "../components/social/social.css";
+@import "./feel.css";
+
+/* core.css names the families; the faces themselves are the ones app/layout.tsx loads. */
+:root { --brand-font-display: var(--font-sora); --brand-font-body: var(--font-source-sans); --brand-font-mono: var(--font-fragment-mono); }
+/* A phone's one-line table rows part their values with a comma, never a middle dot. */
+:root { --fx-table-line-sep: ","; --fx-table-line-sep-gap: 0px; --fx-table-line-sep-ink: currentColor; }
+
+body { margin: 0; background: var(--fx-texture, none), var(--fx-ground); color: var(--fx-ink); font-family: var(--brand-font-body), sans-serif; }
+/* In the library's own layer, so a control's own type (a small button's smaller text) wins over this by its class. */
+@layer components { button, input, select, textarea { font: inherit; } }
+
+/* Growth's frame (the design trial's A+ in the den). The head band is plain wash: no dotted texture on
+   Growth's pages (the canon's texture stays every other product's). */
+:root[data-den="v9"] { --fx-texture: none; }
+
+/* The page column: the head band's words (PageHead) and the body under it (PageBody, .growth-body) share one left
+   edge, centred in the window past the column's width; on a laptop the gutter is the design's 40px. */
+.growth-main { --growth-column: 1140px; }
+@media (min-width: 900px) {
+  .growth-main { --fx-page-px: var(--fx-space-10); }
+  /* A page's shape on the press keeps the gutter of the page it opens, not the one being left (the calendar's
+     narrower gutter, calendar.css, while it waits hidden behind the shape); the calendar's own shape takes its own. */
+  .growth-main.growth-main:has(> [aria-busy="true"]) { --fx-page-px: var(--fx-space-10); }
+  .growth-main.growth-main:has(> [aria-busy="true"] .growth-loading-month) { --fx-page-px: var(--fx-space-6); }
+}
+/* A page with a head says where it is in its eyebrow (the trail), so the top bar's crumbs are drawn only above a page
+   without one: an editor's own bar. */
+.growth-main:has(.growth-band) > .fx-pagebar:not(.growth-editor-head) { display: none; }
+/* An editor draws its own slim head (EditorHead), so the shell's bar steps aside for it too. */
+.growth-main:has(.growth-editor-head) > .fx-pagebar:not(.growth-editor-head) { display: none; }
+/* On an editor's page a toast sits in the slim head's band, its empty middle between the trail and the saved state,
+   never over the first line of what is being edited: at the top of the page on a wide screen, under the phone bar
+   below 900px (where --fx-topbar-h is that bar's height). */
+:root:has(.growth-editor-head) .fx-toaster-top { top: var(--fx-space-2); }
+@media (max-width: 899px) { :root:has(.growth-editor-head) .fx-toaster-top { top: calc(var(--fx-space-2) + var(--fx-topbar-h, 0px)); } }
+.growth-editor-head { min-height: 56px; padding-inline: var(--fx-space-5); background: var(--fx-wash); }
+@media (max-width: 359px) { .growth-editor-head .fx-pagebar-end { flex: 1 1 100%; margin-inline-start: 0; } }
+@media (pointer: coarse) { .growth-editor-head .fx-crumb-link { padding-block: calc((44px - 1lh) / 2); margin-block: calc((44px - 1lh) / -2); } }
+.growth-editor-head .fx-crumb:last-child { font-weight: var(--fx-weight-label, 600); }
+@media (max-width: 899px) {
+  .growth-editor-head .fx-pagebar-name > .growth-editor-head-name { max-inline-size: 100%; }
+  /* A phone has room for a few words beside the buttons: the name takes up to three lines before it is cut. */
+  .growth-editor-head .fx-pagebar-name > .growth-editor-head-name > :first-child { display: -webkit-box; min-inline-size: 0; overflow: hidden; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+}
+.growth-editor-head-name { display: inline-flex; align-items: center; gap: var(--fx-space-3); min-width: 0; }
+.growth-editor-head-figures { display: inline-flex; align-items: center; gap: var(--fx-space-4); padding-inline-start: var(--fx-space-4); border-inline-start: 1px solid var(--fx-line); color: var(--fx-muted); font-weight: 400; }
+.growth-editor-head-figures b { color: var(--fx-ink); font-weight: var(--fx-weight-label, 600); }
+/* The editor's foot: what will happen, and the buttons, stuck to the window's foot over a rule. */
+.growth-editor-foot {
+  position: sticky; inset-block-end: 0; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: var(--fx-space-3) var(--fx-space-4); padding: var(--fx-space-3) var(--fx-space-5); border-block-start: 1px solid var(--fx-line); background: var(--fx-surface);
+}
+/* A bar stuck to the window's foot or head never covers what the keyboard has reached: a control scrolled into view
+   stops clear of it. */
+html:has(:is(.growth-editor-foot, .growth-form-save, .growth-email-dock, .growth-editor-sheets)) { scroll-padding-block-end: min(calc(var(--fx-space-12) + var(--fx-space-6)), 30vh); }
+/* The bar's own buttons are in sight already: reaching one does not move the page. */
+:is(.growth-editor-foot, .growth-form-save) * { scroll-margin-block-end: -128px; }
+@media (max-width: 899px) {
+  html:has(.growth-main) { scroll-padding-block-start: calc(var(--fx-topbar-h) + var(--fx-space-3)); }
+  html:has(.growth-main :is(.growth-format-bar, .growth-journey-screen)) { scroll-padding-block-start: min(184px, 45vh); }
+  .growth-main .growth-editor-head:has(:focus-visible) { inset-block-start: var(--fx-topbar-h); }
+  html:has(.growth-send) { scroll-padding-block-end: min(128px, 35vh); }
+  /* While words are being written the formatting bar takes the head's place under the top bar: there it was hidden. */
+  .growth-main .growth-format-bar { inset-block-start: var(--fx-topbar-h); }
+  .growth-main:has(.growth-format-bar):has([contenteditable="true"]:focus, .growth-format-bar :focus) .growth-editor-head { position: static; }
+}
+/* A phone on its side: the head goes up with the page and the foot is one line, so there is room to work between. */
+@media (max-width: 899px) and (max-height: 480px) {
+  .growth-main .growth-editor-head { position: static; }
+  html:has(.growth-main .growth-editor-head) { scroll-padding-block-start: calc(var(--fx-topbar-h) + var(--fx-space-3)); }
+  .growth-editor-foot { flex-wrap: nowrap; padding-block: var(--fx-space-2); }
+  .growth-editor-foot > .growth-actions { flex: none; }
+}
+.growth-editor-foot-summary { display: inline-flex; align-items: center; gap: var(--fx-space-2); min-width: 0; color: var(--fx-ink-2); font-size: var(--fx-text-sm); }
+.growth-band .growth-trail { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-1); }
+.growth-band .growth-trail a { color: inherit; text-decoration: none; }
+.growth-band .growth-trail a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.growth-band .growth-trail svg { opacity: .7; }
+/* A finger's 44 by 44px on each step of the trail, the line and its words staying where they are: the press area
+   reaches past a short word's ends ("Plans") on both sides, and the line keeps its own height. */
+@media (pointer: coarse), (max-width: 639px) {
+  .growth-band .growth-trail a { position: relative; display: inline-flex; align-items: center; min-block-size: 44px; margin-block: calc((44px - 1lh) / -2); }
+  .growth-band .growth-trail a::after { content: ""; position: absolute; inset-block: 0; inset-inline: min(0px, calc((100% - 44px) / 2)); }
+  /* An editor's way back on a phone (the slim head's arrow) is a 44px square too. */
+  .growth-editor-head .fx-pagebar-back { inline-size: 44px; block-size: 44px; margin-inline-start: calc(-1 * var(--fx-space-2)); }
+}
+
+/* A head whose first control stands beside the title on a phone (`beside` in loading-shapes.ts: Results' period, a
+   short list's one button), where it would otherwise take a row of its own; the rest run on under them, at the end. */
+@media (max-width: 639px) {
+  .growth-head-beside .fx-page-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--fx-space-3); }
+  /* The actions' box, and a page's own wrapper round its controls, step aside so each control is placed itself. */
+  .growth-head-beside .fx-page-head > .fx-page-actions,
+  .growth-head-beside .fx-page-actions > :only-child:not(button, a, .fx-btn, .fx-select, .fx-seg, .fx-head-actions) { display: contents; }
+  .growth-head-beside .fx-page-actions > :only-child > * { grid-column: 1 / -1; justify-self: end; }
+  .growth-head-beside .fx-page-actions > :only-child:is(button, a, .fx-btn, .fx-select, .fx-seg, .fx-head-actions),
+  .growth-head-beside .fx-page-actions > :only-child > :first-child { grid-row: 1; grid-column: 2; }
+}
+
+/* A list's band with its Table and Timeline switch (Campaigns, Posts, Blog): the switch at the band's end, in the table's
+   frame and over the timeline alike, the band the timeline's full width. */
+.fx-timeline-filters > .growth-view-band { flex: 1 1 100%; }
+.growth-view-band > .fx-toolbar-grow { flex-basis: 0; }
+
+/* A list toolbar's spacer (ListFilters) claims no width of its own, so the count stays on Filter's line on a phone. */
+.fx-toolbar-band > .fx-toolbar-grow.growth-toolbar-spacer { flex-basis: 0; }
+
+/* Keep the record's face beside its name, leaving breadcrumbs and facts the full line on a phone. */
+.fx-page-head-text:has(> .growth-record-face) {
+  display: grid; grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--fx-space-4); align-items: center;
+}
+.fx-page-head-text:has(> .growth-record-face) > :not(.growth-record-face) { grid-column: 2; }
+.growth-record-face { grid-column: 1; grid-row: 1 / span 3; }
+@media (max-width: 600px) {
+  .fx-page-head-text:has(> .growth-record-face) { column-gap: var(--fx-space-3); }
+  .fx-page-head-text:has(> .growth-record-face) > :is(.fx-page-eyebrow, .fx-page-meta) { grid-column: 1 / -1; }
+  .growth-record-face { grid-row: 2 / span 2; }
+  .growth-record-face .growth-mail-thumb { --growth-mail-w: var(--fx-space-12); --growth-mail-h: var(--fx-space-12); }
+}
+
+/* The rail: Settings is the foot's first row, under the one rule (the library's `foot` group, always in view). */
+.growth-shell :is(.fx-rail, .fx-drawer) .fx-rail-foot { border-block-start: 0; padding-block-start: 0; }
+/* On a laptop's short window (1440 x 900 and under) the rail's head, its nav's ends, the space between groups and between
+   rows tighten, so more rows show without scrolling the rail. */
+@media (min-width: 900px) and (max-height: 960px) {
+  .growth-shell .fx-rail .fx-rail-head { padding-block: var(--fx-space-3) var(--fx-space-2); }
+  .growth-shell .fx-rail .fx-rail-nav { padding-block: var(--fx-space-2); }
+  .growth-shell .fx-rail .fx-rail-nav > .fx-rail-group + .fx-rail-group { margin-block-start: var(--fx-space-2); padding-block-start: var(--fx-space-2); }
+  .growth-shell .fx-rail .fx-rail-link { margin-block-end: 0; }
+}
+/* What waits for this person, beside Home: the rail's mark colour, so it is seen from across the room. */
+.growth-rail-count { display: inline-grid; place-items: center; min-inline-size: 20px; block-size: 18px; padding-inline: 6px; border-radius: var(--fx-radius-pill); background: var(--fx-rail-mark); color: var(--fx-rail); font-weight: 700; font-variant-numeric: tabular-nums; }
+.fx-rail-link-active .growth-rail-count { background: var(--fx-accent-fill-ink); color: var(--fx-accent-fill); }
+
+/* Growth's own layout, and nothing else: no colour, no type, no control. A signed-in page is the head band (PageHead)
+   and then this column (PageBody), on the chassis' gutter and spacing steps. */
+.growth-body {
+  display: grid; gap: var(--fx-space-6); min-width: 0;
+  padding-block: var(--fx-space-8) var(--fx-space-12);
+  padding-inline: max(var(--fx-page-px), calc((100% - var(--growth-column, 100%)) / 2 + var(--fx-page-px)));
+}
+.growth-body[data-wide] { padding-inline: var(--fx-page-px); }
+/* A form is one column of stacked fields with one Save at its foot (the UI pass, pattern 6), and a field never runs
+   the page's width: a text field, a select, a text area or a segment is at most the form's measure, the 720px the
+   watch, alert and blog forms already kept. A narrower column keeps its own width. */
+.growth-body { --growth-field-max: 720px; }
+.growth-body :is(.fx-input-wrap, .fx-textarea-wrap, .fx-select, .fx-select-trigger, .fx-seg) { max-inline-size: var(--growth-field-max); }
+/* Fields side by side where there is room, stacked where there is not. */
+.growth-inline { display: flex; flex-wrap: wrap; align-items: end; gap: var(--fx-space-4); }
+.growth-inline > * { flex: 1 1 220px; min-width: 0; }
+/* A column of parts, and a tighter one for the lines inside a cell or an event. */
+.growth-stack { display: grid; gap: var(--fx-space-4); min-width: 0; }
+/* What a drawer opened by the address holds (UrlDrawer): it scrolls under the drawer's head. */
+.growth-url-drawer { flex: 1; align-content: start; min-block-size: 0; overflow-y: auto; padding: var(--fx-space-5); }
+.growth-stack-tight { display: grid; gap: var(--fx-space-1); min-width: 0; }
+.growth-stack-loose { display: grid; gap: var(--fx-space-8); min-width: 0; }
+/* A campaign's figures: two bands of facts, readers then mail, one under the other. */
+.growth-facts-rows { display: grid; gap: var(--fx-space-3); min-width: 0; }
+/* Buttons side by side, wrapping on a phone. */
+.growth-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); }
+/* Chips and tags in a cell, wrapping. */
+.growth-chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-1); min-width: 0; }
+/* A segment row's faces: kept whole beside its count (never squeezed into each other), and left off a phone's stacked row. */
+.growth-seg-faces { display: inline-flex; flex: none; }
+@container table (width < 640px) { .growth-seg-faces { display: none; } }
+.growth-muted { color: var(--fx-muted); }
+.growth-pick-head { display: inline-flex; align-items: center; gap: var(--fx-space-2); }
+/* A contact's topics: the name and what it means for them, the state, the control. */
+.growth-topic-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.growth-topic { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--fx-space-3); padding-block: var(--fx-space-3); border-block-end: 1px solid var(--fx-line-soft); }
+.growth-topic:last-child { border-block-end: 0; }
+.growth-topic-name { display: grid; gap: var(--fx-space-1); min-width: 0; }
+@media (max-width: 640px) { .growth-topic { grid-template-columns: minmax(0, 1fr) auto; } .growth-topic > .growth-chips { grid-column: 1; } }
+/* The attribute rows of a contact's Edit: a name, a value, a remove button. */
+.growth-attributes { display: grid; gap: var(--fx-space-2); min-width: 0; }
+.growth-attribute { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto; gap: var(--fx-space-2); align-items: center; }
+/* What an upload does, in three lines under the drop zone. */
+.growth-notes { display: grid; gap: var(--fx-space-1); margin: 0; padding-inline-start: var(--fx-space-5); color: var(--fx-muted); }
+/* Cards of one kind (topics) in columns of a steady width, however few there are. */
+.growth-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: var(--fx-space-6); align-items: start; }
+/* Two cards side by side where there is room. */
+.growth-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: var(--fx-space-6); align-items: start; }
+/* The segment builder: the rules beside the live count, stacked on a phone. A rule is its controls in a row that wraps;
+   a group inside another is set in from the rule on its inline edge. */
+.growth-builder { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--fx-space-6); align-items: start; }
+@media (min-width: 1100px) { .growth-builder { grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); } .growth-builder-aside { position: sticky; top: var(--fx-space-6); } }
+.growth-rules { display: grid; gap: var(--fx-space-3); min-width: 0; }
+.growth-rule-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--fx-space-2); }
+.growth-rule { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--fx-space-2); min-width: 0; }
+.growth-rule-parts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); min-width: 0; }
+.growth-rule-parts > * { flex: 1 1 140px; min-width: 0; }
+.growth-rule-group { padding-inline-start: var(--fx-space-4); border-inline-start: 2px solid var(--fx-line); }
+.growth-range { display: flex; flex-wrap: wrap; gap: var(--fx-space-2); }
+.growth-range > * { flex: 1 1 140px; min-width: 0; }
+.growth-counting { display: inline-flex; align-items: center; gap: var(--fx-space-2); margin: 0; }
+/* A segment's rules, read only. */
+.growth-rule-list { display: grid; gap: var(--fx-space-1); margin: 0; padding-inline-start: var(--fx-space-5); }
+/* A sending domain's records: one after another, each its name, its state and what it means, then any record to add,
+   set in on its inline edge. */
+.growth-records { display: grid; min-width: 0; }
+.growth-record { display: grid; gap: var(--fx-space-2); min-width: 0; padding-block: var(--fx-space-4); border-block-end: 1px solid var(--fx-line-soft); }
+.growth-record:first-child { padding-block-start: 0; }
+.growth-record:last-child { padding-block-end: 0; border-block-end: 0; }
+.growth-record-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); }
+.growth-record-sentence { margin: 0; }
+.growth-record-add { display: grid; gap: var(--fx-space-3); min-width: 0; padding-inline-start: var(--fx-space-4); border-inline-start: 2px solid var(--fx-line); }
+
+/* Templates: cards that each show a small copy of the email, a name and a line, and a menu. */
+.growth-template-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: var(--fx-space-4); margin: 0; padding: 0; list-style: none; }
+.growth-template-card { position: relative; display: grid; grid-template-rows: auto 1fr auto; gap: var(--fx-space-3); padding: var(--fx-space-3); min-width: 0; }
+.growth-template-card > .fx-btn { justify-self: start; }
+.growth-template-open { display: block; border-radius: var(--fx-radius); }
+.growth-template-thumb { border: 1px solid var(--fx-line); border-radius: var(--fx-radius); }
+.growth-template-blank { display: grid; place-items: center; height: 220px; border: 1px dashed var(--fx-line-strong); border-radius: var(--fx-radius); color: var(--fx-muted); }
+.growth-template-blank > svg { width: var(--fx-space-8); height: var(--fx-space-8); }
+.growth-template-words { display: grid; gap: var(--fx-space-1); align-content: start; min-width: 0; }
+.growth-template-name { color: var(--fx-ink); font-weight: var(--fx-weight-label, 600); text-decoration: none; }
+.growth-template-name:hover { text-decoration: underline; }
+/* A finger's height on a name that is a link in a list, the lines around it staying where they are. */
+@media (pointer: coarse) { :is(a.growth-template-name, .growth-routine-name, .growth-ideas-words) { padding-block: calc((44px - 1lh) / 2); margin-block: calc((44px - 1lh) / -2); } }
+.growth-template-line { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.growth-template-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--fx-space-2); min-width: 0; }
+.growth-dialog-body { margin-block-start: var(--fx-space-4); }
+.growth-archived-preview { height: 760px; }
+
+/* The email editor: its bar, then the workspace filling what is left of the window. On a phone the page scrolls
+   and the panes are sheets. */
+.growth-editor { display: flex; flex-direction: column; gap: var(--fx-space-3); min-height: 0; padding: var(--fx-space-3) var(--fx-space-4) var(--fx-space-4); box-sizing: border-box; }
+@media (min-width: 900px) { .growth-editor:not([data-narrow]) { height: calc(100dvh - var(--fx-head-h, 56px)); } }
+.growth-editor-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--fx-space-2) var(--fx-space-4); }
+.growth-editor-title { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 var(--fx-text-lede, 18px)/1.3 var(--brand-font-display), sans-serif; }
+.growth-editor-save, .growth-editor-bar-end { justify-content: flex-end; }
+/* On a phone: the name and Save on one line, then the view, then the rest, each the whole width. */
+.growth-editor[data-narrow] .growth-editor-view, .growth-editor[data-narrow] .growth-editor-bar-end { grid-column: 1 / -1; justify-content: flex-start; }
+.growth-editor-workspace { flex: 1 1 auto; min-height: 0; }
+.growth-editor-workspace .fx-workspace { --fx-workspace-start-size: 210px; --fx-workspace-end-size: 300px; }
+.growth-editor-workspace .fx-workspace-canvas { padding: 0; }
+.growth-editor-canvas { display: flex; flex-direction: column; min-height: 100%; }
+.growth-editor-preview { display: flex; justify-content: center; height: 100%; min-height: 560px; padding: var(--fx-space-4); box-sizing: border-box; }
+.growth-editor-preview > .fx-preview { width: 100%; }
+.growth-editor-narrow { min-width: 0; border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); overflow: clip; }
+.growth-editor-narrow .growth-editor-preview { height: 820px; padding: var(--fx-space-2); }
+/* On a phone the editor's Add and settings buttons are a bar along the screen's foot, on the page's ground with a line
+   above it, never buttons floating over the words being edited; at the canvas's end it sits below it. */
+.growth-editor-sheets { position: sticky; inset-block-end: 0; z-index: 5; display: flex; justify-content: center; gap: var(--fx-space-2); padding-block: var(--fx-space-2); border-block-start: 1px solid var(--fx-line-soft); background: var(--fx-ground); }
+.growth-sheet-body { padding: var(--fx-space-4); }
+
+/* The formatting bar: over the canvas, staying in view while the email scrolls. */
+.growth-format-bar { position: sticky; inset-block-start: 0; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); padding: var(--fx-space-2) var(--fx-space-3); border-block-end: 1px solid var(--fx-line); background: var(--fx-surface); }
+.growth-format-hint { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fx-text-sm, 13px); }
+.growth-merge-form { min-width: 260px; padding: var(--fx-space-1); }
+
+/* The email on the canvas: its own ground, card and type, read from the renderer's palette (the variables the canvas
+   sets), so the canvas is the email. */
+.growth-mail { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; padding: var(--fx-space-8) var(--fx-space-4) var(--fx-space-6); min-width: 0; }
+.growth-mail-logo { display: block; height: 40px; width: auto; max-width: 240px; margin-block-end: var(--fx-space-5); }
+.growth-mail { container: mail / inline-size; }
+.growth-mail-card { width: 100%; box-sizing: border-box; border-style: solid; border-width: 1px; padding: var(--gw-card-y) var(--gw-card-x); container: mail-card / inline-size; }
+/* A phone's width: the card's padding the email itself takes there. */
+@container mail (max-width: 520px) { .growth-mail-card { padding: var(--gw-card-y-phone) var(--gw-card-x-phone); } }
+.growth-mail-text { position: relative; min-width: 0; }
+.growth-mail-text[data-empty]::before { content: attr(data-placeholder); position: absolute; inset-inline: 0; top: 0; color: var(--gw-muted); pointer-events: none; }
+.growth-mail-edit { outline: none; min-height: 1.4em; overflow-wrap: break-word; }
+.growth-mail-edit p { margin: 0 0 var(--gw-gap); }
+.growth-mail-edit > :last-child { margin-block-end: 0; }
+.growth-mail-edit :is(ul, ol) { margin: 0 0 var(--gw-gap); padding-inline-start: var(--gw-indent); }
+.growth-mail-edit li { margin-block-end: var(--gw-item); }
+.growth-mail-edit li > p { margin: 0; }
+.growth-mail-edit a { color: var(--gw-link); text-decoration: underline; }
+.growth-merge { cursor: default; vertical-align: baseline; font-style: normal; margin-inline: 0; }
+.growth-mail-html { min-width: 0; }
+.growth-mail-html a { cursor: default; }
+.growth-mail-quote { border-inline-start: 3px solid; padding-inline-start: 18px; }
+.growth-mail-by { margin: var(--fx-space-2) 0 0; color: var(--gw-muted); font-style: normal; }
+.growth-mail-empty { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--fx-space-2); min-height: 140px; border: 1px dashed var(--fx-line-strong); border-radius: var(--fx-radius); color: var(--fx-muted); background: var(--fx-surface-2); }
+.growth-mail-empty > svg { width: var(--fx-space-5); height: var(--fx-space-5); }
+.growth-mail-note { margin-block-start: var(--fx-space-2); }
+.growth-mail-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@container mail-card (max-width: 420px) { .growth-mail-columns { grid-template-columns: minmax(0, 1fr); } }
+.growth-mail-column { display: grid; align-content: start; gap: var(--fx-space-2); min-width: 0; --fx-block-gap: var(--gw-gap); }
+.growth-mail-column-add { display: none; flex-wrap: wrap; gap: var(--fx-space-1); }
+.fx-block:is(:focus-within, [data-selected]) .growth-mail-column-add { display: flex; }
+.growth-mail-hint { margin: 0; color: var(--fx-muted); text-align: center; }
+.growth-mail-footer { width: 100%; margin-block-start: var(--fx-space-2); border-radius: var(--fx-radius); outline: 1px dashed transparent; outline-offset: 4px; cursor: pointer; }
+.growth-mail-footer:hover { outline-color: var(--fx-line-strong); }
+.growth-mail-footer[data-selected] { outline: 2px solid var(--fx-accent); }
+.growth-mail-footer:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); }
+.growth-mail-footer a { pointer-events: none; }
+
+/* The blocks list, the settings beside the canvas, and "Before it goes". */
+.growth-palette { display: grid; gap: var(--fx-space-1); }
+.growth-palette .fx-palette-item { width: 100%; }
+.growth-palette-where { margin: 0 0 var(--fx-space-2); font-size: var(--fx-text-sm, 13px); }
+.growth-inspector-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--fx-space-2); }
+.growth-inspector-head > .fx-btn:last-child { margin-inline-start: auto; }
+.growth-inspector-about { margin: 0; font-size: var(--fx-text-sm, 13px); }
+.growth-inspector-picture { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--fx-space-2); }
+.growth-swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--fx-line); }
+.growth-findings { width: min(440px, calc(100vw - 32px)); max-height: min(70vh, 560px); overflow: auto; }
+.growth-findings-head { margin: 0; font-size: var(--fx-text-sm, 13px); color: var(--fx-muted); text-transform: none; }
+.growth-finding-list { display: grid; gap: var(--fx-space-2); margin: 0; padding: 0; list-style: none; }
+.growth-finding { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--fx-space-2); align-items: start; padding: var(--fx-space-2); border-radius: var(--fx-radius); background: var(--fx-surface-2); }
+.growth-finding > svg { width: 16px; height: 16px; margin-block-start: 3px; }
+.growth-finding[data-level="fix"] { background: var(--fx-danger-soft); }
+.growth-finding[data-level="fix"] > svg { color: var(--fx-danger-ink); }
+.growth-finding .fx-btn { justify-self: start; }
+.growth-draft-preview { height: 420px; }
+.growth-address { font-style: normal; }
+
+/* The audience split: one line a group, its name and its number, the first ("Will receive it") ruled off the rest. */
+.growth-split { display: grid; margin: 0; padding: 0; list-style: none; }
+.growth-split-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--fx-space-3); padding-block: var(--fx-space-2); border-block-end: 1px solid var(--fx-line-soft); font-variant-numeric: tabular-nums; }
+.growth-split-row:last-child { border-block-end: 0; }
+.growth-split-lead { padding-block-end: var(--fx-space-3); border-block-end-color: var(--fx-line); font-weight: var(--fx-weight-label, 600); }
+
+/* The reader's pages (`/u`, `/p`, `/c`, `/confirm`) wear the sign-up's card (`.growth-signup-*`, below): these are what
+   goes inside it. A part of the card under a rule, its own small heading, and the forms. */
+.growth-reader-form { display: grid; gap: var(--fx-space-3); width: 100%; }
+.growth-reader-address { margin: 0; color: var(--fx-muted); overflow-wrap: break-word; }
+.growth-reader-domain { display: inline-block; max-inline-size: 100%; }
+.growth-reader-again { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-3); }
+.growth-reader-topics { display: grid; gap: var(--fx-space-4); margin: 0; padding: 0; list-style: none; }
+.growth-reader-part { display: grid; justify-items: start; gap: var(--fx-space-3); padding-block-start: var(--fx-space-4); border-block-start: 1px solid var(--fx-line-soft); }
+.growth-reader-part > .growth-reader-form { justify-self: stretch; }
+.growth-reader-part-title { margin: 0; color: var(--fx-ink); font-size: inherit; font-weight: var(--fx-weight-label, 600); }
+.growth-reader-part-text { margin: 0; color: var(--fx-muted); text-wrap: pretty; }
+/* A campaign's page: what it reached and what it is, beside the email itself. */
+.growth-campaign-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--fx-space-6); align-items: start; }
+@media (min-width: 1180px) { .growth-campaign-grid { grid-template-columns: minmax(0, 3fr) minmax(340px, 2fr); } .growth-campaign-grid > .growth-email-paper { position: sticky; top: var(--fx-space-6); } }
+/* A subscribe form's own page (`/s/<key>`) and its embed: a company's sign-up, in its name and mark. One card on the
+   page's ground, nothing of the app around it; in a frame, the card alone, with the site's page behind it. */
+.growth-signup { box-sizing: border-box; display: grid; place-items: start center; min-height: 100vh; padding: var(--fx-space-12) var(--fx-space-4); background: var(--fx-ground); }
+.growth-signup[data-embed] { min-height: 0; padding: var(--fx-space-2); background: transparent; }
+/* A page that says why a form is shut draws the reader's page inside this one: one gutter, and a card its full width. */
+.growth-signup.growth-signup > .growth-signup { inline-size: 100%; min-height: 0; padding: 0; }
+.growth-signup-card { box-sizing: border-box; display: grid; gap: var(--fx-space-4); width: min(100%, 480px); padding: var(--fx-space-8) var(--fx-space-8) var(--fx-space-6); border: 1px solid var(--fx-line); border-block-start: 4px solid var(--fx-accent); border-radius: var(--fx-radius-lg); background: var(--fx-surface); box-shadow: var(--fx-shadow-md); }
+.growth-signup-card[data-embed] { box-shadow: none; }
+@media (max-width: 480px) { .growth-signup { padding: var(--fx-space-4) var(--fx-space-3); } .growth-signup-card { padding: var(--fx-space-6) var(--fx-space-5) var(--fx-space-5); box-shadow: var(--fx-shadow-sm); } }
+/* In a frame on another site, the page behind the card is that site's: nothing of ours shows around it. */
+html:has(.growth-signup[data-embed]), html:has(.growth-signup[data-embed]) body { background: transparent; }
+.growth-signup-brand { display: flex; align-items: center; min-height: 32px; margin-block-end: var(--fx-space-2); }
+.growth-signup-logo { display: block; height: 32px; width: auto; max-width: 200px; }
+/* No logo: the company's name in ink beside its initial on a tile in its colour. */
+.growth-signup-company { display: inline-flex; align-items: center; gap: var(--fx-space-2); margin: 0; color: var(--fx-ink); font-family: var(--brand-font-display), sans-serif; font-size: var(--fx-text-ui); font-weight: 700; letter-spacing: -0.005em; }
+.growth-signup-initial { display: inline-grid; place-items: center; inline-size: 28px; block-size: 28px; border-radius: var(--fx-radius); background: var(--fx-accent-fill); color: var(--fx-accent-fill-ink); font-size: var(--fx-text-sm); font-weight: 700; }
+.growth-signup-title { margin: 0; color: var(--fx-ink); font: 700 var(--fx-text-title)/1.15 var(--brand-font-display), sans-serif; letter-spacing: -0.015em; text-wrap: balance; }
+.growth-signup-intro { margin: 0; color: var(--fx-muted); text-wrap: pretty; }
+.growth-signup-form { display: grid; gap: var(--fx-space-4); margin-block-start: var(--fx-space-2); }
+.growth-signup-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--fx-space-4); }
+.growth-signup-topics { display: grid; gap: var(--fx-space-3); margin: 0; padding: 0; border: 0; }
+.growth-signup-consent { display: grid; gap: var(--fx-space-2); padding: var(--fx-space-3) var(--fx-space-4); border: 1px solid var(--fx-line-soft); border-radius: var(--fx-radius); background: var(--fx-surface-2); }
+.growth-signup-consent-words { font-weight: var(--fx-weight-body, 400); color: var(--fx-ink); text-wrap: pretty; }
+.growth-signup-agree { margin: 0; font-size: var(--fx-text-sm); }
+.growth-signup-address { color: var(--fx-ink); overflow-wrap: anywhere; }
+.growth-signup-error { margin: 0; color: var(--fx-danger, currentColor); font-size: var(--fx-text-sm); }
+.growth-signup-trap { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.growth-signup-foot { margin: 0; color: var(--fx-muted); font-size: var(--fx-text-xs); text-wrap: pretty; }
+.growth-signup-done { display: grid; justify-items: start; gap: var(--fx-space-3); }
+.growth-signup-mark { display: inline-grid; place-items: center; width: 48px; height: 48px; border-radius: var(--fx-radius-pill); background: var(--fx-accent-soft); color: var(--fx-accent-ink); animation: growth-signup-mark 420ms var(--fx-ease, ease-out) both; }
+/* A done or a mail-to-look-for mark arrives with a small settle; still under reduced motion. */
+@keyframes growth-signup-mark { from { transform: scale(.6); opacity: 0; } 60% { transform: scale(1.06); opacity: 1; } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .growth-signup-mark { animation: none; } }
+/* A form's builder: what the page says and asks, beside the page itself, live. */
+.growth-form-builder { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--fx-space-6); align-items: start; }
+@media (min-width: 1180px) { .growth-form-builder { grid-template-columns: minmax(0, 7fr) minmax(420px, 5fr); } .growth-form-preview { position: sticky; top: var(--fx-space-6); } }
+/* A page seen as a visitor sees it (a form's page here, a landing page in the pages area) sits on the canvas's grey: the
+   design's frame grey, mixed from the chassis' own. */
+.growth-main { --growth-canvas-ground: color-mix(in oklab, var(--fx-grey-mark) 14%, var(--fx-surface)); }
+.growth-form-preview { display: grid; gap: var(--fx-space-3); min-width: 0; padding: var(--fx-space-4); border-radius: var(--fx-radius-lg); background: var(--growth-canvas-ground); }
+.growth-form-preview-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--fx-space-3); }
+.growth-form-fields { display: grid; gap: var(--fx-space-3); margin: 0; padding: 0; list-style: none; }
+.growth-form-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--fx-space-2) var(--fx-space-3); padding-block-end: var(--fx-space-3); border-block-end: 1px solid var(--fx-line-soft); }
+.growth-form-field > .fx-form-field { grid-column: 1 / -1; }
+.growth-form-field-moves { display: inline-flex; gap: var(--fx-space-1); }
+/* Round B step 12: an address field's parameter and the field it fills side by side, its remove button at the end. */
+.growth-form-field.growth-form-address { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; }
+.growth-form-field.growth-form-address > .fx-form-field { grid-column: auto; }
+@media (max-width: 719px) { .growth-form-field.growth-form-address { grid-template-columns: minmax(0, 1fr) auto; } .growth-form-field.growth-form-address > .fx-form-field { grid-column: 1; } }
+.growth-form-attr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--fx-space-3); }
+.growth-form-save { position: sticky; bottom: 0; padding-block: var(--fx-space-3); background: var(--fx-ground); }
+.growth-form-sites { display: grid; gap: var(--fx-space-2); margin: 0; padding: 0; list-style: none; }
+.growth-form-site { display: flex; align-items: center; gap: var(--fx-space-2); min-width: 0; padding: var(--fx-space-2) var(--fx-space-3); border: 1px solid var(--fx-line-soft); border-radius: var(--fx-radius); }
+.growth-form-site-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font-family: var(--fx-font-mono), monospace; font-size: var(--fx-text-sm); }
+/* "Waiting for you": the campaigns an agent asked to send, each with what it asks and the agent's note. */
+.growth-waiting-list { display: grid; gap: var(--fx-space-4); margin: 0; padding: 0; list-style: none; }
+.growth-waiting-item { display: grid; gap: var(--fx-space-3); padding-block-end: var(--fx-space-4); border-block-end: 1px solid var(--fx-line-soft); }
+.growth-waiting-item:last-child { padding-block-end: 0; border-block-end: 0; }
+.growth-waiting-head { display: grid; gap: var(--fx-space-1); min-width: 0; }
+.growth-waiting-name { color: var(--fx-ink); font-family: var(--brand-font-display), sans-serif; font-weight: var(--fx-weight-label, 600); text-decoration: none; overflow-wrap: anywhere; }
+.growth-waiting-name:hover { text-decoration: underline; }
+.growth-waiting-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2) var(--fx-space-5); }
+.growth-waiting-note { margin: 0; padding: var(--fx-space-3) var(--fx-space-4); border-inline-start: 3px solid var(--fx-accent-line, var(--fx-line)); border-radius: var(--fx-radius); background: var(--fx-surface-2); color: var(--fx-ink); white-space: pre-line; overflow-wrap: anywhere; }
+.growth-sent-back { color: var(--fx-ink); white-space: pre-line; overflow-wrap: anywhere; }
+/* A caller's wrap-up note under a call's row, as Cape let the reader see it: its own line, the caller's words as written. */
+.growth-call-note { display: block; margin-top: var(--fx-space-1); color: var(--fx-ink); white-space: pre-line; overflow-wrap: anywhere; }
+.growth-call-note.growth-muted { color: var(--fx-muted); }
+/* A contact's sign-ups, each with its proof. */
+.growth-signup-agent { font-family: var(--fx-font-mono), monospace; font-size: var(--fx-text-xs); overflow-wrap: anywhere; }
+.growth-signup-confirm { display: grid; width: 100%; margin-block-start: var(--fx-space-2); }
+.growth-signup-done > .growth-signup-confirm { justify-self: stretch; }
+/* A dialog's description, then its form: the chassis' gap between them (the description itself sits close under the title). */
+.growth-dialog-desc { margin-block-end: var(--fx-space-4); }
+
+/* Release 2's areas that add layout classes of their own (growth-<area>-*, chassis tokens only), each between its own
+   two lines, so two areas' rules never touch. */
+/* journeys: start */
+/* A starter's path drawn small: what starts it, in the words under the path's own line. */
+.growth-journey-starts { display: flex; align-items: center; gap: var(--fx-space-2); margin: 0; color: var(--fx-ink-2); }
+/* What stops a start: the notes' list in ink, not muted, since each is a thing to do. */
+.growth-journey-stops { color: var(--fx-ink); }
+/* The five starters, each a card with its path drawn small. */
+.growth-journey-starters { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--fx-space-4); margin: 0; padding: 0; list-style: none; }
+.growth-journey-starter { height: 100%; }
+/* The starters as choices: each wide enough for its path drawn small, one to a row on a phone. */
+/* New journey: one column that is the page's width, whatever the widest choice or select would like. */
+.growth-journey-new { grid-template-columns: minmax(0, 1fr); }
+.growth-journey-starter-choices { min-inline-size: 0; }
+.growth-journey-starter-choices > .fx-choice-items { grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
+.growth-journey-card-actions { margin-block-start: var(--fx-space-4); }
+.growth-journey-preview { height: 300px; overflow: hidden; border: 1px solid var(--fx-line-soft); border-radius: var(--fx-radius); }
+/* Add a step: each group's name over its tiles, why a tile is off under them. */
+.growth-journey-add-group { display: grid; gap: var(--fx-space-2); }
+.growth-journey-add-group > p { margin: 0; font-size: var(--fx-text-xs); }
+/* journeys: end */
+
+/* social: start */
+/* The calendar's own styles are components/calendar/calendar.css. */
+/* Accounts: one row each, the network's mark, its name and facts, its state and menu at the end. */
+.growth-social-accounts { display: grid; margin: 0; padding: 0; list-style: none; }
+.growth-social-account { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: var(--fx-space-3); padding-block: var(--fx-space-4); border-block-end: 1px solid var(--fx-line-soft); }
+.growth-social-account:first-child { padding-block-start: 0; }
+.growth-social-account:last-child { padding-block-end: 0; border-block-end: 0; }
+.growth-social-account-mark { display: grid; place-items: center; inline-size: var(--fx-space-8); block-size: var(--fx-space-8); border-radius: var(--fx-radius); background: var(--fx-surface-2); }
+.growth-social-account-main { min-width: 0; overflow-wrap: anywhere; }
+.growth-social-account-name { color: var(--fx-ink); font-weight: var(--fx-weight-label, 600); }
+.growth-social-account-name .growth-muted { font-weight: normal; }
+.growth-social-account-problem { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); color: var(--fx-ink); }
+.growth-social-account-problem[data-tone="danger"] { color: var(--fx-danger); }
+.growth-social-account-trail { justify-content: flex-end; }
+@media (max-width: 640px) {
+  .growth-social-account { grid-template-columns: auto minmax(0, 1fr); }
+  .growth-social-account-trail { grid-column: 2; justify-content: flex-start; }
+}
+/* The composer and a post's preview card: components/social/social.css. */
+.growth-post-account { display: inline-flex; align-items: center; }
+/* A post's lines, one per account: the network's mark, what happened, its state and what a person may do. */
+.growth-post-targets { display: grid; margin: 0 0 var(--fx-space-3); padding: 0; list-style: none; }
+.growth-post-target { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: var(--fx-space-3); padding-block: var(--fx-space-3); border-block-end: 1px solid var(--fx-line-soft); overflow-wrap: anywhere; }
+.growth-post-target:first-child { padding-block-start: 0; }
+.growth-post-target:last-child { border-block-end: 0; }
+@media (max-width: 640px) { .growth-post-target { grid-template-columns: auto minmax(0, 1fr); } }
+.growth-post-time { align-items: end; }
+/* A network app's guided steps, numbered. */
+.growth-steps-list { display: grid; gap: var(--fx-space-2); margin: 0; padding-inline-start: var(--fx-space-6); }
+/* social: end */
+
+/* Let a short count travel with the filter it describes, even as the heading wraps. Every linked sentence in a page
+   head is drawn so (whatever size the page asked of it), so a head of linked figures is as tall as one in words and
+   a hub's tab row stays put between its tabs. */
+.growth-tallies, .growth-band .fx-page-desc .fx-link-sentence { font-size: var(--fx-text-ui); }
+.growth-band .fx-page-desc > .fx-link-sentence { vertical-align: top; text-wrap: pretty; }
+:is(.growth-tallies, .growth-band .fx-page-desc .fx-link-sentence) .fx-link-sentence-link {
+  display: inline-block; max-inline-size: 100%; overflow-wrap: anywhere;
+  font-size: var(--fx-text-ui); line-height: 1.5; text-underline-offset: var(--fx-space-1);
+}
+:is(.growth-tallies, .growth-band .fx-page-desc .fx-link-sentence) .fx-link-sentence-count {
+  color: var(--fx-accent-ink); font-family: var(--fx-font-display); font-size: var(--fx-text-body);
+  /* The larger figure never makes its line taller than a description in words: a hub's tab row stays put. */
+  line-height: 1;
+}
+/* On a phone each figure of a head's sentence is a full target, without moving the line. */
+@media (pointer: coarse) { :is(.growth-tallies, .growth-band .fx-page-desc .fx-link-sentence) .fx-link-sentence-link { padding-block: calc((44px - 1lh) / 2); margin-block: calc((44px - 1lh) / -2); } }
+
+/* Today's work beside the call list, with the sequence path and its results on the same grid. */
+.growth-sequence-results { display: grid; gap: var(--fx-space-5); min-inline-size: 0; align-items: start; }
+@media (min-width: 1160px) {
+  .growth-outreach-today:has(> .fx-card) { grid-template-columns: minmax(0, 1fr) minmax(300px, 34%); align-items: start; }
+  .growth-sequence-results:has(> section[aria-label="So far"]) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
+  .growth-sequence-results > :nth-child(n+3) { grid-column: 1 / -1; }
+}
+.growth-outreach-today .growth-muted { margin-block: 0; }
+.growth-outreach-today .growth-outreach-preview-body {
+  padding: var(--fx-space-4); background: var(--fx-wash); border-radius: var(--fx-radius);
+}
+
+.growth-outreach-today .fx-card-heading-title, .growth-sequence-results .fx-card-heading-title { font: 600 var(--fx-text-lede)/1.25 var(--fx-font-display); }
+.growth-outreach-today .growth-net { vertical-align: middle; }
+
+.fx-screen:has(.growth-sign-in-brand) .fx-screen-card { box-shadow: var(--fx-shadow-lg); }
+.growth-sign-in-brand { display: inline-flex; }
+
+.fx-screen:has(.growth-sign-in-brand) .fx-screen-title { font-size: var(--fx-text-title); }
+
+/* A link to this same page with other filters, pressed and on its way (the shell marks it): dimmed a little, the
+   pointer says the page follows. */
+a[data-growth-pressed] { opacity: .64; cursor: progress; transition: opacity var(--fx-motion) var(--fx-ease); }
+@media (prefers-reduced-motion: reduce) { a[data-growth-pressed] { transition: none; } }
+
+/* One title size per kind of page, the library's (24px; 28px for an overview): nothing here sets a page title's size.
+   A hub's description in words alone is one line, so the section links sit at the same height on every sibling tab;
+   the whole sentence is in its title for the pointer (PageHead) and on two lines for a phone. A sentence of linked
+   figures is never cut: its links are the page's figures. */
+.growth-band .fx-page-desc { max-inline-size: 88ch; }
+.growth-band:has(.growth-section-links) .fx-page-desc:not(:has(a, .growth-tallies)) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+@media (max-width: 600px) { .growth-band:has(.growth-section-links) .fx-page-desc:not(:has(a, .growth-tallies)) { -webkit-line-clamp: 2; } }
+
+/* An email address breaks after its @ (Address), and inside a word only when the word is longer than its line. */
+.growth-address { overflow-wrap: break-word; }
+
+/* A finger's register in Swift: a choice's label is a 44px hit area wherever the pointer is coarse (the box keeps its
+   size); a compact choice keeps its own. */
+@media (pointer: coarse) { .growth-shell .fx-choice:not([data-size="xs"]) { min-height: 44px; } }
+
+/* Table layout="fixed" where the table has no room for its fixed columns (under 800px of table): the browser's own
+   layout, so the first column (a name) keeps its words and the table scrolls past them. */
+@container table (width < 800px) { .growth-shell .fx-table-kit[data-layout="fixed"] { table-layout: auto; } }
+/* A phone's one-line rows. The indent is the lead's own width and gap where it is wider than the library's avatar, so the
+   second line starts under the name. */
+@container table (width < 640px) {
+  .growth-shell .fx-table-kit[data-stack="line"] tbody tr:has(> td:first-child .fx-ident-lead :is(.growth-blog-thumb)) { --fx-table-indent: 44px; }
+  .growth-shell .fx-table-kit[data-stack="line"] tbody tr:has(> td:first-child .fx-ident-lead :is(.growth-guide-thumb)) { --fx-table-indent: 48px; }
+  .growth-shell .fx-table-kit[data-stack="line"] tbody tr:has(> td:first-child .fx-ident-lead :is(.growth-posts-thumb)) { --fx-table-indent: 52px; }
+  /* A sending bar's figures stand on the state's line; the bar itself is for a wider screen. */
+  .growth-shell .fx-table-kit[data-stack="line"] .growth-stack-tight:has(> .growth-row-progress) { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--fx-space-2); }
+  .growth-shell .fx-table-kit[data-stack="line"] .growth-row-progress .fx-progress-track { display: none; }
+  .growth-shell .fx-table-kit[data-stack="line"] .growth-row-progress .fx-measure-label { margin: 0; }
+}
+/* On a phone a row that can be moved gives its words the whole line; its grip and its two move buttons share the next. */
+@media (max-width: 479px) {
+  .growth-shell .fx-sortable-item { flex-wrap: wrap; }
+  .growth-shell .fx-sortable-content { order: -1; flex-basis: 100%; }
+  .growth-shell .fx-sortable-actions { margin-inline-start: auto; }
+}
+/* By touch a link reaches a finger's height, its line keeping its own (a row's name is the library's). */
+@media (pointer: coarse) {
+  :where(.growth-shell) :where(a.fx-link:not(.fx-ident-title > a)) { box-sizing: border-box; padding-block: calc((44px - 1lh) / 2); margin-block: calc((44px - 1lh) / -2); }
+}
+/* A card with nothing in it yet stays short. */
+.growth-person-overview .fx-empty { padding-block: var(--fx-space-4); min-block-size: 0; }

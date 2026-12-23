@@ -151,14 +151,14 @@ export async function completeTask(
 }
 
 /** Removing a follow-up is reversible and never inflates the Tasks done metric. */
-export async function dismissTask(tx: DbOrTx, taskId: string, actorUserId: string): Promise<boolean> {
+export async function dismissTask(tx: DbOrTx, taskId: string, actorUserId: string | null): Promise<boolean> {
   const written = await tx.update(tasks).set({ dismissedAt: new Date() })
     .where(and(eq(tasks.id,taskId),isNull(tasks.completedAt),isNull(tasks.dismissedAt))).returning({id:tasks.id});
   if(!written.length) return false;
   await writeAudit(tx,{actorUserId,action:"task.dismissed",entityType:"task",entityId:taskId,after:{dismissed:true}});
   return true;
 }
-export async function restoreTask(tx: DbOrTx, taskId: string, actorUserId: string): Promise<boolean> {
+export async function restoreTask(tx: DbOrTx, taskId: string, actorUserId: string | null): Promise<boolean> {
   const written = await tx.update(tasks).set({ dismissedAt:null })
     .where(and(eq(tasks.id,taskId),isNotNull(tasks.dismissedAt))).returning({id:tasks.id});
   if(!written.length) return false;
@@ -832,14 +832,18 @@ export type TaskDetail = NonNullable<Awaited<ReturnType<typeof getTaskDetail>>>;
  */
 export async function scanOverdueTasks(tx: DbOrTx): Promise<number> {
   const overdue = await tx
-    .select()
+    .select({ task: tasks, dealTitle: deals.title, firstName: contacts.firstName, lastName: contacts.lastName })
     .from(tasks)
+    .leftJoin(deals, eq(deals.id, tasks.dealId))
+    .leftJoin(contacts, eq(contacts.id, tasks.contactId))
     .where(
       and(isNull(tasks.completedAt), isNull(tasks.dismissedAt), isNull(tasks.escalatedAt), lt(tasks.dueAt, new Date())),
     )
     .limit(100);
 
-  for (const task of overdue) {
+  for (const { task, dealTitle, firstName, lastName } of overdue) {
+    // Several first responses overdue at once read the same without whom each is for.
+    const about = dealTitle ?? [firstName, lastName].filter(Boolean).join(" ");
     await tx.update(tasks).set({ escalatedAt: new Date() }).where(eq(tasks.id, task.id));
     await enqueueJob(
       tx,
@@ -851,7 +855,7 @@ export async function scanOverdueTasks(tx: DbOrTx): Promise<number> {
         dealId: task.dealId,
         ownerId: task.ownerId,
         slaKind: task.slaKind,
-        taskTitle: task.title,
+        taskTitle: about ? `${about}: ${task.title}` : task.title,
       },
       { idempotencyKey: `task-overdue:${task.id}` },
     );

@@ -1,0 +1,32 @@
+{
+  "source": "docs https://www.outstand.so/docs/create-a-post.mdx, /docs/get-post-details.mdx, /docs/media (get-upload-url, confirm-upload) read 2026-12-06: a picture uploaded and confirmed, a post made under its key, then read until published; unconfirmed until a live key",
+  "exchanges": [
+    {
+      "request": { "method": "POST", "url": "https://api.outstand.so/v1/media/upload", "bodyIncludes": ["\"filename\":\"picture-1.jpg\""] },
+      "response": { "status": 200, "body": { "success": true, "data": { "id": "med_0123456789", "upload_url": "https://storage.outstand-media.example/upload/med_0123456789?sig=0123456789abcdef", "expires_in": 3600 } } }
+    },
+    {
+      "request": { "method": "PUT", "url": "https://storage.outstand-media.example/upload/med_0123456789" },
+      "response": { "status": 200, "body": "" }
+    },
+    {
+      "request": { "method": "POST", "url": "https://api.outstand.so/v1/media/med_0123456789/confirm" },
+      "response": { "status": 200, "body": { "success": true, "data": { "id": "med_0123456789", "url": "https://media.outstand.so/med_0123456789/picture-1.jpg", "size": 1024, "status": "active" } } }
+    },
+    {
+      "request": { "method": "POST", "url": "https://api.outstand.so/v1/posts", "bodyIncludes": ["\"accounts\":[\"Tm2bN\"]", "\"postMode\":\"DIRECT_POST\""], "headerIncludes": { "authorization": "Bearer os-0123456789abcdef" } },
+      "response": {
+        "status": 200,
+        "body": { "success": true, "post": { "id": "9dyJS", "orgId": "abc123", "publishedAt": null, "scheduledAt": null, "isDraft": false, "createdAt": "2026-12-11T09:00:00Z", "scheduled": true, "socialAccounts": [{ "id": "Tm2bN", "nickname": "Larkmoor", "network": "tiktok", "username": "larkmoor" }], "containers": [{ "id": "8xKmL", "content": "The stool, in pictures", "media": [{ "id": 123, "url": "https://media.outstand.so/med_0123456789/picture-1.jpg", "filename": "picture-1.jpg" }] }] } }
+      }
+    },
+    {
+      "request": { "method": "GET", "url": "https://api.outstand.so/v1/posts/9dyJS" },
+      "response": { "status": 200, "body": { "success": true, "post": { "id": "9dyJS", "orgId": "abc123", "publishedAt": null, "scheduled": true, "socialAccounts": [{ "id": "Tm2bN", "nickname": "Larkmoor", "network": "tiktok", "username": "larkmoor", "status": "pending", "error": null, "platformPostId": null, "platformPostUrl": null, "publishedAt": null }] } } }
+    },
+    {
+      "request": { "method": "GET", "url": "https://api.outstand.so/v1/posts/9dyJS" },
+      "response": { "status": 200, "body": { "success": true, "post": { "id": "9dyJS", "orgId": "abc123", "publishedAt": "2026-12-11T09:01:00Z", "scheduled": true, "socialAccounts": [{ "id": "Tm2bN", "nickname": "Larkmoor", "network": "tiktok", "username": "larkmoor", "status": "published", "error": null, "platformPostId": "7400000000000000001", "platformPostUrl": null, "publishedAt": "2026-12-11T09:01:00Z" }] } } }
+    }
+  ]
+}

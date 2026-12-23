@@ -1,25 +1,20 @@
 import { checkLogo } from "@codefox/shared/files/logo.ts";
 
 /**
- * Logo validation. PNG and JPEG only, decided by the file's own bytes (never
- * its name or the browser's claimed type), at most 512 KB and 2000 px a side.
- *
- * SVG is refused on purpose: it is a document that can carry script and
- * external references, and the logo is served from the app's own origin to
- * people who never signed in. Sanitising SVG safely is a project of its own;
- * a raster logo needs none. Nothing is re-encoded, so the bytes stored are
- * the bytes validated.
+ * Decided by the file's own bytes, never its name or the browser's claimed type. SVG is refused on purpose: it
+ * can carry script and external references, and the logo is served from the app's own origin. Nothing is
+ * re-encoded, so the bytes stored are the bytes validated.
  */
 
 export const LOGO_MAX_BYTES = 512 * 1024;
-export const LOGO_MAX_SIDE = 2000;
-export const LOGO_MIN_SIDE = 16;
+const LOGO_MAX_SIDE = 2000;
+const LOGO_MIN_SIDE = 16;
 
-export type LogoType = "image/png" | "image/jpeg";
+type LogoType = "image/png" | "image/jpeg";
 
 export class InvalidLogoError extends Error {}
 
-export interface ValidLogo {
+interface ValidLogo {
   type: LogoType;
   ext: "png" | "jpg";
   width: number;
@@ -28,7 +23,6 @@ export interface ValidLogo {
 }
 
 export function validateLogo(bytes: Buffer): ValidLogo {
-  // The suite's one logo check (`@codefox/shared/files/logo.ts`), with Corsac's limits and Corsac's words.
   const checked = checkLogo(bytes, { types: ["image/png", "image/jpeg"], maxBytes: LOGO_MAX_BYTES, minSide: LOGO_MIN_SIDE, maxSide: LOGO_MAX_SIDE });
   if (!checked.ok) {
     switch (checked.reason) {

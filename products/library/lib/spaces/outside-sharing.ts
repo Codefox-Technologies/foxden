@@ -2,11 +2,7 @@ import { and, asc, eq, isNull } from "drizzle-orm";
 import type { DbOrTx } from "@/lib/db/client";
 import { spaceMembers, users } from "@/lib/db/schema";
 
-/**
- * "Allow outside sharing" is a door out (§8.4): with it on, the space's editors may send its pages to people
- * outside the organisation. Opening a door out is a person's act, so an agent may switch it off, never on
- * (`setAllowOutsideSharing`); the refusal names who can, the people managing the space.
- */
+/** Opening a door out is a person's act: an agent may switch it off, never on. */
 
 /** The people (never an agent) who manage the space and can act now, by name. */
 export async function personManagersOf(db: DbOrTx, spaceId: string): Promise<string[]> {

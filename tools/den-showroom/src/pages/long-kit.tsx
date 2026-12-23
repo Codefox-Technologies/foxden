@@ -7,9 +7,6 @@ import { Thread, type ThreadMessage } from '@brand/react/Conversation';
 import { Switch } from '@brand/react/Choice';
 import { Alert } from '@brand/react/Notice';
 import { CodeBlock } from '@brand/react/CodeBlock';
-import { Table, THead, Tr, Th, Td } from '@brand/react/Table';
-import { VirtualTBody } from '@brand/react/VirtualTable';
-import { Chip } from '@brand/react/controls';
 import { InUse, Page, Section, Specimen } from '../kit';
 
 /** Deterministic sample data, so a screenshot and a frame-time run see the same rows. */
@@ -118,14 +115,6 @@ function ShortList() {
   return <div style={scrollBox(320)} role="region" aria-label="Today's conversations, scrollable" tabIndex={0}><List label="Today" variant="dense" virtual>{rows.map(row => <ListItem key={row.id} title={row.name} sub={row.subject} meta={row.time} />)}</List></div>;
 }
 
-const STATUS = [['Delivered', 'success'], ['In transit', 'info'], ['Awaiting stock', 'warning'], ['Refunded', 'neutral']] as const;
-function LongTable() {
-  const rows = useMemo(() => inbox(10_000).map((row, i) => ({ ...row, order: `NW-${String(48177 - i).padStart(5, '0')}`, status: STATUS[(i * 7) % 4]!, total: 24 + ((i * 3917) % 41000) / 100 })), []);
-  return <Table caption="Northwind orders" captionVisible layout="fixed" maxHeight={480}>
-    <THead><Tr><Th width="22%">Order</Th><Th>Customer</Th><Th width="22%">Status</Th><Th width="16%" numeric>Total</Th></Tr></THead>
-    <VirtualTBody>{rows.map(row => <Tr key={row.id}><Td><a href={`#/long-kit?order=${row.order}`}>{row.order}</a></Td><Td>{row.name}</Td><Td><Chip tone={row.status[1]}>{row.status[0]}</Chip></Td><Td numeric>£{row.total.toFixed(2)}</Td></Tr>)}</VirtualTBody>
-  </Table>;
-}
 
 function LongTranscript() {
   const rows = useMemo(() => hourOfTalk(1_200), []);
@@ -194,9 +183,6 @@ export function LongKitPage() {
     </Section>
     <Section title="Virtual Thread" lede="A conversation opens at its newest message. The newest group always stays drawn, so a reply that arrives while you read older history is still announced and still offers Jump to latest; history drawn as you scroll is never announced as new.">
       <Specimen caption="2,000 messages since August" wide><LongThread /></Specimen>
-    </Section>
-    <Section title="Virtual Table" lede="Ten thousand orders under a sticky heading. VirtualTBody stands in for TBody: its own client module, so the rest of the table stays a server component. Each drawn row carries aria-rowindex and the table aria-rowcount; give the table fixed layout so its columns do not follow the rows that happen to be drawn.">
-      <Specimen caption="Northwind orders, 10,000 rows" wide><LongTable /></Specimen>
     </Section>
     <Section title="useVirtualRows" lede="The hook behind all three, for a product's own long list: rows stay in normal flow in their own list element, with spacers for the rows that are not drawn.">
       <CodeBlock label="A product's own windowed list" language="TSX" code={hookUsage} />

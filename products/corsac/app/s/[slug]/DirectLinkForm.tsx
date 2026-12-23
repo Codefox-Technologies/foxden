@@ -8,12 +8,6 @@ import { Field } from "@/packages/brand/react/Form";
 import { Input } from "@/packages/brand/react/inputs";
 import { Alert } from "@/packages/brand/react/Notice";
 
-/**
- * The §8 two-step entry form. Step 1 captures name + email and requests a
- * 6-digit code; step 2 verifies it. A wrong code shows an inline error and
- * stays on the code step; success navigates to the freshly created
- * ceremony's signingUrl. API problem responses render inline as-is.
- */
 export default function DirectLinkForm({ slug, title, mailOff }: { slug: string; title: string; mailOff: boolean }) {
   const [step, setStep] = useState<"identity" | "code">("identity");
   const [name, setName] = useState("");
@@ -30,7 +24,6 @@ export default function DirectLinkForm({ slug, title, mailOff }: { slug: string;
     });
   }
 
-  /** RFC 9457 problem body → the most specific message it carries. */
   async function problemMessage(res: Response): Promise<string> {
     try {
       const p = (await res.json()) as { title?: string; detail?: string };
@@ -70,7 +63,7 @@ export default function DirectLinkForm({ slug, title, mailOff }: { slug: string;
       }
       const body = (await res.json()) as { verified: false } | { signingUrl: string };
       if ("signingUrl" in body) {
-        // Stay busy — the browser is navigating away.
+        // Stay busy: the browser is navigating away.
         navigating = true;
         window.location.assign(body.signingUrl);
         return;
@@ -89,9 +82,7 @@ export default function DirectLinkForm({ slug, title, mailOff }: { slug: string;
     </Alert>
   );
 
-  // The code that proves the visitor's address goes by email. With mail off it
-  // can never arrive, so the form would leave them waiting for nothing ():
-  // say so, and where to turn instead.
+  // With mail off the code can never arrive: say so, and where to turn.
   if (mailOff)
     return (
       <BrandScreen>
@@ -176,8 +167,6 @@ export default function DirectLinkForm({ slug, title, mailOff }: { slug: string;
                 size="sm"
                 disabled={busy}
                 onClick={() => {
-                  // Wrong email at step 1? Back to identity — reloading is
-                  // the only way out today, and it costs the name too.
                   setStep("identity");
                   setError(null);
                   setCode("");

@@ -1,8 +1,7 @@
 import { boundedArray } from "../validation/bounded-array-v4.ts";
 /**
- * Cross-product event payloads — one definition, both ends. The schema is the clamp:
- * builders produce what the receiver's `parse` accepts by construction.
- * `v` lives in the payload; unknown versions are rejected loudly.
+ * One definition, both ends. Builders clamp to what the receiver's `parse` accepts. `v` lives in the payload;
+ * unknown versions are rejected loudly.
  */
 
 import type { Visibility } from "../access/visibility.ts";
@@ -19,13 +18,15 @@ export const contractVersionSchema = z.union([
 ]);
 
 /** Grantable apps, by product name. Separate from sources because `auth` emits but is not grantable. */
-export const APP_IDS = ["recall", "fennec", "pulse", "management", "corsac", "pampas", "communications", "cape", "library"] as const;
+export const APP_IDS = [
+  "recall", "fennec", "pulse", "management", "corsac", "pampas", "communications", "cape", "library",
+  "growth",
+  "sechura",
+] as const;
 export const appIdSchema = z.enum(APP_IDS);
 export type AppId = z.infer<typeof appIdSchema>;
 
 export const EVENT_SOURCES = [...APP_IDS, "auth"] as const;
-export const eventSourceSchema = z.enum(EVENT_SOURCES);
-export type EventSource = z.infer<typeof eventSourceSchema>;
 
 /** Security control: an id field that accepts prose will eventually carry PII into every consumer's logs. */
 export const codeShapedId = (max: number) =>
@@ -56,11 +57,8 @@ const attendee = z.object({
 });
 
 /**
- * An address the schema accepts, trimmed and lower-cased, or `null`. A
- * calendar can hand over an address the schema refuses ("a@b", a stray
- * space); kept, it would fail the whole event, and every retry of it, for
- * one attendee. Lower case so a provider's casing ("Bob.Smith@Bank.com")
- * neither reads as a change nor names two people.
+ * Trimmed and lower-cased, or `null` when the schema refuses it. Kept, one bad attendee address would fail the
+ * whole event and every retry. Lower case, so a provider's casing neither reads as a change nor names two people.
  */
 export function exportableEmail(raw: string | null | undefined): string | null {
   if (!raw) return null;
@@ -81,10 +79,7 @@ const summary = z.object({
 });
 
 const MEETING_SEGMENTS_MAX = 20_000;
-/**
- * The transcript's cap, and the total text the segments may carry, so the two
- * carry the same words. Receivers that mirror the field (Fennec) import it.
- */
+/** Also the total text the segments may carry, so the two carry the same words. */
 export const MEETING_TRANSCRIPT_MAX = 200_000;
 
 /** The cap on `meeting.enhanced`'s `notes`: the meeting's written notes, markdown. */
@@ -103,8 +98,8 @@ const meetingSegment = z.object({
 });
 
 /**
- * An AI-enhanced meeting cleared for export. A meeting not shared with the whole org
- * must never reach the CRM; the schema can't enforce it, so `buildMeetingEnhanced` refuses.
+ * A meeting not shared with the whole org must never reach the CRM. The schema can't enforce it, so
+ * `buildMeetingEnhanced` refuses.
  */
 export const meetingEnhancedSchema = z.object({
   ...envelope,
@@ -121,37 +116,30 @@ export const meetingEnhancedSchema = z.object({
   summary: summary.nullable(),
   /** Optional (not a version bump); Fennec reads `?? null`. */
   transcript: z.string().max(MEETING_TRANSCRIPT_MAX).nullable().optional(),
+  /** The booking it came from, when booked through an Arctic link. Optional (not a version bump). */
+  bookingId: z.string().min(1).max(120).optional(),
   /**
-   * The same lines, timed: what a receiver needs to point at one moment (the
-   * emitter's `sourceUrl` plus `#at=<t>`). Optional (not a version bump), like
-   * `transcript`; a receiver that predates it strips it (zod's default), and
-   * Fennec maps named fields only. The builder keeps the text under the
-   * transcript's own cap, {@link MEETING_TRANSCRIPT_MAX}.
+   * The same lines, timed: `sourceUrl` plus `#at=<t>` points at one moment. Optional (not a version bump). The
+   * builder keeps the text under {@link MEETING_TRANSCRIPT_MAX}.
    */
   segments: boundedArray(meetingSegment, MEETING_SEGMENTS_MAX).nullable().optional(),
   /**
-   * The meeting's written notes (Arctic's enhanced notes), markdown, at most
-   * {@link MEETING_NOTES_MAX}. Optional (not a version bump), like `segments`:
-   * sent only to a receiver that files the notes themselves (Library's brain),
-   * never to Fennec, which maps named fields only and would ignore it.
+   * The written notes, markdown, at most {@link MEETING_NOTES_MAX}. Optional (not a version bump). Sent only to a
+   * receiver that files the notes, never to Fennec.
    */
   notes: z.string().max(MEETING_NOTES_MAX).nullable().optional(),
-  /**
-   * The meeting's sharing rung. Absent means `org`, and an org meeting omits it,
-   * so its payload is what it always was. Present only on a scoped export.
-   */
+  /** Absent means `org`. Present only on a scoped export. */
   visibility: z.enum(["org", "admins", "private"]).optional(),
   /**
-   * The exact people allowed to read a non-org meeting: lower-cased, deduped,
-   * valid addresses. Only a destination that enforces per-person access opts in
-   * to these. Required when `visibility` is not `org`, forbidden otherwise.
+   * The exact people allowed to read a non-org meeting: lower-cased, deduped. Only for a destination that enforces
+   * per-person access. Required when `visibility` is not `org`, forbidden otherwise.
    */
   viewerEmails: z.array(emailAddress).max(VIEWER_EMAILS_MAX).optional(),
 });
 
 /**
- * The rule the schema cannot carry (a `superRefine` would break the
- * discriminated union): a non-org meeting names its viewers, an org one none.
+ * A non-org meeting names its viewers, an org one none. Not a `superRefine`: that would break the discriminated
+ * union.
  */
 export function meetingScopeProblem(m: {
   visibility?: "org" | "admins" | "private";
@@ -174,9 +162,8 @@ export const meetingDeletedSchema = z.object({
 export const BOOKING_NOTE_MAX = 2000;
 
 /**
- * Somebody outside booked a time through a person's booking link. Sent only when that link's owner
- * chose to tell the CRM, which answers by filing the guest as an inbound lead. One guest, by design:
- * a booking has exactly one.
+ * Somebody outside booked a time. Sent only when the link's owner chose to tell the CRM. A booking has exactly one
+ * guest.
  */
 export const meetingBookedSchema = z.object({
   ...envelope,
@@ -220,8 +207,8 @@ export const revocationReasonSchema = z.enum(REVOCATION_REASONS);
 export type RevocationReason = z.infer<typeof revocationReasonSchema>;
 
 /**
- * Push half of revocation — best-effort latency optimisation; the guarantee is the
- * pull feed in `revocations.ts`. Every field is a code, id or timestamp: no prose/PII.
+ * Best-effort push; the guarantee is the pull feed in `revocations.ts`. Every field is a code, id or timestamp: no
+ * prose or PII.
  */
 export const accessRevokedSchema = z.object({
   ...envelope,
@@ -243,8 +230,8 @@ export const accessRevokedSchema = z.object({
 export const appRoleSchema = codeShapedId(64);
 
 /**
- * Grants are cached on sessions, so without this a new grant waits for session expiry.
- * Deliberately no `reason`: it would be the only field inviting free text.
+ * Grants are cached on sessions, so without this a new one waits for session expiry. Deliberately no `reason`: it
+ * would invite free text.
  */
 export const accessGrantedSchema = z.object({
   ...envelope,
@@ -261,10 +248,7 @@ export const accessGrantedSchema = z.object({
   expiresAt: z.string().datetime().nullable(),
 });
 
-/**
- * A pointer to a file in another product — never the bytes, and not a capability:
- * fetching requires a download grant checked by the owner (`@codefox/shared/files`).
- */
+/** A pointer to a file in another product, never the bytes and not a capability: the owner checks a download grant. */
 export const fileRefSchema = z.object({
   /** Required: a file with no org is one no consumer can safely show. */
   orgId: codeShapedId(120),
@@ -300,10 +284,8 @@ export const documentCompletedSchema = z.object({
   sealed: fileRefSchema.nullable(),
   verifyUrl: z.string().max(2000).nullable(),
   /**
-   * The template the document was made from — what says which KIND of document
-   * this is (an SOW, an NDA) whatever somebody titled it. `null` for a one-off
-   * upload. Optional, so a Corsac from before it existed still parses: absent
-   * and `null` mean the same thing to a receiver.
+   * The template says which KIND of document this is, whatever somebody titled it. `null` or absent for a one-off
+   * upload.
    */
   templateId: codeShapedId(120).nullable().optional(),
   /** A test document: practice, which no receiver should treat as a signature. Absent = not a test. */
@@ -311,8 +293,6 @@ export const documentCompletedSchema = z.object({
 });
 
 export type DocumentCompleted = z.infer<typeof documentCompletedSchema>;
-
-/* ── bug.reported ────────────────────────────────────────────────────────── */
 
 /** Vocabulary, not display text. Mirrors Pulse's `impact` enum. */
 export const BUG_SEVERITIES = ["low", "medium", "high", "critical"] as const;
@@ -332,10 +312,7 @@ export const BUG_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
 export const BUG_MAX_ATTACHMENTS = 3;
 export const BUG_TITLE_MAX = 200;
 
-/**
- * A screenshot already uploaded to the RECEIVER's store — the inverse of {@link fileRefSchema},
- * since a pasted screenshot has no owner. `sha256`/`bytes` let the receiver verify the object.
- */
+/** A screenshot already uploaded to the RECEIVER's store. `sha256`/`bytes` let the receiver verify it. */
 export const bugAttachmentSchema = z.object({
   /** The receiver's id, from its upload response. */
   objectId: codeShapedId(200),
@@ -393,8 +370,6 @@ export const bugReportedSchema = z.object({
 
 export type BugReported = z.infer<typeof bugReportedSchema>;
 
-/* ── Cape → Fennec: calls (stage 9) ──────────────────────────────────────── */
-
 /** E.164 only: a national number is a guess about a country, and the receiver matches contacts on it. */
 const e164 = z.string().regex(/^\+[1-9]\d{6,14}$/, "e164_expected");
 const seconds = z.number().int().min(0).max(24 * 3600);
@@ -404,8 +379,8 @@ export const CAPE_CALL_RESULTS = ["answered", "missed", "voicemail", "busy", "no
 export type CapeCallResult = (typeof CAPE_CALL_RESULTS)[number];
 
 /**
- * The canonical roll-up of an agent's wrap-up outcome (`04` §4.1). Cape derives it from the outcome set's flags, so a
- * custom set needs no mapping screen; the receiver maps it to its own vocabulary and keeps the full disposition.
+ * Cape derives it from the outcome set's flags; the receiver maps it to its own vocabulary and keeps the full
+ * disposition.
  */
 export const CALL_CATEGORIES = ["connected", "no_answer", "busy", "voicemail", "wrong_number", "do_not_contact", "callback", "positive", "negative"] as const;
 export type CallCategory = (typeof CALL_CATEGORIES)[number];
@@ -413,10 +388,14 @@ export type CallCategory = (typeof CALL_CATEGORIES)[number];
 /** Why Cape deleted a call's personal data. Codes, never prose. */
 export const CALL_DELETE_REASONS = ["retention", "erasure"] as const;
 
+/** The Cape client a "don't call me again" was said about, when it was not said to the whole company. */
+export const refusedClientSchema = z.object({ id: codeShapedId(120), name: z.string().max(200) });
+export type RefusedClient = z.infer<typeof refusedClientSchema>;
+
 /**
- * One customer call, once it has settled: wrapped up, ended unanswered, landed on the worklist, or an hour past its end
- * with no wrap-up (sent with no disposition). `id` is Cape's interaction id and the idempotency key's last part, so a
- * call is one row in the receiver however often it is sent. Internal calls are never built.
+ * One customer call, once settled: wrapped up, ended unanswered, on the worklist, or an hour past its end with no
+ * wrap-up (no disposition). `id` is Cape's interaction id and part of the idempotency key, so a call is one row
+ * however often it is sent. Internal calls are never built.
  */
 export const callCompletedSchema = z.object({
   ...envelope,
@@ -446,6 +425,8 @@ export const callCompletedSchema = z.object({
       category: z.enum(CALL_CATEGORIES),
     })
     .nullable(),
+  /** The client a `do_not_contact` was said about. Absent is the whole company's. */
+  refusedClient: refusedClientSchema.optional(),
   note: z.string().max(4000).nullable(),
   campaign: z.object({ id: codeShapedId(120), name: z.string().min(1).max(200) }).nullable(),
   /** The audio stays in Cape: a reference, fetched under Cape's own rules when someone presses play. */
@@ -472,13 +453,13 @@ export const callAnalyzedSchema = z.object({
       topics: boundedArray(z.string().max(200), 50),
     })
     .nullable(),
-  /** Standing ruling: every Cape call is English. */
+  /** Every Cape call is English. */
   language: z.literal("en"),
 });
 
 export type CallAnalyzed = z.infer<typeof callAnalyzedSchema>;
 
-/** Cape deleted the call's recording and personal data; the receiver clears its copy and keeps the row (D28). */
+/** The receiver clears its copy and keeps the row. */
 export const callDeletedSchema = z.object({
   ...envelope,
   source: z.literal("cape"),
@@ -507,15 +488,12 @@ export const codefoxEventSchema = z.discriminatedUnion("type", [
 export type MeetingEnhanced = z.infer<typeof meetingEnhancedSchema>;
 export type MeetingSegment = z.infer<typeof meetingSegment>;
 export type MeetingDeleted = z.infer<typeof meetingDeletedSchema>;
-export type AccessRevoked = z.infer<typeof accessRevokedSchema>;
-export type AccessGranted = z.infer<typeof accessGrantedSchema>;
 export type MeetingBooked = z.infer<typeof meetingBookedSchema>;
 export type CodefoxEvent = z.infer<typeof codefoxEventSchema>;
 
 /**
- * At most `max` UTF-16 units, never ending on half a surrogate pair: a lone
- * surrogate is not text, and a receiver that refuses it (AcmeCRM) or
- * cannot store it (Postgres) would refuse the same event on every retry.
+ * At most `max` UTF-16 units, never ending on half a surrogate pair: a receiver that refuses a lone surrogate
+ * would refuse the same event on every retry.
  */
 const cut = (s: string, max: number): string => {
   if (s.length <= max) return s;
@@ -543,6 +521,7 @@ export interface MeetingEnhancedInput {
   transcript?: string | null;
   /** Timed lines, in transcript order. Clamped and capped by {@link meetingSegments}. */
   segments?: MeetingSegmentInput[] | null;
+  bookingId?: string | null;
   /** The written notes. Left out (`undefined`), the event carries no `notes` key at all, as before it existed. */
   notes?: string | null;
   /** Anything but `"org"` throws, including admins-only, unless `allowScoped` is set. */
@@ -565,12 +544,9 @@ export interface MeetingSegmentInput {
 const clampSeconds = (n: number): number => Math.min(86_400, Math.max(0, n));
 
 /**
- * Prose is cut to the schema (speaker 200, text 4000) and a line with no text is
- * dropped. Lines are added in order until the next would take the text past
- * {@link MEETING_TRANSCRIPT_MAX} or the list reaches {@link MEETING_SEGMENTS_MAX},
- * so a long meeting arrives as its opening, never as gaps. A line whose id or
- * start is unusable is dropped rather than repaired: a cut id names another line.
- * `null` when nothing is left.
+ * Stops before the text passes {@link MEETING_TRANSCRIPT_MAX} or the list {@link MEETING_SEGMENTS_MAX}, so a long
+ * meeting arrives as its opening, never as gaps. A line whose id or start is unusable is dropped, not repaired: a
+ * cut id names another line. `null` when nothing is left.
  */
 function meetingSegments(input: MeetingSegmentInput[] | null | undefined): MeetingSegment[] | null {
   const out: MeetingSegment[] = [];
@@ -613,10 +589,7 @@ export interface MeetingDeletedInput {
   emittedAt: string;
 }
 
-/**
- * The receiver must drop its copy: the meeting was deleted, or is no longer
- * shared with the whole org and so no longer exportable.
- */
+/** The receiver must drop its copy: the meeting was deleted, or is no longer shared with the whole org. */
 export function buildMeetingDeleted(input: MeetingDeletedInput): MeetingDeleted {
   return meetingDeletedSchema.parse({
     v: CONTRACT_VERSION,
@@ -702,6 +675,7 @@ export function buildMeetingEnhanced(input: MeetingEnhancedInput): MeetingEnhanc
     organizerEmail: exportableEmail(input.organizerEmail),
     transcript: input.transcript ? cut(input.transcript, MEETING_TRANSCRIPT_MAX) : null,
     segments: meetingSegments(input.segments),
+    ...(input.bookingId ? { bookingId: input.bookingId } : {}),
     ...(input.notes !== undefined ? { notes: input.notes?.trim() ? cut(input.notes, MEETING_NOTES_MAX) : null } : {}),
     attendees: meetingAttendees(input.attendees),
     summary: input.summary
@@ -758,65 +732,6 @@ export function buildDocumentCompleted(input: DocumentCompletedInput): DocumentC
     testMode: input.testMode === true,
   });
 }
-
-export interface AccessRevokedInput {
-  revocationId: string;
-  orgId: string;
-  identityId: string;
-  app: AppId;
-  externalUserId: string;
-  revokedAt: string;
-  reason: RevocationReason;
-  emittedAt: string;
-}
-
-/** Clamps nothing: a truncated `identityId` revokes a different person, so bad ids throw here. */
-export function buildAccessRevoked(input: AccessRevokedInput): AccessRevoked {
-  return accessRevokedSchema.parse({
-    v: CONTRACT_VERSION,
-    source: "auth",
-    type: "access.revoked",
-    orgId: input.orgId,
-    emittedAt: input.emittedAt,
-    id: input.revocationId,
-    identityId: input.identityId,
-    app: input.app,
-    externalUserId: input.externalUserId,
-    revokedAt: input.revokedAt,
-    reason: input.reason,
-  });
-}
-
-export interface AccessGrantedInput {
-  grantId: string;
-  orgId: string;
-  identityId: string;
-  app: AppId;
-  externalUserId: string;
-  grantedAt: string;
-  role: string;
-  expiresAt?: string | null;
-  emittedAt: string;
-}
-
-/** Clamps nothing (a cut role is a different word). Role validity is checked where the grant is minted. */
-export function buildAccessGranted(input: AccessGrantedInput): AccessGranted {
-  return accessGrantedSchema.parse({
-    v: CONTRACT_VERSION,
-    source: "auth",
-    type: "access.granted",
-    orgId: input.orgId,
-    emittedAt: input.emittedAt,
-    id: input.grantId,
-    identityId: input.identityId,
-    app: input.app,
-    externalUserId: input.externalUserId,
-    grantedAt: input.grantedAt,
-    role: input.role,
-    expiresAt: input.expiresAt ?? null,
-  });
-}
-
 export interface CallCompletedInput {
   /** The client's Fennec link. Anything but `true` throws — the switch is checked where the bytes are made. */
   linkEnabled: boolean;
@@ -837,6 +752,8 @@ export interface CallCompletedInput {
   holdSec: number;
   result: CapeCallResult;
   disposition: { code: string; label: string; category: CallCategory } | null;
+  /** The client the call was for, when a no said on it is that client's alone. Sent only with a `do_not_contact`. */
+  refusedClient?: RefusedClient | null;
   note: string | null;
   campaign: { id: string; name: string } | null;
   recording: FileRef | null;
@@ -860,7 +777,8 @@ export function buildCallCompleted(input: CallCompletedInput): CallCompleted {
     direction: input.direction,
     externalNumber: input.externalNumber,
     line: input.line,
-    agentEmail: input.agentEmail?.includes("@") ? input.agentEmail : null,
+    // An address the contract will not carry ("admin@localhost") costs the call its agent, never the call.
+    agentEmail: exportableEmail(input.agentEmail),
     fennecContactId: input.fennecContactId,
     startedAt: input.startedAt,
     answeredAt: input.answeredAt,
@@ -872,6 +790,7 @@ export function buildCallCompleted(input: CallCompletedInput): CallCompleted {
     disposition: input.disposition
       ? { code: input.disposition.code, label: cut(input.disposition.label, 120), category: input.disposition.category }
       : null,
+    ...(input.refusedClient && input.disposition?.category === "do_not_contact" ? { refusedClient: input.refusedClient } : {}),
     note: input.note?.trim() ? cut(input.note, 4000) : null,
     campaign: input.campaign ? { id: input.campaign.id, name: cut(input.campaign.name, 200) } : null,
     recording: input.recording,
@@ -918,8 +837,8 @@ export interface CallDeletedInput {
 }
 
 /**
- * Not gated on the link: a deletion must still reach a receiver that holds the call after the link was switched off —
- * the sender decides only whether it ever sent the call.
+ * Not gated on the link: a deletion must still reach a receiver after the link was switched off. The sender
+ * decides only whether it ever sent the call.
  */
 export function buildCallDeleted(input: CallDeletedInput): CallDeleted {
   return callDeletedSchema.parse({

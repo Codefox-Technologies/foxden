@@ -11,10 +11,6 @@ interface PendingItem { key: number; file: File; name: string; size: number; pct
 
 const fmtSize = (n: number) => n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`;
 
-// Client-side downscale before upload (§10): only for formats browsers can both decode AND
-// re-encode (HEIC skips — the server's sharp pass handles it). jsdom (and old engines) lack
-// createImageBitmap, so the path is feature-guarded and falls back to the raw file; every
-// failure inside also falls back — a too-big original is the server's problem, not a dead end.
 async function maybeDownscale(file: File, maxDim: number): Promise<File> {
   if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return file;
   if (typeof createImageBitmap !== "function") return file;
@@ -43,7 +39,7 @@ const FINAL_CODES = new Set(["upload_type_mismatch", "upload_too_large", "upload
 
 // The browser-side twin of the server's accept / size checks, so a wrong file is refused at
 // once instead of after a round trip. Accept entries are MIME types, "type/*" or ".ext".
-export function refuseLocally(file: File, accept: string[] | undefined, maxBytes: number | undefined): "upload_type_mismatch" | "upload_too_large" | null {
+function refuseLocally(file: File, accept: string[] | undefined, maxBytes: number | undefined): "upload_type_mismatch" | "upload_too_large" | null {
   if (accept?.length) {
     const name = file.name.toLowerCase();
     const type = file.type.toLowerCase();
@@ -59,8 +55,6 @@ export function refuseLocally(file: File, accept: string[] | undefined, maxBytes
   return null;
 }
 
-// Default export for the React.lazy registry entry (fields/index.tsx); the named
-// export below keeps direct imports (upload.test.tsx) working unchanged.
 export default function UploadField({ field, value, onChange, error, required, strings, id }: FieldProps) {
   const handle = useUpload(); // null = preview: buttons render, nothing commits, no network
   const [pending, setPending] = useState<PendingItem[]>([]);

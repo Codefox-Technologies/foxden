@@ -1,13 +1,9 @@
 /**
- * An artifact shared (design §8.4, §10): drawn in the same sandboxed frame a member's
- * is, through WS3's frame and media routes, for an audience of its own, `share`, whose subject is the
- * share. A colleague's frame is served on the app's origin (`/_f/`), an outsider's on the rooms' (`/r/_f/`).
- *
  * The frame and media routes read no session, so the audience is decided again at every use
- * (`shareMayRead`, which lib/artifacts/frame-token.ts asks): the share still live, its colleague still
- * active, and the version the token opens still the one the share serves through the delivery boundary.
- * A version flagged after the token was made, a share revoked, a page trashed: the next request is a 404.
+ * (`shareMayRead`): a share revoked, a page trashed or a version flagged since makes the next request a
+ * 404.
  */
+/** The frame and media routes read no session, so who may see the share is decided again at every use: a revoked share or a flagged version is a 404 on the next request. */
 import { and, eq, isNull } from "drizzle-orm";
 import { artifactOrigins, artifactSettings } from "@/lib/config/env";
 import type { DbOrTx } from "@/lib/db/client";
@@ -22,7 +18,6 @@ export type ShareFrame = { src: string; token: string; mode: FrameMode } | { err
 
 const NOT_HERE = { error: "There is no interactive page there that you can open." };
 
-/** A frame for the artifact this share serves; the caller has checked who is asking (a visit, or the colleague). */
 export async function shareFrame(db: DbOrTx, share: ShareRow, base: FrameBase): Promise<ShareFrame> {
   if (shareState(share) !== "live") return NOT_HERE;
   const delivery = await deliverable(db, { organisationId: share.organisationId, pageId: share.pageId }, pinOf(share));

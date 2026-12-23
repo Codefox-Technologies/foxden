@@ -63,12 +63,15 @@
   .fx-form-section { display: grid; gap: 24px; padding-block: 28px; border-bottom: 1px solid var(--fx-line); min-width: 0; }
   .fx-form-section-head { min-width: 0; }
   .fx-form-section-title { margin: 0; font-family: var(--fx-font-display, "Sora"), sans-serif; font-size: 18px; font-weight: 600; line-height: 1.4; color: var(--fx-ink); }
-  .fx-form-section-description { margin: 8px 0 0; font-size: 13px; font-weight: 400; line-height: 1.6; color: var(--fx-muted); max-width: 34ch; }
+  .fx-form-section-description { margin: 8px 0 0; font-size: 13px; font-weight: 400; line-height: 1.6; color: var(--fx-muted); max-width: 34ch; text-wrap: pretty; }
   .fx-form-section-fields { display: grid; align-content: start; gap: 20px; min-width: 0; }
+  /* Stacked: the heading and its line above the fields at every width, the line as wide as a field's hint. */
+  .fx-form-section-stacked { gap: 16px; }
+  .fx-form-section-stacked .fx-form-section-description { max-width: 72ch; }
   .fx-form-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; padding-block: 20px; }
   .fx-form-actions-sticky { position: sticky; bottom: 0; z-index: 2; border-top: 1px solid var(--fx-line); background: var(--fx-surface); }
   @media (min-width: 900px) {
-    .fx-form-section { grid-template-columns: minmax(180px, 1fr) minmax(0, 2fr); gap: 40px; }
+    .fx-form-section:not(.fx-form-section-stacked) { grid-template-columns: minmax(180px, 1fr) minmax(0, 2fr); gap: 40px; }
   }
 
   .fx-input-wrap, .fx-textarea-wrap {
@@ -145,8 +148,12 @@
     background: var(--fx-surface); color: inherit; font: inherit; line-height: 1.5; resize: vertical;
     transition: border-color var(--fx-motion) var(--fx-ease);
   }
+  /* Source a person pastes (HTML, Markdown): the mono face at the code block's size, no wrapping mid-tag by a proportional face. */
+  .fx-textarea-control[data-mono] { font-family: var(--fx-font-mono, "Fragment Mono", monospace); font-size: 12px; font-weight: 400; line-height: 1.6; tab-size: 2; }
   .fx-textarea-control:hover:not(:disabled):not(:read-only):not([aria-invalid="true"]) { border-color: color-mix(in oklab, var(--fx-control-line, var(--fx-line-strong)) 50%, var(--fx-ink)); }
   .fx-textarea-control[data-autogrow] { field-sizing: content; min-height: calc(var(--fx-textarea-rows, 3) * 1lh + 18px); max-height: calc(var(--fx-textarea-max-rows, infinity) * 1lh + 18px); }
+  /* Under 16px iOS zooms the page when a field is pressed and never zooms back (ui.css does the same for its fields). */
+  @media (pointer: coarse) { .fx-input-control, .fx-textarea-control, .fx-textarea-control[data-mono] { font-size: 16px; } }
   .fx-textarea-count { margin: 0; justify-self: end; color: var(--fx-muted); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
   .fx-textarea-count[data-tone="warn"] { color: var(--fx-warn); }
   .fx-textarea-count[data-tone="danger"] { color: var(--fx-danger); }
@@ -158,6 +165,14 @@
   .fx-choice[data-size="xs"] .fx-choice-label { font-size: 12px; }
   .fx-choice[data-size="xs"] .fx-choice-description { font-size: 12px; }
   .fx-choice[data-size="touch"] { --fx-choice-size: 22px; min-height: 44px; align-items: center; gap: 12px; }
+  /* A finger's register: a choice's label is a 44px hit area wherever the pointer is coarse; the box stays its size. */
+  @media (pointer: coarse) { .fx-choice { min-height: 44px; } }
+  /* A bare box or switch (its name in aria-label, no words beside it) is the middle of a 44px square, so a finger a
+     little off it on any side still lands on it. */
+  @media (pointer: coarse) {
+    .fx-choice:not(:has(.fx-choice-content)) { min-width: 44px; align-items: center; justify-content: center; }
+    .fx-choice:not(:has(.fx-choice-content)) > input { margin: 0; }
+  }
   .fx-choice-content { display: grid; gap: 3px; min-width: 0; }
   .fx-choice-label { font-size: 14px; line-height: 1.5; font-weight: 600; overflow-wrap: anywhere; }
   .fx-choice-description { color: var(--fx-muted); font-size: 13px; font-weight: 400; line-height: 1.5; overflow-wrap: break-word; }
@@ -168,7 +183,7 @@
     background: var(--fx-surface); color: var(--fx-accent-fill-ink); cursor: inherit;
     transition: background var(--fx-motion) var(--fx-ease), border-color var(--fx-motion) var(--fx-ease);
   }
-  .fx-radio { border-radius: var(--fx-radius-pill); }
+  .fx-radio, .fx-checkbox[data-round] { border-radius: var(--fx-radius-pill); }
   :is(.fx-checkbox, .fx-radio):hover:not(:checked):not(:indeterminate):not(:disabled):not([aria-readonly="true"]) { border-color: color-mix(in oklab, var(--fx-control-line, var(--fx-line-strong)) 50%, var(--fx-ink)); }
   .fx-checkbox:checked, .fx-checkbox:indeterminate, .fx-radio:checked { background: var(--fx-accent-fill); border-color: var(--fx-accent-fill); }
   /* The tick is a drawn check: two thirds of the box (12px on 18), the 24 grid's stroke of 3, its path centred on
@@ -302,4 +317,10 @@
 
   /* A key cap on a primary darkens the fill under it (white text stays AA); ui.css's cap mixes white in and fades it. */
   .fx-btn-primary .fx-kbd { opacity: 1; background: color-mix(in oklab, var(--fx-accent-deep, var(--fx-ink)) 40%, transparent); }
+
+  /* A form that makes a secret once (ApiKeyForm, WebhookForm): its fields down the page at a readable width, and the
+     events to send laid out as a grid rather than one long column. */
+  .fx-secret-form { display: grid; gap: var(--fx-space-4); min-width: 0; }
+  .fx-secret-form > :is(.fx-form-field, .fx-field) { max-width: 560px; }
+  .fx-secret-form-events .fx-choice-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 10px var(--fx-space-4); }
 }

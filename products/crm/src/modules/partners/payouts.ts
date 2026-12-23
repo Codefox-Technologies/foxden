@@ -6,11 +6,7 @@ import { deals, partnerPayouts, partners } from "@/db/schema";
 import { writeAudit } from "@/modules/activities/service";
 import { commissionTerms, payoutCurrency } from "./commission";
 
-/**
- * Parse a signed minor-units amount (money is bigint centimes, string at the
- * boundary). Negative = a clawback. Zero and non-integers are rejected — a
- * ledger entry that moves nothing is a mistake, not an entry.
- */
+/** Bigint centimes, a string at the boundary. Negative is a clawback. Zero and non-integers are rejected. */
 export function parsePayoutAmount(raw: string): bigint {
   const v = (raw ?? "").trim();
   if (!/^-?\d+$/.test(v)) throw new Error("payout_amount_invalid");
@@ -20,11 +16,8 @@ export function parsePayoutAmount(raw: string): bigint {
 }
 
 /**
- * Record a payout (or a clawback — a negative amount) against a deal's partner
- * (PRD §9). Authoritative. The currency is copied from the deal at entry time
- * (or is the partner's fixed amount's, PART-12),
- * never summed across currencies later. Only an admin or the deal owner may
- * record one (PRD §12); every entry is attributed and audited.
+ * A negative amount is a clawback. The currency is copied at entry time and never summed across currencies
+ * later. Only an admin or the deal owner may record one. Audited.
  */
 export async function recordPartnerPayout(
   tx: DbOrTx,
@@ -56,7 +49,7 @@ export async function recordPartnerPayout(
   if (!deal) throw new Error("deal_not_found");
   if (actor.role !== "admin" && deal.ownerId !== actor.userId) throw new Error("forbidden");
   if (!deal.partnerId) throw new Error("no_partner_attributed");
-  // A fixed amount per won deal is paid in its own currency (PART-12), a share in the deal's.
+  // A fixed amount per won deal is paid in its own currency, a share in the deal's.
   const currency = payoutCurrency(deal.dealCurrency, commissionTerms({ ...deal, commissionKind: deal.commissionKind ?? "share" }));
 
   const amount = parsePayoutAmount(input.amountCentimes);

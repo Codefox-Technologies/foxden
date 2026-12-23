@@ -4,13 +4,6 @@ import { deletePrompt, promptPatch, updatePrompt } from "@/lib/prompts/library";
 
 export const dynamic = "force-dynamic";
 
-/**
- * 0078: one library prompt.
- *   PATCH { name?, text?, source?, voice? } → 200 { prompt } · 400 · 404 · 409 { code: <why AI voice is unavailable> } (as POST)
- *     New words or a new voice on an `ai` prompt voice it again (cached by words and voice); `upload` needs a recording
- *     first (`POST ./audio`).
- *   DELETE → 200 {} · 404 · 409 { code: "prompt_in_use" } (unlink it from its numbers first)
- */
 export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const user = await requireRole(req, "admin", true);
   if (user instanceof Response) return user;

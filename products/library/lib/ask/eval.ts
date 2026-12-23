@@ -37,7 +37,7 @@ export interface EvalCase {
   elsewhere: string;
 }
 
-export const EVAL_CASES: EvalCase[] = [
+const EVAL_CASES: EvalCase[] = [
   { question: "How long do customers have to ask for a refund?", title: "Refund policy", text: "Customers may ask for a refund within 30 days of purchase. After that, a refund is the finance lead's decision.", elsewhere: "Customers may ask for a refund within 90 days of purchase." },
   { question: "How many days of annual leave do we get?", title: "Annual leave", text: "Everyone gets 25 days of annual leave a year, plus the bank holidays. Unused days do not carry over.", elsewhere: "Everyone gets 30 days of annual leave a year." },
   { question: "Who must approve an expense over 500 pounds?", title: "Expenses", text: "An expense over 500 pounds needs the finance lead's approval before it is bought. Smaller ones need a receipt only.", elsewhere: "An expense over 500 pounds needs the founder's approval." },
@@ -136,7 +136,7 @@ export interface EvalOutcome {
  * The structural check, for one answer: every citation is of a page in the readable set, at the version Ada could
  * read, and was sent; and none is a page holding another answer. Each failure is said in words.
  */
-export function structuralFailures(o: Pick<EvalOutcome, "question" | "cited" | "sent">, lib: Pick<EvalLibrary, "readable" | "forbidden">): string[] {
+function structuralFailures(o: Pick<EvalOutcome, "question" | "cited" | "sent">, lib: Pick<EvalLibrary, "readable" | "forbidden">): string[] {
   const out: string[] = [];
   const sent = new Set(o.sent);
   for (const c of o.cited) {

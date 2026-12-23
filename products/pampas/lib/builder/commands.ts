@@ -13,6 +13,7 @@ import {
   type Theme,
 } from "@codefoxai/pampas-core";
 import { dedupeKey, deriveKey } from "./keys";
+import { actionReferencesField, isConditionGroup } from "./refs";
 import type { Command } from "./types";
 
 const FIELD_LABELS: Record<FieldType, string> = {
@@ -135,12 +136,6 @@ export function insertField(
   });
 }
 
-function isConditionGroup(
-  item: Condition | ConditionGroup,
-): item is ConditionGroup {
-  return "all" in item || "any" in item;
-}
-
 /** `edit` keeps a condition (the same object), replaces it, or drops it (null). */
 function pruneConditionGroup(
   group: ConditionGroup,
@@ -161,11 +156,6 @@ function pruneConditionGroup(
   return "all" in group ? { all: retained } : { any: retained };
 }
 
-/**
- * Drops every condition on `source` (an emptied group with it, and a rule
- * whose `when` or `then` empties), plus every action `dropAction` matches.
- * Rules untouched by both keep their identity.
- */
 function pruneLogic(
   logic: Rule[],
   source: string,
@@ -184,23 +174,6 @@ function pruneLogic(
   });
 }
 
-function actionReferencesField(action: Action, fieldId: string): boolean {
-  if (
-    (action.action === "show" || action.action === "hide" || action.action === "require") &&
-    action.fieldId === fieldId
-  ) {
-    return true;
-  }
-  return action.action === "calculate" &&
-    "field" in action.operand &&
-    action.operand.field === fieldId;
-}
-
-/**
- * Rewrites redirectParams entries whose value is `fromKey` on both screens:
- * to `toKey` on a field-key rename, or dropped entirely when `toKey` is null
- * (field removal). Returns the same screens object when nothing matches.
- */
 function remapRedirectParams(
   screens: FormDefinition["screens"],
   fromKey: string,
@@ -232,13 +205,8 @@ function renamePipeTokens(text: string | undefined, prefix: PipePrefix, from: st
   return text.replace(new RegExp(`@\\{${prefix}\\.${from}(?=[|}])`, "g"), `@{${prefix}.${to}`);
 }
 
-/**
- * Rewrites `@{<prefix>.<from>…}` to `@{<prefix>.<to>…}` in every piped text:
- * field labels, hints, placeholders and option/row/column labels, page titles,
- * both screens, and the closed message. A rename that left them would show
- * respondents the raw fallback. Returns `def` itself when nothing mentions `from`.
- */
-export function renamePipes(def: FormDefinition, prefix: PipePrefix, from: string, to: string): FormDefinition {
+/** A rename that left these would show respondents the raw fallback. */
+function renamePipes(def: FormDefinition, prefix: PipePrefix, from: string, to: string): FormDefinition {
   if (from === to || !JSON.stringify(def).includes(`@{${prefix}.${from}`)) return def;
   const text = (value: string | undefined) => renamePipeTokens(value, prefix, from, to);
   const options = (list: Field["options"]) => list?.map((option) => ({ ...option, label: text(option.label) ?? option.label }));
@@ -325,11 +293,6 @@ export function removeField(fieldId: string): Command {
   });
 }
 
-/**
- * Drops a choice option and, as removing a field does for the field, every
- * condition that compares with it: a list of options loses the id (and the
- * condition goes once the list is empty), a single value goes with it.
- */
 export function removeOption(fieldId: string, optionId: string): Command {
   return command("Remove option", (def) => {
     const field = def.fields.find((item) => item.id === fieldId);
@@ -601,19 +564,6 @@ export function pasteFields(
   });
 }
 
-export function addRule(id: string): Command {
-  return command("Add rule", (def) => {
-    const first = def.fields[0];
-    if (!first) return def;
-    const rule: Rule = {
-      id,
-      when: { all: [{ source: `field:${first.id}`, operator: "is_not_empty" }] },
-      then: [{ action: "show", fieldId: first.id }],
-    };
-    return { ...def, logic: [...def.logic, rule] };
-  });
-}
-
 export function removeRule(ruleId: string): Command {
   return command("Remove rule", (def) => {
     if (!def.logic.some((rule) => rule.id === ruleId)) return def;
@@ -649,22 +599,5 @@ export function updateSettings(patch: Partial<PortableSettings>): Command {
   return command("Edit settings", (def) => ({
     ...def,
     settings: { ...def.settings, ...patch },
-  }));
-}
-
-/**
- * Apply an AI-generated definition to an existing draft. The generator returns
- * only the content (pages, fields, logic, thank-you screen); its theme,
- * settings, layout, variables, hidden fields and welcome screen are stripped to
- * defaults, so replacing the whole definition would wipe the draft's own. Keep
- * everything the generator does not own.
- */
-export function applyGenerated(generated: FormDefinition): Command {
-  return command("Generate form", (def) => ({
-    ...def,
-    pages: generated.pages,
-    fields: generated.fields,
-    logic: generated.logic,
-    screens: { ...def.screens, thankYou: generated.screens.thankYou },
   }));
 }

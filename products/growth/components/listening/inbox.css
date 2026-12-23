@@ -1,0 +1,167 @@
+/* The one inbox (listening's DESIGN 3.2, 3.3): the queues' rows, the drawer's item and foot, the item's own page and
+   Mentions. Layout and chassis roles only: every control is the library's. */
+
+/* Which items, and Filter beside it, share one line on a phone: each choice is as wide as its words (the thumb is
+   measured to the chosen one), so the four choices and Filter fit 390px. */
+@media (max-width: 639px) { .growth-inbox-which { grid-template-columns: repeat(var(--fx-seg-count, 4), max-content); } }
+
+.growth-inbox-page { display: grid; gap: var(--fx-space-6); min-width: 0; }
+.growth-inbox-queue { display: grid; gap: var(--fx-space-3); min-width: 0; }
+
+/* A face: the author's initials; the source's own mark sits beside its name in the small print, not in a corner. */
+.growth-inbox-face { display: inline-grid; place-items: center; inline-size: 32px; block-size: 32px; flex: none; }
+.growth-inbox-face[data-post] { position: relative; }
+/* The post a comment answers, as a small square at the face's lower corner, ringed in the page's ground. */
+.growth-inbox-post { position: absolute; inset-block-end: -7px; inset-inline-end: -9px; inline-size: 45%; block-size: 45%; }
+.growth-inbox-post > img { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; border-radius: var(--fx-radius-sm); box-shadow: 0 0 0 2px var(--fx-surface); }
+.growth-inbox-face > .fx-face, .growth-inbox-face > .fx-avatar { inline-size: 32px; block-size: 32px; font-size: var(--fx-text-xs); }
+.growth-inbox-source-icon { display: inline-grid; place-items: center; color: var(--fx-ink-2); }
+.growth-inbox-source { display: inline-flex; align-items: center; gap: var(--fx-space-2); }
+.growth-inbox-where { display: inline-flex; align-items: center; white-space: nowrap; }
+/* A time with a long zone name ("Europe/London") wraps in its column rather than running into the next. */
+.growth-inbox-when .fx-local-time { white-space: normal; }
+.growth-inbox-source-cell { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: var(--fx-space-1) var(--fx-space-2); min-width: 0; }
+.growth-inbox-credit { font-size: var(--fx-text-xs); font-weight: 400; white-space: nowrap; }
+.growth-inbox-followers { display: block; font-size: var(--fx-text-xs); }
+
+/* A row's words: two lines at most, what matched marked. */
+.growth-inbox-line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.growth-inbox-line mark, .growth-inbox-msg-words mark { background: var(--fx-accent-soft); color: inherit; border-radius: 2px; padding: 0 1px; }
+.growth-inbox-meta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-1) var(--fx-space-3); }
+.growth-inbox-aside { color: var(--fx-ink-2); white-space: nowrap; }
+.growth-inbox-chips { display: inline-flex; flex-wrap: wrap; gap: var(--fx-space-1); min-width: 0; }
+.growth-inbox-chip-terms { color: var(--fx-muted); font-weight: 400; }
+.growth-inbox-reads { display: grid; gap: var(--fx-space-1); margin: var(--fx-space-3) 0 0; padding: 0; list-style: none; font-size: var(--fx-text-sm); color: var(--fx-muted); }
+.growth-inbox-reads b { color: var(--fx-ink-2); font-weight: 600; }
+
+/* One item: who and where, the conversation, the mood, the facts, a note. */
+.growth-inbox-item { display: grid; gap: var(--fx-space-5); min-width: 0; }
+.growth-inbox-who { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: var(--fx-space-3); }
+.growth-inbox-who-text { display: grid; gap: var(--fx-space-1); min-width: 0; }
+.growth-inbox-who-title { margin: 0; font-size: var(--fx-text-body); font-weight: 600; line-height: 1.35; color: var(--fx-ink); overflow-wrap: anywhere; }
+.growth-inbox-who-meta { display: flex; flex-wrap: wrap; gap: var(--fx-space-1) var(--fx-space-3); margin: 0; font-size: var(--fx-text-sm); color: var(--fx-muted); }
+.growth-inbox-open { white-space: nowrap; }
+@media (max-width: 560px) {
+  .growth-inbox-who { grid-template-columns: auto minmax(0, 1fr); }
+  .growth-inbox-open { grid-column: 2; justify-self: start; }
+}
+/* Open on the network is a full thumb target on a phone, its line unchanged. */
+@media (pointer: coarse) { .growth-inbox-open { display: inline-flex; align-items: center; min-block-size: 44px; margin-block: calc((44px - 1lh) / -2); } }
+/* The conversation sits on the drawer's own ground: the bubbles are the objects, not a card round them. */
+.growth-inbox-thread, .growth-inbox-thread .fx-thread { max-block-size: none; overflow: visible; background: none; border-radius: 0; }
+.growth-inbox-thread .fx-thread-content { padding-inline: 0; }
+.growth-inbox-thread .fx-thread-content .fx-thread-content { padding-block: 0; }
+.growth-inbox-msg-heading { display: block; margin-block-end: var(--fx-space-1); }
+.growth-inbox-msg-picture { display: block; inline-size: 100%; max-inline-size: 320px; aspect-ratio: 4 / 3; object-fit: cover; margin-block-end: var(--fx-space-2); border-radius: var(--fx-radius); }
+.growth-inbox-msg-words { white-space: pre-wrap; overflow-wrap: anywhere; }
+.growth-inbox-msg-sent { display: block; margin-block-start: var(--fx-space-1); font-size: var(--fx-text-sm); color: var(--fx-muted); }
+.growth-inbox-mood { display: grid; gap: var(--fx-space-1); }
+.growth-inbox-mood-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2) var(--fx-space-3); font-size: var(--fx-text-sm); }
+.growth-inbox-said { margin: 0; font-size: var(--fx-text-sm); color: var(--fx-muted); }
+.growth-inbox-note { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--fx-space-2); }
+@media (max-width: 560px) { .growth-inbox-note { grid-template-columns: minmax(0, 1fr); justify-items: end; } }
+
+/* The foot: Assign and More, then Mark done; the keys under them. */
+.growth-inbox-panel { display: contents; }
+.growth-inbox-foot { display: grid; gap: var(--fx-space-2); inline-size: 100%; }
+.growth-inbox-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); }
+.growth-inbox-actions-grow { flex: 1 1 auto; }
+.growth-inbox-foot .fx-review-keys { margin: 0; }
+/* A phone keeps the three on one row: Assign gives way to More and Mark done. */
+@media (max-width: 560px) {
+  .growth-inbox-actions { flex-wrap: nowrap; }
+  .growth-inbox-actions .growth-inbox-assign { flex: 1 1 0; inline-size: auto; min-inline-size: 0; }
+  .growth-inbox-actions .growth-inbox-actions-grow { display: none; }
+}
+/* The narrowest phone has no room for a name beside the two buttons: Assign takes the row over them. */
+@media (max-width: 359px) {
+  .growth-inbox-actions { flex-wrap: wrap; }
+  .growth-inbox-actions .growth-inbox-assign { flex-basis: 100%; }
+}
+
+/* The inbox's queues are people writing, not pictures: a face, not a tile; the whole row is the link, so the trailing
+   column is the chevron alone and the wait sits against it. */
+.growth-inbox-queue .fx-review-row { grid-template-columns: 40px minmax(0, 1fr) 16px; gap: var(--fx-space-4); }
+.growth-inbox-queue .fx-review-go > span { display: none; }
+.growth-inbox-queue .fx-review-thumb { inline-size: 40px; block-size: 40px; overflow: visible; background: none; box-shadow: none; align-self: start; display: grid; place-items: center; }
+.growth-inbox-queue .growth-inbox-face { inline-size: 40px; block-size: 40px; }
+.growth-inbox-queue .growth-inbox-face > :first-child:not(.growth-inbox-post) { inline-size: 40px; block-size: 40px; }
+@media (max-width: 760px) {
+  .growth-inbox-queue .fx-review-row { grid-template-columns: 32px minmax(0, 1fr); gap: var(--fx-space-3); }
+  .growth-inbox-queue .fx-review-thumb, .growth-inbox-queue .growth-inbox-face, .growth-inbox-queue .growth-inbox-face > :first-child { inline-size: 32px; block-size: 32px; }
+  .growth-inbox-queue .fx-review-go { display: none; }
+  /* A phone keeps where, when and the wait; the chips are the drawer's. */
+  .growth-inbox-queue .growth-inbox-meta > .fx-tag { display: none; }
+}
+.growth-inbox-assign { inline-size: 220px; max-inline-size: 100%; }
+
+/* Sources' "Your own channels". */
+.growth-own-sub { display: grid; gap: 2px; }
+.growth-own-trail { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: var(--fx-space-3); }
+.growth-inbox-again { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2) var(--fx-space-3); }
+.growth-own .fx-list-sub { white-space: normal; overflow: visible; }
+@media (max-width: 560px) {
+  .growth-own .fx-list-item, .growth-own li { flex-wrap: wrap; }
+  .growth-own .fx-list-trail { flex-basis: 100%; justify-content: start; padding-inline-start: var(--fx-space-8); }
+}
+
+/* The answer (step 6): the composer, the account it goes from, what stops it; then the answers still to act on. */
+.growth-inbox-answer { display: grid; gap: var(--fx-space-2); }
+.growth-inbox-answer-from { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); font-size: var(--fx-text-sm); }
+.growth-inbox-answer-title { margin: 0; font-size: var(--fx-text-body); font-weight: 600; color: var(--fx-ink); }
+.growth-inbox-stop { color: var(--fx-danger-ink); }
+.growth-inbox-answers { display: grid; gap: var(--fx-space-2); }
+.growth-inbox-answers-title { margin: 0; font-size: var(--fx-text-sm); font-weight: 600; }
+.growth-inbox-answer-row { display: grid; gap: var(--fx-space-2); padding: var(--fx-space-3); border: 1px solid var(--fx-line); border-radius: var(--fx-radius); background: var(--fx-surface); }
+.growth-inbox-answer-row[data-state="waiting"] { border-color: var(--fx-accent-line); background: var(--fx-accent-soft); }
+.growth-inbox-answer-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-1) var(--fx-space-3); font-size: var(--fx-text-sm); }
+.growth-inbox-answer-words { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.growth-inbox-answer-note { margin: 0; padding-inline-start: var(--fx-space-3); border-inline-start: 2px solid var(--fx-accent-line); font-size: var(--fx-text-sm); color: var(--fx-muted); }
+.growth-inbox-answer-acts { display: flex; flex-wrap: wrap; gap: var(--fx-space-2); }
+.growth-review-quote { display: grid; gap: var(--fx-space-1); margin: 0 0 var(--fx-space-3); }
+.growth-review-quote p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Line up the wait gauges on wide inbox rows. On a phone the title and the wait each get their own line. */
+.growth-inbox-queue .growth-inbox-meta { flex: 1; min-inline-size: 0; }
+.growth-inbox-queue .fx-wait { margin-inline-start: auto; }
+@media (max-width: 760px) {
+  .growth-inbox-queue .fx-review-title { white-space: normal; overflow-wrap: anywhere; }
+}
+
+.growth-inbox-queue .fx-review-row .fx-review-line { font-size: var(--fx-text-ui); }
+.growth-inbox-queue .fx-section-title { font: 600 var(--fx-text-lede)/1.3 var(--fx-font-display); }
+
+/* Mentions: who and where in one cell, the source's logo leading; the time is the server's, in UTC. */
+.growth-mention-who { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: var(--fx-space-2); align-items: start; }
+.growth-mention-who > .growth-inbox-source-icon { margin-block-start: 2px; }
+.growth-mention-who-text { display: grid; gap: 2px; min-width: 0; }
+.growth-mention-name { font-weight: 600; color: var(--fx-ink); overflow-wrap: anywhere; }
+.growth-mention-where { font-size: var(--fx-text-xs); color: var(--fx-muted); }
+.growth-mention-time, .growth-mention-where .fx-local-time { white-space: nowrap; }
+
+.growth-mention-items-under { display: none; margin-block-start: var(--fx-space-1); }
+.growth-mentions td:last-child, .growth-mentions td:last-child > * { white-space: nowrap; }
+.growth-mentions td:last-child { text-align: end; }
+/* A mood chip reads as one word, never broken over two lines. */
+.growth-mentions td:nth-child(4) > * { white-space: nowrap; }
+.growth-mention-in { padding-inline-end: var(--fx-space-3); }
+/* Between a phone and a wide window the watch items step aside for the words (the item's page names them). */
+@media (min-width: 761px) and (max-width: 1240px) {
+  .growth-mentions :is(th, td):nth-child(3) { display: none; }
+  .growth-mention-items-under { display: flex; }
+  /* Who and when gives the words room: its name and its line wrap at a word here. */
+  .growth-mentions th:first-child { inline-size: 196px !important; width: 196px !important; }
+}
+/* A phone's line row parts by space, never by a dot (the house's separators). */
+@media (max-width: 760px) {
+  .growth-mentions tbody tr > td::after { content: none !important; }
+  .growth-mentions tbody tr > td:not(:first-child) { margin-inline-end: var(--fx-space-2); }
+  /* The who cell runs to two or three lines here, so the second line starts under it, never tucked up into it. */
+  .growth-mentions tbody tr > td:first-child { padding-block: var(--fx-space-3) var(--fx-space-1); }
+  .growth-mentions tbody tr > td:not(:first-child):not(:last-child) { margin-block-start: 0; }
+  .growth-mentions tbody tr > td:last-child { align-self: flex-start; margin-block-start: var(--fx-space-3); }
+}
+/* The drawer frame drawn on a press: as wide as the item it waits for, so nothing jumps when it lands. */
+.growth-inbox-opening { inline-size: 672px; max-inline-size: 100%; }
+@media (pointer: coarse) { .growth-band .fx-seg-item { min-block-size: 44px; } }
+.growth-times-in { font-weight: 400; }

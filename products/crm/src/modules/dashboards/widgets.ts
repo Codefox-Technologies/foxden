@@ -3,30 +3,23 @@ import { OBJECTS } from "@/modules/data-model/catalog";
 import { listReportRecords, reportFields, runReport } from "@/modules/reporting/aggregate";
 import { ReportError } from "@/modules/reporting/errors";
 import type { ReportQueryInput, ReportRecords, ReportResult } from "@/modules/reporting/report-query";
-import { aiOn, BUILTINS, loadBuiltin, type BuiltinContext, type BuiltinData, type Follow } from "./builtins";
+import { BUILTINS, loadBuiltin, type BuiltinContext, type BuiltinData, type Follow } from "./builtins";
 import { dashboardWindow, previousWindow, windowRange, type Window } from "./period";
 import type { DashboardFilters, ReportWidget, UnparsedWidget, Viz, Widget } from "./spec";
 
-/**
- * Running one widget: the dashboard's filters applied to it, the report or the
- * builtin run, and what came back, for the page to draw and `get_dashboard` to
- * answer. No React here, so the MCP process can load it.
- */
+/** No React here: the MCP tools load it too. */
 
-/** A dashboard's filters as one request reads them. */
 export interface ResolvedFilters {
   window: Window;
-  /** The period before, when the dashboard compares. */
   previous?: Window;
-  /** The reps whose records, when the owner filter names one or a few; none is the team. */
+  /** One or a few; none is the team. */
   ownerIds?: string[];
-  /** The one rep, when it names exactly one: what the builtins that read one person take. */
+  /** Exactly one rep: what the builtins that read one person take. */
   ownerId?: string;
-  /** The lead sources, when it names one or several. */
   leadSources?: string[];
-  /** The one lead source, when it names exactly one. */
+  /** Set only when it names exactly one. */
   leadSource?: string;
-  /** Any of these countries (ISO codes, or unknown). */
+  /** ISO codes, or unknown. */
   country?: string[];
   campaign?: string;
   industry?: string;
@@ -58,7 +51,6 @@ export function resolveFilters(
   };
 }
 
-/** What a report widget narrows by, from its record type and its own settings. */
 function reportFollows(widget: ReportWidget): Follow[] {
   const { query, ownPeriod } = widget.config;
   const def = OBJECTS[query.object];
@@ -70,18 +62,16 @@ function reportFollows(widget: ReportWidget): Follow[] {
     ...(has("leadSource") ? (["leadSource"] as const) : []),
     ...(has("country") ? (["country"] as const) : []),
     ...(query.object === "call" && has("campaign") ? (["campaign"] as const) : []),
-    // Bastian's "industry" is the Vertical field (Corwin).
+    // The "industry" filter is the Vertical field.
     ...(has("vertical") ? (["industry"] as const) : []),
     ...(query.object === "deal" && !query.pipeline ? (["pipeline"] as const) : []),
   ];
 }
 
 /**
- * A report widget's query with the dashboard's filters in it: the period on
- * its own date field unless it keeps its own, the owner on a record type that
- * has one, the lead source and the countries on one that has those fields,
- * and the pipeline on opportunities that name none. `window` is the period to count over: the
- * dashboard's, or the one before for a comparison.
+ * The period goes on the widget's own date field unless it keeps its own, and each filter only on a record
+ * type that has the field; the pipeline on opportunities that name none. `window` is the dashboard's
+ * period, or the one before for a comparison.
  */
 export function widgetQuery(widget: ReportWidget, resolved: ResolvedFilters, window: Window = resolved.window): ReportQueryInput {
   const follows = reportFollows(widget);
@@ -105,11 +95,7 @@ export function widgetQuery(widget: ReportWidget, resolved: ResolvedFilters, win
   };
 }
 
-/**
- * Why a widget's number may not move with the filter bar, shown on its card
- * so it never quietly disagrees (Bastian: a filter applies to every
- * widget that reads it, and says so on one it cannot).
- */
+/** Why a widget's number may not move with the filter bar, shown on its card so it never quietly disagrees. */
 export type Hint =
   | "own_period"
   | "live"
@@ -159,23 +145,21 @@ export type WidgetOutput =
       kind: "report";
       viz: Viz;
       result: ReportResult;
-      /** The period before, when the dashboard compares a single number. */
       previous?: ReportResult;
-      /** The query as it ran, which the click-through lists the records of. */
+      /** As it ran: the click-through lists the records of it. */
       query: ReportQueryInput;
     }
-  /** A list widget: the first of the records its query counts, as the click-through lists them, and how many there are. */
   | { kind: "list"; records: ReportRecords; query: ReportQueryInput }
   | { kind: "builtin"; data: BuiltinData }
   | { kind: "text"; text: string }
-  /** Something this instance does not have: a switched-off field, an AI panel with AI off, a widget that no longer parses. Never a zero. */
+  /** Something this instance does not have, or a widget that no longer parses. Never a zero. */
   | { kind: "unavailable"; reason: string }
   | { kind: "error"; error: string };
 
 export interface RunContext {
   /** Settings and the pipeline are read through it. */
   db: DbOrTx;
-  /** Where the numbers are counted: the read-only reports pool unless a test passes its own. */
+  /** The read-only reports pool unless a test passes its own. */
   reports?: DbOrTx;
   userId: string;
   resolved: ResolvedFilters;
@@ -184,7 +168,7 @@ export interface RunContext {
   cache: Map<string, Promise<unknown>>;
 }
 
-/** What a builtin reads by: the dashboard's filters, on the read-only reports pool unless a test passes its own. */
+/** On the read-only reports pool unless a test passes its own. */
 export function builtinContext(ctx: RunContext): BuiltinContext {
   return {
     db: ctx.reports ?? reportsDb(),
@@ -210,16 +194,13 @@ export async function runWidget(widget: Widget | UnparsedWidget, ctx: RunContext
   const conn = ctx.reports ?? reportsDb();
   try {
     if (widget.kind === "builtin") {
-      if ("ai" in BUILTINS[widget.config.builtin] && !aiOn()) {
-        return { kind: "unavailable", reason: "This panel needs the AI, which is switched off on this instance." };
-      }
       const data = await loadBuiltin(widget, builtinContext(ctx));
       return { kind: "builtin", data };
     }
     const report = { userId: ctx.userId, currency: ctx.resolved.currency, now: ctx.now };
     const query = widgetQuery(widget, ctx.resolved);
     if (widget.config.viz === "list") {
-      // The records page's own query, so the list is its first rows (Corwin).
+      // The records page's own query, so the list is its first rows.
       const pick = { limit: query.limit ?? LIST_ROWS, ...(widget.config.orderBy ? { orderBy: widget.config.orderBy } : {}) };
       return { kind: "list", records: await listReportRecords(ctx.db, query, pick, report, conn), query };
     }
@@ -240,17 +221,14 @@ export async function runWidget(widget: Widget | UnparsedWidget, ctx: RunContext
   }
 }
 
-/**
- * The change against the period before, in percent of the earlier figure:
- * null when either side has no single number or the earlier one is zero.
- */
+/** In percent of the earlier figure: null when either side has no single number or the earlier one is zero. */
 export function percentChange(current: ReportResult, previous: ReportResult | undefined): number | null {
   if (!previous || current.kind !== "metric" || previous.kind !== "metric") return null;
   if (current.value === null || previous.value === null || previous.value === 0) return null;
   return Math.round(((current.value - previous.value) / Math.abs(previous.value)) * 100);
 }
 
-/** How long `get_dashboard` waits for all of a dashboard's widgets together. */
+/** For all of a dashboard's widgets together. */
 const DASHBOARD_DEADLINE_MS = 20_000;
 
 interface WidgetWithData {
@@ -260,11 +238,8 @@ interface WidgetWithData {
 }
 
 /**
- * Every widget of a dashboard run at once, as `get_dashboard {withData}`
- * answers it: one shared deadline, and a widget that misses it or fails
- * answers `{error}` in its own place rather than failing the call. A failure
- * that is not a refusal is logged and answered without its text, which may
- * hold SQL.
+ * One shared deadline; a widget that misses it or fails answers `{error}` in its own place. A failure that
+ * is not a refusal is logged and answered without its text, which may hold SQL.
  */
 export async function runDashboardWidgets(
   widgets: Array<Widget | UnparsedWidget>,

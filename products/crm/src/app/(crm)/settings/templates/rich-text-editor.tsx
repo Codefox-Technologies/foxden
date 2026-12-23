@@ -20,14 +20,9 @@ const EDITABLE_CLASS =
   "min-h-[220px] px-3.5 py-3 text-sm leading-relaxed break-words focus:outline-none [&_a]:text-primary [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:mb-3 [&_ul]:list-disc [&_ul]:pl-5";
 
 /**
- * WYSIWYG for template bodies, built on Tiptap (headless ProseMirror). Emits
- * HTML through a hidden input (`name`) and `onChange`, so it drops straight
- * into a form-post and the live preview.
- *
- * The editor is configured to ONLY ever produce the tags the server's
- * `sanitizeTemplateHtml` allowlist keeps (p, br, strong, em, u, ul, ol, li, a):
- * every StarterKit node/mark outside that set is disabled, so nothing a user
- * types gets silently stripped on save.
+ * The editor must only ever produce the tags the server's `sanitizeTemplateHtml` allowlist keeps (p, br,
+ * strong, em, u, ul, ol, li, a), so nothing a user types is silently stripped on save. Emits HTML through
+ * a hidden input (`name`) and `onChange`.
  */
 export function RichTextEditor({
   name,
@@ -58,7 +53,7 @@ export function RichTextEditor({
         link: false,
         underline: false,
       }),
-      Underline, // → <u>
+      Underline,
       Link.configure({
         openOnClick: false,
         autolink: true,

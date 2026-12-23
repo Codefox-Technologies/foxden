@@ -2,10 +2,8 @@ import { index, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-
 import { users } from "./auth";
 
 /**
- * One bulk send (migration 0030): a template going out to many people, a
- * separate document per row. Sent and completed counts are derived from the
- * documents carrying this batch's id; only what never became a document (a
- * failed row) is stored here.
+ * Sent and completed counts come from the documents carrying this batch's id; only a row that never became a
+ * document is stored here.
  */
 export const bulkBatches = pgTable(
   "bulk_batches",

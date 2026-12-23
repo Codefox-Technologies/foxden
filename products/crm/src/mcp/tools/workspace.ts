@@ -1,12 +1,10 @@
 import type { CrmReadLayer } from "../server";
-import { CONNECTED_CALL_RULE, CUSTOM_FIELD_FILTER, DATE_RANGE_NOTE, dateRangeInput, jsonContent, periodDays, periodFrom, periodTo } from "../tool-kit";
+import { CUSTOM_FIELD_FILTER, DATE_RANGE_NOTE, dateRangeInput, jsonContent } from "../tool-kit";
 import { withUntrustedNote } from "../untrusted";
-import { contactSource } from "@/db/schema";
 import { periodDate } from "@/modules/targets/service";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolServer as McpServer } from "../registry";
 import { z } from "zod/v3";
 
-/** Companies, templates and the rest of the all-user reads. */
 export function registerWorkspaceReads(server: McpServer, crm: CrmReadLayer, hiddenSettings: ReadonlySet<string>, hidden: ReadonlySet<string>): void {
   server.registerTool(
     "list_companies",
@@ -15,7 +13,7 @@ export function registerWorkspaceReads(server: McpServer, crm: CrmReadLayer, hid
       annotations: { readOnlyHint: true, openWorldHint: false },
       description:
         "List companies with per-row contact + open-deal counts and aliases (the curated " +
-        "names add_company_alias maps to each company, normalised). Filters: free-text " +
+        "other names update_company adds to each company, normalised). Filters: free-text " +
         "query, hasOpenDeals; sortable by name / contacts / openDeals / location / createdAt. " +
         "Returns a bare array, so page by walking `offset` up in steps of `limit` " +
         "until a page comes back shorter than `limit`." +
@@ -210,20 +208,6 @@ export function registerWorkspaceReads(server: McpServer, crm: CrmReadLayer, hid
   );
 
   server.registerTool(
-    "list_sequences",
-    {
-      title: "List sequences",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "List the email sequences: id, brand, name, slug (what an automation's enroll_in_sequence " +
-        "names), description, whether active, and each step in sending order (template slug and the " +
-        "business days it waits). update_sequence takes the id.",
-      inputSchema: {},
-    },
-    async () => jsonContent(await crm.listSequences()),
-  );
-
-  server.registerTool(
     "list_templates",
     {
       title: "List email templates",
@@ -368,10 +352,7 @@ export function registerWorkspaceReads(server: McpServer, crm: CrmReadLayer, hid
         "slug, name, weight (probability, null = unweighted), whether it counts as won (isWon) " +
         "or lost (isLost; a pipeline may have several of each, and every report reads them all), " +
         "and whether it is the Pulse handoff stage. The ids are " +
-        (hidden.has("set_pipeline_pulse_handoff_stage")
-          ? "what rename_pipeline, rename_stage, add_stage and set_stage_probability take; "
-          : "what rename_pipeline, rename_stage, add_stage, set_stage_probability and " +
-            "set_pipeline_pulse_handoff_stage take; ") +
+        "what update_pipeline, update_stage and add_stage take; " +
         "move_stage and remove_stage take the pipeline and the stage's slug. Each stage also has its " +
         "color (null wears the hue of its place) and rottingDays (days open before a deal in it is stuck; " +
         "null is 30) and role (what the stage is for, which rules read instead of its name; null for none), " +
@@ -379,66 +360,6 @@ export function registerWorkspaceReads(server: McpServer, crm: CrmReadLayer, hid
       inputSchema: {},
     },
     async () => jsonContent(await crm.listPipelines()),
-  );
-
-  server.registerTool(
-    "revenue_kpis",
-    {
-      title: "Revenue KPIs",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "Report closed-revenue KPIs over a look-back window: closed " +
-        "revenue (won value by actual won date), won/lost counts, win rate %, and " +
-        "average deal size. Money comes back per currency as {currency, " +
-        "valueCentimes}: two currencies are never added together; the counts and the " +
-        "win rate span both.",
-      inputSchema: { periodDays },
-    },
-    async ({ periodDays: p }) => jsonContent(await crm.revenueKpis({ periodDays: p })),
-  );
-
-  server.registerTool(
-    "top_of_funnel",
-    {
-      title: "Top-of-funnel report",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "Report the connected funnel: Calls Made → Connected → Meetings Booked → " +
-        "Meetings Sat → Opportunities → Proposals → Closed Won. Calls Made and Connected " +
-        "count outbound calls only. Proposals counts proposals SENT, on the day sent: a " +
-        "quote or uploaded proposal whose status is sent, accepted or rejected, and a Corsac " +
-        "closing agreement somebody sent. The period starts at midnight on the business clock: periodDays " +
-        "back to now, or from/to (to inclusive). The two meeting steps count meetings, " +
-        "each once however many people attend. The two meeting " +
-        "steps and the won step carry this instance's own names for those stages, " +
-        "and the two call steps are left out when it has no telephony and no call " +
-        "was logged in either window. Each stage has its count, conversion from the " +
-        "previous stage, conversion from the top (the first step with a count), and " +
-        "the same stage in the preceding window of as many business days (with delta); " +
-        "when that window starts before Fennec's first record, earlierData is false and " +
-        "prevCount and countDelta are null: no earlier data, not a change. " +
-        "overallConversion is null when nothing counted. Scope " +
-        "to one rep with ownerId; omit for the whole team. Split the whole funnel " +
-        "by lead source, intake channel or company vertical (each applied via the contact: " +
-        "for a lead source, the people with a lead from it). " + CONNECTED_CALL_RULE,
-      inputSchema: {
-        periodDays,
-        from: periodFrom,
-        to: periodTo,
-        ownerId: z.string().optional().describe("Scope to one rep (usr_…), from list_users"),
-        source: z.enum(contactSource.enumValues).optional().describe("Intake channel cohort"),
-        vertical: z.string().optional().describe("Company vertical cohort"),
-        leadSource: z
-          .string()
-          .max(120)
-          .optional()
-          .describe(
-            "Lead source cohort, matched however it was typed; the options are list_settings' lead_sources",
-          ),
-      },
-    },
-    async ({ periodDays: p, from, to, ownerId, source, vertical, leadSource }) =>
-      jsonContent(await crm.topOfFunnel({ periodDays: p, from, to, ownerId, source, vertical, leadSource })),
   );
 
   server.registerTool(
@@ -479,11 +400,8 @@ export function registerWorkspaceReads(server: McpServer, crm: CrmReadLayer, hid
         "runs March to February); months are calendar months.",
       inputSchema: {
         period: z.enum(["month", "quarter", "year"]),
-        // A real date: anything else reached the date maths and came back as a
-        // RangeError, or as a period nobody asked for. A year-month ("2026-10")
-        // and an ISO timestamp were answered by year and month before the check
-        // existed, so callers that send them still get that answer; set_target
-        // shares periodDate and keeps it strict.
+        // A real date, or the date maths gives a RangeError. A year-month ("2026-10") and an ISO timestamp still
+        // get an answer, for callers that send them; set_target shares periodDate and keeps it strict.
         periodStart: z
           .preprocess(
             (v) =>
@@ -501,37 +419,6 @@ export function registerWorkspaceReads(server: McpServer, crm: CrmReadLayer, hid
       },
     },
     async (args) => jsonContent(await crm.targetProgress(args)),
-  );
-
-  server.registerTool(
-    "get_deal_prediction",
-    {
-      title: "Get deal prediction",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "Get the model's latest prediction for an opportunity: close " +
-        "probability (0-100), predicted close date, risk level, confidence, top " +
-        "positive + risk factors, recommended action, and provenance. Null if none " +
-        "yet. Advisory only: the model never changes deal state.",
-      inputSchema: { dealId: z.string().describe("Deal id (dl_…), from list_deals or search_records") },
-    },
-    async ({ dealId }) => jsonContent(await crm.getDealPrediction(dealId)),
-  );
-
-  server.registerTool(
-    "list_deal_predictions",
-    {
-      title: "List deal predictions",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "List the model's append-only prediction history for one opportunity, newest first " +
-        "; so forecast accuracy and drift can be inspected over time.",
-      inputSchema: {
-        dealId: z.string().describe("Deal id (dl_…), from list_deals"),
-        limit: z.number().int().min(1).max(100).optional().describe("Default 20"),
-      },
-    },
-    async (args) => jsonContent(await crm.listDealPredictions(args)),
   );
 
   server.registerTool(
@@ -558,7 +445,7 @@ export function registerWorkspaceReads(server: McpServer, crm: CrmReadLayer, hid
       annotations: { readOnlyHint: true, openWorldHint: false },
       description:
         "Get one call's full detail by id: its person (contactId) and via (which of their " +
-        "numbers it reached: mobile, direct, hq or company), outcome, connected (a conversation, as call_activity counts one), talk time, and the AI " +
+        "numbers it reached: mobile, direct, hq or company), outcome, connected (a conversation), talk time, and the AI " +
         "fields: our own notes + summary, the structured transcript signals " +
         "(sentiment, next step, objection, timeline, budget), the full transcript, " +
         "and the recording URL. Null if no call has that id.",
@@ -569,149 +456,6 @@ export function registerWorkspaceReads(server: McpServer, crm: CrmReadLayer, hid
       },
     },
     async ({ callId }) => withUntrustedNote(jsonContent(await crm.getCall(callId))),
-  );
-
-  server.registerTool(
-    "forecast_error",
-    {
-      title: "Forecast error",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "Report forecast error: for each (month, currency) with a locked " +
-        "snapshot, the forecast locked entering the month vs actual closed-won in " +
-        "that same currency, plus the standard and the model's absolute % error " +
-        "(standardAbsPctError, claudeAbsPctError). Empty " +
-        "until the nightly forecast snapshot has accumulated history; snapshots " +
-        "locked before the currency split are omitted. Months default to the last 6.",
-      inputSchema: {
-        fromMonth: z.string().optional().describe("YYYY-MM inclusive (default 6 months ago)"),
-        toMonth: z.string().optional().describe("YYYY-MM inclusive (default this month)"),
-      },
-    },
-    async (args) => jsonContent(await crm.forecastError(args)),
-  );
-
-  server.registerTool(
-    "team_narrative",
-    {
-      title: "Team insights narrative",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "Get the latest model-written team-insights summary: a 2-3 " +
-        "sentence read on attainment likelihood and coverage gaps. " +
-        "Generated nightly; null until the first run. Advisory.",
-      inputSchema: {},
-    },
-    async () => jsonContent(await crm.teamNarrative()),
-  );
-
-  server.registerTool(
-    "pipeline_forecast_comparison",
-    {
-      title: "Pipeline forecast comparison",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "Compare open vs standard-weighted vs model-predicted pipeline side by side " +
-        "(openValues, standardWeightedValues, claudePredictedValues). " +
-        "Each total is an array of {currency, valueCentimes}; two currencies " +
-        "are never added, so report them separately and never sum them. " +
-        "predictionCoveragePct is the share of open DEALS (a count, not value) " +
-        "that have a model prediction. All bigint cents.",
-      inputSchema: {
-        pipelineSlug: z
-          .string()
-          .optional()
-          .describe("Pipeline slug, from list_pipelines; omit for the default pipeline (default_pipeline setting)"),
-      },
-    },
-    async ({ pipelineSlug }) => jsonContent(await crm.pipelineForecastComparison(pipelineSlug)),
-  );
-
-  server.registerTool(
-    "predicted_close_variance",
-    {
-      title: "Predicted close variance",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "List open deals whose latest model-predicted close date differs materially " +
-        "from the rep-entered expected close: |predicted − expected| >= " +
-        "minDays, largest gap first. Positive varianceDays = the model sees it slipping.",
-      inputSchema: {
-        minDays: z.number().int().min(1).max(365).optional().describe("Threshold days (default 14)"),
-        limit: z.number().int().min(1).max(200).optional().describe("Default 50"),
-      },
-    },
-    async (args) => jsonContent(await crm.predictedCloseVariance(args)),
-  );
-
-  server.registerTool(
-    "prediction_accuracy",
-    {
-      title: "Prediction accuracy",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "Measure how well the model's predictions matched reality over a window: " +
-        "scored deals, won/lost, average predicted probability on won vs lost deals, " +
-        "and Brier score (0-1, lower is better). Built from outcomes backfilled at close.",
-      inputSchema: { periodDays },
-    },
-    async ({ periodDays: p }) => jsonContent(await crm.predictionAccuracy({ periodDays: p })),
-  );
-
-  server.registerTool(
-    "riskiest_deals",
-    {
-      title: "Riskiest deals",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "List the highest-risk open opportunities by the model's latest prediction: " +
-        "High risk first, then lowest close probability, then largest " +
-        "value within its own currency, with each deal's risk factors and " +
-        "recommended action. Each row carries its `currency`; valueCentimes means " +
-        "nothing without it and values in different currencies are not comparable.",
-      inputSchema: {
-        limit: z.number().int().min(1).max(100).optional().describe("Default 10"),
-      },
-    },
-    async (args) => jsonContent(await crm.riskiestDeals(args)),
-  );
-
-  server.registerTool(
-    "list_lost_deals",
-    {
-      title: "List lost deals",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "List closed-lost opportunities: the win-back list: title, value and currency, " +
-        "lost reason, when it was lost, the suggested win-back date, company, contact, " +
-        "owner and pipeline. Soonest win-back date first, undated last. Filter by " +
-        "reason, owner, pipeline, how recently it was lost, dueNow for the ones whose " +
-        "win-back date has arrived, winback for the Win-Back Hub's tabs (due: passed or within " +
-        "14 days, planned: later, none: no date yet) or lostMonth for one month's losses. " +
-        "A test record (set_test_record) is listed too, marked " +
-        "testRecord: true; it is no loss in any report. Page with `offset` until a page " +
-        "comes back shorter than `limit`.",
-      inputSchema: {
-        query: z.string().max(200).optional().describe("Free text over the title and company name"),
-        ownerId: z.string().optional().describe("Owning user id (usr_…), from list_users"),
-        reason: z.string().max(200).optional().describe("One exact lost reason, as the rows carry it"),
-        pipelineSlug: z.string().optional().describe("Pipeline slug, from list_pipelines"),
-        withinDays: z.number().int().min(1).max(3650).optional().describe("Lost within this many days"),
-        dueNow: z.boolean().optional().describe("Only those whose suggested win-back date has arrived"),
-        winback: z
-          .enum(["due", "planned", "none"])
-          .optional()
-          .describe("due: win-back date passed or within 14 days; planned: further out; none: no date yet"),
-        lostMonth: z
-          .string()
-          .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
-          .optional()
-          .describe("Lost in this month, YYYY-MM, on the business calendar"),
-        limit: z.number().int().min(1).max(200).optional().describe("Max rows (default 50)"),
-        offset: z.number().int().min(0).optional().describe("Rows to skip, for the next page"),
-      },
-    },
-    async (args) => jsonContent(await crm.listLostDeals({ ...args, limit: args.limit ?? 50 })),
   );
 
   server.registerTool(
@@ -727,23 +471,5 @@ export function registerWorkspaceReads(server: McpServer, crm: CrmReadLayer, hid
       inputSchema: {},
     },
     async () => jsonContent(await crm.listUsers()),
-  );
-
-  server.registerTool(
-    "list_campaigns",
-    {
-      title: "List acquisition campaigns",
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      description:
-        "List the acquisition campaigns, newest first: id, name, whether it is enabled or " +
-        "a dry run, when it last and next runs, its last run's status, how many prospects " +
-        "it has found, whether it is archived, its signal packs (what it scores a prospect " +
-        "against), searchesNoJobPosts (true when its job posts source is on but no pack has searchesJobs, so its " +
-        "runs find nothing; set_campaign_signal_packs turns it on for a pack) and acceptAs (what an accepted prospect " +
-        "becomes: lead or deal). The ids are what " +
-        "archive_campaign, delete_campaign and set_campaign_signal_packs take.",
-      inputSchema: {},
-    },
-    async () => jsonContent(await crm.listCampaigns()),
   );
 }

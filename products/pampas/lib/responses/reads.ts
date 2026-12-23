@@ -31,7 +31,7 @@ export async function countResponses(formId: string): Promise<ResponseCounts> {
   return row ?? { total: 0, lastWeek: 0, spam: 0, deleted: 0 };
 }
 
-export interface ResponseDelivery {
+interface ResponseDelivery {
   id: string;
   /** The destination's kind: email_notify, auto_reply, webhook, fennec. */
   destinationType: string;
@@ -41,6 +41,8 @@ export interface ResponseDelivery {
   status: string;
   attempts: number;
   lastStatusCode: number | null;
+  /** Why it did not go out, as stored; `deliveryReason` says it in words. */
+  lastError: string | null;
   updatedAt: Date;
 }
 
@@ -54,6 +56,7 @@ export async function listResponseDeliveries(formId: string, responseId: string)
       status: deliveries.status,
       attempts: deliveries.attempts,
       lastStatusCode: deliveries.lastStatusCode,
+      lastError: deliveries.lastError,
       updatedAt: deliveries.updatedAt,
     })
     .from(deliveries)

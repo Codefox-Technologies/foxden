@@ -66,41 +66,30 @@ import { weekStartOf } from "@/common/week-start";
 import { weekTrunc } from "./week-sql";
 
 /**
- * The report engine: one record type counted, or one of its number fields
- * summed, averaged or ranged, for the whole set, per value of a field, or per
- * period on the business clock.
- *
- * SQL is put together only from the catalogue's constant expressions and the
- * fragments below. A value from the query is always a bound parameter, cast
- * where Postgres would otherwise guess, and the SELECT groups by ordinal, so an
- * expression holding a parameter need not match its GROUP BY word for word.
- *
- * Settings, the pipeline and its stages are read through the caller's
- * connection first; the aggregate and its labels then run on `reportsDb()`,
- * which is read-only and stops any statement after five seconds.
+ * SQL is built only from the catalogue's constant expressions and the fragments below; a value from the
+ * query is always a bound parameter. The SELECT groups by ordinal, so an expression with a parameter need
+ * not match its GROUP BY word for word. Settings and stages are read through the caller's connection; the
+ * aggregate runs on `reportsDb()`, which is read-only and stops any statement after five seconds.
  */
 
 interface ReportContext {
   /** Whose records `owner: "me"` means. */
   userId?: string;
-  /** The currency a money group or series is in when the measure names none: a dashboard's filter. */
+  /** For money when the measure names no currency: a dashboard's filter. */
   currency?: string;
-  /** What "this week" is measured from; tests pin it. */
+  /** What "this week" is measured from. */
   now?: Date;
 }
 
-/** Groups shown before the rest fold into Other. */
 const DEFAULT_LIMIT = 10;
-/** A second grouping's values shown before the rest fold into one: a stack of more colours reads as noise. */
+/** Before the rest fold into one: a stack of more colours reads as noise. */
 const SPLIT_LIMIT = 6;
-/** A series longer than this is a period or a bucket chosen by mistake. */
+/** A longer series is a period or a bucket chosen by mistake. */
 const MAX_POINTS = 1000;
 
 /**
- * Opportunity measures worked out when the report runs. Not catalogue fields,
- * because Settings → Customize lists those and these are not columns anyone
- * fills. `daysToClose` is on closed opportunities only and `daysInStage` on
- * open ones; anything else is null, which every aggregate leaves out.
+ * Not catalogue fields, because nobody fills them. `daysToClose` is on closed opportunities only and
+ * `daysInStage` on open ones; elsewhere null, which every aggregate leaves out.
  */
 const COMPUTED: Partial<Record<ObjectKey, BuiltinField[]>> = {
   deal: [
@@ -108,8 +97,8 @@ const COMPUTED: Partial<Record<ObjectKey, BuiltinField[]>> = {
       key: "daysToClose",
       label: "Days to close",
       type: "number",
-      // History brought in with no day it opened was opened the instant it
-      // closed (`importDealsCsv`): its days to close are unknown, not zero.
+      // History brought in with no opening day was opened the instant it closed (`importDealsCsv`): its days to
+      // close are unknown, not zero.
       column: sql`CASE WHEN ${deals.status} <> 'open' AND coalesce(${deals.wonAt}, ${deals.lostAt}) > ${deals.createdAt}
         THEN extract(epoch FROM coalesce(${deals.wonAt}, ${deals.lostAt}) - ${deals.createdAt}) / 86400 END`,
       report: { measure: true, filter: true },
@@ -140,9 +129,8 @@ const COMPUTED: Partial<Record<ObjectKey, BuiltinField[]>> = {
       note: "Its contact's lead source: where the pipeline and the revenue came from.",
     },
   ],
-  // The rates' conditions (Bastian): written against the table names,
-  // since a drizzle column loses its qualifier in a single-table query and
-  // would bind to the subquery's own row.
+  // Written against the table names: a drizzle column loses its qualifier in a single-table query and would
+  // bind to the subquery's own row.
   lead: [
     {
       key: "contacted",
@@ -182,8 +170,7 @@ const COMPUTED: Partial<Record<ObjectKey, BuiltinField[]>> = {
       note: "A meeting with them sat, or they reached the meeting-held stage.",
     },
   ],
-  // The emails sent, each once however many mailboxes synced it, by who sent
-  // it (Anselm: the standup's Emails sent as an engine widget, not a builtin).
+  // Each email once however many mailboxes synced it, by who sent it.
   activity: [
     {
       key: "emailSent",
@@ -236,14 +223,11 @@ const COMPUTED: Partial<Record<ObjectKey, BuiltinField[]>> = {
   ],
 };
 
-/**
- * A touch's fields that read which channels count as outreach (`outreach_channels`,
- * passed in, as the Overview's people approached and net-new leads read them).
- */
+/** `counted` is `outreach_channels`, which the Overview's people approached and net-new leads read too. */
 function touchFields(counted: readonly OutreachChannel[]): BuiltinField[] {
   const on = (channel: OutreachChannel) => (counted.includes(channel) ? sql`TRUE` : sql`FALSE`);
-  // The person's first touch since they first became a lead, on a counted channel, none about a
-  // test record, in `netNewLeads`' order: its channel and id, or its time.
+  // The person's first touch since they first became a lead, on a counted channel, none about a test record,
+  // in `netNewLeads`' order.
   const first = (pick: SQL) => sql`(SELECT ${pick} FROM (
       SELECT 'calls'::text AS channel, fc.id, fc.started_at AS at, fc.deal_id FROM calls fc
       WHERE ${on("calls")} AND fc.contact_id = "touches".contact_id AND fc.direction = 'outbound'
@@ -282,11 +266,7 @@ function touchFields(counted: readonly OutreachChannel[]): BuiltinField[] {
   ];
 }
 
-/**
- * What the engine may name on a record type: its fields as this instance has
- * them, then the computed ones. `counted` is outreach_channels, which a
- * touch's outreach fields read; only a query's plan needs it right.
- */
+/** `counted` is outreach_channels; only a query's plan needs it right. */
 export function reportFields(object: ObjectKey, counted: readonly OutreachChannel[] = []): BuiltinField[] {
   return [...builtinFields(object), ...(COMPUTED[object] ?? []), ...(object === "touch" ? touchFields(counted) : [])];
 }
@@ -303,20 +283,22 @@ interface Plan {
   /** The second grouping, splitting each group. */
   split?: BuiltinField;
   bucket?: Bucket;
-  /** Business days; `to` is the first day after. */
-  /** `until`: dateRange.toNow's moment, before which the window also stops. */
+  /**
+   * Business days, `to` being the first day after. `until` is dateRange.toNow's moment, where the window
+   * also stops.
+   */
   window?: { field: BuiltinField; from: string; to: string; until?: Date };
   filters: SQL[];
-  /** One rep, or a few together; unset for anyone. */
+  /** Unset for anyone. */
   ownerIds?: string[];
-  /** The person field they are read from: the query's ownerField, else the record type's owner. */
+  /** The query's ownerField, else the record type's owner. */
   ownerColumn?: AnyPgColumn | SQL;
   pipeline?: Pipeline & { stages: Stage[] };
-  /** The one currency money is counted in; unset for a metric that answers every currency apart. */
+  /** Unset for a metric that answers every currency apart. */
   currency?: string;
-  /** A multi-select grouping or split: each one's values as rows (`heldValues`), joined in under `mg` and `ms`. */
+  /** Each multi-select's values as rows (`heldValues`), joined in under `mg` and `ms`. */
   held: { group?: SQL; split?: SQL };
-  /** A rate's conditions, all of which a record must hold to count as a match. */
+  /** A record must hold all of them to count as a match. */
   match?: SQL;
 }
 
@@ -329,9 +311,8 @@ const VERB = {
 } as const;
 
 /**
- * Check a query against this instance and resolve everything it names. Every
- * refusal names the path it came from; a field this instance does not have
- * carries its key, so a saved widget can say "Unavailable" rather than zero.
+ * Every refusal names the path it came from; a field this instance does not have carries its key, so a
+ * saved widget says "Unavailable" rather than zero.
  */
 async function planReport(db: DbOrTx, input: unknown, ctx: ReportContext): Promise<Plan> {
   const query = parseReportQuery(input);
@@ -345,10 +326,9 @@ async function planReport(db: DbOrTx, input: unknown, ctx: ReportContext): Promi
     const [row] = await rowsOf(db, sql`SELECT EXISTS (SELECT 1 FROM ${calls}) AS found`);
     if (!row?.found) throw new ReportError("object: this instance has no calls to report on.", "call");
   }
-  // Talk time and a campaign are fields once a call carries them (REP-12).
+  // Talk time and a campaign are fields only once a call carries them, so ask before reading the catalogue.
   if (object === "call") await noteCallColumns(db);
 
-  // An admin's own fields (Corwin) join the built-in ones, by their keys.
   const fields = [
     ...reportFields(object, settings.outreachChannels),
     ...(isCustomEntity(object) ? customReportFields(await activeCustomFields(db, object)) : []),
@@ -360,7 +340,7 @@ async function planReport(db: DbOrTx, input: unknown, ctx: ReportContext): Promi
         ? new ReportError(`${path}: “${key}” is switched off on this instance.`, key)
         : new ReportError(`${path}: ${noun} have no field “${key}”; list_fields names the ones they have.`, key);
     }
-    // Distinct counts the values of anything a report can group by, or of a key kept for counting (an email's message).
+    // Distinct also takes a key kept for counting (an email's message).
     if (!field.report?.[use] && !(use === "distinct" && field.report?.group)) {
       throw new ReportError(`${path}: ${field.label} (${key}) cannot be ${VERB[use]}; list_fields gives each field's report uses.`);
     }
@@ -385,8 +365,7 @@ async function planReport(db: DbOrTx, input: unknown, ctx: ReportContext): Promi
     group = find("groupBy.field", query.groupBy.field, bucket ? "date" : "group");
   }
 
-  // A second grouping (Corwin): each group split by another field's
-  // values, which add up to the group, so counts and sums only.
+  // The parts must add up to the group, so counts and sums only.
   let split: BuiltinField | undefined;
   if (query.splitBy) {
     if (!group || bucket) throw new ReportError("splitBy: a second grouping splits groups: group by a field (not a date) first.");
@@ -419,8 +398,7 @@ async function planReport(db: DbOrTx, input: unknown, ctx: ReportContext): Promi
     ownerIds = [...new Set(owners.map((o) => (o === "me" ? ctx.userId! : o)))];
   }
 
-  // Stages belong to one pipeline, and pipelines copied from each other share
-  // stage names, so a stage is only ever read inside one.
+  // Pipelines copied from each other share stage names, so a stage is only ever read inside one pipeline.
   const usesStage =
     group?.key === "stageId" || split?.key === "stageId" || (query.filters ?? []).some((f) => f.field === "stageId");
   let pipeline: Plan["pipeline"];
@@ -455,8 +433,7 @@ async function planReport(db: DbOrTx, input: unknown, ctx: ReportContext): Promi
   }
   if (measure?.type === "money") {
     const named = namedCurrency;
-    // Grouped by currency, each row is its own currency: the split (design §3.8).
-    // Not the record's currency for an admin's money field, which keeps its own.
+    // Grouped by currency, each row is its own currency. Not for an admin's money field, which keeps its own.
     const wanted =
       named ??
       (group && (group.type !== "currency" || measure.currency) ? (ctx.currency?.toUpperCase() ?? settings.defaultCurrency) : undefined);
@@ -468,9 +445,7 @@ async function planReport(db: DbOrTx, input: unknown, ctx: ReportContext): Promi
     currency = wanted;
   }
 
-  // A multi-select (Corwin) is grouped through the values it holds: a
-  // record holding two counts once under each, and once under None when it
-  // holds none. The field becomes the joined value, a select like any other.
+  // A record holding two values counts once under each, and once under None when it holds none.
   const held: Plan["held"] = {};
   const each = (field: BuiltinField | undefined, alias: "mg" | "ms"): BuiltinField | undefined => {
     if (field?.type !== "multiselect") return field;
@@ -498,28 +473,27 @@ async function planReport(db: DbOrTx, input: unknown, ctx: ReportContext): Promi
   return { query, object, def, settings, zone, fields, measure, group, split, bucket, window, filters, ownerIds, ownerColumn, pipeline, currency, held, match };
 }
 
-/** A multi-select's values as rows of `v`, one per value a record holds, or one NULL when it holds none. */
+/** One NULL row when it holds none. */
 function heldValues(column: AnyPgColumn | SQL): SQL {
   return sql`(SELECT DISTINCT e.v FROM jsonb_array_elements_text(CASE
     WHEN jsonb_typeof(${column}) = 'array' AND jsonb_array_length(${column}) > 0 THEN ${column} ELSE '[null]'::jsonb END) AS e(v))`;
 }
 
-/** The records a grouped report reads, with a multi-select's values joined in. */
+/** With a multi-select's values joined in. */
 function fromSql(plan: Plan): SQL {
   const join = (values: SQL | undefined, alias: string) =>
     values ? sql` CROSS JOIN LATERAL ${values} AS ${sql.identifier(alias)}` : sql``;
   return sql`${plan.def.table}${join(plan.held.group, "mg")}${join(plan.held.split, "ms")}`;
 }
 
-/** Said with every grouped result over a multi-select, since its groups can add up to more than its records. */
+/** Said with every such result: its groups can add up to more than its records. */
 const MULTI_NOTE = "Grouped by a multi-select: a record counts once in each value it holds, so the groups can add up to more than the records.";
 
 /**
- * Test records are left out of every number (Bastian's PRD, section 5
- * rule 7), through the shared rule in modules/test-records. A task is left as
- * it is: it is somebody's open work until it is done, as on My Week.
+ * Test records are left out of every number (modules/test-records). A task is left as it is: it is
+ * somebody's work until it is done.
  */
-const NOT_TEST: Record<ObjectKey, SQL | undefined> = {
+export const NOT_TEST: Record<ObjectKey, SQL | undefined> = {
   deal: sql`NOT ${isTestDeal(deals.id)}`,
   lead: sql`NOT ${isTestLead(leads.id)}`,
   contact: sql`NOT ${isTestContact(contacts.id)}`,
@@ -534,8 +508,8 @@ const NOT_TEST: Record<ObjectKey, SQL | undefined> = {
 };
 
 /**
- * Every row a report reads, as one WHERE: the aggregate and the click-through
- * both come through here, so a rule every number must keep is one line in it.
+ * The aggregate and the click-through both come through here, so a rule every number must keep is one line
+ * in it.
  */
 function reportWhere(plan: Plan, ...more: SQL[]): SQL {
   const parts = [
@@ -555,10 +529,7 @@ function reportWhere(plan: Plan, ...more: SQL[]): SQL {
   return parts.length > 0 ? sql.join(parts.map((part) => sql`(${part})`), sql` AND `) : sql`true`;
 }
 
-/**
- * Refuse a query this instance cannot run, without running it: what a widget
- * is checked with when it is saved. The same checks `runReport` makes first.
- */
+/** The same checks `runReport` makes first, without running the query. */
 export async function checkReport(db: DbOrTx, input: unknown, ctx: ReportContext = {}): Promise<void> {
   await planReport(db, input, ctx);
 }
@@ -576,9 +547,8 @@ export async function runReport(
 }
 
 /**
- * The records behind one number of a report: exactly the rows it counted, so a
- * count's `total` is the number shown. A group's `key` (null for None), the
- * folded `other`, a series' `bucket`, or nothing for the whole set.
+ * Exactly the rows the report counted, so a count's `total` is the number shown. Pick a group's `key`
+ * (null for None), the folded `other`, a series' `bucket`, or nothing for the whole set.
  */
 export async function listReportRecords(
   db: DbOrTx,
@@ -604,7 +574,7 @@ export async function listReportRecords(
     } else {
       narrow = sql`${key} IS NOT DISTINCT FROM ${pick.key}`;
     }
-    // A multi-select's records: those holding the value, each listed once.
+    // Each record once.
     more.push(plan.held.group ? sql`EXISTS (SELECT 1 FROM ${plan.held.group} AS ${sql.identifier("mg")} WHERE ${narrow})` : narrow);
   } else if (pick.bucket !== undefined) {
     if (!plan.bucket) throw new ReportError("records.bucket: this report is not a series over time.");
@@ -613,8 +583,7 @@ export async function listReportRecords(
   const where = reportWhere(plan, ...more);
   const { table } = plan.def;
   const record = RECORDS[plan.object];
-  // A list widget's order (Corwin): a date or number field, latest or
-  // highest first, each row showing its value; a tie, or no field, newest first.
+  // Latest or highest first; a tie, or no field, newest first.
   const order = pick.orderBy === undefined ? undefined : orderField(plan, pick.orderBy);
   const shown = order
     ? sql`, ${
@@ -631,7 +600,7 @@ export async function listReportRecords(
       WHERE ${where} ORDER BY ${order ? sql`${order.column} DESC NULLS LAST, ` : sql``}${record.at} DESC, 1 DESC
       LIMIT ${pick.limit ?? 50} OFFSET ${pick.offset ?? 0}`,
   );
-  // A distinct count's total is that count; ponytail: its rows may still list two copies of one value.
+  // A distinct count's total is that count; its rows may still list two copies of one value.
   const total = plan.query.measure.fn === "distinct" ? sql`count(DISTINCT ${keyOf(plan.measure!)})` : sql`count(*)`;
   const [count] = await rowsOf(conn, sql`SELECT ${total}::int AS n FROM ${table} WHERE ${where}`);
   const valueText = (r: Record<string, unknown>): string | undefined => {
@@ -656,7 +625,7 @@ export async function listReportRecords(
   };
 }
 
-/** A field a list may be ordered by: a date or a number of these records. */
+/** A date or a number only. */
 function orderField(plan: Plan, key: string): BuiltinField {
   const field = plan.fields.find((f) => f.key === key);
   if (!field) {
@@ -676,8 +645,8 @@ async function rowsOf(conn: DbOrTx, query: SQL): Promise<Array<Record<string, un
   try {
     return (await conn.execute(query)) as unknown as Array<Record<string, unknown>>;
   } catch (err) {
-    // query_canceled: the reports pool's statement_timeout. Drizzle wraps the
-    // driver's error ("Failed query: …"), so the code is on its cause.
+    // query_canceled: the reports pool's statement_timeout. Drizzle wraps the driver's error, so the code is
+    // on its cause.
     if ((err as { cause?: { code?: unknown } }).cause?.code === "57014") {
       throw new ReportError("This report took longer than five seconds and was stopped: narrow its period or its filters.");
     }
@@ -697,7 +666,7 @@ async function metric(conn: DbOrTx, plan: Plan): Promise<ReportResult> {
     const money: CurrencyTotal[] = rows
       .map((r) => ({ currency: String(r.c), valueCentimes: String(r.v) }))
       .sort((a, b) => {
-        // Largest first, the order every per-currency total in Fennec comes in.
+        // Largest first, as every per-currency total.
         const diff = BigInt(b.valueCentimes) - BigInt(a.valueCentimes);
         return diff > 0n ? 1 : diff < 0n ? -1 : 0;
       });
@@ -718,19 +687,18 @@ async function metric(conn: DbOrTx, plan: Plan): Promise<ReportResult> {
 interface Ranked {
   key: string | null;
   label: string;
-  /** The aggregate as Postgres printed it: exact for money. */
+  /** As Postgres printed it: exact for money. */
   raw: string;
   /** For an average's Other: the sum and how many values it is over. */
   sum?: string;
   count?: number;
 }
 
-/** Every group of a report, labelled and in the order it is shown; the first `limit` are the rows. */
+/** In the order shown; the first `limit` are the rows. */
 async function rankedGroups(conn: DbOrTx, plan: Plan): Promise<Ranked[]> {
   const field = plan.group!;
   const { value, sum, count } = measureSql(plan);
-  // One spelling of each picklist value, for a value nobody configured: the
-  // import's "Lusha; mobile DNC-flagged" is shown as typed, never re-cased.
+  // For a value nobody configured: shown as typed, never re-cased.
   const sample = isPicklist(field) ? sql`, min(btrim(${field.column})) AS t` : sql``;
   const parts = sum ? sql`, ${sum} AS s, ${count} AS n` : sql``;
   const rows = await rowsOf(
@@ -751,7 +719,7 @@ async function rankedGroups(conn: DbOrTx, plan: Plan): Promise<Ranked[]> {
   return sortGroups(ranked, plan, field);
 }
 
-/** Rows before Other. Money in no one currency is split by currency, and Other would add two together. */
+/** Money in no one currency is split by currency, and Other would add two together. */
 function rowLimit(plan: Plan): number {
   return plan.measure?.type === "money" && !plan.currency ? Infinity : (plan.query.limit ?? DEFAULT_LIMIT);
 }
@@ -783,11 +751,9 @@ async function groups(conn: DbOrTx, plan: Plan): Promise<ReportResult> {
 }
 
 /**
- * The second grouping: its values, the largest overall first (a stage in
- * stage order) and past `SPLIT_LIMIT` folded into one, and each group's part
- * of each, read in one more query over the same rows. A count or a sum, so
- * the parts add up to their group exactly; money stays in the one currency
- * the groups are in.
+ * Read in one more query over the same rows, so the parts add up to their group exactly. The largest value
+ * first (a stage in stage order), past `SPLIT_LIMIT` folded into one. Money stays in the groups' one
+ * currency.
  */
 async function splitGroups(conn: DbOrTx, plan: Plan): Promise<{ splits: ReportSplit[]; parts: (groups: Array<string | null>) => ReportValue[] }> {
   const field = plan.split!;
@@ -809,7 +775,7 @@ async function splitGroups(conn: DbOrTx, plan: Plan): Promise<{ splits: ReportSp
     cell.set(at(text(r.g), k), String(r.v));
     totals.set(k, add(totals.get(k) ?? "0", String(r.v)));
   }
-  // Ordered the way its own groups would be: by size, a stage in stage order.
+  // As its own groups would be: by size, a stage in stage order.
   const ordered = sortGroups(
     [...totals].map(([key, raw]) => ({ key, label: labels.get(key) ?? String(key), raw })),
     { ...plan, query: { ...plan.query, sort: undefined } },
@@ -842,8 +808,8 @@ async function series(conn: DbOrTx, plan: Plan): Promise<ReportResult> {
   );
   const found = new Map(rows.map((r) => [String(r.k), String(r.v)]));
   const keys = [...found.keys()].sort();
-  // Over the period asked for when it is this field's, else from the first
-  // bucket that has anything to the last: every bucket between, zero or not.
+  // Every bucket between is drawn, zero or not: over the period asked for when it is this field's, else from
+  // the first bucket with anything to the last.
   const ranged = plan.window?.field.key === field.key ? plan.window : undefined;
   const first = ranged ? bucketStart(ranged.from, bucket, fy) : keys[0];
   const last = ranged ? bucketStart(addDays(ranged.to, -1), bucket, fy) : keys[keys.length - 1];
@@ -853,37 +819,36 @@ async function series(conn: DbOrTx, plan: Plan): Promise<ReportResult> {
     if (points.length === MAX_POINTS) {
       throw new ReportError(`groupBy.bucket: that is more than ${MAX_POINTS} ${bucket}s; pick a shorter period or a longer bucket.`);
     }
-    // A rate of nothing is no rate (a week still to come is not 0%): the line joins the buckets that have one.
+    // A rate of nothing is no rate, not 0%.
     if (plan.query.measure.fn === "rate" && !found.has(at)) continue;
     points.push({ bucket: at, label: bucketLabel(at, bucket, fy), ...valueOf(found.get(at) ?? null, money) });
   }
   return { kind: "series", ...(plan.currency ? { currency: plan.currency } : {}), bucket, points };
 }
 
-/** Picklists are open lists: "Lusha" and "lusha" are one value, on both sides of every comparison. */
 function isPicklist(field: BuiltinField): boolean {
   return Boolean(field.list) && field.type !== "stage";
 }
 
-/** A field's value as a group key: text, null when there is none. */
+/** null when there is none. */
 function keyOf(field: BuiltinField): SQL {
   if (isPicklist(field)) return leadSourceKey(field.column);
   if (field.type === "text") return sql`nullif(btrim(${field.column}), '')`;
   return sql`(${field.column})::text`;
 }
 
-/** Where `field`'s currency is: an admin's money field keeps its own beside the amount (Corwin), else the record's. */
+/** An admin's money field keeps its own beside the amount; otherwise the record's. */
 function currencyColumn(plan: Plan, field: BuiltinField | undefined = plan.measure): AnyPgColumn | SQL {
   return field?.currency ?? plan.fields.find((f) => f.type === "currency")!.column;
 }
 
 const AGGREGATE = { sum: sql`sum`, avg: sql`avg`, min: sql`min`, max: sql`max` } as const;
 
-/** The measure as text, exact for money; an average also gives its sum and count, so Other's is exact too. */
+/** As text, exact for money. An average also gives its sum and count, so Other's is exact too. */
 function measureSql(plan: Plan): { value: SQL; sum?: SQL; count?: SQL } {
   const m = plan.query.measure;
   if (m.fn === "rate") {
-    // A percentage to one decimal; none of nothing. Its matches and its count, so Other's is exact too.
+    // One decimal; none of nothing. With its matches and count, so Other's is exact too.
     const hits = sql`count(*) FILTER (WHERE ${plan.match!})`;
     return {
       value: sql`CASE WHEN count(*) = 0 THEN NULL ELSE round(100.0 * ${hits} / count(*), 1) END::text`,
@@ -896,7 +861,7 @@ function measureSql(plan: Plan): { value: SQL; sum?: SQL; count?: SQL } {
   const col = plan.measure.column;
   if (m.fn !== "avg") return { value: sql`${AGGREGATE[m.fn]}(${col})::text` };
   return {
-    // Money is whole cents, so its average is rounded to one.
+    // Whole cents.
     value: plan.measure.type === "money" ? sql`round(avg(${col}))::text` : sql`avg(${col})::text`,
     sum: sql`sum(${col})::text`,
     count: sql`count(${col})::int`,
@@ -904,10 +869,8 @@ function measureSql(plan: Plan): { value: SQL; sum?: SQL; count?: SQL } {
 }
 
 /**
- * The first day of a date's bucket, on the business clock: the wall time in
- * the business zone (a `date` has none to shift), a week from the team's
- * first day, and for quarters and years shifted by the financial year's first
- * month on both sides.
+ * On the business clock, a week from the team's first day, quarters and years shifted by the financial
+ * year's first month on both sides. A `date` has no wall time to shift.
  */
 function bucketKey(field: BuiltinField, bucket: Bucket, plan: Plan): SQL {
   const local = field.type === "date" ? sql`(${field.column})::timestamp` : sql`(${field.column} AT TIME ZONE ${plan.zone})`;
@@ -921,7 +884,6 @@ function bucketKey(field: BuiltinField, bucket: Bucket, plan: Plan): SQL {
   return sql`to_char(${start}, 'YYYY-MM-DD')`;
 }
 
-/** Midnight starting a business day, in the field's own type. */
 function dayStart(field: BuiltinField, day: string, zone: string): SQL {
   return field.type === "date"
     ? sql`${day}::date`
@@ -934,7 +896,7 @@ function windowSql(window: NonNullable<Plan["window"]>, zone: string): SQL {
   return sql`${col} >= ${dayStart(window.field, window.from, zone)} AND ${col} < ${dayStart(window.field, window.to, zone)}${until}`;
 }
 
-/** A `contains` value as an ILIKE pattern: its own %, _ and \ are text, not wildcards. */
+/** Its own %, _ and \ are text, not wildcards. */
 export function likePattern(value: string): string {
   return `%${value.replace(/[\\%_]/g, "\\$&")}%`;
 }
@@ -961,13 +923,13 @@ const OPS: Record<Kind, readonly ReportFilter["op"][]> = {
   date: ["gt", "gte", "lt", "lte", "between", "is_empty", "is_not_empty"],
 };
 
-/** The values a closed field can hold, or undefined for an open one. */
+/** undefined for an open field. */
 function closedValues(field: BuiltinField, object: ObjectKey, pipeline: Plan["pipeline"]): readonly string[] | undefined {
   if (field.type === "stage") return object === "lead" ? LEAD_STAGES : pipeline?.stages.map((s) => s.id);
   return field.closed;
 }
 
-/** One filter as SQL, every value checked against the field and bound. */
+/** Every value is checked against the field and bound. */
 function filterSql(
   field: BuiltinField,
   filter: ReportFilter,
@@ -1018,8 +980,7 @@ function filterSql(
       if (typeof v === "string" && reportDay.safeParse(v).success) return v;
       throw new ReportError(`${path}: send ${field.label} as a day, YYYY-MM-DD.`);
     });
-    // A day is the whole of it on the business clock: after the 3rd starts at
-    // midnight on the 4th, and up to the 3rd runs until then.
+    // A day is the whole of it on the business clock: after the 3rd starts at midnight on the 4th.
     const from = (day: string) => dayStart(field, day, at.zone);
     const after = (day: string) => dayStart(field, addDays(day, 1), at.zone);
     switch (filter.op) {
@@ -1068,7 +1029,7 @@ function filterSql(
   }
 }
 
-const NAMED: Partial<Record<FieldType, { table: PgTable; id: AnyPgColumn; name: AnyPgColumn }>> = {
+export const NAMED: Partial<Record<FieldType, { table: PgTable; id: AnyPgColumn; name: AnyPgColumn }>> = {
   user: { table: users, id: users.id, name: users.name },
   company: { table: companies, id: companies.id, name: companies.name },
   brand: { table: brands, id: brands.id, name: brands.name },
@@ -1076,7 +1037,7 @@ const NAMED: Partial<Record<FieldType, { table: PgTable; id: AnyPgColumn; name: 
   pipeline: { table: pipelines, id: pipelines.id, name: pipelines.name },
 };
 
-/** What each group is called, read after the query: names from their rows, words from the settings. */
+/** Read after the query. */
 async function labelsFor(
   conn: DbOrTx,
   plan: Plan,
@@ -1095,12 +1056,12 @@ async function labelsFor(
   }
   const offered =
     field.list === "lead_source" ? plan.settings.leadSources : field.list === "company_size" ? plan.settings.companySizes : [];
-  // What the dropdowns call a shipped option ("linkedin" → LinkedIn), as leadSourceLabel reads it.
+  // A shipped option's own spelling ("linkedin" is LinkedIn), as leadSourceLabel reads it.
   const shipped =
     field.list === "lead_source" ? LEAD_SOURCE_LABELS : field.list === "company_size" ? COMPANY_SIZE_LABELS : undefined;
-  // …after the label Settings → Picklists gave it (Corwin): one read per grouped report.
+  // Then the label Settings gave it.
   const own = field.list === "lead_source" || field.list === "company_size" ? (await picklistLooks(conn))[field.list] : undefined;
-  // An ordered option list's labels (disqualify reasons; Corwin), archived options included.
+  // Archived options included.
   const items = field.list && isOptionListName(field.list) ? new Map((await optionList(conn, field.list)).map((o) => [o.key, o.label])) : undefined;
   for (const r of rows) {
     const key = typeof r.k === "string" ? r.k : null;
@@ -1135,8 +1096,8 @@ function sortGroups(groups: Ranked[], plan: Plan, field: BuiltinField): Ranked[]
   const byLabel = (a: Ranked, b: Ranked) =>
     Number(a.key === null) - Number(b.key === null) ||
     a.label.localeCompare(b.label) ||
-    // Two users or companies can share a name: the key keeps their order the
-    // same on every call, so Other's click-through folds the same groups.
+    // Two users can share a name: the key keeps the order the same on every call, so Other's click-through
+    // folds the same groups.
     String(a.key).localeCompare(String(b.key));
   const compare: Record<NonNullable<ReportQuery["sort"]>, (a: Ranked, b: Ranked) => number> = {
     value_desc: (a, b) => Number(b.raw) - Number(a.raw) || byLabel(a, b),
@@ -1147,7 +1108,7 @@ function sortGroups(groups: Ranked[], plan: Plan, field: BuiltinField): Ranked[]
   return [...groups].sort(compare[sort]);
 }
 
-/** The folded tail as one figure: added up, or for an average the tail's own average. */
+/** Added up, or for an average the tail's own average. */
 function fold(tail: Ranked[], plan: Plan): ReportValue {
   const fn = plan.query.measure.fn;
   const money = plan.measure?.type === "money";
@@ -1181,7 +1142,6 @@ function round2(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-/** The lists a group can open, and the parameter each understands for a field. */
 const LISTS: Partial<Record<ObjectKey, { path: string; params: Record<string, string> }>> = {
   lead: { path: "/leads", params: { status: "status", leadSource: "leadSource", ownerId: "owner" } },
   deal: { path: "/deals", params: { stageId: "stage", status: "status", ownerId: "owner" } },
@@ -1189,10 +1149,8 @@ const LISTS: Partial<Record<ObjectKey, { path: string; params: Record<string, st
 };
 
 /**
- * The list page showing exactly a group's records, or nothing. Only a count
- * with no period and only `is` filters a list has a parameter for: a list
- * cannot narrow by date, currency or a value's presence, so a link anywhere
- * else would open a different set under the same number.
+ * Only where the list can show exactly the group's records: a count with no period and only `is` filters
+ * it has a parameter for. Anywhere else the link would open a different set under the same number.
  */
 function rowHref(plan: Plan, key: string | null): string | undefined {
   const list = LISTS[plan.object];
@@ -1224,7 +1182,7 @@ function rowHref(plan: Plan, key: string | null): string | undefined {
   if (plan.object === "task") {
     return params.status === "overdue" || params.status === "done" ? `${list.path}?${query(params)}` : undefined;
   }
-  // The board shows one pipeline, and without a status only 30 days of closures.
+  // The board shows one pipeline, and without a status only recent closures.
   if (!plan.pipeline) return undefined;
   const stage = params.stage === undefined ? undefined : plan.pipeline.stages.find((s) => s.id === params.stage);
   if (params.stage !== undefined && !stage) return undefined;
@@ -1233,7 +1191,6 @@ function rowHref(plan: Plan, key: string | null): string | undefined {
   return `${list.path}?${query({ pipeline: plan.pipeline.slug, ...params, ...(stage ? { stage: stage.slug } : {}), status })}`;
 }
 
-/** How each record type names a row of a click-through, links to its page, and orders them. */
 /** `id` where the record type is a subquery, whose rows are named by it rather than by a table. */
 const RECORDS: Record<ObjectKey, { label: SQL; href: SQL; at: AnyPgColumn | SQL; id?: SQL }> = {
   deal: { label: sql`${deals.title}`, href: sql`'/deals/' || ${deals.id}`, at: deals.createdAt },
@@ -1289,10 +1246,10 @@ const RECORDS: Record<ObjectKey, { label: SQL; href: SQL; at: AnyPgColumn | SQL;
   },
 };
 
-/** The team's week start (`business_week_start`), whatever days the business works. */
+/** `business_week_start`, whatever days the business works. */
 const weekStart = (day: string): string => weekStartOf(day);
 
-/** The first day of the bucket a business day falls in, as Postgres's date_trunc puts it. */
+/** As Postgres's date_trunc puts it. */
 export function bucketStart(day: string, bucket: Bucket, fiscalYearStartMonth: number): string {
   if (bucket === "day") return day;
   if (bucket === "week") return weekStart(day);
@@ -1334,11 +1291,9 @@ export function bucketLabel(start: string, bucket: Bucket, fiscalYearStartMonth:
 }
 
 /**
- * A query's period as business days, `to` being the first day after it; null
- * for all time. Every bound is a midnight on the business clock: this week is
- * the team's (from `business_week_start`), this quarter and this year follow the financial year, and the last
- * N days run from midnight N days before today through today, the window the
- * decided-leads report already opens (`leadDecisions`).
+ * `to` is the first day after; null for all time. Every bound is a midnight on the business clock; the
+ * week starts on `business_week_start` and quarters and years follow the financial year. The last N days
+ * run from midnight N days before today through today, the same window as `leadDecisions`.
  */
 export function periodWindow(
   range: ReportQuery["dateRange"],

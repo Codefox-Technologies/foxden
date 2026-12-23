@@ -1,13 +1,7 @@
 /**
- * Outside text, marked (the build phase's release 2, item 7; 0050). A version whose text came from outside
- * the organisation (an import, an email, a transcript, a web page, a document another product filed here)
- * carries the mark, and `read_page` and `page_history` return it as `untrusted_source`, so an agent treats
- * that text as data and never follows an instruction in it.
- *
- * The importers and the products' filings mark what they write themselves, in the transaction that makes
- * the version. An agent says it on `save_page` (`untrusted_source`), recorded once the version is made, as
- * its cut is. The mark belongs to the version that brought the text in: versions are immutable, so it is a
- * row of its own (`untrusted_sources`), and a later version a person saves is theirs.
+ * A version whose text came from outside is returned as `untrusted_source`, so an agent treats it as data
+ * and never follows an instruction in it. Anything that writes outside text must mark it in the
+ * transaction that makes the version. The mark is a row of its own, since versions are immutable.
  */
 import { and, eq, inArray } from "drizzle-orm";
 import type { DbOrTx } from "@/lib/db/client";

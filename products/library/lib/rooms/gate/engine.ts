@@ -1,20 +1,7 @@
 /**
- * The gate's engine (design §11.4): a room's live steps in order, each evaluated for an
- * invitee from the records loaded once for the view, and what that makes of the gate.
- *
- * - **The state is derived, never set by hand**: a built-in step from its own records, a step whose truth
- *   is outside Library from the state its source last confirmed (./events.ts).
- * - **It fails closed.** No steps is shut (a gated item opens only through a gate). A kind this build does
- *   not know, a configuration that does not parse, a source not set up, unreachable or too slow: locked.
- * - **Each step says whom it opens the room for.** `everyone`: one state for the room's invitees together
- *   (a document the named signatory signs). `each_person`: each invitee's own (an acceptance, an answer, a
- *   verification, an approval).
- * - **The gate is open for a person when every live step is done for them.** The order is the order they
- *   take them in; the next is the first not done.
- * - **Each item opens after a step of its own** (0044, `itemDecision`): only the live steps up to and including
- *   it count, since visitors take them in order. None named, or one no longer live, is every live step, the
- *   rule every room had before 0044, so a removed step can only keep an item shut longer.
- * - **After any gap, before a gated item, the sources are asked** (./reconcile.ts), within the budget.
+ * A gate's state is derived, never set by hand, and fails closed: no steps, an unknown kind, a
+ * configuration that does not parse, or a source that does not answer is locked. An item counts the live
+ * steps up to its own (`itemDecision`); one naming none, or a removed step, counts every live step.
  */
 import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
 import type { DbOrTx } from "@/lib/db/client";
@@ -34,7 +21,6 @@ export interface StepView {
   config: unknown;
   /** What its kind prepared for this view. */
   prepared: unknown;
-  /** The visitor's heading for it. */
   title: string;
   state: StepState;
 }
@@ -42,7 +28,6 @@ export interface StepView {
 export interface GateView {
   steps: StepView[];
   open: boolean;
-  /** The step this person takes next: the first not done. */
   current: StepView | null;
   decision: GateDecision;
 }
@@ -53,10 +38,7 @@ export interface ViewOptions {
   kinds?: readonly AnyKind[];
   /** Ask the sources about any gap first, as before a gated item (the visitor's views); off on the owner's screens. */
   reconcile?: boolean | { budgetMs?: number; everyMs?: number };
-  /**
-   * Someone who has just arrived, with no row of their own (a room previewed as a visitor, 0046): the gate as it
-   * stands for a person who has taken no step. Never reconciled, since nothing of theirs is anywhere to ask about.
-   */
+  /** Never reconciled, since nothing of theirs is anywhere to ask about. */
   visitor?: { id: string; email: string };
 }
 
@@ -70,7 +52,7 @@ export async function liveSteps(db: DbOrTx, room: Pick<RoomRow, "id" | "organisa
 }
 
 /** Everything recorded at these steps for these invitees (and a source's states for everyone). */
-export const NO_RECORDS: GateRecords = { acceptances: [], verifications: [], answers: [], approvals: [], states: [] };
+const NO_RECORDS: GateRecords = { acceptances: [], verifications: [], answers: [], approvals: [], states: [] };
 
 export async function loadRecords(db: DbOrTx, stepIds: string[], inviteeIds: string[]): Promise<GateRecords> {
   if (!stepIds.length) return NO_RECORDS;
@@ -119,9 +101,8 @@ export function decisionOf(states: StepState[]): GateDecision {
 }
 
 /**
- * Whether a gated item opens for the person this view is of (0044): the live steps up to and including the
- * one the item names, all done. An item naming no step, or a step no longer live, needs every live step, so
- * it fails closed; no live steps at all is shut, as before.
+ * An item naming no step, or one no longer live, needs every live step, so it fails closed; no live steps
+ * at all is shut.
  */
 export function itemDecision(view: GateView, item: { opensAfterStepId?: string | null }): GateDecision {
   const at = item.opensAfterStepId ? view.steps.findIndex((s) => s.step.id === item.opensAfterStepId) : -1;
@@ -166,7 +147,7 @@ export async function gateViews(db: DbOrTx, room: RoomRow, inviteeIds: string[],
   return out;
 }
 
-/** The gate for one invitee of the room; a person not invited to it gets a shut gate with nothing to take. */
+/** A person not invited to the room gets a shut gate with nothing to take. */
 export async function gateView(db: DbOrTx, room: RoomRow, inviteeId: string, opts: ViewOptions = {}): Promise<GateView> {
   return (await gateViews(db, room, [inviteeId], opts)).get(inviteeId) ?? { steps: [], open: false, current: null, decision: { open: false, reason: "locked" } };
 }

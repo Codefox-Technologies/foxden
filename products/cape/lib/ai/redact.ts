@@ -1,26 +1,12 @@
 /**
- * Redaction before storage (plan 05 A1, on by default: `ai_policies.redact`), and before any text is sent to an LLM
- * (stage 7c sends only what was stored). Best effort, and labelled so: it removes the numbers a call centre hears and
- * must not keep — card numbers, SA ID numbers, bank accounts — whether the transcriber wrote them as digits or as words.
- * It does not find a name, an address, a CVV or an expiry date.
- *
- * Review 7b C2 and its ruling:
- *  - **Per channel, across utterances.** People read a card or an ID in groups, pausing while the agent types, and the
- *    transcriber splits those groups into separate utterances. A lane's utterances are read as one stream: a run of
- *    digits carries on into the next utterance when it starts within 20 s of the last and nothing but separators or
- *    fillers lies between.
- *  - **Any run of 9 or more digits is removed** — cards, SA IDs and bank accounts, and a misheard or half-heard one.
- *    A 10-digit phone number is removed too; that is accepted (founder's ruling via the orchestrator).
- *  - Spoken forms: zero/oh/o/nought and one–nine; teens ("fifteen" → 15) and tens ("eighty" → 80, "eighty-five" → 85);
- *    "double"/"triple"/"treble" before a digit; fillers ("uh", "um", "er" …) inside a run; separators "/", "-",
- *    "dash", "hyphen", "slash", "space", and commas, full stops and colons.
- * A removed run becomes "[number removed]" in every utterance it touched. Only counts per kind are kept
- * (`transcripts.redactions`): `sa_id` (13 digits, a real date, the citizenship digit and Luhn), `card` (13–19 digits,
- * Luhn), `long_number` (anything else of 9+).
+ * Best effort: removes card numbers, SA ID numbers and bank accounts, as digits or as words. It does not find a name, an address, a
+ * CVV or an expiry date. People read a number in groups, and the transcriber splits them into utterances, so a lane is read as one
+ * stream: a run carries on into the next utterance within 20 s when only separators or fillers lie between. Any run of 9 or more
+ * digits is removed; that takes phone numbers too, which is accepted. Only counts per kind are kept.
  */
 export const REMOVED = "[number removed]";
-export const MIN_RUN_DIGITS = 9;
-export const RUN_WINDOW_MS = 20_000;
+const MIN_RUN_DIGITS = 9;
+const RUN_WINDOW_MS = 20_000;
 export type RedactionKind = "sa_id" | "card" | "long_number";
 
 const UNITS: Record<string, string> = { zero: "0", oh: "0", o: "0", nought: "0", naught: "0", nil: "0", one: "1", two: "2", three: "3", four: "4",
@@ -53,14 +39,13 @@ export function isSaId(digits: string): boolean {
   return luhn(digits);
 }
 
-export function classify(digits: string): RedactionKind | null {
+function classify(digits: string): RedactionKind | null {
   if (digits.length < MIN_RUN_DIGITS) return null;
   if (isSaId(digits)) return "sa_id";
   if (digits.length >= 13 && digits.length <= 19 && luhn(digits)) return "card";
   return "long_number";
 }
 
-/** One token of one utterance: digits it stands for, a filler/separator word that may sit inside a run, or a word that ends it. */
 interface Token { u: number; start: number; end: number; kind: "digits" | "soft" | "word"; digits: string }
 
 function tokenise(text: string, u: number): Token[] {
@@ -90,10 +75,7 @@ function tokenise(text: string, u: number): Token[] {
 
 export interface LaneText { startMs: number; endMs: number; text: string }
 
-/**
- * One lane's utterances with their long numbers removed, and how many of each kind went. The texts come back in the
- * same order; an utterance a run only passed through keeps everything around it.
- */
+/** The texts come back in the same order; an utterance a run only passed through keeps everything around it. */
 export function redactLane(lane: LaneText[], windowMs = RUN_WINDOW_MS): { texts: string[]; counts: Partial<Record<RedactionKind, number>> } {
   const tokens = lane.flatMap((t, u) => tokenise(t.text, u));
   type Run = { tokens: Token[]; digits: string };
@@ -114,7 +96,6 @@ export function redactLane(lane: LaneText[], windowMs = RUN_WINDOW_MS): { texts:
     last = t;
   }
   const counts: Partial<Record<RedactionKind, number>> = {};
-  // Each utterance's cut: [start, end) of a run's part in it.
   const cuts: { start: number; end: number }[][] = lane.map(() => []);
   for (const r of runs) {
     const kind = classify(r.digits);
@@ -132,7 +113,6 @@ export function redactLane(lane: LaneText[], windowMs = RUN_WINDOW_MS): { texts:
   return { texts, counts };
 }
 
-/** One text on its own (a lane of one utterance). */
 export function redact(text: string): { text: string; counts: Partial<Record<RedactionKind, number>> } {
   const { texts, counts } = redactLane([{ startMs: 0, endMs: 0, text }]);
   return { text: texts[0], counts };

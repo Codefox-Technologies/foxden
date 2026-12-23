@@ -2,9 +2,9 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 export type TemplateBadge = "logic" | "piping" | "hidden-fields" | "uploads" | "addressed";
-export type SuggestedDestination = "email_notify" | "webhook" | "fennec" | null;
+type SuggestedDestination = "email_notify" | "webhook" | "fennec" | null;
 
-export interface TemplateMeta {
+interface TemplateMeta {
   id: string;
   file: string;
   name: string;
@@ -13,13 +13,13 @@ export interface TemplateMeta {
   suggestedDestination: SuggestedDestination;
 }
 
-export interface TemplateQuestion {
+interface TemplateQuestion {
   label: string;
   type: string;
   required: boolean;
 }
 
-export interface TemplatePreviewPage {
+interface TemplatePreviewPage {
   title: string | null;
   questions: TemplateQuestion[];
 }

@@ -6,7 +6,8 @@ import { newId } from "@/common/ids";
 import type { Db, DbOrTx } from "@/db/client";
 import { identities, orgs, suiteFiles, suiteFileTokens, type SuiteFileRow } from "@/db/schema";
 import { writeAudit } from "@/modules/audit/service";
-import { sha256OfBytes, sniffMime } from "@/suite-mcp/file-content";
+import { sha256Hex } from "@codefox/shared/auth/tokens.ts";
+import { sniffMime } from "@/suite-mcp/file-content";
 import {
   FILE_TTL_MS,
   MAX_FILE_BYTES,
@@ -23,42 +24,27 @@ import { objectKeyFor, suiteFileObjects } from "./store";
 import { mintTransferToken, parseTransferToken, verifyTransferToken, type TransferKind } from "./token";
 
 /**
- * The `codefox` gateway's file store: the rows behind `suite-mcp/files.ts`'s `FileStore` port and
- * the two transfer routes (`/api/suite/files/upload/<token>`, `/api/suite/files/download/<token>`).
- * Takes `db` first and writes its audit row in the same transaction as the act, like every other
- * service in this tree. The audit row names the file, its size, type and where it came from, never
- * its bytes or its name's contents beyond the name itself.
- *
- * Every read is scoped to the owner: a file id that is someone else's is answered exactly as one that
- * does not exist. Expired and pending files are never read. The organisation's quota is summed under a
- * transaction-scoped advisory lock on the organisation, so two writes racing cannot both take the last
- * megabyte.
- *
- * **The bytes are Library's** (migration 0041): each file's are
- * written through `productObjectStore("management")` (`./store.ts`) under `suite-files/<id>`, and the row
- * keeps the key. A file written before 0041 keeps its bytes in the row until it expires or
- * `moveLegacySuiteFiles` moves it. The store is not in the database's transaction, so the order is what
- * keeps the two agreeing, and it is one rule: **no object exists that no row names.**
- *
- * - A write commits its row first, as `pending` with the key and the size (so the quota counts it), then
- *   writes the object, then marks the row `ready`. A failed write deletes the object and the
- *   reservation; a process that dies in between leaves a pending row the purge deletes, object and all.
- * - A delete (or the purge) marks the row `deleted`, in the transaction that audits it, and only then
- *   deletes the object and the row. A tombstone is never read, listed or counted; one whose object could
- *   not be deleted (Library unreachable) is retried by the next hourly purge. So a deleted file is gone
- *   at once to every reader, and its object follows within the hour.
- * - Library keeps a deleted object's blob for its own retention period and in its own backups (its §5),
- *   as it does every file of its own: "gone" means no key and no row reach it, not that no backup does.
+ * Every read is scoped to the owner: somebody else's file id is answered exactly as one that does not exist.
+ * The audit row is in the act's transaction and never holds the bytes. The organisation's quota is summed
+ * under an advisory lock, so two racing writes cannot both take the last megabyte.
+ * The store is not in the database's transaction, so one rule keeps them agreeing: **no object exists that no
+ * row names.**
+ * - A write commits its row first (`pending`, with key and size), then the object, then marks it `ready`. A
+ * process that dies in between leaves a pending row the purge deletes, object and all.
+ * - A delete marks the row `deleted` in the audited transaction, and only then deletes the object and the row.
+ * An object that could not be deleted is retried by the next purge.
+ * - Library keeps a deleted object in its own backups for its retention period: "gone" means no key and no row
+ * reach it.
  */
 
 const ENTITY = "suite_file";
 
-export interface FileOwner {
+interface FileOwner {
   identityId: string;
   orgId: string;
 }
 
-export function toMeta(row: Omit<SuiteFileRow, "bytes" | "objectKey">): SuiteFileMeta {
+function toMeta(row: Omit<SuiteFileRow, "bytes" | "objectKey">): SuiteFileMeta {
   return {
     id: row.id,
     fileName: row.fileName,
@@ -73,7 +59,7 @@ export function toMeta(row: Omit<SuiteFileRow, "bytes" | "objectKey">): SuiteFil
   };
 }
 
-/** Every column but the bytes: what a listing or a check reads. */
+/** Every column but the bytes. */
 const META = {
   id: suiteFiles.id,
   orgId: suiteFiles.orgId,
@@ -92,18 +78,14 @@ const META = {
 };
 
 /**
- * How long a write in flight holds its reservation: far past the store's own timeout
- * (`LIBRARY_OBJECT_TIMEOUT_MS`, two minutes), so only a write whose process died is still pending after it,
- * and the purge deletes that one `UPLOAD_COMPLETION_GRACE_MS` later.
+ * Far past the store's own timeout (`LIBRARY_OBJECT_TIMEOUT_MS`), so only a write whose process died is still
+ * pending after it.
  */
 const WRITE_RESERVATION_MS = TRANSFER_TOKEN_TTL_MS;
 
 const isMissing = (error: unknown) => (error as NodeJS.ErrnoException | null)?.code === "ENOENT";
 
-/**
- * What an organisation's live files add up to, writes in flight included (their row carries their size).
- * A pending upload URL is 0 until its bytes arrive; a tombstone is nothing.
- */
+/** Writes in flight count (their row carries their size). A pending upload URL is 0 until its bytes arrive. */
 export async function orgUsage(db: DbOrTx, orgId: string, now = new Date()): Promise<number> {
   const [row] = await db
     .select({ used: sum(suiteFiles.sizeBytes) })
@@ -112,10 +94,7 @@ export async function orgUsage(db: DbOrTx, orgId: string, now = new Date()): Pro
   return Number(row?.used ?? 0);
 }
 
-/**
- * Delete a tombstone's object, then the tombstone. A failure is left for the next purge to retry, never
- * thrown: the file is already gone to every reader.
- */
+/** A failure is left for the next purge and never thrown: the file is already gone to every reader. */
 async function reapTombstone(db: Db, id: string, key: string): Promise<boolean> {
   try {
     await suiteFileObjects.deleteObject(key);
@@ -127,7 +106,6 @@ async function reapTombstone(db: Db, id: string, key: string): Promise<boolean> 
   return true;
 }
 
-/** Undo a reservation whose object was never stored (or is being given up): the object, then the row. */
 async function dropReservation(db: Db, id: string, key: string): Promise<void> {
   try {
     await suiteFileObjects.deleteObject(key);
@@ -140,15 +118,13 @@ async function dropReservation(db: Db, id: string, key: string): Promise<void> {
 
 const lockOrg = (tx: DbOrTx, orgId: string) => tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`suite_files:${orgId}`}))`);
 
-export type CreateFileResult = { ok: true; file: SuiteFileMeta; reused?: boolean } | CreateRefusal;
+type CreateFileResult = { ok: true; file: SuiteFileMeta; reused?: boolean } | CreateRefusal;
 
 /**
- * Store a file. The type is sniffed from the bytes here, whoever called, so no path stores a type a
- * client claimed. A `captured` file whose bytes, name and owner match a live one is that one again
- * (an agent reading the same PDF five times holds one copy; two captured at the same instant may both
- * be kept, since neither is ready while the other's bytes are written). The row is reserved under the
- * organisation's lock, the object written outside it, so a slow store never holds the organisation's
- * other writes. A store failure throws, with the reservation undone.
+ * The type is sniffed here, whoever called, so no path stores a type a client claimed. A `captured` file whose
+ * bytes, name and owner match a live one is that one again. The row is reserved under the organisation's lock
+ * and the object written outside it, so a slow store never holds up other writes. A store failure throws, with
+ * the reservation undone.
  */
 export async function createFile(
   db: Db,
@@ -159,7 +135,7 @@ export async function createFile(
   const size = input.bytes.byteLength;
   if (size > MAX_FILE_BYTES) return { ok: false, code: "too_large" };
   const mimeType = await sniffMime(input.bytes, input.fileName, input.mimeHint);
-  const sha256 = sha256OfBytes(input.bytes);
+  const sha256 = sha256Hex(input.bytes);
   const reserved = await db.transaction(async (tx) => {
     await lockOrg(tx, owner.orgId);
     if (input.source === "captured") {
@@ -232,14 +208,11 @@ export async function createFile(
 }
 
 /**
- * How many live pending uploads (an upload URL handed out, no bytes yet, not expired) one identity may
- * hold at once. A pending row counts 0 bytes against the quota, so without this an agent in a loop
- * could mint rows, audit entries and upload URLs without end. Twenty is far past any honest batch,
- * and each slot frees itself when its upload lands or its URL lapses (15 minutes).
+ * A pending row counts 0 bytes against the quota, so without this an agent in a loop could mint rows and
+ * upload URLs without end. Each slot frees itself within 15 minutes.
  */
 export const MAX_PENDING_UPLOADS = 20;
 
-/** A file whose bytes arrive later by a single-use upload URL; it expires with the URL. */
 export async function createPendingFile(
   db: Db,
   owner: FileOwner,
@@ -266,7 +239,7 @@ export async function createPendingFile(
         orgId: owner.orgId,
         ownerIdentityId: owner.identityId,
         fileName: input.fileName,
-        // The real type is sniffed when the bytes arrive; the hint is kept only to be believed then for a text subtype.
+        // The real type is sniffed when the bytes arrive; the hint is believed then only for a text subtype.
         mimeType: input.mimeHint && /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/.test(input.mimeHint) ? input.mimeHint : "application/octet-stream",
         status: "pending",
         source: "upload",
@@ -285,7 +258,7 @@ export async function createPendingFile(
   });
 }
 
-/** The owner's own live, ready file, without its bytes; null for anyone else's. Not audited: it reads no content. */
+/** Null for anyone else's. Not audited: it reads no content. */
 export async function fileMeta(db: DbOrTx, owner: FileOwner, id: string, now = new Date()): Promise<SuiteFileMeta | null> {
   const [row] = await db
     .select(META)
@@ -295,7 +268,7 @@ export async function fileMeta(db: DbOrTx, owner: FileOwner, id: string, now = n
   return row ? toMeta(row) : null;
 }
 
-/** The owner's own live file and its bytes, with the read audited; null for anyone else's, pending, expired or unknown. */
+/** The read is audited. Null for anyone else's, pending, expired or unknown. */
 export async function readFile(
   db: Db,
   owner: FileOwner,
@@ -335,11 +308,10 @@ export async function readFile(
 }
 
 /**
- * A read of the owner's own live file audited without its bytes (a window of text kept from an earlier read).
- * `file` is what `fileMeta` answered for this owner in the same call: that query is the ownership check, so the
- * audit is the only one made here, not a second metadata read.
+ * A read served from text kept earlier, audited all the same. `file` must be what `fileMeta` answered for this
+ * owner in the same call: that query is the ownership check.
  */
-export async function noteFileRead(db: Db, owner: FileOwner, file: SuiteFileMeta, purpose: FileReadPurpose): Promise<void> {
+async function noteFileRead(db: Db, owner: FileOwner, file: SuiteFileMeta, purpose: FileReadPurpose): Promise<void> {
   await writeAudit(db, {
     actorIdentityId: owner.identityId,
     action: "suite_file.read",
@@ -349,7 +321,6 @@ export async function noteFileRead(db: Db, owner: FileOwner, file: SuiteFileMeta
   });
 }
 
-/** The owner's files, newest first, a keyset page at a time; pending and expired ones are left out. */
 export async function listFiles(
   db: DbOrTx,
   owner: FileOwner,
@@ -373,9 +344,8 @@ export async function listFiles(
 }
 
 /**
- * Delete the owner's own file (pending or ready); false for anyone else's or unknown. A file with an
- * object is tombstoned in the audited transaction, then its object and row are deleted after it; a file
- * whose bytes are in its row (or that has none yet) is deleted outright.
+ * False for anyone else's or unknown. A file with an object is tombstoned in the audited transaction and
+ * deleted after it.
  */
 export async function deleteFile(db: Db, owner: FileOwner, id: string): Promise<boolean> {
   const gone = await db.transaction(async (tx) => {
@@ -401,23 +371,17 @@ export async function deleteFile(db: Db, owner: FileOwner, id: string): Promise<
 }
 
 /**
- * How long past its upload URL's expiry a pending file is kept, so an upload the route accepted before
- * the URL lapsed can still finish streaming and be stored (`completeUpload` judges expiry at the moment
- * the PUT was accepted). A pending row holds no bytes, so keeping it an hour longer costs nothing; an
- * upload still streaming after that finds its row purged and is refused.
+ * So an upload accepted before its URL lapsed can still finish (`completeUpload` judges expiry when the PUT
+ * was accepted). One still streaming after that finds its row purged and is refused.
  */
 export const UPLOAD_COMPLETION_GRACE_MS = 60 * 60_000;
 
-/** How many tombstones one purge deletes the objects of; the rest wait an hour. */
 const REAP_BATCH = 500;
 
 /**
- * Delete what has expired: files past their seven days, pending files (upload URLs and writes in flight)
- * past their expiry and the completion grace, and the redemption records of tokens that could no longer
- * be presented anyway. One audit row per purge that deleted anything, naming how many and the first
- * hundred ids, rather than one per file. A file with an object is tombstoned in that transaction and its
- * object deleted after it, with every tombstone a delete left behind (`reapTombstone`); a failure there is
- * logged and retried next hour, never thrown.
+ * Expired files, pending files past the completion grace, and redemption records of dead tokens. One audit row
+ * per purge, with how many and the first hundred ids. Objects are deleted after the transaction; a failure
+ * there is retried next hour, never thrown.
  */
 export async function purgeExpiredSuiteFiles(db: Db, now = new Date()): Promise<number> {
   const purged = await db.transaction(async (tx) => {
@@ -452,27 +416,19 @@ export async function purgeExpiredSuiteFiles(db: Db, now = new Date()): Promise<
   return purged;
 }
 
-/** How many row-held files one pass moves; the rest wait for the next hourly pass. */
 const MOVE_BATCH = 20;
 
 export interface MoveResult {
-  /** Files whose bytes are now the store's, and no longer in their row. */
   moved: number;
-  /** Files left in their row this pass: the store failed, or held other bytes under the key. */
+  /** The store failed, or held other bytes under the key. */
   failed: number;
-  /** Live files whose bytes are still in their row after this pass. */
   left: number;
 }
 
 /**
- * Move live files written before 0041 out of their row into the store (Library on a linked box), a batch
- * at a time; the suite events router runs it with the hourly purge, so no operator step is needed and it
- * stops finding work within the hour once every row is moved (and within seven days at the latest, when
- * the last row-held file expires). Each file is written under its own key, read back and compared with
- * its digest, and only then is the row repointed and its copy dropped, in one UPDATE: a file is never in
- * neither place. A key already holding the same bytes (a pass interrupted after the write) is taken as
- * written; one holding other bytes is left alone and counted as failed. One audit row per pass that moved
- * anything, like the purge's.
+ * Each file is written, read back and compared with its digest, and only then is its row repointed and its
+ * copy dropped, in one UPDATE: a file is never in neither place. A key already holding the same bytes is taken
+ * as written; one holding other bytes is left alone and counted as failed.
  */
 export async function moveLegacySuiteFiles(db: Db, now = new Date()): Promise<MoveResult> {
   const live = and(eq(suiteFiles.status, "ready"), isNotNull(suiteFiles.bytes), gt(suiteFiles.expiresAt, now));
@@ -492,7 +448,7 @@ export async function moveLegacySuiteFiles(db: Db, now = new Date()): Promise<Mo
       } catch (error) {
         if (!(error instanceof ObjectExistsError)) throw error;
       }
-      if (sha256OfBytes(await suiteFileObjects.getObject(key)) !== row.sha256) {
+      if (sha256Hex(await suiteFileObjects.getObject(key)) !== row.sha256) {
         console.warn(`[suite-files] move skipped file=${row.id}: the store holds other bytes under its key`);
         failed += 1;
         continue;
@@ -523,10 +479,10 @@ export async function moveLegacySuiteFiles(db: Db, now = new Date()): Promise<Mo
   return { moved: moved.length, failed, left: count?.n ?? 0 };
 }
 
-export const UPLOAD_PATH = "/api/suite/files/upload/";
-export const DOWNLOAD_PATH = "/api/suite/files/download/";
+const UPLOAD_PATH = "/api/suite/files/upload/";
+const DOWNLOAD_PATH = "/api/suite/files/download/";
 
-/** A single-use download token for the owner's own live file; null for anyone else's. */
+/** Null for anyone else's file. */
 export async function mintDownloadToken(db: DbOrTx, owner: FileOwner, id: string, now = new Date()): Promise<{ token: string; expiresAt: Date } | null> {
   const meta = await fileMeta(db, owner, id, now);
   return meta ? mintTransferToken("download", id, owner.identityId, now.getTime()) : null;
@@ -534,21 +490,20 @@ export async function mintDownloadToken(db: DbOrTx, owner: FileOwner, id: string
 
 export type TransferRefusal = "invalid_token" | "expired" | "used" | "not_found";
 
-/** A transfer token shown genuine and live for its file, not yet redeemed. */
-export interface CheckedTransfer {
+/** Shown genuine and live for its file, not yet redeemed. */
+interface CheckedTransfer {
   file: Omit<SuiteFileRow, "bytes">;
   owner: FileOwner;
   jti: string;
   tokenExpiresAt: Date;
-  /** The instant the token was judged live: an upload accepted then may finish after it lapses. */
+  /** An upload accepted then may finish after the token lapses. */
   acceptedAt: Date;
 }
 
 /**
- * Check a transfer token against its file without redeeming it: the file's owner (read from the row,
- * and still active, with their organisation) must be who the token was signed for, the direction must
- * match, and it must be live. A forged or unknown token and a suspended owner are the same refusal.
- * An upload token whose file is no longer pending (its upload completed) is `used`, refused unread.
+ * Does not redeem. The file's owner, read from the row and still active, must be who the token was signed for.
+ * A forged or unknown token and a suspended owner are the same refusal. An upload token whose file is no
+ * longer pending is `used`, refused unread.
  */
 export async function checkTransferToken(
   db: DbOrTx,
@@ -585,10 +540,8 @@ export async function checkTransferToken(
 }
 
 /**
- * Check a transfer token and redeem it at once, for a download: redeeming records the jti, so two
- * requests racing with one token get one success between them. An upload is not redeemed here: its
- * jti is recorded by `completeUpload`, in the transaction that stores the bytes, so a refused or
- * dropped upload leaves its URL usable.
+ * For a download only: recording the jti gives two racing requests one success between them. An upload's jti
+ * is recorded by `completeUpload`, so a refused or dropped upload leaves its URL usable.
  */
 export async function redeemTransferToken(
   db: Db,
@@ -602,7 +555,7 @@ export async function redeemTransferToken(
     await db.insert(suiteFileTokens).values({ jti: checked.jti, fileId: checked.file.id, kind, redeemedAt: now, expiresAt: checked.tokenExpiresAt });
   } catch (error) {
     if (isUniqueViolation(error)) return { ok: false, code: "used" };
-    // The file was deleted or purged between the check and the redemption: its token's only foreign key fails.
+    // The file was deleted between the check and the redemption: its token's only foreign key fails.
     if (isForeignKeyViolation(error)) return { ok: false, code: "not_found" };
     throw error;
   }
@@ -610,14 +563,10 @@ export async function redeemTransferToken(
 }
 
 /**
- * The bytes of an accepted upload, stored: sniffed, hashed, held to the quota, audited, and the token's
- * jti recorded in the same transaction, so the URL is spent only by an upload that was stored. Expiry is
- * judged at `accepted.acceptedAt`, when the PUT was let in, not after the body arrived; the purge keeps
- * the pending row `UPLOAD_COMPLETION_GRACE_MS` past its expiry for that. Two completions racing with one
- * token are serialised by the organisation lock, and only the first reserves the row (its key and size,
- * against the quota) before the object is written outside the lock. `gone` is a file that is no longer
- * waiting for its bytes (already stored or being stored, deleted, or purged). A store failure throws with
- * the reservation undone, so the URL can be used again.
+ * The jti is recorded in the transaction that stores the bytes, so the URL is spent only by an upload that was
+ * stored. Expiry is judged at `accepted.acceptedAt`. Two completions racing with one token are serialised by
+ * the organisation lock. `gone`: no longer waiting for its bytes. A store failure throws with the reservation
+ * undone, so the URL can be used again.
  */
 export async function completeUpload(
   db: Db,
@@ -629,7 +578,7 @@ export async function completeUpload(
   const size = bytes.byteLength;
   if (size > MAX_FILE_BYTES) return { ok: false, code: "too_large" };
   const mimeType = await sniffMime(bytes, file.fileName, file.mimeType);
-  const sha256 = sha256OfBytes(bytes);
+  const sha256 = sha256Hex(bytes);
   const key = objectKeyFor(file.id);
   const reserved = await db.transaction(async (tx) => {
     await lockOrg(tx, file.orgId);
@@ -676,7 +625,7 @@ export async function completeUpload(
   return { ok: true, file: toMeta(stored) };
 }
 
-/** Give an upload's reservation back after a failed write, so its URL can be used again. */
+/** After a failed write, so the URL can be used again. */
 async function releaseUpload(db: Db, id: string, key: string): Promise<void> {
   try {
     await suiteFileObjects.deleteObject(key);
@@ -690,12 +639,11 @@ async function releaseUpload(db: Db, id: string, key: string): Promise<void> {
     .where(and(eq(suiteFiles.id, id), eq(suiteFiles.status, "pending"), eq(suiteFiles.objectKey, key)));
 }
 
-/** The read a download URL is, audited like any other. */
+/** Audited like any other read. */
 export async function readRedeemedDownload(db: Db, owner: FileOwner, id: string, now = new Date()) {
   return readFile(db, owner, id, "download_url", {}, now);
 }
 
-/** One caller's `FileStore`, for the gateway (`suite-mcp/deps.ts`). `urlFor` makes a path absolute on this deployment. */
 export function suiteFileStore(db: Db, owner: FileOwner, urlFor: (path: string) => string): FileStore {
   return {
     create: (input) => createFile(db, owner, input),

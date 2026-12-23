@@ -1,10 +1,8 @@
 import { BASE_PATH, withoutBasePath } from "@codefox/shared/http/base-path";
 
 /**
- * When the session ends under an open tab (the suite signed out in another product, or the day is up), Arctic's own
- * API answers 401 with `x-session: none` (`unauthorizedApi`). Without this the page stays drawn around calls that
- * all fail. The first such answer sends the tab to the sign-in page, keeping where it was, with a full navigation
- * (never the client router, which would draw the same page again from its cache).
+ * A 401 with `x-session: none` (`unauthorizedApi`) sends the tab to the sign-in page, by a full navigation:
+ * the client router would draw the same page again from its cache.
  */
 export function installSessionWatch(): void {
   if (typeof window === "undefined") return;
@@ -31,7 +29,7 @@ function sameOrigin(url: string): boolean {
   }
 }
 
-/** The sign-in page under this app's base path, carrying the page the tab was on. */
+/** Under this app's base path, carrying the page the tab was on. */
 export function signInUrl(at: { pathname: string; search: string; hash: string }, base: string = BASE_PATH): string {
   const own = `${withoutBasePath(at.pathname, base)}${at.search}${at.hash}`;
   return `${base}/signin?callbackUrl=${encodeURIComponent(own || "/")}`;

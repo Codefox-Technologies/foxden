@@ -1,12 +1,7 @@
 /**
- * Uploads (design §5.4, §15.3, §15.4): a file as a new page, a new copy of a file page (its next
- * version, so a proposal PDF's whole history stays on one page), and an image dropped into a doc.
- *
- * Every upload is decided before a byte is read: a page the uploader cannot read is answered exactly
- * like a missing one (§7.5), a read right is refused, a trashed page is not found, and a space already
- * at its upload quota takes nothing more (`quota.ts`). Then the bytes are stored (`storeBlob`: staged,
- * verified, placed, their row committed unreferenced), and only then does one transaction re-check the
- * right and the quota, hold the blob and write the reference with its referrer. A crash or refusal
+ * Every upload is decided before a byte is read: a page the uploader cannot read is answered exactly like
+ * a missing one, and a space at its quota takes nothing more. Then the bytes are stored, and only then
+ * does one transaction re-check the right and the quota, hold the blob and write the reference. A crash
  * between the two leaves an unreferenced blob that the sweeper removes.
  */
 import path from "node:path";
@@ -15,7 +10,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { getDb, type Db, type DbOrTx, type Tx } from "@/lib/db/client";
 import { env } from "@/lib/config/env";
 import { withPageLock } from "@/lib/doc/log";
-import { spaces, versions, type VersionChannel } from "@/lib/db/schema";
+import { versions, type VersionChannel } from "@/lib/db/schema";
 import { insertPage, lockSpace, newPagePlace } from "@/lib/pages/write";
 import { mirroredRefusal } from "@/lib/mirror/source";
 import { MirroredError, NotFoundError, type Viewer } from "@/lib/spaces/access";
@@ -28,11 +23,7 @@ import { IMAGE_TYPES } from "./types";
 
 export const maxFileBytes = () => env().LIBRARY_MAX_FILE_MB * 1024 * 1024;
 
-/**
- * A file name for display and the download only: its last path part, with control characters and the
- * characters no file system takes replaced (after Fennec's `safeFileName`). Never a path on disk: the
- * store's key is the hash, and the download's header encodes the name (`serve.ts`).
- */
+/** For display and the download only, never a path on disk: the store's key is the hash. */
 export function safeFileName(name: string | null | undefined): string | null {
   const base = path.basename(String(name ?? "").replace(/\\/g, "/")).replace(/[\u0000-\u001f\u007f:*?"<>|]/g, "_").replace(/\s+/g, " ").trim();
   return base ? base.slice(0, 200) : null;
@@ -66,7 +57,6 @@ export interface Deps {
 
 const deps = (d: Deps) => ({ db: d.db ?? getDb(), store: d.store ?? blobStore(), maxBytes: d.maxBytes ?? maxFileBytes() });
 
-/** The store's refusals of the bytes themselves, as the uploader reads them. */
 async function store(d: ReturnType<typeof deps>, body: AsyncIterable<Uint8Array>, opts: { expectHash?: string; accept?: (t: string) => string | null }): Promise<StoredBlob | UploadRefusal> {
   try {
     return await storeBlob(d.db, d.store, body, { maxBytes: d.maxBytes, ...opts });
@@ -100,7 +90,6 @@ export interface NewFilePage {
   spaceId: string;
   parentId?: string | null;
   fileName: string | null;
-  /** The page's title; the file's name when left out. */
   title?: string | null;
   /** The new page's key in its space (0047); a live page with it already refuses the upload (`KeyTakenError`). */
   pageKey?: string | null;
@@ -109,7 +98,7 @@ export interface NewFilePage {
   channel?: "editor" | "mcp" | "render";
   mcpSessionId?: string | null;
   note?: string | null;
-  /** The git commit the file was built from (provenance, §10), when the uploader says. */
+  /** The git commit the file was built from (provenance), when the uploader says. */
   sourceCommit?: string | null;
   inTransaction?: InTransaction;
 }
@@ -127,9 +116,8 @@ async function aiWriteRefusedInSpace(db: DbOrTx, actorId: string, spaceId: strin
 }
 
 /**
- * A file as a new page (kind `file`) at the end of its parent's children, its upload as version 1:
- * from the editor, or from MCP's `save_page` (channel `mcp`, under §8.3). A file too large for an MCP
- * body goes up through a transfer link to a page made for it instead (`lib/mcp/save.ts`).
+ * At the end of its parent's children, its upload as version 1. A file too large for an MCP body goes
+ * through a transfer link to a page made for it (lib/mcp/save.ts).
  */
 export async function uploadFilePage(input: NewFilePage, d: Deps = {}): Promise<FileUploaded | UploadRefusal> {
   const dd = deps(d);
@@ -188,14 +176,14 @@ export interface NewFileVersion {
   pageId: string;
   fileName: string | null;
   body: AsyncIterable<Uint8Array>;
-  /** When given, the version the uploader replaces: a newer one refuses the upload (§6.5 point 2, §12). */
+  /** When given, the version the uploader replaces: a newer one refuses the upload (§6.5 point 2). */
   baseVersion?: number | null;
   /** The bytes' SHA-256 when the sender knows it: any other bytes are refused. */
   expectHash?: string;
   channel?: VersionChannel;
   mcpSessionId?: string | null;
   note?: string | null;
-  /** The git commit the file was built from (provenance, §10), when the uploader says. */
+  /** The git commit the file was built from (provenance), when the uploader says. */
   sourceCommit?: string | null;
   inTransaction?: InTransaction;
 }
@@ -256,11 +244,7 @@ export const imageUrl = (pageId: string, hash: string) => `/api/pages/${pageId}/
 /** The hashes of the images a doc's markdown shows (`imageUrl` links, whichever page they name). */
 export const imagesShownIn = (markdown: string) => new Set([...markdown.matchAll(/\/images\/([0-9a-f]{64})/g)].map((m) => m[1]!));
 
-/**
- * An image dropped or pasted into a doc (§5.4): stored once, referenced by the doc page itself (it is
- * in no version until the session is cut), and served through the page. The editor's `onUploadImage`
- * puts the returned URL in the doc's markdown.
- */
+/** Referenced by the doc page itself, since it is in no version until the session is cut. */
 export async function uploadDocImage(
   input: { actor: Actor; organisationId: string; pageId: string; body: AsyncIterable<Uint8Array> },
   d: Deps = {},

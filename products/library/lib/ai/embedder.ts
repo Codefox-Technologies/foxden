@@ -1,13 +1,9 @@
 /**
- * The one door from Library to an embedding model (hybrid search, 0052), beside lib/ai/client.ts's door to chat and
- * by the same rule (lib/ai/mode.ts): Admin's gateway as app `library` when it is connected, with no model sent, else
- * nothing (`configured: false`), which a caller checks and degrades on, so keyword search stays exactly as it was.
- *
- * Every vector comes back `VECTOR_DIMENSIONS` long, the length `page_chunks.embedding` stores: a model that gives
- * fewer is padded with zeros, which keeps cosine distance; a model that shortens on request is asked for that length;
- * a longer vector is refused (`library_vector_too_long:<n>`), because cutting one would change what it means.
- *
- * Only lib/search/** reaches it (lib/ai/door.test.ts). No `server-only` import: the extractor uses it too.
+ * The one door from Library to an embedding model; `configured: false` where AI is off, so keyword search
+ * stays as it was. Every vector is `VECTOR_DIMENSIONS` long, as `page_chunks.embedding` stores: a shorter
+ * one is padded with zeros, which keeps cosine distance; a longer one is refused, because cutting it would
+ * change what it means. Only lib/search/** reaches it (lib/ai/door.test.ts). No `server-only` import: the
+ * extractor uses it too.
  */
 import { adminGatewayEmbedBackend, AiError, resolveAiMode, type AiMode, type EmbedBackend, type EmbedInputType } from "@codefox/shared/ai";
 import { signBody, signedGatewayPayload } from "@codefox/shared/contracts/hmac.ts";
@@ -18,9 +14,9 @@ import { LIBRARY_APP_ID } from "@/lib/suite/app";
 export { AiError, type AiMode };
 
 /** The length every stored vector has (`page_chunks.embedding vector(1024)`, 0052). */
-export const VECTOR_DIMENSIONS = 1024;
+const VECTOR_DIMENSIONS = 1024;
 
-export interface LibraryEmbedding {
+interface LibraryEmbedding {
   vectors: number[][];
   /** The model that answered: a stored vector is compared only with one from the same model. */
   model: string;
@@ -34,8 +30,7 @@ export interface LibraryEmbedder {
   embed(texts: string[], inputType: EmbedInputType, opts?: { asker?: { id: string }; timeoutMs?: number; signal?: AbortSignal }): Promise<LibraryEmbedding>;
 }
 
-/** Which way embeddings go on this box. */
-export function embedMode(e: Env = env()): AiMode {
+function embedMode(e: Env = env()): AiMode {
   return resolveAiMode(e, { connected: adminConnected(e) }).mode;
 }
 
@@ -59,7 +54,6 @@ export function toStoredLength(vectors: number[][]): number[][] {
   });
 }
 
-/** The embedder this box's environment names, or one that is not configured. */
 export function libraryEmbedder(opts: { env?: Env; fetchImpl?: typeof fetch; timeoutMs?: number } = {}): LibraryEmbedder {
   const e = opts.env ?? env();
   const backend = backendFor(e, opts);

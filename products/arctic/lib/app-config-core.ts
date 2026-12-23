@@ -1,26 +1,10 @@
 /**
- * The catalogue of settings-backed configuration, and the rule for resolving
- * one value. Pure — no DB, no `server-only` — so it is unit-testable and safe
- * to import from a client component that only needs the field metadata.
- *
- * Why this exists: every one of these used to be an env var, which meant that
- * changing an API key or a bot setting was an engineer editing a
- * file on a box and redeploying. On an install someone else operates, that
- * makes the operator a dependency for routine administration. A key belongs to
- * whoever pays for it, and they should be able to paste it in.
- *
- * A field's `key` is deliberately the SAME string as the env var it overrides.
- * The mapping is then obvious in both directions: the panel can say "this
- * overrides BOT_ZOOM_PASSWORD", and someone reading a .env can find the
- * setting that supersedes it.
- *
- * What is NOT here: anything the server's own environment decides and a saved
- * value could never apply (`SERVER_ONLY_KEYS`: who may sign in and through
- * which provider, and the mail transport). Those are set on the server with
- * `foxden`, are listed nowhere in the app, and saving one is refused with a
- * sentence that says so.
+ * Pure, so a client component can import the field metadata. A field's `key` is the same string as the env var
+ * it overrides. Not here: what the server's environment alone decides (`SERVER_ONLY_KEYS`), which the app
+ * neither lists nor saves.
  */
 
+import { ARABIC_TRANSCRIPTION_KEY } from "./arabic-core";
 import { signInManagedBy } from "./deployment";
 import { ASSISTANT_CHAT_URL_KEY, ASSISTANT_NAME_KEY, assistantChatUrlIssue, assistantNameIssue } from "./assistant";
 import { externalDirectoryIssue, MEMBERSHIP_ADMIN_URL_KEY } from "./directory";
@@ -31,25 +15,16 @@ const RECORDING_NOTICE_MAX = 500;
 export type ConfigGroup = "notetaker" | "auth" | "agent";
 
 export interface ConfigField {
-  /** Same name as the env var it overrides. */
   key: string;
   label: string;
   group: ConfigGroup;
-  /**
-   * Encrypted at rest and never echoed back to the browser — the API returns
-   * only whether one is set. A non-secret round-trips so the panel can show it.
-   */
+  /** Encrypted at rest and never sent back to the browser: the API says only whether one is set. */
   secret: boolean;
-  /**
-   * Shipped to bot-service by `/api/bot-config`. bot-service runs in its own
-   * container with its own environment and no database, so anything it needs
-   * has to be handed to it rather than read.
-   */
+  /** bot-service has its own environment and no database, so `/api/bot-config` hands it these. */
   botService?: boolean;
-  /** One line under the input. Say what it changes, not what it is. */
+  /** One line: what it changes, not what it is. */
   help: string;
   placeholder?: string;
-  /** Constrains the input to a fixed set. */
   options?: readonly string[];
 }
 
@@ -60,7 +35,7 @@ export const CONFIG_FIELDS: readonly ConfigField[] = [
     group: "agent",
     secret: false,
     placeholder: "Firm agent",
-    help: "What the in-meeting helper is called on screen: the Sidecar button and panel, and the Ask action when questions are handed to a chat below. Blank keeps the product's own wording.",
+    help: "What the Ask action calls the chat below when questions are handed to it. Blank keeps the product's own wording.",
   },
   {
     key: ASSISTANT_CHAT_URL_KEY,
@@ -146,6 +121,15 @@ export const CONFIG_FIELDS: readonly ConfigField[] = [
     options: ["", "0"],
     help: "On by default: the notetaker keeps the call's audio, and once the call ends the whole recording is transcribed again in one pass (more accurate than the live lines, which are cut every 15 seconds) and replaces the transcript before the notes are written. Keeps about 60 MB per hour of call on this box until the pass is done; the live transcript stays if the pass fails. 0 turns it off.",
   },
+  // Read by the app, not the bot-service: a change applies at once.
+  {
+    key: ARABIC_TRANSCRIPTION_KEY,
+    label: "Arabic transcripts",
+    group: "notetaker",
+    secret: false,
+    options: ["", "1"],
+    help: "Off by default. 1 lets a meeting's owner have its transcript written again in Arabic, and adds Arabic to Import recordings. The first use downloads a 680 MB model to this box; no audio leaves it. While this is on, each call's audio stays on this box for 24 hours after its transcript is written (about 60 MB per hour of call), so there is something to write it from. Needs “Re-transcribe the full recording after the call” on.",
+  },
   {
     key: "BOT_MEET_AUDIO_ONLY",
     label: "Google Meet: receive audio only",
@@ -182,9 +166,8 @@ export const CONFIG_FIELDS: readonly ConfigField[] = [
     options: ["", "0", "1"],
     help: "On by default: in Google Meet the notetaker keeps Meet's own live captions and uses them as the transcript wherever they cover the call, tagging those lines \"Meet captions\". Speech-to-text is skipped for the stretches the captions carried and only runs where they missed something, which saves most of its CPU on a Meet call. Meet writes captions in the language set in the call's caption settings, so a call whose speakers use another language reads better with this off. 0 turns it off. Takes effect when the notetaker restarts.",
   },
-  // The recording notice is NOT `botService`: that channel is read once, when
-  // bot-service boots. These two are resolved per dispatch in lib/bot.ts and
-  // travel on the POST /bots body, so a change reaches the very next call.
+  // Not `botService`: that is read once, when bot-service boots. These travel on each dispatch (lib/bot.ts), so
+  // a change reaches the next call.
   {
     key: "BOT_RECORDING_NOTICE",
     label: "Recording notice",
@@ -198,16 +181,14 @@ export const CONFIG_FIELDS: readonly ConfigField[] = [
     label: "Recording notice text",
     group: "notetaker",
     secret: false,
-    // Mirrors DEFAULT_RECORDING_NOTICE in bot-service/src/worker/chatGreeting.ts,
-    // which owns the default: a blank field sends nothing and the bot uses it.
+    // Mirrors DEFAULT_RECORDING_NOTICE in bot-service/src/worker/chatGreeting.ts, which owns the default: a blank
+    // field sends nothing.
     placeholder: "This meeting is being recorded and transcribed by {name}. Staying on the call means you consent.",
     help: "Blank uses the default shown. {name} becomes the notetaker's product name. One line, and it cannot start with @.",
   },
 
-  // ── Auth ──────────────────────────────────────────────────────────────────
-  // Provider registration, admission and middleware read the environment
-  // (`ENV_AUTH_KEYS`), so they are not fields: only display copy and the
-  // directory setting have a runtime settings reader.
+  // Only what a runtime settings reader uses: provider registration, admission and the proxy read the
+  // environment (`ENV_AUTH_KEYS`).
   {
     key: "AUTH_SSO_LABEL",
     label: "Sign-in label",
@@ -241,10 +222,8 @@ export function configField(key: string): ConfigField | undefined {
 }
 
 /**
- * Why a value about to be saved is refused, or null. The membership URL has
- * a shape to check: a stored non-URL would switch external-directory mode on
- * with a link nobody can follow, which boot validation cannot catch because it
- * reads env.
+ * Null when it is fine. A stored membership URL that is no URL would switch external-directory mode on with a
+ * dead link, which boot validation cannot catch because it reads env.
  */
 export function configValueIssue(key: string, value: string | null): string | null {
   if (key === ASSISTANT_NAME_KEY && value) return assistantNameIssue(value);
@@ -258,15 +237,11 @@ export function configValueIssue(key: string, value: string | null): string | nu
 const TOTP_SECRET_KEYS = new Set(["BOT_GOOGLE_TOTP_SECRET", "BOT_ZOOM_TOTP_SECRET", "BOT_TEAMS_TOTP_SECRET"]);
 
 /**
- * The sign-in fields that decide who gets in. When something outside the app
- * manages this box's sign-in (`ARCTIC_SIGN_IN_MANAGED_BY`, Foxden Cloud on
- * every instance it provisions), these are read from the environment only and
- * refused here. A saved value could otherwise shadow what the manager wrote:
- * `MEMBERSHIP_ADMIN_URL` and the suite sign-out's OIDC pair are read through
- * settings at runtime. The sign-in screen's label and support address are
- * copy, not access, and stay editable.
+ * Fields that decide who gets in. When something outside manages this box's sign-in
+ * (`ARCTIC_SIGN_IN_MANAGED_BY`) they are read from the environment only: a saved value could shadow what the
+ * manager wrote. The sign-in screen's label and support address are only copy, so they stay editable.
  */
-export const LOCKABLE_AUTH_KEYS: ReadonlySet<string> = new Set([
+const LOCKABLE_AUTH_KEYS: ReadonlySet<string> = new Set([
   "ALLOWED_EMAIL_DOMAINS",
   "ADMIN_EMAILS",
   "CODEFOX_AUTH_ISSUER",
@@ -276,50 +251,50 @@ export const LOCKABLE_AUTH_KEYS: ReadonlySet<string> = new Set([
   MEMBERSHIP_ADMIN_URL_KEY,
 ]);
 
-/** These consumers read env directly, including Edge middleware and the
- * module-level provider list. A database save cannot apply their settings. */
-export const ENV_AUTH_KEYS: ReadonlySet<string> = new Set([
+/** Read directly from env, the proxy included: a database save could not apply them. */
+const ENV_AUTH_KEYS: ReadonlySet<string> = new Set([
   "ALLOWED_EMAIL_DOMAINS", "ADMIN_EMAILS", "CODEFOX_AUTH_ISSUER",
   "AUTH_OIDC_ID", "AUTH_OIDC_SECRET", "AUTH_OIDC_ISSUER",
 ]);
 
-/** Mail is sent with what the server environment holds (`lib/email.ts` reads
- * it directly), so a value saved here was stored and never used. */
-export const ENV_MAIL_KEYS: ReadonlySet<string> = new Set(["RESEND_API_KEY", "RESEND_FROM_EMAIL"]);
+/** `lib/email.ts` reads the environment directly. */
+const ENV_MAIL_KEYS: ReadonlySet<string> = new Set(["RESEND_API_KEY", "RESEND_FROM_EMAIL"]);
 
 /**
- * Every key the server's environment alone decides. None is a catalogue
- * field: the app lists none of them, a save is refused (`configLockIssue`),
- * and a row an older build stored is never read back as the running value
- * (`resolveConfig`).
+ * Never listed, a save is refused (`configLockIssue`), and a row an older build stored is never read as the
+ * running value (`resolveConfig`).
  */
-export const SERVER_ONLY_KEYS: ReadonlySet<string> = new Set([...ENV_AUTH_KEYS, ...ENV_MAIL_KEYS]);
+const SERVER_ONLY_KEYS: ReadonlySet<string> = new Set([...ENV_AUTH_KEYS, ...ENV_MAIL_KEYS]);
 
-const SET_ON_THE_SERVER = "Use foxden config edit --product recall, then foxden restart --product recall.";
+/**
+ * Foxden Admin while it is connected, else the commands. Not the suite's `serverSettingPlace`: the bot's
+ * container reads this file and does not carry `@codefox/shared`.
+ */
+const changedAt = (env: Record<string, string | undefined>, page: string): string =>
+  env.CODEFOX_AUTH_ORIGIN && env.CODEFOX_AUTH_FEED_SECRET
+    ? `Change it in Foxden Admin, under ${page}.`
+    : "Use foxden config edit --product recall, then foxden restart --product recall.";
 
-/** Who manages this key, when it is locked here; null when it is editable. */
+/** null when the key is editable. */
 export function configLockedBy(key: string, env: Record<string, string | undefined>): string | null {
   const who = signInManagedBy(env);
   if (who && LOCKABLE_AUTH_KEYS.has(key)) return who;
   return SERVER_ONLY_KEYS.has(key) ? "the server environment (Foxden)" : null;
 }
 
-/** Why saving this key is refused because it is managed elsewhere, or null. */
+/** null when saving is allowed. */
 export function configLockIssue(key: string, env: Record<string, string | undefined>): string | null {
-  if (ENV_MAIL_KEYS.has(key)) return `Email is set on the server, not here. ${SET_ON_THE_SERVER}`;
+  if (ENV_MAIL_KEYS.has(key)) return `Email is set on the server, not here. ${changedAt(env, "Connections")}`;
   if (ENV_AUTH_KEYS.has(key) && !signInManagedBy(env)) {
-    return `Sign-in reads the server environment. ${SET_ON_THE_SERVER}`;
+    return `Sign-in reads the server environment. ${changedAt(env, "Products, Arctic, Settings")}`;
   }
   const who = configLockedBy(key, env);
   return who ? `Sign-in is managed in ${who}. Change it there.` : null;
 }
 
 /**
- * Validate a 2FA setup key the same way the bot will (bot-service/src/totp.ts),
- * so a password pasted into the box, or an `otpauth://` link with parameters the
- * bot can't use (odd digit counts, a non-standard algorithm, no secret), is
- * caught here at save time rather than silently never producing a code. Accepts
- * an `otpauth://totp/...` URI or a bare base32 secret.
+ * The same check as the bot's (bot-service/src/totp.ts), so a pasted password or an unusable `otpauth://` link
+ * is caught at save time instead of never producing a code.
  */
 const NOT_A_KEY =
   "That doesn't look like an authenticator setup key. Paste the base32 key (or the otpauth:// link) from the account's two-factor setup, not its password.";
@@ -351,10 +326,8 @@ function totpKeyIssue(value: string): string | null {
 }
 
 /**
- * The notice goes back through the same chat the bot reads commands from, so
- * a line starting with "@" could be the bot's own trigger word and have it
- * obey itself. The bot guards that too (it falls back to the default); this is
- * so the admin hears about it here instead of discovering it in a call.
+ * A line starting with "@" could be the bot's own trigger word, and it would obey itself. The bot guards
+ * against that too; here the admin hears about it.
  */
 function recordingNoticeTextIssue(value: string): string | null {
   if (value.length > RECORDING_NOTICE_MAX) {
@@ -365,31 +338,20 @@ function recordingNoticeTextIssue(value: string): string | null {
 }
 
 /**
- * What the dispatch carries as `recordingNotice`, from the two settings:
- *   - off                 → "" (the bot posts nothing)
- *   - custom text         → that text
- *   - neither             → undefined, so the field is omitted and the bot
- *                           posts its own default. On by default.
+ * "" when off (the bot posts nothing), the custom text when set, else undefined: the field is left out and the
+ * bot posts its default.
  */
 export function recordingNoticeFor(get: (key: string) => string | undefined): string | undefined {
   if (get("BOT_RECORDING_NOTICE") === "off") return "";
   return get(RECORDING_NOTICE_TEXT_KEY) || undefined;
 }
 
-/** Where a resolved value came from — the panel shows this, so an operator who edits .env and sees nothing change knows why. */
+/** Shown in the panel, so an operator whose .env edit changes nothing knows why. */
 export type ConfigSource = "settings" | "env" | "unset";
 
 /**
- * Resolve one value: what an admin saved wins over what the box was started
- * with, and a stored empty string means "explicitly cleared", not "unset".
- *
- * Settings-over-env is the whole point — env seeds a fresh box, and from then
- * on the people who own the install own the value. The inverse would leave them
- * unable to change anything an operator set at provision time.
- *
- * The one exception is a sign-in field locked to its manager
- * (`configLockedBy`): there the environment is the only source, so a value
- * saved before the lock arrived cannot shadow it.
+ * A saved value wins over env, and a stored empty string means "cleared", not "unset". A locked sign-in field
+ * reads only the environment, so a value saved before the lock cannot shadow it.
  */
 export function resolveConfig(
   key: string,

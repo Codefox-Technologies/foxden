@@ -8,6 +8,7 @@ import {
   Hourglass,
   Inbox,
   Layers,
+  Mail,
   MessageCircle,
   Smartphone,
   Tag,
@@ -28,14 +29,6 @@ import { GROUPS, SORTS, type ListView } from "./list-view";
 // value, so the cast below cannot let an unknown one reach the API.
 const FACETS = ["assigned", "status", "handled", "inbox", "tag", "arrived", "waited", "updated", "group"] as const;
 
-// The list's control bar, over the suite's filter layer (packages/brand/
-// react/Filter.tsx): the Needs me / All switch, one Filters button holding
-// every facet as chips, and the sort as a pill that says what it is sorted by
-// without being opened. Culpeo hand-rolled all three — its own popover, its
-// own outside-click and Escape handling, its own pill — while `.fx-filter*`
-// and `.fx-seg*` sat unused in the bundle. What narrows the list now stays in
-// view beside the button as removable tokens, which is the half the old
-// "Filters (3)" count could not do: a short list explains itself.
 export function ListFilters({
   workspace,
   view,
@@ -121,12 +114,7 @@ export function ListFilters({
           } satisfies FilterFacet,
         ]
       : []),
-    // The medium the visitor used, which is not the inbox: "Channel" above is
-    // this product's word for an inbox. Web chat is the only medium unless
-    // COMMUNICATIONS_CONNECTORS lists WhatsApp (off by default), and a facet
-    // with one option narrows nothing, so it is offered only then, or while a
-    // shared address still carries it.
-    ...(workspace.connectors.includes("whatsapp") || view.arrived
+    ...(workspace.connectors.includes("whatsapp") || workspace.inboxes.some((inbox) => inbox.emailAddress) || view.arrived
       ? [
           {
             name: "arrived",
@@ -134,7 +122,12 @@ export function ListFilters({
             anyLabel: "Any channel",
             options: [
               { value: "web", label: "Web chat", icon: <MessageCircle size={14} aria-hidden="true" /> },
-              { value: "whatsapp", label: "WhatsApp", icon: <Smartphone size={14} aria-hidden="true" /> },
+              ...(workspace.connectors.includes("whatsapp") || view.arrived === "whatsapp"
+                ? [{ value: "whatsapp", label: "WhatsApp", icon: <Smartphone size={14} aria-hidden="true" /> }]
+                : []),
+              ...(workspace.inboxes.some((inbox) => inbox.emailAddress) || view.arrived === "email"
+                ? [{ value: "email", label: "Email", icon: <Mail size={14} aria-hidden="true" /> }]
+                : []),
             ],
           } satisfies FilterFacet,
         ]

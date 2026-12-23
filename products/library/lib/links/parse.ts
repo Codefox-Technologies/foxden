@@ -1,14 +1,9 @@
 /**
- * What a doc's markdown says about links and search (design §7.3, §13.1), read through the codec
- * (`lib/doc/codec.ts`), so a link is exactly what the editor shows as one: `[[Page]]`,
- * `[[Page|shown]]`, `[[Page#Heading]]`, `[[space-slug:Page]]`, a markdown link to a Library page's
- * URL, a markdown link to another file by its path (`[runbook](../ops/runbook.md#restore)`, which only
- * a mirrored file's page keeps: lib/links/paths.ts), and a frontmatter property whose value is a
- * link (a typed link, the property's name its type): `[[Page]]`, a markdown link to a page's URL or
- * (in a mirrored file) to another file by its path, or a page's URL alone. Code, inline or fenced,
- * holds no links: markdown-it never reads inside it.
- *
- * Pure: nothing here knows which pages exist. lib/links/write.ts resolves what this finds.
+ * A doc's links and search text, read through the codec, so a link is exactly what the editor shows as
+ * one: `[[Page]]` in its forms, a markdown link to a Library page's URL, one to another file by its path
+ * (which only a mirrored file's page keeps), and a frontmatter property whose value is a link (a typed
+ * link). Code holds no links. Nothing here knows which pages exist; lib/links/write.ts resolves what this
+ * finds.
  */
 import type { Mark, Node } from "@tiptap/pm/model";
 import { Transform } from "@tiptap/pm/transform";
@@ -16,7 +11,6 @@ import { parseSuiteTarget, type SuiteRecordRef } from "@codefox/shared/contracts
 import { docToMarkdown, markdownToDoc } from "@/lib/doc/codec";
 
 export interface ParsedLink {
-  /** Its place among the page's links: the frontmatter's first, then the body's in reading order. */
   ordinal: number;
   /** As written: `space-slug:Page#Heading`, or a markdown link's URL. */
   target: string;
@@ -28,43 +22,38 @@ export interface ParsedLink {
   anchor: string | null;
   /** A Library page URL's page id. */
   pageId: string | null;
-  /** A link to another file by its path, as written and decoded, without its anchor: `../ops/runbook.md`. */
+  /** A link to another file by its path, as written and decoded, without its anchor. */
   path: string | null;
   /** A typed link's frontmatter property; null for a plain link. */
   type: string | null;
   /**
-   * The record in another product it names by id (`[[fennec:deal/dl_…|Apex Rigging]]`, the suite graph's link form,
-   * read by `parseSuiteTarget`), or null. A name typed by hand (`[[fennec:Apex Rigging]]`) names no record.
+   * The record in another product it names by id (`[[fennec:deal/dl_…|Apex Rigging]]`), or null. A name
+   * typed by hand (`[[fennec:Apex Rigging]]`) names no record.
    */
   record: SuiteRecordRef | null;
   /** The sentence it sits in (a typed link: its frontmatter line), so a reader sees why before opening either page. */
   context: string;
-  /** The heading it sits under, or the heading it is in. */
   heading: string | null;
 }
 
 export interface ParsedDoc {
   links: ParsedLink[];
-  /** Every heading's text, in order. */
   headings: string[];
   /** The doc as plain text, a block a line: what full-text search reads. */
   body: string;
-  /** Frontmatter `tags:`, lower-cased, without `#`. */
   tags: string[];
 }
 
 /** The longest context kept: a sentence past it is cut to the words around the link. */
-export const MAX_CONTEXT = 300;
+const MAX_CONTEXT = 300;
 
 const PREFIX = /^([a-z0-9][a-z0-9-]{0,62}):(?!\s)(.+)$/;
 const PAGE_URL = /^(?:https?:\/\/[^/?#]+)?\/p\/(pge_[0-9A-Za-z]{16})(?:[/?#]|$)/;
 const WIKI = /\[\[([^[\]\n]+?)\]\]/g;
 
 /**
- * A markdown link's href read as a path to another file beside this one, as a repository's docs link
- * to each other (`../ops/runbook.md#restore`, `deck.pdf`, `/docs/a.md` from the repository's root):
- * its path, percent-decoded, and its anchor. Null for anything else: a URL with a scheme (`https:`,
- * `mailto:`), one starting `//`, a place in this page (`#terms`) and a Library page's URL.
+ * Percent-decoded, with its anchor. Null for a URL with a scheme, one starting `//`, a place in this page
+ * (`#terms`) and a Library page's URL.
  */
 export function filePath(href: string): { path: string; anchor: string | null } | null {
   const h = href.trim();
@@ -132,7 +121,6 @@ interface Span {
   end: number;
   /** A pageLink node's position in the doc; null for a markdown link. */
   pos: number | null;
-  /** Where a markdown link's text is in the doc, and the text itself. */
   range: { from: number; to: number; text: string } | null;
   target: string;
   /** `title`: a `[[link]]`; `url`: a markdown link to a Library page; `path`: one to another file by its path. */
@@ -141,7 +129,6 @@ interface Span {
 
 type LinkKind = "title" | "url" | "path";
 
-/** A textblock as plain text, with where each link sits in it. */
 function blockText(block: Node, blockPos: number): { text: string; spans: Span[] } {
   let text = "";
   const spans: Span[] = [];
@@ -158,7 +145,7 @@ function blockText(block: Node, blockPos: number): { text: string; spans: Span[]
       case "mention": text += `@${child.attrs.name as string}`; break;
       case "image": text += (child.attrs.alt as string | null) ?? ""; break;
       case "rawInline": text += child.attrs.source as string; break;
-      default: text += " "; // a hard or soft break
+      default: text += " ";
     }
     if (child.type.name === "pageLink") spans.push({ start, end: text.length, pos: from, range: null, target: child.attrs.target as string, kind: "title" });
     else if (href && kind) {
@@ -173,7 +160,6 @@ function blockText(block: Node, blockPos: number): { text: string; spans: Span[]
 }
 
 interface FrontmatterLink {
-  /** Where the link's target sits in the frontmatter's source. */
   from: number;
   to: number;
   raw: string;
@@ -295,7 +281,6 @@ function scan(source: string | Node): Scan {
   return { doc, parsed: { links, headings, body: body.join("\n"), tags }, sites };
 }
 
-/** A doc's links, headings, text and tags. */
 export function parseDoc(markdown: string): ParsedDoc {
   return scan(markdown).parsed;
 }
@@ -306,11 +291,9 @@ export function parseDocNode(doc: Node): ParsedDoc {
 }
 
 /**
- * `markdown` with the links `retitle` answers for pointed at a new title: the prefix, the heading and
- * the shown text kept, everything else in the doc as it was (the codec writes an unchanged block back
- * byte for byte). `retitle` sees each link and returns its new title, or null to leave it. A markdown
- * link to a page's URL names the page by id, and one to a file names it by path: neither needs it.
- * Null when nothing changed.
+ * `retitle` returns a link's new title, or null to leave it; the prefix, the heading and the shown text
+ * are kept. A markdown link names its page by id, or a file by path, so neither needs it. Null when
+ * nothing changed.
  */
 export function rewriteLinks(markdown: string, retitle: (link: ParsedLink) => string | null): string | null {
   return retargetLinks(markdown, (link) => {
@@ -320,11 +303,9 @@ export function rewriteLinks(markdown: string, retitle: (link: ParsedLink) => st
 }
 
 /**
- * `markdown` with the `[[title]]` links `respace` answers for made to name their page in another space: `respace`
- * sees each link and returns the prefix it is to carry (a space's slug), "" for none (the page is in the linking
- * page's own space), or null to leave it. The title, the heading and the shown text are kept, and everything else in
- * the doc is as it was. A move to another space uses it (lib/links/rename.ts), so a link that named the page in the
- * space it left follows it. Null when nothing changed.
+ * `respace` returns the prefix a link is to carry (a space's slug), "" for none (the page is in the
+ * linking page's own space), or null to leave it. The title, the heading and the shown text are kept. Null
+ * when nothing changed.
  */
 export function respaceLinks(markdown: string, respace: (link: ParsedLink) => string | null): string | null {
   return retargetLinks(markdown, (link) => {
@@ -356,12 +337,9 @@ function retargetLinks(markdown: string, to: (link: ParsedLink) => { space: stri
 }
 
 /**
- * `markdown` with links to other files by path (`[the runbook](../ops/runbook.md#restore)`) made
- * `[[target|label]]` links where `replace` answers for one: it sees each such link with its text as
- * shown and returns what goes between the brackets, or null to leave the link as written. The marks the whole text wore (bold, say) stay on
- * the link; everything else in the doc is as it was (the codec writes an unchanged block back byte
- * for byte). An import uses it (`lib/import/links.ts`); a mirror never does, keeping git's paths.
- * Null when nothing changed.
+ * Links to other files by path made `[[target|label]]`: `replace` returns what goes between the brackets,
+ * or null to leave the link. Marks on the whole text stay on the link. An import uses it; a mirror never
+ * does, keeping git's paths. Null when nothing changed.
  */
 export function rewritePathLinks(markdown: string, replace: (link: ParsedLink, text: string) => { target: string; label: string | null } | null): string | null {
   const { doc, parsed, sites } = scan(markdown);
@@ -382,12 +360,9 @@ export function rewritePathLinks(markdown: string, replace: (link: ParsedLink, t
 }
 
 /**
- * `markdown` with the `[[title]]` links `href` answers for made markdown links to that address
- * (`[[Notes|the notes]]` becomes `[the notes](/p/<id>)`), in the body and in frontmatter alike: a link
- * by address names one page whatever else is called the same. It shows the text it showed before
- * (its label, else its target as written) and keeps the marks it wore; everything else in the doc is as
- * it was. A copy of a template uses it, so links between the template's pages lead to the copies
- * (lib/templates/copy.ts). Null when nothing changed.
+ * `[[title]]` links made markdown links to an address (`[[Notes|the notes]]` becomes `[the
+ * notes](/p/<id>)`), in the body and in frontmatter: a link by address names one page whatever else is
+ * called the same. The words and marks shown are kept. Null when nothing changed.
  */
 export function retargetTitleLinks(markdown: string, href: (link: ParsedLink) => string | null): string | null {
   const { doc, parsed, sites } = scan(markdown);
@@ -426,11 +401,9 @@ export function retargetTitleLinks(markdown: string, href: (link: ParsedLink) =>
 }
 
 /**
- * `markdown` with the links `to` answers for pointed at another page, in the body and in frontmatter alike: a
- * `[[link]]` gets what `to` gives between its brackets (`Title`, `space-slug:Title#Heading`) and keeps any words it
- * showed; a markdown link to a Library page's URL (or a page's URL alone, as a typed link) gets the address `to`
- * gives (`/p/<id>`) and keeps its text and marks. A merge uses it (lib/write/merge-pages.ts): the links to the page
- * merged away lead to the page it went into. Everything else in the doc is as it was. Null when nothing changed.
+ * Links pointed at another page, in the body and in frontmatter: a `[[link]]` gets what `to` gives between
+ * its brackets, a markdown link to a page's URL the address `to` gives; words and marks are kept. Null
+ * when nothing changed.
  */
 export function redirectLinks(markdown: string, to: (link: ParsedLink) => string | null): string | null {
   const { doc, parsed, sites } = scan(markdown);
@@ -481,11 +454,8 @@ export function linkTypeName(type: string): boolean {
 const FRONTMATTER_EDGE = /^(---|\.\.\.)\s*$/;
 
 /**
- * `markdown` with one more link, written as `written` (`[[Title]]`, `[[space-slug:Title]]` or
- * `[Title](/p/<id>)`). With `type`, a typed link: a frontmatter property of that name (added to the
- * values it already holds, made a list when it held one), the frontmatter made when there is none.
- * Without, a plain link: `sentence` (one line, `{link}` where the link goes) as a new last paragraph.
- * Everything else in the doc is as it was.
+ * With `type`, a frontmatter property of that name, added to the values it already holds. Without,
+ * `sentence` (one line, `{link}` where the link goes) as a new last paragraph.
  */
 export function addLink(markdown: string, written: string, opts: { type?: string | null; sentence?: string | null }): string {
   if (!opts.type) {
@@ -520,10 +490,8 @@ export function addLink(markdown: string, written: string, opts: { type?: string
 }
 
 /**
- * `markdown` without the links `drop` answers true for: a `[[link]]` or a markdown link in the body
- * becomes the words it showed, so its sentence still reads; a typed link leaves its property, and a
- * property left with no value goes with it. Everything else in the doc is as it was. Null when nothing
- * changed.
+ * A link in the body becomes the words it showed, so its sentence still reads; a typed link leaves its
+ * property, and a property left with no value goes with it. Null when nothing changed.
  */
 export function removeLinks(markdown: string, drop: (link: ParsedLink) => boolean): { markdown: string; removed: number } | null {
   const { doc, parsed, sites } = scan(markdown);

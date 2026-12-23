@@ -5,29 +5,19 @@ import { newId } from "@/lib/ids";
 import type { Decision } from "./decide";
 
 /**
- * Hold spans (`03` §1.5; SQL 0011): the projection of every hold of the
- * customer's leg, written in the decision that asks for it or applies the
- * provider's confirmation, next to a `hold.*` event.
- *
- * A span OPENS when a hold is requested and CLOSES on the provider's
- * `member.unheld` or when the call ends. It is a proven hold only from its
- * `member.held`: a requested hold the provider never confirmed keeps
- * `held_confirmed_at` NULL, and a confirmation that arrives after the call
- * ended does not reopen anything (`hold.confirmed_after_end`).
+ * The projection of every hold of the customer's leg. A span opens when a hold is requested and closes on the
+ * provider's `member.unheld` or the call's end. It is a proven hold only from its `member.held`; a confirmation that
+ * arrives after the call ended reopens nothing.
  */
 export type HoldCause = "agent" | "reattach" | "transfer" | "consult";
 /**
- * Founder ruling: a caller is on an agent's hold for at most one
- * hour. An agent-initiated hold open this long takes the call from the agent
- * and puts the caller back in the queue, still held, on the max-wait rails
- * (`capHold`, `hold.ts`).
+ * The longest a caller is on an agent's hold. Past it the call is taken from the agent and the caller goes back in
+ * the queue, still held (`capHold`). `HoldDial.tsx` repeats this value.
  */
 export const HOLD_CAP_SECONDS = 60 * 60;
 type Scope = { tenantId: string; clientId: string; interactionId: string };
 type Observation = typeof observations.$inferSelect;
-/** What confirms a hold: an applied `member.held`/`member.unheld` observation, or
- * (driver `holdEvidence: read-after-write`, DR G2) a participant read, which has
- * no observation id and no provider time. */
+/** A read has no observation id and no provider time. */
 type HoldFact = Pick<Observation, "legId" | "providerTime"> & { id: string | null };
 const causedBy = (scope: Scope, fact: HoldFact) => fact.id ? { ...scope, causedByObservationId: fact.id } : scope;
 
@@ -40,11 +30,9 @@ export async function spanOnHoldRequested(d: Decision, scope: Scope, legId: stri
   cause: HoldCause, requestedBy: string | null): Promise<void> {
   const open = await openSpan(d, legId);
   if (open) {
-    // Convergent: a hold while a hold is open is the same hold. A resume that
-    // was requested but not yet confirmed (or failed) is withdrawn by it. An
-    // agent's Hold on a re-attach or transfer span adopts it (review 1b I4): it
-    // keeps its cause and `requested_at` — the caller has been held since then,
-    // so the dial and the 1-hour cap count from there — and its confirmation.
+    // Convergent: a hold while a hold is open is the same hold, and withdraws an unconfirmed resume. An agent's Hold on a
+    // re-attach or transfer span adopts it, keeping its `requested_at`: the caller has been held since then, so the
+    // 1-hour cap counts from there.
     if (open.unholdOperationId) await d.tx.update(holdSpans).set({ unholdOperationId: null, unholdRequestedAt: null }).where(eq(holdSpans.id, open.id));
     await d.event("hold.requested", { spanId: open.id, cause: open.cause, legId, commandId, operationId, repeated: true,
       ...(cause === "agent" && open.cause !== "agent" ? { adoptedBySessionId: requestedBy } : {}) }, scope);
@@ -63,7 +51,6 @@ export async function spanOnUnholdRequested(d: Decision, scope: Scope, legId: st
   await d.event("hold.resume_requested", { spanId: open.id, cause: open.cause, legId, commandId, operationId }, scope);
 }
 
-/** `member.held` for the customer's leg, as applied by the engine (or the read-back that proved it). */
 export async function spanOnHeld(d: Decision, obs: HoldFact, scope: Scope): Promise<void> {
   if (!obs.legId) return;
   const [span] = await d.tx.select().from(holdSpans).where(eq(holdSpans.legId, obs.legId)).orderBy(desc(holdSpans.requestedAt)).limit(1).for("update");
@@ -79,7 +66,6 @@ export async function spanOnHeld(d: Decision, obs: HoldFact, scope: Scope): Prom
     causedBy(scope, obs));
 }
 
-/** `member.unheld` for the customer's leg: the open span closes. */
 export async function spanOnUnheld(d: Decision, obs: HoldFact, scope: Scope): Promise<void> {
   if (!obs.legId) return;
   const open = await openSpan(d, obs.legId);
@@ -90,7 +76,6 @@ export async function spanOnUnheld(d: Decision, obs: HoldFact, scope: Scope): Pr
     causedBy(scope, obs));
 }
 
-/** The call is over: every open span closes with it (a hang-up while held). */
 export async function closeSpansAtEnd(d: Decision, scope: Scope): Promise<void> {
   const open = await d.tx.select().from(holdSpans).where(and(eq(holdSpans.interactionId, scope.interactionId), isNull(holdSpans.closedAt))).for("update");
   for (const span of open) {

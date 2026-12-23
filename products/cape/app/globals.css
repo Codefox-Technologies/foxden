@@ -47,13 +47,12 @@ h1, h2, h3 { font-family: var(--brand-font-display), sans-serif; }
 /* Cape mounts no toaster, so a filed call is said by its own mark: the Filed card's check (`data-filed-check`,
    Softphone.tsx) draws itself as the card arrives, with the suite's `ico-draw` (icon-motion.css, through shell.css).
    Here, not in Softphone.module.css, because a CSS module renames every animation it names and would point `ico-draw`
-   at nothing. Never on the calm console, and nothing for anyone who asked for less motion. Its one path is ~22.6 long. */
+   at nothing. Nothing for anyone who asked for less motion. Its one path is ~22.6 long. */
 @media (prefers-reduced-motion: no-preference) {
   [data-filed-check] > * { --ico-len: 24; stroke-dasharray: var(--ico-len); animation: ico-draw var(--fx-motion-slow) var(--fx-ease) var(--fx-motion) both; }
-  [data-calm] [data-filed-check] > * { animation: none; }
 }
 
-/* CC-31: the bell (app/console/CapeBell.tsx) wears the rail's and the top bar's own icon buttons; its badge sits on them. */
+/* CC-31: the bell (SuiteBell in app/console/OperatorShell.tsx) wears the rail's and the top bar's own icon buttons; its badge sits on them. */
 .cape-bell {
   position: relative;
 }

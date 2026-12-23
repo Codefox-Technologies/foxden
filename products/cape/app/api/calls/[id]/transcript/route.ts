@@ -5,11 +5,7 @@ import { db } from "@/lib/db/client";
 
 export const dynamic = "force-dynamic";
 
-/**
- * Plan 05 A4: a call's transcript in two lanes and its AI summary (`CallTranscript`), under call detail's scope.
- * Not yours, not found and no transcript look the same (404). Every read is access-logged `call.transcript_view`
- * (`03` §4), before the text is served.
- */
+/** Not yours, not found and no transcript look the same (404). Every read is access-logged before the text is served. */
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const user = await consoleUser(req, false);
   if (user instanceof Response) return user;

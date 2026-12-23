@@ -1,0 +1,8 @@
+# pnpm 11 reads its settings from this file only, and fails an install when a
+# dependency's build script has no ruling. esbuild is the one in this tree; its
+# prebuilt binary arrives as an optional package, so it need not run.
+allowBuilds:
+  esbuild: false
+# Dependabot, 3 Dec 2026: ws DoS fixed in 8.23.0, pulled in transitively.
+overrides:
+  ws: ^8.23.0

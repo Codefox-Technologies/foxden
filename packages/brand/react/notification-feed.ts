@@ -2,14 +2,9 @@ import { DIGITS_LOCALE, HOUSE_LOCALE } from "./locale-defaults.ts";
 import { NOTIFICATIONS_MESSAGES, type NotificationsMessages } from "./messages/notifications.ts";
 import type { StatusTone } from "./vocabulary.ts";
 /**
- * The pure half of the suite's notification panel (Notifications.tsx): which
- * day heading a row sits under, which rows a tab shows, and what the badge
- * says. React-free, so tests/notification-feed.test.mjs reads it in Node.
- *
- * Every product that keeps an in-app feed (Corsac, Library, Pulse) maps its
- * own rows onto `NotificationItem` and hands them to the panel; the feed's
- * storage and its API stay in the product, and a polled feed's browser half
- * (fetch, poll, mutations) is `use-notification-feed.ts` beside this file.
+ * The pure half of the notification panel (Notifications.tsx), React-free. A product maps its own rows onto
+ * `NotificationItem`; the feed's storage and API stay in the product, and a polled feed's browser half is
+ * `use-notification-feed.ts`.
  */
 
 export type NotificationTone = "neutral" | "accent" | Exclude<StatusTone, "info">;
@@ -33,8 +28,7 @@ export type NotificationView<T extends NotificationLike = NotificationLike> = {
 export const ALL_VIEW: NotificationView = { id: "all", label: NOTIFICATIONS_MESSAGES.all, match: () => true };
 export const UNREAD_VIEW: NotificationView = { id: "unread", label: NOTIFICATIONS_MESSAGES.unread, match: (n) => !n.readAt };
 
-/** A day heading's identity. Its English spelling stays the value, as before;
- * the panel draws the heading from `messages.notifications.days[bucket]`. */
+/** The English spelling is the value; the panel draws the heading from `messages.notifications.days[bucket]`. */
 export type DayBucket = "Today" | "Yesterday" | "This week" | "Earlier";
 
 const DAY_MS = 86_400_000;
@@ -80,11 +74,9 @@ export function groupByDay<T extends NotificationLike>(items: readonly T[], now:
 }
 
 /**
- * The time a row prints, in the register of its heading: under Today a
- * relative "12m ago", under Yesterday the clock, under This week the weekday
- * and clock, and under Earlier the date. "Yesterday" over "yesterday" said
- * the same thing twice; a heading plus the clock says when. Without a
- * `timeZone` the clock and the calendar are the reader's own.
+ * The time a row prints, never repeating its heading: under Today a relative "12m ago", under Yesterday the clock,
+ * under This week the weekday and clock, under Earlier the date. Without a `timeZone` the clock and the calendar
+ * are the reader's own.
  */
 export function rowTime(
   createdAt: string,
@@ -114,11 +106,17 @@ export function unreadOf<T extends NotificationLike>(items: readonly T[]): T[] {
 }
 
 /**
- * What makes a row "this one, as of now": its id plus its createdAt. Cape and
- * Fennec fold a repeat (a second voicemail, a document opened again) into the
- * existing unread row, keeping the id and moving createdAt forward, so the id
- * alone cannot tell a repeat from what was already there. A row with no
- * createdAt falls back to its id.
+ * Whether the panel opens on the product's own tab (`lead`) or on All. The badge counts every row, so when what is
+ * unread is all on other tabs it opens on All: a badge that says 3 never opens on "Nothing in Sales".
+ */
+export function opensOnLead<T extends NotificationLike>(items: readonly T[], lead: NotificationView<T>): boolean {
+  const unread = unreadOf(items);
+  return unread.length === 0 || unread.some(lead.match);
+}
+
+/**
+ * A row's id plus its createdAt. A repeat is folded into the existing unread row, keeping the id and moving
+ * createdAt forward, so the id alone cannot tell it apart. A row with no createdAt falls back to its id.
  */
 export function arrivalKey(row: Pick<NotificationLike, "id" | "createdAt">): string {
   return row.createdAt ? `${row.id}@${row.createdAt}` : row.id;
@@ -130,13 +128,9 @@ export function arrivalKeys(rows: readonly Pick<NotificationLike, "id" | "create
 }
 
 /**
- * The rows that are news since the last look: unread, and not among the
- * `arrivalKeys` that look saw, so a row whose createdAt moved (a repeat
- * folded into it) has arrived again, while marking one read (readAt changes,
- * createdAt does not) announces nothing. The first look (`seen` undefined) has
- * no news, so a page load never notifies about what was already there. The
- * bell runs every supplied feed's rows through this for its desktop notices,
- * as the polled feed's loader does.
+ * The rows that are news since the last look: unread, and not among the `arrivalKeys` that look saw, so a repeat
+ * folded into a row arrives again, while marking one read announces nothing. The first look (`seen` undefined) has
+ * no news, so a page load never notifies about what was already there.
  */
 export function arrivedRows<T extends NotificationLike>(seen: ReadonlySet<string> | undefined, rows: readonly T[]): T[] {
   if (!seen) return [];

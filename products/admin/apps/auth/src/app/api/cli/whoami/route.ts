@@ -3,17 +3,12 @@ import { db } from "@/db/client";
 import { validateCliToken } from "@/modules/device/service";
 
 /**
- * `GET /api/cli/whoami` — who the stored CLI token belongs to.
- *
- * It is also the token's liveness check: `validateCliToken` re-reads the
- * identity's and the org's status on every call, so a revoked or suspended
- * operator gets a 401 here rather than discovering it at the next real
- * operation.
+ * Also the token's liveness check: `validateCliToken` reads the identity's and the org's status again on every
+ * call, so a revoked or suspended operator gets a 401 here.
  */
 export const dynamic = "force-dynamic";
 
-/** `Authorization: Bearer <token>`, and nothing else — never a query string,
- * where a token would land in nginx's access log. */
+/** The header and nothing else: a token in a query string would land in nginx's access log. */
 export function bearer(request: Request): string | null {
   const header = request.headers.get("authorization");
   if (!header) return null;

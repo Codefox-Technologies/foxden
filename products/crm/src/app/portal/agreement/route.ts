@@ -7,13 +7,9 @@ import { attachmentDisposition } from "@/app/api/client-documents/shape";
 export const runtime = "nodejs";
 
 /**
- * The signed-in partner's own signed agreement, as a download.
- *
- * Under `/portal` so the partner's cookie (scoped to that path) reaches it, and
- * outside the `(signed-in)` group because a route handler runs no layout: the
- * guard is here instead. No id in the URL, so there is nothing to swap for
- * another partner's: the session's partner is the only key. No session, or no
- * file, is the same 404, so the response says nothing about who has one.
+ * Under `/portal` so the partner's cookie (scoped to that path) reaches it. A route handler runs no
+ * layout, so the guard is here. No id in the URL: the session's partner is the only key. No session and no
+ * file are the same 404.
  */
 export async function GET(): Promise<NextResponse> {
   const session = await getCurrentPartner();

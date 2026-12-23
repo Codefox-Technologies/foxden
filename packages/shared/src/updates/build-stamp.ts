@@ -1,20 +1,7 @@
 /**
- * How a build says which one it is, to a person rather than to the machinery.
- * The suite's one reader of the stamp CI bakes into every image (AGENTS.md,
- * "Versions and build numbers"); products import it, none reads `BUILD_NUMBER`
- * itself.
- *
- * The git SHA stays the value everything mechanical compares (the registry check,
- * the deploy health gate, `foxden status`), because it is
- * the only field that cannot disagree with what a running box reports about
- * itself. But "26a2648af6" tells a person nothing: not which build it is, not
- * whether it is newer than the one they had yesterday. So CI stamps two more
- * facts beside it (`BUILD_NUMBER`, `BUILD_TIME`, see the Dockerfile), and the
- * screens a person reads lead with those.
- *
- * A build nobody stamped (a local `docker build`, a fork building on the box)
- * has neither, and everything here falls back to the short SHA rather than
- * inventing a number.
+ * The suite's one reader of the stamp CI bakes into every image; no product reads `BUILD_NUMBER` itself.
+ * Everything mechanical compares the git SHA, the only field that cannot disagree with what a box reports. An
+ * unstamped build falls back to the short SHA, never an invented number.
  */
 
 export interface BuildStamp {
@@ -24,10 +11,7 @@ export interface BuildStamp {
   build: number | null;
   /** When the image was built, ISO 8601. */
   builtAt: string | null;
-  /**
-   * The version a person reads: package.json's version with the build number
-   * as its fourth part ("0.2.0.143"). Null unless CI stamped both.
-   */
+  /** package.json's version with the build number as its fourth part ("0.2.0.143"). Null unless CI stamped both. */
   release: string | null;
 }
 
@@ -37,9 +21,8 @@ export function shortSha(sha: string): string {
 }
 
 /**
- * What to call this build in a sentence: "version 0.2.0.143" when CI stamped
- * a release, "build 42" when it only numbered it, the short SHA when it did
- * neither, and nothing at all when the image carries no stamp of any kind.
+ * "version 0.2.0.143" with a release, "build 42" with only a number, else the short SHA; null when the image
+ * carries no stamp.
  */
 export function buildName(stamp: BuildStamp): string | null {
   if (stamp.release) return `version ${stamp.release}`;
@@ -48,7 +31,6 @@ export function buildName(stamp: BuildStamp): string | null {
   return null;
 }
 
-/** Read the stamp CI baked into the image. */
 export function readBuildStamp(env: Record<string, string | undefined>): BuildStamp {
   const n = Number(env.BUILD_NUMBER);
   const build = Number.isInteger(n) && n > 0 ? n : null;
@@ -62,11 +44,8 @@ export function readBuildStamp(env: Record<string, string | undefined>): BuildSt
 }
 
 /**
- * When a build was made, said the way a person would: the clock for something
- * from today or yesterday (which is when an update someone just noticed will
- * have been made), the date for anything older. `null` for an unstamped or
- * unparseable value, so a caller can leave the phrase out entirely rather than
- * print "Invalid Date".
+ * The clock for today or yesterday, the date for anything older. `null` for an unstamped or unparseable value:
+ * leave the phrase out.
  */
 export function releasedLabel(iso: string | null, now: Date = new Date()): string | null {
   if (!iso) return null;
@@ -86,10 +65,7 @@ export function releasedLabel(iso: string | null, now: Date = new Date()): strin
   });
 }
 
-/**
- * The three stamp fields a health body carries beside `version` (the SHA the updater compares): what `dbHealth`
- * spreads when given `stamp`. Pulse web and `foxden status` read `release` and `builtAt` from here.
- */
+/** What `dbHealth` spreads beside `version` when given `stamp`. */
 export function stampFields(stamp: BuildStamp): { build: number | null; release: string | null; builtAt: string | null } {
   return { build: stamp.build, release: stamp.release, builtAt: stamp.builtAt };
 }
@@ -102,10 +78,7 @@ export function builtSentence(stamp: BuildStamp, now: Date = new Date()): string
   return released ? `${name}, released ${released}` : name;
 }
 
-/**
- * A health body read as a stamp: what the banner and `foxden status` get from `/api/health`. Null when the body names
- * no commit (an old image, a failed probe). Each field is believed only in its own shape.
- */
+/** Null when the body names no commit (an old image, a failed probe). Each field is believed only in its own shape. */
 export function stampFromHealth(body: unknown): BuildStamp | null {
   if (!body || typeof body !== "object") return null;
   const b = body as Record<string, unknown>;

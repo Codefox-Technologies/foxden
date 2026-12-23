@@ -14,9 +14,8 @@ export interface RuleDefaults {
 }
 
 /**
- * Shared rule form body for both the create panel and the row editor.
- * Field names match what the server actions read from FormData; a
- * disabled Select (readOnly view) intentionally posts nothing.
+ * Field names match what the server actions read from FormData; a disabled Select (readOnly) posts nothing
+ * on purpose.
  */
 export function RuleFields({
   brands,

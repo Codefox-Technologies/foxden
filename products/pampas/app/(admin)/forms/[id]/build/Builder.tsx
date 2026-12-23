@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition, type DragEvent } from "react";
-import Link from "next/link";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -17,32 +16,22 @@ import {
 } from "@dnd-kit/core";
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import type { FieldType, FormDefinition } from "@codefoxai/pampas-core";
-import { Button, Select, buttonClass } from "@/packages/brand/react/controls";
-import { Field } from "@/packages/brand/react/Form";
+import { Button } from "@/packages/brand/react/controls";
+import { Segmented } from "@/packages/brand/react/Filter";
 import { Icon } from "@/packages/brand/react/icons";
-import { Textarea } from "@/packages/brand/react/inputs";
 import { Workspace, type WorkspacePane } from "@/packages/brand/react/Layouts";
-import { Alert, Banner } from "@/packages/brand/react/Notice";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogTitle,
-  DialogTrigger,
-} from "@/packages/brand/react/Dialog";
-import { errorMessage, toast, toastError } from "@/packages/brand/react/Toaster";
-import { isRedirect } from "@/packages/brand/react/toast-store";
-import { AdminUsageLink } from "@/components/AdminUsageLink";
+import { Banner } from "@/packages/brand/react/Notice";
+import { toast, toastError } from "@/packages/brand/react/Toaster";
 import { Tooltip } from "@/packages/brand/react/Popover";
-import { applyGenerated, duplicateField, insertField, moveField, movePage } from "@/lib/builder/commands";
+import { duplicateField, insertField, moveField, movePage } from "@/lib/builder/commands";
 import { useDefinitionEditor } from "@/lib/builder/use-definition-editor";
-import { isMac, isPaletteChord, isSearchKey, isTypingTarget } from "@/packages/brand/react/keys";
+import { isTypingTarget } from "@/packages/brand/react/keys";
 import { Outline, OutlineDragOverlay, type OutlineDragItem } from "./Outline";
 import { FIELD_DRAG_TYPE, FIELD_NAMES, Palette, newId, targetPageId } from "./Palette";
 import { Canvas, canvasDropSlot } from "./Canvas";
 import { EditorToolbar } from "../editor-header";
-import { QuickInsert } from "./QuickInsert";
+import { LogicView } from "../logic/LogicView";
+import { HistoryDrawer } from "./HistoryDrawer";
 import { Inspector, IssueSummary } from "./Inspector";
 import { PublishDialog } from "./PublishDialog";
 import type { RenameForm } from "./inspector/FormInspector";
@@ -50,10 +39,12 @@ import { usePendingEdits } from "./inspector/live-text";
 import { issuePlace, selectionForIssue } from "./Inspector";
 import type {
   DeleteThemePreset,
+  InstallFont,
   SaveThemePreset,
 } from "./inspector/ThemeInspector";
 import type { Selection, ThemePresetOption } from "@/lib/builder/types";
-import type { TemplateGalleryItem } from "@/lib/templates/registry";
+
+export type BuilderView = "questions" | "logic";
 
 export interface BuilderInitial {
   definition: FormDefinition;
@@ -121,24 +112,6 @@ const unavailableSavePreset: SaveThemePreset = async () => ({
 const unavailableDeletePreset: DeleteThemePreset = async () => ({
   error: "Theme presets are unavailable.",
 });
-export interface BuilderGenerationResult {
-  error?: string;
-  /** Set beside Codefox Admin's AI refusal: Admin → Usage, where it is changed. */
-  adminUsageUrl?: string;
-  definition?: FormDefinition;
-  notes: string[];
-  dropped: number;
-}
-export type GenerateForBuilder = (
-  formId: string,
-  prompt: string,
-  templateId?: string,
-) => Promise<BuilderGenerationResult>;
-const unavailableGenerate: GenerateForBuilder = async () => ({
-  error: "AI form generation is unavailable.",
-  notes: [],
-  dropped: 0,
-});
 
 function usePrefersReducedMotion(): boolean {
   const [reducedMotion, setReducedMotion] = useState(false);
@@ -183,29 +156,34 @@ function PreviewButton({
 
 export function Builder({
   formId,
-  aiConfigured,
   formName,
   initial,
   renameForm = unavailableRename,
   themePresets: initialThemePresets = [],
-  installedFamilies = [],
+  installedFamilies: initialFamilies = [],
+  fontCatalog = [],
+  installFont,
   savePreset = unavailableSavePreset,
   deletePreset = unavailableDeletePreset,
-  templates = [],
-  generateForm = unavailableGenerate,
+  initialView = "questions",
+  initialHistory = false,
 }: {
   formId: string;
-  aiConfigured: boolean;
   formName?: string;
   initial: BuilderInitial;
   renameForm?: RenameForm;
   themePresets?: ThemePresetOption[];
   installedFamilies?: string[];
+  /** The fonts this person may add to the server; empty for someone who does not manage Pampas. */
+  fontCatalog?: { id: string; family: string }[];
+  installFont: InstallFont;
   savePreset?: SaveThemePreset;
   deletePreset?: DeleteThemePreset;
-  templates?: TemplateGalleryItem[];
-  generateForm?: GenerateForBuilder;
+  /** The view and the drawer the address asks for (`?view=logic`, `?history=1`). */
+  initialView?: BuilderView;
+  initialHistory?: boolean;
 }) {
+  const [installedFamilies, setInstalledFamilies] = useState(initialFamilies);
   const store = useDefinitionEditor(formId, initial);
   const reducedMotion = usePrefersReducedMotion();
   const sensors = useSensors(
@@ -217,23 +195,25 @@ export function Builder({
   const [activeDrag, setActiveDrag] = useState<OutlineDragItem | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [themePresets, setThemePresets] = useState(initialThemePresets);
-  const [generateOpen, setGenerateOpen] = useState(false);
-  const [generatePrompt, setGeneratePrompt] = useState("");
-  const [generateTemplateId, setGenerateTemplateId] = useState("");
-  const [generateError, setGenerateError] = useState<{ text: string; adminUsageUrl?: string }>();
-  const [quickInsertOpen, setQuickInsertOpen] = useState(false);
+  const [view, setView] = useState(initialView);
+  const [historyOpen, setHistoryOpen] = useState(initialHistory);
   // Stacked, the workspace shows one pane at a time; side by side this changes nothing.
   const [pane, setPane] = useState<WorkspacePane>("canvas");
-  const [generatePending, startGenerateTransition] = useTransition();
   const dev = process.env.NODE_ENV === "development";
   const { dispatch } = store;
   // Picking something in the outline, canvas or palette means "edit this", so
   // where only one pane shows, the inspector comes forward. Side by side all
   // three show and nothing moves.
   const selectAndInspect = (selection: Selection) => {
+    showView("questions");
     store.select(selection);
     setPane("end");
   };
+  // The address follows the view, so a reload and a pasted link keep it, without asking the server again.
+  function showView(next: BuilderView) {
+    setView(next);
+    window.history.replaceState(null, "", next === "logic" ? "?view=logic" : window.location.pathname);
+  }
   const hasConflict = store.conflictRevision !== null;
   const pendingEdits = usePendingEdits();
   // The save line: a conflict stops the spinner, and a word still being typed is not saved yet.
@@ -296,32 +276,21 @@ export function Builder({
     }
   }
 
-  // Builder shortcuts. Everything here is reachable by mouse too — this is speed,
-  // not the only path. Typing anywhere in a field never triggers them.
-  //
-  // Here ⌘K and `/` are quick insert rather than the suite palette and page
-  // search: the builder claims them in the capture phase, and the suite's
-  // handler (packages/brand/react/CommandPalette) stands down on a handled key.
+  // ⌘D duplicates the selected field, unless something is being typed.
   useEffect(() => {
+    if (view !== "questions") return;
     function handleKeyDown(event: KeyboardEvent) {
       if (isTypingTarget(event.target)) return;
-      if (isPaletteChord(event, isMac()) || isSearchKey(event)) {
-        event.preventDefault();
-        setQuickInsertOpen(true);
-        return;
-      }
-      const meta = event.metaKey || event.ctrlKey;
-      if (meta && event.key.toLowerCase() === "d" && store.selection.kind === "field") {
-        event.preventDefault();
-        const fieldId = newId();
-        dispatch(duplicateField(store.selection.fieldId, fieldId));
-        store.select({ kind: "field", fieldId });
-        toast("Field duplicated.");
-      }
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "d" || store.selection.kind !== "field") return;
+      event.preventDefault();
+      const fieldId = newId();
+      dispatch(duplicateField(store.selection.fieldId, fieldId));
+      store.select({ kind: "field", fieldId });
+      toast("Field duplicated.");
     }
     window.addEventListener("keydown", handleKeyDown, true);
     return () => window.removeEventListener("keydown", handleKeyDown, true);
-  }, [dispatch, store.select, store.selection]);
+  }, [dispatch, store.select, store.selection, view]);
 
   // A field type dragged from the palette lands where it is dropped: before or after the
   // question under the pointer, or at the end of the page shown (canvasDropSlot).
@@ -339,93 +308,22 @@ export function Builder({
 
   return (
     <>
-      {/* Side by side, the builder is a fixed-height workspace under the top bar
-          whose panes scroll on their own (Workspace's fill). Stacked, it shows
-          one pane at a time and scrolls; below the shell's 900px breakpoint the
-          page scrolls instead. The toolbar wraps rather than clipping its actions. */}
       <section className="flex min-h-[calc(100dvh-3.5rem-var(--pf-pagebar-h))] flex-col min-[900px]:h-[calc(100dvh-var(--pf-pagebar-h))] min-[900px]:min-h-0 min-[900px]:overflow-y-auto">
         <EditorToolbar title={displayFormName} label="Builder" store={toolbarStore}>
-          <Link href={`/forms/${formId}/logic`} className={buttonClass({ variant: "ghost" })}>
-            <Icon name="split" />
-            Logic
-          </Link>
-          {aiConfigured ? <Dialog open={generateOpen} onOpenChange={setGenerateOpen}>
-            <DialogTrigger asChild>
-              <Button type="button" variant="ghost" disabled={store.saveState !== "saved" || hasConflict || pendingEdits}>
-                <Icon name="sparkles" />
-                Generate
-              </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogTitle>Generate form</DialogTitle>
-              <DialogDescription>
-                Replace the questions in this draft with a generated form. Your theme and settings stay. You can undo the whole change in one step.
-              </DialogDescription>
-              <form
-                className="mt-4 flex flex-col gap-4"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  setGenerateError(undefined);
-                  startGenerateTransition(async () => {
-                    let result: BuilderGenerationResult;
-                    try {
-                      result = await generateForm(
-                        formId,
-                        generatePrompt,
-                        generateTemplateId || undefined,
-                      );
-                    } catch (error) {
-                      if (isRedirect(error)) throw error;
-                      setGenerateError({ text: errorMessage(error) });
-                      toastError("Could not generate the form", error);
-                      return;
-                    }
-                    if (result.error || !result.definition) {
-                      const text = result.error ?? "The form could not be generated.";
-                      setGenerateError({ text, adminUsageUrl: result.adminUsageUrl });
-                      toastError("Could not generate the form", text);
-                      return;
-                    }
-                    const generated = result.definition;
-                    store.dispatch(applyGenerated(generated));
-                    toast("Form generated. Undo restores the previous draft.", { tone: "success" });
-                    for (const note of result.notes) toast(note);
-                    setGenerateOpen(false);
-                    setGeneratePrompt("");
-                  });
-                }}
-              >
-                {generateError ? (
-                  <Alert tone="danger" size="sm" live="assertive" className="whitespace-pre-line">
-                    {generateError.text}
-                    {generateError.adminUsageUrl ? <>{" "}<AdminUsageLink href={generateError.adminUsageUrl} className="font-medium underline underline-offset-2" /></> : null}
-                  </Alert>
-                ) : null}
-                <Field label="Describe the form">
-                  <Textarea
-                    rows={7}
-                    value={generatePrompt}
-                    required
-                    onValueChange={setGeneratePrompt}
-                  />
-                </Field>
-                <Field label="In the style of" optional>
-                  <Select
-                    value={generateTemplateId}
-                    onChange={(event) => setGenerateTemplateId(event.target.value)}
-                  >
-                    <option value="">No template</option>
-                    {templates.map((template) => (
-                      <option key={template.id} value={template.id}>{template.name}</option>
-                    ))}
-                  </Select>
-                </Field>
-                <DialogFooter>
-                  <Button type="submit" variant="primary" loading={generatePending} loadingLabel="Generating…">Generate form</Button>
-                </DialogFooter>
-              </form>
-            </DialogContent>
-          </Dialog> : null}
+          <Segmented
+            label="View"
+            size="sm"
+            value={view}
+            onValueChange={(next) => showView(next as BuilderView)}
+            options={[
+              { value: "questions", label: "Questions" },
+              { value: "logic", label: "Logic", hint: store.def.logic.length || undefined },
+            ]}
+          />
+          <Button type="button" variant="ghost" onClick={() => setHistoryOpen(true)}>
+            <Icon name="history" />
+            History
+          </Button>
           <PreviewButton
             // The preview renders the saved working definition, so it waits for the save like Publish does.
             disabled={store.saveState !== "saved" || hasConflict || pendingEdits}
@@ -478,7 +376,9 @@ export function Builder({
           />
         ) : null}
 
-        <Workspace
+        {view === "logic" ? (
+          <LogicView def={store.def} issuesByPath={store.issuesByPath} dispatch={dispatch} />
+        ) : <Workspace
           fill
           className="min-h-0 flex-1 p-4"
           startLabel="Outline"
@@ -490,11 +390,7 @@ export function Builder({
           pane={pane}
           onPaneChange={setPane}
           start={
-            /* Two scroll regions, not one. The outline is what grows with the form,
-               so it takes the scroll; the palette keeps its own below it, or it
-               leaves the screen the moment a form has more than a screenful of fields.
-               The scroller's -m-1 p-1 gives the suite focus ring (2px, 2px out) room
-               at its edges, where overflow would otherwise clip it, without moving a row. */
+            /* The scroller's -m-1 p-1 gives the focus ring room at its edges, where overflow would clip it. */
             <div className="flex h-full flex-col gap-3">
               <div className="-m-1 min-h-32 flex-1 overflow-y-auto p-1">
                 <DndContext
@@ -560,6 +456,9 @@ export function Builder({
               onRenamed={setDisplayFormName}
               customPresets={themePresets}
               installedFamilies={installedFamilies}
+              moreFonts={fontCatalog.filter((font) => !installedFamilies.includes(font.family))}
+              installFont={installFont}
+              onFontInstalled={(family) => setInstalledFamilies((current) => [...current, family].sort())}
               cssReport={store.cssReport}
               savePreset={savePreset}
               deletePreset={deletePreset}
@@ -573,15 +472,15 @@ export function Builder({
               dev={dev}
             />
           }
-        />
+        />}
       </section>
-      <QuickInsert
-        open={quickInsertOpen}
-        onOpenChange={setQuickInsertOpen}
-        definition={store.def}
-        selection={store.selection}
-        dispatch={dispatch}
-        select={store.select}
+      <HistoryDrawer
+        formId={formId}
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        // The restored draft is the server's: the editor starts again from it.
+        onRestored={() => window.location.replace(window.location.pathname)}
+        disabled={store.saveState !== "saved" || pendingEdits}
       />
     </>
   );

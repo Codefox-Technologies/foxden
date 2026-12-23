@@ -2,11 +2,8 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 /**
- * What the box's backups last did, as `deploy/backup.sh` stamps it on the recordings volume (`<STORAGE_DIR>/.backup/
- * <mode>.json`: `recordings` after each copy off the box, `verify` after each cryptcheck, `db` after each dump). The app
- * cannot see the box's `CAPE_RECORDINGS_REMOTE` — it is not passed to app or engine — so these stamps are the only
- * honest source for "are recordings copied off this server", which Admin used to answer from BACKUP_RCLONE_REMOTE
- * (the database dumps' remote). Read only; an absent or unreadable stamp is null, never a guess.
+ * The app cannot see the box's `CAPE_RECORDINGS_REMOTE`, so these stamps are the only honest source. An absent or
+ * unreadable one is null, never a guess.
  */
 export interface BackupStamps {
   recordings: { at: string; remote: string | null } | null;

@@ -25,13 +25,13 @@ export type OsId =
   | "amzn"
   | "unknown";
 
-export type PackageManager = "apt" | "dnf" | "yum" | "apk" | "pacman" | "none";
-export type InitSystem = "systemd" | "openrc" | "sysvinit" | "unknown";
+type PackageManager = "apt" | "dnf" | "yum" | "apk" | "pacman" | "none";
+type InitSystem = "systemd" | "openrc" | "sysvinit" | "unknown";
 export type Arch = "x86_64" | "aarch64" | "armv7l" | "unknown";
 export type Libc = "glibc" | "musl" | "unknown";
-export type ContainerEngine = "docker" | "podman" | "none";
-export type ComposeKind = "plugin" | "standalone" | "podman-compose" | "none";
-export type CgroupsVersion = "v1" | "v2" | "unknown";
+type ContainerEngine = "docker" | "podman" | "none";
+type ComposeKind = "plugin" | "standalone" | "podman-compose" | "none";
+type CgroupsVersion = "v1" | "v2" | "unknown";
 export type EgressState = "reachable" | "blocked" | "unknown";
 
 export interface OsInfo {
@@ -46,12 +46,12 @@ export interface ContainerRuntime {
   compose: { present: boolean; kind: ComposeKind };
 }
 
-export interface KernelInfo {
+interface KernelInfo {
   release: string | null;
   cgroupsVersion: CgroupsVersion;
 }
 
-export interface NetworkInfo {
+interface NetworkInfo {
   ipv4: boolean;
   ipv6: boolean;
   egressHttps: EgressState;
@@ -126,7 +126,7 @@ export function parseLibc(lddVersionOutput: string): Libc {
 }
 
 /** `/proc/1/comm` names PID 1, which is what actually runs the init. */
-export function parseInitSystem(procComm: string, systemctlPresent: boolean): InitSystem {
+function parseInitSystem(procComm: string, systemctlPresent: boolean): InitSystem {
   const t = procComm.trim().toLowerCase();
   if (t === "systemd" || systemctlPresent) return "systemd";
   if (t === "openrc-init" || t === "openrc") return "openrc";
@@ -135,7 +135,7 @@ export function parseInitSystem(procComm: string, systemctlPresent: boolean): In
 }
 
 /** Which package manager is on PATH, in family-discriminating order. */
-export function pickPackageManager(present: {
+function pickPackageManager(present: {
   apt: boolean;
   dnf: boolean;
   yum: boolean;
@@ -151,7 +151,7 @@ export function pickPackageManager(present: {
 }
 
 /** v2 = `/sys/fs/cgroup` is a `cgroup2fs` mount; v1 has the classic subdirs. */
-export function parseCgroupsVersion(mountsText: string): CgroupsVersion {
+function parseCgroupsVersion(mountsText: string): CgroupsVersion {
   const lines = mountsText.split("\n");
   const cgroup2 = lines.some((l) => / \/sys\/fs\/cgroup /.test(l) && / cgroup2 /.test(l));
   if (cgroup2) return "v2";

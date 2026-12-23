@@ -1,39 +1,19 @@
-import type { BrandIdentity } from "./brand";
-
 /**
- * The install's assistant identity, and the hand-off from a meeting's Ask to a
- * chat that lives somewhere else.
- *
- * An organisation that already runs one chat for everything (Acme Chat, in the
- * firm's platform) does not want a second, meeting-only chat inside Arctic
- * answering in a different voice. Two install settings turn that on, both
- * unset by default, and an install that sets neither is unchanged:
- *
- *  - `ASSISTANT_NAME` renames the in-meeting helper on screen (the Sidecar
- *    button and panel, the Ask action). Cosmetic.
- *  - `ASSISTANT_CHAT_URL` is the one value that cannot be derived from branding:
- *    where the other chat is. When set, the meeting's Ask tab opens that chat
- *    with the meeting attached, and the in-app Ask endpoint is switched off.
- *
- * Both are `CONFIG_FIELDS` entries, so they are saved with `set_install_config`
- * or Settings and only fall back to the environment of the same name for a box
- * provisioned before anyone opened Settings (lib/app-config-core.ts).
- *
- * Pure: no `server-only`, no database. The resolver takes the settings reader
- * as an argument so client code can import the builders from here.
+ * `ASSISTANT_NAME` only names the chat. `ASSISTANT_CHAT_URL` hands the meeting's Ask to that chat and switches
+ * the in-app Ask endpoint off. Both unset by default. Pure: the reader is an argument, so client code can
+ * import the builders.
  */
 
 export const ASSISTANT_NAME_KEY = "ASSISTANT_NAME";
 export const ASSISTANT_CHAT_URL_KEY = "ASSISTANT_CHAT_URL";
 
-/** One short label: it sits in a button and a panel title. */
-export const ASSISTANT_NAME_MAX = 40;
+const ASSISTANT_NAME_MAX = 40;
 
-/** The chat's page. Pinned, because the hand-off contract is defined against it. */
-export const ASSISTANT_CHAT_PATH = "/acme-chat";
+/** Pinned: the hand-off is defined against it. */
+const ASSISTANT_CHAT_PATH = "/acme-chat";
 
 /** What the chat calls a Acme meet meeting in `?attach=`. */
-export const ASSISTANT_ATTACH_KIND = "acmemeeting";
+const ASSISTANT_ATTACH_KIND = "acmemeeting";
 
 /** The most draft text the chat accepts (its Acme_CHAT_MAX_DRAFT_CHARS). */
 export const ASSISTANT_DRAFT_MAX = 4000;
@@ -51,10 +31,8 @@ export function assistantNameIssue(value: string): string | null {
 }
 
 /**
- * The chat URL must be an https page at exactly `/acme-chat`, with no
- * credentials, query or fragment of its own: the link built from it adds the
- * only query the contract defines, and anything else would be sent to that host
- * alongside a meeting id.
+ * https at exactly `/acme-chat`, with no credentials, query or fragment: anything else would be sent to that
+ * host beside a meeting id.
  */
 export function assistantChatUrlIssue(value: string): string | null {
   let url: URL;
@@ -78,9 +56,7 @@ export interface AssistantIdentity {
 }
 
 /**
- * Read both settings. A configured value that fails validation throws: the
- * save path refuses it, so only a hand-edited environment can reach here, and
- * hiding the hand-off (or rendering a link to a place nobody chose) would be a
+ * An invalid value throws: only a hand-edited environment can hold one, and hiding the hand-off would be a
  * silent fallback.
  */
 export function resolveAssistant(get: (key: string) => string | undefined): AssistantIdentity {
@@ -101,11 +77,8 @@ export function resolveAssistant(get: (key: string) => string | undefined): Assi
 }
 
 /**
- * The link that opens the chat on a meeting:
- * `<chat>?attach=acmemeeting:<meeting id>[&draft=<text>]`.
- *
- * The meeting id and draft are checked here as the chat checks them, so a bad
- * one fails in the caller's hands rather than as a refused page in another tab.
+ * `<chat>?attach=acmemeeting:<meeting id>[&draft=<text>]`. Checked here as the chat checks them, so a bad
+ * value fails at the caller.
  */
 export function assistantHandoffUrl(chatUrl: string, meetingId: string, draft?: string): string {
   const issue = assistantChatUrlIssue(chatUrl);
@@ -120,12 +93,4 @@ export function assistantHandoffUrl(chatUrl: string, meetingId: string, draft?: 
   url.searchParams.append("attach", `${ASSISTANT_ATTACH_KIND}:${meetingId}`);
   if (text) url.searchParams.set("draft", text);
   return url.toString();
-}
-
-/**
- * The Sidecar's name on screen: the assistant name when the install gave one,
- * the product's own wording otherwise.
- */
-export function sidecarName(brand: Pick<BrandIdentity, "name" | "assistantName">): string {
-  return brand.assistantName ?? `${brand.name} Sidecar`;
 }

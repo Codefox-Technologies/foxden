@@ -2,22 +2,25 @@
  * `foxden update --auto on|off|status`: the operator's switch for automatic
  * updates, and the one place that says what the loop is doing.
  *
- * The updater checks hourly for a newer build and applies it the same way
- * `foxden update` does: snapshot first, rolled back if the new build never
- * reports healthy (packages/updater/auto.sh). On a box installed earlier
- *  it is off until an operator says so, because an update restarts the
- * product; a new install is given it on by `foxden init`, which says so in its
- * plan and its hand-over (init/plan.ts `newInstall`). The switch is one `.env` key the
- * updater reads when it starts, so `on` is that key plus whatever it takes for
- * a sidecar to be running and reading it: started if it was not, recreated
- * alone if it was (the product itself is not touched). It is not reported as
- * on until the sidecar's own `/status` says its loop is armed.
+ * The box updater checks hourly for a newer build of each product that has it
+ * on, and applies it the same way `foxden update` does: snapshot first, rolled
+ * back if the new build never reports healthy (packages/updater/auto.sh). On a
+ * box installed earlier it is off until an operator says so, because
+ * an update restarts the product; a new install is given it on by `foxden install`,
+ * which says so in its plan and its hand-over (init/plan.ts `newInstall`). The
+ * switch is one key in the PRODUCT's `.env`, which the box updater re-reads on
+ * every tick: so `on` is that key and nothing else, unless there is no updater
+ * to read it (no secret, no box updater, a product still on its own old
+ * updater), in which case it is turned on first. Nothing is recreated for a
+ * switch. It is not reported as on until the updater's own `/status` says its
+ * loop is armed.
  *
  * Arctic is the exception. Its switch is a setting inside the app
  * (Settings → Updates), stored in its database; `ARCTIC_AUTO_UPDATE` in
  * `.env` is only the value the app starts from until a manager chooses
  * (products/arctic/lib/auto-update.ts), so that is what this writes there.
  */
+import { displayWord, plainName } from "../catalog.ts";
 import { seedEnv } from "../env/seed.ts";
 import { readEnvValues } from "../env/parse.ts";
 import type { Manifest } from "../manifest/schema.ts";
@@ -27,19 +30,11 @@ import type { Capabilities } from "../term/capabilities.ts";
 import { emitJson, failJson, note } from "../term/json.ts";
 import { stripEscapes } from "../term/untrusted.ts";
 import { AUTO_UPDATE_WORDS } from "@codefox/shared/updates/words.ts";
-import { ARCTIC_APP_ID, TAG_PATTERN, journalWords, shortTag, status, updaterBusy, type AutoState, type UpdaterJournal } from "../updater/client.ts";
-import {
-  anyGap,
-  declaresAutoImage,
-  describeGaps,
-  enableSidecar,
-  recreateUpdater,
-  waitForSidecar,
-  type UpdaterGaps,
-} from "../updater/enable.ts";
+import { ARCTIC_APP_ID, TAG_PATTERN, journalWords, shortTag, status, type AutoState, type UpdaterJournal } from "../updater/client.ts";
+import { anyGap, describeGaps, enableUpdater, waitForUpdater, type UpdaterGaps } from "../updater/enable.ts";
 import { NOT_READY_EXIT_CODE } from "./runner-failure.ts";
-import { busyRestartRefusal } from "./update-busy.ts";
-import { loginRefusal } from "./update-login.ts";
+import { busyAppRefusal } from "./update-busy.ts";
+import { dockerSaid, loginRefusal } from "./update-login.ts";
 import type { UpdateOutcome } from "./update-all.ts";
 
 /** The `.env` key packages/updater/config.sh reads. */
@@ -65,7 +60,7 @@ export interface AutoInput {
   pollIntervalMs: number;
   /** A fresh secret, called only when one has to be written. */
   newSecret: () => string;
-  /** The 40-hex build the app serves, or null: the sidecar is started at it. */
+  /** The 40-hex build the app serves, or null: the updater is started at it. */
   served: () => Promise<string | null>;
   /** `:latest`'s commit sha, or null when it cannot be read, only for the pin warning. */
   latest: () => Promise<string | null>;
@@ -91,46 +86,32 @@ export async function setAutoUpdate(input: AutoInput): Promise<number> {
   const word = on ? "on" : "off";
   const value = on ? "1" : "0";
   const unchanged = settingOf(env, AUTO_UPDATE_KEY) === value;
-  // Only the container matters here: a stale image or a missing profile line
-  // is `foxden update`'s business, and the key is read either way.
   const running = !input.gaps.container;
-  // On with no sidecar running (or no secret, or no profile) is a switch that
-  // nothing reads: the case that used to print "on" and never check.
+  // On with no updater reading it (no secret, no box updater, a product still on its own old updater) is a switch that
+  // nothing reads: the case that used to print "on" and never check. A stale image is `foxden update`'s business.
   const startGaps: UpdaterGaps = { ...input.gaps, image: false };
   const needsEnable = on && anyGap(startGaps);
   const base = { product: manifest.id, host: input.host, autoUpdate: on };
 
   // Cape rolls only when a person runs `foxden update`: an unattended roll would cut live calls. Said as that, not as
   // a stale file (soft-launch test: it told the operator to re-stage, which could never switch it on).
-  if (on && manifest.updater?.manualOnly === true) {
-    failJson(json, `foxden update: ${manualOnlyWhy(manifest.name)}\n  → foxden update --product ${manifest.id}   when nobody is on a call`, {
+  if (on && updater.manualOnly === true) {
+    failJson(json, `foxden update: ${manualOnlyWhy(manifest.title)}\n  → foxden update ${manifest.word}   when nobody is on a call`, {
       extra: { ...base, changed: false, manualOnly: true },
       caps,
     });
     return NOT_READY_EXIT_CODE;
   }
 
-  if (on && !(await declaresAutoImage(input.fs, input.installDir, manifest))) {
-    failJson(
-      json,
-      `foxden update: the compose file staged for ${manifest.name} names no image for automatic updates to follow, so the updater would start and never check.\n` +
-        "  It was staged before automatic updates existed.\n" +
-        `  → foxden init --products ${manifest.id}   stage the current files (the data stays)`,
-      { extra: { ...base, changed: false }, caps },
-    );
-    return NOT_READY_EXIT_CODE;
-  }
-
   const steps = [
     ...(unchanged ? [] : [`set ${AUTO_UPDATE_KEY}=${value} in .env`]),
-    ...(needsEnable ? describeGaps(startGaps, updater.secretEnv) : []),
-    ...(!needsEnable && running && !unchanged ? ["recreate the updater container (the product keeps running)"] : []),
+    ...(needsEnable ? describeGaps(startGaps, manifest) : []),
   ];
 
   if (input.dryRun) {
     if (json) emitJson({ ...base, dryRun: true, changed: steps.length > 0, steps });
     else {
-      note(`foxden update --auto ${word} --dry-run: ${manifest.name}`, undefined, caps);
+      note(`foxden update --auto ${word} --dry-run: ${manifest.title}`, undefined, caps);
       if (steps.length === 0) note(`  → automatic updates are already ${word}; nothing would change.`, undefined, caps);
       for (const step of steps) note(`  would    ${step}`, undefined, caps);
     }
@@ -140,22 +121,9 @@ export async function setAutoUpdate(input: AutoInput): Promise<number> {
 
   if (steps.length === 0) {
     if (json) emitJson({ ...base, changed: false, steps });
-    else note(`foxden update: automatic updates are already ${word} for ${manifest.name}.`, undefined, caps);
+    else note(`foxden update: automatic updates are already ${word} for ${manifest.title}.`, undefined, caps);
     input.onOutcome?.("unchanged");
     return 0;
-  }
-
-  if (running) {
-    // Recreating the updater mid-update would kill the sequence that is
-    // rolling the product: the one moment its rollback matters.
-    const busy = await updaterBusy(input.runner, manifest, env);
-    if (busy) {
-      return failJson(
-        json,
-        busyRestartRefusal(manifest, busy, "so the updater cannot be restarted to take the new setting.", `foxden update --auto ${word}`),
-        { extra: { ...base, changed: false, journal: busy }, code: 1, caps },
-      );
-    }
   }
 
   if (!unchanged) await seedEnv(input.fs, input.envPath, [{ key: AUTO_UPDATE_KEY, value }]);
@@ -164,25 +132,25 @@ export async function setAutoUpdate(input: AutoInput): Promise<number> {
   if (on && TAG_PATTERN.test(pinned)) {
     const latest = await input.latest();
     if (latest !== null && latest !== pinned) {
-      note(`foxden update: .env pins TAG=${shortTag(pinned)}, and :latest is ${shortTag(latest)}; the first check moves ${manifest.name} to it.`, undefined, caps);
+      note(`foxden update: .env pins TAG=${shortTag(pinned)}, and :latest is ${shortTag(latest)}; the first check moves ${manifest.title} to it.`, undefined, caps);
     }
   }
 
-  // Off with no sidecar running: the key is all there is to change.
+  // Off with no updater running: the key is all there is to change.
   if (!running && !needsEnable) {
     if (json) emitJson({ ...base, changed: true, steps, auto: null });
-    else note(`foxden update: ${manifest.name} ${AUTO_UPDATE_WORDS.off}. Updates happen only when you run \`foxden update\`.`, undefined, caps);
+    else note(`foxden update: ${manifest.title} ${AUTO_UPDATE_WORDS.off}. Updates happen only when you run \`foxden update\`.`, undefined, caps);
     input.onOutcome?.("applied");
     return 0;
   }
 
-  // The sidecar comes up as the build the app serves: every build publishes
-  // the updater at its own commit, and an older `.env` pin may predate the
-  // loop. Unknown falls back to the pin, which compose reads anyway.
-  const tag = (await input.served()) ?? (TAG_PATTERN.test(pinned) ? pinned : null);
+  // The updater re-reads the key on its next tick, so a running one is not touched. One that has to be started or
+  // moved comes up as the build the app serves: every build publishes the updater at its own commit, and an older
+  // `.env` pin may predate the loop. Unknown falls back to the pin, which compose reads anyway.
   let secret = (env.get(updater.secretEnv) ?? "").trim();
   if (needsEnable) {
-    const enabled = await enableSidecar({
+    const tag = (await input.served()) ?? (TAG_PATTERN.test(pinned) ? pinned : null);
+    const enabled = await enableUpdater({
       fs: input.fs,
       runner: input.runner,
       manifest,
@@ -193,53 +161,70 @@ export async function setAutoUpdate(input: AutoInput): Promise<number> {
       newSecret: startGaps.secret ? input.newSecret() : "",
       tag,
       pollIntervalMs: input.pollIntervalMs,
-      force: running && !unchanged,
     });
-    if (!enabled.ok) return enableFailed(input, enabled.step, enabled.detail, value);
+    if (!enabled.ok) {
+      if (enabled.step === "busy") {
+        return failJson(
+          json,
+          busyAppRefusal(
+            enabled.appId === updater.appId ? manifest.title : enabled.appId,
+            enabled.journal,
+            `so ${enabled.legacy ? `${manifest.title}'s own updater cannot be removed` : "the updater cannot be recreated"} to turn automatic updates on.`,
+            `foxden update --auto ${word}`,
+          ),
+          { extra: { ...base, changed: !unchanged, journal: enabled.journal }, code: 1, caps },
+        );
+      }
+      return enableFailed(input, enabled.step, enabled.detail, value);
+    }
     secret = enabled.secret;
-  } else {
-    const up = await recreateUpdater(input.fs, input.runner, manifest, input.installDir, tag);
-    if (up.code !== 0) return enableFailed(input, "up", up.stderr.trim(), value);
   }
 
   // A state dir outlives its container, so the first answer can still carry
-  // the previous run's report; wait for this one's. A sidecar that reports no
+  // the previous run's report; wait for this one's. An updater that reports no
   // `auto` at all predates the report and is taken at its first answer.
-  const journal = await waitForSidecar(input.runner, manifest.stack.name, secret, updater, input.pollIntervalMs, (j) => j.auto === undefined || j.auto.on === on);
+  const journal = await waitForUpdater(input.runner, updater.appId, secret, input.pollIntervalMs, (j) => j.auto === undefined || j.auto.on === on);
   if (!journal) return enableFailed(input, "ready", "", value);
   const auto = journal.auto;
-  if (auto && auto.on !== on) {
+  // The loop says why when it refuses to arm; a report that merely has not caught up is picked up on its next tick.
+  if (auto && auto.on !== on && auto.reason) {
     return failJson(
       json,
-      `foxden update: ${AUTO_UPDATE_KEY}=${value} is written and the updater restarted, but it reports automatic updates ${auto.on ? "on" : "off"}${auto.reason ? `: ${stripEscapes(auto.reason)}` : ""}.\n` +
-        `  → foxden logs ${updater.container}   says why`,
+      `foxden update: ${AUTO_UPDATE_KEY}=${value} is written, but the updater reports automatic updates ${auto.on ? "on" : "off"}: ${stripEscapes(auto.reason)}.\n` +
+        `  → foxden logs updater   says why`,
       { extra: { ...base, changed: true, steps, auto }, code: 1, caps },
     );
   }
 
   if (json) emitJson({ ...base, changed: true, steps, auto: auto ?? null });
   else if (on) {
-    note(`foxden update: ${manifest.name} now ${AUTO_UPDATE_WORDS.on}. Each hour the updater looks for a newer build and applies it (snapshot first, rolled back if it does not come up healthy).`, undefined, caps);
+    note(`foxden update: ${manifest.title} now ${AUTO_UPDATE_WORDS.on}. Each hour the updater looks for a newer build and applies it (snapshot first, rolled back if it does not come up healthy).`, undefined, caps);
     note(`  A build that failed here is not retried; the next one is. \`foxden update --auto\` shows the last check.`, undefined, caps);
     if (!auto) {
       note(`  This updater does not report its checks yet. \`foxden update\` moves it to the newest build, which does.`, undefined, caps);
+    } else if (auto.on !== on) {
+      note(`  The updater has not reported the change yet; it reads .env on its next tick.`, undefined, caps);
     }
   } else {
-    note(`foxden update: ${manifest.name} ${AUTO_UPDATE_WORDS.off}. Updates happen only when you run \`foxden update\`.`, undefined, caps);
+    note(`foxden update: ${manifest.title} ${AUTO_UPDATE_WORDS.off}. Updates happen only when you run \`foxden update\`.`, undefined, caps);
   }
   input.onOutcome?.("applied");
   return 0;
 }
 
-function enableFailed(input: AutoInput, step: "login" | "up" | "ready", detail: string, value: string): number {
-  const { manifest, updater, caps } = input;
+function enableFailed(input: AutoInput, step: "login" | "up" | "ready" | "remove" | "files", detail: string, value: string): number {
+  const { manifest, caps } = input;
   // A failed sign-in never started the updater, so its logs have nothing to say.
   const why =
     step === "login"
       ? loginRefusal(manifest, input.env, detail, `foxden update --auto ${input.on ? "on" : "off"}`).text
       : step === "up"
-        ? `the updater container did not start.${detail ? ` ${stripEscapes(detail)}` : ""}\n  → foxden logs ${updater.container}   says why`
-        : `the updater container came up but did not answer.\n  → foxden logs ${updater.container}   says why`;
+        ? `what updates the apps could not start${detail ? `: ${dockerSaid(detail)}` : "."}\n  → foxden logs updater   says why`
+        : step === "files"
+          ? stripEscapes(detail)
+          : step === "remove"
+            ? `${manifest.title}'s own updater container could not be removed.${detail ? ` ${stripEscapes(detail)}` : ""}\n  → foxden update --auto ${input.on ? "on" : "off"}   again once it can`
+            : `the updater container came up but did not answer.\n  → foxden logs updater   says why`;
   return failJson(
     input.json,
     `foxden update: ${AUTO_UPDATE_KEY}=${value} is written, but ${why}`,
@@ -259,9 +244,9 @@ async function seedArctic(input: AutoInput): Promise<number> {
 
   if (input.dryRun || unchanged) {
     if (json) emitJson({ ...base, ...(input.dryRun ? { dryRun: true } : {}), changed: steps.length > 0, steps });
-    else if (unchanged) note(`foxden update: ${ARCTIC_AUTO_UPDATE_KEY} is already ${value} for ${manifest.name}.`, undefined, caps);
+    else if (unchanged) note(`foxden update: ${ARCTIC_AUTO_UPDATE_KEY} is already ${value} for ${manifest.title}.`, undefined, caps);
     else {
-      note(`foxden update --auto ${on ? "on" : "off"} --dry-run: ${manifest.name}`, undefined, caps);
+      note(`foxden update --auto ${on ? "on" : "off"} --dry-run: ${manifest.title}`, undefined, caps);
       for (const step of steps) note(`  would    ${step}`, undefined, caps);
     }
     input.onOutcome?.(input.dryRun && !unchanged ? "planned" : "unchanged");
@@ -271,8 +256,8 @@ async function seedArctic(input: AutoInput): Promise<number> {
   await seedEnv(input.fs, input.envPath, [{ key: ARCTIC_AUTO_UPDATE_KEY, value }]);
   if (json) emitJson({ ...base, changed: true, steps });
   else {
-    note(`foxden update: ${ARCTIC_AUTO_UPDATE_KEY}=${value} is set for ${manifest.name}. It is where the app starts from: once a manager chooses in ${manifest.name}, that choice wins.`, undefined, caps);
-    note(`  → foxden restart --product ${manifest.id}   ${manifest.name} reads it when it starts`, undefined, caps);
+    note(`foxden update: ${ARCTIC_AUTO_UPDATE_KEY}=${value} is set for ${manifest.title}. It is where the app starts from: once a manager chooses in ${manifest.title}, that choice wins.`, undefined, caps);
+    note(`  → foxden restart ${manifest.word}   ${manifest.title} reads it when it starts`, undefined, caps);
     if (on && anyGap({ ...input.gaps, image: false })) {
       note("  → foxden update   turn the updater on; the app's hourly check goes through it", undefined, caps);
     }
@@ -285,27 +270,28 @@ async function seedArctic(input: AutoInput): Promise<number> {
  * `.env` (launch test: it asked for `--product`, and `--all` refused). `--product` reads one in full. */
 export async function autoStatusAll(input: { manifests: readonly Manifest[]; fs: FsPort; caps: Capabilities; json: boolean }): Promise<number> {
   const { manifests, fs, caps, json } = input;
-  const rows: Array<{ product: string; name: string; setting: "on" | "off" | null; why?: string }> = [];
+  const rows: Array<{ product: string; setting: "on" | "off" | null; why?: string }> = [];
   for (const manifest of manifests) {
     const updater = manifest.updater;
     const envPath = `${manifest.installDir}/.env`;
     const env = (await fs.exists(envPath)) ? readEnvValues(await fs.readFile(envPath)) : new Map<string, string>();
-    const { id: product, name } = manifest;
-    if (!updater) rows.push({ product, name, setting: null, why: "no updater: foxden update does not drive it" });
-    else if (updater.manualOnly === true) rows.push({ product, name, setting: "off", why: manualOnlyWhy(name).replace(`${name} is `, "") });
+    const product = manifest.id;
+    const name = plainName(product);
+    if (!updater) rows.push({ product, setting: null, why: "no updater: foxden update does not drive it" });
+    else if (updater.manualOnly === true) rows.push({ product, setting: "off", why: manualOnlyWhy(name).replace(`${name} is `, "") });
     else if (updater.appId === ARCTIC_APP_ID) {
       const setting = settingOf(env, ARCTIC_AUTO_UPDATE_KEY) === "1" ? "on" : "off";
-      rows.push({ product, name, setting, why: `the first setting; a manager's choice in ${name} wins` });
-    } else rows.push({ product, name, setting: settingOf(env, AUTO_UPDATE_KEY) === "1" ? "on" : "off" });
+      rows.push({ product, setting, why: `the first setting; a manager's choice in ${name} wins` });
+    } else rows.push({ product, setting: settingOf(env, AUTO_UPDATE_KEY) === "1" ? "on" : "off" });
   }
   if (json) {
-    emitJson({ products: rows.map(({ name: _name, ...row }) => row) });
+    emitJson({ products: rows });
     return 0;
   }
-  const pad = Math.max(...rows.map((r) => r.name.length));
-  note("foxden update --auto: automatic updates on this server", undefined, caps);
-  for (const r of rows) note(`  ${r.name.padEnd(pad)}  ${(r.setting ?? "-").padEnd(3)}${r.why ? `  ${r.why}` : ""}`, undefined, caps);
-  note("  → foxden update --auto status --product <name>   what one product's updater last saw and did", undefined, caps);
+  const pad = Math.max(...rows.map((r) => plainName(r.product).length));
+  note("Updates itself as soon as a version is out:", undefined, caps);
+  for (const r of rows) note(`  ${plainName(r.product).padEnd(pad)}  ${(r.setting ?? "-").padEnd(3)}${r.why ? `  ${r.why}` : ""}`, undefined, caps);
+  note(`  → foxden update --auto status ${displayWord(rows[0]!.product)}   what its updater last saw and did`, undefined, caps);
   return 0;
 }
 
@@ -321,7 +307,7 @@ export interface AutoStatusInput {
 }
 
 /** `--auto` alone: the setting, what the loop last saw and decided, and the
- * last update the sidecar ran: read, never changed. */
+ * last update the updater ran: read, never changed. */
 export async function autoStatus(input: AutoStatusInput): Promise<number> {
   const { manifest, updater, env, caps, json } = input;
   const arctic = updater.appId === ARCTIC_APP_ID;
@@ -329,7 +315,7 @@ export async function autoStatus(input: AutoStatusInput): Promise<number> {
   const setting = settingOf(env, key) === "1" ? "on" : "off";
   const secret = (env.get(updater.secretEnv) ?? "").trim();
   const journal: UpdaterJournal | null =
-    !input.gaps.container && secret ? await status(input.runner, manifest.stack.name, secret, updater.container, updater.appId) : null;
+    !input.gaps.container && secret ? await status(input.runner, updater.appId, secret) : null;
   const auto: AutoState | null = journal?.auto ?? null;
   const last = journal && journal.state !== "idle" ? lastRun(journal) : null;
 
@@ -337,8 +323,8 @@ export async function autoStatus(input: AutoStatusInput): Promise<number> {
     emitJson({ product: manifest.id, host: input.host, setting, key, ...(arctic ? { seedOnly: true } : {}), auto, last });
     return 0;
   }
-  note(`foxden update --auto: ${manifest.name}`, undefined, caps);
-  note(`  setting  ${setting}  (${key} in .env${arctic ? `; a manager's choice in ${manifest.name} wins` : ""})`, undefined, caps);
+  note(`foxden update --auto: ${manifest.title}`, undefined, caps);
+  note(`  setting  ${setting}  (${key} in .env${arctic ? `; a manager's choice in ${manifest.title} wins` : ""})`, undefined, caps);
   if (!journal) {
     note(`  updater  not answering${input.gaps.container ? " (not running)" : ""}`, undefined, caps);
     if (setting === "on") note("  → foxden update   turn the updater on", undefined, caps);

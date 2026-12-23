@@ -94,10 +94,9 @@ With more than one recipient, **Signing order** shows in the builder. Choose:
 1. Select **Send for signature**. The **Review and send** panel opens.
 2. Check the **Signing order**.
 3. Under **Email**, change the **Subject** if you want (it starts as `Please sign: <document name>`, and goes
-   to everyone you invite, approvers and viewers too), and add a **Message** for the invitation. When AI is on in
-   Foxden Admin, **Suggest** drafts both for you to edit.
+   to everyone you invite, approvers and viewers too), and add a **Message** for the invitation.
 4. Under **Security**, choose how signers prove who they are (see below).
-5. Under **Reminders and expiry**, set the reminders and an optional **Signing deadline** (see below).
+5. Under **Deadline**, set an optional **Signing deadline** (see below).
 6. Select **Send**.
 
 The document becomes **Out for signature** and Corsac emails each person whose turn it is. After that it cannot be
@@ -114,13 +113,13 @@ edited. To change it, void it and send a new one.
 - **Signers may delegate**: a signer who has not started can hand their part to someone else, with a reason. You are
   told, and the certificate records it.
 
-### Set reminders and a deadline
+### Reminders and the deadline
 
-- **Days between reminders** and **Maximum reminders per signer**: Corsac reminds a signer who has not finished.
-  Leave them blank to use your company's defaults (every 3 days, at most 5, unless someone who can manage Corsac
-  changed them). Type `0` days to turn reminders off for this document.
-- **Signing deadline**: the date and time the document expires. Leave it blank for no deadline. When it passes, the
-  document becomes **Expired** and is sealed as expired.
+Corsac reminds a signer who has not finished, on your company's schedule: every 3 days, at most 5 times, unless someone
+who can manage Corsac changed it on the **Signing** settings page.
+
+**Signing deadline** is the date and time the document expires. Leave it blank for no deadline. When it passes, the
+document becomes **Expired** and is sealed as expired.
 
 ## Troubleshooting
 

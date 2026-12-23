@@ -6,10 +6,8 @@ import { boundedArray } from "../validation/bounded-array-v4.ts";
  * Its second half, below, is the other direction: Library's deal rooms asking about a Fennec deal and
  * telling Fennec what happened in the room.
  *
- * - **One door on Library's origin,** {@link LIBRARY_FENNEC_PATH}, for every message, told apart by
- *   `type`. Each is a POST signed over `${timestamp}.${body}` with the pair's one secret,
- *   `LIBRARY_FENNEC_SECRET` (`libraryFennecShape`), inside the suite's 300 s window: a move hands Library
- *   file references, so a replayed one matters.
+ * - **One message,** `client.file`, told apart by `type`, signed with the pair's one secret, `LIBRARY_FENNEC_SECRET`,
+ *   through the suite door (`../suite/door.ts`).
  * - **The envelope's `orgId` names the Library organisation** (`org_<domain>`, `orgIdForDomain` of
  *   Fennec's first sign-in domain). Library refuses one it does not have.
  * - **`id` is the event's own,** the same on every retry of it. Library keeps the ids it has seen, so a
@@ -27,18 +25,25 @@ import { boundedArray } from "../validation/bounded-array-v4.ts";
  */
 
 import { z } from "zod/v4";
+import { originFor } from "../apps/registry.ts";
 import { codeShapedId, fileRefSchema } from "./events.ts";
-import { DEFAULT_MAX_SKEW_SECONDS, TIMESTAMP_HEADER } from "./feed-client.ts";
-import { SIGNATURE_HEADER, signBody, signedBodyPayload, verifySignature } from "./hmac.ts";
 
 export const LIBRARY_FENNEC_VERSION = 1 as const;
-
-/** On Library's origin: every message Fennec sends. */
-export const LIBRARY_FENNEC_PATH = "/api/suite/fennec";
 
 /** On Library's origin: a Fennec company's client space, where Fennec's client record links. */
 export function libraryClientSpacePath(companyId: string): string {
   return `/clients/${encodeURIComponent(companyId)}`;
+}
+
+/**
+ * "Open in Vulpes", wherever a product names a Fennec company (a caller in Cape, a visitor in Culpeo): that
+ * company's client space, built from Library's configured origin and the id, never from a URL a peer's answer
+ * carried. Null with no company id or no http(s) Library origin, and then no link is drawn.
+ */
+export function libraryClientSpaceUrl(companyId: string | null | undefined, env: Record<string, string | undefined> = process.env): string | null {
+  if (!companyId) return null;
+  const origin = originFor("library", env);
+  return origin ? `${origin}${libraryClientSpacePath(companyId)}` : null;
 }
 
 /** On Fennec's origin: one document version's bytes, served to Library alone. */
@@ -138,17 +143,99 @@ export const fennecDocumentMoveSchema = z.object({
 
 export type FennecDocumentMove = z.infer<typeof fennecDocumentMoveSchema>;
 
-/** Every message on {@link LIBRARY_FENNEC_PATH}. */
+/** The most accounts one message names, and the most people one account carries. */
+export const LIBRARY_ACCOUNTS_MAX = 200;
+export const LIBRARY_ACCOUNT_PEOPLE_MAX = 50;
+
+/** An address a person signs in with, as an account's people are named. A sender leaves out one this does not take. */
+export const libraryAccountEmailSchema = z.string().trim().toLowerCase().email().max(320);
+
+/**
+ * Who works on each account: the person who owns the company in Fennec, and those who own a deal with it that is not
+ * lost, by the address they sign in with. Library lets them edit the company's client space while they do, where
+ * everyone in the organisation can already read it; it opens no space to anyone.
+ *
+ * Each account is said whole, never as a change: a person who is not named any more works on it no more, and nobody
+ * named means nobody does. `emittedAt` is when Fennec read them, so an older message arriving late changes nothing.
+ * An older Library refuses the type (`invalid_body`), and Fennec keeps what it had to say until it is taken.
+ */
+export const fennecAccountPeopleSchema = z.object({
+  ...envelope,
+  type: z.literal("fennec.account.people"),
+  accounts: boundedArray(z.object({ companyId: codeShapedId(120), people: boundedArray(libraryAccountEmailSchema, LIBRARY_ACCOUNT_PEOPLE_MAX) }), LIBRARY_ACCOUNTS_MAX, 1),
+});
+
+export type FennecAccountPeople = z.infer<typeof fennecAccountPeopleSchema>;
+
+/** Library's 2xx to {@link fennecAccountPeopleSchema}. */
+export const libraryAccountPeopleAnswerSchema = z.object({ outcome: z.literal("taken") });
+export type LibraryAccountPeopleAnswer = z.infer<typeof libraryAccountPeopleAnswerSchema>;
+
+/**
+ * What Library holds for one client or one deal, asked as its page opens in Fennec and never kept there: the client's
+ * space with its newest pages, and the rooms linked to the deal. Asked for the person looking (`viewerEmail`), and Library's own
+ * access rules decide every line, so they see what Library would show them.
+ */
+export const fennecClientShelfSchema = z.object({
+  ...envelope,
+  type: z.literal("fennec.client.shelf"),
+  companyId: codeShapedId(120).nullable(),
+  /** The deal whose rooms are asked for; null for the client's space alone. */
+  dealId: codeShapedId(120).nullable(),
+  viewerEmail: z.string().trim().toLowerCase().email().max(320),
+});
+
+export type FennecClientShelf = z.infer<typeof fennecClientShelfSchema>;
+
+/** Everything `client.file` carries. */
 export const fennecToLibrarySchema = z.discriminatedUnion("type", [
   fennecCompanyCreatedSchema,
   fennecCompanyRenamedSchema,
   fennecCompanyMergedSchema,
   fennecCompanyDeletedSchema,
   fennecDocumentMoveSchema,
+  fennecAccountPeopleSchema,
+  fennecClientShelfSchema,
 ]);
 
 export type FennecToLibrary = z.infer<typeof fennecToLibrarySchema>;
-export type FennecCompanyEvent = Exclude<FennecToLibrary, FennecDocumentMove>;
+export type FennecCompanyEvent = Exclude<FennecToLibrary, FennecDocumentMove | FennecAccountPeople | FennecClientShelf>;
+
+/** How many of the client space's pages, and of the deal's rooms, one answer lists. */
+export const LIBRARY_SHELF_PAGES_MAX = 8;
+export const LIBRARY_SHELF_ROOMS_MAX = 20;
+
+/** A link to Library's own pages: only ever http(s), and the caller checks the origin before it draws one. */
+const libraryUrl = z.string().max(2000).url().refine((v) => /^https?:\/\//i.test(v), "http_url_expected");
+
+/** Where a room is: not published yet, open to its people, or past the day it closes. */
+export const LIBRARY_ROOM_STATES = ["draft", "published", "closed"] as const;
+
+export const libraryClientShelfAnswerSchema = z.discriminatedUnion("state", [
+  /** The person has no place in Library: said before anything else is looked at. */
+  z.object({ state: z.literal("no_access") }),
+  z.object({
+    state: z.literal("found"),
+    /** The client's space, or null when it has none or the person cannot open it: one answer for both. */
+    space: z
+      .object({
+        name: z.string().max(300),
+        url: libraryUrl,
+        /** Whether they may add and change pages there. */
+        edits: z.boolean(),
+        /** Its newest pages, the last changed first, and how many there are in all. */
+        pages: boundedArray(z.object({ id: codeShapedId(120), title: z.string().max(300), url: libraryUrl, changedAt: z.string().datetime() }), LIBRARY_SHELF_PAGES_MAX),
+        total: z.number().int().min(0),
+      })
+      .nullable(),
+    /** The deal's rooms the person may see in Library, the newest first. */
+    rooms: boundedArray(
+      z.object({ id: codeShapedId(120), name: z.string().max(200), url: libraryUrl, state: z.enum(LIBRARY_ROOM_STATES), /** The people it was made for, links taken back aside. */ people: z.number().int().min(0) }),
+      LIBRARY_SHELF_ROOMS_MAX,
+    ),
+  }),
+]);
+export type LibraryClientShelfAnswer = z.infer<typeof libraryClientShelfAnswerSchema>;
 
 /** What Library did with a company event. A 2xx with this body is delivered; anything else is tried again. */
 export const LIBRARY_COMPANY_OUTCOMES = [
@@ -283,34 +370,12 @@ export function buildFennecDocumentMove(input: {
   });
 }
 
-/** The headers for one POST of exactly `body` to {@link LIBRARY_FENNEC_PATH}. */
-export function signFennecToLibrary(body: string, secret: string, now: () => Date = () => new Date()): Record<string, string> {
-  const timestamp = Math.floor(now().getTime() / 1000).toString();
-  return {
-    "content-type": "application/json",
-    [TIMESTAMP_HEADER]: timestamp,
-    [SIGNATURE_HEADER]: signBody(signedBodyPayload(timestamp, body), secret),
-  };
+export function buildFennecAccountPeople(input: { orgId: string; id: string; accounts: FennecAccountPeople["accounts"]; emittedAt: Date }): FennecAccountPeople {
+  return fennecAccountPeopleSchema.parse({ ...stamp(input.orgId, input.id, input.emittedAt), type: "fennec.account.people", accounts: input.accounts });
 }
 
-export type VerifyFennecToLibraryResult = { ok: true } | { ok: false; code: "bad_timestamp" | "stale_request" | "bad_signature" };
-
-/** Over the RAW body, before it is parsed. Never throws: a bad format and a bad key read the same. */
-export function verifyFennecToLibrary(input: {
-  rawBody: string;
-  headers: { get(name: string): string | null };
-  secret: string;
-  now?: () => Date;
-}): VerifyFennecToLibraryResult {
-  const { rawBody, headers, secret, now = () => new Date() } = input;
-  const timestamp = headers.get(TIMESTAMP_HEADER);
-  if (!timestamp || !/^\d+$/.test(timestamp)) return { ok: false, code: "bad_timestamp" };
-  const skew = Math.abs(Math.floor(now().getTime() / 1000) - Number(timestamp));
-  if (!Number.isFinite(skew) || skew > DEFAULT_MAX_SKEW_SECONDS) return { ok: false, code: "stale_request" };
-  if (!verifySignature(signedBodyPayload(timestamp, rawBody), secret, headers.get(SIGNATURE_HEADER))) {
-    return { ok: false, code: "bad_signature" };
-  }
-  return { ok: true };
+export function buildFennecClientShelf(input: { orgId: string; id: string; companyId: string | null; dealId: string | null; viewerEmail: string }): FennecClientShelf {
+  return fennecClientShelfSchema.parse({ ...stamp(input.orgId, input.id, new Date()), type: "fennec.client.shelf", companyId: input.companyId, dealId: input.dealId, viewerEmail: input.viewerEmail });
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -320,27 +385,20 @@ export function verifyFennecToLibrary(input: {
 // A Library room linked to a Fennec deal (`rooms.fennec_deal_id`) asks Fennec about the deal and tells it
 // what happened in the room, with the same pair secret, signed the same way, in the other direction.
 //
-// - **Lookups, answered in the request,** on {@link FENNEC_LIBRARY_LOOKUP_PATH}: the deal's facts (its
+// - **Lookups, answered in the request** (`room.lookup`): the deal's facts (its
 //   company, its contacts as suggested invitees, its owner, the paper kinds its pipeline lists), the state
 //   of the deal's own document of one kind, the company's brand kit, and the outsider-delivery decision
 //   (./outsider-delivery.ts) for the signing link. Fennec decides the document's state "however it was
 //   recorded": a completed paper of that kind, or a live `<kind>_signed` milestone where the deal's
 //   pipeline lists that step; a voided paper or a voided milestone is not signed.
-// - **Events, stored and processed by Fennec's worker,** on {@link FENNEC_LIBRARY_EVENTS_PATH}: a visit
+// - **Events, stored and processed by Fennec's worker** (`room.tell`): a visit
 //   (one timeline entry per visit, updated in place, worded as the old data room's note), a question (a
 //   task, due today on Fennec's business clock), and a version published to a room (recorded on the deal
 //   only while Fennec keeps its own documents). `id` is the event's own, the same on every retry, and
 //   Fennec takes each id once.
 // - **The words are rendered here, once:** {@link renderRoomVisitNote} and {@link renderRoomQuestionTask},
 //   ported line for line from the old room's `noteBody` and its question task
-//   (`tools/data-room/lib/app.mjs` on `sales/data-room`), held to it by the golden fixture
-//   `fixtures/library-fennec-room-visit.json`, so the founder reads the same lines in Fennec as before.
-
-/** On Fennec's origin: Library's lookups, answered in the request. */
-export const FENNEC_LIBRARY_LOOKUP_PATH = "/api/suite/library";
-
-/** On Fennec's origin: Library's events, taken once each and processed by Fennec's worker. */
-export const FENNEC_LIBRARY_EVENTS_PATH = "/api/webhooks/library";
+//   (`tools/data-room/lib/app.mjs` on `sales/data-room`), so the founder reads the same lines in Fennec as before.
 
 /** On Library's origin: a new room for a Fennec deal, where the deal's room card links. */
 export function libraryNewRoomPath(dealId: string): string {
@@ -551,10 +609,6 @@ export const fennecBrandKitAnswerSchema = z.union([
 
 export type FennecBrandKitAnswer = z.infer<typeof fennecBrandKitAnswerSchema>;
 
-/** Fennec's refusals of a lookup or an event itself, as `{ error: <code> }`. */
-export const FENNEC_LIBRARY_ERRORS = ["not_configured", "bad_timestamp", "stale_request", "bad_signature", "invalid_body", "unknown_org"] as const;
-export type FennecLibraryError = (typeof FENNEC_LIBRARY_ERRORS)[number];
-
 const room = z.object({
   id: codeShapedId(120),
   name: z.string().max(200),
@@ -672,16 +726,6 @@ export function buildLibraryEvent<K extends LibraryToFennecEvent["type"]>(input:
   return libraryToFennecEventSchema.parse({ ...fromStamp(orgId, id, emittedAt ?? new Date()), ...rest }) as Extract<LibraryToFennecEvent, { type: K }>;
 }
 
-/** The headers for one POST of exactly `body` to Fennec's {@link FENNEC_LIBRARY_LOOKUP_PATH} or {@link FENNEC_LIBRARY_EVENTS_PATH}. */
-export function signLibraryToFennec(body: string, secret: string, now: () => Date = () => new Date()): Record<string, string> {
-  return signFennecToLibrary(body, secret, now);
-}
-
-/** Over the RAW body, before it is parsed. Never throws. */
-export function verifyLibraryToFennec(input: { rawBody: string; headers: { get(name: string): string | null }; secret: string; now?: () => Date }): VerifyFennecToLibraryResult {
-  return verifyFennecToLibrary(input);
-}
-
 export const fmtTime = (at: Date, zone: string) => new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit", hour12: false }).format(at);
 export const fmtDay = (at: Date, zone: string) => new Intl.DateTimeFormat("en-GB", { timeZone: zone, weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(at);
 
@@ -695,7 +739,7 @@ export function zoneName(at: Date, zone: string): string {
     const name = new Intl.DateTimeFormat(locale, { timeZone: zone, timeZoneName: "short" }).formatToParts(at).find((p) => p.type === "timeZoneName")?.value;
     if (!name) continue;
     fallback ??= name;
-    if (!/^(GMT|UTC)[+-−]/.test(name)) return name;
+    if (!/^(GMT|UTC)[+\-−]/.test(name)) return name;
   }
   return fallback ?? zone;
 }

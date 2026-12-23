@@ -11,16 +11,13 @@ import ResetPasswordForm from "./ResetPasswordForm";
 
 export const metadata: Metadata = { title: "Choose a new password" };
 
-// A reset token is live until it is used or expires — never prerender or cache.
+// A reset token is live until it is used or expires: never prerender or cache.
 export const dynamic = "force-dynamic";
 
 /**
- * Public password reset. The pre-flight below only decides which screen to
- * render; consumePasswordReset re-checks the token atomically when the form
- * is submitted, so a link that dies in between is refused there too. Unknown,
- * expired and already-used tokens all land on the SAME screen — nothing here
- * tells a prober which of the three they hit. The account's address is never
- * shown: unlike an invite, whoever holds this link may not be its owner.
+ * This only decides which screen to draw; consumePasswordReset re-checks the token atomically on submit.
+ * Unknown, expired and used tokens all land on the same screen. The account's address is never shown: whoever
+ * holds this link may not be its owner.
  */
 export default async function ResetPasswordPage({
   params,

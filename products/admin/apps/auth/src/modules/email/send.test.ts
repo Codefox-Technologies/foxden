@@ -1,62 +1,42 @@
 import { describe, expect, it } from "vitest";
-import { lintReport } from "@codefox/shared/email/lint.ts";
-import { signInHtml, signInMail, signInSubject, signInText } from "./send";
+import { lintEmail } from "@codefox/shared/email/lint.ts";
+import { parseAddresses } from "@/modules/invitations/people";
+import { invitationMail, invitationSubject } from "./send";
 
-describe("the sign-in mail names the company running the console", () => {
-  it("a customer's install says its own name, not Codefox", () => {
-    const text = signInText("https://admin.acme.test/x", "Acme");
-    expect(text).toContain("Sign in: https://admin.acme.test/x");
-    const html = signInHtml("https://admin.acme.test/x", "Acme");
-    expect(html).toContain(">Acme &middot; Admin</span>");
-    expect(html).toContain(">Sign in to Acme Admin</h1>");
-    expect(`${html}${text}`).not.toContain("Codefox");
-  });
+describe("the invitation mail", () => {
+  const url = "https://admin.acme.example/invite/0123456789abcdef";
+  const context = { inviter: "Dana <b>Owner</b>", brand: null };
 
-  it("an owner-set name is escaped, never markup", () => {
-    const html = signInHtml("https://admin.acme.test/x", 'Acme <b onclick="x">');
-    expect(html).toContain("Acme &lt;b onclick=&quot;x&quot;&gt;");
-    expect(html).not.toContain("<b onclick");
+  for (const kind of ["invitation", "access"] as const) {
+    it(`reads clean for a mail filter and a person (${kind})`, () => {
+      const mail = invitationMail(url, "Acme", context, { kind, products: ["Fennec CRM", "Arctic Meet"] });
+      expect(lintEmail({ subject: invitationSubject("Dana Owner", "Acme", kind), ...mail })).toEqual([]);
+    });
+  }
+
+  it("says who invited them and what they can use, and never carries a typed name as markup", () => {
+    const mail = invitationMail(url, "Acme", context, { kind: "invitation", products: ["Fennec CRM"] });
+    expect(mail.text).toContain("Dana <b>Owner</b> invited you to Acme");
+    expect(mail.text).toContain("Fennec CRM");
+    expect(mail.text).toContain(url);
+    expect(mail.html).not.toContain("<b>Owner</b>");
+    expect(mail.html).toContain("&lt;b&gt;Owner&lt;/b&gt;");
   });
 });
 
-describe("the sign-in mail is one a spam filter has nothing to say about", () => {
-  it("passes the suite's deliverability lint", () => {
-    expect(lintReport({ subject: "Your Acme Admin sign-in link", ...signInMail("https://admin.acme.test/api/auth/email/callback?token=abc", "Acme") })).toEqual([]);
-  });
-});
-
-describe("the mail an invitee, or anyone on the way to a product, gets (launch test, 26 Nov 2026)", () => {
-  const url = "https://admin.acme.test/api/auth/email/callback?token=abc";
-  const brand = { accent: "#1d4ed8", logoUrl: "https://admin.acme.test/api/brand/logo?v=0123456789abcdef" };
-
-  it("is about signing in to the company's apps, not to Admin, and wears the company's colour and logo", () => {
-    const mail = signInMail(url, "Acme", { forConsole: false, brand });
-    expect(signInSubject("Acme", false)).toBe("Your Acme sign-in link");
-    expect(mail.html).toContain(">Sign in to Acme</h1>");
-    expect(mail.text).toContain("Acme’s apps on Foxden");
-    expect(`${mail.html}${mail.text}`).not.toContain("Admin");
-    expect(mail.html).toContain("#1d4ed8");
-    expect(mail.html).toContain(`src="${brand.logoUrl}"`);
-    expect(lintReport({ subject: signInSubject("Acme", false), ...mail })).toEqual([]);
+describe("a pasted list of people", () => {
+  it("reads lines, commas and a mail program's Name <address>, once each", () => {
+    expect(parseAddresses("Alex Rivera <Alex@Acme.com>, sam@acme.com;\nsam@acme.com\n  kim@acme.co.uk ")).toEqual({
+      people: [
+        { email: "alex@acme.com", name: "Alex Rivera" },
+        { email: "sam@acme.com", name: null },
+        { email: "kim@acme.co.uk", name: null },
+      ],
+      unreadable: [],
+    });
   });
 
-  it("the console's own mail wears the company's brand too, and still passes the lint", () => {
-    const mail = signInMail(url, "Acme", { forConsole: true, brand });
-    expect(mail.html).toContain("#1d4ed8");
-    expect(lintReport({ subject: signInSubject("Acme"), ...mail })).toEqual([]);
-  });
-
-  it("a company with no brand set, or a colour that is not one, gets Admin's own look with no image, and passes the lint", () => {
-    const plain = signInMail(url, "Acme", { forConsole: false, brand: null });
-    for (const mail of [
-      plain,
-      signInMail(url, "Acme", { forConsole: false, brand: { accent: null, logoUrl: null } }),
-      signInMail(url, "Acme", { forConsole: false, brand: { accent: "red; background:url(x)", logoUrl: null } }),
-    ]) {
-      expect(mail.html).not.toContain("<img");
-      expect(mail.html).not.toContain("url(x)");
-      expect(mail.html).toBe(plain.html);
-      expect(lintReport({ subject: signInSubject("Acme", false), ...mail })).toEqual([]);
-    }
+  it("shows what is not an address instead of dropping it", () => {
+    expect(parseAddresses("sam@acme, kim@acme.com")).toEqual({ people: [{ email: "kim@acme.com", name: null }], unreadable: ["sam@acme"] });
   });
 });

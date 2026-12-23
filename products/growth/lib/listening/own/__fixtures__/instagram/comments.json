@@ -1,0 +1,28 @@
+{
+  "source": "docs https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-media/comments/ read 2026-12-04",
+  "exchanges": [
+    {
+      "request": { "method": "GET", "url": "https://graph.facebook.com/v27.0/17841400000000001/media" },
+      "response": { "status": 200, "body": { "data": [{ "id": "17900000000000001", "permalink": "https://www.instagram.com/p/AbCdEf/", "timestamp": "2026-12-03T10:00:00+0000" }] } }
+    },
+    {
+      "request": { "method": "GET", "url": "https://graph.facebook.com/v27.0/17900000000000001/comments" },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": [
+            {
+              "id": "18000000000000001",
+              "text": "Love the colour of these shelves",
+              "timestamp": "2026-12-04T09:20:00+0000",
+              "username": "jo.marsh.example",
+              "from": { "id": "8001", "username": "jo.marsh.example" },
+              "like_count": 2,
+              "replies": { "data": [{ "id": "18000000000000002", "text": "Thank you!", "timestamp": "2026-12-04T09:25:00+0000", "username": "larkmoorsupply", "from": { "id": "17841400000000001", "username": "larkmoorsupply" } }] }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

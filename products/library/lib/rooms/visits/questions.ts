@@ -1,12 +1,4 @@
-/**
- * Questions answered in the room (0045; the rooms redesign §7): a reply written here is mailed to
- * the person who asked (the answer, no link) and shown to them, and to nobody else in the room, beside the item
- * they asked about. A question can also be marked answered when it was answered some other way. Fennec's task
- * for the question is left as it is (the owner's ruling: closing it is later, built with Fennec's side).
- *
- * Who answers: the room's owner and the people managing its space, as for every change to a room. Every reply
- * and mark is audited.
- */
+/** A reply is shown to the person who asked and to nobody else in the room. */
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { email as mailConfig } from "@/lib/config/env";
 import type { Db, DbOrTx } from "@/lib/db/client";
@@ -21,7 +13,7 @@ import { itemTitles } from "./words";
 /** The longest reply (0045's own limit). */
 export const MAX_REPLY = 4000;
 
-export type QuestionRow = typeof roomQuestions.$inferSelect;
+type QuestionRow = typeof roomQuestions.$inferSelect;
 
 async function managedQuestion(db: DbOrTx, viewer: Viewer, questionId: string): Promise<{ room: RoomRow; question: QuestionRow }> {
   const [question] = await db.select().from(roomQuestions).where(and(eq(roomQuestions.id, questionId), eq(roomQuestions.organisationId, viewer.organisationId)));
@@ -30,11 +22,7 @@ async function managedQuestion(db: DbOrTx, viewer: Viewer, questionId: string): 
   return { room, question };
 }
 
-/**
- * Answers a question: the reply is kept, the question marked answered (if it was not), and the reply mailed to
- * the person who asked, while mail is set up. Answers the reply's id and whether it is on its way by mail. It may run
- * inside a caller's transaction (a follow-up draft sent as the answer, lib/brain/followup/outcome.ts).
- */
+/** It may run inside a caller's transaction. */
 export async function replyToQuestion(db: DbOrTx, viewer: Viewer, questionId: string, text: string, now = new Date()): Promise<{ replyId: string; mailed: boolean }> {
   const { room, question } = await managedQuestion(db, viewer, questionId);
   const body = text.replace(/\r\n/g, "\n").trim();
@@ -70,10 +58,7 @@ export interface AnsweredQuestion {
   replies: Array<{ id: string; body: string; at: Date; by: string }>;
 }
 
-/**
- * The visitor's own questions, and the answers to them, on one item (or the room's home, `_home`), oldest
- * first: never another invitee's (the owner's ruling: an answer is seen only by the person who asked).
- */
+/** Never another invitee's. */
 export async function myQuestions(db: DbOrTx, room: Pick<RoomRow, "id" | "organisationId">, inviteeId: string, itemKey: string): Promise<AnsweredQuestion[]> {
   const asked = await db
     .select()
@@ -84,7 +69,6 @@ export async function myQuestions(db: DbOrTx, room: Pick<RoomRow, "id" | "organi
   return asked.map((q) => ({ id: q.id, body: q.body, askedAt: q.createdAt, answeredAt: q.answeredAt, replies: replies.get(q.id) ?? [] }));
 }
 
-/** Every reply to these questions, oldest first, with who wrote it. */
 export async function repliesOf(db: DbOrTx, questionIds: string[]): Promise<Map<string, Array<{ id: string; body: string; at: Date; by: string }>>> {
   if (!questionIds.length) return new Map();
   const rows = await db
@@ -102,14 +86,13 @@ export interface WaitingQuestion {
   id: string;
   body: string;
   askedAt: Date;
-  /** Who asked: the reply goes to them, and the reply box names them (G6). */
+  /** Who asked: the reply goes to them, and the reply box names them. */
   from: { inviteeId: string; name: string; email: string };
   /** The item it was asked on ("the room's home" for none). */
   on: string;
   part: string | null;
 }
 
-/** The room's questions not yet answered, oldest first: the room's "Waiting on you". */
 export async function waitingQuestions(db: DbOrTx, room: Pick<RoomRow, "id" | "organisationId">): Promise<WaitingQuestion[]> {
   const rows = await db
     .select({ q: roomQuestions, name: invitees.name, email: invitees.email })
@@ -121,7 +104,6 @@ export async function waitingQuestions(db: DbOrTx, room: Pick<RoomRow, "id" | "o
   return rows.map(({ q, name, email }) => ({ id: q.id, body: q.body, askedAt: q.createdAt, from: { inviteeId: q.inviteeId, name, email }, on: titles.get(q.itemKey) ?? (q.itemKey === HOME_KEY ? "the room's home" : "an item since removed"), part: q.part }));
 }
 
-/** The latest reply to each of these questions, for MCP's `room_activity`. */
 export async function latestReplies(db: DbOrTx, questionIds: string[]): Promise<Map<string, string>> {
   if (!questionIds.length) return new Map();
   const rows = await db.select({ q: roomReplies.questionId, body: roomReplies.body }).from(roomReplies).where(inArray(roomReplies.questionId, questionIds)).orderBy(desc(roomReplies.createdAt));

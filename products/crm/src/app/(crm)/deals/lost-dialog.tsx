@@ -13,13 +13,8 @@ interface LostMove {
 }
 
 /**
- * "Close it as lost?", with the reason in the same dialog.
- *
- * The board asked twice for a loss: the browser's own prompt for a reason,
- * then the move check's "Are you sure?". This one dialog is both: Cancel (or
- * Escape) resolves to null and nothing moves; Close as lost resolves to what
- * the move carries. A loss is never a move back, so the move check has nothing
- * else it would have asked (`dealMoveQuestion`).
+ * Cancel (or Escape) resolves to null and nothing moves; Close as lost resolves to what the move carries.
+ * A loss is never a move back, so the move check has nothing else to ask (`dealMoveQuestion`).
  */
 export function useLostReason(
   reasons: readonly LostReasonOption[] = [],
@@ -96,11 +91,7 @@ export interface LostReasonOption {
   label: string;
 }
 
-/**
- * The instance's lost reasons (Anselm), as one-click answers above the
- * free text: a click writes the reason's name, which the funnel's "lost by
- * reason" groups on. With no reasons on the list nothing shows, as before.
- */
+/** A click writes the reason's name, which the funnel's "lost by reason" groups on. */
 export function ReasonChips({ reasons, value, onPick }: { reasons: readonly LostReasonOption[]; value: string; onPick: (label: string) => void }) {
   if (!reasons.length) return null;
   return (

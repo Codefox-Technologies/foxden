@@ -13,12 +13,12 @@
  * organisation's starting point for a kind of room, an admin's to change, and a kind with no preset
  * starts from nothing set (no expiry, no verification, downloads and printing on, no watermark).
  */
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { spaceRightIncludes } from "@codefox/shared/access";
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { artifactOrigins, email as mailConfig } from "@/lib/config/env";
 import type { Db, DbOrTx, Tx } from "@/lib/db/client";
-import { audit, gateApprovals, gateSteps, invitees, organisations, roomItems, roomPresets, roomQuestions, rooms, roomSources, spaces, users, versions, visits, type BuiltInRoomPreset, type LogoType, type LookSource, type RoomPreset } from "@/lib/db/schema";
+import { audit, gateApprovals, gateSteps, invitees, roomItems, roomPresets, roomQuestions, rooms, roomSources, spaces, users, versions, visits, type BuiltInRoomPreset, type LogoType, type LookSource, type RoomPreset } from "@/lib/db/schema";
 import { eachOf, type BulkOutcome } from "@/lib/bulk";
 import { newId } from "@/lib/ids";
 import { normaliseAddress } from "@/lib/outsiders/verify";
@@ -27,6 +27,7 @@ import { readLogo } from "@/lib/render/brand";
 import { anothersPersonal, archivedRefusal, canEditPages, getSpace, listSpaces, NotFoundError, type SpaceView, type Viewer } from "@/lib/spaces/access";
 import { forOneParty, holdsRooms } from "@/lib/spaces/types";
 import { tokenHash } from "./aliases";
+import { closingDay, closingZone, endOfDay } from "./closing";
 import { MAIL_FIRST } from "./ready";
 import { parseDomains } from "./domains";
 import { OPEN_JOINS_WORDS, openJoinsOf, parseOpenJoins } from "./open-link-limit";
@@ -128,7 +129,7 @@ export async function requireAdmin(db: DbOrTx, viewer: Viewer): Promise<void> {
 }
 
 /** Days, 1 to 3650, or null for none. */
-export function parseDays(raw: string, what: string): number | null {
+function parseDays(raw: string, what: string): number | null {
   const t = raw.trim();
   if (!t) return null;
   const n = Number(t);
@@ -208,7 +209,7 @@ export async function roomFor(db: DbOrTx, viewer: Viewer, roomId: string, opts: 
 }
 
 /** What any change but closing is told for a room whose space is archived (0094). */
-export const ARCHIVED_ROOM = "This room's space is archived. The room stays open as it is and can be unpublished or deleted, nothing else, until the space is restored.";
+const ARCHIVED_ROOM = "This room's space is archived. The room stays open as it is and can be unpublished or deleted, nothing else, until the space is restored.";
 
 /** The room, if the viewer may change it; otherwise a refusal. A deleted room is changed only by restoring it. */
 export async function requireRoomManager(db: DbOrTx, viewer: Viewer, roomId: string, opts: { deleted?: boolean; /** Unpublishing or deleting it: the one kind of change an archived space's room takes (0094). */ closing?: boolean } = {}): Promise<RoomAccess> {
@@ -244,6 +245,7 @@ export interface RoomListItem {
   preparedAs: RoomRow["preparedAs"];
   /** When a person published it, and who can open it (0090). */
   publishedAt: Date | null;
+  out: boolean;
   access: RoomAccessMode;
   /** New people its open link lets in an hour (0099). */
   openJoins: number;
@@ -294,6 +296,7 @@ export async function listRooms(db: DbOrTx, viewer: Viewer, opts: { deleted?: bo
       deletedAt: r.room.deletedAt,
       held: !!r.room.held,
       publishedAt: r.room.publishedAt,
+      out: roomIsOut(r.room),
       access: accessOf(r.room),
       openJoins: openJoinsOf(r.room),
       preparedAccess: r.room.held ? r.room.preparedAccess : null,
@@ -425,10 +428,10 @@ export async function updateRoomSettings(db: Db, viewer: Viewer, roomId: string,
     if (contactEmail !== undefined && contactEmail !== room.contactEmail) set.contactEmail = contactEmail;
     // The day it already closes on, sent back unchanged, leaves the stored moment alone (a room unpublished this
     // morning closes at that moment, not at midnight).
-    if (day !== undefined && day !== (room.expiresAt ? room.expiresAt.toISOString().slice(0, 10) : "")) {
+    const zone = day === undefined ? null : await closingZone(tx, room.organisationId);
+    if (day !== undefined && zone && day !== (room.expiresAt ? closingDay(room.expiresAt, zone) : "")) {
       if (room.expiresAt && room.expiresAt <= now) throw new RoomRefusal(CLOSED_STAYS_CLOSED);
-      // The end of that day, in UTC: a room set to close "on the 30th" is open all of the 30th.
-      set.expiresAt = day ? new Date(`${day}T23:59:59.999Z`) : null;
+      set.expiresAt = day ? endOfDay(day, zone) : null;
     }
     const allowed = allowedIn?.ok ? allowedIn.domains : room.allowedDomains;
     if (allowedIn?.ok && allowed.join("\n") !== room.allowedDomains.join("\n")) set.allowedDomains = allowed;
@@ -533,7 +536,7 @@ function joinLinkOf(room: Pick<RoomRow, "joinTokenHash" | "joinTokenSealed">): s
 }
 
 /** Why a room cannot take the domain's way in just now, or null: it needs a domain to name, and email to check an address with. */
-export function domainAccessRefusal(room: Pick<RoomRow, "allowedDomains">): string | null {
+function domainAccessRefusal(room: Pick<RoomRow, "allowedDomains">): string | null {
   if (!mailConfig()) return "Checking an address needs email, which is not set up here. A manager can set it up.";
   if (!room.allowedDomains.length) return "Name the company's email domain first.";
   return null;
@@ -606,9 +609,6 @@ export async function setOpenJoinsHourly(db: DbOrTx, viewer: Viewer, roomId: str
     return hourly;
   });
 }
-
-/** Whether the room has a link people may hold that its managers cannot be shown again: it still opens, and only making a new one (`makeJoinLink`) gives them one to copy. */
-export const roomHasUnreadableLink = (room: Pick<RoomRow, "openLink" | "selfInvite" | "joinTokenHash" | "joinTokenSealed">): boolean => accessOf(room) !== "named" && !!room.joinTokenHash && joinLinkOf(room) === null;
 
 /** The room's own link for a mail to one of its visitors (an answer to their question), or null: only named people open it, or it cannot be read again. */
 export function visitorRoomLink(room: Pick<RoomRow, "openLink" | "selfInvite" | "joinTokenHash" | "joinTokenSealed">): string | null {
@@ -712,7 +712,7 @@ export function restoreRooms(db: Db, viewer: Viewer, roomIds: readonly string[],
 }
 
 /** The longest welcome note (0044's own limit). */
-export const MAX_WELCOME_NOTE = 2000;
+const MAX_WELCOME_NOTE = 2000;
 
 /**
  * The note a visitor reads on arriving, under the sender's face (0044): the owner's words, with `{first name}`
@@ -792,13 +792,35 @@ export async function readableSources(db: DbOrTx, viewer: Viewer, room: RoomRow)
  * The rooms a page could be added to by this viewer: rooms they manage whose sources include the page's space. A page
  * in a space for one party is that party's, so only that space's own rooms are offered (`checkCut` refuses any other).
  */
-export async function roomsForPage(db: DbOrTx, viewer: Viewer, pageSpaceId: string): Promise<Array<{ id: string; name: string; space: string }>> {
+export async function roomsForPage(db: DbOrTx, viewer: Viewer, pageSpaceId: string) {
   const mine = await listRooms(db, viewer);
   const managed = mine.filter((r) => r.manage);
   if (!managed.length) return [];
   const space = await getSpace(db, viewer, { id: pageSpaceId });
   const shown = !!space && !space.archivedAt && !forOneParty(space) && (await roomsMayShow(db, viewer.organisationId, pageSpaceId));
-  return managed.filter((r) => r.space.id === pageSpaceId || shown).map((r) => ({ id: r.id, name: r.name, space: r.space.name }));
+  const choices = managed.filter((r) => r.space.id === pageSpaceId || shown);
+  return roomChoices(db, viewer.organisationId, choices.map((r) => ({ ...r, space: r.space.name })));
+}
+
+/** The facts a sender reviews. Re-read them under the room lock when the form comes back. */
+export async function roomChoices(
+  db: DbOrTx,
+  organisationId: string,
+  choices: Array<Pick<RoomListItem, "id" | "name" | "out" | "expiresAt" | "access" | "allowedDomains" | "keepsUp"> & { space: string }>,
+) {
+  if (!choices.length) return [];
+  const recipients = await db.select({ id: invitees.id, roomId: invitees.roomId, name: invitees.name, email: invitees.email })
+    .from(invitees)
+    .where(and(eq(invitees.organisationId, organisationId), inArray(invitees.roomId, choices.map((r) => r.id)), isNull(invitees.revokedAt)))
+    .orderBy(asc(invitees.createdAt), asc(invitees.id));
+  return choices.map(({ id, name, space, out, expiresAt, access, allowedDomains, keepsUp }) => {
+    const status: "draft" | "closed" | "live" = !out ? "draft" : expiresAt && expiresAt <= new Date() ? "closed" : "live";
+    const audience = recipients.filter((person) => person.roomId === id);
+    const facts = { id, name, space, status, access, allowedDomains, keepsUp };
+    // Two visitors can have the same name. Only their names and a digest go to the picker.
+    const review = createHash("sha256").update(JSON.stringify([facts, audience])).digest("hex");
+    return { ...facts, review, people: audience.map((person) => person.name) };
+  });
 }
 
 /** Rows a test or a page reads by id without access (the visitor's side has decided who is asking). */

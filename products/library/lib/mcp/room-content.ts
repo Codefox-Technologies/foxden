@@ -41,15 +41,15 @@ import type { McpCtx } from "./auth";
 import { after, aiRefusal, keyed, NOT_FOUND_ROOM, ROOM_ARG, roomAnswer, roomStateWords, roomToChange } from "./room-publish";
 
 /** What switching keeps up on means for the people outside, said wherever a tool can switch it on. */
-export const KEEPS_UP_WARNING =
+const KEEPS_UP_WARNING =
   "With keeps up on, an edit saved to a page reaches the people in the room at once: nothing is published version by version, so no review stands between a save and what an outsider reads.";
 
 const KEY_ARG = { type: "string", description: keyDescription } as const;
 const OPENS = ["now", "nda", "approval"] as const;
 const STILL_HELD = " The room is still held: nothing is sent and no link works until it is published.";
 /** What reverting the caller's AI session does with a change one of these tools made, said in every answer. */
-export const HELD_UNDO = " Reverting this AI session (revert_ai_session) puts the room back as it stood before the session changed it.";
-export const NOT_UNDONE = " revert_ai_session does not undo this: it puts back only a held room, never a draft or a published room. Undo it with the room's own tools.";
+const HELD_UNDO = " Reverting this AI session (revert_ai_session) puts the room back as it stood before the session changed it.";
+const NOT_UNDONE = " revert_ai_session does not undo this: it puts back only a held room, never a draft or a published room. Undo it with the room's own tools.";
 /** The same, for a tool's description. */
 export const UNDO_WORDS = "On a held room revert_ai_session undoes it with the rest of the session; on a draft or a published room it does not, and the room's own tools change it back.";
 
@@ -87,7 +87,7 @@ async function describe(db: Db, room: RoomRow) {
 /** Which front page a room has, in a word, for prepare_room's answer. */
 export const frontPageKind = async (room: Pick<RoomRow, "id" | "organisationId">) => frontPageOf(await storedItems(getDb(), room)).kind;
 
-export const readRoomTool: Tool = {
+const readRoomTool: Tool = {
   def: {
     name: "read_room",
     title: "Read what a room holds",
@@ -230,7 +230,7 @@ const wholeWords = (w: WholeAdded) =>
   `${w.name} is in the room whole: ${w.added.length} ${w.added.length === 1 ? "page" : "pages"} went in${w.left.length ? `, ${w.left.length} left out (left_out says why)` : ""}${w.already ? `, ${w.already} already there` : ""}. ` +
   (w.keepsUp ? "The room keeps up, so it follows what the " + w.what + " holds from here on." : "The room does not keep up, so this is a snapshot: pages added to the " + w.what + " later do not follow.");
 
-export const renameRoomTool: Tool = {
+const renameRoomTool: Tool = {
   def: {
     name: "rename_room",
     title: "Rename a room",
@@ -256,7 +256,7 @@ export const renameRoomTool: Tool = {
   },
 };
 
-export const setRoomKeepsUpTool: Tool = {
+const setRoomKeepsUpTool: Tool = {
   def: {
     name: "set_room_keeps_up",
     title: "Switch a room's keeping up on or off",
@@ -292,7 +292,7 @@ export const setRoomKeepsUpTool: Tool = {
   },
 };
 
-export const addWholeToRoomTool: Tool = {
+const addWholeToRoomTool: Tool = {
   def: {
     name: "add_whole_to_room",
     title: "Add a whole space or folder to a room",
@@ -334,8 +334,6 @@ export const addWholeToRoomTool: Tool = {
   },
 };
 
-const NOT_IN_ROOM = () => refuse("not-found", "There is no whole space or folder by that id in this room. read_room lists them (whole, each with its entry_id).");
-
 /** An entry id that is one of this room's own, so a call naming one room never changes another's. */
 async function entryIn(room: RoomRow, entryId: string): Promise<boolean> {
   return (await liveEntries(getDb(), room)).some((e) => e.id === entryId);
@@ -343,7 +341,7 @@ async function entryIn(room: RoomRow, entryId: string): Promise<boolean> {
 
 const ENTRY_ARG = { type: "string", description: "The whole space or folder's entry_id (rwh_...), as read_room's whole and add_whole_to_room give it." } as const;
 
-export const removeWholeFromRoomTool: Tool = {
+const removeWholeFromRoomTool: Tool = {
   def: {
     name: "remove_whole_from_room",
     title: "Take a whole space or folder out of a room",
@@ -365,7 +363,7 @@ export const removeWholeFromRoomTool: Tool = {
   },
 };
 
-export const setWholeOpensTool: Tool = {
+const setWholeOpensTool: Tool = {
   def: {
     name: "set_whole_opens",
     title: "Say when a whole space or folder's pages open",
@@ -405,7 +403,7 @@ export const setWholeOpensTool: Tool = {
   },
 };
 
-export const orderRoomTool: Tool = {
+const orderRoomTool: Tool = {
   def: {
     name: "order_room",
     title: "Put a room's content in order",
@@ -435,7 +433,7 @@ export const orderRoomTool: Tool = {
   },
 };
 
-export const setRoomSectionsTool: Tool = {
+const setRoomSectionsTool: Tool = {
   def: {
     name: "set_room_sections",
     title: "Name the sections of a room's front page",
@@ -486,7 +484,7 @@ export const setRoomSectionsTool: Tool = {
 
 const FRONT = ["standard", "custom"] as const;
 
-export const setRoomFrontPageTool: Tool = {
+const setRoomFrontPageTool: Tool = {
   def: {
     name: "set_room_front_page",
     title: "Choose a room's front page",
@@ -535,7 +533,7 @@ export const setRoomFrontPageTool: Tool = {
 /** A shared space's room id, from the caller and its key: a retry with the same key finds the room the first call made. */
 const sharedRoomId = (ctx: McpCtx, key: string) => `rom_${derivedSessionId([ctx.user.organisationId, ctx.user.id, ctx.keyRef, "share_space", key]).slice(4)}`;
 
-export const shareSpaceTool: Tool = {
+const shareSpaceTool: Tool = {
   def: {
     name: "share_space",
     title: "Make a room for a whole space",

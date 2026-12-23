@@ -1,29 +1,22 @@
 import type { AppId } from "@codefox/shared/contracts/events.ts";
 import type { Db } from "@/db/client";
+import { answerAsk } from "@/modules/access-asks/service";
 import { inviteIntoProduct } from "@/modules/provision/service";
 import { GrantRefused, grantsForIdentity, ownerManagesProducts, ownersBehind, revokeApp, setAppRole } from "./service";
 
 /**
- * A person's access as People saves it, shared by the console's actions and Admin's MCP tools so both run the same
- * steps: every change through the grant service (the feed, the audit log and every rule hold for free), then the
+ * Shared by the console's actions and Admin's MCP tools. Every change goes through the grant service, then the
  * product push (`inviteIntoProduct`), which returns every outcome as a value and can never undo the change.
  */
 
-/**
- * Somebody was just made an Owner: give them every connected product (`owner-rule.ts`) and tell each product to
- * expect them. True when the rule applied, false for any other change.
- */
-export async function ownerTakesProducts(db: Db, identityId: string, app: AppId, role: string, actorIdentityId: string): Promise<boolean> {
+async function ownerTakesProducts(db: Db, identityId: string, app: AppId, role: string, actorIdentityId: string): Promise<boolean> {
   if (app !== "management" || role !== "owner") return false;
   const products = await ownerManagesProducts(db, { identityId, actorIdentityId });
   for (const product of products) await inviteIntoProduct(db, identityId, product);
   return true;
 }
 
-/**
- * Bring every Owner the rule has not reached into line (`ownersBehind`): a person's act, because it gives people
- * access. Answers how many Owners it brought in.
- */
+/** A person's act, because it gives people access. Answers how many Owners it brought in. */
 export async function ownersTakeProducts(db: Db, actorIdentityId: string): Promise<number> {
   const behind = await ownersBehind(db);
   for (const owner of behind) {
@@ -33,22 +26,24 @@ export async function ownersTakeProducts(db: Db, actorIdentityId: string): Promi
   return behind.length;
 }
 
-/** A refusal part-way through a save: what was saved before it, and the refusal itself. */
 export class PersonAccessPartlySaved extends Error {
+  readonly done: ReadonlyArray<{ app: AppId; role: string }>;
+  readonly refusal: GrantRefused;
   constructor(
-    readonly done: ReadonlyArray<{ app: AppId; role: string }>,
-    readonly refusal: GrantRefused,
+    done: ReadonlyArray<{ app: AppId; role: string }>,
+    refusal: GrantRefused,
   ) {
     super(refusal.message);
+    this.done = done;
+    this.refusal = refusal;
     this.name = "PersonAccessPartlySaved";
   }
 }
 
 /**
- * One level per product (an empty role is No access); only what differs from what they hold is written. Admin's own
- * level goes first: becoming an Owner gives every product, and stepping down is what lets a product's level be
- * lowered. A refusal stops there: with nothing saved yet it is thrown as it came, after a save it is
- * {@link PersonAccessPartlySaved}. Answers what changed, in order.
+ * Writes only what differs; an empty role is No access. Admin's own level goes first: becoming an Owner gives
+ * every product, and stepping down is what lets a product's level be lowered. A refusal with nothing saved is
+ * thrown as it came; after a save it is {@link PersonAccessPartlySaved}.
  */
 export async function savePersonAccess(
   db: Db,
@@ -69,6 +64,7 @@ export async function savePersonAccess(
       await setAppRole(db, { identityId: input.identityId, app, role, actorIdentityId: input.actorIdentityId });
       await ownerTakesProducts(db, input.identityId, app, role, input.actorIdentityId);
       await inviteIntoProduct(db, input.identityId, app);
+      if (held === "") await answerAsk(db, input.identityId, app);
       done.push({ app, role });
     }
   } catch (error) {

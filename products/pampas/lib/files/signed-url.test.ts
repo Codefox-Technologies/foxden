@@ -3,7 +3,6 @@ import {
   SIGNED_URL_TTL_MS,
   signedFilePath,
   verifyFileSig,
-  contentDispositionFor,
   servable,
 } from "./signed-url";
 
@@ -59,26 +58,6 @@ describe("signedFilePath / verifyFileSig", () => {
     expect(verifyFileSig("fil_abc", exp, null, NOW)).toBe(false);
     expect(verifyFileSig("fil_abc", "not-a-number", sig, NOW)).toBe(false);
     expect(verifyFileSig("fil_abc", "12.5", sig, NOW)).toBe(false);
-  });
-});
-
-describe("contentDispositionFor", () => {
-  it("emits both filename forms for a non-ASCII name (non-ASCII -> _ in the fallback)", () => {
-    expect(contentDispositionFor("résumé (1).pdf", false)).toBe(
-      `attachment; filename="r_sum_ (1).pdf"; filename*=UTF-8''r%C3%A9sum%C3%A9%20%281%29.pdf`,
-    );
-  });
-
-  it("escapes quotes and backslashes in the quoted fallback", () => {
-    expect(contentDispositionFor('a"b\\c.txt', true)).toBe(
-      `inline; filename="a\\"b\\\\c.txt"; filename*=UTF-8''a%22b%5Cc.txt`,
-    );
-  });
-
-  it("keeps a plain ASCII name intact in both forms", () => {
-    expect(contentDispositionFor("notes.txt", false)).toBe(
-      `attachment; filename="notes.txt"; filename*=UTF-8''notes.txt`,
-    );
   });
 });
 

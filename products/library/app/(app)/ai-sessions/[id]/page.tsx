@@ -12,19 +12,17 @@ import { LocalTime } from "@/components/LocalTime";
 import { CardBody, CardHeader } from "@/packages/brand/react/Card";
 import { Card } from "@/packages/brand/react/controls";
 import { KeyFacts } from "@/packages/brand/react/Frame";
-import { EmptyState } from "@/packages/brand/react/feedback";
-import { SettingsFrame } from "@/components/settings/SettingsFrame";
+import { EmptyState, PageHeader } from "@/packages/brand/react/feedback";
+import { Crumbs } from "@/components/shell/Crumbs";
+import { PageBand } from "@/components/shell/PageBand";
 
 type Props = { params: Promise<{ id: string }> };
 
 export const metadata: Metadata = { title: "AI session" };
 
 /**
- * An AI session's own page (design §6.4): who, which client, when, every page it
- * wrote that the reader can read, and what a revert would do to each (worked out as the revert would, so
- * the page shows exactly what it holds before anyone reverts), or what the reader's revert did. A page
- * they cannot read is not mentioned, and a session none of whose pages they read is a 404, unless it is
- * their own.
+ * A page the reader cannot open is not mentioned, and a session none of whose pages they read is a 404,
+ * unless it is their own.
  */
 export default async function AiSessionPage({ params }: Props) {
   const user = await requirePageUser();
@@ -41,8 +39,13 @@ export default async function AiSessionPage({ params }: Props) {
   const rooms = dry?.ok ? dry.rooms : [];
   const toDo = [...would.values()].some((p) => APPLIED.has(p.outcome) || RETRYABLE.has(p.outcome)) || rooms.some((r) => r.outcome === "reverted" || r.outcome === "deleted");
   const who = facts.person?.name ?? "Someone";
+  const title = facts.client ? `${facts.client}'s session` : "An AI's session";
   return (
-    <SettingsFrame page="ai-sessions" manage={user.role === "admin"} crumb={facts.client ? `${facts.client}'s session` : "An AI's session"} description={`One run of work an AI did as ${who}.`}>
+    <div className="lib-page lib-reading">
+      <Crumbs items={[{ label: title }]} />
+      <PageBand>
+        <PageHeader title={title} description={`One run of work an AI did as ${who}.`} />
+      </PageBand>
       <section className="lib-section" aria-labelledby="session-what">
         <Card>
           <CardHeader
@@ -92,6 +95,6 @@ export default async function AiSessionPage({ params }: Props) {
           </div>
         </section>
       )}
-    </SettingsFrame>
+    </div>
   );
 }

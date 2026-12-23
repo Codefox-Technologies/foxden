@@ -1,7 +1,7 @@
 /**
  * Fox emission: PRD Appendix C "Emission", §9.5 (the exposed-ink flip is
  * resolved here, not re-flooded), §9.7 (four tiers). Pure; the theme is the
- * caller's (`term/banner.ts`'s `bannerTheme`, default dark).
+ * caller's (`term/theme.ts`, default dark).
  */
 
 import { PALETTE, type PaletteRole, type Role } from "./grid.ts";

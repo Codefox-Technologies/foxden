@@ -59,7 +59,7 @@ const HELP = [
   ...AGENT_LINES.map((line) => `    ${line}`),
   "  Connect again after the nightly wipe.",
   "",
-  "  For your own team, on your own server: `foxden init`.",
+  "  For your own team, on your own server: `foxden install`.",
 ].join("\n");
 
 export interface TryDeps {

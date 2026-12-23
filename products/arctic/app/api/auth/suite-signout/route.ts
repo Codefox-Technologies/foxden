@@ -12,21 +12,17 @@ import { parentCookieDomain, suiteSignoutCookie } from "@/lib/suite";
 export const dynamic = "force-dynamic";
 
 /**
- * Never a bare `/signin`: with Codefox on, that page goes straight to Admin, whose own session would sign the
- * person straight back in. `signed_out` is the suite's word for "draw the page" (`shouldAutoStartCodefox`).
+ * Never a bare `/signin`: with Codefox on, that page goes to Admin, whose session would sign the person
+ * straight back in.
  */
 const SIGNED_OUT = "/signin?signed_out=1";
 
-/** Auth.js's session cookie and its chunks, either spelling. */
 const SESSION_COOKIE = /^(__Secure-)?authjs\.session-token(\.\d+)?$/;
 
 /**
- * `POST`: the user menu's Sign out (components/Sidebar.tsx, a plain form). It ends this app's session itself, then
- * sends the browser on. A Codefox session (one carrying Admin's `sid`) goes to Admin's end-session (amendment S3,
- * as the den products' kit signs out), which signs this browser out of every product, Arctic included through its
- * back channel, and comes back to `/signin?signed_out=all`. Without that, Admin's own session signed the person
- * straight back in at the next visit (the live test). Any other session, or any while Admin is not
- * answering (asked fresh), goes the way `GET` always went.
+ * Ends this app's session, then a Codefox session goes to Admin's end-session: without that, Admin would sign
+ * the person straight back in. Any other session, or any while Admin is not answering, goes the way `GET`
+ * goes.
  */
 export async function POST(req: Request) {
   const base = appBaseOr(req.url);
@@ -57,21 +53,10 @@ export async function POST(req: Request) {
 }
 
 /**
- * `GET`: where Auth.js's own `signOut` lands once it has dropped this app's session cookie (and the destination of
- * any link to the old sign-out). Outside a suite it is the old `/signin` redirect, marked `?signed_out=1`.
- *
- * Inside one (`SUITE_SIGNOUT_COOKIE` set, lib/suite.ts) it signs out of the
- * suite, the way AcmeCRM's own sign-out does: it writes the broadcast on
- * the parent domain, so every other app drops its session on its next load,
- * and it ends the OIDC provider's session (OpenID Connect RP-Initiated
- * Logout, `lib/oidc-logout.ts`), without which "Continue with single sign-on"
- * would sign straight back in. The return is this app's bare origin, which is
- * the post-logout redirect URI the client registers; the middleware takes it
- * on to /signin.
- *
- * If the provider cannot be asked (no end_session_endpoint, discovery down),
- * Arctic's own session and the broadcast still end here; the provider's
- * session outlives it, so the failure is logged loudly rather than hidden.
+ * Where Auth.js's own `signOut` lands. Inside a suite it also signs out of the suite and ends the OIDC
+ * provider's session, or single sign-on would sign straight back in. The return is this app's bare origin, the
+ * post-logout redirect URI the client registers. If the provider cannot be asked its session outlives this
+ * one, so the failure is logged loudly.
  */
 export async function GET(req: Request) {
   return signOutElsewhere(req, 307);
@@ -104,7 +89,6 @@ async function signOutElsewhere(req: Request, status: 303 | 307): Promise<NextRe
   return res;
 }
 
-/** The cookie names the request carries, read off its header (a route handler's `Request` has no cookie jar). */
 function cookieNames(req: Request): string[] {
   return (req.headers.get("cookie") ?? "")
     .split(";")

@@ -1,7 +1,6 @@
-import { and, asc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne, notInArray, sql } from "drizzle-orm";
 import { lostReasonValue } from "@/modules/deals/lost-reasons";
 import { z } from "zod/v3";
-import { features } from "@/config/env";
 import { closeOfBusinessIn } from "@/common/business-days";
 import { newId } from "@/common/ids";
 import type { DbOrTx } from "@/db/client";
@@ -20,26 +19,24 @@ import {
 import { writeAudit } from "@/modules/activities/service";
 import { queueTemplateEmail } from "@/modules/messaging/service";
 import { notifyUsers } from "@/modules/notifications/service";
+import { placeMatches } from "./place";
+import { dateRuleProblem, MAX_DAYS_AWAY, startDateRule } from "@/modules/deals/date-rules";
 import { createKickoffTask } from "@/modules/deals/kickoff";
 import { proposeStage } from "@/modules/deals/proposals";
 import { prepareQuoteShell, stagePaper } from "@/modules/paper/service";
-import { enrollInSequence, stopEnrollments } from "@/modules/sequences/service";
+import { askGrowthToEnrol, askGrowthToStop, handedToGrowth } from "@/modules/integrations/growth/sequences";
 import { createTask } from "@/modules/tasks/service";
 import { assignLead } from "@/modules/leads/service";
 import { OFF_LADDER_KEYS } from "@/modules/leads/stage-roles";
 import { STAGE_ROLES } from "@/modules/pipelines/roles";
 
-/**
- * Deliberately small trigger→condition→action rule engine.
- * Executed by the worker off the `automation.evaluate` outbox job, so
- * evaluation is durable and crash-safe.
- */
+/** Run by the worker off the `automation.evaluate` outbox job, so evaluation is durable and crash-safe. */
 
 export interface TriggerContext {
   trigger: string;
   contactId?: string | null;
   dealId?: string | null;
-  /** A `lead_created` trigger's lead (PROC-10). */
+  /** A `lead_created` trigger's lead. */
   leadId?: string | null;
   ownerId?: string | null;
   brandId?: string | null;
@@ -51,6 +48,10 @@ export interface TriggerContext {
   source?: string | null;
   idleDays?: number;
   warmthScore?: number;
+  /** `deal_date_near`: the one rule it is for; each date rule has its own dates. */
+  ruleId?: string;
+  /** The deal and the date that is near, in words for the notice and the task. */
+  about?: string;
   slaKind?: string | null;
   taskId?: string | null;
   taskTitle?: string | null;
@@ -59,19 +60,16 @@ export interface TriggerContext {
 }
 
 function conditionsMatch(conditions: RuleConditions, ctx: TriggerContext): boolean {
-  if (conditions.pipelineSlug && conditions.pipelineSlug !== ctx.pipelineSlug) return false;
-  if (conditions.stageSlug && conditions.stageSlug !== ctx.stageSlug) return false;
-  if (conditions.toStageSlug && conditions.toStageSlug !== ctx.stageSlug) return false;
-  if (conditions.stageRole && conditions.stageRole !== ctx.stageRole) return false;
-  if (conditions.toStageRole && conditions.toStageRole !== ctx.stageRole) return false;
+  if (!placeMatches(conditions, ctx)) return false;
   if (conditions.source && conditions.source !== ctx.source) return false;
   if (conditions.sources?.length && !conditions.sources.includes(String(ctx.source ?? ""))) return false;
   if (conditions.slaKind && conditions.slaKind !== ctx.slaKind) return false;
-  // Idle rules fire the night idle_days reaches the threshold exactly —
-  // the nightly job emits one event per day, so this triggers once.
+  // Fires only the night idle_days reaches the threshold exactly: the nightly job emits one event per day.
   if (conditions.idleDaysAtLeast !== undefined) {
     if ((ctx.idleDays ?? 0) !== conditions.idleDaysAtLeast) return false;
   }
+  // A date rule's own look already decided its date (`ruleId`), so days changed since are not checked again.
+  if (conditions.dateField !== undefined && !ctx.ruleId) return false;
   if (conditions.warmthBelow !== undefined) {
     if ((ctx.warmthScore ?? 100) >= conditions.warmthBelow) return false;
   }
@@ -95,8 +93,8 @@ export async function evaluateRules(tx: DbOrTx, ctx: TriggerContext): Promise<nu
       ctx.contactId = ctx.contactId ?? row.deal.contactId;
     }
   }
-  // A deal converted from a lead carries its cause (`lead_qualified:<leadId>`,
-  // `qualifyLead`), not a source a rule can name: match on the lead's own source.
+  // A deal converted from a lead carries its cause (`lead_qualified:<leadId>`), not a source a rule can
+  // name, so match on the lead's own source.
   if (ctx.source?.startsWith("lead_qualified:")) {
     const leadId = ctx.source.slice("lead_qualified:".length);
     ctx.source = (await tx.select({ source: leads.source }).from(leads).where(eq(leads.id, leadId)).limit(1))[0]?.source ?? null;
@@ -115,6 +113,7 @@ export async function evaluateRules(tx: DbOrTx, ctx: TriggerContext): Promise<nu
       and(
         eq(automationRules.trigger, ctx.trigger as never),
         eq(automationRules.enabled, true),
+        ctx.ruleId ? eq(automationRules.id, ctx.ruleId) : undefined,
       ),
     )
     .orderBy(asc(automationRules.createdAt));
@@ -124,8 +123,7 @@ export async function evaluateRules(tx: DbOrTx, ctx: TriggerContext): Promise<nu
     if (rule.brandId && ctx.brandId && rule.brandId !== ctx.brandId) continue;
     if (ctx.source?.startsWith("linkedin-acquisition:") && !rule.conditions.source && !rule.conditions.sources?.length) continue;
     if (!conditionsMatch(rule.conditions, ctx)) continue;
-    // A brand-scoped rule supplies its brand to actions (send_email
-    // needs one) when the trigger context didn't carry it.
+    // A brand-scoped rule supplies its brand to actions such as send_email.
     const effectiveCtx = ctx.brandId ? ctx : { ...ctx, brandId: rule.brandId };
     for (const action of rule.actions) {
       await executeAction(tx, action, effectiveCtx, rule.id);
@@ -145,6 +143,7 @@ async function executeAction(
     case "create_task": {
       await createTask(tx, {
         title: action.title,
+        body: ctx.about ?? null,
         contactId: ctx.contactId ?? null,
         dealId: ctx.dealId ?? null,
         ownerId: action.toOwner ? (ctx.ownerId ?? null) : null,
@@ -163,42 +162,29 @@ async function executeAction(
       break;
     }
     case "enroll_in_sequence": {
-      // A rule written while `sequences` was on outlives the module being
-      // switched off. Enrolling then writes a row nothing will ever send:
-      // `sequence.tick` is the only sender and `/sequences` is the only place
-      // an enrolment is visible, and the module owns both. `stop_sequence`
-      // deliberately still runs — stopping what is already enrolled is the one
-      // half that stays useful.
-      //
-      // Nothing enrolled, nothing audited — same rule as prepare_paper. That
-      // covers the module being off, no contact, and `enrollInSequence`
-      // declining (a missing, inactive or empty sequence, or a contact it
-      // already has), each of which used to leave an audit row for an
-      // enrolment that does not exist.
-      if (!features.module("sequences")) return;
+      // Fennec sends no sequence, so nothing is enrolled and nothing audited; the rule's row says so
+      // (`rule-state.ts`).
       if (!ctx.contactId) return;
-      const enrollmentId = await enrollInSequence(tx, {
-        sequenceSlug: action.sequenceSlug,
-        contactId: ctx.contactId,
-        dealId: ctx.dealId ?? null,
-      });
-      if (!enrollmentId) return;
-      break;
+      // Handed to Growth: Growth enters them as a rule's entry, within the sequence's daily limit.
+      if (await handedToGrowth(tx)) {
+        if (!(await askGrowthToEnrol(tx, { sequenceSlug: action.sequenceSlug, contactId: ctx.contactId, dealId: ctx.dealId ?? null }))) return;
+        break;
+      }
+      return;
     }
     case "stop_sequence": {
-      await stopEnrollments(
-        tx,
-        { contactId: ctx.contactId ?? undefined, dealId: ctx.dealId ?? undefined },
-        action.reason ?? `rule:${ruleId}`,
-      );
-      break;
+      if (await handedToGrowth(tx)) {
+        await askGrowthToStop(tx, { contactId: ctx.contactId ?? null, dealId: ctx.dealId ?? null, reason: action.reason ?? `rule:${ruleId}` });
+        break;
+      }
+      return;
     }
     case "assign_owner": {
-      // A new lead (PROC-10): routed only while nobody owns it. The rule runs in
-      // the worker after the lead is in, so a person who picked it up first, or
-      // the rep who added it by hand, keeps it. Nothing assigned, nothing audited.
+      // A new lead is routed only while nobody owns it: the rule runs after the lead is in, so whoever picked it
+      // up first keeps it.
       if (ctx.leadId && !ctx.dealId) {
-        // Locked before the check, so a person who assigns the lead while this runs is waited for and then seen, not overwritten.
+        // Locked before the check, so a person assigning the lead meanwhile is waited for and seen, not
+        // overwritten.
         await tx.execute(sql`SELECT id FROM leads WHERE id = ${ctx.leadId} FOR UPDATE`);
         const [lead] = await tx.select({ ownerId: leads.ownerId }).from(leads).where(eq(leads.id, ctx.leadId)).limit(1);
         if (!lead || lead.ownerId) return;
@@ -223,12 +209,8 @@ async function executeAction(
       break;
     }
     case "notify": {
-      // Two different senses of "owner" used to sit in this one ternary. They
-      // still do, and they are not the same thing: `owner` is the *record's*
-      // owner — a person — while the old `owners` meant the admins, a role.
-      // Only the second was renamed, and only in the code: `admins` and the
-      // legacy `owners` are read as one, so a stored rule that still says
-      // `owners` lands on exactly the same people and needs no data migration.
+      // `owner` is the record's owner, a person. `admins` and the legacy `owners` are the admins, a role; stored
+      // rules may still say `owners`.
       const audience =
         action.audience === "owner" && ctx.ownerId
           ? [ctx.ownerId]
@@ -237,16 +219,14 @@ async function executeAction(
             : ("admins" as const); // no record owner yet → escalate to the admins
       await notifyUsers(tx, audience, {
         title: action.message,
-        body: ctx.taskTitle ?? ctx.stageSlug ?? ctx.trigger,
+        body: ctx.about ?? ctx.taskTitle ?? ctx.stageSlug ?? ctx.trigger,
         url: ctx.dealId ? `/deals/${ctx.dealId}` : ctx.leadId ? `/leads/${ctx.leadId}` : ctx.contactId ? `/contacts/${ctx.contactId}` : "/",
       });
       break;
     }
     case "prepare_paper": {
-      // Stages a row, a task and a job — nothing leaves this database inside
-      // the evaluate transaction. `return`, not `break`, when nothing was
-      // staged: an audit row saying the paper was prepared, on an instance
-      // where the feature is dark, would be a lie on every qualified lead.
+      // Nothing leaves this database inside the evaluate transaction. `return`, not `break`, when nothing was
+      // staged, or the audit row would claim paper was prepared.
       if (!ctx.dealId) return;
       const staged = await stagePaper(tx, { dealId: ctx.dealId, kind: action.kind });
       if (!staged) return;
@@ -260,9 +240,7 @@ async function executeAction(
       break;
     }
     case "propose_stage": {
-      // Play 18: a banner, a push and a task that only a person can act on.
-      // Nothing proposed (closed deal, no such stage, proposed before), nothing
-      // audited — same rule as prepare_paper.
+      // Only a person can act on the proposal. Nothing proposed, nothing audited, as for prepare_paper.
       if (!ctx.dealId) return;
       const proposalId = await proposeStage(tx, {
         dealId: ctx.dealId,
@@ -275,14 +253,14 @@ async function executeAction(
       break;
     }
     case "create_kickoff_task": {
-      // Play 18, W-6. Once per deal, ever — the index refuses a second.
+      // Once per deal, ever: the index refuses a second.
       if (!ctx.dealId) return;
       const taskId = await createKickoffTask(tx, ctx.dealId);
       if (!taskId) return;
       break;
     }
     case "update_field": {
-      // Narrow whitelist — rules may touch presentation fields only.
+      // A narrow whitelist: rules may touch presentation fields only.
       if (ctx.dealId && action.field === "deal.lost_reason") {
         await tx
           .update(deals)
@@ -305,7 +283,7 @@ async function executeAction(
   });
 }
 
-/** What a `sow_signed` trigger carried, as the proposal keeps it: names, never addresses. */
+/** Names, never addresses. */
 function evidenceFrom(ctx: TriggerContext): ProposalEvidence {
   const text = (v: unknown) => (typeof v === "string" && v ? v : undefined);
   return {
@@ -317,9 +295,8 @@ function evidenceFrom(ctx: TriggerContext): ProposalEvidence {
 }
 
 /**
- * Least-loaded active person wins. The agent is never a candidate: a deal handed
- * to it by rotation would sit with nobody to work it. Exported for its test.
- * A lead is routed by open leads held (still on the ladder), a deal by open deals.
+ * Least-loaded active person wins, a lead by open leads held, a deal by open deals. The agent is never a
+ * candidate: nobody would work what it was handed.
  */
 export async function pickRoundRobinOwner(tx: DbOrTx, by: "deal" | "lead" = "deal", among?: readonly string[]): Promise<string | null> {
   const candidates = await tx
@@ -329,8 +306,6 @@ export async function pickRoundRobinOwner(tx: DbOrTx, by: "deal" | "lead" = "dea
     .where(and(isNull(users.disabledAt), eq(users.kind, "person"), among?.length ? inArray(users.id, [...among]) : undefined));
   if (candidates.length === 0) return null;
 
-  // One grouped count, not a query per candidate that fetched every one of
-  // their open deals just to read `.length` off the array.
   const ids = candidates.map((u) => u.id);
   const counted =
     by === "lead"
@@ -346,21 +321,16 @@ export async function pickRoundRobinOwner(tx: DbOrTx, by: "deal" | "lead" = "dea
           .groupBy(deals.ownerId);
   const byOwner = new Map(counted.map((r) => [r.ownerId, r.load]));
 
-  // An owner with no open deals has no group, so absent = 0. Same candidate
-  // order into the same stable sort, so ties still break the same way.
+  // An owner with nothing open has no group, so absent = 0. Keep the candidate order, so ties break the same
+  // way.
   const loads = candidates.map((u) => ({ id: u.id, load: byOwner.get(u.id) ?? 0 }));
   loads.sort((a, b) => a.load - b.load);
   return loads[0]?.id ?? null;
 }
 
-// ── Rule CRUD (Settings → Automation) ────────────────────────────────
-//
-// Thin data layer shared by the Settings server actions and the MCP
-// automation tools, so both write rules the same way. Validation lives
-// HERE (not in the UI) because `evaluateRules` above trusts these shapes
-// verbatim — an action missing its required field would throw in the
-// worker, not at save time. The schemas mirror the RuleAction union and
-// RuleConditions in schema/messaging.ts.
+// Rule CRUD, shared by the Settings actions and the MCP tools. Validation lives here because
+// `evaluateRules` trusts these shapes: an action missing a required field would throw in the worker, not
+// at save time. The schemas mirror RuleAction and RuleConditions in schema/messaging.ts.
 
 const ruleConditionsSchema = z
   .object({
@@ -374,6 +344,8 @@ const ruleConditionsSchema = z
     idleDaysAtLeast: z.number().int().nonnegative().optional(),
     warmthBelow: z.number().optional(),
     slaKind: z.string().min(1).optional(),
+    dateField: z.string().min(1).optional(),
+    daysAway: z.number().int().min(0).max(MAX_DAYS_AWAY).optional(),
   })
   .passthrough();
 
@@ -396,15 +368,13 @@ const ruleActionSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("notify"),
     message: z.string().min(1),
-    // `owners` is still accepted so re-saving a rule that predates the rename is
-    // not an error, but it canonicalises on the way in — nothing new is ever
-    // stored with the old word.
+    // `owners` is still accepted so an older rule can be re-saved, but it is never stored again.
     audience: z.enum(["owner", "owners", "admins", "all"]).transform((v) =>
       v === "owners" ? ("admins" as const) : v,
     ),
   }),
   z.object({ type: z.literal("update_field"), field: z.string().min(1), value: z.unknown() }),
-  // A kind of the deal's pipeline (DEAL-01, list_paper_kinds); one it does not list prepares nothing.
+  // A kind of the deal's pipeline (list_paper_kinds); one it does not list prepares nothing.
   z.object({ type: z.literal("prepare_paper"), kind: z.string().regex(/^[a-z0-9][a-z0-9_]{0,39}$/, "an agreement kind's key, such as nda") }),
   z.object({ type: z.literal("prepare_quote_shell") }),
   z.object({ type: z.literal("create_kickoff_task") }),
@@ -415,7 +385,6 @@ const ruleActionSchema = z.discriminatedUnion("type", [
   }),
 ]);
 
-/** Shared by the Settings form actions and the MCP automation tools. */
 export const ruleInputSchema = z
   .object({
     name: z.string().trim().min(1).max(120),
@@ -425,12 +394,21 @@ export const ruleInputSchema = z
     actions: z.array(ruleActionSchema).min(1, "At least one action is required"),
     enabled: z.boolean().optional(),
   })
-  // A proposal says "the SOW came back signed" on the banner, the push and the
-  // task — true only when a signature is what fired it.
+  // The proposal's text says the SOW came back signed, which is true only when a signature fired it.
   .refine((rule) => rule.trigger === "sow_signed" || !rule.actions.some((a) => a.type === "propose_stage"), {
     message: "propose_stage only runs on the sow_signed trigger",
     path: ["actions"],
+  })
+  .refine((rule) => rule.trigger !== "deal_date_near" || (rule.conditions.dateField !== undefined && rule.conditions.daysAway !== undefined), {
+    message: "deal_date_near needs dateField and daysAway in its conditions",
+    path: ["conditions"],
   });
+
+export class RuleError extends Error {}
+async function checkRule(tx: DbOrTx, input: RuleInput): Promise<void> {
+  const problem = await dateRuleProblem(tx, { trigger: input.trigger, conditions: input.conditions as RuleConditions });
+  if (problem) throw new RuleError(problem);
+}
 
 type RuleInput = z.infer<typeof ruleInputSchema>;
 
@@ -439,6 +417,7 @@ export function listRules(tx: DbOrTx) {
 }
 
 export async function createRule(tx: DbOrTx, input: RuleInput): Promise<string> {
+  await checkRule(tx, input);
   const id = newId("rul");
   await tx.insert(automationRules).values({
     id,
@@ -449,11 +428,14 @@ export async function createRule(tx: DbOrTx, input: RuleInput): Promise<string> 
     actions: input.actions as RuleAction[],
     enabled: input.enabled ?? true,
   });
+  await startDateRule(tx, { id, trigger: input.trigger, conditions: input.conditions as RuleConditions });
   return id;
 }
 
 /** Returns false when no rule has that id (nothing updated). */
 export async function updateRule(tx: DbOrTx, id: string, input: RuleInput): Promise<boolean> {
+  await checkRule(tx, input);
+  const [was] = await tx.select().from(automationRules).where(eq(automationRules.id, id)).for("update");
   const rows = await tx
     .update(automationRules)
     .set({
@@ -467,15 +449,21 @@ export async function updateRule(tx: DbOrTx, id: string, input: RuleInput): Prom
       updatedAt: new Date(),
     })
     .where(eq(automationRules.id, id))
-    .returning({ id: automationRules.id });
-  return rows.length > 0;
+    .returning();
+  const now = rows[0];
+  if (!was || !now) return false;
+  const sameDates = was.trigger === now.trigger && was.conditions.dateField === now.conditions.dateField && was.conditions.daysAway === now.conditions.daysAway;
+  if (!sameDates || (now.enabled && !was.enabled)) await startDateRule(tx, now);
+  return true;
 }
 
 export async function setRuleEnabled(tx: DbOrTx, id: string, enabled: boolean): Promise<void> {
-  await tx
+  const [rule] = await tx
     .update(automationRules)
     .set({ enabled, updatedAt: new Date() })
-    .where(eq(automationRules.id, id));
+    .where(and(eq(automationRules.id, id), ne(automationRules.enabled, enabled)))
+    .returning();
+  if (rule && enabled) await startDateRule(tx, rule);
 }
 
 /** Returns false when no rule has that id (nothing deleted). */
@@ -487,7 +475,7 @@ export async function deleteRule(tx: DbOrTx, id: string): Promise<boolean> {
   return rows.length > 0;
 }
 
-/** One of the rule's JSON boxes, read; a refusal names the box, so nobody has to guess which of the two it was. */
+/** A refusal names the box it came from. */
 export function ruleJson(raw: unknown, empty: string, box: "conditions" | "actions"): unknown {
   try {
     return JSON.parse(String(raw || empty));

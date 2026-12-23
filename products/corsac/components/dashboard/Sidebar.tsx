@@ -1,24 +1,25 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { pickActive } from "@/packages/brand/react/Rail";
 import { ProductRail } from "@/packages/brand/react/ProductRail";
 import { PlaygroundNote } from "@/packages/brand/react/PlaygroundNote";
-import type { IconName } from "@/packages/brand/react/icons";
+import { Icon, type IconName } from "@/packages/brand/react/icons";
 import { goToLetters, isMac } from "@/packages/brand/react/keys";
 import { everywhere } from "@/packages/brand/react/shortcuts";
-import NotificationBell from "./NotificationBell";
+import { SuiteBell, type SuiteBellSource } from "@/packages/brand/react/SuiteBell";
+import styles from "./dashboard.module.css";
 import CorsacKeys from "./CorsacKeys";
 import { helpFor } from "./help";
 import { withoutPlaygroundSettings } from "@/lib/playground-settings";
+import { settingsMenu, type SettingsMenuPage } from "@/packages/brand/react/settings-menu";
 import { isGuestAddress, personLabel } from "@/lib/guest-label";
-import type { AccessSection, Role, SettingsGroupId } from "@codefox/shared/access";
+import type { Role, SettingsGroupId } from "@codefox/shared/access";
 import { withBasePath } from "@codefox/shared/http/base-path.ts";
 import { isPlaygroundGuestEmail, PLAYGROUND_SIGN_OUT_PATH } from "@codefox/shared/auth/playground-signout.ts";
 import type { AccountFace } from "@codefox/shared/contracts/people-profile.ts";
 import {
-  ACCESS_SETTINGS_IA,
   SETTINGS_GROUPS,
   SETTINGS_IN_PRODUCT,
   SETTINGS_PAGE_NAMES,
@@ -26,95 +27,68 @@ import {
   type SettingsInAdmin,
 } from "@codefox/shared/access";
 
-/**
- * The dashboard's primary navigation. A vertical rail rather than a top bar,
- * because Settings alone opens onto eight surfaces (Signing, People, Company,
- * Sharing, API keys, Webhooks, Jobs, Updates): the old top bar hid all
- * of them behind one "Settings" tab and a horizontally-scrolling sub-rail.
- * Promoted here they read as the app's real shape, under the suite's parts
- * (`SETTINGS_GROUPS`): Workspace, how signing is set up for the team, and
- * Server, what belongs to the installation.
- *
- * The chrome (rail, lockup, switcher, search, bell, Help, collapse, drawer,
- * account block) is the suite's `ProductRail`, drawn the same in every den
- * product; what is Corsac's here is the destinations and their marks, named
- * from the library's one icon set so a page's mark is the mark it has in the
- * palette and in Help.
- */
-
 type NavItem = { href: string; label: string; icon: IconName; part?: SettingsGroupId };
 
 const IconDoc = "file-text";
 const IconTemplate = "layout-template";
 const IconUsers = "users";
 const IconBuilding = "building-2";
-const IconEye = "eye";
 const IconKey = "key-round";
-const IconWebhook = "webhook";
-const IconStack = "layers";
 const IconHome = "home";
 const IconRefresh = "refresh";
+const IconServer = "server";
 
-// Settings icons keyed by the shared IA slug — the label and order come from
-// the shared list, only the mark is chosen here. Typed on the slug union so
-// a future slug in shared/access forces this map to name its icon (a build
-// error is a better prompt than a silent fallback).
-const SECTION_ICON: Record<AccessSection["slug"], IconName> = {
-  people: IconUsers,
-  organization: IconBuilding,
-  sharing: IconEye,
-};
-
-// The library: the two kinds of paper the app keeps, each its own destination.
-// This is the switch that used to be a three-tab rail on the Documents page
-// ("All / Documents / Templates") — promoted to the sidebar so the kind you
-// are looking at is chosen where every other section is chosen, and the page
-// stops repeating its own name as a heading and a tab. Both resolve to
-// /documents; the `?kind=` param is the only thing that differs, so the active
-// state below reads the query, not just the path.
+// Both resolve to /documents and differ only in `?kind=`, so the active state reads the query, not just the
+// path.
 const LIBRARY: NavItem[] = [
   { href: "/documents", label: "Documents", icon: IconDoc },
   { href: "/documents?kind=template", label: "Templates", icon: IconTemplate },
 ];
 
-// Corsac's settings, each in its part. Workspace: how signing is set up, then
-// the shared access sections with the suite's names. Server: what belongs to
-// the installation, for the people who manage Corsac.
-function settingsItems(role: Role, inAdmin: SettingsInAdmin = SETTINGS_IN_PRODUCT, updatesInAdmin = false, sandbox = false): NavItem[] {
-  const isAdmin = role === "admin";
-  const items: NavItem[] = [];
-  if (isAdmin) items.push({ href: "/settings", label: "Signing", icon: IconHome, part: "workspace" });
-  for (const s of ACCESS_SETTINGS_IA) {
-    if (s.adminOnly && !isAdmin) continue;
-    items.push({
-      // While Admin manages people, People is Admin's page: Corsac draws none of its own.
-      href: s.slug === "people" && inAdmin.people ? inAdmin.people : `/settings/${s.slug}`,
-      label: s.label,
-      icon: SECTION_ICON[s.slug],
-      part: "workspace",
-    });
-  }
-  if (isAdmin) {
-    items.push({ href: "/settings/api-keys", label: "API keys", icon: IconKey, part: "server" });
-    items.push({ href: "/settings/webhooks", label: "Webhooks", icon: IconWebhook, part: "server" });
-    items.push({ href: "/settings/jobs", label: "Jobs", icon: IconStack, part: "server" });
-    // Connected to Admin, updates for every product are shown there: Corsac draws no row of its own.
-    if (!updatesInAdmin)
-      items.push({ href: "/settings/updates", label: SETTINGS_PAGE_NAMES.updates, icon: IconRefresh, part: "server" });
-  }
+type SettingsItem = NavItem & { part: SettingsGroupId };
+
+/**
+ * While Admin manages people and holds the company, People, Company and Updates lead to Admin, for the suite's
+ * Owner only (`opensAdmin`).
+ */
+export function settingsItems({ role, inAdmin = SETTINGS_IN_PRODUCT, serverUrl = null, opensAdmin = false, sandbox = false }: {
+  role: Role;
+  inAdmin?: SettingsInAdmin;
+  serverUrl?: string | null;
+  opensAdmin?: boolean;
+  sandbox?: boolean;
+}): SettingsItem[] {
+  const all: (SettingsMenuPage & { icon: IconName })[] = [
+    { id: "signing", group: "workspace", href: "/settings", label: "Signing", blurb: "", icon: IconHome, manage: true },
+    { id: "people", group: "workspace", href: "/settings/people", label: SETTINGS_PAGE_NAMES.people, blurb: "", icon: IconUsers, manage: true, adminHolds: "people" },
+    ...(inAdmin.company
+      ? [{ id: "organization", group: "workspace", href: inAdmin.company, label: SETTINGS_PAGE_NAMES.company, blurb: "", icon: IconBuilding, manage: true, adminHolds: "company" } as const]
+      : []),
+    { id: "api-keys", group: "server", href: "/settings/api-keys", label: "API and webhooks", blurb: "", icon: IconKey, manage: true },
+    { id: "updates", group: "server", href: "/settings/updates", label: SETTINGS_PAGE_NAMES.updates, blurb: "", icon: IconRefresh, manage: true, alone: true },
+  ];
+  const icons = new Map<string, IconName>(all.map((page): [string, IconName] => [page.id, page.icon]));
+  icons.set("server", IconServer);
+  const items = settingsMenu({ pages: all, manage: role === "admin", inAdmin, serverUrl, opensAdmin }).flatMap((group) =>
+    group.items.map((item) => ({ href: item.href, label: item.label, icon: icons.get(item["data-page"])!, part: group.id as SettingsGroupId })),
+  );
   return withoutPlaygroundSettings(items, sandbox);
 }
 
 /**
- * The product's own name for the screen, for a bug report's context.
- *
- * A page URL says where in a URL space you were; this says where in the
- * product, which is the half a triager can act on. Derived from the path rather
- * than passed down, so a new route needs no second registration — an unmatched
- * path simply reports no screen, which is honest.
+ * These addresses only redirect to Admin, so the palette leaves them out and keeps the rail's own rows. Empty
+ * for a Corsac running alone.
  */
+export function pagesInAdmin({ inAdmin, serverUrl }: { inAdmin: SettingsInAdmin; serverUrl: string | null }): string[] {
+  return [
+    ...(inAdmin.people ? ["/settings/people"] : []),
+    ...(serverUrl ? ["/settings/updates"] : []),
+  ];
+}
+
+/** Derived from the path, so a new route needs no second registration; an unmatched path reports no screen. */
 function sectionLabel(pathname: string): string | null {
-  const match = [...LIBRARY, ...settingsItems("admin")].find(
+  const match = [...LIBRARY, ...settingsItems({ role: "admin" })].find(
     (item) => pathname === item.href.split("?")[0] || pathname.startsWith(`${item.href.split("?")[0]}/`),
   );
   return match?.label ?? null;
@@ -124,40 +98,36 @@ export default function Sidebar({
   user,
   bugReports = false,
   inAdmin = SETTINGS_IN_PRODUCT,
-  updatesInAdmin = false,
+  serverUrl = null,
   playground = null,
   sandbox = false,
   face,
+  inbox,
 }: {
   user: { email: string; name?: string | null; role: Role };
-  /** The public playground: no level chip, no docs line, and the settings that cannot work are not drawn. */
+  /** The playground: no level chip, no docs line, and the settings that cannot work are not drawn. */
   sandbox?: boolean;
-  /** Their name, photo and profile link as Codefox Admin holds them (`accountFace`). */
   face?: AccountFace;
-  /** What Codefox Admin holds for this Corsac, so the menu leads there instead of to a page of its own. */
+  inbox: SuiteBellSource;
+  /** What Admin holds for this Corsac, so the menu leads there. */
   inAdmin?: SettingsInAdmin;
-  /** True while Codefox Admin is connected: it shows every product's updates, so the Updates row is not drawn. */
-  updatesInAdmin?: boolean;
-  /** The Foxden playground's standing note (lib/playground.ts), in the rail's foot; null on every other install. */
+  /** Admin's page for the whole server while Admin is connected, else null. */
+  serverUrl?: string | null;
   playground?: { notice: string; detail: string } | null;
-  /** True when this instance is wired to Pulse; see `bugReportDestination`. */
   bugReports?: boolean;
 }) {
+  const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  const settings = settingsItems(user.role, inAdmin, updatesInAdmin, sandbox);
-  // Settings' active row is the longest path match. The library lives on one
-  // path (/documents) for both items, so it can't ride pickActive — its
-  // active row is decided by the `kind` query below instead.
+  const settings = settingsItems({ role: user.role, inAdmin, serverUrl, opensAdmin: face?.owner === true, sandbox });
+  // Both library items share one path, so the `kind` query decides their active row, not pickActive.
   const activeSettingsHref = pickActive(
     pathname,
     settings.map((i) => i.href),
   );
 
-  // Anywhere under /documents is the library. Templates is lit only when the
-  // query says so; everything else there (the list, /documents/new, a document
-  // detail) belongs to Documents.
+  // Templates is lit only when the query says so; everything else under /documents belongs to Documents.
   const inLibrary = pathname === "/documents" || pathname.startsWith("/documents/");
   const onTemplates = inLibrary && searchParams.get("kind") === "template";
   const isLibraryActive = (href: string) =>
@@ -168,7 +138,6 @@ export default function Sidebar({
   useEffect(() => setMac(isMac()), []);
   const groups = [
     { items: LIBRARY.map((item) => ({ ...item, active: isLibraryActive(item.href) })) },
-    // One group a part, in the suite's order; a part with nothing for this person is not drawn.
     ...SETTINGS_GROUPS.map((part) => ({
       label: part.label,
       collapsible: true,
@@ -177,8 +146,6 @@ export default function Sidebar({
   ];
 
   const destinations = groups.flatMap((group) => group.items);
-  // One list for the rail, the palette and Help, so a page's letter is the
-  // same everywhere it is drawn.
   const shortcuts = useMemo(() => [everywhere(goToLetters(destinations), { mac })], [destinations, mac]);
 
   return (
@@ -188,25 +155,31 @@ export default function Sidebar({
       home="/documents"
       groups={groups}
       homeHref={withBasePath("/documents")}
-      // A guest is "Guest" and their synthetic address is never drawn (not even as the tooltip); a level means
-      // nothing in a one-person sandbox. A playground guest signs out through the issuer, which asks them first
-      // (their workspace is not reachable again) and then ends every app. Everybody else: this app's own sign-out,
-      // which sends the browser on to the issuer's end-session. The issuer's path is the host's, so no base path.
-      // The name and photo are Admin's profile when connected (`face`), the face leading to that one profile page.
+      // A guest's synthetic address is never drawn, not even as the tooltip. A playground guest signs out through
+      // the issuer, which asks first (their workspace is not reachable again) and then ends every app. The issuer's
+      // path is the host's, so no base path.
       account={{
         email: isGuestAddress(user.email) ? "" : user.email,
         name: personLabel(face?.name ?? user.name, user.email),
         image: face?.image ?? null,
         profileHref: face?.profileHref ?? null,
         role: sandbox ? "" : levelChip(user.role),
-        // The suite's Owner reads "Owner" here as in every other product (the rail draws it over the level).
         owner: face?.owner === true,
         signOutAction: isPlaygroundGuestEmail(user.email) ? PLAYGROUND_SIGN_OUT_PATH : withBasePath("/api/auth/logout"),
       }}
-      // Kept from before the shared rail, so a saved width and collapse survive.
+      // Changing this key loses people's saved width and collapse.
       storageKey="corsac:sidebar"
-      bell={(placement) => <NotificationBell placement={placement} />}
-      // The playground's note: a rail's foot is where a standing "you are in a sandbox" belongs, as in Arctic.
+      bell={(placement) => (
+        <SuiteBell
+          source={inbox}
+          app="corsac"
+          product="Corsac Sign"
+          onNavigate={(href) => router.push(href)}
+          placement={placement}
+          className={placement === "rail" ? styles.bellRail : styles.bellRoot}
+          emptyHint="Signatures, declines, completed and expired documents land here."
+        />
+      )}
       footerExtra={
         playground
           ? ({ collapsed }) => (
@@ -216,9 +189,7 @@ export default function Sidebar({
             )
           : undefined
       }
-      // Only when this instance is wired to Pulse; the route refuses regardless.
       bugReport={bugReports ? { route: sectionLabel(pathname) } : undefined}
-      // Help, and the "?" key (canon 7.8): what this page shows, the shortcuts with the G letters, and the docs, honestly unset.
       help={{
         about: <p>{helpFor(pathname, searchParams.get("kind"))}</p>,
         shortcuts,
@@ -227,9 +198,7 @@ export default function Sidebar({
         onOpenChange: setHelpOpen,
       }}
     />
-      {/* Once, beside the rail: the palette's `g` letters and Pages group are
-          the rail's own rows. */}
-    <CorsacKeys destinations={destinations} onHelp={() => setHelpOpen(true)} />
+    <CorsacKeys destinations={destinations.map((d) => ({ ...d, icon: <Icon name={d.icon} size={16} /> }))} hidePages={pagesInAdmin({ inAdmin, serverUrl })} onHelp={() => setHelpOpen(true)} />
     </>
   );
 }

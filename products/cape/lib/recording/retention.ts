@@ -9,35 +9,16 @@ import { decide } from "@/lib/engine/decide";
 import type { EngineLease } from "@/lib/engine/lease";
 
 /**
- * The earliest any tenant's personal data falls due: now less the shortest retention in force (a tenant without a
- * policy row has the default). Every candidate is then re-checked against its own tenant's days. `now()`, not
- * `clock_timestamp()`: a volatile bound cannot be an index condition, and the read would walk the whole index.
+ * `now()`, not `clock_timestamp()`: a volatile bound cannot be an index condition, and the read would walk the whole
+ * index.
  */
 const earliestDue = sql`now() - LEAST(${DEFAULT_RETENTION_DAYS}, COALESCE((SELECT min(retention_days) FROM recording_policies),
   ${DEFAULT_RETENTION_DAYS})) * interval '1 day'`;
 
 /**
- * Retention execution (`00` §2 M0.5 "retention/deletion"; `03` §3.9 "N days
- * or months, then automatic, logged deletion"). Voicemails follow the same
- * policy as call recordings: both are segments, and both are swept here.
- *
- * A segment's audio is deleted when it is older than its tenant's retention
- * days (measured on the database clock from the segment's creation) and ALL of:
- *  - `import_state = 'imported'` — never a segment still importing (`pending`),
- *    and never an `attribution_suspect` one, whose audio RC-5 says is kept —
- *    or `quarantined` (stage 5d review I5: a recording held for review because
- *    a sensitive-details pause could not be placed in it may hold card or ID
- *    audio; deleting it on the same clock is the safe direction);
- *  - its recording is not under legal hold (`03` §3.9);
- *  - it still has a file.
- *
- * Each deletion is one leased decision: the tenant's policy lock and the
- * recording row are taken (DI A3), the segment row is locked and re-checked, the
- * file is unlinked, the segment keeps its row, hash and manifest but loses its
- * storage key and gains `deleted_at` / `deleted_reason = 'retention'`, and a
- * `recording.deleted` event goes in the call's log. The file goes first: if
- * the commit then fails, the next pass finds the same row and the unlink is
- * idempotent — a row can never say "deleted" while its audio survives.
+ * Never a segment still importing, an `attribution_suspect` one, or one under legal hold. The file goes first: if the
+ * commit then fails, the next pass finds the same row and the unlink is idempotent, so a row can never say "deleted"
+ * while its audio survives.
  */
 export interface RetentionReport { deleted: number; skipped: number }
 
@@ -55,11 +36,8 @@ export async function sweepRecordingRetention(owner: EngineLease, opts: { storag
   for (const { id } of due) {
     if (opts.stopped?.()) break;
     const done = await decide(owner, async d => {
-      // DI A3: serialize with what eligibility depends on before reading it —
-      // the tenant's policy (its writer's lock, which covers the no-row
-      // default) and the recording's legal hold (its row) — and hold both
-      // through the unlink and the row update. The re-read below is a fresh
-      // statement, so it sees whatever those writers committed first.
+      // Both locks are held through the unlink and the row update. The re-read below is a fresh statement, so it sees
+      // whatever those writers committed first.
       const [owned] = await d.tx.execute<{ tenant_id: string; recording_id: string }>(sql`SELECT i.tenant_id, s.recording_id
         FROM recording_segments s JOIN recordings r ON r.id = s.recording_id JOIN interactions i ON i.id = r.interaction_id WHERE s.id = ${id}`);
       if (!owned) return false;
@@ -82,16 +60,15 @@ export async function sweepRecordingRetention(owner: EngineLease, opts: { storag
       catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
       await d.tx.update(recordingSegments).set({ storageKey: null, deletedAt: sql`clock_timestamp()`, deletedReason: "retention" })
         .where(eq(recordingSegments.id, id));
-      // D18 (founder): a transcript lives exactly as long as its recording — its text goes in this same
-      // decision; the row, its counts and its hash stay, as the segment's do.
+      // A transcript lives exactly as long as its recording: its text goes in this same decision.
       await d.tx.execute(sql`UPDATE transcripts SET channels = NULL, deleted_at = clock_timestamp(), deleted_reason = 'retention'
         WHERE segment_id = ${id} AND deleted_at IS NULL`);
-      // …and so does its summary (stage 7c): the text, the hint, the follow-up and the model's flags (review 7c I-2: a
-      // "vulnerable_customer" is derived personal data) go; the row, model and prompt stay.
+      // The summary goes with its audio: the text, the hint, the follow-up and the model's flags are derived personal data.
+      // The row, model and prompt stay.
       await d.tx.execute(sql`UPDATE call_analyses SET summary = NULL, follow_up = NULL, suggested_outcome = NULL, outcome_confidence = NULL, flags = '{}',
         deleted_at = clock_timestamp(), deleted_reason = 'retention' WHERE segment_id = ${id} AND deleted_at IS NULL`);
-      // Review 7b C1/I1: AI work still waiting on this audio ends here — excluded `audio_deleted`, its generation bumped,
-      // so a request already in flight can neither send the other channel nor keep what comes back.
+      // AI work still waiting on this audio ends here: excluded `audio_deleted`, its generation bumped, so a request
+      // already in flight can neither send the other channel nor keep what comes back.
       const cancelled = await d.tx.execute<{ segment_id: string }>(sql`UPDATE call_ai SET state = 'excluded', excluded_reason = 'audio_deleted',
         failure_code = NULL, ownership_generation = ownership_generation + 1, updated_at = clock_timestamp()
         WHERE segment_id = ${id} AND state IN ('queued', 'transcribing', 'analysing') RETURNING segment_id`);
@@ -107,19 +84,9 @@ export async function sweepRecordingRetention(owner: EngineLease, opts: { storag
 }
 
 /**
- * Stage 11 P0c (PD-2): a wrap-up note (0067) is personal data and lives as long as the call's other personal data:
- * once the call is older than its tenant's retention days (the recordings' clock, measured from the call's start), its
- * text goes and the row stays, marked, as a transcript's does (D18). A call with a recording under legal hold keeps it.
- *
- * Full review (database C1): notes are not engine state and the sweep logs no event, so it takes no lease. It ran as one
- * decision, which held the engine-lease row while it read every kept note — a year in, long enough for the engine to
- * lose its lease and crash-loop. Candidates now come through `wrapup_notes_kept_age_idx` (0068): kept notes older than
- * the shortest retention in force, in (age, key) order. Each batch is one short statement that re-checks its candidates'
- * own tenant's days and legal hold and clears the ones due; a cursor moves past the rest, so a held note is read once a
- * pass. At most `limit` candidates a pass; the next pass carries on. A note made after its call started (they all are)
- * becomes a candidate that much later: a wrap-up's lag, at most. The note's copies go on the same pass (I3, below);
- * `deleted` counts notes, `copies` the rest. A customer call whose note goes is told to the suite as deleted
- * (`cape.call.deleted`, H14), in the batch's transaction, so Library's copy of the note goes with it.
+ * Takes no lease: holding the engine-lease row while reading every kept note would cost the engine its lease. Each
+ * batch re-checks its own tenant's days and legal hold. A customer call whose note goes is told to the suite as
+ * deleted in the same transaction, so Library's copy goes with it.
  */
 export async function sweepNoteRetention(opts: { batch?: number; limit?: number; stopped?: () => boolean } = {}):
   Promise<{ deleted: number; copies: number }> {
@@ -133,11 +100,9 @@ export async function sweepNoteRetention(opts: { batch?: number; limit?: number;
 }
 
 /**
- * Full review (database I3): the places a note (or the caller's number with it) is copied to, each cleared on the note's
- * clock. `kept` is the row still holding text — the predicate of its 0068/0069 index, so the candidate read is an index
- * range — over the alias `x`; `clear` is what retention leaves. A closed callback only (an open one is work still to
- * do); Fennec's `call.completed` keeps its shape and everything but the note and the number, so a later `call.deleted`
- * still finds its org.
+ * The places a note, or the caller's number with it, is copied to. `kept` must be the predicate of its index. A
+ * closed callback only: an open one is work still to do. Fennec's `call.completed` keeps its shape, so a later
+ * `call.deleted` still finds its org.
  */
 interface NoteCopy { table: string; key: string; kept: string; clear: string }
 const NOTE_COPIES: NoteCopy[] = [
@@ -172,7 +137,7 @@ async function clearDueCopies(copy: NoteCopy, opts: { batch?: number; limit?: nu
         SELECT (SELECT count(*) FROM c)::int AS seen, (SELECT count(*) FROM d)::int AS cleared, l.last_at, l.last_key,
           (SELECT COALESCE(array_agg(DISTINCT d.interaction_id), '{}') FROM d) AS calls
         FROM (SELECT 1) one LEFT JOIN l ON true`);
-      // H14: a wrap-up note gone is the call gone for the suite (lib/suite-events/calls.ts), in this batch's transaction.
+      // A wrap-up note gone is the call gone for the suite (lib/suite-events/calls.ts), in this batch's transaction.
       if (copy.table === "wrapup_notes") for (const id of batchRow.calls) await announceNoteCleared(tx, id);
       return batchRow;
     });

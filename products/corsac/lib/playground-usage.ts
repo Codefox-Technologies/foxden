@@ -5,18 +5,12 @@ import { utcDay } from "@/lib/ai/usage";
 import { playground, PlaygroundRefusalError } from "@/lib/playground";
 
 /**
- * The playground's per-person daily caps on what costs us storage and mail
- * (lib/playground.ts): PDFs uploaded (`PLAYGROUND_UPLOAD_DAILY_LIMIT`) and
- * documents sent (`PLAYGROUND_SEND_DAILY_LIMIT`), each per UTC day. Every other
- * install has no allowance and nothing here touches its database.
- *
- * The same shape as the AI allowance (lib/ai/usage.ts): the count and the check
- * are one conditional upsert, so two requests at once cannot both take the last
- * one, and it runs inside the transaction of the thing it allows, so an upload
- * or a send that fails afterwards gives its count back.
+ * Per person, per UTC day; other installs have no allowance. The count and the check are one conditional
+ * upsert, so two requests at once cannot both take the last one. It runs inside the transaction of what it
+ * allows, so an upload or send that fails gives its count back.
  */
 
-export type PlaygroundAllowance = "uploads" | "sends";
+type PlaygroundAllowance = "uploads" | "sends";
 
 export class PlaygroundDailyLimitError extends PlaygroundRefusalError {}
 
@@ -31,10 +25,8 @@ export function allowanceMessage(kind: PlaygroundAllowance, limit: number): stri
 }
 
 /**
- * Take one `kind` from this person's allowance for today, or throw
- * `PlaygroundDailyLimitError` when there is none left. A no-op off the
- * playground. Work made for nobody (no owner) has no allowance to take from,
- * so it is refused, as the AI allowance refuses it.
+ * Throws `PlaygroundDailyLimitError` when there is none left. A no-op off the playground. Work with no owner
+ * has no allowance, so it is refused.
  */
 export async function takePlaygroundAllowance(
   dbx: DbOrTx,
@@ -58,7 +50,7 @@ export async function takePlaygroundAllowance(
   if (taken.length === 0) throw new PlaygroundDailyLimitError(allowanceMessage(kind, limit));
 }
 
-/** Forget the days that can no longer refuse anything: everything before yesterday (UTC). */
+/** Everything before yesterday (UTC) can no longer refuse anything. */
 export async function purgeOldPlaygroundUsage(dbx: DbOrTx, now: Date = new Date()): Promise<number> {
   const yesterday = utcDay(new Date(now.getTime() - 86400e3));
   const gone = await dbx

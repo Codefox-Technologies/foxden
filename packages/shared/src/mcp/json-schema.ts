@@ -1,21 +1,14 @@
 /**
- * A zod (v3) schema as the plain JSON Schema `tools/list` carries, for a server on the shared JSON-RPC core
- * (`./server.ts`), whose tool definitions are JSON Schema rather than zod. Cape wrote it: each tool's input is the
- * very zod object its route validates with, so what a model is told it may send is what the route will accept.
- * Culpeo uses it to list its zod-described tools without the MCP SDK. Covers the zod both products use; anything
- * else is `{}`.
- *
- * It reads a schema's `_def` and never imports zod. The schema is typed structurally rather than as `z.ZodTypeAny`
- * because each product resolves zod to its own copy (../../AGENTS.md, "optional peer deps resolve to the consumer's
- * copy"), and two copies' classes are nominally different types.
+ * A zod schema as the plain JSON Schema `tools/list` carries, from the object the route validates with. Covers
+ * only the zod the products use; anything else is `{}`. Reads `_def` and never imports zod: each product resolves
+ * its own copy, and two copies' classes are different types.
  */
 type Json = Record<string, unknown>;
 type Def = { typeName: string; [k: string]: unknown };
 
 /**
- * A zod schema, as far as this file reads one: v3 (`_def.typeName`) or `zod/v4` (`_def.type`, the same object as
- * `_zod.def`). Both give the same JSON Schema; `tests/json-schema-v4.test.ts` writes each construct twice and holds
- * them equal, because a tool's parameters are a contract with every connected client (`./contract.ts`).
+ * v3 (`_def.typeName`) or `zod/v4` (`_def.type`). Both must give the same JSON Schema: a tool's parameters are a
+ * contract with every connected client.
  */
 export interface ZodLike {
   readonly _def: unknown;
@@ -47,7 +40,7 @@ export function toJsonSchema(s: ZodLike): Json {
 }
 
 function convert(s: ZodLike, d: Def): Json {
-  if (isV4(d)) return convertV4(s, d);
+  if (isV4(d)) return convertV4(d);
   switch (d.typeName) {
     case "ZodString": {
       const out: Json = { type: "string" };
@@ -126,7 +119,7 @@ function applyV4Format(out: Json, format: unknown, pattern: unknown): void {
   else if (format === "datetime") out.format = "date-time";
 }
 
-function convertV4(s: ZodLike, d: Def): Json {
+function convertV4(d: Def): Json {
   const inner = (k: string) => toJsonSchema(d[k] as ZodLike);
   switch (d.type) {
     case "string": {
@@ -183,7 +176,7 @@ function convertV4(s: ZodLike, d: Def): Json {
     case "default": return { ...inner("innerType"), default: d.defaultValue };
     case "nullable": return { anyOf: [inner("innerType"), { type: "null" }] };
     // A refinement is a check in v4, so a pipe is only ever a transform: `schema.transform()` reads its input,
-    // and `z.preprocess()` (a transform in front) reads the schema behind it, as v3's ZodEffects did.
+    // `z.preprocess()` the schema behind it.
     case "pipe": return toJsonSchema(((d.in as ZodLike)._def as Def).type === "transform" ? (d.out as ZodLike) : (d.in as ZodLike));
     case "catch": case "readonly": return inner("innerType");
     case "lazy": return toJsonSchema((d.getter as () => ZodLike)());
@@ -192,9 +185,8 @@ function convertV4(s: ZodLike, d: Def): Json {
 }
 
 /**
- * The top-level properties of a body schema. An object gives its own; a union of objects (a route that takes one of
- * several shapes, discriminated by a field) gives every option's properties, the discriminator as an enum, and as
- * required only what every option requires: `tools/list` wants one object, and the route still decides which shape.
+ * A union of objects gives every option's properties, the discriminator as an enum, and as required only what
+ * every option requires: `tools/list` wants one object, and the route still decides which shape.
  */
 export function bodyProperties(s: ZodLike): { properties: Record<string, Json>; required: string[] } {
   const d = defOf(s);

@@ -4,12 +4,6 @@ import { getTranslations } from "next-intl/server";
 import { SignInScreen } from "@brand/react/SignInScreen";
 import { CodefoxByline, ProductLockup } from "@brand/react/Lockup";
 
-/**
- * The frame both password onboarding links share (`modules/auth/onboarding.ts`):
- * the suite's sign-in card (`SignInScreen`), as the sign-in page draws it, so a
- * person meets the same lockup, card and type they will sign in on afterwards.
- * The link's own form is the card's middle.
- */
 export async function OnboardingShell({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
   return (
     <div className="auth-screen">
@@ -20,7 +14,7 @@ export async function OnboardingShell({ title, subtitle, children }: { title: st
   );
 }
 
-/** A link that cannot be used: one neutral sentence and the way to sign-in. Never says wrong, expired or used. */
+/** Never says whether the link was wrong, expired or used. */
 export async function LinkRefused({ reason }: { reason: string }) {
   const t = await getTranslations("auth");
   return (

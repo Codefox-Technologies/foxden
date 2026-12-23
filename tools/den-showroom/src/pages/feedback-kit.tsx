@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Alert, Banner, Insight, Progress, ProgressRing, Count, Badge, Meter, RouteError, NotFound, NoAccess, ReadOnlyNote, NavProgress, type NoticeTone, type MeasureTone } from "@brand/react/Notice";
+import { Alert, Banner, Insight, Progress, ProgressRing, Count, Meter, RouteError, NotFound, NoAccess, ReadOnlyNote, NavProgress, type NoticeTone, type MeasureTone } from "@brand/react/Notice";
 import type { ControlSize } from "@brand/react/vocabulary";
-import { Button, IconButton } from "@brand/react/controls";
+import { Button } from "@brand/react/controls";
 import { Icon } from "@brand/react/icons";
 import { Link } from "@brand/react/Link";
 import { PlaygroundNote } from "@brand/react/PlaygroundNote";
-import { Avatar } from "@brand/react/Avatar";
 import { MachineLine } from "@brand/react/MachineLine";
 import { LevelMeter, type LevelTrack } from "@brand/react/LevelMeter";
 import { paintMeter } from "@brand/react/level-meter";
@@ -216,16 +215,6 @@ export function FeedbackKitPage() {
     <Section title="Count" lede="A small number beside a label, such as unread replies or open tasks. Red means there is something to act on now.">
       <Grid>{[0, 3, 99, 120].map(value => <Specimen key={value} caption={`Count ${value}, cap 99`}><Count value={value} max={99} /></Specimen>)}<Specimen caption="Urgent"><Count value={3} tone="urgent" aria-label="3 conversations need a reply" /></Specimen><Specimen caption="Uncapped"><Count value={12480} /></Specimen></Grid>
     </Section>
-    <Section title="Badge" lede="A count or a dot on an icon or a face, such as unread messages. It has its own accessible name, so a capped 99+ can still announce 120.">
-      <Grid>
-        <Specimen caption="Count on an action"><Badge value={3} label="3 unread"><IconButton aria-label="Notifications"><Icon name="info" /></IconButton></Badge></Specimen>
-        <Specimen caption="Capped"><Badge value={120} max={99} label="120 unread"><IconButton aria-label="Notifications"><Icon name="info" /></IconButton></Badge></Specimen>
-        <Specimen caption="Dot on a face"><Badge dot label="Reply needed"><Avatar name="Priya Raman" /></Badge></Specimen>
-        <Specimen caption="Neutral dot"><Badge dot tone="plain" label="New activity"><IconButton aria-label="Activity"><Icon name="clock" /></IconButton></Badge></Specimen>
-        {["hover", "focus", "pressed"].map(state => <Specimen key={state} caption={state}><Force state={state}><Badge value={3} label="3 unread"><IconButton aria-label="Notifications"><Icon name="info" /></IconButton></Badge></Force></Specimen>)}
-        <Specimen caption="Disabled action"><Badge value={3} label="3 unread"><IconButton aria-label="Notifications" disabled><Icon name="info" /></IconButton></Badge></Specimen>
-      </Grid>
-    </Section>
     <Section title="Meter" lede="A measured quantity on its scale, such as a completion rate against its target. Its thresholds work like the native meter, and a target mark is grey, never ink.">
       <Grid>
         {[20, 60, 90].map(value => <Specimen key={value} caption={value === 20 ? "Within target" : value === 60 ? "Needs attention" : "Act now"}><Meter value={value} low={40} high={80} optimum={20} label="Storage used (%)" /></Specimen>)}
@@ -273,7 +262,7 @@ export function FeedbackKitPage() {
         <Specimen caption="Loading, announced once"><Preview of="Skeleton/Loading" /></Specimen>
       </div>
     </Section>
-    <Section title="Page skeletons" lede="The shapes of a page's parts while it loads: a header, a filter bar, a table, tiles, a card and a board, and whole list and detail pages built from them, so the page keeps its layout when the content arrives.">
+    <Section title="Page skeletons" lede="The shapes of a page's parts while it loads: a header, a filter bar, a table, tiles, a card and a board, so the page keeps its layout when the content arrives.">
       <div className="sr-grid">
         <Specimen caption="SkeletonHeader"><Preview of="Skeleton/SkeletonHeader" /></Specimen>
         <Specimen caption="SkeletonFilterBar"><Preview of="Skeleton/SkeletonFilterBar" /></Specimen>
@@ -282,8 +271,6 @@ export function FeedbackKitPage() {
       </div>
       <Specimen wide caption="SkeletonTable"><Preview of="Skeleton/SkeletonTable" /></Specimen>
       <Specimen wide caption="SkeletonBoard"><Preview of="Skeleton/SkeletonBoard" /></Specimen>
-      <Specimen wide caption="SkeletonListPage"><Preview of="Skeleton/SkeletonListPage" /></Specimen>
-      <Specimen wide caption="SkeletonDetailPage"><Preview of="Skeleton/SkeletonDetailPage" /></Specimen>
     </Section>
     <Section title="NotificationPanel" lede="The bell's panel for an in-app feed: faces with a kind badge, day headings, All and Unread tabs, Mark all read, per-row read and clear, and arrow keys. It is the body only: a polled feed takes NotificationBell, which brings the popover, trigger and fetch. Opening the panel marks nothing read: a row is read when it is opened or ticked.">
       <div className="sr-grid">

@@ -1,0 +1,36 @@
+{
+  "id": "01-page-french",
+  "kind": "page",
+  "to": "fr",
+  "why": "every word in French, every block, link and picture the source's own",
+  "answer": {
+    "document": {
+      "version": 1,
+      "blocks": [
+        { "type": "heading", "id": "head01", "align": "left", "level": 1, "content": [{ "type": "text", "text": "Des tables des marées pour chaque port" }] },
+        {
+          "type": "text",
+          "id": "text01",
+          "align": "left",
+          "content": {
+            "type": "doc",
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  { "type": "text", "text": "Lisez les " },
+                  { "type": "text", "text": "marées de printemps", "marks": [{ "type": "link", "attrs": { "href": "https://larkmoor.example/spring" } }] },
+                  { "type": "text", "text": " avant de prendre la mer." }
+                ]
+              }
+            ]
+          }
+        },
+        { "type": "image", "id": "img01", "src": "/api/public/images/0123456789abcdef0123456789abcdef.png", "alt": "Le port à l'aube", "href": "", "width": 100, "align": "center" },
+        { "type": "button", "id": "btn01", "label": "Obtenir les tables", "href": "https://larkmoor.example/tables", "align": "left" }
+      ],
+      "settings": {}
+    },
+    "notes": ["\"Tide tables\" is \"tables des marées\" in Brittany's harbours."]
+  }
+}

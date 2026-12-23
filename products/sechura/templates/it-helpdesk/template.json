@@ -1,0 +1,255 @@
+{
+  "format": "workspace.config.v1",
+  "template": {
+    "key": "helpdesk",
+    "name": "IT helpdesk",
+    "version": "1.0.0",
+    "description": "A helpdesk queue for IT requests: anyone raises a ticket through the form, and each ticket has its priority, category, requester, assignee and the device it's about. Work it from the kanban or the table grouped by priority. Urgent tickets reach their assignee at once, a ticket gets its resolved date by itself, and one waiting on its requester for three working days nudges the assignee.",
+    "summary": "A ticket queue by priority, with a form to raise requests and a helpdesk dashboard.",
+    "category": "operations",
+    "icon": "laptop",
+    "colour": "sky"
+  },
+  "types": [
+    {
+      "key": "ticket",
+      "name": "Ticket",
+      "numberPrefix": "IT",
+      "fields": [
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "stages": [
+            {"key": "new", "label": "New", "category": "open", "colour": "grey", "position": 0},
+            {"key": "in_progress", "label": "In progress", "category": "open", "colour": "sky", "position": 1},
+            {"key": "waiting", "label": "Waiting on requester", "category": "waiting", "colour": "sand", "position": 2},
+            {"key": "resolved", "label": "Resolved", "category": "done", "colour": "moss", "position": 3},
+            {"key": "wont_fix", "label": "Won't fix", "category": "cancelled", "colour": "grey", "position": 4}
+          ],
+          "position": 0
+        },
+        {
+          "key": "priority",
+          "name": "Priority",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Urgent", "colour": "rose"},
+              {"label": "High", "colour": "clay"},
+              {"label": "Normal", "colour": "sky"},
+              {"label": "Low", "colour": "grey"}
+            ]
+          },
+          "position": 1
+        },
+        {
+          "key": "category",
+          "name": "Category",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Hardware", "colour": "clay"},
+              {"label": "Software", "colour": "indigo"},
+              {"label": "Access", "colour": "plum"},
+              {"label": "Network", "colour": "teal"},
+              {"label": "Email", "colour": "sky"},
+              {"label": "Printer", "colour": "sand"},
+              {"label": "Other", "colour": "grey"}
+            ]
+          },
+          "position": 2
+        },
+        {"key": "requester", "name": "Requester", "type": "person", "position": 3},
+        {"key": "assignee", "name": "Assignee", "type": "person", "position": 4},
+        {"key": "requester_email", "name": "Requester email", "type": "email", "position": 5},
+        {"key": "device", "name": "Device or asset", "type": "text", "position": 6},
+        {"key": "respond_by", "name": "Respond by", "type": "date", "position": 7},
+        {"key": "resolved_on", "name": "Resolved on", "type": "date", "position": 8},
+        {"key": "details", "name": "What's happening", "type": "long_text", "position": 9},
+        {"key": "screenshot", "name": "Screenshot", "type": "file", "position": 10}
+      ]
+    }
+  ],
+  "boards": [
+    {
+      "key": "tickets",
+      "name": "IT helpdesk",
+      "objectType": "ticket",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Every IT request, by priority, from new to resolved.",
+      "views": [
+        {
+          "key": "all",
+          "name": "All tickets",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "respond_by"}, "dir": "asc"}],
+            "groupBy": {"field": "priority"},
+            "columns": ["title", "status", "priority", "category", "requester", "assignee", "device", "respond_by"],
+            "summaries": {"status": "distribution", "category": "distribution"}
+          },
+          "position": 0
+        },
+        {
+          "key": "board",
+          "name": "Queue",
+          "kind": "kanban",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "priority", "category", "assignee"],
+            "kanban": {"statusField": "status"}
+          },
+          "position": 1
+        },
+        {
+          "key": "raise",
+          "name": "Raise a ticket",
+          "kind": "form",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": [],
+            "form": {
+              "fields": ["requester_email", "category", "device", "details"],
+              "heading": "Raise an IT ticket",
+              "intro": "Tell us what's wrong and which device it's on. We reply within one working day.",
+              "titleLabel": "What do you need help with?",
+              "submitLabel": "Raise ticket",
+              "thanks": "Thanks: your ticket is in the queue and someone will reply within one working day."
+            }
+          },
+          "position": 2
+        },
+        {
+          "key": "by_category",
+          "name": "By category",
+          "kind": "chart",
+          "definition": {
+            "filter": {"op": "not_in", "left": {"field": "status"}, "right": ["resolved", "wont_fix"]},
+            "sort": [],
+            "groupBy": {"field": "category"},
+            "columns": [],
+            "chart": {"type": "bar", "measure": {"agg": "count"}}
+          },
+          "position": 3
+        }
+      ]
+    }
+  ],
+  "automations": [
+    {
+      "key": "urgent",
+      "name": "Urgent → assignee told",
+      "objectType": "ticket",
+      "boards": ["tickets"],
+      "definition": {
+        "trigger": {"kind": "record.field_matches", "where": {"op": "eq", "left": {"field": "priority"}, "right": "Urgent"}},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "assignee"}],
+            "message": "Urgent ticket: {{record.title}}"
+          }
+        ]
+      }
+    },
+    {
+      "key": "resolved_date",
+      "name": "Resolved → resolved date",
+      "objectType": "ticket",
+      "boards": ["tickets"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "resolved"},
+        "actions": [{"kind": "set_field", "field": "resolved_on", "value": "{{today}}"}]
+      }
+    },
+    {
+      "key": "nudge",
+      "name": "Waiting 3 days → assignee nudged",
+      "objectType": "ticket",
+      "boards": ["tickets"],
+      "definition": {
+        "trigger": {"kind": "record.idle", "for": {"amount": 3, "unit": "business_days"}},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "waiting"},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "assignee"}],
+            "message": "{{record.title}} has waited on the requester for 3 days"
+          }
+        ]
+      }
+    }
+  ],
+  "dashboards": [
+    {
+      "key": "helpdesk",
+      "name": "Helpdesk",
+      "widgets": [
+        {
+          "kind": "number",
+          "title": "Open tickets",
+          "definition": {
+            "source": {
+              "boards": ["tickets"],
+              "filter": {"op": "not_in", "left": {"field": "status"}, "right": ["resolved", "wont_fix"]}
+            },
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "Urgent and open",
+          "definition": {
+            "source": {
+              "boards": ["tickets"],
+              "filter": {
+                "all": [
+                  {"op": "not_in", "left": {"field": "status"}, "right": ["resolved", "wont_fix"]},
+                  {"op": "eq", "left": {"field": "priority"}, "right": "Urgent"}
+                ]
+              }
+            },
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "progress",
+          "title": "Resolved",
+          "definition": {"source": {"boards": ["tickets"], "filter": null}, "statusField": "status"}
+        },
+        {
+          "kind": "chart",
+          "title": "Open by category",
+          "definition": {
+            "source": {
+              "boards": ["tickets"],
+              "filter": {"op": "not_in", "left": {"field": "status"}, "right": ["resolved", "wont_fix"]}
+            },
+            "chart": "bar",
+            "groupBy": {"field": "category"},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Tickets by priority",
+          "definition": {
+            "source": {"boards": ["tickets"], "filter": null},
+            "chart": "pie",
+            "groupBy": {"field": "priority"},
+            "metric": {"agg": "count"}
+          }
+        }
+      ]
+    }
+  ]
+}

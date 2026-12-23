@@ -1,58 +1,41 @@
-import { Worker } from "node:worker_threads";
 import path from "node:path";
+import { readDocument, type PdfPagesError } from "@codefox/shared/files/read-document.ts";
 import { AppError } from "@/lib/errors";
 import type { ExtractedPage, ImportKnowledgeInput, KnowledgeChunk } from "./types";
+
+/** The largest upload, a PDF or text. */
+const MAX_BYTES = 5 * 1024 * 1024;
 
 function invalid(message: string): AppError {
   return new AppError("invalid_knowledge", 400, message);
 }
 
+const PDF_ERRORS: Record<PdfPagesError, string> = {
+  password: "Password-protected PDFs are not supported.", page_limit: "PDFs must have at most 50 pages.",
+  text_limit: "Extracted text must have at most 200,000 characters.", invalid_pdf: "Upload a valid text-based PDF.",
+};
+
+/** The PDF's pages from the suite's reader, in a process of its own: a refusal is one fixed sentence, never the parser's words. */
 async function extractPdf(bytes: Uint8Array): Promise<ExtractedPage[]> {
-  // A filesystem path also works in the Next server bundle; tracing includes
-  // this worker and its external PDF.js dependency in production output.
-  // The object envelope preserves the typed bytes when a runtime adds worker metadata.
-  const worker = new Worker(path.join(process.cwd(), "lib/knowledge/pdf-worker.mjs"), {
-    workerData: { bytes: new Uint8Array(bytes) }, resourceLimits: { maxOldGenerationSizeMb: 128 },
-    stdout: true, stderr: true,
-    // The worker imports the shared extractor as TypeScript source. Node strips the types itself from 22.18; the flag
-    // makes that true for the 22.6 to 22.17 images too, and is a no-op after.
-    execArgv: ["--experimental-strip-types"],
-  });
-  // Drain and discard any diagnostics emitted before the worker silences console.
-  worker.stdout.resume();
-  worker.stderr.resume();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await new Promise<ExtractedPage[]>((resolve, reject) => {
-      timer = setTimeout(() => reject(invalid("PDF extraction exceeded the 20-second limit.")), 20_000);
-      worker.once("error", () => reject(invalid("PDF could not be read within the extraction limits.")));
-      worker.once("exit", () => reject(invalid("PDF extraction stopped before completion.")));
-      worker.once("message", (result: { pages?: ExtractedPage[]; error?: string }) => {
-        const errors: Record<string, string> = {
-          password: "Password-protected PDFs are not supported.", page_limit: "PDFs must have at most 50 pages.",
-          text_limit: "Extracted text must have at most 200,000 characters.", invalid_pdf: "Upload a valid text-based PDF.",
-        };
-        if (result.pages) resolve(result.pages);
-        else reject(invalid(errors[result.error ?? ""] ?? "PDF extraction failed."));
-      });
-    });
-  } finally {
-    clearTimeout(timer);
-    await worker.terminate();
+  const read = await readDocument({ bytes }, { maxInputBytes: MAX_BYTES, maxChars: 200_000, timeoutMs: 20_000, pdfPages: { maxPages: 50 } });
+  if ("error" in read) {
+    if (read.error === "unreadable" && read.reason === "crashed") console.error(`[knowledge] ${read.detail ?? "the document reader failed"}`);
+    if (read.error === "unreadable" && read.reason === "timeout") throw invalid("PDF extraction exceeded the 20-second limit.");
+    throw invalid("PDF could not be read within the extraction limits.");
   }
+  const pdf = read.pdf!;
+  if ("error" in pdf) throw invalid(PDF_ERRORS[pdf.error]);
+  return pdf.pages.map(({ page, text }) => ({ page, text }));
 }
 
 export async function extractKnowledge(input: Pick<ImportKnowledgeInput, "filename" | "mediaType" | "bytes">): Promise<ExtractedPage[]> {
-  if (input.bytes.byteLength < 1 || input.bytes.byteLength > 5 * 1024 * 1024) {
+  if (input.bytes.byteLength < 1 || input.bytes.byteLength > MAX_BYTES) {
     throw invalid("Upload a non-empty file of at most 5 MB.");
   }
   const extension = path.extname(input.filename).toLowerCase();
   const pdf = extension === ".pdf" && input.mediaType === "application/pdf";
-  // Browsers/OSes commonly report "" or "application/octet-stream" for .md (and
-  // sometimes .txt) when the extension isn't registered in their MIME database
-  // (a longstanding Windows issue); trust the extension in that case since the
-  // real safety checks below (UTF-8 decode, binary/control-char rejection) are
-  // independent of mediaType anyway.
+  // Browsers often report "" or "application/octet-stream" for .md and .txt when the extension is not registered
+  // (common on Windows), so trust the extension then. The real safety checks below do not depend on mediaType.
   const unknownType = input.mediaType === "" || input.mediaType === "application/octet-stream";
   const text = (extension === ".txt" && (input.mediaType === "text/plain" || unknownType)) ||
     (extension === ".md" && (["text/plain", "text/markdown"].includes(input.mediaType) || unknownType));

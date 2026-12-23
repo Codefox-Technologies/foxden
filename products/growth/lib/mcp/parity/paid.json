@@ -1,0 +1,97 @@
+{
+  "action:app/(app)/ads/[id]/actions.ts#acceptGuardedSizeAction": {
+    "exempt": "human",
+    "why": "An audience the ten-times guard paused would send ten times the people released: accepting that size is a person's, on its page, bound to the size they were shown (the hold's promise). A tool reads the audience with get_ad_audience."
+  },
+  "action:app/(app)/ads/[id]/actions.ts#letInHeldAction": {
+    "exempt": "human",
+    "why": "People a tool changed wait for a person to let them in, on the audience's page: the hold's promise, whatever the switch says. get_ad_audience and list_waiting count them."
+  },
+  "action:app/(app)/ads/[id]/actions.ts#pauseAudienceAction": "pause_ad_audience",
+  "action:app/(app)/ads/[id]/actions.ts#releaseAudienceAction": {
+    "exempt": "human",
+    "why": "The hold's promise: a person who can manage the app releases what a tool or a member asked for, on its page, after looking at exactly what goes where. start_ad_audience and resume_ad_audience ask; get_ad_audience shows the ask."
+  },
+  "action:app/(app)/ads/[id]/actions.ts#removeAudienceAction": "remove_ad_audience",
+  "action:app/(app)/ads/[id]/actions.ts#resumeAudienceAction": "resume_ad_audience",
+  "action:app/(app)/ads/[id]/actions.ts#sendBackAudienceAction": {
+    "exempt": "human",
+    "why": "Deciding an ask is a person's: the hold's promise. The asker reads the reason through get_ad_audience and the bell."
+  },
+  "action:app/(app)/ads/[id]/actions.ts#startAudienceAction": "start_ad_audience",
+  "action:app/(app)/ads/[id]/actions.ts#syncNowAction": "sync_ad_audience_now",
+  "action:app/(app)/ads/accounts/actions.ts#checkAccountAction": "check_ad_account",
+  "action:app/(app)/ads/accounts/actions.ts#connectChosenAction": {
+    "exempt": "browser",
+    "why": "A platform's own sign-in: the browser goes to the platform's consent page and comes back with a single-use state, and the chooser consumes the sealed grant it left for ten minutes. list_ad_platforms says how each platform connects; list_ad_accounts says what was connected."
+  },
+  "action:app/(app)/ads/accounts/actions.ts#disconnectAccountAction": "disconnect_ad_account",
+  "action:app/(app)/ads/accounts/actions.ts#setUseAction": "set_ad_account_uses",
+  "action:app/(app)/ads/accounts/actions.ts#tickTermsAction": {
+    "exempt": "human",
+    "why": "A statement a person makes for the company: that it accepted Google's or Microsoft's customer-list terms, which their APIs ask the caller to say. list_ad_accounts says whether it was ticked."
+  },
+  "action:app/(app)/ads/actions.ts#createAudienceAction": "create_ad_audience",
+  "action:app/(app)/ads/actions.ts#previewAudienceAction": "preview_ad_audience",
+  "action:app/(app)/ads/actions.ts#updateAudienceAction": "update_ad_audience",
+  "action:app/(app)/ads/conversions/actions.ts#createConversionAction": "create_ad_conversion",
+  "action:app/(app)/ads/conversions/actions.ts#makeLinkedInRuleAction": "make_linkedin_conversion_rule",
+  "action:app/(app)/ads/conversions/actions.ts#pauseConversionAction": "pause_ad_conversion",
+  "action:app/(app)/ads/conversions/actions.ts#releaseConversionAction": {
+    "exempt": "human",
+    "why": "The hold's promise: a person who can manage the app releases what a tool or a member asked for (a start, new rules, a resume, past events), on its page, after looking at exactly what is told to which platform. start_ad_conversion, resume_ad_conversion and send_past_ad_conversions ask; get_ad_conversion shows the ask."
+  },
+  "action:app/(app)/ads/conversions/actions.ts#resumeConversionAction": "resume_ad_conversion",
+  "action:app/(app)/ads/conversions/actions.ts#sendAgainAction": "send_ad_conversion_again",
+  "action:app/(app)/ads/conversions/actions.ts#sendBackConversionAction": {
+    "exempt": "human",
+    "why": "Deciding an ask is a person's: the hold's promise. The asker reads the reason through get_ad_conversion and the bell."
+  },
+  "action:app/(app)/ads/conversions/actions.ts#sendPastConversionsAction": "send_past_ad_conversions",
+  "action:app/(app)/ads/conversions/actions.ts#startConversionAction": "start_ad_conversion",
+  "action:app/(app)/ads/conversions/actions.ts#updateConversionAction": "update_ad_conversion",
+  "action:app/(app)/settings/connections/ads-actions.ts#checkZernioKeyAction": {
+    "exempt": "human",
+    "why": "It asks Zernio whether the company's key works, with the key itself, which no tool may carry. list_ad_platforms says whether it worked at the last check, never the key, and check_ad_account reads an account through it."
+  },
+  "action:app/(app)/settings/connections/ads-actions.ts#saveZernioKeyAction": {
+    "exempt": "human",
+    "why": "It hands over the company's Zernio key, which no tool may carry. list_ad_platforms says whether it is set and works, never its value, and that a person sets it on Settings, Connections."
+  },
+  "action:app/(app)/settings/connections/ads-actions.ts#useSocialZernioKeyAction": {
+    "exempt": "human",
+    "why": "It copies the key Social networks posts with into the ads key, a person's choice to hand Zernio a second use of a credential no tool may carry. list_ad_platforms says whether Social networks' key is on offer and whether the ads key is set."
+  },
+  "action:app/(app)/settings/privacy/ads-actions.ts#releaseQuestionAction": {
+    "exempt": "human",
+    "why": "Public words on every asking form and the preferences page: new words a tool asked for are released, or sent back with a reason, by a person who can manage the app on Settings, Privacy (the hold's promise). update_ads_settings asks; get_ads_settings shows what waits."
+  },
+  "action:app/(app)/settings/privacy/ads-actions.ts#saveAdsSettingsAction": "update_ads_settings",
+  "action:app/(app)/settings/privacy/ads-actions.ts#saveAdsSwitchAction": "update_ads_settings",
+  "action:app/(app)/settings/privacy/ads-actions.ts#sendBackQuestionAction": {
+    "exempt": "human",
+    "why": "Public words on every asking form and the preferences page: new words a tool asked for are released, or sent back with a reason, by a person who can manage the app on Settings, Privacy (the hold's promise). update_ads_settings asks; get_ads_settings shows what waits."
+  },
+  "action:components/paid/actions.ts#recordAdsNoAction": "record_ads_no",
+  "action:components/paid/actions.ts#recordAdsYesAction": {
+    "exempt": "human",
+    "why": "A yes is the person's own: a member records how they agreed, on the contact's page, and a tool cannot agree for anyone. record_ads_no records a no; get_ads_permission reads the answer."
+  },
+  "page:/ads": [
+    "list_ad_audiences",
+    "preview_ad_audience",
+    "list_ad_conversions",
+    "list_ad_conversion_targets",
+    "list_ad_accounts"
+  ],
+  "page:/ads/[id]": "get_ad_audience",
+  "page:/ads/conversions/[id]": "get_ad_conversion",
+  "route:GET /api/ads/callback/[platform]": {
+    "exempt": "browser",
+    "why": "A platform's own sign-in: the browser goes to the platform's consent page and comes back with a single-use state, and the chooser consumes the sealed grant it left for ten minutes. list_ad_platforms says how each platform connects; list_ad_accounts says what was connected."
+  },
+  "route:POST /api/ads/connect/[platform]": {
+    "exempt": "browser",
+    "why": "A platform's own sign-in: the browser goes to the platform's consent page and comes back with a single-use state, and the chooser consumes the sealed grant it left for ten minutes. list_ad_platforms says how each platform connects; list_ad_accounts says what was connected."
+  }
+}

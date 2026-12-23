@@ -6,8 +6,8 @@ import { env } from "@/lib/config/env";
 import { getDb } from "@/lib/db/client";
 
 /**
- * The password first boot: the first account becomes the admin, and only while nobody exists. Shut
- * whenever a door proves the address (`firstBoot`): then `SEED_OWNER_EMAIL` signing in is first boot.
+ * The first account becomes the admin, and only while nobody exists. Shut whenever a door proves the
+ * address: then `SEED_OWNER_EMAIL` signing in is first boot.
  */
 export async function POST(req: Request) {
   if (!isSameOrigin(req)) return new Response("Bad origin", { status: 403 });

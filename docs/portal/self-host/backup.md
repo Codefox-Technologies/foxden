@@ -17,7 +17,7 @@ put a backup back, on the same server or a new one.
 The installer sets up backups for every app; you do not need to turn them on.
 
 - **Every night** each app backs itself up at its own time, in the server's time zone: Fennec 01:15, Corsac 01:25,
-  Admin 01:30, Arctic 01:35, Pampas 01:40, Cape 01:45, Culpeo 01:50, Vulpes 01:55.
+  Admin 01:30, Arctic 01:35, Pampas 01:40, Cape 01:45, Culpeo 01:50, Vulpes 01:55, Swift 02:00, Sechura 02:05.
 - **Encrypted**: each backup is encrypted on the server with that app's passphrase file, which the installer makes in
   `/etc/foxden` (for Fennec, `/etc/foxden/fennec-backup.pass`) and lists on the hand-over screen. The backup refuses
   to run without it. That file is the only key to the app's backups.
@@ -43,16 +43,18 @@ Until you set up an off-site copy, the backups are on the same server as the dat
 | Culpeo | Its database, and the attachments in conversations. |
 | Cape | Its database. Call recordings are not in it (see below). |
 | Vulpes | Its database, and a copy of every file the database refers to. The backup fails if one is missing. |
+| Swift | Its database, and its data volume: uploaded pictures, and lists waiting to be imported. |
+| Sechura | Its database, and its files: what people attach to records, the documents it makes, and exports. |
 
-On a server with Vulpes, Vulpes is the file store for the other apps too: once Fennec, Corsac, Pampas, Culpeo and
-Admin are linked to it, the files they store from then on are kept in Vulpes, and Vulpes' backup holds them. Their
+On a server with Vulpes, Vulpes is the file store for the other apps too: once Fennec, Corsac, Pampas, Culpeo, Swift,
+Sechura and Admin are linked to it, the files they store from then on are kept in Vulpes, and Vulpes' backup holds them. Their
 own backups still hold the files from before. Restore Vulpes together with them. See
 [Running Vulpes](/self-host/running-library).
 
 ## What a backup does not hold
 
 The off-site copy you set in Admin, or with `foxden backup offsite set`, carries every app's database and the files
-archives of Fennec, Corsac, Pampas and Culpeo. It does not carry Vulpes' uploaded files, which on a server with Vulpes
+archives of Fennec, Corsac, Pampas, Culpeo, Swift and Sechura. It does not carry Vulpes' uploaded files, which on a server with Vulpes
 are every app's files, or Cape's call recordings. Those stay on the server until you set up their own copy (see
 [Cape's recordings and Vulpes' files](#cape-s-recordings-and-vulpes-files)). Without it, losing the server loses them:
 Vulpes cannot be restored on a new server at all, and Cape's calls come back without their audio.
@@ -112,15 +114,15 @@ printf '%s' '{"accessKeyId": "<key id>", "secretAccessKey": "<key secret>"}' \
 ```
 
 Each app's copies go to `<bucket>/<folder>/<id>`, where the id is `management` for Admin, `fennec`, `recall` for
-Arctic, `corsac`, `pampas`, `communications` for Culpeo, `cape` and `library`. On the server the bucket is the
+Arctic, `corsac`, `pampas`, `communications` for Culpeo, `cape`, `library`, `growth` for Swift and `sechura`. On the server the bucket is the
 `rclone` remote `foxden-offsite`. With the folder `suite`, Fennec's copies are at
 `foxden-offsite:company-backups/suite/fennec`; with no folder, at `foxden-offsite:company-backups/fennec`. `foxden`
 adds no folder of its own, so give each server that shares a bucket a folder of its own. Only encrypted backups
 leave the server. The backups already on the server are not copied; the next one is the first. **Server** ›
 **Backups** shows, for each app, whether its newest backup arrived.
 
-This copy holds the databases and the files archives of Fennec, Corsac, Pampas and Culpeo. Vulpes' files and Cape's
-recordings stay on the server until you set up their own copy, below.
+This copy holds the databases and the files archives of Fennec, Corsac, Pampas, Culpeo, Swift and Sechura. Vulpes'
+files and Cape's recordings stay on the server until you set up their own copy, below.
 
 ### Cape's recordings and Vulpes' files
 
@@ -223,6 +225,8 @@ folder, or the restore refuses with `no ... archive beside ...`:
 | Corsac | `corsac-data-<stamp>.tar.gpg` | `/opt/corsac/backups` |
 | Pampas | `pampas-uploads-<stamp>.tar.gpg` | `/opt/pampas/backups` |
 | Culpeo | `communications-attachments-<stamp>.tar.gpg` | `/opt/communications/backups` |
+| Swift | `growth-uploads-<stamp>.tar.gpg` | `/opt/growth/backups` |
+| Sechura | `sechura-data-<stamp>.tar.gpg` | `/opt/sechura/backups` |
 
 For example, `rclone copy foxden-offsite:company-backups/suite/corsac/corsac-data-20261118-012500.tar.gpg /opt/corsac/backups`,
 then `foxden backup restore --from-remote foxden-offsite:company-backups/suite/corsac/corsac-20261118-012500.dump.gpg --product corsac`.
@@ -268,6 +272,8 @@ Then:
    - **Culpeo**: it protects the Slack and WhatsApp tokens saved in Culpeo, and signs the links below.
    - **Cape**: it protects stored documents and the phone account saved in Cape.
    - **Vulpes**: a new one signs everybody out.
+   - **Swift**: every unsubscribe, preferences and tracked link already sent is signed under it.
+   - **Sechura**: it encrypts the credentials saved in Sechura, and signs its links.
    - **Arctic** has `AUTH_SECRET` instead (or `CALENDAR_TOKEN_KEY`, when you set one): put it back too. It encrypts
      every transcript and calendar connection, and without it the restored transcripts cannot be read.
 5. Connect this server to the same off-site copy: run `foxden backup offsite set` with the same `--provider`,
@@ -284,8 +290,8 @@ Then:
 7. List each app's backups to find the newest: `rclone lsf foxden-offsite:<bucket>/<folder>/<id>`, with the ids
    above, for example `rclone lsf foxden-offsite:company-backups/suite/fennec`.
 8. Put the rest of each backup beside it:
-   - **Corsac, Pampas and Culpeo**: the files archive of the same time, as under "Restore from the off-site copy"
-     above.
+   - **Corsac, Pampas, Culpeo, Swift and Sechura**: the files archive of the same time, as under "Restore from the
+     off-site copy" above.
    - **Vulpes**: nothing. With `LIBRARY_FILES_REMOTE` set, its restore fetches the files the dump refers to from
      `<LIBRARY_FILES_REMOTE>/blobs` before it changes anything. It needs no manifest.
    - **Cape**: nothing. Its restore copies back, from `CAPE_RECORDINGS_REMOTE`, only the files the restored database
@@ -309,9 +315,7 @@ Then:
        sign in is set up.
     3. Open **Server** › **Connections** and set the **Google** and **Microsoft** clients again. See
        [Change server settings](/self-host/configure).
-11. After a restore, `foxden doctor` may warn on `updater-auto` that `the updater did not answer`. Restart the app,
-    then its updater: `foxden restart --product <app>`, then `foxden restart --product <app> updater`.
-12. Do the steps each restore lists, and run `foxden checkup --product <app>` for each app.
+11. Do the steps each restore lists, and run `foxden checkup --product <app>` for each app.
 
 With the old `APP_SECRET` back, as in step 4, the links Pampas and Culpeo already sent keep working; a public form's
 link never depends on it. Without the old one:

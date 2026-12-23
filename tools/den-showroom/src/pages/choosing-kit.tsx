@@ -3,11 +3,9 @@ import { Combobox, type ComboboxOption, type LoadOptions } from '@brand/react/Co
 import { TagInput, MultiSelect } from '@brand/react/TagInput';
 import { MentionsTextarea } from '@brand/react/Mentions';
 import { ToggleButton, ToggleGroup } from '@brand/react/Toggle';
-import { Slider, RangeSlider } from '@brand/react/Slider';
-import { ContextMenu } from '@brand/react/ContextMenu';
+import { Slider } from '@brand/react/Slider';
 import { ColourPicker } from '@brand/react/ColourPicker';
 import { Segmented } from '@brand/react/Filter';
-import { MenuCheckboxItem, MenuItem, MenuSeparator } from '@brand/react/Popover';
 import { Person } from '@brand/react/Avatar';
 import { Button, buttonClass } from '@brand/react/controls';
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogTitle, DialogTrigger } from '@brand/react/Dialog';
@@ -147,26 +145,14 @@ export function ChoosingPage() {
         <Specimen caption="Narrow, wrapping row"><Narrow><ToggleGroup type="multiple" label="Visible activity" items={[{ value: 'calls', label: 'Completed calls' }, { value: 'notes', label: 'Internal notes' }, { value: 'changes', label: 'Record changes' }]} /></Narrow></Specimen>
       </Grid>
     </Section>
-    <Section title="Slider and RangeSlider" lede="Sets a number, or a range between two, by dragging along a scale, such as a reminder window. When the exact value matters more than its place on the scale, use a NumberInput.">
+    <Section title="Slider" lede="Sets a number by dragging along a scale, such as a reminder window. When the exact value matters more than its place on the scale, use a NumberInput.">
       <Grid>
         <Specimen caption="Marks and units"><Slider label="Reminder delay" min={0} max={30} defaultValue={7} marks={[0, 15, 30]} format={value => `${value} ${value === 1 ? "day" : "days"}`} name="delay" /></Specimen>
-        <Specimen caption="Range"><RangeSlider label="Contract value" min={0} max={100} step={5} defaultValue={[20, 65]} marks={[0, 50, 100]} format={value => `£${value}k`} name="contract-range" /></Specimen>
         <Specimen caption="Fractional steps, no printed value"><Slider label="Playback speed" min={.5} max={2} step={.1} defaultValue={1} format={value => `${value}×`} showValue={false} /></Specimen>
         <Specimen caption="Disabled"><Slider label="Archived call volume" defaultValue={35} disabled /></Specimen>
-        <Specimen caption="Disabled range"><RangeSlider label="Completed review window" defaultValue={[10, 45]} disabled /></Specimen>
-        <Specimen caption="Read-only range"><RangeSlider label="Approved scope" defaultValue={[25, 75]} readOnly /></Specimen>
         <Specimen caption="Invalid"><Slider label="Retention outside policy" defaultValue={90} aria-invalid /></Specimen>
         {['hover', 'focus', 'pressed'].map(state => <Specimen key={state} caption={state}><Force state={state} target="input"><Slider label={`Monitor level (${state})`} defaultValue={60} /></Force></Specimen>)}
         {sizes.map(size => <Specimen key={size} caption={`Size: ${size}`}><Slider label={`Reply threshold (${size})`} size={size} defaultValue={40} /></Specimen>)}
-        <Specimen caption="Narrow, long label"><Narrow><RangeSlider label="Expected response window for customer support conversations" min={0} max={24} defaultValue={[2, 8]} marks={[0, 12, 24]} format={value => `${value}h`} /></Narrow></Specimen>
-      </Grid>
-    </Section>
-    <Section title="ContextMenu" lede="Actions for the thing under the pointer, opened by a right-click, Shift and F10, or the Menu key. Keep every action somewhere visible too.">
-      <Grid>
-        <Specimen caption="Document actions"><ContextMenu trigger={<Button>Q4 Renewal Order Form</Button>} items={[{ id: 'open', label: 'Open document', onSelect: () => setMessage('Open document preview selected.') }, { id: 'copy', label: 'Copy document link', disabled: true }, { id: 'archive', label: 'Archive draft', tone: 'danger', separatorBefore: true }]} /></Specimen>
-        <Specimen caption="Existing checkable Menu items"><ContextMenu trigger={<Button>Conversation options</Button>} items={<><MenuCheckboxItem value="follow" defaultChecked>Follow replies</MenuCheckboxItem><MenuSeparator /><MenuItem>View customer</MenuItem></>} /></Specimen>
-        <Specimen caption="Disabled"><ContextMenu disabled trigger={<Button disabled>Imported document</Button>} items={[]} /></Specimen>
-        <Specimen caption="Narrow, keyboard focus"><Narrow><Force state="focus"><ContextMenu trigger={<Button>Verde Mobility</Button>} items={[{ id: 'details', label: 'View opportunity details' }]} /></Force></Narrow></Specimen>
       </Grid>
     </Section>
     <Section title="ColourPicker" lede="Chooses a colour from swatches or as a hex value, such as a form's brand colour. Only a complete six-digit hex value is accepted.">

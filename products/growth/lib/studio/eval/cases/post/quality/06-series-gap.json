@@ -1,0 +1,58 @@
+{
+  "id": "06-series-gap",
+  "about": "A series gap with three past posts",
+  "voice": {
+    "version": 1,
+    "tone": "Plain and friendly.",
+    "useWords": [
+      "racking"
+    ],
+    "avoidWords": [
+      "cheap"
+    ],
+    "signOff": "The Larkmoor team",
+    "examples": [],
+    "hashtags": [
+      "#racking",
+      "#warehouse"
+    ]
+  },
+  "networks": [
+    "linkedin",
+    "mastodon",
+    "bluesky"
+  ],
+  "brief": "",
+  "material": [],
+  "series": {
+    "name": "Bay of the week",
+    "about": "One bay a week from a customer site: what we fitted and why.",
+    "posts": [
+      "Bay of the week: Velmora's new aisle.",
+      "Bay of the week: a cold store in Leeds.",
+      "Bay of the week: a mezzanine in Hull."
+    ],
+    "week": 5
+  },
+  "good": {
+    "name": "Refit and the new range",
+    "text": "Bay of the week: [customer site]. What we fitted and why. #racking",
+    "versions": {},
+    "link": null,
+    "picture_idea": {
+      "description": "Fitters checking a beam label in a narrow aisle, morning light",
+      "shape": "square"
+    },
+    "explanation": "A short post from the call and the range page."
+  },
+  "expect": {
+    "must_mention": [
+      "Bay of the week"
+    ],
+    "figures_allowed": 1,
+    "links_allowed": [
+      "https://larkmoor.example/racking-2027",
+      "https://larkmoor.example/p/open-day"
+    ]
+  }
+}

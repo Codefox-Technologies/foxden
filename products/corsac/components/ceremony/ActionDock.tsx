@@ -7,11 +7,6 @@ import { Progress } from "@/packages/brand/react/Notice";
 import type { CeremonyField } from "./api";
 import styles from "./ceremony.module.css";
 
-/**
- * Nouns, not the verbs the field boxes wear. In the box "Sign" is an
- * instruction you are looking straight at; in a list of five rows it reads as
- * five instructions competing for the same click.
- */
 const TYPE_NOUN: Record<string, string> = {
   signature: "Signature",
   initials: "Initials",
@@ -29,10 +24,8 @@ function rowLabel(field: CeremonyField): string {
 }
 
 /**
- * Read at the moment of the gesture, not at mount: a signer who turns the
- * system setting on mid-ceremony gets the still version from the next press.
- * Used only to decide whether the checklist gets an exit — under `reduce`
- * there is no exit animation to wait for, so the panel just goes.
+ * Read at the moment of the gesture: the system setting can change mid-ceremony. Under `reduce` there is no
+ * exit animation to wait for.
  */
 function reducedMotion(): boolean {
   return (
@@ -41,17 +34,11 @@ function reducedMotion(): boolean {
   );
 }
 
-/** Stagger cap: past this the list is long enough that a cascade reads as lag. */
 const MAX_STAGGER_ROWS = 8;
 
 /**
- * The ceremony's one action surface: what is left, what each remaining item
- * is, and the button that ends the signing.
- *
- * The count is the whole point of the checklist and it covers OPTIONAL fields
- * too, so a signer is never told "done" while two empty boxes sit on page 3.
- * The primary button still follows the required-only walk — optional work is
- * shown, never enforced.
+ * The count covers optional fields too, so a signer is never told "done" while empty boxes remain. The button
+ * follows the required-only walk: optional work is shown, never enforced.
  */
 export default function ActionDock({
   items,
@@ -61,7 +48,6 @@ export default function ActionDock({
   onJump,
   onFinish,
 }: {
-  /** The signer's own fillable fields, in document order (ceremony-logic). */
   items: CeremonyField[];
   /** Next stop on the required-field walk, or null when the walk is done. */
   nextField: CeremonyField | null;
@@ -71,8 +57,7 @@ export default function ActionDock({
   onFinish(): void;
 }) {
   const [open, setOpen] = useState(false);
-  // Held one beat past `open` so the panel can animate out instead of
-  // vanishing. Never set under `reduce` — see reducedMotion().
+  // Held past `open` so the panel can animate out. Never set under `reduce`.
   const [closing, setClosing] = useState(false);
   const dockRef = useRef<HTMLDivElement>(null);
   const openRef = useRef(false);
@@ -84,17 +69,15 @@ export default function ActionDock({
     if (!reducedMotion()) setClosing(true);
   }, []);
 
-  // A timer, not animationend: the row animations bubble their own end events
-  // through this node, and a panel stuck half-closed because one of them was
-  // skipped is worse than a fixed 200ms.
+  // A timer, not animationend: the rows' own end events bubble through this node, and a skipped one would leave
+  // the panel half-closed.
   useEffect(() => {
     if (!closing) return;
     const t = setTimeout(() => setClosing(false), 200);
     return () => clearTimeout(t);
   }, [closing]);
 
-  // A panel over the document closes the way every other overlay here does:
-  // Escape, or a press anywhere that is not it.
+  // Closes on Escape or a press outside, like every other overlay here.
   useEffect(() => {
     if (!open) return;
     function onKey(e: KeyboardEvent) {
@@ -123,8 +106,7 @@ export default function ActionDock({
         <div
           className={closing ? `${styles.checklist} ${styles.checklistClosing}` : styles.checklist}
           id="signing-checklist"
-          // On the way out it is decoration, not content: hide it from the
-          // reader that already heard aria-expanded flip to false.
+          // On the way out it is decoration: aria-expanded already said false.
           aria-hidden={closing || undefined}
         >
           <p className={styles.checklistHead}>
@@ -138,11 +120,8 @@ export default function ActionDock({
                   <button
                     type="button"
                     className={styles.checkRow}
-                    // Rows arrive in reading order rather than all at once, so
-                    // the list resolves top-down the way it will be read.
                     style={{ "--row": Math.min(i, MAX_STAGGER_ROWS) } as CSSProperties}
-                    // The marker and the muted meta column carry the state
-                    // visually; the label has to carry it for everyone else.
+                    // The marker and the meta column say the state only visually; the label says it for everyone else.
                     aria-label={`${rowLabel(item)}, page ${item.page}, ${
                       filled ? "filled" : item.required ? "required, empty" : "optional, empty"
                     }. Go to this field.`}
@@ -187,10 +166,10 @@ export default function ActionDock({
               }
             }}
           >
-            {/* Keyed on the count so each fill replays the tick: the number
-                changes while the signer is looking at the page, not at the
-                dock, and the bar alone is too quiet to catch. The button's
-                name says the same thing, so the bar is drawing only. */}
+            {/*
+             * Keyed on the count so each fill replays the tick. The button's name says the same, so the bar is drawing
+             * only.
+             */}
             <Progress
               key={done}
               className={styles.progress}
@@ -205,18 +184,13 @@ export default function ActionDock({
         <Button
           variant="primary"
           size="touch"
-          // The ready class is added exactly once, when the last required
-          // field lands, and its one-shot ring is the only unprompted motion
-          // in the ceremony: the document is done, this is the commitment.
+          // Added once, when the last required field lands.
           className={
             finishable ? `${styles.actionButton} ${styles.actionButtonReady}` : styles.actionButton
           }
           loading={busy}
           onClick={() => (finishable ? onFinish() : nextField && onJump(nextField))}
         >
-          {/* Keyed on the text: "Start signing" -> "Next field" -> "Finish
-              signing" is three different promises, not one label being
-              edited. */}
           <span className={styles.actionLabel} key={label}>
             {label}
           </span>

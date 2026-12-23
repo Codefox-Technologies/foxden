@@ -19,7 +19,7 @@ import type { FrontSectionData } from "./front-data";
 const read = new Map<string, ElementsUsed>();
 
 /** What was read of a version before, if it was. */
-export const rememberedElements = (versionId: string): ElementsUsed | undefined => read.get(versionId);
+const rememberedElements = (versionId: string): ElementsUsed | undefined => read.get(versionId);
 
 /** The room elements a page's HTML places. `cacheKey` is the version's id. */
 export function elementsUsed(html: string, cacheKey?: string): ElementsUsed {

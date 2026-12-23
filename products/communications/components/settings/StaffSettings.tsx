@@ -11,8 +11,7 @@ import { EmptyState } from "@/packages/brand/react/feedback";
 import { FilterPicker } from "@/packages/brand/react/Filter";
 import { RowActions } from "@/packages/brand/react/RowActions";
 import { SettingsScreen } from "./SettingsScreen";
-import { INBOXES_TAB } from "./SettingsTabs";
-import { strandedNotice } from "./staff-roles";
+import { staffScreen, strandedNotice, type StaffScreen } from "./staff-roles";
 import "./settings.css";
 import { Loading, SkeletonCard } from "@/packages/brand/react/Skeleton";
 import { toast, toastError } from "@/packages/brand/react/Toaster";
@@ -26,22 +25,14 @@ const STATUS_WORDS: Record<Status, string> = { active: "Active", invited: "Invit
 const STATUS_TONE: Record<Status, ChipTone> = { active: "success", invited: "warning", deactivated: "danger" };
 
 /**
- * `adminUrl` is Codefox Admin's address while Admin manages the people (`STAFF_MANAGED_BY=admin`,
- * read on the server in `app/settings/page.tsx`), and null while Culpeo manages its own.
- *
- * A connected product has no People controls of its own (product owner), so with it
- * set the role goes read-only, the form that adds a person is not drawn, and the notice says where
- * both are done instead. What stays is the one choice that is Culpeo's: which inboxes each person
- * sees, which is why the tab then reads "Inboxes".
- *
- * `statusInAdmin` takes Enable and Disable away too. It is its own switch because Admin can only
- * switch a person off here once the access feed is paired and enforcing (`centralStatusGovernance`,
- * `lib/access/feed.ts`); until then Disable is the one way to remove a leaver, and it stays.
+ * `statusInAdmin` is its own switch: Admin can only switch a person off here once the access feed is paired
+ * and enforcing (`centralStatusGovernance`). Until then Disable is the one way to remove a leaver.
  */
 export function StaffSettings({ workspace, adminUrl, statusInAdmin = false }: { workspace: StaffWorkspace; adminUrl: string | null; statusInAdmin?: boolean }) {
+  const screen = staffScreen(adminUrl !== null, statusInAdmin);
   return (
     <SettingsScreen
-      title={adminUrl ? INBOXES_TAB : "People"}
+      title={screen.title}
       description={
         !adminUrl
           ? "Add teammates, choose who can manage Culpeo, grant them inboxes, and disable access when someone leaves. Disabling ends their sessions at once."
@@ -50,27 +41,61 @@ export function StaffSettings({ workspace, adminUrl, statusInAdmin = false }: { 
             : "Choose which inboxes each person sees, and disable access when someone leaves. Disabling ends their sessions at once. People are added and given a role in Foxden Admin."
       }
       managedBy="manage staff"
+      actions={workspace.user.role === "admin" ? <ExportButton userId={workspace.user.id} /> : undefined}
       admin={workspace.user.role === "admin"}
     >
-      <StaffCard userId={workspace.user.id} inboxes={workspace.inboxes} adminUrl={adminUrl} statusInAdmin={statusInAdmin} />
+      <StaffCard userId={workspace.user.id} inboxes={workspace.inboxes} adminUrl={adminUrl} screen={screen} />
     </SettingsScreen>
+  );
+}
+
+/** Everything this Culpeo holds, as one JSON file: conversations, contacts and knowledge, never a credential. */
+function ExportButton({ userId }: { userId: string }) {
+  const [busy, setBusy] = useState(false);
+
+  async function download() {
+    setBusy(true);
+    try {
+      const data = await api<unknown>("/export", { headers: { "X-Communications-User": userId } });
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `culpeo-export-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (failure) {
+      toastError("The export was not prepared.", failure);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Button type="button" loading={busy} loadingLabel="Preparing…" onClick={download}>
+      Export all data
+    </Button>
   );
 }
 
 const EMPTY_FORM = { email: "", name: "", password: "", role: "member" as Role };
 
-/**
- * A temporary password nobody has to invent. The operator shares it out of band and the
- * person changes it; what matters is that it is long and not a word, which is exactly the
- * thing a human typing into this field gets wrong.
- */
 function temporaryPassword(): string {
   const alphabet = "abcdefghijkmnopqrstuvwxyz23456789";
-  const bytes = crypto.getRandomValues(new Uint8Array(18));
-  return [...bytes].map((byte, i) => (i > 0 && i % 6 === 0 ? "-" : "") + alphabet[byte % alphabet.length]).join("");
+  // Rejection sampling: a byte at or above the largest multiple of the alphabet's length is
+  // dropped, so every letter is equally likely (a plain modulo favours the first few).
+  const limit = 256 - (256 % alphabet.length);
+  const picks: number[] = [];
+  while (picks.length < 18) {
+    for (const byte of crypto.getRandomValues(new Uint8Array(32))) {
+      if (byte < limit && picks.length < 18) picks.push(byte % alphabet.length);
+    }
+  }
+  return picks.map((pick, i) => (i > 0 && i % 6 === 0 ? "-" : "") + alphabet[pick]).join("");
 }
 
-function StaffCard({ userId, inboxes, adminUrl, statusInAdmin }: { userId: string; inboxes: StaffWorkspace["inboxes"]; adminUrl: string | null; statusInAdmin: boolean }) {
+function StaffCard({ userId, inboxes, adminUrl, screen }: { userId: string; inboxes: StaffWorkspace["inboxes"]; adminUrl: string | null; screen: StaffScreen }) {
   const headers = { "X-Communications-User": userId };
   const [staff, setStaff] = useState<StaffEntry[]>();
   const [loadError, setLoadError] = useState("");
@@ -208,14 +233,17 @@ function StaffCard({ userId, inboxes, adminUrl, statusInAdmin }: { userId: strin
 
   return (
     <>
-      <Card role="region" aria-label="People" title="People" subtitle={`${staff.length} ${staff.length === 1 ? "account" : "accounts"} on this instance.`}>
+      <Card
+        role="region"
+        aria-label={screen.title}
+        title={screen.title}
+        subtitle={screen.roster ? `${staff.length} ${staff.length === 1 ? "account" : "accounts"} on this instance.` : "Which inboxes each person sees. Someone who can manage Culpeo sees them all."}
+      >
         <div className="settings-body">
           {adminUrl && (
             <p className="fx-hint">
-              People are managed in Foxden Admin. {statusInAdmin ? "Add a person, set their role or switch them off" : "Add a person or set their role"} at{" "}
-              <a href={adminUrl} target="_blank" rel="noreferrer">{adminUrl}</a>; a role applies here at that
-              person&rsquo;s next sign-in.{" "}
-              {statusInAdmin ? "Which inboxes each person sees is still set here." : "Disabling an account and granting inboxes are still done here."}
+              {screen.switchOff ? "People and their levels are" : "People, their levels and who is switched off are"} managed in{" "}
+              <a href={adminUrl} target="_blank" rel="noreferrer">Foxden Admin</a>.
             </p>
           )}
           <div className="fx-page-actions">
@@ -227,7 +255,7 @@ function StaffCard({ userId, inboxes, adminUrl, statusInAdmin }: { userId: strin
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
-            <FilterPicker
+            {screen.roster && <FilterPicker
               label="Role"
               size="sm"
               value={roleFilter}
@@ -236,8 +264,8 @@ function StaffCard({ userId, inboxes, adminUrl, statusInAdmin }: { userId: strin
                 { value: "admin", label: "Can manage", hint: String(counts.roles.get("admin") ?? 0) },
                 { value: "member", label: "Can use", hint: String(counts.roles.get("member") ?? 0) },
               ]}
-            />
-            <FilterPicker
+            />}
+            {screen.roster && <FilterPicker
               label="Status"
               size="sm"
               value={status}
@@ -247,7 +275,7 @@ function StaffCard({ userId, inboxes, adminUrl, statusInAdmin }: { userId: strin
                 label: STATUS_WORDS[value],
                 hint: String(counts.statuses.get(value) ?? 0),
               }))}
-            />
+            />}
             <span className="fx-hint">
               {shown.length} of {staff.length}
             </span>
@@ -269,10 +297,10 @@ function StaffCard({ userId, inboxes, adminUrl, statusInAdmin }: { userId: strin
               <thead>
                 <tr>
                   <th>Person</th>
-                  <th>Role</th>
-                  <th>Status</th>
+                  {screen.roster && <th>Role</th>}
+                  {screen.roster && <th>Status</th>}
                   <th>Inboxes</th>
-                  {!statusInAdmin && (
+                  {screen.switchOff && (
                     <th>
                       <span className="sr-only">Actions</span>
                     </th>
@@ -285,28 +313,29 @@ function StaffCard({ userId, inboxes, adminUrl, statusInAdmin }: { userId: strin
                     <td className="fx-cell-primary fx-cell-title">
                       {person.name}{" "}
                       {person.id === userId && <Chip tone="accent">You</Chip>}
+                      {/* Without the Status column, a person whose boxes cannot be ticked says why. */}
+                      {!screen.roster && person.status !== "active" && <Chip tone={STATUS_TONE[person.status]}>{STATUS_WORDS[person.status]}</Chip>}
                       <span className="fx-cell-sub">{person.email}</span>
                     </td>
-                    <td data-label="Role">
+                    {screen.roster && <td data-label="Role">
                       <select
                         className="fx-select fx-input-sm"
                         aria-label={`Role for ${person.name}`}
                         value={person.role}
-                        // Disabled rather than replaced by text: the current role stays legible in the place
-                        // an administrator looks for it, and the notice above the table is the explanation —
-                        // a dead control nobody has explained is worse than no control at all.
-                        disabled={busyId === person.id || adminUrl !== null}
+                        // Held only while this row's change saves. While Foxden Admin manages people the column
+                        // is not drawn at all (`staffScreen`).
+                        disabled={busyId === person.id}
                         onChange={(e) => setRole(person.id, e.target.value as Role)}
                       >
                         <option value="member">Can use</option>
                         <option value="admin">Can manage</option>
                       </select>
-                    </td>
-                    <td className="fx-cell-end">
+                    </td>}
+                    {screen.roster && <td className="fx-cell-end">
                       <Chip tone={STATUS_TONE[person.status]} className="fx-chip-dot">
                         {STATUS_WORDS[person.status]}
                       </Chip>
-                    </td>
+                    </td>}
                     <td data-label="Inboxes">
                       {person.role === "admin" ? (
                         <span className="fx-hint">All inboxes</span>
@@ -325,7 +354,7 @@ function StaffCard({ userId, inboxes, adminUrl, statusInAdmin }: { userId: strin
                         </span>
                       )}
                     </td>
-                    {!statusInAdmin && (
+                    {screen.switchOff && (
                       <td className="fx-cell-end">
                         <RowActions
                           label={`Actions for ${person.name}`}
@@ -368,7 +397,7 @@ function StaffCard({ userId, inboxes, adminUrl, statusInAdmin }: { userId: strin
 
       {/* Not drawn while Codefox Admin manages the people: a person is added there and arrives here at their
           first sign-in. The server refuses it too (`provisionUser`). */}
-      {!adminUrl && <Card role="region" aria-label="Add a person" title="Add a person" subtitle="There is no invite email: you share the temporary password out of band.">
+      {screen.roster && <Card role="region" aria-label="Add a person" title="Add a person" subtitle="There is no invite email: you share the temporary password out of band.">
         <form className="settings-body" onSubmit={createStaff}>
           <fieldset className="fx-fieldset" disabled={creating}>
             <Field label="Name">

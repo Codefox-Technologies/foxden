@@ -8,8 +8,8 @@ import type { ActionState } from "@codefox/shared/http/action";
 import { ModalFooter } from "@/components/modal";
 import { savePortalLogoAction } from "@/app/(crm)/portal-logo-actions";
 
-/** The portal's logo, an https link to an image; blank shows the name and the fox again. */
-export function PortalLogoForm({ logoUrl, colour }: { logoUrl: string | null; /** What the portal does with the brand's colour (PART-15), above the buttons. */ colour?: ReactNode }) {
+/** An https link to an image; blank shows the name and the fox again. */
+export function PortalLogoForm({ logoUrl, colour }: { logoUrl: string | null; colour?: ReactNode }) {
   const [state, action, pending] = useActionState<ActionState, FormData>(savePortalLogoAction, {});
   const formRef = useRef<HTMLFormElement>(null);
   const toastWords = useTranslations("common.toast");

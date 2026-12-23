@@ -5,12 +5,11 @@ import { shareCard } from "@/packages/brand/react/suite-head";
 import { MEMBER_SESSION_COOKIE, routeFor } from "@/lib/outside/host";
 
 /**
- * The app's own addresses behind sign-in: its home and the first segment of every page under `app/(app)`
- * (link-preview.test.ts holds the list equal to that folder). Nothing else answers a fetcher with the
- * card: the sign-in, setup and password pages are not behind sign-in, and `/opengraph-image`, `/icons/**`
- * and `/manifest.webmanifest` must stay the files they are.
+ * The first segment of every page under `app/(app)`; a new one must be added here. The sign-in, setup and
+ * password pages are not behind sign-in, and `/opengraph-image`, `/icons/**` and `/manifest.webmanifest`
+ * must stay the files they are.
  */
-export const SIGNED_IN_SECTIONS = ["ai-sessions", "changes", "clients", "graph", "inbox", "p", "rooms", "s", "search", "settings", "shared", "spaces"] as const;
+export const SIGNED_IN_SECTIONS = ["ai-sessions", "clients", "p", "rooms", "s", "search", "settings", "shared", "spaces", "trash"] as const;
 
 function isSignedInAddress(pathname: string): boolean {
   const first = pathname.split("/")[1] ?? "";
@@ -26,9 +25,8 @@ export interface CardRequest {
 }
 
 /**
- * Whether this request gets the generic card (`signedOutCard`) instead of the sign-in redirect: a
- * link-preview fetcher's GET or HEAD, with no member session, for an address behind sign-in on the app's
- * own host. A person's browser, or anything carrying a session, goes on to the page guard as before.
+ * Only a link-preview fetcher's GET or HEAD, with no member session, for an address behind sign-in on the
+ * app's own host.
  */
 export function showsSignedOutCard(req: CardRequest, roomsOrigin: string | null): boolean {
   if (req.method !== "GET" && req.method !== "HEAD") return false;
@@ -39,10 +37,9 @@ export function showsSignedOutCard(req: CardRequest, roomsOrigin: string | null)
 }
 
 /**
- * The generic Vulpes card (lib/brand/head.ts: a page behind sign-in never names itself), the same bytes for
- * every address: nothing is looked up, so a real, private, deleted or made-up page id answers alike. Its
- * image is absolute against BASE_URL, as the root layout's `metadataBase` makes it. Loaded only when
- * `showsSignedOutCard` says so, so the proxy never reads the head's mark for a person's request.
+ * The same bytes for every address: nothing is looked up, so a real, private, deleted or made-up page id
+ * answers alike. Loaded only when `showsSignedOutCard` says so, so the proxy never reads the mark for a
+ * person's request.
  */
 export async function signedOutCard(baseUrl: string): Promise<NextResponse> {
   const { HEAD } = await import("./head");

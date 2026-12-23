@@ -11,12 +11,7 @@ import {
 
 export const runtime = "nodejs";
 
-/**
- * Where Microsoft sends the browser back. The checks and their order live in
- * `completeMicrosoftCallback`; this route reads the two cookies, clears them on
- * every path (a verifier that survives its callback can be replayed), and sets
- * the Auth.js session cookie on success.
- */
+/** Both cookies are cleared on every path: a verifier that survives its callback can be replayed. */
 export async function GET(req: NextRequest): Promise<NextResponse> {
   const stored = unpackEntraState(req.cookies.get(MICROSOFT_OAUTH_COOKIE)?.value);
   const returnTo = req.cookies.get(MICROSOFT_RETURN_COOKIE)?.value;

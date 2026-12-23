@@ -8,17 +8,14 @@ import { Dialog, DialogContent, DialogFooter, DialogTitle } from "@/packages/bra
 import { releaseFileAction } from "@/app/(app)/p/[id]/release/actions";
 
 /**
- * An admin's release of a held file version (§16.4, lib/files/release.ts), from its row on the file's page:
- * what held it back, where the scanner found something (the value itself never shown), and a reason, which
- * the release and the audit keep. The action checks again that the person is an admin.
+ * The value the scanner found is never shown, only where. The action checks again that the person is an
+ * admin.
  */
 export function ReleaseFile({ pageId, version, held, why, lines }: {
   pageId: string;
   version: number;
   held: "credential" | "not-scanned";
-  /** Why it was not scanned, in words, when it was not. */
   why: string | null;
-  /** Where the scanner found something, the value replaced. */
   lines: Array<{ line: number; text: string }>;
 }) {
   const [open, setOpen] = useState(false);
@@ -37,8 +34,8 @@ export function ReleaseFile({ pageId, version, held, why, lines }: {
               {held === "credential" ? (
                 <>
                   <p>
-                    Vulpes found something shaped like a credential in this version, so it cannot be shared, put in a room or exported, and agents cannot read it. Release it only
-                    once you have looked and it is safe to leave Vulpes: a false alarm, or a value already rotated.
+                    Something shaped like a credential was found in this version, so it cannot be shared, put in a room or exported, and agents cannot read it. Release it only
+                    once you have looked and it is safe to leave Documents: a false alarm, or a value already rotated.
                   </p>
                   {lines.length > 0 && (
                     <div>
@@ -56,12 +53,12 @@ export function ReleaseFile({ pageId, version, held, why, lines }: {
                 </>
               ) : (
                 <p>
-                  Vulpes could not scan this version{why ? ` (${why})` : ""}, so nobody knows whether it holds a credential. Download it and look before you release it: once
+                  This version could not be scanned{why ? ` (${why})` : ""}, so nobody knows whether it holds a credential. Download it and look before you release it: once
                   released, it may be shared, put in a room or exported, and agents may read it.
                 </p>
               )}
               <label className="fx-field">
-                <span className="fx-label">Why it may leave Vulpes</span>
+                <span className="fx-label">Why it may leave Documents</span>
                 <Textarea name="reason" required maxLength={500} rows={3} placeholder="A sample key from the vendor's documentation, not a real one." />
               </label>
               <p className="fx-hint">The reason is kept with the release, and in the audit.</p>

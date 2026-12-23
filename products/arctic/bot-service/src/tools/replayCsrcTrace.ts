@@ -9,7 +9,7 @@ const path = args.find((arg) => !arg.startsWith("--"));
 
 if (!path) {
   console.error(
-    "Usage: npm run trace:replay -- <trace.jsonl|trace-directory> [--allow-incomplete]",
+    "Usage: pnpm run trace:replay <trace.jsonl|trace-directory> [--allow-incomplete]",
   );
   process.exitCode = 1;
 } else {
@@ -30,8 +30,7 @@ if (!path) {
         (event) => event.kind === "query",
       ).length,
     };
-    // Deliberately omit even synthetic ids/labels. This command's output is
-    // safe to retain alongside normal count-only canary diagnostics.
+    // Leave out even synthetic ids and labels: this output is kept beside count-only diagnostics.
     console.log(
       JSON.stringify(
         {

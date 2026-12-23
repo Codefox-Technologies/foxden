@@ -12,15 +12,10 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /**
- * `GET /api/suite/fennec/files/<versionId>`: a version published to a room linked to a Fennec deal, to
- * Fennec alone, so Fennec can keep it on the deal while it keeps its own client
- * documents. The mirror of Fennec's own `/api/files/<versionId>` for Library's moves:
- *
- * 1. **Authenticity.** `verifyFileRequest` with the pair's secret, for the app the request names, which
- *    must be Fennec. The path is inside the signed string, so a captured request is no good for another.
- * 2. **Tenancy.** The signed organisation must be one this Library has.
- * 3. **Only what a deal room shows.** The version must be the open cut of a live item in a room linked to
- *    a deal and not deleted (0044), and the delivery boundary must still serve it (not withdrawn, flagged or internal).
+ * For Fennec alone: `verifyFileRequest` with the pair's secret, over the path too, so a captured request
+ * is no good for another. The signed organisation must be one this Library has. The version must be the
+ * open cut of a live item in a room linked to a deal and not deleted, and the delivery boundary must still
+ * serve it.
  */
 /** A room that is out (`roomIsOut`): one held, or a draft nobody has published, has sent nothing, so its files are not there. */
 const OUT = and(isNull(rooms.held), or(isNotNull(rooms.publishedAt), isNull(rooms.opensOnPublish)));

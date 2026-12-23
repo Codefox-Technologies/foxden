@@ -8,6 +8,8 @@ The licence covers everything Codefox wrote in this repository:
 - the apps: `products/arctic/`, `products/crm/` (Fennec), `products/corsac/`, `products/pampas/`,
   `products/communications/` (Culpeo), `products/cape/`, `products/library/` (Vulpes Library) and
   `products/admin/`;
+- the marketing app: `products/growth/` (Swift);
+- the work app: `products/sechura/`;
 - the packages and tools: `packages/shared/`, `packages/brand/`, `packages/updater/`, `packages/postgres/`,
   `packages/renderer/` (the suite's PDF renderer),
   `tools/foxden/` (the Foxden CLI) and `tools/den-showroom/`;

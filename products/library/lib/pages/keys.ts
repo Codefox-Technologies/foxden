@@ -3,28 +3,14 @@ import type { DbOrTx } from "@/lib/db/client";
 import { pages } from "@/lib/db/schema";
 
 /**
- * A page's key (0047; build phase release 1, item 1): a caller's own address for a page in its space, so a tool
- * that writes the same document every run finds it again wherever a person moved it in the space and whatever
- * they retitled it. MCP's `save_page` writes by it (lib/mcp/page-keys.ts); a page's editors see and change it in
- * page info (lib/pages/write.ts `setPageKey`).
- *
- * The lifecycle, in one place:
- * - unique among a space's live pages (0047's index): a trashed page keeps its key and frees it;
- * - a restore brings a page back without its key when a live page took it meanwhile, and says so (`restorePage`);
- * - a move inside the space keeps it; a move to another space drops it, which the move screen says first
- *   (lib/write/move.ts);
- * - a template copy carries each key the target space has free, and says which it left off (lib/templates/copy.ts);
- * - an archive carries keys, and its import keeps each one the space has free (lib/export, lib/import/archive.ts);
- * - a mirrored page is never keyed: its path is its identity, and nothing writes to it here.
+ * Unique among a space's live pages: a trashed page frees its key, and comes back without it when a live
+ * page took it. A move to another space drops it. A mirrored page is never keyed: its path is its
+ * identity.
  */
 
 export const PAGE_KEY = /^[a-z0-9._:/-]{1,100}$/;
-export const MAX_PAGE_KEY = 100;
+const MAX_PAGE_KEY = 100;
 
-/**
- * Why a key is not one, in a sentence for whoever sent it, or null for a good key. `noun` is what the sender calls it:
- * an MCP caller a page's key, a person on the page's screen its fixed name (lib/pages/write.ts `setPageKey`).
- */
 export function pageKeyProblem(key: unknown, noun = "A page's key"): string | null {
   if (typeof key === "string" && PAGE_KEY.test(key)) return null;
   const lower = typeof key === "string" ? key.trim().toLowerCase() : "";

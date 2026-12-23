@@ -1,8 +1,6 @@
 /**
- * Form-field reading every driver's intake shares (moved from the Twilio
- * driver in slice 1; `lib/driver/twilio/fields.ts` re-exports them). A field
- * that repeats is ambiguous, never "the first one wins": the signature covers
- * the set of values, not a choice between them (OB-6 / 9L A3).
+ * A field that repeats is ambiguous, never "the first one wins": the signature covers the set of values, not a choice
+ * between them.
  */
 export function scalar(p: URLSearchParams, name: string): string | null {
   const values = p.getAll(name);

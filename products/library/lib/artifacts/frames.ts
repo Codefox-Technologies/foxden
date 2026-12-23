@@ -1,19 +1,11 @@
 /**
- * A member's frames (design §10): what the page view, history and the editor's preview ask for to draw an
- * artifact, and what they report when a frame misbehaves. Decided like every read: a page the viewer
- * cannot read, one in the trash (whose files are not served either), or a version that is not the
- * page's own is the same "not found".
- *
- * **The sandbox flag.** A page that sees its frame try to leave (a second load, or its `frame-src` guard
- * refusing a navigation) tears it down and reports it with the frame's token, which proves the frame was
- * served to it. When the report is from a signed-in member who can edit the page, in a frame served to them,
- * the version is then served with scripts off to everyone until an editor allows them again or saves a new
- * version. Anyone else's report (a room's visitor, a share link's reader, a member who only reads the page)
- * changes nothing about how the version is served: what a browser outside says about a frame is only a claim,
- * and one visitor must not be able to switch a page's scripts off for everyone. It is written down
- * (`artifact.frame_reported`, once per version and reporter) and the room's owner, or whoever made the share,
- * is told once per version, so someone who can edit the page looks at it. The reporting page has already torn
- * its own frame down. A draft is nobody's version and is never flagged.
+ * A member's frames. A page the viewer cannot read, one in the trash, or a version that is not the page's
+ * own is the same "not found".
+ * A page that sees its frame try to leave reports it with the frame's token. Only a report from a
+ * signed-in member who can edit the page, for a frame served to them, turns the version's scripts off for
+ * everyone, until an editor allows them again or saves a new version. Anyone else's report is only a
+ * claim, and one visitor must not be able to switch a page's scripts off: it is written down and the
+ * room's owner, or whoever made the share, is told once per version.
  */
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { artifactOrigins, artifactSettings } from "@/lib/config/env";
@@ -33,7 +25,6 @@ export type MemberFrame =
 
 const NOT_FOUND = { ok: false as const, reason: "not-found" as const, message: "There is no interactive page there that you can open." };
 
-/** A frame for one version of an artifact the viewer reads, or for their unsaved draft of one they edit. */
 export async function memberFrame(db: DbOrTx, viewer: Viewer, pageId: string, which: { version: number } | { draft: string; baseVersion: number | null }): Promise<MemberFrame> {
   const page = await getPage(db, viewer, pageId);
   if (!page || page.trashedAt || page.kind !== "artifact") return NOT_FOUND;
@@ -66,12 +57,7 @@ export async function memberFrame(db: DbOrTx, viewer: Viewer, pageId: string, wh
   return { ok: true, src: frameSrc(artifactOrigins(), "app", token), token, mode, version: number, ...meta };
 }
 
-/**
- * A frame that tried to leave, reported with its token. `by` is the signed-in member reporting it, or null for a
- * page outside (a room's, a share link's). Only a member who can edit the page, reporting a frame that was served
- * to them, flags the version (true when this call flagged it). Every other report is written down and its owner
- * told, and the version is served as before.
- */
+/** `by` is null for a page outside (a room's, a share link's). True when this call flagged the version. */
 export async function reportFrame(db: DbOrTx, token: string, by: Viewer | null): Promise<boolean> {
   const grant = await servedFrame(db, token);
   if (!grant?.versionId) return false;
@@ -120,7 +106,7 @@ async function record(db: Tx, grant: NonNullable<Awaited<ReturnType<typeof serve
     organisationId: grant.organisationId,
     kind: "frame.reported",
     title: `${page?.title ?? "An interactive page"} may have tried to leave its frame`,
-    dedupeKey: `frame-reported:${grant.versionId}`,
+    groupKey: `frame-reported:${grant.versionId}`,
   };
   const body = "A visitor's browser reported it. Nothing changed for anyone: the page still runs its scripts. Open it and, if it does misbehave, save a version that does not.";
   if (grant.audience.kind === "room") {
@@ -130,7 +116,7 @@ async function record(db: Tx, grant: NonNullable<Awaited<ReturnType<typeof serve
       .from(invitees)
       .innerJoin(rooms, and(eq(rooms.organisationId, invitees.organisationId), eq(rooms.id, invitees.roomId)))
       .where(and(eq(invitees.organisationId, grant.organisationId), eq(invitees.id, grant.audience.subjectId)));
-    if (room) await notify(db, [{ ...said, userId: room.ownerId, body, href: `/rooms/${room.id}`, roomId: room.id, context: room.name }]);
+    if (room) await notify(db, [{ ...said, userId: room.ownerId, body, href: `/rooms/${room.id}`, roomId: room.id }]);
   } else if (grant.audience.kind === "share") {
     const [share] = await db.select({ createdBy: shares.createdBy }).from(shares).where(and(eq(shares.organisationId, grant.organisationId), eq(shares.id, grant.audience.subjectId)));
     if (share) await notify(db, [{ ...said, userId: share.createdBy, body, href: `/p/${grant.pageId}`, pageId: grant.pageId }]);

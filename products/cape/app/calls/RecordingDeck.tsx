@@ -19,33 +19,26 @@ import type { TimelineEvent } from "./types";
 import { channelPeaks, clock, type WavePeaks } from "./waveform";
 import styles from "./Calls.module.css";
 
-/** Enough buckets for a 2000-px lane; one size per segment, so the server's cache holds one entry per recording. */
+/** One size per segment, so the server's cache holds one entry per recording. */
 const BUCKETS = 1600;
-const modes: { value: ChannelMode; label: string }[] = [{ value: "both", label: "Both channels" }, { value: "customer", label: "Caller" }, { value: "heard", label: "What the caller heard" }];
+const modes: { value: ChannelMode; label: string }[] = [{ value: "both", label: "Both sides" }, { value: "customer", label: "Caller" }, { value: "heard", label: "What the caller heard" }];
 export interface DeckControls { playFrom(ms: number): void }
 
 const readout = (ms: number) => clock(ms).padStart(5, "0");
 
 /**
- * The recording on call detail — Cape's instrument (den canon 8): the caller and what the caller heard as the library's
- * waveforms, played peaks in the species colour, then the call's clock as a ruler with its events marked, who was on
- * the line, the hold and any paused stretch, under one playhead. Nothing is fetched until the play button is pressed —
- * the audio and its peaks are both access-logged, so opening a call is not playing it — and nothing plays on its own.
- * Stereo routes through a channel splitter so "Listen to" can solo a side; a one-channel voicemail plays as it is, in
- * one lane.
+ * Nothing is fetched until play is pressed: the audio and its peaks are both access-logged, and opening a call is not playing
+ * it. Stereo routes through a channel splitter so "Listen to" can solo a side.
  */
 export default function RecordingDeck({ segmentId, durationMs, channels, timeline, anchorAt, onPosition, controls, pauses = [], heldForReview = false }: {
   segmentId: string; durationMs: number | null; channels: number; timeline: TimelineEvent[]; anchorAt: string | null;
   onPosition(ms: number | null): void; controls: RefObject<DeckControls | null>;
-  /** Stage 5d: the recording's pauses for sensitive details — drawn as a lane under the recording, and said under the deck. */
   pauses?: PauseSpan[];
-  /** Stage 5d: a pause could not be found in the file — the recording is kept for admins only (the audio route refuses others). */
   heldForReview?: boolean;
 }) {
   const audio = useRef<HTMLAudioElement>(null);
   const graph = useRef<{ context: AudioContext; source: MediaElementAudioSourceNode; sides: [GainNode, GainNode]; merger: ChannelMergerNode } | null>(null);
   const peaksFetch = useRef<AbortController | null>(null), audioFetch = useRef<AbortController | null>(null), objectUrl = useRef<string | null>(null);
-  /** Plan 05 A4: where a transcript line asked to play from before the audio was loaded — the press loads it, then seeks. */
   const pendingSeek = useRef<number | null>(null), loadRef = useRef<() => Promise<void>>(async () => {});
   const [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -61,7 +54,6 @@ export default function RecordingDeck({ segmentId, durationMs, channels, timelin
   const total = peaks?.durationMs ?? durationMs ?? mediaMs;
   const marks = useMemo(() => (total ? recordingMarks(timeline, anchorAt, total) : null), [timeline, anchorAt, total]);
   const lanePeaks = useMemo(() => peaks ? [channelPeaks(peaks, 0), channelPeaks(peaks, 1)] : [undefined, undefined], [peaks]);
-  // Peaks can arrive after the audio (both load on the first press): each side's level follows them.
   useEffect(() => { graph.current?.sides.forEach((side, c) => { side.gain.value = sideGain(lanePeaks[c]); }); }, [lanePeaks]);
 
   useEffect(() => {
@@ -118,10 +110,8 @@ export default function RecordingDeck({ segmentId, durationMs, channels, timelin
       return;
     }
     if ((stereo && !graph.current) || !audio.current) return;
-    // Fetch only after a gesture; both endpoints authorize and audit. The
-    // audio comes down once, whole, and plays from memory: the endpoint
-    // serves no byte ranges (one fetch, one access-log row), and a browser
-    // cannot seek a stream it was not given ranges for.
+    // The audio comes down once, whole: the endpoint serves no byte ranges (one fetch, one access-log row), and a
+    // browser cannot seek a stream it was not given ranges for.
     const controller = audioFetch.current = new AbortController();
     setLoading(true);
     if (!peaks) void loadPeaks();
@@ -134,14 +124,13 @@ export default function RecordingDeck({ segmentId, durationMs, channels, timelin
       objectUrl.current = url;
       audio.current.src = url;
       setLoaded(true);
-      // Plan 05 A4: a transcript line pressed before the audio was here plays from that line (the default start position).
       const from = pendingSeek.current;
       pendingSeek.current = null;
       if (from !== null) { audio.current.currentTime = from / 1000; setPosition(from); }
       onPosition(from ?? 0);
       void audio.current.play().catch(() => { /* The button stays on Play; pressing it again tries again. */ });
     } catch {
-      if (!controller.signal.aborted) setError("Recording is unavailable or access was denied. Retry recording.");
+      if (!controller.signal.aborted) setError("The recording couldn’t be played. Press play to try again; if it keeps failing, ask a manager to check it is still kept.");
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
@@ -156,8 +145,7 @@ export default function RecordingDeck({ segmentId, durationMs, channels, timelin
     onPosition(at);
   }, [onPosition, total]);
   loadRef.current = load;
-  // Plan 05 A4: a transcript line plays from its start — loading the recording first if this is the first press (a gesture,
-  // so the audio's fetch and its access-log row follow from it, as the play key's do).
+  // The press is a gesture, so loading the audio, and its access-log row, follow from it as the play key's do.
   useEffect(() => {
     controls.current = { playFrom(ms) {
       if (loaded && !error) { seek(ms); void audio.current?.play().catch(() => {}); return; }
@@ -169,7 +157,6 @@ export default function RecordingDeck({ segmentId, durationMs, channels, timelin
 
   const ready = loaded && !error;
   const toggle = () => { if (!ready) void load(); else if (audio.current?.paused) void audio.current.play().catch(() => {}); else audio.current?.pause(); };
-  // The waveform seeks on a press; holding the pointer down drags the playhead, and Page Up / Page Down step 30 seconds.
   const drag = {
     onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => { if (ready) event.currentTarget.setPointerCapture(event.pointerId); },
     onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -190,13 +177,12 @@ export default function RecordingDeck({ segmentId, durationMs, channels, timelin
     ...(marks?.transfers ?? []).map(t => `Transfer${t.to ? ` to ${t.to}` : ""} at ${clock(t.atMs)}.`),
     ...(marks?.joins ?? []).map(j => `${j.who ?? "Someone"} joined at ${clock(j.atMs)}.`),
   ].join(" ") : "";
-  // The lanes under the waveforms: who the caller was with, the hold, and each paused stretch the import found.
   const placed = pauses.filter(p => !p.undone && p.fileFromMs !== null && (p.position === "found" || p.position === "estimated"));
   const spanLanes: SpanLane[] = [
     ...(marks ? [{ id: "line", name: "On the line", spans: marks.line.filter(s => s.kind === "person").map(s => ({ from: s.fromMs / 1000, to: s.toMs / 1000, label: s.label, hue: hueFor(s.label) })) },
       ...(marks.holds.length ? [{ id: "hold", name: "On hold", hue: "bronze" as const, spans: marks.holds.map(h => ({ from: h.fromMs / 1000, to: h.toMs / 1000, tone: "hold" as const })) }] : [])] : []),
     ...(placed.some(p => p.position === "found") ? [{ id: "paused", name: "Recording paused", spans: placed.filter(p => p.position === "found" && p.fileToMs !== null)
-      .map(p => ({ from: p.fileFromMs! / 1000, to: p.fileToMs! / 1000, label: "Recording paused for sensitive details" })) }] : []),
+      .map(p => ({ from: p.fileFromMs! / 1000, to: p.fileToMs! / 1000, label: "Recording paused for card or ID details" })) }] : []),
   ];
   const events = [
     ...(marks?.transfers ?? []).map(t => ({ at: t.atMs / 1000, label: t.to ? `Transfer to ${t.to}` : "Transfer" })),
@@ -208,7 +194,7 @@ export default function RecordingDeck({ segmentId, durationMs, channels, timelin
     {...(lane === 0 ? { "data-lanes": lanes, "data-peaks": peaks ? "ready" : peaksFailed ? "failed" : undefined, "aria-describedby": described ? `marks-${segmentId}` : undefined } : {})} />;
 
   return <Card role="region" aria-label="Recording" data-mode={mode}>
-    <CardHeader title="Recording" subtitle={stereo ? "Two channels: the caller, and what they heard" : "One channel: the caller's voicemail"}
+    <CardHeader title="Recording" subtitle={stereo ? "The caller, and what the caller heard" : "The caller’s voicemail"}
       actions={stereo && <Segmented label="Listen to" size="sm" options={modes} value={mode} onValueChange={value => {
         setMode(value as ChannelMode);
         if (graph.current) routeChannels<AudioNode>(graph.current.sides, graph.current.merger, value as ChannelMode);
@@ -221,15 +207,15 @@ export default function RecordingDeck({ segmentId, durationMs, channels, timelin
         <span className={styles.readout}>{readout(ready ? position : 0)} / {total ? readout(total) : "--:--"}</span>
         {!loaded && <span className={styles.hint}>{loading ? "Loading the recording…" : <><span>Press play to load the recording.</span> <span>Every play is logged.</span></>}</span>}
       </div>
-      <ScopeLine scope="Caller">{lanes === 2 ? "Channel 1, their microphone" : "Their voicemail"}</ScopeLine>
+      <ScopeLine scope="Caller">{lanes === 2 ? "Their own voice" : "Their voicemail"}</ScopeLine>
       {wave(0, "Position in recording")}
-      {lanes === 2 && <><ScopeLine scope="What the caller heard">Channel 2, agents and hold</ScopeLine>{wave(1, "What the caller heard, position")}</>}
-      {total && (spanLanes.length > 0 || events.length > 0) ? <SpanLanes label="The call's clock: who was on the line, holds and pauses" scale="full" duration={total / 1000}
+      {lanes === 2 && <><ScopeLine scope="What the caller heard">The agents, and hold music</ScopeLine>{wave(1, "What the caller heard, position")}</>}
+      {total && (spanLanes.length > 0 || events.length > 0) ? <SpanLanes label="Who was on the line, holds and pauses, along the call" scale="full" duration={total / 1000}
         now={ready ? position / 1000 : undefined} lanes={spanLanes} events={events} /> : null}
       {described && <p id={`marks-${segmentId}`} className="fx-sr-only">{described}</p>}
       <div className={styles.notes} aria-live="polite">
         {heldForReview && <Alert tone="warning" size="sm">{pauses.some(p => p.undone) ? "Held for review: the call recorded during a sensitive-details pause"
-          : "Held for review: a paused stretch couldn’t be found in this recording"}, so only people who can manage Cape can play it, and it is never sent to AI.</Alert>}
+          : "Held for review: a paused stretch couldn’t be found in this recording"}, so only people who can manage Phone can play it, and it is never sent to AI.</Alert>}
         {pauses.map(p => <p key={p.id} data-pause-note>{pauseNote(p)}</p>)}
         {!anchorAt && <p>Event times can&apos;t be placed on this recording.</p>}
         {peaksFailed && <p>The waveform could not be drawn. The recording still plays.</p>}
@@ -244,6 +230,6 @@ export default function RecordingDeck({ segmentId, durationMs, channels, timelin
       onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)}
       onTimeUpdate={event => { if (!objectUrl.current) return; const ms = event.currentTarget.currentTime * 1000; setPosition(ms); onPosition(ms); }}
       onLoadedMetadata={event => { if (Number.isFinite(event.currentTarget.duration)) setMediaMs(event.currentTarget.duration * 1000); }}
-      onError={() => { if (audio.current?.getAttribute("src")) setError("Recording is unavailable or access was denied. Retry recording."); }} />
+      onError={() => { if (audio.current?.getAttribute("src")) setError("The recording couldn’t be played. Press play to try again; if it keeps failing, ask a manager to check it is still kept."); }} />
   </Card>;
 }

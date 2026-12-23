@@ -11,29 +11,17 @@ import { enforceRequired, RequiredFieldsError } from "@/modules/data-model/requi
 import { builtinMapping, rowCustomValues, type CustomColumn, type CustomField } from "@/modules/custom-fields/values";
 
 /**
- * CSV import for the sales agents' prospect lists: parse → map columns
- * → dedup preview → commit. Parser handles quoted fields and both
- * comma and semicolon delimiters (French spreadsheets export ";").
+ * Mirrors the 2 MB upload limit, for the server actions that take raw text: an oversized string would run
+ * the parser out of memory.
  */
-
-/** Byte cap on raw CSV text — mirrors the 2 MB upload limit so the
- * server-action paths (remap/commit) that take raw text can't be handed
- * an oversized string that OOMs the parser. */
 export const MAX_CSV_BYTES = 2 * 1024 * 1024;
-/** Row cap on a single import so one call can't run millions of
- * createOrMergeContact writes inside one transaction. */
+/** So one call cannot run millions of createOrMergeContact writes inside one transaction. */
 export const MAX_IMPORT_ROWS = 10_000;
 
-/** A refusal of a whole file, written for the person importing: the screen shows it and MCP passes it through (mcp/errors.ts). */
+/** Shown on the screen and passed on by MCP (mcp/errors.ts). */
 export class CsvImportError extends Error {}
 
-/**
- * The uploaded file behind every CSV import, read and parsed — or the reason it
- * cannot be. Six server actions did this by hand in three dialects: the three
- * one-step importers never checked the size before reading the whole file into
- * memory, and the three wizards never caught a parse failure. Every importer
- * now gets both.
- */
+/** Or the reason it cannot be read. The size is checked before the file is read into memory. */
 export async function readCsvUpload(
   formData: FormData,
 ): Promise<{ text: string; rows: string[][] } | { error: string }> {
@@ -57,15 +45,9 @@ export async function readCsvUpload(
 }
 
 /**
- * Every import in the app parses here (contacts, leads, companies, partners,
- * partner leads, the catalogue), through the suite's one reader
- * (`@codefox/shared/files/csv.ts`): comma or semicolon by the first line,
- * since French spreadsheets export ";", and a stray quote mid-cell is a literal
- * (one inch mark once swallowed 600 rows of a 700-row import). Then each cell
- * loses the formula guard a Fennec export wrote, so an export re-imported into
- * Fennec (how the partner and PPL lists are actually edited) does not grow an
- * apostrophe on `- follow up` or `@Home` with every round trip; a value that
- * genuinely begins with an apostrophe (`'tis`) is left alone.
+ * Every import parses here, through `@codefox/shared/files/csv.ts`. Each cell then loses the formula guard
+ * a Fennec export wrote, so a re-imported export does not gain an apostrophe on `- follow up` or `@Home`
+ * each time; a value that truly begins with one (`'tis`) is left alone.
  */
 export function parseCsv(text: string): string[][] {
   if (text.length > MAX_CSV_BYTES) {
@@ -78,12 +60,11 @@ import { CSV_FIELD_LABELS, type CsvField } from "./csv-fields";
 
 export { CSV_FIELD_LABELS, type CsvField };
 
-/** Guess a column mapping from header names (en + fr).
- * Order matters: LinkedIn / job-title / HQ / direct-phone are tested before
- * the broad phone + email checks so "HQ Phone" and "Direct Line" don't all
- * collapse onto the single mobile `phone` slot (they used to be dropped).
- * Likewise company-size is tested before the broad `company` check so
- * "Company size" doesn't collapse onto the company-name slot. */
+/**
+ * Order matters: LinkedIn, job title, HQ and direct phone come before the broad phone and email checks, or
+ * "HQ Phone" and "Direct Line" would land on the mobile `phone`. Company size comes before `company` for
+ * the same reason.
+ */
 export function guessMapping(headers: string[]): CsvField[] {
   return headers.map((raw) => {
     const h = raw.trim().toLowerCase();
@@ -102,9 +83,7 @@ export function guessMapping(headers: string[]): CsvField[] {
       return "companySize";
     if (/(lead[_ ]?source|^source$|provenance)/.test(h)) return "leadSource";
     if (/(vertical|industry|secteur|sector)/.test(h)) return "vertical";
-    // region/location/country/geo are unambiguous region words; area/zone match
-    // broadly, so exclude the common non-region headers they'd swallow otherwise
-    // ("Time Zone", "Area Code" — the latter is phone metadata, not a region).
+    // area and zone match broadly, so exclude the headers they would swallow ("Time Zone", "Area Code").
     if (/(region|location|country|pays|geo)/.test(h)) return "location";
     if (/(area|zone)/.test(h) && !/(time|code)/.test(h)) return "location";
     if (/(company|société|societe|entreprise|org)/.test(h)) return "companyName";
@@ -114,20 +93,9 @@ export function guessMapping(headers: string[]): CsvField[] {
 }
 
 /**
- * How long an imported cell may be, per field — the same maxima the schemas on
- * the EDIT path enforce (`contactUpdateSchema`, and `update_lead` for the lead's
- * free-text qualification columns).
- *
- * Nothing re-parses a row on the way in: `createOrMergeContact` and
- * `createInboundLead` take the object these mappers build as-is. So a 180-character
- * job title off a prospecting export imported fine and then bricked the record —
- * the edit form does parse, `contactUpdateSchema`'s `.max(120)` rejected the value
- * the form had pre-filled itself with, naming no field, and the row could only be
- * fixed in SQL. Same story for company, location and notes.
- *
- * Truncating rather than refusing the row is deliberate: a real lead is not worth
- * losing over a long job title. `fullName` is split into two 120-cap halves, hence
- * its own cap.
+ * Must match the schemas on the edit path (`contactUpdateSchema`, `update_lead`): nothing re-parses a row
+ * on the way in, so an over-long value would make the record unsaveable from its own form. Truncating
+ * rather than refusing: a real lead is not worth losing over a long job title.
  */
 const FIELD_MAX: Record<Exclude<CsvField, "skip">, number> = {
   firstName: 120,
@@ -148,11 +116,10 @@ const FIELD_MAX: Record<Exclude<CsvField, "skip">, number> = {
   doNotCall: 20,
 };
 
-/** A Do-not-call cell that says yes. Anything else leaves the flag as it is: an import never clears it. */
+/** Anything else leaves the flag as it is: an import never clears Do Not Call. */
 const YES = /^(true|yes|y|1|x|dnc)$/i;
 
-/** One mapped column: trimmed, control characters collapsed, and capped at what
- * the edit form will accept back. Shared by the contact and lead row mappers. */
+/** Trimmed, control characters collapsed, and capped at what the edit form accepts back. */
 function csvCell(
   row: string[],
   mapping: CsvField[],
@@ -162,8 +129,7 @@ function csvCell(
   return idx >= 0 ? (cap(row[idx], FIELD_MAX[field]) ?? "") : "";
 }
 
-/** "Ada Lovelace" → first + last, each capped like its own column. Both mappers
- * accept a single Full name column and split it the same way. */
+/** Each half capped like its own column. */
 function splitFullName(fullName: string): { firstName: string; lastName: string } {
   const parts = fullName.split(/\s+/);
   return {
@@ -179,7 +145,6 @@ export interface CsvRowPreview {
   willMergeWith: { id: string; name: string } | null;
 }
 
-/** The person every import row names, whatever record it becomes. */
 export interface CsvPerson {
   firstName: string;
   lastName: string;
@@ -190,22 +155,16 @@ export interface CsvPerson {
   jobTitle?: string;
   linkedinUrl?: string;
   companyName?: string;
-  /** The contact's hard Do-Not-Call flag, raised only (createOrMergeContact never lowers it). */
+  /** Raised only: createOrMergeContact never lowers it. */
   doNotCall?: boolean;
 }
 
-/**
- * A row's person, or why the row cannot be imported. Shared by the contact and
- * lead importers, which used to carry this validation twice — a name (split
- * from "Full name" when that is all there is) and an email or phone to dedup on.
- * `get` is exposed so a caller can read its own extra columns.
- */
+/** A name, and an email or phone to dedup on. `get` is exposed so a caller can read its own extra columns. */
 export function rowToPerson(
   row: string[],
   mapping: CsvField[],
 ): { person: CsvPerson; get: (field: Exclude<CsvField, "skip">) => string } | { error: string } {
-  // Capped per column (see `csvCell`): an over-long cell imports happily and then
-  // makes the record unsaveable from the edit modal, which re-parses what it shows.
+  // Capped per column (see `csvCell`).
   const get = (field: Exclude<CsvField, "skip">): string => csvCell(row, mapping, field);
 
   let firstName = get("firstName");
@@ -252,7 +211,6 @@ export function rowToContactInput(
   };
 }
 
-/** Dedup preview: which rows create vs merge into existing contacts. */
 export async function previewImport(
   db: DbOrTx,
   rows: string[][],
@@ -298,11 +256,10 @@ export interface PeopleImportTally {
   merged: number;
   skipped: number;
   skippedDuplicates: SkippedDuplicate[];
-  /** Rows refused for a blank required field (Corwin), each with the sentence. */
+  /** Rows refused for a blank required field. */
   refused: RefusedRow[];
 }
 
-/** A CSV row refused, 1-based, with why. */
 export interface RefusedRow {
   row: number;
   name: string;
@@ -310,9 +267,8 @@ export interface RefusedRow {
 }
 
 /**
- * The reject-on-duplicate import loop, shared by contacts and leads: parse each
- * row, `create` it (true = a new record, false = merged into one), and turn a
- * duplicate refusal into a reported row rather than a failed import.
+ * `create` answers true for a new record, false for one merged. A duplicate refusal becomes a reported row
+ * rather than a failed import.
  */
 export async function importPeople<P extends CsvPerson>(
   rows: string[][],
@@ -351,11 +307,7 @@ export async function importPeople<P extends CsvPerson>(
   return tally;
 }
 
-/**
- * The contact-backed record import loop, shared by partners and partnership
- * leads: merge each row's contact, skip it as `deduped` when that contact
- * already has the record (so a re-run is idempotent per person), else `create`.
- */
+/** A contact that already has the record is skipped as `deduped`, so a re-run is idempotent per person. */
 export async function importContactRecords(
   tx: DbOrTx,
   rows: string[][],
@@ -392,9 +344,8 @@ export async function importContactRecords(
 }
 
 /**
- * `columns` may name the contacts' custom fields (`cf:<key>`, Corwin):
- * a row whose value the field refuses is skipped, as the review said it
- * would be, and a new contact's values are saved with it.
+ * `columns` may name custom fields (`cf:<key>`): a row whose value the field refuses is skipped, as the
+ * review said.
  */
 export function commitImport(
   tx: DbOrTx,
@@ -412,12 +363,12 @@ export function commitImport(
       const read = rowCustomValues(row, columns, fields);
       return "error" in read ? read : { ...parsed, custom: read.values };
     },
-    // A savepoint a row, so one refused for a blank required field (Corwin) leaves nothing.
+    // A savepoint a row, so one refused for a blank required field leaves nothing.
     ({ custom, ...parsed }) =>
       tx.transaction(async (sp) => {
         const made = await createOrMergeContact(sp, parsed, {
           actorUserId,
-          // Reject a person we already hold and report the row (Bastian: reject, not merge).
+          // Reject a person we already hold and report the row, never merge.
           onDuplicate: "reject",
         });
         await setCustomValues(sp, { entity: "contact", recordId: made.contactId, values: custom, actorUserId, onlyBlank: true });

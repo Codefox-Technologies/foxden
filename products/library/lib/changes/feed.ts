@@ -1,20 +1,11 @@
 /**
- * The changes feed (the agent build, release 3 §7 item 5; MCP's `changes`): what changed in an organisation after a
- * place in `page_changes` (0056), oldest first, under the reader's own access.
- *
- * - **Rights as `read_page`.** A row is the reader's only when they can open the page now (its space is readable,
- *   in the trash or not) and could read the space it changed in: a change made in a space they cannot read never
- *   shows, even once its page has moved where they can. A version a move without its history dropped took its row
- *   with it (0056's keys), so that history is not told either. Nothing they cannot read is listed, counted or named.
- * - **Bounded work.** At most `CHANGES_SCAN` rows are looked at a call, readable or not, so a reader who sees little of
- *   a busy organisation never waits on all of it; the cursor moves past what was looked at (it is sealed, so that
- *   says nothing), and `hasMore` asks for another call.
- * - **The frontier** is the newest numbered row, read in the same statement as the rows, so a change committing
- *   meanwhile is either in this answer or after its cursor, never between.
- *
- * SEAM for signed webhooks: they follow on the suite's event feed (AGENTS.md "Suite events"). Library's event would be
- * one entry in `SUITE_EVENT_CATALOGUE` carrying a row's ids (page, version, change), pushed from these rows in `pos`
- * order by a delivery job that keeps its own cursor here, so a subscriber hears exactly what this feed lists.
+ * What changed after a cursor, oldest first, under the reader's own access.
+ * - A row is the reader's only when they can open the page now and could read the space it changed in,
+ * even once the page has moved where they can. Nothing they cannot read is listed, counted or named.
+ * - At most `CHANGES_SCAN` rows are looked at a call, readable or not; the cursor moves past them (it is
+ * sealed, so that says nothing).
+ * - The frontier is read in the same statement as the rows, so a change committing meanwhile is in this
+ * answer or after its cursor, never between.
  */
 import { sql } from "drizzle-orm";
 import type { DbOrTx } from "@/lib/db/client";
@@ -24,21 +15,17 @@ import type { Viewer } from "@/lib/spaces/access";
 
 export const CHANGES_DEFAULT = 100;
 export const CHANGES_MAX = 500;
-/** Rows looked at in one call, readable or not. */
-export const CHANGES_SCAN = 5_000;
+/** Counts rows looked at, readable or not. */
+const CHANGES_SCAN = 5_000;
 
 /** The channels a change can name: a version's (`VersionChannel`), and `editor` or `mcp` for a page change. */
 export const CHANGE_CHANNELS = ["editor", "mcp", "import", "sync", "restore", "proposal", "rename", "render"] as const;
 
 export interface ChangeFilters {
-  /** Changes made in this space, or a move out of it. */
   spaceId?: string;
-  /** Changes to this page and the pages under it now. */
   underId?: string;
-  /** Changes by this person or agent identity. */
   personId?: string;
   channel?: string;
-  /** Changes in this AI session. */
   sessionId?: string;
 }
 
@@ -66,7 +53,6 @@ export interface Change {
 
 export interface ChangesRead {
   changes: Change[];
-  /** The place to read from next. */
   next: number;
   hasMore: boolean;
 }

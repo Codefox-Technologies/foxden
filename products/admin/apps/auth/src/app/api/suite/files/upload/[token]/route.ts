@@ -5,16 +5,13 @@ import { checkTransferToken, completeUpload } from "@/modules/suite-files/servic
 import { MAX_FILE_BYTES } from "@/suite-mcp/files";
 
 /**
- * `PUT /api/suite/files/upload/<token>`: the bytes of a file `codefox_upload_file` handed out an
- * upload URL for, sent by an agent's shell (`curl -T <path> "<url>"`) so they never pass through the
- * model. The token is the whole credential: signed for this file and its owner, live for 15 minutes,
- * single-use (`modules/suite-files/token.ts`). Its signature, direction, file, owner and expiry are
- * checked before the body is read, and the body is read to `MAX_FILE_BYTES` at most (nginx allows this
- * location 55 MB, every other one far less). The token is redeemed only in the transaction that stores
- * the bytes (`completeUpload`), so an upload refused for its size, the quota or a broken body can be
- * sent again with the same URL, while a PUT after a stored upload is refused unread. Expiry is judged
- * when the PUT is accepted, so an upload begun in time is not lost for finishing late. The type is
- * sniffed from the bytes.
+ * The bytes of a file `foxden_upload_file` gave an upload URL for, sent by the agent's shell so they never
+ * pass through the model. The token is the whole credential: signed for this file and its owner, live for 15
+ * minutes, single-use (`modules/suite-files/token.ts`), and checked before the body is read. The body is read
+ * to `MAX_FILE_BYTES` at most (nginx allows this location 55 MB).
+ * The token is redeemed only in the transaction that stores the bytes (`completeUpload`), so a refused upload
+ * can be sent again with the same URL. Expiry is judged when the PUT is accepted, so a slow upload begun in
+ * time is not lost.
  */
 export const dynamic = "force-dynamic";
 

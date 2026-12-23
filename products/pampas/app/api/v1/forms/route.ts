@@ -1,6 +1,7 @@
 import { desc, eq, sql as dsql } from "drizzle-orm";
 import { isUniqueViolation } from "@codefox/shared/http/action";
 import { apiGate } from "@/lib/api/gate";
+import { keyedPost } from "@/lib/api/idempotency";
 import { encodeCursor, pageParams } from "@codefox/shared/list/cursor";
 import { problem, zodProblem } from "@codefox/shared/http/problems";
 import { writeAudit } from "@/lib/audit/write";
@@ -23,10 +24,9 @@ export async function GET(req: Request): Promise<Response> {
   if (cursor === "invalid" || (cursor !== null && cursor.k === null)) {
     return problem(400, "Invalid cursor", undefined, gate.headers);
   }
-  // Keyset at MILLISECOND precision (Corsac's listDocuments idiom): cursors
-  // round-trip through JS Dates (ms) while Postgres stores microseconds, so
-  // ORDER BY and the comparison both use the truncated value — otherwise
-  // same-millisecond rows could be skipped between pages. The id tiebreaks.
+  // Keyset at millisecond precision: cursors round-trip through JS Dates while Postgres stores microseconds, so
+  // ORDER BY and the comparison both use the truncated value, or same-millisecond rows could be skipped between
+  // pages. The id breaks ties.
   const createdMs = dsql`date_trunc('milliseconds', ${forms.createdAt})`;
   const rows = await db
     .select({
@@ -53,9 +53,7 @@ export async function GET(req: Request): Promise<Response> {
 }
 
 /** POST /api/v1/forms — create a form; an inline `definition` imports (strips + reports), none creates empty. */
-export async function POST(req: Request): Promise<Response> {
-  const gate = await apiGate(req, "readwrite");
-  if (gate instanceof Response) return gate;
+export const POST = keyedPost("readwrite", async (req, gate) => {
   const text = await req.text();
   if (text.length > BODY_MAX_BYTES) {
     return problem(413, "Payload too large", `The request body exceeds ${BODY_MAX_BYTES} bytes`, gate.headers);
@@ -117,4 +115,4 @@ export async function POST(req: Request): Promise<Response> {
     }
     throw e;
   }
-}
+});

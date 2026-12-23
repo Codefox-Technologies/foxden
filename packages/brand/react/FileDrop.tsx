@@ -13,9 +13,9 @@ import { onFormReset } from './form-reset';
 import { useLocale } from './locale';
 import { acceptLabel, selectFiles, type FileItem, type FileRejection, type FileRules } from './file-state';
 
-/** Drop, paste or pick, promoted from Fennec's record uploader. This control
- * validates locally but never sends bytes. onFiles feeds a mapping step or
- * the caller's upload transport; FileList displays that transport's status.
+/**
+ * Validates locally but never sends bytes: `onFiles` feeds the caller's upload transport, and FileList displays
+ * its status.
  */
 export interface FileDropProps extends Omit<ComponentProps<'div'>, 'onChange' | 'children'>, FileRules {
   /** Receives locally accepted files; the caller owns upload transport. */
@@ -51,11 +51,8 @@ export function FileDrop({ accept, maxSize, multiple = false, name, onFiles, onR
   disabled = false, readOnly = false, uploading = false, required, error, inputProps, className, onDragOver, onDragLeave, onDrop, onPaste, ...props }: FileDropProps) {
   const m = useLocale().messages.files;
   const label = suppliedLabel ?? m.dropOrPaste;
-  // The Field context, as every other control in the kit reads it. Without
-  // this, a FileDrop inside a Field generated its own id and the Field's label
-  // pointed `htmlFor` at an element that did not exist, which is the one thing a label
-  // has to get right. `required` and `disabled` come from the field too, so a
-  // disabled fieldset reaches the drop zone like it reaches an input.
+  // The Field context: without it a FileDrop generates its own id and the Field's label points at an element that
+  // does not exist. `required` and `disabled` come from the field too.
   const field = useField();
   const auto = useId(), input = useRef<HTMLInputElement>(null), choose = useRef<HTMLButtonElement>(null);
   const [enhanced, setEnhanced] = useState(false), [over, setOver] = useState(false), [validation, setValidation] = useState('');
@@ -74,8 +71,8 @@ export function FileDrop({ accept, maxSize, multiple = false, name, onFiles, onR
     setRejected(result.rejected);
     setSelected(result.accepted.map(file => file.name).join(', '));
     if (input.current) {
-      // Keep drop and paste submissions identical to a native pick, including
-      // ordinary FormData. Engines without DataTransfer still call onFiles.
+      // So a drop or paste submits as a native pick does, in ordinary FormData. Engines without DataTransfer still call
+      // onFiles.
       try {
         const transfer = new DataTransfer();
         result.accepted.forEach(file => transfer.items.add(file));

@@ -1,16 +1,9 @@
 /**
- * Every product's file bytes, kept here: what `/api/suite/objects/<key>`
- * does once the route has checked the product's signature (`verifyObjectRequest`). A product's object is its own
- * key naming a blob in Library's one store, so its bytes are stored once, backed up, swept and restored exactly as
- * a page's file is.
- *
- * - **Put** is write-once, as every product's local store always was: the bytes are staged against the hash the
- *   product signed (a body that hashes to anything else is refused before any row), committed as a blob, then
- *   named under the product's key in one transaction that holds the blob. A key already there answers `exists`;
- *   the blob it would have named stays unreferenced and the sweeper takes it.
- * - **Get** streams, with a single byte range, from the same store.
- * - **Delete** drops the name; the mark on the blob (0074's trigger) leaves the bytes to the sweeper, after the
- *   retention period, so a rollback snapshot that still names them still finds them.
+ * A product's object is its own key naming a blob in Library's one store.
+ * - Put is write-once: a body that does not hash to what the product signed is refused before any row. A
+ * key already there answers `exists`.
+ * - Delete drops the name only; the sweeper takes the bytes after the retention period, so a rollback
+ * snapshot that still names them finds them.
  */
 import type { LibraryObjectApp } from "@codefox/shared/storage/library-apps.ts";
 import { and, eq } from "drizzle-orm";
@@ -75,7 +68,6 @@ const HEADERS = {
   "accept-ranges": "bytes",
 };
 
-/** HEAD and GET: the object's bytes (or only its size), streamed, with one byte range. */
 export async function serveSuiteObject(
   db: Db,
   store: BlobStore,

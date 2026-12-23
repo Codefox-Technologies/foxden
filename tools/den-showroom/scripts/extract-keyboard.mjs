@@ -13,11 +13,11 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { rove, menuTypeahead, menuSeek } from '../../../packages/brand/react/overlay.ts';
 import { comboboxKey, tagKey } from '../../../packages/brand/react/combobox-state.ts';
-import { treeKey } from '../../../packages/brand/react/tree-state.ts';
 import { tabKey } from '../../../packages/brand/react/tabs-state.ts';
 import { moveDate } from '../../../packages/brand/react/calendar-grid.ts';
 import { boardKeyMove } from '../../../packages/brand/react/board-state.ts';
 import { reorderKey } from '../../../packages/brand/react/sortable-state.ts';
+import { blockKey } from '../../../packages/brand/react/block-canvas-state.ts';
 import { pinKey } from '../../../packages/brand/react/pin-state.ts';
 import { numberKey } from '../../../packages/brand/react/number-input.ts';
 import { seekKey } from '../../../packages/brand/react/media-state.ts';
@@ -105,40 +105,6 @@ function tags(key) {
   return combobox(key);
 }
 
-const tree = [
-  { id: 'sales', label: 'Sales', children: [{ id: 'brief', label: 'Brief', children: [{ id: 'notes', label: 'Notes' }] }, { id: 'board', label: 'Board' }] },
-  { id: 'support', label: 'Support', children: [{ id: 'faq', label: 'Answers' }] },
-  { id: 'archive', label: 'Archive' },
-];
-function treeWords(key) {
-  const at = (id, expanded = []) => treeKey(tree, expanded, id, raw(key), { text: '', at: 0 }, 1000);
-  const result = at('support');
-  if (!result.handled) return null;
-  if (key === 'ArrowRight') {
-    const opens = at('sales').expanded.includes('sales');
-    const enters = at('sales', ['sales']).focus === 'brief';
-    return opens && enters ? 'Opens a closed item; on an open item, moves to its first child' : null;
-  }
-  if (key === 'ArrowLeft') {
-    const closes = !at('sales', ['sales']).expanded.includes('sales');
-    const parent = at('board', ['sales']).focus === 'sales';
-    return closes && parent ? 'Closes an open item; otherwise moves to its parent' : null;
-  }
-  if (key === '*') return at('sales').expanded.includes('support') ? 'Opens every closed item at the same level' : null;
-  if (result.activate === 'support') return 'Activates the item: follows its link, or selects it';
-  const wrap = key === 'ArrowDown' ? at('archive').focus === 'sales' : key === 'ArrowUp' ? at('sales').focus === 'archive' : false;
-  if (key === 'ArrowDown' && result.focus === 'archive') return `Moves to the next visible item, ${wrap ? 'wrapping' : 'stopping at the last'}`;
-  if (key === 'ArrowUp' && result.focus === 'sales') return `Moves to the previous visible item, ${wrap ? 'wrapping' : 'stopping at the first'}`;
-  if (result.focus === 'sales') return 'Moves to the first item';
-  if (result.focus === 'archive') return 'Moves to the last visible item';
-  return null;
-}
-/** Tree typeahead runs through menuTypeahead as well; probe it on the tree's own labels. */
-function treeTypeahead() {
-  const result = treeKey(tree, [], 'sales', 'a', { text: '', at: 0 }, 1000);
-  return result.handled && result.focus === 'archive' ? typeaheadWords('item') : null;
-}
-
 const tabs = ['overview', 'summary', 'signers', 'audit', 'files', 'notes'].map(value => ({ value, disabled: value === 'signers' }));
 function tabWords(key) {
   const k = raw(key);
@@ -189,6 +155,17 @@ function boardWords(key, mods) {
 function reorderWords(key, mods) {
   const by = reorderKey({ key: raw(key), altKey: mods.alt });
   return by === -1 ? 'Moves the item up one place, and announces its new position' : by === 1 ? 'Moves the item down one place, and announces its new position' : null;
+}
+
+function blockWords(key, mods) {
+  const action = blockKey({ key: raw(key), altKey: mods.alt });
+  if (!action) return null;
+  if (action.kind === 'move') return action.by < 0 ? 'Moves the block up one place, and announces where it now is' : 'Moves the block down one place, and announces where it now is';
+  if (action.kind === 'step') return action.by < 0 ? 'Moves to the block before' : 'Moves to the block after';
+  if (action.kind === 'edge') return action.to === 'first' ? 'Moves to the first block' : 'Moves to the last block';
+  if (action.kind === 'remove') return 'Removes the block, and moves to the one that took its place';
+  if (action.kind === 'open') return 'Chooses the block and puts the keyboard in what it holds';
+  return 'Lets the block go; inside what it holds, hands the keyboard back to the block';
 }
 
 function pinWords(key) {
@@ -273,10 +250,9 @@ export const SPEC = [
   { components: ['Mentions/MentionsTextarea'], file: 'Mentions.tsx', source: [['rove', 'overlay.ts']], apg: pattern('Combobox', 'combobox'), probe: key => { const words = roveWords('person', key); return words && `${words}, while the list is open`; } },
   { components: ['CommandPalette/CommandPalette'], file: 'CommandPalette.tsx', source: [['rove', 'overlay.ts']], apg: pattern('Combobox', 'combobox'), only: ['ArrowDown', 'ArrowUp'], probe: roving('result') },
   { components: ['CommandPalette/SuiteKeys'], file: 'CommandPalette.tsx', source: [['rove', 'overlay.ts'], ['goStep', 'keys.ts']], apg: pattern('Combobox', 'combobox'), only: ['ArrowDown', 'ArrowUp'], probe: roving('result'), notes: goWords },
-  { components: ['Tree/Tree'], file: 'Tree.tsx', source: [['treeKey', 'tree-state.ts']], apg: pattern('Tree view', 'treeview'), probe: key => key === 'Letter' ? treeTypeahead() : treeWords(key) },
   { components: ['Tabs/Tabs'], file: 'Tabs.tsx', source: [['tabKey', 'tabs-state.ts']], apg: pattern('Tabs', 'tabs'), probe: tabWords },
   { components: ['Notifications/NotificationPanel'], file: 'Notifications.tsx', source: [['tabKey', 'tabs-state.ts']], apg: pattern('Tabs', 'tabs'), probe: tabWords },
-  { components: ['Popover/Menu', 'Popover/MenuButton', 'Popover/MenuContent', 'ContextMenu/ContextMenu'], file: 'Popover.tsx', source: [['rove', 'overlay.ts'], ['menuTypeahead', 'overlay.ts']], apg: pattern('Menu button', 'menu-button'), probe: roving('item', { typeahead: 'menu' }) },
+  { components: ['Popover/Menu', 'Popover/MenuButton', 'Popover/MenuContent'], file: 'Popover.tsx', source: [['rove', 'overlay.ts'], ['menuTypeahead', 'overlay.ts']], apg: pattern('Menu button', 'menu-button'), probe: roving('item', { typeahead: 'menu' }) },
   { components: ['List/List'], file: 'List.tsx', source: [['rove', 'overlay.ts'], ['menuTypeahead', 'overlay.ts']], apg: null, probe: roving('row', { wrap: false, typeahead: 'menu' }) },
   { components: ['Filter/FilterPicker'], file: 'Filter.tsx', source: [['rove', 'overlay.ts'], ['menuSeek', 'overlay.ts']], apg: pattern('Listbox', 'listbox'), probe: roving('option', { typeahead: 'seek' }) },
   { components: ['Filter/Segmented'], file: 'Filter.tsx', source: [['rove', 'overlay.ts']], apg: pattern('Radio group', 'radio'), map: { ArrowRight: 'ArrowDown', ArrowLeft: 'ArrowUp' }, probe: roving('segment', { map: { ArrowRight: 'ArrowDown', ArrowLeft: 'ArrowUp' }, chooses: true }) },
@@ -287,15 +263,15 @@ export const SPEC = [
     notes: () => [moveDate('2026-11-30', 'ArrowRight', { max: '2026-11-30' }) === '2026-11-30' && moveDate('2026-11-01', 'ArrowLeft', { min: '2026-11-01' }) === '2026-11-01' && 'Movement stops at the earliest and latest allowed dates.'] },
   { components: ['Board/Board'], file: 'Board.tsx', source: [['boardKeyMove', 'board-state.ts']], apg: null, alt: true, probe: boardWords },
   { components: ['SortableList/SortableList'], file: 'SortableList.tsx', source: [['reorderKey', 'sortable-state.ts']], apg: null, alt: true, probe: reorderWords },
+  { components: ['BlockCanvas/BlockCanvas'], file: 'BlockCanvas.tsx', source: [['blockKey', 'block-canvas-state.ts']], apg: null, alt: true, probe: blockWords },
   { components: ['PinInput/PinInput'], file: 'PinInput.tsx', source: [['pinKey', 'pin-state.ts']], apg: null, probe: pinWords },
   { components: ['inputs/NumberInput'], file: 'inputs.tsx', source: [['numberKey', 'number-input.ts']], apg: pattern('Spinbutton', 'spinbutton'), shift: true, probe: numberWords },
-  { components: ['AudioPlayer/AudioPlayer', 'AudioPlayer/Waveform'], file: 'AudioPlayer.tsx', source: [['seekKey', 'media-state.ts']], apg: pattern('Slider', 'slider'), shift: true, probe: seekWords2 },
+  { components: ['AudioPlayer/Waveform'], file: 'AudioPlayer.tsx', source: [['seekKey', 'media-state.ts']], apg: pattern('Slider', 'slider'), shift: true, probe: seekWords2 },
   { components: ['PdfPages/PdfPages'], file: 'PdfPages.tsx', source: [['pageFromKey', 'pdf-layout.ts']], apg: null, probe: pageWords },
-  { components: ['PaneHandle/PaneHandle', 'SplitPane/SplitPane'], file: 'PaneHandle.tsx', source: [['paneKeyStep', 'rail-state.ts']], apg: pattern('Window splitter', 'windowsplitter'), shift: true, probe: paneWords,
+  { components: ['PaneHandle/PaneHandle'], file: 'PaneHandle.tsx', source: [['paneKeyStep', 'rail-state.ts']], apg: pattern('Window splitter', 'windowsplitter'), shift: true, probe: paneWords,
     // PaneHandle swaps Left and Right before calling paneKeyStep when its pane opens to the other side.
     notes: () => ['A handle on a pane that opens to the left swaps the arrows, so each arrow moves the edge the way it points.'] },
   { components: ['Slider/Slider'], file: 'Slider.tsx', source: [['sliderKey', 'slider-state.ts']], apg: pattern('Slider', 'slider'), native: native.range, probe: sliderWords },
-  { components: ['Slider/RangeSlider'], file: 'Slider.tsx', source: [['sliderKey', 'slider-state.ts']], apg: pattern('Multi-thumb slider', 'slider-multithumb'), native: native.range, probe: sliderWords },
   { components: ['Dialog/Dialog', 'Dialog/Drawer', 'Dialog/ConfirmDialog'], file: 'Dialog.tsx', source: [], apg: pattern('Dialog (modal)', 'dialog-modal'), native: native.dialog },
   { components: ['Navigation/Accordion'], file: 'Navigation.tsx', source: [], apg: pattern('Accordion', 'accordion'), native: native.details },
   { components: ['Choice/Checkbox', 'Choice/CheckboxGroup'], file: 'Choice.tsx', source: [], apg: pattern('Checkbox', 'checkbox'), native: native.checkbox },

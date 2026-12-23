@@ -6,14 +6,8 @@ import { cn } from "@/lib/utils";
 import { toastError } from "@brand/react/Toaster";
 
 /**
- * The owner's "remove this part" control (beta) — deliberately quiet.
- *
- * Invisible until its row is hovered or it takes keyboard focus (the caller
- * names the hover group via `revealClass`), and two clicks rather than a
- * dialog: the first arms it and shows "Remove?", the second removes. It
- * disarms itself after a few seconds, so a stray click never lingers as a
- * loaded control. Removal is for everyone and cannot be undone, which is what
- * the title says.
+ * Two clicks, not a dialog: the first arms it, and it disarms itself after a few seconds. Removal is for
+ * everyone and cannot be undone, and the title says so.
  */
 export function RemovePart({
   onRemove,
@@ -21,7 +15,6 @@ export function RemovePart({
   revealClass,
 }: {
   onRemove: () => Promise<void>;
-  /** What is being removed, for the accessible name ("this line"). */
   label: string;
   /** The `group-hover/<name>:opacity-100` utility that reveals it. */
   revealClass: string;

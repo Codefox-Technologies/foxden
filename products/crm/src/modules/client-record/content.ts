@@ -1,73 +1,56 @@
-import { createHash } from "node:crypto";
+import { sha256Hex } from "@codefox/shared/auth/tokens.ts";
 import { isUtf8 } from "node:buffer";
 import path from "node:path";
 import { readDocument, type ReadPart } from "@codefox/shared/files/read-document.ts";
 import type { CredentialFinding, Extraction } from "@/db/schema";
 import { RecordError } from "./errors";
 
-/** The largest file or text one version holds: what the MCP and upload paths are sized for. */
+/** The largest file or text one version holds, which the MCP and upload paths are sized for. */
 export const MAX_DOCUMENT_BYTES = 25 * 1024 * 1024;
 
 /**
- * The most text one version keeps (the risk review: a 491 KB
- * DOCX expanded to 203 million characters). Ten million characters is a
- * long book several times over; past it the text is cut and the version
- * says so, while the file itself is kept whole.
+ * A small file can expand to hundreds of millions of characters of text. Past this the text is cut and the
+ * version says so, while the file is kept whole.
  */
 const MAX_STORED_CHARS = 10_000_000;
 
-/**
- * Where the reading worker is (`@codefox/shared/files/read-document`): beside
- * the shared package's source, which Fennec's image carries at
- * `packages/shared` under its working directory, as a checkout does through
- * the symlink. Named here because a Next bundle's own `import.meta.url` does
- * not point at the package.
- */
-const READ_WORKER = path.join(process.cwd(), "packages", "shared", "src", "files", "read-document.worker.ts");
-
-/** A version's content, ready to store: the bytes to keep (none for text given inline) and everything read from them. */
 export interface PreparedContent {
-  /** What goes in the store; null when the text was given inline and lives only in the database. */
+  /** Null when the text was given inline and lives only in the database. */
   bytes: Buffer | null;
   contentType: string;
   fileName: string | null;
   sizeBytes: number;
-  /** Over the file's bytes when there is a file, else over the text as given (before any redaction). */
+  /** Over the file's bytes when there is a file, else over the text as given, before any redaction. */
   sha256: string;
   extraction: Extraction;
-  /** The text to store: at most `MAX_STORED_CHARS`, each credential value replaced by a marker. */
+  /** At most `MAX_STORED_CHARS`, each credential value replaced by a marker. */
   text: string;
   /** The text was cut at `MAX_STORED_CHARS`. */
   truncated: boolean;
-  /** Why there is less text than the file holds, in a sentence; null when nothing is missing. */
+  /** Why there is less text than the file holds; null when nothing is missing. */
   extractionNote: string | null;
   findings: CredentialFinding[];
 }
 
 export interface ContentInput {
-  /** Text as given (Markdown or plain), kept exactly but for any credential in it. */
+  /** Kept exactly, but for any credential in it. */
   text?: string | null;
-  /** A file's bytes. */
   bytes?: Buffer | null;
-  /** Shown and used for the download's name; with text, names what it is (notes.md). */
+  /** For the download's name; with text, names what it is. */
   fileName?: string | null;
-  /** What the sender says it is: only ever a hint for text, never trusted for bytes. */
+  /** Only ever a hint for text, never trusted for bytes. */
   contentType?: string | null;
 }
 
-/**
- * A file name for display and the download only: its last path part, with
- * anything a header or a page could misread replaced. Never a path on disk:
- * the store key is made of generated ids.
- */
-export function safeFileName(name: string | null | undefined): string | null {
+/** For display and the download only, never a path on disk: the store key is made of generated ids. */
+function safeFileName(name: string | null | undefined): string | null {
   const base = path.basename(String(name ?? "")).replace(/[^\w.\- ]/g, "_").replace(/\s+/g, " ").trim();
   return base ? base.slice(0, 200) : null;
 }
 
 const TEXT_TYPES = new Set(["text/plain", "text/markdown", "text/csv", "text/html", "application/json"]);
 
-/** The type of text whose bytes nothing sniffed: what its name says, else what the client said when it is a text type, else plain. */
+/** What its name says, else what the client said when it is a text type, else plain. */
 function textType(fileName: string | null, claimed: string | null | undefined): string {
   const ext = path.extname(fileName ?? "").toLowerCase();
   const byName: Record<string, string> = { ".md": "text/markdown", ".markdown": "text/markdown", ".csv": "text/csv", ".json": "application/json", ".html": "text/html", ".htm": "text/html", ".txt": "text/plain" };
@@ -76,9 +59,8 @@ function textType(fileName: string | null, claimed: string | null | undefined): 
   return TEXT_TYPES.has(said) ? said : "text/plain";
 }
 
-const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 
-/** Read a document in the worker; overridable in a unit test that has no worker to run. */
+/** Overridable in a unit test that has no worker to run. */
 export const reader = { read: readDocument };
 
 const UNREADABLE: Record<string, string> = {
@@ -93,22 +75,11 @@ const cutNote = `The text stops at ${MAX_STORED_CHARS.toLocaleString("en-GB")} c
 const fileFindings = (part: ReadPart | undefined): CredentialFinding[] => (part?.hits ?? []).map((h) => ({ ...h, in: "file" as const }));
 
 /**
- * Read one version's content in a separate process with a heap ceiling and
- * deadline. A reader that exhausts its heap comes back without text:
- *
- * - Text given inline is kept as given, but for any value that looks like a
- *   credential, which is replaced by a marker.
- * - A file is typed from its bytes (never its name or the client's type), its
- *   text extracted where it has any (PDF, DOCX, plain text, Markdown, CSV,
- *   JSON, HTML) and kept to `MAX_STORED_CHARS`; anything else (an image, a
- *   deck, a scanned PDF) is kept with no text. A file whose reading runs out
- *   of memory or time is kept with no text and a note saying why.
- * - Both at once (a rendered page with the data it was made from): the file
- *   is kept and the text given is the version's text; the file's own text is
- *   scanned too, and a hit there is marked as the file's.
- *
- * The checksum is over the file's bytes whenever there is a file, else over
- * the text as given, so a caller can compare it to decide whether a re-save
+ * Runs in a separate process with a heap ceiling and a deadline; a file whose reading runs out of either
+ * is kept with no text and a note. Any value that looks like a credential is replaced by a marker in the
+ * stored text. A file is typed from its bytes, never its name or the client's type. When both text and a
+ * file are given, the text given is the version's text, and the file's own text is scanned too. The
+ * checksum is over the file's bytes, else over the text as given, so a caller can tell whether a re-save
  * is a new version.
  */
 export async function prepareContent(input: ContentInput): Promise<PreparedContent> {
@@ -124,12 +95,11 @@ export async function prepareContent(input: ContentInput): Promise<PreparedConte
   const fileName = safeFileName(input.fileName);
   const read = await reader.read(
     { ...(hasFile ? { bytes: input.bytes! } : {}), ...(hasText ? { text: input.text! } : {}) },
-    { maxInputBytes: MAX_DOCUMENT_BYTES, maxChars: MAX_STORED_CHARS, keepFileText: !hasText, workerPath: READ_WORKER },
+    { maxInputBytes: MAX_DOCUMENT_BYTES, maxChars: MAX_STORED_CHARS, keepFileText: !hasText },
   );
   if ("error" in read && read.error === "document_too_large") throw new RecordError("The file is over 25 MB, the most one version holds.");
-  // Text alone that cannot be read is refused: there is no file to keep instead. Only a
-  // timeout is called one (a reader that could not start, missing a module,
-  // was reported as "in time" and hid the cause); the server log names the cause.
+  // Text alone that cannot be read is refused: there is no file to keep instead. Only a timeout is called
+  // one; the server log names any other cause.
   if ("error" in read && !hasFile) {
     console.warn(`[documents] could not read the text given: ${read.reason}${read.detail ? ` (${read.detail})` : ""}`);
     throw new RecordError(
@@ -146,7 +116,7 @@ export async function prepareContent(input: ContentInput): Promise<PreparedConte
       contentType: textType(fileName, input.contentType ?? "text/markdown"),
       fileName,
       sizeBytes: Buffer.byteLength(input.text!, "utf8"),
-      sha256: sha256(Buffer.from(input.text!, "utf8")),
+      sha256: sha256Hex(input.text!),
       extraction: "given",
       text: given.text,
       truncated: given.truncated,
@@ -156,7 +126,7 @@ export async function prepareContent(input: ContentInput): Promise<PreparedConte
   }
 
   const bytes = input.bytes!;
-  const base = { bytes, fileName, sizeBytes: bytes.length, sha256: sha256(bytes) };
+  const base = { bytes, fileName, sizeBytes: bytes.length, sha256: sha256Hex(bytes) };
   if ("error" in read) {
     console.warn(`[documents] could not read the text of ${fileName ?? "a file"}: ${read.reason}${read.detail ? ` (${read.detail})` : ""}`);
     if (hasText) {
@@ -175,7 +145,7 @@ export async function prepareContent(input: ContentInput): Promise<PreparedConte
     text = file.text;
     truncated = file.truncated;
   } else if (file.mime) {
-    // Bytes something recognised that hold no text we read: an image, a deck, an archive.
+    // Bytes recognised but holding no text we read: an image, a deck, an archive.
     contentType = file.mime;
   } else if (isUtf8(bytes)) {
     extraction = "text";

@@ -194,7 +194,7 @@ export async function frontFromLayout(db: Db, viewer: Viewer, roomId: string, te
 }
 
 /** What the model is told of a room: only what `arrivingFront` serves a newcomer, the colours the room wears, and whether it has a logo to place. */
-export function designFacts(room: Pick<RoomRow, "name" | "preparedFor" | "welcomeNote">, organisation: string, sender: string | null, colours: DesignFacts["colours"], front: ArrivingFront, logo = false): DesignFacts {
+function designFacts(room: Pick<RoomRow, "name" | "preparedFor" | "welcomeNote">, organisation: string, sender: string | null, colours: DesignFacts["colours"], front: ArrivingFront, logo = false): DesignFacts {
   return {
     room: room.name,
     organisation,

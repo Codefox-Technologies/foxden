@@ -139,6 +139,30 @@ describe("portal money integration", () => {
     ]);
   });
 
+  it("states payment terms only to a partner with a share: standing, confirmed on a deal, fixed, or already paid", async () => {
+    const id = newId("prt");
+    const deal = newId("dl");
+    const set = (terms: Partial<typeof schema.partners.$inferInsert>) => db.update(schema.partners).set(terms).where(eq(schema.partners.id, id));
+    await db.insert(schema.partners).values({ id, contactId: ids.clientContact, brandId: ids.brand, name: "New partner", status: "active", kind: "referral" });
+    try {
+      expect(await money.hasAgreedShare(db, id)).toBe(false);
+      await db.insert(schema.deals).values({ id: deal, pipelineId: ids.pipeline, stageId: ids.stageQualified, contactId: ids.clientContact, ownerId: ids.owner, partnerId: id, title: "Not agreed", valueCentimes: 1_00n, currency: "USD" });
+      expect(await money.hasAgreedShare(db, id)).toBe(false);
+      await set({ commissionPct: "10.00" });
+      expect(await money.hasAgreedShare(db, id)).toBe(true);
+      await set({ commissionPct: null, commissionKind: "fixed", commissionFixedCentimes: 500_00n, commissionFixedCurrency: "USD" });
+      expect(await money.hasAgreedShare(db, id)).toBe(true);
+      await set({ commissionKind: "share", commissionFixedCentimes: null, commissionFixedCurrency: null });
+      await db.insert(schema.partnerPayouts).values({ id: newId("pay"), partnerId: id, dealId: deal, amountCentimes: 5_00n, currency: "USD", paidOn: "2026-07-01", createdBy: ids.owner });
+      expect(await money.hasAgreedShare(db, id)).toBe(true);
+      expect(await money.hasAgreedShare(db, ids.partnerA)).toBe(true); // confirmed on a deal
+    } finally {
+      await db.delete(schema.partnerPayouts).where(eq(schema.partnerPayouts.partnerId, id));
+      await db.delete(schema.deals).where(eq(schema.deals.id, deal));
+      await db.delete(schema.partners).where(eq(schema.partners.id, id));
+    }
+  });
+
   it("never sums across currencies", async () => {
     const portal = await money.getPortalNetPaid(db, ids.partnerA);
     expect(portal.length).toBe(2);

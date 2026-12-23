@@ -14,10 +14,10 @@ export function filterOptions(options: readonly ComboboxOption[], query: string,
   }
   return shown;
 }
-/** One key on a choosing field. `handled` says the key did something, so the field should
- * prevent its default and keep it from a parent: an Escape with nothing to close or revert,
- * or an Enter with nothing highlighted, is left for the dialog or form around the field.
- * A closed list opened by an arrow lands on the current value, else the first or last choice. */
+/**
+ * `handled` says the key did something, so prevent its default and keep it from a parent. An Escape with nothing
+ * to close, or an Enter with nothing highlighted, is left for the dialog or form around the field.
+ */
 export function comboboxKey(state: ComboboxState, key: string, options: readonly ComboboxOption[], wrap = true): ComboboxState & { selected?: string; clear?: boolean; handled: boolean } {
   if (key === 'Escape') {
     if (state.open) return { ...state, open: false, handled: true };
@@ -36,8 +36,7 @@ export function comboboxKey(state: ComboboxState, key: string, options: readonly
   if (key === 'ArrowDown' || key === 'ArrowUp') return { ...state, open: true, active: -1, handled: true };
   return { ...state, handled: false };
 }
-/** What a choosing field's always-mounted status says while its list is open, as React Aria
- * announces a filtered collection: the count, or why there is none. */
+/** The count, or why there is none, for an always-mounted status. */
 export function choosingAnnouncement(status: 'loading' | 'ready' | 'error', count: number, emptyText?: string, words: Pick<PickersMessages, 'findingOptions' | 'loadFailed' | 'noMatches' | 'optionsAvailable'> = PICKERS_MESSAGES): string {
   if (status === 'loading') return words.findingOptions;
   if (status === 'error') return words.loadFailed;

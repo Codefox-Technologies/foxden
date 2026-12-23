@@ -4,13 +4,14 @@ import type { Role } from "@codefox/shared/access";
 import { visibleToViewer } from "./visibility";
 import { createHash } from "node:crypto";
 import { PDFDocument } from "@cantoo/pdf-lib";
-import { and, desc, eq, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import { appendEvent, type EventActor } from "@/lib/audit/log";
 import { recordAdminEvent } from "@/lib/auth/agents";
 import { newToken } from "@codefox/shared/auth/tokens.ts";
 import type { Db, DbOrTx } from "@/lib/db/client";
 import { documents, fields, recipients, users } from "@/lib/db/schema";
 import { currentPresentedState } from "@/lib/documents/presented-state";
+import { blockedWords, emailBlockFor } from "@/lib/email/blocked";
 import { inviteEmail, voidNotice } from "@/lib/email/templates";
 import { newId } from "@/lib/ids";
 import { isParticipantRole } from "./roles";
@@ -39,7 +40,7 @@ export async function ingestPdf(bytes: Buffer): Promise<{ pageCount: number; sha
   return { pageCount: doc.getPageCount(), sha256: createHash("sha256").update(bytes).digest("hex") };
 }
 
-export interface CreateDocumentInput {
+interface CreateDocumentInput {
   ownerId: string | null;
   title: string;
   kind?: "document" | "template";
@@ -48,6 +49,8 @@ export interface CreateDocumentInput {
   /** Signing order; omitted → the column default (parallel). Set here so it lands in the creating transaction. */
   ordering?: "parallel" | "sequential";
   pdf: { bytes: Buffer; filename: string };
+  /** The record in another suite app it was made for: an "Open in Customers" link on its page, and nothing else. */
+  source?: { app: string; kind: string; id: string };
   /** Who created it, in the `created` event's actor slot; omitted where nobody signed in did (seeds, tests). */
   actor?: EventActor;
 }
@@ -79,6 +82,9 @@ export async function createDocument(dbx: Db, input: CreateDocumentInput): Promi
       pageCount,
       testMode: input.testMode ?? false,
       ...(input.ordering ? { ordering: input.ordering } : {}),
+      sourceApp: input.source?.app ?? null,
+      sourceKind: input.source?.kind ?? null,
+      sourceId: input.source?.id ?? null,
       consentTextVersion: 1,
     });
     // putObject before commit: a storage failure aborts the insert. The id is
@@ -110,7 +116,7 @@ export async function ensureVerificationToken(dbx: DbOrTx, documentId: string): 
   return row.vtoken;
 }
 
-export interface ListDocumentsOptions {
+interface ListDocumentsOptions {
   includeTest?: boolean;
   /** Restrict to one kind; undefined → all rows (documents and templates). */
   kind?: "document" | "template";
@@ -139,6 +145,8 @@ export interface ListDocumentsOptions {
   viewer?: { id: string; role: Role; email?: string | null };
   /** Only the documents a bulk send made (0030). A narrowing filter, ANDed with the rest. */
   bulkBatchId?: string;
+  /** Only those that asked this address for something it has not yet done or declined. A narrowing filter, ANDed with the rest. */
+  asked?: string;
   /** The palette's search (`documentMatches`): title or a recipient. A narrowing filter, ANDed with the rest. */
   matching?: string;
   /** The Archive (0039): true lists only archived rows. Every other caller gets none of them. */
@@ -151,9 +159,30 @@ export interface ListDocumentsOptions {
  * narrows: every caller ANDs it with the viewer's ladder, so a recipient's
  * address finds no document the viewer could not already open.
  */
+const containing = (q: string) => `%${q.replace(/[\\%_]/g, "\\$&")}%`;
+
 export function documentMatches(q: string): SQL {
-  const like = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
+  const like = containing(q);
   return sql`(${documents.title} ilike ${like} or exists (select 1 from ${recipients} where ${recipients.documentId} = ${documents.id} and (${recipients.name} ilike ${like} or ${recipients.email} ilike ${like})))`;
+}
+
+/**
+ * The recipients of these documents whose name or address contains `q`: why a search by a person found each one. The
+ * caller has already decided the documents are the viewer's to read; nothing here widens that.
+ */
+export async function matchingRecipients(dbx: DbOrTx, documentIds: string[], q: string) {
+  const found = new Map<string, { name: string; email: string; role: string; completedAt: string | undefined }[]>();
+  if (!documentIds.length) return found;
+  const like = containing(q);
+  const rows = await dbx
+    .select({ documentId: recipients.documentId, name: recipients.name, email: recipients.email, role: recipients.role, completedAt: recipients.completedAt })
+    .from(recipients)
+    .where(and(inArray(recipients.documentId, documentIds), or(ilike(recipients.name, like), ilike(recipients.email, like))))
+    .orderBy(recipients.orderIndex);
+  for (const { documentId, completedAt, ...who } of rows) {
+    found.set(documentId, [...(found.get(documentId) ?? []), { ...who, completedAt: completedAt?.toISOString() }]);
+  }
+  return found;
 }
 
 export async function listDocuments(dbx: DbOrTx, opts: ListDocumentsOptions = {}) {
@@ -168,6 +197,10 @@ export async function listDocuments(dbx: DbOrTx, opts: ListDocumentsOptions = {}
   if (opts.ownerId) conds.push(eq(documents.ownerId, opts.ownerId));
   if (opts.bulkBatchId) conds.push(eq(documents.bulkBatchId, opts.bulkBatchId));
   if (opts.matching) conds.push(documentMatches(opts.matching));
+  if (opts.asked)
+    conds.push(
+      sql`exists (select 1 from ${recipients} where ${recipients.documentId} = ${documents.id} and lower(${recipients.email}) = lower(${opts.asked}) and ${recipients.sentAt} is not null and ${recipients.completedAt} is null and ${recipients.declinedAt} is null)`,
+    );
   // The ladder. ANDed with everything else, never instead of it, so an owner
   // filter can only ever narrow what the viewer was already allowed to see.
   if (opts.viewer) conds.push(visibleToViewer(opts.viewer));
@@ -214,7 +247,7 @@ export async function lookupSenderName(dbx: DbOrTx, ownerId: string | null): Pro
  * standing in the dashboard with a Sign now button, and a cadence of reminders
  * to your own address is noise charged against a per-recipient cap.
  */
-export async function isOwnerRecipient(
+async function isOwnerRecipient(
   dbx: DbOrTx,
   ownerId: string | null,
   recipientEmail: string,
@@ -240,7 +273,7 @@ export async function ownerEmailOf(dbx: DbOrTx, ownerId: string | null): Promise
  * one, whatever its role, must carry the owner's own address. A no-op on
  * every other install (one branch, no query).
  */
-export async function assertRecipientsAreOwner(
+async function assertRecipientsAreOwner(
   dbx: DbOrTx,
   ownerId: string | null,
   rcps: readonly { email: string }[],
@@ -337,6 +370,12 @@ export async function sendDocument(dbx: Db, docId: string, actor?: EventActor): 
     if (!doc || doc.deletedAt) throw new InvalidStateError(`document not found: ${docId}`);
     if (doc.status !== "draft")
       throw new InvalidStateError(`Document is ${doc.status}: only drafts can be sent`);
+    // `updateSendSettings` refuses a past deadline when it is set; one that passed while the draft waited is refused
+    // here, or every link would be dead on arrival.
+    if (doc.expiresAt && doc.expiresAt.getTime() <= Date.now())
+      throw new InvalidStateError("The signing deadline has passed: pick a future one, or remove it, then send");
+    // Archive refuses a pending document, so a send must not make an archived one pending (out of every list).
+    if (doc.archivedAt) throw new InvalidStateError("This document is archived. Restore it to work on it again.");
 
     const rcps = await tx.select().from(recipients).where(eq(recipients.documentId, docId));
     // The playground, again at send (it is checked where each recipient was
@@ -472,7 +511,8 @@ export async function voidDocument(
  * a signer who was invited and has neither completed nor declined. Shares
  * the reminder counter (and thus the §9 cap) with the automated sweep
  * (lib/sweeps/reminders.ts), and stamps lastRemindedAt so auto-cadence
- * doesn't double-fire right after a manual nudge.
+ * doesn't double-fire right after a manual nudge. An address Corsac no
+ * longer writes to is refused with the reason: nothing would leave.
  */
 export async function resendInvite(dbx: Db, recipientId: string, actor?: EventActor): Promise<void> {
   await dbx.transaction(async (tx) => {
@@ -490,6 +530,8 @@ export async function resendInvite(dbx: Db, recipientId: string, actor?: EventAc
     if (rcp.declinedAt) throw new InvalidStateError("This recipient has declined");
     if (await isOwnerRecipient(tx, doc.ownerId, rcp.email))
       throw new InvalidStateError("This is your own signing link: use Sign now instead");
+    const block = await emailBlockFor(tx, rcp.email);
+    if (block) throw new InvalidStateError(blockedWords(rcp.email, block));
 
     // Counted in the UPDATE itself, so two resends at once (a double click, or one against the reminder sweep) are
     // numbered one and two instead of both reading the same count.

@@ -1,7 +1,7 @@
 import type { ChartPart, DistributionGroup } from "@/packages/brand/react/Charts";
 import type { QuestionSeries } from "@/lib/summary/aggregate";
 
-export interface NpsBreakdown {
+interface NpsBreakdown {
   detractors: number;
   passives: number;
   promoters: number;

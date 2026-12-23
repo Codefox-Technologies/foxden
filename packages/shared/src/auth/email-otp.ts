@@ -1,19 +1,10 @@
 import { randomInt, timingSafeEqual } from "node:crypto";
 
 /**
- * The emailed one-time code an outsider types to prove they hold an address: a signer in Corsac, a recipient in
- * Pampas, a visitor in Library. The rules were written three times, twice as the same "§9" ruleset, and this file
- * holds them once: the policy as data, the code, the comparison, and the issue and verify decisions.
- *
- * **Ports, never tables.** Each product keeps its own table and its own hash format, behind {@link EmailOtpStore}.
- * The store is bound to one subject (a signing token, a recipient) and does each step in one statement, so the
- * decisions here never race: a failure is counted, and the lock set, by one conditional update
- * ({@link EmailOtpStore.recordFailure}); a code is spent by one conditional update ({@link EmailOtpStore.consume}).
- * What a product does around a step (an audit event, a session minted in the same transaction) stays in its store.
- *
- * **The hash is the product's.** `hash(challengeId, code)` is whatever its table already holds (Corsac's SHA-256 of
- * the code, Pampas' HMAC bound to the challenge id), so a code issued before this module still verifies. It is
- * compared in constant time here.
+ * The emailed one-time code an outsider types to prove an address. The table and hash format stay the product's,
+ * behind {@link EmailOtpStore}.
+ * A failure is counted, and the lock set, by one conditional update ({@link EmailOtpStore.recordFailure}); a code
+ * is spent by one conditional update ({@link EmailOtpStore.consume}). That is what stops these decisions racing.
  */
 
 export interface EmailOtpPolicy {
@@ -28,9 +19,8 @@ export interface EmailOtpPolicy {
   /** How long a verified code counts as proof of the address. */
   verifiedWindowMs: number;
   /**
-   * Whether a new code carries the wrong entries of the live one it replaces. On, asking again never buys fresh
-   * attempts (Corsac). Off, a new code starts at zero and {@link maxPerWindow} is the bound instead (Pampas).
-   * An expired code never passes its count on: its window, and any lockout it earned, is over.
+   * Whether a new code carries the wrong entries of the live one it replaces, so asking again never buys fresh
+   * attempts. Off, {@link maxPerWindow} must be the bound instead. An expired code never passes its count on.
    */
   inheritAttempts: boolean;
   /** A request within this long of the live code's issue answers that code's expiry and sends nothing. */
@@ -39,10 +29,7 @@ export interface EmailOtpPolicy {
   maxPerWindow?: { count: number; windowMs: number };
 }
 
-/**
- * The suite's ruleset (Corsac's and Pampas' "§9"): 6 digits, 10 minutes, 5 wrong entries then a 15-minute lockout,
- * and a verified code counts for one hour. A product adds its extra limits by spreading this.
- */
+/** A product adds its extra limits by spreading this. */
 export const EMAIL_OTP_POLICY: Readonly<EmailOtpPolicy> = Object.freeze({
   ttlMs: 10 * 60_000,
   codeLength: 6,
@@ -76,7 +63,7 @@ export function secondsUntil(then: Date, now: Date): number {
   return Math.max(1, Math.ceil((then.getTime() - now.getTime()) / 1000));
 }
 
-/** One stored code, in the words of this module; a product maps its row onto it. */
+/** A product maps its row onto this. */
 export interface EmailOtpChallenge {
   id: string;
   codeHash: string;
@@ -87,7 +74,6 @@ export interface EmailOtpChallenge {
   lockedUntil: Date | null;
 }
 
-/** A code about to be stored. */
 export interface NewEmailOtpChallenge {
   id: string;
   codeHash: string;
@@ -105,14 +91,13 @@ export interface EmailOtpStore {
   /** Codes issued after `since`. Needed only under {@link EmailOtpPolicy.maxPerWindow}. */
   countIssuedSince?(since: Date): Promise<number>;
   /**
-   * Retire every unconsumed code (delete it, or expire it now), then store the one `next` builds from what was
-   * retired. In one transaction where the product has one, so two requests cannot both leave a live code.
+   * Retire every unconsumed code, then store the one `next` builds from what was retired. In one transaction where
+   * possible, so two requests cannot both leave a live code.
    */
   supersede(now: Date, next: (retired: readonly { attemptCount: number; expiresAt: Date }[]) => NewEmailOtpChallenge): Promise<void>;
   /**
-   * Count one wrong entry against this code and, when that count reaches `maxAttempts`, lock the subject until
-   * `lockAt`, in ONE conditional update, so concurrent wrong guesses cannot step past the lockout. Answers the new
-   * count and the lock now in force, or null when the code is gone.
+   * Count one wrong entry and, at `maxAttempts`, lock the subject until `lockAt`, in ONE conditional update, so
+   * concurrent guesses cannot step past the lockout. Null when the code is gone.
    */
   recordFailure(challengeId: string, rule: { maxAttempts: number; lockAt: Date }): Promise<{ attemptCount: number; lockedUntil: Date | null } | null>;
   /** Spend this code if it is still unconsumed, in one conditional update; false when another entry spent it first. */
@@ -127,9 +112,8 @@ export type EmailOtpIssued =
   | { ok: false; reason: "limit" };
 
 /**
- * Issue a code for the store's subject, or say why not. Refuses while locked (before anything is retired, so a
- * lockout survives a re-request); inside the cooldown answers the live code's expiry; past the window's cap refuses;
- * otherwise retires every unconsumed code and stores a new one. The caller sends `code` and never stores it.
+ * Refuses while locked before anything is retired, so a lockout survives a re-request. The caller sends `code` and
+ * never stores it.
  */
 export async function issueEmailOtp(opts: {
   store: EmailOtpStore;
@@ -178,8 +162,8 @@ export type EmailOtpChecked =
   | { ok: false; reason: "incorrect"; attemptsRemaining: number };
 
 /**
- * Check an entered code against the subject's newest. A locked subject accepts nothing, the right code included;
- * a wrong entry counts against the code (and may lock); a right one is spent, once.
+ * A locked subject accepts nothing, the right code included. A wrong entry counts against the code; a right one is
+ * spent, once.
  */
 export async function verifyEmailOtp(opts: {
   store: EmailOtpStore;

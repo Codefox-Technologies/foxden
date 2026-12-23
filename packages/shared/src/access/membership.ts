@@ -1,7 +1,4 @@
-/**
- * Membership invariants as pure predicates over a member snapshot. Products keep
- * the write and their own lock, and must re-check these under that lock.
- */
+/** Pure predicates over a member snapshot. Products must re-check them under their own write lock. */
 
 import type { OrgRole } from "../tenancy/domains.ts";
 
@@ -27,14 +24,12 @@ export interface Member {
   role: Role;
   status: MemberStatus;
   /**
-   * Absent reads as `person`, so a product that has no agents passes nothing.
-   * A product that does MUST pass it: it is what `canChangeRole` reads to
-   * refuse making an agent an admin.
+   * Absent reads as `person`. A product that has agents MUST pass it: `canChangeRole` reads it to refuse making an
+   * agent an admin.
    */
   kind?: MemberKind;
 }
 
-/** True for an agent row; a member with no `kind` is a person. */
 export function isAgentMember(member: Pick<Member, "kind">): boolean {
   return member.kind === "agent";
 }
@@ -51,9 +46,8 @@ export function memberStatus(row: {
 }
 
 /**
- * Deactivated and invited admins don't count — else an org could demote its only working admin.
- * Nor does an agent: it never signs in to administer anything (§5b rule 1), so an agent left holding
- * `admin` by older data must not be what lets the last human admin step down.
+ * Deactivated and invited admins don't count, or an org could demote its only working admin. Nor does an agent: it
+ * never signs in to administer anything.
  */
 export function activeAdmins(members: readonly Member[]): Member[] {
   return members.filter((m) => m.role === "admin" && m.status === "active" && !isAgentMember(m));
@@ -78,10 +72,8 @@ export interface MembershipVerdict {
 const OK: MembershipVerdict = { allowed: true };
 
 /**
- * Demotion refused only for the last active admin; self-demotion is allowed. Unchanged → `no-op`.
- * Promoting an agent to admin is refused (`agent-admin`), whoever asks: an admin agent would reach
- * every admin-only tool through the suite MCP server, where it also reads untrusted text. Demoting
- * an agent that somehow holds `admin` is allowed, since that only repairs the rule.
+ * Demotion is refused only for the last active admin; self-demotion is allowed. An agent is never promoted,
+ * whoever asks: it would reach every admin-only tool while reading untrusted text. Demoting one is allowed.
  */
 export function canChangeRole(
   members: readonly Member[],
@@ -98,7 +90,7 @@ export function canChangeRole(
   return OK;
 }
 
-/** Deactivation refused for the last active admin — the same hole as demotion. */
+/** Refused for the last active admin. */
 export function canSetActive(
   members: readonly Member[],
   userId: string,
@@ -119,11 +111,7 @@ export function isRowLocked(members: readonly Member[], userId: string): boolean
   return isLastActiveAdmin(members, userId);
 }
 
-/**
- * A refusal from a membership write, with the predicate's reason. Thrown by
- * `changeRoleLocked` (and free for a product's own active/deactivate path) so
- * every product catches one family instead of declaring its own.
- */
+/** A refusal from a membership write, with the predicate's reason. Products catch this one family. */
 export class MembershipError extends Error {
   readonly reason: Exclude<MembershipRefusal, "no-op">;
   constructor(reason: Exclude<MembershipRefusal, "no-op">, message?: string) {
@@ -133,7 +121,7 @@ export class MembershipError extends Error {
   }
 }
 
-/** The change would leave nobody able to administer the organisation. The one class for it, suite-wide. */
+/** The change would leave nobody able to administer the organisation. */
 export class LastAdminError extends MembershipError {
   constructor(message?: string) {
     super("last-admin", message);
@@ -141,7 +129,7 @@ export class LastAdminError extends MembershipError {
   }
 }
 
-/** The change would make an agent an admin (§5b rule 2). */
+/** The change would make an agent an admin. */
 export class AgentAdminError extends MembershipError {
   constructor(message?: string) {
     super("agent-admin", message);
@@ -155,17 +143,13 @@ const MEMBERSHIP_ERROR_WORDS: Record<Exclude<MembershipRefusal, "no-op">, string
   "agent-admin": "An agent can only use it: it cannot be given the right to manage it.",
 };
 
-/** The error for a refused verdict: `LastAdminError`, `AgentAdminError`, or a plain `MembershipError`. */
 export function membershipErrorFor(reason: Exclude<MembershipRefusal, "no-op">): MembershipError {
   if (reason === "last-admin") return new LastAdminError();
   if (reason === "agent-admin") return new AgentAdminError();
   return new MembershipError(reason);
 }
 
-/**
- * What `changeRoleLocked` needs from a product, bound to ONE open transaction.
- * The product keeps its table, its lock key and its audit; this keeps the order.
- */
+/** What `changeRoleLocked` needs from a product, bound to ONE open transaction. */
 export interface RoleChangePort<M extends Member = Member> {
   /** Serialize membership writes until the transaction ends (an advisory lock, or the org row's lock). */
   lock(): Promise<void>;
@@ -180,17 +164,9 @@ export type RoleChangeOutcome<M extends Member = Member> =
   | { changed: false; target: M };
 
 /**
- * The one role write: lock, then read, then ask `canChangeRole`, then write.
- *
- * The lock is taken BEFORE the read: reading first would answer the last-admin
- * question against rows another transaction is about to change, which is the
- * failure the rule exists to prevent. An advisory lock rather than row locks,
- * because two admins demoting each other would each hold the other's row and
- * deadlock (Corsac's finding; every product took its device).
- *
- * Unchanged answers `{ changed: false }` with no write and no audit. Every
- * refusal throws a `MembershipError` (`LastAdminError`, `AgentAdminError`, or
- * reason `not-found`); a product maps it onto its own wire shape.
+ * The one role write. The lock is taken BEFORE the read, or the last-admin question is answered from rows another
+ * transaction is about to change. An advisory lock, not row locks: two admins demoting each other would deadlock.
+ * Unchanged answers `{ changed: false }` with no write and no audit. Every refusal throws a `MembershipError`.
  */
 export async function changeRoleLocked<M extends Member>(
   port: RoleChangePort<M>,

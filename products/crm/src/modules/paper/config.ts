@@ -1,32 +1,15 @@
 import type { CorsacPaperKind } from "@/db/schema";
 
 /**
- * Which Corsac template a deal's paper is drawn from, and which box on it each
- * Fennec fact goes into — configuration, not constants. A template id in code
- * ties a Fennec release to a Corsac record somebody will re-upload; here, a
- * re-upload is a settings edit.
- *
- * Both are flat `string[]` settings of `key=value` pairs rather than a map,
- * for the reason `leads/stage-labels.ts` gives: `app_settings` stores one text
- * column, `list_settings` reports the shape an agent must send, and a map made
- * those two disagree once already.
- *
- *   paper_templates   nda=doc_1a2b            every brand
- *                     acme/nda=doc_9z8y       one brand (its slug), which wins
- *
- *   paper_fields      doc_1a2b.counterparty_name=fld_33
- *                     doc_1a2b.role.counterparty=Receiving Party
- *                     doc_1a2b.role.us=Codefox
- *
- * The field map is keyed by TEMPLATE id, not by kind: field ids belong to a
- * template, so two brands' NDAs never share one.
+ * Settings as flat `key=value` lists. `paper_templates`: `nda=doc_1a2b` for every brand, or
+ * `acme/nda=doc_9z8y` for one brand (its slug), which wins. `paper_fields`:
+ * `doc_1a2b.counterparty_name=fld_33`, `doc_1a2b.role.us=Codefox`, keyed by template id, not by kind,
+ * because field ids belong to a template.
  */
 
 /**
- * The facts Fennec can put on paper. Everything but the subject line is
- * something Fennec is authoritative about, and is locked; the subject line
- * (`purpose` or `scope`, whichever the template maps: `subjectFactOf`) is the one box a human may need to
- * change on the call, and never is.
+ * Fennec is authoritative about each of these, so they are locked, except the subject line (`purpose` or
+ * `scope`, whichever the template maps), which a rep may need to change on the call and is never locked.
  */
 export const PAPER_FACTS = [
   "counterparty_name",
@@ -43,8 +26,8 @@ export const PAPER_FACTS = [
 export type PaperFact = (typeof PAPER_FACTS)[number];
 
 /**
- * Who each of the template's placeholder roles is. Every role must be one of
- * these — a template with a third party is refused rather than guessed at.
+ * Every placeholder role must be one of these: a template with a third party is refused rather than
+ * guessed at.
  */
 export const PAPER_ROLES = ["counterparty", "us"] as const;
 export type PaperRole = (typeof PAPER_ROLES)[number];
@@ -63,7 +46,7 @@ function pair(entry: string, refuse: (message: string) => never, example: string
   return [entry.slice(0, eq).trim(), entry.slice(eq + 1).trim()];
 }
 
-/** `"nda=doc_1, acme/sow=doc_2"` → validated, de-duplicated (last wins), in order. */
+/** Duplicates: the last wins. */
 export function parsePaperTemplates(raw: unknown, refuse: (message: string) => never): string[] {
   const out = new Map<string, string>();
   for (const entry of entries(raw)) {
@@ -71,7 +54,7 @@ export function parsePaperTemplates(raw: unknown, refuse: (message: string) => n
     const slash = key.indexOf("/");
     const brand = slash < 0 ? null : key.slice(0, slash).trim();
     const kind = (slash < 0 ? key : key.slice(slash + 1)).trim();
-    // A pipeline's paper kinds are data (DEAL-01), so any kind's key: list_paper_kinds names them.
+    // A pipeline's paper kinds are data, so any kind's key is accepted.
     if (!SLUG.test(kind)) refuse(`“${kind}” is not an agreement kind's key, such as nda.`);
     if (brand !== null && !SLUG.test(brand)) refuse(`“${brand}” is not a brand slug.`);
     if (!ID.test(templateId)) refuse(`“${templateId}” is not a Corsac template id (doc_…).`);
@@ -82,13 +65,13 @@ export function parsePaperTemplates(raw: unknown, refuse: (message: string) => n
   return [...out].map(([k, v]) => `${k}=${v}`);
 }
 
-/** The template for a brand's kind: the brand's own row, else the every-brand row, else none. */
+/** The brand's own row, else the every-brand row, else none. */
 export function templateFor(configured: readonly string[], brandSlug: string | null, kind: CorsacPaperKind): string | null {
   const map = new Map(configured.map((e) => e.split("=") as [string, string]));
   return (brandSlug ? map.get(`${brandSlug}/${kind}`) : undefined) ?? map.get(kind) ?? null;
 }
 
-/** Every template configured for a kind, whichever brand it is for — what an incoming document is recognised by. */
+/** Whichever brand it is for: an incoming document is recognised by these. */
 export function templatesOfKind(configured: readonly string[], kind: CorsacPaperKind): string[] {
   return configured
     .map((e) => e.split("=") as [string, string])
@@ -96,7 +79,7 @@ export function templatesOfKind(configured: readonly string[], kind: CorsacPaper
     .map(([, id]) => id);
 }
 
-/** `"doc_1.counterparty_name=fld_3, doc_1.role.us=Codefox"` → validated, last wins. */
+/** Duplicates: the last wins. */
 export function parsePaperFields(raw: unknown, refuse: (message: string) => never): string[] {
   const out = new Map<string, string>();
   for (const entry of entries(raw)) {
@@ -129,7 +112,6 @@ export interface TemplateMap {
   roles: Partial<Record<PaperRole, string>>;
 }
 
-/** One template's slice of `paper_fields`. */
 export function fieldMapFor(configured: readonly string[], templateId: string): TemplateMap {
   const map: TemplateMap = { facts: {}, roles: {} };
   const prefix = `${templateId}.`;
@@ -145,16 +127,15 @@ export function fieldMapFor(configured: readonly string[], templateId: string): 
 }
 
 /**
- * `paper_templates` after Settings' pickers: each kind picked for every brand
- * set to its template, or dropped when picked blank. A brand's own rows
- * (`acme/nda=…`) are kept: the pickers do not show them.
+ * A kind picked blank is dropped. A brand's own rows (`acme/nda=…`) are kept, because the pickers do not
+ * show them.
  */
 export function withTemplatePicks(configured: readonly string[], picks: Readonly<Record<string, string>>): string[] {
   const kept = configured.filter((entry) => !(entry.slice(0, entry.indexOf("=")) in picks));
   return [...kept, ...Object.entries(picks).filter(([, id]) => id).map(([kind, id]) => `${kind}=${id}`)];
 }
 
-/** `paper_fields` with one template's slice replaced by `map`; every other template's entries stay. */
+/** Every other template's entries stay. */
 export function withTemplateMap(configured: readonly string[], templateId: string, map: TemplateMap): string[] {
   const prefix = `${templateId}.`;
   return [

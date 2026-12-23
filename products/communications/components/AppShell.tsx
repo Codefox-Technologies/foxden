@@ -15,7 +15,7 @@ import { destinations, screenName, SIGN_OUT_ACTION, type DestinationKey } from "
 import { api, write } from "@/lib/client/api";
 import { SuiteKeys } from "@/packages/brand/react/CommandPalette";
 import { useCulpeoPalette, type PaletteCommand, type PaletteScope } from "./CommandPalette";
-import { NotificationBell } from "./NotificationBell";
+import { SuiteBell } from "@/packages/brand/react/SuiteBell";
 import { INBOX_SHORTCUTS } from "@/lib/client/shortcuts";
 import { toast, toastError, Toaster } from "@/packages/brand/react/Toaster";
 import { UpdateBanner } from "@/packages/brand/react/Updates";
@@ -24,22 +24,18 @@ import { UpdateBanner } from "@/packages/brand/react/Updates";
 const ICONS: Record<DestinationKey, IconName> = {
   inbox: "inbox",
   overview: "gauge",
-  people: "users",
   knowledge: "book-open",
   channels: "messages-square",
   settings: "settings",
-  about: "info",
 };
 
 /** Help's line for each screen: what it shows, in its own words. */
 const ABOUT: Record<DestinationKey, string> = {
   inbox: "Every conversation from the website chat and the channels you connect, newest waiting first. Open one to reply, add a note for your team, assign it or resolve it.",
-  overview: "How the inboxes are doing: what is waiting, how fast people answer, and what the agent handled on its own.",
-  people: "Who is answering: each teammate's open conversations and replies, and the agent's share beside them.",
+  overview: "How the inboxes are doing: what is waiting, how fast people answer, what the agent handled on its own, and who is carrying it.",
   knowledge: "The sources the agent answers from. A source is a draft until a manager publishes a version of it.",
-  channels: "How customers reach you: each channel's address, who it reaches, and whether the agent answers there.",
-  settings: "The website widget, the connectors, your team's access and data export, for people who can manage Culpeo.",
-  about: "What Culpeo is and how it works.",
+  channels: "How customers reach you. Open a channel to set its website chat, what the agent does there and its Slack threads.",
+  settings: "Who can use Culpeo and which inboxes they see, for people who can manage it.",
 };
 
 export async function copyLink(href: string, what: string) {
@@ -47,12 +43,6 @@ export async function copyLink(href: string, what: string) {
   toast(ok ? `Link to ${what} copied.` : "Could not reach the clipboard.", { tone: ok ? "success" : "danger" });
 }
 
-/**
- * The staff shell. The chrome (rail, lockup, switcher, bell, search, g letters,
- * Report a bug and Help, collapse, phone drawer, account block) is the suite's
- * `ProductRail`, drawn the same in every product; what is Culpeo's here is the
- * destinations, its bell, its Help text and how signing out works.
- */
 export function AppShell({
   workspace,
   palette: scope = {},
@@ -177,7 +167,19 @@ export function AppShell({
           role: accountChip(role, workspace.face?.owner === true),
           signOutAction: SIGN_OUT_ACTION,
         }}
-        bell={(placement) => <NotificationBell userId={workspace.user.id} placement={placement} />}
+        bell={(placement) => workspace.inbox && (
+          // In the rail (desktop) the panel flies out to the bell's right; in the phone bar it drops below.
+          <SuiteBell
+            source={workspace.inbox}
+            app="communications"
+            product="Culpeo"
+            onNavigate={router.push}
+            side={placement === "rail" ? "right" : "bottom"}
+            align={placement === "rail" ? "start" : "end"}
+            triggerClassName={placement === "rail" ? "fx-rail-icon-btn" : "fx-menu-btn"}
+            emptyHint="New conversations, assignments, handoffs from the agent, replies on yours and mentions in notes land here."
+          />
+        )}
         help={{
           about: <p>{here ? ABOUT[here] : ABOUT.inbox}</p>,
           shortcuts,
@@ -191,11 +193,11 @@ export function AppShell({
       <main className="fx-shell-main">
         {children}
       </main>
-      {/* At the top: the inbox's composer owns the bottom edge, and a toast
-          stacked there sat over Send, the thing people press next. */}
-      <Toaster placement="top" />
+      {/* In the corner over the rail's foot: the composer and Send own the
+          rest of the bottom edge, and the stack ends before them. */}
+      <Toaster />
       {/* The shell only mounts for a signed-in operator (WorkspaceGate), so the banner has no `enabled` to wait on. */}
-      <UpdateBanner product="culpeo" app="communications" healthUrl="/api/healthz" />
+      <UpdateBanner product="culpeo" app="communications" />
       <SuiteKeys
         {...palette}
         destinations={pages.map(({ key, href, label, active }) => ({ href, label, active, icon: <Icon name={ICONS[key]} size={16} /> }))}

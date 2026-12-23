@@ -12,18 +12,13 @@ import { QUOTE_COLUMNS, QUOTE_SECTIONS, type QuoteLayout, type QuoteSection } fr
 
 const checkCls = "size-4 shrink-0 accent-[var(--fx-accent-fill)]";
 
-/**
- * The quote's Layout pencil (DEAL-08, Day 8): which columns the line table shows,
- * which sections print and in what order, and the terms' words. One setting,
- * quote_layout, saved through set_setting's rules, so every quote follows.
- */
+/** One setting, quote_layout, saved through set_setting's rules, so every quote follows. */
 export function QuoteLayoutForm({ layout }: { layout: QuoteLayout }) {
   const t = useTranslations("quoteDocument.layout");
   const [state, action, pending] = useActionState<ActionState, FormData>(saveCardSettingAction, {});
   const formRef = useRef<HTMLFormElement>(null);
   const toastWords = useTranslations("common.toast");
   useCloseDialogOnSuccess(formRef, pending, state.error, toastWords("layoutSaved"));
-  // The printed sections first, in their order, then the ones left out.
   const [order, setOrder] = useState<QuoteSection[]>([...layout.sections, ...QUOTE_SECTIONS.filter((s) => !layout.sections.includes(s))]);
   const move = (i: number, by: number) =>
     setOrder((o) => {

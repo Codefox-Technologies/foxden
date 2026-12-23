@@ -10,10 +10,9 @@ import { onFormReset } from './form-reset';
 import { useLocale } from './locale';
 import { addListEntry, removeListEntry, validateList, type ListValidator } from './file-state';
 
-/** One entry per row, promoted from Culpeo's OriginList. Live validation is
- * also native custom validity, so Enter and a form button honour the same
- * refusal. name posts one hidden value per row after hydration; native fields
- * post before it. Empty rows are kept verbatim.
+/**
+ * Live validation is also native custom validity, so Enter and a form button honour the same refusal. `name` posts
+ * one hidden value per row after hydration; native fields post before it. Empty rows are kept verbatim.
  */
 export interface ListEditorProps extends Omit<ComponentProps<'div'>, 'defaultValue' | 'onChange'> {
   /** Visible group name and prefix for each entry's accessible label. */

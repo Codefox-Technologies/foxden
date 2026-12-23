@@ -10,17 +10,9 @@ export const DEFAULT_LOCALE: Locale = "en";
 export const LOCALE_COOKIE = "crm_locale";
 
 /**
- * Cookie-based locale (no URL routing — right fit for an internal tool:
- * each user keeps their own language, links stay identical).
- *
- * The catalogue comes back in this instance's words for a lead, an opportunity
- * and a partner (`lead_noun`, `opportunity_noun`, `partner_noun`),
- * which is how one setting reaches every server and client component — the
- * partner portal's included, so this is one more instance-configuration read
- * the portal makes, beside `lib/portal-brand.ts`. next-intl caches this config
- * per request, so it is one small `app_settings` read per render. A settings
- * row must never take a page down (registry.ts), so a failed read is the
- * default word, not an error page.
+ * Cookie-based locale, no URL routing. The catalogue comes back in this instance's words (`lead_noun`,
+ * `opportunity_noun`, `partner_noun`). next-intl caches this config per request, so it is one
+ * `app_settings` read per render. A failed read is the default word, not an error page.
  */
 export default getRequestConfig(async () => {
   const store = await cookies();

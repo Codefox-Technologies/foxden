@@ -24,14 +24,11 @@ import {
 } from "./transform";
 
 /**
- * Field/status/watermark stamper (spec §6, §12.1). Renders inserted field
- * values onto the source PDF in user space, inverting the builder's pdfjs
- * viewport math via lib/seal/transform. Saves with object streams OFF —
- * the incremental appender (Task 6) and the CMS walker (Task 10) parse
- * classic xref tables.
+ * Inverts the builder's pdfjs viewport math through lib/seal/transform. Saves with object streams off: the
+ * timestamp appender and the CMS walker parse classic xref tables.
  */
 
-export type StampDoc = {
+type StampDoc = {
   status: DocumentStatus;
   testMode: boolean;
   declineReason?: string | null;
@@ -41,29 +38,24 @@ export type StampDoc = {
 const INK = rgb(0.1, 0.09, 0.07);
 const STAMP_RED = rgb(0.71, 0.13, 0.13);
 const WATERMARK_GRAY = rgb(0.4, 0.37, 0.33);
-const WATERMARK_TEXT = "TEST MODE: not intended for execution"; // §8: never "not legally binding"
-/** Full-width band at the top margin of page 1 for DECLINED/VOIDED/EXPIRED. */
+const WATERMARK_TEXT = "TEST MODE: not intended for execution"; // never "not legally binding"
 const STATUS_RECT: FracRect = { x: 0, y: 0.01, w: 1, h: 0.04 };
 
-// cwd is the product root in every runtime: next dev/start, the tsx worker,
-// vitest, and the Docker image (WORKDIR /app carries the full source tree).
+// cwd is the product root in every runtime, the Docker image included.
 const FONT_DIR = join(process.cwd(), "assets", "fonts", "inter");
 let regularBytes: Promise<Buffer> | undefined;
 let semiBoldBytes: Promise<Buffer> | undefined;
 const interRegular = () => (regularBytes ??= readFile(join(FONT_DIR, "Inter-Regular.ttf")));
 const interSemiBold = () => (semiBoldBytes ??= readFile(join(FONT_DIR, "Inter-SemiBold.ttf")));
 
-/** §6 field-value font size: 0.6 × rect height in viewport units, 8..14pt. */
+/** 0.6 × the rect's height in viewport units, 8 to 14pt. */
 function fieldFontSize(rectH: number): number {
   return Math.max(8, Math.min(0.6 * rectH, 14));
 }
 
-/**
- * Render guard, not data loss: values were entered in a same-proportioned
- * box, and the full value lives in the audit log.
- */
+/** Loses nothing: the full value is in the audit log. */
 function truncateToWidth(text: string, font: PDFFont, size: number, maxWidth: number): string {
-  const points = [...text]; // code points — never split a surrogate pair
+  const points = [...text]; // code points: never split a surrogate pair
   while (points.length > 0 && font.widthOfTextAtSize(points.join(""), size) > maxWidth) {
     points.pop();
   }
@@ -82,10 +74,8 @@ function drawTextField(
   const rh = f.h * geo.vh;
   const maxWidth = rw - 2 * TEXT_PAD;
   let size = fieldFontSize(rh);
-  // The sealed render must carry the full presented value (the certificate
-  // records it in full): before truncating, shrink the size to fit the
-  // rect's width — glyph width scales linearly with size, so one
-  // proportional step lands exactly — but never below the §6 8pt floor.
+  // The sealed page must carry the full value, so shrink the size to the rect's width before truncating, never
+  // below 8pt.
   const fullWidth = font.widthOfTextAtSize(value, size);
   if (fullWidth > maxWidth) size = Math.max(8, size * (maxWidth / fullWidth));
   const text = truncateToWidth(value, font, size, maxWidth);
@@ -94,7 +84,6 @@ function drawTextField(
 }
 
 function drawSignatureImage(page: PDFPage, geo: PageGeometry, f: FracRect, image: PDFImage): void {
-  // Aspect-fit inside the field rect, centered, in viewport units.
   const rw = f.w * geo.vw;
   const rh = f.h * geo.vh;
   const scale = Math.min(rw / image.width, rh / image.height);
@@ -159,7 +148,6 @@ function drawStatusStamp(page: PDFPage, geo: PageGeometry, label: string, font: 
 }
 
 function drawWatermark(page: PDFPage, geo: PageGeometry, font: PDFFont): void {
-  // Diagonal across the rotated viewport, ~48pt, scaled down to fit the diagonal.
   const diagonal = Math.hypot(geo.vw, geo.vh);
   const size = Math.min(48, (48 * 0.85 * diagonal) / font.widthOfTextAtSize(WATERMARK_TEXT, 48));
   const width = font.widthOfTextAtSize(WATERMARK_TEXT, size);
@@ -180,11 +168,7 @@ function drawWatermark(page: PDFPage, geo: PageGeometry, font: PDFFont): void {
   });
 }
 
-/**
- * Stamp inserted field values, the DECLINED/VOIDED/EXPIRED status banner,
- * and the test-mode watermark into `source`. Loads signature PNGs itself
- * via getObject. Inside the sealed bytes = irremovable.
- */
+/** Inside the sealed bytes, so none of it can be removed. */
 export async function stampFields(
   source: Buffer,
   args: { doc: StampDoc; fields: FieldRow[] },

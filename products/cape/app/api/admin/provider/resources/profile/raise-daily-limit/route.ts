@@ -1,3 +1,4 @@
+import { setupEnv } from "@/lib/provider/account";
 import { json, requireRole } from "@/lib/admin/http";
 import { logAccess } from "@/lib/admin/access-log";
 import { env } from "@/lib/config/env";
@@ -7,15 +8,10 @@ import { accountSetupApi, raiseDailyLimit, RepairRefused, setupUnsupported } fro
 
 export const dynamic = "force-dynamic";
 
-/**
- * D11 (founder, stage 3d): raise Cape's own outbound profile's daily spend limit to the install's daily
- * bound (Settings → Calling, USD 25.00 unless changed there). Read back, and access-logged with what it was and what
- * it reads now. 409 `nothing_to_raise` / `resource_not_capes`.
- */
 export async function POST(req: Request) {
   const user = await requireRole(req, "admin", true);
   if (user instanceof Response) return user;
-  const e = env();
+  const e = setupEnv(env(), req);
   const unsupported = setupUnsupported(e);
   if (unsupported) return unsupported;
   const account = await accountSetupApi(e);

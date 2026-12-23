@@ -8,18 +8,14 @@ import { peopleFromAdminRefusal } from "@/lib/people-from-admin";
 export const dynamic = "force-dynamic";
 
 /**
- * An admin's one-time password-reset link for somebody in their org. Arctic
- * has no account mail, so the admin copies the link and sends it however they
- * already talk to the person, exactly as invitations work. The raw token is
- * returned once and stored only as a digest; the link dies after
- * RESET_TTL_HOURS or its first use, and a newer link retires an older one.
+ * The raw token is returned once and stored only as a digest; the link dies after RESET_TTL_HOURS or its first
+ * use, and a newer one retires it. Arctic sends no account mail, so the admin passes the link on.
  */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const ctx = await getSessionCtx();
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (ctx.role !== "admin") return NextResponse.json({ error: "Managers only" }, { status: 403 });
-  // Codefox Admin manages people here (`lib/people-from-admin.ts`): how a
-  // person gets back in is Admin's too, so this door refuses like the others.
+  // Admin manages people here, so how a person gets back in is Admin's too.
   const fromAdmin = peopleFromAdminRefusal();
   if (fromAdmin) return NextResponse.json({ error: fromAdmin }, { status: 403 });
   if (!passwordConfigured()) {

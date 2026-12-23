@@ -3,8 +3,6 @@ import { listUnresolved } from "@/lib/executor/unresolved-list";
 
 export const dynamic = "force-dynamic";
 
-/** ES-16 / RN-7: the unresolved-execution worklist, admin only. Open records
- * by default; `?disposition=all` includes the closed ones. */
 export async function GET(req: Request) {
   const user = await requireApiUser();
   if (user instanceof Response) return user;

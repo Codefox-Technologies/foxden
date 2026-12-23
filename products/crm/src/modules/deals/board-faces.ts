@@ -4,12 +4,7 @@ import { auditEvents, companies, contacts, pipelineStages } from "@/db/schema";
 import { companyLogo } from "@/modules/brand-kit/logo";
 import { personAvatar } from "@/modules/contacts/avatar";
 
-/**
- * What the Opportunities list draws beside the rows `listBoardDeals` returns:
- * each company's logo, each contact's photo, and the stage a lost deal was in
- * when it was lost. Read apart from the board query so `list_deals` over MCP
- * and the CSV export, which share that query, do not carry logo images.
- */
+/** Read apart from the board query, so `list_deals` over MCP and the CSV export do not carry logo images. */
 export async function boardFaces(
   db: DbOrTx,
   rows: ReadonlyArray<{ id: string; companyId: string | null; contactId: string; status: string }>,
@@ -27,8 +22,7 @@ export async function boardFaces(
           .from(contacts)
           .where(inArray(contacts.id, contactIds))
       : [],
-    // The latest move into a lost stage, as Overview's "Where deals were lost"
-    // reads it: the stage the deal left is the one it was lost at.
+    // As Overview's "Where deals were lost" reads it: the stage the latest move into a lost stage left.
     lostIds.length
       ? db
           .selectDistinctOn([auditEvents.entityId], { id: auditEvents.entityId, stage: pipelineStages.name })

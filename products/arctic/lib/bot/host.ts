@@ -3,21 +3,15 @@ import os from "node:os";
 import type { HostResources } from "./capacity";
 
 /**
- * The CPU and memory this container may actually use.
- *
- * Inside Docker, `os.cpus()` and `os.totalmem()` report the host, not a limit
- * set on the container, so a cgroup v2 limit (`cpu.max`, `memory.max`) wins
- * when one is set and is tighter than the host. The shipped compose file sets
- * none, so on a stock install this is the whole box — which is what the bots,
- * running in their own containers beside this one, share.
+ * In Docker `os.cpus()` and `os.totalmem()` report the host, so a tighter cgroup v2 limit wins when one is
+ * set.
  */
 export interface HostCapacity extends HostResources {
-  /** Where each figure came from: a cgroup limit, or the host it runs on. */
   source: { cpus: "cgroup" | "host"; memory: "cgroup" | "host" };
 }
 
-/** `cpu.max` is "<quota> <period>" or "max <period>". Cores, or null when unlimited. */
-export function parseCpuMax(text: string | null): number | null {
+/** "<quota> <period>" or "max <period>". Null when unlimited. */
+function parseCpuMax(text: string | null): number | null {
   const [quota, period] = (text ?? "").trim().split(/\s+/);
   const q = Number(quota);
   const p = Number(period);
@@ -27,15 +21,15 @@ export function parseCpuMax(text: string | null): number | null {
   return q / p;
 }
 
-/** `memory.max` is a byte count or "max". Bytes, or null when unlimited. */
-export function parseMemoryMax(text: string | null): number | null {
+/** A byte count or "max". Null when unlimited. */
+function parseMemoryMax(text: string | null): number | null {
   const t = (text ?? "").trim();
   if (!t || t === "max") return null;
   const n = Number(t);
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
-export function resolveHostCapacity(input: {
+function resolveHostCapacity(input: {
   cpuMax: string | null;
   memoryMax: string | null;
   hostCpus: number;
@@ -57,7 +51,7 @@ function readOrNull(path: string): string | null {
   try {
     return readFileSync(path, "utf8");
   } catch {
-    return null; // cgroup v1, not Linux, or not mounted: fall back to the host.
+    return null; // cgroup v1, not Linux, or not mounted: use the host.
   }
 }
 

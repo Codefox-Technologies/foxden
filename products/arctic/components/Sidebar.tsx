@@ -1,8 +1,9 @@
 "use client";
-import { CalendarDays, CalendarPlus, Filter, List, Moon, Plus, Settings, Upload, Users, X } from "lucide-react";
+import { CalendarPlus, Filter, List, LockKeyhole, Moon, Plus, Settings, Upload, X } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useEffect, useMemo, useState } from "react";
+import { PlaceLockup } from "@brand/react/Lockup";
 import { ProductRail, RAIL_ICON, type ProductRailGroup } from "@brand/react/ProductRail";
 import type { RailSection, RailSlotState } from "@brand/react/Rail";
 import { SuiteKeys, type PaletteCommand, type PaletteSource } from "@brand/react/CommandPalette";
@@ -29,19 +30,20 @@ import { ArcticLockup, ArcticMark, Byline } from "./Logo";
 import { AttendeeAvatar } from "./ui/AttendeeAvatar";
 import { formatRelativeTime } from "@codefox/shared/format";
 import { cn } from "@/lib/utils";
+import { placeName } from "@codefox/shared/apps/places.ts";
+import { BRAND } from "@/lib/brand";
 import { useAccountFace, useBrand, useInstallWide, usePlayground, useSettingsHomes } from "./Providers";
 import { PLAYGROUND_OFF_VIEWS } from "@/lib/playground-copy";
 import { PlaygroundNotice } from "./PlaygroundNotice";
-import { ArcticBell } from "./ArcticBell";
+import { SuiteBell, type SuiteBellSource } from "@brand/react/SuiteBell";
 import { ThemeMenu } from "@brand/react/ThemeMenu";
 import { withBasePath } from "@codefox/shared/http/base-path";
 import { accountChip } from "@codefox/shared/access";
 import { isPlaygroundGuestEmail, PLAYGROUND_SIGN_OUT_PATH } from "@codefox/shared/auth/playground-signout";
 
 /**
- * Sign out everywhere else: a plain form POST to the suite sign-out route, which ends this app's session itself and,
- * for a session that came through Codefox Admin, sends the browser to Admin's end-session so the whole suite signs
- * out (the route reads Admin's `sid` from the session, which Auth.js's own `signOut` would have deleted first).
+ * A form POST to the suite sign-out route, never Auth.js's own `signOut`: the route needs Admin's `sid` from
+ * the session, which `signOut` would have deleted first.
  */
 function signOutOfSuite() {
   const form = document.createElement("form");
@@ -52,10 +54,8 @@ function signOutOfSuite() {
 }
 
 /**
- * The playground's one sign-out: a POST to the issuer on this host (a path of its own, never under this app's
- * base path), which asks a guest to confirm, ends the issuer's session and every app's, and lands on the
- * playground's landing page. This app's own session ends on its next request, by the broadcast the issuer sets
- * (`SUITE_SIGNOUT_COOKIE`, lib/suite.ts), so nothing is cleared here first: a guest who cancels stays signed in.
+ * Nothing is cleared here first: the issuer asks a guest to confirm, and one who cancels stays signed in. This
+ * app's session ends on its next request (`SUITE_SIGNOUT_COOKIE`, lib/suite.ts).
  */
 function signOutOfPlayground() {
   const form = document.createElement("form");
@@ -68,96 +68,59 @@ import { themeConfig } from "@/lib/theme";
 import { useTheme } from "@brand/react/use-theme";
 import { Icon } from "@brand/react/icons";
 
-/**
- * Arctic's column, on the suite's Rail (`packages/brand/react/Rail.tsx`). It
- * is navigation: the workspace's four pages (Meetings, Calendar, Contacts, Booking),
- * then every settings section, grouped as settings groups them. The meeting
- * list itself is a page (`components/MeetingsPage.tsx`), not the rail's.
- *
- * Above the nav: the new-meeting button, search, and the viewer's auto-join
- * rule, drawn as a control of its own so whether the notetaker joins on its
- * own is always one glance (and one click) away.
- *
- * ⌘K is the suite palette (`SuiteKeys`) with Arctic's full-text search as an
- * async source; ⌘N stays Arctic's own.
- */
+export type View = "list" | "booking";
 
-/** The workspace's four pages. Each is a URL: `/`, `/?view=calendar`, `/?view=people`, `/?view=booking`. */
-export type View = "list" | "calendar" | "people" | "booking";
-
-/** One active app-level filter, rendered as a removable chip. Owned by the page. */
-export interface ActiveFilter {
-  key: string;
-  label: string;
-}
-
-/** The URL of each workspace page. */
 export const VIEW_HREF: Record<View, string> = {
   list: "/",
-  calendar: "/?view=calendar",
-  people: "/?view=people",
   booking: "/?view=booking",
 };
 
 interface Props {
-  /** The workspace page on screen; `null` on a settings page. */
+  /** null on a settings page. */
   current: View | null;
   onSelect: (id: string) => void;
   onNewMeeting: () => void;
-  /** Opens the import dialog (existing recordings as past meetings). */
   onImport: () => void;
-  /** Fired when a person is opened from the palette. */
   onOpenPerson?: (email: string) => void;
-  /** Filters currently narrowing the list, so the palette can offer to clear them. */
-  activeFilters?: ActiveFilter[];
   onClearFilters?: () => void;
-  /** The palette's filter commands, in wire form (the archive shelf). */
-  onFilterChange?: (filters: Record<string, string | undefined>) => void;
-  /** The viewer's own auto-join rule. `null` = not loaded yet. */
+  /** In wire form. */
+  onFilterChange?: (filters: { archived: string }) => void;
+  /** null: not loaded yet. */
   viewerRule?: AutoJoinRule | null;
-  /** Fired after the rail saved a new rule, so the page's badges follow at once. */
   onViewerRuleChange?: (rule: AutoJoinRule) => void;
-  /** False when no calendar is connected: the control points at Settings → Calendar. */
+  /** False when no calendar is connected. */
   calendarConnected?: boolean;
-  /** Bumped by the parent on a realtime `people` event to re-pull the palette's people. */
+  /** Bumped on a realtime `people` event. */
   peopleReloadSignal?: number;
-  /** True when this install is wired to Pulse (lib/bug-report.ts). */
   bugReports?: boolean;
+  /** None until GET /api/config answers. */
+  inboxSource?: SuiteBellSource;
 }
 
 const VIEWS = [
-  { key: "list" as View, label: "Schedule", icon: List },
-  { key: "calendar" as View, label: "Calendar", icon: CalendarDays },
-  { key: "people" as View, label: "Contacts", icon: Users },
-  // A person's booking links and who has booked with them (components/booking/BookingView.tsx).
+  { key: "list" as View, label: "Meetings", icon: List },
   { key: "booking" as View, label: "Booking", icon: CalendarPlus },
 ];
 
 const PEOPLE_LIMIT = 50;
 
-/** Help's line for each screen: what it shows, in its own words. */
 const ABOUT: Record<View | "settings", string> = {
-  list: "Every meeting the notetaker joined or will join, newest first. Open one for its notes, transcript and recording.",
-  calendar: "Your calendar, with the meetings the notetaker will join marked. Click a meeting to send the notetaker or skip it.",
-  people: "Everyone you have met with, by company. Pick a person to see your meetings with them.",
+  list: "Every meeting the notetaker joined or will join, newest first. Open one for its notes, transcript and recording, or narrow the list to one person.",
   booking: "Your booking links and the meetings people have booked with you. Copy a link and send it; they pick a time that is free in your calendar.",
-  settings: "Settings in three parts: You (your calendar, notifications and recap email), Workspace (people, company, sharing, branding and glossary) and Server (updates and the activity log). Pages for the people who manage Arctic are drawn only for them.",
+  settings: "Settings in three parts: You (your calendar, notifications and recap email), Workspace (people, company and glossary) and Server (the notetaker, updates and the activity log). Pages for the people who manage Arctic are drawn only for them.",
 };
 
 const plain = (snippet: string) => snippet.replace(/<\/?mark>/g, "");
 
 /**
- * Full-text search over meetings and people, as the palette's async source.
- * The server matches transcripts and notes, not just titles, so each row
- * carries the typed term in `search`: the palette ranks by fuzzy match, and a
- * hit found inside a transcript must not be ranked out for a title that does
- * not contain the words. Never logs the query.
+ * Each row carries the typed term in `search`: the palette ranks by fuzzy match, and a hit inside a transcript
+ * would be ranked out for a title without the words. Never log the query.
  */
 function searchSource(onSelect: (id: string) => void, onOpenPerson: (email: string) => void): PaletteSource {
   return async (term, signal) => {
     if (term.length < 2) return [];
     const [found, people] = await Promise.all([
-      api.search({ q: term }, { signal }),
+      api.search(term, { signal }),
       api.people({ q: term, limit: 5 }, { signal }),
     ]);
     return [
@@ -179,7 +142,7 @@ function searchSource(onSelect: (id: string) => void, onOpenPerson: (email: stri
 function personCommand(p: PersonSummary, onOpenPerson: (email: string) => void, search: string[] = []): PaletteCommand {
   return {
     id: `person:${p.email.toLowerCase()}`,
-    group: "Contacts",
+    group: "People",
     label: p.displayName ?? p.email,
     hint: p.displayName ? p.email : undefined,
     search: [p.email, ...search],
@@ -190,11 +153,6 @@ function personCommand(p: PersonSummary, onOpenPerson: (email: string) => void, 
   };
 }
 
-/**
- * The viewer's auto-join rule, as the rail's own control: a row that says
- * On or Off and which meetings, opening a menu of the rules. Saves through the
- * same PATCH as Settings → Calendar.
- */
 function AutoJoinControl({
   rule,
   onChange,
@@ -236,8 +194,6 @@ function AutoJoinControl({
       <Icon name="bot" className="h-4 w-4" />
     </IconButton>
   ) : (
-    // A foot row like Help beside it: the rail's quiet ghost control, the
-    // state at its end (a dot and the rule), the menu holding the choice.
     <button type="button" aria-label={name} disabled={saving} className="fx-btn fx-btn-ghost fx-btn-sm fx-rail-icon-btn w-full justify-start">
       <Icon name="bot" className={cn("h-4 w-4 shrink-0", on && "text-accent-ink")} aria-hidden="true" />
       <span>Auto-join</span>
@@ -287,7 +243,6 @@ export function Sidebar({
   onNewMeeting,
   onImport,
   onOpenPerson,
-  activeFilters = [],
   onClearFilters,
   onFilterChange,
   viewerRule = null,
@@ -295,8 +250,12 @@ export function Sidebar({
   calendarConnected = true,
   peopleReloadSignal = 0,
   bugReports = false,
+  inboxSource,
 }: Props) {
   const brand = useBrand();
+  // An install that names itself keeps that name.
+  const renamed = brand.name !== BRAND.product.name;
+  const railName = renamed ? [brand.name, brand.descriptor].filter(Boolean).join(" ") : placeName("recall", brand.name);
   const playground = usePlayground();
   const installWide = useInstallWide();
   const router = useRouter();
@@ -306,21 +265,18 @@ export function Sidebar({
   const face = useAccountFace();
   // The bug-report dialog cannot read Arctic's `.dark` class, so it is told.
   const { pref: themePref, resolved: theme, setPref: setTheme } = useTheme(themeConfig);
-  // Middleware gates this route, so the viewer IS signed in while the client
-  // session resolves: fall back to an empty identity rather than blinking the
-  // account control out. `unauthenticated` (a no-SSO install) hides it.
+  // The proxy guards this route, so the person is signed in while the client session loads: draw an empty
+  // identity meanwhile. `unauthenticated` is an install with no sign-in, which hides the control.
   const user = session?.user;
   const showAccount = status !== "unauthenticated";
   const isAdmin = session?.user?.role === "admin";
-  // The settings menu in the suite's three parts (You, Workspace, Server); a
-  // page this viewer may not open is not drawn, and a part left empty is not
-  // either. `member` while the session loads is the fail-closed reading.
+  // A page this viewer may not open is not drawn. `member` while the session loads fails closed.
   const settingsHomes = useSettingsHomes();
+  // The Server row into Admin is the suite's Owner's, read from the account face.
   const settingsGroups = settingsMenu(
     { role: isAdmin ? "admin" : "member", installWide, playground: Boolean(playground) },
-    settingsHomes,
+    { ...settingsHomes, opensAdmin: face?.owner === true },
   );
-  // Pages that cannot work on the playground are not drawn there (lib/playground-copy.ts).
   const views = VIEWS.filter((v) => !(playground && PLAYGROUND_OFF_VIEWS.includes(v.key)));
   const activeSlug = pathname.startsWith("/settings") ? findSection(pathname.split("/").pop())?.slug : undefined;
 
@@ -331,8 +287,7 @@ export function Sidebar({
       .catch(() => setPeople([]));
   }, [peopleReloadSignal]);
 
-  // ⌘N / Ctrl+N: Arctic's own, beside the suite's ⌘K. useKeydown stands
-  // down while a dialog owns focus.
+  // useKeydown stands down while a dialog owns focus.
   useKeydown((e) => {
     if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "n") {
       e.preventDefault();
@@ -341,15 +296,12 @@ export function Sidebar({
   });
 
   const [helpOpen, setHelpOpen] = useState(false);
-  // Read after mount: the server cannot know the platform, and a label that
-  // differs between the two renders is a hydration mismatch.
+  // Read after mount: the server cannot know the platform, and a different label would be a hydration mismatch.
   const [mac, setMac] = useState(false);
   useEffect(() => setMac(isMac()), []);
   const newKey = mac ? "⌘N" : "Ctrl N";
   const newTitle = `New meeting (${newKey})`;
 
-  // Start a meeting now, as the product's own block above the pages. Whether
-  // the notetaker joins on its own sits at the rail's foot, above the account.
   const notetaker: RailSection = {
     id: "notetaker",
     section: ({ collapsed, closeDrawer }: RailSlotState) =>
@@ -383,20 +335,15 @@ export function Sidebar({
     icon: <Icon size={RAIL_ICON} aria-hidden="true" />,
     active: current === key,
   }));
-  // Import is a row among the pages, not a page: its link opens the import dialog over whatever is showing
-  // (app/page.tsx reads `?import=`). No `g` letter and no palette Pages entry: "Import recordings" is an action there.
-  // Not drawn on the playground, which refuses imports.
-  const importRow = {
-    href: "/?import=upload",
-    label: "Import",
-    icon: <Upload size={RAIL_ICON} aria-hidden="true" />,
-    active: false,
+  const secretRow = {
+    href: "/encrypted",
+    label: "Encrypted meetings",
+    icon: <LockKeyhole size={RAIL_ICON} aria-hidden="true" />,
+    active: pathname.startsWith("/encrypted"),
     key: false as const,
   };
-  const pages: ProductRailGroup = { items: playground ? viewItems : [...viewItems, importRow] };
-  // One rail group a part, headed with the suite's word for it. A row that
-  // leads to Codefox Admin (People while Admin manages people, Server setup)
-  // claims no `g` letter: it leaves Arctic. Connect keeps none, as before.
+  const pages: ProductRailGroup = { items: playground ? viewItems : [...viewItems, secretRow] };
+  // A row that leads to Codefox Admin claims no `g` letter.
   const settings: ProductRailGroup[] = settingsGroups.map((group) => ({
     id: `settings-${group.id}`,
     label: group.label,
@@ -405,14 +352,13 @@ export function Sidebar({
       href,
       label,
       icon: <RowIcon size={RAIL_ICON} aria-hidden="true" />,
-      active: id === "connect" ? pathname === "/connect" : !inAdmin && activeSlug === id,
+      active: !inAdmin && activeSlug === id,
       ...(inAdmin || id === "connect" ? { key: false as const } : {}),
     })),
   }));
 
   const destinations = [...viewItems, ...settings.flatMap((group) => group.items)];
-  // One list for the rail, the palette and Help, so a page's letter is the
-  // same everywhere it is drawn.
+  // One list for the rail, the palette and Help, so a page's letter is the same everywhere.
   const shortcuts = useMemo(
     () => [
       everywhere(goToLetters(destinations), { mac }),
@@ -422,17 +368,7 @@ export function Sidebar({
     [destinations.map((d) => d.href).join(), mac, newKey],
   );
 
-  // The palette: Arctic's actions and filters as commands, the people already
-  // loaded as instant local rows, and full-text search as the async source.
   const openPerson = (email: string) => onOpenPerson?.(email);
-  const filter = (id: string, label: string, patch: Record<string, string>, search: string[]): PaletteCommand => ({
-    id: `filter:${id}`,
-    group: "Filters",
-    label,
-    icon: <Filter className="h-4 w-4" />,
-    search: ["filter show only", ...search],
-    run: () => (onFilterChange ? onFilterChange(patch) : router.push(`/?${new URLSearchParams(patch)}`)),
-  });
   const commands: PaletteCommand[] = [
     {
       id: "meeting:new",
@@ -440,7 +376,7 @@ export function Sidebar({
       label: "New meeting",
       icon: <Plus className="h-4 w-4" />,
       keys: [newKey],
-      search: ["start send bot record join"],
+      search: ["start send bot record join transcribe browser tab"],
       run: onNewMeeting,
     },
     ...(playground
@@ -451,7 +387,7 @@ export function Sidebar({
             group: "Actions",
             label: "Import recordings",
             icon: <Upload className="h-4 w-4" />,
-            search: ["upload audio video voice memo drive youtube link past meeting record"],
+            search: ["upload audio video voice memo past meeting record"],
             run: onImport,
           },
         ]),
@@ -463,13 +399,19 @@ export function Sidebar({
       search: ["appearance dark light mode"],
       run: () => setTheme(theme === "dark" ? "light" : "dark"),
     },
-    filter("archived", "Archived meetings", { archived: "1" }, ["archive shelf"]),
-    ...(activeFilters.length
-      ? [{ id: "filter:clear", group: "Filters", label: "Clear filters", icon: <X className="h-4 w-4" />, run: () => onClearFilters?.() }]
+    {
+      id: "filter:archived",
+      group: "Filters",
+      label: "Archived meetings",
+      icon: <Filter className="h-4 w-4" />,
+      search: ["filter show only archive shelf"],
+      run: () => (onFilterChange ? onFilterChange({ archived: "1" }) : router.push("/?archived=1")),
+    },
+    ...(onClearFilters
+      ? [{ id: "filter:clear", group: "Filters", label: "Clear filters", icon: <X className="h-4 w-4" />, run: onClearFilters }]
       : []),
-    // Meetings come only from the server search: a local row with the same id
-    // would win the palette's de-duplication and then be ranked out on its
-    // title alone, hiding a transcript hit.
+    // Meetings come only from the server search: a local row with the same id would win the palette's
+    // de-duplication and hide a transcript hit.
     ...people.map((p) => personCommand(p, openPerson)),
   ];
 
@@ -482,37 +424,47 @@ export function Sidebar({
         home="/"
         // A white-labelled install draws its own name and logo, never ours.
         brand={{
-          name: brand.name,
+          name: railName,
           lockup: (
             <span className="fx-rail-lockup min-w-0">
-              <ArcticLockup height={20} ground="dark" className="min-w-0" />
+              {renamed ? <ArcticLockup height={20} ground="dark" className="min-w-0" /> : <PlaceLockup mark={<ArcticMark size={26} />} name={railName} />}
               <Byline className="fx-rail-byline hidden" />
             </span>
           ),
-          lockupOnLight: <ArcticLockup height={20} />,
+          lockupOnLight: renamed ? <ArcticLockup height={20} /> : <PlaceLockup mark={<ArcticMark size={26} />} name={railName} />,
           mark: <ArcticMark size={22} />,
           topbarMark: <ArcticMark size={24} />,
         }}
         groups={[notetaker, pages, ...settings]}
-        // Kept from before the shared rail, so a saved width and collapse survive.
+        // The old key, so a saved width and collapse survive.
         storageKey="recall-sidebar"
-        // The suite's bell, in the rail head and the phone bar (components/ArcticBell.tsx).
-        bell={(placement) => <ArcticBell placement={placement} onOpenMeeting={onSelect} />}
+        bell={(placement) =>
+          inboxSource ? (
+            <SuiteBell
+              source={inboxSource}
+              app={renamed ? undefined : "recall"}
+              product="Arctic"
+              onNavigate={(href) => {
+                const meeting = new URLSearchParams(href.split("?")[1]).get("meeting");
+                if (meeting) onSelect(meeting);
+                else router.push(href);
+              }}
+              placement={placement}
+              emptyHint="A notetaker that cannot get in, meetings shared with you, and notes as they are written land here."
+            />
+          ) : null
+        }
         search="Search meetings, people"
         bugReport={bugReports ? { route: screen } : undefined}
         help={{
           about: <p>{ABOUT[current ?? "settings"]}</p>,
           shortcuts,
           docs: null,
-          // A hosted playground has no operator to "add a docs site": Help says nothing about one.
+          // A playground has no operator to add a docs site.
           ...(playground ? { noDocs: false as const } : {}),
           open: helpOpen,
           onOpenChange: setHelpOpen,
         }}
-        // The account block is the rail's own, as in every other product: the
-        // person, their role, and Sign out on the rail itself. Sign out goes
-        // through the suite sign-out route: /signin as before, unless this
-        // install is in a suite (lib/suite.ts), where it signs out of that too.
         account={
           showAccount
             ? {
@@ -521,8 +473,7 @@ export function Sidebar({
                 image: face?.image ?? user?.image ?? null,
                 profileHref: face?.profileHref ?? null,
                 role: accountChip(isAdmin ? "admin" : "member", face?.owner === true),
-                // Only a guest of the per-person playground signs out through its issuer; the connected suite's
-                // demo visitor came through Admin, and its own route sends them to Admin's end-session.
+                // Only a guest of the per-person playground signs out through its issuer. The demo visitor came through Admin.
                 signOutAction: playground && isPlaygroundGuestEmail(user?.email) ? signOutOfPlayground : signOutOfSuite,
                 controls: <ThemeMenu value={themePref} onValueChange={setTheme} />,
               }
@@ -535,16 +486,15 @@ export function Sidebar({
           </>
         )}
       />
-      {/* Once, beside the rail: the palette's `g` letters and Pages group are
-          the rail's own rows. */}
+      {/* Once, beside the rail: it registers the rail's own `g` letters. */}
       <SuiteKeys
         destinations={destinations}
         commands={commands}
         sources={[searchSource(onSelect, openPerson)]}
         groups={["Actions", "Meetings", "Filters"]}
-        idleHidden={["Contacts"]}
+        idleHidden={["People"]}
         scopes={[
-          { prefix: "@", label: "Contacts", groups: ["Contacts"] },
+          { prefix: "@", label: "People", groups: ["People"] },
           { prefix: "#", label: "Meetings", groups: ["Meetings"] },
         ]}
         recentKey="recall-palette-recent"

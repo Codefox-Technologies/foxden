@@ -4,15 +4,8 @@ import { Card, Chip, buttonClass } from "@brand/react/controls";
 import { MachineLine } from "@brand/react/MachineLine";
 import { splitPhones, type AgentNote, type PresitNote, type SignalRead } from "@/lib/agent-notes";
 
-/**
- * The SDR agent's two note shapes drawn as cards on the timeline
- * (`lib/agent-notes.ts` reads them). Labels come in translated; the note's own
- * words are the agent's and are shown as written.
- */
-
 export interface AgentNoteLabels {
   signalRead: string;
-  /** "Tier {tier}", already formatted by the caller. */
   tier: (tier: number) => string;
   presit: string;
   openPage: string;
@@ -35,7 +28,6 @@ function SignalReadCard({ note, labels }: { note: SignalRead; labels: AgentNoteL
   return (
     <Card className="mt-1.5 space-y-2.5 p-3">
       <div className="flex flex-wrap items-center gap-1.5">
-        {/* An agent wrote this note: the suite's one voice for machine-written text (den canon v9, 7.6). */}
         <MachineLine compact by={labels.signalRead} className="mr-1" />
         {note.tier !== null ? <Chip tone={note.tier === 1 ? "success" : "quiet"}>{labels.tier(note.tier)}</Chip> : null}
         {note.door ? <Chip tone="accent">{note.door}</Chip> : null}
@@ -90,9 +82,8 @@ function fieldValue(label: string, value: string, note: SignalRead): ReactNode {
 }
 
 /**
- * A page is opened or its link copied to send. A room's address is its page in
- * Library, which only the team can open, so it has no Copy link: the link a
- * client gets is made in the room when somebody publishes it.
+ * A room's address is its page in Library, which only the team can open, so it has no Copy link: the
+ * client's link is made in the room when somebody publishes it.
  */
 function PresitCard({ note, labels }: { note: PresitNote; labels: AgentNoteLabels }) {
   const room = note.shape === "room";

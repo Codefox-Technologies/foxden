@@ -1,0 +1,85 @@
+{
+  "id": "05-figures",
+  "about": "a meeting where the customer gave figures (used, none invented)",
+  "brief": "An email on Brennow's refit, using their numbers.",
+  "voice": null,
+  "start": null,
+  "material": [
+    {
+      "id": "recall:meeting/m_refit0001",
+      "ref": "meeting/m_refit0001",
+      "kind": "meeting",
+      "title": "Refit review meeting",
+      "at": "2026-11-25T10:00:00.000Z",
+      "url": "https://recall.larkmoor.example/m/m_refit0001",
+      "summary": [
+        "Brennow's refit review: on time, two snags."
+      ],
+      "speakers": [
+        {
+          "id": "s1",
+          "name": "Hana Sato",
+          "email": "hana@brennow.example",
+          "company": "Brennow Textiles",
+          "side": "outside"
+        },
+        {
+          "id": "s2",
+          "name": "Tamsin Reed",
+          "side": "ours"
+        }
+      ],
+      "lines": [
+        {
+          "n": 1,
+          "speaker": "s1",
+          "t": 0,
+          "text": "We moved 1,200 pallets in the first week, up from 800."
+        },
+        {
+          "n": 2,
+          "speaker": "s2",
+          "t": 20,
+          "text": "Thank you, Hana."
+        }
+      ],
+      "outside_words": false,
+      "cut": false
+    }
+  ],
+  "expect": {
+    "must_mention": [
+      "Brennow"
+    ],
+    "figures_allowed": 0,
+    "placeholders": [
+      0,
+      4
+    ],
+    "links_allowed": [],
+    "sign_off": false
+  },
+  "good": {
+    "name": "December newsletter",
+    "subjects": [
+      {
+        "subject": "Brennow's first week after the refit",
+        "preview": "What Hana Sato told us"
+      }
+    ],
+    "blocks": [
+      {
+        "type": "heading",
+        "level": 1,
+        "text": "Brennow's first week"
+      },
+      {
+        "type": "text",
+        "paragraphs": [
+          "Hello {first_name}, Brennow Textiles moved 1,200 pallets in their first week after the refit, up from 800."
+        ]
+      }
+    ],
+    "explanation": "A short newsletter about the refit and the new range."
+  }
+}

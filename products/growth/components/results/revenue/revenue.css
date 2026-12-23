@@ -1,0 +1,87 @@
+/* The revenue area's screens (results to revenue): only what the den library and Growth's shared classes do not
+   already give, in chassis tokens. */
+
+/* A setting with its words on the left and its control on the right (a region's rule), wrapping on a phone. */
+.growth-rv-rule { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--fx-space-3) var(--fx-space-6); padding-block: var(--fx-space-3); border-block-end: 1px solid var(--fx-line-soft); }
+.growth-rv-rule:last-of-type { border-block-end: 0; }
+.growth-rv-rule > :first-child { flex: 1 1 280px; min-width: 0; }
+
+/* A preview of the visitor's card, with its line above it. */
+.growth-rv-card { display: grid; gap: var(--fx-space-2); margin: 0; min-width: 0; }
+.growth-rv-card .fx-preview { border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); overflow: hidden; }
+
+/* Results, Website: two cards side by side on a wide screen, a path with its host above it, each channel's sources. */
+.growth-rv-two { grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); }
+.growth-rv-path { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.growth-rv-path .growth-muted { font-size: var(--fx-text-xs); }
+.growth-rv-sources { display: grid; gap: var(--fx-space-3); }
+.growth-rv-sources > summary { cursor: pointer; color: var(--fx-ink-2); font-size: var(--fx-text-sm); }
+.growth-rv-sources h3 { margin: var(--fx-space-3) 0 var(--fx-space-2); font-size: var(--fx-text-sm); font-weight: 600; }
+
+/* The touch path (components/results/TouchPath.tsx): a line of marks in time order, the credited ones ringed. */
+.growth-touch-path ol { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.growth-touch-path li { position: relative; display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 999px; background: var(--fx-surface-2); color: var(--fx-ink-2); }
+.growth-touch-path li + li:not(.growth-touch-path-more, .growth-touch-path-value)::before { content: ""; position: absolute; inset-inline-end: 100%; width: 6px; height: 1px; background: var(--fx-line); }
+.growth-touch-path[data-size="lg"] li { width: 32px; height: 32px; }
+.growth-touch-path li[data-ringed] { box-shadow: 0 0 0 2px var(--fx-accent); }
+.growth-touch-path-more, .growth-touch-path-value { width: auto !important; padding-inline: 8px; background: transparent !important; color: var(--fx-muted) !important; font-size: var(--fx-text-xs); }
+.growth-touch-path-value { color: var(--fx-ink) !important; font-weight: 600; }
+.growth-rv-touches { margin: 0; padding: 0; list-style: none; }
+.growth-rv-touches li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px var(--fx-space-3); padding-block: var(--fx-space-2); border-block-end: 1px solid var(--fx-line-soft); }
+.growth-rv-touches li:last-child { border-block-end: 0; }
+/* Results, Revenue: the story and the credit by channel side by side, then plain sections on the page ground. */
+.growth-rv-page { display: flex; flex-direction: column; gap: var(--fx-space-10); }
+.growth-rv-page section > .fx-section-head { margin-block-end: var(--fx-space-4); }
+.growth-rv-pieces { margin: 0; padding: 0; list-style: none; border-block-start: 1px solid var(--fx-line-soft); }
+.growth-rv-pieces li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--fx-space-3); min-block-size: 44px; padding-block: var(--fx-space-2); border-block-end: 1px solid var(--fx-line-soft); font-size: var(--fx-text-ui); }
+.growth-rv-piece-mark { display: inline-grid; place-items: center; inline-size: 32px; block-size: 32px; border-radius: var(--fx-radius); background: var(--fx-accent-soft); color: var(--fx-accent-ink); }
+.growth-rv-piece-name { min-width: 0; overflow-wrap: anywhere; }
+.growth-rv-piece-figure { text-align: end; font-variant-numeric: tabular-nums; }
+.growth-rv-piece-figure b { font-weight: 600; color: var(--fx-ink); }
+.growth-rv-piece-figure .growth-muted { display: block; font-size: var(--fx-text-xs); }
+@media (max-width: 640px) { .growth-rv-pieces li { grid-template-columns: auto minmax(0, 1fr); } .growth-rv-pieces li > .growth-rv-piece-figure { grid-column: 2; text-align: start; } }
+.growth-rv-deal { display: inline-flex; align-items: center; gap: var(--fx-space-2); }
+/* Settings, Results: a rule reads as one sentence that wraps. */
+.growth-rv-channel-rule { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); min-width: 0; }
+.growth-rv-condition { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); min-width: 0; }
+.growth-rv-channel-names { margin: 0 0 var(--fx-space-2); padding: 0; list-style: none; }
+.growth-rv-channel-names li { display: flex; align-items: center; gap: var(--fx-space-2); max-inline-size: 420px; }
+.growth-rv-amount { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--fx-space-3); }
+/* The period and the model side by side in a page head, each its natural width, wrapping before either is squeezed. */
+.growth-rv-head-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--fx-space-2); }
+.growth-rv-head-actions > * { flex: none; }
+.growth-rv-period { display: inline-block; inline-size: 170px; }
+.growth-rv-period .fx-picker-trigger { min-inline-size: 0; inline-size: 100%; }
+.growth-rv-filter { max-inline-size: 560px; }
+.growth-rv-nowrap, .growth-rv-nowrap .fx-local-time { white-space: nowrap; }
+.growth-rv-channel-rule .fx-select { inline-size: auto; min-inline-size: 150px; max-inline-size: 220px; }
+.growth-rv-condition > :not(.fx-select):not(span):not(button) { min-inline-size: 220px; max-inline-size: 420px; flex: 1 1 220px; }
+/* Every row of the list the same height, whether it shows a path or says no touch was recorded: the path's line of
+   marks and its words under it. */
+@container table (width >= 640px) {
+  .growth-rv-way, .growth-rv-way-none { display: grid; align-content: center; min-block-size: calc(var(--fx-space-6) + var(--fx-space-1) + 1lh); }
+}
+.growth-rv-deal-name { display: grid; min-width: 0; }
+.growth-rv-deal-name .growth-muted { font-size: var(--fx-text-sm); }
+.growth-rv-way { display: grid; gap: var(--fx-space-1); }
+.growth-rv-way .growth-muted { font-size: var(--fx-text-sm); }
+.growth-rv-way .growth-touch-path ol { flex-wrap: nowrap; }
+.growth-touch-path-value { white-space: nowrap; }
+.growth-rv-people { display: grid; margin: 0; padding: 0; list-style: none; }
+.growth-rv-people li { display: flex; align-items: center; min-block-size: 44px; border-block-end: 1px solid var(--fx-line-soft); }
+/* A phone's list row has no room for the touches themselves: their first and last, in words, say the way. */
+@container table (width < 640px) {
+  .growth-rv-way .growth-touch-path { display: none; }
+}
+/* How they heard about us (lib/revenue/told.ts): what we saw beside what they told us, stacked on a narrow screen. */
+.growth-rv-told { display: grid; column-gap: var(--fx-space-6); row-gap: var(--fx-space-4); grid-template-columns: minmax(0, 1fr); align-items: start; }
+.growth-rv-told-part { display: grid; gap: var(--fx-space-3); min-width: 0; }
+.growth-rv-told-part p { margin: 0; font-size: var(--fx-text-ui); }
+/* The two lists' heads sit under the section's, a step smaller: the name, then what it counts. */
+.growth-rv-told-head { margin: 0; color: var(--fx-ink); font-size: var(--fx-text-ui); font-weight: 600; }
+.growth-rv-told-head span { margin-inline-start: var(--fx-space-1); color: var(--fx-muted); font-size: var(--fx-text-sm); font-weight: 400; }
+.growth-rv-told-note { margin: 0; font-size: var(--fx-text-sm); }
+@media (min-width: 900px) {
+  .growth-rv-told { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .growth-rv-told > .fx-section-head, .growth-rv-told-note { grid-column: 1 / -1; }
+}

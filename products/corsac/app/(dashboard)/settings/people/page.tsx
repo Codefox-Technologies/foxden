@@ -14,21 +14,20 @@ import dash from "@/components/dashboard/dashboard.module.css";
 import { peopleFromAdmin } from "@/lib/access/people-from-admin";
 import { requireAdminPageUser } from "@/lib/auth/require-page-user";
 import { db } from "@/lib/db/client";
-import { centralDirectoryConfig, env, mailIsOff } from "@/lib/config/env";
+import { centralDirectoryConfig, mailIsOff } from "@/lib/config/env";
 import { userInvites, users } from "@/lib/db/schema";
 import { Avatar } from "@/packages/brand/react/Avatar";
 import { Chip } from "@/packages/brand/react/controls";
 import { PageHeader } from "@/packages/brand/react/feedback";
-import { HeadBand, ScopeLine, SectionHead } from "@/packages/brand/react/Frame";
+import { HeadBand, SectionHead } from "@/packages/brand/react/Frame";
 import { Icon } from "@/packages/brand/react/icons";
 import { SettingsSection } from "@/packages/brand/react/Layouts";
 import { Alert } from "@/packages/brand/react/Notice";
 import { RowActions } from "@/packages/brand/react/RowActions";
-import { IdentCell, Table, TableEmpty, TBody, Td, Th, THead, Tr } from "@/packages/brand/react/Table";
+import { IdentCell, Table, TBody, Td, Th, THead, Tr } from "@/packages/brand/react/Table";
 import InviteUserForm from "./InviteUserForm";
 import { revokeInviteAction, setUserActiveAction, setUserRoleAction } from "../actions";
 import s from "../settings.module.css";
-import { orgName } from "@/lib/config/org";
 import { personLabel, shownAddress } from "@/lib/guest-label";
 
 export const metadata: Metadata = { title: "People" };
@@ -37,14 +36,10 @@ export const dynamic = "force-dynamic";
 /** With no mail service the invitation is a link handed over on the spot (`inviteUserAction`), never an email. */
 const INVITE_NO_MAIL = "No mail service is set up, so no email is sent: you get a link to pass on yourself.";
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-
 export default async function SettingsUsersPage() {
   const viewer = await requireAdminPageUser();
-  // Signed in through Admin: Admin's People page is the one place to invite.
   const directory = centralDirectoryConfig();
-  // PEOPLE_MANAGED_BY=admin: Admin manages people, so there is no People page here (a setting has one home) and the
-  // menu leads to Admin's. Everything below is Corsac managing its own people (the actions refuse otherwise).
+  // Admin manages people, so there is no People page here and the actions refuse.
   if (peopleFromAdmin() && directory) redirect(directory.adminUrl);
 
   const people = await db
@@ -61,11 +56,8 @@ export default async function SettingsUsersPage() {
     .from(users)
     .orderBy(asc(users.createdAt));
   const nameOf = new Map(people.map((p) => [p.id, personLabel(p.name, p.email)]));
-  const deactivated = people.filter((p) => p.deactivatedAt !== null).length;
-  const agentCount = people.filter((p) => p.kind === "agent").length;
 
-  // Pending = neither used, nor revoked, nor expired; a dead invite simply
-  // drops off the list.
+  // Neither used, nor revoked, nor expired.
   const pending = await db
     .select({
       id: userInvites.id,
@@ -83,10 +75,8 @@ export default async function SettingsUsersPage() {
     )
     .orderBy(asc(userInvites.expiresAt));
 
-  // The snapshot the shared last-admin predicate (`isRowLocked`, the one Arctic
-  // and Fennec ask) reads. Invitations are not folded in: an invited admin who
-  // has never signed in must not count toward the tally, or an org could demote
-  // its only working admin on the strength of an unaccepted email.
+  // What the shared last-admin predicate (`isRowLocked`) reads. Invitations are not folded in: an org could
+  // demote its only working admin on the strength of an unaccepted email.
   const snapshot = people.map((p) => ({
     id: p.id,
     email: p.email,
@@ -95,18 +85,10 @@ export default async function SettingsUsersPage() {
     status: memberStatus({ deactivatedAt: p.deactivatedAt }),
   }));
 
-  // The head sentence is counted off the same rows the tables draw (canon 10).
-  const description =
-    `${plural(people.length, "person", "people")}` +
-    (agentCount ? `, ${agentCount === 1 ? "1 of them an agent" : `${agentCount} of them agents`}` : "") +
-    (deactivated ? `, ${deactivated} deactivated` : "") +
-    `, and ${plural(pending.length, "open invitation")}`;
-
   return (
     <>
       <HeadBand composition="collection" className={dash.band}>
-        <PageHeader title="People" description={description} />
-        <ScopeLine scope={orgName()}>, everyone who can sign in to Corsac and what they can do</ScopeLine>
+        <PageHeader title="People" />
       </HeadBand>
 
       <div className={s.body}>
@@ -158,8 +140,7 @@ export default async function SettingsUsersPage() {
                         }
                       />
                     </Td>
-                    {/* The role's own word, not the stored value: ROLE_COPY is
-                        what Arctic's People panel and Fennec's team table say. */}
+                    {/* The role's own word, never the stored value. */}
                     <Td>
                       <Chip tone="quiet">{ROLE_COPY[p.role].label}</Chip>
                     </Td>
@@ -167,10 +148,7 @@ export default async function SettingsUsersPage() {
                       <Chip tone={status === "active" ? "success" : "quiet"}>{STATUS_COPY[status].label}</Chip>
                     </Td>
                     <Td title={formatDateTime(p.createdAt)}>{formatDate(p.createdAt)}</Td>
-                    {/* The last admin can be neither demoted nor deactivated, so
-                        the row says why instead of offering a menu whose every
-                        entry would only error; the actions keep their own
-                        guards as a backstop. */}
+                    {/* The last admin can be neither demoted nor deactivated; the actions keep their own guards. */}
                     <Td align="end">
                       {isRowLocked(snapshot, p.id) ? (
                         <span className="fx-hint" title={MEMBERSHIP_COPY.lastAdmin}>
@@ -180,9 +158,7 @@ export default async function SettingsUsersPage() {
                         <RowActions
                           label={`Actions for ${p.email}`}
                           actions={[
-                            // Demotion is confirmed: it takes the instance's
-                            // settings away from someone who has them. An agent
-                            // is always a member (0033), so it has neither.
+                            // An agent is always a member, so it has neither.
                             ...(p.kind === "agent"
                               ? []
                               : [
@@ -203,9 +179,7 @@ export default async function SettingsUsersPage() {
                                         done: `${name} can now manage Corsac`,
                                       },
                                 ]),
-                            // Deactivation, never deletion: it signs the person
-                            // out everywhere and locks them out, and the confirm
-                            // says what survives.
+                            // Deactivation, never deletion: it signs the person out everywhere and locks them out.
                             p.deactivatedAt !== null
                               ? {
                                   label: MEMBERSHIP_COPY.reactivate,
@@ -234,9 +208,7 @@ export default async function SettingsUsersPage() {
           </Table>
         </section>
 
-        {/* Signed in through Admin, the pending list stays only while it has
-            something to revoke, and the invite form is not drawn. */}
-        {(!directory || pending.length > 0) && (
+        {pending.length > 0 && (
           <section className={s.list}>
             <SectionHead
               title={MEMBERSHIP_COPY.invitesTitle}
@@ -255,39 +227,35 @@ export default async function SettingsUsersPage() {
                 </Tr>
               </THead>
               <TBody>
-                {pending.length === 0 ? (
-                  <TableEmpty columns={4} bare hint={MEMBERSHIP_COPY.invitesEmpty} />
-                ) : (
-                  pending.map((i) => (
-                    <Tr key={i.id}>
-                      <Td>
-                        <IdentCell lead={<Avatar name={i.email} size="md" />} title={i.email} />
-                      </Td>
-                      <Td>
-                        <Chip tone="quiet">{ROLE_COPY[i.role].label}</Chip>
-                      </Td>
-                      <Td>{formatDateTime(i.expiresAt)}</Td>
-                      <Td align="end">
-                        <RowActions
-                          label={`Actions for ${i.email}`}
-                          actions={[
-                            {
-                              label: MEMBERSHIP_COPY.inviteRevoke,
-                              tone: "danger",
-                              run: revokeInviteAction.bind(null, i.id),
-                              done: `Revoked the invitation to ${i.email}`,
-                              confirm: {
-                                title: `Revoke the invitation to ${i.email}?`,
-                                message: "The link in their email stops working at once. Send a new one to invite them again.",
-                                confirmLabel: "Revoke invitation",
-                              },
+                {pending.map((i) => (
+                  <Tr key={i.id}>
+                    <Td>
+                      <IdentCell lead={<Avatar name={i.email} size="md" />} title={i.email} />
+                    </Td>
+                    <Td>
+                      <Chip tone="quiet">{ROLE_COPY[i.role].label}</Chip>
+                    </Td>
+                    <Td>{formatDateTime(i.expiresAt)}</Td>
+                    <Td align="end">
+                      <RowActions
+                        label={`Actions for ${i.email}`}
+                        actions={[
+                          {
+                            label: MEMBERSHIP_COPY.inviteRevoke,
+                            tone: "danger",
+                            run: revokeInviteAction.bind(null, i.id),
+                            done: `Revoked the invitation to ${i.email}`,
+                            confirm: {
+                              title: `Revoke the invitation to ${i.email}?`,
+                              message: "The link in their email stops working at once. Send a new one to invite them again.",
+                              confirmLabel: "Revoke invitation",
                             },
-                          ]}
-                        />
-                      </Td>
-                    </Tr>
-                  ))
-                )}
+                          },
+                        ]}
+                      />
+                    </Td>
+                  </Tr>
+                ))}
               </TBody>
             </Table>
           </section>

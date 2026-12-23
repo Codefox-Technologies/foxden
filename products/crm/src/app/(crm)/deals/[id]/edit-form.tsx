@@ -37,13 +37,13 @@ export function DealEditForm({
   };
   users: Array<{ id: string; name: string }>;
   companies: Array<{ id: string; name: string }>;
-  /** The instance's configured currencies, loaded by the page. The deal's own
-   * currency is added to these if it is no longer one of them, so an edit
-   * cannot silently re-denominate an existing deal. */
+  /**
+   * The deal's own currency is added if it is no longer one of the instance's, so an edit cannot silently
+   * re-denominate it.
+   */
   currencies: string[];
-  /** `hidden_fields` (Corwin): a hidden field keeps its value unseen. */
+  /** `hidden_fields`: a hidden field keeps its value unseen. */
   hidden?: readonly string[];
-  /** The keys it needs at its stage (Corwin): marked, and the browser asks for them. */
   required?: readonly string[];
 }) {
   const shown = (key: string) => fieldShown(hidden, "deal", key);
@@ -51,10 +51,8 @@ export function DealEditForm({
   const t = useTranslations("deals");
   const tc = useTranslations("common");
   const zoneHint = useZoneHint();
-  // The agreed start is an instant; the field shows its wall clock in the
-  // instance's zone, not the reader's machine's (a rep abroad saw a different
-  // start from the header's, and saving wrote it back shifted). The offset is
-  // resolved per instant so a DST zone is right on both sides of the change.
+  // An instant, shown as wall clock in the instance's zone, not the reader's machine's, or saving would
+  // write it back shifted. The offset is resolved per instant, for DST.
   const startLocal = defaults.agreedStartAt
     ? isoToDateTimeLocal(defaults.agreedStartAt, displayZoneOffsetMinutes(new Date(defaults.agreedStartAt)))
     : "";
@@ -69,7 +67,6 @@ export function DealEditForm({
     return bound(previous, formData);
   };
   const [state, action, pending] = useActionState<ActionState, FormData>(submit, {});
-  // It opens in a dialog from the header and the Details card; saved, it closes.
   const formRef = useRef<HTMLFormElement>(null);
   const toastWords = useTranslations("common.toast");
   useCloseDialogOnSuccess(formRef, pending, state.error, toastWords("detailsSaved"));

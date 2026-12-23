@@ -4,7 +4,7 @@ Corsac's own code is Apache-2.0 (LICENSE). What it ships from others keeps its o
 
 ## Packages
 
-Corsac's production image installs 151 npm packages (`package-lock.json`, without development tools):
+Corsac's production image installs 151 npm packages (`pnpm-lock.yaml`, without development tools):
 101 MIT, 18 Apache-2.0, 4 BSD-3-Clause, 3 ISC, 2 0BSD, 1 MIT-0, and these:
 
 | Package | Licence | How Corsac uses it |
@@ -18,7 +18,7 @@ Corsac's production image installs 151 npm packages (`package-lock.json`, withou
 
 The direct dependencies are `@cantoo/pdf-lib`, `@signpdf/*`, `pdfjs-dist`, `pdfmake`, `fontkit`, `pkijs`, `asn1js`,
 `@peculiar/x509`, `drizzle-orm`, `next`, `react`, `react-dom`, `jose`, `nodemailer`, `zod`,
-`@asteasolutions/zod-to-openapi`, `@node-rs/argon2`, `reflect-metadata` and `postgres`: MIT, MIT-0 (`nodemailer`),
+`@node-rs/argon2`, `reflect-metadata` and `postgres`: MIT, MIT-0 (`nodemailer`),
 Apache-2.0 or BSD-3-Clause, except `postgres` above.
 
 ## Fonts

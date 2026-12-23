@@ -12,10 +12,8 @@ import g from "../gate.module.css";
 type Action = (prev: ActionState, form: FormData) => Promise<ActionState>;
 
 /**
- * Accept terms, as the visitor takes it (lib/rooms/gate/steps/accept-terms.ts): the terms as published,
- * drawn read only; their full name, filled in; the box with the words they agree to. What is recorded is said
- * under the button, before they press it. The version accepted is recorded, never shown: a visitor reads terms,
- * not a version number.
+ * What is recorded is said under the button, before they press it. The version accepted is recorded, never
+ * shown: a visitor reads terms, not a version number.
  */
 export function AcceptTerms({ doc, title, statement, defaultName, submitLabel = "Accept", action }: { doc: unknown; title: string; statement: string; defaultName: string; submitLabel?: string; action: Action }) {
   // Held here: React empties a form after its action, and a refusal must not cost what they typed.

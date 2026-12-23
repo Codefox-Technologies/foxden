@@ -20,19 +20,12 @@ import { withBasePath } from "@codefox/shared/http/base-path.ts";
 import { formatDateTime } from "@codefox/shared/format";
 
 /**
- * "Anyone with the link can view" for one document (0019).
- *
- * A link is a READER capability, orthogonal to the ladder and to per-person
- * shares — its own card. It is off until an owner creates one; once live it can
- * be copied, given an expiry, reset (rotated, killing the old URL), or revoked.
- *
- * The URL is built client-side from the current origin so this component needs
- * no server env. State is seeded from the server and updated from each action's
- * return, so the panel reflects the real token without a full refresh.
+ * A link is a reader capability, separate from the ladder and from shares. Reset rotates the token and kills
+ * the old URL.
  */
 const DAY_MS = 86_400_000;
-// `value` is the select's option value; "never" is a distinct sentinel so it
-// never collides with the placeholder's empty value (which means "no change").
+// "never" is its own sentinel, so it never collides with the placeholder's empty value, which means "no
+// change".
 const EXPIRY_PRESETS: { label: string; value: string; days: number | null }[] = [
   { label: LINK_SHARING_COPY.noExpiry, value: "never", days: null },
   { label: "7 days", value: "7", days: 7 },
@@ -58,7 +51,6 @@ export default function LinkControl({
 
   const url = link ? `${origin}${withBasePath(`/l/${link.token}`)}` : "";
 
-  /** A refusal or a failed request answers with an error toast titled `failed`. */
   function run(failed: string, fn: () => Promise<{ error?: string }>, onOk?: () => void) {
     startTransition(async () => {
       const result = await attempt(failed, fn);
@@ -78,8 +70,7 @@ export default function LinkControl({
     );
   }
 
-  // Revoking cannot be undone: a new link is a new address. The confirm says
-  // so and names who loses it (canon 10, den gate G1).
+  // Revoking cannot be undone: a new link is a new address.
   async function revoke() {
     const yes = await confirm({
       title: "Turn off the link?",
@@ -129,7 +120,6 @@ export default function LinkControl({
     <div className={styles.inlineControl}>
       <p className="fx-form-hint">{LINK_SHARING_COPY.anyoneNote}</p>
 
-      {/* A refused clipboard is a nuisance, not a dead end: the field is selectable. */}
       <div className={styles.inlineRow}>
         <Input
           type="text"
@@ -143,8 +133,10 @@ export default function LinkControl({
       </div>
 
       <div className={styles.inlineRow}>
-        {/* A div, not a <label>: the select's popover renders inside it, and a
-            label would reopen the panel on every option click. */}
+        {/*
+         * A div, not a <label>: the select's popover renders inside it, and a label would reopen the panel on every
+         * option click.
+         */}
         <div className={styles.inlineRow}>
           <span id={expiryLabelId} className="fx-form-hint">
             {LINK_SHARING_COPY.expiryLabel}
@@ -159,9 +151,10 @@ export default function LinkControl({
               if (preset) changeExpiry(preset.days);
             }}
           >
-            {/* The placeholder shows the CURRENT expiry; picking a preset sets a
-                new one. Its empty value means "no change", so re-selecting it is
-                a no-op rather than an accidental reset. */}
+            {/*
+             * The placeholder shows the current expiry; its empty value means "no change", so re-selecting it does
+             * nothing.
+             */}
             <option value="">{expiresText}</option>
             {EXPIRY_PRESETS.map((p) => (
               <option key={p.value} value={p.value}>

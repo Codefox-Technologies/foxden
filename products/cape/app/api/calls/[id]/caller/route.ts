@@ -6,12 +6,7 @@ import { db } from "@/lib/db/client";
 
 export const dynamic = "force-dynamic";
 
-/**
- * Plan 02 P2: the caller page — every contact from the number behind call
- * `id` (up to 200, newest first), wherever call detail would show that call
- * or it is a worklist call (`callerPageVisible`).
- * The page is addressed by the call, so no phone number is ever in a URL (PD-8).
- */
+/** The page is addressed by the call, so no phone number is ever in a URL. */
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const user = await consoleUser(req, false);
   if (user instanceof Response) return user;

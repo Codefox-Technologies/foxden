@@ -1,0 +1,12 @@
+{
+  "action:app/(app)/settings/connections/actions.ts#saveDestinationEventsAction": {
+    "exempt": "human",
+    "why": "It decides what leaves the company and where to, as adding a destination does; a tool may stop events, never add them. list_growth_events and get_destination say what each destination takes."
+  },
+  "action:app/(app)/settings/connections/actions.ts#sendEventSampleAction": "test_destination",
+  "action:app/(app)/settings/connections/actions.ts#setCarriesEmailAction": {
+    "exempt": "human",
+    "why": "It decides what leaves the company and where to, as adding a destination does; a tool may stop events, never add them. get_destination says whether a destination's events carry addresses."
+  },
+  "action:app/(app)/settings/connections/actions.ts#stopDestinationEventsAction": "stop_destination_events"
+}

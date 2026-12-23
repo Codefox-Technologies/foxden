@@ -1,10 +1,8 @@
 import { contentDisposition } from "@codefox/shared/files/serve.ts";
+import { readCapped } from "@codefox/shared/http/body.ts";
 import type { TransferRefusal } from "./service";
 
-/**
- * The HTTP halves of the gateway's two transfer routes: the capped body read and the answers.
- * A refusal is a code from a closed list, never prose and never anything the request carried.
- */
+/** A refusal is a code from a closed list, never prose and never anything the request carried. */
 
 const STATUS: Record<TransferRefusal | "too_large" | "quota_exceeded" | "bad_request" | "disabled", number> = {
   invalid_token: 403,
@@ -22,42 +20,27 @@ export function transferRefusal(code: keyof typeof STATUS): Response {
 }
 
 /**
- * The request body, read to `max` bytes at most: a declared length over it is refused unread, and a
- * body that streams past it is cut off (the reader is cancelled) and refused, never kept short.
+ * A declared length over `max` is refused unread, and a body that streams past it is cut off and refused,
+ * never kept short.
  */
 export async function readCappedBody(
   request: Request,
   max: number,
 ): Promise<{ ok: true; bytes: Buffer } | { ok: false; code: "too_large" | "bad_request" }> {
-  const declared = Number(request.headers.get("content-length"));
-  if (Number.isFinite(declared) && declared > max) return { ok: false, code: "too_large" };
-  if (!request.body) return { ok: true, bytes: Buffer.alloc(0) };
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
   try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > max) {
-        await reader.cancel().catch(() => {});
-        return { ok: false, code: "too_large" };
-      }
-      chunks.push(value);
-    }
+    const bytes = await readCapped(request, max);
+    return bytes ? { ok: true, bytes: Buffer.from(bytes.buffer) } : { ok: false, code: "too_large" };
   } catch {
     return { ok: false, code: "bad_request" };
   }
-  return { ok: true, bytes: Buffer.concat(chunks, size) };
 }
 
 /**
- * A stored file as a download: always an attachment, never sniffed or framed, never cached (a cached
- * copy is a file that stays readable after it was deleted), and its name safe in the header.
+ * Always an attachment, never sniffed or framed, and never cached: a cached copy stays readable after the file
+ * was deleted.
  */
 export function fileDownload(bytes: Uint8Array, mimeType: string, fileName: string): Response {
-  // A view over the same memory, not a copy: a file is up to 50 MB. (The cast only narrows the buffer's type for BodyInit.)
+  // A view over the same memory, not a copy: a file is up to 50 MB.
   return new Response(new Uint8Array(bytes.buffer as ArrayBuffer, bytes.byteOffset, bytes.byteLength), {
     status: 200,
     headers: {

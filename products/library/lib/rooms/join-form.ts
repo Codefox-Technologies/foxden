@@ -3,12 +3,14 @@
  * in the room's own words under the field, never the browser's bubble. The server asks again (the join actions), so
  * this only saves a round trip and says it in place.
  */
+import { isEmailAddress } from "@codefox/shared/email/address.ts";
+
 export interface JoinFields {
   name: string;
   email: string;
 }
 
-export const JOIN_WORDS = {
+const JOIN_WORDS = {
   name: "Enter your name.",
   email: "Enter your email address.",
   emailShape: "That does not look like an email address. Check it and try again.",
@@ -16,15 +18,13 @@ export const JOIN_WORDS = {
   code: "Enter the six digits from the email.",
 } as const;
 
-const looksLikeAddress = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
-
 /** Each field's refusal, or none: `work` asks for a work address by name (a company-domain room). */
 export function joinErrors(fields: JoinFields, opts: { work?: boolean } = {}): Partial<Record<keyof JoinFields, string>> {
   const out: Partial<Record<keyof JoinFields, string>> = {};
   if (!fields.name.trim()) out.name = JOIN_WORDS.name;
   const email = fields.email.trim();
   if (!email) out.email = opts.work ? JOIN_WORDS.workEmail : JOIN_WORDS.email;
-  else if (!looksLikeAddress(email)) out.email = JOIN_WORDS.emailShape;
+  else if (!isEmailAddress(email)) out.email = JOIN_WORDS.emailShape;
   return out;
 }
 

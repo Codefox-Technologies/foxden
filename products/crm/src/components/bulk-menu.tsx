@@ -6,7 +6,6 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from "@brand/react/Popover";
 import { toast } from "@brand/react/Toaster";
 import type { BulkResult } from "@/modules/bulk/service";
 
-/** "Assign to…" or "Move to stage…" on a list's bulk bar: one pick changes every row selected. */
 export function BulkMenu({
   label,
   options,

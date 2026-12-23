@@ -1,19 +1,11 @@
 "use client";
 /**
- * Suggest mode on a live doc (design §6.7): what it adds to the live page
- * (components/live/LivePage.tsx), which asks for it once per render:
- * - `extensions`: the open suggestions marked in the live doc (./marks.ts), made once with the provider;
- * - `barItem`: "Suggest" in the page's bar, for anyone the space lets suggest (readers included, by the
- *   founder's default), and the suggestions this copy cannot place, listed; while suggesting, the draft's
- *   save line;
- * - `override`: while the person suggests, their draft (a Y.Doc of its own), which the editor shows in place
- *   of the live doc, with `label` in the bar and `onExit` to leave it. Null: the live doc, as always.
- *
- * The live doc is never touched: the draft is saved through the app as markdown
- * (`saveSuggestionAction`), a moment after each pause in typing, and "Saved" only once that has committed.
- * Until then it is kept in the browser (`safeLocal`), so a reload or a dropped connection loses nothing: the
- * next time the person suggests on the page, an unsaved copy of their draft is saved first. A draft
- * reviewed or withdrawn while they typed ends suggest mode, and says so.
+ * What suggest mode adds to the live page: `extensions` (made once with the provider), `barItem`, and
+ * `override`, the person's draft shown in place of the live doc (null: the live doc).
+ * The live doc is never touched: the draft is saved as markdown, and says "Saved" only once that has
+ * committed. Until then it is kept in the browser (`safeLocal`), and an unsaved copy is saved first the
+ * next time the person suggests here. A draft reviewed or withdrawn while they typed ends suggest mode,
+ * and says so.
  */
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -45,7 +37,6 @@ export interface SuggestMode {
   override: EditorOverride | null;
 }
 
-/** How long typing pauses before the draft is saved. */
 const SAVE_AFTER_MS = 600;
 
 type SaveState = "saved" | "saving" | "failed";
@@ -55,7 +46,6 @@ interface Draft {
   baseVersion: number;
 }
 
-/** What the browser keeps of a draft until the app has it. */
 interface Kept {
   proposalId: string | null;
   baseVersion: number;
@@ -74,12 +64,11 @@ function readKept(pageId: string): Kept | null {
   }
 }
 
-export const SAVE_WORDS: Record<SaveState, string> = { saved: "Saved as a suggestion", saving: "Saving…", failed: "Not saved" };
+const SAVE_WORDS: Record<SaveState, string> = { saved: "Saved as a suggestion", saving: "Saving…", failed: "Not saved" };
 
 /**
- * Suggest holds the live editor still while it starts (components/editor/hold.ts). The mode only flips after a server
- * round trip (`startSuggestingAction`), and until the draft exists a keystroke would be written into the live page as a
- * new version with no suggestion.
+ * The mode flips only after a server round trip, and until the draft exists a keystroke would be written
+ * into the live page.
  */
 const holdWhileStarting = (starting: { current: boolean }) => holdWhile("librarySuggestHold", () => starting.current);
 
@@ -117,7 +106,6 @@ export function useSuggestMode({ pageId, provider, canSuggest }: SuggestModeInpu
           try {
             r = await saveSuggestionAction(pageId, { proposalId: proposalId.current, baseVersion: d.baseVersion, markdown });
           } catch (error) {
-            // Still kept in this browser (keptKey): the next change, or reopening Suggest, saves it.
             setSaveState("failed");
             toastError("Could not save your suggestion", error);
             return;
@@ -149,7 +137,6 @@ export function useSuggestMode({ pageId, provider, canSuggest }: SuggestModeInpu
     [pageId, leave],
   );
 
-  // Each change: kept in the browser at once, saved through the app when typing pauses.
   useEffect(() => {
     if (!draft) return;
     const changed = () => {
@@ -242,7 +229,6 @@ export function useSuggestMode({ pageId, provider, canSuggest }: SuggestModeInpu
   return { extensions, barItem, override };
 }
 
-/** Suggestions whose passage this copy of the page no longer holds as they were made: listed, each with its review. */
 function UnplacedList({ pageId, unplaced }: { pageId: string; unplaced: Unplaced[] }) {
   const byProposal = [...new Map(unplaced.map((u) => [u.proposalId, u])).values()];
   return (

@@ -1,0 +1,2859 @@
+{
+  "format": "workspace.config.v1",
+  "template": {
+    "key": "projects",
+    "name": "Projects and resourcing",
+    "version": "2.1.0",
+    "description": "Projects you deliver for clients: clients, programmes, projects with health and budget, phases and milestones, tasks with dependencies and client review, time against budget, weekly updates and change requests; portfolio, Gantt and workload. Resourcing: everyone you can book with role, skills, capacity and rates; bookings by the week with a resource plan, utilisation and over-booking alerts; resource requests from projects, filled by booking someone against them. A RAID log scores risks and issues across projects. Timesheets go to a delivery lead, invoices to finance before they're sent with their PDF, and clients see sent invoices in the portal.",
+    "summary": "Client projects with programmes, people and capacity, bookings, resource requests, a RAID log, timesheets and invoices.",
+    "category": "projects",
+    "icon": "folder",
+    "colour": "plum"
+  },
+  "types": [
+    {
+      "key": "client",
+      "name": "Client",
+      "numberPrefix": "CLI",
+      "fields": [
+        {
+          "key": "fennec_company_id",
+          "name": "Fennec company ID",
+          "type": "text",
+          "unique": true,
+          "description": "The company's id in Fennec. A won deal finds its client by it, or makes the client.",
+          "position": 0
+        },
+        {
+          "key": "industry",
+          "name": "Industry",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Retail", "colour": "sand"},
+              {"label": "Healthcare", "colour": "teal"},
+              {"label": "Manufacturing", "colour": "clay"},
+              {"label": "Public sector", "colour": "indigo"},
+              {"label": "Technology", "colour": "sky"},
+              {"label": "Other", "colour": "grey"}
+            ]
+          },
+          "position": 1
+        },
+        {"key": "account_manager", "name": "Account manager", "type": "person", "position": 2},
+        {"key": "website", "name": "Website", "type": "url", "position": 3},
+        {"key": "email", "name": "Email", "type": "email", "position": 4},
+        {"key": "phone", "name": "Phone", "type": "phone", "position": 5},
+        {"key": "fennec_company", "name": "Company in Fennec", "type": "url", "position": 6}
+      ]
+    },
+    {
+      "key": "project",
+      "name": "Project",
+      "numberPrefix": "PRJ",
+      "fields": [
+        {
+          "key": "client",
+          "name": "Client record",
+          "type": "link",
+          "options": {"target": "client", "many": false},
+          "position": 0
+        },
+        {
+          "key": "client_name",
+          "name": "Client",
+          "type": "lookup",
+          "options": {"via": "client", "sourceField": "title"},
+          "position": 1
+        },
+        {"key": "fennec_company_id", "name": "Fennec company ID", "type": "text", "position": 2},
+        {
+          "key": "source_deal",
+          "name": "Fennec deal ID",
+          "type": "text",
+          "unique": true,
+          "description": "The Fennec deal it was won on. One deal makes one project.",
+          "position": 3
+        },
+        {"key": "owner", "name": "Owner", "type": "person", "position": 4},
+        {"key": "lead", "name": "Lead", "type": "person", "position": 5},
+        {"key": "team", "name": "Team", "type": "people", "position": 6},
+        {
+          "key": "service_line",
+          "name": "Service line",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Brand", "colour": "plum"},
+              {"label": "Web", "colour": "sky"},
+              {"label": "Campaign", "colour": "clay"},
+              {"label": "Consulting", "colour": "indigo"},
+              {"label": "Other", "colour": "grey"}
+            ]
+          },
+          "position": 7
+        },
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "default": "proposed",
+          "stages": [
+            {"key": "proposed", "label": "Proposed", "category": "open", "colour": "grey", "position": 0},
+            {"key": "planned", "label": "Planned", "category": "open", "colour": "sky", "position": 1},
+            {"key": "in_progress", "label": "In progress", "category": "open", "colour": "indigo", "position": 2},
+            {"key": "on_hold", "label": "On hold", "category": "waiting", "colour": "sand", "position": 3},
+            {"key": "completed", "label": "Completed", "category": "done", "colour": "moss", "position": 4},
+            {"key": "closed", "label": "Closed", "category": "done", "colour": "teal", "position": 5},
+            {"key": "cancelled", "label": "Cancelled", "category": "cancelled", "colour": "rose", "position": 6}
+          ],
+          "position": 8
+        },
+        {
+          "key": "health",
+          "name": "Health",
+          "type": "select",
+          "default": "On track",
+          "options": {
+            "choices": [
+              {"label": "On track", "colour": "moss"},
+              {"label": "At risk", "colour": "sand"},
+              {"label": "Off track", "colour": "rose"},
+              {"label": "On hold", "colour": "grey"}
+            ]
+          },
+          "position": 9
+        },
+        {"key": "start_date", "name": "Start", "type": "date", "position": 10},
+        {"key": "end_date", "name": "Due", "type": "date", "position": 11},
+        {
+          "key": "fee_type",
+          "name": "Fee type",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Fixed fee", "colour": "indigo"},
+              {"label": "Time and materials", "colour": "sky"},
+              {"label": "Retainer", "colour": "teal"}
+            ]
+          },
+          "position": 12
+        },
+        {"key": "budget", "name": "Budget", "type": "currency", "options": {"currency": "GBP"}, "position": 13},
+        {"key": "budget_hours", "name": "Budget (hours)", "type": "number", "position": 14},
+        {
+          "key": "hourly_rate",
+          "name": "Cost rate (per hour)",
+          "type": "number",
+          "description": "What an hour costs us, in pounds. Finance sets it.",
+          "position": 15
+        },
+        {
+          "key": "billed_to_date",
+          "name": "Billed to date",
+          "type": "number",
+          "description": "In pounds.",
+          "position": 16
+        },
+        {
+          "key": "progress_method",
+          "name": "% complete method",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Manual", "colour": "grey"},
+              {"label": "Task count", "colour": "sky"},
+              {"label": "Weighted", "colour": "indigo"}
+            ]
+          },
+          "position": 17
+        },
+        {"key": "progress", "name": "% complete", "type": "percent", "position": 18},
+        {
+          "key": "visibility",
+          "name": "Visibility",
+          "type": "select",
+          "default": "Internal",
+          "options": {"choices": [{"label": "Internal", "colour": "grey"}, {"label": "Client", "colour": "teal"}]},
+          "position": 19
+        },
+        {
+          "key": "tasks",
+          "name": "Tasks",
+          "type": "link",
+          "options": {"target": "task", "inverseOf": "project"},
+          "position": 20
+        },
+        {
+          "key": "task_count",
+          "name": "Tasks",
+          "type": "rollup",
+          "options": {"via": "tasks", "agg": "count", "sourceField": null},
+          "position": 21
+        },
+        {
+          "key": "hours_used",
+          "name": "Hours used",
+          "type": "rollup",
+          "options": {"via": "tasks", "sourceField": "$time", "agg": "sum"},
+          "position": 22
+        },
+        {
+          "key": "budget_pct",
+          "name": "Budget used %",
+          "type": "formula",
+          "options": {"formula": "{hours_used} / {budget_hours} * 100"},
+          "position": 23
+        },
+        {
+          "key": "cost_to_date",
+          "name": "Cost to date",
+          "type": "formula",
+          "options": {"formula": "ROUND({hours_used} * {hourly_rate})"},
+          "position": 24
+        },
+        {
+          "key": "margin",
+          "name": "Margin",
+          "type": "formula",
+          "options": {"formula": "{billed_to_date} - ROUND({hours_used} * {hourly_rate})"},
+          "position": 25
+        },
+        {
+          "key": "programme",
+          "name": "Programme",
+          "type": "link",
+          "options": {"target": "programme", "many": false},
+          "position": 26
+        },
+        {
+          "key": "programme_name",
+          "name": "Programme name",
+          "type": "lookup",
+          "options": {"via": "programme", "sourceField": "title"},
+          "position": 27
+        },
+        {
+          "key": "at_risk",
+          "name": "At risk (1/0)",
+          "type": "formula",
+          "options": {"formula": "IF(OR({health} = \"At risk\", {health} = \"Off track\"), 1, 0)"},
+          "position": 28
+        },
+        {
+          "key": "allocations",
+          "name": "People booked",
+          "type": "link",
+          "options": {"target": "allocation", "inverseOf": "project"},
+          "position": 29
+        },
+        {
+          "key": "booked_hours",
+          "name": "Booked hours a week",
+          "type": "rollup",
+          "options": {"via": "allocations", "agg": "sum", "sourceField": "active_hours"},
+          "position": 30
+        },
+        {
+          "key": "requests",
+          "name": "Resource requests",
+          "type": "link",
+          "options": {"target": "resource_request", "inverseOf": "project"},
+          "position": 31
+        },
+        {
+          "key": "open_requests",
+          "name": "Open requests",
+          "type": "rollup",
+          "options": {"via": "requests", "agg": "sum", "sourceField": "is_open"},
+          "position": 32
+        },
+        {
+          "key": "risks",
+          "name": "RAID log",
+          "type": "link",
+          "options": {"target": "risk", "inverseOf": "project"},
+          "position": 33
+        },
+        {
+          "key": "open_risks",
+          "name": "Open risks and issues",
+          "type": "rollup",
+          "options": {"via": "risks", "agg": "sum", "sourceField": "is_open"},
+          "position": 34
+        },
+        {
+          "key": "top_risk",
+          "name": "Highest risk score",
+          "type": "rollup",
+          "options": {"via": "risks", "agg": "max", "sourceField": "open_score"},
+          "position": 35
+        },
+        {
+          "key": "invoices",
+          "name": "Invoices",
+          "type": "link",
+          "options": {"target": "invoice", "inverseOf": "project"},
+          "position": 36
+        },
+        {
+          "key": "invoiced",
+          "name": "Invoiced",
+          "type": "rollup",
+          "options": {"via": "invoices", "agg": "sum", "sourceField": "amount"},
+          "position": 37
+        },
+        {
+          "key": "left_to_invoice",
+          "name": "Left to invoice (£)",
+          "type": "formula",
+          "description": "The budget less what has been invoiced.",
+          "options": {"formula": "IF(ISBLANK({budget}), 0, {budget}) - IF(ISBLANK({invoiced}), 0, {invoiced})", "decimals": 0},
+          "position": 38
+        },
+        {"key": "fennec_deal", "name": "Opportunity in Fennec", "type": "url", "position": 39},
+        {"key": "deal_value", "name": "Won at", "type": "text", "description": "The opportunity's value in Fennec when it was won, in its own currency.", "position": 40}
+      ]
+    },
+    {
+      "key": "phase",
+      "name": "Phase",
+      "numberPrefix": "PHS",
+      "fields": [
+        {"key": "project", "name": "Project", "type": "link", "options": {"target": "project"}, "position": 0},
+        {
+          "key": "project_name",
+          "name": "Project name",
+          "type": "lookup",
+          "options": {"via": "project", "sourceField": "title"},
+          "position": 1
+        },
+        {"key": "due", "name": "Due", "type": "date", "position": 2},
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "default": "not_started",
+          "stages": [
+            {"key": "not_started", "label": "Not started", "category": "open", "colour": "grey", "position": 0},
+            {"key": "active", "label": "Active", "category": "open", "colour": "indigo", "position": 1},
+            {"key": "done", "label": "Done", "category": "done", "colour": "moss", "position": 2}
+          ],
+          "position": 3
+        },
+        {
+          "key": "tasks",
+          "name": "Tasks",
+          "type": "link",
+          "options": {"target": "task", "inverseOf": "phase"},
+          "position": 4
+        }
+      ]
+    },
+    {
+      "key": "task",
+      "name": "Task",
+      "numberPrefix": "TSK",
+      "allowedParents": ["task"],
+      "fields": [
+        {"key": "project", "name": "Project", "type": "link", "options": {"target": "project"}, "position": 0},
+        {
+          "key": "project_name",
+          "name": "Project name",
+          "type": "lookup",
+          "options": {"via": "project", "sourceField": "title"},
+          "position": 1
+        },
+        {"key": "phase", "name": "Phase", "type": "link", "options": {"target": "phase"}, "position": 2},
+        {
+          "key": "phase_name",
+          "name": "Phase name",
+          "type": "lookup",
+          "options": {"via": "phase", "sourceField": "title"},
+          "position": 3
+        },
+        {"key": "assignee", "name": "Assignee", "type": "person", "position": 4},
+        {
+          "key": "client_contact",
+          "name": "Client contact",
+          "type": "person",
+          "description": "Who on our side is told when the client is asked to sign it off.",
+          "position": 5
+        },
+        {
+          "key": "priority",
+          "name": "Priority",
+          "type": "select",
+          "default": "Medium",
+          "options": {
+            "choices": [
+              {"label": "Low", "colour": "grey"},
+              {"label": "Medium", "colour": "sky"},
+              {"label": "High", "colour": "clay"},
+              {"label": "Urgent", "colour": "rose"}
+            ]
+          },
+          "position": 6
+        },
+        {"key": "start", "name": "Start", "type": "date", "position": 7},
+        {"key": "due", "name": "Due", "type": "date", "position": 8},
+        {"key": "completed_on", "name": "Completed", "type": "date", "position": 9},
+        {"key": "estimate_hours", "name": "Estimate (h)", "type": "number", "position": 10},
+        {"key": "progress", "name": "Progress", "type": "percent", "position": 11},
+        {"key": "weight", "name": "Weight", "type": "number", "position": 12},
+        {"key": "is_milestone", "name": "Milestone", "type": "checkbox", "position": 13},
+        {"key": "depends_on", "name": "Depends on", "type": "dependency", "options": {"target": "task"}, "position": 14},
+        {"key": "billable", "name": "Billable", "type": "checkbox", "position": 15},
+        {
+          "key": "client_visible",
+          "name": "Client can see",
+          "type": "checkbox",
+          "description": "Shown to the client in the portal.",
+          "position": 16
+        },
+        {
+          "key": "review_note",
+          "name": "Review note",
+          "type": "text",
+          "description": "What the reviewer should look at. Needed before client review.",
+          "position": 17
+        },
+        {"key": "time", "name": "Time", "type": "time_tracking", "position": 18},
+        {
+          "key": "hours_logged",
+          "name": "Hours logged",
+          "type": "rollup",
+          "options": {"via": "self", "sourceField": "$time", "agg": "sum"},
+          "position": 19
+        },
+        {
+          "key": "on_time",
+          "name": "On time",
+          "type": "formula",
+          "options": {"formula": "IF(ISBLANK({completed_on}), BLANK(), IF(DAYS({due}, {completed_on}) >= 0, 100, 0))"},
+          "position": 20
+        },
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "default": "todo",
+          "stages": [
+            {"key": "backlog", "label": "Backlog", "category": "open", "colour": "grey", "position": 0},
+            {"key": "todo", "label": "To do", "category": "open", "colour": "sky", "position": 1},
+            {"key": "in_progress", "label": "In progress", "category": "open", "colour": "indigo", "position": 2},
+            {"key": "internal_review", "label": "Internal review", "category": "open", "colour": "plum", "position": 3},
+            {
+              "key": "client_review",
+              "label": "Client review",
+              "category": "waiting",
+              "colour": "sand",
+              "entryRule": {"op": "is_not_empty", "left": {"field": "review_note"}},
+              "position": 4
+            },
+            {"key": "done", "label": "Done", "category": "done", "colour": "moss", "position": 5},
+            {"key": "declined", "label": "Declined", "category": "cancelled", "colour": "rose", "position": 6}
+          ],
+          "position": 21
+        }
+      ]
+    },
+    {
+      "key": "update",
+      "name": "Project update",
+      "numberPrefix": "UPD",
+      "fields": [
+        {"key": "project", "name": "Project", "type": "link", "options": {"target": "project"}, "position": 0},
+        {
+          "key": "project_name",
+          "name": "Project name",
+          "type": "lookup",
+          "options": {"via": "project", "sourceField": "title"},
+          "position": 1
+        },
+        {
+          "key": "health",
+          "name": "Health",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "On track", "colour": "moss"},
+              {"label": "At risk", "colour": "sand"},
+              {"label": "Off track", "colour": "rose"},
+              {"label": "On hold", "colour": "grey"}
+            ]
+          },
+          "position": 2
+        },
+        {"key": "summary", "name": "Summary", "type": "long_text", "position": 3},
+        {"key": "next_steps", "name": "Next steps", "type": "long_text", "position": 4}
+      ]
+    },
+    {
+      "key": "change_request",
+      "name": "Change request",
+      "numberPrefix": "CR",
+      "fields": [
+        {"key": "project", "name": "Project", "type": "link", "options": {"target": "project"}, "position": 0},
+        {
+          "key": "project_name",
+          "name": "Project name",
+          "type": "lookup",
+          "options": {"via": "project", "sourceField": "title"},
+          "position": 1
+        },
+        {"key": "requested_by", "name": "Raised by", "type": "person", "position": 2},
+        {"key": "description", "name": "What changes", "type": "long_text", "position": 3},
+        {"key": "impact_hours", "name": "Impact (hours)", "type": "number", "position": 4},
+        {"key": "impact_fee", "name": "Impact (fee)", "type": "currency", "options": {"currency": "GBP"}, "position": 5},
+        {
+          "key": "corsac_document",
+          "name": "Corsac document",
+          "type": "text",
+          "unique": true,
+          "description": "The change order sent for signature; its completion approves this request.",
+          "position": 6
+        },
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "default": "requested",
+          "stages": [
+            {"key": "requested", "label": "Requested", "category": "open", "colour": "sky", "position": 0},
+            {"key": "sent", "label": "Sent for signature", "category": "waiting", "colour": "sand", "position": 1},
+            {"key": "approved", "label": "Approved", "category": "done", "colour": "moss", "position": 2},
+            {"key": "rejected", "label": "Rejected", "category": "cancelled", "colour": "rose", "position": 3}
+          ],
+          "position": 7
+        }
+      ]
+    },
+    {
+      "key": "programme",
+      "name": "Programme",
+      "numberPrefix": "PGM",
+      "fields": [
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "stages": [
+            {"key": "planning", "label": "Planning", "category": "open", "colour": "sky", "position": 0},
+            {"key": "active", "label": "Active", "category": "open", "colour": "indigo", "position": 1},
+            {"key": "closed", "label": "Closed", "category": "done", "colour": "grey", "position": 2}
+          ],
+          "position": 0
+        },
+        {"key": "owner", "name": "Owner", "type": "person", "position": 1},
+        {"key": "objective", "name": "Objective", "type": "long_text", "position": 2},
+        {
+          "key": "projects",
+          "name": "Projects",
+          "type": "link",
+          "options": {"target": "project", "inverseOf": "programme"},
+          "position": 3
+        },
+        {
+          "key": "project_count",
+          "name": "Projects (count)",
+          "type": "rollup",
+          "options": {"via": "projects", "agg": "count", "sourceField": null},
+          "position": 4
+        },
+        {
+          "key": "budget",
+          "name": "Budget",
+          "type": "rollup",
+          "options": {"via": "projects", "agg": "sum", "sourceField": "budget"},
+          "position": 5
+        },
+        {
+          "key": "hours_used",
+          "name": "Hours used",
+          "type": "rollup",
+          "options": {"via": "projects", "agg": "sum", "sourceField": "hours_used"},
+          "position": 6
+        },
+        {
+          "key": "at_risk",
+          "name": "Projects at risk",
+          "type": "rollup",
+          "options": {"via": "projects", "agg": "sum", "sourceField": "at_risk"},
+          "position": 7
+        },
+        {
+          "key": "open_risks",
+          "name": "Open risks and issues",
+          "type": "rollup",
+          "options": {"via": "projects", "agg": "sum", "sourceField": "open_risks"},
+          "position": 8
+        },
+        {
+          "key": "invoiced",
+          "name": "Invoiced",
+          "type": "rollup",
+          "options": {"via": "projects", "agg": "sum", "sourceField": "invoiced"},
+          "position": 9
+        }
+      ]
+    },
+    {
+      "key": "resource",
+      "name": "Person",
+      "numberPrefix": "RES",
+      "fields": [
+        {"key": "person", "name": "Workspace member", "type": "person", "position": 0},
+        {
+          "key": "role",
+          "name": "Role",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Project manager", "colour": "indigo"},
+              {"label": "Designer", "colour": "plum"},
+              {"label": "Developer", "colour": "sky"},
+              {"label": "Strategist", "colour": "teal"},
+              {"label": "Copywriter", "colour": "clay"},
+              {"label": "Analyst", "colour": "sand"}
+            ]
+          },
+          "position": 1
+        },
+        {
+          "key": "skills",
+          "name": "Skills",
+          "type": "multi_select",
+          "options": {
+            "choices": [
+              {"label": "Branding", "colour": "plum"},
+              {"label": "UX", "colour": "indigo"},
+              {"label": "Front end", "colour": "sky"},
+              {"label": "Back end", "colour": "teal"},
+              {"label": "Content", "colour": "clay"},
+              {"label": "Data", "colour": "sand"},
+              {"label": "Research", "colour": "moss"}
+            ]
+          },
+          "position": 2
+        },
+        {"key": "weekly_capacity", "name": "Capacity (hours a week)", "type": "number", "position": 3},
+        {
+          "key": "cost_rate",
+          "name": "Cost rate (hourly)",
+          "type": "currency",
+          "description": "What an hour costs us. Finance sees it.",
+          "options": {"currency": "GBP"},
+          "position": 4
+        },
+        {
+          "key": "bill_rate",
+          "name": "Bill rate (hourly)",
+          "type": "currency",
+          "options": {"currency": "GBP"},
+          "position": 5
+        },
+        {
+          "key": "allocations",
+          "name": "Bookings",
+          "type": "link",
+          "options": {"target": "allocation", "inverseOf": "resource"},
+          "position": 6
+        },
+        {
+          "key": "booked_now",
+          "name": "Booked now (hours a week)",
+          "type": "rollup",
+          "options": {"via": "allocations", "agg": "sum", "sourceField": "active_hours"},
+          "position": 7
+        },
+        {
+          "key": "booked_ahead",
+          "name": "Booked ahead (hours a week)",
+          "type": "rollup",
+          "description": "Confirmed bookings that haven't started.",
+          "options": {"via": "allocations", "agg": "sum", "sourceField": "confirmed_hours"},
+          "position": 8
+        },
+        {
+          "key": "tentative",
+          "name": "Pencilled in (hours a week)",
+          "type": "rollup",
+          "options": {"via": "allocations", "agg": "sum", "sourceField": "tentative_hours"},
+          "position": 9
+        },
+        {
+          "key": "utilisation",
+          "name": "Utilisation (%)",
+          "type": "formula",
+          "options": {"formula": "ROUND({booked_now} / {weekly_capacity} * 100)"},
+          "position": 10
+        },
+        {
+          "key": "free_hours",
+          "name": "Free (hours a week)",
+          "type": "formula",
+          "options": {"formula": "{weekly_capacity} - {booked_now}"},
+          "position": 11
+        },
+        {
+          "key": "availability",
+          "name": "Availability",
+          "type": "formula",
+          "options": {
+            "formula": "IF({booked_now} > {weekly_capacity}, \"Over\", IF({booked_now} >= {weekly_capacity} * 0.8, \"Full\", \"Available\"))"
+          },
+          "position": 12
+        }
+      ]
+    },
+    {
+      "key": "allocation",
+      "name": "Booking",
+      "numberPrefix": "BKG",
+      "fields": [
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "stages": [
+            {"key": "tentative", "label": "Pencilled in", "category": "open", "colour": "sand", "position": 0},
+            {"key": "confirmed", "label": "Confirmed", "category": "open", "colour": "sky", "position": 1},
+            {"key": "active", "label": "Active", "category": "open", "colour": "indigo", "position": 2},
+            {"key": "ended", "label": "Ended", "category": "done", "colour": "grey", "position": 3},
+            {"key": "cancelled", "label": "Cancelled", "category": "cancelled", "colour": "rose", "position": 4}
+          ],
+          "position": 0
+        },
+        {
+          "key": "resource",
+          "name": "Person",
+          "type": "link",
+          "options": {"target": "resource", "many": false},
+          "position": 1
+        },
+        {
+          "key": "resource_name",
+          "name": "Person name",
+          "type": "lookup",
+          "options": {"via": "resource", "sourceField": "title"},
+          "position": 2
+        },
+        {
+          "key": "role",
+          "name": "Role",
+          "type": "lookup",
+          "options": {"via": "resource", "sourceField": "role"},
+          "position": 3
+        },
+        {
+          "key": "project",
+          "name": "Project",
+          "type": "link",
+          "options": {"target": "project", "many": false},
+          "position": 4
+        },
+        {
+          "key": "project_name",
+          "name": "Project name",
+          "type": "lookup",
+          "options": {"via": "project", "sourceField": "title"},
+          "position": 5
+        },
+        {
+          "key": "request",
+          "name": "Fills request",
+          "type": "link",
+          "options": {"target": "resource_request", "many": false},
+          "position": 6
+        },
+        {"key": "start", "name": "From", "type": "date", "position": 7},
+        {"key": "end", "name": "To", "type": "date", "position": 8},
+        {"key": "hours_per_week", "name": "Hours a week", "type": "number", "position": 9},
+        {
+          "key": "cost_rate",
+          "name": "Cost rate",
+          "type": "lookup",
+          "options": {"via": "resource", "sourceField": "cost_rate"},
+          "position": 10
+        },
+        {
+          "key": "weekly_cost",
+          "name": "Weekly cost (£)",
+          "type": "formula",
+          "options": {"formula": "ROUND({hours_per_week} * {cost_rate})"},
+          "position": 11
+        },
+        {
+          "key": "active_hours",
+          "name": "Active hours",
+          "type": "formula",
+          "options": {"formula": "IF({status} = \"Active\", {hours_per_week}, 0)"},
+          "position": 12
+        },
+        {
+          "key": "confirmed_hours",
+          "name": "Confirmed hours",
+          "type": "formula",
+          "options": {"formula": "IF({status} = \"Confirmed\", {hours_per_week}, 0)"},
+          "position": 13
+        },
+        {
+          "key": "tentative_hours",
+          "name": "Pencilled hours",
+          "type": "formula",
+          "options": {"formula": "IF({status} = \"Pencilled in\", {hours_per_week}, 0)"},
+          "position": 14
+        }
+      ]
+    },
+    {
+      "key": "resource_request",
+      "name": "Resource request",
+      "numberPrefix": "RRQ",
+      "fields": [
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "stages": [
+            {"key": "open", "label": "Open", "category": "open", "colour": "sky", "position": 0},
+            {"key": "proposed", "label": "Someone proposed", "category": "open", "colour": "sand", "position": 1},
+            {"key": "filled", "label": "Filled", "category": "done", "colour": "moss", "position": 2},
+            {"key": "cancelled", "label": "Cancelled", "category": "cancelled", "colour": "grey", "position": 3}
+          ],
+          "position": 0
+        },
+        {
+          "key": "project",
+          "name": "Project",
+          "type": "link",
+          "options": {"target": "project", "many": false},
+          "position": 1
+        },
+        {
+          "key": "project_name",
+          "name": "Project name",
+          "type": "lookup",
+          "options": {"via": "project", "sourceField": "title"},
+          "position": 2
+        },
+        {
+          "key": "role",
+          "name": "Role needed",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Project manager", "colour": "indigo"},
+              {"label": "Designer", "colour": "plum"},
+              {"label": "Developer", "colour": "sky"},
+              {"label": "Strategist", "colour": "teal"},
+              {"label": "Copywriter", "colour": "clay"},
+              {"label": "Analyst", "colour": "sand"}
+            ]
+          },
+          "position": 3
+        },
+        {
+          "key": "skills",
+          "name": "Skills",
+          "type": "multi_select",
+          "options": {
+            "choices": [
+              {"label": "Branding", "colour": "plum"},
+              {"label": "UX", "colour": "indigo"},
+              {"label": "Front end", "colour": "sky"},
+              {"label": "Back end", "colour": "teal"},
+              {"label": "Content", "colour": "clay"},
+              {"label": "Data", "colour": "sand"},
+              {"label": "Research", "colour": "moss"}
+            ]
+          },
+          "position": 4
+        },
+        {"key": "hours_per_week", "name": "Hours a week", "type": "number", "position": 5},
+        {"key": "start", "name": "From", "type": "date", "position": 6},
+        {"key": "end", "name": "To", "type": "date", "position": 7},
+        {"key": "requested_by", "name": "Requested by", "type": "person", "position": 8},
+        {
+          "key": "allocations",
+          "name": "Bookings",
+          "type": "link",
+          "options": {"target": "allocation", "inverseOf": "request"},
+          "position": 9
+        },
+        {
+          "key": "filled_by",
+          "name": "Filled by",
+          "type": "lookup",
+          "options": {"via": "allocations", "sourceField": "resource_name"},
+          "position": 10
+        },
+        {
+          "key": "is_open",
+          "name": "Open (1/0)",
+          "type": "formula",
+          "options": {"formula": "IF(OR({status} = \"Filled\", {status} = \"Cancelled\"), 0, 1)"},
+          "position": 11
+        }
+      ]
+    },
+    {
+      "key": "risk",
+      "name": "RAID item",
+      "numberPrefix": "RAID",
+      "fields": [
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "stages": [
+            {"key": "open", "label": "Open", "category": "open", "colour": "rose", "position": 0},
+            {"key": "mitigating", "label": "Mitigating", "category": "open", "colour": "sand", "position": 1},
+            {"key": "closed", "label": "Closed", "category": "done", "colour": "moss", "position": 2}
+          ],
+          "position": 0
+        },
+        {
+          "key": "kind",
+          "name": "Kind",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Risk", "colour": "rose"},
+              {"label": "Assumption", "colour": "sky"},
+              {"label": "Issue", "colour": "clay"},
+              {"label": "Dependency", "colour": "indigo"}
+            ]
+          },
+          "position": 1
+        },
+        {
+          "key": "project",
+          "name": "Project",
+          "type": "link",
+          "options": {"target": "project", "many": false},
+          "position": 2
+        },
+        {
+          "key": "project_name",
+          "name": "Project name",
+          "type": "lookup",
+          "options": {"via": "project", "sourceField": "title"},
+          "position": 3
+        },
+        {"key": "likelihood", "name": "Likelihood", "type": "rating", "options": {"max": 5}, "position": 4},
+        {"key": "impact", "name": "Impact", "type": "rating", "options": {"max": 5}, "position": 5},
+        {
+          "key": "score",
+          "name": "Score",
+          "type": "formula",
+          "description": "Likelihood times impact: 15 and over is high.",
+          "options": {"formula": "{likelihood} * {impact}"},
+          "position": 6
+        },
+        {
+          "key": "open_score",
+          "name": "Open score",
+          "type": "formula",
+          "options": {"formula": "IF({status} = \"Closed\", 0, {likelihood} * {impact})"},
+          "position": 7
+        },
+        {
+          "key": "level",
+          "name": "Level",
+          "type": "formula",
+          "options": {
+            "formula": "IF({likelihood} * {impact} >= 15, \"High\", IF({likelihood} * {impact} >= 8, \"Medium\", \"Low\"))"
+          },
+          "position": 8
+        },
+        {"key": "owner", "name": "Owner", "type": "person", "position": 9},
+        {"key": "mitigation", "name": "Mitigation or response", "type": "long_text", "position": 10},
+        {"key": "review_on", "name": "Review on", "type": "date", "position": 11},
+        {
+          "key": "is_open",
+          "name": "Open (1/0)",
+          "type": "formula",
+          "options": {"formula": "IF({status} = \"Closed\", 0, 1)"},
+          "position": 12
+        }
+      ]
+    },
+    {
+      "key": "invoice",
+      "name": "Invoice",
+      "numberPrefix": "INV",
+      "fields": [
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "stages": [
+            {"key": "draft", "label": "Draft", "category": "open", "colour": "grey", "position": 0},
+            {"key": "in_approval", "label": "In approval", "category": "open", "colour": "sand", "position": 1},
+            {"key": "approved", "label": "Approved", "category": "open", "colour": "sky", "position": 2},
+            {"key": "sent", "label": "Sent", "category": "open", "colour": "indigo", "position": 3},
+            {"key": "paid", "label": "Paid", "category": "done", "colour": "moss", "position": 4},
+            {"key": "void", "label": "Void", "category": "cancelled", "colour": "rose", "position": 5}
+          ],
+          "position": 0
+        },
+        {
+          "key": "project",
+          "name": "Project",
+          "type": "link",
+          "options": {"target": "project", "many": false},
+          "position": 1
+        },
+        {
+          "key": "project_name",
+          "name": "Project name",
+          "type": "lookup",
+          "options": {"via": "project", "sourceField": "title"},
+          "position": 2
+        },
+        {
+          "key": "client_name",
+          "name": "Client",
+          "type": "lookup",
+          "options": {"via": "project", "sourceField": "client_name"},
+          "position": 3
+        },
+        {"key": "period", "name": "Period", "type": "text", "position": 4},
+        {"key": "hours", "name": "Hours", "type": "number", "position": 5},
+        {"key": "amount", "name": "Amount", "type": "currency", "options": {"currency": "GBP"}, "position": 6},
+        {"key": "invoice_date", "name": "Invoice date", "type": "date", "position": 7},
+        {"key": "due_date", "name": "Due", "type": "date", "position": 8},
+        {"key": "paid_on", "name": "Paid on", "type": "date", "position": 9},
+        {"key": "notes", "name": "Notes", "type": "long_text", "position": 10}
+      ]
+    },
+    {
+      "key": "timesheet",
+      "name": "Timesheet",
+      "numberPrefix": "TS",
+      "fields": [
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "stages": [
+            {"key": "draft", "label": "Draft", "category": "open", "colour": "grey", "position": 0},
+            {"key": "submitted", "label": "Submitted", "category": "open", "colour": "sand", "position": 1},
+            {"key": "approved", "label": "Approved", "category": "done", "colour": "moss", "position": 2},
+            {"key": "rejected", "label": "Sent back", "category": "open", "colour": "rose", "position": 3}
+          ],
+          "position": 0
+        },
+        {"key": "person", "name": "Person", "type": "person", "position": 1},
+        {"key": "week_starting", "name": "Week starting", "type": "date", "position": 2},
+        {"key": "hours", "name": "Hours", "type": "number", "position": 3},
+        {"key": "billable_hours", "name": "Billable hours", "type": "number", "position": 4},
+        {
+          "key": "billable_pct",
+          "name": "Billable (%)",
+          "type": "formula",
+          "options": {"formula": "ROUND({billable_hours} / {hours} * 100)"},
+          "position": 5
+        },
+        {"key": "notes", "name": "Notes", "type": "text", "position": 6}
+      ]
+    }
+  ],
+  "boards": [
+    {
+      "key": "projects",
+      "name": "Projects",
+      "objectType": "project",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Every client project: who leads it, how healthy it is and how much of its budget is gone.",
+      "views": [
+        {
+          "key": "portfolio",
+          "name": "Portfolio",
+          "kind": "table",
+          "position": 0,
+          "definition": {
+            "filter": {"op": "not_in", "left": {"field": "status"}, "right": ["closed", "cancelled"]},
+            "sort": [{"operand": {"field": "end_date"}, "dir": "asc"}],
+            "groupBy": {"field": "status"},
+            "columns": [
+              "number",
+              "title",
+              "client_name",
+              "lead",
+              "health",
+              "start_date",
+              "end_date",
+              "budget_hours",
+              "hours_used",
+              "budget_pct"
+            ],
+            "summaries": {"budget_hours": "sum", "hours_used": "sum", "health": "distribution"},
+            "colouring": [
+              {
+                "name": "Off track",
+                "colour": "rose",
+                "target": "health",
+                "when": {"op": "eq", "left": {"field": "health"}, "right": "Off track"}
+              },
+              {
+                "name": "Over budget",
+                "colour": "rose",
+                "target": "budget_pct",
+                "when": {"op": "gte", "left": {"field": "budget_pct"}, "right": 100}
+              },
+              {
+                "name": "Budget nearly used",
+                "colour": "sand",
+                "target": "budget_pct",
+                "when": {"op": "gte", "left": {"field": "budget_pct"}, "right": 80}
+              }
+            ]
+          }
+        },
+        {
+          "key": "board",
+          "name": "Board",
+          "kind": "kanban",
+          "position": 1,
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "client_name", "lead", "health", "end_date"],
+            "kanban": {"statusField": "status"}
+          }
+        },
+        {
+          "key": "timeline",
+          "name": "Timeline",
+          "kind": "timeline",
+          "position": 2,
+          "definition": {
+            "filter": {"op": "not_in", "left": {"field": "status"}, "right": ["closed", "cancelled"]},
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "lead", "health"],
+            "timeline": {"startField": "start_date", "endField": "end_date", "dependencyField": null}
+          }
+        },
+        {
+          "key": "finance",
+          "name": "Budget and margin",
+          "kind": "table",
+          "position": 3,
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"attr": "number"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": [
+              "number",
+              "title",
+              "client_name",
+              "fee_type",
+              "budget",
+              "budget_hours",
+              "hours_used",
+              "hourly_rate",
+              "cost_to_date",
+              "billed_to_date",
+              "margin"
+            ],
+            "summaries": {"budget": "sum", "hours_used": "sum", "cost_to_date": "sum", "billed_to_date": "sum", "margin": "sum"}
+          }
+        },
+        {
+          "key": "resourcing",
+          "name": "Resourcing and risk",
+          "kind": "table",
+          "definition": {
+            "filter": {"op": "in", "left": {"field": "status"}, "right": ["planned", "in_progress", "on_hold"]},
+            "sort": [{"operand": {"field": "top_risk"}, "dir": "desc"}],
+            "groupBy": null,
+            "columns": ["title", "programme_name", "lead", "booked_hours", "open_requests", "open_risks", "top_risk", "health"]
+          },
+          "position": 4
+        },
+        {
+          "key": "billing",
+          "name": "Billing",
+          "kind": "table",
+          "definition": {
+            "filter": {"op": "in", "left": {"field": "status"}, "right": ["planned", "in_progress", "on_hold", "completed"]},
+            "sort": [{"operand": {"field": "left_to_invoice"}, "dir": "desc"}],
+            "groupBy": null,
+            "columns": ["title", "client_name", "fee_type", "budget", "invoiced", "left_to_invoice", "budget_pct"],
+            "summaries": {"budget": "sum", "invoiced": "sum", "left_to_invoice": "sum"}
+          },
+          "position": 5
+        }
+      ]
+    },
+    {
+      "key": "tasks",
+      "name": "Tasks",
+      "objectType": "task",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "The work, its dependencies and what is waiting on the client.",
+      "views": [
+        {
+          "key": "board",
+          "name": "Board",
+          "kind": "kanban",
+          "position": 0,
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "due"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "project_name", "assignee", "due", "priority"],
+            "kanban": {"statusField": "status"}
+          }
+        },
+        {
+          "key": "gantt",
+          "name": "Gantt",
+          "kind": "timeline",
+          "position": 1,
+          "definition": {
+            "filter": {"op": "not_in", "left": {"field": "status"}, "right": ["declined"]},
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "assignee", "status"],
+            "timeline": {"startField": "start", "endField": "due", "dependencyField": "depends_on"}
+          }
+        },
+        {
+          "key": "all",
+          "name": "All tasks",
+          "kind": "table",
+          "position": 2,
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "due"}, "dir": "asc"}],
+            "groupBy": {"field": "status"},
+            "columns": [
+              "number",
+              "title",
+              "project_name",
+              "phase_name",
+              "assignee",
+              "priority",
+              "start",
+              "due",
+              "estimate_hours",
+              "hours_logged",
+              "is_milestone",
+              "client_visible"
+            ],
+            "summaries": {"estimate_hours": "sum", "hours_logged": "sum"},
+            "colouring": [
+              {
+                "name": "Overdue",
+                "colour": "rose",
+                "target": "due",
+                "when": {
+                  "all": [
+                    {"op": "lt", "left": {"field": "due"}, "right": {"binding": "today"}},
+                    {"op": "not_in", "left": {"field": "status"}, "right": ["done", "declined"]}
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "mine",
+          "name": "My tasks",
+          "kind": "table",
+          "position": 3,
+          "definition": {
+            "filter": {
+              "all": [
+                {"op": "eq", "left": {"field": "assignee"}, "right": {"binding": "me"}},
+                {"op": "not_in", "left": {"field": "status"}, "right": ["done", "declined"]}
+              ]
+            },
+            "sort": [{"operand": {"field": "due"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "project_name", "status", "due", "priority"]
+          }
+        },
+        {
+          "key": "workload",
+          "name": "Workload",
+          "kind": "workload",
+          "position": 4,
+          "definition": {
+            "filter": {"op": "not_in", "left": {"field": "status"}, "right": ["done", "declined"]},
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title"],
+            "workload": {"personField": "assignee", "dateField": "due", "effortField": "estimate_hours"}
+          }
+        },
+        {
+          "key": "calendar",
+          "name": "Calendar",
+          "kind": "calendar",
+          "position": 5,
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "assignee"],
+            "calendar": {"startField": "due", "endField": null}
+          }
+        },
+        {
+          "key": "milestones",
+          "name": "Milestones",
+          "kind": "table",
+          "position": 6,
+          "definition": {
+            "filter": {"op": "eq", "left": {"field": "is_milestone"}, "right": true},
+            "sort": [{"operand": {"field": "due"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "project_name", "status", "due", "completed_on", "on_time"]
+          }
+        },
+        {
+          "key": "client_review",
+          "name": "Waiting on the client",
+          "kind": "table",
+          "position": 7,
+          "definition": {
+            "filter": {"op": "eq", "left": {"field": "status"}, "right": "client_review"},
+            "sort": [{"operand": {"attr": "updated_at"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "project_name", "client_contact", "review_note", "updated_at"]
+          }
+        },
+        {
+          "key": "client_request",
+          "name": "Client request",
+          "kind": "form",
+          "position": 8,
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": [],
+            "form": {
+              "fields": ["due"],
+              "heading": "Ask for something new",
+              "intro": "Tell us what you need and when you need it. The team will add it to the plan.",
+              "titleLabel": "What do you need?",
+              "submitLabel": "Send request",
+              "thanks": "Thanks: the team has your request and will be in touch."
+            }
+          }
+        }
+      ]
+    },
+    {
+      "key": "phases",
+      "name": "Phases",
+      "objectType": "phase",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "views": [
+        {
+          "key": "all",
+          "name": "Phases",
+          "kind": "table",
+          "position": 0,
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "due"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "project_name", "status", "due"]
+          }
+        }
+      ]
+    },
+    {
+      "key": "updates",
+      "name": "Project updates",
+      "objectType": "update",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "views": [
+        {
+          "key": "all",
+          "name": "Updates",
+          "kind": "table",
+          "position": 0,
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"attr": "created_at"}, "dir": "desc"}],
+            "groupBy": null,
+            "columns": ["title", "project_name", "health", "summary", "created_at"]
+          }
+        }
+      ]
+    },
+    {
+      "key": "clients",
+      "name": "Clients",
+      "objectType": "client",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "views": [
+        {
+          "key": "all",
+          "name": "Clients",
+          "kind": "table",
+          "position": 0,
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"attr": "title"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "industry", "account_manager", "website", "email"]
+          }
+        }
+      ]
+    },
+    {
+      "key": "change_requests",
+      "name": "Change requests",
+      "objectType": "change_request",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "views": [
+        {
+          "key": "board",
+          "name": "Board",
+          "kind": "kanban",
+          "position": 0,
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "project_name", "impact_hours", "impact_fee"],
+            "kanban": {"statusField": "status"}
+          }
+        }
+      ]
+    },
+    {
+      "key": "programmes",
+      "name": "Programmes",
+      "objectType": "programme",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Groups of projects with one objective and one owner: the portfolio's top line.",
+      "views": [
+        {
+          "key": "all",
+          "name": "Portfolio",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"attr": "title"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "status", "owner", "project_count", "budget", "hours_used", "at_risk", "open_risks", "invoiced"],
+            "summaries": {"budget": "sum", "invoiced": "sum", "at_risk": "sum"}
+          },
+          "position": 0
+        }
+      ]
+    },
+    {
+      "key": "people",
+      "name": "People",
+      "objectType": "resource",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Everyone you can book: role, skills, capacity, rates and how booked they are.",
+      "views": [
+        {
+          "key": "capacity",
+          "name": "Capacity",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"attr": "title"}, "dir": "asc"}],
+            "groupBy": {"field": "role"},
+            "columns": [
+              "title",
+              "role",
+              "weekly_capacity",
+              "booked_now",
+              "booked_ahead",
+              "tentative",
+              "utilisation",
+              "availability"
+            ],
+            "summaries": {"weekly_capacity": "sum", "booked_now": "sum", "utilisation": "avg"}
+          },
+          "position": 0
+        },
+        {
+          "key": "available",
+          "name": "Free this week",
+          "kind": "table",
+          "definition": {
+            "filter": {"op": "neq", "left": {"field": "availability"}, "right": "Over"},
+            "sort": [{"operand": {"attr": "title"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "role", "skills", "free_hours", "utilisation"]
+          },
+          "position": 1
+        },
+        {
+          "key": "cards",
+          "name": "Cards",
+          "kind": "gallery",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": {"field": "role"},
+            "columns": ["role", "skills", "utilisation", "availability"],
+            "gallery": {"coverField": null, "size": "m", "fit": "crop"}
+          },
+          "position": 2
+        }
+      ]
+    },
+    {
+      "key": "bookings",
+      "name": "Bookings",
+      "objectType": "allocation",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Who is booked on which project, for how many hours a week, from when to when.",
+      "views": [
+        {
+          "key": "plan",
+          "name": "Resource plan",
+          "kind": "timeline",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": {"field": "resource_name"},
+            "columns": ["title", "project_name", "hours_per_week"],
+            "timeline": {"startField": "start", "endField": "end", "dependencyField": null}
+          },
+          "position": 0
+        },
+        {
+          "key": "all",
+          "name": "All bookings",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "start"}, "dir": "asc"}],
+            "groupBy": {"field": "status"},
+            "columns": [
+              "title",
+              "resource_name",
+              "role",
+              "project_name",
+              "start",
+              "end",
+              "hours_per_week",
+              "status",
+              "weekly_cost"
+            ],
+            "summaries": {"hours_per_week": "sum", "weekly_cost": "sum"}
+          },
+          "position": 1
+        },
+        {
+          "key": "now",
+          "name": "On now",
+          "kind": "table",
+          "definition": {
+            "filter": {"op": "eq", "left": {"field": "status"}, "right": "active"},
+            "sort": [{"operand": {"field": "resource_name"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["resource_name", "project_name", "hours_per_week", "end"]
+          },
+          "position": 2
+        }
+      ]
+    },
+    {
+      "key": "resource_requests",
+      "name": "Resource requests",
+      "objectType": "resource_request",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Projects asking for people: the resourcing queue.",
+      "views": [
+        {
+          "key": "queue",
+          "name": "Queue",
+          "kind": "kanban",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "project_name", "role", "hours_per_week", "start"],
+            "kanban": {"statusField": "status"}
+          },
+          "position": 0
+        },
+        {
+          "key": "all",
+          "name": "All requests",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "start"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": [
+              "title",
+              "status",
+              "project_name",
+              "role",
+              "skills",
+              "hours_per_week",
+              "start",
+              "end",
+              "requested_by",
+              "filled_by"
+            ]
+          },
+          "position": 1
+        }
+      ]
+    },
+    {
+      "key": "raid",
+      "name": "RAID log",
+      "objectType": "risk",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Risks, assumptions, issues and dependencies across every project, scored and owned.",
+      "views": [
+        {
+          "key": "open",
+          "name": "Open",
+          "kind": "table",
+          "definition": {
+            "filter": {"op": "neq", "left": {"field": "status"}, "right": "closed"},
+            "sort": [{"operand": {"field": "score"}, "dir": "desc"}],
+            "groupBy": null,
+            "columns": ["title", "kind", "project_name", "score", "level", "owner", "review_on", "status"]
+          },
+          "position": 0
+        },
+        {
+          "key": "board",
+          "name": "Board",
+          "kind": "kanban",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "kind", "project_name", "score"],
+            "kanban": {"statusField": "status"}
+          },
+          "position": 1
+        },
+        {
+          "key": "all",
+          "name": "All items",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "score"}, "dir": "desc"}],
+            "groupBy": {"field": "kind"},
+            "columns": ["title", "kind", "project_name", "likelihood", "impact", "score", "status", "mitigation"]
+          },
+          "position": 2
+        }
+      ]
+    },
+    {
+      "key": "invoices",
+      "name": "Invoices",
+      "objectType": "invoice",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "What each project has billed: drafts, finance approval, sent and paid.",
+      "views": [
+        {
+          "key": "pipeline",
+          "name": "Pipeline",
+          "kind": "kanban",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "project_name", "amount", "due_date"],
+            "kanban": {"statusField": "status"}
+          },
+          "position": 0
+        },
+        {
+          "key": "all",
+          "name": "All invoices",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "invoice_date"}, "dir": "desc"}],
+            "groupBy": {"field": "status"},
+            "columns": [
+              "title",
+              "status",
+              "client_name",
+              "project_name",
+              "period",
+              "hours",
+              "amount",
+              "invoice_date",
+              "due_date",
+              "paid_on"
+            ],
+            "summaries": {"amount": "sum", "hours": "sum"}
+          },
+          "position": 1
+        }
+      ]
+    },
+    {
+      "key": "timesheets",
+      "name": "Timesheets",
+      "objectType": "timesheet",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Each person's week, submitted for approval.",
+      "views": [
+        {
+          "key": "mine",
+          "name": "My timesheets",
+          "kind": "table",
+          "definition": {
+            "filter": {"op": "eq", "left": {"field": "person"}, "right": {"binding": "me"}},
+            "sort": [{"operand": {"field": "week_starting"}, "dir": "desc"}],
+            "groupBy": null,
+            "columns": ["title", "week_starting", "hours", "billable_hours", "billable_pct", "status"]
+          },
+          "position": 0
+        },
+        {
+          "key": "to_approve",
+          "name": "To approve",
+          "kind": "table",
+          "definition": {
+            "filter": {"op": "eq", "left": {"field": "status"}, "right": "submitted"},
+            "sort": [{"operand": {"field": "week_starting"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "person", "week_starting", "hours", "billable_pct", "notes"]
+          },
+          "position": 1
+        },
+        {
+          "key": "board",
+          "name": "Board",
+          "kind": "kanban",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "person", "hours"],
+            "kanban": {"statusField": "status"}
+          },
+          "position": 2
+        },
+        {
+          "key": "all",
+          "name": "All timesheets",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "week_starting"}, "dir": "desc"}],
+            "groupBy": {"field": "status"},
+            "columns": ["title", "person", "week_starting", "hours", "billable_hours", "status"],
+            "summaries": {"hours": "sum", "billable_hours": "sum"}
+          },
+          "position": 3
+        }
+      ]
+    }
+  ],
+  "approvalPolicies": [
+    {
+      "key": "client_signoff",
+      "name": "Client sign-off",
+      "objectType": "task",
+      "definition": {
+        "steps": [{"key": "client", "name": "Client", "approvers": [{"by": "client"}]}],
+        "timeout": {"amount": 10, "unit": "days"},
+        "remindAfter": {"amount": 2, "unit": "days"},
+        "escalateAfter": {"amount": 5, "unit": "days"},
+        "escalateTo": [{"by": "role", "role": "admin"}]
+      }
+    },
+    {
+      "key": "invoice_approval",
+      "name": "Invoice approval",
+      "objectType": "invoice",
+      "definition": {
+        "steps": [{"key": "finance", "name": "Finance", "approvers": [{"by": "team", "team": "finance"}]}],
+        "remindAfter": {"amount": 1, "unit": "days"},
+        "escalateAfter": {"amount": 2, "unit": "days"},
+        "timeout": {"amount": 5, "unit": "days"},
+        "escalateTo": [{"by": "role", "role": "admin"}]
+      }
+    },
+    {
+      "key": "timesheet_approval",
+      "name": "Timesheet approval",
+      "objectType": "timesheet",
+      "definition": {
+        "steps": [{"key": "delivery", "name": "Delivery lead", "approvers": [{"by": "team", "team": "delivery"}]}],
+        "requesterField": "person",
+        "remindAfter": {"amount": 1, "unit": "days"},
+        "escalateAfter": {"amount": 3, "unit": "days"},
+        "timeout": {"amount": 7, "unit": "days"},
+        "escalateTo": [{"by": "role", "role": "admin"}]
+      }
+    }
+  ],
+  "documentTemplates": [
+    {
+      "key": "project_invoice",
+      "name": "Invoice",
+      "objectType": "invoice",
+      "body": "<header><h1>Invoice {{record.display_id}}</h1><p class=\"sub\">{{workspace.name}}</p></header>\n<table class=\"facts\"><tr><th>To</th><td>{{record.fields.client_name}}</td></tr><tr><th>Project</th><td>{{record.fields.project_name}}</td></tr><tr><th>Period</th><td>{{record.fields.period}}</td></tr><tr><th>Invoice date</th><td>{{record.fields.invoice_date}}</td></tr><tr><th>Due</th><td>{{record.fields.due_date}}</td></tr></table>\n<h2>Charges</h2><table class=\"lines\"><tr><th>Work</th><th class=\"num\">Hours</th><th class=\"num\">Amount</th></tr><tr><td>{{record.title}}</td><td class=\"num\">{{record.fields.hours}}</td><td class=\"num\">{{record.fields.amount}}</td></tr><tr class=\"total\"><td colspan=\"2\">Total</td><td class=\"num\">{{record.fields.amount}}</td></tr></table>\n<p>{{record.fields.notes}}</p><footer><p>Please quote {{record.display_id}} with your payment.</p></footer>",
+      "css": "body { font-family: sans-serif; font-size: 10pt; color: #1f1d24; } h1 { font-size: 18pt; margin: 0; } h2 { font-size: 11pt; margin: 16pt 0 4pt; } .sub { color: #5b5866; margin: 2pt 0 14pt; } table { border-collapse: collapse; width: 100%; } th, td { text-align: left; padding: 4pt 6pt; border-bottom: 0.5pt solid #d9d6df; vertical-align: top; } .facts th { width: 30%; color: #5b5866; font-weight: normal; } .lines th { color: #5b5866; font-weight: normal; } .num { text-align: right; } .total td { font-weight: bold; border-bottom: 0; } footer { margin-top: 24pt; color: #5b5866; font-size: 9pt; }"
+    }
+  ],
+  "automations": [
+    {
+      "key": "deal_won_project",
+      "name": "Deal won → project",
+      "objectType": "client",
+      "boards": ["clients"],
+      "definition": {
+        "trigger": {"kind": "suite.event", "source": "fennec", "event": "deal.won"},
+        "actions": [
+          {
+            "kind": "find_record",
+            "field": "fennec_company_id",
+            "equals": "{{trigger.company_id}}",
+            "orCreate": {
+              "board": "clients",
+              "fields": {
+                "title": "{{trigger.company_name}}",
+                "fennec_company": "{{trigger.company_url}}",
+                "account_manager": "{{trigger.owner}}"
+              }
+            }
+          },
+          {
+            "kind": "create_linked_record",
+            "link": "client",
+            "board": "projects",
+            "once": "source_deal",
+            "fields": {
+              "title": "{{trigger.title}}",
+              "fennec_company_id": "{{trigger.company_id}}",
+              "source_deal": "{{trigger.id}}",
+              "fennec_deal": "{{trigger.url}}",
+              "owner": "{{trigger.owner}}",
+              "deal_value": "{{trigger.worth}}",
+              "budget": "{{trigger.amount}}",
+              "start_date": "{{today}}",
+              "status": "planned",
+              "health": "On track"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "key": "new_project_lead",
+      "name": "New project → lead and owner from delivery",
+      "objectType": "project",
+      "boards": ["projects"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "conditions": {"op": "is_empty", "left": {"field": "lead"}},
+        "actions": [
+          {"kind": "assign", "field": "lead", "to": {"by": "role", "role": "delivery"}},
+          {
+            "kind": "branch",
+            "if": {"op": "is_empty", "left": {"field": "owner"}},
+            "then": [{"kind": "assign", "field": "owner", "to": {"by": "role", "role": "delivery"}}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "client_review_request",
+      "name": "Client review → notify + approval",
+      "objectType": "task",
+      "boards": ["tasks"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "client_review"},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "client_contact"}],
+            "message": "{{record.title}} is ready for your review"
+          },
+          {"kind": "request_approval", "policy": "client_signoff"}
+        ]
+      }
+    },
+    {
+      "key": "client_approved_done",
+      "name": "Approved → Done",
+      "objectType": "task",
+      "boards": ["tasks"],
+      "definition": {
+        "trigger": {"kind": "approval.resolved", "outcome": "approved"},
+        "actions": [{"kind": "move_stage", "stage": "done"}]
+      }
+    },
+    {
+      "key": "task_completed_on",
+      "name": "Done → completion date",
+      "objectType": "task",
+      "boards": ["tasks"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "done"},
+        "conditions": {"op": "is_empty", "left": {"field": "completed_on"}},
+        "actions": [{"kind": "set_field", "field": "completed_on", "value": "{{today}}"}]
+      }
+    },
+    {
+      "key": "task_due_soon",
+      "name": "Task due in 2 days → assignee",
+      "objectType": "task",
+      "boards": ["tasks"],
+      "definition": {
+        "trigger": {"kind": "date.reached", "field": "due", "offset": "-2d"},
+        "conditions": {"op": "not_in", "left": {"field": "status"}, "right": ["done", "declined"]},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "assignee"}],
+            "message": "Due {{record.due}}: {{record.title}}"
+          }
+        ]
+      }
+    },
+    {
+      "key": "task_overdue",
+      "name": "Task overdue → lead",
+      "objectType": "task",
+      "boards": ["tasks"],
+      "definition": {
+        "trigger": {"kind": "date.reached", "field": "due", "offset": "+1d"},
+        "conditions": {"op": "not_in", "left": {"field": "status"}, "right": ["done", "declined"]},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "project", "board": "projects"},
+            "do": [
+              {
+                "kind": "notify",
+                "channel": "in_app",
+                "to": [{"by": "person_field", "field": "lead"}],
+                "message": "Overdue on {{item.title}}: {{record.title}}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "key": "milestone_at_risk",
+      "name": "Milestone past deadline → At risk",
+      "objectType": "task",
+      "boards": ["tasks"],
+      "definition": {
+        "trigger": {"kind": "date.reached", "field": "due", "offset": "+1d"},
+        "conditions": {
+          "all": [
+            {"op": "eq", "left": {"field": "is_milestone"}, "right": true},
+            {"op": "not_in", "left": {"field": "status"}, "right": ["done", "declined"]}
+          ]
+        },
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "project", "board": "projects"},
+            "do": [{"kind": "set_field", "field": "health", "value": "At risk", "target": "linked"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "phase_complete",
+      "name": "All tasks done → phase done",
+      "objectType": "task",
+      "boards": ["tasks"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "done"},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "phase", "board": "phases"},
+            "where": {
+              "linked": {
+                "field": "tasks",
+                "quantifier": "all",
+                "where": {"op": "eq", "left": {"field": "status"}, "right": "done"}
+              }
+            },
+            "do": [{"kind": "move_stage", "stage": "done"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "weekly_update_prompt",
+      "name": "Weekly → prompt the lead",
+      "objectType": "project",
+      "boards": ["projects"],
+      "definition": {
+        "trigger": {"kind": "recurrence.due"},
+        "conditions": {"op": "in", "left": {"field": "status"}, "right": ["planned", "in_progress"]},
+        "actions": [
+          {
+            "kind": "create_linked_record",
+            "link": "project",
+            "board": "updates",
+            "fields": {"title": "Weekly update: {{record.title}} ({{today}})"}
+          },
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "lead"}],
+            "message": "Time for this week's update on {{record.title}}"
+          }
+        ]
+      }
+    },
+    {
+      "key": "budget_80",
+      "name": "Budget ≥ 80% → lead + finance",
+      "objectType": "project",
+      "boards": ["projects"],
+      "definition": {
+        "trigger": {"kind": "record.field_matches", "where": {"op": "gte", "left": {"field": "budget_pct"}, "right": 80}},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "lead"}, {"by": "role", "role": "finance"}],
+            "message": "{{record.title}} has used {{record.budget_pct}}% of its budget"
+          }
+        ]
+      }
+    },
+    {
+      "key": "meeting_action_items",
+      "name": "Arctic meeting notes → triage",
+      "objectType": "task",
+      "boards": ["tasks"],
+      "definition": {
+        "trigger": {"kind": "suite.event", "source": "arctic", "event": "meeting.ended", "only": {"notes_ready": true}},
+        "actions": [
+          {
+            "kind": "create_record",
+            "objectType": "task",
+            "board": "tasks",
+            "fields": {"title": "Turn the meeting's notes into tasks ({{today}})", "status": "backlog"}
+          }
+        ]
+      }
+    },
+    {
+      "key": "change_order_signed",
+      "name": "Change order signed in Corsac → approved",
+      "objectType": "change_request",
+      "boards": ["change_requests"],
+      "definition": {
+        "trigger": {"kind": "suite.event", "source": "corsac", "event": "document.completed"},
+        "actions": [
+          {"kind": "find_record", "field": "corsac_document", "equals": "{{trigger.id}}"},
+          {"kind": "move_stage", "stage": "approved"},
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "requested_by"}],
+            "message": "Change order signed: {{record.title}}"
+          }
+        ]
+      }
+    },
+    {
+      "key": "project_account_on_create",
+      "name": "New → client account from its link",
+      "objectType": "project",
+      "boards": ["projects"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "client", "board": "clients"},
+            "do": [{"kind": "set_field", "field": "client_account", "value": "{{item.client_account}}", "target": "trigger"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "project_account_on_link",
+      "name": "Linked → client account from its link",
+      "objectType": "project",
+      "boards": ["projects"],
+      "definition": {
+        "trigger": {"kind": "record.updated", "fields": ["client"]},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "client", "board": "clients"},
+            "do": [{"kind": "set_field", "field": "client_account", "value": "{{item.client_account}}", "target": "trigger"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "task_account_on_create",
+      "name": "New → client account from its link",
+      "objectType": "task",
+      "boards": ["tasks"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "project", "board": "projects"},
+            "do": [{"kind": "set_field", "field": "client_account", "value": "{{item.client_account}}", "target": "trigger"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "task_account_on_link",
+      "name": "Linked → client account from its link",
+      "objectType": "task",
+      "boards": ["tasks"],
+      "definition": {
+        "trigger": {"kind": "record.updated", "fields": ["project"]},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "project", "board": "projects"},
+            "do": [{"kind": "set_field", "field": "client_account", "value": "{{item.client_account}}", "target": "trigger"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "portal_task_request",
+      "name": "Raised in the portal → the client sees it, delivery told",
+      "objectType": "task",
+      "boards": ["tasks"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "conditions": {"event": "actor_is", "kinds": ["client"]},
+        "actions": [
+          {"kind": "set_field", "field": "client_visible", "value": true},
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "role", "role": "delivery"}],
+            "message": "A request from the client: {{record.title}}"
+          }
+        ]
+      }
+    },
+    {
+      "key": "booking_starts",
+      "name": "Start date → a confirmed booking is active",
+      "objectType": "allocation",
+      "boards": ["bookings"],
+      "definition": {
+        "trigger": {"kind": "date.reached", "field": "start"},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "confirmed"},
+        "actions": [{"kind": "move_stage", "stage": "active"}]
+      }
+    },
+    {
+      "key": "booking_ends",
+      "name": "End date passed → ended",
+      "objectType": "allocation",
+      "boards": ["bookings"],
+      "definition": {
+        "trigger": {"kind": "date.reached", "field": "end", "offset": "+1d"},
+        "conditions": {"op": "in", "left": {"field": "status"}, "right": ["tentative", "confirmed", "active"]},
+        "actions": [{"kind": "move_stage", "stage": "ended"}]
+      }
+    },
+    {
+      "key": "booking_fills_request",
+      "name": "Booked against a request → the request is filled",
+      "objectType": "allocation",
+      "boards": ["bookings"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "conditions": {"op": "is_not_empty", "left": {"field": "request"}},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "request", "board": "resource_requests"},
+            "do": [{"kind": "move_stage", "stage": "filled"}]
+          },
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "role", "role": "delivery"}],
+            "message": "Booked: {{record.resource_name}} on {{record.project_name}}, {{record.hours_per_week}} hours a week"
+          }
+        ]
+      }
+    },
+    {
+      "key": "over_booked",
+      "name": "Booked past capacity → delivery told",
+      "objectType": "resource",
+      "boards": ["people"],
+      "definition": {
+        "trigger": {"kind": "record.field_matches", "where": {"op": "eq", "left": {"field": "availability"}, "right": "Over"}},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "role", "role": "delivery"}],
+            "message": "Over-booked: {{record.title}} is at {{record.utilisation}}%"
+          }
+        ]
+      }
+    },
+    {
+      "key": "request_raised",
+      "name": "New resource request → delivery told",
+      "objectType": "resource_request",
+      "boards": ["resource_requests"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "role", "role": "delivery"}],
+            "message": "Resource request: {{record.role}} for {{record.project_name}}, {{record.hours_per_week}} hours a week"
+          }
+        ]
+      }
+    },
+    {
+      "key": "risk_high",
+      "name": "Scored 15 or more → owner and delivery told",
+      "objectType": "risk",
+      "boards": ["raid"],
+      "definition": {
+        "trigger": {"kind": "record.field_matches", "where": {"op": "gte", "left": {"field": "open_score"}, "right": 15}},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "owner"}, {"by": "role", "role": "delivery"}],
+            "message": "High risk on {{record.project_name}}: {{record.title}}"
+          }
+        ]
+      }
+    },
+    {
+      "key": "risk_review",
+      "name": "Review date → owner told",
+      "objectType": "risk",
+      "boards": ["raid"],
+      "definition": {
+        "trigger": {"kind": "date.reached", "field": "review_on"},
+        "conditions": {"op": "neq", "left": {"field": "status"}, "right": "closed"},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "owner"}],
+            "message": "Review due: {{record.title}} ({{record.project_name}})"
+          }
+        ]
+      }
+    },
+    {
+      "key": "invoice_submit",
+      "name": "In approval → finance approves",
+      "objectType": "invoice",
+      "boards": ["invoices"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "in_approval"},
+        "actions": [{"kind": "request_approval", "policy": "invoice_approval"}]
+      }
+    },
+    {
+      "key": "invoice_approved",
+      "name": "Approved → ready to send",
+      "objectType": "invoice",
+      "boards": ["invoices"],
+      "definition": {
+        "trigger": {"kind": "approval.resolved", "outcome": "approved"},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "in_approval"},
+        "actions": [{"kind": "move_stage", "stage": "approved"}]
+      }
+    },
+    {
+      "key": "invoice_refused",
+      "name": "Not approved → back to draft",
+      "objectType": "invoice",
+      "boards": ["invoices"],
+      "definition": {
+        "trigger": {"kind": "approval.resolved", "outcome": "rejected"},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "in_approval"},
+        "actions": [{"kind": "move_stage", "stage": "draft"}]
+      }
+    },
+    {
+      "key": "invoice_sent",
+      "name": "Sent → dated, due in 30 days, PDF made",
+      "objectType": "invoice",
+      "boards": ["invoices"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "sent"},
+        "actions": [
+          {"kind": "set_field", "field": "invoice_date", "value": "{{today}}"},
+          {"kind": "set_field", "field": "due_date", "value": "{{today + 30d}}"},
+          {"kind": "render_document", "template": "project_invoice"}
+        ]
+      }
+    },
+    {
+      "key": "invoice_paid",
+      "name": "Paid → dated",
+      "objectType": "invoice",
+      "boards": ["invoices"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "paid"},
+        "actions": [{"kind": "set_field", "field": "paid_on", "value": "{{today}}"}]
+      }
+    },
+    {
+      "key": "invoice_overdue",
+      "name": "A day past due, unpaid → finance told",
+      "objectType": "invoice",
+      "boards": ["invoices"],
+      "definition": {
+        "trigger": {"kind": "date.reached", "field": "due_date", "offset": "+1d"},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "sent"},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "role", "role": "finance"}],
+            "message": "Overdue: {{record.title}} ({{record.client_name}})"
+          }
+        ]
+      }
+    },
+    {
+      "key": "timesheet_submit",
+      "name": "Submitted → a delivery lead approves",
+      "objectType": "timesheet",
+      "boards": ["timesheets"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "submitted"},
+        "actions": [{"kind": "request_approval", "policy": "timesheet_approval"}]
+      }
+    },
+    {
+      "key": "timesheet_approved",
+      "name": "Approved → approved",
+      "objectType": "timesheet",
+      "boards": ["timesheets"],
+      "definition": {
+        "trigger": {"kind": "approval.resolved", "outcome": "approved"},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "submitted"},
+        "actions": [{"kind": "move_stage", "stage": "approved"}]
+      }
+    },
+    {
+      "key": "timesheet_rejected",
+      "name": "Not approved → sent back, the person told",
+      "objectType": "timesheet",
+      "boards": ["timesheets"],
+      "definition": {
+        "trigger": {"kind": "approval.resolved", "outcome": "rejected"},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "submitted"},
+        "actions": [
+          {"kind": "move_stage", "stage": "rejected"},
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "person"}],
+            "message": "Your timesheet for {{record.week_starting}} was sent back"
+          }
+        ]
+      }
+    },
+    {
+      "key": "timesheet_reminder",
+      "name": "Its week's Friday, still a draft → its person reminded",
+      "objectType": "timesheet",
+      "boards": ["timesheets"],
+      "definition": {
+        "trigger": {"kind": "date.reached", "field": "week_starting", "offset": "+4d"},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "draft"},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "person"}],
+            "message": "Submit your timesheet for the week of {{record.week_starting}} before you go"
+          }
+        ]
+      }
+    },
+    {
+      "key": "invoice_account_on_create",
+      "name": "New → client account from its link",
+      "objectType": "invoice",
+      "boards": ["invoices"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "project", "board": "projects"},
+            "do": [{"kind": "set_field", "field": "client_account", "value": "{{item.client_account}}", "target": "trigger"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "invoice_account_on_link",
+      "name": "Linked → client account from its link",
+      "objectType": "invoice",
+      "boards": ["invoices"],
+      "definition": {
+        "trigger": {"kind": "record.updated", "fields": ["project"]},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "project", "board": "projects"},
+            "do": [{"kind": "set_field", "field": "client_account", "value": "{{item.client_account}}", "target": "trigger"}]
+          }
+        ]
+      }
+    }
+  ],
+  "portal": [
+    {
+      "board": "projects",
+      "enabled": true,
+      "exposure": {"op": "eq", "left": {"field": "visibility"}, "right": "Client"},
+      "fields": ["status", "health", "start_date", "end_date", "progress"],
+      "actions": ["comment", "follow"]
+    },
+    {
+      "board": "tasks",
+      "enabled": true,
+      "exposure": {"op": "eq", "left": {"field": "client_visible"}, "right": true},
+      "fields": ["status", "start", "due", "is_milestone", "review_note"],
+      "actions": ["comment", "upload", "approve", "request", "follow"],
+      "requestForm": "client_request"
+    },
+    {
+      "board": "invoices",
+      "enabled": true,
+      "exposure": {"op": "in", "left": {"field": "status"}, "right": ["sent", "paid"]},
+      "fields": ["status", "period", "hours", "amount", "invoice_date", "due_date", "paid_on"],
+      "actions": ["comment", "follow"]
+    }
+  ],
+  "roleBundles": [{"key": "finance", "name": "Finance", "capabilities": null}],
+  "accessRules": [
+    {
+      "kind": "field",
+      "key": "finance_only_hourly_rate",
+      "objectType": "project",
+      "field": "hourly_rate",
+      "access": "hidden",
+      "appliesTo": "everyone",
+      "except": ["admins", "bundle:finance"],
+      "description": "Cost rates and margin are finance's."
+    },
+    {
+      "kind": "field",
+      "key": "finance_only_cost_to_date",
+      "objectType": "project",
+      "field": "cost_to_date",
+      "access": "hidden",
+      "appliesTo": "everyone",
+      "except": ["admins", "bundle:finance"],
+      "description": "Cost rates and margin are finance's."
+    },
+    {
+      "kind": "field",
+      "key": "finance_only_margin",
+      "objectType": "project",
+      "field": "margin",
+      "access": "hidden",
+      "appliesTo": "everyone",
+      "except": ["admins", "bundle:finance"],
+      "description": "Cost rates and margin are finance's."
+    },
+    {
+      "kind": "field",
+      "key": "finance_only_resource_cost_rate",
+      "objectType": "resource",
+      "field": "cost_rate",
+      "access": "hidden",
+      "appliesTo": "everyone",
+      "except": ["admins", "bundle:finance"],
+      "description": "Cost rates and margin are finance's."
+    },
+    {
+      "kind": "field",
+      "key": "finance_only_allocation_cost_rate",
+      "objectType": "allocation",
+      "field": "cost_rate",
+      "access": "hidden",
+      "appliesTo": "everyone",
+      "except": ["admins", "bundle:finance"],
+      "description": "Cost rates and margin are finance's."
+    },
+    {
+      "kind": "field",
+      "key": "finance_only_allocation_weekly_cost",
+      "objectType": "allocation",
+      "field": "weekly_cost",
+      "access": "hidden",
+      "appliesTo": "everyone",
+      "except": ["admins", "bundle:finance"],
+      "description": "Cost rates and margin are finance's."
+    }
+  ],
+  "dashboards": [
+    {
+      "key": "delivery_kpis",
+      "name": "Delivery KPIs",
+      "widgets": [
+        {
+          "kind": "number",
+          "title": "Active projects",
+          "definition": {
+            "source": {
+              "boards": ["projects"],
+              "filter": {"op": "in", "left": {"field": "status"}, "right": ["planned", "in_progress"]}
+            },
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "Overdue tasks",
+          "definition": {
+            "source": {
+              "boards": ["tasks"],
+              "filter": {
+                "all": [
+                  {"op": "lt", "left": {"field": "due"}, "right": {"binding": "today"}},
+                  {"op": "not_in", "left": {"field": "status"}, "right": ["done", "declined"]}
+                ]
+              }
+            },
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "On-time milestones (%)",
+          "definition": {
+            "source": {
+              "boards": ["tasks"],
+              "filter": {
+                "all": [
+                  {"op": "eq", "left": {"field": "is_milestone"}, "right": true},
+                  {"op": "eq", "left": {"field": "status"}, "right": "done"}
+                ]
+              }
+            },
+            "metric": {"agg": "avg", "field": "on_time"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "Waiting on the client",
+          "definition": {
+            "source": {"boards": ["tasks"], "filter": {"op": "eq", "left": {"field": "status"}, "right": "client_review"}},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Portfolio health",
+          "definition": {
+            "source": {
+              "boards": ["projects"],
+              "filter": {"op": "in", "left": {"field": "status"}, "right": ["planned", "in_progress", "on_hold"]}
+            },
+            "chart": "pie",
+            "groupBy": {"field": "health"},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Projects per lead (WIP)",
+          "definition": {
+            "source": {
+              "boards": ["projects"],
+              "filter": {"op": "in", "left": {"field": "status"}, "right": ["planned", "in_progress"]}
+            },
+            "chart": "bar",
+            "groupBy": {"field": "lead"},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "table",
+          "title": "Budget against actual",
+          "definition": {
+            "source": {
+              "boards": ["projects"],
+              "filter": {"op": "not_in", "left": {"field": "status"}, "right": ["closed", "cancelled"]}
+            },
+            "columns": ["lead", "budget_hours", "hours_used", "budget_pct", "margin", "health"],
+            "sort": {"attr": "number", "dir": "asc"},
+            "limit": 10
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Hours logged per person",
+          "definition": {
+            "source": {"boards": ["tasks"], "filter": null},
+            "chart": "bar",
+            "groupBy": {"field": "assignee"},
+            "metric": {"agg": "sum", "field": "hours_logged"}
+          }
+        },
+        {
+          "kind": "workload",
+          "title": "Workload against capacity",
+          "definition": {
+            "source": {"boards": ["tasks"], "filter": null},
+            "personField": "assignee",
+            "dateField": "due",
+            "effortField": "estimate_hours",
+            "weeks": 3,
+            "openOnly": true
+          }
+        },
+        {
+          "kind": "progress",
+          "title": "Tasks done",
+          "definition": {"source": {"boards": ["tasks"], "filter": null}, "statusField": "status"}
+        },
+        {
+          "kind": "timeline",
+          "title": "Milestones",
+          "definition": {
+            "source": {"boards": ["tasks"], "filter": {"op": "eq", "left": {"field": "is_milestone"}, "right": true}},
+            "dateField": "due",
+            "limit": 10
+          }
+        }
+      ]
+    },
+    {
+      "key": "resourcing",
+      "name": "Resourcing",
+      "widgets": [
+        {
+          "kind": "number",
+          "title": "People",
+          "definition": {"source": {"boards": ["people"], "filter": null}, "metric": {"agg": "count"}}
+        },
+        {
+          "kind": "number",
+          "title": "Over-booked",
+          "definition": {
+            "source": {"boards": ["people"], "filter": {"op": "eq", "left": {"field": "availability"}, "right": "Over"}},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "Utilisation (average %)",
+          "definition": {"source": {"boards": ["people"], "filter": null}, "metric": {"agg": "avg", "field": "utilisation"}}
+        },
+        {
+          "kind": "number",
+          "title": "Open resource requests",
+          "definition": {
+            "source": {
+              "boards": ["resource_requests"],
+              "filter": {"op": "in", "left": {"field": "status"}, "right": ["open", "proposed"]}
+            },
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Utilisation by role (%)",
+          "definition": {
+            "source": {"boards": ["people"], "filter": null},
+            "chart": "bar",
+            "groupBy": {"field": "role"},
+            "metric": {"agg": "avg", "field": "utilisation"}
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Hours a week by booking status",
+          "definition": {
+            "source": {"boards": ["bookings"], "filter": null},
+            "chart": "bar",
+            "groupBy": {"field": "status"},
+            "metric": {"agg": "sum", "field": "hours_per_week"}
+          }
+        },
+        {
+          "kind": "table",
+          "title": "Over-booked or full",
+          "definition": {
+            "source": {"boards": ["people"], "filter": {"op": "neq", "left": {"field": "availability"}, "right": "Available"}},
+            "columns": ["role", "booked_now", "weekly_capacity", "utilisation"],
+            "sort": {"attr": "updated_at", "dir": "desc"},
+            "limit": 8
+          }
+        },
+        {
+          "kind": "timeline",
+          "title": "Bookings starting",
+          "definition": {
+            "source": {
+              "boards": ["bookings"],
+              "filter": {"op": "in", "left": {"field": "status"}, "right": ["tentative", "confirmed"]}
+            },
+            "dateField": "start",
+            "limit": 12
+          }
+        }
+      ]
+    },
+    {
+      "key": "portfolio",
+      "name": "Portfolio",
+      "widgets": [
+        {
+          "kind": "number",
+          "title": "Programmes",
+          "definition": {
+            "source": {
+              "boards": ["programmes"],
+              "filter": {"op": "in", "left": {"field": "status"}, "right": ["planning", "active"]}
+            },
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "Projects at risk or off track",
+          "definition": {
+            "source": {
+              "boards": ["projects"],
+              "filter": {
+                "all": [
+                  {"op": "eq", "left": {"field": "at_risk"}, "right": 1},
+                  {"op": "in", "left": {"field": "status"}, "right": ["planned", "in_progress"]}
+                ]
+              }
+            },
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "High risks open",
+          "definition": {
+            "source": {"boards": ["raid"], "filter": {"op": "gte", "left": {"field": "open_score"}, "right": 15}},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "Invoiced (£)",
+          "definition": {
+            "source": {"boards": ["invoices"], "filter": {"op": "in", "left": {"field": "status"}, "right": ["sent", "paid"]}},
+            "metric": {"agg": "sum", "field": "amount"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "Left to invoice (£)",
+          "definition": {
+            "source": {
+              "boards": ["projects"],
+              "filter": {"op": "in", "left": {"field": "status"}, "right": ["planned", "in_progress", "completed"]}
+            },
+            "metric": {"agg": "sum", "field": "left_to_invoice"}
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Budget by programme",
+          "definition": {
+            "source": {"boards": ["programmes"], "filter": null},
+            "chart": "bar",
+            "groupBy": {"field": "status"},
+            "metric": {"agg": "sum", "field": "budget"}
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "RAID by kind",
+          "definition": {
+            "source": {"boards": ["raid"], "filter": {"op": "neq", "left": {"field": "status"}, "right": "closed"}},
+            "chart": "pie",
+            "groupBy": {"field": "kind"},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "table",
+          "title": "Highest open risks",
+          "definition": {
+            "source": {"boards": ["raid"], "filter": {"op": "gte", "left": {"field": "open_score"}, "right": 12}},
+            "columns": ["project_name", "score", "owner", "review_on"],
+            "sort": {"attr": "updated_at", "dir": "desc"},
+            "limit": 8
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Invoiced by month (£)",
+          "definition": {
+            "source": {"boards": ["invoices"], "filter": {"op": "in", "left": {"field": "status"}, "right": ["sent", "paid"]}},
+            "chart": "bar",
+            "groupBy": {"field": "invoice_date"},
+            "metric": {"agg": "sum", "field": "amount"},
+            "bucket": "month"
+          }
+        },
+        {
+          "kind": "progress",
+          "title": "Timesheets this period",
+          "definition": {"source": {"boards": ["timesheets"], "filter": null}, "statusField": "status"}
+        }
+      ]
+    }
+  ]
+}

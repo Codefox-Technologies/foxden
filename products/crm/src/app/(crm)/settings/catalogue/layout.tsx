@@ -3,11 +3,8 @@ import { notFound } from "next/navigation";
 import { features } from "@/config/env";
 
 /**
- * Route guard for the `catalogue` module.
- *
- * A layout rather than a line in every page: it wraps every nested route, so
- * the catalogue or its importer cannot be reached by typing the URL when the module is
- * off. Hiding the sidebar entry is presentation; this is the refusal.
+ * The refusal when the `catalogue` module is off: a layout wraps every nested route, so typing the URL
+ * does not get past it.
  */
 export default function CatalogueLayout({ children }: { children: ReactNode }) {
   if (!features.module("catalogue")) notFound();

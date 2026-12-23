@@ -10,9 +10,10 @@ import { currentAt, timecode } from './transcript-state';
 import { useVirtualRows, virtualChildren } from './use-virtual-rows';
 import { rowPosition, shouldVirtualise, type VirtualSetting } from './virtual-rows';
 
-/** A transcript's seconds belong to the recording, never the wall clock.
- * Search uses Highlight's shared matcher. The current utterance takes the
- * leading marker; a search hit only marks the matching words. */
+/**
+ * Seconds belong to the recording, never the wall clock. The current utterance takes the leading marker; a search
+ * hit marks only the matching words.
+ */
 export type Speaker = {
   /** Stable speaker identity used to recognise consecutive utterances; otherwise uses the name. */
   id?: string;

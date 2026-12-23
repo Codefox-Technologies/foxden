@@ -18,7 +18,7 @@ export async function PUT(req: Request) {
   if (tenantId instanceof Response) return tenantId;
   const body = await readBody(req, hoursPut);
   if (body instanceof Response) return body;
-  // 0080: a set is one `public_holidays` holds — a set with no dates would close the line on none and say otherwise.
+  // A set is one `public_holidays` holds: a set with no dates would close the line on none and say otherwise.
   if (!(await knownHolidaySet(body.holidaySet)))
     return json({ code: "invalid_request", issues: [{ path: "holidaySet", message: HOURS_WORDS.holidaySet }] }, 400);
   return json(await putHours({ userId: user.id, req }, tenantId, body));

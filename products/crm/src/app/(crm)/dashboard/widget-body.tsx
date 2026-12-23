@@ -30,14 +30,11 @@ import { OutreachFunnelPanel, OutreachPipelinePanel, OutreachTablePanel } from "
 import { PipelineConversionPanel } from "./panels/pipeline-conversion";
 import { RepTargetsPanel } from "./panels/rep-targets";
 import { RevenueForecastPanel } from "./panels/revenue-forecast";
-import { RiskiestDealsPanel } from "./panels/riskiest-deals";
 import { SalesCyclePanel, stepLabel } from "./panels/sales-cycle";
 import { StandupPanel } from "./panels/standup";
-import { TeamInsightsPanel } from "./panels/team-insights";
 import { TeamTargetPanel } from "./panels/team-target";
 import {
   AvgDealSizePanel,
-  ClaudePipelinePanel,
   ClosedRevenuePanel,
   ConnectRatePanel,
   OpenPipelinePanel,
@@ -46,31 +43,21 @@ import {
   WinRatePanel,
 } from "./panels/tiles";
 import { TopOfFunnelPanel } from "./panels/top-of-funnel";
-import { WeightedTwoWaysPanel } from "./panels/weighted-two-ways";
-import { ConversationLengthSetting, CoverageBandsSetting, OutreachCreditSetting } from "../card-setting";
+import { ConversationLengthSetting, OutreachCreditSetting } from "../card-setting";
 import { Aside, Donut, Metric, MetricCard, OutLink, Panel, partColor, RecordLinks, StackedColumns, ValueBars } from "./viz";
 
-/**
- * One widget's body as the grid draws it: a report in its chart, a builtin as
- * the built-in page's own panel, a note, or why it cannot be shown. Every body
- * carries its own title and the clock it reads in its head, the way the panels
- * always have, so the grid only adds, in edit mode, a toolbar.
- */
-
-/** A query string where a filter may repeat: several reps, several lead sources (Bastian). */
+/** A filter may repeat: several reps, several lead sources. */
 function queryOf(values: Record<string, string | string[]>): URLSearchParams {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(values)) for (const one of [value].flat()) search.append(key, one);
   return search;
 }
 
-/** Which number of a report to list the records of; see `reportRecordsSchema`. */
 export type RecordsPick = { key?: string | null; other?: true; bucket?: string };
 
 /**
- * One number's click-through: the records page for its widget, under the
- * dashboard's filters as the URL sent them. A step of a line keeps its number
- * too, since a Sales cycle line lists one number's rows for that step.
+ * Under the dashboard's filters as the URL sent them. A step of a line keeps its number too, since a Sales
+ * cycle line lists one number's rows for that step.
  */
 export function recordsUrl(dashboardId: string, widgetId: string, filters: Record<string, string | string[]>, pick: RecordsPick): string {
   const search = queryOf({ widget: widgetId, ...filters });
@@ -81,12 +68,6 @@ export function recordsUrl(dashboardId: string, widgetId: string, filters: Recor
   return `/dashboard/${dashboardId}/records?${search.toString()}`;
 }
 
-/**
- * The dashboard itself, in edit mode or out of it, on the tab and under the
- * filters the URL holds: Edit dropped both, so "Remove this tab" pressed
- * straight after Edit removed the first tab, not the one being looked at
- * (QA).
- */
 export function dashboardUrl(dashboardId: string, kept: Record<string, string | string[]>, edit = false): string {
   const search = queryOf(kept);
   if (edit) search.set("edit", "1");
@@ -95,20 +76,15 @@ export function dashboardUrl(dashboardId: string, kept: Record<string, string | 
 }
 
 export interface BodyOptions {
-  /** The click-through for one number; absent where the number is not a count of records. */
+  /** Absent where the number is not a count of records. */
   recordsHref?: (pick: RecordsPick) => string;
-  /** Whose numbers the owner filter shows, for the panels that name it. */
   ownerLabel?: string;
-  /** The dashboard's period in words, for the panels that print it. */
   periodLabel?: string;
-  /** The page the widget is on, and the rep page asked for, for the panels that page. */
   path?: string;
   repPage?: number;
-  /** The chip in its head saying which clock it reads: the dashboard's dates, its own period, or now. */
   clock?: ReactNode;
 }
 
-/** A report's mark in its head: the kind of record it counts. */
 const OBJECT_ICONS: Record<string, LucideIcon> = {
   lead: Inbox,
   contact: UserRound,
@@ -119,7 +95,6 @@ const OBJECT_ICONS: Record<string, LucideIcon> = {
   activity: Activity,
 };
 
-/** What a report counts, as a chart family: its marks wear that hue, the pipeline's indigo for anything else. */
 const OBJECT_FAMILY: Record<string, VizFamily> = {
   lead: "leads",
   deal: "pipeline",
@@ -164,7 +139,7 @@ async function ReportBody({
 
   const asRate = isRate(output);
   if (result.kind === "metric") {
-    // A rate moves in points: 40% to 50% is ten points, not a quarter more.
+    // A rate moves in points: 40% to 50% is ten points.
     const before = output.previous?.kind === "metric" ? output.previous.value : null;
     const delta = !output.previous
       ? undefined
@@ -188,8 +163,7 @@ async function ReportBody({
     );
   }
 
-  // `step` is whether a funnel draws the row: the folded rest and "no value"
-  // are no stage, so a conversion rate into them would mean nothing.
+  // `step` is whether a funnel draws the row: the folded rest and "no value" are no stage.
   const rows =
     result.kind === "groups"
       ? [
@@ -199,8 +173,7 @@ async function ReportBody({
       : result.points.map((point) => ({
           key: point.bucket,
           label: point.label,
-          // Under the axis, short as a Sales cycle line's steps ("28 Sep", "Sep 26"):
-          // "Week of 28 Sep 2026" five times over ran into each other.
+          // Short words, or the labels run into each other.
           axis: result.bucket === "day" || result.bucket === "week" || result.bucket === "month" ? stepLabel(point.bucket, result.bucket) : point.label,
           value: point as ReportValue,
           href: href?.({ bucket: point.bucket }),
@@ -216,13 +189,9 @@ async function ReportBody({
   const axisOf = (row: (typeof rows)[number]) => ("axis" in row ? row.axis : row.label);
   // A rate's row exists only where it has records to divide, so 0% is a result, not nothing.
   const empty = rows.length === 0 || (!asRate && rows.every((r) => r.value.value === 0));
-  // A second grouping: each row's parts, one a value of `splits` (Corwin).
   const splits = result.kind === "groups" ? result.splits : undefined;
   const partsOf = (row: (typeof rows)[number]) => ("parts" in row.value ? (row.value.parts as ReportValue[] | undefined) : undefined) ?? [];
   const splitLabel = (i: number) => (splits?.[i]?.other ? t("other") : (splits?.[i]?.label ?? ""));
-  // Columns and a line draw no links of their own, and a funnel leaves out
-  // what is no step, so those counts are chips under the drawing, each
-  // opening its records.
   let links: typeof rows = [];
   let chart;
   if (empty) {
@@ -248,7 +217,6 @@ async function ReportBody({
     );
     links = rows.filter((row) => !row.step && row.href);
   } else if (output.viz === "bar") {
-    // Largest first, as the bar list always ranked them.
     chart = (
       <ValueBars
         rows={[...rows]
@@ -313,7 +281,6 @@ async function ReportBody({
     );
     links = rows.filter((row) => row.href);
   } else if (splits) {
-    // The table form of a second grouping: a column a value of it, then the group's total.
     chart = (
       <Table>
         <thead>
@@ -381,7 +348,7 @@ async function ReportBody({
   return (
     <Panel icon={icon} title={title} family={family} aside={options.clock ? <Aside>{options.clock}</Aside> : undefined}>
       {chart}
-      {/* A multi-select's groups overlap (Corwin): said under the chart. */}
+      {/* A multi-select's groups overlap: said under the chart. */}
       {!empty && result.kind === "groups" && result.note ? <p className="mt-3 text-xs text-muted-foreground">{result.note}</p> : null}
       <RecordLinks
         label={t("openRecords")}
@@ -391,11 +358,6 @@ async function ReportBody({
   );
 }
 
-/**
- * A list widget: the first of the records its query counts, newest first or
- * by its field, each opening its record, and the way to all of them (Corwin,
- * a list widget, as Twenty has).
- */
 async function ListBody({
   output,
   title,
@@ -448,7 +410,6 @@ async function BuiltinBody({
   options,
 }: {
   output: Extract<WidgetOutput, { kind: "builtin" }>;
-  /** The widget's own title, which the Sales cycle panels draw (a single number is named after its number). */
   title: string;
   options: BodyOptions;
 }) {
@@ -502,12 +463,6 @@ async function BuiltinBody({
           <WeightedPipelinePanel pipeline={data.pipeline} aside={clock} />
         </MetricCard>
       );
-    case "claude_pipeline":
-      return (
-        <MetricCard>
-          <ClaudePipelinePanel comparison={data.comparison} aside={clock} />
-        </MetricCard>
-      );
     case "top_of_funnel":
       return (
         <TopOfFunnelPanel
@@ -526,31 +481,12 @@ async function BuiltinBody({
       );
     case "pipeline_by_stage":
       return <PipelineByStagePanel pipeline={data.pipeline} pipelineName={data.pipelineName} clock={clock} />;
-    case "weighted_two_ways":
-      return <WeightedTwoWaysPanel comparison={data.comparison} clock={clock} />;
     case "revenue_forecast":
-      return <RevenueForecastPanel forecast={data.forecast} ai={data.ai} clock={clock} />;
-    // The two target panels say their own target period.
+      return <RevenueForecastPanel forecast={data.forecast} clock={clock} />;
     case "team_target":
       return <TeamTargetPanel targets={data.targets} />;
     case "rep_targets":
-      return <RepTargetsPanel targets={data.targets} page={options.repPage ?? 1} pagerPath={options.path ?? "/dashboard"} />;
-    case "team_insights":
-      return (
-        <TeamInsightsPanel
-          ai={data.ai}
-          narrative={data.narrative}
-          accuracy={data.accuracy}
-          targets={data.targets}
-          period={data.days}
-          repHref={(ownerId) => `/dashboard?view=overview&rep=${encodeURIComponent(ownerId)}`}
-          clock={clock}
-          bands={data.bands}
-          bandsEdit={<CoverageBandsSetting bands={data.bands} />}
-        />
-      );
-    case "riskiest_deals":
-      return <RiskiestDealsPanel risky={data.risky} clock={clock} />;
+      return <RepTargetsPanel targets={data.targets} page={options.repPage ?? 1} pagerPath={options.path ?? "/reports"} />;
     case "pipeline_conversion":
       return data.pipeline ? (
         <PipelineConversionPanel pipeline={data.pipeline} stages={data.stages} period={data.days} clock={clock} />
@@ -570,7 +506,6 @@ async function BuiltinBody({
           <StandupPanel data={data} title={title} aside={clock} />
         </MetricCard>
       );
-    // Each carries the pencil for its credit window.
     case "outreach_to_pipeline":
       return <OutreachPipelinePanel data={data.outreach} title={title} clock={<>{clock}<OutreachCreditSetting days={data.outreach.attributionDays} /></>} />;
     case "outreach_funnel":
@@ -581,7 +516,6 @@ async function BuiltinBody({
   }
 }
 
-/** Why a widget shows no figures: the suite's warning Alert in its card rather than a zero. */
 function Notice({ title, detail }: { title: string; detail?: string }) {
   return (
     <Panel icon={AlertTriangle} title={title}>
@@ -617,7 +551,6 @@ export async function WidgetBody({
   }
 }
 
-/** A widget run and drawn: what each grid cell streams in behind its skeleton. */
 export async function WidgetSlot({
   widget,
   ctx,

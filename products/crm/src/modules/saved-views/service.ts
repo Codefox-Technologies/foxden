@@ -13,14 +13,10 @@ import { CustomFieldError, type CustomEntity } from "@/modules/custom-fields/val
 import { MAX_VIEW_QUERY, VIEW_LISTS, VIEW_LIST_KEYS, isViewList, viewHref, viewName, viewQuery, type ViewList } from "./query";
 
 /**
- * Saved views (runtime configurability; Corwin): who sees, changes and
- * pins which. Anyone saves views of their own; only an admin shares one with
- * everyone, as with dashboards (Bastian's PRD, section 6). Only the
- * person who saved a view changes it; an admin may also delete a shared one.
- * Pins are each person's own favourites, of any view they can see.
+ * Anyone saves views of their own; only an admin shares one with everyone. Only the person who saved a
+ * view changes it; an admin may also delete a shared one. Pins are personal.
  */
 
-/** A view change the service will not make, in a sentence for the person or agent who asked. */
 export class SavedViewError extends Error {}
 
 export interface Viewer {
@@ -35,9 +31,7 @@ export interface SavedView {
   id: string;
   list: ViewList;
   name: string;
-  /** The list's own params, without the page. */
   query: string;
-  /** Where it opens: the list's path with the query. */
   href: string;
   visibility: Level;
   ownerName: string | null;
@@ -51,13 +45,9 @@ const canEdit = (row: Pick<SavedViewRow, "ownerId">, viewer: Viewer) => Boolean(
 const canDelete = (row: Pick<SavedViewRow, "ownerId" | "visibility">, viewer: Viewer) =>
   canEdit(row, viewer) || (viewer.role === "admin" && row.visibility === "org");
 
-/**
- * The menu's order: views their owner placed (Corwin), in that order,
- * then the rest A to Z. A new view has no place yet, so it lands at the end.
- */
+/** Views their owner placed, in that order, then the rest A to Z. */
 const ORDER = [asc(sql`${savedViews.position} = 0`), asc(savedViews.position), asc(sql`lower(${savedViews.name})`), asc(savedViews.createdAt)];
 
-/** Every view the viewer can see, in `ORDER`: the shared ones and their own. */
 export async function listSavedViews(db: DbOrTx, viewer: Viewer, list?: ViewList): Promise<SavedView[]> {
   const rows = await db
     .select({ row: savedViews, ownerName: users.name, pinnedBy: savedViewPins.userId })
@@ -71,7 +61,7 @@ export async function listSavedViews(db: DbOrTx, viewer: Viewer, list?: ViewList
       ),
     )
     .orderBy(...ORDER);
-  // A list no longer offered (a CHECK widened and narrowed again) is left out rather than linked to nowhere.
+  // A list no longer offered is left out rather than linked to nowhere.
   return rows.filter(({ row }) => isViewList(row.list)).map(({ row, ownerName, pinnedBy }) => shape(row, viewer, ownerName, pinnedBy !== null));
 }
 
@@ -148,10 +138,7 @@ function checkedPosition(input: unknown): number {
   return input;
 }
 
-/**
- * Put one of the owner's views at `place` (1 is first) among their views of
- * its list, and number the rest after it (Corwin). Past the end is last.
- */
+/** `place` 1 is first; past the end is last. The rest are numbered after it. */
 async function placeView(db: DbOrTx, ownerId: string, row: SavedViewRow, place: number): Promise<void> {
   const mine = await db
     .select({ id: savedViews.id })
@@ -160,15 +147,10 @@ async function placeView(db: DbOrTx, ownerId: string, row: SavedViewRow, place: 
     .orderBy(...ORDER);
   const ids = mine.map((m) => m.id).filter((id) => id !== row.id);
   ids.splice(Math.min(place - 1, ids.length), 0, row.id);
-  // ponytail: one update per view; a person keeps a handful per list.
+  // One update per view is fine: a person keeps a handful per list.
   for (const [i, id] of ids.entries()) await db.update(savedViews).set({ position: i + 1 }).where(eq(savedViews.id, id));
 }
 
-/**
- * A new view's name from what it filters, as the list shows it (Corwin):
- * an owner, a company, a pipeline and a stage by their names, the rest spelled
- * out by `viewName`.
- */
 async function suggestViewName(db: DbOrTx, list: ViewList, query: string): Promise<string> {
   const params = new URLSearchParams(query);
   const pick = (key: string) => params.get(key) || null;
@@ -198,17 +180,14 @@ export interface SaveViewInput {
   /** Its place among your views of the list, 1 first: the menu's up and down arrows. */
   position?: number;
   /**
-   * The view as a board (Corwin): what it groups by, the card's fields
-   * in order ([] for none) and the column added up under each column (null for
-   * only the count), written into its query beside `view=board`.
+   * `fields` is in order, [] for none; `total` null for only the count. Written into its query beside
+   * `view=board`.
    */
   board?: { group?: string; fields?: string[]; total?: string | null };
 }
 
-/** The lists that have a board, and so keep a board's card fields. */
 const BOARD_LISTS: readonly ViewList[] = ["leads", "contacts", "companies", "deals"];
 
-/** `query` with the board's settings written into it: the same params the board's Edit puts in the address. */
 function withBoard(list: ViewList, query: string, board: NonNullable<SaveViewInput["board"]>): string {
   if (!BOARD_LISTS.includes(list)) throw new SavedViewError(`board: ${list} has no board. Boards: ${BOARD_LISTS.join(", ")}.`);
   const params = new URLSearchParams(query);
@@ -225,13 +204,7 @@ function withBoard(list: ViewList, query: string, board: NonNullable<SaveViewInp
   return params.toString();
 }
 
-/**
- * A board's `group` is one of the fields its board groups by, or the view
- * would open on the default grouping and say nothing (the smoke test:
- * `group=job_type` was saved on the opportunities board, which groups by
- * stage, owner, brand and channel, and since by `cf.<key>` of its own
- * dropdown and yes/no fields).
- */
+/** Must be a field its board groups by, or the view would open on the default grouping and say nothing. */
 async function checkedGroup(db: DbOrTx, list: ViewList, query: string): Promise<void> {
   const group = new URLSearchParams(query).get("group");
   if (group === null) return;
@@ -247,7 +220,6 @@ async function checkedGroup(db: DbOrTx, list: ViewList, query: string): Promise<
   }
 }
 
-/** The record type behind each list with fields of its own. */
 export const VIEW_ENTITY: Partial<Record<ViewList, CustomEntity>> = {
   leads: "lead",
   contacts: "contact",
@@ -258,9 +230,8 @@ export const VIEW_ENTITY: Partial<Record<ViewList, CustomEntity>> = {
 };
 
 /**
- * Each `cf.<key>` filter names an active field of the list's record type and
- * a value its type reads (the smoke test: an "Emergency jobs" view
- * could not be saved, and a key nobody has would have opened on everything).
+ * Each `cf.<key>` must name an active field of the list's record type and a value its type reads: an
+ * unknown key would open on everything.
  */
 async function checkedCustom(db: DbOrTx, list: ViewList, query: string): Promise<void> {
   const params = Object.fromEntries(new URLSearchParams(query));
@@ -274,7 +245,6 @@ async function checkedCustom(db: DbOrTx, list: ViewList, query: string): Promise
   }
 }
 
-/** Save a new view, or change one of your own: its name, its query (what is on screen now), who sees it, its place. */
 export async function saveView(db: DbOrTx, viewer: Viewer, input: SaveViewInput): Promise<SavedView> {
   if (input.viewId === undefined) {
     if (!isViewList(input.list)) throw new SavedViewError(`list: send one of ${VIEW_LIST_KEYS.join(", ")}.`);
@@ -283,7 +253,6 @@ export async function saveView(db: DbOrTx, viewer: Viewer, input: SaveViewInput)
     const query = checkedQuery(list, input.board ? withBoard(list, input.query ?? "", input.board) : (input.query ?? ""));
     await checkedGroup(db, list, query);
     await checkedCustom(db, list, query);
-    // No name: one from what it filters (the lists' Save as new view, Corwin).
     const name = input.name === undefined ? await suggestViewName(db, list, query) : checkedName(input.name);
     const [row] = await db
       .insert(savedViews)

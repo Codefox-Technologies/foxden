@@ -22,17 +22,8 @@ import { LIST_MAX_BYTES, LIST_MAX_ROWS, ROW_REASON_WORDS, type ListDetail, type 
   type ReportRow, type RowReason, type UploadRefusal } from "./types";
 
 /**
- * Plan 03 P6: Settings → Lists — the admin's side of a list (the worker's is `process.ts`). Admin only; every change and
- * every read of rows (names and numbers) writes its access-log row.
- *
- *  - **Upload** streams the request body to `STORAGE_DIR/lists/` — hashed and counted as it goes, refused past
- *    `LIST_MAX_BYTES` — and records the list as `uploaded`. Nothing reads the file here: what it is comes from its
- *    first bytes (a zip is an .xlsx, the old .xls container is refused by name), and the worker does the rest.
- *  - **Mapping** is accepted once, from `mapping`: the kind of call, for sales what it rests on (D9 only for the client
- *    the setting names, while it is on here), how duplicates are judged, the client and line, the columns, and whether
- *    the file's reference column records existing customers. The list is then `queued`.
- *  - **The report** reads the kept rows (`leads`) and the rejected ones together, by row; the rejected rows download as
- *    a CSV with the reason beside each.
+ * Every change and every read of rows (names and numbers) writes its access-log row. Nothing reads the file in the
+ * request: the worker does. Mapping is accepted once.
  */
 export type UploadResult = { status: "ok"; list: ListSummary } | { status: "refused"; code: UploadRefusal };
 
@@ -67,7 +58,6 @@ export async function uploadList(actor: { userId: string; meta: RequestMeta }, t
 }
 class TooLarge extends Error {}
 
-/** The lists, newest first, as the table shows them (`ids`: just these). */
 async function summaries(tenantId: string, id?: string): Promise<ListSummary[]> {
   const rows = await db.select({ l: lists, client: clients.name, by: sql<string>`COALESCE(NULLIF(${users.name}, ''), ${users.email})`,
     remaining: sql<number | null>`CASE WHEN ${lists.state} = 'ready' THEN (SELECT count(*)::int FROM leads WHERE list_id = ${lists.id} AND state <> 'done') END` })
@@ -180,7 +170,7 @@ export async function mapList(actor: { userId: string; meta: RequestMeta }, tena
 }
 
 export type ArchiveResult = { status: "ok"; list: ListDetail } | { status: "not_found" } | { status: "conflict"; code: "processing" | "archived" };
-/** Never dialable again: its open leads close (`archived`); a lead an agent holds is refused at her Call (`list_not_ready`). */
+/** A lead an agent holds is refused at the Call (`list_not_ready`). */
 export async function archiveList(actor: { userId: string; meta: RequestMeta }, tenantId: string, id: string): Promise<ArchiveResult> {
   const r = await db.transaction(async tx => {
     const [l] = await tx.select().from(lists).where(and(eq(lists.id, id), eq(lists.tenantId, tenantId))).for("update");
@@ -196,8 +186,7 @@ export async function archiveList(actor: { userId: string; meta: RequestMeta }, 
   return r.status === "ok" ? { status: "ok", list: (await listDetail(tenantId, id))! } : r;
 }
 
-export const REPORT_PAGE = 100;
-/** The per-row report: kept and rejected rows together, in file order, 100 a page. */
+const REPORT_PAGE = 100;
 export async function reportRows(tenantId: string, id: string, q: { filter: "all" | "accepted" | "rejected"; reason: RowReason | null; page: number }):
   Promise<ReportPage | null> {
   const [l] = await db.select({ id: lists.id }).from(lists).where(and(eq(lists.id, id), eq(lists.tenantId, tenantId)));
@@ -227,7 +216,6 @@ export async function reportRows(tenantId: string, id: string, q: { filter: "all
   return { rows: out, page, pages: Math.max(1, Math.ceil(Number(n) / REPORT_PAGE)), total: Number(n) };
 }
 
-/** The rejected rows as uploaded, with a Reason and a Detail column — a CSV the admin can fix and upload again. Streamed. */
 export async function* rejectedCsv(tenantId: string, id: string): AsyncGenerator<string> {
   const [l] = await db.select({ headers: lists.headers }).from(lists).where(and(eq(lists.id, id), eq(lists.tenantId, tenantId)));
   if (!l) return;

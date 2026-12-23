@@ -20,14 +20,11 @@ import { caught } from "../failed";
 import styles from "../rooms.module.css";
 
 /**
- * Adding people to a room: one small dialog, opened from the room's side panel (and from Publish, for a room only
- * named people may open). People are typed or pasted in any form and become chips, each read as the room's rules
- * read it before anything is made; then Send invitations (after naming every one of them and what they will open,
- * G6) or Add and copy links, which sends nothing. The message they get is the room's welcome message, written on
- * the room's page itself. It also sends the invitations of people already added (`existing`).
+ * Send invitations goes only after naming every one of them and what they will open; Add and copy links
+ * sends nothing. The message is the room's welcome message. `existing` are people already added, to
+ * invite.
  */
 
-/** One of the room's Fennec deal's people, offered as someone to add. */
 export interface SuggestedInvitee {
   contactId: string;
   name: string;
@@ -40,28 +37,21 @@ export interface ShareData {
   roomId: string;
   roomName: string;
   organisation: string;
-  /** Who invitations come from: the room's owner. */
   owner: string;
-  /** Where a reply to an invitation goes: the room's contact, else its owner. */
   replyTo: string;
   preparedFor: string | null;
   mail: boolean;
   closed: boolean;
   people: InviteeListItem[];
-  /** "5 items; 2 open after you accept the NDA": what each person will open, in their own words (their invitation). */
   contents: string;
-  /** The same said to whoever is sharing it: "2 open after they accept the NDA" (readiness L28). */
   ownerContents: string;
   welcomeNote: string | null;
   allowed: string[];
-  /** New people the open link lets in an hour (0099). */
   openJoins: number;
   blocked: string[];
   suggested: SuggestedInvitee[];
   dealNote: string | null;
-  /** Self-invitation: on, a link made, and kept so it can be copied (0044). */
   roomLink: { on: boolean; made: boolean; copyable: boolean };
-  /** Who can open the room (0090). */
   access: RoomAccessMode;
   /** Whether its links answer (lib/rooms/rooms.ts `roomIsOut`): false for a draft, which takes no people until it is published. */
   out: boolean;
@@ -69,15 +59,12 @@ export interface ShareData {
 
 const first = (name: string) => name.split(/\s+/)[0] || name;
 
-/** A chip's text: the name when one was given, else the address. */
 const chipFor = (r: PlannedInvite) => (r.name === nameFromAddress(r.email) ? r.email : `${r.name} <${r.email}>`);
 
-/** What one person's invitation says, as their mail or the copied message has it: the room's message with their name in it. */
 function noteFor(data: ShareData, message: string, r: { name: string; email: string }) {
   return message.trim() ? fillText(message.trim(), readerFields({ name: r.name, email: r.email, company: null }, data.preparedFor)) : `${data.owner} at ${data.organisation} made a room for you: "${data.roomName}".`;
 }
 
-/** The invitation, as the first person added will get it. */
 function Invitation({ data, message, rows }: { data: ShareData; message: string; rows: PlannedInvite[] }) {
   const r = rows[0]!;
   return (
@@ -99,7 +86,6 @@ function Invitation({ data, message, rows }: { data: ShareData; message: string;
   );
 }
 
-/** Everyone a send goes to, by name and address, with what they will open (G6). */
 function Recipients({ people, contents }: { people: Array<{ name: string; email: string }>; contents: string }) {
   return (
     <ul className={styles.recipients} aria-label="Who it goes to">
@@ -128,9 +114,8 @@ export function suggestDomain(addresses: readonly string[], blocked: readonly st
 
 type Pending = { kind: "new"; rows: PlannedInvite[] } | { kind: "existing"; people: InviteeListItem[] };
 
-export function AddPeople({ data, open, onOpenChange, existing = null }: { data: ShareData; open: boolean; onOpenChange: (open: boolean) => void; /** People already in the room whose invitation is to be sent: the dialog opens on naming them. */ existing?: InviteeListItem[] | null }) {
+export function AddPeople({ data, open, onOpenChange, existing = null }: { data: ShareData; open: boolean; onOpenChange: (open: boolean) => void; existing?: InviteeListItem[] | null }) {
   const [tokens, setTokens] = useState<string[]>([]);
-  // What is typed and not yet a chip, kept as part of the draft when the dialog closes.
   const [typed, setTyped] = useState("");
   const message = data.welcomeNote ?? "";
   const [unread, setUnread] = useState<string[]>([]);
@@ -146,12 +131,10 @@ export function AddPeople({ data, open, onOpenChange, existing = null }: { data:
     () =>
       data.suggested
         .filter((s) => !live.some((p) => p.email.toLowerCase() === s.email.toLowerCase()))
-        .map((s) => ({ value: `${s.name} <${s.email}>`, label: s.name, detail: `${s.email} · from the Fennec deal` })),
+        .map((s) => ({ value: `${s.name} <${s.email}>`, label: s.name, detail: `${s.email} · from the deal` })),
     [data.suggested, live],
   );
-  // The deal's people not yet in the room nor among the chips, offered as buttons too, as the paste box offered them.
   const waiting = data.suggested.filter((s) => !live.some((p) => p.email.toLowerCase() === s.email.toLowerCase()) && !plan.rows.some((r) => r.email === s.email.toLowerCase()));
-  // Each chip's words: the name when one was given, else the address.
   const options = useMemo(() => {
     const own = tokens.filter((t) => !offered.some((o) => o.value === t)).map((t) => {
       const r = planInvites(t, rules, []).rows[0];
@@ -161,7 +144,6 @@ export function AddPeople({ data, open, onOpenChange, existing = null }: { data:
   }, [tokens, offered, rules]);
   const contacts = () => Object.fromEntries(data.suggested.filter((s) => tokens.includes(`${s.name} <${s.email}>`)).map((s) => [s.email.toLowerCase(), s.contactId]));
 
-  // Closing keeps the draft: the chips stay, and an address typed but not yet added becomes one.
   const close = (keep = true) => {
     if (keep && typed.includes("@")) {
       const got = planInvites(typed, rules, []);
@@ -172,7 +154,6 @@ export function AddPeople({ data, open, onOpenChange, existing = null }: { data:
     setPending(null);
     setCopied(null);
   };
-  // Cancel drops the draft: the people not yet added.
   const cancel = () => {
     setTokens([]);
     setUnread([]);
@@ -232,14 +213,13 @@ export function AddPeople({ data, open, onOpenChange, existing = null }: { data:
       setUnread([]);
       setCopied({ messages });
       // Several people's links are never put on the clipboard together: pasted into one mail, whoever got it could open
-      // the room as any of them (readiness L34). Each message is copied on its own, below.
+      // the room as any of them. Each message is copied on its own, below.
       if (messages.length > 1) toast(`${done.notice} Copy each person's message below and send it to them alone.`, { tone: "success" });
       else if (messages[0] && (await copyText(messages[0].text))) toast(`${done.notice} Their link is copied, in a message ready to paste.`, { tone: "success" });
       else toast(`${done.notice} Copy the message below.`);
     });
 
   const label = pending ? (pending.kind === "new" ? pending.rows : pending.people) : [];
-  // Each view's title is its name.
   const heading = pending
     ? label.length === 1
       ? `Send ${label[0]!.name} their invitation?`
@@ -256,7 +236,7 @@ export function AddPeople({ data, open, onOpenChange, existing = null }: { data:
           <>
             <DialogTitle>{heading}</DialogTitle>
             <DialogDescription>
-              {label.length === 1 ? "It goes" : "Each goes"} outside {data.organisation}, from this Vulpes, with a link of {label.length === 1 ? "their" : "each person's"} own to {data.roomName}. Replies go to {data.replyTo}.
+              {label.length === 1 ? "It goes" : "Each goes"} outside {data.organisation}, with a link of {label.length === 1 ? "their" : "each person's"} own to {data.roomName}. Replies go to {data.replyTo}.
             </DialogDescription>
             <div className={styles.dialogBody}>
               <Recipients people={label} contents={data.ownerContents} />
@@ -321,17 +301,16 @@ export function AddPeople({ data, open, onOpenChange, existing = null }: { data:
                 </Field>
                 {data.dealNote && <p className={styles.meta}>{data.dealNote}</p>}
                 {waiting.length > 0 && (
-                  <div className={styles.suggested} role="group" aria-label="From the Fennec deal">
-                    <span className="fx-hint">From the Fennec deal:</span>
+                  <div className={styles.suggested} role="group" aria-label="From the deal">
+                    <span className="fx-hint">From the deal:</span>
                     {waiting.map((x) => (
-                      <button key={x.contactId} type="button" className="fx-btn fx-btn-sm" onClick={() => setTokens((was) => [...new Set([...was, `${x.name} <${x.email}>`])])} aria-label={`Add ${x.name} from the Fennec deal`}>
+                      <button key={x.contactId} type="button" className="fx-btn fx-btn-sm" onClick={() => setTokens((was) => [...new Set([...was, `${x.name} <${x.email}>`])])} aria-label={`Add ${x.name} from the deal`}>
                         <PlusIcon />
                         <span>{x.name}</span>
                       </button>
                     ))}
                   </div>
                 )}
-                {/* Anyone typed who will not be added, and why: already in, blocked, listed twice. */}
                 {plan.rows.some((r) => r.status !== "new" && r.status !== "outside") && (
                   <ul className={styles.recipients} aria-label="Not being added">
                     {plan.rows

@@ -1,6 +1,6 @@
 /**
- * Dependency-free byte-mode QR encoder (ISO/IEC 18004): level M, versions 1..6
- * only — v7+ adds version-info blocks and a handoff URL fits in v6.
+ * Byte-mode QR encoder (ISO/IEC 18004), level M, versions 1..6 only: v7+ adds version-info blocks, and a handoff
+ * URL fits in v6.
  */
 
 const MAX_VERSION = 6;
@@ -22,7 +22,7 @@ const EC_BLOCKS_M = [
 /** Alignment-pattern centres by version. */
 const ALIGNMENT_CENTRES: number[][] = [[], [], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34]];
 
-/* ---- GF(256), QR primitive polynomial 0x11D ---- */
+/* GF(256), QR primitive polynomial 0x11D. */
 
 const EXP = new Uint8Array(512);
 const LOG = new Uint8Array(256);

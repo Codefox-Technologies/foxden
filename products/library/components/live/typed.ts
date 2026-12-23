@@ -1,12 +1,12 @@
 "use client";
 
+import type { Confirm } from "@/packages/brand/react/Dialog";
 import type { SaveResult } from "@/lib/collab/protocol";
 
 /**
- * What is typed on the live page, made a version on request: a page's Duplicate and its Markdown download read the
- * page's latest version, and words typed since the last one are only in the live page until someone leaves it. The
- * live page registers its provider's save while it can be edited (`setTypedSave`); the page's head asks for it before
- * it copies or downloads (`saveTyped`). Module-level, like the page's commands: one page at a time is open.
+ * Duplicate and the Markdown download read the page's latest version, and words typed since are only in
+ * the live page. So the live page registers its save while it can be edited, and the head asks for it
+ * first. Module-level: one page at a time is open.
  */
 let save: (() => Promise<SaveResult>) | null = null;
 
@@ -17,15 +17,35 @@ export function setTypedSave(fn: () => Promise<SaveResult>): () => void {
   };
 }
 
-/** How long the head waits for the version before going on with the one it has. */
 const WAIT_MS = 4000;
 
-/**
- * The version that now holds what is typed, or null: nothing changed since the last version, no live page is open, or
- * it could not be saved just now (offline, a clash), in which case the caller goes on with the latest saved version.
- */
-export async function saveTyped(): Promise<number | null> {
-  if (!save) return null;
-  const result = await Promise.race([save().catch(() => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), WAIT_MS))]);
-  return result?.ok ? result.version : null;
+const warning = {
+  clash: "Resolve the conflicting edits to save a new version.",
+  offline: "Reconnect to save a new version.",
+  failed: "The page could not be saved.",
+  timeout: "The save has not been confirmed yet.",
+};
+
+/** A new version, the latest saved one, or null to stop the action and leave the editor open. */
+export async function saveTyped(confirm: Confirm): Promise<number | "latest" | null> {
+  const request = save;
+  if (!request) return "latest";
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const result = await Promise.race([
+    Promise.resolve().then(request).catch(() => ({ ok: false, reason: "failed" } as const)),
+    new Promise<{ ok: false; reason: "timeout" }>((resolve) => {
+      timer = setTimeout(() => resolve({ ok: false, reason: "timeout" }), WAIT_MS);
+    }),
+  ]).finally(() => clearTimeout(timer));
+  if (save !== request) return null;
+  if (result.ok) return result.version;
+  if (result.reason === "unchanged") return "latest";
+  const proceed = await confirm({
+    title: "Use the saved content?",
+    message: `${warning[result.reason]} Continuing uses saved versions only. Your recent edits may be missing.`,
+    confirmLabel: "Use saved content",
+    cancelLabel: "Stay on page",
+    tone: "primary",
+  });
+  return proceed && save === request ? "latest" : null;
 }

@@ -1,18 +1,10 @@
 /**
- * Verify a Corsac chain export offline — no database, no network, no instance.
- *
- *   npx tsx scripts/verify-export.ts --file chain.json
- *
- * Download the JSON from GET /verify/{vtoken}/chain (or /api/v1/documents/{id}/audit-log)
- * and check it on any machine: every event hash is re-derived from its own
- * canonical bytes, the chain is walked from genesis, the presented state is
- * replayed from the log, and each RFC 3161 anchor token is validated against
- * the head it claims to stamp.
- *
- * What this does NOT check: the CAdES/CMS seal on the signed PDF, and whether
- * the timestamp authority's certificate chains to a trusted root. Exit 0 means
- * the evidence log is internally consistent and anchored — not that the
- * document's signature was validated.
+ * Verifies a chain export offline: no database, no network, no instance.
+ * npx tsx scripts/verify-export.ts --file chain.json
+ * The JSON is GET /verify/{vtoken}/chain or /api/v1/documents/{id}/audit-log.
+ * Not checked: the CAdES seal on the signed PDF, and whether the timestamp authority's certificate chains to a
+ * trusted root. Exit 0 means the evidence log is consistent and anchored, not that the document's signature
+ * was validated.
  */
 import { readFileSync } from "node:fs";
 import { verifyChainExport } from "@/lib/seal/verify-export";
@@ -29,7 +21,6 @@ async function main() {
   const chain = JSON.parse(readFileSync(file, "utf8")) as ChainExport;
   const result = await verifyChainExport(chain);
 
-  /** "FAILED at seq 4: <reason>", or just "FAILED: <reason>" for a whole-export fault. */
   const failed = (seq: number | null, reason: string) =>
     `FAILED${seq === null ? "" : ` at seq ${seq}`}: ${reason}`;
 

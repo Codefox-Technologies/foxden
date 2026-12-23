@@ -6,7 +6,7 @@ import { parseInstanceIdentity } from "@/lib/worker/instance";
 export const ENGINE_LEASE_MS = 10_000;
 export interface EngineLease { leaderEpoch: number; instanceIdentity: string }
 
-/** GEN-1: grants serialize on the same lock as the frozen lifecycle trigger. */
+/** Grants serialize on the same lock as the frozen lifecycle trigger. */
 export async function acquireEngineLease(instanceIdentity: string): Promise<EngineLease> {
   parseInstanceIdentity(instanceIdentity);
   return db.transaction(async (tx) => {
@@ -19,7 +19,7 @@ export async function acquireEngineLease(instanceIdentity: string): Promise<Engi
       if (!expired.length) throw new Error("engine_lease_held");
       await tx.update(engineLeases).set({ state: "stopped", stoppedAt: sql`clock_timestamp()` }).where(eq(engineLeases.epoch, last.epoch));
     }
-    // The executor's sequence is deliberately never read here (GEN-1 / EX-5).
+    // The executor's sequence is deliberately never read here.
     const leaderEpoch = (last?.epoch ?? 0) + 1;
     await tx.insert(engineLeases).values({ epoch: leaderEpoch, instanceIdentity, heartbeatAt: sql`clock_timestamp()` });
     return { leaderEpoch, instanceIdentity };

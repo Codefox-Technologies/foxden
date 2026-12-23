@@ -1,10 +1,6 @@
 /**
- * Idempotent production seed: the Codefox brand and pipeline, its English
- * email templates and commercial settings (seed-instance-values.ts), the website
- * follow-up sequence, shipped automation presets, webhook endpoint
- * rows, and — when no user exists — the first admin account from
- * SEED_OWNER_* env (none at all when SEED_OWNER_EMAIL is unset).
- *
+ * Seeds Codefox's own instance: brand, pipeline, templates and settings (seed-instance-values.ts), and the
+ * first admin from SEED_OWNER_* when no user exists. Safe to run again.
  * Run: DATABASE_URL=... npm run db:seed
  */
 import { eq, sql as dsql } from "drizzle-orm";
@@ -19,8 +15,6 @@ import {
   picklistOptions,
   pipelineStages,
   pipelines,
-  sequenceSteps,
-  sequences,
   users,
   webhookEndpoints,
   type RuleAction,
@@ -72,7 +66,7 @@ async function ensurePipeline(
       probability: s.probability ?? null,
       role: s.role ?? null,
       showsOwnName: s.showsOwnName ?? true,
-      // Codefox's won stages ask for a company, as migration 0197 writes on every won stage before it (DEAL-16).
+      // As migration 0197 writes on every won stage before it.
       needsCompany: s.isWon ?? false,
     })),
   );
@@ -84,7 +78,6 @@ async function ensureTemplate(brandId: string, t: TemplateSeed): Promise<void> {
     .select({ id: emailTemplates.id })
     .from(emailTemplates)
     .where(eq(emailTemplates.brandId, brandId));
-  // cheap check by slug+language against fetched set
   const rows = await db.select().from(emailTemplates).where(eq(emailTemplates.brandId, brandId));
   if (rows.some((r) => r.slug === t.slug && r.language === t.language)) return;
   void existing;
@@ -97,29 +90,6 @@ async function ensureTemplate(brandId: string, t: TemplateSeed): Promise<void> {
     subject: t.subject,
     bodyHtml: t.bodyHtml,
   });
-}
-
-async function ensureSequence(
-  brandId: string,
-  slug: string,
-  name: string,
-  description: string,
-  steps: Array<{ templateSlug: string; delayBusinessDays: number }>,
-): Promise<void> {
-  const existing = await db.select().from(sequences).where(eq(sequences.slug, slug)).limit(1);
-  if (existing[0]) return;
-  const id = newId("seq");
-  await db.insert(sequences).values({ id, brandId, slug, name, description });
-  await db.insert(sequenceSteps).values(
-    steps.map((s, i) => ({
-      id: newId("sst"),
-      sequenceId: id,
-      position: i,
-      templateSlug: s.templateSlug,
-      delayBusinessDays: s.delayBusinessDays,
-    })),
-  );
-  console.log(`  + sequence ${name}`);
 }
 
 async function ensureRule(
@@ -149,12 +119,10 @@ async function main(): Promise<void> {
 
   const codefoxId = await ensureBrand("codefox", "Codefox", "hello@codefox.ai");
 
-  // A lead is worked in the leads bucket (New → … → Discovery Completed) and
-  // converts into a deal at Qualified Opportunity; the deal pipeline runs from
-  // there (Bastian's 2026-07-29 model).
+  // The deal pipeline starts at Qualified Opportunity: a lead is worked in the leads bucket until it
+  // converts.
   await ensurePipeline(codefoxId, "codefox-services", "Codefox Services", 0, [
-    // Each open stage's role is what the rules read (Anselm); the
-    // seeded names read the partner portal's own words (migration 0137).
+    // The rules read each stage's role; the names match the partner portal's words (migration 0137).
     { name: "Qualified", slug: "qualified-opportunity", pulseHandoffTrigger: true, probability: 5, role: "qualified", showsOwnName: false },
     { name: "Scoping / Audit", slug: "scoping-audit", probability: 10, role: "scoping" },
     { name: "POC", slug: "poc", probability: 15, role: "trial" },
@@ -164,39 +132,35 @@ async function main(): Promise<void> {
     { name: "Closed Lost", slug: "closed-lost", isLost: true, probability: 0, showsOwnName: false },
   ]);
 
-  // Codefox's own settings, which used to be the product's fallbacks (Anselm,
-  // migrations 0138, 0149 and 0160 write the same on an instance already
-  // running). Written once: a value set since is the instance's. The lead
-  // sources carry 0149's mark: offered, not enforced, until an admin saves them.
+  // Codefox's own settings; migrations 0138, 0149 and 0160 write the same on a running instance. Written
+  // once: a value set since is the instance's. The lead sources are offered, not enforced, until an admin
+  // saves them.
   await db
     .insert(appSettings)
     .values([
       { key: "partner_commission_pool_pct", value: INSTANCE_SETTINGS.partnerCommissionPoolPct },
       { key: "partner_terms_note", value: INSTANCE_SETTINGS.partnerTermsNote },
-      // The pool split three ways, two when the head of sales brought the partner (migration 0201, PART-06).
+      // Three ways, two when the head of sales brought the partner (migration 0201).
       { key: "partner_pool_split", value: "partner_owner_and_head_of_sales" },
-      // A Lusha prospect is ready to import with a mobile and a work email (migration 0212, INT-09).
+      // Ready with a mobile and a work email (migration 0212).
       { key: "prospect_ready_when", value: "both" },
-      // What Codefox's partners read for the meeting-held step (migration 0214).
       { key: "portal_step_words", value: "discovery_held=Discovery held" },
       { key: "currencies", value: "USD,AED" },
       { key: "default_pipeline", value: "codefox-services" },
-      // Corwin, (migration 0147): every channel but a CSV import gets the reply task and the pop-up, and everyone hears of a partnership lead.
+      // Every channel but a CSV import gets the reply task and the pop-up (migration 0147).
       { key: "reply_task_sources", value: "website,outbound,referral,manual" },
       { key: "new_lead_alert_sources", value: "website,outbound,referral,manual" },
       { key: "partner_lead_alerts", value: "everyone" },
       { key: "expected_commission_pct", value: INSTANCE_SETTINGS.expectedCommissionPct },
-      // Reports shows Calls, Sales cycle and Engagement (migration 0160, REP-11).
       { key: "report_tabs_off", value: "meetings,overview,leads" },
-      // Corwin, (migration 0166): /dashboard opens the Sales cycle dashboard here; a fresh install opens the built-in.
       { key: "default_dashboard", value: "sales_cycle" },
-      // DEAL-04 (migration 0198): Codefox numbers each opportunity's quotes from 1.
+      // Each opportunity's quotes are numbered from 1 (migration 0198).
       { key: "quote_numbering", value: "per_opportunity" },
-      // How Codefox's outbound agent's Slack posts begin (migration 0199, Day 8 D3); a fresh install's agent has none.
+      // How Codefox's outbound agent's Slack posts begin (migration 0199).
       { key: "outbound_agent_post_formats", value: "SDR ·;SDR readout;Pre-sit page" },
     ])
     .onConflictDoNothing();
-  // Where each company size band starts, which LinkedIn capture and Lusha map a headcount by (migration 0202, PLAT-16).
+  // Where each band starts, which LinkedIn capture and Lusha map a headcount by (migration 0202).
   await db
     .insert(picklistOptions)
     .values(
@@ -207,19 +171,15 @@ async function main(): Promise<void> {
       })),
     )
     .onConflictDoNothing();
-  // Codefox converts a lead only once its discovery meeting has sat: the
-  // meeting-held stage alone, as migration 0145 writes on its instance (a
-  // database migrated before this seed had no brand, so it got the neutral set).
+  // A lead converts only once its discovery meeting has sat, as migration 0145 writes.
   await db.execute(
     dsql`UPDATE option_list_items SET converts = (role = 'meeting_held') WHERE list = 'lead_stage'`,
   );
-  // Both meeting stages are worked on the Opportunities board, as migration
-  // 0196 writes where a brand exists (PROC-14).
+  // Both meeting stages are worked on the Opportunities board, as migration 0196 writes.
   await db.execute(
     dsql`UPDATE option_list_items SET on_board = (role IN ('meeting_booked', 'meeting_held')) WHERE list = 'lead_stage'`,
   );
-  // Codefox's milestone steps on its pipeline, as migration 0170 writes them on
-  // its instance (PROC-08): the commercial discussion is filled in by negotiation.
+  // As migration 0170 writes them: negotiation fills in the commercial discussion.
   const [services] = await db.select({ id: pipelines.id }).from(pipelines).where(eq(pipelines.slug, "codefox-services"));
   if (services) {
     const steps: Array<[string, string, string | null]> = [
@@ -234,7 +194,7 @@ async function main(): Promise<void> {
       .values(steps.map(([key, label, role], i) => ({ list: `milestone_step:${services.id}`, key, label, position: i + 1, role })))
       .onConflictDoNothing();
   }
-  // Its paper kinds, as migration 0171 writes them on a running instance (DEAL-01): the SOW closes the deal.
+  // As migration 0171 writes them: the SOW closes the deal.
   if (services) {
     await db
       .insert(optionListItems)
@@ -254,51 +214,17 @@ async function main(): Promise<void> {
   for (const t of INSTANCE_TEMPLATES) await ensureTemplate(codefoxId, t);
   console.log(`  templates ensured (${INSTANCE_TEMPLATES.length})`);
 
-  await ensureSequence(
-    codefoxId,
-    "website-followup",
-    "Website lead follow-up",
-    "3-step follow-up for website leads that have not advanced past New.",
-    [
-      { templateSlug: "followup-1", delayBusinessDays: 2 },
-      { templateSlug: "followup-2", delayBusinessDays: 3 },
-      { templateSlug: "followup-3", delayBusinessDays: 4 },
-    ],
-  );
-
-  // Shipped automation presets. The SLA first-response task
-  // itself is created directly by the capture service.
-  // The only seeded rule that writes to somebody OUTSIDE the company, and the
-  // only one that ships switched off.
-  //
-  // Its two actions mail the prospect an acknowledgement and enrol them in a
-  // three-step sequence — and the templates behind both are Codefox's own,
-  // naming Codefox's own offer. On this instance that is correct. On a fresh
-  // install it means the first lead a client ever receives is answered, within
-  // seconds and with no human involved, in another company's voice. `enabled`
-  // defaults to true on the column, so nothing but this argument stops that.
-  //
-  // It stays seeded rather than removed because the pair of rules is the
-  // useful thing to inherit — this one and the "stops on stage change" below,
-  // which is its brake. An operator turns it on in Settings → Automation once
-  // the templates say what they want to say.
+  // The only seeded rule that writes to somebody outside the company, so it ships switched off: its template
+  // is Codefox's own, and on a fresh install it would answer the first lead in another company's voice.
+  // `enabled` defaults to true on the column, so only this argument stops it.
+  // Keep the name: `ensureRule` goes by it, so a new one would seed a second rule.
   await ensureRule(
     "New website lead → acknowledge + follow-up",
     codefoxId,
     "deal_created",
     { pipelineSlug: "codefox-services", source: "website" },
-    [
-      { type: "send_email", templateSlug: "website-ack" },
-      { type: "enroll_in_sequence", sequenceSlug: "website-followup" },
-    ],
+    [{ type: "send_email", templateSlug: "website-ack" }],
     false,
-  );
-  await ensureRule(
-    "Website follow-up stops on stage change",
-    codefoxId,
-    "deal_stage_changed",
-    { pipelineSlug: "codefox-services" },
-    [{ type: "stop_sequence", reason: "stage_changed" }],
   );
   await ensureRule(
     "Deal idle 7 days in Contacted → nudge",
@@ -333,20 +259,9 @@ async function main(): Promise<void> {
     }
   }
 
-  // The first admin. There is no password to set — the row simply pre-assigns
-  // the admin role so that whoever signs in with this address lands as an admin
-  // instead of being provisioned as a member. Everyone else self-provisions, or
-  // is invited (migration 0060) with a role decided up front.
-  //
-  // `SEED_OWNER_*` keep their names: they are documented in deploy configs and
-  // in CI, and renaming an environment variable to match a UI label is churn
-  // that breaks other people's setups for no user-visible benefit.
-  //
-  // There is no fallback address. It used to be founders@codefox.ai, which on
-  // any box but Codefox's own made the vendor the only admin of somebody
-  // else's CRM, and `??` let a blank `SEED_OWNER_EMAIL=` line through as an
-  // admin whose address was the empty string. No address, no admin: the seed
-  // says so, and running it again with the variable set creates the row.
+  // The first admin, by address only: whoever signs in with it lands as an admin. No fallback address: that
+  // would make the vendor the admin of somebody else's CRM. No address, no admin; run the seed again once it
+  // is set.
   const anyUser = await db.select({ id: users.id }).from(users).limit(1);
   if (anyUser.length === 0) {
     const email = process.env.SEED_OWNER_EMAIL?.trim().toLowerCase();

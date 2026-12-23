@@ -6,16 +6,14 @@ import { workspaceProfile } from "@/lib/settings/workspace";
 import type { Viewer } from "@/lib/spaces/access";
 import { SettingRefused } from "@/lib/suite/settings";
 
-/** What Library calls a company that has no name anywhere. */
-export const NO_COMPANY_NAME = "Vulpes Library";
+const NO_COMPANY_NAME = "Vulpes Library";
 
 /** Pure: Admin's name for the company while it gives one, else Library's own stored name, else `NO_COMPANY_NAME`. */
 export const pickCompanyName = (admin: string | null | undefined, own: string | null | undefined): string => admin?.trim() || own?.trim() || NO_COMPANY_NAME;
 
 /**
- * The company's one name, wherever Library says it: Settings (Company, Brand), PDFs, rooms, shares and every mail
- * about them. Connected to Foxden Admin it is Admin's (its workspace profile, waiting only on a cold cache, so a
- * worker's first mail says what the screens say); otherwise, or while Admin has never answered, Library's own.
+ * Connected to Foxden Admin it is Admin's; otherwise, or while Admin has never answered, Library's own. It
+ * waits only on a cold cache.
  */
 export async function companyName(db: DbOrTx, organisationId: string): Promise<string> {
   const [[row], profile] = await Promise.all([db.select({ name: organisations.name }).from(organisations).where(eq(organisations.id, organisationId)), workspaceProfile()]);
@@ -25,12 +23,7 @@ export async function companyName(db: DbOrTx, organisationId: string): Promise<s
 /** The longest name a company may have here. */
 export const COMPANY_NAME_MAX = 120;
 
-/**
- * Renames the company, a manager's (Settings, Company), for a Library running alone: connected to Foxden Admin the
- * name is Admin's and reaches Library through the workspace profile, so the screen draws no field and this is never
- * called. The stored name is what mail, rooms and PDFs say wherever no brand name is set. Unchanged writes nothing.
- * Audited. Answers whether it changed.
- */
+/** Only for a Library running alone: connected, the name is Admin's. */
 export async function renameCompany(db: DbOrTx, manager: Viewer, name: string): Promise<boolean> {
   if (manager.role !== "admin") throw new SettingRefused("Only a manager can change the company's name.");
   const next = name.trim().replace(/\s+/g, " ");

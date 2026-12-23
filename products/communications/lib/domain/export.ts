@@ -3,40 +3,35 @@ import { sql } from "drizzle-orm";
 import type { StaffUser } from "@/lib/auth/types";
 import type { Database } from "@/lib/db/client";
 import { AppError } from "@/lib/errors";
+import { readOriginal } from "@/lib/knowledge/originals";
 import { requireLiveActor } from "./access";
 import { organisationName } from "@/lib/org";
 
-// A full, self-contained dump of everything an operator needs to read their
-// history and knowledge base outside this product, or rebuild it elsewhere.
-// Deliberately excludes: users.password_hash (never selected below — messages
-// carry their own denormalized author_name, so authorship never requires
-// touching that column), staff_sessions, read_keys, login_throttles and
-// channel_identities (an internal, random-UUID correlation id with no meaning
-// outside this instance).
+// Deliberately excludes users.password_hash, staff_sessions, login_throttles and channel_identities.
 
-export type ExportAttachment = { id: string; contentType: string; byteSize: number; url: string };
-export type ExportMessage = {
+type ExportAttachment = { id: string; contentType: string; byteSize: number; filename: string | null; url: string };
+type ExportMessage = {
   id: string; kind: "incoming" | "outgoing" | "note"; body: string; authorName: string;
   agentAuthored: boolean; createdAt: string; attachments: ExportAttachment[];
   /** Where it was written: "culpeo", or "slack" for a staff reply relayed from a thread (spec §9.4). */
   source: "culpeo" | "slack";
 };
-export type ExportConversation = {
+type ExportConversation = {
   id: string; inboxId: string; contactId: string; subject: string; status: string;
   assigneeId: string | null; assigneeName: string | null; handledBy: string;
   createdAt: string; updatedAt: string; tags: string[]; messages: ExportMessage[];
 };
-export type ExportContact = { id: string; name: string; email: string | null; emailVerified: boolean; emailNotifications: boolean; createdAt: string };
-export type ExportKnowledgeChunk = { ordinal: number; page: number | null; text: string };
-export type ExportKnowledgeVersion = {
+type ExportContact = { id: string; name: string; email: string | null; emailVerified: boolean; emailNotifications: boolean; createdAt: string };
+type ExportKnowledgeChunk = { ordinal: number; page: number | null; text: string };
+type ExportKnowledgeVersion = {
   id: string; number: number; title: string; audience: string; state: string;
   effectiveFrom: string | null; effectiveUntil: string | null;
   filename: string; mediaType: string; byteLength: number; sha256: string;
   extractedText: string; originalBase64: string;
   createdAt: string; publishedAt: string | null; chunks: ExportKnowledgeChunk[];
 };
-export type ExportKnowledgeSource = { id: string; inboxId: string; title: string; revision: number; versions: ExportKnowledgeVersion[] };
-export type ExportBundle = {
+type ExportKnowledgeSource = { id: string; inboxId: string; title: string; revision: number; versions: ExportKnowledgeVersion[] };
+type ExportBundle = {
   exportedAt: string;
   organisationName: string;
   inboxes: { id: string; name: string; slug: string }[];
@@ -48,7 +43,7 @@ export type ExportBundle = {
 const iso = (value: Date | string): string => new Date(value).toISOString();
 const isoOrNull = (value: Date | string | null): string | null => (value === null ? null : iso(value));
 
-export async function exportData(db: Database, actor: StaffUser): Promise<ExportBundle> {
+async function exportData(db: Database, actor: StaffUser): Promise<ExportBundle> {
   const live = await requireLiveActor(db, actor);
   if (live.role !== "admin") throw new AppError("forbidden", 403, "Only active managers can export instance data.");
 
@@ -73,7 +68,7 @@ export async function exportData(db: Database, actor: StaffUser): Promise<Export
     select m.id, m.conversation_id as "conversationId", m.kind, m.body, m.author_name as "authorName",
       m.agent_authored as "agentAuthored", m.source as "source", m.created_at as "createdAt",
       coalesce((
-        select json_agg(json_build_object('id', a.id, 'contentType', a.content_type, 'byteSize', a.byte_size) order by a.created_at)
+        select json_agg(json_build_object('id', a.id, 'contentType', a.content_type, 'byteSize', a.byte_size, 'filename', a.filename) order by a.created_at)
         from message_attachments a where a.message_id = m.id
       ), '[]'::json) as attachments
     from messages m
@@ -86,14 +81,14 @@ export async function exportData(db: Database, actor: StaffUser): Promise<Export
     select id, source_id as "sourceId", number, title, audience, state,
       effective_from as "effectiveFrom", effective_until as "effectiveUntil",
       filename, media_type as "mediaType", byte_length as "byteLength", sha256,
-      extracted_text as "extractedText", original, created_at as "createdAt", published_at as "publishedAt"
+      extracted_text as "extractedText", original, original_key as "originalKey", created_at as "createdAt", published_at as "publishedAt"
     from knowledge_versions order by number, id
   `);
 
   const chunkRows = await db.execute(sql`select version_id as "versionId", ordinal, page, text from knowledge_chunks order by ordinal`);
 
   const messagesByConversation = new Map<string, ExportMessage[]>();
-  for (const row of messageRows as unknown as { id: string; conversationId: string; kind: ExportMessage["kind"]; body: string; authorName: string; agentAuthored: boolean; source: ExportMessage["source"]; createdAt: string; attachments: { id: string; contentType: string; byteSize: number }[] }[]) {
+  for (const row of messageRows as unknown as { id: string; conversationId: string; kind: ExportMessage["kind"]; body: string; authorName: string; agentAuthored: boolean; source: ExportMessage["source"]; createdAt: string; attachments: { id: string; contentType: string; byteSize: number; filename: string | null }[] }[]) {
     const list = messagesByConversation.get(row.conversationId) ?? [];
     list.push({
       id: row.id, kind: row.kind, body: row.body, authorName: row.authorName,
@@ -115,13 +110,13 @@ export async function exportData(db: Database, actor: StaffUser): Promise<Export
   }
 
   const versionsBySource = new Map<string, ExportKnowledgeVersion[]>();
-  for (const row of versionRows as unknown as { id: string; sourceId: string; number: number; title: string; audience: string; state: string; effectiveFrom: string | null; effectiveUntil: string | null; filename: string; mediaType: string; byteLength: number; sha256: string; extractedText: string; original: Uint8Array; createdAt: string; publishedAt: string | null }[]) {
+  for (const row of versionRows as unknown as { id: string; sourceId: string; number: number; title: string; audience: string; state: string; effectiveFrom: string | null; effectiveUntil: string | null; filename: string; mediaType: string; byteLength: number; sha256: string; extractedText: string; original: Uint8Array | null; originalKey: string | null; createdAt: string; publishedAt: string | null }[]) {
     const list = versionsBySource.get(row.sourceId) ?? [];
     list.push({
       id: row.id, number: row.number, title: row.title, audience: row.audience, state: row.state,
       effectiveFrom: isoOrNull(row.effectiveFrom), effectiveUntil: isoOrNull(row.effectiveUntil),
       filename: row.filename, mediaType: row.mediaType, byteLength: row.byteLength, sha256: row.sha256,
-      extractedText: row.extractedText, originalBase64: Buffer.from(row.original).toString("base64"),
+      extractedText: row.extractedText, originalBase64: Buffer.from(await readOriginal(row)).toString("base64"),
       createdAt: iso(row.createdAt), publishedAt: isoOrNull(row.publishedAt),
       chunks: chunksByVersion.get(row.id) ?? [],
     });
@@ -142,11 +137,6 @@ export async function exportData(db: Database, actor: StaffUser): Promise<Export
   };
 }
 
-/**
- * The export handed out, as Settings' Download (`GET /api/export`) and `export_data` both hand it: the same bundle,
- * plus one `data_exported` row for Admin's Activity log. `get_export_summary` builds the bundle without this row,
- * because it hands none of it out.
- */
 export async function exportDataRecorded(db: Database, actor: StaffUser): Promise<ExportBundle> {
   const bundle = await exportData(db, actor);
   await db.execute(sql`insert into audit_events (id, actor_user_id, action) values (${randomUUID()}, ${actor.id}, 'data_exported')`);

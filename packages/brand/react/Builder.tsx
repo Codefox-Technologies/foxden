@@ -23,17 +23,28 @@ export interface PaletteItemProps extends Omit<ComponentProps<"button">, "childr
   onInsert: () => void;
   /** Control size register; defaults to "default". */
   size?: ControlSize;
+  /** "row" (the icon, the name and a grip) or "tile" (the icon over the name, two to a row in `PaletteTiles`); defaults to "row". */
+  variant?: "row" | "tile";
 }
 /** Native button activation supplies Enter, Space and click. Dragging is an
  * additional path, never the only one. Products can replace the drag payload. */
-export function PaletteItem({ icon, label, hint, onInsert, size = "default", disabled, className, onClick, onDragStart, ...props }: PaletteItemProps) {
-  return <button {...props} type="button" className={cx("fx-palette-item", className)} data-size={size} disabled={disabled} draggable={!disabled} title={hint ?? label}
+export function PaletteItem({ icon, label, hint, onInsert, size = "default", variant = "row", disabled, className, onClick, onDragStart, ...props }: PaletteItemProps) {
+  return <button {...props} type="button" className={cx("fx-palette-item", className)} data-size={size} data-variant={variant === "tile" ? "tile" : undefined} disabled={disabled} draggable={!disabled} title={hint ?? label}
     onClick={event => { onClick?.(event); if (!event.defaultPrevented && !disabled) onInsert(); }}
     onDragStart={event => { event.dataTransfer.setData("text/plain", label); event.dataTransfer.effectAllowed = "copy"; onDragStart?.(event); }}>
     {icon && <span className="fx-layout-icon" aria-hidden="true">{icon}</span>}<span className="fx-palette-item-label">{label}</span>
     <span className="fx-palette-item-grip" aria-hidden="true"><Icon name="grip" /></span>
   </button>;
 }
+export interface PaletteTilesProps extends ComponentProps<"div"> {
+  /** Names the group of things to add, such as "Add a block". */
+  label: string;
+}
+/** A builder's things to add as tiles, two to a row: `PaletteItem`s with `variant="tile"`. */
+export function PaletteTiles({ label, className, ...props }: PaletteTilesProps) {
+  return <div {...props} role="group" aria-label={label} className={cx("fx-palette-tiles", className)} />;
+}
+
 export interface BuilderOption extends LayoutOption {
   /** Decorative icon displayed before the label. */
   icon?: ReactNode;

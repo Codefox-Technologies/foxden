@@ -22,14 +22,11 @@ import { orgName } from "@/lib/config/org";
  * the cooldown and the day cap as options, and keeps its table, its keyed hash
  * and the session a verified code mints.
  */
-export const OTP_TTL_MS = EMAIL_OTP_POLICY.ttlMs;
-export const OTP_MAX_ATTEMPTS = EMAIL_OTP_POLICY.maxAttempts;
-export const OTP_LOCKOUT_MS = EMAIL_OTP_POLICY.lockoutMs;
-export const OTP_MAX_PER_DAY = 6;
-export const OTP_REISSUE_COOLDOWN_MS = 60_000;
+const OTP_MAX_PER_DAY = 6;
+const OTP_REISSUE_COOLDOWN_MS = 60_000;
 
 /** Pampas' policy: the suite's, with the cooldown and the day cap, and a new code starting at zero attempts (the cap is the bound). */
-export const PAMPAS_OTP_POLICY: EmailOtpPolicy = {
+const PAMPAS_OTP_POLICY: EmailOtpPolicy = {
   ...EMAIL_OTP_POLICY,
   inheritAttempts: false,
   reissueCooldownMs: OTP_REISSUE_COOLDOWN_MS,
@@ -40,7 +37,7 @@ export const PAMPAS_OTP_POLICY: EmailOtpPolicy = {
  * HMAC(APP_SECRET, `otp:${challengeId}:${code}`) — keyed and id-bound, so a
  * DB leak alone can't brute the 10^6 code space offline.
  */
-export function codeHashFor(challengeId: string, code: string): string {
+function codeHashFor(challengeId: string, code: string): string {
   return createHmac("sha256", env().APP_SECRET).update(`otp:${challengeId}:${code}`).digest("hex");
 }
 
@@ -113,7 +110,7 @@ function challengeStore(recipientId: string, onConsumed?: (tx: Tx) => Promise<vo
   };
 }
 
-export type RequestOtpResult =
+type RequestOtpResult =
   | { ok: true; expiresAt: Date; reissued: boolean }
   | { ok: false; code: "otp_locked" | "otp_limit" | "email_limited" | "mail_off"; retryAfterSeconds?: number };
 
@@ -144,7 +141,7 @@ export async function requestOtp(recipientId: string, now = new Date()): Promise
   return { ok: true, expiresAt: issued.expiresAt, reissued: true };
 }
 
-export type VerifyOtpResult =
+type VerifyOtpResult =
   | { ok: true; session: string; expiresAt: Date }
   | { ok: false; code: "otp_locked" | "otp_expired" | "otp_incorrect"; attemptsRemaining?: number; retryAfterSeconds?: number };
 
@@ -175,7 +172,7 @@ export async function verifyOtp(recipientId: string, code: string, now = new Dat
   return { ok: true, session: session.token, expiresAt: session.expiresAt };
 }
 
-export type OtpTarget =
+type OtpTarget =
   | { ok: true; recipient: { id: string; email: string }; allowedOrigins: string[] }
   | { ok: false; code: "invalid_body" | "recipient_not_found" | "recipient_expired" | "recipient_withdrawn"; allowedOrigins: string[] };
 

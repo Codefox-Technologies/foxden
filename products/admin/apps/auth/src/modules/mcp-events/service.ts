@@ -1,6 +1,6 @@
 import "server-only";
-import { and, desc, eq, getTableColumns, gt, inArray, sql } from "drizzle-orm";
-import type { InferInsertModel, SQL } from "drizzle-orm";
+import { and, eq, gt, inArray, sql } from "drizzle-orm";
+import type { InferInsertModel } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { mcpCallEvents, mcpDirectives } from "@/db/schema/mcp-events";
 import {
@@ -11,7 +11,6 @@ import {
 } from "@/db/schema/mcp-local-state";
 import { appIdentities, auditLog, identities } from "@/db/schema";
 import { newId } from "@/common/ids";
-import { cursorKey, keysetPage, type PageAt } from "@/lib/keyset";
 import {
   MCP_DIRECTIVE_CURSOR_START,
   type AppId,
@@ -22,41 +21,19 @@ import type { DirectiveState } from "@codefox/shared/contracts/mcp-events-client
 import { keyRefSpellings } from "@codefox/shared/mcp/gateway-key.ts";
 
 /**
- * The receiver + control-plane service for the fleet-wide MCP audit rail.
- *
- * Two halves live here because they read/write the same two tables and share
- * the same cursor arithmetic:
- *
- * - {@link ingestEvents} — the receiver. Idempotent by `(app, request_id)`
- *   via an `ON CONFLICT DO NOTHING` so a producer's retry lands on the same
- *   row, and a batch of 500 with two duplicates is 498 inserts, not a whole-
- *   batch failure.
- * - {@link publishDirective} + {@link readDirectives} — the control plane.
- *   Cursor assignment is a `SELECT max(cursor)` inside a transaction, then
- *   `+1` zero-padded to 20 digits. Same-tx read + write plus the unique
- *   `(app, cursor)` index means two concurrent publishes serialize rather
- *   than tie.
- *
- * The service holds no HMAC logic — that lives in the route handler
- * (`/api/mcp/events`, `/api/mcp/directives`) so a route handler test can
- * assert refusal shape without owning DB fixtures.
+ * {@link ingestEvents} is idempotent by `(app, request_id)`, so a producer's retry is not a failure. {@link
+ * publishDirective} reads `max(cursor)` and inserts in one transaction, and the unique `(app, cursor)` index
+ * stops two publishers tying. The signatures are checked in the routes.
  */
 
 type Db = NodePgDatabase<Record<string, unknown>>;
 
-export interface IngestResult {
-  /** Rows the receiver saw for the first time. */
+interface IngestResult {
   inserted: number;
-  /** Rows already present with the same (app, request_id) — treated as an
-   *  idempotent retry, not an error. */
+  /** An idempotent retry, not an error. */
   duplicates: number;
 }
 
-/**
- * Insert a batch. Every row goes through the same INSERT statement with
- * `ON CONFLICT (app, request_id) DO NOTHING`, so a mix of new and retried
- * events lands in one round-trip and reports a truthful `duplicates` count.
- */
 export async function ingestEvents(
   db: Db,
   events: McpCallEvent[],
@@ -90,34 +67,6 @@ export async function ingestEvents(
   };
 }
 
-export interface ActivityQuery {
-  app?: AppId;
-  identityRef?: string;
-  tool?: string;
-  status?: "succeeded" | "failed" | "refused";
-}
-
-/**
- * One page of `/mcp/activity`, newest first, under its filters (`lib/keyset.ts`). The page
- * is a position in the stream, never an offset, and it reads `mcp_call_events_started_idx` (migration 0044): the
- * table holds every call every assistant ever made, and sorting it whole for each page took a fifth of a second.
- */
-export async function pageActivity(db: Db, q: ActivityQuery, at: PageAt) {
-  const conditions: SQL[] = [];
-  if (q.app) conditions.push(eq(mcpCallEvents.app, q.app));
-  if (q.identityRef) conditions.push(eq(mcpCallEvents.identityRef, q.identityRef));
-  if (q.tool) conditions.push(eq(mcpCallEvents.tool, q.tool));
-  if (q.status) conditions.push(eq(mcpCallEvents.status, q.status));
-  return keysetPage({ column: mcpCallEvents.startedAt, id: mcpCallEvents.id, at }, (window) =>
-    db
-      .select({ ...getTableColumns(mcpCallEvents), cursorKey: cursorKey(mcpCallEvents.startedAt) })
-      .from(mcpCallEvents)
-      .where(and(...conditions, window.where))
-      .orderBy(...window.orderBy)
-      .limit(window.limit));
-}
-
-/** Who an activity row's `identityRef` is, when this console knows them. */
 export interface CallerIdentity {
   identityId: string;
   name: string | null;
@@ -126,11 +75,8 @@ export interface CallerIdentity {
 }
 
 /**
- * Resolve each row's `identityRef` to the identity behind it, keyed
- * `${app}:${identityRef}`. A `management` row (this console, or the foxden
- * gateway) carries the `idn_` id itself; a product row carries the product's
- * own user id, found through `app_identities.external_user_id`. A ref nobody
- * is linked to is simply absent, and the page shows it raw.
+ * Keyed `${app}:${identityRef}`. A `management` row carries the `idn_` id itself; a product row its own user
+ * id, found through `app_identities`. A ref nobody is linked to is absent, and the page shows it raw.
  */
 export async function resolveCallers(
   db: Db,
@@ -158,42 +104,16 @@ export async function resolveCallers(
 }
 
 /**
- * Per-app + per-tool aggregate for the last N hours. Small enough to compute
- * on every page load without a materialized view; if this ever isn't, a
- * 30-second refresh cache on the page is the fix, not a summary table.
- */
-/**
- * The gateway's rows in `mcp_call_events` (`recordAdminMcpCall`). A call through it is written twice, once here and
- * once by the product that ran it, with no id in common, so a total of calls counts this app's rows alone.
+ * A call through the gateway is written twice, here and by the product that ran it, with no id in common, so a
+ * total of calls counts this app's rows alone.
  */
 export const GATEWAY_APP = "management" satisfies AppId;
 
-export async function toolCallCounts(db: Db, sinceHours = 24) {
-  return db
-    .select({
-      app: mcpCallEvents.app,
-      tool: mcpCallEvents.tool,
-      total: sql<number>`count(*)::int`,
-      failed: sql<number>`count(*) filter (where status = 'failed')::int`,
-      refused: sql<number>`count(*) filter (where status = 'refused')::int`,
-    })
-    .from(mcpCallEvents)
-    .where(sql`${mcpCallEvents.startedAt} > now() - (${sinceHours}::int * interval '1 hour')`)
-    .groupBy(mcpCallEvents.app, mcpCallEvents.tool)
-    .orderBy(desc(sql`count(*)`));
-}
-
 /**
- * Publish one directive. Cursor is assigned inside the transaction as
- * `max(cursor) + 1` zero-padded — a `SELECT max` outside the transaction plus
- * two concurrent publishers would tie, and the unique `(app, cursor)` index
- * would reject one; folding that into a single transaction with an `INSERT
- * ... SELECT` serializes the max read against the insert.
- *
- * `publishedBy` is the acting admin's identity id; the actions layer resolves
- * it from the session before calling here.
+ * The cursor is `max(cursor) + 1`, assigned inside the transaction so the read is serialized with the insert.
+ * `publishedBy` is the acting admin's identity id, from the session.
  */
-export interface PublishInput {
+interface PublishInput {
   kind: McpDirective["kind"];
   app: AppId;
   keyRef?: string;
@@ -207,15 +127,9 @@ export interface PublishInput {
 export async function publishDirective(db: Db, input: PublishInput): Promise<string> {
   const id = newId("mcd");
 
-  // The publish + the admin-local apply run in one transaction. Admin is BOTH
-  // the control plane AND a producer (its own MCP server at POST /api/mcp),
-  // and it does not poll itself — so the projected state for `app='management'`
-  // has to be updated in-band with the insert. For every other app the local
-  // apply is only advisory: producers still poll and reconcile the same
-  // directive from `mcp_directives` on their next cycle, and their own
-  // migration owns their state tables. This is deliberate double-writing: the
-  // console gets a straight read of "here is what has been published, and
-  // here is what is currently in force fleet-wide" from admin's own tables.
+  // The publish and Admin's own apply are one transaction: Admin does not poll itself, so its `management` state
+  // must change with the insert. For every other app the local copy is only what the console shows; the product
+  // applies the directive itself.
   return db.transaction(async (tx) => {
     const [row] = await tx.execute<{ cursor: string }>(sql`
       INSERT INTO mcp_directives (
@@ -249,12 +163,8 @@ export async function publishDirective(db: Db, input: PublishInput): Promise<str
       reason: input.reason,
     } as McpDirective);
 
-    // The audit trail on /audit already carries every administrative act;
-    // directive publishes belong there for the same reason grants and
-    // suspensions do — "who decided this?" is answerable from one page. Same
-    // transaction so a rolled-back directive does not leave an audit row
-    // claiming it happened. `entityId` is the directive cursor so the row is
-    // greppable back to the exact directive.
+    // In the same transaction, so a rolled-back directive leaves no audit row. `entityId` is the directive's
+    // cursor.
     await tx.insert(auditLog).values({
       id: newId("aud"),
       actorIdentityId: input.publishedBy,
@@ -275,14 +185,8 @@ export async function publishDirective(db: Db, input: PublishInput): Promise<str
   });
 }
 
-/**
- * Reconcile one directive against the admin-local state tables.
- *
- * Also exported for a hypothetical replay tool — a state table that has
- * drifted from `mcp_directives` can be rebuilt by walking the stream and
- * calling this per row.
- */
-export async function applyDirectiveToLocalState(db: Db, directive: McpDirective): Promise<void> {
+/** Exported so a drifted state table can be rebuilt by walking the stream. */
+async function applyDirectiveToLocalState(db: Db, directive: McpDirective): Promise<void> {
   switch (directive.kind) {
     case "key.disable":
       await db
@@ -298,9 +202,8 @@ export async function applyDirectiveToLocalState(db: Db, directive: McpDirective
         });
       return;
     case "key.enable":
-      // The gateway's old (`suite-gateway`) and new spellings are one key, as
-      // each product's rail reads them: enabling either clears both here too,
-      // so the console never shows a park the product no longer holds.
+      // The gateway's old (`suite-gateway`) and new spellings are one key: enabling either clears both, so the
+      // console never shows a park the product no longer holds.
       await db
         .delete(mcpDisabledKeys)
         .where(
@@ -373,15 +276,19 @@ export async function applyDirectiveToLocalState(db: Db, directive: McpDirective
   }
 }
 
-/**
- * The state read admin's own MCP endpoint does before dispatching a tool.
- * One query joining nothing — indexed lookups on each of four small tables.
- * Same shape a producer builds in its own directive-state module, so the
- * `shouldRefuseMcpCall` boolean arithmetic is one function fleet-wide.
- */
+/** The same shape a product builds, so `shouldRefuseMcpCall` is one function everywhere. */
 export async function readAdminDirectiveState(
   db: Db,
-  input: { keyRef: string; identityRef: string; tool: string },
+  input: {
+    keyRef: string;
+    identityRef: string;
+    tool: string;
+    /**
+     * The same tool's other recorded name, whose calls count toward its cap: the gateway checks
+     * `admin_list_people`, and Admin's hooks record `list_people`.
+     */
+    alsoRecordedAs?: string;
+  },
 ): Promise<DirectiveState> {
   const app: AppId = "management";
   const [keyRow] = await db
@@ -419,10 +326,12 @@ export async function readAdminDirectiveState(
       .where(
         and(
           eq(mcpCallEvents.app, app),
-          eq(mcpCallEvents.tool, input.tool),
+          inArray(mcpCallEvents.tool, input.alsoRecordedAs ? [input.tool, input.alsoRecordedAs] : [input.tool]),
           eq(mcpCallEvents.identityRef, input.identityRef),
           sql`${mcpCallEvents.startedAt} > now() - interval '1 day'`,
           sql`${mcpCallEvents.status} <> 'refused'`,
+          // A query that did not run, because another record type in it was refused.
+          sql`${mcpCallEvents.errorCode} IS DISTINCT FROM 'not_run'`,
         ),
       );
     toolCallsToday = count?.n ?? 0;
@@ -437,12 +346,7 @@ export async function readAdminDirectiveState(
   };
 }
 
-/**
- * Direct-insert for admin's own MCP calls. Bypasses the outbox — admin IS
- * the receiver, so an HTTP hop to itself would be one round-trip of pure
- * ceremony. Same idempotency guarantee as the receiver: `(app, request_id)`
- * with `ON CONFLICT DO NOTHING`.
- */
+/** No outbox: Admin IS the receiver. The same `(app, request_id)` idempotency. */
 export async function recordAdminMcpCall(db: Db, event: McpCallEvent): Promise<void> {
   await db
     .insert(mcpCallEvents)
@@ -463,10 +367,7 @@ export async function recordAdminMcpCall(db: Db, event: McpCallEvent): Promise<v
     .onConflictDoNothing({ target: [mcpCallEvents.app, mcpCallEvents.requestId] });
 }
 
-/**
- * Producer poll. Returns directives with cursor > `since` for the given app,
- * ordered ascending so the consumer can apply them in publish order.
- */
+/** Ascending, so the consumer applies them in publish order. */
 export async function readDirectives(
   db: Db,
   app: AppId,
@@ -483,13 +384,8 @@ export async function readDirectives(
   return rows.map(rowToDirective);
 }
 
-/** The console's "recent controls" read on the /mcp/controls page. */
-export async function listRecentDirectives(db: Db, limit = 50) {
-  return db
-    .select()
-    .from(mcpDirectives)
-    .orderBy(desc(mcpDirectives.publishedAt))
-    .limit(limit);
+export async function listDirectives(db: Db) {
+  return db.select().from(mcpDirectives).orderBy(mcpDirectives.app, mcpDirectives.cursor);
 }
 
 function rowToDirective(r: {

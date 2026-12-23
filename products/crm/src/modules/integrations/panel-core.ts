@@ -22,22 +22,18 @@ import { mailDirection } from "@/modules/integrations/google/draft-retraction";
 import { moveLeadForSyncedEmail, teamSenders } from "@/modules/leads/outreach";
 
 /**
- * The record panel's four reads and its import (messages, events, signals, import), once,
- * for every mailbox provider, with no Next.js in the way: the routes in `panel-routes.ts` and the
- * mailbox MCP tools both call these. `/api/integrations/google/*` and
- * `/api/integrations/microsoft/*` are each a line over these, so a person
- * whose mail is in Outlook gets exactly the panel, the import and the ledger
- * claim a Gmail user gets.
+ * One implementation for every mailbox provider, with no Next.js in the way: the routes in
+ * `panel-routes.ts` and the mailbox MCP tools both call these.
  */
 export interface PanelProvider {
-  /** Whether the provider is on at all (mock counts). */
+  /** Mock counts. */
   enabled(): boolean;
   /** The 503 body when it is not. */
   offError: string;
   searchMessages(tx: DbOrTx, userId: string, opts: SearchMessagesOpts): Promise<MessagePage>;
   searchEvents(tx: DbOrTx, userId: string, opts: SearchEventsOpts): Promise<CalendarEvent[]>;
   relationshipSignals(tx: DbOrTx, userId: string, subjectKey: string, people: GooglePerson[]): Promise<RelationshipSignals>;
-  /** The real provider: the mock has no directory. */
+  /** The mock has no directory. */
   hasDirectory(): boolean;
   importContactPhotos(tx: DbOrTx, userId: string): Promise<number>;
   /** The provider's "this person has not connected" error. */
@@ -50,14 +46,13 @@ export interface PanelProvider {
   messageIdField: string;
 }
 
-/** A record the panel is about: exactly one of the three. */
-export interface PanelSubject {
+/** Exactly one of the three. */
+interface PanelSubject {
   dealId?: string | null;
   leadId?: string | null;
   contactId?: string | null;
 }
 
-/** What a panel read answers: the HTTP status the route sends and its body. */
 export interface PanelAnswer {
   status: number;
   body: Record<string, unknown>;
@@ -66,7 +61,7 @@ export interface PanelAnswer {
 const NOT_CONNECTED: PanelAnswer = { status: 409, body: { error: "not_connected" } };
 const NO_SUBJECT: PanelAnswer = { status: 400, body: { error: "dealId, leadId or contactId required" } };
 
-/** The person's messages with the record's people, newest first, 25 a page. */
+/** Newest first, 25 a page. */
 export async function panelMessages(p: PanelProvider, userId: string, subject: PanelSubject, opts: { query?: string | null; skip?: number }): Promise<PanelAnswer> {
   if (!p.enabled()) return { status: 503, body: { error: p.offError } };
   try {
@@ -81,7 +76,6 @@ export async function panelMessages(p: PanelProvider, userId: string, subject: P
   }
 }
 
-/** The person's calendar events with the record's people in the next 30 days, five at most. */
 export async function panelEvents(p: PanelProvider, userId: string, subject: PanelSubject): Promise<PanelAnswer> {
   if (!p.enabled()) return { status: 503, body: { error: p.offError } };
   try {
@@ -96,7 +90,6 @@ export async function panelEvents(p: PanelProvider, userId: string, subject: Pan
   }
 }
 
-/** How warm the relationship reads from the person's own mail and calendar. */
 export async function panelSignals(p: PanelProvider, userId: string, subject: PanelSubject): Promise<PanelAnswer> {
   if (!p.enabled()) return { status: 503, body: { error: p.offError } };
   try {
@@ -112,13 +105,9 @@ export async function panelSignals(p: PanelProvider, userId: string, subject: Pa
 }
 
 /**
- * Import one message onto a timeline as an activity: a deal's
- * timeline (dealId), or a lead's / contact's contact timeline. The message is
- * re-fetched server-side (never trusted from the caller). Imports share the
- * `google_synced_items` ledger with the background auto-sync, keyed on the RFC
- * Message-ID: a message already on this contact's timeline (imported before, or
- * pulled by the sync, from either provider) is never duplicated: a deal import
- * of such a message just links the existing entry to the deal.
+ * The message is re-fetched server-side, never trusted from the caller. Imports share the
+ * `google_synced_items` ledger with the background sync, keyed on the RFC Message-ID, so a message is
+ * never duplicated: a deal import of one already there just links the entry to the deal.
  */
 export async function panelImport(
   p: PanelProvider,
@@ -128,9 +117,7 @@ export async function panelImport(
   if (!p.enabled()) return { status: 503, body: { error: p.offError } };
   const { dealId, leadId, contactId, messageId } = input;
   if (!dealId && !leadId && !contactId) return NO_SUBJECT;
-  // Resolve the subject: a deal (activity on the deal), a lead (activity on the
-  // lead's contact), or a contact directly. `people` scopes the server-side
-  // message lookup either way.
+  // A deal, a lead's contact, or a contact directly. `people` scopes the server-side message lookup.
   let subject: { contactId: string; dealId: string | null };
   let people;
   if (dealId) {
@@ -154,7 +141,6 @@ export async function panelImport(
   }
 
   try {
-    // Look the message up in the first pages of the people-scoped search.
     let message = null;
     for (let skip = 0; skip <= 75 && !message; skip += 25) {
       const page = await p.searchMessages(db, userId, { people, skip, limit: 25 });
@@ -163,8 +149,7 @@ export async function panelImport(
     }
     if (!message) return { status: 404, body: { error: "message not found" } };
 
-    // Same ledger key the auto-sync uses (RFC Message-ID, per contact): claim
-    // it so the two writers can't double-post the same email to one timeline.
+    // The ledger key the auto-sync uses: claim it so the two writers can't double-post the same email.
     const externalId = message.messageIdHeader ?? `${p.idPrefix}:${message.id}`;
     const team = await teamSenders(db);
     const direction = mailDirection(message.from.email, null, team);
@@ -185,8 +170,6 @@ export async function panelImport(
         })
         .returning({ id: googleSyncedItems.id });
 
-      // The ledger row to point at the activity: the one just claimed, or the
-      // one that was already there.
       let ledgerId = claimed?.id ?? null;
 
       if (!claimed) {
@@ -204,23 +187,18 @@ export async function panelImport(
         ledgerId = row?.id ?? null;
 
         if (row?.activityId) {
-          // Already on this contact's timeline. Don't write a twin; a deal import
-          // just links the existing entry to the deal (sync rows carry dealId: null).
+          // Already on this contact's timeline: don't write a twin; a deal import just links it to the deal.
           if (subject.dealId) {
             await tx.update(activities).set({ dealId: subject.dealId }).where(eq(activities.id, row.activityId));
           }
           return { activityId: row.activityId, duplicate: true };
         }
 
-        // A ledger row with no activity is a TOMBSTONE, not a duplicate: either
-        // `scripts/retract-synced-drafts.ts` cleared the pointer, or somebody
-        // deleted the note from the timeline. The tombstone exists to stop the
-        // BACKGROUND sync re-writing it (auto-sync-core's `shouldRerecord`); a
-        // person pressing Import is the one act that should be allowed to undo
-        // it, so fall through and record it against the ledger row already there.
+        // A ledger row with no activity is a TOMBSTONE, not a duplicate: it stops the BACKGROUND sync re-writing
+        // it (`shouldRerecord`). A person pressing Import may undo it, so record against that row.
         if (row === undefined) {
-          // Neither claimed nor found: another request took the row and rolled
-          // back between the insert and this read. Nothing to attach to.
+          // Neither claimed nor found: another request took the row and rolled back in between. Nothing to attach
+          // to.
           return { activityId: null, duplicate: true };
         }
       }
@@ -241,14 +219,13 @@ export async function panelImport(
           [p.messageIdField]: message!.id,
           messageIdHeader: message!.messageIdHeader ?? null,
           webLink: message!.webLink ?? null,
-          // The keys the background sync writes, so the funnel reads both
-          // kinds of mail note alike.
+          // The keys the background sync writes, so the funnel reads both kinds of mail note alike.
           ...(direction ? { direction } : {}),
           autoReply: message!.autoReply === true,
         },
       });
-      // The import claims the ledger key the sync would have, so the sync will
-      // never record this message: it moves the lead here, as the sync would.
+      // The import claims the key the sync would have, so the sync will never record this message: it moves the
+      // lead here, as the sync would.
       const [person] = await tx
         .select({ email: contacts.email })
         .from(contacts)

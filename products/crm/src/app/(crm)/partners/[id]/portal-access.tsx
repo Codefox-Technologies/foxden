@@ -38,11 +38,14 @@ const STATE_TONE = {
 
 export async function PortalAccessCard({
   partnerId,
+  active,
   accounts,
   defaultEmail,
   defaultName,
 }: {
   partnerId: string;
+  /** Whether the partnership is Active: nobody is let in before, so the dialog says that instead of asking for a name. */
+  active: boolean;
   accounts: PortalAccount[];
   defaultEmail: string | null;
   defaultName: string | null;
@@ -78,12 +81,16 @@ export async function PortalAccessCard({
           />
         </Popup>
         <Popup variant="link" label={inviteLabel} title={inviteLabel} description={t("staff.subtitle")}>
-          <PortalInviteForm
-            partnerId={partnerId}
-            defaultEmail={defaultEmail ?? ""}
-            defaultName={defaultName ?? ""}
-            hasAccounts={accounts.length > 0}
-          />
+          {active ? (
+            <PortalInviteForm
+              partnerId={partnerId}
+              defaultEmail={defaultEmail ?? ""}
+              defaultName={defaultName ?? ""}
+              hasAccounts={accounts.length > 0}
+            />
+          ) : (
+            <p className="text-sm leading-relaxed">{t("staff.errors.partner_not_active")}</p>
+          )}
         </Popup>
         </>
       }

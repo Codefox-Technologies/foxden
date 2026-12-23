@@ -1,0 +1,2732 @@
+{
+  "format": "workspace.config.v1",
+  "template": {
+    "key": "orders",
+    "name": "Order management",
+    "version": "2.0.0",
+    "description": "Orders from quote to cash with the stock behind them. Orders carry lines, credit, discount and stock holds before confirmation, partial fulfilments with tracking and a delivery note, and invoice references with payments against them. A product catalogue holds prices and reorder points; stock levels per location come from a ledger of movements (receipts, shipments, returns, adjustments, transfers), so a shipment takes stock out and a goods receipt puts it back. Purchase orders to suppliers go through approval from £1,000 and their PDF, and customers follow their orders, invoices and returns in the portal. Money on orders and invoices is kept in whole pence; purchasing totals are in pounds.",
+    "summary": "An order management system: orders with credit and stock holds, a stock ledger, fulfilment, returns, invoices, payments and purchasing.",
+    "category": "operations",
+    "icon": "package",
+    "colour": "clay"
+  },
+  "types": [
+    {
+      "key": "customer",
+      "name": "Customer",
+      "numberPrefix": "CUS",
+      "fields": [
+        {"key": "account_no", "name": "Account no.", "type": "text", "unique": true, "position": 0},
+        {
+          "key": "payment_terms",
+          "name": "Payment terms",
+          "type": "select",
+          "options": {"choices": [{"label": "Account", "colour": "moss"}, {"label": "COD", "colour": "plum"}]},
+          "position": 1
+        },
+        {"key": "credit_limit", "name": "Credit limit (pence)", "type": "number", "position": 2},
+        {"key": "billing_address", "name": "Billing address", "type": "long_text", "position": 3},
+        {"key": "delivery_address", "name": "Delivery address", "type": "long_text", "position": 4},
+        {"key": "email", "name": "Accounts email", "type": "email", "position": 5}
+      ]
+    },
+    {
+      "key": "order",
+      "name": "Order",
+      "numberPrefix": "SO",
+      "fields": [
+        {"key": "owner", "name": "Owner", "type": "person", "position": 0},
+        {"key": "customer", "name": "Customer", "type": "text", "position": 1},
+        {
+          "key": "customer_record",
+          "name": "Customer record",
+          "type": "link",
+          "options": {"target": "customer", "many": false},
+          "position": 2
+        },
+        {"key": "contact", "name": "Contact", "type": "text", "position": 3},
+        {
+          "key": "quote_ref",
+          "name": "Fennec quote",
+          "type": "text",
+          "unique": true,
+          "description": "The quote the order came from.",
+          "position": 4
+        },
+        {"key": "customer_po", "name": "Customer PO", "type": "text", "position": 5},
+        {
+          "key": "path",
+          "name": "Path",
+          "type": "select",
+          "options": {"choices": [{"label": "PO", "colour": "sky"}, {"label": "Pro-forma", "colour": "sand"}]},
+          "position": 6
+        },
+        {
+          "key": "payment_terms",
+          "name": "Payment terms",
+          "type": "select",
+          "options": {"choices": [{"label": "Account", "colour": "moss"}, {"label": "COD", "colour": "plum"}]},
+          "position": 7
+        },
+        {"key": "over_credit_limit", "name": "Over credit limit", "type": "checkbox", "position": 8},
+        {"key": "discount_pct", "name": "Discount %", "type": "number", "position": 9},
+        {
+          "key": "total",
+          "name": "Total (pence)",
+          "type": "number",
+          "description": "Whole minor units, as Fennec keeps money.",
+          "position": 10
+        },
+        {
+          "key": "currency",
+          "name": "Currency",
+          "type": "select",
+          "default": "GBP",
+          "options": {"choices": [{"label": "GBP"}, {"label": "EUR"}, {"label": "ZAR"}, {"label": "USD"}]},
+          "position": 11
+        },
+        {"key": "order_date", "name": "Order date", "type": "date", "position": 12},
+        {"key": "requested_date", "name": "Requested delivery", "type": "date", "position": 13},
+        {"key": "promised_date", "name": "Promised delivery", "type": "date", "position": 14},
+        {
+          "key": "dispatch_branch",
+          "name": "Dispatch branch",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "North", "colour": "sky"},
+              {"label": "South", "colour": "sand"},
+              {"label": "East", "colour": "teal"},
+              {"label": "West", "colour": "plum"}
+            ]
+          },
+          "position": 15
+        },
+        {
+          "key": "delivery_method",
+          "name": "Delivery method",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Courier", "colour": "sky"},
+              {"label": "Own vehicle", "colour": "indigo"},
+              {"label": "Collection", "colour": "grey"}
+            ]
+          },
+          "position": 16
+        },
+        {
+          "key": "invoicing_policy",
+          "name": "Invoicing",
+          "type": "select",
+          "options": {"choices": [{"label": "On order", "colour": "indigo"}, {"label": "On delivery", "colour": "teal"}]},
+          "position": 17
+        },
+        {"key": "ship_complete", "name": "Ship complete", "type": "checkbox", "position": 18},
+        {
+          "key": "corsac_document",
+          "name": "Corsac document",
+          "type": "text",
+          "unique": true,
+          "description": "The PO or contract sent for signature.",
+          "position": 19
+        },
+        {
+          "key": "po_signed",
+          "name": "PO signed",
+          "type": "checkbox",
+          "description": "Set when the signed PO comes back: a person then confirms.",
+          "position": 20
+        },
+        {"key": "po_document", "name": "PO / pro-forma", "type": "file", "position": 21},
+        {"key": "erp_status", "name": "ERP status", "type": "text", "position": 22},
+        {"key": "erp_order_no", "name": "ERP order no.", "type": "text", "position": 23},
+        {"key": "needs_service", "name": "Service-to-check hand-off", "type": "checkbox", "position": 24},
+        {"key": "confirmed_on", "name": "Confirmed", "type": "date", "position": 25},
+        {"key": "delivered_on", "name": "Delivered", "type": "date", "position": 26},
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "default": "draft",
+          "stages": [
+            {"key": "draft", "label": "Draft", "category": "open", "colour": "grey", "position": 0},
+            {"key": "credit_check", "label": "Credit check", "category": "waiting", "colour": "sand", "position": 1},
+            {"key": "confirmed", "label": "Confirmed", "category": "open", "colour": "sky", "position": 2},
+            {"key": "in_fulfilment", "label": "In fulfilment", "category": "open", "colour": "indigo", "position": 3},
+            {"key": "to_bill", "label": "To bill", "category": "open", "colour": "teal", "position": 4},
+            {"key": "completed", "label": "Completed", "category": "done", "colour": "moss", "position": 5},
+            {"key": "on_hold", "label": "On hold", "category": "waiting", "colour": "plum", "position": 6},
+            {"key": "exception", "label": "Exception", "category": "open", "colour": "rose", "position": 7},
+            {"key": "cancelled", "label": "Cancelled", "category": "cancelled", "colour": "grey", "position": 8}
+          ],
+          "position": 27
+        },
+        {
+          "key": "lines",
+          "name": "Lines",
+          "type": "link",
+          "options": {"target": "order_line", "inverseOf": "order"},
+          "position": 28
+        },
+        {
+          "key": "fulfilments",
+          "name": "Fulfilments",
+          "type": "link",
+          "options": {"target": "fulfilment", "inverseOf": "order"},
+          "position": 29
+        },
+        {
+          "key": "invoices",
+          "name": "Invoices",
+          "type": "link",
+          "options": {"target": "invoice", "inverseOf": "order"},
+          "position": 30
+        },
+        {
+          "key": "qty_ordered",
+          "name": "Qty ordered",
+          "type": "rollup",
+          "options": {"via": "lines", "sourceField": "qty", "agg": "sum"},
+          "position": 31
+        },
+        {
+          "key": "qty_delivered",
+          "name": "Qty delivered",
+          "type": "rollup",
+          "options": {"via": "fulfilments", "sourceField": "qty", "agg": "sum"},
+          "position": 32
+        },
+        {
+          "key": "billed",
+          "name": "Billed (pence)",
+          "type": "rollup",
+          "options": {"via": "invoices", "sourceField": "amount", "agg": "sum"},
+          "position": 33
+        },
+        {
+          "key": "pct_delivered",
+          "name": "% delivered",
+          "type": "formula",
+          "options": {"formula": "{qty_delivered} / {qty_ordered} * 100"},
+          "position": 34
+        },
+        {
+          "key": "pct_billed",
+          "name": "% billed",
+          "type": "formula",
+          "options": {"formula": "{billed} / {total} * 100"},
+          "position": 35
+        },
+        {
+          "key": "on_time",
+          "name": "On time",
+          "type": "formula",
+          "options": {"formula": "IF(ISBLANK({delivered_on}), BLANK(), IF(DAYS({promised_date}, {delivered_on}) >= 0, 100, 0))"},
+          "position": 36
+        },
+        {
+          "key": "cycle_days",
+          "name": "Days to deliver",
+          "type": "formula",
+          "options": {"formula": "DAYS({delivered_on}, {confirmed_on})"},
+          "position": 37
+        },
+        {
+          "key": "otif",
+          "name": "On time in full",
+          "type": "formula",
+          "options": {
+            "formula": "IF(ISBLANK({delivered_on}), BLANK(), IF(AND(DAYS({promised_date}, {delivered_on}) >= 0, {qty_delivered} >= {qty_ordered}), 100, 0))"
+          },
+          "position": 38
+        },
+        {
+          "key": "hold_reason",
+          "name": "Hold reason",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Credit", "colour": "rose"},
+              {"label": "Stock", "colour": "clay"},
+              {"label": "Customer request", "colour": "sky"}
+            ]
+          },
+          "position": 39
+        },
+        {
+          "key": "short_lines",
+          "name": "Lines short of stock",
+          "type": "rollup",
+          "description": "Lines asking for more than the stock on hand.",
+          "options": {"via": "lines", "agg": "sum", "sourceField": "short"},
+          "position": 40
+        },
+        {
+          "key": "returns",
+          "name": "Returns",
+          "type": "link",
+          "options": {"target": "return", "inverseOf": "order"},
+          "position": 41
+        }
+      ]
+    },
+    {
+      "key": "order_line",
+      "name": "Order line",
+      "numberPrefix": "OL",
+      "fields": [
+        {"key": "order", "name": "Order", "type": "link", "options": {"target": "order"}, "position": 0},
+        {
+          "key": "order_name",
+          "name": "Order name",
+          "type": "lookup",
+          "options": {"via": "order", "sourceField": "title"},
+          "position": 1
+        },
+        {"key": "product", "name": "Product code", "type": "text", "position": 2},
+        {"key": "qty", "name": "Qty", "type": "number", "position": 3},
+        {
+          "key": "unit",
+          "name": "Unit",
+          "type": "select",
+          "options": {"choices": [{"label": "each"}, {"label": "box"}, {"label": "kit"}, {"label": "hour"}]},
+          "position": 4
+        },
+        {"key": "unit_price", "name": "Unit price (pence)", "type": "number", "position": 5},
+        {"key": "discount_pct", "name": "Discount %", "type": "number", "position": 6},
+        {
+          "key": "line_total",
+          "name": "Line total (pence)",
+          "type": "formula",
+          "options": {"formula": "ROUND({qty} * {unit_price} * (100 - {discount_pct}) / 100)"},
+          "position": 7
+        },
+        {"key": "requested_date", "name": "Requested", "type": "date", "position": 8},
+        {
+          "key": "fulfilment_lines",
+          "name": "Delivered on",
+          "type": "link",
+          "options": {"target": "fulfilment_line", "inverseOf": "order_line"},
+          "position": 9
+        },
+        {
+          "key": "qty_fulfilled",
+          "name": "Qty fulfilled",
+          "type": "rollup",
+          "options": {"via": "fulfilment_lines", "sourceField": "qty", "agg": "sum"},
+          "position": 10
+        },
+        {
+          "key": "product_record",
+          "name": "Product record",
+          "type": "link",
+          "description": "The product in the catalogue (stock and prices).",
+          "options": {"target": "product", "many": false},
+          "position": 11
+        },
+        {
+          "key": "on_hand",
+          "name": "On hand",
+          "type": "lookup",
+          "options": {"via": "product_record", "sourceField": "on_hand"},
+          "position": 12
+        },
+        {
+          "key": "stocked",
+          "name": "Stocked",
+          "type": "lookup",
+          "options": {"via": "product_record", "sourceField": "stocked"},
+          "position": 13
+        },
+        {
+          "key": "short",
+          "name": "Short",
+          "type": "formula",
+          "description": "1 when a stocked product's line asks for more than is on hand.",
+          "options": {"formula": "IF({stocked}, IF({qty} > {on_hand}, 1, 0), 0)"},
+          "position": 14
+        }
+      ]
+    },
+    {
+      "key": "fulfilment",
+      "name": "Fulfilment",
+      "numberPrefix": "DN",
+      "fields": [
+        {"key": "order", "name": "Order", "type": "link", "options": {"target": "order"}, "position": 0},
+        {
+          "key": "order_name",
+          "name": "Order name",
+          "type": "lookup",
+          "options": {"via": "order", "sourceField": "title"},
+          "position": 1
+        },
+        {"key": "qty", "name": "Qty delivered", "type": "number", "position": 2},
+        {
+          "key": "kind",
+          "name": "Kind",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Shipment", "colour": "sky"},
+              {"label": "Delivery", "colour": "indigo"},
+              {"label": "Service delivery", "colour": "teal"}
+            ]
+          },
+          "position": 3
+        },
+        {"key": "dispatched_on", "name": "Dispatched", "type": "date", "position": 4},
+        {"key": "tracking", "name": "Tracking", "type": "text", "position": 5},
+        {"key": "proof", "name": "Proof of delivery", "type": "file", "position": 6}
+      ]
+    },
+    {
+      "key": "fulfilment_line",
+      "name": "Fulfilment line",
+      "numberPrefix": "DL",
+      "allowedParents": ["fulfilment"],
+      "fields": [
+        {
+          "key": "order_line",
+          "name": "Order line",
+          "type": "link",
+          "options": {"target": "order_line", "many": false},
+          "position": 0
+        },
+        {
+          "key": "line_name",
+          "name": "Line name",
+          "type": "lookup",
+          "options": {"via": "order_line", "sourceField": "title"},
+          "position": 1
+        },
+        {"key": "qty", "name": "Qty", "type": "number", "position": 2},
+        {
+          "key": "ship_from",
+          "name": "Ship from",
+          "type": "link",
+          "description": "The stock level it leaves (a stock movement is made).",
+          "options": {"target": "stock_item", "many": false},
+          "position": 3
+        }
+      ]
+    },
+    {
+      "key": "invoice",
+      "name": "Invoice reference",
+      "numberPrefix": "INV",
+      "fields": [
+        {"key": "order", "name": "Order", "type": "link", "options": {"target": "order"}, "position": 0},
+        {
+          "key": "order_name",
+          "name": "Order name",
+          "type": "lookup",
+          "options": {"via": "order", "sourceField": "title"},
+          "position": 1
+        },
+        {"key": "amount", "name": "Amount (pence)", "type": "number", "position": 2},
+        {"key": "invoice_date", "name": "Invoiced", "type": "date", "position": 3},
+        {"key": "erp_invoice_no", "name": "ERP invoice no.", "type": "text", "position": 4},
+        {
+          "key": "state",
+          "name": "Payment",
+          "type": "status",
+          "stages": [
+            {"key": "open", "label": "Open", "category": "open", "colour": "sky", "position": 0},
+            {"key": "part_paid", "label": "Part paid", "category": "open", "colour": "sand", "position": 1},
+            {"key": "paid", "label": "Paid", "category": "done", "colour": "moss", "position": 2},
+            {"key": "void", "label": "Void", "category": "cancelled", "colour": "grey", "position": 3}
+          ],
+          "position": 5
+        },
+        {"key": "due_date", "name": "Due", "type": "date", "position": 6},
+        {
+          "key": "payments",
+          "name": "Payments",
+          "type": "link",
+          "options": {"target": "payment", "inverseOf": "invoice"},
+          "position": 7
+        },
+        {
+          "key": "paid",
+          "name": "Paid (pence)",
+          "type": "rollup",
+          "options": {"via": "payments", "agg": "sum", "sourceField": "amount"},
+          "position": 8
+        },
+        {
+          "key": "balance",
+          "name": "Balance (pence)",
+          "type": "formula",
+          "options": {"formula": "{amount} - IF(ISBLANK({paid}), 0, {paid})"},
+          "position": 9
+        }
+      ]
+    },
+    {
+      "key": "service_job",
+      "name": "Service job",
+      "numberPrefix": "SJ",
+      "fields": [
+        {"key": "order", "name": "Order", "type": "link", "options": {"target": "order"}, "position": 0},
+        {
+          "key": "order_name",
+          "name": "Order name",
+          "type": "lookup",
+          "options": {"via": "order", "sourceField": "title"},
+          "position": 1
+        },
+        {"key": "due", "name": "Due", "type": "date", "position": 2}
+      ]
+    },
+    {
+      "key": "product",
+      "name": "Product",
+      "numberPrefix": "PRD",
+      "fields": [
+        {"key": "sku", "name": "SKU", "type": "text", "unique": true, "position": 0},
+        {
+          "key": "category",
+          "name": "Category",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Instruments", "colour": "indigo"},
+              {"label": "Consumables", "colour": "teal"},
+              {"label": "Spares", "colour": "clay"},
+              {"label": "Services", "colour": "plum"},
+              {"label": "Packaging", "colour": "grey"}
+            ]
+          },
+          "position": 1
+        },
+        {
+          "key": "unit",
+          "name": "Unit",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "each", "colour": "grey"},
+              {"label": "box", "colour": "sky"},
+              {"label": "kit", "colour": "indigo"},
+              {"label": "hour", "colour": "plum"}
+            ]
+          },
+          "position": 2
+        },
+        {"key": "list_price", "name": "List price", "type": "currency", "options": {"currency": "GBP"}, "position": 3},
+        {
+          "key": "cost",
+          "name": "Cost",
+          "type": "currency",
+          "description": "What it costs us. Pricing sees it.",
+          "options": {"currency": "GBP"},
+          "position": 4
+        },
+        {
+          "key": "stocked",
+          "name": "Stocked",
+          "type": "checkbox",
+          "description": "Held in stock (services aren't).",
+          "position": 5
+        },
+        {
+          "key": "reorder_point",
+          "name": "Reorder at",
+          "type": "number",
+          "description": "Order more when total stock falls to this.",
+          "position": 6
+        },
+        {"key": "reorder_qty", "name": "Order in", "type": "number", "position": 7},
+        {
+          "key": "preferred_supplier",
+          "name": "Preferred supplier",
+          "type": "link",
+          "options": {"target": "supplier", "many": false},
+          "position": 8
+        },
+        {
+          "key": "supplier_name",
+          "name": "Supplier",
+          "type": "lookup",
+          "options": {"via": "preferred_supplier", "sourceField": "title"},
+          "position": 9
+        },
+        {
+          "key": "stock_items",
+          "name": "Stock levels",
+          "type": "link",
+          "options": {"target": "stock_item", "inverseOf": "product"},
+          "position": 10
+        },
+        {
+          "key": "on_hand",
+          "name": "On hand",
+          "type": "rollup",
+          "options": {"via": "stock_items", "agg": "sum", "sourceField": "on_hand"},
+          "position": 11
+        },
+        {
+          "key": "po_lines",
+          "name": "Purchase order lines",
+          "type": "link",
+          "options": {"target": "po_line", "inverseOf": "product"},
+          "position": 12
+        },
+        {
+          "key": "on_order",
+          "name": "On order",
+          "type": "rollup",
+          "options": {"via": "po_lines", "agg": "sum", "sourceField": "outstanding"},
+          "position": 13
+        },
+        {
+          "key": "reorder",
+          "name": "Stock",
+          "type": "formula",
+          "options": {"formula": "IF(NOT({stocked}), \"Not stocked\", IF({on_hand} <= {reorder_point}, \"Reorder\", \"OK\"))"},
+          "position": 14
+        },
+        {"key": "description", "name": "Description", "type": "long_text", "position": 15}
+      ]
+    },
+    {
+      "key": "location",
+      "name": "Location",
+      "numberPrefix": "LOC",
+      "fields": [
+        {
+          "key": "kind",
+          "name": "Kind",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Warehouse", "colour": "indigo"},
+              {"label": "Shop", "colour": "teal"},
+              {"label": "Van", "colour": "clay"}
+            ]
+          },
+          "position": 0
+        },
+        {"key": "address", "name": "Address", "type": "text", "position": 1},
+        {
+          "key": "stock_items",
+          "name": "Stock levels",
+          "type": "link",
+          "options": {"target": "stock_item", "inverseOf": "location"},
+          "position": 2
+        },
+        {
+          "key": "lines",
+          "name": "Products held",
+          "type": "rollup",
+          "options": {"via": "stock_items", "agg": "count", "sourceField": null},
+          "position": 3
+        }
+      ]
+    },
+    {
+      "key": "stock_item",
+      "name": "Stock level",
+      "numberPrefix": "STK",
+      "fields": [
+        {
+          "key": "product",
+          "name": "Product",
+          "type": "link",
+          "options": {"target": "product", "many": false},
+          "position": 0
+        },
+        {
+          "key": "product_name",
+          "name": "Product name",
+          "type": "lookup",
+          "options": {"via": "product", "sourceField": "title"},
+          "position": 1
+        },
+        {
+          "key": "sku",
+          "name": "SKU",
+          "type": "lookup",
+          "options": {"via": "product", "sourceField": "sku"},
+          "position": 2
+        },
+        {
+          "key": "location",
+          "name": "Location",
+          "type": "link",
+          "options": {"target": "location", "many": false},
+          "position": 3
+        },
+        {
+          "key": "location_name",
+          "name": "Location name",
+          "type": "lookup",
+          "options": {"via": "location", "sourceField": "title"},
+          "position": 4
+        },
+        {"key": "bin", "name": "Bin", "type": "text", "position": 5},
+        {"key": "min_qty", "name": "Minimum here", "type": "number", "position": 6},
+        {
+          "key": "movements",
+          "name": "Movements",
+          "type": "link",
+          "options": {"target": "movement", "inverseOf": "stock_item"},
+          "position": 7
+        },
+        {
+          "key": "on_hand",
+          "name": "On hand",
+          "type": "rollup",
+          "options": {"via": "movements", "agg": "sum", "sourceField": "signed_qty"},
+          "position": 8
+        },
+        {
+          "key": "level",
+          "name": "Level",
+          "type": "formula",
+          "options": {
+            "formula": "IF(ISBLANK({on_hand}), \"Empty\", IF({on_hand} <= 0, \"Empty\", IF({on_hand} <= {min_qty}, \"Low\", \"OK\")))"
+          },
+          "position": 9
+        }
+      ]
+    },
+    {
+      "key": "movement",
+      "name": "Stock movement",
+      "numberPrefix": "MOV",
+      "fields": [
+        {
+          "key": "stock_item",
+          "name": "Stock level",
+          "type": "link",
+          "options": {"target": "stock_item", "many": false},
+          "position": 0
+        },
+        {
+          "key": "item_name",
+          "name": "Stock level name",
+          "type": "lookup",
+          "options": {"via": "stock_item", "sourceField": "title"},
+          "position": 1
+        },
+        {
+          "key": "kind",
+          "name": "Kind",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Receipt", "colour": "moss"},
+              {"label": "Shipment", "colour": "sky"},
+              {"label": "Return", "colour": "teal"},
+              {"label": "Adjustment", "colour": "sand"},
+              {"label": "Transfer in", "colour": "indigo"},
+              {"label": "Transfer out", "colour": "plum"},
+              {"label": "Write-off", "colour": "rose"}
+            ]
+          },
+          "position": 2
+        },
+        {
+          "key": "qty",
+          "name": "Qty",
+          "type": "number",
+          "description": "Always the quantity moved; the kind says which way. An adjustment may be negative.",
+          "position": 3
+        },
+        {
+          "key": "signed_qty",
+          "name": "In or out",
+          "type": "formula",
+          "options": {
+            "formula": "IF(OR({kind} = \"Shipment\", {kind} = \"Transfer out\", {kind} = \"Write-off\"), 0 - {qty}, {qty})"
+          },
+          "position": 4
+        },
+        {"key": "moved_on", "name": "Date", "type": "date", "position": 5},
+        {"key": "reference", "name": "Reference", "type": "text", "position": 6},
+        {"key": "by", "name": "By", "type": "person", "position": 7}
+      ]
+    },
+    {
+      "key": "supplier",
+      "name": "Supplier",
+      "numberPrefix": "SUP",
+      "fields": [
+        {"key": "email", "name": "Orders email", "type": "email", "position": 0},
+        {"key": "phone", "name": "Phone", "type": "phone", "position": 1},
+        {
+          "key": "terms",
+          "name": "Terms",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "30 days", "colour": "sky"},
+              {"label": "60 days", "colour": "indigo"},
+              {"label": "Pro-forma", "colour": "sand"}
+            ]
+          },
+          "position": 2
+        },
+        {"key": "lead_time", "name": "Lead time (days)", "type": "number", "position": 3},
+        {"key": "rating", "name": "Performance", "type": "rating", "options": {"max": 5}, "position": 4},
+        {
+          "key": "purchase_orders",
+          "name": "Purchase orders",
+          "type": "link",
+          "options": {"target": "purchase_order", "inverseOf": "supplier"},
+          "position": 5
+        },
+        {
+          "key": "po_count",
+          "name": "Purchase order count",
+          "type": "rollup",
+          "options": {"via": "purchase_orders", "agg": "count", "sourceField": null},
+          "position": 6
+        },
+        {
+          "key": "spend",
+          "name": "Spend (£)",
+          "type": "rollup",
+          "options": {"via": "purchase_orders", "agg": "sum", "sourceField": "total", "decimals": 0},
+          "position": 7
+        },
+        {
+          "key": "products",
+          "name": "Products",
+          "type": "link",
+          "options": {"target": "product", "inverseOf": "preferred_supplier"},
+          "position": 8
+        }
+      ]
+    },
+    {
+      "key": "purchase_order",
+      "name": "Purchase order",
+      "numberPrefix": "PO",
+      "fields": [
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "stages": [
+            {"key": "draft", "label": "Draft", "category": "open", "colour": "grey", "position": 0},
+            {"key": "in_approval", "label": "In approval", "category": "open", "colour": "sand", "position": 1},
+            {"key": "ordered", "label": "Ordered", "category": "open", "colour": "sky", "position": 2},
+            {"key": "part_received", "label": "Part received", "category": "open", "colour": "indigo", "position": 3},
+            {"key": "received", "label": "Received", "category": "done", "colour": "moss", "position": 4},
+            {"key": "cancelled", "label": "Cancelled", "category": "cancelled", "colour": "rose", "position": 5}
+          ],
+          "position": 0
+        },
+        {
+          "key": "supplier",
+          "name": "Supplier",
+          "type": "link",
+          "options": {"target": "supplier", "many": false},
+          "position": 1
+        },
+        {
+          "key": "supplier_name",
+          "name": "Supplier name",
+          "type": "lookup",
+          "options": {"via": "supplier", "sourceField": "title"},
+          "position": 2
+        },
+        {
+          "key": "supplier_email",
+          "name": "Supplier email",
+          "type": "lookup",
+          "options": {"via": "supplier", "sourceField": "email"},
+          "position": 3
+        },
+        {"key": "buyer", "name": "Buyer", "type": "person", "position": 4},
+        {"key": "ordered_on", "name": "Ordered on", "type": "date", "position": 5},
+        {"key": "expected", "name": "Expected", "type": "date", "position": 6},
+        {
+          "key": "lines",
+          "name": "Lines",
+          "type": "link",
+          "options": {"target": "po_line", "inverseOf": "purchase_order"},
+          "position": 7
+        },
+        {
+          "key": "total",
+          "name": "Total (£)",
+          "type": "rollup",
+          "options": {"via": "lines", "agg": "sum", "sourceField": "line_total", "decimals": 2},
+          "position": 8
+        },
+        {
+          "key": "outstanding",
+          "name": "Still to come",
+          "type": "rollup",
+          "options": {"via": "lines", "agg": "sum", "sourceField": "outstanding"},
+          "position": 9
+        },
+        {
+          "key": "received_qty",
+          "name": "Received so far",
+          "type": "rollup",
+          "options": {"via": "lines", "agg": "sum", "sourceField": "received"},
+          "position": 10
+        },
+        {"key": "notes", "name": "Notes", "type": "long_text", "position": 11}
+      ]
+    },
+    {
+      "key": "po_line",
+      "name": "PO line",
+      "numberPrefix": "POL",
+      "fields": [
+        {
+          "key": "purchase_order",
+          "name": "Purchase order",
+          "type": "link",
+          "options": {"target": "purchase_order", "many": false},
+          "position": 0
+        },
+        {
+          "key": "po_name",
+          "name": "Purchase order name",
+          "type": "lookup",
+          "options": {"via": "purchase_order", "sourceField": "title"},
+          "position": 1
+        },
+        {
+          "key": "product",
+          "name": "Product",
+          "type": "link",
+          "options": {"target": "product", "many": false},
+          "position": 2
+        },
+        {
+          "key": "product_name",
+          "name": "Product name",
+          "type": "lookup",
+          "options": {"via": "product", "sourceField": "title"},
+          "position": 3
+        },
+        {"key": "qty", "name": "Qty", "type": "number", "position": 4},
+        {"key": "unit_cost", "name": "Unit cost", "type": "currency", "options": {"currency": "GBP"}, "position": 5},
+        {
+          "key": "line_total",
+          "name": "Line total (£)",
+          "type": "formula",
+          "options": {"formula": "ROUND({qty} * {unit_cost}, 2)", "decimals": 2},
+          "position": 6
+        },
+        {
+          "key": "receipts",
+          "name": "Receipts",
+          "type": "link",
+          "options": {"target": "receipt", "inverseOf": "po_line"},
+          "position": 7
+        },
+        {
+          "key": "received",
+          "name": "Received",
+          "type": "rollup",
+          "options": {"via": "receipts", "agg": "sum", "sourceField": "qty"},
+          "position": 8
+        },
+        {
+          "key": "outstanding",
+          "name": "Outstanding",
+          "type": "formula",
+          "options": {"formula": "{qty} - IF(ISBLANK({received}), 0, {received})"},
+          "position": 9
+        },
+        {
+          "key": "due",
+          "name": "Due",
+          "type": "date",
+          "description": "When the supplier should deliver it (the order's expected date, set when it is ordered).",
+          "position": 10
+        }
+      ]
+    },
+    {
+      "key": "receipt",
+      "name": "Goods receipt",
+      "numberPrefix": "GRN",
+      "fields": [
+        {
+          "key": "po_line",
+          "name": "PO line",
+          "type": "link",
+          "options": {"target": "po_line", "many": false},
+          "position": 0
+        },
+        {
+          "key": "line_name",
+          "name": "PO line name",
+          "type": "lookup",
+          "options": {"via": "po_line", "sourceField": "title"},
+          "position": 1
+        },
+        {
+          "key": "into",
+          "name": "Into",
+          "type": "link",
+          "description": "The stock level it goes into (a stock movement is made).",
+          "options": {"target": "stock_item", "many": false},
+          "position": 2
+        },
+        {
+          "key": "into_name",
+          "name": "Into name",
+          "type": "lookup",
+          "options": {"via": "into", "sourceField": "title"},
+          "position": 3
+        },
+        {"key": "qty", "name": "Qty", "type": "number", "position": 4},
+        {"key": "received_on", "name": "Received on", "type": "date", "position": 5},
+        {"key": "received_by", "name": "Received by", "type": "person", "position": 6},
+        {"key": "note", "name": "Condition note", "type": "text", "position": 7}
+      ]
+    },
+    {
+      "key": "return",
+      "name": "Return",
+      "numberPrefix": "RMA",
+      "fields": [
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "stages": [
+            {"key": "requested", "label": "Requested", "category": "open", "colour": "grey", "position": 0},
+            {"key": "approved", "label": "Approved", "category": "open", "colour": "sky", "position": 1},
+            {"key": "received", "label": "Received", "category": "open", "colour": "indigo", "position": 2},
+            {"key": "refunded", "label": "Refunded", "category": "done", "colour": "moss", "position": 3},
+            {"key": "rejected", "label": "Rejected", "category": "cancelled", "colour": "rose", "position": 4}
+          ],
+          "position": 0
+        },
+        {"key": "order", "name": "Order", "type": "link", "options": {"target": "order", "many": false}, "position": 1},
+        {
+          "key": "order_name",
+          "name": "Order name",
+          "type": "lookup",
+          "options": {"via": "order", "sourceField": "title"},
+          "position": 2
+        },
+        {
+          "key": "reason",
+          "name": "Reason",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Damaged in transit", "colour": "rose"},
+              {"label": "Wrong item", "colour": "clay"},
+              {"label": "Faulty", "colour": "plum"},
+              {"label": "No longer needed", "colour": "grey"}
+            ]
+          },
+          "position": 3
+        },
+        {"key": "qty", "name": "Qty", "type": "number", "position": 4},
+        {"key": "restock", "name": "Back into stock", "type": "checkbox", "position": 5},
+        {
+          "key": "return_to",
+          "name": "Return to",
+          "type": "link",
+          "description": "The stock level it goes back into, if restocked.",
+          "options": {"target": "stock_item", "many": false},
+          "position": 6
+        },
+        {"key": "refund", "name": "Refund (pence)", "type": "number", "position": 7},
+        {"key": "details", "name": "What happened", "type": "long_text", "position": 8},
+        {"key": "photo", "name": "Photos", "type": "file", "position": 9}
+      ]
+    },
+    {
+      "key": "payment",
+      "name": "Payment",
+      "numberPrefix": "PAY",
+      "fields": [
+        {
+          "key": "invoice",
+          "name": "Invoice",
+          "type": "link",
+          "options": {"target": "invoice", "many": false},
+          "position": 0
+        },
+        {
+          "key": "invoice_name",
+          "name": "Invoice name",
+          "type": "lookup",
+          "options": {"via": "invoice", "sourceField": "title"},
+          "position": 1
+        },
+        {"key": "amount", "name": "Amount (pence)", "type": "number", "position": 2},
+        {"key": "paid_on", "name": "Paid on", "type": "date", "position": 3},
+        {
+          "key": "method",
+          "name": "Method",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Bank transfer", "colour": "sky"},
+              {"label": "Card", "colour": "indigo"},
+              {"label": "Direct debit", "colour": "teal"},
+              {"label": "Cheque", "colour": "grey"}
+            ]
+          },
+          "position": 4
+        },
+        {"key": "reference", "name": "Reference", "type": "text", "position": 5}
+      ]
+    }
+  ],
+  "boards": [
+    {
+      "key": "orders",
+      "name": "Orders",
+      "objectType": "order",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "The order book: from accepted quote to delivered and billed.",
+      "views": [
+        {
+          "key": "book",
+          "name": "Order book",
+          "kind": "table",
+          "position": 0,
+          "definition": {
+            "filter": {"op": "not_in", "left": {"field": "status"}, "right": ["completed", "cancelled"]},
+            "sort": [{"operand": {"field": "requested_date"}, "dir": "asc"}],
+            "groupBy": {"field": "status"},
+            "columns": [
+              "number",
+              "title",
+              "customer",
+              "owner",
+              "total",
+              "requested_date",
+              "promised_date",
+              "pct_delivered",
+              "pct_billed",
+              "erp_order_no"
+            ],
+            "summaries": {"total": "sum"},
+            "colouring": [
+              {
+                "name": "Late",
+                "colour": "rose",
+                "target": "requested_date",
+                "when": {
+                  "all": [
+                    {"op": "lt", "left": {"field": "requested_date"}, "right": {"binding": "today"}},
+                    {
+                      "op": "in",
+                      "left": {"field": "status"},
+                      "right": ["draft", "credit_check", "confirmed", "in_fulfilment", "on_hold"]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "pipeline",
+          "name": "Pipeline",
+          "kind": "kanban",
+          "position": 1,
+          "definition": {
+            "filter": {"op": "neq", "left": {"field": "status"}, "right": "cancelled"},
+            "sort": [{"operand": {"field": "requested_date"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "customer", "total", "requested_date"],
+            "kanban": {"statusField": "status"}
+          }
+        },
+        {
+          "key": "calendar",
+          "name": "Delivery calendar",
+          "kind": "calendar",
+          "position": 2,
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "customer"],
+            "calendar": {"startField": "requested_date", "endField": null}
+          }
+        },
+        {
+          "key": "holds",
+          "name": "Holds",
+          "kind": "table",
+          "position": 3,
+          "definition": {
+            "filter": {"op": "in", "left": {"field": "status"}, "right": ["credit_check", "on_hold", "exception"]},
+            "sort": [{"operand": {"attr": "updated_at"}, "dir": "asc"}],
+            "groupBy": {"field": "status"},
+            "columns": ["number", "title", "customer", "payment_terms", "over_credit_limit", "discount_pct", "total", "updated_at"]
+          }
+        },
+        {
+          "key": "to_bill",
+          "name": "Delivered, not billed",
+          "kind": "table",
+          "position": 4,
+          "definition": {
+            "filter": {
+              "all": [
+                {"op": "gte", "left": {"field": "pct_delivered"}, "right": 100},
+                {"op": "lt", "left": {"field": "pct_billed"}, "right": 100}
+              ]
+            },
+            "sort": [{"operand": {"field": "delivered_on"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["number", "title", "customer", "total", "billed", "pct_billed", "delivered_on"],
+            "summaries": {"total": "sum", "billed": "sum"}
+          }
+        },
+        {
+          "key": "stock_holds",
+          "name": "Stock holds",
+          "kind": "table",
+          "definition": {
+            "filter": {"op": "eq", "left": {"field": "hold_reason"}, "right": "Stock"},
+            "sort": [],
+            "groupBy": null,
+            "columns": ["number", "title", "customer", "short_lines", "requested_date", "owner"]
+          },
+          "position": 5
+        }
+      ]
+    },
+    {
+      "key": "order_lines",
+      "name": "Order lines",
+      "objectType": "order_line",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "views": [
+        {
+          "key": "all",
+          "name": "Lines",
+          "kind": "table",
+          "position": 0,
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"attr": "number"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": [
+              "number",
+              "title",
+              "order_name",
+              "product",
+              "qty",
+              "unit",
+              "unit_price",
+              "discount_pct",
+              "line_total",
+              "requested_date"
+            ],
+            "summaries": {"qty": "sum", "line_total": "sum"}
+          }
+        }
+      ]
+    },
+    {
+      "key": "fulfilments",
+      "name": "Fulfilments",
+      "objectType": "fulfilment",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "views": [
+        {
+          "key": "all",
+          "name": "Fulfilments",
+          "kind": "table",
+          "position": 0,
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "dispatched_on"}, "dir": "desc"}],
+            "groupBy": null,
+            "columns": ["number", "title", "order_name", "kind", "qty", "dispatched_on", "tracking"]
+          }
+        }
+      ]
+    },
+    {
+      "key": "fulfilment_lines",
+      "name": "Fulfilment lines",
+      "objectType": "fulfilment_line",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Which order lines each delivery carried, as sub-items of the fulfilment.",
+      "views": [
+        {
+          "key": "all",
+          "name": "Fulfilment lines",
+          "kind": "table",
+          "position": 0,
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"attr": "number"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["number", "title", "line_name", "qty"]
+          }
+        }
+      ]
+    },
+    {
+      "key": "invoices",
+      "name": "Invoice references",
+      "objectType": "invoice",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "views": [
+        {
+          "key": "all",
+          "name": "Invoices",
+          "kind": "table",
+          "position": 0,
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "invoice_date"}, "dir": "desc"}],
+            "groupBy": null,
+            "columns": ["number", "title", "order_name", "amount", "invoice_date", "erp_invoice_no"],
+            "summaries": {"amount": "sum"}
+          }
+        },
+        {
+          "key": "payments_due",
+          "name": "Payments due",
+          "kind": "table",
+          "definition": {
+            "filter": {"op": "neq", "left": {"field": "state"}, "right": "paid"},
+            "sort": [{"operand": {"field": "due_date"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "order_name", "amount", "paid", "balance", "due_date", "state"]
+          },
+          "position": 1
+        }
+      ]
+    },
+    {
+      "key": "service_jobs",
+      "name": "Service hand-offs",
+      "objectType": "service_job",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "views": [
+        {
+          "key": "all",
+          "name": "Hand-offs",
+          "kind": "table",
+          "position": 0,
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"attr": "created_at"}, "dir": "desc"}],
+            "groupBy": null,
+            "columns": ["title", "order_name", "due"]
+          }
+        }
+      ]
+    },
+    {
+      "key": "customers",
+      "name": "Customers",
+      "objectType": "customer",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "views": [
+        {
+          "key": "all",
+          "name": "Customers",
+          "kind": "table",
+          "position": 0,
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"attr": "title"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "account_no", "payment_terms", "credit_limit", "email"]
+          }
+        }
+      ]
+    },
+    {
+      "key": "products",
+      "name": "Products",
+      "objectType": "product",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "The catalogue: what you sell and stock, with prices, reorder points and suppliers.",
+      "views": [
+        {
+          "key": "all",
+          "name": "Catalogue",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "sku"}, "dir": "asc"}],
+            "groupBy": {"field": "category"},
+            "columns": [
+              "title",
+              "sku",
+              "category",
+              "reorder",
+              "on_hand",
+              "on_order",
+              "reorder_point",
+              "list_price",
+              "supplier_name"
+            ],
+            "summaries": {"on_hand": "sum", "on_order": "sum"}
+          },
+          "position": 0
+        },
+        {
+          "key": "reorder",
+          "name": "To reorder",
+          "kind": "table",
+          "definition": {
+            "filter": {"op": "eq", "left": {"field": "reorder"}, "right": "Reorder"},
+            "sort": [{"operand": {"field": "sku"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "sku", "on_hand", "reorder_point", "reorder_qty", "on_order", "supplier_name"]
+          },
+          "position": 1
+        },
+        {
+          "key": "cards",
+          "name": "Cards",
+          "kind": "gallery",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": {"field": "category"},
+            "columns": ["sku", "category", "on_hand", "reorder"],
+            "gallery": {"coverField": null, "size": "m", "fit": "crop"}
+          },
+          "position": 2
+        }
+      ]
+    },
+    {
+      "key": "stock",
+      "name": "Stock levels",
+      "objectType": "stock_item",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "What is where: every product at every location, from its movements.",
+      "views": [
+        {
+          "key": "all",
+          "name": "By location",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "sku"}, "dir": "asc"}],
+            "groupBy": {"field": "location_name"},
+            "columns": ["title", "sku", "location_name", "bin", "on_hand", "min_qty", "level"],
+            "summaries": {"on_hand": "sum"}
+          },
+          "position": 0
+        },
+        {
+          "key": "low",
+          "name": "Low or empty",
+          "kind": "table",
+          "definition": {
+            "filter": {"op": "in", "left": {"field": "level"}, "right": ["Low", "Empty"]},
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "location_name", "on_hand", "min_qty", "level"]
+          },
+          "position": 1
+        }
+      ]
+    },
+    {
+      "key": "movements",
+      "name": "Stock movements",
+      "objectType": "movement",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "The stock ledger: every receipt, shipment, return, adjustment and transfer.",
+      "views": [
+        {
+          "key": "all",
+          "name": "Ledger",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "moved_on"}, "dir": "desc"}],
+            "groupBy": {"field": "kind"},
+            "columns": ["title", "kind", "item_name", "qty", "signed_qty", "moved_on", "reference", "by"],
+            "summaries": {"signed_qty": "sum", "qty": "sum"}
+          },
+          "position": 0
+        },
+        {
+          "key": "calendar",
+          "name": "Calendar",
+          "kind": "calendar",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "kind"],
+            "calendar": {"startField": "moved_on", "endField": null}
+          },
+          "position": 1
+        }
+      ]
+    },
+    {
+      "key": "locations",
+      "name": "Locations",
+      "objectType": "location",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Warehouses, shops and vans that hold stock.",
+      "views": [
+        {
+          "key": "all",
+          "name": "Locations",
+          "kind": "table",
+          "definition": {"filter": null, "sort": [], "groupBy": null, "columns": ["title", "kind", "address", "lines"]},
+          "position": 0
+        }
+      ]
+    },
+    {
+      "key": "suppliers",
+      "name": "Suppliers",
+      "objectType": "supplier",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Who you buy from, their terms and what you spend with them.",
+      "views": [
+        {
+          "key": "all",
+          "name": "Suppliers",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"attr": "title"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "terms", "lead_time", "rating", "po_count", "spend", "email"],
+            "summaries": {"spend": "sum"}
+          },
+          "position": 0
+        }
+      ]
+    },
+    {
+      "key": "purchase_orders",
+      "name": "Purchase orders",
+      "objectType": "purchase_order",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Stock you've ordered, from draft through approval to received.",
+      "views": [
+        {
+          "key": "pipeline",
+          "name": "Pipeline",
+          "kind": "kanban",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "supplier_name", "total", "expected"],
+            "kanban": {"statusField": "status"}
+          },
+          "position": 0
+        },
+        {
+          "key": "all",
+          "name": "All purchase orders",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "ordered_on"}, "dir": "desc"}],
+            "groupBy": {"field": "status"},
+            "columns": ["title", "status", "supplier_name", "buyer", "total", "outstanding", "ordered_on", "expected"],
+            "summaries": {"total": "sum"}
+          },
+          "position": 1
+        },
+        {
+          "key": "expected",
+          "name": "Expected",
+          "kind": "calendar",
+          "definition": {
+            "filter": {"op": "in", "left": {"field": "status"}, "right": ["ordered", "part_received"]},
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "supplier_name"],
+            "calendar": {"startField": "expected", "endField": null}
+          },
+          "position": 2
+        }
+      ]
+    },
+    {
+      "key": "po_lines",
+      "name": "PO lines",
+      "objectType": "po_line",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "What each purchase order asks for, and how much has arrived.",
+      "views": [
+        {
+          "key": "all",
+          "name": "All lines",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "po_name"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "po_name", "product_name", "qty", "received", "outstanding", "unit_cost", "line_total"],
+            "summaries": {"line_total": "sum"}
+          },
+          "position": 0
+        }
+      ]
+    },
+    {
+      "key": "receipts",
+      "name": "Goods receipts",
+      "objectType": "receipt",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Goods in, against purchase order lines, into stock.",
+      "views": [
+        {
+          "key": "all",
+          "name": "Goods in",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "received_on"}, "dir": "desc"}],
+            "groupBy": null,
+            "columns": ["title", "line_name", "into_name", "qty", "received_on", "received_by", "note"],
+            "summaries": {"qty": "sum"}
+          },
+          "position": 0
+        }
+      ]
+    },
+    {
+      "key": "returns",
+      "name": "Returns",
+      "objectType": "return",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Returns and refunds (RMAs), from request to refund.",
+      "views": [
+        {
+          "key": "board",
+          "name": "Board",
+          "kind": "kanban",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "order_name", "reason", "qty"],
+            "kanban": {"statusField": "status"}
+          },
+          "position": 0
+        },
+        {
+          "key": "all",
+          "name": "All returns",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": {"field": "status"},
+            "columns": ["title", "status", "order_name", "reason", "qty", "restock", "refund"],
+            "summaries": {"refund": "sum", "reason": "distribution"}
+          },
+          "position": 1
+        },
+        {
+          "key": "return_request",
+          "name": "Request a return",
+          "kind": "form",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": [],
+            "form": {
+              "fields": ["reason", "qty", "details"],
+              "heading": "Request a return",
+              "intro": "Tell us what you'd like to return and why. We reply within one working day.",
+              "titleLabel": "Which item?",
+              "submitLabel": "Request return",
+              "thanks": "Thanks: we'll be in touch about your return shortly."
+            }
+          },
+          "position": 2
+        }
+      ]
+    },
+    {
+      "key": "payments",
+      "name": "Payments",
+      "objectType": "payment",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Money in, against invoices.",
+      "views": [
+        {
+          "key": "all",
+          "name": "Payments",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "paid_on"}, "dir": "desc"}],
+            "groupBy": null,
+            "columns": ["title", "invoice_name", "amount", "paid_on", "method", "reference"],
+            "summaries": {"amount": "sum"}
+          },
+          "position": 0
+        }
+      ]
+    }
+  ],
+  "approvalPolicies": [
+    {
+      "key": "credit_release",
+      "name": "Credit release",
+      "objectType": "order",
+      "definition": {
+        "steps": [
+          {"key": "credit", "name": "Credit control", "approvers": [{"by": "team", "team": "credit"}]},
+          {
+            "key": "discount",
+            "name": "Discount",
+            "approvers": [{"by": "team", "team": "managers"}],
+            "condition": {"op": "gt", "left": {"field": "discount_pct"}, "right": 10}
+          }
+        ],
+        "requesterField": "owner",
+        "timeout": {"amount": 5, "unit": "days"},
+        "remindAfter": {"amount": 1, "unit": "days"},
+        "escalateAfter": {"amount": 2, "unit": "days"},
+        "escalateTo": [{"by": "team", "team": "managers"}]
+      }
+    },
+    {
+      "key": "po_approval",
+      "name": "Purchase order approval",
+      "objectType": "purchase_order",
+      "definition": {
+        "steps": [
+          {
+            "key": "manager",
+            "name": "Manager",
+            "approvers": [{"by": "team", "team": "managers"}],
+            "condition": {"op": "gte", "left": {"field": "total"}, "right": 1000}
+          }
+        ],
+        "requesterField": "buyer",
+        "remindAfter": {"amount": 1, "unit": "days"},
+        "escalateAfter": {"amount": 2, "unit": "days"},
+        "timeout": {"amount": 5, "unit": "days"},
+        "escalateTo": [{"by": "role", "role": "admin"}]
+      }
+    }
+  ],
+  "documentTemplates": [
+    {
+      "key": "order_confirmation",
+      "name": "Order confirmation",
+      "objectType": "order",
+      "body": "<header><h1>Order confirmation {{record.display_id}}</h1><p class=\"sub\">{{workspace.name}}</p></header>\n<table class=\"facts\"><tr><th>Customer</th><td>{{record.fields.customer}}</td></tr><tr><th>Your PO</th><td>{{record.fields.customer_po}}</td></tr><tr><th>Order date</th><td>{{record.fields.order_date}}</td></tr><tr><th>Requested delivery</th><td>{{record.fields.requested_date}}</td></tr><tr><th>Delivery</th><td>{{record.fields.delivery_method}}</td></tr><tr><th>Payment terms</th><td>{{record.fields.payment_terms}}</td></tr></table>\n<h2>Lines</h2><table class=\"lines\"><tr><th>Item</th><th>Code</th><th>Qty</th><th>Unit price (pence)</th><th>Discount %</th><th>Total (pence)</th></tr>{{#record.links.lines}}<tr><td>{{title}}</td><td>{{fields.product}}</td><td>{{fields.qty}}</td><td>{{fields.unit_price}}</td><td>{{fields.discount_pct}}</td><td>{{fields.line_total}}</td></tr>{{/record.links.lines}}</table>\n<p class=\"total\">Order total: {{record.fields.total}} pence ({{record.fields.currency}})</p>",
+      "css": "body { font-family: sans-serif; font-size: 10pt; color: #1f1d24; } h1 { font-size: 16pt; margin: 0; } h2 { font-size: 11pt; margin: 16pt 0 4pt; } .sub { color: #5b5866; margin: 2pt 0 12pt; } table { border-collapse: collapse; width: 100%; } th, td { text-align: left; padding: 3pt 6pt; border-bottom: 0.5pt solid #d9d6df; } .facts th { width: 28%; color: #5b5866; font-weight: normal; } .total { margin-top: 10pt; font-weight: bold; }"
+    },
+    {
+      "key": "purchase_order_pdf",
+      "name": "Purchase order",
+      "objectType": "purchase_order",
+      "body": "<header><h1>Purchase order {{record.display_id}}</h1><p class=\"sub\">{{workspace.name}}</p></header>\n<table class=\"facts\"><tr><th>Supplier</th><td>{{record.fields.supplier_name}}</td></tr><tr><th>Ordered</th><td>{{record.fields.ordered_on}}</td></tr><tr><th>Needed by</th><td>{{record.fields.expected}}</td></tr><tr><th>Buyer</th><td>{{record.fields.buyer}}</td></tr></table>\n<h2>Please supply</h2><table class=\"lines\"><tr><th>Item</th><th class=\"num\">Qty</th><th class=\"num\">Unit cost</th><th class=\"num\">Line total (£)</th></tr>{{#record.links.lines}}<tr><td>{{fields.product_name}}</td><td class=\"num\">{{fields.qty}}</td><td class=\"num\">{{fields.unit_cost}}</td><td class=\"num\">{{fields.line_total}}</td></tr>{{/record.links.lines}}<tr class=\"total\"><td colspan=\"3\">Total (£)</td><td class=\"num\">{{record.fields.total}}</td></tr></table>\n<h2>Notes</h2><p>{{record.fields.notes}}</p><footer><p>Quote this order number on your delivery note and invoice.</p></footer>",
+      "css": "body { font-family: sans-serif; font-size: 10pt; color: #1f1d24; } h1 { font-size: 18pt; margin: 0; } h2 { font-size: 11pt; margin: 16pt 0 4pt; } .sub { color: #5b5866; margin: 2pt 0 14pt; } table { border-collapse: collapse; width: 100%; } th, td { text-align: left; padding: 4pt 6pt; border-bottom: 0.5pt solid #d9d6df; vertical-align: top; } .facts th { width: 30%; color: #5b5866; font-weight: normal; } .lines th { color: #5b5866; font-weight: normal; } .num { text-align: right; } .total td { font-weight: bold; border-bottom: 0; } footer { margin-top: 24pt; color: #5b5866; font-size: 9pt; }"
+    },
+    {
+      "key": "delivery_note",
+      "name": "Delivery note",
+      "objectType": "fulfilment",
+      "body": "<header><h1>Delivery note {{record.display_id}}</h1><p class=\"sub\">{{workspace.name}}</p></header>\n<table class=\"facts\"><tr><th>Order</th><td>{{record.fields.order_name}}</td></tr><tr><th>Dispatched</th><td>{{record.fields.dispatched_on}}</td></tr><tr><th>How</th><td>{{record.fields.kind}}</td></tr><tr><th>Tracking</th><td>{{record.fields.tracking}}</td></tr><tr><th>Items</th><td>{{record.fields.qty}}</td></tr></table>\n<footer><p>Please check the goods and sign on receipt.</p></footer>",
+      "css": "body { font-family: sans-serif; font-size: 10pt; color: #1f1d24; } h1 { font-size: 18pt; margin: 0; } h2 { font-size: 11pt; margin: 16pt 0 4pt; } .sub { color: #5b5866; margin: 2pt 0 14pt; } table { border-collapse: collapse; width: 100%; } th, td { text-align: left; padding: 4pt 6pt; border-bottom: 0.5pt solid #d9d6df; vertical-align: top; } .facts th { width: 30%; color: #5b5866; font-weight: normal; } .lines th { color: #5b5866; font-weight: normal; } .num { text-align: right; } .total td { font-weight: bold; border-bottom: 0; } footer { margin-top: 24pt; color: #5b5866; font-size: 9pt; }"
+    }
+  ],
+  "automations": [
+    {
+      "key": "credit_check_hold",
+      "name": "COD / over limit / discount → approval",
+      "objectType": "order",
+      "boards": ["orders"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "credit_check"},
+        "conditions": {
+          "any": [
+            {"op": "eq", "left": {"field": "payment_terms"}, "right": "COD"},
+            {"op": "eq", "left": {"field": "over_credit_limit"}, "right": true},
+            {"op": "gt", "left": {"field": "discount_pct"}, "right": 10}
+          ]
+        },
+        "actions": [{"kind": "request_approval", "policy": "credit_release"}]
+      }
+    },
+    {
+      "key": "credit_check_clear",
+      "name": "Nothing to approve → confirmed",
+      "objectType": "order",
+      "boards": ["orders"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "credit_check"},
+        "conditions": {
+          "not": {
+            "any": [
+              {"op": "eq", "left": {"field": "payment_terms"}, "right": "COD"},
+              {"op": "eq", "left": {"field": "over_credit_limit"}, "right": true},
+              {"op": "gt", "left": {"field": "discount_pct"}, "right": 10}
+            ]
+          }
+        },
+        "actions": [{"kind": "move_stage", "stage": "confirmed"}]
+      }
+    },
+    {
+      "key": "credit_released",
+      "name": "Released → confirmed",
+      "objectType": "order",
+      "boards": ["orders"],
+      "definition": {
+        "trigger": {"kind": "approval.resolved", "outcome": "approved"},
+        "actions": [{"kind": "move_stage", "stage": "confirmed"}]
+      }
+    },
+    {
+      "key": "credit_refused",
+      "name": "Refused → on hold",
+      "objectType": "order",
+      "boards": ["orders"],
+      "definition": {
+        "trigger": {"kind": "approval.resolved", "outcome": "rejected"},
+        "actions": [
+          {"kind": "move_stage", "stage": "on_hold"},
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "owner"}],
+            "message": "Credit refused: {{record.title}}"
+          }
+        ]
+      }
+    },
+    {
+      "key": "stamp_confirmed",
+      "name": "Confirmed → confirmation date",
+      "objectType": "order",
+      "boards": ["orders"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "confirmed"},
+        "actions": [{"kind": "set_field", "field": "confirmed_on", "value": "{{today}}"}]
+      }
+    },
+    {
+      "key": "push_to_erp",
+      "name": "Confirmed → push to ERP",
+      "objectType": "order",
+      "boards": ["orders"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "confirmed"},
+        "actions": [
+          {
+            "kind": "call_webhook",
+            "url": "https://erp.example.invalid/orders",
+            "body": {
+              "order": "{{record.display_id}}",
+              "customer": "{{record.customer}}",
+              "total": "{{record.total}}",
+              "requested": "{{record.requested_date}}"
+            },
+            "as": "erp",
+            "response": {"fields": {"order_no": "text"}}
+          },
+          {"kind": "set_field", "field": "erp_order_no", "value": "{{step.erp.order_no}}"},
+          {
+            "kind": "wait_for",
+            "event": "webhook.received",
+            "timeout": {"amount": 1, "unit": "days"},
+            "onTimeout": [
+              {
+                "kind": "notify",
+                "channel": "in_app",
+                "to": [{"by": "person_field", "field": "owner"}],
+                "message": "The ERP never acknowledged {{record.title}}"
+              }
+            ]
+          },
+          {"kind": "set_field", "field": "erp_status", "value": "Acknowledged"},
+          {"kind": "move_stage", "stage": "in_fulfilment"}
+        ]
+      }
+    },
+    {
+      "key": "po_signed_confirm",
+      "name": "PO signed in Corsac → owner confirms",
+      "objectType": "order",
+      "boards": ["orders"],
+      "definition": {
+        "trigger": {"kind": "suite.event", "source": "corsac", "event": "document.completed"},
+        "actions": [
+          {"kind": "find_record", "field": "corsac_document", "equals": "{{trigger.id}}"},
+          {"kind": "set_field", "field": "po_signed", "value": true},
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "owner"}],
+            "message": "The PO for {{record.title}} is signed: confirm the order"
+          }
+        ]
+      }
+    },
+    {
+      "key": "delivered_to_bill",
+      "name": "100% delivered → to bill",
+      "objectType": "order",
+      "boards": ["orders"],
+      "definition": {
+        "trigger": {"kind": "record.field_matches", "where": {"op": "gte", "left": {"field": "pct_delivered"}, "right": 100}},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "in_fulfilment"},
+        "actions": [
+          {"kind": "set_field", "field": "delivered_on", "value": "{{today}}"},
+          {"kind": "move_stage", "stage": "to_bill"}
+        ]
+      }
+    },
+    {
+      "key": "billed_completed",
+      "name": "Delivered and billed → completed",
+      "objectType": "order",
+      "boards": ["orders"],
+      "definition": {
+        "trigger": {
+          "kind": "record.field_matches",
+          "where": {
+            "all": [
+              {"op": "gte", "left": {"field": "pct_billed"}, "right": 100},
+              {"op": "gte", "left": {"field": "pct_delivered"}, "right": 100}
+            ]
+          }
+        },
+        "actions": [{"kind": "move_stage", "stage": "completed"}]
+      }
+    },
+    {
+      "key": "dispatch_reminder",
+      "name": "Requested date − 3 days, not dispatched → owner",
+      "objectType": "order",
+      "boards": ["orders"],
+      "definition": {
+        "trigger": {"kind": "date.reached", "field": "requested_date", "offset": "-3d"},
+        "conditions": {
+          "op": "in",
+          "left": {"field": "status"},
+          "right": ["draft", "credit_check", "confirmed", "in_fulfilment", "on_hold"]
+        },
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "owner"}],
+            "message": "{{record.title}} is due {{record.requested_date}} and hasn't shipped"
+          }
+        ]
+      }
+    },
+    {
+      "key": "exception_alert",
+      "name": "Exception → owner + manager",
+      "objectType": "order",
+      "boards": ["orders"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "exception"},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "owner"}, {"by": "role", "role": "managers"}],
+            "message": "Exception on {{record.title}}"
+          },
+          {
+            "kind": "notify",
+            "channel": "email",
+            "to": [{"by": "role", "role": "managers"}],
+            "message": "Exception on {{record.title}} ({{record.customer}})"
+          }
+        ]
+      }
+    },
+    {
+      "key": "service_handoff",
+      "name": "Service-to-check hand-off → service job",
+      "objectType": "order",
+      "boards": ["orders"],
+      "definition": {
+        "trigger": {"kind": "record.updated", "fields": ["needs_service"]},
+        "conditions": {"op": "eq", "left": {"field": "needs_service"}, "right": true},
+        "actions": [
+          {
+            "kind": "create_linked_record",
+            "link": "order",
+            "board": "service_jobs",
+            "fields": {"title": "Service check: {{record.title}}"}
+          }
+        ]
+      }
+    },
+    {
+      "key": "order_account_on_create",
+      "name": "New → client account from its link",
+      "objectType": "order",
+      "boards": ["orders"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "customer_record", "board": "customers"},
+            "do": [{"kind": "set_field", "field": "client_account", "value": "{{item.client_account}}", "target": "trigger"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "order_account_on_link",
+      "name": "Linked → client account from its link",
+      "objectType": "order",
+      "boards": ["orders"],
+      "definition": {
+        "trigger": {"kind": "record.updated", "fields": ["customer_record"]},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "customer_record", "board": "customers"},
+            "do": [{"kind": "set_field", "field": "client_account", "value": "{{item.client_account}}", "target": "trigger"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "fulfilment_account_on_create",
+      "name": "New → client account from its link",
+      "objectType": "fulfilment",
+      "boards": ["fulfilments"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "order", "board": "orders"},
+            "do": [{"kind": "set_field", "field": "client_account", "value": "{{item.client_account}}", "target": "trigger"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "fulfilment_account_on_link",
+      "name": "Linked → client account from its link",
+      "objectType": "fulfilment",
+      "boards": ["fulfilments"],
+      "definition": {
+        "trigger": {"kind": "record.updated", "fields": ["order"]},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "order", "board": "orders"},
+            "do": [{"kind": "set_field", "field": "client_account", "value": "{{item.client_account}}", "target": "trigger"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "stock_hold",
+      "name": "Confirmed with lines short of stock → stock hold, owner and managers told",
+      "objectType": "order",
+      "boards": ["orders"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "confirmed"},
+        "conditions": {"op": "gt", "left": {"field": "short_lines"}, "right": 0},
+        "actions": [
+          {"kind": "set_field", "field": "hold_reason", "value": "Stock"},
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "owner"}, {"by": "role", "role": "managers"}],
+            "message": "Stock hold: {{record.title}} has lines short of stock"
+          }
+        ]
+      }
+    },
+    {
+      "key": "stock_hold_cleared",
+      "name": "Stock in for every line → hold cleared, owner told",
+      "objectType": "order",
+      "boards": ["orders"],
+      "definition": {
+        "trigger": {"kind": "record.field_matches", "where": {"op": "lte", "left": {"field": "short_lines"}, "right": 0}},
+        "conditions": {"op": "eq", "left": {"field": "hold_reason"}, "right": "Stock"},
+        "actions": [
+          {"kind": "clear_field", "field": "hold_reason"},
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "owner"}],
+            "message": "Stock is in for {{record.title}}: it's ready to ship"
+          }
+        ]
+      }
+    },
+    {
+      "key": "ship_stock",
+      "name": "Fulfilment line → a shipment out of stock",
+      "objectType": "fulfilment_line",
+      "boards": ["fulfilment_lines"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "conditions": {"op": "is_not_empty", "left": {"field": "ship_from"}},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "ship_from", "board": "stock"},
+            "do": [
+              {
+                "kind": "create_linked_record",
+                "link": "stock_item",
+                "board": "movements",
+                "fields": {
+                  "title": "Shipped: {{record.title}}",
+                  "kind": "Shipment",
+                  "qty": "{{record.qty}}",
+                  "moved_on": "{{today}}",
+                  "reference": "{{record.line_name}}"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "key": "receive_stock",
+      "name": "Goods receipt → a receipt into stock",
+      "objectType": "receipt",
+      "boards": ["receipts"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "conditions": {"op": "is_not_empty", "left": {"field": "into"}},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "into", "board": "stock"},
+            "do": [
+              {
+                "kind": "create_linked_record",
+                "link": "stock_item",
+                "board": "movements",
+                "fields": {
+                  "title": "Received: {{record.title}}",
+                  "kind": "Receipt",
+                  "qty": "{{record.qty}}",
+                  "moved_on": "{{today}}",
+                  "reference": "{{record.line_name}}"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "key": "reorder_alert",
+      "name": "Stock at its reorder point → managers told",
+      "objectType": "product",
+      "boards": ["products"],
+      "definition": {
+        "trigger": {"kind": "record.field_matches", "where": {"op": "eq", "left": {"field": "reorder"}, "right": "Reorder"}},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "role", "role": "managers"}],
+            "message": "Reorder {{record.title}}: {{record.on_hand}} left"
+          }
+        ]
+      }
+    },
+    {
+      "key": "po_submit_approval",
+      "name": "In approval → manager approves from £1,000",
+      "objectType": "purchase_order",
+      "boards": ["purchase_orders"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "in_approval"},
+        "actions": [{"kind": "request_approval", "policy": "po_approval"}]
+      }
+    },
+    {
+      "key": "po_approved",
+      "name": "Approved → ordered, lines due, PDF made",
+      "objectType": "purchase_order",
+      "boards": ["purchase_orders"],
+      "definition": {
+        "trigger": {"kind": "approval.resolved", "outcome": "approved"},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "in_approval"},
+        "actions": [
+          {"kind": "move_stage", "stage": "ordered"},
+          {"kind": "set_field", "field": "ordered_on", "value": "{{today}}"},
+          {
+            "kind": "for_each",
+            "over": {"link": "lines", "board": "po_lines"},
+            "do": [{"kind": "set_field", "field": "due", "value": "{{record.expected}}", "target": "linked"}]
+          },
+          {"kind": "render_document", "template": "purchase_order_pdf"}
+        ]
+      }
+    },
+    {
+      "key": "po_refused",
+      "name": "Refused → back to draft",
+      "objectType": "purchase_order",
+      "boards": ["purchase_orders"],
+      "definition": {
+        "trigger": {"kind": "approval.resolved", "outcome": "rejected"},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "in_approval"},
+        "actions": [
+          {"kind": "move_stage", "stage": "draft"},
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "buyer"}],
+            "message": "{{record.title}} wasn't approved: it's back in draft"
+          }
+        ]
+      }
+    },
+    {
+      "key": "po_part_received",
+      "name": "Some goods in, some still to come → part received",
+      "objectType": "purchase_order",
+      "boards": ["purchase_orders"],
+      "definition": {
+        "trigger": {
+          "kind": "record.field_matches",
+          "where": {
+            "all": [
+              {"op": "gt", "left": {"field": "received_qty"}, "right": 0},
+              {"op": "gt", "left": {"field": "outstanding"}, "right": 0}
+            ]
+          }
+        },
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "ordered"},
+        "actions": [{"kind": "move_stage", "stage": "part_received"}]
+      }
+    },
+    {
+      "key": "po_received",
+      "name": "Everything in → received",
+      "objectType": "purchase_order",
+      "boards": ["purchase_orders"],
+      "definition": {
+        "trigger": {
+          "kind": "record.field_matches",
+          "where": {
+            "all": [
+              {"op": "gt", "left": {"field": "received_qty"}, "right": 0},
+              {"op": "lte", "left": {"field": "outstanding"}, "right": 0}
+            ]
+          }
+        },
+        "conditions": {"op": "in", "left": {"field": "status"}, "right": ["ordered", "part_received"]},
+        "actions": [{"kind": "move_stage", "stage": "received"}]
+      }
+    },
+    {
+      "key": "return_restock",
+      "name": "Return received, back into stock → a return movement",
+      "objectType": "return",
+      "boards": ["returns"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "received"},
+        "conditions": {"op": "eq", "left": {"field": "restock"}, "right": true},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "return_to", "board": "stock"},
+            "do": [
+              {
+                "kind": "create_linked_record",
+                "link": "stock_item",
+                "board": "movements",
+                "fields": {
+                  "title": "Returned: {{record.title}}",
+                  "kind": "Return",
+                  "qty": "{{record.qty}}",
+                  "moved_on": "{{today}}",
+                  "reference": "{{record.display_id}}"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "key": "invoice_paid",
+      "name": "Paid in full → paid",
+      "objectType": "invoice",
+      "boards": ["invoices"],
+      "definition": {
+        "trigger": {
+          "kind": "record.field_matches",
+          "where": {
+            "all": [
+              {"op": "gt", "left": {"field": "paid"}, "right": 0},
+              {"op": "lte", "left": {"field": "balance"}, "right": 0}
+            ]
+          }
+        },
+        "conditions": {"op": "in", "left": {"field": "state"}, "right": ["open", "part_paid"]},
+        "actions": [{"kind": "move_stage", "stage": "paid"}]
+      }
+    },
+    {
+      "key": "invoice_part_paid",
+      "name": "Some paid → part paid",
+      "objectType": "invoice",
+      "boards": ["invoices"],
+      "definition": {
+        "trigger": {
+          "kind": "record.field_matches",
+          "where": {
+            "all": [
+              {"op": "gt", "left": {"field": "paid"}, "right": 0},
+              {"op": "gt", "left": {"field": "balance"}, "right": 0}
+            ]
+          }
+        },
+        "conditions": {"op": "eq", "left": {"field": "state"}, "right": "open"},
+        "actions": [{"kind": "move_stage", "stage": "part_paid"}]
+      }
+    },
+    {
+      "key": "invoice_overdue",
+      "name": "Due date passed, unpaid → credit control told",
+      "objectType": "invoice",
+      "boards": ["invoices"],
+      "definition": {
+        "trigger": {"kind": "date.reached", "field": "due_date", "offset": "+1d"},
+        "conditions": {"op": "in", "left": {"field": "state"}, "right": ["open", "part_paid"]},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "role", "role": "credit"}],
+            "message": "Overdue: {{record.title}}"
+          }
+        ]
+      }
+    },
+    {
+      "key": "return_account_on_create",
+      "name": "New → client account from its link",
+      "objectType": "return",
+      "boards": ["returns"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "order", "board": "orders"},
+            "do": [{"kind": "set_field", "field": "client_account", "value": "{{item.client_account}}", "target": "trigger"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "return_account_on_link",
+      "name": "Linked → client account from its link",
+      "objectType": "return",
+      "boards": ["returns"],
+      "definition": {
+        "trigger": {"kind": "record.updated", "fields": ["order"]},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "order", "board": "orders"},
+            "do": [{"kind": "set_field", "field": "client_account", "value": "{{item.client_account}}", "target": "trigger"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "invoice_account_on_create",
+      "name": "New → client account from its link",
+      "objectType": "invoice",
+      "boards": ["invoices"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "order", "board": "orders"},
+            "do": [{"kind": "set_field", "field": "client_account", "value": "{{item.client_account}}", "target": "trigger"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "invoice_account_on_link",
+      "name": "Linked → client account from its link",
+      "objectType": "invoice",
+      "boards": ["invoices"],
+      "definition": {
+        "trigger": {"kind": "record.updated", "fields": ["order"]},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "order", "board": "orders"},
+            "do": [{"kind": "set_field", "field": "client_account", "value": "{{item.client_account}}", "target": "trigger"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "portal_return_request",
+      "name": "Raised in the portal → managers told",
+      "objectType": "return",
+      "boards": ["returns"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "conditions": {"event": "actor_is", "kinds": ["client"]},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "role", "role": "managers"}],
+            "message": "Return requested in the portal: {{record.title}}"
+          }
+        ]
+      }
+    }
+  ],
+  "portal": [
+    {
+      "board": "orders",
+      "enabled": true,
+      "exposure": {"op": "neq", "left": {"field": "status"}, "right": "draft"},
+      "fields": [
+        "customer_po",
+        "order_date",
+        "requested_date",
+        "promised_date",
+        "status",
+        "po_document",
+        "fulfilments",
+        "returns"
+      ],
+      "actions": ["comment", "upload", "follow"]
+    },
+    {
+      "board": "fulfilments",
+      "enabled": true,
+      "exposure": {"all": []},
+      "fields": ["kind", "qty", "dispatched_on", "tracking", "proof"],
+      "actions": ["follow"]
+    },
+    {
+      "board": "returns",
+      "enabled": true,
+      "exposure": {"all": []},
+      "fields": ["status", "reason", "qty", "refund", "details", "order"],
+      "actions": ["request", "comment", "upload", "follow"],
+      "requestForm": "return_request"
+    },
+    {
+      "board": "invoices",
+      "enabled": true,
+      "exposure": {"all": []},
+      "fields": ["state", "amount", "invoice_date", "due_date"],
+      "actions": ["comment", "follow"]
+    }
+  ],
+  "roleBundles": [{"key": "pricing", "name": "Pricing", "capabilities": null}],
+  "accessRules": [
+    {
+      "kind": "field",
+      "key": "pricing_sees_cost",
+      "objectType": "product",
+      "field": "cost",
+      "access": "hidden",
+      "appliesTo": "everyone",
+      "except": ["admins", "bundle:pricing"],
+      "description": "What a product costs us is for pricing."
+    }
+  ],
+  "dashboards": [
+    {
+      "key": "order_kpis",
+      "name": "Order KPIs",
+      "widgets": [
+        {
+          "kind": "number",
+          "title": "Open order value (pence)",
+          "definition": {
+            "source": {
+              "boards": ["orders"],
+              "filter": {"op": "not_in", "left": {"field": "status"}, "right": ["completed", "cancelled"]}
+            },
+            "metric": {"agg": "sum", "field": "total"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "On hold",
+          "definition": {
+            "source": {
+              "boards": ["orders"],
+              "filter": {"op": "in", "left": {"field": "status"}, "right": ["credit_check", "on_hold"]}
+            },
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "On-time delivery (%)",
+          "definition": {
+            "source": {"boards": ["orders"], "filter": {"op": "is_not_empty", "left": {"field": "delivered_on"}}},
+            "metric": {"agg": "avg", "field": "on_time"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "On time in full (%)",
+          "definition": {
+            "source": {"boards": ["orders"], "filter": {"op": "is_not_empty", "left": {"field": "delivered_on"}}},
+            "metric": {"agg": "avg", "field": "otif"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "Days from confirmed to delivered",
+          "definition": {
+            "source": {"boards": ["orders"], "filter": {"op": "is_not_empty", "left": {"field": "delivered_on"}}},
+            "metric": {"agg": "avg", "field": "cycle_days"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "Exceptions",
+          "definition": {
+            "source": {"boards": ["orders"], "filter": {"op": "eq", "left": {"field": "status"}, "right": "exception"}},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Orders by status",
+          "definition": {
+            "source": {"boards": ["orders"], "filter": {"op": "neq", "left": {"field": "status"}, "right": "cancelled"}},
+            "chart": "bar",
+            "groupBy": {"field": "status"},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Order value by month",
+          "definition": {
+            "source": {"boards": ["orders"], "filter": null},
+            "chart": "line",
+            "groupBy": {"field": "order_date"},
+            "bucket": "month",
+            "metric": {"agg": "sum", "field": "total"}
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Order value by owner",
+          "definition": {
+            "source": {"boards": ["orders"], "filter": null},
+            "chart": "bar",
+            "groupBy": {"field": "owner"},
+            "metric": {"agg": "sum", "field": "total"}
+          }
+        },
+        {
+          "kind": "table",
+          "title": "Delivered and billed",
+          "definition": {
+            "source": {
+              "boards": ["orders"],
+              "filter": {"op": "in", "left": {"field": "status"}, "right": ["in_fulfilment", "to_bill"]}
+            },
+            "columns": ["customer", "total", "pct_delivered", "pct_billed", "requested_date"],
+            "sort": {"attr": "number", "dir": "asc"},
+            "limit": 10
+          }
+        },
+        {
+          "kind": "timeline",
+          "title": "Due for delivery",
+          "definition": {
+            "source": {
+              "boards": ["orders"],
+              "filter": {"op": "in", "left": {"field": "status"}, "right": ["confirmed", "in_fulfilment"]}
+            },
+            "dateField": "requested_date",
+            "limit": 10
+          }
+        }
+      ]
+    },
+    {
+      "key": "stock_purchasing",
+      "name": "Stock and purchasing",
+      "widgets": [
+        {
+          "kind": "number",
+          "title": "Products to reorder",
+          "definition": {
+            "source": {"boards": ["products"], "filter": {"op": "eq", "left": {"field": "reorder"}, "right": "Reorder"}},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "On order (units)",
+          "definition": {"source": {"boards": ["products"], "filter": null}, "metric": {"agg": "sum", "field": "on_order"}}
+        },
+        {
+          "kind": "number",
+          "title": "Open purchase orders (£)",
+          "definition": {
+            "source": {
+              "boards": ["purchase_orders"],
+              "filter": {"op": "in", "left": {"field": "status"}, "right": ["in_approval", "ordered", "part_received"]}
+            },
+            "metric": {"agg": "sum", "field": "total"}
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Stock by category",
+          "definition": {
+            "source": {"boards": ["products"], "filter": null},
+            "chart": "bar",
+            "groupBy": {"field": "category"},
+            "metric": {"agg": "sum", "field": "on_hand"}
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Movements by kind",
+          "definition": {
+            "source": {"boards": ["movements"], "filter": null},
+            "chart": "pie",
+            "groupBy": {"field": "kind"},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Goods in by week",
+          "definition": {
+            "source": {"boards": ["receipts"], "filter": null},
+            "chart": "line",
+            "groupBy": {"field": "received_on"},
+            "metric": {"agg": "sum", "field": "qty"},
+            "bucket": "week"
+          }
+        },
+        {
+          "kind": "table",
+          "title": "Low or empty stock",
+          "definition": {
+            "source": {"boards": ["stock"], "filter": {"op": "in", "left": {"field": "level"}, "right": ["Low", "Empty"]}},
+            "columns": ["location_name", "on_hand", "min_qty", "level"],
+            "sort": {"attr": "updated_at", "dir": "desc"},
+            "limit": 8
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Returns by reason",
+          "definition": {
+            "source": {"boards": ["returns"], "filter": null},
+            "chart": "bar",
+            "groupBy": {"field": "reason"},
+            "metric": {"agg": "count"}
+          }
+        }
+      ]
+    },
+    {
+      "key": "cash_in",
+      "name": "Invoices and payments",
+      "widgets": [
+        {
+          "kind": "number",
+          "title": "Unpaid balance (pence)",
+          "definition": {
+            "source": {"boards": ["invoices"], "filter": {"op": "in", "left": {"field": "state"}, "right": ["open", "part_paid"]}},
+            "metric": {"agg": "sum", "field": "balance"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "Paid (pence)",
+          "definition": {"source": {"boards": ["payments"], "filter": null}, "metric": {"agg": "sum", "field": "amount"}}
+        },
+        {
+          "kind": "chart",
+          "title": "Payments by month (pence)",
+          "definition": {
+            "source": {"boards": ["payments"], "filter": null},
+            "chart": "bar",
+            "groupBy": {"field": "paid_on"},
+            "metric": {"agg": "sum", "field": "amount"},
+            "bucket": "month"
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Invoices by payment state",
+          "definition": {
+            "source": {"boards": ["invoices"], "filter": null},
+            "chart": "pie",
+            "groupBy": {"field": "state"},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "table",
+          "title": "Due soonest",
+          "definition": {
+            "source": {"boards": ["invoices"], "filter": {"op": "in", "left": {"field": "state"}, "right": ["open", "part_paid"]}},
+            "columns": ["order_name", "balance", "due_date", "state"],
+            "sort": {"attr": "updated_at", "dir": "desc"},
+            "limit": 8
+          }
+        }
+      ]
+    }
+  ]
+}

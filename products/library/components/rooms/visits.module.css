@@ -94,14 +94,6 @@
   border-top: 1px solid var(--fx-line-soft);
 }
 
-.alertsLegend {
-  margin: 0 0 var(--fx-space-2);
-  padding: 0;
-  font-size: 1rem;
-  font-weight: 600;
-  color: var(--fx-ink);
-}
-
 /* The visitor's own questions on this page, and the answers to them (0045). */
 .asked {
   list-style: none;

@@ -21,8 +21,8 @@ connect their AI assistant.
 - An **Owner** can change everything in the console.
 - A person who is **View only** in Admin can open the console's pages, except the assistant rules and events, and
   change nothing.
-- Every person who can sign in can open their own profile and connect an AI assistant. Anyone else who signs in to
-  the console is told **This console is for Owners**. That is normal for most people in the company.
+- Every person who can sign in can open their own profile and connect an AI assistant. Anyone else who opens a
+  page of the console is told **That page is for Owners**, and whom to ask. That is normal for most people in the company.
 
 See [Identity and access](/how-it-works/identity-and-access).
 
@@ -32,21 +32,20 @@ The console's sidebar has Home, then two groups named like the settings in every
 company's side, **Server** for the machine's side. Each row is one page; anything long opens as a page of its own
 with a way back.
 
-**Home** shows the workspace at a glance, AI requests over the last 14 days, the server's memory, disk and
-processors, the week across your products, the products and their state, what needs your attention (most urgent
-first, each row leading to the page that fixes it) and recent sign-ins.
+**Home** shows what needs your attention (most urgent first, each row leading to the page that fixes it), the workspace
+at a glance, AI requests over the last 14 days and the week across your products.
 
 **Workspace**
 
-- **People**: everyone in the company and their level in each app, on one table, with invitations and the company
-  directory (Google Workspace or Microsoft 365). See [Give people access to the apps](/run-your-company/people).
+- **People**: everyone in the company and their level in each app, on one table, with the invitations
+  still waiting, and bringing people in from Microsoft 365 or Google Workspace. See [Give people access to the apps](/run-your-company/people).
 - **Company**: the company's name and brand (logo, colour, paper size, support address), which every connected app
   shows. See [Set your company's name and brand](/run-your-company/company).
 - **Sign-in**: which ways to sign in are on, the company email domain, and whether people on it may join. See
   [Choose how people sign in](/run-your-company/sign-in).
-- **AI**: spend by app and by model, the provider keys, and the limits and models each app may use; each person sees
-  their own on their profile. See [Turn on AI and watch what it costs](/run-your-company/ai).
-- **Assistants**: calls, failures, rules, scheduled actions, events, and **Asking before acting**. See
+- **AI**: spend by app and by model, the provider keys, the limits, and a page per app for its limits and models. See [Turn on AI and watch what it costs](/run-your-company/ai).
+- **Assistants**: every call and how it ended, what is held back, scheduled calls, the other systems told about events,
+  and **Asking before acting**. See
   [Manage assistants](/run-your-company/assistants).
 - **Activity**: the activity log of Admin and every app. See
   [Read the activity log](/run-your-company/activity).
@@ -58,8 +57,7 @@ first, each row leading to the page that fixes it) and recent sign-ins.
 - **Connections**: what the apps share: the email sender, the Google client, the Microsoft client and the AI
   providers.
 - **Backups**: the newest backup of each app, a button to back up now, and the off-site copy.
-- **System**: moving to another domain, where each app is reached, the server's health check, and install codes for
-  the `foxden` command line.
+- **System**: moving to another domain, where each app is reached, and the server's health check.
 
 See [Self-host](/self-host/) for each of these tasks.
 

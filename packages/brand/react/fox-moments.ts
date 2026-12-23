@@ -1,26 +1,19 @@
 import type { FoxAction } from "./fox-motion";
 
 /**
- * The fox's grammar: what a fox on screen means, defined once. A product
- * places a fox by the moment it is marking (`<Fox moment="empty" />`,
- * `<EmptyState filtered />`) and never picks a gesture by taste, so the same
- * fox means the same thing on every page of every product:
- *
- *   empty      nothing here yet, and nothing wrong        curl (asleep)
- *   noMatches  a filter or a search matched nothing       search
- *   waiting    something is on its way (replies, a run)   listen
- *   success    you did something good                     flip
- *   error      something broke                            tumble
- *   notFound   there is nothing at this address           hide
- *   welcome    sign-in, a first hello                     wave
- *   perched    sitting on the top edge of a card, as a    peek
- *              decoration that reports nothing
- *
- * Pure and React-free, so tests/fox-moments.test.mjs reads it in Node.
+ * What a fox on screen means. Place a fox by the moment it marks, never a gesture by taste, so it means the same
+ * on every page:
+ * empty: nothing here yet, and nothing wrong
+ * noMatches: a filter or a search matched nothing
+ * waiting: something is on its way
+ * success: you did something good
+ * error: something broke
+ * notFound: there is nothing at this address
+ * welcome: sign-in, a first hello
+ * perched: decoration that reports nothing
  */
 
-/** Gestures that stay in place. The site's `hero` and `star` walk across a
- *  runway the page measures for them, and there is no such runway here. */
+/** `hero` and `star` need a runway the page measures, and there is none here. */
 export type FoxGesture = Exclude<FoxAction, "hero" | "star">;
 
 export const FOX_MOMENTS = {
@@ -37,12 +30,8 @@ export const FOX_MOMENTS = {
 export type FoxMoment = keyof typeof FOX_MOMENTS;
 
 /**
- * The fox an EmptyState (feedback.tsx) draws, or null for none. An explicit
- * choice wins: `fox` (a raw gesture, or false for no fox) and then `moment`
- * (false for no fox).
- * Then an icon, because a caller who passed one chose it over the fox. Only
- * then the default, which is what gives every empty table the right fox for
- * free: searching when a filter matched nothing, asleep otherwise.
+ * Null for none. An explicit choice wins: `fox`, then `moment` (false for no fox); then an icon, because a caller
+ * who passed one chose it over the fox; then searching when a filter matched nothing, asleep otherwise.
  */
 export function emptyStateFox(props: { fox?: FoxGesture | false; moment?: FoxMoment | false; filtered?: boolean; icon?: boolean }): FoxGesture | null {
   if (props.fox !== undefined) return props.fox || null;

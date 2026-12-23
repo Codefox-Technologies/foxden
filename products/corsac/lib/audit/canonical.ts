@@ -1,9 +1,8 @@
 export type JsonValue = null | boolean | number | string | JsonValue[] | { [k: string]: JsonValue };
 
 /**
- * RFC 8785 (JCS). ECMAScript JSON.stringify already emits JCS-correct
- * primitives (number shortest-round-trip form, string escaping); the
- * work is recursive key sorting by UTF-16 code units.
+ * RFC 8785 (JCS). JSON.stringify already emits JCS-correct primitives; what is left is sorting keys, at every
+ * depth, by UTF-16 code units.
  */
 export function canonicalize(value: JsonValue): string {
   if (value === null || typeof value !== "object") {

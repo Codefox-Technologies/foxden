@@ -17,7 +17,6 @@ import { PageHeader } from "@/packages/brand/react/feedback";
 
 type Props = { params: Promise<{ slug: string; id: string }> };
 
-/** A proposed page's status as its screens say it (0060). */
 const PAGE_PROPOSAL_WORDS: Record<PageProposalStatus, string> = {
   open: "Waiting for review",
   accepted: "Accepted",
@@ -35,11 +34,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 /**
- * One proposed page (0060; lib/proposals/new-page.ts): who proposed it, where it would go, and its text as the page would
- * read. A person who edits the space accepts it (the page is made, in the proposer's AI session) or declines it
- * (nothing is made). Everyone who reads the space may look. Missing, unreadable or in another space are one 404 (§7.5).
- * One that was accepted is not shown here: its address leads to the page it became. A declined, withdrawn or replaced
- * one stays, with its state and no text.
+ * Everyone who reads the space may look; its editors decide. Missing, unreadable or in another space are
+ * one 404. An accepted one leads to the page it became; a declined, withdrawn or replaced one shows its
+ * state and no text.
  */
 export default async function ProposedPage({ params }: Props) {
   const user = await requirePageUser();
@@ -47,15 +44,11 @@ export default async function ProposedPage({ params }: Props) {
   const review = await pageProposalReview(getDb(), viewerOf(user), slug, id);
   if (!review) notFound();
   const { space, proposal: p } = review;
-  // Accepted, it is a page: an old notice, a link kept or the brain's report leads to the page it became, which
-  // answers for itself who may open it.
   const became = acceptedPagePath(p);
   if (became) redirect(became);
   return (
     <div className="lib-page">
       <Crumbs items={[{ label: space.name, href: `/s/${space.slug}` }, { label: "Suggested pages", href: `/s/${space.slug}#proposed-pages` }, { label: p.title }]} />
-      {/* A record's head, as a page's own: its title and state, who proposed it and where it would go in one line,
-          and what a person who edits the space may do with it, where a page's actions are. */}
       <PageBand>
         <PageHeader
           title={p.title}
@@ -78,7 +71,6 @@ export default async function ProposedPage({ params }: Props) {
         </div>
       )}
       {p.status === "open" && !review.canReview && <p className="fx-hint">Someone who can edit {space.name} accepts or declines it.</p>}
-      {/* Its text on the sheet a page is read on, so it is judged as it would read. */}
       <div className="lib-read">
         <div className="lib-content-card lib-reading-card lib-proposed-sheet">
           <section aria-label="The suggested text">

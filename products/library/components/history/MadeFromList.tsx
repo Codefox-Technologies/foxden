@@ -2,11 +2,7 @@ import { Fragment } from "react";
 import Link from "next/link";
 import type { MadeFromSource } from "@/lib/history/made-from";
 
-/**
- * What a version was made from (0058; lib/history/made-from.ts), on its History row as a PDF's source is (§10):
- * "Made from <page>, version <n>; <page>, version <n>", each page a link to its history. Only the sources the
- * viewer may be told of reach here; one in the trash or removed since says so.
- */
+/** Only the sources the viewer may be told of reach here; one in the trash or removed since says so. */
 export function MadeFromList({ sources }: { sources: MadeFromSource[] }) {
   return (
     <span className="lib-made-from">

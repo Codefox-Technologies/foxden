@@ -1,13 +1,6 @@
 /**
- * What is measured (design §15.5), read from the database in a handful of aggregate queries, plus the
- * edit acknowledgement the collab service keeps in memory (its `/metrics`). `/api/ops/metrics` serves
- * it, and `alerts.ts` holds each number to its threshold. The monitor asks every minute, so every query
- * here reads an index or a small table: `doc_state` (one row per page ever live), the open clashes,
- * the unfinished jobs, and the two partial indexes of migration 0011 (flagged versions, files not
- * scanned). Nothing reads page text.
- *
- * Counted across every organisation on the install: the numbers are the operator's, never a reader's,
- * so the route is not public (deploy/nginx-library.conf keeps `/api/ops/` to the box).
+ * The monitor asks every minute, so every query here must read an index or a small table, and none reads
+ * page text. The numbers cover every organisation, so the route is not public (deploy/nginx-library.conf).
  */
 import { sql } from "drizzle-orm";
 import { gateSettings } from "@/lib/config/env";
@@ -15,23 +8,21 @@ import type { DbOrTx } from "@/lib/db/client";
 import type { NotScannedReason, RenderError } from "@/lib/db/schema";
 import { EXTRACT_JOB } from "@/lib/files/jobs";
 import { DIGEST_KIND } from "@/lib/notifications/digest";
-import { topicOf, type Topic } from "@/lib/notifications/topics";
+import type { Topic } from "@/lib/notifications/topics";
 import { DESTINATIONS, destinationOf, type Destination } from "@/lib/outbox/jobs";
 import type { WriteEvent } from "@/lib/write/events";
 import { readCounters, type Counter } from "./counters";
 
-/** §15.4: the update log is compacted past 10,000 updates (collab/service.ts's `COMPACT_AFTER`, pinned to this by a test). */
-export const COMPACTION_POINT = 10_000;
+/** The update log is compacted past 10,000 updates (collab/service.ts's `COMPACT_AFTER`, pinned to this by a test). */
+const COMPACTION_POINT = 10_000;
 
 /**
- * The write path's events (lib/write/events.ts) that nothing delivers yet: a record in `job_outbox`, counted
- * apart, never as a backlog, and pruned after `LIBRARY_OUTBOX_RETENTION_DAYS` (lib/ops/outbox.ts). A kind
- * leaves this list in the change that starts delivering it. Phase 3's notice lane consumes all four
- * (`CONSUMED_EVENTS`, lib/outbox/jobs.ts, 0033), so none waits now; they count under `notice`.
+ * Events nothing delivers yet, counted apart and pruned. A kind leaves this list in the change that starts
+ * delivering it.
  */
 export const AWAITING_CONSUMER = [] as const satisfies readonly WriteEvent[];
 
-export interface AckMetrics {
+interface AckMetrics {
   /** Acknowledgements since the collab service started; the percentiles cover the last 10,000. */
   count: number;
   p50: number;
@@ -73,27 +64,13 @@ export interface OpsMetrics {
     /** The delivery lane's share of the above, by where each delivery goes (lib/outbox/jobs.ts). */
     destinations: Record<Destination, DeliveryBacklog>;
   };
-  /**
-   * PDF export (§10): renders waiting for the renderer, and those not made in the last 24 hours, by why
-   * (the page's own: `deadline`, `out-of-memory`, `crashed`, `too-many-pages`, `too-large`; or the
-   * install's: `unreachable`, `refused`, `gone`, `over-quota`). Their deliveries are also counted under
-   * `outbox.destinations.render`.
-   */
   renders: { queued: number; oldestQueuedMinutes: number | null; failed24h: number; failedByError: Partial<Record<RenderError, number>> };
   /**
-   * The gate (§11.4): the states a source outside Library holds for a live step (Corsac's
-   * signing, Fennec's deal document), and whether reconciliation keeps up with them. A gap is a state not
-   * confirmed for two of the schedule's intervals (`LIBRARY_GATE_RECONCILE_MINUTES`), so two passes went by
-   * without its source answering; `failing` counts those whose last reconciliation got no answer.
+   * A gap is a state not confirmed for two of the schedule's intervals (`LIBRARY_GATE_RECONCILE_MINUTES`);
+   * `failing` counts those whose last reconciliation got no answer.
    */
   gate: { states: number; gaps: number; oldestGapMinutes: number | null; failing: number; gapsByKind: Record<string, number> };
-  /**
-   * Notices (§9): entries written in the last 24 hours (to an inbox, or kept for a
-   * digest; a watched page's entry rewritten counts once), mails sent at once in the same 24 hours, each by
-   * topic; and digests waiting to go, sent in the last 24 hours, and given up on (also counted under
-   * `outbox.destinations.email`, where a dead one is the `outbox-failed` alert).
-   */
-  notices: { told24h: Partial<Record<Topic, number>>; mailed24h: Partial<Record<Topic, number>>; digests: { waiting: number; sent24h: number; failed: number } };
+  notices: { told24h: Partial<Record<Topic, number>>; mailed24h: number; digests: { waiting: number; sent24h: number; failed: number } };
   /** Phase 4's counters (./counters.ts): Ask, the suite graph's calls and room references, in this process since it started. */
   counters: Record<Counter, number>;
 }
@@ -192,26 +169,13 @@ export async function readOpsMetrics(db: DbOrTx, ack: OpsMetrics["ack"], gate: {
       if (j.status === "failed") lane.retrying += n;
     }
   }
-  // Notices (0033's index on created_at; job_outbox by kind and status).
-  const told = await rows(db, sql`SELECT kind, count(*) AS n FROM notifications WHERE created_at > now() - interval '24 hours' GROUP BY kind`);
-  const mailed = await rows(
-    db,
-    sql`SELECT CASE WHEN kind = 'library.deliver.email.room-alert' THEN 'room.alert' ELSE payload->>'kind' END AS kind, count(*) AS n
-          FROM job_outbox WHERE kind IN ('library.deliver.email.notice', 'library.deliver.email.room-alert') AND status = 'done' AND done_at > now() - interval '24 hours' GROUP BY 1`,
-  );
-  const [sentDigests] = await rows(db, sql`SELECT count(*) AS n FROM digests WHERE sent_at > now() - interval '24 hours'`);
-  const byTopic = (list: Row[]) => {
-    const out: Partial<Record<Topic, number>> = {};
-    for (const r of list) {
-      const topic = topicOf(String(r.kind));
-      if (topic) out[topic] = (out[topic] ?? 0) + num(r.n);
-    }
-    return out;
-  };
+  const told = await rows(db, sql`SELECT topic, count(*) AS n FROM inbox_notices WHERE created_at > now() - interval '24 hours' GROUP BY topic`);
+  const [mailed] = await rows(db, sql`SELECT count(*) AS n FROM job_outbox WHERE kind = 'library.deliver.email.notice' AND status = 'done' AND done_at > now() - interval '24 hours'`);
+  const [sentDigests] = await rows(db, sql`SELECT count(*) AS n FROM job_outbox WHERE kind = ${DIGEST_KIND} AND status = 'done' AND done_at > now() - interval '24 hours'`);
   const digestJobs = jobs.filter((j) => j.kind === DIGEST_KIND);
   const notices: OpsMetrics["notices"] = {
-    told24h: byTopic(told),
-    mailed24h: byTopic(mailed),
+    told24h: Object.fromEntries(told.map((r) => [String(r.topic), num(r.n)])) as Partial<Record<Topic, number>>,
+    mailed24h: num(mailed?.n),
     digests: {
       waiting: digestJobs.filter((j) => j.status !== "dead").reduce((n, j) => n + num(j.n), 0),
       sent24h: num(sentDigests?.n),

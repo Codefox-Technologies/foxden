@@ -1,27 +1,7 @@
 /**
- * Tier 2 rig: one-time Google sign-in for a rig puppet account.
- *
- * The rig needs speaking participants that are NOT the bot's account — Meet
- * allows one full-audio device per account per call, so a second session of
- * recall@ only ever gets the "Switch here" screen (proven), and this org's
- * anonymous guests are refused outright (also proven). A dedicated in-org
- * account solves both: it is a distinct identity, and because it belongs to
- * the org it joins a Trusted-access meeting directly, with nobody needing to
- * admit it.
- *
- * This script signs that account in ONCE and leaves the session in a docker
- * volume, so every later rig run reuses it unattended — the same shape as the
- * bot's own profile volume.
- *
- * Run (from the host):  npm run rig:signin
- * Credentials come from the environment (RIG_ACCOUNT_EMAIL / RIG_ACCOUNT_PASSWORD),
- * which the host reads out of ~/.config/codefox-rig/<account>.env. The password
- * is never an argv value, never logged, and never written into the repo.
- *
- * If Google refuses to let an automated browser sign in ("Couldn't sign you in
- * / This browser or app may not be secure"), that is a hard stop by design:
- * the script screenshots the wall and tells the operator to complete the
- * sign-in by hand over noVNC, exactly like the bot account's Connect flow.
+ * Signs a rig account in once and leaves the session in a docker volume: pnpm run rig:signin <account>. The
+ * password comes from the environment: never an argv value, never logged, never in the repo.
+ * When Google refuses an automated browser this stops on purpose, and a person signs in over noVNC.
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -29,11 +9,10 @@ import { chromium, type BrowserContext, type Page } from "playwright";
 import { startXvfb, waitForDisplay } from "../src/display.js";
 
 const OUT_DIR = "/app/rig-out";
-const DISPLAY = ":101"; // distinct from the driver's :100 — they may overlap
+const DISPLAY = ":101"; // Not the driver's :100: they may run at the same time.
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const log = (m: string) => console.log(`[signin] ${m}`);
 
-/** Text Google shows when it has decided the browser is automated. */
 const BLOCK_PHRASES = [
   "Couldn't sign you in",
   "This browser or app may not be secure",
@@ -56,7 +35,6 @@ async function click(page: Page, sel: string, timeout = 1_500): Promise<boolean>
 const bodyText = (page: Page): Promise<string> =>
   page.evaluate(() => (document.body?.innerText || "").replace(/\s+/g, " ").slice(0, 400)).catch(() => "");
 
-/** Clear the post-password interstitials Google interleaves (passkeys, consent). */
 async function dismissInterstitials(page: Page): Promise<void> {
   for (const sel of [
     'button:has-text("Not now")',
@@ -71,11 +49,7 @@ async function dismissInterstitials(page: Page): Promise<void> {
   }
 }
 
-/**
- * Screenshot + URL + page text at a named step. The first two failures here
- * were diagnosed from the END state only, which is always the bounce target
- * and never the cause — capture every step instead.
- */
+/** Every step, because the end state is only where Google bounced to, never the cause. */
 async function trace(page: Page, label: string, step: string): Promise<string> {
   const text = await bodyText(page);
   console.log(`[signin] step=${step} url=${page.url()}`);
@@ -85,8 +59,7 @@ async function trace(page: Page, label: string, step: string): Promise<string> {
 }
 
 async function isSignedIn(page: Page): Promise<boolean> {
-  // myaccount only renders for a live session; a signed-out hit bounces to
-  // accounts.google.com/ServiceLogin.
+  // Renders only for a live session; signed out it bounces to ServiceLogin.
   await page.goto("https://myaccount.google.com/", { waitUntil: "domcontentloaded", timeout: 45_000 }).catch(() => {});
   await sleep(2_500);
   return page.url().includes("myaccount.google.com");
@@ -98,7 +71,7 @@ async function main(): Promise<void> {
   const profileDir = process.env.RIG_ACCOUNT_PROFILE || "/app/rig-account-profile";
   const label = process.env.RIG_ACCOUNT_LABEL || "rig-account";
   if (!email || !password) throw new Error("RIG_ACCOUNT_EMAIL / RIG_ACCOUNT_PASSWORD must be set");
-  log(`signing in ${email} → ${profileDir}`); // email only; the password is never printed
+  log(`signing in ${email} → ${profileDir}`); // The password is never printed.
 
   await mkdir(profileDir, { recursive: true });
   const xvfb = startXvfb(DISPLAY, "1280x800x24");
@@ -107,7 +80,7 @@ async function main(): Promise<void> {
     await waitForDisplay(DISPLAY);
     const env: Record<string, string> = { DISPLAY };
     for (const [k, v] of Object.entries(process.env)) {
-      // Never hand the credential down to the browser process environment.
+      // Never hand the password down to the browser's environment.
       if (v !== undefined && k !== "DISPLAY" && k !== "RIG_ACCOUNT_PASSWORD") env[k] = v;
     }
     context = await chromium.launchPersistentContext(profileDir, {
@@ -138,10 +111,8 @@ async function main(): Promise<void> {
       await trace(page, label, "01-login-page");
       await dismissInterstitials(page);
 
-      // --- identifier step. Google ships several variants of this form and
-      // the field is NOT always type="email" (2026-07-31: it rendered as a
-      // plain text input, and a type-only locator timed out against a page
-      // that was on screen). Match on any of the stable handles.
+      // Google ships several variants of this form and the field is not always type="email", so match on any stable
+      // handle.
       const emailInput = page
         .locator('#identifierId, input[type="email"], input[name="identifier"], input[autocomplete="username"]')
         .first();
@@ -158,7 +129,6 @@ async function main(): Promise<void> {
         throw new Error(`Google does not recognise ${email} — check the address`);
       }
 
-      // --- password step (the field animates in; waitFor, don't race it)
       const pwInput = page
         .locator('input[type="password"], input[name="Passwd"], input[autocomplete="current-password"]')
         .first();
@@ -175,9 +145,7 @@ async function main(): Promise<void> {
         throw new Error("password rejected — check the stored credential");
       }
 
-      // Identity challenges need a human. Match BOTH apostrophes: Google
-      // renders "Verify it’s you" with U+2019, so a straight-quote pattern
-      // silently missed it and the run failed with a vague "didn't stick".
+      // Both apostrophes: Google writes "Verify it’s you" with U+2019.
       if (/2-Step Verification|Verify it.s you|Enter a phone number|Enter the code|Choose how you want to sign in/i.test(text)) {
         throw new Error(
           "Google is challenging this sign-in (phone/2-step verification) — it cannot be automated. " +
@@ -198,7 +166,6 @@ async function main(): Promise<void> {
       log("signed in");
     }
 
-    // Prove Meet itself accepts the session — the only thing the rig cares about.
     await page.goto("https://meet.google.com/", { waitUntil: "domcontentloaded", timeout: 60_000 });
     await sleep(4_000);
     await dismissInterstitials(page);
@@ -207,7 +174,6 @@ async function main(): Promise<void> {
     log(`meet.google.com reachable while signed in: ${meetOk}`);
     if (!meetOk) throw new Error("Meet bounced the session back to sign-in");
 
-    // Marker mirrors the bot profile's `.signed-in` convention.
     await writeFile(join(profileDir, ".signed-in"), String(Date.now()));
     log(`profile ready at ${profileDir}`);
   } catch (err) {

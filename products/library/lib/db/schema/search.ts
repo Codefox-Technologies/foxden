@@ -5,9 +5,8 @@ import type { PageKind } from "./spaces";
 const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
 
 /**
- * One page's searchable text (0006). The page's own columns (space, kind, trashed, title, aliases)
- * are copies kept by a trigger on `pages`; the rest is lib/search/index.ts's, from the page's latest
- * version. The two documents are Postgres's, never written.
+ * The page's own columns are copies kept by a trigger on `pages`; the rest is lib/search/index.ts's, from
+ * the page's latest version. The two documents are Postgres's, never written.
  */
 export const pageSearch = pgTable("page_search", {
   pageId: text("page_id").primaryKey(),
@@ -35,8 +34,8 @@ export const pageSearch = pgTable("page_search", {
 });
 
 /**
- * Hybrid search on or off for an organisation, an admin's switch (0052). With no row, an organisation made after 0052
- * ran is on and one that existed then is off (lib/search/hybrid-settings.ts, `HYBRID_DEFAULT`).
+ * With no row, an organisation made after 0052 ran is on and one that existed then is off
+ * (`HYBRID_DEFAULT`).
  */
 export const searchSettings = pgTable("search_settings", {
   organisationId: text("organisation_id").primaryKey(),
@@ -46,9 +45,9 @@ export const searchSettings = pgTable("search_settings", {
 });
 
 /**
- * Which version of a page its vectors are from (0052): the model and how many sections, 0 (and no model) for a page
- * with nothing to embed. The vectors themselves are `page_chunks`, which exists only where pgvector does and is read
- * in SQL (lib/search/hybrid.ts, lib/search/embed.ts), so it has no table here.
+ * Which version a page's vectors are from: the model and how many sections, 0 (and no model) for a page
+ * with nothing to embed. The vectors are `page_chunks`, which exists only where pgvector does, so it has
+ * no table here.
  */
 export const pageEmbeddings = pgTable("page_embeddings", {
   pageId: text("page_id").primaryKey(),

@@ -11,7 +11,7 @@ export const auditEvents = pgTable(
     seq: integer("seq").notNull(),
     type: text("type").notNull(),
     payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default({}),
-    canonicalBytes: bytea("canonical_bytes").notNull(), // RFC 8785 source of truth (spec §7)
+    canonicalBytes: bytea("canonical_bytes").notNull(), // RFC 8785 bytes: the source of truth
     actorName: text("actor_name"),
     actorEmail: text("actor_email"),
     authMethod: text("auth_method"),
@@ -38,8 +38,7 @@ export const accessLog = pgTable(
   (t) => [index("access_log_document_idx").on(t.documentId)],
 );
 
-// RFC 3161 timestamps over the audit-chain head (spec §6): each anchor binds
-// the chain state at `seq` (head_hash) to a TSA token (DER, bytea).
+// Each anchor binds the chain state at `seq` (head_hash) to an RFC 3161 token (DER).
 export const chainAnchors = pgTable(
   "chain_anchors",
   {

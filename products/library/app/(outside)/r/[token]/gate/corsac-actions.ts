@@ -13,9 +13,8 @@ import { openVisit } from "@/lib/rooms/visitor";
 import { maskAddress } from "@/lib/shares/visit";
 
 /**
- * A room's "sign a document in Corsac" step, as the person holding the link takes it
- * (lib/integrations/corsac/visitor.ts). Each action reads the link and its visit again and refuses one that
- * has stopped. The link to sign reaches only the signatory's verified visit, as a redirect to Corsac.
+ * Each action reads the link and its visit again and refuses one that has stopped. The link to sign
+ * reaches only the signatory's verified visit, as a redirect to Corsac.
  */
 
 const GONE = "This link no longer works.";
@@ -23,7 +22,6 @@ type CodeState = ActionState<{ sentTo?: string }>;
 
 const visitToken = async () => (await cookies()).get(VISIT_COOKIE)?.value;
 
-/** The person taking the step; a preview (0044) is answered with its own words and takes nothing. */
 async function taker(token: string): Promise<Taker | null> {
   const v = await openVisit(getDb(), token, await visitToken());
   if (v?.preview) throw new RoomRefusal(PREVIEW_TAKES_NOTHING);
@@ -69,7 +67,7 @@ export async function signingCodeCheckAction(token: string, stepId: string, then
   redirect(gateHref(token, then));
 }
 
-/** Hands the signatory's verified visit to Corsac's signing page; anyone else is told why not. */
+/** Only the signatory's verified visit goes on to the signing page; anyone else is told why not. */
 export async function openSigningAction(token: string, stepId: string, _prev: ActionState, _form: FormData): Promise<ActionState> {
   let url: string;
   try {

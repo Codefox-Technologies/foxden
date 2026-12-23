@@ -86,14 +86,7 @@ if have COLLAB_URL; then
 fi
 
 # ── the image and the stack ─────────────────────────────────────────────────────────────────
-case ",$(val COMPOSE_PROFILES)," in
-  *,updater,*)
-    need UPDATER_SECRET "COMPOSE_PROFILES includes updater, and \`foxden update\` signs its requests with it (\`openssl rand -hex 32\`)"
-    need UPDATER_REGISTRY_USERNAME "The updater pulls with its own docker client; \`foxden update\` refuses while it is blank"
-    need UPDATER_REGISTRY_TOKEN "The updater pulls with its own docker client; \`foxden update\` refuses while it is blank" ;;
-  *)
-    have LIBRARY_REGISTRY || echo "::warning::LIBRARY_REGISTRY is unset: the image is pulled from ghcr.io/codefox-technologies/foxden-suite, which needs Codefox's pull token (docker login ghcr.io)" ;;
-esac
+have LIBRARY_REGISTRY || echo "::warning::LIBRARY_REGISTRY is unset: the image is pulled from ghcr.io/codefox-technologies/foxden-suite, which needs Codefox's pull token (docker login ghcr.io)"
 warn TAG "Compose runs the :latest tag. Set it to the tag you built or were given"
 for k in LIBRARY_PORT LIBRARY_COLLAB_PORT UPDATER_MIN_FREE_GB LIBRARY_MAX_FILE_MB LIBRARY_EXTRACT_CONCURRENCY \
   LIBRARY_BLOB_RETENTION_DAYS BACKUP_KEEP_DAYS MONITOR_BACKUP_MAX_AGE_HOURS; do whole "$k"; done

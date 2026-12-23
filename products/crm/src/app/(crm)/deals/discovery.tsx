@@ -24,7 +24,6 @@ import { day, OwnerFace } from "./deal-bits";
 import styles from "./opportunities.module.css";
 import { STAGE_KEY } from "@/modules/leads/stage-roles";
 
-/** A lead at a stage worked on the board (Discovery booked or sat, as shipped), as the board, the table and the cards receive it. */
 export interface SerializedDiscoveryLead {
   id: string;
   status: DiscoveryStage;
@@ -35,7 +34,7 @@ export interface SerializedDiscoveryLead {
   ownerId: string | null;
   ownerName: string | null;
   ownerPhoto: string | null;
-  /** Whole days in its stage, counted on the server (see the board's `stageAgeDays`). */
+  /** Whole days in its stage, counted on the server. */
   stageAgeDays: number;
   /** Booked: the next meeting still to come. Sat: the meeting it sat. An instant. */
   meetingAt: string | null;
@@ -46,34 +45,21 @@ export interface SerializedDiscoveryLead {
   testRecord: boolean;
 }
 
-/** Everything the discovery columns need besides the leads. */
 export interface DiscoveryInfo {
   leads: SerializedDiscoveryLead[];
-  /** Each stage worked on the board (PROC-14), in the strip's order, by this instance's name for it. */
   labels: Record<DiscoveryStage, string>;
-  /** Every lead stage, for an admin: each lead column's ⋯ is the stage's own menu. */
   stages?: LeadStage[];
-  /** The stages a lead converts from (PROC-02), and the word for the one a drop asks for first. */
   convertsAt: string[];
   convertLabel: string;
-  /** The disqualify reasons, translated. */
   reasons: Array<{ value: string; label: string }>;
 }
 
 type DiscoveryAct = Exclude<DiscoveryDrop, null> | "disqualify";
-/** Runs an act on a lead; `to` names the column a `move` goes to. */
 type DiscoveryActOn = (lead: SerializedDiscoveryLead, act: DiscoveryAct, to?: DiscoveryStage) => void;
 
-/** Who the questions name: the company, else the person, as the lead page does. */
 const subject = (lead: SerializedDiscoveryLead) => lead.companyName || lead.contactName;
 
-/**
- * The lead's own moves, run from the board: Discovery sat asks the day it
- * happened, a move back asks whether the earlier move was a mistake, Qualify
- * opens the lead page's convert dialog, Disqualify its form. Each is the
- * action the lead page runs, so the rules, the audit and the meeting handling
- * are the same.
- */
+/** Each is the action the lead page runs, so the rules, the audit and the meeting handling are the same. */
 export function useDiscoveryActs(info: DiscoveryInfo | null, today: string): [ReactNode, DiscoveryActOn, boolean] {
   const t = useTranslations("deals.list.discovery");
   const tj = useTranslations("leads.detail.journey");
@@ -94,8 +80,7 @@ export function useDiscoveryActs(info: DiscoveryInfo | null, today: string): [Re
       setSatDay(lead.defaultDay);
       return setSat(lead);
     }
-    // "move": onto another lead column, booked unless named. A step back asks
-    // whether the earlier move was a mistake; a step on is the lead's own move.
+    // Onto another lead column, booked unless named. A step back asks whether the earlier move was a mistake.
     const target = to ?? STAGE_KEY.meeting_booked;
     const order = Object.keys(labels);
     const back = order.indexOf(target) < order.indexOf(lead.status);
@@ -108,7 +93,6 @@ export function useDiscoveryActs(info: DiscoveryInfo | null, today: string): [Re
         form.set("to", target);
         if (answer !== null) form.set("earlierMoveWasMistake", String(answer));
         try {
-          // A required field the stage needs (Corwin) comes back as its sentence.
           const refused = await advanceLeadStatusAction(form);
           if (refused.error) toast(refused.error, { tone: "danger" });
         } catch (error) {
@@ -150,7 +134,6 @@ export function useDiscoveryActs(info: DiscoveryInfo | null, today: string): [Re
   return [dialogs, act, pending];
 }
 
-/** The meeting a card is about: the next one while booked, the one it sat once sat. */
 function MeetingMark({ lead, today }: { lead: SerializedDiscoveryLead; today: string }) {
   const t = useTranslations("deals.list.discovery");
   if (lead.status === STAGE_KEY.meeting_booked && lead.awaitingOutcomeAt && !lead.meetingAt) {
@@ -187,7 +170,6 @@ function StageDays({ lead }: { lead: SerializedDiscoveryLead }) {
   );
 }
 
-/** The card's own menu: the other board stages, Qualify where it converts, Disqualify, and the Meetings box (outcome, Nurture). */
 function DiscoveryMenu({ lead, labels, convertsAt, onAct, className }: { lead: SerializedDiscoveryLead; labels: Record<DiscoveryStage, string>; convertsAt: readonly string[]; onAct: DiscoveryActOn; className?: string }) {
   const t = useTranslations("deals.list.discovery");
   const order = Object.keys(labels);
@@ -216,7 +198,6 @@ function DiscoveryMenu({ lead, labels, convertsAt, onAct, className }: { lead: S
   );
 }
 
-/** One lead on the board, in the opportunity card's grammar but with no money: it is not an opportunity yet. */
 export function DiscoveryCard({
   lead,
   labels,
@@ -229,7 +210,6 @@ export function DiscoveryCard({
 }: {
   lead: SerializedDiscoveryLead;
   labels: Record<DiscoveryStage, string>;
-  /** The stages a lead converts from (PROC-02): Qualify shows at them. */
   convertsAt?: readonly string[];
   today: string;
   onAct: DiscoveryActOn;
@@ -289,10 +269,8 @@ export function DiscoveryCard({
 }
 
 /**
- * The discovery leads over the table and the cards: their own group, never
- * rows among the opportunities, so the counts and values below stay
- * opportunities only. Folded to one line until opened, so the list it sits
- * over still starts on the first screen.
+ * Their own group, never rows among the opportunities, so the counts and values below stay opportunities
+ * only.
  */
 export function DiscoveryGroup({ info, today, onAct }: { info: DiscoveryInfo; today: string; onAct: DiscoveryActOn }) {
   const t = useTranslations("deals.list.discovery");

@@ -29,9 +29,9 @@ import { stageLabel } from "./stage-labels";
 export interface MeetingMoveRun {
   gate: CalendarStatusGate;
   stageLabels: string[];
-  /** Leads moved so far in this run — the cap counts these. */
+  /** The cap counts these. */
   moved: number;
-  /** True once the cap stopped the run. The caller stops too. */
+  /** Once the cap stopped the run, the caller stops too. */
   capped: boolean;
 }
 
@@ -48,49 +48,34 @@ export async function beginMeetingMoves(db: DbOrTx): Promise<MeetingMoveRun> {
 
 interface MeetingEvidence {
   contactId: string;
-  /** How the person reads in the sentence — the contact's own name. */
   person: string;
   /** When the meeting starts. Compared against the floor. */
   at: Date;
-  /** The meeting's own title, which decides whether it was a discovery at all. */
+  /** Decides whether it was a discovery at all. */
   title: string;
   to: AutoRung;
-  /**
-   * Who to attribute it to: the rep whose calendar it came from, or the
-   * organiser resolved to a user. Null rather than a stand-in.
-   */
+  /** The rep whose calendar it came from, or the organiser resolved to a user. Null rather than a stand-in. */
   actorUserId: string | null;
   source: string;
   /** True when a recording, not an invite, is the evidence. */
   recorded?: boolean;
   /**
-   * For the milestone log: the recording that proves the discovery sat (its
-   * start is `at`), or, for an invite, when the meeting was agreed (Google's
-   * creation time). Left out, the move's own time stands.
+   * For the milestone log: the recording that proves the discovery sat, or, for an invite, when the meeting
+   * was agreed (Google's creation time). Left out, the move's own time stands.
    */
   recordingId?: string;
   bookedAt?: Date | null;
-  /** The rep's display name, for "…, from Bastian's calendar." */
+  /** The name in "…, from <name>'s calendar." */
   calendarOf?: string | null;
-  /** Traced back to the exact calendar entry six weeks later. */
   payload: Record<string, unknown>;
 }
 
 type MeetingMoveResult = AutoAdvanceOutcome | MoveRefusal | "no_open_lead";
 
 /**
- * Move the lead this meeting belongs to, or say why not. Never throws for a
- * lead or a gate it may not act on — this runs inside a webhook and inside a
- * sync tick, and one bad row must not take either down.
- *
- * A recording of a discovery also proves it sat, in the milestone log, whether
- * or not the lead moves: it may already be at Discovery sat (a rep clicked it
- * after the call), converted, or the move may be switched off or capped. Only
- * the title and the floor decide that, so a meeting the gate would not call a
- * discovery, or one from before the floor, proves nothing. No floor proves
- * nothing either, the gate's own fail-closed reading: an instance that never
- * switched the moves on has not said which meetings are history. The same
- * lead's Meetings box gets the meeting marked Sat (`recordRecording`).
+ * Or say why not. Never throws for a lead or a gate it may not act on, since it runs inside a webhook and
+ * a sync tick. A recording also proves the discovery sat and marks the meeting Sat (`recordRecording`),
+ * whether or not the lead moves; only the title and the floor decide that. No floor proves nothing.
  */
 export async function moveLeadForMeeting(
   tx: DbOrTx,
@@ -98,8 +83,8 @@ export async function moveLeadForMeeting(
   evidence: MeetingEvidence,
 ): Promise<MeetingMoveResult> {
   const { floor, discoveryTitle } = run.gate;
-  // Before the move: a lead in Nurture the recording brings back to Discovery
-  // booked (`recordRecording`) is then moved on to Discovery sat like any other.
+  // Before the move: a lead in Nurture that the recording brings back to Discovery booked is then moved on
+  // like any other.
   if (
     evidence.recordingId &&
     floor &&
@@ -107,8 +92,7 @@ export async function moveLeadForMeeting(
     isDiscoveryMeeting(evidence.title, discoveryTitle)
   ) {
     const open = await openWorkingLead(tx, evidence.contactId);
-    // The box and the log together: the sat row counts with the booking of
-    // the meeting the recording shows sat.
+    // The sat row counts with the booking of the meeting the recording shows sat.
     const lead = await recordingLead(tx, { contactId: evidence.contactId, leadId: open?.id });
     if (lead) await recordRecording(tx, { leadId: lead.id, recordingId: evidence.recordingId, at: evidence.at });
   }
@@ -120,14 +104,8 @@ async function moveLead(tx: DbOrTx, run: MeetingMoveRun, evidence: MeetingEviden
   if (refusal) {
     if (refusal === "capped" && !run.capped) {
       run.capped = true;
-      // A refusal is not a look, so the calendar sync leaves these bookings
-      // unstamped and offers them again next tick: the cap is a rate limit, not
-      // a loss. It can be, because the floor already bars everything historical
-      // — the runaway it was written against (a first connection draining a
-      // fortnight of past meetings) cannot reach here at all. What is left is
-      // worth saying out loud every ten minutes: a run that wants to move this
-      // many leads is usually matching wrongly, and nobody would notice it
-      // silently catching up.
+      // A refused booking is left unstamped and offered again next tick: the cap is a rate limit, not a loss.
+      // Logged, because a run that wants to move this many leads is usually matching wrongly.
       console.log(
         `[calendar-status] stopped at the cap of ${run.gate.cap} lead(s) in one run: ` +
           `next would have been ${evidence.contactId} → ${evidence.to}. ` +
@@ -164,11 +142,7 @@ async function moveLead(tx: DbOrTx, run: MeetingMoveRun, evidence: MeetingEviden
   return outcome;
 }
 
-/**
- * The active user behind an email address, or null. Used to attribute an Arctic
- * move to the meeting's organiser: they called the meeting, so naming them is
- * honest, and naming nobody is better than naming the wrong person.
- */
+/** Null when it is nobody here: naming nobody is better than naming the wrong person. */
 export async function activeUserByEmail(
   db: DbOrTx,
   email: string | null | undefined,

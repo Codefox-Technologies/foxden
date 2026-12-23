@@ -1,24 +1,13 @@
 /**
- * The deal-stage moment (H11, H12): `fennec.deal.stage_changed` brings the overview page of the deal's
- * client space up to date, and a won deal starts a Delivery section there. The page is H6's: this queues its run
- * (`queuePage`, cause `stage`) and returns; the run reads Fennec again and writes, as it always does (lib/brain/page/).
- *
- * - **Won is Fennec's word, never a stage's name.** The event carries ids only (the deal, its pipeline, the stage it
- *   left and the one it entered). Whether the deal is won is Fennec's answer to the lookup Library already makes
- *   (`library.deal.read`'s `status`, which Fennec derives from the stage's own `is_won`, per instance), asked when the
- *   event is handled and again by every run of the page, with the day it was won (`wonAt`).
- * - **Placed by the link, never by a name.** The deal's space is a shared space of a type for one outside party linked
- *   to that deal in Fennec, or to its company. None is `no-place` (`no-space`), and none is ever made.
- * - **Only while it can show something.** The moment needs the client pages part on and showing the deal's stage
- *   (`showStage`, a person's choice: the page is every reader's, and Fennec shows a deal only to whom it lets). While
- *   either is off it is `skipped` with what it waits for, and the Brain screen says so.
- * - **Never put back.** The newest move heard is kept per deal (`brain_deal_moves`, by Fennec's time, the event's id
- *   breaking a tie): an older one arriving later is `older` and queues nothing, and the page never says what an event
- *   said, only what Fennec answers when the page is kept. The inbox keeps an event once by its id; a handler run again
- *   after a crash finds its own move kept and queues again, which the page's queue folds into one run.
- * - **Only what moved while it is on**, in the organisation and in the space (`before-on`).
- * - **As the brain may.** The page's run writes where `brainFiling` lets it, a version or a proposal, as H6's rules say;
- *   a space where the brain may not write is `no-place`, with what would let it.
+ * `fennec.deal.stage_changed` queues the run of the client space's overview page (`queuePage`), which
+ * reads Fennec again and writes.
+ * - Won is Fennec's word (`status`), never a stage's name; the event carries ids only.
+ * - Placed by the space's link to the deal or its company, never by a name; no space is ever made.
+ * - `skipped` while client pages are off or do not show the stage (`showStage`): the page is every
+ * reader's, and Fennec shows a deal only to whom it lets.
+ * - The newest move is kept per deal (`brain_deal_moves`, by Fennec's time), so an older one arriving
+ * later queues nothing.
+ * - Only what moved while the moment is on, in the organisation and in the space.
  */
 import type { FennecDeal, FennecDealAnswer } from "@codefox/shared/contracts/library-fennec.ts";
 import { and, asc, eq, or, sql } from "drizzle-orm";
@@ -34,7 +23,7 @@ import type { InboxRow, MomentResult } from "./dispatch";
 import { momentOnSince } from "./receive";
 import { MomentWaits } from "./registry";
 
-export interface DealStageChange {
+interface DealStageChange {
   organisationId: string;
   /** The producer's id for the event: what breaks a tie between two moves at the same moment, and how a retry knows its own. */
   eventId: string;
@@ -48,12 +37,11 @@ export interface DealStageChange {
 
 export interface StageDeps extends IdentityDeps {
   env?: Env;
-  /** Fennec's deal, by id (lib/integrations/fennec/lookup.ts `readDeal`); a test passes its own. */
   readDeal?: (organisationId: string, dealId: string) => Promise<Looked<FennecDealAnswer>>;
 }
 
 /** The most spaces one deal's move refreshes: the deal's own space and its company's, with room for a duplicate link. */
-export const STAGE_SPACES_MAX = 5;
+const STAGE_SPACES_MAX = 5;
 
 const noPlace = (result: string, detail?: Record<string, unknown>): MomentResult => ({ status: "no-place", result, detail });
 
@@ -73,8 +61,8 @@ async function newerKept(db: Db, change: DealStageChange): Promise<boolean> {
 }
 
 /**
- * Keeps this move as the deal's newest, with what Fennec said of the deal: only over an older one. Answers false when a
- * newer move was kept meanwhile (this one is older); true when this one is kept, now or by an earlier try of the same event.
+ * Only over an older move. False when a newer one was kept meanwhile; true when this one is kept, now or
+ * by an earlier try of the same event.
  */
 async function keepMove(db: Db, change: DealStageChange, deal: FennecDeal): Promise<boolean> {
   const values = { organisationId: change.organisationId, dealId: change.dealId, companyId: deal.company?.id ?? null, eventId: change.eventId, occurredAt: change.occurredAt, toStageId: change.toStageId, status: deal.status, updatedAt: new Date() };
@@ -114,12 +102,8 @@ async function placesOf(db: Db, organisationId: string, deal: FennecDeal): Promi
     .limit(STAGE_SPACES_MAX);
 }
 
-/**
- * A deal moved: the overview page of each of its client spaces is queued to be kept again, and Library returns. Never a
- * model call here, and nothing written to a page: the page's run (lib/brain/page/keep.ts) does that, after the floor
- * between two runs, reading Fennec again.
- */
-export async function dealStageChanged(db: Db, change: DealStageChange, deps: StageDeps = {}): Promise<MomentResult> {
+/** Never a model call here, and nothing written to a page: the page's run does that. */
+async function dealStageChanged(db: Db, change: DealStageChange, deps: StageDeps = {}): Promise<MomentResult> {
   const e = deps.env ?? env();
   const { organisationId, dealId } = change;
   const ids = { dealId, toStageId: change.toStageId };

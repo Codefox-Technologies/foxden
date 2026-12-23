@@ -7,21 +7,17 @@ import { getDb } from "@/lib/db/client";
 import type { ReferenceApp } from "@/lib/db/schema";
 import { addReference, findDocuments, REFERENCE_APPS, type Offer } from "@/lib/rooms/references/add";
 
-/**
- * A room's references, as its owner adds them: the picker searches the product as them,
- * and the add asks again whether they may see the document and what to pin. lib/rooms/references/add.ts decides.
- */
+/** The picker searches the product as the person, and the add asks again whether they may see the document. */
 
 const appOf = (raw: unknown): ReferenceApp | null => REFERENCE_APPS.find((a) => a === raw) ?? null;
 
 export type FindState = ActionState<{ offers?: Offer[]; unanswered?: boolean }>;
 
-/** The picker's search: documents in that product the person may see there. */
 export async function findDocumentsAction(roomId: string, app: string, q: string): Promise<FindState> {
   try {
     const user = await requireActionUser();
     const from = appOf(app);
-    if (!from) return { error: "Documents come from Fennec or Corsac." };
+    if (!from) return { error: "Documents come from Customers or Signatures." };
     const found = await findDocuments(getDb(), viewerOf(user), roomId, from, q);
     return { ok: true, offers: found.offers, unanswered: found.unanswered };
   } catch (err) {

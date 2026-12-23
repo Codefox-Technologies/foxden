@@ -28,7 +28,6 @@ interface RecordActivityInput {
   participants?: string[] | null;
   durationMinutes?: number | null;
   outcomeSummary?: string | null;
-  /** Full transcript, for transcribed activities (arctic meetings). */
   transcript?: string | null;
   followUpTaskId?: string | null;
   payload?: Record<string, unknown>;
@@ -36,9 +35,8 @@ interface RecordActivityInput {
 }
 
 /**
- * Every user-visible thing that happens lands here — the unified
- * timeline. Also bumps the linked deal's `last_activity_at` so the
- * health metrics stay warm between nightly recomputes.
+ * Also bumps the linked deal's `last_activity_at`, so the health metrics stay right between nightly
+ * recomputes.
  */
 export async function recordActivity(tx: DbOrTx, input: RecordActivityInput): Promise<string> {
   const id = newId("act");
@@ -63,30 +61,13 @@ export async function recordActivity(tx: DbOrTx, input: RecordActivityInput): Pr
   });
 
   const dealId = input.dealId ?? (input.subjectType === "deal" ? input.subjectId : null);
-  // Freshness only moves FORWARD, and only from activity that has ALREADY
-  // happened. Backdating is handled by GREATEST below; a FUTURE timestamp had to
-  // be handled here, because GREATEST would take it — a meeting scheduled for
-  // next month would set `last_activity_at` a month ahead and pin `idle_days` at
-  // 0, so a deal nobody had touched would read as freshly worked and
-  // `deal_idle` would stop firing for it. Same rule the nightly job
-  // (`modules/deals/health.ts`) and the leads list
-  // (`lastContactedAtExpr`) apply: a booking is not a touch until it happens.
-  //
-  // Fennec's own future-dated activities come from the Google Calendar sync,
-  // which never sets `dealId`, so this is not reachable that way. The Arctic
-  // webhook is: it sets `dealId` from the matched open deal and validates
-  // `startedAt` as any ISO datetime with no upper bound. Nothing is dropped —
-  // the row is still written, and the nightly job picks its freshness up on the
-  // day it actually occurs.
+  // A future timestamp must not move freshness: GREATEST would take it and pin `idle_days` at 0, so
+  // `deal_idle` would stop firing for a deal nobody touched. The Arctic webhook can send one (`startedAt`
+  // has no upper bound). The row is still written, and the nightly job (`modules/deals/health.ts`) picks it
+  // up on its day.
   if (dealId && occurredAt.getTime() <= Date.now()) {
-    //
-    // Pass the timestamp as an ISO string with an explicit `::timestamptz` cast,
-    // not a bare `Date`. In a `GREATEST(col, $1)` position postgres-js can't
-    // infer the param type and falls back to a server-side ParameterDescription,
-    // whose Date-serialisation path throws `ERR_INVALID_ARG_TYPE: Received an
-    // instance of Date` under the driver — sinking every deal-touching write in
-    // the vitest test harness (and any code path that isn't the built runtime).
-    // A cast text param serialises cleanly and parses to the identical instant.
+    // An ISO string with a `::timestamptz` cast, not a bare `Date`: in a `GREATEST(col, $1)` position
+    // postgres-js cannot infer the param type and throws `ERR_INVALID_ARG_TYPE` on a Date.
     const occurredAtIso = occurredAt.toISOString();
     await tx
       .update(deals)
@@ -101,9 +82,8 @@ export async function recordActivity(tx: DbOrTx, input: RecordActivityInput): Pr
 }
 
 /**
- * Timeline activity kinds a user may hand-edit or delete. Everything else
- * (stage_changed, email_*, task_done, system) is a system-generated event and
- * stays immutable — deleting one would rewrite history the metrics rely on.
+ * The kinds a person may edit or delete. Everything else is a system event and stays immutable, because
+ * the metrics rely on it.
  */
 const USER_EDITABLE_KINDS = ["note", "meeting", "call"] as const;
 
@@ -112,23 +92,15 @@ function isUserEditable(kind: string): boolean {
 }
 
 /**
- * Delete a user-authored timeline entry (note / meeting / call). Any logged-in
- * user may delete any such entry — a shared team timeline (same decision as the
- * call log). System events are immutable. Returns the deleted row, or null when
- * it didn't exist or wasn't a deletable kind.
+ * Any signed-in user may delete any note, meeting or call: the timeline is the team's. Null when it did
+ * not exist or its kind cannot be deleted.
  */
 export async function deleteActivity(tx: DbOrTx, id: string) {
   const [row] = await tx.select().from(activities).where(eq(activities.id, id)).limit(1);
   if (!row || !isUserEditable(row.kind)) return null;
-  // A synced Gmail message is stored as a `note`, so this is the code path a rep
-  // takes when they delete one of Bastian's leftover drafts off a timeline. The
-  // ledger row in `google_synced_items` is what stops the background sync
-  // writing it back (auto-sync-core's `shouldRerecord`), so the row must stay —
-  // but its `activity_id` has no foreign key, so leaving it set left a pointer
-  // to a deleted row. That is the exact shape a RETRACTION is written in
-  // (`scripts/retract-synced-drafts.ts` nulls the pointer and keeps the row), so
-  // nulling it here makes a delete-from-the-timeline mean the same thing as a
-  // retraction, instead of a third state nothing knows how to read.
+  // A synced Gmail message is stored as a `note`. Its `google_synced_items` row must stay, because it stops
+  // the sync writing the message back (auto-sync-core's `shouldRerecord`), but its `activity_id` has no
+  // foreign key and is nulled here, the same shape a retraction leaves.
   await tx
     .update(googleSyncedItems)
     .set({ activityId: null })
@@ -137,10 +109,7 @@ export async function deleteActivity(tx: DbOrTx, id: string) {
   return row;
 }
 
-/**
- * Edit the body of a user-editable timeline entry (note / meeting / call).
- * Returns true when a row was updated. System events are immutable.
- */
+/** True when a row was updated. System events are immutable. */
 export async function updateActivityBody(tx: DbOrTx, id: string, body: string): Promise<boolean> {
   const [row] = await tx.select({ kind: activities.kind }).from(activities).where(eq(activities.id, id)).limit(1);
   if (!row || !isUserEditable(row.kind)) return false;
@@ -149,21 +118,15 @@ export async function updateActivityBody(tx: DbOrTx, id: string, body: string): 
 }
 
 /**
- * Timeline for a contact, deal, or company, newest first, joined across links.
- *
- * A meeting's transcript already lives on `activities.transcript` (written by the
- * Arctic ingest), but a CALL's lives on `calls.transcript` — so we left-join the
- * call by its `activity_id` back-link and coalesce the two into the same field.
- * (`payload.callId` is CloudTalk's provider id, not `calls.id`, so it can't be used
- * for this.) Coalescing keeps the returned row shape identical for every caller —
- * the four detail pages and the MCP `timeline` tool — while giving call entries a
- * transcript to show.
+ * Newest first. A meeting's transcript is on `activities.transcript` but a call's is on
+ * `calls.transcript`, so the call is joined by its `activity_id` and the two are coalesced.
+ * `payload.callId` is CloudTalk's id, not `calls.id`, so it cannot be used for this.
  */
 export async function timelineFor(
   db: DbOrTx,
   subject: { contactId?: string; dealId?: string; companyId?: string },
   limit = 100,
-  /** Only entries strictly older than this — the MCP `timeline` tool's page cursor. */
+  /** Only entries strictly older than this: the MCP `timeline` tool's page cursor. */
   opts: { before?: Date } = {},
 ) {
   const conditions = [];
@@ -203,17 +166,12 @@ export async function timelineFor(
     ...r.activity,
     transcript: r.activity.transcript ?? r.callTranscript ?? null,
     recordingUrl: r.callRecordingUrl ?? null,
-    // The `calls` row behind a call entry, so a reader can ask get_call for it.
+    // The `calls` row behind a call entry.
     callId: r.callId ?? null,
   }));
 }
 
-/**
- * One timeline entry in full (the MCP `get_activity`): the row the
- * timeline returns, with its body and transcript uncut. The timeline tool cuts
- * a body at a thousand characters, which left a long email's one important
- * line only in the quoted foot of a reply chain. Null when no entry has the id.
- */
+/** Body and transcript uncut, unlike the timeline tool. Null when no entry has the id. */
 export async function getActivity(db: DbOrTx, id: string) {
   const [row] = await db
     .select({
@@ -239,7 +197,7 @@ export async function writeAudit(
   tx: DbOrTx,
   input: {
     actorUserId?: string | null;
-    /** A Partner Portal account — never a `users` row, so it needs its own column. */
+    /** A Partner Portal account is never a `users` row, so it needs its own column. */
     actorPartnerUserId?: string | null;
     action: string;
     entityType: string;
@@ -248,8 +206,8 @@ export async function writeAudit(
     after?: Record<string, unknown> | null;
   },
 ): Promise<string> {
-  // The id is returned so a stage move can name its own audit row as the proof
-  // of a milestone (`modules/milestones`), which a later move back voids by.
+  // Returned so a stage move can name its audit row as the proof of a milestone (`modules/milestones`),
+  // which a later move back voids by.
   const id = newId("aud");
   await tx.insert(auditEvents).values({
     id,
@@ -265,10 +223,9 @@ export async function writeAudit(
 }
 
 /**
- * A stage move's two records, written together by every record type that has
- * stages (deal, lead, partnership lead): the timeline line a person reads and
- * the `<entity>.stage_changed` audit row the reports, the milestone log and a
- * later move back read. The audit id is returned for the milestone proof.
+ * Every record type with stages writes both rows here: the timeline line, and the `<entity>.stage_changed`
+ * audit row that reports, the milestone log and a later move back read. Returns the audit id for the
+ * milestone proof.
  */
 export async function recordStageChange(
   tx: DbOrTx,
@@ -293,18 +250,12 @@ export async function recordStageChange(
 }
 
 /**
- * What a person's move back to `target` says about the moves before it, for
- * its own audit row, where it goes as it is: whether the earlier move was a
- * mistake (null when nobody answered, as with a call over MCP that left it
- * out); `undoes`, the audit ids of the forward moves it takes back
- * (`undoneMoves`); `undoesMovesBack`, the earlier moves back whose own proofs
- * it takes back (`undoneMovesBack`); and, for a deal, `undoesOpening` when it
- * takes back the stage the deal was opened in. Read from the audit trail,
- * which outlives the record, so the milestone log voids exactly those when the
- * answer is Yes, and anyone can see later what a Yes took back.
- * `key` is where the rows keep the stage: `stageId` for a deal, `status` for a lead.
- * A deal names `stageNow`: the stage it was opened in (the one its first move
- * left, else this one) joins the walk as its oldest entry.
+ * Whether the earlier move was a mistake (null when nobody answered), and what the move back takes back:
+ * `undoes`, the audit ids of forward moves (`undoneMoves`); `undoesMovesBack`, earlier moves back; and
+ * `undoesOpening`, when it takes back the stage a deal was opened in. The milestone log voids exactly
+ * those on a Yes, so read them from the audit trail, which outlives the record. `key` is where the rows
+ * keep the stage: `stageId` for a deal, `status` for a lead. A deal names `stageNow`, so its opening stage
+ * joins the walk as the oldest entry.
  */
 export async function moveBackAnswer(
   tx: DbOrTx,
@@ -364,9 +315,8 @@ interface ActivityFilters {
 }
 
 /**
- * Audit-event feed for the MCP-access activity panel. `mine` pins the actor to
- * the current user; `team` shows everyone (the caller gates who may ask for it).
- * Shares the same shape as the /settings/audit query so the two stay consistent.
+ * `mine` pins the actor to the current user; `team` shows everyone, and the caller gates who may ask for
+ * it. Keep the shape the same as the /settings/audit query.
  */
 export async function listActivity(
   db: DbOrTx,
@@ -397,7 +347,6 @@ export async function listActivity(
     .offset(opts.offset ?? 0);
 }
 
-/** Distinct action + entity-type values, for the activity filter dropdowns. */
 export async function activityFacets(db: DbOrTx): Promise<{ actions: string[]; entityTypes: string[] }> {
   const [actions, entityTypes] = await Promise.all([
     db.selectDistinct({ v: auditEvents.action }).from(auditEvents).orderBy(auditEvents.action),

@@ -1,19 +1,7 @@
 /**
- * Plan 03 P6: an Excel workbook (.xlsx), read as a stream — its first worksheet, as rows of strings. No library: an
- * .xlsx is a zip of XML, and Node has the inflate. The zip's directory is read from the end of the file, then each
- * part is inflated from its offset as a stream; the sheet's XML is tokenised as it arrives, so a 50 000-row sheet is
- * never held whole.
- *
- * What a cell becomes:
- *  - text (shared, inline or a formula's text) as it is;
- *  - a number Excel stored as a number, written out in full (never `2.78E+10`), flagged `numeric` — so a phone number
- *    Excel turned into a number (and dropped its leading 0) can be recognised later;
- *  - a number in a **date or time format** (Excel keeps dates as day counts) as `YYYY-MM-DD`, `YYYY-MM-DD HH:MM` or
- *    `HH:MM`, from the 1900 or 1904 date system the workbook declares;
- *  - TRUE / FALSE, and an error (`#N/A`) as written.
- *
- * Refused (as `XlsxError`): a file that is not a zip, a zip64 file, a workbook with no sheet, encrypted or old-format
- * Excel (that is not a zip), and parts larger than `MAX_PART_BYTES` once inflated (a zip bomb).
+ * Streamed, so a large sheet is never held whole. A number is written out in full (never `2.78E+10`) and flagged
+ * `numeric`, so a phone number that lost its leading 0 can be recognised later. A part larger than `MAX_PART_BYTES`
+ * once inflated is refused (a zip bomb).
  */
 import { open } from "node:fs/promises";
 import { createReadStream } from "node:fs";
@@ -59,7 +47,6 @@ async function directory(path: string): Promise<Map<string, Entry>> {
   } finally { await fh.close(); }
 }
 
-/** A part's bytes as a stream of UTF-8 text, inflated as they are read. */
 async function* partText(path: string, e: Entry, limit: number): AsyncGenerator<string> {
   if (e.method !== 0 && e.method !== 8) throw new XlsxError("unsupported_compression");
   if (e.compressed === 0) return;
@@ -98,7 +85,6 @@ const attr = (tag: string, name: string): string | null => {
   return m ? unescapeXml(m[1]) : null;
 };
 
-/** Tags and text of a streamed XML part: `{ tag }` for `<…>` (its whole text), `{ text }` between tags. */
 async function* tokens(chunks: AsyncIterable<string>): AsyncGenerator<{ tag: string; text?: undefined } | { text: string; tag?: undefined }> {
   let buf = "";
   for await (const chunk of chunks) {
@@ -106,7 +92,7 @@ async function* tokens(chunks: AsyncIterable<string>): AsyncGenerator<{ tag: str
     let i = 0;
     for (;;) {
       const lt = buf.indexOf("<", i);
-      if (lt < 0) { if (i < buf.length) { /* text runs on into the next chunk */ } break; }
+      if (lt < 0) { if (i < buf.length) { } break; }
       if (lt > i) yield { text: buf.slice(i, lt) };
       const gt = buf.indexOf(">", lt);
       if (gt < 0) { i = lt; break; }
@@ -117,7 +103,7 @@ async function* tokens(chunks: AsyncIterable<string>): AsyncGenerator<{ tag: str
   }
 }
 
-/** The shared strings: each `<si>`'s text runs joined (phonetic `<rPh>` guides left out). */
+/** Phonetic `<rPh>` guides are left out. */
 async function sharedStrings(path: string, e: Entry | undefined): Promise<string[]> {
   if (!e) return [];
   if (e.size > MAX_STRINGS_BYTES) throw new XlsxError("too_large");
@@ -137,7 +123,7 @@ async function sharedStrings(path: string, e: Entry | undefined): Promise<string
   return out;
 }
 
-/** Excel's built-in number formats that are dates or times (ECMA-376 §18.8.30, plus the CJK date ids). */
+/** Excel's built-in number formats that are dates or times (ECMA-376), plus the CJK date ids. */
 const BUILTIN_DATES = new Set([14, 15, 16, 17, 18, 19, 20, 21, 22, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 45, 46, 47, 50, 51, 52, 53, 54, 55, 56, 57, 58]);
 /** A custom format code is a date if, outside quoted text, escapes and colour/condition brackets, it has d m y h or s. */
 export function isDateFormat(code: string): boolean {
@@ -154,7 +140,6 @@ function styleOf(code: string | null, id: number): Style {
   const hasTime = /[hs]/i.test(bare), hasDate = /[dy]/i.test(bare) || (/m/i.test(bare) && !hasTime);
   return hasDate && hasTime ? "datetime" : hasTime ? "time" : "date";
 }
-/** Each cell style (`s`) → whether it shows a date, a time or both. */
 async function dateStyles(path: string, e: Entry | undefined): Promise<Style[]> {
   const xml = await partString(path, e, 32 * 1024 * 1024);
   const custom = new Map<number, string>();
@@ -167,7 +152,7 @@ async function dateStyles(path: string, e: Entry | undefined): Promise<Style[]> 
 }
 
 const pad = (n: number, w = 2) => String(n).padStart(w, "0");
-/** An Excel serial date as text. The 1900 system counts Excel's phantom 1900; dates after it are offset by it. */
+/** The 1900 system counts Excel's phantom 1900; dates after it are offset by it. */
 export function excelDate(serial: number, style: Exclude<Style, null>, date1904: boolean): string {
   const epoch = date1904 ? Date.UTC(1904, 0, 1) : serial < 60 ? Date.UTC(1899, 11, 31) : Date.UTC(1899, 11, 30);
   const ms = Math.round(serial * 86_400_000);
@@ -184,7 +169,6 @@ export function plainNumber(v: string): string {
   if (Number.isInteger(n) && Math.abs(n) < 1e21) return BigInt(n).toString();
   return String(n);
 }
-/** `B12` → column 1 (0-based). */
 const columnOf = (ref: string): number => { let n = 0; for (const c of ref) { const k = c.charCodeAt(0); if (k < 65 || k > 90) break; n = n * 26 + (k - 64); } return n - 1; };
 
 async function firstSheet(path: string, entries: Map<string, Entry>): Promise<{ sheet: Entry; date1904: boolean }> {

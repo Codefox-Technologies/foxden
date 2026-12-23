@@ -1,0 +1,43 @@
+{
+  "id": "09-short",
+  "about": "a short announcement",
+  "brief": "Our holiday opening hours: closed 25 and 26 December, open 27 December 9:00 to 13:00.",
+  "voice": null,
+  "start": null,
+  "material": [],
+  "expect": {
+    "must_mention": [
+      "25"
+    ],
+    "figures_allowed": 0,
+    "placeholders": [
+      0,
+      4
+    ],
+    "links_allowed": [],
+    "sign_off": false
+  },
+  "good": {
+    "name": "December newsletter",
+    "subjects": [
+      {
+        "subject": "Our holiday opening hours",
+        "preview": "Closed 25 and 26 December"
+      }
+    ],
+    "blocks": [
+      {
+        "type": "heading",
+        "level": 1,
+        "text": "Holiday opening hours"
+      },
+      {
+        "type": "text",
+        "paragraphs": [
+          "Hello {first_name}, we are closed on 25 and 26 December and open on 27 December from 9:00 to 13:00."
+        ]
+      }
+    ],
+    "explanation": "A short newsletter about the refit and the new range."
+  }
+}

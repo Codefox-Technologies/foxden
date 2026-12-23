@@ -3,7 +3,7 @@ import { db } from "@/lib/db/client";
 import { files } from "@/lib/db/schema";
 import { servable } from "@/lib/files/signed-url";
 
-export interface ResponseFileView {
+interface ResponseFileView {
   fileId: string;
   name: string;
   size: number;

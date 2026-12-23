@@ -16,55 +16,40 @@ import { DnsError, type HostedDns } from "./dns";
 import { checkIpv4, checkName, fqdnFor, generateLabel, isLabelShaped, NAME_PATTERN } from "./policy";
 
 /**
- * Hosted names: claim, verify, renew, release, expire.
- *
- * A name is tied to **proven control of an IPv4**, not to an account: the
- * renter is usually a stranger to Codefox. Claiming hands out a challenge;
- * verifying fetches it from the IP itself and only then writes the records and
- * mints the release secret, the name's one owner credential.
- *
- * Every outcome is audited (`hosted_name.*`, no actor — the caller has no
- * identity here, exactly like `cli_artifact.refused`). An act's audit row
- * commits in the same transaction as the act; a refusal's is best-effort.
- * Neither ever carries the challenge body, the token or a secret.
+ * A name is tied to **proven control of an IPv4**, not to an account: verifying fetches the challenge from the
+ * IP itself and only then writes the records and mints the release secret, the name's one owner credential.
+ * An act's audit row commits in the act's transaction; a refusal's is best-effort. Neither ever carries the
+ * challenge body, the token or a secret.
  */
 
 export interface HostedNamesPorts {
   dns: HostedDns;
   fetch: ChallengeFetch;
-  /** `hosted.codefox.ai`. */
   domain: string;
-  /** Names verified per rolling seven days before claims answer `capacity`. */
+  /** Per rolling seven days, before claims answer `capacity`. */
   weeklyCap: number;
-  /** Names live or pending at once before claims answer `capacity` — the zone's record limit. */
+  /** Live or pending at once, because of the zone's record limit. */
   liveCap: number;
   now?: () => Date;
   challengeTimeoutMs?: number;
-  /** The label suffix's randomness. Tests only. */
+  /** Tests only. */
   randomBytes?: (size: number) => Uint8Array;
 }
 
-/** How long a challenge is valid (contract §3). */
 export const CHALLENGE_TTL_MS = 10 * 60_000;
-/** Verifications per name. Each one is an outbound fetch to a caller-chosen address. */
+/** Each one is an outbound fetch to a caller-chosen address. */
 export const MAX_VERIFY_ATTEMPTS = 5;
 export const WEEK_MS = 7 * 24 * 60 * 60_000;
 /**
- * How long a live name holds without its box renewing it (contract §5): the
- * most a server deleted outside foxden keeps its name, and so the window in
- * which whoever the cloud hands its IP to next could get a certificate for
- * it. The box renews every six hours, so a box (or this service) can be
- * unreachable for most of a week before a name lapses; past that, the name
- * goes. That is the bounded failure invariant 1 allows: nothing on the box
- * ever waits on a renewal.
+ * The window in which whoever next gets a deleted server's IP could get a certificate for its name. The box
+ * renews every six hours, so either side can be unreachable for most of a week before a name lapses.
  */
 export const LEASE_MS = WEEK_MS;
-/** Fresh labels tried when one collides with an existing row. */
 const LABEL_TRIES = 5;
 
 const ID_PATTERN = /^hn_[0-9a-z]{1,64}$/;
 
-export type ClaimResult =
+type ClaimResult =
   | {
       ok: true;
       id: string;
@@ -91,11 +76,11 @@ export type ReleaseResult =
   | { ok: true; alreadyReleased: boolean }
   | { ok: false; error: "unauthorized" | "dns_failed" };
 
-export type RenewResult =
+type RenewResult =
   | { ok: true; leaseExpiresAt: Date }
   | { ok: false; error: "unauthorized" | "expired" | "released" };
 
-export type TakedownResult =
+type TakedownResult =
   | { ok: true; alreadyReleased: boolean }
   | { ok: false; error: "not_found" | "dns_failed" };
 
@@ -113,16 +98,14 @@ async function refused(db: Db, step: string, entityId: string, after: Record<str
   }).catch(() => {});
 }
 
-// Claim
-
 export async function claimHostedName(
   db: Db,
   ports: HostedNamesPorts,
   input: { name: unknown; ipv4: unknown; callerIp: string },
 ): Promise<ClaimResult> {
   const now = clock(ports);
-  // Only a value of the right shape reaches the audit log; anything else
-  // from an unauthenticated caller is recorded as "invalid".
+  // Only a value of the right shape reaches the audit log; anything else from an unauthenticated caller is
+  // "invalid".
   const subject = typeof input.name === "string" && NAME_PATTERN.test(input.name) ? input.name : "invalid";
   const ip = input.callerIp;
 
@@ -188,8 +171,7 @@ export async function claimHostedName(
         });
       });
     } catch (error) {
-      // A label (or, never in practice, a token) already taken: a fresh
-      // suffix. Labels are never reused, so a released one collides too.
+      // Labels are never reused, so a released one collides too.
       if (isUniqueViolation(error)) continue;
       throw error;
     }
@@ -205,12 +187,9 @@ export async function claimHostedName(
   throw new Error(`hosted names: no free label for "${name.name}" after ${LABEL_TRIES} tries`);
 }
 
-// Verify
-
 /**
- * Why a row cannot be verified now, in the contract's order of precedence,
- * or null when it can. The atomic UPDATE in `verifyHostedName` carries the
- * same predicates; this names the one that refused it.
+ * In order of precedence. The atomic UPDATE in `verifyHostedName` carries the same predicates; this names the
+ * one that refused.
  */
 export function whyNotVerifiable(
   row: { status: string; expiresAt: Date; verifyAttempts: number } | undefined,
@@ -236,9 +215,8 @@ export async function verifyHostedName(
     return { ok: false, error: "not_found" };
   }
 
-  // Spend an attempt first, atomically, with every precondition in the
-  // WHERE: two concurrent verifies cannot both take the fifth attempt, and an
-  // expired or settled row costs no fetch.
+  // Spend an attempt first, atomically: two concurrent verifies cannot both take the fifth, and an expired or
+  // settled row costs no fetch.
   const [spent] = await db
     .update(hostedNames)
     .set({ verifyAttempts: sql`${hostedNames.verifyAttempts} + 1` })
@@ -265,8 +243,7 @@ export async function verifyHostedName(
       .from(hostedNames)
       .where(eq(hostedNames.id, input.id))
       .limit(1);
-    // Null only if the row changed between the two statements (a concurrent
-    // verify settled it), which is `not_pending` by then.
+    // Null only when a concurrent verify settled the row between the two statements.
     const reason = whyNotVerifiable(row, now) ?? "not_pending";
     await refused(db, "verify", input.id, { ip, reason });
     return { ok: false, error: reason };
@@ -292,17 +269,10 @@ export async function verifyHostedName(
 }
 
 /**
- * The proven half of verification: supersede, write, mark live, mint.
- *
- * A name proven for an IPv4 **replaces** every other live name on it — the
- * old one points at a box its owner no longer controls, and whoever holds the
- * box now could get a certificate for it. Their records go first, then ours.
- * Any DNS failure returns `dns_failed` with this row still pending, so the
- * next verify retries (while it has attempts and time left).
- *
- * The partial unique index allows one live name per IPv4. If another one
- * went live between our read and our write, the write fails on it and the
- * round repeats, superseding that one too.
+ * A name proven for an IPv4 **replaces** every other live name on it, because its owner no longer controls the
+ * box. Their records go first, then ours. A DNS failure leaves this row pending, so the next verify retries.
+ * The unique index allows one live name per IPv4: if another went live meanwhile, the write fails on it and
+ * the round repeats.
  */
 async function goLive(
   db: Db,
@@ -371,9 +341,8 @@ async function goLive(
     }
 
     if (!live) {
-      // Settled while we fetched. Live means a concurrent verify of this same
-      // row won, and its records are the ones we just rewrote — leave them.
-      // Released means an operator took it down: its records must not outlive it.
+      // Settled while we fetched. Live: a concurrent verify of this row won, and its records are the ones just
+      // written, so leave them. Released: an operator took it down, and its records must not outlive it.
       const [current] = await db
         .select({ status: hostedNames.status })
         .from(hostedNames)
@@ -389,7 +358,7 @@ async function goLive(
   throw new Error(`hosted names: ${row.label} lost the race for ${row.ipv4} three times`);
 }
 
-/** Runs one DNS write; a `DnsError` becomes an audited `dns_failed`, anything else is a bug and throws. */
+/** A `DnsError` becomes an audited `dns_failed`; anything else is a bug and throws. */
 async function dnsStep(
   db: Db,
   write: () => Promise<void>,
@@ -407,15 +376,12 @@ async function dnsStep(
   }
 }
 
-// Release
-
-/** SHA-256 of nothing in particular: compared against when there is no stored hash, so every path does one comparison. */
+/** Compared against when there is no stored hash, so every path does one comparison. */
 const NO_SECRET = sha256Hex("hosted-names:no-secret");
 
 /**
- * Whether `presented` is the secret behind `stored`, in constant time. An
- * unknown label (no row), a name never verified (no hash) and a wrong secret
- * all take the same path and give the same `false`.
+ * In constant time. An unknown label, a name never verified and a wrong secret take the same path and give the
+ * same `false`.
  */
 export function releaseSecretMatches(stored: string | null | undefined, presented: string | null): boolean {
   const match = safeEqual(sha256Hex(presented ?? ""), stored ?? NO_SECRET);
@@ -423,13 +389,9 @@ export function releaseSecretMatches(stored: string | null | undefined, presente
 }
 
 /**
- * `DELETE /api/cli/hosted-names/<label>` — the owner gives the name back.
- *
- * An unknown label and a wrong secret are one answer, `unauthorized`: telling
- * them apart would make this an oracle for which names exist. The audit row
- * says which it was. Releasing an already-released name with its secret is
- * success, so a client that lost the first answer can retry. A DNS failure
- * leaves the name live, so the retry has something to do.
+ * An unknown label and a wrong secret are one answer, or this is an oracle for which names exist; the audit
+ * row says which. Releasing again with the right secret is success. A DNS failure leaves the name live, so a
+ * retry has something to do.
  */
 export async function releaseHostedNameWithSecret(
   db: Db,
@@ -501,19 +463,10 @@ export async function releaseHostedNameWithSecret(
   return { ok: true, alreadyReleased: false };
 }
 
-// Renew
-
 /**
- * `POST /api/cli/hosted-names/<label>/renew`: the box keeps its name for
- * another `LEASE_MS` (contract §5). The release secret is the credential, as
- * for DELETE, and an unknown label and a wrong secret are the same
- * `unauthorized`.
- *
- * A lease that has already run out is never revived, even before the sweep
- * has released it: `expired` is final. That is what makes renewal and expiry
- * race-free: the UPDATE here requires `lease_expires_at > now` and the
- * sweep's requires `<= now`, so no instant satisfies both, and a sweep that
- * has removed the records can never find the row renewed behind it.
+ * An unknown label and a wrong secret are the same `unauthorized`. A lease that has run out is never revived,
+ * even before the sweep: the UPDATE here requires `lease_expires_at > now` and the sweep's `<= now`, so the
+ * two cannot race.
  */
 export async function renewHostedName(
   db: Db,
@@ -560,13 +513,9 @@ export async function renewHostedName(
   return { ok: false, error: reason };
 }
 
-// Release by an operator, or by the lease running out
-
 /**
- * Takedown: an operator releases a name, live or pending, by label — the
- * abuse lever (contract §5). Run with database access (`foxden-db`), never
- * reachable over HTTP. The records go first; a DNS failure leaves the row as
- * it was so the takedown can be retried.
+ * Run with database access, never reachable over HTTP. The records go first; a DNS failure leaves the row as
+ * it was, so it can be retried.
  */
 export async function releaseHostedName(
   db: Db,
@@ -575,10 +524,7 @@ export async function releaseHostedName(
     label: string;
     actorIdentityId?: string | null;
     note?: string;
-    /**
-     * `expired` is the sweep's: it releases only a live name whose lease has
-     * run out, and leaves anything else (renewed, pending, released) alone.
-     */
+    /** `expired` is the sweep's: it releases only a live name whose lease has run out. */
     reason?: "takedown" | "expired";
   },
 ): Promise<TakedownResult> {
@@ -604,8 +550,7 @@ export async function releaseHostedName(
   }
 
   try {
-    // Pending too: a verify that wrote its records and then failed to commit
-    // leaves records behind a pending row.
+    // Pending too: a verify that wrote its records and failed to commit leaves records behind a pending row.
     await ports.dns.remove(row.label);
   } catch (error) {
     if (!(error instanceof DnsError)) throw error;
@@ -638,16 +583,12 @@ export async function releaseHostedName(
   });
 }
 
-/** Names one sweep releases at most: each is a DNS call, and the next sweep takes the rest. */
+/** Each is a DNS call, and the next sweep takes the rest. */
 export const EXPIRE_BATCH = 25;
 
 /**
- * The sweep: every live name whose lease has run out goes, records first,
- * through `releaseHostedName`, the same path as a takedown, so a DNS failure
- * leaves the row live and the next sweep retries it. Run from the hosted-names
- * loop (`sweep.ts`); safe to run in more than one process at once, since a
- * second removal of a removed record is a no-op and the release is
- * conditional.
+ * Records first, so a DNS failure leaves the row live and the next sweep retries. Safe in more than one
+ * process: removing a removed record is a no-op and the release is conditional.
  */
 export async function expireHostedNames(
   db: Db,

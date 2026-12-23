@@ -5,11 +5,8 @@ import { Drawer, DrawerHeader } from "@/packages/brand/react/Dialog";
 import g from "../gate.module.css";
 
 /**
- * The sheet over a shut item (the rooms redesign §2): its button opens the step the visitor is on in the den
- * library's Drawer, over the item they chose, so they never leave it. The button is a link to the gate's own
- * page (`/r/<t>/gate`) first, so it works with no script; the drawer is what script makes of it. It opens by
- * itself when the gate sent them back for their next step (`defaultOpen`), and Escape closes it, as every
- * drawer, giving the focus back to the button.
+ * The button is a link to the gate's own page first, so it works with no script; the drawer is what script
+ * makes of it. `defaultOpen` when the gate sent them back for their next step.
  */
 export function UnlockSheet({ href, label, title, subtitle, defaultOpen = false, className, children }: { href: string; label: string; title: string; subtitle?: string; defaultOpen?: boolean; className?: string; children: ReactNode }) {
   const [open, setOpen] = useState(defaultOpen);

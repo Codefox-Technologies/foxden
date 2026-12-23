@@ -1,27 +1,8 @@
 /**
- * Clashes (design §6.6): passages where an outside write and unsaved live edits disagree.
- *
- * **What the live doc holds during a clash.** The merged doc: every clean change from both sides
- * applied, and each clashing passage holding its LIVE side, untouched, so nobody's typing moves under
- * them. The incoming side is safe twice over: the whole write is the version the base moved to, and
- * each passage's incoming text is held in its clash row beside the base's and the live side's. One
- * row per passage, so each is resolved on its own; the last one resolved returns the page to live.
- *
- * **Where a passage is.** People keep typing during a clash, so a passage is anchored by Yjs relative
- * positions on the doc's top-level fragment (its first block, and the end of its last), which move
- * with the text. A client can resolve them against its own copy to draw the passage inline. A
- * passage whose blocks were all deleted collapses to the point where it was. The fragment's empty
- * paragraphs are no blocks (markdown cannot hold them, `merge.ts`): block indices count past them,
- * so one typed above a passage never moves it.
- *
- * A clash is resolved by keeping the live side, taking the incoming side, or writing text of one's
- * own; the last two go through the log, so every open editor sees them. An edit that types the
- * passage into agreement with the incoming side resolves it too (`resolveAgreedClashes`).
- *
- * **Who hears of it.** Every change to a page's open clashes (recorded, resolved) NOTIFYs
- * `CLASH_CHANNEL` with the page id, in the transaction that makes it, so it is heard at commit and
- * never for one that rolled back. The collab service re-reads the page's open clashes and sends
- * them to every client, whichever process or screen made the change.
+ * During a clash the live doc keeps each passage's LIVE side, so nobody's typing moves under them; the
+ * incoming side is in the clash row and in the version. Passages are anchored by Yjs relative positions on
+ * the top-level fragment, and block indices skip empty paragraphs, which markdown cannot hold. Every
+ * change to a page's open clashes must NOTIFY `CLASH_CHANNEL` in its transaction.
  */
 import { and, asc, eq, sql } from "drizzle-orm";
 import type { Node } from "@tiptap/pm/model";
@@ -75,9 +56,8 @@ function isEmptyParagraph(el: unknown): boolean {
 }
 
 /**
- * Where each block is in the fragment: the fragment index of its k-th block, empty paragraphs
- * skipped, and one past the end for k = the block count. Null when the codec's reading of the doc
- * (`blocks` of them) does not line up with the fragment block for block.
+ * Empty paragraphs are skipped; one past the end for k = the block count. Null when the codec's reading
+ * does not line up with the fragment block for block.
  */
 function blockSlots(fragment: Y.XmlFragment, blocks: number): number[] | null {
   const slots: number[] = [];
@@ -104,10 +84,8 @@ async function notifyClashes(tx: Tx, pageId: string): Promise<void> {
 const encode = (rpos: Y.RelativePosition) => Buffer.from(Y.encodeRelativePosition(rpos)).toString("base64");
 
 /**
- * Records a merge's clashes against `doc`, which already holds the merged text. Should the codec not
- * read the merged doc back block for block (a placeholder-codec edge, such as two lists made
- * neighbours), the whole doc is held as one passage rather than anchoring anything to the wrong
- * blocks.
+ * `doc` already holds the merged text. If the codec does not read it back block for block, the whole doc
+ * is held as one passage rather than anchoring to the wrong blocks.
  */
 export async function recordClashes(
   tx: Tx,
@@ -181,7 +159,6 @@ export type ResolveResult =
 
 const NOT_FOUND = { ok: false, reason: "not-found", message: "There is no clash with that id on a page you can open." } as const;
 
-/** Resolves one clash (needs `edit` in the page's space). */
 export async function resolveClash(
   input: { actor: Actor; organisationId: string; clashId: string; choice: ResolveChoice },
   db: Db = getDb(),
@@ -209,10 +186,6 @@ export async function resolveClash(
   });
 }
 
-/**
- * After an edit appended in clash (§6.6: "Appended; may resolve a clash"): every open clash whose
- * passage now reads exactly as its incoming side is resolved, as edited, by the edit's author.
- */
 export async function resolveAgreedClashes(tx: Tx, state: DocState, authorId: string): Promise<string[]> {
   const open = await openClashes(tx, state.pageId);
   if (open.length === 0) return [];

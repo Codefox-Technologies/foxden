@@ -1,9 +1,6 @@
 /**
- * The words for an update, said once for the console and the suite CLI: what each state of the updater's journal is
- * called, the one sentence that says what an update does, and the name of the "updates itself" switch.
- *
- * Both surfaces take these and add nothing, so the Products table, Settings > Updates and `foxden update` cannot
- * phrase the same promise three ways. The raw state token (`rolled-back`) stays in JSON; a person reads the label.
+ * The words for an update, shared by the console and the suite CLI, so they cannot phrase the same promise
+ * differently. The raw state token (`rolled-back`) stays in JSON.
  */
 import type { UpdaterState } from "./updater-client.ts";
 

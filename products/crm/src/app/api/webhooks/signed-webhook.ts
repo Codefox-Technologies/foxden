@@ -6,50 +6,32 @@ import { rateLimit } from "@/lib/rate-limit";
 import { recordWebhookDelivery, type WebhookSource } from "@/modules/capture/service";
 
 /**
- * Shared trust-boundary handler for per-source capture webhooks (website,
- * recall, cloudtalk). Every step that must stay correct — feature-gate, IP rate
- * limit, constant-time authenticity check over the raw body, JSON parse,
- * idempotent delivery — lives here once, so the routes can't drift. The
- * idempotency key is always derived from the body (never a client header); a
- * source that can't produce one (e.g. a missing id) is rejected as a 400.
- *
- * Authenticity defaults to an HMAC signature over the raw body (website,
- * recall). A source whose provider can't HMAC-sign (CloudTalk sends a static
- * header token) supplies its own `verify`; the shell around it is unchanged.
+ * The one trust boundary for capture webhooks: feature gate, IP rate limit, constant-time check over the
+ * raw body, JSON parse, idempotent delivery. The idempotency key always comes from the body, never a
+ * client header; a source that can't produce one is a 400. A provider that can't HMAC-sign supplies its
+ * own `verify`.
  */
 interface SignedWebhookConfig {
   enabled: boolean;
   secret: string | undefined;
-  /** Delivery source + rate-limit bucket. */
   source: WebhookSource;
   /** Optional public name when the persisted source is a compatibility id. */
   displaySource?: string;
-  /**
-   * Authenticity check over the raw body + headers. Omit to use the default
-   * `x-codefox-signature` HMAC verification against `secret`.
-   */
+  /** Omit to use the default `x-codefox-signature` HMAC verification against `secret`. */
   verify?: (rawBody: string, headers: Headers) => boolean;
   /**
-   * A check of the authenticated body that can refuse it before anything is
-   * stored — Cape's org check: a correctly signed call for ANOTHER tenant is
-   * still not ours to file. Returns the refusal, or null to carry on.
+   * A check of the authenticated body that can refuse it before anything is stored: a correctly signed call
+   * for another tenant is not ours to file. Returns the refusal, or null to carry on.
    */
   admit?: (payload: Record<string, unknown>) => NextResponse | null;
-  /** Idempotency key from the body; null → reject as 400. */
+  /** Null: reject as 400. */
   idempotencyKey: (payload: Record<string, unknown>, rawBody: string) => string | null;
   /**
-   * Last step before the delivery is stored: resolve anything that can only be
-   * judged NOW, and take it off the body.
-   *
-   * The partner-intake token is the case this exists for. It is short-lived by
-   * design, and the worker runs whenever the worker runs — a queue backed up
-   * past the token's life would silently cost a partner the credit on a referral
-   * they really did make. Judging it at the door, where "the partner submitted
-   * this a moment ago" is true, is the only place the expiry means what it says.
-   * The resolved identity is stored; the token itself is not.
+   * Resolve what can only be judged now, and take it off the body. The partner-intake token is short-lived
+   * and the worker may run late, which would cost a partner the credit. The resolved identity is stored; the
+   * token is not.
    */
   transform?: (payload: Record<string, unknown>) => Record<string, unknown>;
-  /** More for the 202 the sender reads, from the stored body: the website's `ignored` keys (PART-10). */
   receipt?: (payload: Record<string, unknown>) => Promise<Record<string, unknown>>;
 }
 
@@ -63,9 +45,8 @@ export async function handleSignedWebhook(
       { status: 503 },
     );
   }
-  // Must go through clientIp(): reading the left-most X-Forwarded-For hop
-  // directly let a caller rotate one header to mint a fresh bucket per
-  // request, which made this limit inert.
+  // Must go through clientIp(): the left-most X-Forwarded-For hop lets a caller mint a fresh bucket per
+  // request.
   const ip = clientIp(req.headers);
   if (!rateLimit(`wh-${config.source}:${ip}`, 60, 60_000)) {
     return NextResponse.json({ error: "rate limited" }, { status: 429 });
@@ -94,8 +75,7 @@ export async function handleSignedWebhook(
     return NextResponse.json({ error: "invalid payload" }, { status: 400 });
   }
 
-  // AFTER the idempotency key, which is the hash of the signed body: the key has
-  // to describe what was sent, not what we kept.
+  // AFTER the idempotency key: it describes what was sent, not what we kept.
   const stored = config.transform ? config.transform(payload) : payload;
 
   const deliveryId = await db.transaction((tx) =>

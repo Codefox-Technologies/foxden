@@ -42,14 +42,6 @@ function keyOf(bytes: Buffer): string | null {
   return String.fromCharCode(b).toLowerCase();
 }
 
-export async function waitForKey(
-  prompt: string,
-  accepted: ReadonlyArray<string> | "any",
-  deps: PauseDeps = {},
-): Promise<Key | null> {
-  return armKeyWait(prompt, accepted, deps).promise;
-}
-
 /** `waitForKey` with a handle, for a caller that may stop waiting before a key comes: `status --watch`. */
 export function armKeyWait(prompt: string, accepted: ReadonlyArray<string> | "any", deps: PauseDeps = {}): KeyWait {
   const streams = defaultStreams();

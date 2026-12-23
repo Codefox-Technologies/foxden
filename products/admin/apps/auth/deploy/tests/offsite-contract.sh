@@ -81,7 +81,7 @@ run() { # <name> <script> [ENV=val ...] -- [args...]
   [ "${1:-}" = "--" ] && shift
   OUT="$CASE/out.log"
   env PATH="$STUB:$PATH" STUB_LOG="$LOG" STUB_REMOTE_ROOT="$CASE/remote" \
-      STUB_RESTORED_DUMP="$CASE/restored.dump" COMPOSE_DIR="$CASE/stack" PG_IMAGE=postgres:17-alpine \
+      STUB_RESTORED_DUMP="$CASE/restored.dump" COMPOSE_DIR="$CASE/stack" PG_IMAGE=postgres:19-alpine \
       BACKUP_PASSPHRASE="$PASS" BACKUP_RCLONE_REMOTE=r2:bucket/admin \
       BACKUP_ALERT_CMD="echo \"\$BACKUP_ALERT_MSG\" >> '$CASE/alerts'" \
       BACKUP_HEARTBEAT_CMD="echo beat >> '$CASE/beats'" \
@@ -140,14 +140,14 @@ SEED=drill_remote run v_ok "$VERIFY" -- --offsite
 assert_eq "drill: exit 0" "$RC" 0
 assert_eq "drill: restored the NEWEST remote object, decrypted" "$(cat "$CASE/restored.dump")" "PGDMP-newest"
 assert_contains "drill: the OK record names artifact, origin and counts" "$(cat "$OUT")" \
-  "restore-verify: OK: codefox_auth-20260907-013000.dump.gpg (off-site r2:bucket/admin) — 28 tables, 21 migrations applied, 1 orgs, 6 identities, 9 live app grants, 2 signing keys"
+  "restore-verify: OK: codefox_auth-20260907-013000.dump.gpg (off-site r2:bucket/admin): 28 tables, 21 migrations applied, 1 orgs, 6 identities, 9 live app grants, 2 signing keys"
 assert_absent "drill: never touches the live stack (no docker compose)" "$(cat "$LOG")" "docker compose"
 assert_contains "drill: throwaway container torn down with its volume" "$(cat "$LOG")" "docker rm -f -v cfauth-verify-"
 assert_eq "drill: no alert" "$(cat "$CASE/alerts")" ""
 
 SEED=drill_remote run v_grants "$VERIFY" STUB_GRANTS=0 -- --offsite
 assert_eq "no live grants: exit 1" "$RC" 1
-assert_contains "no live grants: FAIL record says why" "$(cat "$OUT")" "restore-verify: FAIL: app_grants has 0 live rows"
+assert_contains "no live grants: FAIL record says why" "$(cat "$OUT")" "restore-verify: FAIL: app_grants has 0 rows (< 1): nobody in a restore of this could sign in to any product"
 assert_contains "no live grants: alert fired" "$(cat "$CASE/alerts")" "restore-verify FAILED"
 
 SEED=drill_remote run v_wrongpass "$VERIFY" BACKUP_PASSPHRASE=not-the-one -- --offsite

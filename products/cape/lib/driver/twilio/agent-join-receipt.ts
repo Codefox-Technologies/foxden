@@ -2,17 +2,9 @@ import { JOIN_TOKEN, joinTokenHash } from "@/lib/tokens/join";
 import { sid } from "./fields";
 
 /**
- * What the receipt of an agent-join instruction request may keep (rulings 27
- * and 28, as `instruction-receipt.ts` applies them to the Dial action).
- *
- * The browser's join token arrives in the BODY here — `Device.connect()`
- * params are posted as form fields — so the body is the bearer-carrying part.
- * Only these typed scalars survive, each once and schema-valid; everything
- * else, the token included, contributes to a count and a byte total. The token
- * leaves as a hash in memory only, and the route persists it only after it has
- * matched a minted `join_tokens` row.
+ * The browser's join token arrives in the body here, so only these typed scalars survive, each once and schema-valid; everything else, the token
+ * included, contributes to a count and a byte total. The token leaves as a hash in memory, persisted only after it has matched a minted row.
  */
-/** An agent session's Device, or (stage 5e, Twilio parity) a lead's monitor session's — the identities we mint. */
 const IDENTITY = /^client:(ses|mon)_[A-Za-z0-9]{16}$/;
 function providerField(name: string, value: string): boolean {
   switch (name) {
@@ -25,15 +17,17 @@ function providerField(name: string, value: string): boolean {
   }
 }
 
-export interface AgentJoinRedaction {
+interface AgentJoinRedaction {
   tokenHashes: string[];
   bodyRedacted: true;
   fieldPolicy: { id: "twilio-agent-join-v1"; omittedFields: "count-and-total-bytes"; omittedBody: { fieldCount: number; byteSize: number };
     omittedQuery: { fieldCount: number; byteSize: number } };
 }
 
-/** The console never puts anything in the query, so none of it is kept: a
- * token misplaced there must not reach the receipt's URL (`B6` B2). */
+/**
+ * The console never puts anything in the query, so none of it is kept: a token misplaced there must not reach the
+ * receipt's URL.
+ */
 export function redactAgentJoinUrl(url: string): { url: string; omittedQuery: { fieldCount: number; byteSize: number } } {
   const question = url.indexOf("?");
   if (question < 0) return { url, omittedQuery: { fieldCount: 0, byteSize: 0 } };

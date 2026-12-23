@@ -11,14 +11,11 @@ import { db } from "@/lib/db/client";
 import { InvalidStateError, getDocument } from "@/lib/documents/service";
 
 /**
- * Bulk send from the dashboard: check a CSV against a template, then confirm.
- * Thin like the neighbouring actions: the rules live in lib/bulk, and confirm
- * re-reads the CSV itself rather than trusting the preview the browser holds,
- * so a row cannot be edited between "Check" and "Send".
+ * Confirm re-reads the CSV itself rather than trusting the preview the browser holds, so a row cannot be
+ * edited between "Check" and "Send".
  */
 
-// 500 rows of names, addresses and a few prefills fit in a small fraction of
-// this; the cap only stops a pasted-in wrong file from being parsed at all.
+// The cap only stops a pasted-in wrong file from being parsed at all.
 const MAX_CSV_BYTES = 1_000_000;
 
 type Checked =
@@ -63,5 +60,5 @@ export async function confirmBulkAction(templateId: string, csv: string): Promis
     throw e;
   }
   revalidatePath("/documents");
-  redirect(`/bulk/${id}`);
+  redirect(`/documents?batch=${id}`);
 }

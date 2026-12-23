@@ -56,11 +56,12 @@ Arctic and Corsac can widen one item beyond its level without changing the level
 | App | What has a level | A new item starts at | Who changes the default |
 |---|---|---|---|
 | Arctic | Each meeting | **Private** | People who can manage Arctic, in Arctic's **Settings** › **Company**, under **Default sharing for new items** |
-| Corsac | Each document | **Share with managers only** | People who can manage Corsac, in Corsac's **Settings** › **Sharing** |
+| Corsac | Each document | **Share with managers only** | People who can manage Corsac, in Corsac's **Settings** › **Signing** |
 | Vulpes | Each space | The default of the space's type: **Private** for team spaces, **Share with members** for client and company spaces | People who can manage Vulpes, in the space type's settings |
-| Fennec | No per-record level | Records are visible to everyone who can use Fennec, except prospects on **Acquisition**: someone who **can use** Fennec sees only their own | Nobody: this is how Fennec works |
+| Sechura | Each board | **Everyone in the workspace** | Nobody: whoever makes a board picks its level, and changes it later under **Who can see it** in the board's settings |
+| Fennec | No per-record level | Records are visible to everyone who can use Fennec | Nobody: this is how Fennec works |
 
-Pampas, Culpeo and Cape do not use sharing levels.
+Pampas, Culpeo, Cape and Swift do not use sharing levels.
 
 Changing a default only changes how new items start. Items that already exist keep their own level.
 

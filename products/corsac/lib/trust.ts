@@ -9,27 +9,25 @@ import {
   suiteEventDestination,
 } from "@/lib/config/env";
 
-/** One row of /trust's table: a party this instance really sends data to. */
-export interface Subprocessor {
+/** A party this instance really sends data to. */
+interface Subprocessor {
   party: string;
   purpose: string;
   data: string;
   when: string;
 }
 
-/** What only the database knows. `tsaUrls` is null when it could not be read: the row then names no authority. */
+/** `tsaUrls` is null when it could not be read: the row then names no authority. */
 export interface InstanceFacts {
   tsaUrls: string[] | null;
   webhookCount: number;
-  /** Whether Admin's gateway would serve Corsac's calls now (`aiReady`): connected is not enough without an AI key. */
+  /** `aiReady`: connected is not enough without an AI key. */
   aiReady: boolean;
 }
 
 /**
- * The host to name on a public page, or null. A public DNS name identifies a
- * party. An IP address or an internal name identifies nobody to a reader, and
- * maps the operator's network for anyone else, so those stay off the page. A
- * value that will not parse is null too, never echoed: it may hold a password.
+ * Null for an IP address or an internal name, which would map the operator's network on a public page, and for
+ * a value that will not parse: it may hold a password, so it is never echoed.
  */
 const publicHostOf = (url: string): string | null => {
   try {
@@ -47,10 +45,8 @@ const at = (name: string, url: string, unnamed: string): string => {
 };
 
 /**
- * Everyone this instance reaches out to, from its own configuration, so a
- * self-hosted box lists its own parties and not Codefox's. Adding an outbound
- * dependency means adding a row here. Names and public hosts only, never a key
- * or a private address: the page is public.
+ * From this instance's own configuration. Adding an outbound dependency means adding a row here. Names and
+ * public hosts only, never a key or a private address: the page is public.
  */
 export function subprocessors(e: Env, facts: InstanceFacts): Subprocessor[] {
   const rows: Subprocessor[] = [];
@@ -78,15 +74,14 @@ export function subprocessors(e: Env, facts: InstanceFacts): Subprocessor[] {
     );
   }
 
-  // What the model sees is bounded in lib/documents/invite-suggestion.ts and
-  // lib/autofields/party-llm.ts. AI goes only through Admin's gateway, and Admin picks the vendor; not connected, it is off,
-  // and connected with no AI key in Admin nothing is sent either (the row was listed then too).
+  // Nothing is sent when Admin is not connected or holds no AI key. What the model sees is bounded in
+  // lib/autofields/party-llm.ts.
   if (adminConnected(e) && facts.aiReady)
     add(
       "The AI provider set in Foxden Admin",
-      "Optional help in the builder: a suggested invitation, and which signer a detected field belongs to",
-      "Document title, signers' names, the organization's name, any deadline, and short field labels. Never the PDF",
-      "Only when a sender asks for a suggestion or detects fields",
+      "Optional help in the builder: which signer a detected field belongs to",
+      "Signers' names and short field labels. Never the PDF",
+      "Only when a sender detects fields on a document with several signers",
     );
 
   if (googleOidcConfig(e) && !codefoxAuthConfig(e))

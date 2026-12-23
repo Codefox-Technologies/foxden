@@ -1,23 +1,34 @@
-import { buttonClass } from "@brand/react/controls";
+import { Chip, buttonClass } from "@brand/react/controls";
+import { EmptyState } from "@brand/react/feedback";
+import { Alert } from "@brand/react/Notice";
+import { SettingsGroup, SettingsRow } from "@brand/react/Frame";
+import { Icon } from "@brand/react/icons";
+import { originFor } from "@codefox/shared/apps/registry.ts";
+import { APP_IDS } from "@codefox/shared/contracts/events.ts";
 import { ActionForm } from "@/components/action-form";
+import { OwnerNames } from "@/components/owner-names";
+import { SuiteHead } from "@brand/react/SuiteHead";
 import { Field, Input, Notice } from "@/components/ui";
 import { entraConfig, googleOidcConfig } from "@/config/env";
+import { db } from "@/db/client";
+import { installedProducts } from "@/lib/configured-apps";
+import { levelLabel, levelTone } from "@/lib/access-words";
+import { productName } from "@/lib/workspace-products";
+import { canAskFor } from "@/modules/access-asks/service";
+import { activeOwners, grantsForIdentity } from "@/modules/grants/service";
 import { IDENTITY_NAME_MAX } from "@/modules/identities/service";
-import { followSignInNameAction, removePhotoAction, saveNameAction, savePhotoAction } from "./actions";
+import { askForAppAction, followSignInNameAction, removePhotoAction, saveNameAction, savePhotoAction } from "./actions";
 import { PhotoField } from "./photo-field";
-import { ProfileFrame, requireProfile } from "./frame";
+import { ProfileFrame, requireProfile, withFrom } from "./frame";
 
 export const metadata = { title: "Your profile" };
 export const dynamic = "force-dynamic";
 
 /**
- * The "You" tab of a person's profile (`frame.tsx`): the name and photo every connected product shows for them.
- *
- * Open to everybody who can sign in, not only the console's owners: it is outside the console's layout and its
- * guard, like `/connections`, and its actions act only on the signed-in person.
+ * Open to everybody who can sign in, so it is outside the console's layout and guard, and its actions act only
+ * on the signed-in person. Levels are said in `access-words.ts`'s words, never a stored role.
  */
 
-/** What a return from a photo import says, by the code `lib/photo-import.ts` sends back. */
 const PHOTO_OUTCOMES: Record<string, { tone: "good" | "bad" | "warn"; text: string }> = {
   imported: { tone: "good", text: "Photo imported. Every connected product shows it within a minute." },
   none: { tone: "warn", text: "That account has no photo to import." },
@@ -31,21 +42,52 @@ const PHOTO_OUTCOMES: Record<string, { tone: "good" | "bad" | "warn"; text: stri
   failed: { tone: "bad", text: "The photo could not be imported. Try again, or upload one instead." },
 };
 
-export default async function ProfilePage({ searchParams }: { searchParams: Promise<{ from?: string; photo?: string }> }) {
+export default async function ProfilePage({ searchParams }: { searchParams: Promise<{ from?: string; photo?: string; ask?: string }> }) {
   const params = await searchParams;
-  const profile = await requireProfile("/profile", params.from);
+  const profile = await requireProfile(params.ask ? `/profile?ask=${encodeURIComponent(params.ask)}` : "/profile", params.from);
   const outcome = params.photo ? PHOTO_OUTCOMES[params.photo] : undefined;
+  const grants = (await grantsForIdentity(db, profile.identityId)).filter((grant) => APP_IDS.includes(grant.app));
+  // Only while they still do not have it.
+  const wanted = installedProducts().find((app) => app === params.ask);
+  const ask = wanted && (await canAskFor(db, profile.identityId, wanted)) ? wanted : null;
+  const owners = ask ? await activeOwners(db) : [];
   const google = googleOidcConfig() !== null;
   const microsoft = entraConfig() !== null;
 
   return (
-    <ProfileFrame profile={profile} tab="you" from={params.from}>
-      <p className="text-sm text-muted-fg">Your name and photo in every Foxden app.</p>
-
+    <ProfileFrame profile={profile} from={params.from}>
       {outcome && <div className="mt-4"><Notice tone={outcome.tone}>{outcome.text}</Notice></div>}
+
+      {ask && (
+        <Alert className="mb-6" tone="info" title={`You do not have ${productName(ask)} yet`}>
+          <p className="mb-3">An Owner gives it: <OwnerNames owners={owners} />.</p>
+          <ActionForm action={askForAppAction} submitLabel="Ask for it" tone="primary" size="sm">
+            <input type="hidden" name="app" value={ask} />
+          </ActionForm>
+        </Alert>
+      )}
+
+      <SettingsGroup title="Your products" description={grants.length > 0 ? "An Owner of your company sets your level in each." : undefined}>
+        {grants.length === 0 && <EmptyState bare>You have no products yet. Ask an Owner of your company for access.</EmptyState>}
+        {grants.map((grant) => (
+          <SettingsRow
+            key={grant.app}
+            dense
+            href={grant.app === "management" ? "/" : originFor(grant.app, process.env) ?? undefined}
+            icon={<SuiteHead app={grant.app} tile size={24} />}
+            label={productName(grant.app)}
+          >
+            <Chip tone={levelTone(grant.app, grant.role)}>{levelLabel(grant.app, grant.role)}</Chip>
+          </SettingsRow>
+        ))}
+        <SettingsRow dense href={withFrom("/profile/notifications", params.from)} icon={<Icon name="bell" />} label="Notifications" />
+        <SettingsRow dense href={withFrom("/connections", params.from)} icon={<Icon name="plug" />} label="Your assistant connections" />
+        <SettingsRow dense href={withFrom("/waiting", params.from)} icon={<Icon name="clock" />} label="Waiting for your OK" />
+      </SettingsGroup>
 
       <section className="mt-6" aria-labelledby="profile-photo">
         <h2 id="profile-photo" className="text-sm font-semibold text-fg">Photo</h2>
+        <p className="mt-1 text-sm text-muted-fg">Your name and photo show in every product.</p>
         <ActionForm action={savePhotoAction} submitLabel="Save photo" tone="primary" size="sm">
           <PhotoField key={profile.photoUrl ?? "none"} current={profile.photoUrl} />
         </ActionForm>

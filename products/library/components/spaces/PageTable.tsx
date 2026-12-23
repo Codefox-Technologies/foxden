@@ -12,31 +12,15 @@ import { PageGlyphIcon, pageGlyphLabel } from "./PageGlyph";
 import { BulkPick, BulkPickAll } from "@/components/bulk/Bulk";
 import { PageRowActions, type PageRowOptions } from "./PageRowActions";
 
-/**
- * A space's or a folder's pages as one dense table (owner, ruling C): the canon's card, toolbar band and
- * header (Page, Inside, Changed), compact rows, and a folder unfolding in place beneath its row as the old tree
- * did. Each row is its kind's tile, its name (the link), how many pages it holds at any depth and when anything in
- * it last changed, as a day. What a person unfolds is remembered per space in this browser; a list of at most
- * `OPEN_WHOLE` pages starts unfolded, a larger one shows its first level. Narrowed (`match`, PageList.tsx), it shows
- * the pages that match and the folders above them, unfolded to them; a folder that matches, with no match inside it,
- * unfolds to all it holds.
- */
-
 const OPEN_WHOLE = 30;
 
 export function PageTable({ label, nodes, match, foot, storageKey, toolbar, rowActions }: {
   label: string;
-  /** The band above the table: its search, Filter and count (PageList.tsx). */
   toolbar?: React.ReactNode;
-  /** Every page under the list's root, at any depth. */
   nodes: readonly SpaceTreeNode[];
-  /** What the list is narrowed to, when it is. */
   match?: (n: SpaceTreeNode) => boolean;
-  /** The table's foot, under the pages (the way to search further). */
   foot?: React.ReactNode;
-  /** Where what is unfolded is remembered. */
   storageKey: string;
-  /** Each row's own menu (PageRowActions), where the person may change the pages. */
   rowActions?: PageRowOptions;
 }) {
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
@@ -69,11 +53,9 @@ export function PageTable({ label, nodes, match, foot, storageKey, toolbar, rowA
       const saved: unknown = JSON.parse(safeLocal.get(storageKey) ?? "{}");
       if (saved && typeof saved === "object") setToggled(Object.fromEntries(Object.entries(saved).filter(([, v]) => typeof v === "boolean")) as Record<string, boolean>);
     } catch {
-      // A broken entry is a fresh start.
     }
   }, [storageKey]);
 
-  // Narrowed: the pages that match, and every folder above one, which unfolds to it.
   const narrowed = useMemo(() => {
     if (!match) return null;
     const byId = new Map(nodes.map((n) => [n.id, n]));
@@ -108,7 +90,6 @@ export function PageTable({ label, nodes, match, foot, storageKey, toolbar, rowA
       const under = all || (narrowed!.hits.has(n.id) && !narrowed!.above.has(n.id));
       return (
         <Fragment key={n.id}>
-          {/* On a phone the row is one line with what it holds under its name, past its depth, its fold and its tile. */}
           <Tr href={`/p/${n.id}`} data-depth={depth || undefined} style={{ "--fx-table-indent": `${70 + depth * 14}px` } as React.CSSProperties}>
             <Td>
               <div className="lib-tree-cell" style={depth ? ({ "--lib-depth": depth } as React.CSSProperties) : undefined}>

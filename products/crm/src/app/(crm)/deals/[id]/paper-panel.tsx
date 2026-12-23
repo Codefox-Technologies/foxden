@@ -5,7 +5,7 @@ import { useActionState, useToastError } from "@/components/toasts";
 import { useTranslations } from "next-intl";
 import { toast } from "@brand/react/toast-store";
 import { useRouter } from "next/navigation";
-import { Check, Copy, ExternalLink, FileText, Pencil, RotateCw, Send } from "lucide-react";
+import { Check, Copy, FileText, Pencil, RotateCw, Send } from "lucide-react";
 import { Badge, type BadgeTone, timeAgo } from "@/components/ui";
 import type { PaperEvidence, PaperKind, PaperStatus } from "@/db/schema";
 import {
@@ -18,12 +18,13 @@ import {
 import { Dialog, guardSubmit, useConfirm } from "@brand/react/Dialog";
 import { ModalContent } from "@/components/modal";
 import { buttonClass } from "@brand/react/controls";
+import { AppAction } from "@brand/react/OtherApp";
 import { RecordCard } from "@/components/record/parts";
+import { madeInApp } from "@brand/react/made-in-app";
 
 export interface PaperCardRow {
   id: string;
   kind: PaperKind;
-  /** The line its template fills, which the panel names: purpose or scope. */
   line: "purpose" | "scope";
   status: PaperStatus;
   error: string | null;
@@ -42,19 +43,17 @@ export interface PaperCardRow {
   subjectOverride: string | null;
   /** What was actually on the paper when it was sent. */
   sentSubject: string | null;
-  /** Fennec facts that went onto the paper, already worded for a person. */
+  /** Facts that went onto the paper, already worded for a person. */
   filled: string[];
-  /** Who the draft is bound to — "Thabo Nkosi". */
   counterparty: string | null;
   /** The quote shell, for a `quote` row; null once the rep deleted it. */
   quote: { quoteNo: number; currency: string; status: string | null; lines: number } | null;
-  /** A draft nobody sent for longer than `paper_stale_days` (Day 8). */
+  /** A draft nobody sent for longer than `paper_stale_days`. */
   stale: boolean;
 }
 
 interface PaperPanelLabels {
   title: string;
-  /** Each paper kind's word (the pipeline's list, DEAL-01), and the quote's. */
   kind: Record<PaperKind, string>;
   status: Record<PaperStatus, string>;
   subject: Record<"purpose" | "scope", string>;
@@ -105,14 +104,8 @@ const fill = (template: string, values: Record<string, string>) =>
   template.replace(/\{(\w+)\}/g, (_, k: string) => values[k] ?? "");
 
 /**
- * Play 17's surface: the paper Fennec prepared, where a rep already is.
- *
- * A draft in another product that nobody can see is worse than no draft — the
- * rep does not know it is there, makes one by hand, and now there are two
- * NDAs on one deal. So the card is part of the feature, and it is readable
- * without ever opening Corsac: the purpose line, and the lines of the calls it
- * was drawn from. A draft shows both, and its line is rewritten in a dialog;
- * paper that has gone out reads as one line, since nothing on it can change.
+ * The draft is shown here so a rep knows it exists and does not make a second one by hand. A draft's line
+ * can be rewritten; paper that has gone out reads as one line, since nothing on it can change.
  */
 export function PaperPanel({
   dealId,
@@ -121,18 +114,18 @@ export function PaperPanel({
   labels,
   locale,
   editKinds,
+  note,
 }: {
   dealId: string;
   papers: PaperCardRow[];
-  /** Kinds with a template configured and no paper yet — offered as a button. */
   canPrepare: PaperKind[];
   labels: PaperPanelLabels;
   locale: string;
-  /** An admin's "Edit list…" for the pipeline's paper kinds (DEAL-01). */
   editKinds?: ReactNode;
+  note?: ReactNode;
 }) {
-  // A draft appears within seconds of the stage move, and nothing else tells
-  // this page: look again while anything is still being drawn.
+  // A draft appears within seconds of the stage move, and nothing else tells this page, so look again while
+  // anything is still being drawn.
   const router = useRouter();
   const preparing = papers.some((p) => p.status === "preparing");
   useEffect(() => {
@@ -164,11 +157,15 @@ export function PaperPanel({
           ))}
         </div>
       ) : null}
+      {note ? <div className={`space-y-1 px-5 py-3 text-xs text-muted-foreground ${papers.length || canPrepare.length ? "border-t border-border/60" : ""}`}>{note}</div> : null}
     </RecordCard>
   );
 }
 
-/** Reads the clock, so the spans printing it hydrate with suppressHydrationWarning (see timeAgo in components/ui.tsx). */
+/**
+ * Reads the clock, so the spans printing it hydrate with suppressHydrationWarning (see timeAgo in
+ * components/ui.tsx).
+ */
 function when(paper: PaperCardRow, labels: PaperPanelLabels, locale: string): string {
   if (paper.status === "preparing") return labels.preparing;
   if (paper.completedAt) return `${labels.signed} ${timeAgo(paper.completedAt, locale)}`;
@@ -243,14 +240,9 @@ function PaperItem({
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
         {paper.corsacUrl && paper.status !== "discarded" ? (
-          <a
-            href={paper.corsacUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={buttonClass({ size: "sm" })}
-          >
-            <ExternalLink className="size-3.5" /> {labels.open}
-          </a>
+          <AppAction app="corsac" size="sm" href={paper.corsacUrl}>
+            {labels.open}
+          </AppAction>
         ) : null}
         {paper.status === "draft" ? (
           <PaperButton
@@ -267,7 +259,7 @@ function PaperItem({
             action={preparePaperAction.bind(null, dealId, paper.kind)}
             label={labels.retry}
             icon={<RotateCw className="size-3.5" />}
-            // Corsac lets a signed document be deleted too. A person decides.
+            // Corsac lets a signed document be deleted too, so a person decides.
             confirm={paper.status === "discarded" ? fill(labels.retryDeletedConfirm, { kind: kindLabel }) : undefined}
           />
         ) : null}
@@ -282,11 +274,9 @@ function Subject({ dealId, paper, labels }: { dealId: string; paper: PaperCardRo
   const kind = paper.kind;
   const heading = labels.subject[paper.line];
   const out = paper.status !== "draft" && paper.status !== "discarded";
-  // What the paper says: what was sent, else what a rep wrote, else what was drawn.
   const shown = (out ? paper.sentSubject : null) ?? paper.subjectOverride ?? paper.subject;
   const drawnDiffers = Boolean(paper.subject && shown && paper.subject.trim() !== shown.trim());
 
-  // Out of Fennec's hands: one line says what it was about.
   if (out) {
     return shown ? (
       <p className="text-xs text-muted-foreground">
@@ -416,7 +406,7 @@ function PaperButton({
   const [, formAction, pending] = useActionState<PaperActionState, FormData>(async (prev, formData) => {
     const result = await action(prev, formData);
     if (result.error) fail(tt("failedNamed", { name: label }), new Error(result.error));
-    else if (result.notice) toast(result.notice, { tone: "success" });
+    else if (result.notice) madeInApp({ app: "corsac", says: result.notice });
     return result;
   }, {}, { failed: tt("failedNamed", { name: label }) });
   return (
@@ -434,14 +424,10 @@ function PaperButton({
 }
 
 /**
- * "I'm putting the NDA in the chat now." The link is asked for on click and
- * copied straight to the clipboard; it is never rendered into the page.
- *
- * The clipboard write starts INSIDE the click, with the link as a promise:
- * Safari refuses a write that begins after a network round trip, because the
- * click's permission has expired by then.
+ * The link is copied straight to the clipboard and never rendered into the page. The write starts INSIDE
+ * the click, with the link as a promise: Safari refuses a write that begins after a network round trip.
  */
-function SigningLink({ dealId, kind, labels }: { dealId: string; kind: PaperKind; labels: PaperPanelLabels }) {
+export function SigningLink({ dealId, kind, labels }: { dealId: string; kind: PaperKind; labels: Pick<PaperPanelLabels, "copyLink" | "copied" | "clipboardRefused" | "kind"> }) {
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);

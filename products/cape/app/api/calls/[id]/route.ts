@@ -13,7 +13,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   const detail = await callDetail(user, id);
   // Not yours and not found look the same: no probing for other people's calls.
   if (!detail) return Response.json({ code: "not_found" }, { status: 404 });
-  // M0.5 access logging: every call-detail view.
+  // Every call-detail view is logged.
   await logAccess(db, { userId: user.id, action: "call.view", subject: `call:${id}`, req });
   return Response.json(detail, { headers: { "cache-control": "no-store" } });
 }

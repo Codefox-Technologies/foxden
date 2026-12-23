@@ -16,18 +16,12 @@ import { withBasePath } from "@codefox/shared/http/base-path.ts";
 
 export const metadata: Metadata = { title: "Shared document" };
 
-// The link may be revoked or expire between loads — never prerender or cache.
+// The link may be revoked or expire between loads: never prerender or cache.
 export const dynamic = "force-dynamic";
 
 /**
- * Public share-link view (0019): "anyone with the link can view." No auth — the
- * token IS the entitlement, the same posture as the verification page. It shows
- * the source PDF and nothing else: a link is a READER, so there is no timeline,
- * no signer identity, no dashboard chrome — just the document someone chose to
- * share. The PDF bytes come from the token-scoped `/api/l/[token]/pdf` route.
- *
- * A dead link (missing, revoked, expired) 404s rather than explaining itself,
- * so a stale URL never confirms a document exists.
+ * The token is the entitlement. A link shows the PDF and nothing else: no timeline, no signer identity. A dead
+ * link answers 404 without a reason, so a stale URL never confirms a document exists.
  */
 export default async function SharedLinkPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;

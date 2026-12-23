@@ -16,8 +16,7 @@ import { EXTRACT_MAX_BYTES } from "@/lib/files/extract";
 import { setSpaceQuota, spaceQuota } from "@/lib/files/quota";
 import { maxFileBytes, safeFileName } from "@/lib/files/upload";
 import { mayKnowFlag } from "@/lib/history/history";
-import { changeImpact, RELATED_MAX_DEPTH, RELATED_MAX_PAGES, type LinkContext, type LinkEnd } from "@/lib/links/queries";
-import { graphMap, pathBetween, PATH_MAX_STEPS, type MappedPage } from "@/lib/graph/walk";
+import { RELATED_MAX_DEPTH, RELATED_MAX_PAGES, type LinkContext, type LinkEnd } from "@/lib/links/queries";
 import { getPage, pageHistory, spacePages, type TreePage } from "@/lib/pages/queries";
 import { SEARCH_LIMIT, type SearchFilters, type SnippetPart } from "@/lib/search/query";
 import { hybridSearch, SEARCH_MODES, type SearchMode } from "@/lib/search/hybrid";
@@ -60,12 +59,11 @@ import { listRooms } from "@/lib/rooms/rooms";
 import { pinnedOf } from "@/lib/rooms/pinned";
 import { relatedWithSuite } from "@/lib/suite/related";
 import { describeSettingsTool, setSuiteLinksTool } from "./suite";
-import { graphReadTools, graphTools } from "./graph";
+import { linkTools } from "./link-pages";
 import { keyedSave, type SaveOne } from "./page-keys";
 import { withRefusalHelp } from "./refusals";
 import { proposedPageAnswer } from "./proposed-page";
 import { describeLibraryTool, instructionsOut } from "./describe";
-import { lintTool } from "./lint";
 import { startSpace, type Started } from "@/lib/templates/starting";
 import { instructionsPages } from "@/lib/pages/instructions";
 import { listPagesView, VIEW_PARAMS, VIEW_SAID } from "./space-index";
@@ -77,8 +75,7 @@ import { LINKED_RECORD_PARAM, linkedRecordFilter, typeForRecord } from "./space-
 import { CLASSIFICATION_SAID, classificationsOf, classifyPageTool, NOT_MARKED } from "./classify";
 import { MADE_FROM_PARAM, madeFromOf, withMadeFrom } from "./made-from";
 import { dryRunSave } from "./dry-run";
-import { brainReportTool, grantBrainReportTool } from "./brain-report";
-import { brainRunsTool, describeBrainTool, loadPastCallsTool, refreshOverviewTool, setBrainTool, tendSpaceTool } from "./brain";
+import { describeBrainTool, loadPastCallsTool, refreshOverviewTool, setBrainTool } from "./brain";
 import { draftFollowupTool, listFollowupsTool } from "./followups";
 import { clientBriefingTool } from "./briefing";
 import { sentVersionsTool } from "./sent-versions";
@@ -94,19 +91,15 @@ import type { Classification } from "@/lib/pages/classification";
 import { editPageTool } from "./edit";
 import { conciseHead, modeFields, modeParams, readModeOf, readPagesTool } from "./read";
 import { mergePagesTool, movePageTool } from "./reorganise";
-import { markRenditionTool, renditionFields, RENDITIONS_SAID, suggestRenditionsTool } from "./renditions";
+import { markRenditionTool, renditionFields, RENDITIONS_SAID } from "./renditions";
 import { listWaitingTool } from "./waiting";
 import { changesTool, latestOfPages } from "./changes";
-import { withLinkGaps } from "./link-gaps";
 import { setHybridSearchTool } from "./search-settings";
 import { roomTypeTools } from "./room-types";
-import { addStarterTemplatesTool, applyConfigurationTool, exportConfigurationTool } from "./setup";
+import { addStarterTemplatesTool } from "./starters";
 import { exportVaultTool } from "./vault";
-import { graphTool } from "./graph-tool";
 import { withSurface } from "./surface";
 import { pageTools } from "./page-tools";
-import { pageAuthorsTool } from "./page-authors";
-import { updateTools } from "./updates";
 import { screenTools } from "./screens";
 import { roomMoreTools } from "./room-more";
 import { shareTools } from "./shares";
@@ -273,7 +266,7 @@ const listSpacesTool: Tool = {
 };
 
 /** §15.4: a page tree in one answer stops here; ask again from a page (`parent_id`) for what was left out. */
-export const MAX_TREE_PAGES = 500;
+const MAX_TREE_PAGES = 500;
 
 const listPagesTool: Tool = {
   def: {
@@ -361,8 +354,8 @@ const listPagesTool: Tool = {
   },
 };
 
-export const DEFAULT_WINDOW = 20_000;
-export const MAX_WINDOW = 100_000;
+const DEFAULT_WINDOW = 20_000;
+const MAX_WINDOW = 100_000;
 
 interface VersionRead {
   number: number;
@@ -899,46 +892,6 @@ const searchTool: Tool = {
   },
 };
 
-const backlinksTool: Tool = {
-  def: {
-    name: "backlinks",
-    title: "What links here",
-    description:
-      "The pages you can read that link to this one (the pages a change to it may make wrong), each once with every link it makes: the link's type, the sentence around it, " +
-      "the heading it sits under and the heading it points at, and whether you may edit the linking page. Typed links first.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        page_id: { type: "string", description: "The page's id." },
-        offset: { type: "integer", minimum: 0, description: "How many linking pages to skip (default 0)." },
-        limit: { type: "integer", minimum: 1, maximum: 100, description: "How many linking pages (default 50)." },
-      },
-      required: ["page_id"],
-      additionalProperties: false,
-    },
-    annotations: READ,
-  },
-  handler: async (ctx, args) => {
-    const offset = int(args.offset, "offset", { min: 0, fallback: 0 });
-    const limit = int(args.limit, "limit", { min: 1, max: 100, fallback: 50 });
-    for (const bad of [offset, limit]) if (typeof bad === "string") return refuse("invalid-argument", bad);
-    const impact = await changeImpact(getDb(), viewerOf(ctx), str(args.page_id));
-    if (!impact) return NOT_FOUND_PAGE();
-    const window = impact.linkedFrom.slice(offset as number, (offset as number) + (limit as number));
-    const flagged = ctx.user.kind === "agent" ? await flaggedPages(window.map((w) => w.page.id)) : new Set<string>();
-    return json({
-      page: endOf(impact.page),
-      total: impact.linkedFrom.length,
-      linked_from: window.map((w) => ({
-        ...endOf(w.page),
-        can_edit: w.canEdit,
-        links: w.links.map((l) => ({ ...contextOf(l), ...(flagged.has(w.page.id) ? WITHHELD : {}) })),
-      })),
-      next_offset: (offset as number) + window.length < impact.linkedFrom.length ? (offset as number) + window.length : null,
-    });
-  },
-};
-
 const relatedTool: Tool = {
   def: {
     name: "related",
@@ -983,88 +936,6 @@ const relatedTool: Tool = {
       records: found.records.map((r) => ({ ref: suiteTarget(r), app: prefixForApp(r.app), type: r.type, id: r.id, title: r.title, detail: r.detail, url: r.url, state: r.state ?? null, depth: r.depth })),
       record_edges: found.recordEdges.flatMap((e) => (refs.has(e.to) ? [{ from: e.from, to: refs.get(e.to)!, ...contextOf(e), ...(flagged.has(e.from) ? WITHHELD : {}) }] : [])),
       suite_unanswered: found.suiteUnanswered.map(prefixForApp),
-    });
-  },
-};
-
-const pathTool: Tool = {
-  def: {
-    name: "path_between",
-    title: "How two pages connect",
-    description:
-      `The shortest chain of links between two pages you can read, followed either way (a link connects two pages whichever one it is written in), at most ${PATH_MAX_STEPS} steps; typed links are preferred where two chains are as short. ` +
-      "Each hop says which page the link is written in (from), the page it names (to), its type and the sentence around it, so you see how the two pages relate without opening every page between. " +
-      "found is false when no chain that short joins them, or the pages are not linked at all.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        from_page_id: { type: "string", description: "One page's id." },
-        to_page_id: { type: "string", description: "The other page's id." },
-        max_steps: { type: "integer", minimum: 1, maximum: PATH_MAX_STEPS, description: `The most links to follow (default ${PATH_MAX_STEPS}).` },
-      },
-      required: ["from_page_id", "to_page_id"],
-      additionalProperties: false,
-    },
-    annotations: READ,
-  },
-  handler: async (ctx, args) => {
-    const steps = int(args.max_steps, "max_steps", { min: 1, max: PATH_MAX_STEPS, fallback: PATH_MAX_STEPS });
-    if (typeof steps === "string") return refuse("invalid-argument", steps);
-    const found = await pathBetween(getDb(), viewerOf(ctx), str(args.from_page_id), str(args.to_page_id), { maxSteps: steps });
-    if (!found) return NOT_FOUND_PAGE();
-    if (!found.found) return json({ found: false, reason: found.reason, steps_searched: found.steps });
-    const flagged = ctx.user.kind === "agent" ? await flaggedPages(found.hops.map((h) => h.from)) : new Set<string>();
-    return json({
-      found: true,
-      pages: found.pages.map((p) => ({ ...endOf(p), url: pageUrl(p.id) })),
-      hops: found.hops.map((h) => ({ from: h.from, to: h.to, ...contextOf(h), ...(flagged.has(h.from) ? WITHHELD : {}) })),
-    });
-  },
-};
-
-const mapPage = (p: MappedPage) => ({ ...endOf(p), links_in: p.linksIn, links_out: p.linksOut });
-
-const mapTool: Tool = {
-  def: {
-    name: "space_map",
-    title: "The shape of a space",
-    description:
-      "Where to start: the shape of a space, a branch of one (under), or with neither, everything you can read. hubs are the most linked pages (read them first); " +
-      "unlinked are the pages nothing links to, those that link to nothing first (often out of date, or missing a link from where they belong); " +
-      "parts are its spaces or top branches with how many pages and links each holds, between the links from one part to another, and types the typed links it holds. " +
-      "Then walk from a hub with related, or join two pages with path_between.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        space: { type: "string", description: "A space's id or slug; omit it to map every space you can read." },
-        under: { type: "string", description: "A page's id: map it and the pages under it." },
-        limit: { type: "integer", minimum: 1, maximum: 100, description: "How many hubs, unlinked pages, parts and part links to list (default 20)." },
-      },
-      additionalProperties: false,
-    },
-    annotations: READ,
-  },
-  handler: async (ctx, args) => {
-    const limit = int(args.limit, "limit", { min: 1, max: 100, fallback: 20 });
-    if (typeof limit === "string") return refuse("invalid-argument", limit);
-    let spaceId: string | undefined;
-    if (args.space !== undefined) {
-      const space = await findSpace(ctx, str(args.space));
-      if (!space) return NOT_FOUND_SPACE();
-      spaceId = space.id;
-    }
-    const under = str(args.under) || undefined;
-    const map = await graphMap(getDb(), viewerOf(ctx), { spaceId, underId: under, limit });
-    if (!map) return under ? NOT_FOUND_PAGE() : NOT_FOUND_SPACE();
-    return json({
-      scope: { space: map.scope.space, under: map.scope.under ? endOf(map.scope.under) : null },
-      pages: map.pages,
-      links: map.links,
-      hubs: map.hubs.map(mapPage),
-      unlinked: { total: map.unlinked.total, pages: map.unlinked.pages.map(mapPage) },
-      parts: map.parts.map((p) => ({ id: p.id, title: p.title, pages: p.pages, links_inside: p.linksInside })),
-      between: map.between,
-      types: map.types,
     });
   },
 };
@@ -1836,24 +1707,15 @@ const listRoomsTool: Tool = {
   },
 };
 
-/** The link graph's seven reads, served only as `graph`'s actions (lib/mcp/graph-tool.ts), never as tools of their own. */
-export const graphReads: Tool[] = [backlinksTool, pathTool, withLinkGaps(mapTool), ...graphReadTools];
-
 /**
- * Every tool /api/mcp serves, as the `foxden` gateway's backend. (one MCP server, the gateway) a tool
+ * Every tool /api/suite/tools serves, as the `foxden` gateway's backend. (the gateway is the one MCP server) a tool
  * may be removed; never rename one in place. The order a client sees, which tools each caller is shown, each tool's
  * output schema and every page's address are the surface's
  * (lib/mcp/surface.ts); each refusal names who can get past it (lib/mcp/refusals.ts `withRefusalHelp`), and each write
  * that records its AI session takes `session_id` (lib/mcp/session.ts `withSessionHandles`).
  */
 const served = (tools: Tool[]): McpToolset<McpCtx> =>
-  withRefusalHelp(
-    withSurface([
-      ...tools,
-      // Release 4: the link graph's seven reads in one tool.
-      graphTool(graphReads),
-    ]),
-  );
+  withRefusalHelp(withSurface(tools));
 
 export const libraryToolset: McpToolset<McpCtx> = served(withSessionHandles([
   // Release 2: one call to learn the install, the one the instructions say to make first.
@@ -1865,8 +1727,6 @@ export const libraryToolset: McpToolset<McpCtx> = served(withSessionHandles([
   readPagesTool(readPageTool),
   pageHistoryTool,
   diffVersionsTool,
-  // Show authors: who wrote each part of a doc as it reads now (lib/mcp/page-authors.ts).
-  pageAuthorsTool,
   relatedTool,
   createSpaceTool,
   savePageTool,
@@ -1892,8 +1752,8 @@ export const libraryToolset: McpToolset<McpCtx> = served(withSessionHandles([
   setSpaceLookTool,
   // The rooms redesign (0044).
   listRoomsTool,
-  // The graph screen: one link at a time (its reads are graph's actions).
-  ...graphTools,
+  // One link at a time.
+  ...linkTools,
   // Release 2: what things are.
   classifyPageTool,
   sentVersionsTool,
@@ -1903,31 +1763,19 @@ export const libraryToolset: McpToolset<McpCtx> = served(withSessionHandles([
   mergePagesTool,
   // H8: one page per document (lib/mcp/renditions.ts).
   markRenditionTool,
-  suggestRenditionsTool,
   // Release 3: what changed since a cursor.
   changesTool,
   // Hybrid search (0052): an admin's switch.
   setHybridSearchTool,
-  // The setup file (build phase release 6): the organisation's configuration as one file.
-  exportConfigurationTool,
-  applyConfigurationTool,
   // H5: the method ships: the starter templates and every type's instructions for agents, in one step.
   addStarterTemplatesTool,
   // A space as an Obsidian vault (build-phase §10 item 6).
   exportVaultTool,
-  // Release 5: the brain's method.
-  lintTool,
-  // Release 7: the brain's switches, its identity and its run log.
+  // Release 7: the brain's switches, and its identity.
   describeBrainTool,
   setBrainTool,
-  brainRunsTool,
-  // 0102: the brain's daily report, a manager's and a chosen agent's, and a manager's choice of that agent.
-  brainReportTool,
-  grantBrainReportTool,
   // H3: past calls from Arctic, counted and started by an admin.
   loadPastCallsTool,
-  // H9: an admin asks the gardener to tend a space now.
-  tendSpaceTool,
   // Release 7, B5: follow-up drafts, read and asked for; never sent by a tool.
   listFollowupsTool,
   draftFollowupTool,
@@ -1955,7 +1803,7 @@ export const libraryToolset: McpToolset<McpCtx> = served(withSessionHandles([
   ...reviewTools,
   // A space's settings and people (lib/mcp/space-admin.ts).
   ...spaceAdminTools,
-  // Settings, People and Account (lib/mcp/people.ts).
+  // Who is in the organisation (lib/mcp/people.ts).
   ...peopleTools,
   // The organisation's settings (lib/mcp/org-settings.ts).
   ...orgSettingsTools,
@@ -1965,6 +1813,4 @@ export const libraryToolset: McpToolset<McpCtx> = served(withSessionHandles([
   ...roomMoreTools,
   // The screens' remaining reads and requests (lib/mcp/screens.ts).
   ...screenTools,
-  // Settings, Updates, as every product has it (lib/mcp/updates.ts).
-  ...updateTools,
 ]));

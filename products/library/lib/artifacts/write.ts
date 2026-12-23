@@ -1,25 +1,15 @@
 /**
- * Saving an artifact (design §10, §6.5): its HTML and the files it uses become the
- * page's next version, from the editor, an upload or MCP's `save_page`. Like every write it:
- *
- * - is decided from the space rights before a byte is stored, and again under the page lock; a page the
- *   actor cannot read is answered as a missing one, and an MCP save lands only where §8.3 lets it;
- * - names its base version, and is refused with the current one when that is not it (artifacts are not
- *   edited live, so there is nothing to merge into);
- * - stores its bytes first and refers to them only in the transaction that makes the version (§15.3
- *   rule 1), each held to the space's quota;
- * - is scanned for credentials (its HTML and its text assets) and flagged, never refused (§16.4);
- * - with an idempotency key (MCP), answers a retry from its receipt and never applies twice.
- *
- * What it keeps is the folder: the HTML and every file beside it, whatever its type (`keptPaths` in
- * parse.ts). A zip is the whole folder, so a file it leaves out is gone from that version, unless the
- * page still names it. A save of anything else (HTML alone, or with some files) adds to the folder of the
- * version it replaces, so editing the source keeps the images. Kept is not shown: a page is written only
- * what it names and can use (inline.ts), and only its pictures, video, audio and captions have an address
- * (media.ts); a file of another kind is never sent to a frame. The answer lists what the version holds (`kept`)
- * and which scripts, stylesheets and fonts nothing names, which so never load (`unnamed`). References to
- * another origin, or to a file the artifact does not have, are kept in the source and dropped when
- * served; the answer lists them (`dropped`), so the author is told now rather than finding a hole later.
+ * Saving an artifact as the page's next version.
+ * - Decided from the space rights before a byte is stored, and again under the page lock; a page the actor
+ * cannot read is answered as a missing one.
+ * - It names its base version, and is refused with the current one when that is not it: there is nothing
+ * to merge into.
+ * - Bytes are stored first and referred to only in the transaction that makes the version.
+ * - Scanned for credentials and flagged, never refused.
+ * - With an idempotency key, a retry is answered from its receipt.
+ * It keeps the whole folder (`keptPaths` in parse.ts). Kept is not shown: a page gets only what it names
+ * and can use, and a file of another kind is never sent to a frame. `unnamed` files never load; `dropped`
+ * references name another origin or a missing file.
  */
 import { createHash } from "node:crypto";
 import { spaceRightIncludes } from "@codefox/shared/access";
@@ -53,7 +43,6 @@ export interface CutInput {
 
 export interface SaveArtifactInput {
   actor: Actor;
-  /** The same person, as the reading side's queries take them. */
   viewer: Viewer;
   target: ArtifactTarget;
   html: string;
@@ -64,7 +53,7 @@ export interface SaveArtifactInput {
   channel: "editor" | "mcp";
   mcpSessionId?: string | null;
   note?: string | null;
-  /** The git commit the artifact was built from (provenance, §10). */
+  /** The git commit the artifact was built from (provenance). */
   sourceCommit?: string | null;
   cut?: CutInput | null;
   /** MCP's: a retry with the same key is answered from the first call's receipt. */
@@ -82,13 +71,12 @@ export interface ArtifactSaved {
   dropped: DroppedReference[];
   /** How it is shown: as a sheet as tall as its content, or (an app, `<html data-frame="window">`) in a window the size of the screen. */
   frame: "sheet" | "window";
-  /** Every file the version holds beside its HTML, by path. */
   kept: string[];
   /** Kept scripts, stylesheets and fonts that nothing in the artifact names, which so never load. */
   unnamed: string[];
   /**
-   * Kept pictures, video and audio that its HTML and stylesheets do not name. Each answers at its path all the same
-   * (folder.ts), to the page's own script and so to anyone the page is shown to: its author is told which they are.
+   * Kept media that its HTML and stylesheets do not name. Each still answers at its path (folder.ts) to
+   * anyone the page is shown to, so its author is told which they are.
    */
   byPath: string[];
   /** Files given and not kept. Every file given is kept now, so both are empty: they stay for callers that read them. */
@@ -138,7 +126,6 @@ function refuseWrite(access: PageAccess | null, actor: Actor, channel: "editor" 
   return channel === "mcp" ? aiWriteRefused(access.space, actor.id, PROPOSALS_ONLY) : null;
 }
 
-/** Where a new artifact page goes, checked: an editable space and a live parent, and for MCP §8.3. */
 async function placeNew(db: DbOrTx, input: SaveArtifactInput & { target: { spaceId: string } }) {
   const t = input.target as { spaceId: string; parentId: string | null; title: string };
   try {
@@ -259,9 +246,8 @@ export async function saveArtifact(input: SaveArtifactInput, d: { db?: Db; store
     throw e;
   }
 
-  // §16.4: the HTML and every file it keeps that a scan reads (`scansAsText`), scanned; a hit flags, never refuses.
-  // One over the size a scan reads is left: the extractor holds the version for a file its page uses
-  // (lib/files/extract.ts), and a file of another kind is held from an agent where the folder is handed back
+  // A hit flags, never refuses. A file over the size a scan reads is left: the extractor holds the version
+  // for one its page uses (lib/files/extract.ts), and any other is held from an agent at download
   // (download.ts).
   const hits: CredentialHit[] = [...findCredentials(input.html)];
   for (const path of kept) {

@@ -2,11 +2,6 @@
 
 import { EmptyState } from "@/packages/brand/react/feedback";
 
-/**
- * The floor under every screen outside the signed-in shell (sign-in, set a password, first setup, a room's pages)
- * that throws while it draws: the suite's one card, saying what happened and offering to try again, in place of Next's
- * bare error page. The signed-in screens have their own, inside the rail (app/(app)/error.tsx).
- */
 export default function RouteError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   return (
     <main className="fx-screen" role="alert">

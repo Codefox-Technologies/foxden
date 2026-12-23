@@ -22,6 +22,7 @@ export function PasswordCard({
   const [enabled, setEnabled] = useState(passwordSet);
   const [input, setInput] = useState("");
   const [error, setError] = useState<string>();
+  const [editing, setEditing] = useState(false);
   const [removeOpen, setRemoveOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -37,6 +38,7 @@ export function PasswordCard({
           return;
         }
         setEnabled(true);
+        setEditing(false);
         setInput("");
         toast("Password saved", { tone: "success" });
       } catch (err) {
@@ -72,13 +74,20 @@ export function PasswordCard({
       <SettingsRow
         label="Password"
         hint={enabled ? "On: respondents must enter the password" : "Off: anyone with the link can open this form"}
-        control={enabled ? (
-          <Button type="button" size="sm" variant="danger" disabled={pending} onClick={() => setRemoveOpen(true)}>
-            Remove
-          </Button>
-        ) : undefined}
+        control={(
+          <span className="flex flex-wrap gap-2">
+            <Button type="button" size="sm" aria-expanded={editing} disabled={pending} onClick={() => setEditing((open) => !open)}>
+              {editing ? "Cancel" : enabled ? "Change" : "Set a password"}
+            </Button>
+            {enabled ? (
+              <Button type="button" size="sm" variant="danger" disabled={pending} onClick={() => setRemoveOpen(true)}>
+                Remove
+              </Button>
+            ) : null}
+          </span>
+        )}
       />
-      <form
+      {editing ? <form
         className="grid justify-items-start gap-3 px-4 py-3"
         onSubmit={(event) => {
           event.preventDefault();
@@ -93,6 +102,7 @@ export function PasswordCard({
         >
           <PasswordInput
             ref={inputRef}
+            autoFocus
             autoComplete="off"
             value={input}
             onValueChange={(next) => {
@@ -101,10 +111,10 @@ export function PasswordCard({
             }}
           />
         </Field>
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" variant="primary" disabled={pending}>
           Save password
         </Button>
-      </form>
+      </form> : null}
       <ConfirmDialog
         open={removeOpen}
         title="Remove the password?"

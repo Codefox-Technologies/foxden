@@ -34,7 +34,6 @@ const PNG_1PX = Buffer.from(
   "base64",
 );
 
-/** A mark put straight into the store, as an earlier ceremony would have left it. */
 async function seed(email: string, kind: MarkKind = "signature") {
   await saveSignature(db, {
     email, kind, png: PNG_1PX, mode: "draw", verifiedAt: new Date(),
@@ -81,7 +80,6 @@ const meta = { ip: "203.0.113.5", userAgent: "vitest" };
 
 const NONE = { signature: false, initials: false };
 
-/** One sent document with one signer and one required field: a signature, or initials. */
 async function sentDoc(email: string, opts: { otpRequired?: boolean; field?: MarkKind } = {}) {
   const pdf = await PDFDocument.create();
   pdf.addPage([612, 792]);

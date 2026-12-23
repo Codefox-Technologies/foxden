@@ -1,21 +1,17 @@
 import { fileToolResult } from "@codefox/shared/mcp/file-result.ts";
 import { toWireResult } from "@codefox/shared/mcp/server.ts";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolServer as McpServer } from "../registry";
 import { z } from "zod/v3";
 import { jsonContent } from "../tool-kit";
 
 /**
- * The files a screen hands a person, and the two older uploads, over MCP (everything a screen does): each
- * list's CSV export, a quote's PDF, a Cape call's recording, a signed document from Corsac on a timeline, a
- * proposal's file and a partner's agreement; and uploading a proposal or an agreement. A file comes back as an
- * embedded resource the gateway keeps as a `foxden-file:` handle; a file goes in as base64 (the gateway turns a
- * handle into base64 for you). Every key's, with the same checks as the download links. The partner agreement's two
- * go with the partners module (`MODULE_TOOLS` in server.ts). Bound in `bindings/surfaces.ts`; faked in the tests.
+ * A file comes back as an embedded resource the gateway keeps as a `foxden-file:` handle; a file goes in
+ * as base64 (the gateway turns a handle into base64). Every key's, with the same checks as the download
+ * links. The partner agreement's two go with the partners module (`MODULE_TOOLS` in server.ts).
  */
 
 export const EXPORT_OBJECTS = ["leads", "contacts", "companies", "deals", "tasks", "partners", "partner_leads"] as const;
 
-/** A file as the bindings hand it back. */
 export interface ToolFile {
   bytes: Uint8Array;
   fileName: string;
@@ -140,7 +136,7 @@ export function registerFileTools(server: McpServer, layer: FilesLayer): void {
         "Add a proposal document to an opportunity, as its Proposals card's upload form does: a name, optionally a date " +
         "(YYYY-MM-DD), a status, a value (a decimal string in the opportunity's currency) and notes, and optionally the file " +
         "itself (base64, up to 20 MB). A proposal can be a record with no file. To build a priced quote instead, use " +
-        "create_quote. Returns the proposal's id.",
+        "save_quote. Returns the proposal's id.",
       inputSchema: {
         dealId: z.string().min(1).describe("Deal id (dl_…), from list_deals"),
         name: z.string().min(1).max(200).describe("What the proposal is called"),

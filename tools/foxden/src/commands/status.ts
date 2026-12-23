@@ -3,39 +3,38 @@
  * Gathers through the injected ports only: `docker compose ps --format json`
  * (a JSON array OR NDJSON by Compose version: both are parsed), `.env`,
  * the manifest's `health.url`, `df -h`, `gatherCronSchedules` (backup.ts) and
- * `ls -t backups/`, and the updater sidecar's `/status` for the auto-update
+ * `ls -t backups/`, and the box updater's `/status` for the auto-update
  * line. Not installed short-circuits and exits 3.
  * `--watch` (plan §4.1) re-gathers every two seconds and redraws in place by
- * moving the cursor up its own line count: never the alternate screen, which
- * the launcher owns. Refused under `--json`: a document is written once.
- * Every full run leaves its verdict in the last-verdict cache for the hub badge.
+ * moving the cursor up its own line count: never the alternate screen, so what
+ * was above it stays. Refused under `--json`: a document is written once.
  */
 import { parseComposePs, type ComposeService } from "../adapters/docker.ts";
 import { gatherCronSchedules } from "./backup.ts";
 import { readEnvValues } from "../env/parse.ts";
 import { productOrRefuse } from "../product.ts";
-import { composeBaseArgv, composeEnv, handDeployedNote, presentComposeFiles } from "../stack/compose.ts";
+import { composeEnv, handDeployedNote, presentComposeFiles, productCompose } from "../stack/compose.ts";
+import { pinnedTag } from "../stack/suite.ts";
+import { programHealth, programWords, SUITE_PROGRAMS, suiteProduct, type SuiteProduct } from "../stack/suite-container.ts";
 import { refuseOnLaptop } from "./laptop.ts";
 import { withRunnerGuard } from "./runner-failure.ts";
 import { askIf, notInstalledRefusal, resolveProduct, resolveProducts, rootedAt } from "./resolve-product.ts";
 import type { Manifest } from "../manifest/schema.ts";
-import type { FsPort } from "../ports/fs.ts";
 import { QUICK_TIMEOUT_MS, RunnerError, type CommandRunner } from "../ports/runner.ts";
 import { processCapabilities, type Capabilities, type Env } from "../term/capabilities.ts";
 import { probeHealth } from "../adapters/health.ts";
 import { writeLines } from "../term/streams.ts";
 import { collectJson, emitJson, failJson, note, refuseThrough, type EmitJson } from "../term/json.ts";
 import { stripEscapes } from "../term/untrusted.ts";
-import { emitHelp, flagFailure, wantsHelp } from "../term/usage.ts";
+import { flagFailure } from "../term/usage.ts";
 import { statusLine } from "../term/live.ts";
-import { asciify, columns, dot, ellipsis, paint, symbol, truncate } from "../term/render.ts";
+import { asciify, columns, dot, ellipsis, paint, symbol, truncate, whereLine } from "../term/render.ts";
 import { fitMeterWidth, meter } from "../term/meter.ts";
 import { ERASE_BELOW, ERASE_LINE, cursorUp, motion as motionAllowed } from "../term/motion.ts";
 import { settle, settleOrPrint, type SettleRow } from "../term/settle.ts";
 import { claimCursor } from "../term/cursor.ts";
 import { armKeyWait, type KeyWait } from "../term/pause.ts";
-import { RealFs } from "../ports/fs.ts";
-import { formatAge, writeLastVerdict, type StatusSummary } from "../last-verdict.ts";
+import { ago } from "../term/format.ts";
 import { ARCTIC_APP_ID, GAVE_UP_STATES, IN_FLIGHT_STATES, journalOf, journalWords, shortTag, type UpdaterJournal } from "../updater/client.ts";
 import { ARCTIC_AUTO_UPDATE_KEY, AUTO_UPDATE_KEY, settingOf } from "./update-auto.ts";
 import type { OperateDeps } from "./deps.ts";
@@ -45,22 +44,13 @@ import { shortSha, type BuildStamp } from "@codefox/shared/updates/build-stamp.t
 
 const HEALTH_TIMEOUT_MS = 3000;
 
-const USAGE = [
-  "foxden status: usage: foxden status [--product <id>] [--all] [--verbose] [--json] [--install-dir <dir>] [--watch]",
-  "  foxden status          what is running, which version, healthy or not",
-  "  foxden status --watch  the same, redrawn every 2 s until q or Esc",
-  "  foxden status --all    on a box with several products, the full report for each, not only the ones that are wrong",
-  "  foxden status --verbose  adds the install directory, each service and the disk",
-  "  foxden status --json   one JSON document for a script or an agent",
-].join("\n");
-
 /** `--watch`'s redraw interval (plan §4.1). */
 const WATCH_INTERVAL_MS = 2000;
 
 export interface StatusDeps extends OperateDeps {
   fetchImpl?: typeof fetch;
   env: Env;
-  /** Sink for the human report: the launcher's writer when it owns the screen. */
+  /** Sink for the human report. */
   write?: (s: string) => void;
   /** Test seam: the settle's hold between its bold and final frames. */
   sleep?: (ms: number) => Promise<void>;
@@ -69,9 +59,6 @@ export interface StatusDeps extends OperateDeps {
   setTimeoutImpl?: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>;
   clearTimeoutImpl?: (t: ReturnType<typeof setTimeout>) => void;
   waitKey?: () => KeyWait;
-  /** THIS machine's fs, for the last-verdict cache: never the box's
-   * (`SshFs.mkdir` drops its mode). */
-  localFs?: FsPort;
   /** Where `--json` goes; `checkup` passes a collector (doctor's `DoctorDeps.emit`
    * seam), and a runner failure is then thrown rather than written as a second document. */
   emit?: EmitJson;
@@ -218,9 +205,6 @@ function verdictCause(
 
 export async function run(args: string[], deps: StatusDeps): Promise<number> {
   const caps = deps.caps ?? processCapabilities(args, deps.env);
-  if (wantsHelp(args)) {
-    return emitHelp(args, "status", USAGE, caps);
-  }
   const badFlag = flagFailure("foxden status", args, caps, { boolean: ["--watch", "--all", "--verbose"], valued: ["--install-dir"], positionals: 0 });
   if (badFlag !== null) return badFlag;
   // As `logs` does: an unhonourable flag is refused, not ignored.
@@ -246,7 +230,9 @@ export async function run(args: string[], deps: StatusDeps): Promise<number> {
 async function runBox(args: string[], deps: StatusDeps, caps: Capabilities): Promise<number> {
   const product = productOrRefuse(args, caps, deps.env);
   if (!product) return 2;
-  const resolved = await resolveProducts(args, deps.fs ?? product.target.fs, deps.env).catch(() => null);
+  // Asked of a named box or an injected one only: with none, `runStatus` refuses and nothing here may run docker.
+  const boxRunner = deps.runner ?? (product.target.host === null ? undefined : product.target.runner);
+  const resolved = await resolveProducts(args, deps.fs ?? product.target.fs, deps.env, boxRunner).catch(() => null);
   if (resolved === null || !resolved.ok || resolved.manifests.length < 2) return runStatus(args, deps, caps);
 
   const json = args.includes("--json");
@@ -265,7 +251,7 @@ async function runBox(args: string[], deps: StatusDeps, caps: Capabilities): Pro
       caps,
     );
     worst = Math.max(worst, code);
-    shown.push({ name: manifest.name, code, text: held });
+    shown.push({ name: manifest.title, code, text: held });
     for (const doc of report?.docs ?? []) products.push({ product: manifest.id, ...(doc as object) });
   }
   if (!json && !everything) {
@@ -281,6 +267,55 @@ async function runBox(args: string[], deps: StatusDeps, caps: Capabilities): Pro
   return worst;
 }
 
+/** A product (or, when none was named, the whole container) as the suite's supervisor reports it. Exit 1 when a
+ * program is down; one still coming up is a warning, as the container's own healthcheck counts it. */
+function reportSuite(
+  suite: SuiteProduct,
+  manifest: Manifest | null,
+  box: string,
+  out: { json: boolean; caps: Capabilities; emit: EmitJson; write: (s: string) => void; quiet: boolean },
+): number {
+  const { caps } = out;
+  const rows = suite.programs.map((p) => ({ ...p, health: programHealth(p) }));
+  const down = rows.filter((r) => r.health === "fail");
+  const coming = rows.filter((r) => r.health === "warn");
+  const ok = down.length === 0;
+  if (out.json) {
+    out.emit({
+      ok,
+      installed: true,
+      layout: "suite",
+      ...(manifest ? { product: manifest.id } : {}),
+      host: box,
+      container: suite.container,
+      programs: rows.map((r) => ({ name: r.name, phase: r.phase, ready: r.ready, restarts: r.restarts, health: r.health })),
+    });
+    return ok ? 0 : 1;
+  }
+  if (out.quiet) return ok ? 0 : 1;
+  const verdict = !ok
+    ? paint(caps, `${symbol(caps, "fail")} ${down.map((r) => r.name).join(", ")} ${down.length === 1 ? "is" : "are"} down`, "error")
+    : coming.length > 0
+      ? paint(caps, `${symbol(caps, "warn")} ${coming.map((r) => r.name).join(", ")} still coming up`, "warn")
+      : paint(caps, `${symbol(caps, "ok")} healthy`, "ok");
+  const width = Math.max(...rows.map((r) => r.name.length), 4);
+  const lines = [
+    verdict,
+    whereLine(caps, { ...(manifest ? { product: manifest.title } : { product: "the suite" }), box, container: suite.container }),
+    ...rows.map((r) => {
+      const kind = r.health === "fail" ? "fail" : r.health;
+      const role = r.health === "fail" ? "error" : r.health;
+      return `  ${paint(caps, symbol(caps, kind), role)} ${r.name.padEnd(width)}  ${paint(caps, programWords(r), r.health === "ok" ? "dim" : role)}`;
+    }),
+  ];
+  if (!ok) {
+    const first = down[0]!.name;
+    lines.push(paint(caps, `  ${caps.unicode ? "→" : "->"} foxden logs${manifest ? ` ${manifest.word}` : ""}   what ${first} said before it stopped`, "dim"));
+  }
+  out.write(`${lines.join("\n")}\n`);
+  return ok ? 0 : 1;
+}
+
 async function runStatus(args: string[], deps: StatusDeps, caps: Capabilities): Promise<number> {
   const env = deps.env;
   const product = productOrRefuse(args, caps, env);
@@ -288,7 +323,6 @@ async function runStatus(args: string[], deps: StatusDeps, caps: Capabilities): 
   const parsed = parseArgs(product.rest);
   const refused = refuseOnLaptop({
     command: "foxden status",
-    verb: "reads",
     target: product.target,
     injectedRunner: deps.runner !== undefined,
     json: parsed.json,
@@ -304,7 +338,7 @@ async function runStatus(args: string[], deps: StatusDeps, caps: Capabilities): 
   const refuse = refuseThrough(deps.emit, parsed.json, caps, deps.quiet ?? false);
 
   const interactive = deps.interactive ?? caps.interactive;
-  const resolved = await resolveProduct(args, fs, env, askIf(interactive, deps.ask));
+  const resolved = await resolveProduct(args, fs, env, askIf(interactive, deps.ask), runner);
   if (!resolved.ok) {
     if (resolved.cancelled) return 130;
     return refuse(resolved.error);
@@ -316,8 +350,21 @@ async function runStatus(args: string[], deps: StatusDeps, caps: Capabilities): 
   const envExists = await fs.exists(envPath);
   const files = await presentComposeFiles(fs, installDir, manifest);
   if (!envExists || !files.installed) {
+    // Not installed on its own, but perhaps one of the suite container's programs: the supervisor says how it is.
+    if (parsed.installDir === undefined && (resolved.defaulted || SUITE_PROGRAMS[manifest.id] !== undefined)) {
+      const suite = await suiteProduct(runner, resolved.defaulted ? null : manifest.id);
+      if (suite !== null && suite.programs.length > 0) {
+        return reportSuite(suite, resolved.defaulted ? null : manifest, product.target.host ?? "this server", {
+          json: parsed.json,
+          caps,
+          emit,
+          write: deps.write ?? writeLines,
+          quiet: deps.quiet ?? false,
+        });
+      }
+    }
     // `ok` is the field a caller branches on without knowing the writer.
-    return refuse(notInstalledRefusal("status", manifest, installDir, true), {
+    return refuse(notInstalledRefusal("status", manifest, installDir, resolved.defaulted && parsed.installDir === undefined), {
       code: 3,
       extra: { installed: false },
     });
@@ -328,14 +375,15 @@ async function runStatus(args: string[], deps: StatusDeps, caps: Capabilities): 
   const envMap = readEnvValues(await fs.readFile(envPath));
   // `TAG` is the pin `init` seeds and `update` moves; only a commit-shaped value
   // counts. Absent/blank/`latest` is unpinned: warn, never exit 1.
-  const tagValue = envMap.get("TAG")?.trim() ?? "";
+  const tagValue = await pinnedTag(fs, manifest, installDir, envMap);
   const pinnedVersion = tagValue !== "" && tagValue !== "latest" ? tagValue : null;
   const stackName = envMap.get("STACK_NAME") ?? manifest.stack.name;
 
   const allowMotion = deps.noMotion !== true && motionAllowed(caps, args, env);
   const write = deps.write ?? writeLines;
-  const localFs = deps.localFs ?? deps.fs ?? new RealFs();
-  const baseArgv = composeBaseArgv(installDir, files.present);
+  // Alone, the product's own project; inside the suite project, the suite's argv narrowed to this product's services.
+  const pc = await productCompose(fs, installDir, manifest, files.present);
+  const baseArgv = pc.base;
   // Absolute path: a bare "backup.sh" match reports another product's cron.
   const backupScriptPath = `${installDir}/${manifest.backup.script}`;
   const backupsDir = `${installDir}/backups`;
@@ -349,8 +397,8 @@ async function runStatus(args: string[], deps: StatusDeps, caps: Capabilities): 
     // the root crontab alone missed `/etc/cron.d` and advised a second schedule:
     // the fleet's double-backup corruption (audit 13 F3).
     const [psResult, served, diskResult, cronSchedules, backupsDirExists, autoUpdate] = await Promise.all([
-      runner.run([...baseArgv, "ps", "--format", "json"], {
-        env: composeEnv(envMap),
+      runner.run([...baseArgv, "ps", "--format", "json", ...(pc.services ?? [])], {
+        env: pc.services === null ? composeEnv(envMap) : pc.env,
         timeoutMs: QUICK_TIMEOUT_MS,
       }),
       fetchServed(fetchImpl, manifest),
@@ -388,29 +436,9 @@ async function runStatus(args: string[], deps: StatusDeps, caps: Capabilities): 
     return { services, servedVersion, servedStamp: served.stamp, versionInSync, disk, backup, backupAgeH, exitCode, ...(autoUpdate ? { autoUpdate } : {}) };
   };
 
-  /** Hub badge numbers only, never the box's prose; best effort. */
-  const remember = async (snap: Snapshot): Promise<void> => {
-    const usePercent = Number.parseInt(snap.disk.usePercent ?? "", 10);
-    const summary: StatusSummary = {
-      product: manifest.id,
-      version: snap.servedVersion ?? pinnedVersion,
-      services: snap.services.length,
-      healthy: snap.services.filter((svc) => classifyService(svc) === "ok").length,
-      unhealthy: snap.services.filter((svc) => classifyService(svc) !== "ok").length,
-      diskFraction: Number.isFinite(usePercent) ? usePercent / 100 : null,
-      backupAgeH: snap.backupAgeH,
-    };
-    try {
-      await writeLastVerdict(localFs, env, product.target.host, "status", summary);
-    } catch {
-    }
-  };
-
-  // Plan §7: the launcher's writer when it gave one, else stderr.
-  const pulse = statusLine(caps, `asking Docker about ${manifest.name}`, { motion: allowMotion, write: deps.progressWrite ?? deps.write });
+  const pulse = statusLine(caps, `asking Docker about ${manifest.title}`, { motion: allowMotion, write: deps.progressWrite ?? deps.write });
   let snap = await gather();
   pulse.stop();
-  await remember(snap);
 
   if (parsed.json) {
     emit({
@@ -496,11 +524,10 @@ async function runStatus(args: string[], deps: StatusDeps, caps: Capabilities): 
         // watch: say so in the verdict line's own shape and ask again next tick.
         if (!(err instanceof RunnerError) || err.kind !== "unreachable") throw err;
         boxGone = true;
-        rows = [unreachableLine(caps, err.host ?? product.target.host ?? "the box")];
+        rows = [unreachableLine(caps, err.host ?? product.target.host ?? "the server")];
         continue;
       }
       boxGone = false;
-      await remember(snap);
       rows = renderReport(caps, manifest, installDir, stackName, pinnedVersion, snap, parsed.verbose);
     }
   } finally {
@@ -531,7 +558,7 @@ export interface Snapshot {
   backup: BackupInfo;
   backupAgeH: number | null;
   exitCode: number;
-  /** Absent for a product with no updater sidecar. */
+  /** Absent for a product with no box updater. */
   autoUpdate?: AutoUpdateInfo;
 }
 
@@ -541,7 +568,7 @@ export interface AutoUpdateInfo {
   /** Arctic: `.env` only SEEDS the switch, the live one is a manager's setting in
    * its own database, which wins once chosen. */
   seedOnly: boolean;
-  /** Whether the sidecar's loop is running (`/status`'s `auto.on`); null when
+  /** Whether the updater's loop is running (`/status`'s `auto.on`); null when
    * it did not answer, or predates automatic updates. */
   armed: boolean | null;
   reason: string | null;
@@ -553,7 +580,7 @@ export interface AutoUpdateInfo {
   finishedAt: string | null;
 }
 
-/** One `/status` read, best effort: a sidecar that does not answer is a line
+/** One `/status` read, best effort: an updater that does not answer is a line
  * saying so, never a failed `status`. */
 async function readAutoUpdate(
   runner: CommandRunner,
@@ -595,9 +622,9 @@ function autoUpdateLine(caps: Capabilities, name: string, info: AutoUpdateInfo):
   }
   if (info.armed !== true) {
     const why = info.armed === false ? `the updater has not armed it${info.reason ? ` (${info.reason})` : ""}` : "the updater does not say it is armed";
-    return paint(caps, `${symbol(caps, "warn")} auto: on in .env, but ${why}${last}; foxden doctor`, "warn");
+    return paint(caps, `${symbol(caps, "warn")} auto: on in .env, but ${why}${last}; foxden status --full`, "warn");
   }
-  const checked = info.checkedAt && Number.isFinite(Date.parse(info.checkedAt)) ? `, checked ${formatAge(Math.max(0, Date.now() - Date.parse(info.checkedAt)))}` : "";
+  const checked = info.checkedAt && Number.isFinite(Date.parse(info.checkedAt)) ? `, checked ${ago(Math.max(0, Date.now() - Date.parse(info.checkedAt)))}` : "";
   const state = info.current === true ? ", current" : info.reason ? `, ${info.reason}` : "";
   // Only the glyph is coloured on the healthy line; the warn line is painted whole.
   const text = ` auto: on${checked}${state}${last}`;
@@ -622,7 +649,7 @@ export function renderReport(
   const { services, servedVersion, versionInSync, disk, backup, exitCode } = snap;
   const rows: ReportRow[] = [];
 
-  const verdict = verdictCause(services, servedVersion, pinnedVersion, versionInSync, disk, backup, manifest.name);
+  const verdict = verdictCause(services, servedVersion, pinnedVersion, versionInSync, disk, backup, manifest.title);
   const verdictRole =
     verdict.kind === "ok" ? ("ok" as const) : verdict.kind === "warn" ? ("warn" as const) : ("error" as const);
   rows.push(
@@ -636,8 +663,8 @@ export function renderReport(
 
   rows.push(
     verbose
-      ? `${paint(caps, manifest.name, "heading")}: ${stackName} ${paint(caps, `(${installDir})`, "dim")}`
-      : paint(caps, manifest.name, "heading"),
+      ? `${paint(caps, manifest.title, "heading")}: ${stackName} ${paint(caps, `(${installDir})`, "dim")}`
+      : paint(caps, manifest.title, "heading"),
   );
   const kinds = services.map(classifyService);
   const serviceRows = services.map((svc, i) => {
@@ -678,7 +705,7 @@ export function renderReport(
   // Unpinned: the box runs whatever :latest is at the next restart. Say so.
   if (servedVersion === null) {
     // Nothing answered: there is no served version to compare with the pin, and an update is not the cure.
-    rows.push(paint(caps, `${symbol(caps, "fail")} ${manifest.name} is not answering on its health address`, "error"));
+    rows.push(paint(caps, `${symbol(caps, "fail")} ${manifest.title} is not answering on its health address`, "error"));
   } else if (pinnedVersion === null) {
     rows.push(
       paint(
@@ -698,7 +725,7 @@ export function renderReport(
   // The console's own two chips, in its words; nothing is said when the loop has not reported.
   if (snap.autoUpdate?.current === true) rows.push("  Up to date");
   else if (snap.autoUpdate?.current === false) rows.push(paint(caps, "  Newer version published: foxden update", "warn"));
-  if (snap.autoUpdate) rows.push(autoUpdateLine(caps, manifest.name, snap.autoUpdate));
+  if (snap.autoUpdate) rows.push(autoUpdateLine(caps, manifest.title, snap.autoUpdate));
   // A disk is a figure only when it is nearly full (or unreadable).
   const diskPercent = Number.parseInt(disk.usePercent ?? "", 10);
   if (verbose || !Number.isFinite(diskPercent) || diskPercent >= DISK_FULL_PERCENT) rows.push(diskLine(caps, disk));

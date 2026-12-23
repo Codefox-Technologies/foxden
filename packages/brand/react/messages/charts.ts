@@ -39,7 +39,6 @@ export interface ChartsMessages {
   weighted: string;
   value: string;
   share: string;
-  limit: string;
   count: string;
   /** A cell with no reading for that column. */
   notRecorded: string;
@@ -90,24 +89,12 @@ export interface ChartsMessages {
   stepSaid: (label: string, value: string, facts: readonly string[]) => string;
   /** A parts bar's spoken summary, given its label and each part's label, value and share. */
   partsSummary: (label: string, parts: readonly { label: string; value: string; percent: string }[]) => string;
-  /** A donut's spoken summary, given its label, the total's name and value, and each part. */
-  donutSummary: (label: string, totalLabel: string, total: string, parts: readonly { label: string; value: string; percent: string }[]) => string;
   /** The net column and the net marker on diverging bars. */
   net: string;
   /** Diverging bars' spoken summary, given the label, the number of rows, the answer categories and each row's net when shown. */
   divergingSummary: (label: string, rows: number, categories: readonly string[], nets?: readonly { label: string; net: string }[]) => string;
   /** One diverging row's accessible name, given its label, each answer's share and its net when shown. */
   divergingRow: (label: string, answers: readonly { category: string; percent: string }[], net?: string) => string;
-  /** A ranked row without a single ranking. */
-  noRankings: string;
-  /** The ranked chart's column of mean ranks. */
-  meanRank: string;
-  /** The word before each ranked row's mean. */
-  mean: string;
-  /** Ranked bars' spoken summary, given the label and each row's place, label and mean. */
-  rankedSummary: (label: string, rows: readonly { place: number; label: string; mean: string }[]) => string;
-  /** One ranked row's accessible name, given its label and each rank's count. */
-  rankedRow: (label: string, ranks: readonly { rank: string; value: string }[]) => string;
   /** The scrolling region around a full plot. */
   plotRegion: string;
   /** A moving average's name, given its window in buckets. */
@@ -127,14 +114,10 @@ export interface ChartsMessages {
   tooManySeries: string;
   /** The present marker's label; a nowLabel prop replaces it. */
   now: string;
-  /** A donut's centre label; a totalLabel prop replaces it. */
-  total: string;
-  /** A gauge's spoken summary, given its label, the value and limit with their unit, and the share when a limit is set. */
-  gaugeSummary: (label: string, value: string, limit: string, percent?: string) => string;
-  /** Under a gauge's value, given the limit with its unit. */
-  ofLimit: (limit: string) => string;
-  /** Under a gauge's value when no limit is set. */
-  noLimit: string;
+  /** The data table's column of marks under the axis, and a mark's kind as its reading names it. */
+  marks: string;
+  markNote: string;
+  markSend: string;
   /** A heat grid's spoken summary, given its label, its rows and columns and the highest value. */
   heatSummary: (label: string, rows: number, columns: number, highest: string) => string;
   /** The scrolling region around a heat grid. */
@@ -145,8 +128,6 @@ export interface ChartsMessages {
   heatLowest: (from: string, to: string) => string;
   /** The heat grid key's highest step, given its bounds. */
   heatHighest: (from: string, to: string) => string;
-  /** A chart skeleton's announcement; a label prop replaces it. */
-  loadingChart: string;
   /** A chart readout's accessible name, given the chart's label: how the keyboard reads it. */
   tipInstructions: (label: string) => string;
   /** The folded tail of a parts chart past its largest four. */
@@ -155,7 +136,6 @@ export interface ChartsMessages {
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
-/** The English words, exactly as the library wrote them before they moved here. */
 export const CHARTS_MESSAGES: ChartsMessages = {
   category: 'Category',
   viewDataTable: 'View data table',
@@ -177,7 +157,6 @@ export const CHARTS_MESSAGES: ChartsMessages = {
   weighted: 'Weighted',
   value: 'Value',
   share: 'Share',
-  limit: 'Limit',
   count: 'Count',
   notRecorded: 'Not recorded',
   weightedAmount: amount => `${amount} weighted`,
@@ -205,15 +184,9 @@ export const CHARTS_MESSAGES: ChartsMessages = {
   reading: (label, value) => `${label}: ${value}`,
   stepSaid: (label, value, facts) => [`${label}: ${value}`, ...facts].join(', '),
   partsSummary: (label, parts) => `${label}. ${parts.map(p => `${p.label}: ${p.value}, ${p.percent}`).join('; ')}.`,
-  donutSummary: (label, totalLabel, total, parts) => `${label}. ${totalLabel}: ${total}. ${parts.map(p => `${p.label}: ${p.value}, ${p.percent}`).join('; ')}.`,
   net: 'Net',
   divergingSummary: (label, rows, categories, nets) => `${label}. ${plural(rows, 'row', 'rows')} of ${categories.join(', ')}, centred on the middle answer${nets ? `; net ${nets.map(n => `${n.label} ${n.net}`).join(', ')}` : ''}.`,
   divergingRow: (label, answers, net) => `${label}: ${answers.map(a => `${a.category} ${a.percent}`).join(', ')}${net ? `; net ${net}` : ''}`,
-  noRankings: 'No rankings',
-  meanRank: 'Mean rank',
-  mean: 'mean',
-  rankedSummary: (label, rows) => `${label}. ${rows.map(row => `${row.place}, ${row.label}, mean rank ${row.mean}`).join('; ')}.`,
-  rankedRow: (label, ranks) => `${label}: ${ranks.map(r => `${r.rank} ${r.value}`).join(', ')}`,
   plotRegion: 'Chart plot, scroll horizontally on small screens',
   movingAverage: window => `${window}-day average`,
   barSummary: (label, categories, series, stacked) => `${label}. ${plural(categories, 'category', 'categories')}; ${series.join(', ')}${stacked ? ', stacked' : ''}.`,
@@ -225,16 +198,14 @@ export const CHARTS_MESSAGES: ChartsMessages = {
   seriesTableSummary: (label, series) => `${label}. ${series} series, shown in the data table.`,
   tooManySeries: 'More than five series. Split this into smaller charts to compare them visually.',
   now: 'Now',
-  total: 'Total',
-  gaugeSummary: (label, value, limit, percent) => `${label}. ${value} of ${limit}${percent ? `, ${percent}` : ', no limit set'}.`,
-  ofLimit: limit => `of ${limit}`,
-  noLimit: 'No limit set',
+  marks: 'Marks',
+  markNote: 'Note',
+  markSend: 'Sent',
   heatSummary: (label, rows, columns, highest) => `${label}. ${plural(rows, 'row', 'rows')} and ${plural(columns, 'column', 'columns')}; highest ${highest}.`,
   heatRegion: 'Heat grid, scroll horizontally on small screens',
   heatCell: (row, column) => `${row}, ${column}`,
   heatLowest: (from, to) => `${from} to ${to}`,
   heatHighest: (from, to) => `Above ${from} to ${to}`,
-  loadingChart: 'Loading chart',
   tipInstructions: label => `${label}. Use arrow keys to inspect values; Escape closes the readout.`,
   other: 'Other',
 };

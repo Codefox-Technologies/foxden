@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigserial, boolean, customType, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigserial, boolean, customType, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey(),
@@ -25,17 +25,6 @@ export const staffSessions = pgTable("staff_sessions", {
   codefoxSid: text("codefox_sid"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [uniqueIndex("staff_sessions_token_digest_idx").on(table.tokenDigest), index("staff_sessions_user_idx").on(table.userId)]);
-
-export const readKeys = pgTable("read_keys", {
-  id: uuid("id").primaryKey(),
-  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  tokenDigest: text("token_digest").notNull(),
-  // What this key may reach over MCP (`MCP_KEY_SCOPES`, migration 0024). Defaulted here as well as in the
-  // column, so a row written without thinking about scope is the weaker one.
-  scope: text("scope").notNull().default("read"),
-  revokedAt: timestamp("revoked_at", { withTimezone: true }),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}, (table) => [uniqueIndex("read_keys_token_digest_idx").on(table.tokenDigest), index("read_keys_user_idx").on(table.userId)]);
 
 export const loginThrottles = pgTable("login_throttles", {
   normalizedEmail: text("normalized_email").primaryKey(),
@@ -135,10 +124,7 @@ export const messages = pgTable("messages", {
   visitorSessionId: uuid("visitor_session_id").references(() => visitorSessions.id, { onDelete: "set null" }),
   requestId: uuid("request_id").notNull(),
   agentAuthored: boolean("agent_authored").notNull().default(false),
-  // Where the message was written (0020): "culpeo" for everything typed in this product,
-  // "slack" for a staff reply or note relayed from a thread. Read by the prompt builders,
-  // which never show a model Slack-originated text (spec §9.4), and labelled in exports
-  // and MCP so an operator's own tooling can exclude it.
+  // The prompt builders never show a model text whose source is "slack".
   source: text("source").notNull().default("culpeo"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -148,6 +134,7 @@ export const messageAttachments = pgTable("message_attachments", {
   messageId: uuid("message_id").notNull().references(() => messages.id, { onDelete: "cascade" }),
   storageKey: text("storage_key").notNull(),
   contentType: text("content_type").notNull(),
+  filename: text("filename"),
   byteSize: integer("byte_size").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [index("message_attachments_message_idx").on(table.messageId)]);
@@ -159,39 +146,6 @@ export const auditEvents = pgTable("audit_events", {
   actorUserId: uuid("actor_user_id").references(() => users.id, { onDelete: "set null" }),
   action: text("action").notNull(),
   details: jsonb("details").notNull().default({}),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
-
-/**
- * The OAuth 2.1 dance for `POST /api/mcp` (migration 0028).
- *
- * Only the short-lived half: the registered client and the single-use code. What the dance ends in is an ordinary
- * `read_keys` row, so an OAuth connection is listed and revoked with `list_mcp_keys` / `revoke_mcp_key` beside a pasted key, and
- * resolves through the same `resolveReadKey`. Nothing here knows about keys.
- */
-export const oauthClients = pgTable("oauth_clients", {
-  /** `mcpc_…` from dynamic registration, or a client's published CIMD https URL. */
-  clientId: text("client_id").primaryKey(),
-  clientName: text("client_name").notNull(),
-  redirectUris: text("redirect_uris").array().notNull(),
-  /** sha256 of a confidential client's secret; null means public — which is every client Culpeo issues. */
-  secretHash: text("client_secret_hash"),
-  /** A client created by hand (0030). Culpeo has no such page yet, so nothing sets it. */
-  manual: boolean("manual").notNull().default(false),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
-
-export const oauthAuthCodes = pgTable("oauth_auth_codes", {
-  id: uuid("id").primaryKey(),
-  /** The raw code is never stored; an exchange finds itself by digest. */
-  codeHash: text("code_hash").notNull().unique(),
-  clientId: text("client_id").notNull().references(() => oauthClients.clientId, { onDelete: "cascade" }),
-  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  redirectUri: text("redirect_uri").notNull(),
-  codeChallenge: text("code_challenge").notNull(),
-  scope: text("scope"),
-  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-  consumedAt: timestamp("consumed_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -219,7 +173,9 @@ export const knowledgeVersions = pgTable("knowledge_versions", {
   mediaType: text("media_type").notNull(),
   byteLength: integer("byte_length").notNull(),
   sha256: text("sha256").notNull(),
-  original: bytea("original").notNull(),
+  // In exactly one of the two (0042): the store, by its key, or, for a row from before, still here until it is moved.
+  original: bytea("original"),
+  originalKey: text("original_key"),
   extractedText: text("extracted_text").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   publishedAt: timestamp("published_at", { withTimezone: true }),
@@ -341,14 +297,59 @@ export const whatsappInbound = pgTable("whatsapp_inbound", {
 export const whatsappDeliveries = pgTable("whatsapp_deliveries", {
   id: uuid("id").primaryKey(), seq: bigserial("seq", { mode: "number" }).notNull(),
   connectionId: uuid("connection_id").notNull().references(() => whatsappConnections.id, { onDelete: "cascade" }),
-  conversationId: uuid("conversation_id").notNull().references(() => conversations.id, { onDelete: "cascade" }),
+  // 0039: null for a template an outreach product asked for (the person has not written).
+  conversationId: uuid("conversation_id").references(() => conversations.id, { onDelete: "cascade" }),
   messageId: uuid("message_id").references(() => messages.id, { onDelete: "cascade" }),
   kind: text("kind").notNull(), recipient: text("recipient").notNull(), state: text("state").notNull().default("pending"),
   attempts: integer("attempts").notNull().default(0), nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
   lockedAt: timestamp("locked_at", { withTimezone: true }), lockedBy: text("locked_by"),
   wamid: text("wamid"), deliveryState: text("delivery_state"), lastError: text("last_error"), dedupeKey: text("dedupe_key").unique(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(), sentAt: timestamp("sent_at", { withTimezone: true }),
+  template: jsonb("template"), growthRef: text("growth_ref"), fennecContactId: text("fennec_contact_id"),
 }, (table) => [index("whatsapp_deliveries_conversation_idx").on(table.conversationId, table.seq)]);
+/** 0039: what an outreach product is told about WhatsApp, waiting until it is delivered, once per key. */
+export const growthWhatsappReports = pgTable("growth_whatsapp_reports", {
+  id: uuid("id").primaryKey(), dedupeKey: text("dedupe_key").notNull().unique(), kind: text("kind").notNull(),
+  growthRef: text("growth_ref"), fennecContactId: text("fennec_contact_id"), code: text("code"), template: text("template"),
+  state: text("state").notNull().default("pending"), attempts: integer("attempts").notNull().default(0),
+  nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(), sentAt: timestamp("sent_at", { withTimezone: true }),
+});
+/** 0043: a mention handed over from a marketing product's inbox, and the conversation it opened, once per mention. */
+export const growthHandovers = pgTable("growth_handovers", {
+  mentionId: text("mention_id").primaryKey(),
+  conversationId: uuid("conversation_id").notNull().references(() => conversations.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [index("growth_handovers_conversation_idx").on(table.conversationId)]);
+
+/** 0046: a conversation waiting for Fennec to say whose client its visitor is; `told_at` once that person has heard. */
+export const ownerLookups = pgTable("owner_lookups", {
+  conversationId: uuid("conversation_id").primaryKey().references(() => conversations.id, { onDelete: "cascade" }),
+  askedAt: timestamp("asked_at", { withTimezone: true }).notNull().defaultNow(), attempts: integer("attempts").notNull().default(0),
+  nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).defaultNow(), toldAt: timestamp("told_at", { withTimezone: true }),
+}, (table) => [index("owner_lookups_due_idx").on(table.nextAttemptAt).where(sql`next_attempt_at is not null`)]);
+
+/** 0049: an item on a work board made from a conversation, and whether the customer has heard that it is finished. */
+export const conversationWork = pgTable("conversation_work", {
+  id: uuid("id").primaryKey(), conversationId: uuid("conversation_id").notNull().references(() => conversations.id, { onDelete: "cascade" }),
+  itemId: text("item_id").notNull(), title: text("title").notNull(), url: text("url").notNull(),
+  madeBy: uuid("made_by").references(() => users.id, { onDelete: "set null" }),
+  madeAt: timestamp("made_at", { withTimezone: true }).notNull().defaultNow(),
+  doneAt: timestamp("done_at", { withTimezone: true }), toldAt: timestamp("told_at", { withTimezone: true }),
+}, (table) => [unique().on(table.conversationId, table.itemId)]);
+
+/** 0050: the page in Library a source's text was read from, and whether it has changed or gone since. */
+export const knowledgePages = pgTable("knowledge_pages", {
+  sourceId: uuid("source_id").primaryKey().references(() => knowledgeSources.id, { onDelete: "cascade" }),
+  pageId: text("page_id").notNull(), url: text("url").notNull(), readAt: timestamp("read_at", { withTimezone: true }).notNull(),
+  changedAt: timestamp("changed_at", { withTimezone: true }), goneAt: timestamp("gone_at", { withTimezone: true }), told: text("told"),
+}, (table) => [index("knowledge_pages_page_idx").on(table.pageId)]);
+/** 0050: the page a person began in Library from the answer they gave here. */
+export const conversationPages = pgTable("conversation_pages", {
+  conversationId: uuid("conversation_id").primaryKey().references(() => conversations.id, { onDelete: "cascade" }),
+  pageId: text("page_id").notNull(), title: text("title").notNull(), url: text("url").notNull(),
+  madeBy: uuid("made_by").references(() => users.id, { onDelete: "set null" }), madeAt: timestamp("made_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 // Slack (0018): the app connection, thread mappings and accepted events.
 export const slackConnections = pgTable("slack_connections", {
@@ -374,6 +375,7 @@ export const slackInbound = pgTable("slack_inbound", {
   dedupeKey: text("dedupe_key").notNull(), kind: text("kind").notNull(), body: jsonb("body").notNull().default({}),
   state: text("state").notNull().default("pending"), outcome: text("outcome"),
   receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(), processedAt: timestamp("processed_at", { withTimezone: true }),
+  attempts: integer("attempts").notNull().default(0), nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [uniqueIndex("slack_inbound_dedupe_idx").on(table.connectionId, table.dedupeKey)]);
 // Which Culpeo account a Slack account is (0020). Written on the author's first relayed
 // message and dropped when their Slack email changes or the Culpeo account is deactivated,
@@ -413,42 +415,7 @@ export const aiEvaluations = pgTable("ai_evaluations", {
   corpusVersion: integer("corpus_version").notNull(), reportPath: text("report_path"), model: text("model"),
 }, (table) => [index("ai_evaluations_recent_idx").on(table.ranAt)]);
 
-// The bell's feed (migration 0033): one row per recipient, written in the event's own transaction.
-export const staffNotifications = pgTable("staff_notifications", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  kind: text("kind").notNull(),
-  conversationId: uuid("conversation_id").references(() => conversations.id, { onDelete: "cascade" }),
-  inboxId: uuid("inbox_id").references(() => inboxes.id, { onDelete: "cascade" }),
-  actorName: text("actor_name"),
-  text: text("text").notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  readAt: timestamp("read_at", { withTimezone: true }),
-}, (table) => [index("staff_notifications_user_idx").on(table.userId, table.createdAt)]);
-
-// What each person wants from the bell, per topic they have changed (migration 0034, lib/domain/notification-preferences.ts).
-export const staffNotificationPreferences = pgTable("staff_notification_preferences", {
-  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  topic: text("topic").notNull(),
-  inbox: boolean("inbox").notNull().default(true),
-  emailWhen: text("email_when").notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-}, (table) => [primaryKey({ columns: [table.userId, table.topic] })]);
-
-// The bell's email outbox (migration 0034): ids and the actor's name only, rendered when the worker sends it.
-export const staffNotificationEmails = pgTable("staff_notification_emails", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  kind: text("kind").notNull(),
-  conversationId: uuid("conversation_id").notNull().references(() => conversations.id, { onDelete: "cascade" }),
-  actorName: text("actor_name").notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  sentAt: timestamp("sent_at", { withTimezone: true }),
-  lastError: text("last_error"),
-}, (table) => [
-  index("staff_notification_emails_due_idx").on(table.createdAt).where(sql`sent_at is null`),
-  index("staff_notification_emails_recent_idx").on(table.userId, table.conversationId, table.kind, table.createdAt),
-]);
-
 // The MCP audit rail's six tables, in a file of their own so the fleet parity test can compare it whole.
 export * from "./mcp-audit-schema";
+// The suite event feed's outbox, the same way.
+export * from "./suite-events-schema";

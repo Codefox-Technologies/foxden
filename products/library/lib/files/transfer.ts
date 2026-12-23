@@ -1,22 +1,12 @@
 /**
- * Short-lived, single-use transfer links (design §12 "Files"): a file over the 10 MB an MCP body
- * carries inline travels by a link instead. `save_page` and `read_page` mint one; the client
- * PUTs the bytes to an upload link, or GETs a download link, once. An interactive page's download link is its
- * version's folder, as a zip (lib/artifacts/download.ts).
- *
- * A link is bound to the person, the page and the version, and to one direction. The token is 32
- * random bytes; the row holds only its SHA-256 (§16.3), so a database read never yields a working link.
- * Using a link stamps `used_at` in the same statement that checks it is unused and unexpired, so two
- * requests racing for one link cannot both have it. The right is decided when the link is minted and
- * again when it is used: someone who lost access in between gets a 404, as for a missing page.
- *
- * An upload link keeps what the `save_page` call that minted it said (0029): its session and note, the
- * commit the bytes were built from, and which cut of an item they are. The version the bytes become is
- * made with all of it, as a save made in the call would be.
- *
- * §16.4: an agent identity never reads a version that is credential-flagged, and a file not yet
- * scanned, or not scannable, is flagged until it is scanned or released, so no download link is minted
- * for one. An upload link follows §8.3: only where that person's AI writes directly.
+ * Single-use links for a file over the 10 MB an MCP body carries. A link is bound to the person, the page,
+ * the version and one direction. The row holds only the token's SHA-256, so a database read never yields a
+ * working link. `used_at` is stamped in the statement that checks it, so two racing requests cannot both
+ * have it.
+ * The right is decided when the link is minted and again when it is used: someone who lost access gets a
+ * 404, as for a missing page. No download link is minted for an agent for a flagged version, and an upload
+ * link only where that person's AI writes directly. An upload link keeps what the `save_page` call said,
+ * so the version is made as a save in the call would be.
  */
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
@@ -55,7 +45,6 @@ export interface MintInput {
   pageId: string;
 }
 
-/** A link to download one version of a file page, or of an interactive page (its folder, as a zip). */
 export async function mintDownload(db: Db, input: MintInput & { version: number }, now = new Date()): Promise<Minted | MintRefusal> {
   const access = await pageAccess(db, input);
   if (!access) return NOT_FOUND;
@@ -93,7 +82,7 @@ export async function mintUpload(db: Db, input: MintInput & { baseVersion: numbe
   const readOnly = aiReadOnly(access.space, input.actor.id);
   if (readOnly) return readOnly;
   if (!spaceRightIncludes(access.right, "edit")) return { ok: false, reason: "forbidden", message: "You can read this page but not edit it." };
-  // An artifact's page takes its zip (or one HTML file) the same way (§10).
+  // An artifact's page takes its zip (or one HTML file) the same way.
   if (access.page.kind === "doc") return { ok: false, reason: "not-a-file", message: "This page is a doc; a file goes on a file page, and an interactive page's zip on an interactive page." };
   const refused = aiWriteRefused(access.space, input.actor.id, { ok: false, reason: "proposals-only", message: "An AI writes directly only in its person's own space, or where the space's managers allow it." } as const);
   if (refused) return refused;
@@ -139,8 +128,8 @@ export interface UsedLink {
 }
 
 /**
- * Spends a link: the one use, or null for a token that is unknown, used, expired, of the other
- * direction, or whose person is no longer active. The caller re-decides the right with `actor`.
+ * Null for a token that is unknown, used, expired, of the other direction, or whose person is no longer
+ * active. The caller re-decides the right with `actor`.
  */
 export async function useTransfer(db: Db, token: string, direction: TransferDirection, now = new Date()): Promise<UsedLink | null> {
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
@@ -172,10 +161,7 @@ export async function useTransfer(db: Db, token: string, direction: TransferDire
   };
 }
 
-/**
- * A download link's file, or an interactive page's folder, decided again now: readable, live, and (for an agent)
- * not flagged. Null otherwise.
- */
+/** Decided again now: readable, live, and (for an agent) not flagged. Null otherwise. */
 export async function downloadByLink(db: Db, token: string): Promise<ServableBlob | { folder: ArtifactFolder } | null> {
   const link = await useTransfer(db, token, "download");
   if (!link || link.version === null) return null;
@@ -190,9 +176,8 @@ export async function downloadByLink(db: Db, token: string): Promise<ServableBlo
 }
 
 /**
- * An upload link's bytes, as the next version of its page against its base, with what the minting call
- * said: the right is decided again here, and so is the other cut's page. On an artifact's page they are
- * its zip, or one HTML file (lib/artifacts/write.ts).
+ * The next version of its page against its base; the right is decided again here, and so is the other
+ * cut's page. On an artifact's page the bytes are its zip, or one HTML file.
  */
 export async function uploadByLink(db: Db, token: string, body: AsyncIterable<Uint8Array>, deps: Deps = {}): Promise<FileUploaded | UploadRefusal | ArtifactLanded | null> {
   const link = await useTransfer(db, token, "upload");

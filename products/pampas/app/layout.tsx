@@ -25,11 +25,7 @@ const fragmentMono = localFont({
   display: "swap",
 });
 
-// The three OFL script faces the signature field's Type tab offers. The ids
-// are @codefox/shared/signature's; the widget reads each through a
-// --pf-script-<id> variable and falls back to a generic cursive stack when a
-// host page ships no face of its own. preload is off: they render only inside
-// a signature field.
+// The ids are @codefox/shared/signature's; the widget reads each through a --pf-script-<id> variable.
 const caveat = localFont({ src: "./fonts/script/Caveat-Regular.ttf", display: "swap", preload: false });
 const dancingScript = localFont({ src: "./fonts/script/DancingScript-Regular.ttf", display: "swap", preload: false });
 const greatVibes = localFont({ src: "./fonts/script/GreatVibes-Regular.ttf", display: "swap", preload: false });

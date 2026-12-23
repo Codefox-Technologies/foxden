@@ -140,28 +140,3 @@ class CRMClient:
             idempotency_key=idempotency_key,
         )
         return body
-
-    def complete(
-        self,
-        lease: Lease,
-        status: str,
-        progress: Progress,
-        *,
-        error_code: str | None = None,
-        error_summary: str | None = None,
-        retry_after_seconds: int | None = None,
-        expected_batch_count: int | None = None,
-    ) -> None:
-        self.post(
-            f"/api/acquisition/runs/{lease.run_id}/complete",
-            {
-                "leaseToken": lease.lease_token,
-                "status": status,
-                "progress": progress.to_json(),
-                "errorCode": error_code,
-                "errorSummary": error_summary,
-                "retryAfterSeconds": retry_after_seconds,
-                "expectedBatchCount": expected_batch_count,
-            },
-            idempotency_key=f"complete:{lease.run_id}:{status}",
-        )

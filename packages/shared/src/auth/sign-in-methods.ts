@@ -1,27 +1,8 @@
 /**
- * Which doors a product's sign-in page draws — decided once for the suite.
- *
- * **The rule.** When a deployment is connected to Codefox Admin
- * (`CODEFOX_AUTH_ISSUER` set), "Sign in with Codefox" is the one federated door:
- * Admin is where Google, Microsoft and the email link live, where grants are
- * checked, and where a person is switched off for every product at once. A
- * product that also drew its own Google or Microsoft button would be a second
- * way in that skips all three. So the direct providers go dark under Codefox.
- *
- * When it is *not* connected — a standalone Arctic, a self-hosted Corsac — the
- * product's own direct providers are the federated door, exactly as before.
- * Nothing about standalone deployments changes: an apex or an upgrade never
- * turns a door off that the operator did not.
- *
- * **Password stays.** A local password is the break-glass door that keeps a
- * product usable when Admin is down (invariant 1 in
- * `products/admin/apps/auth/AGENTS.md`: Admin is never on a product's
- * per-request path, and an outage there must never lock anyone out). It is
- * drawn wherever the product has passwords at all.
- *
- * `keepDirectProviders` is the one rollback lever (Arctic's
- * `AUTH_LEGACY_PROVIDERS=keep`): during a cut-over, an operator can keep the
- * direct buttons beside Codefox until everyone has a grant.
+ * Under Codefox the direct Google and Microsoft doors go dark: a second way in would skip Admin's grants and its
+ * switch-off. Not connected, the product's own providers are the door, and an upgrade never turns one off.
+ * The password door stays wherever the product has passwords: an Admin outage must never lock anyone out.
+ * `keepDirectProviders` is the rollback lever during a cut-over.
  */
 
 export interface SignInCapabilities {
@@ -59,16 +40,13 @@ export function signInMethods(c: SignInCapabilities): SignInMethods {
 }
 
 /**
- * What the Codefox door is called on a sign-in screen: the company running this instance.
- * Self-hosted, a person signs in to their own company's Admin, so "Codefox" names nobody they
- * know. No name set, it names the kind of door. A translated product (Fennec) places this in its
- * own sentence; the rest draw {@link operatorDoorLabel}.
+ * The company running this instance: "Codefox" would name nobody a self-hosted person knows. With no name set, the
+ * kind of door.
  */
 export function operatorDoorName(operator: string | null | undefined): string {
   return operator?.trim() || "single sign-on";
 }
 
-/** The button itself. */
 export function operatorDoorLabel(operator: string | null | undefined): string {
   return `Continue with ${operatorDoorName(operator)}`;
 }

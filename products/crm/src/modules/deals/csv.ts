@@ -29,29 +29,16 @@ import { getSettings, SettingsError } from "@/modules/settings/registry";
 import { createDeal, DealError, moveDealStage } from "./service";
 
 /**
- * Opportunities from a CSV (FNC-527; Anselm's launch review: "Nobody moves CRM
- * if they lose their deal history"). Each row is an opportunity in a pipeline
- * and stage named by name or key, its contact found or made the way every
- * import does (`createOrMergeContact`, by email or mobile), its company found
- * or made by name, and the opportunity's own fields.
- *
- * A won or lost row is history: it is made in the pipeline's first open stage
- * on the day it opened (Opened on, which the export writes as Created, else
- * the day it closed) and moved to its closing stage on the day it closed
- * (Closed on, else Close date), quietly, so no rule, prediction, kickoff or
- * Pulse handoff reacts to a deal that closed months ago, and the Pulse
- * guards on a win, which exist only to tell delivery, do not apply. So it
- * never counts as opened or won this month. A won row the service would
- * still refuse (no owner, a company the won stage needs) is refused with the
- * service's own words, never forced. An open row with an Opened on day is
- * dated by it and otherwise made as any new one.
- *
- * The export's headings map straight back in (`dealsToCsv`).
+ * Each row's contact is found or made by email or mobile (`createOrMergeContact`), its company by name. A
+ * won or lost row is history: made on the day it opened, then moved to its closing stage on the day it
+ * closed, quietly, so no rule, prediction, kickoff or Pulse handoff reacts and it never counts as opened
+ * or won this month. A won row the service would still refuse is refused in the service's words, never
+ * forced. The export's headings map straight back in (`dealsToCsv`).
  */
 
 const PERSON = ["fullName", "firstName", "lastName", "email", "phone", "companyName"] as const;
 
-export const DEAL_CSV_FIELDS = [
+const DEAL_CSV_FIELDS = [
   "title",
   "pipeline",
   "stage",
@@ -68,7 +55,7 @@ export const DEAL_CSV_FIELDS = [
 ] as const;
 export type DealCsvField = (typeof DEAL_CSV_FIELDS)[number];
 
-/** Guess a column mapping from the headings (en + fr). The opportunity's own words first, then the person's, as the contacts import reads them. */
+/** The opportunity's own words first, then the person's. */
 export function guessDealMapping(headers: readonly string[]): DealCsvField[] {
   return headers.map((raw) => {
     const h = raw.trim().toLowerCase();
@@ -83,22 +70,19 @@ export function guessDealMapping(headers: readonly string[]): DealCsvField[] {
     if (/^((created|opened)( on| at| date)?|(create|creation|open) date|date (created|opened)|créé( le)?|date de création)$/.test(h)) return "openedOn";
     if (/(close date|expected close|closing date|^close$|clôture|cloture)/.test(h)) return "expectedClose";
     if (/(region|location|country|pays)/.test(h)) return "location";
-    const person = guessMapping([raw])[0];
+    // "Contact first name", as this import's own field is called.
+    const person = guessMapping([h.replace(/^contact[ _]+/, "")])[0];
     return (PERSON as readonly string[]).includes(person ?? "") ? (person as DealCsvField) : "skip";
   });
 }
 
 /**
- * How the file's own words for a pipeline, stage or owner land in this
- * instance: `{ stage: { "Appointment Scheduled": "Discovery" } }`. Only a value
- * somebody named is translated, and the target must still be a stage, pipeline
- * or person the instance has: a map never makes one, and a value it does not
- * list is read as it stands (so an unknown one is still refused, with the
- * instance's own names beside it).
+ * `{ stage: { "Appointment Scheduled": "Discovery" } }`. The target must be a stage, pipeline or person
+ * the instance has: a map never makes one, and a value it does not list is read as it stands.
  */
 export type DealValueMap = Partial<Record<"pipeline" | "stage" | "owner", Readonly<Record<string, string>>>>;
 
-/** What an import reads once and every row is checked against. */
+/** Read once; every row is checked against it. */
 export interface DealImportContext {
   pipelines: PipelineWithStages[];
   defaultPipelineId: string | null;
@@ -131,7 +115,7 @@ async function dealImportContext(db: DbOrTx, valueMap: DealValueMap = {}): Promi
   };
 }
 
-/** A cell's text after the caller's map: the file's word, case-insensitively, else the text as it stands. */
+/** The caller's map, case-insensitively, else the text as it stands. */
 function mappedValue(ctx: DealImportContext, field: keyof DealValueMap, text: string): string {
   const map = ctx.valueMap?.[field];
   if (!map || !text) return text;
@@ -139,21 +123,19 @@ function mappedValue(ctx: DealImportContext, field: keyof DealValueMap, text: st
   return hit ? hit[1].trim() : text;
 }
 
-/** One row, checked: everything the write needs. */
 interface DealRowPlan {
   title: string;
   pipeline: PipelineWithStages;
-  /** Where the row says it is. */
   stage: Stage;
-  /** Where it is made: the stage itself, or the first open stage for a won or lost row. */
+  /** The stage itself, or the first open stage for a won or lost row. */
   openStage: Stage;
   ownerId: string | null;
   value?: string;
   currency?: string;
   expectedClose?: string;
-  /** A won or lost row's day, as an instant: when it closed. */
+  /** A won or lost row only, as an instant. */
   closedAt?: Date;
-  /** The day it opened, as an instant, when the row says. */
+  /** As an instant, when the row says. */
   openedAt?: Date;
   lostReason?: string;
   location?: string;
@@ -166,7 +148,7 @@ const said = (text: string) => text.trim().toLowerCase();
 const named = <T extends { name: string; slug: string }>(items: readonly T[], text: string) =>
   items.find((i) => said(i.name) === said(text) || i.slug === said(text));
 
-/** A row checked against the instance: its plan, or the reason it cannot be imported (in the default words; the caller renames). */
+/** Its plan, or the reason it cannot be imported (in the default words; the caller renames). */
 export function planDealRow(ctx: DealImportContext, row: string[], columns: readonly string[], now = new Date()): { plan: DealRowPlan } | { problem: string } {
   const get = (field: DealCsvField, max?: number) => cellOf(row, columns, field, max);
   const title = get("title", 300);
@@ -258,7 +240,7 @@ export function planDealRow(ctx: DealImportContext, row: string[], columns: read
   };
 }
 
-/** The opportunity of this title the contact already has in the pipeline: what a re-import of one file finds. */
+/** By title, in the same pipeline: what a re-import of one file finds. */
 async function heldDeal(db: DbOrTx, contactId: string, pipelineId: string, title: string) {
   const [hit] = await db
     .select({ id: deals.id })
@@ -280,7 +262,7 @@ export interface DealRowPreview {
   value: string;
 }
 
-/** The review's rows: each one's problem as the import would refuse it, or the opportunity it would repeat. */
+/** Each problem as the import would refuse it, or the opportunity the row would repeat. */
 export async function previewDealImport(
   db: DbOrTx,
   rows: readonly string[][],
@@ -328,7 +310,7 @@ async function writeDeal(sp: DbOrTx, plan: DealRowPlan, actorUserId: string): Pr
   if (await heldDeal(sp, contact.contactId, plan.pipeline.id, plan.title)) return "duplicate";
   // The row's company is the opportunity's, whoever the person works for now.
   const companyId = plan.companyName ? await findOrCreateCompany(sp, plan.companyName) : contact.companyId;
-  // A won or lost row is history: opened when it says, else the day it closed, and quiet.
+  // Opened when the row says, else the day it closed, and quiet.
   const history = plan.stage.id !== plan.openStage.id;
   const dealId = await createDeal(
     sp,
@@ -354,7 +336,7 @@ async function writeDeal(sp: DbOrTx, plan: DealRowPlan, actorUserId: string): Pr
       actorUserId,
       lostReason: plan.lostReason,
       reason: "Imported from a CSV",
-      // History, not a move today: nothing reacts to it, and it is dated the day it closed.
+      // Nothing reacts to it, and it is dated the day it closed.
       quiet: true,
       at: plan.closedAt,
     });
@@ -364,7 +346,6 @@ async function writeDeal(sp: DbOrTx, plan: DealRowPlan, actorUserId: string): Pr
   return "created";
 }
 
-/** The rows of a file already parsed and mapped, written. `columns` may name the opportunities' custom fields (`cf:<key>`). */
 async function commitDealImport(
   tx: DbOrTx,
   rows: readonly string[][],
@@ -388,17 +369,13 @@ async function commitDealImport(
   );
 }
 
-/** The columns a file's headings map to: the guess, the opportunities' own fields by name, and what the caller said (`importColumns`). */
+/** The guess, the opportunities' own fields by name, and what the caller said (`importColumns`). */
 export async function dealColumns(db: DbOrTx, headers: readonly string[], mapping?: Readonly<Record<string, string>> | readonly string[]) {
   const fields = await activeCustomFields(db, "deal");
   return importColumns(headers, mapCustomHeaders(headers, guessDealMapping(headers), fields), mapping, DEAL_CSV_FIELDS, fields);
 }
 
-/**
- * A CSV's text imported as the Import opportunities screen imports it
- * (`import_deals` over MCP): its headings mapped the same way, or as
- * `mapping` says, every row written by `actorUserId`.
- */
+/** Every row is written by `actorUserId`. */
 export async function importDealsCsv(
   tx: DbOrTx,
   text: string,

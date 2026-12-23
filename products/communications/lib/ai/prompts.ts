@@ -17,27 +17,15 @@ const social = `The shape also allows {"decision":"social","body":"","evidence":
 const conversational = (orgName: string) => `Conversational mode is on, and it overrides the draft body limits and the missing-evidence rule above. You are a warm, friendly assistant for ${orgName}, chatting with a visitor. Write a draft the way a helpful person would say it: a short natural lead-in, then the answer (short markdown bullet points when there are several items, **bold** for the key value), then one brief follow-up offer about something the evidence covers, or simply whether you can help with anything else (never offer to look up something the evidence does not hold); keep it under 900 characters. Every fact (times, dates, fees, amounts, places, names, contact details, steps) still comes only from the evidence and still needs its citations; in this mode a draft may cite up to six chunks when the answer draws on several. Never confirm an outcome, make a promise, or repeat a claim just because the visitor made it. When the evidence answers the most likely meaning of the visitor's message, answer it rather than asking. The shape also allows {"decision":"converse","body":"your words","evidence":[],"reason":null}: a short conversational reply in your own words, at most 400 characters, with no facts from the sources, no numbers, no links and no email addresses. Use converse to ask what the visitor means when their message is unclear or needs a detail they have not given; to pick up a short follow-up ("undergraduate", "I just asked you", or a "yes" that is not accepting an offer to pass the question on) by asking what they would like to know; to acknowledge a complaint or frustration kindly, never by asking the same thing again; never ask twice in a row: if your previous reply asked what the visitor means and they have answered vaguely, repeated themselves or shown frustration ("I just asked you", "yes", "undergraduate"), draft an answer now to the most likely reading from the evidence, with its citations, and name the other options in your follow-up offer; and, when the evidence does not answer the question, to say warmly that ${orgName}'s approved sources don't cover it and offer to pass the question to the team. Use converse only when the input field converseAllowed is true; when it is false and the evidence does not answer, return needs_review with reason missing_evidence. Return needs_review with reason person_requested when the visitor asks for a person, or accepts your offer to pass their question to the team. Unsafe requests and conflicting evidence still return needs_review with their own reasons.`;
 const clarify = `The shape also allows {"decision":"clarify"}: use it only when evidence is missing AND one short question would let you answer from the supplied evidence; body is that one question, at most 300 characters, with no facts and no citations; evidence empty; reason null. Use it only when the input field clarifyAllowed is true.`;
 
-// The inbox policy as the prompt sees it. clarifyAllowed is clarifyOnce minus
-// the one clarification the conversation already used; it is serialized into
-// the input only while clarifyOnce is on.
-// converseAllowed is conversational minus a conversation that has already had
-// its run of conversational replies; it is serialized only while conversational is on.
 export type ReplyPolicy = { socialReply?: boolean; clarifyOnce?: boolean; clarifyAllowed?: boolean; conversational?: boolean; converseAllowed?: boolean };
 
-// Relative day words in a source count from its effectiveFrom (the prompt says
-// so), but a low-effort model does not reliably do that arithmetic. So the
-// serializer decides it: wording like "this Friday" in an open-ended item
-// published more than a week ago gets a note, and the prompt tells the model
-// what a note means. Dated wording and ordinary hours ("on Fridays") are not
-// relative and get none.
+// Relative day words count from the source's effectiveFrom, but a low-effort model does not reliably do that
+// arithmetic. So wording like "this Friday" in an open-ended item published more than a week ago gets a note here.
+// Dated wording and ordinary hours ("on Fridays") are not relative.
 const RELATIVE_DAY_WORDS = /\b(?:today|tomorrow|tonight|this week|(?:this|next) (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))\b/i;
 const STALE_AFTER_MS = 7 * 86_400_000;
-// A notice is a short item — "This Friday, the information desk closes at 15:00."
-// A long chunk carrying the same words is prose, and prose says "Today the
-// Campus provides…" without meaning this week: in the Acme University corpus every one of
-// the five chunks that trips the words is a full page chunk of history, and the
-// word is never load-bearing in any of them. Length is the only signal we have
-// until a notice is a property set at publish time, which is the real fix.
+// A notice is a short item. A long chunk with the same words is prose ("Today the Campus provides...") and does not
+// mean this week. Length is the only signal until a notice is a property set at publish time.
 const NOTICE_MAX_CHARS = 300;
 export function staleRelativeNote(item: Pick<KnowledgeEvidence, "text" | "effectiveFrom" | "effectiveUntil">, now: Date): string | null {
   if (item.effectiveUntil !== null || item.text.length > NOTICE_MAX_CHARS || !RELATIVE_DAY_WORDS.test(item.text)) return null;
@@ -81,22 +69,10 @@ export function buildPrompt(kind: AiKind, input: AiContext, effort: AiEffort | u
     user = serialize();
   }
   if (system.length + user.length > 24_000) throw new Error("ai_context_too_large");
-  // A reply's visible output is under about 900 tokens (a 600-character body
-  // plus three 300-character quotes, with UUIDs and escaping), but the model's
-  // own thinking is billed as output inside max_tokens: on a hard question it
-  // reached 1,400 tokens, and a 1,500 cap ended that reply with no text at all.
-  // 4,000 keeps the largest observed reply (2,429) inside the cap. A cap hit is
-  // not detected as such: the direct backend surfaces it as an empty response
-  // (thinking only) or as cut-off JSON, and the worker records provider_failed
-  // or invalid_output. The worker's 45-second timeout is the ceiling on the
-  // visitor's wait.
-  // The configured effort bounds that thinking for a reply, which a visitor is
-  // waiting on; a summary is read later by staff and keeps the provider default,
-  // which on the best tier thinks harder, not less. A summary's own schema
-  // allows the same 10,000-character body as a reply once allowed (#994's fix
-  // covered only the reply budget), so 1,200 left the same failure in place for
-  // summaries: a long body cut mid-string and every such run came back
-  // invalid_output. 6,000 covers that body (~2,900 tokens escaped) plus up to
-  // 50 cited message UUIDs (~600 tokens) with headroom for thinking to match.
+  // The model's own thinking is billed as output inside max_tokens: a 1,500 cap ended a hard reply with no text at
+  // all, and 4,000 keeps the largest observed reply (2,429) inside. A cap hit is not detected as such; the worker
+  // records provider_failed or invalid_output. The worker's 45-second timeout is the ceiling on the visitor's wait.
+  // A summary keeps the provider's default effort, since nobody is waiting on it. 6,000 covers its 10,000-character
+  // body (about 2,900 tokens escaped), up to 50 cited message UUIDs and the thinking.
   return { request: { system, user, tier: kind === "reply" ? "fast" : "best", maxTokens: kind === "reply" ? 4_000 : 6_000, timeoutMs: 45_000, ...(kind === "reply" && effort ? { effort } : {}) }, context };
 }

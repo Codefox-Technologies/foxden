@@ -7,7 +7,7 @@ export interface LifecycleTimestamps {
 }
 export type DocumentStatus = "draft" | "pending" | "completed" | "declined" | "voided" | "expired";
 
-/** Spec §4 precedence: voided > declined > completed > expired > pending > draft. */
+/** Precedence: voided > declined > completed > expired > pending > draft. */
 export function deriveStatus(t: LifecycleTimestamps, now: Date = new Date()): DocumentStatus {
   if (t.voidedAt) return "voided";
   if (t.declinedAt) return "declined";

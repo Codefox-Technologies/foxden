@@ -11,18 +11,13 @@ export default defineConfig({
     environment: "node",
     maxWorkers: 4,
     testTimeout: 20000,
-    // The hooks get the tests' budget, because `beforeEach(resetDb)` must have room to wait for a table lock, say who
-    // holds it and try again (`lib/test/db.ts`: three tries of 4 s). On CI's `pampas_app` leg that reset has hung behind
-    // another session's lock, in a different file each time; at Vitest's default 10 s it failed as a bare "Hook timed
-    // out" that named nobody. Library's integration config gives its hooks 60 s.
+    // `beforeEach(resetDb)` must have room to wait for a table lock, say who holds it and try again
+    // (`lib/test/db.ts`: three tries of 4 s). At Vitest's default 10 s it fails as a bare "Hook timed out".
     hookTimeout: 20000,
   },
   resolve: { alias: {
-    // The suite's symlink-alias preset, as the unit config takes it: the shared
-    // package's peers (zod, jose, drizzle-orm, argon2, the document parsers) and
-    // react, react-dom and next, each pinned to this app's copy.
-    // `packages/react` has its own lockfile, so a bootstrapped tree holds a
-    // SECOND react under it, and the hosted-page tests call `cache()`.
+    // Pinned to this app's copies. `packages/react` has its own lockfile, so a bootstrapped tree holds a second react
+    // under it, and the hosted-page tests call `cache()`.
     ...symlinkAliases({ dir: path.resolve(__dirname) }),
     "@codefoxai/pampas-core": path.resolve(__dirname, "packages/core/src/index.ts"),
     // Next aliases `server-only` to its own compiled copy, so no package.json

@@ -1,9 +1,27 @@
-/* Admin's settings frame (AdminPage): the head band runs edge to edge across `main`, and the body under it is the
-   page column the band's text lines up with (HeadBand's maxWidth), its sections one gap apart. Every section, row,
-   field, table, chip and notice is the den library's; what is left here is what no library part knows — field
-   widths, a form's columns, and a few screens' own arrangements of library parts. */
+/* The Settings frame (SettingsFrame): the head band runs edge to edge across `main`; under it, on the band's column
+   (HeadBand's maxWidth, 1360), the grouped menu (the library's fx-settings-nav) beside the screen. A screen is its
+   heading (AdminPage) and its sections one gap apart. Every section, row, field, table, chip and notice is the den
+   library's; what is left here is what no library part knows: field widths, a form's columns, and a few screens' own
+   arrangements of library parts. */
 main.page { max-width: none; padding: 0; overflow-wrap: anywhere; }
-.body { box-sizing: border-box; display: grid; gap: 24px; align-content: start; max-width: 1180px; margin: 0 auto; padding: 24px var(--fx-page-px) 56px; }
+.area { box-sizing: border-box; max-width: var(--cape-page-max); margin: 0 auto; padding: var(--fx-page-py) var(--fx-page-px) 56px; container: cape-settings / inline-size; }
+.frame { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 32px; align-items: start; }
+/* The library's SettingsMenu: its side list (`.menu`, held in view) and its picker, switched on the area's width below
+   rather than the window's. */
+.frame > .menu { display: block; position: sticky; top: 24px; max-height: calc(100dvh - 48px); overflow-y: auto; overscroll-behavior: contain; }
+.frame > :global(.fx-settings-mobile) { display: none; }
+.screen { min-width: 0; }
+.screenHead { display: grid; gap: 8px; margin-bottom: 20px; }
+.screenHead :global(.fx-section-title) { display: inline-flex; align-items: center; gap: 10px; }
+.screenHead :global(.fx-section-title .fx-layout-icon) { color: var(--fx-accent-ink); }
+.body { display: grid; gap: 24px; align-content: start; }
+/* Narrow (the area, not the window, so a collapsed rail gives the menu its room back): the library's picker over the
+   screen instead of the menu beside it. */
+@container cape-settings (max-width: 959px) {
+  .frame { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .frame > .menu { display: none; }
+  .frame > :global(.fx-settings-mobile) { display: block; }
+}
 .body > *, .stack > * { min-width: 0; }
 .stack { display: grid; gap: 16px; }
 .capitalize { display: inline-block; }
@@ -12,18 +30,17 @@ main.page { max-width: none; padding: 0; overflow-wrap: anywhere; }
 .muted, .hint { margin: 0; font-size: 13px; color: var(--fx-muted); line-height: var(--fx-leading-body); }
 .explain { margin: 0; font-size: 14px; color: var(--fx-muted); line-height: var(--fx-leading-body); max-width: 640px; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.check { display: flex; align-items: center; gap: 10px; min-height: 40px; font-weight: 600; font-size: 14px; }
-.check input { width: 18px; height: 18px; accent-color: var(--fx-accent-fill); margin: 0; }
-.alertTitle { margin: 0; font: inherit; }
+.numberActions button { min-inline-size: max-content; }
 .pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; }
 
 /* A section's form (Editor, and the forms that draw their own save row): the fields at a reading width, the refusal,
    then the save row under a rule. */
 .fields { display: grid; gap: 18px; border: 0; padding: 0; margin: 0; min-width: 0; }
 .field { max-width: 560px; }
-.short { max-width: 200px; }
-.medium { max-width: 320px; }
-.fieldError { font-size: 13px; font-weight: 600; color: var(--fx-danger); }
+/* A short value's field: the control is capped, its label and hint keep a reading width. */
+.short, .medium { max-width: 560px; }
+.short :is(input, select) { max-width: 200px; }
+.medium :is(input, select) { max-width: 320px; }
 .refusal { display: grid; gap: 8px; margin-top: 16px; }
 .issues { margin: 0; padding: 0 0 0 18px; font-size: 13px; color: var(--fx-muted); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 20px; padding-top: 20px; padding-bottom: 0; border-top: 1px solid var(--fx-line); }
@@ -31,25 +48,11 @@ main.page { max-width: none; padding: 0; overflow-wrap: anywhere; }
 .saveState[data-dirty] { color: var(--fx-ink); font-weight: 600; }
 .withAside { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: 32px; align-items: start; }
 .aside { position: sticky; top: 88px; }
-.grid, .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; max-width: 680px; }
-.groupNote { padding: 0 16px 12px; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; max-width: 680px; }
 
 /* An empty live region between sections takes no grid row (and so no gap) until it has words to say. */
 .live:empty { position: absolute; }
 
-/* Setup: each step a settings section, its number in the section's mark, and the reading under it. */
-.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
-.stepIndex { display: inline-grid; place-items: center; width: 16px; font: 12px/1 var(--brand-font-mono), monospace; }
-.reading { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 0; font-size: 13px; color: var(--fx-muted); }
-.reading > span, .readingLeds > span { display: inline-flex; align-items: center; gap: 7px; }
-.reading b { font-weight: 600; color: var(--fx-ink); }
-.readingLeds { display: inline-flex; flex-wrap: wrap; gap: 6px 14px; color: var(--fx-ink); }
-/* A layer whose fix is outside Cape (the phone provider's own countries), said in full under its marks. */
-.reading > .readingNote { display: block; flex-basis: 100%; max-width: 640px; color: var(--fx-ink); }
-
-/* Queue: the wait against its scale. Transfers: a limit against the shared 0–2 h scale. */
-.waitMeter, .limit { display: grid; gap: 8px; }
-.waitMeter b, .limit b { font-family: var(--brand-font-mono), monospace; font-weight: 400; color: var(--fx-ink); }
 
 /* Recording: what the line records, beside the policy. */
 .facts { display: grid; gap: 10px; font-size: 14px; color: var(--fx-muted); line-height: var(--fx-leading-body); }
@@ -92,39 +95,51 @@ main.page { max-width: none; padding: 0; overflow-wrap: anywhere; }
 .interval .field { max-width: 150px; }
 .endOfDay { margin-top: 6px; white-space: nowrap; }
 
-/* Users and Transfers: the add forms' columns. */
-.inviteGrid { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 16px; max-width: 680px; }
-.inviteGrid .field, .destinationGrid .field { max-width: none; }
+/* People: the invite link to copy. */
 .inviteUrl { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-top: 12px; }
 .inviteUrl .field { flex: 1 1 320px; max-width: 640px; }
 .inviteUrl input { font-family: var(--brand-font-mono), monospace; font-size: 12px; }
-.destinationGrid { display: grid; grid-template-columns: minmax(0, 1fr) 220px 150px; gap: 16px; max-width: 760px; }
 
-/* Access log: the time in mono, the action's family as its glyph. */
-.logWhen b { font-family: var(--brand-font-mono), monospace; font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
+/* Access log: the action's family as its glyph. */
 .logAction { display: inline-flex; align-items: center; gap: 6px; font: 12px/1.3 var(--brand-font-mono), monospace; overflow-wrap: anywhere; }
 .logAction svg { flex: none; color: var(--fx-muted); }
-/* The settings sections strip (AdminPage). Seventeen tabs are wider than
-   the page column (1180 px) at 1440 and 1280, and the library's strip scrolled them with a 12 px shadow at the cut edge as
-   its only sign, which read as cut off. From 640 px, where the library's phone rules stop, the strip wraps onto a second
-   line and every tab is in view. The library's one travelling bar is placed by a left offset on one line, so a wrapped
-   strip draws each tab's own bar under the current tab instead (the library's own bar before it measures). A phone keeps
-   the library's scroll, which brings the current tab into view. */
-@media (min-width: 640px) {
-  .sections :global(.fx-tab-list) { flex-wrap: wrap; overflow-x: visible; }
-  .sections :global(.fx-tab-list[data-indicator])::after { content: none; }
-  .sections :global(.fx-tab-list[data-indicator] > .fx-tab[data-current])::after { content: ""; }
-}
-
 @media (max-width: 999px) {
   .withAside { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .aside { position: static; max-width: 420px; }
 }
 @media (max-width: 699px) {
-  .body { gap: 16px; padding-top: 16px; padding-bottom: 40px; }
-  .grid, .pair, .inviteGrid, .destinationGrid { grid-template-columns: minmax(0, 1fr); }
+  .area { padding-top: 16px; padding-bottom: 40px; }
+  .body { gap: 16px; }
+  .grid { grid-template-columns: minmax(0, 1fr); }
   .day { grid-template-columns: minmax(0, 1fr); padding: 12px; }
   .day h3 { padding-top: 0; }
   .interval .field { max-width: 140px; }
   .interval > button { margin-top: 0; }
 }
+
+/* A form in the library's dialog (EditorDialog): its fields, then the footer with the save state at its start. */
+.dialogForm { display: grid; gap: 16px; margin-top: 18px; }
+.dialogFoot { align-items: center; }
+.dialogFoot .saveState { margin-inline-end: auto; }
+.formHead { margin: 8px 0 0; padding-top: 16px; border-top: 1px solid var(--fx-line); font-size: 15px; font-weight: 600; }
+.formHead:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+
+/* Still to set up: each step a row, its number in a ring and the button that does it at its end. */
+.checklist { list-style: none; margin: 0; padding: 0; display: grid; }
+.checklist > li { border-top: 1px solid var(--fx-line); }
+.checklist > li:first-child { border-top: 0; }
+.stepRow { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 14px; align-items: start; padding: 14px 0; }
+.stepIndex { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--fx-line); font: 12px/1 var(--brand-font-mono), monospace; color: var(--fx-muted); }
+li[data-state="done"] .stepIndex { border-color: transparent; background: var(--fx-surface-2); }
+li[data-next] .stepIndex { border-color: var(--fx-accent-ink); color: var(--fx-accent-ink); }
+.stepText { display: grid; gap: 4px; min-width: 0; }
+.stepText h3 { margin: 0; font-size: 15px; font-weight: 600; line-height: 28px; }
+.stepText p { margin: 0; font-size: 14px; color: var(--fx-muted); line-height: var(--fx-leading-body); max-width: 640px; }
+.stepText .readingNote { color: var(--fx-ink); }
+.stepEnd { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; padding-top: 2px; }
+@container cape-settings (max-width: 640px) {
+  .stepRow { grid-template-columns: 28px minmax(0, 1fr); }
+  .stepEnd { grid-column: 2; justify-content: flex-start; }
+}
+/* A section that only answers in its head (Phone provider's "Is your phone account connected?") draws no empty body. */
+.body :global(.fx-settings-section-body:empty) { display: none; }

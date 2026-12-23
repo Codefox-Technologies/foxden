@@ -8,12 +8,8 @@ import { useActionState, useCloseDialogOnSuccess } from "@/components/toasts";
 import { ModalFooter } from "@/components/modal";
 
 /**
- * Set + confirm the partner's percentage on a deal. Prefilled with the page's
- * suggestion (`defaultPartnerPct`: the equal pool split, or the partner's
- * standing rate where there is no pool), or the current value once confirmed —
- * never written without this explicit action (PRD §8). `max` is the instance's
- * ceiling, resolved by the page from the same setting the service checks.
- * Rejections surface inline via useActionState.
+ * Prefilled with the page's suggestion, or the current value once confirmed; never written without this
+ * explicit action. `max` is the instance's ceiling, from the same setting the service checks.
  */
 export function ConfirmSplitForm({
   dealId,
@@ -32,7 +28,6 @@ export function ConfirmSplitForm({
 }) {
   const bound = confirmPartnerPercentageAction.bind(null, dealId);
   const [state, action, pending] = useActionState<ActionState, FormData>(bound, {});
-  // It opens in a dialog from the Partner card; saved, it closes.
   const formRef = useRef<HTMLFormElement>(null);
   const toastWords = useTranslations("common.toast");
   useCloseDialogOnSuccess(formRef, pending, state.error, toastWords("splitConfirmed"));

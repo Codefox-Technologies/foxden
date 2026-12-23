@@ -1,0 +1,26 @@
+{
+  "source": "docs https://docs.zernio.com/guides/media-uploads.md, /platforms/tiktok.md, /posts/create-post.md read 2026-12-06 (TikTok's creator info read first, so a refused level costs no upload; the video presigned with its size and put to storage; then one post with the video as a mediaItem and the chosen privacy level with both consents; bodies built from the documented fields, unconfirmed until a live key)",
+  "exchanges": [
+    {
+      "request": { "method": "GET", "url": "https://zernio.com/api/v1/accounts/acc_tt/tiktok/creator-info?mediaType=video" },
+      "response": { "status": 200, "body": { "creator": { "nickname": "larkmoor", "canPostMore": true }, "privacyLevels": [{ "value": "PUBLIC_TO_EVERYONE", "label": "Everyone" }, { "value": "FOLLOWER_OF_CREATOR", "label": "Followers" }, { "value": "SELF_ONLY", "label": "Only me" }] } }
+    },
+    {
+      "request": { "method": "POST", "url": "https://zernio.com/api/v1/media/presign", "bodyIncludes": ["\"filename\":\"video.mp4\"", "\"contentType\":\"video/mp4\"", "\"size\":"], "headerIncludes": { "authorization": "Bearer zr-0123456789abcdef" } },
+      "response": { "status": 200, "body": { "uploadUrl": "https://storage.zernio-media.example.net/up/0123456789abcdef.mp4?sig=0123456789abcdef", "publicUrl": "https://media.zernio-media.example.net/0123456789abcdef.mp4", "key": "0123456789abcdef.mp4", "expiresIn": 3600 } }
+    },
+    {
+      "request": { "method": "PUT", "url": "https://storage.zernio-media.example.net/up/0123456789abcdef.mp4?sig=0123456789abcdef", "headerIncludes": { "content-type": "video/mp4" } },
+      "response": { "status": 200, "headers": { "etag": "\"0123456789abcdef\"" }, "body": "" }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://zernio.com/api/v1/posts",
+        "bodyIncludes": ["\"type\":\"video\"", "\"url\":\"https://media.zernio-media.example.net/0123456789abcdef.mp4\"", "\"privacy_level\":\"FOLLOWER_OF_CREATOR\"", "\"express_consent_given\":true"],
+        "headerIncludes": { "idempotency-key": "pst_v:sac_tt:0123456789abcdef" }
+      },
+      "response": { "status": 201, "body": { "post": { "_id": "zp_video01", "status": "published", "platforms": [{ "platform": "tiktok", "accountId": "acc_tt", "status": "published", "platformPostId": "7400000000000000777", "platformPostUrl": "https://www.tiktok.com/@larkmoor/video/7400000000000000777", "publishedAt": "2026-12-11T09:02:00.000Z" }] } } }
+    }
+  ]
+}

@@ -1,18 +1,15 @@
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { createPgClient, type TxOf } from "@codefox/shared/db/client";
+import { createPgClient, type TxOf, poolMax } from "@codefox/shared/db/client";
 import { env } from "@/lib/config/env";
 import * as schema from "./schema";
 
-/**
- * Single connection pool per process, pinned to `globalThis.__corsacSql` so
- * Next.js dev-mode hot reloads cannot leak connections.
- */
-export const { sql, db, closeDb } = createPgClient({
+/** One pool per process, on `globalThis` so hot reloads in development cannot leak connections. */
+export const { sql, db } = createPgClient({
   name: "corsac",
   connect: () =>
     postgres(env().DATABASE_URL, {
-      max: 10,
+      max: poolMax(10),
       idle_timeout: 30,
       connect_timeout: 10,
     }),

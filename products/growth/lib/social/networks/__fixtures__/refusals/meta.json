@@ -1,0 +1,446 @@
+{
+  "source": "docs https://developers.facebook.com/docs/graph-api/guides/error-handling, /docs/graph-api/overview/rate-limiting, /docs/graph-api/reference/page/photos/, /docs/graph-api/reference/page/videos/, /docs/instagram-platform/instagram-graph-api/reference/error-codes read 2026-12-21 (bodies built from the documented codes and words in the Graph API's error shape)",
+  "cases": [
+    {
+      "network": "facebook",
+      "reason": "facebook.duplicate",
+      "via": "meta",
+      "response": {
+        "status": 400,
+        "body": {
+          "error": {
+            "message": "Duplicate status message",
+            "type": "OAuthException",
+            "code": 506,
+            "fbtrace_id": "A0123456789abcdef"
+          }
+        }
+      },
+      "kind": "refused"
+    },
+    {
+      "network": "facebook",
+      "reason": "facebook.bad_image",
+      "via": "meta",
+      "response": {
+        "status": 400,
+        "body": {
+          "error": {
+            "message": "Missing or invalid image file",
+            "type": "OAuthException",
+            "code": 324,
+            "fbtrace_id": "A0123456789abcdef"
+          }
+        }
+      }
+    },
+    {
+      "network": "facebook",
+      "reason": "facebook.video_too_small",
+      "via": "meta",
+      "response": {
+        "status": 400,
+        "body": {
+          "error": {
+            "message": "The video file you tried to upload is too small. Please try again with a larger file.",
+            "type": "OAuthException",
+            "code": 382,
+            "fbtrace_id": "A0123456789abcdef"
+          }
+        }
+      }
+    },
+    {
+      "network": "facebook",
+      "reason": "facebook.video_upload",
+      "via": "meta",
+      "response": {
+        "status": 400,
+        "body": {
+          "error": {
+            "message": "There was a problem uploading your video file. Please try again with another file.",
+            "type": "OAuthException",
+            "code": 6000,
+            "fbtrace_id": "A0123456789abcdef"
+          }
+        }
+      }
+    },
+    {
+      "network": "facebook",
+      "reason": "facebook.blocked",
+      "via": "meta",
+      "response": {
+        "status": 400,
+        "body": {
+          "error": {
+            "message": "The action attempted has been deemed abusive or is otherwise disallowed",
+            "type": "OAuthException",
+            "code": 368,
+            "fbtrace_id": "A0123456789abcdef"
+          }
+        }
+      }
+    },
+    {
+      "network": "facebook",
+      "reason": "meta.permission",
+      "via": "meta",
+      "response": {
+        "status": 403,
+        "body": {
+          "error": {
+            "message": "Permission is either not granted or has been removed.",
+            "type": "OAuthException",
+            "code": 10,
+            "fbtrace_id": "A0123456789abcdef"
+          }
+        }
+      },
+      "kind": "forbidden"
+    },
+    {
+      "network": "facebook",
+      "reason": "meta.permission",
+      "via": "meta",
+      "response": {
+        "status": 403,
+        "body": {
+          "error": {
+            "message": "Permissions error",
+            "type": "OAuthException",
+            "code": 200,
+            "fbtrace_id": "A0123456789abcdef"
+          }
+        }
+      },
+      "kind": "forbidden"
+    },
+    {
+      "network": "facebook",
+      "reason": "meta.permission",
+      "via": "meta",
+      "response": {
+        "status": 400,
+        "body": {
+          "error": {
+            "message": "That action requires the extended permission pages_read_engagement",
+            "type": "OAuthException",
+            "code": 283,
+            "fbtrace_id": "A0123456789abcdef"
+          }
+        }
+      },
+      "kind": "forbidden"
+    },
+    {
+      "network": "facebook",
+      "reason": "meta.checkpoint",
+      "via": "meta",
+      "response": {
+        "status": 401,
+        "body": {
+          "error": {
+            "message": "User checkpointed",
+            "type": "OAuthException",
+            "code": 190,
+            "fbtrace_id": "A0123456789abcdef",
+            "error_subcode": 459
+          }
+        }
+      },
+      "kind": "auth"
+    },
+    {
+      "network": "instagram",
+      "reason": "meta.unconfirmed",
+      "via": "meta",
+      "response": {
+        "status": 401,
+        "body": {
+          "error": {
+            "message": "Unconfirmed user",
+            "type": "OAuthException",
+            "code": 190,
+            "fbtrace_id": "A0123456789abcdef",
+            "error_subcode": 464
+          }
+        }
+      },
+      "kind": "auth"
+    },
+    {
+      "network": "facebook",
+      "reason": null,
+      "via": "meta",
+      "response": {
+        "status": 401,
+        "body": {
+          "error": {
+            "message": "Error validating access token: Session has expired",
+            "type": "OAuthException",
+            "code": 190,
+            "fbtrace_id": "A0123456789abcdef",
+            "error_subcode": 463
+          }
+        }
+      },
+      "kind": "auth"
+    },
+    {
+      "network": "facebook",
+      "reason": null,
+      "via": "meta",
+      "response": {
+        "status": 400,
+        "body": {
+          "error": {
+            "message": "Application limit reached",
+            "type": "OAuthException",
+            "code": 341,
+            "fbtrace_id": "A0123456789abcdef"
+          }
+        }
+      },
+      "kind": "rate_limited"
+    },
+    {
+      "network": "facebook",
+      "reason": null,
+      "via": "meta",
+      "response": {
+        "status": 400,
+        "body": {
+          "error": {
+            "message": "(#80001) There have been too many calls to this Page account. Wait a bit and try again.",
+            "type": "OAuthException",
+            "code": 80001,
+            "fbtrace_id": "A0123456789abcdef"
+          }
+        }
+      },
+      "kind": "rate_limited"
+    },
+    {
+      "network": "instagram",
+      "reason": null,
+      "via": "meta",
+      "response": {
+        "status": 400,
+        "body": {
+          "error": {
+            "message": "(#80002) There have been too many calls to this Instagram account. Wait a bit and try again.",
+            "type": "OAuthException",
+            "code": 80002,
+            "fbtrace_id": "A0123456789abcdef"
+          }
+        }
+      },
+      "kind": "rate_limited"
+    },
+    {
+      "network": "instagram",
+      "reason": "instagram.caption_too_long",
+      "via": "meta",
+      "response": {
+        "status": 400,
+        "body": {
+          "error": {
+            "message": "The maximum number of characters permitted for a caption is 2200.",
+            "type": "OAuthException",
+            "code": 36004,
+            "fbtrace_id": "A0123456789abcdef",
+            "error_subcode": 2207010
+          }
+        }
+      }
+    },
+    {
+      "network": "instagram",
+      "reason": "instagram.too_many_tags",
+      "via": "meta",
+      "response": {
+        "status": 400,
+        "body": {
+          "error": {
+            "message": "Cannot use more than 20 tags per created media.",
+            "type": "OAuthException",
+            "code": 100,
+            "fbtrace_id": "A0123456789abcdef",
+            "error_subcode": 2207040
+          }
+        }
+      }
+    },
+    {
+      "network": "instagram",
+      "reason": "instagram.image_too_large",
+      "via": "meta",
+      "response": {
+        "status": 400,
+        "body": {
+          "error": {
+            "message": "The image is too large to download. It should be less than 8 MiB.",
+            "type": "OAuthException",
+            "code": 36000,
+            "fbtrace_id": "A0123456789abcdef",
+            "error_subcode": 2207004
+          }
+        }
+      }
+    },
+    {
+      "network": "instagram",
+      "reason": "instagram.media_kind",
+      "via": "meta",
+      "response": {
+        "status": 400,
+        "body": {
+          "error": {
+            "message": "The image format webp is not supported.",
+            "type": "OAuthException",
+            "code": 36001,
+            "fbtrace_id": "A0123456789abcdef",
+            "error_subcode": 2207005
+          }
+        }
+      }
+    },
+    {
+      "network": "instagram",
+      "reason": "instagram.media_kind",
+      "via": "meta",
+      "response": {
+        "status": 400,
+        "body": {
+          "error": {
+            "message": "The video format is not supported. Please check spec for supported video format",
+            "type": "OAuthException",
+            "code": 352,
+            "fbtrace_id": "A0123456789abcdef",
+            "error_subcode": 2207026
+          }
+        }
+      }
+    },
+    {
+      "network": "instagram",
+      "reason": "instagram.media_kind",
+      "via": "meta",
+      "response": {
+        "status": 400,
+        "body": {
+          "error": {
+            "message": "The media type GIF is unknown.",
+            "type": "OAuthException",
+            "code": 100,
+            "fbtrace_id": "A0123456789abcdef",
+            "error_subcode": 2207023
+          }
+        }
+      }
+    },
+    {
+      "network": "instagram",
+      "reason": "instagram.aspect_ratio",
+      "via": "meta",
+      "response": {
+        "status": 400,
+        "body": {
+          "error": {
+            "message": "The submitted image with aspect ratio 0.5 cannot be published.",
+            "type": "OAuthException",
+            "code": 36003,
+            "fbtrace_id": "A0123456789abcdef",
+            "error_subcode": 2207009
+          }
+        }
+      }
+    },
+    {
+      "network": "instagram",
+      "reason": "instagram.carousel_count",
+      "via": "meta",
+      "response": {
+        "status": 400,
+        "body": {
+          "error": {
+            "message": "Carousels need at least 2 photos/videos and no more than 10 photos/videos.",
+            "type": "OAuthException",
+            "code": 100,
+            "fbtrace_id": "A0123456789abcdef",
+            "error_subcode": 2207028
+          }
+        }
+      }
+    },
+    {
+      "network": "instagram",
+      "reason": "instagram.restricted",
+      "via": "meta",
+      "response": {
+        "status": 400,
+        "body": {
+          "error": {
+            "message": "The Instagram account is restricted.",
+            "type": "OAuthException",
+            "code": 25,
+            "fbtrace_id": "A0123456789abcdef",
+            "error_subcode": 2207050
+          }
+        }
+      }
+    },
+    {
+      "network": "instagram",
+      "reason": "instagram.spam_restricted",
+      "via": "meta",
+      "response": {
+        "status": 400,
+        "body": {
+          "error": {
+            "message": "We restrict certain activity to protect our community.",
+            "type": "OAuthException",
+            "code": 4,
+            "fbtrace_id": "A0123456789abcdef",
+            "error_subcode": 2207051
+          }
+        }
+      },
+      "kind": "rate_limited"
+    },
+    {
+      "network": "instagram",
+      "reason": "instagram.post_cap",
+      "via": "meta",
+      "response": {
+        "status": 400,
+        "body": {
+          "error": {
+            "message": "You reached maximum number of posts that is allowed to be published by Content Publishing API.",
+            "type": "OAuthException",
+            "code": 9,
+            "fbtrace_id": "A0123456789abcdef",
+            "error_subcode": 2207042
+          }
+        }
+      }
+    },
+    {
+      "network": "instagram",
+      "reason": null,
+      "via": "meta",
+      "response": {
+        "status": 400,
+        "body": {
+          "error": {
+            "message": "An unknown error occurred.",
+            "type": "OAuthException",
+            "code": 100,
+            "fbtrace_id": "A0123456789abcdef"
+          }
+        }
+      }
+    }
+  ]
+}

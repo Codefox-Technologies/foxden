@@ -4,7 +4,6 @@ import { archiveList } from "@/lib/lists/admin";
 
 export const dynamic = "force-dynamic";
 
-/** `POST /api/admin/lists/[id]/archive` (plan 03 P6): never dialable again; its open leads close. 200 { list } · 404 · 409 { code: "processing" | "archived" } */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const user = await requireRole(req, "admin", true);
   if (user instanceof Response) return user;

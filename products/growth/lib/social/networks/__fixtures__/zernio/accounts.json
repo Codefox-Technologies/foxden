@@ -1,0 +1,105 @@
+{
+  "source": "docs https://docs.zernio.com/accounts/list-accounts.md, /guides/profiles.md, /posts/create-post.md, /posts/get-post.md, /analytics/get-analytics.md, /guides/media-uploads.md, /guides/rate-limits.md read 2026-12-02 and 2026-12-06 (the pages print field names, no example bodies: each body here is built from them, unconfirmed until a live key, STEPS step 11)",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://zernio.com/api/v1/profiles?limit=100&skip=0",
+        "headerIncludes": {
+          "authorization": "Bearer zk-0123456789abcdef"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "profiles": [
+            { "_id": "6750a1b2c3d4e5f6000000a1", "name": "Larkmoor Supply Co.", "externalId": null, "isDefault": true },
+            { "_id": "6750a1b2c3d4e5f6000000a2", "name": "Mia Holt", "externalId": "growth-person-usr_member", "isDefault": false }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://zernio.com/api/v1/accounts?status=connected&limit=100&page=1",
+        "headerIncludes": {
+          "authorization": "Bearer zk-0123456789abcdef"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "accounts": [
+            {
+              "_id": "6750a1b2c3d4e5f600000001",
+              "platform": "linkedin",
+              "profileId": "6750a1b2c3d4e5f6000000a1",
+              "username": "larkmoor-supply",
+              "displayName": "Larkmoor Supply Co.",
+              "profileUrl": "https://www.linkedin.com/company/larkmoor-supply/",
+              "isActive": true,
+              "needsReconnection": false,
+              "metadata": {
+                "organizationInfo": {
+                  "vanityName": "larkmoor-supply"
+                }
+              }
+            },
+            {
+              "_id": "6750a1b2c3d4e5f600000002",
+              "platform": "facebook",
+              "profileId": "6750a1b2c3d4e5f6000000a1",
+              "username": "larkmoorsupply",
+              "displayName": "Larkmoor Supply Co.",
+              "platformUserId": "104000000000001",
+              "profileUrl": "https://www.facebook.com/larkmoorsupply",
+              "isActive": true,
+              "needsReconnection": false
+            },
+            {
+              "_id": "6750a1b2c3d4e5f600000003",
+              "platform": "instagram",
+              "profileId": "6750a1b2c3d4e5f6000000a1",
+              "username": "larkmoor.supply",
+              "displayName": "",
+              "isActive": true,
+              "needsReconnection": true
+            },
+            {
+              "_id": "6750a1b2c3d4e5f600000004",
+              "platform": "tiktok",
+              "profileId": "6750a1b2c3d4e5f6000000a1",
+              "username": "larkmoor",
+              "displayName": "Larkmoor",
+              "isActive": true
+            },
+            {
+              "_id": "6750a1b2c3d4e5f600000005",
+              "platform": "twitter",
+              "profileId": "6750a1b2c3d4e5f6000000a2",
+              "username": "miaholt",
+              "displayName": "Mia Holt",
+              "isActive": true
+            },
+            {
+              "_id": "6750a1b2c3d4e5f600000006",
+              "platform": "bluesky",
+              "profileId": "6750a1b2c3d4e5f6000000a1",
+              "username": "larkmoor.bsky.social",
+              "displayName": "Larkmoor",
+              "isActive": true
+            }
+          ],
+          "hasAnalyticsAccess": true,
+          "pagination": {
+            "page": 1,
+            "limit": 100,
+            "total": 6,
+            "pages": 1
+          }
+        }
+      }
+    }
+  ]
+}

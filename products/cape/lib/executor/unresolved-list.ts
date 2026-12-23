@@ -1,15 +1,6 @@
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 
-/**
- * ES-16's supervisor worklist, read side: unresolved-execution records with
- * the command they are about and what the reconciler has seen. Read-only;
- * closing a record by a named person (`closed-by-operator`) is a later slice.
- *
- * `alert` restates RN-9 / ES-18 from the record's age, so a list consumer does
- * not need to know the schedule: `page` at 30 min for a chargeable effect,
- * `warn` from 5 min, otherwise `none`. A closed record carries no alert.
- */
 export interface UnresolvedRow {
   id: string; disposition: string; commandId: string; operationId: string; interactionId: string | null;
   kind: string | null; commandState: string; failureReason: string | null; effectClass: string; chargeable: boolean;

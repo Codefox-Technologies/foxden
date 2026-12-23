@@ -4,29 +4,17 @@ import { documentShares } from "@/lib/db/schema";
 import { newId } from "@/lib/ids";
 import { refuseOnPlayground } from "@/lib/playground";
 
-/**
- * Share-by-email (migration 0018) — the write and read sides of a per-document
- * grant.
- *
- * A share is a READER, not a counterparty. It makes one document appear on one
- * person's dashboard and lets them open it; it never mints a signing token and
- * never lets them sign. Signers live in `recipients` and reach the ceremony
- * through a token — a different table and a different path, kept distinct on
- * purpose. This module is only ever about who may *view* a document, orthogonal
- * to the visibility ladder in `visibility.ts`.
- */
+/** A share is a reader: it never mints a signing token and never lets them sign. Signers are in `recipients`. */
 
-export interface DocumentShareRow {
+interface DocumentShareRow {
   id: string;
   email: string;
   createdAt: Date;
 }
 
 /**
- * Grant one address view access to one document. Idempotent: the unique index
- * on `(document_id, lower(email))` folds a re-share onto the existing row, so
- * calling twice is a success, not an error. Emails are stored trimmed (the
- * caller validates); the index does the case-folding.
+ * Idempotent: the unique index on `(document_id, lower(email))` folds a re-share onto the existing row. The
+ * caller validates the address.
  */
 export async function shareDocument(
   dbx: DbOrTx,
@@ -34,8 +22,7 @@ export async function shareDocument(
   email: string,
   createdBy: string,
 ): Promise<void> {
-  // A share puts a member's document on another member's dashboard: the
-  // playground keeps each member's work their own (lib/playground.ts).
+  // The playground keeps each member's work their own.
   refuseOnPlayground("Sharing a document with someone");
   await dbx
     .insert(documentShares)
@@ -43,8 +30,7 @@ export async function shareDocument(
     .onConflictDoNothing();
 }
 
-/** Revoke a share. A no-op if the address was not shared — the caller only
- *  wants the end state (this address cannot reach the document by share). */
+/** Nothing happens if the address was not shared. */
 export async function unshareDocument(
   dbx: DbOrTx,
   documentId: string,
@@ -57,7 +43,6 @@ export async function unshareDocument(
     );
 }
 
-/** Current shares on a document, oldest first — for the detail page's panel. */
 export async function listDocumentShares(
   dbx: DbOrTx,
   documentId: string,
@@ -73,8 +58,7 @@ export async function listDocumentShares(
     .orderBy(asc(documentShares.createdAt), asc(documentShares.id));
 }
 
-/** The addresses a document is shared with — the read guards pass these to
- *  `canAccessDocument` so a shared person may open the document + its bytes. */
+/** The read guards pass these to `canAccessDocument`. */
 export async function documentShareEmails(
   dbx: DbOrTx,
   documentId: string,

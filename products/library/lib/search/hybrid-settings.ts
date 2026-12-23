@@ -1,18 +1,7 @@
 /**
- * Hybrid search's switches and its state (0052; design §13.1), each change audited:
- *
- * - **For the organisation**, an admin's: on for an organisation made after 0052 ran, so a fresh install has it on
- *   wherever pgvector and an embedding model are there, and off for one that existed then, so an upgrade never
- *   switches it on (`HYBRID_DEFAULT`). Set on Settings and over MCP (`set_hybrid_search`, and a setup file applied
- *   over MCP: an admin's agent may switch it on, founder), each saying what it sends (`HYBRID_SENDS`).
- *   Off keeps the vectors already made, so switching it on again embeds only what changed.
- * - **For a space**, its managers': on by default. It decides what text goes to the embedding model, so it is set by
- *   a person on the space's settings and never by an agent (phase 3's question 4, as `ask_reads`). Off removes the
- *   space's vectors there and then.
- *
- * Whether hybrid search actually runs is the switch AND the vectors table (pgvector in the database) AND an embedding
- * model (through Admin's gateway): `hybridStatus` says which is missing, in a person's words. Library keeps no AI
- * budget: the gateway's limits bound the spend.
+ * The organisation's switch is an admin's: on for a new organisation, off for one that existed before the
+ * feature, so an upgrade never switches it on. A space's is set by a person, never an agent, since it
+ * decides what text goes to the embedding model.
  */
 import { and, eq, sql } from "drizzle-orm";
 import { requireSpaceRight, type Viewer } from "@/lib/spaces/access";
@@ -21,18 +10,14 @@ import { audit, searchEmbedStatus, searchSettings, spaces, users } from "@/lib/d
 import { newId } from "@/lib/ids";
 import { libraryEmbedder, type AiMode, type LibraryEmbedder } from "@/lib/ai/embedder";
 
-/**
- * The organisation's switch where an admin has not set it (D6, rule 3): on for an organisation made after 0052 ran (a
- * fresh install's), off for one that existed then, so an upgrade never switches it on. SQL, for the queries that ask
- * it of every organisation at once; `o` is `organisations`.
- */
+/** `o` is `organisations`. On for one made after 0052 ran, so an upgrade never switches it on. */
 export const HYBRID_DEFAULT = sql`(o.created_at >= coalesce((SELECT applied_at FROM schema_migrations WHERE name = '0052_hybrid_search.sql'), '-infinity'::timestamptz))`;
 
-export class HybridSettingRefused extends Error {}
+class HybridSettingRefused extends Error {}
 
 export type HybridState = "on" | "off" | "no-extension" | "no-embed-model";
 
-/** What each state means, in words a person reads; never a variable's name (den gate G4). */
+/** What each state means, in words a person reads; never a variable's name. */
 export const HYBRID_WORDS: Record<HybridState, string> = {
   on: "Search ranks pages by the words searched for and by what they mean, together.",
   off: "Search ranks pages by the words searched for alone.",
@@ -43,26 +28,19 @@ export const HYBRID_WORDS: Record<HybridState, string> = {
 };
 
 /**
- * What switching it on for the organisation sends, and where (./embed.ts' candidates, ./chunks.ts, ./hybrid.ts'
- * query vector, lib/ai/embedder.ts): said by `set_hybrid_search`, by a setup that switches it on, and beside the switch
- * on Settings, Search, so an admin's agent switching it on (founder), or an admin, does so knowing.
+ * Whoever switches it on, an admin's agent included, must be told this. Keep it true to what ./embed.ts
+ * and ./hybrid.ts send.
  */
 export const HYBRID_SENDS =
   "While it is on, the text of each page (an uploaded file's extracted text too), section by section, in every space not switched off for it, confidential pages and personal spaces included, " +
   "is sent through Foxden Admin's gateway to the embedding provider Admin names, and so is each search made on Search or by an agent. " +
   "Pages in the trash and credential-flagged versions are never sent.";
 
-/**
- * The same, as Settings, Search says it to a person: what goes where, without the gateway's or the model's names.
- * `HYBRID_SENDS` stays the words a tool and a setup file answer with, which name both.
- */
+/** `HYBRID_SENDS` for a person, without the gateway's or the model's names. */
 export const HYBRID_SENDS_SCREEN =
   "While it is on, the text of each page (an uploaded file's text too), section by section, in every space not switched off for it, confidential pages and personal spaces included, " +
   "is sent through Foxden Admin to the AI service it uses, and so is each search made on Search or by an agent. " +
   "Pages in the trash, and versions that look as if they hold a password or a key, are never sent.";
-
-/** What a space switched off says, where its managers' switch would be. */
-export const HYBRID_SPACE_OFF_WORDS = "This space's pages are found by the words searched for alone, and never sent to the embedding model.";
 
 let vectorsCache: { ready: boolean; at: number } | null = null;
 
@@ -82,7 +60,6 @@ export async function hybridOn(db: DbOrTx, organisationId: string): Promise<bool
   return row?.on ?? false;
 }
 
-/** Switches hybrid search on or off for the admin's organisation, audited. Unchanged writes nothing. Answers whether it changed. */
 export async function setHybridOn(db: DbOrTx, admin: Viewer, on: boolean): Promise<boolean> {
   if (admin.role !== "admin") throw new HybridSettingRefused("Only a manager can switch hybrid search on or off.");
   return db.transaction(async (tx) => {
@@ -109,8 +86,8 @@ export async function forgetVectors(tx: DbOrTx, of: { pageId: string } | { space
 }
 
 /**
- * Keeps a space's pages out of the embedder, or lets them in. Its managers' (a personal space's owner too), never an
- * agent's, under the space's row lock. Off removes the space's vectors in the same transaction. Answers whether it changed.
+ * Its managers', never an agent's, under the space's row lock. Off removes the space's vectors in the same
+ * transaction.
  */
 export async function setSpaceHybrid(db: DbOrTx, viewer: Viewer, spaceId: string, on: boolean): Promise<boolean> {
   return db.transaction(async (tx) => {
@@ -126,11 +103,7 @@ export async function setSpaceHybrid(db: DbOrTx, viewer: Viewer, spaceId: string
   });
 }
 
-/**
- * The model this organisation's vectors are being made with: the embedder's own name for it where it gives one (a
- * test's stand-in), else the one Admin's gateway answered with last (`search_embed_status.model`). A page whose vectors came from another model is
- * made again.
- */
+/** A page whose vectors came from another model is made again. */
 export async function currentModel(db: DbOrTx, organisationId: string, boxModel: string | null): Promise<string | null> {
   if (boxModel) return boxModel;
   const [row] = await db.select({ model: searchEmbedStatus.model }).from(searchEmbedStatus).where(eq(searchEmbedStatus.organisationId, organisationId));
@@ -157,10 +130,7 @@ export const embedNotServed = (code: string): boolean => /not_configured|no_key/
 export const HYBRID_NOT_SERVED_WORDS =
   "Search ranks pages by the words searched for alone: searching by meaning needs AI, and Foxden Admin has no AI set up to prepare pages yet. Whoever looks after the server sets it up there.";
 
-/**
- * Pure: the state from the switch, the vectors table, the embedder, and its last refusal. A refusal saying Admin has
- * nothing to embed with is the same as no embedding model: nothing is on its way until the server is set up.
- */
+/** A refusal saying Admin has nothing to embed with is the same as no embedding model. */
 export function hybridState(at: { on: boolean; vectors: boolean; configured: boolean; lastError: string | null }): { state: HybridState; words: string } {
   if (!at.on) return { state: "off", words: HYBRID_WORDS.off };
   if (!at.vectors) return { state: "no-extension", words: HYBRID_WORDS["no-extension"] };

@@ -1,20 +1,12 @@
 #!/usr/bin/env node
 /**
- * The runtime login, `fennec_app`: what the app, the worker and the MCP server connect as on a real deployment. It
- * owns nothing, so it cannot alter or drop the schema, empty a table, switch a trigger off or create in `public`; it
- * reads and writes rows, uses sequences and runs functions (pg_trgm's `similarity` and `%` included: the extension is
- * created by the owner in migration 0055, so its functions sit in `public` and the role only executes them).
+ * The runtime login, `fennec_app`: what the app and the worker connect as on a real deployment. It owns
+ * nothing, so it cannot change the schema.
+ * Made right after the migrations (`db-migrate.mjs`, when `FENNEC_DB_APP_PASSWORD` is set), so a restore
+ * gets its grants back too. Not a migration: the password belongs to the box. Each run re-asserts the
+ * attributes and grants, so a role widened by hand is narrowed back.
+ * Run alone, it repairs a database restored from a dump taken before the role existed:
  *
- * Made by the owner right after the migrations (`db-migrate.mjs`, when `FENNEC_DB_APP_PASSWORD` is set), so a restore
- * (`deploy/restore.sh`, whose `up -d` re-runs the migrate one-shot) gets its grants back too. A script step, not a
- * migration: the password belongs to the box. Idempotent; each run sets the password again and re-asserts the
- * attributes and grants, so a role someone widened by hand is narrowed back and a table a migration added reaches it.
- *
- * The work is the suite's `packages/shared/src/db/roles.mjs` (Cape's pattern, generalised); this file holds what is
- * Fennec's own: the options below. Plain JS under bare node, beside db-migrate.mjs in the image.
- *
- * Run alone, it does the role and nothing else (no migration, no bootstrap): the repair for a database restored from
- * a dump taken before the role existed (an updater rollback over the first update that brought it):
  *   DATABASE_URL=<owner url> FENNEC_DB_APP_PASSWORD=... node scripts/runtime-role.mjs
  */
 import { pathToFileURL } from "node:url";
@@ -22,10 +14,9 @@ import { ensureGrants, ensureRoles } from "../packages/shared/src/db/roles.mjs";
 
 export const FENNEC_RUNTIME_ROLE = Object.freeze({
   product: "fennec",
-  // Three processes hold a pool each (app, worker, mcp): `max: 10` for pages and writes plus the report engine's
-  // `max: 3` (src/db/client.ts), 39 at most, and a `docker compose exec app` script or two on top. A runtime role is
-  // never unlimited (suite database plan §7.1); 60 leaves the owner (migrate, backups, the updater's snapshot) room
-  // under Postgres' default 100.
+  // Up to three processes hold a pool each: `max: 10` plus the report engine's `max: 3` (src/db/client.ts),
+  // 39 at most, and a script or two on top. Never unlimited: 60 leaves the owner room under Postgres'
+  // default 100.
   connectionLimit: 60,
   // The migration ledger is the owner's: nothing at runtime writes it.
   revokes: [{ tables: ["schema_migrations"], privileges: ["INSERT", "UPDATE", "DELETE"] }],

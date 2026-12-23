@@ -3,40 +3,35 @@ import type { DbOrTx } from "@/db/client";
 import { contacts, users } from "@/db/schema";
 import { features } from "@/config/env";
 import { normalizePhone } from "@/common/normalize";
+import { blockedNumbers } from "./blocked-numbers";
 import { cloudtalkBasicAuth, findAgentIdByEmail, makeCall } from "./cloudtalk";
 
 /**
- * Click-to-call orchestration. The client says "call this contact's <field>" (or
- * names one of the contact's numbers, which must match one on the record); the
- * server reads the actual number off the contact (never a client-supplied number
- * — so a crafted request can't dial an arbitrary line through the rep's CloudTalk),
- * enforces Do-Not-Call server-side, normalizes to E.164, and rings via CloudTalk.
- *
- * `not_configured` / `no_agent` are the two "fall back to the ct+tel: desktop
- * link" outcomes (the API path isn't available for this rep); everything else is
- * either a real call or a state the rep should see (offline / busy / DNC).
+ * The client names a field, or a number that must match one on the record; the server reads the number off
+ * the contact, so a crafted request cannot dial an arbitrary line. Do Not Call is enforced here.
+ * `not_configured` and `no_agent` mean fall back to the ct+tel: desktop link; every other outcome is a
+ * real call or a state the rep should see.
  */
 
-/** The three phone columns a contact carries — whitelisted, so only these dial. */
+/** Whitelisted, so only these dial. */
 export const CALLABLE_FIELDS = ["phone", "directPhone", "hqPhone"] as const;
 export type CallableField = (typeof CALLABLE_FIELDS)[number];
 
 /**
- * The numbers a person can be rung on, best first — the mobile, the direct line,
- * then the switchboard — each normalised as it would be dialled. Nothing at all
- * for a Do-Not-Call contact. The server still re-checks when a call is placed;
- * this decides what is offered.
+ * Best first: the mobile, the direct line, then the switchboard. Nothing for a Do Not Call contact, and
+ * never a number in `blocked`. This decides what is offered; the server checks again when a call is
+ * placed.
  */
 export function callableNumbers(contact: {
   phone: string | null;
   directPhone: string | null;
   hqPhone: string | null;
   doNotCall: boolean;
-}): Array<{ field: CallableField; e164: string }> {
+}, blocked: ReadonlySet<string>): Array<{ field: CallableField; e164: string }> {
   if (contact.doNotCall) return [];
   return CALLABLE_FIELDS.flatMap((field) => {
     const e164 = normalizePhone(contact[field]);
-    return e164 ? [{ field, e164 }] : [];
+    return e164 && !blocked.has(e164) ? [{ field, e164 }] : [];
   });
 }
 
@@ -60,9 +55,8 @@ export type StartCallResult =
     };
 
 /**
- * Whether the API click-to-call path is usable for a user — the feature is
- * configured AND they've set their CloudTalk agent id. When false the UI renders
- * the ct+tel: desktop-app link instead of the ring-me button.
+ * The feature is configured and the user has a CloudTalk agent id. When false the UI draws the ct+tel:
+ * desktop link.
  */
 export async function cloudtalkApiReady(db: DbOrTx, userId: string): Promise<boolean> {
   if (!features.cloudtalkCall()) return false;
@@ -80,11 +74,8 @@ type CallDecision =
   | { action: "fallback"; reason: "not_configured" | "no_agent" };
 
 /**
- * Pure call policy — Do-Not-Call is checked FIRST (it's the hard flag; nothing
- * dials past it), then the number must exist and normalize, then the API must be
- * configured and the rep must have an agent id. `refuse` = don't call; `fallback`
- * = the API path isn't available, so the UI opens the ct+tel: desktop link. Kept
- * pure and separate so the ordering is locked by a test.
+ * Pure. Do Not Call must be checked first: nothing dials past it. `fallback` means the UI opens the
+ * ct+tel: desktop link.
  */
 export function decideCall(input: {
   doNotCall: boolean;
@@ -102,10 +93,8 @@ export function decideCall(input: {
 }
 
 /**
- * Which of the contact's numbers a request means: the `field` it names, or a raw
- * `number` that must be one of the contact's own (compared as E.164), or both if
- * they agree. Nothing named is the mobile. A number that is not on the record is
- * refused, never dialled: that is the rule at the top of this file.
+ * The `field` named, or a `number` that must be one of the contact's own (compared as E.164), or both if
+ * they agree. Nothing named is the mobile. A number that is not on the record is refused, never dialled.
  */
 export function pickNumber(
   contact: Record<CallableField, string | null>,
@@ -136,11 +125,13 @@ export async function startCall(
     .where(eq(contacts.id, input.contactId))
     .limit(1);
   if (!contact) return { ok: false, reason: "no_number" };
-  // Do-Not-Call refuses every number, so it answers before which-number does.
+  // Do Not Call refuses every number, so it answers before which number does.
   if (contact.doNotCall) return { ok: false, reason: "do_not_call" };
   const pick = pickNumber(contact, { field: named, number: input.number });
   if ("refuse" in pick) return { ok: false, reason: pick.refuse };
   const { field } = pick;
+  // The number itself may be refused, whoever holds it.
+  if ((await blockedNumbers(db, [contact[field]])).size) return { ok: false, reason: "do_not_call" };
 
   const [u] = await db
     .select({ agentId: users.cloudtalkAgentId, email: users.email })
@@ -148,9 +139,7 @@ export async function startCall(
     .where(eq(users.id, input.actorUserId))
     .limit(1);
 
-  // No Agent ID saved yet: find this person's CloudTalk agent by their email
-  // and keep it, so nobody has to type it into Settings before their first call
-  // (Bastian: a call placed as him failed with "no_agent").
+  // No Agent ID saved yet: find this person's CloudTalk agent by their email and keep it.
   if (u && !u.agentId && features.cloudtalkCall()) {
     const auth = cloudtalkBasicAuth();
     const found = auth ? await findAgentIdByEmail(u.email, auth) : null;
@@ -169,7 +158,7 @@ export async function startCall(
   if (decision.action !== "dial") return { ok: false, reason: decision.reason };
 
   const auth = cloudtalkBasicAuth();
-  if (!auth) return { ok: false, reason: "not_configured" }; // defensive: config raced away
+  if (!auth) return { ok: false, reason: "not_configured" };
   const res = await makeCall({ agentId: u!.agentId!, calleeNumber: decision.e164, auth });
   if (res.status === "ok") return { ok: true, dialled: { field, number: decision.e164 } };
   return { ok: false, reason: res.status, detail: res.detail };

@@ -8,9 +8,7 @@
 # This manifest describes the self-hosted install the suite CLI performs,
 # which runs Culpeo and nothing else. Codefox's own instance (/opt/communications
 # on the fleet box, agent.codefox.ai) is this same install, rolled by
-# communications-deploy.yml. NOT the Acme University demo: that is /opt/acme-poc, its
-# compose file comes from the clients repo, and the workflow only moves its
-# image.
+# communications-deploy.yml.
 
 id: communications
 name: Culpeo
@@ -27,10 +25,19 @@ stack:
   nameSource: manifest
   composeFiles:
     - docker-compose.deploy.yml
-  # The updater sidecar (packages/updater) — what `foxden update` drives.
-  profiles:
-    - updater
+  # No updater profile: the box has one updater (/opt/foxden-updater), not one per stack.
+  profiles: []
+  # Removed by `foxden update` before the build is applied (src/stack/retire.ts): behind the `worker` profile since Dec 2026: the app runs the worker (WORKER_IN_APP=1); a box that turned the profile on gets it back from the box updater's `up -d`.
+  retiredServices:
+    - worker
   overlays: []
+  # The box's one Postgres (packages/postgres/box): `init` gives the product a database there and puts this overlay
+  # last in COMPOSE_FILE with BOX_POSTGRES=foxden-postgres. The names are the overlay's UPDATER_SNAPSHOT's.
+  boxPostgres:
+    overlay: deploy/shared-db.compose.yml
+    tenant: communications
+    database: communications
+    owner: communications
 
 sizing:
   # db + app + worker, the same shape as Pampas and no published sizing table
@@ -41,7 +48,10 @@ sizing:
     - id: baseline
       vcpu: 2
       ramGb: 4
-      diskGb: 40
+      diskGb: 30
+      # Beside another product [ESTIMATE]: the app with its worker loops inside (the worker measured 150 to 220 MiB as
+      # its own container, 2 Dec 2026), one assistance request at a time.
+      adds: { vcpu: 0.25, ramGb: 0.5, diskGb: 6 }
   headroomGb: 1.0
 
 # Loopback-only app (127.0.0.1:3024->3000) behind the shared ingress — no host
@@ -69,7 +79,7 @@ images:
   registryEnv: COMMUNICATIONS_REGISTRY
   default: ghcr.io/codefox-technologies/foxden-suite
   # One image, two services (app and worker run the same codefox-culpeo). The
-  # updater sidecar is the suite's, published at the same commit.
+  # box updater is the suite's, published at the same commit.
   repos:
     - codefox-culpeo
     - codefox-updater
@@ -129,14 +139,17 @@ migrate:
   # overrides it, so here the one-shot is the only migration path.
   service: migrate
 
-# The suite's updater sidecar (packages/updater; the `updater` service in
-# docker-compose.deploy.yml). No urlEnv: Culpeo has no in-app update screen.
-# The sidecar's `up -d` runs `migrate` before app and worker start, and a
+# This product's row in the box's one updater (packages/updater; /opt/foxden-updater/apps/<appId>.env). No urlEnv: Culpeo has no in-app update screen.
+# The updater's `up -d` runs `migrate` before app and worker start, and a
 # failed migration or health gate puts the dump back.
 updater:
-  container: updater
   secretEnv: UPDATER_SECRET
   appId: communications-updater
+  snapshot: pg:db
+  healthUrl: http://app:3000/api/healthz
+  image: codefox-culpeo
+  registryEnv: COMMUNICATIONS_REGISTRY
+  healthyServices: [app]
 
 # Outbound email (R12). Off unless the operator fills the Resend pair — the
 # reply-notification email that reopens a visitor's conversation is the only
@@ -147,7 +160,6 @@ updater:
 # webhook back.
 email:
   used: true
-  optional: true
   sendingDomainEnv: COMMUNICATIONS_EMAIL_FROM
   resendApiKeyEnv: COMMUNICATIONS_RESEND_API_KEY
   fromEnv: COMMUNICATIONS_EMAIL_FROM
@@ -216,7 +228,7 @@ env:
   # change in Settings survives a restart and is not re-overwritten by the env.
   - key: SLACK_BOT_TOKEN
     kind: prompted
-    prompt: "Slack bot token (blank = connect in Settings later)"
+    prompt: "Slack bot token (blank = connect in Culpeo later)"
     answerKey: slackBotToken
     secret: true
     optional: true
@@ -237,21 +249,24 @@ env:
     secret: true
     optional: true
 
-  # --- fixed: the sidecar's profile, on for every install.
+  # --- fixed: no profile (the updater is the box's, not this stack's).
   - key: COMPOSE_PROFILES
     kind: fixed
-    value: "updater"
+    value: ""
 
   # --- the version pin (both services are `codefox-culpeo:${TAG:-latest}`),
-  # the compose file, the sidecar's tunables and the apex: the suite's rows,
+  # the compose file, the updater's tunables and the apex: the suite's rows,
   # spelled out once in _shared.yaml.
   - shared: tag-pin
   - shared: compose-file
+  - shared: box-postgres
   - shared: updater-knobs
   - shared: apex
 
 # Operator-tunable — the CLI reads and writes none of these.
 unmanaged:
+  # Where the background worker runs (compose default 0: the `worker` service; 1 runs it inside the app, with the service stopped).
+  - WORKER_IN_APP
   # Codefox Admin's assistance gateway: origin + the secret Admin mints as
   # FEED_SECRET_COMMUNICATIONS. Set together, all AI goes through Admin, which
   # chooses the models, holds the key and sets the limits; unset, AI is off.
@@ -297,6 +312,9 @@ unmanaged:
   - PAMPAS_ORIGIN
   - CAPE_ORIGIN
   - LIBRARY_ORIGIN
+  # Growth's origin (growth.<apex>, or what `init` writes when they share a box): the app switcher's tile.
+  - GROWTH_ORIGIN
+  - SECHURA_ORIGIN
   # Library keeps this product's files: with
   # LIBRARY_ORIGIN, every file is stored there. Written by `foxden link set`.
   - LIBRARY_FILES_SECRET
@@ -305,12 +323,24 @@ unmanaged:
   # init` / `foxden link set`, communications->fennec); Fennec is found by
   # FENNEC_ORIGIN above. Off until set.
   - CULPEO_FENNEC_SECRET
+  # Sechura: a conversation becomes work on a board, and says when it is finished.
+  # The communications->sechura secret; Sechura is SECHURA_ORIGIN above.
+  - CULPEO_SECHURA_SECRET
+  # Growth's outreach: approved WhatsApp templates sent from this number for a
+  # sequence, and what came back told to Growth; a mention handed to support, and
+  # whether support is talking to someone. The growth->communications
+  # secret, written from the box key with Growth's; Growth is GROWTH_ORIGIN above.
+  - GROWTH_CULPEO_SECRET
   # Reply emails: the pair that lets a visitor who left an address be told a
   # reply is waiting. Both or neither — with one half set the chat never asks
   # for an address, which looks like a product decision rather than a
   # half-configured box. The manifest's `email:` block reads them.
   - COMMUNICATIONS_RESEND_API_KEY
   - COMMUNICATIONS_EMAIL_FROM
+  # Email as a way in: the receiving domain (its MX records at Mailgun) and
+  # Mailgun's webhook signing key. Both or neither.
+  - COMMUNICATIONS_INBOUND_EMAIL_DOMAIN
+  - COMMUNICATIONS_MAILGUN_SIGNING_KEY
   # Backups (read on the box by deploy/backup.sh, never by the app). Declared
   # because `foxden init` seeds BACKUP_PASSPHRASE_FILE for every product and
   # the hand-over screen offers `foxden config set BACKUP_RCLONE_REMOTE` —

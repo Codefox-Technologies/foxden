@@ -4,8 +4,10 @@ import { cspExtras, headPolicyForKey } from "@/lib/head-html/service";
 import { captchaKeys } from "@/lib/anti-spam/captcha-keys";
 import { REQUEST_PATH_HEADER, requestPathOf } from "@codefox/shared/auth/return-path.ts";
 import { securityHeaderMap } from "@codefox/shared/http/security-headers.mjs";
+import { originFor, withMovedSuiteOrigins } from "@codefox/shared/apps/registry.ts";
 const base = new URL(process.env.BASE_URL ?? "http://localhost:3000");
 const formsOrigin = new URL(process.env.FORMS_ORIGIN ?? base.toString());
+const shared = originFor("pampas", { CODEFOX_APEX: process.env.CODEFOX_APEX });
 
 type CspExtraParts = { script: string; connect: string; img: string };
 type HeadPolicy = Awaited<ReturnType<typeof headPolicyForKey>>;
@@ -31,9 +33,8 @@ function formKeyFromPath(pathname: string): string | null {
 }
 
 /**
- * The captcha provider whose widget the hosted page loads: the server's keys, else the ones saved in Settings
- * (`captchaKeys`, which answers from memory). Reading only CAPTCHA_PROVIDER left a provider saved in Settings
- * out of the CSP, so its widget was refused and every submission failed the captcha check.
+ * Reading only CAPTCHA_PROVIDER would leave a provider saved in Settings out of the CSP, and every submission would
+ * fail the captcha check.
  */
 async function captchaProvider(): Promise<string | undefined> {
   if (process.env.CAPTCHA_PROVIDER) return process.env.CAPTCHA_PROVIDER;
@@ -60,18 +61,9 @@ async function cachedHeadPolicy(key: string): Promise<HeadPolicy> {
   }
 }
 
-/**
- * Which sites may frame this page.
- *
- * `'none'` for every form that has not named an origin, which is every form
- * today — the hosted surface is not framed by default and that does not change.
- * A form that HAS named origins (the same allow list the React embed uses; see
- * `headPolicyForKey`) permits exactly those, which is what lets the Fennec
- * partner portal render the referral form on its own page without bouncing a
- * signed-in partner to a second brand.
- */
 function frameAncestors(embedOrigins: readonly string[] | undefined): string {
-  const origins = (embedOrigins ?? []).filter((o) => /^https?:\/\/[^\s;']+$/.test(o));
+  // A suite app named by its shared address (Fennec's partner portal) frames it from its own once the Foxden has moved.
+  const origins = withMovedSuiteOrigins(embedOrigins ?? [], process.env).filter((o) => /^https?:\/\/[^\s;']+$/.test(o));
   return origins.length > 0 ? origins.join(" ") : "'none'";
 }
 
@@ -92,7 +84,7 @@ export function hostedCsp(
 export async function proxy(req: NextRequest) {
   const host = req.headers.get("host");
   const pathname = req.nextUrl.pathname;
-  const decision = routeDecision(host, pathname, base.host, formsOrigin.host);
+  const decision = routeDecision(host, pathname, base.host, formsOrigin.host, shared && new URL(shared).host);
   if (decision.kind === "421") return new NextResponse(null, { status: 421 });
   if (decision.kind === "redirect") {
     const target = decision.to === "base" ? base : formsOrigin;
@@ -107,15 +99,11 @@ export async function proxy(req: NextRequest) {
   }
   const isRespondent = decision.surface === "respondent";
 
-  // Hosted pages need their own nonce so Next's own inline RSC hydration bootstrap
-  // scripts (framework-injected, not third-party) still run under `script-src 'self'`
-  // with no `'unsafe-inline'`. Next only picks a nonce up from the CSP header on the
-  // REQUEST (see next/dist/server/app-render/get-script-nonce-from-header.js), so the
-  // header has to be forwarded via `request.headers`, not just set on the response.
-  //
-  // Every request also carries its own path to the page guard, which cannot
-  // read its URL and needs it for `/login?next=`. `set`, so a value the browser
-  // sent under that name never survives.
+  // Hosted pages need a nonce so Next's own inline hydration scripts run under `script-src 'self'`. Next only
+  // picks a nonce up from the CSP header on the request, so it is forwarded via `request.headers`, not just set
+  // on the response.
+  // Every request also carries its own path to the page guard, for `/login?next=`. `set`, so a value the browser sent
+  // under that name never survives.
   const requestHeaders = new Headers(req.headers);
   requestHeaders.set(REQUEST_PATH_HEADER, requestPathOf(req.nextUrl));
   let csp: string | undefined;

@@ -5,10 +5,8 @@ export interface CodeSpan {
 }
 
 /**
- * A sentence with its `code spans` marked by backticks, as the suite writes a setup fix
- * ("run `foxden email set`") in `packages/shared/src/contracts/config-state.ts`, split into runs.
- * An unpaired backtick stays text, so a stray one never swallows the rest of the sentence, and an
- * empty pair (two backticks with nothing between) is dropped rather than drawn as an empty chip.
+ * A sentence with `code spans` marked by backticks, split into runs. An unpaired backtick stays text, so it never
+ * swallows the rest; an empty pair is dropped.
  */
 export function codeSpans(text: string): CodeSpan[] {
   const parts = text.split('`');

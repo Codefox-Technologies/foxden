@@ -12,6 +12,7 @@ import { reclassifyConnectedVoicemail } from "@/modules/leads/call-outcomes";
 import { callOutcomeWords } from "@/modules/settings/option-lists";
 import { moveLeadForCall } from "@/modules/leads/outreach";
 import { sweepNotRecorded } from "@/modules/meetings/service";
+import { sweepNurtureAuto } from "@/modules/leads/nurture";
 import { sttConfigFromEnv, transcribeAudioUrl } from "@/modules/calls/transcription";
 import { redriveUntranscribedCalls } from "@/modules/calls/backfill";
 import { relinkUnmatchedCalls } from "@/modules/calls/relink";
@@ -21,28 +22,25 @@ import { cloudtalkBasicAuth } from "@/modules/calls/cloudtalk";
 import { fennecGatewayClient } from "@/modules/llm/gateway-node";
 import { sendProposalPush } from "@/modules/deals/proposals";
 import { enrichContact } from "@/modules/integrations/lusha/service";
+import { runDealDates } from "@/modules/deals/date-rules";
 import { runDealHealth } from "@/modules/deals/health";
 import type { LeasedJob } from "@/modules/jobs/service";
 import { markEmailFailed, markEmailSent } from "@/modules/messaging/service";
 import { unsubscribeHeaders } from "@/modules/messaging/unsubscribe";
 import { sendMail } from "@/modules/messaging/transport";
-import { tickSequences } from "@/modules/sequences/service";
+import { endSequences } from "@/modules/sequences/ended";
 import { scanOverdueTasks, scanTaskReminders, sendTaskDigest } from "@/modules/tasks/service";
-import { recomputeCampaignProspect } from "@/modules/acquisition/service";
-import { releaseQueuedProspects } from "@/modules/acquisition/lifecycle";
 import { fetchCallTranscript } from "@/modules/calls/transcript";
-import { cleanupAcquisitionData, scanAcquisitionHealth } from "@/modules/acquisition/maintenance";
-import { collectFirstPartyEngagementSignals } from "@/modules/acquisition/signal-ingestion";
+import { cleanupAcquisitionData } from "@/modules/acquisition/maintenance";
 import { enqueueJob } from "@/modules/jobs/service";
 import { refreshContactPhotos } from "@/modules/contact-photos/service";
 import { refreshBrandKit } from "@/modules/brand-kit/service";
 import { getSettings } from "@/modules/settings/registry";
-import { backfillContactHistory, runAutoSync } from "@/modules/integrations/google/auto-sync";
-import { backfillMicrosoftContact, runMicrosoftAutoSync } from "@/modules/integrations/microsoft/sync";
+import { backfillContactHistory, runAutoSync, syncPersonFromArctic } from "@/modules/integrations/google/auto-sync";
+import { backfillMicrosoftContact, runMicrosoftAutoSync, syncOutlookPersonFromArctic } from "@/modules/integrations/microsoft/sync";
 import { sendPulseEvent } from "@/modules/pulse/handoff";
 import { deliverCompanyEvent } from "@/modules/library/events";
 import { deliverDocumentMove } from "@/modules/library/move-documents";
-import { fileDocumentVersion } from "@/modules/library/filing";
 
 let vapidConfigured = false;
 function ensureVapid(): void {
@@ -368,6 +366,7 @@ async function handleReferralAlert(payload: Record<string, unknown>): Promise<vo
  */
 async function handleMissedCallPush(payload: Record<string, unknown>): Promise<void> {
   const externalNumber = String(payload.externalNumber ?? "");
+  if (payload.waitingIn === "cape") return handleCapeMissedCallNotice(payload);
   const taskId = String(payload.taskId ?? "");
   if (!externalNumber || !taskId) return;
   const { recentAttemptsFrom } = await import("@/modules/calls/repeat-callers");
@@ -394,6 +393,28 @@ async function handleMissedCallPush(payload: Record<string, unknown>): Promise<v
   console.log(`[worker] call.missed_push notified for ${externalNumber}`);
 }
 
+/**
+ * A missed call that waits in Cape's Follow-ups (`tellOwnerCapeHasIt`): no task here, so the notice opens the person,
+ * where Fennec says who in Cape has it. Only the person whose caller it is, and nobody when the rule tells nobody.
+ */
+async function handleCapeMissedCallNotice(payload: Record<string, unknown>): Promise<void> {
+  const contactId = String(payload.contactId ?? "");
+  const ownerId = String(payload.ownerId ?? "");
+  if (!contactId || !ownerId) return;
+  const { rescueContactName } = await import("@/modules/calls/rescue");
+  const { notifyUsers } = await import("@/modules/notifications/service");
+  const { notificationRule } = await import("@/modules/notifications/rules");
+  const { catalogue } = await import("@/common/catalogue");
+  const { DEFAULT_LEAD_NOUN } = await import("@/modules/leads/noun");
+  const t = catalogue("popups", { leadNoun: DEFAULT_LEAD_NOUN });
+  await db.transaction(async (tx) => {
+    const rule = await notificationRule(tx, "missed_call");
+    if (!rule.enabled || rule.audience === "nobody") return;
+    const caller = (await rescueContactName(tx, contactId)) ?? String(payload.externalNumber ?? "");
+    await notifyUsers(tx, [ownerId], { title: t("missedCall"), body: t("missedCallInCape", { caller }), url: `/contacts/${contactId}` });
+  });
+}
+
 /** Enrich one contact from Lusha (bulk-enrich fans these out, staggered to respect
  * the rate limit). On a rate-limit we throw so the outbox retries later rather than
  * hammering Lusha; every other outcome (filled, no-match, …) is terminal. */
@@ -407,6 +428,19 @@ async function handleLushaEnrich(payload: Record<string, unknown>): Promise<void
   }
   console.log(`[worker] lusha.enrich_contact ${contactId} → ${res.ok ? `filled ${res.filled.length}` : res.reason}`);
 }
+
+/** Kinds queued by an earlier build whose feature is gone: finished quietly rather than retried and reported. */
+const RETIRED_JOBS: ReadonlySet<string> = new Set([
+  "deal.predict",
+  "forecast.snapshot",
+  "insights.team_narrative",
+  "acquisition.score",
+  "acquisition.release_queued",
+  "acquisition.health_scan",
+  "acquisition.collect_first_party",
+  // A copy of a document filed in Library while documents lived here: with Library connected they live there.
+  "library.file",
+]);
 
 export async function dispatchJob(job: LeasedJob): Promise<void> {
   switch (job.kind) {
@@ -432,9 +466,6 @@ export async function dispatchJob(job: LeasedJob): Promise<void> {
       break;
     case "library.document_move":
       console.log(`[worker] library.document_move ${String(job.payload.documentId)} → ${await deliverDocumentMove(job.payload, db)}`);
-      break;
-    case "library.file":
-      console.log(`[worker] library.file ${String(job.payload.versionId)} → ${await fileDocumentVersion(job.payload, db)}`);
       break;
     case "webhook.process":
       await db.transaction((tx) => processDelivery(tx, String(job.payload.deliveryId)));
@@ -493,24 +524,39 @@ export async function dispatchJob(job: LeasedJob): Promise<void> {
       break;
     }
     case "sequence.tick":
-      await db.transaction((tx) => tickSequences(tx));
+      // A tick an older build queued. Fennec sends no sequence step: whoever is still in one is ended, with a line on their record.
+      await endSequences(db);
       break;
+    case "growth.sequence_enrol":
+    case "growth.sequence_stop": {
+      // NOT in a transaction: Growth's round trip sits in the middle. A refusal throws, and the outbox retries.
+      const { deliverToGrowth } = await import("@/modules/integrations/growth/sequences");
+      await deliverToGrowth(job.kind === "growth.sequence_enrol" ? "enrol" : "stop", job.id, job.payload);
+      break;
+    }
     case "people.sync_from_admin": {
-      const { changed, refused, reactivated } = await syncRolesFromAdmin(db);
-      if (changed || refused || reactivated) {
-        console.log(`[worker] people.sync_from_admin changed ${changed}, refused ${refused}, reactivated ${reactivated}`);
+      const { changed, refused, reactivated, deactivated = 0, kept = [] } = await syncRolesFromAdmin(db);
+      if (changed || refused || reactivated || deactivated || kept.length) {
+        console.log(`[worker] people.sync_from_admin changed ${changed}, refused ${refused}, reactivated ${reactivated}, switched off ${deactivated}, kept on as the last admin ${kept.length}`);
       }
       break;
     }
     case "notifications.sweep": {
-      const { sweepFeed } = await import("@/modules/notifications/feed");
-      const swept = await sweepFeed(db);
+      const { sweepNotices } = await import("@/modules/notifications/inbox");
+      const swept = await sweepNotices(db);
       if (swept) console.log(`[worker] notifications.sweep removed ${swept} bell row(s)`);
       break;
     }
     case "lead.rebook_sweep": {
       const swept = await sweepNotRecorded(db);
       if (swept.marked) console.log(`[worker] lead.rebook_sweep marked ${swept.marked} meeting(s) Not recorded`);
+      break;
+    }
+    case "lead.nurture_sweep": {
+      const swept = await sweepNurtureAuto(db);
+      if (swept.parked || swept.returned) {
+        console.log(`[worker] lead.nurture_sweep parked ${swept.parked}, returned ${swept.returned}`);
+      }
       break;
     }
     case "sla.scan":
@@ -522,61 +568,19 @@ export async function dispatchJob(job: LeasedJob): Promise<void> {
     case "task.digest":
       await db.transaction((tx) => sendTaskDigest(tx, String(job.payload.date ?? businessDateString())));
       break;
+    case "deal_dates.daily":
+      // The day it runs, not the day it was queued for: a job made up late must not call a past date near.
+      await db.transaction((tx) => runDealDates(tx, businessDateString()));
+      break;
     case "deal_health.nightly":
       await db.transaction((tx) => runDealHealth(tx, String(job.payload.date ?? businessDateString())));
       break;
-    case "forecast.snapshot": {
-      const { snapshotForecast } = await import("@/modules/reporting/service");
-      const wrote = await db.transaction((tx) => snapshotForecast(tx, String(job.payload.date ?? businessDateString())));
-      console.log(`[worker] forecast.snapshot locked ${wrote} month(s)`);
-      break;
-    }
-    case "insights.team_narrative": {
-      // NOT in a transaction: a gateway call happens between the reads and the
-      // write. Gated (no-op when the gateway is unconfigured).
-      const { generateTeamNarrative } = await import("@/modules/insights/service");
-      const result = await generateTeamNarrative(db, String(job.payload.date ?? businessDateString()));
-      if ("skipped" in result) {
-        console.log(`[worker] insights.team_narrative skipped: ${result.skipped}`);
-      }
-      break;
-    }
-    case "deal.predict": {
-      // NOT in a transaction: predictDeal makes an LLM gateway call between the
-      // context read and the prediction write. A transient gateway failure throws
-      // → the outbox retries (bounded); a no-op returns a skip reason.
-      const { predictDeal } = await import("@/modules/predictions/service");
-      const result = await predictDeal(db, String(job.payload.dealId));
-      if ("skipped" in result) {
-        console.log(`[worker] deal.predict ${job.payload.dealId} skipped: ${result.skipped}`);
-      }
-      break;
-    }
     case "engagement.recompute": {
       const { runEngagementRecompute } = await import("@/modules/integrations/google/engagement-job");
       const written = await db.transaction((tx) => runEngagementRecompute(tx));
       console.log(`[worker] engagement.recompute wrote ${written} company rows`);
-      if (features.module("acquisition")) {
-        await enqueueJob(
-          db,
-          "acquisition.collect_first_party",
-          {},
-          {
-            idempotencyKey: `acquisition-first-party:${businessDateString()}`,
-          },
-        );
-      }
       break;
     }
-    case "acquisition.score":
-      await db.transaction((tx) => recomputeCampaignProspect(tx, String(job.payload.campaignProspectId)));
-      break;
-    case "acquisition.release_queued":
-      await db.transaction((tx) => releaseQueuedProspects(tx));
-      break;
-    case "acquisition.health_scan":
-      await db.transaction((tx) => scanAcquisitionHealth(tx));
-      break;
     case "paper.prepare": {
       // NOT in a transaction: the Corsac call sits between the read and the
       // write, and a network wait must not hold one open.
@@ -628,11 +632,6 @@ export async function dispatchJob(job: LeasedJob): Promise<void> {
     case "acquisition.cleanup":
       await db.transaction((tx) => cleanupAcquisitionData(tx));
       break;
-    case "acquisition.collect_first_party": {
-      const written = await db.transaction((tx) => collectFirstPartyEngagementSignals(tx));
-      console.log(`[worker] acquisition.collect_first_party wrote ${written} signals`);
-      break;
-    }
     case "lusha.enrich_contact":
       await handleLushaEnrich(job.payload);
       break;
@@ -662,7 +661,7 @@ export async function dispatchJob(job: LeasedJob): Promise<void> {
       // and it is read when the job runs, so one queued before the switch went
       // off is skipped too. The jobs are still queued and drained as no-ops;
       // gate the enqueues if that traffic ever matters. Refresh,
-      // refresh_company_brand_kit and the logo backfill (manual) still read it.
+      // a company's Refresh button and the logo backfill (manual) still read it.
       let res: Awaited<ReturnType<typeof refreshBrandKit>> | null = null;
       if (job.payload.manual !== true && !s.brandKitAutoScrape) {
         console.log(`[worker] company.brand_kit ${companyId} → skipped: brand_kit_auto_scrape is off`);
@@ -707,6 +706,13 @@ export async function dispatchJob(job: LeasedJob): Promise<void> {
       );
       break;
     }
+    case "calendar.from_arctic": {
+      const userId = String(job.payload.userId);
+      const errors = [];
+      for (const sync of [syncPersonFromArctic, syncOutlookPersonFromArctic]) errors.push(...(await sync(userId)).errors);
+      if (errors.length) console.log(`[worker] calendar.from_arctic errors=${errors.map((e) => e.userId).join(",")}`);
+      break;
+    }
     case "microsoft.backfill_contact": {
       const contactId = String(job.payload.contactId);
       const s = await backfillMicrosoftContact(contactId);
@@ -714,6 +720,7 @@ export async function dispatchJob(job: LeasedJob): Promise<void> {
       break;
     }
     default:
+      if (RETIRED_JOBS.has(job.kind)) break;
       throw new Error(`Unknown job kind: ${job.kind}`);
   }
 }

@@ -1,0 +1,12 @@
+{
+  "source": "docs https://docs.joinmastodon.org/methods/statuses/#create (in_reply_to_id, Idempotency-Key kept up to 1 hour), read 2026-12-04",
+  "exchanges": [
+    {
+      "request": { "method": "POST", "url": "https://social.larkmoor-supply.example/api/v1/statuses", "bodyIncludes": ["\"in_reply_to_id\":\"113575000000000099\""], "headerIncludes": { "idempotency-key": "pst_1:sac_1:c:m1" } },
+      "response": {
+        "status": 200,
+        "body": { "id": "113575000000000123", "url": "https://social.larkmoor-supply.example/@larkmoor/113575000000000123", "created_at": "2026-12-11T09:00:07.000Z", "in_reply_to_id": "113575000000000099" }
+      }
+    }
+  ]
+}

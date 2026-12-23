@@ -1,53 +1,42 @@
 import type { CrmWriteLayer } from "../server";
-import { jsonContent } from "../tool-kit";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { jsonContent, needed } from "../tool-kit";
+import type { ToolServer as McpServer } from "../registry";
 import { z } from "zod/v3";
 
-/** Template writes (all-user). */
+/** All-user. */
 export function registerTemplateWrites(server: McpServer, write: CrmWriteLayer): void {
   server.registerTool(
-    "create_template",
+    "save_template",
     {
-      title: "Create email template",
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: true,
-        openWorldHint: false,
-      },
-      description: "Create an email template (HTML body). Slug is derived from the name if omitted.",
+      title: "Create or change an email template",
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      description:
+        "Create an email template (leave id out; brandId, name, subject and bodyHtml are needed) or change one by id: only " +
+        "what you send changes. A new one's slug is derived from the name if omitted; the slug and brand never change afterwards.",
       inputSchema: {
-        brandId: z.string().describe("Brand id (brd_…), from list_pipelines or list_brands"),
-        name: z.string().min(1).max(200),
+        id: z.string().optional().describe("Template id (tpl_…), from list_templates; leave out to create one"),
+        brandId: z.string().optional().describe("A new template's brand id (brd_…), from list_pipelines or list_brands"),
+        name: z.string().min(1).max(200).optional(),
         slug: z.string().max(200).optional(),
-        subject: z.string().min(1).max(300),
-        bodyHtml: z.string().max(100_000),
+        subject: z.string().min(1).max(300).optional(),
+        bodyHtml: z.string().max(100_000).optional().describe("The HTML body"),
         isActive: z.boolean().optional(),
       },
     },
-    async (args) => jsonContent(await write.createTemplate(args)),
-  );
-
-  server.registerTool(
-    "update_template",
-    {
-      title: "Update email template",
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: true,
-        openWorldHint: false,
-      },
-      description: "Patch an email template by id. Only the fields you pass change.",
-      inputSchema: {
-        id: z.string().describe("Template id (tpl_…), from list_templates"),
-        name: z.string().max(200).optional(),
-        subject: z.string().max(300).optional(),
-        bodyHtml: z.string().max(100_000).optional(),
-        isActive: z.boolean().optional(),
-      },
+    async (args) => {
+      const { id, brandId, slug, ...rest } = args;
+      if (id) return jsonContent(await write.updateTemplate({ id, ...rest }));
+      return jsonContent(
+        await write.createTemplate({
+          ...rest,
+          slug,
+          brandId: needed(brandId, "brandId"),
+          name: needed(rest.name, "name"),
+          subject: needed(rest.subject, "subject"),
+          bodyHtml: needed(rest.bodyHtml, "bodyHtml"),
+        }),
+      );
     },
-    async (args) => jsonContent(await write.updateTemplate(args)),
   );
 
   server.registerTool(

@@ -2,14 +2,11 @@ import { SignJWT, calculateJwkThumbprint, exportJWK, generateKeyPair } from "jos
 import { SUITE_MCP_TOKEN_TYP } from "@codefox/shared/mcp/suite-token.ts";
 
 /**
- * The `codefox` gateway's per-call token, for tests and the evaluation that drive /api/mcp (lib/mcp/auth.ts): since
- * it is the only credential the route accepts. `trustTestIssuer` makes Library trust a throwaway issuer
- * (`CODEFOX_AUTH_ISSUER`, and its JWKS answered through `globalThis.fetch`; every other fetch goes through untouched),
- * and answers a signer: each call is a fresh token for one user, as the gateway signs one per call (a token is single
- * use). Call it before anything reads the environment (env() parses once) or imports the route.
+ * Call `trustTestIssuer` before anything reads the environment (env() parses once) or imports the route. A
+ * token is single use, so the signer makes a fresh one per call.
  */
 
-export const TEST_SUITE_ISSUER = "https://auth.suite.test";
+const TEST_SUITE_ISSUER = "https://auth.suite.test";
 
 export type SuiteTokenSigner = (appUserId: string) => Promise<string>;
 

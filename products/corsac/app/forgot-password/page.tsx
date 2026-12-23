@@ -14,33 +14,24 @@ import { mailIsOff } from "@/lib/config/env";
 export const metadata: Metadata = { title: "Reset your password" };
 
 /**
- * Ask for a reset link, on the suite's sign-in card like /login and /invite;
- * the form posts to a route handler rather than a server
- * action so it gets the same `isSameOrigin` + per-IP guard the other two
- * unauthenticated credential endpoints have.
- *
- * The confirmation screen names no account: it is the SAME sentence whether
- * the address has an account or not, so this page cannot be used to find out
- * who is on the instance.
+ * The form posts to a route handler, not a server action, for its `isSameOrigin` and per-IP guard. The
+ * confirmation is the same sentence whether or not the address has an account, so this page cannot tell who is
+ * on the instance.
  */
 export default async function ForgotPasswordPage({
   searchParams,
 }: {
   searchParams: Promise<{ sent?: string }>;
 }) {
-  // No password door (the playground), so no password to reset: back to the way in there is.
   if (!signInDoors().password) redirect("/login");
-  // Somebody who is signed in does not need a link emailed to them. Gated on
-  // the same *allowed* session /login uses, deliberately: a user the console
-  // has revoked is exactly who might still need to reset a password, and they
-  // keep this page.
+  // Gated on the same allowed session /login uses: a user the console has revoked might still need to reset a
+  // password, and keeps this page.
   const user = await currentUser();
   if (user && (await decideAccess(user.id)).allow) redirect("/documents");
 
   const { sent } = await searchParams;
 
-  // No mail service: a reset link cannot reach anyone, so never ask for an address and then say "Check your
-  // email". This names no account either, only how the server is set up.
+  // No mail service: a reset link cannot arrive, so never ask for an address and then say "Check your email".
   if (mailIsOff()) {
     return (
       <SignInScreen
@@ -54,7 +45,6 @@ export default async function ForgotPasswordPage({
   }
 
   if (sent) {
-    // A status, not an intro: it is the answer to the form just sent.
     return (
       <SignInScreen
         anchor="top"

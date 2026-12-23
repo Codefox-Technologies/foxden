@@ -3,13 +3,8 @@ import { toCsv } from "@/modules/contacts/export";
 import type { PartnerLeadRow } from "./repository";
 
 /**
- * Serialize the partnership-leads bucket (as listed) to RFC-4180 CSV.
- *
- * Direct/HQ phone and LinkedIn ride along with Email and Phone for the same
- * reason as the sales-leads export: `listPartnerLeads` already joins them,
- * `public/partnership-leads-example.csv` advertises them as importable, and the
- * importer reads them back — so leaving them out handed operators less than the
- * template the CRM gives them.
+ * The columns must include every one the importer reads back (Direct and HQ phone, LinkedIn), as
+ * `public/partnership-leads-example.csv` lists them.
  */
 export function partnerLeadsToCsv(rows: PartnerLeadRow[]): string {
   const headers = [

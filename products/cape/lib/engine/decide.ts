@@ -25,11 +25,10 @@ export function canonicalResources<T extends { resourceId: string; kind: string 
   return [...rows].sort((a, b) => (rank[a.kind] ?? 99) - (rank[b.kind] ?? 99) || a.resourceId.localeCompare(b.resourceId));
 }
 
-/** OBS-16–19: a timing enum is not evidence. Unknown decision metadata has
- * no fact time; timed events must preserve their durable observation's time,
- * quality and bound. Local support is limited to a bounded node-journal fact
- * with an identified clock domain. Provider clock upgrades remain unsupported.
- * causedByObservationId retains source/clock/raw-evidence provenance. */
+/**
+ * A timing enum is not evidence: timed events must preserve their observation's time, quality and bound, and unknown
+ * decision metadata has no fact time. `causedByObservationId` keeps the provenance.
+ */
 async function validateEventTiming(tx: Tx, scope: Partial<typeof callEvents.$inferInsert>) {
   const quality = scope.timingQuality ?? "unknown";
   if (quality === "unknown") {
@@ -46,11 +45,9 @@ async function validateEventTiming(tx: Tx, scope: Partial<typeof callEvents.$inf
   if (quality === "provider-asserted" && scope.errorBoundMs != null) throw new Error("event_timing_evidence_invalid");
 }
 
-/** CMD-2 / REV-1: the sole decision-commit boundary, including sweeps and effects. */
 export async function decide<T>(owner: EngineLease, work: (decision: Decision) => Promise<T>): Promise<T> {
   return db.transaction(async (tx) => {
-    // This row lock lasts until COMMIT. Allocation order is therefore commit
-    // order even when another request is already waiting (06 ID-9).
+    // This row lock lasts until COMMIT, so allocation order is commit order even when another request is already waiting.
     await lockEngineLease(tx, owner);
     const [row] = await tx.insert(decisions).values({ id: newId("dcs"), leaderEpoch: owner.leaderEpoch }).returning();
     const revised = new Map<string, ResourceExpectation>();
@@ -80,9 +77,7 @@ export async function decide<T>(owner: EngineLease, work: (decision: Decision) =
         await validateEventTiming(tx, scope);
         await tx.insert(callEvents).values({ ...scope, id: newId("evt"), type, payload, decisionSeq: row.seq,
           leaderEpoch: owner.leaderEpoch, engineAppliedAt: sql`clock_timestamp()`, timingQuality: scope.timingQuality ?? "unknown", completeness: "observed" });
-        // CC-31: the bell's rows for this event, in this transaction (lib/notifications/notify.ts).
-        await notifyEvent(tx, type, payload, scope.interactionId ?? null);
-        // H14: a customer call's end, or its recording deleted, told to the suite in this transaction (lib/suite-events/calls.ts).
+        await notifyEvent(tx, type, payload);
         await announceCall(tx, type, payload, scope.interactionId ?? null);
       },
     };

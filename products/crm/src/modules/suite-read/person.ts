@@ -1,22 +1,13 @@
-import { eq } from "drizzle-orm";
-import { createReaderTokenVerifier, type ReaderTokenVerifier } from "@codefox/shared/auth/reader-token.ts";
-import type { SuiteReadOp } from "@codefox/shared/contracts/suite-graph.ts";
-import { codefoxAuthConfig } from "@/config/env";
-import { db } from "@/db/client";
+import { and, eq, isNull, sql } from "drizzle-orm";
+import { db, type DbOrTx } from "@/db/client";
 import { users } from "@/db/schema";
 import { decideAccess } from "@/modules/access/feed";
 
 /**
- * Who is reading, for the suite graph's `/api/suite/read` (Library phase 4):
- * the person a reader-bound token (`@codefox/shared/auth/reader-token.ts`)
- * names, resolved exactly as `createSuiteAwareAuthenticate` resolves the MCP
- * gateway's token. The token is verified for this product and for the
- * operation the body names, once; the person is found strictly by
- * `app_user_id`, never by email; and they must not be switched off here and
- * must be let in by Admin's access decision. Any refusal is null, which the
- * route answers as `unauthorized`, so Library sees nothing and never learns why.
- *
- * An agent identity is a Fennec user like any other and is resolved the same way.
+ * The person a reader-bound token names, resolved as the MCP gateway's token is: by `app_user_id`, never
+ * by email, not switched off here, and let in by Admin's access decision. The token itself is verified by
+ * `answerSuiteRead`. Any refusal is null, which the route answers as `unauthorized`, so Library never
+ * learns why.
  */
 
 export interface Reader {
@@ -25,40 +16,19 @@ export interface Reader {
   role: string;
 }
 
-interface ReaderResolverOptions {
-  /** CODEFOX_AUTH_ISSUER, or null while central sign-in is not configured. */
-  issuer: () => string | null;
-  findUser: (id: string) => Promise<{ id: string; role: string; disabledAt: Date | null } | null>;
-  /** Codefox Admin's access decision (`decideAccess(...).allow`). */
-  allowAccess: (userId: string) => Promise<boolean>;
-  fetchImpl?: typeof fetch;
+/** Null: unknown here, switched off, or denied by Admin's access decision. */
+export async function readerOf(appUserId: string): Promise<Reader | null> {
+  const [user] = await db.select({ id: users.id, role: users.role, disabledAt: users.disabledAt }).from(users).where(eq(users.id, appUserId)).limit(1);
+  if (!user || user.disabledAt) return null;
+  if (!(await decideAccess(user.id)).allow) return null;
+  return { userId: user.id, role: user.role };
 }
 
-function createReaderResolver(opts: ReaderResolverOptions): (bearer: string, op: SuiteReadOp) => Promise<Reader | null> {
-  // One verifier per process (per issuer): it holds the JWKS cache and the
-  // replay set, so a fresh one per request would forget every jti it saw.
-  let verifier: { issuer: string; verify: ReaderTokenVerifier } | null = null;
-
-  return async (bearer, op) => {
-    const issuer = opts.issuer();
-    if (!issuer) return null;
-    if (verifier?.issuer !== issuer) {
-      verifier = { issuer, verify: createReaderTokenVerifier({ issuer, appId: "fennec", fetchImpl: opts.fetchImpl }) };
-    }
-    const result = await verifier.verify(bearer, { op });
-    if (!result.ok) return null;
-
-    const user = await opts.findUser(result.claims.app_user_id);
-    if (!user || user.disabledAt) return null;
-    if (!(await opts.allowAccess(user.id))) return null;
-    return { userId: user.id, role: user.role };
-  };
+/**
+ * For a person another app names by address: known, not switched off, and let in by Admin's access
+ * decision.
+ */
+export async function mayReadByEmail(tx: DbOrTx, email: string): Promise<boolean> {
+  const [user] = await tx.select({ id: users.id }).from(users).where(and(sql`lower(${users.email}) = ${email.toLowerCase()}`, isNull(users.disabledAt))).limit(1);
+  return user ? (await decideAccess(user.id)).allow : false;
 }
-
-/** This instance's resolver: its database and Admin's access decision. */
-export const resolveReader = createReaderResolver({
-  issuer: () => codefoxAuthConfig()?.issuer ?? null,
-  findUser: async (id) =>
-    (await db.select({ id: users.id, role: users.role, disabledAt: users.disabledAt }).from(users).where(eq(users.id, id)).limit(1))[0] ?? null,
-  allowAccess: async (userId) => (await decideAccess(userId)).allow,
-});

@@ -4,6 +4,7 @@ import { PART_BYTES } from "@/lib/uploads/quotas";
 import { sessionForRequest } from "@/lib/recipients/session";
 import { checkOrigin, corsHeaders } from "@/lib/origins";
 import { clientIp, jsonError, rateLimitedResponse } from "@/lib/http";
+import { readCapped } from "@codefox/shared/http/body";
 import { rateLimitInfo } from "@codefox/shared/http/rate-limit";
 export const dynamic = "force-dynamic";
 
@@ -27,29 +28,11 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   if (Number.isFinite(contentLength) && contentLength > PART_BYTES) return jsonError("upload_part_size", 400, {}, h);
   if (!/^\d{1,4}$/.test(n) || Number(n) > 4999) return jsonError("upload_part_size", 400, {}, h);
   const token = req.headers.get("x-pampas-upload-token") ?? "";
-  // A body with no stated length (chunked, or an HTTP/2 hop) is read only up to the part size.
+  // A body with no stated length (chunked, or an HTTP/2 hop) is read only up to the part size: reading stops there and
+  // nothing past it is buffered.
   const bytes = await readCapped(req, PART_BYTES);
   if (bytes === null) return jsonError("upload_part_size", 400, {}, h);
-  const r = await acceptPart(id, token, Number(n), bytes, new Date(), await sessionForRequest(req));
+  const r = await acceptPart(id, token, Number(n), Buffer.from(bytes.buffer), new Date(), await sessionForRequest(req));
   if (!r.ok) return jsonError(r.code, UPLOAD_STATUS[r.code] ?? 400, {}, h);
   return NextResponse.json({ received: r.received, nextPart: r.nextPart }, { status: 200, headers: h });
-}
-
-/** The body, or null once it passes `cap` bytes (reading stops there; nothing past it is buffered). */
-async function readCapped(req: Request, cap: number): Promise<Buffer | null> {
-  if (!req.body) return Buffer.alloc(0);
-  const reader = req.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > cap) {
-      await reader.cancel().catch(() => {});
-      return null;
-    }
-    chunks.push(value);
-  }
-  return Buffer.concat(chunks, total);
 }

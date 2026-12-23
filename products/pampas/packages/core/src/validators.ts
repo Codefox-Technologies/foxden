@@ -7,11 +7,11 @@ export interface AnswerIssue { fieldId: string; code: AnswerErrorCode }
 
 const EMAIL = /^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/;
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
-function validDate(s: string): boolean { const m = DATE.exec(s); if (!m) return false; const mo = +m[2], d = +m[3]; return mo >= 1 && mo <= 12 && d >= 1 && d <= 31; }
-// Plausible length only — core is dependency-free and also runs on the server, so the
-// per-country rules (libphonenumber) stay in the renderer. E.164 allows at most 15 digits;
-// below 8 nothing real is left once a country code is counted, and NANP (+1) is always 11.
-// ponytail: length heuristic, not a numbering plan; swap for libphonenumber if core ever takes deps.
+// Day 0 of the next month is this month's last day, so 30 February fails, and 29 February outside a leap year.
+function validDate(s: string): boolean { const m = DATE.exec(s); if (!m) return false; const y = +m[1], mo = +m[2], d = +m[3]; return mo >= 1 && mo <= 12 && d >= 1 && d <= new Date(Date.UTC(y, mo, 0)).getUTCDate(); }
+// Plausible length only: core is dependency-free, so the per-country rules (libphonenumber) stay in the
+// renderer. E.164 allows at most 15 digits; below 8 nothing real is left once a country code is counted, and
+// NANP (+1) is always 11.
 function plausiblePhone(s: string): boolean {
   const compact = s.replace(/[\s().-]/g, "");
   if (!/^\+?\d{8,15}$/.test(compact)) return false;
@@ -41,15 +41,16 @@ export function validateField(f: Field, value: AnswerValue | undefined, run: Pat
       return null;
     }
     case "number": case "rating": case "opinion_scale": {
-      if (typeof value === "boolean") return "type_mismatch";
-      const n = typeof value === "number" ? value : Number(value);
+      // A number or a numeric string; Number() would also read [5] as 5 and store the array.
+      if (typeof value !== "number" && typeof value !== "string") return "type_mismatch";
+      const n = Number(value);
       if (!Number.isFinite(n)) return "type_mismatch";
       if (f.type !== "number" && !Number.isInteger(n)) return "type_mismatch";
       const min = f.scale?.min ?? v.min, max = f.scale?.max ?? v.max;
       if ((min !== undefined && n < min) || (max !== undefined && n > max)) return "out_of_range";
       return null;
     }
-    case "yes_no": return typeof value === "boolean" ? null : "type_mismatch";
+    case "yes_no": return typeof value !== "boolean" ? "type_mismatch" : v.mustBeYes && !value ? "required_missing" : null;
     case "select": case "picture_choice": return typeof value === "string" ? (isOption(f, value) ? null : "invalid_option") : "type_mismatch";
     case "multi_select": case "ranking": {
       if (!Array.isArray(value)) return "type_mismatch";

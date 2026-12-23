@@ -9,17 +9,11 @@ import { vectorsReady } from "./hybrid-settings";
 import { pagesNearInMeaning } from "./nearest-pages";
 
 /**
- * The permission rule (§7.5, §17) for search by meaning, as lib/search/leak.int.test.ts holds it for keywords: a
- * reader never learns the title, snippet or existence of a page they cannot read, through a hybrid search's results
- * or its count, however near in meaning the page is. The same three readers try: a member with no row in the private
- * space, the organisation's admin, and another organisation's admin. An agent never reaches a credential-flagged
- * version by meaning either: no such version is ever embedded, and the vectors of the version before it go.
- *
- * The private space's page says "automobile" and "lease", which the fake model takes for "car": every search below is
- * for words the private page does not hold, so only meaning could find it.
- *
- * One page per document (H8): the open space holds a PDF marked a rendition of the private page. Found by meaning, it
- * is the PDF itself to a reader who cannot open that page, and folds into the page for one who can.
+ * A reader never learns the title, snippet or existence of a page they cannot read through a hybrid
+ * search, however near in meaning. No credential-flagged version is ever embedded, and the vectors of the
+ * version before it go.
+ * The private page says "automobile" and "lease", which the fake model takes for "car": every search below
+ * is for words it does not hold, so only meaning could find it.
  */
 const vectors = await vectorsReady(db());
 const d = describe.skipIf(!vectors);
@@ -110,11 +104,7 @@ d("search by meaning", () => {
   });
 });
 
-/**
- * H18's nearest pages by meaning (lib/search/nearest-pages.ts), what a write's `links.related` offers: the same rights
- * as a search by meaning, so a page the reader cannot open is never a neighbour, a title, a snippet or a count, however
- * near; an agent never reaches a credential-flagged version; and a rendition is never one (its doc is the page).
- */
+/** The same rights as a search by meaning, and a rendition is never a neighbour (its doc is the page). */
 d("the pages nearest a page in meaning", () => {
   it("the owner, who reads the private space, is offered its page (the control)", async () => {
     const near = await pagesNearInMeaning(db(), owner, carPolicy, { limit: 20, minSimilarity: 0 });

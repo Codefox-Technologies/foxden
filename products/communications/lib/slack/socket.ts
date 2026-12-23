@@ -5,45 +5,27 @@ import { liveConnection } from "./connection";
 import { acceptSlackSocketEnvelope } from "./inbound";
 import { openSlackSecret } from "./secrets";
 
-// Socket Mode (spec §5.7): for a server Slack cannot reach.
-//
-// The worker opens one connection per process with the app-level token and pushes every envelope through the same
-// accept function the Request URLs use (lib/slack/inbound.ts), then acks it by `envelope_id`. Everything outbound —
-// posts, card updates, `response_url` answers — is ordinary HTTPS from this box, so threads, replies and buttons
-// all work with no public URL at all; this is the only piece that changes.
-//
-// What it must not do is lose an envelope. One is acked only after it is durably accepted, so a database that is
-// briefly down means Slack sends it again rather than Culpeo forgetting it; and the inbound dedupe key (§5.2) is
-// what makes a redelivery — or the same envelope arriving on two connections during a refresh — one row.
-//
-// The manager has no loop of its own: `turn()` is called by the worker's Slack loop, beside the deliveries, the way
-// every other piece of this connector is driven. One connection per process (§5.7).
+// An envelope is acked only after it is durably accepted, so a database that is briefly down means Slack sends
+// it again. The inbound dedupe key makes a redelivery, or the same envelope on two connections during a
+// refresh, one row.
 
 /** The socket this manager drives. Narrow on purpose: a send, a close, and the three things it hears. */
-export type SlackSocket = { send(data: string): void; close(): void };
-export type SlackSocketHandlers = { onOpen(): void; onMessage(data: string): void; onClose(): void };
+type SlackSocket = { send(data: string): void; close(): void };
+type SlackSocketHandlers = { onOpen(): void; onMessage(data: string): void; onClose(): void };
 
-/**
- * How a socket is opened — the seam the tests drive.
- *
- * DEPARTURE from §12's "a fake socket server": the fake is at this port rather than a WebSocket server inside
- * `tests/fakes/slack.ts`. Node has no WebSocket server built in, so a real one means either a new dependency or
- * hand-rolling RFC 6455 framing in a test fake, and neither tests anything this file decides. What this file
- * decides — when to ack, how a disconnect warning is handled, the heartbeat, one row per envelope — is exactly
- * what the port lets a test drive.
- */
+/** How a socket is opened, a port so the connection logic can be driven without Slack. */
 export type SlackSocketConnect = (url: string, handlers: SlackSocketHandlers) => Promise<SlackSocket>;
 
 /** Slack's own guidance is a heartbeat every 30 s; §7 reads it as "the worker hasn't been connected since …". */
-export const SOCKET_HEARTBEAT_MS = 30_000;
+const SOCKET_HEARTBEAT_MS = 30_000;
 /** How long to wait before looking again when there is nothing to connect with (Socket Mode off, no token). */
-export const SOCKET_IDLE_MS = 5_000;
+const SOCKET_IDLE_MS = 5_000;
 /** 1 s doubling to 1 min: reconnecting against a Slack that is refusing must not become a hot loop. */
-export const SOCKET_BACKOFF_FIRST_MS = 1_000;
-export const SOCKET_BACKOFF_MAX_MS = 60_000;
+const SOCKET_BACKOFF_FIRST_MS = 1_000;
+const SOCKET_BACKOFF_MAX_MS = 60_000;
 
 /** The default: the global WebSocket, which Node has carried since 22. */
-export const webSocketConnect: SlackSocketConnect = async (url, handlers) => {
+const webSocketConnect: SlackSocketConnect = async (url, handlers) => {
   const socket = new WebSocket(url);
   socket.addEventListener("open", () => handlers.onOpen());
   socket.addEventListener("message", (event: MessageEvent) => handlers.onMessage(typeof event.data === "string" ? event.data : ""));
@@ -54,7 +36,7 @@ export const webSocketConnect: SlackSocketConnect = async (url, handlers) => {
   return { send: (data) => socket.send(data), close: () => socket.close() };
 };
 
-export type SlackSocketManager = {
+type SlackSocketManager = {
   /** One turn: connect if there is something to connect with, otherwise keep the heartbeat fresh. Never throws. */
   turn(): Promise<void>;
   /** Everything the socket has handed over has been processed (what a test awaits after feeding an envelope). */

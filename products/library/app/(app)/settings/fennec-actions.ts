@@ -7,7 +7,7 @@ import { getDb } from "@/lib/db/client";
 import { makeSpacesForNamedCompanies } from "@/lib/integrations/fennec/client-spaces";
 import { setDefaultManager } from "@/lib/integrations/fennec/settings";
 
-/** Settings, Fennec: who manages the spaces Fennec's events make. Blank is the oldest active admin. */
+/** Settings, Connections: who manages the spaces Fennec's events make. Blank is the oldest active admin. */
 export async function setFennecManagerAction(_prev: ActionState, form: FormData): Promise<ActionState> {
   try {
     const user = await requireActionUser();
@@ -20,7 +20,7 @@ export async function setFennecManagerAction(_prev: ActionState, form: FormData)
   }
 }
 
-/** Settings, Fennec: a space for every company Fennec has named that has none yet, in the type linked to Fennec companies (0043). */
+/** Settings, Connections: a space for every company Fennec has named that has none yet, in the type linked to Fennec companies (0043). */
 export async function makeSpacesForCompaniesAction(_prev: ActionState): Promise<ActionState> {
   try {
     const user = await requireActionUser();

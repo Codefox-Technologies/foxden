@@ -209,12 +209,6 @@ class DeliverySpool:
     def count(self) -> int:
         return int(self.connection.execute("SELECT count(*) FROM deliveries WHERE state != 'blocked'").fetchone()[0])
 
-    def is_pending(self, idempotency_key: str) -> bool:
-        return self.connection.execute(
-            "SELECT 1 FROM deliveries WHERE idempotency_key = ? AND state != 'blocked'",
-            (idempotency_key,),
-        ).fetchone() is not None
-
     def pending_batches(self, run_id: str) -> int:
         return int(self.connection.execute(
             "SELECT count(*) FROM deliveries WHERE run_id = ? AND kind = 'batch' AND state != 'blocked'",

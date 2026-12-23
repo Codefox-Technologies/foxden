@@ -2,9 +2,9 @@
 # from /opt/library so the project name (and the volume names) stay `library`:
 #   TAG=<sha> docker compose -f docker-compose.deploy.yml up -d
 #
-# The app and the collab service bind 127.0.0.1 only; nginx on the host is the one public entry,
-# proxying `/collab` (with the WebSocket upgrade) to the collab service and everything else to the
-# app, on one origin (deploy/nginx-library.conf). The database publishes nothing.
+# The app container (the app on 3480 and the collab service on 3481, two processes) binds 127.0.0.1 only; nginx on
+# the host is the one public entry, proxying `/collab` (with the WebSocket upgrade) to port 3481 and everything else
+# to 3480, on one origin (deploy/nginx-library.conf). The database publishes nothing.
 #
 # .env (.env.prod.example is the whole list) holds POSTGRES_PASSWORD, LIBRARY_DB_APP_PASSWORD,
 # APP_SECRET, BASE_URL, TAG, the sign-in, suite and file store keys, and the updater's own:
@@ -165,6 +165,8 @@ x-delivery-env: &delivery-env
   PAMPAS_ORIGIN:
   COMMUNICATIONS_ORIGIN:
   CAPE_ORIGIN:
+  GROWTH_ORIGIN:
+  SECHURA_ORIGIN:
   LIBRARY_SUITE_TIMEOUT_MS:
   LIBRARY_SUITE_REFS_PER_VIEW:
   LIBRARY_CORSAC_SECRET:
@@ -182,18 +184,23 @@ x-delivery-env: &delivery-env
   FILES_SECRET_FENNEC:
   # Admin's: the codefox gateway's files (suite_files).
   FILES_SECRET_MANAGEMENT:
+  FILES_SECRET_PULSE:
+  # Growth's: its campaign images and imports.
+  FILES_SECRET_GROWTH:
+  FILES_SECRET_SECHURA:
 
 services:
   db:
-    # The suite's Postgres (packages/postgres): the pinned postgres:17-alpine (17.11) with pgvector added, the
+    # The suite's Postgres (packages/postgres): the pinned postgres:19-alpine (19.0) with pgvector added, the
     # same server and collations, so the data directory the plain image made starts here untouched. pgvector is
     # what hybrid search's vectors need (0052); the migrate one-shot makes their table on its first run here.
     # Held to its digest by scripts/check-postgres-pin.sh (SUITE_PG_DIGEST). It is the image's own digest, not the
     # index a build pushes: an index can carry a build record, and the image's digest names only the image.
-    image: ${LIBRARY_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-postgres@sha256:8b9d9fb3e18fe54b0de5aea60113f56693c84533d9ad51a3caf4d97c7b283c35
+    image: ${LIBRARY_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-postgres@sha256:18c698471c1732d7d6444bc564465912eeba58239c60197243fba4799ceefccd
     restart: unless-stopped
     logging: *default-logging
     environment:
+      PGDATA: /var/lib/postgresql/data
       POSTGRES_USER: library
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in /opt/library/.env}
       POSTGRES_DB: library
@@ -222,19 +229,41 @@ services:
         condition: service_healthy
     restart: "no"
 
-  # The web app, the API (and, later, the MCP server and the outbox worker).
+  # The web app and the API, and live co-editing (the collab service: WebSockets and Yjs, every edit appended
+  # to Postgres before it is acknowledged) as a second process of this container. Next's standalone server
+  # cannot host a WebSocket upgrade, so scripts/run-app-and-collab.mjs runs `node server.js` and
+  # collab/server.ts side by side: SIGTERM reaches both (collab drains: editors are told "updating", what was
+  # queued is committed and acknowledged, the rest stays in the browsers until the next build, §15.2), and if
+  # either exits the other is stopped and the container restarts as one. `init: true` is PID 1 and reaps.
+  # Collab serves editors only once the app reports this image's commit (COLLAB_APP_HEALTH_URL), so a build
+  # the updater rolls back never acknowledged an edit. With WORKER_IN_APP on (the default) the extractor is a
+  # third process of it (the `extractor` service below says what it does), stopped and restarted with the other two.
   app:
     image: ${LIBRARY_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-library:${TAG:-latest}
     restart: unless-stopped
     logging: *default-logging
     <<: *runtime-security
+    init: true
+    command: ["node", "scripts/run-app-and-collab.mjs"]
     ports:
       - "127.0.0.1:${LIBRARY_PORT:-3480}:3480"
+      # The collab service, which nginx proxies `/collab` to (deploy/nginx-library.conf).
+      - "127.0.0.1:${LIBRARY_COLLAB_PORT:-3481}:3481"
     environment:
       <<: [*runtime-env, *files-env, *delivery-env]
+      # 1 = the extractor runs inside this container (scripts/run-app-and-collab.mjs) and the `extractor` service
+      # below stays off. 0 = it runs apart: set WORKER_IN_APP=0 in .env AND add `extractor` to COMPOSE_PROFILES;
+      # never both (the box would run two extractors, each reading LIBRARY_EXTRACT_CONCURRENCY files at once).
+      WORKER_IN_APP: ${WORKER_IN_APP:-1}
+      # The extractor's, read only while it runs in here.
+      LIBRARY_EXTRACT_CONCURRENCY:
+      LIBRARY_MIRROR_DIR: /data/mirrors
+      LIBRARY_SUITE_GUIDE:
+      COLLAB_PORT: "3481"
+      COLLAB_APP_HEALTH_URL: http://127.0.0.1:3480/api/health
       # What is measured (§15.5, /api/ops/metrics, read by deploy/monitor.sh): edit acknowledgement from
       # the collab service, and the thresholds .env may move (lib/ops/alerts.ts has the defaults).
-      COLLAB_METRICS_URL: http://collab:3481/metrics
+      COLLAB_METRICS_URL: http://127.0.0.1:3481/metrics
       LIBRARY_ALERT_ACK_P95_MS:
       LIBRARY_ALERT_UPDATE_LOG_MB:
       LIBRARY_ALERT_UNCOMPACTED:
@@ -247,51 +276,25 @@ services:
       LIBRARY_ALERT_OUTBOX_FAILED:
       LIBRARY_ALERT_RENDER_FAILURES:
       LIBRARY_ALERT_GATE_GAPS:
-      # The graph (§7.4): how many pages a view holds before it folds branches into clusters.
-      LIBRARY_GRAPH_CLUSTER_AT:
-      # Settings > Updates talks to the sidecar (lib/updater.ts). With the secret blank the app makes
+      # Settings > Updates talks to the box updater (lib/updater.ts). With the secret blank the app makes
       # no call and the panel only shows the `foxden update` commands. Only the app is given it.
       UPDATER_URL: http://updater:9010/cgi-bin
       UPDATER_SECRET: ${UPDATER_SECRET:-}
     volumes:
       - library-files:/data/files
-    mem_limit: 1g
-    stop_grace_period: 30s
+      - library-mirrors:/data/mirrors
+    # `render` for the extractor's delivery lane, which sends the renderer its pages.
+    networks: [default, render]
+    # The app's 1 GB, the collab service's 512 MB and the extractor's 4 GB, as they were when they were three
+    # containers. The extractor's share bounds its readers (512 MB heaps, LIBRARY_EXTRACT_CONCURRENCY at once):
+    # lower the concurrency on a small box rather than this. With WORKER_IN_APP=0 the extractor's share is unused.
+    mem_limit: 5632m
+    # The extractor drains on SIGTERM: the reads running (each with a 60 s deadline) finish first.
+    stop_grace_period: 75s
+    # Ok only while the app answers and the collab service serves editors (healthy only once the app of its
+    # own build is), so the updater's gate covers both.
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3480/api/health"]
-      interval: 5s
-      timeout: 3s
-      retries: 6
-      start_period: 20s
-    depends_on:
-      db:
-        condition: service_healthy
-      migrate:
-        condition: service_completed_successfully
-
-  # Live co-editing: WebSockets and Yjs, every edit appended to Postgres before it is acknowledged.
-  # It serves editors only once the app reports this image's commit (COLLAB_APP_HEALTH_URL), so a
-  # build the updater rolls back never acknowledged an edit. SIGTERM drains it: editors are told
-  # "updating", what was queued is committed and acknowledged, and the rest stays in the browsers
-  # until the next build (§15.2).
-  collab:
-    image: ${LIBRARY_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-library:${TAG:-latest}
-    # Node itself as PID 1, so SIGTERM reaches the server (and starts its drain) with nothing between.
-    command: ["node", "--import", "tsx", "collab/server.ts"]
-    restart: unless-stopped
-    logging: *default-logging
-    <<: *runtime-security
-    ports:
-      - "127.0.0.1:${LIBRARY_COLLAB_PORT:-3481}:3481"
-    environment:
-      <<: *runtime-env
-      COLLAB_PORT: "3481"
-      COLLAB_APP_HEALTH_URL: http://app:3480/api/health
-    mem_limit: 512m
-    stop_grace_period: 30s
-    # Ok only while it serves editors, so it is healthy only once the app of its own build is.
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3481/health"]
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3480/api/health && wget -qO- http://127.0.0.1:3481/health"]
       interval: 5s
       timeout: 3s
       retries: 6
@@ -307,7 +310,10 @@ services:
   # Each file is read in a child process with a 512 MB heap and a 60 s deadline, at most
   # LIBRARY_EXTRACT_CONCURRENCY at once (default two per CPU, queued beyond), and this limit bounds them
   # all: lower the concurrency on a small box. SIGTERM drains: the reads running finish first.
+  # Off by default: the app container runs it (WORKER_IN_APP=1, above). To run it apart, set WORKER_IN_APP=0 in
+  # .env and add `extractor` to COMPOSE_PROFILES; never both.
   extractor:
+    profiles: ["extractor"]
     image: ${LIBRARY_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-library:${TAG:-latest}
     command: ["node", "--import", "tsx", "lib/files/worker.ts"]
     restart: unless-stopped
@@ -323,9 +329,14 @@ services:
     volumes:
       - library-files:/data/files
       - library-mirrors:/data/mirrors
-    # Its own network for the database, and `render`, the renderer's, which nothing else joins.
+    # Its own network for the database, and `render`, the renderer's, which only the app container also joins.
     networks: [default, render]
     mem_limit: 4g
+    # Batch work on a box the suite shares: under contention it gets a quarter of a default container's CPU weight
+    # (lowering is read the same by every runtime; raising is not), and when memory runs out it is the first the kernel
+    # stops, before a live meeting or a database. A file it was reading is read again.
+    cpu_shares: 256
+    oom_score_adj: 500
     stop_grace_period: 75s
     depends_on:
       db:
@@ -334,8 +345,9 @@ services:
         condition: service_completed_successfully
 
   # The renderer (design §10): headless Chromium for PDFs, its own image. It is on
-  # `render` alone, an internal network (no route off the box) that only the extractor shares, whose
-  # delivery lane sends it pages; nothing publishes its port. Inside Chromium every request that is not
+  # `render` alone, an internal network (no route off the box) that only the extractor shares (in the app
+  # container, or its own service with the `extractor` profile), whose delivery lane sends it pages; nothing
+  # publishes its port. Inside Chromium every request that is not
   # `data:` is aborted, so a page's images and scripts reach nothing even on that network. Read-only but
   # for a tmpfs /tmp (each render's profile, removed after it), no capabilities, renderer/seccomp.json
   # (Docker's default, plus the namespaces Chromium's own sandbox makes, minus ptrace), a user that is
@@ -362,6 +374,9 @@ services:
     memswap_limit: ${LIBRARY_RENDERER_MEMORY:-1g}
     cpus: ${LIBRARY_RENDERER_CPUS:-1}
     pids_limit: ${LIBRARY_RENDERER_PIDS:-512}
+    # Batch work, as the extractor: the CPU the box can spare, and the first the kernel stops when memory runs out.
+    cpu_shares: 256
+    oom_score_adj: 500
     stop_grace_period: 75s
     # Ok once a one-line page has rendered at start: a box whose kernel refuses Chromium's sandbox says so here.
     healthcheck:
@@ -371,49 +386,8 @@ services:
       retries: 3
       start_period: 30s
 
-  # The suite's updater sidecar (packages/updater). Library's constants: the health gate is the
-  # app's commit plus the collab service's own health; and collab and app stop before the snapshot
-  # (UPDATER_STOP_FIRST), each draining as it goes, so every edit an editor was told is saved is in
-  # the snapshot and nothing old writes while the new build migrates. Without it, an edit
-  # acknowledged after the dump would be lost by a rollback (packages/updater/tests/pg-e2e.sh shows
-  # the window). Unsent edits wait in the browsers and are replayed to whichever build comes up. The
-  # extractor stops first too, as a writer. The file store is not snapshotted: it only ever gains bytes
-  # inside the retention period (§15.3), so a restored snapshot's rows find theirs still there.
-  #
-  # It keeps `env_file: .env` (its own UPDATER_* settings, and compose's interpolation of the
-  # database password when it recreates `db`/`migrate`): it holds docker.sock, which is every secret
-  # on the box anyway.
-  updater:
-    image: ${LIBRARY_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-updater:${TAG:-latest}
-    profiles: ["updater"]
-    restart: unless-stopped
-    logging: *default-logging
-    security_opt:
-      - no-new-privileges:true
-    env_file: .env
-    environment:
-      COMPOSE_FILE: ${COMPOSE_FILE:-docker-compose.deploy.yml}
-      UPDATER_APP_ID: library-updater
-      UPDATER_SNAPSHOT: pg:db
-      UPDATER_HEALTH_URL: http://app:3480/api/health
-      UPDATER_HEALTHY_SERVICES: collab
-      UPDATER_STOP_FIRST: collab app extractor
-      UPDATER_REGISTRY: ${LIBRARY_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}
-      UPDATER_IMAGE: codefox-library
-      UPDATER_MIN_FREE_GB: ${UPDATER_MIN_FREE_GB:-4}
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-      - .:/stack
-      - updater-state:/var/lib/updater
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9010/cgi-bin/health"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
-
 networks:
-  # The renderer's: the extractor and the renderer, and no way off the box.
+  # The renderer's: the extractor (the app container, or the `extractor` service) and the renderer, and no way off the box.
   render:
     internal: true
 
@@ -421,4 +395,3 @@ volumes:
   library-pg:
   library-files:
   library-mirrors:
-  updater-state:

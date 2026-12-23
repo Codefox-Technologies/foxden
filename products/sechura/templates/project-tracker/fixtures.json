@@ -1,0 +1,297 @@
+{
+  "people": {
+    "amira": {"name": "Amira Haddad"},
+    "ben": {"name": "Ben Carter"},
+    "chloe": {"name": "Chloe Murphy"},
+    "dev": {"name": "Dev Patel"},
+    "ella": {"name": "Ella Novak"}
+  },
+  "records": [
+    {
+      "ref": "t0",
+      "board": "tasks",
+      "title": "Agree goals and success measures",
+      "values": {
+        "status": "done",
+        "phase": "Plan",
+        "owner": {"$who": "amira"},
+        "priority": "High",
+        "timeline": {"$range": [-30, -26]},
+        "due": {"$date": -26},
+        "estimate": 6,
+        "completed_on": {"$date": -26}
+      }
+    },
+    {
+      "ref": "t1",
+      "board": "tasks",
+      "title": "Interview five customers",
+      "values": {
+        "status": "done",
+        "phase": "Plan",
+        "owner": {"$who": "chloe"},
+        "priority": "High",
+        "timeline": {"$range": [-28, -20]},
+        "due": {"$date": -20},
+        "estimate": 12,
+        "completed_on": {"$date": -20}
+      }
+    },
+    {
+      "ref": "t2",
+      "board": "tasks",
+      "title": "Write the project brief",
+      "values": {
+        "status": "done",
+        "phase": "Plan",
+        "owner": {"$who": "amira"},
+        "priority": "Medium",
+        "timeline": {"$range": [-24, -21]},
+        "due": {"$date": -21},
+        "estimate": 4,
+        "completed_on": {"$date": -21}
+      }
+    },
+    {
+      "ref": "t3",
+      "board": "tasks",
+      "title": "Sitemap and page list",
+      "values": {
+        "status": "done",
+        "phase": "Design",
+        "owner": {"$who": "chloe"},
+        "priority": "Medium",
+        "timeline": {"$range": [-20, -16]},
+        "due": {"$date": -16},
+        "estimate": 5,
+        "completed_on": {"$date": -16}
+      }
+    },
+    {
+      "ref": "t4",
+      "board": "tasks",
+      "title": "Wireframes for key pages",
+      "values": {
+        "status": "done",
+        "phase": "Design",
+        "owner": {"$who": "chloe"},
+        "priority": "High",
+        "timeline": {"$range": [-16, -9]},
+        "due": {"$date": -9},
+        "estimate": 16,
+        "completed_on": {"$date": -9}
+      }
+    },
+    {
+      "ref": "t5",
+      "board": "tasks",
+      "title": "Visual design",
+      "values": {
+        "status": "working",
+        "phase": "Design",
+        "owner": {"$who": "ella"},
+        "priority": "High",
+        "timeline": {"$range": [-9, 3]},
+        "due": {"$date": 3},
+        "estimate": 24
+      }
+    },
+    {
+      "ref": "t6",
+      "board": "tasks",
+      "title": "Copy for the home page",
+      "values": {
+        "status": "working",
+        "phase": "Design",
+        "owner": {"$who": "ben"},
+        "priority": "Medium",
+        "timeline": {"$range": [-6, 2]},
+        "due": {"$date": 2},
+        "estimate": 8
+      }
+    },
+    {
+      "ref": "t7",
+      "board": "tasks",
+      "title": "Set up the content system",
+      "values": {
+        "status": "working",
+        "phase": "Build",
+        "owner": {"$who": "dev"},
+        "priority": "High",
+        "timeline": {"$range": [-4, 6]},
+        "due": {"$date": 6},
+        "estimate": 14
+      }
+    },
+    {
+      "ref": "t8",
+      "board": "tasks",
+      "title": "Build page templates",
+      "values": {
+        "status": "not_started",
+        "phase": "Build",
+        "owner": {"$who": "dev"},
+        "priority": "High",
+        "timeline": {"$range": [3, 14]},
+        "due": {"$date": 14},
+        "estimate": 30
+      }
+    },
+    {
+      "ref": "t9",
+      "board": "tasks",
+      "title": "Migrate blog posts",
+      "values": {
+        "status": "stuck",
+        "phase": "Build",
+        "owner": {"$who": "ben"},
+        "priority": "Medium",
+        "timeline": {"$range": [-2, 5]},
+        "due": {"$date": 5},
+        "estimate": 10
+      }
+    },
+    {
+      "ref": "t10",
+      "board": "tasks",
+      "title": "Contact form and booking",
+      "values": {
+        "status": "not_started",
+        "phase": "Build",
+        "owner": {"$who": "dev"},
+        "priority": "Medium",
+        "timeline": {"$range": [8, 15]},
+        "due": {"$date": 15},
+        "estimate": 8
+      }
+    },
+    {
+      "ref": "t11",
+      "board": "tasks",
+      "title": "Analytics and cookie consent",
+      "values": {
+        "status": "not_started",
+        "phase": "Build",
+        "owner": {"$who": "dev"},
+        "priority": "Low",
+        "timeline": {"$range": [12, 16]},
+        "due": {"$date": 16},
+        "estimate": 4
+      }
+    },
+    {
+      "ref": "t12",
+      "board": "tasks",
+      "title": "Accessibility review",
+      "values": {
+        "status": "not_started",
+        "phase": "Test",
+        "owner": {"$who": "ella"},
+        "priority": "High",
+        "timeline": {"$range": [15, 19]},
+        "due": {"$date": 19},
+        "estimate": 8
+      }
+    },
+    {
+      "ref": "t13",
+      "board": "tasks",
+      "title": "Test on phones and tablets",
+      "values": {
+        "status": "not_started",
+        "phase": "Test",
+        "owner": {"$who": "chloe"},
+        "priority": "Medium",
+        "timeline": {"$range": [16, 20]},
+        "due": {"$date": 20},
+        "estimate": 6
+      }
+    },
+    {
+      "ref": "t14",
+      "board": "tasks",
+      "title": "Fix what testing finds",
+      "values": {
+        "status": "not_started",
+        "phase": "Test",
+        "owner": {"$who": "dev"},
+        "priority": "High",
+        "timeline": {"$range": [19, 24]},
+        "due": {"$date": 24},
+        "estimate": 12
+      }
+    },
+    {
+      "ref": "t15",
+      "board": "tasks",
+      "title": "Redirects from old pages",
+      "values": {
+        "status": "not_started",
+        "phase": "Launch",
+        "owner": {"$who": "dev"},
+        "priority": "Medium",
+        "timeline": {"$range": [22, 25]},
+        "due": {"$date": 25},
+        "estimate": 3
+      }
+    },
+    {
+      "ref": "t16",
+      "board": "tasks",
+      "title": "Launch announcement",
+      "values": {
+        "status": "not_started",
+        "phase": "Launch",
+        "owner": {"$who": "ben"},
+        "priority": "Low",
+        "timeline": {"$range": [24, 27]},
+        "due": {"$date": 27},
+        "estimate": 4
+      }
+    },
+    {
+      "ref": "t17",
+      "board": "tasks",
+      "title": "Go live",
+      "values": {
+        "status": "not_started",
+        "phase": "Launch",
+        "owner": {"$who": "amira"},
+        "priority": "High",
+        "timeline": {"$range": [27, 27]},
+        "due": {"$date": 27},
+        "estimate": 2
+      }
+    },
+    {
+      "ref": "t18",
+      "board": "tasks",
+      "title": "Approve the budget",
+      "values": {
+        "status": "done",
+        "phase": "Plan",
+        "owner": {"$who": "amira"},
+        "priority": "High",
+        "timeline": {"$range": [-29, -27]},
+        "due": {"$date": -27},
+        "estimate": 1,
+        "completed_on": {"$date": -27}
+      }
+    },
+    {
+      "ref": "t19",
+      "board": "tasks",
+      "title": "Choose a photographer",
+      "values": {
+        "status": "stuck",
+        "phase": "Design",
+        "owner": {"$who": "ella"},
+        "priority": "Low",
+        "timeline": {"$range": [-5, 1]},
+        "due": {"$date": 1},
+        "estimate": 2
+      }
+    }
+  ]
+}

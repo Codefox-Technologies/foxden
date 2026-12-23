@@ -1,19 +1,7 @@
 /**
- * One doc's text folded into another's (`merge_pages`, design §7.3, release 3): what the page merged away says,
- * placed in the page it goes into. Read through the codec's own markdown-it (lib/editor/markdown/markdown-it.ts), so
- * a heading or a front matter block is exactly what the editor shows as one: never a `#` line in code, and never a
- * heading inside a list, a quote or a callout.
- *
- * - **Its front matter** does not travel as text: each top-level property the other page lacks joins that page's
- *   front matter (made when it has none), and one both have keeps the other page's value and is named in
- *   `frontMatterLeftOut`. Read line by line and never evaluated, as the links index reads it.
- * - **A first heading that only repeats its title** (`# Pricing FAQ` on "Pricing FAQ") is left out: the title itself
- *   lives on as the other page's alias.
- * - **Without a heading** the rest is appended at the end. **With one**, it goes at the end of that heading's
- *   section when the page has a heading of those words (the first, ignoring case), or under a new `## heading` at
- *   the end; either way its own headings move down so the shallowest sits one level below it (never past 6).
- *
- * Pure: lib/write/merge-pages.ts writes what it answers through the write path.
+ * Read through the codec's own markdown-it, so a `#` line in code is never a heading. A property both
+ * pages have keeps the other page's value and is named in `frontMatterLeftOut`. Headings folded in move
+ * down so the shallowest sits one level below the section they go under.
  */
 import type { Token } from "markdown-it";
 import { markdownIt } from "@/lib/editor/markdown/markdown-it";
@@ -29,7 +17,6 @@ export interface Folded {
 interface Heading {
   level: number;
   text: string;
-  /** Its first line, and the line after it (a setext heading's underline included). */
   from: number;
   to: number;
   setext: boolean;
@@ -39,13 +26,11 @@ interface Read {
   lines: string[];
   /** The front matter block's lines, fences included, or null. */
   frontMatter: { to: number } | null;
-  /** Top-level headings only, in order. */
   headings: Heading[];
   /** The first top-level block after the front matter, if it is a heading. */
   firstIsHeading: boolean;
 }
 
-/** A heading's words as plain text, as the links index reads them. */
 function plainText(children: readonly Token[]): string {
   let s = "";
   for (const c of children) {
@@ -93,7 +78,6 @@ function properties(inner: string[]): Array<{ key: string; lines: string[] }> {
   return out;
 }
 
-/** Lines without the blank ones at either end. */
 function trimBlank(lines: string[]): string[] {
   let a = 0;
   let b = lines.length;

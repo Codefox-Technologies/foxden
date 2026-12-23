@@ -8,10 +8,8 @@ import { filesForResponse } from "@/lib/responses/response-files";
 import type { DeliveryContext } from "./deliver";
 
 /**
- * Webhook envelopes (spec §8) and the no-oracle log helpers. The envelope is
- * rendered to a string exactly ONCE — the same bytes are signed and sent, so
- * a receiver's recompute over the raw body always matches (re-serializing
- * parsed JSON changes byte order and breaks the signature).
+ * The envelope is rendered to a string exactly once, and the same bytes are signed and sent: re-serializing would
+ * break the signature.
  */
 
 export type DeliveryEvent =
@@ -28,12 +26,9 @@ export function envelopeEventId(delivery: { id: string; replayOf: string | null 
 }
 
 /**
- * The response-subject envelope, with `testMode: true` in the head for a
- * test-mode response. `response.deleted` carries ONLY
- * `{ id, status: "deleted" }` (ruling 13) — the erasure signal must not
- * re-transmit the content being erased. File URLs are signed 7-day links,
- * present only while the file is servable (§10 gates unscanned files);
- * `hidden`/`utm` ride verbatim — the docs label them client-supplied.
+ * `response.deleted` carries only `{ id, status: "deleted" }`: the erasure signal must not send the erased
+ * content again. File URLs are signed 7-day links, present only while the file is servable. `hidden` and `utm`
+ * are client-supplied.
  */
 export async function renderResponseEnvelope(ctx: DeliveryContext, event: DeliveryEvent, emittedAt: Date): Promise<string> {
   const head = {
@@ -114,14 +109,7 @@ export function redactRequestHeaders(h: Record<string, string>): Record<string, 
   return out;
 }
 
-/**
- * Scrub a receiver's response body of anything matching an answer value
- * before it is logged: every answer `text` and every string leaf of `value`
- * (length >= 3) — array elements (`multi_select`/`ranking`/`file_upload`)
- * and nested `address`/`matrix` object values included — is replaced with
- * `[scrubbed]`, longest-first so a substring of a longer value can't leave
- * fragments, then the result is capped at 4 KB.
- */
+/** Runs before a receiver's response body is logged. Longest first, so a substring cannot leave fragments. */
 function collectNeedles(value: unknown, needles: Set<string>): void {
   if (typeof value === "string") {
     if (value.length >= 3) needles.add(value);

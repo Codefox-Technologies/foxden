@@ -15,18 +15,14 @@ const money = (values: Array<{ currency: string; value: string }>) => values.len
 const drillLink = (params: Record<string, string | undefined>, metric: string, pipeline?: string, stage?: string) =>
   hrefWith("/overview/detail", { ...params, metric, pipeline, stage });
 
+/** The dates do not apply. `open` is the report engine's total; weighted and commission are calculations. */
 /**
- * Where the pipeline stands now: open opportunities by stage, with their values. The dates do not apply.
- * `open` is the total from the report engine (the Total open pipeline widget); weighted and commission are calculations.
- */
-/**
- * `commissionEdit`: an admin's pencil for the percentage (expected_commission_pct; Anselm), passed for admins only.
- * With no rate set (a fresh install; Corwin) the commission is left out, and an admin sees it empty with its pencil.
- * `title` and `parts` are the card's Configure panel's (Corwin): the three values and the stages, shown and in order.
+ * `commissionEdit`: an admin's pencil for the percentage, passed for admins only. With no rate set the
+ * commission is left out, and an admin sees it empty with its pencil. `parts`: the values and the stages,
+ * shown and in order.
  */
 export async function PipelineNow({ data, drillParams = {}, open, commissionEdit, title = "Qualified pipeline", parts = ["weighted", "total", "commission", "stages"] }: { data: SalesOverview; drillParams?: Record<string, string | undefined>; open?: CurrencyTotal[]; commissionEdit?: ReactNode; title?: string; parts?: string[] }) {
   const drillHref = (metric: string, pipeline?: string, stage?: string) => drillLink(drillParams, metric, pipeline, stage);
-  // The instance's word for an opportunity (Corwin).
   const w = await recordWords();
   const values = ([
     ["Total pipeline value", "total", w("Full value of open opportunities")],
@@ -34,7 +30,7 @@ export async function PipelineNow({ data, drillParams = {}, open, commissionEdit
     ...(data.commissionPct !== null ? [["Expected commission", "commission", `${data.commissionPct}% of weighted pipeline, estimate`] as const]
       : commissionEdit ? [["Expected commission", "commission", "Set a rate to estimate it from the weighted pipeline"] as const] : []),
   ] as const).filter(([, key]) => parts.includes(key)).sort((a, b) => parts.indexOf(a[1]) - parts.indexOf(b[1]));
-  // Every value in one currency order, the weighted one's (Meridian: Total read GBP first, Weighted EUR first).
+  // Every value in one currency order, the weighted one's.
   const order = data.totals.map((v) => v.currency);
   const rank = (currency: string) => (order.includes(currency) ? order.indexOf(currency) : order.length);
   const openInOrder = open ? [...open].sort((a, b) => rank(a.currency) - rank(b.currency)) : undefined;
@@ -62,9 +58,6 @@ export async function PipelineNow({ data, drillParams = {}, open, commissionEdit
       <span className="text-xs text-muted-foreground">{w("Open opportunities now")}</span>
     </div>
     {stagesFirst ? stages : null}
-    {/* The den library's tiles (canon 7.2): the first value in this card's order is the lead box,
-        leading by size; the weighted value no longer borrows the accent's fill, which is the
-        primary button's and never a figure's (canon 6). A figure says its amount per currency. */}
     {values.length > 0 && <Tiles label={title}>
       {values.map(([label, key, hint], index) => {
         const amounts = key === "total" && openInOrder
@@ -83,15 +76,7 @@ export async function PipelineNow({ data, drillParams = {}, open, commissionEdit
   </section>;
 }
 
-/**
- * What the pipeline did in the dates (Bastian: "what moved, what fell
- * off, what was added"), counted in opportunities: one each, however many
- * people were converted into it. Each number opens its opportunities.
- *
- * Fell off says which stages they fell from and always shows it opens
- * (Bastian: "we should be able to click into it and see exactly where
- * the opportunities fell off (at which stage in the pipeline)").
- */
+/** Counted in opportunities: one each, however many people were converted into it. */
 export async function PipelineMovement({ data, drillParams = {}, title = "Pipeline movement", parts = ["added", "moved", "won", "lost", "stages", "nda"] }: { data: SalesOverview; drillParams?: Record<string, string | undefined>; title?: string; parts?: string[] }) {
   const drillHref = (metric: string, pipeline?: string, stage?: string) => drillLink(drillParams, metric, pipeline, stage);
   const distinct = data.mode === "distinct";
@@ -125,7 +110,6 @@ export async function PipelineMovement({ data, drillParams = {}, title = "Pipeli
         </div>}
       </Card>;
     })}</div>
-    {/* The paper line: each step a document writes that a pipeline lists, in its words (DEAL-01). The part keeps its key, "nda". */}
     {parts.includes("nda") && data.paper.length > 0 && <div className="mt-3 flex flex-wrap gap-6 text-sm">
       {data.paper.map((p) => <Link key={p.step} href={drillHref("paper", undefined, p.step)} className="hover:text-accent-700">{p.label} <strong className="ml-2" data-metric={p.label}>{p.count}</strong> ↗</Link>)}
       <span className="text-xs text-muted-foreground">Recorded in these dates</span>

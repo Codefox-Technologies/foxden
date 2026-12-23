@@ -5,10 +5,8 @@ import { bodyOf } from "@/lib/files/serve";
 import { uploadDocImage } from "@/lib/files/upload";
 
 /**
- * POST /api/pages/<pageId>/images: an image dropped or pasted into a doc (§5.4), the server half of the
- * editor's `onUploadImage(file) => Promise<url>`. The body is the image's bytes; the answer is
- * `{ url }`, which the editor puts in the doc. The doc page refers to the image from now on, and the URL
- * serves it only to the page's readers.
+ * The body is the image's bytes, the answer `{ url }`. The URL serves the image only to the page's
+ * readers.
  */
 export const runtime = "nodejs";
 

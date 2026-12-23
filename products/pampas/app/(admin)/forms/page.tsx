@@ -4,11 +4,10 @@ import { EmptyState, PageHeader } from "@/packages/brand/react/feedback";
 import { aiReady } from "@/lib/ai/client";
 import { requirePageUser } from "@/lib/auth/require-page-user";
 import { listForms } from "@/lib/forms/admin";
-import { formActivity, formCreatedAt, SPARK_WEEKS } from "@/lib/forms/collection";
+import { formActivity, SPARK_WEEKS } from "@/lib/forms/collection";
 import { listTemplateGallery } from "@/lib/templates/registry";
-import type { FormRow } from "./collection-figures";
-import { FormsCollection } from "./FormsCollection";
-import { NewFormDialog, PromptButton, TemplateButton } from "./NewFormDialog";
+import { FormsCollection, type FormRow } from "./FormsCollection";
+import { NewFormDialog } from "./NewFormDialog";
 
 export const metadata: Metadata = { title: "Forms" };
 
@@ -18,7 +17,7 @@ export default async function FormsPage({ searchParams }: { searchParams: Promis
   await requirePageUser("/forms");
   // "Start from a prompt" only when Admin's gateway would serve the `best` tier now, not merely when Admin is connected.
   const configured = await aiReady("best");
-  const [formList, activity, created, templates, sp] = await Promise.all([listForms(), formActivity(), formCreatedAt(), listTemplateGallery(), searchParams]);
+  const [formList, activity, templates, sp] = await Promise.all([listForms(), formActivity(), listTemplateGallery(), searchParams]);
   // `/forms?new=1` (the palette's New form) opens the dialog on arrival.
   const newForm = <NewFormDialog aiConfigured={configured} templates={templates} defaultOpen={sp.new === "1"} />;
 
@@ -32,12 +31,8 @@ export default async function FormsPage({ searchParams }: { searchParams: Promis
           <EmptyState
             fox="sniff"
             title="No forms yet"
-            hint={configured
-              ? "Create a blank form, choose a template, import JSON, or start from a prompt."
-              : "Create a blank form, choose a template, or import a form."}
-            action={configured
-              ? <PromptButton aiConfigured={configured} templates={templates} />
-              : <TemplateButton aiConfigured={configured} templates={templates} />}
+            hint={configured ? "Start from a template, a prompt or a blank form." : "Start from a template or a blank form."}
+            action={<NewFormDialog aiConfigured={configured} templates={templates} initialTab="template" triggerLabel="Choose a template" />}
           />
         </div>
       </>
@@ -60,9 +55,8 @@ export default async function FormsPage({ searchParams }: { searchParams: Promis
       suspectedSpam: seen?.suspectedSpam ?? 0,
       drafts: seen?.drafts ?? 0,
       testResponses: seen?.testResponses ?? 0,
-      createdAt: (created.get(form.id) ?? form.updatedAt).toISOString(),
     };
   });
 
-  return <FormsCollection rows={rows} countedAt={new Date().toISOString()} newForm={newForm} />;
+  return <FormsCollection rows={rows} newForm={newForm} />;
 }

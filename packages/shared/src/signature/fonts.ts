@@ -1,7 +1,4 @@
-/**
- * Script faces for typed signatures. Ids ride the evidence trail; font binaries
- * are supplied by each consumer.
- */
+/** Script faces for typed signatures. Ids ride the evidence trail. Each consumer supplies the font binaries. */
 
 export const SCRIPT_FONTS = [
   {

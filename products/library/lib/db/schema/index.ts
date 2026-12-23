@@ -35,3 +35,4 @@ export * from "./provenance";
 export * from "./changes";
 export * from "./brain";
 export * from "./suite-events";
+export * from "./door";

@@ -8,10 +8,10 @@ import { Card } from "@brand/react/controls";
 import { BookingPicker } from "@/components/booking/BookingPicker";
 import { GuestShell } from "@/components/booking/GuestShell";
 import { getPublicBookingType } from "@/lib/booking";
+import { answeredAForm, fennecGuest, fennecRefOf } from "@/lib/booking-fennec";
 import { bookingLookAllowed } from "@/lib/booking-guard";
 import { orgBrand } from "@/lib/org-brand";
 
-// A link can be switched off, or its hours changed, between loads.
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
@@ -27,18 +27,26 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 }
 
 /**
- * A booking link: somebody with no account picks a time with the person who
- * owns it. One card, two halves: who and what on the left, when on the right.
- * A link that is switched off, deleted or whose owner has left 404s, so a
- * stale address confirms nothing.
+ * Public. A link that is off, deleted or whose owner has left 404s, so a stale address confirms nothing.
+ * With a Fennec reference (`?ref=`) the page is told that somebody is known and never who: the link may have
+ * been forwarded.
  */
-export default async function BookingPage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function BookingPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ ref?: string | string[] }>;
+}) {
   const { slug } = await params;
-  // Guessing addresses is limited like every other look at a link, and answered like a link that is not there.
+  // Guessing addresses is limited, and answered like a link that is not there.
   if (!bookingLookAllowed(await headers())) notFound();
   const found = await getPublicBookingType(slug);
   if (!found) notFound();
   const { type, host } = found;
+  const ref = fennecRefOf((await searchParams).ref);
+  // Somebody who has just answered a form: their lead reaches Fennec while they pick a time, so it is asked when they book.
+  const known = ref === null ? false : answeredAForm(ref) ? "form" : (await fennecGuest(ref)) !== null;
 
   return (
     <GuestShell orgId={type.orgId}>
@@ -61,7 +69,7 @@ export default async function BookingPage({ params }: { params: Promise<{ slug: 
             {type.description && <p className="whitespace-pre-line">{type.description}</p>}
           </div>
           <div className="md:col-span-2">
-            <BookingPicker slug={type.slug} durationMin={type.durationMin} horizonDays={type.horizonDays} hostName={host.name} />
+            <BookingPicker slug={type.slug} durationMin={type.durationMin} horizonDays={type.horizonDays} hostName={host.name} known={known} />
           </div>
         </div>
         </CardBody>

@@ -7,10 +7,9 @@ import { revertSession } from "@/lib/ai-sessions/revert";
 import { APPLIED, RETRYABLE } from "@/lib/ai-sessions/words";
 
 /**
- * "Revert this session" (design §6.4), asking for its person itself: the revert runs
- * with their own rights, and a page they cannot edit is listed, never touched. One call works through
- * `LIBRARY_REVERT_PAGES_PER_CALL` pages; `carryOn` asks the screen to call again with the same key, which
- * resumes where this one stopped and applies nothing twice.
+ * The revert runs with the person's own rights: a page they cannot edit is listed, never touched.
+ * `carryOn` asks the screen to call again with the same key, which resumes where this stopped and applies
+ * nothing twice.
  */
 export type RevertState = ActionState<{ carryOn?: boolean; applied?: number; left?: number; retry?: number }>;
 

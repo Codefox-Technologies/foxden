@@ -1,11 +1,7 @@
-/**
- * Where the write path meets work that lives elsewhere. Each is called at the point the spec puts it,
- * inside the write's transaction. Phase 3's hand on to their streams' files, each of
- * which keeps today's behaviour until its stream fills it.
- */
+/** Each is called inside the write's transaction. */
 import { and, eq, inArray, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { Tx } from "@/lib/db/client";
-import { jobOutbox, notifications } from "@/lib/db/schema";
+import { inboxNotices, jobOutbox } from "@/lib/db/schema";
 import { reanchorThreads } from "@/lib/comments/anchor";
 import { threadsOnMove } from "@/lib/comments/move";
 import { purgeThreadText } from "@/lib/comments/purge";
@@ -36,44 +32,36 @@ export interface IndexedFileText {
   text: string | null;
 }
 
-/** §13.1: a file version's text, just written to `file_texts` by the extractor (lib/files/extract.ts), indexed in its transaction. */
+/** A file version's text, just written to `file_texts` by the extractor (lib/files/extract.ts), indexed in its transaction. */
 export async function indexFileText(tx: Tx, file: IndexedFileText): Promise<void> {
   await indexFileVersion(tx, { organisationId: file.organisationId, versionId: file.versionId });
 }
 
 /**
- * §6.8: a doc version `insertVersion` just made, in its transaction under the page lock. Comment threads
- * re-anchor on it (lib/comments/anchor.ts). Every doc version comes through here, whatever its channel;
- * a file's or an artifact's does not (a PDF's thread belongs to one file version for good).
+ * Under the page lock. A file's or an artifact's version does not come through here: a PDF's thread
+ * belongs to one file version for good.
  */
 export async function anchorVersion(tx: Tx, version: IndexedVersion): Promise<void> {
   await reanchorThreads(tx, version);
 }
 
-/** A page a move (lib/write/move.ts, §8.1) takes to another space. */
+/** A page a move (lib/write/move.ts) takes to another space. */
 export interface MovedPage {
   organisationId: string;
   pageId: string;
   fromSpaceId: string;
   toSpaceId: string;
-  /**
-   * False: the move keeps only the page's latest version, and deletes the rest just after this is called
-   * (they are still there to read). True: it keeps every version.
-   */
+  /** False: the versions a move drops are deleted just after this is called, so they are still there to read. */
   withHistory: boolean;
 }
 
-/**
- * §8.1 and phase 3: each page a move takes, in the move's transaction with every moved page locked and
- * idle, before anything of it moves or goes. Threads re-anchor on what moved or detach
- * (lib/comments/move.ts); proposals on versions left behind are superseded (lib/proposals/move.ts).
- */
+/** With every moved page locked and idle, before anything of it moves or goes. */
 export async function movedPage(tx: Tx, moved: MovedPage): Promise<void> {
   await threadsOnMove(tx, moved);
   await proposalsOnMove(tx, moved);
 }
 
-/** What a purge (§5.3) must also reach once it exists, each given the page and the text removed. */
+/** What a purge must also reach once it exists, each given the page and the text removed. */
 export interface PurgeTarget {
   organisationId: string;
   pageId: string;
@@ -83,21 +71,19 @@ export interface PurgeTarget {
   replacement: string;
 }
 
-/** Proposals and their changes that quote the text (§6.7; lib/proposals/purge.ts). */
+/** Proposals and their changes that quote the text (lib/proposals/purge.ts). */
 export async function purgeProposals(tx: Tx, target: PurgeTarget): Promise<void> {
   await purgeProposalText(tx, target);
 }
 
-/** Comment quotes and bodies, and the anchors, that hold the text (§6.8; lib/comments/purge.ts). */
+/** Comment quotes and bodies, and the anchors, that hold the text (lib/comments/purge.ts). */
 export async function purgeComments(tx: Tx, target: PurgeTarget): Promise<void> {
   await purgeThreadText(tx, target);
 }
 
 /**
- * Notices about the page that quote the text (§5.3, §9): every inbox entry about it (`notifications.page_id`,
- * 0030) has each spelling replaced in its title, body and context, and so does every notice mail about it
- * still waiting in the delivery lane (`library.deliver.email.notice`). A mail already sent is beyond reach,
- * as a download is. Answers how many inbox entries changed.
+ * A notice carries no page id, so it is about the page when it links to it or to a share of it. Mails
+ * still waiting in the delivery lane are rewritten too; one already sent is beyond reach.
  */
 export async function purgeNotices(tx: Tx, target: PurgeTarget): Promise<number> {
   const forms = target.spellings.filter(Boolean);
@@ -105,17 +91,22 @@ export async function purgeNotices(tx: Tx, target: PurgeTarget): Promise<number>
   const purged = (column: SQLWrapper, max: number) =>
     sql`left(${forms.reduce<SQL>((acc, f) => sql`replace(${acc}, ${f}, ${target.replacement})`, sql`${column}`)}, ${max})`;
   const holds = (column: SQLWrapper) => or(...forms.map((f) => sql`strpos(${column}, ${f}) > 0`))!;
+  // Where a notice opens says what it is about: the page, or a share of it.
+  const aboutPage = (href: SQLWrapper) =>
+    or(
+      sql`${href} ~ ${`^/p/${target.pageId}([/?#]|$)`}`,
+      sql`${href} IN (SELECT '/shared/' || id FROM shares WHERE organisation_id = ${target.organisationId} AND page_id = ${target.pageId})`,
+    )!;
   const rows = await tx
-    .update(notifications)
-    .set({ title: purged(notifications.title, 300), body: purged(notifications.body, 2000), context: purged(notifications.context, 200) })
+    .update(inboxNotices)
+    .set({ title: purged(inboxNotices.title, 300), body: purged(inboxNotices.body, 2000) })
     .where(
       and(
-        eq(notifications.organisationId, target.organisationId),
-        eq(notifications.pageId, target.pageId),
-        or(holds(notifications.title), holds(sql`coalesce(${notifications.body}, '')`), holds(sql`coalesce(${notifications.context}, '')`)),
+        aboutPage(inboxNotices.href),
+        or(holds(inboxNotices.title), holds(sql`coalesce(${inboxNotices.body}, '')`)),
       ),
     )
-    .returning({ id: notifications.id });
+    .returning({ id: inboxNotices.id });
   // The same words, waiting to be mailed.
   const field = (name: string, max: number) =>
     sql`CASE WHEN jsonb_typeof(${jobOutbox.payload} -> ${name}) = 'string' THEN to_jsonb(${purged(sql`${jobOutbox.payload} ->> ${name}`, max)}) ELSE ${jobOutbox.payload} -> ${name} END`;
@@ -126,20 +117,19 @@ export async function purgeNotices(tx: Tx, target: PurgeTarget): Promise<number>
       and(
         eq(jobOutbox.kind, "library.deliver.email.notice"),
         inArray(jobOutbox.status, ["pending", "failed"]),
-        sql`${jobOutbox.payload} ->> 'organisationId' = ${target.organisationId}`,
-        sql`${jobOutbox.payload} ->> 'pageId' = ${target.pageId}`,
+        aboutPage(sql`${jobOutbox.payload} ->> 'href'`),
       ),
     );
   return rows.length;
 }
 
-/** Previews, thumbnails and extracted text derived from the page (§5.4). */
+/** Previews, thumbnails and extracted text derived from the page. */
 export async function purgePreviews(_tx: Tx, _target: PurgeTarget): Promise<void> {}
 
-/** Index entries: links' context sentences and search text (§7.3, §13.1). */
+/** Index entries: links' context sentences and search text. */
 export async function purgeIndex(tx: Tx, target: PurgeTarget): Promise<void> {
   await purgeIndexText(tx, target);
 }
 
-/** A purged file version's derived data beyond `file_texts` (§5.3): previews, thumbnails, index entries. */
+/** A purged file version's derived data beyond `file_texts`: previews, thumbnails, index entries. */
 export async function purgeFileDerived(_tx: Tx, _target: { organisationId: string; pageId: string; versionId: string; hash: string }): Promise<void> {}

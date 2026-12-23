@@ -1,4 +1,4 @@
-import { libraryClientSpaceUrl } from "./library-link";
+import { libraryClientSpaceUrl } from "@codefox/shared/contracts/library-fennec.ts";
 
 /**
  * Plan 06 P3: what a screen may show of Fennec's contacts on a number — names, companies and a link on Fennec's origin
@@ -9,7 +9,7 @@ export interface ContactPerson {
   /** Fennec's word for the record the link opens ("Lead", "Opportunity", "Contact"), its stage and its owner's name;
    * null where Fennec did not say (an older Fennec, or a row cached before). */
   kind: string | null; stage: string | null; owner: string | null;
-  /** The company's client space in Vulpes Library, built here (`library-link.ts`); null: no link. */
+  /** The company's client space in Vulpes Library, built here (`libraryClientSpaceUrl`); null: no link. */
   libraryUrl: string | null;
 }
 /** One to five people; two or more is a picker, never a guess (R2). None: Fennec answered that nobody has the number. */
@@ -30,6 +30,14 @@ export function contactView(matches: Match[] | null | undefined, env: Record<str
  */
 export function offerContact(matches: Match[] | null | undefined, env: Record<string, string | undefined> = process.env): ContactView | null {
   return matches ? contactView(matches, env) ?? { people: [] } : null;
+}
+
+/**
+ * The one name a screen gives a caller: the one person Fennec has on the number, else the contact saved in Cape, which
+ * is Cape's own copy. Two or more people in Fennec name nobody.
+ */
+export function callerNameFrom(contact: ContactView | null | undefined, saved: { name: string } | null | undefined): string | null {
+  return contact?.people.length === 1 ? contact.people[0].name : saved?.name ?? null;
 }
 
 const RECORD_PATHS = { deal: "deals", lead: "leads", contact: "contacts" } as const;

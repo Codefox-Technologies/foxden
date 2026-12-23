@@ -3,10 +3,8 @@ import { sql } from "drizzle-orm";
 import { numbers, tenants } from "./scope";
 
 /**
- * 0078: caller prompts as a per-tenant library (`lib/prompts/*`). A prompt's words are always kept — they are what
- * the carrier says when there is no audio to play — and its source says what a caller hears: the carrier's TTS of the
- * words, the words in an AI voice, or an operator's recording. Numbers point at prompts per slot (`number_prompts`),
- * so one prompt serves several numbers, and a later call-flow builder can point at the same ids.
+ * A prompt's words are always kept: they are what the carrier says when there is no audio to play. Its source says what
+ * a caller hears.
  */
 export const PROMPT_SOURCES = ["carrier", "ai", "upload"] as const;
 export type PromptSource = typeof PROMPT_SOURCES[number];

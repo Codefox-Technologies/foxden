@@ -11,7 +11,6 @@ import { newPageAction } from "@/components/templates/actions";
 import { TemplatePicker } from "@/components/templates/TemplatePicker";
 import type { TemplateListing } from "@/lib/templates/list";
 
-/** A new doc page: in a space's top level, or (with `parentId`) inside a page. */
 export function NewPageForm({ spaceId, parentId, label = "New page" }: { spaceId: string; parentId?: string; label?: string }) {
   return (
     <ActionForm action={createPageAction} className="lib-row" onError={toastRefusal("Could not make the page.")}>
@@ -24,12 +23,8 @@ export function NewPageForm({ spaceId, parentId, label = "New page" }: { spaceId
 }
 
 /**
- * The same, behind one button: a small dialog that opens with the cursor in the title, makes the page
- * on Enter and lands on it, and closes on Escape. With `folder` it makes a folder, a page made to hold
- * pages (`isFolder`), behind a quieter button; with `artifact`, an artifact (§10), which opens on its
- * source editor. A new page may start from one of the space's templates (`NewPageBody`). `size` and
- * `compact` are for a toolbar: on a phone a compact button shows its icon alone, named by its label, and
- * on the narrowest phones New page does too.
+ * `size` and `compact` are for a toolbar: on a phone a compact button shows its icon alone, named by its
+ * label.
  */
 export function NewPageDialog({ spaceId, parentId, folder = false, artifact = false, size, compact = false, open, onOpenChange, triggerLabel }: {
   spaceId: string;
@@ -38,15 +33,12 @@ export function NewPageDialog({ spaceId, parentId, folder = false, artifact = fa
   artifact?: boolean;
   size?: "sm";
   compact?: boolean;
-  /** Opened from elsewhere (a phone's menu): the dialog alone, with no button of its own. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  /** The button's own words where it is not the head's ("Write the first page", in an empty space); the dialog keeps its name. */
   triggerLabel?: string;
 }) {
   const label = folder ? "New folder" : artifact ? "New interactive page" : "New page";
-  // What an interactive page is, said where it is made: the word alone tells a person nothing.
-  const about = artifact ? <DialogDescription>A page made of HTML you write or upload (one file, or a small site as a zip), such as a calculator or a chart. It runs in a frame of its own, kept apart from Vulpes, and its source opens next.</DialogDescription> : null;
+  const about = artifact ? <DialogDescription>A page made of HTML you write or upload (one file, or a small site as a zip), such as a calculator or a chart. It runs in a frame of its own, kept apart from the rest of Documents, and its source opens next.</DialogDescription> : null;
   if (open !== undefined) {
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
@@ -73,12 +65,7 @@ export function NewPageDialog({ spaceId, parentId, folder = false, artifact = fa
   );
 }
 
-/**
- * The dialog's form, made as it opens, so a template chosen last time is not chosen again. A new page
- * may start from a template (design §7.2): "Start from" offers the space's (`TemplatePicker`, drawn only
- * where there are some), a template's title fills an empty Title, and the page is made with the
- * template's pages inside it (`newPageAction`). A folder and an artifact start empty.
- */
+/** Mounted as the dialog opens, so a template chosen last time is not chosen again. */
 function NewPageBody({ spaceId, parentId, folder, artifact }: { spaceId: string; parentId?: string; folder: boolean; artifact: boolean }) {
   const plain = !folder && !artifact;
   const [template, setTemplate] = useState<TemplateListing | null>(null);

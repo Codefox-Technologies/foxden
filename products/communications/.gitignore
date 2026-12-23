@@ -7,5 +7,6 @@ test-results/
 # STORAGE_DIR's default. Running the tests or the dev server writes pasted
 # attachments here — a visitor's uploaded bytes. Untracked but not ignored, it
 # was one `git add -A` away from committing customer data; a Docker install
-# keeps this on a volume at /data and never uses this path.
-data/
+# keeps this on a volume at /data and never uses this path. Anchored to this
+# folder: `app/settings/data` is a page (Settings, Data export), not storage.
+/data/

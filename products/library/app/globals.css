@@ -19,9 +19,6 @@
 @import "./styles/page.css";
 @import "./styles/folders.css";
 @import "./styles/artifacts.css";
-@import "./styles/graph.css";
-@import "../components/graph/graph-labels.css";
-@import "../components/graph/graph-stage.css";
 @import "./styles/shares.css";
 @import "./styles/reading.css";
 @import "./styles/phone.css";
@@ -45,13 +42,15 @@ button, input, select, textarea { font: inherit; }
 /* ---------- the reading column ---------- */
 .lib-page { box-sizing: border-box; width: 100%; max-width: 960px; padding: var(--fx-page-py) var(--fx-page-px); }
 .lib-section { margin-top: var(--fx-space-8); }
-.lib-section > h2 { margin: 0 0 var(--fx-space-3); font-size: var(--fx-text-ui); font-weight: var(--fx-weight-label); color: var(--fx-muted); letter-spacing: var(--fx-track-caps); text-transform: uppercase; }
+.lib-section > h2, .lib-section > .lib-view-head > h2 { margin: 0 0 var(--fx-space-3); font-size: var(--fx-text-ui); font-weight: var(--fx-weight-label); color: var(--fx-muted); letter-spacing: var(--fx-track-caps); text-transform: uppercase; }
+/* A section's heading with its Table / Timeline switch beside it: the heading keeps the section caps above. */
+.lib-section > .lib-view-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--fx-space-2) var(--fx-space-3); margin-bottom: var(--fx-space-3); }
+.lib-section > .lib-view-head > h2 { margin: 0; }
 .lib-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--fx-line-soft); }
 .lib-list > li { display: flex; align-items: center; gap: var(--fx-space-3); min-height: var(--fx-row-h); padding: var(--fx-space-2) 0; border-bottom: 1px solid var(--fx-line-soft); }
 .lib-list a { color: var(--fx-ink); text-decoration: none; font-weight: var(--fx-weight-label); }
 .lib-list a:hover { color: var(--fx-accent-ink); text-decoration: underline; }
 .lib-list .lib-meta { margin-left: auto; color: var(--fx-muted); font-size: var(--fx-text-sm); }
-.lib-sublist { list-style: none; margin: 0; padding-left: var(--fx-space-5); }
 .lib-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); }
 .lib-stack { display: grid; gap: var(--fx-space-3); max-width: 480px; }
 .lib-crumbs { display: flex; flex-wrap: wrap; gap: var(--fx-space-1); margin: 0 0 var(--fx-space-2); padding: 0; list-style: none; font-size: var(--fx-text-sm); color: var(--fx-muted); }
@@ -74,16 +73,15 @@ button, input, select, textarea { font: inherit; }
 /* ---------- search, backlinks and unresolved links ---------- */
 .lib-search-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); }
 .lib-search-form .fx-input { flex: 1 1 280px; }
-.lib-results, .lib-backlinks { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--fx-line-soft); }
-.lib-results > li, .lib-backlinks > li { padding: var(--fx-space-3) 0; border-bottom: 1px solid var(--fx-line-soft); }
-.lib-results a, .lib-backlinks a { color: var(--fx-ink); font-weight: var(--fx-weight-label); text-decoration: none; }
-.lib-results a:hover, .lib-backlinks a:hover { color: var(--fx-accent-ink); text-decoration: underline; }
-.lib-results .lib-meta, .lib-backlinks .lib-meta { color: var(--fx-muted); font-size: var(--fx-text-sm); }
+.lib-backlinks { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--fx-line-soft); }
+.lib-backlinks > li { padding: var(--fx-space-3) 0; border-bottom: 1px solid var(--fx-line-soft); }
+.lib-backlinks a { color: var(--fx-ink); font-weight: var(--fx-weight-label); text-decoration: none; }
+.lib-backlinks a:hover { color: var(--fx-accent-ink); text-decoration: underline; }
+.lib-backlinks .lib-meta { color: var(--fx-muted); font-size: var(--fx-text-sm); }
 .lib-snippet, .lib-context { margin: var(--fx-space-1) 0 0; color: var(--fx-muted); font-size: var(--fx-text-sm); line-height: var(--fx-leading-body); }
 .lib-snippet mark { background: transparent; color: var(--fx-accent-ink); font-weight: 700; }
 .lib-meaning-chip { margin-inline-start: var(--fx-space-2); vertical-align: middle; }
 .lib-note { margin: 0 0 var(--fx-space-3); color: var(--fx-muted); font-size: var(--fx-text-sm); }
-.lib-unresolved { color: var(--fx-ink); font-weight: var(--fx-weight-label); }
 
 /* ---------- the page tree in the rail ---------- */
 .lib-tree-head { display: flex; align-items: center; justify-content: space-between; padding: var(--fx-space-3) 12px var(--fx-space-1); }

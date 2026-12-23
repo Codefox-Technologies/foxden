@@ -7,10 +7,8 @@ import { campaignState } from "@/lib/campaigns/validate";
 export const dynamic = "force-dynamic";
 
 /**
- * `POST /api/admin/campaigns/[id]/state` (plan 03 P7): `CampaignStatePost` — draft → active ⇄ paused; any → archived (final).
- *   200 { campaign } · 400 { issues } · 404 · 409 { code: "invalid_transition" | "stale_version" | "outcome_set_unavailable"
- *   | "no_caller_id" | "leads_in_flight" (with `inFlight`, the count, and `message`) }. Access-logged.
- * A pause is read by the admission at the next evaluation: a call already decided is refused at its fence.
+ * draft → active ⇄ paused; any → archived (final). A pause is read by the admission at the next evaluation: a call already
+ * decided is refused at its fence.
  */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const user = await requireRole(req, "admin", true);

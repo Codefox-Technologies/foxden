@@ -1,0 +1,6 @@
+/* "When it went": its hours scroll inside their own box on a phone, never the page. */
+.growth-watch-chart {
+  contain: inline-size;
+  overflow-x: auto;
+}
+.growth-times-in { font-weight: 400; }

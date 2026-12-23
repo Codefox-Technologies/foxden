@@ -1,0 +1,173 @@
+/* Lane RD-DD: the look of Sechura's one drag grammar (components/dnd/drag.ts). Every surface that
+   drags wears these: a grab cursor on what picks up, a raised copy in the drag image, a ghost or a
+   slot where things are, neighbours that slide to make room, and a short settle on landing. */
+
+/* ── 2. lift: the copy the browser carries (rendered into the drag image, never on the page) ── */
+.sx-lift-frame { padding: 16px; width: max-content; }
+.sx-lift {
+  box-sizing: border-box; margin: 0 !important; background: var(--fx-surface); color: var(--fx-ink);
+  border-radius: var(--sx-r-card); box-shadow: var(--sx-elev-4), 0 0 0 1px var(--fx-line-strong);
+  transform: rotate(var(--sx-tilt, 0deg)) scale(1.02); opacity: 1; cursor: grabbing; list-style: none;
+}
+
+/* ── 3. room: in a sortable list the dragged item's own element is the slot it will land in ── */
+[data-sort="slot"] {
+  position: relative; border-radius: var(--sx-r-control);
+  background: color-mix(in srgb, var(--fx-accent) 9%, var(--fx-surface)) !important;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--fx-accent) 55%, transparent) !important;
+}
+[data-sort="slot"] > * { visibility: hidden; }
+[data-sorting] { user-select: none; }
+/* Dropped into place: a glow that fades (no transform, which the slide owns). */
+@keyframes sx-land-glow {
+  0% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--fx-accent) 50%, transparent), var(--sx-elev-3); }
+  100% { box-shadow: 0 0 0 3px transparent; }
+}
+[data-sort="landed"] { animation: sx-land-glow 700ms var(--sx-ease-standard); }
+@media (prefers-reduced-motion: reduce) { [data-sort="landed"] { animation: none; } }
+
+/* ── 5. drop: what lands settles, with a flash of the accent ── */
+@keyframes sx-land {
+  0% { transform: translateY(-3px) scale(1.015); box-shadow: var(--sx-elev-3), 0 0 0 2px color-mix(in srgb, var(--fx-accent) 45%, transparent); }
+  100% { transform: none; }
+}
+@keyframes sx-land-flash { 0% { background-color: color-mix(in srgb, var(--fx-accent) 20%, transparent); } 100% { background-color: transparent; } }
+/* (Each surface opts in: a virtual row is placed by its own transform, which a shared keyframe would fight.) */
+
+/* ── the table: rows to another group, columns, groups ─────────────────────────────────────── */
+/* Lines glide while the list changes under a drag: a slot opening, the groups folding, a row landing. */
+.wl-grid[data-reflow] [role="rowgroup"] > div { transition: transform 200ms var(--sx-ease-enter); }
+
+/* The carried row stays behind as a ghost of itself. */
+.wl-grid-row[data-carried] > * { opacity: 0.32; }
+
+/* The group under it lights up in its own colour, its title says so, and a slot opens where the row will land. */
+.wl-grid-row[data-group][data-over] { box-shadow: inset 6px 0 0 var(--sx-group); background: color-mix(in srgb, var(--sx-group) 7%, var(--fx-surface)); }
+.sx-group-row[data-over] .sx-group-head::after {
+  content: "Drop here"; margin-left: 10px; padding: 2px 10px; border-radius: var(--sx-r-pill);
+  background: var(--sx-group); color: var(--fx-surface); font-size: var(--sx-text-xs); font-weight: var(--sx-weight-strong);
+  animation: sx-land 260ms var(--sx-ease-emphasis);
+}
+.sx-row-slot { background: color-mix(in srgb, var(--sx-group) 7%, var(--fx-surface)); }
+.sx-row-slot-box {
+  position: absolute; top: 3px; bottom: 3px; display: flex; align-items: center; gap: 10px; box-sizing: border-box;
+  width: min(560px, calc(var(--sx-view-w, 100%) - var(--sx-title-x, 0px) - 24px)); padding: 0 12px; border-radius: var(--sx-r-control);
+  border: 1.5px dashed var(--sx-group); background: color-mix(in srgb, var(--sx-group) 14%, var(--fx-surface));
+  color: var(--sx-group-ink); font-size: var(--sx-text-md); font-weight: var(--sx-weight-strong);
+  animation: sx-slot-open 200ms var(--sx-ease-enter);
+}
+.sx-row-slot-box .wl-cell-id { color: inherit; opacity: 0.8; }
+.sx-row-slot-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+@keyframes sx-slot-open { from { opacity: 0; transform: scaleY(0.4); } }
+
+/* Landing: the row flashes its new group's colour. */
+@keyframes sx-row-land { 0% { background-color: color-mix(in srgb, var(--sx-group, var(--fx-accent)) 26%, var(--fx-surface)); } 100% { background-color: transparent; } }
+.wl-grid-row[data-landed] { animation: sx-row-land 900ms var(--sx-ease-standard); }
+
+/* A row's lifted copy: a card in its group's colour. */
+.sx-row-lift {
+  display: flex; align-items: center; gap: 12px; min-width: 320px; max-width: 480px; height: 42px; padding: 0 12px 0 12px;
+  border-left: 6px solid var(--sx-group, var(--fx-accent)); font-family: var(--sx-font-ui); font-size: var(--sx-text-md);
+}
+.sx-row-lift-id { flex: none; color: var(--fx-muted-soft); font-family: var(--sx-font-mono); font-size: var(--sx-text-2xs); }
+.sx-row-lift-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: var(--sx-weight-strong); }
+.sx-row-lift-fill { flex: none; background: var(--wl-fill); color: var(--wl-on); }
+
+/* Columns: a header picks up anywhere but its menu and edge; the drop line runs the grid's full height. */
+.sx-head-cell[data-landed] { animation: sx-land-flash 700ms var(--sx-ease-standard); }
+.sx-col-drop::before {
+  content: ""; position: absolute; top: 4px; left: -4px; width: 11px; height: 11px; border-radius: var(--sx-r-pill);
+  background: var(--fx-surface); box-shadow: inset 0 0 0 3px var(--fx-accent);
+}
+.sx-col-lift { display: flex; flex-direction: column; overflow: hidden; padding: 0; font-family: var(--sx-font-ui); }
+.sx-col-lift-head {
+  display: flex; align-items: center; height: 36px; padding: 0 12px; background: var(--fx-surface-tint);
+  border-bottom: 1px solid var(--fx-line); color: var(--fx-ink); font-size: var(--sx-text-sm); font-weight: var(--sx-weight-strong);
+}
+.sx-col-lift-cell { position: relative; display: flex; align-items: center; height: 36px; border-bottom: 1px solid var(--sx-grid-line, var(--fx-line)); overflow: hidden; }
+
+/* Lane RD-RO: rows and cards put in order by hand. Where one will land: the column's drop line lying down
+   between two of them, its cap at the start (as monday draws it). Drawn over the list, so nothing under the
+   pointer moves while it is read. */
+.sx-row-drop, .sx-card-drop {
+  position: absolute; z-index: 6; height: 3px; border-radius: var(--sx-r-mark); pointer-events: none;
+  background: var(--fx-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--fx-accent) 18%, transparent);
+}
+.sx-row-drop::before, .sx-card-drop::before {
+  content: ""; position: absolute; top: -4px; left: -4px; width: 11px; height: 11px; border-radius: var(--sx-r-pill);
+  background: var(--fx-surface); box-shadow: inset 0 0 0 3px var(--fx-accent);
+}
+
+/* Groups: a header drags; while it does, every group folds to a strip and they slide to make room. */
+.sx-group-row[data-drags] .sx-group-head { cursor: grab; }
+.sx-group-row[data-dragging] .sx-group-head {
+  border-radius: var(--sx-r-control); background: color-mix(in srgb, var(--sx-group) 10%, var(--fx-surface));
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--sx-group) 60%, transparent);
+}
+.sx-group-row[data-dragging] .sx-group-head > * { visibility: hidden; }
+.sx-group-row[data-landed] .sx-group-head { animation: sx-land 460ms var(--sx-ease-emphasis); }
+.sx-group-lift {
+  display: flex; gap: 10px; min-width: 260px; height: 46px; padding: 0 16px 0 12px; align-items: center;
+  border-left: 6px solid var(--sx-group, var(--fx-accent)); font-family: var(--sx-font-title);
+}
+.sx-group-lift-name { font-size: var(--sx-text-xl); font-weight: var(--sx-weight-strong); color: var(--sx-group-title, var(--sx-group-ink)); }
+.sx-group-lift-count { font-family: var(--sx-font-ui); font-size: var(--sx-text-sm); color: var(--fx-muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .wl-grid[data-reflow] [role="rowgroup"] > div { transition: none; }
+  .wl-grid-row[data-landed], .sx-row-slot-box, .sx-head-cell[data-landed], .sx-group-row[data-landed] .sx-group-head { animation: none; }
+}
+
+/* ── kanban: cards between columns, columns by their heads, swimlanes ───────────────────────── */
+.wl-column-head[data-drags] { cursor: grab; }
+.wl-column[data-sort="slot"] {
+  background: color-mix(in oklch, var(--wl-colour) 12%, var(--fx-surface)) !important; box-shadow: none !important;
+  outline: 2px dashed color-mix(in oklch, var(--wl-colour) 70%, var(--fx-line-strong)); outline-offset: -2px;
+}
+.sx-lift.wl-column { box-shadow: var(--sx-elev-4), 0 0 0 1px var(--fx-line-strong); }
+.sx-lift.wl-card { border-color: var(--fx-line-strong); }
+
+/* ── the Columns drawer and the label editor ──────────────────────────────────────────────── */
+.sx-label-lift { padding: 2px 6px; }
+.sx-label-lift .sx-label-row { background: transparent; }
+.sx-lift.sx-cols-row { border: 0; }
+
+/* ── calendar (EventCalendar keeps its engine; the grammar is its options and these rules) ─────── */
+.wl-calendar-host .ec-event.ec-draggable { cursor: grab; }
+.wl-calendar-host .ec-dragging, .wl-calendar-host .ec-dragging .ec-event { cursor: grabbing; }
+/* The copy that follows the pointer, snapping day by day (or slot by slot in the week): lifted and tilted. */
+.wl-calendar-host .ec-event.ec-preview { cursor: grabbing;
+  opacity: 1; z-index: 1000; transform: rotate(1.5deg) scale(1.03); transition: none;
+  box-shadow: var(--sx-elev-4), 0 0 0 1px color-mix(in srgb, var(--fx-ink) 18%, transparent);
+}
+/* Where it was: a ghost. */
+.wl-calendar-host .ec-event.ec-ghost { opacity: 0.35 !important; outline: 1.5px dashed var(--fx-line-strong); outline-offset: -1px; box-shadow: none; transform: none; }
+.wl-calendar-host .ec-event.sx-ev-landed { animation: sx-land-glow 700ms var(--sx-ease-standard); }
+@media (prefers-reduced-motion: reduce) {
+  .wl-calendar-host .ec-event.ec-preview { transform: none; }
+  .wl-calendar-host .ec-event.sx-ev-landed { animation: none; }
+}
+
+/* ── timeline (dhtmlx-gantt keeps its engine, its snapping and its auto-scroll) ────────────── */
+.wl-timeline .gantt_task_line:not(.sx-gt-span) { cursor: grab; }
+.wl-timeline .gantt_task_line.sx-gt-dragging {
+  z-index: 5; cursor: grabbing; transform: translateY(-2px) rotate(-0.6deg) scale(1.02);
+  box-shadow: var(--sx-elev-4), 0 0 0 1px color-mix(in srgb, var(--fx-ink) 18%, transparent);
+}
+.wl-timeline .sx-gt-ghost {
+  position: absolute; box-sizing: border-box; pointer-events: none; border-radius: var(--sx-r-cell);
+  border: 1.5px dashed var(--fx-line-strong);
+  background: repeating-linear-gradient(-45deg, transparent 0 5px, color-mix(in srgb, var(--fx-ink) 6%, transparent) 5px 10px);
+}
+.wl-timeline .gantt_task_line.sx-gt-landed { animation: sx-land-glow 700ms var(--sx-ease-standard); }
+@media (prefers-reduced-motion: reduce) {
+  .wl-timeline .gantt_task_line.sx-gt-dragging { transform: none; }
+  .wl-timeline .gantt_task_line.sx-gt-landed { animation: none; }
+}
+
+/* ── files from the desktop: the item card's Files and the update composer ───────────────────── */
+/* From the moment files are dragged over the page, each zone shows where they can go; under the pointer it fills. */
+@keyframes sx-ready { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--fx-accent) 0%, transparent); } 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--fx-accent) 22%, transparent); } }
+.sx-drop[data-ready] { border-color: var(--fx-accent); color: var(--fx-accent-ink); background: color-mix(in srgb, var(--fx-accent) 5%, var(--fx-surface)); animation: sx-ready 1.4s var(--sx-ease-standard) infinite; }
+.sx-composer[data-ready]:not([data-over]) .sx-composer-box { border-style: dashed; border-color: var(--fx-accent); animation: sx-ready 1.4s var(--sx-ease-standard) infinite; }
+@media (prefers-reduced-motion: reduce) { .sx-drop[data-ready], .sx-composer[data-ready] .sx-composer-box { animation: none; } }

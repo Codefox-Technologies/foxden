@@ -11,14 +11,8 @@ import { isOptionListName, optionLists } from "@/modules/settings/option-lists";
 import { hiddenPages, type PageKey } from "@/modules/settings/pages";
 import type { BuilderCatalog } from "./widget-builder";
 
-/**
- * What "Add a widget" offers on this instance: the record types and fields
- * reports can use, the ready-made widgets, the builtins and the named rates.
- * A dashboard's edit mode and the Overview's (Corwin) offer the same,
- * in the workspace's words for every record it renames.
- */
-/** A record type whose page the workspace switched off is not offered either (Talentbridge: Partners hidden, still in Add a card). */
-const OBJECT_PAGE: Partial<Record<(typeof OBJECT_KEYS)[number], PageKey>> = { partner: "partners", partner_lead: "partnerLeads" };
+/** A record type whose page the workspace switched off is not offered either. */
+const OBJECT_PAGE: Partial<Record<(typeof OBJECT_KEYS)[number], PageKey>> = { partner: "partners", partner_lead: "partners" };
 
 export async function builderCatalog(db: DbOrTx, nouns: RecordNouns & { pagesOff?: readonly string[] }): Promise<BuilderCatalog> {
   const [catalog, customFields, lists, pipelines] = await Promise.all([dashboardCatalog(db), listCustomFields(db), optionLists(db), listPipelinesWithStages(db), noteCallColumns(db)]);
@@ -28,7 +22,7 @@ export async function builderCatalog(db: DbOrTx, nouns: RecordNouns & { pagesOff
     objects: OBJECT_KEYS.filter((key) => objectOn(key) && !off.has(OBJECT_PAGE[key]!) && (key !== "call" || catalog.presets.some((p) => p.config.query.object === "call"))).map((key) => ({
       key,
       label: renameRecords(OBJECTS[key].label, nouns),
-      // An admin's own fields after the built-in and worked-out ones (Corwin): the engine takes them by key.
+      // An admin's own fields after the built-in ones: the engine takes them by key.
       fields: [...reportFields(key), ...customReportFields(customFields.filter((f) => f.entity === key))]
         .filter((f) => f.report)
         .map((f) => ({
@@ -36,10 +30,8 @@ export async function builderCatalog(db: DbOrTx, nouns: RecordNouns & { pagesOff
           label: renameRecords(f.label, nouns),
           ...(f.report?.group ? { group: true } : {}),
           ...(f.report?.measure ? { measure: true } : {}),
-          // How many different values it holds: a field kept for counting (an email's message), or anything a report groups by but money and dates.
           ...(f.report?.distinct || (f.report?.group && !f.report.date && f.type !== "money") ? { distinct: true } : {}),
           ...(f.report?.date ? { date: true } : {}),
-          // What a custom rate or a filter can match (Bastian): a yes/no, or a fixed list's values.
           ...(f.type === "checkbox"
             ? { options: [{ value: "true", label: "Yes" }, { value: "false", label: "No" }] }
             : f.closed && f.report?.filter

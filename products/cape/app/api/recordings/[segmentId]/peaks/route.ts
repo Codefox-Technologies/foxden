@@ -10,13 +10,13 @@ import { computePeaks, encodePeaks, MAX_PEAK_BUCKETS, PeakCache, type Peaks } fr
 
 export const dynamic = "force-dynamic";
 
-/** Recently drawn recordings, by file and bucket count. In memory only: nothing on disk for retention to chase. A failed decode is not kept. */
+/** In memory only: nothing on disk for retention to chase. A failed decode is not kept. */
 const cache = new PeakCache<Promise<Peaks>>(32);
 
-/** The waveform of an imported segment for call detail (design pass phase 5): the same viewers as its audio
- * (`recordingFile`), and every fetch in the access log as `recording.peaks` — the shape of a call's sound is
- * part of the recording. `{ channels, durationMs, buckets, peaks }`, `peaks` being base64 int8 [min, max]
- * per bucket, channel-major (`lib/recording/peaks.ts`). */
+/**
+ * The same viewers as the audio, and every fetch access-logged: the shape of a call's sound is part of the recording.
+ * `peaks` is base64 int8 [min, max] per bucket, channel-major.
+ */
 export async function GET(req: Request, ctx: { params: Promise<{ segmentId: string }> }) {
   const user = await consoleUser(req, false);
   if (user instanceof Response) return user;

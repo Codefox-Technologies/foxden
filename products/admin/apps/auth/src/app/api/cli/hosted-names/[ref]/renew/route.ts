@@ -7,20 +7,13 @@ import { renewHostedName } from "@/modules/hosted-names/service";
 import { auditRouteRefusal, NO_STORE, notConfigured, rateLimited, refuse } from "../../respond";
 
 /**
- * `POST /api/cli/hosted-names/<label>/renew` with `Authorization: Bearer
- * <releaseSecret>` — the box keeps its name for another lease (contract §4,
- * §5). A timer on the box calls it every six hours; nothing on the box waits
- * on the answer, so an outage here costs a name only once a whole lease has
- * gone by without one renewal getting through.
- *
- * Same credential and same refusals as DELETE: a wrong secret and an unknown
- * label are one 401. `410 expired` and `410 released` are final — a name
- * whose lease ran out is never revived, which is what keeps renewal and the
- * sweep from racing.
+ * The box keeps its name for another lease. Same credential and refusals as DELETE: a wrong secret and an
+ * unknown label are one 401. `410 expired` and `410 released` are final: a name whose lease ran out is never
+ * revived, which keeps renewal and the sweep from racing.
  */
 export const dynamic = "force-dynamic";
 
-/** Per caller IP. One box renews four times a day; sixty an hour is never met by one. */
+/** Per caller IP. One box renews four times a day. */
 const limiter = rateLimiter({ limit: 60, windowMs: 60 * 60_000 });
 
 export async function POST(request: Request, context: { params: Promise<{ ref: string }> }) {

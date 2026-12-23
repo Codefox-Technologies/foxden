@@ -33,7 +33,7 @@ export function isServerName(name: string): boolean {
   return SERVER_NAME.test(name) && !name.includes("--");
 }
 
-export type ServerStatus = "creating" | "booting" | "ready" | "failed" | "destroying" | "destroyed";
+type ServerStatus = "creating" | "booting" | "ready" | "failed" | "destroying" | "destroyed";
 
 /** The free `<label>.hosted.codefox.ai` address Codefox gave the server (`hosted.ts`), kept until it is released. */
 export interface HostedAddress {
@@ -123,7 +123,7 @@ export function cloudDir(env: Record<string, string | undefined>): string | null
   return base === null ? null : `${base}/foxden/cloud`;
 }
 
-export function serversDir(cloud: string): string {
+function serversDir(cloud: string): string {
   return `${cloud}/servers`;
 }
 
@@ -132,7 +132,7 @@ export function serverDir(cloud: string, name: string): string {
   return `${serversDir(cloud)}/${name}`;
 }
 
-export const RECORD_FILE = "server.json";
+const RECORD_FILE = "server.json";
 /** The key foxden made for this server alone (`id_ed25519` + `.pub`), unless `--ssh-key` named the operator's own. */
 export const SERVER_KEY = "id_ed25519";
 export const DOCUMENT_FILE = "main.tf.json";

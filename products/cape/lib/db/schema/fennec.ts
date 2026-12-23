@@ -1,13 +1,13 @@
 import { boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
-/** Plan 06 P1 (stage 9): a client's link to Fennec — SQL 0062 is normative. No row is off. */
+/** No row is off. */
 export const fennecLinks = pgTable("fennec_links", {
   clientId: text("client_id").primaryKey(),
   tenantId: text("tenant_id").notNull(),
   enabled: boolean("enabled").notNull().default(false),
   orgId: text("org_id").notNull(),
-  /** Only calls that ended after this are sent — never the client's history. */
+  /** Only calls that ended after this are sent, never the client's history. */
   enabledAt: timestamp("enabled_at", { withTimezone: true }),
   updatedBy: text("updated_by").notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -19,7 +19,7 @@ export const fennecLinks = pgTable("fennec_links", {
 export type FennecEventType = "call.completed" | "call.analyzed" | "call.deleted";
 export type FennecDeliveryState = "pending" | "delivered" | "dead";
 
-/** Plan 06 P1: one event for Fennec and where it stands — SQL 0062 is normative. One `call.completed` per interaction. */
+/** One `call.completed` per interaction. */
 export const fennecDeliveries = pgTable("fennec_deliveries", {
   id: text("id").primaryKey(), // fdl_
   tenantId: text("tenant_id").notNull(),
@@ -42,13 +42,21 @@ export const fennecDeliveries = pgTable("fennec_deliveries", {
 }, t => [uniqueIndex("fennec_deliveries_one_completed").on(t.interactionId).where(sql`event_type = 'call.completed'`),
   index("fennec_deliveries_client_idx").on(t.clientId, t.createdAt), index("fennec_deliveries_interaction_idx").on(t.interactionId)]);
 
-/** One of Fennec's contacts on a number, as Cape keeps it (`@codefox/shared` `ContactMatch`). */
+/** One of Cape's own do-not-call entries and whether Fennec has taken it. No row: not told yet. */
+export const fennecRefusals = pgTable("fennec_refusals", {
+  entryId: text("entry_id").primaryKey(), // sup_
+  toldAt: timestamp("told_at", { withTimezone: true }),
+  attempts: integer("attempts").notNull().default(0),
+  lastCode: text("last_code"),
+  tryAfter: timestamp("try_after", { withTimezone: true }),
+});
+
 import type { ContactRecord } from "@codefox/shared/contracts/contact-lookup.ts";
 
 export interface FennecContact { contactId: string; name: string; company: string | null; /** Fennec's company id; absent on a row cached before it was sent. */ companyId?: string | null; url: string; ownerEmail: string | null; doNotCall: boolean;
   /** The record to open (lead, opportunity or contact); absent on a row cached before Fennec sent it. */ record?: ContactRecord | null }
 
-/** Plan 06 P3: Fennec's answer for one client's number — SQL 0063 is normative. Fresh for 24 h; deleted with the calls. */
+/** Fresh for 24 h; deleted with the calls. */
 export const contactMatches = pgTable("contact_matches", {
   tenantId: text("tenant_id").notNull(),
   clientId: text("client_id").notNull(),

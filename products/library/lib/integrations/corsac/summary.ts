@@ -1,8 +1,4 @@
-/**
- * A "sign a document in Corsac" step on its room's Gate tab: what it is set to, where its
- * documents stand as Corsac last said, what keeps everyone out, and whether the owner can send a new one.
- * Reads only what the view prepared; the owner's screen asks Corsac nothing.
- */
+/** Reads only what the view prepared; the owner's screen asks Corsac nothing. */
 import type { PreparedDocuments } from "@/lib/rooms/gate/steps/corsac-sign";
 import type { OpensFor } from "@/lib/db/schema";
 import { NOT_CONNECTED_NOTICE } from "@/lib/rooms/gate/words";
@@ -18,15 +14,14 @@ export interface CorsacCard {
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** Where one document stands: Library's word while it is being made or was refused, Corsac's once sent. */
 const standing = (d: PreparedDocuments["docs"][number]): string => (d.done ? "completed" : d.doc.status === "sent" ? (d.why ?? "pending") : d.doc.status);
 
 export function corsacCard(config: CorsacSignConfig, prepared: PreparedDocuments | null, opensFor: OpensFor, connected: boolean): CorsacCard {
-  if (!connected) return { summary: "A document signed in Corsac.", warning: NOT_CONNECTED_NOTICE, resendable: false };
+  if (!connected) return { summary: "A document to be signed.", warning: NOT_CONNECTED_NOTICE, resendable: false };
   const d = config.document;
-  if (!d) return { summary: "A document signed in Corsac.", warning: "No template is chosen yet: edit it, or nobody gets past this step.", resendable: false };
+  if (!d) return { summary: "A document to be signed.", warning: "No template is chosen yet: edit it, or nobody gets past this step.", resendable: false };
   const docs = prepared?.docs ?? [];
-  const what = `${d.templateTitle}${d.testMode ? " (a test template in Corsac)" : ""}`;
+  const what = `${d.templateTitle}${d.testMode ? " (a test template in Signatures)" : ""}`;
   if (opensFor === "everyone") {
     const doc = docs.find((x) => x.doc.inviteeId === null);
     const who = doc?.doc.signatoryName ?? prepared?.signatory?.name ?? "the signatory";
@@ -41,6 +36,6 @@ export function corsacCard(config: CorsacSignConfig, prepared: PreparedDocuments
   const closed = docs.filter((x) => !x.done && CLOSED.has(standing(x)));
   const summary = `${what}. Each person signs their own, as "${d.signatoryRole}": ${plural(docs.length, "document", "documents")} asked for, ${signed} signed.`;
   return closed.length
-    ? { summary, warning: `${plural(closed.length, "document", "documents")} will not be signed (voided, declined, expired or refused in Corsac). Send new ones to let those people through.`, resendable: true }
+    ? { summary, warning: `${plural(closed.length, "document", "documents")} will not be signed (voided, declined, expired or refused in Signatures). Send new ones to let those people through.`, resendable: true }
     : { summary, warning: null, resendable: false };
 }

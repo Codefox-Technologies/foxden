@@ -6,7 +6,6 @@ import { Button } from "@/packages/brand/react/controls";
 import { AskPanel, type Turn } from "./AskPanel";
 import styles from "./ask.module.css";
 
-/** Below the chassis' sheet breakpoint (ui.css: a dialog is a bottom sheet under 640px). */
 const PHONE = "(max-width: 639px)";
 const subscribe = (change: () => void) => {
   const query = window.matchMedia(PHONE);
@@ -18,10 +17,8 @@ const usePhone = () => useSyncExternalStore(subscribe, () => window.matchMedia(P
 export type AskSpace = { id: string; name: string };
 
 /**
- * Ask itself (design §13.2): a drawer at a desk and a bottom sheet on a phone, the conversation in it. Whoever opens
- * it holds the conversation (`turns`), so closing it loses nothing. In a space it asks of that space alone; a space
- * Ask may not read says so instead (`offWords`). With `asked`, the question it is given is asked as it opens: the
- * person already said what they want to know (a search they ran, words typed into Ctrl K).
+ * Whoever opens it holds the conversation (`turns`), so closing it loses nothing. A space Ask may not read
+ * says so instead (`offWords`). `asked` is asked as it opens.
  */
 export function AskDrawer({
   open,
@@ -61,11 +58,7 @@ export function AskDrawer({
   );
 }
 
-/**
- * Ask's button and its drawer, drawn only where Ask is offered (AI is not off, and the organisation's switch is on;
- * the page decides, lib/ask/limits.ts).
- */
-export function AskBox({ space, offWords, question, asked, label = "Ask", size }: { space?: AskSpace | null; offWords?: string | null; question?: string; /** Ask `question` as the drawer opens. */ asked?: boolean; /** The button's words, where "Ask" alone would not say what is asked. */ label?: string; size?: "sm" }) {
+export function AskBox({ space, offWords, question, asked, label = "Ask", size }: { space?: AskSpace | null; offWords?: string | null; question?: string; asked?: boolean; label?: string; size?: "sm" }) {
   const [open, setOpen] = useState(false);
   const [turns, setTurns] = useState<Turn[]>([]);
   return (

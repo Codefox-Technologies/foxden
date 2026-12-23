@@ -19,15 +19,13 @@ import { getSettings, PAPER_TEMPLATES_REPORTED_MARK } from "@/modules/settings/r
 import { templateFor } from "./config";
 import { paperStatusFor } from "./service";
 import { activePaperKinds, closesDeal, dealPaperKind, paperKindLabel } from "./kinds";
+import { quoteNoOf, thePaperFirst } from "./quote-kind";
+import { acceptSignedQuote } from "@/modules/proposals/quotes";
 import { checkKeyHolder, checkPaperTemplates, reasonText, templateGoneText } from "./templates";
 
 /**
- * The one thing the human does: press Send, with the buyer still on the line.
- *
- * Sending stays an explicit act — it is simply one click instead of twenty
- * minutes. Nothing in this feature is ever in a sent state without a person
- * having pressed this, and Corsac is asked what state the draft is really in
- * before anything is sent, because a rep may have opened it there first.
+ * Nothing here is ever sent without a person pressing Send, and Corsac is asked what state the draft is in
+ * first, because a rep may have sent it from there.
  */
 
 type Paper = typeof dealPapers.$inferSelect;
@@ -36,7 +34,7 @@ type SendOutcome =
   | { ok: true; status: PaperStatus; /** False when Corsac sends no mail: nobody was emailed. */ emailed: boolean }
   | { ok: false; error: string; blockers?: string[] };
 
-/** The draft's editable line: the purpose where it filled one, else the scope (`subjectFactOf`). */
+/** The purpose where the draft filled one, else the scope. */
 const lineOf = (fieldIds: Record<string, string>) => ("purpose" in fieldIds ? "purpose" : "scope") as "purpose" | "scope";
 
 async function paperFor(db: DbOrTx, dealId: string, kind: CorsacPaperKind): Promise<Paper | null> {
@@ -49,11 +47,9 @@ async function paperFor(db: DbOrTx, dealId: string, kind: CorsacPaperKind): Prom
 }
 
 /**
- * What leaving the draft state means for everything around the row, whichever
- * way it happened — Send here, Send inside Corsac, a signature arriving on the
- * webhook, the nightly sync. The "send it on the call" task is done; the audit
- * says the paper left, and how Fennec found out. Only the Send button records a
- * person and a timeline entry, because only there does Fennec know who it was.
+ * However the paper left (Send here, Send inside Corsac, a signature on the webhook, the nightly sync),
+ * its task is done and the audit says how Fennec found out. Only the Send button records a person and a
+ * timeline entry, because only there does Fennec know who it was.
  */
 export async function paperLeftDraft(
   tx: DbOrTx,
@@ -78,17 +74,33 @@ export async function paperLeftDraft(
   }
 }
 
+const ENDED: Partial<Record<PaperStatus, string>> = { completed: "was signed", declined: "was declined", expired: "expired before it was signed" };
+
 /**
- * Move Fennec's record to what Corsac says, forward only.
- *
- * A DRAFT Corsac no longer has was deleted there, and is recorded as such,
- * which is what lets a person prepare it again. But "not found" is also what
- * Corsac says to a key minted by a different account, about every document at
- * once — taking that at its word would mark every open paper deleted the day
- * somebody re-mints the key, and every rep could then draw a second NDA. So a
- * missing document only counts as deleted when the key can still see the
- * template this instance is configured with today (not the one the paper was
- * drawn from, which may since have been retired).
+ * Corsac tells nobody who works here, since the document there is Fennec's own. Called once, by whichever
+ * of the webhook and the sync moves the row.
+ */
+export async function paperEnded(tx: DbOrTx, paper: Pick<Paper, "id" | "dealId" | "kind" | "sentBy">, status: PaperStatus): Promise<void> {
+  // The customer signed the quote itself: it is accepted, whoever is told.
+  if (status === "completed" && quoteNoOf(paper.kind) !== null) await acceptSignedQuote(tx, paper.id);
+  const ended = ENDED[status];
+  if (!ended) return;
+  const [deal] = await tx.select({ title: deals.title, ownerId: deals.ownerId }).from(deals).where(eq(deals.id, paper.dealId)).limit(1);
+  const who = [...new Set([paper.sentBy, deal?.ownerId].filter((id): id is string => Boolean(id)))];
+  if (!deal || who.length === 0) return;
+  await notifyUsers(tx, who, {
+    title: `${thePaperFirst(await paperKindLabel(tx, paper.kind, paper.dealId))} ${ended}`,
+    body: deal.title,
+    url: `/deals/${paper.dealId}`,
+    tag: `paper-ended:${paper.id}`,
+  });
+}
+
+/**
+ * Forward only. A draft Corsac no longer has was deleted there, and is recorded so a person can prepare it
+ * again. But "not found" is also what Corsac says to a key from a different account, about every document,
+ * so a missing one counts as deleted only when the key can still see the template this instance is
+ * configured with today. Otherwise every rep could draw a second NDA.
  */
 export async function syncPaper(db: DbOrTx, paper: Paper, now = new Date()): Promise<PaperStatus> {
   if (!paper.corsacDocumentId) return paper.status;
@@ -120,9 +132,8 @@ export async function syncPaper(db: DbOrTx, paper: Paper, now = new Date()): Pro
 }
 
 /**
- * Fennec's copy of one paper against Corsac's, now (a Library room's gate asking whether the deal's
- * document is still signed): moved to what Corsac says, as `syncPaper` moves it, and whether Corsac
- * answered at all. A Corsac that is not set up or does not answer leaves Fennec's own copy as it was.
+ * Moved to what Corsac says, as `syncPaper` does, and whether Corsac answered at all. No answer leaves
+ * Fennec's own copy as it was.
  */
 export async function recheckPaper(
   db: DbOrTx,
@@ -166,19 +177,16 @@ async function recordCorsacState(db: DbOrTx, paper: Paper, doc: CorsacDocument, 
       .where(and(eq(dealPapers.id, paper.id), eq(dealPapers.status, paper.status)))
       .returning({ id: dealPapers.id });
     if (row && paper.status === "draft") await paperLeftDraft(tx, paper, status, "corsac", now);
-    // The milestone log: a document sent or signed, at Corsac's own times. A test
-    // document is practice and proves nothing.
+    if (row && !doc.testMode) await paperEnded(tx, paper, status);
+    // At Corsac's own times. A test document proves nothing.
     if (row && !doc.testMode) {
       await recordPaper(tx, paper, status, {
         sentAt: doc.sentAt ? new Date(doc.sentAt) : paper.sentAt,
         completedAt: doc.completedAt ? new Date(doc.completedAt) : paper.completedAt,
       }, now);
     }
-    // Play 18: the suite rail's `document.completed` is the live path for a
-    // signed closing document (a kind that closes the deal, DEAL-01); asking Corsac here — the 03:30 sync, or a Send that finds the
-    // document already done — is the backstop for Fennec's own paper. Same
-    // stamp as the webhook's, and whichever of the two gets there first is the
-    // one that counts.
+    // The suite's `document.completed` is the live path; this is the backstop, with the same stamp. Whichever
+    // gets there first is the one that counts.
     if (row && status === "completed" && !doc.testMode && (await closesDeal(tx, paper.dealId, paper.kind))) {
       await recordClosingSigned(tx, {
         dealId: paper.dealId,
@@ -196,17 +204,10 @@ async function recordCorsacState(db: DbOrTx, paper: Paper, doc: CorsacDocument, 
 }
 
 /**
- * Why Send is refused, in words: a REQUIRED subject box that is empty — an NDA
- * whose template says it must name a purpose, naming none.
- *
- * Only a required one. Corsac strips an editable default when a document is
- * saved as a template, so a template cannot carry "general wording" in the box
- * itself; where it has any, it is printed in the document, and an optional box
- * left empty means that printed wording stands — the play's fallback, not a
- * defect. Boxes left for the counterparty (their title, their registration
- * number) are theirs to fill at signing and never block either.
+ * Only a required subject box that is empty blocks Send. An optional one left empty means the template's
+ * printed wording stands, and boxes left for the counterparty are theirs to fill at signing.
  */
-export function sendBlockers(paper: Pick<Paper, "kind" | "fieldIds">, doc: CorsacDocument): string[] {
+function sendBlockers(paper: Pick<Paper, "kind" | "fieldIds">, doc: CorsacDocument): string[] {
   if (paper.kind === QUOTE_KIND) return [];
   const fact = lineOf(paper.fieldIds);
   const fieldId = paper.fieldIds[fact];
@@ -272,7 +273,6 @@ export async function sendPaper(
       .where(and(eq(dealPapers.id, paper.id), eq(dealPapers.status, "draft")))
       .returning({ id: dealPapers.id });
     if (!row) return;
-    // The task was "send it on the call". It is sent.
     await paperLeftDraft(tx, paper, paperStatusFor(sent.value.status), "send", now);
     if (!sent.value.testMode) {
       await recordPaper(tx, paper, paperStatusFor(sent.value.status), {
@@ -280,9 +280,8 @@ export async function sendPaper(
         completedAt: sent.value.completedAt ? new Date(sent.value.completedAt) : null,
       }, now);
     }
-    // A person did this, so it is a touch on the deal, and it belongs on the
-    // timeline beside the call it was sent on. Preparation, which nobody did,
-    // is deliberately not.
+    // A person did this, so it is a touch on the deal and belongs on the timeline. Preparation, which nobody
+    // did, deliberately does not.
     await recordActivity(tx, {
       kind: "system",
       subjectType: "deal",
@@ -311,10 +310,8 @@ export async function sendPaper(
 }
 
 /**
- * The counterparty's signing link, to paste into the call — the moment this
- * play exists for. Fetched when asked for and never stored: it is a bearer
- * credential for their signature. Corsac serves it only while the document is
- * out for signature.
+ * Fetched when asked for and never stored: it is a bearer credential for the counterparty's signature.
+ * Corsac serves it only while the document is out for signature.
  */
 export async function paperSigningLink(
   db: DbOrTx,
@@ -336,12 +333,8 @@ export async function paperSigningLink(
 }
 
 /**
- * The nightly reconciliation: every paper still in flight, against Corsac.
- * Catches a draft sent or deleted from inside Corsac, which Fennec is otherwise
- * never told about — without it, "prepared but never sent" would count papers
- * that were sent. With `paperId`, that one paper only: what Corsac's webhook
- * asks for the moment it says something about one (`queuePaperSync`).
- * Idempotent: a paper Corsac still has where Fennec has it is left alone.
+ * Catches a draft sent or deleted from inside Corsac, which Fennec is otherwise never told about. With
+ * `paperId`, that one paper only (`queuePaperSync`). Idempotent.
  */
 export async function syncOpenPapers(db: DbOrTx, now = new Date(), paperId?: string): Promise<number> {
   const open = await db
@@ -357,15 +350,10 @@ export async function syncOpenPapers(db: DbOrTx, now = new Date(), paperId?: str
 }
 
 /**
- * The daily look at every template paper is drawn from (`paper_templates` and
- * every active kind of every pipeline, as Settings shows them): one Corsac no longer gives
- * this instance's key is told to the admins before a deal reaches its stage
- * and fails on it, in the words a save of it is refused with.
- * Told once: the ids told are remembered in `PAPER_TEMPLATES_REPORTED_MARK`,
- * a template drops out of it once Corsac gives it again (or nothing names it),
- * and saving `paper_templates` clears it. One Corsac could not be asked about
- * keeps its place, so an outage neither repeats a notice nor forgets one.
- * Returns the ids told about this time.
+ * Tells the admins about a template Corsac no longer gives this instance's key, before a deal fails on it.
+ * Told once: the ids told are kept in `PAPER_TEMPLATES_REPORTED_MARK` until Corsac gives the template
+ * again, nothing names it, or `paper_templates` is saved. One Corsac could not be asked about keeps its
+ * place, so an outage neither repeats a notice nor forgets one.
  */
 export async function reportUnreadablePaperTemplates(
   db: DbOrTx,
@@ -384,7 +372,7 @@ export async function reportUnreadablePaperTemplates(
       await notifyUsers(tx, "admins", {
         title: `${row.usedFor.join(", ")} template not found in Corsac`,
         body: templateGoneText(row.templateId, holder),
-        url: "/settings/options#paper-templates",
+        url: "/settings/integrations#paper-templates",
         tag: `paper-template:${row.templateId}`,
       });
     }

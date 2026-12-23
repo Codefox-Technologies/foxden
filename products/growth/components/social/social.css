@@ -1,0 +1,342 @@
+/* Posts and accounts (the design trial's A+ in the den): the composer (one column, written in the post's
+   own card, and When with its week), a post's page, an account's face and a preview card.
+   Layout and chassis roles only. */
+
+/* ---------- an account's face: the network's own logo, a person's face in the corner of their own account ---------- */
+.growth-account-face { position: relative; display: inline-grid; place-items: center; flex: none; inline-size: 24px; block-size: 24px; }
+.growth-account-face[data-size="rail"] { inline-size: 20px; block-size: 20px; }
+.growth-account-face-who { position: absolute; inset-block-end: calc(var(--fx-space-1) * -1); inset-inline-end: calc(var(--fx-space-2) * -1); display: grid; border-radius: 50%; box-shadow: 0 0 0 2px var(--fx-surface); }
+.growth-account-face-who .fx-avatar { inline-size: var(--fx-space-4); block-size: var(--fx-space-4); }
+
+/* ---------- a preview card, in its network's shape ---------- */
+.growth-post-preview { display: grid; gap: var(--fx-space-3); padding: var(--fx-space-4); min-width: 0; }
+.growth-post-preview-head { display: flex; align-items: center; gap: var(--fx-space-3); min-width: 0; }
+.growth-post-preview-who { display: grid; flex: 1; min-width: 0; line-height: 1.3; }
+.growth-post-preview-name { color: var(--fx-ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.growth-post-preview-handle { font-size: var(--fx-text-sm); color: var(--fx-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.growth-post-preview-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.growth-post-preview-pictures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--fx-space-1); margin: 0; padding: 0; list-style: none; }
+.growth-post-preview-pictures[data-count="1"] { grid-template-columns: minmax(0, 1fr); }
+.growth-post-preview-pictures img { display: block; inline-size: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--fx-radius); }
+/* Bluesky and Facebook show a round face; LinkedIn's and Facebook's pictures run to the card's edges. */
+.growth-post-preview:is([data-network="bluesky"], [data-network="facebook"]) .fx-face { border-radius: 50%; }
+.growth-post-preview:is([data-network="linkedin"], [data-network="facebook"]) .growth-post-preview-pictures { margin-inline: calc(var(--fx-space-4) * -1); }
+.growth-post-preview:is([data-network="linkedin"], [data-network="facebook"]) .growth-post-preview-pictures img { border-radius: 0; }
+/* A post with nothing in it yet: its lines and its picture's place, drawn as shapes. */
+.growth-preview-tabs { display: grid; gap: var(--fx-space-3); min-width: 0; }
+.growth-preview-tabs-strip { position: relative; min-width: 0; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; padding-block-end: var(--fx-space-1); }
+.growth-preview-tabs-strip > * { flex-wrap: nowrap; }
+
+/* ---------- the composer ---------- */
+.growth-cmp { display: flex; flex-direction: column; min-height: 100dvh; min-width: 0; }
+/* One column centred on the post itself: who it goes as, the network tabs, the card written in that network's look,
+   the first comment as a reply under it, then When and the post's series and name. */
+.growth-cmp-body { box-sizing: border-box; flex: 1; display: flex; flex-direction: column; gap: var(--fx-space-6); inline-size: 100%; max-inline-size: 680px; min-width: 0; margin-inline: auto; padding: var(--fx-space-6) var(--fx-space-6) var(--fx-space-10); }
+/* A note the page puts over the writing (from the blog, from an import) keeps the column's rhythm, not a paragraph's margins. */
+.growth-cmp-body > p { margin: 0; }
+.growth-cmp-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--fx-space-3); }
+.growth-cmp-title { margin: 0; font-family: var(--fx-font-display); font-size: var(--fx-text-title); font-weight: 600; letter-spacing: -.022em; line-height: 1.25; color: var(--fx-accent-deep, var(--fx-ink)); overflow-wrap: anywhere; }
+.growth-cmp-label { margin: 0; font-size: var(--fx-text-xs); font-weight: 600; color: var(--fx-ink-2); }
+.growth-cmp-block { display: grid; gap: var(--fx-space-3); min-width: 0; }
+
+/* Post as: the voice's accounts as chips that wrap, grouped by how they go when there are many. */
+.growth-cmp-where { display: grid; gap: var(--fx-space-3); min-width: 0; }
+.growth-cmp-accounts { display: flex; flex-wrap: wrap; gap: var(--fx-space-2); }
+.growth-cmp-accounts .fx-toggle { padding-inline-start: var(--fx-space-1); min-width: 0; }
+.growth-cmp-account-group { display: flex; flex-direction: column; gap: var(--fx-space-2); min-width: 0; }
+.growth-cmp-account-group-name { font-size: var(--fx-text-xs); color: var(--fx-ink-2); }
+.growth-cmp-cannot { margin: 0; font-size: var(--fx-text-xs); color: var(--fx-muted); }
+
+/* The post: the card is the editor. Its text field wears no field chrome: the card is the frame, and its focus ring. */
+.growth-cmp-post { display: flex; flex-direction: column; gap: var(--fx-space-3); min-width: 0; }
+.growth-cmp-card { display: grid; gap: var(--fx-space-3); min-width: 0; padding: var(--fx-space-4) var(--fx-space-4) 0; box-shadow: var(--fx-shadow-md); transition: border-color var(--fx-motion) var(--fx-ease), box-shadow var(--fx-motion) var(--fx-ease); }
+.growth-cmp-card:focus-within:not(:has(.growth-cmp-tools :focus-within)) { border-color: var(--fx-accent-line); }
+.growth-cmp-card[data-dragging] { border-color: var(--fx-accent); }
+.growth-cmp-card-head { display: flex; align-items: center; gap: var(--fx-space-3); min-width: 0; }
+.growth-cmp-card-who { display: grid; flex: 1; min-width: 0; line-height: 1.3; }
+.growth-cmp-card-name { color: var(--fx-ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.growth-cmp-card-handle { font-size: var(--fx-text-sm); color: var(--fx-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.growth-cmp-card:is([data-network="bluesky"], [data-network="facebook"]) .growth-cmp-card-head .fx-face { border-radius: 50%; }
+.growth-cmp-card .growth-cmp-text, .growth-cmp-card .growth-cmp-card-title { border: 0; box-shadow: none; background: transparent; }
+.growth-cmp-card .growth-cmp-text textarea { min-block-size: calc(var(--fx-textarea-rows, 1) * 1lh); padding: 0; border: 0; box-shadow: none; background: transparent; font-size: var(--fx-text-lede); line-height: 1.5; resize: none; }
+.growth-cmp-card .growth-cmp-card-title input { padding: 0; border: 0; box-shadow: none; background: transparent; font-weight: 600; }
+.growth-cmp-card :is(.growth-cmp-text textarea, .growth-cmp-card-title input):focus { outline: none; }
+.growth-cmp-card-signature { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--fx-space-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.growth-cmp-card-link { display: grid; gap: var(--fx-space-2); min-width: 0; }
+.growth-cmp-card-link > p { margin: 0; font-size: var(--fx-text-sm); }
+.growth-cmp-card-edit { display: grid; gap: var(--fx-space-2); }
+.growth-cmp-media { display: grid; gap: var(--fx-space-2); min-width: 0; }
+/* The post's pictures as the network shows them: one the card's width at its own shape, several as squares in a grid
+   (the third of three tall beside two). Each carries its few controls on it: Alt at its foot, move and remove at its top. */
+.growth-cmp-pictures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--fx-space-1); margin: 0; padding: 0; list-style: none; min-width: 0; }
+.growth-cmp-pictures[data-count="1"] { grid-template-columns: minmax(0, 1fr); }
+.growth-cmp-pic { position: relative; min-width: 0; aspect-ratio: 1; max-block-size: 80dvh; overflow: hidden; border-radius: var(--fx-radius-lg); background: var(--fx-surface-2); box-shadow: inset 0 0 0 1px var(--fx-line-soft); }
+.growth-cmp-pictures[data-count="3"] > .growth-cmp-pic:first-child { grid-row: span 2; aspect-ratio: auto; }
+.growth-cmp-pic > img { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; }
+.growth-cmp-pictures[data-count="1"] .growth-cmp-pic > img { object-fit: contain; }
+.growth-cmp-pic-tools { position: absolute; inset-block-start: var(--fx-space-2); inset-inline-end: var(--fx-space-2); display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--fx-radius); background: var(--fx-surface); box-shadow: var(--fx-shadow-sm); }
+.growth-cmp-pic .growth-cmp-pic-alt { position: absolute; inset-block-end: var(--fx-space-2); inset-inline-start: var(--fx-space-2); border-color: transparent; background: var(--fx-surface); box-shadow: var(--fx-shadow-sm); font-weight: 600; }
+.growth-cmp-pic .growth-cmp-pic-alt[data-missing] { color: var(--fx-warn); }
+@media (hover: hover) {
+  .growth-cmp-pic :is(.growth-cmp-pic-tools, .growth-cmp-pic-alt:not([data-missing])) { opacity: 0; transition: opacity var(--fx-motion) var(--fx-ease); }
+  .growth-cmp-pic:is(:hover, :focus-within) :is(.growth-cmp-pic-tools, .growth-cmp-pic-alt) { opacity: 1; }
+}
+/* The picture drawer's library: three tiles a row, each named in up to two lines (a made picture's description). */
+.growth-picture-drawer .fx-image-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.growth-picture-drawer .fx-image-tile { align-content: start; }
+.growth-picture-drawer .fx-image-tile-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+.growth-cmp-pic-alt-pop { inline-size: min(360px, calc(100vw - var(--fx-space-8))); }
+.growth-cmp-card .growth-cmp-video { margin-inline: calc(var(--fx-space-4) * -1); }
+/* The card's toolbar: the ways to add, then the count only when it is near or over the network's limit. */
+.growth-cmp-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-1); margin-inline: calc(var(--fx-space-2) * -1); padding-block: var(--fx-space-1); border-block-start: 1px solid var(--fx-line-soft); }
+.growth-cmp-version { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--fx-space-2); }
+.growth-cmp-tools-end { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); margin-inline-start: auto; }
+.growth-cmp-count { font-size: var(--fx-text-xs); font-variant-numeric: tabular-nums; color: var(--fx-warn); white-space: nowrap; }
+.growth-cmp-count[data-tone="over"] { color: var(--fx-danger); font-weight: 600; }
+.growth-cmp-hand { margin-inline-start: calc(var(--fx-control-px-sm) * -1); }
+.growth-cmp-line { display: flex; gap: var(--fx-space-2); align-items: baseline; margin: 0; font-size: var(--fx-text-sm); color: var(--fx-muted); }
+/* The first comment, as a reply under the post. */
+.growth-cmp-reply { display: flex; gap: var(--fx-space-2); align-items: flex-start; min-width: 0; padding-inline-start: var(--fx-space-4); }
+.growth-cmp-reply-body { display: grid; gap: var(--fx-space-1); flex: 1; min-width: 0; }
+.growth-cmp-reply textarea { resize: none; }
+
+/* When: a section of the column, under a rule, not a card of its own. */
+.growth-cmp-when { display: grid; gap: var(--fx-space-3); min-width: 0; padding-block-start: var(--fx-space-5); border-block-start: 1px solid var(--fx-line-soft); }
+.growth-cmp-when-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--fx-space-3); }
+.growth-cmp-when-words { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--fx-space-2); min-width: 0; }
+.growth-cmp-when-note { margin: 0; font-size: var(--fx-text-xs); color: var(--fx-muted); }
+.growth-cmp-sugg { padding: 2px 8px; border-radius: var(--fx-radius-pill); background: var(--fx-accent-soft); color: var(--fx-accent-ink); font-size: var(--fx-text-xs); font-weight: 600; }
+.growth-cmp-suggest { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--fx-space-3); font-size: var(--fx-text-sm); color: var(--fx-ink-2); }
+.growth-cmp-time-why { align-self: center; }
+.growth-cmp-when-fields { display: flex; flex-wrap: wrap; align-items: end; gap: var(--fx-space-2); }
+.growth-cmp-week { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--fx-space-1); }
+.growth-cmp-week-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--fx-space-1); }
+.growth-cmp-wday {
+  display: flex; flex-direction: column; gap: var(--fx-space-2); min-width: 0; min-block-size: 84px; padding: var(--fx-space-2);
+  border: 1px solid var(--fx-line); border-radius: var(--fx-radius); background: var(--fx-surface); color: inherit; text-align: start; cursor: pointer;
+  transition: border-color var(--fx-motion) var(--fx-ease), box-shadow var(--fx-motion) var(--fx-ease);
+}
+.growth-cmp-wday:hover:not(:disabled) { border-color: var(--fx-line-strong); }
+.growth-cmp-wday:focus-visible { outline: var(--fx-focus-width, 2px) solid var(--fx-focus); outline-offset: 2px; }
+.growth-cmp-wday[data-on] { border-color: var(--fx-accent); box-shadow: 0 0 0 1px var(--fx-accent); }
+.growth-cmp-wday:disabled { opacity: .45; cursor: default; }
+.growth-cmp-wday-d { display: flex; align-items: baseline; gap: var(--fx-space-1); font-size: var(--fx-text-xs); color: var(--fx-muted); }
+.growth-cmp-wday-d b { font-family: var(--fx-font-display); font-size: var(--fx-text-lede); font-weight: 600; color: var(--fx-ink); }
+.growth-cmp-wday[data-on] .growth-cmp-wday-d b { color: var(--fx-accent-ink); }
+.growth-cmp-wday-items { display: grid; gap: var(--fx-space-1); }
+.growth-cmp-wday-it { display: flex; align-items: center; gap: 6px; font-size: var(--fx-text-xs); font-variant-numeric: tabular-nums; color: var(--fx-ink-2); min-width: 0; }
+/* A column of a seventh of 680px has no room for a thumbnail beside a time. */
+.growth-cmp-wday-it .growth-item-thumb { display: none; }
+.growth-cmp-wday-it[data-mine] { color: var(--fx-accent-ink); font-weight: 600; }
+.growth-cmp-wday-free { font-size: var(--fx-text-xs); color: var(--fx-muted); }
+/* A narrow day keeps its free times whole: the dashed tick alone says free. */
+.growth-cmp-wday-free-word { display: none; }
+.growth-cmp-wday-tick { font-size: var(--fx-text-xs); color: var(--fx-muted); border: 1px dashed var(--fx-line); border-radius: var(--fx-radius); padding-inline: var(--fx-space-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* The post's series and its name: one row under When. */
+.growth-cmp-details { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--fx-space-3); align-items: start; padding-block-start: var(--fx-space-5); border-block-start: 1px solid var(--fx-line-soft); }
+@media (min-width: 560px) { .growth-cmp-details { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); } }
+
+.growth-cmp-stops { box-sizing: border-box; inline-size: 100%; max-inline-size: 680px; margin-inline: auto; padding: 0 var(--fx-space-6) var(--fx-space-3); }
+.growth-cmp-unsaved { font-size: var(--fx-text-sm); }
+.growth-cmp-save-first { font-size: var(--fx-text-sm); }
+.growth-composer-findings, .growth-composer-stops { display: grid; gap: var(--fx-space-2); margin: 0; padding: 0; list-style: none; }
+.growth-composer-findings li { display: flex; gap: var(--fx-space-2); align-items: baseline; font-size: var(--fx-text-sm); }
+.growth-composer-findings li[data-severity="stop"] { color: var(--fx-danger); }
+
+@media (max-width: 899px) {
+  /* The foot keeps its buttons on one line: Delete and Duplicate say their names to a screen reader only, and the
+     summary steps aside for them. */
+  .growth-cmp .growth-cmp-foot-label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .growth-cmp .growth-editor-foot-summary { display: none; }
+  .growth-cmp-body { padding: var(--fx-space-4) var(--fx-space-4) var(--fx-space-8); gap: var(--fx-space-5); }
+  .growth-cmp-week-days { gap: 2px; }
+  .growth-cmp-wday { min-block-size: 52px; padding: var(--fx-space-1); }
+  /* A day's name above its number: side by side they overflow a seventh of a phone's width. */
+  .growth-cmp-wday-d { flex-direction: column; align-items: center; gap: 0; }
+  /* Its number at the body size: the lede size ran a two-figure day past its seventh. */
+  .growth-cmp-wday-d b { font-size: var(--fx-text-body); }
+  .growth-cmp-wday-items { display: none; }
+}
+@media (max-width: 599px) {
+  /* The toolbar's words step aside on a phone: its buttons say them to a screen reader and in their tooltips. */
+  .growth-cmp-tool-label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .growth-cmp-reply { padding-inline-start: 0; }
+}
+
+/* While a drawer is open over the composer (Add a picture, a cover, a video), the sticky foot keeps its buttons clear of
+   it (400px: the kit's small drawer, `.fx-dialog-sm`, which every composer drawer is); on a narrow screen the drawer
+   covers the page and nothing moves. */
+@media (min-width: 900px) {
+  .growth-cmp:has(> .fx-dialog-drawer[open]) > .growth-editor-foot { padding-inline-end: calc(min(92vw, 400px) + var(--fx-space-5)); }
+}
+
+/* ---------- a post's page, once it waits, is scheduled or went ---------- */
+.growth-post { display: flex; flex-direction: column; min-height: 100dvh; min-width: 0; }
+.growth-post-body { flex: 1; display: grid; gap: var(--fx-space-6); min-width: 0; padding: var(--fx-space-6) var(--fx-page-px) var(--fx-space-12); }
+@media (min-width: 1100px) { .growth-post-body { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: start; } }
+/* A waiting post is read before it is released: on a narrow screen the post comes first, its release card under it. */
+.growth-post-thing { display: grid; gap: var(--fx-space-4); min-width: 0; align-content: start; }
+.growth-post-thing > p { margin: 0; }
+@media (min-width: 1100px) { .growth-post-thing { position: sticky; inset-block-start: var(--fx-space-6); } }
+.growth-post-side { display: grid; gap: var(--fx-space-5); min-width: 0; }
+.growth-post-preview-pictures[data-count="1"] img { aspect-ratio: auto; max-block-size: 340px; }
+
+/* ---------- the posts list: each post's picture or words at the start of its row ---------- */
+.growth-posts-thumb { inline-size: 40px; block-size: 40px; }
+.growth-net-title { display: inline-flex; align-items: center; gap: var(--fx-space-2); }
+
+/* ---------- Social accounts: one row each, the account's face, its name and facts, its state and menu ---------- */
+/* Social accounts: an unboxed section per owner, one account a row: its name, then one quiet line of what and since when. */
+.growth-acct-section { display: grid; gap: var(--fx-space-2); }
+.growth-acct-section + .growth-acct-section { margin-block-start: var(--fx-space-6); }
+.growth-acct-note { margin: 0; max-inline-size: 88ch; font-size: var(--fx-text-sm); color: var(--fx-muted); }
+.growth-acct-notes { display: grid; gap: var(--fx-space-1); }
+.growth-acct-notes .growth-acct-service { white-space: nowrap; }
+.growth-social-account { align-items: center; padding-block: var(--fx-space-3); }
+.growth-social-account:first-child { padding-block-start: var(--fx-space-3); }
+.growth-social-account .growth-account-face { align-self: start; margin-block-start: 2px; }
+.growth-social-account-main { display: grid; gap: var(--fx-space-1); }
+.growth-acct-what { font-size: var(--fx-text-sm); color: var(--fx-muted); }
+.growth-acct-what .fx-local-time { font: inherit; color: inherit; }
+.growth-acct-service { display: inline-flex; align-items: center; gap: var(--fx-space-1); vertical-align: -2px; }
+.growth-social-account .growth-social-account-problem { display: grid; gap: var(--fx-space-1); font-size: var(--fx-text-sm); }
+.growth-acct-said { font-size: var(--fx-text-xs); color: var(--fx-muted); }
+.growth-social-account-trail { align-self: start; flex-wrap: nowrap; }
+.growth-acct-what .fx-local-time { white-space: nowrap; }
+/* On a phone the menu stays at the row's end, beside the name; a state or Reconnect sits under the row's words. */
+@media (max-width: 640px) {
+  .growth-social-accounts .growth-social-account { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .growth-social-account .growth-social-account-trail { display: contents; }
+  .growth-social-account .growth-social-account-trail > :last-child { grid-column: 3; grid-row: 1; align-self: start; }
+  .growth-social-account .growth-social-account-trail > :not(:last-child) { grid-column: 2; grid-row: 2; justify-self: start; }
+}
+/* On a touch screen a row's menu and its last post's link are a finger's size. */
+@media (pointer: coarse) {
+  .growth-social-account-trail .fx-btn { min-block-size: 44px; min-inline-size: 44px; }
+  .growth-acct-last > a, .growth-acct-notes a { display: inline-flex; align-items: center; min-block-size: 44px; }
+}
+
+/* ---------- posting times (round A, the social composer): the account's drawer ---------- */
+.growth-pt { display: grid; gap: var(--fx-space-5); padding: var(--fx-space-4) var(--fx-space-5); align-content: start; }
+.growth-pt-title { display: inline-flex; align-items: center; gap: var(--fx-space-2); }
+.growth-pt-label { font-weight: 600; color: var(--fx-ink); }
+.growth-pt-times, .growth-pt-best, .growth-pt-next { display: grid; gap: var(--fx-space-2); }
+.growth-pt-best p { margin: 0; }
+.growth-pt-row { display: flex; flex-wrap: wrap; align-items: end; gap: var(--fx-space-2); }
+.growth-pt-row .fx-field { inline-size: 7.5rem; }
+.growth-pt-days { flex-wrap: wrap; }
+.growth-pt-over { margin: 0; color: var(--fx-warn-solid); font-size: var(--fx-text-sm); }
+.growth-pt-next-list { display: grid; gap: var(--fx-space-1); margin: 0; padding: 0; list-style: none; }
+.growth-post-preview-signature { text-decoration: underline dashed var(--fx-line); text-underline-offset: 3px; }
+.growth-post-preview-signature-label { font-size: var(--fx-text-xs); color: var(--fx-muted); }
+
+/* ---------- notes between members (round A) ---------- */
+.growth-notes { display: grid; gap: var(--fx-space-3); padding: var(--fx-space-4); align-content: start; overflow-y: auto; flex: 1; }
+.growth-notes-body { display: flex; align-items: start; gap: var(--fx-space-2); }
+.growth-notes-words { flex: 1; white-space: pre-wrap; overflow-wrap: anywhere; }
+.growth-notes-foot { padding: var(--fx-space-3) var(--fx-space-4); border-block-start: 1px solid var(--fx-line-soft); }
+
+/* ---------- the first comment (round A) ---------- */
+.growth-post-preview-comment { display: flex; gap: var(--fx-space-2); padding-block-start: var(--fx-space-3); border-block-start: 1px solid var(--fx-line-soft); }
+.growth-post-preview-comment-body { display: grid; gap: var(--fx-space-1); min-width: 0; }
+.growth-post-preview-comment .growth-post-preview-text[data-over] { color: var(--fx-danger-ink); }
+.growth-post-lines-comment { display: grid; gap: var(--fx-space-2); font-size: var(--fx-text-sm); }
+.growth-cmp-short { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); margin: 0; font-size: var(--fx-text-sm); color: var(--fx-muted); overflow-wrap: anywhere; }
+.growth-repeat-dates { display: grid; gap: var(--fx-space-1); margin: 0; padding: 0; list-style: none; }
+.growth-repeat-dates li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); }
+.growth-repeat-dates li[data-current] a { font-weight: 600; }
+
+/* ---------- an import's drafts as they stand (review H1) ---------- */
+
+/* Words the studio proposed in a preview, not yet the person's (studio-2, DESIGN 4.1): a dashed edge and its tag. */
+.growth-post-preview[data-proposed] { position: relative; border-style: dashed; border-color: var(--fx-accent-line); border-width: 1.5px; }
+.growth-post-preview-proposed {
+  position: absolute; inset-block-start: -10px; inset-inline-start: 12px; padding: 1px 8px; border-radius: var(--fx-radius-pill);
+  background: var(--fx-accent-soft); color: var(--fx-accent-ink); font-size: var(--fx-text-xs); font-weight: 600;
+}
+
+/* ---------- social video: the composer's video card, its ways per network, and a preview's poster ---------- */
+.growth-cmp-video { display: grid; grid-template-columns: minmax(0, 168px) minmax(0, 1fr); gap: var(--fx-space-4); align-items: start; padding: var(--fx-space-3); border-block-start: 1px solid var(--fx-line-soft); }
+.growth-cmp-video-frame { border-radius: var(--fx-radius-lg); overflow: hidden; background: var(--fx-ink); box-shadow: 0 0 0 1px color-mix(in srgb, var(--fx-shadow-ink) 8%, transparent); }
+.growth-cmp-video-frame video { display: block; inline-size: 100%; aspect-ratio: 9 / 16; object-fit: contain; }
+.growth-cmp-video-frame[data-shape="wide"] video { aspect-ratio: 16 / 9; }
+.growth-cmp-video-side { display: flex; flex-direction: column; gap: var(--fx-space-3); min-width: 0; }
+@media (max-width: 560px) {
+  .growth-cmp-video { grid-template-columns: minmax(0, 1fr); }
+  .growth-cmp-video-frame[data-shape="upright"] { max-inline-size: 220px; }
+}
+.growth-cmp-video-ways { padding-block: var(--fx-space-1); }
+.growth-post-preview-video { position: relative; margin: 0; border-radius: var(--fx-radius); overflow: hidden; background: var(--fx-ink); }
+.growth-post-preview-video video { display: block; inline-size: 100%; aspect-ratio: 9 / 16; max-block-size: 420px; object-fit: contain; background: var(--fx-ink); }
+.growth-post-preview-video[data-shape="wide"] video { aspect-ratio: 16 / 9; }
+/* Above the player's own controls, which sit at its foot. */
+.growth-post-preview-video-tags { position: absolute; inset-block-start: var(--fx-space-2); inset-inline-start: var(--fx-space-2); pointer-events: none; }
+.growth-post-preview:is([data-network="linkedin"], [data-network="facebook"]) .growth-post-preview-video { margin-inline: calc(var(--fx-space-4) * -1); border-radius: 0; }
+
+/* Posts: a time in a cell reads in the cell's own type. */
+.growth-posts-table .fx-local-time { font: inherit; color: inherit; }
+/* A scheduled post: its time in the sentence's own type, the change beside its field. */
+.growth-post-scheduled { display: grid; gap: var(--fx-space-4); align-content: start; }
+.growth-post-scheduled-when { margin: 0; font-size: var(--fx-text-body); color: var(--fx-ink); }
+.growth-post-scheduled .fx-local-time { font: inherit; color: inherit; }
+.growth-post-scheduled .growth-inline-mark { display: inline-flex; align-items: center; gap: var(--fx-space-2); }
+
+/* Through the posting service: unboxed sections, the accounts as rows with their network's logo. */
+.growth-svc { display: grid; gap: var(--fx-space-8); align-content: start; }
+.growth-svc section { display: grid; gap: var(--fx-space-2); }
+.growth-svc-list.fx-list { padding-inline: 0; }
+.growth-svc-list .fx-list-item { padding-inline: 0; }
+.growth-svc-list .fx-list-item + .fx-list-item { border-block-start: 1px solid var(--fx-line-soft); }
+.growth-svc-connect .fx-btn { gap: var(--fx-space-2); }
+/* The posts table keeps to its column: the post's words give way (one line, cut), never the page's width. */
+.growth-shell .fx-table-kit.growth-posts-table[data-layout="fixed"] { table-layout: fixed; inline-size: 100%; }
+/* Between a phone's lines and a full row, the Accounts column gives way and its marks sit under the name. */
+.growth-posts-flags { display: none; }
+@container table (640px <= width < 900px) {
+  .growth-posts-table :is(th, td):nth-child(2) { display: none; }
+  .growth-posts-table .growth-posts-flags { display: inline-flex; align-items: center; gap: var(--fx-space-1); }
+  .growth-posts-table .fx-ident-meta:has(.growth-posts-flags) { flex-direction: row-reverse; flex-wrap: nowrap; justify-content: flex-end; gap: var(--fx-space-2); }
+  .growth-posts-table .fx-ident-meta .fx-ident-flags { flex: none; }
+}
+/* When a post went, with what it did under it on each network: two lines beside the name's two. */
+.growth-post-when { display: grid; min-width: 0; }
+.growth-post-when > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.growth-post-did { display: flex; flex-wrap: wrap; column-gap: var(--fx-space-3); font-size: var(--fx-text-sm); color: var(--fx-muted); font-variant-numeric: tabular-nums; }
+.growth-post-did > span { display: inline-flex; align-items: center; gap: var(--fx-space-1); }
+/* A phone's second line parts the marks, the time and what it did with space, never a dot. */
+@container table (width < 640px) {
+  .fx-table-kit.growth-posts-table[data-stack="line"] tbody tr > td::after { content: none !important; }
+  .fx-table-kit.growth-posts-table[data-stack="line"] tbody tr > td:not(:first-child):not(:last-child) { margin-inline-end: var(--fx-space-3); }
+  .growth-posts-table .growth-post-when { display: flex; flex-wrap: wrap; column-gap: var(--fx-space-3); }
+}
+.growth-posts-table .fx-ident-sub, .growth-posts-table .fx-ident-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* What a post did on one network: its figures in one line, each count in the figure weight, the network's own word beside it. */
+.growth-post-figures { display: flex; flex-wrap: wrap; gap: var(--fx-space-1) var(--fx-space-5); margin: 0; font-variant-numeric: tabular-nums; }
+.growth-post-figures strong { font-size: var(--fx-text-lede); font-weight: 600; color: var(--fx-ink); }
+/* When the figures were read, and what a network does not count: a caption under them, not a paragraph. */
+.growth-post-results .growth-stack-tight > p.growth-muted { margin: 0; font-size: var(--fx-text-sm); }
+/* On a touch screen, Studio's and Posts' small links and segment strips are a finger's height. */
+@media (pointer: coarse) {
+  .growth-shell .fx-seg .fx-seg-item { min-block-size: 44px; }
+  .growth-shell .fx-pagebar-back { min-block-size: 44px; min-inline-size: 44px; }
+  .growth-studio .fx-btn-sm { min-block-size: 44px; min-inline-size: 44px; }
+}
+.growth-post-scheduled > .growth-post-targets:has(+ p.growth-muted:last-child) { margin-block-end: 0; }
+.growth-post-scheduled > .growth-post-targets:has(+ p.growth-muted:last-child) > .growth-post-target:last-child { padding-block-end: 0; }
+/* The own-version switch sits right under the tab it belongs to, at the tabs' start. */
+.growth-cmp-version-row { display: flex; justify-content: flex-start; margin-block-start: calc(var(--fx-space-2) * -1); }
+.growth-cmp-version-row .growth-cmp-version { justify-content: flex-start; }
+/* Every account's tab in sight: the tabs wrap to a second line, never cut at the edge. */
+.growth-cmp-post .fx-tab-list { flex-wrap: wrap; overflow-x: visible; }
+/* On a touch screen the composer's small controls are a finger's size. */
+@media (pointer: coarse) {
+  .growth-cmp :is(.fx-toggle, .growth-cmp-tools .fx-btn, .growth-cmp-version .fx-btn) { min-block-size: 44px; min-inline-size: 44px; }
+}
+@media (max-width: 599px) {
+  /* The week's arrows sit above its days, so each day has a seventh of the whole width. */
+  .growth-cmp-week { grid-template-columns: auto 1fr auto; row-gap: var(--fx-space-1); }
+  .growth-cmp-week > .growth-cmp-week-days { grid-column: 1 / -1; grid-row: 2; }
+  .growth-cmp-week > :last-child { grid-column: 3; grid-row: 1; }
+}
+.growth-svc-note { font-size: var(--fx-text-sm); }

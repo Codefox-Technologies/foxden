@@ -30,16 +30,11 @@ function pageFieldIds(def: FormDefinition, pageId: string): string[] {
 /** The question's caption as the form draws it: a field label, or a statement or section title. */
 const LABEL_SELECTOR = ":scope > .pf-label, .pf-statement-title, .pf-section";
 
-export interface CanvasSlot {
+interface CanvasSlot {
   pageId: string;
   index: number;
 }
 
-/**
- * Where a palette item dropped on the canvas goes: the "+" gap it landed on, else
- * before or after the question under the pointer (by which half it is in), else
- * the end of the page shown. Null off the canvas, or over a welcome or thank-you screen.
- */
 export function canvasDropSlot(
   def: FormDefinition,
   target: EventTarget | null,

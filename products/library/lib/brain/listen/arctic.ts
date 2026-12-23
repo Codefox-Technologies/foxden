@@ -7,17 +7,18 @@
  * - **A page of past calls** (`library.load`, ./load.ts), with the choice as it is now, so a load never asks for more
  *   than the admin's current choice and also carries it to an Arctic that missed the first message.
  *
- * Each is one POST to Arctic's {@link ARCTIC_LIBRARY_PATH}, signed with the pair's secret, answered in the request.
+ * Each is one message to Arctic's suite door (`meeting.wanted`), signed with the pair's secret, answered in the request.
  * What it cannot get is said, never guessed: not paired, unreachable, refused, or an answer that does not read.
  */
 import {
-  ARCTIC_LIBRARY_PATH,
   arcticCallsAnswerSchema,
   arcticLoadAnswerSchema,
-  signLibraryToArctic,
   type ArcticLoadAnswer,
+  type LibraryArcticMessage,
   type LibraryCallChoice,
 } from "@codefox/shared/contracts/library-arctic.ts";
+import { meetingsWanted } from "@codefox/shared/suite/app-messages.ts";
+import { askPeer } from "@codefox/shared/suite/call.ts";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { arcticPeer, env, type Env } from "@/lib/config/env";
 import type { Db } from "@/lib/db/client";
@@ -52,24 +53,18 @@ async function choice(db: Db, organisationId: string): Promise<{ calls: LibraryC
   return { calls: listenOptions(row?.options).calls, setAt: (row?.updatedAt ?? new Date(0)).toISOString() };
 }
 
-async function post<T>(message: Record<string, unknown>, schema: { safeParse(v: unknown): { success: true; data: T } | { success: false } }, deps: ArcticDeps): Promise<ArcticAsked<T>> {
+async function post<T>(message: LibraryArcticMessage, schema: { safeParse(v: unknown): { success: true; data: T } | { success: false } }, deps: ArcticDeps): Promise<ArcticAsked<T>> {
   const peer = arcticPeer(deps.env ?? env());
   if (!peer) return { ok: false, why: "not_configured" };
-  const body = JSON.stringify(message);
-  let res: Response;
-  try {
-    res = await (deps.fetchImpl ?? fetch)(`${peer.origin}${ARCTIC_LIBRARY_PATH}`, { method: "POST", headers: signLibraryToArctic(body, peer.secret, deps.now), body, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) });
-  } catch {
-    // Never the error itself: it can carry the URL it failed on.
-    return { ok: false, why: "unreachable" };
+  const r = await askPeer(meetingsWanted, message, { from: "library", to: "recall", peer, now: deps.now, timeoutMs: TIMEOUT_MS, fetchImpl: deps.fetchImpl });
+  if (r.ok) {
+    const read = schema.safeParse(r.data);
+    return read.success ? { ok: true, answer: read.data } : { ok: false, why: "unreadable" };
   }
-  const answer = await res.json().catch(() => undefined);
-  if (res.status === 401 || res.status === 403) return { ok: false, why: "refused" };
+  if (r.why === "status" && (r.status === 401 || r.status === 403)) return { ok: false, why: "refused" };
   // Not configured is this side's fact alone (no origin or secret here); an Arctic answering 503 (deploying, or not
   // paired with Library yet) is tried again.
-  if (!res.ok) return { ok: false, why: "unreachable" };
-  const parsed = schema.safeParse(answer);
-  return parsed.success ? { ok: true, answer: parsed.data } : { ok: false, why: "unreadable" };
+  return { ok: false, why: r.why === "unreadable" ? "unreadable" : "unreachable" };
 }
 
 /** Keeps what Arctic said it holds now. */

@@ -1,7 +1,6 @@
 /**
- * Who a comment may mention (design §6.8, §7.5): the active people who can read the page, through the one
- * rule for reading a space (`readableSpace`, lib/spaces/access.ts). Agents are never offered: they have no
- * inbox. Someone named who cannot read the page is not told, and the writer is told so.
+ * The active people who can read the page (`readableSpace`). Agents are never offered: they have no inbox.
+ * Someone named who cannot read the page is not told, and the writer is told so.
  */
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Role } from "@codefox/shared/access";
@@ -16,10 +15,7 @@ export interface Mentionable {
   email: string;
 }
 
-/**
- * Every active person but `viewer` who can read the space, by name: the @ picker's list. The space's
- * reading rule is asked once per role, with each candidate standing in as the viewer.
- */
+/** The space's reading rule is asked once per role, with each candidate standing in as the viewer. */
 export async function mentionCandidates(db: DbOrTx, viewer: Viewer, page: { spaceId: string }): Promise<Mentionable[]> {
   const out: Mentionable[] = [];
   for (const role of ["admin", "member"] as const satisfies readonly Role[]) {
@@ -35,7 +31,6 @@ export async function mentionCandidates(db: DbOrTx, viewer: Viewer, page: { spac
   return out.filter((p) => p.id !== viewer.id).sort((a, b) => a.name.localeCompare(b.name, "en-GB") || a.email.localeCompare(b.email));
 }
 
-/** One address a comment names: who it is here, and whether they are told or why not. */
 export interface ResolvedMention {
   name: string;
   email: string;
@@ -43,7 +38,6 @@ export interface ResolvedMention {
   outcome: MentionOutcome | "unknown";
 }
 
-/** Each address resolved among the organisation's people, and checked against the page as they would read it. */
 export async function resolveMentions(
   dbx: DbOrTx,
   at: { organisationId: string; pageId: string; authorId: string },
@@ -78,7 +72,6 @@ export async function resolveMentions(
   return out;
 }
 
-/** Why someone named was not told, in the writer's words. */
 export const NOT_TOLD_WORDS: Record<Exclude<ResolvedMention["outcome"], "told">, string> = {
   "cannot-read": "cannot open this page, so they were not told",
   "switched-off": "is switched off, so they were not told",

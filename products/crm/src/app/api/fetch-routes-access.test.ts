@@ -30,64 +30,32 @@ const post = (path: string, body: unknown, method = "POST") =>
   new NextRequest(`https://crm.test${path}`, { method, body: JSON.stringify(body) });
 const subscription = { endpoint: "https://push.example.com/s/1", keys: { p256dh: "k", auth: "a" } };
 
+/** One call to a person's own mailbox, as the panel fetches it. */
+const mailbox = async (method: "GET" | "POST", provider: string, call: string): Promise<Response> => {
+  const path = `/api/integrations/${provider}/${call}`;
+  const route = await import("./integrations/[provider]/[call]/route");
+  return route[method](method === "GET" ? get(path) : post(path, { dealId: "dl_1", messageId: "m1" }), { params: Promise.resolve({ provider, call }) });
+};
+
 const ROUTES: [string, () => Promise<Response>][] = [
-  ["GET status", async () => (await import("./integrations/google/status/route")).GET()],
-  ["GET connect", async () => (await import("./integrations/google/connect/route")).GET()],
-  ["POST disconnect", async () => (await import("./integrations/google/disconnect/route")).POST()],
-  ["GET events", async () => (await import("./integrations/google/events/route")).GET(get("/api/integrations/google/events"))],
-  ["GET signals", async () => (await import("./integrations/google/signals/route")).GET(get("/api/integrations/google/signals"))],
-  ["GET messages", async () => (await import("./integrations/google/messages/route")).GET(get("/api/integrations/google/messages"))],
-  [
-    "POST import",
-    async () =>
-      (await import("./integrations/google/import/route")).POST(
-        post("/api/integrations/google/import", { dealId: "dl_1", messageId: "m1" }),
-      ),
-  ],
-  ["POST import-photos", async () => (await import("./integrations/google/import-photos/route")).POST()],
-  // Microsoft 365's twins, asked the same.
-  ["GET microsoft status", async () => (await import("./integrations/microsoft/status/route")).GET()],
-  ["GET microsoft connect", async () => (await import("./integrations/microsoft/connect/route")).GET()],
-  ["POST microsoft disconnect", async () => (await import("./integrations/microsoft/disconnect/route")).POST()],
-  ["GET microsoft events", async () => (await import("./integrations/microsoft/events/route")).GET(get("/api/integrations/microsoft/events"))],
-  ["GET microsoft signals", async () => (await import("./integrations/microsoft/signals/route")).GET(get("/api/integrations/microsoft/signals"))],
-  ["GET microsoft messages", async () => (await import("./integrations/microsoft/messages/route")).GET(get("/api/integrations/microsoft/messages"))],
-  [
-    "POST microsoft import",
-    async () =>
-      (await import("./integrations/microsoft/import/route")).POST(
-        post("/api/integrations/microsoft/import", { dealId: "dl_1", messageId: "m1" }),
-      ),
-  ],
+  ...["google", "microsoft"].flatMap((provider): [string, () => Promise<Response>][] => [
+    ...["status", "connect", "events", "signals", "messages"].map((call): [string, () => Promise<Response>] => [`GET ${provider} ${call}`, () => mailbox("GET", provider, call)]),
+    ...["disconnect", "import", "import-photos"].map((call): [string, () => Promise<Response>] => [`POST ${provider} ${call}`, () => mailbox("POST", provider, call)]),
+  ]),
   ["POST push", async () => (await import("./push/route")).POST(post("/api/push", subscription))],
   ["DELETE push", async () => (await import("./push/route")).DELETE(post("/api/push", subscription, "DELETE"))],
-  ["GET notifications", async () => (await import("./notifications/route")).GET()],
+  ["GET notifications", async () => (await import("./notifications/route")).GET(get("/api/notifications"))],
   ["DELETE notifications", async () => (await import("./notifications/route")).DELETE(post("/api/notifications", { ids: ["ntf_1"] }, "DELETE"))],
-  ["POST notifications read", async () => (await import("./notifications/read/route")).POST(post("/api/notifications/read", {}))],
+  ["POST notifications read", async () => (await import("./notifications/route")).POST(post("/api/notifications", {}))],
   // The bell's settings (per-topic choices), the same session and nothing else.
-  ["GET notification preferences", async () => (await import("./notifications/preferences/route")).GET()],
-  ["PATCH notification preferences", async () => (await import("./notifications/preferences/route")).PATCH(post("/api/notifications/preferences", { inbox: { tasks: false } }, "PATCH"))],
+  ["GET notification preferences", async () => (await import("./notifications/route")).GET(get("/api/notifications?preferences=1"))],
+  ["PATCH notification preferences", async () => (await import("./notifications/route")).PATCH(post("/api/notifications", { inbox: { tasks: false } }, "PATCH"))],
   [
     "POST client documents",
     async () =>
       (await import("./client-documents/route")).POST(
         new NextRequest("https://crm.test/api/client-documents", { method: "POST", body: new FormData() }),
       ),
-  ],
-  // The CRM Copilot's four: asked for nothing, not even whether the copilot is on.
-  ["POST copilot turn", async () => (await import("./copilot/turn/route")).POST(post("/api/copilot/turn", { message: "hi" }))],
-  ["GET copilot threads", async () => (await import("./copilot/threads/route")).GET()],
-  [
-    "GET copilot thread",
-    async () =>
-      (await import("./copilot/threads/[id]/route")).GET(get("/api/copilot/threads/cpt_1"), { params: Promise.resolve({ id: "cpt_1" }) }),
-  ],
-  [
-    "POST copilot proposal",
-    async () =>
-      (await import("./copilot/proposals/[messageId]/route")).POST(post("/api/copilot/proposals/cpm_1", { decision: "confirm" }), {
-        params: Promise.resolve({ messageId: "cpm_1" }),
-      }),
   ],
 ];
 
@@ -98,7 +66,7 @@ beforeEach(() => {
 });
 
 describe("routes a page fetches, for somebody the access feed refuses", () => {
-  // 30 s: the first import of a route (the copilot's pulls in the MCP server) is slow on a cold run.
+  // 30 s: the first import of a route is slow on a cold run.
   it.each(ROUTES)("%s answers 401 before doing anything", async (_, call) => {
     state.access = { allow: false, wouldDeny: true, reason: "grant_revoked" };
     expect((await call()).status).toBe(401);
@@ -113,5 +81,12 @@ describe("routes a page fetches, for somebody the access feed refuses", () => {
     const res = await ROUTES[0]![1]();
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ enabled: false });
+  });
+
+  it("answers no other word, and no call by the wrong method", async () => {
+    for (const [provider, call] of [["growth", "status"], ["google", "callback"], ["google", "constructor"], ["constructor", "status"]] as const)
+      expect((await mailbox("GET", provider, call)).status).toBe(404);
+    expect((await mailbox("GET", "google", "disconnect")).status).toBe(405);
+    expect((await mailbox("POST", "google", "status")).status).toBe(405);
   });
 });

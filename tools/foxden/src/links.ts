@@ -33,6 +33,7 @@ import { originFor } from "@codefox/shared/apps/registry.ts";
 import type { AppId } from "@codefox/shared/contracts/events.ts";
 import { linksByScheme } from "@codefox/shared/env/links.ts";
 import type { SeedOp } from "./env/seed.ts";
+import { MANIFEST_IDS } from "./manifest/load.ts";
 
 /** Where the box key lives. 0600, written once, never rewritten by foxden. */
 export const BOX_KEY_PATH = "/etc/foxden/box.key";
@@ -60,13 +61,15 @@ export interface LinkSpec {
 /**
  * The links this derivation mints: the `box-key-file` rows of the one table (`packages/shared/src/env/links.ts`),
  * which says which link exists, between which products and under which keys. Only the derivation below is this
- * file's; a row written here instead fails `tests/unit/link-table.test.ts`.
+ * file's; a row written here instead fails `tests/unit/link-table.test.ts`. Only the rows between products this
+ * binary carries: every row in Codefox's own build, and in the public copy every row but those of a product held back
+ * until its launch (manifest/load.ts UNTIL_LAUNCH), so no command lists a link to a product it cannot install.
  */
-export const LINKS: readonly LinkSpec[] = linksByScheme("box-key-file");
+export const LINKS: readonly LinkSpec[] = linksByScheme("box-key-file").filter((l) => MANIFEST_IDS.includes(l.from) && MANIFEST_IDS.includes(l.to));
 
 /** One link's secret: 32 bytes of HKDF output, base64url (43 characters, clear of the suite's 32-character floor), after any prefix. */
 export function deriveLinkSecret(boxKey: string, link: LinkSpec): string {
-  if (boxKey.trim() === "") throw new Error("foxden: the box key is empty");
+  if (boxKey.trim() === "") throw new Error("foxden: the server key is empty");
   return (link.prefix ?? "") + Buffer.from(hkdfSync("sha256", boxKey, SALT, link.id, 32)).toString("base64url");
 }
 

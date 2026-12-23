@@ -1,5 +1,5 @@
 /**
- * The terminal is the operator's. `live.ts` and `banner.ts` hide the cursor
+ * The terminal is the operator's. `live.ts` and `bar.ts` hide the cursor
  * while animating and show it on finish: neither covers the path that skips
  * finish: **^C**, which used to leave the cursor invisible until `reset`.
  * So a hide is a CLAIM: it registers its restore, and the process handlers
@@ -23,7 +23,7 @@ const onInterrupt = new Set<() => void>();
 let installed = false;
 
 /** Runs every outstanding restore, once. Safe to call repeatedly. */
-export function restoreTerminal(): void {
+function restoreTerminal(): void {
   for (const restore of [...owed]) {
     owed.delete(restore);
     try {
@@ -75,23 +75,6 @@ export function claimCursor(write: (s: string) => void): () => void {
   };
 }
 
-const ALT_SCREEN_ON = "\x1b[?1049h\x1b[H";
-const ALT_SCREEN_OFF = "\x1b[?1049l";
-
-/** Takes the alternate screen for the launcher and returns the way back,
- * scrollback untouched. Restored by the same handlers as the cursor, so a ^C
- * never strands the operator on a blank screen. */
-export function claimScreen(write: (s: string) => void): () => void {
-  install();
-  write(ALT_SCREEN_ON);
-  const restore = (): void => write(ALT_SCREEN_OFF);
-  owed.add(restore);
-  return () => {
-    if (!owed.delete(restore)) return;
-    restore();
-  };
-}
-
 /** Any other restore the terminal is owed: `pause.ts` puts stdin's raw mode
  * back through this, so a ^C while a key wait is armed does not leave the shell
  * with no echo. Returns the function running it now, once. */
@@ -111,12 +94,3 @@ export function releaseOnInterrupt(stop: () => void): () => void {
   return () => void onInterrupt.delete(stop);
 }
 
-/** Test seam: the cleanups a ^C would run now, in order. */
-export function interruptCleanups(): ReadonlyArray<() => void> {
-  return [...onInterrupt];
-}
-
-/** Test seam: what the terminal is still owed. */
-export function outstandingRestores(): number {
-  return owed.size;
-}

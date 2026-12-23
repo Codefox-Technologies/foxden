@@ -1,9 +1,4 @@
-/**
- * A visitor taking a room's gate (design §11.4, §11.9), behind the link's own server actions
- * (app/(outside)/r/[token]/gate/actions.ts). Each step is taken in the gate's order: only the person's
- * current step, and only while it is theirs to take, so a stale form or a skipped step is refused. What
- * they do is recorded as the step's kind keeps it; the state that follows is derived from that record.
- */
+/** Only the person's current step may be taken, so a stale form or a skipped step is refused. */
 import { and, desc, eq } from "drizzle-orm";
 import type { Db, DbOrTx } from "@/lib/db/client";
 import { gateAcceptances, gateAnswers, gateApprovals, gateVerifications, roomEvents, type GivenAnswer } from "@/lib/db/schema";
@@ -44,11 +39,7 @@ export async function takeable(db: DbOrTx, who: Taker, stepId: string, kind: str
   return { view, step };
 }
 
-/**
- * The address this person last proved with a code in this room: their visit's, a gate's, or the one they invited
- * themselves at through an allowed domain's link, which was checked with a code. An address given at an open link
- * (0090, `invitees.unverified`) proves nothing: it is only what someone typed.
- */
+/** An address given at an open link (`invitees.unverified`) proves nothing: it is only what someone typed. */
 export async function provedAddress(db: DbOrTx, who: Taker): Promise<string | null> {
   if (who.visit?.email) return who.visit.email;
   const [v] = await db.select({ email: gateVerifications.email }).from(gateVerifications).where(and(eq(gateVerifications.roomId, who.room.id), eq(gateVerifications.inviteeId, who.invitee.id))).orderBy(desc(gateVerifications.verifiedAt)).limit(1);
@@ -56,7 +47,6 @@ export async function provedAddress(db: DbOrTx, who: Taker): Promise<string | nu
   return who.invitee.selfInvited && !who.invitee.unverified ? who.invitee.email : null;
 }
 
-/** Accept terms: the name they typed, and that they ticked what they agree to. */
 export async function acceptTermsAs(db: Db, who: Taker, stepId: string, input: { name: string; agreed: boolean }, now = new Date()): Promise<Taken> {
   const at = await takeable(db, who, stepId, "accept-terms");
   if (!at) return { ok: false, message: STALE };
@@ -92,7 +82,6 @@ export async function acceptTermsAs(db: Db, who: Taker, stepId: string, input: {
 
 const codeScope = (who: Taker) => ({ kind: "room" as const, roomId: who.room.id, inviteeId: who.invitee.id, organisationId: who.room.organisationId });
 
-/** Verify an email: a code to the address (theirs, or one the step's lists cover). */
 export async function requestGateCode(db: Db, who: Taker, stepId: string, typed: string | null): Promise<CodeAsked> {
   const at = await takeable(db, who, stepId, "verify-email");
   if (!at) return { ok: false, reason: "invalid", message: STALE };
@@ -120,9 +109,8 @@ export async function checkGateCode(db: Db, who: Taker, stepId: string, typed: s
 }
 
 /**
- * The deal's own document (steps/deal-document.ts): Fennec hands its signing link only to an address a code proved
- * in this room, so the signatory proves theirs right on the step, as a Corsac signing step asks, and the visit then
- * holds it (the action's `passStepIn`). Only the person whose step it is to take, at the address they were invited at.
+ * Fennec hands its signing link only to an address a code proved in this room. Only the person whose step
+ * it is, at the address they were invited at.
  */
 export async function requestDealDocumentCode(db: Db, who: Taker, stepId: string): Promise<CodeAsked> {
   if (!(await takeable(db, who, stepId, "deal-document"))) return { ok: false, reason: "invalid", message: STALE };
@@ -135,7 +123,6 @@ export async function checkDealDocumentCode(db: Db, who: Taker, stepId: string, 
   return checkCodeIn(db, codeScope(who), who.invitee.email, code, now);
 }
 
-/** Answer questions: every question as it is asked now, with what they gave (`values` by question id). */
 export async function answerAs(db: Db, who: Taker, stepId: string, values: Map<string, string>, now = new Date()): Promise<Taken> {
   const at = await takeable(db, who, stepId, "answer-questions");
   if (!at) return { ok: false, message: STALE };
@@ -166,7 +153,7 @@ export async function askToBeLetIn(db: Db, who: Taker, stepId: string, note: str
   await db.transaction(async (tx) => {
     await tx.insert(gateApprovals).values({ id: newId("gap"), organisationId: who.room.organisationId, roomId: who.room.id, stepId, inviteeId: who.invitee.id, approverId: approver.id, note: text || null, askedAt: now });
     await tx.insert(roomEvents).values({ id: newId("rev"), organisationId: who.room.organisationId, roomId: who.room.id, inviteeId: who.invitee.id, kind: "gate.asked", data: { stepId, approverId: approver.id }, at: now });
-    await notify(tx, [{ organisationId: who.room.organisationId, userId: approver.id, kind: "gate.approval", title: `${who.invitee.name} asks to be let into ${who.room.name}`, href: `/rooms/${who.room.id}/gate` }]);
+    await notify(tx, [{ organisationId: who.room.organisationId, userId: approver.id, kind: "gate.approval", title: `${who.invitee.name} asks to be let into ${who.room.name}`, href: `/rooms/${who.room.id}?panel=activity` }]);
   });
   return { ok: true };
 }

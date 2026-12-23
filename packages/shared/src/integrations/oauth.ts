@@ -1,18 +1,7 @@
 /**
- * The OAuth 2.0 client half every product repeats for Google and Microsoft:
- * signed state, the authorize URL, the code exchange, the refresh, and the
- * decision whether a refusal means "the grant is dead, ask the person again".
- *
- * Ports, never tables: where a product keeps its tokens is the `OAuthTokenStore`
- * it hands to `freshAccessToken`. Scopes, redirect URIs and what is stored stay
- * with the product; this module holds the protocol and the one careful reading
- * of `invalid_grant` that Arctic's calendar sync learned the hard way.
- *
- * This is the *connect* flow (a stored refresh token for later reads). Sign-in
- * is `auth/google-callback.ts` and `auth/entra.ts`; service accounts are
- * `directory/google.ts` and `directory/graph.ts`.
- *
- * No `process.env` reads: config arrives as arguments.
+ * The *connect* flow: a stored refresh token for later reads. Where tokens live is the product's
+ * `OAuthTokenStore`. Sign-in is `auth/google-callback.ts` and `auth/entra.ts`; service accounts are `directory/`.
+ * Config arrives as arguments, never `process.env`.
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
 
@@ -24,7 +13,7 @@ export type StateSigner = (payload: string) => string;
 
 const b64url = (buf: Buffer): string => buf.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
-/** HMAC-SHA256 over the payload, base64url: the signer Arctic's calendar flow has always used. */
+/** HMAC-SHA256 over the payload, base64url. */
 export function hmacSigner(secret: string): StateSigner {
   return (payload) => b64url(createHmac("sha256", secret).update(payload).digest());
 }
@@ -35,20 +24,13 @@ function sameSig(a: string, b: string): boolean {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
-/**
- * `base64url(JSON{...claims, t, n}).signature`. `t` is the issue time in ms and
- * `n` a random nonce; claims are the product's own (`u`, `p`, ...).
- */
+/** `base64url(JSON{...claims, t, n}).signature`: `t` is the issue time in ms, `n` a random nonce. */
 export function signOAuthState(claims: Record<string, unknown>, sign: StateSigner, nonce: string): string {
   const payload = b64url(Buffer.from(JSON.stringify({ ...claims, t: Date.now(), n: nonce })));
   return `${payload}.${sign(payload)}`;
 }
 
-/**
- * The claims of a state this process signed and that is younger than
- * `maxAgeMs`, or null. A state that fails any check is just null: the caller
- * answers every cause the same way.
- */
+/** Null for a state that fails any check or is older than `maxAgeMs`: answer every cause the same way. */
 export function verifyOAuthState(
   state: string | null | undefined,
   sign: StateSigner,
@@ -115,36 +97,36 @@ export interface TokenSet {
 
 /** The token endpoint refused, or answered nothing usable. `code` is the OAuth `error` field when it had one. */
 export class OAuthTokenError extends Error {
+  readonly label: string;
+  readonly step: "exchange" | "refresh" | "app";
+  readonly status: number;
+  readonly body: string;
+  readonly code: string | null;
   constructor(
-    readonly label: string,
-    readonly step: "exchange" | "refresh" | "app",
-    readonly status: number,
-    readonly body: string,
-    readonly code: string | null,
+    label: string,
+    step: "exchange" | "refresh" | "app",
+    status: number,
+    body: string,
+    code: string | null,
   ) {
-    // Status leads the message because callers string-match it (rate-limit detection); the raw body follows
-    // because it carries Entra's AADSTS code an operator can search.
+    // Status leads because callers string-match it; the raw body follows because it carries Entra's AADSTS code.
     super(`${label} token ${step === "exchange" ? "exchange" : step === "refresh" ? "refresh" : "app grant"} failed (${status}): ${body}`);
+    this.label = label;
+    this.step = step;
+    this.status = status;
+    this.body = body;
+    this.code = code;
     this.name = "OAuthTokenError";
   }
 }
 
 /**
- * Did the provider refuse a refresh token for good, so only a fresh consent can
- * bring the connection back? Reads the OAuth error document:
- *
- * - `invalid_grant` is RFC 6749's "this grant is dead": Google (revoked,
- *   expired, password change) and Entra both send it.
- * - `interaction_required` is Entra asking for a person: MFA or a conditional
- *   access policy that a background refresh can never satisfy.
- * - The AADSTS codes are Entra's own names for the same states (70000 bad
- *   grant, 70008 and 700082 expired from inactivity, 50173 revoked by a
- *   password change), matched too in case a tenant's error field says
- *   something else.
- *
- * Anything else (a 5xx, a 429, a network failure) is transient and must NOT
- * match: marking a working connection dead would hide it behind a reconnect
- * banner for an outage that fixes itself.
+ * Whether only a fresh consent can bring the connection back.
+ * - `invalid_grant`: the grant is dead (Google and Entra).
+ * - `interaction_required`: Entra asks for a person, which a background refresh can never satisfy.
+ * - AADSTS 70000 bad grant, 70008 and 700082 inactivity, 50173 a password change, in case the error field says
+ * something else.
+ * A 5xx, a 429 or a network failure must NOT match: it would hide a working connection behind a reconnect banner.
  */
 export function refreshNeedsReconnect(message: string): boolean {
   return /\binvalid_grant\b|\binteraction_required\b|AADSTS(?:70000|70008|700082|50173)\b/.test(message);
@@ -206,11 +188,7 @@ export function refreshAccessToken(client: OAuthClient, refreshToken: string): P
   });
 }
 
-/**
- * The client-credentials grant: an app-only token for `scope` (Entra's
- * `https://graph.microsoft.com/.default`), no person involved. Never persisted
- * by this module; it is the tenant's key to every consented mailbox.
- */
+/** An app-only token for `scope`. Never persisted here: it is the tenant's key to every consented mailbox. */
 export function clientCredentialsToken(client: OAuthClient, scope: string): Promise<TokenSet> {
   return tokenRequest(client, "app", {
     client_id: client.clientId,
@@ -220,7 +198,31 @@ export function clientCredentialsToken(client: OAuthClient, scope: string): Prom
   });
 }
 
-/** What a product keeps for one connection. The product owns the table; this is the shape it is read as. */
+export const GOOGLE_REVOKE_ENDPOINT = "https://oauth2.googleapis.com/revoke";
+
+/**
+ * Revokes the refresh token and the access tokens made from it. True also for a grant Google no longer knew (400
+ * `invalid_token`); false when Google could not be asked, which the caller notes and never waits on. Never
+ * retried.
+ */
+export async function revokeGoogleGrant(token: string, opts: { fetch?: typeof fetch; timeoutMs?: number } = {}): Promise<boolean> {
+  const doFetch = opts.fetch ?? ((url, init) => fetch(url, init));
+  try {
+    const res = await doFetch(GOOGLE_REVOKE_ENDPOINT, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ token }),
+      signal: AbortSignal.timeout(opts.timeoutMs ?? 15_000),
+    });
+    if (res.ok) return true;
+    const text = await res.text();
+    return res.status === 400 && /invalid_token/.test(text);
+  } catch {
+    return false;
+  }
+}
+
+/** The shape a product's own table is read as. */
 export interface StoredConnection {
   accessToken?: string | null;
   tokenExpiry?: string | null;
@@ -245,14 +247,10 @@ export class OAuthNeedsReconnectError extends Error {
 }
 
 /**
- * A usable access token for a connection: the stored one while it has more than
- * `skewMs` left, else a refresh (`refresh`, usually `refreshAccessToken` bound to a client) that is persisted through the store. A refusal
- * that `grantIsDead` marks the connection and throws `OAuthNeedsReconnectError`;
- * anything transient is rethrown untouched, so a provider outage never
+ * The stored token while it has more than `skewMs` left, else a refresh persisted through the store. A dead grant
+ * marks the connection and throws `OAuthNeedsReconnectError`; anything transient is rethrown, so an outage never
  * demotes a working connection.
- *
- * Entra rotates the refresh token: the new one is handed to `saveRefreshed`, and
- * dropping it would let every Microsoft connection die silently at the original
+ * Entra rotates the refresh token: dropping the new one would let every Microsoft connection die at the original
  * token's inactivity window.
  */
 export async function freshAccessToken(

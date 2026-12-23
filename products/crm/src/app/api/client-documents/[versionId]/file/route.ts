@@ -14,13 +14,9 @@ const notFound = () =>
   new Response("Not found\n", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "private, no-store" } });
 
 /**
- * `GET /api/client-documents/[versionId]/file`: one version of a document, as
- * a download. Always an attachment, never inline: a stored HTML
- * or SVG file opened in the page would run as Fennec (the stored-XSS case
- * Pulse recorded), so the disposition, nosniff and a sandboxing CSP all say
- * so. The card links it, so a signed-out visitor gets the sign-in page
- * (`requireUser`), which brings them back. The service decides who may read
- * it, the confidential setting included; a refusal is a bare 404.
+ * Always an attachment, never inline: a stored HTML or SVG file opened in the page would run as Fennec, so
+ * the disposition, nosniff and a sandboxing CSP all say so. The service decides who may read it, the
+ * confidential setting included.
  */
 export async function GET(_req: Request, ctx: { params: Promise<{ versionId: string }> }): Promise<Response> {
   const user = await requireUser();

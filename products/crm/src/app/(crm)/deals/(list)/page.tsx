@@ -1,3 +1,4 @@
+import { fieldShown } from "@/modules/data-model/hidden-fields";
 import { columnLabels } from "@/modules/settings/columns";
 import { hiddenPages } from "@/modules/settings/pages";
 import { getTranslations } from "next-intl/server";
@@ -37,7 +38,7 @@ import { SegmentedLinks } from "@brand/react/SegmentedLinks";
 import { FilterMenu } from "@brand/react/Filter";
 import { ResponsiveModal } from "@/components/responsive-modal";
 import { hiddenNow } from "../../page-switch";
-import { NewDealForm } from "../new/new-deal-form";
+import { NewDealForm } from "../new-deal-form";
 import { Board } from "../board";
 import { PipelineSummary, type OwnerChip } from "../pipeline-summary";
 import { GROUPS, VIEWS, groupValue, type BoardGroup, type SerializedDeal } from "../deal-row";
@@ -116,6 +117,8 @@ export default async function DealsPage({
   // isn't agreed yet. A URL toggle, so it composes with the other filters.
   const unconfirmedReferral = params.unconfirmed === "1";
   const partnerId = textParam(params.partner);
+  // Lost opportunities to go back to now: their win-back date has come.
+  const winbackDue = params.winback === "due";
 
   // Two reads at most. The summary and the owners describe the pipeline as it
   // stands (open deals and the last 30 days of closures); search, channel,
@@ -129,18 +132,18 @@ export default async function DealsPage({
   const groupFields = dealFields.filter(groupable);
   const groupField = groupFields.find((f) => `cf.${f.key}` === params.group);
   const group: BoardGroup = groupField ? `cf.${groupField.key}` : builtinGroup;
-  const narrowing = Boolean(source || status || query || partnerId || unconfirmedReferral || customOn);
+  const narrowing = Boolean(source || status || query || partnerId || unconfirmedReferral || winbackDue || customOn);
   const now = new Date();
   const today = businessDateString(now);
   // The board's first columns are the leads at the stages worked there
   // (Bastian, PROC-14). Search, channel and owner narrow them as they narrow
   // the deals; a stage, a focus, a referral filter or won/lost has no answer
   // for a lead, so they step aside then rather than show the wrong ones.
-  const withDiscovery = Boolean(activePipeline) && !stageSlug && !focus && !partnerId && !unconfirmedReferral && (!status || status === "open");
+  const withDiscovery = Boolean(activePipeline) && !stageSlug && !focus && !partnerId && !unconfirmedReferral && !winbackDue && (!status || status === "open");
   const [base, narrowed, users, contacts, settings, hidden, discoveryRows, lists, stages, choice, customFilter] = await Promise.all([
     listBoardDeals(db, { pipelineSlug }),
     narrowing
-      ? listBoardDeals(db, { pipelineSlug, source, status, query, partnerId, unconfirmedReferral, custom })
+      ? listBoardDeals(db, { pipelineSlug, source, status, query, partnerId, unconfirmedReferral, winbackDue, custom })
       : Promise.resolve(null),
     listUsers(db),
     listContactOptions(db),
@@ -220,6 +223,7 @@ export default async function DealsPage({
       ageShown: Math.floor((now.getTime() - d.stageEnteredAt.getTime()) / 86_400_000) >= settings.dealStageAgeShownDays,
       lastActivityAt: d.lastActivityAt?.toISOString() ?? null,
       expectedClose: d.expectedClose,
+      renewsOn: d.renewsOn,
       createdAt: d.createdAt.toISOString(),
       updatedAt: d.updatedAt.toISOString(),
       lostReason: lostReasonLabel(d.lostReason, lists.lost_reason),
@@ -348,10 +352,11 @@ export default async function DealsPage({
     partner: partnerId,
     unconfirmed: unconfirmedReferral && "1",
     focus,
+    winback: winbackDue && "due",
     ...Object.fromEntries(Object.entries(customFilter.values).filter(([, v]) => v)),
   };
   const exportHref = hrefWith("/api/deals/export", listFilters);
-  const filtered = Boolean(owner || source || status || stageSlug || query || partnerId || unconfirmedReferral || focus || customOn);
+  const filtered = Boolean(owner || source || status || stageSlug || query || partnerId || unconfirmedReferral || winbackDue || focus || customOn);
   // Toggle the working queue while KEEPING every other filter, so it composes rather than resets.
   const queueHref = here({ unconfirmed: unconfirmedReferral ? null : "1" });
   const month = new Intl.DateTimeFormat("en-GB", { month: "long", timeZone: "UTC" }).format(new Date(`${today}T12:00:00Z`));
@@ -417,6 +422,12 @@ export default async function DealsPage({
       anyLabel: t("allSources"),
       options: SOURCES.map((s) => ({ value: s, label: tc(`sources.${s}`) })),
     },
+    {
+      name: "winback",
+      label: t("list.filters.winback"),
+      anyLabel: t("list.filters.anyWinback"),
+      options: [{ value: "due", label: t("list.filters.winbackDue") }],
+    },
     ...customFilter.facets,
   ];
   const headFilters = columnFilters(facets, { owner: "owner", stage: "stage" });
@@ -444,8 +455,7 @@ export default async function DealsPage({
               <LinkButton href={exportHref} variant="ghost" className="fx-desktop-only" prefetch={false}>
                 {t("exportCsv")}
               </LinkButton>
-              <LinkButton href="/deals/import" variant="secondary" className="fx-desktop-only">{t("importCsv")}</LinkButton>
-              <LinkButton href="/notes/import?from=deals" variant="ghost" className="fx-desktop-only">{t("importNotes")}</LinkButton>
+              <LinkButton href="/import?type=deals" variant="secondary" className="fx-desktop-only">{t("importCsv")}</LinkButton>
               {/* The referral working queue is a partners surface on a core page:
                   it filters deals by partner and its count comes from the referral
                   tables. With the module off, or the Partners page hidden from the
@@ -455,10 +465,10 @@ export default async function DealsPage({
                   {t("referralQueue")}
                 </LinkButton>
               ) : null}
-              <ResponsiveModal title={t("new.title")} description={t("new.subtitle")} triggerLabel={t("newDeal")} size="lg">
+              <ResponsiveModal defaultOpen={params.new === "1"} title={t("new.title")} description={t("new.subtitle")} triggerLabel={t("newDeal")} size="lg">
                 <NewDealForm
+                  defaultContactId={textParam(params.contact)}
                   defaultOwnerId={user.id}
-                  embedded
                   customFields={dealFields}
                   rules={settings.requiredFields}
                   hidden={settings.hiddenFields}
@@ -502,7 +512,7 @@ export default async function DealsPage({
               list="deals"
               columns={cols.columns}
               admin={user.role === "admin"}
-              customize="/settings/customize/deals"
+              customize="/settings/customize?object=deals"
               path="/deals"
               modes={VIEWS.map((v) => ({ value: v, label: t(`views.${v}`) }))}
               view={view}
@@ -540,6 +550,7 @@ export default async function DealsPage({
               owner: owner ?? "",
               stage: stageSlug ?? "",
               status: status ?? "",
+              winback: winbackDue ? "due" : "",
               source: source ?? "",
               ...customFilter.values,
             }}
@@ -551,17 +562,7 @@ export default async function DealsPage({
 
         {view === "board" ? (
           <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <span className="flex items-center gap-2 text-xs text-muted-foreground">
-              <span aria-hidden="true">{t("groupBy")}</span>
-              <SegmentedLinks
-                label={t("groupBy")}
-                value={group}
-                href={(next) => here({ group: next === "stage" ? null : next })}
-                // The built-in four, and the own field it is grouped by now; every own field is in Options → Group by.
-                options={[...GROUPS.map((g) => ({ value: g as string, label: t(`groups.${g}`) })), ...(groupField ? [{ value: group, label: groupField.label }] : [])]}
-              />
-            </span>
-            {group === "stage" ? <span className="ml-auto text-xs text-muted-foreground max-sm:hidden">{t("list.board.dragHint")}</span> : null}
+            {group === "stage" ? <span className="text-xs text-muted-foreground max-sm:hidden">{t("list.board.dragHint")}</span> : <span />}
             <BoardEdit
               fields={[
                 { key: "value", label: t("table.value") },
@@ -597,7 +598,7 @@ export default async function DealsPage({
               })}
           />
         ) : (
-          <ColumnsProvider value={{ list: "deals", columns: cols.columns, filters: headFilters, admin: user.role === "admin", customize: "/settings/customize/deals" }}>
+          <ColumnsProvider value={{ list: "deals", columns: cols.columns, filters: headFilters, admin: user.role === "admin", customize: "/settings/customize?object=deals" }}>
           <Board
             tableColumns={{ hidden: cols.hidden, order: cols.order, widths: cols.widths, custom: columnFields.map((f) => ({ key: `cf.${f.key}`, label: f.label })) }}
             pipelines={pipelines.map((p) => ({
@@ -626,10 +627,10 @@ export default async function DealsPage({
             stage={stageSlug ?? null}
             status={status ?? null}
             today={today}
-            winBackHref={hidden.has("winback") ? null : "/deals/win-back"}
             admin={user.role === "admin"}
             discovery={discovery}
             closedDays={settings.closedOnBoardDays}
+            askRenewal={fieldShown(settings.hiddenFields, "deal", "renewsOn")}
             lostReasons={offeredOptions(lists.lost_reason)}
             editLostReasons={user.role === "admin" ? <EditOptionList list="lost_reason" title={t("lostReasons")} items={lists.lost_reason} /> : undefined}
             owners={users.filter((u) => !u.disabledAt && u.kind === "person").map((u) => ({ value: u.id, label: u.name }))}

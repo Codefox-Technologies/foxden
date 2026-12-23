@@ -1,7 +1,5 @@
-// Pure, DB-free helpers for LinkedIn capture — the untrusted-input trust boundary.
-// Everything the extension sends is page-scraped and hostile until proven otherwise:
-// caps bound the strings; the decoder parses base64url JSON as DATA (never eval'd)
-// under a size cap and only trusts `url` for identity.
+// Everything the extension sends is scraped from a page and hostile until proven otherwise: strings are
+// capped, the payload is parsed as data under a size cap, and only `url` is trusted for identity.
 
 export interface CapturedProfile {
   url: string;
@@ -15,23 +13,22 @@ export interface CapturedProfile {
   location?: string;
   headline?: string;
   about?: string;
-  // Contact details scraped from the LinkedIn "Contact info" overlay, when the
-  // person exposes them (usually absent). Fill-blanks; Lusha still fills the rest.
+  // From LinkedIn's "Contact info", usually absent.
   email?: string;
   phone?: string;
   website?: string;
-  // Typed phones + the hard Do-Not-Call flag, when the extension already enriched
-  // the person through its own data providers (Lusha/Apollo keys in the panel).
+  // Set when the extension already asked its own data providers.
   directPhone?: string;
   hqPhone?: string;
   doNotCall?: boolean;
-  /** Provider ids the extension definitively consulted (hit OR miss). When it
-   * includes "lusha" the server skips its own Lusha enrich — same account,
-   * same answer, and a second search-and-enrich call would charge again. */
+  /**
+   * Provider ids the extension already asked, hit or miss. With "lusha" here the server skips its own
+   * enrich: the same account would be charged again.
+   */
   providers?: string[];
 }
 
-/** Trim + collapse control chars/whitespace + hard-cap the length of an untrusted string. */
+/** Trim, collapse control characters and whitespace, and cap the length. */
 export function cap(s: string | null | undefined, max: number): string | undefined {
   if (!s) return undefined;
   const t = s.replace(/[\u0000-\u001F\u007F]+/g, " ").replace(/\s+/g, " ").trim();
@@ -41,9 +38,8 @@ export function cap(s: string | null | undefined, max: number): string | undefin
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v : undefined);
 
 /**
- * Decode the extension's base64url-JSON `d=` param into a captured profile. Parsed
- * as data under a size cap (rejects oversized/garbage), never eval'd. Falls back to
- * the plain `url`/`name` params on any failure. Returns null when there's no URL at all.
+ * The `d=` param: parsed as data under a size cap, never eval'd. Falls back to the plain `url`/`name`
+ * params on any failure; null when there is no URL.
  */
 export function decodeCapturePayload(
   d: string,
@@ -82,14 +78,13 @@ export function decodeCapturePayload(
         }
       }
     } catch {
-      /* fall through */
     }
   }
   if (fallbackUrl) return { url: fallbackUrl, name: fallbackName || undefined };
   return null;
 }
 
-/** Bare hostname from a company website (`https://www.acme.com/x` → `acme.com`). */
+/** `https://www.acme.com/x` → `acme.com`. */
 export function domainFromWebsite(website: string | null): string | undefined {
   if (!website) return undefined;
   try {

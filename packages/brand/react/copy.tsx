@@ -5,10 +5,8 @@ import { useLocale } from "./locale";
 import { COPY_MESSAGES, type CopyMessages } from "./messages/copy";
 
 /**
- * Copy to clipboard: `useCopy` (headless) plus `CopyButton`, `CopyField` and
- * `SecretReveal` in `fx-*`. The outcome goes in an `aria-live` span, since a
- * label change alone is silent to assistive tech. Falls back to a hidden
- * textarea because `navigator.clipboard` is missing over plain HTTP.
+ * The outcome goes in an `aria-live` span: a label change alone is silent to assistive tech. Falls back to a
+ * hidden textarea because `navigator.clipboard` is missing over plain HTTP.
  */
 
 export type CopyStatus = "idle" | "copied" | "failed";
@@ -80,30 +78,26 @@ export function CopyButton({
   return (
     <button type="button" className={className} data-copied={copied ? "" : undefined} onClick={() => void copy(value)}>
       {icon?.(copied)}
-      <span aria-live="polite">{copied ? <CopiedFace idle={label} mark={!icon} words={m} /> : copyLabel(status, label, m)}</span>
+      <span aria-live="polite" data-idle={copied ? label : undefined}>{copied ? <CopiedFace mark={!icon} words={m} /> : copyLabel(status, label, m)}</span>
     </button>
   );
 }
 
 /**
- * The copied state: "Copied" laid over the idle label it replaces, so the button keeps its width, with a check that
- * draws itself in. The idle label and the check carry `hidden`, which the kit (css/kit/controls-plus.css) lifts to
- * stack them in one cell; without the kit the button reads "Copied" exactly as it always has. Assistive technology
- * hears the word alone.
+ * "Copied" is laid over the idle label, which holds the width under the kit; without the kit the button just reads
+ * "Copied". Never use the `hidden` attribute for a rule to lift: Tailwind's reset hides it with `!important`,
+ * leaving an empty button.
  */
-function CopiedFace({ idle, mark, words }: { idle: string; mark: boolean; words: CopyMessages }) {
+function CopiedFace({ mark, words }: { mark: boolean; words: CopyMessages }) {
   return (
-    <>
-      <span className="fx-copy-hold" aria-hidden="true" hidden>{idle}</span>
-      <span className="fx-copy-done">
-        {mark && (
-          <span className="fx-copy-mark" aria-hidden="true" hidden>
-            <svg viewBox="0 0 24 24" focusable="false"><path d="M20 6 9 17l-5-5" /></svg>
-          </span>
-        )}
-        <span className="fx-copy-word">{copyLabel("copied", undefined, words)}</span>
-      </span>
-    </>
+    <span className="fx-copy-done">
+      {mark && (
+        <span className="fx-copy-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="0" height="0" focusable="false"><path d="M20 6 9 17l-5-5" /></svg>
+        </span>
+      )}
+      <span className="fx-copy-word">{copyLabel("copied", undefined, words)}</span>
+    </span>
   );
 }
 
@@ -114,11 +108,12 @@ export function CopyField({
   action,
   buttonClassName,
   icon,
+  prose,
   children,
 }: {
   /** Exact text displayed by the default field and written to the clipboard. */
   value: string;
-  /** Accessible name of the default read-only field; defaults to Copy value. */
+  /** Accessible name of the default read-only field; defaults to Copy value. Prose is read as the text it is. */
   label?: string;
   /** The button's idle label. */
   action?: string;
@@ -126,21 +121,29 @@ export function CopyField({
   buttonClassName?: string;
   /** Renders the copy button's optional icon from its copied state. */
   icon?: (copied: boolean) => ReactNode;
+  /**
+   * Shows the value whole, as wrapping text in the body font, for words a person copies to post or send (a post, a
+   * message), instead of the one-line field a token or an address wants. Line breaks are kept.
+   */
+  prose?: boolean;
   /** Custom value display replacing the default read-only input. */
   children?: ReactNode;
 }) {
   const m = useLocale().messages.copy;
   return (
-    <div className="fx-copy-field">
-      {children ?? (
-        <input
-          aria-label={label ?? m.copyValue}
-          className="fx-input fx-input-sm fx-copy-value"
-          readOnly
-          value={value}
-          onFocus={(e) => e.currentTarget.select()}
-        />
-      )}
+    <div className="fx-copy-field" data-prose={prose ? "" : undefined}>
+      {children ??
+        (prose ? (
+          <p className="fx-copy-value">{value}</p>
+        ) : (
+          <input
+            aria-label={label ?? m.copyValue}
+            className="fx-input fx-input-sm fx-copy-value"
+            readOnly
+            value={value}
+            onFocus={(e) => e.currentTarget.select()}
+          />
+        ))}
       <CopyButton value={value} label={action} className={buttonClassName} icon={icon} />
     </div>
   );

@@ -1,10 +1,6 @@
 import type { RecordingCapture } from "./capture";
 
-/**
- * What Admin says is being recorded (0079), in one place: Recording's header and panel, the Setup checklist's reading
- * and Settings → AI's checks all read these words, so no screen can say "Recording on" while no call could be recorded.
- * Pure and client-safe.
- */
+/** One place, so no screen can say "Recording on" while no call could be recorded. Client-safe. */
 export type CaptureTone = "on" | "off" | "warn";
 const DRIVERS: Record<string, string> = { twilio: "Twilio", telnyx: "Telnyx" };
 

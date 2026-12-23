@@ -1,0 +1,20 @@
+{
+  "source": "docs https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-comment/replies/ read 2026-12-04",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/v27.0/18000000000000001/replies",
+        "bodyIncludes": [
+          "message=Thanks%21+Back+in+stock+Monday."
+        ]
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "18000000000000099"
+        }
+      }
+    }
+  ]
+}

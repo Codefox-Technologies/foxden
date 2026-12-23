@@ -7,20 +7,17 @@ import { playgroundOn } from "@/lib/playground";
 const TTL_MS = 30_000;
 let cached: { at: number; origins: string[] } | undefined;
 
-/** Forget the cached admin setting (settings action, tests). */
 export function resetEmbedAllowlistCache(): void {
   cached = undefined;
 }
 
 /**
- * The origins allowed to frame the signing page. `EMBED_ALLOWED_ORIGINS`, when
- * set, wins outright (an operator who pins it in the environment is not
- * overridden from the UI); otherwise the admin setting. The setting is read
- * through a 30 second cache because the proxy asks on every `/sign` request;
- * a read failure answers an empty list, which denies framing: failing closed.
+ * `EMBED_ALLOWED_ORIGINS`, when set, wins over the admin setting. The setting is cached for 30 s because the
+ * proxy asks on every `/sign` request. A read failure answers an empty list, which denies framing: fail
+ * closed.
  */
 export async function embedAllowedOrigins(): Promise<string[]> {
-  // The playground frames its signing page for nobody (lib/playground.ts).
+  // The playground frames its signing page for nobody.
   if (playgroundOn()) return [];
   if (env().EMBED_ALLOWED_ORIGINS) return parseOriginList(env().EMBED_ALLOWED_ORIGINS);
   const now = Date.now();

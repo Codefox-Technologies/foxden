@@ -11,11 +11,7 @@ import { patchTemplateBodySchema } from "./schemas";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-/**
- * GET /api/v1/templates/{id}: template with placeholder recipients + fields.
- * An agent's key also reads one the organisation shares; PATCH and DELETE stay
- * the owner's.
- */
+/** An agent's key also reads a template the organisation shares; PATCH and DELETE stay the owner's. */
 export async function GET(req: Request, ctx: Ctx): Promise<Response> {
   const key = await requireApiKey(req);
   if (key instanceof Response) return key;
@@ -26,7 +22,6 @@ export async function GET(req: Request, ctx: Ctx): Promise<Response> {
   return Response.json(toApiDocument(detail.doc, detail.recipients, detail.fields));
 }
 
-/** PATCH /api/v1/templates/{id} — metadata edits (title, email copy, OTP, test mode). */
 export async function PATCH(req: Request, ctx: Ctx): Promise<Response> {
   const key = await requireApiKey(req);
   if (key instanceof Response) return key;
@@ -49,11 +44,7 @@ export async function PATCH(req: Request, ctx: Ctx): Promise<Response> {
   });
 }
 
-/**
- * DELETE /api/v1/templates/{id} — tombstone (spec §4: templates delete
- * freely). deleteDraft's drafts-only guard is vacuous here — templates
- * never gain lifecycle timestamps, so they always derive draft.
- */
+/** deleteDraft's drafts-only guard always passes here: a template never gains lifecycle timestamps. */
 export async function DELETE(req: Request, ctx: Ctx): Promise<Response> {
   const key = await requireApiKey(req);
   if (key instanceof Response) return key;

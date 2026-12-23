@@ -1,27 +1,27 @@
 import type { AdminGatewayStatus, ModelTier } from "@codefox/shared/ai/core.ts";
-import { forgetGatewayStatus, gatewayStatus, GATEWAY_STATUS_PATH, type GatewayProblem, type GatewayState } from "@codefox/shared/ai/gateway-status.ts";
+import { gatewayStatus, type GatewayState } from "@codefox/shared/ai/gateway-status.ts";
 import { signBody, signedGatewayPayload } from "@codefox/shared/contracts/hmac.ts";
 import type { Env } from "@/lib/config/env";
+import { PHONE } from "@/lib/place-names";
 
 /**
- * All of Cape's AI goes through the Codefox Admin AI gateway (product owner: "everything is done in
- * Admin"). Admin chooses the model for each of Cape's tiers (Admin → Usage's routing editor, no deploy), holds the
+ * All of Cape's AI goes through the Foxden Admin AI gateway (product owner: "everything is done in
+ * Admin"). Admin chooses the model for each of Cape's tiers (Admin → AI's routing editor, no deploy), holds the
  * vendor keys, prices every request and sets Cape's limits; Cape asks by tier and keeps the name of what answered.
  *
  * This is what the gateway would do for Cape right now (Admin's `POST /api/llm/status`, signed like every gateway
  * call, no usage row): whether Cape is switched on there, its limits and today's count, the model each of Cape's tiers
- * routes to, and whether Admin holds the vendor keys. Settings → AI shows it, a policy save checks it, and each AI job
+ * routes to, and whether Admin holds the vendor keys. Settings → Recording and AI shows it, a policy save checks it, and each AI job
  * reads it before sending (cached for 30 s), so a gateway that would refuse says why before any audio or transcript
  * leaves this server.
  *
- * Only when Codefox Admin is connected (`gatewayOn`): the access feed's `CODEFOX_AUTH_ORIGIN` and
+ * Only when Foxden Admin is connected (`gatewayOn`): the access feed's `CODEFOX_AUTH_ORIGIN` and
  * `CODEFOX_AUTH_FEED_SECRET` both set, as Fennec's `features.llmGateway`; without them Cape's AI is off (`./mode.ts`:
- * there is no own-key path). Connected sends nothing by itself: a call goes only once an admin switches AI on in Settings → AI (`./policy.ts`, no row = off). An
+ * there is no own-key path). Connected sends nothing by itself: a call goes only once an admin switches AI on in Settings → Recording and AI (`./policy.ts`, no row = off). An
  * Admin that predates `/status` answers 404 — `gateway_outdated`: Cape then sends as it always did, and the answer decides.
  */
 type GatewayEnv = Partial<Pick<Env, "CODEFOX_AUTH_ORIGIN" | "CODEFOX_AUTH_FEED_SECRET">>;
 
-export { GATEWAY_STATUS_PATH };
 
 /**
  * The tier a summary is asked on: `best` (analysis). Never `realtime` — Admin caps it at 1,024 output tokens by default,
@@ -36,18 +36,15 @@ export const SUMMARY_ROUTE = `gateway:${SUMMARY_TIER}`;
 /** Admin's Usage page, where its routing, limits and spend for Cape are set — linked from every place Cape shows them. */
 export const adminUsageUrl = (origin: string) => `${origin.replace(/\/+$/, "")}/usage`;
 
-/** What to set to connect Codefox Admin, said wherever AI is unavailable without it. */
-export const CONNECT_ADMIN = "AI runs through Codefox Admin. Connect Admin to turn it on: set CODEFOX_AUTH_ORIGIN and CODEFOX_AUTH_FEED_SECRET (Cape's feed secret there) with foxden config edit --product cape and restart Cape (foxden restart --product cape), then switch it on in Settings → AI.";
+/** What to set to connect Foxden Admin, said wherever AI is unavailable without it. */
+export const CONNECT_ADMIN = `AI runs through Foxden Admin. Connect Admin to turn it on: set CODEFOX_AUTH_ORIGIN and CODEFOX_AUTH_FEED_SECRET (${PHONE}'s feed secret there) with foxden config edit --product cape and restart ${PHONE} (foxden restart --product cape), then switch it on in Settings → Recording and AI.`;
 
-/** Codefox Admin is connected: the access feed's origin and secret are both set. That is the whole switch. */
+/** Foxden Admin is connected: the access feed's origin and secret are both set. That is the whole switch. */
 export function gatewayOn(e: GatewayEnv): boolean {
   return !!e.CODEFOX_AUTH_ORIGIN && !!e.CODEFOX_AUTH_FEED_SECRET;
 }
 
-export type { GatewayProblem, GatewayState };
-
-/** Forget the cached answer (tests; a save that wants the newest). */
-export function forgetGatewayState(): void { forgetGatewayStatus(); }
+export type { GatewayState };
 
 /**
  * The gateway's answer, or null when Cape is not connected to it. Never throws: a failure is a `GatewayProblem`.
@@ -94,17 +91,17 @@ export type GatewayRefusal = "gateway_app_disabled" | "gateway_limit_reached" | 
  */
 export function gatewayPreflight(gw: GatewayState, need: "transcription" | "summary"):
   { ok: true } | { ok: false; code: GatewayRefusal; detail: string } {
-  if (!gw.reached) return gw.problem === "gateway_refused" ? { ok: false, code: "gateway_refused", detail: "Admin refused Cape's signature on its status check" }
+  if (!gw.reached) return gw.problem === "gateway_refused" ? { ok: false, code: "gateway_refused", detail: `Admin refused ${PHONE}'s signature on its status check` }
     : { ok: true };
   const { status } = gw, { limit } = status;
   if (!limit.allowed) return { ok: false, code: limitProblem(limit.code), detail: limit.code };
   if (need === "transcription") {
     const route = transcriptionRoute(status);
     return !route || route.configured ? { ok: true }
-      : { ok: false, code: "gateway_has_no_key", detail: `Admin holds no key for ${route.model}, the model it routes Cape's transcripts to` };
+      : { ok: false, code: "gateway_has_no_key", detail: `Admin holds no key for ${route.model}, the model it routes ${PHONE}'s transcripts to` };
   }
   const route = summaryRoute(status);
-  if (!route) return { ok: false, code: "gateway_not_routed", detail: `Admin routes no model to Cape's ${SUMMARY_TIER} tier` };
+  if (!route) return { ok: false, code: "gateway_not_routed", detail: `Admin routes no model to ${PHONE}'s ${SUMMARY_TIER} tier` };
   if (!route.configured) return { ok: false, code: "gateway_has_no_key", detail: `Admin holds no key for ${route.model}` };
   return { ok: true };
 }

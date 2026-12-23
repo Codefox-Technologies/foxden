@@ -16,7 +16,7 @@ the server is reached: certificates, the firewall, the control service and the c
 | Where | What | Readable by |
 |---|---|---|
 | `.env` in each app's folder (for Fennec, `/opt/codefox-crm/.env`) | Each app's settings, with the secrets the installer made: `APP_SECRET` (or Arctic's `AUTH_SECRET`), the database passwords, the updater's secret, the setup token, and in Admin one feed secret per app. | root only |
-| `/etc/foxden/<app>-backup.pass` | The passphrase that encrypts that app's backups: `fennec-backup.pass`, `arctic-backup.pass`, `corsac-backup.pass`, `pampas-backup.pass`, `communications-backup.pass` for Culpeo, `cape-backup.pass`, `library-backup.pass`, and `management-backup.pass` for Admin. The hand-over screen names each file. | root only |
+| `/etc/foxden/<app>-backup.pass` | The passphrase that encrypts that app's backups: `fennec-backup.pass`, `arctic-backup.pass`, `corsac-backup.pass`, `pampas-backup.pass`, `communications-backup.pass` for Culpeo, `cape-backup.pass`, `library-backup.pass`, `growth-backup.pass` for Swift, `sechura-backup.pass`, and `management-backup.pass` for Admin. The hand-over screen names each file. | root only |
 | `/etc/foxden/box.key` | The box key: every secret that links two apps (Arctic to Fennec, Fennec to Corsac, and the others) is worked out from it. The feed secrets between Admin and each app are not: they are random, and written into both `.env` files. | root only |
 | `/etc/foxden/suite.env` | The settings every app shares, typed once: the Google and Microsoft clients, the Resend key and sender, the AI key. | root only |
 | `/root/.config/rclone/rclone.conf` | The key to your off-site backup bucket, once you set one. | root only |
@@ -36,6 +36,8 @@ another safe place. None of them is in any backup. See [Back up and restore](/se
 - **Fennec's `APP_SECRET`.** Google and Microsoft connections, assistant keys, unsubscribe links already mailed, and
   partner portal invitations and intake links depend on it. A new one also signs everybody out.
 - **Cape's `APP_SECRET`.** It protects stored documents and the phone account saved in Cape.
+- **Swift's `APP_SECRET`.** Every unsubscribe, preferences and tracked link already sent is signed under it. To change it, see [Running Swift](/self-host/running-swift).
+- **Sechura's `APP_SECRET`.** It encrypts the credentials saved in Sechura, and signs its links. To change it, see [Running Sechura](/self-host/running-sechura).
 - **Arctic's `AUTH_SECRET`** (or `CALENDAR_TOKEN_KEY`, when you set one). It encrypts every transcript and calendar
   connection. With a different one, the transcripts cannot be read.
 
@@ -70,7 +72,8 @@ services:
     volumes: ["/etc/foxden/internal-root.crt:/etc/foxden/internal-root.crt:ro"]
 ```
 
-Repeat the block for `worker`, `mcp` and `acquisition-worker`, with every app's address in `extra_hosts`, then
+If you run Fennec's worker apart (`WORKER_IN_APP=0`), give `worker` the same `environment` and `volumes` lines. It
+shares the app container's network, so it uses the app's `extra_hosts` and lists none of its own. Then run
 `foxden restart --product fennec`.
 
 ## Firewall and network

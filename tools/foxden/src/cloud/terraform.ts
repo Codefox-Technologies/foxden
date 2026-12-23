@@ -1,5 +1,5 @@
 /**
- * Terraform, for someone who has never heard of it. `foxden cloud` writes a
+ * Terraform, for someone who has never heard of it. `foxden server rent` writes a
  * plain `main.tf.json` into a directory the operator owns and drives the
  * Terraform CLI over it: `init`, `plan`, `apply`, `output`, `destroy`, every
  * call an argv through `CommandRunner`, every credential in the child's
@@ -286,7 +286,7 @@ export interface Session {
 }
 
 /** What Terraform printed, made safe to show: escapes dropped, every credential value masked. */
-export function redactorFor(session: Pick<Session, "credentials" | "secretKeys">): Redactor {
+function redactorFor(session: Pick<Session, "credentials" | "secretKeys">): Redactor {
   const mask = makeRedactor(session.credentials, session.secretKeys);
   return (text) => mask(stripEscapes(text));
 }
@@ -381,14 +381,14 @@ export function explainFailure(output: string, provider?: { name: string; explai
     return `Terraform could not download the provider plugin: this machine needs to reach ${hosts} (check the network or HTTPS_PROXY).`;
   }
   if (/Error acquiring the state lock/i.test(output)) {
-    return "another foxden cloud run is working on this server right now; let it finish, then try again.";
+    return "another foxden server rent run is working on this server right now; let it finish, then try again.";
   }
   // Word-bounded: AWS's 403 is spelled `UnauthorizedOperation`.
   if (/\b401\b|\bUnauthorized\b|unauthenticated|invalid (api )?token|token is invalid|AuthFailure|InvalidClientTokenId|SignatureDoesNotMatch|could not find default credentials|authentication failed|invalid_grant/i.test(output)) {
     return `${name} did not accept the credentials; check the value you pasted (and that it has not expired or been deleted).`;
   }
   if (/\b403\b|Forbidden|AccessDenied|UnauthorizedOperation|not authorized to perform|PERMISSION_DENIED|AuthorizationFailed|NotAuthorized/i.test(output)) {
-    return `${name} recognised the credentials but they are not allowed to create servers; give them the permissions \`foxden cloud providers\` lists.`;
+    return `${name} recognised the credentials but they are not allowed to create servers; give them the permissions \`foxden server rent --list\` lists.`;
   }
   if (/billing/i.test(output)) return `${name} says billing is not set up on this account; add a payment method in its console, then try again.`;
   if (/quota|limit exceeded|LimitExceeded|resource_limit|too many|insufficient capacity|out of (host )?capacity/i.test(output)) {

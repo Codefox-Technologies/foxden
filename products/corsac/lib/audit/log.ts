@@ -7,7 +7,7 @@ import { newId } from "@/lib/ids";
 import { canonicalize, type JsonValue } from "./canonical";
 import { eventPayloadSchemas, type EventType } from "./events";
 
-/** Who an event is attributed to. Every field maps to an audit_events column. */
+/** Every field maps to an audit_events column. */
 export interface EventActor {
   name?: string;
   email?: string;
@@ -16,7 +16,7 @@ export interface EventActor {
   userAgent?: string;
 }
 
-export interface AppendEventInput {
+interface AppendEventInput {
   documentId: string;
   type: EventType;
   payload: Record<string, unknown>;
@@ -52,14 +52,11 @@ export async function chainHead(dbx: DbOrTx, documentId: string) {
   return row ?? null;
 }
 
-// Works inside a caller's transaction (DbOrTx) — never opens one of its own.
-// Per-document serialization comes from the (document_id, seq) unique index:
-// a losing concurrent insert retries against the new head.
+// Never opens a transaction of its own. The (document_id, seq) unique index serializes a document's events: a
+// losing concurrent insert retries against the new head.
 export async function appendEvent(dbx: DbOrTx, input: AppendEventInput) {
-  // Project the payload onto its JSON image before validation and hashing —
-  // exactly what jsonb storage keeps (the driver serializes via JSON.stringify).
-  // Drops undefined-valued keys at every depth, so the canonical bytes are
-  // always valid JSON and can never diverge from the stored jsonb.
+  // Project the payload onto its JSON image before validation and hashing, exactly what jsonb keeps (undefined
+  // keys dropped), so the canonical bytes can never differ from the stored payload.
   const payload = JSON.parse(JSON.stringify(input.payload)) as Record<string, unknown>;
   eventPayloadSchemas[input.type].parse(payload);
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -80,12 +77,8 @@ export async function appendEvent(dbx: DbOrTx, input: AppendEventInput) {
     const eventHash = hashEvent(prevHash, canonicalBytes);
     try {
       const id = newId("evt");
-      // Wrap the insert in a SAVEPOINT (nested transaction). Callers pass a Tx,
-      // where a 23505 on (document_id, seq) would otherwise abort the whole
-      // outer transaction — the next attempt's chainHead read then fails with
-      // 25P02 and the retry throws, so the "retries against the new head"
-      // promise was dead. The savepoint contains the violation; only this
-      // attempt rolls back, and the loop re-reads the head and tries again.
+      // In a SAVEPOINT: a 23505 on (document_id, seq) would otherwise abort the caller's whole transaction, and the
+      // retry's chainHead read would fail with 25P02.
       return await dbx.transaction(async (sp) => {
         await sp.insert(auditEvents).values({
           id, documentId: input.documentId, seq, type: input.type,

@@ -1,8 +1,4 @@
-/**
- * Where a review thread opens: on its suggestion's review, never the page itself, which
- * draws no review thread. Read by the notices that link to a thread (lib/comments/notice.ts, a reply or a
- * mention; lib/notifications/fanout/watch.ts, a new thread), so each takes its reader to the thread.
- */
+/** The page itself draws no review thread. */
 import { and, eq } from "drizzle-orm";
 import type { DbOrTx } from "@/lib/db/client";
 import { proposals, proposalThreads } from "@/lib/db/schema";

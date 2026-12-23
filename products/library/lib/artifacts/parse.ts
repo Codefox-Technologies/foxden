@@ -1,14 +1,8 @@
 /**
- * Reading an artifact's HTML (design §10) with parse5, the HTML standard's own tree
- * construction, so what is read here is what a browser builds. The rest of `lib/artifacts/` works on
- * these trees: at save (`analyseArtifact`: its sections, reader fields and references), for search
- * (`visibleText`), and to serve it (`inline.ts`).
- *
- * An artifact's files are named by paths relative to its root, where its HTML entry sits (a zip's
- * `index.html`). A reference resolves against the file it is written in (the HTML, or a stylesheet),
- * as a browser resolves it against a URL, and is one of: one of the artifact's own files; something the
- * frame keeps as it is (`data:`, `blob:`, a fragment, `javascript:`, `about:`); or anything else, which
- * names another origin or a file the artifact does not have, and is dropped when served.
+ * Reading an artifact's HTML with parse5, the HTML standard's own tree construction, so what is read here
+ * is what a browser builds. A reference resolves against the file it is written in, and is one of the
+ * artifact's own files, something the frame keeps as it is (`data:`, `blob:`, a fragment, `javascript:`,
+ * `about:`), or anything else, which is dropped when served.
  */
 import { parse, type DefaultTreeAdapterTypes as T } from "parse5";
 import type { ArtifactSection, DroppedReference } from "@/lib/db/schema";
@@ -18,15 +12,15 @@ export type Element = T.Element;
 export type ParentNode = T.ParentNode;
 
 export const HTML_NS = "http://www.w3.org/1999/xhtml";
-export const SVG_NS = "http://www.w3.org/2000/svg";
+const SVG_NS = "http://www.w3.org/2000/svg";
 const XLINK_NS = "http://www.w3.org/1999/xlink";
 
-/** The reader fields a page may ask for (§10: "a small fixed set"); the parent passes their values in. */
+/** The reader fields a page may ask for ("a small fixed set"); the parent passes their values in. */
 export const READER_FIELDS = ["first_name", "last_name", "name", "company", "email"] as const;
-export type ReaderField = (typeof READER_FIELDS)[number];
-export const isReaderField = (f: string): f is ReaderField => (READER_FIELDS as readonly string[]).includes(f);
+type ReaderField = (typeof READER_FIELDS)[number];
+const isReaderField = (f: string): f is ReaderField => (READER_FIELDS as readonly string[]).includes(f);
 
-export const MAX_SECTIONS = 200;
+const MAX_SECTIONS = 200;
 
 /** Parses a whole document. `scripting` decides how `<noscript>` reads, so it must match the frame's mode. */
 export function parseDocument(html: string, scripting = true): T.Document {
@@ -74,14 +68,12 @@ export function textOf(root: ParentNode): string {
 }
 const SKIP_TEXT = new Set(["script", "style", "template", "noscript", "head"]);
 
-/** A `<style>` or `<script>` element's own text, as the parser kept it. */
 export const rawText = (el: Element) => el.childNodes.filter(isText).map((t) => t.value).join("");
 
 const ROOT = "https://artifact.invalid/";
 
 export type Ref = { kind: "asset"; path: string } | { kind: "keep" } | { kind: "other"; ref: string };
 
-/** What `ref`, written in the file at `from` (a path from the root), names. */
 export function resolveRef(ref: string, from = "index.html"): Ref {
   const trimmed = ref.trim();
   if (!trimmed || trimmed.startsWith("#")) return { kind: "keep" };
@@ -145,20 +137,18 @@ export const keptType = (path: string): { contentType: string; category: AssetCa
 export const isMedia = (category: AssetCategory) => category === "image" || category === "video" || category === "audio" || category === "track";
 
 /**
- * What a frame's own folder answers at a file's path (folder.ts): pictures, video and audio. Not captions: a sealed
- * frame is another origin to every address, and a browser takes captions from a page's own origin alone, so none
- * loads in one by any address.
+ * What a frame's folder answers by path (folder.ts). Not captions: a sealed frame is another origin to
+ * every address, and a browser takes captions from a page's own origin alone.
  */
 export const isFolderMedia = (category: AssetCategory) => category === "image" || category === "video" || category === "audio";
 
-/** Whether an asset is text a credential could be written in (§16.4). */
+/** Whether an asset is text a credential could be written in. */
 export const isTextAsset = (category: AssetCategory, contentType: string) =>
   category === "style" || category === "script" || category === "track" || contentType === "image/svg+xml";
 
 /**
- * Whether a scan for credentials reads a kept file (§16.4): one that is text by its kind, and every file of no kind
- * a page uses (a README, a data file, an .env), whatever its bytes look like, since text is not always UTF-8 and
- * bytes that are not text hold nothing a scan finds. A picture, a film, sound and a font are not read.
+ * Files that are text by their kind, and every file of no kind a page uses (a README, an .env), whatever
+ * its bytes look like, since text is not always UTF-8.
  */
 export const scansAsText = (category: AssetCategory, contentType: string) => isTextAsset(category, contentType) || category === "other";
 
@@ -189,7 +179,6 @@ const RESOURCE_ATTRS: Record<string, string[]> = {
   td: ["background"],
   th: ["background"],
 };
-/** SVG elements that load what their `href` (or `xlink:href`) names. */
 const SVG_RESOURCE = new Set(["image", "use", "feImage", "script"]);
 
 export interface AttrRef {
@@ -231,7 +220,6 @@ export function srcsetParts(value: string): Array<{ url: string; rest: string }>
 const CSS_URL = /url\(\s*(?:"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|([^)\s"']*))\s*\)/gi;
 const CSS_IMPORT = /@import\s+(?:url\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s"']*))\s*\)|"([^"]*)"|'([^']*)')([^;]*);?/gi;
 
-/** Every `url(...)` and `@import` a stylesheet names. */
 export function cssRefs(css: string): Array<{ ref: string; isImport: boolean }> {
   const out: Array<{ ref: string; isImport: boolean }> = [];
   for (const m of css.matchAll(CSS_IMPORT)) out.push({ ref: m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5] ?? "", isImport: true });
@@ -241,8 +229,8 @@ export function cssRefs(css: string): Array<{ ref: string; isImport: boolean }> 
 }
 
 /**
- * A stylesheet with each reference replaced: `url` gives what a `url(...)` becomes (null: `none`), and
- * `importText` what an `@import` becomes (the imported sheet's own text, rewritten, or "" to drop it).
+ * `url` gives what a `url(...)` becomes (null: `none`), and `importText` what an `@import` becomes (the
+ * imported sheet's text, rewritten, or "" to drop it).
  */
 export function rewriteCss(css: string, url: (ref: string) => string | null, importText: (ref: string, media: string) => string): string {
   // Imports are held out while this sheet's own urls are rewritten (an imported sheet's are already),
@@ -260,14 +248,12 @@ export function rewriteCss(css: string, url: (ref: string) => string | null, imp
 }
 
 /** An element that marks a section: `data-section`, or the old data room generator's `data-sec`. */
-export const sectionId = (el: Element) => attr(el, "data-section") ?? attr(el, "data-sec");
+const sectionId = (el: Element) => attr(el, "data-section") ?? attr(el, "data-sec");
 
 /**
- * What a version holds beside its HTML (design §10), from the files a save was given and those of the version it
- * replaces. A zip is the whole folder: it keeps what the zip holds, and of the version before only what the page
- * still names and the zip left out. Anything else adds to the folder: every file of the version before is kept, and
- * a file given takes the place of the one at its path. `named` is what the HTML and the stylesheets it loads name
- * (`analyseArtifact`'s `used`).
+ * A zip is the whole folder: it keeps what the zip holds, and of the version before only what the page
+ * still names and the zip left out. Anything else adds to the folder, a file given taking the place of the
+ * one at its path. `named` is what the HTML and the stylesheets it loads name.
  */
 export function keptPaths(given: Iterable<string>, carried: Iterable<string>, named: ReadonlySet<string>, whole: boolean): string[] {
   const kept = new Set(given);
@@ -280,8 +266,8 @@ export const unnamedPaths = (kept: readonly string[], named: ReadonlySet<string>
   kept.filter((path) => !named.has(path) && ["script", "style", "font"].includes(keptType(path).category));
 
 /**
- * Kept pictures, video and audio that nothing in the page's HTML or stylesheets names. Each still answers at its
- * path (folder.ts): to the page's own script, which may build the address, and so to anyone the page is shown to.
+ * Media nothing in the HTML or stylesheets names. Each still answers at its path (folder.ts), and so to
+ * anyone the page is shown to.
  */
 export const byPathAlone = (kept: readonly string[], named: ReadonlySet<string>) => kept.filter((path) => !named.has(path) && isFolderMedia(keptType(path).category));
 
@@ -292,15 +278,13 @@ export interface Analysis {
   readerFields: ReaderField[];
   /** Reader fields the HTML asks for that Library does not fill. */
   unknownReaderFields: string[];
-  /** Every asset path the HTML (and the stylesheets it loads) names. */
   used: Set<string>;
   dropped: DroppedReference[];
 }
 
 /**
- * What a save reads from an artifact: its sections, its reader fields and which of its files it uses,
- * and the references that will be dropped when it is served. `assets` is every file the version will
- * hold besides its HTML, and `text` reads a stylesheet among them (to follow what it names in turn).
+ * `assets` is every file the version will hold besides its HTML, and `text` reads a stylesheet among them,
+ * to follow what it names in turn.
  */
 export function analyseArtifact(html: string, assets: ReadonlySet<string>, text: (path: string) => string | null): Analysis {
   const doc = parseDocument(html);
@@ -367,7 +351,6 @@ export function analyseArtifact(html: string, assets: ReadonlySet<string>, text:
   };
 }
 
-/** A section's title: what labels it (`aria-label`, `aria-labelledby`), else its first heading. */
 function sectionTitle(el: Element, byId: Map<string, Element>): string {
   const label = attr(el, "aria-label")?.trim();
   if (label) return label.slice(0, 200);

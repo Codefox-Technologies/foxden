@@ -1,0 +1,41 @@
+/* The Phone page's dial pad: number, keypad, calling from, Call. */
+.pad { min-width: 0; }
+.form { display: grid; gap: var(--fx-space-3); min-width: 0; padding: var(--fx-space-5); }
+.number input { font-family: var(--brand-font-mono), monospace; font-size: var(--fx-text-title); letter-spacing: 0.02em; }
+.flag { display: grid; place-items: center; width: 24px; margin-inline-end: var(--fx-space-1); font-size: var(--fx-text-title); line-height: 1; color: var(--fx-muted); }
+.country { margin: calc(-1 * var(--fx-space-2)) 0 0; font-size: var(--fx-text-sm); color: var(--fx-muted); }
+.hint { margin: 0; font-size: var(--fx-text-sm); color: var(--fx-muted); }
+.hint a, .linkButton { color: var(--fx-ink); text-underline-offset: 2px; }
+.linkButton { padding: 0; border: 0; background: none; font: inherit; text-decoration: underline; cursor: pointer; }
+.linkButton:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+/* An admin's "to change this" line under a refusal: quieter than the refusal itself. */
+.fix { margin: 0; font-size: var(--fx-text-sm); color: var(--fx-muted); }
+.fix b { color: var(--fx-ink); font-weight: 600; }
+.fix a { color: var(--fx-ink); text-underline-offset: 2px; overflow-wrap: anywhere; }
+
+.keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--fx-space-2); }
+.key { display: grid; place-items: center; align-content: center; min-height: 52px; border: 0; border-radius: var(--fx-radius-lg); background: transparent;
+  color: var(--fx-ink); font: 500 var(--fx-text-title)/1 var(--brand-font-display), sans-serif; cursor: pointer; }
+.key small { font: 600 var(--fx-text-xs)/1.2 var(--brand-font-mono), monospace; letter-spacing: 0.08em; color: var(--fx-muted); }
+.key:hover:not(:disabled) { background: var(--fx-surface-2); }
+.key:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+.key:disabled { opacity: 0.45; cursor: default; }
+
+.from { margin: 0; display: flex; flex-wrap: wrap; gap: var(--fx-space-1) var(--fx-space-2); align-items: baseline; font-size: var(--fx-text-sm); color: var(--fx-muted); }
+.from b { font-family: var(--brand-font-mono), monospace; font-weight: 600; color: var(--fx-ink); overflow-wrap: anywhere; }
+.fromChoice { display: grid; gap: var(--fx-space-1); min-width: 0; }
+.fromChoice select { width: 100%; }
+.purposes { display: grid; gap: var(--fx-space-2); min-width: 0; }
+.purposes :global(.fx-choice) { min-height: 24px; align-items: center; } /* each label is the 24 px target (WCAG 2.5.8) */
+.callKey { width: 100%; }
+
+/* The contacts a typed name matches: each number a row that fills it in. */
+.matches { margin: calc(-1 * var(--fx-space-1)) 0 0; padding: 0; list-style: none; display: grid; border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); overflow: hidden; }
+.matches li + li { border-top: 1px solid var(--fx-line-soft); }
+.match { display: grid; gap: 2px; width: 100%; padding: var(--fx-space-2) var(--fx-space-3); border: 0; background: var(--fx-surface); color: var(--fx-ink); font: inherit; text-align: start; cursor: pointer; }
+.match:hover { background: var(--fx-surface-2); }
+.match:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: calc(-1 * var(--fx-focus-width)); }
+.match b { font-weight: 600; }
+.match span { font-size: var(--fx-text-sm); color: var(--fx-muted); overflow-wrap: anywhere; }
+.nameLink { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.nameLink:hover { color: var(--fx-accent-ink); }

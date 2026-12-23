@@ -1,0 +1,37 @@
+Return-Path: <noreply-dmarc-support@google.com>
+From: noreply-dmarc-support@google.com
+To: dmarc@larkmoor-supply.example
+Subject: Report domain: news.larkmoor-supply.example Submitter: google.com Report-ID: 4471905823719048211
+Date: Mon, 14 Dec 2026 06:59:59 -0800
+Message-ID: <4471905823719048211@google.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="----=_Part_4471905823719048"
+
+------=_Part_4471905823719048
+Content-Type: text/plain; charset="us-ascii"
+Content-Transfer-Encoding: 7bit
+
+This is an aggregate report from google.com.
+
+------=_Part_4471905823719048
+Content-Type: application/zip; name="google.com!news.larkmoor-supply.example!1797120000!1797206399.zip"
+Content-Disposition: attachment; filename="google.com!news.larkmoor-supply.example!1797120000!1797206399.zip"
+Content-Transfer-Encoding: base64
+
+UEsDBBQAAAAIAAAAAACavBYOPQIAAOgJAABBAAAAZ29vZ2xlLmNvbSFuZXdzLmxhcmttb29yLXN1
+cHBseS5leGFtcGxlITE3OTcxMjAwMDAhMTc5NzIwNjM5OS54bWztVstu2zAQvOcrBN8tirLjR7Fh
+euoXtGeBplY2YYokSCpO/r5QSD2aJggCOAVa9CRy9sGd4UgQ3D+2KntA56XRdwuaF4sMtTC11Me7
+xY/v35a7RXbPbqBBrA9cnNlNloFDa1yoWgy85oH3WJaBccdK8xbZ0ZijwlyYFsgIxhxsuVRMG4dW
+PS3rljux9J3t232dl8W8VPMYHK+E0YGLUEndGHYKwfovhKTSfColnHDtL+hIud5sbncFkFfqY+NE
+Q9Zsvd7SfXG7K1f9c70rKQUyhWN6zQNWjutjIpNlcMCj1Ixu91taFkVRAInIEEddP0fLYrPa74H0
++9iM/NptPG2uKVijpHiqbHdQ0p9wHMS0XGqm8eJzxd25NcY9q6iecnzkrVUIJCXFCl6fZcsckLhI
+oLfNM9Y/I2SZNhqB2LT3A+AHxIrAaE+0X0RID0naRiqvjQ0OhXEDA2cuo0bedE5gJS2j+zIv8jKn
+BZAJHfKE6XRgO1oCicshkI7DB646HgaVolLSW+NlkEanGefILK9XxXLvgUwCJQWaFBhVmlF8cSaQ
+kRjIGnWQjUTnx7IT8hpd1TjTvnN788zU+reGwLtwqhz6ToXpjBfzf9gr6c3omybiaTPTBBWKYBzz
+FMi4GbWZTwAz1aZpDqbTAn1+valm1wPkpS598mC+D/mQvu3DVf9l+cM+bLhU/314RR92+qzNRS89
+6hrd+3PEC/hE55XFKi9ySlf59m3rbT7LeJHev2m8a1z1X2Y5INNP209QSwECFAAUAAAACAAAAAAA
+mrwWDj0CAADoCQAAQQAAAAAAAAAAAAAAAAAAAAAAZ29vZ2xlLmNvbSFuZXdzLmxhcmttb29yLXN1
+cHBseS5leGFtcGxlITE3OTcxMjAwMDAhMTc5NzIwNjM5OS54bWxQSwUGAAAAAAEAAQBvAAAAnAIA
+AAAA
+
+------=_Part_4471905823719048--

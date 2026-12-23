@@ -1,14 +1,9 @@
-/**
- * Every view through a share (design §8.4, §16.7): when, which version, a colleague or a verified address
- * when there is one, and the browser's family. Never an IP address, and never the whole user agent,
- * which says more about a person's machine than "who opened it" needs.
- */
+/** Never an IP address, and never the whole user agent. */
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { DbOrTx } from "@/lib/db/client";
 import { shareViews } from "@/lib/db/schema";
 import { newId } from "@/lib/ids";
 
-/** The browser's family from its user agent, and whether it was on a phone: "Safari on a phone", "Chrome". */
 export function browserFamily(userAgent: string | null | undefined): string {
   const ua = userAgent ?? "";
   // Order matters: Edge and Opera say Chrome too, and Chrome says Safari.
@@ -49,7 +44,6 @@ export interface ViewRow {
   browser: string;
 }
 
-/** The newest views of each of these shares, at most `per` each, with how many there were in all. */
 export async function viewsOf(db: DbOrTx, organisationId: string, shareIds: string[], per = 20): Promise<Map<string, { count: number; recent: ViewRow[] }>> {
   const out = new Map<string, { count: number; recent: ViewRow[] }>();
   if (!shareIds.length) return out;

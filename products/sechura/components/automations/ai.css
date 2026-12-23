@@ -1,0 +1,98 @@
+/* Lane AS: the AI step's look (builder card, review rows, automation page, record card).
+   Chassis and Sechura tokens only (no hex): the accent marks AI, a hairline frames the data flow.
+   One idea everywhere: an AI step is drawn as its flow, reads → the provider → where the answer lands. */
+
+/* The mark: a small accent pill with the spark, wherever a model's words appear. */
+.sx-ai-mark { place-items: center; width: 34px; flex: none; box-shadow: 0 0 0 1px color-mix(in srgb, var(--fx-accent) 22%, transparent);
+  display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 6px; border-radius: var(--sx-r-cell);
+  background: var(--fx-accent-soft); color: var(--fx-accent-ink);
+  font-size: var(--sx-text-xs); font-weight: var(--sx-weight-strong); line-height: 1; white-space: nowrap;
+}
+
+/* The flow: three stages joined by arrows; wraps to a column on a narrow screen. */
+.sx-ai-pipe {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0;
+  padding: 12px 12px; border-radius: var(--sx-r-card);
+  background: color-mix(in srgb, var(--fx-accent-soft) 45%, var(--fx-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fx-accent) 18%, var(--fx-line));
+}
+.sx-ai-pipe-stage { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.sx-ai-pipe-label { font-size: var(--sx-text-xs); font-weight: var(--sx-weight-medium); color: var(--fx-muted); }
+.sx-ai-pipe-arrow { flex: none; align-self: flex-end; margin-bottom: 4px; color: var(--fx-accent); }
+.sx-ai-tokens { display: flex; flex-wrap: wrap; gap: 4px; }
+.sx-ai-token {
+  display: inline-flex; align-items: center; max-width: 100%;
+  background: var(--fx-surface); color: var(--fx-ink); box-shadow: inset 0 0 0 1px var(--fx-line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.sx-ai-token[data-empty] { color: var(--fx-muted-soft); font-style: italic; }
+.sx-ai-target { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fx-accent) 35%, var(--fx-line)); font-weight: var(--sx-weight-medium); }
+.sx-ai-provider-name {
+  display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: var(--sx-r-pill);
+  background: var(--fx-accent-fill); color: var(--fx-accent-fill-ink); font-size: var(--sx-text-sm); font-weight: var(--sx-weight-medium); white-space: nowrap;
+}
+@media (max-width: 700px) {
+  .sx-ai-pipe { flex-direction: column; align-items: stretch; }
+  .sx-ai-pipe-arrow { align-self: center; margin: 0; transform: rotate(90deg); }
+}
+
+/* Review rows: one card per AI step, above the other flows. */
+.sx-ai-flows { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.sx-ai-flow { display: flex; flex-direction: column; gap: 8px; }
+.sx-ai-flow-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--sx-text-md); }
+.sx-ai-flow-head .wl-muted { font-size: var(--sx-text-sm); }
+.wl-auto-flow[data-ai="send"] { border-left-color: var(--fx-warn); }
+
+/* The builder's AI step card. */
+.wl-auto-action[data-kind="ai_step"] {
+  background: color-mix(in srgb, var(--fx-accent-soft) 30%, var(--fx-surface));
+  box-shadow: inset 3px 0 0 var(--fx-accent);
+}
+.sx-ai-step-row { display: flex; align-items: flex-end; gap: 12px 20px; flex-wrap: wrap; }
+.sx-ai-step-row > label, .sx-ai-step-field { display: flex; flex-direction: column; gap: 6px; font-size: var(--sx-text-sm); font-weight: var(--sx-weight-medium); color: var(--fx-muted); }
+.sx-ai-step-grow { flex: 1 1 260px; min-width: 0; }
+.sx-ai-step textarea { min-height: 72px; resize: vertical; }
+.sx-ai-reads { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.sx-ai-token-x {
+  display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: var(--sx-r-cell);
+  background: transparent; color: var(--fx-muted); cursor: pointer;
+}
+.sx-ai-token-x:hover { background: var(--sx-hover-strong); color: var(--fx-ink); }
+.sx-ai-token-x:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 1px; }
+.sx-ai-add { align-self: flex-start; display: inline-flex; width: 190px; }
+.sx-ai-add .fx-select { width: 100%; height: var(--fx-control-h-sm); font-size: var(--sx-text-sm); }
+.sx-ai-expr { display: flex; gap: 6px; align-items: center; max-width: 460px; }
+.sx-ai-expr .fx-input { flex: 1; min-width: 0; height: var(--fx-control-h-sm); font-size: var(--sx-text-sm); }
+.sx-ai-hint code, .sx-ai-flow code { font-family: var(--sx-font-mono); font-size: var(--sx-text-xs); }
+
+/* The automation page's AI card. */
+.sx-ai-card-facts { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 12px; font-size: var(--sx-text-sm); }
+.sx-ai-card-facts dt { color: var(--fx-muted); }
+.sx-ai-card-facts dd { margin: 0; }
+.sx-ai-optin { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 10px; border-top: 1px solid var(--fx-line-soft); }
+.sx-ai-optin p { margin: 0; flex: 1 1 220px; font-size: var(--sx-text-sm); color: var(--fx-muted); }
+
+/* The record card: an AI draft comment, and the emails held for a person to send. */
+.sx-update-ai .sx-update-body { padding-left: 10px; box-shadow: inset 2px 0 0 color-mix(in srgb, var(--fx-accent) 45%, var(--fx-line)); }
+.sx-held { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+.sx-held-title { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--sx-text-md); font-weight: var(--sx-weight-strong); }
+.sx-held-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.sx-held-item {
+  display: flex; flex-direction: column; gap: 10px; padding: 12px 12px; border-radius: var(--sx-r-card);
+  background: color-mix(in srgb, var(--fx-accent-soft) 40%, var(--fx-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fx-accent) 22%, var(--fx-line));
+}
+.sx-held-item:not([data-state="held"]) { background: var(--fx-surface); box-shadow: inset 0 0 0 1px var(--fx-line); }
+.sx-held-head { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--sx-text-sm); }
+.sx-held-head .fx-chip { flex: none; }
+.sx-held-from { flex: 1; min-width: 0; color: var(--fx-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sx-held-from strong { color: var(--fx-ink); font-weight: var(--sx-weight-medium); }
+.sx-held-meta { margin: 0; display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: 6px 10px; font-size: var(--sx-text-sm); }
+.sx-held-meta dt { color: var(--fx-muted); }
+.sx-held-meta dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.sx-held-meta .fx-input { width: 100%; }
+.sx-held-body { width: 100%; font-size: var(--sx-text-sm); line-height: var(--sx-lh-md); }
+.sx-held-text { margin: 0; white-space: pre-wrap; font-size: var(--sx-text-sm); color: var(--fx-ink); }
+.sx-held-foot { display: flex; align-items: center; gap: 8px; }
+.sx-held-foot .sx-ai-hint { flex: 1; min-width: 0; }
+.sx-held-foot .fx-btn { flex: none; }
+@media (max-width: 700px) { .wl-auto-flow[data-ai] { flex-direction: column; align-items: flex-start; } }

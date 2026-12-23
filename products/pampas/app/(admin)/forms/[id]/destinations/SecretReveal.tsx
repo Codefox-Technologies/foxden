@@ -11,11 +11,7 @@ import {
   DialogTitle,
 } from "@/packages/brand/react/Dialog";
 
-/**
- * Shown exactly once after a webhook create or rotate. The plaintext secret
- * exists client-side only in this dialog's props — it is never stored, and
- * closing the dialog is the last time anyone sees it.
- */
+/** The plaintext exists client-side only in this dialog's props and is never stored. */
 export function SecretReveal({ secret, onClose }: { secret: string; onClose: () => void }) {
   return (
     <Dialog

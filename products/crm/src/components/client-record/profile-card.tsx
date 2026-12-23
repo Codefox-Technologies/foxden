@@ -5,16 +5,6 @@ import type { companyProfile } from "@/modules/client-record/documents";
 import { ProfileActions } from "./profile-actions";
 import { ProfileText } from "./profile-text";
 
-/**
- * The company's Profile, its first card: one living document of
- * what the client's business is, its latest version drawn through the safe
- * renderer the Copilot uses (every word a text node, links only inside
- * Fennec), with which version it is and who wrote it. Its first window only,
- * the rest on request; and no card at all for a company with no profile, so
- * an instance that never uses one is not shown an empty card on every
- * company (the risk review). A first profile is any document
- * given the profile kind, on the Documents card.
- */
 export function ProfileCard({
   companyId,
   profile,

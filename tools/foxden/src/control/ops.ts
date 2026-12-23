@@ -32,7 +32,7 @@ import { contractKeys, STEP_SUITE_FACT } from "../suite-record.ts";
 import { hintsIn } from "../term/json.ts";
 import { OPS, READS, type OpName, type ReadName } from "./contract.ts";
 import { plainError, plainHints } from "./plain.ts";
-import { webRefusal, webSettable } from "./web-keys.ts";
+import { webRefusal, webSettable, webValueRefusal } from "./web-keys.ts";
 
 /** One `foxden` run: the words after the binary and its mode flags. */
 export interface Step {
@@ -88,7 +88,7 @@ const MINUTE = 60_000;
 const READ_TIMEOUT_MS = 2 * MINUTE;
 const DOCTOR_TIMEOUT_MS = 5 * MINUTE;
 const CHANGE_TIMEOUT_MS = 20 * MINUTE;
-/** An update pulls images and waits on a health gate; the sidecar's own cap is an hour. */
+/** An update pulls images and waits on a health gate; the updater's own cap is an hour. */
 const UPDATE_TIMEOUT_MS = 70 * MINUTE;
 const BACKUP_TIMEOUT_MS = 3 * 60 * MINUTE;
 /** An install pulls every image of the product and waits for it to come up. */
@@ -436,7 +436,7 @@ function planInstallable(box: Box): Planned {
   };
 }
 
-/** The redirect addresses to register at Google and Microsoft, per installed product, as `foxden domain` lists them. */
+/** The redirect addresses to register at Google and Microsoft, per installed product, as `foxden settings domain` lists them. */
 function redirectsShape(only: Installed | null) {
   return (doc: Record<string, unknown>): Record<string, unknown> => {
     const rows = Array.isArray(doc.products) ? (doc.products as Array<Record<string, unknown>>) : [];
@@ -551,11 +551,13 @@ function suiteSet(params: Record<string, unknown>, box: Box): Planned {
     if (!(SUITE_PROJECTED_KEYS as readonly string[]).includes(key)) {
       return refuse(`suite-set: ${JSON.stringify(key.slice(0, 60))} is not a shared fact.\n  → ${SUITE_PROJECTED_KEYS.join(", ")}`);
     }
-    const no = webRefusal(null, key, `foxden suite set ${key}`);
+    const no = webRefusal(null, key, `foxden settings set ${key}`);
     if (no !== null) return refuse(`suite-set: ${no}`);
     const problem = valueProblem(value);
     if (problem !== null) return refuse(`suite-set: ${key}: ${problem}.`);
-    // The judgement `foxden suite set` makes, for every product that would be handed it.
+    const runs = webValueRefusal(key, value as string, `foxden settings set ${key}`);
+    if (runs !== null) return refuse(`suite-set: ${runs}`);
+    // The judgement `foxden settings set` makes, for every product that would be handed it.
     for (const p of box.installed) {
       const own = suiteFactKeyFor(p.manifest.id as AppId, key as SuiteFactKey);
       const why = contractKeys(p.manifest).has(own) ? valueRefusal(p.manifest, own, value as string) : null;
@@ -630,7 +632,7 @@ function configKey(params: Record<string, unknown>, box: Box, op: "config-set" |
   const key = params.key;
   if (typeof key !== "string" || !KEY_SHAPE.test(key)) return refuse(`${op}: \`key\` is a SCREAMING_SNAKE_CASE name.`);
   const verb = op === "config-set" ? "set" : "unset";
-  const no = webRefusal(product.manifest, key, `foxden config ${verb} ${key} --product ${product.manifest.id}`);
+  const no = webRefusal(product.manifest, key, `foxden settings ${verb} ${key} --product ${product.manifest.id}`);
   if (no !== null) return refuse(`${op}: ${no}`);
   return { product, key };
 }
@@ -648,6 +650,8 @@ function configSet(params: Record<string, unknown>, box: Box): Planned {
   const problem = valueProblem(params.value);
   if (problem !== null) return refuse(`config-set: ${key}: ${problem}.`);
   const value = params.value as string;
+  const runs = webValueRefusal(key, value, `foxden settings set ${key} --product ${product.manifest.id}`);
+  if (runs !== null) return refuse(`config-set: ${runs}`);
   const shape = valueRefusal(product.manifest, key, value);
   if (shape !== null) return refuse(`config-set: ${shape}`);
   // Always on stdin, secret or not: one path, and no value in a process list.
@@ -698,7 +702,7 @@ function update(params: Record<string, unknown>, box: Box): Planned {
   const product = productOrAll(params, box, "update");
   if (product === "all") {
     // `--no-self`: the binary is not replaced from the web, so the products are updated from this one, as
-    // `foxden update --product <id>` always does.
+    // `foxden update <id>` always does.
     return one("update", ["update", "--all", "--no-self"], UPDATE_TIMEOUT_MS * Math.max(1, box.installed.length), { product: "all" });
   }
   if (isPlanned(product)) return product;
@@ -933,7 +937,7 @@ function productAdd(params: Record<string, unknown>, box: Box): Planned {
   if (installedIds(box).includes(id)) return refuse(`product-add: ${name} is already installed on this box.`);
   if (NOT_INSTALLABLE.includes(id)) return refuse(`product-add: foxden does not install ${name}; it only operates one that is already there.`);
   const answers = boxAnswers(box);
-  if ("error" in answers) return refuse(`product-add: ${answers.error}.\n  → on the box: foxden init --products ${id},admin   asks for what is missing`);
+  if ("error" in answers) return refuse(`product-add: ${answers.error}.\n  → on the box: foxden install ${id},admin   asks for what is missing`);
   const steps: Step[] = [
     { label: "install", argv: ["init", "--products", withAdmin(id), "--env-file", "-"], stdin: answers.stdin, timeoutMs: INSTALL_TIMEOUT_MS },
     { label: "links", argv: ["link", "set"], timeoutMs: CHANGE_TIMEOUT_MS },

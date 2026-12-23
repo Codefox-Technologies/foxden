@@ -1,20 +1,10 @@
 import { createHash } from "node:crypto";
 
 /**
- * An organisation's logo, checked the same way everywhere it is uploaded: Corsac's signing pages, Library's
- * rooms and PDFs, Arctic's workspace and bot tile, Culpeo's chat mark, Fennec's printed quote. Five products had
- * five checks with five limits and three ways of deciding what a file is (its bytes, `file-type`, or the type a
- * `data:` URL claims). Here the type is always read from the bytes, never from a name, a header or a URL.
- *
- * **Raster only.** An SVG is a document that can carry script and external references, and a logo is served to
- * people who never signed in, drawn into PDFs and into a live video tile. {@link sniffImageType} names one so a
- * caller can say why it was refused; no rule here accepts it.
- *
- * **Limits are each product's, as options.** A logo drawn at 24 to 40 CSS pixels and inlined into every page
- * (Arctic's workspace mark, Culpeo's chat mark) is capped at 256 KB for page weight; a logo stored once and drawn
- * on a document (Corsac, the default here) at 512 KB; an operator setting where there is one (Library). The default,
- * {@link LOGO_MAX_BYTES}, is the largest any upload in the suite allowed before this file: a 4x raster of the
- * largest placement fits in it many times over.
+ * An organisation's logo check. The type is read from the bytes, never from a name, a header or a `data:` URL.
+ * Raster only: an SVG can carry script and external references, and a logo is served to people who never signed
+ * in. {@link sniffImageType} names one so a caller can say why it was refused.
+ * A product sets its own limits as options.
  */
 
 /** The default cap, in bytes of decoded image data. */
@@ -94,7 +84,7 @@ export type LogoChecked =
   | { ok: false; reason: "too_small"; minSide: number }
   | { ok: false; reason: "too_big"; maxSide: number };
 
-/** Check a logo's bytes against a product's rules. Nothing is re-encoded: the bytes stored are the bytes checked. */
+/** Nothing is re-encoded: the bytes stored are the bytes checked. */
 export function checkLogo(bytes: Uint8Array, rules: LogoRules = {}): LogoChecked {
   const types = rules.types ?? RASTER_LOGO_TYPES;
   const maxBytes = rules.maxBytes ?? LOGO_MAX_BYTES;
@@ -117,10 +107,7 @@ export function checkLogo(bytes: Uint8Array, rules: LogoRules = {}): LogoChecked
   return { ok: true, type, bytes: bytes.length, width, height, sha256: createHash("sha256").update(bytes).digest("hex") };
 }
 
-/**
- * A base64 `data:` URL's claimed type and its decoded bytes, or null when it is not one. The claimed type is only
- * a claim: {@link checkLogo} reads the bytes.
- */
+/** Null when it is not a base64 `data:` URL. The claimed type is only a claim: {@link checkLogo} reads the bytes. */
 export function parseDataUrl(value: string): { claimed: string; bytes: Uint8Array } | null {
   const match = /^data:([a-z]+\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/]+=*)$/i.exec(value.trim());
   if (!match) return null;

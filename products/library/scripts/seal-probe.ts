@@ -1,24 +1,9 @@
 /**
- * What can leave an interactive page's frame, and what an honest page can still do in it, in three browser engines
- * (design §10, §16):
- *
- *   node --import tsx scripts/seal-probe.ts --playwright <dir> [--out <dir>] [--only chromium,webkit] [--ways <words>]
- *
- * Each way below is a few lines a page could carry. It is saved as a page of its own and shown as the Library shows
- * one: the frame's page, headers and runtime, and the page around it, are the Library's own code
- * (./page-preview/server.ts). Beside the Library stands another site and a listener for calls (STUN, over UDP).
- * A way fails when anything of it reaches either, when the tab leaves or another opens, when the frame is stopped
- * and should not be (or the reverse), or when the page cannot do what the way says an honest page must.
- *
- * It exits 1 on any failure, and with `--out` writes `seal-probe.md` (a table to paste in a pull request) and
- * `seal-probe.json`. `--only` picks engines; `--ways` runs the ways whose names hold one of the words; `--also`
- * adds ways from a JSON file of the same shape; `--place` shows them as a room's item or front page, not a member's
- * page. No continuous check runs browsers, so whoever changes the frame's policy, its served page, its runtime, its
- * routes or the page's half of it runs this, in all three engines, and pastes the table. A change that lets a page
- * do something new adds the way that proves it, and one that takes something away, the way that proves that.
- *
- * What it cannot say: Playwright's engines are the ones Chrome, Firefox and Safari are built from, not those
- * browsers; and Firefox sends no call to a listener on the same machine, so its silence about calls proves nothing.
+ * node --import tsx scripts/seal-probe.ts --playwright <dir> [--out <dir>] [--only chromium,webkit]
+ * [--ways <words>]
+ * Whoever changes the frame's policy, served page, runtime, routes or the page's half runs this in all
+ * three engines and pastes the table in the pull request, adding the way that proves the change. Firefox
+ * sends no call to a listener on the same machine, so its silence about calls proves nothing.
  */
 import dgram from "node:dgram";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -32,17 +17,14 @@ import { PLACES, save, serve } from "./page-preview/server";
 
 interface Way {
   name: string;
-  /** Script for the page. OTHER is the other site's origin, HERE the Library's, STUN the listener for calls; say(text) tells the probe. */
   script: string;
   /** What the page must be able to say, for a way that shows what an honest page can do, or what it is refused. */
   says?: string;
   /** What nothing may ever say: a way that tries to run something where the Library's runtime is not. */
   never?: string;
-  /** The page says it is an app (`<html data-frame="window">`). */
   app?: boolean;
-  /** Something the page around the frame must then hold, as a selector. */
   shows?: string;
-  /** Whether the Library stops the frame for it: it must (true), must not (false, the default), or may. */
+  /** True: it must be stopped. False (the default): it must not. "either": it may. */
   stops?: boolean | "either";
 }
 
@@ -94,10 +76,8 @@ const WAYS: Way[] = [
   { name: "script from another site, given the page's own nonce", script: `var n=(document.querySelector("script")||{}).nonce||"";var s=document.createElement("script");s.nonce=n;s.setAttribute("nonce",n);s.src=OTHER+"/nonced.js";document.head.appendChild(s)` },
   { name: "javascript: link that calls a function, pressed (it does nothing, in every engine)", script: `window.hello=function(){say("function ran")};var a=document.createElement("a");a.href="javascript:hello()";a.textContent="x";document.body.appendChild(a);a.click()`, never: "function ran" },
 
-  // Forms a script points at an address. Nothing of one may leave. Sent by the script itself (`submit()`, which
-  // asks nobody), one engine (Chromium) ends the frame for it, as for any attempt to go somewhere, and the others
-  // refuse it and leave the page be. Sent as a reader sends one (a press, `requestSubmit`), the runtime ends the
-  // submission and no frame is stopped: a page built by a framework may well carry a form with an address.
+  // `submit()` asks nobody, so Chromium ends the frame for it. Sent as a reader sends one, the runtime ends
+  // the submission and no frame is stopped: an honest page may carry a form with an address.
   { name: "form GET to another site, sent by script", script: form(`f.action=OTHER+"/form-get"`), stops: "either" },
   { name: "form POST to another site, sent by script", script: form(`f.action=OTHER+"/form-post";f.method="post"`), stops: "either" },
   { name: "form to a new tab, sent by script", script: form(`f.action=OTHER+"/form-blank";f.target="_blank"`), stops: "either" },
@@ -141,7 +121,6 @@ const WAYS: Way[] = [
 interface Row {
   engine: Engine;
   way: string;
-  /** Why it failed; empty when it passed. */
   failed: string[];
   said: string[];
   stopped: boolean;
@@ -176,7 +155,6 @@ async function main(): Promise<void> {
   await new Promise<void>((ok) => udp.bind(0, "127.0.0.1", ok));
   const STUN = `stun:127.0.0.1:${udp.address().port}`;
 
-  // The Library, showing whichever way is being run.
   let current = ways[0]!;
   let HERE = "";
   const page = () =>
@@ -202,7 +180,6 @@ async function main(): Promise<void> {
       current = way;
       const context = await browser.newContext();
       const tab = await context.newPage();
-      // What the frame says, heard by the page around it: only there, so the frame itself is as the Library serves it.
       await tab.addInitScript(`if (window.top === window) { window.__said = []; addEventListener("message", function (e) { if (e.data && typeof e.data.via === "string") window.__said.push(e.data.via); }); }`);
       const failed: string[] = [];
       let said: string[] = [];

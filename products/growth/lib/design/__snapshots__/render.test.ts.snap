@@ -1,0 +1,1390 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`(a) what each block and each starter renders to > a button block 1`] = `
+{
+  "html": "<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no">
+<title>Our spring range</title>
+<style>@media (max-width:480px){.gw-card{padding:28px 22px !important}.gw-col{display:block !important;max-width:100% !important}.gw-colpad{padding:0 0 18px 0 !important}.gw-colpad-end{padding:0 !important}.gw-h1{font-size:24px !important}}@media (prefers-color-scheme:dark){.gw-ground{background:#110F0D !important}.gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}.gw-link{color:#91BAA5 !important}.gw-muted{color:#A8A6A2 !important}.gw-rule{border-color:#45423D !important}.gw-footer,.gw-footer-link{color:#9F9D99 !important}}[data-ogsc] .gw-ground{background:#110F0D !important}[data-ogsc] .gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}[data-ogsc] .gw-link{color:#91BAA5 !important}[data-ogsc] .gw-muted{color:#A8A6A2 !important}[data-ogsc] .gw-rule{border-color:#45423D !important}[data-ogsc] .gw-footer,[data-ogsc] .gw-footer-link{color:#9F9D99 !important}</style>
+</head>
+<body class="gw-ground" style="margin:0;padding:0;background:#FAF8F5;color:#221F1A;-webkit-text-size-adjust:100%">
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all">Our spring range</div>
+  <table role="presentation" class="gw-ground" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#FAF8F5" style="background:#FAF8F5">
+    <tr>
+      <td align="center" style="padding:28px 12px">
+        <!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600"><tr><td><![endif]-->
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="max-width:600px;width:100%">
+          <tr><td class="gw-card" style="background:#FFFFFF;border:1px solid #E6E1D8;border-radius:12px;padding:36px 40px;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="left" style="padding:0 0 0px;text-align:left"><table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto"><tr><td bgcolor="#23744A" style="background:#23744A;border-radius:8px"><a href="https://larkmoor.example/range" class="gw-button" style="display:inline-block;background:#23744A;border-style:solid;border-color:#23744A;border-width:13px 26px;border-radius:8px;color:#FFFFFF;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;font-weight:600;line-height:1.2;text-decoration:none">See the range</a></td></tr></table></td></tr></table></td></tr>
+<tr><td class="gw-footer" align="center" style="padding:26px 28px 4px;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;color:#5E584F;text-align:center"><p style="margin:0 0 10px"><strong>Larkmoor Supply Co.</strong><br>4 Quay Street<br>Bristol BS1 4DJ<br>United Kingdom</p><p style="margin:0 0 10px">You are getting this email because you signed up for news from us.</p><p style="margin:0"><a href="https://growth.example.test/u/preview" class="gw-footer-link" style="color:#5E584F;text-decoration:underline">Unsubscribe</a></p></td></tr>
+        </table>
+        <!--[if mso]></td></tr></table><![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>",
+  "text": "See the range: https://larkmoor.example/range
+
+--
+Larkmoor Supply Co.
+4 Quay Street
+Bristol BS1 4DJ
+United Kingdom
+
+You are getting this email because you signed up for news from us.
+Unsubscribe: https://growth.example.test/u/preview
+",
+}
+`;
+
+exports[`(a) what each block and each starter renders to > a columns block 1`] = `
+{
+  "html": "<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no">
+<title>Our spring range</title>
+<style>@media (max-width:480px){.gw-card{padding:28px 22px !important}.gw-col{display:block !important;max-width:100% !important}.gw-colpad{padding:0 0 18px 0 !important}.gw-colpad-end{padding:0 !important}.gw-h1{font-size:24px !important}}@media (prefers-color-scheme:dark){.gw-ground{background:#110F0D !important}.gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}.gw-link{color:#91BAA5 !important}.gw-muted{color:#A8A6A2 !important}.gw-rule{border-color:#45423D !important}.gw-footer,.gw-footer-link{color:#9F9D99 !important}}[data-ogsc] .gw-ground{background:#110F0D !important}[data-ogsc] .gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}[data-ogsc] .gw-link{color:#91BAA5 !important}[data-ogsc] .gw-muted{color:#A8A6A2 !important}[data-ogsc] .gw-rule{border-color:#45423D !important}[data-ogsc] .gw-footer,[data-ogsc] .gw-footer-link{color:#9F9D99 !important}</style>
+</head>
+<body class="gw-ground" style="margin:0;padding:0;background:#FAF8F5;color:#221F1A;-webkit-text-size-adjust:100%">
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all">Our spring range</div>
+  <table role="presentation" class="gw-ground" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#FAF8F5" style="background:#FAF8F5">
+    <tr>
+      <td align="center" style="padding:28px 12px">
+        <!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600"><tr><td><![endif]-->
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="max-width:600px;width:100%">
+          <tr><td class="gw-card" style="background:#FFFFFF;border:1px solid #E6E1D8;border-radius:12px;padding:36px 40px;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="left" style="padding:0 0 0px;text-align:left"><!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td width="260" valign="top"><![endif]--><div class="gw-col" style="display:inline-block;width:100%;max-width:50%;min-width:200px;vertical-align:top"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td class="gw-colpad" style="padding:0 12px 0 0"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="left" style="padding:0 0 14px"><img src="https://cdn.larkmoor.example/wool.jpg" alt="Wool skeins" width="248" style="display:block;width:100%;max-width:248px;height:auto;margin:0 auto;border:0;outline:none;text-decoration:none;border-radius:6px"></td></tr><tr><td align="left" style="padding:0 0 0px"><p style="margin:0 0 0px">Wool, in six weights.</p></td></tr></table></td></tr></table></div><!--[if mso]></td><td width="260" valign="top"><![endif]--><div class="gw-col" style="display:inline-block;width:100%;max-width:50%;min-width:200px;vertical-align:top"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td class="gw-colpad-end" style="padding:0 0 0 12px"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="left" style="padding:0 0 14px"><p style="margin:0 0 0px">Cotton, by the bolt.</p></td></tr><tr><td align="left" style="padding:0 0 0px"><table role="presentation" cellpadding="0" cellspacing="0" border="0" align="left" style="margin:0"><tr><td bgcolor="#23744A" style="background:#23744A;border-radius:8px"><a href="https://larkmoor.example/samples" class="gw-button" style="display:inline-block;background:#23744A;border-style:solid;border-color:#23744A;border-width:13px 26px;border-radius:8px;color:#FFFFFF;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;font-weight:600;line-height:1.2;text-decoration:none">Order samples</a></td></tr></table></td></tr></table></td></tr></table></div><!--[if mso]></td></tr></table><![endif]--></td></tr></table></td></tr>
+<tr><td class="gw-footer" align="center" style="padding:26px 28px 4px;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;color:#5E584F;text-align:center"><p style="margin:0 0 10px"><strong>Larkmoor Supply Co.</strong><br>4 Quay Street<br>Bristol BS1 4DJ<br>United Kingdom</p><p style="margin:0 0 10px">You are getting this email because you signed up for news from us.</p><p style="margin:0"><a href="https://growth.example.test/u/preview" class="gw-footer-link" style="color:#5E584F;text-decoration:underline">Unsubscribe</a></p></td></tr>
+        </table>
+        <!--[if mso]></td></tr></table><![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>",
+  "text": "Wool, in six weights.
+
+Cotton, by the bolt.
+
+Order samples: https://larkmoor.example/samples
+
+--
+Larkmoor Supply Co.
+4 Quay Street
+Bristol BS1 4DJ
+United Kingdom
+
+You are getting this email because you signed up for news from us.
+Unsubscribe: https://growth.example.test/u/preview
+",
+}
+`;
+
+exports[`(a) what each block and each starter renders to > a divider block 1`] = `
+{
+  "html": "<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no">
+<title>Our spring range</title>
+<style>@media (max-width:480px){.gw-card{padding:28px 22px !important}.gw-col{display:block !important;max-width:100% !important}.gw-colpad{padding:0 0 18px 0 !important}.gw-colpad-end{padding:0 !important}.gw-h1{font-size:24px !important}}@media (prefers-color-scheme:dark){.gw-ground{background:#110F0D !important}.gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}.gw-link{color:#91BAA5 !important}.gw-muted{color:#A8A6A2 !important}.gw-rule{border-color:#45423D !important}.gw-footer,.gw-footer-link{color:#9F9D99 !important}}[data-ogsc] .gw-ground{background:#110F0D !important}[data-ogsc] .gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}[data-ogsc] .gw-link{color:#91BAA5 !important}[data-ogsc] .gw-muted{color:#A8A6A2 !important}[data-ogsc] .gw-rule{border-color:#45423D !important}[data-ogsc] .gw-footer,[data-ogsc] .gw-footer-link{color:#9F9D99 !important}</style>
+</head>
+<body class="gw-ground" style="margin:0;padding:0;background:#FAF8F5;color:#221F1A;-webkit-text-size-adjust:100%">
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all">Our spring range</div>
+  <table role="presentation" class="gw-ground" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#FAF8F5" style="background:#FAF8F5">
+    <tr>
+      <td align="center" style="padding:28px 12px">
+        <!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600"><tr><td><![endif]-->
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="max-width:600px;width:100%">
+          <tr><td class="gw-card" style="background:#FFFFFF;border:1px solid #E6E1D8;border-radius:12px;padding:36px 40px;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="left" style="padding:9px 0 0px;text-align:left"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td class="gw-rule" style="border-top:1px solid #E6E1D8;font-size:1px;line-height:1px;height:1px">&nbsp;</td></tr></table></td></tr></table></td></tr>
+<tr><td class="gw-footer" align="center" style="padding:26px 28px 4px;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;color:#5E584F;text-align:center"><p style="margin:0 0 10px"><strong>Larkmoor Supply Co.</strong><br>4 Quay Street<br>Bristol BS1 4DJ<br>United Kingdom</p><p style="margin:0 0 10px">You are getting this email because you signed up for news from us.</p><p style="margin:0"><a href="https://growth.example.test/u/preview" class="gw-footer-link" style="color:#5E584F;text-decoration:underline">Unsubscribe</a></p></td></tr>
+        </table>
+        <!--[if mso]></td></tr></table><![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>",
+  "text": "----
+
+--
+Larkmoor Supply Co.
+4 Quay Street
+Bristol BS1 4DJ
+United Kingdom
+
+You are getting this email because you signed up for news from us.
+Unsubscribe: https://growth.example.test/u/preview
+",
+}
+`;
+
+exports[`(a) what each block and each starter renders to > a heading block 1`] = `
+{
+  "html": "<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no">
+<title>Our spring range</title>
+<style>@media (max-width:480px){.gw-card{padding:28px 22px !important}.gw-col{display:block !important;max-width:100% !important}.gw-colpad{padding:0 0 18px 0 !important}.gw-colpad-end{padding:0 !important}.gw-h1{font-size:24px !important}}@media (prefers-color-scheme:dark){.gw-ground{background:#110F0D !important}.gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}.gw-link{color:#91BAA5 !important}.gw-muted{color:#A8A6A2 !important}.gw-rule{border-color:#45423D !important}.gw-footer,.gw-footer-link{color:#9F9D99 !important}}[data-ogsc] .gw-ground{background:#110F0D !important}[data-ogsc] .gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}[data-ogsc] .gw-link{color:#91BAA5 !important}[data-ogsc] .gw-muted{color:#A8A6A2 !important}[data-ogsc] .gw-rule{border-color:#45423D !important}[data-ogsc] .gw-footer,[data-ogsc] .gw-footer-link{color:#9F9D99 !important}</style>
+</head>
+<body class="gw-ground" style="margin:0;padding:0;background:#FAF8F5;color:#221F1A;-webkit-text-size-adjust:100%">
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all">Our spring range</div>
+  <table role="presentation" class="gw-ground" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#FAF8F5" style="background:#FAF8F5">
+    <tr>
+      <td align="center" style="padding:28px 12px">
+        <!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600"><tr><td><![endif]-->
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="max-width:600px;width:100%">
+          <tr><td class="gw-card" style="background:#FFFFFF;border:1px solid #E6E1D8;border-radius:12px;padding:36px 40px;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="center" style="padding:0 0 0px;text-align:center"><h1 class="gw-h1" style="margin:0;font-family:Sora,-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:28px;line-height:1.3;font-weight:700;letter-spacing:-0.01em">Spring at Velmora Logistics</h1></td></tr></table></td></tr>
+<tr><td class="gw-footer" align="center" style="padding:26px 28px 4px;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;color:#5E584F;text-align:center"><p style="margin:0 0 10px"><strong>Larkmoor Supply Co.</strong><br>4 Quay Street<br>Bristol BS1 4DJ<br>United Kingdom</p><p style="margin:0 0 10px">You are getting this email because you signed up for news from us.</p><p style="margin:0"><a href="https://growth.example.test/u/preview" class="gw-footer-link" style="color:#5E584F;text-decoration:underline">Unsubscribe</a></p></td></tr>
+        </table>
+        <!--[if mso]></td></tr></table><![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>",
+  "text": "Spring at Velmora Logistics
+
+--
+Larkmoor Supply Co.
+4 Quay Street
+Bristol BS1 4DJ
+United Kingdom
+
+You are getting this email because you signed up for news from us.
+Unsubscribe: https://growth.example.test/u/preview
+",
+}
+`;
+
+exports[`(a) what each block and each starter renders to > a html block 1`] = `
+{
+  "html": "<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no">
+<title>Our spring range</title>
+<style>@media (max-width:480px){.gw-card{padding:28px 22px !important}.gw-col{display:block !important;max-width:100% !important}.gw-colpad{padding:0 0 18px 0 !important}.gw-colpad-end{padding:0 !important}.gw-h1{font-size:24px !important}}@media (prefers-color-scheme:dark){.gw-ground{background:#110F0D !important}.gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}.gw-link{color:#91BAA5 !important}.gw-muted{color:#A8A6A2 !important}.gw-rule{border-color:#45423D !important}.gw-footer,.gw-footer-link{color:#9F9D99 !important}}[data-ogsc] .gw-ground{background:#110F0D !important}[data-ogsc] .gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}[data-ogsc] .gw-link{color:#91BAA5 !important}[data-ogsc] .gw-muted{color:#A8A6A2 !important}[data-ogsc] .gw-rule{border-color:#45423D !important}[data-ogsc] .gw-footer,[data-ogsc] .gw-footer-link{color:#9F9D99 !important}</style>
+</head>
+<body class="gw-ground" style="margin:0;padding:0;background:#FAF8F5;color:#221F1A;-webkit-text-size-adjust:100%">
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all">Our spring range</div>
+  <table role="presentation" class="gw-ground" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#FAF8F5" style="background:#FAF8F5">
+    <tr>
+      <td align="center" style="padding:28px 12px">
+        <!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600"><tr><td><![endif]-->
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="max-width:600px;width:100%">
+          <tr><td class="gw-card" style="background:#FFFFFF;border:1px solid #E6E1D8;border-radius:12px;padding:36px 40px;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="left" style="padding:0 0 0px;text-align:left"><table width="100%" role="presentation"><tr><td style="padding:4px 0"><strong>Opening hours</strong></td><td align="right">Mon to Fri, 07:30 to 17:00</td></tr></table><p>Hello Nina, see <a href="https://larkmoor.example/visit" class="gw-link" style="color:#235237;text-decoration:underline">the trade counter</a>.</p></td></tr></table></td></tr>
+<tr><td class="gw-footer" align="center" style="padding:26px 28px 4px;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;color:#5E584F;text-align:center"><p style="margin:0 0 10px"><strong>Larkmoor Supply Co.</strong><br>4 Quay Street<br>Bristol BS1 4DJ<br>United Kingdom</p><p style="margin:0 0 10px">You are getting this email because you signed up for news from us.</p><p style="margin:0"><a href="https://growth.example.test/u/preview" class="gw-footer-link" style="color:#5E584F;text-decoration:underline">Unsubscribe</a></p></td></tr>
+        </table>
+        <!--[if mso]></td></tr></table><![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>",
+  "text": "Opening hours Mon to Fri, 07:30 to 17:00
+
+Hello Nina, see the trade counter (https://larkmoor.example/visit) .
+
+--
+Larkmoor Supply Co.
+4 Quay Street
+Bristol BS1 4DJ
+United Kingdom
+
+You are getting this email because you signed up for news from us.
+Unsubscribe: https://growth.example.test/u/preview
+",
+}
+`;
+
+exports[`(a) what each block and each starter renders to > a image block 1`] = `
+{
+  "html": "<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no">
+<title>Our spring range</title>
+<style>@media (max-width:480px){.gw-card{padding:28px 22px !important}.gw-col{display:block !important;max-width:100% !important}.gw-colpad{padding:0 0 18px 0 !important}.gw-colpad-end{padding:0 !important}.gw-h1{font-size:24px !important}}@media (prefers-color-scheme:dark){.gw-ground{background:#110F0D !important}.gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}.gw-link{color:#91BAA5 !important}.gw-muted{color:#A8A6A2 !important}.gw-rule{border-color:#45423D !important}.gw-footer,.gw-footer-link{color:#9F9D99 !important}}[data-ogsc] .gw-ground{background:#110F0D !important}[data-ogsc] .gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}[data-ogsc] .gw-link{color:#91BAA5 !important}[data-ogsc] .gw-muted{color:#A8A6A2 !important}[data-ogsc] .gw-rule{border-color:#45423D !important}[data-ogsc] .gw-footer,[data-ogsc] .gw-footer-link{color:#9F9D99 !important}</style>
+</head>
+<body class="gw-ground" style="margin:0;padding:0;background:#FAF8F5;color:#221F1A;-webkit-text-size-adjust:100%">
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all">Our spring range</div>
+  <table role="presentation" class="gw-ground" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#FAF8F5" style="background:#FAF8F5">
+    <tr>
+      <td align="center" style="padding:28px 12px">
+        <!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600"><tr><td><![endif]-->
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="max-width:600px;width:100%">
+          <tr><td class="gw-card" style="background:#FFFFFF;border:1px solid #E6E1D8;border-radius:12px;padding:36px 40px;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="left" style="padding:0 0 0px;text-align:left"><a href="https://larkmoor.example/linen" style="text-decoration:none"><img src="https://growth.example.test/api/public/images/0123456789abcdef0123456789abcdef.png" alt="Three linen rolls on a cutting table" width="390" style="display:block;width:100%;max-width:390px;height:auto;margin:0 auto;border:0;outline:none;text-decoration:none;border-radius:6px"></a></td></tr></table></td></tr>
+<tr><td class="gw-footer" align="center" style="padding:26px 28px 4px;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;color:#5E584F;text-align:center"><p style="margin:0 0 10px"><strong>Larkmoor Supply Co.</strong><br>4 Quay Street<br>Bristol BS1 4DJ<br>United Kingdom</p><p style="margin:0 0 10px">You are getting this email because you signed up for news from us.</p><p style="margin:0"><a href="https://growth.example.test/u/preview" class="gw-footer-link" style="color:#5E584F;text-decoration:underline">Unsubscribe</a></p></td></tr>
+        </table>
+        <!--[if mso]></td></tr></table><![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>",
+  "text": "Three linen rolls on a cutting table (https://larkmoor.example/linen)
+
+--
+Larkmoor Supply Co.
+4 Quay Street
+Bristol BS1 4DJ
+United Kingdom
+
+You are getting this email because you signed up for news from us.
+Unsubscribe: https://growth.example.test/u/preview
+",
+}
+`;
+
+exports[`(a) what each block and each starter renders to > a quote block 1`] = `
+{
+  "html": "<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no">
+<title>Our spring range</title>
+<style>@media (max-width:480px){.gw-card{padding:28px 22px !important}.gw-col{display:block !important;max-width:100% !important}.gw-colpad{padding:0 0 18px 0 !important}.gw-colpad-end{padding:0 !important}.gw-h1{font-size:24px !important}}@media (prefers-color-scheme:dark){.gw-ground{background:#110F0D !important}.gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}.gw-link{color:#91BAA5 !important}.gw-muted{color:#A8A6A2 !important}.gw-rule{border-color:#45423D !important}.gw-footer,.gw-footer-link{color:#9F9D99 !important}}[data-ogsc] .gw-ground{background:#110F0D !important}[data-ogsc] .gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}[data-ogsc] .gw-link{color:#91BAA5 !important}[data-ogsc] .gw-muted{color:#A8A6A2 !important}[data-ogsc] .gw-rule{border-color:#45423D !important}[data-ogsc] .gw-footer,[data-ogsc] .gw-footer-link{color:#9F9D99 !important}</style>
+</head>
+<body class="gw-ground" style="margin:0;padding:0;background:#FAF8F5;color:#221F1A;-webkit-text-size-adjust:100%">
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all">Our spring range</div>
+  <table role="presentation" class="gw-ground" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#FAF8F5" style="background:#FAF8F5">
+    <tr>
+      <td align="center" style="padding:28px 12px">
+        <!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600"><tr><td><![endif]-->
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="max-width:600px;width:100%">
+          <tr><td class="gw-card" style="background:#FFFFFF;border:1px solid #E6E1D8;border-radius:12px;padding:36px 40px;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="left" style="padding:0 0 0px;text-align:left"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td style="border-left:3px solid #23744A;padding:2px 0 2px 18px"><p style="margin:0;font-size:19px;line-height:1.5;font-style:italic">The samples arrived the next morning.</p><p class="gw-muted" style="margin:10px 0 0;font-size:14px;line-height:1.4;font-style:normal;color:#5E584F">Hana Sato, Brennow Textiles</p></td></tr></table></td></tr></table></td></tr>
+<tr><td class="gw-footer" align="center" style="padding:26px 28px 4px;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;color:#5E584F;text-align:center"><p style="margin:0 0 10px"><strong>Larkmoor Supply Co.</strong><br>4 Quay Street<br>Bristol BS1 4DJ<br>United Kingdom</p><p style="margin:0 0 10px">You are getting this email because you signed up for news from us.</p><p style="margin:0"><a href="https://growth.example.test/u/preview" class="gw-footer-link" style="color:#5E584F;text-decoration:underline">Unsubscribe</a></p></td></tr>
+        </table>
+        <!--[if mso]></td></tr></table><![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>",
+  "text": "> The samples arrived the next morning.
+> Hana Sato, Brennow Textiles
+
+--
+Larkmoor Supply Co.
+4 Quay Street
+Bristol BS1 4DJ
+United Kingdom
+
+You are getting this email because you signed up for news from us.
+Unsubscribe: https://growth.example.test/u/preview
+",
+}
+`;
+
+exports[`(a) what each block and each starter renders to > a referral block 1`] = `
+{
+  "html": "<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no">
+<title>Our spring range</title>
+<style>@media (max-width:480px){.gw-card{padding:28px 22px !important}.gw-col{display:block !important;max-width:100% !important}.gw-colpad{padding:0 0 18px 0 !important}.gw-colpad-end{padding:0 !important}.gw-h1{font-size:24px !important}}@media (prefers-color-scheme:dark){.gw-ground{background:#110F0D !important}.gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}.gw-link{color:#91BAA5 !important}.gw-muted{color:#A8A6A2 !important}.gw-rule{border-color:#45423D !important}.gw-footer,.gw-footer-link{color:#9F9D99 !important}}[data-ogsc] .gw-ground{background:#110F0D !important}[data-ogsc] .gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}[data-ogsc] .gw-link{color:#91BAA5 !important}[data-ogsc] .gw-muted{color:#A8A6A2 !important}[data-ogsc] .gw-rule{border-color:#45423D !important}[data-ogsc] .gw-footer,[data-ogsc] .gw-footer-link{color:#9F9D99 !important}</style>
+</head>
+<body class="gw-ground" style="margin:0;padding:0;background:#FAF8F5;color:#221F1A;-webkit-text-size-adjust:100%">
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all">Our spring range</div>
+  <table role="presentation" class="gw-ground" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#FAF8F5" style="background:#FAF8F5">
+    <tr>
+      <td align="center" style="padding:28px 12px">
+        <!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600"><tr><td><![endif]-->
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="max-width:600px;width:100%">
+          <tr><td class="gw-card" style="background:#FFFFFF;border:1px solid #E6E1D8;border-radius:12px;padding:36px 40px;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="left" style="padding:0 0 0px;text-align:left"><p style="margin:0 0 8px;font-weight:600">Your link to share</p><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td style="border:1px solid #E6E1D8;border-radius:8px;padding:12px 14px;font-size:14px;line-height:1.5;word-break:break-all"><a href="https://growth.example.test/r/preview" class="gw-link" style="color:#235237;text-decoration:underline">https://growth.example.test/r/preview</a></td></tr></table></td></tr></table></td></tr>
+<tr><td class="gw-footer" align="center" style="padding:26px 28px 4px;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;color:#5E584F;text-align:center"><p style="margin:0 0 10px"><strong>Larkmoor Supply Co.</strong><br>4 Quay Street<br>Bristol BS1 4DJ<br>United Kingdom</p><p style="margin:0 0 10px">You are getting this email because you signed up for news from us.</p><p style="margin:0"><a href="https://growth.example.test/u/preview" class="gw-footer-link" style="color:#5E584F;text-decoration:underline">Unsubscribe</a></p></td></tr>
+        </table>
+        <!--[if mso]></td></tr></table><![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>",
+  "text": "Your link to share: https://growth.example.test/r/preview
+
+--
+Larkmoor Supply Co.
+4 Quay Street
+Bristol BS1 4DJ
+United Kingdom
+
+You are getting this email because you signed up for news from us.
+Unsubscribe: https://growth.example.test/u/preview
+",
+}
+`;
+
+exports[`(a) what each block and each starter renders to > a review block 1`] = `
+{
+  "html": "<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no">
+<title>Our spring range</title>
+<style>@media (max-width:480px){.gw-card{padding:28px 22px !important}.gw-col{display:block !important;max-width:100% !important}.gw-colpad{padding:0 0 18px 0 !important}.gw-colpad-end{padding:0 !important}.gw-h1{font-size:24px !important}}@media (prefers-color-scheme:dark){.gw-ground{background:#110F0D !important}.gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}.gw-link{color:#91BAA5 !important}.gw-muted{color:#A8A6A2 !important}.gw-rule{border-color:#45423D !important}.gw-footer,.gw-footer-link{color:#9F9D99 !important}}[data-ogsc] .gw-ground{background:#110F0D !important}[data-ogsc] .gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}[data-ogsc] .gw-link{color:#91BAA5 !important}[data-ogsc] .gw-muted{color:#A8A6A2 !important}[data-ogsc] .gw-rule{border-color:#45423D !important}[data-ogsc] .gw-footer,[data-ogsc] .gw-footer-link{color:#9F9D99 !important}</style>
+</head>
+<body class="gw-ground" style="margin:0;padding:0;background:#FAF8F5;color:#221F1A;-webkit-text-size-adjust:100%">
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all">Our spring range</div>
+  <table role="presentation" class="gw-ground" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#FAF8F5" style="background:#FAF8F5">
+    <tr>
+      <td align="center" style="padding:28px 12px">
+        <!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600"><tr><td><![endif]-->
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="max-width:600px;width:100%">
+          <tr><td class="gw-card" style="background:#FFFFFF;border:1px solid #E6E1D8;border-radius:12px;padding:36px 40px;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="left" style="padding:0 0 0px;text-align:left"><div style="text-align:center"><a href="https://g.page/r/larkmoor-supply/review" class="gw-button" style="display:inline-block;background:#23744A;border-style:solid;border-color:#23744A;border-width:13px 22px;border-radius:8px;color:#FFFFFF;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;font-weight:600;line-height:1.2;text-decoration:none;margin:0 6px 10px 0">Review us on Google</a> <a href="https://growth.example.test/t/preview" class="gw-button" style="display:inline-block;background:#23744A;border-style:solid;border-color:#23744A;border-width:13px 22px;border-radius:8px;color:#FFFFFF;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;font-weight:600;line-height:1.2;text-decoration:none;margin:0 6px 10px 0">Write a few words</a></div></td></tr></table></td></tr>
+<tr><td class="gw-footer" align="center" style="padding:26px 28px 4px;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;color:#5E584F;text-align:center"><p style="margin:0 0 10px"><strong>Larkmoor Supply Co.</strong><br>4 Quay Street<br>Bristol BS1 4DJ<br>United Kingdom</p><p style="margin:0 0 10px">You are getting this email because you signed up for news from us.</p><p style="margin:0"><a href="https://growth.example.test/u/preview" class="gw-footer-link" style="color:#5E584F;text-decoration:underline">Unsubscribe</a></p></td></tr>
+        </table>
+        <!--[if mso]></td></tr></table><![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>",
+  "text": "Review us on Google: https://g.page/r/larkmoor-supply/review
+Write a few words: https://growth.example.test/t/preview
+
+--
+Larkmoor Supply Co.
+4 Quay Street
+Bristol BS1 4DJ
+United Kingdom
+
+You are getting this email because you signed up for news from us.
+Unsubscribe: https://growth.example.test/u/preview
+",
+}
+`;
+
+exports[`(a) what each block and each starter renders to > a spacer block 1`] = `
+{
+  "html": "<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no">
+<title>Our spring range</title>
+<style>@media (max-width:480px){.gw-card{padding:28px 22px !important}.gw-col{display:block !important;max-width:100% !important}.gw-colpad{padding:0 0 18px 0 !important}.gw-colpad-end{padding:0 !important}.gw-h1{font-size:24px !important}}@media (prefers-color-scheme:dark){.gw-ground{background:#110F0D !important}.gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}.gw-link{color:#91BAA5 !important}.gw-muted{color:#A8A6A2 !important}.gw-rule{border-color:#45423D !important}.gw-footer,.gw-footer-link{color:#9F9D99 !important}}[data-ogsc] .gw-ground{background:#110F0D !important}[data-ogsc] .gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}[data-ogsc] .gw-link{color:#91BAA5 !important}[data-ogsc] .gw-muted{color:#A8A6A2 !important}[data-ogsc] .gw-rule{border-color:#45423D !important}[data-ogsc] .gw-footer,[data-ogsc] .gw-footer-link{color:#9F9D99 !important}</style>
+</head>
+<body class="gw-ground" style="margin:0;padding:0;background:#FAF8F5;color:#221F1A;-webkit-text-size-adjust:100%">
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all">Our spring range</div>
+  <table role="presentation" class="gw-ground" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#FAF8F5" style="background:#FAF8F5">
+    <tr>
+      <td align="center" style="padding:28px 12px">
+        <!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600"><tr><td><![endif]-->
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="max-width:600px;width:100%">
+          <tr><td class="gw-card" style="background:#FFFFFF;border:1px solid #E6E1D8;border-radius:12px;padding:36px 40px;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="left" style="padding:0 0 0px;text-align:left"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td height="56" style="height:56px;font-size:1px;line-height:1px">&nbsp;</td></tr></table></td></tr></table></td></tr>
+<tr><td class="gw-footer" align="center" style="padding:26px 28px 4px;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;color:#5E584F;text-align:center"><p style="margin:0 0 10px"><strong>Larkmoor Supply Co.</strong><br>4 Quay Street<br>Bristol BS1 4DJ<br>United Kingdom</p><p style="margin:0 0 10px">You are getting this email because you signed up for news from us.</p><p style="margin:0"><a href="https://growth.example.test/u/preview" class="gw-footer-link" style="color:#5E584F;text-decoration:underline">Unsubscribe</a></p></td></tr>
+        </table>
+        <!--[if mso]></td></tr></table><![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>",
+  "text": "--
+Larkmoor Supply Co.
+4 Quay Street
+Bristol BS1 4DJ
+United Kingdom
+
+You are getting this email because you signed up for news from us.
+Unsubscribe: https://growth.example.test/u/preview
+",
+}
+`;
+
+exports[`(a) what each block and each starter renders to > a survey block 1`] = `
+{
+  "html": "<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no">
+<title>Our spring range</title>
+<style>@media (max-width:480px){.gw-card{padding:28px 22px !important}.gw-col{display:block !important;max-width:100% !important}.gw-colpad{padding:0 0 18px 0 !important}.gw-colpad-end{padding:0 !important}.gw-h1{font-size:24px !important}.gw-scale-wide .gw-scale-cell{display:inline-block !important;width:16.66% !important;padding:0 2px 6px !important;box-sizing:border-box}}@media (prefers-color-scheme:dark){.gw-score{border-color:#45423D !important;color:#FAF8F5 !important}.gw-ground{background:#110F0D !important}.gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}.gw-link{color:#91BAA5 !important}.gw-muted{color:#A8A6A2 !important}.gw-rule{border-color:#45423D !important}.gw-footer,.gw-footer-link{color:#9F9D99 !important}}[data-ogsc] .gw-score{border-color:#45423D !important;color:#FAF8F5 !important}[data-ogsc] .gw-ground{background:#110F0D !important}[data-ogsc] .gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}[data-ogsc] .gw-link{color:#91BAA5 !important}[data-ogsc] .gw-muted{color:#A8A6A2 !important}[data-ogsc] .gw-rule{border-color:#45423D !important}[data-ogsc] .gw-footer,[data-ogsc] .gw-footer-link{color:#9F9D99 !important}</style>
+</head>
+<body class="gw-ground" style="margin:0;padding:0;background:#FAF8F5;color:#221F1A;-webkit-text-size-adjust:100%">
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all">Our spring range</div>
+  <table role="presentation" class="gw-ground" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#FAF8F5" style="background:#FAF8F5">
+    <tr>
+      <td align="center" style="padding:28px 12px">
+        <!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600"><tr><td><![endif]-->
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="max-width:600px;width:100%">
+          <tr><td class="gw-card" style="background:#FFFFFF;border:1px solid #E6E1D8;border-radius:12px;padding:36px 40px;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="left" style="padding:0 0 0px;text-align:left"><p style="margin:0 0 12px;font-weight:600;text-align:left">How likely are you to recommend Larkmoor Supply Co. to a friend or colleague?</p><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="gw-scale gw-scale-wide"><tr><td class="gw-scale-cell" align="center" width="9.09%" style="padding:0 2px"><a href="https://growth.example.test/f/preview?s=0" aria-label="0 of 10" class="gw-score" style="display:block;border:1px solid #E6E1D8;border-radius:6px;padding:10px 0;text-align:center;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;font-weight:600;line-height:1.2;text-decoration:none">0</a></td><td class="gw-scale-cell" align="center" width="9.09%" style="padding:0 2px"><a href="https://growth.example.test/f/preview?s=1" aria-label="1 of 10" class="gw-score" style="display:block;border:1px solid #E6E1D8;border-radius:6px;padding:10px 0;text-align:center;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;font-weight:600;line-height:1.2;text-decoration:none">1</a></td><td class="gw-scale-cell" align="center" width="9.09%" style="padding:0 2px"><a href="https://growth.example.test/f/preview?s=2" aria-label="2 of 10" class="gw-score" style="display:block;border:1px solid #E6E1D8;border-radius:6px;padding:10px 0;text-align:center;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;font-weight:600;line-height:1.2;text-decoration:none">2</a></td><td class="gw-scale-cell" align="center" width="9.09%" style="padding:0 2px"><a href="https://growth.example.test/f/preview?s=3" aria-label="3 of 10" class="gw-score" style="display:block;border:1px solid #E6E1D8;border-radius:6px;padding:10px 0;text-align:center;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;font-weight:600;line-height:1.2;text-decoration:none">3</a></td><td class="gw-scale-cell" align="center" width="9.09%" style="padding:0 2px"><a href="https://growth.example.test/f/preview?s=4" aria-label="4 of 10" class="gw-score" style="display:block;border:1px solid #E6E1D8;border-radius:6px;padding:10px 0;text-align:center;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;font-weight:600;line-height:1.2;text-decoration:none">4</a></td><td class="gw-scale-cell" align="center" width="9.09%" style="padding:0 2px"><a href="https://growth.example.test/f/preview?s=5" aria-label="5 of 10" class="gw-score" style="display:block;border:1px solid #E6E1D8;border-radius:6px;padding:10px 0;text-align:center;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;font-weight:600;line-height:1.2;text-decoration:none">5</a></td><td class="gw-scale-cell" align="center" width="9.09%" style="padding:0 2px"><a href="https://growth.example.test/f/preview?s=6" aria-label="6 of 10" class="gw-score" style="display:block;border:1px solid #E6E1D8;border-radius:6px;padding:10px 0;text-align:center;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;font-weight:600;line-height:1.2;text-decoration:none">6</a></td><td class="gw-scale-cell" align="center" width="9.09%" style="padding:0 2px"><a href="https://growth.example.test/f/preview?s=7" aria-label="7 of 10" class="gw-score" style="display:block;border:1px solid #E6E1D8;border-radius:6px;padding:10px 0;text-align:center;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;font-weight:600;line-height:1.2;text-decoration:none">7</a></td><td class="gw-scale-cell" align="center" width="9.09%" style="padding:0 2px"><a href="https://growth.example.test/f/preview?s=8" aria-label="8 of 10" class="gw-score" style="display:block;border:1px solid #E6E1D8;border-radius:6px;padding:10px 0;text-align:center;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;font-weight:600;line-height:1.2;text-decoration:none">8</a></td><td class="gw-scale-cell" align="center" width="9.09%" style="padding:0 2px"><a href="https://growth.example.test/f/preview?s=9" aria-label="9 of 10" class="gw-score" style="display:block;border:1px solid #E6E1D8;border-radius:6px;padding:10px 0;text-align:center;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;font-weight:600;line-height:1.2;text-decoration:none">9</a></td><td class="gw-scale-cell" align="center" width="9.09%" style="padding:0 2px"><a href="https://growth.example.test/f/preview?s=10" aria-label="10 of 10" class="gw-score" style="display:block;border:1px solid #E6E1D8;border-radius:6px;padding:10px 0;text-align:center;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;font-weight:600;line-height:1.2;text-decoration:none">10</a></td></tr></table><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td class="gw-muted" align="left" style="padding:8px 2px 0;font-size:14px;line-height:1.4;color:#5E584F;text-align:left">Not at all likely</td><td class="gw-muted" align="right" style="padding:8px 2px 0;font-size:14px;line-height:1.4;color:#5E584F;text-align:right">Extremely likely</td></tr></table></td></tr></table></td></tr>
+<tr><td class="gw-footer" align="center" style="padding:26px 28px 4px;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;color:#5E584F;text-align:center"><p style="margin:0 0 10px"><strong>Larkmoor Supply Co.</strong><br>4 Quay Street<br>Bristol BS1 4DJ<br>United Kingdom</p><p style="margin:0 0 10px">You are getting this email because you signed up for news from us.</p><p style="margin:0"><a href="https://growth.example.test/u/preview" class="gw-footer-link" style="color:#5E584F;text-decoration:underline">Unsubscribe</a></p></td></tr>
+        </table>
+        <!--[if mso]></td></tr></table><![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>",
+  "text": "How likely are you to recommend Larkmoor Supply Co. to a friend or colleague?
+(0 means not at all likely, 10 means extremely likely)
+Answer here: https://growth.example.test/f/preview
+
+--
+Larkmoor Supply Co.
+4 Quay Street
+Bristol BS1 4DJ
+United Kingdom
+
+You are getting this email because you signed up for news from us.
+Unsubscribe: https://growth.example.test/u/preview
+",
+}
+`;
+
+exports[`(a) what each block and each starter renders to > a text block 1`] = `
+{
+  "html": "<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no">
+<title>Our spring range</title>
+<style>@media (max-width:480px){.gw-card{padding:28px 22px !important}.gw-col{display:block !important;max-width:100% !important}.gw-colpad{padding:0 0 18px 0 !important}.gw-colpad-end{padding:0 !important}.gw-h1{font-size:24px !important}}@media (prefers-color-scheme:dark){.gw-ground{background:#110F0D !important}.gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}.gw-link{color:#91BAA5 !important}.gw-muted{color:#A8A6A2 !important}.gw-rule{border-color:#45423D !important}.gw-footer,.gw-footer-link{color:#9F9D99 !important}}[data-ogsc] .gw-ground{background:#110F0D !important}[data-ogsc] .gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}[data-ogsc] .gw-link{color:#91BAA5 !important}[data-ogsc] .gw-muted{color:#A8A6A2 !important}[data-ogsc] .gw-rule{border-color:#45423D !important}[data-ogsc] .gw-footer,[data-ogsc] .gw-footer-link{color:#9F9D99 !important}</style>
+</head>
+<body class="gw-ground" style="margin:0;padding:0;background:#FAF8F5;color:#221F1A;-webkit-text-size-adjust:100%">
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all">Our spring range</div>
+  <table role="presentation" class="gw-ground" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#FAF8F5" style="background:#FAF8F5">
+    <tr>
+      <td align="center" style="padding:28px 12px">
+        <!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600"><tr><td><![endif]-->
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="max-width:600px;width:100%">
+          <tr><td class="gw-card" style="background:#FFFFFF;border:1px solid #E6E1D8;border-radius:12px;padding:36px 40px;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="left" style="padding:0 0 0px;text-align:left"><p style="margin:0 0 14px">Hello Nina, this is <strong>bold</strong>, <em>italic</em> and <u>underlined</u>.</p><p style="margin:0 0 14px">See <a href="https://larkmoor.example/spring" class="gw-link" style="color:#235237;text-decoration:underline">the spring range</a> or write to <a href="mailto:sales@larkmoor.example" class="gw-link" style="color:#235237;text-decoration:underline">sales</a><br>Second line.</p><ul style="margin:0 0 14px;padding:0 0 0 24px"><li style="margin:0 0 6px">Linen</li><li style="margin:0 0 6px">Wool<ul style="margin:0 0 0px;padding:0 0 0 24px"><li style="margin:0 0 6px">Merino</li></ul></li></ul><ol start="3" style="margin:0 0 0px;padding:0 0 0 24px"><li style="margin:0 0 6px">Third</li></ol></td></tr></table></td></tr>
+<tr><td class="gw-footer" align="center" style="padding:26px 28px 4px;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;color:#5E584F;text-align:center"><p style="margin:0 0 10px"><strong>Larkmoor Supply Co.</strong><br>4 Quay Street<br>Bristol BS1 4DJ<br>United Kingdom</p><p style="margin:0 0 10px">You are getting this email because you signed up for news from us.</p><p style="margin:0"><a href="https://growth.example.test/u/preview" class="gw-footer-link" style="color:#5E584F;text-decoration:underline">Unsubscribe</a></p></td></tr>
+        </table>
+        <!--[if mso]></td></tr></table><![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>",
+  "text": "Hello Nina, this is bold, italic and underlined.
+
+See the spring range (https://larkmoor.example/spring) or write to sales (sales@larkmoor.example)
+Second line.
+
+- Linen
+- Wool
+  - Merino
+
+3. Third
+
+--
+Larkmoor Supply Co.
+4 Quay Street
+Bristol BS1 4DJ
+United Kingdom
+
+You are getting this email because you signed up for news from us.
+Unsubscribe: https://growth.example.test/u/preview
+",
+}
+`;
+
+exports[`(a) what each block and each starter renders to > the Announcement starter 1`] = `
+{
+  "html": "<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no">
+<title>[The news in a few words]</title>
+<style>@media (max-width:480px){.gw-card{padding:28px 22px !important}.gw-col{display:block !important;max-width:100% !important}.gw-colpad{padding:0 0 18px 0 !important}.gw-colpad-end{padding:0 !important}.gw-h1{font-size:24px !important}}@media (prefers-color-scheme:dark){.gw-ground{background:#110F0D !important}.gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}.gw-link{color:#91BAA5 !important}.gw-muted{color:#A8A6A2 !important}.gw-rule{border-color:#45423D !important}.gw-footer,.gw-footer-link{color:#9F9D99 !important}}[data-ogsc] .gw-ground{background:#110F0D !important}[data-ogsc] .gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}[data-ogsc] .gw-link{color:#91BAA5 !important}[data-ogsc] .gw-muted{color:#A8A6A2 !important}[data-ogsc] .gw-rule{border-color:#45423D !important}[data-ogsc] .gw-footer,[data-ogsc] .gw-footer-link{color:#9F9D99 !important}</style>
+</head>
+<body class="gw-ground" style="margin:0;padding:0;background:#FAF8F5;color:#221F1A;-webkit-text-size-adjust:100%">
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all">[The news in a few words]</div>
+  <table role="presentation" class="gw-ground" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#FAF8F5" style="background:#FAF8F5">
+    <tr>
+      <td align="center" style="padding:28px 12px">
+        <!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600"><tr><td><![endif]-->
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="max-width:600px;width:100%">
+          <tr><td class="gw-card" style="background:#FFFFFF;border:1px solid #E6E1D8;border-radius:12px;padding:36px 40px;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="left" style="padding:0 0 18px;text-align:left"><h1 class="gw-h1" style="margin:0;font-family:Sora,-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:28px;line-height:1.3;font-weight:700;letter-spacing:-0.01em">[What is new, in one line]</h1></td></tr>
+<tr><td align="left" style="padding:0 0 18px;text-align:left"><p style="margin:0 0 14px">Hello Nina,</p><p style="margin:0 0 0px">[What has changed and from when. Say who it is for, and what it means for them.]</p></td></tr>
+<tr><td align="left" style="padding:0 0 18px;text-align:left"><p style="margin:0 0 14px"><strong>What this means for you</strong></p><ul style="margin:0 0 0px;padding:0 0 0 24px"><li style="margin:0 0 6px">[The first thing that changes for the reader]</li><li style="margin:0 0 6px">[The second]</li><li style="margin:0 0 6px">[What stays as it was]</li></ul></td></tr>
+<tr><td align="left" style="padding:0 0 0px;text-align:left"><p style="margin:0 0 0px">[Who to ask with a question, and how. Replies to this email reach us.]</p></td></tr></table></td></tr>
+<tr><td class="gw-footer" align="center" style="padding:26px 28px 4px;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;color:#5E584F;text-align:center"><p style="margin:0 0 10px"><strong>Larkmoor Supply Co.</strong><br>4 Quay Street<br>Bristol BS1 4DJ<br>United Kingdom</p><p style="margin:0 0 10px">You are getting this email because you signed up for news from us.</p><p style="margin:0"><a href="https://growth.example.test/u/preview" class="gw-footer-link" style="color:#5E584F;text-decoration:underline">Unsubscribe</a></p></td></tr>
+        </table>
+        <!--[if mso]></td></tr></table><![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>",
+  "text": "[What is new, in one line]
+
+Hello Nina,
+
+[What has changed and from when. Say who it is for, and what it means for them.]
+
+What this means for you
+
+- [The first thing that changes for the reader]
+- [The second]
+- [What stays as it was]
+
+[Who to ask with a question, and how. Replies to this email reach us.]
+
+--
+Larkmoor Supply Co.
+4 Quay Street
+Bristol BS1 4DJ
+United Kingdom
+
+You are getting this email because you signed up for news from us.
+Unsubscribe: https://growth.example.test/u/preview
+",
+}
+`;
+
+exports[`(a) what each block and each starter renders to > the Article starter 1`] = `
+{
+  "html": "<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no">
+<title>[The post in a line]</title>
+<style>@media (max-width:480px){.gw-card{padding:28px 22px !important}.gw-col{display:block !important;max-width:100% !important}.gw-colpad{padding:0 0 18px 0 !important}.gw-colpad-end{padding:0 !important}.gw-h1{font-size:24px !important}}@media (prefers-color-scheme:dark){.gw-ground{background:#110F0D !important}.gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}.gw-link{color:#91BAA5 !important}.gw-muted{color:#A8A6A2 !important}.gw-rule{border-color:#45423D !important}.gw-footer,.gw-footer-link{color:#9F9D99 !important}}[data-ogsc] .gw-ground{background:#110F0D !important}[data-ogsc] .gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}[data-ogsc] .gw-link{color:#91BAA5 !important}[data-ogsc] .gw-muted{color:#A8A6A2 !important}[data-ogsc] .gw-rule{border-color:#45423D !important}[data-ogsc] .gw-footer,[data-ogsc] .gw-footer-link{color:#9F9D99 !important}</style>
+</head>
+<body class="gw-ground" style="margin:0;padding:0;background:#FAF8F5;color:#221F1A;-webkit-text-size-adjust:100%">
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all">[The post in a line]</div>
+  <table role="presentation" class="gw-ground" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#FAF8F5" style="background:#FAF8F5">
+    <tr>
+      <td align="center" style="padding:28px 12px">
+        <!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600"><tr><td><![endif]-->
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="max-width:600px;width:100%">
+          <tr><td class="gw-card" style="background:#FFFFFF;border:1px solid #E6E1D8;border-radius:12px;padding:36px 40px;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="left" style="padding:0 0 18px;text-align:left"><h1 class="gw-h1" style="margin:0;font-family:Sora,-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:28px;line-height:1.3;font-weight:700;letter-spacing:-0.01em">[The post&#39;s title]</h1></td></tr>
+<tr><td align="left" style="padding:0 0 0px;text-align:left"><p style="margin:0 0 0px">[A few lines on what the post says]</p></td></tr></table></td></tr>
+<tr><td class="gw-footer" align="center" style="padding:26px 28px 4px;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;color:#5E584F;text-align:center"><p style="margin:0 0 10px"><strong>Larkmoor Supply Co.</strong><br>4 Quay Street<br>Bristol BS1 4DJ<br>United Kingdom</p><p style="margin:0 0 10px">You are getting this email because you signed up for news from us.</p><p style="margin:0"><a href="https://growth.example.test/u/preview" class="gw-footer-link" style="color:#5E584F;text-decoration:underline">Unsubscribe</a></p></td></tr>
+        </table>
+        <!--[if mso]></td></tr></table><![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>",
+  "text": "[The post's title]
+
+[A few lines on what the post says]
+
+--
+Larkmoor Supply Co.
+4 Quay Street
+Bristol BS1 4DJ
+United Kingdom
+
+You are getting this email because you signed up for news from us.
+Unsubscribe: https://growth.example.test/u/preview
+",
+}
+`;
+
+exports[`(a) what each block and each starter renders to > the Digest starter 1`] = `
+{
+  "html": "<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no">
+<title>[What this issue holds, in a few words]</title>
+<style>@media (max-width:480px){.gw-card{padding:28px 22px !important}.gw-col{display:block !important;max-width:100% !important}.gw-colpad{padding:0 0 18px 0 !important}.gw-colpad-end{padding:0 !important}.gw-h1{font-size:24px !important}}@media (prefers-color-scheme:dark){.gw-ground{background:#110F0D !important}.gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}.gw-link{color:#91BAA5 !important}.gw-muted{color:#A8A6A2 !important}.gw-rule{border-color:#45423D !important}.gw-footer,.gw-footer-link{color:#9F9D99 !important}}[data-ogsc] .gw-ground{background:#110F0D !important}[data-ogsc] .gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}[data-ogsc] .gw-link{color:#91BAA5 !important}[data-ogsc] .gw-muted{color:#A8A6A2 !important}[data-ogsc] .gw-rule{border-color:#45423D !important}[data-ogsc] .gw-footer,[data-ogsc] .gw-footer-link{color:#9F9D99 !important}</style>
+</head>
+<body class="gw-ground" style="margin:0;padding:0;background:#FAF8F5;color:#221F1A;-webkit-text-size-adjust:100%">
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all">[What this issue holds, in a few words]</div>
+  <table role="presentation" class="gw-ground" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#FAF8F5" style="background:#FAF8F5">
+    <tr>
+      <td align="center" style="padding:28px 12px">
+        <!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600"><tr><td><![endif]-->
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="max-width:600px;width:100%">
+          <tr><td class="gw-card" style="background:#FFFFFF;border:1px solid #E6E1D8;border-radius:12px;padding:36px 40px;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="left" style="padding:0 0 18px;text-align:left"><h1 class="gw-h1" style="margin:0;font-family:Sora,-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:28px;line-height:1.3;font-weight:700;letter-spacing:-0.01em">[Your digest&#39;s title]</h1></td></tr>
+<tr><td align="left" style="padding:0 0 18px;text-align:left"><p style="margin:0 0 0px">[A line on what is in this one]</p></td></tr>
+<tr><td align="left" style="padding:0 0 18px;text-align:left"><p style="margin:0 0 0px">[Feed items]</p></td></tr>
+<tr><td align="left" style="padding:9px 0 27px;text-align:left"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td class="gw-rule" style="border-top:1px solid #E6E1D8;font-size:1px;line-height:1px;height:1px">&nbsp;</td></tr></table></td></tr>
+<tr><td align="left" style="padding:0 0 0px;text-align:left"><p style="margin:0 0 14px">[A closing line or a question]</p><p style="margin:0 0 0px">[Your name], [your company]</p></td></tr></table></td></tr>
+<tr><td class="gw-footer" align="center" style="padding:26px 28px 4px;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;color:#5E584F;text-align:center"><p style="margin:0 0 10px"><strong>Larkmoor Supply Co.</strong><br>4 Quay Street<br>Bristol BS1 4DJ<br>United Kingdom</p><p style="margin:0 0 10px">You are getting this email because you signed up for news from us.</p><p style="margin:0"><a href="https://growth.example.test/u/preview" class="gw-footer-link" style="color:#5E584F;text-decoration:underline">Unsubscribe</a></p></td></tr>
+        </table>
+        <!--[if mso]></td></tr></table><![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>",
+  "text": "[Your digest's title]
+
+[A line on what is in this one]
+
+[Feed items]
+
+----
+
+[A closing line or a question]
+
+[Your name], [your company]
+
+--
+Larkmoor Supply Co.
+4 Quay Street
+Bristol BS1 4DJ
+United Kingdom
+
+You are getting this email because you signed up for news from us.
+Unsubscribe: https://growth.example.test/u/preview
+",
+}
+`;
+
+exports[`(a) what each block and each starter renders to > the Event follow-up starter 1`] = `
+{
+  "html": "<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no">
+<title>[The event, and what to read next]</title>
+<style>@media (max-width:480px){.gw-card{padding:28px 22px !important}.gw-col{display:block !important;max-width:100% !important}.gw-colpad{padding:0 0 18px 0 !important}.gw-colpad-end{padding:0 !important}.gw-h1{font-size:24px !important}}@media (prefers-color-scheme:dark){.gw-ground{background:#110F0D !important}.gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}.gw-link{color:#91BAA5 !important}.gw-muted{color:#A8A6A2 !important}.gw-rule{border-color:#45423D !important}.gw-footer,.gw-footer-link{color:#9F9D99 !important}}[data-ogsc] .gw-ground{background:#110F0D !important}[data-ogsc] .gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}[data-ogsc] .gw-link{color:#91BAA5 !important}[data-ogsc] .gw-muted{color:#A8A6A2 !important}[data-ogsc] .gw-rule{border-color:#45423D !important}[data-ogsc] .gw-footer,[data-ogsc] .gw-footer-link{color:#9F9D99 !important}</style>
+</head>
+<body class="gw-ground" style="margin:0;padding:0;background:#FAF8F5;color:#221F1A;-webkit-text-size-adjust:100%">
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all">[The event, and what to read next]</div>
+  <table role="presentation" class="gw-ground" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#FAF8F5" style="background:#FAF8F5">
+    <tr>
+      <td align="center" style="padding:28px 12px">
+        <!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600"><tr><td><![endif]-->
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="max-width:600px;width:100%">
+          <tr><td class="gw-card" style="background:#FFFFFF;border:1px solid #E6E1D8;border-radius:12px;padding:36px 40px;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="left" style="padding:0 0 18px;text-align:left"><h1 class="gw-h1" style="margin:0;font-family:Sora,-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:28px;line-height:1.3;font-weight:700;letter-spacing:-0.01em">Thank you for coming to [the event]</h1></td></tr>
+<tr><td align="left" style="padding:0 0 18px;text-align:left"><p style="margin:0 0 14px">Hello Nina,</p><p style="margin:0 0 0px">[A line on how it went]</p></td></tr>
+<tr><td align="left" style="padding:0 0 18px;text-align:left"><h2 class="gw-h2" style="margin:0;font-family:Sora,-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:21px;line-height:1.3;font-weight:600;letter-spacing:-0.01em">Three things we talked about</h2></td></tr>
+<tr><td align="left" style="padding:0 0 18px;text-align:left"><ul style="margin:0 0 0px;padding:0 0 0 24px"><li style="margin:0 0 6px">[The first thing said]</li><li style="margin:0 0 6px">[The second]</li><li style="margin:0 0 6px">[The third]</li></ul></td></tr>
+<tr><td align="left" style="padding:0 0 18px;text-align:left"><p style="margin:0 0 0px">The slides and the recording are here, to read again or pass on.</p></td></tr>
+<tr><td align="left" style="padding:0 0 18px;text-align:left"><h2 class="gw-h2" style="margin:0;font-family:Sora,-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:21px;line-height:1.3;font-weight:600;letter-spacing:-0.01em">What comes next</h2></td></tr>
+<tr><td align="left" style="padding:0 0 0px;text-align:left"><p style="margin:0 0 14px">The next one is on [the next date], at [the place].</p><p style="margin:0 0 0px">[A question for them to reply to]</p></td></tr></table></td></tr>
+<tr><td class="gw-footer" align="center" style="padding:26px 28px 4px;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;color:#5E584F;text-align:center"><p style="margin:0 0 10px"><strong>Larkmoor Supply Co.</strong><br>4 Quay Street<br>Bristol BS1 4DJ<br>United Kingdom</p><p style="margin:0 0 10px">You are getting this email because you signed up for news from us.</p><p style="margin:0"><a href="https://growth.example.test/u/preview" class="gw-footer-link" style="color:#5E584F;text-decoration:underline">Unsubscribe</a></p></td></tr>
+        </table>
+        <!--[if mso]></td></tr></table><![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>",
+  "text": "Thank you for coming to [the event]
+
+Hello Nina,
+
+[A line on how it went]
+
+Three things we talked about
+
+- [The first thing said]
+- [The second]
+- [The third]
+
+The slides and the recording are here, to read again or pass on.
+
+What comes next
+
+The next one is on [the next date], at [the place].
+
+[A question for them to reply to]
+
+--
+Larkmoor Supply Co.
+4 Quay Street
+Bristol BS1 4DJ
+United Kingdom
+
+You are getting this email because you signed up for news from us.
+Unsubscribe: https://growth.example.test/u/preview
+",
+}
+`;
+
+exports[`(a) what each block and each starter renders to > the Event invitation starter 1`] = `
+{
+  "html": "<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no">
+<title>[The event, the date and the place]</title>
+<style>@media (max-width:480px){.gw-card{padding:28px 22px !important}.gw-col{display:block !important;max-width:100% !important}.gw-colpad{padding:0 0 18px 0 !important}.gw-colpad-end{padding:0 !important}.gw-h1{font-size:24px !important}}@media (prefers-color-scheme:dark){.gw-ground{background:#110F0D !important}.gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}.gw-link{color:#91BAA5 !important}.gw-muted{color:#A8A6A2 !important}.gw-rule{border-color:#45423D !important}.gw-footer,.gw-footer-link{color:#9F9D99 !important}}[data-ogsc] .gw-ground{background:#110F0D !important}[data-ogsc] .gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}[data-ogsc] .gw-link{color:#91BAA5 !important}[data-ogsc] .gw-muted{color:#A8A6A2 !important}[data-ogsc] .gw-rule{border-color:#45423D !important}[data-ogsc] .gw-footer,[data-ogsc] .gw-footer-link{color:#9F9D99 !important}</style>
+</head>
+<body class="gw-ground" style="margin:0;padding:0;background:#FAF8F5;color:#221F1A;-webkit-text-size-adjust:100%">
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all">[The event, the date and the place]</div>
+  <table role="presentation" class="gw-ground" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#FAF8F5" style="background:#FAF8F5">
+    <tr>
+      <td align="center" style="padding:28px 12px">
+        <!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600"><tr><td><![endif]-->
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="max-width:600px;width:100%">
+          <tr><td class="gw-card" style="background:#FFFFFF;border:1px solid #E6E1D8;border-radius:12px;padding:36px 40px;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="center" style="padding:0 0 18px;text-align:center"><h1 class="gw-h1" style="margin:0;font-family:Sora,-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:28px;line-height:1.3;font-weight:700;letter-spacing:-0.01em">You are invited: [the event&#39;s name]</h1></td></tr>
+<tr><td align="center" style="padding:0 0 18px;text-align:center"><p style="margin:0 0 14px"><strong>[Day, date and time]</strong></p><p style="margin:0 0 0px">[Place, with the address or the link to join]</p></td></tr>
+<tr><td align="left" style="padding:9px 0 27px;text-align:left"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td class="gw-rule" style="border-top:1px solid #E6E1D8;font-size:1px;line-height:1px;height:1px">&nbsp;</td></tr></table></td></tr>
+<tr><td align="left" style="padding:0 0 18px;text-align:left"><h2 class="gw-h2" style="margin:0;font-family:Sora,-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:21px;line-height:1.3;font-weight:600;letter-spacing:-0.01em">What to expect</h2></td></tr>
+<tr><td align="left" style="padding:0 0 18px;text-align:left"><ul style="margin:0 0 0px;padding:0 0 0 24px"><li style="margin:0 0 6px">[What happens first]</li><li style="margin:0 0 6px">[Who is speaking, or what is on show]</li><li style="margin:0 0 6px">[How long it lasts, and what comes after]</li></ul></td></tr>
+<tr><td align="left" style="padding:0 0 0px;text-align:left"><p style="margin:0 0 0px">[Anything to bring or know before you come. Replies to this email reach the team running it.]</p></td></tr></table></td></tr>
+<tr><td class="gw-footer" align="center" style="padding:26px 28px 4px;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;color:#5E584F;text-align:center"><p style="margin:0 0 10px"><strong>Larkmoor Supply Co.</strong><br>4 Quay Street<br>Bristol BS1 4DJ<br>United Kingdom</p><p style="margin:0 0 10px">You are getting this email because you signed up for news from us.</p><p style="margin:0"><a href="https://growth.example.test/u/preview" class="gw-footer-link" style="color:#5E584F;text-decoration:underline">Unsubscribe</a></p></td></tr>
+        </table>
+        <!--[if mso]></td></tr></table><![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>",
+  "text": "You are invited: [the event's name]
+
+[Day, date and time]
+
+[Place, with the address or the link to join]
+
+----
+
+What to expect
+
+- [What happens first]
+- [Who is speaking, or what is on show]
+- [How long it lasts, and what comes after]
+
+[Anything to bring or know before you come. Replies to this email reach the team running it.]
+
+--
+Larkmoor Supply Co.
+4 Quay Street
+Bristol BS1 4DJ
+United Kingdom
+
+You are getting this email because you signed up for news from us.
+Unsubscribe: https://growth.example.test/u/preview
+",
+}
+`;
+
+exports[`(a) what each block and each starter renders to > the Monthly newsletter starter 1`] = `
+{
+  "html": "<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no">
+<title>[The one line an inbox shows beside the subject]</title>
+<style>@media (max-width:480px){.gw-card{padding:28px 22px !important}.gw-col{display:block !important;max-width:100% !important}.gw-colpad{padding:0 0 18px 0 !important}.gw-colpad-end{padding:0 !important}.gw-h1{font-size:24px !important}}@media (prefers-color-scheme:dark){.gw-ground{background:#110F0D !important}.gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}.gw-link{color:#91BAA5 !important}.gw-muted{color:#A8A6A2 !important}.gw-rule{border-color:#45423D !important}.gw-footer,.gw-footer-link{color:#9F9D99 !important}}[data-ogsc] .gw-ground{background:#110F0D !important}[data-ogsc] .gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}[data-ogsc] .gw-link{color:#91BAA5 !important}[data-ogsc] .gw-muted{color:#A8A6A2 !important}[data-ogsc] .gw-rule{border-color:#45423D !important}[data-ogsc] .gw-footer,[data-ogsc] .gw-footer-link{color:#9F9D99 !important}</style>
+</head>
+<body class="gw-ground" style="margin:0;padding:0;background:#FAF8F5;color:#221F1A;-webkit-text-size-adjust:100%">
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all">[The one line an inbox shows beside the subject]</div>
+  <table role="presentation" class="gw-ground" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#FAF8F5" style="background:#FAF8F5">
+    <tr>
+      <td align="center" style="padding:28px 12px">
+        <!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600"><tr><td><![endif]-->
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="max-width:600px;width:100%">
+          <tr><td class="gw-card" style="background:#FFFFFF;border:1px solid #E6E1D8;border-radius:12px;padding:36px 40px;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="left" style="padding:0 0 18px;text-align:left"><h1 class="gw-h1" style="margin:0;font-family:Sora,-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:28px;line-height:1.3;font-weight:700;letter-spacing:-0.01em">[Month] at [your company]</h1></td></tr>
+<tr><td align="left" style="padding:0 0 18px;text-align:left"><p style="margin:0 0 14px">Hello Nina,</p><p style="margin:0 0 0px">[One or two sentences on what this issue covers, so a reader knows at once whether to read on.]</p></td></tr>
+<tr><td align="left" style="padding:0 0 18px;text-align:left"><h2 class="gw-h2" style="margin:0;font-family:Sora,-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:21px;line-height:1.3;font-weight:600;letter-spacing:-0.01em">[The lead story&#39;s title]</h2></td></tr>
+<tr><td align="left" style="padding:0 0 18px;text-align:left"><p style="margin:0 0 0px">[What happened, who it matters to, and what changes for the reader. Three or four sentences are enough; the link below carries the rest.]</p></td></tr>
+<tr><td align="left" style="padding:9px 0 27px;text-align:left"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td class="gw-rule" style="border-top:1px solid #E6E1D8;font-size:1px;line-height:1px;height:1px">&nbsp;</td></tr></table></td></tr>
+<tr><td align="left" style="padding:0 0 18px;text-align:left"><!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td width="260" valign="top"><![endif]--><div class="gw-col" style="display:inline-block;width:100%;max-width:50%;min-width:200px;vertical-align:top"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td class="gw-colpad" style="padding:0 12px 0 0"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="left" style="padding:0 0 0px"><p style="margin:0 0 14px"><strong>[Second story]</strong></p><p style="margin:0 0 0px">[Two sentences on it, and where to read more.]</p></td></tr></table></td></tr></table></div><!--[if mso]></td><td width="260" valign="top"><![endif]--><div class="gw-col" style="display:inline-block;width:100%;max-width:50%;min-width:200px;vertical-align:top"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td class="gw-colpad-end" style="padding:0 0 0 12px"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="left" style="padding:0 0 0px"><p style="margin:0 0 14px"><strong>[Third story]</strong></p><p style="margin:0 0 0px">[Two sentences on it, and where to read more.]</p></td></tr></table></td></tr></table></div><!--[if mso]></td></tr></table><![endif]--></td></tr>
+<tr><td align="left" style="padding:9px 0 27px;text-align:left"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td class="gw-rule" style="border-top:1px solid #E6E1D8;font-size:1px;line-height:1px;height:1px">&nbsp;</td></tr></table></td></tr>
+<tr><td align="left" style="padding:0 0 0px;text-align:left"><p style="margin:0 0 14px">[A line to close: what is coming next month, or a question you would like answered. Replies come straight to us.]</p><p style="margin:0 0 0px">[Your name], [your company]</p></td></tr></table></td></tr>
+<tr><td class="gw-footer" align="center" style="padding:26px 28px 4px;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;color:#5E584F;text-align:center"><p style="margin:0 0 10px"><strong>Larkmoor Supply Co.</strong><br>4 Quay Street<br>Bristol BS1 4DJ<br>United Kingdom</p><p style="margin:0 0 10px">You are getting this because you subscribed to our monthly newsletter.</p><p style="margin:0"><a href="https://growth.example.test/u/preview" class="gw-footer-link" style="color:#5E584F;text-decoration:underline">Unsubscribe</a></p></td></tr>
+        </table>
+        <!--[if mso]></td></tr></table><![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>",
+  "text": "[Month] at [your company]
+
+Hello Nina,
+
+[One or two sentences on what this issue covers, so a reader knows at once whether to read on.]
+
+[The lead story's title]
+
+[What happened, who it matters to, and what changes for the reader. Three or four sentences are enough; the link below carries the rest.]
+
+----
+
+[Second story]
+
+[Two sentences on it, and where to read more.]
+
+[Third story]
+
+[Two sentences on it, and where to read more.]
+
+----
+
+[A line to close: what is coming next month, or a question you would like answered. Replies come straight to us.]
+
+[Your name], [your company]
+
+--
+Larkmoor Supply Co.
+4 Quay Street
+Bristol BS1 4DJ
+United Kingdom
+
+You are getting this because you subscribed to our monthly newsletter.
+Unsubscribe: https://growth.example.test/u/preview
+",
+}
+`;
+
+exports[`(a) what each block and each starter renders to > the Offer starter 1`] = `
+{
+  "html": "<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no">
+<title>[The offer and its last day]</title>
+<style>@media (max-width:480px){.gw-card{padding:28px 22px !important}.gw-col{display:block !important;max-width:100% !important}.gw-colpad{padding:0 0 18px 0 !important}.gw-colpad-end{padding:0 !important}.gw-h1{font-size:24px !important}}@media (prefers-color-scheme:dark){.gw-ground{background:#110F0D !important}.gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}.gw-link{color:#91BAA5 !important}.gw-muted{color:#A8A6A2 !important}.gw-rule{border-color:#45423D !important}.gw-footer,.gw-footer-link{color:#9F9D99 !important}}[data-ogsc] .gw-ground{background:#110F0D !important}[data-ogsc] .gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}[data-ogsc] .gw-link{color:#91BAA5 !important}[data-ogsc] .gw-muted{color:#A8A6A2 !important}[data-ogsc] .gw-rule{border-color:#45423D !important}[data-ogsc] .gw-footer,[data-ogsc] .gw-footer-link{color:#9F9D99 !important}</style>
+</head>
+<body class="gw-ground" style="margin:0;padding:0;background:#FAF8F5;color:#221F1A;-webkit-text-size-adjust:100%">
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all">[The offer and its last day]</div>
+  <table role="presentation" class="gw-ground" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#FAF8F5" style="background:#FAF8F5">
+    <tr>
+      <td align="center" style="padding:28px 12px">
+        <!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600"><tr><td><![endif]-->
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="max-width:600px;width:100%">
+          <tr><td class="gw-card" style="background:#FFFFFF;border:1px solid #E6E1D8;border-radius:12px;padding:36px 40px;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="left" style="padding:0 0 18px;text-align:left"><h1 class="gw-h1" style="margin:0;font-family:Sora,-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:28px;line-height:1.3;font-weight:700;letter-spacing:-0.01em">[The offer, in one line]</h1></td></tr>
+<tr><td align="left" style="padding:0 0 18px;text-align:left"><p style="margin:0 0 14px">Hello Nina,</p><p style="margin:0 0 0px">[Why you are making this offer now]</p></td></tr>
+<tr><td align="left" style="padding:0 0 18px;text-align:left"><ul style="margin:0 0 0px;padding:0 0 0 24px"><li style="margin:0 0 6px">Who it is for: [who can have it]</li><li style="margin:0 0 6px">What it costs or saves: [the price or saving]</li><li style="margin:0 0 6px">Until: [the last day]</li></ul></td></tr>
+<tr><td align="left" style="padding:0 0 18px;text-align:left"><p style="margin:0 0 14px"><strong>The conditions</strong></p><p style="margin:0 0 0px">[The conditions, in plain words]</p></td></tr>
+<tr><td align="left" style="padding:0 0 0px;text-align:left"><p style="margin:0 0 14px">Questions? Reply to this email and we will answer.</p><p style="margin:0 0 0px">[Your name], [your company]</p></td></tr></table></td></tr>
+<tr><td class="gw-footer" align="center" style="padding:26px 28px 4px;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;color:#5E584F;text-align:center"><p style="margin:0 0 10px"><strong>Larkmoor Supply Co.</strong><br>4 Quay Street<br>Bristol BS1 4DJ<br>United Kingdom</p><p style="margin:0 0 10px">You are getting this because you asked to hear about our offers.</p><p style="margin:0"><a href="https://growth.example.test/u/preview" class="gw-footer-link" style="color:#5E584F;text-decoration:underline">Unsubscribe</a></p></td></tr>
+        </table>
+        <!--[if mso]></td></tr></table><![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>",
+  "text": "[The offer, in one line]
+
+Hello Nina,
+
+[Why you are making this offer now]
+
+- Who it is for: [who can have it]
+- What it costs or saves: [the price or saving]
+- Until: [the last day]
+
+The conditions
+
+[The conditions, in plain words]
+
+Questions? Reply to this email and we will answer.
+
+[Your name], [your company]
+
+--
+Larkmoor Supply Co.
+4 Quay Street
+Bristol BS1 4DJ
+United Kingdom
+
+You are getting this because you asked to hear about our offers.
+Unsubscribe: https://growth.example.test/u/preview
+",
+}
+`;
+
+exports[`(a) what each block and each starter renders to > the Plain letter starter 1`] = `
+{
+  "html": "<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no">
+<title>Larkmoor Supply Co.</title>
+<style>@media (max-width:480px){.gw-card{padding:28px 22px !important}.gw-col{display:block !important;max-width:100% !important}.gw-colpad{padding:0 0 18px 0 !important}.gw-colpad-end{padding:0 !important}.gw-h1{font-size:24px !important}}@media (prefers-color-scheme:dark){.gw-ground{background:#110F0D !important}.gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}.gw-link{color:#91BAA5 !important}.gw-muted{color:#A8A6A2 !important}.gw-rule{border-color:#45423D !important}.gw-footer,.gw-footer-link{color:#9F9D99 !important}}[data-ogsc] .gw-ground{background:#110F0D !important}[data-ogsc] .gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}[data-ogsc] .gw-link{color:#91BAA5 !important}[data-ogsc] .gw-muted{color:#A8A6A2 !important}[data-ogsc] .gw-rule{border-color:#45423D !important}[data-ogsc] .gw-footer,[data-ogsc] .gw-footer-link{color:#9F9D99 !important}</style>
+</head>
+<body class="gw-ground" style="margin:0;padding:0;background:#FFFFFF;color:#221F1A;-webkit-text-size-adjust:100%">
+  <table role="presentation" class="gw-ground" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#FFFFFF" style="background:#FFFFFF">
+    <tr>
+      <td align="center" style="padding:28px 12px">
+        <!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600"><tr><td><![endif]-->
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="max-width:600px;width:100%">
+          <tr><td class="gw-card" style="background:#FFFFFF;border:1px solid #E6E1D8;border-radius:12px;padding:36px 40px;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="left" style="padding:0 0 0px;text-align:left"><p style="margin:0 0 14px">Hello Nina,</p><p style="margin:0 0 14px">[Why you are writing, in a sentence.]</p><p style="margin:0 0 14px">[What you want the reader to know. Keep each paragraph to one thought.]</p><p style="margin:0 0 14px">[What, if anything, you would like them to do, and by when.]</p><p style="margin:0 0 14px">Thank you for reading,</p><p style="margin:0 0 0px">[Your name]<br>[Your role], [your company]</p></td></tr></table></td></tr>
+<tr><td class="gw-footer" align="center" style="padding:26px 28px 4px;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;color:#5E584F;text-align:center"><p style="margin:0 0 10px"><strong>Larkmoor Supply Co.</strong><br>4 Quay Street<br>Bristol BS1 4DJ<br>United Kingdom</p><p style="margin:0 0 10px">You are getting this email because you signed up for news from us.</p><p style="margin:0"><a href="https://growth.example.test/u/preview" class="gw-footer-link" style="color:#5E584F;text-decoration:underline">Unsubscribe</a></p></td></tr>
+        </table>
+        <!--[if mso]></td></tr></table><![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>",
+  "text": "Hello Nina,
+
+[Why you are writing, in a sentence.]
+
+[What you want the reader to know. Keep each paragraph to one thought.]
+
+[What, if anything, you would like them to do, and by when.]
+
+Thank you for reading,
+
+[Your name]
+[Your role], [your company]
+
+--
+Larkmoor Supply Co.
+4 Quay Street
+Bristol BS1 4DJ
+United Kingdom
+
+You are getting this email because you signed up for news from us.
+Unsubscribe: https://growth.example.test/u/preview
+",
+}
+`;
+
+exports[`(a) what each block and each starter renders to > the Welcome starter 1`] = `
+{
+  "html": "<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no">
+<title>[What they will get, in a few words]</title>
+<style>@media (max-width:480px){.gw-card{padding:28px 22px !important}.gw-col{display:block !important;max-width:100% !important}.gw-colpad{padding:0 0 18px 0 !important}.gw-colpad-end{padding:0 !important}.gw-h1{font-size:24px !important}}@media (prefers-color-scheme:dark){.gw-ground{background:#110F0D !important}.gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}.gw-link{color:#91BAA5 !important}.gw-muted{color:#A8A6A2 !important}.gw-rule{border-color:#45423D !important}.gw-footer,.gw-footer-link{color:#9F9D99 !important}}[data-ogsc] .gw-ground{background:#110F0D !important}[data-ogsc] .gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}[data-ogsc] .gw-link{color:#91BAA5 !important}[data-ogsc] .gw-muted{color:#A8A6A2 !important}[data-ogsc] .gw-rule{border-color:#45423D !important}[data-ogsc] .gw-footer,[data-ogsc] .gw-footer-link{color:#9F9D99 !important}</style>
+</head>
+<body class="gw-ground" style="margin:0;padding:0;background:#FAF8F5;color:#221F1A;-webkit-text-size-adjust:100%">
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all">[What they will get, in a few words]</div>
+  <table role="presentation" class="gw-ground" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#FAF8F5" style="background:#FAF8F5">
+    <tr>
+      <td align="center" style="padding:28px 12px">
+        <!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600"><tr><td><![endif]-->
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="max-width:600px;width:100%">
+          <tr><td class="gw-card" style="background:#FFFFFF;border:1px solid #E6E1D8;border-radius:12px;padding:36px 40px;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="left" style="padding:0 0 18px;text-align:left"><h1 class="gw-h1" style="margin:0;font-family:Sora,-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:28px;line-height:1.3;font-weight:700;letter-spacing:-0.01em">Welcome to [your company]</h1></td></tr>
+<tr><td align="left" style="padding:0 0 18px;text-align:left"><p style="margin:0 0 14px">Hello Nina,</p><p style="margin:0 0 0px">Thank you for signing up for [what they signed up for].</p></td></tr>
+<tr><td align="left" style="padding:0 0 18px;text-align:left"><p style="margin:0 0 14px"><strong>What to expect</strong></p><ul style="margin:0 0 0px;padding:0 0 0 24px"><li style="margin:0 0 6px">[What you will send them]</li><li style="margin:0 0 6px">[How often, such as once a month]</li><li style="margin:0 0 6px">[What they will never get from you]</li></ul></td></tr>
+<tr><td align="left" style="padding:0 0 18px;text-align:left"><p style="margin:0 0 0px">[The first thing most people look at]</p></td></tr>
+<tr><td align="left" style="padding:0 0 0px;text-align:left"><p style="margin:0 0 14px">Questions? Reply to this email, or write to [who to write to].</p><p style="margin:0 0 0px">[Your name], [your company]</p></td></tr></table></td></tr>
+<tr><td class="gw-footer" align="center" style="padding:26px 28px 4px;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;color:#5E584F;text-align:center"><p style="margin:0 0 10px"><strong>Larkmoor Supply Co.</strong><br>4 Quay Street<br>Bristol BS1 4DJ<br>United Kingdom</p><p style="margin:0 0 10px">You are getting this email because you signed up for news from us.</p><p style="margin:0"><a href="https://growth.example.test/u/preview" class="gw-footer-link" style="color:#5E584F;text-decoration:underline">Unsubscribe</a></p></td></tr>
+        </table>
+        <!--[if mso]></td></tr></table><![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>",
+  "text": "Welcome to [your company]
+
+Hello Nina,
+
+Thank you for signing up for [what they signed up for].
+
+What to expect
+
+- [What you will send them]
+- [How often, such as once a month]
+- [What they will never get from you]
+
+[The first thing most people look at]
+
+Questions? Reply to this email, or write to [who to write to].
+
+[Your name], [your company]
+
+--
+Larkmoor Supply Co.
+4 Quay Street
+Bristol BS1 4DJ
+United Kingdom
+
+You are getting this email because you signed up for news from us.
+Unsubscribe: https://growth.example.test/u/preview
+",
+}
+`;
+
+exports[`(f) the survey block > a 0 to 10 and a 1 to 5 survey: each number links to the stand-in answer page with its score, named for a screen reader 1`] = `
+{
+  "html": "<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no">
+<title>Our spring range</title>
+<style>@media (max-width:480px){.gw-card{padding:28px 22px !important}.gw-col{display:block !important;max-width:100% !important}.gw-colpad{padding:0 0 18px 0 !important}.gw-colpad-end{padding:0 !important}.gw-h1{font-size:24px !important}.gw-scale-wide .gw-scale-cell{display:inline-block !important;width:16.66% !important;padding:0 2px 6px !important;box-sizing:border-box}}@media (prefers-color-scheme:dark){.gw-score{border-color:#45423D !important;color:#FAF8F5 !important}.gw-ground{background:#110F0D !important}.gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}.gw-link{color:#91BAA5 !important}.gw-muted{color:#A8A6A2 !important}.gw-rule{border-color:#45423D !important}.gw-footer,.gw-footer-link{color:#9F9D99 !important}}[data-ogsc] .gw-score{border-color:#45423D !important;color:#FAF8F5 !important}[data-ogsc] .gw-ground{background:#110F0D !important}[data-ogsc] .gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}[data-ogsc] .gw-link{color:#91BAA5 !important}[data-ogsc] .gw-muted{color:#A8A6A2 !important}[data-ogsc] .gw-rule{border-color:#45423D !important}[data-ogsc] .gw-footer,[data-ogsc] .gw-footer-link{color:#9F9D99 !important}</style>
+</head>
+<body class="gw-ground" style="margin:0;padding:0;background:#FAF8F5;color:#221F1A;-webkit-text-size-adjust:100%">
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all">Our spring range</div>
+  <table role="presentation" class="gw-ground" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#FAF8F5" style="background:#FAF8F5">
+    <tr>
+      <td align="center" style="padding:28px 12px">
+        <!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600"><tr><td><![endif]-->
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="max-width:600px;width:100%">
+          <tr><td class="gw-card" style="background:#FFFFFF;border:1px solid #E6E1D8;border-radius:12px;padding:36px 40px;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="left" style="padding:0 0 0px;text-align:left"><p style="margin:0 0 12px;font-weight:600;text-align:left">How likely are you to recommend Larkmoor Supply Co. to a friend or colleague?</p><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="gw-scale gw-scale-wide"><tr><td class="gw-scale-cell" align="center" width="9.09%" style="padding:0 2px"><a href="https://growth.example.test/f/preview?s=0" aria-label="0 of 10" class="gw-score" style="display:block;border:1px solid #E6E1D8;border-radius:6px;padding:10px 0;text-align:center;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;font-weight:600;line-height:1.2;text-decoration:none">0</a></td><td class="gw-scale-cell" align="center" width="9.09%" style="padding:0 2px"><a href="https://growth.example.test/f/preview?s=1" aria-label="1 of 10" class="gw-score" style="display:block;border:1px solid #E6E1D8;border-radius:6px;padding:10px 0;text-align:center;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;font-weight:600;line-height:1.2;text-decoration:none">1</a></td><td class="gw-scale-cell" align="center" width="9.09%" style="padding:0 2px"><a href="https://growth.example.test/f/preview?s=2" aria-label="2 of 10" class="gw-score" style="display:block;border:1px solid #E6E1D8;border-radius:6px;padding:10px 0;text-align:center;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;font-weight:600;line-height:1.2;text-decoration:none">2</a></td><td class="gw-scale-cell" align="center" width="9.09%" style="padding:0 2px"><a href="https://growth.example.test/f/preview?s=3" aria-label="3 of 10" class="gw-score" style="display:block;border:1px solid #E6E1D8;border-radius:6px;padding:10px 0;text-align:center;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;font-weight:600;line-height:1.2;text-decoration:none">3</a></td><td class="gw-scale-cell" align="center" width="9.09%" style="padding:0 2px"><a href="https://growth.example.test/f/preview?s=4" aria-label="4 of 10" class="gw-score" style="display:block;border:1px solid #E6E1D8;border-radius:6px;padding:10px 0;text-align:center;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;font-weight:600;line-height:1.2;text-decoration:none">4</a></td><td class="gw-scale-cell" align="center" width="9.09%" style="padding:0 2px"><a href="https://growth.example.test/f/preview?s=5" aria-label="5 of 10" class="gw-score" style="display:block;border:1px solid #E6E1D8;border-radius:6px;padding:10px 0;text-align:center;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;font-weight:600;line-height:1.2;text-decoration:none">5</a></td><td class="gw-scale-cell" align="center" width="9.09%" style="padding:0 2px"><a href="https://growth.example.test/f/preview?s=6" aria-label="6 of 10" class="gw-score" style="display:block;border:1px solid #E6E1D8;border-radius:6px;padding:10px 0;text-align:center;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;font-weight:600;line-height:1.2;text-decoration:none">6</a></td><td class="gw-scale-cell" align="center" width="9.09%" style="padding:0 2px"><a href="https://growth.example.test/f/preview?s=7" aria-label="7 of 10" class="gw-score" style="display:block;border:1px solid #E6E1D8;border-radius:6px;padding:10px 0;text-align:center;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;font-weight:600;line-height:1.2;text-decoration:none">7</a></td><td class="gw-scale-cell" align="center" width="9.09%" style="padding:0 2px"><a href="https://growth.example.test/f/preview?s=8" aria-label="8 of 10" class="gw-score" style="display:block;border:1px solid #E6E1D8;border-radius:6px;padding:10px 0;text-align:center;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;font-weight:600;line-height:1.2;text-decoration:none">8</a></td><td class="gw-scale-cell" align="center" width="9.09%" style="padding:0 2px"><a href="https://growth.example.test/f/preview?s=9" aria-label="9 of 10" class="gw-score" style="display:block;border:1px solid #E6E1D8;border-radius:6px;padding:10px 0;text-align:center;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;font-weight:600;line-height:1.2;text-decoration:none">9</a></td><td class="gw-scale-cell" align="center" width="9.09%" style="padding:0 2px"><a href="https://growth.example.test/f/preview?s=10" aria-label="10 of 10" class="gw-score" style="display:block;border:1px solid #E6E1D8;border-radius:6px;padding:10px 0;text-align:center;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;font-weight:600;line-height:1.2;text-decoration:none">10</a></td></tr></table><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td class="gw-muted" align="left" style="padding:8px 2px 0;font-size:14px;line-height:1.4;color:#5E584F;text-align:left">Not at all likely</td><td class="gw-muted" align="right" style="padding:8px 2px 0;font-size:14px;line-height:1.4;color:#5E584F;text-align:right">Extremely likely</td></tr></table></td></tr></table></td></tr>
+<tr><td class="gw-footer" align="center" style="padding:26px 28px 4px;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;color:#5E584F;text-align:center"><p style="margin:0 0 10px"><strong>Larkmoor Supply Co.</strong><br>4 Quay Street<br>Bristol BS1 4DJ<br>United Kingdom</p><p style="margin:0 0 10px">You are getting this email because you signed up for news from us.</p><p style="margin:0"><a href="https://growth.example.test/u/preview" class="gw-footer-link" style="color:#5E584F;text-decoration:underline">Unsubscribe</a></p></td></tr>
+        </table>
+        <!--[if mso]></td></tr></table><![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>",
+  "text": "How likely are you to recommend Larkmoor Supply Co. to a friend or colleague?
+(0 means not at all likely, 10 means extremely likely)
+Answer here: https://growth.example.test/f/preview
+
+--
+Larkmoor Supply Co.
+4 Quay Street
+Bristol BS1 4DJ
+United Kingdom
+
+You are getting this email because you signed up for news from us.
+Unsubscribe: https://growth.example.test/u/preview
+",
+}
+`;
+
+exports[`(f) the survey block > a 0 to 10 and a 1 to 5 survey: each number links to the stand-in answer page with its score, named for a screen reader 2`] = `
+{
+  "html": "<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no">
+<title>Our spring range</title>
+<style>@media (max-width:480px){.gw-card{padding:28px 22px !important}.gw-col{display:block !important;max-width:100% !important}.gw-colpad{padding:0 0 18px 0 !important}.gw-colpad-end{padding:0 !important}.gw-h1{font-size:24px !important}.gw-scale-wide .gw-scale-cell{display:inline-block !important;width:16.66% !important;padding:0 2px 6px !important;box-sizing:border-box}}@media (prefers-color-scheme:dark){.gw-score{border-color:#45423D !important;color:#FAF8F5 !important}.gw-ground{background:#110F0D !important}.gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}.gw-link{color:#91BAA5 !important}.gw-muted{color:#A8A6A2 !important}.gw-rule{border-color:#45423D !important}.gw-footer,.gw-footer-link{color:#9F9D99 !important}}[data-ogsc] .gw-score{border-color:#45423D !important;color:#FAF8F5 !important}[data-ogsc] .gw-ground{background:#110F0D !important}[data-ogsc] .gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}[data-ogsc] .gw-link{color:#91BAA5 !important}[data-ogsc] .gw-muted{color:#A8A6A2 !important}[data-ogsc] .gw-rule{border-color:#45423D !important}[data-ogsc] .gw-footer,[data-ogsc] .gw-footer-link{color:#9F9D99 !important}</style>
+</head>
+<body class="gw-ground" style="margin:0;padding:0;background:#FAF8F5;color:#221F1A;-webkit-text-size-adjust:100%">
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all">Our spring range</div>
+  <table role="presentation" class="gw-ground" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#FAF8F5" style="background:#FAF8F5">
+    <tr>
+      <td align="center" style="padding:28px 12px">
+        <!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600"><tr><td><![endif]-->
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="max-width:600px;width:100%">
+          <tr><td class="gw-card" style="background:#FFFFFF;border:1px solid #E6E1D8;border-radius:12px;padding:36px 40px;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="left" style="padding:0 0 0px;text-align:left"><p style="margin:0 0 12px;font-weight:600;text-align:left">How happy are you with your delivery?</p><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="gw-scale"><tr><td class="gw-scale-cell" align="center" width="20.00%" style="padding:0 2px"><a href="https://growth.example.test/f/preview?s=1" aria-label="1 of 5" class="gw-score" style="display:block;border:1px solid #E6E1D8;border-radius:6px;padding:10px 0;text-align:center;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;font-weight:600;line-height:1.2;text-decoration:none">1</a></td><td class="gw-scale-cell" align="center" width="20.00%" style="padding:0 2px"><a href="https://growth.example.test/f/preview?s=2" aria-label="2 of 5" class="gw-score" style="display:block;border:1px solid #E6E1D8;border-radius:6px;padding:10px 0;text-align:center;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;font-weight:600;line-height:1.2;text-decoration:none">2</a></td><td class="gw-scale-cell" align="center" width="20.00%" style="padding:0 2px"><a href="https://growth.example.test/f/preview?s=3" aria-label="3 of 5" class="gw-score" style="display:block;border:1px solid #E6E1D8;border-radius:6px;padding:10px 0;text-align:center;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;font-weight:600;line-height:1.2;text-decoration:none">3</a></td><td class="gw-scale-cell" align="center" width="20.00%" style="padding:0 2px"><a href="https://growth.example.test/f/preview?s=4" aria-label="4 of 5" class="gw-score" style="display:block;border:1px solid #E6E1D8;border-radius:6px;padding:10px 0;text-align:center;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;font-weight:600;line-height:1.2;text-decoration:none">4</a></td><td class="gw-scale-cell" align="center" width="20.00%" style="padding:0 2px"><a href="https://growth.example.test/f/preview?s=5" aria-label="5 of 5" class="gw-score" style="display:block;border:1px solid #E6E1D8;border-radius:6px;padding:10px 0;text-align:center;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;font-weight:600;line-height:1.2;text-decoration:none">5</a></td></tr></table><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td class="gw-muted" align="left" style="padding:8px 2px 0;font-size:14px;line-height:1.4;color:#5E584F;text-align:left">Very unhappy</td><td class="gw-muted" align="right" style="padding:8px 2px 0;font-size:14px;line-height:1.4;color:#5E584F;text-align:right">Very happy</td></tr></table></td></tr></table></td></tr>
+<tr><td class="gw-footer" align="center" style="padding:26px 28px 4px;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;color:#5E584F;text-align:center"><p style="margin:0 0 10px"><strong>Larkmoor Supply Co.</strong><br>4 Quay Street<br>Bristol BS1 4DJ<br>United Kingdom</p><p style="margin:0 0 10px">You are getting this email because you signed up for news from us.</p><p style="margin:0"><a href="https://growth.example.test/u/preview" class="gw-footer-link" style="color:#5E584F;text-decoration:underline">Unsubscribe</a></p></td></tr>
+        </table>
+        <!--[if mso]></td></tr></table><![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>",
+  "text": "How happy are you with your delivery?
+(1 means very unhappy, 5 means very happy)
+Answer here: https://growth.example.test/f/preview
+
+--
+Larkmoor Supply Co.
+4 Quay Street
+Bristol BS1 4DJ
+United Kingdom
+
+You are getting this email because you signed up for news from us.
+Unsubscribe: https://growth.example.test/u/preview
+",
+}
+`;
+
+exports[`(j) blocks by condition > draws a reader for whom a condition holds 1`] = `
+{
+  "html": "<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no">
+<title>Spring</title>
+<style>@media (max-width:480px){.gw-card{padding:28px 22px !important}.gw-col{display:block !important;max-width:100% !important}.gw-colpad{padding:0 0 18px 0 !important}.gw-colpad-end{padding:0 !important}.gw-h1{font-size:24px !important}}@media (prefers-color-scheme:dark){.gw-ground{background:#110F0D !important}.gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}.gw-link{color:#91BAA5 !important}.gw-muted{color:#A8A6A2 !important}.gw-rule{border-color:#45423D !important}.gw-footer,.gw-footer-link{color:#9F9D99 !important}}[data-ogsc] .gw-ground{background:#110F0D !important}[data-ogsc] .gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}[data-ogsc] .gw-link{color:#91BAA5 !important}[data-ogsc] .gw-muted{color:#A8A6A2 !important}[data-ogsc] .gw-rule{border-color:#45423D !important}[data-ogsc] .gw-footer,[data-ogsc] .gw-footer-link{color:#9F9D99 !important}</style>
+</head>
+<body class="gw-ground" style="margin:0;padding:0;background:#FAF8F5;color:#221F1A;-webkit-text-size-adjust:100%">
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all">Spring</div>
+  <table role="presentation" class="gw-ground" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#FAF8F5" style="background:#FAF8F5">
+    <tr>
+      <td align="center" style="padding:28px 12px">
+        <!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600"><tr><td><![endif]-->
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="max-width:600px;width:100%">
+          <tr><td class="gw-card" style="background:#FFFFFF;border:1px solid #E6E1D8;border-radius:12px;padding:36px 40px;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="left" style="padding:0 0 18px;text-align:left"><h1 class="gw-h1" style="margin:0;font-family:Sora,-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:28px;line-height:1.3;font-weight:700;letter-spacing:-0.01em">Spring at the trade counter</h1></td></tr>
+<tr><td align="left" style="padding:0 0 18px;text-align:left"><p style="margin:0 0 0px">Trade counter offer: 10% off racking this month.</p></td></tr>
+<tr><td align="left" style="padding:0 0 0px;text-align:left"><p style="margin:0 0 0px">Thank you for reading this one.</p></td></tr></table></td></tr>
+<tr><td class="gw-footer" align="center" style="padding:26px 28px 4px;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;color:#5E584F;text-align:center"><p style="margin:0 0 10px"><strong>Larkmoor Supply Co.</strong><br>4 Quay Street<br>Bristol BS1 4DJ<br>United Kingdom</p><p style="margin:0 0 10px">You are getting this email because you signed up for news from us.</p><p style="margin:0"><a href="https://growth.example.test/u/preview" class="gw-footer-link" style="color:#5E584F;text-decoration:underline">Unsubscribe</a></p></td></tr>
+        </table>
+        <!--[if mso]></td></tr></table><![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>",
+  "text": "Spring at the trade counter
+
+Trade counter offer: 10% off racking this month.
+
+Thank you for reading this one.
+
+--
+Larkmoor Supply Co.
+4 Quay Street
+Bristol BS1 4DJ
+United Kingdom
+
+You are getting this email because you signed up for news from us.
+Unsubscribe: https://growth.example.test/u/preview
+",
+}
+`;
+
+exports[`(j) blocks by condition > draws a reader who matches no condition when told nothing 1`] = `
+{
+  "html": "<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no">
+<title>Spring</title>
+<style>@media (max-width:480px){.gw-card{padding:28px 22px !important}.gw-col{display:block !important;max-width:100% !important}.gw-colpad{padding:0 0 18px 0 !important}.gw-colpad-end{padding:0 !important}.gw-h1{font-size:24px !important}}@media (prefers-color-scheme:dark){.gw-ground{background:#110F0D !important}.gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}.gw-link{color:#91BAA5 !important}.gw-muted{color:#A8A6A2 !important}.gw-rule{border-color:#45423D !important}.gw-footer,.gw-footer-link{color:#9F9D99 !important}}[data-ogsc] .gw-ground{background:#110F0D !important}[data-ogsc] .gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}[data-ogsc] .gw-link{color:#91BAA5 !important}[data-ogsc] .gw-muted{color:#A8A6A2 !important}[data-ogsc] .gw-rule{border-color:#45423D !important}[data-ogsc] .gw-footer,[data-ogsc] .gw-footer-link{color:#9F9D99 !important}</style>
+</head>
+<body class="gw-ground" style="margin:0;padding:0;background:#FAF8F5;color:#221F1A;-webkit-text-size-adjust:100%">
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all">Spring</div>
+  <table role="presentation" class="gw-ground" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#FAF8F5" style="background:#FAF8F5">
+    <tr>
+      <td align="center" style="padding:28px 12px">
+        <!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600"><tr><td><![endif]-->
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="max-width:600px;width:100%">
+          <tr><td class="gw-card" style="background:#FFFFFF;border:1px solid #E6E1D8;border-radius:12px;padding:36px 40px;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="left" style="padding:0 0 18px;text-align:left"><h1 class="gw-h1" style="margin:0;font-family:Sora,-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:28px;line-height:1.3;font-weight:700;letter-spacing:-0.01em">Spring at the trade counter</h1></td></tr>
+<tr><td align="left" style="padding:0 0 18px;text-align:left"><p style="margin:0 0 0px">Book a free site survey.</p></td></tr>
+<tr><td align="left" style="padding:0 0 0px;text-align:left"><p style="margin:0 0 0px">Thank you for reading this one.</p></td></tr></table></td></tr>
+<tr><td class="gw-footer" align="center" style="padding:26px 28px 4px;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;color:#5E584F;text-align:center"><p style="margin:0 0 10px"><strong>Larkmoor Supply Co.</strong><br>4 Quay Street<br>Bristol BS1 4DJ<br>United Kingdom</p><p style="margin:0 0 10px">You are getting this email because you signed up for news from us.</p><p style="margin:0"><a href="https://growth.example.test/u/preview" class="gw-footer-link" style="color:#5E584F;text-decoration:underline">Unsubscribe</a></p></td></tr>
+        </table>
+        <!--[if mso]></td></tr></table><![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>",
+  "text": "Spring at the trade counter
+
+Book a free site survey.
+
+Thank you for reading this one.
+
+--
+Larkmoor Supply Co.
+4 Quay Street
+Bristol BS1 4DJ
+United Kingdom
+
+You are getting this email because you signed up for news from us.
+Unsubscribe: https://growth.example.test/u/preview
+",
+}
+`;
+
+exports[`(j) blocks by condition > draws every block for the checks 1`] = `
+{
+  "html": "<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no">
+<title>Spring</title>
+<style>@media (max-width:480px){.gw-card{padding:28px 22px !important}.gw-col{display:block !important;max-width:100% !important}.gw-colpad{padding:0 0 18px 0 !important}.gw-colpad-end{padding:0 !important}.gw-h1{font-size:24px !important}}@media (prefers-color-scheme:dark){.gw-ground{background:#110F0D !important}.gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}.gw-link{color:#91BAA5 !important}.gw-muted{color:#A8A6A2 !important}.gw-rule{border-color:#45423D !important}.gw-footer,.gw-footer-link{color:#9F9D99 !important}}[data-ogsc] .gw-ground{background:#110F0D !important}[data-ogsc] .gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}[data-ogsc] .gw-link{color:#91BAA5 !important}[data-ogsc] .gw-muted{color:#A8A6A2 !important}[data-ogsc] .gw-rule{border-color:#45423D !important}[data-ogsc] .gw-footer,[data-ogsc] .gw-footer-link{color:#9F9D99 !important}</style>
+</head>
+<body class="gw-ground" style="margin:0;padding:0;background:#FAF8F5;color:#221F1A;-webkit-text-size-adjust:100%">
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all">Spring</div>
+  <table role="presentation" class="gw-ground" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#FAF8F5" style="background:#FAF8F5">
+    <tr>
+      <td align="center" style="padding:28px 12px">
+        <!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600"><tr><td><![endif]-->
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="max-width:600px;width:100%">
+          <tr><td class="gw-card" style="background:#FFFFFF;border:1px solid #E6E1D8;border-radius:12px;padding:36px 40px;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="left" style="padding:0 0 18px;text-align:left"><h1 class="gw-h1" style="margin:0;font-family:Sora,-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:28px;line-height:1.3;font-weight:700;letter-spacing:-0.01em">Spring at the trade counter</h1></td></tr>
+<tr><td align="left" style="padding:0 0 18px;text-align:left"><p style="margin:0 0 0px">Trade counter offer: 10% off racking this month.</p></td></tr>
+<tr><td align="left" style="padding:0 0 18px;text-align:left"><p style="margin:0 0 0px">Book a free site survey.</p></td></tr>
+<tr><td align="left" style="padding:0 0 0px;text-align:left"><p style="margin:0 0 0px">Thank you for reading this one.</p></td></tr></table></td></tr>
+<tr><td class="gw-footer" align="center" style="padding:26px 28px 4px;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;color:#5E584F;text-align:center"><p style="margin:0 0 10px"><strong>Larkmoor Supply Co.</strong><br>4 Quay Street<br>Bristol BS1 4DJ<br>United Kingdom</p><p style="margin:0 0 10px">You are getting this email because you signed up for news from us.</p><p style="margin:0"><a href="https://growth.example.test/u/preview" class="gw-footer-link" style="color:#5E584F;text-decoration:underline">Unsubscribe</a></p></td></tr>
+        </table>
+        <!--[if mso]></td></tr></table><![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>",
+  "text": "Spring at the trade counter
+
+Trade counter offer: 10% off racking this month.
+
+Book a free site survey.
+
+Thank you for reading this one.
+
+--
+Larkmoor Supply Co.
+4 Quay Street
+Bristol BS1 4DJ
+United Kingdom
+
+You are getting this email because you signed up for news from us.
+Unsubscribe: https://growth.example.test/u/preview
+",
+}
+`;
+
+exports[`(j) blocks by condition > leaves out the email's only blocks in the archive's copy 1`] = `
+{
+  "html": "<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no">
+<title>Spring</title>
+<style>@media (max-width:480px){.gw-card{padding:28px 22px !important}.gw-col{display:block !important;max-width:100% !important}.gw-colpad{padding:0 0 18px 0 !important}.gw-colpad-end{padding:0 !important}.gw-h1{font-size:24px !important}}@media (prefers-color-scheme:dark){.gw-ground{background:#110F0D !important}.gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}.gw-link{color:#91BAA5 !important}.gw-muted{color:#A8A6A2 !important}.gw-rule{border-color:#45423D !important}.gw-footer,.gw-footer-link{color:#9F9D99 !important}}[data-ogsc] .gw-ground{background:#110F0D !important}[data-ogsc] .gw-card{background:#221F1A !important;border-color:#45423D !important;color:#FAF8F5 !important}[data-ogsc] .gw-link{color:#91BAA5 !important}[data-ogsc] .gw-muted{color:#A8A6A2 !important}[data-ogsc] .gw-rule{border-color:#45423D !important}[data-ogsc] .gw-footer,[data-ogsc] .gw-footer-link{color:#9F9D99 !important}</style>
+</head>
+<body class="gw-ground" style="margin:0;padding:0;background:#FAF8F5;color:#221F1A;-webkit-text-size-adjust:100%">
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all">Spring</div>
+  <table role="presentation" class="gw-ground" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#FAF8F5" style="background:#FAF8F5">
+    <tr>
+      <td align="center" style="padding:28px 12px">
+        <!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600"><tr><td><![endif]-->
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="max-width:600px;width:100%">
+          <tr><td class="gw-card" style="background:#FFFFFF;border:1px solid #E6E1D8;border-radius:12px;padding:36px 40px;color:#221F1A;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td align="left" style="padding:0 0 18px;text-align:left"><h1 class="gw-h1" style="margin:0;font-family:Sora,-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:28px;line-height:1.3;font-weight:700;letter-spacing:-0.01em">Spring at the trade counter</h1></td></tr>
+<tr><td align="left" style="padding:0 0 0px;text-align:left"><p style="margin:0 0 0px">Book a free site survey.</p></td></tr></table></td></tr>
+<tr><td class="gw-footer" align="center" style="padding:26px 28px 4px;font-family:'Source Sans 3',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;color:#5E584F;text-align:center"><p style="margin:0 0 10px"><strong>Larkmoor Supply Co.</strong><br>4 Quay Street<br>Bristol BS1 4DJ<br>United Kingdom</p><p style="margin:0 0 10px">You are getting this email because you signed up for news from us.</p><p style="margin:0"><a href="https://growth.example.test/u/preview" class="gw-footer-link" style="color:#5E584F;text-decoration:underline">Unsubscribe</a></p></td></tr>
+        </table>
+        <!--[if mso]></td></tr></table><![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>",
+  "text": "Spring at the trade counter
+
+Book a free site survey.
+
+--
+Larkmoor Supply Co.
+4 Quay Street
+Bristol BS1 4DJ
+United Kingdom
+
+You are getting this email because you signed up for news from us.
+Unsubscribe: https://growth.example.test/u/preview
+",
+}
+`;

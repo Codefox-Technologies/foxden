@@ -2,12 +2,7 @@ import { appForPrefix, isSuitePrefix } from "@codefox/shared/contracts/suite-gra
 import { routeUser, viewerOf } from "@/lib/auth/require";
 import { pickableRecords } from "@/lib/suite/links";
 
-/**
- * GET /api/suite/find?in=<fennec|arctic|corsac>&q=: what the editor's `[[` picker offers from one product, found
- * there as the writer (lib/suite/links.ts `pickableRecords`): at most 20 companies, contacts and deals, meetings,
- * or Corsac documents, each as the link the picker writes. Nothing where the product's links are not live. Never
- * cached.
- */
+/** Records are found in the product as the writer. Never cached. */
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 

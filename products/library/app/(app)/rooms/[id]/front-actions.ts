@@ -14,18 +14,13 @@ import { reorderContent } from "@/lib/rooms/whole";
 import { findPages, pickerSpaces } from "@/lib/rooms/picker";
 import { requireRoomManager } from "@/lib/rooms/rooms";
 
-/**
- * The front page, chosen on the room itself (components/rooms/editor/RoomEditor.tsx): Standard or Custom, which page the custom one
- * is, and the headings the standard list is grouped under. Each asks for its person itself; lib/rooms/front-page.ts
- * decides what they may do.
- */
+/** Each action asks for its person itself; lib/rooms/front-page.ts decides what they may do. */
 
 const refresh = (roomId: string) => {
   revalidatePath("/rooms");
   revalidatePath(`/rooms/${roomId}`, "layout");
 };
 
-/** Makes an item of the room its front page (Custom), or, with null, goes back to the list (Standard). */
 export async function setFrontPageAction(roomId: string, itemId: string | null): Promise<ActionState> {
   try {
     await setFrontPage(getDb(), viewerOf(await requireActionUser()), roomId, itemId);
@@ -36,7 +31,7 @@ export async function setFrontPageAction(roomId: string, itemId: string | null):
   }
 }
 
-export interface InteractivePage {
+interface InteractivePage {
   id: string;
   title: string;
   space: string;
@@ -46,7 +41,6 @@ export interface InteractivePage {
 
 export type InteractiveState = { ok: true; pages: InteractivePage[] } | { ok?: false; error: string };
 
-/** Interactive pages that can go in this room, by title: from the spaces it may show, with a saved version. */
 export async function findInteractivePagesAction(roomId: string, q: string): Promise<InteractiveState> {
   try {
     const viewer = viewerOf(await requireActionUser());
@@ -66,7 +60,6 @@ export async function findInteractivePagesAction(roomId: string, q: string): Pro
   }
 }
 
-/** Adds an interactive page to the room as its front page, published as any item is. */
 export async function addFrontPageAction(roomId: string, pageId: string): Promise<ActionState> {
   try {
     await addFrontPage(getDb(), viewerOf(await requireActionUser()), roomId, pageId);
@@ -77,7 +70,6 @@ export async function addFrontPageAction(roomId: string, pageId: string): Promis
   }
 }
 
-/** The headings the standard list is grouped under, one for each item named; blank is none. */
 export async function setSectionsAction(roomId: string, entries: Array<{ itemId: string; section: string }>): Promise<ActionState> {
   try {
     await setSections(getDb(), viewerOf(await requireActionUser()), roomId, entries);
@@ -88,11 +80,7 @@ export async function setSectionsAction(roomId: string, entries: Array<{ itemId:
   }
 }
 
-/**
- * The order and the headings the room's list now shows, saved together: what dragging a page from one section to
- * another changes (components/rooms/editor/RoomEditor.tsx). `order` is what `reorderItems` takes, or, with `whole`,
- * what `reorderContent` takes (whole spaces and folders that keep up, and the pages added alone).
- */
+/** `order` is what `reorderItems` takes, or, with `whole`, what `reorderContent` takes. */
 export async function arrangeAction(roomId: string, arrangement: { order: string[]; whole: boolean; sections: Array<{ itemId: string; section: string }> }): Promise<ActionState> {
   try {
     const viewer = viewerOf(await requireActionUser());
@@ -107,7 +95,6 @@ export async function arrangeAction(roomId: string, arrangement: { order: string
   }
 }
 
-/** A frame for an interactive page of the room, on the room's own page: for its managers (lib/rooms/frames.ts `editorFrame`). */
 export async function editorFrameAction(roomId: string, itemId: string): Promise<FrameAnswer> {
   try {
     return await editorFrame(getDb(), viewerOf(await requireActionUser()), roomId, itemId);
@@ -116,14 +103,13 @@ export async function editorFrameAction(roomId: string, itemId: string): Promise
   }
 }
 
-/** A frame that tried to leave, reported by the room's page: its version is flagged when the person can edit the page, as on the page's own screen. */
+/** The version is flagged only when the person can edit the page. */
 export async function editorReportFrameAction(roomId: string, token: string): Promise<void> {
   if (await reportFrame(getDb(), token, viewerOf(await requireActionUser()))) refresh(roomId);
 }
 
 export type FrontMadeState = ActionState<{ pageId?: string; dropped?: number; /** Saved as the room's draft front page: nobody outside sees it until it is used. */ waiting?: boolean }>;
 
-/** What a page made on a published room is told: it waits, and visitors see what they saw. */
 const WAITS = "Saved as a draft front page. People keep the front page they have until you use this one.";
 
 const made = (roomId: string, done: { pageId: string; dropped: number; waiting: boolean }, notice: string): FrontMadeState => {
@@ -131,7 +117,6 @@ const made = (roomId: string, done: { pageId: string; dropped: number; waiting: 
   return { ok: true, pageId: done.pageId, dropped: done.dropped, waiting: done.waiting, notice: done.waiting ? WAITS : notice };
 };
 
-/** The one step that puts a draft front page in front of the room's people (lib/rooms/front-design.ts `useFrontDraft`). */
 export async function useFrontDraftAction(roomId: string): Promise<ActionState> {
   try {
     await useFrontDraft(getDb(), viewerOf(await requireActionUser()), roomId);
@@ -142,7 +127,6 @@ export async function useFrontDraftAction(roomId: string): Promise<ActionState> 
   }
 }
 
-/** Lets the draft front page go: the room keeps the front page it has, and the page stays in the library. */
 export async function discardFrontDraftAction(roomId: string): Promise<ActionState> {
   try {
     await discardFrontDraft(getDb(), viewerOf(await requireActionUser()), roomId);
@@ -153,7 +137,6 @@ export async function discardFrontDraftAction(roomId: string): Promise<ActionSta
   }
 }
 
-/** A custom front page from HTML the owner uploaded or pasted (lib/rooms/front-design.ts). */
 export async function makeFrontPageAction(roomId: string, input: { title: string; html: string }): Promise<FrontMadeState> {
   try {
     const user = await requireActionUser();
@@ -165,7 +148,6 @@ export async function makeFrontPageAction(roomId: string, input: { title: string
 
 export type LayoutsState = { ok: true; layouts: FrontLayout[] } | { ok?: false; error: string };
 
-/** The company's saved layouts this room may start from. */
 export async function frontLayoutsAction(roomId: string): Promise<LayoutsState> {
   try {
     return { ok: true, layouts: await frontLayouts(getDb(), viewerOf(await requireActionUser()), roomId) };
@@ -174,7 +156,6 @@ export async function frontLayoutsAction(roomId: string): Promise<LayoutsState> 
   }
 }
 
-/** A copy of a saved layout as this room's front page. */
 export async function frontFromLayoutAction(roomId: string, templateId: string): Promise<FrontMadeState> {
   try {
     return made(roomId, await frontFromLayout(getDb(), viewerOf(await requireActionUser()), roomId, templateId), "A copy of that layout opens the room now.");
@@ -183,5 +164,3 @@ export async function frontFromLayoutAction(roomId: string, templateId: string):
   }
 }
 
-// "Design it with AI" is a route, not an action here: POST /api/rooms/:id/front-design, which can say it is still
-// working while the model writes (app/api/rooms/[id]/front-design/route.ts).

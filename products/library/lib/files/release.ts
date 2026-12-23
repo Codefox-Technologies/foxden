@@ -1,20 +1,13 @@
 /**
- * What a file version's scan came to, and an admin's release of one (design §5.4, §16.4; 0050).
- *
  * A file version is held at the boundaries (shared, put in a room, exported, read by an agent) while it is
- * flagged: from the moment it is made until the extractor reads it clean (lib/files/extract.ts). Two
- * different things keep it flagged after that, and every screen and tool now says which:
- * - **it holds a credential**: the scan found something shaped like one (or it is a PDF made of a page
- *   that did, lib/render/jobs.ts);
- * - **it is not scanned**: Vulpes could not read its text (too large, no text layer, a type with no text
- *   to read, or a reader that failed), so nobody knows what it holds. A picture or a film is never held
- *   for this (lib/files/types.ts `heldWhenNotScanned`): it has no text to hold a credential.
- *
- * An admin who has looked at it may release either, with a reason: the release clears the version's flag,
- * one of the two things a version may change after it is made, so every boundary opens at once; a row in
- * `version_releases` and an audit row (`version.released`) say who, when, why and what it was held for. A
- * person releases, on screen; an agent never does. Only a file: a doc's text is fixed by editing it.
+ * flagged: from the moment it is made until the extractor reads it clean. After that either it holds
+ * something shaped like a credential, or it is not scanned, so nobody knows what it holds; every screen
+ * says which. A picture or a film is never held for the second.
+ * An admin who has looked at it may release either, with a reason, which opens every boundary at once and
+ * is audited. A person releases, on screen; an agent never does. Only a file: a doc's text is fixed by
+ * editing it.
  */
+/** An admin releases a held version on screen, with a reason; an agent never does. A picture or a film is never held for not being scanned. */
 import { REDACTED } from "@codefox/shared/files/credentials.ts";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { getDb, type Db, type DbOrTx } from "@/lib/db/client";
@@ -26,26 +19,22 @@ import { newId } from "@/lib/ids";
 export const MAX_RELEASE_REASON = 500;
 
 export interface FileScan {
-  /** `pending` until the extractor has read it. */
   state: "pending" | "scanned" | "not-scanned";
-  /** Why it was not scanned, when it was not. */
   reason: NotScannedReason | null;
   /** Held at the boundaries now: flagged. */
   held: boolean;
   /** Held because it holds something shaped like a credential (as against unscanned or not yet scanned). */
   credential: boolean;
-  /** An admin's release, when one let it go. */
   released: { by: string; at: Date; reason: string; held: ReleaseHeld } | null;
 }
 
 /** A blob version's scan, from its flag and its row in `file_texts`. An artifact is scanned as it is saved, so its flag is a credential even before the extractor reads it. */
-export function scanOf(v: { kind: string; flagged: boolean; status: "scanned" | "not-scanned" | null; reason: NotScannedReason | null }, released: FileScan["released"] = null): FileScan {
+function scanOf(v: { kind: string; flagged: boolean; status: "scanned" | "not-scanned" | null; reason: NotScannedReason | null }, released: FileScan["released"] = null): FileScan {
   const state = v.status ?? "pending";
   const credential = v.flagged && state !== "not-scanned" && !(state === "pending" && v.kind === "file");
   return { state, reason: state === "not-scanned" ? v.reason : null, held: v.flagged, credential, released };
 }
 
-/** The scans of a page's file or artifact versions among `numbers`, by number (a doc's versions have none). */
 export async function fileScans(dbx: DbOrTx, organisationId: string, pageId: string, numbers: number[]): Promise<Map<number, FileScan>> {
   if (!numbers.length) return new Map();
   const rows = await dbx
@@ -77,10 +66,7 @@ export async function fileScans(dbx: DbOrTx, organisationId: string, pageId: str
   return out;
 }
 
-/**
- * The lines of a version's extracted text where a value was removed, at most `limit`, for an admin
- * deciding whether to release it: what the scanner took for a credential, with the value itself gone.
- */
+/** At most `limit`, with the value itself gone, for an admin deciding whether to release it. */
 export async function flaggedLines(dbx: DbOrTx, at: { organisationId: string; pageId: string; version: number }, limit = 5): Promise<Array<{ line: number; text: string }>> {
   const [row] = await dbx
     .select({ text: fileTexts.text })
@@ -102,10 +88,9 @@ export type ReleaseResult =
 
 const refused = (reason: Exclude<ReleaseResult, { ok: true }>["reason"], message: string): ReleaseResult => ({ ok: false, reason, message });
 
-/** An admin releases one version of a file page, with a reason, after looking at it. */
 export async function releaseFileVersion(input: { actorId: string; organisationId: string; pageId: string; version: number; reason: string }, db: Db = getDb()): Promise<ReleaseResult> {
   const reason = input.reason.replace(/\s+/g, " ").trim();
-  if (!reason) return refused("no-reason", "Say why it may leave Vulpes: the reason is kept with the release.");
+  if (!reason) return refused("no-reason", "Say why it may leave Documents: the reason is kept with the release.");
   if (reason.length > MAX_RELEASE_REASON) return refused("no-reason", `A reason is at most ${MAX_RELEASE_REASON} characters.`);
   const [admin] = await db
     .select({ id: users.id })
@@ -127,7 +112,7 @@ export async function releaseFileVersion(input: { actorId: string; organisationI
       .for("update", { of: versions });
     if (!v?.blobHash) return refused("not-found", `This file has no version ${input.version} to release.`);
     if (!v.flagged) return refused("not-held", `Version ${input.version} is not held back: there is nothing to release.`);
-    if (!v.status) return refused("pending", `Vulpes is still scanning version ${input.version}. Release it once the scan has finished, if it is still held.`);
+    if (!v.status) return refused("pending", `Version ${input.version} is still being scanned. Release it once the scan has finished, if it is still held.`);
     const held: ReleaseHeld = v.status === "not-scanned" ? "not-scanned" : "credential";
     await tx.update(versions).set({ credentialFlagged: false }).where(eq(versions.id, v.id));
     const release = { releasedBy: input.actorId, reason, held, releasedAt: new Date() };

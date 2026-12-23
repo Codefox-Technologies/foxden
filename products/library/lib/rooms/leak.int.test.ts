@@ -8,10 +8,10 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { and, count, eq, sql } from "drizzle-orm";
+import { and, count, eq, like, sql } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/lib/db/client";
-import { audit, gateAcceptances, invitees, notifications, pages, roomEvents, roomItems, roomPreviews, roomQuestions, rooms, versions, visits } from "@/lib/db/schema";
+import { audit, gateAcceptances, inboxNotices, invitees, pages, roomEvents, roomItems, roomPreviews, roomQuestions, rooms, versions, visits } from "@/lib/db/schema";
 import { roomActivityReport } from "./visits/report";
 import { roomCall } from "./visits/ingest";
 import { tokenHash, roomRedirect } from "./aliases";
@@ -30,7 +30,7 @@ import { volumeStore } from "@/lib/files/store";
 import { uploadDocImage } from "@/lib/files/upload";
 import { PNG_BYTES, seedArtifact } from "@/lib/test/artifacts";
 import { chunks, PNG } from "@/lib/test/pdf";
-import { asBefore0096, pdfVersion, seedRoomWorld, writeDoc, type RoomWorld } from "@/lib/test/rooms";
+import { asBefore0096, ownBrowser, pdfVersion, type RoomWorld, seedRoomWorld, writeDoc } from "@/lib/test/rooms";
 import { seedOrg, seedPerson, seedSpace } from "@/lib/test/shell-factories";
 import { planMove, moveToSpace } from "@/lib/write/move";
 import { pinnedPages } from "@/lib/write/pins";
@@ -43,11 +43,12 @@ import { acceptTermsAs } from "./gate/visit";
 import { addStep, setItemOpens } from "./gate/manage";
 import { answerDownload, answerItemFile } from "./http";
 import { invite } from "./invitees";
-import { addItem, removeItem, updateItem } from "./items";
+import { addToRoomView } from "./screens";
+import { addFromPage, addItem, removeItem, updateItem } from "./items";
 import { publishVersion } from "./publish";
 import { createRoom, deleteRoom, deletionSummary, listRooms, makeJoinLink, restoreRoom, roomById, roomFor, roomLinkAgain, roomsForPage, setRoomsMayShow, updateRoomSettings } from "./rooms";
 import { gateOptionsFor, openVisit } from "./visitor";
-import { roomContent } from "./whole";
+import { roomContent, setRoomKeepsUp } from "./whole";
 import { gateView, itemDecision } from "./gate/engine";
 
 // Mail set up (a join link asks a code by email); nothing here runs the lane, so nothing is sent.
@@ -76,17 +77,16 @@ beforeEach(async () => {
 });
 
 async function viewOf(itemId: string): Promise<ItemView> {
-  const v = await openVisit(db(), token, undefined);
+  const v = await openVisit(db(), token, await ownBrowser(token));
   if (!v) throw new Error("not open");
   const item = await itemById(db(), v.room, itemId);
   if (!item) throw new Error("no item");
   return itemView(db(), v.room, v.reader, item);
 }
 
-const fileOf = (itemId: string, t = token) => answerItemFile(db(), store, { token: t, cookie: undefined, itemId }, new Request("http://x/"));
+const fileOf = async (itemId: string, t = token) => answerItemFile(db(), store, { token: t, cookie: await ownBrowser(t), itemId }, new Request("http://x/"));
 const textOf = async (r: Response) => Buffer.from(await r.arrayBuffer()).toString("latin1");
 const grant = (pageId: string, versionId: string | null, subjectId: string, organisationId = w.org.id) => ({ organisationId, pageId, versionId, draftHtml: null, audience: { kind: "room" as const, subjectId }, base: "rooms" as const, mode: "scripts" as const, expiresAt: new Date(Date.now() + 60_000) });
-const inviteeId = async () => (await openVisit(db(), token, undefined))!.invitee.id;
 const versionId = async (pageId: string, number: number) => (await db().select({ id: versions.id }).from(versions).where(and(eq(versions.pageId, pageId), eq(versions.number, number))))[0]!.id;
 
 describe("gated items and locked cuts", () => {
@@ -111,7 +111,7 @@ describe("gated items and locked cuts", () => {
     expect("version" in (await viewOf(doc))).toBe(false);
     const art = await addItem(db(), w.owner, roomId, { pageId: w.artifact, version: "latest", gated: true });
     expect((await viewOf(art)).state).toBe("locked");
-    const v = await openVisit(db(), token, undefined);
+    const v = await openVisit(db(), token, await ownBrowser(token));
     expect(await roomFrame(db(), v!.room, v!.reader, (await itemById(db(), v!.room, art))!)).toEqual({ error: expect.any(String) });
     expect(await roomMayRead(db(), grant(w.artifact, await versionId(w.artifact, 1), v!.invitee.id))).toBe(false);
     const deck = await addItem(db(), w.owner, roomId, { pageId: w.deck, version: "latest", gated: true });
@@ -140,12 +140,12 @@ describe("each item opens after a step of its own (0044)", () => {
     await updateItem(db(), w.owner, deck, { title: "Deck", summary: "", slug: "deck", aliases: "", downloadAlias: "deck.pdf", downloadName: "Deck.pdf", downloads: true, watermark: false, print: true, gated: true, isHome: false });
     await setItemOpens(db(), w.owner, early, { stepId: one });
     for (const id of [deck, art]) await setItemOpens(db(), w.owner, id, { stepId: two });
-    const v = (await openVisit(db(), token, undefined))!;
+    const v = (await openVisit(db(), token, await ownBrowser(token)))!;
     expect((await acceptTermsAs(db(), { room: v.room, invitee: v.invitee, visit: null }, one, { name: v.invitee.name, agreed: true })).ok).toBe(true);
     expect(await viewOf(early)).toMatchObject({ state: "open", cut: "open" });
     expect(await viewOf(deck)).toMatchObject({ state: "locked" });
     expect((await fileOf(deck)).status).toBe(404);
-    expect((await answerDownload(db(), store, { token, cookie: undefined, name: "deck.pdf" }, new Request("http://x/"), true)).status).toBe(404);
+    expect((await answerDownload(db(), store, { token, cookie: await ownBrowser(token), name: "deck.pdf" }, new Request("http://x/"), true)).status).toBe(404);
     expect(await viewOf(art)).toMatchObject({ state: "locked" });
     expect(await roomFrame(db(), v.room, v.reader, (await itemById(db(), v.room, art))!)).toEqual({ error: expect.any(String) });
     expect(await roomMayRead(db(), grant(w.artifact, await versionId(w.artifact, 1), v.invitee.id))).toBe(false);
@@ -153,6 +153,40 @@ describe("each item opens after a step of its own (0044)", () => {
 });
 
 describe("versions not yet published, and other versions", () => {
+  it("reviews the version visitors get and refuses a change of room mode, version or audience", async () => {
+    const preview = async () => {
+      const view = await addToRoomView(db(), w.owner, w.doc);
+      if ("error" in view) throw new Error(view.error);
+      return { room: view.rooms.find((r) => r.id === roomId)!, version: view.followingVersion };
+    };
+    const add = (review: string, version: number) => addFromPage(db(), w.owner, roomId, { pageId: w.doc, version }, review);
+    const pinned = await preview();
+    expect(pinned.room).toMatchObject({ status: "live", access: "named", keepsUp: false, people: ["Willem de Klerk"] });
+    await setRoomKeepsUp(db(), w.owner, roomId, true);
+    await expect(add(pinned.room.review, 1)).rejects.toThrow("The room changed");
+    const following = await preview();
+    expect(following.version).toBe(1);
+    await save2(w.doc);
+    await expect(add(following.room.review, 1)).rejects.toThrow("version this room can show changed");
+    await invite(db(), w.owner, roomId, { name: "Another visitor", email: "reader@apex.test", send: false });
+    await expect(add(following.room.review, 2)).rejects.toThrow("The room changed");
+    const current = await preview();
+    expect(current.version).toBe(2);
+    expect(await add(current.room.review, current.version!)).toBe("live");
+    const items = await liveItems(db(), (await roomById(db(), roomId))!);
+    expect(items).toHaveLength(1);
+    const seen = await viewOf(items[0]!.id);
+    expect(seen.state === "open" && seen.version.number).toBe(current.version);
+  });
+
+  it("adds a page to a draft without promising publication", async () => {
+    const draft = await createRoom(db(), w.owner, { spaceId: w.space.id, name: "Draft", preset: "deal", preparedFor: null });
+    const room = (await roomsForPage(db(), w.owner, w.space.id)).find((r) => r.id === draft)!;
+    expect(room.status).toBe("draft");
+    expect(await addFromPage(db(), w.owner, draft, { pageId: w.doc, version: 1 }, room.review)).toBe("draft");
+    expect((await roomById(db(), draft))!.publishedAt).toBeNull();
+  });
+
   it("a page saved again shows its pinned version until the new one is published; then the new one, marked updated", async () => {
     const item = await addItem(db(), w.owner, roomId, { pageId: w.doc, version: 1 });
     await write({ organisationId: w.org.id, pageId: w.doc, userId: w.owner.id }, "# Working with us\n\nUNPUBLISHED-V2", { baseVersion: 1 });
@@ -175,7 +209,7 @@ describe("versions not yet published, and other versions", () => {
     const saved = await seedArtifact(w.owner, w.space.id, { title: "Deck", html: `<h1>Deck</h1><img src="big.png">`, files: [{ path: "big.png", bytes: BIG }] }, { store });
     const art = await addItem(db(), w.owner, roomId, { pageId: saved.pageId, version: 1 });
     await saveArtifact({ actor: { id: w.owner.id, kind: "person" }, viewer: w.owner, target: { pageId: saved.pageId, baseVersion: 1 }, html: `<h1>Deck v2</h1><img src="big.png"><img src="later.png">`, files: [{ path: "big.png", bytes: BIG }, { path: "later.png", bytes: LATER }], channel: "editor" }, { store });
-    const v = (await openVisit(db(), token, undefined))!;
+    const v = (await openVisit(db(), token, await ownBrowser(token)))!;
     const frame = await roomFrame(db(), v.room, v.reader, (await itemById(db(), v.room, art))!);
     if ("error" in frame) throw new Error(frame.error);
     const html = await (await serveFrame(db(), store, frame.token, "rooms", new Request(frame.src, { headers: { "sec-fetch-dest": "iframe" } }))).text();
@@ -213,13 +247,13 @@ describe("a visitor's report that an interactive page tried to leave its frame",
     const zia = tokenOf((await invite(db(), w.owner, roomId, { name: "Zia Mokoena", email: "zia@apex.test", send: false })).link);
     /** A frame of the item, served to whoever holds `t`, as their browser would then report it. */
     const servedTo = async (t: string) => {
-      const v = (await openVisit(db(), t, undefined))!;
+      const v = (await openVisit(db(), t, await ownBrowser(t)))!;
       const frame = await roomFrame(db(), v.room, v.reader, (await itemById(db(), v.room, art))!);
       if ("error" in frame) throw new Error(frame.error);
       await serveFrame(db(), store, frame.token, "rooms", new Request(frame.src, { headers: { "sec-fetch-dest": "iframe" } }));
       return frame;
     };
-    const notes = () => db().select().from(notifications).where(and(eq(notifications.organisationId, w.org.id), eq(notifications.kind, "frame.reported")));
+    const notes = () => db().select().from(inboxNotices).where(and(eq(inboxNotices.userId, w.owner.id), like(inboxNotices.title, "% may have tried to leave its frame")));
     const first = await servedTo(token);
     expect(first.mode).toBe("scripts");
     expect(await reportFrame(db(), first.token, null)).toBe(false);
@@ -231,7 +265,7 @@ describe("a visitor's report that an interactive page tried to leave its frame",
     expect(rows.every((r) => r.actorId === null && r.detail.audience === "room" && r.detail.flagged === false)).toBe(true);
     const told = await notes();
     expect(told).toHaveLength(1);
-    expect(told[0]).toMatchObject({ userId: w.owner.id, roomId });
+    expect(told[0]).toMatchObject({ userId: w.owner.id, topic: "other", href: `/rooms/${roomId}` });
     // Nothing changed for anyone: the next frame, for either visitor, still runs its scripts.
     expect((await servedTo(zia)).mode).toBe("scripts");
     expect((await servedTo(token)).mode).toBe("scripts");
@@ -246,7 +280,7 @@ describe("withdrawn items", () => {
     const deck = await addItem(db(), w.owner, roomId, { pageId: w.deck, version: "latest" });
     await removeItem(db(), w.owner, deck);
     expect((await fileOf(deck)).status).toBe(404);
-    const v = (await openVisit(db(), token, undefined))!;
+    const v = (await openVisit(db(), token, await ownBrowser(token)))!;
     expect((await liveItems(db(), v.room)).map((i) => i.id)).not.toContain(deck);
   });
 
@@ -285,7 +319,7 @@ describe("other rooms, other organisations, and the space's other pages", () => 
     const theirs = await addItem(db(), w.owner, otherRoom, { pageId: w.deck, version: "latest" });
     const art = await addItem(db(), w.owner, otherRoom, { pageId: w.artifact, version: "latest" });
     expect((await fileOf(theirs)).status).toBe(404);
-    const v = (await openVisit(db(), token, undefined))!;
+    const v = (await openVisit(db(), token, await ownBrowser(token)))!;
     expect(await itemById(db(), v.room, art)).toBeNull();
     expect(await roomMayRead(db(), grant(w.artifact, await versionId(w.artifact, 1), v.invitee.id))).toBe(false);
     // The same artifact, published to the invitee's own room: now their frame may read it.
@@ -358,7 +392,7 @@ describe("other rooms, other organisations, and the space's other pages", () => 
 
   it("the space's other pages are not reachable through the room, and the client's internal material cannot go in", async () => {
     await addItem(db(), w.owner, roomId, { pageId: w.doc, version: "latest" });
-    const v = (await openVisit(db(), token, undefined))!;
+    const v = (await openVisit(db(), token, await ownBrowser(token)))!;
     // The deck is in the space but not in the room: no item names it, no frame grant reaches the artifact.
     expect((await liveItems(db(), v.room)).map((i) => i.pageId)).toEqual([w.doc]);
     expect(await roomMayRead(db(), grant(w.artifact, await versionId(w.artifact, 1), v.invitee.id))).toBe(false);
@@ -396,7 +430,7 @@ describe("an address that names nothing in the room", () => {
     const slugOf = async (id: string) => (await db().select({ slug: roomItems.slug }).from(roomItems).where(eq(roomItems.id, id)))[0]!.slug;
     const [goneSlug, theirSlug] = [await slugOf(gone), await slugOf(theirs)];
     await removeItem(db(), w.owner, gone);
-    const v = (await openVisit(db(), token, undefined))!;
+    const v = (await openVisit(db(), token, await ownBrowser(token)))!;
     // What the visitor's page asks (app/(outside)/r/[token]/doc/[slug]): each of these is nothing, the same nothing,
     // so the page says "not in this room" for all three and nothing of what is elsewhere.
     expect(await itemBySlug(db(), v.room, await slugOf(mine))).toMatchObject({ id: mine });
@@ -419,8 +453,8 @@ describe("an item's names", () => {
   });
 });
 
-const call = (c: "open" | "beat" | "ask", t: string, body: Record<string, unknown> = {}) =>
-  roomCall(db(), c, { token: t, cookie: undefined, contentType: "application/json", body: JSON.stringify(body), userAgent: "Mozilla/5.0 Safari/605.1.15" });
+const call = async (c: "open" | "beat" | "ask", t: string, body: Record<string, unknown> = {}) =>
+  roomCall(db(), c, { token: t, cookie: await ownBrowser(t), contentType: "application/json", body: JSON.stringify(body), userAgent: "Mozilla/5.0 Safari/605.1.15" });
 const tokenOfLink = (link: string) => new URL(link).pathname.split("/").filter(Boolean).pop()!;
 const settingsFor = (over: Partial<Parameters<typeof updateRoomSettings>[3]> = {}) => ({ name: "Apex", preparedFor: "", contactEmail: "", expiresOn: "", verifyEveryVisit: false, allowedDomains: "apex.test", blockedDomains: "", selfInvite: true, retentionDays: "", ...over });
 
@@ -432,7 +466,7 @@ describe("a deleted room (0044)", () => {
     await updateItem(db(), w.owner, deck, { title: "Deck", summary: "", slug: "deck", aliases: "the-deck", downloadAlias: "deck.pdf", downloadName: "Deck.pdf", downloads: true, watermark: false, print: true, gated: false, isHome: false });
     await updateRoomSettings(db(), w.owner, roomId, settingsFor());
     const join = tokenOfLink(await makeJoinLink(db(), w.owner, roomId));
-    const v = (await openVisit(db(), token, undefined))!;
+    const v = (await openVisit(db(), token, await ownBrowser(token)))!;
     const preview = tokenOfLink((await previewLink(db(), w.owner, v.invitee.id)).link);
     await call("open", token, { item: doc });
     expect(await deletionSummary(db(), w.owner, roomId)).toEqual({ people: ["Willem de Klerk"], visits: 1 });
@@ -443,11 +477,11 @@ describe("a deleted room (0044)", () => {
     const before = await kept();
 
     await deleteRoom(db(), w.owner, roomId);
-    for (const t of [token, join, preview]) expect((await visitRoom(db(), t, undefined)).step, t).toBe("gone");
-    expect(await openVisit(db(), token, undefined)).toBeNull();
+    for (const t of [token, join, preview]) expect((await visitRoom(db(), t, await ownBrowser(t))).step, t).toBe("gone");
+    expect(await openVisit(db(), token, await ownBrowser(token))).toBeNull();
     expect(await call("open", token, { item: doc })).toMatchObject({ status: 404 });
     expect((await fileOf(deck)).status).toBe(404);
-    expect((await answerDownload(db(), store, { token, cookie: undefined, name: "deck.pdf" }, new Request("http://x/"), true)).status).toBe(404);
+    expect((await answerDownload(db(), store, { token, cookie: await ownBrowser(token), name: "deck.pdf" }, new Request("http://x/"), true)).status).toBe(404);
     // A frame already minted is refused at its next request: the frame and media routes ask again.
     expect(await roomMayRead(db(), grant(w.artifact, await versionId(w.artifact, 1), v.invitee.id))).toBe(false);
     // An old address, and a link without its slash: no redirect, so the 404 is the unknown link's own.
@@ -464,8 +498,8 @@ describe("a deleted room (0044)", () => {
     expect(await kept()).toEqual(before);
 
     await restoreRoom(db(), w.owner, roomId);
-    expect((await visitRoom(db(), token, undefined)).step).toBe("open");
-    expect((await visitRoom(db(), join, undefined)).step).toBe("join");
+    expect((await visitRoom(db(), token, await ownBrowser(token))).step).toBe("open");
+    expect((await visitRoom(db(), join, await ownBrowser(join))).step).toBe("join");
     expect(await roomRedirect(db(), `/r/${token}/doc/the-deck`, "")).toBe(`/r/${token}/doc/deck`);
     expect((await fileOf(deck)).status).toBe(200);
     expect(await roomMayRead(db(), grant(w.artifact, await versionId(w.artifact, 1), v.invitee.id))).toBe(true);
@@ -499,7 +533,7 @@ describe("a preview (0044)", () => {
     const p = tokenOfLink(made.link);
     expect(p).toHaveLength(43);
     expect((await db().select().from(roomPreviews).where(eq(roomPreviews.tokenHash, tokenHash(p))))[0]).toMatchObject({ roomId, inviteeId: willem.id, viewerId: w.owner.id });
-    const pv = await visitRoom(db(), p, undefined);
+    const pv = await visitRoom(db(), p, await ownBrowser(p));
     expect(pv).toMatchObject({ step: "open", invitee: { id: willem.id }, reader: { id: willem.id, email: willem.email }, preview: { expiresAt: made.expiresAt } });
     expect((await visitRoom(db(), token, undefined)).step).toBe("verify");
     if (pv.step !== "open") throw new Error(pv.step);
@@ -515,17 +549,22 @@ describe("a preview (0044)", () => {
     const before = await recorded();
     // The tracking calls, a question, a download, a file and a step of the gate.
     for (const c of ["open", "beat", "ask"] as const) expect(await call(c, p, { item: doc, body: "Is this recorded?", active: 15 }), c).toMatchObject({ status: 403 });
-    expect((await answerDownload(db(), store, { token: p, cookie: undefined, name: "deck.pdf" }, new Request("http://x/"), true)).status).toBe(200);
-    expect((await answerItemFile(db(), store, { token: p, cookie: undefined, itemId: deck }, new Request("http://x/?download=1"))).status).toBe(200);
+    expect((await answerDownload(db(), store, { token: p, cookie: await ownBrowser(p), name: "deck.pdf" }, new Request("http://x/"), true)).status).toBe(200);
+    expect((await answerItemFile(db(), store, { token: p, cookie: await ownBrowser(p), itemId: deck }, new Request("http://x/?download=1"))).status).toBe(200);
     expect(await acceptTermsAs(db(), { room: pv.room, invitee: pv.invitee, visit: null, preview: pv.preview }, step, { name: "Willem de Klerk", agreed: true })).toEqual({ ok: false, message: expect.any(String) });
     expect(await recorded()).toEqual(before);
 
     // Only the room's managers make one; a revoked invitee's is gone at once; past its half hour it is gone.
     const editor = await seedPerson(w.org, { name: "Eddie Editor" });
     await expect(previewLink(db(), editor, willem.id)).rejects.toThrow();
-    expect((await visitRoom(db(), p, undefined, new Date(made.expiresAt.getTime() + 1))).step).toBe("gone");
+    // Past it, the link says the preview has ended (Bastian), naming nothing of the room; a day on, a new
+    // preview clears it, and it is the 404 that says nothing.
+    const ended = await visitRoom(db(), p, await ownBrowser(p), new Date(made.expiresAt.getTime() + 1));
+    expect(ended).toEqual({ step: "gone", ended: true });
+    await previewLink(db(), w.owner, willem.id, new Date(made.expiresAt.getTime() + 86_400_000 + 1));
+    expect(await visitRoom(db(), p, await ownBrowser(p), new Date(made.expiresAt.getTime() + 86_400_000 + 2))).toEqual({ step: "gone" });
     await revokeInvitee(db(), w.owner, willem.id);
-    expect((await visitRoom(db(), p, undefined)).step).toBe("gone");
+    expect((await visitRoom(db(), p, await ownBrowser(p))).step).toBe("gone");
   });
 });
 
@@ -543,7 +582,7 @@ describe("a room previewed as a visitor (0046)", () => {
     const p = tokenOfLink(made.link);
     expect(p).toHaveLength(43);
     expect((await db().select().from(roomPreviews).where(eq(roomPreviews.tokenHash, tokenHash(p))))[0]).toMatchObject({ roomId, inviteeId: null, viewerId: w.owner.id });
-    const pv = await visitRoom(db(), p, undefined);
+    const pv = await visitRoom(db(), p, await ownBrowser(p));
     if (pv.step !== "open") throw new Error(pv.step);
     expect(pv.preview).toEqual({ expiresAt: made.expiresAt, as: null });
     expect(pv.invitee).toMatchObject({ name: "", email: "", roomId });
@@ -553,7 +592,7 @@ describe("a room previewed as a visitor (0046)", () => {
     expect(gate.current?.step.id).toBe(step);
     expect(itemDecision(gate, { opensAfterStepId: step }).open).toBe(false);
     expect((await itemView(db(), pv.room, pv.reader, (await itemById(db(), pv.room, doc))!)).state).toBe("open");
-    expect((await answerItemFile(db(), store, { token: p, cookie: undefined, itemId: deck }, new Request("http://x/?download=1"))).status).not.toBe(200);
+    expect((await answerItemFile(db(), store, { token: p, cookie: await ownBrowser(p), itemId: deck }, new Request("http://x/?download=1"))).status).not.toBe(200);
 
     const recorded = async () => ({
       people: (await db().select({ n: count() }).from(invitees).where(eq(invitees.roomId, roomId)))[0]!.n,
@@ -570,9 +609,9 @@ describe("a room previewed as a visitor (0046)", () => {
     // Only the room's managers make one; past its half hour, or once the room is deleted, it is gone.
     const editor = await seedPerson(w.org, { name: "Eddie Editor" });
     await expect(previewRoomLink(db(), editor, roomId)).rejects.toThrow();
-    expect((await visitRoom(db(), p, undefined, new Date(made.expiresAt.getTime() + 1))).step).toBe("gone");
+    expect((await visitRoom(db(), p, await ownBrowser(p), new Date(made.expiresAt.getTime() + 1))).step).toBe("gone");
     await deleteRoom(db(), w.owner, roomId);
-    expect((await visitRoom(db(), p, undefined)).step).toBe("gone");
+    expect((await visitRoom(db(), p, await ownBrowser(p))).step).toBe("gone");
   });
 });
 
@@ -583,7 +622,7 @@ describe("an interactive page in a visitor's preview (9 Nov 2026)", () => {
     const item = await addItem(db(), w.owner, room, { pageId: saved.pageId, version: 1 });
     await db().update(rooms).set({ held: true, preparedBy: w.owner.id, preparedAs: "draft" }).where(eq(rooms.id, room));
     const made = await previewRoomLink(db(), w.owner, room);
-    const pv = await visitRoom(db(), tokenOfLink(made.link), undefined);
+    const pv = await visitRoom(db(), tokenOfLink(made.link), await ownBrowser(tokenOfLink(made.link)));
     if (pv.step !== "open") throw new Error(pv.step);
     const frame = await roomFrame(db(), pv.room, pv.reader, (await itemById(db(), pv.room, item))!);
     if ("error" in frame) throw new Error(frame.error);

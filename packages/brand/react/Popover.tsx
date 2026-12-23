@@ -128,6 +128,8 @@ type TriggerProps = ComponentProps<"button"> & {
 function Trigger({ popup, asChild, children, onClick, onKeyDown, ref, ...props }: TriggerProps & { popup: "dialog" | "menu" }) {
   const { open, setOpen, triggerRef, contentId } = useFloat(popup === "menu" ? "MenuTrigger" : "PopoverTrigger");
   useImperativeHandle(ref, () => triggerRef.current as HTMLButtonElement);
+  // Held, not `disabled`: a menu whose choice is still working takes the focus back to its trigger.
+  const held = props["aria-disabled"] === true || props["aria-disabled"] === "true";
   const ours = {
     ...props,
     "aria-haspopup": popup,
@@ -135,11 +137,11 @@ function Trigger({ popup, asChild, children, onClick, onKeyDown, ref, ...props }
     "aria-controls": open ? contentId : undefined,
     onClick: (event: MouseEvent<HTMLButtonElement>) => {
       onClick?.(event);
-      if (!event.defaultPrevented) setOpen(!open);
+      if (!event.defaultPrevented && !held) setOpen(!open);
     },
     onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => {
       onKeyDown?.(event);
-      if (event.defaultPrevented || popup !== "menu") return;
+      if (event.defaultPrevented || held || popup !== "menu") return;
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
         opening.set(contentId, event.key === "ArrowUp" ? "last" : "first");
@@ -235,7 +237,7 @@ type ContentProps = ComponentProps<"div"> & Placement & {
 
 function hasMenuChoice(children: ReactNode): boolean {
   return Children.toArray(children).some(child => isValidElement<{ children?: ReactNode }>(child) &&
-    (child.type === MenuRadioGroup || child.type === MenuCheckboxItem || hasMenuChoice(child.props.children)));
+    (child.type === MenuRadioGroup || hasMenuChoice(child.props.children)));
 }
 
 /** How long a closed panel stays drawn: its exit (two-thirds of `--fx-motion`) plus slack. */
@@ -329,6 +331,9 @@ function Panel({
   useEffect(() => {
     const node = ref.current;
     if (!node || hidden) return;
+    // A panel with no name of its own is announced by its trigger's.
+    const from = state.triggerRef.current;
+    if (from && !node.hasAttribute("aria-label") && !node.hasAttribute("aria-labelledby")) node.setAttribute("aria-labelledby", (from.id ||= `${state.contentId}-trigger`));
     if (kind === "menu") {
       const list = items(node);
       const end = opening.get(state.contentId);
@@ -585,7 +590,12 @@ type ItemProps = Omit<ComponentProps<"button">, "onSelect"> & {
 
 /** Menu action or slotted link with disabled and destructive states. */
 export function MenuItem({ asChild, onSelect, disabled, tone, className, onClick, onKeyDown, children, ...props }: ItemProps) {
-  const { closeAll } = useFloat("MenuItem");
+  const { open, closeAll } = useFloat("MenuItem");
+  // Chosen once: the menu stays on screen while it leaves, and the second press of a double click would do it again.
+  const chosen = useRef(false);
+  useEffect(() => {
+    if (open) chosen.current = false;
+  }, [open]);
   const ours = {
     ...props,
     role: "menuitem",
@@ -594,10 +604,13 @@ export function MenuItem({ asChild, onSelect, disabled, tone, className, onClick
     "data-disabled": disabled ? "" : undefined,
     className: cx("fx-menu-item", tone === "danger" && "fx-menu-item-danger", className),
     onClick: (event: MouseEvent<HTMLElement>) => {
-      if (disabled) return event.preventDefault();
+      if (disabled || chosen.current) return event.preventDefault();
       onClick?.(event as MouseEvent<HTMLButtonElement>);
       onSelect?.(event);
-      if (!event.defaultPrevented || asChild) closeAll();
+      if (!event.defaultPrevented || asChild) {
+        chosen.current = true;
+        closeAll();
+      }
     },
     // A link does not activate on Space; a menu item must.
     onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
@@ -633,7 +646,7 @@ export function Tooltip({
   delay = 250,
   children,
 }: {
-  /** Supplementary hint, never the only accessible name for an action. */
+  /** Supplementary hint, never the only accessible name for an action. Null or empty shows nothing. */
   content: ReactNode;
   /** Preferred trigger side; defaults to top and may flip to fit. */
   side?: Side;
@@ -701,10 +714,12 @@ export function Tooltip({
     endGrace();
   }, []);
   useKeydown((event) => event.key === "Escape" && hide(), { enabled: open, inModal: true });
+  // Nothing to say (a caller whose words are already on screen passes none): no hint and no description.
+  const said = content != null && content !== false && content !== "";
 
   const trigger = slot(children, {
     ref: triggerRef,
-    "aria-describedby": open ? id : undefined,
+    "aria-describedby": open && said ? id : undefined,
     onPointerEnter: () => show(),
     onPointerLeave: leave,
     // The focused element, not the trigger: a trigger can wrap the control that takes focus (ViewSwitcher's
@@ -717,7 +732,7 @@ export function Tooltip({
   return (
     <>
       {trigger}
-      {open ? <TooltipPanel id={id} anchor={triggerRef} side={side} align={align} instant={instant}>{content}</TooltipPanel> : null}
+      {open && said ? <TooltipPanel id={id} anchor={triggerRef} side={side} align={align} instant={instant}>{content}</TooltipPanel> : null}
     </>
   );
 }
@@ -821,28 +836,6 @@ export function MenuRadioItem(props: ChoiceItemProps) {
   if (!group) throw new Error("<MenuRadioItem> must be inside <MenuRadioGroup>");
   return <MenuChoice {...props} disabled={props.disabled || group.disabled} role="menuitemradio" checked={group.value === props.value} change={() => group.select(props.value)} />;
 }
-export interface MenuCheckboxItemProps extends ChoiceItemProps {
-  /** Controlled checked state. */
-  checked?: boolean;
-  /** Initial uncontrolled checked state, restored on form reset; defaults to false. */
-  defaultChecked?: boolean;
-  /** Called with the next checked state after activation. */
-  onCheckedChange?: (checked: boolean) => void;
-}
-/** Independent menu choice with controlled or persistent uncontrolled state and optional form posting. */
-export function MenuCheckboxItem({ checked, defaultChecked = false, onCheckedChange, name, form, ...props }: MenuCheckboxItemProps) {
-  const { choice, setChoice, resetChoice } = useFloat("MenuCheckboxItem");
-  const key = `checkbox:${props.id ?? `${name ?? ""}:${props.value}`}`;
-  const initial = choice(key, defaultChecked) as boolean;
-  const current = checked ?? initial;
-  const input = useRef<HTMLInputElement>(null);
-  useMenuFormReset(input, () => { if (checked === undefined) resetChoice(key); });
-  return <><MenuChoice {...props} form={form} role="menuitemcheckbox" checked={current} change={() => {
-    if (checked === undefined) setChoice(key, !current);
-    onCheckedChange?.(!current);
-  }} />{name && <input ref={input} type="hidden" name={name} form={form} disabled={props.disabled || !current} value={props.value} />}</>;
-}
-
 /** Semantic divider between groups of menu actions. */
 export function MenuSeparator({ className, ...props }: ComponentProps<"div">) {
   return <div {...props} role="separator" className={cx("fx-menu-separator", className)} />;

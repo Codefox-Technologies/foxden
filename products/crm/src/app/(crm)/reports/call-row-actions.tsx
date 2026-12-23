@@ -9,13 +9,7 @@ import { RowActions } from "@brand/react/RowActions";
 import { deleteCallAction, updateCallAction } from "./actions";
 import { buttonClass, Select } from "@brand/react/controls";
 
-/**
- * A logged call's ⋯ menu: edit its outcome + notes (Bastian), or delete it.
- * Auto-logged CloudTalk calls default the outcome from the answer state, so
- * editing is how a rep corrects e.g. "call connected" → "meeting booked" and
- * tidies the notes after the fact. Any logged-in user may do either, so there
- * is no permission branch here.
- */
+/** Any signed-in user may do either, so there is no permission branch here. */
 export function CallRowActions({
   callId,
   outcome,
@@ -24,7 +18,6 @@ export function CallRowActions({
   label,
 }: {
   callId: string;
-  /** The instance's call outcomes, active ones in its order (Anselm). */
   outcomes: readonly { value: string; label: string }[];
   outcome: string | null;
   notes: string | null;

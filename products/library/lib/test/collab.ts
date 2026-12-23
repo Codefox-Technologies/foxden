@@ -1,11 +1,4 @@
-/**
- * What the collab service's tests share: tokens for a seeded page, Node clients running the real
- * provider over a fake IndexedDB, sockets that record what was sent and acknowledged or that can be
- * cut like a dropped network, and the checks every durability test ends with.
- */
 import "fake-indexeddb/auto";
-import { spawn, type ChildProcess } from "node:child_process";
-import path from "node:path";
 import { eq } from "drizzle-orm";
 import { IDBFactory } from "fake-indexeddb";
 import * as decoding from "lib0/decoding";
@@ -35,11 +28,9 @@ export function token(s: Pick<Seeded, "userId" | "organisationId" | "pageId">, o
   );
 }
 
-/** What one client's sockets sent and had acknowledged, update by update. */
-export interface Ledger {
+interface Ledger {
   sent: Uint8Array[];
   acked: Uint8Array[];
-  /** Milliseconds from each update's send to its acknowledgement. */
   latencies: number[];
 }
 
@@ -49,11 +40,10 @@ export interface Net {
   ledger: Ledger;
   open: Set<WebSocket>;
   cut(): void;
-  /** Updates sent on the open sockets and not yet acknowledged. */
   inFlight(): number;
 }
 
-export function net(): Net {
+function net(): Net {
   const n: Net = {
     down: false,
     ledger: { sent: [], acked: [], latencies: [] },
@@ -93,7 +83,7 @@ function socketClass(n: Net): typeof WebSocket {
       });
     }
     override send(data: string | ArrayBufferLike | Blob | ArrayBufferView): void {
-      const bytes = data as Uint8Array;
+      const bytes = data as Uint8Array<ArrayBuffer>;
       const d = decoding.createDecoder(bytes);
       if (decoding.readVarUint(d) === MSG.update) {
         const ackId = decoding.readVarUint(d);
@@ -112,7 +102,6 @@ export interface TestClient {
   idb: IDBFactory;
 }
 
-/** A browser on `url` for the seeded page: the real provider, its own fake IndexedDB, a test socket. */
 export function client(
   url: string,
   s: Pick<Seeded, "userId" | "organisationId" | "pageId">,
@@ -130,14 +119,12 @@ export function client(
   return { provider, net: n, idb };
 }
 
-/** Types one paragraph holding `marker`: the shape the editor's fragment has. */
 export function type(doc: Y.Doc, marker: string): void {
   const p = new Y.XmlElement("paragraph");
   p.insert(0, [new Y.XmlText(marker)]);
   doc.getXmlFragment(YDOC_FRAGMENT).push([p]);
 }
 
-/** Every paragraph's text, in order. */
 export function paragraphs(doc: Y.Doc): string[] {
   return doc
     .getXmlFragment(YDOC_FRAGMENT)
@@ -145,7 +132,6 @@ export function paragraphs(doc: Y.Doc): string[] {
     .map((el) => (el as Y.XmlElement).toArray().map((t) => (t as Y.XmlText).toString()).join(""));
 }
 
-/** The page's doc rebuilt from the database alone, as the next open would. */
 export async function storedDoc(pageId: string, db: Db = getDb()): Promise<Y.Doc> {
   const loaded = await loadDoc(db, pageId);
   const doc = new Y.Doc();
@@ -154,7 +140,6 @@ export async function storedDoc(pageId: string, db: Db = getDb()): Promise<Y.Doc
   return doc;
 }
 
-/** Whether `doc` holds everything in `update`. */
 export function holds(doc: Y.Doc, update: Uint8Array): boolean {
   return Y.snapshotContainsUpdate(Y.snapshot(doc), update);
 }
@@ -181,7 +166,6 @@ export async function duplicateStructs(pageId: string, db: Db = getDb()): Promis
   return dups;
 }
 
-/** Waits until every client is connected with nothing unacknowledged. */
 export async function allSaved(clients: TestClient[], ms = 20_000): Promise<void> {
   await until(() => clients.every((c) => c.provider.snapshot.status === "saved"), ms, `saved (${clients.map((c) => c.provider.snapshot.status).join(", ")})`);
 }
@@ -193,43 +177,6 @@ export async function startService(opts: Partial<CollabServiceOptions> & { port?
   const port = await service.listen(opts.port ?? 0, "127.0.0.1");
   service.serve();
   return { service, hooks, port, url: `ws://127.0.0.1:${port}/collab` };
-}
-
-/** Milliseconds at quantile `q` of `values`. */
-export function quantile(values: number[], q: number): number {
-  const sorted = values.slice().sort((a, b) => a - b);
-  return sorted.length ? Math.round(sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]! * 10) / 10 : 0;
-}
-
-const ROOT = path.resolve(__dirname, "../..");
-
-/** The collab service as production runs it: its own process (`node --import tsx collab/server.ts`), `env` over this one's. */
-export function spawnCollab(env: Record<string, string>): { child: ChildProcess; exited: Promise<void>; stderr: string[] } {
-  const stderr: string[] = [];
-  // One process, the server itself: the tsx CLI would run it in a child that a SIGKILL leaves behind.
-  const child = spawn(process.execPath, ["--import", "tsx", "collab/server.ts"], {
-    cwd: ROOT,
-    env: { ...process.env, COLLAB_APP_HEALTH_URL: "", ...env },
-    stdio: ["ignore", "ignore", "pipe"],
-  });
-  child.stderr!.on("data", (d: Buffer) => stderr.push(d.toString()));
-  const exited = new Promise<void>((r) => child.once("exit", () => r()));
-  return { child, exited, stderr };
-}
-
-/** Waits until the collab service on `port` answers its health check. */
-export async function collabUp(port: number, ms = 30_000): Promise<void> {
-  await until(
-    async () => {
-      try {
-        return (await fetch(`http://127.0.0.1:${port}/health`)).ok;
-      } catch {
-        return false;
-      }
-    },
-    ms,
-    "the collab service to come up",
-  );
 }
 
 /** Whether anything answers on `port`: false once a killed service is really gone. */

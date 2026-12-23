@@ -12,42 +12,11 @@ import { SettingsError, getSettings } from "./registry";
 import { renameLead } from "@/modules/leads/noun";
 import { OUTCOME_PHASES, type OutcomePhase, type OutcomeWords } from "@/modules/leads/call-outcomes";
 
-export { OPTION_ROLES, OPTION_ROLE_VALUES, type OptionRole } from "./option-roles";
-
 /**
- * Ordered option lists (Anselm: "an admin-editable ordered list for
- * stages, call outcomes and reasons"). Each list is rows of key, label,
- * position and active (migration 0136, which wrote the values the code used to
- * hold). The key is what records store and never changes; the label is what
- * people read. An inactive option is off every picker and stays on the records
- * that hold it.
- *
- * Edited where it is picked, through "Edit list…" beside the picker (admins),
- * and over MCP with `list_picklists` / `set_picklist_option`.
- *
- * The client record's document kinds and decision topics joined
- * (migration 0142, which wrote what a fresh instance offers). They go with the
- * documents module.
- *
- * The lead stages are a list here too (migration 0143), kept apart from the
- * picklists: each carries a role the rules read, and they are edited from the
- * Leads stage strip and over `list_lead_stages` / `set_lead_stage`.
- *
- * A partnership lead's status and a partner's kind joined (the
- * configuration plan's Day 4 PR 3, migration 0175), when they and the call
- * outcomes left their enums: each is edited beside its picker or strip, and
- * over the same two tools.
- *
- * The regions joined (PLAT-18, migration 0204): what the region
- * picker on every record's form offers. A region's key is its words as typed
- * ("South Africa"), never a slug, because records have always stored the words
- * and none is rewritten. A value not on the list stays on its record and shows
- * as stored. An empty list (a fresh install) leaves the field free text.
- *
- * A contact's language joined the same day (PLAT-15, migration 0205): it left
- * its enum for text held to this list by a foreign key, ar, fr and en kept as
- * keys so no sender breaks, edited beside the language field on a person's
- * page.
+ * The key is what records store and never changes; the label is what people read. An inactive option is
+ * off every picker and stays on the records that hold it. A region's key is its words as typed ("South
+ * Africa"), never a slug, because that is what records hold; an empty region list leaves the field free
+ * text. A contact's language is held to its list by a foreign key.
  */
 export const OPTION_LISTS = [
   "call_outcome",
@@ -57,37 +26,26 @@ export const OPTION_LISTS = [
   "decision_topic",
   "partner_lead_status",
   "partner_kind",
-  "acquisition_disposition",
   "outreach_channel",
   "region",
   "language",
 ] as const;
 export type OptionListName = (typeof OPTION_LISTS)[number];
 
-/** Why a prospect is dismissed (PART-18, migration 0192), left out while the acquisition module is off. */
-export const ACQUISITION_OPTION_LISTS: readonly OptionListName[] = ["acquisition_disposition"];
 
-/** The client record's two lists, which a tool or a page leaves out while the documents module is off. */
+/** Left out while the documents module is off. */
 export const DOCUMENT_OPTION_LISTS: readonly OptionListName[] = ["document_kind", "decision_topic"];
 
-/** The partners module's two lists, left out the same way while it is off. */
+/** Left out while the partners module is off. */
 export const PARTNER_OPTION_LISTS: readonly OptionListName[] = ["partner_lead_status", "partner_kind"];
 
 export const isOptionListName = (value: string): value is OptionListName =>
   (OPTION_LISTS as readonly string[]).includes(value);
 
-/**
- * Every list this module edits: the picklists, the lead stages and each
- * pipeline's milestone steps (`milestone_step:<pipelineId>`, PROC-08; edited
- * from an opportunity's Milestones box and `set_milestone_step`).
- */
 export type EditableList = OptionListName | "lead_stage" | `milestone_step:${string}` | `paper_kind:${string}`;
-/** A list's kind: its name, or `milestone_step` / `paper_kind` for any pipeline's. */
 export type ListKind = OptionListName | "lead_stage" | "milestone_step" | "paper_kind";
 
-/** A pipeline's milestone steps' list. */
 export const milestoneStepList = (pipelineId: string) => `milestone_step:${pipelineId}` as const;
-/** A pipeline's paper kinds' list (DEAL-01): the documents its deals send. */
 export const paperKindList = (pipelineId: string) => `paper_kind:${pipelineId}` as const;
 const PIPELINE_LISTS = ["milestone_step", "paper_kind"] as const;
 const kindOf = (list: EditableList): ListKind => PIPELINE_LISTS.find((k) => list.startsWith(`${k}:`)) ?? (list as ListKind);
@@ -98,7 +56,6 @@ const NOUN: Record<ListKind, string> = {
   lost_reason: "lost reason",
   document_kind: "document kind",
   decision_topic: "decision topic",
-  acquisition_disposition: "dismissal reason",
   outreach_channel: "channel",
   lead_stage: "lead stage",
   partner_lead_status: "partnership-lead status",
@@ -109,11 +66,7 @@ const NOUN: Record<ListKind, string> = {
   language: "language",
 };
 
-/**
- * Options a rule names by key, each with why: renamed and moved, never
- * archived. The company profile's kind is the one: one living
- * profile per company, drawn first on its page.
- */
+/** Options a rule names by key, each with why: renamed and moved, never archived. */
 const KEPT: Partial<Record<ListKind, Readonly<Record<string, string>>>> = {
   document_kind: { [PROFILE_KIND]: "the company profile's kind, which every company page draws first" },
 };
@@ -121,22 +74,22 @@ const KEPT: Partial<Record<ListKind, Readonly<Record<string, string>>>> = {
 export interface OptionItem {
   key: string;
   label: string;
-  /** 1-based place among the active options; null once archived. */
+  /** 1-based among the active options; null once archived. */
   position: number | null;
   active: boolean;
-  /** On a list with roles only (`OPTION_ROLES`): the option's role, or null for none. */
+  /** Only on a list with roles (`OPTION_ROLES`); null for none. */
   role?: OptionRole | null;
   /** A rule names it by key (`KEPT`), so it is never archived. */
   system?: true;
-  /** A call outcome's (migration 0195): where it is offered, before_meeting or discovery, null for always. */
+  /** For a call outcome: before_meeting or discovery, null for always. */
   offeredAt?: OutcomePhase | null;
-  /** A call outcome's words in a dialer's disposition. */
+  /** For a call outcome: its words in a dialer's disposition. */
   dialerWords?: string[];
-  /** A no_contact call outcome's words in a voicemail greeting. */
+  /** For a no_contact call outcome: its words in a voicemail greeting. */
   voicemailWords?: string[];
 }
 
-/** A partnership lead's start and its two ends: Convert and Disqualify write them, so they stay on the list. */
+/** Convert and Disqualify write a partnership lead's start and two ends, so they stay on the list. */
 const lockedByRole = (list: EditableList, role: string | null) => list === "partner_lead_status" && !!role;
 
 const itemOf = (list: EditableList, r: typeof optionListItems.$inferSelect, position: number | null): OptionItem => ({
@@ -149,7 +102,7 @@ const itemOf = (list: EditableList, r: typeof optionListItems.$inferSelect, posi
   ...(list === "call_outcome" ? { offeredAt: (r.offeredAt as OutcomePhase | null) ?? null, dialerWords: r.dialerWords, voicemailWords: r.voicemailWords } : {}),
 });
 
-/** One list: its active options in order, then the archived ones by label. */
+/** Active in order, then the archived ones by label. */
 export async function optionList(db: DbOrTx, list: EditableList): Promise<OptionItem[]> {
   const rows = await db
     .select()
@@ -170,11 +123,7 @@ function orderedItems(list: EditableList, rows: ReadonlyArray<typeof optionListI
   ];
 }
 
-/**
- * The lead stages in the strip's order, the archived ones after, each with its
- * role and its two flags: what the strip, the filter, the stage bar and
- * `list_lead_stages` show.
- */
+/** In the strip's order, the archived ones after, each with its role and its two flags. */
 export async function leadStages(db: DbOrTx): Promise<LeadStage[]> {
   const rows = await db
     .select()
@@ -188,7 +137,7 @@ export async function leadStages(db: DbOrTx): Promise<LeadStage[]> {
   });
 }
 
-/** The lead stages with how many leads stand at each (Corwin): what a stage's Archive asks to move. */
+/** With how many leads stand at each: what a stage's Archive asks to move. */
 export async function leadStagesHeld(db: DbOrTx): Promise<LeadStage[]> {
   const [stages, counts] = await Promise.all([
     leadStages(db),
@@ -199,12 +148,9 @@ export async function leadStagesHeld(db: DbOrTx): Promise<LeadStage[]> {
 }
 
 /**
- * "Pipeline starts here" on a lead stage (PROC-04, the configuration plan of):
- * that stage, every stage after it on the ladder and the converted
- * stage are on the pipeline side of the outreach line; the stages before it
- * and the parked and disqualified ones are not. A touch counts on the side its
- * person's lead stood on then (`touchSide`), so moving the line moves history
- * too: that is the point. Admins only, at every call site.
+ * This stage, every one after it on the ladder and the converted stage are on the pipeline side of the
+ * outreach line. A touch counts on the side its person's lead stood on then (`touchSide`), so moving the
+ * line moves history too, on purpose. Admins only, at every call site.
  */
 export async function startPipelineAt(tx: DbOrTx, actorUserId: string, key: string): Promise<LeadStage[]> {
   const stages = await leadStages(tx);
@@ -236,10 +182,8 @@ export async function startPipelineAt(tx: DbOrTx, actorUserId: string, key: stri
 }
 
 /**
- * "Can convert from here" on a lead stage (PROC-02, the configuration plan of):
- * whether a lead at this stage converts to an opportunity. Only a
- * working stage on the ladder converts, and one always does, or no lead could
- * ever become an opportunity. Admins only, at every call site.
+ * Only a working stage on the ladder converts, and one always must, or no lead could become an
+ * opportunity. Admins only, at every call site.
  */
 export async function setStageConverts(tx: DbOrTx, actorUserId: string, key: string, converts: boolean): Promise<LeadStage[]> {
   const stages = await leadStages(tx);
@@ -268,9 +212,8 @@ export async function setStageConverts(tx: DbOrTx, actorUserId: string, key: str
 }
 
 /**
- * "Worked on the Opportunities board" on a lead stage (PROC-14, DEAL-06): its
- * leads are the board's first columns and leave the Leads bucket. Only a
- * working stage on the ladder is worked anywhere. Admins only, at every call site.
+ * Its leads are the Opportunities board's first columns and leave the Leads bucket. Only a working stage
+ * on the ladder. Admins only, at every call site.
  */
 export async function setStageOnBoard(tx: DbOrTx, actorUserId: string, key: string, onBoard: boolean): Promise<LeadStage[]> {
   const stages = await leadStages(tx);
@@ -295,25 +238,24 @@ export async function setStageOnBoard(tx: DbOrTx, actorUserId: string, key: stri
   return leadStages(tx);
 }
 
-/** Every list at once, for a page that shows several pickers. */
 export async function optionLists(db: DbOrTx): Promise<Record<OptionListName, OptionItem[]>> {
   const lists = await Promise.all(OPTION_LISTS.map((list) => optionList(db, list)));
   return Object.fromEntries(OPTION_LISTS.map((list, i) => [list, lists[i]!])) as Record<OptionListName, OptionItem[]>;
 }
 
-/** The keys a new write may store, in order: the active options. */
+/** What a new write may store, in order. */
 export async function offeredKeys(db: DbOrTx, list: OptionListName): Promise<string[]> {
   return (await optionList(db, list)).filter((i) => i.active).map((i) => i.key);
 }
 
-/** What a picker offers: the active options, in order, and `keep`, the record's own, even once archived. */
+/** The active options in order, and `keep`, the record's own, even once archived. */
 export const offeredOptions = (items: readonly OptionItem[], keep?: string | null) =>
   items.filter((i) => i.active || i.key === keep).map((i) => ({ value: i.key, label: i.label }));
 
-/** An option's label, else its key: a value nobody listed reads as stored. */
+/** Its key for a value nobody listed. */
 export const optionLabel = (items: readonly OptionItem[], key: string) => items.find((i) => i.key === key)?.label ?? key;
 
-/** Whether `key` is an active option of `list`: what a new write may store. */
+/** What a new write may store. */
 export async function isOfferedOption(db: DbOrTx, list: EditableList, key: string): Promise<boolean> {
   const [row] = await db
     .select({ active: optionListItems.active })
@@ -326,26 +268,26 @@ export async function isOfferedOption(db: DbOrTx, list: EditableList, key: strin
 export interface OptionChange {
   list: EditableList;
   key: string;
-  /** Put a new option on the list; the key is made from what was sent ("Too expensive" → too_expensive). */
+  /** The key is made from what was sent ("Too expensive" becomes too_expensive). */
   add?: boolean;
   label?: string;
-  /** Move it to just after this key; null moves it first. Also where an add or a restore lands (default: the end). */
+  /** null moves it first. Also where an add or a restore lands (default: the end). */
   after?: string | null;
   /** true archives it (off the pickers, kept on records); false restores it. */
   archived?: boolean;
-  /** One of the list's `OPTION_ROLES`, or null for none; only a list with roles takes it. */
+  /** One of the list's `OPTION_ROLES`, or null for none. */
   role?: string | null;
   /** A lead stage archived while leads hold it: the active working stage they move to first. */
   moveTo?: string;
-  /** A call outcome's stages (PROC-07, N4): before_meeting, discovery, or null for always. */
+  /** For a call outcome: before_meeting, discovery, or null for always. */
   offeredAt?: string | null;
-  /** A call outcome's dialer words, replacing what it had: a disposition holding one maps to it. */
+  /** Replaces what the outcome had: a disposition holding one maps to it. */
   dialerWords?: readonly string[];
-  /** A no_contact call outcome's voicemail words, replacing what it had. */
+  /** Replaces what a no_contact outcome had. */
   voicemailWords?: readonly string[];
 }
 
-/** Words as a list stores them: trimmed, lower case, once each, in the order given. */
+/** Trimmed, lower case, once each, in the order given. */
 function cleanWords(words: readonly string[], what: string): string[] {
   const clean = [...new Set(words.map((w) => w.replace(/\s+/g, " ").trim().toLowerCase()).filter(Boolean))];
   if (clean.length > 50 || clean.some((w) => w.length > 60)) throw new SettingsError(`${what} are at most 50, each 1 to 60 characters.`);
@@ -355,13 +297,12 @@ function cleanWords(words: readonly string[], what: string): string[] {
 const quoted = (value: string) => `“${value}”`;
 
 /**
- * One option's change, in the caller's transaction: add, restore, move,
- * archive and rename, refused in a sentence when it cannot be made. Admins
- * only, at every call site. Returns the list as `optionList` reads it.
+ * In the caller's transaction. Refused in a sentence when it cannot be made. Admins only, at every call
+ * site.
  */
 export async function changeOptionListItem(tx: DbOrTx, actorUserId: string, input: OptionChange): Promise<OptionItem[]> {
   const { list } = input;
-  // A server action's bound list arrives from the browser, so it is checked here, once for every caller.
+  // A server action's bound list arrives from the browser, so it is checked here for every caller.
   const kind = kindOf(list);
   const ofPipeline = kind === "milestone_step" || kind === "paper_kind";
   if (!isOptionListName(list) && list !== "lead_stage" && !ofPipeline) throw new SettingsError(`The lists are ${OPTION_LISTS.join(", ")}.`);
@@ -372,20 +313,20 @@ export async function changeOptionListItem(tx: DbOrTx, actorUserId: string, inpu
   }
   const noun = NOUN[kind];
   const stage = list === "lead_stage";
-  // A region is keyed by its words, as records hold them (PLAT-18): the label an editor sends, else the value.
-  // ponytail: a renamed region relabels the picker only; records keep the words they were saved with.
+  // A region is keyed by its words, as records hold them. Renaming one relabels the picker only: records
+  // keep the words they were saved with.
   const key = input.add ? (list === "region" ? (input.label ?? input.key).trim() : toSlug(input.key)) : input.key.trim();
   if (!key) throw new SettingsError(`Name the ${noun}.`);
   const items = await optionList(tx, list);
   const row = items.find((i) => i.key === key);
   const label = input.label?.trim() ?? (input.add ? input.key.trim() : undefined);
-  // A stage's word sits in a strip tab and a board column head, as the stage label setting kept it.
+  // A stage's word sits in a strip tab and a board column head.
   const longest = stage ? 40 : 60;
   if (label !== undefined && (!label || label.length > longest)) throw new SettingsError(`A ${noun}'s label is 1 to ${longest} characters.`);
 
   if (input.add) {
     if (row) throw new SettingsError(`${quoted(key)} is already a ${noun}${row.active ? "" : " (archived): restore it instead"}.`);
-    // A pipeline's own step beside the ones every pipeline has: a second "won" would count twice.
+    // A second "won" beside the steps every pipeline has would count twice.
     if (kind === "milestone_step" && (LIFECYCLE_STEPS as readonly string[]).includes(key)) {
       throw new SettingsError(`${quoted(key)} is a step every pipeline has already: name this one differently.`);
     }
@@ -395,20 +336,21 @@ export async function changeOptionListItem(tx: DbOrTx, actorUserId: string, inpu
     throw new SettingsError(`${quoted(key)} is not a ${noun} on this list. Send add: true to add it.`);
   }
   if (input.archived === false && row?.active) throw new SettingsError(`${quoted(key)} is not archived.`);
-  // A stage a feature depends on stays on the strip (Corwin): it can be
-  // renamed and moved. The rest go, their leads moved first.
+  // A stage a feature depends on can be renamed and moved, never archived. The rest go, their leads moved
+  // first.
   let moved = 0;
   if (stage && input.archived === true && row?.active) moved = await moveLeadsOff(tx, actorUserId, key, input.moveTo);
   if (input.archived === true && !row?.active) throw new SettingsError(`${quoted(key)} is already archived.`);
   const kept = KEPT[kind]?.[key] ?? (row && lockedByRole(list, row.role ?? null) ? "where a partnership lead starts or ends, which Convert and Disqualify write" : undefined);
   if (input.archived === true && kept) throw new SettingsError(`${quoted(key)} is ${kept}, so it stays on the list: rename it with a label instead.`);
   if (input.role !== undefined) {
-    // A lead stage's role is what the rules ask of it (`STAGE_KEY`), so it never moves; nor a partnership lead's.
+    // A lead stage's role is what the rules ask of it (`STAGE_KEY`), so it never moves; nor does a partnership
+    // lead's.
     if (FIXED_ROLE_LISTS.has(kind)) throw new SettingsError(`A ${noun}'s role never changes: rename or move it instead.`);
     const roles: readonly string[] = OPTION_ROLES[kind] ?? [];
     if (!roles.length) throw new SettingsError(`A ${noun} takes no role.`);
     if (input.role !== null && !roles.includes(input.role)) throw new SettingsError(`A ${noun}'s role is ${roles.join(" or ")}, or null for none.`);
-    // PROC-13: the outreach numbers count calls, sent emails and LinkedIn messages, and need one of them.
+    // The outreach numbers count only calls, sent emails and LinkedIn messages, and need one of them.
     if (kind === "outreach_channel" && input.role !== null && !(key in OUTREACH_COUNTED_KEYS)) {
       throw new SettingsError(`Only ${Object.keys(OUTREACH_COUNTED_KEYS).join(", ")} can be counted as outreach: the Overview has their records. ${quoted(row?.label ?? key)} is logged on the timeline.`);
     }
@@ -416,7 +358,7 @@ export async function changeOptionListItem(tx: DbOrTx, actorUserId: string, inpu
       throw new SettingsError(`${quoted(row.label)} is the only channel counted as outreach: count another first.`);
     }
   }
-  // A call outcome's stages and words (PROC-07, N4); no other list has them.
+  // No other list has these.
   const outcomeFields = input.offeredAt !== undefined || input.dialerWords !== undefined || input.voicemailWords !== undefined;
   if (outcomeFields && list !== "call_outcome") throw new SettingsError(`A ${noun} takes no stages or words: only a call outcome does.`);
   if (input.offeredAt != null && !(OUTCOME_PHASES as readonly string[]).includes(input.offeredAt)) {
@@ -443,7 +385,7 @@ export async function changeOptionListItem(tx: DbOrTx, actorUserId: string, inpu
     if (taken) throw new SettingsError(`${quoted(taken.label)} is already the name of the ${noun} ${quoted(taken.key)}: pick another name.`);
   }
 
-  // The active order after the change; an archived option keeps no place.
+  // An archived option keeps no place.
   let order = items.filter((i) => i.active && i.key !== key).map((i) => i.key);
   const active = input.archived === true ? false : input.add || input.archived === false ? true : !!row?.active;
   if (active) {
@@ -464,9 +406,8 @@ export async function changeOptionListItem(tx: DbOrTx, actorUserId: string, inpu
 
   const now = new Date();
   if (input.add) {
-    // A stage an admin adds (Decision 3) takes no role, so nothing automatic
-    // moves a lead into it; it sits on the side of the outreach line the stage
-    // before it is on, and converts only once an admin says so.
+    // A stage an admin adds takes no role, so nothing automatic moves a lead into it. It sits on the outreach
+    // side of the stage before it, and converts only once an admin says so.
     const before = stage ? order[order.indexOf(key) - 1] : undefined;
     const pipeline = stage && before ? !!(await leadStages(tx)).find((s) => s.key === before)?.pipeline : false;
     await tx.insert(optionListItems).values({ list, key, label: label!, position: 0, active: true, pipeline, role: input.role ?? null, ...outcomeSet });
@@ -496,14 +437,9 @@ export async function changeOptionListItem(tx: DbOrTx, actorUserId: string, inpu
 }
 
 /**
- * Before a lead stage is archived (Corwin): refused for a stage a
- * feature depends on (`stageLockReason`) and for the only stage a lead
- * converts from; otherwise the leads at it move to `moveTo`, an active working
- * stage, in the caller's transaction. As the pipeline stages' archive does,
- * each move is a stage change in the lead's history and audit trail, with the
- * reason, and nothing else reacts to it: no milestone (it proves no step) and
- * no automatic move. The stage history stays true: the lead was at the
- * archived stage, then moved because it was archived. Returns how many moved.
+ * Refused for a stage a feature depends on (`stageLockReason`) and for the only stage a lead converts
+ * from. Otherwise its leads move to `moveTo` in the caller's transaction, each a stage change in the
+ * history with the reason, but no milestone and no automatic move reacts. Returns how many moved.
  */
 async function moveLeadsOff(tx: DbOrTx, actorUserId: string, key: string, moveTo: string | undefined): Promise<number> {
   const stages = await leadStages(tx);
@@ -521,7 +457,7 @@ async function moveLeadsOff(tx: DbOrTx, actorUserId: string, key: string, moveTo
   if (held.length === 0) return 0;
   const { leadNoun } = await getSettings(tx);
   const count = renameLead(held.length === 1 ? "1 lead" : `${held.length} leads`, leadNoun);
-  // Into a working stage a person can drop a card on: never a meeting stage, which only a meeting writes.
+  // Never a meeting stage, which only a meeting writes.
   const targets = stages.filter((s) => s.key !== key && ladderOf(stages).includes(s.key) && s.role !== "meeting_booked" && s.role !== "meeting_held");
   const target = targets.find((s) => s.key === moveTo);
   if (!target) {
@@ -553,11 +489,7 @@ async function moveLeadsOff(tx: DbOrTx, actorUserId: string, key: string, moveTo
   return held.length;
 }
 
-/**
- * Each call outcome on the list, archived ones too, with its role (Decision 5,
- * migration 0175): what `isConnectedCall`, `isConnectedOutcome` and the
- * outreach moves ask of an outcome instead of its key.
- */
+/** Archived ones too. Calls ask an outcome's role, never its key. */
 export async function callOutcomeRoles(db: DbOrTx): Promise<Map<string, CallOutcomeRole | null>> {
   const rows = await db
     .select({ key: optionListItems.key, role: optionListItems.role })
@@ -566,18 +498,14 @@ export async function callOutcomeRoles(db: DbOrTx): Promise<Map<string, CallOutc
   return new Map(rows.map((r) => [r.key, (r.role as CallOutcomeRole | null) ?? null]));
 }
 
-/**
- * The active call outcomes in the list's order, each with its role and its
- * dialer and voicemail words (migration 0195): what `mapDisposition` and the
- * voicemail check read when a call comes in or its transcript lands.
- */
+/** The active ones in the list's order: what `mapDisposition` and the voicemail check read. */
 export async function callOutcomeWords(db: DbOrTx): Promise<OutcomeWords[]> {
   return (await optionList(db, "call_outcome"))
     .filter((o) => o.active)
     .map((o) => ({ key: o.key, role: (o.role as CallOutcomeRole | null) ?? null, dialerWords: o.dialerWords ?? [], voicemailWords: o.voicemailWords ?? [] }));
 }
 
-/** The partner kinds whose role is `earns` (migration 0175): the ones attribution, payouts and the portal invite take. */
+/** What attribution, payouts and the portal invite take. */
 async function earningKinds(db: DbOrTx): Promise<Set<string>> {
   const rows = await db
     .select({ key: optionListItems.key })
@@ -586,11 +514,11 @@ async function earningKinds(db: DbOrTx): Promise<Set<string>> {
   return new Set(rows.map((r) => r.key));
 }
 
-/** `kind` (a column or expression) is a kind whose role is `earns`, in SQL: the filter beside a query's other conditions. */
+/** `kind` is a column or an expression. */
 export const kindEarnsSql = (kind: SQL | AnyColumn) =>
   sql`${kind} IN (SELECT key FROM option_list_items WHERE list = 'partner_kind' AND role = 'earns')`;
 
-/** Whether a partner of `kind` earns a referral commission. */
+/** A referral commission. */
 export async function kindEarns(db: DbOrTx, kind: string): Promise<boolean> {
   return (await earningKinds(db)).has(kind);
 }

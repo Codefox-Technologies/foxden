@@ -22,7 +22,7 @@
 import { MAX_BODY_BYTES, type ControlRequest, type ControlResponse } from "../control/contract.ts";
 
 /** Seconds a request may run before Bun closes its connection: above Admin's 70 s wait for a read. */
-export const IDLE_TIMEOUT_SECONDS = 90;
+const IDLE_TIMEOUT_SECONDS = 90;
 
 export interface SocketServer {
   /** Stops listening. In-flight requests are dropped. */

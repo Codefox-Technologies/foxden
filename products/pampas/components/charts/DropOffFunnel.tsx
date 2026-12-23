@@ -5,11 +5,6 @@ import type { SummaryStats } from "@/lib/summary/stats";
 import { formatCount, pageName } from "./format";
 import { QuestionCard } from "./QuestionCard";
 
-/**
- * Where people stop: everyone who started, how many reached each page, and
- * how many submitted. A draft sits on the page its respondent left on, so a
- * page is reached by everyone who started less those who left before it.
- */
 export function DropOffFunnel({ stats }: { stats: SummaryStats }) {
   const started = stats.submitted + stats.dropOff.reduce((sum, page) => sum + page.drafts, 0);
   let left = 0;

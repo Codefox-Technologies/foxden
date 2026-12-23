@@ -22,39 +22,22 @@ const CHANNEL: Record<OutreachChannel, { label: string; one: string; many: strin
   emails: { label: "Emails", one: "email", many: "emails" },
   linkedin: { label: "LinkedIn", one: "LinkedIn message", many: "LinkedIn messages" },
 };
-/** The drill behind each cell of the split: every touch on the channel, then each side. */
 const SPLIT_DRILLS: Record<OutreachChannel, [string, string, string, string]> = {
   calls: ["all_calls", "calls", "pipeline_calls", "unattributed_calls"],
   emails: ["emails", "outreach_emails", "pipeline_emails", "unattributed_emails"],
   linkedin: ["linkedin", "outreach_linkedin", "pipeline_linkedin", "unattributed_linkedin"],
 };
-/** The tile grid for each count of tiles (overview-shared.ts, which the skeleton reads too). */
 const GRID = OUTREACH_GRID;
 const dayOf = (date: string) => new Date(`${date}T12:00:00Z`);
 const short = (date: string) => new Intl.DateTimeFormat(dateLocale(), { day: "numeric", month: "short", timeZone: "UTC" }).format(dayOf(date));
 
 /**
- * Outreach on the Overview (Bastian and Anselm): every call, email and
- * LinkedIn message split into outreach, pipeline and unattributed by the side
- * its person stood on when it was made (`touchSide`), and the outreach
- * numbers counted from outreach alone: per day and per week, connect rate,
- * talk, the booking rates (over outreach bookings), the meetings booked
- * split outreach and pipeline, and the people approached. Every number opens its records.
- *
- * Outreach calls carry the calling target for the dates, and net-new leads
- * processed sits beside them against the stretch before (Bastian).
- * Outreach attempts (calls and emails added up), the connect rate, talk time,
- * the average call and LinkedIn show only when ticked (Bastian:
- * "The outreach attempts (calls + emails) is not necessary", "Remove the talk
- * time and avg talk time", "Move LinkedIn stats off the overview", and of the
- * connect rate "should not be represented in the overview"); sales_overview
- * still returns them all. `shows` is the Overview's Customise list, and decides the
- * cards inside the section too.
+ * Every touch is split into outreach, pipeline and unattributed by the side its person stood on when it
+ * was made (`touchSide`), and the outreach numbers are counted from outreach alone. `shows` is the
+ * Overview's Customise list and decides the cards inside the section too.
  */
 export async function OutreachSection({ data, callsHref, drillParams = {}, parts, title = "Outreach", callTarget = null, engine }: { data: SalesOverview; callsHref: string; drillParams?: Record<string, string | undefined>; parts: string[]; title?: string; callTarget?: DatesCallTarget | null; engine?: Pick<OverviewEngineNumbers, "outreachCalls" | "dials" | "emails"> }) {
-  // The parts shown, in order (`overviewParts`): its Configure panel's and the Overview's off list (Corwin).
   const shows = (part: string) => parts.includes(part);
-  // The instance's words for a lead and an opportunity (Corwin).
   const w = await recordWords();
   const at = (part: string) => (shows(part) ? parts.indexOf(part) : parts.length);
   const drill = (metric: string, previous?: boolean) => hrefWith("/overview/detail", { ...drillParams, metric, previous: previous ? "1" : undefined });
@@ -68,8 +51,6 @@ export async function OutreachSection({ data, callsHref, drillParams = {}, parts
   type Tile = { part: string; id: string; label: string; value: string | number; hint: string; icon: typeof Phone; metric: string; of?: number | null; change?: ReturnType<typeof countChange> | null; previous?: number };
   const tiles: Tile[] = [
     { part: "outreachAttempts", id: "Outreach attempts", label: "Outreach attempts", value: o.attempts, hint: `${countedLabel}, outreach only`, icon: Send, metric: "outreach_attempts" },
-    // "24 of 30", with the target as set beside the pace (Bastian: "Show the daily targets next to the outreach numbers").
-    // Outreach calls, every call and every email are the report engine's (the gallery's widgets of those names).
     { part: "calls", id: "Calls made", label: "Outreach calls", value: engine?.outreachCalls.value ?? calls.made, of: callTarget?.total, hint: callTarget ? `Target ${callTarget.rate}${o.workingDays > 1 ? ` · ${avg(o.perDay.calls)} a working day` : ""}` : pace("calls"), icon: Phone, metric: "calls" },
     { part: "emails", id: "Emails sent", label: "Outreach emails", value: emails.outreach, hint: pace("emails"), icon: Mail, metric: "outreach_emails" },
     { part: "netNew", id: "Net-new leads", label: w("Net-new leads processed"), value: o.netNewLeads, hint: w("Leads first touched in these dates"), icon: UserPlus, metric: "net_new_leads",
@@ -82,8 +63,6 @@ export async function OutreachSection({ data, callsHref, drillParams = {}, parts
   ].filter((tile) => shows(tile.part)).sort((a, b) => parts.indexOf(a.part) - parts.indexOf(b.part));
   const [grid, lastSpan] = GRID[tiles.length] ?? GRID[8]!;
 
-  // Outreach touches per day on the counted channels, a week a column past two months. The picture's numbers
-  // are the tiles' and open from them; a column stays in the Overview's dates rather than opening one day of them.
   const weekly = o.days.length > 62;
   const touches = (row: Record<OutreachChannel, number>) => o.counted.reduce((n, channel) => n + row[channel], 0);
   const columns: DayColumn[] = (weekly ? o.weeks.map((w) => ({ ...w, date: w.week })) : o.days).map((row) => {
@@ -103,13 +82,9 @@ export async function OutreachSection({ data, callsHref, drillParams = {}, parts
       <h3 id="outreach-title" className="text-lg font-semibold">{title}</h3>
       <Link href={callsHref} className="inline-flex items-center gap-1 text-xs font-medium text-accent-700">View calls<ArrowUpRight size={14} aria-hidden /></Link>
     </div>
-    {/* Five tiles by default, up to nine ticked: GRID lays each count out. The
-        negative margin tucks the last column's and row's rules under the
-        card's own edge. */}
     {tiles.length > 0 && <Card className="overflow-hidden border-t-2 border-t-[var(--viz-focus)]">
       <div className={`-mr-px -mb-px grid grid-cols-2 ${grid}`}>
         {tiles.map((item) => <div key={item.id} className={`flex min-w-0 flex-col border-r border-b border-border transition-colors hover:bg-[var(--fx-hover,var(--fx-accent-soft))] ${lastSpan}`}>
-          {/* The hover is the whole tile, as tall as the row: a neighbour that wraps makes it taller than its own link (Corwin). */}
           <Link href={drill(item.metric)} title={`${item.label}: ${item.hint}`} className={`block flex-1 p-4 ${item.previous !== undefined ? "pb-2" : ""}`}>
             <div className="flex items-center gap-2 text-sm text-muted-foreground xl:whitespace-nowrap"><item.icon size={16} className="shrink-0 text-[var(--viz-focus)]" aria-hidden /><span className="xl:truncate">{item.label}</span></div>
             <div className="mt-3 flex flex-wrap items-baseline gap-x-2">
@@ -127,7 +102,6 @@ export async function OutreachSection({ data, callsHref, drillParams = {}, parts
     </Card>}
 
     {(shows("touchesBySide") || shows("outreachPeople") || shows("outreachPerDay")) && <div className={`mt-4 grid gap-4 ${shows("touchesBySide") && (shows("outreachPeople") || shows("outreachPerDay")) ? "lg:grid-cols-2" : ""}`}>
-      {/* The two panels, and the two halves of the second, in the card's order. */}
       {shows("touchesBySide") && <Card className="overflow-hidden" style={{ order: at("touchesBySide") }}>
         <div className="border-b border-border px-5 py-3">
           <h4 className="text-sm font-semibold">Every touch, by side</h4>
@@ -158,7 +132,6 @@ export async function OutreachSection({ data, callsHref, drillParams = {}, parts
 
       {(shows("outreachPeople") || shows("outreachPerDay")) && <Card className="flex flex-col overflow-hidden" style={{ order: Math.min(at("outreachPeople"), at("outreachPerDay")) }}>
         {shows("outreachPeople") && <div className={`grid grid-cols-2 ${shows("outreachPerDay") && at("outreachPeople") < at("outreachPerDay") ? "border-b border-border" : ""}`} style={{ order: at("outreachPeople") }}>
-          {/* Every meeting booked in the dates, split as the calls are (Bastian), beside the stretch before. */}
           <div className="min-w-0 border-r border-border p-4" title={w("Meetings booked in these dates, by the day booked, whenever they sit: pipeline when the person was already on an open opportunity or had another meeting still due, otherwise outreach; each once however many people attend")}>
             <Link href={drill("bookings")} className="block hover:text-accent-700">
               <div className="flex items-center gap-2 text-sm text-muted-foreground"><CalendarCheck size={16} className="shrink-0 text-[var(--viz-focus)]" aria-hidden /><span className="xl:truncate">Meetings booked</span></div>

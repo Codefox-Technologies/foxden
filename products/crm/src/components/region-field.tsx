@@ -12,12 +12,8 @@ import { CellEdit } from "@/components/cell-edit";
 import type { OptionItem } from "@/modules/settings/option-lists";
 
 /**
- * The region picker (PLAT-18, Corwin): the instance's region list, read
- * once per request by the CRM's layout and handed down here, so every record
- * form's region field offers it without a query of its own. An admin edits
- * the list with "Edit list…" beside the field, or adds the region they need
- * with "Add…" on the picker. A record's own region stays and shows, on the
- * list or not. With no list (a fresh install) the field is free text.
+ * Read once per request by the CRM's layout, so every region field offers it without a query of its own. A
+ * record's own region stays and shows, on the list or not. With no list the field is free text.
  */
 type Regions = { items: readonly OptionItem[]; admin: boolean };
 const RegionsContext = createContext<Regions>({ items: [], admin: false });
@@ -28,7 +24,6 @@ export function RegionsProvider({ value, children }: { value: Regions; children:
 
 const ADD = "__add_region__";
 
-/** Drop-in for the region `<Input name="location">`: the same props, `defaultValue` the record's region. */
 export function RegionField({ defaultValue, name = "location", ...props }: Omit<ComponentProps<"input">, "defaultValue"> & { defaultValue?: string | null }) {
   const t = useTranslations("configKit");
   const { items, admin } = useContext(RegionsContext);
@@ -68,7 +63,6 @@ export function RegionField({ defaultValue, name = "location", ...props }: Omit<
     });
   };
 
-  // The editor is a dialog with forms of its own, so it renders outside the record's form.
   const editor =
     admin && mounted
       ? createPortal(
@@ -143,11 +137,7 @@ export function RegionField({ defaultValue, name = "location", ...props }: Omit<
   );
 }
 
-/**
- * A list's region cell on the same list (K1, Corwin): the picker of the
- * instance's regions, "Edit list…" its last choice for an admin. A region off
- * the list stays and shows; with no list the cell is free text, as before.
- */
+/** A region off the list stays and shows; with no list the cell is free text. */
 export function RegionCellEdit(props: Omit<ComponentProps<typeof CellEdit>, "options" | "editList">) {
   const t = useTranslations("configKit");
   const { items, admin } = useContext(RegionsContext);

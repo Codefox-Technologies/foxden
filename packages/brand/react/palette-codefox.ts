@@ -1,15 +1,12 @@
 /**
- * The smart ⌘K's client: the ops of Admin's `POST /api/palette` it uses (a streamed query, warm, run). The palette
- * runs on a product's origin and calls Admin straight from the browser, with the person's Admin cookie
- * (`credentials: "include"`), never through the product's server. Nothing here throws: every call answers
- * `{ ok, data }` or `{ ok: false, error }` with one `kind`, so the palette decides from the kind, never from a
- * status number or a message. A reply is parsed defensively (it is another origin's JSON), dropping what is
- * malformed rather than failing the whole answer.
+ * The smart palette's client for Admin's `POST /api/palette`, called straight from the browser with the person's
+ * Admin cookie (`credentials: "include"`), never through the product's server. Nothing here throws: every call
+ * answers `{ ok, data }` or `{ ok: false, error }` with one `kind`, and the palette decides from the kind, never
+ * from a status or a message. A reply is another origin's JSON: what is malformed is dropped.
  */
-import type { AskAgent } from "./palette-ask.ts";
 import { safeHref } from "./palette-text.ts";
 
-export type PaletteErrorKind =
+type PaletteErrorKind =
   | "signed_out"
   | "no_app_access"
   | "rate_limited"
@@ -28,11 +25,11 @@ export type PaletteError = {
 
 export type PaletteResult<T> = { ok: true; data: T } | { ok: false; error: PaletteError };
 
-export type SearchRow = { label: string; hint?: string; href: string };
+/** `later`: a row its app put after its live ones (an archived record), ranked under its equals (`palette-rank.ts`). */
+export type SearchRow = { label: string; hint?: string; href: string; later?: true };
 export type SearchGroup = { app: string; appName: string; rows: SearchRow[]; text?: string };
 export type SearchAnswer = { results: SearchGroup[]; failed: string[] };
 
-export type ActionEffect = "read" | "write" | "destructive";
 export type PaletteAction = {
   tool: string;
   app: string;
@@ -44,10 +41,21 @@ export type PaletteAction = {
   inputSchema: unknown;
 };
 
+export type AskRecord = { app: string; appName: string; noun: string; label: string; href: string | null };
+export type ChangeKind = "edit" | "send" | "publish" | "delete";
+export type ChangeCard = {
+  id: string;
+  kind: ChangeKind;
+  app: string;
+  appName: string;
+  title: string;
+  records: AskRecord[];
+  fields: Array<{ label: string; value: string; id?: string }>;
+};
+
 export type RunOutcome =
   | { kind: "done"; text: string; isError: boolean }
-  | { kind: "needsConfirm"; tool: string; effect: string };
-
+  | { kind: "needsConfirm"; card: ChangeCard };
 
 /** Anything but a read changes something. Unknown reads as a write: the safe side. */
 export function isWriteEffect(effect: string): boolean {
@@ -122,7 +130,7 @@ function parseSearch(data: unknown): PaletteResult<SearchAnswer> {
     for (const row of Array.isArray(entry.rows) ? entry.rows : []) {
       const href = isObject(row) ? safeHref(row.href) : null;
       if (!isObject(row) || !href || !str(row.label)) continue;
-      rows.push({ label: str(row.label), hint: str(row.hint) || undefined, href });
+      rows.push({ label: str(row.label), hint: str(row.hint) || undefined, href, ...(row.later === true ? { later: true as const } : {}) });
     }
     results.push({ app: str(entry.app), appName: str(entry.appName) || str(entry.app), rows, text: str(entry.text) || undefined });
   }
@@ -147,10 +155,26 @@ function parseActions(data: unknown): PaletteResult<PaletteAction[]> {
   return { ok: true, data: actions };
 }
 
+export function record(v: unknown): AskRecord | null {
+  return isObject(v) && str(v.label) ? { app: str(v.app), appName: str(v.appName), noun: str(v.noun), label: str(v.label), href: str(v.href) || null } : null;
+}
+export const records = (v: unknown): AskRecord[] => (Array.isArray(v) ? v.flatMap((r) => record(r) ?? []) : []);
+
+/** A change's card, or null when a line of it cannot be drawn: it would say less than it runs. */
+export function parseCard(card: unknown): ChangeCard | null {
+  if (!isObject(card) || !str(card.id) || !str(card.title) || !Array.isArray(card.fields)) return null;
+  const fields = card.fields.flatMap((f) => (isObject(f) && str(f.label) ? [{ label: str(f.label), value: str(f.value), ...(str(f.id) ? { id: str(f.id) } : {}) }] : []));
+  if (fields.length !== card.fields.length) return null;
+  // A kind it does not know is drawn as the most serious.
+  const kind = (["edit", "send", "publish"] as const).find((k) => k === card.kind) ?? "delete";
+  return { id: str(card.id), kind, app: str(card.app), appName: str(card.appName), title: str(card.title), records: records(card.records), fields };
+}
+
 function parseRun(data: unknown): PaletteResult<RunOutcome> {
   if (!isObject(data)) return wrong();
   if (data.needsConfirm === true) {
-    return { ok: true, data: { kind: "needsConfirm", tool: str(data.tool), effect: str(data.effect) || "write" } };
+    const card = parseCard(data.card);
+    return card ? { ok: true, data: { kind: "needsConfirm", card } } : wrong();
   }
   if (data.ok === true) return { ok: true, data: { kind: "done", text: str(data.text), isError: data.isError === true } };
   return wrong();
@@ -198,25 +222,21 @@ export function parseQueryEvent(line: string): QueryEvent | null {
   return null;
 }
 
-/**
- * Every app's actions and records for `q`, in one request: Admin streams one JSON line per event as each is
- * ready (the actions first, then each app as its search lands, then `done`), and `onEvent` hears each one,
- * so the palette draws the fast apps without waiting for the slowest. Answers once the stream ends.
- */
-export async function queryEverything(
+/** One POST whose answer is a line of JSON per event, each handed over as it lands. Answers once the stream ends. */
+export async function paletteStream(
   adminOrigin: string,
-  q: string,
-  onEvent: (event: QueryEvent) => void,
+  body: Record<string, unknown>,
+  onLine: (line: string) => void,
   signal?: AbortSignal,
   fetchImpl: typeof fetch = (...args) => fetch(...args),
-): Promise<PaletteResult<{ failed: string[] }>> {
+): Promise<PaletteResult<null>> {
   let response: Response;
   try {
     response = await fetchImpl(paletteEndpoint(adminOrigin), {
       method: "POST",
       credentials: "include",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ op: "query", q: q.slice(0, 200) }),
+      body: JSON.stringify(body),
       signal,
     });
   } catch (error) {
@@ -231,12 +251,9 @@ export async function queryEverything(
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
-  let failed: string[] = [];
+  // An empty line is the server saying it is still there.
   const take = (line: string) => {
-    const event = line.trim() ? parseQueryEvent(line) : null;
-    if (!event || signal?.aborted) return;
-    if (event.type === "done") failed = event.failed;
-    onEvent(event);
+    if (line.trim() && !signal?.aborted) onLine(line);
   };
   try {
     for (;;) {
@@ -253,36 +270,54 @@ export async function queryEverything(
   } catch {
     return signal?.aborted ? { ok: false, error: { kind: "aborted", message: "aborted" } } : { ok: false, error: { kind: "network", message: "network" } };
   }
-  return { ok: true, data: { failed } };
-}
-
-/** Asks Admin to list every reachable app's tools into its cache as the palette opens, so the first keystroke is fast. Fire and forget. */
-export async function warmPalette(adminOrigin: string, fetchImpl?: typeof fetch): Promise<AskAgent | null> {
-  const answer = await paletteCall(adminOrigin, { op: "warm" }, undefined, fetchImpl);
-  return answer.ok && isObject(answer.data) ? parseAskAgent(answer.data.ask) : null;
+  return { ok: true, data: null };
 }
 
 /**
- * The agent Ask Codefox opens, as Admin's warm answer names it (its `PALETTE_ASK_URL`), or null: then the palette
- * offers no Ask row and nothing a person types is sent to an agent. Only an https origin and an inbox name pass.
+ * Every app's actions and records for `q`, in one request. Admin streams one JSON line per event as each is ready,
+ * and `onEvent` hears each one, so the fast apps are drawn without waiting for the slowest. Answers once the
+ * stream ends.
  */
-export function parseAskAgent(value: unknown): AskAgent | null {
-  if (!isObject(value) || typeof value.origin !== "string" || typeof value.inbox !== "string") return null;
-  if (!/^[A-Za-z0-9_-]+$/.test(value.inbox)) return null;
-  try {
-    const url = new URL(value.origin);
-    return url.protocol === "https:" && url.origin === value.origin ? { origin: url.origin, inbox: value.inbox } : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Runs one tool. A write answers `needsConfirm` until it is sent again with `confirmed: true`. */
-export const runAction = (
+export async function queryEverything(
   adminOrigin: string,
-  tool: string,
-  args: Record<string, unknown>,
-  confirmed = false,
+  q: string,
+  onEvent: (event: QueryEvent) => void,
   signal?: AbortSignal,
   fetchImpl?: typeof fetch,
-) => call(adminOrigin, { op: "run", tool, arguments: args, ...(confirmed ? { confirmed: true } : {}) }, parseRun, signal, fetchImpl);
+): Promise<PaletteResult<{ failed: string[] }>> {
+  let failed: string[] = [];
+  const answer = await paletteStream(
+    adminOrigin,
+    { op: "query", q: q.slice(0, 200) },
+    (line) => {
+      const event = parseQueryEvent(line);
+      if (!event) return;
+      if (event.type === "done") failed = event.failed;
+      onEvent(event);
+    },
+    signal,
+    fetchImpl,
+  );
+  return answer.ok ? { ok: true, data: { failed } } : answer;
+}
+
+/** Whether the assistant is set up, and an opaque mark of who is signed in. */
+export type WarmAnswer = { ask: boolean; who: string };
+
+/**
+ * Asks Admin to list every reachable app's tools into its cache as the palette opens, so the first keystroke is fast,
+ * and hears whether there is an assistant to ask. Only a plain `true` is a yes, so an older Admin's answer is a no.
+ */
+export async function warmPalette(adminOrigin: string, fetchImpl?: typeof fetch): Promise<PaletteResult<WarmAnswer>> {
+  const answer = await paletteCall(adminOrigin, { op: "warm" }, undefined, fetchImpl);
+  if (!answer.ok) return answer;
+  return isObject(answer.data) ? { ok: true, data: { ask: answer.data.ask === true, who: str(answer.data.who) } } : wrong();
+}
+
+/** Runs one tool the person filled in. A write answers its card instead, and runs by that card's id (`confirmAction`). */
+export const runAction = (adminOrigin: string, tool: string, args: Record<string, unknown>, signal?: AbortSignal, fetchImpl?: typeof fetch) =>
+  call(adminOrigin, { op: "run", tool, arguments: args }, parseRun, signal, fetchImpl);
+
+/** The click on that card: Admin holds the call and runs it once, so the id is all that is sent. */
+export const confirmAction = (adminOrigin: string, id: string, signal?: AbortSignal, fetchImpl?: typeof fetch) =>
+  call(adminOrigin, { op: "run", confirm: { id } }, parseRun, signal, fetchImpl);

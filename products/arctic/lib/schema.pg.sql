@@ -100,15 +100,35 @@ create table if not exists meetings (
   -- writer holding an older copy would put the claim back to unset.
   finished_bot_id    text,
   data               jsonb not null,
-  search_tsv         tsvector generated always as (arctic_search_tokens(arctic_meeting_search_text(data))) stored
+  search_tsv         tsvector generated always as (arctic_search_tokens(arctic_meeting_search_text(data))) stored,
+  -- A PRIVATE ("Only you") meeting's written content (title, notes, summary,
+  -- people's names; lib/meeting-seal.ts decides which fields), moved out of
+  -- `data` into one AES-256-GCM blob, with the id of the key that sealed it and
+  -- the blind-index terms of its words (the transcript's scheme,
+  -- lib/sealed-content.ts). All three NULL for a meeting that is not private,
+  -- and for a private one written before this existed until the boot sweep
+  -- (lib/db.ts sealMeetingBatch) seals it. `search_tsv` above is generated from
+  -- `data`, so it sees no content of a sealed row. A reader merges the blob under
+  -- `data`, and a content key present in `data` wins: it is the later write.
+  sealed             text,
+  sealed_key_id      text,
+  bi_terms           text[]
 );
 alter table meetings add column if not exists finished_bot_id text;
+alter table meetings add column if not exists sealed text;
+alter table meetings add column if not exists sealed_key_id text;
+alter table meetings add column if not exists bi_terms text[];
+-- Where Library filed this call's notes, as Library's answer to the push last said (lib/library-filed.ts): a short
+-- list of page ids, each with the Fennec company whose client space holds it, or NULL while nothing is filed. Ids
+-- only, never content. A column, not a key of `data`: the outbox writes it, and a save of the meeting never does.
+alter table meetings add column if not exists library_filed jsonb;
 create index if not exists meetings_started_at_idx on meetings (started_at desc);
 create index if not exists meetings_org_started_idx on meetings (org_id, started_at desc);
 create index if not exists meetings_failure_code_idx
   on meetings (failure_code, started_at desc)
   where failure_code is not null;
 create index if not exists meetings_search_idx on meetings using gin (search_tsv);
+create index if not exists meetings_bi_idx on meetings using gin (bi_terms);
 
 -- One-bot-per-calendar-instance dedup, org-wide (partial unique index).
 -- The join-slot key buckets the start into 120s windows so the same instance
@@ -119,6 +139,8 @@ create unique index if not exists meetings_cal_event_idx
 create unique index if not exists meetings_join_slot_idx
   on meetings (join_slot)
   where calendar_event_id is not null and join_slot is not null;
+-- A cancelled meeting holds no slot (lib/db.ts upsertMeeting); rows cancelled before that rule let go of theirs here.
+update meetings set join_slot = null where status = 'cancelled' and join_slot is not null;
 
 -- Link sharing for meetings: "anyone with the link can view" (Corsac 0019 parity).
 -- One live link per meeting, keyed by meeting_id. The token is a plaintext bearer
@@ -133,6 +155,9 @@ create table if not exists meeting_share_links (
   created_by  text,
   created_at  text not null default arctic_now()
 );
+-- The owner also shows it to the invited people from outside, on the client door Library keeps
+-- (lib/client-door.ts). Off until they tick it: a link may have been made for somebody else.
+alter table meeting_share_links add column if not exists for_clients boolean not null default false;
 
 -- Transcript segments. Appends are atomic + idempotent via `on conflict do
 -- nothing` keyed by (meeting_id, seg_id), so concurrent webhooks can't clobber
@@ -174,8 +199,9 @@ create table if not exists transcript_segments (
   primary key (meeting_id, seg_id)
 );
 -- Where the words came from when it was not Arctic's own transcription:
--- 'meet_captions' = Google Meet's live captions. NULL = transcribed from the
--- bot's audio (every row written before this column existed).
+-- 'meet_captions' = Google Meet's live captions, 'stt_tab' = the
+-- sound of a meeting tab, sent by the page of the person who started it. NULL = transcribed from
+-- the bot's audio (every row written before this column existed).
 alter table transcript_segments add column if not exists source text;
 create unique index if not exists transcript_segments_seq_key on transcript_segments (seq);
 create index if not exists transcript_segments_meeting_idx
@@ -276,8 +302,15 @@ create index if not exists transcript_corrections_meeting_idx
 -- transcript_segments, keyed by (meeting_id, msg_id). `t` is seconds from the
 -- meeting's start (derived from `at` minus started_at at insert); `at` keeps
 -- the bot-clock ISO as ground truth. `sender` is the display name when the bot
--- could attribute the line, else null. Chat is not encrypted at rest, unlike
--- transcript text, so it carries an ordinary full-text column.
+-- could attribute the line, else null.
+--
+-- `text` is encrypted at rest for EVERY meeting, whatever its visibility
+-- (lib/sealed-content.ts, scope 'chat'), exactly as transcript text is: `key_id`
+-- NULL = written before encryption, plaintext; 'plain' = no key configured,
+-- plaintext; otherwise a key fingerprint and `text` is ciphertext, bound to the
+-- meeting and message id. Search is a blind index, `bi_terms` (keyed hashes of
+-- the message's words, no positions). The boot sweep (lib/db.ts sealChatBatch)
+-- brings every row to the current key.
 create table if not exists meeting_chat_messages (
   meeting_id  text not null references meetings(id) on delete cascade,
   msg_id      text not null,
@@ -286,13 +319,24 @@ create table if not exists meeting_chat_messages (
   sender      text,
   text        text not null,
   created_at  text not null default arctic_now(),
-  search_tsv  tsvector generated always as (arctic_search_tokens(text)) stored,
+  key_id      text,
+  bi_terms    text[],
+  -- Retired. This was a generated tsvector of `text`, a plaintext index of
+  -- sealed content. A database made by an older build still has the generated
+  -- column; the ALTER below turns it into a plain one (so a build from before
+  -- this change still inserts, and its chat search simply finds nothing), and
+  -- the sweep sets it to NULL on every row. Nothing reads it.
+  search_tsv  tsvector,
   primary key (meeting_id, msg_id)
 );
+alter table meeting_chat_messages add column if not exists key_id text;
+alter table meeting_chat_messages add column if not exists bi_terms text[];
+alter table meeting_chat_messages alter column search_tsv drop expression if exists;
+drop index if exists meeting_chat_messages_search_idx;
 create index if not exists meeting_chat_messages_meeting_idx
   on meeting_chat_messages (meeting_id, t, created_at);
-create index if not exists meeting_chat_messages_search_idx
-  on meeting_chat_messages using gin (search_tsv);
+create index if not exists meeting_chat_messages_bi_idx
+  on meeting_chat_messages using gin (bi_terms);
 
 -- What each bot's meeting cost the bot-service box: its own cgroup's cpu and
 -- memory (bot-service worker/usage.ts), reported once at teardown. Keyed by
@@ -453,6 +497,49 @@ alter table calendar_connections add column if not exists needs_reconnect_at tex
 alter table calendar_connections alter column auto_join set default 0;
 alter table calendar_connections alter column auto_join_rule set default 'none';
 
+-- What the sync keeps of each connection (lib/calendar-changes.ts, lib/calendar-push.ts): the provider's change token,
+-- so a minute with nothing new reads nothing, and the push channel, so a change is heard of at once. All of it can be
+-- lost: the next sync reads the calendar whole and asks for a new channel. It goes when a person connects again.
+create table if not exists calendar_watches (
+  user_id       text primary key references calendar_connections(user_id) on delete cascade,
+  change_token  text,
+  token_made_at timestamptz,
+  -- The last whole read, and whether another is due although nothing changed here (a teammate's meeting made room).
+  read_at       timestamptz,
+  read_due      boolean not null default true,
+  channel_id    text unique,
+  -- Google's resource id, or the Graph subscription's.
+  channel_ref   text,
+  channel_until timestamptz,
+  -- When the provider last refused a channel: asked again hours later, not every minute.
+  push_refused_at timestamptz
+);
+
+-- Each person's own calendar as the sync last read it (lib/calendar-events.ts): every event, call or not, 90 days back
+-- and 60 ahead. Theirs alone: every read is by user_id, with no manager or Owner path, and a meeting (one per call for
+-- the whole org) is a separate row that this neither makes nor shows to anybody. What it says is sealed as tokens are;
+-- the times are not, so a window can be read.
+create table if not exists calendar_events (
+  user_id     text not null references calendar_connections(user_id) on delete cascade,
+  event_id    text not null,
+  -- UTC ISO, or a date alone for an all-day event.
+  starts_at   text not null,
+  ends_at     text not null,
+  sealed      text not null,
+  key_version integer not null,
+  -- The provider's own last change, so an older read never undoes a newer one; and when the read that wrote it began.
+  changed_at  text,
+  read_at     timestamptz not null,
+  primary key (user_id, event_id)
+);
+create index if not exists calendar_events_when_idx on calendar_events (user_id, starts_at);
+
+-- Whose calendar is not to be copied from Fennec (lib/calendar-copy.ts): it was once, or they disconnected theirs here.
+create table if not exists calendar_copies (
+  user_id text primary key references users(id) on delete cascade,
+  at      timestamptz not null default now()
+);
+
 -- The Google Drive grant behind the recording import (lib/import/drive.ts).
 -- Its own table, not calendar_connections: that row is one per person, may be
 -- Microsoft, and connecting it starts a calendar sync. Tokens are encrypted
@@ -533,65 +620,6 @@ create table if not exists people_images_refreshes (
   org_id        text primary key,
   refreshed_at  text not null default arctic_now()
 );
-
--- ---- MCP access OAuth provider --------------------------------------------
--- Arctic is the OAuth 2.1 authorization server for its own MCP endpoint
--- (/api/mcp). Tokens and codes are stored as SHA-256 hashes only.
-
-create table if not exists oauth_clients (
-  id text primary key,
-  name text not null,
-  redirect_uris text not null,          -- JSON array, validated at registration
-  created_at text not null default arctic_now(),
-  -- sha256 hex of `mcps_…`, set only for a client an admin created by hand as
-  -- confidential (claude.ai's "Use your own OAuth client" with a secret).
-  -- NULL is a public client: DCR, CIMD, or hand-made without a secret.
-  client_secret_hash text,
-  -- 1 for a client created by hand in Settings → MCP access, which is the
-  -- only kind that list shows and the only kind it may delete.
-  manual integer not null default 0
-);
--- 1 for a hand-made confidential client that is this install's own other app
--- (the pmc install), so a person signed in here is not asked to approve it. Set by
--- hand on the row; nothing in the app or API writes it. Honoured only with
--- manual = 1 and a secret (lib/mcp-oauth.ts).
-alter table oauth_clients add column if not exists auto_approve integer not null default 0;
-
-create table if not exists oauth_codes (
-  code_hash text primary key,
-  client_id text not null references oauth_clients(id) on delete cascade,
-  user_id text not null,
-  org_id text not null,
-  email text not null,
-  role text not null default 'member',
-  redirect_uri text not null,
-  code_challenge text not null,         -- PKCE S256 challenge (base64url sha256)
-  expires_at text not null,
-  created_at text not null default arctic_now()
-);
-
--- One row per grant. Refresh rotation updates both hashes in place, so a
--- revoke (or an org offboarding sweep) has exactly one row to kill.
-create table if not exists oauth_tokens (
-  id text primary key,
-  token_hash text not null unique,
-  refresh_hash text not null unique,
-  client_id text not null references oauth_clients(id) on delete cascade,
-  client_name text not null,            -- denormalized for the Settings list
-  user_id text not null,
-  org_id text not null,
-  email text not null,
-  role text not null default 'member',
-  scope text not null default 'read',
-  access_expires_at text not null,
-  refresh_expires_at text not null,
-  created_at text not null default arctic_now(),
-  last_used_at text,
-  revoked_at text,
-  -- Local half of the MCP "key" off-switch. Epoch seconds; NULL = enabled.
-  disabled_at bigint
-);
-create index if not exists oauth_tokens_user_idx on oauth_tokens (user_id);
 
 -- ---- Meeting reminders ("bring this up next time") -------------------------
 -- Posted into the chat of the next call the bot joins for the user. `match`
@@ -749,7 +777,7 @@ insert into mcp_directive_cursor (id, cursor) values ('singleton', '000000000000
   on conflict (id) do nothing;
 
 -- Disabled sets. One row per disabled subject; `enable` deletes the row. These
--- sit alongside oauth_tokens.disabled_at — the refusal check reads both.
+-- (the retired OAuth grants' own switch went with them; the refusal check reads these).
 create table if not exists mcp_disabled_connections (
   key_ref     text primary key,
   reason      text,
@@ -813,6 +841,9 @@ create table if not exists library_outbox (
   created_at       text not null default arctic_now(),
   updated_at       text not null default arctic_now()
 );
+-- How many times a delivered push was kept to be sent again, to ask where the call was filed: Library files after
+-- it answers, so the first answer names no page (lib/crm-outbox.ts, LIBRARY_LOOK_DELAYS_MS).
+alter table library_outbox add column if not exists looks integer not null default 0;
 create index if not exists library_outbox_due_idx on library_outbox (next_attempt_at) where failed_at is null;
 
 -- Which calls Library asked for, per org (lib/library-pairing.ts): `shared`,
@@ -862,8 +893,8 @@ create table if not exists playground_ai_calls (
 );
 
 -- Which schema documents were applied, and the one-shot jobs that ran
--- (scripts/migrate.mjs). `sqlite-import` marks a database filled from an
--- earlier build's SQLite file.
+-- (scripts/migrate.mjs). a `sqlite-import` row marks a database filled
+-- from an earlier build's SQLite file by the retired importer.
 create table if not exists schema_migrations (
   version     text primary key,
   applied_at  text not null default arctic_now()
@@ -933,6 +964,13 @@ create table if not exists bookings (
   updated_at           text not null default arctic_now()
 );
 alter table bookings add column if not exists calendar_account text;
+-- The reference a booking link carried (`?ref=`, another product's own, such as a signed outreach reference): opaque
+-- here, kept with the booking and said to the suite in `arctic.meeting.booked`.
+alter table bookings add column if not exists ref text check (ref is null or char_length(ref) between 1 and 200);
+-- When Fennec is owed this booking as it stands now (lib/booking-fennec.ts), null for nothing owed.
+alter table bookings add column if not exists fennec_due_at text;
+alter table bookings add column if not exists fennec_attempts integer not null default 0;
+create index if not exists bookings_fennec_due_idx on bookings (fennec_due_at) where fennec_due_at is not null;
 create index if not exists bookings_user_starts_idx on bookings (user_id, starts_at);
 create index if not exists bookings_guest_idx on bookings (user_id, guest_email, ends_at);
 create index if not exists bookings_crm_due_idx on bookings (crm_next_attempt_at) where crm_state = 'pending';
@@ -942,38 +980,46 @@ create unique index if not exists bookings_live_start_idx
   on bookings (user_id, starts_at)
   where status in ('held', 'confirmed');
 
--- The bell's feed (lib/notifications.ts, over the suite's raw-SQL store in
--- `@codefox/shared/notifications/sql`): one row per thing that happened to one
--- person. Written where it happens (the bot's status webhook, a share, the
--- first notes), read and marked by its person only, swept after 30 days.
--- `timestamptz`, unlike most tables here, because the shared store pages and
--- sweeps by real time, as every other product's feed does. Ids, the meeting's
--- title at the time and a sharer's display name, never meeting content, an
--- address or an error. Rows go only to active members (users rows), so no
--- foreign key is needed to keep a guest out; a row outlives nothing it names.
-create table if not exists notifications (
-  id            text primary key,                -- ntf_ + random
-  user_id       text not null,
-  kind          text not null,                   -- bot_failed | bot_waiting | meeting_shared | notes_ready
-  meeting_id    text,
-  meeting_title text,
-  actor_name    text,
-  read_at       timestamptz,
-  created_at    timestamptz not null default now()
+-- The bell's notices (lib/notifications.ts), in the suite's one inbox
+-- (`@codefox/shared/notifications/inbox`, the `inbox@1` chassis fragment, copied as is): a notice is
+-- written already rendered, its sentence and the meeting's page, for the person
+-- it is for; their choice per topic is `inbox_choices`. Read, settled and swept
+-- after 30 days through the inbox's verbs. Rows go only to active members
+-- (users rows), so no foreign key is needed to keep a guest out.
+-- The old bell's feed and preference tables are dropped, not carried over: its
+-- notices were a month of passing news. The drops are idempotent, like the rest.
+drop table if exists notifications;
+drop table if exists notification_preferences;
+-- Arctic's MCP OAuth server went on 9 Nov 2026 (the gateway is the only door); its three tables go with the tool
+-- endpoint move of 9 Dec 2026. Children first; the drops are idempotent, like the rest.
+drop table if exists oauth_tokens;
+drop table if exists oauth_codes;
+drop table if exists oauth_clients;
+CREATE TABLE IF NOT EXISTS inbox_notices (
+  id text PRIMARY KEY,
+  user_id text NOT NULL,
+  topic text NOT NULL,
+  title text NOT NULL,
+  body text,
+  href text,
+  actor_name text,
+  tone text,
+  group_key text,
+  count integer NOT NULL DEFAULT 1,
+  in_inbox boolean NOT NULL DEFAULT true,
+  emailed_at timestamptz,
+  read_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
 );
-create index if not exists notifications_user_idx on notifications (user_id, created_at desc);
-create index if not exists notifications_created_idx on notifications (created_at);
-
--- A person's choice per topic for the bell (the bell's settings modal). One
--- row per person per topic they changed; a topic nobody touched is its default
--- (lib/notifications.ts TOPICS), so a new topic needs no row.
-create table if not exists notification_preferences (
-  user_id     text not null,
-  topic       text not null,
-  inbox       boolean not null,
-  email_when  text not null,
-  updated_at  timestamptz not null default now(),
-  primary key (user_id, topic)
+CREATE INDEX IF NOT EXISTS inbox_notices_user_idx ON inbox_notices (user_id, created_at DESC, id DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS inbox_notices_group_uq ON inbox_notices (user_id, group_key) WHERE read_at IS NULL AND group_key IS NOT NULL;
+CREATE TABLE IF NOT EXISTS inbox_choices (
+  user_id text NOT NULL,
+  topic text NOT NULL,
+  inbox boolean NOT NULL,
+  email_when text NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, topic)
 );
 
 -- ---- Activity log (lib/activity.ts) ---------------------------------------
@@ -1009,3 +1055,57 @@ create table if not exists codefox_signed_out (
   signed_out_at  timestamptz not null default now()
 );
 create index if not exists codefox_signed_out_at_idx on codefox_signed_out (signed_out_at);
+
+-- Who Admin has removed, remembered across a restart: the last access list read, one row per Admin, so an Arctic that
+-- comes up while Admin is not answering still refuses them. Ids, roles and dates only. The suite's access_fold@1
+-- (packages/shared/src/db/chassis.mjs), used by packages/shared/src/contracts/access-fold.ts.
+create table if not exists access_fold (
+  origin      text primary key,
+  cursor      text not null,
+  entries     jsonb not null,
+  updated_at  timestamptz not null default now()
+);
+
+-- ---- Secret meetings (lib/secret/) --------------------------------------------
+-- A meeting transcribed, sealed and opened in its owner's browser only. These
+-- two tables hold ciphertext the server has no key for: the vault key is made
+-- in the browser and stored here only wrapped (by a passkey's WebAuthn PRF
+-- output, and by a recovery code shown once), and every meeting is sealed with
+-- it. Nothing on the server can read a title, a word or a note, so no search,
+-- notes, CRM, Library, MCP tool or activity entry ever touches them. What the
+-- server can see: that a person has a vault, how many secret meetings, when
+-- each was saved and how big it is. Deleting a row is the end of it; a copy in
+-- a backup stays ciphertext.
+create table if not exists secret_vaults (
+  user_id     text primary key,
+  org_id      text not null,
+  record      jsonb not null,                    -- lib/secret/vault.ts VaultRecord
+  updated_at  timestamptz not null default now()
+);
+create table if not exists secret_meetings (
+  id          text primary key,                  -- sec_ + 32 hex, made by the browser
+  user_id     text not null,
+  org_id      text not null,
+  head        text not null,                     -- sealed { title, startedAt, durationSec }
+  body        text not null,                     -- sealed { lines, notes }
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+create index if not exists secret_meetings_user_idx on secret_meetings (user_id, created_at desc);
+
+-- ---- Action items on a work board ----------------------------------------------
+-- What a meeting agreed, put on a board in the suite's work app by a person. Ids and
+-- the item's address there only: what was agreed stays on the meeting, sealed as it
+-- is. `carried` says the board holds the item's owner and day too, so the Today page
+-- shows it from there and not twice.
+create table if not exists meeting_work (
+  meeting_id  text not null references meetings(id) on delete cascade,
+  item_id     text not null,                    -- the action item (lib/action-items.ts)
+  record_id   text not null,
+  url         text not null,
+  made_by     text not null,                    -- users.id
+  carried     boolean not null default false,
+  made_at     timestamptz not null default now(),
+  primary key (meeting_id, item_id)
+);
+create index if not exists meeting_work_record_idx on meeting_work (record_id);

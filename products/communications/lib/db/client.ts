@@ -1,6 +1,6 @@
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { createPgClient, type PgClient } from "@codefox/shared/db/client.ts";
+import { createPgClient, type PgClient, poolMax } from "@codefox/shared/db/client.ts";
 import { config } from "@/lib/config";
 import * as schema from "./schema";
 
@@ -20,10 +20,15 @@ export function createDatabase(url: string, max = 10): { db: Database; close(): 
 
 let singleton: PgClient<postgres.Sql, Database> | undefined;
 
-export function getDatabase(): Database {
+function client(): PgClient<postgres.Sql, Database> {
   return (singleton ??= createPgClient({
     name: "communications",
-    connect: () => connect(config().DATABASE_URL),
+    connect: () => connect(config().DATABASE_URL, poolMax(10)),
     wrap: (sql) => drizzle(sql, { schema }),
-  })).db;
+  }));
 }
+
+export const getDatabase = (): Database => client().db;
+
+/** The same pool as postgres.js, for a query the shared package brings (`lib/access/feed.ts`). */
+export const getSql = (): postgres.Sql => client().sql;

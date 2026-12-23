@@ -25,11 +25,11 @@ import type { NamedPerson } from "./refusals";
  */
 
 /** At most this many spaces are described in one answer; list_spaces lists every one. */
-export const DESCRIBE_MAX_SPACES = 100;
+const DESCRIBE_MAX_SPACES = 100;
 /** At most this many keys are named per space; list_pages gives each page's. */
-export const DESCRIBE_MAX_KEYS = 20;
+const DESCRIBE_MAX_KEYS = 20;
 /** At most this many templates are named; list_pages and search (template true) find the rest. */
-export const DESCRIBE_MAX_TEMPLATES = 50;
+const DESCRIBE_MAX_TEMPLATES = 50;
 const MAX_MANAGERS = 5;
 
 const READ = { readOnlyHint: true, openWorldHint: false } as const;

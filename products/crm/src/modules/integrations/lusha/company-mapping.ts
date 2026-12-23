@@ -2,14 +2,13 @@ import type { CompanyUpdate } from "@/modules/companies/validation";
 import type { HeadcountBand } from "@/modules/settings/picklists";
 import type { LushaCompany } from "./types";
 
-// Pure Lusha-company → CRM-company mapping (no DB/env), so it's unit-testable.
+// Pure: no database or env.
 
 const blank = (v: string | null | undefined) => !v || v.trim() === "";
 
 /**
- * A headcount's size band: the team's band with the highest "From
- * (employees)" at or below it (PLAT-16, `companySizeBands`), or undefined when
- * no band starts that low, or none has a headcount, so nothing is guessed.
+ * The band with the highest "From (employees)" at or below it; undefined when none starts that low or none
+ * has a headcount, so nothing is guessed.
  */
 function bandForHeadcount(n: number, bands: readonly HeadcountBand[]): string | undefined {
   let best: HeadcountBand | undefined;
@@ -17,7 +16,7 @@ function bandForHeadcount(n: number, bands: readonly HeadcountBand[]): string | 
   return best?.value;
 }
 
-/** Map Lusha's headcount to the team's size band (uses exact count, else the range min). */
+/** The exact count, else the range's minimum. */
 export function mapCompanySize(ec: LushaCompany["employeeCount"], bands: readonly HeadcountBand[]): string | undefined {
   const n = ec?.exact ?? ec?.min;
   if (n == null) return undefined;
@@ -25,10 +24,8 @@ export function mapCompanySize(ec: LushaCompany["employeeCount"], bands: readonl
 }
 
 /**
- * Map LinkedIn's company-size label to the team's band, using the range's LOWER bound —
- * "501-1K employees" → 501 → mid_market, "10K+ employees" → 10000 →
- * large_enterprise, "2-10 employees" → micro_sme. Returns undefined for anything
- * unparseable (the band is then left blank rather than guessed).
+ * By the range's lower bound: "501-1K employees" is 501, "10K+ employees" is 10000. Undefined for anything
+ * unparseable, so the band stays blank rather than guessed.
  */
 export function parseLinkedinSize(label: string | null | undefined, bands: readonly HeadcountBand[]): string | undefined {
   if (!label) return undefined;
@@ -39,7 +36,7 @@ export function parseLinkedinSize(label: string | null | undefined, bands: reado
   return Number.isFinite(n) ? bandForHeadcount(n, bands) : undefined;
 }
 
-export interface ExistingCompanyFields {
+interface ExistingCompanyFields {
   website: string | null;
   phone: string | null;
   linkedinUrl: string | null;
@@ -48,10 +45,7 @@ export interface ExistingCompanyFields {
   location: string | null;
 }
 
-/**
- * Fold a Lusha company hit into a fill-blanks patch — same rule as contact
- * enrichment: only fill what's empty, never overwrite a value a human entered.
- */
+/** Fills only what is empty; never overwrites a value a person entered. */
 export function mapCompanyToPatch(
   c: LushaCompany,
   existing: ExistingCompanyFields,

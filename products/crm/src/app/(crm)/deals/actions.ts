@@ -12,7 +12,7 @@ import { moveDealStage, deleteDeal, updateDeal, updateWinbackFromInput, AGREED_S
 import { createDealForPerson } from "@/modules/leads/service";
 import { OBJECTS } from "@/modules/data-model/catalog";
 import { resolveProposal } from "@/modules/deals/proposals";
-import { bulkAssignDeals, bulkMoveDeals, type BulkResult } from "@/modules/bulk/service";
+import { bulkAssignDeals, bulkMoveDeals, bulkWinQuestion, type BulkResult, type BulkWinQuestion } from "@/modules/bulk/service";
 import { dealInputSchema, dealUpdateSchema, moveDealSchema } from "@/modules/deals/validation";
 import { features } from "@/config/env";
 import { parseAmountToCentimes } from "@/common/money";
@@ -22,14 +22,13 @@ import { recordPartnerPayout } from "@/modules/partners/payouts";
 import { setReferralRevenueStart } from "@/modules/partners/referral-period";
 import { addDealContact, removeDealContact } from "@/modules/deals/contacts";
 import { actionError, type ActionState } from "@codefox/shared/http/action";
+import { quoteFigure } from "@/modules/proposals/quote-figure";
+import { quoteValueOnWin, takeQuoteValue, type QuoteValueQuestion } from "@/modules/proposals/deal-value";
 import { enforceRequired, RequiredFieldsError, type MissingField } from "@/modules/data-model/required";
 import { startCall, type StartCallResult } from "@/modules/calls/click-to-call";
 import { claimDial, type DialClaim } from "@/modules/document-views/dial";
 
-/**
- * Confirm codes → human messages for the deal-page split form. The range
- * refusal is not here: its ceiling is a setting, so the action words it.
- */
+/** The range refusal is not here: its ceiling is a setting, so the action words it. */
 const CONFIRM_PCT_ERRORS: Record<string, string> = {
   no_partner_attributed: "Attribute a partner before confirming a percentage.",
   partner_paid_fixed_amount: "This partner is paid a fixed amount per won deal: there is no share to agree.",
@@ -47,20 +46,41 @@ const PAYOUT_ERRORS: Record<string, string> = {
   deal_not_found: "This opportunity no longer exists.",
 };
 
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+class MoveRefused extends Error {
+  constructor(readonly result: Awaited<ReturnType<typeof moveDealStage>>) {
+    super("refused");
+  }
+}
+
 export async function moveDealAction(input: {
   dealId: string;
   toStageId: string;
   lostReason?: string;
   /** The answer to "Was the earlier move a mistake?", sent on a move back. */
   earlierMoveWasMistake?: boolean;
-}): Promise<{ ok: boolean; error?: string; missing?: MissingField[] }> {
+  /** The answer to "Which value?": `keep`, or the figure taken (`quoteFigure`). */
+  quoteValue?: string;
+  /** YYYY-MM-DD, asked with a win: when it comes up for renewal. */
+  renewsOn?: string;
+}): Promise<{ ok: boolean; error?: string; missing?: MissingField[]; quoteValue?: QuoteValueQuestion }> {
   const user = await requireUser();
   const parsed = moveDealSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Invalid input" };
+  if (!parsed.success || (input.renewsOn && !ISO_DAY.test(input.renewsOn))) return { ok: false, error: "Invalid input" };
+
+  // A win is the figure the reports count: a quote that says another one is asked about first, and nothing
+  // moves.
+  const question = input.quoteValue === "keep" ? null : await quoteValueOnWin(db, parsed.data);
+  // A figure that has changed since the person read it is asked about again.
+  if (question && input.quoteValue !== quoteFigure(question)) return { ok: false, quoteValue: question };
 
   let result: Awaited<ReturnType<typeof moveDealStage>>;
   try {
     result = await db.transaction(async (tx) => {
+      // First, so the win is recorded at the figure the person chose.
+      if (question) await takeQuoteValue(tx, parsed.data.dealId, question, user.id);
+      if (input.renewsOn) await updateDeal(tx, parsed.data.dealId, { renewsOn: input.renewsOn }, user.id);
       const moved = await moveDealStage(tx, {
         dealId: parsed.data.dealId,
         toStageId: parsed.data.toStageId,
@@ -68,20 +88,23 @@ export async function moveDealAction(input: {
         earlierMoveWasMistake: parsed.data.earlierMoveWasMistake,
         actorUserId: user.id,
       });
-      // A stage that needs a blank required field refuses the move (Corwin).
+      // A stage that needs a blank required field refuses the move.
       if (moved.ok) await enforceRequired(tx, "deal", parsed.data.dealId);
+      // Thrown, so a win that is refused leaves the value and the renewal as they were.
+      else if (question || input.renewsOn) throw new MoveRefused(moved);
       return moved;
+    }).catch((err) => {
+      if (err instanceof MoveRefused) return err.result;
+      throw err;
     });
   } catch (err) {
-    // The fields come back too, for the board's and the page's fill-in popup.
+    // The fields come back too, for the fill-in popup.
     if (err instanceof RequiredFieldsError) return { ok: false, error: err.message, missing: err.missing };
-    // Both callers (board drag, stage mover) already render `error`; without
-    // this a failed move took the board down instead of snapping the card back.
+    // Both callers render `error`; without this a failed move takes the board down.
     return { ok: false, ...actionError(err, "Could not move the opportunity.") };
   }
   revalidatePath("/deals");
   revalidatePath(`/deals/${input.dealId}`);
-  // A win waiting for its agreed start asks for it in the move's fill-in popup, not only in Edit.
   if (!result.ok && result.error === AGREED_START_REFUSAL) {
     const label = OBJECTS.deal.fields.find((f) => f.key === "agreedStartAt")?.label ?? "Agreed start";
     return { ok: false, error: result.error, missing: [{ key: "agreedStartAt", label, type: "datetime", custom: false }] };
@@ -91,24 +114,14 @@ export async function moveDealAction(input: {
 }
 
 /**
- * The partners module, checked on the way in.
- *
- * These three actions are bound on `/deals/<id>` — a CORE page — so neither
- * `src/proxy.ts` (which matches partner PATHS) nor a route guard ever sees
- * them: a server action is addressable by its id whether or not the card that
- * calls it renders. The cards are hidden on an instance with the module off;
- * this is the half that is not a rendering decision.
+ * These actions are bound on `/deals/<id>`, a core page, so neither `src/proxy.ts` nor a route guard sees
+ * them: a server action is addressable by its id whether or not its card renders.
  */
 function partnersOff(): boolean {
   return !features.module("partners");
 }
 
-/**
- * Set + confirm the partner percentage on a deal (admin or deal owner). Bound
- * with the deal id at the call site. Returns a friendly error for the split
- * form's `useActionState`; a success revalidates the page so the confirmed split
- * renders.
- */
+/** An admin or the deal owner. */
 export async function confirmPartnerPercentageAction(
   dealId: string,
   _prev: ActionState,
@@ -139,9 +152,8 @@ export async function confirmPartnerPercentageAction(
 }
 
 /**
- * Record a payout or clawback against a deal's partner (owner or deal owner).
- * The form collects a positive amount + a payout/clawback kind; a clawback is
- * stored as a negative minor-units entry. Bound with the deal id.
+ * An admin or the deal owner. The form takes a positive amount and a kind; a clawback is stored as a
+ * negative minor-units entry.
  */
 export async function recordPartnerPayoutAction(
   dealId: string,
@@ -182,10 +194,8 @@ export async function recordPartnerPayoutAction(
 }
 
 /**
- * Set (or clear, with a blank) the date revenue was first collected from a
- * referred client — the start of the partner's referral period (Bastian #1/#7).
- * Bound with the deal id; admin or deal-owner only (enforced in the service,
- * and the form is only rendered for them).
+ * Set, or clear with a blank, the date revenue was first collected: the start of the partner's referral
+ * period. Admin or deal owner only (enforced in the service).
  */
 export async function setReferralRevenueStartAction(
   dealId: string,
@@ -199,8 +209,6 @@ export async function setReferralRevenueStartAction(
       setReferralRevenueStart(tx, { dealId, date }, { userId: user.id, role: user.role }),
     );
   } catch {
-    // forbidden / no partner / malformed date — the form isn't offered in those
-    // cases, so this is defence in depth: swallow and re-render.
   }
   revalidatePath(`/deals/${dealId}`);
 }
@@ -217,9 +225,7 @@ export async function createDealAction(
     contactId: formData.get("contactId"),
     ownerId: formData.get("ownerId") || undefined,
     value: formData.get("value") || undefined,
-    // Blank means "the instance's default" — createDeal resolves it. Naming USD
-    // here would hard-code Codefox's own billing currency back into the path
-    // this PR just took it out of.
+    // Blank means the instance's default, which createDeal resolves. Never name a currency here.
     currency: formData.get("currency") || undefined,
     expectedClose: formData.get("expectedClose") || "",
     location: formData.get("location") || undefined,
@@ -228,7 +234,6 @@ export async function createDealAction(
     return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
 
-  // The opportunities' own fields the form asked for, in the deal's transaction (Corwin).
   const custom = customFormValues(formData, await activeCustomFields(db, "deal"));
   let dealId: string;
   try {
@@ -263,6 +268,7 @@ export async function updateDealAction(
       formData.get("expectedClose") !== null
         ? String(formData.get("expectedClose")) || null
         : undefined,
+    renewsOn: formData.get("renewsOn") !== null ? String(formData.get("renewsOn")) || null : undefined,
     location:
       formData.get("location") !== null ? String(formData.get("location")) || null : undefined,
     companyId:
@@ -275,7 +281,7 @@ export async function updateDealAction(
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
-  // Own fields too: the fill-in popup of a refused move sends them (Corwin); the Edit form sends none.
+  // The fill-in popup of a refused move sends these; the Edit form sends none.
   const custom = customFormValues(formData, await activeCustomFields(db, "deal"));
   try {
     await db.transaction(async (tx) => {
@@ -291,24 +297,20 @@ export async function updateDealAction(
   return {};
 }
 
-/** The fields the record page's Fields card and the list's cells edit in place (Corwin). */
 const DEAL_INLINE_FIELDS = ["title", "value", "expectedClose", "location"] as const;
 
-/** One opportunity field from the Fields card, alone, through the same update and checks as Edit. */
 export async function patchDealFieldAction(dealId: string, field: (typeof DEAL_INLINE_FIELDS)[number], value: string): Promise<ActionState> {
   if (!DEAL_INLINE_FIELDS.includes(field)) return { error: "Invalid field" };
   return submitOneField(updateDealAction, dealId, field, value);
 }
 
-/** The header's owner menu, as on the lead page: the owner alone, through the same update as Edit. */
 export async function assignDealOwnerAction(dealId: string, ownerId: string): Promise<ActionState> {
   return submitOneField(updateDealAction, dealId, "ownerId", ownerId);
 }
 
 /**
- * Delete an opportunity from its More menu: a test or a mistake (`deleteDeal`
- * says what goes and what stays, and refuses one with signed paperwork or
- * partner payouts). Admins only, like `delete_deal`. Success lands on the list.
+ * Admins only. `deleteDeal` says what goes and what stays, and refuses one with signed paperwork or
+ * partner payouts.
  */
 export async function deleteDealAction(dealId: string): Promise<{ error?: string }> {
   const admin = await requireAdmin();
@@ -322,9 +324,8 @@ export async function deleteDealAction(dealId: string): Promise<{ error?: string
 }
 
 /**
- * Delete selected from the Opportunities table. Each one in its own savepoint,
- * as the Leads list's bulk delete does, so one that is refused is kept and the
- * rest still go; the answer says how many went and why any stayed.
+ * Each in its own savepoint, so one that is refused is kept and the rest still go; the answer says how
+ * many went and why any stayed.
  */
 export async function bulkDeleteDealsAction(
   dealIds: string[],
@@ -347,7 +348,6 @@ export async function bulkDeleteDealsAction(
   return { deleted, kept: ids.length - deleted, reasons: [...reasons] };
 }
 
-/** Assign to… on the table's bulk bar: each opportunity through the Owner cell's update. */
 export async function bulkAssignDealsAction(dealIds: string[], ownerId: string): Promise<BulkResult | { error: string }> {
   const user = await requireUser();
   try {
@@ -359,11 +359,23 @@ export async function bulkAssignDealsAction(dealIds: string[], ownerId: string):
   }
 }
 
-/** Move to stage… on the table's bulk bar: each opportunity through the board's move (`bulkMoveDeals`). */
-export async function bulkMoveDealsAction(dealIds: string[], toStageId: string, lostReason?: string): Promise<BulkResult | { error: string }> {
+export async function bulkWinQuestionAction(dealIds: string[], toStageId: string): Promise<BulkWinQuestion[] | { error: string }> {
+  await requireUser();
+  try {
+    return await bulkWinQuestion(db, { dealIds, toStageId });
+  } catch (err) {
+    return actionError(err, "Could not move the opportunities.");
+  }
+}
+
+export async function bulkMoveDealsAction(
+  dealIds: string[],
+  toStageId: string,
+  answers: { lostReason?: string; /** The figures taken at "Which values?", by opportunity. */ quoteValues?: Record<string, string> } = {},
+): Promise<BulkResult | { error: string }> {
   const user = await requireUser();
   try {
-    const result = await db.transaction((tx) => bulkMoveDeals(tx, { dealIds, toStageId, lostReason, actorUserId: user.id }));
+    const result = await db.transaction((tx) => bulkMoveDeals(tx, { dealIds, toStageId, lostReason: answers.lostReason, quoteValues: answers.quoteValues, actorUserId: user.id }));
     revalidatePath("/deals");
     return result;
   } catch (err) {
@@ -371,11 +383,7 @@ export async function bulkMoveDealsAction(dealIds: string[], toStageId: string, 
   }
 }
 
-/**
- * Save Bastian's Win-Back Hub (#4) loss capture on a closed-lost opportunity.
- * Empty inputs are normalised to null so a field can be cleared; the suggested
- * win-back date is validated as an ISO date by the schema.
- */
+/** Empty inputs become null so a field can be cleared. */
 export async function updateWinbackAction(
   dealId: string,
   _prev: ActionState,
@@ -383,22 +391,14 @@ export async function updateWinbackAction(
 ): Promise<ActionState> {
   const user = await requireUser();
   /**
-   * Absent from the post is `undefined` — "leave this column alone" — while
-   * present-and-blank is `null`, which clears it. It used to answer `null` to
-   * both, so a form that rendered fewer fields than this action reads would
-   * have wiped the rest on save.
+   * Absent from the post is `undefined` (leave the column alone); present and blank is `null`, which clears
+   * it.
    */
   const field = (name: string): string | null | undefined => {
     const v = formData.get(name);
     if (v === null) return undefined;
     return String(v).trim() || null;
   };
-  /**
-   * Six of these seven belong to the `winBack` module. `lostReason` does not —
-   * it is on the deal's status badge on a core page, and its only other writers
-   * are the prompt at stage move and the automation rules, so an instance with
-   * win-back off still needs somewhere to correct a typo in it.
-   */
   try {
     const saved = await db.transaction((tx) =>
       updateWinbackFromInput(
@@ -421,16 +421,10 @@ export async function updateWinbackAction(
     return actionError(err, "Failed to save win-back details");
   }
   revalidatePath(`/deals/${dealId}`);
-  revalidatePath("/deals/win-back");
   return {};
 }
 
-/**
- * Bastian's "+ on the CONTACT card": put another person on this opportunity.
- *
- * The form posts either a lead id or a contact id — the picker offers both,
- * because the person you want to add is usually an open lead but not always.
- */
+/** The form posts a lead id or a contact id: the person to add is usually an open lead but not always. */
 export async function addDealContactAction(
   dealId: string,
   _prev: ActionState,
@@ -458,7 +452,7 @@ export async function addDealContactAction(
   return {};
 }
 
-/** Take someone back off — and put their lead back where it was. */
+/** Puts their lead back where it was. */
 export async function removeDealContactAction(
   dealId: string,
   contactId: string,
@@ -471,14 +465,10 @@ export async function removeDealContactAction(
   revalidatePath("/leads");
 }
 
-/**
- * Confirm the stage a rule proposed — through `moveDealStage`, so its refusals
- * are this button's refusals — with the agreed start date the dialog asks for.
- */
+/** Through `moveDealStage`, so its refusals are this button's refusals. */
 export async function confirmProposalAction(
   proposalId: string,
-  // Bound on the page, and only for the look of it: which deal is moved is the
-  // proposal's, never an id that arrived from the browser.
+  // Only for the look of it: which deal is moved is the proposal's, never an id from the browser.
   _dealId: string,
   _prev: ActionState,
   formData: FormData,
@@ -487,12 +477,13 @@ export async function confirmProposalAction(
   const date = String(formData.get("agreedStart") ?? "");
   // Left empty is fine on an instance with no Pulse, the one thing that needs it.
   if ((date || features.pulseHandoff()) && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: "Pick the agreed start date." };
+  const renewsOn = String(formData.get("renewsOn") ?? "");
+  if (renewsOn && !ISO_DAY.test(renewsOn)) return { error: "Pick the renewal date." };
   let result: Awaited<ReturnType<typeof resolveProposal>>;
   try {
     result = await db.transaction((tx) =>
-      // An emptied field is "none agreed", not "keep the deal's date" — it
-      // arrives filled with that date. Pulse's instances never get this far empty.
-      resolveProposal(tx, { proposalId, decision: "confirm", agreedStartDate: date || null, actorUserId: user.id }),
+      // An emptied field is "none agreed", not "keep the deal's date": it arrives filled with that date.
+      resolveProposal(tx, { proposalId, decision: "confirm", agreedStartDate: date || null, quoteValue: String(formData.get("quoteValue") ?? ""), renewsOn: renewsOn || null, actorUserId: user.id }),
     );
   } catch (err) {
     return actionError(err, "Could not confirm it.");
@@ -523,10 +514,8 @@ export async function dismissProposalAction(
 }
 
 /**
- * Play 15: the one automatic call a "they opened it" notification may place.
- * Every rule — a real view on an open deal, pressed by whoever it was for or an
- * admin, still unsigned, not dialled before — is `claimDial`'s, on the server;
- * this only places the call it allows.
+ * The one automatic call a "they opened it" notification may place. Every rule is `claimDial`'s, on the
+ * server; this only places the call it allows.
  */
 export async function dialFromViewAction(viewId: string): Promise<DialClaim | StartCallResult> {
   const user = await requireUser();
@@ -535,10 +524,7 @@ export async function dialFromViewAction(viewId: string): Promise<DialClaim | St
   return startCall(db, { actorUserId: user.id, contactId: claim.contactId, field: claim.field });
 }
 
-/**
- * The Won column's ⋯ on the board (DEAL-16): whether a win needs a
- * company. The same service as `update_stage`, so the refusals are one. Admins only.
- */
+/** The same service as `update_stage`, so the refusals are one. Admins only. */
 export async function setStageNeedsCompanyAction(stageId: string, needsCompany: boolean): Promise<ActionState> {
   const user = await requireAdmin();
   try {
@@ -551,9 +537,8 @@ export async function setStageNeedsCompanyAction(stageId: string, needsCompany: 
 }
 
 /**
- * The board's stage ⋯ (Anselm): what the stage is for, which every rule
- * reads instead of its name. The same service as Settings → Pipelines' popup
- * and `update_stage`, so the refusals are one. Admins only.
+ * What the stage is for, which every rule reads instead of its name. The same service as `update_stage`.
+ * Admins only.
  */
 export async function setStageRoleAction(stageId: string, role: string | null): Promise<ActionState> {
   const user = await requireAdmin();

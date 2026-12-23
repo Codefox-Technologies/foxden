@@ -3,7 +3,7 @@ export interface Disclosure {
   privacyUrl?: string;
 }
 
-export interface DisclosureInput {
+interface DisclosureInput {
   orgName: string;
   operatorContact: string | null;
   retention: { responseDays: number | null } | null;
@@ -21,10 +21,6 @@ function list(items: string[]): string {
   return `${items.slice(0, -1).join(", ")}, and ${items.at(-1)}`;
 }
 
-/**
- * Assemble the respondent-facing disclosure from the settings that actually
- * govern this form. Optional facts are omitted instead of guessed.
- */
 export function buildDisclosure(input: DisclosureInput): Disclosure {
   const orgName = input.orgName.trim();
   const operatorContact = input.operatorContact?.trim();

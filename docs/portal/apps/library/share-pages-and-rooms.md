@@ -126,6 +126,27 @@ The room's steps are listed under **More for this room**, **Sharing and people**
 To close a room, select **More for this room**, **Unpublish**. Every link to it says the room has closed, at once.
 Publish it again and each link opens as it did.
 
+## Give a client one place for all their rooms
+
+Somebody at a client can find every room they were invited to by name on one page, without looking for the links. A
+colleague lets them in on the client's page in Fennec: see
+[Keep contacts and companies](/apps/fennec/contacts-and-companies). They sign in at `/r/_c` on the address your rooms
+are on, with a code sent to their email. Links you already sent keep working.
+
+With Corsac connected, the same page shows what waits on them to sign or approve, and the signed copies of documents
+they were a party to. A document kept private in Corsac is not shown there once it is signed. The other apps add
+theirs while they are connected:
+
+- **Pampas**: forms sent to them by name and not filled in yet.
+- **Culpeo**: their questions to support, and **Ask a question** to start one. Only a question asked from this page is
+  listed. An address typed into the chat is not proof of who wrote, and a conversation by email stays in their mailbox.
+  A new question goes to the inbox they last wrote to, or else to your first one.
+- **Arctic**: meeting notes, only for a meeting whose owner chose to. In the meeting's **Share**, turn on the link, then
+  tick **Also show it to** the people from outside who were invited. The link's page can include the recording.
+
+A room that asks for a code on every visit still asks. A room someone entered by an open link is not listed, because
+nobody checked their address there.
+
 ## Troubleshooting
 
 ### "This space does not allow sharing outside the organisation."

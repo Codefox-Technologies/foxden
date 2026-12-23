@@ -7,17 +7,16 @@ import { saysWords, slugify } from "./slugify";
 export { saysWords, slugify };
 
 /**
- * The suite's link prefixes, now and to come (phase 4, `[[fennec:deal/dl_…]]`): no new space takes one, so a link
- * into another product never reads as a link into a space. 0039's trigger refuses one written by hand; a space that
- * held one before it keeps it.
+ * No new space takes a suite link prefix, so a link into another product never reads as a link into a
+ * space.
  */
-export const RESERVED_SLUGS = ["fennec", "arctic", "corsac", "pampas", "culpeo", "cape", "sechura", "pulse"] as const;
+const RESERVED_SLUGS = ["fennec", "arctic", "corsac", "pampas", "culpeo", "cape", "sechura", "pulse"] as const;
 
-export const isReservedSlug = (slug: string): boolean => (RESERVED_SLUGS as readonly string[]).includes(slug);
+const isReservedSlug = (slug: string): boolean => (RESERVED_SLUGS as readonly string[]).includes(slug);
 
 /** The letters and digits a tail is drawn from: lowercase, and none that reads as another (no 0 or o, no 1, l or i). */
 export const TAIL_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
-export const TAIL_LENGTH = 4;
+const TAIL_LENGTH = 4;
 /** A random tail: four of `TAIL_ALPHABET`, about 920,000 of them. It is not a secret; it only keeps addresses apart. */
 export const randomTail = (): string => Array.from({ length: TAIL_LENGTH }, () => TAIL_ALPHABET[randomInt(TAIL_ALPHABET.length)]).join("");
 
@@ -28,20 +27,17 @@ async function inUse(db: DbOrTx, organisationId: string, slug: string): Promise<
 }
 
 /**
- * `base`, or `base` with a random tail when the organisation already has it or it is reserved: for a slug an operator's
- * run brings with it (an import, whose source's links name it), a person's own space made at sign-in and a product's
- * filing space. Never for a space a member makes or re-addresses: that is `tailedSlug`.
+ * Never for a space a member makes or re-addresses, which would tell them whether the name is taken: that
+ * is `tailedSlug`.
  */
 export async function uniqueSlug(db: DbOrTx, organisationId: string, base: string): Promise<string> {
   return isReservedSlug(base) || (await inUse(db, organisationId, base)) ? tailedSlug(db, organisationId, base) : base;
 }
 
 /**
- * A space's address as a member's act gives it one (New space, a manager changing its address): `base` with a random
- * tail, always. A slug that came back clean unless the name was taken would tell its maker whether the organisation
- * holds a space by that name, private or not (§7.5; the security review); this one says nothing either
- * way. Should a tail land on an address in use, another is drawn, so the answer has the same shape whatever else
- * exists: nothing here refuses, and nothing here is clean, because of another space. `tail` is for a test to steer.
+ * A random tail, always: a slug that came back clean unless the name was taken would tell its maker
+ * whether a space by that name exists, private or not. So nothing here refuses or comes back clean because
+ * of another space.
  */
 export async function tailedSlug(db: DbOrTx, organisationId: string, base: string, tail: () => string = randomTail): Promise<string> {
   for (;;) {
@@ -56,10 +52,7 @@ export async function spaceOfOldSlug(db: DbOrTx, organisationId: string, slug: s
   return row?.spaceId ?? null;
 }
 
-/**
- * The space each of these addresses names in the organisation, by the address it has now or one it had (0094): what a
- * link written as `[[address:Page]]` resolves by. An address nothing has or had is absent.
- */
+/** An address nothing has or had is absent. */
 export async function spaceIdsBySlug(db: DbOrTx, organisationId: string, slugs: readonly string[]): Promise<Map<string, string>> {
   if (!slugs.length) return new Map();
   const old = await db.select({ slug: spaceSlugAliases.slug, id: spaceSlugAliases.spaceId }).from(spaceSlugAliases).where(and(eq(spaceSlugAliases.organisationId, organisationId), inArray(spaceSlugAliases.slug, [...slugs])));

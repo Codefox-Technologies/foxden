@@ -1,10 +1,3 @@
-/**
- * CSV export for tasks — the read-side complement to the tasks list.
- * Reuses the RFC-4180 `toCsv` serializer from the contacts export (a field is
- * quoted only when it contains a comma, double-quote, CR or LF; embedded quotes
- * are doubled; rows are CRLF-joined so Excel opens them cleanly).
- */
-
 import { businessIsoString } from "@/common/business-days";
 import { toCsv } from "@/modules/contacts/export";
 
@@ -16,12 +9,10 @@ interface ExportableTask {
   dueAt: Date | null;
   slaKind: string | null;
   completedAt: Date | null;
-  /** Read back by the import (FNC-528). */
   kind?: string | null;
   companyName?: string | null;
 }
 
-/** open / overdue / done — same derivation the list page and filters use. */
 function taskStatus(t: {
   completedAt: Date | null;
   dueAt: Date | null;
@@ -32,7 +23,7 @@ function taskStatus(t: {
 }
 
 export function tasksToCsv(tasks: ExportableTask[]): string {
-  // Kind, Company and Done on appended (FNC-528) so the file imports straight back in.
+  // Kind, Company and Done on are there so the file imports straight back in.
   const headers = ["Title", "Contact", "Deal", "Owner", "Due", "SLA", "Status", "Kind", "Company", "Done on"];
   const rows = tasks.map((t) => [
     t.title,

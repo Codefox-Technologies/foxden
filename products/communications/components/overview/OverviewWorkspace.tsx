@@ -8,7 +8,6 @@ import { usePoll } from "@/lib/client/poll";
 import type {
   CulpeoOverview,
   OverviewPeriod,
-  OverviewQueue,
   StaffWorkspace,
 } from "@/lib/client/types";
 import { Avatar } from "@/packages/brand/react/Avatar";
@@ -31,40 +30,12 @@ import { REPLY_BREACH_MS, REPLY_LINE_MS } from "../reply-clock";
 import { CHANNEL_NAMES, channelShares, PERIOD_HINT, PERIODS, spanWords, waitTone } from "./overview-view";
 import "./overview.css";
 
-/* The operator's first screen: the queue as it stands, then one chart, then
-   the breakdowns — the order Intercom's live dashboard, Zendesk Explore's
-   default and Front's analytics all put them in, because it is the order the
-   questions arrive in. What needs somebody now, is the team keeping up, and
-   only then where the work came from and who took it.
-
-   Every surface is the den library's (packages/brand/react): the overview
-   composition is `HeadBand` + `PageHeader` + `ScopeLine` + `Tiles` (canon §4.4
-   and §4.5), the fortnight and the channel mix are `Charts`, the teammates a
-   `List` and the agent's own work `KeyFacts`. What this file adds is the data
-   and the layout around them. */
-
 const PERIOD_KEY = "communications:overview-period";
 
 /** A median or a wait, as words; the words "None in this period" where there is nothing to average. */
 const duration = (seconds: number | null) => (seconds === null ? "None in this period" : formatDuration(seconds, { minutes: true }));
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
-
-/**
- * The head's sentence, in the figures the band beside it shows (canon §10). It
- * says "of them" rather than "and", because an unassigned conversation is
- * often also one nobody has answered: the two tiles overlap, and a sentence
- * that added them would be arithmetic the page cannot back up.
- */
-function headSentence(queue: OverviewQueue): string {
-  if (queue.open === 0) return "Nothing is open: every conversation these inboxes hold has been resolved.";
-  const open = plural(queue.open, "conversation", "conversations");
-  const facts = [
-    queue.unassigned > 0 ? `${queue.unassigned} of them with nobody holding ${queue.unassigned === 1 ? "it" : "them"}` : null,
-    queue.awaitingFirstReply > 0 ? `${queue.awaitingFirstReply} with nothing said back yet` : null,
-  ].filter(Boolean);
-  return facts.length ? `${open} open right now, ${facts.join(" and ")}.` : `${open} open right now, every one of them owned and answered.`;
-}
 
 /** `waitTone`'s four words as the canon's three figure tones (§7.2). */
 const FIGURE_TONE = { good: "plain", neutral: "plain", warn: "attention", bad: "urgent" } as const;
@@ -91,11 +62,10 @@ function OverviewSession({ workspace }: { workspace: StaffWorkspace }) {
   // Aggregates over a month of conversations: the inbox's 2s list poll would be
   // a dozen scans a minute for numbers that move in minutes.
   const poll = usePoll<CulpeoOverview>(`/overview?${query}`, refresh, {}, 30_000);
-  /* `usePoll` is keyed on the path, so changing the period or the inbox empties
-     its data until the next answer lands — the whole board would blink back to
-     a skeleton on every press of a filter. The last payload is held and shown
-     dimmed instead, which is also how the screen says a figure is one press
-     out of date rather than wrong. */
+  /*
+   * `usePoll` is keyed on the path, so changing the period or the inbox empties its data. The last payload is
+   * held and shown dimmed until the next lands.
+   */
   const [held, setHeld] = useState<CulpeoOverview>();
   useEffect(() => {
     if (poll.data) setHeld(poll.data);
@@ -135,7 +105,7 @@ function OverviewSession({ workspace }: { workspace: StaffWorkspace }) {
         <HeadBand>
           <PageHeader
             title="Overview"
-            description={queue ? headSentence(queue) : "What the queue looks like right now, and how the team and the agent have been keeping up."}
+            description="What the queue looks like right now, and how the team and the agent have been keeping up."
             actions={
               <>
                 <Segmented
@@ -291,11 +261,6 @@ function OverviewSession({ workspace }: { workspace: StaffWorkspace }) {
                   <CardHeader
                     title="Who is carrying it"
                     subtitle={`Busiest first, resolved ${since}`}
-                    actions={
-                      <Link className="fx-btn fx-btn-sm" href="/people">
-                        All people
-                      </Link>
-                    }
                   />
                   {data.people.length === 0 ? (
                     <CardBody>

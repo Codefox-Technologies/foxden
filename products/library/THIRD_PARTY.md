@@ -14,7 +14,7 @@ Library's own code is Apache-2.0 ([LICENSE](LICENSE)). What it ships from others
 
 - **The PDF printer** is the suite's renderer (`packages/renderer`), Codefox's own code under the licence in its
   folder. It runs as a separate service with headless Chromium, which keeps its own licences.
-- **The database** is the suite's Postgres image (`packages/postgres`): the official `postgres:17-alpine` with
+- **The database** is the suite's Postgres image (`packages/postgres`): the official `postgres:19-alpine` with
   pgvector added, both under the PostgreSQL Licence.
 - **git** and **OpenSSH's client** come from Alpine into the app's image as separate programs (GPL-2.0 and the BSD
   licence), to mirror a git repository as a read-only space.
@@ -47,7 +47,6 @@ Library are not listed.
 | `client-only` | 0.0.1 | MIT |
 | `core-util-is` | 1.0.3 | MIT |
 | `csstype` | 3.2.3 | MIT |
-| `d3-hierarchy` | 3.1.2 | ISC |
 | `debug` | 4.4.3 | MIT |
 | `detect-libc` | 2.1.2 | Apache-2.0 |
 | `dingbat-to-unicode` | 1.0.2 | BSD-2-Clause |
@@ -63,9 +62,6 @@ Library are not listed.
 | `@floating-ui/core` | 1.8.0 | MIT |
 | `@floating-ui/dom` | 1.8.0 | MIT |
 | `@floating-ui/utils` | 0.2.12 | MIT |
-| `graphology` | 0.26.0 | MIT |
-| `graphology-types` | 0.24.8 | MIT |
-| `graphology-utils` | 2.5.2 | MIT |
 | `ieee754` | 1.2.1 | BSD-3-Clause |
 | `@img/colour` | 1.1.0 | MIT |
 | `@img/sharp-libvips-linux-x64` | 1.3.4 | LGPL-3.0-or-later |
@@ -83,7 +79,6 @@ Library are not listed.
 | `linkify-it` | 5.0.2 | MIT |
 | `linkifyjs` | 4.4.0 | MIT |
 | `lop` | 0.4.2 | BSD-2-Clause |
-| `mammoth` | 1.13.0 | BSD-2-Clause |
 | `markdown-it` | 14.3.3 | MIT |
 | `mdurl` | 2.1.0 | MIT |
 | `ms` | 2.1.3 | MIT |
@@ -137,16 +132,12 @@ Library are not listed.
 | `semver` | 7.8.5 | ISC |
 | `setimmediate` | 1.0.5 | MIT |
 | `sharp` | 0.35.5 | Apache-2.0 |
-| `sigma` | 3.0.3 | MIT |
-| `@sigma/edge-curve` | 3.1.0 | MIT |
-| `@sigma/node-border` | 3.0.0 | MIT |
 | `source-map-js` | 1.2.2 | BSD-3-Clause |
 | `sprintf-js` | 1.0.3 | BSD-3-Clause |
 | `string_decoder` | 1.1.1 | MIT |
 | `strtok3` | 10.6.3 | MIT |
 | `styled-jsx` | 5.1.6 | MIT |
 | `@swc/helpers` | 0.5.23 | Apache-2.0 |
-| `three` | 0.186.1 | MIT |
 | `@tiptap/core` | 3.32.3 | MIT |
 | `@tiptap/extension-blockquote` | 3.32.3 | MIT |
 | `@tiptap/extension-bold` | 3.32.3 | MIT |

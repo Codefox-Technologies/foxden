@@ -1,14 +1,9 @@
-/** Shared shapes returned by BOTH the mock and the real Google provider. */
+/** Returned by both the mock and the real provider. */
 
 export interface GooglePerson {
   name?: string | null;
   email?: string | null;
-  /**
-   * Whether this person accepted the invite. Google has always sent it and
-   * Fennec always dropped it, which is why "the buyer said no" was invisible:
-   * a declined discovery looked exactly like a booked one right up until
-   * nobody turned up. Only the calendar fills it — Gmail people have none.
-   */
+  /** Only the calendar fills it. */
   responseStatus?: "accepted" | "declined" | "tentative" | "needsAction" | null;
 }
 
@@ -23,17 +18,13 @@ export interface GmailMessage {
   snippet: string;
   body: string;
   webLink?: string | null;
-  /** RFC Message-ID — stable across mailboxes; used for engagement dedup. */
+  /** RFC Message-ID, stable across mailboxes. */
   messageIdHeader?: string | null;
-  /**
-   * An out-of-office or other automatic reply (`isAutoReply`), which is not the
-   * person writing back. Read from the headers only on a full fetch.
-   */
+  /** `isAutoReply`: not the person writing back. Read from the headers, only on a full fetch. */
   autoReply?: boolean;
   /**
-   * A calendar's own mail (an invitation, a response), which is the meeting and
-   * not an email written. Outlook says so on the message; Gmail's carry a
-   * `<calendar-…>` Message-ID, which `outboundEmail` reads instead.
+   * An invitation or a response, not an email somebody wrote. Outlook says so on the message; Gmail's carry
+   * a `<calendar-…>` Message-ID, which `outboundEmail` reads instead.
    */
   calendarMail?: boolean;
 }
@@ -53,10 +44,9 @@ export interface CalendarEvent {
   location?: string | null;
   meetingUrl?: string | null;
   webLink?: string | null;
-  /** "cancelled" for deleted/cancelled events (only present when the caller
-   * asked for showDeleted). Cancelled payloads are often sparse — id + status. */
+  /** "cancelled" only when the caller asked for showDeleted; such payloads are often just an id and a status. */
   status?: string | null;
-  /** When the invite was created (ISO): the day the meeting was agreed, for the milestone log. */
+  /** ISO: the day the meeting was agreed, for the milestone log. */
   created?: string | null;
 }
 
@@ -65,9 +55,9 @@ export interface RelationshipSignals {
   outbound90d: number;
   lastInboundAt: string | null;
   lastOutboundAt: string | null;
-  /** 0–100: recency-weighted mailbox warmth. */
+  /** 0 to 100, recency-weighted. */
   score: number;
-  /** The team's `engagement_bands`: warm from `warm`, hot from `hot`. Set where the settings are read. */
+  /** The team's `engagement_bands`: warm from `warm`, hot from `hot`. */
   bands?: { warm: number; hot: number };
 }
 
@@ -87,11 +77,9 @@ export interface SearchMessagesOpts {
 
 export interface SearchEventsOpts {
   people: GooglePerson[];
-  /** Look back/ahead this many days around now. */
   daysBack?: number;
   daysAhead?: number;
   limit?: number;
-  /** Include cancelled/deleted events (with `status: "cancelled"`) so a caller
-   * can reconcile removals. Off by default — the panel only wants live events. */
+  /** Include cancelled events (`status: "cancelled"`), so a caller can remove them. Off by default. */
   showDeleted?: boolean;
 }

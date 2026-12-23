@@ -1,13 +1,10 @@
-/**
- * The rail's stored state and arithmetic (storage keys, defensive reads, width
- * clamping and keyboard steps, group folding, roving focus), React-free so it
- * is testable without a DOM. Used by `Rail.tsx` and `PaneHandle.tsx`.
- */
+/** The rail's stored state and arithmetic, React-free so it is testable without a DOM. */
 import { logicalKey, type LocaleDirection } from "./locale-defaults.ts";
 
-/** The rail's widths, in px. 72 is the collapsed icon column (shell.css). The minimum is the widest lockup's
- * (Corsac's CORSAC · SIGN, 155px at 26px) plus the switcher's chevron and the head's padding, so no product's
- * logo is ever scaled down to fit (Daily). */
+/**
+ * In px. 72 is the collapsed icon column (shell.css). The minimum fits the widest lockup (155px at 26px high) plus
+ * the switcher's chevron and the head's padding, so no product's logo is scaled down.
+ */
 export const RAIL_WIDTH = { min: 224, max: 360, initial: 248, collapsed: 72 } as const;
 
 /** How far past the minimum a drag goes before a collapsible pane snaps shut. */
@@ -23,11 +20,7 @@ export function railKeys(prefix: string) {
   };
 }
 
-/*
- * Stored values, parsed defensively. Reading and writing go through
- * `storage.ts`'s `safeLocal` (the suite's one never-throwing store); these only
- * turn what it hands back into the rail's shapes.
- */
+/* Parsed defensively. Reading and writing go through `storage.ts`'s `safeLocal`. */
 
 export const parseFlag = (raw: string | null): boolean => raw === "1";
 
@@ -50,7 +43,7 @@ export function parseList(raw: string | null): string[] {
 export const clamp = (width: number, min: number, max: number) =>
   Math.round(Math.min(max, Math.max(min, width)));
 
-/** Add `id` if absent, remove it if present — order of insertion kept. */
+/** Add `id` if absent, remove it if present, order of insertion kept. */
 export function toggleIn(list: readonly string[], id: string): string[] {
   return list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
 }

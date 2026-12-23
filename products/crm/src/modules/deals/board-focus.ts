@@ -1,24 +1,15 @@
 /**
- * What the Opportunities page reads off the rows it already holds: the four
- * working views (closing this month, past the close date, needs attention,
- * moved this week) and the pipeline summary above the board. Plain functions,
- * so the page, its CSV export and the tests apply one rule. No database and no
- * server imports: the board's own column totals use `weightedCentimes` in the
- * browser.
+ * No database and no server imports: the browser uses `weightedCentimes`, and the page and its CSV export
+ * apply one rule.
  */
 import { seesTeam } from "@/modules/auth/sees-team";
 
-/** What the opportunities board groups by: its columns are one of these. */
 export const DEAL_GROUPS = ["stage", "owner", "brand", "source"] as const;
 export type DealGroupBy = (typeof DEAL_GROUPS)[number];
 
 /**
- * The team's two day counts (DEAL-10, the configuration plan's Day 6), the
- * settings `deal_stuck_days` and `deal_moved_days`, changed by the pencil on the
- * pipeline summary: open this long in one stage and a deal is stuck, unless the
- * stage says otherwise (`rotting_days`, Corwin); "moved" is a stage
- * entered within the other (a new deal, a move, a close). The defaults are what
- * the code held.
+ * Settings `deal_stuck_days` and `deal_moved_days`. Open that long in one stage is stuck, unless the stage
+ * says otherwise (`rotting_days`); "moved" is a stage entered within the other.
  */
 interface FocusRules {
   stuckDays: number;
@@ -26,19 +17,16 @@ interface FocusRules {
 }
 export const FOCUS_RULE_DEFAULTS: FocusRules = { stuckDays: 30, movedDays: 7 };
 
-/** Where a deal's warmth turns cold and warm (`deal_warmth_bands`; `warmthBand` in components/ui.tsx reads it). */
-export interface WarmthBands {
+/** `deal_warmth_bands`; `warmthBand` reads it. */
+interface WarmthBands {
   cold: number;
   warm: number;
 }
 export const WARMTH_BAND_DEFAULTS: WarmthBands = { cold: 30, warm: 60 };
 
 /**
- * How an open deal's warmth (0 to 100) is made (N2, the re-scan; the
- * setting `deal_warmth_score`): up to `recency` points for its last activity,
- * fading as `recency × e^(−idle days / fadeDays)`, plus up to `frequency`
- * points for `touches` activities in the last 30 days. The defaults are what
- * the nightly job held: 70·e^(−idle/7) + 30·min(count/6, 1).
+ * Setting `deal_warmth_score`: up to `recency` points for the last activity, fading as `recency × e^(-idle
+ * days / fadeDays)`, plus up to `frequency` points for `touches` activities in the last 30 days.
  */
 export interface DealWarmthWeights {
   recency: number;
@@ -48,7 +36,7 @@ export interface DealWarmthWeights {
 }
 export const DEAL_WARMTH_WEIGHT_DEFAULTS: DealWarmthWeights = { recency: 70, fadeDays: 7, frequency: 30, touches: 6 };
 
-/** From how many days in one stage a card shows them (N3; `deal_stage_age_shown_days`), below the stuck line. */
+/** `deal_stage_age_shown_days`: from how many days in one stage a card shows them, below the stuck line. */
 export const STAGE_AGE_SHOWN_DEFAULT = 5;
 
 export function focusRules(settings: { dealStuckDays: number; dealMovedDays: number }): FocusRules {
@@ -64,15 +52,15 @@ interface FocusRow {
   status: "open" | "won" | "lost";
   /** The expected close, a business date (YYYY-MM-DD). */
   expectedClose: string | null;
-  /** Whole days since the deal entered its current stage (for a closed deal, since it closed). */
+  /** Whole days; for a closed deal, since it closed. */
   stageAgeDays: number;
-  /** Its warmth band is cold: below the team's `deal_warmth_bands` (`warmthBand` in components/ui.tsx). */
+  /** Below the team's `deal_warmth_bands`. */
   cold: boolean;
   /** Its stage's own days before stuck; null or absent is the team's `stuckDays`. */
   stageRottingDays?: number | null;
 }
 
-/** Why an open deal needs someone: its close date has passed, it went cold, or it sat in one stage too long. */
+/** Its close date has passed, it went cold, or it sat in one stage too long. */
 export function attentionReasons(deal: FocusRow, today: string, rules: FocusRules): AttentionReason[] {
   if (deal.status !== "open") return [];
   const reasons: AttentionReason[] = [];
@@ -82,7 +70,6 @@ export function attentionReasons(deal: FocusRow, today: string, rules: FocusRule
   return reasons;
 }
 
-/** Open, with an expected close in the business month `today` is in (passed or not). */
 function closesThisMonth(deal: FocusRow, today: string): boolean {
   return deal.status === "open" && !!deal.expectedClose && deal.expectedClose.slice(0, 7) === today.slice(0, 7);
 }
@@ -101,10 +88,8 @@ export function matchesFocus(deal: FocusRow, focus: Focus, today: string, rules:
 }
 
 /**
- * One deal's weighted value: its value times its stage's weight, rounded half
- * up once per deal, in integer minor units. The same rounding as Overview's
- * weighted pipeline (`modules/reporting/sales-overview.ts`), so the two pages
- * agree to the cent.
+ * Rounded half up once per deal, in integer minor units: the same rounding as Overview's weighted pipeline
+ * (`modules/reporting/sales-overview.ts`), so the two pages agree to the cent.
  */
 export function weightedCentimes(value: bigint, probability: number): bigint {
   return (value * BigInt(probability) + 50n) / 100n;
@@ -115,7 +100,7 @@ export interface CurrencyTotal {
   total: bigint;
 }
 
-/** Totals per currency, largest first. Two currencies are never added together. */
+/** Largest first. Two currencies are never added together. */
 export function byCurrency(entries: Iterable<{ currency: string; value: bigint }>): CurrencyTotal[] {
   const totals = new Map<string, bigint>();
   for (const { currency, value } of entries) totals.set(currency, (totals.get(currency) ?? 0n) + value);
@@ -124,10 +109,10 @@ export function byCurrency(entries: Iterable<{ currency: string; value: bigint }
     .sort((a, b) => (a.total === b.total ? a.currency.localeCompare(b.currency) : a.total < b.total ? 1 : -1));
 }
 
-export interface PulseRow extends FocusRow {
+interface PulseRow extends FocusRow {
   valueCentimes: string | null;
   currency: string;
-  /** The stage's weight, 0 to 100; null where nobody set one. */
+  /** 0 to 100; null where nobody set one. */
   stageProbability: number | null;
   ownerId: string | null;
   /** Listed with a badge, left out of every figure here. */
@@ -150,16 +135,15 @@ export interface PipelinePulse {
 }
 
 /**
- * Whose deals the summary counts (access-model §5c): an admin or a manager
- * reads the owner the page picked, or the whole team (undefined); a member
- * reads their own whatever was picked, as the Overview scopes them
- * (`weekScope`). The list under it still shows every record.
+ * An admin or a manager reads the owner the page picked, or the whole team (undefined); a member reads
+ * their own whatever was picked, as on the Overview (`weekScope`). The list under it still shows every
+ * record.
  */
 export function summaryOwner(viewer: { id: string; role: string; seesTeam?: boolean | null }, picked: string | undefined): string | undefined {
   return seesTeam(viewer) ? picked : viewer.id;
 }
 
-/** The summary above the board, over the rows of one pipeline (and one owner, when the page has one). */
+/** `rows` are one pipeline's (and one owner's, when the page has one). */
 export function pipelinePulse(rows: PulseRow[], today: string, rules: FocusRules): PipelinePulse {
   const real = rows.filter((d) => !d.testRecord);
   const open = real.filter((d) => d.status === "open");
@@ -195,7 +179,6 @@ interface OwnerLoad {
   weighted: CurrencyTotal[];
 }
 
-/** Who holds the open pipeline: one entry per owner with an open deal, the most deals first, nobody's last. */
 export function ownerLoads(rows: PulseRow[]): OwnerLoad[] {
   const groups = new Map<string | null, PulseRow[]>();
   for (const deal of rows) {
@@ -217,11 +200,7 @@ export function ownerLoads(rows: PulseRow[]): OwnerLoad[] {
     .sort((a, b) => Number(a.ownerId === null) - Number(b.ownerId === null) || b.open - a.open);
 }
 
-/**
- * Which warmth band a score falls in. One rule, because two things draw it (the badge on a deal and the bars on My
- * Week's radar) and the CSV export writes it: a deal that read "cooling" on one and was coloured cold on the other
- * would be two answers. `components/ui.tsx` re-exports it.
- */
+/** The one rule for the badge, the bars on My Week's radar and the CSV export. */
 export function warmthBand(score: number, bands: WarmthBands): "warm" | "cooling" | "cold" {
   return score >= bands.warm ? "warm" : score >= bands.cold ? "cooling" : "cold";
 }

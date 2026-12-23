@@ -1,23 +1,12 @@
 /**
- * A mirror's settings (§5.7): set up by an admin who manages the mirrored space, in its settings.
- *
- * - **What it follows:** a repository, a branch and path globs (`paths.ts` checks each).
- * - **Its credential** is a secret the admin sets here: a token for an https repository, a deploy
- *   key for an ssh one, none for a public or local one. It is sealed with the app's secret (the shared
- *   secretbox), never shown again, never in a page or an export, and reaches git only as the child's
- *   environment (`remote.ts`).
- * - **Its webhook secret** is made here, sealed the same way, and shown to the admins who manage the
- *   space, with the webhook's address, to paste into GitHub.
- * - **The explicit choice.** Library cannot know who reads the repository, so whenever anyone but the
- *   admin setting it up can read the space, the admin must say they mean those people to read these
- *   files; who chose, and when, is kept and audited. A space only they read needs no choice.
- * - **And again, whenever its readers widen** (`requireReadersChoice`): a manager who widens who can
- *   open the space, or adds someone who could not read it, makes the same choice for the people that
- *   lets in, or nothing changes. A person joining the organisation, or made an admin, is in the class
- *   the space's rung already named (everyone, or its admins) and asks nothing.
- * - **Its webhook secret can be rotated** (`rotateWebhookSecret`): the old one stops working at once.
- * - Changing what it follows starts the mirror again from the repository's whole history on its next
- *   run: files newly covered arrive, files no longer covered go to the trash.
+ * A mirror's settings, set by an admin who manages the space.
+ * - The credential is sealed, never shown again, never in a page or an export, and reaches git only
+ * through the child's environment (remote.ts). The webhook secret is sealed too, and shown to the admins
+ * who manage the space; rotating it stops the old one at once.
+ * - Library cannot know who reads the repository, so whenever anyone but the admin can read the space,
+ * they must say they mean those people to read these files. It is asked again whenever a change lets more
+ * people in (`requireReadersChoice`); a person joining a class the rung already named asks nothing.
+ * - Changing what it follows reads the whole history again on the next run.
  */
 import { randomBytes } from "node:crypto";
 import { createSecretbox } from "@codefox/shared/crypto/secretbox.ts";
@@ -35,10 +24,9 @@ import { repoLabel } from "./source";
 
 export const mirrorBox = createSecretbox({ secret: () => env().APP_SECRET, salt: "library-mirror" });
 
-export const MAX_PATHS = 100;
+const MAX_PATHS = 100;
 
-/** Where GitHub sends a mirror's pushes. */
-export const webhookUrl = (spaceId: string) => `${env().BASE_URL.replace(/\/+$/, "")}/api/mirrors/${spaceId}/github`;
+const webhookUrl = (spaceId: string) => `${env().BASE_URL.replace(/\/+$/, "")}/api/mirrors/${spaceId}/github`;
 
 /** A change to who reads a space: its rung, or one person's right in it (null: removed). */
 export interface ReadersChange {
@@ -47,7 +35,7 @@ export interface ReadersChange {
 }
 
 /** Every active person who can read the space (the suite's rule, `spaceRightFor`), or who could after `change`. */
-export async function spaceReaders(db: DbOrTx, organisationId: string, spaceId: string, change: ReadersChange = {}): Promise<Set<string>> {
+async function spaceReaders(db: DbOrTx, organisationId: string, spaceId: string, change: ReadersChange = {}): Promise<Set<string>> {
   const [space] = await db.select({ visibility: spaces.visibility }).from(spaces).where(and(eq(spaces.id, spaceId), eq(spaces.organisationId, organisationId)));
   if (!space) return new Set();
   const visibility = change.visibility ?? space.visibility;
@@ -84,9 +72,7 @@ export const widenChoiceWords = (count: number, repository: string) =>
   `This space mirrors ${repoLabel(repository)}. ${count} more ${count === 1 ? "person" : "people"} would read its files, whether or not they can read it in git.`;
 
 /**
- * §5.7's explicit choice, asked again when a change would let more people read a mirrored space
- * (its rung widened, or someone added who could not read it): refused unless `chosen`, and recorded
- * (who chose, when, for how many) when it is. Run in the change's own transaction, under the space's
+ * Refused unless `chosen`, and recorded when it is. Run in the change's own transaction, under the space's
  * row lock, before the change is written. Nothing for any other space, or a change that lets nobody in.
  */
 export async function requireReadersChoice(tx: DbOrTx, viewer: Viewer, spaceId: string, change: ReadersChange, chosen: boolean): Promise<void> {
@@ -108,7 +94,6 @@ export async function requireReadersChoice(tx: DbOrTx, viewer: Viewer, spaceId: 
 export interface MirrorInput {
   repository: string;
   branch: string;
-  /** One glob per line, or a list. */
   paths: string | string[];
   /** A new credential; empty or left out keeps the one set. */
   credential?: string | null;
@@ -208,7 +193,6 @@ export interface MirrorView {
   lastRunAt: Date | null;
   lastError: string | null;
   readersChosen: { by: string; at: Date } | null;
-  /** For the admins who manage the space: what GitHub is given. */
   webhook: { url: string; secret: string } | null;
 }
 

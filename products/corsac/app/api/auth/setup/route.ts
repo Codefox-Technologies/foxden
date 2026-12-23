@@ -15,8 +15,7 @@ export async function POST(req: Request) {
   if (!(await needsSetup(db))) {
     return new Response("Setup is closed: this instance already has users", { status: 403 });
   }
-  // With a sign-in door (Codefox, Google or Microsoft) the first admin is SEED_OWNER_EMAIL's sign-in, never a password
-  // (`lib/auth/sso.ts`): back to /setup, which says who and how.
+  // With a sign-in door the first admin is SEED_OWNER_EMAIL's sign-in, never a password (`lib/auth/sso.ts`).
   if (firstBoot().by !== "password") return Response.redirect(urlOn(env().BASE_URL, "/setup"), 303);
   const form = await req.formData();
   // The password first boot opens only with the setup link's token (`setupTokenOk`); a wrong one is never echoed back.
@@ -26,8 +25,7 @@ export async function POST(req: Request) {
   const email = String(form.get("email") ?? "").trim();
   const name = String(form.get("name") ?? "").trim();
   const password = String(form.get("password") ?? "");
-  // The form refuses these before sending; a post that skips it goes back to the form with what was typed (never the
-  // password) and a sentence, rather than a bare 400 or the password policy's 500.
+  // Goes back to the form with what was typed, never the password.
   const refused = !email || !name || !password ? "missing" : password.length < MIN_PASSWORD_LENGTH ? "password_short" : null;
   if (refused) {
     const back = urlOn(env().BASE_URL, "/setup");
@@ -43,7 +41,6 @@ export async function POST(req: Request) {
     userAgent: req.headers.get("user-agent") ?? undefined,
   });
   await setSessionCookie(token);
-  // BASE_URL, never req.url (Next reconstructs req.url from its internal
-  // origin behind the host nginx — same rule as the Google callback).
+  // BASE_URL, never req.url: behind nginx Next rebuilds req.url from its internal origin.
   return Response.redirect(urlOn(env().BASE_URL, "/"), 303);
 }

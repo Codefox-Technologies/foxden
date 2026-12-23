@@ -1,0 +1,21 @@
+/* The emails area's own layout (A1): compositions of library parts, chassis tokens only. */
+.growth-who-sees { display: grid; gap: var(--fx-space-4); margin: 0; padding: 0; list-style: none; }
+.growth-show-as { align-items: end; }
+.growth-email-tools .growth-show-as .fx-field { margin: 0; }
+.growth-test-versions { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--fx-space-4); }
+.growth-test-version { align-items: start; }
+/* The web copy line above the logo, as the email draws it (A1 DESIGN 9). */
+.growth-mail-webcopy { width: 100%; margin: 0 0 var(--fx-space-3); text-align: center; text-decoration: underline; line-height: 1.6; }
+/* Growth's Archive tab and a topic's archive (A1 DESIGN 12.6). */
+.growth-archive-address { display: inline-flex; align-items: center; gap: var(--fx-space-2); min-width: 0; max-width: 100%; }
+.growth-archive-url { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--fx-font-mono), monospace; font-size: var(--fx-text-sm); }
+.growth-archive-host { color: var(--fx-muted); font-family: var(--fx-font-mono), monospace; font-size: var(--fx-text-sm); white-space: nowrap; }
+.growth-archive-drawer { padding: var(--fx-space-4); }
+/* New campaign's Start from a blog post (A1 DESIGN 12.8): the post's cover where a design shows its thumbnail. */
+.growth-post-cover { display: block; width: 100%; height: 220px; object-fit: cover; border-radius: var(--fx-radius); background: var(--fx-surface-2); }
+/* A topic's archive settings: switches, fields and Save share one measure and one right edge. */
+.growth-archive-form { max-inline-size: 88ch; }
+/* An archive's switches on the page ground, their text on the same edge as the address and the form under them. */
+.growth-archive-switches { display: grid; }
+.growth-archive-switches > .fx-settings-row { padding-inline: 0; }
+.growth-archive-switches > .fx-settings-row + .fx-settings-row { border-block-start: 1px solid var(--fx-line-soft); }

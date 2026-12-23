@@ -38,7 +38,8 @@ The agent appears in the People table with an **Agent** label.
 2. Under **Access**, give it the apps it needs.
 
 An agent **can use** an app; it is never given more, and it is never given access to Admin. It can be granted Fennec,
-Arctic, Corsac, Pampas, Culpeo, Cape and Vulpes. Each app creates the agent's account there when you grant it.
+Arctic, Corsac, Pampas, Culpeo, Cape, Vulpes, Swift and Sechura. Each app creates the agent's account there when you
+grant it.
 
 ## Give it a key
 
@@ -77,8 +78,8 @@ Creating a second client lets you change the secret without a gap: switch the ag
 ## What the agent can reach
 
 Exactly the apps it is granted, at the level **Can use**, as itself. Each app applies that level to the agent as it
-would to a person. The Owner's rules on **Assistant rules**
-apply to it like to any connection, and whether it must confirm destructive calls follows
+would to a person. What an Owner holds back on **Assistants**
+applies to it like to any connection, and whether it must confirm destructive calls follows
 [the company's setting](/connect/ask-before-acting).
 
 Corsac can also give an agent a key for its own API: someone who can manage Corsac does it under **API keys**, **Keys
@@ -92,7 +93,7 @@ for agents**. See [Use the Corsac API](/connect/corsac-api).
   already issued expire on their own within the hour.
 - **Stop the agent everywhere.** In its People record, open **Suspend this agent** and select **Suspend**. This removes
   its access to every app and cuts it off on its next call; if you reinstate it later, give it its apps again.
-- **Pause it in one app only.** Use **Workspace** › **Assistants** › **Rules**.
+- **Pause it in one app only.** Under **Workspace** › **Assistants**, open the actions of one of its calls in that app.
 
 New agent keys and clients are recorded in **Workspace** › **Activity**.
 

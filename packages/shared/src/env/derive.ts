@@ -1,10 +1,6 @@
 /**
- * Per-purpose keys computed from one root secret, so two sides of a pair (Admin
- * and a product's access feed, say) agree without anyone copying a value.
- *
- * Never use it for a key that encrypts stored data: rotating the root would
- * rotate the key and strand what it sealed. `node:crypto`, so kept out of the
- * zod-only `./env` entry that edge bundles import.
+ * Never use this for a key that encrypts stored data: rotating the root would strand what it sealed.
+ * `node:crypto`, so kept out of the zod-only `./env` entry that edge bundles import.
  */
 
 import { createHmac } from "node:crypto";

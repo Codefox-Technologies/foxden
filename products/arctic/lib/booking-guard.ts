@@ -4,10 +4,8 @@ import { NextResponse } from "next/server";
 import { clientIp } from "./password-lockout";
 
 /**
- * The public booking routes' one guard: a per-address limit, so a script
- * cannot spend a host's calendar quota or fill their week. Looking is cheap
- * and generous; booking and cancelling write to somebody's calendar and are
- * held tighter. Returns the refusal, or null to carry on.
+ * Per address, so a script cannot spend a host's calendar quota or fill their week. Booking and cancelling
+ * write to a calendar, so they are held tighter than looking. Null to carry on.
  */
 const LIMITS = {
   look: { max: 60, windowMs: 60_000 },
@@ -19,7 +17,7 @@ export function bookingRateLimit(req: Request, kind: keyof typeof LIMITS): NextR
   return NextResponse.json({ error: "Too many requests. Try again in a few minutes." }, { status: 429 });
 }
 
-/** The same limit for a page a visitor loads, which has headers and no request: false when they are over it. */
+/** For a page, which has headers and no request: false when over the limit. */
 export function bookingLookAllowed(headers: { get(name: string): string | null }): boolean {
   return rateLimit("booking-look", clientIp(headers), LIMITS.look);
 }

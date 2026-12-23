@@ -23,6 +23,7 @@ import { FilterMenu } from "@brand/react/Filter";
 import { SegmentedLinks } from "@brand/react/SegmentedLinks";
 import { CompanyMark } from "@/components/company-mark";
 import { ListFilterBar } from "@/components/list-filter-bar";
+import { PartnerTabs } from "../../partners/partner-tabs";
 import { SavedViews } from "@/components/saved-views";
 import { PagePastEnd } from "@/components/page-past-end";
 import { ResponsiveModal } from "@/components/responsive-modal";
@@ -245,13 +246,14 @@ export default async function PartnerLeadsPage({
           actions={
             <div className="flex flex-wrap items-center gap-2">
               <LinkButton href={exportHref} variant="ghost" className="fx-desktop-only" prefetch={false}>Export CSV</LinkButton>
-              <LinkButton href="/partner-leads/import" variant="secondary" className="fx-desktop-only">{t("importCsv")}</LinkButton>
+              <LinkButton href="/import?type=partnerLeads" variant="secondary" className="fx-desktop-only">{t("importCsv")}</LinkButton>
               {newPartnerLead}
             </div>
           }
         />
       </HeadBand>
       {/* Saved views as tabs above the list (Corwin). */}
+      <PartnerTabs tab="leads" />
       <SavedViews list="partnerLeads" />
 
       <ListFilterBar
@@ -262,7 +264,7 @@ export default async function PartnerLeadsPage({
               list="partnerLeads"
               columns={cols.columns}
               admin={admin}
-              customize="/settings/options#columns"
+              customize="/settings/customize?object=columns"
               path="/partner-leads"
               modes={PARTNER_LEAD_MODES}
               view={view}
@@ -310,31 +312,25 @@ export default async function PartnerLeadsPage({
           </span>
         ) : null}
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 text-xs text-muted-foreground">
-        <p>
-          <strong className="font-medium text-foreground">{t("subtitle", { count: total })}</strong>
-          {` · ${statusWord(status ?? "")} · ${owner ? (users.find((u) => u.id === owner)?.name ?? t("table.owner")) : t("allOwners")}`}
-        </p>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          {/* The cue a table cannot give: open leads nobody has a next step on. One press shows only them. */}
-          {needsNext ? (
-            <Link href={listHref({ next: null })} className="inline-flex items-center gap-1.5 rounded-full bg-warning-50 px-2.5 py-1 font-medium text-warning-700 hover:underline">
-              <CircleAlert size={13} aria-hidden />
-              {t("needsNextOn")}
-              <X size={12} aria-label={t("showAll")} />
-            </Link>
-          ) : counts.needsNextStep > 0 ? (
-            <Link href={listHref({ next: "none", status: PARTNER_LEADS_TO_WORK })} title={t("needsNextHint")} className="inline-flex items-center gap-1.5 font-medium text-warning-700 hover:underline">
-              <CircleAlert size={13} aria-hidden />
-              {t("needsNext", { count: counts.needsNextStep })}
-            </Link>
-          ) : null}
-          {figures.total > 0 ? (
-            <span title={t("becamePartnersHint", { converted: figures.converted, total: figures.total })}>
-              {t("becamePartners", { rate: Math.round((figures.converted / figures.total) * 100) })}
-            </span>
-          ) : null}
-        </div>
+      <div className="flex min-h-3 flex-wrap items-center gap-x-4 gap-y-2 py-1.5 text-xs text-muted-foreground">
+        {/* The cue a table cannot give: open leads nobody has a next step on. One press shows only them. */}
+        {needsNext ? (
+          <Link href={listHref({ next: null })} className="inline-flex items-center gap-1.5 rounded-full bg-warning-50 px-2.5 py-1 font-medium text-warning-700 hover:underline">
+            <CircleAlert size={13} aria-hidden />
+            {t("needsNextOn")}
+            <X size={12} aria-label={t("showAll")} />
+          </Link>
+        ) : counts.needsNextStep > 0 ? (
+          <Link href={listHref({ next: "none", status: PARTNER_LEADS_TO_WORK })} title={t("needsNextHint")} className="inline-flex items-center gap-1.5 font-medium text-warning-700 hover:underline">
+            <CircleAlert size={13} aria-hidden />
+            {t("needsNext", { count: counts.needsNextStep })}
+          </Link>
+        ) : null}
+        {figures.total > 0 ? (
+          <span title={t("becamePartnersHint", { converted: figures.converted, total: figures.total })}>
+            {t("becamePartners", { rate: Math.round((figures.converted / figures.total) * 100) })}
+          </span>
+        ) : null}
       </div>
 
       {rows.length === 0 && total > 0 ? (
@@ -378,7 +374,7 @@ export default async function PartnerLeadsPage({
           }))}
         />
       ) : (
-        <ListShell list="partnerLeads" columns={cols.columns} filters={headFilters} admin={admin} customize="/settings/options#columns">
+        <ListShell list="partnerLeads" columns={cols.columns} filters={headFilters} admin={admin} customize="/settings/customize?object=columns">
           <PartnerLeadTable
             hiddenColumns={cols.hidden}
             order={cols.order}

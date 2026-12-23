@@ -9,18 +9,8 @@ import type { ActivityFilterValues } from "./activity-query";
 import { auditWords } from "./audit-words";
 
 /**
- * The filter bar over the audit feed, on both screens that draw it.
- *
- * It used to live under `mcp/` as a client component that rewrote the query
- * string on every `onChange` and hard-coded `/settings/mcp` in its push — which
- * is why the audit page, which needs exactly these five filters, had none at
- * all. It is the app's standard filter bar now: a `<form>` whose pickers submit
- * on pick (keeping every other field) and whose dates wait for the Filter
- * press, and both pages stay server components.
- *
- * Dropping `page` from the rebuilt query is what resets pagination — `FilterForm`
- * builds the URL from the bar's own fields, so a narrowed feed always lands on
- * page 1 rather than on an offset its new result set has no rows for.
+ * On both screens that draw the audit feed. `FilterForm` builds the URL from the bar's own fields, so a
+ * narrowed feed lands on page 1 rather than on an offset with no rows.
  */
 export async function ActivityFilters({
   path,
@@ -30,26 +20,24 @@ export async function ActivityFilters({
   users,
   values,
   summary,
+  view,
 }: {
-  /** Where the Mine/Team links and the Clear link point. The form posts to the current path. */
   path: string;
-  /** The Mine/Team switch, on the one screen that offers a choice of feed. */
   scope?: { value: "mine" | "team"; canViewTeam: boolean };
   actions: string[];
   entityTypes: string[];
-  /** Actor options. Empty means no actor select — a member has no team feed to slice. */
+  /** Empty means no actor select: a member has no team feed to slice. */
   users: { id: string; name: string }[];
   values: ActivityFilterValues;
-  /** What the filters matched, under the controls. */
   summary?: ReactNode;
+  view?: ReactNode;
 }) {
   const [t, tc] = await Promise.all([
     getTranslations("settings.activity"),
     getTranslations("common"),
   ]);
 
-  // Built from the values rather than from the live query string, because a
-  // server component has no access to one. It drops `page` for the same reason
+  // Built from the values: a server component has no live query string. It drops `page` for the same reason
   // the form does.
   const scopeHref = (next: "mine" | "team") => {
     const q = new URLSearchParams({ scope: next });
@@ -83,20 +71,26 @@ export async function ActivityFilters({
         submitLabel={tc("apply")}
         summary={summary}
         trailing={
-          Object.values(values).some(Boolean) ? (
-            <Link
-              href={clearHref}
-              scroll={false}
-              className="text-xs font-semibold text-muted-foreground hover:text-foreground"
-            >
-              {tc("clearFilters")}
-            </Link>
+          Object.values(values).some(Boolean) || view ? (
+            <>
+              {Object.values(values).some(Boolean) ? (
+                <Link
+                  href={clearHref}
+                  scroll={false}
+                  className="text-xs font-semibold text-muted-foreground hover:text-foreground"
+                >
+                  {tc("clearFilters")}
+                </Link>
+              ) : null}
+              {view}
+            </>
           ) : null
         }
       >
-        {/* The feed the page is showing is not a field of this bar, and the form
-            rebuilds the whole query from its fields — without this, filtering
-            the team feed dropped you back into your own. */}
+        {/*
+         * The feed shown is not a field of this bar, and the form rebuilds the whole query from its fields:
+         * without this, filtering the team feed drops you back into your own.
+         */}
         {scope ? <input type="hidden" name="scope" value={scope.value} /> : null}
         <FilterMenu
           submitOnChange

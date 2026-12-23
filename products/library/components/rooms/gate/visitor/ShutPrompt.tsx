@@ -14,11 +14,8 @@ import { UnlockSheet } from "./UnlockSheet";
 import { WaitingRefresh } from "./WaitingRefresh";
 
 /**
- * What a shut item says under its title (the rooms redesign §2), from the reader's own gate: when it opens, in
- * the words of the step it opens after ("Opens after you accept the terms"), and the step they are on, taken
- * in a sheet over the item (UnlockSheet), the name filled in; or whom it waits on, the page asking again by
- * itself; or that it could not be checked just now. Nothing when the gate has no step (the item says it opens
- * later) or the item is open.
+ * When a shut item opens, and the step the reader is on or whom it waits on, or that it could not be
+ * checked just now. Nothing when the gate has no step or the item is open.
  */
 export async function ShutPrompt({ token, at, gate, item, who, contact, sheet }: { token: string; at: string; gate: GateView | null; item: RoomItemRow; who: Taker; contact: string | null; sheet: boolean }) {
   if (!gate) return null;
@@ -51,7 +48,7 @@ export async function ShutPrompt({ token, at, gate, item, who, contact, sheet }:
   }
   const step = s.current;
   const n = gate.steps.indexOf(step);
-  // Counted against the steps this item needs, not the room's (readiness L33): one that opens after the first step is
+  // Counted against the steps this item needs, not the room's: one that opens after the first step is
   // one step away, and while the step at hand is not its own, the line says how many are left rather than naming a
   // step other than the button's.
   const needs = gate.steps.indexOf(itemStep(gate, item)!) + 1;

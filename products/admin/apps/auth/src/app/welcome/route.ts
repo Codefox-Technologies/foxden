@@ -11,26 +11,14 @@ import {
 } from "@/modules/signin/setup-link";
 
 /**
- * Where the setup link lands: `GET /welcome?token=<ADMIN_SETUP_TOKEN>`.
- *
- * **A route handler, never a page, and it answers with no document.** Next
- * writes a page's own address into the HTML it serves, so a page here would
- * repeat the token to whatever reads the page. This reads the token once, for
- * one comparison, and redirects: to `/welcome/continue` with a ten-minute
- * proof in an httpOnly cookie, or to the one plain refusal. The token is in no
- * body, no cookie and no address after this one.
- *
- * **Opening the link signs nobody in and changes nothing here.** A mail
- * scanner, a chat preview and a browser's prefetch all fetch a link before a
- * person does. If this GET minted the session, the first of them would be
- * handed an Owner's cookie, would create the first Owner unattended, and
- * (where a way to sign in is already configured) would shut the link before
- * the person arrived. The sign-in is the POST behind the confirm page's button
- * (`/api/auth/setup`).
- *
- * A wrong token, a missing or repeated one, a shut window, no link at all and
- * a caller who has asked too often get the same redirect, so it never says
- * which.
+ * Where the setup link lands. **A route handler, never a page**: Next writes a page's address into its HTML,
+ * which would repeat the token. It reads the token once and redirects, to `/welcome/continue` with a
+ * ten-minute proof in an httpOnly cookie or to one plain refusal. The token is in no body, no cookie and no
+ * address after this one.
+ * **Opening the link signs nobody in**: mail scanners, chat previews and prefetch open it first, and would be
+ * handed an Owner's cookie. The sign-in is the POST behind the confirm page (`/api/auth/setup`).
+ * A wrong, missing or repeated token, a shut window and too many tries all get the same redirect, so it never
+ * says which.
  */
 export const dynamic = "force-dynamic";
 

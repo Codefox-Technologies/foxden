@@ -1,16 +1,10 @@
 /**
- * An artifact's streamed media (`/_m/<token>/<sha256>`, and `/r/_m/...` for outsiders; design §10): the
- * images over the inline limit, and every video and audio file, which a frame names by hash rather than
- * carrying in its page. The token is the frame's media token (frame-token.ts), so:
- *
- * - only a hash the token's version holds as a picture, video, audio or captions is served (a version
- *   keeps its whole folder, and a file of any other kind has no address, here or by its name in the
- *   frame's own folder, folder.ts); any other hash, an
- *   expired token, another origin's token, or an audience that may no longer read the page is the same 404;
- * - every request is decided again, so a reader who loses access loses the rest of the video at once;
- * - byte ranges are honoured (Safari asks for them before it plays anything), and no cookie is set;
- * - it is never a page: a request for a document or a frame is refused, and the bytes carry a sandbox
- *   policy and `nosniff` in case anything opens them anyway.
+ * An artifact's streamed media (`/_m/<token>/<sha256>`, `/r/_m/...` for outsiders). Only a hash the
+ * token's version holds as a picture, video, audio or captions; any other hash, an expired token, another
+ * origin's, or an audience that may no longer read the page is the same 404. Decided again on every
+ * request, so a reader who loses access loses the rest of the video at once. Safari needs byte ranges
+ * before it plays anything. Never a page: a request for a document or a frame is refused, and the bytes
+ * carry a sandbox policy and `nosniff`.
  */
 import { Readable } from "node:stream";
 import { and, eq } from "drizzle-orm";
@@ -47,9 +41,8 @@ export async function serveMedia(db: Db, store: BlobStore, token: string, hash: 
 }
 
 /**
- * A file's bytes as media: whole or a byte range, never cached where another reader could meet them, never a page,
- * and with no cookie. The half of the media routes that asks nothing of the database (this one, folder.ts, and the
- * preview's, scripts/page-preview/server.ts).
+ * Never cached where another reader could meet them, never a page, and with no cookie. It asks nothing of
+ * the database, so scripts/page-preview/server.ts uses it too.
  */
 export async function mediaResponse(store: Pick<BlobStore, "read">, asset: { hash: string; contentType: string; size: number }, request: Request): Promise<Response> {
   const { hash } = asset;

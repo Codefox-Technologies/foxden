@@ -30,13 +30,23 @@ stack:
   # the install directory, not the image.
   files:
     - renderer/seccomp.json
-  profiles:
-    - updater
+  profiles: []
+  # Removed by `foxden update` before the build is applied (src/stack/retire.ts): the collab service runs inside the app container since Dec 2026, so a box's old `collab` container is stopped and removed. The extractor is behind the `extractor` profile since Dec 2026: the app container runs it (WORKER_IN_APP=1); a box that turned the profile on gets it back from the box updater's `up -d`.
+  retiredServices:
+    - collab
+    - extractor
   overlays: []
+  # The box's one Postgres (packages/postgres/box): `init` gives the product a database there and puts this overlay
+  # last in COMPOSE_FILE with BOX_POSTGRES=foxden-postgres. The names are the overlay's UPDATER_SNAPSHOT's.
+  boxPostgres:
+    overlay: deploy/shared-db.compose.yml
+    tenant: library
+    database: library
+    owner: library
 
 sizing:
-  # [ESTIMATE] nothing measured yet: app ~1 GB and collab ~0.5 GB at their compose
-  # limits, the extractor two 512 MB readers per CPU, Postgres and the updater,
+  # [ESTIMATE] nothing measured yet: app ~1 GB, the collab service inside it ~0.5 GB and the
+  # extractor inside it two 512 MB readers per CPU (the container's 5.5 GB limit), Postgres and the updater,
   # and the renderer's 1 GB limit (LIBRARY_RENDERER_MEMORY) while it prints; it
   # idles at a Node process. Disk counts the images twice (the release and its
   # rollback): the renderer's is [MEASURED] 786 MB unpacked, 212 MB pulled.
@@ -47,11 +57,14 @@ sizing:
     - id: baseline
       vcpu: 2
       ramGb: 5
-      diskGb: 42
+      diskGb: 32
+      # Beside another product [ESTIMATE]: the app and collab, the extractor and the renderer as they idle plus one
+      # print or extraction at a time, and the images twice; the file store excluded, as above.
+      adds: { vcpu: 1, ramGb: 2.5, diskGb: 12 }
   headroomGb: 1.0
 
-# Loopback-only app (127.0.0.1:3480) and collab service (127.0.0.1:3481) behind
-# the host's web server.
+# Loopback-only app (127.0.0.1:3480) and collab service (127.0.0.1:3481, a second
+# process of the app container) behind the host's web server.
 ports: []
 
 # ONE origin: library.<domain> serves the app, and live editing's WebSocket at
@@ -66,14 +79,16 @@ ingress:
 
 health:
   # app/api/health: `version` is the image's GIT_SHA. The updater also waits on
-  # the collab service's own healthcheck (UPDATER_HEALTHY_SERVICES: collab).
+  # the app container's healthcheck, which covers the collab service too
+  # (UPDATER_HEALTHY_SERVICES: app).
   url: http://127.0.0.1:3480/api/health
   versionField: version
 
 images:
   registryEnv: LIBRARY_REGISTRY
   default: ghcr.io/codefox-technologies/foxden-suite
-  # The app's image runs four services (migrate, app, collab, extractor); the
+  # The app's image runs two services (migrate, app with the collab service and the extractor inside it; the
+  # `extractor` profile runs the extractor as a third); the
   # renderer is its own (products/library/renderer, Chromium). The updater is
   # the suite's. All three are published at the same commit.
   repos:
@@ -94,7 +109,7 @@ backup:
   leavesOut:
     what: uploaded files
     needs: [BACKUP_RCLONE_REMOTE, LIBRARY_FILES_REMOTE]
-    fix: "set up an rclone crypt remote on the server (rclone config), then: foxden config set LIBRARY_FILES_REMOTE <remote> --product library"
+    fix: "set up an rclone crypt remote on the server (rclone config), then: foxden settings set LIBRARY_FILES_REMOTE <remote> --product library"
 
 restore:
   # deploy/restore.sh restores the database and the files the dump names,
@@ -126,9 +141,16 @@ setupLink:
   path: /setup?token=
 
 updater:
-  container: updater
   secretEnv: UPDATER_SECRET
   appId: library-updater
+  snapshot: pg:db
+  healthUrl: http://app:3480/api/health
+  image: codefox-library
+  registryEnv: LIBRARY_REGISTRY
+  # Not the extractor: it runs inside app by default, and the updater refuses a stop-first service the install
+  # does not render (the `extractor` profile is off on most boxes).
+  stopFirst: [app]
+  healthyServices: [app]
 
 # Outbound email, optional: blank, Library sends nothing and offers nothing that
 # needs a verified address. `foxden email set` (and `foxden suite sync`) gives it
@@ -138,7 +160,6 @@ updater:
 # the key is set. Until 19 Nov 2026 this said `used: false`, so neither reached it.
 email:
   used: true
-  optional: true
   paired: true
   sendingDomainEnv: LIBRARY_EMAIL_FROM
   resendApiKeyEnv: RESEND_API_KEY
@@ -154,7 +175,7 @@ env:
     kind: generated
     gen: hex32
     secret: true
-  # The runtime login library_app's (app, collab, extractor); `migrate` makes it
+  # The runtime login library_app's (app with collab and the extractor inside it); `migrate` makes it
   # and sets this password on every run. Random, never derived from the box key.
   - key: LIBRARY_DB_APP_PASSWORD
     kind: generated
@@ -179,12 +200,12 @@ env:
   # --- prompted
   - key: UPDATER_REGISTRY_USERNAME
     kind: prompted
-    prompt: "Registry username (from Codefox)"
+    prompt: "Registry username, only for private images (blank = public)"
     answerKey: registryUsername
     optional: true
   - key: UPDATER_REGISTRY_TOKEN
     kind: prompted
-    prompt: "Registry pull token"
+    prompt: "Registry pull token, only for private images (blank = public)"
     answerKey: registryToken
     secret: true
     optional: true
@@ -192,7 +213,7 @@ env:
   # --- fixed
   - key: COMPOSE_PROFILES
     kind: fixed
-    value: "updater"
+    value: ""
 
   # --- optional
   - key: TAG
@@ -200,6 +221,7 @@ env:
     shape: sha40-or-latest
   - key: COMPOSE_FILE
     kind: optional
+  - shared: box-postgres
   # Compose interpolation only (never read by Library): the image's registry,
   # and the two loopback ports. Blank: images.default, 3480, 3481.
   - key: LIBRARY_REGISTRY
@@ -274,10 +296,6 @@ env:
     kind: optional
     shape: whole-number
   - key: LIBRARY_MIRROR_DELIVERY_RETENTION_DAYS
-    kind: optional
-    shape: whole-number
-  # The graph: how many pages a view holds before it folds branches into clusters.
-  - key: LIBRARY_GRAPH_CLUSTER_AT
     kind: optional
     shape: whole-number
   # The Suite guide (design §5.7): `on` in the example, so a new install has it.
@@ -496,6 +514,8 @@ env:
 
 # Operator-set; the CLI writes none of these.
 unmanaged:
+  # Where the extractor runs (compose default 1: in the app container; 0 plus `extractor` in COMPOSE_PROFILES runs it apart).
+  - WORKER_IN_APP
   # Turns making new public links, off only on the public demo suite: a normal install leaves it unset.
   - LIBRARY_PUBLIC_LINKS
   # Sign-in doors, standalone only: each a client registered elsewhere.
@@ -509,7 +529,7 @@ unmanaged:
   - CODEFOX_AUTH_ISSUER
   - CODEFOX_AUTH_ORIGIN
   - CODEFOX_AUTH_FEED_SECRET
-  # The bug-report button: the secret Pulse verifies.
+  # The bug-report button: the secret the bug intake verifies.
   - PULSE_ORIGIN
   - PULSE_BUG_INTAKE_SECRET
   # A bucket for the file store, on any S3-compatible service.
@@ -555,6 +575,9 @@ unmanaged:
   - PAMPAS_ORIGIN
   - COMMUNICATIONS_ORIGIN
   - CAPE_ORIGIN
+  # Growth's origin (growth.<apex>, or what `init` writes when they share a box): the app switcher's tile.
+  - GROWTH_ORIGIN
+  - SECHURA_ORIGIN
   # Slack for room alerts (a bot token minted in Slack), off until set.
   - SLACK_BOT_TOKEN
   # Link cards in Slack: the Slack app's signing secret, off until it and the
@@ -581,6 +604,11 @@ unmanaged:
   - FILES_SECRET_FENNEC
   # Admin's (management): the codefox gateway's files.
   - FILES_SECRET_MANAGEMENT
+  # A peer's attachments, kept in Library instead of its own MinIO.
+  - FILES_SECRET_PULSE
+  # Growth's: its campaign images and imports.
+  - FILES_SECRET_GROWTH
+  - FILES_SECRET_SECHURA
 
 # The sovereignty matrix (R11/R13): AI is Admin's gateway when connected, else
 # off (@codefox/shared/ai/mode.ts).

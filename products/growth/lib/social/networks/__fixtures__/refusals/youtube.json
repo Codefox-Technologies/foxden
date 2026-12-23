@@ -1,0 +1,65 @@
+{
+  "source": "docs https://developers.google.com/youtube/v3/docs/errors, /youtube/v3/docs/videos/insert read 2026-12-21 (YouTube is reached only through a posting service: its reason as the service passes it on, a shape unconfirmed until a live key)",
+  "cases": [
+    {
+      "network": "youtube",
+      "detail": "Zernio says: uploadTooLarge",
+      "reason": "youtube.too_large"
+    },
+    {
+      "network": "youtube",
+      "detail": "Zernio says: authenticatedUserAccountSuspended",
+      "reason": "youtube.suspended"
+    },
+    {
+      "network": "youtube",
+      "detail": "Zernio says: channelSuspended",
+      "reason": "youtube.suspended"
+    },
+    {
+      "network": "youtube",
+      "detail": "Zernio says: authenticatedUserAccountClosed",
+      "reason": "youtube.suspended"
+    },
+    {
+      "network": "youtube",
+      "detail": "Zernio says: channelClosed",
+      "reason": "youtube.suspended"
+    },
+    {
+      "network": "youtube",
+      "detail": "Zernio says: youtubeSignupRequired",
+      "reason": "youtube.no_channel"
+    },
+    {
+      "network": "youtube",
+      "detail": "Zernio says: authenticatedUserNotChannel",
+      "reason": "youtube.no_channel"
+    },
+    {
+      "network": "youtube",
+      "detail": "Zernio says: unsupportedSupervisedAccount",
+      "reason": "youtube.supervised"
+    },
+    {
+      "network": "youtube",
+      "detail": "Zernio says: insufficientPermissions",
+      "reason": "youtube.permission"
+    },
+    {
+      "network": "youtube",
+      "detail": "Zernio says: uploadLimitExceeded: The channel's daily video upload limit has been reached.",
+      "reason": "youtube.upload_cap"
+    },
+    {
+      "network": "youtube",
+      "detail": "Zernio says: quotaExceeded",
+      "reason": "youtube.quota"
+    },
+    {
+      "network": "youtube",
+      "detail": "Zernio says: invalidTitle",
+      "reason": null
+    }
+  ]
+}

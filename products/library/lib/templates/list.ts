@@ -1,8 +1,6 @@
 /**
- * Which templates a person is offered (design §7.2, §7.5). Every read joins through
- * `readableSpace`, so a template in a space the viewer cannot read is never listed, named or counted,
- * and a template in the trash is not offered. Each is a page someone here marked, the starters a fresh install makes
- * among them (lib/templates/starters.ts).
+ * Each read joins through `readableSpace`, so a template the viewer cannot read is never listed, named or
+ * counted.
  */
 import { and, asc, eq, isNotNull, isNull, ne, type SQL } from "drizzle-orm";
 import type { DbOrTx } from "@/lib/db/client";
@@ -31,17 +29,11 @@ const inSpace = async (db: DbOrTx, organisationId: string, spaceId: string, read
       .orderBy(asc(pages.title), asc(pages.id)),
   );
 
-/** A readable space's own templates, whomever each is for, by title. Empty for a space the viewer cannot read. */
 export function spaceTemplates(db: DbOrTx, viewer: Viewer, spaceId: string): Promise<TemplateListing[]> {
   return inSpace(db, viewer.organisationId, spaceId, readableSpace(viewer));
 }
 
-/** The same for a screen that has already decided its person reads the space (its settings). */
-export function templatesOfSpace(db: DbOrTx, organisationId: string, spaceId: string): Promise<TemplateListing[]> {
-  return inSpace(db, organisationId, spaceId);
-}
-
-/** The organisation's templates the viewer can read, wherever each lives: Settings, Templates, and every space that offers them. */
+/** The organisation's templates the viewer can read, wherever each lives: a space type's starting template, and every space that offers them. */
 export async function organisationTemplates(db: DbOrTx, viewer: Viewer, opts: { outside?: string } = {}): Promise<TemplateListing[]> {
   const rows = await db
     .select(columns)

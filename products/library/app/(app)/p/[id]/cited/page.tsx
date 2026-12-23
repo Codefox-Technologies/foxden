@@ -22,10 +22,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 /**
- * GET /p/<id>/cited?v=<n>&quote=<words>: a doc's version as an answer from Ask cited it (design §13.2), read only,
- * with the quoted words marked (components/ask/CitedBody.tsx). For whoever can read the page, as its history is;
- * missing and unreadable are one 404 (§7.5). A file or an artifact opens at that version on its own page. A purged
- * version says so and shows nothing of it.
+ * GET /p/<id>/cited?v=<n>&quote=<words>: a doc's version as an answer cited it. Missing and unreadable are
+ * one 404. A purged version says so and shows nothing of it.
  */
 export default async function CitedPage({ params, searchParams }: Props) {
   const user = await requirePageUser();

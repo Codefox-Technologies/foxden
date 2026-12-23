@@ -1,15 +1,7 @@
 /**
- * A call's page, made from what Arctic sent (B2). No AI: Arctic already wrote the summary and the
- * notes, and this is a fixed template over them.
- *
- * - **Typed links in the front matter** (`meeting`, `company`, `deal`), in the suite graph's link form, so the call
- *   links to its Arctic meeting, its Fennec company and its deal, and an agent can follow them. A call filed in the
- *   space for calls with no company has neither of the last two.
- * - **The body:** the summary's short version, the decisions, the action items with their owners, the topics,
- *   Arctic's written notes (their headings moved down under ours), who was there, and a link back to the call in
- *   Arctic, where its transcript stays.
- * - **Each line Arctic wrote is one unit** (`arcticUnits`): what a later push no longer carries is taken out of every
- *   version (lib/brain/listen/file.ts), and what a deletion takes is every unit a brain version holds.
+ * A call's page, a fixed template over what Arctic wrote. The front matter's typed links (`meeting`,
+ * `company`, `deal`) use the suite graph's link form. The transcript stays in Arctic. Each line Arctic
+ * wrote is one unit (`arcticUnits`), which is what a later push or a deletion takes out.
  */
 import { formatDate } from "@codefox/shared/format";
 import type { BrainCallPayload } from "@/lib/db/schema";
@@ -17,7 +9,7 @@ import { PURGED } from "@/lib/write/purge";
 import { capeCallId, isCapeCall } from "./cape";
 
 export interface Placement {
-  /** Null in the space an admin names for calls with no company (H3). */
+  /** Null in the space an admin names for calls with no company. */
   company: { id: string; name: string } | null;
   deal: { id: string; title: string; stage: string | null } | null;
   /** A page in the space for calls with no company that holds this call's notes and what a person did with them (./file.ts): linked. */
@@ -25,8 +17,8 @@ export interface Placement {
 }
 
 /**
- * The page's title: the call's title and its day. A phone call has no title of its own, so its start (UTC) tells two
- * calls of one day apart: two pages answering to one name would make a `[[link]]` to either ambiguous.
+ * A phone call has no title of its own, so its start (UTC) tells two calls of one day apart: two pages
+ * with one name would make a `[[link]]` ambiguous.
  */
 export function callTitle(call: Pick<BrainCallPayload, "title" | "startedAt" | "phone">): string {
   const at = new Date(call.startedAt);
@@ -35,9 +27,8 @@ export function callTitle(call: Pick<BrainCallPayload, "title" | "startedAt" | "
 }
 
 /**
- * A page key from Arctic's meeting id (0047's shape): its own characters where they fit, with a short hash where not.
- * A Cape call (`cape:<id>`, ./cape.ts) is `calls/cape-…` by the same rule, so every reader of call pages by key
- * (briefings, the client page) finds a phone call's as it finds a meeting's.
+ * The id's own characters where they fit, with a short hash where not. A Cape call is `calls/cape-…` by
+ * the same rule.
  */
 export function callKey(meetingId: string): string {
   const [source, id] = isCapeCall(meetingId) ? ["cape", capeCallId(meetingId)] : ["arctic", meetingId];
@@ -54,7 +45,6 @@ export const CALLS_FOLDER_KEY = "brain/calls";
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 /** Text for a link's label: no characters that would end the link. */
 const label = (s: string) => oneLine(s).replace(/[[\]|]/g, " ").replace(/\s+/g, " ").trim() || "Untitled";
-/** A YAML double-quoted value. */
 const quoted = (s: string) => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 /** A line of outside text as one list item or paragraph: never a heading, a rule, a quote or front matter. */
 const plain = (s: string) => oneLine(s).replace(/^([#>|=-]+|\d+[.)])\s*/, "");
@@ -101,10 +91,8 @@ export function renderCall(meetingId: string, call: BrainCallPayload, place: Pla
 }
 
 /**
- * A phone call's page (H14), from what Cape answered (./cape.ts): the same typed links to its company and deal (Cape is
- * no record type of the suite graph, so the call itself is a plain link back), then Cape's summary, the follow-up as
- * the action item a briefing reads, the agent's note and the outcome. Never the transcript: it stays in Cape, with the
- * recording, where the link goes.
+ * Cape is no record type of the suite graph, so the call itself is a plain link back. Never the
+ * transcript: it stays in Cape with the recording.
  */
 function renderPhoneCall(call: BrainCallPayload, phone: NonNullable<BrainCallPayload["phone"]>, place: Placement): string {
   const front = [
@@ -130,10 +118,9 @@ function renderPhoneCall(call: BrainCallPayload, phone: NonNullable<BrainCallPay
 const OWN_LINE = /^(Call on .+\.|An earlier page of these notes, with what people added to it, \[is kept here\]\(\/p\/[A-Za-z0-9_]+\)\.|Phone call on .+\.|\[Open the call in Arctic\]\(.*\), where its transcript stays\.|\[Open the call in Cape\]\(.*\), where its recording and transcript stay\.)$/;
 
 /**
- * Each line Arctic wrote on a call page, as the page holds it: the summary, each decision, action item and topic,
- * each line of the notes. Not our own lines (the headings, the "Call on" line, the link back) and not who was there,
- * which is the calendar's. Read from the page's text, so a version made from an older push is read the same way as
- * the newest, and a redaction is the units an older version has that the new one does not.
+ * Not our own lines (the headings, the "Call on" line, the link back) and not who was there, which is the
+ * calendar's. Read from the page's text, so a redaction is the units an older version has that the new one
+ * does not.
  */
 export function arcticUnits(markdown: string): string[] {
   const body = markdown.replace(/^---\n[\s\S]*?\n---\n/, "");

@@ -26,22 +26,15 @@ export function NewLeadForm({
   rules = [],
   routingHref,
 }: {
-  /** This instance's configured dropdown options — see `settings/registry.ts`. */
   leadSources: string[];
   companySizes: string[];
-  /** The company page's Add person: the person is at this company. */
   defaultCompany?: string;
-  /** Where a saved lead lands instead of the Leads list (a company page). */
   next?: string;
-  /** Settings → Picklists' labels, and the default each dropdown starts on. */
   looks?: PicklistLooks;
-  /** The leads' own fields (Settings → Customize), asked for as the lead is made (Corwin). */
   customFields?: readonly CustomField[];
-  /** `hidden_fields` (Corwin): a hidden field is not asked for. */
+  /** `hidden_fields`: a hidden field is not asked for. */
   hidden?: readonly string[];
-  /** `required_fields` (Corwin): what a new lead and its person need is marked and asked for. */
   rules?: readonly string[];
-  /** An admin's way to the lead routing rules (PROC-10): who gets the leads nobody adds by hand. */
   routingHref?: string;
 }) {
   const shown = (object: string, key: string) => fieldShown(hidden, object, key);
@@ -55,9 +48,8 @@ export function NewLeadForm({
     createLeadAction,
     {},
   );
-  // React 19 resets this form on every submit, so a field survives a refusal
-  // only if its `defaultValue` says what was typed. `values` is the action's
-  // echo of the submission, set on refusals only — see `lib/form-values`.
+  // React 19 resets this form on every submit, so a field survives a refusal only through `defaultValue`.
+  // `values` is the action's echo, set on refusals only (`lib/form-values`).
   const v = state.values;
 
   return (
@@ -107,9 +99,7 @@ export function NewLeadForm({
         <div className="grid gap-3 sm:grid-cols-2">
           <HideableField shown={shown("lead", "leadSource")} name="leadSource">
             <Field label={requiredLabel(t("new.leadSource"), need("lead.leadSource"))}>
-              {/* The `key` is what makes a picker's echo stick: React ignores a
-                  changed `defaultValue` on a <select> that is already mounted, so
-                  without the remount the reset would snap it back to "—". */}
+              {/* The `key` makes a picker's echo stick: React ignores a changed `defaultValue` on a mounted <select>. */}
               <Select key={v?.leadSource ?? ""} name="leadSource" required={need("lead.leadSource")} defaultValue={v?.leadSource ?? picklistDefault(looks, "lead_source", leadSources)}>
                 <option value="">—</option>
                 {leadSources.map((s) => (
@@ -175,8 +165,7 @@ export function NewLeadForm({
             .
           </p>
           {state.duplicate.reason === "person_company" ? (
-            // Only the fuzzy person+company match can be overridden — a shared
-            // email/mobile is a hard identity that can't be duplicated.
+            // Only the fuzzy person and company match can be overridden: a shared email or mobile is a hard identity.
             <label className="mt-2 flex items-center gap-2 font-medium">
               <input type="checkbox" name="createAnyway" defaultChecked={v?.createAnyway === "on"} />
               Not a duplicate: create anyway

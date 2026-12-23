@@ -23,6 +23,7 @@ import { ScreenInspector } from "./inspector/ScreenInspector";
 import {
   ThemeInspector,
   type DeleteThemePreset,
+  type InstallFont,
   type SaveThemePreset,
 } from "./inspector/ThemeInspector";
 
@@ -125,12 +126,6 @@ function sectionOf(selection: Selection): string | null {
   return null;
 }
 
-/**
- * The four tabs cover Form, Welcome, Thank you and Theme. Selecting a
- * page or a field leaves all four inactive, so the pane's only orientation
- * control goes blank exactly when the operator is deepest in a task. This says
- * what is being edited instead.
- */
 function selectionLabel(def: FormDefinition, selection: Selection): string | null {
   if (selection.kind === "page") {
     const index = def.pages.findIndex((page) => page.id === selection.pageId);
@@ -244,6 +239,9 @@ export function Inspector({
   onRenamed,
   customPresets = [],
   installedFamilies = [],
+  moreFonts = [],
+  installFont,
+  onFontInstalled,
   cssReport = [],
   savePreset = unavailableSavePreset,
   deletePreset = unavailableDeletePreset,
@@ -263,6 +261,9 @@ export function Inspector({
   onRenamed: (name: string) => void;
   customPresets?: ThemePresetOption[];
   installedFamilies?: string[];
+  moreFonts?: { id: string; family: string }[];
+  installFont: InstallFont;
+  onFontInstalled: (family: string) => void;
   cssReport?: CssReportEntry[];
   savePreset?: SaveThemePreset;
   deletePreset?: DeleteThemePreset;
@@ -336,6 +337,9 @@ export function Inspector({
           def={def}
           customPresets={customPresets}
           installedFamilies={installedFamilies}
+          moreFonts={moreFonts}
+          installFont={installFont}
+          onFontInstalled={onFontInstalled}
           cssReport={cssReport}
           dispatch={dispatch}
           savePreset={savePreset}

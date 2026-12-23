@@ -22,7 +22,7 @@ export interface InvitePlan {
   unread: string[];
 }
 
-export const MAX_PASTED = 200;
+const MAX_PASTED = 200;
 
 const ADDRESS = /[^\s<>()",;:]+@[^\s<>()",;:]+\.[A-Za-z0-9-]{2,}/;
 

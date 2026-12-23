@@ -11,9 +11,8 @@ import { MoneyPicker, RelationPicker } from "@/components/record/custom-field-in
 import type { LinkTarget } from "@/modules/custom-fields/values";
 
 /**
- * What a cell's box is: a dropdown, the browser's own box for the type, or
- * (Corwin) the record page's own popover for an amount and its currency
- * (`money`, the field's currencies) or a linked record (`relation`, its type).
+ * A dropdown, the browser's own box for the type, or the record page's popover for an amount and its
+ * currency (`money`, the field's currencies) or a linked record (`relation`, its type).
  */
 export type CellBox = {
   options?: InlineOption[];
@@ -25,13 +24,9 @@ export type CellBox = {
 const EDIT_LIST = "__edit_list__";
 
 /**
- * A list cell edited where it sits, as in a spreadsheet (Corwin, Twenty's
- * table): a click, or Enter on the focused cell, opens the box in the cell;
- * Enter or leaving it saves, Escape puts it back, Tab saves and opens the next
- * editable cell (Shift+Tab the one before). The save is the record page's own
- * server action, so the same permissions and checks apply; a refusal puts the
- * old value back and says why in the cell. Below 640px the cell is not an
- * editor at all (globals.css): a tap opens the record, as it always did.
+ * Enter or leaving the box saves, Escape puts it back, Tab saves and opens the next editable cell. The
+ * save is the record page's own server action, so the same permissions and checks apply; a refusal puts
+ * the old value back. Below 640px the cell is not an editor (globals.css): a tap opens the record.
  */
 export function CellEdit({
   value,
@@ -45,18 +40,15 @@ export function CellEdit({
   children,
   className,
 }: {
-  /** What the box starts from: the raw value (an id, a slug, YYYY-MM-DD), not its label. */
+  /** The raw value (an id, a slug, YYYY-MM-DD), not its label. */
   value: string | null | undefined;
   action: (value: string) => Promise<{ error?: string } | void>;
-  /** The column's name, for the box's label and the cell's. */
   label: string;
   options?: CellBox["options"];
   inputType?: CellBox["inputType"];
   money?: CellBox["money"];
   relation?: CellBox["relation"];
-  /** An admin's "Edit list…", the dropdown's last choice: it closes the cell and opens the list's editor. */
   editList?: { label: string; open: () => void };
-  /** The cell as the list draws it. */
   children: ReactNode;
   className?: string;
 }) {
@@ -87,7 +79,6 @@ export function CellEdit({
     setEditing(true);
   };
 
-  /** The editable cell after (1) or before (-1) this one, in reading order. */
   const neighbour = (step: 1 | -1) => {
     const all = [...document.querySelectorAll<HTMLElement>("[data-cell-edit]")];
     const me = host.current;
@@ -130,10 +121,9 @@ export function CellEdit({
       e.preventDefault();
       finish(null, "focus");
     } else if (e.key === "Tab" || (e.key === "Enter" && !options)) {
-      // A dropdown's Enter opens its list, and a pick saves (onChange). Read
-      // the box itself: on the suite's dropdown the key lands on its trigger.
+      // A dropdown's Enter opens its list, and a pick saves (onChange). Read the box itself: on the suite's
+      // dropdown the key lands on its trigger.
       const el = box.current;
-      // Half-typed number or date: the box stays and says why.
       const why = el instanceof HTMLInputElement ? unfinishedEntry(inputType, el.validity) : null;
       e.preventDefault();
       if (why) return setError(why);
@@ -141,7 +131,6 @@ export function CellEdit({
     }
   };
 
-  // Money and a linked record edit in the record page's popover, which saves itself.
   if (money || relation) {
     const save = async (typed: string) => {
       const res = await action(typed);

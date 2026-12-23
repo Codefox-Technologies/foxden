@@ -1,0 +1,459 @@
+/* Board views beside the table and the kanban: calendar, timeline, chart and form.
+ * Lane V1 (C11) built them; lane RD-KV (the redesign) gathered their whole skin
+ * here (it was split across sechura-ui.css and sechura-screens.css) and redrew
+ * them on the vivid palette (./colours.css): a record is drawn as a block in its
+ * stage's fill (--wl-colour-<key>-fill under its -on text), a mark or a span in
+ * its solid. The engines' own sheets are imported by their engine modules and
+ * re-pointed here, so a forced theme or the OS theme carries straight through. */
+
+/* ── shared view toolbar (calendar, timeline) ─────────────────────────── */
+.sx-cal-bar { display: flex; align-items: center; gap: var(--sx-space-2); min-height: var(--fx-control-h-sm); margin-bottom: var(--sx-space-2); flex-wrap: wrap; }
+.sx-cal-nav { display: flex; align-items: center; gap: 2px; }
+.sx-cal-nav .fx-btn { margin-left: 6px; }
+.sx-cal-title {
+  margin: 0; font-family: var(--sx-font-title); font-size: var(--sx-text-lg); line-height: var(--sx-lh-lg);
+  font-weight: var(--sx-weight-strong); letter-spacing: var(--fx-track-title); color: var(--fx-ink); white-space: nowrap;
+}
+.sx-cal-hint { margin-left: auto; font-size: var(--sx-text-xs); color: var(--fx-muted); }
+.wl-calendar .sx-cal-bar .fx-seg { margin-left: auto; }
+.wl-calendar .sx-cal-hint + .fx-seg { margin-left: 0; }
+.sx-cal-frame { position: relative; }
+.sx-cal-add {
+  position: absolute; z-index: 5; display: flex; align-items: center; gap: 6px; width: min(280px, 100%); height: 40px; padding: 0 4px 0 10px; box-sizing: border-box;
+  animation: sx-pop var(--sx-dur-base) var(--sx-ease-enter);
+}
+@keyframes sx-pop { from { opacity: 0; transform: translateY(-4px) scale(0.98); } to { opacity: 1; transform: none; } }
+
+/* A legend of what the colours mean, under the view (monday's, in our palette). */
+.sx-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sx-space-1h) var(--sx-space-3); margin: var(--sx-space-2) 0 0; padding: 0; list-style: none; font-size: var(--sx-text-sm); color: var(--fx-ink); }
+.sx-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.sx-legend-dot { width: 12px; height: 12px; border-radius: var(--sx-r-pill); background: var(--wl-fill); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--wl-colour) 60%, transparent); }
+
+/* ── calendar (EventCalendar) ─────────────────────────────────────────── */
+.wl-calendar-host { padding: 0; border: 1px solid var(--fx-line); border-radius: var(--sx-r-panel); overflow: hidden; background: var(--fx-surface); box-shadow: var(--sx-elev-1); }
+.wl-calendar-host .ec {
+  --ec-bg-color: var(--fx-surface); --ec-text-color: var(--fx-ink); --ec-border-color: var(--fx-line-soft);
+  --ec-today-bg-color: color-mix(in srgb, var(--fx-accent) 6%, var(--fx-surface)); --ec-highlight-color: var(--sx-selected);
+  --ec-event-bg-color: var(--fx-accent-fill); --ec-event-text-color: var(--fx-accent-fill-ink); --ec-bg-event-color: var(--fx-surface-2);
+  --ec-popup-bg-color: var(--fx-surface); --ec-now-indicator-color: var(--wl-colour-rose);
+  --ec-button-bg-color: var(--fx-surface); --ec-button-border-color: var(--fx-line); --ec-button-text-color: var(--fx-ink);
+  --ec-button-active-bg-color: var(--fx-accent-soft); --ec-button-active-border-color: var(--fx-accent); --ec-button-active-text-color: var(--fx-accent-ink);
+  font-family: var(--sx-font-ui); font-size: var(--sx-text-sm); color: var(--fx-ink); border: 0;
+}
+.wl-calendar-host .ec-toolbar { display: none; }
+/* Column heads: the weekday, centred, quiet. */
+.wl-calendar-host .ec-header { background: var(--fx-surface); border-color: var(--fx-line); }
+.wl-calendar-host .ec-col-head { background: var(--fx-surface); padding: var(--sx-space-2); text-align: center; font-size: var(--sx-text-sm); font-weight: var(--sx-weight-medium); color: var(--fx-muted); }
+.wl-calendar-host .ec-header .ec-day { border-color: var(--fx-line); }
+/* Month cells: the date top-left, quieter outside the month, today as an accent chip. */
+.wl-calendar-host .ec-day { transition: background-color var(--sx-dur-quick) var(--sx-ease-standard); }
+/* Lane LO-A: six weeks share the room under the calendar's bar and over its legend (they ran past the window at 112). */
+.wl-calendar-host .ec.ec-month-view .ec-body .ec-day { min-height: max(var(--sx-space-16), calc((var(--sx-view-room) - 129px) / 6)); box-sizing: border-box; }
+.wl-calendar-host .ec .ec-day-head { display: flex; flex-direction: row; justify-content: flex-start; align-items: center; padding: 6px 8px 4px; font-size: var(--sx-text-sm); font-variant-numeric: tabular-nums; color: var(--fx-ink); }
+.wl-calendar-host .ec-other-month .ec-day-head { color: var(--fx-muted); }
+.wl-calendar-host .ec-other-month { background: color-mix(in srgb, var(--fx-surface-2) 40%, var(--fx-surface)); }
+.wl-calendar-host .ec-day.ec-today { background: var(--ec-today-bg-color); }
+.wl-calendar-host .ec-day.ec-today .ec-day-head time {
+  display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 6px; box-sizing: border-box;
+  border-radius: var(--sx-r-control); background: var(--fx-accent-fill); color: var(--fx-accent-fill-ink); font-weight: var(--sx-weight-strong);
+}
+.wl-calendar-host .ec-col-head.ec-today { color: var(--fx-accent-ink); font-weight: var(--sx-weight-strong); }
+/* Add here: a day answers the pointer with "+ Add" beside its date; a press opens the new-record box there. */
+.wl-calendar-host[data-addable] .ec-month-view .ec-day:not(.ec-other-month) { cursor: copy; }
+.wl-calendar-host[data-addable] .ec-month-view .ec-day:hover { background: color-mix(in srgb, var(--fx-accent) 7%, var(--fx-surface)); }
+.wl-calendar-host[data-addable] .ec-month-view .ec-day-head::after {
+  content: "+ Add"; margin-left: auto; height: 22px; padding: 0 8px; display: grid; place-items: center; border-radius: var(--sx-r-pill);
+  background: var(--fx-accent-fill); color: var(--fx-accent-fill-ink); font-size: var(--sx-text-xs); font-weight: var(--sx-weight-strong);
+  opacity: 0; transform: scale(0.9); transition: opacity var(--sx-dur-quick) var(--sx-ease-standard), transform var(--sx-dur-quick) var(--sx-ease-enter);
+}
+.wl-calendar-host[data-addable] .ec-month-view .ec-day:hover .ec-day-head::after { opacity: 1; transform: none; }
+/* On touch a tap on a day opens the box (the toolbar says so); a "+" on every day was noise. */
+
+/* Events: solid blocks in their stage's fill (set on each event), title first and the ID quiet after it. */
+.wl-calendar-host .ec-event {
+  min-height: var(--sx-control-xs); padding: 0 8px; box-sizing: border-box; border-radius: var(--sx-r-control); box-shadow: none;
+  font-size: var(--sx-text-xs); font-weight: var(--sx-weight-medium); line-height: var(--sx-lh-lg);
+  transition: filter var(--sx-dur-quick) var(--sx-ease-standard), box-shadow var(--sx-dur-quick) var(--sx-ease-standard), transform var(--sx-dur-quick) var(--sx-ease-standard);
+}
+.wl-calendar-host .ec-event:hover { filter: brightness(0.94) saturate(1.05); box-shadow: var(--sx-elev-2); transform: translateY(-1px); }
+.wl-calendar-host .ec-day-grid .ec-event:not(.sx-ev-more) { height: var(--sx-control-xs); margin-inline: 4px; }
+/* An event cut by the week's edge keeps the event's corner on its open end (the library draws 3px there). */
+.wl-calendar-host .ec-day-grid .ec-event.ec-start-clipped:not(.ec-end-clipped) { border-start-end-radius: var(--sx-r-control); border-end-end-radius: var(--sx-r-control); }
+.wl-calendar-host .ec-day-grid .ec-event.ec-end-clipped:not(.ec-start-clipped) { border-start-start-radius: var(--sx-r-control); border-end-start-radius: var(--sx-r-control); }
+.wl-calendar-host .ec-event-body { display: flex; align-items: baseline; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap; }
+.sx-ev-time { flex: none; font-variant-numeric: tabular-nums; opacity: 0.85; }
+.sx-ev-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sx-ev-id { flex: none; margin-left: auto; font-family: var(--sx-font-mono); font-size: var(--sx-text-2xs); font-weight: var(--sx-weight-regular); opacity: 0.8; }
+/* Lane PL-VW: on a one-day chip in a crowded month the ID left the title five letters ("Fleet: …"); a chip under
+ * 200px gives the title the room (the ID stays in its name for a screen reader, and in the week and list views). */
+.wl-calendar-host .ec-day-grid .ec-event { container-type: inline-size; }
+@container (max-width: 200px) { .wl-calendar-host .ec-day-grid .sx-ev-id { display: none; } }
+.wl-calendar-host .ec-event.sx-ev-more { background: transparent !important; box-shadow: none; color: var(--fx-accent-ink) !important; font-weight: var(--sx-weight-strong); }
+.wl-calendar-host .ec-event.sx-ev-more:hover { background: var(--sx-hover-strong) !important; filter: none; transform: none; }
+/* A dragged event lifts; where it came from stays as a ghost. */
+.wl-calendar-host .ec-event.ec-dragging { box-shadow: var(--sx-elev-3); transform: rotate(-1deg) scale(1.02); cursor: grabbing; }
+.wl-calendar-host .ec-event:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 1px; }
+/* Week: hour labels in the muted ramp, today's head in the accent, the now line in rose. */
+.wl-calendar-host .ec-sidebar { font-size: var(--sx-text-xs); color: var(--fx-muted); font-variant-numeric: tabular-nums; }
+.wl-calendar-host .ec-time-grid .ec-event { line-height: var(--sx-lh-xs); padding: 4px 8px; }
+.wl-calendar-host .ec-time-grid .ec-event-body { flex-direction: column; align-items: flex-start; gap: 0px; white-space: normal; }
+.wl-calendar-host .ec-time-grid .sx-ev-id { margin-left: 0; }
+/* A narrow day breaks a word onto the next line rather than cutting every line at its edge. */
+.wl-calendar-host .ec-time-grid :is(.sx-ev-title, .sx-ev-id) { max-width: 100%; overflow-wrap: anywhere; }
+.wl-calendar-host .ec-time-grid .ec-col-head { padding: 8px 4px 10px; }
+.wl-calendar-host .ec-time-grid .ec-col-head time { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.sx-wd { font-size: var(--sx-text-xs); font-weight: var(--sx-weight-medium); color: var(--fx-muted); }
+.sx-dn {
+  display: grid; place-items: center; min-width: 32px; height: 32px; padding: 0 4px; box-sizing: border-box; border-radius: var(--sx-r-card);
+  font-family: var(--sx-font-title); font-size: var(--sx-text-lg); font-weight: var(--sx-weight-strong); color: var(--fx-ink); font-variant-numeric: tabular-nums;
+}
+.wl-calendar-host .ec-col-head.ec-today .sx-wd { color: var(--fx-accent-ink); }
+.wl-calendar-host .ec-col-head.ec-today .sx-dn { background: var(--fx-accent-fill); color: var(--fx-accent-fill-ink); }
+.wl-calendar-host .ec-all-day .ec-event { margin-top: 2px; }
+.wl-calendar-host .ec-now-indicator { border-top-width: 2px; }
+/* List: day bands as quiet rows, events as table rows with a colour dot. */
+.wl-calendar-host .ec-list .ec-day-head {
+  gap: 8px; padding: 8px 12px; background: var(--fx-surface-2); border-color: var(--fx-line); font-size: var(--sx-text-sm); font-weight: var(--sx-weight-strong); color: var(--fx-ink);
+}
+/* The list is as wide as its place: one long title made it wider, and on a phone every date and ID was out of sight. */
+.wl-calendar-host .ec-list .ec-main { grid-template-columns: minmax(0, 1fr); }
+/* Lane PL-VW: the weekday and the date sit apart on the day's band (the month cells' head rule had run them together),
+ * and an event is one row: its dot, its title, its ID at the end. */
+.wl-calendar-host .ec-list .ec-day-side { margin-left: auto; color: var(--fx-muted); font-weight: var(--sx-weight-medium); }
+.wl-calendar-host .ec-list .ec-event { display: flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 0; box-shadow: none; background: transparent !important; color: var(--fx-ink) !important; font-size: var(--sx-text-md); line-height: var(--sx-lh-md); }
+.wl-calendar-host .ec-list .ec-event-body { flex: 1; flex-direction: row; align-items: center; gap: 12px; }
+.wl-calendar-host .ec-list .ec-event:hover { background: var(--sx-hover) !important; filter: none; transform: none; box-shadow: none; }
+.wl-calendar-host .ec-list .ec-event-tag { flex: none; width: 10px; height: 10px; margin-right: 10px; border-radius: var(--sx-r-pill); }
+.wl-calendar-host .ec-no-events { padding: 32px; color: var(--fx-muted); text-align: center; }
+.wl-calendar-host .ec-popup { border: 1px solid var(--fx-line-strong); border-radius: var(--sx-r-card); box-shadow: var(--sx-elev-3); background: var(--fx-surface); }
+
+/* ── timeline (dhtmlx-gantt) ──────────────────────────────────────────── *
+ * dhtmlx draws from its own :root variables (light unless told otherwise),
+ * which is why the canvas stayed white on the ink canvas. Re-pointing them
+ * at the chassis on the host makes it follow the theme with the rest. */
+/* Keep navigation and zoom together even when the scheduling actions wrap. */
+.wl-timeline .sx-cal-bar .fx-seg { margin-right: auto; }
+.wl-timeline-host {
+  --dhx-gantt-font-family: var(--sx-font-ui);
+  --dhx-gantt-font-size: var(--sx-text-sm);
+  --dhx-gantt-base-colors-background: var(--fx-surface);
+  --dhx-gantt-base-colors-background-alt: var(--fx-surface-2);
+  --dhx-gantt-base-colors-border: var(--fx-line);
+  --dhx-gantt-base-colors-border-light: var(--fx-line-soft);
+  --dhx-gantt-base-colors-text-base: var(--fx-ink);
+  --dhx-gantt-base-colors-text-light: var(--fx-muted);
+  --dhx-gantt-base-colors-icons: var(--fx-muted);
+  --dhx-gantt-base-colors-icons-hover: var(--fx-ink);
+  --dhx-gantt-base-colors-primary: var(--fx-accent);
+  --dhx-gantt-base-colors-select: var(--sx-selected);
+  --dhx-gantt-base-colors-hover-color: var(--sx-hover);
+  --dhx-gantt-grid-body-background: var(--fx-surface);
+  --dhx-gantt-grid-scale-background: var(--fx-surface);
+  --dhx-gantt-grid-scale-color: var(--fx-muted);
+  --dhx-gantt-scale-background: var(--fx-surface);
+  --dhx-gantt-scale-color: var(--fx-muted);
+  --dhx-gantt-link-background: var(--fx-muted);
+  --dhx-gantt-link-background-hover: var(--fx-accent);
+  --dhx-gantt-task-background: var(--fx-accent);
+  --dhx-gantt-container-background: var(--fx-surface);
+  --dhx-gantt-task-row-background: var(--fx-surface);
+  --dhx-gantt-task-row-background--odd: var(--fx-surface);
+  --dhx-gantt-timeline-scale-background: var(--fx-surface);
+  --dhx-gantt-offtime-background: var(--fx-surface-2);
+  --dhx-gantt-popup-background: var(--fx-surface);
+  --dhx-gantt-tooltip-background: var(--fx-surface);
+  /* dhtmlx resolves its derived tokens at :root, so they are restated here, on the host. */
+  --dhx-gantt-container-color: var(--fx-ink);
+  --dhx-gantt-task-color: var(--fx-ink);
+  --dhx-gantt-timeline-scale-color: var(--fx-muted);
+  --dhx-gantt-default-border: 1px solid var(--fx-line);
+  --dhx-gantt-header-border: 1px solid var(--fx-line);
+  --dhx-gantt-grid-cell-border: 1px solid var(--fx-line-soft);
+  --dhx-gantt-grid-row-border: 1px solid var(--fx-line-soft);
+  --dhx-gantt-grid-scale-border-vertical: 1px solid var(--fx-line-soft);
+  --dhx-gantt-scale-border-horizontal: 1px solid var(--fx-line);
+  --dhx-gantt-scale-border-vertical: 1px solid var(--fx-line-soft);
+  --dhx-gantt-task-row-border: 1px solid transparent;
+  --dhx-gantt-timeline-scale-border-vertical: 1px solid var(--fx-line-soft);
+  --dhx-gantt-halfhour-border: 1px solid var(--fx-line-soft);
+  --dhx-gantt-task-marker-color: var(--fx-accent);
+  height: calc(var(--sx-view-room) - 92px); min-height: 360px; overflow: hidden;
+  border: 1px solid var(--fx-line); border-radius: var(--sx-r-panel); box-shadow: var(--sx-elev-1);
+  color: var(--fx-ink); background: var(--fx-surface);
+}
+.wl-timeline-host .gantt_container { font-family: inherit; }
+/* Lane RD-HS: the timeline's own scrollbars (dhtmlx sizes its layout to them, so they stay thin) in the wide
+   views' marks: the field edge's grey on a track you can see, not the app's faint default on none. */
+.wl-timeline-host :is(.gantt_hor_scroll, .gantt_ver_scroll) { scrollbar-color: var(--sx-edge) color-mix(in srgb, var(--fx-ink) 4%, var(--fx-surface)); }
+.wl-timeline-host .gantt_grid_scale, .wl-timeline-host .gantt_task_scale { background: var(--fx-surface); }
+.wl-timeline-host .gantt_grid_head_cell { padding-left: 12px; text-align: left; font-size: var(--sx-text-xs); color: var(--fx-muted); font-weight: var(--sx-weight-medium); }
+.wl-timeline-host .gantt_grid_head_cell[data-column-id="duration"] { text-align: right; padding-right: 12px; }
+.wl-timeline-host .gantt_scale_line:first-child .gantt_scale_cell { padding-left: 10px; text-align: left; font-size: var(--sx-text-sm); font-weight: var(--sx-weight-strong); color: var(--fx-ink); }
+.wl-timeline-host .gantt_scale_line + .gantt_scale_line .gantt_scale_cell { font-size: var(--sx-text-xs); color: var(--fx-muted); font-weight: var(--sx-weight-medium); font-variant-numeric: tabular-nums; }
+/* Today's column head: an accent pill (monday marks its month the same way). */
+.wl-timeline-host .gantt_scale_cell.sx-gt-today-cell { color: var(--fx-accent-fill-ink); font-weight: var(--sx-weight-strong); }
+.wl-timeline-host .gantt_scale_cell.sx-gt-today-cell::before {
+  content: ""; position: absolute; inset: 5px 3px; z-index: -1; border-radius: var(--sx-r-pill); background: var(--fx-accent-fill);
+}
+.wl-timeline-host .gantt_scale_cell { position: relative; z-index: 0; font-weight: var(--sx-weight-medium); }
+.wl-timeline-host .gantt_task_cell.sx-gt-weekend { background: color-mix(in srgb, var(--fx-surface-2) 50%, var(--fx-surface)); }
+.wl-timeline-host .gantt_row, .wl-timeline-host .gantt_task_row { transition: background-color var(--sx-dur-quick) var(--sx-ease-standard); }
+.wl-timeline-host .gantt_row:hover, .wl-timeline-host .gantt_task_row:hover { background: var(--sx-hover); }
+.wl-timeline-host .gantt_row.gantt_selected, .wl-timeline-host .gantt_task_row.gantt_selected { background: var(--sx-selected); }
+.wl-timeline-host .gantt_tree_content { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: var(--sx-text-md); }
+.sx-gt-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: var(--sx-weight-medium); color: var(--fx-ink); }
+.sx-gt-id { flex: none; font-family: var(--sx-font-mono); font-size: var(--sx-text-2xs); color: var(--fx-muted); }
+/* On a phone the grid is one narrow column (engine.ts): the title keeps it, the ID gives way. */
+@media (max-width: 640px) {
+  .wl-timeline-host .sx-gt-id { display: none; }
+  .sx-cal-bar { --fx-control-h-sm: var(--sx-control-touch); --sx-control-xs: var(--sx-control-touch); }
+  .sx-cal-title { flex: 1 1 0; text-align: right; white-space: normal; text-wrap: balance; }
+  .sx-cal-hint { margin-left: 0; line-height: var(--sx-lh-xs); flex: 1 1 0; }
+  .wl-calendar .sx-cal-bar::before { content: ""; order: 1; flex-basis: 100%; }
+  .wl-calendar .sx-cal-bar { row-gap: var(--sx-space-1); }
+  .wl-calendar .sx-cal-bar :is(.sx-cal-hint, .fx-seg) { order: 2; }
+  .sx-cal-add { min-height: var(--sx-control-touch); }
+  .wl-calendar-host .ec-col-head, .wl-calendar-host .ec .ec-day-head { padding-inline: var(--sx-space-1); }
+  .wl-calendar-host[data-addable] .ec-month-view .ec-day-head::after { content: none; }
+  .wl-calendar-host .ec-day-grid .ec-event:not(.sx-ev-more) { margin-inline: var(--sx-space-0); padding-inline: 3px; }
+  .wl-calendar-host .ec-day-grid .sx-ev-title { text-overflow: clip; } /* seven days across: the dots took a letter of three */
+  /* A day keeps a width its jobs can be read at (42 px broke every word), and the week scrolls sideways past its hours. */
+  .wl-calendar-host .ec-time-grid { --sx-cal-day: 112px; }
+  .wl-calendar-host .ec-list .ec-event { min-height: var(--sx-control-touch); }
+  /* The calendar bar takes two lines on a phone. */
+  .wl-calendar-host .ec.ec-month-view .ec-body .ec-day, .wl-calendar .sx-engine-wait-day { min-height: max(var(--sx-space-16), calc((var(--sx-view-room) - 163px) / 6)); }
+}
+/* A stage's row: its colour as a dot, its name in its colour's ink, its count. */
+.wl-timeline-host .gantt_row.sx-gt-group-row .gantt_tree_content { align-items: center; }
+.sx-gt-dot { flex: none; width: 10px; height: 10px; border-radius: var(--sx-r-pill); background: var(--wl-colour, var(--fx-muted)); align-self: center; }
+.sx-gt-group { font-weight: var(--sx-weight-strong); color: var(--fx-ink); }
+.sx-gt-count { font-size: var(--sx-text-xs); color: var(--fx-muted); font-variant-numeric: tabular-nums; }
+.wl-timeline-host .gantt_cell { font-size: var(--sx-text-sm); color: var(--fx-muted); font-variant-numeric: tabular-nums; }
+.wl-timeline-host .gantt_cell[data-column-name="duration"] { padding-right: 12px; }
+.wl-timeline-host .gantt_row.sx-gt-group-row, .wl-timeline-host .gantt_task_row.sx-gt-group-row { background: color-mix(in srgb, var(--fx-surface-2) 45%, var(--fx-surface)); }
+.wl-timeline-host .gantt_tree_icon.gantt_folder_open, .wl-timeline-host .gantt_tree_icon.gantt_folder_closed, .wl-timeline-host .gantt_tree_icon.gantt_file { display: none; }
+
+/* Bars: solid in their stage's fill under its own ink; the title inside when it fits, beside when it doesn't. */
+.wl-bar { --wl-bar: var(--fx-accent); --wl-bar-fill: var(--fx-accent-fill); --wl-bar-on: var(--fx-accent-fill-ink); }
+.wl-bar-grey { --wl-bar: var(--wl-colour-grey); --wl-bar-fill: var(--wl-colour-grey-fill); --wl-bar-on: var(--wl-colour-grey-on); }
+.wl-bar-clay { --wl-bar: var(--wl-colour-clay); --wl-bar-fill: var(--wl-colour-clay-fill); --wl-bar-on: var(--wl-colour-clay-on); }
+.wl-bar-sand { --wl-bar: var(--wl-colour-sand); --wl-bar-fill: var(--wl-colour-sand-fill); --wl-bar-on: var(--wl-colour-sand-on); }
+.wl-bar-moss { --wl-bar: var(--wl-colour-moss); --wl-bar-fill: var(--wl-colour-moss-fill); --wl-bar-on: var(--wl-colour-moss-on); }
+.wl-bar-teal { --wl-bar: var(--wl-colour-teal); --wl-bar-fill: var(--wl-colour-teal-fill); --wl-bar-on: var(--wl-colour-teal-on); }
+.wl-bar-sky { --wl-bar: var(--wl-colour-sky); --wl-bar-fill: var(--wl-colour-sky-fill); --wl-bar-on: var(--wl-colour-sky-on); }
+.wl-bar-indigo { --wl-bar: var(--wl-colour-indigo); --wl-bar-fill: var(--wl-colour-indigo-fill); --wl-bar-on: var(--wl-colour-indigo-on); }
+.wl-bar-plum { --wl-bar: var(--wl-colour-plum); --wl-bar-fill: var(--wl-colour-plum-fill); --wl-bar-on: var(--wl-colour-plum-on); }
+.wl-bar-rose { --wl-bar: var(--wl-colour-rose); --wl-bar-fill: var(--wl-colour-rose-fill); --wl-bar-on: var(--wl-colour-rose-on); }
+.wl-timeline-host .gantt_task_line {
+  border: 0; border-radius: var(--sx-r-control); box-shadow: none; background: var(--wl-bar-fill, var(--fx-accent-fill));
+  transition: box-shadow var(--sx-dur-quick) var(--sx-ease-standard), filter var(--sx-dur-quick) var(--sx-ease-standard);
+}
+.wl-timeline-host .gantt_task_line .gantt_task_content { padding: 0 10px; text-align: left; overflow: hidden; text-overflow: ellipsis; color: var(--wl-bar-on, var(--fx-accent-fill-ink)); font-weight: var(--sx-weight-medium); font-size: var(--sx-text-xs); }
+.wl-timeline-host .gantt_task_line:hover { box-shadow: var(--sx-elev-2); filter: brightness(0.95); }
+.wl-timeline-host .gantt_task_line.gantt_selected { box-shadow: 0 0 0 2px var(--fx-surface), 0 0 0 4px var(--wl-bar, var(--fx-accent)); }
+.wl-timeline-host .gantt_task_line .gantt_task_drag { background: color-mix(in oklch, var(--wl-bar-on, white) 35%, transparent); width: 6px; border-radius: var(--sx-r-cell); }
+/* A stage's span: a slim line in its solid, "Name · dates · days" beside it. */
+.wl-timeline-host .gantt_task_line.sx-gt-span {
+  height: 6px !important; line-height: var(--sx-lh-2xs) !important; margin-top: 8px; border-radius: var(--sx-r-cell);
+  background: var(--wl-bar, var(--fx-muted)); box-shadow: none; filter: none;
+}
+.wl-timeline-host .gantt_task_line.sx-gt-span .gantt_task_content, .wl-timeline-host .gantt_task_line.sx-gt-span .gantt_task_drag { display: none; }
+.wl-timeline-host .gantt_task_line.sx-gt-span .gantt_side_content { top: -7px; height: 20px; line-height: var(--sx-lh-md); overflow: visible; }
+.sx-gt-beside { color: var(--fx-ink); font-size: var(--sx-text-xs); font-weight: var(--sx-weight-medium); }
+.sx-gt-span-name { color: var(--fx-ink); font-weight: var(--sx-weight-strong); }
+.wl-timeline-host .gantt_side_content.gantt_right { padding-left: 10px; font-size: var(--sx-text-xs); font-weight: var(--sx-weight-medium); color: var(--fx-muted); }
+/* Dependencies: fine muted elbows that light up in the accent under the pointer. */
+.wl-timeline-host .gantt_line_wrapper div { background-color: color-mix(in oklch, var(--fx-muted) 70%, var(--fx-surface)); }
+.wl-timeline-host .gantt_link_arrow { border-color: color-mix(in oklch, var(--fx-muted) 70%, var(--fx-surface)); border-width: 5px; }
+.wl-timeline-host .gantt_task_link:hover .gantt_line_wrapper div { background-color: var(--fx-accent); }
+.wl-timeline-host .gantt_task_link:hover .gantt_link_arrow { border-color: var(--fx-accent); }
+/* Today: a line down the chart with a dot at its head. */
+.wl-timeline-host .gantt_data_area { position: relative; }
+.wl-timeline-host .sx-gt-today { position: absolute; top: 0; bottom: 0; z-index: 1; width: 2px; margin-left: -1px; background: var(--fx-accent); pointer-events: none; }
+.wl-timeline-host .sx-gt-today::before { content: ""; position: absolute; top: 0; left: -4px; width: 10px; height: 10px; border-radius: var(--sx-r-pill); background: var(--fx-accent); }
+.wl-timeline-host [data-task-id]:focus-visible, .wl-timeline-host .gantt_focused { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: -2px; }
+/* The arrows in plain words under the chart (lane PL-VW): a disclosure that reads as a control, a row per
+ * arrow with its remove button, and the add line on one row. */
+.wl-timeline-host .sx-gt-reference { position: absolute; z-index: 1; height: 3px; border-radius: var(--sx-r-pill); background: var(--fx-muted); pointer-events: none; }
+.wl-timeline-host .gantt_task_line.sx-gt-critical { outline: 2px solid var(--fx-danger); outline-offset: 1px; }
+.wl-timeline-host .gantt_task_line.sx-gt-diamond { width: 14px !important; height: 14px !important; margin-top: 4px; transform: rotate(45deg); border-radius: var(--sx-r-mark); }
+.wl-timeline-host .sx-gt-diamond .gantt_side_content { transform-origin: left center; transform: rotate(-45deg) translateY(-7px); overflow: visible; }
+.wl-timeline-host .sx-gt-diamond .gantt_task_drag { display: none; }
+.wl-deps-add .sx-gt-lag { width: 6rem; }
+.wl-deps { margin-top: var(--sx-space-2); font-size: var(--sx-text-sm); }
+.wl-deps summary {
+  display: inline-flex; align-items: center; gap: 6px; height: var(--fx-control-h-sm); padding: 0 10px 0 6px; border-radius: var(--sx-r-control);
+  list-style: none; cursor: pointer; font-weight: var(--sx-weight-medium); color: var(--fx-ink);
+  transition: background-color var(--sx-dur-quick) var(--sx-ease-standard);
+}
+.wl-deps summary::-webkit-details-marker { display: none; }
+.wl-deps summary:hover { background: var(--sx-hover-strong); }
+.wl-deps summary:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 1px; }
+.wl-deps-list { list-style: none; max-width: 760px; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.wl-deps-list li { display: flex; align-items: center; gap: 8px; min-height: var(--fx-control-h-sm); padding: 0 4px 0 12px; box-sizing: border-box; border: 1px solid var(--fx-line-soft); border-radius: var(--sx-r-control); background: var(--fx-surface); }
+.wl-deps-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fx-ink); }
+.wl-deps-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 760px; margin-top: 8px; }
+.wl-deps-add .fx-select-trigger { flex: 1 1 220px; min-width: 0; }
+.wl-deps-word { flex: none; color: var(--fx-muted); }
+
+/* ── chart (plain SVG) ────────────────────────────────────────────────── */
+.wl-chart { display: flex; flex-direction: column; gap: var(--sx-space-2); width: 100%; max-width: 1040px; padding: var(--sx-space-4); box-sizing: border-box;
+  border: 1px solid var(--fx-line); border-radius: var(--sx-r-panel); background: var(--fx-surface); box-shadow: var(--sx-elev-1); }
+.wl-chart-title, .wl-form-heading { margin: 0; overflow-wrap: anywhere; font-family: var(--sx-font-title); font-size: var(--sx-text-lg); line-height: var(--sx-lh-lg); font-weight: var(--sx-weight-strong); }
+.wl-chart-svg { width: 100%; height: auto; overflow: visible; }
+.wl-chart-pie { max-width: 260px; }
+.wl-chart-grid { stroke: var(--fx-line-soft); stroke-width: 1; }
+.wl-chart-base { stroke: var(--fx-line-strong); stroke-width: 1; }
+.wl-chart-axis { fill: var(--fx-muted); font-size: var(--sx-text-xs); }
+.wl-chart-cat { fill: var(--fx-ink); font-size: var(--sx-text-xs); font-weight: var(--sx-weight-medium); }
+.wl-chart-value { fill: var(--fx-ink); font-size: var(--sx-text-sm); font-weight: var(--sx-weight-strong); font-variant-numeric: tabular-nums; }
+.wl-chart-mark { outline: none; cursor: default; }
+.wl-chart-mark:focus-visible .wl-chart-dot { stroke: var(--fx-focus); stroke-width: 2; outline: none; }
+.wl-chart-slice:focus-visible { stroke: var(--fx-focus); stroke-width: 2; outline: none; transform: scale(1.03); }
+.wl-chart-mark:focus-visible .wl-chart-bar { stroke: var(--fx-focus); stroke-width: 2; outline: none; filter: brightness(0.92) saturate(1.08); }
+.wl-chart-bar { fill: var(--wl-fill, var(--fx-accent)); transition: filter var(--sx-dur-quick) var(--sx-ease-standard); }
+.wl-chart-mark:hover .wl-chart-bar { filter: brightness(0.92) saturate(1.08); }
+.wl-chart-line { stroke: var(--fx-accent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.wl-chart-area { fill: color-mix(in oklch, var(--fx-accent) 14%, transparent); }
+.wl-chart-dot { fill: var(--fx-accent); stroke: var(--fx-surface); stroke-width: 2; }
+.wl-chart-slice { fill: var(--wl-fill); stroke: var(--fx-surface); stroke-width: 3; transition: transform var(--sx-dur-base) var(--sx-ease-enter); transform-origin: 130px 130px; }
+.wl-chart-slice:hover { transform: scale(1.03); }
+.wl-chart-hole { fill: var(--fx-surface); }
+.wl-chart-total { fill: var(--fx-ink); font-family: var(--sx-font-title); font-size: var(--sx-text-2xl); font-weight: var(--sx-weight-strong); }
+.wl-chart-total-label { fill: var(--fx-muted); font-size: var(--sx-text-xs); }
+.wl-pie { align-items: center; gap: var(--sx-space-4); flex-wrap: wrap; }
+.wl-chart-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: var(--sx-text-md); }
+.wl-chart-legend li { overflow-wrap: anywhere; display: flex; align-items: center; gap: 8px; }
+.wl-chart-legend .wl-dot { width: 12px; height: 12px; background: var(--wl-fill, var(--fx-muted)); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--wl-colour, var(--fx-muted)) 60%, transparent); }
+.wl-chart-table { overflow-wrap: anywhere; border-collapse: collapse; font-size: var(--fx-text-sm); }
+.wl-chart-table th { text-align: left; padding: 6px 16px 6px 0; border-bottom: 1px solid var(--fx-line); }
+.wl-chart-table th:last-child { text-align: right; }
+.wl-chart-table td { padding: 6px 16px 6px 0; border-bottom: 1px solid var(--fx-line); text-align: right; }
+.wl-chart-table tfoot :is(th, td) { font-weight: 600; border-bottom: 0; }
+
+/* ── form ─────────────────────────────────────────────────────────────── */
+.wl-form-panel { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sx-space-4); }
+.wl-form { position: relative; display: flex; flex-direction: column; width: min(560px, 100%); gap: 16px; }
+.wl-form-q { display: flex; flex-direction: column; gap: 6px; font-size: var(--sx-text-md); font-weight: var(--sx-weight-strong); color: var(--fx-ink); }
+.wl-form-set { min-width: 0; border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; font-size: var(--fx-text-sm); }
+.wl-form-intro { margin: 0; color: var(--fx-muted); white-space: pre-wrap; font-size: var(--sx-text-md); line-height: var(--sx-lh-md); }
+.wl-form-field-error { margin: 0; }
+.wl-form-done { border: 1px solid var(--fx-line); border-radius: var(--sx-r-panel); background: var(--fx-surface); align-items: flex-start; gap: 12px; padding: 24px; }
+.wl-form-range { display: flex; align-items: center; gap: var(--sx-space-2); }
+.wl-form-share { display: flex; flex-direction: column; gap: 8px; width: min(420px, 100%); box-sizing: border-box; padding: 16px; border: 1px solid var(--fx-line); border-radius: var(--sx-r-panel); background: var(--fx-surface); }
+.wl-public-form { min-height: 100dvh; display: flex; justify-content: center; padding: 48px 16px; box-sizing: border-box; }
+
+/* ── while an engine loads (components/views/EngineWait.tsx, lane PL-VW) ─ *
+ * The timeline's frame keeps its height, so its wait lies over it; the calendar's host is empty until
+ * drawn, so its wait takes the month grid's place and gives it back. */
+.sx-engine-frame { position: relative; }
+.sx-engine-failed { display: grid; place-content: center; height: 100%; min-height: 320px; border-radius: var(--sx-r-panel); background: var(--fx-surface); }
+.sx-engine-frame .sx-engine-failed { position: absolute; inset: 0; z-index: 2; }
+.sx-view-note { margin-block: var(--sx-space-2); }
+.sx-engine-wait[data-kind="timeline"] { position: absolute; inset: 0; z-index: 2; padding: 64px 20px 20px; border-radius: var(--sx-r-panel); background: var(--fx-surface); overflow: hidden; pointer-events: none; }
+.sx-engine-wait-rows { display: flex; flex-direction: column; gap: 16px; }
+.sx-engine-wait-row { display: grid; grid-template-columns: minmax(80px, 26%) 1fr; align-items: center; gap: 24px; }
+.sx-engine-wait-track { display: flex; min-width: 0; }
+.sx-engine-wait[data-kind="calendar"] { padding-top: 40px; border: 1px solid var(--fx-line); border-radius: var(--sx-r-panel); background: var(--fx-surface); box-shadow: var(--sx-elev-1); overflow: hidden; }
+.sx-engine-wait-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: 1px solid var(--fx-line-soft); }
+/* Lane LO-A: the skeleton's days as tall as the fitted month's (app/views.css, calendar), so nothing jumps when it arrives. */
+.sx-engine-wait-day { display: flex; flex-direction: column; gap: 8px; min-height: max(var(--sx-space-16), calc((var(--sx-view-room) - 129px) / 6)); padding: 8px; box-sizing: border-box; border-right: 1px solid var(--fx-line-soft); border-bottom: 1px solid var(--fx-line-soft); }
+
+/* ── CFG-VIEWS: a view's settings panel (V1), its gear on the tab strip, a kanban's hidden columns (K2) ──
+   The panel is the Columns drawer's sibling: titled sections of a label beside its control, each change
+   saved at once, and one status line saying what happened to the last. */
+.sx-vtab-settings { align-self: center; margin-left: var(--sx-space-1); color: var(--fx-muted); }
+.sx-vtab-settings:hover { color: var(--fx-accent-ink); }
+.sx-vtabs .wl-tabs[data-sorting] .sx-vtab .wl-tab { cursor: grabbing; }
+.sx-vtab[data-sort="slot"] { opacity: 0.35; }
+.sx-vtab[data-sort="landed"] .wl-tab { animation: sx-flash 900ms var(--sx-ease-standard); }
+.sx-vs { display: flex; flex-direction: column; }
+.sx-vs-view { display: inline-flex; align-items: center; gap: var(--sx-space-1h); }
+.sx-vs-body { display: flex; flex-direction: column; gap: var(--sx-space-3); padding: var(--sx-space-4); overflow-y: auto; }
+.sx-vs-section { display: flex; flex-direction: column; gap: var(--sx-space-2h); padding: var(--sx-space-3); border: 1px solid var(--fx-line); border-radius: var(--sx-r-panel); background: var(--fx-surface); }
+.sx-vs-title { margin: 0; font-family: var(--sx-font-title); font-size: var(--sx-text-md); line-height: var(--sx-lh-md); font-weight: var(--sx-weight-strong); color: var(--fx-ink); }
+.sx-vs-row { display: grid; grid-template-columns: 128px minmax(0, 1fr); align-items: center; gap: var(--sx-space-3); }
+.sx-vs-row[data-stack] { grid-template-columns: minmax(0, 1fr); gap: var(--sx-space-1h); }
+/* The board stays in sight behind the panel, so each change shows as it is made. */
+.fx-dialog.sx-vs::backdrop { backdrop-filter: none; background: color-mix(in srgb, var(--fx-ink) 6%, transparent); }
+.sx-vs-label { font-size: var(--sx-text-sm); font-weight: var(--sx-weight-medium); color: var(--fx-muted); }
+.sx-vs-control { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sx-space-1); min-width: 0; }
+.sx-vs-control .fx-select-trigger { width: 100%; }
+.sx-vs-hint, .sx-vs-note, .sx-vs-who { margin: 0; font-size: var(--sx-text-sm); color: var(--fx-muted); }
+.sx-vs-status { min-height: 20px; margin: 0; font-size: var(--sx-text-sm); color: var(--fx-muted); }
+.sx-vs-status.sx-vs-saved { color: var(--wl-colour-moss-ink); }
+.sx-vs-status.sx-vs-proposed { color: var(--fx-accent-ink); }
+.sx-vs-status.sx-vs-error { color: var(--wl-colour-rose-ink); }
+.sx-vs-stages { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; border: 0; }
+.sx-vs-stages legend { margin-bottom: var(--sx-space-1); }
+.sx-vs-stage-name { display: inline-flex; align-items: center; gap: var(--sx-space-2); }
+.sx-vs-swatch { width: 12px; height: 12px; border-radius: var(--sx-r-mark); background: var(--wl-colour, var(--fx-line-strong)); }
+.sx-vs-sub { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.sx-vs-sub-row { display: flex; align-items: center; gap: var(--sx-space-2); min-height: 36px; padding: 0 4px; border-radius: var(--sx-r-inner); background: var(--fx-surface); }
+.sx-vs-sub-row:hover { background: var(--sx-hover); }
+.sx-vs-sub-row[data-off] .sx-vs-sub-name { color: var(--fx-muted); }
+.sx-vs-sub-row[data-sort="slot"] { opacity: 0.35; }
+.sx-vs-sub-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--sx-text-md); color: var(--fx-ink); }
+.sx-vs-sub-row .sx-switch { transform: scale(0.85); }
+.wl-kanban > .sx-kanban-hidden {
+  flex: none; align-self: flex-start; display: inline-flex; align-items: center; gap: var(--sx-space-1h); height: var(--sx-control-touch); padding: 0 16px;
+  border: 1.5px dashed var(--fx-line-strong); border-radius: var(--sx-r-panel); background: transparent; color: var(--fx-muted); font: inherit;
+  font-size: var(--sx-text-md); font-weight: var(--sx-weight-medium); cursor: pointer; white-space: nowrap;
+}
+.wl-kanban > .sx-kanban-hidden:hover:not(:disabled) { border-color: var(--fx-accent); background: var(--sx-hover); color: var(--fx-ink); }
+.wl-kanban > .sx-kanban-hidden:disabled { cursor: default; }
+@media (max-width: 600px) {
+  .sx-vs-body { padding: 12px 12px 24px; }
+  .sx-vs-row { grid-template-columns: minmax(0, 1fr); gap: var(--sx-space-1); }
+}
+
+/* ── CFG-VIEWS (F1): a form's questions edited in place ──
+   Each question a row: a grip, its wording (a press edits it), its kind, its help under it, and its tools.
+   The words read as the form reads; a dashed edge on hover says they can be changed. */
+.sx-fe-open { align-self: flex-end; margin-bottom: calc(-1 * var(--sx-space-2)); }
+.sx-fe-open svg { margin-right: var(--sx-space-1); }
+.sx-form-help { margin: 0; font-size: var(--sx-text-sm); line-height: var(--sx-lh-sm); font-weight: var(--sx-weight-regular); color: var(--fx-muted); }
+.sx-fe { display: flex; flex-direction: column; gap: var(--sx-space-3); }
+.sx-fe-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--sx-space-3); padding: 8px 12px; border-radius: var(--sx-r-control); background: var(--fx-accent-soft); }
+.sx-fe-lead { margin: 0; font-size: var(--sx-text-sm); color: var(--fx-accent-ink); }
+.sx-fe-list { display: flex; flex-direction: column; gap: var(--sx-space-2); margin: 0; padding: 0; list-style: none; }
+.sx-fe-q { display: flex; align-items: flex-start; gap: var(--sx-space-2); padding: 12px; border: 1px solid var(--fx-line); border-radius: var(--sx-r-control); background: var(--fx-surface); }
+.sx-fe-q:hover { border-color: var(--fx-line-strong); }
+.sx-fe-q[data-fixed] { background: var(--sx-hover); }
+.sx-fe-q[data-sort="slot"] { opacity: 0.35; }
+.sx-fe-q[data-sort="landed"] { animation: sx-flash 900ms var(--sx-ease-standard); }
+.sx-fe-grip { flex: none; display: inline-grid; place-items: center; width: 18px; height: var(--sx-control-xs); color: var(--fx-muted); cursor: grab; }
+.sx-fe-q[data-fixed] .sx-fe-grip { cursor: default; }
+.sx-fe-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--sx-space-1); }
+.sx-fe-head { display: flex; align-items: center; gap: var(--sx-space-2); flex-wrap: wrap; }
+.sx-fe-tag { font-size: var(--sx-text-xs); color: var(--fx-muted); white-space: nowrap; }
+.sx-fe-tools { flex: none; display: flex; align-items: center; gap: 2px; }
+.sx-fe-words {
+  appearance: none; max-width: 100%; padding: 2px 6px; margin: 0 -6px; border: 1px dashed transparent; border-radius: var(--sx-r-inner); background: none;
+  font: inherit; text-align: left; color: var(--fx-ink); cursor: text; overflow-wrap: anywhere;
+}
+.sx-fe-words:hover { border-color: var(--fx-line-strong); background: var(--sx-hover); }
+.sx-fe-words:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 1px; }
+.sx-fe-words[data-empty] { color: var(--fx-muted); }
+.sx-fe-words[data-flash] { animation: sx-flash 900ms var(--sx-ease-standard); }
+.sx-fe-label { font-size: var(--sx-text-md); font-weight: var(--sx-weight-strong); }
+.sx-fe-help { font-size: var(--sx-text-sm); color: var(--fx-muted); }
+.sx-fe-edit { display: flex; flex-direction: column; gap: var(--sx-space-1); width: 100%; }
+.sx-fe-add { display: flex; align-items: center; gap: var(--sx-space-2); color: var(--fx-muted); }
+.sx-fe-end { display: flex; flex-direction: column; gap: var(--sx-space-2); padding-top: var(--sx-space-2); border-top: 1px solid var(--fx-line); }
+.sx-fe-stack, .sx-fe-logic { display: grid; min-width: 0; gap: var(--sx-space-2); }
+.sx-fe-logic-row, .sx-fe-ask {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--sx-space-2); min-width: 0;
+}
+.sx-fe-logic-row > *, .sx-fe-ask > * { max-width: 100%; }
+.sx-fe-cond { border-inline-start: 2px solid var(--fx-line); padding-inline-start: var(--sx-space-3); }
+.sx-fe-note { color: var(--fx-muted); margin: 0; overflow-wrap: anywhere; }
+.sx-fe-values { flex-basis: 100%; }
+.sx-fe-toggle { flex-wrap: wrap; }
+.sx-fe-row { display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: start; gap: var(--sx-space-3); }
+.sx-fe-key { padding-top: 4px; font-size: var(--sx-text-sm); font-weight: var(--sx-weight-medium); color: var(--fx-muted); }
+.sx-fe-button { justify-self: start; padding: 4px 12px; border: 1px solid var(--fx-accent-fill); background: var(--fx-accent-fill); color: var(--fx-accent-fill-ink); font-weight: var(--sx-weight-medium); }
+.sx-fe-button:hover { background: var(--fx-accent-fill); border-style: dashed; border-color: var(--fx-ink); }
+.sx-fe-thanks { font-size: var(--sx-text-md); }
+.sx-fe-status { min-height: 20px; margin: 0; font-size: var(--sx-text-sm); color: var(--fx-muted); }
+@media (max-width: 600px) { .sx-fe-row { grid-template-columns: minmax(0, 1fr); gap: var(--sx-space-1); } }

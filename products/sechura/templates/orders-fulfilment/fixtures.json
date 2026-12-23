@@ -1,0 +1,5054 @@
+{
+  "people": {
+    "sal": {"name": "Sal Moreno", "team": "sales"},
+    "jo": {"name": "Jo Abernethy", "team": "sales"},
+    "cara": {"name": "Cara Doyle", "team": "credit"},
+    "max": {"name": "Max Lindgren", "team": "managers"},
+    "ravi": {"name": "Ravi Shah"}
+  },
+  "accounts": [
+    {"key": "sample_hilltop", "name": "Hilltop Veterinary Group"},
+    {"key": "sample_brightwater", "name": "Brightwater Brewing"},
+    {"key": "sample_pennine", "name": "Pennine Water Labs"}
+  ],
+  "records": [
+    {
+      "ref": "sup0",
+      "board": "suppliers",
+      "title": "Halden Instruments",
+      "values": {
+        "email": "orders@haldeninstruments.example",
+        "phone": "0124 198 3755",
+        "terms": "60 days",
+        "lead_time": 21,
+        "rating": 4
+      }
+    },
+    {
+      "ref": "sup1",
+      "board": "suppliers",
+      "title": "Aqualab Supplies",
+      "values": {
+        "email": "orders@aqualabsupplies.example",
+        "phone": "0187 132 4697",
+        "terms": "30 days",
+        "lead_time": 14,
+        "rating": 5
+      }
+    },
+    {
+      "ref": "sup2",
+      "board": "suppliers",
+      "title": "Northgate Lab Consumables",
+      "values": {
+        "email": "orders@northgatelabconsumables.example",
+        "phone": "0122 919 6095",
+        "terms": "30 days",
+        "lead_time": 5,
+        "rating": 4
+      }
+    },
+    {
+      "ref": "sup3",
+      "board": "suppliers",
+      "title": "Ferment Tech",
+      "values": {
+        "email": "orders@fermenttech.example",
+        "phone": "0151 259 2827",
+        "terms": "Pro-forma",
+        "lead_time": 35,
+        "rating": 3
+      }
+    },
+    {
+      "ref": "sup4",
+      "board": "suppliers",
+      "title": "Packwell Trade",
+      "values": {
+        "email": "orders@packwelltrade.example",
+        "phone": "0174 509 2355",
+        "terms": "30 days",
+        "lead_time": 7,
+        "rating": 3
+      }
+    },
+    {
+      "ref": "loc_main",
+      "board": "locations",
+      "title": "Main warehouse",
+      "values": {"kind": "Warehouse", "address": "Unit 4, Riverside Park, Leeds"}
+    },
+    {
+      "ref": "loc_van",
+      "board": "locations",
+      "title": "Service van 1",
+      "values": {"kind": "Van", "address": "Field stock"}
+    },
+    {
+      "ref": "prd0",
+      "board": "products",
+      "title": "Haematology analyser HA-5",
+      "values": {
+        "sku": "HA-5",
+        "category": "Instruments",
+        "unit": "each",
+        "list_price": 1690000,
+        "cost": 1180000,
+        "stocked": true,
+        "reorder_point": 1,
+        "reorder_qty": 2,
+        "preferred_supplier": [{"$ref": "sup0"}]
+      }
+    },
+    {
+      "ref": "stk0_main",
+      "board": "stock",
+      "title": "HA-5 at Main warehouse",
+      "values": {"product": [{"$ref": "prd0"}], "location": [{"$ref": "loc_main"}], "bin": "A-14", "min_qty": 1}
+    },
+    {
+      "ref": "mvstk0_main_open",
+      "board": "movements",
+      "title": "Opening balance: HA-5",
+      "values": {
+        "stock_item": [{"$ref": "stk0_main"}],
+        "kind": "Adjustment",
+        "qty": 1,
+        "moved_on": {"$date": -60},
+        "reference": "Stock count"
+      }
+    },
+    {
+      "ref": "mvstk0_main_0",
+      "board": "movements",
+      "title": "Adjustment: HA-5",
+      "values": {
+        "stock_item": [{"$ref": "stk0_main"}],
+        "kind": "Adjustment",
+        "qty": -1,
+        "moved_on": {"$date": -22},
+        "reference": "DN-8710"
+      }
+    },
+    {
+      "ref": "mvstk0_main_1",
+      "board": "movements",
+      "title": "Receipt: HA-5",
+      "values": {
+        "stock_item": [{"$ref": "stk0_main"}],
+        "kind": "Receipt",
+        "qty": 1,
+        "moved_on": {"$date": -36},
+        "reference": "DN-8758"
+      }
+    },
+    {
+      "ref": "prd1",
+      "board": "products",
+      "title": "Reagent pack (6 months)",
+      "values": {
+        "sku": "HA-RP6",
+        "category": "Consumables",
+        "unit": "kit",
+        "list_price": 98000,
+        "cost": 52000,
+        "stocked": true,
+        "reorder_point": 6,
+        "reorder_qty": 12,
+        "preferred_supplier": [{"$ref": "sup0"}]
+      }
+    },
+    {
+      "ref": "stk1_main",
+      "board": "stock",
+      "title": "HA-RP6 at Main warehouse",
+      "values": {"product": [{"$ref": "prd1"}], "location": [{"$ref": "loc_main"}], "bin": "B-08", "min_qty": 6}
+    },
+    {
+      "ref": "mvstk1_main_open",
+      "board": "movements",
+      "title": "Opening balance: HA-RP6",
+      "values": {
+        "stock_item": [{"$ref": "stk1_main"}],
+        "kind": "Adjustment",
+        "qty": 4,
+        "moved_on": {"$date": -60},
+        "reference": "Stock count"
+      }
+    },
+    {
+      "ref": "mvstk1_main_0",
+      "board": "movements",
+      "title": "Receipt: HA-RP6",
+      "values": {
+        "stock_item": [{"$ref": "stk1_main"}],
+        "kind": "Receipt",
+        "qty": 4,
+        "moved_on": {"$date": -13},
+        "reference": "DN-8765"
+      }
+    },
+    {
+      "ref": "stk1_van",
+      "board": "stock",
+      "title": "HA-RP6 at Service van 1",
+      "values": {"product": [{"$ref": "prd1"}], "location": [{"$ref": "loc_van"}], "bin": "Van", "min_qty": 1}
+    },
+    {
+      "ref": "mvstk1_van_open",
+      "board": "movements",
+      "title": "Opening balance: HA-RP6",
+      "values": {
+        "stock_item": [{"$ref": "stk1_van"}],
+        "kind": "Adjustment",
+        "qty": 2,
+        "moved_on": {"$date": -60},
+        "reference": "Stock count"
+      }
+    },
+    {
+      "ref": "mvstk1_van_0",
+      "board": "movements",
+      "title": "Adjustment: HA-RP6",
+      "values": {
+        "stock_item": [{"$ref": "stk1_van"}],
+        "kind": "Adjustment",
+        "qty": -1,
+        "moved_on": {"$date": -16},
+        "reference": "DN-8741"
+      }
+    },
+    {
+      "ref": "prd2",
+      "board": "products",
+      "title": "Turbidity meter TM-30",
+      "values": {
+        "sku": "TM-30",
+        "category": "Instruments",
+        "unit": "each",
+        "list_price": 640000,
+        "cost": 410000,
+        "stocked": true,
+        "reorder_point": 2,
+        "reorder_qty": 4,
+        "preferred_supplier": [{"$ref": "sup1"}]
+      }
+    },
+    {
+      "ref": "stk2_main",
+      "board": "stock",
+      "title": "TM-30 at Main warehouse",
+      "values": {"product": [{"$ref": "prd2"}], "location": [{"$ref": "loc_main"}], "bin": "C-01", "min_qty": 2}
+    },
+    {
+      "ref": "mvstk2_main_open",
+      "board": "movements",
+      "title": "Opening balance: TM-30",
+      "values": {
+        "stock_item": [{"$ref": "stk2_main"}],
+        "kind": "Adjustment",
+        "qty": 6,
+        "moved_on": {"$date": -60},
+        "reference": "Stock count"
+      }
+    },
+    {
+      "ref": "mvstk2_main_0",
+      "board": "movements",
+      "title": "Shipment: TM-30",
+      "values": {
+        "stock_item": [{"$ref": "stk2_main"}],
+        "kind": "Shipment",
+        "qty": 1,
+        "moved_on": {"$date": -19},
+        "reference": "Count94"
+      }
+    },
+    {
+      "ref": "mvstk2_main_1",
+      "board": "movements",
+      "title": "Shipment: TM-30",
+      "values": {
+        "stock_item": [{"$ref": "stk2_main"}],
+        "kind": "Shipment",
+        "qty": 1,
+        "moved_on": {"$date": -23},
+        "reference": "GRN-1193"
+      }
+    },
+    {
+      "ref": "prd3",
+      "board": "products",
+      "title": "Sample bottles (box of 100)",
+      "values": {
+        "sku": "SB-100",
+        "category": "Consumables",
+        "unit": "box",
+        "list_price": 18700,
+        "cost": 8200,
+        "stocked": true,
+        "reorder_point": 40,
+        "reorder_qty": 120,
+        "preferred_supplier": [{"$ref": "sup2"}]
+      }
+    },
+    {
+      "ref": "stk3_main",
+      "board": "stock",
+      "title": "SB-100 at Main warehouse",
+      "values": {"product": [{"$ref": "prd3"}], "location": [{"$ref": "loc_main"}], "bin": "D-26", "min_qty": 40}
+    },
+    {
+      "ref": "mvstk3_main_open",
+      "board": "movements",
+      "title": "Opening balance: SB-100",
+      "values": {
+        "stock_item": [{"$ref": "stk3_main"}],
+        "kind": "Adjustment",
+        "qty": 95,
+        "moved_on": {"$date": -60},
+        "reference": "Stock count"
+      }
+    },
+    {
+      "ref": "mvstk3_main_0",
+      "board": "movements",
+      "title": "Shipment: SB-100",
+      "values": {
+        "stock_item": [{"$ref": "stk3_main"}],
+        "kind": "Shipment",
+        "qty": 1,
+        "moved_on": {"$date": -11},
+        "reference": "DN-8749"
+      }
+    },
+    {
+      "ref": "stk3_van",
+      "board": "stock",
+      "title": "SB-100 at Service van 1",
+      "values": {"product": [{"$ref": "prd3"}], "location": [{"$ref": "loc_van"}], "bin": "Van", "min_qty": 10}
+    },
+    {
+      "ref": "mvstk3_van_open",
+      "board": "movements",
+      "title": "Opening balance: SB-100",
+      "values": {
+        "stock_item": [{"$ref": "stk3_van"}],
+        "kind": "Adjustment",
+        "qty": 8,
+        "moved_on": {"$date": -60},
+        "reference": "Stock count"
+      }
+    },
+    {
+      "ref": "mvstk3_van_0",
+      "board": "movements",
+      "title": "Adjustment: SB-100",
+      "values": {
+        "stock_item": [{"$ref": "stk3_van"}],
+        "kind": "Adjustment",
+        "qty": -1,
+        "moved_on": {"$date": -43},
+        "reference": "DN-8765"
+      }
+    },
+    {
+      "ref": "mvstk3_van_1",
+      "board": "movements",
+      "title": "Shipment: SB-100",
+      "values": {
+        "stock_item": [{"$ref": "stk3_van"}],
+        "kind": "Shipment",
+        "qty": 3,
+        "moved_on": {"$date": -13},
+        "reference": "Count92"
+      }
+    },
+    {
+      "ref": "prd4",
+      "board": "products",
+      "title": "Dissolved oxygen probe",
+      "values": {
+        "sku": "DO-7",
+        "category": "Instruments",
+        "unit": "each",
+        "list_price": 421000,
+        "cost": 260000,
+        "stocked": true,
+        "reorder_point": 2,
+        "reorder_qty": 4,
+        "preferred_supplier": [{"$ref": "sup1"}]
+      }
+    },
+    {
+      "ref": "stk4_main",
+      "board": "stock",
+      "title": "DO-7 at Main warehouse",
+      "values": {"product": [{"$ref": "prd4"}], "location": [{"$ref": "loc_main"}], "bin": "E-13", "min_qty": 2}
+    },
+    {
+      "ref": "mvstk4_main_open",
+      "board": "movements",
+      "title": "Opening balance: DO-7",
+      "values": {
+        "stock_item": [{"$ref": "stk4_main"}],
+        "kind": "Adjustment",
+        "qty": 1,
+        "moved_on": {"$date": -60},
+        "reference": "Stock count"
+      }
+    },
+    {
+      "ref": "mvstk4_main_0",
+      "board": "movements",
+      "title": "Receipt: DO-7",
+      "values": {
+        "stock_item": [{"$ref": "stk4_main"}],
+        "kind": "Receipt",
+        "qty": 2,
+        "moved_on": {"$date": -38},
+        "reference": "Count51"
+      }
+    },
+    {
+      "ref": "prd5",
+      "board": "products",
+      "title": "Centrifuge tubes (box of 500)",
+      "values": {
+        "sku": "CT-500",
+        "category": "Consumables",
+        "unit": "box",
+        "list_price": 38900,
+        "cost": 17500,
+        "stocked": true,
+        "reorder_point": 20,
+        "reorder_qty": 60,
+        "preferred_supplier": [{"$ref": "sup2"}]
+      }
+    },
+    {
+      "ref": "stk5_main",
+      "board": "stock",
+      "title": "CT-500 at Main warehouse",
+      "values": {"product": [{"$ref": "prd5"}], "location": [{"$ref": "loc_main"}], "bin": "F-17", "min_qty": 20}
+    },
+    {
+      "ref": "mvstk5_main_open",
+      "board": "movements",
+      "title": "Opening balance: CT-500",
+      "values": {
+        "stock_item": [{"$ref": "stk5_main"}],
+        "kind": "Adjustment",
+        "qty": 55,
+        "moved_on": {"$date": -60},
+        "reference": "Stock count"
+      }
+    },
+    {
+      "ref": "mvstk5_main_0",
+      "board": "movements",
+      "title": "Receipt: CT-500",
+      "values": {
+        "stock_item": [{"$ref": "stk5_main"}],
+        "kind": "Receipt",
+        "qty": 15,
+        "moved_on": {"$date": -37},
+        "reference": "DN-8729"
+      }
+    },
+    {
+      "ref": "stk5_van",
+      "board": "stock",
+      "title": "CT-500 at Service van 1",
+      "values": {"product": [{"$ref": "prd5"}], "location": [{"$ref": "loc_van"}], "bin": "Van", "min_qty": 5}
+    },
+    {
+      "ref": "mvstk5_van_open",
+      "board": "movements",
+      "title": "Opening balance: CT-500",
+      "values": {
+        "stock_item": [{"$ref": "stk5_van"}],
+        "kind": "Adjustment",
+        "qty": 4,
+        "moved_on": {"$date": -60},
+        "reference": "Stock count"
+      }
+    },
+    {
+      "ref": "mvstk5_van_0",
+      "board": "movements",
+      "title": "Adjustment: CT-500",
+      "values": {
+        "stock_item": [{"$ref": "stk5_van"}],
+        "kind": "Adjustment",
+        "qty": -1,
+        "moved_on": {"$date": -48},
+        "reference": "Count84"
+      }
+    },
+    {
+      "ref": "prd6",
+      "board": "products",
+      "title": "pH meter PH-2",
+      "values": {
+        "sku": "PH-2",
+        "category": "Instruments",
+        "unit": "each",
+        "list_price": 430000,
+        "cost": 255000,
+        "stocked": true,
+        "reorder_point": 3,
+        "reorder_qty": 6,
+        "preferred_supplier": [{"$ref": "sup1"}]
+      }
+    },
+    {
+      "ref": "stk6_main",
+      "board": "stock",
+      "title": "PH-2 at Main warehouse",
+      "values": {"product": [{"$ref": "prd6"}], "location": [{"$ref": "loc_main"}], "bin": "A-12", "min_qty": 3}
+    },
+    {
+      "ref": "mvstk6_main_open",
+      "board": "movements",
+      "title": "Opening balance: PH-2",
+      "values": {
+        "stock_item": [{"$ref": "stk6_main"}],
+        "kind": "Adjustment",
+        "qty": 9,
+        "moved_on": {"$date": -60},
+        "reference": "Stock count"
+      }
+    },
+    {
+      "ref": "mvstk6_main_0",
+      "board": "movements",
+      "title": "Shipment: PH-2",
+      "values": {
+        "stock_item": [{"$ref": "stk6_main"}],
+        "kind": "Shipment",
+        "qty": 2,
+        "moved_on": {"$date": -31},
+        "reference": "DN-8741"
+      }
+    },
+    {
+      "ref": "mvstk6_main_1",
+      "board": "movements",
+      "title": "Shipment: PH-2",
+      "values": {
+        "stock_item": [{"$ref": "stk6_main"}],
+        "kind": "Shipment",
+        "qty": 1,
+        "moved_on": {"$date": -9},
+        "reference": "GRN-1199"
+      }
+    },
+    {
+      "ref": "mvstk6_main_2",
+      "board": "movements",
+      "title": "Adjustment: PH-2",
+      "values": {
+        "stock_item": [{"$ref": "stk6_main"}],
+        "kind": "Adjustment",
+        "qty": -1,
+        "moved_on": {"$date": -12},
+        "reference": "Count81"
+      }
+    },
+    {
+      "ref": "prd7",
+      "board": "products",
+      "title": "Fermentation monitor FM-1",
+      "values": {
+        "sku": "FM-1",
+        "category": "Instruments",
+        "unit": "each",
+        "list_price": 1515000,
+        "cost": 990000,
+        "stocked": true,
+        "reorder_point": 1,
+        "reorder_qty": 2,
+        "preferred_supplier": [{"$ref": "sup3"}]
+      }
+    },
+    {
+      "ref": "stk7_main",
+      "board": "stock",
+      "title": "FM-1 at Main warehouse",
+      "values": {"product": [{"$ref": "prd7"}], "location": [{"$ref": "loc_main"}], "bin": "B-20", "min_qty": 1}
+    },
+    {
+      "ref": "mvstk7_main_open",
+      "board": "movements",
+      "title": "Opening balance: FM-1",
+      "values": {
+        "stock_item": [{"$ref": "stk7_main"}],
+        "kind": "Adjustment",
+        "qty": 3,
+        "moved_on": {"$date": -60},
+        "reference": "Stock count"
+      }
+    },
+    {
+      "ref": "mvstk7_main_0",
+      "board": "movements",
+      "title": "Shipment: FM-1",
+      "values": {
+        "stock_item": [{"$ref": "stk7_main"}],
+        "kind": "Shipment",
+        "qty": 1,
+        "moved_on": {"$date": -24},
+        "reference": "GRN-1123"
+      }
+    },
+    {
+      "ref": "mvstk7_main_1",
+      "board": "movements",
+      "title": "Shipment: FM-1",
+      "values": {
+        "stock_item": [{"$ref": "stk7_main"}],
+        "kind": "Shipment",
+        "qty": 2,
+        "moved_on": {"$date": -50},
+        "reference": "Count42"
+      }
+    },
+    {
+      "ref": "mvstk7_main_2",
+      "board": "movements",
+      "title": "Receipt: FM-1",
+      "values": {
+        "stock_item": [{"$ref": "stk7_main"}],
+        "kind": "Receipt",
+        "qty": 2,
+        "moved_on": {"$date": -38},
+        "reference": "Count10"
+      }
+    },
+    {
+      "ref": "prd8",
+      "board": "products",
+      "title": "Autoclave tape (24 rolls)",
+      "values": {
+        "sku": "AT-24",
+        "category": "Consumables",
+        "unit": "box",
+        "list_price": 38000,
+        "cost": 16000,
+        "stocked": true,
+        "reorder_point": 15,
+        "reorder_qty": 40,
+        "preferred_supplier": [{"$ref": "sup2"}]
+      }
+    },
+    {
+      "ref": "stk8_main",
+      "board": "stock",
+      "title": "AT-24 at Main warehouse",
+      "values": {"product": [{"$ref": "prd8"}], "location": [{"$ref": "loc_main"}], "bin": "C-19", "min_qty": 15}
+    },
+    {
+      "ref": "mvstk8_main_open",
+      "board": "movements",
+      "title": "Opening balance: AT-24",
+      "values": {
+        "stock_item": [{"$ref": "stk8_main"}],
+        "kind": "Adjustment",
+        "qty": 37,
+        "moved_on": {"$date": -60},
+        "reference": "Stock count"
+      }
+    },
+    {
+      "ref": "mvstk8_main_0",
+      "board": "movements",
+      "title": "Adjustment: AT-24",
+      "values": {
+        "stock_item": [{"$ref": "stk8_main"}],
+        "kind": "Adjustment",
+        "qty": -1,
+        "moved_on": {"$date": -38},
+        "reference": "DN-8798"
+      }
+    },
+    {
+      "ref": "mvstk8_main_1",
+      "board": "movements",
+      "title": "Shipment: AT-24",
+      "values": {
+        "stock_item": [{"$ref": "stk8_main"}],
+        "kind": "Shipment",
+        "qty": 6,
+        "moved_on": {"$date": -19},
+        "reference": "Count71"
+      }
+    },
+    {
+      "ref": "mvstk8_main_2",
+      "board": "movements",
+      "title": "Receipt: AT-24",
+      "values": {
+        "stock_item": [{"$ref": "stk8_main"}],
+        "kind": "Receipt",
+        "qty": 8,
+        "moved_on": {"$date": -10},
+        "reference": "DN-8726"
+      }
+    },
+    {
+      "ref": "stk8_van",
+      "board": "stock",
+      "title": "AT-24 at Service van 1",
+      "values": {"product": [{"$ref": "prd8"}], "location": [{"$ref": "loc_van"}], "bin": "Van", "min_qty": 3}
+    },
+    {
+      "ref": "mvstk8_van_open",
+      "board": "movements",
+      "title": "Opening balance: AT-24",
+      "values": {
+        "stock_item": [{"$ref": "stk8_van"}],
+        "kind": "Adjustment",
+        "qty": 7,
+        "moved_on": {"$date": -60},
+        "reference": "Stock count"
+      }
+    },
+    {
+      "ref": "mvstk8_van_0",
+      "board": "movements",
+      "title": "Receipt: AT-24",
+      "values": {
+        "stock_item": [{"$ref": "stk8_van"}],
+        "kind": "Receipt",
+        "qty": 7,
+        "moved_on": {"$date": -38},
+        "reference": "Count66"
+      }
+    },
+    {
+      "ref": "mvstk8_van_1",
+      "board": "movements",
+      "title": "Shipment: AT-24",
+      "values": {
+        "stock_item": [{"$ref": "stk8_van"}],
+        "kind": "Shipment",
+        "qty": 10,
+        "moved_on": {"$date": -50},
+        "reference": "GRN-1127"
+      }
+    },
+    {
+      "ref": "prd9",
+      "board": "products",
+      "title": "Probe buffer solution (12)",
+      "values": {
+        "sku": "PB-12",
+        "category": "Consumables",
+        "unit": "box",
+        "list_price": 24500,
+        "cost": 9800,
+        "stocked": true,
+        "reorder_point": 15,
+        "reorder_qty": 40,
+        "preferred_supplier": [{"$ref": "sup2"}]
+      }
+    },
+    {
+      "ref": "stk9_main",
+      "board": "stock",
+      "title": "PB-12 at Main warehouse",
+      "values": {"product": [{"$ref": "prd9"}], "location": [{"$ref": "loc_main"}], "bin": "D-12", "min_qty": 15}
+    },
+    {
+      "ref": "mvstk9_main_open",
+      "board": "movements",
+      "title": "Opening balance: PB-12",
+      "values": {
+        "stock_item": [{"$ref": "stk9_main"}],
+        "kind": "Adjustment",
+        "qty": 23,
+        "moved_on": {"$date": -60},
+        "reference": "Stock count"
+      }
+    },
+    {
+      "ref": "mvstk9_main_0",
+      "board": "movements",
+      "title": "Shipment: PB-12",
+      "values": {
+        "stock_item": [{"$ref": "stk9_main"}],
+        "kind": "Shipment",
+        "qty": 11,
+        "moved_on": {"$date": -35},
+        "reference": "Count68"
+      }
+    },
+    {
+      "ref": "stk9_van",
+      "board": "stock",
+      "title": "PB-12 at Service van 1",
+      "values": {"product": [{"$ref": "prd9"}], "location": [{"$ref": "loc_van"}], "bin": "Van", "min_qty": 3}
+    },
+    {
+      "ref": "mvstk9_van_open",
+      "board": "movements",
+      "title": "Opening balance: PB-12",
+      "values": {
+        "stock_item": [{"$ref": "stk9_van"}],
+        "kind": "Adjustment",
+        "qty": 2,
+        "moved_on": {"$date": -60},
+        "reference": "Stock count"
+      }
+    },
+    {
+      "ref": "mvstk9_van_0",
+      "board": "movements",
+      "title": "Receipt: PB-12",
+      "values": {
+        "stock_item": [{"$ref": "stk9_van"}],
+        "kind": "Receipt",
+        "qty": 7,
+        "moved_on": {"$date": -39},
+        "reference": "DN-8749"
+      }
+    },
+    {
+      "ref": "mvstk9_van_1",
+      "board": "movements",
+      "title": "Adjustment: PB-12",
+      "values": {
+        "stock_item": [{"$ref": "stk9_van"}],
+        "kind": "Adjustment",
+        "qty": -1,
+        "moved_on": {"$date": -36},
+        "reference": "Count40"
+      }
+    },
+    {
+      "ref": "prd10",
+      "board": "products",
+      "title": "Filter papers (pack of 50)",
+      "values": {
+        "sku": "FL-50",
+        "category": "Consumables",
+        "unit": "box",
+        "list_price": 6900,
+        "cost": 2400,
+        "stocked": true,
+        "reorder_point": 30,
+        "reorder_qty": 100,
+        "preferred_supplier": [{"$ref": "sup2"}]
+      }
+    },
+    {
+      "ref": "stk10_main",
+      "board": "stock",
+      "title": "FL-50 at Main warehouse",
+      "values": {"product": [{"$ref": "prd10"}], "location": [{"$ref": "loc_main"}], "bin": "E-26", "min_qty": 30}
+    },
+    {
+      "ref": "mvstk10_main_open",
+      "board": "movements",
+      "title": "Opening balance: FL-50",
+      "values": {
+        "stock_item": [{"$ref": "stk10_main"}],
+        "kind": "Adjustment",
+        "qty": 71,
+        "moved_on": {"$date": -60},
+        "reference": "Stock count"
+      }
+    },
+    {
+      "ref": "mvstk10_main_0",
+      "board": "movements",
+      "title": "Receipt: FL-50",
+      "values": {
+        "stock_item": [{"$ref": "stk10_main"}],
+        "kind": "Receipt",
+        "qty": 14,
+        "moved_on": {"$date": -31},
+        "reference": "GRN-1111"
+      }
+    },
+    {
+      "ref": "mvstk10_main_1",
+      "board": "movements",
+      "title": "Adjustment: FL-50",
+      "values": {
+        "stock_item": [{"$ref": "stk10_main"}],
+        "kind": "Adjustment",
+        "qty": -1,
+        "moved_on": {"$date": -11},
+        "reference": "DN-8743"
+      }
+    },
+    {
+      "ref": "stk10_van",
+      "board": "stock",
+      "title": "FL-50 at Service van 1",
+      "values": {"product": [{"$ref": "prd10"}], "location": [{"$ref": "loc_van"}], "bin": "Van", "min_qty": 7}
+    },
+    {
+      "ref": "mvstk10_van_open",
+      "board": "movements",
+      "title": "Opening balance: FL-50",
+      "values": {
+        "stock_item": [{"$ref": "stk10_van"}],
+        "kind": "Adjustment",
+        "qty": 6,
+        "moved_on": {"$date": -60},
+        "reference": "Stock count"
+      }
+    },
+    {
+      "ref": "mvstk10_van_0",
+      "board": "movements",
+      "title": "Shipment: FL-50",
+      "values": {
+        "stock_item": [{"$ref": "stk10_van"}],
+        "kind": "Shipment",
+        "qty": 2,
+        "moved_on": {"$date": -9},
+        "reference": "Count52"
+      }
+    },
+    {
+      "ref": "mvstk10_van_1",
+      "board": "movements",
+      "title": "Adjustment: FL-50",
+      "values": {
+        "stock_item": [{"$ref": "stk10_van"}],
+        "kind": "Adjustment",
+        "qty": -1,
+        "moved_on": {"$date": -15},
+        "reference": "DN-8723"
+      }
+    },
+    {
+      "ref": "prd11",
+      "board": "products",
+      "title": "Pump seal kit, HA-5",
+      "values": {
+        "sku": "PS-HA5",
+        "category": "Spares",
+        "unit": "kit",
+        "list_price": 32000,
+        "cost": 14000,
+        "stocked": true,
+        "reorder_point": 4,
+        "reorder_qty": 10,
+        "preferred_supplier": [{"$ref": "sup0"}]
+      }
+    },
+    {
+      "ref": "stk11_main",
+      "board": "stock",
+      "title": "PS-HA5 at Main warehouse",
+      "values": {"product": [{"$ref": "prd11"}], "location": [{"$ref": "loc_main"}], "bin": "F-13", "min_qty": 4}
+    },
+    {
+      "ref": "mvstk11_main_open",
+      "board": "movements",
+      "title": "Opening balance: PS-HA5",
+      "values": {
+        "stock_item": [{"$ref": "stk11_main"}],
+        "kind": "Adjustment",
+        "qty": 14,
+        "moved_on": {"$date": -60},
+        "reference": "Stock count"
+      }
+    },
+    {
+      "ref": "mvstk11_main_0",
+      "board": "movements",
+      "title": "Shipment: PS-HA5",
+      "values": {
+        "stock_item": [{"$ref": "stk11_main"}],
+        "kind": "Shipment",
+        "qty": 2,
+        "moved_on": {"$date": -18},
+        "reference": "GRN-1193"
+      }
+    },
+    {
+      "ref": "mvstk11_main_1",
+      "board": "movements",
+      "title": "Shipment: PS-HA5",
+      "values": {
+        "stock_item": [{"$ref": "stk11_main"}],
+        "kind": "Shipment",
+        "qty": 1,
+        "moved_on": {"$date": -6},
+        "reference": "GRN-1143"
+      }
+    },
+    {
+      "ref": "mvstk11_main_2",
+      "board": "movements",
+      "title": "Receipt: PS-HA5",
+      "values": {
+        "stock_item": [{"$ref": "stk11_main"}],
+        "kind": "Receipt",
+        "qty": 3,
+        "moved_on": {"$date": -11},
+        "reference": "Count51"
+      }
+    },
+    {
+      "ref": "stk11_van",
+      "board": "stock",
+      "title": "PS-HA5 at Service van 1",
+      "values": {"product": [{"$ref": "prd11"}], "location": [{"$ref": "loc_van"}], "bin": "Van", "min_qty": 1}
+    },
+    {
+      "ref": "mvstk11_van_open",
+      "board": "movements",
+      "title": "Opening balance: PS-HA5",
+      "values": {
+        "stock_item": [{"$ref": "stk11_van"}],
+        "kind": "Adjustment",
+        "qty": 4,
+        "moved_on": {"$date": -60},
+        "reference": "Stock count"
+      }
+    },
+    {
+      "ref": "mvstk11_van_0",
+      "board": "movements",
+      "title": "Shipment: PS-HA5",
+      "values": {
+        "stock_item": [{"$ref": "stk11_van"}],
+        "kind": "Shipment",
+        "qty": 1,
+        "moved_on": {"$date": -31},
+        "reference": "DN-8798"
+      }
+    },
+    {
+      "ref": "mvstk11_van_1",
+      "board": "movements",
+      "title": "Shipment: PS-HA5",
+      "values": {
+        "stock_item": [{"$ref": "stk11_van"}],
+        "kind": "Shipment",
+        "qty": 1,
+        "moved_on": {"$date": -48},
+        "reference": "GRN-1145"
+      }
+    },
+    {
+      "ref": "mvstk11_van_2",
+      "board": "movements",
+      "title": "Adjustment: PS-HA5",
+      "values": {
+        "stock_item": [{"$ref": "stk11_van"}],
+        "kind": "Adjustment",
+        "qty": -1,
+        "moved_on": {"$date": -25},
+        "reference": "GRN-1122"
+      }
+    },
+    {
+      "ref": "prd12",
+      "board": "products",
+      "title": "Lamp module, TM-30",
+      "values": {
+        "sku": "LB-TM30",
+        "category": "Spares",
+        "unit": "each",
+        "list_price": 54000,
+        "cost": 26000,
+        "stocked": true,
+        "reorder_point": 3,
+        "reorder_qty": 8,
+        "preferred_supplier": [{"$ref": "sup1"}]
+      }
+    },
+    {
+      "ref": "stk12_main",
+      "board": "stock",
+      "title": "LB-TM30 at Main warehouse",
+      "values": {"product": [{"$ref": "prd12"}], "location": [{"$ref": "loc_main"}], "bin": "A-15", "min_qty": 3}
+    },
+    {
+      "ref": "mvstk12_main_open",
+      "board": "movements",
+      "title": "Opening balance: LB-TM30",
+      "values": {
+        "stock_item": [{"$ref": "stk12_main"}],
+        "kind": "Adjustment",
+        "qty": 6,
+        "moved_on": {"$date": -60},
+        "reference": "Stock count"
+      }
+    },
+    {
+      "ref": "mvstk12_main_0",
+      "board": "movements",
+      "title": "Shipment: LB-TM30",
+      "values": {
+        "stock_item": [{"$ref": "stk12_main"}],
+        "kind": "Shipment",
+        "qty": 2,
+        "moved_on": {"$date": -25},
+        "reference": "GRN-1151"
+      }
+    },
+    {
+      "ref": "stk12_van",
+      "board": "stock",
+      "title": "LB-TM30 at Service van 1",
+      "values": {"product": [{"$ref": "prd12"}], "location": [{"$ref": "loc_van"}], "bin": "Van", "min_qty": 1}
+    },
+    {
+      "ref": "mvstk12_van_open",
+      "board": "movements",
+      "title": "Opening balance: LB-TM30",
+      "values": {
+        "stock_item": [{"$ref": "stk12_van"}],
+        "kind": "Adjustment",
+        "qty": 5,
+        "moved_on": {"$date": -60},
+        "reference": "Stock count"
+      }
+    },
+    {
+      "ref": "mvstk12_van_0",
+      "board": "movements",
+      "title": "Shipment: LB-TM30",
+      "values": {
+        "stock_item": [{"$ref": "stk12_van"}],
+        "kind": "Shipment",
+        "qty": 2,
+        "moved_on": {"$date": -28},
+        "reference": "GRN-1171"
+      }
+    },
+    {
+      "ref": "mvstk12_van_1",
+      "board": "movements",
+      "title": "Shipment: LB-TM30",
+      "values": {
+        "stock_item": [{"$ref": "stk12_van"}],
+        "kind": "Shipment",
+        "qty": 2,
+        "moved_on": {"$date": -31},
+        "reference": "DN-8775"
+      }
+    },
+    {
+      "ref": "mvstk12_van_2",
+      "board": "movements",
+      "title": "Shipment: LB-TM30",
+      "values": {
+        "stock_item": [{"$ref": "stk12_van"}],
+        "kind": "Shipment",
+        "qty": 1,
+        "moved_on": {"$date": -40},
+        "reference": "DN-8737"
+      }
+    },
+    {
+      "ref": "prd13",
+      "board": "products",
+      "title": "Data cable, USB",
+      "values": {
+        "sku": "CB-USB",
+        "category": "Spares",
+        "unit": "each",
+        "list_price": 3900,
+        "cost": 1100,
+        "stocked": true,
+        "reorder_point": 20,
+        "reorder_qty": 50,
+        "preferred_supplier": [{"$ref": "sup4"}]
+      }
+    },
+    {
+      "ref": "stk13_main",
+      "board": "stock",
+      "title": "CB-USB at Main warehouse",
+      "values": {"product": [{"$ref": "prd13"}], "location": [{"$ref": "loc_main"}], "bin": "B-30", "min_qty": 20}
+    },
+    {
+      "ref": "mvstk13_main_open",
+      "board": "movements",
+      "title": "Opening balance: CB-USB",
+      "values": {
+        "stock_item": [{"$ref": "stk13_main"}],
+        "kind": "Adjustment",
+        "qty": 43,
+        "moved_on": {"$date": -60},
+        "reference": "Stock count"
+      }
+    },
+    {
+      "ref": "mvstk13_main_0",
+      "board": "movements",
+      "title": "Shipment: CB-USB",
+      "values": {
+        "stock_item": [{"$ref": "stk13_main"}],
+        "kind": "Shipment",
+        "qty": 5,
+        "moved_on": {"$date": -17},
+        "reference": "GRN-1198"
+      }
+    },
+    {
+      "ref": "stk13_van",
+      "board": "stock",
+      "title": "CB-USB at Service van 1",
+      "values": {"product": [{"$ref": "prd13"}], "location": [{"$ref": "loc_van"}], "bin": "Van", "min_qty": 5}
+    },
+    {
+      "ref": "mvstk13_van_open",
+      "board": "movements",
+      "title": "Opening balance: CB-USB",
+      "values": {
+        "stock_item": [{"$ref": "stk13_van"}],
+        "kind": "Adjustment",
+        "qty": 4,
+        "moved_on": {"$date": -60},
+        "reference": "Stock count"
+      }
+    },
+    {
+      "ref": "mvstk13_van_0",
+      "board": "movements",
+      "title": "Receipt: CB-USB",
+      "values": {
+        "stock_item": [{"$ref": "stk13_van"}],
+        "kind": "Receipt",
+        "qty": 11,
+        "moved_on": {"$date": -14},
+        "reference": "GRN-1190"
+      }
+    },
+    {
+      "ref": "mvstk13_van_1",
+      "board": "movements",
+      "title": "Shipment: CB-USB",
+      "values": {
+        "stock_item": [{"$ref": "stk13_van"}],
+        "kind": "Shipment",
+        "qty": 6,
+        "moved_on": {"$date": -17},
+        "reference": "GRN-1111"
+      }
+    },
+    {
+      "ref": "prd14",
+      "board": "products",
+      "title": "Carry case, large",
+      "values": {
+        "sku": "CS-L",
+        "category": "Packaging",
+        "unit": "each",
+        "list_price": 18500,
+        "cost": 7200,
+        "stocked": true,
+        "reorder_point": 6,
+        "reorder_qty": 15,
+        "preferred_supplier": [{"$ref": "sup4"}]
+      }
+    },
+    {
+      "ref": "stk14_main",
+      "board": "stock",
+      "title": "CS-L at Main warehouse",
+      "values": {"product": [{"$ref": "prd14"}], "location": [{"$ref": "loc_main"}], "bin": "C-15", "min_qty": 6}
+    },
+    {
+      "ref": "mvstk14_main_open",
+      "board": "movements",
+      "title": "Opening balance: CS-L",
+      "values": {
+        "stock_item": [{"$ref": "stk14_main"}],
+        "kind": "Adjustment",
+        "qty": 19,
+        "moved_on": {"$date": -60},
+        "reference": "Stock count"
+      }
+    },
+    {
+      "ref": "mvstk14_main_0",
+      "board": "movements",
+      "title": "Shipment: CS-L",
+      "values": {
+        "stock_item": [{"$ref": "stk14_main"}],
+        "kind": "Shipment",
+        "qty": 4,
+        "moved_on": {"$date": -48},
+        "reference": "Count11"
+      }
+    },
+    {
+      "ref": "prd15",
+      "board": "products",
+      "title": "Installation and training",
+      "values": {
+        "sku": "SVC-INST",
+        "category": "Services",
+        "unit": "hour",
+        "list_price": 9500,
+        "cost": 4500,
+        "stocked": false,
+        "reorder_point": 0,
+        "reorder_qty": 0
+      }
+    },
+    {
+      "ref": "c_hilltop",
+      "board": "customers",
+      "title": "Hilltop Veterinary Group",
+      "account": "sample_hilltop",
+      "values": {
+        "account_no": "HVG-2201",
+        "payment_terms": "Account",
+        "credit_limit": 2500000,
+        "billing_address": "4 Mill Lane, Chester CH1 2AB",
+        "delivery_address": "Goods in, 4 Mill Lane, Chester",
+        "email": "accounts@hilltopvets.example"
+      }
+    },
+    {
+      "ref": "c_brightwater",
+      "board": "customers",
+      "title": "Brightwater Brewing",
+      "account": "sample_brightwater",
+      "values": {
+        "account_no": "BWB-0310",
+        "payment_terms": "COD",
+        "credit_limit": 0,
+        "billing_address": "Unit 7, Canal Wharf, Stockport SK4 1AA",
+        "email": "orders@brightwater.example"
+      }
+    },
+    {
+      "ref": "c_pennine",
+      "board": "customers",
+      "title": "Pennine Water Labs",
+      "account": "sample_pennine",
+      "values": {
+        "account_no": "PWL-0088",
+        "payment_terms": "Account",
+        "credit_limit": 6000000,
+        "billing_address": "Moor Road, Halifax HX2 9PL",
+        "email": "procurement@penninewater.example"
+      }
+    },
+    {
+      "ref": "o1",
+      "board": "orders",
+      "title": "Q-2026-201: Hilltop Veterinary Group",
+      "account": "sample_hilltop",
+      "values": {
+        "owner": {"$who": "sal"},
+        "customer": "Hilltop Veterinary Group",
+        "customer_record": [{"$ref": "c_hilltop"}],
+        "contact": "Dr Hannah Price",
+        "quote_ref": "Q-2026-201",
+        "customer_po": "HVG-PO-5581",
+        "path": "PO",
+        "payment_terms": "Account",
+        "discount_pct": 5,
+        "total": 1864000,
+        "order_date": {"$date": -21},
+        "requested_date": {"$date": -4},
+        "promised_date": {"$date": -2},
+        "dispatch_branch": "North",
+        "delivery_method": "Courier",
+        "invoicing_policy": "On delivery",
+        "erp_order_no": "SYS-50112",
+        "erp_status": "Acknowledged",
+        "confirmed_on": {"$date": -19},
+        "delivered_on": {"$date": -3},
+        "status": "completed"
+      }
+    },
+    {
+      "ref": "o2",
+      "board": "orders",
+      "title": "Q-2026-214: Pennine Water Labs",
+      "account": "sample_pennine",
+      "values": {
+        "owner": {"$who": "jo"},
+        "customer": "Pennine Water Labs",
+        "customer_record": [{"$ref": "c_pennine"}],
+        "contact": "Ian Royle",
+        "quote_ref": "Q-2026-214",
+        "customer_po": "PWL-77310",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 4210000,
+        "order_date": {"$date": -12},
+        "requested_date": {"$date": 6},
+        "promised_date": {"$date": 8},
+        "dispatch_branch": "North",
+        "delivery_method": "Own vehicle",
+        "invoicing_policy": "On delivery",
+        "ship_complete": false,
+        "erp_order_no": "SYS-50190",
+        "erp_status": "Acknowledged",
+        "confirmed_on": {"$date": -11},
+        "status": "in_fulfilment"
+      }
+    },
+    {
+      "ref": "o3",
+      "board": "orders",
+      "title": "Q-2026-219: Brightwater Brewing",
+      "account": "sample_brightwater",
+      "values": {
+        "owner": {"$who": "sal"},
+        "customer": "Brightwater Brewing",
+        "customer_record": [{"$ref": "c_brightwater"}],
+        "contact": "Mo Sterling",
+        "quote_ref": "Q-2026-219",
+        "path": "Pro-forma",
+        "payment_terms": "COD",
+        "discount_pct": 12,
+        "total": 742000,
+        "order_date": {"$date": -3},
+        "requested_date": {"$date": 10},
+        "dispatch_branch": "South",
+        "delivery_method": "Courier",
+        "invoicing_policy": "On order",
+        "status": "draft"
+      }
+    },
+    {
+      "ref": "o4",
+      "board": "orders",
+      "title": "Q-2026-223: Hilltop Veterinary Group",
+      "account": "sample_hilltop",
+      "values": {
+        "owner": {"$who": "jo"},
+        "customer": "Hilltop Veterinary Group",
+        "customer_record": [{"$ref": "c_hilltop"}],
+        "quote_ref": "Q-2026-223",
+        "customer_po": "HVG-PO-5640",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 389000,
+        "order_date": {"$date": -1},
+        "requested_date": {"$date": 14},
+        "dispatch_branch": "North",
+        "delivery_method": "Courier",
+        "invoicing_policy": "On delivery",
+        "status": "draft"
+      }
+    },
+    {
+      "ref": "o5",
+      "board": "orders",
+      "title": "Q-2026-207: Pennine Water Labs",
+      "account": "sample_pennine",
+      "values": {
+        "owner": {"$who": "sal"},
+        "customer": "Pennine Water Labs",
+        "customer_record": [{"$ref": "c_pennine"}],
+        "quote_ref": "Q-2026-207",
+        "customer_po": "PWL-77122",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 1290000,
+        "order_date": {"$date": -30},
+        "requested_date": {"$date": -9},
+        "promised_date": {"$date": -9},
+        "dispatch_branch": "North",
+        "delivery_method": "Own vehicle",
+        "invoicing_policy": "On delivery",
+        "erp_order_no": "SYS-49980",
+        "erp_status": "Acknowledged",
+        "confirmed_on": {"$date": -28},
+        "delivered_on": {"$date": -5},
+        "status": "to_bill"
+      }
+    },
+    {
+      "ref": "o6",
+      "board": "orders",
+      "title": "Q-2026-211: Brightwater Brewing",
+      "account": "sample_brightwater",
+      "values": {
+        "owner": {"$who": "jo"},
+        "customer": "Brightwater Brewing",
+        "customer_record": [{"$ref": "c_brightwater"}],
+        "quote_ref": "Q-2026-211",
+        "path": "Pro-forma",
+        "payment_terms": "COD",
+        "over_credit_limit": true,
+        "total": 1515000,
+        "order_date": {"$date": -15},
+        "requested_date": {"$date": 2},
+        "dispatch_branch": "South",
+        "delivery_method": "Collection",
+        "invoicing_policy": "On order",
+        "status": "on_hold"
+      }
+    },
+    {
+      "ref": "o7",
+      "board": "orders",
+      "title": "Q-2026-216: Hilltop Veterinary Group",
+      "account": "sample_hilltop",
+      "values": {
+        "owner": {"$who": "sal"},
+        "customer": "Hilltop Veterinary Group",
+        "customer_record": [{"$ref": "c_hilltop"}],
+        "quote_ref": "Q-2026-216",
+        "customer_po": "HVG-PO-5602",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 228000,
+        "order_date": {"$date": -10},
+        "requested_date": {"$date": -1},
+        "promised_date": {"$date": 1},
+        "dispatch_branch": "North",
+        "delivery_method": "Courier",
+        "invoicing_policy": "On delivery",
+        "erp_order_no": "SYS-50177",
+        "erp_status": "Acknowledged",
+        "confirmed_on": {"$date": -9},
+        "status": "exception"
+      }
+    },
+    {
+      "ref": "l1a",
+      "board": "order_lines",
+      "title": "Haematology analyser HA-5",
+      "values": {
+        "order": [{"$ref": "o1"}],
+        "product": "HA-5",
+        "qty": 1,
+        "unit": "each",
+        "unit_price": 1690000,
+        "discount_pct": 5,
+        "product_record": [{"$ref": "prd0"}]
+      }
+    },
+    {
+      "ref": "l1b",
+      "board": "order_lines",
+      "title": "Reagent pack (6 months)",
+      "values": {
+        "order": [{"$ref": "o1"}],
+        "product": "HA-RP6",
+        "qty": 2,
+        "unit": "kit",
+        "unit_price": 98000,
+        "discount_pct": 5,
+        "product_record": [{"$ref": "prd1"}]
+      }
+    },
+    {
+      "ref": "l2a",
+      "board": "order_lines",
+      "title": "Turbidity meter TM-30",
+      "values": {
+        "order": [{"$ref": "o2"}],
+        "product": "TM-30",
+        "qty": 4,
+        "unit": "each",
+        "unit_price": 640000,
+        "product_record": [{"$ref": "prd2"}]
+      }
+    },
+    {
+      "ref": "l2b",
+      "board": "order_lines",
+      "title": "Sample bottles (box of 100)",
+      "values": {
+        "order": [{"$ref": "o2"}],
+        "product": "SB-100",
+        "qty": 30,
+        "unit": "box",
+        "unit_price": 18700,
+        "product_record": [{"$ref": "prd3"}]
+      }
+    },
+    {
+      "ref": "l2c",
+      "board": "order_lines",
+      "title": "Installation and training",
+      "values": {
+        "order": [{"$ref": "o2"}],
+        "product": "SVC-INST",
+        "qty": 6,
+        "unit": "hour",
+        "unit_price": 9500,
+        "product_record": [{"$ref": "prd15"}]
+      }
+    },
+    {
+      "ref": "l3a",
+      "board": "order_lines",
+      "title": "Dissolved oxygen probe",
+      "values": {
+        "order": [{"$ref": "o3"}],
+        "product": "DO-7",
+        "qty": 2,
+        "unit": "each",
+        "unit_price": 421000,
+        "discount_pct": 12,
+        "product_record": [{"$ref": "prd4"}]
+      }
+    },
+    {
+      "ref": "l4a",
+      "board": "order_lines",
+      "title": "Centrifuge tubes (box of 500)",
+      "values": {
+        "order": [{"$ref": "o4"}],
+        "product": "CT-500",
+        "qty": 10,
+        "unit": "box",
+        "unit_price": 38900,
+        "product_record": [{"$ref": "prd5"}]
+      }
+    },
+    {
+      "ref": "l5a",
+      "board": "order_lines",
+      "title": "pH meter PH-2",
+      "values": {
+        "order": [{"$ref": "o5"}],
+        "product": "PH-2",
+        "qty": 3,
+        "unit": "each",
+        "unit_price": 430000,
+        "product_record": [{"$ref": "prd6"}]
+      }
+    },
+    {
+      "ref": "l6a",
+      "board": "order_lines",
+      "title": "Fermentation monitor FM-1",
+      "values": {
+        "order": [{"$ref": "o6"}],
+        "product": "FM-1",
+        "qty": 1,
+        "unit": "each",
+        "unit_price": 1515000,
+        "product_record": [{"$ref": "prd7"}]
+      }
+    },
+    {
+      "ref": "l7a",
+      "board": "order_lines",
+      "title": "Autoclave tape (24 rolls)",
+      "values": {
+        "order": [{"$ref": "o7"}],
+        "product": "AT-24",
+        "qty": 6,
+        "unit": "box",
+        "unit_price": 38000,
+        "product_record": [{"$ref": "prd8"}]
+      }
+    },
+    {
+      "ref": "f1",
+      "board": "fulfilments",
+      "title": "DN-8812 Hilltop",
+      "account": "sample_hilltop",
+      "values": {
+        "order": [{"$ref": "o1"}],
+        "qty": 3,
+        "kind": "Delivery",
+        "dispatched_on": {"$date": -4},
+        "tracking": "DPD 1502 8812 77"
+      }
+    },
+    {
+      "ref": "f2",
+      "board": "fulfilments",
+      "title": "DN-8840 Pennine, first drop",
+      "account": "sample_pennine",
+      "values": {
+        "order": [{"$ref": "o2"}],
+        "qty": 20,
+        "kind": "Delivery",
+        "dispatched_on": {"$date": -2},
+        "tracking": "Own van, route 4"
+      }
+    },
+    {
+      "ref": "fl2a",
+      "board": "fulfilment_lines",
+      "title": "Sample bottles, first 20 boxes",
+      "parent": "f2",
+      "values": {"order_line": [{"$ref": "l2b"}], "qty": 20, "ship_from": [{"$ref": "stk3_main"}]}
+    },
+    {
+      "ref": "f3",
+      "board": "fulfilments",
+      "title": "DN-8790 Pennine",
+      "account": "sample_pennine",
+      "values": {
+        "order": [{"$ref": "o5"}],
+        "qty": 3,
+        "kind": "Delivery",
+        "dispatched_on": {"$date": -6},
+        "tracking": "Own van, route 2"
+      }
+    },
+    {
+      "ref": "f4",
+      "board": "fulfilments",
+      "title": "DN-8851 Hilltop, damaged in transit",
+      "account": "sample_hilltop",
+      "values": {
+        "order": [{"$ref": "o7"}],
+        "qty": 6,
+        "kind": "Shipment",
+        "dispatched_on": {"$date": -2},
+        "tracking": "DPD 1502 8851 03"
+      }
+    },
+    {
+      "ref": "i1",
+      "board": "invoices",
+      "title": "INV-30421",
+      "values": {
+        "order": [{"$ref": "o1"}],
+        "amount": 1864000,
+        "invoice_date": {"$date": -2},
+        "erp_invoice_no": "SI-30421",
+        "due_date": {"$date": 28},
+        "state": "part_paid"
+      },
+      "account": "sample_hilltop"
+    },
+    {
+      "ref": "i2",
+      "board": "invoices",
+      "title": "INV-30400 (part)",
+      "values": {
+        "order": [{"$ref": "o5"}],
+        "amount": 430000,
+        "invoice_date": {"$date": -4},
+        "erp_invoice_no": "SI-30400",
+        "due_date": {"$date": -2},
+        "state": "open"
+      },
+      "account": "sample_pennine"
+    },
+    {
+      "ref": "sj1",
+      "board": "service_jobs",
+      "title": "Service check: Q-2026-214 turbidity meters",
+      "values": {"order": [{"$ref": "o2"}], "due": {"$date": 20}}
+    },
+    {
+      "ref": "cx0",
+      "board": "customers",
+      "title": "Riverside Pathology",
+      "values": {
+        "account_no": "RP-6861",
+        "payment_terms": "Account",
+        "credit_limit": 4000000,
+        "email": "orders@riversidepathology.example"
+      }
+    },
+    {
+      "ref": "cx1",
+      "board": "customers",
+      "title": "Kestrel Dairy",
+      "values": {
+        "account_no": "KD-2276",
+        "payment_terms": "Account",
+        "credit_limit": 2000000,
+        "email": "orders@kestreldairy.example"
+      }
+    },
+    {
+      "ref": "cx2",
+      "board": "customers",
+      "title": "Oakline Brewing",
+      "values": {"account_no": "OB-2542", "payment_terms": "COD", "credit_limit": 0, "email": "orders@oaklinebrewing.example"}
+    },
+    {
+      "ref": "cx3",
+      "board": "customers",
+      "title": "Fernhill Vets",
+      "values": {
+        "account_no": "FV-7868",
+        "payment_terms": "Account",
+        "credit_limit": 1500000,
+        "email": "orders@fernhillvets.example"
+      }
+    },
+    {
+      "ref": "cx4",
+      "board": "customers",
+      "title": "Saltmarsh Water",
+      "values": {
+        "account_no": "SW-6473",
+        "payment_terms": "Account",
+        "credit_limit": 8000000,
+        "email": "orders@saltmarshwater.example"
+      }
+    },
+    {
+      "ref": "cx5",
+      "board": "customers",
+      "title": "Copperleaf Labs",
+      "values": {
+        "account_no": "CL-2298",
+        "payment_terms": "Account",
+        "credit_limit": 3000000,
+        "email": "orders@copperleaflabs.example"
+      }
+    },
+    {
+      "ref": "cx6",
+      "board": "customers",
+      "title": "Juniper Clinics",
+      "values": {
+        "account_no": "JC-2213",
+        "payment_terms": "Account",
+        "credit_limit": 2500000,
+        "email": "orders@juniperclinics.example"
+      }
+    },
+    {
+      "ref": "cx7",
+      "board": "customers",
+      "title": "Moorland Foods",
+      "values": {"account_no": "MF-6707", "payment_terms": "COD", "credit_limit": 0, "email": "orders@moorlandfoods.example"}
+    },
+    {
+      "ref": "cx8",
+      "board": "customers",
+      "title": "Heron Environmental",
+      "values": {
+        "account_no": "HE-2295",
+        "payment_terms": "Account",
+        "credit_limit": 5000000,
+        "email": "orders@heronenvironmental.example"
+      }
+    },
+    {
+      "ref": "cx9",
+      "board": "customers",
+      "title": "Larkspur Hospital Trust",
+      "values": {
+        "account_no": "LHT-1138",
+        "payment_terms": "Account",
+        "credit_limit": 9000000,
+        "email": "orders@larkspurhospitaltrust.example"
+      }
+    },
+    {
+      "ref": "ox0",
+      "board": "orders",
+      "title": "Q-2026-300: Heron Environmental",
+      "values": {
+        "owner": {"$who": "jo"},
+        "customer": "Heron Environmental",
+        "customer_record": [{"$ref": "cx8"}],
+        "quote_ref": "Q-2026-300",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 84150,
+        "currency": "GBP",
+        "order_date": {"$date": -50},
+        "requested_date": {"$date": -41},
+        "status": "completed",
+        "confirmed_on": {"$date": -49},
+        "promised_date": {"$date": -34},
+        "delivered_on": {"$date": -45}
+      }
+    },
+    {
+      "ref": "ol0",
+      "board": "order_lines",
+      "title": "Sample bottles (box of 100)",
+      "values": {
+        "order": [{"$ref": "ox0"}],
+        "product": "SB-100",
+        "product_record": [{"$ref": "prd3"}],
+        "qty": 5,
+        "unit": "box",
+        "unit_price": 18700,
+        "discount_pct": 10
+      }
+    },
+    {
+      "ref": "fx0",
+      "board": "fulfilments",
+      "title": "DN-9000 Heron",
+      "values": {
+        "order": [{"$ref": "ox0"}],
+        "qty": 5,
+        "kind": "Delivery",
+        "dispatched_on": {"$date": -44},
+        "tracking": "DPD 1502 8077 27"
+      }
+    },
+    {
+      "ref": "ix0",
+      "board": "invoices",
+      "title": "INV-31000",
+      "values": {
+        "order": [{"$ref": "ox0"}],
+        "amount": 84150,
+        "invoice_date": {"$date": -37},
+        "erp_invoice_no": "SI-31000",
+        "due_date": {"$date": -2},
+        "state": "open"
+      }
+    },
+    {
+      "ref": "px0",
+      "board": "payments",
+      "title": "Payment for INV-31000",
+      "values": {
+        "invoice": [{"$ref": "ix0"}],
+        "amount": 84150,
+        "paid_on": {"$date": -15},
+        "method": "Card",
+        "reference": "REM-21771"
+      }
+    },
+    {
+      "ref": "ox1",
+      "board": "orders",
+      "title": "Q-2026-301: Saltmarsh Water",
+      "values": {
+        "owner": {"$who": "jo"},
+        "customer": "Saltmarsh Water",
+        "customer_record": [{"$ref": "cx4"}],
+        "quote_ref": "Q-2026-301",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 1515000,
+        "currency": "GBP",
+        "order_date": {"$date": -49},
+        "requested_date": {"$date": -35},
+        "status": "confirmed",
+        "confirmed_on": {"$date": -48},
+        "promised_date": {"$date": -39}
+      }
+    },
+    {
+      "ref": "ol1",
+      "board": "order_lines",
+      "title": "Fermentation monitor FM-1",
+      "values": {
+        "order": [{"$ref": "ox1"}],
+        "product": "FM-1",
+        "product_record": [{"$ref": "prd7"}],
+        "qty": 1,
+        "unit": "each",
+        "unit_price": 1515000,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ox2",
+      "board": "orders",
+      "title": "Q-2026-302: Juniper Clinics",
+      "values": {
+        "owner": {"$who": "jo"},
+        "customer": "Juniper Clinics",
+        "customer_record": [{"$ref": "cx6"}],
+        "quote_ref": "Q-2026-302",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 2732200,
+        "currency": "GBP",
+        "order_date": {"$date": -46},
+        "requested_date": {"$date": -26},
+        "status": "confirmed",
+        "confirmed_on": {"$date": -45},
+        "promised_date": {"$date": -32}
+      }
+    },
+    {
+      "ref": "ol2",
+      "board": "order_lines",
+      "title": "Reagent pack (6 months)",
+      "values": {
+        "order": [{"$ref": "ox2"}],
+        "product": "HA-RP6",
+        "product_record": [{"$ref": "prd1"}],
+        "qty": 10,
+        "unit": "kit",
+        "unit_price": 98000,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ol3",
+      "board": "order_lines",
+      "title": "Pump seal kit, HA-5",
+      "values": {
+        "order": [{"$ref": "ox2"}],
+        "product": "PS-HA5",
+        "product_record": [{"$ref": "prd11"}],
+        "qty": 5,
+        "unit": "kit",
+        "unit_price": 32000,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ol4",
+      "board": "order_lines",
+      "title": "Autoclave tape (24 rolls)",
+      "values": {
+        "order": [{"$ref": "ox2"}],
+        "product": "AT-24",
+        "product_record": [{"$ref": "prd8"}],
+        "qty": 40,
+        "unit": "box",
+        "unit_price": 38000,
+        "discount_pct": 5
+      }
+    },
+    {
+      "ref": "ol5",
+      "board": "order_lines",
+      "title": "Data cable, USB",
+      "values": {
+        "order": [{"$ref": "ox2"}],
+        "product": "CB-USB",
+        "product_record": [{"$ref": "prd13"}],
+        "qty": 40,
+        "unit": "each",
+        "unit_price": 3900,
+        "discount_pct": 5
+      }
+    },
+    {
+      "ref": "ox3",
+      "board": "orders",
+      "title": "Q-2026-303: Juniper Clinics",
+      "values": {
+        "owner": {"$who": "jo"},
+        "customer": "Juniper Clinics",
+        "customer_record": [{"$ref": "cx6"}],
+        "quote_ref": "Q-2026-303",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 1467650,
+        "currency": "GBP",
+        "order_date": {"$date": -4},
+        "requested_date": {"$date": 6},
+        "status": "on_hold",
+        "confirmed_on": {"$date": -3},
+        "promised_date": {"$date": 3},
+        "hold_reason": "Stock"
+      }
+    },
+    {
+      "ref": "ol6",
+      "board": "order_lines",
+      "title": "pH meter PH-2",
+      "values": {
+        "order": [{"$ref": "ox3"}],
+        "product": "PH-2",
+        "product_record": [{"$ref": "prd6"}],
+        "qty": 3,
+        "unit": "each",
+        "unit_price": 430000,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ol7",
+      "board": "order_lines",
+      "title": "Sample bottles (box of 100)",
+      "values": {
+        "order": [{"$ref": "ox3"}],
+        "product": "SB-100",
+        "product_record": [{"$ref": "prd3"}],
+        "qty": 10,
+        "unit": "box",
+        "unit_price": 18700,
+        "discount_pct": 5
+      }
+    },
+    {
+      "ref": "ox4",
+      "board": "orders",
+      "title": "Q-2026-304: Riverside Pathology",
+      "values": {
+        "owner": {"$who": "jo"},
+        "customer": "Riverside Pathology",
+        "customer_record": [{"$ref": "cx0"}],
+        "quote_ref": "Q-2026-304",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 335000,
+        "currency": "GBP",
+        "order_date": {"$date": -48},
+        "requested_date": {"$date": -30},
+        "status": "in_fulfilment",
+        "confirmed_on": {"$date": -47},
+        "promised_date": {"$date": -38}
+      }
+    },
+    {
+      "ref": "ol8",
+      "board": "order_lines",
+      "title": "Lamp module, TM-30",
+      "values": {
+        "order": [{"$ref": "ox4"}],
+        "product": "LB-TM30",
+        "product_record": [{"$ref": "prd12"}],
+        "qty": 5,
+        "unit": "each",
+        "unit_price": 54000,
+        "discount_pct": 5
+      }
+    },
+    {
+      "ref": "ol9",
+      "board": "order_lines",
+      "title": "Installation and training",
+      "values": {
+        "order": [{"$ref": "ox4"}],
+        "product": "SVC-INST",
+        "product_record": [{"$ref": "prd15"}],
+        "qty": 1,
+        "unit": "hour",
+        "unit_price": 9500,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ol10",
+      "board": "order_lines",
+      "title": "Filter papers (pack of 50)",
+      "values": {
+        "order": [{"$ref": "ox4"}],
+        "product": "FL-50",
+        "product_record": [{"$ref": "prd10"}],
+        "qty": 10,
+        "unit": "box",
+        "unit_price": 6900,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "fx1",
+      "board": "fulfilments",
+      "title": "DN-9001 Riverside",
+      "values": {
+        "order": [{"$ref": "ox4"}],
+        "qty": 16,
+        "kind": "Delivery",
+        "dispatched_on": {"$date": -43},
+        "tracking": "DPD 1502 6632 83"
+      }
+    },
+    {
+      "ref": "ox5",
+      "board": "orders",
+      "title": "Q-2026-305: Juniper Clinics",
+      "values": {
+        "owner": {"$who": "jo"},
+        "customer": "Juniper Clinics",
+        "customer_record": [{"$ref": "cx6"}],
+        "quote_ref": "Q-2026-305",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 1600125,
+        "currency": "GBP",
+        "order_date": {"$date": -8},
+        "requested_date": {"$date": 12},
+        "status": "draft"
+      }
+    },
+    {
+      "ref": "ol11",
+      "board": "order_lines",
+      "title": "Filter papers (pack of 50)",
+      "values": {
+        "order": [{"$ref": "ox5"}],
+        "product": "FL-50",
+        "product_record": [{"$ref": "prd10"}],
+        "qty": 40,
+        "unit": "box",
+        "unit_price": 6900,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ol12",
+      "board": "order_lines",
+      "title": "Pump seal kit, HA-5",
+      "values": {
+        "order": [{"$ref": "ox5"}],
+        "product": "PS-HA5",
+        "product_record": [{"$ref": "prd11"}],
+        "qty": 40,
+        "unit": "kit",
+        "unit_price": 32000,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ol13",
+      "board": "order_lines",
+      "title": "Data cable, USB",
+      "values": {
+        "order": [{"$ref": "ox5"}],
+        "product": "CB-USB",
+        "product_record": [{"$ref": "prd13"}],
+        "qty": 10,
+        "unit": "each",
+        "unit_price": 3900,
+        "discount_pct": 10
+      }
+    },
+    {
+      "ref": "ol14",
+      "board": "order_lines",
+      "title": "Installation and training",
+      "values": {
+        "order": [{"$ref": "ox5"}],
+        "product": "SVC-INST",
+        "product_record": [{"$ref": "prd15"}],
+        "qty": 1,
+        "unit": "hour",
+        "unit_price": 9500,
+        "discount_pct": 5
+      }
+    },
+    {
+      "ref": "ox6",
+      "board": "orders",
+      "title": "Q-2026-306: Juniper Clinics",
+      "values": {
+        "owner": {"$who": "jo"},
+        "customer": "Juniper Clinics",
+        "customer_record": [{"$ref": "cx6"}],
+        "quote_ref": "Q-2026-306",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 1308000,
+        "currency": "GBP",
+        "order_date": {"$date": -35},
+        "requested_date": {"$date": -15},
+        "status": "draft"
+      }
+    },
+    {
+      "ref": "ol15",
+      "board": "order_lines",
+      "title": "Data cable, USB",
+      "values": {
+        "order": [{"$ref": "ox6"}],
+        "product": "CB-USB",
+        "product_record": [{"$ref": "prd13"}],
+        "qty": 40,
+        "unit": "each",
+        "unit_price": 3900,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ol16",
+      "board": "order_lines",
+      "title": "Pump seal kit, HA-5",
+      "values": {
+        "order": [{"$ref": "ox6"}],
+        "product": "PS-HA5",
+        "product_record": [{"$ref": "prd11"}],
+        "qty": 40,
+        "unit": "kit",
+        "unit_price": 32000,
+        "discount_pct": 10
+      }
+    },
+    {
+      "ref": "ox7",
+      "board": "orders",
+      "title": "Q-2026-307: Juniper Clinics",
+      "values": {
+        "owner": {"$who": "sal"},
+        "customer": "Juniper Clinics",
+        "customer_record": [{"$ref": "cx6"}],
+        "quote_ref": "Q-2026-307",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 1766750,
+        "currency": "GBP",
+        "order_date": {"$date": -59},
+        "requested_date": {"$date": -48},
+        "status": "completed",
+        "confirmed_on": {"$date": -58},
+        "promised_date": {"$date": -49},
+        "delivered_on": {"$date": -48}
+      }
+    },
+    {
+      "ref": "ol17",
+      "board": "order_lines",
+      "title": "Turbidity meter TM-30",
+      "values": {
+        "order": [{"$ref": "ox7"}],
+        "product": "TM-30",
+        "product_record": [{"$ref": "prd2"}],
+        "qty": 2,
+        "unit": "each",
+        "unit_price": 640000,
+        "discount_pct": 5
+      }
+    },
+    {
+      "ref": "ol18",
+      "board": "order_lines",
+      "title": "Probe buffer solution (12)",
+      "values": {
+        "order": [{"$ref": "ox7"}],
+        "product": "PB-12",
+        "product_record": [{"$ref": "prd9"}],
+        "qty": 5,
+        "unit": "box",
+        "unit_price": 24500,
+        "discount_pct": 10
+      }
+    },
+    {
+      "ref": "ol19",
+      "board": "order_lines",
+      "title": "Dissolved oxygen probe",
+      "values": {
+        "order": [{"$ref": "ox7"}],
+        "product": "DO-7",
+        "product_record": [{"$ref": "prd4"}],
+        "qty": 1,
+        "unit": "each",
+        "unit_price": 421000,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ol20",
+      "board": "order_lines",
+      "title": "Data cable, USB",
+      "values": {
+        "order": [{"$ref": "ox7"}],
+        "product": "CB-USB",
+        "product_record": [{"$ref": "prd13"}],
+        "qty": 5,
+        "unit": "each",
+        "unit_price": 3900,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "fx2",
+      "board": "fulfilments",
+      "title": "DN-9002 Juniper",
+      "values": {
+        "order": [{"$ref": "ox7"}],
+        "qty": 13,
+        "kind": "Shipment",
+        "dispatched_on": {"$date": -52},
+        "tracking": "DPD 1502 9364 32"
+      }
+    },
+    {
+      "ref": "ix1",
+      "board": "invoices",
+      "title": "INV-31001",
+      "values": {
+        "order": [{"$ref": "ox7"}],
+        "amount": 1766750,
+        "invoice_date": {"$date": -51},
+        "erp_invoice_no": "SI-31001",
+        "due_date": {"$date": -2},
+        "state": "open"
+      }
+    },
+    {
+      "ref": "ox8",
+      "board": "orders",
+      "title": "Q-2026-308: Kestrel Dairy",
+      "values": {
+        "owner": {"$who": "jo"},
+        "customer": "Kestrel Dairy",
+        "customer_record": [{"$ref": "cx1"}],
+        "quote_ref": "Q-2026-308",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 8726000,
+        "currency": "GBP",
+        "order_date": {"$date": -26},
+        "requested_date": {"$date": -19},
+        "status": "completed",
+        "confirmed_on": {"$date": -25},
+        "promised_date": {"$date": -11},
+        "delivered_on": {"$date": -12}
+      }
+    },
+    {
+      "ref": "ol21",
+      "board": "order_lines",
+      "title": "Filter papers (pack of 50)",
+      "values": {
+        "order": [{"$ref": "ox8"}],
+        "product": "FL-50",
+        "product_record": [{"$ref": "prd10"}],
+        "qty": 40,
+        "unit": "box",
+        "unit_price": 6900,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ol22",
+      "board": "order_lines",
+      "title": "Haematology analyser HA-5",
+      "values": {
+        "order": [{"$ref": "ox8"}],
+        "product": "HA-5",
+        "product_record": [{"$ref": "prd0"}],
+        "qty": 5,
+        "unit": "each",
+        "unit_price": 1690000,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "fx3",
+      "board": "fulfilments",
+      "title": "DN-9003 Kestrel",
+      "values": {
+        "order": [{"$ref": "ox8"}],
+        "qty": 45,
+        "kind": "Delivery",
+        "dispatched_on": {"$date": -19},
+        "tracking": "DPD 1502 3307 96"
+      }
+    },
+    {
+      "ref": "ix2",
+      "board": "invoices",
+      "title": "INV-31002",
+      "values": {
+        "order": [{"$ref": "ox8"}],
+        "amount": 8726000,
+        "invoice_date": {"$date": -12},
+        "erp_invoice_no": "SI-31002",
+        "due_date": {"$date": -2},
+        "state": "open"
+      }
+    },
+    {
+      "ref": "ox9",
+      "board": "orders",
+      "title": "Q-2026-309: Fernhill Vets",
+      "values": {
+        "owner": {"$who": "sal"},
+        "customer": "Fernhill Vets",
+        "customer_record": [{"$ref": "cx3"}],
+        "quote_ref": "Q-2026-309",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 9500,
+        "currency": "GBP",
+        "order_date": {"$date": -1},
+        "requested_date": {"$date": 17},
+        "status": "confirmed",
+        "confirmed_on": {"$date": 0},
+        "promised_date": {"$date": 9}
+      }
+    },
+    {
+      "ref": "ol23",
+      "board": "order_lines",
+      "title": "Installation and training",
+      "values": {
+        "order": [{"$ref": "ox9"}],
+        "product": "SVC-INST",
+        "product_record": [{"$ref": "prd15"}],
+        "qty": 1,
+        "unit": "hour",
+        "unit_price": 9500,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ox10",
+      "board": "orders",
+      "title": "Q-2026-310: Oakline Brewing",
+      "values": {
+        "owner": {"$who": "sal"},
+        "customer": "Oakline Brewing",
+        "customer_record": [{"$ref": "cx2"}],
+        "quote_ref": "Q-2026-310",
+        "path": "Pro-forma",
+        "payment_terms": "COD",
+        "total": 381725,
+        "currency": "GBP",
+        "order_date": {"$date": -14},
+        "requested_date": {"$date": -2},
+        "status": "confirmed",
+        "confirmed_on": {"$date": -13},
+        "promised_date": {"$date": 0}
+      }
+    },
+    {
+      "ref": "ol24",
+      "board": "order_lines",
+      "title": "Installation and training",
+      "values": {
+        "order": [{"$ref": "ox10"}],
+        "product": "SVC-INST",
+        "product_record": [{"$ref": "prd15"}],
+        "qty": 5,
+        "unit": "hour",
+        "unit_price": 9500,
+        "discount_pct": 5
+      }
+    },
+    {
+      "ref": "ol25",
+      "board": "order_lines",
+      "title": "Sample bottles (box of 100)",
+      "values": {
+        "order": [{"$ref": "ox10"}],
+        "product": "SB-100",
+        "product_record": [{"$ref": "prd3"}],
+        "qty": 20,
+        "unit": "box",
+        "unit_price": 18700,
+        "discount_pct": 10
+      }
+    },
+    {
+      "ref": "ox11",
+      "board": "orders",
+      "title": "Q-2026-311: Heron Environmental",
+      "values": {
+        "owner": {"$who": "jo"},
+        "customer": "Heron Environmental",
+        "customer_record": [{"$ref": "cx8"}],
+        "quote_ref": "Q-2026-311",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 138000,
+        "currency": "GBP",
+        "order_date": {"$date": -52},
+        "requested_date": {"$date": -43},
+        "status": "to_bill",
+        "confirmed_on": {"$date": -51},
+        "promised_date": {"$date": -43},
+        "delivered_on": {"$date": -37}
+      }
+    },
+    {
+      "ref": "ol26",
+      "board": "order_lines",
+      "title": "Filter papers (pack of 50)",
+      "values": {
+        "order": [{"$ref": "ox11"}],
+        "product": "FL-50",
+        "product_record": [{"$ref": "prd10"}],
+        "qty": 20,
+        "unit": "box",
+        "unit_price": 6900,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "fx4",
+      "board": "fulfilments",
+      "title": "DN-9004 Heron",
+      "values": {
+        "order": [{"$ref": "ox11"}],
+        "qty": 20,
+        "kind": "Delivery",
+        "dispatched_on": {"$date": -45},
+        "tracking": "DPD 1502 2647 45"
+      }
+    },
+    {
+      "ref": "ix3",
+      "board": "invoices",
+      "title": "INV-31003",
+      "values": {
+        "order": [{"$ref": "ox11"}],
+        "amount": 138000,
+        "invoice_date": {"$date": -43},
+        "erp_invoice_no": "SI-31003",
+        "due_date": {"$date": -2},
+        "state": "open"
+      }
+    },
+    {
+      "ref": "ox12",
+      "board": "orders",
+      "title": "Q-2026-312: Moorland Foods",
+      "values": {
+        "owner": {"$who": "sal"},
+        "customer": "Moorland Foods",
+        "customer_record": [{"$ref": "cx7"}],
+        "quote_ref": "Q-2026-312",
+        "path": "Pro-forma",
+        "payment_terms": "COD",
+        "total": 9119575,
+        "currency": "GBP",
+        "order_date": {"$date": -13},
+        "requested_date": {"$date": -2},
+        "status": "in_fulfilment",
+        "confirmed_on": {"$date": -12},
+        "promised_date": {"$date": -3}
+      }
+    },
+    {
+      "ref": "ol27",
+      "board": "order_lines",
+      "title": "Haematology analyser HA-5",
+      "values": {
+        "order": [{"$ref": "ox12"}],
+        "product": "HA-5",
+        "product_record": [{"$ref": "prd0"}],
+        "qty": 5,
+        "unit": "each",
+        "unit_price": 1690000,
+        "discount_pct": 5
+      }
+    },
+    {
+      "ref": "ol28",
+      "board": "order_lines",
+      "title": "Data cable, USB",
+      "values": {
+        "order": [{"$ref": "ox12"}],
+        "product": "CB-USB",
+        "product_record": [{"$ref": "prd13"}],
+        "qty": 10,
+        "unit": "each",
+        "unit_price": 3900,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ol29",
+      "board": "order_lines",
+      "title": "Installation and training",
+      "values": {
+        "order": [{"$ref": "ox12"}],
+        "product": "SVC-INST",
+        "product_record": [{"$ref": "prd15"}],
+        "qty": 3,
+        "unit": "hour",
+        "unit_price": 9500,
+        "discount_pct": 5
+      }
+    },
+    {
+      "ref": "ol30",
+      "board": "order_lines",
+      "title": "Lamp module, TM-30",
+      "values": {
+        "order": [{"$ref": "ox12"}],
+        "product": "LB-TM30",
+        "product_record": [{"$ref": "prd12"}],
+        "qty": 20,
+        "unit": "each",
+        "unit_price": 54000,
+        "discount_pct": 5
+      }
+    },
+    {
+      "ref": "fx5",
+      "board": "fulfilments",
+      "title": "DN-9005 Moorland",
+      "values": {
+        "order": [{"$ref": "ox12"}],
+        "qty": 38,
+        "kind": "Delivery",
+        "dispatched_on": {"$date": -3},
+        "tracking": "DPD 1502 5749 66"
+      }
+    },
+    {
+      "ref": "ox13",
+      "board": "orders",
+      "title": "Q-2026-313: Fernhill Vets",
+      "values": {
+        "owner": {"$who": "sal"},
+        "customer": "Fernhill Vets",
+        "customer_record": [{"$ref": "cx3"}],
+        "quote_ref": "Q-2026-313",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 963500,
+        "currency": "GBP",
+        "order_date": {"$date": -15},
+        "requested_date": {"$date": -5},
+        "status": "completed",
+        "confirmed_on": {"$date": -14},
+        "promised_date": {"$date": -4},
+        "delivered_on": {"$date": -5}
+      }
+    },
+    {
+      "ref": "ol31",
+      "board": "order_lines",
+      "title": "Installation and training",
+      "values": {
+        "order": [{"$ref": "ox13"}],
+        "product": "SVC-INST",
+        "product_record": [{"$ref": "prd15"}],
+        "qty": 1,
+        "unit": "hour",
+        "unit_price": 9500,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ol32",
+      "board": "order_lines",
+      "title": "Carry case, large",
+      "values": {
+        "order": [{"$ref": "ox13"}],
+        "product": "CS-L",
+        "product_record": [{"$ref": "prd14"}],
+        "qty": 40,
+        "unit": "each",
+        "unit_price": 18500,
+        "discount_pct": 10
+      }
+    },
+    {
+      "ref": "ol33",
+      "board": "order_lines",
+      "title": "Pump seal kit, HA-5",
+      "values": {
+        "order": [{"$ref": "ox13"}],
+        "product": "PS-HA5",
+        "product_record": [{"$ref": "prd11"}],
+        "qty": 10,
+        "unit": "kit",
+        "unit_price": 32000,
+        "discount_pct": 10
+      }
+    },
+    {
+      "ref": "fx6",
+      "board": "fulfilments",
+      "title": "DN-9006 Fernhill",
+      "values": {
+        "order": [{"$ref": "ox13"}],
+        "qty": 51,
+        "kind": "Shipment",
+        "dispatched_on": {"$date": -9},
+        "tracking": "DPD 1502 5790 69"
+      }
+    },
+    {
+      "ref": "ix4",
+      "board": "invoices",
+      "title": "INV-31004",
+      "values": {
+        "order": [{"$ref": "ox13"}],
+        "amount": 963500,
+        "invoice_date": {"$date": -7},
+        "erp_invoice_no": "SI-31004",
+        "due_date": {"$date": -2},
+        "state": "open"
+      }
+    },
+    {
+      "ref": "px4",
+      "board": "payments",
+      "title": "Payment for INV-31004",
+      "values": {
+        "invoice": [{"$ref": "ix4"}],
+        "amount": 963500,
+        "paid_on": {"$date": -1},
+        "method": "Bank transfer",
+        "reference": "REM-76708"
+      }
+    },
+    {
+      "ref": "ox14",
+      "board": "orders",
+      "title": "Q-2026-314: Copperleaf Labs",
+      "values": {
+        "owner": {"$who": "jo"},
+        "customer": "Copperleaf Labs",
+        "customer_record": [{"$ref": "cx5"}],
+        "quote_ref": "Q-2026-314",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 1720750,
+        "currency": "GBP",
+        "order_date": {"$date": -59},
+        "requested_date": {"$date": -44},
+        "status": "draft"
+      }
+    },
+    {
+      "ref": "ol34",
+      "board": "order_lines",
+      "title": "Installation and training",
+      "values": {
+        "order": [{"$ref": "ox14"}],
+        "product": "SVC-INST",
+        "product_record": [{"$ref": "prd15"}],
+        "qty": 5,
+        "unit": "hour",
+        "unit_price": 9500,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ol35",
+      "board": "order_lines",
+      "title": "Dissolved oxygen probe",
+      "values": {
+        "order": [{"$ref": "ox14"}],
+        "product": "DO-7",
+        "product_record": [{"$ref": "prd4"}],
+        "qty": 3,
+        "unit": "each",
+        "unit_price": 421000,
+        "discount_pct": 5
+      }
+    },
+    {
+      "ref": "ol36",
+      "board": "order_lines",
+      "title": "Carry case, large",
+      "values": {
+        "order": [{"$ref": "ox14"}],
+        "product": "CS-L",
+        "product_record": [{"$ref": "prd14"}],
+        "qty": 20,
+        "unit": "each",
+        "unit_price": 18500,
+        "discount_pct": 10
+      }
+    },
+    {
+      "ref": "ol37",
+      "board": "order_lines",
+      "title": "Data cable, USB",
+      "values": {
+        "order": [{"$ref": "ox14"}],
+        "product": "CB-USB",
+        "product_record": [{"$ref": "prd13"}],
+        "qty": 40,
+        "unit": "each",
+        "unit_price": 3900,
+        "discount_pct": 10
+      }
+    },
+    {
+      "ref": "ox15",
+      "board": "orders",
+      "title": "Q-2026-315: Kestrel Dairy",
+      "values": {
+        "owner": {"$who": "sal"},
+        "customer": "Kestrel Dairy",
+        "customer_record": [{"$ref": "cx1"}],
+        "quote_ref": "Q-2026-315",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 2823750,
+        "currency": "GBP",
+        "order_date": {"$date": -27},
+        "requested_date": {"$date": -15},
+        "status": "completed",
+        "confirmed_on": {"$date": -26},
+        "promised_date": {"$date": -9},
+        "delivered_on": {"$date": -19}
+      }
+    },
+    {
+      "ref": "ol38",
+      "board": "order_lines",
+      "title": "Fermentation monitor FM-1",
+      "values": {
+        "order": [{"$ref": "ox15"}],
+        "product": "FM-1",
+        "product_record": [{"$ref": "prd7"}],
+        "qty": 1,
+        "unit": "each",
+        "unit_price": 1515000,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ol39",
+      "board": "order_lines",
+      "title": "Carry case, large",
+      "values": {
+        "order": [{"$ref": "ox15"}],
+        "product": "CS-L",
+        "product_record": [{"$ref": "prd14"}],
+        "qty": 5,
+        "unit": "each",
+        "unit_price": 18500,
+        "discount_pct": 10
+      }
+    },
+    {
+      "ref": "ol40",
+      "board": "order_lines",
+      "title": "pH meter PH-2",
+      "values": {
+        "order": [{"$ref": "ox15"}],
+        "product": "PH-2",
+        "product_record": [{"$ref": "prd6"}],
+        "qty": 3,
+        "unit": "each",
+        "unit_price": 430000,
+        "discount_pct": 5
+      }
+    },
+    {
+      "ref": "fx7",
+      "board": "fulfilments",
+      "title": "DN-9007 Kestrel",
+      "values": {
+        "order": [{"$ref": "ox15"}],
+        "qty": 9,
+        "kind": "Delivery",
+        "dispatched_on": {"$date": -18},
+        "tracking": "DPD 1502 5700 94"
+      }
+    },
+    {
+      "ref": "ix5",
+      "board": "invoices",
+      "title": "INV-31005",
+      "values": {
+        "order": [{"$ref": "ox15"}],
+        "amount": 2823750,
+        "invoice_date": {"$date": -15},
+        "erp_invoice_no": "SI-31005",
+        "due_date": {"$date": -2},
+        "state": "open"
+      }
+    },
+    {
+      "ref": "px5",
+      "board": "payments",
+      "title": "Payment for INV-31005",
+      "values": {
+        "invoice": [{"$ref": "ix5"}],
+        "amount": 2823750,
+        "paid_on": {"$date": -1},
+        "method": "Direct debit",
+        "reference": "REM-48747"
+      }
+    },
+    {
+      "ref": "ox16",
+      "board": "orders",
+      "title": "Q-2026-316: Copperleaf Labs",
+      "values": {
+        "owner": {"$who": "sal"},
+        "customer": "Copperleaf Labs",
+        "customer_record": [{"$ref": "cx5"}],
+        "quote_ref": "Q-2026-316",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 17550,
+        "currency": "GBP",
+        "order_date": {"$date": -21},
+        "requested_date": {"$date": -9},
+        "status": "credit_check"
+      }
+    },
+    {
+      "ref": "ol41",
+      "board": "order_lines",
+      "title": "Data cable, USB",
+      "values": {
+        "order": [{"$ref": "ox16"}],
+        "product": "CB-USB",
+        "product_record": [{"$ref": "prd13"}],
+        "qty": 5,
+        "unit": "each",
+        "unit_price": 3900,
+        "discount_pct": 10
+      }
+    },
+    {
+      "ref": "ox17",
+      "board": "orders",
+      "title": "Q-2026-317: Kestrel Dairy",
+      "values": {
+        "owner": {"$who": "sal"},
+        "customer": "Kestrel Dairy",
+        "customer_record": [{"$ref": "cx1"}],
+        "quote_ref": "Q-2026-317",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 1926000,
+        "currency": "GBP",
+        "order_date": {"$date": -1},
+        "requested_date": {"$date": 7},
+        "status": "draft"
+      }
+    },
+    {
+      "ref": "ol42",
+      "board": "order_lines",
+      "title": "pH meter PH-2",
+      "values": {
+        "order": [{"$ref": "ox17"}],
+        "product": "PH-2",
+        "product_record": [{"$ref": "prd6"}],
+        "qty": 2,
+        "unit": "each",
+        "unit_price": 430000,
+        "discount_pct": 10
+      }
+    },
+    {
+      "ref": "ol43",
+      "board": "order_lines",
+      "title": "Pump seal kit, HA-5",
+      "values": {
+        "order": [{"$ref": "ox17"}],
+        "product": "PS-HA5",
+        "product_record": [{"$ref": "prd11"}],
+        "qty": 40,
+        "unit": "kit",
+        "unit_price": 32000,
+        "discount_pct": 10
+      }
+    },
+    {
+      "ref": "ox18",
+      "board": "orders",
+      "title": "Q-2026-318: Kestrel Dairy",
+      "values": {
+        "owner": {"$who": "jo"},
+        "customer": "Kestrel Dairy",
+        "customer_record": [{"$ref": "cx1"}],
+        "quote_ref": "Q-2026-318",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 3484000,
+        "currency": "GBP",
+        "order_date": {"$date": -6},
+        "requested_date": {"$date": 10},
+        "status": "completed",
+        "confirmed_on": {"$date": -5},
+        "promised_date": {"$date": 8},
+        "delivered_on": {"$date": -1}
+      }
+    },
+    {
+      "ref": "ol44",
+      "board": "order_lines",
+      "title": "Reagent pack (6 months)",
+      "values": {
+        "order": [{"$ref": "ox18"}],
+        "product": "HA-RP6",
+        "product_record": [{"$ref": "prd1"}],
+        "qty": 20,
+        "unit": "kit",
+        "unit_price": 98000,
+        "discount_pct": 10
+      }
+    },
+    {
+      "ref": "ol45",
+      "board": "order_lines",
+      "title": "Pump seal kit, HA-5",
+      "values": {
+        "order": [{"$ref": "ox18"}],
+        "product": "PS-HA5",
+        "product_record": [{"$ref": "prd11"}],
+        "qty": 20,
+        "unit": "kit",
+        "unit_price": 32000,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ol46",
+      "board": "order_lines",
+      "title": "Lamp module, TM-30",
+      "values": {
+        "order": [{"$ref": "ox18"}],
+        "product": "LB-TM30",
+        "product_record": [{"$ref": "prd12"}],
+        "qty": 20,
+        "unit": "each",
+        "unit_price": 54000,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "fx8",
+      "board": "fulfilments",
+      "title": "DN-9008 Kestrel",
+      "values": {
+        "order": [{"$ref": "ox18"}],
+        "qty": 60,
+        "kind": "Delivery",
+        "dispatched_on": {"$date": -2},
+        "tracking": "DPD 1502 4842 67"
+      }
+    },
+    {
+      "ref": "ix6",
+      "board": "invoices",
+      "title": "INV-31006",
+      "values": {
+        "order": [{"$ref": "ox18"}],
+        "amount": 3484000,
+        "invoice_date": {"$date": -1},
+        "erp_invoice_no": "SI-31006",
+        "due_date": {"$date": -2},
+        "state": "open"
+      }
+    },
+    {
+      "ref": "px6",
+      "board": "payments",
+      "title": "Payment for INV-31006",
+      "values": {
+        "invoice": [{"$ref": "ix6"}],
+        "amount": 3484000,
+        "paid_on": {"$date": -1},
+        "method": "Bank transfer",
+        "reference": "REM-39057"
+      }
+    },
+    {
+      "ref": "ox19",
+      "board": "orders",
+      "title": "Q-2026-319: Oakline Brewing",
+      "values": {
+        "owner": {"$who": "sal"},
+        "customer": "Oakline Brewing",
+        "customer_record": [{"$ref": "cx2"}],
+        "quote_ref": "Q-2026-319",
+        "path": "Pro-forma",
+        "payment_terms": "COD",
+        "total": 160000,
+        "currency": "GBP",
+        "order_date": {"$date": -23},
+        "requested_date": {"$date": -2},
+        "status": "completed",
+        "confirmed_on": {"$date": -22},
+        "promised_date": {"$date": -12},
+        "delivered_on": {"$date": -9}
+      }
+    },
+    {
+      "ref": "ol47",
+      "board": "order_lines",
+      "title": "Pump seal kit, HA-5",
+      "values": {
+        "order": [{"$ref": "ox19"}],
+        "product": "PS-HA5",
+        "product_record": [{"$ref": "prd11"}],
+        "qty": 5,
+        "unit": "kit",
+        "unit_price": 32000,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "fx9",
+      "board": "fulfilments",
+      "title": "DN-9009 Oakline",
+      "values": {
+        "order": [{"$ref": "ox19"}],
+        "qty": 5,
+        "kind": "Shipment",
+        "dispatched_on": {"$date": -18},
+        "tracking": "DPD 1502 8012 89"
+      }
+    },
+    {
+      "ref": "ix7",
+      "board": "invoices",
+      "title": "INV-31007",
+      "values": {
+        "order": [{"$ref": "ox19"}],
+        "amount": 160000,
+        "invoice_date": {"$date": -10},
+        "erp_invoice_no": "SI-31007",
+        "due_date": {"$date": -2},
+        "state": "open"
+      }
+    },
+    {
+      "ref": "px7",
+      "board": "payments",
+      "title": "Payment for INV-31007",
+      "values": {
+        "invoice": [{"$ref": "ix7"}],
+        "amount": 160000,
+        "paid_on": {"$date": -1},
+        "method": "Bank transfer",
+        "reference": "REM-36495"
+      }
+    },
+    {
+      "ref": "ox20",
+      "board": "orders",
+      "title": "Q-2026-320: Riverside Pathology",
+      "values": {
+        "owner": {"$who": "jo"},
+        "customer": "Riverside Pathology",
+        "customer_record": [{"$ref": "cx0"}],
+        "quote_ref": "Q-2026-320",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 3920000,
+        "currency": "GBP",
+        "order_date": {"$date": -3},
+        "requested_date": {"$date": 7},
+        "status": "draft"
+      }
+    },
+    {
+      "ref": "ol48",
+      "board": "order_lines",
+      "title": "Reagent pack (6 months)",
+      "values": {
+        "order": [{"$ref": "ox20"}],
+        "product": "HA-RP6",
+        "product_record": [{"$ref": "prd1"}],
+        "qty": 40,
+        "unit": "kit",
+        "unit_price": 98000,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ox21",
+      "board": "orders",
+      "title": "Q-2026-321: Fernhill Vets",
+      "values": {
+        "owner": {"$who": "jo"},
+        "customer": "Fernhill Vets",
+        "customer_record": [{"$ref": "cx3"}],
+        "quote_ref": "Q-2026-321",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 384500,
+        "currency": "GBP",
+        "order_date": {"$date": -9},
+        "requested_date": {"$date": 12},
+        "status": "completed",
+        "confirmed_on": {"$date": -8},
+        "promised_date": {"$date": -1},
+        "delivered_on": {"$date": -4}
+      }
+    },
+    {
+      "ref": "ol49",
+      "board": "order_lines",
+      "title": "Autoclave tape (24 rolls)",
+      "values": {
+        "order": [{"$ref": "ox21"}],
+        "product": "AT-24",
+        "product_record": [{"$ref": "prd8"}],
+        "qty": 5,
+        "unit": "box",
+        "unit_price": 38000,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ol50",
+      "board": "order_lines",
+      "title": "Centrifuge tubes (box of 500)",
+      "values": {
+        "order": [{"$ref": "ox21"}],
+        "product": "CT-500",
+        "product_record": [{"$ref": "prd5"}],
+        "qty": 5,
+        "unit": "box",
+        "unit_price": 38900,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "fx10",
+      "board": "fulfilments",
+      "title": "DN-9010 Fernhill",
+      "values": {
+        "order": [{"$ref": "ox21"}],
+        "qty": 10,
+        "kind": "Delivery",
+        "dispatched_on": {"$date": -1},
+        "tracking": "DPD 1502 1254 37"
+      }
+    },
+    {
+      "ref": "ix8",
+      "board": "invoices",
+      "title": "INV-31008",
+      "values": {
+        "order": [{"$ref": "ox21"}],
+        "amount": 384500,
+        "invoice_date": {"$date": -1},
+        "erp_invoice_no": "SI-31008",
+        "due_date": {"$date": -2},
+        "state": "open"
+      }
+    },
+    {
+      "ref": "px8",
+      "board": "payments",
+      "title": "Payment for INV-31008",
+      "values": {
+        "invoice": [{"$ref": "ix8"}],
+        "amount": 384500,
+        "paid_on": {"$date": -1},
+        "method": "Card",
+        "reference": "REM-96725"
+      }
+    },
+    {
+      "ref": "ox22",
+      "board": "orders",
+      "title": "Q-2026-322: Kestrel Dairy",
+      "values": {
+        "owner": {"$who": "sal"},
+        "customer": "Kestrel Dairy",
+        "customer_record": [{"$ref": "cx1"}],
+        "quote_ref": "Q-2026-322",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 9312600,
+        "currency": "GBP",
+        "order_date": {"$date": -51},
+        "requested_date": {"$date": -33},
+        "status": "cancelled"
+      }
+    },
+    {
+      "ref": "ol51",
+      "board": "order_lines",
+      "title": "Pump seal kit, HA-5",
+      "values": {
+        "order": [{"$ref": "ox22"}],
+        "product": "PS-HA5",
+        "product_record": [{"$ref": "prd11"}],
+        "qty": 5,
+        "unit": "kit",
+        "unit_price": 32000,
+        "discount_pct": 5
+      }
+    },
+    {
+      "ref": "ol52",
+      "board": "order_lines",
+      "title": "Haematology analyser HA-5",
+      "values": {
+        "order": [{"$ref": "ox22"}],
+        "product": "HA-5",
+        "product_record": [{"$ref": "prd0"}],
+        "qty": 5,
+        "unit": "each",
+        "unit_price": 1690000,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ol53",
+      "board": "order_lines",
+      "title": "Sample bottles (box of 100)",
+      "values": {
+        "order": [{"$ref": "ox22"}],
+        "product": "SB-100",
+        "product_record": [{"$ref": "prd3"}],
+        "qty": 40,
+        "unit": "box",
+        "unit_price": 18700,
+        "discount_pct": 5
+      }
+    },
+    {
+      "ref": "ox23",
+      "board": "orders",
+      "title": "Q-2026-323: Fernhill Vets",
+      "values": {
+        "owner": {"$who": "sal"},
+        "customer": "Fernhill Vets",
+        "customer_record": [{"$ref": "cx3"}],
+        "quote_ref": "Q-2026-323",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 1690000,
+        "currency": "GBP",
+        "order_date": {"$date": -2},
+        "requested_date": {"$date": 16},
+        "status": "credit_check"
+      }
+    },
+    {
+      "ref": "ol54",
+      "board": "order_lines",
+      "title": "Haematology analyser HA-5",
+      "values": {
+        "order": [{"$ref": "ox23"}],
+        "product": "HA-5",
+        "product_record": [{"$ref": "prd0"}],
+        "qty": 1,
+        "unit": "each",
+        "unit_price": 1690000,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ox24",
+      "board": "orders",
+      "title": "Q-2026-324: Kestrel Dairy",
+      "values": {
+        "owner": {"$who": "sal"},
+        "customer": "Kestrel Dairy",
+        "customer_record": [{"$ref": "cx1"}],
+        "quote_ref": "Q-2026-324",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 676550,
+        "currency": "GBP",
+        "order_date": {"$date": -59},
+        "requested_date": {"$date": -52},
+        "status": "completed",
+        "confirmed_on": {"$date": -58},
+        "promised_date": {"$date": -52},
+        "delivered_on": {"$date": -45}
+      }
+    },
+    {
+      "ref": "ol55",
+      "board": "order_lines",
+      "title": "Probe buffer solution (12)",
+      "values": {
+        "order": [{"$ref": "ox24"}],
+        "product": "PB-12",
+        "product_record": [{"$ref": "prd9"}],
+        "qty": 20,
+        "unit": "box",
+        "unit_price": 24500,
+        "discount_pct": 5
+      }
+    },
+    {
+      "ref": "ol56",
+      "board": "order_lines",
+      "title": "Installation and training",
+      "values": {
+        "order": [{"$ref": "ox24"}],
+        "product": "SVC-INST",
+        "product_record": [{"$ref": "prd15"}],
+        "qty": 5,
+        "unit": "hour",
+        "unit_price": 9500,
+        "discount_pct": 10
+      }
+    },
+    {
+      "ref": "ol57",
+      "board": "order_lines",
+      "title": "Sample bottles (box of 100)",
+      "values": {
+        "order": [{"$ref": "ox24"}],
+        "product": "SB-100",
+        "product_record": [{"$ref": "prd3"}],
+        "qty": 10,
+        "unit": "box",
+        "unit_price": 18700,
+        "discount_pct": 10
+      }
+    },
+    {
+      "ref": "fx11",
+      "board": "fulfilments",
+      "title": "DN-9011 Kestrel",
+      "values": {
+        "order": [{"$ref": "ox24"}],
+        "qty": 35,
+        "kind": "Shipment",
+        "dispatched_on": {"$date": -51},
+        "tracking": "DPD 1502 6283 80"
+      }
+    },
+    {
+      "ref": "ix9",
+      "board": "invoices",
+      "title": "INV-31009",
+      "values": {
+        "order": [{"$ref": "ox24"}],
+        "amount": 676550,
+        "invoice_date": {"$date": -50},
+        "erp_invoice_no": "SI-31009",
+        "due_date": {"$date": -2},
+        "state": "open"
+      }
+    },
+    {
+      "ref": "ox25",
+      "board": "orders",
+      "title": "Q-2026-325: Saltmarsh Water",
+      "values": {
+        "owner": {"$who": "sal"},
+        "customer": "Saltmarsh Water",
+        "customer_record": [{"$ref": "cx4"}],
+        "quote_ref": "Q-2026-325",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 1469100,
+        "currency": "GBP",
+        "order_date": {"$date": -24},
+        "requested_date": {"$date": -10},
+        "status": "completed",
+        "confirmed_on": {"$date": -23},
+        "promised_date": {"$date": -10},
+        "delivered_on": {"$date": -17}
+      }
+    },
+    {
+      "ref": "ol58",
+      "board": "order_lines",
+      "title": "Sample bottles (box of 100)",
+      "values": {
+        "order": [{"$ref": "ox25"}],
+        "product": "SB-100",
+        "product_record": [{"$ref": "prd3"}],
+        "qty": 20,
+        "unit": "box",
+        "unit_price": 18700,
+        "discount_pct": 10
+      }
+    },
+    {
+      "ref": "ol59",
+      "board": "order_lines",
+      "title": "Carry case, large",
+      "values": {
+        "order": [{"$ref": "ox25"}],
+        "product": "CS-L",
+        "product_record": [{"$ref": "prd14"}],
+        "qty": 20,
+        "unit": "each",
+        "unit_price": 18500,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ol60",
+      "board": "order_lines",
+      "title": "Probe buffer solution (12)",
+      "values": {
+        "order": [{"$ref": "ox25"}],
+        "product": "PB-12",
+        "product_record": [{"$ref": "prd9"}],
+        "qty": 5,
+        "unit": "box",
+        "unit_price": 24500,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ol61",
+      "board": "order_lines",
+      "title": "Turbidity meter TM-30",
+      "values": {
+        "order": [{"$ref": "ox25"}],
+        "product": "TM-30",
+        "product_record": [{"$ref": "prd2"}],
+        "qty": 1,
+        "unit": "each",
+        "unit_price": 640000,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "fx12",
+      "board": "fulfilments",
+      "title": "DN-9012 Saltmarsh",
+      "values": {
+        "order": [{"$ref": "ox25"}],
+        "qty": 46,
+        "kind": "Shipment",
+        "dispatched_on": {"$date": -14},
+        "tracking": "DPD 1502 6322 38"
+      }
+    },
+    {
+      "ref": "ix10",
+      "board": "invoices",
+      "title": "INV-31010",
+      "values": {
+        "order": [{"$ref": "ox25"}],
+        "amount": 1469100,
+        "invoice_date": {"$date": -16},
+        "erp_invoice_no": "SI-31010",
+        "due_date": {"$date": -2},
+        "state": "open"
+      }
+    },
+    {
+      "ref": "px10",
+      "board": "payments",
+      "title": "Payment for INV-31010",
+      "values": {
+        "invoice": [{"$ref": "ix10"}],
+        "amount": 1469100,
+        "paid_on": {"$date": -1},
+        "method": "Bank transfer",
+        "reference": "REM-22927"
+      }
+    },
+    {
+      "ref": "ox26",
+      "board": "orders",
+      "title": "Q-2026-326: Riverside Pathology",
+      "values": {
+        "owner": {"$who": "sal"},
+        "customer": "Riverside Pathology",
+        "customer_record": [{"$ref": "cx0"}],
+        "quote_ref": "Q-2026-326",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 1698250,
+        "currency": "GBP",
+        "order_date": {"$date": -21},
+        "requested_date": {"$date": -12},
+        "status": "to_bill",
+        "confirmed_on": {"$date": -20},
+        "promised_date": {"$date": -7},
+        "delivered_on": {"$date": -16}
+      }
+    },
+    {
+      "ref": "ol62",
+      "board": "order_lines",
+      "title": "Probe buffer solution (12)",
+      "values": {
+        "order": [{"$ref": "ox26"}],
+        "product": "PB-12",
+        "product_record": [{"$ref": "prd9"}],
+        "qty": 5,
+        "unit": "box",
+        "unit_price": 24500,
+        "discount_pct": 10
+      }
+    },
+    {
+      "ref": "ol63",
+      "board": "order_lines",
+      "title": "Pump seal kit, HA-5",
+      "values": {
+        "order": [{"$ref": "ox26"}],
+        "product": "PS-HA5",
+        "product_record": [{"$ref": "prd11"}],
+        "qty": 20,
+        "unit": "kit",
+        "unit_price": 32000,
+        "discount_pct": 5
+      }
+    },
+    {
+      "ref": "ol64",
+      "board": "order_lines",
+      "title": "Reagent pack (6 months)",
+      "values": {
+        "order": [{"$ref": "ox26"}],
+        "product": "HA-RP6",
+        "product_record": [{"$ref": "prd1"}],
+        "qty": 10,
+        "unit": "kit",
+        "unit_price": 98000,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "fx13",
+      "board": "fulfilments",
+      "title": "DN-9013 Riverside",
+      "values": {
+        "order": [{"$ref": "ox26"}],
+        "qty": 35,
+        "kind": "Shipment",
+        "dispatched_on": {"$date": -16},
+        "tracking": "DPD 1502 7699 62"
+      }
+    },
+    {
+      "ref": "ix11",
+      "board": "invoices",
+      "title": "INV-31011",
+      "values": {
+        "order": [{"$ref": "ox26"}],
+        "amount": 1698250,
+        "invoice_date": {"$date": -2},
+        "erp_invoice_no": "SI-31011",
+        "due_date": {"$date": -2},
+        "state": "open"
+      }
+    },
+    {
+      "ref": "ox27",
+      "board": "orders",
+      "title": "Q-2026-327: Larkspur Hospital Trust",
+      "values": {
+        "owner": {"$who": "sal"},
+        "customer": "Larkspur Hospital Trust",
+        "customer_record": [{"$ref": "cx9"}],
+        "quote_ref": "Q-2026-327",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 3676000,
+        "currency": "GBP",
+        "order_date": {"$date": -51},
+        "requested_date": {"$date": -43},
+        "status": "confirmed",
+        "confirmed_on": {"$date": -50},
+        "promised_date": {"$date": -35}
+      }
+    },
+    {
+      "ref": "ol65",
+      "board": "order_lines",
+      "title": "Autoclave tape (24 rolls)",
+      "values": {
+        "order": [{"$ref": "ox27"}],
+        "product": "AT-24",
+        "product_record": [{"$ref": "prd8"}],
+        "qty": 10,
+        "unit": "box",
+        "unit_price": 38000,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ol66",
+      "board": "order_lines",
+      "title": "Pump seal kit, HA-5",
+      "values": {
+        "order": [{"$ref": "ox27"}],
+        "product": "PS-HA5",
+        "product_record": [{"$ref": "prd11"}],
+        "qty": 40,
+        "unit": "kit",
+        "unit_price": 32000,
+        "discount_pct": 10
+      }
+    },
+    {
+      "ref": "ol67",
+      "board": "order_lines",
+      "title": "Data cable, USB",
+      "values": {
+        "order": [{"$ref": "ox27"}],
+        "product": "CB-USB",
+        "product_record": [{"$ref": "prd13"}],
+        "qty": 10,
+        "unit": "each",
+        "unit_price": 3900,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ol68",
+      "board": "order_lines",
+      "title": "Dissolved oxygen probe",
+      "values": {
+        "order": [{"$ref": "ox27"}],
+        "product": "DO-7",
+        "product_record": [{"$ref": "prd4"}],
+        "qty": 5,
+        "unit": "each",
+        "unit_price": 421000,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ox28",
+      "board": "orders",
+      "title": "Q-2026-328: Larkspur Hospital Trust",
+      "values": {
+        "owner": {"$who": "jo"},
+        "customer": "Larkspur Hospital Trust",
+        "customer_record": [{"$ref": "cx9"}],
+        "quote_ref": "Q-2026-328",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 860000,
+        "currency": "GBP",
+        "order_date": {"$date": -50},
+        "requested_date": {"$date": -38},
+        "status": "draft"
+      }
+    },
+    {
+      "ref": "ol69",
+      "board": "order_lines",
+      "title": "pH meter PH-2",
+      "values": {
+        "order": [{"$ref": "ox28"}],
+        "product": "PH-2",
+        "product_record": [{"$ref": "prd6"}],
+        "qty": 2,
+        "unit": "each",
+        "unit_price": 430000,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ox29",
+      "board": "orders",
+      "title": "Q-2026-329: Heron Environmental",
+      "values": {
+        "owner": {"$who": "jo"},
+        "customer": "Heron Environmental",
+        "customer_record": [{"$ref": "cx8"}],
+        "quote_ref": "Q-2026-329",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 4387100,
+        "currency": "GBP",
+        "order_date": {"$date": -48},
+        "requested_date": {"$date": -36},
+        "status": "completed",
+        "confirmed_on": {"$date": -47},
+        "promised_date": {"$date": -36},
+        "delivered_on": {"$date": -43}
+      }
+    },
+    {
+      "ref": "ol70",
+      "board": "order_lines",
+      "title": "Sample bottles (box of 100)",
+      "values": {
+        "order": [{"$ref": "ox29"}],
+        "product": "SB-100",
+        "product_record": [{"$ref": "prd3"}],
+        "qty": 40,
+        "unit": "box",
+        "unit_price": 18700,
+        "discount_pct": 5
+      }
+    },
+    {
+      "ref": "ol71",
+      "board": "order_lines",
+      "title": "Reagent pack (6 months)",
+      "values": {
+        "order": [{"$ref": "ox29"}],
+        "product": "HA-RP6",
+        "product_record": [{"$ref": "prd1"}],
+        "qty": 5,
+        "unit": "kit",
+        "unit_price": 98000,
+        "discount_pct": 5
+      }
+    },
+    {
+      "ref": "ol72",
+      "board": "order_lines",
+      "title": "Haematology analyser HA-5",
+      "values": {
+        "order": [{"$ref": "ox29"}],
+        "product": "HA-5",
+        "product_record": [{"$ref": "prd0"}],
+        "qty": 2,
+        "unit": "each",
+        "unit_price": 1690000,
+        "discount_pct": 5
+      }
+    },
+    {
+      "ref": "fx14",
+      "board": "fulfilments",
+      "title": "DN-9014 Heron",
+      "values": {
+        "order": [{"$ref": "ox29"}],
+        "qty": 47,
+        "kind": "Shipment",
+        "dispatched_on": {"$date": -38},
+        "tracking": "DPD 1502 6324 50"
+      }
+    },
+    {
+      "ref": "ix12",
+      "board": "invoices",
+      "title": "INV-31012",
+      "values": {
+        "order": [{"$ref": "ox29"}],
+        "amount": 4387100,
+        "invoice_date": {"$date": -32},
+        "erp_invoice_no": "SI-31012",
+        "due_date": {"$date": -2},
+        "state": "open"
+      }
+    },
+    {
+      "ref": "ox30",
+      "board": "orders",
+      "title": "Q-2026-330: Riverside Pathology",
+      "values": {
+        "owner": {"$who": "sal"},
+        "customer": "Riverside Pathology",
+        "customer_record": [{"$ref": "cx0"}],
+        "quote_ref": "Q-2026-330",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 5758950,
+        "currency": "GBP",
+        "order_date": {"$date": -52},
+        "requested_date": {"$date": -38},
+        "status": "completed",
+        "confirmed_on": {"$date": -51},
+        "promised_date": {"$date": -34},
+        "delivered_on": {"$date": -40}
+      }
+    },
+    {
+      "ref": "ol73",
+      "board": "order_lines",
+      "title": "Reagent pack (6 months)",
+      "values": {
+        "order": [{"$ref": "ox30"}],
+        "product": "HA-RP6",
+        "product_record": [{"$ref": "prd1"}],
+        "qty": 20,
+        "unit": "kit",
+        "unit_price": 98000,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ol74",
+      "board": "order_lines",
+      "title": "Dissolved oxygen probe",
+      "values": {
+        "order": [{"$ref": "ox30"}],
+        "product": "DO-7",
+        "product_record": [{"$ref": "prd4"}],
+        "qty": 1,
+        "unit": "each",
+        "unit_price": 421000,
+        "discount_pct": 5
+      }
+    },
+    {
+      "ref": "ol75",
+      "board": "order_lines",
+      "title": "Haematology analyser HA-5",
+      "values": {
+        "order": [{"$ref": "ox30"}],
+        "product": "HA-5",
+        "product_record": [{"$ref": "prd0"}],
+        "qty": 2,
+        "unit": "each",
+        "unit_price": 1690000,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ol76",
+      "board": "order_lines",
+      "title": "Installation and training",
+      "values": {
+        "order": [{"$ref": "ox30"}],
+        "product": "SVC-INST",
+        "product_record": [{"$ref": "prd15"}],
+        "qty": 2,
+        "unit": "hour",
+        "unit_price": 9500,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "fx15",
+      "board": "fulfilments",
+      "title": "DN-9015 Riverside",
+      "values": {
+        "order": [{"$ref": "ox30"}],
+        "qty": 25,
+        "kind": "Shipment",
+        "dispatched_on": {"$date": -40},
+        "tracking": "DPD 1502 5500 76"
+      }
+    },
+    {
+      "ref": "ix13",
+      "board": "invoices",
+      "title": "INV-31013",
+      "values": {
+        "order": [{"$ref": "ox30"}],
+        "amount": 5758950,
+        "invoice_date": {"$date": -34},
+        "erp_invoice_no": "SI-31013",
+        "due_date": {"$date": -2},
+        "state": "open"
+      }
+    },
+    {
+      "ref": "px13",
+      "board": "payments",
+      "title": "Payment for INV-31013",
+      "values": {
+        "invoice": [{"$ref": "ix13"}],
+        "amount": 5758950,
+        "paid_on": {"$date": -16},
+        "method": "Bank transfer",
+        "reference": "REM-26640"
+      }
+    },
+    {
+      "ref": "ox31",
+      "board": "orders",
+      "title": "Q-2026-331: Heron Environmental",
+      "values": {
+        "owner": {"$who": "sal"},
+        "customer": "Heron Environmental",
+        "customer_record": [{"$ref": "cx8"}],
+        "quote_ref": "Q-2026-331",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 381200,
+        "currency": "GBP",
+        "order_date": {"$date": -52},
+        "requested_date": {"$date": -34},
+        "status": "completed",
+        "confirmed_on": {"$date": -51},
+        "promised_date": {"$date": -35},
+        "delivered_on": {"$date": -47}
+      }
+    },
+    {
+      "ref": "ol77",
+      "board": "order_lines",
+      "title": "Data cable, USB",
+      "values": {
+        "order": [{"$ref": "ox31"}],
+        "product": "CB-USB",
+        "product_record": [{"$ref": "prd13"}],
+        "qty": 20,
+        "unit": "each",
+        "unit_price": 3900,
+        "discount_pct": 5
+      }
+    },
+    {
+      "ref": "ol78",
+      "board": "order_lines",
+      "title": "Filter papers (pack of 50)",
+      "values": {
+        "order": [{"$ref": "ox31"}],
+        "product": "FL-50",
+        "product_record": [{"$ref": "prd10"}],
+        "qty": 10,
+        "unit": "box",
+        "unit_price": 6900,
+        "discount_pct": 10
+      }
+    },
+    {
+      "ref": "ol79",
+      "board": "order_lines",
+      "title": "Probe buffer solution (12)",
+      "values": {
+        "order": [{"$ref": "ox31"}],
+        "product": "PB-12",
+        "product_record": [{"$ref": "prd9"}],
+        "qty": 10,
+        "unit": "box",
+        "unit_price": 24500,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "fx16",
+      "board": "fulfilments",
+      "title": "DN-9016 Heron",
+      "values": {
+        "order": [{"$ref": "ox31"}],
+        "qty": 40,
+        "kind": "Delivery",
+        "dispatched_on": {"$date": -41},
+        "tracking": "DPD 1502 4874 50"
+      }
+    },
+    {
+      "ref": "ix14",
+      "board": "invoices",
+      "title": "INV-31014",
+      "values": {
+        "order": [{"$ref": "ox31"}],
+        "amount": 381200,
+        "invoice_date": {"$date": -37},
+        "erp_invoice_no": "SI-31014",
+        "due_date": {"$date": -2},
+        "state": "open"
+      }
+    },
+    {
+      "ref": "px14",
+      "board": "payments",
+      "title": "Payment for INV-31014",
+      "values": {
+        "invoice": [{"$ref": "ix14"}],
+        "amount": 381200,
+        "paid_on": {"$date": -23},
+        "method": "Direct debit",
+        "reference": "REM-61621"
+      }
+    },
+    {
+      "ref": "ox32",
+      "board": "orders",
+      "title": "Q-2026-332: Fernhill Vets",
+      "values": {
+        "owner": {"$who": "sal"},
+        "customer": "Fernhill Vets",
+        "customer_record": [{"$ref": "cx3"}],
+        "quote_ref": "Q-2026-332",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 2287600,
+        "currency": "GBP",
+        "order_date": {"$date": -21},
+        "requested_date": {"$date": -4},
+        "status": "completed",
+        "confirmed_on": {"$date": -20},
+        "promised_date": {"$date": -7},
+        "delivered_on": {"$date": -6}
+      }
+    },
+    {
+      "ref": "ol80",
+      "board": "order_lines",
+      "title": "Data cable, USB",
+      "values": {
+        "order": [{"$ref": "ox32"}],
+        "product": "CB-USB",
+        "product_record": [{"$ref": "prd13"}],
+        "qty": 10,
+        "unit": "each",
+        "unit_price": 3900,
+        "discount_pct": 10
+      }
+    },
+    {
+      "ref": "ol81",
+      "board": "order_lines",
+      "title": "Lamp module, TM-30",
+      "values": {
+        "order": [{"$ref": "ox32"}],
+        "product": "LB-TM30",
+        "product_record": [{"$ref": "prd12"}],
+        "qty": 40,
+        "unit": "each",
+        "unit_price": 54000,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ol82",
+      "board": "order_lines",
+      "title": "Carry case, large",
+      "values": {
+        "order": [{"$ref": "ox32"}],
+        "product": "CS-L",
+        "product_record": [{"$ref": "prd14"}],
+        "qty": 5,
+        "unit": "each",
+        "unit_price": 18500,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "fx17",
+      "board": "fulfilments",
+      "title": "DN-9017 Fernhill",
+      "values": {
+        "order": [{"$ref": "ox32"}],
+        "qty": 55,
+        "kind": "Shipment",
+        "dispatched_on": {"$date": -11},
+        "tracking": "DPD 1502 3603 95"
+      }
+    },
+    {
+      "ref": "ix15",
+      "board": "invoices",
+      "title": "INV-31015",
+      "values": {
+        "order": [{"$ref": "ox32"}],
+        "amount": 2287600,
+        "invoice_date": {"$date": -11},
+        "erp_invoice_no": "SI-31015",
+        "due_date": {"$date": -2},
+        "state": "open"
+      }
+    },
+    {
+      "ref": "px15",
+      "board": "payments",
+      "title": "Payment for INV-31015",
+      "values": {
+        "invoice": [{"$ref": "ix15"}],
+        "amount": 2287600,
+        "paid_on": {"$date": -1},
+        "method": "Bank transfer",
+        "reference": "REM-17361"
+      }
+    },
+    {
+      "ref": "ox33",
+      "board": "orders",
+      "title": "Q-2026-333: Fernhill Vets",
+      "values": {
+        "owner": {"$who": "sal"},
+        "customer": "Fernhill Vets",
+        "customer_record": [{"$ref": "cx3"}],
+        "quote_ref": "Q-2026-333",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 1584500,
+        "currency": "GBP",
+        "order_date": {"$date": -6},
+        "requested_date": {"$date": 2},
+        "status": "in_fulfilment",
+        "confirmed_on": {"$date": -5},
+        "promised_date": {"$date": 4}
+      }
+    },
+    {
+      "ref": "ol83",
+      "board": "order_lines",
+      "title": "Installation and training",
+      "values": {
+        "order": [{"$ref": "ox33"}],
+        "product": "SVC-INST",
+        "product_record": [{"$ref": "prd15"}],
+        "qty": 3,
+        "unit": "hour",
+        "unit_price": 9500,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ol84",
+      "board": "order_lines",
+      "title": "Centrifuge tubes (box of 500)",
+      "values": {
+        "order": [{"$ref": "ox33"}],
+        "product": "CT-500",
+        "product_record": [{"$ref": "prd5"}],
+        "qty": 40,
+        "unit": "box",
+        "unit_price": 38900,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "fx18",
+      "board": "fulfilments",
+      "title": "DN-9018 Fernhill",
+      "values": {
+        "order": [{"$ref": "ox33"}],
+        "qty": 43,
+        "kind": "Shipment",
+        "dispatched_on": {"$date": -1},
+        "tracking": "DPD 1502 4455 45"
+      }
+    },
+    {
+      "ref": "ox34",
+      "board": "orders",
+      "title": "Q-2026-334: Larkspur Hospital Trust",
+      "values": {
+        "owner": {"$who": "sal"},
+        "customer": "Larkspur Hospital Trust",
+        "customer_record": [{"$ref": "cx9"}],
+        "quote_ref": "Q-2026-334",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 2217500,
+        "currency": "GBP",
+        "order_date": {"$date": -42},
+        "requested_date": {"$date": -30},
+        "status": "on_hold",
+        "confirmed_on": {"$date": -41},
+        "promised_date": {"$date": -32},
+        "hold_reason": "Stock"
+      }
+    },
+    {
+      "ref": "ol85",
+      "board": "order_lines",
+      "title": "Reagent pack (6 months)",
+      "values": {
+        "order": [{"$ref": "ox34"}],
+        "product": "HA-RP6",
+        "product_record": [{"$ref": "prd1"}],
+        "qty": 20,
+        "unit": "kit",
+        "unit_price": 98000,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ol86",
+      "board": "order_lines",
+      "title": "Data cable, USB",
+      "values": {
+        "order": [{"$ref": "ox34"}],
+        "product": "CB-USB",
+        "product_record": [{"$ref": "prd13"}],
+        "qty": 10,
+        "unit": "each",
+        "unit_price": 3900,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ol87",
+      "board": "order_lines",
+      "title": "Installation and training",
+      "values": {
+        "order": [{"$ref": "ox34"}],
+        "product": "SVC-INST",
+        "product_record": [{"$ref": "prd15"}],
+        "qty": 3,
+        "unit": "hour",
+        "unit_price": 9500,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ol88",
+      "board": "order_lines",
+      "title": "Autoclave tape (24 rolls)",
+      "values": {
+        "order": [{"$ref": "ox34"}],
+        "product": "AT-24",
+        "product_record": [{"$ref": "prd8"}],
+        "qty": 5,
+        "unit": "box",
+        "unit_price": 38000,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ox35",
+      "board": "orders",
+      "title": "Q-2026-335: Heron Environmental",
+      "values": {
+        "owner": {"$who": "jo"},
+        "customer": "Heron Environmental",
+        "customer_record": [{"$ref": "cx8"}],
+        "quote_ref": "Q-2026-335",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 2349000,
+        "currency": "GBP",
+        "order_date": {"$date": -45},
+        "requested_date": {"$date": -37},
+        "status": "in_fulfilment",
+        "confirmed_on": {"$date": -44},
+        "promised_date": {"$date": -30}
+      }
+    },
+    {
+      "ref": "ol89",
+      "board": "order_lines",
+      "title": "Centrifuge tubes (box of 500)",
+      "values": {
+        "order": [{"$ref": "ox35"}],
+        "product": "CT-500",
+        "product_record": [{"$ref": "prd5"}],
+        "qty": 10,
+        "unit": "box",
+        "unit_price": 38900,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ol90",
+      "board": "order_lines",
+      "title": "Reagent pack (6 months)",
+      "values": {
+        "order": [{"$ref": "ox35"}],
+        "product": "HA-RP6",
+        "product_record": [{"$ref": "prd1"}],
+        "qty": 20,
+        "unit": "kit",
+        "unit_price": 98000,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "fx19",
+      "board": "fulfilments",
+      "title": "DN-9019 Heron",
+      "values": {
+        "order": [{"$ref": "ox35"}],
+        "qty": 30,
+        "kind": "Shipment",
+        "dispatched_on": {"$date": -37},
+        "tracking": "DPD 1502 8839 65"
+      }
+    },
+    {
+      "ref": "ox36",
+      "board": "orders",
+      "title": "Q-2026-336: Copperleaf Labs",
+      "values": {
+        "owner": {"$who": "sal"},
+        "customer": "Copperleaf Labs",
+        "customer_record": [{"$ref": "cx5"}],
+        "quote_ref": "Q-2026-336",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 3724000,
+        "currency": "GBP",
+        "order_date": {"$date": -44},
+        "requested_date": {"$date": -25},
+        "status": "confirmed",
+        "confirmed_on": {"$date": -43},
+        "promised_date": {"$date": -35}
+      }
+    },
+    {
+      "ref": "ol91",
+      "board": "order_lines",
+      "title": "Reagent pack (6 months)",
+      "values": {
+        "order": [{"$ref": "ox36"}],
+        "product": "HA-RP6",
+        "product_record": [{"$ref": "prd1"}],
+        "qty": 40,
+        "unit": "kit",
+        "unit_price": 98000,
+        "discount_pct": 5
+      }
+    },
+    {
+      "ref": "ox37",
+      "board": "orders",
+      "title": "Q-2026-337: Moorland Foods",
+      "values": {
+        "owner": {"$who": "sal"},
+        "customer": "Moorland Foods",
+        "customer_record": [{"$ref": "cx7"}],
+        "quote_ref": "Q-2026-337",
+        "path": "Pro-forma",
+        "payment_terms": "COD",
+        "total": 1342100,
+        "currency": "GBP",
+        "order_date": {"$date": -11},
+        "requested_date": {"$date": -4},
+        "status": "in_fulfilment",
+        "confirmed_on": {"$date": -10},
+        "promised_date": {"$date": 1}
+      }
+    },
+    {
+      "ref": "ol92",
+      "board": "order_lines",
+      "title": "Pump seal kit, HA-5",
+      "values": {
+        "order": [{"$ref": "ox37"}],
+        "product": "PS-HA5",
+        "product_record": [{"$ref": "prd11"}],
+        "qty": 40,
+        "unit": "kit",
+        "unit_price": 32000,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ol93",
+      "board": "order_lines",
+      "title": "Filter papers (pack of 50)",
+      "values": {
+        "order": [{"$ref": "ox37"}],
+        "product": "FL-50",
+        "product_record": [{"$ref": "prd10"}],
+        "qty": 10,
+        "unit": "box",
+        "unit_price": 6900,
+        "discount_pct": 10
+      }
+    },
+    {
+      "ref": "fx20",
+      "board": "fulfilments",
+      "title": "DN-9020 Moorland",
+      "values": {
+        "order": [{"$ref": "ox37"}],
+        "qty": 50,
+        "kind": "Delivery",
+        "dispatched_on": {"$date": -4},
+        "tracking": "DPD 1502 1288 43"
+      }
+    },
+    {
+      "ref": "ox38",
+      "board": "orders",
+      "title": "Q-2026-338: Moorland Foods",
+      "values": {
+        "owner": {"$who": "sal"},
+        "customer": "Moorland Foods",
+        "customer_record": [{"$ref": "cx7"}],
+        "quote_ref": "Q-2026-338",
+        "path": "Pro-forma",
+        "payment_terms": "COD",
+        "total": 2754375,
+        "currency": "GBP",
+        "order_date": {"$date": -57},
+        "requested_date": {"$date": -37},
+        "status": "completed",
+        "confirmed_on": {"$date": -56},
+        "promised_date": {"$date": -50},
+        "delivered_on": {"$date": -52}
+      }
+    },
+    {
+      "ref": "ol94",
+      "board": "order_lines",
+      "title": "Haematology analyser HA-5",
+      "values": {
+        "order": [{"$ref": "ox38"}],
+        "product": "HA-5",
+        "product_record": [{"$ref": "prd0"}],
+        "qty": 1,
+        "unit": "each",
+        "unit_price": 1690000,
+        "discount_pct": 5
+      }
+    },
+    {
+      "ref": "ol95",
+      "board": "order_lines",
+      "title": "Turbidity meter TM-30",
+      "values": {
+        "order": [{"$ref": "ox38"}],
+        "product": "TM-30",
+        "product_record": [{"$ref": "prd2"}],
+        "qty": 1,
+        "unit": "each",
+        "unit_price": 640000,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ol96",
+      "board": "order_lines",
+      "title": "Dissolved oxygen probe",
+      "values": {
+        "order": [{"$ref": "ox38"}],
+        "product": "DO-7",
+        "product_record": [{"$ref": "prd4"}],
+        "qty": 1,
+        "unit": "each",
+        "unit_price": 421000,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ol97",
+      "board": "order_lines",
+      "title": "Carry case, large",
+      "values": {
+        "order": [{"$ref": "ox38"}],
+        "product": "CS-L",
+        "product_record": [{"$ref": "prd14"}],
+        "qty": 5,
+        "unit": "each",
+        "unit_price": 18500,
+        "discount_pct": 5
+      }
+    },
+    {
+      "ref": "fx21",
+      "board": "fulfilments",
+      "title": "DN-9021 Moorland",
+      "values": {
+        "order": [{"$ref": "ox38"}],
+        "qty": 8,
+        "kind": "Shipment",
+        "dispatched_on": {"$date": -50},
+        "tracking": "DPD 1502 8868 62"
+      }
+    },
+    {
+      "ref": "ix16",
+      "board": "invoices",
+      "title": "INV-31016",
+      "values": {
+        "order": [{"$ref": "ox38"}],
+        "amount": 2754375,
+        "invoice_date": {"$date": -39},
+        "erp_invoice_no": "SI-31016",
+        "due_date": {"$date": -2},
+        "state": "open"
+      }
+    },
+    {
+      "ref": "px16",
+      "board": "payments",
+      "title": "Payment for INV-31016",
+      "values": {
+        "invoice": [{"$ref": "ix16"}],
+        "amount": 2754375,
+        "paid_on": {"$date": -30},
+        "method": "Bank transfer",
+        "reference": "REM-65099"
+      }
+    },
+    {
+      "ref": "ox39",
+      "board": "orders",
+      "title": "Q-2026-339: Heron Environmental",
+      "values": {
+        "owner": {"$who": "sal"},
+        "customer": "Heron Environmental",
+        "customer_record": [{"$ref": "cx8"}],
+        "quote_ref": "Q-2026-339",
+        "path": "PO",
+        "payment_terms": "Account",
+        "total": 1925500,
+        "currency": "GBP",
+        "order_date": {"$date": -6},
+        "requested_date": {"$date": 12},
+        "status": "completed",
+        "confirmed_on": {"$date": -5},
+        "promised_date": {"$date": 12},
+        "delivered_on": {"$date": -1}
+      }
+    },
+    {
+      "ref": "ol98",
+      "board": "order_lines",
+      "title": "Probe buffer solution (12)",
+      "values": {
+        "order": [{"$ref": "ox39"}],
+        "product": "PB-12",
+        "product_record": [{"$ref": "prd9"}],
+        "qty": 5,
+        "unit": "box",
+        "unit_price": 24500,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ol99",
+      "board": "order_lines",
+      "title": "Lamp module, TM-30",
+      "values": {
+        "order": [{"$ref": "ox39"}],
+        "product": "LB-TM30",
+        "product_record": [{"$ref": "prd12"}],
+        "qty": 10,
+        "unit": "each",
+        "unit_price": 54000,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "ol100",
+      "board": "order_lines",
+      "title": "Dissolved oxygen probe",
+      "values": {
+        "order": [{"$ref": "ox39"}],
+        "product": "DO-7",
+        "product_record": [{"$ref": "prd4"}],
+        "qty": 3,
+        "unit": "each",
+        "unit_price": 421000,
+        "discount_pct": 0
+      }
+    },
+    {
+      "ref": "fx22",
+      "board": "fulfilments",
+      "title": "DN-9022 Heron",
+      "values": {
+        "order": [{"$ref": "ox39"}],
+        "qty": 18,
+        "kind": "Delivery",
+        "dispatched_on": {"$date": -3},
+        "tracking": "DPD 1502 4928 94"
+      }
+    },
+    {
+      "ref": "ix17",
+      "board": "invoices",
+      "title": "INV-31017",
+      "values": {
+        "order": [{"$ref": "ox39"}],
+        "amount": 1925500,
+        "invoice_date": {"$date": -1},
+        "erp_invoice_no": "SI-31017",
+        "due_date": {"$date": -2},
+        "state": "open"
+      }
+    },
+    {
+      "ref": "px17",
+      "board": "payments",
+      "title": "Payment for INV-31017",
+      "values": {
+        "invoice": [{"$ref": "ix17"}],
+        "amount": 1925500,
+        "paid_on": {"$date": -1},
+        "method": "Bank transfer",
+        "reference": "REM-89661"
+      }
+    },
+    {
+      "ref": "po0",
+      "board": "purchase_orders",
+      "title": "PO for reagent and consumables",
+      "values": {
+        "status": "received",
+        "supplier": [{"$ref": "sup2"}],
+        "buyer": {"$who": "ravi"},
+        "expected": {"$date": -24},
+        "ordered_on": {"$date": -30}
+      }
+    },
+    {
+      "ref": "pol0_0",
+      "board": "po_lines",
+      "title": "Reagent pack (6 months)",
+      "values": {"purchase_order": [{"$ref": "po0"}], "product": [{"$ref": "prd1"}], "qty": 12, "unit_cost": 52000}
+    },
+    {
+      "ref": "grn0",
+      "board": "receipts",
+      "title": "GRN-1100: HA-RP6",
+      "values": {
+        "po_line": [{"$ref": "pol0_0"}],
+        "into": [{"$ref": "stk1_main"}],
+        "qty": 12,
+        "received_on": {"$date": -24},
+        "received_by": {"$who": "ravi"},
+        "note": "Counted and shelved"
+      }
+    },
+    {
+      "ref": "pol0_1",
+      "board": "po_lines",
+      "title": "Sample bottles (box of 100)",
+      "values": {"purchase_order": [{"$ref": "po0"}], "product": [{"$ref": "prd3"}], "qty": 120, "unit_cost": 8200}
+    },
+    {
+      "ref": "grn1",
+      "board": "receipts",
+      "title": "GRN-1101: SB-100",
+      "values": {
+        "po_line": [{"$ref": "pol0_1"}],
+        "into": [{"$ref": "stk3_main"}],
+        "qty": 120,
+        "received_on": {"$date": -24},
+        "received_by": {"$who": "ravi"},
+        "note": "Counted and shelved"
+      }
+    },
+    {
+      "ref": "pol0_2",
+      "board": "po_lines",
+      "title": "Autoclave tape (24 rolls)",
+      "values": {"purchase_order": [{"$ref": "po0"}], "product": [{"$ref": "prd8"}], "qty": 40, "unit_cost": 16000}
+    },
+    {
+      "ref": "grn2",
+      "board": "receipts",
+      "title": "GRN-1102: AT-24",
+      "values": {
+        "po_line": [{"$ref": "pol0_2"}],
+        "into": [{"$ref": "stk8_main"}],
+        "qty": 40,
+        "received_on": {"$date": -24},
+        "received_by": {"$who": "ravi"},
+        "note": "Counted and shelved"
+      }
+    },
+    {
+      "ref": "po1",
+      "board": "purchase_orders",
+      "title": "PO for meters",
+      "values": {
+        "status": "part_received",
+        "supplier": [{"$ref": "sup1"}],
+        "buyer": {"$who": "ravi"},
+        "expected": {"$date": 4},
+        "ordered_on": {"$date": -12}
+      }
+    },
+    {
+      "ref": "pol1_0",
+      "board": "po_lines",
+      "title": "Turbidity meter TM-30",
+      "values": {"purchase_order": [{"$ref": "po1"}], "product": [{"$ref": "prd2"}], "qty": 4, "unit_cost": 410000}
+    },
+    {
+      "ref": "grn3",
+      "board": "receipts",
+      "title": "GRN-1103: TM-30",
+      "values": {
+        "po_line": [{"$ref": "pol1_0"}],
+        "into": [{"$ref": "stk2_main"}],
+        "qty": 2,
+        "received_on": {"$date": 4},
+        "received_by": {"$who": "ravi"},
+        "note": "All good"
+      }
+    },
+    {
+      "ref": "pol1_1",
+      "board": "po_lines",
+      "title": "Dissolved oxygen probe",
+      "values": {"purchase_order": [{"$ref": "po1"}], "product": [{"$ref": "prd4"}], "qty": 4, "unit_cost": 260000}
+    },
+    {
+      "ref": "pol1_2",
+      "board": "po_lines",
+      "title": "pH meter PH-2",
+      "values": {"purchase_order": [{"$ref": "po1"}], "product": [{"$ref": "prd6"}], "qty": 6, "unit_cost": 255000}
+    },
+    {
+      "ref": "grn4",
+      "board": "receipts",
+      "title": "GRN-1104: PH-2",
+      "values": {
+        "po_line": [{"$ref": "pol1_2"}],
+        "into": [{"$ref": "stk6_main"}],
+        "qty": 6,
+        "received_on": {"$date": 4},
+        "received_by": {"$who": "ravi"},
+        "note": "Counted and shelved"
+      }
+    },
+    {
+      "ref": "po2",
+      "board": "purchase_orders",
+      "title": "PO for analysers",
+      "values": {"status": "draft", "supplier": [{"$ref": "sup0"}], "buyer": {"$who": "ravi"}, "expected": {"$date": 20}}
+    },
+    {
+      "ref": "pol2_0",
+      "board": "po_lines",
+      "title": "Haematology analyser HA-5",
+      "values": {"purchase_order": [{"$ref": "po2"}], "product": [{"$ref": "prd0"}], "qty": 2, "unit_cost": 1180000}
+    },
+    {
+      "ref": "po3",
+      "board": "purchase_orders",
+      "title": "PO for spares",
+      "values": {
+        "status": "ordered",
+        "supplier": [{"$ref": "sup0"}],
+        "buyer": {"$who": "ravi"},
+        "expected": {"$date": 9},
+        "ordered_on": {"$date": -5}
+      }
+    },
+    {
+      "ref": "pol3_0",
+      "board": "po_lines",
+      "title": "Pump seal kit, HA-5",
+      "values": {"purchase_order": [{"$ref": "po3"}], "product": [{"$ref": "prd11"}], "qty": 10, "unit_cost": 14000}
+    },
+    {
+      "ref": "pol3_1",
+      "board": "po_lines",
+      "title": "Lamp module, TM-30",
+      "values": {"purchase_order": [{"$ref": "po3"}], "product": [{"$ref": "prd12"}], "qty": 8, "unit_cost": 26000}
+    },
+    {
+      "ref": "po4",
+      "board": "purchase_orders",
+      "title": "PO for packaging",
+      "values": {"status": "draft", "supplier": [{"$ref": "sup4"}], "buyer": {"$who": "ravi"}, "expected": {"$date": 14}}
+    },
+    {
+      "ref": "pol4_0",
+      "board": "po_lines",
+      "title": "Carry case, large",
+      "values": {"purchase_order": [{"$ref": "po4"}], "product": [{"$ref": "prd14"}], "qty": 15, "unit_cost": 7200}
+    },
+    {
+      "ref": "pol4_1",
+      "board": "po_lines",
+      "title": "Data cable, USB",
+      "values": {"purchase_order": [{"$ref": "po4"}], "product": [{"$ref": "prd13"}], "qty": 50, "unit_cost": 1100}
+    },
+    {
+      "ref": "po5",
+      "board": "purchase_orders",
+      "title": "PO for fermentation monitors",
+      "values": {
+        "status": "ordered",
+        "supplier": [{"$ref": "sup3"}],
+        "buyer": {"$who": "ravi"},
+        "expected": {"$date": 27},
+        "ordered_on": {"$date": -8}
+      }
+    },
+    {
+      "ref": "pol5_0",
+      "board": "po_lines",
+      "title": "Fermentation monitor FM-1",
+      "values": {"purchase_order": [{"$ref": "po5"}], "product": [{"$ref": "prd7"}], "qty": 2, "unit_cost": 990000}
+    },
+    {
+      "ref": "po6",
+      "board": "purchase_orders",
+      "title": "PO for filter papers",
+      "values": {
+        "status": "received",
+        "supplier": [{"$ref": "sup2"}],
+        "buyer": {"$who": "ravi"},
+        "expected": {"$date": -15},
+        "ordered_on": {"$date": -20}
+      }
+    },
+    {
+      "ref": "pol6_0",
+      "board": "po_lines",
+      "title": "Filter papers (pack of 50)",
+      "values": {"purchase_order": [{"$ref": "po6"}], "product": [{"$ref": "prd10"}], "qty": 100, "unit_cost": 2400}
+    },
+    {
+      "ref": "grn5",
+      "board": "receipts",
+      "title": "GRN-1105: FL-50",
+      "values": {
+        "po_line": [{"$ref": "pol6_0"}],
+        "into": [{"$ref": "stk10_main"}],
+        "qty": 100,
+        "received_on": {"$date": -15},
+        "received_by": {"$who": "ravi"},
+        "note": "All good"
+      }
+    },
+    {
+      "ref": "pol6_1",
+      "board": "po_lines",
+      "title": "Probe buffer solution (12)",
+      "values": {"purchase_order": [{"$ref": "po6"}], "product": [{"$ref": "prd9"}], "qty": 40, "unit_cost": 9800}
+    },
+    {
+      "ref": "grn6",
+      "board": "receipts",
+      "title": "GRN-1106: PB-12",
+      "values": {
+        "po_line": [{"$ref": "pol6_1"}],
+        "into": [{"$ref": "stk9_main"}],
+        "qty": 40,
+        "received_on": {"$date": -15},
+        "received_by": {"$who": "ravi"},
+        "note": "Counted and shelved"
+      }
+    },
+    {
+      "ref": "po7",
+      "board": "purchase_orders",
+      "title": "PO cancelled: wrong supplier",
+      "values": {
+        "status": "cancelled",
+        "supplier": [{"$ref": "sup1"}],
+        "buyer": {"$who": "ravi"},
+        "expected": {"$date": -30},
+        "ordered_on": {"$date": -40}
+      }
+    },
+    {
+      "ref": "pol7_0",
+      "board": "po_lines",
+      "title": "Centrifuge tubes (box of 500)",
+      "values": {"purchase_order": [{"$ref": "po7"}], "product": [{"$ref": "prd5"}], "qty": 60, "unit_cost": 17500}
+    },
+    {
+      "ref": "rma0",
+      "board": "returns",
+      "title": "Return: damaged autoclave tape",
+      "values": {
+        "status": "received",
+        "order": [{"$ref": "o7"}],
+        "reason": "Damaged in transit",
+        "qty": 2,
+        "restock": true,
+        "details": "See the photos and the delivery note.",
+        "return_to": [{"$ref": "stk8_main"}],
+        "refund": 76000
+      },
+      "account": "sample_hilltop"
+    },
+    {
+      "ref": "rma1",
+      "board": "returns",
+      "title": "Return: sample bottles not needed",
+      "values": {
+        "status": "requested",
+        "order": [{"$ref": "o2"}],
+        "reason": "No longer needed",
+        "qty": 5,
+        "restock": true,
+        "details": "See the photos and the delivery note.",
+        "return_to": [{"$ref": "stk3_main"}]
+      },
+      "account": "sample_pennine"
+    },
+    {
+      "ref": "rma2",
+      "board": "returns",
+      "title": "Return: faulty pH meter",
+      "values": {
+        "status": "approved",
+        "order": [{"$ref": "o5"}],
+        "reason": "Faulty",
+        "qty": 1,
+        "restock": false,
+        "details": "See the photos and the delivery note.",
+        "refund": 430000
+      },
+      "account": "sample_pennine"
+    },
+    {
+      "ref": "rma3",
+      "board": "returns",
+      "title": "Return: wrong probe sent",
+      "values": {
+        "status": "refunded",
+        "order": [{"$ref": "o3"}],
+        "reason": "Wrong item",
+        "qty": 1,
+        "restock": true,
+        "details": "See the photos and the delivery note.",
+        "return_to": [{"$ref": "stk4_main"}]
+      },
+      "account": "sample_brightwater"
+    },
+    {
+      "ref": "pay1",
+      "board": "payments",
+      "title": "Payment from Hilltop, first half",
+      "values": {
+        "invoice": [{"$ref": "i1"}],
+        "amount": 932000,
+        "paid_on": {"$date": -1},
+        "method": "Bank transfer",
+        "reference": "HVG remittance 4412"
+      }
+    }
+  ]
+}

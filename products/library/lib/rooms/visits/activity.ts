@@ -1,8 +1,6 @@
 /**
- * What a room's owner sees of its visits (design §11.5): who is reading now, a heat view of
- * who read which item and of each item's pages or sections, the questions, and a timeline. Every number in
- * the heat views is the ported `aggregate()` over the raw rows (./aggregate.ts), and nothing else, so the
- * screen, the MCP tool and the old room's sums agree.
+ * Every number in the heat views must come from `aggregate()` (./aggregate.ts), so the screen and the MCP
+ * tool agree.
  */
 import { and, asc, desc, eq, gt, inArray, isNull } from "drizzle-orm";
 import { visitSettings } from "@/lib/config/env";
@@ -14,7 +12,7 @@ import { openCutParts, type Part } from "./parts";
 import { HOME_KEY } from "./track";
 import { itemTitles } from "./words";
 
-export interface Person {
+interface Person {
   id: string;
   name: string;
   email: string;
@@ -26,7 +24,7 @@ export interface Person {
   visits: number;
 }
 
-export interface ReadingNow {
+interface ReadingNow {
   visitId: string;
   inviteeId: string;
   name: string;
@@ -37,15 +35,14 @@ export interface ReadingNow {
   seconds: number;
 }
 
-export interface Column {
+interface Column {
   key: string;
   title: string;
 }
 
-export interface PartHeat {
+interface PartHeat {
   item: Column;
   parts: Part[];
-  /** Seconds per invitee and part. */
   cells: Map<string, Record<string, number>>;
   max: number;
 }
@@ -60,7 +57,7 @@ export interface TimelineEntry {
   seconds: number | null;
 }
 
-export interface Question {
+interface Question {
   id: string;
   at: Date;
   inviteeId: string;
@@ -77,7 +74,6 @@ export interface RoomActivity {
   readingNow: ReadingNow[];
   people: Person[];
   columns: Column[];
-  /** aggregate() over the room's raw rows: invitee, then item key. */
   totals: Map<string, Map<string, Totals>>;
   max: number;
   pages: PartHeat[];
@@ -145,7 +141,6 @@ export async function roomActivity(db: DbOrTx, room: RoomRow, now = new Date(), 
   const columns: Column[] = [
     ...(read.has(HOME_KEY) ? [{ key: HOME_KEY, title: removedTitles.get(HOME_KEY)! }] : []),
     ...items.map((i) => ({ key: i.id, title: i.title })),
-    // Read before it was removed from the room: kept, so the record is whole.
     ...[...read].filter((k) => k !== HOME_KEY && !items.some((i) => i.id === k)).map((k) => ({ key: k, title: `${removedTitles.get(k) ?? "An item"} (removed)` })),
   ];
   let max = 0;

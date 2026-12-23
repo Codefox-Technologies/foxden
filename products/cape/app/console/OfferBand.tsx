@@ -6,6 +6,9 @@ import { ProductMark } from "@/packages/brand/react/Lockup";
 import { clockText } from "./HoldDial";
 import { OfferHistory, type LoadHistory } from "./CallerHistory";
 import FennecContact from "../components/FennecContact";
+import CallerName from "./CallerName";
+import { WorthKnowing } from "../components/FennecLead";
+import { returnedWords } from "./refusals";
 import type { ContactView } from "@/lib/fennec/contact-view";
 import { Button, Chip } from "@/packages/brand/react/controls";
 import { Kbd } from "@/packages/brand/react/Kbd";
@@ -15,15 +18,11 @@ import styles from "./Softphone.module.css";
  * (withheld), absent on a call the console made itself (the dial pad's, whose `label` is the number dialled). */
 export type Offer = { interactionId: string; label: string | null; waitingSince: string; reattach: boolean; numberLabel: string | null; greeting: string | null;
   transfer: { fromName: string; note: string | null } | null; returned: { cause: "no-answer" | "refused" | "setup"; refused?: string | null } | null; callerNumber?: string | null;
-  /** Stage 5b: a lead offered this caller to you (`assign`) or pulled it to her own console (`pull`); the priority they set. */
   assignment?: { kind: "assign" | "pull"; byName: string } | null; priority?: number;
-  /** Stage 5c: a colleague wants to talk to you about their caller, who is on hold (a consult; accepted and declined as any offer). */
   consult?: { fromName: string; note: string | null } | null;
-  /** Stage 9 (plan 06 P3): who Fennec has on the caller's number: one name, or a picker for several; no people when Fennec answered
-   * nobody ("Not in Fennec"); null while there is no answer. */
+  /** No people when Fennec answered nobody; null while there is no answer. */
   contact?: ContactView | null };
 
-/** The time a caller has waited, ticking once a second inside the band only. */
 function Waited({ since }: { since: string }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
@@ -31,23 +30,19 @@ function Waited({ since }: { since: string }) {
   return <span className={styles.waited} aria-live="off">waiting <b>{clockText(seconds)}</b></span>;
 }
 
-const acceptName = (offer: Offer) => `Accept ${offer.numberLabel || offer.label || "waiting caller"}`;
-/** Who is calling, as the number line says it: the caller's number, never the client's name (plan 02 P1). */
+const acceptName = (offer: Offer) => `Answer ${offer.numberLabel || offer.label || "waiting caller"}`;
 export const callerText = (offer: Offer, fallback: string) =>
   offer.callerNumber !== undefined ? offer.callerNumber ?? "Number withheld" : offer.label || fallback;
+export const rangWords = (offer: Pick<Offer, "numberLabel">) => offer.numberLabel ? `Rang your ${offer.numberLabel} number` : "Rang one of your numbers";
 
 /**
- * The ringing offer (direction A, `console-offer.html`): the Cape mark rings on the South African cadence beside the
- * line's name, huge; who called and which line; the greeting as a "Say" line; a slot under it for the caller's
- * history (`OfferHistory`, read once per offer); the ring tape; and Accept as the big accent key. The ringing itself — the sound, and
- * `data-ring` on this band, the status pill and the tape, all from one clock — is `useRinger`'s; this only draws.
- * Calm display and reduced motion (`calm`): no shake, ripple, wash or scrolling; the LED and the mark change state.
+ * Draws only: the sound and `data-ring` are `useRinger`'s, from one clock. Reduced motion (`calm`): the mark changes state,
+ * with no shake, ripple or wash.
  */
 export default function OfferBand({ offers, declining, calm, audible, soundOff, loadHistory, onAccept, onDecline }: {
   offers: Offer[];
   declining: string | null;
   calm: boolean;
-  /** The ring is playing in the headset. */
   audible: boolean;
   /** No running audio to ring with (an automatic reconnect, no click yet). */
   soundOff: boolean;
@@ -56,7 +51,6 @@ export default function OfferBand({ offers, declining, calm, audible, soundOff, 
   onDecline: (offer: Offer) => void;
 }) {
   const [first, ...rest] = offers;
-  const line = first.numberLabel || "Unlabelled number";
   return <div className={styles.offerBand} data-ringer data-calm={calm || undefined}>
     <div className={styles.flash} aria-hidden />
     <div aria-live="assertive" aria-relevant="additions removals"><ul className={styles.offers}>
@@ -67,44 +61,41 @@ export default function OfferBand({ offers, declining, calm, audible, soundOff, 
             <span className={styles.disc} data-shake><ProductMark app="cape" size={84} /></span>
           </div>
           <div className={styles.offerWho}>
-            <p className={styles.incoming}>{first.consult ? <><Users size={17} aria-hidden /><span>Colleague asking</span></>
-              : <><PhoneIncoming size={17} aria-hidden /><span>Incoming call</span><Waited since={first.waitingSince} /></>}</p>
-            <h2 className={styles.offerLine} data-long={line.length > 22 || undefined}>{line}</h2>
-            <p className={styles.who}><FennecContact contact={first.contact} />
-              <span className={styles.whoNum} data-caller-number title={first.label ?? undefined}>{callerText(first, "Waiting caller")}</span>
-              <span className={styles.whoLine}>called your {first.numberLabel ? `${first.numberLabel} line` : "line"}</span></p>
+            <p className={styles.incoming}>{first.consult ? <><Users size={17} aria-hidden /><span>A colleague is asking for you</span></>
+              : <><PhoneIncoming size={17} aria-hidden /><span>Someone is calling</span><Waited since={first.waitingSince} /></>}</p>
+            {first.consult ? <h2 className={styles.callerBig}>{first.consult.fromName}</h2>
+              : <CallerName number={first.callerNumber !== undefined ? first.callerNumber : first.label} fennec={first.contact} fallback="Waiting caller" />}
+            <p className={styles.rang}>{first.consult ? "About a caller of theirs, who is on hold" : rangWords(first)}</p>
             {(first.transfer || first.returned || first.assignment || !!first.priority || first.consult) && <p className={styles.handover} data-consult-offer={first.consult ? "" : undefined}>
-              {first.consult && <Chip tone="info">{first.consult.fromName} wants to talk to you about a caller (on hold)</Chip>}
+              {first.consult && <Chip tone="info">{first.consult.fromName} wants to talk to you about a caller</Chip>}
               {first.assignment?.kind === "assign" && <Chip tone="info">{first.assignment.byName} sent this caller to you</Chip>}
               {!!first.priority && <Chip tone={first.priority >= 100 ? "danger" : "warning"}>{first.priority >= 100 ? "Urgent" : "High priority"}</Chip>}
               {first.transfer && <Chip>Transferred by {first.transfer.fromName}</Chip>}
-              {first.returned && <Chip tone="info">Transfer not answered: the caller is back with you</Chip>}
+              {first.returned && <Chip tone="info">{returnedWords(first.returned)}</Chip>}
               {first.transfer?.note && <q className={styles.handNote}>{first.transfer.note}</q>}
               {first.consult?.note && <q className={styles.handNote}>{first.consult.note}</q>}
             </p>}
           </div>
         </div>
-        {/* Stage 5c: on a consult she talks to her colleague first; the caller is on hold and hears none of it. */}
-        {first.consult ? <div className={styles.say}><small>First</small><p className={styles.greeting}>You talk to {first.consult.fromName}. The caller is on hold and can’t hear you.</p></div>
-          : <div className={styles.say}><small>Say</small><p className={styles.greeting}>{first.greeting ?? "No greeting set"}</p></div>}
-        {/* The caller's history, under the greeting line; the band keeps room for it at 1366×768. */}
-        <div className={styles.historySlot} data-history-slot><OfferHistory interactionId={first.interactionId} load={loadHistory} calm={calm} /></div>
-        <div className={styles.ringtape} data-sound={audible ? "on" : soundOff ? "off" : undefined}>
-          <p className={styles.ringLabel}>{soundOff ? <><VolumeX size={15} aria-hidden />Ring sound is off until you click the console</> : "Ringing in your headset"}</p>
-          <div className={styles.tape} aria-hidden><span className={styles.tapeStrip} data-ringtape /><span className={styles.tapeHead} data-ringer /></div>
-        </div>
+        {first.consult ? <div className={styles.say}><small>First</small><p className={styles.greeting}>You talk to {first.consult.fromName}. Their caller is on hold and can’t hear you.</p></div>
+          : first.greeting && <div className={styles.say}><small>Say</small><p className={styles.greeting}>{first.greeting}</p></div>}
+        {!first.consult && <div className={styles.historySlot} data-history-slot><OfferHistory interactionId={first.interactionId} load={loadHistory} calm={calm} /></div>}
         <div className={styles.offerActions}>
           <Button variant="primary" size="touch" className={styles.acceptKey} disabled={declining !== null} onClick={() => onAccept(first)} aria-label={acceptName(first)}
-            leading={<PhoneIncoming aria-hidden />} trailing={<Kbd aria-hidden>A</Kbd>}>Accept</Button>
+            leading={<PhoneIncoming aria-hidden />} trailing={<Kbd aria-hidden>A</Kbd>}>Answer</Button>
           <Button size="touch" className={styles.declineKey} disabled={declining !== null} onClick={() => onDecline(first)}>Decline</Button>
         </div>
+        <p className={styles.ringLabel} data-sound={audible ? "on" : soundOff ? "off" : undefined}>{soundOff
+          ? <><VolumeX size={15} aria-hidden />The ring sound is off until you click anywhere on this page</> : "Ringing in your headset"}</p>
+        {/* Under the keys, because it arrives after them: nothing may move Answer from under her pointer. */}
+        {!first.consult && first.contact?.people.length === 1 && <div className={styles.offerKnow}><WorthKnowing callId={first.interactionId} /></div>}
       </li>
       {rest.map(offer => <li className={styles.offerMore} key={offer.interactionId}>
-        <span className={styles.moreWho}><b>{offer.numberLabel || "Unlabelled number"}</b><FennecContact contact={offer.contact} compact /><span>{callerText(offer, "Waiting caller")}</span>
-          {offer.transfer && <Chip>Transferred by {offer.transfer.fromName}</Chip>}
-          {offer.consult && <Chip tone="info">{offer.consult.fromName} wants to talk</Chip>}</span>
+        <span className={styles.moreWho}><b>{offer.consult ? offer.consult.fromName : callerText(offer, "Waiting caller")}</b><FennecContact contact={offer.contact} compact />
+          <span>{offer.consult ? "wants to talk to you" : rangWords(offer)}</span>
+          {offer.transfer && <Chip>Transferred by {offer.transfer.fromName}</Chip>}</span>
         <Waited since={offer.waitingSince} />
-        <Button variant="primary" disabled={declining !== null} onClick={() => onAccept(offer)} aria-label={acceptName(offer)}>Accept</Button>
+        <Button variant="primary" disabled={declining !== null} onClick={() => onAccept(offer)} aria-label={acceptName(offer)}>Answer</Button>
         <Button disabled={declining !== null} onClick={() => onDecline(offer)}>Decline</Button>
       </li>)}
     </ul></div>

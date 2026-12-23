@@ -1,21 +1,12 @@
 import { applyRetiredKeys } from "@codefox/shared/env/retired.ts";
 import { describeAiState } from "@codefox/shared/ai/mode.ts";
 
-// Where Culpeo's AI runs (product owner: "one LLM gateway only"). Exactly one of:
-//
-//  - Codefox Admin's gateway, when CODEFOX_AUTH_ORIGIN and CODEFOX_AUTH_FEED_SECRET
-//    are both set. Every request asks for a tier and names no model; Admin
-//    routes it, holds the vendor key and owns the limits, spend and prices.
-//    Nothing falls back to a vendor when the gateway refuses or fails.
-//  - Off: Admin is not connected. Every manual flow keeps working and the UI says so.
-//
-// Culpeo holds no vendor key and reads none: a retired AI line left in .env
-// (ANTHROPIC_API_KEY, AI_API_KEY, AI_MODEL_*, COMMUNICATIONS_AI_*...) is named
-// at start so the operator can remove it, and is never used.
+// Nothing falls back to a vendor when the gateway refuses or fails. A retired AI line left in .env is named at start,
+// and is never used.
 
 const CULPEO_CHAT = { service: "chat" } as const;
 
-export type AiSetup =
+type AiSetup =
   | { source: "admin"; origin: string; secret: string }
   | { source: "off" };
 
@@ -25,30 +16,20 @@ export function aiSetup(raw: Record<string, string | undefined> = process.env): 
   return origin && secret ? { source: "admin", origin, secret } : { source: "off" };
 }
 
-/**
- * What an operator should be told about the AI environment, never a value: a
- * retired line still present (every old AI key is in the suite's retired
- * ledger, packages/shared/src/env/retired.ts). The worker logs these at start
- * and the preflight prints them.
- */
+/** Names only, never a key's value. */
 export function aiWarnings(raw: Record<string, string | undefined> = process.env): string[] {
   return applyRetiredKeys(raw, "communications").warnings;
 }
 
-/**
- * Where Culpeo's AI runs, in the suite's one wording (`describeAiState`), for the worker's start log: the gateway or
- * off, with any retired AI key still set named. Names only, never a key's value.
- */
+/** Names only, never a key's value. */
 export function aiStateLines(raw: Record<string, string | undefined> = process.env): string[] {
   return describeAiState(raw, { connected: aiSetup(raw).source === "admin", services: [CULPEO_CHAT] }).map((state) => state.words);
 }
 
 export type AiEffort = "low" | "medium" | "high";
 
-// The name conversational-mode replies identify themselves with. Same default
-// as the app-wide config's ORG_NAME, read directly rather than through
-// lib/config.ts's config() — that one eagerly validates the whole app schema
-// (APP_SECRET, DATABASE_URL, BASE_URL), which a prompt has no business needing.
+// The default matches ORG_NAME in lib/config.ts, whose config() is not used because it validates the
+// whole app schema.
 export function orgName(env: Record<string, string | undefined> = process.env): string {
   return env.ORG_NAME?.trim() || "Your team";
 }
@@ -63,11 +44,6 @@ export function replyEffort(env: Record<string, string | undefined> = process.en
 
 export type KnowledgeLanguage = { code: string; name: string };
 
-// The language the instance's knowledge is written in, as a BCP 47 tag (en,
-// es, pt-BR). Retrieval matches the knowledge's own words, so the worker
-// rewrites a visitor message that is plausibly in another language into this
-// one before retrieving (query-rewrite.ts). `code` is the primary language,
-// `name` what the rewrite prompt calls it. Unset or unrecognised is English.
 export function knowledgeLanguage(env: Record<string, string | undefined> = process.env): KnowledgeLanguage {
   const raw = env.COMMUNICATIONS_KNOWLEDGE_LANGUAGE?.trim();
   if (raw) {

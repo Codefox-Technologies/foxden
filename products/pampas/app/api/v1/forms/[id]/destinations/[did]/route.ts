@@ -13,18 +13,11 @@ const PATCHABLE = new Set(["enabled", "mapping"]);
 
 function mappingErrorDetail(code: string): string {
   if (code === "pairing_required") return "Fennec is not paired. Pairing is dashboard-only";
-  if (code === "fennec_email_required") return "The mapping needs an email field: Fennec files each lead by its email";
+  if (code === "fennec_email_required") return "The mapping needs an email or a phone field: Fennec files each lead by one of them";
   return "The mapping is not valid for this destination";
 }
 
-/**
- * PATCH /api/v1/forms/{id}/destinations/{did} — `enabled` and/or `mapping`
- * ONLY. Any other key → 422 naming it, before anything applies (§11: URL,
- * secret and pairing changes are dashboard-only). `enabled` maps to
- * `setDestinationEnabled`; `mapping` to a narrowed `updateDestination` call
- * that carries type + mapping alone — the service revalidates against the
- * working definition and refuses a type change, so nothing else can move.
- */
+/** `enabled` and `mapping` only: URL, secret and pairing changes are dashboard-only. */
 export async function PATCH(req: Request, ctx: Ctx): Promise<Response> {
   const gate = await apiGate(req, "readwrite");
   if (gate instanceof Response) return gate;

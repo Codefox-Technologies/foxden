@@ -1,5 +1,5 @@
 /**
- * What a room type does, in a sentence a person reads (Settings, Room types; New room; list_room_types). Pure, and
+ * What a room type does, in a sentence a person reads (New room; list_room_types). Pure, and
  * the half of room types a browser may hold: it imports nothing that reaches the database.
  */
 import type { RoomPreset } from "@/lib/db/schema";
@@ -27,6 +27,8 @@ export interface RoomTypeView extends RoomTypeSettings {
   hidden: boolean;
   /** One of the organisation's own, which can be deleted; the four it was given can only be hidden. */
   own: boolean;
+  /** It has an NDA of its own, for "opens after the NDA". */
+  ownNda: boolean;
   /** How many rooms were made from it. */
   rooms: number;
 }
@@ -45,7 +47,7 @@ const OWN_KIND = /^own-[a-z0-9]{6,32}$/;
 export const isOwnKind = (kind: string): kind is `own-${string}` => OWN_KIND.test(kind);
 
 /** "1 day", "30 days". */
-export const daysWords = (n: number): string => (n === 1 ? "1 day" : `${n} days`);
+const daysWords = (n: number): string => (n === 1 ? "1 day" : `${n} days`);
 
 /** What people may do with a page of such a room. */
 function pagesWords(t: Pick<RoomTypeSettings, "downloads" | "print">): string {

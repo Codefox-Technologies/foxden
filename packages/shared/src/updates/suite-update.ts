@@ -1,31 +1,21 @@
 /**
- * Codefox Admin runs a product's update (the roles and settings paper, step 4: Updates live in Admin).
- *
- * The update itself is still the product's: its own sidecar, reached with the secret only that product holds. What
- * moves is who asks. Admin's Updates page reads each product's update status and asks for the newest published
- * build over one signed route, `/api/admin/update`, so an Owner updates every product from one page and a
- * connected product needs no Updates page of its own.
- *
- * The route is signed like the mirror (`contracts/mirror.ts`): the product's feed secret, a timestamp, and the
- * method and path in the signed string, so a read cannot be replayed as an update. A POST names no version: the
+ * Admin asks a product to update itself; only the product holds its updater's secret. Signed with the feed secret,
+ * a timestamp, and the method and path, so a read cannot be replayed as an update. A POST names no version: the
  * product installs the newest build its own check offers, or refuses. Without the feed secret there is no route.
- * A product that keeps the sidecar's secret out of its app on purpose (Corsac, Pampas) answers the read and
- * refuses the update with the sentence its own page shows.
+ * A product that keeps the updater's secret out of its app on purpose answers the read and refuses the update.
  */
 
 import { DEFAULT_MAX_SKEW_SECONDS, TIMESTAMP_HEADER } from "../contracts/feed-client.ts";
 import { SIGNATURE_HEADER, signBody, verifySignature } from "../contracts/hmac.ts";
-import { answerApply, readUpdatesStatus, type UpdatesInputs, type UpdatesStatus } from "./status.ts";
-import { TAG_PATTERN } from "./updater-client.ts";
+import { sidecarCheck } from "./registry-check.ts";
+import { answerApply, readUpdatesStatus, releaseNotesUrl, type UpdatesInputs, type UpdatesStatus } from "./status.ts";
+import { readBuildStamp } from "./build-stamp.ts";
+import { requestRestart, requestUpdate, TAG_PATTERN, updaterConfigured, updaterStatus, type UpdaterEndpoint } from "./updater-client.ts";
 
 /** Where a product answers Admin about its own updates. */
 export const SUITE_UPDATE_PATH = "/api/admin/update";
 
-/**
- * A restart is the same route asked with `?action=restart` (fewer things done on the server's command
- * line). The query is part of what is signed, so a request to update cannot be replayed as a restart or the
- * reverse.
- */
+/** The query is part of what is signed, so an update cannot be replayed as a restart or the reverse. */
 export const SUITE_RESTART_QUERY = "?action=restart";
 
 const signedString = (timestamp: string, method: string, path: string) => `${timestamp}.${method.toUpperCase()}.${path}`;
@@ -45,9 +35,9 @@ export interface SuiteUpdateOptions {
   secret: string | null | undefined;
   /** What the product's own Updates page reads. */
   inputs: UpdatesInputs;
-  /** Asks the product's sidecar for a build. */
+  /** Asks the box updater for a build. */
   request: (tag: string) => Promise<{ ok: true } | { ok: false; error: string }>;
-  /** Asks the product's sidecar to restart the running build (`requestRestart`). A product without it cannot be restarted from Admin. */
+  /** Asks the box updater to restart the running build (`requestRestart`). A product without it cannot be restarted from Admin. */
   restart?: (tag: string) => Promise<{ ok: true } | { ok: false; error: string }>;
   now?: () => number;
 }
@@ -72,37 +62,65 @@ export async function answerSuiteUpdate(request: Request, options: SuiteUpdateOp
     return Response.json({ error: "unknown_action" }, { status: 400, headers: noStore });
   }
 
-  if (request.method === "GET") {
-    return Response.json(await readUpdatesStatus(options.inputs), { headers: noStore });
-  }
-  if (request.method === "POST" && action === "restart") {
-    if (!options.restart) return Response.json({ error: "This product cannot be restarted from Admin yet. Restart it on the server, with foxden restart." }, { status: 404, headers: noStore });
-    if (!options.inputs.configured) {
-      return Response.json({ error: "This product keeps its updater away from its app, so it is restarted on the server, with foxden restart." }, { status: 409, headers: noStore });
-    }
-    // The build that is running, from its own stamp: a restart never names another one.
-    const running = options.inputs.stamp.version;
-    if (!running || !TAG_PATTERN.test(running)) {
-      return Response.json({ error: "This build carries no version, so its updater cannot be told what to restart. Restart it on the server, with foxden restart." }, { status: 409, headers: noStore });
-    }
-    const asked = await options.restart(running);
-    return asked.ok ? Response.json({ ok: true }, { status: 202, headers: noStore }) : Response.json({ error: asked.error }, { status: 502, headers: noStore });
-  }
-  if (request.method === "POST") {
-    const check = await options.inputs.check();
-    if (check.state !== "available") {
-      return Response.json({ error: "No newer version is published, so there is nothing to install." }, { status: 409, headers: noStore });
-    }
-    const answer = await answerApply({
-      body: { tag: check.latest },
-      configured: options.inputs.configured,
-      check: options.inputs.check,
-      request: options.request,
-    });
-    return Response.json(answer.body, { status: answer.status, headers: noStore });
-  }
+  if (request.method === "GET") return Response.json(await readUpdatesStatus(options.inputs), { headers: noStore });
+  if (request.method === "POST") return action === "restart" ? restartRunning(options) : installNewest(options);
   return Response.json({ error: "method_not_allowed" }, { status: 405, headers: noStore });
 }
 
-/** What Admin learns from a product's GET. `null` when the product did not answer or has no such route yet. */
+export type SuiteUpdateDeps = Omit<SuiteUpdateOptions, "secret" | "now">;
+const NO_STORE = { "cache-control": "no-store" };
+
+/** Restart the build that is running, through the box updater. */
+export async function restartRunning(options: SuiteUpdateDeps): Promise<Response> {
+  if (!options.restart) return Response.json({ error: "This product cannot be restarted from Admin yet. Restart it on the server, with foxden restart." }, { status: 404, headers: NO_STORE });
+  if (!options.inputs.configured) {
+    return Response.json({ error: "This product keeps its updater away from its app, so it is restarted on the server, with foxden restart." }, { status: 409, headers: NO_STORE });
+  }
+  // A restart never names another build.
+  const running = options.inputs.stamp.version;
+  if (!running || !TAG_PATTERN.test(running)) {
+    return Response.json({ error: "This build carries no version, so its updater cannot be told what to restart. Restart it on the server, with foxden restart." }, { status: 409, headers: NO_STORE });
+  }
+  const asked = await options.restart(running);
+  return asked.ok ? Response.json({ ok: true }, { status: 202, headers: NO_STORE }) : Response.json({ error: asked.error }, { status: 502, headers: NO_STORE });
+}
+
+/** Install the newest published build, or say there is none. */
+export async function installNewest(options: SuiteUpdateDeps): Promise<Response> {
+  const check = await options.inputs.check();
+  if (check.state !== "available") {
+    return Response.json({ error: "No newer version is published, so there is nothing to install." }, { status: 409, headers: NO_STORE });
+  }
+  const answer = await answerApply({
+    body: { tag: check.latest },
+    configured: options.inputs.configured,
+    check: options.inputs.check,
+    request: options.request,
+  });
+  return Response.json(answer.body, { status: answer.status, headers: NO_STORE });
+}
+
+/**
+ * The route of a product the box updater rolls (every one but Arctic). Its file also exports the `dynamic` and
+ * `runtime` Next reads. A null feed secret means no route.
+ */
+export function sidecarSuiteUpdate(request: Request, product: { secret: string | null | undefined; updater: UpdaterEndpoint }): Promise<Response> {
+  return answerSuiteUpdate(request, { ...sidecarUpdates(product.updater), secret: product.secret });
+}
+
+export function sidecarUpdates(updater: UpdaterEndpoint): SuiteUpdateDeps {
+  return {
+    inputs: {
+      stamp: readBuildStamp(process.env),
+      check: () => sidecarCheck(updater),
+      configured: updaterConfigured(updater),
+      journal: () => updaterStatus(updater),
+      notesUrl: releaseNotesUrl(process.env),
+    },
+    request: (tag) => requestUpdate(updater, tag),
+    // Admin's Restart button: the running build, recreated through the same updater (`requestRestart`).
+    restart: (tag) => requestRestart(updater, tag),
+  };
+}
+
 export type SuiteUpdateStatus = UpdatesStatus;

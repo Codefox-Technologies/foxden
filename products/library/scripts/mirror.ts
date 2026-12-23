@@ -1,17 +1,8 @@
 /**
- * A mirrored space from a mirror file (`library-mirror.v1`, kept with the install's own configuration),
- * as an admin (design §5.7):
- *
- *   node --import tsx scripts/mirror.ts --as <admin address> --config <mirror.json> [--repo <address>] [--readers-chosen] [--dry-run]
- *
- * A dry run reads the history of a clone on this machine (`--repo <path>`) and writes nothing: what
- * the first run would bring. A real one
- * makes the mirrored space named in the file if the organisation has no mirrored space by that name
- * (by name: a new space's slug carries a random tail, lib/spaces/slug.ts), sets its
- * mirror (`--repo` replaces the file's address; `--readers-chosen` is the admin's explicit choice
- * that everyone who reads the space reads these files), and runs it once, as the extractor will on
- * every push after. A credential is set in the space's settings, never here. Needs the app's
- * environment (DATABASE_URL, APP_SECRET, the file store, LIBRARY_MIRROR_DIR).
+ * node --import tsx scripts/mirror.ts --as <admin address> --config <mirror.json> [--repo <address>]
+ * [--readers-chosen] [--dry-run]
+ * `--readers-chosen` is the admin's explicit choice that everyone who reads the space reads these files. A
+ * credential is set in the space's settings, never here.
  */
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";

@@ -17,16 +17,16 @@ import { recordingCapture } from "@/lib/recording/capture";
 import { announceNeverSend } from "@/lib/suite-events/calls";
 
 /**
- * The tenant's AI policy (plan 05 A1), Settings → AI. **No row is off**: nothing about a call leaves the server until an
+ * The tenant's AI policy (plan 05 A1), Settings → Recording and AI. **No row is off**: nothing about a call leaves the server until an
  * admin switches transcription on. The policy is only what Cape does with calls — transcribe, redact, summarise. The
- * models, the vendor keys, the prices and the limits are Codefox Admin's (product owner: "everything is
- * done in Admin"): Cape asks its gateway by tier (`./gateway.ts`), and Settings → AI shows what Admin decided, read-only,
- * with a link to Admin → Usage. While Admin isn't connected, AI is off (the suite's one AI rule, `./mode.ts`); Cape
+ * models, the vendor keys, the prices and the limits are Foxden Admin's (product owner: "everything is
+ * done in Admin"): Cape asks its gateway by tier (`./gateway.ts`), and Settings → Recording and AI shows what Admin decided, read-only,
+ * with a link to Admin → AI. While Admin isn't connected, AI is off (the suite's one AI rule, `./mode.ts`); Cape
  * keeps no prices or budget. A NEW install set up with Admin connected starts with a row that has transcription and
  * summaries on (`lib/auth/automatic.ts`); an install with no row reads off, as it always has.
  *
  * Switching on is refused unless (A5) recordings are backed up off the server or the provider keeps its own copies —
- * enabling AI must never make a lost disk lose more — and unless Codefox Admin can do the work with nothing there that
+ * enabling AI must never make a lost disk lose more — and unless Foxden Admin can do the work with nothing there that
  * only an operator can fix (`RouteReach.blocking`). The gate is also continuous (review 7b): while it is red, every call
  * is judged `backups_not_safe` and nothing new is sent. Every save — and every never-send number added — judges the
  * tenant's waiting calls again (`./facts.ts`): each that may no longer go is excluded with its reason and its ownership
@@ -93,7 +93,7 @@ export async function aiPolicyView(e: GateEnv & GatewayEnv, tenantId: string, q:
 export const aiPolicyPut = z.object({
   transcribe: z.boolean(),
   redact: z.boolean(),
-  /** Stage 7c: summaries and the outcome hint, on the model Codefox Admin routes Cape's summaries to. Absent keeps what is saved. */
+  /** Stage 7c: summaries and the outcome hint, on the model Foxden Admin routes Cape's summaries to. Absent keeps what is saved. */
   summarise: z.boolean().optional(),
   /** Review 7b: switching redaction off stores card and ID numbers as heard — the admin must say so. */
   confirmRedactOff: z.boolean().optional(),
@@ -114,7 +114,7 @@ export async function putAiPolicy(actor: { userId: string; req: Request }, e: Ga
   return db.transaction(async tx => {
     await lockAiPolicy(tx, tenantId);
     const before = await readAiPolicy(tx, tenantId), current = before ?? OFF;
-    // Transcription switched on: Codefox Admin must be able to do it.
+    // Transcription switched on: Foxden Admin must be able to do it.
     if (body.transcribe && !current.transcribe) {
       if (!aiGate(e).canEnable) return { status: "refused", code: "backups_not_safe" } as const;
       const reach = transcriptionReach(e, gw);

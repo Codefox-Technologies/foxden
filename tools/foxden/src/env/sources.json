@@ -1,0 +1,178 @@
+{
+  "about": "Where every value an install takes comes from, so a person or a coding agent never has to guess or ask for something foxden can make, work out or do without. `answers` is keyed by `foxden install`'s answer ids (the manifests' answerKey); `kinds` covers every other key by its manifest kind. `who`: foxden = the CLI makes or works it out, never supply it; agent = anyone driving foxden can decide it alone, from a safe default or something readable on the machine; person = only the person who holds the account can produce it. `blank` says what happens when it is left empty, so an agent knows what it may skip. Read by `foxden install --answers`, `foxden settings list --json` and the docs portal's settings reference.",
+  "answers": {
+    "address": {
+      "who": "agent",
+      "from": "A choice: `hosted` gives a free <name>-xxxx.hosted.codefox.ai address with no DNS work (it cannot send mail); `own` uses the person's domain.",
+      "blank": "Keeps `own`: the domain answer below is then needed.",
+      "default": "own"
+    },
+    "domain": {
+      "who": "agent",
+      "from": "The domain the person named. With none, answer the address question `hosted` and skip this one.",
+      "lookFirst": ["the domain the person gave in the conversation", "`hostname -f` on the server, when it already has a public name", "`dig +short A <domain>` must answer the server's IP before init"],
+      "blank": "Refused unless the address is `hosted`."
+    },
+    "adminEmail": {
+      "who": "agent",
+      "from": "The person's own email address, a personal one (Gmail) too when Admin is installed. They become the Owner, and it is the certificate contact.",
+      "lookFirst": ["the address the person gave in the conversation", "`git config user.email`", "the account in `foxden login --json`, when this machine is signed in"],
+      "blank": "Refused: Admin needs an Owner."
+    },
+    "orgName": {
+      "who": "agent",
+      "from": "The company's name. With Admin in the install it is worked out from the Owner's email domain (from the apps' own domain when that address is a personal one), and renamed later on Admin's Company page.",
+      "lookFirst": ["the company the person named", "the Owner email's domain"],
+      "blank": "With Admin: the company's domain until it is renamed in Admin. Alone: refused."
+    },
+    "signInMethod": {
+      "who": "agent",
+      "from": "A choice. `later` needs nothing now: the setup link init prints signs the Owner in, and a way in for everyone else is added on Admin's Connections page.",
+      "blank": "`later`.",
+      "default": "later"
+    },
+    "people": {
+      "who": "agent",
+      "from": "A choice with a default: `admin` lets Admin manage people in every product.",
+      "blank": "`admin`.",
+      "default": "admin"
+    },
+    "resendFromEmail": {
+      "who": "person",
+      "from": "A sender address on a domain verified in Resend.",
+      "url": "https://resend.com/domains",
+      "steps": ["Sign in at resend.com", "Domains › Add domain, then add the DNS records it shows", "Use any address on that domain, such as noreply@<domain>"],
+      "lookFirst": ["RESEND_FROM_EMAIL in the environment", "`foxden settings email --json` on a server that already sends mail"],
+      "blank": "No mail. The setup link still signs the Owner in; `foxden settings email` adds mail later."
+    },
+    "resendApiKey": {
+      "who": "person",
+      "from": "A Resend API key with sending access.",
+      "url": "https://resend.com/api-keys",
+      "steps": ["Sign in at resend.com", "API Keys › Create API key, permission Sending access", "Copy the key (it starts with re_); it is shown once"],
+      "lookFirst": ["RESEND_API_KEY in the environment"],
+      "blank": "No mail. `foxden settings email` adds it later."
+    },
+    "googleClientId": {
+      "who": "person",
+      "from": "The client ID of a Google OAuth client the person creates in their Google Cloud project.",
+      "url": "https://console.cloud.google.com/apis/credentials",
+      "steps": ["Open Google Cloud › APIs and services › Credentials in the person's project", "Configure the OAuth consent screen (Internal for a Workspace company)", "Create credentials › OAuth client ID › Web application", "Add every redirect address `foxden install --answers --domain <domain>` lists under Authorized redirect URIs", "Copy the client ID and the client secret"],
+      "lookFirst": ["GOOGLE_CLIENT_ID in the environment", "`foxden settings --json` on a server that already holds one"],
+      "blank": "Google sign-in and the Google features are off; add the client later on Admin's Connections page."
+    },
+    "googleClientSecret": {
+      "who": "person",
+      "from": "The client secret of the same Google OAuth client.",
+      "url": "https://console.cloud.google.com/apis/credentials",
+      "lookFirst": ["GOOGLE_CLIENT_SECRET in the environment"],
+      "blank": "Off, with the client ID."
+    },
+    "entraClientId": {
+      "who": "person",
+      "from": "The application (client) ID of a Microsoft Entra app registration.",
+      "url": "https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade",
+      "steps": ["Open Microsoft Entra › App registrations › New registration", "Platform Web; add every redirect address `foxden install --answers --domain <domain>` lists", "Copy the Application (client) ID and the Directory (tenant) ID from Overview", "Certificates and secrets › New client secret; copy its Value"],
+      "lookFirst": ["ENTRA_CLIENT_ID in the environment", "`foxden settings --json` on a server that already holds one"],
+      "blank": "Microsoft sign-in is off; add the app later on Admin's Connections page."
+    },
+    "entraClientSecret": {
+      "who": "person",
+      "from": "A client secret's Value from the same Entra app (Certificates and secrets).",
+      "url": "https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade",
+      "lookFirst": ["ENTRA_CLIENT_SECRET in the environment"],
+      "blank": "Off, with the client ID."
+    },
+    "entraTenantId": {
+      "who": "agent",
+      "from": "The Microsoft 365 directory (tenant) ID, a GUID on the Entra app's Overview.",
+      "lookFirst": ["`az account show --query tenantId -o tsv`, when the Azure CLI is signed in", "ENTRA_TENANT_ID or AZURE_TENANT_ID in the environment"],
+      "blank": "Off, with the client ID."
+    },
+    "aiMode": {
+      "who": "agent",
+      "from": "A choice: `gateway` sends every product's AI through Admin, keyed later on the console; `key` takes a key now; `off` has none.",
+      "blank": "`gateway`.",
+      "default": "gateway"
+    },
+    "aiApiKey": {
+      "who": "person",
+      "from": "An API key from any AI provider; the provider is read from the key's shape.",
+      "url": "https://console.anthropic.com/settings/keys",
+      "steps": ["Create a key at the provider (Anthropic, OpenAI, Google Gemini, xAI, DeepSeek, Moonshot, Groq or OpenRouter)", "Or skip it and paste one later on Admin's AI page"],
+      "lookFirst": ["ANTHROPIC_API_KEY, OPENAI_API_KEY or GEMINI_API_KEY in the environment: ask the person before reusing one, it bills their account"],
+      "blank": "AI is off until a key is pasted on Admin's AI page."
+    },
+    "anthropicApiKey": {
+      "who": "person",
+      "from": "An Anthropic API key for Admin's gateway (the older spelling of the AI key).",
+      "url": "https://console.anthropic.com/settings/keys",
+      "lookFirst": ["ANTHROPIC_API_KEY in the environment: ask the person before reusing it, it bills their account"],
+      "blank": "AI is off until a key is pasted on Admin's AI page."
+    },
+    "registryUsername": {
+      "who": "agent",
+      "from": "Only for private images. Foxden's images are public.",
+      "blank": "Pulls without signing in, which is all public images need."
+    },
+    "registryToken": {
+      "who": "agent",
+      "from": "Only for private images. Foxden's images are public.",
+      "blank": "Pulls without signing in."
+    },
+    "basicAuthUser": {
+      "who": "agent",
+      "from": "Any username for Arctic's interim sign-in gate.",
+      "blank": "`arctic`.",
+      "default": "arctic"
+    },
+    "basicAuthPass": {
+      "who": "agent",
+      "from": "A strong random password. foxden makes one at a terminal; a script makes its own.",
+      "lookFirst": ["`openssl rand -base64 18`"],
+      "blank": "Refused off a terminal."
+    },
+    "backupPassphraseFile": {
+      "who": "foxden",
+      "from": "A path on the server. foxden install creates the passphrase file there (0600) when it does not exist.",
+      "blank": "/etc/foxden/arctic-backup.pass.",
+      "default": "/etc/foxden/arctic-backup.pass"
+    },
+    "backupRcloneRemote": {
+      "who": "person",
+      "from": "An rclone remote on storage the person owns (S3, Backblaze, Google Drive...).",
+      "url": "https://rclone.org/commands/rclone_config_create/",
+      "lookFirst": ["`rclone listremotes` on the server"],
+      "blank": "Backups stay on the server; add an off-site copy later on Admin's Backups page."
+    },
+    "slackBotToken": {
+      "who": "person",
+      "from": "The bot token (xoxb-) of a Slack app installed in the person's workspace.",
+      "url": "https://api.slack.com/apps",
+      "lookFirst": ["SLACK_BOT_TOKEN in the environment"],
+      "blank": "Connect Slack later in Culpeo, on its Channels page."
+    },
+    "slackSigningSecret": {
+      "who": "person",
+      "from": "The same Slack app's signing secret (Basic Information).",
+      "url": "https://api.slack.com/apps",
+      "lookFirst": ["SLACK_SIGNING_SECRET in the environment"],
+      "blank": "Needed only with a bot token."
+    },
+    "slackAppToken": {
+      "who": "person",
+      "from": "An app-level token (xapp-), only for Socket Mode when Slack cannot reach the server.",
+      "url": "https://api.slack.com/apps",
+      "blank": "Not needed when Slack can reach the server."
+    }
+  },
+  "kinds": {
+    "generated": { "who": "foxden", "from": "foxden install makes it. Never type it; keep a copy with the backups, since a restore needs the same value." },
+    "derived": { "who": "foxden", "from": "Worked out from the domain or the Owner's email. Change those instead (`foxden settings domain`)." },
+    "fixed": { "who": "foxden", "from": "Pinned by the product's manifest, the same on every server." },
+    "immutable": { "who": "foxden", "from": "Fixed at install; changing it would orphan the product's data." },
+    "prompted": { "who": "person", "from": "Asked at install." },
+    "optional": { "who": "agent", "from": "A setting with a working default. Leave it unset unless the person wants the change.", "blank": "The product's own default." },
+    "unmanaged": { "who": "agent", "from": "A setting the product reads that foxden leaves to you. Leave it unset unless the person wants the change.", "blank": "The product's own default." }
+  }
+}

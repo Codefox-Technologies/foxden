@@ -12,15 +12,12 @@ import { orgName } from "@/lib/config/org";
 
 export const metadata: Metadata = { title: "Accept your invitation" };
 
-// An invite is live until it is used or expires — never prerender or cache.
+// An invite is live until it is used or expires: never prerender or cache.
 export const dynamic = "force-dynamic";
 
 /**
- * Public invite acceptance. The pre-flight below only decides which screen
- * to render; consumeInvite re-checks the token atomically when the form is
- * submitted, so a link that dies in between is refused there too. Unknown,
- * expired, revoked and already-used tokens all land on the SAME screen — nothing
- * here tells a prober which of the three they hit.
+ * This only decides which screen to draw; consumeInvite re-checks the token atomically on submit. Unknown,
+ * expired, revoked and used tokens all land on the same screen, so a prober learns nothing.
  */
 export default async function AcceptInvitePage({
   params,
@@ -53,8 +50,7 @@ export default async function AcceptInvitePage({
     );
   }
 
-  // The intro carries a <strong>, which the card's `intro` (a string) cannot,
-  // so it rides in the children slot with the card's own body class.
+  // The intro carries a <strong>, which the card's `intro` (a string) cannot.
   return (
     <SignInScreen anchor="top" brand={<ScreenBrand />} title={`Join ${orgName()} on Corsac Sign`}>
       <p className="fx-screen-body">

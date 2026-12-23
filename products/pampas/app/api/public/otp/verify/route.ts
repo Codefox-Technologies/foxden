@@ -6,15 +6,8 @@ import { readJson } from "@codefox/shared/http/body";
 import { rateLimitInfo } from "@codefox/shared/http/rate-limit";
 export const dynamic = "force-dynamic";
 
-// POST /api/public/otp/verify — trade a correct code for a respondent
-// session token (24-h sliding, revocable).
-//
-// Renderer contract (§9): the paired /otp/request fires only on an explicit
-// user gesture, never on page load — the server cannot see gestures, so the
-// renderer carries that rule.
-//
-// No-oracle: unknown/invalid tokens answer a uniform 404
-// recipient_not_found, and error bodies never echo an email.
+// No oracle: unknown or invalid tokens answer a uniform 404 recipient_not_found, and error bodies
+// never echo an email.
 const STATUS = {
   invalid_body: 400,
   recipient_not_found: 404,
@@ -26,10 +19,8 @@ const STATUS = {
 } as const;
 
 export async function OPTIONS(req: Request) {
-  // A preflight carries no body, so the token — and with it the form's
-  // allowedOrigins — can't be resolved here. Reflect the origin: the actual
-  // POST resolves the form and enforces the allowlist; a preflight response
-  // grants nothing by itself.
+  // A preflight carries no body, so the form's allowedOrigins cannot be resolved here. Reflect the origin: the POST
+  // enforces the allowlist, and a preflight response grants nothing by itself.
   const origin = req.headers.get("origin");
   return new Response(null, { status: 204, headers: origin ? corsHeaders(origin) : {} });
 }

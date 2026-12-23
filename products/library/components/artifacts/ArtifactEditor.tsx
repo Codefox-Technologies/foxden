@@ -13,7 +13,6 @@ import { artifactSourceAction } from "./actions";
 import { SaveNotes } from "./SaveNotes";
 import { VersionFrame } from "./VersionFrame";
 
-/** What a new artifact starts from: a section and a reader field, so both are there to copy. */
 const STARTER = `<!doctype html>
 <html lang="en">
 <head>
@@ -44,15 +43,12 @@ interface Props {
 }
 
 /**
- * An editor's artifact (design §10): the latest version in its frame, and beside it the way to change
- * it. Edit source opens the HTML beside a live preview (drawn from the unsaved source, in the same
- * sandbox); Upload takes one HTML file or a zip with an index.html and the files it uses, and Download
- * hands the latest version back as that zip. A save names the version it replaces, so a colleague's save
- * in between is refused rather than overwritten.
+ * A save names the version it replaces, so a colleague's save in between is refused rather than
+ * overwritten.
  */
 export function ArtifactEditor({ pageId, title, guard, version, reader }: Props) {
   const router = useRouter();
-  // A new one starts at its ways to begin (owner: it opened on a wall of HTML), not in the source.
+  // A new one starts at its ways to begin, not in the source.
   const [editing, setEditing] = useState(false);
   const [source, setSource] = useState<string | null>(null);
   const [shown, setShown] = useState("");
@@ -118,13 +114,12 @@ export function ArtifactEditor({ pageId, title, guard, version, reader }: Props)
   };
 
   const picker = <input ref={file} type="file" accept=".html,.htm,.zip,text/html,application/zip" hidden aria-label="HTML or zip to upload" onChange={upload} />;
-  // Nothing saved yet, and nothing begun: what an interactive page is, and the ways to make one.
   if (version === null && !editing) {
     return (
       <div className="lib-artifact-view">
         <section className="lib-artifact-start" aria-labelledby={`start-${pageId}`}>
           <h2 id={`start-${pageId}`}>An interactive page is a small web page of its own</h2>
-          <p>A calculator, an offer a client clicks through, a chart that moves. It is written in HTML, and shown here in a safe frame that cannot reach the rest of Vulpes.</p>
+          <p>A calculator, an offer a client clicks through, a chart that moves. It is written in HTML, and shown here in a safe frame that cannot reach the rest of Documents.</p>
           <ul className="lib-artifact-ways">
             <li>
               <span className="lib-artifact-way-icon" aria-hidden><Icon name="upload" size={18} /></span>
@@ -141,7 +136,7 @@ export function ArtifactEditor({ pageId, title, guard, version, reader }: Props)
             <li>
               <span className="lib-artifact-way-icon" aria-hidden><Icon name="bot" size={18} /></span>
               <strong>Have an assistant build it</strong>
-              <span>An AI assistant connected to Vulpes can write one into this page. Ask it for what you want, and name this page.</span>
+              <span>A connected AI assistant can write one into this page. Ask it for what you want, and name this page.</span>
             </li>
           </ul>
         </section>
@@ -190,7 +185,6 @@ export function ArtifactEditor({ pageId, title, guard, version, reader }: Props)
               reader={reader}
               drawKey={drawn}
               mint={async () => {
-                // Drawn only while editing, so each preview is one the person asked for: the frame says it in place, the toast says it too.
                 try {
                   const res = await fetch(`/api/artifacts/${pageId}/preview?base=${base}`, { method: "POST", body: shown });
                   const answer = await res.json();
@@ -212,7 +206,6 @@ export function ArtifactEditor({ pageId, title, guard, version, reader }: Props)
   );
 }
 
-/** A version handed back whole: its folder as a zip (app/api/artifacts/[pageId]/[version]), for anyone who reads the page. */
 export function DownloadFolder({ pageId, version }: { pageId: string; version: number }) {
   return (
     <a className={buttonClass({ size: "sm" })} href={`/api/artifacts/${pageId}/${version}`} download>

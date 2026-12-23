@@ -7,15 +7,12 @@ import { Input } from "@/packages/brand/react/controls";
 import { useDebounced } from "@/packages/brand/react/use-debounced";
 
 /**
- * A server-drawn list's search box that narrows the list as the person types (H3, H7): once the words hold still
- * the address takes them (`?q=`, by `hrefWith`, replacing the entry rather than adding one), so the server draws the
- * narrowed list and Back from a row lands on the list as it was left. The other parameters stay, except the ones
- * named in `drop` (a keyset cursor, which belongs to the old words). It still posts as `name` with its form, so Enter
- * works as before.
+ * Once the words hold still the address takes them (`?q=`), replacing the entry rather than adding one, so
+ * Back from a row lands on the list as it was left. `drop` names parameters that belong to the old words
+ * (a keyset cursor). It still posts as `name` with its form.
  */
 export function UrlSearch({ name = "q", drop = ["cursor"], ...props }: Omit<ComponentProps<typeof Input>, "value" | "defaultValue" | "onChange"> & {
   name?: string;
-  /** Parameters a change of words drops. */
   drop?: readonly string[];
 }) {
   const router = useRouter();
@@ -29,7 +26,6 @@ export function UrlSearch({ name = "q", drop = ["cursor"], ...props }: Omit<Comp
   const last = useRef(inUrl);
   const written = useRef(new Set([inUrl]));
 
-  // The address changed under it (Back, a filter, a link): the box says what the list shows.
   useEffect(() => {
     if (inUrl === last.current || written.current.has(inUrl)) return;
     last.current = inUrl;

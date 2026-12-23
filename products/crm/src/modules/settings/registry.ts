@@ -5,6 +5,8 @@ import { LADDER_RUNGS } from "@/modules/portal/ladder";
 import { normalizePhone } from "@/common/normalize";
 import { businessWallClock } from "@/common/business-days";
 import { FALLBACK_TIME_ZONE, rememberStoredTimeZone, resolveTimeZone } from "@/common/time-zone";
+import { workspaceProfile } from "@/modules/access/workspace-profile";
+import { environmentModuleNames, rememberSwitchedOffModules } from "@/common/switched-off-modules";
 import { CONNECTED_TALK_TIME_SEC } from "@/modules/leads/call-outcomes";
 import { DATE_FORMATS, FALLBACK_DATE_FORMAT, parseDateFormat, rememberDateFormat, type DateFormat } from "@/common/date-format";
 import { FALLBACK_WEEK_START, parseWeekStart, rememberWeekStart, weekStartDay } from "@/common/week-start";
@@ -12,12 +14,12 @@ import {
   FALLBACK_BUSINESS_HOURS,
   FALLBACK_BUSINESS_WEEK,
   OPTIONAL_MODULES,
+  RETIRED_MODULES,
   allowedEmailDomains,
   businessHolidays,
   businessHours,
   businessTimeZone,
   businessWeek,
-  disabledModuleNames,
   features,
   ignoredEmailDomains,
   parseBusinessHours,
@@ -25,6 +27,7 @@ import {
   parseHolidays,
   phoneRegion,
   rememberStoredCalendar,
+  type OptionalModule,
 } from "@/config/env";
 import { and, eq, inArray } from "drizzle-orm";
 import type { DbOrTx } from "@/db/client";
@@ -33,7 +36,6 @@ import { LIST_NAMES, parseHiddenColumns } from "./columns";
 import { OBJECTS, isObjectKey, parseHiddenFields, parseRequiredFields } from "@/modules/data-model/catalog";
 import { requiredRule } from "@/modules/data-model/required-fields";
 import { PAGE_KEYS, parsePagesOff } from "./pages";
-import { parseReportTabsOff, REPORT_TABS } from "./report-tabs";
 import { parseQuoteLayout, QUOTE_COLUMNS, QUOTE_LAYOUT_DEFAULT, QUOTE_SECTIONS, TERMS_MAX, type QuoteLayout } from "./quote-layout";
 import { OVERVIEW_CARD_KEYS, OVERVIEW_CARDS_OFF_DEFAULT, OVERVIEW_WIDGETS, parseOverviewCardConfigs, parseOverviewCardsOff, parseOverviewOrder } from "./overview-cards";
 import { RECORD_CARDS, RECORD_OBJECTS, TAB_NAME_MAX, checkRecordLayout, parseRecordLayout } from "./record-cards";
@@ -49,7 +51,6 @@ import {
   DEFAULT_PARTNER_NOUN,
   parseLeadNoun,
   parseNoun,
-  renameLead,
 } from "@/modules/leads/noun";
 import { writeAudit } from "@/modules/activities/service";
 import { OUTREACH_COUNTED_KEYS } from "./option-roles";
@@ -61,36 +62,17 @@ import { PAPER_FACTS, parsePaperFields, parsePaperTemplates } from "@/modules/pa
 import { libraryPairIssue } from "@/modules/library/pair";
 
 /**
- * Instance settings — the knobs an operator turns WITHOUT a deploy.
- *
- * `app_settings` has existed since the company-match threshold shipped, but it
- * held exactly one row read by one hand-written function and written by another.
- * That is fine for one knob and copy-paste for the second, which is why the
- * currency list — Codefox's own billing shape, compiled in as
- * `["USD","AED"]` — was never movable: a South African instance could not open a
- * single deal in ZAR without a code change.
- *
- * So this is the registry that one function per knob was standing in for. It is
- * deliberately NOT a plugin system and NOT module on/off flags (the Acme
- * build plan rules both out): it is a typed list of values, a code default
- * behind every one of them, and a single validated write path.
- *
- * Every value has a `fallback`, so an instance that has never touched Settings
- * behaves exactly as it did before this file existed. A stored value that no
- * longer parses (a hand-edited row, a knob whose rules tightened) falls back
- * rather than throwing — a settings row must never be able to take a page down.
+ * A typed list of values with a code default behind each and one validated write path. Every value has a
+ * `fallback`, and a stored value that no longer parses falls back rather than throwing: a settings row
+ * must never take a page down.
  */
 
-/**
- * A deliberate refusal, as opposed to a bug — the same doctrine as `SiteError`
- * in `modules/companies/sites.ts`. `actionError` passes these through to the
- * form verbatim while it swallows driver errors, so the sentence is written for
- * a person reading it in a browser, not for a log.
- */
+/** A deliberate refusal: `actionError` passes it to the form as written, while driver errors are hidden. */
 export class SettingsError extends Error {}
 
-/** Everything an instance can configure, already parsed and defaulted. */
 export interface Settings {
+  /** A win-back date this many days off, or nearer, is due. */
+  winbackDueDays: number;
   /** Trigram similarity (0,1] at which two company names count as one company. */
   companyMatchThreshold: number;
   /** The currency codes this instance bills in. Never empty. */
@@ -152,13 +134,10 @@ export interface Settings {
   quoteTaxLabel: string;
   /** The month (1-12) Year targets start in, and quarters are counted from. 1 = the calendar year. */
   fiscalYearStartMonth: number;
-  /** How a date reads wherever one is shown. */
   dateFormat: DateFormat;
   /** The seller's legal lines printed under the brand name on a quote. Blank prints none. */
   quoteSellerDetails: string;
-  /** How quote numbers run: per opportunity or across the instance, with a prefix. */
   quoteNumbering: QuoteNumbering;
-  /** A quote's columns, the order of its sections and its terms (DEAL-08). */
   quoteLayout: QuoteLayout;
   /** Whether a company that gains a website has it read for its brand kit without anybody asking. */
   brandKitAutoScrape: boolean;
@@ -177,16 +156,17 @@ export interface Settings {
   referralPeriodMonths: number;
   /** The condition partners are told their commission runs under. Blank = none stated. */
   partnerTermsNote: string;
-  /** Who the pool is split between when a new deal's partner share is suggested (PART-06). */
+  /** Who the pool is split between when a new deal's partner share is suggested. */
   partnerPoolSplit: PartnerPoolSplit;
-  /** What a Lusha prospect needs before it is ready to import (INT-09). */
+  /** What a Lusha prospect needs before it is ready to import. */
   prospectReadyWhen: ProspectReadyWhen;
-  /** The dashboard /dashboard opens for anyone without one of their own: a dsh_ id, sales_cycle, or blank for the built-in. */
-  defaultDashboard: string;
   /** Page keys (`pages.ts`) hidden from everyone. Empty on a fresh instance: every page shows. */
   pagesOff: string[];
-  /** Whether the CRM Copilot is offered (where the `copilot` module is on). */
-  copilot: boolean;
+  /**
+   * The stored row, else the box's `DISABLED_MODULES` while none is stored. Read it through
+   * `features.module()`, which every settings read keeps current.
+   */
+  disabledModules: OptionalModule[];
   /** Which outbound channels the Overview's people approached and outreach per day count (and sales_overview's attempts). Never empty. */
   outreachChannels: OutreachChannel[];
   /** Overview card keys (`overview-cards.ts`) the team's starting layout hides. */
@@ -195,8 +175,6 @@ export interface Settings {
   overviewCardsOrder: string[];
   /** How the team's starting layout sets each of the Overview's own cards, as JSON (`OverviewCardConfigs`). "{}" sets none. */
   overviewCardsConfig: string;
-  /** Reports' tabs (`report-tabs.ts`) nobody sees. Empty on a fresh instance: every tab shows. */
-  reportTabsOff: string[];
   /** Record page cards as `[-]<object>.<card>[@<tab>]` entries (`record-cards.ts`). Empty draws every card. */
   recordLayout: string[];
   /** Whether a new lead pops up on the team's devices at all; each person can also switch it off for themselves. */
@@ -205,14 +183,18 @@ export interface Settings {
   replyTaskSources: string[];
   /** How many business days a new lead may wait for its first reply: the reply task's due date and the portal's promise. */
   firstResponseBusinessDays: number;
+  /** Whether an unanswered lead auto-moves to Nurture after `nurtureAfterTouches` touches (the auto-park half of the sweep). Off by default. */
+  nurtureAutoEnabled: boolean;
+  /** Outbound touches with no reply that move a lead to Nurture when auto-nurture is on. */
+  nurtureAfterTouches: number;
+  /** Months a nurtured lead stays dormant before it returns to the active list on its own. */
+  nurturePeriodMonths: number;
   /** The channels (`leads.source`) whose new leads pop up. May be empty. */
   newLeadAlertSources: string[];
   /** Who a new partnership lead pops up for. */
   partnerLeadAlerts: "everyone" | "admins" | "nobody";
   /** The Overview's expected commission, as a whole percentage of the weighted pipeline; null while nobody has set one. */
   expectedCommissionPct: number | null;
-  /** Pipeline coverage bands as "AT_RISK-ON_TRACK" percentages (`coverageBands` reads them). */
-  coverageBands: string;
   /** Talk time, in seconds, that makes a call with no outcome a conversation. */
   connectedCallSeconds: number;
   /** Hours after its start an unrecorded meeting reads Not recorded. */
@@ -227,26 +209,14 @@ export interface Settings {
   dealStuckDays: number;
   /** Days back the Moved tile and focus look. */
   dealMovedDays: number;
-  /** How an open opportunity's warmth is made. */
   dealWarmthScore: DealWarmthWeights;
   /** From how many days in one stage a card shows them. */
   dealStageAgeShownDays: number;
-  /** Days ahead a win-back date counts as due on the Win-Back Hub. */
-  winbackDueDays: number;
-  /** Months the Win-Back Hub's lost-by-month trend covers. */
-  winbackTrendMonths: number;
   /** Days a won or lost deal stays on the Opportunities board. */
   closedOnBoardDays: number;
   /** A mailbox warmth score from `warm` is warm, from `hot` hot. */
   engagementBands: { warm: number; hot: number };
-  /** Days with no reply before an account we mail is quiet. */
-  engagementQuietDays: number;
-  /** How a mailbox warmth score is made. */
   engagementScore: WarmthWeights;
-  /** The AI gateway model a forecast runs on. */
-  predictionModel: "fast" | "best";
-  /** The forecast's temperature, 0 to 1. */
-  predictionTemperature: number;
   /** Days before a commission window ends the portal calls it closing soon. */
   portalClosingSoonDays: number;
   /** Days at one step before the portal calls a referral stalled. */
@@ -255,10 +225,6 @@ export interface Settings {
   portalStepWords: string[];
   /** Days after an outreach touch an opportunity is credited to it. */
   outreachCreditDays: number;
-  /** A meeting under `short` minutes is short, from `long` long. */
-  meetingLengthMinutes: { short: number; long: number };
-  /** The win rate, in percent, a source's reads as good from. */
-  winRateGoodPct: number;
   /** When a document view counts: a call within so many minutes, a signature within so many hours, and the Opened card's days. */
   documentViewWindows: DocumentViewWindows;
   /** Days a drawn paper draft may sit unsent before it reads stale. */
@@ -267,48 +233,38 @@ export interface Settings {
   outboundAgentPostFormats: PostFormats;
   /** Who opens a document marked confidential: every member, or admins only. */
   confidentialDocumentsVisibleTo: "everyone" | "admins";
-  /** Where a client's documents live: here, as shipped, or in Library's client spaces. */
+  /** Where a client's documents live: in Library's client spaces while it is connected, here otherwise. Not stored. */
   clientDocumentsIn: ClientDocumentsIn;
   /** Which companies get a client space in Library automatically, while documents live there. */
   clientSpacesFor: ClientSpacesFor;
-  /** While documents live here, whether each new version is also filed in Library as a copy. */
-  fileDocumentsInLibrary: boolean;
 }
 
 interface Entry<T> {
-  /** Shown on the settings screen and returned by the `list_settings` MCP tool. */
+  /** Shown on the settings screen and returned by `list_settings`. */
   label: string;
-  /**
-   * The shape of the value as `list_settings` reports it. Send it as `accepts`
-   * describes — a list as one comma-separated string.
-   */
+  /** As `list_settings` reports it. Send it as `accepts` describes: a list as one comma-separated string. */
   type: "number" | "boolean" | "string" | "string[]";
   /**
-   * One sentence saying what a valid value looks like, written for whoever is
-   * about to send one — a person on the settings screen or an agent over MCP.
-   *
-   * It lives here rather than in the MCP tool's description so the two cannot
-   * disagree. `set_setting` used to carry a hand-typed prose copy of these
-   * rules; it had already drifted from `currencies` growing a ten-code cap,
-   * and every knob added after it would have drifted further.
+   * What a valid value looks like, for a person or an agent about to send one. Kept here so the tool's
+   * description cannot drift from the rule.
    */
   accepts: string;
-  /** What an unconfigured instance gets. Changing one of these changes defaults for every client. */
+  /** What an unconfigured instance gets. Changing one changes defaults for every client. */
   fallback: T;
-  /** Stored text OR raw user input → the value. Throws `SettingsError` on refusal. */
+  /** Stored text or raw user input to the value. Throws `SettingsError` on refusal. */
   parse: (raw: unknown) => T;
-  /** The value → the single text column `app_settings` gives us to store it in. */
+  /** For the single text column `app_settings` has. */
   serialize: (value: T) => string;
   /**
-   * Invariants this value has against the OTHERS, checked on write only.
-   * `current` is the instance as it stands before this write.
+   * Invariants against the other settings, checked on write only. `current` is the instance before this
+   * write.
    */
   check?: (value: T, current: Settings) => void;
 }
 
 const CODE = /^[A-Z]{3}$/;
 
-/** "usd, aed" / "USD AED" / ["usd"] → ["USD","AED"], in the order given, once each. */
+/** "usd, aed" / "USD AED" / ["usd"] become ["USD","AED"], in the order given, once each. */
 function currencyCodes(raw: unknown): string[] {
   const parts = Array.isArray(raw)
     ? raw.map((v) => String(v))
@@ -326,21 +282,14 @@ function currencyCodes(raw: unknown): string[] {
 }
 
 /**
- * "Inbound / Website" → inbound_website: the slug an option is stored as, and
- * the one rule `leadSourceKey` repeats in SQL so a report groups the same way.
+ * "Inbound / Website" becomes inbound_website. `leadSourceKey` repeats this rule in SQL, so keep the two
+ * equal.
  */
 export function optionSlug(text: string): string {
   return text.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 }
 
-/**
- * "referral, Trade show" → ["referral", "trade_show"].
- *
- * Values are slugged rather than kept verbatim because they are what lands in
- * the column, and the same option typed two ways ("Trade Show" / "trade show")
- * would be two values in every report that groups by it. Labels are a display
- * concern and come from the message catalogue, falling back to the value.
- */
+/** Slugged rather than kept as typed, or "Trade Show" and "trade show" would be two values in every report. */
 function optionList(raw: unknown, field: string): string[] {
   const parts = Array.isArray(raw) ? raw.map((v) => String(v)) : String(raw ?? "").split(",");
   const values: string[] = [];
@@ -353,8 +302,7 @@ function optionList(raw: unknown, field: string): string[] {
     if (!values.includes(value)) values.push(value);
   }
   if (values.length === 0) throw new SettingsError(`Name at least one ${field}.`);
-  // Same reasoning as the currency cap: past a couple of dozen a <select> stops
-  // being a choice and starts being a search problem.
+  // Past a couple of dozen a <select> is a search problem.
   if (values.length > 30) throw new SettingsError(`Thirty is the most ${field} options one workspace can carry.`);
   return values;
 }
@@ -363,35 +311,31 @@ const LEAD_SOURCE_OPTIONS: Entry<string[]> = {
   label: "Lead sources",
   type: "string[]",
   accepts:
-    'Comma-separated options for the Lead source dropdown, e.g. "referral, website, trade_show". Spaces and capitals are slugged, so "Trade Show" is stored as trade_show. Once saved it is a fixed list: the New Lead form, the lead and contact pages, a CSV import and an agent (create_lead, update_lead) are refused a lead source that is not on it, and one written as a label ("Trade Show") is stored as its option. A record keeps the source it already has until somebody changes it; scripts/map-lead-sources.ts moves old values onto the list. LinkedIn capture ("linkedin"), Lusha prospecting ("lusha") and the website webhook write their source only when it is on the list, and otherwise create the lead with none. Until it is first saved, only the New Lead form and the lead page\'s inline editor hold to it, as before. Labels, colours and the default are set_picklist_option, merging one option into another is merge_picklist_option, and list_picklists reads them (Settings → Picklists).',
+    'Comma-separated options for the Lead source dropdown, e.g. "referral, website, trade_show". Spaces and capitals are slugged, so "Trade Show" is stored as trade_show. Once saved it is a fixed list: the New Lead form, the lead and contact pages, a CSV import and an agent (create_lead, update_lead) are refused a lead source that is not on it, and one written as a label ("Trade Show") is stored as its option. A record keeps the source it already has until somebody changes it; scripts/map-lead-sources.ts moves old values onto the list. LinkedIn capture ("linkedin"), Lusha prospecting ("lusha") and the website webhook write their source only when it is on the list, and otherwise create the lead with none. Until it is first saved, only the New Lead form and the lead page\'s inline editor hold to it, as before. Labels, colours and the default are set_picklist_option, merging one option into another is merge_picklist_option, and list_picklists reads them (Settings → Fields and lists).',
   fallback: [...LEAD_SOURCES],
   parse: (raw) => optionList(raw, "lead source"),
   serialize: (value) => value.join(","),
 };
 
-/** "LinkedIn, Inbound / Website" → ["linkedin", "inbound_website"], as `set_setting lead_sources` would store it. */
+/** As `set_setting lead_sources` would store it. */
 export const parseLeadSources = (raw: unknown): string[] => LEAD_SOURCE_OPTIONS.parse(raw);
 
-/** What Settings → Options and `list_settings` add while no list is saved, so nobody takes the default for a check. */
+/** Shown while no list is saved, so nobody takes the default for a check. */
 export const LEAD_SOURCES_UNSAVED = "Not saved yet: imports and agents are not held to this list until you save it.";
 
 /**
- * A `lead_sources` row a migration wrote for an instance nobody had saved one on
- * (0149: Codefox's vendor list, which used to be the code fallback) is marked by
- * this row, so the list it holds is offered but not yet enforced, as before.
- * Saving the list through `setSetting` removes the mark.
+ * A `lead_sources` row a migration wrote is marked by this row: its list is offered but not enforced until
+ * an admin saves it through `setSetting`, which removes the mark.
  */
 const LEAD_SOURCES_UNSAVED_MARK = "lead_sources_unsaved";
 
 /**
- * The paper templates the daily check (`reportUnreadablePaperTemplates`) has
- * already told the admins Corsac no longer gives this instance's key, as a
- * comma-separated row of their ids, so each is reported once rather than every
- * day. Saving `paper_templates` removes it: the next check reports afresh.
+ * The template ids the daily check (`reportUnreadablePaperTemplates`) has already told the admins about,
+ * so each is reported once. Saving `paper_templates` removes it.
  */
 export const PAPER_TEMPLATES_REPORTED_MARK = "paper_templates_reported";
 
-/** Whether an admin has saved the lead sources: a row of its own, not one a migration wrote. */
+/** A row an admin saved, not one a migration wrote. */
 export const leadSourcesSaved = (rows: ReadonlyArray<{ key: string }>) =>
   rows.some((r) => r.key === "lead_sources") && !rows.some((r) => r.key === LEAD_SOURCES_UNSAVED_MARK);
 
@@ -399,13 +343,13 @@ const COMPANY_SIZE_OPTIONS: Entry<string[]> = {
   label: "Company sizes",
   type: "string[]",
   accepts:
-    'Comma-separated options for the Company size dropdown, e.g. "sme, mid_market, enterprise". Spaces and capitals are slugged. LinkedIn capture and Lusha enrichment map a headcount onto the default bands, so on an instance that redefines these a captured or enriched record can arrive carrying a band this list does not have: it stays shown and selectable on that record, it is simply not one of the options. Labels, colours and the default are set_picklist_option, merging one option into another is merge_picklist_option, and list_picklists reads them (Settings → Picklists).',
+    'Comma-separated options for the Company size dropdown, e.g. "sme, mid_market, enterprise". Spaces and capitals are slugged. LinkedIn capture and Lusha enrichment map a headcount onto the default bands, so on an instance that redefines these a captured or enriched record can arrive carrying a band this list does not have: it stays shown and selectable on that record, it is simply not one of the options. Labels, colours and the default are set_picklist_option, merging one option into another is merge_picklist_option, and list_picklists reads them (Settings → Fields and lists).',
   fallback: [...COMPANY_SIZES],
   parse: (raw) => optionList(raw, "company size"),
   serialize: (value) => value.join(","),
 };
 
-/** "true"/"yes"/"1"/"on" and their opposites, so a person and an agent can both be understood. */
+/** "true"/"yes"/"1"/"on" and their opposites. */
 function flag(raw: unknown, field: string): boolean {
   if (typeof raw === "boolean") return raw;
   const text = String(raw ?? "").trim().toLowerCase();
@@ -419,7 +363,7 @@ const PORTAL_SHOW_DEAL_VALUE: Entry<boolean> = {
   type: "boolean",
   accepts:
     "yes or no. Whether a partner sees the value of a deal they referred, in their portal, from the Qualified stage onward. No shows a deal count instead.",
-  // Bastian's call, and the recommendation was yes — see `portal/money.ts`.
+  // See `portal/money.ts`.
   fallback: true,
   parse: (raw) => flag(raw, "Partners see deal value"),
   serialize: (value) => String(value),
@@ -445,8 +389,7 @@ const LEAD_NOUN: Entry<string[]> = {
   serialize: (value) => value.join(","),
 };
 
-// The lead's word for two more records (Corwin): the same shape, parser
-// and catalogue pass (`renameMessages`).
+// The same shape and catalogue pass as the lead's word (`renameMessages`).
 const OPPORTUNITY_NOUN: Entry<string[]> = {
   label: "What an opportunity is called",
   type: "string[]",
@@ -477,8 +420,6 @@ const HIDDEN_COLUMNS: Entry<string[]> = {
   serialize: (value) => value.join(","),
 };
 
-// Corwin: hide the built-in fields a business does not use. Set from
-// Settings → Customize, one Hide/Show per field.
 const HIDDEN_FIELDS: Entry<string[]> = {
   label: "Hidden fields",
   type: "string[]",
@@ -486,11 +427,11 @@ const HIDDEN_FIELDS: Entry<string[]> = {
     'Comma-separated "<object>.<field>" entries, e.g. "lead.vertical, company.location". Objects: lead, contact, company, deal; a field is a list_fields key whose row says hideable. A hidden field leaves the record pages, the create and edit forms and its list column; its values are kept, and MCP reads and writes them as before. Names, stages, owners and money cannot be hidden. Blank shows every field.',
   fallback: [],
   parse: (raw) => parseHiddenFields(raw, (message) => { throw new SettingsError(message); }),
-  // A required field cannot be hidden (Corwin): nobody could fill it in.
+  // A required field cannot be hidden: nobody could fill it in.
   check: (value, current) => {
     const required = value.find((entry) => current.requiredFields.some((r) => r.split("@")[0] === entry));
     if (required) throw new SettingsError(`${required} is required, so it cannot be hidden. Make it optional first.`);
-    // The Pulse handoff sends the agreed start and a win waits for it (DEAL-17).
+    // The Pulse handoff sends the agreed start, and a win waits for it.
     if (features.pulseHandoff() && value.includes("deal.agreedStartAt") && !current.hiddenFields.includes("deal.agreedStartAt")) {
       throw new SettingsError("deal.agreedStartAt is what the Pulse handoff sends, and a win waits for it, so it stays while Pulse is configured.");
     }
@@ -498,8 +439,6 @@ const HIDDEN_FIELDS: Entry<string[]> = {
   serialize: (value) => value.join(","),
 };
 
-// Corwin: the first validation rule, a field that must be filled in.
-// Set from Settings → Customize, one Required per field.
 const REQUIRED_FIELDS: Entry<string[]> = {
   label: "Required fields",
   type: "string[]",
@@ -536,15 +475,13 @@ const PARTNER_LEAD_FORM: Entry<string> = {
   type: "string",
   accepts:
     'The Pampas form key a partner fills in to upload a lead, e.g. "partner-lead" or "partner_referral". Blank (the default) means the portal offers no Upload a lead page at all, which is right for an instance that has not built the form yet. The form must name this instance\'s origin in its Allowed origins list, or the browser will refuse to render it. Partners see the page only once this server knows where the form lives; PAMPAS_ORIGIN (a full https:// URL), which CODEFOX_APEX fills in as forms.<apex>, and holds WEBSITE_WEBHOOK_SECRET, the secret Pampas\' Fennec pairing signs every upload with; missing either one, a saved key shows partners nothing.',
-  // Off until somebody configures it. A feature that arrives switched on because
-  // an apex resolved is a deploy nobody consented to (AGENTS.md).
+  // Off until somebody configures it.
   fallback: "",
   parse: (raw) => {
     const key = String(raw ?? "").trim().toLowerCase();
     if (!key) return "";
-    // Underscores because Pampas makes its keys with them ("partner_referral"
-    // from a form called Partner referral); hyphens because the provisioning
-    // script inserts "partner-lead", which production uses.
+    // Pampas makes its keys with underscores ("partner_referral"); the provisioning script inserts hyphens
+    // ("partner-lead").
     if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(key)) {
       throw new SettingsError(
         `“${String(raw)}” is not a form key; lowercase letters, digits, hyphens and underscores, up to 64 characters.`,
@@ -579,8 +516,8 @@ const PAPER_SUBJECT_FROM_CALLS: Entry<boolean> = {
   label: "Write the purpose line from the calls",
   type: "boolean",
   accepts:
-    "yes or no. Whether a prepared NDA's purpose line (and a SOW's scope line) is written by one model pass over the deal's call and meeting transcripts, with the quotes it was drawn from shown on the deal. No (the default) leaves the template's own general wording. The line defines what the NDA covers, so read preview_paper_subject's output on real deals before turning this on. The model pass needs AI: Foxden Admin's gateway (CODEFOX_AUTH_ORIGIN + CODEFOX_AUTH_FEED_SECRET); without it the template's own wording stays.",
-  // Off until a person has read its output on real transcripts (play 17, D-4).
+    "yes or no. Whether a prepared NDA's purpose line (and a SOW's scope line) is written by one model pass over the deal's call and meeting transcripts, with the quotes it was drawn from shown on the deal. No (the default) leaves the template's own general wording. The line defines what the NDA covers, so read what it writes on real deals. The model pass needs AI: Foxden Admin's gateway (CODEFOX_AUTH_ORIGIN + CODEFOX_AUTH_FEED_SECRET); without it the template's own wording stays.",
+  // Off until a person has read its output on real transcripts.
   fallback: false,
   parse: (raw) => flag(raw, "Write the purpose line from the calls"),
   serialize: (value) => String(value),
@@ -591,12 +528,8 @@ const CALENDAR_LEAD_STATUS: Entry<boolean> = {
   type: "boolean",
   accepts:
     "yes or no. Whether a meeting on a connected rep's calendar moves the matched lead to the meeting-booked stage (that half needs a connected calendar: Google with GOOGLE_PROVIDER=google and GOOGLE_SIGNIN_ONLY not true, or Microsoft 365 with MICROSOFT_PROVIDER=microsoft), and a meeting Arctic records moves it to the meeting-held stage (that half needs the Arctic meetings integration, ARCTIC_WEBHOOK_SECRET). When discovery_meeting_title is set, only a meeting whose title contains it moves anything. Forward only, never out of the converted or disqualified stage, and only ever on an email address the calendar and the contact book agree on. No leaves both loops writing timelines and nothing else: it is what an instance reads until somebody chooses, and an instance set up since 17 Nov 2026 was set up with yes, from the moment of its first start. Turning it on stamps calendar_lead_status_from, so no meeting already in the past can move anything, and the meetings already in the diary for the days AFTER it move their leads on the next ten-minute tick, one look each. Turning it off clears that date, so switching it back on stamps a new one and the meetings held while it was off move nothing.",
-  // Off until a person decides to switch it on: it changes the numbers the
-  // business reads on a Friday. A feature that arrives switched on because an
-  // apex resolved is a deploy nobody consented to (AGENTS.md). That is about an
-  // instance that exists, so the fallback stays off; a NEW instance is set up
-  // with it on, as its own stored row (scripts/bootstrap.mjs
-  // `automaticSettings`; product owner).
+  // Off for an existing instance, because it changes the numbers the business reads. A new instance is set
+  // up with it on, as its own stored row (scripts/bootstrap.mjs `automaticSettings`).
   fallback: false,
   parse: (raw) => flag(raw, "Let the calendar move a lead's stage"),
   serialize: (value) => String(value),
@@ -611,8 +544,7 @@ const CALENDAR_LEAD_STATUS_FROM: Entry<string> = {
   parse: (raw) => {
     const text = String(raw ?? "").trim();
     if (!text) return "";
-    // A plain date is the whole of that day in the instance's zone, not UTC
-    // midnight — west of UTC that would be the day before.
+    // A plain date is the whole of that day in the instance's zone, not UTC midnight.
     if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return businessWallClock(text, "00:00").toISOString();
     const at = new Date(text);
     if (Number.isNaN(at.getTime())) {
@@ -646,8 +578,7 @@ const DISCOVERY_MEETING_TITLE: Entry<string> = {
   type: "string",
   accepts:
     'What every meeting that counts has in its title, e.g. "Initial Call", up to 80 characters. Set, only a meeting whose title contains it (capitals and the spaces around it ignored, so "Initial Call - AI Conversation" counts) moves its lead to the meeting-booked or meeting-held stage and, where the Google calendar sync runs, gets a row in the Meetings box: a move to another day, a decline or a cancellation suggests Rescheduled or Cancelled there, and a meeting nobody recorded meeting_not_recorded_hours after its start shows Not recorded, with No-show suggested while the lead is at the meeting-booked stage; the next step a person chooses raises any task. A Scoping or Commercials meeting with the same person changes nothing. Blank (the default) counts every meeting with a contact matched by email address. The contact is matched by email either way, and none of this happens while calendar_lead_status is off. Clearing or changing it later lets the next sync book the invites it skipped since calendar_lead_status_from, each with its meeting in the Meetings box; past ones nobody recorded then show No-show suggested.',
-  // Every matched meeting, which is how the calendar has read meetings since it
-  // first moved a lead. An instance that never sets this keeps exactly that.
+  // Every matched meeting.
   fallback: "",
   parse: (raw) => {
     const phrase = String(raw ?? "").trim();
@@ -664,9 +595,8 @@ const CORSAC_VIEW_PUSH: Entry<boolean> = {
   type: "boolean",
   accepts:
     "yes or no. Whether a signer opening a Corsac document for the first time pops up on the deal owner's phone; on a deal with no owner, whoever corsac_view_push_unowned names, or every manager while that is blank, while it is still on their screen: who, which document, how long ago, and only while it is still unsigned. Working hours only; a view outside them waits for the next morning's summary. No (the default) still puts every view on the deal's timeline, which is how the matching gets checked before anybody's phone rings. The pop-up needs web push (VAPID_PUBLIC_KEY + VAPID_PRIVATE_KEY); without it no phone rings.",
-  // Off until somebody has watched the timeline lines land on the right deals
-  // for a few days (play 15, V-8 step 2 before step 3). A pop-up that fires
-  // wrongly once is ignored for ever after.
+  // Off until somebody has watched the timeline lines land on the right deals: a pop-up that fires wrongly
+  // is ignored for ever after.
   fallback: false,
   parse: (raw) => flag(raw, "Ring the owner when a signer opens a document"),
   serialize: (value) => String(value),
@@ -694,10 +624,9 @@ const CORSAC_VIEW_PUSH_UNOWNED: Entry<string> = {
   type: "string",
   accepts:
     'The Fennec user whose phone rings when a signer opens a Corsac document on a deal with no owner (or whose owner has left), by their sign-in email, e.g. "sam@yourcompany.com". Blank (the default) rings every active manager instead, and so does an address that is not an active user. It decides that pop-up, its morning summary, who may press its Call button and who document_open_email mails, nothing else: a signed SOW on a deal nobody owns still goes to the managers. Nothing rings while corsac_view_push is off, as it is by default.',
-  // Bastian's answer. Blank until somebody is named, so an instance
-  // that never touches it keeps ringing its admins exactly as before.
+  // Blank rings the admins.
   fallback: "",
-  // A person by sign-in email, read exactly as the delivery owner is.
+  // A person by sign-in email, read as the delivery owner is.
   parse: DELIVERY_OWNER.parse,
   serialize: (value) => value,
 };
@@ -707,8 +636,6 @@ const DOCUMENT_OPEN_EMAIL: Entry<string[]> = {
   type: "string[]",
   accepts:
     'Which documents Fennec drew email their deal\'s owner the moment a signer opens one for the first time, comma-separated: the keys of the agreement kinds (list_paper_kinds), such as "nda" or "nda, sow". Needs outbound email (RESEND_API_KEY), Corsac\'s activity webhook (CORSAC_ACTIVITY_WEBHOOK_SECRET), which reports the open, and Corsac agreements (CORSAC_API_KEY and CORSAC_ORIGIN), which draws the document: a document made by hand in Corsac never sends one. On a deal nobody owns (or whose owner has left) it goes to whoever corsac_view_push_unowned names, else every active manager: the same people the document-view pop-up rings. At any hour and whether or not corsac_view_push is on, once per signer per document, and only while the deal is open. Blank (the default) emails nobody; the open is on the deal\'s timeline either way.',
-  // Nobody, which is how every instance behaved before Bastian answered FNC-118
-  // (Q10): an open was a timeline line, and a pop-up once switched on.
   fallback: [],
   parse: (raw) => {
     const parts = Array.isArray(raw) ? raw.map((v) => String(v)) : String(raw ?? "").split(/[,\s]+/);
@@ -716,9 +643,7 @@ const DOCUMENT_OPEN_EMAIL: Entry<string[]> = {
     for (const part of parts) {
       const kind = part.trim().toLowerCase();
       if (!kind) continue;
-      // A paper kind's key (the kinds are each pipeline's, DEAL-01; list_paper_kinds names them):
-      // only Fennec's own paper carries a kind.
-      // A quote is drawn in Fennec, not Corsac, so nobody ever opens one there.
+      // A paper kind's key. A quote is drawn in Fennec, not Corsac, so nobody ever opens one there.
       if (!/^[a-z0-9][a-z0-9_]{0,39}$/.test(kind) || kind === "quote") {
         throw new SettingsError(`“${part.trim()}” is not an agreement kind's key, such as nda; list_paper_kinds names them.`);
       }
@@ -765,8 +690,7 @@ const FISCAL_YEAR_START_MONTH: Entry<number> = {
   type: "number",
   accepts:
     "The month the financial year starts in, as a number: 1 for January (the default, the calendar year) through 12 for December, e.g. 3 for March or 4 for April. Year targets run twelve months from it and quarters are the three-month blocks it starts, so with 3 they start in March, June, September and December; month targets are calendar months whatever this says. A target keeps the window it was saved under, so after changing this, set this year's and this quarter's targets again.",
-  // January: the calendar year and calendar quarters, which is what every
-  // instance counted in before this was a setting.
+  // January: the calendar year and calendar quarters.
   fallback: 1,
   parse: (raw) => {
     const n = Number(String(raw ?? "").trim());
@@ -791,10 +715,9 @@ const DATE_FORMAT: Entry<DateFormat> = {
   serialize: (value) => value,
 };
 
-// DEAL-04 (the re-scan, B7): quote numbers run per opportunity or across the instance.
 export interface QuoteNumbering {
   scope: "per_opportunity" | "across_all";
-  /** Printed before the number ("Q-" makes Q-12); blank prints the number alone. */
+  /** "Q-" makes Q-12; blank prints the number alone. */
   prefix: string;
 }
 
@@ -834,8 +757,7 @@ const QUOTE_SELLER_DETAILS: Entry<string> = {
     'The lines printed under the brand name at the top of every quote: the legal name, address, and registration and tax numbers a customer\'s accounts team asks for; say "Acme Instruments Ltd", "1 Example Street, Springfield" and "Company no. 01234567 · VAT 123456789", one per line. Line breaks are kept, up to 500 characters. One block for the whole workspace, so every brand\'s quotes carry the same lines. Wording, so it is read live like quote_tax_label: a correction reaches every quote the next time it is opened or printed, sent ones included; a PDF already saved keeps what it said. Blank (the default) prints nothing there.',
   fallback: "",
   parse: (raw) => {
-    // A textarea posts its line breaks as CRLF and an agent sends LF. One
-    // spelling, so a break counts once towards the cap and both read back the same.
+    // A textarea posts CRLF and an agent LF. One spelling, so a break counts once towards the cap.
     const details = String(raw ?? "").replace(/\r\n?/g, "\n").trim();
     if (details.length > 500) {
       throw new SettingsError(`Seller details are at most 500 characters, and these are ${details.length}.`);
@@ -848,7 +770,7 @@ const QUOTE_SELLER_DETAILS: Entry<string> = {
 const CONTACT_PHOTO_AUTO_SCRAPE: Entry<boolean> = {
   label: "Find contact photos on company websites",
   type: "boolean",
-  accepts: "yes or no. Opt-in background lookup of missing contact photos on public company team pages. Matches full names, respects robots rules, preserves existing photos and records the source. Reads up to five pages and ten images per company, with a seven-day retry cooldown. Manual refresh_company_brand_kit with includeContactPhotos works independently of this switch. No vendor credits.",
+  accepts: "yes or no. Opt-in background lookup of missing contact photos on public company team pages. Matches full names, respects robots rules, preserves existing photos and records the source. Reads up to five pages and ten images per company, with a seven-day retry cooldown. No vendor credits.",
   fallback: false,
   parse: (raw) => flag(raw, "Find contact photos on company websites"),
   serialize: (value) => String(value),
@@ -858,11 +780,8 @@ const BRAND_KIT_AUTO_SCRAPE: Entry<boolean> = {
   label: "Read a new company's brand kit from its website",
   type: "boolean",
   accepts:
-    "yes or no. Whether a company that gains a website (created with one, or given one later) has its homepage read in the background for the logo, colours and fonts on its Brand kit card: up to twelve requests to that site, each naming this instance's address. No reads nothing unasked: the Scrape now / Refresh button on a company's Brand kit card and refresh_company_brand_kit still read the site when somebody uses them, a kit already read stays as it is, and get_company_brand_kit; what a connected meeting tool co-brands meetings with; answers brandKit null for a company nobody has read. Yes (the default) is how every instance has behaved since brand kits shipped. Turning it back on does not catch up on the companies skipped meanwhile: scripts/backfill-brand-kits.ts queues every one with no kit, and Refresh re-reads one whose website changed.",
-  // On, because every instance has read these since brand kits shipped and a
-  // connected meeting tool co-brands meetings with the result. An install that
-  // would rather not fetch its customers' websites unasked turns it off. No
-  // vendor named here: this text reaches every instance, connected or not.
+    "yes or no. Whether a company that gains a website (created with one, or given one later) has its homepage read in the background for the logo, colours and fonts on its Brand kit card: up to twelve requests to that site, each naming this instance's address. No reads nothing unasked: the Scrape now / Refresh button on a company's Brand kit card still reads the site when somebody uses it, a kit already read stays as it is, and get_company_brand_kit; what a connected meeting tool co-brands meetings with; answers brandKit null for a company nobody has read. Yes (the default) is how every instance has behaved since brand kits shipped. Turning it back on does not catch up on the companies skipped meanwhile: scripts/backfill-brand-kits.ts queues every one with no kit, and Refresh re-reads one whose website changed.",
+  // An install that would rather not fetch its customers' websites unasked turns it off.
   fallback: true,
   parse: (raw) => flag(raw, "Read a new company's brand kit from its website"),
   serialize: (value) => String(value),
@@ -888,7 +807,7 @@ const GRAVATAR_PHOTOS: Entry<boolean> = {
   serialize: (value) => String(value),
 };
 
-/** A publishable key: it rides in image links every browser sees, so it is not a secret. */
+/** A publishable key rides in image links every browser sees, so it is not a secret. */
 function publishableKey(label: string, shape: RegExp, example: string) {
   return (raw: unknown) => {
     const key = String(raw ?? "").trim();
@@ -922,13 +841,11 @@ const PARTNER_COMMISSION_POOL_PCT: Entry<number> = {
   type: "number",
   accepts:
     "The sales-commission pool a referral partner's share is carved out of, as a percentage from 0 to 100 with up to two decimals. A deal's confirmed partner share can be at most this, the deal page shows what is left as the sales share (Pool 10% = 4% partner + 6% sales), and the share it suggests on a new deal is the pool split equally between the people partner_pool_split names. 0 means no pool: a share can be anything up to 100, no sales share is shown, and the suggestion is the partner's own standing rate. Read live, so a share already confirmed keeps its number while the sales share beside it follows the pool.",
-  // No pool until an instance names one (Anselm): Codefox's own pool is
-  // a row on its own instance now (migration 0138), not the product's default.
+  // No pool until an instance names one.
   fallback: 0,
   parse: (raw) => {
     const pct = String(raw ?? "").trim();
-    // Refused rather than read as 0: a cleared box lifting every cap to 100 is
-    // not something to do by accident.
+    // Refused rather than read as 0: a cleared box must not lift every cap to 100 by accident.
     if (!pct) throw new SettingsError("Name the pool as a percentage, like 20, or 0 for no pool.");
     if (!/^\d{1,3}(\.\d{1,2})?$/.test(pct) || Number(pct) > 100) {
       throw new SettingsError(`“${pct}” is not a percentage between 0 and 100, like 20 or 12.5; 0 for no pool.`);
@@ -959,12 +876,10 @@ const PARTNER_TERMS_NOTE: Entry<string> = {
   type: "string",
   accepts:
     'The condition partners are told their commission runs under, as the end of the portal\'s sentence "Commission runs for N months from the date we first collect revenue, …" (N is referral_period_months), e.g. "as long as the partner agreement is in force". Up to 200 characters, without a full stop of its own: the sentence supplies it. Blank states the period alone. Wording, so it is read live: a correction reaches every partner on their next page.',
-  // Blank states the period alone (Anselm): Codefox's own condition is
-  // a row on its own instance now (migration 0138).
+  // Blank states the period alone.
   fallback: "",
   parse: (raw) => {
-    // It sits mid-sentence before the sentence's own full stop, so a typed one
-    // would print twice.
+    // It sits before the sentence's own full stop, so a typed one would print twice.
     const note = String(raw ?? "").trim().replace(/\.+$/, "").trim();
     if (note.length > 200) {
       throw new SettingsError(`A commission condition is at most 200 characters, and this one is ${note.length}.`);
@@ -974,7 +889,6 @@ const PARTNER_TERMS_NOTE: Entry<string> = {
   serialize: (value) => value,
 };
 
-/** Who a partner's pool is split between (PART-06). */
 export const PARTNER_POOL_SPLITS = ["partner", "partner_and_owner", "partner_owner_and_head_of_sales"] as const;
 export type PartnerPoolSplit = (typeof PARTNER_POOL_SPLITS)[number];
 
@@ -983,8 +897,7 @@ const PARTNER_POOL_SPLIT: Entry<PartnerPoolSplit> = {
   type: "string",
   accepts:
     "Who the commission pool (partner_commission_pool_pct) is split between, equally, when a new deal suggests the partner's share: partner (the default: the partner takes the whole pool), partner_and_owner (the partner and the partner's owner, who brought them: half each) or partner_owner_and_head_of_sales (as partner_and_owner plus the head of sales, a manager: a third each, or half each when the owner is a manager). Only the suggestion follows it: a share is confirmed by a person on every deal, and a confirmed one keeps its number. Changed on the pencil beside a deal's commission split too.",
-  // The partner alone until a team says otherwise (PART-06): Codefox's
-  // three-way rule is a row on its own instance (migration 0201).
+  // The partner alone until a team says otherwise.
   fallback: "partner",
   parse: (raw) => {
     const value = String(raw ?? "").trim().toLowerCase();
@@ -994,7 +907,6 @@ const PARTNER_POOL_SPLIT: Entry<PartnerPoolSplit> = {
   serialize: (value) => value,
 };
 
-/** What a revealed prospect needs before it is ready to import (INT-09). */
 const PROSPECT_READY_WHEN = ["mobile", "email", "either", "both"] as const;
 export type ProspectReadyWhen = (typeof PROSPECT_READY_WHEN)[number];
 
@@ -1003,8 +915,7 @@ const PROSPECT_READY: Entry<ProspectReadyWhen> = {
   type: "string",
   accepts:
     "What a Lusha prospect needs before it is ready to import: mobile (a mobile that is not do-not-call), email (an email that is not a personal one), either (one of them, the default) or both. The readiness prospect_import's onlyIfReady and lusha_person_lookup's importIfReady hold to, and the readiness verdict they return all follow it. Changed on the pencil beside it on Prospect from Lusha too.",
-  // Either way of reaching the person until a team says more (INT-09): Codefox's
-  // rule, a mobile and an email (Bastian), is a row on its own instance (migration 0212).
+  // Either way of reaching the person until a team says more.
   fallback: "either",
   parse: (raw) => {
     const value = String(raw ?? "").trim().toLowerCase();
@@ -1014,43 +925,40 @@ const PROSPECT_READY: Entry<ProspectReadyWhen> = {
   serialize: (value) => value,
 };
 
-const DEFAULT_DASHBOARD: Entry<string> = {
-  label: "Everyone's default dashboard",
-  type: "string",
-  accepts:
-    "The dashboard /dashboard opens for anyone who has not chosen one of their own: a dashboard id (dsh_..., from list_dashboards) published for everyone, sales_cycle for the Sales cycle dashboard Fennec ships, or blank for the built-in Sales overview. Only the id's shape is checked here; set_default_dashboard with scope everyone also checks that the dashboard is published for everyone. A dashboard deleted or made private later is passed over, and /dashboard opens the built-in instead.",
-  fallback: "",
-  parse: (raw) => {
-    const id = String(raw ?? "").trim();
-    if (id && id !== "sales_cycle" && !/^dsh_[A-Za-z0-9_-]{1,60}$/.test(id)) {
-      throw new SettingsError(`“${id}” is not a dashboard id: send one from list_dashboards (dsh_...), sales_cycle, or leave it blank for the built-in Sales overview.`);
-    }
-    return id;
-  },
-  serialize: (value) => value,
-};
-
 const PAGES_OFF: Entry<string[]> = {
   label: "Switched-off pages",
   type: "string[]",
-  accepts: `Comma-separated pages nobody sees, e.g. "winback, sequences". Pages: ${PAGE_KEYS.join(", ")} (deals is Opportunities; winback, the Win-Back Hub, goes with it). A switched-off page leaves the sidebar and the Ctrl/Cmd K palette, and its address shows "This page is switched off" instead. Nothing is deleted: taking it off the list brings everything back. Background jobs and the MCP tools keep working, because this decides what people see, not what the instance does. Settings cannot be switched off. Blank (the default) shows every page. A module switched off on the box (disabled_modules) stays off whatever this says.`,
-  // Every page, which is what every instance showed before this existed.
+  accepts: `Comma-separated pages nobody sees, e.g. "partners, reports". Pages: ${PAGE_KEYS.join(", ")} (deals is Opportunities). A switched-off page leaves the sidebar and the Ctrl/Cmd K palette, and its address shows "This page is switched off" instead. Nothing is deleted: taking it off the list brings everything back. Background jobs and the MCP tools keep working, because this decides what people see, not what the instance does. Settings cannot be switched off. Blank (the default) shows every page. A module switched off for the workspace (disabled_modules) stays off whatever this says.`,
   fallback: [],
   parse: (raw) => parsePagesOff(raw, (message) => { throw new SettingsError(message); }),
   serialize: (value) => value.join(","),
 };
 
-const COPILOT: Entry<boolean> = {
-  label: "CRM Copilot",
-  type: "boolean",
+const WINBACK_DUE_DAYS_SETTING: Entry<number> = {
+  label: "Win-back due within",
+  type: "number",
   accepts:
-    "yes or no. Whether the CRM Copilot is offered: the assistant on every page (Ctrl/Cmd J) that answers from the CRM with the MCP tools, as the person asking, and proposes changes they confirm before anything is written. No takes away its button and its panel, its routes answer 404, and nothing calls a model; the chats already kept stay, and come back with it. It is offered only where AI is configured (this server connected to Foxden Admin, whose gateway runs every model call), and a module switched off on the box (disabled_modules copilot) stays off whatever this says. Default yes.",
-  fallback: true,
-  parse: (raw) => flag(raw, "CRM Copilot"),
+    "How many days ahead a lost opportunity's win-back date counts as due: the win-back filter on Opportunities, and the call-back prompt on an opportunity's page. A whole number from 0 to 365. Default 14.",
+  fallback: 14,
+  parse: (raw) => wholeNumber(raw, "days", 0, 365),
   serialize: (value) => String(value),
 };
 
-// Anselm: an off switch for the new-lead alerts, for the team here and per person on `users`.
+// A manager changes this on Settings, Workspace.
+const DISABLED_MODULES: Entry<OptionalModule[]> = {
+  label: "Switched-off modules",
+  type: "string[]",
+  accepts: `Comma-separated optional modules switched off for the workspace, e.g. "partners, catalogue". Any of: ${OPTIONAL_MODULES.join(", ")}. A switched-off module is absent from the sidebar, refused at its routes, missing from the MCP tool list and stops its background work. Core (leads, deals, contacts, companies, tasks, reports) cannot be switched off. Blank means everything is on. Until somebody saves it, the server's DISABLED_MODULES stands.`,
+  fallback: [],
+  parse: (raw) => {
+    const named = (Array.isArray(raw) ? raw.map(String) : String(raw ?? "").split(/[,\s]+/)).map((m) => m.trim()).filter(Boolean);
+    const unknown = named.find((m) => !(OPTIONAL_MODULES as readonly string[]).includes(m) && !RETIRED_MODULES.includes(m));
+    if (unknown) throw new SettingsError(`“${unknown}” is not an optional module. Any of: ${OPTIONAL_MODULES.join(", ")}.`);
+    return OPTIONAL_MODULES.filter((m) => named.includes(m));
+  },
+  serialize: (value) => value.join(","),
+};
+
 const NEW_LEAD_ALERTS: Entry<boolean> = {
   label: "New-lead alerts",
   type: "boolean",
@@ -1061,10 +969,7 @@ const NEW_LEAD_ALERTS: Entry<boolean> = {
   serialize: (value) => String(value),
 };
 
-/**
- * "website, referral" → ["website", "referral"]: channels a lead arrives by
- * (`leads.source`), in the column's order. Blank is none, which is a choice.
- */
+/** Channels a lead arrives by (`leads.source`), in the column's order. Blank is none, which is a choice. */
 function leadChannels(raw: unknown): string[] {
   const parts = Array.isArray(raw) ? raw.map((v) => String(v)) : String(raw ?? "").split(/[,\s]+/);
   const picked = new Set<string>();
@@ -1079,10 +984,8 @@ function leadChannels(raw: unknown): string[] {
   return contactSource.enumValues.filter((channel) => picked.has(channel));
 }
 
-// Corwin, (Decision 11): which new leads get the reply task and the pop-up
-// is the team's, by the channel the lead came in by. A fresh install answers
-// the people who asked (the website form and referrals); a CSV import is a
-// list somebody already has, so it gets neither unless the team says so.
+// A fresh install gives a reply task to people who asked (the website form and referrals), not to a CSV
+// import, which is a list somebody already has.
 const REPLY_TASK_SOURCES: Entry<string[]> = {
   label: "Reply task for new leads from",
   type: "string[]",
@@ -1092,9 +995,7 @@ const REPLY_TASK_SOURCES: Entry<string[]> = {
   serialize: (value) => value.join(","),
 };
 
-// PROC-03 and PART-07 (the configuration plan's Day 8): how fast a new lead
-// must be answered is the team's. One business day is what every instance
-// promised until now, so it is the default and no instance moves.
+// How fast a new lead must be answered. The portal promises it too.
 const FIRST_RESPONSE_BUSINESS_DAYS: Entry<number> = {
   label: "Reply to a new lead within",
   type: "number",
@@ -1102,6 +1003,42 @@ const FIRST_RESPONSE_BUSINESS_DAYS: Entry<number> = {
     "How many business days a new lead may wait for its first reply: a whole number from 1 to 10. The first-response task is due by the close of that business day (the working week, hours and holidays are the business clock's), its title says it, and the partner portal tells a partner when their referral will be answered by it. Tasks already made keep their due date. Changed on a reply task's page too (the pencil on its SLA). Default 1.",
   fallback: 1,
   parse: (raw) => wholeNumber(raw, "business days", 1, 10),
+  serialize: (value) => String(value),
+};
+
+// Bastian, 2026-12-23 standup: a lead touched this many times with no reply
+// auto-moves to Nurture, stays dormant for the period, then returns to the
+// active list on its own. Ships OFF: the auto-park half is Bastian's to turn on;
+// the time-based return runs regardless, so a lead parked by hand still comes
+// back. Three knobs, all instance-configurable (set_setting + the Settings
+// screen); LinkedIn touches count toward the threshold whatever outreach_channels says.
+const NURTURE_AUTO_ENABLED: Entry<boolean> = {
+  label: "Auto-nurture unanswered leads",
+  type: "boolean",
+  accepts:
+    "yes or no. Whether a lead in a pre-reached stage (new or attempted) that has had nurture_after_touches outbound touches (calls, emails and LinkedIn messages) with no reply is moved to the Nurture stage on its own, to come back after nurture_period_months. No ships by default; turning it on starts the daily auto-park. A lead parked by hand still returns on its come-back date whatever this says. Default no.",
+  fallback: false,
+  parse: (raw) => flag(raw, "Auto-nurture unanswered leads"),
+  serialize: (value) => String(value),
+};
+
+const NURTURE_AFTER_TOUCHES: Entry<number> = {
+  label: "Nurture after touches",
+  type: "number",
+  accepts:
+    "How many outbound touches (calls, emails and LinkedIn messages, counted since the lead last became active) with no reply move a lead to Nurture when nurture_auto_enabled is on: a whole number from 3 to 100. Default 15.",
+  fallback: 15,
+  parse: (raw) => wholeNumber(raw, "touches", 3, 100),
+  serialize: (value) => String(value),
+};
+
+const NURTURE_PERIOD_MONTHS: Entry<number> = {
+  label: "Nurture period",
+  type: "number",
+  accepts:
+    "How many months a nurtured lead stays dormant before it returns to the active leads list on its own: a whole number from 1 to 24. The come-back date is set when the lead is parked; leads already parked keep theirs. Default 3.",
+  fallback: 3,
+  parse: (raw) => wholeNumber(raw, "months", 1, 24),
   serialize: (value) => String(value),
 };
 
@@ -1114,7 +1051,6 @@ const NEW_LEAD_ALERT_SOURCES: Entry<string[]> = {
   serialize: (value) => value.join(","),
 };
 
-// PART-14: a partnership lead popped up on every member's devices.
 const PARTNER_LEAD_ALERTS: Entry<"everyone" | "admins" | "nobody"> = {
   label: "Partnership lead alerts",
   type: "string",
@@ -1129,7 +1065,7 @@ const PARTNER_LEAD_ALERTS: Entry<"everyone" | "admins" | "nobody"> = {
   serialize: (value) => value,
 };
 
-/** A whole number in [min, max], or the refusal naming what it is. */
+/** In [min, max], or the refusal naming what it is. */
 function wholeNumber(raw: unknown, what: string, min: number, max: number): number {
   const n = Number(String(raw ?? "").trim().replace(/%$/, ""));
   if (String(raw ?? "").trim() === "" || !Number.isInteger(n) || n < min || n > max) {
@@ -1138,8 +1074,7 @@ function wholeNumber(raw: unknown, what: string, min: number, max: number): numb
   return n;
 }
 
-// Anselm: the expected rate, the coverage bands and the 30-second rule are configuration, changed on the card that shows each.
-// Corwin, (Decision 7): no rate until somebody sets one. The old fallback was Codefox's own, and is its data now (migration 0149).
+// No rate until somebody sets one.
 const EXPECTED_COMMISSION_PCT: Entry<number | null> = {
   label: "Expected commission",
   type: "number",
@@ -1150,27 +1085,6 @@ const EXPECTED_COMMISSION_PCT: Entry<number | null> = {
   serialize: (value) => (value === null ? "" : String(value)),
 };
 
-/** `Settings.coverageBands` ("50-100", always parsed by the time it is read) → the two bands. */
-export function coverageBands(text: string): { atRisk: number; onTrack: number } {
-  const [atRisk, onTrack] = text.split("-").map(Number);
-  return { atRisk: atRisk!, onTrack: onTrack! };
-}
-
-const COVERAGE_BANDS: Entry<string> = {
-  label: "Pipeline coverage bands",
-  type: "string",
-  accepts:
-    'Two whole percentages, "AT_RISK-ON_TRACK", the first below the second, e.g. "50-100". Pipeline coverage (the open pipeline closing in the period over what is left of the target) at or above ON_TRACK reads On track, at or above AT_RISK At risk, and below it Off track, on the dashboard\'s Team insights card, which also lists the reps below ON_TRACK. Changed on that card too (its pencil). Default "50-100".',
-  fallback: "50-100",
-  parse: (raw) => {
-    const m = /^\s*(\d{1,3})\s*-\s*(\d{1,4})\s*$/.exec(String(raw ?? ""));
-    if (!m || Number(m[1]) >= Number(m[2]) || Number(m[2]) > 1000) {
-      throw new SettingsError(`“${String(raw)}” is not two whole percentages like 50-100, the first below the second.`);
-    }
-    return `${Number(m[1])}-${Number(m[2])}`;
-  },
-  serialize: (value) => value,
-};
 
 const CONNECTED_CALL_SECONDS: Entry<number> = {
   label: "Conversation length",
@@ -1182,8 +1096,6 @@ const CONNECTED_CALL_SECONDS: Entry<number> = {
   serialize: (value) => String(value),
 };
 
-// The configuration plan's Day 6 (PROC-18, PROC-19, INT-10): a meeting's and a task's timings are the
-// team's, changed on the card that shows them. The defaults are what the code held, so nothing moves.
 const MEETING_NOT_RECORDED_HOURS: Entry<number> = {
   label: "Meeting not recorded after",
   type: "number",
@@ -1204,7 +1116,7 @@ const REBOOK_OVERDUE_DAYS: Entry<number> = {
   serialize: (value) => String(value),
 };
 
-/** A task's reminder pop-ups before it is due, in minutes, the longest first; "at the due time" always follows. */
+/** In minutes, the longest first; "at the due time" always follows. */
 const TASK_REMINDER_MINUTES: Entry<number[]> = {
   label: "Task reminders",
   type: "string[]",
@@ -1220,7 +1132,7 @@ const TASK_REMINDER_MINUTES: Entry<number[]> = {
   serialize: (value) => value.join(","),
 };
 
-/** Two whole numbers "LOW-HIGH", the first below the second, each 0 to 100: a score's cold and warm edges. */
+/** "LOW-HIGH", the first below the second, each 0 to 100: a score's cold and warm edges. */
 function scoreBands(raw: unknown, what: string): { cold: number; warm: number } {
   const m = /^\s*(\d{1,3})\s*-\s*(\d{1,3})\s*$/.exec(String(raw ?? ""));
   if (!m || Number(m[1]) >= Number(m[2]) || Number(m[2]) > 100) {
@@ -1229,7 +1141,6 @@ function scoreBands(raw: unknown, what: string): { cold: number; warm: number } 
   return { cold: Number(m[1]), warm: Number(m[2]) };
 }
 
-// DEAL-10 (the configuration plan's Day 6): a deal's cold and warm, stuck and moved are the team's.
 const DEAL_WARMTH_BANDS: Entry<{ cold: number; warm: number }> = {
   label: "Opportunity warmth bands",
   type: "string",
@@ -1260,7 +1171,6 @@ const DEAL_MOVED_DAYS: Entry<number> = {
   serialize: (value) => String(value),
 };
 
-// N2 and N3 (the re-scan, B2): how a deal's warmth is made, and from when days in stage show.
 const DEAL_WARMTH_SCORE: Entry<DealWarmthWeights> = {
   label: "Opportunity warmth score",
   type: "string",
@@ -1290,27 +1200,6 @@ const DEAL_STAGE_AGE_SHOWN_DAYS: Entry<number> = {
   serialize: (value) => String(value),
 };
 
-// The win-back row and REP-14 (the re-scan, B3): the Win-Back Hub's window and trend, and how long closed deals stay on the board.
-const WINBACK_DUE_DAYS_SETTING: Entry<number> = {
-  label: "Win-back due within",
-  type: "number",
-  accepts:
-    "How many days ahead a lost opportunity's win-back date counts as due: the Win-Back Hub's Due now tab and count, and the call-back prompt on an opportunity's page. A whole number from 0 to 365. Changed on the Win-Back Hub too (the pencil on its trend). Default 14.",
-  fallback: 14,
-  parse: (raw) => wholeNumber(raw, "days", 0, 365),
-  serialize: (value) => String(value),
-};
-
-const WINBACK_TREND_MONTHS: Entry<number> = {
-  label: "Win-back trend over",
-  type: "number",
-  accepts:
-    "How many months the Win-Back Hub's lost-by-month trend covers, this month included: a whole number from 1 to 24. Changed on the Win-Back Hub too (the pencil on its trend). Default 12.",
-  fallback: 12,
-  parse: (raw) => wholeNumber(raw, "months", 1, 24),
-  serialize: (value) => String(value),
-};
-
 const CLOSED_ON_BOARD_DAYS: Entry<number> = {
   label: "Closed opportunities shown for",
   type: "number",
@@ -1321,7 +1210,6 @@ const CLOSED_ON_BOARD_DAYS: Entry<number> = {
   serialize: (value) => String(value),
 };
 
-// REP-13 and INT-16 (the configuration plan's Day 6): the mailbox warmth score, its bands and the quiet line are the team's.
 const ENGAGEMENT_BANDS: Entry<{ warm: number; hot: number }> = {
   label: "Engagement bands",
   type: "string",
@@ -1333,16 +1221,6 @@ const ENGAGEMENT_BANDS: Entry<{ warm: number; hot: number }> = {
     return { warm: cold, hot: warm };
   },
   serialize: (value) => `${value.warm}-${value.hot}`,
-};
-
-const ENGAGEMENT_QUIET_DAYS: Entry<number> = {
-  label: "Account quiet after",
-  type: "number",
-  accepts:
-    "How many days with no reply make an account we still mail quiet on Reports' Engagement tab: a whole number from 1 to 90 (the tab reads the last 90 days of mail). Changed on that tab too (the pencil on its bands). Default 30.",
-  fallback: 30,
-  parse: (raw) => wholeNumber(raw, "days", 1, 90),
-  serialize: (value) => String(value),
 };
 
 const ENGAGEMENT_SCORE: Entry<WarmthWeights> = {
@@ -1365,37 +1243,8 @@ const ENGAGEMENT_SCORE: Entry<WarmthWeights> = {
   serialize: (w) => `${w.recency},${w.halfLifeDays},${w.volume},${w.twoWay}`,
 };
 
-// REP-15 (the configuration plan's Day 6): the AI's two knobs on an opportunity's forecast are the team's.
-const PREDICTION_MODEL: Entry<"fast" | "best"> = {
-  label: "Forecast model",
-  type: "string",
-  accepts:
-    "Which of the AI gateway's two models scores an opportunity's chance of closing: fast (the default: cheaper, and a forecast is redone on every stage move and value edit) or best (heavier reasoning, at more cost). Changed on an opportunity's Forecast card too (its pencil). It applies from the next forecast.",
-  fallback: "fast",
-  parse: (raw) => {
-    const value = String(raw ?? "").trim().toLowerCase();
-    if (value === "fast" || value === "best") return value;
-    throw new SettingsError(`“${String(raw)}” is not a forecast model: use fast or best.`);
-  },
-  serialize: (value) => value,
-};
+// The two lines the partner portal draws.
 
-const PREDICTION_TEMPERATURE: Entry<number> = {
-  label: "Forecast steadiness",
-  type: "number",
-  accepts:
-    "How much an opportunity's forecast may vary run to run, the model's temperature: a number from 0 to 1, up to two decimals. Low is steadier; 0 can make the reasons read the same every time. Changed on an opportunity's Forecast card too (its pencil). Default 0.2.",
-  fallback: 0.2,
-  parse: (raw) => {
-    const text = String(raw ?? "").trim();
-    const n = Number(text);
-    if (!/^\d(\.\d{1,2})?$/.test(text) || n > 1) throw new SettingsError(`“${String(raw)}” is not a number from 0 to 1, up to two decimals.`);
-    return n;
-  },
-  serialize: (value) => String(value),
-};
-
-// PART-13 (the configuration plan's Day 6): the two lines the partner portal draws are the team's.
 const PORTAL_CLOSING_SOON_DAYS: Entry<number> = {
   label: "Portal: windows closing soon",
   type: "number",
@@ -1406,13 +1255,7 @@ const PORTAL_CLOSING_SOON_DAYS: Entry<number> = {
   serialize: (value) => String(value),
 };
 
-/**
- * What a partner reads for a step of the portal's ladder, where the instance
- * wants its own word. Without one, an early step takes its lead
- * stage's renamed word, else the portal's default. Migration 0214 wrote
- * Codefox's "Discovery held" here, so its partners kept reading it when the
- * meeting stages' defaults became neutral.
- */
+/** Without one, an early step takes its lead stage's renamed word, else the portal's default. */
 const PORTAL_STEP_WORDS: Entry<string[]> = {
   label: "Portal: step names",
   type: "string[]",
@@ -1445,7 +1288,7 @@ const PORTAL_STALLED_DAYS: Entry<number> = {
   serialize: (value) => String(value),
 };
 
-// The rows, closed (C5): the report thresholds are the team's, each set on the card that uses it.
+// Each set on the card that uses it.
 const OUTREACH_CREDIT_DAYS: Entry<number> = {
   label: "Outreach credited for",
   type: "number",
@@ -1456,34 +1299,7 @@ const OUTREACH_CREDIT_DAYS: Entry<number> = {
   serialize: (value) => String(value),
 };
 
-const MEETING_LENGTH_MINUTES: Entry<{ short: number; long: number }> = {
-  label: "Meeting lengths",
-  type: "string",
-  accepts:
-    'Two lengths in minutes "SHORT-LONG", the first below the second, up to 600, e.g. "15-45": the Meetings report\'s Length filter reads a meeting under SHORT as short, from LONG as long, and the rest as medium. Changed on the Meetings report too (the pencil beside its filters). Default "15-45".',
-  fallback: { short: 15, long: 45 },
-  parse: (raw) => {
-    const m = /^\s*(\d{1,3})\s*-\s*(\d{1,3})\s*$/.exec(String(raw ?? ""));
-    if (!m || Number(m[1]) < 1 || Number(m[1]) >= Number(m[2]) || Number(m[2]) > 600) {
-      throw new SettingsError(`“${String(raw)}” is not two lengths in minutes like 15-45, the first below the second, up to 600.`);
-    }
-    return { short: Number(m[1]), long: Number(m[2]) };
-  },
-  serialize: (value) => `${value.short}-${value.long}`,
-};
-
-const WIN_RATE_GOOD_PCT: Entry<number> = {
-  label: "Win rate good from",
-  type: "number",
-  accepts:
-    "The win rate, in percent, from which Reports' Leads tab shows a source's rate as good (green): a whole number from 1 to 100. Changed on the tab too (the pencil beside Win rate). Default 50.",
-  fallback: 50,
-  parse: (raw) => wholeNumber(raw, "percent", 1, 100),
-  serialize: (value) => String(value),
-};
-
-// The rescan's document-view windows and stale paper (Day 8, D1): the team's, on the card that shows each.
-// The defaults are what the code held, so nothing moves and no migration is needed.
+// Changed on the card that shows each.
 export interface DocumentViewWindows {
   /** A call to the person this many minutes after they opened it counts as rung. */
   callMinutes: number;
@@ -1498,7 +1314,7 @@ const DOCUMENT_VIEW_WINDOWS: Entry<DocumentViewWindows> = {
   label: "Document view windows",
   type: "string",
   accepts:
-    'When a signer opening a document counts, three whole numbers "CALL_MINUTES, SIGN_HOURS, DAYS", e.g. "30, 24, 30": an outbound call to them within CALL_MINUTES (1 to 240) of the open counts as rung, a signature within SIGN_HOURS (1 to 336) as signed in time, and Reports\' Opened card and list_document_views look back DAYS (1 to 365). document_view_outcomes follows. Changed on Reports\' Opened card too (its pencil). Default "30, 24, 30".',
+    'When a signer opening a document counts, three whole numbers "CALL_MINUTES, SIGN_HOURS, DAYS", e.g. "30, 24, 30": an outbound call to them within CALL_MINUTES (1 to 240) of the open counts as rung, a signature within SIGN_HOURS (1 to 336) as signed in time, and Reports\' Opened card and list_document_views look back DAYS (1 to 365). Changed on Reports\' Opened card too (its pencil). Default "30, 24, 30".',
   fallback: DOCUMENT_VIEW_WINDOW_DEFAULTS,
   parse: (raw) => {
     const parts = String(raw ?? "").split(/[,\s]+/).filter(Boolean);
@@ -1522,9 +1338,7 @@ const PAPER_STALE_DAYS: Entry<number> = {
   serialize: (value) => String(value),
 };
 
-// INT-6 (the configuration plan's Day 8, D3): the outbound agent is the team's own, so how its posts
-// begin is data. A fresh install's agent posts none of these kinds until the team says how they begin;
-// migration 0199 writes Codefox's ("SDR ·", "SDR readout", "Pre-sit page").
+// A fresh install's agent posts none of these kinds until the team says how they begin.
 const OUTBOUND_AGENT_POST_FORMATS: Entry<PostFormats> = {
   label: "How the outbound agent's posts begin",
   type: "string",
@@ -1541,7 +1355,7 @@ const OUTBOUND_AGENT_POST_FORMATS: Entry<PostFormats> = {
   serialize: (f) => `${f.nightly};${f.readout};${f.presit}`,
 };
 
-/** The outbound channels outreach is counted on, in the order the Overview lists them. */
+/** In the order the Overview lists them. */
 export const OUTREACH_CHANNELS = ["calls", "emails", "linkedin"] as const;
 export type OutreachChannel = (typeof OUTREACH_CHANNELS)[number];
 
@@ -1550,7 +1364,6 @@ const OUTREACH_CHANNEL_LIST: Entry<OutreachChannel[]> = {
   type: "string[]",
   accepts:
     'Which outbound channels decide who counts as a person approached on the Overview, what its outreach per day adds up, what sales_overview\'s outreach.attempts adds up (a figure the Overview no longer shows), and which touches make a lead net-new (Net-new leads processed): any of calls, emails, linkedin, comma-separated, e.g. "calls" for a team whose outbound is the phone. Some teams lead with calls, some with email, some with LinkedIn. Every channel is still split into outreach, pipeline and unattributed and listed on the Overview and in sales_overview whatever this says. It is the outreach channel list\'s "Counts as outreach" by another name (Edit list… beside the channels in a lead\'s Log activity, or set_picklist_option outreach_channel role outreach): writing one writes the other. Default "calls, emails". At least one.',
-  // What the Overview showed before this was a setting: calls and emails side by side.
   fallback: ["calls", "emails"],
   parse: (raw) => {
     const parts = Array.isArray(raw) ? raw.map((v) => String(v)) : String(raw ?? "").split(/[,\s]+/);
@@ -1606,17 +1419,6 @@ const OVERVIEW_CARDS_CONFIG: Entry<string> = {
   serialize: (value) => value,
 };
 
-// REP-11 (Corwin): which of Reports' detailed lists the team shows, changed on Reports itself.
-const REPORT_TABS_OFF: Entry<string[]> = {
-  label: "Reports' hidden tabs",
-  type: "string[]",
-  accepts: `Comma-separated tabs of Reports' detailed lists nobody sees, e.g. "meetings, leads". Tabs: ${REPORT_TABS.join(", ")} (cycle is Sales cycle). A manager changes it on Reports, with the pencil beside the tabs or beside Detailed lists. A hidden tab leaves the tab bar and Reports' home, and a link to it opens Reports' home; its data and the MCP tools that read it are unchanged. Blank (the default) shows every tab.`,
-  // Every tab. An instance that ran before this keeps its three hidden (migration 0160).
-  fallback: [],
-  parse: (raw) => parseReportTabsOff(raw, (message) => { throw new SettingsError(message); }),
-  serialize: (value) => value.join(","),
-};
-
 const RECORD_LAYOUT: Entry<string[]> = {
   label: "Record page layout",
   type: "string[]",
@@ -1632,7 +1434,7 @@ const DEFAULT_PIPELINE: Entry<string> = {
   label: "Default pipeline",
   type: "string",
   accepts:
-    'The slug of the pipeline this instance works out of, e.g. "sales". Its brand is the one every new lead, partnership lead and partner is filed under, however it arrives; the dashboard\'s stage panels read it; pipeline_by_stage, pipeline_forecast_comparison and funnel_for_pipeline default to it; and its stage names are the ones the partner portal shows for a deal\'s steps, and the won or lost stage wherever copy names one. It does not decide where a converted lead lands: the convert form offers every pipeline with the first one selected, and qualify_lead names its own. Settings → Pipelines (or list_pipelines) shows each one\'s slug, and a slug no pipeline has is refused. Blank (the default) takes the first pipeline, which is right for an instance that only has one. It never changes a deal already on another pipeline; /reports reads them all either way.',
+    'The slug of the pipeline this instance works out of, e.g. "sales". Its brand is the one every new lead, partnership lead and partner is filed under, however it arrives; the dashboard\'s stage panels read it; pipeline_by_stage defaults to it; and its stage names are the ones the partner portal shows for a deal\'s steps, and the won or lost stage wherever copy names one. It does not decide where a converted lead lands: the convert form offers every pipeline with the first one selected, and qualify_lead names its own. Settings → Pipelines (or list_pipelines) shows each one\'s slug, and a slug no pipeline has is refused. Blank (the default) takes the first pipeline, which is right for an instance that only has one. It never changes a deal already on another pipeline; /reports reads them all either way.',
   fallback: "",
   parse: (raw) => {
     const slug = String(raw ?? "").trim().toLowerCase();
@@ -1657,19 +1459,14 @@ const MISSED_CALL_BLOCKLIST: Entry<string[]> = {
     for (const part of parts) {
       const entry = part.trim();
       if (!entry) continue;
-      // Refused rather than stored: an entry that cannot be read as a phone
-      // number blocks nobody, and a blocklist that silently does nothing is
-      // worse than no blocklist — the caller keeps arriving and the operator
-      // believes they are handled.
+      // Refused rather than stored: an entry that is no phone number blocks nobody, and the operator would
+      // believe the caller is handled.
       const e164 = normalizePhone(entry);
       if (!e164) {
         throw new SettingsError(`“${entry}” is not a phone number this instance can read.`);
       }
-      // Stored as E.164, not as typed. "050 123 4567" means a UAE number only
-      // while PHONE_REGION says AE: re-read under NONE or US it fails to parse
-      // and the whole list reads as empty, and under ZA it quietly blocks
-      // somebody in Johannesburg instead. A "+" number reads the same under
-      // every region.
+      // Stored as E.164: a national number means another person under another PHONE_REGION, while a "+" number
+      // reads the same everywhere.
       if (!numbers.includes(e164)) numbers.push(e164);
     }
     if (numbers.length > 100) {
@@ -1687,7 +1484,6 @@ const THRESHOLD: Entry<number> = {
   fallback: 0.6,
   parse: (raw) => {
     const n = typeof raw === "number" ? raw : Number(String(raw ?? "").trim());
-    // Wording preserved from `setCompanyMatchThreshold`, which this replaced.
     if (!Number.isFinite(n) || n <= 0 || n > 1) throw new SettingsError("Threshold must be between 0 and 1.");
     return n;
   },
@@ -1702,17 +1498,13 @@ const CURRENCIES: Entry<string[]> = {
   parse: (raw) => {
     const codes = currencyCodes(raw);
     if (codes.length === 0) throw new SettingsError("Name at least one currency, e.g. USD, EUR.");
-    // Ten is not a technical limit — it is the point at which a currency
-    // <select> stops being a choice and starts being a search problem.
+    // Not a technical limit: past ten a currency <select> is a search problem.
     if (codes.length > 10) throw new SettingsError("Ten currencies is the most one workspace can carry.");
     return codes;
   },
   serialize: (value) => value.join(","),
   check: (value, current) => {
-    // Dropping the currency every form preselects would leave the instance
-    // pointing at a currency it no longer bills in. Repointing the default
-    // silently is the tempting fix and the wrong one: it changes what the next
-    // deal is worth without anybody asking for it.
+    // Never repoint the default silently: it changes what the next deal is worth without anybody asking.
     if (!value.includes(current.defaultCurrency)) {
       throw new SettingsError(
         `${current.defaultCurrency} is the default currency, so it has to stay on the list. Change the default first, then remove it.`,
@@ -1741,37 +1533,23 @@ const DEFAULT_CURRENCY: Entry<string> = {
   },
 };
 
-const CLIENT_DOCUMENTS_IN = ["fennec", "library"] as const;
-export type ClientDocumentsIn = (typeof CLIENT_DOCUMENTS_IN)[number];
-const CLIENT_DOCUMENTS_IN_ENTRY: Entry<ClientDocumentsIn> = {
-  label: "Where client documents live",
-  type: "string",
-  accepts:
-    "fennec or library. An instance reads fennec until somebody chooses; one set up since 17 Nov 2026 with Vulpes Library connected was set up with library. fennec keeps every document on its company and opportunity here, as shipped. library keeps them in Vulpes Library: each client has its client space there, the company page links to it, add_document and add_document_version answer with a pointer to Vulpes' save_page (a confidential document is still taken here, and the next move takes it there, marked confidential), everyone who can open a client's space in Vulpes reads that client's documents there, and move_documents_to_library moves the existing ones in with their versions. library needs Vulpes connected on the box (LIBRARY_FENNEC_SECRET and LIBRARY_ORIGIN) and a sign-in domain; which companies get a space is client_spaces_for.",
-  fallback: "fennec",
-  parse: (raw) => {
-    const value = String(raw ?? "").trim().toLowerCase();
-    if (!value) return "fennec";
-    if ((CLIENT_DOCUMENTS_IN as readonly string[]).includes(value)) return value as ClientDocumentsIn;
-    throw new SettingsError(`“${String(raw)}” is not where client documents live: use fennec or library.`);
-  },
-  serialize: (value) => value,
-  check: (value) => {
-    const issue = value === "library" ? libraryPairIssue() : null;
-    if (issue) throw new SettingsError(issue);
-  },
-};
+/**
+ * Not a setting: in Library whenever it is connected (`libraryPairIssue`), here otherwise.
+ * `settleDocumentsHome` (modules/library/events.ts) keeps the `client_documents_in` row as the record of
+ * what was last announced to Library.
+ */
+export type ClientDocumentsIn = "fennec" | "library";
+export const clientDocumentsHome = (): ClientDocumentsIn => (libraryPairIssue() === null ? "library" : "fennec");
 
-// Open question 1 (founder): the acquisition worker and lead
-// capture make many companies that are not clients, so by default a company
-// gets its space once it has an opportunity.
+// Lead capture makes many companies that are not clients, so by default a company gets its space once it
+// has an opportunity.
 const CLIENT_SPACES_FOR = ["first_opportunity", "every_company", "none"] as const;
 export type ClientSpacesFor = (typeof CLIENT_SPACES_FOR)[number];
 const CLIENT_SPACES_FOR_ENTRY: Entry<ClientSpacesFor> = {
   label: "Which companies get a client space",
   type: "string",
   accepts:
-    "first_opportunity (the default), every_company or none. While client_documents_in is library, Vulpes makes a client space for a company automatically: once it has an opportunity, as soon as it exists here, or never (a person or an agent can still make one in Vulpes, naming the company). Changing it announces the companies that now qualify; a space already made stays.",
+    "first_opportunity (the default), every_company or none. While Vulpes Library is connected, client documents live there and Vulpes makes a client space for a company automatically: once it has an opportunity, as soon as it exists here, or never (a person or an agent can still make one in Vulpes, naming the company). Changing it announces the companies that now qualify; a space already made stays.",
   fallback: "first_opportunity",
   parse: (raw) => {
     const value = String(raw ?? "").trim().toLowerCase();
@@ -1782,37 +1560,17 @@ const CLIENT_SPACES_FOR_ENTRY: Entry<ClientSpacesFor> = {
   serialize: (value) => value,
 };
 
-// The suite's one document home:
-// while client documents live here, a copy of each new version can be filed in
-// Library too. Off where nobody chose, and never switched on for an instance
-// that exists because Library was paired; a NEW instance with Library
-// connected is set up with it on (scripts/bootstrap.mjs `automaticSettings`).
-const FILE_DOCUMENTS_IN_LIBRARY_ENTRY: Entry<boolean> = {
-  label: "File a copy of each document in Vulpes",
-  type: "boolean",
-  accepts:
-    "yes or no. An instance reads no until somebody chooses; one set up since 17 Nov 2026 with Vulpes Library connected was set up with yes. While client_documents_in is fennec, yes files a copy of every new document version in Vulpes Library as well, in the company's client space, where everyone who can open that space reads it, with a link back here; the document still lives here. A confidential document, and a version holding what looks like a credential, are never filed. Needs Vulpes connected on the box (LIBRARY_FENNEC_SECRET and LIBRARY_ORIGIN) and a sign-in domain. Versions saved before it was switched on are not sent; move_documents_to_library moves everything instead.",
-  fallback: false,
-  parse: (raw) => flag(raw, "File a copy of each document in Vulpes"),
-  serialize: (value) => String(value),
-  check: (value) => {
-    const issue = value ? libraryPairIssue() : null;
-    if (issue) throw new SettingsError(issue);
-  },
-};
-
 /**
- * The two client-document settings alone, in one small read: what every
- * company write asks (modules/library/events.ts), so an import of thousands
- * of companies does not read every setting once per row.
+ * One small read, because every company write asks: an import of thousands must not read every setting
+ * once per row.
  */
 export async function clientDocumentSettings(
   db: DbOrTx,
-): Promise<{ clientDocumentsIn: ClientDocumentsIn; clientSpacesFor: ClientSpacesFor; fileDocumentsInLibrary: boolean }> {
+): Promise<{ clientDocumentsIn: ClientDocumentsIn; clientSpacesFor: ClientSpacesFor }> {
   const rows = await db
     .select({ key: appSettings.key, value: appSettings.value })
     .from(appSettings)
-    .where(inArray(appSettings.key, ["client_documents_in", "client_spaces_for", "file_documents_in_library"]));
+    .where(inArray(appSettings.key, ["client_spaces_for"]));
   const raw = (key: string) => rows.find((r) => r.key === key)?.value;
   const parsed = <T>(entry: Entry<T>, value: string | undefined): T => {
     if (value === undefined) return entry.fallback;
@@ -1823,9 +1581,8 @@ export async function clientDocumentSettings(
     }
   };
   return {
-    clientDocumentsIn: parsed(CLIENT_DOCUMENTS_IN_ENTRY, raw("client_documents_in")),
+    clientDocumentsIn: clientDocumentsHome(),
     clientSpacesFor: parsed(CLIENT_SPACES_FOR_ENTRY, raw("client_spaces_for")),
-    fileDocumentsInLibrary: parsed(FILE_DOCUMENTS_IN_LIBRARY_ENTRY, raw("file_documents_in_library")),
   };
 }
 
@@ -1834,9 +1591,7 @@ const CONFIDENTIAL_DOCUMENTS_VISIBLE_TO: Entry<"everyone" | "admins"> = {
   type: "string",
   accepts:
     "admins (the managers; the default) or everyone. Who can see a document marked confidential on a company or opportunity: admins leaves it out of everybody else's Documents cards and list_documents, and refuses their get_document, writes and downloads; everyone lets every member list, open and download it, as with every other record. A document is marked confidential by hand, or on arrival when its text holds something shaped like a password, key or token.",
-  // Managers: a mark that hid nothing by default read as a promise it did not keep (soft-launch test: a member
-  // opened a document marked Confidential), and a document is also marked on arrival when it holds a password or a key.
-  // A team that works from one record sets everyone.
+  // Managers: a document is also marked confidential on arrival when it holds a password or a key.
   fallback: "admins",
   parse: (raw) => {
     const value = String(raw ?? "").trim().toLowerCase();
@@ -1848,9 +1603,8 @@ const CONFIDENTIAL_DOCUMENTS_VISIBLE_TO: Entry<"everyone" | "admins"> = {
 };
 
 /**
- * The write side of the registry, with each entry's types erased so `setSetting`
- * can look one up by key. The typed entries above stay the single source of the
- * rules; this just fixes the order — parse, then check against the rest.
+ * The entries' types erased, so `setSetting` can look one up by key. Fixes the order: parse, then check
+ * against the rest.
  */
 function writable<T>(entry: Entry<T>) {
   return {
@@ -1863,9 +1617,9 @@ function writable<T>(entry: Entry<T>) {
       entry.check?.(value, current);
       return entry.serialize(value);
     },
-    /** A value as `getSettings` read it → the text `encode` would store for it. */
+    /** A value as `getSettings` read it becomes the text `encode` would store. */
     serialize: (value: SettingValue): string => entry.serialize(value as T),
-    /** Stored text → the value, without the checks against the others (`storedSettingRefusal`). */
+    /** Without the checks against the others (`storedSettingRefusal`). */
     parse: (raw: unknown): unknown => entry.parse(raw),
   };
 }
@@ -1917,22 +1671,22 @@ const REGISTRY = {
   partner_terms_note: writable(PARTNER_TERMS_NOTE),
   partner_pool_split: writable(PARTNER_POOL_SPLIT),
   prospect_ready_when: writable(PROSPECT_READY),
-  default_dashboard: writable(DEFAULT_DASHBOARD),
   pages_off: writable(PAGES_OFF),
-  copilot: writable(COPILOT),
+  disabled_modules: writable(DISABLED_MODULES),
   outreach_channels: writable(OUTREACH_CHANNEL_LIST),
   overview_cards_off: writable(OVERVIEW_CARDS_OFF),
   overview_cards_order: writable(OVERVIEW_CARDS_ORDER),
   overview_cards_config: writable(OVERVIEW_CARDS_CONFIG),
-  report_tabs_off: writable(REPORT_TABS_OFF),
   record_layout: writable(RECORD_LAYOUT),
   new_lead_alerts: writable(NEW_LEAD_ALERTS),
   reply_task_sources: writable(REPLY_TASK_SOURCES),
   first_response_business_days: writable(FIRST_RESPONSE_BUSINESS_DAYS),
+  nurture_auto_enabled: writable(NURTURE_AUTO_ENABLED),
+  nurture_after_touches: writable(NURTURE_AFTER_TOUCHES),
+  nurture_period_months: writable(NURTURE_PERIOD_MONTHS),
   new_lead_alert_sources: writable(NEW_LEAD_ALERT_SOURCES),
   partner_lead_alerts: writable(PARTNER_LEAD_ALERTS),
   expected_commission_pct: writable(EXPECTED_COMMISSION_PCT),
-  coverage_bands: writable(COVERAGE_BANDS),
   connected_call_seconds: writable(CONNECTED_CALL_SECONDS),
   meeting_not_recorded_hours: writable(MEETING_NOT_RECORDED_HOURS),
   rebook_overdue_days: writable(REBOOK_OVERDUE_DAYS),
@@ -1943,66 +1697,47 @@ const REGISTRY = {
   deal_warmth_score: writable(DEAL_WARMTH_SCORE),
   deal_stage_age_shown_days: writable(DEAL_STAGE_AGE_SHOWN_DAYS),
   winback_due_days: writable(WINBACK_DUE_DAYS_SETTING),
-  winback_trend_months: writable(WINBACK_TREND_MONTHS),
   closed_on_board_days: writable(CLOSED_ON_BOARD_DAYS),
   engagement_bands: writable(ENGAGEMENT_BANDS),
-  engagement_quiet_days: writable(ENGAGEMENT_QUIET_DAYS),
   engagement_score: writable(ENGAGEMENT_SCORE),
-  prediction_model: writable(PREDICTION_MODEL),
-  prediction_temperature: writable(PREDICTION_TEMPERATURE),
   portal_closing_soon_days: writable(PORTAL_CLOSING_SOON_DAYS),
   portal_stalled_days: writable(PORTAL_STALLED_DAYS),
   portal_step_words: writable(PORTAL_STEP_WORDS),
   outreach_credit_days: writable(OUTREACH_CREDIT_DAYS),
-  meeting_length_minutes: writable(MEETING_LENGTH_MINUTES),
-  win_rate_good_pct: writable(WIN_RATE_GOOD_PCT),
   document_view_windows: writable(DOCUMENT_VIEW_WINDOWS),
   paper_stale_days: writable(PAPER_STALE_DAYS),
   outbound_agent_post_formats: writable(OUTBOUND_AGENT_POST_FORMATS),
   confidential_documents_visible_to: writable(CONFIDENTIAL_DOCUMENTS_VISIBLE_TO),
-  client_documents_in: writable(CLIENT_DOCUMENTS_IN_ENTRY),
   client_spaces_for: writable(CLIENT_SPACES_FOR_ENTRY),
-  file_documents_in_library: writable(FILE_DOCUMENTS_IN_LIBRARY_ENTRY),
 };
 
 export type SettingKey = keyof typeof REGISTRY;
-/**
- * Typed as a non-empty tuple so `set_setting` can build its `z.enum` straight
- * off the registry — the tool's accepted keys and the registry's keys are then
- * the same list by construction rather than by somebody remembering.
- */
+/** A non-empty tuple, so `set_setting`'s `z.enum` is built from the registry itself. */
 export const SETTING_KEYS = Object.keys(REGISTRY) as [SettingKey, ...SettingKey[]];
 
-/**
- * Keys that were settings in a deployed version and are not any more, each
- * with where its value lives now. A connected MCP client keeps set_setting's
- * key list until it reconnects, so the tool still takes them
- * (packages/shared/src/mcp/contract.ts) and `setSetting` answers with this.
- * The client record's two lists became option lists (migration 0142).
- */
-const RETIRED_SETTINGS = {
-  document_kinds:
-    "document_kinds is no longer a setting: the document kinds are an ordered option list. list_picklists reads them and set_picklist_option changes them, with list document_kind.",
-  decision_topics:
-    "decision_topics is no longer a setting: the decision topics are an ordered option list. list_picklists reads them and set_picklist_option changes them, with list decision_topic.",
-} as const;
-export const RETIRED_SETTING_KEYS = Object.keys(RETIRED_SETTINGS) as Array<keyof typeof RETIRED_SETTINGS>;
+/** Keys an earlier Fennec had: a setup file may still carry one, and it is left out of what is applied. */
+export const RETIRED_SETTING_KEYS: readonly string[] = [
+  "document_kinds",
+  "decision_topics",
+  "coverage_bands",
+  "default_dashboard",
+  "engagement_quiet_days",
+  "meeting_length_minutes",
+  "win_rate_good_pct",
+  "prediction_model",
+  "prediction_temperature",
+  "report_tabs_off",
+  "winback_trend_months",
+  "copilot",
+];
 
 /**
- * The settings that do something only while an optional module is on or an
- * integration is configured, by module and by integration id — the same shape
- * as `MODULE_TOOLS` and `INTEGRATION_TOOLS`. Settings → Options hides each of
- * these with its section, on the same predicates the ids stand for
- * (`features.module("partners")`, `corsacPaper()`, `corsacActivity()`,
- * `cloudtalkWebhook()`, `google() || arcticWebhook()`), and `buildServer`
- * leaves them out of `list_settings` and `set_setting`'s description the same
- * way, so an agent setting an instance up is not told to fill in values that
- * do nothing there. A section gated on that page belongs here too.
+ * Settings that do something only while a module is on or an integration is configured. The settings pages
+ * hide each section on the same predicates, and `buildServer` leaves them out of `list_settings` and
+ * `set_setting`. A section gated on those pages belongs here too.
  */
 export const MODULE_SETTINGS: Record<string, readonly SettingKey[]> = {
-  // Settings, Pages shows the switch only where the module is on.
-  copilot: ["copilot"],
-  documents: ["confidential_documents_visible_to", "client_documents_in", "client_spaces_for", "file_documents_in_library"],
+  documents: ["confidential_documents_visible_to", "client_spaces_for"],
   partners: [
     "portal_show_deal_value",
     "partner_lead_form",
@@ -2016,9 +1751,8 @@ export const MODULE_SETTINGS: Record<string, readonly SettingKey[]> = {
   ],
 };
 /**
- * The calendar sync (Google or Microsoft 365) and the Arctic webhook are the
- * loops that move a lead, so the gate is listed under all three: a key listed
- * under several ids stays while any one of them is on.
+ * The calendar syncs and the Arctic webhook all move a lead, so the key is listed under all three and
+ * stays while any one is on.
  */
 const CALENDAR_STATUS_SETTINGS: readonly SettingKey[] = [
   "calendar_lead_status",
@@ -2031,7 +1765,7 @@ export const INTEGRATION_SETTINGS: Record<string, readonly SettingKey[]> = {
   corsac_activity: ["corsac_view_push", "corsac_view_push_unowned", "document_open_email"],
   // Only CloudTalk's webhook logs the unanswered inbound calls it filters.
   cloudtalk_webhook: ["missed_call_blocklist"],
-  // Only Lusha's prospecting reads it (INT-09).
+  // Only Lusha's prospecting reads it.
   lusha: ["prospect_ready_when"],
   google: CALENDAR_STATUS_SETTINGS,
   microsoft: CALENDAR_STATUS_SETTINGS,
@@ -2039,23 +1773,24 @@ export const INTEGRATION_SETTINGS: Record<string, readonly SettingKey[]> = {
 };
 
 /**
- * Every setting, in ONE query, with the code default standing in wherever the
- * table is silent or the stored text no longer parses.
- *
- * One query rather than one per key: there are three rows in this table today
- * and there will be a dozen at most, so reading the lot costs less than the
- * round trips it saves, and it is what lets `default_currency` be checked
- * against `currencies` without a second fetch.
+ * One query for all of them, with the code default wherever the table is silent or the stored text no
+ * longer parses.
  */
 export async function getSettings(db: DbOrTx): Promise<Settings> {
   const rows = await settingRows(db);
   const settings = settingsFrom(rows);
   // Every request reads settings, so this keeps the server's dates current (`common/date-format.ts`).
   rememberDateFormat(settings.dateFormat);
-  // …and the business clock the instance chose, where the box does not say (`common/time-zone.ts`).
-  rememberStoredTimeZone(rows.find((r) => r.key === "business_timezone")?.value);
-  rememberStoredPhoneRegion(rows.find((r) => r.key === "phone_region")?.value);
-  // …and its working week, hours and holidays (Corwin).
+  // The business clock the instance chose, where the box does not say (`common/time-zone.ts`); where nobody
+  // chose here, the company's own from Admin.
+  const zone = rows.find((r) => r.key === "business_timezone")?.value;
+  const region = rows.find((r) => r.key === "phone_region")?.value;
+  const company = zone && region ? null : await workspaceProfile();
+  rememberStoredTimeZone(zone ?? company?.timeZone);
+  rememberStoredPhoneRegion(region ?? (company?.country && Object.hasOwn(PHONE_REGIONS, company.country) ? company.country : undefined));
+  // Asked synchronously by the proxy, the guards and the worker.
+  rememberSwitchedOffModules(rows.some((r) => r.key === "disabled_modules") ? settings.disabledModules : undefined);
+  // The working week, hours and holidays.
   for (const [key, clock] of Object.entries(CLOCK_KEYS)) {
     if ("calendar" in clock) clock.remember(rows.find((r) => r.key === key)?.value);
   }
@@ -2063,11 +1798,8 @@ export async function getSettings(db: DbOrTx): Promise<Settings> {
 }
 
 /**
- * The settings rows, with `lead_stage_labels` read from the lead stage list
- * (migration 0143): a pair for each stage whose word is not its shipped one,
- * as the setting stored them, so every screen that read the setting reads the
- * list. The list is read whole and filtered here, not with a WHERE: it is a
- * few dozen rows, and the setting's readers were written against one query.
+ * `lead_stage_labels` is read from the lead stage list: a pair for each stage whose word is not its
+ * shipped one. The list is read whole and filtered here: a few dozen rows.
  */
 async function settingRows(db: DbOrTx): Promise<Array<{ key: string; value: string }>> {
   const [stored, items, rules] = await Promise.all([
@@ -2075,28 +1807,25 @@ async function settingRows(db: DbOrTx): Promise<Array<{ key: string; value: stri
     db.select({ list: optionListItems.list, key: optionListItems.key, label: optionListItems.label, role: optionListItems.role, position: optionListItems.position }).from(optionListItems),
     db.select({ event: notificationRules.event, audience: notificationRules.audience, enabled: notificationRules.enabled }).from(notificationRules),
   ]);
-  // In list order: lead_stage_labels and outreach_channels read in it, the same every time (an UPDATE moves a row on disk).
+  // In list order, the same every time: an UPDATE moves a row on disk.
   items.sort((a, b) => a.position - b.position || a.key.localeCompare(b.key));
   let rows = [...stored, ...alertRows(rules)];
-  // outreach_channels is the outreach channel list's roles (PROC-13, migration 0194), the same way.
+  // outreach_channels is read from the outreach channel list's roles.
   const counted = items.filter((i) => i.list === "outreach_channel" && i.role === "outreach" && i.key in OUTREACH_COUNTED_KEYS);
   if (counted.length) {
     const value = counted.map((i) => OUTREACH_COUNTED_KEYS[i.key as keyof typeof OUTREACH_COUNTED_KEYS]).join(",");
     rows = [...rows.filter((r) => r.key !== "outreach_channels"), { key: "outreach_channels", value }];
   }
   const stages = items.filter((i) => i.list === "lead_stage");
-  // No list yet is a database before 0143 (or a test's table of settings alone): the stored pairs stand.
+  // No list yet is an older database, or a test's table of settings alone: the stored pairs stand.
   if (stages.length === 0) return rows;
   const renamed = stages.filter((i) => i.label !== defaultStageLabel(i.key)).map((i) => `${i.key}=${i.label}`);
   return [...rows.filter((r) => r.key !== "lead_stage_labels"), { key: "lead_stage_labels", value: renamed.join(",") }];
 }
 
 /**
- * The two alert settings are the notification rules' other names since
- * migration 0176 (the configuration plan's Day 4 PR 4): new_lead_alerts is
- * whether the new-lead rule is on, partner_lead_alerts who the partnership-lead
- * rule tells. Read from the rules, after the stored rows so they win; a rule
- * telling the owner, which the setting has no word for, leaves the stored row.
+ * The two alert settings are other names of the notification rules, read after the stored rows so they
+ * win. A rule telling the owner, which the setting has no word for, leaves the stored row.
  */
 function alertRows(rules: ReadonlyArray<{ event: string; audience: string; enabled: boolean }>): Array<{ key: string; value: string }> {
   const lead = rules.find((r) => r.event === "new_lead");
@@ -2109,10 +1838,8 @@ function alertRows(rules: ReadonlyArray<{ event: string; audience: string; enabl
 }
 
 /**
- * The business clock is the environment's when the box sets it, else the
- * instance's own (Anselm: a fresh install is asked, not silently Dubai).
- * It is read synchronously everywhere (`business-days.ts`, `normalize.ts`), so
- * the row is remembered by each settings read rather than awaited.
+ * The box's variable wins, else the instance's own row. Read synchronously everywhere, so the row is
+ * remembered by each settings read rather than awaited.
  */
 const CLOCK_KEYS = {
   business_timezone: {
@@ -2137,8 +1864,7 @@ const CLOCK_KEYS = {
     },
     remember: rememberStoredPhoneRegion,
   },
-  // Corwin, (Decisions 8 and 9): the working week, hours and holidays are
-  // the workspace's, like the zone, and the box's variable still wins.
+  // The box's variable still wins.
   business_week: {
     variable: "BUSINESS_WEEK",
     calendar: true,
@@ -2169,7 +1895,7 @@ const CLOCK_KEYS = {
     },
     remember: (value: string | undefined) => rememberStoredCalendar("BUSINESS_HOLIDAYS", value),
   },
-  // Corwin, (C2): the day a week starts on in reports and calendars.
+  // The day a week starts on in reports and calendars, apart from the days it works.
   business_week_start: {
     variable: "BUSINESS_WEEK_START",
     calendar: true,
@@ -2185,10 +1911,8 @@ type ClockKey = keyof typeof CLOCK_KEYS;
 const isClockKey = (key: string): key is ClockKey => Object.hasOwn(CLOCK_KEYS, key);
 
 /**
- * Why `value` cannot be stored as `key` from a setup file (the configuration
- * plan's Day 5, `modules/setup`), or null. The parse a write runs, without the
- * checks against the others: a file is applied whole, so its keys arrive
- * together, and `getSettings` falls back where a pair disagrees.
+ * null when it can be. The parse a write runs, without the checks against the others, because a file's
+ * keys arrive together.
  */
 export function storedSettingRefusal(key: string, value: string): string | null {
   try {
@@ -2223,7 +1947,7 @@ async function setClock(tx: DbOrTx, key: ClockKey, rawValue: unknown, actorUserI
   clock.remember(value);
 }
 
-/** `getSettings` over rows already read, for a caller that also asks which keys are stored. */
+/** For a caller that also asks which keys are stored. */
 export function settingsFrom(rows: ReadonlyArray<{ key: string; value: string }>): Settings {
   const stored = new Map(rows.map((r) => [r.key, r.value]));
 
@@ -2242,9 +1966,8 @@ export function settingsFrom(rows: ReadonlyArray<{ key: string; value: string }>
   return {
     companyMatchThreshold: read("company_match_threshold", THRESHOLD),
     currencies,
-    // `check` keeps these two coherent on the way in, so this only bites when a
-    // row was edited by hand. Reaching for the first configured currency beats
-    // the code default, which by then may not be on the list at all.
+    // Only a hand-edited row gets here. The first configured currency, since the code default may not be on
+    // the list at all.
     defaultCurrency: currencies.includes(preferred) ? preferred : (currencies[0] ?? FALLBACK_CURRENCY),
     leadSources: read("lead_sources", LEAD_SOURCE_OPTIONS),
     companySizes: read("company_sizes", COMPANY_SIZE_OPTIONS),
@@ -2289,22 +2012,25 @@ export function settingsFrom(rows: ReadonlyArray<{ key: string; value: string }>
     partnerTermsNote: read("partner_terms_note", PARTNER_TERMS_NOTE),
     partnerPoolSplit: read("partner_pool_split", PARTNER_POOL_SPLIT),
     prospectReadyWhen: read("prospect_ready_when", PROSPECT_READY),
-    defaultDashboard: read("default_dashboard", DEFAULT_DASHBOARD),
     pagesOff: read("pages_off", PAGES_OFF),
-    copilot: read("copilot", COPILOT),
+    // No row yet: the box's DISABLED_MODULES, until the first save.
+    disabledModules: stored.has("disabled_modules")
+      ? read("disabled_modules", DISABLED_MODULES)
+      : OPTIONAL_MODULES.filter((m) => environmentModuleNames().includes(m)),
     outreachChannels: read("outreach_channels", OUTREACH_CHANNEL_LIST),
     overviewCardsOff: read("overview_cards_off", OVERVIEW_CARDS_OFF),
     overviewCardsOrder: read("overview_cards_order", OVERVIEW_CARDS_ORDER),
     overviewCardsConfig: read("overview_cards_config", OVERVIEW_CARDS_CONFIG),
-    reportTabsOff: read("report_tabs_off", REPORT_TABS_OFF),
     recordLayout: read("record_layout", RECORD_LAYOUT),
     newLeadAlerts: read("new_lead_alerts", NEW_LEAD_ALERTS),
     replyTaskSources: read("reply_task_sources", REPLY_TASK_SOURCES),
     firstResponseBusinessDays: read("first_response_business_days", FIRST_RESPONSE_BUSINESS_DAYS),
+    nurtureAutoEnabled: read("nurture_auto_enabled", NURTURE_AUTO_ENABLED),
+    nurtureAfterTouches: read("nurture_after_touches", NURTURE_AFTER_TOUCHES),
+    nurturePeriodMonths: read("nurture_period_months", NURTURE_PERIOD_MONTHS),
     newLeadAlertSources: read("new_lead_alert_sources", NEW_LEAD_ALERT_SOURCES),
     partnerLeadAlerts: read("partner_lead_alerts", PARTNER_LEAD_ALERTS),
     expectedCommissionPct: read("expected_commission_pct", EXPECTED_COMMISSION_PCT),
-    coverageBands: read("coverage_bands", COVERAGE_BANDS),
     connectedCallSeconds: read("connected_call_seconds", CONNECTED_CALL_SECONDS),
     meetingNotRecordedHours: read("meeting_not_recorded_hours", MEETING_NOT_RECORDED_HOURS),
     rebookOverdueDays: read("rebook_overdue_days", REBOOK_OVERDUE_DAYS),
@@ -2315,63 +2041,42 @@ export function settingsFrom(rows: ReadonlyArray<{ key: string; value: string }>
     dealWarmthScore: read("deal_warmth_score", DEAL_WARMTH_SCORE),
     dealStageAgeShownDays: read("deal_stage_age_shown_days", DEAL_STAGE_AGE_SHOWN_DAYS),
     winbackDueDays: read("winback_due_days", WINBACK_DUE_DAYS_SETTING),
-    winbackTrendMonths: read("winback_trend_months", WINBACK_TREND_MONTHS),
     closedOnBoardDays: read("closed_on_board_days", CLOSED_ON_BOARD_DAYS),
     engagementBands: read("engagement_bands", ENGAGEMENT_BANDS),
-    engagementQuietDays: read("engagement_quiet_days", ENGAGEMENT_QUIET_DAYS),
     engagementScore: read("engagement_score", ENGAGEMENT_SCORE),
-    predictionModel: read("prediction_model", PREDICTION_MODEL),
-    predictionTemperature: read("prediction_temperature", PREDICTION_TEMPERATURE),
     portalClosingSoonDays: read("portal_closing_soon_days", PORTAL_CLOSING_SOON_DAYS),
     portalStalledDays: read("portal_stalled_days", PORTAL_STALLED_DAYS),
     portalStepWords: read("portal_step_words", PORTAL_STEP_WORDS),
     outreachCreditDays: read("outreach_credit_days", OUTREACH_CREDIT_DAYS),
-    meetingLengthMinutes: read("meeting_length_minutes", MEETING_LENGTH_MINUTES),
-    winRateGoodPct: read("win_rate_good_pct", WIN_RATE_GOOD_PCT),
     documentViewWindows: read("document_view_windows", DOCUMENT_VIEW_WINDOWS),
     paperStaleDays: read("paper_stale_days", PAPER_STALE_DAYS),
     outboundAgentPostFormats: read("outbound_agent_post_formats", OUTBOUND_AGENT_POST_FORMATS),
     confidentialDocumentsVisibleTo: read("confidential_documents_visible_to", CONFIDENTIAL_DOCUMENTS_VISIBLE_TO),
-    clientDocumentsIn: read("client_documents_in", CLIENT_DOCUMENTS_IN_ENTRY),
+    clientDocumentsIn: clientDocumentsHome(),
     clientSpacesFor: read("client_spaces_for", CLIENT_SPACES_FOR_ENTRY),
-    fileDocumentsInLibrary: read("file_documents_in_library", FILE_DOCUMENTS_IN_LIBRARY_ENTRY),
   };
 }
 
-/**
- * One setting, described well enough to be set without guessing.
- *
- * The extra fields beyond `value` are the point. Anselm's stated differentiator
- * for Fennec is that it is "configurable via MCP" — but an agent could only
- * configure what it can discover, and `list_settings` used to answer with three
- * rows of `{key, label, value}`. Nothing said what `company_match_threshold`
- * accepts, that `currencies` caps at ten, or that a fourth knob had appeared.
- * The rules existed only as prose hand-typed into `set_setting`'s description,
- * where they could not be checked and had already drifted.
- */
-/** A value as `list_settings` reports it; null only for a number nobody has set (expected_commission_pct). */
+/** Everything needed to set it without guessing. */
+/** null only for a number nobody has set (expected_commission_pct). */
 type SettingValue = number | boolean | string | string[] | null;
 
 interface SettingRow {
   key: string;
   label: string;
   value: SettingValue;
-  /** The shape of `value`. Send a new one as `accepts` describes — a list as one comma-separated string. */
+  /** Send a new one as `accepts` describes: a list as one comma-separated string. */
   type: "number" | "boolean" | "string" | "string[]";
   /**
-   * The code fallback: what the key reads as while it has no stored row, or its
-   * row no longer parses. A fresh install stores its own for the keys
-   * `scripts/bootstrap.mjs` writes.
+   * What the key reads as with no stored row, or one that no longer parses. A fresh install stores its own
+   * for the keys `scripts/bootstrap.mjs` writes.
    */
   default: SettingValue;
   /** One sentence describing a valid value. */
   accepts: string;
   /**
-   * Where the value lives.
-   *
-   * `workspace` is a row in `app_settings` — `set_setting` writes it and it
-   * takes effect on the next request. `environment` is a variable on the box:
-   * visible here, but changed by editing the file and restarting.
+   * `workspace` is a row in `app_settings`, written by `set_setting`. `environment` is a variable on the
+   * box: visible here, changed by editing the file and restarting.
    */
   source: "workspace" | "environment";
   /** For `environment` rows, the variable to set. */
@@ -2379,11 +2084,8 @@ interface SettingRow {
 }
 
 /**
- * The keys of the settings that live on the box (`environmentSettings` below),
- * for `set_setting`'s key enum. Without them the MCP schema refused
- * `business_timezone` before `setSetting` could say which variable to set
- * instead — the one answer worth giving. A unit test holds the two lists
- * together.
+ * So `set_setting`'s schema accepts them and `setSetting` can say which variable to set. A test holds this
+ * and `environmentSettings` together.
  */
 export const ENVIRONMENT_SETTING_KEYS = [
   "business_timezone",
@@ -2393,36 +2095,34 @@ export const ENVIRONMENT_SETTING_KEYS = [
   "business_week_start",
   "phone_region",
   "allowed_email_domains",
-  "disabled_modules",
 ] as const;
 
 /**
- * The instance settings that live in the environment rather than the table.
- *
- * They are read-only here and deliberately still listed. An agent asked to set
- * a client's instance up needs one answer to "how is this configured", not a
- * list of the three knobs that happen to be in a database and silence about
- * the timezone that decides every stored due date. Reporting them with the
- * variable name attached turns "I cannot do that" into "set this on the box".
- *
- * They are not moved INTO the table, which would be the tempting next step.
- * `businessTimeZone()` and `phoneRegion()` are read synchronously off
- * `process.env` on purpose — `business-days.ts` and `normalize.ts` are pure,
- * synchronous and unit-tested without a database — and making them async to
- * reach `app_settings` would push a promise through every date calculation and
- * every dedup key in the app. That is a real change with a real argument
- * behind it; it is not a side effect of improving a read tool.
- *
- * the clock keys may also be a row (`setClock`), for the box
- * that does not set them, remembered by every settings read instead of awaited:
- * the zone and the region, and the working week, hours and
- * holidays.
+ * Read-only here and listed on purpose, with the variable to set. Do not move them into the table:
+ * `businessTimeZone()` and `phoneRegion()` are read synchronously by pure code, and an async read would
+ * reach every date calculation and dedup key. The clock keys may also be a row (`setClock`), remembered by
+ * every settings read.
  */
 function environmentSettings(): SettingRow[] {
-  const disabled = disabledModuleNames();
   const hours = businessHours();
   const ignored = ignoredEmailDomains();
   return [
+    // With the documents module only, like its settings.
+    ...(features.module("documents")
+      ? [
+          {
+            key: "client_documents_in",
+            label: "Where client documents live",
+            value: clientDocumentsHome(),
+            type: "string" as const,
+            default: "fennec",
+            accepts:
+              "Not a setting any more: library while Vulpes Library is connected to this Fennec (LIBRARY_FENNEC_SECRET, LIBRARY_ORIGIN and a sign-in domain on the box), fennec otherwise. In library, each client has its client space in Vulpes, new documents are saved there, and move_documents_to_library moves the ones still here; retired ones, and ones holding what looks like a credential, stay here and are read here by whoever could read them.",
+            source: "environment" as const,
+            variable: "LIBRARY_FENNEC_SECRET",
+          },
+        ]
+      : []),
     {
       key: "business_timezone",
       label: "Business timezone",
@@ -2441,7 +2141,7 @@ function environmentSettings(): SettingRow[] {
       type: "string",
       default: FALLBACK_BUSINESS_WEEK.join(","),
       accepts:
-        'The days the business works, as weekday numbers (0 Sunday … 6 Saturday) or names, e.g. "mon-fri" or "sun-thu" for a Sunday to Thursday week; stored as numbers, "0,1,2,3,4". A day off it is closed like a public holiday: no first-response SLA, close-of-business or N-business-day due date falls on it, no sequence step sends, the working-hours pop-ups wait, and reports average over the days it works and shade the rest. The day a week starts on is business_week_start. Where BUSINESS_WEEK is not set on the box, set_setting (or the Overview\'s business clock, a task\'s due date pencil, or Settings) stores it on the instance; a change moves what is computed afterwards, not dates already stored. Default Monday to Friday.',
+        'The days the business works, as weekday numbers (0 Sunday … 6 Saturday) or names, e.g. "mon-fri" or "sun-thu" for a Sunday to Thursday week; stored as numbers, "0,1,2,3,4". A day off it is closed like a public holiday: no first-response SLA, close-of-business or N-business-day due date falls on it, the working-hours pop-ups wait, and reports average over the days it works and shade the rest. The day a week starts on is business_week_start. Where BUSINESS_WEEK is not set on the box, set_setting (or the Overview\'s business clock, a task\'s due date pencil, or Settings) stores it on the instance; a change moves what is computed afterwards, not dates already stored. Default Monday to Friday.',
       source: process.env.BUSINESS_WEEK?.trim() ? "environment" : "workspace",
       variable: "BUSINESS_WEEK",
     },
@@ -2452,7 +2152,7 @@ function environmentSettings(): SettingRow[] {
       type: "string",
       default: FALLBACK_BUSINESS_HOURS,
       accepts:
-        "HH:MM-HH:MM on a 24-hour clock in the business timezone, start before end (e.g. 09:00-20:00; the days are business_week, public holidays business_holidays). Decides when the missed-call, document-view and signed closing agreement pop-ups wait for the next opening, when the morning task digest goes out (an hour before the start, 00:00 for a start before 01:00; every other pop-up rings when it happens), the close-of-business deadline on missed calls and prepared agreements, the first-response SLA, and the window sequence steps send in. Where BUSINESS_HOURS is not set on the box, set_setting (or the Overview's business clock, a task's due date pencil, or Settings) stores it on the instance.",
+        "HH:MM-HH:MM on a 24-hour clock in the business timezone, start before end (e.g. 09:00-20:00; the days are business_week, public holidays business_holidays). Decides when the missed-call, document-view and signed closing agreement pop-ups wait for the next opening, when the morning task digest goes out (an hour before the start, 00:00 for a start before 01:00; every other pop-up rings when it happens), the close-of-business deadline on missed calls and prepared agreements, and the first-response SLA. Where BUSINESS_HOURS is not set on the box, set_setting (or the Overview's business clock, a task's due date pencil, or Settings) stores it on the instance.",
       source: process.env.BUSINESS_HOURS?.trim() ? "environment" : "workspace",
       variable: "BUSINESS_HOURS",
     },
@@ -2464,8 +2164,8 @@ function environmentSettings(): SettingRow[] {
       default: [],
       accepts:
         "Comma-separated YYYY-MM-DD dates on the business calendar, e.g. \"2026-12-25, 2027-01-01\". Each is closed like a " +
-        "day off the working week: no first-response SLA, close-of-business deadline or N-business-day due date falls on it, no sequence " +
-        "step sends, and the working-hours pop-ups wait for the next opening. Dates do not recur: list each year's. A " +
+        "day off the working week: no first-response SLA, close-of-business deadline or N-business-day due date falls on it, " +
+        "and the working-hours pop-ups wait for the next opening. Dates do not recur: list each year's. A " +
         "change applies to what is computed afterwards; due dates and sends already scheduled keep theirs. Where " +
         "BUSINESS_HOLIDAYS is not set on the box, set_setting (or the Overview's business clock, a task's due date pencil, or Settings) stores it on the instance; blank is none.",
       source: process.env.BUSINESS_HOLIDAYS?.trim() ? "environment" : "workspace",
@@ -2501,20 +2201,9 @@ function environmentSettings(): SettingRow[] {
       label: "Sign-in domains",
       value: allowedEmailDomains(),
       type: "string[]",
-      // Empty. The shared schema still defaults this to codefox.ai — the
-      // vendor's own domain, which made every verified @codefox.ai Google
-      // account a member of a client's CRM — so Fennec does not take that
-      // default (FNC-95, `config/env.ts`). Blank now admits nobody by domain,
-      // and `list_settings` saying `[]` out loud is what tells an agent the
-      // one line a new instance is missing. A listed public mail domain is
-      // dropped from the value, and the sentence below names it.
-      //
-      // It is the admission rule of Fennec's own doors: Google's and, since
-      // Microsoft's (the Entra callback asks it after a directory
-      // not on `ENTRA_ALLOWED_TENANTS`, which admits outright). Codefox Admin
-      // admits on the console's own grant. Saying otherwise would be the same
-      // defect this file exists to remove from the `codefox_sso` row: an
-      // instruction to set a variable that turns nothing on.
+      // Empty admits nobody by domain. It is the admission rule of Fennec's own Google and Microsoft doors;
+      // Codefox Admin admits on its own grant. A listed public mail domain is dropped, and the sentence names
+      // it.
       default: [],
       accepts:
         "Comma-separated email domains, e.g. \"client.com, client.co.za\". A verified Google or " +
@@ -2531,20 +2220,9 @@ function environmentSettings(): SettingRow[] {
       source: "environment",
       variable: "ALLOWED_EMAIL_DOMAINS",
     },
-    {
-      key: "disabled_modules",
-      label: "Switched-off modules",
-      value: disabled,
-      type: "string[]",
-      default: [],
-      accepts: `Any of: ${OPTIONAL_MODULES.join(", ")}. Blank means everything is on. Core (leads, deals, contacts, companies, tasks, reports) cannot be switched off.`,
-      source: "environment",
-      variable: "DISABLED_MODULES",
-    },
   ];
 }
 
-/** Each key's value as `getSettings` read it. */
 function valuesByKey(s: Settings): Record<SettingKey, SettingValue> {
   return {
     company_match_threshold: s.companyMatchThreshold,
@@ -2593,22 +2271,22 @@ function valuesByKey(s: Settings): Record<SettingKey, SettingValue> {
     partner_terms_note: s.partnerTermsNote,
     partner_pool_split: s.partnerPoolSplit,
     prospect_ready_when: s.prospectReadyWhen,
-    default_dashboard: s.defaultDashboard,
     pages_off: s.pagesOff,
-    copilot: s.copilot,
+    disabled_modules: s.disabledModules,
     outreach_channels: s.outreachChannels,
     overview_cards_off: s.overviewCardsOff,
     overview_cards_order: s.overviewCardsOrder,
     overview_cards_config: s.overviewCardsConfig,
-    report_tabs_off: s.reportTabsOff,
     record_layout: s.recordLayout,
     new_lead_alerts: s.newLeadAlerts,
     reply_task_sources: s.replyTaskSources,
     first_response_business_days: s.firstResponseBusinessDays,
+    nurture_auto_enabled: s.nurtureAutoEnabled,
+    nurture_after_touches: s.nurtureAfterTouches,
+    nurture_period_months: s.nurturePeriodMonths,
     new_lead_alert_sources: s.newLeadAlertSources,
     partner_lead_alerts: s.partnerLeadAlerts,
     expected_commission_pct: s.expectedCommissionPct,
-    coverage_bands: s.coverageBands,
     connected_call_seconds: s.connectedCallSeconds,
     meeting_not_recorded_hours: s.meetingNotRecordedHours,
     rebook_overdue_days: s.rebookOverdueDays,
@@ -2619,26 +2297,18 @@ function valuesByKey(s: Settings): Record<SettingKey, SettingValue> {
     deal_warmth_score: DEAL_WARMTH_SCORE.serialize(s.dealWarmthScore),
     deal_stage_age_shown_days: s.dealStageAgeShownDays,
     winback_due_days: s.winbackDueDays,
-    winback_trend_months: s.winbackTrendMonths,
     closed_on_board_days: s.closedOnBoardDays,
     engagement_bands: ENGAGEMENT_BANDS.serialize(s.engagementBands),
-    engagement_quiet_days: s.engagementQuietDays,
     engagement_score: ENGAGEMENT_SCORE.serialize(s.engagementScore),
-    prediction_model: s.predictionModel,
-    prediction_temperature: s.predictionTemperature,
     portal_closing_soon_days: s.portalClosingSoonDays,
     portal_stalled_days: s.portalStalledDays,
     portal_step_words: s.portalStepWords,
     outreach_credit_days: s.outreachCreditDays,
-    meeting_length_minutes: MEETING_LENGTH_MINUTES.serialize(s.meetingLengthMinutes),
-    win_rate_good_pct: s.winRateGoodPct,
     document_view_windows: DOCUMENT_VIEW_WINDOWS.serialize(s.documentViewWindows),
     paper_stale_days: s.paperStaleDays,
     outbound_agent_post_formats: OUTBOUND_AGENT_POST_FORMATS.serialize(s.outboundAgentPostFormats),
     confidential_documents_visible_to: s.confidentialDocumentsVisibleTo,
-    client_documents_in: s.clientDocumentsIn,
     client_spaces_for: s.clientSpacesFor,
-    file_documents_in_library: s.fileDocumentsInLibrary,
   };
 }
 
@@ -2647,12 +2317,12 @@ function reportedDefault(entry: Entry<unknown>): SettingValue {
   return f !== null && typeof f === "object" && !Array.isArray(f) ? (entry.serialize(f) as string) : (f as SettingValue);
 }
 
-/** Every knob with its current value and its rules, for the MCP read tool. */
+/** With its rules, for the MCP read tool. */
 export async function listSettings(db: DbOrTx): Promise<SettingRow[]> {
   const rows = await settingRows(db);
   const value = valuesByKey(settingsFrom(rows));
-  // Saving the lead sources is what switches their check on, and an unsaved
-  // list reads exactly like a saved copy of the default, so the row says which.
+  // Saving the lead sources switches their check on, and an unsaved list reads like a saved copy of the
+  // default, so the row says which.
   const leadSourcesUnsaved = !leadSourcesSaved(rows);
   const workspace: SettingRow[] = SETTING_KEYS.map((key) => ({
     key,
@@ -2671,12 +2341,8 @@ export async function listSettings(db: DbOrTx): Promise<SettingRow[]> {
 }
 
 /**
- * Validate and store one setting, audited in the caller's transaction.
- *
- * `rawValue` is whatever the caller has — what a form posted, an MCP client's
- * string, number or boolean. The registry entry is the only thing that decides
- * what is acceptable, so the browser form, the server action and the MCP tool
- * cannot disagree about it. Admin-gated at every call site, not here.
+ * Audited, in the caller's transaction. `rawValue` is whatever the caller has; only the registry entry
+ * decides what is acceptable. Admin-gated at every call site, not here.
  */
 export async function setSetting(
   tx: DbOrTx,
@@ -2684,18 +2350,14 @@ export async function setSetting(
   rawValue: unknown,
   actorUserId: string,
 ): Promise<void> {
-  // `Object.hasOwn`, not a bare lookup: `REGISTRY["constructor"]` walks the
-  // prototype and comes back truthy, so a key like that would reach
-  // `entry.encode` and crash with a TypeError instead of the written refusal.
+  // `Object.hasOwn`, not a bare lookup: `REGISTRY["constructor"]` is truthy through the prototype and would
+  // crash instead of being refused.
   if (isClockKey(key)) return setClock(tx, key, rawValue, actorUserId);
-  if (Object.hasOwn(RETIRED_SETTINGS, key)) throw new SettingsError(RETIRED_SETTINGS[key as keyof typeof RETIRED_SETTINGS]);
   const entry = Object.hasOwn(REGISTRY, key)
     ? (REGISTRY[key as SettingKey] as (typeof REGISTRY)[SettingKey])
     : undefined;
   if (!entry) {
-    // An environment-backed key is a different refusal from an unknown one:
-    // the caller asked for something real that this path cannot write, so the
-    // useful answer names the variable rather than the three keys it can.
+    // A real setting this path cannot write: name the variable.
     const fromEnv = environmentSettings().find((row) => row.key === key);
     if (fromEnv) {
       throw new SettingsError(
@@ -2706,11 +2368,8 @@ export async function setSetting(
   }
   const before = await getSettings(tx);
   const value = entry.encode(rawValue, before);
-  // A slug no pipeline has was stored, echoed back by `list_settings` and then
-  // passed over by `defaultPipeline`, which falls through to the seeded one —
-  // "ok" for a value nothing would ever use. Asked here rather than in `check`,
-  // which sees only the other settings, and of the table directly because the
-  // pipelines service already imports this module.
+  // A slug no pipeline has would be stored and never used. Asked of the table here, because `check` sees
+  // only the other settings and the pipelines service imports this module.
   if (key === "default_pipeline" && value) {
     const [named] = await tx
       .select({ id: pipelines.id })
@@ -2723,9 +2382,8 @@ export async function setSetting(
       );
     }
   }
-  // An admin's own field and an opportunity stage are rows, so they are asked
-  // of their tables here, as the pipeline above is: an archived field or a
-  // lost or archived stage would be a rule nothing could ever meet.
+  // An admin's own field and an opportunity stage are rows, so they are asked of their tables: an archived
+  // one would be a rule nothing could meet.
   if (key === "required_fields" && value) {
     for (const { object, key: field, from } of value.split(",").map(requiredRule)) {
       if (!(isObjectKey(object) && OBJECTS[object].fields.some((f) => f.key === field))) {
@@ -2748,10 +2406,8 @@ export async function setSetting(
       }
     }
   }
-  // The Corsac templates paper_templates and paper_fields name are asked of
-  // Corsac by the callers, before their transaction opens
-  // (`refuseUnreadableTemplates`), never in here: a network wait must not hold
-  // a transaction open.
+  // The callers ask Corsac about paper templates before their transaction opens
+  // (`refuseUnreadableTemplates`), never in here: a network wait must not hold a transaction open.
 
   await tx
     .insert(appSettings)
@@ -2760,9 +2416,10 @@ export async function setSetting(
       target: appSettings.key,
       set: { value, updatedAt: new Date(), updatedBy: actorUserId },
     });
-  // The alert settings are the notification rules' other names (migration 0176):
-  // the team's new-lead switch turns the three lead rules on or off, and who
-  // hears of a partnership lead is that rule's audience.
+  // This process sees the change at once, the others on their next settings read
+  // (`common/switched-off-modules.ts`). The alert settings are other names of the notification rules, so
+  // they are written there.
+  if (key === "disabled_modules") rememberSwitchedOffModules(DISABLED_MODULES.parse(value));
   if (key === "new_lead_alerts") {
     await tx
       .update(notificationRules)
@@ -2775,9 +2432,8 @@ export async function setSetting(
       .set({ audience: value, enabled: true, updatedAt: new Date(), updatedBy: actorUserId })
       .where(eq(notificationRules.event, "partner_lead"));
   }
-  // The words live on the lead stage list now (migration 0143); the setting is
-  // its other name, so a pair written here renames the stage there, and a
-  // stage left out goes back to its shipped word, as before.
+  // The words live on the lead stage list: a pair renames the stage there, and a stage left out goes back to
+  // its shipped word.
   if (key === "lead_stage_labels") {
     const pairs = new Map(parseStageLabels(value, (message) => { throw new SettingsError(message); }).map((p) => [p.slice(0, p.indexOf("=")), p.slice(p.indexOf("=") + 1)]));
     const stages = await tx.select({ key: optionListItems.key }).from(optionListItems).where(eq(optionListItems.list, "lead_stage"));
@@ -2790,7 +2446,7 @@ export async function setSetting(
         .where(and(eq(optionListItems.list, "lead_stage"), eq(optionListItems.key, slug)));
     }
   }
-  // …and outreach_channels is the outreach channel list's "Counts as outreach" (PROC-13, migration 0194).
+  // outreach_channels is the outreach channel list's "Counts as outreach".
   if (key === "outreach_channels") {
     const picked = new Set(value.split(","));
     for (const [slug, channel] of Object.entries(OUTREACH_COUNTED_KEYS)) {
@@ -2802,12 +2458,9 @@ export async function setSetting(
   }
   if (key === "lead_sources") await tx.delete(appSettings).where(eq(appSettings.key, LEAD_SOURCES_UNSAVED_MARK));
   if (key === "paper_templates") await tx.delete(appSettings).where(eq(appSettings.key, PAPER_TEMPLATES_REPORTED_MARK));
-  // Turning the calendar loose on lead status stamps the moment it happened, if
-  // nobody has set one. The sync window reaches fourteen days back, so without a
-  // floor the first tick after enabling would rewrite two weeks of lead history
-  // in one pass — and that is the one thing in this feature that turning the
-  // flag off again does not undo. It lives here rather than in the two call
-  // sites (the settings screen and `set_setting`) so neither can forget it.
+  // Stamps the moment it was switched on, if nobody set one. The sync window reaches fourteen days back, so
+  // without this the first tick would rewrite two weeks of lead history, which switching off does not undo.
+  // Here so no caller can forget it.
   if (key === "calendar_lead_status" && value === "true") {
     const [floor] = await tx
       .select({ value: appSettings.value })
@@ -2818,28 +2471,20 @@ export async function setSetting(
       await setSetting(tx, "calendar_lead_status_from", new Date().toISOString(), actorUserId);
     }
   }
-  // …and turning it off forgets that moment, so switching it back on stamps a
-  // new one. Bookings made while it was off were never looked at, and against
-  // the old floor every one still in the window would move its lead on the next
-  // tick. Only on a real on → off change: re-saving the unticked box must not
-  // wipe a date somebody typed for the next switch-on.
+  // Off forgets that moment, so switching on again stamps a new one, or every booking made meanwhile would
+  // move its lead. Only on a real change from on to off: re-saving the unticked box must not wipe a date
+  // somebody typed.
   if (key === "calendar_lead_status" && value === "false" && before.calendarLeadStatus) {
     await setSetting(tx, "calendar_lead_status_from", "", actorUserId);
   }
-  // Client documents moving to Library, or the companies that get a space
-  // changing while they live there: the companies that now qualify are
-  // announced, so a client made before the switch has its space too. Library
-  // keeps one space per company, so announcing one twice changes nothing.
-  // Imported here, not at the top: the library module reads these settings.
-  if (key === "client_documents_in" || key === "client_spaces_for") {
+  // Companies that now qualify are announced to Library, which keeps one space per company, so announcing
+  // twice changes nothing. Imported here, not at the top: the library module reads these settings.
+  if (key === "client_spaces_for") {
     const { announceExistingClients } = await import("@/modules/library/events");
     await announceExistingClients(tx);
   }
-  // Same audit shape the hand-written threshold writer used, so the existing
-  // `settings.company_match_threshold` history stays one continuous stream.
-  // `before` is what the instance read until now — the code default when no row
-  // was stored — in the stored form `after` uses, so the row alone says what
-  // changed and what putting it back would mean.
+  // `before` is what the instance read until now, the code default included, in the same stored form as
+  // `after`, so the row alone says how to put it back.
   await writeAudit(tx, {
     actorUserId,
     action: `settings.${key}`,
@@ -2851,17 +2496,10 @@ export async function setSetting(
 }
 
 /**
- * Saving paper_templates or paper_fields asks Corsac, with this instance's key,
- * about each template the save names anew (`paperSettingRefusal`): one it will
- * not give is refused rather than found by the next deal at its stage ().
- * Only that answer refuses; an outage never blocks a save. Called by
- * every caller that can save those two keys (Settings → Options' `save`, the
- * MCP `set_setting` binding) BEFORE its transaction opens, because Corsac can
- * take up to 15 s a question. Any other key returns at once. Imported inside,
- * not at the top: the paper modules read these settings.
- *
- * partner_lead_form is asked of Pampas the same way (`partnerFormRefusal`): a
- * form without the hidden submission_token field would credit no partner.
+ * Every caller that can save paper_templates or paper_fields must call this before its transaction opens:
+ * Corsac can take up to 15 s a question. Only an outright no refuses; an outage never blocks a save.
+ * partner_lead_form is asked of Pampas the same way. Any other key returns at once. Imported inside,
+ * because those modules read these settings.
  */
 export async function refuseUnreadableTemplates(db: DbOrTx, key: string, rawValue: unknown): Promise<void> {
   if (key === "partner_lead_form") {
@@ -2882,5 +2520,4 @@ export async function refuseUnreadableTemplates(db: DbOrTx, key: string, rawValu
   if (refusal) throw new SettingsError(refusal);
 }
 
-// The lead-source and currency resolvers live in their own file; re-exported so imports stay as they were.
 export { offeredOption, leadSourceRefusal, leadSourceRowsRefusal, savedLeadSources, resolveLeadSource, intakeLeadSource, resolveCurrency } from "./lead-source-resolution";

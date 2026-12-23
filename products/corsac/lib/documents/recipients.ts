@@ -15,21 +15,16 @@ import { getBranding } from "@/lib/branding";
 
 export type RecipientRow = typeof recipients.$inferSelect;
 
-// Signing tokens are credentials, not ids: 32 chars (~190 bits) from the same
-// alphabet, minted locally — never through newId.
+// Signing tokens are credentials, not ids: 32 chars (~190 bits), never through newId.
 const signingNano = () => randomId(32, alphabet);
 export function newSigningToken(): string {
   return `sgn_${signingNano()}`;
 }
 
-/**
- * Drafts-only guard shared by recipient and field mutations (spec §5):
- * structural edits after send are refused — void and reissue. Returns the
- * document row (with derived status) for callers that need it.
- */
+/** Structural edits after send are refused: void and reissue. */
 export async function requireDraftDocument(dbx: DbOrTx, docId: string) {
-  // Lock the document row first, as complete, decline and void do, so "it is still a draft" holds until this
-  // transaction commits: a send cannot slip in between the check and the write. Callers run in a transaction.
+  // Lock the document row first, as complete, decline and void do, so a send cannot slip in between the check
+  // and the write. Callers run in a transaction.
   await dbx.select({ id: documents.id }).from(documents).where(eq(documents.id, docId)).for("update");
   const doc = await getDocument(dbx, docId);
   if (!doc || doc.deletedAt) throw new InvalidStateError(`document not found: ${docId}`);
@@ -39,11 +34,8 @@ export async function requireDraftDocument(dbx: DbOrTx, docId: string) {
 }
 
 /**
- * A bulk send still going out binds each queued row by the template's role
- * names, frozen when the batch was made: a role added, removed or renamed
- * meanwhile fails every row still waiting ("no binding for role"). So a
- * template's roles hold still until its batches have finished. A batch is
- * finished when every row has a document or a recorded failure.
+ * A queued bulk send binds each row by the role names frozen when the batch was made, so a changed role would
+ * fail every waiting row. A batch is finished when every row has a document or a recorded failure.
  */
 export async function assertNoQueuedBulk(dbx: DbOrTx, templateId: string): Promise<void> {
   const [busy] = await dbx
@@ -68,11 +60,9 @@ export interface AddRecipientInput {
   role: RecipientRole;
   orderIndex?: number;
   authMethod?: "email_link" | "email_link_otp" | "email_link_code";
-  /** The sender-shared access code (4 to 32 characters). Implies authMethod
-   *  'email_link_code'; real signers on documents only. Only its hash is kept. */
+  /** 4 to 32 characters; implies authMethod 'email_link_code'. Signers on documents only. Only its hash is kept. */
   accessCode?: string;
-  /** Template placeholders only: the role label instantiation binds on.
-   *  Defaults to `name` on template-kind drafts; ignored on documents. */
+  /** Template placeholders only: the label instantiation binds on. Defaults to `name`. */
   roleName?: string;
 }
 
@@ -83,9 +73,8 @@ export async function addRecipient(
 ): Promise<RecipientRow> {
   return outer.transaction(async (dbx) => {
     const doc = await requireDraftDocument(dbx, docId);
-    // The playground: a real document's recipients are its sender, every role.
-    // Template roles are placeholders that receive nothing; the document made
-    // from one comes back through here with the addresses it binds.
+    // On the playground a real document's recipients are its sender, in every role. Template roles are
+    // placeholders that receive nothing.
     if (doc.kind !== "template" && playgroundOn()) assertSendToSelf(await ownerEmailOf(dbx, doc.ownerId), input.email);
     if (input.authMethod === "email_link_otp" && doc.kind !== "template" && playgroundOn())
       assertCanEmail(await ownerEmailOf(dbx, doc.ownerId), "A one-time email code");
@@ -98,10 +87,7 @@ export async function addRecipient(
       if (!parsed.ok) throw new InvalidStateError(parsed.error);
       accessCode = parsed.code;
     }
-    // Role names are binding keys: stored TRIMMED (an invisible trailing space
-    // would make a role unmatchable by every consumer that trims its input) and
-    // unique NOW: instantiate refuses an ambiguous role, so a duplicate
-    // accepted here is a template that can never be used.
+    // Role names are binding keys: stored trimmed, and unique, because instantiate refuses an ambiguous role.
     const roleName =
       doc.kind === "template" ? input.roleName?.trim() || input.name.trim() : null;
     if (roleName !== null) {
@@ -123,14 +109,11 @@ export async function addRecipient(
         name: input.name,
         email: input.email,
         role: input.role,
-        // CC rows carry no token and no order, so no ceremony (spec §5).
-        // Signers, approvers and viewers all have one.
+        // CC rows carry no token and no order, so they have no ceremony.
         orderIndex: hasTurn ? (input.orderIndex ?? null) : null,
-        // Template placeholders carry NO live credentials (spec §4):
-        // instantiation mints fresh tokens on the instance's rows.
+        // Template placeholders carry no live credentials: instantiation mints fresh tokens.
         signingToken: hasTurn && doc.kind !== "template" ? newSigningToken() : null,
         authMethod: accessCode ? "email_link_code" : (input.authMethod ?? "email_link"),
-        // Every template placeholder carries a role label (templatize parity).
         roleName,
       })
       .returning();
@@ -142,8 +125,7 @@ export async function addRecipient(
         payload: { recipientId: row.id, reset: false },
       });
     }
-    // Address book (0014): anyone put on a real document is worth remembering
-    // for the next one. Template placeholders are role labels, not people.
+    // Template placeholders are role labels, not people, so they stay out of the address book.
     if (doc.kind !== "template") await rememberContact(dbx, doc.ownerId, input);
     return row;
   });
@@ -155,11 +137,8 @@ export async function getRecipient(dbx: DbOrTx, id: string): Promise<RecipientRo
 }
 
 /**
- * Set or reset the access code the sender shares with a signer out of band
- * (0029). Allowed on a draft or a pending document, for a signer who has not
- * finished. A reset starts clean: the old code stops working, its failed
- * attempts and any lockout are forgotten, and no browser keeps the proof of
- * the old one. Appends `access_code_set` (never the code).
+ * On a draft or pending document, for a signer who has not finished. A reset forgets failed attempts and any
+ * lockout, and no browser keeps the proof of the old code. Appends `access_code_set`, never the code.
  */
 export async function setRecipientAccessCode(
   dbx: Db,
@@ -189,12 +168,9 @@ export async function setRecipientAccessCode(
 }
 
 /**
- * Spec §5 recipient-edit evidence rules. Draft-stage edits just update and
- * append `recipient_updated`. A contact edit on an already-sent signer
- * (sentAt set) additionally rotates the signing token — the old link must
- * die with the old address — appends a fresh `sent` event carrying the NEW
- * email, and enqueues a fresh invite in the same transaction. A recipient
- * who has already viewed is immutable: void and reissue instead.
+ * On an already sent signer a contact edit also rotates the signing token (the old link must die with the old
+ * address), appends a fresh `sent` event with the new email and enqueues a fresh invite, in one transaction. A
+ * recipient who has viewed is immutable: void and reissue.
  */
 export async function editRecipient(
   dbx: Db,
@@ -205,9 +181,7 @@ export async function editRecipient(
   return dbx.transaction(async (tx) => {
     const row = await getRecipient(tx, recipientId);
     if (!row) throw new InvalidStateError(`recipient not found: ${recipientId}`);
-    // Contact edits are allowed only while the document is live (draft or
-    // pending): a voided/declined/completed/expired document must never
-    // rotate tokens or send a fresh invite.
+    // A finished document must never rotate tokens or send a fresh invite.
     const doc = (await getDocument(tx, row.documentId))!; // FK guarantees the row
     if (doc.status !== "draft" && doc.status !== "pending")
       throw new InvalidStateError(`Document is ${doc.status}: recipients can no longer be edited`);
@@ -217,9 +191,8 @@ export async function editRecipient(
       throw new InvalidStateError("A role name is for template roles only: on a document, recipients are real people");
     const after = { name: patch.name ?? row.name, email: patch.email ?? row.email };
     const contactChanged = after.name !== row.name || after.email !== row.email;
-    // A template role's name, in the same transaction as its contact (#1049): given, it is the name; not given,
-    // a role whose name still mirrors the display name follows a rename, otherwise the binding key silently
-    // detaches from the only name any surface shows. A deliberately distinct role name stays put.
+    // In the same transaction as the contact. Not given, a role whose name mirrors the display name follows a
+    // rename, or the binding key would drift from the only name shown; a distinct role name stays.
     let roleName = row.roleName;
     if (patch.roleName !== undefined) {
       roleName = patch.roleName.trim();
@@ -243,7 +216,7 @@ export async function editRecipient(
     const [renamedOnly] = contactChanged
       ? []
       : await tx.update(recipients).set({ roleName }).where(eq(recipients.id, recipientId)).returning();
-    // A rename alone is authoring state, not ceremony evidence: no event (as updateTemplateRole).
+    // A rename alone is not ceremony evidence: no event (as updateTemplateRole).
     if (renamedOnly) return renamedOnly;
     if (doc.kind !== "template" && playgroundOn()) assertSendToSelf(await ownerEmailOf(tx, doc.ownerId), after.email);
     const resend = row.sentAt !== null && isParticipantRole(row.role);
@@ -275,7 +248,7 @@ export async function editRecipient(
   });
 }
 
-/** Drafts only. Deleting the row cascades its fields (FK ON DELETE CASCADE). */
+/** Drafts only. Deleting the row cascades its fields. */
 export async function removeRecipient(outer: DbOrTx, recipientId: string): Promise<void> {
   return outer.transaction(async (dbx) => {
     const row = await getRecipient(dbx, recipientId);

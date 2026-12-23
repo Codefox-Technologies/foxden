@@ -11,40 +11,27 @@ import { db } from "@/db/client";
 import { orgs } from "@/db/schema";
 import { getCurrentAdmin, getCurrentIdentity } from "@/lib/session";
 import { consoleLinks } from "@/lib/console-apps";
+import { OwnerNames } from "@/components/owner-names";
 import { isIdentitySignInNext } from "@/lib/signin-next";
-import { grantsForIdentity } from "@/modules/grants/service";
+import { activeOwners, grantsForIdentity } from "@/modules/grants/service";
 import type { AuthIdentitySession } from "@/modules/sessions/service";
 import { signInDoors } from "@/modules/signin/doors";
 import { REFUSAL_COPY, type SignInRefusal } from "@/modules/signin/service";
 import { setupLinkStillOpen } from "@/modules/signin/setup-link";
 import { demoDoorEmail, demoPersonas } from "@/modules/signin/demo-door";
+import { LocalTime } from "@brand/react/LocalTime";
+import { getAsked } from "@/lib/asked-cookie";
+import { MAX_LIVE_LINKS, waitUntil, type Asked } from "@/modules/signin/asked";
 
 export const metadata = { title: "Sign in" };
 
 /**
- * The console's front door, on the suite's standing sign-in card
- * (`SignInScreen`). The card, the lockup block, the title, the intro and the
- * foot are the shared ones; the middle comes through the children slot, the
- * same escape hatch Culpeo signs in through.
- *
- * **There is still no password field, and there will not be one.** Two
- * identity providers, Google and Microsoft (Entra ID), each drawn only when
- * configured, and a single-use link by mail; the credential is control of the
- * mailbox, and nothing reusable is stored. The email door exists because an
- * OAuth client that does not list this origin's redirect URI locks out every
- * administrator, including the one who would register it. That door is a
- * magic-link sender, not the component's password form, and the provider
- * entries carry their marks, so none of the three can travel through the
- * component's `sso` or `form` props: they stay here, drawn by this page.
- *
- * The providers are rendered first: they are the paths that produce an
- * `sso_links` binding, and the email path deliberately never does.
- *
- * The error copy is the substantive part of this page. Eight unrelated things
- * can refuse a sign-in here and each has a different next action; collapsing
- * them into "access denied" sends all eight to the same support channel. Each
- * is a titled `Alert` rather than the shared screen's one-line refusal for the
- * same reason, so the alerts stay in the children slot too.
+ * **There is no password field, and there will not be one.** Google and Microsoft are drawn only when
+ * configured, and the email link stores nothing reusable. The email door exists because an OAuth client
+ * missing this origin's redirect URI would lock out every administrator, including the one who could register
+ * it.
+ * Eight unrelated things can refuse a sign-in, each with a different next action, so each has its own titled
+ * `Alert`: never collapse them into "access denied".
  */
 export default async function SignInPage({
   searchParams,
@@ -53,32 +40,45 @@ export default async function SignInPage({
 }) {
   const params = await searchParams;
   const next = safeReturnPath(single(params.next));
-  // `reauth=1`: a product asked for a fresh sign-in (amendment S4), so a live session is not waved through.
+  // `reauth=1`: a product asked for a fresh sign-in, so a live session is not waved through.
   const reauth = single(params.reauth) === "1";
   if (!reauth && (await getCurrentAdmin())) redirect(next ?? "/");
-  // Signed in with no level in Admin (back from a product, or just refused the console): the card names them, opens
-  // the products they can use and offers a sign-out, never the sign-in doors again. A flow any identity may finish
-  // (a product's sign-in, their profile) goes straight on.
+  // Signed in with no level in Admin: a flow any identity may finish goes straight on, no page in particular
+  // leads to their profile, and a console page is refused by name, never the sign-in doors again.
   const person = reauth ? null : await getCurrentIdentity();
   if (person && next && isIdentitySignInNext(next)) redirect(next);
+  if (person && !next && !single(params.refused)) redirect("/profile");
   if (person) return signedInWithoutConsole(person, single(params.refused));
-  // Each provider shows when it is set up on Connections and the Owner switched it on (Sign-in → Ways to sign in).
   const doors = await signInDoors(db);
   const googleConfigured = doors.google;
   const entraConfigured = doors.entra;
-  const configured = googleConfigured || entraConfigured;
+  // The portal never asks for the credential again, so it cannot prove a fresh sign-in.
+  const foxdenConfigured = doors.foxden && !reauth;
+  const configured = googleConfigured || entraConfigured || foxdenConfigured;
   const emailConfigured = doors.email;
-  // The playground's shared demo only (`ADMIN_DEMO_SIGNIN_EMAIL`): one button, first, that signs a visitor in as its demo person.
+  // The shared demo only (`ADMIN_DEMO_SIGNIN_EMAIL`).
   const demoDoor = demoDoorEmail() !== null;
   const personas = demoPersonas();
-  // Read only to say so below. A database that does not answer must not take the sign-in page down with it.
+  // A database that does not answer must not take the sign-in page down with it.
   const setupLinkOpen = await setupLinkStillOpen(db).catch(() => false);
   const nextQuery = [reauth ? "reauth=1" : "", next ? `next=${encodeURIComponent(next)}` : ""].filter(Boolean).join("&");
   const forProduct = isIdentitySignInNext(next);
   const refusal = single(params.refused);
   const error = single(params.error);
   const signedOut = single(params.signed_out) === "1";
-  const sent = single(params.sent) === "1";
+  // What is said about either comes from the browser's own cookie (`modules/signin/asked.ts`), never from
+  // whether the address has an account.
+  const sent = single(params.sent) === "1" || single(params.sent) === "again";
+  const again = single(params.sent) === "again";
+  const asked = sent ? await getAsked() : null;
+  const askAgainAt = asked ? askAgainTime(asked) : null;
+
+  // The portal is the only way in: go straight there unless this visit has something to say or asks to stay
+  // (`local=1`).
+  if (foxdenConfigured && !googleConfigured && !entraConfigured && !emailConfigured && !demoDoor
+    && !refusal && !error && !signedOut && !sent && single(params.local) !== "1") {
+    redirect(`/api/auth/foxden/start${nextQuery ? `?${nextQuery}` : ""}`);
+  }
 
   const message = refusal ? REFUSAL_COPY[refusal as SignInRefusal] : errorCopy(error);
   const home = await homeName();
@@ -93,10 +93,27 @@ export default async function SignInPage({
         ? "Access to each app is granted per person and checked on every request."
         : "Access to this console is granted per person and checked on every request. Having an account is not enough."}
     >
-      {sent && (
+      {sent && !again && (
         <Alert tone="success" className="mt-6 text-left" title="Check your inbox">
-          If that address has an account here, a link is on its way. It works once and
-          expires in ten minutes.
+          If {asked ? <strong className="break-all font-medium">{asked.email}</strong> : "that address"} has an account
+          here, a sign-in link is in its inbox or on its way. A link works once, for ten minutes after it was sent.
+          {askAgainAt && <> You can ask for another at <LocalTime at={askAgainAt} format="time" />.</>}
+        </Alert>
+      )}
+
+      {again && (
+        <Alert tone="warning" className="mt-6 text-left" title="No new link was sent">
+          {asked ? (
+            <>
+              You asked for a link for <strong className="break-all font-medium">{asked.email}</strong>{" "}
+              {asked.at.length >= MAX_LIVE_LINKS ? "three times in ten minutes" : "less than a minute ago"}, so nothing
+              was sent this time. If that address has an account here, the link already sent is in its inbox and still
+              works until it is ten minutes old.
+              {askAgainAt && <> You can ask for another at <LocalTime at={askAgainAt} format="time" />.</>}
+            </>
+          ) : (
+            "A link was asked for a moment ago, so nothing was sent this time. Wait a minute, then ask again."
+          )}
         </Alert>
       )}
 
@@ -128,11 +145,20 @@ export default async function SignInPage({
         </>
       )}
 
+      {foxdenConfigured && (
+        <a
+          href={`/api/auth/foxden/start${nextQuery ? `?${nextQuery}` : ""}`}
+          className={buttonClass({ className: "mt-7 w-full gap-3" })}
+        >
+          Continue with Foxden
+        </a>
+      )}
+
       {googleConfigured && (
         <>
           <a
             href={`/api/auth/google/start${nextQuery ? `?${nextQuery}` : ""}`}
-            className={buttonClass({ className: "mt-7 w-full gap-3" })}
+            className={buttonClass({ className: `${foxdenConfigured ? "mt-5" : "mt-7"} w-full gap-3` })}
           >
             <GoogleMark />
             Continue with Google
@@ -150,7 +176,7 @@ export default async function SignInPage({
         <>
           <a
             href={`/api/auth/entra/start${nextQuery ? `?${nextQuery}` : ""}`}
-            className={buttonClass({ className: `${googleConfigured ? "mt-5" : "mt-7"} w-full gap-3` })}
+            className={buttonClass({ className: `${googleConfigured || foxdenConfigured ? "mt-5" : "mt-7"} w-full gap-3` })}
           >
             <MicrosoftMark />
             Continue with Microsoft
@@ -176,9 +202,7 @@ export default async function SignInPage({
             </div>
           )}
 
-          {/* A plain form POST, so this works with no JavaScript, which
-              matters for the one page an administrator reaches when
-              something else is already broken. */}
+          {/* A plain form POST: this page has to work with no JavaScript. */}
           <form action="/api/auth/email/start" method="post" className={configured ? "mt-5" : "mt-7"}>
             {next && <input type="hidden" name="next" value={next} />}
             <label htmlFor="email" className="block text-left text-xs font-medium text-muted-fg">
@@ -217,8 +241,10 @@ export default async function SignInPage({
         </Alert>
       )}
 
-      {/* A way to sign in is set up, and nobody has got in by it yet: it may not work (a mistyped mail key). The
-          setup link is still open then, and this is the one place a signed-out Owner would learn it. */}
+      {/*
+       * Nobody has got in yet, so the way in may not work (a mistyped mail key). The setup link is still open then,
+       * and only this page can tell a signed-out Owner.
+       */}
       {(configured || emailConfigured) && setupLinkOpen && (
         <Alert className="mt-6 text-left" title="Your setup link still works">
           The setup link the installer printed still signs in the first Owner. It keeps working until the workspace
@@ -237,9 +263,8 @@ export default async function SignInPage({
 }
 
 /**
- * The card for a person who is signed in and holds no level in Admin: who they are, the products they can open
- * (their own live grants, on this server, never every product installed), and a sign-out. No sign-in doors: they
- * are already in, and a second sign-in would only refuse them again.
+ * Lists their own live grants on this server, never every product installed. No sign-in doors: a second
+ * sign-in would only refuse them again.
  */
 async function signedInWithoutConsole(person: AuthIdentitySession, refusal: string | null) {
   const message =
@@ -249,6 +274,7 @@ async function signedInWithoutConsole(person: AuthIdentitySession, refusal: stri
   );
   const apps = consoleLinks().filter((link) => link.href && !link.current && granted.has(link.id));
   const home = await homeName();
+  const owners = message === REFUSAL_COPY.no_console_access ? await activeOwners(db).catch(() => []) : [];
 
   return (
     <SignInScreen
@@ -256,8 +282,13 @@ async function signedInWithoutConsole(person: AuthIdentitySession, refusal: stri
       title={home ? `Welcome to ${home}` : "Welcome to your Foxden"}
       fox
     >
-      <Alert tone="danger" live="assertive" className="mt-6 text-left" title={message.title}>
+      <Alert tone={message === REFUSAL_COPY.no_console_access ? "info" : "danger"} live="assertive" className="mt-6 text-left" title={message.title}>
         {message.body}
+        {owners.length > 0 && (
+          <>
+            {" "}For this page, ask <OwnerNames owners={owners} />.
+          </>
+        )}
       </Alert>
 
       {apps.length > 0 ? (
@@ -288,10 +319,7 @@ async function signedInWithoutConsole(person: AuthIdentitySession, refusal: stri
   );
 }
 
-/**
- * The company running this console, as its sign-in mail names it (`api/auth/email/start`), once the Owner has
- * named it. A database that does not answer must not take the sign-in page down with it.
- */
+/** A database that does not answer must not take the sign-in page down with it. */
 async function homeName(): Promise<string | null> {
   const [home] = await db
     .select({ name: orgs.name })
@@ -302,15 +330,19 @@ async function homeName(): Promise<string | null> {
   return home?.name ?? null;
 }
 
+/** Rounded up to the next whole minute, never early, since the page shows no seconds. */
+function askAgainTime(asked: Asked): Date | null {
+  const until = waitUntil(asked, asked.email);
+  return until ? new Date(Math.ceil(until / 60_000) * 60_000) : null;
+}
+
 function single(value: string | string[] | undefined): string | null {
   if (Array.isArray(value)) return value[0] ?? null;
   return value ?? null;
 }
 
 /**
- * Copy for failures that happen *before* we know who the caller is, so they
- * are about the flow, not about the person. Deliberately vague about causes an
- * unauthenticated visitor should not learn (`bad_signature`-adjacent states),
+ * These failures happen before we know who the caller is: vague about causes a visitor should not learn,
  * specific about the ones they can act on.
  */
 function errorCopy(error: string | null): { title: string; body: string } | null {
@@ -352,10 +384,10 @@ function errorCopy(error: string | null): { title: string; body: string } | null
         title: "That doesn't look like an email address",
         body: "Check the address and try again.",
       };
-    case "email_send_failed":
+    case "refused":
       return {
-        title: "The link couldn't be sent",
-        body: "Mail delivery failed on our side: this is not about your address. Try again, and check the service logs if it persists.",
+        title: "Your Foxden account can't open this workspace",
+        body: "The Foxden portal did not vouch for you here. Sign in there as the person who owns this Foxden, or ask its Owner for an invitation.",
       };
     case "microsoft_refused":
       return {

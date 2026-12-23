@@ -3,7 +3,6 @@ import { removeNeverSend } from "@/lib/ai/policy";
 
 export const dynamic = "force-dynamic";
 
-/** Plan 05 A1: take a number off the never-send list. Admin only. → { ok: true } | 404 */
 export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await requireRole(req, "admin", true);
   if (user instanceof Response) return user;

@@ -2,11 +2,7 @@ import { bugReportResponse } from "@codefox/shared/contracts/bug-report";
 import { routeUser } from "@/lib/auth/require";
 import { bugReportDestination } from "@/lib/config/env";
 
-/**
- * POST /api/bug-report: Library's half of the suite's bug-report button. The intake is HMAC-signed, so
- * the browser posts here, under Library's own session, and this route says who is reporting; the
- * unwired 503, the JSON parse, the relay and the status mapping are `bugReportResponse`'s.
- */
+/** The intake is HMAC-signed, so the browser posts here and this route says who is reporting. */
 export const runtime = "nodejs";
 
 export async function POST(request: Request): Promise<Response> {

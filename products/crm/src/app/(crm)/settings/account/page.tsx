@@ -1,15 +1,13 @@
-import { BellOff, BellRing, UserRound } from "lucide-react";
+import { BellRing, UserRound } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/db/client";
 import { features } from "@/config/env";
 import { requireUser } from "@/lib/session";
 import { users } from "@/db/schema";
-import { NEW_LEAD_ALERTS_HREF, newLeadAlertsFor, pushSubscriptionCounts } from "@/modules/notifications/service";
-import { getSettings } from "@/modules/settings/registry";
-import { renameLead } from "@/modules/leads/noun";
+import { pushSubscriptionCounts } from "@/modules/notifications/service";
 import { signInDoor, signInDoors } from "@/modules/auth/sign-in-doors";
-import { Badge, LinkButton } from "@/components/ui";
+import { Badge } from "@/components/ui";
 import { EnablePushButton } from "@/components/push-setup";
 import { SettingsPageHeader, SettingsRow, SettingsSection, SettingsStack } from "../components";
 import { SetPasswordRow } from "../password-form";
@@ -22,14 +20,12 @@ export const dynamic = "force-dynamic";
  * Workspace page, which now holds only the workspace's (a setting has one home;).
  */
 export default async function SettingsAccountPage() {
-  const [user, pushCounts, t, tp, { leadNoun }] = await Promise.all([
+  const [user, pushCounts, t, tp] = await Promise.all([
     requireUser(),
     pushSubscriptionCounts(db),
     getTranslations("settings.workspace"),
     getTranslations("settings.pages"),
-    getSettings(db),
   ]);
-  const alerts = await newLeadAlertsFor(db, user.id);
 
   const subscribed = (pushCounts.get(user.id) ?? 0) > 0;
   const door = signInDoor(signInDoors());
@@ -76,21 +72,6 @@ export default async function SettingsAccountPage() {
               }
               actions={features.push() ? <EnablePushButton /> : <Badge tone="warning" className="h-auto max-w-full whitespace-normal text-left leading-relaxed">{t("pushUnset")}</Badge>}
             />
-            {/* The new-lead alerts' off switch (Anselm) is the bell beside
-                your name in the sidebar (Corwin: Settings holds the model
-                and the process only). Each alert's "Stop these alerts" lands here,
-                with the address that opens it; this row says where it lives. */}
-            {features.push() ? (
-              <SettingsRow
-                icon={alerts.newLeads && alerts.team ? BellRing : BellOff}
-                title={renameLead("New lead alerts", leadNoun)}
-                description={alerts.team
-                  ? renameLead("A pop-up when a lead arrives, an enquiry comes back or a partner refers somebody. Changed from the bell at the foot of the sidebar.", leadNoun)
-                  : "A manager has switched these off for the team."}
-                status={alerts.newLeads && alerts.team ? <Badge tone="good">On</Badge> : <Badge tone="outline">Off</Badge>}
-                actions={<LinkButton href={NEW_LEAD_ALERTS_HREF} size="sm" scroll={false} data-alerts-pointer="">Open the bell</LinkButton>}
-              />
-            ) : null}
           </div>
         </SettingsSection>
       </SettingsStack>

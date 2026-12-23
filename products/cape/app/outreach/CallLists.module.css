@@ -1,0 +1,53 @@
+/* Call lists (`/outreach`): the person's record card, each number a choosable row that says in words whether it can be
+   called now (never colour alone), what the list says about them and the calls already made to them. Layout only. */
+.stack { display: grid; gap: var(--fx-space-4, 16px); min-width: 0; overflow-wrap: anywhere; }
+.card { display: grid; gap: 16px; padding: 20px 24px 22px; }
+.meta { margin: 0; font-size: 12px; font-weight: 600; color: var(--fx-muted); }
+.sub { margin: 0 0 6px; font-size: var(--fx-text-sm); font-weight: 600; color: var(--fx-ink); }
+.why { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--fx-muted); font-size: var(--fx-text-sm); }
+.prompt { margin: 0; color: var(--fx-muted); font-size: var(--fx-text-sm); }
+.head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 24px; }
+.who { min-width: 0; }
+.name { margin: 4px 0 2px; font: 600 24px/1.2 var(--brand-font-display), sans-serif; letter-spacing: var(--fx-track-title); }
+.about { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0; font-size: 15px; color: var(--fx-ink); }
+.ref { font: 13px/1.5 var(--brand-font-mono), monospace; color: var(--fx-muted); }
+/* Their time: a big mono clock, the zone said under it, and the two keys under that — on screen at 1366×768. */
+.clock { display: grid; justify-items: end; gap: 2px; text-align: right; }
+.clock b { font: 400 34px/1 var(--brand-font-mono), monospace; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.clock small { font-size: 12.5px; color: var(--fx-muted); }
+
+.numberList { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 8px; }
+.number { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 12px; align-items: start; padding: 10px 14px; border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius-lg); background: var(--fx-surface); cursor: pointer; }
+.number[data-chosen] { border-color: var(--fx-accent); box-shadow: inset 3px 0 0 var(--fx-accent); background: color-mix(in srgb, var(--fx-accent-soft) 45%, var(--fx-surface)); }
+.number:not([data-active]) { cursor: not-allowed; background: var(--fx-surface-2); }
+.number:not([data-active]) .digits { color: var(--fx-muted); text-decoration: line-through; text-decoration-color: var(--fx-line-strong); }
+.number input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--fx-accent-fill); }
+.number:focus-within { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+.number input:focus-visible { outline: none; }
+.numberText { display: grid; gap: 3px; min-width: 0; }
+.digits { font: 600 17px/1.3 var(--brand-font-mono), monospace; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.kind { font-size: var(--fx-text-sm); color: var(--fx-muted); }
+.verdict { display: flex; align-items: flex-start; gap: 6px; font-size: 14px; line-height: var(--fx-leading-body); color: var(--fx-ink); }
+.verdict svg { flex: none; margin-top: 3px; }
+.verdict[data-tone="ok"] { font-weight: 600; }
+.verdict[data-tone="ok"] svg { color: var(--fx-success); }
+.verdict[data-tone="refused"] svg { color: var(--fx-danger); }
+.verdict[data-tone="off"] { color: var(--fx-muted); }
+.verdict small { font-size: 13px; color: var(--fx-muted); }
+
+.fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px 20px; margin: 0; }
+.fields div { min-width: 0; }
+.fields dt { font: 400 11px/1.3 var(--brand-font-mono), monospace; letter-spacing: var(--fx-track-caps); text-transform: uppercase; color: var(--fx-muted); }
+.fields dd { margin: 3px 0 0; font-size: 15px; }
+
+.none { margin: 0; font-size: 14px; color: var(--fx-muted); }
+
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.line { font-size: var(--fx-text-sm); color: var(--fx-muted); }
+.line b { color: var(--fx-ink); font-weight: 600; }
+
+@media (max-width: 699px) {
+  .card { padding: 16px; }
+  .clock { justify-items: start; text-align: left; }
+}

@@ -1,5 +1,4 @@
-/* Rich-text chrome: the frame, the toolbar, the selection's bubble and the
-   slash or mention list. The engine is the product's (Tiptap in Fennec and
+/* Rich-text chrome: the frame and the toolbar. The engine is the product's (Tiptap in Fennec and
    Vulpes); the text inside wears Prose, so what is written reads as it will be
    read. Pressed tools use the shared pressed recipe; the toolbar is chrome, so
    it sits on the panel. */
@@ -34,12 +33,6 @@
   /* Placeholders: Tiptap's placeholder marks the empty first block; a plain editable marks itself. */
   .fx-editor-content :is(p.is-editor-empty:first-child, p.is-empty:first-child)::before,
   .fx-editor-content[data-empty]::before { content: attr(data-placeholder); float: inline-start; height: 0; color: var(--fx-muted); pointer-events: none; }
-  .fx-editor-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; min-height: 32px; padding: 4px 14px; border-top: 1px solid var(--fx-line-soft); color: var(--fx-muted); font-size: 13px; }
-
-  .fx-editor-bubble { position: fixed; inset: auto; margin: 0; display: flex; align-items: center; gap: 2px; padding: 4px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius); background: var(--fx-surface); color: var(--fx-ink); box-shadow: var(--fx-shadow-md); }
-  .fx-editor-bubble[hidden] { display: none; }
-  .fx-editor-bubble:popover-open { animation: fx-editor-bubble-in var(--fx-motion) var(--fx-ease); }
-  @keyframes fx-editor-bubble-in { from { opacity: 0; transform: translateY(4px); } }
 
   .fx-editor-link { width: min(320px, calc(100vw - 32px)); padding: 12px; }
   .fx-editor-link form { display: grid; gap: 8px; }
@@ -48,16 +41,9 @@
 
   /* A list at the caret is as wide as its words, not as the whole editor. */
   .fx-editor .fx-choosing-popup { max-width: min(360px, calc(100vw - 16px)); }
-  .fx-editor-suggestion { display: flex; align-items: center; gap: 10px; min-width: 0; }
-  .fx-editor-suggestion-tile { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius-sm, 4px); background: var(--fx-surface); color: var(--fx-ink-2, var(--fx-ink)); }
-  .fx-editor-suggestion-tile > svg { width: 16px; height: 16px; }
-  .fx-editor-suggestion-text { display: grid; gap: 1px; min-width: 0; }
-  .fx-editor-suggestion-text > span { font-size: 14px; font-weight: 600; }
-  .fx-editor-suggestion-text > small { overflow: hidden; color: var(--fx-muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 
   @media (prefers-reduced-motion: reduce) {
     .fx-editor-tool { transition: none; }
     .fx-editor-tool:active:not([aria-disabled="true"]) { transform: none; }
-    .fx-editor-bubble:popover-open { animation: none; }
   }
 }

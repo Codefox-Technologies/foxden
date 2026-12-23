@@ -10,7 +10,7 @@
 # What it proves (plan 08 P1b/P1d/P1e, P2; review F2):
 #   1. the image builds from the materialised context through
 #      scripts/build-image.sh (what a self-hoster runs), runs
-#      Node 22 as uid 10420, and its size is printed;
+#      Node 26 as uid 10420, and its size is printed;
 #   2. the stack's .env is .env.prod.example filled in, and
 #      passes deploy/preflight.sh; `up` → /api/healthz answers with
 #      engineEpoch set: the app reaches the engine's RPC across the two
@@ -31,7 +31,7 @@
 #      killed (SIGKILL), it is proven stopped and the second takes over;
 #   7. app and engine are each recreated or restarted alone and the RPC still
 #      answers (no shared network namespace to strand);
-#   8. the AI audio worker thread runs one WAV inside the image, on Node 22;
+#   8. the AI audio worker thread runs one WAV inside the image, on Node 26;
 #   9. the engine refuses the owner login, and refuses a /data that is not the
 #      recordings volume (no sentinel);
 #  10. with no Twilio account (a stranger's first boot) the engine comes up
@@ -86,12 +86,13 @@ health_field() { curl -fsS --max-time 5 "http://127.0.0.1:$PORT/api/healthz" | p
 # The deploy gate's answer: the commit, or why not (engine_unreachable, engine_dispatch_closed, …).
 # Both ask the first stack, or the stack on the port given.
 deploy_answer() { curl -sS --max-time 5 "http://127.0.0.1:${1:-$PORT}/api/healthz/deploy" | python3 -c "import json,sys; d=json.load(sys.stdin); print(d.get('version') or d.get('reason'))"; }
+deploy_settling() { [ "$(deploy_answer "$@")" = engine_settling ] && echo 1 || echo 0; }
 deploy_version() { curl -sS --max-time 5 "http://127.0.0.1:${1:-$PORT}/api/healthz/deploy" | python3 -c "import json,sys; v=json.load(sys.stdin).get('version'); print('null' if v is None else v)"; }
 psql_owner() { dc exec -T db psql -U cape -d cape -tAc "$1"; }
 lease() { psql_owner "SELECT epoch || ':' || state FROM engine_leases ORDER BY epoch DESC LIMIT 1"; }
 executor() { psql_owner "SELECT epoch || ':' || state FROM executor_leases ORDER BY epoch DESC LIMIT 1"; }
 
-echo "== 1. build $IMAGE with scripts/build-image.sh (materialised context, Node 22)"
+echo "== 1. build $IMAGE with scripts/build-image.sh (materialised context, Node 26)"
 # The script a self-hoster runs: proven here, so the stranger's build is CI's build.
 if BUILDKIT_PROGRESS=plain CAPE_REGISTRY="$REG" TAG="$SHA" GIT_SHA="$SHA" bash scripts/build-image.sh >/dev/null 2>"$STACK/build.log"; then ok "the image builds from the materialised context (scripts/build-image.sh)"
 else tail -40 "$STACK/build.log"; bad "the image builds"; exit 1; fi
@@ -103,7 +104,7 @@ awk '$1 ~ /^#[0-9]+$/ { id = $1
   END { for (i = 1; i <= n; i++) { id = order[i]; if (id in cached) c++; else if (took[id] + 0 >= 1) printf "  %7s  %s\n", took[id], name[id] }
     printf "  %d steps from the cache\n", c }' "$STACK/build.log"
 node_in_image=$(docker run --rm --entrypoint node "$IMAGE" --version)
-case "$node_in_image" in v22.*) ok "the image runs Node 22 ($node_in_image)" ;; *) bad "the image runs Node 22 (got $node_in_image)" ;; esac
+case "$node_in_image" in v26.*) ok "the image runs Node 26 ($node_in_image)" ;; *) bad "the image runs Node 26 (got $node_in_image)" ;; esac
 [ "$(docker run --rm --entrypoint id "$IMAGE" -u)" = 10420 ] && ok "the image runs as uid 10420" || bad "the image runs as uid 10420"
 echo "  image size: $(docker image inspect "$IMAGE" --format '{{.Size}}') bytes"
 
@@ -139,7 +140,10 @@ if out=$(ENV_FILE="$STACK/.env" bash deploy/preflight.sh 2>&1); then ok "the tem
 else bad "deploy/preflight.sh on the filled-in template"; echo "$out" | grep '::error::'; fi
 dc up -d --quiet-pull >/dev/null 2>&1 || { dc logs --tail 50; bad "compose up"; exit 1; }
 if until_eq 180 1 health_field engineEpoch; then ok "/api/healthz answers with engineEpoch 1 (app → engine RPC across containers)"; else bad "engineEpoch set"; dc logs --tail 40 engine; fi
-[ "$(deploy_answer)" = engine_settling ] && ok "the deploy gate waits for the engine to settle (engine_settling)" || bad "the deploy gate waits for the engine to settle (got $(deploy_answer))"
+# Polled, not read once: engineEpoch above proves the engine answered, but its socket can drop for a moment after
+# that and the gate then says engine_unreachable. A transient one is waited out; a stuck one still fails.
+if until_eq 30 1 deploy_settling; then ok "the deploy gate waits for the engine to settle (engine_settling)"
+else bad "the deploy gate waits for the engine to settle (got $(deploy_answer))"; fi
 # The image serves the screens that hash passwords: /setup and /login 500'd in production (19 Oct 2026) when a
 # server-external package (@node-rs/argon2) was linked at the deleted packages/shared/node_modules.
 for path in /setup /login; do

@@ -1,36 +1,33 @@
 /**
- * `foxden self-update`: replace this binary with the newest release.
- * Usage: foxden self-update [--check | --dry-run] [--force] [--allow-unsigned] [--json]
+ * `foxden update foxden`: replace this binary with the newest release.
+ * Usage: foxden update foxden [--check | --dry-run] [--force] [--allow-unsigned] [--json]
  * NOT `foxden update` (a product's stack on a box): different nouns. A command
- * at all because foxden is published privately, so no package manager sees it.
+ * at all because no package manager carries foxden yet.
  * Must stay traceable line-for-line to
  * `products/admin/apps/auth/public/install.sh`: same release resolution,
- * checksum gate before anything executes, pinned-identity cosign check,
- * stage-and-rename install; drift is how one path ends up safe and the other
- * not. ONE DELIBERATE DIVERGENCE, stricter: install.sh continues on the
- * checksum alone when cosign is absent, this refuses unless `--allow-unsigned`.
- * Signed out, it reads the public GitHub releases instead of the console, and
- * verifies them with the same checksum and signature gates.
+ * checksum gate before anything executes, stage-and-rename install; drift is how one path ends up safe and the other
+ * not. ONE DELIBERATE DIVERGENCE, stricter: install.sh goes on with the checksum alone when cosign is absent, this checks
+ * who signed the release itself (`release-signature.ts`) and refuses one that is not signed by Codefox's workflow.
+ * It reads the public GitHub releases with no credential at all: nobody signs in
+ * or holds an install code to get or update foxden (the console
+ * route a signed-in machine used before is gone from here and from install.sh).
  * Everything crosses the CommandRunner seam as an argv array (download and
- * hashing included: FsPort speaks utf8, a binary is not), and no secret ever
- * reaches an argv: the token goes to `curl` via a config file on stdin.
+ * hashing included: FsPort speaks utf8, a binary is not); each request goes to
+ * `curl` as a config file on stdin.
  */
+import { signatureProblem } from "../release-signature.ts";
 import { PUBLIC_REPO, PUBLIC_SIGNER_IDENTITY_REGEXP, compareVersions, parseVersion } from "../release.ts";
-import { readCredentials } from "../auth/credentials.ts";
 import { RealFs, type FsPort } from "../ports/fs.ts";
 import { VERSION } from "../version.ts";
 import type { CommandRunner } from "../ports/runner.ts";
 import { processCapabilities, type Capabilities, type Env } from "../term/capabilities.ts";
 import { emitJson, failJson, note } from "../term/json.ts";
-import { emitHelp, flagFailure, wantsHelp } from "../term/usage.ts";
+import { flagFailure } from "../term/usage.ts";
 import { statusLine, type StatusLineDeps } from "../term/live.ts";
 import { motion } from "../term/motion.ts";
 import { paint, symbol } from "../term/render.ts";
 import { withRunnerGuard } from "./runner-failure.ts";
 import { targetOrRefuse } from "../target.ts";
-
-const USAGE =
-  "foxden self-update: usage: foxden self-update [--check | --dry-run] [--force] [--allow-unsigned] [--verbose] [--json]";
 
 export interface SelfUpdateDeps {
   runner?: CommandRunner;
@@ -50,7 +47,6 @@ interface ParsedArgs {
   /** Install even though the release signature could not be checked. */
   allowUnsigned: boolean;
   json: boolean;
-  help: boolean;
 }
 
 export function parseArgs(args: readonly string[]): ParsedArgs {
@@ -60,52 +56,11 @@ export function parseArgs(args: readonly string[]): ParsedArgs {
     force: args.includes("--force"),
     allowUnsigned: args.includes("--allow-unsigned"),
     json: args.includes("--json"),
-    // `-h` too: read as `--help` only, it was ignored, so `-h` installed.
-    help: wantsHelp(args),
   };
 }
 
-/** Signed in: the token `foxden login` wrote, NOT a GitHub credential, GitHub
- * grants release assets only under Contents, so a `GH_TOKEN` could clone the
- * private monorepo. Bytes come from the console. */
-export interface ConsoleAuth {
-  kind: "console";
-  token: string;
-  /** Issuer that minted it, and the asset origin: a staging login updates from staging. */
-  issuer: string;
-}
-
-/** Signed out: the public GitHub releases of `PUBLIC_REPO`, read with no credential at
- * all. Nothing is sent that a browser would not send, and the checksum and
- * signature gates are the same ones the console's bytes pass. */
-export interface PublicAuth {
-  kind: "public";
-}
-
-export type AuthMode = ConsoleAuth | PublicAuth;
-
-export const PUBLIC_AUTH: PublicAuth = { kind: "public" };
-
-/** Where the bytes come from, as a sentence names it. */
-export function sourceOf(auth: AuthMode): string {
-  return auth.kind === "console" ? auth.issuer : `github.com/${PUBLIC_REPO}`;
-}
-
-/** The signed-in mode, or null when this machine holds no sign-in. A caller
- * that can do without one falls back to `PUBLIC_AUTH`. */
-export async function resolveAuth(
-  fs: FsPort,
-  env: Record<string, string | undefined>,
-  caps: Capabilities,
-): Promise<ConsoleAuth | null> {
-  const credentials = await readCredentials(fs, env, caps);
-  if (!credentials) return null;
-  return {
-    kind: "console",
-    token: credentials.token,
-    issuer: credentials.issuer.replace(/\/+$/, ""),
-  };
-}
+/** Where every release comes from, as a sentence names it. */
+export const SOURCE = `github.com/${PUBLIC_REPO}`;
 
 /** `uname` twice, mapped to asset names. Same table as install.sh's
  * detect_os/detect_arch: a mismatch here is a 404 there. Refuses structurally
@@ -138,14 +93,7 @@ export async function pickPlatform(runner: CommandRunner, platform: string, host
   return { ok: true, asset: `foxden-${osPart}-${archPart}` };
 }
 
-/** Back-compat wrapper: null when no asset; forwards `platform` so the Windows
- * early-return works without a shellable box. */
-export async function detectPlatform(runner: CommandRunner, platform: string, hostArch: string): Promise<string | null> {
-  const pick = await pickPlatform(runner, platform, hostArch);
-  return pick.ok ? pick.asset : null;
-}
-
-/** The console's rule for a release tag (cli-artifacts TAG_PATTERN); a tag
+/** The rule for a release tag; a tag
  * reaches a URL and a filename. Drafts are skipped below: the releases API
  * shows them to any caller with push access, and they have no assets. */
 export const TAG_PATTERN = /^foxden-v[0-9A-Za-z.\-+]{1,64}$/;
@@ -155,7 +103,7 @@ export function latestTagFrom(json: string): string | null {
     const releases = JSON.parse(json) as Array<{ tag_name?: unknown; draft?: unknown }>;
     if (!Array.isArray(releases)) return null;
     // Highest version, not first: GitHub orders by tag name, so rc.9 sits
-    // above rc.10. Mirrors the console's newestTag().
+    // above rc.10.
     let best: string | null = null;
     for (const release of releases) {
       if (release?.draft === true) continue;
@@ -175,10 +123,10 @@ export function versionOfTag(tag: string): string {
   return tag.replace(/^foxden-v/, "");
 }
 
-/** Why a lookup produced no tag: once one `null` blaming the credential. */
+/** Why a lookup produced no tag. */
 export type ReleaseLookup =
   | { ok: true; tag: string }
-  | { ok: false; reason: "auth" | "none" | "network" | "unreadable" | "stale" | "console" | "ratelimited"; detail: string };
+  | { ok: false; reason: "none" | "network" | "ratelimited"; detail: string };
 
 /** Splits curl's `write-out` status off the body end. No separator: a curl
  * config unescapes `\n` only inside a quoted value and our quoting escapes the
@@ -189,75 +137,23 @@ export function splitStatus(stdout: string): { body: string; status: number } {
   return { body: stdout.slice(0, match.index), status: Number(match[1]) };
 }
 
-/** One `/api/cli/release` response as a lookup result; exported to test the
- * mapping without a network. */
-export function releaseFrom(res: { code: number; stdout: string; stderr: string }): ReleaseLookup {
-  const { body, status } = splitStatus(res.stdout);
-  type Answer = { tag?: unknown; error?: unknown; message?: unknown };
-  let parsed: Answer | null = null;
-  try {
-    parsed = JSON.parse(body) as Answer;
-  } catch {
-    parsed = null;
-  }
-  const said = parsed && typeof parsed.message === "string" ? parsed.message : null;
-  if (status === 401 || status === 403) {
-    return { ok: false, reason: "auth", detail: `HTTP ${status}` };
-  }
-  // JSON 404 = no release; an HTML page = a console too old to have the
-  // release route (the logout/login-for-an-hour case).
-  if (status === 404) {
-    return parsed || body.trim() === ""
-      ? { ok: false, reason: "none", detail: `HTTP ${status}` }
-      : { ok: false, reason: "stale", detail: "HTTP 404 with a page, not JSON; no release route" };
-  }
-  // Throttled: it answered, so "check outbound HTTPS" is the wrong sentence.
-  if (status === 429) return { ok: false, reason: "ratelimited", detail: `HTTP ${status}` };
-  // The console named its own problem, not this machine's; only a status with
-  // no body reads as the network.
-  if (status >= 500 && said) return { ok: false, reason: "console", detail: said };
-  if (res.code !== 0 || status >= 400) {
-    return {
-      ok: false,
-      reason: "network",
-      detail: (status ? `HTTP ${status}` : `curl exit ${res.code}`) + (res.stderr.trim() ? `; ${res.stderr.trim().split("\n")[0]}` : ""),
-    };
-  }
-  if (!parsed) return { ok: false, reason: "unreadable", detail: "the answer was not JSON" };
-  const tag = parsed.tag;
-  if (typeof tag === "string" && TAG_PATTERN.test(tag)) return { ok: true, tag };
-  return { ok: false, reason: "none", detail: "the answer named no tag" };
-}
-
-/** The current tag: one request, credential on stdin. Exported so
+/** The current tag: one anonymous request to the public releases. Exported so
  * `update --all` can ask the same question without installing anything: the
  * binary carries the manifests it would install products from, so a stale one
  * is a reason to stop before touching a box. */
-export async function latestTag(runner: CommandRunner, auth: AuthMode): Promise<ReleaseLookup> {
-  if (auth.kind === "public") {
-    const listed = await runner.run(["curl", "-K", "-"], {
-      stdin: curlAuthConfig(`https://api.github.com/repos/${PUBLIC_REPO}/releases?per_page=30`, null, {
-        accept: "application/vnd.github+json",
-        fail: false,
-        writeOut: "%{http_code}",
-      }),
-    });
-    return githubReleaseFrom(listed);
-  }
-  const res = await runner.run(["curl", "-K", "-"], {
-    stdin: curlAuthConfig(`${auth.issuer}/api/cli/release`, auth.token, {
-      accept: "application/json",
-      // The body is read, so `fail` is off and the status comes out of band.
+export async function latestTag(runner: CommandRunner): Promise<ReleaseLookup> {
+  const listed = await runner.run(["curl", "-K", "-"], {
+    stdin: curlConfig(`https://api.github.com/repos/${PUBLIC_REPO}/releases?per_page=30`, {
+      accept: "application/vnd.github+json",
       fail: false,
       writeOut: "%{http_code}",
     }),
   });
-  return releaseFrom(res);
+  return githubReleaseFrom(listed);
 }
 
 /** One GitHub `releases` listing as a lookup result: the same newest-by-version
- * rule as the console's, over the public list. A 404 is "no public release",
- * which is the truth until the repository's releases are public. */
+ * rule over the public list. A 404 is "no public release". */
 export function githubReleaseFrom(res: { code: number; stdout: string; stderr: string }): ReleaseLookup {
   const { body, status } = splitStatus(res.stdout);
   if (status === 404) return { ok: false, reason: "none", detail: `HTTP ${status}` };
@@ -290,26 +186,16 @@ export async function shadowingBinary(
   return null;
 }
 
-let installedThisProcess = false;
-
-/** Did this process replace its own binary? The launcher still runs the old
- * code, so it must say so and stop. */
-export function updatedThisProcess(): boolean {
-  return installedThisProcess;
-}
 
 export async function run(args: string[], deps: SelfUpdateDeps): Promise<number> {
   const caps = deps.caps ?? processCapabilities(args, deps.env);
-  return withRunnerGuard("foxden self-update", args, caps, () => runSelfUpdate(args, deps, caps));
+  return withRunnerGuard("foxden update foxden", args, caps, () => runSelfUpdate(args, deps, caps));
 }
 
 async function runSelfUpdate(args: string[], deps: SelfUpdateDeps, caps: Capabilities): Promise<number> {
   const env = deps.env;
   const parsed = parseArgs(args);
-  if (parsed.help) {
-    return emitHelp(args, "self-update", USAGE, caps);
-  }
-  const badFlag = flagFailure("foxden self-update", args, caps, {
+  const badFlag = flagFailure("foxden update foxden", args, caps, {
     boolean: ["--check", "--dry-run", "--force", "--allow-unsigned", "--verbose"],
     positionals: 0,
   });
@@ -321,8 +207,8 @@ async function runSelfUpdate(args: string[], deps: SelfUpdateDeps, caps: Capabil
   if (target.host) {
     return failJson(
       parsed.json,
-      "foxden self-update: --host updates a remote box's products, not its foxden binary.\n" +
-        "  → run `foxden self-update` on that box, or re-run the install one-liner there.", { caps },
+      "foxden update foxden: --host updates a remote server's apps, not its foxden binary.\n" +
+        "  → run `foxden update foxden` on that server, or re-run the install one-liner there.", { caps },
     );
   }
 
@@ -333,39 +219,20 @@ async function runSelfUpdate(args: string[], deps: SelfUpdateDeps, caps: Capabil
   const pulseDeps: StatusLineDeps = { motion: motion(caps, args, env), ...(deps.write ? { write: deps.write } : {}) };
 
   // Local read; the lookup after it is not, so the pulse stays.
-  // Signed out is not an error: the public releases need no sign-in.
-  const auth: AuthMode = (await resolveAuth(deps.fs ?? new RealFs(), env, caps)) ?? PUBLIC_AUTH;
-  const source = sourceOf(auth);
+  const source = SOURCE;
 
   const pulse = statusLine(caps, "checking for a newer foxden", pulseDeps);
-  const lookup = await latestTag(runner, auth);
+  const lookup = await latestTag(runner);
   pulse?.stop();
   if (!lookup.ok) {
-    // One next step per reason; only one is the credential.
     const message = {
-      auth: `foxden self-update: ${source} rejected this machine's credential (${lookup.detail}).\n  → foxden logout, then foxden login`,
-      none:
-        auth.kind === "public"
-          ? `foxden self-update: ${source} has no public foxden release yet (${lookup.detail}), so there is nothing to update to without a Codefox sign-in.\n` +
-            "  → foxden login, if you have a Codefox account: its releases come from the console\n" +
-            "  → otherwise install the release you were given, and update by installing the next one"
-          : `foxden self-update: ${source} has no published foxden release (${lookup.detail}); nothing to update to. Your credential is fine.`,
-      network: `foxden self-update: could not reach ${source} (${lookup.detail}).\n  → check this box's outbound HTTPS, then run this again`,
-      unreadable: `foxden self-update: ${source} answered with something this build cannot read (${lookup.detail}); is that the Codefox console?`,
-      stale:
-        `foxden self-update: ${source} runs a console older than this foxden; it has no release route (${lookup.detail}).\n` +
-        "  → redeploy the console from main (the admin deploy workflow), then run this again. Signing in again changes nothing.",
-      console:
-        `foxden self-update: ${source} cannot serve a release right now: ${lookup.detail}\n` +
-        "  → that is the console's configuration or its view of GitHub, not this machine; tell whoever runs the console.",
+      none: `foxden update foxden: ${source} lists no published foxden release (${lookup.detail}); nothing to update to.`,
+      network: `foxden update foxden: could not reach ${source} (${lookup.detail}).\n  → check this machine's outbound HTTPS, then run this again`,
       ratelimited:
-        `foxden self-update: ${source} is rate-limiting release lookups (${lookup.detail}).\n` +
-        (auth.kind === "public"
-          ? "  → GitHub allows an anonymous caller sixty an hour; wait, then run this again, or foxden login"
-          : "  → wait a minute, then run this again"),
+        `foxden update foxden: ${source} is rate-limiting release lookups (${lookup.detail}).\n` +
+        "  → GitHub allows an anonymous caller sixty an hour; wait, then run this again",
     }[lookup.reason];
-    // Rejected credential = wrong about who we are (2); the rest, nothing to do (1).
-    return failJson(parsed.json, message, { extra: { reason: lookup.reason }, code: lookup.reason === "auth" ? 2 : 1, caps });
+    return failJson(parsed.json, message, { extra: { reason: lookup.reason }, code: 1, caps });
   }
   const tag = lookup.tag;
   const latest = versionOfTag(tag);
@@ -387,7 +254,7 @@ async function runSelfUpdate(args: string[], deps: SelfUpdateDeps, caps: Capabil
   }
 
   // Older, not just different: `latest === current` alone installed an earlier
-  // release (rollback, staging console, hijacked answer) as an "update". An
+  // release (a rollback, a hijacked answer) as an "update". An
   // unrankable build (dev checkout) is not judged.
   const order = compareVersions(latest, current);
   if (order !== null && order < 0 && !parsed.force) {
@@ -399,8 +266,8 @@ async function runSelfUpdate(args: string[], deps: SelfUpdateDeps, caps: Capabil
     }
     return failJson(
       parsed.json,
-      `foxden self-update: ${source} offers foxden ${latest}, which is OLDER than the ${current} you are running; refusing to downgrade.\n` +
-        "  → an older release may lack a fix this build has; to install it anyway: foxden self-update --force",
+      `foxden update foxden: ${source} offers foxden ${latest}, which is OLDER than the ${current} you are running; refusing to downgrade.\n` +
+        "  → an older release may lack a fix this build has; to install it anyway: foxden update foxden --force",
       { extra: { reason: "downgrade", current, latest }, code: 1, caps },
     );
   }
@@ -409,14 +276,14 @@ async function runSelfUpdate(args: string[], deps: SelfUpdateDeps, caps: Capabil
     if (parsed.json) emitJson({ ok: true, current, latest, updated: false, available: true });
     else {
       note(`${paint(caps, symbol(caps, "warn"), "warn")} the foxden command is out of date: ${current}, newest is ${latest}.`, undefined, caps);
-      note(paint(caps, "  → foxden self-update", "dim"), undefined, caps);
+      note(paint(caps, "  → foxden update foxden", "dim"), undefined, caps);
     }
     return 0;
   }
 
   const pick = await pickPlatform(runner, caps.platform, caps.arch);
   if (!pick.ok) {
-    const message = `foxden self-update: ${pick.reason}. No release asset would match, refusing to download.`;
+    const message = `foxden update foxden: ${pick.reason}. No release asset would match, refusing to download.`;
     return failJson(parsed.json, message, { code: 1, caps });
   }
   const binary = pick.asset;
@@ -424,7 +291,7 @@ async function runSelfUpdate(args: string[], deps: SelfUpdateDeps, caps: Capabil
   // Never overwrite a non-foxden binary: in a dev checkout that is bun itself.
   if (!isFoxdenBinary(execPath)) {
     const message =
-      `foxden self-update: this process is running from ${execPath}, which is not an installed foxden binary.\n` +
+      `foxden update foxden: this process is running from ${execPath}, which is not an installed foxden binary.\n` +
       "  → self-update replaces a released binary; from a source checkout, build with scripts/build.sh instead.";
     return failJson(parsed.json, message, { caps });
   }
@@ -439,7 +306,6 @@ async function runSelfUpdate(args: string[], deps: SelfUpdateDeps, caps: Capabil
 
   const result = await install({
     runner,
-    auth,
     tag,
     binary,
     execPath,
@@ -452,7 +318,6 @@ async function runSelfUpdate(args: string[], deps: SelfUpdateDeps, caps: Capabil
     return failJson(parsed.json, result.error, { code: 1, caps });
   }
 
-  installedThisProcess = true;
   // What the new binary SAYS it is, not its tag: rc.7 shipped reporting rc.6,
   // so every run re-offered the same update forever.
   const reported = await runner
@@ -470,7 +335,7 @@ async function runSelfUpdate(args: string[], deps: SelfUpdateDeps, caps: Capabil
       note(
         `${paint(caps, symbol(caps, "warn"), "warn")} the binary released as ${tag} reports itself as ${stamped}; ` +
           "its build stamp does not match its tag, so this command will keep offering the same update.\n" +
-          "  → tell whoever cut the release; nothing on this box is wrong.", undefined, caps,
+          "  → tell whoever cut the release; nothing on this server is wrong.", undefined, caps,
       );
     }
   }
@@ -480,7 +345,6 @@ async function runSelfUpdate(args: string[], deps: SelfUpdateDeps, caps: Capabil
 
 interface InstallInput {
   runner: CommandRunner;
-  auth: AuthMode;
   tag: string;
   binary: string;
   execPath: string;
@@ -495,16 +359,16 @@ type InstallResult = { ok: true; digest: string } | { ok: false; error: string }
 /** Download → verify → stage → rename; nothing is in place before the checksum
  * passes. Mirrors install.sh's last third. */
 async function install(input: InstallInput): Promise<InstallResult> {
-  const { runner, auth, tag, binary, execPath } = input;
+  const { runner, tag, binary, execPath } = input;
 
   const tmp = (await runner.run(["mktemp", "-d"])).stdout.trim();
-  if (!tmp) return { ok: false, error: "foxden self-update: could not create a temporary directory." };
+  if (!tmp) return { ok: false, error: "foxden update foxden: could not create a temporary directory." };
 
   // Naming the quick steps too makes the line read as a sequence, not a stall.
   const pulse = statusLine(input.caps, `downloading ${binary} ${tag}`, input.pulseDeps);
 
   try {
-    const fetched = await fetchAssets(runner, auth, tag, binary, tmp);
+    const fetched = await fetchAssets(runner, tag, binary, tmp);
     if (!fetched.ok) return fetched;
 
     // The ONE line for our asset, so another platform's entry can't fail the gate.
@@ -516,7 +380,7 @@ async function install(input: InstallInput): Promise<InstallResult> {
       .map((l) => l.trim())
       .find((l) => l.split(/\s+/)[1] === binary) ?? "";
     if (sums.code !== 0 || line === "") {
-      return { ok: false, error: `foxden self-update: ${binary} is not listed in ${tag}'s SHA256SUMS.` };
+      return { ok: false, error: `foxden update foxden: ${binary} is not listed in ${tag}'s SHA256SUMS.` };
     }
     const digest = line.split(/\s+/)[0] ?? "";
 
@@ -524,18 +388,15 @@ async function install(input: InstallInput): Promise<InstallResult> {
     if (got === null || got !== digest) {
       return {
         ok: false,
-        error: `foxden self-update: checksum verification FAILED for ${binary}; refusing to install.`,
+        error: `foxden update foxden: checksum verification FAILED for ${binary}; refusing to install.`,
       };
     }
 
-    // Not optional: SHA256SUMS shares the binary's origin, so the checksum
-    // says nothing about who wrote the bytes: only cosign against the pinned
-    // identity below does. Missing cosign refuses; `--allow-unsigned` is the
-    // operator naming the guarantee they drop.
+    // Not optional: SHA256SUMS comes from the same place as the program, so the checksum says nothing about who made it.
     pulse.update("verifying the signature");
-    const signature = await verifySignature(runner, auth, tag, tmp);
+    const signature = await verifySignature(runner, tag, tmp);
     if (signature.kind === "failed") {
-      return { ok: false, error: `foxden self-update: ${signature.reason}; refusing to install.` };
+      return { ok: false, error: `foxden update foxden: ${signature.reason}; refusing to install.` };
     }
     if (signature.kind === "unverified") {
       if (!input.allowUnsigned) {
@@ -543,22 +404,16 @@ async function install(input: InstallInput): Promise<InstallResult> {
         return {
           ok: false,
           error:
-            `foxden self-update: cannot verify who signed this release; ${signature.reason}.\n` +
-            `  The checksum only proves the binary matches a SHA256SUMS from ${sourceOf(auth)}; both came\n` +
-            "  from the same place, so neither says the Codefox release workflow produced them.\n" +
-            (binary.includes("darwin")
-              ? "  → install cosign (brew install cosign), then run this again\n"
-              : // Debian 12 and Ubuntu 22.04 and 24.04 have no cosign package (launch test): the release binary does.
-                "  → install cosign from its release page, https://github.com/sigstore/cosign/releases/latest\n" +
-                "    (Debian 12 and Ubuntu 24.04 have no apt package for it), then run this again\n") +
-            "  → or `foxden self-update --allow-unsigned` to install on the checksum alone",
+            `foxden update foxden: ${tag} is not signed (${signature.reason}), so nothing says Codefox made it.
+` +
+            "  → foxden update foxden --allow-unsigned   install it on its checksum alone",
         };
       }
       pulse.stop();
       if (!input.json) {
         note(
           `${symbol(input.caps, "warn")} --allow-unsigned: installing without checking who signed ${tag} (${signature.reason}).\n` +
-            `  The only remaining gate is a checksum served by ${sourceOf(auth)} beside the binary itself.`, undefined, input.caps,
+            `  The only remaining gate is a checksum served by ${SOURCE} beside the binary itself.`, undefined, input.caps,
         );
       }
     }
@@ -575,7 +430,7 @@ async function install(input: InstallInput): Promise<InstallResult> {
     }
     const installed = await runner.run([...sudo, "install", "-m", "755", `${tmp}/${binary}`, staged]);
     if (installed.code !== 0) {
-      return { ok: false, error: `foxden self-update: could not write ${staged}; need root or sudo?` };
+      return { ok: false, error: `foxden update foxden: could not write ${staged}; need root or sudo?` };
     }
     // A darwin binary whose signature does not match its bytes is SIGKILLed at
     // launch, and every foxden up to rc.26 shipped one (cross-compiled on
@@ -586,7 +441,7 @@ async function install(input: InstallInput): Promise<InstallResult> {
         const signed = await runner.run([...sudo, "codesign", "--force", "--sign", "-", staged]);
         if (signed.code !== 0) {
           await runner.run([...sudo, "rm", "-f", staged]).catch(() => undefined);
-          return { ok: false, error: `foxden self-update: ${binary} ${tag} has an invalid code signature and could not be re-signed; refusing to install.` };
+          return { ok: false, error: `foxden update foxden: ${binary} ${tag} has an invalid code signature and could not be re-signed; refusing to install.` };
         }
       }
     }
@@ -594,7 +449,7 @@ async function install(input: InstallInput): Promise<InstallResult> {
     // so writing in place makes the kernel SIGKILL the next run.
     const moved = await runner.run([...sudo, "mv", "-f", staged, execPath]);
     if (moved.code !== 0) {
-      return { ok: false, error: `foxden self-update: could not move the new binary into ${execPath}.` };
+      return { ok: false, error: `foxden update foxden: could not move the new binary into ${execPath}.` };
     }
 
     return { ok: true, digest };
@@ -625,47 +480,32 @@ export type SignatureOutcome =
   /** cosign ran and refused; fatal. */
   | { kind: "failed"; reason: string };
 
-/** The cosign identity the release workflow signs as. Pinned, not inferred:
- * `verify-blob` without these flags accepts ANY valid Sigstore certificate.
- * The ref suffix is part of the pin: the workflow also signs on
- * `workflow_dispatch`, and a regexp ending at `@` made such a build read as a
- * release. Only a `foxden-v*` tag is. The workflow runs in the private
- * repository, `REPO` (Codefox-Technologies/foxden), which was
- * Codefox-Technologies/foxden until the public repository took that name, so
- * a release signed under either name verifies and no other. The two names are
- * one group because the public copy renames the private repository's
- * `owner/name` to the public one, and must leave this pin as it is. */
-export const COSIGN_IDENTITY_REGEXP = "^https://github.com/Codefox-Technologies/(foxden|foxden-private)/\\.github/workflows/foxden-release\\.yml@refs/tags/foxden-v";
 /** The public release's signer: `public-release.yml` on main, which builds the
  * binaries from the public copy and publishes them to `PUBLIC_REPO`. A binary
- * from the public releases is checked against this identity and no other, so a
- * console build cannot pass as a public one, nor the other way round. */
+ * from the public releases is checked against this identity and no other. */
 export const PUBLIC_COSIGN_IDENTITY_REGEXP = PUBLIC_SIGNER_IDENTITY_REGEXP;
 export const COSIGN_OIDC_ISSUER = "https://token.actions.githubusercontent.com";
 
-/** The identity a release from this source must be signed by. */
-export function cosignIdentityFor(auth: AuthMode): string {
-  return auth.kind === "public" ? PUBLIC_COSIGN_IDENTITY_REGEXP : COSIGN_IDENTITY_REGEXP;
-}
-
+/** Who signed the release: checked here (`release-signature.ts`), and by cosign too where it is installed. */
 async function verifySignature(
   runner: CommandRunner,
-  auth: AuthMode,
   tag: string,
   tmp: string,
 ): Promise<SignatureOutcome> {
-  const cosign = await runner.run(["command", "-v", "cosign"]);
-  if (cosign.code !== 0) return { kind: "unverified", reason: "cosign is not on PATH" };
-
   for (const name of ["SHA256SUMS.sig", "SHA256SUMS.pem"]) {
-    const res = await downloadAsset(runner, auth, tag, name, tmp);
-    if (res.code !== 0) {
-      // Missing signature assets aren't tampering: an old release predates
-      // signing. Same call install.sh makes.
-      return { kind: "unverified", reason: `${name} is not on release ${tag}` };
-    }
+    const res = await downloadAsset(runner, tag, name, tmp);
+    // Missing signature assets aren't tampering: an old release predates signing. Same call install.sh makes.
+    if (res.code !== 0) return { kind: "unverified", reason: `${name} is not on release ${tag}` };
   }
+  const read = async (name: string): Promise<string> => (await runner.run(["cat", `${tmp}/${name}`])).stdout;
+  const problem = signatureProblem(
+    { sums: await read("SHA256SUMS"), signature: await read("SHA256SUMS.sig"), certificate: await read("SHA256SUMS.pem") },
+    { identity: new RegExp(PUBLIC_COSIGN_IDENTITY_REGEXP), issuer: COSIGN_OIDC_ISSUER },
+  );
+  if (problem !== null) return { kind: "failed", reason: `the signature of ${tag} does not hold: ${problem}` };
 
+  const cosign = await runner.run(["command", "-v", "cosign"]).catch(() => null);
+  if (cosign?.code !== 0) return { kind: "verified" };
   const verify = await runner.run([
     "cosign",
     "verify-blob",
@@ -674,15 +514,12 @@ async function verifySignature(
     "--signature",
     `${tmp}/SHA256SUMS.sig`,
     "--certificate-identity-regexp",
-    cosignIdentityFor(auth),
+    PUBLIC_COSIGN_IDENTITY_REGEXP,
     "--certificate-oidc-issuer",
     COSIGN_OIDC_ISSUER,
     `${tmp}/SHA256SUMS`,
   ]);
-  if (verify.code !== 0) {
-    return { kind: "failed", reason: `cosign signature verification FAILED for ${tag}` };
-  }
-  return { kind: "verified" };
+  return verify.code === 0 ? { kind: "verified" } : { kind: "failed", reason: `cosign signature verification FAILED for ${tag}` };
 }
 
 /** The installed shapes: `foxden` and kept asset names (`foxden-darwin-arm64`). */
@@ -696,45 +533,32 @@ function dirOf(p: string): string {
   return idx <= 0 ? "/" : p.slice(0, idx);
 }
 
-export async function downloadAsset(
-  runner: CommandRunner,
-  auth: AuthMode,
-  tag: string,
-  name: string,
-  tmp: string,
-) {
-  const url =
-    auth.kind === "public"
-      ? `https://github.com/${PUBLIC_REPO}/releases/download/${encodeURIComponent(tag)}/${name}`
-      : `${auth.issuer}/api/cli/download/${name}?tag=${encodeURIComponent(tag)}`;
+export async function downloadAsset(runner: CommandRunner, tag: string, name: string, tmp: string) {
+  const url = `https://github.com/${PUBLIC_REPO}/releases/download/${encodeURIComponent(tag)}/${name}`;
   return runner.run(["curl", "-K", "-"], {
-    stdin: curlAuthConfig(url, auth.kind === "public" ? null : auth.token, { accept: "application/octet-stream", output: `${tmp}/${name}` }),
+    stdin: curlConfig(url, { accept: "application/octet-stream", output: `${tmp}/${name}` }),
   });
 }
 
 async function fetchAssets(
   runner: CommandRunner,
-  auth: AuthMode,
   tag: string,
   binary: string,
   tmp: string,
 ): Promise<InstallResult> {
   for (const name of [binary, "SHA256SUMS"]) {
-    const res = await downloadAsset(runner, auth, tag, name, tmp);
+    const res = await downloadAsset(runner, tag, name, tmp);
     if (res.code !== 0) {
-      return { ok: false, error: `foxden self-update: failed to download ${name} for ${tag}.` };
+      return { ok: false, error: `foxden update foxden: failed to download ${name} for ${tag}.` };
     }
   }
   return { ok: true, digest: "" };
 }
 
-/** One authenticated curl request as a config file for `curl -K -`: a token in
- * argv is a secret in the box's process list for the life of the request. Same
- * reason as `adapters/remote-fetch.ts` and `docker login --password-stdin`. */
-export function curlAuthConfig(
+/** One anonymous curl request as a config file for `curl -K -`, so a URL never
+ * has to survive a shell and an embedded newline cannot add a directive. */
+export function curlConfig(
   url: string,
-  /** Null: an anonymous request, with no Authorization header at all. */
-  token: string | null,
   opts: { accept: string; output?: string; writeOut?: string; fail?: boolean },
 ): string {
   // Line breaks too: one directive per line, so an embedded newline could
@@ -750,7 +574,6 @@ export function curlAuthConfig(
     ...(opts.fail === false ? [] : ["fail"]),
     "location",
     `header = ${quote(`Accept: ${opts.accept}`)}`,
-    ...(token === null ? [] : [`header = ${quote(`Authorization: Bearer ${token}`)}`]),
   ];
   if (opts.output) lines.push(`output = ${quote(opts.output)}`);
   if (opts.writeOut) lines.push(`write-out = ${quote(opts.writeOut)}`);

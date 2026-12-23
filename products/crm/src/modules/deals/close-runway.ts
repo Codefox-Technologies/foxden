@@ -1,17 +1,11 @@
 /**
- * Fennec's instrument (den canon v9, section 8): the close-date runway. A lane
- * per open stage, a square per dated open deal at its expected close date,
- * the square's area the deal's value; a deal past its close date is ruby,
- * behind the now line; one closing within the soon window is amber, on the
- * topaz band; the past is the panel. The drawing is the den library's
- * `TimeAxis` (react/Now.tsx); this file only decides what goes on it.
- *
- * Pure: the deals, the stages and the instant come in, so a test can pin
- * them. Dates are business calendar dates (YYYY-MM-DD), compared as dates.
+ * Pure: decides what goes on the den library's `TimeAxis`; the drawing is there. A square's area is the
+ * deal's value; past its close date it is ruby, within the soon window amber. Dates are business calendar
+ * dates (YYYY-MM-DD), compared as dates.
  */
 import { markSize } from "@brand/react/time-axis";
 
-export type RunwayDeal = {
+type RunwayDeal = {
   id: string;
   title: string;
   companyName: string | null;
@@ -22,7 +16,7 @@ export type RunwayDeal = {
   testRecord: boolean;
 };
 
-export type RunwayStage = { id: string; name: string; pipelineName: string; isWon: boolean; isLost: boolean };
+type RunwayStage = { id: string; name: string; pipelineName: string; isWon: boolean; isLost: boolean };
 
 type RunwayMark = {
   at: number;
@@ -38,14 +32,12 @@ type CloseRunway = {
   span: { start: number; end: number };
   soonUntil: number;
   lanes: RunwayLane[];
-  /** Dated deals drawn on the runway. */
   shown: number;
   /** Open deals with no close date, per currency. */
   undated: { count: number; values: Array<{ currency: string; centimes: bigint }> };
-  /** Dated deals past the end of the runway, or before its start. */
+  /** Past the end of the runway, or before its start. */
   later: number;
   earlier: number;
-  /** Dated deals already past their close date. */
   overdue: number;
 };
 
@@ -53,11 +45,9 @@ const DAY = 86_400_000;
 const at = (date: string) => Date.parse(`${date}T12:00:00Z`);
 
 /**
- * `today` is the business date; `pastDays` and `aheadDays` set the runway's
- * reach either side of it, `soonDays` the topaz band. Squares are sized by
- * value only while every dated deal is in one currency: two currencies have
- * no common scale, so then every square is the same size and the note says
- * the amount.
+ * `today` is the business date; `soonDays` is the topaz band. Squares are sized by value only while every
+ * dated deal is in one currency: two currencies have no common scale, so then every square is the same
+ * size.
  */
 export function closeRunway(
   deals: readonly RunwayDeal[],
@@ -74,7 +64,7 @@ export function closeRunway(
   const largest = inSpan.reduce((max, deal) => Math.max(max, Number(deal.valueCentimes ?? 0n)), 0);
   const sized = currencies.size === 1 && largest > 0;
 
-  // Each pipeline's open stages in board order carry the five stage hues (canon 5.2), the first the lightest.
+  // In board order, the first the lightest.
   const openStages = stages.filter((stage) => !stage.isWon && !stage.isLost);
   const pipelines = new Set(openStages.map((stage) => stage.pipelineName));
   const hueOf = new Map(openStages.map((stage) => {
@@ -117,7 +107,7 @@ export function closeRunway(
   };
 }
 
-/** "40k USD": the amount a square's note gives, rounded for a label. */
+/** "40k USD". */
 function defaultCompact(centimes: bigint, currency: string): string {
   const units = Number(centimes) / 100;
   return `${new Intl.NumberFormat("en-GB", { notation: "compact", maximumFractionDigits: 1 }).format(units)} ${currency}`;

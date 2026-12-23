@@ -6,7 +6,7 @@ import { attachmentDisposition } from "@/app/api/client-documents/shape";
 
 export const runtime = "nodejs";
 
-/** A partner's agreement file (`partnerAgreementFile`, which `download_partner_agreement` calls too). */
+/** `partnerAgreementFile`, which `download_partner_agreement` calls too. */
 export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> },

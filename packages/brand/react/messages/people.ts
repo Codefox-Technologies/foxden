@@ -14,9 +14,20 @@ export interface PeopleMessages {
   unassigned: string;
   /** Person's mark for the viewer. */
   you: string;
+  /** PeoplePlaces' count against its goal, both numbers formatted. */
+  ofGoal: (count: string, goal: string) => string;
+  /** PeoplePlaces' count without a goal, given raw (for a plural) and formatted. */
+  peopleCount: (count: number, formatted: string) => string;
+  /** The places still free, given raw (for a plural) and formatted. */
+  placesFree: (count: number, formatted: string) => string;
+  /** The goal is met exactly. */
+  noPlacesFree: string;
+  /** More people than the goal, given how many over, raw and formatted. */
+  overGoal: (count: number, formatted: string) => string;
+  /** People counted but not named in the row, given how many, formatted. */
+  morePeople: (formatted: string) => string;
 }
 
-/** The English words, exactly as the library wrote them before they moved here. */
 export const PEOPLE_MESSAGES: PeopleMessages = {
   responses: { needsAction: 'Awaiting response', declined: 'Declined', tentative: 'Tentative', accepted: 'Accepted' },
   tiers: { member: 'Member', invited: 'Invited', external: 'External' },
@@ -24,4 +35,10 @@ export const PEOPLE_MESSAGES: PeopleMessages = {
   separator: ', ',
   unassigned: 'Unassigned',
   you: 'You',
+  ofGoal: (count, goal) => `${count} of ${goal}`,
+  peopleCount: (count, formatted) => count === 0 ? 'Nobody yet' : `${formatted} ${count === 1 ? 'person' : 'people'}`,
+  placesFree: (_count, formatted) => `${formatted} free`,
+  noPlacesFree: 'Full',
+  overGoal: (_count, formatted) => `${formatted} over`,
+  morePeople: formatted => `${formatted} more`,
 };

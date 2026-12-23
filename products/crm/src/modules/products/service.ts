@@ -13,7 +13,7 @@ import type {
   ProductUpdate,
 } from "./validation";
 
-/** What one product costs on one list. Money is a string at every boundary. */
+/** Money is a string at every boundary. */
 interface ProductPriceRow {
   priceListId: string;
   priceListName: string;
@@ -21,7 +21,6 @@ interface ProductPriceRow {
   unitPriceCentimes: string;
 }
 
-/** A catalogue entry with whatever prices have been set for it. */
 interface ProductRow {
   id: string;
   sku: string | null;
@@ -32,7 +31,6 @@ interface ProductRow {
   prices: ProductPriceRow[];
 }
 
-/** A price list, with how many products are priced on it. */
 interface PriceListRow {
   id: string;
   name: string;
@@ -43,7 +41,6 @@ interface PriceListRow {
   itemCount: number;
 }
 
-/** A priced line ready to drop onto a quote. */
 interface PricedProductRow {
   productId: string;
   sku: string | null;
@@ -59,9 +56,7 @@ interface ProductListFilters {
   offset?: number;
 }
 
-/** The catalogue filter, shared so `countProducts` cannot drift from the list
- *  it counts — a total that disagrees with the rows under it is worse than no
- *  total at all. */
+/** Shared so `countProducts` cannot drift from the list it counts. */
 function productListWhere(filters: ProductListFilters) {
   const q = filters.query?.trim();
   return and(
@@ -72,13 +67,7 @@ function productListWhere(filters: ProductListFilters) {
   );
 }
 
-/**
- * The catalogue, name order, each product carrying its price on every list.
- *
- * Two queries rather than one join: a product on three price lists would come
- * back three times and the fold would have to undo it. The parent set is small
- * and capped, so the second query is one `IN (...)`.
- */
+/** Two queries, not one join: a product on three price lists would come back three times. */
 export async function listProducts(
   db: DbOrTx,
   filters: ProductListFilters = {},
@@ -96,13 +85,8 @@ export async function listProducts(
     })
     .from(products)
     .where(where)
-    // Closed by `id`, not bare `name`. `products.name` is not unique — the only
-    // unique index on this table is the partial one on `lower(sku)` — and an
-    // OFFSET over a partial order is undefined: Postgres may return a tied block
-    // in a different order per execution, which serves a row on two pages and on
-    // neither. That did not matter while this was one capped list; it does the
-    // moment it is paged. Same rule `lib/sort.ts` states for every other list in
-    // the app.
+    // Closed by `id`: `products.name` is not unique, and an OFFSET over a partial order can serve a row on two
+    // pages or on neither.
     .orderBy(orderByColumn(products.name, "asc", products.id))
     .limit(filters.limit ?? 500)
     .offset(filters.offset ?? 0);
@@ -143,15 +127,9 @@ export async function listProducts(
 }
 
 /**
- * How many products the same filters match.
- *
- * The catalogue screen printed the length of the array above as the size of the
- * catalogue, under a list capped at 500 — so an instance that had just imported
- * 2 134 rows was told it held 500 products and read that as a failed import.
- * This is a separate function rather than a `{ rows, total }` pair for the
- * reason `countCompanies` gives: the bare array is also the `list_products` MCP
- * payload and the bundle picker's input, and paging one screen should not
- * rewrite either.
+ * The list is capped, so the length of its array is not the size of the catalogue. Separate rather than a
+ * `{ rows, total }` pair because the bare array is also the `list_products` payload and the bundle
+ * picker's input.
  */
 export async function countProducts(db: DbOrTx, filters: ProductListFilters = {}): Promise<number> {
   const [row] = await db
@@ -161,7 +139,6 @@ export async function countProducts(db: DbOrTx, filters: ProductListFilters = {}
   return row?.n ?? 0;
 }
 
-/** Price lists, name order, with the number of products priced on each. */
 export async function listPriceLists(
   db: DbOrTx,
   filters: { includeInactive?: boolean } = {},
@@ -186,12 +163,7 @@ export async function listPriceLists(
   return rows;
 }
 
-/**
- * What one list prices, for the quote builder's product picker.
- *
- * Only products that are both active and actually priced on the list come back:
- * a rep picking from a list should not be offered a line with no price.
- */
+/** Only products both active and priced on the list: a rep should not be offered a line with no price. */
 export async function listPricedProducts(
   db: DbOrTx,
   priceListId: string,
@@ -223,23 +195,17 @@ export async function listPricedProducts(
 }
 
 /**
- * A deliberate refusal, as opposed to a bug. `actionError` passes these through
- * to the form verbatim while it swallows driver errors behind a fallback.
- *
- * The MCP client sees only "Tool <name> failed" — the tool wrapper scrubs every
- * thrown message on purpose — so the sentence here is written for the browser.
+ * A deliberate refusal: `actionError` passes it to the form as written, while a driver error is hidden
+ * behind a fallback.
  */
 export class ProductError extends Error {}
 
-/** Add a product to the catalogue. Attributed + audited. */
 export async function createProduct(
   tx: DbOrTx,
   input: ProductInput,
   actorUserId: string,
 ): Promise<{ productId: string }> {
-  // The zod schema guards the browser form; the MCP tool's inputSchema is
-  // looser, so this is where a blank name is actually refused. One guard for
-  // both callers, which is the point of it living in the service.
+  // The MCP tool's inputSchema is looser than the form's, so a blank name is refused here for both.
   const name = input.name.trim();
   if (!name) throw new ProductError("A product needs a name.");
   const sku = input.sku?.trim() || null;
@@ -255,13 +221,11 @@ export async function createProduct(
       unit: input.unit?.trim() || null,
       active: input.active ?? true,
     })
-    // The unique index is on lower(sku), so a clash here is a duplicate
-    // catalogue code however it was typed.
+    // The unique index is on lower(sku), so a clash is a duplicate code however it was typed.
     .onConflictDoNothing()
     .returning({ id: products.id });
 
-  // Only a SKU can collide — the unique index is partial on `lower(sku)`, so a
-  // product with no code cannot conflict with anything.
+  // Only a SKU can collide: the index is partial, so a product with no code conflicts with nothing.
   if (inserted.length === 0) {
     throw new ProductError(`${sku ?? name} is already the code of another product.`);
   }
@@ -276,7 +240,6 @@ export async function createProduct(
   return { productId: id };
 }
 
-/** Patch a product's own fields. Absent keys leave the column unchanged. */
 export async function updateProduct(
   tx: DbOrTx,
   productId: string,
@@ -292,10 +255,8 @@ export async function updateProduct(
 
   const nextSku = patch.sku !== undefined ? patch.sku.trim() || null : undefined;
   if (nextSku && nextSku.toLowerCase() !== (before.sku ?? "").toLowerCase()) {
-    // Renaming into a code another product already holds hits the same unique
-    // index `createProduct` refuses on. Without this it reaches the driver
-    // instead, and the inline editor shows "Update failed" while keeping the
-    // value it could not save.
+    // The unique index would refuse it too, but as a driver error the inline editor can only show as "Update
+    // failed".
     const [clash] = await tx
       .select({ id: products.id })
       .from(products)
@@ -327,12 +288,8 @@ export async function updateProduct(
 }
 
 /**
- * Delete a product. Its prices go with it.
- *
- * Quote lines keep their typed description and price and merely lose the link
- * back to the catalogue (ON DELETE SET NULL), so deleting a withdrawn product
- * cannot change what a customer was already quoted. Setting `active = false` is
- * the gentler move and is what the screen offers first.
+ * Its prices go with it. Quote lines keep their typed description and price and lose only the catalogue
+ * link (ON DELETE SET NULL), so what a customer was quoted never changes.
  */
 export async function deleteProduct(
   tx: DbOrTx,
@@ -353,7 +310,7 @@ export async function deleteProduct(
   return { deleted: true };
 }
 
-/** Create a price list. The first list created becomes the default. */
+/** The first list created becomes the default. */
 export async function createPriceList(
   tx: DbOrTx,
   input: PriceListInput,
@@ -361,18 +318,12 @@ export async function createPriceList(
 ): Promise<{ priceListId: string }> {
   const name = input.name.trim();
   if (!name) throw new ProductError("A price list needs a name.");
-  // `resolveCurrency`, not a shape check: the workspace's currency list is a
-  // row in `app_settings`, and every other money write in the product already
-  // goes through this guard (deals, leads, targets). A price list was the one
-  // that did not, so an instance billing only in ZAR could create a USD list —
-  // and `createQuote` copies `list.currency` straight onto the quote, which is
-  // the customer-facing document. `validation.ts` already claimed the service
-  // checked membership; now it does.
+  // `resolveCurrency`, not a shape check: `createQuote` copies `list.currency` onto the quote, so a list may
+  // only use a currency this instance has.
   const currency = await resolveCurrency(tx, input.currency);
 
   const [existing] = await tx.select({ id: priceLists.id }).from(priceLists).limit(1);
-  // An instance with one list and no default would show an empty picker, so the
-  // first list is the default whether or not the form asked for it.
+  // The first list is the default whatever the form asked, or the picker would start empty.
   const isDefault = input.isDefault ?? !existing;
   if (isDefault) await clearDefaultPriceList(tx);
 
@@ -402,7 +353,7 @@ export async function createPriceList(
   return { priceListId: id };
 }
 
-/** Patch a price list. Currency is not patchable — see the validation module. */
+/** Currency is not patchable: see the validation module. */
 export async function updatePriceList(
   tx: DbOrTx,
   priceListId: string,
@@ -425,16 +376,13 @@ export async function updatePriceList(
     }
   }
 
-  // Only one list may be the default, and the database says so. Clear the old
-  // one inside the same transaction or the partial unique index rejects us.
+  // Clear the old default in the same transaction, or the partial unique index rejects this one.
   if (patch.isDefault === true && !before.isDefault) await clearDefaultPriceList(tx);
   if (patch.isDefault === false && before.isDefault) {
     throw new ProductError("Make another list the default instead of unsetting this one.");
   }
 
-  // Retiring the default takes the flag with it — an inactive list is not
-  // offered on the quote form, so leaving it as the default is the same as
-  // having none.
+  // An inactive list is not offered on the quote form, so it cannot stay the default.
   const retiringTheDefault = patch.active === false && before.isDefault;
 
   await tx
@@ -461,14 +409,9 @@ export async function updatePriceList(
 }
 
 /**
- * Hand the default to the oldest list still standing.
- *
- * `price_lists_one_default` is a PARTIAL unique index, so it stops two defaults
- * and permits none — and none is the state that hurts: the quote form's price
- * list picker preselects the default, so a workspace with lists but no default
- * starts every quote on whichever one sorts first. Deleting or retiring the
- * default therefore has to pass it on. If nothing active is left there is
- * genuinely nothing to be default, and that is fine.
+ * `price_lists_one_default` is a partial unique index: it stops two defaults but permits none, and with
+ * none every quote starts on whichever list sorts first. So deleting or retiring the default passes it to
+ * the oldest active list.
  */
 async function promoteAnotherDefault(tx: DbOrTx): Promise<void> {
   const [next] = await tx
@@ -484,7 +427,6 @@ async function promoteAnotherDefault(tx: DbOrTx): Promise<void> {
     .where(eq(priceLists.id, next.id));
 }
 
-/** Take the default flag off whichever list currently holds it. */
 async function clearDefaultPriceList(tx: DbOrTx): Promise<void> {
   await tx
     .update(priceLists)
@@ -492,7 +434,7 @@ async function clearDefaultPriceList(tx: DbOrTx): Promise<void> {
     .where(eq(priceLists.isDefault, true));
 }
 
-/** Delete a price list and every price on it. The products themselves stay. */
+/** Every price on it goes; the products stay. */
 export async function deletePriceList(
   tx: DbOrTx,
   priceListId: string,
@@ -514,20 +456,15 @@ export async function deletePriceList(
 }
 
 /**
- * Set what a product costs on a list. Idempotent: setting the same price twice
- * is one row, which is what lets a re-run of an import or an MCP call be safe.
- *
- * A negative price is refused. A zero price is not — an item thrown in free is
- * a real thing to put on a quote, and it has to be a line so it is visible.
+ * Idempotent. A negative price is refused; a zero price is not, because an item thrown in free has to be a
+ * visible line on the quote.
  */
 export async function setPrice(
   tx: DbOrTx,
   input: { priceListId: string; productId: string; unitPrice: string },
   actorUserId: string,
 ): Promise<void> {
-  // Parsing lives here rather than in each caller: the browser form, the CSV
-  // importer and the MCP tool all hand over a typed amount, and all three want
-  // the same sentence back when it is not one.
+  // Parsed here so the form, the CSV importer and the MCP tool all give the same refusal.
   let unitPriceCentimes: bigint;
   try {
     unitPriceCentimes = parseAmountToCentimes(input.unitPrice);
@@ -575,7 +512,7 @@ export async function setPrice(
   });
 }
 
-/** Take a product off a list. The product and every other list keep going. */
+/** Only from this list. */
 export async function removePrice(
   tx: DbOrTx,
   input: { priceListId: string; productId: string },

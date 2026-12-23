@@ -6,37 +6,26 @@ import {
   planAgentConnectionPatch, planApply, planOutboundProfile, type AgentConnection, type HoldMediaCheck, type OutboundProfile,
 } from "./plan";
 import type { OutboundProfileBounds } from "@/lib/outbound/provider-profile";
+import { PHONE } from "@/lib/place-names";
 
 /**
- * Create or repair, one row per resource (stage 6 B4; plan 05 B.3): the TeXML
- * app, the agents' credential connection, the outbound voice profile, the
- * outage documents and the hold music. **Check** is the planner's diff, read
- * only; **Repair** applies it and reads it back, and a read-back that is still
- * not as planned is a failure, never a success.
- *
- * **A resource Cape did not create is never modified.** Cape marks what it
- * creates: the `cape` tag on an app, a connection and a profile (the profile
- * also by its exact name, as `planOutboundProfile` has since slice 6), and the
- * `cape-` names of its Media Storage files. An untagged app or connection that
- * drifts is shown with its diff and "fix it in Mission Control"; Cape offers to
- * create its own instead. Attaching the profile changes the app, so it needs
- * the app to be Cape's too.
+ * A resource Cape did not create is never modified: Cape marks its own with the `cape` tag, and Media Storage files
+ * with a `cape-` name. A read-back that is still not as planned is a failure, never a success. Attaching the profile
+ * changes the app, so the app must be Cape's too.
  */
-export const CAPE_TAG = "cape";
+const CAPE_TAG = "cape";
 export type ResourceKey = "app" | "connection" | "profile" | "outage" | "hold";
 export const RESOURCE_KEYS: ResourceKey[] = ["app", "connection", "profile", "outage", "hold"];
-export interface Diff { field: string; have: string; want: string }
+interface Diff { field: string; have: string; want: string }
 export interface ResourceCheck {
   key: ResourceKey; label: string;
-  /** ok: as Cape needs; drift: Cape's, and Repair would fix it; missing: none chosen or none there; foreign: drifted, and not Cape's to change. */
+  /** `foreign`: drifted, and not Cape's to change. */
   state: "ok" | "drift" | "missing" | "foreign";
   id: string | null; name: string | null; owned: boolean; diff: Diff[]; detail: string | null;
   canRepair: boolean; canCreate: boolean;
-  /** D11 (stage 3d): the profile's daily spend limit Cape may raise to the install's daily bound (`dailyLimitRaise`). */
   raise?: { field: "daily_spend_limit"; have: string; want: string };
 }
 export interface ResourceContext { baseUrl: string; orgName: string; appId: string | null; connectionId: string | null; now?: Date;
-  /** 0099: the install's outbound profile bounds (`readProfileBounds`), what the profile row is checked and repaired against. */
   bounds: OutboundProfileBounds }
 
 const show = (v: unknown) => v === undefined || v === null || v === "" ? "(unset)" : typeof v === "string" ? v : JSON.stringify(v);
@@ -61,13 +50,13 @@ function row(key: ResourceKey, label: string, init: Partial<ResourceCheck>): Res
 
 async function checkApp(api: TelnyxApi, ctx: ResourceContext): Promise<{ check: ResourceCheck; app: App | null }> {
   const label = "TeXML app";
-  if (!ctx.appId) return { app: null, check: row("app", label, { state: "missing", detail: "No TeXML app chosen for Cape", canCreate: true }) };
+  if (!ctx.appId) return { app: null, check: row("app", label, { state: "missing", detail: `No TeXML app chosen for ${PHONE}`, canCreate: true }) };
   const app = await readOr404<App>(api, appPath(ctx.appId));
   if (!app) return { app, check: row("app", label, { state: "missing", id: ctx.appId, detail: "The chosen app is no longer on the account", canCreate: true }) };
   const owned = tagged(app), diff = diffOf(app, wantApp(ctx));
   const state = !diff.length ? "ok" : owned ? "drift" : "foreign";
   return { app, check: row("app", label, { state, id: ctx.appId, name: app.friendly_name ?? null, owned, diff, canRepair: state === "drift",
-    detail: state === "foreign" ? "Not created by Cape; change it in Mission Control, or let Cape create its own app" : null, canCreate: state === "foreign" }) };
+    detail: state === "foreign" ? `Not created by ${PHONE}; change it in Mission Control, or let ${PHONE} create its own app` : null, canCreate: state === "foreign" }) };
 }
 
 async function checkConnection(api: TelnyxApi, ctx: ResourceContext): Promise<ResourceCheck> {
@@ -81,7 +70,7 @@ async function checkConnection(api: TelnyxApi, ctx: ResourceContext): Promise<Re
   const diff = patch ? diffOf(have, { ...desiredAgentConnection(ctx.baseUrl) }) : [];
   const state = !patch ? "ok" : owned ? "drift" : "foreign";
   return row("connection", label, { state, id: ctx.connectionId, name: conn.connection_name ?? null, owned, diff, canRepair: state === "drift",
-    detail: state === "foreign" ? "Not created by Cape; change it in Mission Control, or let Cape create its own connection" : null, canCreate: state === "foreign" });
+    detail: state === "foreign" ? `Not created by ${PHONE}; change it in Mission Control, or let ${PHONE} create its own connection` : null, canCreate: state === "foreign" });
 }
 
 async function profilePlan(api: TelnyxApi, app: App, bounds: OutboundProfileBounds) {
@@ -100,10 +89,10 @@ async function checkProfile(api: TelnyxApi, app: App | null, appCheck: ResourceC
   if (plan.action === "keep") {
     const raise = profile ? dailyLimitRaise(profile, bounds) : null;
     return row("profile", label, { ...base, state: "ok", ...(raise ? { raise: { field: "daily_spend_limit", have: raise.have, want: raise.want },
-      detail: `Daily spend limit USD ${raise.have}. The daily limit set in Settings → Calling is USD ${raise.want}.` } : {}) });
+      detail: `Daily spend limit USD ${raise.have}. The daily limit set in Settings → Calling rules is USD ${raise.want}.` } : {}) });
   }
   if (plan.action === "refuse") return row("profile", label, { ...base, state: "foreign", detail: plan.reason,
-    diff: attached ? outboundProfileProblems(attached, bounds).wide.map(w => ({ field: "bound", have: w, want: "inside Cape’s bounds" })) : [] });
+    diff: attached ? outboundProfileProblems(attached, bounds).wide.map(w => ({ field: "bound", have: w, want: `inside ${PHONE}’s bounds` })) : [] });
   const diff: Diff[] = plan.action === "create" ? [{ field: "outbound_voice_profile_id", have: "(unset)", want: `a new "${OUTBOUND_PROFILE_NAME}" profile` }]
     : plan.action === "attach" ? [{ field: "outbound_voice_profile_id", have: "(unset)", want: plan.id }]
     : Object.entries(plan.patch).filter(([k, v]) => JSON.stringify((profile as Record<string, unknown> | null)?.[k] ?? null) !== JSON.stringify(v))
@@ -112,7 +101,7 @@ async function checkProfile(api: TelnyxApi, app: App | null, appCheck: ResourceC
   const needsApp = plan.action !== "update" || plan.attach;
   const blocked = needsApp && !appCheck.owned;
   return row("profile", label, { ...base, state: blocked ? "foreign" : "drift", diff, canRepair: !blocked,
-    detail: blocked ? "Attaching it changes the TeXML app, which Cape did not create" : null });
+    detail: blocked ? `Attaching it changes the TeXML app, which ${PHONE} did not create` : null });
 }
 
 function mediaRow(key: "outage" | "hold", label: string, checks: HoldMediaCheck[]): ResourceCheck {
@@ -120,10 +109,9 @@ function mediaRow(key: "outage" | "hold", label: string, checks: HoldMediaCheck[
   return row(key, label, { state: !bad.length ? "ok" : bad.every(c => c.state === "missing") ? "missing" : "drift", owned: true, canRepair: bad.length > 0,
     name: checks.map(c => c.file.name).join(" + "),
     diff: bad.map(c => ({ field: c.file.name, have: c.state === "missing" ? "(absent)" : c.state === "differs" ? `other bytes (sha256 ${c.have.slice(0, 12)})` : `expires ${c.expiresAt ?? "?"}`,
-      want: `Cape’s bytes (sha256 ${c.want.slice(0, 12)}), kept 20 years` })) });
+      want: `${PHONE}’s bytes (sha256 ${c.want.slice(0, 12)}), kept 20 years` })) });
 }
 
-/** Read-only: every resource's row. */
 export async function checkResources(api: TelnyxApi, ctx: ResourceContext): Promise<ResourceCheck[]> {
   const { check: app, app: appRecord } = await checkApp(api, ctx);
   const connection = await checkConnection(api, ctx);
@@ -136,11 +124,7 @@ export async function checkResources(api: TelnyxApi, ctx: ResourceContext): Prom
 export class RepairRefused extends Error { constructor(readonly code: string) { super(code); } }
 const refusedBy = (error: unknown, what: string) => new Error(`${what} refused: ${error instanceof TelnyxApiError ? `HTTP ${error.status}${error.reason ? ` ${error.reason}` : ""}` : String(error)}`);
 
-/**
- * Apply one row's plan and read it back. Throws `RepairRefused` for a row that is
- * not Cape's to change (or has nothing to repair), and an Error naming what
- * read back wrong. Returns the row as read after the write.
- */
+/** Throws `RepairRefused` for a row that is not Cape's to change or has nothing to repair. */
 export async function repairResource(api: TelnyxApi, ctx: ResourceContext, key: ResourceKey): Promise<ResourceCheck> {
   const before = (await checkResources(api, ctx)).find(r => r.key === key)!;
   if (before.state === "ok") return before;
@@ -167,7 +151,7 @@ export async function repairResource(api: TelnyxApi, ctx: ResourceContext, key: 
     } else if (plan.action === "update") {
       try { await api.patchJson(profilePath(plan.id), plan.patch); } catch (error) { throw refusedBy(error, "outbound voice profile PATCH"); }
       const after = await api.get<{ data: OutboundProfile }>(profilePath(plan.id));
-      if (outboundProfileProblems(after.data, ctx.bounds).wide.length) throw new Error(`outbound profile ${plan.id} is still wider than Cape's bounds after its PATCH`);
+      if (outboundProfileProblems(after.data, ctx.bounds).wide.length) throw new Error(`outbound profile ${plan.id} is still wider than ${PHONE}'s bounds after its PATCH`);
       if (plan.attach) attachId = plan.id;
     } else if (plan.action === "attach") attachId = plan.id;
     if (attachId) {
@@ -176,16 +160,11 @@ export async function repairResource(api: TelnyxApi, ctx: ResourceContext, key: 
     }
   }
   const after = (await checkResources(api, ctx)).find(r => r.key === key)!;
-  if (after.state !== "ok") throw new Error(`${after.label} read back not as Cape needs it: ${after.diff.map(d => `${d.field} ${d.have} (wanted ${d.want})`).join("; ") || after.state}`);
+  if (after.state !== "ok") throw new Error(`${after.label} read back not as ${PHONE} needs it: ${after.diff.map(d => `${d.field} ${d.have} (wanted ${d.want})`).join("; ") || after.state}`);
   return after;
 }
 
-/**
- * Create Cape's own app or connection (tagged `cape`), read back, and return its
- * id for the caller to save as the account's. The connection's SIP user and
- * password are random and not kept: agents sign in with per-session credentials
- * the worker mints on it.
- */
+/** The connection's SIP user and password are random and not kept: agents sign in with per-session credentials. */
 export async function createResource(api: TelnyxApi, ctx: ResourceContext, key: "app" | "connection"): Promise<string> {
   const name = `Cape ${ctx.orgName}`.slice(0, 60);
   let id: string;
@@ -193,7 +172,7 @@ export async function createResource(api: TelnyxApi, ctx: ResourceContext, key: 
     try { id = String((await api.postJson<{ data: { id: string } }>("/v2/texml_applications", { friendly_name: name, ...wantApp(ctx), tags: [CAPE_TAG] })).data.id); }
     catch (error) { throw refusedBy(error, "TeXML app POST"); }
     const after = (await checkResources(api, { ...ctx, appId: id })).find(r => r.key === "app")!;
-    if (after.state !== "ok") throw new Error(`the new TeXML app ${id} read back not as Cape needs it`);
+    if (after.state !== "ok") throw new Error(`the new TeXML app ${id} read back not as ${PHONE} needs it`);
   } else {
     const secret = () => randomBytes(18).toString("base64url");
     const want = desiredAgentConnection(ctx.baseUrl);
@@ -204,17 +183,12 @@ export async function createResource(api: TelnyxApi, ctx: ResourceContext, key: 
         outbound: { call_parking_enabled: want.call_parking_enabled } })).data.id);
     } catch (error) { throw refusedBy(error, "credential connection POST"); }
     const after = (await checkResources(api, { ...ctx, connectionId: id })).find(r => r.key === "connection")!;
-    if (after.state !== "ok") throw new Error(`the new credential connection ${id} read back not as Cape needs it`);
+    if (after.state !== "ok") throw new Error(`the new credential connection ${id} read back not as ${PHONE} needs it`);
   }
   return id;
 }
 
-/**
- * D11 (founder, stage 3d): raise Cape's own outbound profile's daily spend limit to the install's daily
- * bound (Settings → Calling; `dailyLimitRaise`). Refused (`RepairRefused`) when there is nothing to raise or the
- * profile is not Cape's; the PATCH is read back, and a read that does not show exactly the new limit with every other
- * bound unchanged is a failure. Returns what it was and what it reads now.
- */
+/** A read that does not show exactly the new limit with every other bound unchanged is a failure. */
 export async function raiseDailyLimit(api: TelnyxApi, ctx: Pick<ResourceContext, "appId" | "bounds">): Promise<{ id: string; was: string; now: string }> {
   if (!ctx.appId) throw new RepairRefused("nothing_to_raise");
   const app = (await api.get<{ data: App }>(appPath(ctx.appId))).data;

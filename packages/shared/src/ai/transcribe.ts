@@ -1,23 +1,13 @@
-import { AiError, aiErrorKindForStatus, aiRetryDelayMs, type AiRetryPolicy } from "./core.ts";
+import { AiError, aiErrorKindForStatus, aiRetryDelayMs, aiRetryWait, type AiRetryPolicy } from "./core.ts";
 
 /**
- * The suite's one client for an OpenAI-compatible speech-to-text endpoint, `POST …/audio/transcriptions`: Groq Cloud,
- * OpenAI, a self-hosted whisper-server, and Admin's gateway upstream. It was written four times (Admin's gateway,
- * Fennec's call recordings, Cape's call pieces, Arctic's meeting chunks), each building the same multipart form and
- * reading the same answer with its own small differences. This file is that form, the POST, the deadline and the
- * answer's parsing; what a failure *means* for a job (retry, skip, a refusal worded for a person) stays in each product,
- * because an outbox job, a piece pipeline and a gateway route each answer it differently.
- *
- * - **A failure is an {@link AiError}** ({@link TranscriptionError}), in the same kinds every chat backend uses, with
- *   the status, a `retry-after` that is a plain number of seconds or an HTTP date, and whether the server answered at
- *   all. Its `message` is code-shaped (`groq_429`, `groq_timeout`): the vendor's error body is never read into it.
- *   A caller that logs a short excerpt of that body (it echoes request fields, never audio) asks for one with
- *   `errorBodyChars` and finds it on `detail`.
- * - **No retry unless asked**, like `postJson` in `backend.ts`. Every caller today owns its own backoff above this
- *   call (Fennec's outbox, Cape's job, Admin's caller), and a second layer would resend 24 MB of audio under the
- *   first one's feet. `retry: AI_RETRY_POLICY` resends the same form for a busy provider, inside the one deadline.
- * - **A caller's own abort rethrows as it came**; only this call's deadline becomes a `timeout`.
- * - Plain `fetch`, no Next and no Node-only import, so a worker or a plain-Node service can use it.
+ * The suite's one client for an OpenAI-compatible `/audio/transcriptions` endpoint. What a failure means for a job
+ * stays in each product.
+ * - A failure's `message` is code-shaped (`groq_429`): the vendor's body is never read into it. `errorBodyChars`
+ * puts an excerpt on `detail`.
+ * - No retry unless asked: callers own their own backoff, and a second layer would resend 24 MB of audio under it.
+ * - A caller's own abort rethrows as it came; only this call's deadline becomes a `timeout`.
+ * - No Next or Node-only import: workers use it.
  */
 
 export type TranscriptionResponseFormat = "json" | "verbose_json" | "text";
@@ -50,8 +40,8 @@ export interface TranscriptionOptions {
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
   /**
-   * Who is called, for the error's `provider` and the prefix of its code (`groq_429`). Default `stt`.
-   * Code-shaped: anything but letters, digits, `.`, `_` and `-` is dropped.
+   * The error's `provider` and the prefix of its code. Default `stt`. Anything but letters, digits, `.`, `_` and `-`
+   * is dropped.
    */
   provider?: string;
   /** Off unless given. */
@@ -62,13 +52,13 @@ export interface TranscriptionOptions {
   errorBodyChars?: number;
 }
 
-/** What came back from a 2xx: the body as text, and its content type, for {@link readTranscription}. */
+/** A 2xx's body and content type, for {@link readTranscription}. */
 export interface TranscriptionAnswer {
   contentType: string;
   body: string;
 }
 
-/** A transcription's failure: an {@link AiError} with what a job needs to decide what to do next. */
+/** An {@link AiError} with what a job needs to decide what to do next. */
 export class TranscriptionError extends AiError {
   /** A `retry-after` the server sent with a non-2xx, verbatim when it is a seconds count or an HTTP date. */
   readonly retryAfter?: string;
@@ -116,23 +106,7 @@ function isTimeout(err: unknown): boolean {
   return name === "TimeoutError" || name === "AbortError";
 }
 
-/** A wait the deadline (or the caller) can cut short. */
-function sleep(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal.aborted) return reject(signal.reason);
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(signal.reason);
-    };
-    const timer = setTimeout(() => {
-      signal.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-    signal.addEventListener("abort", onAbort, { once: true });
-  });
-}
-
-/** The multipart form, field order fixed (the file last, which some servers need to stream it). */
+/** Field order is fixed: some servers need the file last to stream it. */
 export function transcriptionForm(request: TranscriptionRequest): FormData {
   const form = new FormData();
   if (request.model) form.append("model", request.model);
@@ -146,8 +120,8 @@ export function transcriptionForm(request: TranscriptionRequest): FormData {
 }
 
 /**
- * One transcription. Resolves with the 2xx body as text; throws a {@link TranscriptionError} for anything else, or
- * whatever the caller's own `signal` aborted with.
+ * Resolves with the 2xx body; throws a {@link TranscriptionError}, or whatever the caller's own `signal` aborted
+ * with.
  */
 export async function postTranscription(request: TranscriptionRequest, opts: TranscriptionOptions): Promise<TranscriptionAnswer> {
   const provider = (opts.provider ?? "stt").replace(/[^\w.-]/g, "") || "stt";
@@ -199,7 +173,7 @@ export async function postTranscription(request: TranscriptionRequest, opts: Tra
       : null;
     if (wait === null) throw error;
     try {
-      await sleep(wait, signal);
+      await aiRetryWait(wait, signal);
     } catch (err) {
       if (opts.signal?.aborted) throw err;
       throw new TranscriptionError(provider, "timeout", `${provider}_timeout`, { answered: false, transportCode: "timeout" });
@@ -207,7 +181,7 @@ export async function postTranscription(request: TranscriptionRequest, opts: Tra
   }
 }
 
-/** One timed segment of a verbose answer, in Whisper's own field names; every field but the four is optional. */
+/** In Whisper's own field names; every field but the four is optional. */
 export interface TranscriptionSegment {
   start: number;
   end: number;
@@ -229,7 +203,6 @@ export interface TranscriptionWord {
   speaker?: string | number;
 }
 
-/** A transcription's answer, read once for every caller: what each then keeps is its own. */
 export interface Transcription {
   /** The whole text, untrimmed; null when the answer carries none. */
   text: string | null;
@@ -245,10 +218,9 @@ const finite = (v: unknown): v is number => typeof v === "number" && Number.isFi
 const labelOf = (v: unknown): string | number | undefined => (typeof v === "string" || finite(v) ? v : undefined);
 
 /**
- * Read an answer: JSON (`json` or `verbose_json`) by its content type or its shape, plain text otherwise
- * (`response_format=text`). Null only for an answer that claims JSON and is not, which is the server's fault. A
- * segment or word that lacks finite times or a string text is dropped on its own: a server quirk costs timing, never
- * the transcript.
+ * JSON by content type or shape, else plain text. Null only for an answer that claims JSON and is not. A segment
+ * or word without finite times or a string text is dropped alone: a server quirk costs timing, never the
+ * transcript.
  */
 export function readTranscription(answer: TranscriptionAnswer): Transcription | null {
   const json = answer.contentType.toLowerCase().includes("json") || /^\s*\{/.test(answer.body);

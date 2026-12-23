@@ -9,15 +9,9 @@ import { documentPins } from "./pin";
 import { SUITE_DOCUMENT_COLUMNS, toSuiteRecord } from "./record";
 
 /**
- * Documents whose title or a recipient's name or address holds `q`
- * (`documentMatches`), or whose id `q` is, newest first, among those this
- * person may see. The dashboard list's own clause
- * (`visibleToViewer`, with the address, so the share arm counts), never the
- * owner-only scope `search_documents` keeps for an API key.
- *
- * A completed document carries its pin for a Library room once its seal is
- * settled (`./pin.ts`); the id match is how Library asks for the pin of the
- * one its picker offered.
+ * Only among those this person may see: the dashboard list's own clause (`visibleToViewer`, with the address,
+ * so shares count), never the owner-only scope of an API key. Matching by id is how Library asks for a
+ * document's pin (`./pin.ts`).
  */
 export async function findDocuments(
   dbx: DbOrTx,

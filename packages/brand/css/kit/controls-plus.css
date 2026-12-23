@@ -104,7 +104,8 @@
   .fx-view-frame[data-size="xs"] .fx-seg-item { min-height: 26px; font-size: 12px; }
   .fx-view-switcher .fx-seg-item:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
   .fx-view-frame[data-compact] .fx-view-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  @container fx-view (max-width: 479px) { .fx-view-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
+  /* Until the switcher has measured whether its words fit (the server's render), a narrow frame shows icons. */
+  @container fx-view (max-width: 479px) { .fx-view-frame:not([data-measured]) .fx-view-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
   /* Button's opt-in looks (react/controls.tsx). Dashed is the action that stands in for something not there yet,
      such as "I sign too" under a list of signers: a dashed line-strong edge on no ground, flat, because it is a place
      to put something rather than a thing. Hover fills the ground like any button; pressed takes the pressed edge. */
@@ -113,16 +114,17 @@
   /* Block fills its container, such as the one action at the foot of a narrow panel. */
   .fx-btn.fx-btn-block:not(.fx-btn-icon) { display: flex; width: 100%; }
   /* CopyButton's copied state (react/copy.tsx): "Copied" and its check lie in the idle label's own cell, so the
-     button keeps its width. Where the idle label is too short for both (a bare "Copy"), the check stands alone in
-     its place and the word stays for assistive technology only. The check draws itself in once, on the copy. */
+     button keeps its width. Where the idle label is too short for both ("Copy link"), the word goes alone; shorter
+     than the word (a bare "Copy"), the check stands in its place and the word stays for assistive technology only. The check draws itself in once, on the copy. */
   .fx-btn[data-copied] > [aria-live] { display: inline-grid; min-width: 0; }
-  .fx-copy-hold, .fx-copy-done { grid-area: 1 / 1; }
-  .fx-copy-hold[hidden] { display: block; visibility: hidden; }
+  .fx-btn[data-copied] > [data-idle]::before { content: attr(data-idle); visibility: hidden; }
+  .fx-btn[data-copied] > [data-idle]::before, .fx-copy-done { grid-area: 1 / 1; }
   .fx-copy-done { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; }
   .fx-copy-done:has(> .fx-copy-mark) { container-type: inline-size; }
-  .fx-copy-mark[hidden] { display: inline-flex; flex: none; }
+  .fx-copy-mark { display: inline-flex; flex: none; }
   .fx-copy-mark > svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; --ico-len: 23; stroke-dasharray: 23; animation: ico-draw var(--fx-motion-slow) var(--fx-ease) both; }
-  @container (width < 4.6em) { .fx-copy-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
+  @container (3.2em <= width < 4.6em) { .fx-copy-mark { display: none; } }
+  @container (width < 3.2em) { .fx-copy-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
   @media (prefers-reduced-motion: reduce) { .fx-inline-read, .fx-pin-digit, .fx-split-button .fx-spinner, .fx-copy-mark > svg { transition: none; animation: none; } }
   /* Keypad (react/Keypad.tsx): a phone's twelve keys as the suite's buttons, three to a row. The digit is a figure in the
      display face; E.161 letters, where asked for, sit under it in the small register. A readout spans the grid. */

@@ -8,13 +8,6 @@ import type { PaletteCommand as SuiteCommand, PaletteSource } from "@/packages/b
 import { Avatar } from "@/packages/brand/react/Avatar";
 import { statusChip } from "./list-view";
 
-/**
- * What Culpeo lends the suite palette (`packages/brand/react/CommandPalette`):
- * the open conversation's actions, the conversations themselves and the
- * server search. The dialog, the ranking, recents, scopes and the keys are
- * the suite's.
- */
-
 // Commands name a lucide component rather than an element, as they always have.
 export type PaletteCommand = Omit<SuiteCommand, "icon"> & { icon?: LucideIcon };
 
@@ -38,7 +31,7 @@ const ACTION_ICONS: Record<ConversationCommandId, LucideIcon> = {
 // The single keys the inbox already answers to, shown where they apply.
 const ACTION_KEYS: Partial<Record<ConversationCommandId, string[]>> = { resolve: ["e"] };
 
-export const withIcon = ({ icon: Icon, ...command }: PaletteCommand): SuiteCommand => ({
+const withIcon = ({ icon: Icon, ...command }: PaletteCommand): SuiteCommand => ({
   ...command,
   icon: Icon && <Icon size={16} />,
 });

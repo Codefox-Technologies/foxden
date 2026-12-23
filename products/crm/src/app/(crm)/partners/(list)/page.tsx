@@ -41,6 +41,8 @@ import { withRecordSorts } from "@/components/record-sorts";
 import { ListOptions } from "@/components/list-options";
 import { ListShell } from "@/components/list-shell";
 import { columnFilters } from "@/modules/settings/column-choice";
+import { ProgrammeSettings } from "../programme-settings";
+import { PartnerTabs } from "../partner-tabs";
 import { NewPartnerLeadForm } from "../../partner-leads/new-partner-lead-form";
 import { Money, PartnerTable, PortalIcon, type MoneyCell, type PartnerRowView } from "../partner-table";
 import { hueFor } from "@/common/tones";
@@ -297,13 +299,15 @@ export default async function PartnersPage({
           actions={
             <div className="flex flex-wrap items-center gap-2">
               <LinkButton href={exportHref} variant="ghost" className="fx-desktop-only" prefetch={false}>{t("exportCsv")}</LinkButton>
-              <LinkButton href="/partners/import" variant="secondary" className="fx-desktop-only">{t("importCsv")}</LinkButton>
+              <LinkButton href="/import?type=partners" variant="secondary" className="fx-desktop-only">{t("importCsv")}</LinkButton>
+              {admin ? <ProgrammeSettings /> : null}
               {newPartnerLead}
             </div>
           }
         />
       </HeadBand>
       {/* Saved views as tabs above the list (Corwin). */}
+      <PartnerTabs tab="partners" />
       <SavedViews list="partners" />
 
       <ListFilterBar
@@ -314,7 +318,7 @@ export default async function PartnersPage({
               list="partners"
               columns={cols.columns}
               admin={admin}
-              customize="/settings/options"
+              customize="/settings/customize?object=columns"
               path="/partners"
               modes={PARTNER_MODES}
               view={view}
@@ -342,9 +346,7 @@ export default async function PartnersPage({
           ...STATUSES.map((s) => ({ value: s, title: t(`tabs.${s}`), count: counts[s] })),
         ].map((item) => ({ value: item.value, label: <span className="inline-flex items-center gap-2">{item.title}<span className="text-xs font-normal tabular-nums text-muted-foreground">{item.count.toLocaleString("en-GB")}</span></span> }))}
       />
-      <div className="flex flex-wrap items-center justify-between gap-2 py-3 text-xs text-muted-foreground">
-        <p><strong className="font-medium text-foreground">{t("subtitle", { count: total })}</strong>{` · ${region ?? tc("allRegions")}`}</p>
-      </div>
+      <div className="h-3" />
 
       {rows.length === 0 && total > 0 ? (
         <PagePastEnd href={listHref()} />
@@ -402,7 +404,7 @@ export default async function PartnersPage({
           }))}
         />
       ) : (
-        <ListShell list="partners" columns={cols.columns} filters={headFilters} admin={admin} customize="/settings/options">
+        <ListShell list="partners" columns={cols.columns} filters={headFilters} admin={admin} customize="/settings/customize?object=columns">
           <PartnerTable
             hiddenColumns={cols.hidden}
             order={cols.order}

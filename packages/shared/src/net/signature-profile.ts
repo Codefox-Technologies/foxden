@@ -1,30 +1,14 @@
 /**
- * One signed POST to a subscriber's URL: the headers a signature profile
- * produces, and what the answer means.
- *
- * **Why this is here.** Corsac's webhooks (`lib/webhooks/deliver.ts`), Pampas'
- * destinations (`lib/destinations/webhook.ts`) and Admin's event router
- * (`contracts/suite-events-delivery.ts`) each signed a body with an HMAC,
- * built the header set, called `pinnedPost` and then re-derived "2xx is
- * delivered, 410 is gone, 4xx will not get better". The three now take this
- * one module. The send is `net/outbound.ts`'s `pinnedPost`. Resolving the
- * address (each product's own outbound policy), the retry schedule (`jobs/retry.ts`) and the delivery log (each product's own
- * table: Corsac one row per attempt, Pampas an attempt row plus the delivery's
- * state) stay with the product.
- *
- * **Header names and signature formats are wire format** and are not decided
- * here: each caller names its signature header, its timestamp header (or none)
- * and its extra headers, so every existing subscriber verifies exactly what it
- * verified before. The value is always `signBody(...)`, `sha256=<hex>`; a
- * timestamped profile signs `signedBodyPayload(timestamp, body)` and sends the
- * timestamp in seconds.
+ * A subscriber delivery's signature headers and what the answer means. Header names and signature formats are wire
+ * format: each caller names its own, so every existing subscriber keeps verifying. The value is always
+ * `sha256=<hex>`; a timestamped profile signs `signedBodyPayload(timestamp, body)`, in seconds.
  */
 
 import { signBody, signedBodyPayload } from "../contracts/hmac.ts";
 
 export type SignatureProfile =
   | {
-      /** `sha256=<hex>` over the raw body: Corsac, and Pampas' `den` profile. */
+      /** `sha256=<hex>` over the raw body. */
       kind: "body";
       header: string;
     }
@@ -35,11 +19,7 @@ export type SignatureProfile =
       timestampHeader: string;
     };
 
-/**
- * The request headers for one delivery of `body`: the caller's own `headers`
- * first (content-type, event id, delivery id ...), then the timestamp where the
- * profile has one, then the signature.
- */
+/** The caller's own headers first, then the timestamp where the profile has one, then the signature. */
 export function signedHeaders(args: {
   body: string;
   secret: string;

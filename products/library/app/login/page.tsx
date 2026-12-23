@@ -52,7 +52,7 @@ export default async function LoginPage({
   return (
     <SignInScreen
       brand={<span className="lib-lockup lib-lockup-shipped"><ProductLockup app="library" height={26} ground="light" /><CodefoxByline ground="light" className="lib-byline" /></span>}
-      noAccess={noAccessEntry(code, adminHome({ CODEFOX_AUTH_ISSUER: env().CODEFOX_AUTH_ISSUER, CODEFOX_AUTH_ORIGIN: env().CODEFOX_AUTH_ORIGIN }))}
+      noAccess={noAccessEntry(code, adminHome({ CODEFOX_AUTH_ISSUER: env().CODEFOX_AUTH_ISSUER, CODEFOX_AUTH_ORIGIN: env().CODEFOX_AUTH_ORIGIN }), "library")}
       intro="Sign in to your organisation's library."
       error={code ? loginRefusal(code, sso.map((door) => door.label)) : null}
       notice={signInNotice(params.signed_out, login.adminDown)}

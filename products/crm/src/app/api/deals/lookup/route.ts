@@ -8,19 +8,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * Deal lookup for Pulse's onboarding wizard.
- *
- * Pulse used to ask a human to paste a Fennec deal URL by hand, which is how
- * you get typos, dead links and organisations that cannot be traced back to
- * the deal that paid for them. Pulse now offers a searchable picker instead,
- * and this is what fills it.
- *
- * Read-only and machine-authenticated: bearer token equal to
- * PULSE_HANDOFF_SECRET, the secret the two products already share for the
- * closed-won handoff in the other direction. Constant-time comparison, no
- * session. Fail-closed in the same shape as the handoff receiver — without the
- * secret this returns an empty list rather than an error, so an unconfigured
- * deployment simply shows Pulse no deals.
+ * Deal lookup for Pulse's onboarding wizard. Read-only: a bearer token equal to PULSE_HANDOFF_SECRET,
+ * compared in constant time, no session. Without the secret it answers an empty list, never an error.
  */
 
 const MAX_RESULTS = 50;
@@ -40,11 +29,8 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
 
   const query = req.nextUrl.searchParams.get("q")?.trim() || undefined;
 
-  // includeClosed: an onboarding wizard is usually run just after a deal is
-  // won, and the board default hides closures older than 30 days.
-  // listBoardDeals caps at BOARD_DEAL_LIMIT, far above this picker's cap, so
-  // MAX_RESULTS still decides `truncated` — with a query this is a handful of
-  // rows either way.
+  // includeClosed: the wizard usually runs just after a win, and the board hides old closures. MAX_RESULTS
+  // still decides `truncated`: listBoardDeals caps at BOARD_DEAL_LIMIT, far above it.
   const rows = await listBoardDeals(db, { query, includeClosed: true });
   const origin = env().APP_ORIGIN.replace(/\/+$/, "");
 

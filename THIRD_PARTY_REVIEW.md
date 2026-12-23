@@ -2,7 +2,7 @@
 
 Foxden's own code is Apache-2.0 ([LICENSE-SCOPE.md](LICENSE-SCOPE.md)). This page lists what the suite ships from
 others, under their own licences. An app's `THIRD_PARTY.md` or `NOTICE`, where it has one, gives that app's full
-list. Each product's `package-lock.json` (Arctic: `pnpm-lock.yaml`; the CLI: `bun.lock`) is the exact inventory.
+list. Each product's `pnpm-lock.yaml` (codefox.ai: `package-lock.json`; the CLI: `bun.lock`) is the exact inventory.
 
 ## Packages
 
@@ -53,8 +53,8 @@ Foxden's own marks are listed in [TRADEMARKS.md](TRADEMARKS.md).
 
 - Arctic's images install Chromium, ffmpeg and PulseAudio from Debian as separate programs, under their own
   licences. The PDF renderer (`packages/renderer`) runs a pinned Chrome for Testing headless shell the same way.
-- Cape's image is `node:22-alpine` with no extra system packages.
-- The suite's Postgres image (`packages/postgres`) is the official `postgres:17-alpine` with pgvector 0.8.7 added,
+- Cape's image is `node:26-alpine` with no extra system packages.
+- The suite's Postgres image (`packages/postgres`) is the official `postgres:19-alpine` with pgvector 1.0.0 added,
   both under the PostgreSQL Licence.
 
 ## Code learned from, not copied

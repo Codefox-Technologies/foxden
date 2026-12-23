@@ -7,16 +7,14 @@ import { actionError, type ActionState } from "@codefox/shared/http/action";
 import type { Tone } from "@/common/tones";
 import { createCustomField, updateCustomField, type CustomFieldChange } from "@/modules/custom-fields/service";
 import type { CustomEntity } from "@/modules/custom-fields/values";
-import { getSettings, setSetting, SettingsError } from "@/modules/settings/registry";
+import { getSettings, setSetting } from "@/modules/settings/registry";
 import { fieldOfColumn } from "@/modules/data-model/hidden-fields";
 import { CUSTOM_PREFIX } from "@/modules/settings/column-choice";
 import type { ListName } from "@/modules/settings/columns";
 
 /**
- * Settings → Customize's custom-field edits (Corwin), one server action
- * each, bound to the record type and the field by the page. The rules are the
- * service's, so this screen and `create_custom_field` / `update_custom_field`
- * cannot disagree; a refusal comes back as the form's error. Admins only.
+ * The rules are the service's, so this screen and `create_custom_field` / `update_custom_field` cannot
+ * disagree. Admins only.
  */
 async function run(write: (tx: DbOrTx, actorUserId: string) => Promise<unknown>): Promise<ActionState> {
   const admin = await requireAdmin();
@@ -42,7 +40,7 @@ export async function createCustomFieldAction(entity: CustomEntity, _prev: Actio
       type: String(form.get("type") ?? ""),
       options,
       inList: form.get("inList") === "on",
-      // The "Links to" choice counts only for a link to a record (Corwin).
+      // The "Links to" choice counts only for a link to a record.
       ...(form.get("type") === "relation" ? { target: String(form.get("target") ?? "") } : {}),
     }),
   );
@@ -57,12 +55,10 @@ export async function updateCustomFieldAction(
   return run((tx, actor) => updateCustomField(tx, actor, { entity, key, ...change }));
 }
 
-/** The label's InlineEdit: the new label as typed. */
 export async function renameCustomFieldAction(entity: CustomEntity, key: string, label: string): Promise<ActionState> {
   return updateCustomFieldAction(entity, key, { label });
 }
 
-/** A dropdown's options, as `OptionListEditor` calls them; nothing merges, so there is no merge. */
 export async function createCustomOptionAction(
   entity: CustomEntity,
   key: string,
@@ -81,9 +77,8 @@ export async function updateCustomOptionAction(
 }
 
 /**
- * Customize's Hide/Show on a built-in field (Corwin): one entry in or out
- * of `hidden_fields`, read and written in the one transaction. The registry
- * refuses a field that cannot be hidden, as `set_setting` does.
+ * `hidden_fields`, read and written in the one transaction. The registry refuses a field that cannot be
+ * hidden, as `set_setting` does.
  */
 export async function setFieldHiddenAction(object: string, key: string, hide: boolean): Promise<void> {
   await run(async (tx, actor) => {
@@ -94,10 +89,8 @@ export async function setFieldHiddenAction(object: string, key: string, hide: bo
 }
 
 /**
- * Customize's Required on a field, built-in or an admin's own (Corwin):
- * its one entry in `required_fields` replaced by what the popup chose ("",
- * "always", or the stage it starts at), through `set_setting`'s rules, so a
- * hidden field, an archived one or a lost stage is refused the same way.
+ * The field's one entry in `required_fields`: "", "always", or the stage it starts at, through
+ * `set_setting`'s rules.
  */
 export async function setFieldRequiredAction(object: string, key: string, _prev: ActionState, form: FormData): Promise<ActionState> {
   const rule = String(form.get("rule") ?? "");
@@ -108,16 +101,12 @@ export async function setFieldRequiredAction(object: string, key: string, _prev:
   });
 }
 
-/** The record type behind each list a custom field can be a column on. */
 const LIST_ENTITY: Partial<Record<ListName, CustomEntity>> = { leads: "lead", contacts: "contact", companies: "company", partners: "partner", partnerLeads: "partner_lead" };
 
 /**
- * A list header's "Hide for everyone" (Corwin: configurability on the
- * working screens): an admin's own field comes off the list (`inList`); a
- * built-in column that shows a hideable field hides that field everywhere
- * (`hidden_fields`, as Customize's Hide does); any other column leaves the
- * list for the team (`hidden_columns`). The same services as Settings and
- * `set_setting` / `update_custom_field`, so the refusals are the same.
+ * An admin's own field comes off the list (`inList`); a built-in column that shows a hideable field hides
+ * that field everywhere (`hidden_fields`); any other column leaves the list for the team
+ * (`hidden_columns`).
  */
 export async function hideColumnForEveryoneAction(list: ListName, column: string): Promise<ActionState> {
   if (column.startsWith(CUSTOM_PREFIX)) {

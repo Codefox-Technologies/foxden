@@ -7,10 +7,8 @@ import { readJson } from "@codefox/shared/http/body";
 import { rateLimitInfo } from "@codefox/shared/http/rate-limit";
 export const dynamic = "force-dynamic";
 
-// Uniform, answer-free bodies (§10 no-oracle): unknown token → 404
-// rights_not_found; tombstoned → 410 response_deleted; step-up wanted → 401
-// otp_required (the rights page then drives /otp/request with the
-// rightsToken). Never an echo of answers or names.
+// Uniform bodies (no oracle): unknown token 404 rights_not_found, tombstoned 410 response_deleted, step-up wanted 401
+// otp_required. Never an echo of answers or names.
 const STATUS: Record<string, number> = {
   rights_not_found: 404,
   response_deleted: 410,

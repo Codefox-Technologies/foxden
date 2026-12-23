@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { Tabs, TabPanel, type TabsProps } from "@brand/react/Tabs";
-import { Pagination, Steps, Accordion, AnchorNav, type StepItem } from "@brand/react/Navigation";
+import { Pagination, Steps, Accordion, type StepItem } from "@brand/react/Navigation";
 import { Icon } from "@brand/react/icons";
-import { Button, Card } from "@brand/react/controls";
+import { Button, Card, Chip } from "@brand/react/controls";
 import { CardBody } from "@brand/react/Card";
 import { Textarea } from "@brand/react/inputs";
 import { Field } from "@brand/react/Form";
 import { Link } from "@brand/react/Link";
-import { Force, InUse, Page, Section, Specimen } from "../kit";
+import { Force, Page, Section, Specimen } from "../kit";
 import { Preview } from "../examples";
 import { Kbd } from "@brand/react/Kbd";
 
@@ -26,11 +26,6 @@ const disclosures = [
   { value: "people", title: "Who needs to sign?", meta: "2 signers", content: <p>Priya Raman has signed. Marcus Ellery has opened the invitation and has two fields to complete.</p> },
   { value: "delivery", title: "Invitation delivery", meta: "1 pending", content: <p>The invitation has been sent to Marcus. There is no delivery receipt yet. You can copy his signing link from the document.</p> },
   { value: "history", title: "What happens after everyone signs?", content: <p>Each signer receives a completed copy. The document and its audit trail stay together in your library.</p> },
-];
-const sections = [
-  { id: "nav-evidence", label: "What the evidence says", level: 2 },
-  { id: "nav-themes", label: "Common themes", level: 3 },
-  { id: "nav-next", label: "Questions for the next call", level: 2 },
 ];
 
 /** Steps that move: each press completes the current step, so the accent grows along the line it joins. */
@@ -57,35 +52,6 @@ export function NavigationPage() {
   const [tab, setTab] = useState("summary");
   const [open, setOpen] = useState<string[]>(["people"]);
   return <Page title="Navigation" lede="Move between a record’s views, follow a signing order, or find your place in a long document.">
-    <InUse>
-      <Section title="A meeting, a signature and the evidence" lede="The Halcyon Health pricing review with its meeting tabs and redline, then a Library document with its contents beside it.">
-        <Card title="Q4 pricing review with Halcyon Health">
-          <CardBody><MeetingTabs aside={<Link href="#/navigation">Shared documents</Link>} /></CardBody>
-          <Accordion flush items={[{ value: "redline", title: "Redline to Dana", meta: "By 3 November", content: <><p>Guarantee UK hosting and a two-week onboarding period for new sites.</p><Steps aria-label="Contract progress" items={steps} /></> }]} defaultValue="redline" />
-        </Card>
-        <div className="sr-document-composition">
-          <AnchorNav updateHistory={false} items={sections} offset={24} />
-          <Card title="Running objections" subtitle="What prospects push back on, and what they keep asking for.">
-            <CardBody reading>
-            <section>
-              <h3 id="nav-evidence" tabIndex={-1} className="fx-card-title fx-focusable">What the evidence says</h3>
-              <p>Keep a prospect’s own words beside the meeting or call that supports them. A summary helps someone scan the record; the original conversation explains the detail.</p>
-              <p>For Halcyon Health, the open questions are hosting, onboarding and the renewal date. These belong in the redline and in the agenda for the next review.</p>
-            </section>
-            <section>
-              <h4 id="nav-themes" tabIndex={-1} className="fx-card-title fx-focusable">Common themes</h4>
-              <p>“We build in-house” needs a different follow-up from “not now”. Ask what the existing tool does well, what still takes manual work and who owns the next decision.</p>
-              <Accordion flush items={[{ value: "question", title: "A useful follow-up", content: "What would have to change for this to become a priority?" }]} />
-            </section>
-            <section>
-              <h3 id="nav-next" tabIndex={-1} className="fx-card-title fx-focusable">Questions for the next call</h3>
-              <p>Confirm who reviews the redline, who signs the agreement and which onboarding dates the team can commit to.</p>
-            </section>
-            </CardBody>
-          </Card>
-        </div>
-      </Section>
-    </InUse>
     <Section title="Tabs" lede="Switches between views of one record, such as a meeting's notes, summary and transcript. Use line tabs on a page and pills inside a composer; link tabs keep the view in the address.">
       <div className="sr-grid">
         <Specimen wide caption="Line tabs, icons, counts and an aside"><MeetingTabs aside={<Link href="#/navigation">roster-template.csv</Link>} /></Specimen>
@@ -122,6 +88,17 @@ export function NavigationPage() {
         <Specimen caption="Not started"><Steps items={steps.map(item => ({ ...item, status: "upcoming", description: undefined }))} /></Specimen>
         <Specimen caption="Narrow, long text"><div style={{ width: "100%", maxWidth: 240 }}><Steps items={[{ label: "Send to everyone at Northwind Robotics", status: "done", href: "#/navigation" }, { label: "Review the onboarding agreement with your legal team", status: "current" }, { label: "Sign", status: "upcoming" }]} /></div></Specimen>
         {["hover", "focus", "pressed"].map(state => <Specimen key={state} caption={`Completed link: ${state}`}><Force state={state}><Steps orientation="vertical" items={steps} /></Force></Specimen>)}
+        <Specimen caption="Checklist with independent actions">
+          <Accordion fullWidth defaultValue="checks" items={[{ value: "checks", title: "Connections", content:
+            <Steps variant="checklist" items={[
+              { label: "Connect a calendar", status: "done", states: [{ id: "team", state: <Chip tone="success">Connected</Chip> }] },
+              { label: <Link href="#mail">Check mail delivery</Link>, status: "current", description: "Choose a service to send messages.", states: [
+                { id: "main", description: "Team mailbox", state: <Chip>Waiting</Chip>, action: <Button size="sm">Check again</Button> },
+                { id: "backup", description: "Backup mailbox", state: <Chip tone="danger">Unavailable</Chip>, note: "Sign in again." },
+              ] },
+            ]} />
+          }]} />
+        </Specimen>
         <Specimen caption="Empty"><Steps items={[]} /></Specimen>
       </div>
     </Section>
@@ -136,14 +113,6 @@ export function NavigationPage() {
         <Specimen caption="Empty"><Accordion items={[]} /></Specimen>
       </div>
     </Section>
-    <Section title="AnchorNav" lede="The contents of a long page, which follows you as you scroll; this page wears one too. Following a link moves keyboard focus to its heading.">
-      <div className="sr-grid">
-        <Specimen caption="Nested sections"><AnchorNav updateHistory={false} items={sections} /></Specimen>
-        {["hover", "focus", "pressed"].map(state => <Specimen key={state} caption={`Current link: ${state}`}><Force state={state} target=".fx-anchor-link"><AnchorNav updateHistory={false} items={sections} /></Force></Specimen>)}
-        <Specimen caption="Long label at 240px"><div style={{ width: "100%", maxWidth: 240 }}><AnchorNav updateHistory={false} items={[{ id: "nav-evidence", label: "What prospects push back on, and what they keep asking for", level: 2 }, { id: "nav-next", label: "Next steps", level: 3 }]} /></div></Specimen>
-        <Specimen caption="Empty"><AnchorNav updateHistory={false} items={[]} /></Specimen>
-      </div>
-    </Section>
     <Section title="Rail" lede="The product's navigation: groups of pages, pins, a collapse to the 72px icon column, a drag-resize edge and a drawer on a phone. Mount one per shell, beside SuiteKeys; everything it remembers lives under its one storageKey.">
       <Specimen caption="The rail beside this page is a live Rail"><p className="sr-story">Press <Kbd keys={["["]} /> to collapse it, drag its edge to resize it, and move between its rows with <Kbd keys={["ArrowUp"]} /> and <Kbd keys={["ArrowDown"]} />. On a phone it is the bar at the top and its drawer.</p></Specimen>
     </Section>
@@ -154,8 +123,9 @@ export function NavigationPage() {
         <Specimen caption="Dock"><Preview of="Dock/Dock" /></Specimen>
       </div>
     </Section>
-    <Section title="CommandPalette and SuiteKeys" lede="SuiteKeys holds the suite's global keys and the two dialogs they open: the palette and the shortcut sheet. Mount it once per shell and pass the rail's rows as its destinations. CommandPalette is the palette's body, and PaletteTrigger is the visible way in for people who have never pressed the chord.">
+    <Section title="CommandPalette and SuiteKeys" lede="SuiteKeys holds the suite's global keys and the two dialogs they open: the palette and the shortcut sheet. Mount it once per shell and pass the rail's rows as its destinations. CommandPalette is the palette's body, and PaletteTrigger is the visible way in for people who have never pressed the chord. AssistantTrigger opens the same palette on the assistant's conversation: a product draws it only where the assistant can answer.">
       <Specimen caption="This showroom mounts SuiteKeys; the trigger opens its palette"><div className="sr-row"><Preview of="CommandPalette/PaletteTrigger" /><span className="fx-hint">or press <Kbd keys={["mod", "K"]} />, and <Kbd keys={["?"]} /> for the shortcut sheet</span></div></Specimen>
+      <Specimen caption="AssistantTrigger, a product's own button into the conversation"><div className="sr-row"><Preview of="CommandPalette/AssistantTrigger" /></div></Specimen>
     </Section>
     <Section title="ShortcutSheet" lede="The shortcut sheet: a dialog's content listing the suite's own keys, then the product's sections. SuiteKeys opens it on the ? key with the product's extra sections; draw it yourself only inside a Dialog.">
       <Specimen caption="With one product section"><Preview of="CommandPalette/ShortcutSheet" /></Specimen>
@@ -163,7 +133,7 @@ export function NavigationPage() {
     <Section title="Highlight" lede="Bolds the letters the palette's fuzzy match walked. Nothing is marked when the text itself did not match, so a row found by another field gets no stray bold.">
       <Specimen caption="mnda in Mutual NDA"><Preview of="Highlight/Highlight" /></Specimen>
     </Section>
-    <Section title="Behaviour islands" lede="The client halves of Accordion and AnchorNav, which mount them for you. Use one directly only over server-rendered markup of your own, passing the root's id.">
+    <Section title="Behaviour islands" lede="The client half of Accordion, which mounts it for you. Use one directly only over server-rendered markup of your own, passing the root's id.">
       <Specimen wide caption="Native details made single-open"><Preview of="Tabs/AccordionBehaviour" /></Specimen>
     </Section>
   </Page>;

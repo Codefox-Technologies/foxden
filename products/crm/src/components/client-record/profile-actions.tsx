@@ -6,11 +6,6 @@ import { buttonClass } from "@brand/react/controls";
 import { Popup } from "@/components/popup";
 import { PasteText, useRecordUpload } from "./upload";
 
-/**
- * The Profile card's buttons: a new version pasted or uploaded
- * onto the living profile, or the first one, filed as the profile kind so
- * nothing is guessed. Saved at once, like every document.
- */
 export function ProfileActions({
   companyId,
   documentId,

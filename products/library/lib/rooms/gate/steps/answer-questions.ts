@@ -1,8 +1,6 @@
 /**
- * Answer questions (design §11.4): a short form its owner sets, each question short text, a paragraph or
- * one of a few choices, required or not. Each submission keeps every question as it was asked with its
- * answer, beside the invitee and the time (WS8's visit record joins them by both). Done once every
- * question the step now requires is answered, so a required question added later asks only for itself.
+ * Each submission keeps every question as it was asked, and a required question added later asks only for
+ * itself.
  */
 import { z } from "zod/v3";
 import type { GivenAnswer } from "@/lib/db/schema";
@@ -11,7 +9,7 @@ import { newest, type GateStepKind } from "./step";
 import { ANSWER_MAX, MAX_OPTIONS, MAX_QUESTIONS, QUESTION_TYPES } from "../words";
 import { wordingFrom, wordingShape } from "./wording";
 
-export { ANSWER_MAX, MAX_OPTIONS, MAX_QUESTIONS, QUESTION_TYPES, type QuestionType } from "../words";
+export { ANSWER_MAX } from "../words";
 
 const question = z.object({
   id: z.string().regex(/^q[0-9a-z]{1,12}$/),
@@ -59,11 +57,9 @@ export function parseQuestions(json: string): Question[] {
   });
 }
 
-/** Whether a given answer counts for a question: something, and for a choice one of its options. */
 export const answered = (q: Question, value: string | undefined) => !!value && (q.type !== "choice" || q.options.includes(value));
 
-/** The latest answers this person gave at this step, by question id. */
-export function lastAnswers(rows: ReadonlyArray<{ stepId: string; inviteeId: string; answers: GivenAnswer[]; answeredAt: Date }>, stepId: string, inviteeId: string): Map<string, string> {
+function lastAnswers(rows: ReadonlyArray<{ stepId: string; inviteeId: string; answers: GivenAnswer[]; answeredAt: Date }>, stepId: string, inviteeId: string): Map<string, string> {
   const last = newest(rows.filter((r) => r.stepId === stepId && r.inviteeId === inviteeId), (r) => r.answeredAt);
   return new Map((last?.answers ?? []).map((a) => [a.id, a.value]));
 }

@@ -6,9 +6,7 @@ import { Icon, type IconName } from './icons';
 import { IconButton } from './controls';
 import { FILES_MESSAGES, type FilesMessages } from './messages/files';
 
-/** A file already attached to a record or message. The link owns navigation;
- * Remove is a sibling button so interactive elements never nest.
- */
+/** Remove is a sibling of the link: interactive elements must never nest. */
 export function fileIcon(type = ''): IconName {
   return type.startsWith('image/') ? 'image' : type.startsWith('audio/') ? 'audio' : 'file';
 }

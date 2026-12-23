@@ -10,12 +10,9 @@ import { BYLINE } from "@/lib/email/reply-template";
 import type { EmailMessage } from "@/lib/email/transport";
 
 /**
- * "Forgot your password?" for a password account (migration 0037), Corsac's rule: only the link's sha256 is stored,
- * it works once and for an hour, and using it ends every session the account holds, so a browser signed in with the
- * old password loses its way in the moment the owner takes the account back.
- *
- * Only for an active person who already has a password. Someone who signs in through Codefox Admin has none here, and
- * a reset must not quietly give them a second way in that Admin never granted.
+ * Only the link's sha256 is stored, it works once and for an hour, and using it ends every session the account holds.
+ * Only for an active person who already has a password: a reset must not give someone who signs in through Admin a
+ * second way in that Admin never granted.
  */
 export async function createPasswordReset(db: Database, email: string): Promise<string | null> {
   const link = issueLinkToken(LINK_TTL_MS.culpeoPasswordReset);

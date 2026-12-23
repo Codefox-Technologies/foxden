@@ -18,7 +18,6 @@ interface CallNumber {
   label: string;
 }
 
-/** What the automatic call says when the server declines it. */
 const DIAL_REFUSED: Record<string, string> = {
   signed: "They have signed since: no call placed.",
   closed: "This deal is closed; no call placed.",
@@ -29,25 +28,11 @@ const DIAL_REFUSED: Record<string, string> = {
 };
 
 /**
- * Where a "they opened it" notification lands: the person, why now, and their
- * numbers one tap away (play 15, V-3).
- *
- * The notification's own Call button adds `dial`, and on an instance that
- * places calls through CloudTalk's API that is the call: the rep's phone rings
- * and is bridged to the customer, with no tap on this page at all. Whether it
- * may — a real view, an open deal, whoever it is for pressing it, still
- * unsigned, never before — is decided on the server by `claimDial`, which also
- * spends it, so no address bar, reload or second device can ring the customer
- * twice. The param is still taken off the URL, through the router so it stays
- * off.
- *
- * Where a call needs the desktop app (`ct+tel:`) or the phone's own dialler
- * (`tel:`), a browser will not open either without a tap, so the buttons are
- * the call — still one tap from the notification.
- *
- * With "Call with Cape" on (`cape`, review F6 I-3), each number is Cape's
- * hand-off window, as on the contact page, and the notification never dials:
- * the agent presses Call in Cape (D26).
+ * Where a "they opened it" notification lands. Its Call button adds `dial`; whether that may ring the
+ * customer is decided on the server by `claimDial`, which also spends it, so no reload or second device
+ * rings twice.
+ * A `ct+tel:` or `tel:` link does not open without a tap, so there the buttons are the call. With "Call
+ * with Cape" on, the notification never dials: the agent presses Call in Cape.
  */
 export function CallNow({
   contactId,
@@ -60,13 +45,11 @@ export function CallNow({
 }: {
   contactId: string;
   name: string;
-  /** "Opened Mutual NDA — Acme 3 minutes ago." — or nothing. */
+  /** "Opened Mutual NDA 3 minutes ago.", or null. */
   context: string | null;
   numbers: CallNumber[];
   mode: CallButtonMode;
-  /** Cape's origin, read on the server, for `cape`. */
   capeOrigin?: string | null;
-  /** The view this notification was for, when it asked to dial. */
   dial: string | null;
 }) {
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
@@ -123,7 +106,7 @@ export function CallNow({
             // The page already withheld a do-not-call contact's numbers.
             const capeHref = withCape(mode) ? capeDialHref({ capeOrigin, e164: n.e164, contactId, doNotCall: false }) : null;
             const cape = capeHref ? (
-              <a key={`${n.field}-cape`} href={capeHref} target={CAPE_DIAL_WINDOW} rel="noopener" className={cls} title="Call with Cape">
+              <a key={`${n.field}-cape`} href={capeHref} target={CAPE_DIAL_WINDOW} rel="noopener" className={cls} title="Call from Phone">
                 {inner}
               </a>
             ) : null;
@@ -144,8 +127,7 @@ export function CallNow({
               </a>
             ) : null;
             if (cape || ct) return [cape, ct];
-            // `off` is an instance with no CloudTalk: the phone's own dialler,
-            // which on the phone the notification arrived on is exactly right.
+            // `off` is an instance with no CloudTalk: the phone's own dialler.
             return (
               <a key={n.field} href={`tel:${n.e164}`} className={cls}>
                 {inner}

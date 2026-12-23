@@ -1,37 +1,10 @@
 /**
- * Tier 2 diarization rig: real-Meet tabs, zero operators.
- *
- * Proves the Google-specific unknowns (CSP/bypassCSP, real contributing-source
- * semantics, protobuf roster, silence/DTX behaviour) in ~3 minutes of real Meet
- * per run — no humans, no extra accounts, no phone-and-laptop choreography.
- *
- * Topology (everything on the `canary-net` docker network; container→host is
- * firewalled on this box, so every rig piece the bot must reach is a container):
- *
- *   canary-puppets   bot image, sleep-infinity; tier2-puppet-driver.ts runs in
- *                    it via docker exec — one signed-in Chromium, 3 Meet tabs
- *   canary-bot       bot image built from THIS branch, normal entrypoint — the
- *                    system under test, dispatched over its real REST API
- *   canary-callbacks bot image, tier2-callback-listener.cjs — collects every
- *                    status/transcript callback as JSONL on the bind mount
- *   rig-stt          pre-existing whisper-server container, joined to the net
- *
- * Two runs:
- *   run1  BOT_PARTICIPANT_AUDIO=0 — main-equivalent behaviour (chunk ids,
- *         same-name devices get distinct proto speakerIds) to shake out rig bugs
- *   run2  BOT_PARTICIPANT_AUDIO=1 — the Phase 3 canary
- *
- * Run:  cd bot-service && npm run rig:tier2          (exit 0 = verdict PASS)
- * Env:  RIG_TIER2_RUNS=run1|run2|run1,run2 (default both)
- *       RIG_SKIP_BUILD=1        reuse the existing canary image
- *       RIG_REFRESH_PROFILE=1   re-stream the signed-in profile from prod
- *       BOT_GOOGLE_PASSWORD     skip the over-ssh break-glass fetch
- *
- * The break-glass password is read from a prod container's environment over
- * ssh and handed to docker as a bare `-e NAME` (value via the CLI's own env):
- * never in argv, never on disk, never logged. The rig accounts' own passwords
- * come from ~/.config/codefox-rig/<account>.env with the same handling, so
- * the driver can clear Google's ~14-day "Verify it's you" wall in-run.
+ * Real Meet calls with no operators: signed-in puppet tabs, a bot built from this branch and a callback
+ * listener, all containers on `canary-net` (container to host is firewalled).
+ * run1: BOT_PARTICIPANT_AUDIO=0, to shake out rig bugs. run2: BOT_PARTICIPANT_AUDIO=1.
+ * cd bot-service && pnpm run rig:tier2   (exit 0 is a pass)
+ * RIG_TIER2_RUNS=run1,run2  RIG_SKIP_BUILD=1  RIG_REFRESH_PROFILE=1  BOT_GOOGLE_PASSWORD
+ * Passwords go to docker as a bare `-e NAME`: never in argv, never on disk, never logged.
  */
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { homedir } from "node:os";
@@ -52,7 +25,6 @@ const BOT = "canary-bot";
 const PUPPETS = "canary-puppets";
 const CALLBACKS = "canary-callbacks";
 const BOT_PROFILE_VOLUME = "canary-bot-profile";
-/** Seeded once by `npm run rig:signin <account>`; mounted read-only. */
 const RIG_A_VOLUME = "canary-rig-rig-a-profile";
 const RIG_B_VOLUME = "canary-rig-rig-b-profile";
 const BOT_API = "http://127.0.0.1:18787";
@@ -67,18 +39,16 @@ const OUT_DIR = join(RIG_DIR, "out-tier2");
 const CLIPS_DIR = join(OUT_DIR, "clips");
 const CALLBACKS_FILE = join(OUT_DIR, "callbacks.jsonl");
 
-// Content markers per device. Chosen to be mutually exclusive (no "foxtrot" in
-// the alphabet clip, so no matcher crosses) — attribution is asserted on WHAT
-// was said, which needs no clock alignment between rig and bot.
+// Mutually exclusive words per device, so attribution is asserted on what was said and needs no clock
+// alignment.
 const A_TEXT =
   "The quick brown fox jumps over the lazy dog while counting one two three four five six seven, " +
   "and the quick brown fox keeps jumping over the lazy dog until the counting reaches ten.";
 const B_TEXT =
   "The second speaker recites the alphabet alpha bravo charlie delta echo golf hotel india juliett kilo, " +
   "and the alphabet continues with lima mike november oscar papa quebec romeo sierra tango.";
-// One run-on sentence (commas only): espeak's comma pause stays under the
-// lane's 700ms silence threshold, so the whole ~40s arrives as ONE utterance
-// and must split at the 28s cap — the long-monologue criterion.
+// Commas only: espeak's comma pause stays under the lane's 700ms silence threshold, so it arrives as one
+// utterance and must split at the 28s cap.
 const MONO_TEXT =
   "The long monologue begins with a thunderstorm rolling across the valley, then sunshine breaks through " +
   "the clouds while the river keeps rising slowly, the farmers watch the weather from the old wooden bridge, " +
@@ -89,9 +59,7 @@ const MONO_TEXT =
 const A_WORDS = /quick brown|lazy dog|jumps over/i;
 const B_WORDS = /alpha|bravo|charlie|delta|november|oscar|tango/i;
 const MONO_WORDS = /thunderstorm|rainbow|valley|hillside|herons|monologue/i;
-// meet:<meeting-space-code>:device:spaces/<space>/devices/<n> — the middle
-// segment is Meet's space code (e.g. "1ktk3go9-0ub43dgj"), NOT a numeric
-// epoch as an earlier version of this pattern assumed.
+// meet:<space-code>:device:spaces/<space>/devices/<n>. The middle part is Meet's space code, not a number.
 const SPEAKER_ID_SHAPE = /^meet:[\w-]+:device:/;
 
 interface Verdict {
@@ -117,8 +85,6 @@ interface CallbackEntry {
   };
 }
 
-// Shell helpers
-
 async function docker(args: string[], env?: Record<string, string>): Promise<string> {
   const { stdout } = await pexec("docker", args, {
     maxBuffer: 64 * 1024 * 1024,
@@ -136,26 +102,21 @@ async function dockerOk(args: string[]): Promise<boolean> {
   }
 }
 
-/** Run a host shell pipeline (profile streaming needs real pipes). */
 async function pipeline(cmd: string): Promise<void> {
   await pexec("bash", ["-c", cmd], { maxBuffer: 64 * 1024 * 1024 });
 }
-
-// Fixtures
 
 async function speechWav(name: string, text: string, voice: string): Promise<void> {
   const out = join(CLIPS_DIR, `${name}.wav`);
   if (existsSync(out)) return;
   const raw = join(CLIPS_DIR, `${name}-raw.wav`);
   await pexec("espeak-ng", ["-v", voice, "-s", "150", "-w", raw, text]);
-  // 48k mono — the rate the page tap captures at.
+  // 48k mono, the rate the page tap captures at.
   await pexec("ffmpeg", ["-loglevel", "error", "-i", raw, "-ar", "48000", "-ac", "1", "-y", out]);
   await rm(raw, { force: true });
   const bytes = (await readFile(out)).length;
   log(`clip ${name}.wav ≈ ${Math.round((bytes - 44) / 2 / 48_000)}s`);
 }
-
-// Rig assembly
 
 async function buildImage(): Promise<void> {
   if (process.env.RIG_SKIP_BUILD === "1") {
@@ -202,9 +163,8 @@ async function startPuppets(): Promise<void> {
   await docker([
     "run", "-d", "--name", PUPPETS, "--network", NET, "--shm-size=2g",
     "-v", `${RIG_DIR}:/app/rig:ro`, "-v", `${OUT_DIR}:/app/rig-out`,
-    // Read-only: the driver copies each session before opening it, so a
-    // crashed run can never corrupt a seeded profile (each one costs a human
-    // phone verification to recreate).
+    // Read-only, and copied by the driver before opening: a crashed run must never corrupt a seeded profile, which
+    // costs a human phone verification to make again.
     "-v", `${RIG_A_VOLUME}:/app/rig-a-profile:ro`,
     "-v", `${RIG_B_VOLUME}:/app/rig-b-profile:ro`,
     "--entrypoint", "sh", IMAGE, "-c", "mkdir -p /app/profile && exec sleep infinity",
@@ -212,14 +172,14 @@ async function startPuppets(): Promise<void> {
   log("puppet container up");
 }
 
-/** Both rig sessions must exist before a full run; smoke needs neither. */
+/** Smoke needs neither account. */
 async function assertRigAccountsSeeded(runs: string[]): Promise<void> {
   if (runs.every((r) => r === "smoke")) return;
   for (const [vol, account] of [[RIG_A_VOLUME, "rig-a"], [RIG_B_VOLUME, "rig-b"]] as const) {
     const ok = await dockerOk(["run", "--rm", "-v", `${vol}:/p:ro`, "alpine", "test", "-f", "/p/.signed-in"]);
     if (!ok) {
       throw new Error(
-        `${account} has no signed-in session (volume ${vol}). Run: npm run rig:signin ${account} — ` +
+        `${account} has no signed-in session (volume ${vol}). Run: pnpm run rig:signin ${account} — ` +
           "and expect Google to demand a one-time human phone verification, which the script explains."
       );
     }
@@ -255,10 +215,7 @@ async function seedBotProfile(): Promise<void> {
   if (!ok) throw new Error("canary-bot profile seed failed — .signed-in absent after copy");
 }
 
-/**
- * Break-glass password, prod container env → local memory → docker's env.
- * Deliberately no logging of anything derived from the value.
- */
+/** Never log anything derived from the value. */
 async function fetchGooglePassword(): Promise<string> {
   if (process.env.BOT_GOOGLE_PASSWORD) {
     log("using BOT_GOOGLE_PASSWORD from the local environment");
@@ -278,13 +235,8 @@ async function fetchGooglePassword(): Promise<string> {
 }
 
 /**
- * Rig-account break-glass passwords, host credential store → local memory →
- * docker exec's env. Google expires a seeded puppet session after ~14 idle
- * days and bounces the Meet navigation to its "Verify it's you" wall; with
- * the password the driver clears that wall in-run (same mechanism as the prod
- * bot's join), so an aged read-only volume self-heals instead of failing the
- * tripwire. Missing credentials are soft: the run proceeds and a wall, if
- * hit, aborts loudly with the re-seed instruction.
+ * Google expires a seeded session after about 14 idle days; with the password the driver clears its "Verify
+ * it's you" wall. Missing credentials are allowed: a wall then stops the run with the re-seed instruction.
  */
 async function readRigPasswords(): Promise<{ a: string; b: string }> {
   const read = async (account: string): Promise<string> => {
@@ -309,11 +261,11 @@ async function startBot(secret: string, googlePassword: string, participantAudio
     BOT_PARTICIPANT_AUDIO: participantAudio ? "1" : "0",
     STT_PROVIDER: "http",
     STT_HTTP_URL: STT_URL,
-    BOT_LEAVE_WHEN_ALONE_SEC: "900", // every participant shares one display name — never let "alone" misfire mid-scenario
+    BOT_LEAVE_WHEN_ALONE_SEC: "900", // Every participant shares one display name, so "alone" must never fire mid-scenario.
   };
   const args = ["run", "-d", "--name", BOT, "--network", NET, "--shm-size=1g",
     "-p", "127.0.0.1:18787:8787", "-v", `${BOT_PROFILE_VOLUME}:/app/profile`];
-  for (const name of Object.keys(env)) args.push("-e", name); // bare -e: value from OUR env, never argv
+  for (const name of Object.keys(env)) args.push("-e", name); // Bare -e: the value comes from our environment, never argv.
   args.push(IMAGE);
   await docker(args, env);
 
@@ -321,7 +273,7 @@ async function startBot(secret: string, googlePassword: string, participantAudio
   for (;;) {
     try {
       const resp = await fetch(`${BOT_API}/health`, { signal: AbortSignal.timeout(2_000) });
-      // ok in the BODY gates on working PulseAudio — HTTP 200 alone doesn't.
+      // HTTP 200 is not enough: `ok` in the body depends on a working PulseAudio.
       if (resp.ok && ((await resp.json()) as { ok?: boolean }).ok === true) break;
     } catch {
       /* not up yet */
@@ -332,8 +284,6 @@ async function startBot(secret: string, googlePassword: string, participantAudio
   log(`canary-bot up (BOT_PARTICIPANT_AUDIO=${participantAudio ? 1 : 0})`);
 }
 
-// Callback + log plumbing
-
 async function readCallbacks(botId: string): Promise<CallbackEntry[]> {
   const raw = await readFile(CALLBACKS_FILE, "utf8").catch(() => "");
   const entries: CallbackEntry[] = [];
@@ -343,7 +293,7 @@ async function readCallbacks(botId: string): Promise<CallbackEntry[]> {
       const entry = JSON.parse(line) as CallbackEntry;
       if (entry.body?.botId === botId) entries.push(entry);
     } catch {
-      /* partial line mid-write — the next poll gets it */
+      /* A partial line mid-write: the next poll gets it. */
     }
   }
   return entries;
@@ -377,15 +327,14 @@ async function waitForLogLine(pattern: RegExp, timeoutMs: number): Promise<strin
 
 interface DriverHandle {
   urlPromise: Promise<string>;
-  /** Resolves when the guests are admitted and the host has left the call. */
   readyPromise: Promise<void>;
-  /** Resolves with the exit code — never rejects (no unhandled-rejection traps). */
+  /** Resolves with the exit code and never rejects. */
   exit: Promise<number | null>;
   proc: ChildProcess;
 }
 
 function startDriver(run: string, mode: "full" | "smoke", rigPasswords: { a: string; b: string }): DriverHandle {
-  // Bare -e: docker exec copies the value from OUR environment — never argv.
+  // Bare -e: the value comes from our environment, never argv.
   const proc = spawn(
     "docker",
     [
@@ -400,7 +349,7 @@ function startDriver(run: string, mode: "full" | "smoke", rigPasswords: { a: str
     resolveUrl = res;
     rejectUrl = rej;
   });
-  urlPromise.catch(() => {}); // consumed via race below — never an unhandled rejection
+  urlPromise.catch(() => {});
   let resolveReady!: () => void;
   const readyPromise = new Promise<void>((res) => {
     resolveReady = res;
@@ -428,7 +377,6 @@ function startDriver(run: string, mode: "full" | "smoke", rigPasswords: { a: str
   return { urlPromise, readyPromise, exit, proc };
 }
 
-/** Race a step against the driver dying mid-step (any exit is fatal mid-run). */
 async function unlessDriverExits<T>(driver: DriverHandle, step: Promise<T>): Promise<T> {
   return Promise.race([
     step,
@@ -437,8 +385,6 @@ async function unlessDriverExits<T>(driver: DriverHandle, step: Promise<T>): Pro
     }),
   ]);
 }
-
-// Verdicts
 
 function modalSpeakerId(segs: Segment[]): string {
   const counts = new Map<string, number>();
@@ -480,15 +426,8 @@ function extractJsonAfter(logs: string, marker: string): Record<string, unknown>
 }
 
 /**
- * Identity verdicts, keyed on DEVICES rather than transcribed words.
- *
- * Content matching is kept only as corroboration: whisper renders the short
- * fragments of overlapping speech far too loosely for it to be the primary
- * evidence ("jumping over the-" never matches /jumps over/), and an earlier
- * version of these checks reported FAIL against runs that had in fact
- * attributed every speaker correctly. What the product claims is that
- * distinct DEVICES get distinct stable ids under one display name — so that
- * is what these assert.
+ * Keyed on devices, not words: whisper renders short overlapping fragments too loosely to be the main
+ * evidence.
  */
 function identityVerdicts(segs: Segment[], lane: string, corroborateOver?: Segment[]): Verdict[] {
   const byDevice = new Map<string, Segment[]>();
@@ -502,8 +441,7 @@ function identityVerdicts(segs: Segment[], lane: string, corroborateOver?: Segme
   const labels = devices.map((d) => byDevice.get(d)![0].speaker ?? "");
   const shapesOk = devices.every((d) => SPEAKER_ID_SHAPE.test(d));
   const sameLabel = labels.length >= 2 && labels.every((l) => l !== "" && l === labels[0]);
-  // Corroborate content over the whole transcript when asked: the lane's own
-  // segments are overlap fragments that whisper renders too loosely to match.
+  // Over the whole transcript when asked: the lane's own fragments are too loose to match.
   const text = (corroborateOver ?? segs).map((s) => s.text).join(" ");
 
   return [
@@ -551,22 +489,13 @@ function verdictRun1(segs: Segment[], logs: string): Verdict[] {
 
 function verdictRun2(segs: Segment[], logs: string): Verdict[] {
   const uSegs = segs.filter((s) => /^u\d+$/.test(s.id ?? ""));
-  // The monologue speaker is rig-a; identify it by which device carries the
-  // monologue words rather than by the fox-phrase matcher.
   const aId = modalSpeakerId(uSegs.filter((s) => MONO_WORDS.test(s.text)));
   const lane = extractJsonAfter(logs, "participant-audio {");
   const allText = segs.map((s) => s.text).join(" ");
   const skipMatch = logs.match(/\[transcribe\] (\d+) chunk\(s\) skipped — covered by the participant-audio lane/);
   const skipped = skipMatch ? Number(skipMatch[1]) : 0;
 
-  // Crosstalk: two DEVICES producing utterances within seconds of each other.
-  // Keyed on speakerId, not on transcribed content: whisper renders the short
-  // fragments of overlapping speech too loosely for word matching ("jumping
-  // over the-" never matches /jumps over/), so the first version of this check
-  // reported FAIL against a run that had in fact separated the speakers into
-  // eight correctly attributed utterances. Content matching stays as the
-  // attribution evidence for the SOLO passages, where whisper has a clean run
-  // at a whole sentence.
+  // Two devices heard within seconds of each other. Keyed on speakerId, not on words, for the reason above.
   const byDevice = new Map<string, Segment[]>();
   for (const seg of uSegs) {
     if (!seg.speakerId) continue;
@@ -608,16 +537,14 @@ function verdictRun2(segs: Segment[], logs: string): Verdict[] {
           [...byDevice.entries()].map(([d, l]) => `${d.split("/").pop()}@[${l.map((x) => x.t.toFixed(0)).join(",")}]`).join(" "),
     },
     {
-      // Informational: Meet carries a solo monologue on the bridge, so the
-      // lane usually contributes nothing here. Asserted only if it did.
+      // Meet carries a solo monologue on the bridge, so the lane usually adds nothing here; asserted only if it did.
       name: "participant-audio: any lane monologue segments split at the ~28s cap",
       pass: monoU.length < 2 || (monoGap >= 24 && monoGap <= 32),
       detail: `${monoU.length} lane monologue segment(s)${monoU.length >= 2 ? `, first gap ${monoGap.toFixed(1)}s` : " (carried by the mixed path, as expected)"}`,
     },
     {
-      // unroutableSeconds is EXPECTED to be large: Meet carries solo speech on
-      // the bridge, which must keep poisoning so the mixed path retains those
-      // windows. Assert the things that would mean a genuine fault.
+      // unroutableSeconds is expected to be large: Meet carries solo speech on the bridge, which must keep poisoning
+      // so the mixed path keeps those windows.
       name: "participant-audio: lane healthy (routing, STT, delivery)",
       pass:
         Number(lane?.framesRouted ?? 0) > 0 &&
@@ -630,9 +557,8 @@ function verdictRun2(segs: Segment[], logs: string): Verdict[] {
         `(unroutableSeconds=${lane?.unroutableSeconds}, expected non-zero)`,
     },
     {
-      // THE criterion. Both regressions found (silent-frame rescue,
-      // bridge forgiveness) left every other number looking healthy while the
-      // solo passages vanished from the transcript.
+      // The criterion that matters: solo passages can vanish from the transcript while every other number looks
+      // healthy.
       name: "participant-audio: transcript COMPLETE (nothing lost to a skipped window)",
       pass: A_WORDS.test(allText) && B_WORDS.test(allText) && /rainbow/i.test(allText),
       detail:
@@ -642,8 +568,7 @@ function verdictRun2(segs: Segment[], logs: string): Verdict[] {
         `(${skipped} chunk(s) skipped)`,
     },
     {
-      // Several unresolved sources would mean real participants are unheard;
-      // exactly one is Meet's bridge, which is expected and handled.
+      // Exactly one unresolved source is Meet's bridge; more would mean real participants are not heard.
       name: "participant-audio: only ONE unresolved source carries speech (the bridge)",
       pass:
         Object.values((lane?.dropCensus as Record<string, { loud: number }>) ?? {}).filter((v) => v.loud > 0)
@@ -655,11 +580,8 @@ function verdictRun2(segs: Segment[], logs: string): Verdict[] {
 }
 
 /**
- * Silent solo call, flag ON. No speakers exist (see the driver header), so
- * this proves the Google-side lane PLUMBING: Meet's CSP didn't kill the page
- * tap's localhost WebSocket (bypassCSP), heartbeats pumped for the whole call,
- * the chunk loop skipped windows the silent lane proved covered, and teardown
- * closed clean. The speech-path criteria need real second speakers.
+ * A silent solo call, which proves only the lane's plumbing: the page tap's WebSocket under Meet's CSP,
+ * heartbeats, and a clean teardown.
  */
 function verdictSmoke(segs: Segment[], logs: string): Verdict[] {
   const lane = extractJsonAfter(logs, "participant-audio {");
@@ -692,16 +614,12 @@ function verdictSmoke(segs: Segment[], logs: string): Verdict[] {
   ];
 }
 
-// One run end to end
-
 async function executeRun(
   run: string,
   secret: string,
   googlePassword: string,
   rigPasswords: { a: string; b: string }
 ): Promise<Verdict[]> {
-  // "smoke" = lane plumbing over a silent solo call (flag ON, no speakers);
-  // see the driver header for why no second speaking identity exists yet.
   const participantAudio = run === "run2" || run === "smoke";
   log(`===== ${run} (BOT_PARTICIPANT_AUDIO=${participantAudio ? 1 : 0}) =====`);
   await rm(join(OUT_DIR, `bot-ready-${run}`), { force: true });
@@ -716,8 +634,7 @@ async function executeRun(
   try {
     const meetingUrl = await driver.urlPromise;
     log(`meeting created: ${meetingUrl} — waiting for rig-a to settle in it`);
-    // The bot's account must be ABSENT from the call before dispatch, or its
-    // green room is the account-scoped "Switch here" screen with no Join button.
+    // The bot's account must be absent from the call before dispatch, or its green room only offers "Switch here".
     await unlessDriverExits(driver, driver.readyPromise);
     log("dispatching the canary bot");
 
@@ -748,13 +665,11 @@ async function executeRun(
     if (exitCode !== 0) throw new Error(`puppet driver exited ${exitCode}`);
     log("scenario complete — settling, then ending the call");
 
-    // Final mixed chunk + lane tail, then end the bot via its real API.
     await sleep(15_000);
     await fetch(`${BOT_API}/bots/${botId}`, { method: "DELETE", headers: { "x-bot-secret": secret } });
     endedCleanly = true;
 
-    // Teardown prints the count-only diagnostics line for the deepest enabled
-    // lane — that line existing IS "worker fully unwound".
+    // This line existing is what says the worker fully unwound.
     const marker = participantAudio ? /participant-audio \{/ : /proto-identity \{/;
     await waitForLogLine(marker, 120_000);
     await sleep(5_000);
@@ -771,7 +686,7 @@ async function executeRun(
     if (run === "smoke") return verdictSmoke(segs, logs);
     return run === "run2" ? verdictRun2(segs, logs) : verdictRun1(segs, logs);
   } catch (err) {
-    // Never leave a bot sitting in the meeting behind a failed run.
+    // Never leave a bot in the meeting behind a failed run.
     if (botId && !endedCleanly) {
       await fetch(`${BOT_API}/bots/${botId}`, { method: "DELETE", headers: { "x-bot-secret": secret } }).catch(
         () => {}
@@ -780,8 +695,6 @@ async function executeRun(
     throw err;
   } finally {
     driver.proc.kill("SIGTERM");
-    // Post-mortem forensics no matter how the run ended; the container itself
-    // stays up (docker logs) until the next run replaces it.
     const logs = await docker(["logs", BOT]).catch(() => "");
     if (logs) await writeFile(join(OUT_DIR, `bot-logs-${run}.txt`), logs).catch(() => {});
   }
@@ -820,7 +733,7 @@ async function main(): Promise<void> {
       failedRun = true;
     }
     if (failedRun) {
-      // run2's verdict is only meaningful on a rig run1 already proved.
+      // run2 means something only on a rig run1 already proved.
       if (run !== runs[runs.length - 1]) log("skipping later runs — fix this run first");
       break;
     }

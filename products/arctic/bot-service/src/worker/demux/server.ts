@@ -3,17 +3,10 @@ import { WebSocketServer, type WebSocket } from "ws";
 import { decodeDemuxMessage, type DemuxMessage } from "./frames.js";
 
 /**
- * Per-worker audio ingest for the participant-audio lane. Binds an ephemeral
- * port on 127.0.0.1 only — the Meet page runs in the same container and dials
- * ws://127.0.0.1:<port>/?token=…; nothing off-box can reach it. The token is
- * minted per call by real.ts, so a stale page from a previous call can't feed
- * frames into a new meeting.
- *
- * Handler contract mirrors every other lane: malformed input is counted and
- * dropped, `onMessage` failures are swallowed after a bounded warn — the
- * socket layer must never throw into ws internals or tear down the call.
+ * Bound to 127.0.0.1 only. The token is made per call, so an old page cannot feed frames into a new meeting.
+ * Bad input is counted and dropped; nothing here may throw into ws or end the call.
  */
-export interface DemuxServerCounters {
+interface DemuxServerCounters {
   connections: number;
   rejectedConnections: number;
   messages: number;

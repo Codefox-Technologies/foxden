@@ -10,15 +10,9 @@ const NO_STORE = { "cache-control": "no-store" };
 let verifier: { issuer: string; verify: ReturnType<typeof createCodefoxLogoutVerifier> } | null = null;
 
 /**
- * `POST /api/auth/codefox/backchannel-logout`: Admin saying a browser signed out of the suite (OpenID Connect
- * Back-Channel Logout, amendment S3), the answer the den products' kit gives (`backchannelLogout` in
- * `@codefox/shared/auth/product-auth`). A static segment, so it is served here and not by Auth.js's catch-all
- * beside it, which answered 400 earlier and kept Arctic signed in. Server to server, so no Origin rule and
- * no cookie: the signed logout token is the whole authority.
- *
- * Arctic's sessions are JWTs, so the token's `sid` is listed (`lib/codefox-signout.ts`) and every session carrying
- * it is refused from the next request on. 200 once listed; a token that does not verify gets 400 and changes
- * nothing; a list that cannot be written gets 500, so Admin logs the miss rather than believing it delivered.
+ * OpenID Connect Back-Channel Logout from Admin. The signed logout token is the whole authority, so there is
+ * no Origin rule and no cookie. A list that cannot be written gets 500, so Admin logs the miss rather than
+ * believing it delivered.
  */
 export async function POST(req: Request): Promise<Response> {
   const config = codefoxAuthConfig();

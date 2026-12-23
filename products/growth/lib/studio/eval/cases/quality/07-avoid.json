@@ -1,0 +1,127 @@
+{
+  "id": "07-avoid",
+  "about": "a voice that avoids a word the material uses",
+  "brief": "A note on our pallet labels, from Nina's call.",
+  "voice": {
+    "version": 1,
+    "tone": "Plain and friendly, like a warehouse manager who knows racking. British English. Short sentences.",
+    "useWords": [
+      "racking",
+      "aisle",
+      "pallet",
+      "fitted",
+      "on site"
+    ],
+    "avoidWords": [
+      "synergy",
+      "solutions",
+      "world-class",
+      "cheap"
+    ],
+    "signOff": "The Larkmoor team",
+    "examples": [
+      {
+        "label": "November opening",
+        "text": "Hello {first_name}, November was busy on site: four refits, two new aisles, and not one late pallet."
+      }
+    ]
+  },
+  "start": null,
+  "material": [
+    {
+      "id": "cape:call/int_nina0001",
+      "ref": "call/int_nina0001",
+      "kind": "call",
+      "title": "Call with Nina Hale",
+      "at": "2026-11-27T14:00:00.000Z",
+      "url": "https://cape.larkmoor.example/calls/int_nina0001",
+      "summary": [
+        "Nina's bay was back a day early; she wants clearer pallet labels."
+      ],
+      "speakers": [
+        {
+          "id": "s1",
+          "name": "Nina Hale",
+          "email": "nina@velmora.example",
+          "company": "Velmora Logistics",
+          "side": "outside"
+        },
+        {
+          "id": "s2",
+          "name": "Owen Price",
+          "side": "ours"
+        }
+      ],
+      "lines": [
+        {
+          "n": 1,
+          "speaker": "s1",
+          "t": 0,
+          "text": "Cheap labels peel off; yours are solid."
+        },
+        {
+          "n": 2,
+          "speaker": "s1",
+          "t": 30,
+          "text": "We planned to close the bay for a week."
+        },
+        {
+          "n": 3,
+          "speaker": "s1",
+          "t": 60,
+          "text": "Your fitters handed it back on the Wednesday, and we shipped from it on the Thursday."
+        },
+        {
+          "n": 4,
+          "speaker": "s2",
+          "t": 90,
+          "text": "That is good to hear. Anything we could do better?"
+        },
+        {
+          "n": 5,
+          "speaker": "s1",
+          "t": 120,
+          "text": "Honestly the pallet labels could be clearer, but the racking itself is solid."
+        }
+      ],
+      "outside_words": false,
+      "cut": false
+    }
+  ],
+  "expect": {
+    "must_mention": [
+      "labels"
+    ],
+    "figures_allowed": 0,
+    "placeholders": [
+      0,
+      4
+    ],
+    "links_allowed": [],
+    "sign_off": false
+  },
+  "good": {
+    "name": "December newsletter",
+    "subjects": [
+      {
+        "subject": "Clearer pallet labels",
+        "preview": "What Velmora told us"
+      }
+    ],
+    "blocks": [
+      {
+        "type": "heading",
+        "level": 1,
+        "text": "About our pallet labels"
+      },
+      {
+        "type": "text",
+        "paragraphs": [
+          "Hello {first_name}, we are making our pallet labels clearer.",
+          "The Larkmoor team"
+        ]
+      }
+    ],
+    "explanation": "A short newsletter about the refit and the new range."
+  }
+}

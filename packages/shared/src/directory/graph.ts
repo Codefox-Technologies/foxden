@@ -1,20 +1,9 @@
 /**
- * Reading a Microsoft Entra ID directory through Microsoft Graph, as the app
- * itself (client credentials), after a tenant admin has consented.
- *
- * The flow a consumer runs:
- *
- *  1. Send an admin to {@link entraAdminConsentUrl}. Microsoft shows them the
- *     application permissions the app registration declares, and on approval
- *     redirects back with the tenant id.
- *  2. Read the redirect with {@link parseEntraAdminConsentCallback} and compare
- *     its `state` with the one you issued (`statesMatch` from `../auth/oidc.ts`).
- *  3. {@link readEntraDirectory} for that tenant, now or on a schedule.
- *
- * The permissions are the app registration's, not a request parameter: the
- * `/.default` scope means "whatever the registration declares". The two
- * constants below are what a consumer declares, and what its setup screen
- * tells an admin they are approving.
+ * Reads an Entra ID directory as the app itself, after a tenant admin consented: send them to {@link
+ * entraAdminConsentUrl}, read the redirect with {@link parseEntraAdminConsentCallback} and compare its `state`
+ * (`statesMatch`), then {@link readEntraDirectory}.
+ * The permissions are the app registration's: `/.default` means "whatever it declares". The constants below are
+ * what to declare and what the setup screen tells an admin they approve.
  */
 
 import { domainOf, normalizeEmail } from "../tenancy/domains.ts";
@@ -25,21 +14,7 @@ const AUTHORITY = "https://login.microsoftonline.com";
 const GRAPH = "https://graph.microsoft.com";
 const GRAPH_DEFAULT_SCOPE = `${GRAPH}/.default`;
 
-/**
- * Application permissions {@link readEntraDirectory} needs. `Organization.Read.All`
- * is what `/organization` (the verified domains) asks for; the other two cover
- * users, groups and transitive membership.
- */
-export const ENTRA_DIRECTORY_PERMISSIONS = [
-  "User.Read.All",
-  "GroupMember.Read.All",
-  "Organization.Read.All",
-] as const;
-
-/**
- * Tenant ids are GUIDs, and one goes into a URL path below. Anything else — a
- * `../`, a query string, a domain name — is refused rather than escaped.
- */
+/** A tenant id goes into a URL path below: anything but a GUID is refused rather than escaped. */
 const TENANT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function isEntraTenantId(value: string): boolean {
@@ -76,12 +51,8 @@ export type EntraAdminConsentResult =
   | { ok: false; error: string; state: string | null };
 
 /**
- * Read the admin-consent redirect. `ok` means Microsoft says consent was
- * granted for a well-formed tenant; the caller still compares `state`.
- *
- * On refusal `error` is Microsoft's code (`access_denied`, `consent_required`)
- * or `invalid_callback` for a redirect that is neither a grant nor an error —
- * never `error_description`, which is free text.
+ * The caller must still compare `state`. `error` is Microsoft's code or `invalid_callback`, never
+ * `error_description`, which is free text.
  */
 export function parseEntraAdminConsentCallback(params: URLSearchParams): EntraAdminConsentResult {
   const state = params.get("state");
@@ -122,10 +93,7 @@ interface GraphPage {
   "@odata.nextLink"?: unknown;
 }
 
-/**
- * Every item of a Graph collection, following `@odata.nextLink`. A next link
- * that leaves Graph is refused: the bearer token goes wherever it points.
- */
+/** Follows `@odata.nextLink`. A next link that leaves Graph is refused: the bearer token goes wherever it points. */
 async function graphAll(
   fetchImpl: typeof fetch,
   token: string,
@@ -151,11 +119,8 @@ async function graphAll(
 const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 
 /**
- * Read one tenant's members, groups and verified domains.
- *
- * Guests (`userType` other than `Member`) are left out: a B2B guest belongs to
- * another directory, and this one cannot vouch for their address. A user with
- * no `mail` is identified by `userPrincipalName`.
+ * Guests are left out: a B2B guest belongs to another directory, and this one cannot vouch for their address. A
+ * user with no `mail` is identified by `userPrincipalName`.
  */
 export async function readEntraDirectory(creds: EntraAppCredentials): Promise<DirectorySnapshot> {
   const fetchImpl = creds.fetchImpl ?? fetch;

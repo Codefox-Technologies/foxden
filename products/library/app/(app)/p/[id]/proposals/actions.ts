@@ -11,17 +11,13 @@ import type { CommentState } from "@/app/(app)/p/[id]/comments/actions";
 import { startReviewThread } from "@/lib/proposals/threads";
 import { saveDraft, startSuggesting, withdrawProposal } from "@/lib/proposals/write";
 
-/**
- * Suggest mode's and the review's writes (design §6.7), each asking for its person itself.
- * lib/proposals decides every right again under the page's lock: these only carry what the screen sent.
- */
+/** Each action asks for its person itself; lib/proposals decides every right again under the page's lock. */
 
 const actorOf = (user: User) => ({ id: user.id, kind: user.kind });
 const whole = (n: unknown) => typeof n === "number" && Number.isInteger(n) && n >= 1;
 
 export type StartState = ActionState<{ proposalId?: string | null; baseVersion?: number; markdown?: string }>;
 
-/** Entering suggest mode: the person's draft, or the version a new one starts from. */
 export async function startSuggestingAction(pageId: string): Promise<StartState> {
   try {
     const user = await requireActionUser();
@@ -64,14 +60,12 @@ function decisionsOf(raw: unknown): Decision[] {
   });
 }
 
-/** Accepts or turns down changes, each by the hash the reviewer was shown. */
 export async function decideChangesAction(pageId: string, proposalId: string, raw: unknown): Promise<DecideState> {
   try {
     const user = await requireActionUser();
     const r = await decideChanges({ actor: actorOf(user), organisationId: user.organisationId, proposalId: String(proposalId), decisions: decisionsOf(raw) }, getDb());
     revalidatePath(`/p/${pageId}`, "layout");
     if (r.ok) {
-      // What the decision did, as accepting says it: a version made, or a change turned down (nothing to make).
       const notice = r.replayed ? "That was already decided." : r.version !== null ? `Accepted into version ${r.version}.` : "Turned down.";
       return { ok: true, version: r.version, notice };
     }
@@ -82,7 +76,6 @@ export async function decideChangesAction(pageId: string, proposalId: string, ra
   }
 }
 
-/** Turns down every change still waiting: the whole suggestion. */
 export async function rejectProposalAction(pageId: string, proposalId: string): Promise<ActionState> {
   try {
     const user = await requireActionUser();
@@ -94,7 +87,6 @@ export async function rejectProposalAction(pageId: string, proposalId: string): 
   }
 }
 
-/** Its proposer takes it back. */
 export async function withdrawProposalAction(pageId: string, proposalId: string): Promise<ActionState> {
   try {
     const user = await requireActionUser();
@@ -107,8 +99,8 @@ export async function withdrawProposalAction(pageId: string, proposalId: string)
 }
 
 /**
- * Starts a review thread on a change (`change`), or on the suggestion as a whole (null): one of comments'
- * threads, so its replies, resolve and mentions are comments' own actions (app/(app)/p/[id]/comments/actions.ts).
+ * On one change, or on the whole suggestion (null). Replies, resolve and mentions are the comments' own
+ * actions.
  */
 export async function startReviewThreadAction(input: { pageId: unknown; proposalId: unknown; change: unknown; body: unknown; idempotencyKey: unknown }): Promise<CommentState> {
   try {

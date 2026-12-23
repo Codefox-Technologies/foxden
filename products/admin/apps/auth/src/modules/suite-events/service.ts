@@ -1,11 +1,10 @@
-import { and, asc, desc, eq, gte, inArray, lt, lte, max, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lt, lte, sql } from "drizzle-orm";
 import { newId } from "@/common/ids";
 import { CURRENT_KEY_VERSION, decryptSecret, encryptSecret, generateToken } from "@/common/crypto";
 import type { Db, DbOrTx } from "@/db/client";
 import { eventDeliveries, eventSubscriptions, suiteEvents } from "@/db/schema";
 import { writeAudit } from "@/modules/audit/service";
 import {
-  SUITE_EVENT_PRODUCTS,
   SUITE_EVENT_TYPES,
   eventMatchesSubscription,
   type SuiteEvent,
@@ -24,30 +23,26 @@ import { env } from "@/config/env";
 import { noteDeliveryGaveUp, noteDeliveryOk } from "@/modules/notifications/writers";
 
 /**
- * The suite event router: receive product events, keep them briefly, deliver them to the
- * subscriptions an operator configured. Admin is never on a product's request path; the
- * products push here from their own outbox and keep it if this service is down.
- *
- * `ingestSuiteEvents` stores a batch and, in the same transaction, makes one
- * `event_deliveries` row per matching enabled subscription. `deliverDue` claims due rows
- * (FOR UPDATE SKIP LOCKED, advancing `next_attempt_at` in the claim, so two processes never
- * send one twice and a crash mid-send is a retry, not a loss) and sends them through the
- * shared SSRF-guarded signed POST.
+ * The products push here from their own outbox and keep it if this service is down. `ingestSuiteEvents` stores
+ * a batch and its `event_deliveries` rows in one transaction. `deliverDue` claims due rows FOR UPDATE SKIP
+ * LOCKED and advances `next_attempt_at` in the claim, so two processes never send one twice and a crash
+ * mid-send is a retry.
  */
 
-/** Events are a router's queue, not an archive. */
+/** A router's queue, not an archive. */
 export const EVENT_RETENTION_DAYS = 7;
-/** Rows claimed per tick. */
-export const DELIVERY_BATCH = 25;
+const DELIVERY_BATCH = 25;
 /** A claimed row that is never settled (the process died mid-send) is due again after this. */
 const CLAIM_LEASE_MS = 60_000;
 
 export class SubscriptionRefused extends Error {
+  readonly code: "bad_url" | "bad_types" | "bad_name" | "not_found" | "too_many";
   constructor(
-    readonly code: "bad_url" | "bad_types" | "bad_name" | "not_found" | "too_many",
+    code: "bad_url" | "bad_types" | "bad_name" | "not_found" | "too_many",
     message: string,
   ) {
     super(message);
+    this.code = code;
   }
 }
 
@@ -74,7 +69,7 @@ export async function ingestSuiteEvents(db: Db, events: SuiteEvent[]) {
       const subs = await tx.select().from(eventSubscriptions).where(eq(eventSubscriptions.enabled, true));
       const values = inserted.flatMap((ev) =>
         subs
-          // A product's own row (0042) gets exactly the types it asked for: its empty list is nothing, never everything.
+          // A product's own row gets exactly the types it asked for: its empty list is nothing, never everything.
           .filter((s) => (s.app ? s.types.includes(ev.type) : eventMatchesSubscription({ type: ev.type as SuiteEvent["type"] }, s)))
           .map((s) => ({ id: newId("edl"), subscriptionId: s.id, suiteEventId: ev.id })),
       );
@@ -87,9 +82,9 @@ export async function ingestSuiteEvents(db: Db, events: SuiteEvent[]) {
   });
 }
 
-export const MAX_SUBSCRIPTIONS = 50;
+const MAX_SUBSCRIPTIONS = 50;
 
-export interface SubscriptionView {
+interface SubscriptionView {
   id: string;
   name: string;
   url: string;
@@ -115,15 +110,12 @@ export async function listSubscriptions(db: DbOrTx): Promise<SubscriptionView[]>
   return rows.map(view);
 }
 
-/**
- * The private hosts the operator allowed (`SUITE_EVENTS_PRIVATE_TARGETS`), or none. Off while unset; the env
- * schema refuses a malformed list at boot, so a problem here (read outside it) also means none.
- */
+/** None while `SUITE_EVENTS_PRIVATE_TARGETS` is unset or malformed. */
 export function privateTargetsFromEnv(): PrivateTargets | undefined {
   return parsePrivateTargets(env().SUITE_EVENTS_PRIVATE_TARGETS).targets ?? undefined;
 }
 
-/** Checked now so a typo is refused where the operator is looking; checked again at every send. */
+/** So a typo is refused where the operator is looking; checked again at every send. */
 async function vetUrl(url: string, lookup?: LookupFn, privateTargets?: PrivateTargets): Promise<void> {
   let parsed: URL;
   try {
@@ -150,16 +142,15 @@ async function vetUrl(url: string, lookup?: LookupFn, privateTargets?: PrivateTa
   }
 }
 
-export interface CreateSubscriptionInput {
+interface CreateSubscriptionInput {
   name: string;
   url: string;
   /** Empty or omitted: every type. */
   types?: string[];
-  /** Operator-supplied signing secret (16+ chars). Omitted: one is generated and returned once. */
+  /** 16 characters or more. Omitted: one is generated and returned once. */
   secret?: string;
   actorIdentityId: string;
   lookup?: LookupFn;
-  /** Default: the operator's `SUITE_EVENTS_PRIVATE_TARGETS`. */
   privateTargets?: PrivateTargets;
 }
 
@@ -212,12 +203,9 @@ export async function createSubscription(
 }
 
 /**
- * A suite product's own subscription (H11, 0042), as its signed ask set it: exactly `types`, delivered to `url` (the
- * product's origin as this console resolves it, plus its receiving path; never an address from the ask) and signed
- * with `deliverySecret`. No types removes it, unless an operator paused it. **An operator's pause holds:** a paused row
- * is never deleted or switched back on by an ask (asking for no types keeps it, paused, with none), so a product that
- * switches every moment off and one back on cannot resume what the operator stopped. Its empty list delivers nothing
- * (`ingestSuiteEvents`). Answers what is delivered now.
+ * `url` is the product's origin as this console resolves it, never an address from the ask. No types removes
+ * the row. **An operator's pause holds:** a paused row is never deleted or switched back on by an ask, so a
+ * product cannot resume what the operator stopped. Answers what is delivered now.
  */
 export async function setAppSubscription(
   db: Db,
@@ -244,7 +232,7 @@ export async function setAppSubscription(
     const secret = { secretEncrypted: encryptSecret(input.deliverySecret, "event_subscription"), secretVersion: CURRENT_KEY_VERSION };
     if (held) {
       const same = held.url === input.url && JSON.stringify([...held.types].sort()) === JSON.stringify([...types].sort());
-      // The secret is written every time: the product's hourly ask is how a rotated feed secret reaches its deliveries.
+      // Written every time: the product's hourly ask is how a rotated feed secret reaches its deliveries.
       await tx.update(eventSubscriptions).set({ url: input.url, types, ...secret }).where(eq(eventSubscriptions.id, held.id));
       if (!same) await writeAudit(tx, { actorIdentityId: null, action: "event_subscription.app_set", entityType: "event_subscription", entityId: held.id, before: { types: held.types }, after: { app: input.app, host: new URL(input.url).host, types } });
       return { types, enabled: held.enabled };
@@ -257,10 +245,9 @@ export async function setAppSubscription(
 }
 
 /**
- * Where a suite product's own subscription may be delivered: its own origin's host, which the operator named by
- * setting the product's origin, beside whatever private hosts they listed. A product on the same box is often a
- * private address (an internal name, plain http) that an outside agent's URL may never be. Link-local and metadata
- * addresses stay refused whatever this says (`parsePrivateTargets`).
+ * Its own origin's host, beside whatever private hosts the operator listed: a product on the same box is often
+ * a private address that an outside agent's URL may never be. Link-local and metadata addresses stay refused
+ * (`parsePrivateTargets`).
  */
 function appTargets(url: string): PrivateTargets | undefined {
   const host = new URL(url).hostname;
@@ -305,12 +292,10 @@ export interface DeliverOptions {
   now?: () => Date;
   lookup?: LookupFn;
   allowPrivate?: boolean;
-  /** Default: the operator's `SUITE_EVENTS_PRIVATE_TARGETS`. */
   privateTargets?: PrivateTargets;
   batch?: number;
 }
 
-/** Claim and send what is due. Returns how many attempts were made. */
 export async function deliverDue(db: Db, opts: DeliverOptions = {}): Promise<{ attempted: number; delivered: number }> {
   const now = opts.now ?? (() => new Date());
   const claimed = await db.transaction(async (tx) => {
@@ -341,7 +326,6 @@ export async function deliverDue(db: Db, opts: DeliverOptions = {}): Promise<{ a
   const privateTargets = opts.privateTargets ?? privateTargetsFromEnv();
   let delivered = 0;
   for (const { delivery, sub, event } of rows) {
-    // Disabled since it was queued: drop it quietly, as Corsac's webhooks do.
     if (!sub.enabled) {
       await db.update(eventDeliveries).set({ status: "dead", lastError: "subscription disabled" }).where(eq(eventDeliveries.id, delivery.id));
       continue;
@@ -352,7 +336,7 @@ export async function deliverDue(db: Db, opts: DeliverOptions = {}): Promise<{ a
       event: event.event,
       lookup: opts.lookup,
       allowPrivate: opts.allowPrivate,
-      // A suite product's own row may reach the product's own origin, as the operator named it (H11).
+      // A suite product's own row may reach the product's own origin.
       privateTargets: sub.app ? (opts.privateTargets ?? appTargets(sub.url)) : privateTargets,
       now: now(),
     });
@@ -375,54 +359,31 @@ export async function deliverDue(db: Db, opts: DeliverOptions = {}): Promise<{ a
           : { attempts, lastStatus: result.status, lastError: result.error, nextAttemptAt: new Date(now().getTime() + delay) },
       )
       .where(eq(eventDeliveries.id, delivery.id));
-    // The console's bell: told once when this endpoint starts failing for good, again only after it recovers.
+    // Told once when this endpoint starts failing for good, again only after it recovers.
     if (delay === null) await noteDeliveryGaveUp(db, sub.id, attempts);
   }
   return { attempted: rows.length, delivered };
 }
 
-/** Drop events (and, by cascade, their delivery rows) past retention. */
 export async function purgeSuiteEvents(db: Db, now: Date = new Date()): Promise<number> {
   const cutoff = new Date(now.getTime() - EVENT_RETENTION_DAYS * 86_400_000);
   const gone = await db.delete(suiteEvents).where(lt(suiteEvents.receivedAt, cutoff)).returning({ id: suiteEvents.id });
   return gone.length;
 }
 
-export async function recentDeliveries(db: DbOrTx, limit = 100, subscriptionId?: string) {
-  return db
-    .select({
-      id: eventDeliveries.id,
+export async function lastDeliveries(db: DbOrTx) {
+  const rows = await db
+    .selectDistinctOn([eventDeliveries.subscriptionId], {
       subscriptionId: eventDeliveries.subscriptionId,
-      subscriptionName: eventSubscriptions.name,
       type: suiteEvents.type,
-      product: suiteEvents.product,
-      eventId: suiteEvents.eventId,
       status: eventDeliveries.status,
       attempts: eventDeliveries.attempts,
       lastStatus: eventDeliveries.lastStatus,
       lastError: eventDeliveries.lastError,
-      nextAttemptAt: eventDeliveries.nextAttemptAt,
-      deliveredAt: eventDeliveries.deliveredAt,
-      createdAt: eventDeliveries.createdAt,
+      at: sql<Date>`coalesce(${eventDeliveries.deliveredAt}, ${eventDeliveries.createdAt})`.mapWith(eventDeliveries.createdAt),
     })
     .from(eventDeliveries)
-    .innerJoin(eventSubscriptions, eq(eventSubscriptions.id, eventDeliveries.subscriptionId))
     .innerJoin(suiteEvents, eq(suiteEvents.id, eventDeliveries.suiteEventId))
-    .where(subscriptionId ? eq(eventDeliveries.subscriptionId, subscriptionId) : undefined)
-    .orderBy(desc(eventDeliveries.createdAt))
-    .limit(Math.min(limit, 500));
-}
-
-/** Events received per product in the last day: the console's "is each product sending" line. */
-export async function receivedLastDay(db: DbOrTx, now: Date = new Date()) {
-  const since = new Date(now.getTime() - 86_400_000);
-  const rows = await db
-    .select({ product: suiteEvents.product, count: sql<number>`count(*)::int`, last: max(suiteEvents.receivedAt) })
-    .from(suiteEvents)
-    .where(gte(suiteEvents.receivedAt, since))
-    .groupBy(suiteEvents.product);
-  return Object.keys(SUITE_EVENT_PRODUCTS).map((product) => {
-    const r = rows.find((x) => x.product === product);
-    return { product, count: r?.count ?? 0, last: r?.last ?? null };
-  });
+    .orderBy(eventDeliveries.subscriptionId, desc(eventDeliveries.createdAt));
+  return new Map(rows.map((row) => [row.subscriptionId, row]));
 }

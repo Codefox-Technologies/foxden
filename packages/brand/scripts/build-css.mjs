@@ -1,4 +1,3 @@
-// packages/brand/scripts/build-css.mjs
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,20 +20,13 @@ css += '}\n';
 mkdirSync(join(root, 'dist'), { recursive: true });
 writeFileSync(join(root, 'dist/core.css'), css);
 
-// --brand-accent-fill is what a primary button is filled with under white
-// text (DESIGN.md, founder ruling). It is the light accent for a
-// product whose accent holds white at AA, and a gated darker cut of it for
-// one whose does not — Corsac (3.32:1; Fennec's sand was the other, 3.19:1,
-// until its indigo, which holds white at 6.00:1). Emitted per
-// product rather than derived in CSS because "which cut" is a ruling, not a
-// formula; tests/contrast.test.mjs re-measures every one of them.
-//
-// A product with a `theme` (Fennec only, Dorian's palette) also
-// gets its own neutrals, status colours, categorical tags and chart steps, as
-// `--brand-<id>-<key>-<light|dark>` (nested keys and array indexes joined by
-// dashes: `--brand-fennec-tag-blue-bg-light`, `--brand-fennec-chart-1-dark`).
-// The product maps them onto the chassis roles in its own stylesheet; no
-// other product's overlay changes.
+// --brand-accent-fill is what a primary button is filled with under white text: the light accent where it holds
+// white at AA, else a gated darker cut (Corsac, 3.32:1). Emitted per product rather than derived in CSS because
+// "which cut" is a ruling, not a formula; tests/contrast.test.mjs re-measures every one.
+// A product with a `theme` (Fennec only) also gets its own neutrals, status colours, tags and chart steps, as
+// `--brand-<id>-<key>-<light|dark>` (nested keys and array indexes joined by dashes:
+// `--brand-fennec-tag-blue-bg-light`, `--brand-fennec-chart-1-dark`), which it maps onto the chassis roles in its
+// own stylesheet.
 const themeVars = (id, theme) => {
   let out = '';
   const walk = (path, v, mode) => {
@@ -50,20 +42,12 @@ for (const p of products.filter(p => p.accent)) {
     HEADER + `:root {\n  --brand-accent: ${p.accent.light};\n  --brand-accent-dark: ${p.accent.dark};\n  --brand-accent-ink: ${p.accent.ink};\n  --brand-accent-fill: ${p.accent.fill};\n${p.theme ? themeVars(p.id, p.theme) : ''}}\n`);
 }
 
-// The den canon v9 (locked), opt-in and
-// apart: everything above is written exactly as before, and the v9 values go
-// to dist/v9/ as --brand-v9-* custom properties, which nothing reads until a
-// product imports css/den-v9.css and sets data-den="v9" on <html>.
-//
-// Names are the token keys in kebab case, digits split off too
-// (`accentSoft2` is `--brand-v9-accent-soft-2`, `railInk2` is
-// `--brand-v9-rail-ink-2`), nested keys and 1-based array indexes joined by
-// dashes (`--brand-v9-person-azure-ink`, `--brand-v9-series-1`).
-//
-// A product's file answers to `:root` (a product imports its own file only)
-// and to `[data-product="<id>"]`, so a page that loads all seven (the
-// showroom) wears whichever one the element names; `:root[data-product]`
-// outranks the other files' bare `:root` whatever order they load in.
+// The den canon v9, opt-in: its values go to dist/v9/ as --brand-v9-* custom properties, which nothing reads until
+// a product imports css/den-v9.css and sets data-den="v9" on <html>.
+// Names are the token keys in kebab case, digits split off too (`accentSoft2` is `--brand-v9-accent-soft-2`),
+// nested keys and 1-based array indexes joined by dashes (`--brand-v9-person-azure-ink`, `--brand-v9-series-1`). A
+// product's file answers to `:root` and to `[data-product="<id>"]`, so a page that loads them all wears whichever
+// one the element names; `:root[data-product]` outranks the other files' bare `:root` whatever order they load in.
 const v9Kebab = s => s.replace(/([A-Z])/g, '-$1').replace(/(\d+)/g, '-$1').toLowerCase();
 const v9Vars = (value) => {
   let out = '';

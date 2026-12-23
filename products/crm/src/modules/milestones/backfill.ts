@@ -30,72 +30,26 @@ import { dealSteps } from "./pipeline-steps";
 import { LEGACY_DISCOVERY_KEY, STAGE_KEY } from "@/modules/leads/stage-roles";
 
 /**
- * Building the milestone log from what Fennec already holds (Bastian's PRD of
- * 5 October, section 5, "Building the log from existing data"). The log's
- * writers only see what happens after it shipped; this replays what came
- * before, in the order it happened, through the same milestones service, so
- * the fill-ins, the cycles and "never sat from a conversion" are the log's own.
- *
- * What it reads, and what each proves:
- *  - audit entries (they survive deletes): a lead's stage moves and the
- *    "Was the earlier move a mistake?" answers on them, conversions (including
- *    a person attached to an opportunity), an opportunity's stage moves;
- *  - the opening stage of an opportunity, and opportunities made by hand;
- *  - calls (outbound and not wrong_number: outreach attempted; connected, as
- *    `isConnectedCall` defines it: contacted) and emails sent from Fennec
- *    (analytics_events): outreach attempted;
- *  - paper (deal_papers): its kind's sent and signed steps, where its
- *    pipeline lists them (`paperSteps`);
- *  - the calendar's discovery meetings and Arctic's recordings, which seed the
- *    Meetings box through `recordDiscoveryBooking`. A recording proves Sat only
- *    when the lead's own person is heard on it: Arctic files a recording on
- *    every invited person's timeline, joined or not. A past meeting with no
- *    such recording is Not recorded, one still to come is Upcoming;
- *  - a sat click (a move into Discovery sat by a person) or, for a lead with
- *    no such move, its discovery_completed_at stamp: never Sat by itself (rule
- *    4), it marks the lead's last past meeting before it Sat (else one of
- *    another lead of the same person), or a new meeting at that moment when
- *    there is none.
- * qualified_at, won_at and lost_at date the same moments as the audit entries
- * above, and sow_signed_at and disqualified_at prove no step, so none of them
- * writes a row of its own. A lead deleted since still counts for the company
- * of the person the delete's audit row names (rule 2: its rows outlive it with
- * the link emptied): its moves are written there, and a sat click of it goes to
- * the person's lead that is left. One whose company is gone, or whose sat has
- * no lead left to hold its meeting, one flagged a test (rule 7: deleting it
- * voided its rows), and an opportunity deleted since, are listed with the
- * furthest stage they reached, for a person to decide.
- *
- * Every row is written as of the moment it happened (`asOf`), so its cycle
- * comes from what was known then and not from today's statuses, and with the
- * owner of its lead or opportunity then, read off the assignments' audit rows.
- * The rows written live since the log shipped, in the companies the build
- * writes to, are worked out again the same way (`renumberLive`) and listed
- * where their cycle moved.
- *
- * Every row carries its real proof (the audit id, the call, the meeting, the
- * paper), so a later "Yes, it was a mistake", a meeting's outcome changed in
- * the Meetings box or an admin's void work on these rows as on live ones, and
- * a second run writes nothing twice. One `milestone.backfilled` audit row per
- * run names every row and meeting it wrote: that is what `--replace-backfill`
- * reads. A void a person approved (`Corrections`) is applied right after the
- * move it names, so what follows is replayed as a live "Yes" would have left
- * the log.
+ * Replays what happened before the log existed, in order, through the milestones service, so the fill-ins,
+ * cycles and voids are the log's own. Every row carries its real proof and is written as of its moment
+ * (`asOf`), with the owner then, so a second run writes nothing twice and later voids work on these rows
+ * as on live ones. A recording proves Sat only when the lead's own person is heard on it, because Arctic
+ * files it on every invited person's timeline. A sat click alone never proves Sat: it marks the lead's
+ * last past meeting before it, or a new meeting at that moment. A deleted lead counts for the company its
+ * audit row names; one that was a test never counts. One `milestone.backfilled` audit row per run names
+ * every row and meeting it wrote, which is what `--replace-backfill` reads. An approved void is applied
+ * right after the move it names.
  */
 
-/** A refusal written for whoever runs the build; the script prints it as it is. */
 class BackfillError extends Error {}
 
-/** Why a row stopped counting when an approved correction voided the move that proved it. */
-export const CORRECTED = "An approved correction to the backfill: the move was a mistake.";
-/** Why a row an earlier backfill run wrote stopped counting under --replace-backfill. */
-export const REPLACED = "Replaced by a later backfill run.";
+const CORRECTED = "An approved correction to the backfill: the move was a mistake.";
+const REPLACED = "Replaced by a later backfill run.";
 
 const when = z.string().refine((s) => parseBusinessInstant(s, "start") !== undefined, {
   message: "must be a date (2026-05-12) or a time (2026-05-12T10:00 on the business clock, or with its offset)",
 });
-// A move is matched to the second, and a time with no offset would be read on
-// the business clock to the minute only.
+// Matched to the second, and a time with no offset would be read on the business clock to the minute only.
 const moveAt = when.refine((s) => /(z|[+-]\d{2}:?\d{2})$/i.test(s.trim()), {
   message: "needs its offset, as the stage history gives it (for example 2026-05-12T10:41:22+04:00)",
 });
@@ -132,10 +86,8 @@ const correctionsShape = z
   })
   .strict();
 
-/** The corrections file, as `scripts/build-milestone-log.ts` documents it. */
 type Corrections = z.infer<typeof correctionsShape>;
 
-/** Read a corrections file's JSON, or refuse it saying what is wrong where. */
 export function parseCorrections(raw: unknown): Corrections {
   const parsed = correctionsShape.safeParse(raw ?? {});
   if (!parsed.success) {
@@ -149,14 +101,10 @@ export function parseCorrections(raw: unknown): Corrections {
 }
 
 /**
- * Whether the person is heard on a recording: a speaker of its transcript
- * ("Name: what they said", one line each, as Arctic sends it) carries their
- * first and last name, or is their first name alone.
- * ponytail: names, not identities. A client who shares a rep's first name and
- * is labelled by it alone reads as heard; the recording is then listed with
- * the rest of the lead's meetings for a person to correct.
+ * A speaker of its transcript carries their first and last name, or is their first name alone. Names, not
+ * identities: a client who shares a rep's first name reads as heard.
  */
-export function heardOn(transcript: string | null, person: { firstName: string | null; lastName: string | null }): boolean {
+function heardOn(transcript: string | null, person: { firstName: string | null; lastName: string | null }): boolean {
   // Accents folded: "José" in Fennec is "Jose" on the call, in either Unicode form.
   const words = (s: string | null) =>
     (s ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().split(/[^\p{L}\p{N}']+/u).filter(Boolean);
@@ -177,7 +125,6 @@ interface BackfillMeeting {
   meetingId: string;
   scheduledAt: Date;
   outcome: string;
-  /** What the meeting came from. */
   from: "calendar" | "recording" | "meetings box" | "sat click" | "correction";
   recordingId: string | null;
   created: boolean;
@@ -185,7 +132,7 @@ interface BackfillMeeting {
 
 interface BackfillReport {
   runId: string;
-  /** Every company the run wrote to, with its log as it then stands. */
+  /** With its log as it then stands. */
   companies: Array<{
     key: string;
     name: string;
@@ -201,19 +148,17 @@ interface BackfillReport {
   };
   recordingsWithoutClient: Array<{ leadId: string; recordingId: string; at: Date; title: string | null }>;
   duplicateCompanies: Array<{ a: { id: string; name: string }; b: { id: string; name: string } }>;
-  /** One person with several leads, or same-named people at one company (PRD section 8 item 4). */
+  /** One person with several leads, or same-named people at one company. */
   duplicatePeople: Array<{ why: "one person" | "same name"; name: string; contactIds: string[]; emails: string[]; leadIds: string[] }>;
-  /** Companies that already had rows where this run writes: an --apply refuses them without --replace-backfill. */
   refused: string[];
-  /** Rows written live (by no run) in the companies this run writes to whose cycle the history moved. */
+  /** Rows written live, by no run, whose cycle the history moved. */
   renumbered: Array<{ key: string; id: string; step: string; at: Date; from: number; to: number }>;
   replaced: number;
-  /** Meetings earlier runs made that nothing derives any more (under --replace-backfill): removed. */
+  /** Under --replace-backfill. */
   removedMeetings: string[];
   /**
-   * Leads and opportunities deleted since, whose moves the log cannot hold: a
-   * lead whose company is gone or whose sat click has no lead left to hold its
-   * meeting, a lead flagged a test (`test`, never counted), and any opportunity.
+   * A lead whose company is gone or whose sat click has no lead left to hold its meeting, a lead flagged a
+   * test (`test`, never counted), and any opportunity.
    */
   skipped: Array<{
     kind: "lead" | "deal";
@@ -230,22 +175,21 @@ interface BackfillReport {
 
 interface BackfillInput {
   corrections: Corrections;
-  /** Void the rows earlier runs wrote, and write them again, over companies already in the log. */
+  /** Void the rows earlier runs wrote, and write them again. */
   replace?: boolean;
-  /** Only these companies (ids, or a lead's id while it has no company). Everything when empty. */
+  /** Ids, or a lead's id while it has no company. Everything when empty. */
   companies?: readonly string[];
 }
 
 const list = (ids: readonly string[]): SQL => (ids.length ? sql.join(ids.map((id) => sql`${id}`), sql`, `) : sql`NULL`);
 const date = (v: Date | string | null | undefined): Date | null => (v == null ? null : new Date(v));
 const ids = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
-/** A move into the pre-split Discovery stage (earlier) was a booking. */
+/** The old single Discovery stage: a move into it was a booking. */
 const leadStage = (s: string | null) => (s === LEGACY_DISCOVERY_KEY ? STAGE_KEY.meeting_booked : (s ?? ""));
 const leadRank = (s: string) => (LEAD_WORKING_STAGES as readonly string[]).indexOf(s);
 /** The prefix both the calendar sync and the Arctic webhook put on a meeting's title. */
 const meetingTitle = (t: string | null) => t?.replace(/^Meeting \u2014 /, "") ?? null;
 
-/** The leads and opportunities whose rows count for these companies. */
 async function scopeOf(tx: DbOrTx, keys: readonly string[]) {
   const leadRows = await tx.execute<{ id: string }>(sql`
     SELECT l.id FROM leads l LEFT JOIN contacts c ON c.id = l.contact_id
@@ -258,7 +202,7 @@ async function scopeOf(tx: DbOrTx, keys: readonly string[]) {
   return { keys: [...keys], leads: new Set(leadIds), deals: new Set(dealRows.map((r) => r.id)) };
 }
 
-/** Each void in the corrections, as the audit row of the move it names. Refuses one that names none, or several. */
+/** Refuses a void that names no move, or several. */
 async function resolveVoids(tx: DbOrTx, voids: Corrections["voids"]) {
   const out: Array<{ entry: string; auditId: string }> = [];
   for (const v of voids) {
@@ -267,8 +211,8 @@ async function resolveVoids(tx: DbOrTx, voids: Corrections["voids"]) {
     if ("audit" in v) {
       rows = [...(await tx.execute<{ id: string }>(sql`SELECT id FROM audit_events WHERE id = ${v.audit}`))];
     } else {
-      // To the second: the times a person reads off the stage history are the
-      // timeline's, a few milliseconds from the audit row's own.
+      // To the second: the times a person reads off the stage history are a few milliseconds from the audit
+      // row's own.
       const at = parseBusinessInstant(v.at, "start")!.toISOString();
       const near = sql`abs(extract(epoch FROM a.created_at - ${at}::timestamptz)) < 1`;
       rows = [
@@ -298,10 +242,7 @@ async function resolveVoids(tx: DbOrTx, voids: Corrections["voids"]) {
   return out;
 }
 
-/**
- * The person and company a deleted lead's audit row names, where they still
- * exist, and whether the lead was flagged a test (an opportunity's: none).
- */
+/** Where they still exist, and whether the lead was flagged a test. */
 function goneFacts(tx: DbOrTx, goneIds: readonly string[]) {
   return tx.execute<{
     id: string;
@@ -338,11 +279,7 @@ interface Candidate {
   created?: boolean;
 }
 
-/**
- * Build the log, seed the Meetings box and apply the corrections inside `tx`,
- * and report what the log then holds. Writes; `runBackfill` decides whether
- * that is kept.
- */
+/** Runs inside `tx` and writes; `runBackfill` decides whether that is kept. */
 async function buildMilestoneLog(tx: DbOrTx, input: BackfillInput, now = new Date()): Promise<BackfillReport> {
   const runId = newId("bkf");
   const fix = input.corrections;
@@ -367,12 +304,9 @@ async function buildMilestoneLog(tx: DbOrTx, input: BackfillInput, now = new Dat
     test.push({ kind, id, changed });
   }
 
-  // --replace-backfill: what earlier runs wrote stops counting, and its proof
-  // reference is marked, so the same proof can be written again below. A row
-  // with a filled-in row a person voided since is kept as it is, with what it
-  // filled in, so the same proof finds it and the void stands. The meetings
-  // they made, unless a person has decided one since, are decided again from
-  // the sources and corrections as they are now.
+  // --replace-backfill: what earlier runs wrote stops counting, and its proof reference is marked so the
+  // same proof can be written again. A row with a filled-in row a person voided since is kept, so the void
+  // stands. Meetings the runs made are decided again, unless a person has decided one since.
   let replaced = 0;
   const earlierMeetings = new Set<string>();
   if (input.replace) {
@@ -412,17 +346,14 @@ async function buildMilestoneLog(tx: DbOrTx, input: BackfillInput, now = new Dat
   }
 
   const voids = await resolveVoids(tx, fix.voids);
-  // How many rows each approved void took back. It is applied right after the
-  // move it names, so the moves after it see the log as a live "Yes, it was a
-  // mistake" would have left it: a correct move back finds nothing counting.
+  // Each void is applied right after the move it names, so the moves after it see the log as a live "Yes, it
+  // was a mistake" would have left it.
   const corrected = new Map(voids.map((v) => [v.auditId, 0]));
   const correct = async (auditId: string) => {
     const n = corrected.get(auditId);
     if (n !== undefined) corrected.set(auditId, n + (await voidMove(tx, { auditId, by: null, reason: CORRECTED }, now)).length);
   };
 
-  // Who owned each lead and opportunity when: its owner now, and each change
-  // its audit rows record (`assignLead`, an opportunity's edit).
   const owners = new Map<string, string | null>();
   for (const o of await tx.execute<{ id: string; owner_id: string | null }>(sql`
     SELECT id, owner_id FROM leads UNION ALL SELECT id, owner_id FROM deals`)) {
@@ -438,7 +369,7 @@ async function buildMilestoneLog(tx: DbOrTx, input: BackfillInput, now = new Dat
     list.push({ at: new Date(h.at), before: h.before, after: h.after });
     handovers.set(h.id, list);
   }
-  /** The owner at `at`: after the last change by then, else before the first one after, else today's. */
+  /** After the last change by then, else before the first one after, else today's. */
   const ownerAt = (id: string, at: Date): string | null => {
     const list = handovers.get(id) ?? [];
     const last = [...list].reverse().find((h) => h.at <= at);
@@ -467,14 +398,13 @@ async function buildMilestoneLog(tx: DbOrTx, input: BackfillInput, now = new Dat
 
   const steps: Array<{ at: Date; order: number; run: () => Promise<unknown> }> = [];
   const push = (at: Date, run: () => Promise<unknown>) => steps.push({ at, order: steps.length, run });
-  // A deleted lead's or opportunity's furthest stage, by the rank given.
   const gone = new Map<string, { kind: "lead" | "deal"; stage: string; rank: number }>();
   const goneTo = (kind: "lead" | "deal", id: string, stage: string, rank: number) => {
     const was = gone.get(id);
     if (!was || rank > was.rank) gone.set(id, { kind, stage, rank });
   };
 
-  // A lead's stage moves, as `advanceLeadStatus` writes them.
+  // As `advanceLeadStatus` writes them.
   const leadMoves = await tx.execute<{
     id: string;
     lead_id: string;
@@ -495,11 +425,11 @@ async function buildMilestoneLog(tx: DbOrTx, input: BackfillInput, now = new Dat
            EXISTS (SELECT 1 FROM leads l WHERE l.id = a.entity_id) AS present
     FROM audit_events a WHERE a.action = 'lead.stage_changed' AND a.entity_type = 'lead'
     ORDER BY a.created_at, a.id`);
-  // A lead deleted since: the person and company its delete's audit row names.
+  // The person and company the delete's audit row names.
   const goneLeads = new Map(
     (await goneFacts(tx, [...new Set(leadMoves.filter((m) => !m.present).map((m) => m.lead_id))])).map((f) => [f.id, f]),
   );
-  // What a "Yes, it was a mistake" took back, or a correction voids: no sat click.
+  // What a "Yes, it was a mistake" took back, or a correction voids, is no sat click.
   const undone = new Set(corrected.keys());
   for (const m of leadMoves) if (m.mistake) for (const id of [...ids(m.undoes), ...ids(m.undoes_back)]) undone.add(id);
   const claims = new Map<string, Date>();
@@ -507,8 +437,8 @@ async function buildMilestoneLog(tx: DbOrTx, input: BackfillInput, now = new Dat
   for (const m of leadMoves) {
     const from = leadStage(m.from_status);
     const to = leadStage(m.to_status);
-    // A lead deleted since counts for its person's company, its rows with no lead
-    // (rule 2), unless it was a test: deleting one voids its rows (rule 7).
+    // A deleted lead counts for its person's company, its rows with no lead, unless it was a test: deleting
+    // one voids its rows.
     const deleted = m.present ? undefined : goneLeads.get(m.lead_id);
     const companyKey = deleted?.company_id ?? undefined;
     if (!m.present && (!companyKey || deleted?.is_test)) {
@@ -524,7 +454,7 @@ async function buildMilestoneLog(tx: DbOrTx, input: BackfillInput, now = new Dat
         for (const auditId of [...ids(m.undoes), ...ids(m.undoes_back)]) await voidMove(tx, { auditId, by: m.actor }, at);
       }
       const step = leadMoveStep(to);
-      // ponytail: a deleted lead's move back is not replayed: its forward moves filled that stage in.
+      // A deleted lead's move back is not replayed: its forward moves filled that stage in.
       if (step && m.present && leadRank(to) < leadRank(from)) {
         await recordMoveBack(tx, { step, auditId: m.id, at, leadId: m.lead_id, asOf: at, ownerId });
       }
@@ -533,8 +463,7 @@ async function buildMilestoneLog(tx: DbOrTx, input: BackfillInput, now = new Dat
       }
       await correct(m.id);
     });
-    // A person's click into Discovery sat. A move Arctic made is its recording,
-    // which is judged on its own below. A deleted lead's click goes to the lead
+    // A move Arctic made is its recording, judged on its own below. A deleted lead's click goes to the lead
     // its person has left, which holds the meeting.
     if (to === STAGE_KEY.meeting_held && leadRank(to) > leadRank(from)) {
       if (m.present) clicked.add(m.lead_id);
@@ -546,8 +475,8 @@ async function buildMilestoneLog(tx: DbOrTx, input: BackfillInput, now = new Dat
     }
   }
 
-  // Conversions, as `qualifyLead` and `addDealContact` write them, with the
-  // stage the opportunity was opened in when that is itself a step.
+  // As `qualifyLead` and `addDealContact` write them, with the stage the opportunity was opened in when that
+  // is itself a step.
   const conversions = await tx.execute<{
     id: string;
     lead_id: string;
@@ -592,8 +521,7 @@ async function buildMilestoneLog(tx: DbOrTx, input: BackfillInput, now = new Dat
     });
   }
 
-  // Opportunities made without a lead (by hand, a partner, acquisition), as
-  // `createDeal` writes them, unless the log already has one for the deal.
+  // As `createDeal` writes them, unless the log already has one for the deal.
   const opened = await tx.execute<{ id: string; at: Date; slug: string | null; role: string | null; is_won: boolean | null; is_lost: boolean | null }>(sql`
     SELECT d.id, d.created_at AS at, s.slug, s.role, s.is_won, s.is_lost
     FROM deals d
@@ -617,7 +545,7 @@ async function buildMilestoneLog(tx: DbOrTx, input: BackfillInput, now = new Dat
     });
   }
 
-  // An opportunity's stage moves, as `moveDealStage` writes them.
+  // As `moveDealStage` writes them.
   const dealMoves = await tx.execute<{
     id: string;
     deal_id: string;
@@ -676,7 +604,7 @@ async function buildMilestoneLog(tx: DbOrTx, input: BackfillInput, now = new Dat
     });
   }
 
-  // Calls and emails sent, for the lead the person had when it happened.
+  // For the lead the person had when it happened.
   const leadAt = (contact: SQL, at: SQL) => sql`(
     SELECT l.id FROM leads l WHERE l.contact_id = ${contact} AND l.created_at <= ${at} ORDER BY l.created_at DESC LIMIT 1)`;
   const calls = await tx.execute<{
@@ -733,7 +661,7 @@ async function buildMilestoneLog(tx: DbOrTx, input: BackfillInput, now = new Dat
     push(at, () => record(tx, { step: "outreach_attempted", happenedAt: at, proof: "email", proofRef: e.id, leadId, asOf: at, ownerId }));
   }
 
-  // Paper drawn through Fennec and Corsac, where its deal's pipeline lists its kind's steps.
+  // Only where the deal's pipeline lists its kind's steps.
   const papers = await tx.execute<{ id: string; deal_id: string; kind: string; sent_at: Date | null; completed_at: Date | null }>(sql`
     SELECT id, deal_id, kind, sent_at, completed_at FROM deal_papers
     WHERE sent_at IS NOT NULL OR completed_at IS NOT NULL`);
@@ -803,8 +731,7 @@ async function buildMilestoneLog(tx: DbOrTx, input: BackfillInput, now = new Dat
     }
     byContact.set(r.contact_id, own);
   }
-  // Each lead's moves into a discovery stage, not taken back: which of a
-  // person's leads a meeting was for.
+  // Not taken back. Decides which of a person's leads a meeting was for.
   const intoDiscovery = new Map<string, number[]>();
   for (const m of leadMoves) {
     const to = leadStage(m.to_status);
@@ -815,10 +742,8 @@ async function buildMilestoneLog(tx: DbOrTx, input: BackfillInput, now = new Dat
   for (const [contactId, own] of byContact) {
     const theirs = leadsOf.get(contactId) ?? [];
     for (const c of own) {
-      // Of the leads the person had open at the meeting (one converted or
-      // dropped before it is done with discovery), the one whose last move into
-      // discovery came by the meeting (an idle duplicate made since is not it),
-      // else the newest. With no lead yet, their first (one made from the meeting).
+      // Of the leads open at the meeting, the one whose last move into discovery came by the meeting (an idle
+      // duplicate made since is not it), else the newest. With no lead yet, their first.
       const had = theirs.filter((l) => new Date(l.created_at) <= c.start);
       const open = had.filter((l) => !l.ended_at || new Date(l.ended_at) >= c.start);
       let lead = had.length ? open.at(-1) : theirs[0];
@@ -832,11 +757,9 @@ async function buildMilestoneLog(tx: DbOrTx, input: BackfillInput, now = new Dat
       plans.set(lead.id, [...(plans.get(lead.id) ?? []), c]);
     }
   }
-  // Meetings already in the box (a person's, the calendar's since the deploy,
-  // an earlier run's) that no invite or recording above explains keep their
-  // outcome, so a sat click never adds a second Sat meeting. Under
-  // --replace-backfill an earlier run's meeting no person has decided is not
-  // kept: what derives it now finds it again, and nothing deriving it removes it.
+  // Meetings already in the box that no invite or recording explains keep their outcome, so a sat click
+  // never adds a second Sat meeting. Under --replace-backfill an earlier run's meeting no person has decided
+  // is derived again, and removed when nothing derives it.
   const boxed = await tx.select().from(discoveryMeetings).where(isNotNull(discoveryMeetings.leadId));
   const redecided = new Set<string>();
   for (const m of boxed) {
@@ -874,8 +797,8 @@ async function buildMilestoneLog(tx: DbOrTx, input: BackfillInput, now = new Dat
   const seeded: Array<{ leadId: string; c: Candidate }> = [];
   const { notRecordedAfterMs } = meetingTimings(settings);
   const past = (at: Date) => at.getTime() + notRecordedAfterMs <= now.getTime();
-  // Every meeting's outcome from its sources first, so a sat click can find
-  // its meeting on another lead of the same person.
+  // Every meeting's outcome from its sources first, so a sat click can find its meeting on another lead of
+  // the same person.
   for (const own of plans.values()) {
     own.sort((a, b) => a.start.getTime() - b.start.getTime());
     for (const c of own) {
@@ -888,15 +811,15 @@ async function buildMilestoneLog(tx: DbOrTx, input: BackfillInput, now = new Dat
     plans.get(leadId)!.push(made);
     return made;
   };
-  // Then the sat clicks. A meeting of a lead with a correction is Bastian's to
-  // decide: a click of the person's other lead that finds it leaves it as it is.
+  // Then the sat clicks. A lead with a correction has its meetings decided by it: a click of the person's
+  // other lead leaves them as they are.
   const correctedMeetings = new Set([...meetingFixes.keys()].flatMap((id) => plans.get(id) ?? []));
   for (const [leadId, own] of plans) {
     const lead = leadById.get(leadId)!;
     const claim = claims.get(leadId);
     if (meetingFixes.has(leadId) || !claim || own.some((c) => c.outcome === "sat")) continue;
-    // The lead's last past meeting before the click, else one the person's
-    // other leads hold from while this lead existed, else a new one.
+    // The lead's last past meeting before the click, else one the person's other leads hold from while this
+    // lead existed, else a new one.
     const before = (cs: Candidate[]) => cs.filter((c) => c.start <= claim && past(c.start)).at(-1);
     const others = (leadsOf.get(lead.contact_id) ?? [])
       .filter((l) => l.id !== leadId)
@@ -906,8 +829,8 @@ async function buildMilestoneLog(tx: DbOrTx, input: BackfillInput, now = new Dat
     const target = before(own) ?? before(others) ?? newMeeting(leadId, claim, "sat click");
     if (!correctedMeetings.has(target)) target.outcome = "sat";
   }
-  // Then the corrections, last, so Bastian's word wins over every stamp,
-  // recording and click on this lead's meetings.
+  // The corrections last, so a person's word wins over every stamp, recording and click on this lead's
+  // meetings.
   for (const [leadId, correction] of meetingFixes) {
     const own = plans.get(leadId);
     if (!own) continue;
@@ -923,7 +846,7 @@ async function buildMilestoneLog(tx: DbOrTx, input: BackfillInput, now = new Dat
       target.satAt = at && !/^\d{4}-\d{2}-\d{2}$/.test(correction.at!.trim()) ? at : target.start;
     }
   }
-  // Then each meeting, booked and decided in the order it happened.
+  // In the order each was booked and decided.
   for (const [leadId, own] of plans) {
     const lead = leadById.get(leadId)!;
     const ownerAtLead = (at: Date) => ownerAt(leadId, at);
@@ -968,7 +891,7 @@ async function buildMilestoneLog(tx: DbOrTx, input: BackfillInput, now = new Dat
           id = booked.id;
           c.created = booked.created;
         }
-        // Written by the booking when it made the row; written again here after a replace.
+        // The booking wrote it when it made the row; written again here after a replace.
         await record(tx, {
           step: "discovery_booked",
           happenedAt: c.bookedAt,
@@ -1011,8 +934,7 @@ async function buildMilestoneLog(tx: DbOrTx, input: BackfillInput, now = new Dat
   steps.sort((a, b) => a.at.getTime() - b.at.getTime() || a.order - b.order);
   for (const s of steps) await s.run();
 
-  // An earlier run's meeting that nothing derives any more (its sat click was
-  // voided since, its correction taken out): gone, with any row it still proves.
+  // An earlier run's meeting that nothing derives any more goes, with any row it still proves.
   const derived = new Set(seeded.map(({ c }) => c.meetingId));
   const removedMeetings = [...redecided].filter((id) => !derived.has(id));
   for (const meetingId of removedMeetings) {
@@ -1031,15 +953,14 @@ async function buildMilestoneLog(tx: DbOrTx, input: BackfillInput, now = new Dat
     created: !!c.created,
   }));
 
-  // The rows this run wrote: created_at defaults to now(), its transaction's
-  // start, so a row a live writer commits meanwhile is never taken for one.
+  // created_at defaults to now(), this transaction's start, so a row a live writer commits meanwhile is
+  // never taken for one of this run's.
   const written = await tx.execute<{ id: string; key: string }>(sql`
     SELECT id, company_key AS key FROM pipeline_milestones WHERE created_at = now()`);
   const writtenKeys = [...new Set(written.map((r) => r.key))];
   const refused = input.replace ? [] : writtenKeys.filter((k) => keysBefore.has(k));
-  // The rows written live (by no run) where this run wrote took their cycles
-  // from a log with no history: each is worked out again as of when it
-  // happened, as if it had been replayed with the rest.
+  // Rows written live took their cycles from a log with no history: each is worked out again as of when it
+  // happened.
   const live = await tx.execute<{ id: string }>(sql`
     SELECT m.id FROM pipeline_milestones m
     WHERE m.company_key IN (${list(writtenKeys)}) AND m.proof <> 'filled_in' AND m.voided_at IS NULL AND m.created_at <> now()
@@ -1061,7 +982,7 @@ async function buildMilestoneLog(tx: DbOrTx, input: BackfillInput, now = new Dat
           .where(and(eq(pipelineMilestones.voidReason, CORRECTED), eq(pipelineMilestones.voidedAt, now)))
       ).map((r) => r.key)
     : [];
-  // What the runs made, so a later --replace-backfill decides them again.
+  // So a later --replace-backfill decides them again.
   const madeMeetings = [...new Set(meetings.filter((m) => m.created || redecided.has(m.meetingId)).map((m) => m.meetingId))];
   await writeAudit(tx, {
     actorUserId: null,
@@ -1129,8 +1050,6 @@ async function buildMilestoneLog(tx: DbOrTx, input: BackfillInput, now = new Dat
         ${scope ? sql`AND (a.id IN (${list(scope.keys)}) OR b.id IN (${list(scope.keys)}))` : sql``}
       ORDER BY a.name, b.name`)
   ).map((r) => ({ a: { id: r.a_id, name: r.a_name }, b: { id: r.b_id, name: r.b_name } }));
-  // One person with several leads, or people of one name (case and spaces
-  // aside) at one company: the same person twice under two addresses.
   const duplicatePeople = (
     await tx.execute<{ why: "one person" | "same name"; name: string; contact_ids: string[]; emails: string[]; lead_ids: string[] }>(sql`
       WITH p AS (
@@ -1150,7 +1069,6 @@ async function buildMilestoneLog(tx: DbOrTx, input: BackfillInput, now = new Dat
       ORDER BY name, why`)
   ).map((r) => ({ why: r.why, name: r.name, contactIds: r.contact_ids, emails: r.emails, leadIds: r.lead_ids }));
 
-  // What the log could not hold of records deleted since, for a person to decide.
   const skipped: BackfillReport["skipped"] = (await goneFacts(tx, [...gone.keys()]))
     .filter((f) => !scope || (f.company_id !== null && scope.keys.includes(f.company_id)))
     .map((f) => ({
@@ -1165,9 +1083,8 @@ async function buildMilestoneLog(tx: DbOrTx, input: BackfillInput, now = new Dat
     }))
     .sort((a, b) => (a.company ?? "").localeCompare(b.company ?? "") || a.id.localeCompare(b.id));
 
-  // Counted the way the funnel counts: companies, by the earliest row that
-  // counts for a step in a cycle, test records left out, from business midnight.
-  // An opportunity without a discovery is one whose cycle has no sat row.
+  // Counted the way the funnel counts: companies, by the earliest counting row of a step in a cycle, test
+  // records left out, from business midnight.
   const from = businessDaysAgo(90, now);
   const inScope = scope
     ? sql`AND (m.company_key IN (${list(scope.keys)}) OR m.lead_id IN (${list([...scope.leads])}) OR m.deal_id IN (${list([...scope.deals])}))`
@@ -1222,9 +1139,8 @@ async function buildMilestoneLog(tx: DbOrTx, input: BackfillInput, now = new Dat
 class DryRun extends Error {}
 
 /**
- * The build in one transaction: kept with `apply`, unless a company it writes
- * to already had rows and `replace` was not given; rolled back otherwise, so
- * the dry run writes nothing. The report is what the log holds (or would).
+ * One transaction: kept with `apply`, unless a company it writes to already had rows and `replace` was not
+ * given; rolled back otherwise. The report is what the log holds, or would.
  */
 export async function runBackfill(
   db: Db,
@@ -1244,7 +1160,6 @@ export async function runBackfill(
   }
 }
 
-/** The report as the script prints it: per company, then the lists, then the summary. */
 export function formatReport(r: BackfillReport): string {
   const at = (d: Date) => businessIsoString(d);
   const out: string[] = [];

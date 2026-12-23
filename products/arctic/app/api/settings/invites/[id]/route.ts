@@ -8,14 +8,7 @@ import { revokeInvite } from "@/lib/members";
 
 export const dynamic = "force-dynamic";
 
-/**
- * Withdraw an invitation.
- *
- * Idempotent, and deliberately answers 204 whether or not there was anything
- * live to revoke: an admin clicking Revoke twice has got what they wanted both
- * times, and a 404 on the second click would report a problem that does not
- * exist.
- */
+/** Answers 204 whether or not there was anything to revoke: a second click is not a problem to report. */
 export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const ctx = await getSessionCtx();
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

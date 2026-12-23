@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { formatDuration } from "@codefox/shared/format";
 import Link from "next/link";
-import { EVENT_WORDS } from "@/components/rooms/activity/event-words";
+import { eventWhat } from "@/components/rooms/activity/event-words";
 import { email as mailConfig } from "@/lib/config/env";
 import { getDb } from "@/lib/db/client";
 import { roomActivity } from "@/lib/rooms/visits/activity";
@@ -22,17 +22,13 @@ import { Card } from "@/packages/brand/react/controls";
 import { EmptyState } from "@/packages/brand/react/feedback";
 import { Icon } from "@/packages/brand/react/icons";
 import { Accordion } from "@/packages/brand/react/Navigation";
+import { ActivityLog } from "@/packages/brand/react/ActivityLog";
 import { loadRoom } from "../room";
 
 export const metadata: Metadata = { title: "Room activity" };
 export const dynamic = "force-dynamic";
 
-/**
- * A room's visits (design §11.5): who is reading now, a heat view of who read which item
- * and of each item's pages or sections, the questions, and a timeline. Every number is the ported
- * `aggregate()` over the visit rows. Seen by whoever may see the room; its retention is the room's own. Replies the
- * brain drafted (B5) wait here for a person: an answer in its question's box, a follow-up under Follow-ups.
- */
+/** Seen by whoever may see the room. */
 export default async function RoomActivityPage({ params }: { params: Promise<{ id: string }> }) {
   const { room, manage, viewer } = await loadRoom((await params).id);
   const a = await roomActivity(getDb(), room);
@@ -60,7 +56,6 @@ export default async function RoomActivityPage({ params }: { params: Promise<{ i
           Back to the room
         </Link>
         <h2 className={styles.reportTitle}>Everything that happened in this room</h2>
-        {/* The room in one line, as its Activity panel says it: a room draws no figure tiles. */}
         <p className={styles.summary}>
           {people.length === 0
             ? "Nobody has been invited yet."
@@ -127,7 +122,6 @@ export default async function RoomActivityPage({ params }: { params: Promise<{ i
         <CardHeader as="h3" title={<span id="act-pages">Page by page</span>} subtitle="Where each person spent their time in each item." ruled />
         <CardBody className={styles.section}>
           
-          {/* The library's accordion, so each item after the first shows it opens, not an empty card (readiness L75). */}
           <Accordion
             type="multiple"
             defaultValue={a.pages[0] ? [a.pages[0].item.key] : []}
@@ -205,7 +199,7 @@ export default async function RoomActivityPage({ params }: { params: Promise<{ i
         
         <p className={styles.hint}>
           {offWords ??
-            "When someone finishes reading the room, or asks a question, a reply is drafted from the room's own items. Vulpes never sends one: you check it, change it and send it yourself."}
+            "When someone finishes reading the room, or asks a question, a reply is drafted from the room's own items. It is never sent for you: you check it, change it and send it yourself."}
         </p>
         {notes.length > 0 && (
           <ul className={styles.questions} aria-label="Follow-ups to send">
@@ -230,22 +224,13 @@ export default async function RoomActivityPage({ params }: { params: Promise<{ i
         <CardHeader as="h3" title={<span id="act-timeline">Timeline</span>} ruled />
         <CardBody className={styles.section}>
         
-        {a.timeline.length ? (
-          <ol className={styles.timeline}>
-            {a.timeline.map((e) => (
-              <li key={e.id} className={styles.event}>
-                <span className={styles.eventText}>
-                  <strong>{e.name}</strong> {EVENT_WORDS[e.kind](e)}
-                </span>
-                <span className={styles.meta}>
-                  <LocalTime at={e.at} />
-                </span>
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <p className={styles.hint}>Nothing has happened in this room yet.</p>
-        )}
+        <ActivityLog
+          embedded
+          caption="Everything that happened in this room"
+          switchKey="library.room-activity.view"
+          entries={a.timeline.map((e) => ({ id: e.id, at: e.at, who: { name: e.name, person: e.inviteeId }, what: eventWhat(e) }))}
+          empty={{ title: "Nothing has happened in this room yet." }}
+        />
         </CardBody>
         </Card>
       </section>

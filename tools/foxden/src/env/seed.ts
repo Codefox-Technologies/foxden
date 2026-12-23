@@ -61,7 +61,7 @@ export function applySeedOps(lines: readonly EnvLine[], ops: readonly SeedOp[]):
       // A file that ends in a newline parses to a final empty line; the new key
       // goes BEFORE it, so the file still ends in one. Pushed after it, the
       // write ended `…\n\nKEY=v` with no newline, and the next `>>`: the
-      // updater sidecar pinning TAG: glued itself onto KEY's value: Corsac's
+      // box updater pinning TAG: glued itself onto KEY's value: Corsac's
       // UPDATER_SECRET became `<hex>TAG=<sha>` on its first update.
       const last = result[result.length - 1];
       const at = last !== undefined && last.kind === "other" && last.raw === "" ? result.length - 1 : result.length;
@@ -145,12 +145,3 @@ export async function writeEnv(
   await fs.writeFileAtomic(path, serializeEnv(lines), ENV_MODE);
 }
 
-/**
- * The fresh-install path's first half: `cp .env.prod.example .env` byte for
- * byte, atomically at `0o600`. Callers apply generated/derived values after
- * with a separate `seedEnv`: install.sh's `cp` then `seed_kv` (298ff).
- */
-export async function freshEnvFromExample(fs: FsPort, examplePath: string, envPath: string): Promise<void> {
-  const text = await fs.readFile(examplePath);
-  await fs.writeFileAtomic(envPath, text, ENV_MODE);
-}

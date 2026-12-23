@@ -9,11 +9,8 @@ import { domainOfUrl, scrapeBrandKit } from "./scrape";
 import type { BrandKit } from "./types";
 
 /**
- * Brand-kit persistence + lookup. The scrape itself is free (our own HTTP, no
- * vendor credits), so refresh can run automatically from the outbox whenever a
- * company gains a website — see the enqueue hooks in companies/contacts
- * services. Lookup-by-domain is the contract Arctic needs: Arctic knows
- * attendee email domains before it knows anything else.
+ * The scrape costs nothing (our own HTTP, no vendor credits), so it can run automatically whenever a
+ * company gains a website.
  */
 
 type RefreshBrandKitResult =
@@ -27,9 +24,8 @@ type RefreshBrandKitResult =
     };
 
 /**
- * A logo service's image link for a domain, with the key this instance set, or
- * undefined while none is set. Brandfetch first: free and no attribution. Both
- * are display-only links (see BrandKit.logo.hotlink).
+ * Undefined while no key is set. Brandfetch first: free and no attribution. Both are display-only links
+ * (see BrandKit.logo.hotlink).
  */
 function logoServiceLink(domain: string, keys: { brandfetchClientId: string; logoDevKey: string }): string | undefined {
   const d = encodeURIComponent(domain);
@@ -123,9 +119,8 @@ export async function refreshBrandKit(input: {
 }
 
 /**
- * The same mark on a company at another domain is a host's or a template's
- * stand-in, not either company's logo (two firms on one site builder's default
- * icon). Both lose it: initials beat a wrong logo.
+ * The same mark on a company at another domain is a host's or a template's stand-in, so both lose it:
+ * initials beat a wrong logo.
  */
 async function markElsewhere(mark: string, companyId: string, domain: string): Promise<boolean> {
   const rows = await db
@@ -150,13 +145,9 @@ interface BrandKitRow {
 }
 
 /**
- * Fetch a company's brand kit by id OR by website domain ("acme.com"). The
- * domain path scans companies carrying a website and matches on hostname —
- * fine at CRM scale (hundreds of accounts), and it finds companies whose kit
- * hasn't been scraped yet so the caller can tell "unknown company" apart from
- * "known, not scraped".
- * ponytail: linear scan; add a stored normalized-domain column if the account
- * list ever gets big enough to notice.
+ * The domain path scans companies with a website, so a caller can tell an unknown company from a known one
+ * not scraped yet. A linear scan: add a stored normalized-domain column if the list grows big enough to
+ * notice.
  */
 export async function getBrandKit(input: {
   companyId?: string;
@@ -193,17 +184,13 @@ export async function getBrandKit(input: {
 }
 
 /**
- * The square mark of the company whose website is on `domain` (a data: URI),
- * or null. `getBrandKit` without the weight: that reads every kit in full,
- * inline logo copies and all, and this runs on every page load of the partner
- * portal (its browser-tab icon). Websites first, which are short text; then
- * one mark, newest kit first when duplicates share the site.
+ * A data: URI, or null. Not `getBrandKit`, which reads every kit in full: this runs on every page load of
+ * the partner portal. The newest kit first when duplicates share the site.
  */
 export async function markForDomain(domain: string): Promise<string | null> {
   return kitValueForDomain(domain, sql<string | null>`${companies.brandKit}->'logo'->>'mark'`);
 }
 
-/** The same company's primary colour (`colors.primary`), for the partner portal's accent (PART-15). */
 export async function primaryForDomain(domain: string): Promise<string | null> {
   return kitValueForDomain(domain, sql<string | null>`${companies.brandKit}->'colors'->>'primary'`);
 }

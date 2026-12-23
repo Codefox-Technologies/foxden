@@ -13,11 +13,8 @@ import { caught } from "./failed";
 import styles from "./rooms.module.css";
 
 /**
- * A visitor's question and its reply box (rooms redesign §7): the box names who the reply goes to, by name and
- * address, and that nobody else in the room sees it (G6). Sending marks it answered; a question answered some
- * other way is marked answered with nothing sent. Where the brain drafted an answer (B5), the box starts with it and
- * its sources show under it: the person changes it and sends it, or discards it; Vulpes never sends it. Where drafts
- * run and none waits, "Draft an answer" asks for one.
+ * The box names who the reply goes to, and that nobody else in the room sees it. A question answered some
+ * other way is marked answered with nothing sent. A drafted answer is only ever sent by the person.
  */
 export function QuestionReply({
   roomId,
@@ -32,13 +29,12 @@ export function QuestionReply({
   manage: boolean;
   draft?: { id: string; text: string; points: FollowupPoint[] };
   canDraft?: boolean;
-  /** Email can be sent here: only then is the answer said to be emailed (readiness L24). */
   mail?: boolean;
 }) {
   const [busy, start] = useTransition();
   const where = question.part ? `${question.on} › ${/^\d+$/.test(question.part) ? `page ${question.part}` : question.part}` : question.on;
   const say = (done: { error?: string; notice?: string } | null, failed: string, fallback: string): void => {
-    if (!done) return; // a throw, already said by `caught`
+    if (!done) return;
     if (done.error) toastError(failed, new Error(done.error));
     else toast(done.notice ?? fallback, { tone: "success" });
   };
@@ -49,8 +45,6 @@ export function QuestionReply({
       {manage && (
         <form
           className={styles.form}
-          // Sent by hand, not by ActionForm: the question leaves the list as it is answered, so the outcome is the
-          // shared toast's, said even once this row has gone.
           onSubmit={(event) => {
             event.preventDefault();
             const form = new FormData(event.currentTarget);

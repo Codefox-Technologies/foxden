@@ -1,0 +1,39 @@
+{
+  "action:app/(app)/settings/tracking/actions.ts#answerRulesAskAction": {
+    "exempt": "human",
+    "why": "An oversight guard: a person's answer to a change of the rules for asking that a tool asked for while the hold is on (a region to tell, the card's words, joining from emails, keeping click ids, a longer keeping period). Deciding is a screen act of a person who can manage Growth and has no tool on purpose; a tool asks through set_tracking_rules and reads what waits through list_waiting (kind site_tracking) and get_tracking_rules' waiting."
+  },
+  "action:app/(app)/settings/tracking/actions.ts#answerTrackedSiteAskAction": {
+    "exempt": "human",
+    "why": "An oversight guard: a person's answer to a raise of site tracking a tool asked for while the hold is on (a site made live, a mode raised, an address added). Site tracking is the company collecting from the public, so deciding is a screen act of a person who can manage Growth and has no tool on purpose; a tool asks through add_tracked_site or update_tracked_site and reads what waits through list_waiting (kind site_tracking) and get_tracked_site's waiting."
+  },
+  "action:app/(app)/settings/tracking/actions.ts#archiveTrackedSiteAction": "archive_tracked_site",
+  "action:app/(app)/settings/tracking/actions.ts#saveRulesInputAction": "set_tracking_rules",
+  "action:app/(app)/settings/tracking/actions.ts#saveSiteFlagAction": "update_tracked_site",
+  "action:app/(app)/settings/tracking/actions.ts#turnOffTrackedSiteAction": "update_tracked_site",
+  "action:app/(app)/settings/tracking/actions.ts#updateTrackedSiteAction": "update_tracked_site",
+  "action:app/(app)/settings/tracking/counting-actions.ts#answerCountingAskAction": {
+    "exempt": "human",
+    "why": "An oversight guard (analytics): a person's answer to a tool's ask that Growth's own pages or the blog tell visitors apart again while the hold is on. Deciding is a screen act of a person who can manage Growth and has no tool on purpose; a tool asks through set_results_rules and reads what waits through list_waiting (kind site_tracking) and set_results_rules' waiting."
+  },
+  "action:app/(app)/settings/tracking/counting-actions.ts#saveCountingAction": "set_results_rules",
+  "action:components/results/revenue/actions.ts#addCostAction": "add_cost",
+  "action:components/results/revenue/actions.ts#countCostWithAdsAction": "update_cost",
+  "action:components/results/revenue/actions.ts#removeCostAction": "remove_cost",
+  "action:components/results/revenue/actions.ts#setResultsRulesAction": "set_results_rules",
+  "action:components/results/revenue/actions.ts#stopContactVisitsAction": "stop_contact_visits",
+  "page:/results/website": "get_website_results",
+  "page:/settings/tracking": [
+    "list_tracked_sites",
+    "get_tracking_rules",
+    "get_privacy_words",
+    "list_page_domains",
+    "add_page_domain",
+    "check_page_domain",
+    "remove_page_domain",
+    "list_channels",
+    "list_campaign_names"
+  ],
+  "page:/settings/tracking/[id]": "get_tracked_site",
+  "route:GET /results/website/export": "get_website_results"
+}

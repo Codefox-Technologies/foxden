@@ -31,6 +31,11 @@ interface Props {
   durationMin: number;
   horizonDays: number;
   hostName: string;
+  /**
+   * The link was made for somebody the host knows, or who has just answered a `form`: nothing to type. Never who, which
+   * the page does not know either.
+   */
+  known?: boolean | "form";
 }
 
 interface Booked {
@@ -53,13 +58,15 @@ const time = (iso: string, timeZone: string) =>
 const dayName = (iso: string, timeZone: string) =>
   new Intl.DateTimeFormat(undefined, { timeZone, weekday: "long", day: "numeric", month: "long" }).format(new Date(iso));
 
-export function BookingPicker({ slug, durationMin, horizonDays, hostName }: Props) {
+export function BookingPicker({ slug, durationMin, horizonDays, hostName, known = false }: Props) {
   const timeZone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", []);
   const zoneName = timeZone.replace(/_/g, " ");
   const [slots, setSlots] = useState<string[] | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const [day, setDay] = useState("");
   const [start, setStart] = useState("");
+  const [asks, setAsks] = useState(!known);
+  const address = known === "form" ? "the address you gave in the form" : `the address ${hostName} has for you`;
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [note, setNote] = useState("");
@@ -125,13 +132,16 @@ export function BookingPicker({ slug, durationMin, horizonDays, hostName }: Prop
       const res = await fetch(withBasePath(`/api/b/${slug}/book`), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ start, name, email, note, timeZone }),
+        // The reference the link carried (`?ref=`, another product's), passed on untouched for the booking to keep.
+        body: JSON.stringify({ start, ...(asks ? { name, email } : {}), note, timeZone, ref: new URLSearchParams(window.location.search).get("ref") }),
       });
-      const data = (await res.json().catch(() => ({}))) as Partial<Booked> & { error?: string };
+      const data = (await res.json().catch(() => ({}))) as Partial<Booked> & { error?: string; reason?: string };
       if (res.ok && data.startsAt && data.endsAt && data.cancelUrl) {
         setBooked({ startsAt: data.startsAt, endsAt: data.endsAt, meetingUrl: data.meetingUrl ?? null, cancelUrl: data.cancelUrl });
         return;
       }
+      // The host no longer knows whom the link was for: ask, as any booking link does.
+      if (data.reason === "who") setAsks(true);
       setError(data.error ?? "The booking did not go through. Try again.");
       toastError("The booking did not go through", data.error ?? res.statusText);
       // Somebody else got there first: back to the times, with what is left.
@@ -152,7 +162,7 @@ export function BookingPicker({ slug, durationMin, horizonDays, hostName }: Prop
       <div ref={step} tabIndex={-1} className="flex flex-col items-start gap-4 outline-none" aria-live="assertive">
         <Fox moment="success" initiallyVisible />
         <h2 className="font-display text-xl font-semibold">You are booked</h2>
-        <p className="text-muted-foreground">An invitation is on its way to {email}.</p>
+        <p className="text-muted-foreground">An invitation is on its way to {asks ? email : address}.</p>
         <Facts
           items={[
             { label: "When", value: `${dayName(booked.startsAt, timeZone)}, ${time(booked.startsAt, timeZone)} to ${time(booked.endsAt, timeZone)}` },
@@ -208,12 +218,23 @@ export function BookingPicker({ slug, durationMin, horizonDays, hostName }: Prop
             </Button>
           </div>
         </div>
-        <Field label="Your name" required>
-          <Input name="name" autoComplete="name" value={name} onValueChange={setName} maxLength={120} />
-        </Field>
-        <Field label="Email" hint="The invitation goes here." required>
-          <Input name="email" type="email" autoComplete="email" value={email} onValueChange={setEmail} maxLength={254} />
-        </Field>
+        {asks ? (
+          <>
+            <Field label="Your name" required>
+              <Input name="name" autoComplete="name" value={name} onValueChange={setName} maxLength={120} />
+            </Field>
+            <Field label="Email" hint="The invitation goes here." required>
+              <Input name="email" type="email" autoComplete="email" value={email} onValueChange={setEmail} maxLength={254} />
+            </Field>
+          </>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-muted-foreground">The invitation goes to {address}.</p>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setAsks(true)}>
+              Use another
+            </Button>
+          </div>
+        )}
         <Field label="Anything to share before the meeting?" optional>
           <Textarea name="note" value={note} onValueChange={setNote} maxLength={2000} />
         </Field>

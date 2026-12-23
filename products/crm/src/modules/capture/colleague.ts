@@ -4,13 +4,8 @@ import type { DbOrTx } from "@/db/client";
 import { brands, users } from "@/db/schema";
 
 /**
- * One of us: a Workspace domain we sign in with, any Fennec user's address, or
- * a brand's signatory — the person every NDA is bound to on our side, whose
- * address is free text per brand and need not be on our domain or a user.
- *
- * Takes a normalised address. Shared by the document-view receiver (play 15)
- * and the SOW stamp (play 18), which both have to tell our countersignatory
- * apart from the client.
+ * A domain we sign in with, any Fennec user's address, or a brand's signatory, whose address need not be
+ * either. Takes a normalised address.
  */
 export async function isColleague(tx: DbOrTx, email: string): Promise<boolean> {
   if (allowedEmailDomains().includes(email.split("@")[1] ?? "")) return true;

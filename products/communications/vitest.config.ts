@@ -7,9 +7,8 @@ export default defineConfig({
     include: ["tests/**/*.test.ts"],
     exclude: ["tests/**/*.int.test.ts"],
     environment: "node",
-    // Five files reset the module registry and import a route or the auth graph cold in each test. Beside the
-    // other 60 files on a busy machine that passes vitest's 5 s default (the landing gate went red on two of
-    // them), though the assertions take milliseconds.
+    // Some files reset the module registry and import a route cold in each test, which passes vitest's 5 s default
+    // on a busy machine.
     testTimeout: 30_000,
   },
   resolve: {

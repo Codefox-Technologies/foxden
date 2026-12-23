@@ -3,8 +3,9 @@
 # products/arctic/deploy/monitor.sh that the deploy's `rsync -aL` ships as a real file, as Admin's and
 # Cape's do) with Library's constants, plus what only Library has:
 #
-#   - every service running: db, app, collab, the extractor and the renderer (the shared check sees
-#     only running containers, and the updater stops collab, app and the extractor before its
+#   - every service running: db, app (collab and, by default, the extractor run inside it), the renderer, and the
+#     extractor's own service while WORKER_IN_APP=0 (the shared check sees
+#     only running containers, and the updater stops app before its
 #     snapshot). The renderer runs whether or not PDFs are on, and its healthcheck fails while it
 #     cannot render (its self-test), which the shared check reports as unhealthy;
 #   - the collab service's own health (live editing can be down while the app answers);
@@ -13,7 +14,7 @@
 #   - what the last backup's proof found (backups/last-proof): one file the database refers to and the
 #     copy lacks is always an alert. The backup's age is the shared check (MONITOR_BACKUP_MAX_AGE_HOURS);
 #   - the updater's journal: `interrupted`, `rollback-failed` or `failed` (with UPDATER_STOP_FIRST, a
-#     failed update can leave collab and app stopped; the journal names what to run).
+#     failed update can leave app (and collab with it) stopped; the journal names what to run).
 #
 # Cron (root), every minute, installed by library-deploy.yml:
 #   * * * * * /opt/library/deploy/monitor.sh >> /var/log/library-monitor.log 2>&1
@@ -21,7 +22,7 @@
 # Alerting: a set of problems that lasts MONITOR_ALERT_AFTER minutes in a row (3) runs MONITOR_ALERT_CMD
 # once, with every problem in $MONITOR_ALERT_MSG. A different set (one more problem, or one fewer) is
 # a new set and is told again once it has lasted as long; a number that moves inside a message is not.
-# All clear after an alert is told once as RECOVERED. A deploy stops collab and app for a minute or
+# All clear after an alert is told once as RECOVERED. A deploy stops app (and collab with it) for a minute or
 # two, under the three. The heartbeat (MONITOR_HEARTBEAT_CMD) goes out only on a minute with no
 # problem at all. It never restarts anything: the alert names the problem, the runbook the fix.
 #
@@ -61,7 +62,11 @@ age=${MONITOR_BACKUP_MAX_AGE_HOURS:-$(envval MONITOR_BACKUP_MAX_AGE_HOURS)}
 export MONITOR_BACKUP_MAX_AGE_HOURS=${age:-26}
 AFTER=${MONITOR_ALERT_AFTER:-3}
 STATE=${MONITOR_STATE_FILE:-/var/lib/library-monitor.state}
-SERVICES="db app collab extractor renderer"
+SERVICES="db app renderer"
+# The extractor is a process of app unless WORKER_IN_APP is off (its `extractor` profile then runs it apart):
+# the same reading as the launcher's (scripts/run-app-and-collab.mjs), with compose's default of 1 when blank.
+in_app=$(envval WORKER_IN_APP | tr '[:upper:]' '[:lower:]')
+case "${in_app:-1}" in 1|true) ;; *) SERVICES="$SERVICES extractor" ;; esac
 alert_cmd=${MONITOR_ALERT_CMD:-$(envval MONITOR_ALERT_CMD)}
 heartbeat_cmd=${MONITOR_HEARTBEAT_CMD:-$(envval MONITOR_HEARTBEAT_CMD)}
 host=$(hostname)
@@ -126,9 +131,9 @@ if [ "${missing:-0}" -gt 0 ]; then
   problem backup-missing "the last backup ($(printf '%s' "$proof" | sed -n 's/.*dump=\([^ ]*\).*/\1/p')) found $missing file(s) the database refers to missing from the store or damaged: it was not kept (read /var/log/library-backup.log)"
 fi
 
-# ── the updater's journal ───────────────────────────────────────────────────────────────────
+# ── the updater's journal (the box updater's, one journal per product under its app id) ───────────────────────────────────────────────────────────────
 # shellcheck disable=SC2086  # COMPOSE_FILES is a word list
-journal=$(docker compose $COMPOSE_FILES exec -T updater sh -c 'cat "${UPDATER_STATE_DIR:-/var/lib/updater}/journal.json"' 2>/dev/null </dev/null || true)
+journal=$(docker exec foxden-updater cat /var/lib/updater/apps/library-updater/journal.json 2>/dev/null </dev/null || true)
 jstate=$(printf '%s' "$journal" | sed -n 's/.*"state":"\([^"]*\)".*/\1/p')
 case "$jstate" in
   interrupted|rollback-failed|failed)

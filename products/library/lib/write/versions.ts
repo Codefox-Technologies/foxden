@@ -1,12 +1,7 @@
 /**
- * Versions (design §5.3, §6.3, §6.4): every version is made here, under the page lock, with its
- * credential flag (§16.4: saved and flagged, never refused), its index seam, a doc's anchor seam (the
- * page's comment threads, §6.8) and its outbox events in the same transaction. A version is immutable once made (a trigger in 0001); only its name changes.
- * A name is unique on its page, ignoring case (0034), so a room or a share link pinning a named version
- * means one thing by it: a version made with a name another version has takes the next free " (2)"
- * (an archive's duplicates, or two saves at once), and renaming to a taken name is refused.
- * A file's version (§5.4) is made here too, with its reference to its bytes and its extraction job, and
- * so is an artifact's (§10), whose blob is its HTML entry (its assets are lib/artifacts/write.ts's).
+ * Every version is made here, under the page lock. It is immutable once made (a trigger); only its name
+ * changes. A credential is flagged, never refused. A name is unique on its page, ignoring case: a new
+ * version takes the next free " (2)", but renaming to a taken name is refused.
  */
 import { findCredentials, type CredentialHit } from "@codefox/shared/files/credentials.ts";
 import { isUniqueViolation } from "@codefox/shared/http/action.ts";
@@ -50,14 +45,13 @@ export interface NewVersion {
   /** A doc's full text. Exactly one of this and `file`. */
   markdown?: string;
   /**
-   * A file's bytes, already in the store under a row this transaction holds (`storeBlob`, then
-   * `holdBlob`: §15.3 rule 1), and the name it was uploaded under.
+   * The bytes must already be in the store under a row this transaction holds (`storeBlob`, then
+   * `holdBlob`).
    */
   file?: { hash: string; name: string | null };
   /**
-   * An artifact's HTML entry (§10), in the store under a row this transaction holds, and what the save
-   * found when it scanned its source and its text assets for credentials (lib/artifacts/write.ts). Its
-   * assets are the caller's to refer to, in the same transaction.
+   * In the store under a row this transaction holds. Its assets are the caller's to refer to, in the same
+   * transaction.
    */
   artifact?: { hash: string; hits: CredentialHit[] };
   /** The people here whose words it carries; empty only for an import whose author is nobody here (`imported.author`). */
@@ -66,16 +60,9 @@ export interface NewVersion {
   mcpSessionId?: string | null;
   note?: string | null;
   name?: string | null;
-  /**
-   * An importer's version (channel `import`, 0015): who ran the import, and the git author's name
-   * when nobody here has their address (shown, marked as imported, never an account).
-   */
+  /** `author` is a git author nobody here matches: shown as imported, never an account. */
   imported?: { by: string | null; author?: string | null };
-  /**
-   * An import keeps what the version was (§5.5, A.3): its id, its number (above the page's latest;
-   * an archive's withheld versions leave gaps), its time, and the git commit it came from. Every
-   * other write leaves them out.
-   */
+  /** `number` must be above the page's latest; an archive's withheld versions leave gaps. */
   kept?: { id?: string; number?: number; createdAt?: Date; sourceCommit?: string | null };
 }
 
@@ -158,11 +145,8 @@ export async function insertVersion(tx: Tx, v: NewVersion): Promise<{ id: string
 export type CutResult = { ok: true; version: number } | { ok: false; reason: "clash" | "unchanged" };
 
 /**
- * Cuts a version from the live doc (§6.3), in the caller's transaction under the page lock. Only a
- * live session is cut: an idle doc's text is already its latest version, and a doc in clash is
- * refused until its clashes are resolved. A version is made only when the doc's blocks differ from
- * its base's (`sameBlocks`: not for an empty paragraph or a blank line alone), and the base moves
- * to it.
+ * In the caller's transaction under the page lock. Only a live session is cut; a doc in clash is refused.
+ * No version when only an empty paragraph or a blank line differs.
  */
 export async function cutVersion(tx: Tx, state: DocState, by: { authorIds: string[]; note?: string | null; name?: string | null }): Promise<CutResult> {
   if (state.state === "clash") return { ok: false, reason: "clash" };
@@ -198,7 +182,7 @@ export async function tellEditorsUnsaved(tx: Tx, state: DocState, refused: "save
   );
 }
 
-/** An explicit "save a version" (§6.3, §6.4), with a note and an optional name. Refused in clash. */
+/** An explicit "save a version", with a note and an optional name. Refused in clash. */
 export function saveVersion(db: Db, pageId: string, by: { authorIds: string[]; note?: string | null; name?: string | null }): Promise<CutResult> {
   return withPageLock(db, pageId, async (tx, state) => {
     const cut = await cutVersion(tx, state, by);
@@ -208,10 +192,8 @@ export function saveVersion(db: Db, pageId: string, by: { authorIds: string[]; n
 }
 
 /**
- * The version a room or share link pins (§6.6's "Pin" row): idle, the latest version; live, a version
- * cut from the session first (if it changed anything), then that; in clash, the latest version, so
- * the unsaved session is never pinned. Null for a page with no version. The caller decides who may
- * pin; `authorIds` are the session's editors, for the cut.
+ * In clash it is the latest version, so the unsaved session is never pinned. Null for a page with no
+ * version. The caller decides who may pin.
  */
 export function pinnableVersion(db: Db, pageId: string, by: { authorIds: string[] }): Promise<number | null> {
   return withPageLock(db, pageId, async (tx, state) => {
@@ -223,9 +205,8 @@ export function pinnableVersion(db: Db, pageId: string, by: { authorIds: string[
 export type NameResult = { ok: true } | { ok: false; reason: "not-found" | "forbidden" | "mirrored" | "name-taken"; message?: string };
 
 /**
- * Naming is audited (§6.4): a room or share link may pin by it, so who changed a label, and when, is on record.
- * `how` is where it was named, on screen or over MCP: a person's own Claude names as the person, so only `how`
- * tells the two apart (`page_history`'s `named_by`, lib/history/named-by.ts).
+ * A room or share link may pin by a name, so who changed it is on record. A person's own Claude names as
+ * the person, so only `how` tells the two apart.
  */
 export async function auditName(
   tx: DbOrTx,

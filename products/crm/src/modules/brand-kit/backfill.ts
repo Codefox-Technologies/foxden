@@ -5,13 +5,6 @@ import { enqueueJob } from "@/modules/jobs/service";
 import { getSettings } from "@/modules/settings/registry";
 import { companyLogo } from "./logo";
 
-/**
- * The logo and photo backfill: every company without a checked logo is read
- * again (its website filled in from email addresses first where allowed), and
- * every person without a photo is looked for. Shared by the Settings button,
- * backfill_logos_and_photos and scripts/backfill-logos-and-photos.ts.
- */
-
 interface Coverage {
   companies: number;
   companiesWithLogo: number;
@@ -21,7 +14,6 @@ interface Coverage {
 }
 
 interface BackfillPlan {
-  /** Companies to read for a logo (and then for their people's photos). */
   logos: string[];
   /** Companies whose logo is settled but some of whose people have no photo. */
   photos: string[];
@@ -29,11 +21,11 @@ interface BackfillPlan {
   people: string[];
 }
 
-/** A kit read since marks shipped, with a logo: nothing more to do for it. */
+/** A kit that has a `mark` key, with a logo: nothing more to do for it. */
 const settled = (kit: unknown) =>
   !!kit && typeof kit === "object" && "logo" in kit && !!kit.logo && typeof kit.logo === "object" && "mark" in kit.logo && companyLogo(kit) !== null;
 
-/** Counted in the database, so the Settings page never loads every stored image. Mirrors companyLogo(). */
+/** Counted in the database, so the Settings page never loads every stored image. Must mirror companyLogo(). */
 export async function logoAndPhotoCoverage(db: DbOrTx): Promise<Coverage> {
   const logo = sql`${companies.brandKit}->'logo'`;
   const [[c], [p]] = await Promise.all([
@@ -74,10 +66,7 @@ export async function backfillPlan(db: DbOrTx): Promise<BackfillPlan> {
   return { logos, photos, people };
 }
 
-/**
- * Queue the whole backfill for the worker, as somebody's explicit request.
- * Once a day per record: pressing it twice does not read every site twice.
- */
+/** Once a day per record: pressing it twice does not read every site twice. */
 export async function queueLogoAndPhotoBackfill(db: DbOrTx, actorUserId: string, now = new Date()) {
   const plan = await backfillPlan(db);
   const day = now.toISOString().slice(0, 10);

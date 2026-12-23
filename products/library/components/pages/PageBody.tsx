@@ -6,26 +6,24 @@ import { markdownToDoc, schema } from "@/lib/doc/codec";
 import { saysTitleAgain } from "@/lib/editor/repeats-title";
 import editor from "@/components/editor/PageEditor.module.css";
 import { RecordCard } from "@/components/suite/RecordCard";
-import { mayNameRecord, paintSuiteLink, SuiteLinks, suiteSourceFor, type RecordView } from "@/components/suite/SuiteLink";
-import { followPageLink, pageLinkHref } from "@/lib/links/href";
+import { linkWords } from "@/lib/pages/properties";
+import { closedLink, mayNameRecord, paintSuiteLink, SuiteLinks, suiteSourceFor, type RecordView } from "@/components/suite/SuiteLink";
+import { followPageLink, pageAddress, pageLinkHref } from "@/lib/links/href";
 
 /**
- * A version's markdown, read only, drawn through the codec (`lib/doc/codec.ts`) with its schema's own
- * DOM rules, so it draws whatever block set the codec carries. In the browser because the schema's
- * rules want a DOM. The page view draws a page that is not a doc with it, and a clash its incoming side.
- * It wears the editor's prose, so a page reads the same here as in the editor. With `linksFrom` (the
- * page it is), a click on a `[[link]]` follows it, as in the editor, and its links into Fennec, Arctic
- * and Corsac are drawn as the editor draws them (components/suite): a chip whose card opens on a click,
- * the author's text, or an ordinary link, asked for after the page is drawn.
+ * In the browser because the schema's DOM rules want a DOM. With `linksFrom` (the page it is), a
+ * `[[link]]` is followed as in the editor. `closed` are its links to pages the reader may not open, said
+ * as that and never by the page's name.
  */
 /** A table wider than its column scrolls sideways (page.css), so the keyboard can reach and scroll it too. */
 export function focusWideTables(root: HTMLElement): void {
   for (const table of root.querySelectorAll<HTMLElement>("table")) if (table.scrollWidth > table.clientWidth) table.tabIndex = 0;
 }
 
-export function PageBody({ markdown, empty = "This page is empty.", linksFrom, title }: { markdown: string; empty?: string; linksFrom?: string; /** The page's title, drawn above this body: a first heading that only says it again is hidden (lib/editor/repeats-title.ts). */ title?: string }) {
+export function PageBody({ markdown, empty = "This page is empty.", linksFrom, closed, title }: { markdown: string; empty?: string; linksFrom?: string; closed?: readonly string[]; /** The page's title, drawn above this body: a first heading that only says it again is hidden (lib/editor/repeats-title.ts). */ title?: string }) {
   const ref = useRef<HTMLDivElement>(null);
-  const links = useMemo(() => (linksFrom ? new SuiteLinks(suiteSourceFor(linksFrom)) : null), [linksFrom]);
+  const shut = JSON.stringify(closed ?? []);
+  const links = useMemo(() => (linksFrom ? new SuiteLinks(suiteSourceFor(linksFrom), new Set(JSON.parse(shut) as string[])) : null), [linksFrom, shut]);
   const [card, setCard] = useState<{ chip: HTMLElement; view: RecordView } | null>(null);
   useEffect(() => {
     const root = ref.current;
@@ -38,6 +36,13 @@ export function PageBody({ markdown, empty = "This page is empty.", linksFrom, t
     focusWideTables(root);
     if (!links) return;
     const hosts = [...root.querySelectorAll<HTMLElement>("[data-page-link]")].filter((el) => mayNameRecord(el.dataset.pageLink ?? ""));
+    for (const a of root.querySelectorAll<HTMLAnchorElement>("a[href]")) {
+      const address = pageAddress(a.getAttribute("href")!);
+      if (!address || !links.isClosed(address)) continue;
+      a.replaceWith(closedLink());
+    }
+    const shutTargets = new Set(JSON.parse(shut) as string[]);
+    if (shutTargets.size) for (const value of root.querySelectorAll(".lib-frontmatter :is(dd, code)")) value.textContent = linkWords(value.textContent ?? "", shutTargets);
     if (!hosts.length) return;
     const onCard = (chip: HTMLElement, view: RecordView) => setCard((open) => (open?.chip === chip ? null : { chip, view }));
     const paint = () => {

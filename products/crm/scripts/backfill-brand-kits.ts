@@ -1,10 +1,6 @@
 /**
- * One-shot operator lever: enqueue a brand-kit scrape for every company that
- * has a website but no kit yet. Safe to re-run (already-scraped companies are
- * skipped; the scrape itself is free). The worker drains the queue.
- *
- * It refuses while brand_kit_auto_scrape is off: the worker skips every job
- * this queues, so it would report a count and read nothing.
+ * Queue a brand-kit scrape for every company with a website and no kit. Safe to run again.
+ * Refuses while brand_kit_auto_scrape is off: the worker would skip every job this queues.
  *
  *   source .env && npx tsx scripts/backfill-brand-kits.ts
  */
@@ -18,8 +14,8 @@ async function main() {
   if (!(await getSettings(db)).brandKitAutoScrape) {
     console.error(
       "brand_kit_auto_scrape is off, so the worker would skip every scrape this queued. Nothing was queued.\n" +
-        "Switch it on (Settings → Options, or set_setting brand_kit_auto_scrape yes) and run this again, " +
-        "or read one company at a time with the Scrape now / Refresh button on its Brand kit card or refresh_company_brand_kit.",
+        "Switch it on (Settings → Automation, or set_setting brand_kit_auto_scrape yes) and run this again, " +
+        "or read one company at a time with the Scrape now / Refresh button on its Brand kit card.",
     );
     process.exit(1);
   }

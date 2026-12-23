@@ -1,12 +1,8 @@
 /**
- * The rail's width and collapse, carried across the suite (Daily: resizing the rail in one product
- * resizes it in all of them). The same mechanism as the theme (`suite-theme.ts`): a cookie on the suite's parent
- * domain, so it follows the person from one product to the next in this browser with no server round trip.
- * It is a preference of the screen, not of the account: a laptop and a wide monitor keep their own.
- *
- * Each product still keeps its own local copy under its own key, as it always has, so localhost, an IP address
- * or a browser that refuses the cookie behaves exactly as before. Only a person's drag, key or toggle writes the
- * shared value; a stored value is believed only as a positive number (the rail clamps it to its bounds).
+ * The rail's width and collapse, carried across the suite by a cookie on its parent domain, as the theme is
+ * (`suite-theme.ts`). A preference of the screen, not of the account. Each product keeps its own local copy under
+ * its own key, for localhost, an IP address or a browser that refuses the cookie. Only a person's drag, key or
+ * toggle writes the shared value; a stored value is believed only as a positive number.
  */
 import { suiteCookieDomain } from "./suite-theme.ts";
 import { safeLocal, type SafeStorage } from "./storage.ts";

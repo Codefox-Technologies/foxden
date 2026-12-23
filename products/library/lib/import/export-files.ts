@@ -1,16 +1,8 @@
 /**
- * An export as the Notion and Confluence importers read it (design §18 phase 5): the zip a person
- * downloaded, or the folder they unzipped it into, as a list of files by path. Nothing is written to
- * disk and nothing in it is run. A path that climbs out of the export is refused, and a link or a
- * special file in a folder is never followed.
- *
- * - **A zip** is read whole into memory (JSZip, as an artifact upload is), each entry inflated as it is
- *   needed. A zip inside it at its top (Notion splits a large workspace into `…-Part-1.zip` and so on)
- *   is opened as more of the same export. A very large export is better unzipped first and given as
- *   its folder, which is read file by file.
- * - **Paths** are `/`-separated and relative to the export's top, in the order the export lists them
- *   (a folder's: sorted). The bits every zip tool adds (`__MACOSX/`, `.DS_Store`, `Thumbs.db`) are not
- *   part of it.
+ * An export as a list of files by path, from its zip or its unzipped folder. Nothing is written to disk or
+ * run; a path that climbs out is refused, and a link or special file is never followed. A zip is read
+ * whole into memory, so a very large export is better given as its folder. A zip at its top is more of the
+ * same export (Notion's `…-Part-1.zip`).
  */
 import { createReadStream } from "node:fs";
 import { lstat, readdir, readFile, stat } from "node:fs/promises";
@@ -18,7 +10,6 @@ import path from "node:path";
 import JSZip from "jszip";
 
 export interface ExportFiles {
-  /** Every file in the export, by its path inside it. */
   readonly paths: readonly string[];
   has(p: string): boolean;
   read(p: string): Promise<Buffer>;
@@ -29,13 +20,12 @@ export interface ExportFiles {
 const IGNORED = (p: string) => p.startsWith("__MACOSX/") || /(^|\/)\.DS_Store$/.test(p) || /(^|\/)Thumbs\.db$/i.test(p);
 
 /** A path inside an export, tidied, or null when it climbs out of it or names nothing. */
-export function exportPath(raw: string): string | null {
+function exportPath(raw: string): string | null {
   const p = path.posix.normalize(raw.replace(/\\/g, "/")).replace(/^\.\//, "");
   if (!p || p === "." || p.startsWith("../") || p === ".." || p.startsWith("/")) return null;
   return p.replace(/\/+$/, "");
 }
 
-/** Files already in memory (a test's, or a zip's entries): the same shape as an export on disk. */
 export function filesFrom(entries: Map<string, () => Promise<Buffer>>): ExportFiles {
   const paths = [...entries.keys()];
   return {
@@ -82,7 +72,6 @@ async function folderEntries(root: string, dir: string, into: Map<string, string
   }
 }
 
-/** The export at `location`: a zip file, or a folder holding what one held. */
 export async function openExport(location: string): Promise<ExportFiles> {
   const info = await stat(location);
   if (info.isDirectory()) {

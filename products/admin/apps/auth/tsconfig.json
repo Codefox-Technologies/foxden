@@ -16,6 +16,10 @@
     "moduleResolution": "bundler",
     "resolveJsonModule": true,
     "isolatedModules": true,
+    // Node 26 strips types and no longer transforms them (no --experimental-transform-types), and the
+    // demo seed and provision-oauth-client load this source with plain node: no enums, namespaces or
+    // constructor parameter properties.
+    "erasableSyntaxOnly": true,
     "jsx": "react-jsx",
     "incremental": true,
     "plugins": [

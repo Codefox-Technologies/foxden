@@ -1,4 +1,4 @@
-/** What `foxden init` writes for the two suite-wide answers: who manages people, and how AI runs.
+/** What `foxden install` writes for the two suite-wide answers: who manages people, and how AI runs.
  *
  * Each is asked once for the whole install and applied product by product from what that product's manifest declares,
  * never from a product list here. A product the answer cannot reach is skipped WITH its reason, which the review screen
@@ -79,7 +79,7 @@ export function peopleFor(inputs: readonly SettingsInput[], people: string, pair
     if (key === null) continue;
     const now = held(facts.envValues, key);
     if (people !== "admin") {
-      if (now === "admin") addNote(out, manifest.id, `people: ${key} is already admin and stays so; change it with \`foxden config set ${key} <word> --product ${manifest.id}\``);
+      if (now === "admin") addNote(out, manifest.id, `people: ${key} is already admin and stays so; change it with \`foxden settings set ${key} <word> --product ${manifest.id}\``);
       continue;
     }
     if (now !== undefined) {
@@ -87,14 +87,14 @@ export function peopleFor(inputs: readonly SettingsInput[], people: string, pair
       continue;
     }
     if (!paired.has(manifest.id)) {
-      addNote(out, manifest.id, `people: ${manifest.name} is not paired with Admin by this installer, and ${key}=admin without the pairing keys refuses to boot; left on its own People page`);
+      addNote(out, manifest.id, `people: ${manifest.title} is not paired with Admin by this installer, and ${key}=admin without the pairing keys refuses to boot; left on its own People page`);
       continue;
     }
     // Admin's switch ends a removed or suspended person's sessions only under enforce, whatever the people key is called.
     const needsEnforce = declaresKey(manifest, "ACCESS_ENFORCEMENT");
     const enforcement = held(facts.envValues, "ACCESS_ENFORCEMENT");
     if (needsEnforce && enforcement !== undefined && enforcement !== "enforce") {
-      addNote(out, manifest.id, `people: ${manifest.name}'s ACCESS_ENFORCEMENT is ${enforcement}, and Admin-managed people needs enforce; left on its own People page. Read its shadow log, then \`foxden config set ACCESS_ENFORCEMENT enforce --product ${manifest.id}\` and ${key} admin`);
+      addNote(out, manifest.id, `people: ${manifest.title}'s ACCESS_ENFORCEMENT is ${enforcement}, and Admin-managed people needs enforce; left on its own People page. Read its shadow log, then \`foxden settings set ACCESS_ENFORCEMENT enforce ${manifest.word}\` and ${key} admin`);
       continue;
     }
     out.keys[manifest.id] = { [key]: "admin", ...(needsEnforce ? { ACCESS_ENFORCEMENT: "enforce" } : {}) };
@@ -141,10 +141,10 @@ export function aiFor(inputs: readonly SettingsInput[], answers: Answers): Suite
   const mode = aiModeOf(answers);
   const key = (answers.aiApiKey ?? "").trim();
   if (mode === "off" && key !== "") {
-    throw new Error("foxden init: --ai-mode off with an AI key: choose one. Drop the key, or use --ai-mode key.");
+    throw new Error("foxden install: --ai-mode off with an AI key: choose one. Drop the key, or use --ai-mode key.");
   }
   if (mode === "key" && key === "") {
-    throw new Error("foxden init: --ai-mode key needs the key: --ai-api-key-file <path> or FOXDEN_AI_API_KEY.");
+    throw new Error("foxden install: --ai-mode key needs the key: --ai-api-key-file <path> or FOXDEN_AI_API_KEY.");
   }
   const admin = inputs.find((i) => i.manifest.id === "management");
   if (key === "") {
@@ -152,22 +152,22 @@ export function aiFor(inputs: readonly SettingsInput[], answers: Answers): Suite
       for (const { manifest, facts } of inputs) {
         if (!usesAdminAi(manifest)) continue;
         if (isAdminConnected(Object.fromEntries(Object.entries(facts.envValues).map(([k, v]) => [k, effectiveValue(v)])), ["CODEFOX_AUTH_FEED_SECRET"])) continue;
-        addNote(out, manifest.id, `AI: off until ${manifest.name} is connected to Codefox Admin, whose gateway runs every product's AI`);
+        addNote(out, manifest.id, `AI: off until ${manifest.title} is connected to Codefox Admin, whose gateway runs every app's AI`);
       }
     }
     return out;
   }
   if (admin === undefined) {
     throw new Error(
-      "foxden init: an AI key is held only by Codefox Admin's gateway, and Admin is not in this install. " +
-        "Drop the key (AI stays off), or install Admin with the products and give it the key.",
+      "foxden install: an AI key is held only by Codefox Admin's gateway, and Admin is not in this install. " +
+        "Drop the key (AI stays off), or install Admin with the apps and give it the key.",
     );
   }
 
   const found = detectAiProvider({ key });
   if (!found.ok) {
     throw new Error(
-      "foxden init: the provider of this AI key cannot be told from its shape. Use a key with its vendor's own prefix, " +
+      "foxden install: the provider of this AI key cannot be told from its shape. Use a key with its vendor's own prefix, " +
         "or paste it on the console's AI gateway page (/usage, Keys) after the install.",
     );
   }
@@ -175,7 +175,7 @@ export function aiFor(inputs: readonly SettingsInput[], answers: Answers): Suite
   const name = ADMIN_VENDOR_KEY[found.provider];
   if (name === undefined || !declaresKey(admin.manifest, name)) {
     throw new Error(
-      `foxden init: Admin's gateway has no environment variable for a ${found.provider} key. ` +
+      `foxden install: Admin's gateway has no environment variable for a ${found.provider} key. ` +
         "Install without it, then paste it on the console's AI gateway page (/usage, Keys), which places it by its shape.",
     );
   }

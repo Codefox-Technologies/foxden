@@ -16,11 +16,6 @@ import { SubmitChordHint, SUBMIT_CHORD_ARIA, useChordFormSubmit } from "@brand/r
 import { toast } from "@brand/react/Toaster";
 import { sendAgentFeedbackAction, type AgentFeedbackState } from "@/app/(crm)/leads/actions";
 
-/**
- * Feedback to the outbound agents on one lead: a button where the lead's
- * message is, a dialog to write it in, and a toast with the post in Slack once
- * it is there. The page draws it only while the agents' channel is connected.
- */
 export function AgentFeedbackButton({ leadId, name }: { leadId: string; name: string }) {
   const t = useTranslations("leads.agentFeedback");
   return (
@@ -47,8 +42,6 @@ function FeedbackForm({ leadId }: { leadId: string }) {
   useCloseDialogOnSuccess(formRef, pending, state.error, false);
   const onChord = useChordFormSubmit(!pending);
 
-  // Each settled send is a new state object, so this runs once per send; the
-  // translator is configuration, not an event.
   useEffect(() => {
     if (state.error) {
       errorRef.current?.focus();

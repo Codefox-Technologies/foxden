@@ -5,7 +5,7 @@ import { json, readBody, requireRole, theTenant } from "@/lib/admin/http";
 
 export const dynamic = "force-dynamic";
 
-/** 0018: the external transfer allowlist. Admin-only; an agent reads it only through the transfer picker. */
+/** Admin only; an agent reads the list only through the transfer picker. */
 export async function GET(req: Request) {
   const user = await requireRole(req, "admin");
   if (user instanceof Response) return user;

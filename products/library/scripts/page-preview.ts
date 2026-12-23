@@ -1,25 +1,8 @@
 /**
- * A folder as the Library will show it, before it is saved as an interactive page (design §10):
- *
- *   node --import tsx scripts/page-preview.ts <folder> [--port <n>] [--host <address>]
- *   node --import tsx scripts/page-preview.ts <folder> --pictures <dir> [--playwright <dir>]
- *
- * `<folder>` holds an `index.html` and the files it uses. It is served in the three places the Library shows an
- * interactive page: `/page` (its own page, to a member), `/item` (an item opened from a custom room) and `/room` (a
- * custom room's front page). Change a file and reload. It needs no database and no environment, it answers on this
- * machine only unless `--host` says otherwise, and it prints what a save would keep and what it would leave out.
- *
- * With `--pictures` it instead opens each place at phone and desktop size in Chromium, Firefox and WebKit, writes a
- * picture of each and a `report.json` into `<dir>`, and exits 1 when a page logged an error, had a request refused or
- * was stopped. Playwright is not one of the Library's dependencies: say where one is installed with its three
- * browsers (`--playwright`, or PLAYWRIGHT_PATH), unless `playwright` resolves from here.
- *
- * It cannot drift from the Library, because it is the Library's code: the zip reader a folder goes through
- * (lib/artifacts/zip.ts), what a save reads from it and keeps (parse.ts), the page a frame is served (inline.ts,
- * runtime.ts), every header on it (csp.ts), the limits (lib/config/env.ts) and, in the browser, the frame's own
- * component and the stylesheets around it (./page-preview/host.tsx). One thing is written again
- * (./page-preview/server.ts), because the Library reads it from its database: who may ask, which is a frame link's
- * one use and how long its media and its folder stay open (frame-token.ts).
+ * node --import tsx scripts/page-preview.ts <folder> [--port <n>] [--host <address>]
+ * node --import tsx scripts/page-preview.ts <folder> --pictures <dir> [--playwright <dir>]
+ * It runs the Library's own code, so it cannot drift. Only who may ask is written again
+ * (./page-preview/server.ts), since the Library reads that from its database (frame-token.ts).
  */
 import { mkdir, stat, writeFile } from "node:fs/promises";
 import os from "node:os";

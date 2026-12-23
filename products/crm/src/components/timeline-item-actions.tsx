@@ -11,13 +11,6 @@ import { SubmitChordHint, SUBMIT_CHORD_ARIA, useChordFormSubmit } from "@brand/r
 import { deleteActivityAction, editActivityAction } from "@/app/(crm)/timeline-actions";
 import { buttonClass } from "@brand/react/controls";
 
-/**
- * Per-entry ⋯ menu on the unified timeline. Any logged-in user may edit or
- * delete a note / meeting / call entry (shared team timeline; the server
- * actions enforce the kind allow-list). Calls are delete-only here — their notes
- * are edited in Reports → Call Activity so `calls.ai_notes` stays the source of
- * truth; editing the mirrored body directly would desync it.
- */
 export function TimelineItemActions({
   activityId,
   kind,
@@ -37,7 +30,6 @@ export function TimelineItemActions({
   const [pending, start] = useTransition();
   const toastWords = useTranslations("common.toast");
   const fail = useToastError();
-  // Cmd/Ctrl+Enter saves the edited note without reaching for the mouse.
   const onChordKeyDown = useChordFormSubmit(!pending);
   const canEdit = kind === "note" || kind === "meeting";
 

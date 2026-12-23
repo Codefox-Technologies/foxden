@@ -9,6 +9,7 @@ import { productRole, type ProductRole } from "@/lib/auth/roles";
 import { roleWord } from "@/lib/role-words";
 import { env } from "@/lib/config/env";
 import { bodyProperties, isOptional, toJsonSchema, type ZodLike } from "@codefox/shared/mcp/json-schema.ts";
+import { PHONE } from "@/lib/place-names";
 import contract from "./mcp-contract.json";
 
 /**
@@ -55,6 +56,8 @@ export interface ToolSpec {
   path: string;
   /** Route param name → the tool argument that fills it. */
   params?: Record<string, { arg: string; describe: string }>;
+  /** Route params the tool sets itself: the last word of an address one route serves for several actions. */
+  at?: Record<string, string>;
   /** Query-string arguments. */
   query?: z.ZodObject<z.ZodRawShape>;
   /** JSON body arguments: the route's own schema where it exports one. */
@@ -91,9 +94,9 @@ export interface CapeTool {
 }
 
 const RANK: Record<ProductRole, number> = { agent: 0, lead: 1, admin: 2 };
-const WHO: Record<ProductRole, string> = { agent: "Anyone signed in to Cape (agent, team lead or manager)", lead: "Team leads and managers", admin: "Managers only" };
+const WHO: Record<ProductRole, string> = { agent: `Anyone signed in to ${PHONE} (agent, team lead or manager)`, lead: "Team leads and managers", admin: "Managers only" };
 
-/** The role a tool needs, as `mcp-contract.json` records it — derived from its route's guard by the contract test. */
+/** The role a tool needs, as `mcp-contract.json` records it by hand: the role its route's guard asks for. A tool with no row there is refused. */
 const recorded = contract as Record<string, { role?: ProductRole }>;
 
 /** True when this user's role reaches the tool's: what her Cape screens would show her. */
@@ -130,7 +133,7 @@ export function tool(spec: ToolSpec): CapeTool {
     idempotentHint: spec.hints.idempotent, openWorldHint: spec.hints.openWorld };
   const def: McpToolDef = {
     name: spec.name, title: spec.title,
-    description: `${spec.description}${spec.session ? " Acts on your open console's live call: it needs Cape's console signed in and on that call." : ""} Who can call it: ${role ? WHO[role] : "nobody (not yet declared)"}.`,
+    description: `${spec.description}${spec.session ? " Acts on the live call on your open Phone page: it needs that page open in your browser and on that call." : ""} Who can call it: ${role ? WHO[role] : "nobody (not yet declared)"}.`,
     inputSchema: { type: "object", properties, ...(required.length ? { required } : {}), additionalProperties: false },
     annotations,
     ...(spec.confirm ? { confirm: { arg: spec.confirm } } : {}),
@@ -144,7 +147,7 @@ async function run(spec: ToolSpec, ctx: McpCtx, input: Record<string, unknown>):
   const args = { ...input };
   if (spec.confirm && !spec.passConfirm) delete args.confirm;
   const base = env().BASE_URL;
-  const routeParams: Record<string, string> = {};
+  const routeParams: Record<string, string> = { ...spec.at };
   let path = spec.path;
   for (const [name, { arg }] of Object.entries(spec.params ?? {})) {
     const value = args[arg];
@@ -160,7 +163,7 @@ async function run(spec: ToolSpec, ctx: McpCtx, input: Record<string, unknown>):
   }
   if (spec.session) {
     const live = await liveAgentSession(ctx.user.id);
-    if (!live) return refusal(409, "no_console_session", "This acts on your live call, and no Cape console of yours is signed in. Open the console in your browser first.");
+    if (!live) return refusal(409, "no_console_session", "This acts on your live call, and you have no Phone page open. Open it in your browser first.");
     if (spec.method === "GET") for (const [k, v] of Object.entries(live)) url.searchParams.set(k, String(v));
     else Object.assign(args, live);
   }
@@ -207,8 +210,8 @@ async function answer(res: Response, user: User, decorate?: (data: Record<string
   }
   const code = data && typeof data === "object" && typeof (data as { code?: unknown }).code === "string" ? (data as { code: string }).code : "refused";
   const why = res.status === 403 && code === "forbidden"
-    ? ` Your level in Cape (${roleWord(productRole(user))}) cannot do this: the same refusal Cape's own screens get.`
-    : res.status === 401 ? " The key's owner is signed out of Cape or no longer has access." : "";
+    ? ` Your level in ${PHONE} (${roleWord(productRole(user))}) cannot do this: the same refusal its own screens get.`
+    : res.status === 401 ? ` The key's owner is signed out of ${PHONE} or no longer has access.` : "";
   return errorResult(`[${res.status} ${code}]${why} ${text}`.trim());
 }
 

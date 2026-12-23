@@ -1,0 +1,200 @@
+/* Outreach's screens (B6): the sequence editor's frame (the journey editor's shape: a path beside the inspector), the
+   path's column, and an email as a person gets it. Chassis roles only. */
+.growth-outreach-screen { display: flex; flex-direction: column; min-width: 0; }
+@media (min-width: 900px) { .growth-outreach-screen { block-size: 100dvh; } }
+.growth-outreach-notices { display: grid; gap: var(--fx-space-2); padding: var(--fx-space-3) var(--fx-space-5); border-block-end: 1px solid var(--fx-line); background: var(--fx-surface); }
+.growth-outreach-live { flex: 1 1 auto; display: grid; grid-template-columns: minmax(0, 1fr) 380px; min-block-size: 0; }
+.growth-outreach-path { min-block-size: 0; overflow: auto; padding: var(--fx-space-6) var(--fx-space-6) var(--fx-space-10); background: var(--fx-surface-2); }
+.growth-outreach-path > .fx-flow { max-inline-size: 560px; margin-inline: auto; }
+
+.growth-outreach-preview { margin: 0; display: grid; gap: var(--fx-space-2); padding: var(--fx-space-3); border: 1px solid var(--fx-line); border-radius: var(--fx-radius); background: var(--fx-surface); }
+.growth-outreach-preview-head { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--fx-space-1) var(--fx-space-3); margin: 0; }
+.growth-outreach-preview-head dt { color: var(--fx-muted); }
+.growth-outreach-preview-head dd { margin: 0; overflow-wrap: anywhere; }
+.growth-outreach-preview-body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; color: var(--fx-ink); border-block-start: 1px solid var(--fx-line); padding-block-start: var(--fx-space-3); }
+.growth-outreach-shown { list-style: none; margin: 0; padding: 0; }
+.growth-outreach-blocking li::marker { color: var(--fx-danger); }
+
+.growth-outreach-phone { padding: var(--fx-space-4); }
+
+/* Add people's search: the field takes the row up to a field's cap, the button keeps its own width (the UI pass). */
+.growth-search-row { display: flex; align-items: center; gap: var(--fx-space-2); max-inline-size: var(--growth-field-max); }
+.growth-search-row > :not([type="hidden"]):not(button) { flex: 1 1 auto; min-width: 0; }
+
+/* A sequence's page: its steps beside what it brought, each a plain section on the page ground. */
+.growth-seq-grid { display: grid; gap: var(--fx-space-10); align-items: start; min-inline-size: 0; }
+/* Wide: the steps with the mailboxes' health under them, beside what it brought; narrow, what it brought comes second. */
+@media (min-width: 1160px) {
+  .growth-seq-grid:has(> section[aria-label="So far"]) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .growth-seq-grid:has(> section[aria-label="So far"]) > section[aria-label="So far"] { grid-column: 2; grid-row: 1 / span 2; }
+  .growth-seq-grid:has(> section[aria-label="So far"]) > section[aria-label="Sending health"] { grid-column: 1; grid-row: 2; }
+}
+/* Before it runs there is nothing so far: the mailboxes' health takes the side, so the steps keep a reading measure. */
+@media (min-width: 1160px) {
+  .growth-seq-grid:not(:has(> section[aria-label="So far"])):has(> section[aria-label="Sending health"]) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+}
+.growth-seq-col { display: grid; gap: var(--fx-space-4); min-inline-size: 0; align-content: start; }
+.growth-seq-col > .fx-section-head { margin: 0; }
+.growth-seq-lede { margin: 0; font-size: var(--fx-text-body); color: var(--fx-ink); }
+.growth-seq-channels, .growth-seq-mailboxes { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--fx-space-3); }
+.growth-seq-channels li { display: flex; align-items: center; gap: var(--fx-space-2); color: var(--fx-ink-2); }
+.growth-seq-channels li > :first-child { flex: none; }
+.growth-seq-mailboxes li { display: grid; gap: var(--fx-space-2); }
+.growth-seq-mailboxes .growth-muted { margin: 0; }
+/* A step's day over its name, with the service it goes through by its logo. */
+.growth-step-title { display: grid; gap: var(--fx-space-1); }
+.growth-step-day { display: inline-flex; align-items: center; gap: var(--fx-space-1); font-size: var(--fx-text-xs); font-weight: 600; color: var(--fx-ink-2); }
+/* People waiting to be let in: the email as it goes, then what follows beside their own Let in. */
+/* Waiting people: flush rows; an address wraps whole rather than being cut. */
+.growth-people-wait .fx-ident-sub { white-space: normal; overflow-wrap: anywhere; }
+/* The email as it goes beside what follows and their own Let in: the preview keeps a reading measure, the rest takes the room. */
+.growth-people-preview { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--fx-space-4) var(--fx-space-6); padding-block: 0 var(--fx-space-2); }
+.growth-people-preview > :first-child { flex: 1 1 var(--growth-field-max); max-inline-size: var(--growth-field-max); min-inline-size: 0; }
+.growth-people-preview > .growth-people-then { flex: 1 1 calc(var(--fx-space-12) * 5); }
+.growth-people-then { display: grid; gap: var(--fx-space-3); justify-items: start; align-content: start; }
+@media (max-width: 639px) {
+  .growth-people-show .fx-seg-item { padding-inline: var(--fx-space-2); }
+  .growth-people-show { padding-inline: var(--fx-space-3); }
+  /* An address is the one way to tell two people of one first name apart: it wraps rather than being cut. */
+  .growth-people-table .fx-ident-sub { white-space: normal; overflow-wrap: anywhere; }
+}
+.growth-people-then .growth-muted { margin: 0; }
+.growth-seq-col > .growth-muted { margin: 0; }
+.growth-head-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--fx-space-2); }
+.growth-outreach-missing { margin: 0; color: var(--fx-ink-2); font-size: var(--fx-text-sm); }
+.growth-seq-page { display: grid; gap: var(--fx-space-10); align-content: start; }
+
+/* Today: one card per person to act on, their note as it goes, I sent it first; Cape's calls as a list beside. */
+.growth-today-card { display: grid; gap: var(--fx-space-3); padding: var(--fx-space-4) var(--fx-space-5); }
+.growth-today-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--fx-space-3); align-items: center; }
+.growth-today-who { min-inline-size: 0; }
+.growth-today-who p { margin: 0; font-size: var(--fx-text-sm); }
+.growth-today-name { margin: 0; font-size: var(--fx-text-body); font-weight: 600; line-height: 1.3; }
+.growth-today-name a { color: inherit; text-decoration: none; }
+.growth-today-name a:hover { text-decoration: underline; }
+.growth-today-kind { display: inline-flex; align-items: center; gap: var(--fx-space-2); font-size: var(--fx-text-sm); color: var(--fx-ink-2); white-space: nowrap; }
+.growth-today-why { margin: 0; color: var(--fx-ink-2); font-size: var(--fx-text-sm); }
+.growth-today-text { margin: 0; }
+/* The note as it goes: plain words under a hairline, never a tinted box inside the card. */
+.growth-today-note { margin: 0; padding-block-start: var(--fx-space-3); border-block-start: 1px solid var(--fx-line); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fx-ink); }
+/* Each sequence's cards under its name; a line true of every card is said once above them. */
+.growth-today-group { display: grid; gap: var(--fx-space-3); min-inline-size: 0; }
+.growth-today-group > .fx-section-head { margin: 0; }
+/* The sequence's name with Open at its end, and a line true of all its notes always on a line of its own under them. */
+.growth-outreach-today .fx-section-head > .fx-section-actions { margin-inline-start: auto; }
+.growth-outreach-today .fx-section-head > .fx-section-aside { order: 3; flex-basis: 100%; }
+.growth-today-call-line, .growth-today-call-since { display: block; }
+.growth-today-group-link { white-space: nowrap; }
+/* A finger's height on the links of a card, without moving the lines around them. */
+@media (pointer: coarse), (max-width: 639px) {
+  .growth-today-name a, .growth-today-who a, .growth-today-actions > a { display: inline-block; padding-block: var(--fx-space-3); margin-block: calc(-1 * var(--fx-space-3)); }
+  .growth-today-actions > a, .growth-today-group-link { display: inline-flex; align-items: center; min-block-size: 44px; padding-block: 0; margin-block: 0; }
+}
+.growth-today-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2) var(--fx-space-3); }
+.growth-today-spacer { flex: 1 1 auto; }
+.growth-today-calls-title { display: inline-flex; align-items: center; gap: var(--fx-space-2); }
+@media (max-width: 640px) {
+  .growth-today-head { grid-template-columns: auto minmax(0, 1fr); }
+  .growth-today-kind { grid-column: 2; white-space: normal; flex-wrap: wrap; }
+  /* I sent it, Copy, the outcomes and Skip in one row on a phone: the card gives the row its inset back. */
+  .growth-today-card { padding-inline: var(--fx-space-4); }
+  .growth-today-actions { column-gap: var(--fx-space-2); }
+}
+@media (min-width: 1160px) { .growth-outreach-today:has(> .growth-today-calls) { grid-template-columns: minmax(0, 1fr) minmax(0, 34%); align-items: start; column-gap: var(--fx-space-10); } }
+@media (max-width: 1159px) { .growth-outreach-today > .growth-today-calls { order: -1; } }
+/* Add people: who is left out, each with their face and the rule's reason in a line. */
+.growth-add-out { list-style: none; margin: 0; padding: 0; display: grid; }
+.growth-add-out li { display: flex; align-items: center; gap: var(--fx-space-3); padding-block: var(--fx-space-2); border-block-end: 1px solid var(--fx-line); }
+.growth-add-out-words { display: grid; min-inline-size: 0; }
+.growth-add-out-who { color: var(--fx-ink-2); overflow-wrap: anywhere; }
+.growth-add-out-who b { font-weight: var(--fx-weight-label, 600); color: var(--fx-ink); }
+.growth-add-out-words .growth-muted { font-size: var(--fx-text-sm); }
+/* Pick: the box and the face lead each row; the box takes a finger's square on a phone. */
+.growth-add-pick-lead { display: inline-flex; align-items: center; gap: var(--fx-space-3); }
+.growth-add-why { display: block; color: var(--fx-ink-2); white-space: normal; }
+.growth-add-pick .fx-ident-sub { white-space: normal; overflow: visible; text-overflow: clip; }
+.growth-add-pick .fx-ident-sub > span { display: block; }
+/* An address is never cut: it breaks after its at sign or before a dot only when the row cannot hold it whole. */
+.growth-add-address { overflow-wrap: break-word; }
+.growth-add-pick .fx-ident-title { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: break-word; }
+.growth-add-company { display: none; }
+@container table (width < 640px) {
+  .growth-add-pick .growth-add-company-cell { display: none; }
+  .growth-add-pick .fx-ident-sub > .growth-add-company { display: block; }
+  .growth-add-pick tbody td:first-child { flex: 1 1 100%; padding-block: var(--fx-space-2); }
+}
+/* The way on stays in sight over the list, its reason before it, inset from the edges. */
+.growth-add-go.fx-form-actions-sticky { padding: var(--fx-space-3) var(--fx-space-4); margin-inline: calc(-1 * var(--fx-space-4)); }
+/* Lines: one person a row under a hairline, the line to write and their email as it goes beside their name. */
+.growth-add-lines { list-style: none; margin: 0; padding: 0; display: grid; }
+.growth-add-lines > li { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr); gap: var(--fx-space-3) var(--fx-space-6); padding-block: var(--fx-space-5); border-block-end: 1px solid var(--fx-line); }
+.growth-add-lines > li:first-child { padding-block-start: 0; }
+.growth-add-lines-who { display: flex; align-items: flex-start; gap: var(--fx-space-3); min-inline-size: 0; }
+.growth-add-lines-name { font-weight: var(--fx-weight-label, 600); color: var(--fx-ink); overflow-wrap: anywhere; }
+.growth-add-lines-who .growth-muted { font-size: var(--fx-text-sm); }
+.growth-add-lines-write { display: grid; gap: var(--fx-space-2); min-inline-size: 0; max-inline-size: var(--growth-field-max); }
+.growth-add-lines-write > p { margin: 0; font-size: var(--fx-text-sm); }
+.growth-add-lines-write > label { font-size: var(--fx-text-sm); font-weight: var(--fx-weight-label, 600); color: var(--fx-ink-2); }
+/* Draft with AI at its own width, its sentence beside it. */
+.growth-add-lines-draft { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2) var(--fx-space-4); margin: 0; }
+.growth-add-lines-draft .growth-muted { flex: 1 1 20rem; font-size: var(--fx-text-sm); }
+.growth-add-lines-email { margin: var(--fx-space-2) 0 0; padding-inline-start: var(--fx-space-3); border-inline-start: 2px solid var(--fx-line); white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: var(--fx-text-sm); color: var(--fx-ink-2); }
+@media (max-width: 799px) { .growth-add-lines > li { grid-template-columns: minmax(0, 1fr); } }
+@media (pointer: coarse), (max-width: 639px) {
+  .growth-add-pick .fx-choice, .growth-add-kept .fx-choice { min-block-size: 44px; min-inline-size: 44px; align-items: center; }
+}
+/* Picks carried from an earlier search, each its own box to untick. */
+.growth-add-kept { margin: 0; padding: 0; border: 0; display: grid; gap: var(--fx-space-2); }
+.growth-add-kept legend { padding: 0; margin-block-end: var(--fx-space-2); font-size: var(--fx-text-sm); font-weight: var(--fx-weight-label, 600); color: var(--fx-ink-2); }
+.growth-add-kept ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--fx-space-2) var(--fx-space-5); }
+.growth-add-kept-who { display: inline-flex; align-items: center; gap: var(--fx-space-2); overflow-wrap: anywhere; }
+.growth-pick-go { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-3); }
+.growth-pick-go .growth-muted { font-size: var(--fx-text-sm); }
+/* A starter's steps, plain: the day in a fixed column so the marks and names line up down the list. */
+.growth-starter-steps { list-style: none; margin: var(--fx-space-2) 0 0; padding: 0; display: grid; gap: var(--fx-space-1); }
+.growth-starter-steps li { display: grid; grid-template-columns: 3.25rem auto minmax(0, 1fr); align-items: center; column-gap: var(--fx-space-2); color: var(--fx-ink); }
+.growth-starter-day { font-size: var(--fx-text-xs); font-weight: 600; color: var(--fx-muted); font-variant-numeric: tabular-nums; }
+.growth-starter-mark { display: inline-flex; color: var(--fx-muted); }
+/* New sequence: the name and the button that makes the draft on one line, under the choice. */
+.growth-new-finish { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--fx-space-3); max-inline-size: var(--growth-field-max); }
+.growth-new-finish > .fx-form-field { flex: 1 1 320px; margin: 0; }
+/* The editor's bar: below a wide screen it keeps the step count only, so nothing is cut mid-word beside the buttons. */
+@media (max-width: 1279px) { .growth-outreach-screen .growth-editor-head-more { display: none; } }
+/* The sequence page's lists sit flush with their headings: the list rows keep their own inset for the hover ground. */
+.growth-seq-col > .fx-list-frame, .growth-today-calls > .fx-list-frame { margin-inline: calc(-1 * var(--fx-space-4)); }
+.growth-seq-channels li, .growth-seq-mailboxes .growth-muted { font-size: var(--fx-text-sm); }
+
+/* A sequence's steps on its page: plain rows, the day in a fixed column, one mark, the name over its line. */
+.growth-step-list { list-style: none; margin: 0; padding: 0; display: grid; max-inline-size: var(--growth-field-max); }
+.growth-step-list li { display: grid; grid-template-columns: 3.25rem auto minmax(0, 1fr); column-gap: var(--fx-space-3); align-items: start; padding-block: var(--fx-space-3); border-block-end: 1px solid var(--fx-line); }
+.growth-step-list li:first-child { padding-block-start: 0; }
+.growth-step-list-day { font-size: var(--fx-text-sm); font-weight: var(--fx-weight-label, 600); color: var(--fx-ink-2); font-variant-numeric: tabular-nums; line-height: calc(var(--fx-text-body) * 1.5); }
+.growth-step-list-mark { display: inline-flex; align-items: center; block-size: calc(var(--fx-text-body) * 1.5); color: var(--fx-ink-2); }
+.growth-step-list-words { display: grid; gap: var(--fx-space-1); min-inline-size: 0; }
+.growth-step-list-title { font-size: var(--fx-text-body); font-weight: var(--fx-weight-label, 600); color: var(--fx-ink); line-height: 1.5; }
+.growth-step-list-detail { font-size: var(--fx-text-sm); color: var(--fx-ink-2); overflow-wrap: anywhere; }
+/* Latest replies: a small head under the funnel, then each person's face, words and when, flush with the funnel's edges. */
+.growth-seq-replies { display: grid; gap: var(--fx-space-2); margin-block-start: var(--fx-space-4); }
+.growth-seq-subhead { margin: 0; font-size: var(--fx-text-sm); font-weight: var(--fx-weight-label, 600); color: var(--fx-ink-2); }
+.growth-seq-replies ul { list-style: none; margin: 0; padding: 0; display: grid; }
+.growth-seq-replies li { border-block-end: 1px solid var(--fx-line); }
+.growth-seq-replies li > :is(a, span) { display: flex; align-items: center; gap: var(--fx-space-3); padding-block: var(--fx-space-2); min-block-size: 44px; color: inherit; text-decoration: none; }
+.growth-seq-replies li > a:hover .growth-seq-reply-name { text-decoration: underline; }
+.growth-seq-replies li > a:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+.growth-seq-reply-words { display: grid; flex: 1 1 auto; min-inline-size: 0; font-size: var(--fx-text-sm); }
+.growth-seq-reply-name { font-weight: var(--fx-weight-label, 600); color: var(--fx-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.growth-seq-replies time, .growth-seq-replies li > :is(a, span) > :last-child { flex: none; font-size: var(--fx-text-sm); }
+.growth-seq-mailbox-head { display: flex; align-items: center; gap: var(--fx-space-3); }
+.growth-seq-mailbox-today { flex: none; font-size: var(--fx-text-sm); color: var(--fx-ink-2); font-variant-numeric: tabular-nums; }
+.growth-seq-mailboxes .fx-meter[data-inline] { display: block; inline-size: 100%; }
+/* A phone's line rows run their values on as words, with commas: the library's middle dot is not Swift's separator. */
+@container table (width < 640px) {
+  .growth-line-commas[data-stack="line"] tbody tr:has(> td[data-end]) > td:not(:first-child):not([data-end]):not(:empty):has(~ td:not([data-end]):not(:empty))::after,
+  .growth-line-commas[data-stack="line"] tbody tr:not(:has(> td[data-end])) > td:not(:first-child):not(:last-child):not(:empty):has(~ td:not(:last-child):not(:empty))::after { content: "," / ""; margin-inline-start: 0; margin-inline-end: var(--fx-space-1); }
+}
+/* Sequences on a phone: the state then its figures as one run of words, so a label after a comma starts small. */
+@container table (width < 640px) {
+  .growth-seq-table[data-stack="line"] tbody td[data-label]::before, .growth-seq-table .growth-seq-nobody { text-transform: lowercase; }
+  .growth-seq-table.fx-table-kit[data-stack="line"] tbody tr > td:not(:first-child)[data-label]::before { font-weight: 400; }
+}
+.growth-seq-mailboxes { max-inline-size: var(--growth-field-max); }

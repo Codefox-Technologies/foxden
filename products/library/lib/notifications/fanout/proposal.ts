@@ -1,20 +1,14 @@
 /**
- * A suggestion opened or decided, told to its reviewers or its proposer (design §9):
- * the delivery lane's `library.deliver.notice.proposal` job
- * (lib/outbox/handlers/notices.ts) hands its payload here, and this tells each person it should through
- * `notify()` (lib/notifications/notify.ts), which keeps §7.5 and each person's choices.
- *
- * - `opened` (`proposal.opened`): the people the space's `review_asks` names (lib/proposals/access.ts
- *   `reviewersOf`), never the proposer. Read when the job runs, so a suggestion withdrawn or emptied by
- *   then tells nobody.
- * - `decided` (`proposal.decided`): the proposer, once every change is decided, saying how it went.
- * Each person is told once per proposal and event, however often the job runs.
+ * `opened` tells the people the space's `review_asks` names (`reviewersOf`), never the proposer; `decided`
+ * tells the proposer, once every change is decided. Read when the job runs, so one withdrawn by then tells
+ * nobody. Each person is told once per proposal and event.
  */
 import { and, eq, isNull, sql } from "drizzle-orm";
-import { pages, proposalChanges, proposals, spaces, users } from "@/lib/db/schema";
+import { pages, proposalChanges, proposals, users } from "@/lib/db/schema";
 import type { DeliveryContext } from "@/lib/outbox/jobs";
 import { reviewersOf } from "@/lib/proposals/access";
 import { reviewPath } from "@/lib/proposals/write";
+import { readByGroupKey } from "../inbox";
 import { notify } from "../notify";
 import { fanOut as pageProposalFanOut } from "./page-proposal";
 
@@ -34,7 +28,6 @@ export async function fanOut(payload: Record<string, unknown>, context: Delivery
       pageId: proposals.pageId,
       spaceId: pages.spaceId,
       title: pages.title,
-      space: spaces.name,
       proposerId: proposals.proposerId,
       proposer: users.name,
       status: proposals.status,
@@ -44,12 +37,11 @@ export async function fanOut(payload: Record<string, unknown>, context: Delivery
     })
     .from(proposals)
     .innerJoin(pages, and(eq(pages.organisationId, proposals.organisationId), eq(pages.id, proposals.pageId), isNull(pages.trashedAt)))
-    .innerJoin(spaces, eq(spaces.id, pages.spaceId))
     .innerJoin(users, and(eq(users.organisationId, proposals.organisationId), eq(users.id, proposals.proposerId)))
     .where(and(eq(proposals.organisationId, organisationId), eq(proposals.id, str(payload.proposalId))));
   if (!p) return;
   const href = reviewPath(p.pageId, p.id);
-  const about = { organisationId, pageId: p.pageId, subject: p.id, href, context: p.space };
+  const about = { organisationId, pageId: p.pageId, href };
 
   if (event === "opened") {
     if (p.status !== "open" || p.waiting === 0) return;
@@ -64,7 +56,7 @@ export async function fanOut(payload: Record<string, unknown>, context: Delivery
           title: `${p.proposer} suggested changes to ${p.title}`,
           body: p.note,
           actorName: p.proposer,
-          dedupeKey: `proposal.opened:${p.id}`,
+          groupKey: `proposal.opened:${p.id}`,
         })),
       ),
     );
@@ -82,9 +74,10 @@ export async function fanOut(payload: Record<string, unknown>, context: Delivery
           kind: "proposal.decided",
           title: `${by} ${DECIDED_WORDS[p.status as keyof typeof DECIDED_WORDS]} your suggestion on ${p.title}`,
           actorName: by,
-          dedupeKey: `proposal.decided:${p.id}`,
         },
       ]),
     );
+    // Its reviewers' notices that it was waiting on them are read: it waits on nobody now.
+    await readByGroupKey(db, [`proposal.opened:${p.id}`]);
   }
 }

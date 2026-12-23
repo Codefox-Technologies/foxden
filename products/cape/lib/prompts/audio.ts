@@ -14,12 +14,8 @@ import { UPLOAD_MAX_BYTES, UPLOAD_MAX_MS } from "./slots";
 import { audioFile, audioOnDisk } from "./files";
 
 /**
- * A prompt's audio (0078): stored under `STORAGE_DIR/prompts/<sha256>.<wav|mp3>`, content-addressed — the same bytes
- * are one file, and a file is never rewritten, so a plan committed with a URL keeps playing what it named even after
- * the prompt changes. A row in `prompt_audio` is written only once its file is durably on disk (`writeFileDurably`).
- *
- * Old files are kept. They are small (a minute of 16 kHz audio is under 2 MB), and a committed call plan may still
- * name one; sweeping files no prompt and no live plan refers to is follow-up work, not a correctness need.
+ * Content-addressed and never rewritten, so a plan committed with a URL keeps playing what it named. A row is written
+ * only once its file is durably on disk. Old files are kept: a committed call plan may still name one.
  */
 export type PromptAudioRow = typeof promptAudio.$inferSelect;
 
@@ -29,7 +25,6 @@ function storageKeyFor(sha256: string, contentType: "audio/wav" | "audio/mpeg"):
   return `${PROMPTS_DIR}/${sha256}.${contentType === "audio/mpeg" ? "mp3" : "wav"}`;
 }
 
-/** The bytes on disk under their own hash (a no-op when that file is already there). */
 async function writeAudio(storageDir: string, bytes: Buffer, contentType: "audio/wav" | "audio/mpeg"): Promise<{ sha256: string; storageKey: string }> {
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   const storageKey = storageKeyFor(sha256, contentType);
@@ -53,20 +48,11 @@ async function store(q: DbOrTx, storageDir: string, row: { tenantId: string; kin
   return existing;
 }
 
-/**
- * The cache key of the words in a voice by a model: the same words in the same voice are generated once per tenant,
- * and again when Codefox Admin routes Cape's speech to another model. `model` is the one Admin's status names.
- */
-export function aiCacheKey(text: string, voice: string, model: string): string {
+/** Includes the model, so the words are generated again when Foxden Admin routes Cape's speech to another. */
+function aiCacheKey(text: string, voice: string, model: string): string {
   return createHash("sha256").update(`cape/prompt-tts/v1\0${model}\0${voice}\0${text.replace(/\s+/g, " ").trim()}`).digest("hex");
 }
 
-/**
- * The tenant's AI audio for these words in this voice, made now unless it already exists. Throws `TtsError`. `routed`
- * is the model Codefox Admin's status says Cape's speech goes to (the cache key's); the row records the model Admin's
- * answer says spoke. `externalUserId` is the Cape user who asked for it, for the gateway's attribution; absent when
- * nobody did.
- */
 export async function aiAudio(q: DbOrTx, storageDir: string, adapter: TtsAdapter, tenantId: string, text: string, voice: TtsVoice,
   routed: string, externalUserId?: string): Promise<PromptAudioRow> {
   const cacheKey = aiCacheKey(text, voice, routed);
@@ -85,16 +71,13 @@ export async function aiAudio(q: DbOrTx, storageDir: string, adapter: TtsAdapter
   return store(q, storageDir, { tenantId, kind: "ai", cacheKey, model, voice, bytes: wav, contentType: "audio/wav", durationMs: info.durationMs });
 }
 
-/** An upload refused, with the code the admin route answers and the editor shows. */
 export class AudioRefused extends Error {
   constructor(readonly code: "audio_too_large" | "audio_too_long" | "audio_empty" | "audio_not_wav_or_mp3" | "audio_format_unsupported" | "audio_unreadable") { super(code); }
 }
 
 /**
- * An operator's recording, read by its bytes — never its name or declared type — at most 5 MB and 60 s, and only what
- * both carriers' `<Play>` takes reliably: a 16-bit PCM mono WAV at 8 or 16 kHz, or an MP3 (MPEG Layer III). Anything else
- * is `audio_format_unsupported`. MP3 is decoded once here to learn its length (the same decoder the recording import
- * uses); nothing is transcoded, so the carrier plays exactly what was uploaded.
+ * Read by its bytes, never its name or declared type. Only what both carriers' `<Play>` takes reliably; nothing is
+ * transcoded.
  */
 export async function checkUpload(bytes: Buffer): Promise<{ contentType: "audio/wav" | "audio/mpeg"; durationMs: number }> {
   if (!bytes.length) throw new AudioRefused("audio_empty");

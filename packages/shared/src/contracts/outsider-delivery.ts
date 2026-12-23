@@ -1,23 +1,10 @@
 /**
- * Outsider delivery (design §11 and §14; phase 2): whether a person outside the organisation, reading a
- * room, may be handed something another product holds. Two purposes:
- *
- * - **`signing`** (phase 2): the signing link a room's deal-document step hands the deal's signatory.
- * - **`view`** (phase 4, rooms by reference): one pinned version of a document another product keeps, shown in
- *   the room without being copied. A Fennec document version (where Fennec keeps its own documents) or a Corsac
- *   signed document, each named with the SHA-256 it was pinned with: when the source's bytes no longer hash to
- *   it, the answer is `changed`, and Library checks the bytes it is handed against it again.
- *
- * - **The source decides, never Library.** Library asks with what it knows of the reader: the address
- *   their link was made for, and whether a code proved it in this room. The source answers
- *   {@link outsiderAllowSchema} (a URL and when it stops being good) or {@link outsiderDenySchema} (a
- *   reason, never prose).
- * - **Anything that fails to parse is a deny, at both ends.** The source answers a request it cannot read
- *   with a deny ({@link parseOutsiderDeliveryRequest}); Library reads an answer it cannot parse, or an
- *   allow already past its time, as a deny ({@link readOutsiderDeliveryAnswer}). Neither end writes its
- *   own schema.
- * - **The URL is a bearer credential.** Library never stores it and hands it only to the reader it asked
- *   for, at once.
+ * Whether somebody outside, reading a room, may be handed something another product holds: a signing link
+ * (`signing`), or one version pinned by its SHA-256 (`view`; other bytes answer `changed`, and Library checks them
+ * again).
+ * - The source decides, never Library.
+ * - Anything that fails to parse is a deny, at both ends, and so is an allow past its time.
+ * - The URL is a bearer credential: Library never stores it and hands it only to the reader it asked for, at once.
  */
 
 import { z } from "zod/v4";
@@ -40,7 +27,7 @@ const dealDocumentItem = z.object({
 
 const sha256 = z.string().regex(/^[a-f0-9]{64}$/, "sha256_hex_expected");
 
-/** One version of a document Fennec keeps itself, pinned by its hash (rooms by reference, phase 4). */
+/** One version of a document Fennec keeps itself, pinned by its hash. */
 const documentVersionItem = z.object({
   app: z.literal("fennec"),
   type: z.literal("document-version"),
@@ -49,7 +36,7 @@ const documentVersionItem = z.object({
   sha256,
 });
 
-/** A Corsac document's sealed PDF, pinned by the hash of its latest sealed revision (phase 4). */
+/** A Corsac document's sealed PDF, pinned by the hash of its latest sealed revision. */
 const signedDocumentItem = z.object({
   app: z.literal("corsac"),
   type: z.literal("signed-document"),
@@ -102,7 +89,7 @@ export const OUTSIDER_DENIALS = [
   "not_configured",
   /** The answer allowed it, but its time had already run out. */
   "expired",
-  /** Not for anyone outside: internal, confidential, withdrawn, private or voided (phase 4's `view`). */
+  /** Not for anyone outside: internal, confidential, withdrawn, private or voided. */
   "not_deliverable",
   /** The reader is not one of those the source lets have it (Corsac: by default, the document's own recipients). */
   "not_recipient",

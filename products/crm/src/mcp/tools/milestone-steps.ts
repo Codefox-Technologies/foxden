@@ -1,13 +1,9 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolServer as McpServer } from "../registry";
 import { z } from "zod/v3";
 
 /**
- * Each pipeline's milestone steps over MCP (PROC-08, DEAL-07; the configuration
- * plan): the steps a person marks on its opportunities, which the
- * Milestones box's "Edit list…" changes. The read is every key's (an agent needs
- * them to mark a step and to read the funnel); the write is an admin's,
- * registered only for an admin's key and refused by the binding too. Bound in
- * `runtime.ts`; faked in the tests.
+ * The read is every key's; the write is an admin's, registered only for an admin's key and refused by the
+ * binding too.
  */
 export interface MilestoneStepsLayer {
   listMilestoneSteps(input: { pipelineId?: string }): Promise<unknown>;

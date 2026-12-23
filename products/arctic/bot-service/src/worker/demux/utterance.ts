@@ -1,15 +1,6 @@
 /**
- * Pure per-device utterance segmentation for the participant-audio lane.
- * One instance per call; state is a small struct per device. No I/O, no
- * timers — the lane drives closeStale() on its own tick so this stays
- * deterministic under test.
- *
- * Silence has TWO shapes here, both handled:
- *  - in-band: the device's receiver keeps decoding (frames arrive, RMS ~0) —
- *    counted via trailingSilenceMs;
- *  - out-of-band: Meet marks the contributor idle, the page tags frames
- *    csrc=0, the router drops them, and this device simply stops receiving
- *    batches — caught by the wallMs gap check and by closeStale().
+ * No timers: the lane drives closeStale(). Silence comes in two shapes: frames keep arriving with RMS near 0
+ * (trailingSilenceMs), or the device's frames stop altogether (the wallMs gap check and closeStale()).
  */
 export interface UtteranceConfig {
   rmsThreshold: number;
@@ -21,11 +12,10 @@ export interface UtteranceConfig {
 
 export interface Utterance {
   deviceId: string;
-  /** Epoch ms of the utterance's first retained sample (incl. pre-roll). */
+  /** Epoch ms, pre-roll included. */
   startMs: number;
   sampleRate: number;
   samples: Int16Array;
-  /** ms of above-threshold audio actually inside the utterance. */
   speechMs: number;
 }
 
@@ -36,10 +26,8 @@ export interface UtteranceSegmenter {
 }
 
 /**
- * Lifecycle hooks around each utterance, for the overlap merger: an utterance
- * is announced the moment speech starts (so the chunk window it falls in can
- * wait for it) and again if it is discarded at close (too short to be speech),
- * so nothing waits on audio that will never be transcribed. Both optional.
+ * Announced when speech starts, and again if discarded at close, so nothing waits on audio that will never be
+ * transcribed.
  */
 export interface UtteranceHooks {
   onOpen?(deviceId: string, startMs: number): void;
@@ -93,8 +81,7 @@ export function createUtteranceSegmenter(
 
   const close = (deviceId: string, state: DeviceState): void => {
     if (!state.active) return;
-    // The min-speech gate drops isolated clicks/coughs; a dropped utterance
-    // still resets state so its audio can't leak into the next one.
+    // Drops clicks and coughs. State is still reset, so its audio cannot leak into the next one.
     if (state.speechMs < cfg.minSpeechMs) {
       hooks.onDiscard?.(deviceId);
     } else {
@@ -124,8 +111,7 @@ export function createUtteranceSegmenter(
       }
       const durMs = (samples.length / sampleRate) * 1000;
 
-      // Mixing rates in one buffer would corrupt playback speed — close and
-      // restart at the new rate instead.
+      // Mixing rates in one buffer would corrupt playback speed: close and restart at the new rate.
       if (sampleRate !== state.sampleRate) {
         close(deviceId, state);
         state = devices.get(deviceId) ?? fresh(sampleRate);
@@ -135,7 +121,6 @@ export function createUtteranceSegmenter(
         state.preRollMs = 0;
       }
 
-      // Out-of-band silence: the router stopped feeding this device.
       if (state.active && wallMs - state.lastEndMs > cfg.silenceMs) {
         close(deviceId, state);
         state = devices.get(deviceId)!;

@@ -45,7 +45,7 @@ export interface RoomElementItem {
 }
 
 /** Who sent the room, as the sender's card says it: a name and their organisation, nothing else of them. */
-export interface RoomElementSender {
+interface RoomElementSender {
   name: string;
   organisation: string;
 }
@@ -85,7 +85,7 @@ export function elementItems(sections: readonly FrontSectionData[]): RoomElement
 }
 
 /** How a reference is compared: letters and figures, in lower case, whatever stands between them. */
-export const refKey = (s: string) =>
+const refKey = (s: string) =>
   s
     .normalize("NFKD")
     .replace(/[̀-ͯ]/g, "")

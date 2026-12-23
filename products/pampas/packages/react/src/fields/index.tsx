@@ -8,9 +8,6 @@ import { ScaleField } from "./Scale";
 import { StatementField, SectionField } from "./Misc";
 import type { FieldComponents } from "./types";
 
-// Heavier widgets load lazily — each import() is its own chunk, kept out of the entry's
-// static closure (budget.test.ts holds the line). The Suspense boundary lives in
-// FieldShell below: the single site both layouts render field components through.
 const AddressField = React.lazy(() => import("./Address"));
 const PictureChoiceField = React.lazy(() => import("./PictureChoice"));
 const MatrixField = React.lazy(() => import("./Matrix"));
@@ -18,12 +15,8 @@ const RankingField = React.lazy(() => import("./Ranking"));
 const SignatureField = React.lazy(() => import("./Signature"));
 const UploadField = React.lazy(() => import("./Upload"));
 
-// Field types whose rendered control is a group of inputs (a <fieldset>), not one input
-// tied 1:1 to a single id. For these the shell's caption must be a plain <span id="…-label">
-// that the fieldset points to via aria-labelledby — a <label htmlFor> would associate with
-// only the first radio/checkbox in the group, which both misrepresents the group's name to
-// assistive tech and made getByLabelText/getByRole("radio", {name}) ambiguous for anything
-// past the first option.
+// Their caption must be a plain <span id="…-label"> the fieldset points to via aria-labelledby: a <label
+// htmlFor> would name only the first option of the group.
 function isGroupField(field: Field): boolean {
   return (field.type === "select" && !field.layout.dropdown) || field.type === "multi_select" || field.type === "yes_no" || field.type === "rating" || field.type === "opinion_scale" || field.type === "picture_choice" || field.type === "matrix" || field.type === "ranking";
 }

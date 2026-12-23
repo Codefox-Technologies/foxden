@@ -14,7 +14,6 @@ import { MoveWithinDialog } from "./MoveWithin";
 import { placesOf } from "./move-places";
 import type { SpaceTreeNode } from "./SpaceTree";
 
-/** What a row's menu needs of its list: the space new pages go into, how long its trash keeps a page, and its pages, for where in it a page may move. */
 export interface PageRowOptions {
   spaceId: string;
   trashDays: number;
@@ -24,13 +23,7 @@ export interface PageRowOptions {
 
 const pages = (n: number) => (n === 1 ? "1 page" : `${n} pages`);
 
-/**
- * One page's actions in a space's list, behind the row's one named button (den canon v9, 7.5), for a person who may
- * change the pages: a new page inside it, Rename, Move (where in this space, a folder or the top, with the way to the
- * move screen for another space) and Move to the trash, which asks nothing and offers Undo, as the page's own does.
- * What the bulk bar does for a pick, this does for the row under the pointer, so one page never needs a tick first.
- */
-export function PageRowActions({ page, inside, options }: { page: { id: string; title: string; folder: boolean }; /** How many pages it holds, at any depth. */ inside: number; options: PageRowOptions }) {
+export function PageRowActions({ page, inside, options }: { page: { id: string; title: string; folder: boolean }; inside: number; options: PageRowOptions }) {
   const router = useRouter();
   const [open, setOpen] = useState<"new" | "rename" | "move" | null>(null);
   const trash = async () => {

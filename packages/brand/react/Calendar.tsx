@@ -9,9 +9,9 @@ import { readingDirection, useLocale, useToday } from './locale';
 import { localeWeekStart } from './locale-defaults';
 import type { ControlSize } from './vocabulary';
 
-/** Date selection, not an event calendar. Values are ISO calendar days.
- * A range includes both ends and cannot cross a disabled day. Unavailable
- * cells remain arrow-reachable so their full date and state can be announced.
+/**
+ * Date selection, not an event calendar. Values are ISO calendar days. A range includes both ends and cannot cross
+ * a disabled day. Unavailable cells stay arrow-reachable so their state can be announced.
  */
 type CalendarBase = Omit<ComponentProps<'div'>, 'defaultValue' | 'onChange'> & DateBounds & {
   /** Posted field name; range mode uses the .from and .to suffixes. */
@@ -74,8 +74,8 @@ export function Calendar({ mode = 'single', value: controlled, defaultValue, onV
   const locale = suppliedLocale ?? context.locale;
   const weekStartsOn = suppliedWeekStart ?? localeWeekStart(locale);
   const number = new Intl.NumberFormat(locale, { useGrouping: false });
-  // A short weekday longer than a day cell holds (Arabic's are whole words)
-  // falls back to the narrow form; the full name stays the column's label.
+  // A short weekday longer than a cell (Arabic's are whole words) falls back to the narrow form; the full name stays
+  // the column's label.
   const weekdayDates = Array.from({ length: 7 }, (_, column) => new Date(`${addDays('2026-10-04', (weekStart(weekStartsOn) + column) % 7)}T12:00Z`));
   const shortDay = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' });
   const weekdayStyle = weekdayDates.some(date => [...shortDay.format(date)].length > 4) ? 'narrow' : 'short';
@@ -132,8 +132,7 @@ export function Calendar({ mode = 'single', value: controlled, defaultValue, onV
   }, [focus, month, months, focusRequest]);
   // When the frame shrinks, keep the roving cell in the remaining month.
   useEffect(() => { reveal(focus); }, [months]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Hydration can move today to the viewer's own day. An untouched calendar
-  // moves its roving cell with it when that day is shown, so nothing shifts.
+  // Hydration can move today to the viewer's own day; an untouched calendar moves its roving cell with it.
   const shownToday = useRef(today);
   useEffect(() => {
     if (shownToday.current === today) return;

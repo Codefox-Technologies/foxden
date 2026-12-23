@@ -1,16 +1,8 @@
 /**
- * Link cards in Slack, the half that reads and sends: the delivery lane's `library.deliver.slack.unfurl` job
- * (lib/outbox/handlers/slack.ts), queued by the event route (./events.ts) once Slack's signature held.
- *
- * The job carries only what the event said: the links (each with its page id), where they were posted and the
- * event's id. Here the pages are read, the rule (`isCompanyWide`, ./card.ts) keeps the company-wide ones, and
- * those get a card through the suite's Slack client (`unfurlSlackLinks`). A link to any other page, or to no page,
- * gets nothing: when no link is left, Slack is never called and shows its own preview.
- *
- * Each card sent is recorded in the audit (`page.unfurled`, the page by id, no actor, no detail), which Admin's
- * Activity log reads. A card is news only while the message is new, so a job first tried more than `STALE_MS`
- * after the event is dropped; Slack's own transient failures are tried again by the queue, and a refusal (a token
- * without `links:write`, a link Slack will not unfurl) is logged and not.
+ * The delivery lane's job: reads the pages, keeps the company-wide ones (`isCompanyWide`, ./card.ts) and
+ * sends their cards. When no link is left, Slack is never called. Each card sent is audited by page id
+ * alone. A job first tried more than `STALE_MS` after the event is dropped; Slack's transient failures are
+ * tried again, a refusal is logged and not.
  */
 import { unfurlSlackLinks, type SlackUnfurl } from "@codefox/shared/integrations/slack";
 import { and, desc, eq, inArray } from "drizzle-orm";
@@ -28,20 +20,16 @@ export const STALE_MS = 10 * 60_000;
 /** How much of an artifact's HTML is read for its description: its head and first words are well inside. */
 const ARTIFACT_HEAD_BYTES = 64 * 1024;
 
-/** The job's payload, as ./events.ts writes it. */
 export interface UnfurlJob {
   eventId: string;
-  /** Where the links were posted: a message's channel and ts, or a composer's unfurl id and source. */
   channel: string | null;
   ts: string | null;
   unfurlId: string | null;
   source: string | null;
   links: PageLink[];
-  /** When the event was taken, ISO. */
   at: string;
 }
 
-/** A page as the rule and the card read it, with its newest version. */
 export interface PageRow extends PageFacts {
   id: string;
   organisationId: string;
@@ -102,8 +90,8 @@ async function readHead(store: BlobStore, hash: string): Promise<string | null> 
 }
 
 /**
- * A page's description for its card. A version a credential was found in gives none (the card would carry it into
- * Slack), and neither does a purged file version.
+ * None for a version a credential was found in (the card would carry it into Slack), nor for a purged file
+ * version.
  */
 export async function describePage(row: PageRow, store: () => BlobStore): Promise<string | null> {
   const v = row.latest;
@@ -117,10 +105,8 @@ export async function describePage(row: PageRow, store: () => BlobStore): Promis
 export interface UnfurlDeps {
   findPages(ids: readonly string[]): Promise<PageRow[]>;
   describe(row: PageRow): Promise<string | null>;
-  /** The pages carded, once Slack took the cards. */
   record(rows: readonly PageRow[]): Promise<void>;
   config?: ReturnType<typeof slackUnfurls>;
-  /** Slack's origin and fetch, for a test. */
   origin?: string;
   fetch?: typeof fetch;
   now?: Date;

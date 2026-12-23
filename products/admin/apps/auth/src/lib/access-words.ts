@@ -14,6 +14,7 @@ const PRODUCT_LEVELS: Readonly<Record<string, string>> = {
   manager: "Team lead",
   lead: "Team lead",
   member: "Can use",
+  guest: "Shared boards only",
 };
 
 /** This console's own two words: an Owner changes things, a member only looks. */

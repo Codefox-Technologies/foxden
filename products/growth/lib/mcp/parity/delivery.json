@@ -1,0 +1,40 @@
+{
+  "action:app/(app)/settings/sending/actions.ts#setDomainRampAction": "set_domain_ramp",
+  "action:app/(app)/settings/sending/mailbox-actions.ts#checkMailboxAction": "check_bounce_mailbox",
+  "action:app/(app)/settings/sending/mailbox-actions.ts#readMailboxAction": "read_bounce_mailbox",
+  "action:app/(app)/settings/sending/mailbox-actions.ts#removeMailboxAction": "remove_bounce_mailbox",
+  "action:app/(app)/settings/sending/mailbox-actions.ts#setMailboxAction": {
+    "exempt": "human",
+    "why": "It hands over the bounce mailbox's password, which no tool may carry, and names the mailbox whose reports Growth reads. get_bounce_mailbox says what is set, and that a person sets it up on Settings, Sending, Bounce mailbox."
+  },
+  "action:app/(app)/settings/sending/services/actions.ts#addServiceAction": {
+    "exempt": "human",
+    "why": "It hands over a mail service's key or password (an Amazon SES access key, a Postmark server token, a mail server's password), which no tool may carry. list_mail_services says what is set, and that a person adds one on Settings, Sending."
+  },
+  "action:app/(app)/settings/sending/services/actions.ts#changeConnectionAction": {
+    "exempt": "human",
+    "why": "It changes a service's key, settings and name together, and a key or a password never rides a tool. get_mail_service says what is set."
+  },
+  "action:app/(app)/settings/sending/services/actions.ts#checkServiceAction": "check_mail_service",
+  "action:app/(app)/settings/sending/services/actions.ts#checkServiceDomainAction": "check_sending_domain",
+  "action:app/(app)/settings/sending/services/actions.ts#chooseServiceAction": {
+    "exempt": "human",
+    "why": "Making a service the main or the fallback routes every later email, and the audience's addresses, through another account: a person's decision, and a tool never puts back what a person stopped. stop_using_mail_service is the tool's half: stopping is never held."
+  },
+  "action:app/(app)/settings/sending/services/actions.ts#newReportsCredentialsAction": {
+    "exempt": "human",
+    "why": "It makes and shows Postmark's webhook password once, to the person who pastes it into Postmark; no tool may carry a password."
+  },
+  "action:app/(app)/settings/sending/services/actions.ts#removeServiceAction": "remove_mail_service",
+  "action:app/(app)/settings/sending/services/actions.ts#setReportsAction": {
+    "exempt": "human",
+    "why": "It names whom Growth believes about bounces and complaints (an SNS topic, SendGrid's key, which mailbox): a wrong one could put the whole list on the do-not-mail list, so a person sets it on the service's page. get_mail_service says how a service's reports come."
+  },
+  "action:app/(app)/settings/sending/services/actions.ts#stopUsingServiceAction": "stop_using_mail_service",
+  "action:app/(app)/settings/sending/services/actions.ts#testServiceAction": "send_test_email",
+  "page:/settings/sending/services/[id]": "get_mail_service",
+  "route:POST /api/hooks/email/[service]": {
+    "exempt": "machine",
+    "why": "A mail provider's reports (Amazon SNS, Postmark's webhooks, SendGrid's signed events), each checked its provider's way; list_bounce_reports reads what they said."
+  }
+}

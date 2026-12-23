@@ -2,7 +2,7 @@ import { verifyFileRequest, type FileFetchCode } from "@codefox/shared/contracts
 import { libraryCorsacSecret } from "@/lib/config/env";
 import { db } from "@/lib/db/client";
 import { redeemLibraryFileGrant } from "@/lib/library/delivery";
-import { inlineDisposition } from "@/lib/seal/verify";
+import { contentDisposition } from "@codefox/shared/files/serve";
 import { getObject } from "@/lib/storage";
 import { instanceOrgId } from "@/lib/suite/notify";
 
@@ -10,20 +10,13 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * GET /api/suite/library/files/[documentId]?grant=… : the sealed PDF an allow
- * from the door (`../route.ts`) hands Vulpes Library, and nothing else.
- *
  * Three checks, each enough to refuse:
- *
- *  1. **Library, and only Library.** The request is signed with the door's
- *     pair secret exactly as `fetchFile` signs it (`verifyFileRequest`, app
- *     `library`), for this instance's organisation. A grant copied out of a
- *     log is useless without the secret.
- *  2. **The grant.** Made for this document, unspent and in its window; this
- *     request spends it, whatever comes next. Any other grant is `not_found`.
- *  3. **Still deliverable.** The document is still completed and not private
- *     or deleted; the bytes are the revision the grant was made for, whose hash
- *     Library pinned and checks again.
+ * 1. The request is signed with the door's pair secret, app `library`, for this instance's organisation. A
+ * grant copied out of a log is useless without it.
+ * 2. The grant was made for this document, is unspent and in its window; this request spends it, whatever
+ * comes next. Any other grant is `not_found`.
+ * 3. The document is still completed and not private or deleted; the bytes are the revision the grant was made
+ * for, whose hash Library pinned and checks again.
  */
 
 function refuse(code: FileFetchCode, status: number) {
@@ -55,7 +48,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ documentId:
     headers: {
       "content-type": "application/pdf",
       "content-length": String(bytes.length),
-      "content-disposition": inlineDisposition(`${served.title}.pdf`),
+      "content-disposition": contentDisposition(`${served.title}.pdf`, "inline"),
       // A cached copy is a file that stays readable after Corsac stops serving it.
       "cache-control": "private, no-store",
     },

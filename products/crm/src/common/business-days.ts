@@ -1,64 +1,19 @@
 import { businessHolidays, businessHours, businessTimeZone, businessWeek } from "@/config/env";
+import { addZonedDays } from "@codefox/shared/calendar/business-time.ts";
+import { zoneOffsetMs } from "@codefox/shared/time/zone.ts";
 import { daysIntoWeek } from "./week-start";
 
 /**
- * Business-day arithmetic for the "reply within one business day" SLA, the
- * sequence send-windows, the same-day deadlines, and the calendar day the
- * nightly jobs bucket by.
- *
- * The **working hours** are configurable (`business_hours`, else
- * `BUSINESS_HOURS`, default `09:00-18:00`, to the minute, on the business
- * zone's clock). They were
- * compiled-in constants until an instance's day turned out to run to 20:00,
- * and a constant is right for one client at a time.
- *
- * The **work week** is the workspace's (`business_week`, else `BUSINESS_WEEK`,
- * Monday to Friday by default; Corwin, Decision 8: a Sunday to Thursday
- * team is a real customer, so the week stopped being fixed). A day off the
- * week is closed. **Public holidays** are dates, not a week (`business_holidays`,
- * else `BUSINESS_HOLIDAYS`): `isClosed` treats each like a day off, and every
- * helper below asks it. The week still STARTS on Monday in reports and
- * calendars (`businessWeekStart`), whatever days it works.
- *
- * The **timezone** is configurable (`BUSINESS_TIMEZONE`, else the instance's
- * own, UTC until an admin picks one), and it has to be, because it is not a display preference: the
- * value derived from it is written to `tasks.due_at`, to
- * `sequence_enrollments.next_run_at`, to `jobs.run_at` and its idempotency key,
- * and it is the deadline `completeTask` grades an SLA against. Two hours out
- * means a reply that arrived at 17:00 local is recorded as a breach.
- *
- * This module used to hold `DUBAI_OFFSET_MS = 4h` and argued, correctly, that a
- * fixed offset is exact for a zone with no DST. The argument stops holding the
- * moment the zone is somebody else's — an instance in London with a compiled
- * `+01:00` would be an hour wrong for five months of the year, which is a worse
- * failure than the one being fixed because it is seasonal. So the offset is
- * resolved per instant through `Intl`, which is a built-in rather than a
- * dependency, and the module stays deterministic given a zone.
+ * The working hours, week, public holidays and time zone are the workspace's; the box's variables come
+ * first.
+ * The zone is not a display preference: what is derived from it is written to `tasks.due_at` and
+ * `jobs.run_at`, and is the deadline `completeTask` grades an SLA against. The offset is resolved per
+ * instant through `Intl`, never compiled in: a fixed one is wrong for half the year in a DST zone.
  */
 
 /** "HH:MM" as minutes after midnight. */
 function minutesOf(clock: string): number {
   return Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
-}
-
-/** `Intl.DateTimeFormat` is expensive to construct and these are immutable. */
-const formatters = new Map<string, Intl.DateTimeFormat>();
-function formatterFor(zone: string): Intl.DateTimeFormat {
-  let f = formatters.get(zone);
-  if (!f) {
-    f = new Intl.DateTimeFormat("en-US", {
-      timeZone: zone,
-      hourCycle: "h23",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-    });
-    formatters.set(zone, f);
-  }
-  return f;
 }
 
 interface ZonedParts {
@@ -70,20 +25,13 @@ interface ZonedParts {
   weekday: number; // 0 = Sunday
 }
 
-/** The zone's UTC offset at a given instant, in milliseconds. Positive east.
- *  NaN for an invalid instant — `formatToParts` THROWS on one, and a malformed
- *  date must propagate as an Invalid Date the caller can test, not as an
- *  exception that takes out a server action's error handling. */
+/**
+ * In milliseconds, positive east. NaN for an invalid instant: `formatToParts` THROWS on one, and a
+ * malformed date must stay an Invalid Date the caller can test.
+ */
 function offsetMsAt(instant: Date, zone: string): number {
   if (Number.isNaN(instant.getTime())) return NaN;
-  const parts = formatterFor(zone).formatToParts(instant);
-  const get = (type: string): number => {
-    const found = parts.find((p) => p.type === type);
-    return found ? Number(found.value) : 0;
-  };
-  const asIfUtc = Date.UTC(get("year"), get("month") - 1, get("day"), get("hour"), get("minute"), get("second"));
-  // Compare whole seconds: the formatter has no milliseconds to give back.
-  return asIfUtc - Math.floor(instant.getTime() / 1000) * 1000;
+  return zoneOffsetMs(zone, instant.getTime());
 }
 
 /** The calendar date of wall-clock fields, as YYYY-MM-DD. */
@@ -93,18 +41,15 @@ function ymd(p: ZonedParts): string {
 }
 
 /**
- * A day the business does not work: the weekend, or a public holiday on the
- * business calendar. The one test behind `isBusinessDay`,
- * `isWithinBusinessHours` and `nextSendWindow`, which every SLA, deadline,
- * send and working-hours pop-up goes through.
+ * The one test behind `isBusinessDay`, `isWithinBusinessHours` and `nextSendWindow`, which every SLA,
+ * deadline and send goes through.
  */
 function isClosed(p: ZonedParts): boolean {
-  // ponytail: re-reads and scans BUSINESS_HOLIDAYS per check; parse it once
-  // into a Set if a list ever runs to hundreds of dates.
+  // Re-reads and scans BUSINESS_HOLIDAYS per check; parse it once into a Set if a list ever runs to hundreds
+  // of dates.
   return !businessWeek().includes(p.weekday) || businessHolidays().includes(ymd(p));
 }
 
-/** Wall-clock fields in the business zone. */
 function toZoned(date: Date, zone: string): ZonedParts {
   const shifted = new Date(date.getTime() + offsetMsAt(date, zone));
   return {
@@ -119,27 +64,10 @@ function toZoned(date: Date, zone: string): ZonedParts {
 
 /**
  * The instant at which the business zone reads a given wall clock.
- *
- * Two passes, then a read-back. The first offset is the one that applies at the
- * naive UTC instant, which can be from the wrong side of a transition; the
- * second is read at the corrected instant. Away from a transition they agree
- * and the answer is exact.
- *
- * Near one they do not, and which of the two candidates is right depends on
- * which side of the change the transition falls — for a 01:00 UK spring-forward
- * it is the later candidate, for a midnight one (Santiago, Beirut) it is the
- * earlier. Rather than reason about that per zone, both candidates are read
- * back: whichever actually reads as the wall clock asked for is the answer.
- *
- * When NEITHER does, the time genuinely does not exist — the hour a
- * spring-forward skips — and the later instant is returned, which is the first
- * moment after the gap. That is the same "shift forward" convention Temporal
- * and java.time use, and it matters here: `businessDayBounds` asks for 00:00,
- * and in a zone whose change is at midnight the backward answer would be 23:00
- * on the day before, putting the start of a day outside that day.
- *
- * In the repeated hour of an autumn fall-back both candidates read back
- * correctly; either is defensible and the first is taken.
+ * Near a DST change the offset of the first pass can be from the wrong side, so both candidates are read
+ * back and the one that reads as asked wins. When NEITHER does, the time does not exist and the later
+ * instant is returned: `businessDayBounds` asks for 00:00, and in a zone that changes at midnight the
+ * earlier one would be the day before. In the repeated hour of autumn the first is taken.
  */
 function fromZoned(
   year: number,
@@ -159,8 +87,8 @@ function fromZoned(
   const late = naive - second;
   if (early === late) return new Date(early);
 
-  // `Date.UTC` already normalised any out-of-range day, so compare against what
-  // was actually asked for rather than the raw arguments.
+  // `Date.UTC` already normalised any out-of-range day, so compare against that rather than the raw
+  // arguments.
   const want = new Date(naive);
   const readsBack = (instant: number): boolean => {
     const p = toZoned(new Date(instant), zone);
@@ -177,32 +105,20 @@ function fromZoned(
   return new Date(Math.max(early, late));
 }
 
-/** `fromZoned` for an "HH:MM" wall clock — the shape the working hours come in. */
+/** For an "HH:MM" wall clock. */
 function atClock(year: number, month: number, day: number, clock: string, zone: string): Date {
   const minutes = minutesOf(clock);
   return fromZoned(year, month, day, Math.floor(minutes / 60), zone, minutes % 60);
 }
 
-/**
- * The same wall clock, N calendar days later in the business zone.
- *
- * Not `+ N * 24h`. A calendar day is 23 or 25 hours across a DST change, so
- * adding a fixed 86 400 000 ms moves the wall clock by an hour — and these
- * walks produce `tasks.due_at`, `sequence_enrollments.next_run_at` and the SLA
- * deadline that `completeTask` grades against, so an hour of drift is a stored
- * wrong answer rather than a cosmetic one. Re-resolving through `fromZoned`
- * keeps 18:00 local at 18:00 local.
- */
-function addZonedDays(date: Date, days: number, zone: string): Date {
-  const p = toZoned(date, zone);
-  return fromZoned(p.year, p.month, p.day + days, p.hour, zone, p.minute);
-}
+// The day walks below step with `addZonedDays`, never `+ N * 24h`: a calendar day is 23 or 25 hours across
+// a DST change, and these walks produce stored deadlines.
 
 export function isBusinessDay(date: Date, zone: string = businessTimeZone()): boolean {
   return !isClosed(toZoned(date, zone));
 }
 
-/** Inside the working hours: from their start, up to but not including their end. */
+/** From their start, up to but not including their end. */
 export function isWithinBusinessHours(date: Date, zone: string = businessTimeZone()): boolean {
   const p = toZoned(date, zone);
   if (isClosed(p)) return false;
@@ -212,17 +128,13 @@ export function isWithinBusinessHours(date: Date, zone: string = businessTimeZon
 }
 
 /**
- * SLA due date for an inbound lead: close of the NEXT business day (the end of
- * the working hours, local), or of the `days`th business day after it arrived
- * (the team's `first_response_business_days`, PROC-03). A lead arriving Friday
- * night or Saturday is due at Monday's close, or Tuesday's when Monday is a
- * public holiday. The other next-day deadlines (a kickoff, a proposal) keep
- * one day.
+ * Close of the NEXT business day, or of the `days`th one after it arrived
+ * (`first_response_business_days`). A lead arriving Friday night or Saturday is due at Monday's close, or
+ * Tuesday's when Monday is a public holiday.
  */
 export function firstResponseDueAt(receivedAt: Date, zone: string = businessTimeZone(), days = 1): Date {
   const p = toZoned(receivedAt, zone);
   let candidate = atClock(p.year, p.month, p.day, businessHours().end, zone);
-  // Advance at least one CALENDAR day per business day, skipping the weekend and holidays.
   for (let left = days; left > 0; left--) {
     do {
       candidate = addZonedDays(candidate, 1, zone);
@@ -232,13 +144,8 @@ export function firstResponseDueAt(receivedAt: Date, zone: string = businessTime
 }
 
 /**
- * Close of the business day `now` belongs to: today's end of hours when `now`
- * is on a business day and not yet past it, else the next business day's.
- *
- * The same-day deadline — a missed call, a paper that is ready — where
- * `firstResponseDueAt` is the next-day one. The missed-call rescue and the
- * paper staging each wrote "18:00" by hand beside the old constant, so the
- * day's end lived in three places and changing the constant moved one.
+ * Today's end of hours when `now` is on a business day and not yet past it, else the next business day's.
+ * The same-day deadline; `firstResponseDueAt` is the next-day one.
  */
 export function closeOfBusiness(now: Date, zone: string = businessTimeZone()): Date {
   const p = toZoned(now, zone);
@@ -251,11 +158,8 @@ export function closeOfBusiness(now: Date, zone: string = businessTimeZone()): D
 }
 
 /**
- * Close of business on the day `days` business days after `now`: when a task
- * the system raises falls due. `addBusinessDays` keeps the clock time it was
- * given, so a rebook raised by the 22:00 calendar sync fell due at 22:00 the
- * next day and its reminders rang after everybody had gone home. Zero or fewer
- * days is today's close, or the next business day's once today's has passed.
+ * Not `addBusinessDays`, which keeps the clock time it was given: a task raised at 22:00 would fall due at
+ * 22:00. Zero or fewer days is today's close, or the next business day's once today's has passed.
  */
 export function closeOfBusinessIn(days: number, now: Date = new Date(), zone: string = businessTimeZone()): Date {
   if (days <= 0) return closeOfBusiness(now, zone);
@@ -263,11 +167,8 @@ export function closeOfBusinessIn(days: number, now: Date = new Date(), zone: st
 }
 
 /**
- * When the morning task digest goes out, as "HH:MM" on the business clock: an
- * hour before the working day starts, so 08:00 for the default 09:00 start. It
- * was a literal 08:00, which rang an hour into a day that opens at 07:00.
- * Clamped at 00:00: an hour before a 00:30 start is yesterday, outside the
- * digest's own date.
+ * "HH:MM" on the business clock: an hour before the working day starts. Clamped at 00:00, since an hour
+ * before a 00:30 start is yesterday, outside the digest's own date.
  */
 export function morningDigestClock(): string {
   const minutes = Math.max(0, minutesOf(businessHours().start) - 60);
@@ -275,7 +176,7 @@ export function morningDigestClock(): string {
   return `${two(Math.floor(minutes / 60))}:${two(minutes % 60)}`;
 }
 
-/** Add N business days (calendar walk skipping days off and holidays), preserving time of day. */
+/** Skips days off and holidays, preserving time of day. */
 export function addBusinessDays(date: Date, days: number, zone: string = businessTimeZone()): Date {
   let result = new Date(date.getTime());
   let remaining = days;
@@ -286,8 +187,7 @@ export function addBusinessDays(date: Date, days: number, zone: string = busines
   return result;
 }
 
-/** The business zone's calendar date (YYYY-MM-DD) for an instant. Single
- *  source for the worker's date-bucketing. */
+/** The business zone's calendar date (YYYY-MM-DD) for an instant. */
 export function businessDateString(
   date: Date = new Date(),
   zone: string = businessTimeZone(),
@@ -296,14 +196,8 @@ export function businessDateString(
 }
 
 /**
- * An instant as ISO 8601 on the business clock, with the zone's offset at that
- * instant: "2026-10-05T00:31:16+01:00". What the CSV exports write.
- *
- * They wrote `toISOString()`, UTC with a Z, while every screen shows the same
- * instant on this clock: an enquiry received at 00:31 in London went out dated
- * the 4th in a file named for the 5th. Still ISO with an offset, so
- * `new Date()`, `parseBusinessInstant` and any ISO parser read back the same
- * instant, to the second: the formatter has no milliseconds to give.
+ * "2026-10-05T00:31:16+01:00": ISO 8601 on the business clock with its offset, not `toISOString()`, so an
+ * export shows the day the screens show. To the second: the formatter has no milliseconds.
  */
 export function businessIsoString(at: Date, zone: string = businessTimeZone()): string {
   const offset = offsetMsAt(at, zone);
@@ -313,15 +207,7 @@ export function businessIsoString(at: Date, zone: string = businessTimeZone()): 
   return `${wall}${offset < 0 ? "-" : "+"}${two(Math.floor(minutes / 60))}:${two(minutes % 60)}`;
 }
 
-/**
- * The business month (YYYY-MM) `offset` months away from the one `date` falls in.
- *
- * "This month" is the business calendar's for the same reason the day is: the
- * monthly figures are counted on it — a won or lost deal by its time in the
- * business zone, a date somebody typed as they typed it. Read off the UTC clock
- * it was last month for the first four hours of every month in Dubai, and next
- * month for the last seven or eight hours of every month in Los Angeles.
- */
+/** YYYY-MM, `offset` months away. The business calendar's month, never read off the UTC clock. */
 export function businessMonth(
   date: Date = new Date(),
   offset = 0,
@@ -334,13 +220,8 @@ export function businessMonth(
 }
 
 /**
- * 00:00 on the first day of the business week containing `date`, as an instant.
- *
- * The week a rep plans is the business zone's, not the container's: at 01:00
- * on a Monday in Dubai the server's UTC clock still says Sunday, and a week
- * computed there shows a rep last week's tasks for the first four hours of
- * this one. The team's first day (`business_week_start`, Monday until
- * somebody says) rather than the locale's, whatever days it works.
+ * 00:00 on the first day of the business week containing `date`, as an instant. The business zone's week,
+ * not the container's, starting on the team's first day (`business_week_start`).
  */
 export function businessWeekStart(date: Date = new Date(), zone: string = businessTimeZone()): Date {
   const p = toZoned(date, zone);
@@ -348,14 +229,8 @@ export function businessWeekStart(date: Date = new Date(), zone: string = busine
 }
 
 /**
- * Midnight on the business clock, `days` calendar days before the business day
- * `now` falls on: where every "last N days" report window starts.
- *
- * The reports used to start at `now() - N days`, an instant that moves all day,
- * while the Calls tab and lead_decisions started at business midnight, so two
- * tools asked for "90 days" counted different windows (Bastian's PRD
- * section 8 item 13). Calendar arithmetic on the zone's own date, not instant
- * arithmetic, so a daylight-saving change in between cannot move it an hour.
+ * Midnight on the business clock: where every "last N days" report window starts, so they all count the
+ * same days. Calendar arithmetic, so a daylight-saving change cannot move it an hour.
  */
 export function businessDaysAgo(days: number, now: Date = new Date(), zone: string = businessTimeZone()): Date {
   const p = toZoned(now, zone);
@@ -373,15 +248,7 @@ export function businessDayBounds(
   return { start, end };
 }
 
-/**
- * The instant at which a `YYYY-MM-DD` business date reads `HH:MM` on the
- * business wall clock.
- *
- * This exists because the worker computed the same thing six times in two
- * different idioms — four as `T08:00:00+04:00` and two as `T02:00:00Z` minus
- * four hours — so a grep for the offset found only four of them, and the two
- * written the other way would have been left behind by any change to it.
- */
+/** The single way to turn a business date and time into an instant. */
 export function businessWallClock(
   dateStr: string,
   time: string,
@@ -389,25 +256,17 @@ export function businessWallClock(
 ): Date {
   const [y, m, d] = dateStr.split("-").map(Number);
   const [hh, mm] = time.split(":").map(Number);
-  // Every part must be a real number. `?? ` is not enough: an empty date part
-  // splits to [""], `Number("")` is 0 rather than nullish, and the fallbacks
-  // would quietly hand back 1 January 1900 instead of an Invalid Date the
-  // caller can refuse. `createTaskAction` has exactly that guard.
+  // `??` is not enough: an empty date part splits to [""] and `Number("")` is 0, which would give 1 January
+  // 1900 instead of an Invalid Date the caller can refuse.
   if (![y, m, d, hh, mm].every((n) => Number.isFinite(n))) return new Date(NaN);
   return fromZoned(y as number, (m as number) - 1, d as number, hh as number, zone, mm as number);
 }
 
 /**
- * A time somebody typed (an agent over MCP, mostly), read the way the screens
- * read one.
- *
- * With an offset ("…Z", "…+02:00") it is exactly that instant. Without one it is
- * business wall-clock time: "2026-10-02T09:00" is nine in the morning where the
- * business is. A bare "2026-10-02" is that business day, and `bound` picks the
- * moment: its first instant ("start"), its last ("end"), or its close of
- * business ("close"), which is when a person means a thing is due "on Friday".
- * `new Date(s)` read the first two in the container's zone, UTC, so "Friday"
- * became 20:00 on Thursday in New York. Undefined when it is none of these.
+ * With an offset it is exactly that instant; without one it is business wall-clock time. A bare date is
+ * that business day, and `bound` picks its first instant ("start"), its last ("end") or its close of
+ * business ("close"). Never `new Date(s)`, which reads the container's UTC. Undefined when it is none of
+ * these.
  */
 export function parseBusinessInstant(
   input: string,
@@ -415,8 +274,7 @@ export function parseBusinessInstant(
   zone: string = businessTimeZone(),
 ): Date | undefined {
   const text = input.trim();
-  // A date that does not exist ("2026-02-30", "2026-13-40") would roll over into
-  // a real one rather than fail, with an offset or without.
+  // A date that does not exist ("2026-02-30") would roll over into a real one rather than fail.
   const day = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
   if (!day) return undefined;
   const [y, m, d] = day.slice(1).map(Number) as [number, number, number];
@@ -444,11 +302,8 @@ export function parseBusinessInstant(
 }
 
 /**
- * When a meeting was agreed, from a date or a date and time. A bare date says
- * the day, not the moment: today is now, an earlier day its last instant. Its
- * first instant put the calls that booked it after the booking, so they
- * counted as the pipeline's (Bastian). A later date is left for the
- * caller to refuse.
+ * A bare date says the day, not the moment: today is now, an earlier day its LAST instant, so the calls
+ * that booked the meeting come before the booking. A later date is left for the caller to refuse.
  */
 export function agreedAt(input: string, now: Date = new Date(), zone: string = businessTimeZone()): Date | undefined {
   const text = input.trim();
@@ -456,10 +311,7 @@ export function agreedAt(input: string, now: Date = new Date(), zone: string = b
   return parseBusinessInstant(text, "end", zone);
 }
 
-/**
- * Earliest timestamp at or after `date` that falls inside the business-hours
- * send window (the working week except public holidays, the working hours local).
- */
+/** The earliest instant at or after `date` inside the working hours of a working day. */
 export function nextSendWindow(date: Date, zone: string = businessTimeZone()): Date {
   if (isWithinBusinessHours(date, zone)) return date;
   const p = toZoned(date, zone);
@@ -477,19 +329,12 @@ export function nextSendWindow(date: Date, zone: string = businessTimeZone()): D
   return candidate;
 }
 
-/**
- * Whether a calendar date (YYYY-MM-DD) is one of the working week's days,
- * holidays aside: what a day-by-day chart shades as a day off.
- */
+/** A YYYY-MM-DD date, holidays aside: what a day-by-day chart shades as a day off. */
 export function inBusinessWeek(date: string): boolean {
   return businessWeek().includes(new Date(`${date}T00:00:00Z`).getUTCDay());
 }
 
-/**
- * A business date (YYYY-MM-DD) the business works: a day of its week, not a
- * public holiday. What the reports set a period against and average over
- * (Bastian: "there is no outreach being done on Sat/Sun").
- */
+/** A day of the week, not a public holiday: what the reports set a period against and average over. */
 export function isWorkingDate(date: string, zone: string = businessTimeZone()): boolean {
   return isBusinessDay(businessWallClock(date, "12:00", zone), zone);
 }

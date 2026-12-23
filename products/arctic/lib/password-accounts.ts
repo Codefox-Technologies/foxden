@@ -1,6 +1,8 @@
+import { isEmailAddress } from "@codefox/shared/email/address.ts";
 import "server-only";
-import { randomUUID } from "node:crypto";
+import { newPersonId } from "./ids";
 import { sha256Hex } from "@codefox/shared/auth/tokens.ts";
+import { normalizeEmail } from "@codefox/shared/tenancy";
 import { getDb } from "./db";
 import { decideAccess } from "./access";
 import { hashPassword, passwordPolicyError, verifyUserPassword } from "./password";
@@ -10,35 +12,15 @@ import { defaultDomain, defaultOrgId, domainOf, isDomainAllowed, type AppUser } 
 import { addressAdmitted } from "./email-domains";
 
 /**
- * Built-in email + password accounts — the way into a self-hosted Arctic with
- * no identity provider. Three ways an account gets a password, and one way it
- * is used:
- *
- *  - **First run** (`bootstrapFirstAdmin`): while the install has no users at
- *    all, the sign-in screen offers "create the admin account". The first
- *    account is an admin of the default org (`defaultOrgId()`), which is where
- *    a box that ran behind Basic-Auth already filed every meeting.
- *  - **Invitation** (`acceptInvite`): the People page's existing invite link
- *    (`/signin?invite=<token>`) lets the invitee choose a password; the
- *    invitation's org and role are the account's.
- *  - **Reset link** (`createResetLink` → `resetPassword`): an admin generates a
- *    one-time link on the People page — no mail server needed. 24 hours,
- *    single use.
- *  - **Sign-in** (`authorizePassword`): the Credentials provider's `authorize`
- *    and the form route both call it, so the two cannot disagree.
- *
- * "No users at all", not "this org has no users": orgs are derived from email
- * domains, so a per-org reading would let any stranger who reaches the screen
- * mint themselves an admin of a brand-new org. After the first account the
- * only ways in are an invitation or SSO.
- *
- * Every entry point honours `ALLOWED_EMAIL_DOMAINS`.
+ * The first account is an admin, and only while the install has no users at all: orgs come from email domains,
+ * so asking per org would let any stranger make themselves an admin of a new one. After that, only an
+ * invitation, a reset link or SSO. Every way in honours `ALLOWED_EMAIL_DOMAINS`.
  */
 
-// Shared with the operator CLI (`scripts/reset-link.mjs`).
-export { FIRST_ADMIN_LOCK_KEY, RESET_TTL_HOURS };
+// `scripts/reset-link.mjs` uses it too.
+export { RESET_TTL_HOURS };
 
-export type PasswordAccountError =
+type PasswordAccountError =
   | "no_database"
   | "policy"
   | "domain"
@@ -68,24 +50,10 @@ function toUser(u: UserRow): AppUser {
   };
 }
 
-function newUserId(): string {
-  return "usr_" + randomUUID().replace(/-/g, "").slice(0, 16);
-}
-
 function now(): string {
   return new Date().toISOString();
 }
 
-export function normalizeEmail(email: string): string {
-  return email.trim().toLowerCase();
-}
-
-/** A shape check, not a proof — the address is never mailed. */
-export function looksLikeEmail(email: string): boolean {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254;
-}
-
-/** True while the install has no account at all — the first-run screen. */
 export async function hasAnyUser(): Promise<boolean> {
   const db = getDb();
   if (!db) return true;
@@ -95,7 +63,7 @@ export async function hasAnyUser(): Promise<boolean> {
 
 function precheck(email: string, password: string): AccountResult | null {
   if (!getDb()) return { ok: false, error: "no_database" };
-  if (!looksLikeEmail(email)) return { ok: false, error: "domain", message: "Enter a valid email address." };
+  if (!isEmailAddress(email)) return { ok: false, error: "domain", message: "Enter a valid email address." };
   if (!isDomainAllowed(email)) {
     return { ok: false, error: "domain", message: "That email domain cannot sign in to this workspace." };
   }
@@ -105,15 +73,8 @@ function precheck(email: string, password: string): AccountResult | null {
 }
 
 /**
- * Create the first account, as an admin, or refuse with `closed` when any
- * account already exists.
- *
- * The race this guards: two people opening a fresh box at once and both
- * submitting. A bare `insert … where not exists` still races at statement
- * granularity — both statements can snapshot an empty table before either
- * commits — so contenders serialize on a transaction-scoped advisory lock
- * first; the loser blocks until the winner commits, then sees its row. The
- * hash is computed BEFORE the lock so nobody holds it for 100 ms.
+ * Refused with `closed` when any account exists. An `insert … where not exists` alone still races, so
+ * contenders wait on an advisory lock. The hash is computed before the lock, so nobody holds it while hashing.
  */
 export async function bootstrapFirstAdmin(input: {
   email: string;
@@ -132,9 +93,8 @@ export async function bootstrapFirstAdmin(input: {
     const [taken] = await tx<{ any: boolean }[]>`select exists (select 1 from users) as any`;
     if (taken?.any) return null;
 
-    // The default org — where a Basic-Auth-only box filed its meetings
-    // (scripts/migrate.mjs creates the same row). If another org already owns
-    // that domain (an EXPLICIT_ORG_DOMAINS remap), join that org instead.
+    // scripts/migrate.mjs makes the same row. When another org owns the domain (EXPLICIT_ORG_DOMAINS), join that
+    // one.
     const domain = defaultDomain();
     let orgId = defaultOrgId();
     const label = domain.split(".")[0] || domain;
@@ -152,7 +112,7 @@ export async function bootstrapFirstAdmin(input: {
     const at = now();
     const [u] = await tx<UserRow[]>`
       insert into users (id, email, name, org_id, role, password_hash, password_set_at, last_login)
-      values (${newUserId()}, ${email}, ${name}, ${orgId}, 'admin', ${passwordHash}, ${at}, ${at})
+      values (${newPersonId("usr")}, ${email}, ${name}, ${orgId}, 'admin', ${passwordHash}, ${at}, ${at})
       returning id, email, name, image, org_id, role`;
     return u;
   });
@@ -161,7 +121,6 @@ export async function bootstrapFirstAdmin(input: {
   return { ok: true, user: toUser(row) };
 }
 
-/** The live invitation behind a token, for the set-a-password screen. */
 export async function peekInvite(token: string): Promise<{ email: string } | null> {
   const db = getDb();
   if (!db || !token) return null;
@@ -173,9 +132,8 @@ export async function peekInvite(token: string): Promise<{ email: string } | nul
 }
 
 /**
- * Turn a live invitation into an account with a password, in one
- * transaction: the invitation row is locked, re-checked and consumed in the
- * same breath as the user is created, so one link makes one account.
+ * The invitation is locked, checked again and consumed in the transaction that makes the user, so one link
+ * makes one account.
  */
 export async function acceptInvite(input: {
   token: string;
@@ -197,8 +155,7 @@ export async function acceptInvite(input: {
        for update`;
     if (!inv) return { ok: false, error: "invalid_link" };
     const email = normalizeEmail(inv.email);
-    // The rule the invitation was written under (`inviteMember`), so a link a
-    // manager could send is a link the invitee can use.
+    // The rule the invitation was written under (`inviteMember`).
     if (!addressAdmitted(email)) {
       return { ok: false, error: "domain", message: "That email domain cannot sign in to this workspace." };
     }
@@ -206,8 +163,7 @@ export async function acceptInvite(input: {
     if (existing) {
       return { ok: false, error: "exists", message: "An account with this email already exists. Sign in instead." };
     }
-    // An invitation from Codefox Admin can name an org this box has never
-    // written a row for.
+    // An invitation from Codefox Admin can name an org with no row yet.
     await tx`
       insert into organizations (id, domain, name)
       values (${inv.org_id}, ${domainOf(email)}, ${domainOf(email)})
@@ -218,7 +174,7 @@ export async function acceptInvite(input: {
     const at = now();
     const [u] = await tx<UserRow[]>`
       insert into users (id, email, name, org_id, role, password_hash, password_set_at, last_login)
-      values (${newUserId()}, ${email}, ${name}, ${inv.org_id}, ${inv.role === "admin" ? "admin" : "member"},
+      values (${newPersonId("usr")}, ${email}, ${name}, ${inv.org_id}, ${inv.role === "admin" ? "admin" : "member"},
               ${passwordHash}, ${at}, ${at})
       returning id, email, name, image, org_id, role`;
     await tx`update user_invites set used_at = ${at} where id = ${inv.id}`;
@@ -226,11 +182,7 @@ export async function acceptInvite(input: {
   });
 }
 
-/**
- * An admin's one-time reset link for somebody in their own org. Returns the
- * raw token exactly once; only its digest is stored. Generating a new link
- * retires any earlier live one for the same person.
- */
+/** Returns the raw token exactly once: only its digest is stored. A new link retires any earlier one. */
 export async function createResetLink(input: {
   orgId: string;
   userId: string;
@@ -246,7 +198,6 @@ export async function createResetLink(input: {
   return issueResetLink(db, { userId: user.id, createdBy: input.createdBy, now: at });
 }
 
-/** The account behind a live reset token, for the choose-a-password screen. */
 export async function peekReset(token: string, at: Date = new Date()): Promise<{ email: string } | null> {
   const db = getDb();
   if (!db || !token) return null;
@@ -256,7 +207,7 @@ export async function peekReset(token: string, at: Date = new Date()): Promise<{
   return row ? { email: row.email } : null;
 }
 
-/** Spend a reset link: set the password and burn the link, atomically. */
+/** Sets the password and burns the link in one step. */
 export async function resetPassword(input: { token: string; password: string; now?: Date }): Promise<AccountResult> {
   const db = getDb();
   if (!db) return { ok: false, error: "no_database" };
@@ -286,11 +237,9 @@ export type PasswordSignInResult =
   | { ok: false; reason: "invalid" | "denied" };
 
 /**
- * The one password check. `invalid` covers an unknown address, an account
- * with no password and a wrong password alike — and each burns one hash, so
- * neither the answer nor its timing says which. `denied` is said only to
- * somebody who knew the password: a deactivated account, one the console has
- * revoked, or one whose domain is no longer allowed.
+ * `invalid` covers an unknown address, an account with no password and a wrong password alike, and each burns
+ * one hash, so neither the answer nor its timing says which. `denied` is said only to somebody who knew the
+ * password.
  */
 export async function authorizePassword(
   input: { email: string; password: string; ip: string },
@@ -303,7 +252,7 @@ export async function authorizePassword(
   const db = getDb();
   if (!db || !email || !input.password) return { ok: false, reason: "invalid" };
 
-  // The guess takes its place before the hash is checked, so guesses fired together count against the caps together.
+  // Counted before the hash is checked, so guesses fired together count against the limits.
   const attempt = await lockout.begin(email, ip, at);
   if (attempt.locked) return { ok: false, reason: "locked", retryAfterSeconds: attempt.retryAfterSeconds };
 

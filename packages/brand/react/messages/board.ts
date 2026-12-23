@@ -48,7 +48,6 @@ export interface BoardMessages {
   cannotMove: (title: string) => string;
 }
 
-/** The English words, exactly as the library wrote them before they moved here. */
 export const BOARD_MESSAGES: BoardMessages = {
   noColumns: 'No columns to show.',
   loadingColumns: 'Loading columns…',

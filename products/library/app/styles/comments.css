@@ -33,6 +33,8 @@
 
 /* ---------- a list of threads ---------- */
 .lib-thread-panel { display: grid; gap: var(--fx-space-3); min-width: 0; }
+.lib-thread-nav { position: sticky; top: 0; z-index: 1; background: var(--fx-surface); }
+.lib-thread-panel:has(> .lib-thread-nav) .lib-thread { scroll-margin-top: var(--fx-space-12); }
 .lib-thread-panel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--fx-space-2); }
 .lib-thread-count { color: var(--fx-muted); font-size: var(--fx-text-sm); }
 .lib-thread-group { display: grid; gap: var(--fx-space-3); }
@@ -49,8 +51,21 @@
   background: var(--fx-surface);
   scroll-margin: var(--fx-space-4);
 }
+/* Shorter cards in the live rail and drawer. Keep replies and the comment itself in full. */
+:is(.lib-comments-rail, .lib-comments-sheet) .lib-thread-panel { gap: var(--fx-space-2); }
+:is(.lib-comments-rail, .lib-comments-sheet) .lib-thread:not(.lib-thread-draft) {
+  padding-block: var(--fx-space-2);
+  gap: var(--fx-space-1);
+}
+.lib-thread[data-jump] { cursor: pointer; }
+.lib-thread[data-jump] .lib-thread-quote { -webkit-line-clamp: 2; }
 .lib-thread:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
 .lib-thread[data-active] { border-color: var(--fx-line-strong); box-shadow: var(--fx-shadow-sm); }
+.lib-thread[data-jump][data-active] {
+  border-color: var(--fx-warn);
+  background: color-mix(in srgb, var(--fx-warn) 8%, var(--fx-surface));
+}
+.lib-thread[data-jump][data-active] .lib-thread-quote { border-left-color: var(--fx-warn); }
 .lib-thread[data-resolved] { background: var(--fx-surface-2); }
 .lib-thread-quote {
   margin: 0;

@@ -3,12 +3,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ensureRuntimeRole } from "../../scripts/runtime-role.mjs";
 
 /**
- * The console connects as `admin_app` (docker-compose.deploy.yml), a login that owns nothing: a stolen DATABASE_URL
- * from the identity provider's process reads and writes rows, the signing keyring's included, but cannot drop the
- * schema, empty a table or make itself more. `scripts/db-migrate.mjs` makes it as the owner after the migrations.
- *
- * The owner is ADMIN_TEST_OWNER_DATABASE_URL when the suite itself runs as admin_app (admin-verify.yml's
- * integration-as-admin-app), else the test database's own URL.
+ * The console connects as `admin_app`, a login that owns nothing: a stolen DATABASE_URL reads and writes rows
+ * but cannot drop the schema, empty a table or make itself more.
+ * The owner is ADMIN_TEST_OWNER_DATABASE_URL when the suite itself runs as admin_app, else the test database's
+ * own URL.
  */
 const ownerUrl = process.env.ADMIN_TEST_OWNER_DATABASE_URL ?? process.env.DATABASE_URL!;
 const password = process.env.ADMIN_DB_APP_PASSWORD ?? "admin-app-integration-test-password";

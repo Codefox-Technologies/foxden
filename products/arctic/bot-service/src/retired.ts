@@ -1,20 +1,12 @@
 /**
- * Environment keys this service no longer reads (#1009, suite env var kill).
- *
- * A copy of bot-service's rows in the suite's retired-key ledger — copied, not
- * imported, because this container does not consume `@codefox/shared`. Fates:
- *
- *  - `hardcoded` — pinned in config.ts at the value production ran with.
- *  - `inferred`  — now decided by something else (the app's deployment mode).
- *  - `moved-db`  — only the app's Settings (via /api/bot-config) sets it now.
- *  - `dead`      — the code path it selected is gone.
- *
- * An old `.env` that still sets one boots fine; the value is ignored, and the
- * boot log names the key so the line can be deleted.
+ * Copied from the suite's retired-key ledger, because this container does not consume `@codefox/shared`. An
+ * old `.env` that still sets one boots fine; the boot log names the key.
+ * hardcoded: pinned in config.ts. inferred: decided by something else. moved-db: only the app's Settings sets
+ * it. dead: the code path is gone.
  */
-export type RetiredFate = "hardcoded" | "inferred" | "moved-db" | "dead";
+type RetiredFate = "hardcoded" | "inferred" | "moved-db" | "dead";
 
-export interface RetiredKey {
+interface RetiredKey {
   key: string;
   fate: RetiredFate;
   since: string;
@@ -23,7 +15,7 @@ export interface RetiredKey {
 const rows = (fate: RetiredFate, keys: string[], since = "2026-09-16"): RetiredKey[] =>
   keys.map((key) => ({ key, fate, since }));
 
-export const RETIRED_ENV_KEYS: readonly RetiredKey[] = [
+const RETIRED_ENV_KEYS: readonly RetiredKey[] = [
   ...rows("hardcoded", [
     "BOT_WORKER",
     "BOT_MAX_CONCURRENT",
@@ -76,17 +68,12 @@ export const RETIRED_ENV_KEYS: readonly RetiredKey[] = [
     "WHISPER_BIN",
     "WHISPER_MODEL",
   ]),
-  // The bundled Parakeet server runs one baked-in model and ignored the field.
   ...rows("dead", ["STT_HTTP_MODEL"], "2026-09-29"),
 ];
 
 /**
- * Names of retired keys that are set (non-blank) in `env`. Names only — several
- * of these were credentials, and a value never belongs in a log.
- *
- * Call it on the container's OWN environment, before the app's settings are
- * applied: what the app hands over is an admin's Settings, not the operator's
- * stale line.
+ * Names only: several were credentials. Call it on the container's own environment, before the app's settings
+ * are applied.
  */
 export function retiredKeysSet(env: Record<string, string | undefined>): string[] {
   return RETIRED_ENV_KEYS.filter(({ key }) => (env[key] ?? "").trim() !== "").map(({ key }) => key);

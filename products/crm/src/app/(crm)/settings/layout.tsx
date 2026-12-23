@@ -3,20 +3,19 @@ import { requireUser } from "@/lib/session";
 import { features } from "@/config/env";
 import { SettingsNav } from "./nav";
 import { settingsInAdmin } from "@/modules/access/in-admin";
+import { accountFace } from "@/modules/access/workspace-profile";
 import { HeadBand } from "@brand/react/Frame";
 import { PageHeader } from "@brand/react/feedback";
 
 export const metadata = { title: "Settings" };
 
 /**
- * Settings in the redesign's page shape (FNC-239): the title with one line
- * under it, then the menu beside the screen it opens. Below 1280px (a phone, a
- * tablet, a small laptop beside the app's rail) the menu is a select over the
- * screen, which keeps the screen's full width (at 1024 the menu left
- * the screens under 500px).
+ * Only the suite's Owner is offered People, Company and the Server row into Admin's console. Below 1280px
+ * the menu is one row over the screen.
  */
 export default async function SettingsLayout({ children }: { children: React.ReactNode }) {
   const [user, t] = await Promise.all([requireUser(), getTranslations("settings")]);
+  const face = await accountFace({ email: user.email, name: user.name });
   return (
     <div className="mx-auto w-full max-w-[1360px]">
       <HeadBand composition="workspace">
@@ -26,7 +25,7 @@ export default async function SettingsLayout({ children }: { children: React.Rea
         />
       </HeadBand>
       <div className="grid min-w-0 gap-6 xl:grid-cols-[220px_minmax(0,1fr)] xl:gap-8">
-        <SettingsNav isAdmin={user.role === "admin"} modules={features.enabledModules()} inAdmin={settingsInAdmin()} />
+        <SettingsNav isAdmin={user.role === "admin"} opensAdmin={face.owner === true} modules={features.enabledModules()} inAdmin={settingsInAdmin()} />
         <div className="min-w-0">{children}</div>
       </div>
     </div>

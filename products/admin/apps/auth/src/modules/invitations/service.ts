@@ -11,24 +11,27 @@ import { writeAudit } from "@/modules/audit/service";
 import { configuredApps } from "@/lib/configured-apps";
 
 /**
- * Invitations — the membership list a domain mapping is not.
- *
- * **Delivery is out-of-band, by design (invariant 5).** Creating an invitation
- * returns a URL. There is no Resend key here, no SMTP, no queue, and adding one
- * is not the missing piece: an admin sends the link however they already talk
- * to that person. A mail dependency would be a new outage surface on the path
- * that onboards people, in exchange for saving one paste.
- *
- * The token is random, shown once, and never stored — the row holds
- * `hashToken(token, 'invite')` under this service's `codefox-auth:` prefix.
- * Never Fennec's `codefox-crm:`: if the two services ever share an `APP_SECRET`
- * value, the distinct prefixes are the only thing stopping a Fennec invite
- * token from hashing to a valid row here.
+ * **Creating an invitation returns a link and sends nothing**, so a server with no mail sender still onboards
+ * people. Emailing it is a separate step an Owner asks for (`bring-in.ts`).
+ * The token is shown once and never stored, only `hashToken(token, 'invite')` under this service's
+ * `codefox-auth:` prefix, never Fennec's: that prefix stops one service's token from hashing to a valid row in
+ * the other.
  */
 
 export class InvitationRefused extends Error {
+  readonly code: | "org_not_found"
+      | "app_not_configured"
+      | "org_not_active"
+      | "app_not_grantable_to_org"
+      | "role_not_in_app_vocabulary"
+      | "invitation_not_found"
+      | "invitation_expired"
+      | "invitation_used"
+      | "invitation_revoked"
+      | "email_mismatch"
+      | "already_has_account";
   constructor(
-    readonly code:
+    code:
       | "org_not_found"
       | "app_not_configured"
       | "org_not_active"
@@ -43,59 +46,45 @@ export class InvitationRefused extends Error {
     message: string,
   ) {
     super(message);
+    this.code = code;
     this.name = "InvitationRefused";
   }
 }
 
-export interface CreateInvitationInput {
+interface CreateInvitationInput {
   email: string;
   orgId: string;
   name?: string | null;
-  /** Applied on accept. Roles in each target app's own vocabulary, verbatim. */
+  /** Applied on accept. Each target app's own words, verbatim. */
   apps: Array<{ app: AppId; role: string }>;
   actorIdentityId: string | null;
 }
 
-export interface CreatedInvitation {
+interface CreatedInvitation {
   id: string;
   email: string;
   orgId: string;
   expiresAt: Date;
-  /** The full URL to hand to the invitee. Shown once and never recoverable —
-   *  only its hash is stored, so a lost link is re-issued, not looked up. */
+  /** Shown once and never recoverable: a lost link is issued again, not looked up. */
   url: string;
-  /** Earlier invitations to the same address that were still open: this one replaces them, and their links no
-   *  longer work. Empty for a first invitation. */
+  /** This one replaces them, and their links no longer work. */
   replaced: Array<{ id: string; createdAt: Date }>;
 }
 
-/**
- * Create an invitation, validating the apps it promises **now** rather than at
- * accept time.
- *
- * Checking at creation is what makes the promise honest: an invitation offering
- * a client-org identity access to Fennec would otherwise be accepted, then
- * refused by `grantApp` at the moment the person is trying to get in — and the
- * person who could fix it is not the person hitting the error.
- */
-export async function createInvitation(
-  db: Db,
-  input: CreateInvitationInput,
-): Promise<CreatedInvitation> {
-  const email = input.email.trim().toLowerCase();
-
+/** Apart from {@link createInvitation}, so a pasted list is refused whole before the first person is written. */
+export async function assertInvitable(db: DbOrTx, orgId: string, apps: ReadonlyArray<{ app: AppId; role: string }>): Promise<void> {
   const orgRows = await db
     .select({ id: orgs.id, kind: orgs.kind, status: orgs.status })
     .from(orgs)
-    .where(eq(orgs.id, input.orgId))
+    .where(eq(orgs.id, orgId))
     .limit(1);
   const org = orgRows[0];
-  if (!org) throw new InvitationRefused("org_not_found", `no organization ${input.orgId}`);
+  if (!org) throw new InvitationRefused("org_not_found", `no organization ${orgId}`);
   if (org.status !== "active") {
     throw new InvitationRefused("org_not_active", `organization ${org.id} is ${org.status}.`);
   }
 
-  for (const entry of input.apps) {
+  for (const entry of apps) {
     if (!configuredApps().includes(entry.app)) {
       throw new InvitationRefused("app_not_configured", `${entry.app} is not configured on this installation. Configure its origin before inviting people to it.`);
     }
@@ -113,10 +102,19 @@ export async function createInvitation(
       );
     }
   }
+}
 
-  // An invitation is only ever claimed by a first sign-in (`modules/signin/service.ts` step 2): an address that
-  // already has an account signs in as that account and the invitation is never applied. Saying so here is the
-  // difference between a link that silently does nothing and a pointer to the page that does the job.
+/** The apps are checked **now**, not at accept time, when the person hitting the refusal could not fix it. */
+export async function createInvitation(
+  db: DbOrTx,
+  input: CreateInvitationInput,
+): Promise<CreatedInvitation> {
+  const email = input.email.trim().toLowerCase();
+
+  await assertInvitable(db, input.orgId, input.apps);
+
+  // An invitation is only claimed by a first sign-in: an address that already has an account would never have it
+  // applied.
   const [account] = await db.select({ id: identities.id }).from(identities).where(eq(identities.email, email)).limit(1);
   if (account) {
     throw new InvitationRefused(
@@ -130,9 +128,8 @@ export async function createInvitation(
   const expiresAt = new Date(Date.now() + LINK_TTL_MS.adminInvite);
 
   const replaced = await db.transaction(async (tx) => {
-    // A second invitation to the same address is a re-issue (a lost link is never looked up), so the earlier open
-    // ones are withdrawn with it: sign-in claims the oldest open invitation, so leaving them would make the new link
-    // carry the old invitation's products. The caller is told, so a second invitation is never silent.
+    // Sign-in claims the oldest open invitation, so the earlier ones are withdrawn, or the new link would carry
+    // their products. The caller is told.
     const withdrawn = await tx
       .update(invitations)
       .set({ revokedAt: sql`now()` })
@@ -162,11 +159,10 @@ export async function createInvitation(
       action: "invitation.created",
       entityType: "invitation",
       entityId: id,
-      // The apps promised, not the token — an audit row must never carry a
-      // credential, and this one is readable by every console admin for years.
+      // The apps promised, never the token: every console admin can read this row.
       after: { email, orgId: input.orgId, apps: input.apps },
     });
-    // Only the ones still usable count as replaced: an expired link already did nothing.
+    // An expired link already did nothing.
     return withdrawn.filter((old) => old.expiresAt.getTime() > Date.now()).map(({ id: oldId, createdAt }) => ({ id: oldId, createdAt }));
   });
 
@@ -180,7 +176,34 @@ export async function createInvitation(
   };
 }
 
-export interface PendingInvitation {
+export async function openInvitationFor(
+  db: DbOrTx,
+  rawEmail: string,
+): Promise<{ id: string; apps: Array<{ app: string; role: string }>; createdAt: Date; mailedAt: Date | null } | null> {
+  const [row] = await db
+    .select({ id: invitations.id, apps: invitations.apps, createdAt: invitations.createdAt, mailedAt: invitations.mailedAt })
+    .from(invitations)
+    .where(
+      and(
+        eq(invitations.email, rawEmail.trim().toLowerCase()),
+        isNull(invitations.acceptedAt),
+        isNull(invitations.revokedAt),
+        gt(invitations.expiresAt, new Date()),
+      ),
+    )
+    .orderBy(desc(invitations.createdAt))
+    .limit(1);
+  return row ?? null;
+}
+
+export async function markInvitationMailed(db: Db, invitationId: string, actorIdentityId: string | null): Promise<void> {
+  await db.transaction(async (tx) => {
+    await tx.update(invitations).set({ mailedAt: sql`now()` }).where(eq(invitations.id, invitationId));
+    await writeAudit(tx, { actorIdentityId, action: "invitation.mailed", entityType: "invitation", entityId: invitationId });
+  });
+}
+
+interface PendingInvitation {
   id: string;
   email: string;
   name: string | null;
@@ -189,6 +212,8 @@ export interface PendingInvitation {
   apps: Array<{ app: string; role: string }>;
   expiresAt: Date;
   createdAt: Date;
+  /** Null when the Owner took the link instead. */
+  mailedAt: Date | null;
 }
 
 export async function listPendingInvitations(
@@ -212,6 +237,7 @@ export async function listPendingInvitations(
       apps: invitations.apps,
       expiresAt: invitations.expiresAt,
       createdAt: invitations.createdAt,
+      mailedAt: invitations.mailedAt,
     })
     .from(invitations)
     .innerJoin(orgs, eq(invitations.orgId, orgs.id))
@@ -219,14 +245,7 @@ export async function listPendingInvitations(
     .orderBy(desc(invitations.createdAt));
 }
 
-/**
- * Resolve a raw invite token to the row it names, refusing every dead state
- * with a code that says which one.
- *
- * The distinct refusals are for the invitee, not the developer: "this link has
- * already been used" and "this link expired" send a person to two different
- * next actions, and collapsing them into "invalid link" sends both to support.
- */
+/** Each dead state has its own code: "already used" and "expired" need different next actions. */
 export async function findValidInvitation(
   db: DbOrTx,
   token: string,
@@ -273,16 +292,8 @@ export async function findValidInvitation(
 }
 
 /**
- * Mark an invitation accepted by `identityId`.
- *
- * The email check is not redundant with the token: the token proves the bearer
- * has the link, and a link can be forwarded. An invitation names an address
- * because the apps it carries were authorized for *that person* — accepting it
- * from a different Google account would hand a colleague's Fennec grant to
- * whoever the link was pasted to.
- *
- * Conditional UPDATE rather than read-then-write, so two simultaneous accepts
- * cannot both win: the second matches no rows and is refused.
+ * The email check is not redundant with the token: a link can be forwarded, and the apps were authorized for
+ * *that person*. A conditional UPDATE, so two simultaneous accepts cannot both win.
  */
 export async function acceptInvitation(
   db: DbOrTx,

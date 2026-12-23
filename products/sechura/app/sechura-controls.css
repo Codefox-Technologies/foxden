@@ -1,0 +1,564 @@
+/* Sechura's controls (lane RD-FD): buttons, fields, switches, segmented
+ * controls, chips, cards, tables, menus, popovers, tooltips, dialogs and toasts.
+ *
+ * The chassis draws these in `@layer components` (packages/brand/css/ui.css),
+ * so every rule here, unlayered, wins without a specificity fight and without
+ * touching packages/brand. The register: friendly heights (36 / 32 / 26 px),
+ * 8px corners, medium-weight labels, a hover you can see on every control, a
+ * press that gives under the pointer, a focus you cannot miss, and floating
+ * surfaces that are solid and lifted rather than glassy. Tokens only
+ * (./sechura-tokens.css): no colour of its own. */
+
+/* Every control reads in the app's own face and size unless it says otherwise (a browser draws an
+   unstyled button or field in its own system font: the "Seen by" line and the person filter's rows
+   were Arial). In the lowest layer (app/globals.css), so the chassis' components and every rule of
+   Sechura's own still set a control's type over it. */
+@layer sechura-reset {
+  button, input, select, textarea, optgroup { font: inherit; letter-spacing: inherit; }
+  /* The browser's own bold (700, also on headings and table heads), smaller (11.7px) and monospace are
+     off the system: bold is the ramp's strong weight, small is the ramp's xs, and code is in Fragment Mono. */
+  b, strong, h1, h2, h3, h4, h5, h6, th { font-weight: var(--sx-weight-strong); }
+  small { font-size: var(--sx-text-xs); }
+  code, kbd, samp, pre { font-family: var(--sx-font-mono); }
+}
+
+::selection { background: color-mix(in srgb, var(--fx-accent) 24%, transparent); }
+* { scrollbar-width: thin; scrollbar-color: var(--fx-line-strong) transparent; }
+/* Icons: lucide at a 1.75 stroke reads as drawn, not bolted on. */
+svg.lucide { stroke-width: 1.75; flex-shrink: 0; } /* a glyph keeps its size in a tight row (an add button's plus was squeezed to 9 by 14) */
+
+/* ── buttons ───────────────────────────────────────────────────────────── */
+/*  ── buttons: one button, four sizes ──────────────────────────────────────
+   default 36 (14/500, 14 a side), sm 32 (14/500, 12 a side), xs 26 (12/500, 8 a side, the inner radius),
+   touch 44 (14/500, 16 a side). An icon-only button is the square of its size. A surface may place a
+   button (a margin, its alignment) or paint a state, never reshape it (lib/ui/system.test.ts).  */
+.fx-btn { --btn-h: var(--fx-control-h); --btn-px: var(--fx-control-px); --btn-icon: var(--sx-icon-md); gap: var(--sx-space-1h); white-space: nowrap; min-height: var(--btn-h); padding: 0 var(--btn-px); border: 1px solid var(--fx-line-strong); border-radius: var(--sx-r-control); background: var(--fx-surface); color: var(--fx-ink); font-family: var(--sx-font-ui); font-size: var(--sx-text-md); font-weight: var(--sx-weight-medium); letter-spacing: var(--sx-track-tight); box-shadow: 0 1px 1px color-mix(in srgb, var(--fx-shadow-ink) 5%, transparent); transition: background-color var(--sx-dur-quick) var(--sx-ease-standard), border-color var(--sx-dur-quick) var(--sx-ease-standard), color var(--sx-dur-quick) var(--sx-ease-standard), box-shadow var(--sx-dur-quick) var(--sx-ease-standard), transform var(--sx-dur-instant) var(--sx-ease-standard);
+}
+.fx-btn:not(:disabled):not([aria-disabled="true"]):hover { background: var(--fx-surface-2); border-color: color-mix(in srgb, var(--fx-line-strong) 55%, var(--sx-edge)); }
+.fx-btn:not(:disabled):not([aria-disabled="true"]):active { background: color-mix(in srgb, var(--fx-surface-2) 80%, var(--fx-line-strong)); transform: scale(var(--sx-press-scale)); }
+.fx-btn[aria-expanded="true"], .fx-btn[aria-pressed="true"] { background: var(--fx-surface-2); border-color: color-mix(in srgb, var(--fx-line-strong) 55%, var(--sx-edge)); }
+.fx-btn:disabled, .fx-btn[aria-disabled="true"] { opacity: 0.5; box-shadow: none; }
+
+/* The one filled action on a screen: the twilight fill, white text, a faint
+   lift, darker under the pointer and darker again on the press. */
+.fx-btn-primary {
+  background: var(--fx-accent-fill);
+  border-color: transparent;
+  color: var(--fx-accent-fill-ink);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--brand-accent-fill) 32%, transparent), inset 0 1px 0 color-mix(in srgb, #ffffff 14%, transparent);
+}
+.fx-btn-primary:not(:disabled):not([aria-disabled="true"]):hover { background: var(--fx-accent-fill-hover); border-color: transparent; }
+.fx-btn-primary:not(:disabled):not([aria-disabled="true"]):active { background: color-mix(in srgb, var(--brand-accent-fill) 70%, #1b1d29); }
+/* A primary that cannot be pressed yet is a grey slot, not a faded purple one. */
+.fx-btn-primary:disabled, .fx-btn-primary[aria-disabled="true"] {
+  opacity: 1; background: var(--fx-surface-2); border-color: transparent; color: var(--fx-muted-soft); box-shadow: none;
+}
+
+/* Ghost: no box until touched, then a neutral wash (not an accent tint: a
+   toolbar of ghost buttons should not flash purple as the pointer crosses it). */
+.fx-btn-ghost { background: transparent; border-color: transparent; box-shadow: none; }
+.fx-btn-ghost:not(:disabled):not([aria-disabled="true"]):hover { background: var(--sx-hover-strong); border-color: transparent; }
+.fx-btn-ghost:not(:disabled):not([aria-disabled="true"]):active { background: var(--sx-pressed); }
+.fx-btn-ghost[aria-expanded="true"], .fx-btn-ghost[aria-pressed="true"] { background: var(--sx-hover-strong); border-color: transparent; }
+
+/* Danger: outlined at rest, so a row of them does not shout; it fills red
+   under the pointer, so the decision is unmistakable at the moment it is made. */
+.fx-btn-danger { background: var(--fx-surface); border-color: color-mix(in srgb, var(--fx-danger) 55%, var(--fx-line-strong)); color: var(--fx-danger); }
+.fx-btn-danger:not(:disabled):not([aria-disabled="true"]):hover { background: var(--fx-danger-fill); border-color: var(--fx-danger-fill); color: var(--fx-danger-fill-ink); }
+.fx-btn-danger:not(:disabled):not([aria-disabled="true"]):active { background: color-mix(in srgb, var(--fx-danger-fill) 82%, #1b1d29); }
+.fx-btn-ghost.fx-btn-danger { background: transparent; border-color: transparent; box-shadow: none; }
+.fx-btn-ghost.fx-btn-danger:not(:disabled):not([aria-disabled="true"]):hover { background: var(--fx-danger-soft); border-color: transparent; color: var(--fx-danger); }
+
+.fx-btn-sm { --btn-h: var(--fx-control-h-sm); --btn-px: var(--fx-control-px-sm); --btn-icon: var(--sx-icon-sm); font-size: var(--sx-text-md); }
+.fx-btn-xs { --btn-h: var(--sx-control-xs); --btn-px: var(--sx-space-2); --btn-icon: var(--sx-icon-sm); border-radius: var(--sx-r-inner); font-size: var(--sx-text-xs); }
+.fx-btn-touch { --btn-h: var(--sx-control-touch); --btn-px: var(--sx-space-4); --btn-icon: var(--sx-icon-lg); min-width: var(--sx-control-touch); }
+.fx-btn-icon { --btn-h: var(--fx-control-h-sm); --btn-icon: var(--sx-icon-md); width: var(--btn-h); padding: 0; }
+/* Lane LO-A: a toolbar button that keeps only its icon on a phone, the icon button's square; its words stay its
+   accessible name (the batch bar's actions, which wrapped onto three lines at 390). */
+@media (max-width: 640px) {
+  .fx-btn.sx-btn-shrink { width: var(--btn-h); padding: 0; }
+  .sx-btn-shrink .sx-btn-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+.fx-btn-icon.fx-btn-xs { --btn-h: var(--sx-control-xs); --btn-icon: var(--sx-icon-sm); }
+.fx-btn-icon.fx-btn-touch { --btn-h: var(--sx-control-touch); --btn-icon: var(--sx-icon-lg); }
+.fx-btn svg { flex: none; width: var(--btn-icon); height: var(--btn-icon); }
+
+/* ── icon buttons: one shape, four squares ───────────────────────────────
+   An icon with no words is a square on the control heights: 32 (the default: heads, the rail, panels),
+   26 (a tool inside a row, a card or a field), 36 beside a 36 control, 44 on touch. Its radius follows
+   its size (the inner radius at 26, the control radius above) and so does its icon (14 at 26, 16, 20
+   at 44). Every icon button in the product is listed here by its class, once, with its size: a class
+   keeps its own behaviour and paint (where it shows, its colour, its hover) and never its own shape. */
+
+:is(.sx-icon-btn, .sx-bh-icon, .sx-add-col, .sx-bcard-star, .sx-vtab-add, .sx-column-tool, .sx-kanban-menu, .sx-upd-check, .sx-upd-icon, .sx-cols-eye, .sx-icon-btn-xs, .sx-card-move, .sx-head-menu, .sx-format-btn, .sx-group-fold, .sx-wg-fold, .sx-group-menu, .sx-newrow-close, .sx-update-more, .sx-react-btn, .sx-link-edit, .fx-menu-btn) {
+  --ib: var(--fx-control-h-sm); --ib-icon: var(--sx-icon-md);
+  display: inline-grid; place-items: center; flex: none; box-sizing: border-box;
+  width: var(--ib); height: var(--ib); min-width: 0; min-height: 0; padding: 0; border-radius: var(--sx-r-control);
+}
+
+:is(.sx-icon-btn-xs, .sx-card-move, .sx-head-menu, .sx-format-btn, .sx-group-fold, .sx-wg-fold, .sx-group-menu, .sx-newrow-close, .sx-update-more, .sx-react-btn, .sx-link-edit) { --ib: var(--sx-control-xs); --ib-icon: var(--sx-icon-sm); border-radius: var(--sx-r-inner); }
+
+/* The touch square: the phone menu button, and the lightbox's arrows (lane PAR-FILES), big enough to hit on a stage. */
+:is(.fx-menu-btn, .sx-lb-arrow) { --ib: var(--sx-control-touch); --ib-icon: var(--sx-icon-lg); }
+
+:is(.sx-icon-btn, .sx-bh-icon, .sx-add-col, .sx-bcard-star, .sx-vtab-add, .sx-column-tool, .sx-kanban-menu, .sx-upd-check, .sx-upd-icon, .sx-cols-eye, .sx-icon-btn-xs, .sx-card-move, .sx-head-menu, .sx-format-btn, .sx-group-fold, .sx-wg-fold, .sx-group-menu, .sx-newrow-close, .sx-update-more, .sx-react-btn, .sx-link-edit, .fx-menu-btn) > svg { width: var(--ib-icon); height: var(--ib-icon); }
+
+/* A drag grip: as tall as a small tool, narrow enough to sit in a row's gutter. */
+
+:is(.sx-row-grip, .sx-cols-grip, .sx-cz-grip) { display: inline-grid; place-items: center; flex: none; width: 18px; height: var(--sx-control-xs); padding: 0; border-radius: var(--sx-r-cell); }
+
+:is(.sx-row-grip, .sx-cols-grip, .sx-cz-grip) > svg { width: var(--sx-icon-sm); height: var(--sx-icon-sm); }
+
+/* Remove, inside a chip (a picked person, a stage being typed): a small round mark. */
+
+:is(.sx-picker-chip-x, .sx-tpg-x) { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; padding: 0; border-radius: var(--sx-r-pill); }
+
+:is(.sx-picker-chip-x, .sx-tpg-x) > svg { width: var(--sx-icon-xs); height: var(--sx-icon-xs); }
+
+/* ── the chassis' own controls, on the same register ─────────────────────
+   The suite's Filter (brand FilterMenu) is the small button: its box, its type, its icon. The command
+   palette's trigger in the rail is a small control too. (packages/brand stays as it is; these rules,
+   unlayered, win over its components layer.) */
+
+.fx-filter { border-radius: var(--sx-r-control); }
+
+.fx-filter-trigger { min-height: var(--fx-control-h-sm); padding: 0 var(--fx-control-px-sm); gap: var(--sx-space-1h); font-family: var(--sx-font-ui); font-size: var(--sx-text-md); font-weight: var(--sx-weight-medium); }
+
+.fx-filter[data-active] .fx-filter-trigger { padding-right: var(--sx-space-1); }
+
+.fx-filter-funnel { width: var(--sx-icon-sm); height: var(--sx-icon-sm); }
+
+/* The palette's own search is the touch height (the chassis drew it 54). */
+.fx-palette-search .fx-input { height: var(--sx-control-touch); }
+
+/* PL-CF: a search field with its glass inside (a public view's search): the field makes room for the icon. */
+:where(.sx-glass) { position: relative; display: flex; align-items: center; }
+:where(.sx-glass) > svg { position: absolute; left: var(--sx-space-3); color: var(--fx-muted); pointer-events: none; }
+.sx-glass > .fx-input { padding-left: var(--sx-space-8); } /* over the field's own padding, which comes later in this sheet */
+
+.fx-palette-trigger { height: var(--fx-control-h-sm); padding: 0 var(--sx-space-2) 0 var(--sx-space-2h); gap: var(--sx-space-2); border-radius: var(--sx-r-control); font-size: var(--sx-text-md); }
+
+.fx-palette-trigger svg { width: var(--sx-icon-sm); height: var(--sx-icon-sm); }
+
+/* ── tabs, segments and nav items ────────────────────────────────────────
+   A tab (a board's views, a page's sections, the item card's panes): 40 tall, 14/500 (the selected one
+   600), 12 a side, an underline in the accent. A segment (two to five choices side by side): 26 tall in
+   a track 2 in, 13/500, the inner radius. A nav item (the rail, configuration's areas, the templates'
+   categories, the portal's pages): 32 tall, 14/400 (the current page 600), 10 a side, a 16 px icon. */
+
+:where(.sx-tabstrip .wl-tab, .sx-tab, .sx-tpv-tab) { min-height: 40px; height: 40px; padding: 0 var(--sx-space-3); gap: var(--sx-space-1h); font-size: var(--sx-text-md); line-height: var(--sx-lh-md); font-weight: var(--sx-weight-medium); }
+
+:where(.sx-tabstrip .wl-tab, .sx-tab, .sx-tpv-tab) > svg { width: var(--sx-icon-md); height: var(--sx-icon-md); }
+
+:where(.fx-seg, .sx-seg, .px-views) { gap: 0; padding: var(--sx-space-0); border-radius: var(--sx-r-control); }
+
+:where(.fx-seg-item, .sx-seg-opt, .px-views a) { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: var(--sx-control-xs); height: var(--sx-control-xs); padding: 0 var(--sx-space-2h); gap: var(--sx-space-1h); border-radius: var(--sx-r-inner); font-size: var(--sx-text-sm); line-height: var(--sx-lh-sm); font-weight: var(--sx-weight-medium); }
+
+:where(.fx-seg-item, .sx-seg-opt, .px-views a) > svg { width: var(--sx-icon-sm); height: var(--sx-icon-sm); }
+
+:where(.sx-tg-cat, .px-nav a, .px-tabs a) { display: flex; align-items: center; box-sizing: border-box; min-height: var(--fx-control-h-sm); padding: 0 var(--sx-space-2h); gap: var(--sx-space-2h); border-radius: var(--sx-r-control); font-size: var(--sx-text-md); line-height: var(--sx-lh-md); font-weight: var(--sx-weight-regular); }
+
+:where(.px-nav a, .px-tabs a) { display: inline-flex; }
+
+:where(.sx-tg-cat[aria-current="true"], .px-nav a[aria-current="page"], .px-tabs a[aria-current="page"]) { font-weight: var(--sx-weight-strong); }
+
+:where(.sx-tg-cat, .px-nav a, .px-tabs a) > svg { width: var(--sx-icon-md); height: var(--sx-icon-md); }
+
+/* ── the page head: one, whatever page draws it ─────────────────────────────
+   PageHeader, the inbox's and My Work's hero, Home's greeting, a dashboard's, the templates gallery's, a
+   public view's and the portal's: a wrapping row, the title block on the left and its actions on the right;
+   in the title block an eyebrow (13/500, muted), the page title, and a line of description (14, muted).
+   The board's head keeps its own two rows (its name, then its views) on the same spacing. */
+:where(.fx-page-head, .sx-dash-head, .sx-pl-head, .px-pagehead) {
+  display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--sx-space-4) var(--sx-space-6); margin: 0;
+}
+:where(.fx-page-head-text, .sx-dash-titles, .sx-pl-titles) { display: flex; flex-direction: column; gap: var(--sx-space-1); min-width: 0; }
+:where(.fx-eyebrow, .fx-page-eyebrow, .sx-pl-eyebrow) {
+  margin: 0; font-family: var(--sx-font-ui); font-size: var(--sx-text-sm); line-height: var(--sx-lh-sm); font-weight: var(--sx-weight-medium); letter-spacing: 0; text-transform: none; color: var(--fx-muted);
+}
+:where(.fx-page-desc) { margin: 0; font-size: var(--sx-text-md); line-height: var(--sx-lh-md); color: var(--fx-muted); }
+
+/* ── fields ────────────────────────────────────────────────────────────── */
+.fx-input, .fx-select {
+  min-height: var(--fx-control-h);
+  padding: 0 var(--sx-space-3);
+  border: 1px solid var(--sx-edge);
+  border-radius: var(--sx-r-control);
+  /* The colour only: the shorthand wiped the chevron the chassis draws as a background image (ui.css). */
+  background-color: var(--fx-surface);
+  color: var(--fx-ink);
+  font-family: var(--sx-font-ui);
+  font-size: var(--sx-text-md);
+  font-weight: var(--sx-weight-regular);
+  transition: border-color var(--sx-dur-quick) var(--sx-ease-standard), box-shadow var(--sx-dur-quick) var(--sx-ease-standard),
+    background-color var(--sx-dur-quick) var(--sx-ease-standard);
+}
+.fx-textarea { min-height: var(--fx-control-h); border: 1px solid var(--sx-edge); border-radius: var(--sx-r-control); background: var(--fx-surface); color: var(--fx-ink); font-family: var(--sx-font-ui); font-size: var(--sx-text-md); font-weight: var(--sx-weight-regular); transition: border-color var(--sx-dur-quick) var(--sx-ease-standard), box-shadow var(--sx-dur-quick) var(--sx-ease-standard),
+    background-color var(--sx-dur-quick) var(--sx-ease-standard); padding: var(--sx-space-2) var(--sx-space-3); line-height: var(--sx-lh-md); }
+.fx-input-sm { min-height: var(--fx-control-h-sm); padding: 0 var(--sx-space-2h); font-size: var(--sx-text-sm); }
+.fx-input-touch { min-height: var(--sx-control-touch); font-size: var(--sx-text-lg); }
+.fx-select:not([multiple]):not([size]) { padding-right: var(--sx-space-8); }
+/* A search field's clear button: the platform's is Chrome's blue glyph; it wears the system's muted cross. */
+input[type="search"]::-webkit-search-cancel-button {
+  -webkit-appearance: none; appearance: none; width: 16px; height: 16px; cursor: pointer; background-color: var(--fx-muted);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E") center / 14px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E") center / 14px no-repeat;
+}
+input[type="search"]::-webkit-search-cancel-button:hover { background-color: var(--fx-ink); }
+.fx-input:hover:not(:disabled):not(:focus):not([aria-invalid="true"]),
+.fx-textarea:hover:not(:disabled):not(:focus):not([aria-invalid="true"]),
+.fx-select:hover:not(:disabled):not(:focus):not([aria-invalid="true"]) { border-color: var(--fx-muted); }
+/* Focus: the edge turns accent and a soft ring opens round it. The solid edge
+   is the indicator (7:1 on surface); the ring is the cue that draws the eye. */
+.fx-input:focus, .fx-textarea:focus, .fx-select:focus,
+.fx-input:focus-visible, .fx-textarea:focus-visible, .fx-select:focus-visible {
+  outline: none; border-color: var(--fx-accent); box-shadow: 0 0 0 3px var(--sx-ring);
+}
+.fx-input[aria-invalid="true"], .fx-textarea[aria-invalid="true"], .fx-select[aria-invalid="true"] { border-color: var(--fx-danger); }
+.fx-input[aria-invalid="true"]:focus, .fx-textarea[aria-invalid="true"]:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--fx-danger) 22%, transparent); }
+.fx-input::placeholder, .fx-textarea::placeholder { color: var(--fx-muted-soft); }
+.fx-input:disabled, .fx-textarea:disabled, .fx-select:disabled { opacity: 1; background-color: var(--fx-surface-2); border-color: var(--fx-line); color: var(--fx-muted); }
+.fx-label { font-size: var(--sx-text-sm); font-weight: var(--sx-weight-medium); color: var(--fx-ink); }
+.fx-hint { font-size: var(--sx-text-xs); color: var(--fx-muted); }
+.fx-error { font-size: var(--sx-text-xs); font-weight: var(--sx-weight-medium); color: var(--fx-danger); }
+input[type="checkbox"], input[type="radio"] { width: 16px; height: 16px; margin: 0; cursor: pointer; }
+input[type="checkbox"]:disabled, input[type="radio"]:disabled { cursor: default; }
+
+/* ── inline editing (components/ui/inline-edit.tsx) ──────────────────────
+   A name or description edited where it stands: the reason a save was refused floats under the
+   box, and a multi-line box carries its Cancel and Save (with the chord) under it. */
+.sx-inline { position: relative; min-width: 0; }
+.sx-inline-error {
+  position: absolute; top: calc(100% + var(--sx-space-1)); left: 0; z-index: 3; max-width: min(360px, calc(100vw - 32px)); width: max-content;
+  padding: var(--sx-space-1) var(--sx-space-2); border: 1px solid var(--fx-danger); border-radius: var(--sx-r-cell);
+  background: var(--fx-danger-soft); color: var(--fx-danger); font-family: var(--sx-font-ui); font-size: var(--sx-text-xs); line-height: var(--sx-lh-xs);
+  font-weight: var(--sx-weight-medium); letter-spacing: normal; white-space: normal; box-shadow: var(--fx-shadow-sm);
+}
+.sx-inline-actions { display: flex; justify-content: flex-end; gap: var(--sx-space-2); margin-top: var(--sx-space-2); }
+.sx-inline-actions:has(+ *) { margin-bottom: var(--sx-space-2); }
+.sx-inline:has(> .sx-inline-error) > .sx-inline-actions { margin-top: var(--sx-space-8); }
+/* A field edited in a card's row (the record card's value cell) holds its refusal's note under it. */
+dd:has(> .sx-inline-error) { position: relative; }
+
+/* ── switch ────────────────────────────────────────────────────────────── */
+/* One switch for the app (AI settings, the board's client portal): a 40×24
+   track, its off state drawn at the field edge (3:1), the knob thrown with a
+   little overshoot. The older markup's knob span is the ::after's job now. */
+.sx-switch {
+  position: relative; display: inline-flex; align-items: center; flex: none; width: 40px; height: 24px; padding: 0;
+  border: 0; border-radius: var(--sx-r-pill); background: var(--sx-edge); cursor: pointer;
+  transition: background-color var(--sx-dur-base) var(--sx-ease-standard);
+}
+.sx-switch::after {
+  content: ""; position: absolute; left: 3px; width: 18px; height: 18px; border-radius: var(--sx-r-pill); background: #ffffff;
+  box-shadow: 0 1px 3px color-mix(in srgb, #1b1d29 30%, transparent); transition: transform var(--sx-dur-base) var(--sx-ease-emphasis);
+}
+.sx-switch-knob { display: none; }
+.sx-switch:hover:not(:disabled) { background: var(--fx-muted-soft); }
+.sx-switch[aria-checked="true"] { background: var(--fx-accent-fill); }
+.sx-switch[aria-checked="true"]:hover:not(:disabled) { background: var(--fx-accent-fill-hover); }
+.sx-switch[aria-checked="true"]::after { transform: translateX(16px); }
+.sx-switch:active:not(:disabled)::after { width: 21px; }
+.sx-switch[aria-checked="true"]:active:not(:disabled)::after { transform: translateX(13px); }
+.sx-switch:disabled { opacity: 0.5; cursor: not-allowed; }
+.sx-switch:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+
+/* ── segmented ─────────────────────────────────────────────────────────── */
+.fx-seg { min-height: calc(var(--sx-control-xs) + 2 * var(--sx-space-0)); border: 0; background: var(--fx-surface-2); }
+.fx-seg:not([data-measured]) .fx-seg-thumb { width: calc((100% - 2 * var(--sx-space-0)) / var(--fx-seg-count, 2)); }
+.fx-seg-thumb { top: 3px; bottom: 3px; border-radius: var(--sx-r-inner); background: var(--fx-surface); box-shadow: var(--sx-elev-1), 0 0 0 1px color-mix(in srgb, var(--fx-line) 70%, transparent); }
+.fx-seg-item { color: var(--fx-muted); }
+.fx-seg-item:hover { color: var(--fx-ink); }
+.fx-seg-item[aria-current="page"], .fx-seg-item[aria-checked="true"] { color: var(--fx-ink); font-weight: var(--sx-weight-strong); }
+
+/* ── chips ─────────────────────────────────────────────────────────────── */
+.fx-chip { border: 0; background: var(--fx-surface-2); color: var(--fx-muted);
+}
+.fx-chip-quiet { background: var(--fx-surface-2); color: var(--fx-muted); }
+.fx-chip-accent { background: var(--fx-accent-soft); color: var(--fx-accent-ink); }
+.fx-chip-danger { background: var(--fx-danger-soft); color: var(--fx-danger); }
+.fx-chip-good { background: color-mix(in srgb, var(--fx-success) 13%, var(--fx-surface)); color: var(--fx-success); }
+.fx-chip-warn { background: color-mix(in srgb, var(--fx-warn) 14%, var(--fx-surface)); color: var(--fx-warn); }
+.fx-kbd { border-radius: var(--sx-r-cell); font-family: var(--sx-font-ui); font-weight: var(--sx-weight-medium); }
+/* The chassis draws a few things off Sechura's scales: a face's initials at 650 (10px on the two small
+   sizes, 19px on the largest), the rail's own face at 700 and its name at 12.5px, a palette key at a
+   5px corner, a screen's lead at 15px and the shortcut sheet's title at 18px. Here they take the ramp. */
+.fx-avatar { font-weight: var(--sx-weight-strong); }
+.fx-avatar-xs, .fx-avatar-sm { font-size: var(--sx-text-2xs); }
+.fx-avatar-xl { font-size: var(--sx-text-xl); }
+.fx-palette-key { border-radius: var(--sx-r-cell); }
+.fx-screen-body { font-size: var(--sx-text-md); }
+.fx-shortcuts h2 { font-size: var(--sx-text-xl); }
+
+/* ── chips: four kinds ───────────────────────────────────────────────────
+   A tag (a label that says what something is: a tone, a type, "Agent", "Client can see"): 22, 12/500,
+   8 a side, the inner radius. A record chip (a linked record or a picked person, pressed to open or
+   remove): 24, 12/500, 8 a side, a pill. A choice chip (an option pressed on or off, a board or a template
+   to go to): the small control, 32, 13/500, 12 a side, a pill, 4 on the side where a tile leads. A choice
+   tile (a form's radio or checkbox option): the default control, 36, the control radius. Paint stays
+   with each place (a tone's colours, a pressed chip's accent). */
+:where(.fx-chip, .sx-agent-tag, .sx-post-badge, .px-chip, .sx-tg-badge, .sx-tg-stats li, .px-msg-head .px-tag, .sx-bauto-state) { display: inline-flex; align-items: center; gap: var(--sx-space-1); box-sizing: border-box; height: 22px; min-height: 0; padding: 0 var(--sx-space-2); border-radius: var(--sx-r-inner); font-size: var(--sx-text-xs); line-height: var(--sx-lh-xs); font-weight: var(--sx-weight-medium); }
+:where(.sx-link-chip, .sx-rec-link, .sx-picker-chip, .sx-ai-token) { display: inline-flex; align-items: center; gap: var(--sx-space-1h); box-sizing: border-box; height: 24px; padding: 0 var(--sx-space-2); border-radius: var(--sx-r-pill); font-size: var(--sx-text-xs); line-height: var(--sx-lh-xs); font-weight: var(--sx-weight-medium); }
+:where(.sx-picker-chip) { padding-left: var(--sx-space-0); }
+:where(.sx-nb-chip, .sx-nb-tpl-chip, .sx-home-board-chip, .sx-follow-btn, .sx-search-type, .px-filters a, .sx-tpx-chip, .sx-chip-btn) { display: inline-flex; align-items: center; gap: var(--sx-space-1h); box-sizing: border-box; height: var(--fx-control-h-sm); padding: 0 var(--fx-control-px-sm); border-radius: var(--sx-r-pill); font-size: var(--sx-text-sm); line-height: var(--sx-lh-sm); font-weight: var(--sx-weight-medium); }
+:where(.sx-nb-tpl-chip, .sx-home-board-chip) { padding-left: var(--sx-space-1); }
+:where(.sx-search-type) { padding-right: var(--sx-space-1h); }
+:where(.sx-choice-opt) { display: inline-flex; align-items: center; gap: var(--sx-space-2); box-sizing: border-box; min-height: var(--fx-control-h); padding: 0 var(--fx-control-px); border-radius: var(--sx-r-control); font-size: var(--sx-text-md); line-height: var(--sx-lh-md); font-weight: var(--sx-weight-regular); }
+/* The chassis' own filter chip (brand FilterMenu's panel) is a choice chip too. */
+.fx-filter-chip { min-height: var(--fx-control-h-sm); padding: 0 var(--fx-control-px-sm); border-radius: var(--sx-r-pill); font-size: var(--sx-text-sm); font-weight: var(--sx-weight-medium); }
+
+/* ── counts and step numbers ──────────────────────────────────────────────
+   A count on a pill (the rail's unread, a toolbar's active filters, a tab's or a section's count, a
+   search type's total): 18 tall, 11/600, at least as wide as it is tall. Its paint is its place's (the
+   accent where it asks for attention, a neutral wash where it only informs). A count that reads as
+   part of a line (a group's, a pane's, the board's total) is plain 13 px text, not a badge. A step's
+   number (a recipe's, an automation's, a template's stages) is a 24 px circle. */
+:where(.sx-rail-count, .sx-count, .sx-rec-count, .sx-rec-tab-count, .sx-search-count, .sx-column-count, .sx-cols-count, .px-badge) {
+  display: inline-grid; place-items: center; box-sizing: border-box; min-width: 18px; height: 18px; padding: 0 var(--sx-space-1h); border-radius: var(--sx-r-pill);
+  font-size: var(--sx-text-2xs); line-height: var(--sx-lh-2xs); font-weight: var(--sx-weight-strong); letter-spacing: 0; font-variant-numeric: tabular-nums;
+}
+:where(.wl-auto-step-n, .sx-tpg-n, .sx-rstep-n, .wl-auto-sentence li > .wl-auto-tag:not([data-tone]):not(:empty), .wl-auto-sentence li > .wl-auto-tag[data-clause="then"]:not(:empty)) {
+  display: inline-grid; place-items: center; box-sizing: border-box; flex: 0 0 24px; width: 24px; height: 24px; min-width: 24px; padding: 0; border-radius: var(--sx-r-pill);
+  font-size: var(--sx-text-xs); line-height: var(--sx-lh-xs); font-weight: var(--sx-weight-strong); font-variant-numeric: tabular-nums;
+}
+
+/* ── the status mark: a status, a label or a stage, drawn as its colour's fill ─
+   One shape at three sizes, its radius and weight from the mark tokens (a look rounds and weights them):
+   sm 22 (12): in a list, a search result, the portal, a template's preview, a lifted row;
+   md 28 (13): a field's value on a card or the item card, a sub-item, a stage control, a clause;
+   lg 36 (14): the item card's status. In a table cell it fills the cell (13). Where a mark sits and how
+   wide it is stay with its surface; its shape is only ever this. */
+:where(.sx-pill, .sx-fill, .sx-stage, .sx-status-pill, .sx-sla-badge, .px-chip-stage, .sx-tpv-pill, .sx-row-lift-fill, .sx-tpv-calev, .sx-clause-badge, .wl-auto-tag[data-clause]:not(:empty), .sx-date-rel, .sx-late) {
+  --mark-h: var(--sx-mark-h-sm); --mark-px: var(--sx-space-2); --mark-size: var(--sx-text-xs); --mark-r: var(--sx-mark-r-sm);
+  display: inline-flex; align-items: center; box-sizing: border-box; height: var(--mark-h); padding: 0 var(--mark-px); border-radius: var(--mark-r);
+  font-size: var(--mark-size); font-weight: var(--sx-mark-weight); line-height: var(--sx-lh-xs); white-space: nowrap;
+}
+:where(.sx-prop-value > .sx-fill, .sx-subs td .sx-fill, .sx-cf-value[data-fill] .sx-fill, .sx-stage, .sx-clause-badge, .wl-auto-tag[data-clause], .px-chip-lg) { --mark-h: var(--sx-mark-h-md); --mark-px: var(--sx-space-2h); --mark-size: var(--sx-text-sm); --mark-r: var(--sx-mark-r-md); }
+:where(.sx-status-pill, .sx-sla-badge) { --mark-h: var(--sx-mark-h-lg); --mark-px: var(--sx-space-3); --mark-size: var(--sx-text-md); --mark-r: var(--sx-mark-r-lg); }
+/* A public view\'s lane is headed by its stage\'s mark, filling the head as a kanban column\'s fill does. */
+:where(.sx-pl-lane-head .sx-pill) { --mark-h: 44px; --mark-px: var(--sx-space-3); --mark-size: var(--sx-text-md); --mark-r: 0; padding-right: var(--sx-space-10); }
+:where(.sx-cell-fill .sx-fill, .sx-pl-table td > .wl-chips > .sx-pill:only-child) { --mark-h: 100%; --mark-px: var(--sx-space-3); --mark-size: var(--sx-text-sm); --mark-r: 0; }
+/* On a card, a field's value sits in a box the mark's own size; a fill fills its box (which rounds and clips it). */
+:where(.sx-cf-value[data-fill] .sx-fill) { --mark-h: 100%; --mark-r: 0; }
+:where(.sx-gcard-status .sx-cf-value[data-fill] .sx-fill) { --mark-px: var(--sx-space-2); --mark-size: var(--sx-text-xs); }
+/* The portal's stage chip is a portal chip too: the mark's shape wins. */
+.px-chip.px-chip-stage { height: var(--mark-h); padding: 0 var(--mark-px); border-radius: var(--mark-r); font-size: var(--mark-size); font-weight: var(--sx-mark-weight); }
+
+/* ── cards, page heads, empty states ───────────────────────────────────── */
+.fx-card { border: 1px solid var(--fx-line); border-radius: var(--sx-r-panel); background: var(--fx-surface); box-shadow: var(--fx-shadow-card); }
+.fx-card-head { padding: 16px 20px; border-bottom-color: var(--fx-line-soft); }
+.fx-card-title { font-size: var(--sx-text-md); font-weight: var(--sx-weight-strong); letter-spacing: var(--sx-track-tight); }
+.fx-card-sub { font-size: var(--sx-text-sm); color: var(--fx-muted); }
+.fx-page-title {
+  font-family: var(--sx-font-title); font-size: var(--sx-text-2xl-sm); line-height: var(--sx-lh-2xl-sm);
+  font-weight: var(--sx-weight-strong); letter-spacing: var(--sx-track-title); color: var(--fx-ink);
+}
+@media (max-width: 760px) {
+  .fx-page-title { font-size: var(--sx-text-xl); line-height: var(--sx-lh-xl); }
+}
+@media (max-width: 600px) {
+  .sx-table-layout, .sx-new .fx-btn { --btn-h: var(--sx-control-touch); }
+  /* Leave the toolbar icons compact, with a full touch square around each. */
+  .sx-toolbar > .fx-btn-ghost:has(> svg:first-child) {
+    position: relative; margin-inline: var(--sx-space-1h);
+  }
+  .sx-toolbar > .fx-btn-ghost:has(> svg:first-child)::before {
+    content: ""; position: absolute; inset: calc(-1 * var(--sx-space-1h));
+  }
+  .sx-bh .sx-bh-icon, .sx-vtabs :is(.sx-vtab-add, .sx-icon-btn, .sx-vtab-menu) { --ib: var(--sx-control-touch); }
+  .sx-toolbar .fx-filter-trigger { min-height: var(--sx-control-touch); min-width: var(--sx-control-touch); }
+}
+.fx-page-desc { font-size: var(--sx-text-md); line-height: 1.5; color: var(--fx-muted); }
+.fx-eyebrow, .fx-page-eyebrow { font-family: var(--sx-font-ui); font-size: var(--sx-text-xs); font-weight: var(--sx-weight-strong); letter-spacing: 0.04em; color: var(--fx-muted); }
+/* Keep empty panels compact when several appear together. */
+.fx-empty { gap: var(--sx-space-2); padding: var(--sx-space-6); border-radius: var(--sx-r-panel); }
+.fx-empty-bare { padding: var(--sx-space-6) var(--sx-space-4); }
+@media (max-width: 900px) { .fx-empty:not(.fx-empty-bare) { padding: var(--sx-space-5) var(--sx-space-4); } }
+.fx-empty-title { margin: 0; font-family: var(--sx-font-title); font-size: var(--sx-text-lg); line-height: var(--sx-lh-lg); font-weight: var(--sx-weight-strong); letter-spacing: var(--sx-track-title); }
+.fx-empty-hint { overflow-wrap: anywhere; max-width: 48ch; font-size: var(--sx-text-md); line-height: var(--sx-lh-md); color: var(--fx-muted); }
+.fx-empty-action { margin-top: var(--sx-space-2); gap: var(--sx-space-2); }
+
+/* ── plain tables (lists in settings and configuration) ─────────────────── */
+.fx-table-wrap { border: 1px solid var(--fx-line); border-radius: var(--sx-r-panel); background: var(--fx-surface); box-shadow: var(--fx-shadow-card); }
+/* Tables that stack below 640px need the card's actual width for their actions. */
+@media (max-width: 700px) { .fx-table-wrap > .fx-table:not(.fx-table-stack) { min-width: 640px; } }
+@media (max-width: 639px) { .fx-table-stack td { overflow-wrap: anywhere; } }
+.fx-table th {
+  font-family: var(--sx-font-ui); font-size: var(--sx-text-sm); font-weight: var(--sx-weight-medium); letter-spacing: 0; text-transform: none;
+  color: var(--fx-muted); background: var(--fx-surface); border-bottom: 1px solid var(--fx-line);
+}
+.fx-table td { font-size: var(--sx-text-md); border-bottom-color: var(--fx-line-soft); }
+.fx-table tbody tr { transition: background-color var(--sx-dur-quick) var(--sx-ease-standard); }
+.fx-table tbody tr:hover { background: var(--sx-hover); }
+
+/* ── floating surfaces ─────────────────────────────────────────────────── */
+/* Solid and lifted: a menu over a dense table must stay legible, so no glass. */
+.fx-popover {
+  padding: 8px; border: 1px solid var(--fx-line); border-radius: var(--sx-r-panel); box-shadow: var(--sx-elev-3);
+  transition-duration: var(--sx-dur-base); transition-timing-function: var(--sx-ease-enter); background: var(--fx-surface); -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+/* Lane PL-BD: the entrance slides without scaling. The chassis measures a panel to keep it on screen as it
+   opens, so a panel drawn at 97% was placed for 97% of its width and ran past the screen's edge at 390. */
+@starting-style { .fx-popover:popover-open { opacity: 0; transform: translateY(-4px); } }
+.fx-menu { min-width: 200px; padding: 6px; }
+.fx-menu-item { min-height: 34px; padding: 0 10px; border-radius: var(--sx-r-inner); font-size: var(--sx-text-md); transition: background-color var(--sx-dur-instant) var(--sx-ease-standard); }
+.fx-menu-item:not([aria-disabled="true"]):hover, .fx-menu-item:focus-visible { background: var(--sx-hover-strong); }
+/* The suite switcher's rows (packages/brand AppSwitcher) are two lines, a product's name over its tagline:
+ * the menu item's 34px row would squeeze them, so they keep the brand's own row padding. Lane LO-B: the
+ * current product's row is a plain div, not a menu item, so it kept the brand's 52 px and sat lower
+ * than the rest (SH's nit); every row of the menu is one height now. */
+.fx-suite-menu .fx-suite-row { min-height: 0; padding: var(--sx-space-2) var(--sx-space-2h); }
+.fx-menu-item:not([aria-disabled="true"]):active { background: var(--sx-pressed); }
+.fx-menu-item-danger:not([aria-disabled="true"]):hover, .fx-menu-item-danger:focus-visible { background: var(--fx-danger-soft); }
+.fx-menu-icon, .fx-menu-icon > svg { width: 16px; height: 16px; }
+.fx-menu-sep { margin: 6px 4px; background: var(--fx-line-soft); }
+.fx-row-actions[aria-expanded="true"] { background: var(--sx-hover-strong); }
+.fx-tooltip {
+  padding: 6px 10px; border-radius: var(--sx-r-inner); background: #1b1d29; color: #ffffff;
+  font-size: var(--sx-text-xs); font-weight: var(--sx-weight-medium); box-shadow: var(--sx-elev-2);
+}
+:root.dark .fx-tooltip { background: #33344a; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .fx-tooltip { background: #33344a; } }
+
+/* The bell's settings keep the suite's own padding: on a phone their foot is pinned to the sheet's edge. */
+.fx-dialog:where(:not(.fx-notif-settings)) { padding: 24px; }
+.fx-dialog {
+  border: 1px solid var(--fx-line); border-radius: var(--sx-r-modal); background: var(--fx-surface);
+  box-shadow: var(--sx-elev-4); transition-duration: var(--sx-dur-base); transition-timing-function: var(--sx-ease-enter);
+}
+.fx-dialog::backdrop { backdrop-filter: blur(2px); }
+.fx-dialog-title { font-family: var(--sx-font-title); font-size: var(--sx-text-xl); line-height: var(--sx-lh-xl); font-weight: var(--sx-weight-strong); letter-spacing: var(--sx-track-title); }
+.fx-dialog-desc, .fx-dialog-sub { font-size: var(--sx-text-md); color: var(--fx-muted); }
+
+.fx-toast { padding: 12px 12px 12px 12px; border: 1px solid var(--fx-line); border-radius: var(--sx-r-panel); background: var(--sx-raised); box-shadow: var(--sx-elev-3); font-size: var(--sx-text-md); }
+.fx-toast-title { font-weight: var(--sx-weight-strong); }
+
+/* ── the inline title (components/ui/InlineTitle.tsx, lane PL-VW) ─────────
+ * A dashboard's, a widget's or a form's name, renamed where it stands: the box sits where the name was,
+ * at its size; a refusal is said just under it without moving anything. */
+.sx-inline-title { position: relative; display: flex; align-items: center; min-width: 0; overflow: visible; }
+.sx-inline-title .sx-bh-title-btn { min-width: 0; max-width: calc(100% + 6px); }
+.sx-inline-title[data-flash] .sx-bh-title-btn { animation: sx-saved 900ms var(--sx-ease-standard); }
+input.sx-inline-title-input { min-width: 0; font: inherit; letter-spacing: inherit; color: var(--fx-ink); }
+.sx-inline-title-error {
+  position: absolute; top: calc(100% + 4px); left: -6px; z-index: 4; padding: 4px 8px; white-space: nowrap;
+  border-radius: var(--sx-r-control); background: var(--fx-surface); box-shadow: var(--sx-elev-2);
+  font-family: var(--sx-font-ui); letter-spacing: normal;
+}
+/* Lane LO-B (CF-26): a configuration form's refusal (components/config/HouseRefusal.tsx), the same note
+   under the field it is about, placed by the component; it wraps rather than running off a phone. */
+p.sx-field-refusal {
+  position: absolute; z-index: 40; margin: 0; padding: 4px 8px; white-space: normal;
+  border-radius: var(--sx-r-control); background: var(--fx-surface); box-shadow: var(--sx-elev-2);
+  font-family: var(--sx-font-ui); letter-spacing: normal;
+}
+/* Its paragraph half (InlineNote): the text is the button; the box opens in its place with Save and Cancel under it. */
+button.sx-inline-note-btn {
+  appearance: none; display: block; box-sizing: border-box; width: calc(100% + 16px); margin: 0 -8px; padding: 4px 8px;
+  border: 1px solid transparent; border-radius: var(--sx-r-control); background: none; font: inherit; text-align: left; white-space: pre-wrap; cursor: text;
+  transition: border-color var(--sx-dur-quick) var(--sx-ease-standard), background-color var(--sx-dur-quick) var(--sx-ease-standard);
+}
+.sx-inline-note-btn:hover { border-color: var(--fx-line-strong); background: var(--fx-surface); }
+.sx-inline-note-btn:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 1px; }
+.sx-inline-note-btn[data-empty] { color: var(--fx-muted); }
+.sx-inline-note-btn[data-flash] { animation: sx-saved 900ms var(--sx-ease-standard); }
+.sx-inline-note { display: flex; flex-direction: column; gap: 8px; }
+.sx-inline-note-foot { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* Use the touch register in the drawer and on the pages it opens, without resizing board tools. */
+@media (max-width: 760px) {
+  .fx-drawer :is(.fx-rail-link, .fx-rail-group-toggle), .sx-add-menu .fx-menu-item, .sx-mywork .sx-seg-opt, .sx-search-field, .sx-search-type, :is(.wl-search-page, .sx-slaq, .sx-settings) .fx-select, .sx-folders-dialog .fx-input { min-height: var(--sx-control-touch); }
+
+  .fx-drawer .fx-rail-icon-btn,
+  .sx-folder-row .sx-icon-btn,
+  .sx-wg-fold { --ib: var(--sx-control-touch); }
+
+  :is(.sx-home, .sx-mywork, .sx-inbox, .sx-slaq, .sx-appr, .wl-search-page, .sx-folders-dialog, .sx-fr) .fx-btn {
+    --btn-h: var(--sx-control-touch); --btn-px: var(--sx-space-4); font-size: var(--sx-text-md);
+  }
+  /* Keep the compact marks while extending their hit areas into the space around them. */
+  .fx-drawer .fx-palette-trigger { position: relative; }
+  .fx-drawer .fx-palette-trigger::after, .sx-wg-status button.sx-stage::before {
+    content: ""; position: absolute; inset-inline: 0; top: 50%; height: var(--sx-control-touch); transform: translateY(-50%);
+  }
+  #sx-move-folder label { display: inline-flex; align-items: center; min-height: var(--sx-control-touch); }
+  .sx-wg-search .sx-search-clear { width: var(--sx-control-touch); height: var(--sx-control-touch); background: transparent; }
+  .sx-wg-link::after { content: ""; position: absolute; inset: 0; min-height: var(--sx-control-touch); }
+}
+@media (max-width: 640px) {
+  :is(.sx-filter-panel, .sx-colour-card) :is(.fx-select, .sx-rule-value, .sx-join button, .sx-add-btn, .fx-btn) { min-height: var(--sx-control-touch); }
+  :is(.sx-filter-panel, .sx-colour-card) .sx-icon-btn { --ib: var(--sx-control-touch); }
+  :is(.sx-filter-panel, .sx-colour-card) .sx-join button { min-width: var(--sx-control-touch); }
+}
+@container label-editor (max-width: 360px) {
+  .sx-labels .sx-picker-foot .fx-btn { min-height: var(--sx-control-touch); }
+  .sx-label-tools .sx-icon-btn { --ib: var(--sx-control-touch); }
+}
+@media (max-width: 600px) {
+  .sx-cols-tools .fx-btn { flex-grow: 1; min-height: var(--sx-control-touch); }
+}
+/* Client and visitor actions use the touch register on a phone, including the
+   approval dialog and the compact search fields in the two board layouts. */
+@media (max-width: 899px) {
+  :is(.px-root, .sx-pl, .sx-pl-screen, .sx-public-form, .sx-portal) .fx-btn,
+  .fx-dialog:has(.px-dialog-body) .fx-btn { --btn-h: var(--sx-control-touch); }
+  :is(.px-root, .sx-pl, .sx-pl-screen, .sx-public-form) :is(.fx-input, .fx-select, .sx-choice-opt),
+  .px-tabs a, .px-views a, .px-filters a { min-height: var(--sx-control-touch); }
+}
+
+@media (max-width: 899px) {
+  .sx-search-field, .sx-search-scope .fx-select, .sx-search-type { min-height: var(--sx-control-touch); }
+  .sx-search-field input { height: var(--sx-control-touch); }
+  .sx-search-bar .fx-btn { --btn-h: var(--sx-control-touch); }
+}
+/* Use the touch size throughout setup, including the compact controls in editors. */
+@media (max-width: 639px) {
+  :is(.sx-cfg-page, .wl-settings.sx-cfg, .sx-pol, .sx-tg-page, .sx-autos, .wl-page:has(.wl-auto-builder)) {
+    --fx-control-h: var(--sx-control-touch);
+    --fx-control-h-sm: var(--sx-control-touch);
+    --sx-control-xs: var(--sx-control-touch);
+    --fx-control-px: var(--sx-space-4);
+    --fx-control-px-sm: var(--sx-space-4);
+  }
+  .sx-tg-page .sx-tg-cat { padding-inline: var(--sx-space-4); font-weight: var(--sx-weight-medium); }
+  .sx-cfg-page .wl-page details > summary,
+  .sx-cfg-page .sx-bh-title-btn,
+  .wl-page .wl-auto-builder details > summary,
+  .sx-cfg-page .fx-page-back,
+  .wl-page:has(.wl-auto-builder) .fx-page-back,
+  .sx-cfg-page label.wl-row:has(> input[type="checkbox"]) {
+    min-height: var(--sx-control-touch);
+    min-width: var(--sx-control-touch);
+  }
+  .sx-cfg-page .fx-table-stack td:first-child > a { display: inline-flex; align-items: center; min-height: var(--sx-control-touch); min-width: var(--sx-control-touch); overflow-wrap: anywhere; }
+  .sx-cfg-page .sx-cfg label.wl-row:has(> input[type="checkbox"]) { flex-wrap: nowrap; }
+  /* Enlarge the hit area without stretching the track or moving the thumb. */
+  .sx-cfg-page .sx-switch::before {
+    content: "";
+    position: absolute;
+    width: var(--sx-control-touch);
+    height: var(--sx-control-touch);
+    left: 50%;
+    transform: translateX(-50%);
+  }
+}
+
+/* Rows and marks a finger presses, wherever they are drawn. */
+@media (pointer: coarse) {
+  :root :is(.fx-menu-item, .sx-picker-option, .sx-pick) { min-height: var(--sx-control-touch); }
+  :root :is(.fx-settings-picker, .fx-rail-link, .fx-page-back, .sx-picker-search, .sx-date-typed) { min-height: 40px; }
+  label:is(.wl-row, .db-check, .sx-check-row, .sx-nb-check, .sx-check-line) { min-height: 40px; }
+  /* A name that opens something: its line is 20 px, and what is pressed is a little more. */
+  :root :is(.sx-nb-tpl-all, .sx-team-name, .sx-rec-board, .wl-card-title, .sx-gcard-title, .wl-dp-job-title, .db-widget .sx-bh-title-btn, .sx-cfg-page .sx-bh-title-btn) { padding-block: 3px; margin-block: -3px; }
+  :root :is(.fx-jobs-link, .sx-wg-link) { padding-block: 6px; margin-block: -6px; }
+  /* The rail stays beside the page on a tablet, where a finger uses it too. */
+  .fx-rail .fx-rail-icon-btn { width: 40px; height: 40px; }
+  .fx-rail .fx-rail-group-toggle { min-height: 40px; }
+  .fx-rail .fx-rail-pin { right: 0; width: 34px; height: 40px; }
+  :root .wl-grid-row .sx-contact-go { width: 32px; height: 32px; }
+  /* These marks keep their size; the space around them answers too. */
+  .sx-group-fold, :is(.sx-row-grip, .sx-cols-grip, .sx-cz-grip, .db-grip, .sx-select-box, .sx-tpg-x, .sx-picker-chip-x) { position: relative; }
+  .sx-group-fold::before, :is(.sx-row-grip, .sx-cols-grip, .sx-cz-grip, .db-grip, .sx-select-box, .sx-tpg-x, .sx-picker-chip-x)::before { content: ""; position: absolute; inset: -10px; }
+  /* Under 16px an iPhone zooms the page when a field is pressed, and never zooms back. */
+  :root :is(.fx-input, .fx-input-control, .fx-textarea, .fx-select, .sx-picker-search, .sx-date-typed, .sx-composer-input, .sx-cardnew-input, .sx-newrow-input, .sx-sub-add-input, .sx-tpg-stage, .sx-label-input, .sx-vtab-input, .sx-wg-search input, .sx-search-field input, .sx-cols-tools input, .sx-toolbar .sx-search input, .sx-composer .sx-composer-box textarea) { font-size: var(--sx-text-lg); }
+}

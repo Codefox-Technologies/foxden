@@ -1,14 +1,7 @@
 import postgres from "postgres";
 
-/**
- * `CAPE_TEST_WORKERS=n` (cape-verify.yml): the integration suite runs n files at once instead of one, each worker on a
- * database of its own, as if it were alone. A test file spends most of its time waiting (on Postgres, a fake provider, a
- * timer), so one file at a time left a CI job's CPUs mostly idle. Unset, one file at a time on
- * DATABASE_URL, as before.
- */
 export const testWorkers = (): number => Math.max(1, Math.floor(Number(process.env.CAPE_TEST_WORKERS)) || 1);
 
-/** Worker `k`'s database: DATABASE_URL's own for the first, a copy of it named `<name>_w<k>` for every other. */
 export function workerDatabase(url: string, k: number): string {
   if (k <= 1) return url;
   const u = new URL(url);
@@ -17,12 +10,8 @@ export function workerDatabase(url: string, k: number): string {
 }
 
 /**
- * The integration config's globalSetup: before any worker starts, a copy of the migrated database for each worker past
- * the first, made by `CREATE DATABASE … TEMPLATE` (the schema, the reference rows and the grants inside it, in a moment,
- * with nothing migrated twice), and given the database-level grants the original has (`datacl` is not copied: without
- * this, cape_app would have TEMPORARY on a copy and not on the original). The workers read their URLs from the
- * originals kept here (`lib/test/int-setup.ts`). The copies are dropped when the run ends (a throwaway server keeps
- * them: `dropScratchDatabase`).
+ * `CREATE DATABASE … TEMPLATE` does not copy database-level grants (`datacl`), so they are given again: without them
+ * `cape_app` would differ on a copy.
  */
 export async function setup(): Promise<(() => Promise<void>) | void> {
   const n = testWorkers();
@@ -41,7 +30,7 @@ export async function setup(): Promise<(() => Promise<void>) | void> {
     for (const copy of copies) {
       await admin`DROP DATABASE IF EXISTS ${admin(copy)} WITH (FORCE)`;
       await admin`CREATE DATABASE ${admin(copy)} TEMPLATE ${admin(base)}`;
-      if (defaults) continue; // the original keeps the defaults, and so does its copy
+      if (defaults) continue; // The original keeps the defaults, and so does its copy.
       await admin`REVOKE ALL ON DATABASE ${admin(copy)} FROM PUBLIC`;
       // The original's grants, each written out by the server (format's %I and quote_ident quote the names).
       const grants = await admin<{ statement: string }[]>`SELECT format('GRANT %s ON DATABASE %I TO %s', a.privilege_type, ${copy}::text,
@@ -55,21 +44,12 @@ export async function setup(): Promise<(() => Promise<void>) | void> {
   };
 }
 
-/** How long a teardown waits for its scratch database to go before leaving the drop to the server. */
 const DROP_WAIT_MS = 30_000;
 
 /**
- * Drop a migration test's scratch database, then close the admin connection — without letting the server's checkpoint
- * fail the suite. DROP DATABASE waits for an immediate checkpoint (Postgres 16 `dropdb`), and on the shared test server
- * that checkpoint first waits for any spread one already running: one there synced ~580 000 files over 138 s while a
- * teardown waited, and the 60 s hook timed out (`report-facts-backfill.int.test.ts`). Nothing in the test needs
- * the drop to have finished, so past `DROP_WAIT_MS` the connection is closed and the server finishes the drop on its own
- * (a backend waiting on the checkpoint does not notice its client has gone until it next writes to it, by when the drop
- * has committed). Should it ever not finish, the next run's `beforeAll` drops it first.
- *
- * A server that keeps nothing across a crash (`fsync` off: cape-verify.yml's throwaway Postgres, discarded with the job)
- * is not asked to drop at all. Nothing reads the scratch database again, and on CI the drop's checkpoint cost each
- * migration file 20 to 30 s, stalling the other workers' tests while it ran. Any other server drops as before.
+ * DROP DATABASE waits for a server checkpoint, which can outlast a hook's timeout, so past `DROP_WAIT_MS` the
+ * connection is closed and the server finishes on its own. A throwaway server (`fsync` off) is not asked to drop at
+ * all.
  */
 export async function dropScratchDatabase(admin: postgres.Sql, name: string): Promise<void> {
   const [{ fsync }] = await admin<{ fsync: string }[]>`SELECT current_setting('fsync') AS fsync`;

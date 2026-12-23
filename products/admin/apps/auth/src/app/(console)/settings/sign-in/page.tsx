@@ -25,20 +25,16 @@ const PROVIDERS = [
 ] as const;
 
 /**
- * How people get in, for Admin and every connected product at once, as two questions, each its own card and its own
- * Save: who may join by being on the company's domain, and which ways of signing in the sign-in page shows. Google's
- * and Microsoft's keys and the mail sender are shared by every product, so they are set on Connections; here the
- * Owner switches each provider on or off (`modules/signin/doors.ts`). A provider shows only when it is both set up
- * and on. The switch leads each card, then the text that goes with it.
- *
- * "Who can join" is one form on purpose: `updateOrgAction` reads the domain and the switch together, and an unticked
- * switch is a missing field, so splitting them would turn joining off whenever the domain was saved.
+ * A provider shows only when it is both set up on Connections and switched on here
+ * (`modules/signin/doors.ts`).
+ * "Who can join" is one form on purpose: `updateOrgAction` reads the domain and the switch together, and an
+ * unticked switch is a missing field, so splitting them would turn joining off whenever the domain was saved.
  */
 export default async function SignInSettings() {
   const [admin, choices] = await Promise.all([requireAdmin(), signInChoices(db)]);
   const setup = signInSetup();
   const org = await getOrg(db, admin.orgId);
-  // The playground's shared demo signs its visitor in by its own door, and shows how sign-in is set without changing it.
+  // The demo shows how sign-in is set without changing it.
   const demo = isDemoVisitor(admin);
   const canWrite = maySetUp(admin);
   if (!org) return null;

@@ -22,7 +22,7 @@ const sectionSchema = z.object({
 }).strict();
 
 /** Key insertion order is intentional: it is also the specification's display order. */
-export const briefArtifactSchema = z.object({
+const briefArtifactSchema = z.object({
   situation: sectionSchema,
   outcomeSought: sectionSchema,
   constraints: sectionSchema,
@@ -43,7 +43,7 @@ const EMPTY_SECTIONS: BriefSections = {
   recommendedNextStep: { text: "", claims: [] },
 };
 
-export interface ParsedBrief {
+interface ParsedBrief {
   artifact: BriefArtifact;
   dropped: number;
   malformed: boolean;
@@ -55,7 +55,7 @@ export type BriefResult =
   | ({ status: "ready"; cached: boolean; markdown: string } & StoredBrief)
   | { status: "unavailable"; reason: string };
 
-export interface BriefOptions {
+interface BriefOptions {
   client?: LlmClient;
   force?: boolean;
   /** The Pampas user the call is for, whom Codefox Admin meters it on. Nothing else about them leaves. */
@@ -84,7 +84,7 @@ const sectionJsonSchema = {
   additionalProperties: false,
 };
 
-export const responseBriefSchema = {
+const responseBriefSchema = {
   name: "response_brief",
   schema: {
     type: "object",
@@ -103,7 +103,7 @@ export const responseBriefSchema = {
 };
 
 /** A brief has a response scope, not a synthetic ResponseFilter. */
-export function briefScopeHash(responseId: string): string {
+function briefScopeHash(responseId: string): string {
   return createHash("sha256")
     .update(JSON.stringify(["brief", responseId]))
     .digest("hex")
@@ -115,7 +115,7 @@ function emptyArtifact(responseId: string): BriefArtifact {
 }
 
 /** Parse and verify model output without touching the network or database. */
-export function briefFromCompletion(text: string, rows: AnswerRow[], responseId: string): ParsedBrief {
+function briefFromCompletion(text: string, rows: AnswerRow[], responseId: string): ParsedBrief {
   let value: unknown;
   try {
     value = JSON.parse(text);
@@ -146,12 +146,8 @@ function markdownText(value: string): string {
   return /^(#|[-*+])\s/.test(escaped) ? `\u200b${escaped}` : escaped;
 }
 
-/**
- * Render the brief in its fixed Pulse Discovery order, safe for Markdown
- * display or plain-text delivery. This export path is the ONLY escaper: the
- * artifact keeps raw text, and the card renders those raw fields itself.
- */
-export function briefToMarkdown(artifact: BriefArtifact): string {
+/** This export path is the only escaper: the artifact keeps raw text, and the card renders those raw fields itself. */
+function briefToMarkdown(artifact: BriefArtifact): string {
   const blocks = BRIEF_SECTIONS.map((key) => {
     const section = artifact[key];
     const lines = [`# ${BRIEF_HEADINGS[key]}`];

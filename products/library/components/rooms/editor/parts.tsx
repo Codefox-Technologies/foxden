@@ -45,14 +45,8 @@ import { caught, toastRefusal } from "../failed";
 import styles from "../rooms.module.css";
 import { useRoomSide } from "./RoomWork";
 
-/**
- * The dialogs the room's editor opens (components/rooms/editor/RoomEditor.tsx): adding pages (several at once, a whole
- * space or a folder, from every space the owner can read), a document from Fennec or Corsac by reference,
- * one item's settings, and publishing a newer version of a page to a room that does not
- * keep up. Each is opened by the editor, which holds whether it is open.
- */
+/** The dialogs the room's editor opens; the editor holds whether each is open. */
 
-/** Names as a sentence says them, the list cut after three: "Acme, Globex, Initech and 3 more". */
 const listed = (names: readonly string[]) => {
   const shown = names.length > 4 ? [...names.slice(0, 3), `${names.length - 3} more`] : [...names];
   return shown.length < 2 ? (shown[0] ?? "") : `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}`;
@@ -62,7 +56,6 @@ const kindWord = (kind: string) => (kind === "artifact" ? "Interactive page" : k
 
 const pagesWord = (n: number) => (n === 1 ? "1 page" : `${n} pages`);
 
-/** What adding a space or folder whole did, in one toast: how many went in, and what was left out and why. */
 function wholeAddedWords(w: WholeAdded, roomName: string): string {
   const went = w.added.length ? `${pagesWord(w.added.length)} of ${w.name} added to ${roomName}.` : `${w.name} is in ${roomName}. None of its pages can show yet.`;
   const left = w.left.length ? ` Left out: ${listed(w.left.map((l) => l.title))}. ${w.left.length === 1 ? w.left[0]!.why : "Each is marked internal or confidential, or has no version that may leave."}` : "";
@@ -70,10 +63,6 @@ function wholeAddedWords(w: WholeAdded, roomName: string): string {
   return `${went}${left}${already}${w.keepsUp ? " It keeps up from here." : ""}`;
 }
 
-/**
- * The picker: search every space you can read, narrow it by a space, tick several, add them at once, or add a whole
- * space or a folder. `section` is the heading the pages added go under, when it was opened from one.
- */
 export function AddPages({ roomId, roomName, spaces: initialSpaces, keepsUp, open, onOpenChange: setOpen, section = null }: { roomId: string; roomName: string; spaces: PickerSpace[]; keepsUp: boolean; open: boolean; onOpenChange: (open: boolean) => void; section?: string | null }) {
   const [q, setQ] = useState("");
   const [space, setSpace] = useState("");
@@ -105,7 +94,6 @@ export function AddPages({ roomId, roomName, spaces: initialSpaces, keepsUp, ope
   const own = found?.ok ? found.own : "";
   const recent = new Set(found?.ok ? found.recent : []);
   const inRoom = new Set(found?.ok ? found.inRoom : []);
-  // Opened with nothing typed: this client's pages, then those opened lately; searched or narrowed: by space.
   const browsing = !!found?.ok && !words.trim() && !space;
   const shows = (id: string) => !!spaceOf(id)?.source && !spaceOf(id)?.refused;
   const groups = browsing
@@ -138,7 +126,6 @@ export function AddPages({ roomId, roomName, spaces: initialSpaces, keepsUp, ope
         action: { label: "Undo", onClick: () => void caught("Could not undo it", removeItemsAction(roomId, added)).then((r) => r && (r.error ? toastError("Could not undo it", new Error(r.error)) : toast("Taken out again."))) },
       });
     });
-  // A whole space, or a page with the pages under it, in one action: named first, with what "whole" means for this room.
   const addWhole = async (what: { spaceId: string } | { pageId: string }, name: string, kind: "space" | "folder") => {
     const all = kind === "space" ? `every page in ${name}` : `${name} and every page under it`;
     const yes = await confirm({
@@ -212,7 +199,6 @@ export function AddPages({ roomId, roomName, spaces: initialSpaces, keepsUp, ope
             .map((g) => (
               <fieldset key={g.key} className={styles.pickerGroup}>
                 <legend className={styles.pickerLegend}>{g.title}</legend>
-                {/* The whole space in one action: where the group is one space this room may show. */}
                 {g.key !== "recent" && shows(g.key === "own" ? own : g.key) && (
                   <div className={styles.pickerAsk}>
                     <span className="fx-hint">{keepsUp ? "Every page in it, and whatever is added later." : "Every page in it, as it is now."}</span>
@@ -239,7 +225,6 @@ export function AddPages({ roomId, roomName, spaces: initialSpaces, keepsUp, ope
                 ))}
               </fieldset>
             ))}
-          {/* Each space whose pages rooms may not show yet: one row and its ask, never its pages greyed out. */}
           {asks.length > 0 && (
             <fieldset className={styles.pickerGroup}>
               <legend className={styles.pickerLegend}>Not open to rooms yet</legend>
@@ -262,7 +247,6 @@ export function AddPages({ roomId, roomName, spaces: initialSpaces, keepsUp, ope
               })}
             </fieldset>
           )}
-          {/* Other clients: one line. */}
           {refused.length > 0 && <p className="fx-hint">{browsing || space ? `Other clients' pages can't go in this room: ${listed(refused.map((s) => s.name))}.` : `Pages in ${listed(refused.map((s) => s.name))} match, but they are other clients', so they can't go in this room.`}</p>}
         </div>
         <div className={styles.formActions}>
@@ -279,7 +263,6 @@ export function AddPages({ roomId, roomName, spaces: initialSpaces, keepsUp, ope
   );
 }
 
-/** A document from Fennec or Corsac, found with the person's own search there, pinned to the version it is now. */
 export function AddReference({ roomId, sources, open, onOpenChange }: { roomId: string; sources: ReferenceSource[]; open: boolean; onOpenChange: (open: boolean) => void }) {
   const ready = sources.filter((s) => s.ready);
   const [app, setApp] = useState(ready[0]?.app ?? "corsac");
@@ -301,7 +284,7 @@ export function AddReference({ roomId, sources, open, onOpenChange }: { roomId: 
       <DialogContent size="md" closeLabel="Close" aria-label="Add a document">
         <DialogTitle>Add a document</DialogTitle>
         <DialogDescription>
-A signed document from Corsac, or a document Fennec keeps. It is shown from where it lives, never copied.
+A signed document, or one kept in Customers. It is shown from where it lives, never copied.
         </DialogDescription>
         <div className={styles.form}>
           {ready.length > 1 && (
@@ -372,25 +355,19 @@ A signed document from Corsac, or a document Fennec keeps. It is shown from wher
   );
 }
 
-/** An extension a file name ends in, such as ".pdf". */
 const extensionOf = (name: string | null | undefined) => /\.[A-Za-z0-9]{1,8}$/.exec(name ?? "")?.[0] ?? "";
 
 /** Whether stamping can apply: a document another product keeps, or a file not known to be anything but a PDF (a doc keeps what it had, unseen). */
-export function canStamp(row: Pick<ItemRow, "page" | "reference" | "item">): boolean {
+function canStamp(row: Pick<ItemRow, "page" | "reference" | "item">): boolean {
   if (row.reference) return true;
   if (row.page?.kind !== "file") return false;
   const ext = (extensionOf(row.item.downloadName) || extensionOf(row.page.title)).toLowerCase();
   return !ext || ext === ".pdf";
 }
 
-/** What the item menu calls its settings: stamping is named only where it can apply. */
 export const itemSettingsWords = (row: Pick<ItemRow, "page" | "reference" | "item"> | undefined): string => (row && !canStamp(row) ? "Downloads and more…" : "Downloads, stamp and more…");
 
-/**
- * An item's dialog, opened from its row's gear and rendered once for the whole list (never inside a table cell,
- * where it took the cell's alignment). The controls a visitor meets first, then its version and names; the
- * addresses and what it shows while locked under Advanced.
- */
+/** Rendered once for the whole list, never inside a table cell, where it would take the cell's alignment. */
 export function ItemSettings({ roomId, row, onClose, steps, keepsUp, whole }: { roomId: string; row: ItemRow; onClose: () => void; steps: OpensStepRef[]; keepsUp: boolean; whole: WholeView | null }) {
   const i = row.item;
   const confirm = useConfirm();
@@ -414,7 +391,6 @@ export function ItemSettings({ roomId, row, onClose, steps, keepsUp, whole }: { 
     };
   }, [roomId, row.page]);
   const ext = row.page?.kind === "file" ? extensionOf(i.downloadName) || extensionOf(row.page.title) : "";
-  // What a blank "Saved as" serves (lib/rooms/http.ts, savedAs): the title, with the file's extension unless it ends in it.
   const blankName = ext && !i.title.toLowerCase().endsWith(ext.toLowerCase()) ? `${i.title}${ext}` : i.title;
   // Asked before the transition: a confirm opened inside one would wait for it to end.
   const remove = async () => {
@@ -442,9 +418,8 @@ export function ItemSettings({ roomId, row, onClose, steps, keepsUp, whole }: { 
         <ActionForm<ActionState> action={saveItemAction.bind(null, roomId, i.id, { version: row.shown, lockedPageId: row.locked?.id ?? null })} className={`${styles.form} ${styles.dialogBody}`} closeDialogOnSuccess onSuccess={onClose} onError={toastRefusal("The item was not saved")}>
           <OpensField item={i} steps={steps} />
           <input type="hidden" name="gatedWas" value={i.gated ? "on" : ""} />
-          {/* Each caption says what its box does as it stands now, ticked or not. */}
           <Checkbox name="downloads" label="Downloads" description={downloads ? "Visitors can download it." : "No download button, and no download address."} checked={downloads} onCheckedChange={setDownloads} />
-          {/* Only a file (or a document another product keeps) can be a PDF to stamp; a doc keeps what it had, unseen (readiness L29). */}
+          {/* Only a file (or a document another product keeps) can be a PDF to stamp; a doc keeps what it had, unseen. */}
           {canStamp(row) ? (
             <Checkbox name="watermark" label="Stamp PDFs with the visitor's address" description={stamp ? "On every page of the PDF they view or download." : "Not stamped."} checked={stamp} onCheckedChange={setStamp} />
           ) : (
@@ -471,7 +446,6 @@ export function ItemSettings({ roomId, row, onClose, steps, keepsUp, whole }: { 
           )}
           {keepsUp && whole ? (
             <>
-              {/* A page that came in with a whole space or folder carries its page's own title while the room keeps up. */}
               <input type="hidden" name="title" value={i.title} />
               <Field label="Title" hint={`It came in with ${whole.name}, so it carries its page's own title. Rename the page to rename it here.`}>
                 <Input value={i.title} readOnly />
@@ -515,7 +489,6 @@ export function ItemSettings({ roomId, row, onClose, steps, keepsUp, whole }: { 
                           defaultValue={row.locked?.id ?? ""}
                           options={row.locked ? [{ value: row.locked.id, label: row.locked.title }] : []}
                           loadOptions={async (q) => {
-                            // A refusal or a throw: the list says it could not search, and the shared toast says why.
                             const found = await findPagesAction(roomId, q, null).catch((error: unknown): PickerState => ({ error: errorMessage(error) }));
                             if (!found.ok) {
                               toastError("The pages could not be read", new Error(found.error), { id: `room-locked-pick:${roomId}` });
@@ -546,7 +519,6 @@ export function ItemSettings({ roomId, row, onClose, steps, keepsUp, whole }: { 
   );
 }
 
-/** A newer version of a page than the room shows, in a room that does not keep up: publishing it is a deliberate step, asked first. */
 export function PublishNewer({ roomId, row, open, onOpenChange }: { roomId: string; row: ItemRow; open: boolean; onOpenChange: (open: boolean) => void }) {
   const openNewer = row.latest !== null && row.shown !== row.latest;
   const title = row.item.title;
@@ -572,14 +544,10 @@ export function PublishNewer({ roomId, row, open, onOpenChange }: { roomId: stri
   );
 }
 
-/** Whether a page has a newer version than the room shows (of itself, or of what it shows while locked). */
 export const hasNewer = (row: ItemRow) => (row.latest !== null && row.shown !== null && row.shown !== row.latest) || (!!row.locked && row.locked.latest !== null && row.locked.shown !== row.locked.latest);
 
-/**
- * The room's one choice about following its pages, with what it means said where it is switched. Turning it either
- * way asks first, naming the consequence (G6); people who only see the room read which it is.
- */
-export function KeepsUp({ roomId, roomName, manage, keepsUp, behind = 0 }: { roomId: string; roomName: string; manage: boolean; keepsUp: boolean; /** Items showing an older version than their page's newest (one chosen in its dialog, or not yet published). */ behind?: number }) {
+/** Turning it either way asks first, naming the consequence. */
+export function KeepsUp({ roomId, roomName, manage, keepsUp, behind = 0 }: { roomId: string; roomName: string; manage: boolean; keepsUp: boolean; behind?: number }) {
   const confirm = useConfirm();
   const [pending, start] = useTransition();
   const change = async (next: boolean) => {
@@ -588,7 +556,7 @@ export function KeepsUp({ roomId, roomName, manage, keepsUp, behind = 0 }: { roo
         ? {
             title: `Let ${roomName} keep up with its pages?`,
             message: `${
-              // A version chosen per item gives way to the newest: said before it happens (readiness L22).
+              // A version chosen per item gives way to the newest: said before it happens.
               behind ? `${behind === 1 ? "1 item shows an older version than its page's newest, and will show the newest" : `${behind} items show an older version than their page's newest, and will show the newest`}. ` : ""
             }From now on, an edit saved to a page in this room reaches the people in it straight away, with no publish step. A space or folder added whole shows the pages in it at each visit: a new page appears, and one moved out or put in the trash disappears. Pages marked internal or confidential, versions holding a password or key, and locked items stay as protected as they are now.`,
             confirmLabel: "Keep up",
@@ -613,13 +581,7 @@ export function KeepsUp({ roomId, roomName, manage, keepsUp, behind = 0 }: { roo
 }
 
 
-/**
- * The rare things, in Settings (owner: a room is a few documents unless its owner asks for more), under
- * the heading each belongs to. `add`: a section heading and a signed document. `kind`: a room is its documents in a
- * list or a page of your own design, and the other is one press away. Each opens on the room's page
- * (`useRoomSide().askOption`).
- */
-export function RoomMore({ part, custom = false, signed = false }: { part: "add" | "kind"; /** The room is a page of its own design. */ custom?: boolean; /** A product that keeps signed documents is connected. */ signed?: boolean }) {
+export function RoomMore({ part, custom = false, signed = false }: { part: "add" | "kind"; custom?: boolean; signed?: boolean }) {
   const side = useRoomSide();
   if (!side) return null;
   if (part === "add")

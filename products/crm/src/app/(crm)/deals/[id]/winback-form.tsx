@@ -11,15 +11,10 @@ import { ModalFooter } from "@/components/modal";
 export function WinbackForm({
   dealId,
   defaults,
-  winBack = true,
   focusDate = false,
 }: {
   dealId: string;
-  /** False when the winBack module is off: only the core Lost reason is
-   *  offered, since the six fields below it are that module's and its hub
-   *  route is 404 on this instance. */
-  winBack?: boolean;
-  /** Opened from "Set a win-back date": the date takes the focus, not the reason. */
+  /** The date takes the focus, not the reason. */
   focusDate?: boolean;
   defaults: {
     lostReason: string;
@@ -34,7 +29,6 @@ export function WinbackForm({
   const t = useTranslations("deals.winback");
   const bound = updateWinbackAction.bind(null, dealId);
   const [state, action, pending] = useActionState<ActionState, FormData>(bound, {});
-  // It opens in a dialog from the Win-back card; saved, it closes.
   const formRef = useRef<HTMLFormElement>(null);
   const toastWords = useTranslations("common.toast");
   useCloseDialogOnSuccess(formRef, pending, state.error, toastWords("lostSaved"));
@@ -49,8 +43,6 @@ export function WinbackForm({
         <span className={labelCls}>{t("card.lostReason")}</span>
         <input name="lostReason" defaultValue={defaults.lostReason} className={inputCls} data-autofocus={focusDate ? undefined : true} />
       </label>
-      {winBack ? (
-        <>
         <label className="block">
           <span className={labelCls}>{t("card.detailedExplanation")}</span>
           <textarea
@@ -89,8 +81,6 @@ export function WinbackForm({
             className={areaCls}
           />
         </label>
-        </>
-      ) : null}
       <ModalFooter label={t("card.save")} error={state.error} />
     </form>
   );

@@ -12,19 +12,17 @@ import styles from "./ceremony.module.css";
 import { withBasePath } from "@codefox/shared/http/base-path.ts";
 
 /**
- * Bottom dock shown until consent is accepted. When the ceremony requires
- * an emailed code, the OTP card gates the Continue button (the server
- * enforces the same order — consent POSTs 403 until the code verifies).
+ * The OTP card gates Continue; the server enforces the same order (consent answers 403 until the code
+ * verifies).
  */
 interface Props {
   token: string;
-  /** Which CONSENT_TEXTS entry this document was sent under. */
+  /** The CONSENT_TEXTS entry this document was sent under. */
   consentTextVersion: number;
   otpRequired: boolean;
   otpVerified: boolean;
-  /** Running inside a host app's iframe: the OTP cookie must work third-party. */
+  /** In a host app's iframe the OTP cookie must work third-party. */
   embedded?: boolean;
-  /** `saved`: the marks the mailbox, now proved, has saved to offer. */
   onOtpVerified(saved: SavedMarks): void;
   onConsented(): void;
   onError(message: string): void;
@@ -61,7 +59,7 @@ export default function ConsentBanner({
       <div className={styles.dockInner}>
         <p className={styles.consentText}>
           {CONSENT_TEXTS[consentTextVersion]}{" "}
-          {/* Its own tab: leaving the ceremony mid-consent would lose the signer's place. */}
+          {/* Its own tab: leaving mid-consent would lose the signer's place. */}
           <a href={withBasePath("/trust")} target="_blank" rel="noopener noreferrer" className={styles.inlineLink}>
             How your data is handled
           </a>

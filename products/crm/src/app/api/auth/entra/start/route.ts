@@ -9,18 +9,9 @@ import { clearedReturnCookieOptions, returnCookieOptions, safeReturnPath } from 
 export const runtime = "nodejs";
 
 /**
- * Sign-in entry point: bounce to Microsoft.
- *
- * The same shape as `api/auth/codefox/start` — fail closed when the provider is
- * unconfigured, mint the single-use secrets, put them in one httpOnly cookie
- * before redirecting, and stash a guarded `?next=` separately.
- *
- * Refused while the Microsoft door is dark (`signInDoors`): unconfigured, or
- * this instance signs in through Codefox Admin, which offers Microsoft itself.
- *
- * The secrets go in a cookie rather than in `state` itself: `state` travels
- * through the browser and through Microsoft's logs, and a nonce that has been
- * shown to the party it is meant to bind is not a nonce.
+ * Refused while the Microsoft door is dark (`signInDoors`). The single-use secrets go in an httpOnly
+ * cookie, not in `state`: `state` travels through the browser and Microsoft's logs, and a nonce shown to
+ * the party it binds is not a nonce.
  */
 export async function GET(req: NextRequest): Promise<NextResponse> {
   const loginUrl = `${env().APP_ORIGIN}/login`;

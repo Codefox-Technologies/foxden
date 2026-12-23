@@ -1,5 +1,5 @@
 /**
- * `foxden services`: what each installed product has configured, as the suite's one model says it
+ * `foxden settings`: what each installed product has configured, as the suite's one model says it
  * (`capability-view.ts`: `contracts/config-state.ts` over the product's `.env`), then the operable half of each
  * manifest's `services:` block (schema.ts §"Sovereignty matrix"): where data leaves the box. Never cite "PRD v2
  * §<n>", it resolves to the wrong text in the v1 document.
@@ -7,14 +7,13 @@
  * reads the box's .env, only --check probes it. On a terminal a picker opens a
  * service's drill-down page; --json/--service/a positional id skip it.
  */
-import { refuseOnLaptop } from "./laptop.ts";
+import { fullName, plainName } from "../catalog.ts";
+import { localIsServer, refuseOnLaptop } from "./laptop.ts";
 import { withRunnerGuard } from "./runner-failure.ts";
-import { localIsServer } from "./menu.ts";
-import { RealFs } from "../ports/fs.ts";
 import type { FsPort } from "../ports/fs.ts";
 import type { CommandRunner } from "../ports/runner.ts";
 import { localTarget, targetOrRefuse, type Target } from "../target.ts";
-import { catalog, displayWord, productWordsHint } from "../catalog.ts";
+import { noSuchApp } from "../app-words.ts";
 import { loadManifest, MANIFEST_IDS } from "../manifest/load.ts";
 import { sovereigntyKeys, type Manifest, type ServiceRow } from "../manifest/schema.ts";
 import { processCapabilities, type Capabilities, type Env } from "../term/capabilities.ts";
@@ -23,9 +22,9 @@ import { emitJson, failJson, note } from "../term/json.ts";
 import { motion } from "../term/motion.ts";
 import { settleRows, type SettleKind, type SettleRow, type SettleRowsDeps } from "../term/settle.ts";
 import { defaultStreams } from "../term/streams.ts";
-import { didYouMean, emitHelp, flagFailure, wantsHelp } from "../term/usage.ts";
+import { didYouMean, flagFailure, GLOBAL_FLAGS } from "../term/usage.ts";
 import { clackAsk, cancelled, type Ask } from "../term/ask.ts";
-import { explainUnknownProduct, locateInstall, manifestAt, operableProductId } from "./resolve-product.ts";
+import { locateInstall, manifestAt, operableProductId } from "./resolve-product.ts";
 import { readInstallRecord } from "../install-record.ts";
 import { capabilitiesOf, capabilityLines, type ProductCapabilities } from "../capability-view.ts";
 import { asciify, columns, paint, symbol, dot, wrap } from "../term/render.ts";
@@ -34,39 +33,8 @@ import { runChecks, type CheckResult } from "./doctor/checks.ts";
 import type { OperateDeps } from "./deps.ts";
 import { sleep as defaultSleep } from "../term/sleep.ts";
 
-// Not "every outside service the suite talks to": registry, CA and public DNS
-// are outside services in no manifest (audit 19, finding 5); this is the
-// integrations a product can be pointed at. Comment stays outside the array: a
-// docs-parity test greps USAGE's source for internal document references.
-const USAGE = [
-  "foxden services: usage: foxden services [<service>] [--product <id>] [--json] [--check] [--all] [--install-dir <dir>]",
-  "",
-  "Options",
-  "  --product <id>        narrow to one product",
-  "  --service <id>        one service's page (the same as naming it as the word)",
-  "  --check               also run each service's doctor checks against the box",
-  "  --all                 the full grid of every product and capability, ready ones included",
-  "  --install-dir <dir>   with --product: read the .env under this directory instead of the product's own",
-  "  --json                one JSON document for a script or an agent",
-  "",
-  "Examples",
-  "  foxden services                       every service every product in this build declares",
-  "  foxden services enrichment            one service's page (across every product that declares it)",
-  "  foxden services --product fennec      narrow to one product",
-  "  foxden services --check               also run each service's doctor checks",
-  "",
-  "Per installed product, each capability (AI, email, calls, sign-in, links, Google, Microsoft)",
-  "as ready, missing or misconfigured, whether the suite or the product's own keys supplied it,",
-  "and the fix: the words are the suite's, the same ones Admin's Setup page shows.",
-  "",
-  "Every optional integration the suite can talk to (sign-in, AI, email, enrichment) and",
-  "what each one is set to here. Each is shown in one of three modes:",
-  "Codefox-operated / operator-supplied / none (the product degrades gracefully),",
-  "with what leaves the box named per mode. Internally: the sovereignty matrix.",
-].join("\n");
-
 /** Said once when no box is named; without it a laptop fabricated box state on exit 0. */
-const NO_BOX_LINE = "no box connected; these are the catalog's declared defaults, not what a box is set to";
+const NO_BOX_LINE = "no server connected; these are the catalog's declared defaults, not what a server is set to";
 
 export interface ServicesDeps extends OperateDeps {
   fetchImpl?: typeof fetch;
@@ -106,7 +74,7 @@ function parseArgs(args: string[]): ParsedArgs {
     else if (arg === "--service") parsed.serviceFlag = args[++i];
     else if (arg === "--install-dir") parsed.installDir = args[++i];
     // A global valued flag's value is not a service id (`--theme light`).
-    else if (arg === "--theme" || arg === "--host" || arg === "--identity") i++;
+    else if (GLOBAL_FLAGS.valued.includes(arg)) i++;
     else if (!arg.startsWith("-") && !parsed.positional) parsed.positional = arg;
   }
   return parsed;
@@ -190,8 +158,8 @@ async function renderList(
 ): Promise<void> {
   if (entries.length === 0) {
     // 12-M4: old wording named a build-internal YAML file, with no next step.
-    note("foxden services: nothing in this selection talks to an outside service.", undefined, caps);
-    note("  → foxden services            every product in this build", undefined, caps);
+    note("foxden settings: nothing in this selection talks to an outside service.", undefined, caps);
+    note("  → foxden settings            every app in this build", undefined, caps);
     return;
   }
   // `kind` is the verdict glyph `settleRows` lands bold for one flash.
@@ -217,7 +185,7 @@ async function renderList(
     kinds.push(kind);
     return cells;
   });
-  console.log(paint(caps, "Where data leaves the box", "heading"));
+  console.log(paint(caps, "Where data leaves the server", "heading"));
   const width = Math.max(40, caps.columns - 2);
   if (!hasBox) for (const line of wrap(NO_BOX_LINE, width)) console.log(paint(caps, `  ${line}`, "dim"));
   const lines = columns(grid, width, true);
@@ -235,12 +203,12 @@ async function renderList(
   console.log(
     paint(
       caps,
-      asciify(caps, `  [modes this service supports] → ${hasBox ? "how it is fulfilled on this box" : "declared default"}`),
+      asciify(caps, `  [modes this service supports] → ${hasBox ? "how it is fulfilled on this server" : "declared default"}`),
       "dim",
     ),
   );
   for (const line of wrap(
-    `Next: foxden services <id> for one service's page ${dot(caps)} --check to probe them ${dot(caps)} --json for a script`,
+    `Next: foxden settings <id> for one service's page ${dot(caps)} --check to probe them ${dot(caps)} --json for a script`,
     Math.max(40, caps.columns - 2),
   )) {
     console.log(paint(caps, `  ${line}`, "dim"));
@@ -252,7 +220,7 @@ function renderPage(entry: ServiceEntry, results: readonly CheckResult[] | null,
   const s = entry.service.sovereignty;
   console.log("");
   console.log(
-    paint(caps, `${asciify(caps, entry.service.label)}  ${dot(caps)}  ${entry.product.name} (${entry.product.id})`, "heading"),
+    paint(caps, `${asciify(caps, entry.service.label)}  ${dot(caps)}  ${fullName(entry.product.id)}`, "heading"),
   );
   console.log(paint(caps, `id: ${entry.service.id}`, "dim"));
   if (!hasBox) for (const line of wrap(NO_BOX_LINE, Math.max(40, caps.columns))) console.log(paint(caps, line, "dim"));
@@ -270,7 +238,7 @@ function renderPage(entry: ServiceEntry, results: readonly CheckResult[] | null,
       paint(caps, "codefox-operated", "accent"),
       s.codefoxOperated.envKeys ? `${s.codefoxOperated.when} (env: ${keyList(s.codefoxOperated.envKeys)})` : s.codefoxOperated.when,
       entry.service.dataLeavesBox.codefoxOperated
-        ? paint(caps, `leaves box: ${entry.service.dataLeavesBox.codefoxOperated}`, "dim")
+        ? paint(caps, `leaves server: ${entry.service.dataLeavesBox.codefoxOperated}`, "dim")
         : "",
     ]);
   }
@@ -281,7 +249,7 @@ function renderPage(entry: ServiceEntry, results: readonly CheckResult[] | null,
       paint(caps, "operator-supplied", "accent"),
       `env: ${keys}`,
       entry.service.dataLeavesBox.operatorSupplied
-        ? paint(caps, `leaves box: ${entry.service.dataLeavesBox.operatorSupplied}`, "dim")
+        ? paint(caps, `leaves server: ${entry.service.dataLeavesBox.operatorSupplied}`, "dim")
         : "",
     ]);
   }
@@ -289,7 +257,7 @@ function renderPage(entry: ServiceEntry, results: readonly CheckResult[] | null,
     modeRows.push([
       paint(caps, "none", "accent"),
       s.none.degrade,
-      entry.service.dataLeavesBox.none ? paint(caps, `leaves box: ${entry.service.dataLeavesBox.none}`, "dim") : "",
+      entry.service.dataLeavesBox.none ? paint(caps, `leaves server: ${entry.service.dataLeavesBox.none}`, "dim") : "",
     ]);
   }
   // Two sentences share the width; neither shaved to a word-breaking sliver.
@@ -303,22 +271,22 @@ function renderPage(entry: ServiceEntry, results: readonly CheckResult[] | null,
     // No box to observe, so no "on this box".
     console.log(paint(caps, `declared default: ${mode}`, "dim"));
   } else if (entry.envPresent) {
-    console.log(paint(caps, `Current on this box: ${mode}`, mode === "not configured" ? "warn" : "ok"));
+    console.log(paint(caps, `Current on this server: ${mode}`, mode === "not configured" ? "warn" : "ok"));
     // An unset key with no next step left the operator to find `config`.
     if ((mode === "not configured" || mode === "none") && entry.service.id === "email") {
       // One command writes every product's own email keys and the backend switch (Corsac's EMAIL_FROM is not even
       // settable by `config set`): naming the keys one by one sent the operator down a road that refuses them.
-      console.log(paint(caps, asciify(caps, "  → foxden email set   one address and a Resend key: every product, its switch included"), "dim"));
+      console.log(paint(caps, asciify(caps, "  → foxden settings email   one address and a Resend key: every app, its switch included"), "dim"));
     } else if (mode === "not configured" || mode === "none") {
       for (const k of (s.operatorSupplied?.envKeys ?? []).filter((key) => !entry.envKeysConfigured[key])) {
-        console.log(paint(caps, asciify(caps, `  → foxden config set ${k} --product ${entry.product.id}`), "dim"));
+        console.log(paint(caps, asciify(caps, `  → foxden settings set ${k} --product ${entry.product.id}`), "dim"));
       }
     }
   } else {
     // `inferMode` falls back to the manifest default; printing that as "Current on
     // this box" claimed an observation about a machine without the product (audit 11 §18).
     console.log(
-      paint(caps, `Not installed on this box; the declared default is: ${mode}`, "dim"),
+      paint(caps, `Not installed on this server; the declared default is: ${mode}`, "dim"),
     );
   }
 
@@ -349,21 +317,12 @@ function renderPage(entry: ServiceEntry, results: readonly CheckResult[] | null,
 async function pickService(entries: readonly ServiceEntry[], ask: Ask, caps: Capabilities): Promise<ServiceEntry | symbol> {
   const options = entries.map((e, i) => ({
     value: String(i),
-    label: asciify(caps, `${e.service.label}  ${paint(caps, `→ ${e.product.name}`, "dim")}`),
+    label: asciify(caps, `${e.service.label}  ${paint(caps, `→ ${plainName(e.product.id)}`, "dim")}`),
     hint: modesLine(e.service),
   }));
   const chosen = await ask.select({ message: "which service?", options });
   if (cancelled(chosen)) return chosen as symbol;
   return entries[Number(chosen)]!;
-}
-
-/** Shared line from `resolve-product.ts`, own `→`: this command describes
- * products rather than operating one, so its next step is its own listing. */
-function unknownProductRefusal(word: string): string {
-  return (
-    explainUnknownProduct(word, "foxden services") +
-    `\n  → foxden services   every product this build describes: ${productWordsHint()}`
-  );
 }
 
 /** Services filtered by product and --service/positional; no match → nearest id. */
@@ -380,8 +339,8 @@ function filterEntries(entries: readonly ServiceEntry[], parsed: ParsedArgs, pro
       return {
         ok: false,
         error:
-          `foxden services: no service "${target}"${near ? ` (did you mean \`${near}\`?)` : ""}.` +
-          `\n  → foxden services   the services in this selection: ${ids.join(", ")}`,
+          `foxden settings: no service "${target}"${near ? ` (did you mean \`${near}\`?)` : ""}.` +
+          `\n  → foxden settings   the services in this selection: ${ids.join(", ")}`,
       };
     }
     rows = matches;
@@ -418,16 +377,13 @@ async function checkAll(
 export async function run(args: string[], deps: ServicesDeps): Promise<number> {
   const caps = deps.caps ?? processCapabilities(args, deps.env);
   // A failed read of the box is its own error, not "not installed".
-  return withRunnerGuard("foxden services", args, caps, () => runServices(args, deps, caps));
+  return withRunnerGuard("foxden settings", args, caps, () => runServices(args, deps, caps));
 }
 
 async function runServices(args: string[], deps: ServicesDeps, caps: Capabilities): Promise<number> {
   const env = deps.env;
-  if (wantsHelp(args)) {
-    return emitHelp(args, "services", asciify(caps, USAGE), caps);
-  }
   // One product word at a time (audit 02 §MEDIUM-3).
-  const badFlag = flagFailure("foxden services", args, caps, {
+  const badFlag = flagFailure("foxden settings", args, caps, {
     boolean: ["--json", "--check", "--all"],
     valued: ["--product", "--service", "--install-dir"],
     positionals: 1,
@@ -441,11 +397,11 @@ async function runServices(args: string[], deps: ServicesDeps, caps: Capabilitie
   // `--product`, else FOXDEN_PRODUCT, as every other operate command reads it.
   const word = parsed.productFlag ?? (env.FOXDEN_PRODUCT || undefined);
   const selectedId = word ? operableProductId(word) : null;
-  if (word && selectedId === null) return failJson(json, unknownProductRefusal(word), { caps });
+  if (word && selectedId === null) return failJson(json, `foxden settings: ${noSuchApp(word)}`, { caps });
   // One directory is one product's: applied to all six, Fennec's .env was
   // reported as every product's configuration.
   if (parsed.installDir !== undefined && selectedId === null) {
-    return failJson(json, "foxden services: --install-dir names one product's directory.\n  → foxden services --product <id> --install-dir <dir>", { caps });
+    return failJson(json, "foxden settings: --install-dir names one app's directory.\n  → foxden settings --product <id> --install-dir <dir>", { caps });
   }
   // One predicate (term/motion.ts); settle frames share stdout with the grid.
   const settle: RowSettle | null = motion(caps, args, env)
@@ -462,14 +418,12 @@ async function runServices(args: string[], deps: ServicesDeps, caps: Capabilitie
   // Refusal helper: `--identity` with no `--host` threw as exit 1 "something went wrong".
   const target: Target | null = injectedTarget ?? targetOrRefuse(args, caps, env);
   if (!target) return 2;
-  // A box to read: named host, injected runner, or the launcher's predicate:
-  // being Linux is not being the box.
+  // A server to read: a named host, an injected runner, or this machine when it is one: being Linux is not enough.
   const hasBox =
     target.host !== null || deps.runner !== undefined || localIsServer(platform, env);
   if (parsed.check) {
     const refused = refuseOnLaptop({
-      command: "foxden services --check",
-      verb: "probes",
+      command: "foxden settings --check",
       target,
       injectedRunner: deps.runner !== undefined,
       json,
@@ -567,7 +521,7 @@ async function runServices(args: string[], deps: ServicesDeps, caps: Capabilitie
 
   if (hasBox) {
     console.log(paint(caps, "Capabilities", "heading"));
-    if (capabilityViews.length === 0) console.log(paint(caps, "  nothing is installed on this box yet", "dim"));
+    if (capabilityViews.length === 0) console.log(paint(caps, "  nothing is installed on this server yet", "dim"));
     else for (const line of capabilityLines(capabilityViews, caps, args.includes("--all"))) console.log(line);
     console.log("");
   }

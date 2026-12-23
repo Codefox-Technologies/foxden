@@ -8,29 +8,19 @@ import { seesConfidential } from "@/modules/client-record/documents";
 import type { Reader } from "./person";
 
 /**
- * Which of these Fennec records may this person see (the suite graph's
- * `may_see`, Library phase 4), each described as Library shows it.
- *
- * Fennec has no per-record visibility, deliberately:
- * a small team works from one record. So a person who got this far (an active
- * member Admin lets in, see `./person.ts`) may see every company, contact and
- * deal that exists. Documents are the one exception: a confidential one is
- * seen only by those `confidential_documents_visible_to` lets see it, and none
- * at all while the documents module is off. A record that does not exist, or
- * may not be seen, is simply left out: Library never learns which.
- *
- * `find` describes what it found through here too, so it can never answer a
- * record `may_see` would not.
+ * Fennec has no per-record visibility, on purpose: a person Admin lets in may see every company, contact
+ * and deal. A confidential document is seen only by those `confidential_documents_visible_to` allows, and
+ * none while the documents module is off. A record that does not exist, or may not be seen, is left out:
+ * Library never learns which.
  */
 
 const MAX_TEXT = 300;
 
-/** The record on this instance's origin. */
 const urlOf = (path: string) => `${env().APP_ORIGIN.replace(/\/+$/, "")}${path}`;
 const line = (value: string | null | undefined) => (value?.trim() ? value.trim().slice(0, MAX_TEXT) : null);
 const personName = (first: string | null, last: string | null, email: string | null) => [first, last].filter(Boolean).join(" ").trim() || email || "Unnamed";
 
-/** The records named by `refs` that this person may see, in the order asked. */
+/** Only those this person may see, in the order asked. */
 export async function describeRecords(db: DbOrTx, reader: Reader, refs: ReadonlyArray<{ type: string; id: string }>): Promise<SuiteRecord[]> {
   const idsOf = (type: string) => [...new Set(refs.filter((r) => r.type === type).map((r) => r.id))];
   const [companyRows, contactRows, dealRows, documentRows] = await Promise.all([
@@ -105,7 +95,6 @@ async function describeDocuments(db: DbOrTx, reader: Reader, ids: string[]): Pro
     }));
 }
 
-/** `may_see`: the refs asked about that this person may see. */
 export function maySee(db: DbOrTx, reader: Reader, request: SuiteMaySeeRequest): Promise<SuiteRecord[]> {
   return describeRecords(db, reader, request.refs.flatMap((r) => parseRecordRef("fennec", r) ?? []));
 }

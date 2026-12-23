@@ -1,27 +1,16 @@
 export type Kind = "document" | "template";
 
-/** Every filter lives in the URL, so each link carries the others along.
-    Documents is the default view, so its links stay bare (/documents); only
-    the template view carries `?kind=template`, matching the sidebar's two
-    destinations. A bulk batch rides along as `batch`. Its own module so the
-    filter menu, a client component, can build the same URLs the page's links
-    do. */
+/** Its own module so the filter menu, a client component, builds the same URLs the page's tabs do. */
 export function listHref(
   kind: Kind,
-  test: boolean,
-  owner: string,
-  level: string,
-  batch = "",
-  status = "",
+  { test = false, owner = "", batch = "", status = "" }: { test?: boolean; owner?: string; batch?: string; status?: string } = {},
 ): string {
   const q = new URLSearchParams();
   if (kind === "template") q.set("kind", kind);
   if (test) q.set("test", "1");
   if (owner) q.set("owner", owner);
-  if (level) q.set("level", level);
   if (batch) q.set("batch", batch);
-  // Documents only: a template has no lifecycle to filter by.
-  if (status && kind === "document") q.set("status", status);
+  if (status) q.set("status", status);
   const query = q.toString();
   return query ? `/documents?${query}` : "/documents";
 }

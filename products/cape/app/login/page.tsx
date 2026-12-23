@@ -16,7 +16,6 @@ import { signInError } from "./errors";
 
 export const metadata: Metadata = { title: "Sign in" };
 
-/** The suite's sign-in screen wearing Cape's wordmark, copy and routes. */
 export default async function LoginPage({
   searchParams,
 }: {
@@ -26,29 +25,22 @@ export default async function LoginPage({
   const { error, next } = params;
   const nextPath = typeof next === "string" ? next : undefined;
 
-  // An already-signed-in user has no business on the sign-in screen, and the
-  // `?next=` they arrived with is where they were headed — through the same
-  // guard the password POST uses, so a hostile `next` cannot become an open
-  // redirect here either. Only an *allowed* session goes on, though (Pampas'
-  // rule): a user Codefox Admin has revoked still holds a valid Cape session,
-  // and `requirePageUser` sends them here — so bouncing them back on the
-  // strength of that cookie alone is an infinite redirect.
+  // `?next=` goes through the same guard the password POST uses, so it cannot become an open redirect. Only an allowed
+  // session goes on: a user Foxden Admin has revoked still holds a valid Cape session, and `requirePageUser` sends them
+  // here, so bouncing them back on that cookie alone is an infinite redirect.
   const user = await currentUser();
   if (user && (await decideAccess(user.id)).allow) redirect(postAuthUrl(nextPath ?? null));
 
-  // Signed in once, signed in everywhere: with Codefox on, go straight to Admin, which sends a person it
-  // already knows back signed in. The page is drawn only for a refusal, a sign-out just done, the password door
-  // (`?local=1`), and while Admin is not answering (then with the password door and a notice saying so).
+  // With Codefox on, go straight to Admin. The page is drawn only for a refusal, a sign-out just done, the password
+  // door (`?local=1`), and while Admin is not answering.
   const login = await auth.codefoxLoginState(params);
   if (login.start) redirect(login.start);
 
-  // The password form and the SSO callback both name their reason (`./errors`).
   const message = signInError(typeof error === "string" ? error : undefined);
-  // `signInDoors` (shared rule): Codefox Admin when CODEFOX_AUTH_ISSUER is set, and the password form always.
   return (
     <SignInScreen
       brand={<SignInBrand />}
-      noAccess={noAccessEntry(typeof error === "string" ? error : undefined, adminHome({ CODEFOX_AUTH_ISSUER: env().CODEFOX_AUTH_ISSUER, CODEFOX_AUTH_ORIGIN: env().CODEFOX_AUTH_ORIGIN }))}
+      noAccess={noAccessEntry(typeof error === "string" ? error : undefined, adminHome({ CODEFOX_AUTH_ISSUER: env().CODEFOX_AUTH_ISSUER, CODEFOX_AUTH_ORIGIN: env().CODEFOX_AUTH_ORIGIN }), "cape")}
       intro="Sign in to take calls."
       error={message}
       notice={signInNotice(params.signed_out, login.adminDown)}

@@ -182,6 +182,8 @@ export const aws: CloudProvider = {
       {
         env: "AWS_ACCESS_KEY_ID",
         label: "Access key ID",
+        getUrl: "https://console.aws.amazon.com/iam/home#/users",
+        getHint: "open foxden, Security credentials, Create access key",
         secret: true,
         ambientCovers: true,
         shape: /^(AKIA|ASIA)[A-Z0-9]{16}$/,
@@ -192,6 +194,8 @@ export const aws: CloudProvider = {
       {
         env: "AWS_SECRET_ACCESS_KEY",
         label: "Secret access key",
+        getUrl: "https://console.aws.amazon.com/iam/home#/users",
+        getHint: "open foxden, Security credentials, Create access key, then Show",
         secret: true,
         ambientCovers: true,
         shape: /^[A-Za-z0-9/+]{40}$/,

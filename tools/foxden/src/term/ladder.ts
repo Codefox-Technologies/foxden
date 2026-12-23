@@ -10,8 +10,7 @@
  *    settle into `3 sub-steps`; `progress()` draws the house meter in `bar.ts`'s
  *    layout and units (formatters imported, not rewritten).
  * The repaint moves up by the block's own line count, never to an absolute row,
- * so scrollback and the launcher's owned screen behave alike (`screenOwned`
- * says the launcher already holds the cursor). A block is never taller than the
+ * so scrollback stays right. A block is never taller than the
  * terminal: `up(n)` stops at row 1, so N rows on R < N would scroll every
  * frame: so settled rows fold into `✓ 12 done` and pending into `○ 5 more`,
  * keeping the running step in view; `rows` is read once, like `isTTY`.
@@ -46,7 +45,7 @@ export interface LadderStep {
   label: string;
 }
 
-export interface LadderProgress {
+interface LadderProgress {
   done: number;
   total?: number;
   label?: string;
@@ -60,12 +59,11 @@ export interface LadderDeps {
   setIntervalImpl?: (fn: () => void, ms: number) => IntervalHandle;
   clearIntervalImpl?: (t: IntervalHandle) => void;
   allowMotion?: boolean;
-  screenOwned?: boolean;
   /** Height the block must fit under; defaults `caps.rows`, then 24. */
   rows?: number;
 }
 
-export interface SubHandle {
+interface SubHandle {
   done(text?: string): void;
   fail(text: string): void;
 }
@@ -295,7 +293,7 @@ export function ladder(caps: Capabilities, steps: ReadonlyArray<LadderStep>, dep
 
   // Not claimed on an owned screen: the launcher hid the cursor; releasing here
   // flashes it back mid-screen.
-  const showCursor = deps.screenOwned ? () => {} : claimCursor(write);
+  const showCursor = claimCursor(write);
   draw();
   const timer = setIntervalImpl(() => {
     tick++;
@@ -340,6 +338,8 @@ export function ladder(caps: Capabilities, steps: ReadonlyArray<LadderStep>, dep
       if (finished) return;
       const step = find(id);
       step.label = step.text = asciify(caps, label);
+      // The bar was about what the last label said.
+      delete step.progress;
       draw();
     },
     sub(id, label) {

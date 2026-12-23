@@ -1,8 +1,10 @@
 import { scalar, sequence, usableLabel } from "@/lib/driver/intake/fields";
 export { scalar, sequence } from "@/lib/driver/intake/fields";
 
-/** Provider identity is validated before it can become authority or a dedupe
- * term (OBS-2/24). Missing occurrence is different from malformed occurrence. */
+/**
+ * Provider identity is validated before it can become authority or a dedupe term. A missing occurrence is different
+ * from a malformed one.
+ */
 export const sid = (prefix: string, value: string | null) => value !== null && new RegExp(`^${prefix}[0-9a-fA-F]{32}$`).test(value);
 export const CONFERENCE_TYPES: Record<string, string> = {
   "conference-start": "session.started", "conference-end": "session.ended",

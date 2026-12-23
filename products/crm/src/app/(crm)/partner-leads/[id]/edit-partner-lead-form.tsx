@@ -11,15 +11,9 @@ import { patchContactFieldAction } from "../../contacts/actions";
 import { updatePartnerLeadAction } from "../actions";
 import { RegionField } from "@/components/region-field";
 
-/** The person's details, edited here and saved on their contact as the page's inline fields did. */
 const CONTACT_FIELDS = ["jobTitle", "email", "phone", "directPhone", "hqPhone", "linkedinUrl"] as const;
 type ContactField = (typeof CONTACT_FIELDS)[number];
 
-/**
- * The partnership lead page's one Edit dialog, as the partner page has: the
- * kind, the nature of the partnership and the region (one save through
- * `updatePartnerLeadAction`), then each changed detail of their person.
- */
 export function EditPartnerLeadForm({
   partnerLeadId,
   contactId,
@@ -36,9 +30,8 @@ export function EditPartnerLeadForm({
   kind: string;
   location: string;
   contact: Record<ContactField, string>;
-  /** The partner kinds on offer, in the list's order, the record's own kept even once archived. */
   kinds: readonly { value: string; label: string }[];
-  /** An admin's "Edit list…" for them, outside the form: the editor has forms of its own. */
+  /** An admin's "Edit list...", outside the form: the editor has forms of its own. */
   editKinds?: ReactNode;
 }) {
   const t = useTranslations("partnerLeads");

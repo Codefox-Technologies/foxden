@@ -13,15 +13,9 @@ import { closeRunway } from "@/modules/deals/close-runway";
 import { listPipelinesWithStages } from "@/modules/pipelines/service";
 import { recordWords } from "@/lib/record-words";
 
-// Every open deal the runway could draw, whatever the board shows at once.
 const RUNWAY_LIMIT = 1000;
 
-/**
- * Fennec's instrument on the Overview (den canon v9, section 8): open deals
- * by their expected close date, a lane per stage, on the den library's time
- * axis and its one "now" marker. Reads the board's own query, so it counts
- * what the Opportunities page shows, test records left out.
- */
+/** Reads the board's own query, so it counts what the Opportunities page shows, test records left out. */
 export async function CloseDates({ ownerId, title, now }: { ownerId?: string; title?: string; now: Date }) {
   const [deals, pipelines, w] = await Promise.all([
     listBoardDeals(db, { ownerId, status: "open", limit: RUNWAY_LIMIT }),

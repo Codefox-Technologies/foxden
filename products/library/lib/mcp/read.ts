@@ -18,8 +18,8 @@ import type { UntrustedSource } from "@/lib/db/schema";
  * - `concise`: the text with only what an edit needs about the page.
  */
 
-export const READ_MODES = ["full", "outline", "section", "front_matter", "concise"] as const;
-export type ReadMode = (typeof READ_MODES)[number];
+const READ_MODES = ["full", "outline", "section", "front_matter", "concise"] as const;
+type ReadMode = (typeof READ_MODES)[number];
 export interface ModeAsked {
   mode: ReadMode;
   section: string | null;
@@ -89,11 +89,11 @@ export function conciseHead(head: Record<string, unknown>): Record<string, unkno
   };
 }
 
-export const MAX_READ_PAGES = 20;
-export const PAGES_DEFAULT_LIMIT = 5_000;
-export const PAGES_MAX_LIMIT = 20_000;
+const MAX_READ_PAGES = 20;
+const PAGES_DEFAULT_LIMIT = 5_000;
+const PAGES_MAX_LIMIT = 20_000;
 /** The most text one `read_pages` answer carries: each page's window shrinks to share it. */
-export const PAGES_TOTAL_CHARS = 100_000;
+const PAGES_TOTAL_CHARS = 100_000;
 const PAGES_MODES = READ_MODES.filter((m) => m !== "section");
 
 /** `read_pages`: `read_page` for each page, in one call, with the caller's own rights for each. */

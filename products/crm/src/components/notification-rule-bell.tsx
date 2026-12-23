@@ -10,12 +10,8 @@ import { setNotificationRuleAction } from "@/app/(crm)/notification-rule-actions
 import { AUDIENCES, type NotificationRule, type NotificationRuleChange } from "@/modules/notifications/events";
 
 /**
- * The bell beside an automatic behaviour, for admins (the configuration plan's
- * Day 4 PR 4): who hears of it and whether it happens at all, where it shows,
- * rather than in Settings. One dialog for the rules of one place (the Leads
- * list holds the new-lead pop-ups and the outreach moves, Tasks the missed-call
- * rescue, Partnership Leads its own pop-up). Each change saves at once and
- * shows at once; a refusal puts it back with a message.
+ * For admins: who hears of an automatic behaviour and whether it happens at all. Each change shows at
+ * once; a refusal puts it back with a message.
  */
 export function NotificationRuleBell({ rules, title }: { rules: readonly NotificationRule[]; title: string }) {
   const t = useTranslations("notificationRules");

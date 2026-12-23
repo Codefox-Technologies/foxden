@@ -1,11 +1,10 @@
 /**
- * A file's bytes as an HTTP response: streamed, with single byte ranges (a video seeking, PDF.js reading
- * a page at a time), and safe to have come from anyone. The bytes were typed from themselves at upload
- * (`blobs.content_type`), and only the types a page shows inline are served inline (`inlineAs`: an SVG
- * as an image, text as text, never HTML); everything else is an attachment. Every response carries `nosniff` and a sandboxing CSP, so a file opened directly can
- * never run in Library's origin.
+ * Safe to have come from anyone: only the types a page shows inline are served inline (`inlineAs`; never
+ * HTML), everything else is an attachment, and every response carries `nosniff` and a sandboxing CSP, so a
+ * file opened directly can never run in Library's origin.
  */
 import { Readable } from "node:stream";
+import { contentDisposition } from "@codefox/shared/files/serve.ts";
 import type { ServableBlob } from "./read";
 import type { BlobStore, ByteRange } from "./store";
 import { inlineAs } from "./types";
@@ -26,18 +25,12 @@ export function parseRange(header: string | null, size: number): ByteRange | und
   return { start, end };
 }
 
-/** RFC 6266: an ASCII fallback and the UTF-8 name. */
-export function disposition(kind: "inline" | "attachment", name: string): string {
-  const ascii = name.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
-  return `${kind}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`;
-}
-
 export async function serveBlob(store: BlobStore, blob: ServableBlob, request: Request, opts: { download?: boolean } = {}): Promise<Response> {
   const etag = `"${blob.hash}"`;
   const inline = opts.download ? null : inlineAs(blob.contentType, blob.fileName);
   const headers: Record<string, string> = {
     "content-type": inline ? inline.type : "application/octet-stream",
-    "content-disposition": disposition(inline ? "inline" : "attachment", blob.fileName),
+    "content-disposition": contentDisposition(blob.fileName, inline ? "inline" : "attachment"),
     "accept-ranges": "bytes",
     etag,
     // Readers change, so nothing shared caches it; the bytes behind one URL never do, so a revalidation is cheap.

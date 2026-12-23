@@ -5,7 +5,7 @@ import { Button } from "@brand/react/controls";
 import { Alert } from "@brand/react/Notice";
 import { toastError } from "@brand/react/Toaster";
 
-/** The one button on a cancel link's page. A press, never the page load, is what cancels. */
+/** The press cancels, never the page load. */
 export function CancelBooking({ token, hostName }: { token: string; hostName: string }) {
   const [state, setState] = useState<"idle" | "sending" | "done" | "untold">("idle");
   const [error, setError] = useState<string | null>(null);

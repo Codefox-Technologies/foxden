@@ -1,17 +1,12 @@
 /**
- * A version of an interactive page handed back whole (design §10): its folder as a zip, `index.html` and every file
- * the version holds, each at its path, so what was saved can be fetched again and worked on.
- *
- * The rules are a file page's (lib/files/read.ts). Who may: whoever reads the page, decided here on every request
- * through the page's own read right; a page that does not exist, one in another organisation, one in the trash and
- * one the viewer cannot read all come back the same, null. An agent is never handed a version that may hold a
- * credential (`heldFromAgents`): the callers that serve an agent refuse it, as they do a file
- * (lib/files/transfer.ts, lib/mcp/tools.ts). The zip is sent as a download, never shown. A room's visitor is never
- * offered it: nothing under `/r/` reads this.
+ * An interactive page's version as a zip of its folder. A page that does not exist, one in another
+ * organisation, one in the trash and one the viewer cannot read are all the same null. An agent is never
+ * handed a version that may hold a credential (`heldFromAgents`): the callers that serve one refuse it.
+ * Always a download, never shown, and never offered to a room's visitor.
  */
 import { Readable } from "node:stream";
+import { contentDisposition } from "@codefox/shared/files/serve.ts";
 import type { DbOrTx } from "@/lib/db/client";
-import { disposition } from "@/lib/files/serve";
 import type { BlobStore } from "@/lib/files/store";
 import { getPage } from "@/lib/pages/queries";
 import type { Viewer } from "@/lib/spaces/access";
@@ -22,14 +17,11 @@ import { packArtifact } from "./zip";
 
 export interface ArtifactFolder {
   version: ArtifactVersion;
-  /** What the download is called. */
   fileName: string;
   /**
-   * Files no scan for a credential has read, and that may hold text (§16.4). A save scans the files a page uses that
-   * are text by their kind (a stylesheet, a script, captions, an SVG) and every file a page cannot use, up to the
-   * size a scan reads, and takes the rest to be pictures, films, sound and fonts, which have no text to read. These
-   * are the ones too large to have been read, and the ones whose bytes are not what their name says: each file's type
-   * was told from its bytes when it was stored (lib/files/blobs.ts).
+   * Files no credential scan has read and that may hold text: the ones too large to have been read, and the
+   * ones whose bytes are not what their name says (lib/files/blobs.ts). Pictures, films, sound and fonts
+   * have no text to read.
    */
   unread: string[];
 }
@@ -56,7 +48,6 @@ export async function readableArtifactFolder(db: DbOrTx, viewer: Viewer, pageId:
 /** The bytes a folder holds, before they are zipped. */
 export const folderBytes = (v: ArtifactVersion) => v.entrySize + v.assets.reduce((n, a) => n + a.size, 0);
 
-/** The folder's zip, read from the store as it is written. */
 export function folderZip(store: BlobStore, v: ArtifactVersion): Readable {
   const from = (hash: string) =>
     async function* (): AsyncIterable<Uint8Array> {
@@ -68,13 +59,12 @@ export function folderZip(store: BlobStore, v: ArtifactVersion): Readable {
   return packArtifact([{ path: "index.html", bytes: from(v.entryHash) }, ...assets.map((a) => ({ path: a.path, bytes: from(a.hash) }))]);
 }
 
-/** The folder as a download. */
 export function serveFolder(store: BlobStore, folder: ArtifactFolder): Response {
   return new Response(Readable.toWeb(folderZip(store, folder.version)) as ReadableStream<Uint8Array>, {
     status: 200,
     headers: {
       "content-type": "application/zip",
-      "content-disposition": disposition("attachment", folder.fileName),
+      "content-disposition": contentDisposition(folder.fileName),
       "cache-control": "private, no-store",
       "x-content-type-options": "nosniff",
       "content-security-policy": "default-src 'none'; sandbox",

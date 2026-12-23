@@ -1,0 +1,25 @@
+/* Studio's "Ideas from what people said" (listening's DESIGN 3.10): a face, the words in one line, who and where, who
+   kept it and why, and Draft from this. */
+.growth-ideas { display: grid; gap: var(--fx-space-4); }
+/* A list on the page's ground, a hairline between ideas: a box only round a thing a person opens or moves. */
+.growth-ideas-list { display: grid; list-style: none; margin: 0; padding: 0; }
+.growth-ideas-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: var(--fx-space-3) var(--fx-space-4); padding-block: var(--fx-space-3); border-block-start: 1px solid var(--fx-line); }
+.growth-ideas-row:first-child { border-block-start: 0; padding-block-start: 0; }
+.growth-ideas-row .growth-inbox-face { inline-size: 40px; block-size: 40px; align-self: start; }
+.growth-ideas-row .growth-inbox-face > :first-child { inline-size: 40px; block-size: 40px; }
+.growth-ideas-text { display: grid; gap: 2px; min-width: 0; line-height: 1.4; }
+.growth-ideas-words { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--fx-text-ui); font-weight: 600; color: var(--fx-ink); text-decoration: none; }
+.growth-ideas-words:hover { text-decoration: underline; text-underline-offset: 3px; }
+.growth-ideas-meta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); font-size: var(--fx-text-xs); color: var(--fx-muted); }
+.growth-ideas-note { display: inline-flex; align-items: baseline; gap: var(--fx-space-1); min-width: 0; font-size: var(--fx-text-sm); color: var(--fx-ink-2); }
+.growth-ideas-note > svg { flex: none; align-self: center; color: var(--fx-muted); }
+@media (max-width: 640px) {
+  .growth-ideas-row { grid-template-columns: 40px minmax(0, 1fr); }
+  .growth-ideas-row > :last-child:not(.growth-ideas-text) { grid-column: 2; justify-self: start; }
+}
+.growth-idea-form { display: grid; gap: var(--fx-space-4); }
+
+/* The reply box's suggestion (DESIGN 6.7): Suggest a reply at the end of its head, and under the box the studio's line,
+   what its guard took out, and Clear. */
+.growth-inbox-suggest { margin-inline-start: auto; }
+.growth-inbox-suggested { display: grid; justify-items: start; gap: var(--fx-space-1); }

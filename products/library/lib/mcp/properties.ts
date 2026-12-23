@@ -30,7 +30,7 @@ export const PROPERTIES_SAID =
   "properties (front matter, such as type: company) lists only the pages that have each property with one of its values, at any depth, flat, each with its parsed properties. ";
 
 /** The most pages one filtered list answers. */
-export const MAX_MATCHES = 500;
+const MAX_MATCHES = 500;
 
 /** A doc's front matter, parsed, for `read_page`'s answer; nothing for a file or an artifact. */
 export function propertiesField(kind: PageKind, markdown: string | null | undefined): { properties: Record<string, PropertyValue> } | Record<string, never> {

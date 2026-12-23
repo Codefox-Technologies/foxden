@@ -1,11 +1,6 @@
 /**
- * Where a suggested change sits in a doc that kept moving (design §6.7). A change is a
- * run of its base version's top-level blocks; it is placed in a live doc by those blocks, never by a guess:
- * each block is known by a fingerprint of its kind and text (`printOf`), the change carries its base
- * blocks' fingerprints and its neighbours', and a change is placed only where exactly one run of blocks
- * matches (its neighbours telling equal runs apart). Anything else is unplaced, and listed rather than
- * drawn. Pure and without Node, so the server (lib/proposals/changes.ts) and the browser
- * (components/proposals/marks.ts) print the same blocks the same way.
+ * A change is placed only where exactly one run of blocks matches, never by a guess. No Node imports: the
+ * server and the browser must print the same blocks the same way.
  */
 
 /** What a fingerprint is taken of: a block's kind and its text. */
@@ -14,7 +9,6 @@ export interface Printable {
   textContent: string;
 }
 
-/** cyrb53 (public domain): a fast 53-bit string hash, plenty to tell one block from another in one doc. */
 function cyrb53(text: string): string {
   let h1 = 0xdeadbeef;
   let h2 = 0x41c6ce57;
@@ -28,7 +22,6 @@ function cyrb53(text: string): string {
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
 
-/** A block's fingerprint: its kind and text. Two blocks that read the same print the same. */
 export function printOf(block: Printable): string {
   return cyrb53(`${block.type.name}\u0000${block.textContent}`);
 }
@@ -43,11 +36,7 @@ export interface ChangePlace {
 /** The blocks [from, to) a change sits on in a doc whose blocks print as `doc`; from === to for an insertion. */
 export type Placed = { from: number; to: number };
 
-/**
- * Where a change sits in a doc printed as `doc`, or null when that is not exactly one place. A change with
- * blocks is placed on the one run of blocks that prints as its own, its neighbours deciding between equal
- * runs; an insertion is placed in the one gap between its two neighbours.
- */
+/** Null when that is not exactly one place. */
 export function placeChange(doc: readonly string[], place: ChangePlace): Placed | null {
   const k = place.prints.length;
   const fits = (i: number, side: "before" | "after") => {

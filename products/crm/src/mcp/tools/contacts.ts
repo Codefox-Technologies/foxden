@@ -1,13 +1,14 @@
+import { ToolInputError } from "../errors";
 import type { CrmReadLayer, CrmWriteLayer } from "../server";
 import { CUSTOM_FIELD_FILTER, DATE_RANGE_NOTE, customFieldsInput, dateRangeInput, jsonContent } from "../tool-kit";
 import { withUntrustedNote } from "../untrusted";
 import { contactSource } from "@/db/schema";
 import { CONTACT_PEOPLE } from "@/modules/contacts/repository";
 import { updatableEmail } from "@/modules/contacts/validation";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { COMPANY_SIZE_BUCKETS, DEPARTMENTS, MAIN_INDUSTRIES, SENIORITY_LEVELS } from "@/modules/integrations/lusha/prospect-filters";
+import type { ToolServer as McpServer } from "../registry";
 import { z } from "zod/v3";
 
-/** Contact reads. */
 export function registerContactReads(server: McpServer, crm: CrmReadLayer): void {
   server.registerTool(
     "list_contacts",
@@ -64,7 +65,8 @@ export function registerContactReads(server: McpServer, crm: CrmReadLayer): void
     {
       title: "Get contact",
       annotations: { readOnlyHint: true, openWorldHint: false },
-      description: "Fetch one contact with its company. Returns null if not found.",
+      description: "Fetch one contact with its company. Returns null if not found. refusedForClients names the clients in Cape they " +
+        "asked not to be called for: Cape refuses calls for those, and anybody else may still call them.",
       inputSchema: { id: z.string().describe("Contact id (cnt_…), from list_contacts or search_records") },
     },
     async ({ id }) => jsonContent(await crm.getContact(id)),
@@ -78,7 +80,7 @@ export function registerContactReads(server: McpServer, crm: CrmReadLayer): void
       description:
         "Look up who owns a phone number (normalized to E.164 first): the contact whose " +
         "mobile it is, else whose direct line, HQ line or company number it is (on a shared line, " +
-        "the most plausible person, as relink_calls decides). Returns that contact with matchedVia " +
+        "the most plausible person). Returns that contact with matchedVia " +
         "(mobile | direct | hq | company) and standing: the record to open for them (their open " +
         "opportunity, else their lead, else the contact) with its kind, id, label, stage and owner. " +
         "Null when nobody has the number: the primitive for attributing a call.",
@@ -99,22 +101,39 @@ export function registerContactReads(server: McpServer, crm: CrmReadLayer): void
       },
       description:
         "Search Lusha's B2B database by ICP filters (job titles, seniority codes, " +
-        "departments, contact locations, company industries/sizes/domains). Returns " +
-        "MASKED candidates (name/title/company only, no email or phone) plus a " +
-        "requestId and per-candidate has-email/has-mobile flags. Discovery charges a " +
-        "small per-page search fee; revealing is the separate prospect_import step. " +
-        "Pass the requestId + chosen contactIds to prospect_import to reveal + import.",
+        "departments, contact locations, company industries/sizes/domains/locations). `locations` is where the " +
+        "person is and `companyLocations` where the company is: for companies in a country give both, or a foreign " +
+        "company's person there is found too. Returns up to 40 " +
+        "candidates a page (name, title, company; no email or phone), each with a contactId and flags. " +
+        "hasPhones and hasEmails say Lusha holds one. hasMobilePhone and hasWorkEmail are true only when " +
+        "you searched with onlyWithMobile or onlyWithWorkEmail, false when there is no phone or email at all, and " +
+        "absent when Lusha does not say which kind it holds: absent is not a no. " +
+        "A value Lusha does not know matches nobody, without an error. Discovery charges a " +
+        "small per-page search fee (1 credit per 25 people); revealing is the separate prospect_import step. " +
+        "Pass the chosen contactIds to prospect_import to reveal + import.",
       inputSchema: {
-        jobTitles: z.array(z.string()).optional(),
-        seniority: z.array(z.number()).optional().describe("Lusha seniority codes (e.g. 9 = c-suite)"),
-        departments: z.array(z.string()).optional(),
-        locations: z.array(z.string()).optional().describe("Contact country names"),
-        industries: z.array(z.string()).optional().describe("Company main industries"),
+        jobTitles: z
+          .array(z.string())
+          .optional()
+          .describe("Finds titles containing every word of one of these; give each wording you want (CTO, Chief Technology Officer)"),
+        seniority: z
+          .array(z.number())
+          .optional()
+          .describe(`Lusha seniority codes: ${SENIORITY_LEVELS.map((s) => `${s.id} ${s.label}`).join(", ")}`),
+        departments: z.array(z.string()).optional().describe(`Any of: ${DEPARTMENTS.join("; ")}`),
+        locations: z.array(z.string()).optional().describe("Country names the person is in; not where the company is"),
+        industries: z.array(z.string()).optional().describe(`Company main industries, any of: ${MAIN_INDUSTRIES.join("; ")}`),
         companySizes: z
           .array(z.object({ min: z.number(), max: z.number() }))
           .optional()
-          .describe("Headcount ranges, e.g. [{min:50,max:200}]"),
+          .describe(
+            `Headcount ranges, exactly as Lusha has them: ${COMPANY_SIZE_BUCKETS.map((b) => b.value).join(", ")}; e.g. [{min:51,max:200}]`,
+          ),
         companyDomains: z.array(z.string()).optional(),
+        companyLocations: z.array(z.string()).optional().describe("Country names the company is in"),
+        maxPerCompany: z.number().int().min(1).max(20).optional().describe("At most this many people from one company; default no limit"),
+        onlyWithMobile: z.boolean().optional().describe("Only people Lusha holds a mobile for; default false"),
+        onlyWithWorkEmail: z.boolean().optional().describe("Only people Lusha holds a work email for; with onlyWithMobile, both"),
         page: z.number().int().min(0).max(1000).optional(),
       },
     },
@@ -128,8 +147,10 @@ export function registerContactReads(server: McpServer, crm: CrmReadLayer): void
       // Asks Lusha, not our database.
       annotations: { readOnlyHint: true, openWorldHint: true },
       description:
-        "Report the Lusha account's credit balance; total, used, and remaining. Read-only, " +
-        "no credit cost. Check it before a big prospecting or enrichment run.",
+        "Report the Lusha account's credit balance: { total, used, remaining }. Read-only, " +
+        "no credit cost. Check it before a big prospecting or enrichment run. When Lusha gives no balance the " +
+        "answer is { ok: false, reason, detail }: not_configured, auth, rate_limited (about 5 calls a minute), or " +
+        "error with the HTTP status and Lusha's own words in detail.",
       inputSchema: {},
     },
     async () => jsonContent(await crm.lushaCreditUsage()),
@@ -286,7 +307,6 @@ export function registerContactReads(server: McpServer, crm: CrmReadLayer): void
   );
 }
 
-/** Contact writes. */
 export function registerContactWrites(server: McpServer, write: CrmWriteLayer): void {
   server.registerTool(
     "create_contact",
@@ -345,10 +365,8 @@ export function registerContactWrites(server: McpServer, write: CrmWriteLayer): 
         id: z.string().describe("Contact id (cnt_…), from list_contacts or search_records"),
         firstName: z.string().max(120).optional().describe("Given name"),
         lastName: z.string().max(120).optional().describe("Family name"),
-        // The schema itself, not a copy of it: an address that fails
-        // `normalizeEmail` drops the contact out of dedup and out of the Gmail
-        // sync set, and a second spelling of that rule here is how the browser
-        // and an agent come to disagree about the same row.
+        // The schema itself, not a copy: an address that fails `normalizeEmail` drops the contact out of dedup and
+        // the Gmail sync set.
         email: updatableEmail.optional().describe('Email address, or "" to clear it'),
         phone: z.string().max(40).optional().describe("Mobile, the dedup key"),
         hqPhone: z.string().max(40).optional().describe("HQ / switchboard number (display only)"),
@@ -366,7 +384,11 @@ export function registerContactWrites(server: McpServer, write: CrmWriteLayer): 
         doNotCall: z
           .boolean()
           .optional()
-          .describe("Hard Do-Not-Call flag: true marks the contact never-call (any dialer must refuse)."),
+          .describe("Hard Do-Not-Call flag: true marks the contact never-call (any dialer must refuse); false allows calls again, also on a mobile or direct line Cape reported as refused, for everybody or for one client. A flag a data provider (Lusha) raised is cleared only by somebody who can manage Fennec."),
+        allowSwitchboard: z
+          .literal(true)
+          .optional()
+          .describe("Allow calls again to this contact's switchboard (hqPhone), which Cape reported as refused, for everyone who shares it."),
         customFields: customFieldsInput(),
       },
     },
@@ -397,6 +419,28 @@ export function registerContactWrites(server: McpServer, write: CrmWriteLayer): 
   );
 
   server.registerTool(
+    "bulk_enrich_contacts",
+    {
+      title: "Bulk-enrich contacts from Lusha",
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+      description:
+        "Queue a Lusha enrichment for each given contact. Non-blocking: the jobs run in the " +
+        "background, staggered to respect the rate limit, filling blanks over the next minutes. " +
+        "Idempotent per contact per day. SPENDS LUSHA CREDITS as they run (~7 per matched " +
+        "contact). Returns how many were queued.",
+      inputSchema: {
+        contactIds: z.array(z.string()).min(1).describe("Contact ids (cnt_…) to enrich, from list_contacts"),
+      },
+    },
+    async (args) => jsonContent(await write.bulkEnrichContacts(args)),
+  );
+
+  server.registerTool(
     "prospect_import",
     {
       title: "Import Lusha prospects as leads",
@@ -409,9 +453,9 @@ export function registerContactWrites(server: McpServer, write: CrmWriteLayer): 
       description:
         "Reveal the chosen candidates from a prospect_search and import each as a " +
         "fresh, you-owned outbound lead (fill-blanks; raises Do-Not-Call when Lusha " +
-        "flags the mobile). SPENDS LUSHA CREDITS per revealed contact (~7: email 1 + " +
-        "phone 5 + company 1). Pass the search's requestId and the contactIds to " +
-        "reveal. `customFields` gives every lead it creates the same values for the leads' own fields (a " +
+        "flags the mobile). SPENDS LUSHA CREDITS per revealed contact (~7: 1 for each email and " +
+        "5 for each phone found). Lusha's own data only, without Data Waterfall; lusha_person_lookup has it. " +
+        "Pass the contactIds to reveal, at most 100. `customFields` gives every lead it creates the same values for the leads' own fields (a " +
         "campaign, a segment); a value that does not fit is refused before anything is revealed or charged. " +
         "`onlyIfReady` writes nothing for a person who is not ready under the workspace's prospect_ready_when " +
         "(list_settings: a mobile not flagged Do-Not-Call, a work email, either, or both): the reveal is still paid, and that person comes back in `results` " +
@@ -419,11 +463,12 @@ export function registerContactWrites(server: McpServer, write: CrmWriteLayer): 
         "A person who already has a lead here, at any stage, is not imported again: their row comes back " +
         "`created: false`, reason `already_a_lead`, with their `leadId`, and that lead is left as it is. " +
         "The reveal is still paid, so check search_records for a candidate you may already hold before revealing. " +
+        "Reason `no_data` with a `detail` is Lusha's own refusal: NOT_FOUND, COMPLIANCE_RESTRICTED, or ENRICH_FAILED (worth another try). " +
         "Returns the created leads, how many were skipped/errored/held, one `results` row per revealed " +
         "candidate, and the credits charged.",
       inputSchema: {
-        requestId: z.string().describe("The requestId returned by prospect_search"),
-        contactIds: z.array(z.string()).min(1).describe("Candidate contactIds from that prospect_search to reveal + import"),
+        requestId: z.string().optional().describe("Not needed any more: contactIds are enough. Accepted and ignored"),
+        contactIds: z.array(z.string()).min(1).describe("Candidate contactIds from a prospect_search to reveal + import"),
         customFields: customFieldsInput(),
         onlyIfReady: z
           .boolean()
@@ -601,39 +646,148 @@ export function registerContactWrites(server: McpServer, write: CrmWriteLayer): 
   );
 
   server.registerTool(
-    "refresh_contact_photo",
+    "get_support_conversations",
     {
-      title: "Look for a contact's photo",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+      title: "Get support conversations in Culpeo",
+      annotations: { readOnlyHint: true, openWorldHint: false },
       description:
-        "Queue a look for one contact's missing photo: their company's public team pages, then " +
-        "Gravatar by a hash of their email address while gravatar_photos is on (list_settings). " +
-        "No vendor credits. A photo they already have is never replaced. Returns queued and the " +
-        "sources that will be tried; the background worker saves what it finds (get_contact).",
-      inputSchema: { contactId: z.string().describe("Contact id (cnt_…), from list_contacts or search_records") },
+        "Read the open and recent support conversations one contact, or one company's people, have in Culpeo, the " +
+        "suite's support app, found by the email addresses Fennec holds for them: each conversation's subject, status " +
+        "(open, waiting or resolved), inbox, who has it (assignee, or agent true while Culpeo's agent is answering), " +
+        "last activity and link, open ones first, at most 10, with `open` counting every one not resolved and `more` " +
+        "those left out. Only what you may open in Culpeo yourself, and never a message. `state` is off (Culpeo is not " +
+        "linked), silent (it did not answer) or answered. `emailVerified` false means the address is the visitor's own word. The same card is on the " +
+        "contact's and the company's page. Give contactId or companyId, one of the two.",
+      inputSchema: {
+        contactId: z.string().optional().describe("Contact id (cnt_…), from list_contacts or search_records"),
+        companyId: z.string().optional().describe("Company id (cmp_…), from list_companies or search_records"),
+      },
     },
-    async (args) => jsonContent(await write.refreshContactPhoto(args)),
+    async (args) => withUntrustedNote(jsonContent(await write.getSupportConversations(args))),
   );
 
   server.registerTool(
-    "bulk_enrich_contacts",
+    "get_marketing",
     {
-      title: "Bulk-enrich contacts from Lusha",
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: true,
-        openWorldHint: true,
-      },
+      title: "Get a person's, deal's or company's marketing in Swift",
+      annotations: { readOnlyHint: true, openWorldHint: false },
       description:
-        "Queue a Lusha enrichment for each given contact. Non-blocking: the jobs run in the " +
-        "background, staggered to respect the rate limit, filling blanks over the next minutes. " +
-        "Idempotent per contact per day. SPENDS LUSHA CREDITS as they run (~7 per matched " +
-        "contact). Returns how many were queued.",
+        "Read one contact, deal or company as Swift, the marketing app, holds it now. Send exactly one id. A contact: whether " +
+        "marketing mail may go to them (doNotMail), their topics, segments, last emails, journeys and outreach, and in `add` the live " +
+        "sequences they can be added to (the ids add_contact_to_sequence takes) or why you can add nobody. A deal or company: " +
+        "`source`, the touch that brought it (null when none was seen), `touches`, the latest of its people with touchCount in all, " +
+        "and `outreach`, its people's sequences and whether each is still going (`live`). Every line has its link in Swift. `state` is " +
+        "off (Swift is not linked), silent (it did not answer) or answered; `known` false means Swift has not read it. No amount of money is here.",
       inputSchema: {
-        contactIds: z.array(z.string()).min(1).describe("Contact ids (cnt_…) to enrich, from list_contacts"),
+        contactId: z.string().optional().describe("Contact id (cnt_…), from list_contacts or search_records"),
+        dealId: z.string().optional().describe("Deal id (dl_…), from list_deals or search_records"),
+        companyId: z.string().optional().describe("Company id (cmp_…), from list_companies or search_records"),
       },
     },
-    async (args) => jsonContent(await write.bulkEnrichContacts(args)),
+    async ({ contactId, dealId, companyId }) => {
+      if (contactId && (dealId || companyId)) throw new ToolInputError("Send one id: contactId, dealId or companyId.");
+      return jsonContent(contactId ? await write.getContactMarketing({ contactId }) : await write.getRecordMarketing({ dealId, companyId }));
+    },
   );
+
+  server.registerTool(
+    "stop_outreach",
+    {
+      title: "Stop a person's, deal's or company's outreach in Swift",
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+      description:
+        "Turn off, at once, every outreach sequence in Swift for one contact, for everyone on one deal, or for the people of one " +
+        "company that get_marketing shows as still going. Send exactly one id. Nothing more is sent to them from a sequence; the " +
+        "marketing topics they subscribed to are not changed.",
+      inputSchema: {
+        contactId: z.string().optional().describe("Contact id (cnt_…), from list_contacts or search_records"),
+        dealId: z.string().optional().describe("Deal id (dl_…), from list_deals or search_records"),
+        companyId: z.string().optional().describe("Company id (cmp_…), from list_companies or search_records"),
+      },
+    },
+    async ({ contactId, dealId, companyId }) => {
+      if (contactId && (dealId || companyId)) throw new ToolInputError("Send one id: contactId, dealId or companyId.");
+      return jsonContent(contactId ? await write.stopContactOutreach({ contactId }) : await write.stopRecordOutreach({ dealId, companyId }));
+    },
+  );
+
+  server.registerTool(
+    "add_contact_to_sequence",
+    {
+      title: "Add a contact to a Swift sequence",
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+      description:
+        "Ask Swift to add one contact to one of its live outreach sequences, which email them. While Swift's hold is " +
+        "on, `outcome` is waiting: nothing is sent until a person lets them in at `url`. Refused, in words, for " +
+        "someone Swift's rules leave out. Take sequenceId from get_marketing.",
+      inputSchema: {
+        contactId: z.string().describe("Contact id (cnt_…), from list_contacts or search_records"),
+        sequenceId: z.string().max(120).describe("Swift's sequence id, from get_marketing's add.sequences"),
+        reason: z.string().max(500).optional().describe("Why now, in plain words. Needed for someone written to cold; their first email may use it"),
+        requestId: z.string().min(1).max(100).optional().describe("Any id from you for this request; a repeat with the same one adds nobody twice"),
+      },
+    },
+    async (args) => jsonContent(await write.addContactToSequence(args)),
+  );
+
+  server.registerTool(
+    "get_client_shelf",
+    {
+      title: "Get what Vulpes holds for a client or a deal",
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      description:
+        "Read what Vulpes Library holds for one company, or for one deal and its company, as you may read it there: the " +
+        "client's space (its link, whether you may edit it, how many pages it has and the 8 last changed) and, for a " +
+        "deal, its rooms with their state (draft, published or closed), how many people were invited, and link. `state` " +
+        "is off (Vulpes is not connected, or Fennec signs people in by password alone), silent (it did not answer), " +
+        "none (you have no place there) or found. The Documents and Rooms cards show the same.",
+      inputSchema: {
+        companyId: z.string().optional().describe("Company id (cmp_…), from list_companies or search_records"),
+        dealId: z.string().optional().describe("Deal id (dl_…), from list_deals; its company is read too"),
+      },
+    },
+    async (args) => withUntrustedNote(jsonContent(await write.getClientShelf(args))),
+  );
+
+  server.registerTool(
+    "get_booking_link",
+    {
+      title: "Get your booking link for a customer",
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      description:
+        "Get your own Arctic booking links to offer the customer on a lead, contact or opportunity, as Offer a meeting " +
+        "on the page does. Each link is made for that customer: they pick a time and type nothing, and the meeting is on " +
+        "the record's timeline from then on, moved or cancelled as it is. `state` is ready (send one of links), none (you " +
+        "have no link: make one at arcticUrl), calendar (your calendar is not connected for booking: arcticUrl), server " +
+        "(nobody can book on this server) or silent (Arctic did not answer). Null when Arctic is not connected or the " +
+        "record does not exist. Sends nothing.",
+      inputSchema: {
+        kind: z.enum(["lead", "deal", "contact"]).describe("What the id names"),
+        id: z.string().min(1).max(120).describe("Lead, opportunity or contact id"),
+      },
+    },
+    async (args) => jsonContent(await write.getBookingLink(args)),
+  );
+
+  server.registerTool(
+    "get_company_work",
+    {
+      title: "Get a company's open work in Sechura",
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      description:
+        "Read the open work Sechura, the suite's work boards, holds for one company's client account, as you may " +
+        "read it there: each open record's title, board, stage, who has it, due date (YYYY-MM-DD) and link, soonest " +
+        "due first, with `more` counting those past the first 20. `state` is off (Sechura is not linked, or Fennec " +
+        "signs people in by password alone), silent (it did not answer), none (the company is no client there, or " +
+        "you have no place there) or linked. With `dealId`, also " +
+        "`madeFromDeal`: the project Sechura made when that deal was won, or null; its `hidden` counts records you " +
+        "may not open there. The same card is on the company's page and its deals' pages.",
+      inputSchema: {
+        companyId: z.string().describe("Company id (cmp_…), from list_companies or search_records"),
+        dealId: z.string().optional().describe("One of its deals (deal_…): also answer what was made from it"),
+      },
+    },
+    async (args) => withUntrustedNote(jsonContent(await write.getCompanyWork(args))),
+  );
+
 }

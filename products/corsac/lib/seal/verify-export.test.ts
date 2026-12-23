@@ -7,17 +7,12 @@ import { requestTimestamp } from "./tsa";
 import type { ChainExport } from "./verify";
 import { verifyChainExport } from "./verify-export";
 
-/**
- * The offline verifier, exercised the way a third party would: a chain
- * export as JSON, no database, no instance. This file imports NOTHING
- * DB-bound — if that ever changes, these tests stop running without a
- * DATABASE_URL and the CLI's whole promise goes with them.
- */
+/** This file must import nothing that needs a database: the offline check has to run without one. */
 
 const DOC_ID = "doc_offline";
 const SOURCE_SHA = createHash("sha256").update("source.pdf").digest("hex");
 
-/** Append one event to a growing export, hashing it exactly as the server does. */
+/** Hashed exactly as the server does. */
 function append(
   events: ChainExport["events"],
   documentId: string,
@@ -48,7 +43,6 @@ function append(
 let fixture: ChainExport;
 let mock: Awaited<ReturnType<typeof startMockTsa>>;
 
-/** Deep copy so each test mutates its own export. */
 const copy = (): ChainExport => JSON.parse(JSON.stringify(fixture)) as ChainExport;
 
 beforeAll(async () => {

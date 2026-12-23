@@ -22,6 +22,8 @@ docs/portal's .md files, which GitHub draws as front matter and a component tag.
 <p align="center">
   Foxden is an open-source suite of the apps a business runs on:<br>
   CRM, meetings, e-signatures, forms, support, calls and docs.<br>
+  Marketing too, in Swift.<br>
+  Work boards too, in Sechura.<br>
   Your agent works in every one of them the way a new hire would,<br>
   with its own account, its own role and its name on everything it does.
 </p>
@@ -65,6 +67,8 @@ docs/portal's .md files, which GitHub draws as front matter and a component tag.
 | Intercom, Crisp | **[Culpeo](products/communications)**, support chat | Its AI answers only from what you approved, and your agent can act on a chat in every other app. |
 | Aircall, Dialpad | **[Cape](products/cape)**, the call centre | Calls run on your own Twilio or Telnyx account, checked against Fennec's do-not-call list. |
 | Notion, Confluence, DocSend, data rooms | **[Vulpes](products/library)**, docs, knowledge and data rooms | Every other app keeps its files here, deduplicated and backed up in one place. |
+| An email marketing tool, a social media scheduler | **[Swift](products/growth)**, marketing | It mails the people in Fennec, and an unsubscribe stops both. |
+| A work board tool, a client portal | **[Sechura](products/sechura)**, work boards | A Pampas response becomes a record on a board, and a client's open work shows on their deals in Fennec. |
 
 ## Try it
 
@@ -115,9 +119,10 @@ Claude, Codex, Cursor and any other MCP client connect from Admin's **Connect yo
 
 ```bash
 curl -fsSL https://admin.codefox.ai/cli | bash
-sudo -i
 FOXDEN_LOCAL=1 foxden init
 ```
+
+Run it as yourself: when a step needs root, `foxden` says which one and asks for your sudo password.
 
 You need an Ubuntu or Debian server with ports 80 and 443 open, a domain you can add DNS records to, and an email
 address. The installer checks the server fits the apps you pick ([sizes](https://docs.codefox.ai/reference/sizing)),

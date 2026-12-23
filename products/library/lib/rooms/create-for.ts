@@ -2,7 +2,7 @@ import type { Db } from "@/lib/db/client";
 import type { RoomPreset } from "@/lib/db/schema";
 import { readRoomDeal } from "@/lib/integrations/fennec/rooms";
 import type { Viewer } from "@/lib/spaces/access";
-import { forWhomChoices, parseForWhom, resolveFor } from "./for-whom";
+import { forWhomChoices, noPlaceFor, parseForWhom, resolveFor } from "./for-whom";
 import { openedDeal } from "./for-whom-deal";
 import { addItems } from "./items";
 import { createRoom, RoomRefusal, roomById } from "./rooms";
@@ -26,10 +26,16 @@ export async function createRoomFor(
   const choices = await forWhomChoices(db, viewer, { deal });
   const resolved = resolveFor(pick, choices.context);
   if (!resolved) throw new RoomRefusal("You cannot make a room in that space. Choose another.");
+  const spaceId = input.spaceId || resolved.spaceId;
+  if (!spaceId) {
+    const known = choices.context.deals.find((d) => pick.kind === "deal" && d.dealId === pick.dealId);
+    const why = await noPlaceFor(db, viewer, { companyId: known?.companyId ?? null, companyName: known?.companyName ?? null, unread: choices.dealUnread });
+    throw new RoomRefusal(`${why.says} Choose the space it goes in.`);
+  }
   // The type its maker picked, else the one the pick decides; `createRoom` refuses one that is unknown or hidden.
   const preset = (input.preset?.slice(0, 40) || resolved.preset) as RoomPreset;
   const id = await createRoom(db, viewer, {
-    spaceId: input.spaceId || resolved.spaceId,
+    spaceId,
     preset,
     name: input.name || resolved.name,
     preparedFor: input.preparedFor !== undefined ? input.preparedFor || null : resolved.preparedFor || null,

@@ -1,8 +1,6 @@
 /**
- * The words /login prints after a refusal, kept apart from the page so a test can read them. One message per
- * outcome; none of them repeats anything a provider said (that goes to the log). A wrong password says what to do
- * next in words true for this instance: it names only the doors the page draws, and a forgotten password goes to an
- * admin of this library, who makes a set-your-password link (Settings, Organisation).
+ * None of the messages repeats anything a provider said (that goes to the log). A wrong password names
+ * only the doors the page draws.
  */
 
 import { signInErrorCopy } from "@/packages/brand/react/messages/signIn";

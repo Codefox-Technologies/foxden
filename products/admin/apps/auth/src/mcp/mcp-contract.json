@@ -13,6 +13,13 @@
       "role"
     ]
   },
+  "check_access": {
+    "params": [
+      "app",
+      "identityId"
+    ],
+    "required": []
+  },
   "check_domain": {
     "params": [
       "domain"
@@ -50,18 +57,6 @@
     "required": [
       "name",
       "url"
-    ]
-  },
-  "create_organization": {
-    "params": [
-      "autoProvision",
-      "domain",
-      "name",
-      "slug"
-    ],
-    "required": [
-      "name",
-      "slug"
     ]
   },
   "delete_agent_oauth_client": {
@@ -102,10 +97,6 @@
       "connectionId"
     ]
   },
-  "get_admin_updates": {
-    "params": [],
-    "required": []
-  },
   "get_ai_limits_and_models": {
     "params": [
       "app"
@@ -116,18 +107,6 @@
     "params": [
       "days"
     ],
-    "required": []
-  },
-  "get_assistant_call": {
-    "params": [
-      "callId"
-    ],
-    "required": [
-      "callId"
-    ]
-  },
-  "get_assistants_overview": {
-    "params": [],
     "required": []
   },
   "get_backups": {
@@ -144,22 +123,6 @@
     "params": [],
     "required": []
   },
-  "get_my_access": {
-    "params": [],
-    "required": []
-  },
-  "get_my_activity": {
-    "params": [
-      "limit"
-    ],
-    "required": []
-  },
-  "get_my_ai_usage": {
-    "params": [
-      "days"
-    ],
-    "required": []
-  },
   "get_my_notification_preferences": {
     "params": [],
     "required": []
@@ -167,14 +130,6 @@
   "get_my_profile": {
     "params": [],
     "required": []
-  },
-  "get_organization": {
-    "params": [
-      "orgId"
-    ],
-    "required": [
-      "orgId"
-    ]
   },
   "get_person": {
     "params": [
@@ -228,13 +183,17 @@
     "params": [
       "apps",
       "email",
+      "emails",
+      "like",
       "name",
-      "orgId"
+      "orgId",
+      "send"
     ],
-    "required": [
-      "email",
-      "orgId"
-    ]
+    "required": []
+  },
+  "list_access_requests": {
+    "params": [],
+    "required": []
   },
   "list_ai_vendor_keys": {
     "params": [],
@@ -258,43 +217,12 @@
     "params": [],
     "required": []
   },
-  "list_assistant_failures": {
-    "params": [
-      "app",
-      "period",
-      "person",
-      "state",
-      "tool"
-    ],
-    "required": []
-  },
   "list_directory": {
     "params": [],
     "required": []
   },
-  "list_event_deliveries": {
-    "params": [
-      "limit",
-      "subscriptionId"
-    ],
-    "required": []
-  },
   "list_event_subscriptions": {
     "params": [],
-    "required": []
-  },
-  "list_grants": {
-    "params": [
-      "app",
-      "limit",
-      "orgId"
-    ],
-    "required": []
-  },
-  "list_install_codes": {
-    "params": [
-      "orgId"
-    ],
     "required": []
   },
   "list_installable_products": {
@@ -311,19 +239,11 @@
     "params": [],
     "required": []
   },
-  "list_my_connections": {
-    "params": [],
-    "required": []
-  },
   "list_my_notifications": {
     "params": [],
     "required": []
   },
   "list_organizations": {
-    "params": [],
-    "required": []
-  },
-  "list_owners_behind": {
     "params": [],
     "required": []
   },
@@ -350,16 +270,6 @@
     ],
     "required": []
   },
-  "move_person_to_org": {
-    "params": [
-      "identityId",
-      "orgId"
-    ],
-    "required": [
-      "identityId",
-      "orgId"
-    ]
-  },
   "name_workspace": {
     "params": [
       "company",
@@ -373,34 +283,12 @@
     "params": [],
     "required": []
   },
-  "preview_directory_sync": {
-    "params": [
-      "connectionId"
-    ],
-    "required": [
-      "connectionId"
-    ]
-  },
-  "read_access_feed": {
-    "params": [
-      "limit"
-    ],
-    "required": []
-  },
   "read_activity_log": {
     "params": [
       "after",
       "app",
       "before",
       "person"
-    ],
-    "required": []
-  },
-  "read_audit": {
-    "params": [
-      "entityId",
-      "entityType",
-      "limit"
     ],
     "required": []
   },
@@ -423,6 +311,7 @@
   },
   "report_bug": {
     "params": [
+      "app",
       "description",
       "kind",
       "pageUrl",
@@ -475,15 +364,6 @@
       "identityId"
     ]
   },
-  "revoke_install_code": {
-    "params": [
-      "confirm",
-      "installCodeId"
-    ],
-    "required": [
-      "installCodeId"
-    ]
-  },
   "revoke_invitation": {
     "params": [
       "confirm",
@@ -517,41 +397,38 @@
       "accent",
       "logoBase64",
       "paper",
+      "postalAddress",
       "removeLogo",
       "supportEmail"
     ],
     "required": []
   },
-  "save_failure_note": {
-    "params": [
-      "app",
-      "errorCode",
-      "note",
-      "state",
-      "tool"
-    ],
-    "required": [
-      "app",
-      "state",
-      "tool"
-    ]
-  },
   "save_person_access": {
     "params": [
       "confirm",
       "identityId",
+      "identityIds",
       "levels"
     ],
     "required": [
       "identityId",
       "levels"
     ]
+  },
+  "set_ai_deployment_limits": {
+    "params": [
+      "personDailyCallLimit",
+      "personMonthlySpendLimitUsd",
+      "totalMonthlySpendLimitUsd"
+    ],
+    "required": []
   },
   "set_ai_limits": {
     "params": [
       "app",
       "dailyCallLimit",
       "enabled",
+      "imagesEnabled",
       "monthlySpendLimitUsd"
     ],
     "required": [
@@ -573,17 +450,20 @@
       "tier"
     ]
   },
-  "set_connection_paused": {
+  "set_assistant_hold": {
     "params": [
       "app",
-      "keyRef",
-      "paused",
-      "reason"
+      "callsPerDay",
+      "held",
+      "kind",
+      "reason",
+      "target"
     ],
     "required": [
       "app",
-      "keyRef",
-      "paused"
+      "held",
+      "kind",
+      "target"
     ]
   },
   "set_event_subscription_enabled": {
@@ -632,30 +512,6 @@
     ],
     "required": []
   },
-  "set_organization_status": {
-    "params": [
-      "confirm",
-      "orgId",
-      "status"
-    ],
-    "required": [
-      "orgId",
-      "status"
-    ]
-  },
-  "set_person_assistant_paused": {
-    "params": [
-      "app",
-      "identityRef",
-      "paused",
-      "reason"
-    ],
-    "required": [
-      "app",
-      "identityRef",
-      "paused"
-    ]
-  },
   "set_person_status": {
     "params": [
       "confirm",
@@ -687,77 +543,26 @@
       "scheduleId"
     ]
   },
-  "set_sign_in_providers": {
+  "set_sign_in_settings": {
     "params": [
+      "domain",
       "entra",
-      "google"
+      "google",
+      "joinByDomain"
     ],
-    "required": []
-  },
-  "set_tool_daily_cap": {
-    "params": [
-      "app",
-      "callsPerDay",
-      "tool"
-    ],
-    "required": [
-      "app",
-      "tool"
-    ]
-  },
-  "set_tool_offline": {
-    "params": [
-      "app",
-      "offline",
-      "reason",
-      "tool"
-    ],
-    "required": [
-      "app",
-      "offline",
-      "tool"
-    ]
-  },
-  "suite_overview": {
-    "params": [],
     "required": []
   },
   "suite_setup": {
     "params": [],
     "required": []
   },
-  "suspend_people": {
-    "params": [
-      "confirm",
-      "identityIds"
-    ],
-    "required": [
-      "identityIds"
-    ]
-  },
   "sync_directory": {
     "params": [
-      "connectionId"
+      "connectionId",
+      "plan"
     ],
     "required": [
       "connectionId"
-    ]
-  },
-  "update_admin": {
-    "params": [
-      "tag"
-    ],
-    "required": []
-  },
-  "update_organization": {
-    "params": [
-      "autoProvision",
-      "domain",
-      "name",
-      "orgId"
-    ],
-    "required": [
-      "orgId"
     ]
   },
   "update_product": {

@@ -1,37 +1,37 @@
 "use client";
 
 import type { ActionState } from "@codefox/shared/http/action";
+import { useState } from "react";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@brand/react/Dialog";
 import { RowActions } from "@brand/react/RowActions";
 import { toast } from "@brand/react/Toaster";
-import { ActionForm } from "@/components/action-form";
+import { ActionForm, savedThenClose } from "@/components/action-form";
 import { appMessageForDisplay } from "@/components/app-mark";
+import { Field, Input } from "@/components/ui";
 
-/**
- * One entry in a console row's ⋯ menu: a form-shaped server action (the same
- * `(state, form)` every `ActionForm` in this console posts to) and the fields
- * its hidden inputs used to carry.
- */
 export type ConsoleRowAction = {
   label: string;
   action: (state: ActionState, form: FormData) => Promise<ActionState>;
   fields: Record<string, string>;
-  /** `ActionForm`'s shape: a headline, a blank line, the consequence. */
+  /** A headline, a blank line, the consequence. */
   confirm?: string;
   tone?: "danger";
   hidden?: boolean;
+  ask?: { title: string; description: string; name: string; label: string; max: number };
 };
 
 /**
- * The suite's `RowActions` for this console's server-rendered tables, which
- * cannot hand it a closure: each entry is posted as a `FormData` from here.
- * A refusal comes back as the row's error toast and a notice as a plain one,
- * both through `appMessageForDisplay`, as `ActionForm` shows them.
+ * Server-rendered tables cannot hand `RowActions` a closure, so each entry is posted as a `FormData` from
+ * here.
  */
 export function ConsoleRowActions({ label, actions }: { label: string; actions: ConsoleRowAction[] }) {
+  const [asking, setAsking] = useState<ConsoleRowAction | null>(null);
   return (
     <>
-    {/* Keep streamed forms outside noscript: its contents are text when scripts
-        run, so React cannot resolve a streamed placeholder inside it. */}
+    {/*
+     * Keep streamed forms outside noscript: its contents are text when scripts run, so React cannot resolve a
+     * streamed placeholder inside it.
+     */}
     <noscript><style>{`.admin-row-fallback { display: block; } .admin-row-menu { display: none; }`}</style></noscript>
     <div className="admin-row-fallback">
       {actions
@@ -50,12 +50,15 @@ export function ConsoleRowActions({ label, actions }: { label: string; actions: 
             {Object.entries(entry.fields).map(([name, value]) => (
               <input key={name} type="hidden" name={name} value={value} />
             ))}
+            {entry.ask && <NumberAsked ask={entry.ask} />}
           </ActionForm>
         ))}
     </div>
     <div className="admin-row-menu"><RowActions
       label={label}
-      actions={actions.map(({ action, fields, confirm, ...entry }) => {
+      actions={actions.map((whole) => {
+        const { action, fields, confirm, ask, ...entry } = whole;
+        if (ask) return { ...entry, run: () => setAsking(whole) };
         const [title, ...rest] = (confirm ?? "").split("\n\n");
         return {
           ...entry,
@@ -73,6 +76,33 @@ export function ConsoleRowActions({ label, actions }: { label: string; actions: 
         };
       })}
     /></div>
+    {asking?.ask && <AskDialog entry={asking} ask={asking.ask} close={() => setAsking(null)} />}
     </>
+  );
+}
+
+function AskDialog({ entry, ask, close }: { entry: ConsoleRowAction; ask: NonNullable<ConsoleRowAction["ask"]>; close: () => void }) {
+  const [save] = useState(() => savedThenClose(entry.action, close));
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) close(); }}>
+      <DialogContent closeLabel="Close" className="whitespace-normal">
+        <DialogTitle className="wrap-anywhere">{ask.title}</DialogTitle>
+        <DialogDescription>{ask.description}</DialogDescription>
+        <ActionForm action={save} submitLabel={entry.label} tone="primary" className="mt-4">
+          {Object.entries(entry.fields).map(([name, value]) => (
+            <input key={name} type="hidden" name={name} value={value} />
+          ))}
+          <NumberAsked ask={ask} />
+        </ActionForm>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function NumberAsked({ ask }: { ask: NonNullable<ConsoleRowAction["ask"]> }) {
+  return (
+    <Field label={ask.label}>
+      <Input name={ask.name} type="number" inputMode="numeric" min={1} max={ask.max} step={1} required autoComplete="off" />
+    </Field>
   );
 }

@@ -25,11 +25,11 @@ import { possessive } from "./possessive";
 import { parseAliases, slugFor, SLUG, validDownloadAlias } from "./aliases";
 import { keptFromRooms } from "@/lib/pages/classification";
 import { referenceOf, type RoomItemRow } from "./deliver";
-import { anotherPartys } from "./keeps-up";
-import { presetOf, recordRoom, requireRoomManager, roomIsOut, RoomRefusal, sourceSpaceIds, type RoomRow } from "./rooms";
+import { anotherPartys, newestThatMayLeave } from "./keeps-up";
+import { accessOf, roomChoices, presetOf, recordRoom, requireRoomManager, roomIsOut, RoomRefusal, sourceSpaceIds, type RoomRow } from "./rooms";
 
 /** Why a version cannot go into a room, in the words the owner reads (the share's, with a room's noun). */
-export function refusedForRoom(why: NotDelivered["why"]): string {
+function refusedForRoom(why: NotDelivered["why"]): string {
   return REFUSED_SHARE_WORDS[why].replace("cannot be shared", "cannot go in a room").replace("is not shared", "cannot go in a room").replace("nothing in it to share", "nothing in it to show");
 }
 
@@ -106,6 +106,26 @@ export interface NewItem {
   isHome?: boolean;
 }
 
+/** The document dialog adds only to the audience and version policy the sender reviewed. */
+export async function addFromPage(db: Db, viewer: Viewer, roomId: string, input: NewItem, review: string) {
+  const { status } = await insertItem(db, viewer, roomId, input, review);
+  return status!;
+}
+
+async function checkReview(tx: Tx, viewer: Viewer, roomId: string, input: NewItem, review: string) {
+  const { room, space } = await requireRoomManager(tx, viewer, roomId);
+  const [current] = await roomChoices(tx, viewer.organisationId, [{
+    id: room.id, name: room.name, space: space.name, out: roomIsOut(room), expiresAt: room.expiresAt,
+    access: accessOf(room), allowedDomains: room.allowedDomains, keepsUp: !!room.keepsUp,
+  }]);
+  if (!current || current.review !== review) throw new RoomRefusal("The room changed. Reopen Add to a room to review who can see this page.");
+  if (current.keepsUp) {
+    const shown = await newestThatMayLeave(tx, { organisationId: viewer.organisationId, pageId: input.pageId });
+    if (!shown.ok || shown.version.number !== input.version) throw new RoomRefusal("The version this room can show changed. Reopen Add to a room to review it.");
+  }
+  return current.status;
+}
+
 /**
  * Adds a page to a room, pinned to a version, and publishes it. Its controls start from the room's
  * preset. A version a generator marked as the open cut, naming the page of the other (WS3's
@@ -113,6 +133,11 @@ export interface NewItem {
  * says otherwise.
  */
 export async function addItem(db: Db, viewer: Viewer, roomId: string, input: NewItem): Promise<string> {
+  const { id } = await insertItem(db, viewer, roomId, input);
+  return id;
+}
+
+async function insertItem(db: Db, viewer: Viewer, roomId: string, input: NewItem, review?: string) {
   const { room } = await requireRoomManager(db, viewer, roomId);
   const open = await checkCut(db, viewer, room, input.pageId, input.version);
   let lockedPageId = input.lockedPageId ?? null;
@@ -130,8 +155,9 @@ export async function addItem(db: Db, viewer: Viewer, roomId: string, input: New
   if (summary && summary.length > 600) throw new RoomRefusal("A summary is at most 600 characters.");
   const preset = await presetOf(db, viewer.organisationId, room.preset);
   const id = newId("rit");
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     await lockRoom(tx, room.id);
+    const status = review === undefined ? undefined : await checkReview(tx, viewer, room.id, input, review);
     const [last] = await tx.select({ n: max(roomItems.position) }).from(roomItems).where(eq(roomItems.roomId, room.id));
     if (input.isHome) await tx.update(roomItems).set({ isHome: false }).where(and(eq(roomItems.roomId, room.id), isNull(roomItems.removedAt), eq(roomItems.isHome, true)));
     await tx.insert(roomItems).values({
@@ -154,8 +180,8 @@ export async function addItem(db: Db, viewer: Viewer, roomId: string, input: New
       addedBy: viewer.id,
     });
     await published(tx, viewer, room, { itemId: id, pageId: open.pageId, versionId: open.versionId, version: open.number, lockedPageId: locked?.pageId ?? null, lockedVersion: locked?.number ?? null });
+    return { id, status };
   });
-  return id;
 }
 
 /**

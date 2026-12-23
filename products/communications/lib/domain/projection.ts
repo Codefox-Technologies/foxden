@@ -3,15 +3,8 @@ import { AppError } from "@/lib/errors";
 import type { MessageProjectionRow, MessageView } from "./types";
 
 /**
- * Message-page cursors: the suite's `{ k, id }` keyset cursor
- * (`@codefox/shared/list/cursor`) under this product's column name. The
- * keyset value is `created_at::text` — Postgres' own rendering, microseconds
- * kept, because a millisecond-truncated boundary re-serves its own row.
- *
- * Two things stay here: message ids are UUIDs, so an id that is not one is a
- * position no row can occupy; and Culpeo's routes signal failure by throwing,
- * so the shared "invalid" sentinel becomes an AppError the error envelope
- * already knows.
+ * The value is `created_at::text`, microseconds kept, because a boundary truncated to milliseconds serves
+ * its own row again.
  */
 type Cursor = { createdAt: string; id: string };
 
@@ -47,12 +40,10 @@ function readLegacyCursor(value: string): Cursor | null {
 }
 
 /**
- * The name a visitor sees on a team reply, in the widget, on the hosted chat page and in reply emails. A person
- * Admin holds no display name for is stored under their email (`provisionCodefoxUser`), and an address is not a
- * name to show a customer, nor is its local part, which is often the person's own name spelled out. So any
- * stored name that is an address, or blank, reads as the team. Staff screens keep the stored name.
+ * A person with no display name is stored under their email, and neither the address nor its local part may be shown
+ * to a customer, so such a name reads as the team.
  */
-export const VISITOR_TEAM_NAME = "Support team";
+const VISITOR_TEAM_NAME = "Support team";
 export function visitorAuthorName(name: string): string {
   return !name.trim() || name.includes("@") ? VISITOR_TEAM_NAME : name;
 }

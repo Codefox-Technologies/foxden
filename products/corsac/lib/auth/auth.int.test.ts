@@ -1,5 +1,5 @@
 import postgres from "postgres";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { truncateAll } from "@codefox/shared/testing/truncate.ts";
 import { db } from "@/lib/db/client";
 import {
@@ -13,11 +13,14 @@ import { sha256Hex } from "@codefox/shared/auth/tokens.ts";
 import { adminEvents, sessions, userInvites, users } from "@/lib/db/schema";
 import { newId } from "@/lib/ids";
 import { eq, sql } from "drizzle-orm";
+import { findOrCreateSsoUser } from "./sso";
 
-// This file starts from a true first boot: no users at all. Whatever files ran before it on this database (a worker
-// runs its files one after another, in no fixed order) may have left people behind, and documents they own, which a
-// delete of `users` is refused under. So every table is emptied, as a fresh install has them, through the owner in
-// the `corsac_app` run (CORSAC_TEST_OWNER_DATABASE_URL): TRUNCATE is what the runtime login may not do.
+// Read once, while the modules above load.
+vi.hoisted(() => void (process.env.SEED_OWNER_EMAIL = "owner@codefox.ai"));
+
+// A true first boot needs no users, and a file that ran before may have left people and the documents that
+// keep them from being deleted. So every table is emptied, through the owner in the `corsac_app` run
+// (CORSAC_TEST_OWNER_DATABASE_URL): the runtime login may not TRUNCATE.
 beforeAll(async () => {
   const ownerUrl = process.env.CORSAC_TEST_OWNER_DATABASE_URL ?? process.env.DATABASE_URL!;
   const owner = postgres(ownerUrl, { max: 1, onnotice: () => {} });
@@ -36,6 +39,15 @@ describe("auth", () => {
     expect(await needsSetup(db)).toBe(true);
     await db.delete(adminEvents).where(eq(adminEvents.subjectId, made.externalUserId!));
     await db.delete(users).where(eq(users.id, made.externalUserId!));
+  });
+  it("keeps nobody Foxden Admin let in waiting for the owner, whose account is made for them to find", async () => {
+    expect(await findOrCreateSsoUser(db, { email: "ruth@codefox.ai", name: "Ruth" })).toEqual({ refuse: "setup_required" });
+    expect(await findOrCreateSsoUser(db, { email: "ruth@codefox.ai", name: "Ruth", admitted: true })).toMatchObject({ name: "Ruth", role: "member" });
+    const [waiting] = await db.select().from(users).where(eq(users.email, "owner@codefox.ai"));
+    expect(waiting).toMatchObject({ role: "admin", name: "owner", passwordHash: null });
+    expect(await findOrCreateSsoUser(db, { email: "owner@codefox.ai", name: "Olive Hart", admitted: true })).toMatchObject({ id: waiting!.id, name: "Olive Hart", role: "admin" });
+    expect(await db.select().from(users)).toHaveLength(2);
+    await db.delete(users);
   });
   it("first boot creates admin once, then registration is closed", async () => {
     expect(await needsSetup(db)).toBe(true);
@@ -87,6 +99,11 @@ describe("auth", () => {
   it("reset for unknown email returns null (non-enumerating)", async () => {
     expect(await createPasswordReset(db, "nobody@x.com")).toBeNull();
   });
+  it("reset finds the account whatever the case of the typed address, as sign-in does", async () => {
+    const raw = await createPasswordReset(db, "A@CodeFox.AI");
+    expect(raw).toBeTruthy();
+    expect(await consumePasswordReset(db, raw!, "mixed-case-reset")).toBe(true);
+  });
   it("invite round-trip is single-use and creates a member", async () => {
     const [admin] = await db.select().from(users).where(eq(users.email, "a@codefox.ai"));
     const raw = await createInvite(db, admin.id, "m@codefox.ai");
@@ -94,7 +111,6 @@ describe("auth", () => {
     const member = await consumeInvite(db, raw, { name: "M", password: "memberpass123" });
     expect(member?.role).toBe("member");
     expect(member?.email).toBe("m@codefox.ai");
-    // hashPassword must produce argon2id digests (library default, asserted here)
     expect(member?.passwordHash?.startsWith("$argon2id$")).toBe(true);
     expect(await consumeInvite(db, raw, { name: "M2", password: "memberpass123" })).toBeNull();
   });
@@ -112,7 +128,7 @@ describe("auth", () => {
   });
   it("concurrent first-boot calls create exactly one manager", async () => {
     await db.delete(userInvites); // invited_by has no ON DELETE cascade
-    await db.delete(users); // reset to a true first boot
+    await db.delete(users);
     const results = await Promise.allSettled([
       bootstrapAdmin(db, { email: "c1@codefox.ai", name: "C1", password: "hunter2hunter2" }),
       bootstrapAdmin(db, { email: "c2@codefox.ai", name: "C2", password: "hunter2hunter2" }),
@@ -154,7 +170,7 @@ describe("auth", () => {
     expect(member?.email).toBe(dupEmail);
   });
   it("passwords under 12 chars are rejected at all three lib entry points", async () => {
-    const short = "elevenchars"; // 11
+    const short = "elevenchars";
     await expect(
       bootstrapAdmin(db, { email: "short@x.com", name: "S", password: short }),
     ).rejects.toThrow(/at least 12/);

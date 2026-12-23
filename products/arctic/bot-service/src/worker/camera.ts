@@ -12,21 +12,14 @@ import {
   extOf,
 } from "../beatAssets.js";
 import { config } from "../config.js";
-import type { CameraPresentation, CameraPresentResult } from "../types.js";
 import { BRAND_BYLINE, BRAND_NAME, DEFAULT_BRAND_NAME, handleForBrand } from "../brand.js";
 
-/** The tile dir the image ships with; anything else is operator-supplied art. */
+/** Anything else is operator-supplied art. */
 const SHIPPED_TILE_DIR = "/app/assets/tile";
 
 /**
- * Whether to draw the shipped "ARCTIC MEET" wordmark render on the tile.
- *
- * The render spells ARCTIC MEET, so a renamed env install that has NOT supplied
- * its own tile art must not wear it — the name row falls through to canvas text
- * of its own `BRAND_NAME` instead, exactly as the app lockup does when a rename
- * brings no lockup art (lib/brand.ts). A renamed install that pointed
- * `BOT_BRAND_TILE_DIR` at its own renders keeps whatever wordmark it put there.
- * The default Arctic install is unchanged.
+ * The shipped render spells ARCTIC MEET, so a renamed install without tile art of its own must not wear it:
+ * its name is drawn as text. One that set `BOT_BRAND_TILE_DIR` keeps its own wordmark.
  */
 export function useShippedWordmark(
   brandName: string,
@@ -38,185 +31,83 @@ export function useShippedWordmark(
 }
 
 /**
- * Branded virtual camera — the bot's participant tile, rendered in-page.
- *
- * `setupVirtualCamera` is injected via `context.addInitScript` and patches
- * `navigator.mediaDevices.getUserMedia`: video requests get a
- * `canvas.captureStream()` of a card we draw (the participant stack — arctic
- * head over the ARCTIC MEET name over the "by Codefox" byline — plus the live
- * REC status), audio requests pass
- * through untouched. The tile also performs BEATS: a clip that morphs the idle
- * card into an endpoint card and back, on join and on a timer (see
- * `CameraBeat`). Failure semantics are asymmetric on
- * purpose: audio degrades to the ORIGINAL getUserMedia, but a failed video
- * path degrades to NO camera (a NotFoundError rejection, i.e. the avatar
- * tile) — never to the real getUserMedia, which on a box with a physical
- * webcam (local/self-hosted runs) would broadcast the actual camera.
- * No host dependencies (this replaced the v4l2loopback experiment).
- *
- * Like meetSpeaker.readActiveSpeaker, the page function is deliberately
- * SELF-CONTAINED: no imports, no module-scope references. The same function
- * object is (a) serialized into the page by Playwright and (b) called directly
- * in the jsdom unit tests. Keep it that way — a closure reference compiles
- * fine and then throws `X is not defined` inside the real page.
- *
- * Colours inside the page function are therefore documented COPIES of
- * @codefox/brand tokens (packages/brand/tokens/{core,products}.json) — they
- * cannot import lib/brand.ts without breaking serialization. Each hex carries
- * its token source in a comment; never add a colour that has no token.
+ * The bot's participant tile, drawn in the page. The injected script patches getUserMedia: video gets a canvas
+ * stream, audio passes through.
+ * A failed video path gives no camera (a NotFoundError, the avatar tile), never the real getUserMedia: on a
+ * box with a webcam that would broadcast it.
+ * `setupVirtualCamera` must stay self-contained, with no imports and no module-scope references: it is
+ * serialized into the page, and a closure compiles fine and then throws there. So its colours are copies of
+ * @codefox/brand tokens (packages/brand/tokens); each hex names its token, and never add one that has none.
  */
 
 /**
- * One motion beat: a clip that morphs the idle tile to an endpoint CARD, holds
- * there, and comes back. The clip is connective illustration only — every
- * resting frame the tile shows is a shipped-asset render (DESIGN.md's motion
- * ruling), which is why `endCardUrl` is not optional.
+ * The clip only connects: every frame the tile rests on is a shipped render, which is why `endCardUrl` is
+ * required.
  */
-export interface CameraBeat {
+interface CameraBeat {
   /**
-   * The morph clip. Meet uses an absolute URL on the bot-service origin (see
-   * beatAssets.ts); Teams uses an inline data URL because its live meeting page
-   * blocks loopback HTTP before the request reaches that service.
+   * Meet: an absolute URL on the bot-service (beatAssets.ts). Teams: an inline data URL, because its page blocks
+   * loopback HTTP.
    */
   clipUrl: string;
-  /**
-   * Clean morphs only. Interaction takes (the two foxes meet) are nonsense
-   * backwards; omitting this returns via the shared designed crossfade.
-   */
+  /** Only for a clip that makes sense backwards; without it the return is the crossfade. */
   reverseClipUrl?: string;
-  /** The card the clip lands on — held, and cross-blended over its last frames. */
   endCardUrl: string;
-  /** How long the end card is held before the return leg. */
   holdMs: number;
-  /** The join beat. Exactly one entry should carry it; stings use the rest. */
+  /** The join beat. Exactly one entry should carry it. */
   hero?: boolean;
 }
 
-/**
- * A PRESENTATION is a clip handed to the page AFTER the meeting has started,
- * played only when something explicitly asks for it by id.
- *
- * Structurally it is a beat and runs on the same engine below — the same phase
- * gate, the same morph → hold → return, the same rule that a resting frame is a
- * shipped card. It differs in exactly three ways, and each is deliberate: it
- * never joins the sting rotation, it never fires on join or on a timer, and its
- * own failure disables only itself.
- *
- * The engine knows NOTHING about what a presentation contains or who asked for
- * it. It is a generic primitive: a URL it was told to fetch and a card it was
- * told to land on. Every question of authority, provenance and content lives on
- * the service side of the CDP boundary (presentation.ts), because the page is
- * the one place in this system that a meeting can talk to.
- *
- * The vocabulary lives in types.ts with the rest of the service's shared shapes;
- * re-exported here because this is the file that implements it.
- */
-export type { CameraPresentation, CameraPresentResult };
-
 export interface CameraPageOpts {
   /**
-   * The legacy square fox raster (assets/fox.png) as a data: URL — now only the
-   * FALLBACK head, for when `headDataUrl` is null or won't decode.
-   *
-   * It is paid for unconditionally: ~62 KB of base64 in the init script of
-   * every navigation, on a path where `headDataUrl` is present and therefore
-   * always wins (`drawIdle`: `head || logo`). Kept anyway, and knowingly. The
-   * fallback's whole job is to cover the case where the tile dir is missing or
-   * unreadable — `BOT_BRAND_IMAGE` still points at fox.png, self-hosted images
-   * predate `assets/tile/`, and the one thing this tile may never do is go
-   * blank in someone's meeting. 62 KB against a 4.2 MB clip library is not the
-   * weight worth shedding; if it ever is, the fix is to inject it only when
-   * `headDataUrl` is null, not to drop the fallback.
+   * The fallback head, for a missing or unreadable tile dir. Paid for in every navigation (about 62 KB) and kept
+   * knowingly: the tile must never go blank in a meeting.
    */
   logoDataUrl: string | null;
   /**
-   * The participant stack, top to bottom, each as a data: URL of one of the
-   * ink-tight renders in assets/tile (scripts/render-tile-cards.mjs):
-   *   headDataUrl     the arctic fox head — avatar-scale, the dominant element
-   *   wordmarkDataUrl the ARCTIC MEET type alone, the participant's name line
-   *   bylineDataUrl   the "by Codefox" device, the standing attribution
-   * Each degrades on its own (see `drawIdle`); the identity zone is never left
-   * blank. The byline is a RENDER, not canvas text, because "Codefox" must be
-   * Sora 600 in THE orange (brand.md §1) and a canvas has no webfonts.
+   * The three rows as data: URLs, from scripts/render-tile-cards.mjs. Each degrades by itself (`drawIdle`). The
+   * byline is a render because a canvas has no webfonts.
    */
   headDataUrl: string | null;
   wordmarkDataUrl: string | null;
   bylineDataUrl: string | null;
   wordmark: string;
-  /**
-   * Attribution text for the canvas fallback ("by Codefox" by default, empty
-   * for none). The shipped `bylineDataUrl` render still wins when it decodes;
-   * this is what gets drawn when it doesn't — and on a renamed install it must
-   * not say Codefox.
-   */
+  /** Drawn when `bylineDataUrl` does not decode; empty for none. On a renamed install it must not say Codefox. */
   byline: string;
   /**
-   * The tile's two brand faces as base64 TTFs (no `data:` prefix), read from
-   * `assets/tile/fonts` — Sora for display, Source Sans 3 for body (the fleet
-   * type stack). The bot image's `system-ui` resolves to WenQuanYi Zen Hei, a
-   * CJK font, so the tile registers these itself as BufferSource FontFaces
-   * under private family names. Null when the file is missing or unreadable:
-   * the tile then draws in its fallback stack. Optional so installers and
-   * fixtures that predate the faces keep compiling.
+   * The tile's faces as base64 TTFs (no `data:` prefix), because the bot image's `system-ui` is a CJK font. Null
+   * when unreadable: the fallback stack draws.
    */
   displayFontB64?: string | null;
   bodyFontB64?: string | null;
-  /** Hint line at the bottom of the card. */
   helpHint: string;
-  /**
-   * The breathing glow behind the stack, as an "r,g,b" triple. Optional so
-   * fixtures keep compiling; unset is the Arctic accent. A tenant tile wears a
-   * neutral one, since Arctic's blue behind a customer's logo is our brand.
-   */
+  /** An "r,g,b" triple. Unset is the Arctic accent; a tenant tile wears a neutral one. */
   glowRgb?: string;
-  /** Small on purpose — Meet upscales, and encode cost tracks pixels. */
+  /** Small on purpose: Meet upscales, and encode cost tracks pixels. */
   width: number;
   height: number;
   fps: number;
   /**
-   * The frame rate of a RESTING tile: no beat or presentation pending or
-   * running, not recording, nothing newly changed. Its only motion is the
-   * breath (sin(t·1.2), a ~5.2 s period), and a canvas track carries a frame
-   * only when the canvas is painted, so painting it at `fps` for a whole call
-   * paid capture and encode for frames that barely differ. The loop still
-   * ticks at `fps` and a resting tick paints every round(fps / idleFps)-th
-   * time (see `onTick`). Unset, or not below `fps`: every tick paints, which
-   * is the tile exactly as it was before this existed.
+   * The paint rate of a resting tile: a canvas track carries a frame only when painted, so a still tile at full
+   * rate costs encode for nothing. The loop still ticks at `fps`. Unset, or not below `fps`: every tick paints.
    */
   idleFps?: number;
-  /** The motion library. EMPTY = beats off, i.e. exactly yesterday's tile. */
+  /** Empty means beats off. */
   beats: CameraBeat[];
-  /** Seconds between automatic stings; 0 = none (the join beat still fires). */
+  /** 0 means none; the join beat still fires. */
   stingEverySec: number;
   /**
-   * Whether this page will accept a PRESENTATION at all (see
-   * `CameraPresentation`). Default-off end to end: a tile installed without it
-   * has no `register`, refuses `present`, and is byte-for-byte the tile that
-   * shipped before the primitive existed. The flag is here — inside the opts
-   * that are serialized into the page — rather than only on the service, so a
-   * page that was never meant to present cannot be talked into it over CDP.
-   */
-  presentation: boolean;
-  /**
-   * Teams compatibility for its camera lifecycle: inline beat assets, count
-   * peer connections for sender diagnostics, and no silent stand-in
-   * microphone. (The canvas track's identity is aligned with the synthetic
-   * device on every platform, and a mixed mic+camera request with no
-   * microphone keeps its virtual video on every platform.)
-   *
-   * Zoom's web client has the same mixed-request lifecycle and opts in through
-   * the same flag (worker/real.ts). The name is historical — Teams is where
-   * this was first needed — not a statement that Teams is the only caller.
+   * For clients with Teams' camera lifecycle (Zoom's web client too): inline beat assets, peer connections
+   * counted for diagnostics, and no silent stand-in microphone.
    */
   teamsCompatibility: boolean;
 }
 
-/** State the worker pushes (pushCameraState) as it changes — never polled. */
 export interface CameraState {
   recording: boolean;
 }
 
-/** Count/boolean-only health from the page camera shim. Never includes media. */
+/** Counts and booleans only, never media. */
 export interface VirtualCameraDiagnostics {
   version: 1;
   patchInstalled: boolean;
@@ -235,7 +126,7 @@ export interface VirtualCameraDiagnostics {
   drawTicks: number;
 }
 
-/** Numeric/boolean-only outbound video health. Never contains media or IDs. */
+/** Numbers and booleans only, never media or ids. */
 export interface VirtualCameraSenderDiagnostics {
   h264ReceiverCodecs: number;
   peerConnectionsSeen: number;
@@ -269,9 +160,8 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
     let enumerateCalls = 0;
     let drawTicks = 0;
     /**
-     * Something changed that a resting tile must show on the very next tick
-     * rather than a stride later (see `onTick`). Starts true: the first tick
-     * always paints, and that frame is where the hero clip is primed.
+     * A change a resting tile must show on the next tick. Starts true, so the first tick paints and primes the
+     * hero clip.
      */
     let repaint = true;
     const recentTracks: MediaStreamTrack[] = [];
@@ -280,9 +170,8 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
     const peerConnections = new Set<RTCPeerConnection>();
     let senderStatsErrors = 0;
     const pixelScale = opts.teamsCompatibility ? 2 : 1;
-    // A short, bounded event trace for diagnosing a client that shows its
-    // camera ON yet publishes nothing (signed-in Teams). Device
-    // constraints and outcomes only, never media or meeting content.
+    // For a client that shows its camera on yet publishes nothing. Device constraints and outcomes only, never
+    // media or meeting content.
     const trace: string[] = [];
     const note = (line: string): void => {
       try {
@@ -300,9 +189,8 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
       }
     };
 
-    // The tile's canvas is created LAZILY on the first video request, so the
-    // getUserMedia patch below is installed even if canvas setup would throw —
-    // and once patched, a video request can never reach the real camera.
+    // Created on the first video request, so the getUserMedia patch below is installed even if canvas setup would
+    // throw: once patched, no video request can reach the real camera.
     let canvas: HTMLCanvasElement | null = null;
     let ctx: CanvasRenderingContext2D | null = null;
     let logo: HTMLImageElement | null = null;
@@ -310,94 +198,55 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
     let name: HTMLImageElement | null = null;
     let byline: HTMLImageElement | null = null;
 
-    // ---- The participant stack ---------------------------------------------
-    // Google Meet draws a participant as a centred avatar with the name beneath
-    // it, and the bot IS a participant (founder ruling) — so the
-    // idle tile is a centred HEAD, the ARCTIC MEET name beneath it, and the "by
-    // Codefox" byline beneath that. A head-left lockup read as somebody's logo
-    // card dropped into the call.
-    //
-    // The stack's INK BBOX centres on the tile's own centre — dead centre, both
-    // axes, the way Meet centres a participant's avatar (founder ruling).
-    // Centring it in the band above the status block instead floated it
-    // ~79 px high and left a dead band underneath. The status block is not a
-    // reserved band the stack sizes itself around; it is a floor the stack must
-    // clear, which camera.test.ts checks against what was actually drawn.
-    //
-    // These five numbers are the tile's layout, and they are shared BY COPY:
-    // scripts/render-tile-cards.mjs spells them under the same names in its
-    // LAYOUT block and bakes the endpoint cards this draw crossfades with. It
-    // cannot be imported from here (this function is serialized into the page —
-    // see the file docblock), so camera.test.ts's "the layout contract" reads
-    // both files and fails the moment they disagree.
-    /** Head ink height / tile height. Avatar-scale: the dominant element. */
+    // The participant stack, centred on the tile by its ink. It must clear the status block below, which is not a
+    // reserved band.
+    // scripts/render-tile-cards.mjs spells these five numbers too, in its LAYOUT, and bakes the cards this
+    // crossfades with. They cannot be imported here, so change both.
+    /** Head ink height / tile height. */
     const HEAD_FRACTION = 0.365;
-    /** ARCTIC MEET ink width / tile width. */
     const NAME_FRACTION = 0.4;
-    /** "by Codefox" ink width / tile width — subordinate to the name. */
     const BYLINE_FRACTION = 0.175;
-    /** Head ink → name ink gap / tile height. */
     const GAP_HEAD_NAME = 0.045;
-    /** Name ink → byline ink gap / tile height. */
     const GAP_NAME_BYLINE = 0.033;
 
-    // ---- The tile's own faces ----------------------------------------------
-    // The bot image's system-ui resolves to WenQuanYi Zen Hei (a CJK font),
-    // so every live text on the tile is set in the fleet type stack — Sora
-    // display, Source Sans 3 body (brand ruling) — registered below from
-    // bytes the service inlines into the opts. Private family names keep the
-    // faces off the meeting page's own text; the rest of each stack is what
-    // draws until (and unless) the faces land.
+    // Live text needs fonts of our own, because the bot image's system-ui is a CJK font. Private family names keep
+    // them off the meeting page's text.
     const DISPLAY_STACK = 'CfxTileDisplay, "Liberation Sans", Arial, sans-serif';
     const BODY_STACK = 'CfxTileBody, "Liberation Sans", Arial, sans-serif';
 
-    // ---- Fallback rows, pre-rendered ---------------------------------------
-    // A fallback TEXT row must breathe like the artwork rows, but per-frame
-    // fillText quantises the font to whole pixels (25/26/27 px at this
-    // amplitude), so a tenant-branded tile — whose name IS text, having no
-    // wordmark render — pops against rows that scale continuously. The fix is
-    // what the shipped renders already do: rasterise the row ONCE at 2× its
-    // resting size, then let drawImage scale the bitmap continuously. Built
-    // lazily on first use; the first frame can run before the renders decode,
-    // so even a fully shipped tile may rasterise a row it never needs again —
-    // each row costs one rasterise at most. A page with no offscreen 2D
-    // context (jsdom) keeps the direct-text path in drawIdle — the identity
-    // zone is never blank either way.
+    // Text rows are rasterised once at 2x and scaled as bitmaps: per-frame fillText snaps the font to whole
+    // pixels, so a breathing name would jump. Without an offscreen 2D context (jsdom) drawIdle draws the text
+    // directly.
     const PRERENDER_SCALE = 2;
-    /** Resting (scale = 1) heights of the text fallbacks — their font sizes. */
     const NAME_ROW_PX = 26;
     const BYLINE_ROW_PX = 19;
     /**
-     * A row rasterised for drawImage. The bitmap is PADDED around the px-tall
-     * text band: a bitmap exactly px tall clips tall glyphs (accented
-     * capitals, the bottoms of @ and Ç). drawIdle maps the padding back off
-     * the tile, so the row's layout box is exactly what the unpadded row's
-     * was.
+     * Padded around the text band, or tall glyphs (accented capitals, the bottoms of @ and Ç) are clipped.
+     * drawIdle maps the padding back off.
      */
     interface TextRow {
       bmp: HTMLCanvasElement;
-      /** The text band's raster height (resting row px × PRERENDER_SCALE). */
+      /** Resting row px × PRERENDER_SCALE. */
       px: number;
-      /** Vertical padding above and below the band, in raster px. */
+      /** In raster px. */
       pad: number;
     }
-    let nameRow: TextRow | null | undefined; // undefined = not yet attempted
+    let nameRow: TextRow | null | undefined; // undefined: not yet attempted.
     const nameRowBitmap = (): TextRow | null => {
       if (nameRow !== undefined) return nameRow;
       nameRow = null;
       const bmp = document.createElement("canvas");
       const oc = bmp.getContext("2d");
       if (oc) {
-        // The direct path's register, at 2×: 600 in den ink dark #F3EEE2
-        // (--brand-den-ink-dark), centred on the row.
+        // The direct path's look, at 2x: --brand-den-ink-dark.
         const px = NAME_ROW_PX * PRERENDER_SCALE;
-        const pad = Math.ceil(0.5 * px); // tall-glyph room above and below
-        const padX = Math.ceil(0.1 * px); // …and a little at the edges
+        const pad = Math.ceil(0.5 * px);
+        const padX = Math.ceil(0.1 * px);
         const font = "600 " + px + "px " + DISPLAY_STACK;
         oc.font = font;
         bmp.width = Math.max(1, Math.ceil(oc.measureText(opts.wordmark).width) + 2 * padX);
         bmp.height = px + 2 * pad;
-        // Assigning width resets the context — restate it before painting.
+        // Assigning width resets the context.
         oc.font = font;
         oc.fillStyle = "#F3EEE2";
         oc.textAlign = "center";
@@ -407,14 +256,12 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
       }
       return nameRow;
     };
-    let bylineRow: TextRow | null | undefined; // undefined = not yet attempted
+    let bylineRow: TextRow | null | undefined; // undefined: not yet attempted.
     const bylineRowBitmap = (): TextRow | null => {
       if (bylineRow !== undefined) return bylineRow;
       bylineRow = null;
-      // The two-tone device, spelled exactly as the direct path spells it:
-      // "by" in the styleguide's on-ink grey #9C9186, the attributed word at
-      // 600 — in THE orange #E9843A (core.json machine.accent) only when it is
-      // ours, otherwise the tile's own ink.
+      // "by" in the on-ink grey #9C9186; the attributed word in the brand orange #E9843A only when it is ours,
+      // otherwise the tile's ink. The direct path must match.
       const match = /^(by\s+)(.*)$/i.exec(opts.byline);
       const prefix = match ? match[1] : "";
       const attributed = match ? match[2] : opts.byline;
@@ -422,7 +269,7 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
       const oc = bmp.getContext("2d");
       if (oc) {
         const px = BYLINE_ROW_PX * PRERENDER_SCALE;
-        const pad = Math.ceil(0.5 * px); // tall-glyph room, as the name row
+        const pad = Math.ceil(0.5 * px);
         const padX = Math.ceil(0.1 * px);
         const byFont = "400 " + px + "px " + DISPLAY_STACK;
         const attrFont = "600 " + px + "px " + DISPLAY_STACK;
@@ -431,7 +278,7 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
         oc.font = attrFont;
         bmp.width = Math.max(1, Math.ceil(byW + oc.measureText(attributed).width) + 2 * padX);
         bmp.height = px + 2 * pad;
-        // Assigning width resets the context — restate it before painting.
+        // Assigning width resets the context.
         oc.textAlign = "left";
         oc.textBaseline = "middle";
         oc.font = attrFont;
@@ -446,13 +293,8 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
     };
 
     /**
-     * One inlined face → a registered FontFace. The BYTES are the source, not
-     * a url(data:) string: a BufferSource is not a fetch, so the meeting
-     * page's CSP has nothing to block. The weight range is the face's own wght
-     * axis (Sora 100–800, Source Sans 3 200–900), so the canvas can pick any
-     * weight the stacks below ask for. Best-effort end to end — no FontFace
-     * here, no document.fonts, a buffer that won't parse: null, and the tile
-     * draws on in the fallback stack.
+     * The source is bytes, not a url(data:) string, so the meeting page's CSP has nothing to block. Null on any
+     * failure: the fallback stack draws.
      */
     const registerFace = (
       family: string,
@@ -465,8 +307,7 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
         const bytes = new Uint8Array(bin.length);
         for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
         const face = new FontFace(family, bytes.buffer, { weight });
-        // `add` is Set-like on FontFaceSet in the platform; this TS lib's
-        // FontFaceSet predates that declaration.
+        // This TS lib's FontFaceSet lacks `add`.
         (document.fonts as unknown as { add(f: FontFace): void }).add(face);
         return face.load();
       } catch {
@@ -474,14 +315,8 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
       }
     };
     /**
-     * Register the inlined faces — called from ensureCanvas, i.e. on the FIRST
-     * video request and nowhere else: a page full of blank or cross-origin
-     * iframes must not decode two fonts for a tile they never draw, and
-     * nothing here runs before the getUserMedia patch is installed. A face
-     * that LANDS may find the pre-rendered rows already built in the fallback
-     * face — drop them so the next frame rasterises in the real one. Per-frame
-     * text (status, hint) picks the face up by itself. A face that fails
-     * changes nothing.
+     * Called on the first video request only: a page full of blank iframes must not decode fonts for a tile it
+     * never draws. A face that lands drops the pre-rendered rows, so they are drawn again in it.
      */
     const registerTileFaces = (): void => {
       for (const load of [
@@ -499,102 +334,44 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
       }
     };
 
-    // ---- The beat engine ---------------------------------------------------
-    // A beat is IDLE → (wait for the glow to match the cards) → MORPH (clip) →
-    // HOLD (end card) → RETURN (reverse clip, or the designed crossfade) →
-    // IDLE, stepped
-    // from draw() off the wall clock — no second timer to drift against the
-    // paint. Fail-closed in the file's usual asymmetry: ANY beat asset that
-    // won't decode kills ALL beats and the tile falls back to the idle card,
-    // while the camera path is never touched.
+    // A beat is idle, morph (clip), hold (end card), return, idle, stepped from draw() off the wall clock. Any
+    // asset that will not decode turns off all beats; the camera path is never touched.
     const beats = opts.beats || [];
-    /**
-     * Presentations, registered at runtime (see `CameraPresentation`). The
-     * LIBRARY is fixed at install and never mutated, so the two share ONE index
-     * space with the library's slots reserved up front: 0…beats.length-1 is the
-     * library, beats.length+j is `shows[j]`. That is what lets every part of the
-     * engine below — startBeat, stepBeat, drawBeat, stopBeat — stay exactly as
-     * it was and treat a presentation as the beat it structurally is.
-     *
-     * It also keeps the two apart where they must be: `nextSting` and
-     * `heroIndex` iterate `beats.length`, so a registered show is unreachable
-     * from the rotation and from the join by construction rather than by a
-     * filter someone could later drop.
-     */
-    const shows: CameraPresentation[] = [];
-    /**
-     * How many presentations may be live at once. A meeting registers one, and
-     * a re-upload after a bot restart re-registers the SAME id (which replaces
-     * rather than appends) — so this cap is only ever reached by a caller
-     * behaving unexpectedly, and it exists so that such a caller cannot grow the
-     * page's element list without bound over a long call.
-     */
-    const MAX_SHOWS = 4;
-    const BLEND_MS = 400; // first/last of a clip, blended onto the canon cards
-    const FADE_MS = 700; // the designed crossfade return
-    const CLIP_MS = 5000; // assumed length of a clip whose duration won't resolve
-    const STALL_MS = 2000; // grace after that before a silent clip is advanced
+    const BLEND_MS = 400; // The first and last of a clip, blended onto the cards.
+    const FADE_MS = 700;
+    const CLIP_MS = 5000; // For a clip whose duration will not resolve.
+    const STALL_MS = 2000; // Grace after that before a silent clip is advanced.
     const beat = {
       mode: "idle" as "idle" | "morph" | "hold" | "return",
-      cur: -1, // index into the shared space above
-      t0: 0, // wall clock at the start of this mode
-      endsAt: 0, // wall clock the HOLD gives way (phase-gated — see toHold)
-      clipMs: 0, // length of the clip playing in this mode
-      reverse: false, // this return leg is a reverse clip, not the crossfade
-      ended: false, // the playing clip fired `ended`
-      pending: false, // scheduled, waiting on the phase gate
-      // An empty library means nothing to play — UNLESS the page may still be
-      // handed a presentation, which is a whole engine's worth of reason to
-      // stay alive. Both off is the tile exactly as it was before beats existed.
-      disabled: beats.length === 0 && !opts.presentation,
+      cur: -1,
+      t0: 0,
+      endsAt: 0, // When the hold gives way (phase-gated, see toHold).
+      clipMs: 0,
+      reverse: false,
+      ended: false,
+      pending: false,
+      disabled: beats.length === 0,
     };
     const clips: (HTMLVideoElement | null)[] = [];
-    const backs: (HTMLVideoElement | null)[] = []; // reverse clips, null where absent
-    const cards: (HTMLImageElement | null)[] = []; // decoded end cards
-    const bag: number[] = []; // shuffle bag over the rotation entries
+    const backs: (HTMLVideoElement | null)[] = []; // Null where a beat has none.
+    const cards: (HTMLImageElement | null)[] = [];
+    const bag: number[] = [];
     let lastSting = -1;
-    /** The entry behind a shared-space index — library beat or presentation. */
-    const entryAt = (i: number): { holdMs: number } | null =>
-      i < 0 ? null : i < beats.length ? beats[i] : shows[i - beats.length] || null;
-
     const clamp01 = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x);
     /**
-     * ms from `nowMs` to the next instant the LIVE tile is drawn exactly as the
-     * cards are BAKED — a zero crossing of sin(t·1.2), i.e. `pulse = 0.5`.
-     *
-     * Deliberately NOT a trough, which is what this waited for earlier.
-     * The endpoint cards are baked at mid-breath
-     * (scripts/render-tile-cards.mjs: `pulse = 0.5` → glow alpha 0.33, radius
-     * 162.5, stack scale 1.00) and they are BOTH the crossfade partner and
-     * every clip's pinned first/last frame — so mid-breath is the one phase at
-     * which the live draw and the artwork agree on all three at once. A trough
-     * (sin = −1) is the phase where they agree least: alpha 0.28, radius 150,
-     * scale 0.97 against the card's 0.33 / 162.5 / 1.00. Measured in a real
-     * Chromium, the tile the gate hands over on went from 4.49 to 0.62 mean
-     * abs error per channel against `assets/tile/arctic-card.png` — and 0.62
-     * is the floor, being what the same pair measures when the phase is frozen
-     * at mid-breath by hand (assets/README.md records 0.66 for that pair).
-     *
-     * A zero crossing comes twice a breath, so the wait is never more than half
-     * a period (~2.62 s) rather than a whole one — which is also what stops a
-     * beat from parking on a static card long enough to read as a frozen
-     * participant (see ZERO_HOLD_GATE_MS).
+     * ms to the next instant the live tile looks exactly like the baked cards: a zero crossing of sin(t·1.2),
+     * since scripts/render-tile-cards.mjs bakes them at mid-breath. Not a trough, where glow and scale differ most
+     * and the handover shows.
      */
     const msToGlowMatch = (nowMs: number): number => {
-      // Modulo π, not 2π: sin is zero every half period. The second `+ π` and
-      // modulo are because JS's % keeps the sign of the dividend.
+      // Modulo π: sin is zero every half period. Added back because JS's % keeps the sign of the dividend.
       const phase = ((((nowMs / 1000) * 1.2) % Math.PI) + Math.PI) % Math.PI;
       return (((Math.PI - phase) % Math.PI) / 1.2) * 1000;
     };
     /**
-     * The most a beat that declared NO hold may still wait on the phase gate.
-     *
-     * `wink` is the liveness beat: it holds for 0 ms precisely because its whole
-     * job is to prove the tile is not a frozen image. The end card is a still —
-     * no breathing glow, no breathing stack — so waiting out a full gate on it
-     * hands the Meet grid exactly the frozen participant the beat exists to
-     * disprove. Under the cap the return simply starts off-phase, which is what
-     * the 400/700 ms dissolves are for; a beat that asked to hold is unaffected.
+     * The longest a beat with no hold may wait on the phase gate. The end card is a still, so a longer wait looks
+     * like the frozen participant the beat exists to disprove; the return then starts off-phase and the dissolve
+     * hides it.
      */
     const ZERO_HOLD_GATE_MS = 600;
 
@@ -602,49 +379,23 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
       beat.mode = "idle";
       beat.cur = -1;
       beat.ended = false;
-      // A beat can also end OUTSIDE draw (failBeats on an element error); the
-      // resting tile replaces its last frame on the next tick, not a stride on.
+      // A beat can end outside draw, so replace its last frame on the next tick.
       repaint = true;
       for (let i = 0; i < clips.length; i++) {
         try {
           clips[i]?.pause();
           backs[i]?.pause();
         } catch {
-          /* a paused-by-teardown element is what we wanted anyway */
+          /* An element paused by teardown is what we wanted anyway. */
         }
       }
     };
-    /** A broken flourish disables the flourish — never the camera. */
+    /** A broken beat turns off beats, never the camera. */
     const failBeats = (): void => {
       beat.disabled = true;
       beat.pending = false;
       stopBeat();
     };
-    /**
-     * A broken PRESENTATION disables only itself.
-     *
-     * Deliberately narrower than failBeats, and the asymmetry is the point. The
-     * library ships inside the image: one unreadable clip there means the build
-     * is wrong, and taking the whole flourish down is the honest response. A
-     * presentation arrives at runtime over the network — a single one failing
-     * says nothing about the tile, and must not cost the meeting its shipped
-     * motion. Nulling the clip slot IS the disable: `startBeat` already refuses
-     * an absent element, and `present` reports it as unavailable.
-     *
-     * The reverse direction is not symmetric and should not be: an engine that
-     * has failed closed (failBeats) refuses presentations too, because at that
-     * point we no longer know the tile can come back.
-     */
-    const failShow = (idx: number): void => {
-      if (idx < beats.length) return; // never reachable for a library slot
-      clips[idx] = null;
-      cards[idx] = null;
-      if (beat.cur === idx) {
-        beat.pending = false;
-        stopBeat();
-      }
-    };
-
     const clipLength = (v: HTMLVideoElement): number => {
       const d = v.duration;
       return typeof d === "number" && isFinite(d) && d > 0 ? d * 1000 : CLIP_MS;
@@ -653,36 +404,21 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
       try {
         v.currentTime = 0;
         const p = v.play() as unknown as Promise<void> | undefined;
-        // Muted autoplay is allowed without a gesture; a rejection here means
-        // something else is wrong with the element, so drop beats entirely.
+        // Muted autoplay needs no gesture, so a rejection means the element is broken.
         if (p && typeof p.catch === "function") p.catch(failBeats);
       } catch {
         failBeats();
       }
     };
-    const makeClip = (url: string, onError: () => void, eager?: boolean): HTMLVideoElement => {
+    const makeClip = (url: string, onError: () => void): HTMLVideoElement => {
       const v = document.createElement("video");
-      v.muted = true; // the ONLY kind of autoplay Chromium allows unprompted
-      // The clips come from the bot-service's own origin, so this element must
-      // ask for them WITH CORS — set before .src, or the load starts without
-      // it. A non-CORS-clean video drawn onto the canvas taints it, and a
-      // tainted canvas kills captureStream() — i.e. the bot's video — in a live
-      // meeting. With it, a response missing Access-Control-Allow-Origin fails
-      // the element instead, which merely fails the beat closed.
+      v.muted = true; // The only autoplay Chromium allows unprompted.
+      // Set before .src, or the load starts without CORS. A non-CORS-clean video taints the canvas, and that kills
+      // captureStream(), the bot's video, in a live meeting. With it, a bad response only fails the beat.
       v.crossOrigin = "anonymous";
-      // Metadata only. These elements are created inside the first
-      // getUserMedia — i.e. in Meet's green room, mid-join — and "auto" pulled
-      // the whole 4.2 MB library through that moment for a hero beat that fires
-      // after the greeting and stings that are ten minutes away. "metadata" is
-      // the floor rather than "none" because the engine needs `duration` to
-      // schedule a beat (clipLength) before it plays anything. The hero alone is
-      // primed, later, from the draw loop — see primeHero.
-      //
-      // A PRESENTATION is `eager` instead: registering one is the service saying
-      // "this is about to play in front of a meeting", seconds before it does.
-      // Separating register from present exists precisely so the fetch happens
-      // then, and not while an operator waits on a cold one.
-      v.preload = eager ? "auto" : "metadata";
+      // These elements are created mid-join, and "auto" would pull the whole 4.2 MB library through it. Not "none":
+      // the engine needs `duration` to schedule a beat. The hero is primed later (primeHero).
+      v.preload = "metadata";
       v.addEventListener("error", onError);
       v.addEventListener("ended", () => {
         beat.ended = true;
@@ -696,17 +432,8 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
       return -1;
     };
     /**
-     * Buffer the JOIN clip — and only that one — off the join's critical path.
-     *
-     * Called from the first frame the tile actually paints, which is the
-     * earliest moment we know getUserMedia has returned and the green room is
-     * behind us. The rotation clips stay on `preload="metadata"`: the first
-     * sting is `cameraStingSec` (10 minutes) away and they can buffer then.
-     *
-     * An optimisation, so it is total: a refusal here costs a slower first
-     * morph, never a beat. A clip that genuinely cannot LOAD is unaffected —
-     * it fires the `error` listener makeClip attached and still fails all beats
-     * closed, exactly as before.
+     * Buffers the join clip only, from the first painted frame, when the green room is behind us. A refusal costs
+     * a slower first morph, never a beat.
      */
     let primed = false;
     const primeHero = (): void => {
@@ -720,12 +447,11 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
         /* an element that won't re-load will still load when it is played */
       }
     };
-    /** Shuffle bag over the rotation entries: every clip before any repeat. */
+    /** Every clip before any repeat. */
     const nextSting = (): number => {
       if (bag.length === 0) {
         for (let i = 0; i < beats.length; i++) if (!beats[i].hero) bag.push(i);
-        // A hero-only library still stings — with one clip there is nothing to
-        // rotate, and a silent tile every 10 minutes is the worse answer.
+        // A hero-only library still stings.
         if (bag.length === 0) for (let i = 0; i < beats.length; i++) bag.push(i);
         for (let i = bag.length - 1; i > 0; i--) {
           const j = Math.floor(Math.random() * (i + 1));
@@ -733,8 +459,7 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
           bag[i] = bag[j];
           bag[j] = swap;
         }
-        // pop() takes from the END: if the refilled bag would replay the beat
-        // that just ran, push that one deeper.
+        // pop() takes from the end: if the refilled bag would replay the last beat, push that one deeper.
         if (bag.length > 1 && bag[bag.length - 1] === lastSting) {
           const swap = bag[bag.length - 1];
           bag[bag.length - 1] = bag[0];
@@ -758,124 +483,15 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
       beat.clipMs = clipLength(v);
       playClip(v);
     };
-    /** The page-side trigger. False = unavailable or busy; never throws. */
+    /** False means unavailable or busy; never throws. */
     const fireBeat = (kind: "join" | "sting"): boolean => {
-      // No canvas = no tile on screen yet (Meet has not asked for video), so
-      // there is nothing to morph. Beats never create the camera themselves.
+      // No canvas means Meet has not asked for video yet, and beats never create the camera themselves.
       if (beat.disabled || beat.pending || beat.mode !== "idle" || !canvas) return false;
       const idx = kind === "join" ? heroIndex() : nextSting();
       if (idx < 0 || !clips[idx]) return false;
       beat.pending = true;
       setTimeout(() => startBeat(idx), msToGlowMatch(Date.now()));
       return true;
-    };
-
-    // ---- Presentations ------------------------------------------------------
-    // The runtime half of the beat engine. Everything below is validation and
-    // bookkeeping; the PLAYING is `startBeat`, unchanged, because a presentation
-    // is a beat that happens to have arrived late.
-
-    /**
-     * An absolute http(s) URL and nothing else.
-     *
-     * The page is the one component here a meeting can reach, so it does not
-     * take a URL on trust even from its own service: a `javascript:` or `data:`
-     * string reaching a media element is the shape of the mistake worth
-     * foreclosing structurally, and a relative one would resolve against
-     * meet.google.com — the single origin these assets can never come from
-     * (beatAssets.ts). Deliberately NOT a check that it is OUR origin: the
-     * installer is what decides where assets live (config.selfOrigin), and
-     * duplicating that judgement in the page would only let the two disagree.
-     */
-    const absoluteUrl = (v: unknown): v is string =>
-      typeof v === "string" &&
-      v.length > 0 &&
-      v.length <= 2048 &&
-      (v.slice(0, 7).toLowerCase() === "http://" || v.slice(0, 8).toLowerCase() === "https://");
-
-    /**
-     * Take a presentation, or refuse it. Never throws, and never half-registers:
-     * a descriptor that fails any check leaves no element behind, because a
-     * <video> pointed at a URL that 404s is exactly how a beat dies mid-morph.
-     */
-    const registerShow = (raw: unknown): boolean => {
-      if (!opts.presentation || beat.disabled) return false;
-      if (!raw || typeof raw !== "object") return false;
-      const d = raw as Partial<CameraPresentation>;
-      if (typeof d.id !== "string" || d.id.length === 0 || d.id.length > 128) return false;
-      if (!absoluteUrl(d.clipUrl) || !absoluteUrl(d.endCardUrl)) return false;
-      if (typeof d.holdMs !== "number" || !isFinite(d.holdMs) || d.holdMs < 0) return false;
-      const show: CameraPresentation = {
-        id: d.id,
-        clipUrl: d.clipUrl,
-        endCardUrl: d.endCardUrl,
-        holdMs: d.holdMs,
-      };
-
-      // Same id ⇒ same slot. A bot that restarted re-uploads its artifact and
-      // re-registers it; appending would leave the old element (and its buffered
-      // bytes) behind for the rest of the call.
-      let j = -1;
-      for (let i = 0; i < shows.length; i++) if (shows[i].id === show.id) j = i;
-      if (j < 0 && shows.length >= MAX_SHOWS) {
-        // At the cap, reuse the oldest slot that is not on screen. Only an
-        // unexpected caller gets here; the alternative is refusing every further
-        // presentation for the rest of the meeting.
-        j = beats.length + 0 === beat.cur ? 1 : 0;
-      }
-      const idx = beats.length + (j < 0 ? shows.length : j);
-      // Replacing what is currently playing would swap the element out from
-      // under the draw loop. Refuse instead — the caller can ask again.
-      if (beat.cur === idx && beat.mode !== "idle") return false;
-      try {
-        clips[idx]?.pause();
-      } catch {
-        /* an element being replaced is on its way out either way */
-      }
-      try {
-        clips[idx] = makeClip(show.clipUrl, () => failShow(idx), true);
-        cards[idx] = null;
-        backs[idx] = null; // a presentation is never played backwards
-        const card = new Image();
-        card.crossOrigin = "anonymous"; // the canvas-taint contract, as everywhere
-        card.onload = () => {
-          cards[idx] = card;
-        };
-        // No shipped card means no legal resting frame — so no presentation.
-        card.onerror = () => failShow(idx);
-        card.src = show.endCardUrl;
-      } catch {
-        // No <video>/<img> in this page: refuse cleanly rather than register a
-        // show that could never play.
-        clips[idx] = null;
-        cards[idx] = null;
-        return false;
-      }
-      if (j < 0) shows.push(show);
-      else shows[j] = show;
-      return true;
-    };
-
-    /**
-     * Play a registered presentation. Unlike `fireBeat` this ANSWERS: something
-     * on the other side of the CDP boundary is telling an operator whether the
-     * thing they pressed is about to happen in front of a meeting, and "false"
-     * cannot be the whole of that.
-     */
-    const presentShow = (id: unknown): CameraPresentResult => {
-      // No canvas = no tile on screen (the meeting never asked for video), so
-      // there is nothing to morph. A presentation never creates the camera.
-      if (!opts.presentation || beat.disabled || !canvas) return "unavailable";
-      if (typeof id !== "string") return "unknown";
-      let j = -1;
-      for (let i = 0; i < shows.length; i++) if (shows[i].id === id) j = i;
-      if (j < 0) return "unknown";
-      const idx = beats.length + j;
-      if (!clips[idx]) return "unavailable"; // registered, then failed to load
-      if (beat.pending || beat.mode !== "idle") return "busy";
-      beat.pending = true;
-      setTimeout(() => startBeat(idx), msToGlowMatch(Date.now()));
-      return "scheduled";
     };
 
     const toHold = (nowMs: number): void => {
@@ -889,25 +505,13 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
       beat.ended = false;
       const rv = backs[beat.cur];
       beat.reverse = Boolean(rv);
-      const hold = Math.max(0, entryAt(beat.cur)?.holdMs || 0);
+      const hold = Math.max(0, beats[beat.cur]?.holdMs || 0);
       const holdEnd = nowMs + hold;
-      // BOTH return legs end by dissolving a card baked at mid-breath into the
-      // live, breathing tile, so both are gated on the instant the LIVE TILE
-      // TAKES THE FRAME — which is the END of the leg, not its start. A reverse
-      // clip is not exempt: it "carries its own light" only while it is on
-      // screen, and its last frame is a baked card like any other.
-      //
-      // The end is what matters because neither leg has a discontinuity to
-      // hide. The crossfade opens on the card at alpha 1 (card over card) and
-      // closes on the live tile; a reverse clip opens on the card under its own
-      // first frame and closes with its last 400 ms dissolving off the live
-      // idle (drawBeat's fadeOut arm). Either way the composite travels from
-      // the card to the live tile — so if the live tile at the END is drawn
-      // exactly as the card is baked, it travels nowhere and the whole
-      // transition is invisible. Hence each leg's own length in the sum.
+      // Both returns end by dissolving a mid-breath card into the live tile, so what must land on the matching phase
+      // is the end of the leg, not its start. Hence each leg's length in the sum.
       const returnMs = rv ? clipLength(rv) : FADE_MS;
       const gate = msToGlowMatch(holdEnd + returnMs);
-      // …but never at the cost of freezing the tile: see ZERO_HOLD_GATE_MS.
+      // Never at the cost of freezing the tile: see ZERO_HOLD_GATE_MS.
       beat.endsAt = holdEnd + (hold > 0 ? gate : Math.min(gate, ZERO_HOLD_GATE_MS));
     };
     const toReturn = (nowMs: number): void => {
@@ -924,8 +528,7 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
     const stepBeat = (nowMs: number): void => {
       const overrun = nowMs - beat.t0 >= beat.clipMs + STALL_MS;
       if (beat.mode === "morph") {
-        // `ended` is the real cue; the overrun is the guard against a clip that
-        // stalls mid-decode and would otherwise freeze the tile.
+        // `ended` is the real cue; the overrun covers a clip that stalls mid-decode and would freeze the tile.
         if (beat.ended || overrun) toHold(nowMs);
       } else if (beat.mode === "hold") {
         if (nowMs >= beat.endsAt) toReturn(nowMs);
@@ -942,22 +545,19 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
     const statusLine = (nowMs: number): string =>
       state.recording ? "REC " + clock((nowMs - state.recStartedAt) / 1000) : "";
 
-    /** Den ground dark (--brand-den-ground-dark) — the tile's floor. */
+    /** --brand-den-ground-dark. */
     const drawGround = (c: CanvasRenderingContext2D): void => {
       c.fillStyle = "#15130E";
       c.fillRect(0, 0, opts.width, opts.height);
     };
 
-    /** The resting tile: ground, breathing glow, participant stack. No status. */
     const drawIdle = (c: CanvasRenderingContext2D, nowMs: number): void => {
       const w = opts.width;
       const h = opts.height;
       const t = nowMs / 1000;
-      const pulse = 0.5 + 0.5 * Math.sin(t * 1.2); // slow breathing, ~5s cycle
+      const pulse = 0.5 + 0.5 * Math.sin(t * 1.2);
 
-      // Den-ink field with a soft arctic-accent glow that breathes behind the
-      // head. Glow = Arctic accent.dark #7FB9D8 → rgb(127,185,216)
-      // (products.json, id "recall").
+      // The glow is Arctic accent.dark #7FB9D8 (products.json, id "recall").
       drawGround(c);
       const glowRgb = opts.glowRgb || "127,185,216";
       const glow = c.createRadialGradient(w / 2, h / 2 - 14, 10, w / 2, h / 2 - 14, 150 + 25 * pulse);
@@ -966,32 +566,24 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
       c.fillStyle = glow;
       c.fillRect(0, 0, w, h);
 
-      // ONE uniform scale over sizes AND gaps, so the stack breathes about its
-      // own centre and nothing inside it drifts relative to anything else.
+      // One scale over sizes and gaps, so nothing in the stack drifts against the rest.
       const scale = 1 + 0.03 * Math.sin(t * 1.2);
-      // Every row measures itself off the decoded artwork, exactly as the card
-      // renderer does — same PNGs, same fractions — so a card→live crossfade
-      // has nothing to jump over. A row whose asset never decoded degrades on
-      // its own; the identity zone is never left blank.
-      const headImg = head || logo; // the split head, then the legacy fox.png
-      // An empty name or byline is a row the install left off (a tenant
-      // picture already names it; a byline that repeats the name), so it
-      // takes no height and no gap and the rest re-centres.
+      // Each row is measured off its decoded artwork, as the card renderer does, so the crossfade has nothing to
+      // jump over. A row that did not decode degrades by itself.
+      const headImg = head || logo; // The split head, then the older fox.png.
+      // An empty name or byline takes no height and no gap, and the rest re-centres.
       const showName = !!name || !!opts.wordmark;
       const showByline = !!opts.byline;
       const headH = headImg ? h * HEAD_FRACTION * scale : 0;
       const gapHead = headImg && (showName || showByline) ? h * GAP_HEAD_NAME * scale : 0;
       const nameW = w * NAME_FRACTION * scale;
-      // The fallbacks' heights are their font sizes, so a missing render costs
-      // the stack its artwork, never its geometry.
+      // The fallbacks' heights are their font sizes, so a missing render never changes the layout.
       const nameH = !showName ? 0 : name ? (nameW * name.height) / name.width : NAME_ROW_PX * scale;
       const gapByline = showName && showByline ? h * GAP_NAME_BYLINE * scale : 0;
       const bylineW = w * BYLINE_FRACTION * scale;
       const bylineH = !showByline ? 0 : byline ? (bylineW * byline.height) / byline.width : BYLINE_ROW_PX * scale;
       const stackH = headH + gapHead + nameH + gapByline + bylineH;
-      // Dead centre: the stack's ink bbox straddles h/2, like any participant's
-      // avatar. `stackH` is a sum of INK heights (every render is ink-tight),
-      // so this centres the ink and not some padded box around it.
+      // `stackH` sums ink heights, so this centres the ink.
       let y = (h - stackH) / 2;
 
       if (headImg) {
@@ -1001,25 +593,18 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
       }
       c.textBaseline = "middle";
       if (!showName) {
-        /* no name row on this tile, draw nothing */
       } else if (name) {
         c.drawImage(name, (w - nameW) / 2, y, nameW, nameH);
       } else {
         const row = nameRowBitmap();
         if (row) {
-          // The pre-rendered name row: same band position and centring as the
-          // direct text, but scaled as a bitmap — no whole-pixel font steps.
-          // The glyph padding maps back OFF the tile (k scales raster → tile),
-          // so the px-tall band lands exactly on the unpadded row's box.
+          // The padding is mapped back off the tile (k scales raster to tile), so the band lands where the direct text
+          // would.
           const k = nameH / row.px;
           const rowW = row.bmp.width * k;
           c.drawImage(row.bmp, (w - rowW) / 2, y - row.pad * k, rowW, row.bmp.height * k);
         } else {
-          // No offscreen canvas to pre-render into (jsdom): the direct text
-          // degrade. Canvas has no webfonts and Montserrat is the lockup face,
-          // so a name that never decoded degrades to the product name in the
-          // UI register. Text ink = den ink dark #F3EEE2 → rgb(243,238,226)
-          // (--brand-den-ink-dark).
+          // No offscreen canvas (jsdom): draw the text directly, in --brand-den-ink-dark.
           c.fillStyle = "#F3EEE2";
           c.font = "600 " + Math.round(nameH) + "px " + DISPLAY_STACK;
           c.fillText(opts.wordmark, w / 2, y + nameH / 2);
@@ -1027,28 +612,18 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
       }
       y += nameH + gapByline;
       if (!opts.byline) {
-        /* attribution turned off for this install — draw nothing */
       } else if (byline && opts.byline === "by Codefox") {
-        // The shipped render says "by Codefox" in the type it has to be set in;
-        // it may only be used when that is still what this install attributes.
+        // The shipped render says "by Codefox", so use it only when that is what this install attributes.
         c.drawImage(byline, (w - bylineW) / 2, y, bylineW, bylineH);
       } else {
         const row = bylineRowBitmap();
         if (row) {
-          // The pre-rendered byline: the same two-tone device, scaled as a
-          // bitmap like every other row, glyph padding mapped back off the
-          // tile exactly as the name row's.
           const k = bylineH / row.px;
           const rowW = row.bmp.width * k;
           c.drawImage(row.bmp, (w - rowW) / 2, y - row.pad * k, rowW, row.bmp.height * k);
         } else {
-          // No offscreen canvas to pre-render into (jsdom): the direct text
-          // degrade. Same compromise, on the device brand.md gates hardest:
-          // "by" in muted den ink (#9C9186, the styleguide's on-ink byline
-          // grey), "Codefox" at 600 in THE orange #E9843A (core.json
-          // machine.accent — the byline is its one sanctioned use). Drawn
-          // left-aligned because the two halves carry different colours;
-          // textAlign is restored for the status block.
+          // No offscreen canvas (jsdom): draw the text directly. Left-aligned because its two halves have different
+          // colours; textAlign is restored for the status block.
           const match = /^(by\s+)(.*)$/i.exec(opts.byline);
           const prefix = match ? match[1] : "";
           const attributed = match ? match[2] : opts.byline;
@@ -1059,9 +634,7 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
           const byW = c.measureText(prefix).width;
           c.font = "600 " + size + "px " + DISPLAY_STACK;
           const left = w / 2 - (byW + c.measureText(attributed).width) / 2;
-          // The orange is the one sanctioned device for OUR word; operator
-          // text takes the tile's own ink instead (same rule as the app's
-          // Byline).
+          // The orange is for our word only; an operator's text takes the tile's ink.
           c.fillStyle = attributed === "Codefox" ? "#E9843A" : "#F3EEE2";
           c.fillText(attributed, left + byW, mid);
           c.font = "400 " + size + "px " + DISPLAY_STACK;
@@ -1072,7 +645,6 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
       }
     };
 
-    /** One frame of a running beat. Everything here composites full-bleed. */
     const drawBeat = (c: CanvasRenderingContext2D, nowMs: number): void => {
       const w = opts.width;
       const h = opts.height;
@@ -1080,17 +652,14 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
       const el = nowMs - beat.t0;
 
       if (beat.mode === "hold") {
-        // The end card is a shipped-asset render — the only thing the tile is
-        // allowed to REST on. Not yet decoded, and the idle card stands in.
+        // The end card is the only thing the tile may rest on; until it decodes, the idle card stands in.
         if (card) c.drawImage(card, 0, 0, w, h);
         else drawIdle(c, nowMs);
         return;
       }
 
       if (beat.mode === "return" && !beat.reverse) {
-        // The designed crossfade: the live idle underneath, the end card
-        // dissolving off the top over FADE_MS, started at the phase where
-        // the baked card and the live pulse agree (msToGlowMatch).
+        // The end card dissolves off the live idle, started where the two look alike (msToGlowMatch).
         drawIdle(c, nowMs);
         if (card) {
           c.globalAlpha = clamp01(1 - el / FADE_MS);
@@ -1107,18 +676,15 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
       }
       const left = beat.clipMs - el;
       if (beat.mode === "morph") {
-        // Under the clip for its first 400 ms: the live idle, so the handover
-        // from the breathing card is a dissolve and not a cut. A clip with no
-        // frame yet (readyState < HAVE_CURRENT_DATA) keeps the idle underneath
-        // throughout — a slow decode must never black the tile out.
+        // The live idle stays under the clip's first 400 ms, and under a clip with no frame yet: a slow decode must
+        // never black the tile out.
         const fadeIn = el < BLEND_MS;
         if (fadeIn || v.readyState < 2) drawIdle(c, nowMs);
         else drawGround(c);
         c.globalAlpha = fadeIn ? clamp01(el / BLEND_MS) : 1;
         c.drawImage(v, 0, 0, w, h);
         c.globalAlpha = 1;
-        // Over the clip for its last 400 ms: the canon end card, so wherever
-        // the generated frames drifted, the beat lands on a shipped asset.
+        // Over the clip's last 400 ms, so the beat always lands on a shipped asset.
         if (card && left < BLEND_MS) {
           c.globalAlpha = clamp01((BLEND_MS - left) / BLEND_MS);
           c.drawImage(card, 0, 0, w, h);
@@ -1126,8 +692,7 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
         }
         return;
       }
-      // Reverse return — the mirror image: the end card underneath at the
-      // start, and the clip fading off the live idle at the end.
+      // The mirror image: the end card at the start, the live idle at the end.
       const fadeOut = left < BLEND_MS;
       if (fadeOut || v.readyState < 2) drawIdle(c, nowMs);
       else if (el < BLEND_MS && card) c.drawImage(card, 0, 0, w, h);
@@ -1139,19 +704,16 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
 
     const draw = (nowMs: number): void => {
       drawTicks = Math.min(Number.MAX_SAFE_INTEGER, drawTicks + 1);
-      // The first painted frame is the earliest proof the join is past the
-      // green room, and it is where the hero clip starts buffering (primeHero).
+      // The first painted frame is the earliest sign the join is past the green room.
       if (!primed) primeHero();
-      if (!ctx) return; // jsdom, or a context loss — captureStream still runs
+      if (!ctx) return; // No context (jsdom, or a loss): captureStream still runs.
       const c = ctx;
       const w = opts.width;
       const h = opts.height;
-      // Set here rather than per-branch: the status block below centres on it
-      // too, and the first frame of a session can be a beat frame.
+      // Set here, not per branch: the status block below centres on it too.
       c.textAlign = "center";
 
-      // Step first, THEN paint what the step left us in — the step is what
-      // ends a beat, and the frame it ends on is an idle frame.
+      // Step first, then paint: the step is what ends a beat, and the frame it ends on is an idle frame.
       if (beat.mode !== "idle") {
         try {
           stepBeat(nowMs);
@@ -1166,25 +728,20 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
         try {
           drawBeat(c, nowMs);
         } catch {
-          // Anything at all in the beat path (an undecodable frame, a dead
-          // element) ends the flourish and repaints the resting tile.
+          // Any failure in the beat path ends the beat and repaints the resting tile.
           c.globalAlpha = 1;
           failBeats();
           drawIdle(c, nowMs);
         }
       }
 
-      // The status block runs UNCONDITIONALLY, over whatever the frame was:
-      // "recording" is not a decoration that a flourish may hide.
+      // Always drawn, over whatever the frame was: nothing may hide "recording".
       c.textBaseline = "alphabetic";
       const rec = statusLine(nowMs);
       if (rec) {
-        // Font FIRST: the dot is positioned off measureText, which measures
-        // with whatever font is current — measuring before setting it placed
-        // the dot clipping into the "R".
+        // Font first: the dot is placed by measureText, which uses the current font.
         c.font = "500 20px " + BODY_STACK;
-        // Recording dot pulses on a ~1s cycle — semantic.danger #C0362C →
-        // rgb(192,54,44) (core.json; danger doubles as recording-red).
+        // semantic.danger #C0362C (core.json).
         c.fillStyle = "rgba(192,54,44," + (0.35 + 0.65 * (0.5 + 0.5 * Math.sin((nowMs / 1000) * 6))).toFixed(3) + ")";
         c.beginPath();
         c.arc(w / 2 - c.measureText(rec).width / 2 - 16, h - 58, 6, 0, Math.PI * 2);
@@ -1201,19 +758,9 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
       c.fillText(opts.helpHint, w / 2, h - 22);
     };
 
-    // ---- The idle frame rate -----------------------------------------------
-    // ONE timer at `fps`; each tick decides whether to paint. A busy tile
-    // paints every tick and restarts the count; a resting one paints every
-    // `idleStride`-th tick. Counted in ticks rather than compared timestamps,
-    // so the cadence is exact on any clock and a stride of 1 is the old loop.
-    //
-    // Busy is: a pending repaint (a new track, a row or face that landed, a
-    // recording change, a beat that died outside draw); recording (the REC
-    // clock and its dot are full-rate motion); and any beat or presentation,
-    // scheduled or running. Skipping can never delay the engine: a beat
-    // STARTS on its own timer (startBeat, off msToGlowMatch), and stepBeat
-    // runs only from draw while `beat.mode` is not idle, which is busy, so
-    // every one of its transitions lands on the same tick it always did.
+    // One timer at `fps`: a busy tile paints every tick, a resting one every `idleStride`-th. Busy is a pending
+    // repaint, recording, or any beat scheduled or running. Skipping never delays a beat: one starts on its own
+    // timer, and while it runs the tile is busy.
     const idleStride =
       typeof opts.idleFps === "number" && opts.idleFps > 0 && opts.idleFps < opts.fps
         ? Math.max(1, Math.round(opts.fps / opts.idleFps))
@@ -1224,29 +771,22 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
       if (!busy && ++idleTicks < idleStride) return;
       idleTicks = 0;
       draw(nowMs);
-      // Cleared AFTER the paint: anything draw() itself flags (a beat ending
-      // inside stepBeat) is already on the frame it just painted.
+      // After the paint: what draw() itself flags is already on this frame.
       repaint = false;
     };
 
     const ensureCanvas = (): HTMLCanvasElement => {
       if (canvas) return canvas;
       canvas = document.createElement("canvas");
-      // Teams' signed-in client asks for an EXACT 1280x720 camera and never
-      // sends a track that doesn't meet it (Acme: gUM "ok", no
-      // sender ever). The tile is laid out at opts.width x opts.height, so it
-      // is drawn at that size and rasterised `pixelScale` times larger.
+      // Teams' signed-in client asks for exactly 1280x720 and never sends a track that does not match, so the tile
+      // is laid out at opts.width x opts.height and rasterised `pixelScale` times larger.
       const k = pixelScale;
       canvas.width = opts.width * k;
       canvas.height = opts.height * k;
       ctx = canvas.getContext("2d");
       if (ctx && k !== 1) ctx.scale(k, k);
-      // The tile's own faces register HERE — the first video request, which is
-      // also what the early return above makes happen exactly once (see
-      // registerTileFaces for why not at install).
       registerTileFaces();
-      // A row that never decodes must not blank the identity zone — its slot
-      // stays null and drawIdle falls through to that row's own degrade.
+      // A row that never decodes stays null, and drawIdle draws that row's fallback.
       const loadRow = (url: string | null, set: (img: HTMLImageElement | null) => void): void => {
         if (!url) return;
         const img = new Image();
@@ -1273,38 +813,29 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
         try {
           for (let i = 0; i < beats.length; i++) {
             const b = beats[i];
-            // ASSIGNED by index, not pushed: the library owns slots 0…N-1 of the
-            // shared space for the life of the page, so a presentation
-            // registered before the first getUserMedia (which is where this
-            // runs) cannot displace one. See `shows`.
             clips[i] = makeClip(b.clipUrl, failBeats);
             backs[i] = b.reverseClipUrl ? makeClip(b.reverseClipUrl, failBeats) : null;
             cards[i] = null;
             const card = new Image();
-            card.crossOrigin = "anonymous"; // same contract as the clips, same reason
+            card.crossOrigin = "anonymous"; // As the clips: set before .src.
             card.onload = () => {
               cards[i] = card;
             };
-            // No canon end card means no legal resting frame for the beat.
+            // No end card means the beat has nothing it may rest on.
             card.onerror = failBeats;
             card.src = b.endCardUrl;
           }
         } catch {
-          // No <video> in this page (or event wiring refused): beats off, and
-          // the camera path below is untouched.
           failBeats();
         }
         if (opts.stingEverySec > 0) {
           setInterval(() => {
-            // Returns false (and does nothing) while a beat is running: a
-            // missed sting is dropped, never queued behind the current one.
+            // A sting missed because a beat is running is dropped, never queued.
             fireBeat("sting");
           }, opts.stingEverySec * 1000);
         }
       }
-      // setInterval, NOT requestAnimationFrame: caps the cost at `fps` exactly,
-      // and exists in jsdom (rAF doesn't without pretendToBeVisual). Whether a
-      // tick actually paints is onTick's call.
+      // setInterval, not requestAnimationFrame: it caps the cost at `fps`, and jsdom has no rAF.
       setInterval(() => onTick(Date.now()), Math.max(16, Math.floor(1000 / opts.fps)));
       return canvas;
     };
@@ -1325,15 +856,12 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
       return includesSynthetic(constrained.ideal);
     };
 
-    // Every platform, Meet included: a client that checks the track against
-    // the camera it picked from enumerateDevices(), or re-applies that id,
-    // otherwise sees a different device (or an OverconstrainedError) and
-    // treats the camera as failed, so the bot joined Meet with it off.
+    // On every platform: a client that checks the track against the camera it picked, or applies that id again,
+    // otherwise treats the camera as failed.
     const alignSyntheticTrackIdentity = (track: MediaStreamTrack): void => {
       if (syntheticTracks.has(track)) return;
       syntheticTracks.add(track);
-      // Best effort: a track missing any of these keeps its native identity
-      // rather than costing the bot its camera.
+      // A track missing any of these keeps its native identity rather than cost the bot its camera.
       if (
         typeof track.applyConstraints !== "function" ||
         typeof track.getSettings !== "function" ||
@@ -1363,12 +891,9 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
       const nativeGetCapabilities = track.getCapabilities.bind(track);
       const nativeClone = track.clone.bind(track);
 
-      // Chromium gives canvas-capture tracks its own opaque source id. Teams
-      // later reapplies the id it selected from enumerateDevices(), and the
-      // native track correctly rejects that mismatch as overconstrained. This
-      // track is the advertised synthetic source, so expose that same identity
-      // and remove only its redundant post-selection constraint. Every other
-      // constraint still goes through Chromium unchanged.
+      // Chromium gives a canvas track its own source id, and a client that applies its chosen id again is refused as
+      // overconstrained. So expose the advertised id and drop only that one constraint; the rest still go through
+      // Chromium.
       Object.defineProperties(track, {
         applyConstraints: {
           configurable: true,
@@ -1445,14 +970,11 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
       return stream;
     };
 
-    // A FRESH stream per request, never cached: Meet stops its green-room
-    // preview track before joining, and a stopped MediaStreamTrack is
-    // permanently `ended` — a cached stream would serve that dead track to
-    // every later request and the tile would go black exactly at join.
+    // A new stream per request, never cached: Meet stops its preview track before joining, and a stopped track is
+    // ended for good, so a cached one would go black at the join.
     const cameraStream = (): MediaStream => {
       const stream = ensureCanvas().captureStream(opts.fps);
-      // A fresh track carries no frame until the canvas is next painted, so a
-      // resting tile must not make it wait a stride for its first one.
+      // A new track carries no frame until the canvas is painted.
       repaint = true;
       const tracks = stream.getVideoTracks();
       for (let i = 0; i < tracks.length; i++) {
@@ -1470,8 +992,8 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
       return alignSyntheticStream(stream);
     };
 
-    // A silent stand-in for a microphone the box does not have. Never throws:
-    // if the audio context is unavailable the stream is simply video-only.
+    // A silent stand-in for a microphone the box does not have. Never throws: without an audio context the stream
+    // is video only.
     const silentAudioTracks = (): MediaStreamTrack[] => {
       try {
         const Ctx =
@@ -1489,8 +1011,7 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
     const tracedGetUserMedia = async (
       c?: MediaStreamConstraints,
     ): Promise<MediaStream> => {
-      // Audio-only requests are entirely the real gUM's business — success,
-      // failure, and error types all pass through untouched.
+      // Audio-only requests belong to the real gUM, errors included.
       if (!c || !c.video) return realGum(c);
       videoRequests = Math.min(Number.MAX_SAFE_INTEGER, videoRequests + 1);
       let video: MediaStreamTrack[] = [];
@@ -1498,14 +1019,9 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
         video = cameraStream().getVideoTracks();
       } catch {
         videoFailures = Math.min(Number.MAX_SAFE_INTEGER, videoFailures + 1);
-        // The canvas path broke. NEVER fall back to the real getUserMedia for
-        // video — on a box with a physical webcam (local or self-hosted runs)
-        // that would broadcast the actual camera into the meeting. Rejecting
-        // like a missing camera is the safe degrade: Meet shows the avatar
-        // tile and the join carries on. This also covers requests for our
-        // synthetic "codefox-camera" deviceId — they reject here as an
-        // ordinary camera failure instead of reaching the real gUM as an
-        // unsatisfiable constraint (OverconstrainedError).
+        // Never fall back to the real getUserMedia for video: on a box with a webcam that would broadcast it into the
+        // meeting. Rejecting like a missing camera gives the avatar tile and the join carries on. This also covers
+        // requests for our "codefox-camera" id.
         throw new DOMException("Codefox virtual camera unavailable", "NotFoundError");
       }
       if (!c.audio) {
@@ -1516,13 +1032,11 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
       try {
         audio = await realGum({ audio: c.audio });
       } catch {
-        // No microphone on the box: keep the camera. Every platform's client
-        // now asks for both in ONE request (Meet too), and
-        // failing the pair cost the bot its tile on every call.
+        // No microphone on the box: keep the camera. Clients ask for both in one request, and failing the pair would
+        // cost the tile.
         videoSuccesses = Math.min(Number.MAX_SAFE_INTEGER, videoSuccesses + 1);
-        // Meet judges the pair as one request: a stream that lacks the audio
-        // track it asked for reads as a failed device and drops the camera
-        // too, so hand back a silent track in the missing microphone's place.
+        // Meet judges the pair as one request and drops the camera when the audio track is missing, so give it a
+        // silent one.
         return alignSyntheticStream(
           new MediaStream([
             ...(opts.teamsCompatibility ? [] : silentAudioTracks()),
@@ -1550,8 +1064,7 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
       }
     };
     md.getUserMedia = virtualGetUserMedia;
-    // Meet may call MediaDevices.prototype.getUserMedia directly (captured or
-    // .call()ed), which an instance-only patch never sees: patch both.
+    // Meet may call the prototype's getUserMedia directly, which an instance patch never sees: patch both.
     try {
       const proto = Object.getPrototypeOf(md) as { getUserMedia?: unknown } | null;
       if (proto && typeof proto.getUserMedia === "function") {
@@ -1562,7 +1075,7 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
         });
       }
     } catch {
-      /* instance patch above still stands */
+      /* The instance patch above still stands. */
     }
 
     if (realEnumerate) {
@@ -1574,9 +1087,7 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
           groupId: syntheticGroupId,
           kind: "videoinput" as MediaDeviceKind,
           label: "Codefox Camera",
-          // Enumerated cameras are InputDeviceInfo, and Meet may probe
-          // capabilities while building its device picker — a missing method
-          // would throw inside MEET's code, where no fallback of ours runs.
+          // Meet may probe a camera's capabilities, and a missing method would throw inside Meet's own code.
           getCapabilities(): unknown {
             return {
               deviceId: syntheticDeviceId,
@@ -1598,7 +1109,6 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
     }
 
     if (opts.teamsCompatibility) {
-      // Where a video track does (or does not) reach a sender.
       try {
         const pcProto = RTCPeerConnection.prototype as unknown as Record<string, unknown>;
         const hook = (
@@ -1681,7 +1191,7 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
         try {
           root[name] = ProxyConstructor;
         } catch {
-          /* the other constructor name may still be writable */
+          /* The other constructor name may still be writable. */
         }
       }
     }
@@ -1743,7 +1253,6 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
           drawTicks,
         };
       },
-      /** The trace plus every live connection's transceivers, as text. */
       deepDiagnostics(): unknown {
         const pcs: unknown[] = [];
         for (const pc of peerConnections) {
@@ -1849,32 +1358,23 @@ export function setupVirtualCamera(opts: CameraPageOpts): void {
         if (typeof next.recording === "boolean" && next.recording !== state.recording) {
           state.recording = next.recording;
           state.recStartedAt = next.recording ? Date.now() : 0;
-          repaint = true; // the status block changed words; show it now
+          repaint = true; // The status words changed: show them now.
         }
       },
       statusLine,
       beat: fireBeat,
-      register: registerShow,
-      present: presentShow,
     };
   } catch {
-    // Injection is best-effort: any throw leaves the page exactly as it was.
+    // Injection is best effort: a throw leaves the page as it was.
   }
 }
 
 /**
- * The init-script SOURCE, built by serializing the page function ourselves.
- *
- * Not `addInitScript(fn, arg)`: the prod runtime is tsx, whose esbuild
- * transform (keepNames) wraps inner named functions in `__name(...)` helper
- * calls that live in MODULE scope — exactly what `fn.toString()` serialization
- * drops. Inside the page that's a ReferenceError which the function's own
- * catch swallows, i.e. the feature silently no-ops in production while every
- * unit test (no tsx transform) passes. The prelude shims `__name` so the
- * serialized source is self-contained under any transform, and the unit tests
- * eval THIS string — the real injection path — not the function object.
+ * Not `addInitScript(fn, arg)`: tsx's esbuild wraps inner functions in a module-scope `__name(...)`, which
+ * fn.toString() drops, so in production the page would throw a ReferenceError that the function's own catch
+ * hides. The prelude shims `__name`. The unit tests eval this string, not the function.
  */
-export function cameraInitScript(opts: CameraPageOpts): string {
+function cameraInitScript(opts: CameraPageOpts): string {
   return `(() => {
   var __name = (fn) => fn; // esbuild keepNames shim: unused when not transformed
   (${setupVirtualCamera.toString()})(${JSON.stringify(opts)});
@@ -1882,13 +1382,9 @@ export function cameraInitScript(opts: CameraPageOpts): string {
 }
 
 /**
- * Ground truth from the page itself: is the virtual camera live in THIS page?
- * The Meet green room checks this before clicking "Turn on camera" — with no
- * init script running, the camera toggle would drive the REAL getUserMedia,
- * and a box with a physical webcam would broadcast it. Per-page by
- * construction (no shared flag to race across concurrent meetings), and it
- * proves the script actually EXECUTED, not merely that addInitScript
- * registered it. False on any failure — the camera then stays off.
+ * Asked before clicking "Turn on camera": without the patch the toggle would drive the real camera, and a box
+ * with a webcam would broadcast it. It proves the script ran in this page. False on any failure, and the
+ * camera stays off.
  */
 export async function pageHasVirtualCamera(page: Page): Promise<boolean> {
   return page
@@ -1904,7 +1400,6 @@ export async function pageHasVirtualCamera(page: Page): Promise<boolean> {
     .catch(() => false);
 }
 
-/** Numeric/boolean-only virtual-camera health for controlled live diagnostics. */
 export async function readVirtualCameraDiagnostics(
   page: Page,
 ): Promise<VirtualCameraDiagnostics | null> {
@@ -1920,7 +1415,6 @@ export async function readVirtualCameraDiagnostics(
     .catch(() => null);
 }
 
-/** The camera's event trace and transceivers, for a camera that won't publish. */
 export async function readVirtualCameraDeepDiagnostics(page: Page): Promise<unknown> {
   return page
     .evaluate(() => {
@@ -1932,7 +1426,6 @@ export async function readVirtualCameraDeepDiagnostics(page: Page): Promise<unkn
     .catch(() => null);
 }
 
-/** Numeric-only sender/encoder health from the Teams camera page. */
 export async function readVirtualCameraSenderDiagnostics(
   page: Page,
 ): Promise<VirtualCameraSenderDiagnostics | null> {
@@ -1951,39 +1444,23 @@ export async function readVirtualCameraSenderDiagnostics(
 }
 
 /**
- * The manifest is a declaration rather than a filename convention because the
- * library is not uniform: the liveness beat rests on the ARCTIC card (it never
- * becomes Codefox) and holds for 0 ms, and only some clips may be played
- * backwards — facts about a clip that its name cannot carry. Its name, the
- * names it may point at, and how those are served all live in beatAssets.ts,
- * so what the installer INJECTS and what the service ANSWERS cannot drift.
+ * A manifest rather than a filename convention: which card a clip rests on, how long, and whether it may play
+ * backwards are facts its name cannot carry. Names and types live in beatAssets.ts, so what is injected and
+ * what is served cannot drift.
  */
-/** Every field a manifest entry may carry — anything else is a schema mismatch. */
+/** Anything else is a schema mismatch. */
 const BEAT_FIELDS = new Set(["clip", "reverse", "endCard", "holdMs", "hero"]);
 
-/** A JSON object, as opposed to null, an array or a primitive. */
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
 /**
- * The motion library, read from `beats.json` in the beats dir. Each entry
- * declares its own clip, optional reverse leg, the shipped card it rests on,
- * how long it holds there, and whether it is the join beat:
- *
- *   { "beats": [ { "clip": "walk-in.webm", "endCard": "codefox-card.png",
- *                  "holdMs": 2000, "hero": true },
- *                { "clip": "particle-morph.webm",
- *                  "reverse": "particle-morph-reverse.webm", … } ] }
- *
- * The manifest is DATA, so it is validated like input from outside: anything
- * unreadable, unparseable or not of that shape → `[]`, and a single bad entry
- * is dropped (loudly) rather than taken on trust or allowed to throw. `[]` is
- * the engine's "beats off" — a tile identical to the one before beats existed.
- *
- * `origin` is where a Meet page fetches the assets from (config.selfOrigin).
- * Teams instead gets the same files as MIME-correct data URLs so its meeting
- * page never makes a loopback media request.
+ * { "beats": [ { "clip": "walk-in.webm", "endCard": "codefox-card.png", "holdMs": 2000, "hero": true },
+ * { "clip": "particle-morph.webm", "reverse": "particle-morph-reverse.webm", … } ] }
+ * Checked like outside input: an unreadable manifest gives `[]` (beats off), and one bad entry is dropped and
+ * logged. `origin` is config.selfOrigin for Meet; Teams gets the files as data URLs, so its page makes no
+ * loopback request.
  */
 function buildCameraBeats(
   beatsDir: string,
@@ -1995,8 +1472,7 @@ function buildCameraBeats(
   try {
     raw = readFileSync(join(beatsDir, BEAT_MANIFEST), "utf8");
   } catch {
-    // No dir at all is the normal state of a checkout without the clips; a
-    // beats dir with no manifest in it is a shipping mistake worth saying.
+    // No dir is normal in a checkout without the clips; a dir with no manifest is a shipping mistake.
     if (existsSync(beatsDir)) {
       console.warn(`[camera] no readable ${BEAT_MANIFEST} in ${beatsDir}: beats off, idle tile only`);
     }
@@ -2016,17 +1492,13 @@ function buildCameraBeats(
     console.warn(`[camera] ${BEAT_MANIFEST} has no "beats" array: beats off, idle tile only`);
     return [];
   }
-  // A name is only ever a basename with the right extension: the service
-  // serves nothing else, so a manifest that asks for anything else is asking
-  // for a URL that would 404 mid-morph.
+  // A basename with a known extension: the service serves nothing else.
   const isName = (v: unknown, exts: readonly string[]): v is string =>
     typeof v === "string" && BEAT_ASSET_NAME.test(v) && exts.includes(extOf(v));
-  // Playable means a real, non-empty FILE — a directory called `x.mp4`, a
-  // dangling symlink or a 0-byte placeholder would become a beat whose URL 404s
-  // mid-morph, which is the same hole the end-card check below closes.
+  // A real, non-empty file: a directory, a dangling symlink or a placeholder would 404 mid-morph.
   const playable = (n: string): boolean => {
     try {
-      const st = statSync(join(beatsDir, n)); // follows symlinks: a dangling one throws
+      const st = statSync(join(beatsDir, n)); // Follows symlinks: a dangling one throws.
       return st.isFile() && st.size > 0;
     } catch {
       return false;
@@ -2041,9 +1513,7 @@ function buildCameraBeats(
   const beats: CameraBeat[] = [];
   for (let i = 0; i < doc.beats.length; i++) {
     const e: unknown = doc.beats[i];
-    // Dropping one entry keeps the rest of the library alive; the alternative —
-    // guessing at what a malformed entry meant — is how a beat ends up resting
-    // on the wrong card in front of a meeting.
+    // Drop the entry rather than guess what it meant.
     const drop = (why: string): void => {
       console.warn(`[camera] ${BEAT_MANIFEST} beat ${i} dropped: ${why}`);
     };
@@ -2053,8 +1523,7 @@ function buildCameraBeats(
     }
     const unknownFields = Object.keys(e).filter((k) => !BEAT_FIELDS.has(k));
     if (unknownFields.length > 0) {
-      // A field this build doesn't know is a manifest written against a
-      // different schema — the entry may well mean something we'd ignore.
+      // Written against another schema: it may mean something we would ignore.
       drop(`unknown field(s): ${unknownFields.join(", ")}`);
       continue;
     }
@@ -2066,9 +1535,7 @@ function buildCameraBeats(
       drop(`clip ${e.clip} is not a readable, non-empty file in ${beatsDir}`);
       continue;
     }
-    // A beat with no shipped card has no legal resting frame (DESIGN.md's motion
-    // ruling), and the page would fail-closed on the decode error anyway — so
-    // don't start one. Better a plain tile than a flourish that dies mid-morph.
+    // A beat with no shipped card has nothing it may rest on.
     if (!isName(e.endCard, [BEAT_CARD_EXT])) {
       drop(`endCard ${JSON.stringify(e.endCard)} is not a plain .png filename`);
       continue;
@@ -2085,12 +1552,8 @@ function buildCameraBeats(
       drop(`hero ${JSON.stringify(e.hero)} is not a boolean`);
       continue;
     }
-    // The reverse leg is the one field whose loss costs nothing structural: the
-    // designed crossfade is every beat's legal return path, so an unusable one
-    // degrades to it rather than taking the clip down with it. Injecting the
-    // URL anyway would be the harmful option — a <video> that 404s (or that a
-    // service worker answers with something else) fires `error`, and the
-    // engine's fail-closed disables beats wholesale.
+    // An unusable reverse leg falls back to the crossfade. Injecting its URL anyway would fire `error` and turn
+    // off every beat.
     let reverse: string | undefined;
     if (e.reverse !== undefined) {
       if (isName(e.reverse, BEAT_CLIP_EXTS) && playable(e.reverse)) reverse = e.reverse;
@@ -2103,8 +1566,6 @@ function buildCameraBeats(
     }
     let hero = e.hero === true;
     if (hero && beats.some((b) => b.hero)) {
-      // The engine takes the FIRST hero, so a second one is dead weight; say so
-      // and inject what will actually happen rather than what was written.
       console.warn(`[camera] ${BEAT_MANIFEST} declares more than one hero: ${e.clip} demoted`);
       hero = false;
     }
@@ -2117,45 +1578,23 @@ function buildCameraBeats(
     });
   }
   if (beats.length === 0) return [];
-  // Both halves of the library are load-bearing, and a half-library is a
-  // shipping mistake the engine can only paper over — say so at install time,
-  // where the manifest is still in hand.
   if (!beats.some((b) => b.hero)) {
-    // The join push will ask for a hero and be declined: the tile simply never
-    // performs its one scripted moment.
     const manifestPath = join(beatsDir, BEAT_MANIFEST);
     console.warn(`[camera] no hero beat in ${manifestPath}: the join beat has nothing to play`);
   } else if (beats.length === 1) {
-    // The engine falls back to replaying the hero rather than going silent, but
-    // the intent is rotation — a sting that is always the join beat is a bug in
-    // what was shipped, not in the engine.
+    // The engine replays the hero rather than go silent.
     console.warn("[camera] only a hero beat is present: every sting will replay the join beat");
   }
   return beats;
 }
 
-/**
- * Budget for the reachability probe below. Loopback, one HEAD, in the same
- * process that answers it — a second is already an eternity, and a join must
- * not wait on a cosmetic tile.
- */
+/** Loopback and in the same process; a join must not wait on the tile. */
 const BEAT_PROBE_TIMEOUT_MS = 2000;
 
 /**
- * Before injecting URLs the page will trust, ASK FOR ONE.
- *
- * The whole failure mode this file was rewritten for is a beat asset that does
- * not arrive: the page's only response is to fail closed, and a fail-closed
- * tile is indistinguishable from a healthy one, so production stayed dead for
- * days behind a perfect idle card. The serving path is now ours end to end
- * (Fastify, this process, this container), which makes it cheap to check
- * rather than assume — and a wrong `BOT_SELF_ORIGIN` is exactly the kind of
- * deploy mistake nothing else here would catch.
- *
- * Checks the two things that are new and therefore unproven: that the origin
- * resolves to something serving our route at all, and that it answers with the
- * CORS header the canvas depends on. Never throws; false means "don't inject",
- * and the caller says so loudly.
+ * The page's only answer to a missing asset is to fail closed, and that looks like a healthy tile. So ask for
+ * one here: does the origin serve our route, and with the CORS header the canvas needs? Never throws; false
+ * means do not inject.
  */
 async function beatAssetsReachable(url: string): Promise<boolean> {
   const why = (reason: string): false => {
@@ -2163,12 +1602,10 @@ async function beatAssetsReachable(url: string): Promise<boolean> {
     return false;
   };
   try {
-    // headers only: the route runs, the body doesn't cross.
+    // HEAD: the body does not cross.
     const req = fetch(url, { method: "HEAD" });
-    // Bounded by a race rather than an AbortSignal — the loser is a fetch we
-    // simply stop waiting for, and one that later rejects must not surface as
-    // an unhandled rejection. (A misrouted origin can otherwise hang on
-    // connect() for Node's ~2 minutes, with a join waiting on a cosmetic tile.)
+    // A race, not an AbortSignal: a wrong origin can hang on connect() for about 2 minutes. The losing fetch must
+    // not surface as an unhandled rejection.
     req.catch(() => {});
     const res = await Promise.race([
       req,
@@ -2177,12 +1614,11 @@ async function beatAssetsReachable(url: string): Promise<boolean> {
           () => reject(new Error(`no answer in ${BEAT_PROBE_TIMEOUT_MS} ms`)),
           BEAT_PROBE_TIMEOUT_MS
         );
-        t.unref?.(); // a probe timer may never hold the process open
+        t.unref?.(); // A probe timer must never hold the process open.
       }),
     ]);
     if (!res.ok) return why(`HTTP ${res.status}`);
-    // Without this header the <video> (crossOrigin="anonymous") fails to load
-    // rather than tainting the canvas — beats off, camera intact, but silent.
+    // Without this header the <video> fails to load: beats off, camera intact.
     if (!res.headers.get("access-control-allow-origin")) {
       return why("no access-control-allow-origin: a CORS-anonymous <video> would refuse it");
     }
@@ -2193,28 +1629,10 @@ async function beatAssetsReachable(url: string): Promise<boolean> {
 }
 
 /**
- * Node side: register the page script on the context before the MEETING page
- * exists (the persistent context's initial about:blank tab never navigates to
- * Meet), so the meeting page's very first device probe already sees the canvas
- * camera. Never throws — a failure here means the bot joins with the avatar
- * tile, which is exactly yesterday's behaviour.
- *
- * `tileDir` is where scripts/render-tile-cards.mjs writes: the participant
- * stack's three renders, and the endpoint cards the beats rest on. `beatsDir`
- * is optional and additive: without it (or with nothing usable in it) the tile
- * is byte-for-byte the one that shipped before beats existed.
- *
- * On Meet, `assetOrigin` is where THE BROWSER can reach this service
- * (config.selfOrigin — loopback, because Chromium runs beside this process).
- * Teams is the exception: its meeting page blocks that loopback media before a
- * request is made, so its small shipped library is inlined into the page init
- * script. Registering a Playwright route here would still be the Meet bug that
- * was: Meet's service worker gets those requests first.
- *
- * `idleFps` is the resting tile's paint rate (CameraPageOpts.idleFps).
- * Undefined leaves it out of the opts entirely (JSON.stringify drops the key),
- * so the page paints every tick, which is the tile's behaviour before this
- * existed. The page function itself is the same on every platform.
+ * Registers the script before the meeting page exists, so its first device probe sees the canvas camera. Never
+ * throws: on failure the bot joins with the avatar tile.
+ * `assetOrigin` is where the browser reaches this service; Teams blocks loopback media, so its clips are
+ * inlined. Never a Playwright route: Meet's service worker gets those requests first.
  */
 export async function installVirtualCamera(
   context: BrowserContext,
@@ -2223,35 +1641,22 @@ export async function installVirtualCamera(
   beatsDir?: string,
   assetOrigin: string = config.selfOrigin,
   teamsCompatibility = false,
-  presentation = false,
   tenant?: { image?: string | null; name?: string | null; product?: string | null; byline?: string },
   idleFps?: number,
 ): Promise<void> {
   try {
     /**
-     * A tenant's own art replaces the shipped participant stack — its picture
-     * where the fox head goes, its notetaker name as live text where the
-     * ARCTIC MEET render goes.
-     *
-     * Either half is enough to make the tile theirs — a rename with no
-     * picture still may not sit under an ARCTIC MEET render — and the caller
-     * decides what counts as a rename (worker/real.ts compares the dispatched
-     * name against this box's own BOT_NAME), so an install that renamed itself
-     * through env is not mistaken for a tenant.
-     *
-     * Tenant branding also turns the MOTION off, and that is the point rather
-     * than a limitation: every beat morphs the idle lockup into a shipped
-     * Arctic end card, so playing one here would flash our brand into their
-     * customer's call. A tenant tile is a still tile until there is art to
-     * morph it with.
+     * A tenant's art replaces the shipped stack: its picture for the head, its name as text for the ARCTIC MEET
+     * render. Either is enough. The caller decides what counts as a rename (worker/real.ts), so an install renamed
+     * through env is not taken for a tenant.
+     * It also turns motion off: every beat lands on an Arctic card, which would put our brand in a customer's
+     * call.
      */
     const tenantArt = tenant?.image || null;
     const tenantName = tenant?.name || null;
     const tenantProduct = tenant?.product || null;
     const tenantBranded = !!(tenantArt || tenantName || tenantProduct);
-    // The stack's renders and the endpoint cards share assets/tile, the clips
-    // sit in a subdirectory of it — one service route serves both, from those
-    // two dirs only (server.ts registers it over the same config values).
+    // One service route serves both dirs (server.ts).
     const cardsDir = tileDir || dirname(beatsDir ?? "");
     const inlineBeatAssets = teamsCompatibility;
     let beats: CameraBeat[] = [];
@@ -2264,9 +1669,7 @@ export async function installVirtualCamera(
           inlineBeatAssets,
         );
       } catch (err) {
-        // A malformed origin (Meet) or an unreadable inline asset (the guest
-        // platforms) makes the library unusable. Keep the camera, drop only
-        // its flourish.
+        // A malformed origin or an unreadable inline asset: keep the camera, drop the beats.
         beats = [];
         const source = inlineBeatAssets
           ? "inline beat library"
@@ -2276,7 +1679,7 @@ export async function installVirtualCamera(
           err instanceof Error ? err.message : err
         );
       }
-      // …and the origin parsing is not the same as the origin ANSWERING.
+      // A valid origin may still not answer.
       if (
         !inlineBeatAssets &&
         beats.length > 0 &&
@@ -2285,63 +1688,40 @@ export async function installVirtualCamera(
         beats = [];
       }
     }
-    // The stack's three renders, by CONVENTION over the tile dir — the names
-    // scripts/render-tile-cards.mjs writes. Unset (or unreadable) → null, and
-    // that row degrades on its own inside the page.
+    // The names scripts/render-tile-cards.mjs writes. Null when unreadable, and that row degrades by itself.
     const tileAsset = (file: string): string | null =>
       tileDir ? loadLogoDataUrl(join(tileDir, file)) : null;
-    // The tile's two faces, by the same convention under fonts/ — they ride in
-    // the opts as base64 so the page can build BufferSource FontFaces (see
-    // loadFontB64). Absent files → null, and the tile draws in its fallback
-    // stack.
+    // Null when absent: the fallback stack draws.
     const tileFont = (file: string): string | null =>
       tileDir ? loadFontB64(join(tileDir, "fonts", file)) : null;
     const tileName = tenantProduct || tenantName || BRAND_NAME;
     const opts: CameraPageOpts = {
       logoDataUrl: tenantArt ?? loadLogoDataUrl(logoPath),
       headDataUrl: tenantArt ?? tileAsset("head-arctic.png"),
-      // Null when the name row must fall through to canvas TEXT — the shipped
-      // render says ARCTIC MEET, the one thing a renamed notetaker must not
-      // show. True for a tenant tile AND for an env white-label that brought no
-      // tile art of its own (useShippedWordmark).
+      // Null when the name must be drawn as text: the shipped render says ARCTIC MEET, which a renamed notetaker
+      // must not show.
       wordmarkDataUrl:
         tenantBranded || !useShippedWordmark(BRAND_NAME, tileDir)
           ? null
           : tileAsset("wordmark-arctic-meet.png"),
       bylineDataUrl: tileAsset("byline-by-codefox.png"),
-      // The user-visible product name — every participant reads this off the
-      // tile, so it follows the install's brand like the chat text does. A
-      // renamed install shows THIS as canvas text (the wordmark render above is
-      // suppressed); the head render stays shipped until its own art is mounted.
-      //
-      // A tenant's picture is their logo, and logos carry the name: under it a
-      // name row and a byline only say the same word again (the Acme tile read
-      // ACME MEET / Acme meet / Acme). The platform already labels the tile with
-      // the bot's name, so a tenant picture stands alone.
+      // Every participant reads this. Under a tenant's picture, which is their logo, a name and byline would only
+      // repeat it, so the picture stands alone.
       wordmark: tenantArt ? "" : tileName,
       byline: tenantArt ? "" : tileByline(tenant?.byline ?? BRAND_BYLINE, tileName),
       displayFontB64: tileFont("Sora-latin.ttf"),
       bodyFontB64: tileFont("SourceSans3-latin.ttf"),
-      // The tenant's own handle when it renamed its workspace, matching the
-      // greeting and the help table (handleForBrand).
+      // Must match the greeting and the help table (handleForBrand).
       helpHint: `"@${handleForBrand(tenantProduct ?? undefined)} help" in chat for commands`,
-      // A tenant tile's glow is a soft white, not Arctic's blue (den ink dark,
-      // #F3EEE2, at the same breathing alpha). Unset keeps the shipped tile.
+      // A soft white, not Arctic's blue.
       ...(tenantBranded ? { glowRgb: "243,238,226" } : {}),
       width: 640,
       height: 360,
       fps: 15,
-      // JSON.stringify drops an undefined key, so an unset rate is not in the
-      // injected opts at all and the page paints every tick, as before.
+      // JSON.stringify drops an undefined key, and the page then paints every tick.
       idleFps,
       beats,
-      // No library, no timer — the engine ignores it either way, but an opts
-      // blob that says 0 is the honest description of a beatless tile.
       stingEverySec: beats.length > 0 ? config.cameraStingSec : 0,
-      // Independent of the library on purpose: a distribution may want the
-      // operator-driven primitive with no shipped motion, or the shipped motion
-      // with no primitive. Default-off (config.cameraPresentationEnabled).
-      presentation,
       teamsCompatibility,
     };
     await context.addInitScript({ content: cameraInitScript(opts) });
@@ -2354,19 +1734,18 @@ export async function installVirtualCamera(
 }
 
 /**
- * The byline to draw under `name`, or "" when it would only repeat it: a
- * workspace named "Acme meet" attributed to "Acme" says Acme twice in two lines.
- * Compared on the attributed words, case-insensitively, with the "by " dropped.
+ * "" when it would only repeat the name: "Acme meet" by "Acme". Compared case-insensitively, without the "by
+ * ".
  */
-export function tileByline(byline: string, name: string): string {
+function tileByline(byline: string, name: string): string {
   const words = (s: string) => s.toLowerCase().split(/\s+/).filter(Boolean);
   const attributed = words(byline.replace(/^by\s+/i, ""));
   const named = new Set(words(name));
   return attributed.length > 0 && attributed.every((word) => named.has(word)) ? "" : byline;
 }
 
-/** Logo file → data: URL for in-page use; null (→ wordmark) when unreadable. */
-export function loadLogoDataUrl(path: string): string | null {
+/** Null when unreadable. */
+function loadLogoDataUrl(path: string): string | null {
   try {
     const mime = path.endsWith(".svg")
       ? "image/svg+xml"
@@ -2379,12 +1758,7 @@ export function loadLogoDataUrl(path: string): string | null {
   }
 }
 
-/**
- * Font file → base64, NO data: prefix — the page decodes the bytes itself and
- * builds a BufferSource FontFace (a url(data:) source would be a fetch, and
- * the meeting page's CSP can block fetches). Null when unreadable: the tile
- * then draws in its fallback stack.
- */
+/** No data: prefix: a url(data:) font is a fetch, which the meeting page's CSP can block. Null when unreadable. */
 function loadFontB64(path: string): string | null {
   try {
     return readFileSync(path).toString("base64");
@@ -2393,11 +1767,7 @@ function loadFontB64(path: string): string | null {
   }
 }
 
-/**
- * Push a state CHANGE to the tile (fire on transitions, not on a poll). Never
- * throws: the page may be mid-teardown, or the camera disabled entirely — the
- * tile is cosmetic and must never become the caller's problem.
- */
+/** On transitions, not on a poll. Never throws: the page may be mid-teardown. */
 export async function pushCameraState(page: Page, state: CameraState): Promise<void> {
   await page
     .evaluate((s) => {
@@ -2406,12 +1776,7 @@ export async function pushCameraState(page: Page, state: CameraState): Promise<v
     .catch(() => {});
 }
 
-/**
- * Ask the tile to play a beat. Advisory in every direction: the page decides
- * whether it can (no library, no canvas yet, one already running → it declines,
- * reported as `false`), and like pushCameraState this never throws — a flourish
- * must never become the caller's problem.
- */
+/** The page decides whether it can, and a decline is `false`. Never throws. */
 export async function pushCameraBeat(page: Page, kind: "join" | "sting"): Promise<boolean> {
   return page
     .evaluate(
@@ -2422,47 +1787,4 @@ export async function pushCameraBeat(page: Page, kind: "join" | "sting"): Promis
       kind,
     )
     .catch(() => false);
-}
-
-/**
- * Hand the tile a presentation to hold ready. Unlike the beat pushes this
- * REPORTS: registering is the moment the clip starts downloading, and a caller
- * that is about to promise an operator a working preview needs to know the page
- * took it. False for a page that refused it, has no camera shim, or is gone.
- */
-export async function pushCameraPresentation(
-  page: Page,
-  presentation: CameraPresentation,
-): Promise<boolean> {
-  return page
-    .evaluate((p) => {
-      const camera = (
-        window as unknown as { __cfxCamera?: { register?: (p: unknown) => boolean } }
-      ).__cfxCamera;
-      return camera?.register?.(p) === true;
-    }, presentation)
-    .catch(() => false);
-}
-
-/**
- * Ask the tile to play a registered presentation NOW.
- *
- * This is the one camera call whose result a human is waiting on, so it reports
- * the page's own answer verbatim rather than swallowing it. A page that cannot
- * be reached at all reads as `unavailable` — the same thing the page says when
- * it has no tile to present on, and the truthful answer either way: nothing is
- * about to appear in that meeting.
- */
-export async function pushCameraPresent(page: Page, id: string): Promise<CameraPresentResult> {
-  return page
-    .evaluate((k) => {
-      const camera = (
-        window as unknown as { __cfxCamera?: { present?: (k: string) => string } }
-      ).__cfxCamera;
-      return camera?.present?.(k) ?? "unavailable";
-    }, id)
-    .then((r) =>
-      r === "scheduled" || r === "busy" || r === "unknown" ? r : ("unavailable" as const),
-    )
-    .catch(() => "unavailable" as const);
 }

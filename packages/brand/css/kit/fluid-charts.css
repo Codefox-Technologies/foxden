@@ -13,8 +13,9 @@
   .fx-fchart-delta[data-direction="up"] { background: color-mix(in srgb, var(--fx-success) 12%, var(--fx-surface)); color: var(--fx-success); }
   .fx-fchart-delta[data-direction="down"] { background: color-mix(in srgb, var(--fx-danger) 12%, var(--fx-surface)); color: var(--fx-danger); }
 
-  /* Rows: a label and a figure over a rail. */
-  .fx-fchart-rows { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+  /* Rows: a label and a figure over a rail. The one column is as wide as the list's box, never as wide as its longest
+     label: an `auto` column grew to a long label's width and ran the bars out of a narrow card (a click map). */
+  .fx-fchart-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 0; padding: 0; list-style: none; }
   .fx-fchart-rows[data-spacing="loose"] { gap: 12px; }
   .fx-fchart-row-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 4px; font-size: var(--fx-text-ui); line-height: 1.5; }
   .fx-fchart-row-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: color-mix(in srgb, var(--fx-ink) 80%, transparent); }

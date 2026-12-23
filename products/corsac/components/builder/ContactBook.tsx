@@ -16,18 +16,7 @@ export interface Contact {
   email: string;
 }
 
-/**
- * The sender's address book (0014), standing open in the Signers pane.
- *
- * It was a five-row suggestion list hidden inside the add form, which meant
- * the one thing a returning sender wants — the person they sent to last week —
- * only existed once they had already started typing them in by hand. Out here
- * it is a click.
- *
- * Anyone already on the document is absent rather than disabled: they are
- * listed just above, and a greyed duplicate of a row already on screen reads
- * as a fault.
- */
+/** Anyone already on the document is left out, not disabled. */
 export default function ContactBook({
   contacts,
   onDocEmails,
@@ -36,12 +25,8 @@ export default function ContactBook({
   onForget,
 }: {
   contacts: Contact[];
-  /** Lowercased emails already on this document. */
   onDocEmails: Set<string>;
-  /** The hue this person wears on the builder's surface. */
   hueOf: (email: string) => PersonHue | undefined;
-  /** Add as a signer — the overwhelmingly common case; CC goes through the
-   *  add form, where the role is an explicit choice. */
   onAdd: (c: Contact) => Promise<void>;
   onForget: (id: string) => void;
 }) {
@@ -67,7 +52,6 @@ export default function ContactBook({
         <p className="fx-hint">Everyone you send to is saved here, so the next document takes one click.</p>
       ) : (
         <>
-          {/* A filter earns its line only once the list outgrows a glance. */}
           {available.length > 6 && (
             <SearchInput
               aria-label="Filter the address book"

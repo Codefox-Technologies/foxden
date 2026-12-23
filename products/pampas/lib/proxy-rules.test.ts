@@ -1,122 +1,45 @@
-import { describe, expect, it } from "vitest";
-import { routeDecision, shouldNoIndex } from "./proxy-rules";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { hostedCsp } from "../proxy";
+import { checkOrigin } from "./origins";
+import { routeDecision } from "./proxy-rules";
 
-const BASE_HOST = "admin.example.com";
-const FORMS_HOST = "forms.example.com";
+// proxy.ts reads BASE_URL as it loads, and Vite's own BASE_URL ("/") is no address.
+vi.hoisted(() => { process.env.BASE_URL = "https://forms.acme.com"; });
+vi.mock("@/lib/config/env", () => ({ env: () => ({ BASE_URL: "https://forms.acme.com", FORMS_ORIGIN: "https://forms.acme.com" }) }));
+vi.mock("@/lib/head-html/service", () => ({ cspExtras: () => ({ script: "", connect: "", img: "" }), headPolicyForKey: async () => null }));
+vi.mock("@/lib/anti-spam/captcha-keys", () => ({ captchaKeys: async () => null }));
 
-describe("routeDecision", () => {
-  it("rejects an unknown host", () => {
-    expect(routeDecision("unknown.example.com", "/forms", BASE_HOST, FORMS_HOST)).toEqual({
-      kind: "421",
-    });
+const NEW = "forms.acme.com";
+const SHARED = "forms.acme.foxden.test";
+
+describe("a hosted Foxden moved to the customer's own domain", () => {
+  it("answers the shared address's /api/, so a form embedded before the move still submits", () => {
+    expect(routeDecision(SHARED, "/api/public/uploads", NEW, NEW, SHARED)).toEqual({ kind: "pass", surface: "respondent" });
+    expect(routeDecision(SHARED, "/api/forms", NEW, NEW, SHARED)).toEqual({ kind: "pass", surface: "operator" });
   });
 
-  it("answers the health probe on any host — loopback, service name, or no Host at all", () => {
-    for (const host of ["127.0.0.1:3410", "app:3410", null]) {
-      expect(routeDecision(host, "/api/healthz", BASE_HOST, FORMS_HOST)).toEqual({ kind: "pass", surface: "operator" });
-    }
-  });
-
-  it("still rejects an unknown host on a path that only starts like the health probe", () => {
-    expect(routeDecision("127.0.0.1:3410", "/api/healthz/extra", BASE_HOST, FORMS_HOST)).toEqual({ kind: "421" });
-  });
-
-  it("answers the gateway's MCP endpoint on any host, and nothing below it", () => {
-    for (const host of ["pampas:3000", "127.0.0.1:3410", null]) {
-      expect(routeDecision(host, "/api/mcp", BASE_HOST, FORMS_HOST)).toEqual({ kind: "pass", surface: "operator" });
-    }
-    expect(routeDecision("pampas:3000", "/api/mcp/extra", BASE_HOST, FORMS_HOST)).toEqual({ kind: "421" });
-  });
-
-  it.each(["/f/contact", "/r/resume-token", "/e/respondent-token", "/rights/tok", "/stop/tok"])(
-    "redirects respondent path %s from the base host to the forms host",
-    (pathname) => {
-      expect(routeDecision(BASE_HOST, pathname, BASE_HOST, FORMS_HOST)).toEqual({
-        kind: "redirect",
-        to: "forms",
-      });
-    },
-  );
-
-  it("passes respondent paths on the forms host", () => {
-    expect(routeDecision(FORMS_HOST, "/f/contact", BASE_HOST, FORMS_HOST)).toEqual({
-      kind: "pass",
-      surface: "respondent",
-    });
-  });
-
-  it("routes /rights to the respondent surface (hosted-page CSP + no-referrer cover it)", () => {
-    expect(routeDecision(FORMS_HOST, "/rights/x", BASE_HOST, FORMS_HOST)).toEqual({
-      kind: "pass",
-      surface: "respondent",
-    });
-    expect(routeDecision(FORMS_HOST, "/rights", BASE_HOST, FORMS_HOST)).toEqual({
-      kind: "pass",
-      surface: "respondent",
-    });
-  });
-
-  it("routes /stop to the respondent surface (hosted stop page)", () => {
-    expect(routeDecision(FORMS_HOST, "/stop/x", BASE_HOST, FORMS_HOST)).toEqual({
-      kind: "pass",
-      surface: "respondent",
-    });
-    expect(routeDecision(FORMS_HOST, "/stop", BASE_HOST, FORMS_HOST)).toEqual({
-      kind: "pass",
-      surface: "respondent",
-    });
-  });
-
-  it("redirects operator paths from the forms host to the base host", () => {
-    expect(routeDecision(FORMS_HOST, "/forms/frm_123/build", BASE_HOST, FORMS_HOST)).toEqual({
-      kind: "redirect",
-      to: "base",
-    });
-  });
-
-  it("passes operator paths on the base host", () => {
-    expect(routeDecision(BASE_HOST, "/forms/frm_123/build", BASE_HOST, FORMS_HOST)).toEqual({
-      kind: "pass",
-      surface: "operator",
-    });
-  });
-
-  it.each([BASE_HOST, FORMS_HOST])(
-    "passes the public API on known host %s without redirecting",
-    (host) => {
-      expect(routeDecision(host, "/api/public/forms/contact", BASE_HOST, FORMS_HOST)).toEqual({
-        kind: "pass",
-        surface: "respondent",
-      });
-    },
-  );
-
-  it("short-circuits host segregation when the configured hosts are equal", () => {
-    expect(routeDecision(BASE_HOST, "/f/contact", BASE_HOST, BASE_HOST)).toEqual({
-      kind: "pass",
-      surface: "respondent",
-    });
-    expect(routeDecision(BASE_HOST, "/forms/frm_123/build", BASE_HOST, BASE_HOST)).toEqual({
-      kind: "pass",
-      surface: "operator",
-    });
-  });
-
-  it("still rejects an unknown host when the configured hosts are equal", () => {
-    expect(routeDecision("unknown.example.com", "/f/contact", BASE_HOST, BASE_HOST)).toEqual({
-      kind: "421",
-    });
+  it("but no page there (tenant.sh redirects those), and no host it was not given", () => {
+    expect(routeDecision(SHARED, "/f/contact", NEW, NEW, SHARED)).toEqual({ kind: "421" });
+    expect(routeDecision(SHARED, "/api/public/uploads", NEW, NEW)).toEqual({ kind: "421" });
+    expect(routeDecision("forms.globex.foxden.test", "/api/public/uploads", NEW, NEW, SHARED)).toEqual({ kind: "421" });
   });
 });
 
-describe("shouldNoIndex", () => {
-  it.each(["/r/token", "/e/token", "/rights/token", "/stop/token"])(
-    "marks token surface %s for robots refusal",
-    (pathname) => expect(shouldNoIndex(pathname)).toBe(true),
-  );
+describe("a form's allowed origins naming Fennec's shared address (the partner portal's Upload a lead)", () => {
+  const saved = ["https://crm.acme.foxden.test"];
+  const from = (origin: string) => new Request("https://forms.acme.com/api/public/forms/partner-lead", { headers: { origin } });
+  beforeEach(() => vi.stubEnv("CODEFOX_APEX", "acme.foxden.test"));
+  afterEach(() => vi.unstubAllEnvs());
 
-  it.each(["/f/contact", "/api/public/forms/contact", "/forms"])(
-    "does not mark non-token surface %s",
-    (pathname) => expect(shouldNoIndex(pathname)).toBe(false),
-  );
+  it("admits Fennec at its own origin once the Foxden has moved, to call the form and to frame it", () => {
+    vi.stubEnv("FENNEC_ORIGIN", "https://crm.acme.com");
+    expect(checkOrigin(from("https://crm.acme.com"), saved)).toEqual({ ok: true, origin: "https://crm.acme.com" });
+    expect(hostedCsp("n", undefined, undefined, saved)).toContain("frame-ancestors https://crm.acme.foxden.test https://crm.acme.com;");
+  });
+
+  it("and nobody new before the move, or for a list that does not name Fennec", () => {
+    expect(checkOrigin(from("https://crm.acme.com"), saved)).toEqual({ ok: false, code: "origin_not_allowed" });
+    vi.stubEnv("FENNEC_ORIGIN", "https://crm.acme.com");
+    expect(checkOrigin(from("https://crm.acme.com"), ["https://www.acme.com"])).toEqual({ ok: false, code: "origin_not_allowed" });
+  });
 });

@@ -40,9 +40,8 @@ function urlValues(value: string): string[] {
   const values: string[] = [];
   const normalised = decodeCssEscapes(value.replace(/\/\*[\s\S]*?\*\//g, ""));
   const start = /\burl\s*\(/gi;
-  let match: RegExpExecArray | null;
 
-  while ((match = start.exec(normalised)) !== null) {
+  while (start.exec(normalised) !== null) {
     let index = start.lastIndex;
     while (/\s/.test(normalised[index] ?? "")) index += 1;
     const quote = normalised[index] === '"' || normalised[index] === "'" ? normalised[index++] : undefined;

@@ -8,11 +8,6 @@ import {
   type KeyboardEvent,
 } from "react";
 
-// The search box with a suggestion menu under it, as behaviour: the combobox
-// ARIA, arrow keys that wrap, Enter to open, Escape that closes the menu then
-// clears the box then leaves it, and a click outside that closes. The inbox's
-// search and the knowledge register's search each carried this word for word;
-// what they show in the menu stays theirs.
 export function useSearchMenu({
   search,
   setSearch,

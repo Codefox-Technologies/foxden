@@ -1,0 +1,249 @@
+{
+  "people": {"amira": {"name": "Amira Haddad"}, "hugo": {"name": "Hugo Martin"}, "femi": {"name": "Femi Adeyemi"}},
+  "records": [
+    {
+      "ref": "v0",
+      "board": "vendors",
+      "title": "Cloudharbour Hosting",
+      "values": {
+        "status": "active",
+        "category": "Software",
+        "owner": {"$who": "hugo"},
+        "annual_value": 2400000,
+        "risk": "Low",
+        "contact_email": "accounts@cloudharbour.example",
+        "website": "https://cloudharbour.example",
+        "contract_start": {"$date": -400},
+        "renewal": {"$date": 45},
+        "notice_days": 90,
+        "rating": 4
+      }
+    },
+    {
+      "ref": "v1",
+      "board": "vendors",
+      "title": "Brightpath Cleaning",
+      "values": {
+        "status": "active",
+        "category": "Facilities",
+        "owner": {"$who": "femi"},
+        "annual_value": 1800000,
+        "risk": "Medium",
+        "contact_email": "accounts@brightpath.example",
+        "website": "https://brightpath.example",
+        "contract_start": {"$date": -300},
+        "renewal": {"$date": 120},
+        "notice_days": 30,
+        "rating": 3
+      }
+    },
+    {
+      "ref": "v2",
+      "board": "vendors",
+      "title": "Swiftline Couriers",
+      "values": {
+        "status": "active",
+        "category": "Logistics",
+        "owner": {"$who": "femi"},
+        "annual_value": 3600000,
+        "risk": "Low",
+        "contact_email": "accounts@swiftline.example",
+        "website": "https://swiftline.example",
+        "contract_start": {"$date": -250},
+        "renewal": {"$date": 20},
+        "notice_days": 60,
+        "rating": 4
+      }
+    },
+    {
+      "ref": "v3",
+      "board": "vendors",
+      "title": "Inkwell Print Co",
+      "values": {
+        "status": "under_review",
+        "category": "Marketing",
+        "owner": {"$who": "amira"},
+        "annual_value": 900000,
+        "risk": "High",
+        "contact_email": "accounts@inkwell.example",
+        "website": "https://inkwell.example",
+        "contract_start": {"$date": -500},
+        "renewal": {"$date": 70},
+        "notice_days": 30,
+        "rating": 2
+      }
+    },
+    {
+      "ref": "v4",
+      "board": "vendors",
+      "title": "Ledgerly Accountants",
+      "values": {
+        "status": "active",
+        "category": "Professional services",
+        "owner": {"$who": "amira"},
+        "annual_value": 1500000,
+        "risk": "Low",
+        "contact_email": "accounts@ledgerly.example",
+        "website": "https://ledgerly.example",
+        "contract_start": {"$date": -700},
+        "renewal": {"$date": 200},
+        "notice_days": 90,
+        "rating": 5
+      }
+    },
+    {
+      "ref": "v5",
+      "board": "vendors",
+      "title": "Northgate IT Supplies",
+      "values": {
+        "status": "active",
+        "category": "Hardware",
+        "owner": {"$who": "hugo"},
+        "annual_value": 2800000,
+        "risk": "Low",
+        "contact_email": "accounts@northgate.example",
+        "website": "https://northgate.example",
+        "contract_start": {"$date": -200},
+        "renewal": {"$date": 160},
+        "notice_days": 30,
+        "rating": 4
+      }
+    },
+    {
+      "ref": "v6",
+      "board": "vendors",
+      "title": "Pulseboard Analytics",
+      "values": {
+        "status": "evaluating",
+        "category": "Software",
+        "owner": {"$who": "hugo"},
+        "annual_value": 600000,
+        "risk": "Medium",
+        "contact_email": "accounts@pulseboard.example",
+        "website": "https://pulseboard.example"
+      }
+    },
+    {
+      "ref": "v7",
+      "board": "vendors",
+      "title": "Greenleaf Plants",
+      "values": {
+        "status": "active",
+        "category": "Facilities",
+        "owner": {"$who": "femi"},
+        "annual_value": 240000,
+        "risk": "Low",
+        "contact_email": "accounts@greenleaf.example",
+        "website": "https://greenleaf.example",
+        "contract_start": {"$date": -100},
+        "renewal": {"$date": 265},
+        "notice_days": 14,
+        "rating": 4
+      }
+    },
+    {
+      "ref": "v8",
+      "board": "vendors",
+      "title": "Signal Street Media",
+      "values": {
+        "status": "onboarding",
+        "category": "Marketing",
+        "owner": {"$who": "amira"},
+        "annual_value": 1200000,
+        "risk": "Medium",
+        "contact_email": "accounts@signal.example",
+        "website": "https://signal.example",
+        "contract_start": {"$date": -10},
+        "renewal": {"$date": 355},
+        "notice_days": 60,
+        "rating": 3
+      }
+    },
+    {
+      "ref": "v9",
+      "board": "vendors",
+      "title": "Harbour Legal",
+      "values": {
+        "status": "active",
+        "category": "Professional services",
+        "owner": {"$who": "amira"},
+        "annual_value": 2200000,
+        "risk": "Low",
+        "contact_email": "accounts@harbour.example",
+        "website": "https://harbour.example",
+        "contract_start": {"$date": -600},
+        "renewal": {"$date": 95},
+        "notice_days": 90,
+        "rating": 4
+      }
+    },
+    {
+      "ref": "v10",
+      "board": "vendors",
+      "title": "Fastfix Facilities",
+      "values": {
+        "status": "ended",
+        "category": "Facilities",
+        "owner": {"$who": "femi"},
+        "annual_value": 0,
+        "risk": "High",
+        "contact_email": "accounts@fastfix.example",
+        "website": "https://fastfix.example",
+        "contract_start": {"$date": -1000},
+        "renewal": {"$date": -30},
+        "notice_days": 30,
+        "rating": 2
+      }
+    },
+    {
+      "ref": "v11",
+      "board": "vendors",
+      "title": "Quillmail",
+      "values": {
+        "status": "active",
+        "category": "Software",
+        "owner": {"$who": "hugo"},
+        "annual_value": 360000,
+        "risk": "Medium",
+        "contact_email": "accounts@quillmail.example",
+        "website": "https://quillmail.example",
+        "contract_start": {"$date": -150},
+        "renewal": {"$date": 15},
+        "notice_days": 30,
+        "rating": 3
+      }
+    },
+    {
+      "ref": "v12",
+      "board": "vendors",
+      "title": "Roadrunner Freight",
+      "values": {
+        "status": "evaluating",
+        "category": "Logistics",
+        "owner": {"$who": "femi"},
+        "annual_value": 1900000,
+        "risk": "Medium",
+        "contact_email": "accounts@roadrunner.example",
+        "website": "https://roadrunner.example"
+      }
+    },
+    {
+      "ref": "v13",
+      "board": "vendors",
+      "title": "Oak & Iron Furniture",
+      "values": {
+        "status": "active",
+        "category": "Hardware",
+        "owner": {"$who": "femi"},
+        "annual_value": 500000,
+        "risk": "Low",
+        "contact_email": "accounts@oak.example",
+        "website": "https://oak.example",
+        "contract_start": {"$date": -320},
+        "renewal": {"$date": 410},
+        "notice_days": 30,
+        "rating": 4
+      }
+    }
+  ]
+}

@@ -1,0 +1,106 @@
+/* The report builder's screens (C3 DESIGN 6, 7): layout only, every control and colour from the library. */
+.growth-report {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--fx-space-5, 24px);
+  /* A stack's parts: the chart series in order, so two parts never share a colour. */
+  --fx-chart-report-part-1: var(--fx-series-1, var(--fx-accent));
+  --fx-chart-report-part-2: var(--fx-series-2, var(--fx-muted));
+  --fx-chart-report-part-3: var(--fx-series-3, var(--fx-muted-soft));
+  --fx-chart-report-part-4: var(--fx-series-4, var(--fx-muted));
+  --fx-chart-report-part-5: var(--fx-series-5, var(--fx-muted-soft));
+  --fx-chart-report-part-6: var(--fx-series-6, var(--fx-muted));
+}
+/* The dataset: twelve cards with their lines from 600px; on a phone, one select with the chosen one's line. */
+.growth-report-datasets-narrow { display: none; }
+/* Every card the same height, a two-line name included, so the grid reads as one even set. */
+@media (max-width: 599px) {
+  .growth-report-datasets-wide { display: none; }
+  .growth-report-datasets-narrow { display: block; }
+}
+.growth-report-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fx-space-3, 12px);
+}
+.growth-report-stacks {
+  display: grid;
+  gap: var(--fx-space-4, 16px);
+}
+.growth-report-period {
+  flex: 0 1 16rem;
+  min-width: 12rem;
+}
+/* A long address in a list breaks inside its cell rather than pushing the page sideways on a phone. */
+.growth-report td {
+  overflow-wrap: anywhere;
+}
+.growth-report-before {
+  white-space: nowrap;
+}
+.growth-report-rows {
+  display: grid;
+  gap: var(--fx-space-2, 8px);
+}
+.growth-report-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--fx-space-2, 8px);
+}
+.growth-report-row > * {
+  min-width: 0;
+}
+.growth-report-columns {
+  display: grid;
+  gap: var(--fx-space-1, 4px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.growth-report-columns li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fx-space-2, 8px);
+}
+.growth-report-columns .growth-actions {
+  flex: none;
+  flex-wrap: nowrap;
+}
+.growth-report-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--fx-space-3, 12px);
+}
+@media (max-width: 640px) {
+  .growth-report-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* A report shown on a shared page: its name, its answer and its note, one under the other. */
+.growth-board-report {
+  display: grid;
+  gap: var(--fx-space-3, 12px);
+}
+
+/* Keep each share and its legend on one line of comparison with the name. */
+.growth-report-stacks { container: report-bars / inline-size; }
+.growth-report-stacks > section + section { border-block-start: 1px solid var(--fx-line); padding-block-start: var(--fx-space-4); }
+@container report-bars (min-width: 660px) {
+  .growth-report-stacks > section { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr); gap: var(--fx-space-5); align-items: start; }
+}
+.growth-report-stacks section > :first-child { font-size: var(--fx-text-ui); }
+.growth-reports-name { display: grid; gap: var(--fx-space-1); min-width: 0; }
+.growth-reports-name .growth-muted { font-size: var(--fx-text-sm); }
+.growth-reports-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); }
+/* A phone's row is the name, then the dataset and the shape: the description waits on the report's own page. */
+@container table (width < 640px) {
+  .growth-reports-name > .growth-muted { display: none; }
+}
+.growth-report-marked { display: inline-flex; align-items: center; gap: var(--fx-space-2); }
+.growth-report-nomark { flex: none; inline-size: var(--fx-space-4); }
+.growth-report-chart { min-width: 0; }
+.growth-report-dataset-line { margin: var(--fx-space-3) 0 0; max-inline-size: 72ch; }

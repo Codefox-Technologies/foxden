@@ -1,25 +1,7 @@
 /**
- * Verifying an outsider's address (design §8.4, §11.3, §16): a six-digit code sent by email, entered on
- * the link's page, for a share or for a room (0023: a code belongs to exactly one of the two, and a
- * room's names the invitee it is for, or none for someone inviting themselves). Each limit is an
- * operator setting (`shareSettings()`):
- *
- * - a code works for `LIBRARY_VERIFY_CODE_MINUTES`, once, and stops after `LIBRARY_VERIFY_CODE_TRIES`
- *   entries (each entry spends a try in the statement that checks it, so two racing entries cannot both
- *   have the last one);
- * - one address is sent at most `LIBRARY_VERIFY_CODES_PER_ADDRESS` codes an hour, and one link at most
- *   `LIBRARY_VERIFY_CODES_PER_LINK`, whoever asks (ratelimit.ts). A link is a share, or one invitee's link to a
- *   room; the people inviting themselves at a room's own link share a count three times that (`scopeKey`);
- * - asking again replaces the code before it, so only the newest works.
- *
- * The code and the reading of an entry are the suite's (`@codefox/shared/auth/email-otp.ts`). The rest is
- * Library's own on purpose: there is no lockout (a code simply stops after its tries), each try is spent in
- * the statement that checks it, and every limit is an operator setting, so the suite's §9 orchestration
- * does not apply.
- *
- * The code is stored as a keyed digest (`share-code`, secrets.ts), and reaches the delivery lane sealed
- * (`share-mail`): no database read yields a working code. Without email configured nothing is sent and
- * nothing that needs a code is offered.
+ * Each entry spends a try in the statement that checks it, so two racing entries cannot both have the last
+ * one. No lockout, on purpose: a code simply stops. It is stored as a keyed digest and reaches the
+ * delivery lane sealed, so no database read yields a working code.
  */
 import { generateOtpCode, otpEntry } from "@codefox/shared/auth/email-otp.ts";
 import { safeEqual } from "@codefox/shared/crypto/purpose-keys.ts";
@@ -40,26 +22,25 @@ const digest = (id: string, code: string) => outsiderKeys.hashToken(`${id}:${cod
 
 export type CodeAsked = { ok: true; email: string } | { ok: false; reason: "no-mail" | "invalid" | "rate-limited"; message: string };
 
-/** What a code opens: a share, or a room (for one of its invitees, or for someone inviting themselves). */
-export type CodeScope = { kind: "share"; id: string; organisationId: string } | { kind: "room"; roomId: string; inviteeId: string | null; organisationId: string };
+export type CodeScope = { kind: "share"; id: string; organisationId: string } | { kind: "room"; roomId: string; inviteeId: string | null; organisationId: string } | { kind: "door"; address: string; organisationId: string };
 
 const shareScope = (share: { id: string; organisationId?: string }): CodeScope => ({ kind: "share", id: share.id, organisationId: share.organisationId ?? "" });
 /**
- * What a scope's hourly count of codes is kept against. A share is one link. In a room each invitee's codes are
- * counted on their own, so one person asking again and again spends only their own, never the room's; the codes for
- * people inviting themselves at the room's link (no invitee yet) share one count of their own, with a higher ceiling
- * (`joinCodesPerLinkHourly`), which no invitee's codes draw on.
+ * Each invitee's codes are counted on their own, so one person never spends the room's; people inviting
+ * themselves share one count with a higher ceiling. The door's are counted per address: one count for the
+ * whole door would let anybody shut every client out of it for an hour.
  */
-const scopeKey = (scope: CodeScope) => (scope.kind === "share" ? scope.id : scope.inviteeId ? `${scope.roomId}:${scope.inviteeId}` : `${scope.roomId}:join`);
+const scopeKey = (scope: CodeScope) => (scope.kind === "share" ? scope.id : scope.kind === "door" ? `door:${scope.organisationId}:${scope.address}` : scope.inviteeId ? `${scope.roomId}:${scope.inviteeId}` : `${scope.roomId}:join`);
 const scopeLimit = (scope: CodeScope, limits: ReturnType<typeof shareSettings>) => (scope.kind === "room" && !scope.inviteeId ? limits.joinCodesPerLinkHourly : limits.codesPerLinkHourly);
 const inScope = (scope: CodeScope): SQL =>
   scope.kind === "share"
     ? eq(shareCodes.shareId, scope.id)
+    : scope.kind === "door"
+    ? and(eq(shareCodes.door, true), eq(shareCodes.organisationId, scope.organisationId))!
     : and(eq(shareCodes.roomId, scope.roomId), scope.inviteeId ? eq(shareCodes.inviteeId, scope.inviteeId) : isNull(shareCodes.inviteeId))!;
-/** The delivery that mails a scope's code: a share's (./email.ts's handler) or a room's (lib/outbox/handlers/rooms.ts). */
-const mailKind = (scope: CodeScope) => (scope.kind === "share" ? "library.deliver.email.code" : "library.deliver.email.room-code");
+/** The delivery that mails a scope's code, each to its own handler (lib/outbox/handlers/: email.ts, rooms.ts, door.ts). */
+const mailKind = (scope: CodeScope) => (scope.kind === "share" ? "library.deliver.email.code" : scope.kind === "door" ? "library.deliver.email.door-code" : "library.deliver.email.room-code");
 
-/** Sends a code for this scope to `address`, in the caller's transaction (the mail is a delivery it enqueues). */
 export async function requestCodeIn(tx: DbOrTx, scope: CodeScope, address: string, now = new Date()): Promise<CodeAsked> {
   if (!mailConfig()) return { ok: false, reason: "no-mail", message: "This Vulpes Library cannot send email right now, so it cannot check your address. Ask the person who shared this." };
   const to = normaliseAddress(address);
@@ -77,7 +58,7 @@ export async function requestCodeIn(tx: DbOrTx, scope: CodeScope, address: strin
   await tx.update(shareCodes).set({ usedAt: now }).where(and(inScope(scope), eq(shareCodes.email, to), isNull(shareCodes.usedAt)));
   const id = newId("shc");
   const code = generateOtpCode(6);
-  const owner = scope.kind === "share" ? { shareId: scope.id } : { roomId: scope.roomId, inviteeId: scope.inviteeId };
+  const owner = scope.kind === "share" ? { shareId: scope.id } : scope.kind === "door" ? { door: true } : { roomId: scope.roomId, inviteeId: scope.inviteeId };
   await tx.insert(shareCodes).values({ id, organisationId: scope.organisationId, ...owner, email: to, codeHash: digest(id, code), expiresAt: new Date(now.getTime() + limits.codeTtlMs) });
   await enqueueDelivery(tx, mailKind(scope), { organisationId: scope.organisationId, codeId: id, sealed: sealForMail(code) }, { idempotencyKey: `code:${id}` });
   return { ok: true, email: to };
@@ -88,7 +69,6 @@ export const requestCode = (tx: DbOrTx, share: { id: string; organisationId: str
 
 export type CodeChecked = { ok: true; email: string } | { ok: false; reason: "wrong" | "spent"; message: string };
 
-/** Checks an entered code against the newest one sent to `address` in this scope; a right one is spent. */
 export async function checkCodeIn(db: DbOrTx, scope: CodeScope, address: string, entered: string, now = new Date()): Promise<CodeChecked> {
   const to = normaliseAddress(address);
   const spent: CodeChecked = { ok: false, reason: "spent", message: "That code has expired or been used too many times. Ask for a new one." };

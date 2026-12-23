@@ -18,7 +18,7 @@ secret that protects them, its email and its timestamps.
 | Folder | `/opt/corsac` |
 | Address | `sign.<your-domain>` |
 | On the server | `127.0.0.1:3400` |
-| Services | `app`, `worker`, `db`, `migrate`, `updater` |
+| Services | `app` (with the background jobs, sealing, emails and reminders, inside it), `db`, `migrate`, and `worker` only if you run the background jobs apart (`WORKER_IN_APP=0` and `worker` in `COMPOSE_PROFILES`) |
 | Settings | [Corsac settings](/reference/settings/corsac) |
 
 Its health address, `/api/healthz`, answers with an error (503) until the database answers and Corsac's seal
@@ -80,3 +80,5 @@ Fennec sends documents to Corsac for signature, and Corsac sends signing events 
 documents to Vulpes: on a new install, the ones another app made for a Vulpes room or a Fennec deal, never private
 or test documents. An install from before that default files nothing until someone who can manage Corsac turns it on,
 on the **Signing** settings page. The installer wires each link that has both apps on the server.
+Swift sends releases through Corsac with the key in Corsac's `GROWTH_SERVICE_KEY`, which is Swift's `CORSAC_API_KEY`.
+Sechura sends documents from its records with the key in Corsac's `SECHURA_SERVICE_KEY`, which is Sechura's `CORSAC_API_KEY`.

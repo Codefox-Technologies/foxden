@@ -1,38 +1,10 @@
 import { ease, type FoxAction, type FoxPose } from "./fox-motion.ts";
 
 /**
- * The fox's live layer: what the pointer does to it in real time, on top of
- * whatever scripted gesture is playing. Everything here is pure, so
- * tests/fox-interact.test.mjs drives it without a DOM; Fox.tsx feeds it the
- * pointer each frame and draws `composePose`.
- *
- * Hover:
- * - Near a pointer the head follows it: looks ahead, at you, or back over
- *   its shoulder, and tips up or down toward it. The eyes come with it.
- * - A pointer by its front paw gets batted at.
- * - A fox hiding behind an edge ducks when the pointer comes close.
- *
- * Click, where you click (`foxPoke`): boop the head and it flinches, tug the
- * tail and it whips round at you, poke the body and it hops (keep poking and
- * it does a backflip), tap a paw and it lifts one to you. A sleeper is
- * enjoying its sleep: poked, it stirs (ear flick, tail swish, chin up, eyes
- * shut) and snuggles back down, and it never gets up. Click a hider and it
- * dives.
- *
- * Drag: it dangles on a short leash (`leash`), legs pedalling, tail and body
- * swinging against the drag, and springs home when you let go; let go mid
- * swing and it is flung (`foxFling`). A sleeper stays a curled-up bundle the
- * whole way.
- *
- * Left alone, it fidgets now and then (`foxFidget`): a blink, an ear, the
- * tail. Never the head, so it does not look up at you unasked. A hider left
- * alone long enough risks one look over its edge (`foxLookRound`), once,
- * and ducks the moment anything moves (`foxStartle`).
- *
- * A click is a push to the springs rather than a clip that plays: it lands
- * where you clicked, on whatever the fox was already doing, and several of
- * them stack. Only the apps' fox is live: the site's (products/web) does not
- * use this file.
+ * The fox's live layer: what the pointer does to it, on top of whatever scripted gesture is playing. Pure; Fox.tsx
+ * feeds it the pointer each frame and draws `composePose`. A click is a push to the springs, not a clip that
+ * plays, so several stack. A sleeper never gets up, and an idle fidget never turns the head, so the fox does not
+ * look up at you unasked.
  */
 
 /** Where the head is on the 60 x 36 px perch, facing right. */
@@ -42,10 +14,7 @@ const PAW = { x: -6, y: 19 } as const;
 
 export type Spring = { value: number; velocity: number };
 
-/**
- * One spring step toward `target`, `dt` seconds long. Substepped so a slow
- * frame cannot make a stiff spring blow up.
- */
+/** `dt` in seconds. Substepped so a slow frame cannot make a stiff spring blow up. */
 export function stepSpring(s: Spring, target: number, dt: number, stiffness: number, damping: number) {
   const steps = Math.max(1, Math.ceil(dt / (1 / 120)));
   const h = dt / steps;
@@ -63,16 +32,15 @@ export type FoxLive = Record<Channel, Spring> & {
   flail: number;
   /** Eyes shut this frame (a flinch). */
   blink: number;
-  /** Clock times, in seconds, until which a click's effect holds. A `wink`
-   *  is an idle blink: eyes shut, but unlike a flinch it draws no look.
-   *  `stop` is a hitstop: until then nothing moves at all. `look` is a
-   *  hider's look round (`foxLookRound`). */
+  /**
+   * Clock times, in seconds, until which a click's effect holds. A `wink` is an idle blink. `stop` is a hitstop:
+   * until then nothing moves. `look` is a hider's look round.
+   */
   until: { back: number; blink: number; wink: number; duck: number; stir: number; paw: number; stop: number; look: number };
   /** How worked up repeated pokes have made it, and when that was measured. */
   excite: number;
   excitedAt: number;
-  /** A hider's eyes are up over its edge, and whether it has ever risked
-   *  that: once per fox, which is once per page view. */
+  /** A hider's eyes are up over its edge, and whether it has ever risked that: once per fox. */
   peeking: boolean;
   lookedRound: boolean;
 };
@@ -108,26 +76,18 @@ export type FoxInput = {
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-/**
- * How far a pull of `d` px actually carries it: one to one for a small pull,
- * then harder and harder, never past `max`. The fox is on a short leash, so
- * dragging it about never takes it far from where it lives on the page.
- */
+/** One to one for a small pull of `d` px, then harder and harder, never past `max`. */
 export const leash = (d: number, max: number) => max * Math.tanh(d / max);
-/** The leash, in fox px: half its width either way, a little more than its
- *  height up, and barely into the floor. */
+/** The leash, in fox px. */
 export const REACH = { x: 30, up: 24, down: 5 } as const;
 
 /** How much attention a pointer this far from the head gets: all of it
  *  inside 110px, none beyond 260px. */
 export const attention = (distance: number) => 1 - ease((distance - 110) / 150);
 
-/** How much a poked sleeper is stirring: fully while pokes keep coming,
- *  settling back over the last second. */
+/** Fully while pokes keep coming, settling back over the last second. */
 const stirring = (live: FoxLive, time: number) => clamp(live.until.stir - time, 0, 1);
 
-/** What each channel is heading for, given the input and what clicks have
- *  set going (`live.until`). */
 export function foxTargets(input: FoxInput, live: FoxLive): Record<Channel, number> {
   const { pointer: p, drag, playing, hider, time } = input;
   const distance = p ? Math.hypot(p.x, p.y) : Infinity;
@@ -135,9 +95,8 @@ export function foxTargets(input: FoxInput, live: FoxLive): Record<Channel, numb
   const peeking = hider && live.peeking;
   const looking = peeking && time < live.until.look;
   const round = looking ? Math.sin((1 - (live.until.look - time) / LOOK_ROUND) * Math.PI * 2) : 0;
-  // Ahead of it: profile (0). Over it: looking at you (1). Behind it: over
-  // its shoulder (2). Every step between is a real head turn (foxHead), so
-  // it follows the pointer the whole way round. A tugged tail holds it back.
+  // 0 is profile, 1 looking at you, 2 over its shoulder; every step between is a real head turn (foxHead). A tugged
+  // tail holds it back.
   const turn = time < live.until.back ? 2 : looking ? 1 - 0.45 * round : p ? clamp(1 - p.x / 70, 0, 2) : 1;
   // A head turned the other way tips the other way to look up.
   const facing = clamp(3 - 2 * turn, -1, 1);
@@ -159,9 +118,7 @@ export function foxTargets(input: FoxInput, live: FoxLive): Record<Channel, numb
   };
 }
 
-// Stiffness and damping per channel. The head is quick and lightly damped so
-// it tracks and a flinch rings a little; the carry is stiff while held and
-// bouncy once let go.
+// Stiffness and damping per channel. The carry is stiff while held and bouncy once let go.
 const FEEL: Record<Channel, [number, number]> = {
   look: [120, 22],
   focus: [90, 19],
@@ -178,22 +135,13 @@ const FEEL: Record<Channel, [number, number]> = {
 };
 export const RELEASED: [number, number] = [320, 14];
 
-/**
- * Hitstop: the fox freezes for a few frames at the moment of impact, which
- * is what makes a hit read as solid rather than soft (Swink, Game Feel).
- * Kept to the two real impacts, a boop on the nose and landing a backflip;
- * on every poke it would stop meaning anything. In seconds: 4 and 6 frames.
- */
+/** In seconds. Only for the two real impacts: on every poke it would stop meaning anything. */
 export const HITSTOP = { boop: 4 / 60, landing: 6 / 60 } as const;
 
-/** How much harder it falls than it rises, once let go or sent hopping. The
- *  platformer rule: the same gravity both ways reads as floating. */
+/** The same gravity both ways reads as floating. */
 export const FALL = 2.25;
 
-/**
- * Advances the live layer by `dt` seconds. Returns whether anything is still
- * moving, so the renderer can stop its frame loop once the fox is still.
- */
+/** By `dt` seconds. Returns whether anything is still moving, so the renderer can stop its frame loop. */
 export function stepLive(live: FoxLive, input: FoxInput, dt: number): boolean {
   const { time } = input;
   live.blink = time < Math.max(live.until.blink, live.until.wink) ? 1 : 0;
@@ -231,10 +179,8 @@ export function foxZone(p: { x: number; y: number }): FoxZone {
 }
 
 /**
- * A click at `p` (relative to the head, fox px, x ahead) at `time` seconds.
- * Pushes the springs and sets what holds for a while; returns a scripted
- * gesture only when the fox has earned one (four quick pokes: a backflip).
- * `facing` is 1 for a fox facing right, -1 for one facing left.
+ * `p` is relative to the head, in fox px, x ahead; `time` in seconds. Returns a scripted gesture only when the fox
+ * has earned one (four quick pokes: a backflip). `facing` is 1 for right, -1 for left.
  */
 export function foxPoke(
   live: FoxLive,
@@ -248,9 +194,7 @@ export function foxPoke(
     return null;
   }
   if (fox.asleep) {
-    // It is enjoying its sleep and does not get up for anyone: an ear flicks,
-    // the tail swishes, the chin comes up for a moment, eyes shut, and it
-    // snuggles back down. More pokes only keep it stirring longer.
+    // More pokes only keep it stirring longer.
     live.until.stir = Math.min(time + 2.5, Math.max(live.until.stir, time) + 1.2);
     live.ear.velocity -= 70;
     live.swing.velocity += 40;
@@ -258,16 +202,12 @@ export function foxPoke(
   }
   switch (foxZone(p)) {
     case "head":
-      // A boop: a hitstop on contact, then the head jerks back, ears
-      // flatten, eyes shut for a beat.
       live.until.stop = time + HITSTOP.boop;
       live.tilt.velocity -= 240;
       live.ear.velocity -= 110;
       live.until.blink = live.until.stop + 0.2;
       return null;
     case "tail":
-      // Tugged: whips round to see who did it, flicks the tail, and skips
-      // forward out of reach.
       live.until.back = time + 1.4;
       live.swing.velocity += 320;
       live.dx.velocity += 90 * fox.facing;
@@ -290,9 +230,7 @@ export function foxPoke(
   }
 }
 
-/** The hop a body poke gives it: one push up, and the fall (FALL) brings it
- *  back down. Also how a sleeper answers a cheer (Fox.tsx), before it curls
- *  straight back up. */
+/** One push up; the fall (FALL) brings it back down. Also how a sleeper answers a cheer. */
 export function foxHop(live: FoxLive) {
   live.dy.velocity -= 110;
 }
@@ -300,11 +238,7 @@ export function foxHop(live: FoxLive) {
 /** A throw faster than this, in fox px per second, is a fling. */
 export const FLING_SPEED = 650;
 
-/**
- * Let go of a carried fox moving at `vx` fox px/s. A gentle release just
- * springs home; a throw sends it spinning up on its leash, eyes screwed shut,
- * before it lands and settles. Returns whether it was a fling.
- */
+/** `vx` in fox px/s. A gentle release springs home; a throw sends it spinning. Returns whether it was a fling. */
 export function foxFling(live: FoxLive, vx: number, time: number): boolean {
   if (Math.abs(vx) < FLING_SPEED) return false;
   live.swing.velocity += clamp(-vx * 0.8, -700, 700);
@@ -314,11 +248,8 @@ export function foxFling(live: FoxLive, vx: number, time: number): boolean {
 }
 
 /**
- * The `n`th idle fidget at `time` seconds: what a resting fox does now and
- * then so it reads as alive rather than printed. Each one is small and over
- * in well under a second, and none of them turns the head, so it never looks
- * up from the page at you unasked. A sleeper only twitches an ear; a hider
- * only blinks.
+ * Each is over in well under a second, and none turns the head. A sleeper only twitches an ear; a hider only
+ * blinks.
  */
 export function foxFidget(live: FoxLive, time: number, n: number, fox: { asleep: boolean; hider: boolean }) {
   const kind = fox.asleep ? 1 : fox.hider ? 0 : n % 3;
@@ -327,19 +258,17 @@ export function foxFidget(live: FoxLive, time: number, n: number, fox: { asleep:
   else live.swing.velocity += n % 2 ? 50 : -50;
 }
 
-/** How long a hider's look round takes, in seconds; how far, in fox px, its
- *  eyes come up over the edge for it; and how long, in ms, the pointer has
- *  to have been still before it dares (Fox.tsx keeps that clock). */
+/**
+ * Seconds it takes; how far, in fox px, the eyes come up; and how long, in ms, the pointer must have been still
+ * (Fox.tsx keeps that clock).
+ */
 export const LOOK_ROUND = 1.6;
 export const PEEK_RISE = 6;
 export const STILL_MS = 8000;
 
 /**
- * "Is it safe yet?": a fox hiding behind an edge (the not-found screen's),
- * left in peace, brings its eyes up over the edge and looks left, then
- * right, then back at you, and stays up watching until something moves
- * (`foxStartle`). Once per fox: it returns false, and does nothing, when
- * this one has looked already.
+ * Once per fox: returns false, and does nothing, when this one has looked already. It stays up watching until
+ * something moves (`foxStartle`).
  */
 export function foxLookRound(live: FoxLive, time: number): boolean {
   if (live.lookedRound) return false;
@@ -348,8 +277,7 @@ export function foxLookRound(live: FoxLive, time: number): boolean {
   return true;
 }
 
-/** Something moved: a peeking hider ducks right out of sight for a moment,
- *  then comes back up to its ears. Returns whether it was peeking. */
+/** Returns whether it was peeking. */
 export function foxStartle(live: FoxLive, time: number): boolean {
   if (!live.peeking) return false;
   live.peeking = false;
@@ -361,8 +289,7 @@ export function foxStartle(live: FoxLive, time: number): boolean {
 /** The scripted pose with the live layer laid over it. */
 export function composePose(pose: FoxPose, live: FoxLive): FoxPose {
   const held = live.held.value;
-  // A sleeping fox stays asleep, even in your hand: it does not watch you,
-  // uncurl, or pedal. Poked, it only lifts its chin (`stir`).
+  // A sleeping fox stays asleep, even in your hand: poked, it only lifts its chin (`stir`).
   const asleep = pose.curl > 0.5;
   const attend = asleep ? 0 : live.look.value * live.focus.value;
   const turn = pose.turn + (live.turn.value - pose.turn) * attend;

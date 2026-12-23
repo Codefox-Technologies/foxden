@@ -1,0 +1,103 @@
+/* The paid area's own layout (Ads): chassis tokens only, every class prefixed growth-ads-. */
+
+/* The question's words as a person was shown them: a quiet quote, never a control. */
+.growth-ads-words { margin: 0; padding: var(--fx-space-3) var(--fx-space-4); border-inline-start: 3px solid var(--fx-accent-line); background: var(--fx-wash); color: var(--fx-ink); border-radius: var(--fx-radius-sm); text-wrap: pretty; }
+.growth-ads-answer { margin: 0; color: var(--fx-ink); text-wrap: pretty; }
+.growth-ads-sync { display: grid; grid-template-columns: minmax(0, 10rem) minmax(0, 18rem); gap: var(--fx-space-4); align-items: start; }
+@media (max-width: 640px) { .growth-ads-sync { grid-template-columns: minmax(0, 1fr); } }
+
+/* Ad accounts: a cell of stacked lines, a problem in words, the two cards below the table side by side on a laptop. */
+.growth-ads-cell { display: grid; gap: var(--fx-space-1); min-width: 0; }
+/* What to do about a state reads under it, never louder than the state it explains. */
+.growth-ads-problem { font-size: var(--fx-text-xs); color: var(--fx-ink-2); text-wrap: pretty; }
+.growth-ads-choose { display: grid; gap: var(--fx-space-3); margin: 0; padding: 0; list-style: none; }
+.growth-ads-choose > li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--fx-space-3); align-items: start; }
+.growth-ads-platform-head { display: inline-flex; align-items: center; gap: var(--fx-space-2); }
+
+/* An audience: one form of stacked sections in one column, the story beside it on a laptop (first on a phone). The
+   sections keep their own spacing and rules, so the column adds no gap of its own. */
+.growth-ads-editor { display: grid; gap: var(--fx-space-6); grid-template-columns: minmax(0, 1fr); align-items: start; }
+.growth-ads-editor-cards { display: grid; min-width: 0; }
+.growth-ads-editor-story { min-width: 0; order: -1; }
+@media (min-width: 1100px) {
+  .growth-ads-editor:has(> .growth-ads-editor-story) { grid-template-columns: minmax(0, 7fr) minmax(360px, 5fr); }
+  .growth-ads-editor-story { order: 0; position: sticky; top: var(--fx-space-6); }
+  /* In a drawer (a new audience) there is one column at every width. */
+  .fx-dialog-drawer .growth-ads-editor:has(> .growth-ads-editor-story) { grid-template-columns: minmax(0, 1fr); }
+  .fx-dialog-drawer .growth-ads-editor-story { order: -1; position: static; }
+}
+.growth-ads-story { display: grid; gap: var(--fx-space-3); }
+.growth-ads-ask-more { margin: 0; font-size: var(--fx-text-sm); text-wrap: pretty; }
+.growth-ads-sections { display: grid; gap: var(--fx-space-10); margin-block-start: var(--fx-space-4); min-width: 0; }
+.growth-ads-platform-line { margin: 0; color: var(--fx-muted); text-wrap: pretty; }
+.growth-ads-account-choice { display: inline-flex; align-items: center; gap: var(--fx-space-2); }
+
+/* A conversion's editor: the value's amount and currency side by side; each ad account's place under its tick. */
+.growth-ads-value { display: grid; grid-template-columns: minmax(0, 10rem) minmax(0, 6rem); gap: var(--fx-space-4); align-items: start; }
+.growth-ads-where { display: grid; gap: var(--fx-space-3); padding-block: var(--fx-space-3); border-block-start: 1px solid var(--fx-line); }
+.growth-ads-where:first-child { border-block-start: 0; padding-block-start: 0; }
+.growth-ads-where-fields { display: grid; gap: var(--fx-space-3); padding-inline-start: var(--fx-space-6); justify-items: start; }
+.growth-ads-where-fields > .fx-form-field { width: min(100%, 26rem); }
+/* A campaign's joins: its tags wrap beside one Edit, which keeps its place on every row. */
+/* A conversion's events: each send on its own line in its destination's cell. */
+.growth-ads-sends { display: grid; gap: var(--fx-space-2); margin: 0; padding: 0; list-style: none; }
+.growth-ads-sends > li { display: grid; gap: var(--fx-space-1); }
+/* A send's words are a sentence: they wrap in a narrow cell instead of running out of it. */
+.growth-ads-sends .growth-ads-account-choice { align-items: start; min-width: 0; }
+.growth-ads-sends .growth-state { align-items: start; min-width: 0; white-space: normal; text-wrap: pretty; }
+.growth-ads-sends .growth-state-mark { margin-block-start: 3px; flex: none; }
+
+/* Audiences: who of the segment goes, as a figure over a thin bar; each platform on its own line with its mark; the
+   audience that waits for a person carries the accent at its edge. */
+.growth-ads-people-figure { font-variant-numeric: tabular-nums; }
+.growth-ads-people { display: grid; gap: var(--fx-space-1); min-width: 0; }
+.growth-ads-people-bar { inline-size: min(100%, 10rem); }
+.growth-ads-platforms { display: grid; gap: var(--fx-space-1); min-width: 0; }
+/* A platform's size in its own words wraps under itself, beside its mark, never cut. */
+.growth-ads-platform { display: flex; align-items: flex-start; gap: var(--fx-space-2); min-width: 0; }
+.growth-ads-platform > :first-child { flex: none; }
+.growth-ads-platform > :last-child { min-width: 0; text-wrap: pretty; }
+.fx-table-kit tr[data-waiting] > td:first-child { box-shadow: inset 3px 0 0 var(--fx-accent); }
+/* A list as one line on a phone: its name, its state at the end and one quiet figure under it; the cells a laptop has
+   room for stay there. */
+@container table (width < 640px) {
+  .fx-table-kit[data-stack="line"] tbody .growth-phone-hide { display: none; }
+  .fx-table-kit[data-stack="line"] .growth-ads-people { display: flex; align-items: center; gap: var(--fx-space-2); }
+  .fx-table-kit[data-stack="line"] .growth-ads-people-bar { inline-size: 4rem; }
+}
+/* A list's second line on a phone parts its values with space, never a dot. */
+@container table (width < 640px) {
+  .fx-table-kit.growth-lines[data-stack="line"] tbody tr > td::after { content: none !important; }
+  .fx-table-kit.growth-lines[data-stack="line"] tbody tr > td:not(:first-child):not([data-end]) { margin-inline-end: var(--fx-space-3); }
+}
+/* Ad accounts' tagging: one column at the form's measure, under the list. */
+.growth-ads-tags { max-inline-size: var(--growth-field-max); margin-block-start: var(--fx-space-4); }
+.growth-ads-tags .fx-settings-copy { padding-inline: 0; padding-block: 0; }
+.growth-phone-only { display: none; }
+@container table (width < 640px) { .fx-table-kit[data-stack="line"] tbody .growth-phone-only { display: inline; } }
+/* A conversion is one form at the form measure, so its sentences and hairlines end where its fields do. */
+form.growth-ads-editor-cards { max-inline-size: var(--growth-field-max); }
+/* Before a segment is chosen the editor is one column: its words and Save held to the fields' width. */
+.growth-ads-editor:not(:has(> .growth-ads-editor-story)) > .growth-ads-editor-cards { max-inline-size: var(--growth-field-max); }
+/* A finger's height for the links that sit in a sentence (a head's counts, a section's aside, the story's lines): the
+   reach grows on a touch screen, the line does not move. An inline link's box is its font's height, not its line's,
+   so the reach is padded from a little under 1.4em to pass 44px. */
+@media (pointer: coarse) {
+  :is(.fx-page-desc .fx-link-sentence-link, .fx-section-aside a, .growth-ads-ask-more a) { padding-block: calc((44px - 1.25em) / 2); margin-block: calc((44px - 1.25em) / -2); }
+}
+.growth-ads-cell > .growth-muted { font-size: var(--fx-text-xs); }
+/* On a phone a row is one block: the accent of a row that waits runs down its whole edge, not beside its name only. */
+@container table (width < 640px) {
+  .fx-table-kit[data-stack="line"] tr[data-waiting] > td:first-child { box-shadow: none; }
+  .fx-table-kit[data-stack="line"] tr[data-waiting] { box-shadow: inset 3px 0 0 var(--fx-accent); }
+}
+/* Make a segment stands alone on its line: a finger's height on a touch screen. */
+@media (pointer: coarse) { .growth-ads-make-segment > a { display: inline-flex; align-items: center; min-block-size: 44px; } }
+/* Between a phone and a laptop the list takes the browser's own layout: the audience's name takes what the other
+   columns leave and cuts there, their figures keep one line each, and Synced (on the audience's own page) steps out. */
+@container table (640px <= width < 800px) {
+  .fx-table-kit td.growth-ads-name-fill { inline-size: 100%; max-inline-size: 0; }
+  .fx-table-kit .growth-ads-mid-hide { display: none; }
+  .fx-table-kit :is(.growth-ads-people-figure, .growth-ads-platform > :last-child) { white-space: nowrap; }
+  .fx-table-kit :is(.growth-ads-platforms, .growth-ads-platform, .growth-ads-platform > :last-child) { min-width: max-content; }
+}

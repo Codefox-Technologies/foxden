@@ -5,8 +5,7 @@ import { getTranslations } from "next-intl/server";
 import { requireUser } from "@/lib/session";
 import { captureFromLinkedin } from "@/modules/integrations/lusha/capture";
 
-/** The scraped profile the extension hands over (all fields untrusted; capped
- * server-side in captureFromLinkedin). Only `url` is trusted for identity. */
+/** All fields untrusted and capped in captureFromLinkedin; only `url` is trusted for identity. */
 export interface CapturePayload {
   url: string;
   name?: string;
@@ -28,11 +27,7 @@ export interface CaptureState {
   contactId?: string;
 }
 
-/**
- * Capture the scraped LinkedIn profile (bound from the page) into the CRM as an
- * enriched, owned lead. Session-authenticated — the acting rep owns the lead and
- * its enrichment spend. Dedups first: an already-known person returns "exists".
- */
+/** The acting rep owns the lead and its enrichment spend. An already-known person returns "exists". */
 export async function captureLinkedinAction(
   payload: CapturePayload,
   _prev: CaptureState,
@@ -52,12 +47,9 @@ export async function captureLinkedinAction(
   if (res.alreadyExisted) {
     const filledNote =
       res.filled.length > 0 ? ` Filled ${res.filled.join(", ")} from LinkedIn.` : "";
-    // An identifier another contact already holds is dropped rather than saved.
-    // Say which, or "Filled …" reads as the whole story and the rep never learns
-    // the email/phone didn't land. Reachable despite `CapturePayload` naming no
-    // email/phone: the page hands the form the whole decoded profile (page.tsx →
-    // decodeCapturePayload, which parses `email`/`phone` off the extension's `d=`)
-    // and binds THAT object into this action, so both can be in the patch.
+    // An identifier another contact holds is dropped rather than saved, so say which. The page binds the whole
+    // decoded profile into this action, so email and phone can be in the patch though `CapturePayload` does
+    // not name them.
     const conflictNote = res.conflicted?.length
       ? ` Not saved: ${res.conflicted.join(", ")}; already on another contact.`
       : "";

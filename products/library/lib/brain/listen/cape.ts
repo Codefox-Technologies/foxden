@@ -1,7 +1,7 @@
 /**
  * Library reads a phone call from Cape (H14, "Phone calls filed"), on
- * `@codefox/shared/contracts/library-cape.ts`: one POST to Cape's {@link CAPE_LIBRARY_PATH}, signed with the pair's
- * secret (`LIBRARY_CAPE_SECRET`), answered in the request. What it cannot get is said, never guessed: not paired,
+ * `@codefox/shared/contracts/library-cape.ts`: one message to Cape's suite door (`call.read`), signed with
+ * the pair's secret (`LIBRARY_CAPE_SECRET`), answered in the request. What it cannot get is said, never guessed: not paired,
  * unreachable, refused, or an answer that does not read.
  *
  * A Cape call is kept in `brain_calls` beside Arctic's, as `cape:<Cape's call id>` ({@link capeMeetingId}), so the
@@ -14,7 +14,9 @@
  * summary and follow-up, the Fennec contact Cape holds the other party as. Never the transcript, the recording or the
  * number: the contract has no field for any of them.
  */
-import { CAPE_LIBRARY_PATH, capeCallAnswerSchema, signLibraryToCape, type CapeCall, type CapeCallAnswer } from "@codefox/shared/contracts/library-cape.ts";
+import { type CapeCall, type CapeCallAnswer } from "@codefox/shared/contracts/library-cape.ts";
+import { callRead } from "@codefox/shared/suite/app-messages.ts";
+import { askPeer } from "@codefox/shared/suite/call.ts";
 import { capePeer, env, type Env } from "@/lib/config/env";
 import type { BrainCallPayload } from "@/lib/db/schema";
 
@@ -49,22 +51,14 @@ export interface CapeDeps {
 export async function readCapeCall(organisationId: string, callId: string, deps: CapeDeps = {}): Promise<CapeRead> {
   const peer = capePeer(deps.env ?? env());
   if (!peer) return { ok: false, why: "not_configured" };
-  const body = JSON.stringify({ type: "library.call.read", orgId: organisationId, callId });
-  let res: Response;
-  try {
-    res = await (deps.fetchImpl ?? fetch)(`${peer.origin}${CAPE_LIBRARY_PATH}`, { method: "POST", headers: signLibraryToCape(body, peer.secret), body, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) });
-  } catch {
-    // Never the error itself: it can carry the URL it failed on.
-    return { ok: false, why: "unreachable" };
+  const r = await askPeer(callRead, { type: "library.call.read", orgId: organisationId, callId }, { from: "library", to: "cape", peer, timeoutMs: TIMEOUT_MS, fetchImpl: deps.fetchImpl });
+  if (!r.ok) {
+    if (r.why === "status" && (r.status === 401 || r.status === 403)) return { ok: false, why: "refused" };
+    // A Cape that is deploying, or not paired with Library yet (503), is asked again.
+    return { ok: false, why: r.why === "unreadable" ? "unreadable" : "unreachable" };
   }
-  const answer = await res.json().catch(() => undefined);
-  if (res.status === 401 || res.status === 403) return { ok: false, why: "refused" };
-  // A Cape that is deploying, or not paired with Library yet (503), is asked again.
-  if (!res.ok) return { ok: false, why: "unreachable" };
-  const parsed = capeCallAnswerSchema.safeParse(answer);
-  if (!parsed.success) return { ok: false, why: "unreadable" };
   // A link is drawn on a page: only ever on the Cape this Vulpes reached, joined to the path the contract allows.
-  return { ok: true, answer: parsed.data, origin: peer.origin };
+  return { ok: true, answer: r.data, origin: peer.origin };
 }
 
 /**

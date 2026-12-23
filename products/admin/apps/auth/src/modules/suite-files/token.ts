@@ -4,39 +4,28 @@ import { purposeKey } from "@/common/crypto";
 import { TRANSFER_TOKEN_TTL_MS } from "@/suite-mcp/files";
 
 /**
- * The `foxden` gateway's file transfer tokens: what `PUT /api/suite/files/upload/<token>` and
- * `GET /api/suite/files/download/<token>` take instead of a sign-in, so an agent with a shell can
- * `curl -T` a local file up, or fetch one down, without its bytes going through the model.
- *
- * A token is `<file id>.<jti>.<expires ms>.<signature>`. The signature is an HMAC under the
- * `suite_file` purpose key (`common/crypto.ts`, derived from APP_SECRET: no new variable) over
- * `suite-file:<kind>:<file id>:<owner identity id>:<jti>:<expires ms>`, so one token is bound to one
- * direction, one file and that file's owner; the owner is not in the token, it is read from the file
- * row and must match what was signed. The token expires after `TRANSFER_TOKEN_TTL_MS` (15 minutes)
- * and is single-use: redeeming it records its jti (`suite_file_tokens`), and a second redemption is
- * refused by that row's primary key (`redeemTransferToken` in `service.ts`). An upload token is
- * redeemed only by the transaction that stores its bytes (`completeUpload`), so a failed upload does
- * not spend it.
+ * A token is `<file id>.<jti>.<expires ms>.<signature>`, an HMAC under the `suite_file` purpose key that binds
+ * it to one direction, one file and that file's owner. The owner is not in the token: it is read from the file
+ * row and must match what was signed. It lives 15 minutes and is single-use, by its jti's row
+ * (`redeemTransferToken` and `completeUpload` in `service.ts`).
  */
 
 export type TransferKind = "upload" | "download";
 
 const tokens = createCapabilityTokens({
-  // The purpose key as hex: the capability helper takes a string secret, and this keeps the
-  // derivation the keyring's own (`codefox-auth:suite_file:v1`).
+  // As hex, because the helper takes a string secret; the derivation stays the keyring's own.
   secret: () => purposeKey("suite_file").toString("hex"),
   namespace: "suite-file",
 });
 
 const SHAPE = /^(fil_[a-z0-9]{1,60})\.([A-Za-z0-9_-]{22})\.(\d{13,16})\.([A-Za-z0-9_-]{43})$/;
 
-export interface TransferClaims {
+interface TransferClaims {
   fileId: string;
   jti: string;
   expiresMs: number;
 }
 
-/** A token for `kind` on this file and owner, valid for 15 minutes from `now`. */
 export function mintTransferToken(
   kind: TransferKind,
   fileId: string,
@@ -49,7 +38,7 @@ export function mintTransferToken(
   return { token: `${fileId}.${jti}.${expiresMs}.${sig}`, expiresAt: new Date(expiresMs) };
 }
 
-/** The claims a token's shape carries, before anything is trusted: null for what is not one. */
+/** Before anything is trusted: null for what is not one. */
 export function parseTransferToken(token: string): (TransferClaims & { signature: string }) | null {
   const m = SHAPE.exec(token);
   if (!m) return null;
@@ -58,11 +47,7 @@ export function parseTransferToken(token: string): (TransferClaims & { signature
   return { fileId: m[1]!, jti: m[2]!, expiresMs, signature: m[4]! };
 }
 
-/**
- * Whether `token` is a live, genuine `kind` token for this file and owner. Constant time on the
- * signature; false for an expired token, another direction, another file or another owner. Does not
- * redeem: that is the database's, in the same request.
- */
+/** Constant time on the signature. Does not redeem: that is the database's, in the same request. */
 export function verifyTransferToken(
   token: string,
   kind: TransferKind,

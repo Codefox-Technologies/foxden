@@ -5,7 +5,7 @@ import { deleteWebhook } from "@/lib/webhooks/service";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-/** GET /api/v1/webhooks/{id} — the webhook, never its secret. Owner-scoped. */
+/** Never its secret. Owner-scoped. */
 export async function GET(req: Request, ctx: Ctx): Promise<Response> {
   const key = await requireApiKey(req);
   if (key instanceof Response) return key;
@@ -15,10 +15,7 @@ export async function GET(req: Request, ctx: Ctx): Promise<Response> {
   return Response.json(toApiWebhook(row));
 }
 
-/**
- * DELETE /api/v1/webhooks/{id} — hard delete; delivery history cascades.
- * Owner-scoped: another key's webhook is a 404, never a delete.
- */
+/** Delivery history cascades. Owner-scoped: another key's webhook is a 404. */
 export async function DELETE(req: Request, ctx: Ctx): Promise<Response> {
   const key = await requireApiKey(req);
   if (key instanceof Response) return key;

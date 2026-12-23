@@ -10,7 +10,7 @@ const query = z.object({ filter: z.enum(["all", "accepted", "rejected"]).default
   reason: z.enum(["missing_name", "invalid_number", "country_not_allowed", "not_za", "own_number", "duplicate", "suppressed", "no_basis"]).nullable().default(null),
   page: z.coerce.number().int().min(1).max(10_000).default(1) });
 
-/** `GET /api/admin/lists/[id]/rows?filter=&reason=&page=` (plan 03 P6): the per-row report, 100 rows a page — names and numbers, so logged. */
+/** It carries names and numbers, so the read is logged. */
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const user = await requireRole(req, "admin");
   if (user instanceof Response) return user;

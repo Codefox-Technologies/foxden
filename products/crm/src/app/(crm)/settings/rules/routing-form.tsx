@@ -10,10 +10,8 @@ import { createRuleAction, deleteRuleAction, updateRuleAction, type RuleEditStat
 import type { RoutingRule } from "@/modules/automations/routing";
 
 /**
- * Lead routing as a plain form (K5): who gets the new leads nobody
- * owns (turns among chosen people, or one person), and from which channels.
- * It writes the same rule the JSON editor and create_automation write: a
- * lead_created rule with one assign_owner action and `sources`.
+ * Writes the same rule the JSON editor and save_automation write: a lead_created rule with one
+ * assign_owner action and `sources`.
  */
 export function RoutingForm({
   rule,
@@ -24,7 +22,6 @@ export function RoutingForm({
   rule?: RoutingRule;
   people: Array<{ id: string; name: string }>;
   channels: Array<{ value: string; label: string }>;
-  /** A member sees how leads are routed, and changes nothing. */
   readOnly?: boolean;
 }) {
   const t = useTranslations("settings.rules.routing");

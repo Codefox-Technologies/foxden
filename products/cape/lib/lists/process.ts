@@ -12,22 +12,11 @@ import { logSafe } from "@/lib/log-safe";
 import { notify } from "@/lib/notifications/notify";
 
 /**
- * Plan 03 P6: the worker's side of a list — everything that reads the file runs here, beside the engine's tick, never
- * in the request that uploaded it (`lib/engine/main.ts`). One pass:
- *
- *  1. **Stale holds.** A list left `processing` by a worker that died (no heartbeat for `STALE_SECONDS`) is started
- *     again from scratch: its partial leads and rejected rows are removed (it was never dialable) and it is `queued`.
- *     Customers it had recorded stay in the ledger (append-only) and are found again, never recorded twice.
- *  2. **Read the header** of one `uploaded` list: the header row (the first row that isn't blank), up to five rows
- *     under it, and how many rows there are — then it is `mapping`, for the admin. A file that can't be read, has no
- *     rows, or has more than `LIST_MAX_ROWS` is `failed` with the reason in words.
- *  3. **Check one `queued` list**, `BATCH` rows at a time, each batch one transaction: map, scrub (`scrub.ts`), then
- *     write the kept rows as leads with their numbers and the rest as rejected rows, and the counts. It becomes
- *     `ready` — dialable — only when the last row is written. A stop between batches puts it back to `queued`.
- *
- * A list that fails, or becomes ready, tells the admin who uploaded it in the bell, in the same transaction (0093).
+ * Everything that reads the file runs here, beside the engine's tick, never in the upload request. A list left
+ * `processing` by a dead worker starts again from scratch, but customers it recorded stay in the append-only ledger
+ * and are never recorded twice. A list is `ready` only when its last row is written.
  */
-export const BATCH = 500;
+const BATCH = 500;
 export const STALE_SECONDS = 120;
 const SAMPLE_ROWS = 5;
 
@@ -62,7 +51,6 @@ async function requeue(listId: string, from: "processing"): Promise<void> {
   });
 }
 
-/** Claims the oldest list in `state`, for this pass. */
 async function claim(state: "uploaded" | "queued", workerId: string) {
   const [row] = await db.execute<{ id: string }>(sql`UPDATE lists SET ${state === "queued" ? sql`state = 'processing', ` : sql``}worker_id = ${workerId},
       worker_at = clock_timestamp(), updated_at = clock_timestamp()

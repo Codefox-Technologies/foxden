@@ -5,18 +5,12 @@ import { writeAudit, type Actor } from "@/lib/audit/write";
 import { db } from "@/lib/db/client";
 import { forms, type FormSettings } from "@/lib/db/schema";
 
-/**
- * The Share page's settings, one writer each: test mode, the password, the captcha mode, the AI switch, the social
- * preview image and the allowed embed origins. (The page scripts stay their action's own: a manager's change behind a
- * step-up, which an MCP call cannot give.) The dashboard's actions and the MCP
- * tools save through these, so a setting changes the same way, with the same audit row, whoever changes it. The
- * caller decides who may (the actions' page guards, the tools' identity) and passes the audit actor.
- */
+/** The caller decides who may. The page scripts are not here: they need a step-up, which a tool call cannot give. */
 
 type AuditMeta = Record<string, string | number | boolean | null>;
 
 /** `saved`, or `not_found` when the form is gone. */
-export type ShareSettingOutcome = "saved" | "not_found";
+type ShareSettingOutcome = "saved" | "not_found";
 
 /** A column (or columns) of the form, set and audited in one transaction. */
 async function setColumns(
@@ -49,16 +43,12 @@ async function mergeSettings(
   });
 }
 
-/**
- * Test mode on or off. In test mode new answers are marked as tests, left out of the counts and deleted every
- * night; answers already given keep the mark they were given with.
- */
 export function setTestMode(formId: string, actor: Actor, enabled: boolean, auditMeta?: AuditMeta): Promise<ShareSettingOutcome> {
   return setColumns(formId, actor, { testMode: enabled }, { action: "form.test_mode", meta: { enabled, ...auditMeta } });
 }
 
-export const FORM_PASSWORD_MIN = 6;
-export const FORM_PASSWORD_MAX = 200;
+const FORM_PASSWORD_MIN = 6;
+const FORM_PASSWORD_MAX = 200;
 
 /** The password a respondent types before the form opens, or null to remove it. Stored only as its hash. */
 export async function setFormPassword(
@@ -103,25 +93,13 @@ export function setAiEnabled(formId: string, actor: Actor, enabled: boolean, aud
   });
 }
 
-/** Whether a shared link shows the form's social preview image. */
-export function setSocialPreview(formId: string, actor: Actor, enabled: boolean, auditMeta?: AuditMeta): Promise<ShareSettingOutcome> {
-  return mergeSettings(formId, actor, (settings) => ({ ...settings, ogImage: enabled }), {
-    action: "form.og_toggle",
-    meta: { enabled, ...auditMeta },
-  });
-}
-
 export const MAX_ALLOWED_ORIGINS = 20;
 
-export type AllowedOriginsOutcome =
+type AllowedOriginsOutcome =
   | { ok: true; origins: string[] }
   | { ok: false; code: "too_many" | "not_found" }
   | { ok: false; code: "not_origin"; index: number };
 
-/**
- * The sites that may frame the hosted page and save answers through the embed: exact origins, https except
- * http on this machine (normalizeEmbedOrigin), at most 20, duplicates folded. Replaces the whole list.
- */
 export async function setAllowedOrigins(
   formId: string,
   actor: Actor,
@@ -142,4 +120,9 @@ export async function setAllowedOrigins(
     meta: { count: normalized.length, ...opts.auditMeta },
   });
   return outcome === "saved" ? { ok: true, origins: normalized } : { ok: false, code: "not_found" };
+}
+
+/** Forget the form's stored link template, so personal links open on the hosted page. Nothing sets one any more. */
+export function clearLinkTemplate(formId: string, actor: Actor): Promise<ShareSettingOutcome> {
+  return mergeSettings(formId, actor, ({ respondentLinkTemplate: _gone, ...rest }) => rest, { action: "form.link_template", meta: { formId, cleared: true } });
 }

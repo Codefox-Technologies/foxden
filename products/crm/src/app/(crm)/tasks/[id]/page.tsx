@@ -7,10 +7,7 @@ import {
   ArchiveRestore,
   ArrowLeft,
   ArrowUpRight,
-  Bell,
-  CalendarClock,
   CalendarDays,
-  CalendarPlus,
   CircleCheck,
   EyeOff,
   Handshake,
@@ -25,16 +22,16 @@ import {
   RotateCcw,
   Send,
   Siren,
-  Timer,
   type LucideIcon,
 } from "lucide-react";
 import { db } from "@/db/client";
 import { features } from "@/config/env";
-import { requireUser } from "@/lib/session";
+import { recordTitle, requireUser } from "@/lib/session";
 import { businessIsoString } from "@/common/business-days";
 import { listUsers } from "@/modules/auth/service";
 import { personAvatar } from "@/modules/contacts/avatar";
 import { humanizeOption } from "@/modules/leads/constants";
+import { ReaderTimeline } from "@brand/react/ReaderTimeline";
 import { getTaskDetail, type TaskDetail, type TaskHistoryEntry } from "@/modules/tasks/service";
 import { getSettings } from "@/modules/settings/registry";
 import { contactSource } from "@/db/schema";
@@ -42,10 +39,10 @@ import { ReplyTaskSourcesSetting, TaskRemindersSetting } from "../../card-settin
 import { BusinessClockPopup } from "../../business-clock";
 import { Popup } from "@/components/popup";
 import { CompanyMark } from "@/components/company-mark";
-import { Badge, formatDate, formatDateTime, timeAgo } from "@/components/ui";
+import { Badge, formatDateTime, timeAgo } from "@/components/ui";
 import { ClampedText } from "@/components/record/clamped-text";
 import { OwnerPicker } from "@/components/record/owner-picker";
-import { CardHead, Fact, Facts, MetricStrip, RecordCard, RecordColumns, RecordHeader, Unset, type Metric } from "@/components/record/parts";
+import { CardHead, Fact, Facts, RecordCard, RecordColumns, RecordHeader, Unset } from "@/components/record/parts";
 import styles from "@/components/record/record.module.css";
 import { Avatar, Person } from "@brand/react/Avatar";
 import { personHue } from "@/common/person-hue";
@@ -63,7 +60,7 @@ const taskRow = cache((id: string) => getTaskDetail(db, id, { includeIdentity: t
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
-  return { title: (await taskRow(id))?.task.title ?? "Task" };
+  return { title: await recordTitle(async () => (await taskRow(id))?.task.title, "Task") };
 }
 
 const STATE_TONE = { open: "accent", overdue: "serious", done: "good", dismissed: "neutral" } as const;
@@ -105,7 +102,6 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
   if (!detail) notFound();
   const [users, settings] = await Promise.all([listUsers(db), getSettings(db)]);
   const { task, state, owner, createdBy, record, contact, company, call, origin, meeting, history } = detail;
-  const now = new Date();
   const kindKey = taskKind(task);
   const kindLabel = tt(`kinds.${kindKey}`);
   const open = state === "open" || state === "overdue";
@@ -128,11 +124,6 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
         ownerId: task.ownerId ?? "",
       }}
     />
-  );
-  const pencil = (
-    <Popup variant="icon" ariaLabel={t("editTitle")} icon={<Pencil className="size-3.5" aria-hidden />} title={t("editTitle")} description={t("editDescription")} dialogSize="lg">
-      {editForm}
-    </Popup>
   );
 
   // The record it is for, with its face or logo, as one chip that opens it.
@@ -164,53 +155,6 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
     : state === "overdue" ? t("tiles.slaMissed")
     : state === "open" ? t("tiles.slaRunning")
     : null;
-  const metrics: Metric[] = [
-    {
-      key: "due",
-      icon: CalendarClock,
-      label: t("tiles.due"),
-      value: task.dueAt ? timeAgo(task.dueAt, locale) : t("tiles.noDate"),
-      hint: task.dueAt ? formatDateTime(task.dueAt, locale) : null,
-      warn: state === "overdue",
-    },
-    {
-      key: "created",
-      icon: CalendarPlus,
-      label: t("tiles.created"),
-      value: timeAgo(task.createdAt, locale),
-      hint: createdBy ? t("by", { name: createdBy.name }) : formatDate(task.createdAt, locale),
-    },
-    {
-      key: "reminders",
-      icon: Bell,
-      label: t("tiles.reminders"),
-      value: t("tiles.remindersValue", { sent: task.remindersSent.length }),
-      // Which went: an hour before, 15 minutes before, at the due time.
-      hint: task.remindersSent.length
-        ? task.remindersSent.map((mark) => (t.has(`tiles.sent.${mark}`) ? t(`tiles.sent.${mark}`) : mark)).join(", ")
-        : !task.dueAt ? t("noDue") : !task.ownerId ? t("tiles.noOwner") : open ? t("tiles.noneYet") : null,
-    },
-    {
-      key: "sla",
-      icon: Timer,
-      label: t("tiles.sla"),
-      value: slaLabel ?? t("tiles.none"),
-      hint: slaHint,
-      text: true,
-    },
-    ...(task.completedAt || task.dismissedAt
-      ? [
-          {
-            key: "closed",
-            icon: task.dismissedAt ? EyeOff : CircleCheck,
-            label: task.dismissedAt ? t("tiles.dismissed") : t("tiles.completed"),
-            value: timeAgo((task.dismissedAt ?? task.completedAt)!, locale),
-            hint: formatDateTime((task.dismissedAt ?? task.completedAt)!, locale),
-          },
-        ]
-      : []),
-  ];
-
   const historyLine = (entry: TaskHistoryEntry) => {
     if (entry.action === "created" && !entry.actorName) return t("actions.createdAuto");
     if (entry.action === "updated")
@@ -283,12 +227,10 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
         />
       </HeadBand>
 
-      <MetricStrip label={t("details")} metrics={metrics} />
-
       <RecordColumns
         work={
           <>
-            <RecordCard title={t("notes")} head={pencil}>
+            <RecordCard title={t("notes")}>
               {task.body ? (
                 <div className="px-5 py-4">
                   {/* A long note (an agent's research) reads as its first lines, as Activity does. */}
@@ -348,11 +290,11 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
           </>
         }
         facts={
-          <RecordCard title={t("details")} head={pencil}>
+          <RecordCard title={t("details")}>
             <Facts>
               <Fact label={t("facts.kind")}>{kindLabel}</Fact>
               <Fact label={t("facts.sla")}>
-                {slaLabel ?? <Unset>{t("tiles.none")}</Unset>}
+                {slaLabel ? [slaLabel, slaHint].filter(Boolean).join(", ") : <Unset>{t("tiles.none")}</Unset>}
                 {/* Which new leads get a reply task at all is the team's (Corwin). */}
                 {task.slaKind === "first_response" ? (
                   <ReplyTaskSourcesSetting
@@ -375,11 +317,16 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
                   : t("facts.remindersDueOnly")}
                 <TaskRemindersSetting minutes={settings.taskReminderMinutes} />
               </Fact>
+              {task.remindersSent.length ? (
+                <Fact label={t("tiles.reminders")}>
+                  {task.remindersSent.map((mark) => (t.has(`tiles.sent.${mark}`) ? t(`tiles.sent.${mark}`) : mark)).join(", ")}
+                </Fact>
+              ) : null}
               <Fact label={t("facts.owner")}>
                 {owner ? <Person name={owner.name} image={personAvatar(null, owner.email)} hue={personHue(owner.id)} person={owner.id} size="xs" /> : <Unset>{t("unassigned")}</Unset>}
                 {/* A fresh install names no delivery owner, so every kickoff waits here: say where a manager names one. */}
                 {task.slaKind === "kickoff" && !owner && viewer.role === "admin" ? (
-                  <Link href="/settings/options#kickoff" className="mt-1 block text-xs font-medium text-accent-700 hover:underline">
+                  <Link href="/settings/pipelines#kickoff" className="mt-1 block text-xs font-medium text-accent-700 hover:underline">
                     {t("setDeliveryOwner")}
                   </Link>
                 ) : null}
@@ -401,33 +348,30 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
             <CardHead title={t("history")} />
             <div className="flex-auto overflow-y-auto overscroll-contain">
               {/* Newest first, as Activity reads. */}
-              <ol className="max-h-[min(60dvh,520px)] space-y-4 px-5 py-4">
-                {[...history].reverse().map((entry, i) => {
-                  const Icon = HISTORY_ICON[entry.action];
-                  const moved = Object.entries(entry.changes ?? {}).filter(([key]) => key === "dueAt" || key === "ownerId");
-                  return (
-                    <li key={`${entry.action}-${i}`} className="grid grid-cols-[32px_minmax(0,1fr)_auto] items-start gap-3">
-                      <span className="grid size-8 place-items-center rounded-full border border-border bg-[var(--fx-surface)] text-muted-foreground">
-                        <Icon size={15} aria-hidden />
-                      </span>
-                      <div className="min-w-0 pt-1.5">
-                        <p className="text-sm">
-                          <span className="font-medium">{historyLine(entry)}</span>
-                          {entry.actorName ? <span className="text-muted-foreground"> {t("by", { name: entry.actorName })}</span> : null}
-                        </p>
-                        {moved.map(([key, change]) => (
-                          <p key={key} className="mt-0.5 text-xs text-muted-foreground">
-                            {t(`fields.${key === "dueAt" ? "due" : "owner"}`)}: {changeValue(key, change.from)} → {changeValue(key, change.to)}
-                          </p>
-                        ))}
-                      </div>
-                      <time dateTime={entry.at.toISOString()} className="pt-2 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-                        {formatDateTime(entry.at, locale)}
-                      </time>
-                    </li>
-                  );
-                })}
-              </ol>
+              <div className="max-h-[min(60dvh,520px)] px-5 py-4">
+                <ReaderTimeline
+                  order="descending"
+                  groupBy="day"
+                  events={[...history].reverse().map((entry, i) => {
+                    const Icon = HISTORY_ICON[entry.action];
+                    const moved = Object.entries(entry.changes ?? {}).filter(([key]) => key === "dueAt" || key === "ownerId");
+                    return {
+                      key: `${entry.action}-${i}`,
+                      at: entry.at,
+                      icon: <Icon size={12} aria-hidden />,
+                      title: historyLine(entry),
+                      by: entry.actorName ?? undefined,
+                      children: moved.length
+                        ? moved.map(([key, change]) => (
+                            <p key={key} className="text-xs text-muted-foreground">
+                              {t(`fields.${key === "dueAt" ? "due" : "owner"}`)}: {changeValue(key, change.from)} → {changeValue(key, change.to)}
+                            </p>
+                          ))
+                        : undefined,
+                    };
+                  })}
+                />
+              </div>
             </div>
           </section>
         }

@@ -1,13 +1,16 @@
 /**
  * What a new environment has to be sized for, off the same manifests
- * `foxden init` measures a box against (`sizing/engine.ts`): the sum of each
- * selected product's claim at the requested tier, plus every product's
+ * `foxden init` measures a box against (`sizing/engine.ts`, `needsOf`): the
+ * box's shared part once plus what each selected product adds at the requested
+ * tier (Arctic's first meeting only, its other bots borrowing: `claimFor`),
+ * never less than the largest product's floor, plus every product's
  * headroom. A product without the requested tier (only Arctic has `fleet`)
  * contributes its largest tier at or below it. The cheapest x86 server type
  * in the location that meets all three numbers wins: chosen from the live
  * catalogue, never a hardcoded name, so a lineup change is not a code change.
  */
 import type { Manifest } from "../manifest/schema.ts";
+import { claimFor, needsOf } from "../sizing/engine.ts";
 import type { ServerType } from "./hetzner.ts";
 
 export interface Demand {
@@ -30,16 +33,15 @@ function tierFor(manifest: Manifest, wanted: string): Manifest["sizing"]["tiers"
 }
 
 export function demandFor(manifests: readonly Manifest[], tier: string): Demand {
-  const demand: Demand = { vcpu: 0, ramGb: 0, diskGb: 0, tiers: {}, sustainedCpu: false };
-  for (const m of manifests) {
-    const t = tierFor(m, tier);
-    demand.vcpu += t.vcpu;
-    demand.ramGb += t.ramGb;
-    demand.diskGb += t.diskGb + m.sizing.headroomGb;
-    demand.tiers[m.id] = t.id;
-    if (m.sizing.sustainedCpu === true) demand.sustainedCpu = true;
-  }
-  return demand;
+  const picks = manifests.map((m) => tierFor(m, tier));
+  const needs = needsOf(manifests.map((m, i) => claimFor(m, picks[i]!)));
+  return {
+    vcpu: needs.vcpu,
+    ramGb: needs.ramGb,
+    diskGb: needs.diskGb + manifests.reduce((sum, m) => sum + m.sizing.headroomGb, 0),
+    tiers: Object.fromEntries(manifests.map((m, i) => [m.id, picks[i]!.id])),
+    sustainedCpu: manifests.some((m) => m.sizing.sustainedCpu === true),
+  };
 }
 
 export interface Pick {

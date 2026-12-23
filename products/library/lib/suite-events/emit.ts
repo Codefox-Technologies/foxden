@@ -1,8 +1,6 @@
 /**
- * Library's suite events (0104; the catalogue is packages/shared/src/contracts/suite-events.ts): one row in
- * `suite_event_outbox`, written with the caller's own handle so it commits or rolls back with the act it describes.
- * Nothing is written while Admin is not connected. A payload the catalogue refuses is logged and dropped, never thrown:
- * an event never fails the change it is about. `orgId` is the organisation the act happened in.
+ * Written with the caller's own handle, so it commits or rolls back with the act. A payload the catalogue
+ * refuses is logged and dropped, never thrown: an event never fails the change it is about.
  */
 import type { SUITE_EVENT_CATALOGUE, SuiteEventType } from "@codefox/shared/contracts/suite-events.ts";
 import { emitSuiteEventVia } from "@codefox/shared/contracts/suite-events-emit.ts";

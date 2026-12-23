@@ -1,26 +1,12 @@
 /**
- * A space as an Obsidian vault (build-phase §10 item 6): the latest version of every page in it the
- * reader can open, as markdown notes in folders as the space's tree is, each doc's properties as its
- * frontmatter with Library's own beside them, files beside the notes, and links in Obsidian's grammar
- * (`vault-links.ts`). On screen it is a zip (`vaultZip`, `GET /api/export/vault`); over MCP the same
- * entries come as files (`export_vault`, lib/mcp/vault.ts).
- *
- * - **A read, not an archive.** Anyone who may read the space exports it, as anyone may read each of
- *   its pages: a vault holds only the latest versions, never the history, shares or rooms an archive
- *   carries (`export.ts`, the managers'). It is read in one repeatable-read snapshot.
- * - **Links resolve, or say nothing.** A link to a page in this space is a link to its note. A link to
- *   a page in another space the reader can open brings that page along, in a folder for its space, so
- *   every link the reader may follow resolves in Obsidian; that page's own links to pages not in the
- *   vault lead to them in Library. A link to a page the reader cannot open, one in the trash and one
- *   to nothing at all are the same words with no link: no title or path of an unreadable page is in a
- *   vault, and nothing in it tells the three apart (§7.5).
- * - **What may not leave does not** (§16.4), as in an archive: a version that may hold a credential, or
- *   a file not scanned for one, stays in Library, and so does every image a doc holds (Library reads no
- *   text from an image); each is listed in the vault's own note, and a link to it leads to Library.
- *   An interactive page is a note that links to it in Library.
- * - **The same layout every time.** A page's path depends only on its space's tree, so the same page
- *   lands at the same path whichever space's vault brings it, and two vaults unzipped into one folder
- *   agree.
+ * A space as an Obsidian vault: the latest version of every page the reader can open. Anyone who may read
+ * the space may take it, so it holds no history, shares or rooms. Read in one repeatable-read snapshot.
+ * - A linked page in another space the reader can open comes along, in a folder for its space. A link to a
+ * page they cannot open, one in the trash and one to nothing are the same words with no link: no title or
+ * path of an unreadable page is in a vault.
+ * - A version that may hold a credential, a file not scanned for one, and every image a doc holds stay in
+ * Library, listed in the vault's own note.
+ * - A page's path depends only on its space's tree, so two vaults unzipped into one folder agree.
  */
 import { PassThrough, Readable } from "node:stream";
 import JSZip from "jszip";
@@ -35,15 +21,15 @@ import { blobStore, type BlobStore } from "@/lib/files/store";
 import { key, resolveTitles } from "@/lib/links/write";
 import { rewriteForVault, vaultLinksOf, type VaultLink, type VaultLinkAnswer } from "./vault-links";
 
-export interface VaultNote {
+interface VaultNote {
   kind: "note";
-  /** From the vault's root, `/`-separated: `Team/Plans/Q3.md`. */
+  /** From the vault's root, `/`-separated, with its extension. */
   path: string;
   /** The page it is; null for the note about the vault. */
   pageId: string | null;
   text: string;
 }
-export interface VaultFile {
+interface VaultFile {
   kind: "file";
   path: string;
   pageId: string;
@@ -52,32 +38,27 @@ export interface VaultFile {
   size: number;
   contentType: string;
 }
-export type VaultEntry = VaultNote | VaultFile;
+type VaultEntry = VaultNote | VaultFile;
 
 export type LeftOutWhy = "credential" | "not-scanned" | "purged" | "nothing-yet";
-export interface LeftOut {
+interface LeftOut {
   pageId: string;
   title: string;
-  /** Where it would have been. */
   path: string;
   why: LeftOutWhy;
 }
 
 export interface Vault {
-  /** The zip's name and its one top folder, without `.zip`. */
   name: string;
   space: { id: string; slug: string; name: string };
   /** The note about the vault first, then each space's entries in tree order. */
   entries: VaultEntry[];
   leftOut: LeftOut[];
-  /** The other spaces it brought pages from, by the folder they sit in. */
   otherSpaces: Array<{ name: string; folder: string; pages: number }>;
-  /** How many of the space's own pages are in it. */
   pages: number;
 }
 
-/** The note at the vault's root that says what it is. */
-export const ABOUT_NOTE = "About this vault.md";
+const ABOUT_NOTE = "About this vault.md";
 
 const LEFT_OUT_WORDS: Record<LeftOutWhy, string> = {
   credential: "its latest version may hold a password or key, so it stays in Library until the value is removed or a manager releases it",
@@ -146,7 +127,7 @@ async function spaceRows(tx: DbOrTx, organisationId: string, spaceIds: string[])
 }
 
 /** A title as a file or folder name every system and Obsidian's links take: none of `\ / : * ? " < > | # ^ [ ]`. */
-export function vaultName(title: string): string {
+function vaultName(title: string): string {
   const s = title
     .replace(/[\\/:*?"<>|#^[\]\u0000-\u001f]/g, " ")
     .replace(/\s+/g, " ")
@@ -160,9 +141,8 @@ export function vaultName(title: string): string {
 const extensionOf = (fileName: string | null) => /(\.[A-Za-z0-9]{1,10})$/.exec(fileName ?? "")?.[1] ?? "";
 
 /**
- * Where each page of one space sits under `folder`: its ancestors' names as folders, its own as the
- * note (`.md`) or the file (its extension). Siblings whose names would clash (ignoring case, as
- * macOS and Windows do) are told apart in tree order: `Plan`, `Plan (2)`.
+ * Siblings whose names would clash (ignoring case, as macOS and Windows do) are told apart in tree order:
+ * `Plan`, `Plan (2)`.
  */
 function layout(folder: string, rows: Row[]): Map<string, { dir: string; base: string; file: string }> {
   const byParent = new Map<string | null, Row[]>();
@@ -204,10 +184,8 @@ async function readableLive(tx: DbOrTx, viewer: Viewer, ids: string[]): Promise<
 const linkKey = (pageId: string, l: VaultLink) => `${pageId}\n${JSON.stringify(l)}`;
 
 /**
- * The page each link of these docs names, when it is a live page the viewer can read; a link that
- * names nothing is absent. A title is found as following it finds it (lib/links/follow.ts), in the
- * space its prefix names when the viewer can read that space; a file's link by path as its mirror
- * resolved it (lib/links/paths.ts).
+ * Only a live page the viewer can read; a link that names nothing is absent. A title is found as following
+ * it finds it (lib/links/follow.ts), a file's link by path as its mirror resolved it (lib/links/paths.ts).
  */
 async function resolve(tx: DbOrTx, viewer: Viewer, docs: Array<{ page: Row; links: VaultLink[] }>): Promise<Map<string, string>> {
   const out = new Map<string, string>();
@@ -320,7 +298,7 @@ export async function buildVault(db: Db, viewer: Viewer, spaceId: string): Promi
           const target = inVault.get(id);
           return target ? { wiki: target, anchor: l.anchor } : { href: pageUrl(id) };
         };
-        // Its title, where its file's name could not keep it (`Plan: Q3` is `Plan Q3.md`), so Obsidian finds it by either.
+        // Its title, where its file's name could not keep it (a colon is dropped), so Obsidian finds it by either.
         const aliases = [...(at.base !== r.title.replace(/\.md$/i, "") ? [r.title] : []), ...r.aliases];
         const properties: Array<[string, string]> = [
           ...(aliases.length ? ([["aliases", `[${aliases.map(yaml).join(", ")}]`]] as Array<[string, string]>) : []),
@@ -389,7 +367,7 @@ function lazy(open: () => Promise<Readable>): Readable {
 }
 
 /** The vault as a zip, under one top folder named as the vault is, streamed as the zip is written. */
-export function vaultZip(vault: Vault, store: BlobStore = blobStore()): Readable {
+function vaultZip(vault: Vault, store: BlobStore = blobStore()): Readable {
   const zip = new JSZip();
   const root = zip.folder(vault.name)!;
   for (const e of vault.entries) {
@@ -425,5 +403,4 @@ export async function startVault(db: Db, viewer: Viewer, spaceId: string, store:
   }
 }
 
-/** The download's file name: the vault's, with the date. */
-export const vaultFileName = (vault: Vault) => `${vault.name.replace(/[^A-Za-z0-9 ._()-]/g, "").replace(/\s+/g, "-") || "library-vault"}-${new Date().toISOString().slice(0, 10)}.zip`;
+const vaultFileName = (vault: Vault) => `${vault.name.replace(/[^A-Za-z0-9 ._()-]/g, "").replace(/\s+/g, "-") || "library-vault"}-${new Date().toISOString().slice(0, 10)}.zip`;

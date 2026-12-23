@@ -1,3 +1,4 @@
+import { isEmailAddress } from "@codefox/shared/email/address.ts";
 import { and, asc, eq, gt, isNull, ne, sql } from "drizzle-orm";
 import { canSetActive, changeRoleLocked, isRole, MEMBERSHIP_COPY, MembershipError, type Member, type MemberStatus, type Role } from "@codefox/shared/access";
 import { assertPasswordPolicy, hashPassword, verifyUserPassword } from "@codefox/shared/auth/password.ts";
@@ -8,6 +9,7 @@ import { destroyUserSessions, type User } from "@/lib/auth/session";
 import type { DbOrTx, Tx } from "@/lib/db/client";
 import { audit, organisations, passwordLinks, sessions, users } from "@/lib/db/schema";
 import { newId } from "@/lib/ids";
+import { settleAccounts } from "@/lib/integrations/fennec/accounts";
 import type { Viewer } from "@/lib/spaces/access";
 
 /**
@@ -144,6 +146,8 @@ async function changeActive(db: DbOrTx, by: Author, userId: string, active: bool
     if (!verdict.allowed) throw new MembershipRefusal(refusal(verdict.reason));
     await tx.update(users).set({ deactivatedAt: active ? null : new Date() }).where(and(eq(users.id, userId), eq(users.organisationId, by.organisationId)));
     if (!active) await destroyUserSessions(tx, userId);
+    // What they edit as the owner of a client in Fennec goes with them, and comes back with them.
+    await settleAccounts(tx, by.organisationId, { userId });
     await record(tx, by, active ? "user.reactivated" : "user.deactivated", userId, {});
   });
 }
@@ -172,9 +176,14 @@ export async function setRoleFromAdmin(db: DbOrTx, userId: string, role: Role): 
   await changeRole(db, await fromAdmin(db, userId), userId, role);
 }
 
-/** A person Foxden Admin granted access to again after Library switched them off. */
+/** A person Foxden Admin granted access to again after they were switched off here. */
 export async function reactivateFromAdmin(db: DbOrTx, userId: string): Promise<void> {
   await changeActive(db, await fromAdmin(db, userId), userId, true);
+}
+
+/** A person Foxden Admin suspended or took Library from: signed out everywhere, under the same last-admin rule. */
+export async function deactivateFromAdmin(db: DbOrTx, userId: string): Promise<void> {
+  await changeActive(db, await fromAdmin(db, userId), userId, false);
 }
 
 /** A one-time link for a person to set their password; their older links stop working. Returns the raw token. */
@@ -203,7 +212,7 @@ export async function createPasswordLink(db: DbOrTx, viewer: Viewer, userId: str
 export async function addPerson(db: DbOrTx, viewer: Viewer, input: { email: string; name: string; role: string }): Promise<{ userId: string; token: string }> {
   requireAdmin(viewer);
   const email = input.email.trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Enter an email address.");
+  if (!isEmailAddress(email)) throw new Error("Enter an email address.");
   if (!isRole(input.role)) throw new Error("Choose a level.");
   const name = input.name.trim() || email.split("@")[0]!;
   const userId = newId("usr");

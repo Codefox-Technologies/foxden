@@ -1,4 +1,7 @@
 import "server-only";
+import { isEmailAddress } from "@codefox/shared/email/address.ts";
+import { slugify } from "@codefox/shared/format/slug.ts";
+import { newBookingId } from "./ids";
 import { createHash, randomBytes } from "node:crypto";
 import { buildMeetingBooked, exportableEmail } from "@codefox/shared/contracts/events";
 import {
@@ -13,33 +16,30 @@ import {
   type WeeklyHours,
 } from "./booking-slots";
 import { bookingBlocker, calendarAccount, cancelBookedEvent, createBookedEvent, hasBookingScope } from "./calendar-booking";
-import { getValidAccessToken, listAllUpcomingEventsFor } from "./calendar-provider";
+import { getValidAccessToken, listAllUpcomingEventsFor, withAccessToken } from "./calendar-provider";
+import { fennecDue, fennecRefOf, kickFennecBookings } from "./booking-fennec";
 import { crmDestination, sendCrmEvent } from "./crm-notify";
-import { getCalendarConnection, getDb, type CalendarConnection } from "./db";
+import { CRM_OUTBOX_MAX_ATTEMPTS, crmRetryDelayMs } from "./crm-outbox";
+import { getCalendarConnection, getDb, getMeeting, type CalendarConnection } from "./db";
 import { publicAppUrl } from "./deployment";
-import { validateEmail } from "./email";
+import type { Role } from "@codefox/shared/access";
+import { notifyLeadLost } from "./notifications";
+import { announceMeetingBooked, announceMeetingCancelled, announceMeetingMoved } from "./suite-events";
+
+type BookingChangeRow = { type_id: string | null; org_id: string | null; ref: string | null };
 
 /**
- * Booking links: a person offers kinds of meeting ("Intro call, 30 minutes")
- * at public addresses, and somebody outside picks a time.
- *
- * The host's calendar is the source of truth. A booking is written into it as
- * an ordinary event with the guest invited and a video link, so the provider
- * sends the invitation, the calendar sync that already runs sees the meeting,
- * and the notetaker joins it under the host's own auto-join rule. Arctic's
- * `bookings` rows are the record of who booked what through which link, the
- * hold that keeps two guests off one time, and the guest's way to cancel.
- *
- * Needs the database: with none there is nowhere to keep a link.
+ * The host's calendar is the source of truth: the event there sends the invitation, and the sync brings the
+ * meeting in. `bookings` rows record who booked what, hold a slot against two guests, and carry the guest's
+ * way to cancel. Needs the database.
  */
 
-export const BOOKING_NOTE_MAX = 2000;
+const BOOKING_NOTE_MAX = 2000;
 const SLUG = /^[a-z0-9](?:[a-z0-9-]{1,58})[a-z0-9]$/;
-/** Addresses under /b that are pages of their own. */
 const RESERVED_SLUGS = new Set(["cancel"]);
 const MINUTE = 60_000;
 const DAY = 86_400_000;
-/** A hold older than this was abandoned mid-write (a crash between the row and the calendar). */
+/** An older hold was abandoned by a crash between the row and the calendar. */
 const HOLD_MS = 5 * MINUTE;
 
 export interface BookingType {
@@ -122,7 +122,7 @@ function toType(r: TypeRow): BookingType {
     description: r.description,
     durationMin: r.duration_min,
     timeZone: r.time_zone,
-    // A row this code wrote always parses; the fallback keeps a hand-edited one from taking the page down.
+    // Keeps a hand-edited row from taking the page down.
     hours: parseWeeklyHours(r.hours) ?? DEFAULT_HOURS,
     bufferMin: r.buffer_min,
     noticeMin: r.notice_min,
@@ -152,7 +152,7 @@ function toBooking(r: BookingRow): Booking {
   };
 }
 
-export function rulesOf(type: BookingType): SlotRules {
+function rulesOf(type: BookingType): SlotRules {
   return {
     durationMin: type.durationMin,
     timeZone: type.timeZone,
@@ -163,7 +163,6 @@ export function rulesOf(type: BookingType): SlotRules {
   };
 }
 
-/** Where a link lives, for the Booking view to show and the invitation to quote. */
 export function bookingUrl(slug: string): string {
   return `${publicAppUrl() ?? "http://localhost:3000"}/b/${slug}`;
 }
@@ -173,7 +172,6 @@ function cancelUrl(token: string): string {
 }
 
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
-const newId = (prefix: string) => `${prefix}_${randomBytes(12).toString("base64url")}`;
 
 export interface BookingTypeInput {
   slug: string;
@@ -189,28 +187,14 @@ export interface BookingTypeInput {
   active: boolean;
 }
 
-/** A title as an address: "Intro call" is `intro-call`. */
-export function slugify(text: string): string {
-  return text
-    .normalize("NFKD")
-    // The accents NFKD split off their letters: "é" is "e" in an address, not a hyphen.
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 60)
-    .replace(/-+$/, "");
-}
+/** "Café" is `cafe`. */
+export const addressPart = (text: string): string => slugify(text, { decompose: "strip-marks", maxLength: 60, retrimAfterCut: true });
 
 function whole(value: unknown, limits: { min: number; max: number }): number | null {
   return typeof value === "number" && Number.isInteger(value) && value >= limits.min && value <= limits.max ? value : null;
 }
 
-/**
- * A link's settings from a request body, or the sentence that says what is
- * wrong with them. `base` is the link being edited (or the defaults for a new
- * one), so a body names only what it changes.
- */
+/** `base` is the link being edited, or the defaults, so a body names only what it changes. */
 export function parseBookingTypeInput(raw: unknown, base: BookingTypeInput): BookingTypeInput | { error: string } {
   if (!raw || typeof raw !== "object") return { error: "Send the link's settings as an object" };
   const body = raw as Record<string, unknown>;
@@ -296,6 +280,17 @@ const TYPE_COLUMNS =
 const BOOKING_COLUMNS =
   "id, type_id, user_id, org_id, title, starts_at, ends_at, guest_name, guest_email, guest_note, status, event_id, meeting_url, cancelled_by";
 
+/** The oldest of their active links; null when they have none or are no member. */
+export async function defaultBookingLinkFor(email: string): Promise<{ url: string; title: string } | null> {
+  const db = getDb();
+  if (!db) return null;
+  const [row] = await db<Array<{ slug: string; title: string }>>`
+    select t.slug, t.title from booking_types t join users u on u.id = t.user_id
+     where lower(u.email) = ${email.trim().toLowerCase()} and t.active
+     order by t.created_at asc, t.id asc limit 1`;
+  return row ? { url: bookingUrl(row.slug), title: row.title } : null;
+}
+
 export async function listBookingTypes(userId: string): Promise<BookingType[]> {
   const db = getDb();
   if (!db) return [];
@@ -317,7 +312,7 @@ export interface PublicBookingType {
   host: { name: string; email: string };
 }
 
-/** A link as a visitor reaches it: live, and owned by somebody who still has an account. */
+/** Live, and owned by somebody who still has an account. */
 export async function getPublicBookingType(slug: string): Promise<PublicBookingType | null> {
   const db = getDb();
   if (!db || !SLUG.test(slug)) return null;
@@ -329,7 +324,7 @@ export async function getPublicBookingType(slug: string): Promise<PublicBookingT
   return { type: toType(row), host: { name: row.host_name?.trim() || row.host_email, email: row.host_email } };
 }
 
-/** `slug_taken` when another link already has the address. */
+/** `slug_taken` when another link has the address. */
 export async function createBookingType(
   owner: { userId: string; orgId: string },
   input: BookingTypeInput,
@@ -340,7 +335,7 @@ export async function createBookingType(
     insert into booking_types
       (id, user_id, org_id, slug, title, description, duration_min, time_zone, hours, buffer_min, notice_min, horizon_days, crm_lead, active)
     values
-      (${newId("bt")}, ${owner.userId}, ${owner.orgId}, ${input.slug}, ${input.title}, ${input.description},
+      (${newBookingId("bt")}, ${owner.userId}, ${owner.orgId}, ${input.slug}, ${input.title}, ${input.description},
        ${input.durationMin}, ${input.timeZone}, ${db.json(input.hours)}, ${input.bufferMin}, ${input.noticeMin},
        ${input.horizonDays}, ${input.crmLead}, ${input.active})
     on conflict (slug) do nothing
@@ -368,7 +363,7 @@ export async function updateBookingType(
   return rows[0] ? toType(rows[0]) : null;
 }
 
-/** Removes the link. Meetings already booked through it stay booked. */
+/** Meetings already booked through it stay booked. */
 export async function deleteBookingType(id: string, userId: string): Promise<boolean> {
   const db = getDb();
   if (!db) return false;
@@ -376,7 +371,6 @@ export async function deleteBookingType(id: string, userId: string): Promise<boo
   return rows.length > 0;
 }
 
-/** The meetings still to come that people booked with this person, soonest first. */
 export async function listUpcomingBookings(userId: string, now = new Date()): Promise<Booking[]> {
   const db = getDb();
   if (!db) return [];
@@ -389,50 +383,48 @@ export async function listUpcomingBookings(userId: string, now = new Date()): Pr
 
 interface CalendarRead {
   busy: Busy[];
-  /** Every event in the window by id, for reconciling; null when a page may have been cut short. */
+  /** By event id; null when a page may have been cut short. */
   events: Map<string, Busy> | null;
 }
 
 const PAGE = 250;
 /**
- * A page this full may have been cut short. Well under the page size on
- * purpose: a provider's list drops cancelled entries before we count, so "fewer
- * than a page" is not proof the week was read whole, and reconciling against a
- * short read would cancel bookings that are still in the calendar.
+ * A page this full may have been cut short. Well under the page size: a provider drops cancelled entries
+ * before we count, and reconciling against a short read would cancel bookings that are still in the calendar.
  */
 const MAYBE_CUT = 150;
 
-/** What the host's calendar holds in a window, a week per read so one page is never the limit. */
+/** A week per read, so one page is never the limit. */
 async function readCalendar(conn: CalendarConnection, from: number, to: number): Promise<CalendarRead> {
-  const token = await getValidAccessToken(conn);
   const windows: Array<[number, number]> = [];
   for (let start = from; start < to; start += 7 * DAY) windows.push([start, Math.min(start + 7 * DAY, to)]);
-  const pages = await Promise.all(
-    windows.map(([a, b]) =>
-      listAllUpcomingEventsFor(conn, token, {
-        fromISO: new Date(a).toISOString(),
-        toISO: new Date(b).toISOString(),
-        maxResults: PAGE,
-      }),
+  const pages = await withAccessToken(conn, (token) =>
+    Promise.all(
+      windows.map(([a, b]) =>
+        listAllUpcomingEventsFor(conn, token, {
+          fromISO: new Date(a).toISOString(),
+          toISO: new Date(b).toISOString(),
+          maxResults: PAGE,
+        }),
+      ),
     ),
   );
   const busy: Busy[] = [];
   const events = new Map<string, Busy>();
   for (const event of pages.flat()) {
-    // An all-day entry is a birthday, a holiday or a reminder far more often than a day off, and
-    // the calendar read carries no "show me as busy" flag to tell them apart; it never blocks.
+    // An all-day entry never blocks: it is usually a birthday or a holiday, and the read carries no "busy" flag.
     if (event.isAllDay) continue;
     const span = { start: Date.parse(event.start), end: Date.parse(event.end) };
     if (Number.isNaN(span.start) || Number.isNaN(span.end)) continue;
     events.set(event.id, span);
-    // A meeting the host said no to is not in their way.
+    // The host declined it.
     if (event.attendees.some((a) => a.self && a.responseStatus === "declined")) continue;
     busy.push(span);
   }
   return { busy, events: pages.some((p) => p.length >= MAYBE_CUT) ? null : events };
 }
 
-/** Times Arctic itself is holding or has booked for this person, whatever their calendar says yet. */
+/** What Arctic holds or has booked for this person, whatever their calendar says yet. */
 async function ownBusy(userId: string, now: number): Promise<Busy[]> {
   const db = getDb();
   if (!db) return [];
@@ -444,15 +436,9 @@ async function ownBusy(userId: string, now: number): Promise<Busy[]> {
 }
 
 /**
- * Bring Arctic's record into line with the calendar, which wins: a booked
- * meeting the host deleted there is cancelled here, and one they moved takes
- * its new time. Without this, a time the host freed would stay taken.
- *
- * Only bookings this read can speak for are judged: written into the calendar
- * that was just read (a person who connected a different account still has the
- * old meetings in the old one), inside the window, in a read that was not cut
- * short, and older than two minutes (a provider can take a moment to list what
- * it just accepted).
+ * The calendar wins: a booking deleted there is cancelled here, a moved one takes its new time. Only bookings
+ * this read can speak for: in the calendar just read, inside the window, in a read not cut short, and older
+ * than two minutes, because a provider can be slow to list what it accepted.
  */
 async function reconcile(conn: CalendarConnection, read: CalendarRead, from: number, to: number, now: number): Promise<void> {
   const db = getDb();
@@ -466,56 +452,83 @@ async function reconcile(conn: CalendarConnection, read: CalendarRead, from: num
   for (const row of rows) {
     const event = read.events.get(row.event_id);
     if (!event) {
-      await db`
-        update bookings set status = 'cancelled', cancelled_by = 'host', cancelled_at = arctic_now(), updated_at = arctic_now()
-         where id = ${row.id} and status = 'confirmed'`;
+      await db.begin(async (tx) => {
+        const [gone] = await tx<BookingChangeRow[]>`
+          update bookings set status = 'cancelled', cancelled_by = 'host', cancelled_at = arctic_now(), updated_at = arctic_now(),
+                 fennec_due_at = ${fennecDue()}, fennec_attempts = 0
+           where id = ${row.id} and status = 'confirmed'
+           returning type_id, org_id, ref`;
+        if (gone) await announceMeetingCancelled(tx, { bookingId: row.id, bookingTypeId: gone.type_id, orgId: gone.org_id, ref: gone.ref, by: "host" });
+      });
     } else if (event.start !== Date.parse(row.starts_at) || event.end !== Date.parse(row.ends_at)) {
       // Moved onto a time another booking holds: leave the row; the calendar read still blocks the real time.
-      await db`
-        update bookings set starts_at = ${new Date(event.start).toISOString()}, ends_at = ${new Date(event.end).toISOString()}, updated_at = arctic_now()
-         where id = ${row.id}`.catch(() => {});
+      const startsAt = new Date(event.start).toISOString();
+      await db
+        .begin(async (tx) => {
+          const [moved] = await tx<BookingChangeRow[]>`
+            update bookings set starts_at = ${startsAt}, ends_at = ${new Date(event.end).toISOString()}, updated_at = arctic_now(),
+                   fennec_due_at = ${fennecDue()}, fennec_attempts = 0
+             where id = ${row.id}
+             returning type_id, org_id, ref`;
+          // Only a new start is announced, not a new length.
+          if (moved && event.start !== Date.parse(row.starts_at)) await announceMeetingMoved(tx, { bookingId: row.id, bookingTypeId: moved.type_id, orgId: moved.org_id, ref: moved.ref, startsAt });
+        })
+        .catch(() => {});
     }
   }
+  kickFennecBookings();
 }
 
 const CACHE_MS = MINUTE;
+/** Past one round of `followBookedCalendars`, so a change made just before a meeting is seen after it. */
+const LATE_MS = 15 * MINUTE;
 const calendarCache = new Map<string, { at: number; to: number; read: CalendarRead }>();
 
-/** Forget what is remembered of a person's calendar: something about it just changed. */
+/** Call it when something about a calendar has just changed. */
 export function forgetCalendar(userId: string): void {
   calendarCache.delete(userId);
 }
 
 /**
- * The host's calendar from now to the furthest any link reaches, read at most
- * once a minute per person however many visitors a link has, so a popular page
- * cannot spend the host's provider quota. Each fresh read reconciles.
+ * Read at most once a minute per person, so a popular page cannot spend the host's provider quota. Each fresh
+ * read reconciles.
  */
 async function calendarFor(conn: CalendarConnection, now: number): Promise<CalendarRead> {
   const cached = calendarCache.get(conn.userId);
   if (cached && now - cached.at <= CACHE_MS && now >= cached.at) return cached.read;
   const to = now + BOOKING_LIMITS.horizonDays.max * DAY;
-  const read = await readCalendar(conn, now, to);
-  await reconcile(conn, read, now, to, now);
+  const from = now - LATE_MS;
+  const read = await readCalendar(conn, from, to);
+  await reconcile(conn, read, from, to, now);
   calendarCache.set(conn.userId, { at: now, to, read });
   return read;
 }
 
-/**
- * Bring a person's bookings into line with their calendar, for a screen that
- * lists them: without it, a meeting the host deleted in their calendar would
- * stay listed until a guest next opened one of their links. Quiet on failure;
- * the list is then simply as fresh as the last read.
- */
+/** For a screen that lists bookings. Quiet on failure: the list is then as fresh as the last read. */
 export async function syncBookings(userId: string, now = Date.now()): Promise<void> {
   const conn = await getCalendarConnection(userId);
   if (!conn || bookingBlocker(conn)) return;
   await calendarFor(conn, now).catch(() => {});
 }
 
+const FOLLOW_EVERY_MS = 10 * MINUTE;
+let followedAt = 0;
+
+/**
+ * Every ten minutes, so a meeting its host moves or deletes is known, and told to Fennec, before anybody opens
+ * a page.
+ */
+export async function followBookedCalendars(now = Date.now()): Promise<void> {
+  const db = getDb();
+  if (!db || now - followedAt < FOLLOW_EVERY_MS) return;
+  followedAt = now;
+  const hosts = await db<{ user_id: string }[]>`
+    select distinct user_id from bookings where status = 'confirmed' and starts_at > ${new Date(now - LATE_MS).toISOString()}`;
+  for (const host of hosts) await syncBookings(host.user_id, now);
+}
+
 export type Unavailable = "no_calendar" | "ics" | "org_calendar" | "needs_reconnect" | "needs_consent" | "calendar_error";
 
-/** The start times a link offers inside a window. */
 export async function slotsFor(
   type: BookingType,
   window: { from: number; to: number },
@@ -541,42 +554,43 @@ export interface BookingRequest {
   guestEmail: string;
   note: string;
   guestTimeZone: string | null;
+  /** Opaque here; null or absent for none. */
+  ref?: string | null;
 }
 
-/**
- * A name as one line of plain text: it becomes the title of an event in two
- * calendars and the subject of the invitation, so a line break or a control
- * character in it is somebody writing a second subject line.
- */
+/** It becomes an event title and a mail subject: a line break in it is somebody writing a second subject line. */
 function oneLine(text: string): string {
   // eslint-disable-next-line no-control-regex
   return text.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim();
 }
 
-/** A guest's form, checked: what to book, or the sentence that says what is missing. */
+/** A string is the sentence that says what is missing. */
 export function parseBookingRequest(raw: unknown, now = Date.now()): BookingRequest | { error: string } {
   const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const start = typeof body.start === "string" && body.start.length <= 40 ? Date.parse(body.start) : NaN;
-  // Nothing is offered in the past or beyond the furthest any link reaches; saying so here costs no calendar read.
+  // Refused here, it costs no calendar read.
   if (Number.isNaN(start) || start < now || start > now + (BOOKING_LIMITS.horizonDays.max + 1) * DAY) {
     return { error: "Pick one of the times offered" };
   }
   const name = typeof body.name === "string" ? oneLine(body.name) : "";
   if (!name || name.length > 120) return { error: "Tell us your name" };
-  // The same check the calendar's invitation and the CRM's contract will make, made now, while the guest can fix it.
-  const email = typeof body.email === "string" && validateEmail(body.email) ? exportableEmail(body.email) : null;
+  // The check the invitation and the CRM's contract make, made while the guest can still fix it.
+  const email = typeof body.email === "string" && isEmailAddress(body.email.trim()) ? exportableEmail(body.email) : null;
   if (!email) return { error: "Enter an email address the invitation can reach" };
   const note = typeof body.note === "string" ? body.note.trim() : "";
   if (note.length > BOOKING_NOTE_MAX) return { error: "Keep your note under 2,000 characters" };
-  return { start, guestName: name, guestEmail: email, note, guestTimeZone: isTimeZone(body.timeZone) ? body.timeZone : null };
+  // Kept exactly as it came, or the booking is refused: a changed reference names nothing.
+  const ref = body.ref === undefined || body.ref === null || body.ref === "" ? null : body.ref;
+  if (ref !== null && (typeof ref !== "string" || !BOOKING_REF_SHAPE.test(ref))) return { error: "This booking link is damaged. Open it again from where you found it" };
+  return { start, guestName: name, guestEmail: email, note, guestTimeZone: isTimeZone(body.timeZone) ? body.timeZone : null, ref };
 }
 
+/** What survives a URL and a calendar description untouched. */
+const BOOKING_REF_SHAPE = /^[A-Za-z0-9._~-]{1,200}$/;
+
 /**
- * How much one outsider can put in a host's calendar. A booking sends an
- * invitation from the host's own address to whatever address the form names,
- * so these are what stand between a public link and a tool for sending mail:
- * one address can hold two meetings with a host at a time, and a host takes at
- * most this many bookings in a day across all their links.
+ * A booking mails an invitation from the host's address to whatever address the form names, so these limits
+ * keep a public link from being a tool for sending mail.
  */
 const MAX_OPEN_PER_GUEST = 2;
 const MAX_PER_HOST_PER_DAY = 30;
@@ -584,16 +598,14 @@ const MAX_PER_HOST_PER_DAY = 30;
 export type BookOutcome =
   | { ok: true; booking: Booking; cancelUrl: string }
   /**
-   * `taken`: no longer offered. `limit`: this guest, or this host today, has
-   * booked as much as a link allows. `unavailable`: the link cannot take
+   * `limit`: this guest, or this host today, has booked all a link allows. `unavailable`: the link cannot take
    * bookings now. `calendar`: the host's calendar refused it.
    */
   | { ok: false; reason: "taken" | "limit" | "unavailable" | "calendar" };
 
 /**
- * Book one time. The order is what keeps two guests off one slot and a failed
- * write from leaving a ghost: check the calendar fresh, take a hold under a
- * per-person lock, write the event, then confirm the hold or drop it.
+ * The order keeps two guests off one slot and a failed write from leaving a ghost: read the calendar fresh,
+ * take a hold under a per-person lock, write the event, then confirm the hold or drop it.
  */
 export async function book(
   { type, host }: PublicBookingType,
@@ -607,7 +619,7 @@ export async function book(
   const start = request.start;
   const end = start + type.durationMin * MINUTE;
   const reach = type.bufferMin * MINUTE;
-  // A start the link's own hours never offer needs no calendar to refuse.
+  // A start outside the link's hours needs no calendar to refuse.
   if (!isOpenSlot(rulesOf(type), [], now, start)) return { ok: false, reason: "taken" };
   const since = new Date(now - DAY).toISOString();
   const [counts] = await db<Array<{ guest: number; day: number }>>`
@@ -620,18 +632,18 @@ export async function book(
   let calendar: Busy[];
   try {
     token = await getValidAccessToken(conn);
-    // Never the remembered read: the answer to "is it still free" has to be now's.
+    // Never the remembered read: this must be true now.
     calendar = (await readCalendar(conn, start - reach - DAY, end + reach + DAY)).busy;
   } catch {
     return { ok: false, reason: "unavailable" };
   }
 
-  const id = newId("bk");
+  const id = newBookingId("bk");
   const cancelToken = randomBytes(32).toString("base64url");
   const startsAt = new Date(start).toISOString();
   const endsAt = new Date(end).toISOString();
   const held = await db.begin(async (tx) => {
-    // One booking at a time per host: the check below and the insert are one step to anyone else.
+    // One booking at a time per host: the check and the insert are one step to anyone else.
     await tx`select pg_advisory_xact_lock(hashtext(${`booking:${type.userId}`}))`;
     await tx`
       delete from bookings
@@ -639,17 +651,18 @@ export async function book(
     const own = await tx<Array<{ starts_at: string; ends_at: string; guest_email: string }>>`
       select starts_at, ends_at, guest_email from bookings
        where user_id = ${type.userId} and status in ('held', 'confirmed') and ends_at > ${new Date(now).toISOString()}`;
-    // Counted again under the lock: the count above only saved a calendar read.
+    // Counted again under the lock; the count above only saved a calendar read.
     if (own.filter((r) => r.guest_email === request.guestEmail).length >= MAX_OPEN_PER_GUEST) return "limit" as const;
     const busy = [...calendar, ...own.map((r) => ({ start: Date.parse(r.starts_at), end: Date.parse(r.ends_at) }))];
     if (!isOpenSlot(rulesOf(type), busy, now, start)) return "taken" as const;
     const rows = await tx`
       insert into bookings
         (id, type_id, user_id, org_id, title, starts_at, ends_at, guest_name, guest_email, guest_note, guest_time_zone,
-         status, calendar_account, cancel_token_hash)
+         status, calendar_account, cancel_token_hash, ref)
       values
         (${id}, ${type.id}, ${type.userId}, ${type.orgId}, ${type.title}, ${startsAt}, ${endsAt}, ${request.guestName},
-         ${request.guestEmail}, ${request.note}, ${request.guestTimeZone}, 'held', ${calendarAccount(conn)}, ${hashToken(cancelToken)})
+         ${request.guestEmail}, ${request.note}, ${request.guestTimeZone}, 'held', ${calendarAccount(conn)}, ${hashToken(cancelToken)},
+         ${request.ref ?? null})
       on conflict do nothing
       returning id`;
     return rows.length > 0 ? ("held" as const) : ("taken" as const);
@@ -671,7 +684,7 @@ export async function book(
         .join("\n\n"),
       startISO: startsAt,
       endISO: endsAt,
-      guest: { name: request.guestName, email: request.guestEmail },
+      guests: [{ name: request.guestName, email: request.guestEmail }],
     });
   } catch (err) {
     await db`delete from bookings where id = ${id} and status = 'held'`;
@@ -679,55 +692,62 @@ export async function book(
     return { ok: false, reason: "calendar" };
   }
 
-  const tellCrm = type.crmLead && crmDestination() !== null;
-  const [row] = await db<BookingRow[]>`
-    update bookings set
-      status = 'confirmed', event_id = ${event.eventId}, meeting_url = ${event.meetingUrl},
-      crm_state = ${tellCrm ? "pending" : "none"}, crm_next_attempt_at = ${tellCrm ? new Date(now).toISOString() : null},
-      updated_at = arctic_now()
-    where id = ${id}
-    returning ${db.unsafe(BOOKING_COLUMNS)}`;
+  // Offered from a record in Fennec, so no second lead, unless Fennec turns out not to know the reference
+  // (`drainFennecBookings` asks for the lead then).
+  const offered = fennecRefOf(request.ref) !== null && fennecDue() !== null;
+  const tellCrm = type.crmLead && crmDestination() !== null && !offered;
+  // Confirmed and announced in one transaction, once per booking.
+  const row = await db.begin(async (tx) => {
+    const [confirmed] = await tx<BookingRow[]>`
+      update bookings set
+        status = 'confirmed', event_id = ${event.eventId}, meeting_url = ${event.meetingUrl},
+        crm_state = ${tellCrm ? "pending" : "none"}, crm_next_attempt_at = ${tellCrm ? new Date(now).toISOString() : null},
+        fennec_due_at = ${fennecDue()}, updated_at = arctic_now()
+      where id = ${id}
+      returning ${tx.unsafe(BOOKING_COLUMNS)}`;
+    await announceMeetingBooked(tx, { bookingId: id, bookingTypeId: type.id, orgId: type.orgId, ref: request.ref ?? null });
+    return confirmed;
+  });
   forgetCalendar(type.userId);
   if (tellCrm) kickBookingLeads();
+  kickFennecBookings();
   return { ok: true, booking: toBooking(row!), cancelUrl: link };
 }
 
-/** A booking as its cancel link shows it: the row, and who it is with. */
 export interface CancellableBooking extends Booking {
   hostName: string;
   guestTimeZone: string | null;
+  /**
+   * Null for a booking through a link from a Fennec record: whoever holds that link must not read here whom it
+   * was for.
+   */
+  shownGuest: string | null;
 }
 
-/** The booking a cancel link names, while it can still be cancelled. */
+/** Only while it can still be cancelled. */
 export async function getBookingByCancelToken(token: string): Promise<CancellableBooking | null> {
   const db = getDb();
   if (!db || !token || token.length > 100) return null;
-  const [row] = await db<Array<BookingRow & { host_name: string | null; host_email: string; guest_time_zone: string | null }>>`
-    select ${db.unsafe(BOOKING_COLUMNS.split(", ").map((c) => `b.${c}`).join(", "))}, b.guest_time_zone,
+  const [row] = await db<Array<BookingRow & { host_name: string | null; host_email: string; guest_time_zone: string | null; ref: string | null }>>`
+    select ${db.unsafe(BOOKING_COLUMNS.split(", ").map((c) => `b.${c}`).join(", "))}, b.guest_time_zone, b.ref,
            u.name as host_name, u.email as host_email
       from bookings b join users u on u.id = b.user_id
      where b.cancel_token_hash = ${hashToken(token)} and b.status <> 'held'`;
-  return row
-    ? { ...toBooking(row), hostName: row.host_name?.trim() || row.host_email, guestTimeZone: row.guest_time_zone }
-    : null;
+  if (!row) return null;
+  const hostName = row.host_name?.trim() || row.host_email;
+  return { ...toBooking(row), hostName, guestTimeZone: row.guest_time_zone, shownGuest: fennecRefOf(row.ref) ? null : row.guest_name };
 }
 
 /**
- * `cancelled`: out of the calendar, and the other side told by it.
- * `cancelled_unsynced`: recorded here, but the calendar it was written into is
- * no longer connected, so nobody was told and the event may still be there.
- * `failed`: the calendar is connected and could not be reached; nothing changed.
+ * `cancelled_unsynced`: recorded here, but its calendar is no longer connected, so nobody was told and the
+ * event may still be there. `failed`: the calendar could not be reached; nothing changed.
  */
 export type CancelOutcome = "cancelled" | "cancelled_unsynced" | "already" | "failed";
 
 /**
- * Cancel a booking: take the event out of the host's calendar (the provider
- * tells the other side), then record it. While that calendar is connected and
- * simply cannot be reached, the booking stays as it was, so Arctic never says
- * "cancelled" about a meeting it could have removed and did not. Once the
- * calendar is gone for good (disconnected, or replaced by another account)
- * there is nothing to wait for: refusing would leave a guest with no way to
- * cancel at all, so it is recorded and the caller says what was not done.
+ * The event leaves the calendar first, then it is recorded: Arctic never says "cancelled" about a meeting it
+ * could have removed and did not. Once that calendar is gone for good it is recorded anyway, or a guest could
+ * not cancel at all, and the caller says what was not done.
  */
 export async function cancelBooking(booking: Booking, by: "guest" | "host"): Promise<CancelOutcome> {
   const db = getDb();
@@ -750,10 +770,17 @@ export async function cancelBooking(booking: Booking, by: "guest" | "host"): Pro
       }
     }
   }
-  await db`
-    update bookings set status = 'cancelled', cancelled_by = ${by}, cancelled_at = arctic_now(), updated_at = arctic_now()
-     where id = ${booking.id} and status = 'confirmed'`;
+  // Cancelled and announced together, once: a second cancel finds no confirmed row.
+  await db.begin(async (tx) => {
+    const [gone] = await tx<BookingChangeRow[]>`
+      update bookings set status = 'cancelled', cancelled_by = ${by}, cancelled_at = arctic_now(), updated_at = arctic_now(),
+             fennec_due_at = ${fennecDue()}, fennec_attempts = 0
+       where id = ${booking.id} and status = 'confirmed'
+       returning type_id, org_id, ref`;
+    if (gone) await announceMeetingCancelled(tx, { bookingId: booking.id, bookingTypeId: gone.type_id, orgId: gone.org_id, ref: gone.ref, by });
+  });
   forgetCalendar(booking.userId);
+  kickFennecBookings();
   return synced ? "cancelled" : "cancelled_unsynced";
 }
 
@@ -765,24 +792,40 @@ export async function getOwnBooking(id: string, userId: string): Promise<Booking
   return row ? toBooking(row) : null;
 }
 
-const CRM_MAX_ATTEMPTS = 8;
-/** How long a drain holds a row it picked up; a drain that died mid-send frees it by doing nothing. */
+/**
+ * The meeting once the calendar has brought it in and this viewer may see it, their Booking page when it was
+ * booked with them, else null.
+ */
+export async function bookingHome(id: string, viewer: { orgId: string; userId: string; email: string; role: Role }): Promise<string | null> {
+  const db = getDb();
+  if (!db) return null;
+  const [row] = await db<{ user_id: string; event_id: string | null }[]>`
+    select user_id, event_id from bookings where id = ${id} and org_id = ${viewer.orgId}`;
+  if (!row) return null;
+  if (row.event_id) {
+    // The sync keys a meeting `<event id>:<start>` (lib/sync.ts).
+    const [found] = await db<{ id: string }[]>`
+      select id from meetings
+       where created_by = ${row.user_id} and org_id = ${viewer.orgId} and split_part(calendar_event_id, ':', 1) = ${row.event_id}
+       order by started_at desc limit 1`;
+    if (found && (await getMeeting(found.id, viewer.orgId, viewer.userId, viewer.email, viewer.role))) return `/?meeting=${encodeURIComponent(found.id)}`;
+  }
+  return row.user_id === viewer.userId ? "/?view=booking" : null;
+}
+
+/** A drain that died mid-send frees the row when this runs out. */
 const CRM_LEASE_MS = 2 * MINUTE;
-/** Minutes to wait after each failure; the last one repeats. */
-const CRM_RETRY_MIN = [1, 5, 15, 60, 180];
 
 /**
- * Send the CRM each booking it is owed (a link with "create a lead" on), with
- * retries: the state lives on the booking's own row, so nothing is lost to a
- * CRM that is down or deploying. A bridge switched off since the booking was
- * made settles the row without sending.
+ * Retried like the meetings (lib/crm-outbox.ts, almost four days), with the state on the booking's own row.
+ * One given up on is told to the host. If the bridge was switched off since, the row settles without sending.
  */
 export async function drainBookingLeads(now = new Date()): Promise<{ sent: number; failed: number }> {
   const db = getDb();
   const out = { sent: 0, failed: 0 };
   if (!db) return out;
-  // Claimed before sending: the due time moves a lease ahead in the same statement that picks the
-  // rows, so two drains at once (the minute's loop and a booking's own kick) never send one twice.
+  // The due time moves a lease ahead in the statement that picks the rows, so two drains at once never send one
+  // twice.
   const lease = new Date(now.getTime() + CRM_LEASE_MS).toISOString();
   const due = await db<
     Array<BookingRow & { crm_attempts: number; host_email: string; host_name: string | null }>
@@ -818,9 +861,9 @@ export async function drainBookingLeads(now = new Date()): Promise<{ sent: numbe
         }),
       );
     } catch (err) {
-      // The builder refused the row (an address the contract will not carry): no retry will change that.
+      // The builder refused the row; no retry will change that.
       outcome = { status: "failed", reason: err instanceof Error ? err.message.slice(0, 200) : "invalid" };
-      row.crm_attempts = CRM_MAX_ATTEMPTS;
+      row.crm_attempts = CRM_OUTBOX_MAX_ATTEMPTS;
     }
     if (outcome.status === "delivered" || outcome.status === "skipped") {
       await db`
@@ -831,22 +874,34 @@ export async function drainBookingLeads(now = new Date()): Promise<{ sent: numbe
       continue;
     }
     const attempts = row.crm_attempts + 1;
-    const gaveUp = attempts >= CRM_MAX_ATTEMPTS;
-    const wait = CRM_RETRY_MIN[Math.min(attempts, CRM_RETRY_MIN.length) - 1]! * MINUTE;
+    const gaveUp = attempts >= CRM_OUTBOX_MAX_ATTEMPTS;
     await db`
       update bookings set crm_state = ${gaveUp ? "failed" : "pending"}, crm_attempts = ${attempts},
-             crm_next_attempt_at = ${gaveUp ? null : new Date(now.getTime() + wait).toISOString()},
+             crm_next_attempt_at = ${gaveUp ? null : new Date(now.getTime() + crmRetryDelayMs(attempts)).toISOString()},
              crm_last_error = ${outcome.reason.slice(0, 500)}, updated_at = arctic_now()
        where id = ${row.id}`;
     out.failed++;
-    if (gaveUp) console.error(`[booking] gave up telling the CRM about booking ${row.id}: ${outcome.reason}`);
+    if (gaveUp) {
+      console.error(`[booking] gave up telling the CRM about booking ${row.id}: ${outcome.reason}`);
+      await notifyLeadLost({ userId: row.user_id, title: row.title });
+    }
   }
   return out;
 }
 
+/** `since` is YYYY-MM-DD. Returns how many. */
+export async function requeueFailedBookingLeads(since: string | null, now = new Date()): Promise<number> {
+  const db = getDb();
+  if (!db) return 0;
+  const rows = await db`
+    update bookings set crm_state = 'pending', crm_attempts = 0, crm_next_attempt_at = ${now.toISOString()}, updated_at = arctic_now()
+     where crm_state = 'failed' and starts_at >= ${since ?? ""}`;
+  return rows.count;
+}
+
 let draining: Promise<unknown> | null = null;
 
-/** Start a drain and do not wait for it; a call while one runs is dropped (the loop comes round again). */
+/** Does not wait; a call while one runs is dropped, because the loop comes round again. */
 export function kickBookingLeads(): void {
   if (draining) return;
   draining = drainBookingLeads()

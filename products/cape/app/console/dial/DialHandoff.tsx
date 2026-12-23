@@ -6,13 +6,8 @@ import { DIAL_CHANNEL, HANDOFF_WORDS, readHandoff, type DialHandoffAck, type Han
 import { Card, buttonClass } from "@/packages/brand/react/controls";
 import styles from "./DialHandoff.module.css";
 
-/**
- * Plan 06 P4 (D26): hands Fennec's number to the agent's open console over `BroadcastChannel("cape-dial")`, waits a
- * second for it to answer, and closes. The console fills its dial sheet; the agent presses Call — nothing dials from
- * here. No console open: says so and offers it. A number that is not E.164 is refused before anything is sent. A console
- * that can't dial yet says whether she is on a call or offline, and the window says which.
- */
-export const ACK_WAIT_MS = 1000;
+/** The agent presses Call; nothing dials from here. A number that is not E.164 is refused before anything is sent. */
+const ACK_WAIT_MS = 1000;
 
 export default function DialHandoff({ to, contact }: { to: string | null; contact: string | null }) {
   const [phase, setPhase] = useState<HandoffPhase>("sending");
@@ -40,14 +35,12 @@ export default function DialHandoff({ to, contact }: { to: string | null; contac
       <h1 id="handoff-title" className={styles.title}>{HANDOFF_WORDS[phase].title}</h1>
       {to && phase !== "invalid" && <p className={styles.number}>{to}</p>}
       <p className={styles.text} role="status">{HANDOFF_WORDS[phase].text}</p>
-      {/* The console opens holding this number — go available and its dial sheet opens with it. */}
-      {phase === "no-console" && <a className={buttonClass({ variant: "primary" })} href={consoleWith(to, contact)} target="cape-console">Open the console</a>}
+      {phase === "no-console" && <a className={buttonClass({ variant: "primary" })} href={phoneWith(to, contact)} target="cape-console">Open Phone</a>}
     </Card>
   </main>;
 }
 
-/** The console, holding this number (`useFennecDial` reads `dial` and `contact` once, then clears the address). */
-export function consoleWith(to: string | null, contact: string | null): string {
+function phoneWith(to: string | null, contact: string | null): string {
   if (!to) return "/console";
   const query = new URLSearchParams({ dial: to, ...(contact ? { contact } : {}) });
   return `/console?${query}`;

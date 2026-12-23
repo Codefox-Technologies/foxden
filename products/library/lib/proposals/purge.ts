@@ -1,9 +1,6 @@
 /**
- * A purge (design §5.3) and proposals: called by the write path's `purgeProposals` seam
- * (lib/write/seams.ts) in the purge's transaction. Every proposal's text and note, and every change's base
- * and proposed markdown, holding the purged text has each spelling of it replaced. What a change shows has
- * changed, so its hash, its fingerprints and its preview are made again from what is left: a reviewer who
- * looked before the purge is asked to look again.
+ * What a change shows has changed, so its hash is made again and a reviewer who looked before is asked to
+ * look again.
  */
 import { and, eq } from "drizzle-orm";
 import type { Tx } from "@/lib/db/client";

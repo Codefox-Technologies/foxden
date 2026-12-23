@@ -4,14 +4,8 @@ import { FALLBACK_CURRENCY, formatCentimes, parseAmountToCentimes } from "@/comm
 import { humanizeOption } from "@/modules/leads/constants";
 
 /**
- * Custom fields (runtime configurability; Anselm, Corwin): what a
- * field is, and the one rule for what a record may hold in it. The record page,
- * a CSV export and the MCP tools all go through `parseCustomValue`, so a value
- * the page refuses is refused to an agent in the same words.
- *
- * Money and relations came second (Corwin): a money value is an amount
- * with its currency, a relation the id of one other record (`MoneyValue`,
- * `CustomField.target`).
+ * The one rule for what a record may hold in a field: the pages, the CSV and the MCP tools all go through
+ * `parseCustomValue`, so they refuse alike.
  */
 
 export const CUSTOM_ENTITIES = ["lead", "contact", "company", "deal", "partner", "partner_lead"] as const;
@@ -19,15 +13,14 @@ export type CustomEntity = (typeof CUSTOM_ENTITIES)[number];
 export const isCustomEntity = (value: string): value is CustomEntity => (CUSTOM_ENTITIES as readonly string[]).includes(value);
 
 /**
- * What a link to a record can point at. Partners and partnership leads carry
- * fields of their own (PART-09) but are not link targets yet: the
- * record pickers search the four sales record types.
+ * Partners and partnership leads are not link targets: the record pickers search only the four sales
+ * record types.
  */
 export const LINK_TARGETS = ["lead", "contact", "company", "deal"] as const;
 export type LinkTarget = (typeof LINK_TARGETS)[number];
 export const isLinkTarget = (value: string): value is LinkTarget => (LINK_TARGETS as readonly string[]).includes(value);
 
-/** The lists a custom field can be a column on today (Corwin), as the add-field form names it; the others put it in their CSV only. */
+/** The lists a custom field can be a column on; the others put it in their CSV only. */
 export const LISTED: Record<CustomEntity, string | null> = {
   lead: "the Leads list",
   contact: "the Contacts list",
@@ -37,7 +30,7 @@ export const LISTED: Record<CustomEntity, string | null> = {
   partner_lead: "the Partnership leads list",
 };
 
-/** The catalogue's words for them (data-model/catalog.ts), so Customize labels both kinds alike. */
+/** The catalogue's words (data-model/catalog.ts), so Customize labels both kinds alike. */
 export const CUSTOM_FIELD_TYPES = [
   "text",
   "textarea",
@@ -56,19 +49,13 @@ export type CustomFieldType = (typeof CUSTOM_FIELD_TYPES)[number];
 export const isCustomFieldType = (value: string): value is CustomFieldType =>
   (CUSTOM_FIELD_TYPES as readonly string[]).includes(value);
 
-/**
- * A money value as a record holds it (Corwin): whole cents as a string
- * beside the currency, the shape every amount in Fennec has. Never added to an
- * amount in another currency.
- */
+/** Whole cents as a string beside the currency. Never added to an amount in another currency. */
 interface MoneyValue {
   amountCentimes: string;
   currency: string;
 }
 
-/** What each record type's ids start with: a relation holds one of its target's. */
 export const ID_PREFIX: Record<LinkTarget, string> = { lead: "lead_", contact: "cnt_", company: "cmp_", deal: "dl_" };
-/** One record of each type, in words. */
 export const RECORD_NOUN: Record<CustomEntity, string> = {
   lead: "lead",
   contact: "contact",
@@ -78,11 +65,10 @@ export const RECORD_NOUN: Record<CustomEntity, string> = {
   partner_lead: "partnership lead",
 };
 
-/** The two types whose values come from a list. */
 export const hasOptions = (type: string) => type === "select" || type === "multiselect";
 
 export interface CustomOption {
-  /** What records store. Made once from the first label; never changes. */
+  /** What records store. Never changes. */
   value: string;
   label: string;
   tone?: Tone | null;
@@ -102,17 +88,15 @@ export interface CustomField {
   inList: boolean;
   position: number;
   archived: boolean;
-  /** A relation's record type: what its one linked record is. Set once, with the field. */
+  /** A relation's record type. Set once, with the field. */
   target?: LinkTarget | null;
   /**
-   * A money field's currencies: the workspace's (Settings → Currencies), its
-   * default first. Filled when the fields are read, so a form, an import and a
-   * write all offer and accept the same ones.
+   * A money field's currencies: the workspace's, its default first. Filled when the fields are read, so a
+   * form, an import and a write accept the same ones.
    */
   currencies?: string[];
 }
 
-/** A refusal written for a person: the page shows it, and MCP passes it through (mcp/errors.ts). */
 export class CustomFieldError extends Error {}
 
 const LIMITS = { text: 500, textarea: 5000, url: 500, phone: 40 } as const;
@@ -127,7 +111,7 @@ function isDay(value: string): boolean {
   return at.getUTCFullYear() === y && at.getUTCMonth() === m - 1 && at.getUTCDate() === d;
 }
 
-/** The option `raw` names, by value or label in any case; the record's current value is always accepted. */
+/** By value or label in any case; the record's current value is always accepted. */
 function optionFor(field: Pick<CustomField, "label" | "options">, raw: string, current: readonly string[]): string {
   const said = raw.trim().toLowerCase();
   const found = field.options.find((o) => o.value === raw.trim() || o.label.trim().toLowerCase() === said);
@@ -139,7 +123,7 @@ function optionFor(field: Pick<CustomField, "label" | "options">, raw: string, c
   );
 }
 
-/** Whole cents as the plain decimal a box starts with: "1250050" is "12500.50", "1250000" is "12500". */
+/** "1250050" is "12500.50", "1250000" is "12500". */
 function centimesToDecimal(centimes: string): string {
   const value = BigInt(centimes);
   const abs = value < 0n ? -value : value;
@@ -156,22 +140,20 @@ function moneyOf(value: unknown): MoneyValue | null {
     : null;
 }
 
-/** "USD 12 500.50", "12 500,50 usd", "12500": an amount with its currency before or after it, or none. */
+/** "USD 12 500.50", "12 500,50 usd" or "12500". */
 const MONEY_TEXT = /^([a-z]{3})?\s*(-?[\d\s.,]*\d)\s*([a-z]{3})?$/i;
 /** Below a thousand billion: past that it is a typo, and a report's sum stays exact. */
 const MONEY_MAX = 10n ** 14n;
 
 /**
- * A money value from what somebody sent (Corwin): "12 500.50 USD" (a
- * form, a CSV cell), { amount: "12 500.50", currency: "USD" } (an agent), or
- * the stored { amountCentimes, currency } back again. No currency is the
- * field's first, the workspace default. The currency is one of the field's,
- * or the one the record already holds.
+ * Takes "12 500.50 USD", { amount, currency } or the stored { amountCentimes, currency }. No currency is
+ * the field's first, the workspace default. The currency is one of the field's, or the one the record
+ * already holds.
  */
 function parseMoney(field: Pick<CustomField, "label" | "currencies">, raw: unknown, current: unknown): MoneyValue {
   const name = field.label;
-  // The workspace's default currency (`listCustomFields` puts it first); a pure caller
-  // without the list, the default a workspace has before it names one.
+  // `listCustomFields` puts the workspace's default currency first; without the list, a workspace's own
+  // default.
   const shape = `${name} is an amount with its currency, such as 12 500.50 ${field.currencies?.[0] ?? FALLBACK_CURRENCY}.`;
   let amount: string | undefined;
   let centimes: string | undefined;
@@ -212,10 +194,8 @@ function parseMoney(field: Pick<CustomField, "label" | "currencies">, raw: unkno
 }
 
 /**
- * What a record stores for `raw` in `field`, or null to clear it (null,
- * undefined, "" and [] all clear). `current` is the value the record holds now,
- * so an archived option it already has can be saved again. Throws a
- * `CustomFieldError` naming the field when the value does not fit.
+ * Null clears it (null, undefined, "" and [] all clear). `current` is the value held now, so an archived
+ * option can be saved again. Throws a `CustomFieldError` naming the field when the value does not fit.
  */
 export function parseCustomValue(
   field: Pick<CustomField, "label" | "type" | "options" | "target" | "currencies">,
@@ -297,7 +277,7 @@ export function parseCustomValue(
     case "money":
       return parseMoney(field, raw, current);
     case "relation": {
-      // A name is looked up by `setCustomValues`, which has the database; what reaches here is an id.
+      // What reaches here is an id: `setCustomValues`, which has the database, looks a name up.
       const value = text();
       const target = field.target ?? "company";
       if (!value.startsWith(ID_PREFIX[target]) || !/^[a-z]+_[0-9a-z]{4,60}$/.test(value)) {
@@ -308,24 +288,19 @@ export function parseCustomValue(
   }
 }
 
-/** An option's label, else the stored value tidied. */
 const optionLabel = (field: Pick<CustomField, "options">, value: string) =>
   field.options.find((o) => o.value === value)?.label ?? humanizeOption(value);
 
-/** A linked record as a page shows it: its name and where it opens. */
 export interface LinkedRecord {
   name: string;
   href: string;
 }
-/** Linked records by id (`relationNames`): an id missing from it is a record deleted or archived, shown as nothing. */
+/** An id missing from it is a record deleted or archived, shown as nothing. */
 export type RelationNames = ReadonlyMap<string, LinkedRecord>;
 
 /**
- * A stored value as people read it, or null when there is none: a list shows
- * it, a CSV writes it, a record page draws it. Dates stay YYYY-MM-DD, the one
- * spelling a spreadsheet and an import both read back. Money reads
- * "12 500.50 USD", which an import reads back too. A relation is its record's
- * name from `names`, or its id when no names were looked up.
+ * Dates stay YYYY-MM-DD and money "12 500.50 USD", because an import reads both back. A relation is its
+ * record's name from `names`, or its id when no names were looked up.
  */
 export function customValueText(field: Pick<CustomField, "type" | "options">, value: unknown, names?: RelationNames): string | null {
   if (value === null || value === undefined || value === "") return null;
@@ -349,22 +324,14 @@ export function customValueText(field: Pick<CustomField, "type" | "options">, va
   }
 }
 
-/**
- * A stored value as a screen shows it: `customValueText`, but a date reads
- * DD/MM/YYYY like every other date on Fennec's pages. CSV keeps YYYY-MM-DD.
- */
+/** As `customValueText`, but a date reads DD/MM/YYYY as on every page. CSV keeps YYYY-MM-DD. */
 export function customValueShown(field: Pick<CustomField, "type" | "options">, value: unknown, names?: RelationNames): string | null {
   const text = customValueText(field, value, names);
   const day = field.type === "date" && text ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(text) : null;
   return day ? `${day[3]}/${day[2]}/${day[1]}` : text;
 }
 
-/**
- * What a list sorted in the browser ranks a value by (the Opportunities table):
- * money as [currency, cents], so currencies are never ranked against
- * each other, a number as itself, anything else as `customValueText` reads it
- * (a date YYYY-MM-DD). Null for none.
- */
+/** Money as [currency, cents], so currencies are never ranked against each other. Null for none. */
 export function customSortValue(field: Pick<CustomField, "type" | "options">, value: unknown, names?: RelationNames): string | number | [string, number] | null {
   if (field.type === "money") {
     const money = moneyOf(value);
@@ -374,7 +341,7 @@ export function customSortValue(field: Pick<CustomField, "type" | "options">, va
   return customValueText(field, value, names);
 }
 
-/** A stored value as its input box starts: what typing it again would save. */
+/** Typing it again would save the same value. */
 export function customValueInput(field: Pick<CustomField, "type" | "options">, value: unknown): string {
   if (value === null || value === undefined) return "";
   if (field.type === "checkbox") return value === true ? "true" : value === false ? "false" : "";
@@ -386,11 +353,7 @@ export function customValueInput(field: Pick<CustomField, "type" | "options">, v
   return String(value);
 }
 
-/**
- * A CSV with the record type's active custom fields appended under their
- * labels (Corwin), each row's values as `customValueText` writes them.
- * `values` runs alongside `rows`, one object per row.
- */
+/** `values` runs alongside `rows`, one object per row. */
 export function withCustomColumns(
   headers: string[],
   rows: string[][],
@@ -406,21 +369,15 @@ export function withCustomColumns(
   ];
 }
 
-/** Nothing held: what a create form leaves blank and a conversion or a merge may fill. */
 const isBlank = (value: unknown) => value === null || value === undefined || value === "" || (Array.isArray(value) && value.length === 0);
 
 /**
- * The name a create form posts a field under. A multi-select posts its values
- * joined by commas, as `parseCustomValue` reads them; money posts its amount
- * here and its currency under `<name>.currency`.
+ * The name a create form posts a field under. A multi-select posts its values joined by commas; money
+ * posts its currency under `<name>.currency`.
  */
 export const customInputName = (key: string) => `cf.${key}`;
 
-/**
- * What a create form typed into the record type's active fields, by key
- * (Corwin): the boxes left blank are left out, so a new record holds
- * only what somebody said. `setCustomValues` checks each one.
- */
+/** Boxes left blank are left out. `setCustomValues` checks each value. */
 export function customFormValues(form: { get(name: string): unknown }, fields: readonly CustomField[]): Record<string, string> {
   const values: Record<string, string> = {};
   for (const f of fields) {
@@ -433,21 +390,13 @@ export function customFormValues(form: { get(name: string): unknown }, fields: r
   return values;
 }
 
-/** Two types a value may cross between on a conversion: long and short text read alike. */
+/** Long and short text may cross on a conversion. */
 const TEXTS: readonly CustomFieldType[] = ["text", "textarea"];
 
 /**
- * Lead to opportunity (Corwin): the values a converted lead hands to its
- * opportunity, or to its person once they are a contact, by key.
- *
- * The rule: a lead's value goes to the target record type's active field with
- * the same key, when the two fields are the same type (short and long text
- * count as one) and the value fits the target as `parseCustomValue` judges it
- * (a dropdown matches its option by label, so two fields whose options read
- * alike agree even where their stored values differ). It only fills a blank:
- * what the opportunity or the contact already holds stays. It is a copy, so
- * the lead keeps every value, and a value with no matching field, or one the
- * target refuses, simply stays on the lead.
+ * A lead's value goes to the target's active field with the same key, when the types are the same (short
+ * and long text count as one) and `parseCustomValue` accepts it; a dropdown matches by label. It only
+ * fills a blank, and it is a copy, so the lead keeps every value.
  */
 export function carriedValues(
   from: readonly CustomField[],
@@ -462,7 +411,7 @@ export function carriedValues(
     const value = values?.[target.key];
     if (target.archived || !field || isBlank(value) || !isBlank(held?.[target.key])) continue;
     if (field.type !== target.type && !(TEXTS.includes(field.type) && TEXTS.includes(target.type))) continue;
-    // A dropdown's stored value is its own slug: the target is offered the label.
+    // The stored value is the lead field's own slug, so the target is offered the label.
     const label = (v: unknown) => field.options.find((o) => o.value === v)?.label ?? String(v);
     const raw = field.type === "select" ? label(value) : field.type === "multiselect" && Array.isArray(value) ? value.map(label) : value;
     try {
@@ -475,22 +424,16 @@ export function carriedValues(
   return out;
 }
 
-/** What a CSV import's mapping names a custom field as: `cf:<key>`, beside the built-in field names. */
+/** `cf:<key>`, beside the built-in field names in an import's mapping. */
 export type CustomColumn = `cf:${string}`;
 export const customColumn = (key: string): CustomColumn => `cf:${key}`;
 const isCustomColumn = (value: string): value is CustomColumn => value.startsWith("cf:");
 
-/** The custom fields as choices in an import's "Imports as" list, under their labels. */
 export function customColumnLabels(fields: readonly CustomField[]): Record<CustomColumn, string> {
   return Object.fromEntries(fields.filter((f) => !f.archived).map((f) => [customColumn(f.key), f.label]));
 }
 
-/**
- * An import's column mapping with every heading that names an active custom
- * field, by its label or its key in any case, mapped to it (Corwin).
- * The exact name wins over the built-in guess: "Industry tier" is the field
- * called that, not the Vertical its word "industry" would have guessed.
- */
+/** A heading that names a custom field exactly, by label or key in any case, wins over the built-in guess. */
 export function mapCustomHeaders<F extends string>(headers: readonly string[], mapping: readonly F[], fields: readonly CustomField[]): (F | CustomColumn)[] {
   const active = fields.filter((f) => !f.archived);
   return headers.map((raw, i) => {
@@ -500,14 +443,13 @@ export function mapCustomHeaders<F extends string>(headers: readonly string[], m
   });
 }
 
-/** The built-in part of a mapping: each custom column read as `skip`, for the parsers that know only their own fields. */
+/** Each custom column read as `skip`, for the parsers that know only the built-in fields. */
 export const builtinMapping = <F extends string>(mapping: readonly (F | CustomColumn)[]): (F | "skip")[] =>
   mapping.map((m) => (isCustomColumn(m) ? "skip" : m));
 
 /**
- * One CSV row's custom values, by key, each checked by `parseCustomValue`, or
- * the first refusal in the field's words for the importer to report against
- * the row. A blank cell is left out, so an import fills and never clears.
+ * A blank cell is left out, so an import fills and never clears. The first refusal is reported against the
+ * row.
  */
 export function rowCustomValues(
   row: readonly string[],
@@ -520,7 +462,7 @@ export function rowCustomValues(
     const field = fields.find((f) => !f.archived && customColumn(f.key) === column);
     if (!field) continue;
     try {
-      // A relation's cell may name its record: `setCustomValues` looks it up as it writes (Corwin).
+      // A relation's cell may name its record: `setCustomValues` looks it up as it writes.
       const value = field.type === "relation" ? (row[i] ?? "").trim() || null : parseCustomValue(field, row[i] ?? "");
       if (value !== null) values[field.key] = value;
     } catch (error) {
@@ -531,11 +473,7 @@ export function rowCustomValues(
   return { values };
 }
 
-/**
- * A one-step import's refusal for the custom values its rows got wrong (the
- * leads import, which refuses a whole file the way it refuses a lead source
- * off the list): each refusal once, with the rows that met it.
- */
+/** For an import that refuses the whole file: each refusal once, with the rows that met it. */
 export function customRowsRefusal(rows: ReadonlyMap<string, readonly number[]>): string {
   const named = [...rows].slice(0, 10).map(([why, at]) => {
     const more = at.length > 5 ? ` and ${at.length - 5} more` : "";
@@ -545,7 +483,7 @@ export function customRowsRefusal(rows: ReadonlyMap<string, readonly number[]>):
   return `${named.join(" ")} Nothing was imported.`;
 }
 
-/** A wizard's preview rows with each row's first refused custom value as its problem, so the review lists it and the import skips it. */
+/** So the review lists each row's problem and the import skips the row. */
 export function withCustomProblems<R extends { index: number; problem: string | null }>(
   preview: R[],
   rows: readonly string[][],

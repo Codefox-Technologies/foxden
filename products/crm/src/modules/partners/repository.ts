@@ -13,7 +13,6 @@ import { kindEarnsSql } from "@/modules/settings/option-lists";
 import { commissionTerms, partnerSharesSql, type CommissionTerms } from "./commission";
 import { contactNameLike } from "@/modules/search/name";
 
-/** Whitelisted sortable columns for the partners list (server ORDER BY). */
 const PARTNER_SORT_COLUMNS = {
   name: partners.name,
   company: companies.name,
@@ -37,30 +36,27 @@ export interface PartnerRow {
   companyName: string | null;
   companyWebsite: string | null;
   ownerName: string | null;
-  /** The partner's company logo, from its brand kit; the list and the page draw it. */
   companyLogoUrl: string | null;
   /** The partner's person: their saved photo, and whether they may be rung. */
   avatarUrl: string | null;
   doNotCall: boolean;
-  /** A test partner (`isTestPartner`): listed with the badge, left out of the figures. */
+  /** Listed with the badge, left out of the figures. */
   testRecord: boolean;
 }
 
 export interface ListPartnersFilters {
   status?: Partner["status"];
-  /** referral / delivery / technology — what half the detail page gates on. */
   kind?: Partner["kind"];
-  /** Whether a signed agreement is on file. */
   agreement?: boolean;
   ownerId?: string;
   region?: string;
   query?: string;
-  /** Its own fields, from the address or list_partners' `fields` (`custom-fields/lists.ts`, K2). */
+  /** Its own fields, from the address or list_partners' `fields`. */
   custom?: CustomListQuery;
   sort?: string;
   dir?: string;
   limit?: number;
-  /** Rows to skip — the list pages page with this rather than raising the cap. */
+  /** The list pages page with this rather than raising the cap. */
   offset?: number;
 }
 
@@ -114,9 +110,7 @@ function mapRow(r: {
   };
 }
 
-/** The WHERE of the partners list, shared by the rows, the count and the status
- *  strip — which have to agree about what "the list" is or the strip describes
- *  a different set of partners than the one on screen. */
+/** Shared by the rows, the count and the status strip, which must agree about what the list is. */
 function partnerConditions(filters: ListPartnersFilters) {
   const conditions = [];
   if (filters.status) conditions.push(eq(partners.status, filters.status));
@@ -129,13 +123,7 @@ function partnerConditions(filters: ListPartnersFilters) {
   conditions.push(...(filters.custom?.where ?? []));
   if (filters.query) {
     const q = `%${filters.query}%`;
-    // The whole contact, not just their first name. The placeholder promises
-    // "Search partner, contact, company…", and searching a partner's contact by
-    // surname or email returned nothing at all — the page rendered its empty
-    // state, so the partner read as deleted rather than as not-matched. The
-    // same wrong row set was served by /api/partners/export?q=…, which made a
-    // filtered CSV come back empty. `listPartnerLeads` has always searched all
-    // four; this is that list.
+    // The whole contact, not just their first name: the box promises "Search partner, contact, company…".
     const digits = phoneQuery(filters.query);
     conditions.push(
       or(
@@ -187,12 +175,8 @@ export async function listPartners(
 }
 
 /**
- * How the list splits by status, under every filter EXCEPT status itself — so
- * the strip above the table reads as "of what you are looking at, this many are
- * active", and each figure is a live link to that bucket rather than a number
- * that contradicts the one the header prints. The strip counts the rows it
- * links to, test partners among them; `figures`, the header's partners and
- * active, leaves them out as every figure does (Bastian).
+ * Counted under every filter except status. The strip counts the rows it links to, test partners among
+ * them; `figures` leaves them out.
  */
 export interface PartnerCounts {
   byStatus: Record<Partner["status"], number>;
@@ -225,11 +209,7 @@ export async function partnerStatusCounts(
   return { byStatus, figures };
 }
 
-/**
- * Partners per region under the current filters, region itself excluded —
- * otherwise the breakdown of a list filtered to "UK" is one bar reading 100%.
- * Partners with no region are left out rather than drawn as a blank row.
- */
+/** Every filter but the region itself, or a list filtered to one region is one bar at 100%. */
 export async function partnerRegionCounts(
   db: DbOrTx,
   filters: Omit<ListPartnersFilters, "region"> = {},
@@ -259,12 +239,7 @@ export async function getPartnerDetail(db: DbOrTx, id: string): Promise<PartnerR
   return r ? mapRow(r) : null;
 }
 
-/**
- * The partner id for this contact under a brand, or null. One person keeps one
- * Partner per brand — the CSV import calls this to skip re-creating a duplicate
- * Partner when the same list is imported twice (the contact itself is already
- * deduped by mobile/email in `createOrMergeContact`).
- */
+/** One person keeps one Partner per brand; the CSV import asks this before making one. */
 export async function findPartnerByContact(
   db: DbOrTx,
   contactId: string,
@@ -279,10 +254,8 @@ export async function findPartnerByContact(
 }
 
 /**
- * Partners a human may newly attribute as an introducer — `active`/`pending`
- * only (PRD §7). Optionally excludes the partner whose *own* contact or company
- * is the record being attributed, so the picker never offers a partner as the
- * introducer of their own contact/company (PRD §6.2 trap, AC #3).
+ * `active` or `pending` only. Excludes the partner whose own contact or company is the record, so nobody
+ * is offered as their own introducer.
  */
 export async function listAttributablePartners(
   db: DbOrTx,
@@ -290,12 +263,12 @@ export async function listAttributablePartners(
 ): Promise<{ id: string; name: string; status: Partner["status"] }[]> {
   const conditions = [
     inArray(partners.status, ["active", "pending"] as const),
-    // Only a partner whose kind earns introduces business (Bastian #4; the kind's role since migration 0175).
+    // Only a partner whose kind earns introduces business.
     kindEarnsSql(partners.kind),
   ];
   if (opts.forContactId) conditions.push(ne(partners.contactId, opts.forContactId));
   if (opts.forCompanyId) {
-    // company_id is nullable — `<> x` would drop null rows, so keep those.
+    // company_id is nullable, and `<> x` would drop null rows.
     conditions.push(or(isNull(partners.companyId), ne(partners.companyId, opts.forCompanyId))!);
   }
   return db
@@ -306,10 +279,8 @@ export async function listAttributablePartners(
 }
 
 /**
- * Everything a detail-page attribution picker needs: the partners it may offer
- * (active/pending, never the record's own partner), plus the currently-attributed
- * partner resolved to a name — even if that partner is now `ended` (so an existing
- * attribution still displays). Keeps each page's wiring to one call.
+ * Also resolves the currently attributed partner to a name, even one now `ended`, so an existing
+ * attribution still displays.
  */
 export async function getAttributionOptions(
   db: DbOrTx,
@@ -343,9 +314,8 @@ interface PartnerIntroductions {
 }
 
 /**
- * The records a partner introduced, grouped by kind. The partner's *own* contact
- * and *own* company are excluded — those are the partner's identity (whom they
- * are), not whom they introduced (PRD §6.2 trap, AC #3). Newest first, capped.
+ * The partner's own contact and company are left out: they are who the partner is, not whom they
+ * introduced. Newest first, capped.
  */
 export async function getPartnerIntroductions(
   db: DbOrTx,
@@ -419,27 +389,22 @@ export async function getPartnerIntroductions(
   };
 }
 
-/** A partner's net paid in one currency (minor units; can be negative between a
- *  clawback and the next payment). Currencies are never summed together. */
+/**
+ * Minor units; can be negative between a clawback and the next payment. Currencies are never summed
+ * together.
+ */
 export interface CurrencyNet {
   currency: string;
   netCentimes: bigint;
 }
 
-/** A currency's net plus what it is made of — the tile over the ledger says
- *  "4 entries since 12 Mar 2026" rather than a figure with no provenance. */
 interface PartnerCurrencyNet extends CurrencyNet {
   entries: number;
   /** The oldest payout in this currency, "YYYY-MM-DD". */
   firstPaidOn: string | null;
 }
 
-/**
- * The narrowing the payout ledger's own filter bar applies, so the figures
- * above the rows can be the figures of those rows. The tiles and the by-month
- * chart used to be lifetime totals sitting inside the same card as a filtered
- * table, which reads as its sum.
- */
+/** The same narrowing for the rows and the figures above them, so the figures are those rows' sum. */
 interface PayoutFilters {
   dealId?: string;
   /** "YYYY-MM-DD", inclusive. */
@@ -448,18 +413,14 @@ interface PayoutFilters {
 }
 
 /**
- * A payout on a test record is no payout in a partner's figures (Bastian's PRD
- * section 5 rule 7): net paid, the ledger, the chart and the list's
- * column leave it out, as the partner's own portal does. A read narrowed to one
- * deal is that deal's own ledger and keeps it, marked `testRecord`, so a test
- * deal's page still shows what was paid on it.
+ * A payout on a test record is left out of a partner's figures, as the portal does. A read narrowed to one
+ * deal is that deal's own ledger and keeps it, marked `testRecord`.
  */
 function countedPayouts(dealId?: string) {
   return dealId ? undefined : sql`NOT ${isTestDeal(partnerPayouts.dealId)}`;
 }
 
-/** net_paid = SUM(amount_centimes) per currency for one partner (PRD §9),
- *  payouts on a test record left out. */
+/** Per currency, payouts on a test record left out. */
 export async function getPartnerNetPaid(
   db: DbOrTx,
   partnerId: string,
@@ -488,8 +449,6 @@ export async function getPartnerNetPaid(
   }));
 }
 
-/** The deals this partner has actually been paid on — the options of the
- *  ledger's deal filter, so it can never offer a deal with nothing to show. */
 export async function partnerPayoutDeals(
   db: DbOrTx,
   partnerId: string,
@@ -502,14 +461,7 @@ export async function partnerPayoutDeals(
     .orderBy(deals.title);
 }
 
-/**
- * net_paid per (partner, currency), for the partners list column.
- *
- * Scoped to the ids just fetched. It used to group the whole payout table and
- * hand back every partner that has ever been paid, on every render of a page
- * that shows a hundred of them — the map grew with the ledger rather than with
- * the screen.
- */
+/** Scoped to the ids just fetched, or it would group the whole payout table on every render. */
 export async function netPaidByPartner(
   db: DbOrTx,
   ids: string[],
@@ -546,13 +498,14 @@ interface PayoutRow {
   notes: string | null;
   createdByName: string | null;
   createdAt: Date;
-  /** Paid on a test record: listed only when the read names its deal. */
+  /** Listed only when the read names its deal. */
   testRecord: boolean;
 }
 
-/** Payout entries newest first, filterable by partner, deal and date range, and
- *  paged — a deal accumulates payouts indefinitely (PRD §9). A payout on a test
- *  record is left out unless `dealId` names its deal (see `countedPayouts`). */
+/**
+ * Newest first. A payout on a test record is left out unless `dealId` names its deal (see
+ * `countedPayouts`).
+ */
 export async function listPartnerPayouts(
   db: DbOrTx,
   filters: {
@@ -608,45 +561,27 @@ interface PayoutMonth {
   currency: string;
   /** "YYYY-MM". */
   month: string;
-  /** What was paid that month, and what was taken back — both positive. */
+  /** Paid that month and taken back, both positive. */
   paidCentimes: bigint;
   clawbackCentimes: bigint;
 }
 
 /**
- * A partner's payouts by month and currency, for the chart above the ledger.
- *
- * Grouped in the database rather than folded up from the rows on screen: the
- * ledger shows one page of fifty, so a chart built from those would be the
- * shape of a page rather than the shape of the year.
+ * Grouped in the database: the ledger shows one page, so a chart built from its rows would be the shape of
+ * a page.
  */
 /**
- * The date the by-month chart reads from: the later of its own rolling window
- * and the caller's date filter.
- *
- * Taking the window's start unconditionally would widen a narrower filter back
- * out, and the chart would draw months the ledger under it has just excluded.
- * Both are "YYYY-MM-DD", which compares correctly as text.
+ * The later of the chart's rolling window and the caller's filter, or the chart would draw months the
+ * ledger under it has excluded.
  */
-export function payoutMonthsFloor(windowStart: string, from?: string): string {
+function payoutMonthsFloor(windowStart: string, from?: string): string {
   return from && from > windowStart ? from : windowStart;
 }
 
 /**
- * The months a payout chart draws, as "YYYY-MM", oldest first.
- *
- * The same window `partnerPayoutMonths` queries — the later of the rolling
- * floor and the reader's `from`, up to their `to` — because the axis and the
- * data have to agree. Drawing a fixed trailing year under a two-month filter
- * put ten empty columns beside the two with anything in them and read as a
- * partner who had stopped being paid.
- *
- * An impossible window (`to` before the floor) is no months rather than a
- * negative range, so the caller draws its empty state.
- *
- * The months are the business calendar's, as `paid_on` is a date somebody
- * typed on it: on the UTC clock a payout dated the 1st was off the axis until
- * 04:00 in Dubai.
+ * "YYYY-MM", oldest first, over the same window `partnerPayoutMonths` queries, so the axis and the data
+ * agree. An impossible window is no months. The months are the business calendar's, as `paid_on` is a date
+ * typed on it.
  */
 export function payoutMonthKeys(
   months: number,
@@ -666,8 +601,7 @@ export async function partnerPayoutMonths(
   months = 12,
   filters: PayoutFilters = {},
 ): Promise<PayoutMonth[]> {
-  // The window is computed here rather than in SQL: `paid_on` is a date column
-  // and every other filter on it already compares against a "YYYY-MM-DD".
+  // Computed here, not in SQL: `paid_on` is a date column compared against "YYYY-MM-DD".
   const from = payoutMonthsFloor(`${businessMonth(new Date(), -(months - 1))}-01`, filters.from);
   const conditions = [eq(partnerPayouts.partnerId, partnerId), gte(partnerPayouts.paidOn, from), countedPayouts(filters.dealId)];
   if (filters.dealId) conditions.push(eq(partnerPayouts.dealId, filters.dealId));
@@ -677,9 +611,8 @@ export async function partnerPayoutMonths(
     .select({
       currency: partnerPayouts.currency,
       month,
-      // A clawback is a negative row, never a deletion, so the two directions
-      // are split here and drawn as two bars — netting them would hide a month
-      // that paid 10 000 and took 9 800 back.
+      // A clawback is a negative row, so the two directions are split and drawn as two bars: netting them would
+      // hide a month that paid 10 000 and took 9 800 back.
       paid: sql<string>`sum(case when ${partnerPayouts.amountCentimes} > 0 then ${partnerPayouts.amountCentimes} else 0 end)::text`,
       clawback: sql<string>`sum(case when ${partnerPayouts.amountCentimes} < 0 then -${partnerPayouts.amountCentimes} else 0 end)::text`,
     })
@@ -710,14 +643,8 @@ interface IntroRow {
 }
 
 /**
- * One kind of introduced record, one page at a time.
- *
- * {@link getPartnerIntroductions} fetches all four kinds at 200 rows each on
- * every load and has no page two; the detail page reads one tab at a time, so
- * it asks for one. The partner's own contact and company are still excluded —
- * they are who the partner is, not whom they introduced (PRD §6.2 trap) — but
- * the ids come from the caller, which already holds the partner row, rather
- * than from a second lookup.
+ * One kind, one page at a time, unlike {@link getPartnerIntroductions}. The partner's own contact and
+ * company are left out; their ids come from the caller, which already holds the partner row.
  */
 export async function listPartnerIntroductions(
   db: DbOrTx,
@@ -748,11 +675,10 @@ export async function listPartnerIntroductions(
         })
         .from(deals)
         .leftJoin(pipelineStages, eq(pipelineStages.id, deals.stageId))
-        // A test record is no introduction: the tab's count leaves it out, so the list does (audit).
+        // A test record is no introduction, so the list agrees with the tab's count.
         .where(and(eq(deals.partnerId, partnerId), sql`NOT ${isTestDeal(deals.id)}`))
-        // `id` last so the page order is total: two rows written in one
-        // transaction share a `created_at`, and OFFSET over a partial order
-        // can serve one of them twice and the other never.
+        // `id` last so the page order is total: rows written in one transaction share a `created_at`, and OFFSET
+        // over a partial order can serve one twice and another never.
         .orderBy(desc(deals.createdAt), desc(deals.id))
         .limit(limit)
         .offset(offset);
@@ -778,9 +704,7 @@ export async function listPartnerIntroductions(
         .from(leads)
         .innerJoin(contacts, eq(contacts.id, leads.contactId))
         .where(and(eq(leads.partnerId, partnerId), sql`NOT ${isTestLead(leads.id)}`))
-        // `id` last so the page order is total: two rows written in one
-        // transaction share a `created_at`, and OFFSET over a partial order
-        // can serve one of them twice and the other never.
+        // `id` last, as above.
         .orderBy(desc(leads.createdAt), desc(leads.id))
         .limit(limit)
         .offset(offset);
@@ -791,9 +715,7 @@ export async function listPartnerIntroductions(
         .select({ id: contacts.id, firstName: contacts.firstName, lastName: contacts.lastName })
         .from(contacts)
         .where(and(eq(contacts.partnerId, partnerId), ne(contacts.id, ownContactId), sql`NOT ${isTestContact(contacts.id)}`))
-        // `id` last so the page order is total: two rows written in one
-        // transaction share a `created_at`, and OFFSET over a partial order
-        // can serve one of them twice and the other never.
+        // `id` last, as above.
         .orderBy(desc(contacts.createdAt), desc(contacts.id))
         .limit(limit)
         .offset(offset);
@@ -804,9 +726,7 @@ export async function listPartnerIntroductions(
         .select({ id: companies.id, name: companies.name })
         .from(companies)
         .where(and(eq(companies.partnerId, partnerId), ownCompanyId ? ne(companies.id, ownCompanyId) : undefined, eq(companies.isTest, false)))
-        // `id` last so the page order is total: two rows written in one
-        // transaction share a `created_at`, and OFFSET over a partial order
-        // can serve one of them twice and the other never.
+        // `id` last, as above.
         .orderBy(desc(companies.createdAt), desc(companies.id))
         .limit(limit)
         .offset(offset);
@@ -815,7 +735,6 @@ export async function listPartnerIntroductions(
   }
 }
 
-/** One currency's total and how many opportunities make it up. */
 export interface CurrencyTotal {
   currency: string;
   totalCentimes: bigint;
@@ -823,14 +742,8 @@ export interface CurrencyTotal {
 }
 
 /**
- * A partner's business in figures: the leads and opportunities they introduced,
- * the open pipeline and the won value from them, and how many of those
- * opportunities still wait for an agreed share (their part of the "Referrals
- * to agree" queue on Opportunities; a lost one waits for nothing).
- *
- * Money is per currency, largest first, never summed across currencies. A test
- * record is no introduction (Bastian's PRD, section 5 rule 7), as in
- * {@link getPartnerSummary}.
+ * `toAgree` counts opportunities still waiting for an agreed share; a lost one waits for nothing. Money is
+ * per currency, largest first, never summed across currencies. A test record is no introduction.
  */
 interface PartnerFigures {
   leads: number;
@@ -854,7 +767,6 @@ const noFigures = (): PartnerFigures => ({
   toAgree: 0,
 });
 
-/** {@link PartnerFigures} for each of these partners (a list's page, or one partner). */
 export async function partnerFigures(db: DbOrTx, ids: string[]): Promise<Map<string, PartnerFigures>> {
   const map = new Map(ids.map((id) => [id, noFigures()]));
   if (ids.length === 0) return map;
@@ -871,7 +783,7 @@ export async function partnerFigures(db: DbOrTx, ids: string[]): Promise<Map<str
         currency: deals.currency,
         n: sql<number>`count(*)::int`,
         total: sql<string | null>`sum(${deals.valueCentimes})::text`,
-        // A partner paid a fixed amount per won deal has no share to agree (PART-12).
+        // A partner paid a fixed amount per won deal has no share to agree.
         toAgree: sql<number>`(count(*) filter (where ${deals.partnerPctConfirmedAt} is null and ${deals.status} <> 'lost' and ${partnerSharesSql(deals.partnerId)}))::int`,
       })
       .from(deals)
@@ -900,19 +812,15 @@ export async function partnerFigures(db: DbOrTx, ids: string[]): Promise<Map<str
 }
 
 interface PartnerSummary {
-  /** How the partner is paid: a share agreed deal by deal, or a fixed amount per won deal (PART-12). */
+  /** A share agreed deal by deal, or a fixed amount per won deal. */
   commission: CommissionTerms;
   netPaidByCurrency: PartnerCurrencyNet[];
   introduced: { leads: number; contacts: number; companies: number; deals: number };
   confirmedRates: { dealId: string; dealTitle: string; partnerPct: string }[];
-  /** Open pipeline and won value by currency, and the referrals still to agree. */
   figures: PartnerFigures;
 }
 
-/** A partner's headline numbers: net paid by currency, how many records they
- *  introduced, and their confirmed per-deal rates (PRD §10, `get_partner_summary`).
- *  A test record is no introduction (Bastian's PRD, section 5 rule 7),
- *  and a payout on one is no payout: net paid leaves it out, as the portal does. */
+/** A test record is no introduction and a payout on one is no payout, as in the portal. */
 export async function getPartnerSummary(db: DbOrTx, partnerId: string): Promise<PartnerSummary> {
   const self = (
     await db
@@ -982,8 +890,7 @@ export async function getPartnerSummary(db: DbOrTx, partnerId: string): Promise<
   };
 }
 
-/** Whether a deal has any payout entries — gates the "changing a confirmed % on
- *  a deal with payouts needs an extra confirmation" rule (PRD §8, AC #15). */
+/** True for ever once a payment was made; see {@link dealHasOutstandingPayouts}. */
 export async function dealHasPayouts(db: DbOrTx, dealId: string): Promise<boolean> {
   const rows = await db
     .select({ n: sql<number>`count(*)::int` })
@@ -993,21 +900,9 @@ export async function dealHasPayouts(db: DbOrTx, dealId: string): Promise<boolea
 }
 
 /**
- * Whether a deal still has money outstanding with its partner, per currency.
- *
- * Distinct from {@link dealHasPayouts}, and the difference is the whole point.
- * A clawback is a **negative row**, not a deletion — `recordPartnerPayout` only
- * ever inserts, and nothing in this app deletes a `partner_payouts` row — so
- * `count(*) > 0` stays true forever once a single payment has been made, no
- * matter how completely it has been returned.
- *
- * That matters wherever refusing on "has payouts" would be permanent. The
- * attribution guard refuses to re-point a paid deal and tells the operator to
- * claw the payment back first; against a row count that instruction can never
- * be satisfied, and the deal is stuck crediting the wrong partner with no way
- * out short of hand-written SQL. Against the net it is exactly right: once
- * every currency nets to zero, nobody is holding money for this deal and
- * re-pointing it misattributes nothing.
+ * Nets payouts per currency, unlike {@link dealHasPayouts}: a clawback is a negative row and no payout row
+ * is ever deleted, so a row count can never go back to none. A guard that tells the operator to claw the
+ * payment back first must ask this one.
  */
 export async function dealHasOutstandingPayouts(db: DbOrTx, dealId: string): Promise<boolean> {
   const rows = await db
@@ -1015,27 +910,13 @@ export async function dealHasOutstandingPayouts(db: DbOrTx, dealId: string): Pro
     .from(partnerPayouts)
     .where(eq(partnerPayouts.dealId, dealId))
     .groupBy(partnerPayouts.currency);
-  // Per currency, never across: a +500 USD and a -500 AED do not cancel.
+  // Per currency, never across: +500 USD and -500 AED do not cancel.
   return rows.some((r) => BigInt(r.net ?? "0") !== 0n);
 }
 
 /**
- * Net paid on a single deal (payouts minus clawbacks), **per currency**.
- *
- * This used to sum every row and return one `bigint`, on the stated reasoning
- * that "all of a deal's payouts share the deal's currency". Each row does copy
- * the deal's currency when it is recorded — but the deal's currency was freely
- * editable afterwards, so a deal could hold payouts in two currencies and this
- * added them together. The deal page then labelled that sum with whatever
- * currency the deal happened to carry *now*: 500.00 USD plus 1 000.00 AED
- * rendered as "1 500 AED", a number that was never paid to anyone, directly
- * above the rows that each printed their own currency correctly.
- *
- * `updateDeal` now refuses to move the currency once payouts exist, so the
- * mixed shape cannot be created any more. This returns the same shape as
- * `getPartnerNetPaid` regardless: an existing mixed deal must still render
- * honestly, and a total that structurally cannot mix currencies is one fewer
- * assumption for the next reader to re-derive.
+ * Payouts minus clawbacks, per currency, never one sum: an older deal can hold payouts in two currencies,
+ * although `updateDeal` now refuses to change the currency once payouts exist.
  */
 export async function getDealNetPaid(db: DbOrTx, dealId: string): Promise<CurrencyNet[]> {
   const rows = await db

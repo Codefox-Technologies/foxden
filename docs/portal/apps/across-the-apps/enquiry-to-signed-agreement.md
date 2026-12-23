@@ -17,15 +17,15 @@ own after that.
 ## Before you start
 
 The four apps must be on the same server and connected to each other. When they were installed together, the
-installer connected them. When one was added later, the Owner selects **Connect the products** on Foxden Admin's
-**Server** › **Products** page. The section **How your products work together** on that page shows the three links
-this tutorial uses, and whether each one works:
+installer connected them. When one was added later, the Owner selects **Connect the apps** on Foxden Admin's
+**Server** › **Connections** page. **Your apps, together** on that page shows the three pairs this tutorial uses, and
+whether each one works:
 
-| Link on the Products page | What it does here |
+| Pair on the Connections page | What it does here |
 |---|---|
-| **Website leads** | Pampas sends a form's responses to Fennec as leads. |
-| **Signatures from a deal** | Fennec drafts agreements in Corsac, and every view and signature comes back to the deal. |
-| **Signed documents in the Library** | Corsac files the signed PDF in Vulpes. |
+| **Forms and Customers** | Pampas sends a form's responses to Fennec as leads. |
+| **Customers and Signatures** | Fennec drafts agreements in Corsac, and every view and signature comes back to the deal. |
+| **Signatures and Documents** | Corsac files the signed PDF in Vulpes. |
 
 You also need:
 
@@ -42,16 +42,20 @@ In Pampas:
 1. Someone who can manage Pampas opens **Settings** and finds **Fennec pairing**. When the products are connected, it
    reads **By this server**, and there is nothing to do. If it asks for a **Base URL**, connect the products in Admin
    first.
-2. Open your form, then **Destinations**.
-3. Select **Add destination**, then **Fennec**.
-4. Map your form's questions to the lead's fields: at least the person's **Email**, and their name and company if you
-   ask for them. Answers you do not map are added to the lead's message.
-5. Select **Create destination**.
-6. On the new destination, select **Send test**. Pampas sends Fennec a lead made of sample answers and shows Fennec's
-   answer. The test lead appears in Fennec's **Leads** like any other.
+2. Publish your form, then open **Share**. A form that asks for an email or a phone number says that its responses can
+   become leads: select **Make every response a lead**.
+3. To check it, open **Destinations** and select **Send test** on **Customers**. Pampas sends Fennec a lead made of sample
+   answers and shows Fennec's answer. The test lead appears in Fennec's **Leads** like any other. The form's questions
+   are matched to the lead's fields by themselves; **Edit** changes that. Answers that match nothing are added to the
+   lead's message.
 
-Every response needs an email address to become a lead: either the answer you mapped to **Email**, or the address the
-respondent proved with a code. Publish the form and share it as you usually do; see [Pampas](/apps/pampas/).
+To end the form on picking a time to talk, open **Build**, select **Thank you**, and under **After they answer** choose
+one of your booking links. The choice is there once you have a booking link in Arctic and a calendar people can book
+into. Whoever answers goes straight to your free times and types nothing again: the invitation goes to the address they
+gave, the meeting is on their lead in Fennec, and the task to reply to them goes. If they cancel, the task is back.
+
+A response that came before that, or on a form you leave as it is, has its own button: open it and select **Make a
+lead**. Every response needs an email address or a phone number to become one. Publish the form and share it as you usually do; see [Pampas](/apps/pampas/).
 
 ## 2. A visitor fills in the form
 
@@ -71,7 +75,7 @@ The visitor's side is in [Fill in a form](/apps/pampas/fill-in-a-form).
 
 Someone who can manage Fennec does this once for the whole team:
 
-1. In Fennec, open **Settings** › **Options**.
+1. In Fennec, open **Settings** › **Integrations**.
 2. Under **Agreements drawn at the stage**, choose the Corsac template for each kind of agreement. A new Fennec has two
    kinds, NDA and SOW. A kind with no template is never drawn.
 3. Choose which Fennec fact fills each box of the template, such as the company and the signer's name and email.
@@ -98,7 +102,7 @@ On a new Fennec, opening an opportunity at **Qualified** drafts its NDA in Corsa
    template and fills the boxes from the opportunity.
 3. Check the purpose or scope line. To change it, select **Edit** and type the line.
 4. If you changed it, select **Redraw with this line**.
-5. To see the whole document, select **Open in Corsac**.
+5. To see the whole document, select **Open in Signatures**.
 
 Nothing is sent yet: a draft goes out only when a person sends it.
 
@@ -109,6 +113,9 @@ Nothing is sent yet: a draft goes out only when a person sends it.
 
 Corsac emails every signer their invitation. If email is not set up, Fennec says so: select **Copy signing link** and
 send the link to the signer yourself. The signer's side is in [Sign a document](/apps/corsac/sign-a-document).
+
+If the quote is all the customer has to sign, there is no agreement to prepare: on the **Quotes** card, select **Send to
+the customer** and choose **Sign it**. See [Build a quote](/apps/fennec/manage-opportunities).
 
 ## 7. The signed copy comes back
 
@@ -140,10 +147,10 @@ Anyone can check that the PDF is the one that was signed; see [Verify a signed d
 
 ## Troubleshooting
 
-### Fennec is greyed out under Add destination
+### Customers is greyed out under Add destination
 
-Pampas is not paired with Fennec, and the menu says **Pair Fennec in Settings first**. Ask the Owner to select
-**Connect the products** on Admin's **Products** page, then reload the form's **Destinations**.
+Pampas is not paired with Fennec, and the menu says **Pair it in Settings first**. Ask the Owner to select
+**Connect the apps** on Admin's **Connections** page, then reload the form's **Destinations**.
 
 ### A response did not become a lead
 
@@ -155,8 +162,8 @@ Pampas is not paired with Fennec, and the menu says **Pair Fennec in Settings fi
 
 ### The Agreements card is missing, or has no Prepare button
 
-Fennec is not linked to Corsac, or the kind of agreement has no template. Check **Signatures from a deal** on Admin's
-**Products** page, then the templates on Fennec's **Settings** › **Options**. A draft Corsac could not make shows
+Fennec is not linked to Corsac, or the kind of agreement has no template. Check **Customers and Signatures** on Admin's
+**Connections** page, then the templates on Fennec's **Settings** › **Integrations**. A draft Corsac could not make shows
 **Could not be prepared**, with a task to draw it up by hand; select **Prepare again** once the template is fixed.
 
 ### Fennec says Corsac sends no mail
@@ -166,6 +173,6 @@ yourself, and ask the Owner to set the email sender on **Server** › **Connecti
 
 ### The signed copy is not in Vulpes
 
-Check, in this order: **Signed documents in the Library** works on Admin's **Products** page; Corsac's filing setting
+Check, in this order: **Signatures and Documents** works on Admin's **Connections** page; Corsac's filing setting
 is not **None**; the document is not **Private**. A copy filed in Vulpes is readable only by people who can manage
 Vulpes.

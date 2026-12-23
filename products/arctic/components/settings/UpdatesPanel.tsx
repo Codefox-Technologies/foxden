@@ -1,7 +1,6 @@
 "use client";
 import { UpdatesPanel as SuiteUpdatesPanel } from "@brand/react/Updates";
 
-/** Settings > Updates is the suite's panel (packages/brand/react/Updates.tsx); Arctic names its own words. */
 export function UpdatesPanel() {
   return (
     <SuiteUpdatesPanel app="recall"

@@ -21,7 +21,6 @@ export const TEAMS_SPEAKER_SELECTORS: TeamsSpeakerSelectors = {
   liveRosterItem: '[data-tid="menur1j"]',
 };
 
-/** Exact self-contained expression evaluated in the Teams page. */
 export function teamsSpeakerEvaluationSource(
   cfg: TeamsSpeakerSelectors,
 ): string {
@@ -29,23 +28,11 @@ export function teamsSpeakerEvaluationSource(
 }
 
 /**
- * Read Teams' best current speaker signal. Strategy ladder, most reliable first:
- *   1. speaking-tile: the ONE tile (or live-roster row) whose voice-level
- *                      outline is lit. It follows the audio within a few
- *                      hundred ms and goes dark when the person stops.
- *   2. badge:         the last caption author. Captions are a history, not a
- *                      live signal: the newest line lands a second or two after
- *                      the speech, its author stays "last" through every
- *                      silence, and a line re-rendered as Teams revises it can
- *                      reorder authors. Reading it first filed the opening words
- *                      of every turn under the previous speaker. It now decides
- *                      only when no outline is lit (speaker view, a tile off
- *                      screen), and breaks a tie when several are (overlap).
- *
- * Keep this closure-free: production serializes it into Chromium rather than
- * executing it in Node.
+ * The one lit tile first: it follows the audio within a few hundred ms. The last caption author is a history
+ * (its line lands a second or two late and stays "last" through silence), so it decides only when no outline
+ * is lit, or breaks a tie. Runs in the page: no closures.
  */
-export function readTeamsSpeaker(cfg: TeamsSpeakerSelectors): SpeakerRead {
+function readTeamsSpeaker(cfg: TeamsSpeakerSelectors): SpeakerRead {
   const textName = (value: string | null | undefined): string | null => {
     const name = (value || "").trim();
     return name || null;
@@ -102,7 +89,6 @@ export function readTeamsSpeaker(cfg: TeamsSpeakerSelectors): SpeakerRead {
     rosterNameCount: rosterNames.size,
   };
 
-  // Every distinct name whose outline is lit right now, tiles first.
   const speaking: string[] = [];
   for (const tile of tiles) {
     if (!isSpeaking(tile)) continue;
@@ -121,9 +107,8 @@ export function readTeamsSpeaker(cfg: TeamsSpeakerSelectors): SpeakerRead {
     return result;
   }
   if (speaking.length > 1) {
-    // Overlap: the caption author breaks the tie only when it is one of the
-    // people actually lit. A caption author nobody's outline backs is the
-    // previous turn, so an unbroken tie reads as no sample.
+    // The caption author breaks a tie only when they are one of those lit; otherwise it is the last turn's, and a
+    // tie reads as no sample.
     if (lastAuthor && speaking.includes(lastAuthor)) {
       result.speaker = lastAuthor;
       result.strategy = "speaking-tile";

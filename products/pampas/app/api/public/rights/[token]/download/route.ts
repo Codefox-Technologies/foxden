@@ -1,5 +1,5 @@
 import { loadByRightsToken, rightsDownload } from "@/lib/responses/rights";
-import { contentDispositionFor } from "@/lib/files/signed-url";
+import { contentDisposition } from "@codefox/shared/files/serve.ts";
 import { checkOrigin, corsHeaders } from "@/lib/origins";
 import { clientIp, jsonError, rateLimitedResponse } from "@/lib/http";
 import { rateLimitInfo } from "@codefox/shared/http/rate-limit";
@@ -29,7 +29,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     headers: {
       ...h,
       "content-type": "application/zip",
-      "content-disposition": contentDispositionFor(r.filename, false),
+      "content-disposition": contentDisposition(r.filename),
       "x-content-type-options": "nosniff",
       "cache-control": "private, max-age=0",
     },

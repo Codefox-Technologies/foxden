@@ -6,16 +6,9 @@ import type { ActionState } from "@codefox/shared/http/action.ts";
 import { ActionForm } from "@/packages/brand/react/ActionForm";
 import { Field, Input } from "@/packages/brand/react/controls";
 
-/**
- * A share link's steps (lib/shares/visit.ts), as its holder sees them: a password, then a code sent by
- * email. Each is a form bound to the link's own server actions; a passed step reloads the page, which
- * then shows the next step or what was shared.
- */
-
 type Action<S extends ActionState> = (prev: S, form: FormData) => Promise<S>;
 type CodeState = ActionState<{ sentTo?: string }>;
 
-/** A step's refusal is said once, above its button, where the focus goes (readiness L75: it was said twice, in a toast too). */
 const ERROR = "fx-form-error";
 
 export function PasswordStep({ action }: { action: Action<ActionState> }) {
@@ -30,7 +23,8 @@ export function PasswordStep({ action }: { action: Action<ActionState> }) {
   );
 }
 
-export function VerifyStep({ bound, request, check }: { bound: string | null; request: Action<CodeState>; check: Action<CodeState> }) {
+/** `hint` under the address, and `sent` once a code was asked for, where the usual words would not be true. */
+export function VerifyStep({ bound, request, check, hint, sent }: { bound: string | null; request: Action<CodeState>; check: Action<CodeState>; hint?: string; sent?: string }) {
   const router = useRouter();
   const [sentTo, setSentTo] = useState<string | null>(null);
   if (!sentTo) {
@@ -39,7 +33,7 @@ export function VerifyStep({ bound, request, check }: { bound: string | null; re
         {bound ? (
           <p>We will send a six-digit code to <strong>{bound}</strong>, the address this was shared with.</p>
         ) : (
-          <Field label="Your email address" hint="We send a code to it, to check it is yours. The person who shared this sees who opened it.">
+          <Field label="Your email address" hint={hint ?? "We send a code to it, to check it is yours. The person who shared this sees who opened it."}>
             <Input name="email" type="email" required autoComplete="email" inputMode="email" data-autofocus="" />
           </Field>
         )}
@@ -51,7 +45,7 @@ export function VerifyStep({ bound, request, check }: { bound: string | null; re
     <div className="lib-stack">
       <ActionForm<CodeState> action={check} className="lib-stack" errorClassName={ERROR} onSuccess={() => router.refresh()}>
         {!bound && <input type="hidden" name="email" value={sentTo} />}
-        <p>We sent a code to <strong>{bound ?? sentTo}</strong>. It may take a minute to arrive.</p>
+        {sent ? <p>{sent}</p> : <p>We sent a code to <strong>{bound ?? sentTo}</strong>. It may take a minute to arrive.</p>}
         <Field label="Code">
           <Input name="code" required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" maxLength={7} data-autofocus="" className="lib-code-input" />
         </Field>

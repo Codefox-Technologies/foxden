@@ -20,29 +20,12 @@ import { libraryOrgId, libraryPairIssue } from "./pair";
 import { sendDocumentMove } from "./send";
 
 /**
- * Moving the existing documents into Library (phase 2): an admin's action, on Settings and as `move_documents_to_library`.
- *
- * - **What moves:** every document that is not retired, has versions, and
- *   none of whose versions the arrival scan found a credential in. A flagged
- *   one stays here, on the client record beside the space link, since only an
- *   admin may take its file away; so does a retired one, since Library has no
- *   retired state and it would read as current there.
- * - **A confidential one moves too** (phase 2, item 2, until then
- *   it stayed here), marked confidential, with who opens it here (`visibleTo`,
- *   the `confidential_documents_visible_to` setting): Library takes one shown
- *   to admins only into no client space read more widely, and refuses it
- *   `space_too_wide` until a manager narrows the space.
- * - **A refusal a person lifts in Library** (`LIBRARY_MOVE_RETRYABLE`: a space
- *   too wide, or none to move into) is tried again by the next run; every other
- *   refusal is final for its document.
- * - **One job per document**, so a run that fails partway resumes: each job is
- *   retried by the outbox, a moved document is never queued again, and one
- *   waiting is not queued twice. Running the action again reports progress.
- * - **The job sends the document as it is when it runs** (`deliverDocumentMove`):
- *   every version oldest first, each a reference to its file on this origin,
- *   which Library fetches from `/api/files/<version>` and checks by hash. Its
- *   answer is recorded on the document: the page it is now, or the refusal
- *   that stops it (a version whose bytes no longer match, say).
+ * What moves: every document that is not retired, has versions, and in none of whose versions the arrival
+ * scan found a credential. A flagged one stays, since only an admin may take its file away; a retired one
+ * stays, since Library would show it as current. A confidential one moves with who opens it here
+ * (`visibleTo`), and Library refuses it `space_too_wide` until its space is narrow enough. A refusal in
+ * `LIBRARY_MOVE_RETRYABLE` is tried again by the next run; any other is final. One job per document, so a
+ * run that fails partway resumes, and each job sends the document as it is when it runs.
  */
 
 const DOCUMENT_MOVE_JOB = "library.document_move" as const;
@@ -50,22 +33,18 @@ const DOCUMENT_MOVE_JOB = "library.document_move" as const;
 const WAITING = ["pending", "running", "failed"] as const;
 
 interface MoveReport {
-  /** Queued by this run. */
   queued: number;
   /** Queued before and not finished yet. */
   waiting: number;
   moved: number;
   refused: number;
-  /** What stays here, and why. */
   keptInFennec: { retired: number; credentialFound: number };
-  /** The refusals, each with its document, at most 20. */
+  /** At most 20. */
   refusals: Array<{ documentId: string; title: string; code: string; message: string }>;
 }
 
-/** A version the arrival scan found something shaped like a credential in. */
 const flaggedVersion = sql`EXISTS (SELECT 1 FROM document_versions v WHERE v.document_id = ${documents.id} AND jsonb_array_length(COALESCE(v.credential_findings, '[]'::jsonb)) > 0)`;
 
-/** The documents this instance waits on Library for. */
 async function waitingDocuments(dbx: DbOrTx): Promise<Set<string>> {
   const rows = await dbx
     .select({ documentId: sql<string>`${jobOutbox.payload}->>'documentId'` })
@@ -74,15 +53,11 @@ async function waitingDocuments(dbx: DbOrTx): Promise<Set<string>> {
   return new Set(rows.map((r) => r.documentId));
 }
 
-/** Queue every document that may move and has not, and say where the move stands. Admins only. */
+/** Admins only. */
 export async function moveDocumentsToLibrary(dbx: DbOrTx, actor: { userId: string; role: string }): Promise<MoveReport> {
   if (actor.role !== "admin") throw new RecordError("Only a manager moves the documents to Vulpes.");
   const issue = libraryPairIssue();
   if (issue) throw new RecordError(issue);
-  const { clientDocumentsIn } = await clientDocumentSettings(dbx);
-  if (clientDocumentsIn !== "library") {
-    throw new RecordError("Client documents are kept in Fennec (the client_documents_in setting): set it to library first, then move them.");
-  }
   const kept = await dbx
     .select({
       retired: sql<number>`count(*) FILTER (WHERE ${documents.status} = 'retired')::int`,
@@ -128,7 +103,7 @@ export async function moveDocumentsToLibrary(dbx: DbOrTx, actor: { userId: strin
   };
 }
 
-/** A person as Library credits them: an address only when it is one. */
+/** An address only when it is one. */
 function personOf(row: { email: string | null; name: string | null } | undefined): FennecPerson | null {
   if (!row || (!row.email && !row.name)) return null;
   const email = row.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row.email) ? row.email.slice(0, 320) : null;
@@ -136,14 +111,13 @@ function personOf(row: { email: string | null; name: string | null } | undefined
 }
 
 /**
- * The worker's half: one document, sent as it is now, and Library's answer
- * recorded. Skipped when it may no longer move (retired since, moved, refused
- * for good, or documents back in Fennec). Throws to be tried again.
+ * Skipped when the document may no longer move (retired since, moved, refused for good, or documents back
+ * in Fennec). Throws to be tried again.
  */
 export async function deliverDocumentMove(payload: Record<string, unknown>, dbx: DbOrTx, fetchImpl: typeof fetch = fetch): Promise<string> {
   const documentId = String(payload.documentId ?? "");
   const { clientDocumentsIn } = await clientDocumentSettings(dbx);
-  if (clientDocumentsIn !== "library") return "skipped: client documents are kept in Fennec now";
+  if (clientDocumentsIn !== "library") return "skipped: Vulpes Library is not connected now";
   const orgId = libraryOrgId();
   if (!orgId) throw new Error("This Fennec has no sign-in domain, so it has no organisation to name to Vulpes");
   const [doc] = await dbx.select().from(documents).where(eq(documents.id, documentId)).limit(1);
@@ -197,7 +171,7 @@ export async function deliverDocumentMove(payload: Record<string, unknown>, dbx:
       },
     };
   });
-  // Who opens it here, as it is now: every member, or admins only for a confidential one.
+  // Every member, or admins only for a confidential one. Read as it is now.
   const { confidentialDocumentsVisibleTo } = await getSettings(dbx);
   const [mover] = payload.movedBy
     ? await dbx.select({ email: users.email, name: users.name }).from(users).where(eq(users.id, String(payload.movedBy))).limit(1)

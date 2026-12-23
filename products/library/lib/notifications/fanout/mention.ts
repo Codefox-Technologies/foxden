@@ -1,13 +1,7 @@
 /**
- * A mention in a comment, told to the person mentioned (design §9):
- * the delivery lane's `library.deliver.notice.mention` job
- * (lib/outbox/handlers/notices.ts) hands its payload here, and this tells each person it should through
- * `notify()` (lib/notifications/notify.ts), which keeps §7.5 and each person's choices.
- *
- * The payload names the comment (`{ organisationId, commentId }`); the people are those its mentions were
- * resolved to as it was written (`comment_mentions`, outcome `told`: people who could read the page, never
- * its author or an agent). Each is told once per comment (the notice's key), however often the job runs or
- * the comment is edited; a comment since deleted tells nobody.
+ * The people are those the mentions were resolved to as the comment was written (`comment_mentions`,
+ * outcome `told`). Each is told once per comment, however often the job runs or the comment is edited; a
+ * comment since deleted tells nobody.
  */
 import { and, eq } from "drizzle-orm";
 import { commentFacts, commentNotice } from "@/lib/comments/notice";

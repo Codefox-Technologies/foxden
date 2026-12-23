@@ -1,17 +1,13 @@
 /**
- * Import a company's existing client material onto its Fennec records
- * plan first, read the
- * report, correct the plan, then apply it.
+ * Import a company's existing client material onto its Fennec records: plan, correct the plan, then apply
+ * it.
  *
- * Usage:
  *   npm run import:client-material -- plan <folder>... [--out <dir>] [--companies <list.json>]
  *   npm run import:client-material -- apply <import-plan.json> [--report <file.md>]
  *
- * Connection, for both: FENNEC_MCP_URL and FENNEC_MCP_KEY (or --url, --key):
- * the suite's codefox gateway (Fennec's own endpoint accepts only the
- * gateway's token) and a gateway access token. Every write is the token owner's. `plan` only
- * reads; with --companies it reads nothing at all and plans against that
- * list instead.
+ * Both need FENNEC_MCP_URL and FENNEC_MCP_KEY (or --url, --key): the suite's gateway and a gateway access
+ * token. Every write is the token owner's.
+ * `plan` only reads; with --companies it plans against that list and reads nothing.
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -60,18 +56,16 @@ async function connect(flags: Map<string, string>): Promise<FennecTools & { clos
 
 const progress = (line: string) => process.stderr.write(`  ${line}\n`);
 
-/** Flags that name a file or a folder, read against where the command was started. */
 const PATH_FLAGS = ["out", "companies", "report"];
 
 async function main(): Promise<number> {
   const parsed = parseArgs(process.argv.slice(2));
-  // Where the person typed the command: npm runs scripts in the package's folder and says where it was started in INIT_CWD.
+  // npm runs scripts in the package's folder and says where it was started in INIT_CWD.
   const started = process.env.INIT_CWD ?? process.cwd();
   const positional = parsed.positional.map((p) => path.resolve(started, p));
   const flags = new Map([...parsed.flags].map(([k, v]) => [k, PATH_FLAGS.includes(k) ? path.resolve(started, v) : v]));
   const command = parsed.command;
-  // Fennec reads a file's text in a worker it finds from its own root (content.ts), so the
-  // command works from there whatever folder it was started in; every path above is already absolute.
+  // content.ts finds its worker from Fennec's own root. Every path above is already absolute.
   process.chdir(path.resolve(__dirname, ".."));
   if (flags.has("help") || !command) {
     console.log(USAGE);

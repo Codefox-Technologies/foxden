@@ -15,3 +15,5 @@ node_modules/
 demo/.ctx/
 # scripts/deps-map.mjs output
 .deps-map/
+# A demo seed, beside a product for the length of one step
+**/scripts/suite-local-*

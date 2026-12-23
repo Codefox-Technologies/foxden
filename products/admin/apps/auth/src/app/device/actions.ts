@@ -6,15 +6,9 @@ import { getCurrentIdentity } from "@/lib/session";
 import { approve, deny, normalizeUserCode } from "@/modules/device/service";
 
 /**
- * The two decisions on `/device`.
- *
- * `getCurrentIdentity()` is re-read **inside each action**, never taken from
- * the page that rendered the button: a server action is a public endpoint, and
- * hiding a button changes nothing about who can post to it. The identity read
- * here is also the one written as the approver.
- *
- * Deliberately NOT `requireAdmin`. Signing a CLI in is something any identity
- * with a suite account does; `management` is for administering other people.
+ * `getCurrentIdentity()` is read again **inside each action**: a server action is a public endpoint. That
+ * identity is also written as the approver. Deliberately NOT `requireAdmin`: anybody with a suite account may
+ * sign a CLI in.
  */
 
 async function decide(formData: FormData, decision: "approve" | "deny"): Promise<never> {
@@ -28,9 +22,7 @@ async function decide(formData: FormData, decision: "approve" | "deny"): Promise
   const ok =
     decision === "approve" ? await approve(db, code, identity.identityId) : await deny(db, code);
 
-  // A failed approval is not an error page: the code expired, or somebody
-  // already decided it. Both are "this is no longer usable", which is what the
-  // operator needs to know either way.
+  // The code expired or somebody already decided it: "no longer usable" either way, not an error page.
   redirect(ok ? `/device?done=${decision}d` : "/device?done=unusable");
 }
 

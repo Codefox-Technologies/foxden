@@ -38,6 +38,8 @@ export interface NotificationsMessages {
   nothingIn: (view: string) => string;
   /** The link from an empty tab back to All. */
   showEverything: string;
+  /** The button under the last row, when older notices are there to read. */
+  showOlder: string;
   /** Day headings, by notification-feed's DayBucket. */
   days: Record<'Today' | 'Yesterday' | 'This week' | 'Earlier', string>;
   /** A row's read control's tooltip. */
@@ -137,6 +139,7 @@ export const NOTIFICATIONS_MESSAGES: NotificationsMessages = {
   caughtUp: 'You’re all caught up',
   nothingIn: view => `Nothing in ${view}`,
   showEverything: 'Show everything',
+  showOlder: 'Show older',
   days: { Today: 'Today', Yesterday: 'Yesterday', 'This week': 'This week', Earlier: 'Earlier' },
   markRead: 'Mark as read',
   markReadLabel: title => `Mark as read: ${title}`,

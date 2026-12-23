@@ -2,7 +2,7 @@
    marker comes from instruments.css and never spends the focus outline. */
 @layer components {
   .fx-list-frame { container: record-list / inline-size; inline-size: 100%; min-inline-size: 0; min-width: 0; width: 100%;  box-sizing: border-box; }
-  .fx-list, .fx-list-group-items { display: grid; align-content: start; min-width: 0; margin: 0; padding: 0; list-style: none; }
+  .fx-list, .fx-list-group-items { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; min-width: 0; margin: 0; padding: 0; list-style: none; }
   .fx-list-item { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 10px 16px; position: relative; color: var(--fx-ink); font: 400 14px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); }
   .fx-list-item + .fx-list-item { border-top: 1px solid var(--fx-line-soft); }
   .fx-list[data-variant="plain"] { padding: 4px 8px; }
@@ -41,6 +41,8 @@
   .fx-list-item[data-done] .fx-list-title { color: var(--fx-muted); font-weight: 500; }
   .fx-list-done, .fx-list-attention { display: inline-flex; flex: none; }
   .fx-list-done { color: var(--fx-muted); }
+  /* A row with a tick of its own in front says it is done there. */
+  .fx-list-lead:has(.fx-checkbox) + .fx-list-main .fx-list-done { display: none; }
   .fx-list-attention { color: var(--fx-warn); }
   /* A row that needs doing says so with the amber clock beside its title, not a box: a box broke the list's rhythm
      and outshouted the canon's attention mark, which is a topaz edge on a standalone tile, never on a row. */
@@ -103,27 +105,9 @@
   .fx-card-footer > a { margin-inline-start: auto; }
   .fx-card-sep { margin: 0; border: 0; border-top: 1px solid var(--fx-line-soft); }
   .fx-card-subhead { margin: 0 0 8px; font-size: 12px; font-weight: 600; line-height: 1.4; color: var(--fx-muted); }
-
-  .fx-tree, .fx-tree-group { margin: 0; padding: 0; list-style: none; min-width: 0; }
-  .fx-tree { padding: 4px; }
-  .fx-tree-group { margin-inline-start: 18px; }
-  .fx-tree-node { min-width: 0; border-radius: var(--fx-radius); }
-  .fx-tree-row { position: relative; display: flex; align-items: center; gap: 4px; min-height: var(--fx-control-h); padding: 2px 6px; border-radius: var(--fx-radius); min-width: 0; color: inherit; text-decoration: none; }
-  .fx-tree-row:hover:not(.fx-current) { background: var(--fx-hover, var(--fx-surface-2)); }
-  .fx-tree-row.fx-current { background: var(--fx-accent-soft); color: var(--fx-ink); border-start-start-radius: 0; border-end-start-radius: 0; }
-  .fx-tree-row.fx-current::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 3px; background: var(--fx-accent); }
-  .fx-tree-row.fx-current .fx-tree-link { font-weight: 600; }
-  .fx-tree-row:active { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
-  .fx-tree-link { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; padding-block: 4px; color: inherit; text-decoration: none; cursor: pointer; font-size: 14px; font-weight: 500; border-radius: var(--fx-radius-sm, 4px); }
-  .fx-tree-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .fx-tree-icon { display: inline-flex; flex: none; }
-  .fx-tree-icon:empty { display: none; }
-  .fx-tree-spacer { width: 24px; flex: none; }
-  .fx-tree-toggle, .fx-sortable-grip, .fx-sortable-nudge { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: none; padding: 0; border: 1px solid var(--fx-control-line, var(--fx-line-strong)); border-radius: var(--fx-radius); background: transparent; color: var(--fx-muted); cursor: pointer; }
-  .fx-tree-toggle { border-color: transparent; width: 24px; height: 24px; }
-  .fx-tree-toggle:dir(rtl) > .fx-icon { transform: scaleX(-1); }
-  :is(.fx-tree-toggle, .fx-sortable-grip, .fx-sortable-nudge):hover:not(:disabled) { background: var(--fx-hover, var(--fx-surface-2)); color: var(--fx-ink); }
-  :is(.fx-tree-toggle, .fx-sortable-grip, .fx-sortable-nudge):active:not(:disabled) {  color: var(--fx-accent-ink); background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  .fx-sortable-grip, .fx-sortable-nudge { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: none; padding: 0; border: 1px solid var(--fx-control-line, var(--fx-line-strong)); border-radius: var(--fx-radius); background: transparent; color: var(--fx-muted); cursor: pointer; }
+  :is(.fx-sortable-grip, .fx-sortable-nudge):hover:not(:disabled) { background: var(--fx-hover, var(--fx-surface-2)); color: var(--fx-ink); }
+  :is(.fx-sortable-grip, .fx-sortable-nudge):active:not(:disabled) {  color: var(--fx-accent-ink); background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
   .fx-sortable-frame { min-width: 0; width: 100%; }
   .fx-sortable { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; min-width: 0; }
   .fx-sortable-item { display: flex; align-items: center; gap: 10px; padding: 10px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius); background: var(--fx-surface); min-width: 0; }
@@ -133,18 +117,26 @@
   .fx-sortable-item[data-dragging] { border-color: var(--fx-accent); box-shadow: inset 0 0 0 1px var(--fx-accent); }
   .fx-sortable-item[data-dragging] .fx-sortable-grip { cursor: grabbing; }
   :is(.fx-sortable-grip, .fx-sortable-nudge):disabled { color: var(--fx-muted-soft); border-color: var(--fx-line); background: transparent; box-shadow: none; cursor: not-allowed; }
+  /* A person's day (react/TodayPanel.tsx). A row nobody can tick keeps the box's room, so the titles line up. */
+  .fx-today { display: grid; align-content: start; gap: var(--fx-space-6, 24px); }
+  .fx-today-untickable { visibility: hidden; }
+  .fx-today-more { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; }
+  .fx-today-more a { color: var(--fx-accent-ink); font-weight: 500; }
   .fx-hover-card { box-sizing: border-box; width: 340px; max-width: calc(100vw - 24px); padding: 0; font-size: 14px; }
-  .fx-local-time { font: 400 13px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--fx-muted); }
+  /* One line where it fits; where its column is narrower than a date, a time and a zone (" 20:06
+     Europe/London" in a phone's 180px cell), it wraps at a space rather than running past its cell. */
+  .fx-local-time { font: 400 13px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); font-variant-numeric: tabular-nums; white-space: normal; text-wrap: balance; max-width: 100%; color: var(--fx-muted); }
   /* A time inside a sentence (the head's sentence, the scope line) is a word of that sentence: it takes the sentence's
      size and colour, not the meta register beside text. Pampas' "Summary of 30 responses since 10 Sept" drew the date
-     two sizes smaller than the words around it. */
-  :is(.fx-page-desc, .fx-scope-line) .fx-local-time { font: inherit; color: inherit; }
+     two sizes smaller than the words around it. A StoryCard's sentence, kicker and chips are sentences too: on the
+     card's deep ground the meta register's muted ink did not show at all. */
+  :is(.fx-page-desc, .fx-scope-line, .fx-story) .fx-local-time { font: inherit; color: inherit; }
   /* The row is the treeitem, and the one focus target in it. */
-  .fx-list-main:focus-visible, .fx-tree-row:focus-visible, .fx-sortable-grip:focus-visible, .fx-sortable-nudge:focus-visible {
+  .fx-list-main:focus-visible, .fx-sortable-grip:focus-visible, .fx-sortable-nudge:focus-visible {
     outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset);
   }
-  :is(.fx-card-header, .fx-card-body, .fx-card-footer, .fx-card-reading, .fx-tree, .fx-sortable, .fx-hover-card, .fx-list-group-head) { font-family: var(--fx-font-body, "Source Sans 3", sans-serif); }
-  .fx-list-lead > svg, .fx-tree-icon > svg, .fx-list-done > svg, .fx-list-attention > svg { width: 16px; height: 16px; }
+  :is(.fx-card-header, .fx-card-body, .fx-card-footer, .fx-card-reading, .fx-sortable, .fx-hover-card, .fx-list-group-head) { font-family: var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-list-lead > svg, .fx-list-done > svg, .fx-list-attention > svg { width: 16px; height: 16px; }
   .fx-list-trail > svg, .fx-list-meta > svg { width: 14px; height: 14px; }
 
   .fx-card-title { font: 600 16px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); }

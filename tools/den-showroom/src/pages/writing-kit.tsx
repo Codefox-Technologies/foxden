@@ -1,12 +1,10 @@
-import { useEffect, useId, useReducer, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { EditorBubble, EditorFrame, EditorSuggestions, EditorToolbar, EDITOR_CONTENT_CLASS, type EditorCommands, type EditorCommand, type EditorAttrs, type SelectionRect } from '@brand/react/Editor';
+import { useEffect, useId, useReducer, useRef, useState, type ReactNode } from 'react';
+import { EditorToolbar, type EditorCommands, type EditorCommand, type EditorAttrs } from '@brand/react/Editor';
 import { VersionDiff } from '@brand/react/VersionDiff';
-import { suggestionAria, suggestionKey, type EditorTool } from '@brand/react/editor-state';
-import { Person } from '@brand/react/Avatar';
+import { type EditorTool } from '@brand/react/editor-state';
 import { FieldError } from '@brand/react/controls';
 import { Segmented } from '@brand/react/Filter';
 import { Switch } from '@brand/react/Choice';
-import type { IconName } from '@brand/react/icons';
 import { Force, InUse, Page, Section, Specimen } from '../kit';
 
 /* A contenteditable stand-in for the engine. Fennec and Vulpes wire the same
@@ -19,15 +17,12 @@ function ancestors(node: Node | null, root: HTMLElement | null): string[] {
   for (let at: Node | null = node; at && at !== root; at = at.parentNode) if (at instanceof HTMLElement) names.push(at.tagName);
   return names;
 }
-type Suggest = { kind: 'slash' | 'mention'; query: string; caret: { left: number; bottom: number } };
 function useStandIn(initial: string) {
   const ref = useRef<HTMLDivElement>(null);
   const saved = useRef<Range | null>(null);
   const edits = useRef({ done: 0, undone: 0 });
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const [text, setText] = useState('');
-  const [rect, setRect] = useState<SelectionRect | null>(null);
-  const [suggest, setSuggest] = useState<Suggest | null>(null);
   useEffect(() => {
     if (ref.current && !ref.current.innerHTML) ref.current.innerHTML = initial;
     setText(ref.current?.innerText ?? '');
@@ -36,13 +31,6 @@ function useStandIn(initial: string) {
       if (!selection?.rangeCount || !ref.current?.contains(selection.anchorNode)) return;
       const range = selection.getRangeAt(0);
       saved.current = range.cloneRange();
-      const box = range.getBoundingClientRect();
-      setRect(range.collapsed ? null : { top: box.top, left: box.left, bottom: box.bottom, right: box.right, width: box.width, height: box.height });
-      // A slash at the start of a block, or an @ after a space, opens a suggestion list at the caret.
-      const before = range.collapsed && range.startContainer.nodeType === Node.TEXT_NODE ? (range.startContainer.textContent ?? '').slice(0, range.startOffset) : '';
-      const slash = /^\/(\w*)$/.exec(before), mention = /(?:^|\s)@(\w*)$/.exec(before);
-      const caret = range.getClientRects()[0] ?? box;
-      setSuggest(slash ? { kind: 'slash', query: slash[1]!, caret: { left: caret.left, bottom: caret.bottom } } : mention ? { kind: 'mention', query: mention[1]!, caret: { left: caret.left, bottom: caret.bottom } } : null);
       redraw();
     };
     document.addEventListener('selectionchange', onSelection);
@@ -88,24 +76,8 @@ function useStandIn(initial: string) {
     linkAt() { return (saved.current?.startContainer.parentElement)?.closest('a')?.getAttribute('href') ?? undefined; },
   };
   const onInput = () => { edits.current.done++; edits.current.undone = 0; setText(ref.current?.innerText ?? ''); redraw(); };
-  return { ref, commands, text, rect, suggest, setSuggest, onInput, restore };
+  return { ref, commands, text, onInput };
 }
-
-const SLASH: { value: string; label: string; detail: string; icon: IconName; command: EditorCommand; attrs?: EditorAttrs }[] = [
-  { value: 'text', label: 'Text', detail: 'A plain paragraph', icon: 'pilcrow', command: 'paragraph' },
-  { value: 'h1', label: 'Heading 1', detail: 'The page’s main sections', icon: 'heading-1', command: 'heading', attrs: { level: 1 } },
-  { value: 'h2', label: 'Heading 2', detail: 'A section within a section', icon: 'heading-2', command: 'heading', attrs: { level: 2 } },
-  { value: 'h3', label: 'Heading 3', detail: 'A small heading', icon: 'heading-3', command: 'heading', attrs: { level: 3 } },
-  { value: 'bullets', label: 'Bulleted list', detail: 'Points in no order', icon: 'list', command: 'bulletList' },
-  { value: 'numbers', label: 'Numbered list', detail: 'Steps in order', icon: 'list-ordered', command: 'orderedList' },
-  { value: 'quote', label: 'Quote', detail: 'Someone’s own words', icon: 'text-quote', command: 'blockquote' },
-];
-const PEOPLE = [
-  { value: 'priya', label: 'Priya Raman', detail: 'Account director, Lumenworks' },
-  { value: 'marcus', label: 'Marcus Ellery', detail: 'Delivery lead' },
-  { value: 'dana', label: 'Dana Whitfield', detail: 'Northwind, procurement' },
-  { value: 'raj', label: 'Raj Mehta', detail: 'Clinical lead' },
-];
 
 const PAGE_V4 = `Running objections
 
@@ -116,48 +88,21 @@ Happy with what we have. This answer grew by one, to 4 companies. Most were shor
 Not now. Four companies said the timing was wrong, usually because a budget had closed.
 
 We build in-house. Still the largest theme overall, at 9 companies.`;
-const PAGE_HTML = `<h2>Running objections</h2><p>What prospects push back on, and what they keep asking for, from meetings, calls and lead notes.</p><p><strong>Happy with what we have.</strong> This answer grew by three, to 7 companies. Most were short cold calls.</p><p>We build in-house. Still the largest theme overall, at 9 companies.</p><p>Type / for a block, or @ to mention someone.</p>`;
+const PAGE_HTML = `<h2>Running objections</h2><p>What prospects push back on, and what they keep asking for, from meetings, calls and lead notes.</p><p><strong>Happy with what we have.</strong> This answer grew by three, to 7 companies. Most were short cold calls.</p><p>We build in-house. Still the largest theme overall, at 9 companies.</p>`;
 
-function StandInEditor({ tools, label = 'Page text', bubble = false, placeholder, onText, html = PAGE_HTML, footer, invalid, disabled }: { tools?: readonly EditorTool[]; label?: string; bubble?: boolean; placeholder?: string; onText?: (text: string) => void; html?: string; footer?: (text: string) => ReactNode; invalid?: string; disabled?: boolean }) {
+function StandInEditor({ tools, label = 'Page text', placeholder, onText, html = PAGE_HTML, footer, invalid, disabled }: { tools?: readonly EditorTool[]; label?: string; placeholder?: string; onText?: (text: string) => void; html?: string; footer?: (text: string) => ReactNode; invalid?: string; disabled?: boolean }) {
   const editor = useStandIn(html);
-  const id = useId(), listId = `${id}-suggest`, errorId = `${id}-error`;
-  const [active, setActive] = useState(0);
-  const options = editor.suggest ? (editor.suggest.kind === 'slash' ? SLASH : PEOPLE).filter(option => option.label.toLowerCase().includes(editor.suggest!.query.toLowerCase())) : [];
-  const open = !!editor.suggest && !disabled;
+  const errorId = `${useId()}-error`;
   useEffect(() => { onText?.(editor.text); }, [editor.text, onText]);
-  useEffect(() => setActive(0), [editor.suggest?.kind, editor.suggest?.query]);
-  const pick = (value: string) => {
-    const suggest = editor.suggest!;
-    editor.restore();
-    const selection = document.getSelection()!;
-    // Remove what was typed to open the list, then act.
-    for (let i = 0; i <= suggest.query.length; i++) selection.modify('extend', 'backward', 'character');
-    document.execCommand('delete');
-    editor.setSuggest(null);
-    if (suggest.kind === 'mention') document.execCommand('insertText', false, `@${PEOPLE.find(p => p.value === value)!.label} `);
-    else { const item = SLASH.find(s => s.value === value)!; editor.commands.run(item.command, item.attrs); }
-    editor.onInput();
-  };
-  const keyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (!open) return;
-    const action = suggestionKey(event.key, active, options.length);
-    if (!action) return;
-    event.preventDefault();
-    if (action === 'close') editor.setSuggest(null);
-    else if (action === 'pick') { if (options[active]) pick(options[active]!.value); }
-    else setActive(action.move);
-  };
   const empty = !editor.text.trim();
-  return <EditorFrame invalid={!!invalid} disabled={disabled} toolbar={<EditorToolbar commands={editor.commands} tools={tools} disabled={disabled} label={`${label} formatting`} />} footer={footer?.(editor.text)}>
-    <div ref={editor.ref} className={EDITOR_CONTENT_CLASS} contentEditable={!disabled} suppressContentEditableWarning role="textbox" aria-multiline="true" aria-label={label}
+  return <div className="fx-editor" data-invalid={!!invalid || undefined} data-disabled={disabled || undefined}>
+    <EditorToolbar commands={editor.commands} tools={tools} disabled={disabled} label={`${label} formatting`} />
+    <div ref={editor.ref} className="fx-prose fx-editor-content" contentEditable={!disabled} suppressContentEditableWarning role="textbox" aria-multiline="true" aria-label={label}
       aria-invalid={!!invalid || undefined} aria-describedby={invalid ? errorId : undefined} aria-readonly={disabled || undefined} data-placeholder={placeholder} data-empty={(empty && placeholder) ? '' : undefined}
-      {...suggestionAria(listId, open, active, options.length)} onInput={editor.onInput} onKeyDown={keyDown} onBlur={() => editor.setSuggest(null)} />
-    {bubble && !disabled && <EditorBubble commands={editor.commands} rect={editor.rect} />}
-    {open && <EditorSuggestions id={listId} label={editor.suggest!.kind === 'slash' ? 'Blocks' : 'People to mention'} anchor={editor.ref} caret={editor.suggest!.caret} options={options} active={active} onActive={setActive} onPick={option => pick(option.value)}
-      emptyText={editor.suggest!.kind === 'slash' ? 'No block has that name.' : 'No one by that name.'}
-      renderOption={editor.suggest!.kind === 'mention' ? option => <Person name={option.label} detail={option.detail} size="xs" /> : undefined} />}
+      onInput={editor.onInput} />
+    {footer && <div>{footer(editor.text)}</div>}
     {invalid && <FieldError id={errorId}>{invalid}</FieldError>}
-  </EditorFrame>;
+  </div>;
 }
 
 const words = (text: string) => (text.match(/[\p{L}\p{N}]+/gu) ?? []).length;
@@ -165,7 +110,7 @@ function PageInProgress() {
   const [text, setText] = useState('');
   const [view, setView] = useState<'inline' | 'split'>('inline');
   return <div style={{ display: 'grid', gap: 20 }}>
-    <StandInEditor bubble onText={setText} footer={current => <><span>Draft, saved a moment ago</span><span>{words(current).toLocaleString('en-GB')} words</span></>} />
+    <StandInEditor onText={setText} footer={current => <><span>Draft, saved a moment ago</span><span>{words(current).toLocaleString('en-GB')} words</span></>} />
     <div style={{ display: 'grid', gap: 12 }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
         <strong>Your draft against version 4</strong>
@@ -237,7 +182,7 @@ export function WritingKitPage() {
     <InUse>
       <PageInProgress />
     </InUse>
-    <Section title="EditorToolbar" lede="Marks, text styles, lists, quote, link, undo and redo. One tab stop, arrows between tools, pressed states read from the engine, Escape back to the text and Alt+F10 back to the tools.">
+    <Section title="EditorToolbar" lede="Marks, text styles, lists, quote, link, undo and redo. One tab stop, arrows between tools, pressed states read from the engine, Escape back to the text.">
       <Specimen caption="The full set, on a page in Vulpes" wide><StandInEditor /></Specimen>
       <div className="sr-grid-2">
         <Specimen caption="Fennec's template set: what its sanitiser keeps"><StandInEditor label="Template body" tools={['bold', 'italic', 'underline', '|', 'bulletList', 'orderedList', '|', 'link']} html="<p>Hi {{first_name}}, thanks for your time today.</p>" /></Specimen>
@@ -247,13 +192,7 @@ export function WritingKitPage() {
       <Specimen caption="Bold and a bulleted list on at the selection, undo unavailable"><EditorToolbar label="Pressed states" commands={{ isActive: command => command === 'bold' || command === 'bulletList', can: command => command !== 'undo', run: () => {} }} /></Specimen>
       <Specimen caption="Narrow frame, 320px: the tools wrap"><div style={{ width: '100%', maxWidth: 320 }}><StandInEditor label="Narrow page" html="<p>The toolbar wraps onto a second line rather than scrolling sideways.</p>" /></div></Specimen>
     </Section>
-    <Section title="EditorBubble" lede="Select text and the marks appear beside it. It never takes focus and keeps the selection when pressed; keyboard users have the toolbar, or Alt+F10 when the bubble is the only one.">
-      <Specimen caption="Select a few words" wide><StandInEditor bubble tools={['text-style', '|', 'undo', 'redo']} html="<p>Select any of these words to format them from the bubble: bold, italic, a link or code.</p>" /></Specimen>
-    </Section>
-    <Section title="EditorSuggestions" lede="Type / at the start of a line for a block, or @ for a person. The list is the suite's ChoosingList: the text keeps focus, arrows move the highlight, Enter or Tab picks and Escape closes.">
-      <Specimen caption="Slash commands and mentions" wide><StandInEditor tools={['bold', 'italic', '|', 'undo', 'redo']} html="<p>Start a new line with / or type @ after a space.</p>" /></Specimen>
-    </Section>
-    <Section title="EditorFrame" lede="The field around the editor: its edge, the focus ring round the whole field, an error, a read-only state and a footer for the save state or a count.">
+    <Section title="Editor states" lede="The toolbar over the product's own editable text: empty with a placeholder, and invalid with its words.">
       <div className="sr-grid-2">
         <Specimen caption="Empty, with a placeholder"><StandInEditor label="Meeting notes" placeholder="Write what was agreed…" html="" tools={['bold', 'italic', 'bulletList']} /></Specimen>
         <Specimen caption="Invalid, with its words"><StandInEditor label="Handover summary" invalid="Write at least a sentence for the next agent." html="" tools={['bold', 'italic', 'bulletList']} /></Specimen>

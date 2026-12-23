@@ -1,3 +1,4 @@
+import { contentDisposition } from "@codefox/shared/files/serve.ts";
 import { getDatabase } from "@/lib/db/client";
 import { getStaffAttachment } from "@/lib/domain/staff";
 import { requireStaff } from "@/lib/http/auth";
@@ -21,7 +22,8 @@ export async function GET(request: Request, context: Context): Promise<Response>
         // show inline so a crafted upload can't be sniffed into something
         // executable.
         "x-content-type-options": "nosniff",
-        "content-disposition": "inline",
+        // A file that came by email is anybody's file: only an image is ever shown, everything else is saved.
+        "content-disposition": attachment.contentType.startsWith("image/") ? "inline" : contentDisposition(attachment.filename ?? "file"),
         "cache-control": "private, max-age=31536000, immutable",
       },
     });

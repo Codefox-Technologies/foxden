@@ -1,0 +1,91 @@
+/* On your site (the blog area): the set-up steps, the placeholders and where the site was seen. Tokens only. */
+
+/* ---------- set up: numbered steps, each a heading and what to do (on a phone the step takes the whole width) ---------- */
+.growth-site-steps { display: grid; gap: var(--fx-space-6); margin: 0; padding: 0; list-style: none; counter-reset: growth-site-step; }
+.growth-site-steps > li { counter-increment: growth-site-step; }
+.growth-site-step { display: grid; gap: var(--fx-space-3); min-width: 0; }
+.growth-site-step h3 { display: flex; align-items: center; gap: var(--fx-space-3); margin: 0; font-size: var(--fx-text-body); font-weight: 600; color: var(--fx-ink); }
+.growth-site-step h3::before {
+  content: counter(growth-site-step);
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: 999px;
+  background: var(--fx-accent-soft);
+  color: var(--fx-accent-ink);
+  font-size: var(--fx-text-sm);
+  font-weight: 700;
+}
+.growth-site-step p { margin: 0; max-inline-size: 72ch; }
+@media (min-width: 600px) { .growth-site-step > :not(h3) { margin-inline-start: 40px; } }
+
+/* ---------- where the site was seen, per address ---------- */
+.growth-site-seen { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.growth-site-seen li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--fx-space-1) var(--fx-space-4); padding-block: var(--fx-space-2); border-block-end: 1px solid var(--fx-line-soft); }
+.growth-site-seen .fx-code { overflow-wrap: anywhere; }
+
+/* ---------- the placeholders under what it shows ---------- */
+.growth-site-pieces { display: grid; gap: var(--fx-space-3); margin: 0; padding: 0; list-style: none; }
+.growth-site-hint { margin-block-start: calc(var(--fx-space-2) * -1); font-size: var(--fx-text-sm); }
+
+/* ---------- testimonial walls (round A, the small wins): each wall, its testimonials and its placeholder ---------- */
+.growth-site-walls { display: grid; gap: var(--fx-space-4); margin: 0; padding: 0; list-style: none; }
+.growth-site-walls > li { padding-block: var(--fx-space-4); border-block-end: 1px solid var(--fx-line-soft); }
+.growth-site-walls > li:first-child { padding-block-start: 0; }
+.growth-site-wall-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--fx-space-2) var(--fx-space-4); }
+.growth-site-wall-head h3 { margin: 0; font-size: var(--fx-text-body); font-weight: 600; color: var(--fx-ink); }
+.growth-site-walls p { margin: 0; overflow-wrap: anywhere; font-size: var(--fx-text-sm); }
+
+/* ---------- the pop-up: the editor beside its live preview (stacked on narrower screens), as the form and guide builders ---------- */
+.growth-popup { display: grid; gap: var(--fx-space-6); align-items: start; }
+@media (min-width: 1180px) {
+  .growth-popup { grid-template-columns: minmax(0, 7fr) minmax(400px, 5fr); }
+  .growth-popup-preview { position: sticky; inset-block-start: var(--fx-space-4); }
+}
+.growth-popup-form { min-width: 0; }
+.growth-popup-stage { display: grid; justify-items: center; }
+.growth-popup-stage > .growth-popup-window { inline-size: 100%; }
+.growth-popup-stage[data-device="phone"] > .growth-popup-window { max-inline-size: 390px; }
+.growth-popup-window .fx-browser-page { padding: 0; }
+.growth-popup-viewport { position: relative; overflow: hidden; inline-size: 100%; }
+.growth-popup-frame { display: block; border: 0; background: var(--fx-surface); transform-origin: 0 0; }
+.growth-popup-thumb { inline-size: 96px; block-size: auto; border-radius: var(--fx-radius); border: 1px solid var(--fx-line-soft); }
+.growth-popup-sub { margin: 0; font-size: var(--fx-text-body); font-weight: 600; color: var(--fx-ink); }
+.growth-popup-sentence { margin: 0; padding: var(--fx-space-3); border: 1px solid var(--fx-line-soft); border-radius: var(--fx-radius-lg); background: var(--fx-surface-2); font-size: var(--fx-text-sm); color: var(--fx-ink); max-inline-size: 72ch; }
+
+/* A picture a release card names (the pop-up's picture), beside its words. */
+.growth-release-picture { display: block; inline-size: 96px; block-size: auto; margin-block-start: 6px; border-radius: var(--fx-radius); }
+
+/* A site's results: one sentence of figures over its table, then one quiet note. */
+.growth-body .growth-page-results-line { margin: 0; color: var(--fx-ink-2); }
+.growth-body .growth-page-results-line b { color: var(--fx-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.growth-site-note { margin: 0; max-inline-size: 72ch; font-size: var(--fx-text-sm); }
+.growth-seen { font-size: var(--fx-text-sm); }
+
+/* A list's phone form: the second line's parts stand apart by space and their bold labels, never a middle dot. */
+@container table (width < 640px) {
+  .growth-lined[data-stack="line"] tbody tr > td::after { content: none !important; }
+  .growth-lined[data-stack="line"] tbody tr > td:not(:first-child):not(:last-child) { margin-inline-end: var(--fx-space-3); }
+}
+
+/* The pop-up's preview stands on the page ground: no grey frame round the browser window. */
+.growth-popup-preview { padding: 0; background: transparent; }
+
+/* The compliance preset's one line under a list: a footnote, at the size of the list's own second lines. */
+
+/* A site's page: its sections stand the suite's section gap apart, never closer than the parts inside them. */
+.growth-body.growth-site-page { gap: var(--fx-space-10); }
+/* The pop-up's figures: a sentence and its two steps, a step's own gap below the table. */
+.growth-site-popup-results { display: grid; gap: var(--fx-space-3); margin-block-start: var(--fx-space-2); }
+.growth-site-popup-results > p { margin: 0; }
+/* The figures' disclosure and Set up start on the column's edge, as the text above them. */
+.growth-site-results .fx-accordion[data-flush] .fx-accordion-summary, .growth-site-setup.fx-accordion[data-flush] .fx-accordion-summary { padding-inline: 0; }
+.growth-site-results .fx-accordion[data-flush] :is(.fx-accordion-content, .fx-accordion-panel) { padding-inline: 0; }
+/* A placeholder's copy row starts on the column's edge, under the field above it. */
+.growth-site-pieces .fx-settings-copy, .growth-site-walls .fx-settings-copy { padding-inline: 0; }
+.growth-site-wall-quotes { display: grid; gap: var(--fx-space-1); margin: 0; padding: 0; list-style: none; font-size: var(--fx-text-sm); }
+.growth-site-wall-quotes q { color: var(--fx-ink); }
+/* Set up follows the figures' disclosure as the next fold of one list, a hairline apart, not a section's gap. */
+.growth-site-results + .growth-site-setup-band { margin-block-start: calc(-1 * var(--fx-space-10)); }

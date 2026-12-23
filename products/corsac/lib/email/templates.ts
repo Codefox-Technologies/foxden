@@ -7,38 +7,28 @@ import { LINK_FALLBACK, productEmailBrand, resolveEmailBrand, type EmailFooterLi
 import { orgName } from "@/lib/config/org";
 
 /**
- * The transactional email builders (spec §7 + the §9 ops alert). Pure
- * functions: each
- * returns a MailMessage ready to enqueue as an `email.send` job payload.
- * All I/O — sender-name lookups, recipient fan-out — belongs to callers.
- *
- * Each body is the suite's one mail (`composeEmail`, @codefox/shared/email):
- * the branded card and its text part come from the same paragraphs, so the
- * two cannot disagree, and every string a person typed is escaped there. The
- * only asset is the corsac mark PNG, self-hosted by the app and addressed
- * from env().BASE_URL, never a request host, never a third-party CDN.
+ * Pure: all I/O belongs to callers. `composeEmail` makes the card and the text part from the same paragraphs
+ * and escapes what a person typed. The mark is addressed from BASE_URL, never a request host or a third-party
+ * CDN.
  */
 
-export interface DocEmailInfo {
+interface DocEmailInfo {
   id: string;
   title: string;
   emailSubject?: string | null;
   emailMessage?: string | null;
 }
 
-export interface RecipientEmailInfo {
+interface RecipientEmailInfo {
   id: string;
   name: string;
   email: string;
   signingToken: string | null;
-  /** What is being asked of them; absent means signer (pre-dates approvers and viewers). */
+  /** Absent means signer. */
   role?: string;
 }
 
-/**
- * What an invitation asks for, by role. The wording says the actual request:
- * a viewer is never told their signature is wanted.
- */
+/** A viewer is never told their signature is wanted. */
 const ASK = {
   signer: {
     request: (who: string, title: string) => `${who} has requested your signature on "${title}".`,
@@ -84,13 +74,8 @@ interface Link {
 }
 
 /**
- * `branding` (org name, logo, accent, support address, footer line) is
- * applied only by the signer-facing builders that are handed it: invite,
- * your-turn, reminder and completion. Null or absent renders the product's
- * own look. The accent arrives as a contrast-safe `accentFill`
- * (lib/branding/contrast.ts), so white button text on it clears 4.5:1
- * whatever the admin typed. The last footer line is the suite's byline,
- * "Sent with Corsac Sign, by Codefox".
+ * `branding` is applied only by the signer-facing builders: invite, your-turn, reminder and completion. Null
+ * renders the product's own look. `accentFill` arrives contrast-safe (lib/branding/contrast.ts).
  */
 function build(
   heading: string,
@@ -98,16 +83,14 @@ function build(
   link?: Link,
   branding?: OrgBranding | null,
 ): { html: string; text: string } {
-  // House rule (PR #287): asset + link URLs derive from env().BASE_URL,
-  // never a request host. The mark is the app's own rasterized copy of
-  // public/brand/corsac.svg, Gmail strips SVG, so emails get the PNG.
+  // URLs derive from BASE_URL, never a request host. Gmail strips SVG, so emails get the PNG.
   const markSrc = `${env().BASE_URL}/brand/corsac-mark-email.png`;
-  // Corsac's own logo is app-relative; the company's, from Codefox Admin, is already a full address.
+  // Corsac's own logo is app-relative; the company's from Admin is already a full address.
   const logoSrc = branding?.logoUrl ? (/^https?:\/\//.test(branding.logoUrl) ? branding.logoUrl : `${env().BASE_URL}${branding.logoUrl}`) : null;
   const own = Boolean(logoSrc || branding?.name);
   const base = {
     ...productEmailBrand("corsac", { name: BRAND.product.name }),
-    // The mark's alt is empty: with images off, the name beside it already says it once.
+    // Empty alt: with images off, the name beside it already says it.
     ...(own ? {} : { markUrl: markSrc }),
   };
   const footer: EmailFooterLine[] = [
@@ -146,11 +129,7 @@ function signingMail(args: {
   };
 }
 
-/**
- * The code that proves an address before a signing session opens (a signer who
- * must verify, a direct link's visitor). One builder for both, so the two mails
- * cannot drift. The code is in the body and never in the subject.
- */
+/** One builder for both, so the two mails cannot drift. The code is in the body, never in the subject. */
 export function codeEmail(input: {
   to: string;
   code: string;
@@ -174,11 +153,8 @@ export function codeEmail(input: {
 }
 
 /**
- * `selfSigner`: this recipient IS the person who sent the document ("I sign
- * too" in the builder). They still get the mail — it is the only thing that
- * tells anyone their turn has started — but not addressed as though a
- * stranger were asking them for it. A sender-authored subject override still
- * wins: they wrote it knowing who is on the document.
+ * `selfSigner`: this recipient sent the document. They still get the mail, which is the only thing that says
+ * their turn has started, in their own words. A subject the sender wrote still wins.
  */
 export function inviteEmail(input: {
   doc: DocEmailInfo;
@@ -221,7 +197,6 @@ export function yourTurnEmail(input: {
   });
 }
 
-/** §9 auto-reminder sweep (and shape parity with the manual nudge): an invited, unfinished signer past the cadence. */
 export function reminderEmail(input: {
   doc: DocEmailInfo;
   recipient: RecipientEmailInfo;
@@ -241,17 +216,13 @@ export function reminderEmail(input: {
   });
 }
 
-/**
- * A signer passed their part to someone else (0028). To the new signer: who
- * asked, why, and the fresh link. Typed `invite` because that is what it is to
- * the recipient of it: the first mail they get about this document.
- */
+/** Typed `invite`: it is the first mail the new signer gets about this document. */
 export function delegatedInviteEmail(input: {
   doc: DocEmailInfo;
   recipient: RecipientEmailInfo;
   fromName: string;
   reason: string;
-  /** The signer had an access code; it was cleared, so the sender must share a new one. */
+  /** The old access code was cleared, so the sender must share a new one. */
   needsAccessCode?: boolean;
   branding?: OrgBranding | null;
 }): MailMessage {
@@ -273,7 +244,7 @@ export function delegatedInviteEmail(input: {
   });
 }
 
-/** To the sender: who handed their part to whom, and why. The audit chain holds the same facts. */
+/** The audit chain holds the same facts. */
 export function delegationNotice(input: {
   doc: DocEmailInfo;
   to: string;
@@ -281,7 +252,7 @@ export function delegationNotice(input: {
   delegate: { name: string; email: string };
   reason: string;
   headHash?: string;
-  /** The delegator's access code was cleared: nobody can open the link until a new one is set. */
+  /** Nobody can open the link until a new code is set. */
   accessCodeCleared?: boolean;
   branding?: OrgBranding | null;
 }): MailMessage {
@@ -331,40 +302,20 @@ export function ownerSignedNotice(input: {
   };
 }
 
-/**
- * A feed event someone chose to get by email too (the bell's notification
- * settings, lib/notifications/topics.ts): what happened, on which document,
- * and the way back to it. Sent only to people the document's own mail does not
- * already reach (lib/notifications/service.ts).
- */
-export function documentEventNotice(input: {
-  doc: { id: string; title: string };
+/** Sent only to people the document's own mail does not already reach (lib/notifications/service.ts). */
+export function inboxNotice(input: {
   to: string;
-  event: "recipient.signed" | "recipient.declined" | "document.completed" | "document.expired";
-  actorName?: string | null;
+  notice: { title: string; body: string | null; href: string | null };
 }): MailMessage {
-  const { doc, to, event } = input;
-  const who = input.actorName ?? "Someone";
-  const { subject, line } =
-    event === "recipient.signed"
-      ? { subject: `${who} signed: ${doc.title}`, line: `${who} signed "${doc.title}".` }
-      : event === "recipient.declined"
-        ? { subject: `${who} declined: ${doc.title}`, line: `${who} declined to sign "${doc.title}".` }
-        : event === "document.expired"
-          ? { subject: `Expired: ${doc.title}`, line: `"${doc.title}" passed its deadline before everyone signed.` }
-          : { subject: `Completed: ${doc.title}`, line: `"${doc.title}" is complete. Everyone has signed.` };
-  const paras = [line, "You chose to get this by email. Change that from the bell in the sidebar, under Notification settings."];
-  const link: Link = { url: `${env().BASE_URL}/documents/${doc.id}`, label: "View document" };
-  return {
-    to,
-    subject,
-    ...build(subject, paras, link),
-    emailType: "event_notice",
-    documentId: doc.id,
-  };
+  const { to, notice } = input;
+  const paras = [
+    ...(notice.body ? [notice.body] : []),
+    "You chose to get this by email. Change that from the bell in the sidebar, under Notification settings.",
+  ];
+  const link: Link | undefined = notice.href ? { url: `${env().BASE_URL}${notice.href}`, label: "Open" } : undefined;
+  return { to, subject: notice.title, ...build(notice.title, paras, link), emailType: "event_notice" };
 }
 
-/** §8 direct links: the owner hears the moment a verified visitor opens one. */
 export function directLinkOpenedNotice(input: {
   doc: DocEmailInfo;
   to: string;
@@ -387,12 +338,8 @@ export function directLinkOpenedNotice(input: {
 }
 
 /**
- * Completion notice (spec §7): every party gets the final artifact and the
- * certificate of completion attached (as jsonb-safe attachmentKeys the
- * `email.send` handler resolves), plus the public verify link and — §6's
- * second publication surface — the seal certificate fingerprint.
- * `linkOnly` is the oversize fallback: nothing attached, the verify link
- * carries the document instead.
+ * The attachments are jsonb-safe attachmentKeys that the `email.send` handler resolves. `linkOnly` is the
+ * oversize fallback: nothing attached, the verify link carries the document.
  */
 export function completionNotice(input: {
   doc: DocEmailInfo;
@@ -432,7 +379,7 @@ export function completionNotice(input: {
   };
 }
 
-/** §6: terminal notices hand every party the audit-chain head for later independent verification. */
+/** The audit-chain head, so every party can verify independently later. */
 function headHashLine(headHash: string): string {
   return (
     `Audit trail reference: ${headHash}. Keep it: it lets you check later ` +
@@ -482,7 +429,7 @@ export function voidNotice(input: {
   };
 }
 
-/** §9 expiry sweep: the owner and every invited, unfinished signer hear the window closed. */
+/** To the owner and every invited, unfinished signer. */
 export function expiryNotice(input: {
   doc: DocEmailInfo;
   to: string;
@@ -505,10 +452,8 @@ export function expiryNotice(input: {
 }
 
 /**
- * §9 catalog's "user invite": an admin invited someone to this instance.
- * Instance-level mail — it belongs to no document, so it carries neither a
- * documentId nor a recipientId and appends no audit event. The URL holds
- * the raw single-use token; the builder never logs or stores it.
+ * Belongs to no document, so it appends no audit event. The URL holds the raw single-use token: never log or
+ * store it.
  */
 export function userInviteEmail(input: {
   to: string;
@@ -533,12 +478,8 @@ export function userInviteEmail(input: {
 }
 
 /**
- * Operational alert with NO document: the worker is down, a job died with
- * nobody told, a backup stopped running. `opsAlert` cannot express these — it
- * hard-requires a `doc`, derives `documentId` from it, and addresses the
- * document's OWNER, whereas "the worker is dead" has no document and no owner
- * to address. Same `emailType`, so both land in the same operational stream;
- * instance-level like `userInviteEmail`, so it appends no audit event.
+ * For alerts with no document, which `opsAlert` cannot carry: it addresses the document's owner. Appends no
+ * audit event.
  */
 export function instanceAlert(input: {
   to: string;
@@ -555,11 +496,8 @@ export function instanceAlert(input: {
 }
 
 /**
- * Password reset: the account holder asked for a new password. Instance-level
- * mail like `userInviteEmail` — no documentId, no recipientId, no audit
- * event. The URL holds the raw single-use token; the builder never logs or
- * stores it. The copy names no account detail beyond the address it is sent
- * to, because the request that triggers it is unauthenticated.
+ * No audit event. The URL holds the raw single-use token: never log or store it. The copy names no account
+ * detail beyond the address, because the request is unauthenticated.
  */
 export function passwordResetEmail(input: { to: string; url: string }): MailMessage {
   const { to, url } = input;
@@ -579,7 +517,7 @@ export function passwordResetEmail(input: { to: string; url: string }): MailMess
   };
 }
 
-/** Operational alert to the document owner (§9): TSA failures, clock drift. */
+/** To the document owner: timestamp failures, clock drift. */
 export function opsAlert(input: {
   doc: DocEmailInfo;
   to: string;

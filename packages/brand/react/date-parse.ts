@@ -1,6 +1,6 @@
-/** Calendar days and wall-clock times, promoted from Fennec's date-input.
- * Never parse a calendar day in the machine's zone. Empty is '', invalid is null.
- * Four-digit years are deliberate: a typed century must never be guessed.
+/**
+ * Never parse a calendar day in the machine's zone. Empty is '', invalid is null. Four-digit years are deliberate:
+ * a typed century must never be guessed.
  */
 import { DATE_MESSAGES, DIGITS_LOCALE, type DateMessages } from './locale-defaults.ts';
 

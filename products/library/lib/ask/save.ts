@@ -1,6 +1,6 @@
 /**
- * "Save as a page" (design §13.2): an answer becomes a doc in the asker's personal space, so it joins the
- * graph. Its title is the question; each claim is a paragraph, and under it each citation is a link to the cited
+ * "Save as a page" (design §13.2): an answer becomes a doc in the asker's personal space, so it joins
+ * everything else they keep. Its title is the question; each claim is a paragraph, and under it each citation is a link to the cited
  * page at that version (with the quote, for the highlight), which the index keeps as an edge like any link.
  *
  * - **Only the asker's own answer, and only what it cited.** The log row names the asker and the versions the answer
@@ -42,14 +42,14 @@ export type Saved = { ok: true; pageId: string; replayed: boolean } | { ok: fals
 const NOT_FOUND: Saved = { ok: false, reason: "not-found", message: "That answer is not one of yours, or it is no longer kept." };
 
 /** What the saved page says first, so a reader knows what they are reading. */
-export const SAVED_PREAMBLE = (at: Date) => `Asked on ${formatDate(at)}. Written by AI from the pages cited under each point, each quote checked against its page.`;
+const SAVED_PREAMBLE = (at: Date) => `Asked on ${formatDate(at)}. Written by AI from the pages cited under each point, each quote checked against its page.`;
 
 type Json = { type: string; attrs?: Record<string, unknown>; marks?: Json[]; content?: Json[]; text?: string };
 const text = (t: string, marks?: Json[]): Json => ({ type: "text", text: t, ...(marks ? { marks } : {}) });
 const paragraph = (...content: Json[]): Json => ({ type: "paragraph", content });
 
 /** The answer as markdown, through the codec, so a quote holding `[[`, `#` or `*` stays words. */
-export function answerMarkdown(at: Date, claims: Array<{ text: string; citations: Array<{ title: string; version: number; href: string; quote: string; savedFromAsk?: boolean }> }>): string {
+function answerMarkdown(at: Date, claims: Array<{ text: string; citations: Array<{ title: string; version: number; href: string; quote: string; savedFromAsk?: boolean }> }>): string {
   const doc: Json = {
     type: "doc",
     content: [

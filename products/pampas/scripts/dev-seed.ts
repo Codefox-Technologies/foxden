@@ -38,10 +38,7 @@ async function seedEmailNotify(formId: string): Promise<void> {
   console.log(`seeded email_notify destination for ${formId}`);
 }
 
-// Wrapped in an async fn rather than top-level await: package.json has no
-// "type": "module", so Node/tsx treat this .ts file as CommonJS, which
-// esbuild rejects for top-level await (see lib/jobs/worker.ts for the same
-// convention).
+// Not top-level await: package.json has no "type": "module", so tsx treats this file as CommonJS.
 async function main() {
   const contactFormId = await seed("contact", "Contact", false);
   await seedEmailNotify(contactFormId);

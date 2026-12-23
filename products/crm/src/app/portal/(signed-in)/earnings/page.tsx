@@ -5,11 +5,13 @@ import { Avatar } from "@brand/react/Avatar";
 import { formatCentimes } from "@/common/money";
 import { Badge, Pager, cx, formatDate } from "@/components/ui";
 import { EmptyState } from "@brand/react/feedback";
+import { ReaderTimeline } from "@brand/react/ReaderTimeline";
+import { ViewFrame, ViewPane, ViewSwitch } from "@brand/react/ViewSwitch";
 import { db } from "@/db/client";
 import { pageParam } from "@/lib/pager";
 import { requirePartner } from "@/lib/portal-session";
 import { referralPhase } from "@/modules/portal/ladder";
-import { getPortalNetPaid, listPortalPayouts, listPortalShares, type PortalShare } from "@/modules/portal/money";
+import { hasAgreedShare, getPortalNetPaid, listPortalPayouts, listPortalShares, type PortalShare } from "@/modules/portal/money";
 import { commissionTerms } from "@/modules/portal/window";
 import { PageHeading } from "../_heading";
 import { Section, Strip } from "../_parts";
@@ -38,11 +40,12 @@ export default async function PortalEarningsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const session = await requirePartner();
-  const [t, sp, terms] = await Promise.all([getTranslations("portal"), searchParams, commissionTerms(db)]);
-  const [netPaid, lines, shares] = await Promise.all([
+  const [t, tw, sp, terms] = await Promise.all([getTranslations("portal"), getTranslations("common.views"), searchParams, commissionTerms(db)]);
+  const [netPaid, lines, shares, shareAgreed] = await Promise.all([
     getPortalNetPaid(db, session.partnerId),
     listPortalPayouts(db, session.partnerId),
     listPortalShares(db, session.partnerId, terms.months),
+    hasAgreedShare(db, session.partnerId),
   ]);
 
   const [topPaid, ...otherPaid] = [...netPaid].sort((a, b) => (BigInt(b.netCentimes) > BigInt(a.netCentimes) ? 1 : -1));
@@ -141,11 +144,26 @@ export default async function PortalEarningsPage({
       </Section>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <Section id="payments" title={t("payments")} aside={lines.length > 0 ? t("paymentsCount", { count: lines.length }) : null} className="min-w-0 self-start">
+        {/* The ledger by default, with the same page of payments as a timeline beside it (`fennec.portal-payments.view`). */}
+        <ViewFrame storageKey="fennec.portal-payments.view" defaultView="table">
+        <Section
+          id="payments"
+          title={t("payments")}
+          aside={
+            lines.length > 0 ? (
+              <span className="flex items-center gap-3">
+                {t("paymentsCount", { count: lines.length })}
+                <ViewSwitch words={{ view: tw("view"), table: tw("table"), timeline: tw("timeline") }} />
+              </span>
+            ) : null
+          }
+          className="min-w-0 self-start"
+        >
           {lines.length === 0 ? (
             <p className="px-5 py-4 text-sm text-muted-foreground">{t("noPaymentsYet")}</p>
           ) : (
             <>
+              <ViewPane view="table">
               <ul className="divide-y divide-border">
                 {shown.map((line) => {
                   const share = referralOf.get(line.dealId);
@@ -176,14 +194,54 @@ export default async function PortalEarningsPage({
                   );
                 })}
               </ul>
+              </ViewPane>
+              <ViewPane view="timeline">
+                {/* Newest paid first, as the ledger lists them. A paid-on is a plain date, so its days are read in UTC as the ledger's date is. */}
+                <div className="px-5 py-4">
+                  <ReaderTimeline
+                    order="descending"
+                    groupBy="day"
+                    timeZone="UTC"
+                    timeFormat="date"
+                    aria-label={t("payments")}
+                    words={{ today: tw("today"), yesterday: tw("yesterday") }}
+                    events={shown.map((line) => {
+                      const share = referralOf.get(line.dealId);
+                      return {
+                        key: line.id,
+                        at: line.paidOn,
+                        when: formatDate(line.paidOn),
+                        tone: line.clawback ? "danger" : "neutral",
+                        title: share ? (
+                          <Link href={`/portal/referrals/${share.referralId}`} className="hover:underline">
+                            {share.companyName ?? share.personName}
+                          </Link>
+                        ) : (
+                          line.dealTitle
+                        ),
+                        children: (
+                          <span className="flex flex-wrap items-center gap-2 text-sm">
+                            <span className={cx("font-semibold tabular-nums", line.clawback && "text-danger-700")}>
+                              {formatCentimes(line.amountCentimes, line.currency)}
+                            </span>
+                            {line.clawback ? <Badge tone="warning">{t("clawback")}</Badge> : null}
+                            {line.reference ? <span className="text-xs text-muted-foreground">{line.reference}</span> : null}
+                          </span>
+                        ),
+                      };
+                    })}
+                  />
+                </div>
+              </ViewPane>
               <div className="px-5">
                 <Pager path="/portal/earnings" param="page" page={page} pageSize={LEDGER_PAGE} total={lines.length} shown={shown.length} />
               </div>
             </>
           )}
         </Section>
+        </ViewFrame>
         <Section title={t("howTitle")} className="self-start">
-          <p className="px-5 py-4 text-sm leading-relaxed text-muted-foreground">{t("termsNote", terms)}</p>
+          <p className="px-5 py-4 text-sm leading-relaxed text-muted-foreground">{shareAgreed ? t("termsNote", terms) : t("howNoneAgreed")}</p>
           <p className="border-t border-border px-5 py-3 text-xs leading-relaxed text-muted-foreground">{t("earningsNote")}</p>
         </Section>
       </div>

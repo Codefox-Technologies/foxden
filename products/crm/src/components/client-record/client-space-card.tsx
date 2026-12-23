@@ -1,24 +1,21 @@
 "use client";
 
-import { ArrowUpRight, Download, Lock } from "lucide-react";
-import { EmptyState } from "@brand/react/feedback";
+import type { ReactNode } from "react";
+import { Download, Lock } from "lucide-react";
 import { buttonClass } from "@brand/react/controls";
+import { AppAction, AppRecord } from "@brand/react/OtherApp";
 import { RecordCard } from "@/components/record/parts";
 import { Badge } from "@/components/ui";
 import type { DocumentItem } from "./data";
 import { fileHref } from "./documents-card";
 
 /**
- * The company page's documents, while they live in Library (phase 2, the
- * `client_documents_in` setting): the client's space in Library first, then
- * what is still here beside it, which is the retired ones, the ones holding
- * what looks like a credential and any not moved yet (a confidential one added
- * since the last move, or one Library refused), and the moved ones, each
- * linking to its page there. New documents are saved in Library, so this card
- * takes no upload.
+ * A client's documents while they live in Library: what is in the client's space first (`inSpace`), then
+ * what is still here (retired, holding what looks like a credential, or not moved yet), then the moved
+ * ones. New documents are saved in Library, so this card takes no upload.
  */
-export function ClientSpaceCard({ spaceUrl, items }: { spaceUrl: string | null; items: DocumentItem[] }) {
-  // A retired one folds away, as on the documents card: it is history, not something to open.
+export function ClientSpaceCard({ spaceUrl, items, inSpace, canMove = false }: { spaceUrl: string | null; items: DocumentItem[]; inSpace: ReactNode; canMove?: boolean }) {
+  // A retired one folds away: it is history, not something to open.
   const here = items.filter((d) => !d.movedTo && d.status !== "retired");
   const retired = items.filter((d) => !d.movedTo && d.status === "retired");
   const moved = items.filter((d) => d.movedTo);
@@ -28,19 +25,19 @@ export function ClientSpaceCard({ spaceUrl, items }: { spaceUrl: string | null; 
       title="Documents"
       head={
         spaceUrl ? (
-          <a href={spaceUrl} className={buttonClass({ size: "sm" })} rel="noopener">
+          <AppAction app="library" size="sm" href={spaceUrl} target="_self">
             Open the client space
-            <ArrowUpRight className="size-3.5" aria-hidden />
-          </a>
+          </AppAction>
         ) : undefined
       }
     >
       <div className="space-y-4 px-5 py-4">
         <p className="text-sm text-muted-foreground">
           {spaceUrl
-            ? "This client's documents live in its client space in Vulpes Library. Save new ones there."
-            : "This workspace keeps its client documents in Vulpes Library, which is not connected right now."}
+            ? "This client's documents live in its client space in Documents. Save new ones there."
+            : "This workspace keeps its client documents in the Documents app, which is not connected right now."}
         </p>
+        {inSpace}
         {here.length > 0 ? (
           <section aria-label="Kept here">
             <h3 className="mb-1.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Kept here</h3>
@@ -66,18 +63,24 @@ export function ClientSpaceCard({ spaceUrl, items }: { spaceUrl: string | null; 
                 );
               })}
             </ul>
+            {canMove ? (
+              <p className="mt-2 text-xs text-muted-foreground">
+                Still readable here.{" "}
+                <a href="/settings/integrations#client-documents" className="font-medium text-foreground underline underline-offset-2">
+                  Move documents to Vulpes
+                </a>{" "}
+                takes the ones that may leave; retired ones, and ones holding what looks like a credential, stay.
+              </p>
+            ) : null}
           </section>
         ) : null}
         {moved.length > 0 ? (
-          <section aria-label="Moved to Vulpes">
-            <h3 className="mb-1.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Moved to Vulpes</h3>
+          <section aria-label="Moved to Documents">
+            <h3 className="mb-1.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Moved to Documents</h3>
             <ul className="divide-y divide-border/60">
               {moved.map((d) => (
-                <li key={d.id} className="flex items-center justify-between gap-3 py-2">
-                  <span className="truncate text-sm">{d.title}</span>
-                  <a href={d.movedTo!} className="text-xs font-medium text-foreground underline underline-offset-2" rel="noopener">
-                    Open in Vulpes
-                  </a>
+                <li key={d.id} className="py-2">
+                  <AppRecord app="library" size="sm" place={false} name={d.title} href={d.movedTo} target="_self" />
                 </li>
               ))}
             </ul>
@@ -100,7 +103,6 @@ export function ClientSpaceCard({ spaceUrl, items }: { spaceUrl: string | null; 
             </ul>
           </details>
         ) : null}
-        {here.length === 0 && moved.length === 0 ? <EmptyState bare headingLevel={3} title="Nothing kept here" hint="Every document of this client is in its space in Vulpes." /> : null}
       </div>
     </RecordCard>
   );

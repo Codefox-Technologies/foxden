@@ -7,7 +7,6 @@ export const dynamic = "force-dynamic";
 
 const body = z.object({ leadId: z.string().regex(/^led_[A-Za-z0-9]{16}$/) }).strict();
 
-/** `POST /api/agent/preview/skip { leadId }` (plan 03 P6): Skip, or Next lead after a call. 200 { status: "skipped" | "closed" } · 409 { code } */
 export async function POST(req: Request) {
   const user = await consoleUser(req, true);
   if (user instanceof Response) return user;

@@ -4,11 +4,8 @@ import { db } from "@/lib/db/client";
 import { buildChainExport, recordAccess } from "@/lib/seal/verify";
 
 /**
- * GET /api/v1/documents/{id}/audit-log — the machine-verifiable chain
- * export (spec §7), byte-compatible with the vtoken chain route: every
- * event's exact canonical bytes plus the hash chain and RFC 3161 anchors,
- * so a third party can recompute with no access to this system. Evidence
- * egress leaves an access_log row like every other download.
+ * Byte-compatible with the vtoken chain route, so a third party can recompute the chain without this system.
+ * Every download leaves an access_log row.
  */
 export async function GET(
   req: Request,

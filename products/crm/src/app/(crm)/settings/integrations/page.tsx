@@ -1,6 +1,9 @@
 import { Suspense } from "react";
-import { Cable, CloudOff, LogIn, Plug, PlugZap, RefreshCw, Search, Sparkles } from "lucide-react";
+import { Cable, CloudOff, LogIn, Plug, PlugZap, Plus, RefreshCw, Sparkles } from "lucide-react";
 import { getTranslations } from "next-intl/server";
+import { originFor } from "@codefox/shared/apps/registry.ts";
+import { suiteConnectionsUrl } from "@codefox/shared/mcp/connect.ts";
+import { Popup } from "@/components/popup";
 import { db } from "@/db/client";
 import { env, features } from "@/config/env";
 import { requireUser } from "@/lib/session";
@@ -8,6 +11,7 @@ import { connectionStatus, type GoogleConnectionInfo } from "@/modules/integrati
 import { connectionStatus as microsoftStatus } from "@/modules/integrations/microsoft/connection";
 import { MOCK_SELF_EMAIL } from "@/modules/integrations/google/mock";
 import { getAccountUsage } from "@/modules/integrations/lusha/client";
+import { listApiKeys } from "@/modules/mcp-keys/service";
 import { renameLead } from "@/modules/leads/noun";
 import { settingsInAdmin } from "@/modules/access/in-admin";
 import { serverSetupUrl } from "@/modules/access/workspace-profile";
@@ -21,6 +25,9 @@ import { GoogleConnectCard } from "./google-connect";
 import { MicrosoftConnectCard } from "./microsoft-connect";
 import { LinkedinCaptureCard } from "./linkedin-capture-card";
 import { LINKEDIN_CAPTURE } from "@/modules/integrations/linkedin-capture";
+import { DocumentOptions } from "./document-options";
+import { Endpoints } from "./endpoints";
+import { ExtensionKeysTable, NewExtensionKey } from "./extension-keys";
 import { LushaCreditMeter } from "./lusha-credit-meter";
 import { OutboundPostFormatsSetting } from "../../card-setting";
 
@@ -81,12 +88,13 @@ function SyncStatusRow({
 }
 
 async function LushaCredits() {
-  const usage = await getAccountUsage();
-  return usage ? <LushaCreditMeter usage={usage} /> : null;
+  const answer = await getAccountUsage();
+  return answer.ok ? <LushaCreditMeter usage={answer.usage} /> : null;
 }
 
 export default async function IntegrationsSettingsPage() {
   const user = await requireUser();
+  const admin = user.role === "admin";
   const [t, tm, tp, tl, { leadNoun, outboundAgentPostFormats }] = await Promise.all([
     getTranslations("google"),
     getTranslations("microsoft"),
@@ -131,10 +139,16 @@ export default async function IntegrationsSettingsPage() {
   const openConnections = connectionsUrl ? (
     <a className={buttonClass({ size: "sm" })} href={connectionsUrl} target="_blank" rel="noreferrer">{t("openConnections")}</a>
   ) : undefined;
+  // The browser extension's keys, a person's own, beside the LinkedIn capture they serve (they had a page of their
+  // own, Settings, API keys, earlier). Connecting an assistant is the suite's one page in Admin; with no
+  // Admin origin there is nothing to link.
+  const extensionKeys = LINKEDIN_CAPTURE ? await listApiKeys(db, user.id) : null;
+  const adminOrigin = originFor("management", process.env);
   // By what each is for, a Codefox suite product first within it (listIntegrations). A row for a product outside
-  // the suite shows only where it is already on.
+  // the suite shows only where it is already on, and while Admin sets the server up, so does every other row: what
+  // is off is switched on there, never by the variables this list names on a Fennec running alone.
   const others = listIntegrations().filter(
-    (i) => i.id !== "google" && i.id !== "microsoft" && i.id !== "lusha" && !(setupUrl && isServerFact(i.id)) && (i.configured || !NOT_IN_THE_SUITE.has(i.id)),
+    (i) => i.id !== "google" && i.id !== "microsoft" && i.id !== "lusha" && !(setupUrl && isServerFact(i.id)) && (i.configured || (!setupUrl && !NOT_IN_THE_SUITE.has(i.id))),
   );
   const connected = others.filter((i) => i.configured).length;
   const byCapability = Map.groupBy(others, (i) => i.capability);
@@ -172,8 +186,8 @@ export default async function IntegrationsSettingsPage() {
       {/* Microsoft 365 beside Google (FNC-530): a team picks either, or both. */}
       <SettingsSection title={tm("title")} description={tm("subtitle")}>
         <div className="divide-y divide-border/60">
-        {msProvider === "off" || !features.microsoft() ? (
-          <SettingsRow icon={CloudOff} title={tm("title")} description={connectionsUrl ? tm("providerOff") : tm("providerOffAlone")} actions={openConnections} />
+        {msProvider === "off" || !features.microsoft() || (!msStatus.connected && !features.microsoftConnect()) ? (
+          <SettingsRow icon={CloudOff} title={tm("title")} description={features.microsoft() ? tm(connectionsUrl ? "noTenant" : "noTenantAlone") : connectionsUrl ? tm("providerOff") : tm("providerOffAlone")} actions={openConnections} />
         ) : (
           <MicrosoftConnectCard
             provider={msProvider}
@@ -204,16 +218,34 @@ export default async function IntegrationsSettingsPage() {
             <LushaCredits />
           </Suspense>
         ) : null}
-        {lushaEnabled ? (
-          <SettingsRow
-            icon={Search}
-            title={tl("prospectRowTitle")}
-            description={tl("prospectRowDescription")}
-          />
-        ) : null}
         {LINKEDIN_CAPTURE ? <LinkedinCaptureCard lushaEnabled={lushaEnabled} /> : null}
         </div>
       </SettingsSection>
+
+      {extensionKeys ? (
+        <SettingsSection
+          id="extension-keys"
+          title="Browser extension keys"
+          description={
+            adminOrigin ? (
+              <>
+                Your own keys for the Fennec browser extension, which captures a LinkedIn profile as a lead. Each acts as you. To connect an assistant, use{" "}
+                <a className="underline" href={suiteConnectionsUrl(adminOrigin)}>Connections in Foxden Admin</a>.
+              </>
+            ) : (
+              "Your own keys for the Fennec browser extension, which captures a LinkedIn profile as a lead. Each acts as you."
+            )
+          }
+          flush
+          actions={
+            <Popup variant="primary" icon={<Plus className="size-3.5" aria-hidden />} label="New key" title="New key" description="Name it after the client it is for. The key is shown once.">
+              <NewExtensionKey />
+            </Popup>
+          }
+        >
+          <ExtensionKeysTable keys={extensionKeys} />
+        </SettingsSection>
+      ) : null}
 
       {/* Everything else this instance knows how to be plugged into.
           `listIntegrations()` is what `describe_instance` answers an agent with,
@@ -226,16 +258,18 @@ export default async function IntegrationsSettingsPage() {
           agent keeps the API's. */}
       <SettingsSection
         title="Everything else"
-        description="What else this instance is plugged into, and the settings that switch each on."
+        description={setupUrl ? "What else this instance is plugged into." : "What else this instance is plugged into, and the settings that switch each on."}
         help={
           setupUrl
-            ? "These are Fennec's settings on the server: set them on Fennec's page under Admin's Server › Products, then restart Fennec there. The settings named are the whole list; an integration is on when all of them are set, unless its sentence names what keeps it off."
+            ? "These are Fennec's settings on the server: set them on Fennec's page under Admin's Server › Products."
             : "These are credentials and origins, so they live in the environment file on the box and change with a restart, not here. The variables are the whole list; an integration is on when all of them are set, unless its sentence names what keeps it off."
         }
         actions={
-          <Badge tone={connected > 0 ? "good" : "neutral"}>
-            {connected} of {others.length} connected
-          </Badge>
+          setupUrl ? undefined : (
+            <Badge tone={connected > 0 ? "good" : "neutral"}>
+              {connected} of {others.length} connected
+            </Badge>
+          )
         }
       >
         {setupUrl ? <ServerSetupPointer url={setupUrl} /> : null}
@@ -285,6 +319,8 @@ export default async function IntegrationsSettingsPage() {
         </div>
         ))}
       </SettingsSection>
+      {admin ? <DocumentOptions /> : null}
+      {admin ? <Endpoints /> : null}
       </SettingsStack>
     </div>
   );

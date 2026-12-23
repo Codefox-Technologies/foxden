@@ -54,7 +54,7 @@ export interface PickerPage {
 }
 
 /** What the picker says of a page marked internal or confidential. */
-export const keptWords = (c: { audience: PageAudience | null; confidential: boolean | null }): string | null =>
+const keptWords = (c: { audience: PageAudience | null; confidential: boolean | null }): string | null =>
   !keptFromRooms(c) ? null : c.audience === "internal" ? "Marked internal, so it cannot go in a room" : "Marked confidential, so it cannot go in a room";
 
 /**
@@ -133,8 +133,8 @@ export async function askRoomsMayShow(db: Db, viewer: Viewer & { name?: string }
         userId,
         kind: "room.source-asked",
         title: `${viewer.name ?? "Someone"} asks to let rooms show ${possessive(space.name)} pages`,
-        body: `For the room ${room.name}. Switch on "Rooms may show this space's pages" in ${possessive(space.name)} settings.`,
-        href: slug ? `/s/${slug}/settings/access#space-rooms` : "/",
+        body: `For the room ${room.name}. Switch on "Rooms in other spaces may show its pages" in ${possessive(space.name)} settings.`,
+        href: slug ? `/s/${slug}/settings#space-sharing` : "/",
         actorId: viewer.id,
         actorName: viewer.name ?? null,
         context: space.name,

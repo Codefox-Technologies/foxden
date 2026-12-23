@@ -1,0 +1,427 @@
+{
+  "people": {
+    "ben": {"name": "Ben Carter"},
+    "chloe": {"name": "Chloe Murphy"},
+    "dev": {"name": "Dev Patel"},
+    "ella": {"name": "Ella Novak"},
+    "femi": {"name": "Femi Adeyemi"}
+  },
+  "records": [
+    {
+      "ref": "l0",
+      "board": "budget",
+      "title": "Travel budget",
+      "values": {"category": "Travel", "owner": {"$who": "femi"}, "budgeted": 1200000}
+    },
+    {
+      "ref": "l1",
+      "board": "budget",
+      "title": "Software budget",
+      "values": {"category": "Software", "owner": {"$who": "dev"}, "budgeted": 2400000}
+    },
+    {
+      "ref": "l2",
+      "board": "budget",
+      "title": "Equipment budget",
+      "values": {"category": "Equipment", "owner": {"$who": "dev"}, "budgeted": 1500000}
+    },
+    {
+      "ref": "l3",
+      "board": "budget",
+      "title": "Marketing budget",
+      "values": {"category": "Marketing", "owner": {"$who": "ella"}, "budgeted": 3000000}
+    },
+    {
+      "ref": "l4",
+      "board": "budget",
+      "title": "Training budget",
+      "values": {"category": "Training", "owner": {"$who": "femi"}, "budgeted": 800000}
+    },
+    {
+      "ref": "l5",
+      "board": "budget",
+      "title": "Meals budget",
+      "values": {"category": "Meals", "owner": {"$who": "femi"}, "budgeted": 300000}
+    },
+    {
+      "ref": "l6",
+      "board": "budget",
+      "title": "Office budget",
+      "values": {"category": "Office", "owner": {"$who": "femi"}, "budgeted": 600000}
+    },
+    {
+      "ref": "e0",
+      "board": "expenses",
+      "title": "Train to Manchester for client visit",
+      "values": {
+        "status": "paid",
+        "amount": 8640,
+        "category": "Travel",
+        "spent_on": {"$date": -40},
+        "paid_by": {"$who": "chloe"},
+        "approver": {"$who": "femi"},
+        "department": "Sales",
+        "payment": "Company card",
+        "supplier": "National Rail",
+        "budget_line": [{"$ref": "l0"}]
+      }
+    },
+    {
+      "ref": "e1",
+      "board": "expenses",
+      "title": "Hotel, two nights",
+      "values": {
+        "status": "paid",
+        "amount": 23800,
+        "category": "Travel",
+        "spent_on": {"$date": -39},
+        "paid_by": {"$who": "chloe"},
+        "approver": {"$who": "femi"},
+        "department": "Sales",
+        "payment": "Company card",
+        "supplier": "Riverside Hotel",
+        "budget_line": [{"$ref": "l0"}]
+      }
+    },
+    {
+      "ref": "e2",
+      "board": "expenses",
+      "title": "Design tool subscription",
+      "values": {
+        "status": "paid",
+        "amount": 14400,
+        "category": "Software",
+        "spent_on": {"$date": -35},
+        "paid_by": {"$who": "ella"},
+        "approver": {"$who": "femi"},
+        "department": "Marketing",
+        "payment": "Company card",
+        "supplier": "Canvasly",
+        "budget_line": [{"$ref": "l1"}]
+      }
+    },
+    {
+      "ref": "e3",
+      "board": "expenses",
+      "title": "Laptop for new starter",
+      "values": {
+        "status": "approved",
+        "amount": 149900,
+        "category": "Equipment",
+        "spent_on": {"$date": -6},
+        "paid_by": {"$who": "dev"},
+        "approver": {"$who": "femi"},
+        "department": "Product",
+        "payment": "Invoice",
+        "supplier": "Northgate IT Supplies",
+        "budget_line": [{"$ref": "l2"}]
+      }
+    },
+    {
+      "ref": "e4",
+      "board": "expenses",
+      "title": "Team lunch after launch",
+      "values": {
+        "status": "paid",
+        "amount": 18650,
+        "category": "Meals",
+        "spent_on": {"$date": -28},
+        "paid_by": {"$who": "ben"},
+        "approver": {"$who": "femi"},
+        "department": "Sales",
+        "payment": "Personal card",
+        "supplier": "Marlow Bakery",
+        "budget_line": [{"$ref": "l5"}]
+      }
+    },
+    {
+      "ref": "e5",
+      "board": "expenses",
+      "title": "Conference tickets",
+      "values": {
+        "status": "approved",
+        "amount": 59800,
+        "category": "Training",
+        "spent_on": {"$date": -10},
+        "paid_by": {"$who": "dev"},
+        "approver": {"$who": "femi"},
+        "department": "Product",
+        "payment": "Company card",
+        "supplier": "Design Systems Live",
+        "budget_line": [{"$ref": "l4"}]
+      }
+    },
+    {
+      "ref": "e6",
+      "board": "expenses",
+      "title": "Search ads, last month",
+      "values": {
+        "status": "paid",
+        "amount": 52000,
+        "category": "Marketing",
+        "spent_on": {"$date": -25},
+        "paid_by": {"$who": "ella"},
+        "approver": {"$who": "femi"},
+        "department": "Marketing",
+        "payment": "Invoice",
+        "supplier": "Search ads",
+        "budget_line": [{"$ref": "l3"}]
+      }
+    },
+    {
+      "ref": "e7",
+      "board": "expenses",
+      "title": "Taxi from the airport",
+      "values": {
+        "status": "submitted",
+        "amount": 4250,
+        "category": "Travel",
+        "spent_on": {"$date": -2},
+        "paid_by": {"$who": "ben"},
+        "approver": {"$who": "femi"},
+        "department": "Sales",
+        "payment": "Personal card",
+        "supplier": "City Cabs",
+        "budget_line": [{"$ref": "l0"}]
+      }
+    },
+    {
+      "ref": "e8",
+      "board": "expenses",
+      "title": "Office chairs",
+      "values": {
+        "status": "submitted",
+        "amount": 78000,
+        "category": "Office",
+        "spent_on": {"$date": -3},
+        "paid_by": {"$who": "femi"},
+        "approver": {"$who": "dev"},
+        "department": "Operations",
+        "payment": "Invoice",
+        "supplier": "Oak & Iron Furniture",
+        "budget_line": [{"$ref": "l6"}]
+      }
+    },
+    {
+      "ref": "e9",
+      "board": "expenses",
+      "title": "Printer toner",
+      "values": {
+        "status": "paid",
+        "amount": 13000,
+        "category": "Office",
+        "spent_on": {"$date": -18},
+        "paid_by": {"$who": "femi"},
+        "approver": {"$who": "dev"},
+        "department": "Operations",
+        "payment": "Company card",
+        "supplier": "Office Works Ltd",
+        "budget_line": [{"$ref": "l6"}]
+      }
+    },
+    {
+      "ref": "e10",
+      "board": "expenses",
+      "title": "Online course: negotiation",
+      "values": {
+        "status": "rejected",
+        "amount": 29900,
+        "category": "Training",
+        "spent_on": {"$date": -12},
+        "paid_by": {"$who": "chloe"},
+        "approver": {"$who": "femi"},
+        "department": "Sales",
+        "payment": "Personal card",
+        "supplier": "Learnwell",
+        "budget_line": [{"$ref": "l4"}]
+      }
+    },
+    {
+      "ref": "e11",
+      "board": "expenses",
+      "title": "Client dinner",
+      "values": {
+        "status": "submitted",
+        "amount": 12400,
+        "category": "Meals",
+        "spent_on": {"$date": -1},
+        "paid_by": {"$who": "chloe"},
+        "approver": {"$who": "femi"},
+        "department": "Sales",
+        "payment": "Personal card",
+        "supplier": "The Copper Pan",
+        "budget_line": [{"$ref": "l5"}]
+      }
+    },
+    {
+      "ref": "e12",
+      "board": "expenses",
+      "title": "Monitor arm",
+      "values": {
+        "status": "draft",
+        "amount": 6900,
+        "category": "Equipment",
+        "spent_on": {"$date": 0},
+        "paid_by": {"$who": "dev"},
+        "approver": {"$who": "femi"},
+        "department": "Product",
+        "payment": "Personal card",
+        "supplier": "Northgate IT Supplies",
+        "budget_line": [{"$ref": "l2"}]
+      }
+    },
+    {
+      "ref": "e13",
+      "board": "expenses",
+      "title": "Printed brochures",
+      "values": {
+        "status": "approved",
+        "amount": 42000,
+        "category": "Marketing",
+        "spent_on": {"$date": -8},
+        "paid_by": {"$who": "ella"},
+        "approver": {"$who": "femi"},
+        "department": "Marketing",
+        "payment": "Invoice",
+        "supplier": "Inkwell Print Co",
+        "budget_line": [{"$ref": "l3"}]
+      }
+    },
+    {
+      "ref": "e14",
+      "board": "expenses",
+      "title": "Accounting software",
+      "values": {
+        "status": "paid",
+        "amount": 3600,
+        "category": "Software",
+        "spent_on": {"$date": -32},
+        "paid_by": {"$who": "femi"},
+        "approver": {"$who": "dev"},
+        "department": "Operations",
+        "payment": "Company card",
+        "supplier": "Ledgerly",
+        "budget_line": [{"$ref": "l1"}]
+      }
+    },
+    {
+      "ref": "e15",
+      "board": "expenses",
+      "title": "Flights to the trade show",
+      "values": {
+        "status": "submitted",
+        "amount": 31800,
+        "category": "Travel",
+        "spent_on": {"$date": -4},
+        "paid_by": {"$who": "ben"},
+        "approver": {"$who": "femi"},
+        "department": "Sales",
+        "payment": "Company card",
+        "supplier": "SkyHop",
+        "budget_line": [{"$ref": "l0"}]
+      }
+    },
+    {
+      "ref": "e16",
+      "board": "expenses",
+      "title": "Phone for the support team",
+      "values": {
+        "status": "paid",
+        "amount": 79900,
+        "category": "Equipment",
+        "spent_on": {"$date": -22},
+        "paid_by": {"$who": "femi"},
+        "approver": {"$who": "dev"},
+        "department": "Operations",
+        "payment": "Invoice",
+        "supplier": "Northgate IT Supplies",
+        "budget_line": [{"$ref": "l2"}]
+      }
+    },
+    {
+      "ref": "e17",
+      "board": "expenses",
+      "title": "Coffee machine service",
+      "values": {
+        "status": "paid",
+        "amount": 9500,
+        "category": "Office",
+        "spent_on": {"$date": -15},
+        "paid_by": {"$who": "femi"},
+        "approver": {"$who": "dev"},
+        "department": "Operations",
+        "payment": "Invoice",
+        "supplier": "Bean There",
+        "budget_line": [{"$ref": "l6"}]
+      }
+    },
+    {
+      "ref": "e18",
+      "board": "expenses",
+      "title": "Video editing software",
+      "values": {
+        "status": "approved",
+        "amount": 20900,
+        "category": "Software",
+        "spent_on": {"$date": -7},
+        "paid_by": {"$who": "ella"},
+        "approver": {"$who": "femi"},
+        "department": "Marketing",
+        "payment": "Company card",
+        "supplier": "Cutline",
+        "budget_line": [{"$ref": "l1"}]
+      }
+    },
+    {
+      "ref": "e19",
+      "board": "expenses",
+      "title": "First aid course",
+      "values": {
+        "status": "paid",
+        "amount": 18000,
+        "category": "Training",
+        "spent_on": {"$date": -45},
+        "paid_by": {"$who": "femi"},
+        "approver": {"$who": "dev"},
+        "department": "People",
+        "payment": "Invoice",
+        "supplier": "Safe Hands Training",
+        "budget_line": [{"$ref": "l4"}]
+      }
+    },
+    {
+      "ref": "e20",
+      "board": "expenses",
+      "title": "Parking at client site",
+      "values": {
+        "status": "draft",
+        "amount": 1200,
+        "category": "Travel",
+        "spent_on": {"$date": 0},
+        "paid_by": {"$who": "chloe"},
+        "approver": {"$who": "femi"},
+        "department": "Sales",
+        "payment": "Personal card",
+        "supplier": "City car park",
+        "budget_line": [{"$ref": "l0"}]
+      }
+    },
+    {
+      "ref": "e21",
+      "board": "expenses",
+      "title": "Sponsored newsletter slot",
+      "values": {
+        "status": "submitted",
+        "amount": 35000,
+        "category": "Marketing",
+        "spent_on": {"$date": -2},
+        "paid_by": {"$who": "ella"},
+        "approver": {"$who": "femi"},
+        "department": "Marketing",
+        "payment": "Invoice",
+        "supplier": "The Business Weekly",
+        "budget_line": [{"$ref": "l3"}]
+      }
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "handover": {
+    "mentionId": "mnt_0123456789abcdef",
+    "name": "Priya Nair",
+    "handle": "@priya-nair.example",
+    "email": "priya.nair@northgate-stores.example",
+    "words": "Two of the uprights in our order arrived bent and the install is on the 14th. Who do I talk to?",
+    "source": "Bluesky",
+    "mentionUrl": "https://bsky.app/profile/priya-nair.example/post/3lseed3",
+    "itemUrl": "https://growth.larkmoor-supply.example/inbox/mnt_0123456789abcdef",
+    "staffName": "Tamsin Reed",
+    "staffEmail": "tamsin.reed@larkmoor-supply.example",
+    "note": "Her install is booked. Can someone ring the fitting team?"
+  },
+  "handoverAnswer": {
+    "ok": true,
+    "conversationId": "7b1c3e0a-5a52-4c8e-9d1f-0123456789ab",
+    "url": "https://support.larkmoor-supply.example/inbox?conversation=7b1c3e0a-5a52-4c8e-9d1f-0123456789ab",
+    "inbox": "Support",
+    "created": true
+  },
+  "handoverRefusal": { "ok": false, "reason": "no_inbox", "words": "Culpeo has no inbox open to put this in." },
+  "support": { "email": "priya.nair@northgate-stores.example" },
+  "supportYes": { "open": true, "since": "2026-12-07T09:00:00.000Z" },
+  "supportNo": { "open": false, "since": null }
+}

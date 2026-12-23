@@ -84,8 +84,8 @@ export function PaneHandle({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [variable, storageKey, min, max]);
 
-  // Read on every move and key, so a page that switches dir is followed. The
-  // rail passes no side: it is a start pane, on the right under rtl.
+  // Read on every move and key, so a page that switches dir is followed. The rail passes no side: it is a start
+  // pane, on the right under rtl.
   const direction = () => paneGrowth(side, readingDirection(target()));
 
   function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {

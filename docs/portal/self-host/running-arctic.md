@@ -18,7 +18,7 @@ bots and their accounts, its sign-in, and what its backup leaves out.
 | Folder | `/opt/recall` |
 | Address | `meet.<your-domain>` beside other apps; on its own, the whole name you give it |
 | On the server | `127.0.0.1:3000` |
-| Services | `app`, `bot-service` (one per meeting it can record at once: `bot-service-2` and so on), `stt` (speech to text), `db`, `updater`, and `caddy` when it runs on its own |
+| Services | `app`, `bot-service` (one per meeting it can record at once: `bot-service-2` and so on), `stt` (speech to text), `db`, and `caddy` when it runs on its own |
 | Settings | [Arctic settings](/reference/settings/arctic) |
 
 Arctic installed on its own runs its own Caddy web server on ports 80 and 443. Beside other apps it uses the shared
@@ -46,8 +46,8 @@ install. The CPU, memory and disk for each are on [Server sizes](/reference/sizi
 A notetaker joins a meeting as a guest by default, and the meeting's host may have to let it in. To join as a signed-in
 account instead, give Arctic its own accounts. Use accounts made for the notetaker, not a person's.
 
-1. Open Arctic and go to **Connect the notetaker** (`/connect`).
-2. Choose the account: Google (for Meet, needed when a meeting only admits signed-in accounts), Zoom (for hosts that
+1. Open Arctic, then **Settings**, **Notetaker**.
+2. Under **Accounts**, choose the account: Google (for Meet, needed when a meeting only admits signed-in accounts), Zoom (for hosts that
    admit only signed-in Zoom users), or Microsoft 365 (Teams joins as a member of your organisation instead of an
    unverified guest).
 3. Type the account's email and password. The notetaker signs itself in; when the provider asks for a code or an
@@ -79,6 +79,16 @@ means Arctic could not do it alone: sign it in again on the same page.
 
 After the install, open `<Arctic's address>/onboarding` to finish setting Arctic up and check your first transcript.
 See [Set up Arctic for your team](/apps/arctic/set-up-for-your-team).
+
+## Calendar changes
+
+Arctic asks Google and Microsoft to tell it when a connected calendar changes, so a change usually shows well within a
+minute. It also checks every minute by itself, because a notice can be late or lost.
+
+There is nothing to set up at Google or Microsoft, and nobody connects again. Arctic only needs its address (`APP_URL`)
+to be public, on https, with a valid certificate. Google and Microsoft call `/api/webhooks/calendar/google` and
+`/api/webhooks/calendar/microsoft` there. If your server is private, or a password or firewall in front of it stops those
+two addresses, calendars still sync every minute.
 
 ## Recording imports
 

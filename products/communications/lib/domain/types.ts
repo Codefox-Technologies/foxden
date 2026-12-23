@@ -1,16 +1,15 @@
 import type { Connector } from "@/lib/connectors";
 import type { AccountFace } from "@codefox/shared/contracts/people-profile.ts";
+import type { InboxSource } from "@codefox/shared/notifications/inbox-http.ts";
 import type { HandledBy } from "@/lib/ai/types";
 import type { StaffUser } from "@/lib/auth/types";
 import type { ConversationChannel } from "./conversation-list";
 
 export type ConversationStatus = "open" | "waiting" | "resolved";
-export type MessageAttachment = { id: string; contentType: string };
-// aiRunId and source are present on staff projections only; the visitor projection carries
-// neither key. aiRunId is the run behind an agent reply or a reviewed send. `source` says
-// where a staff reply was written — a visitor has no business knowing their answer was typed
-// in Slack, and showing them would leak how the team works.
-export type MessageSource = "culpeo" | "slack";
+// `filename`: a file that came by email, by the name it had. A pasted image has none.
+type MessageAttachment = { id: string; contentType: string; filename?: string | null };
+// aiRunId and source are on staff projections only. A visitor must not learn that their answer was typed in Slack.
+type MessageSource = "culpeo" | "slack";
 export type MessageView = { id: string; kind: "incoming" | "outgoing" | "note"; body: string; authorName: string; agentAuthored: boolean; createdAt: string; aiRunId?: string | null; source?: MessageSource; attachments: MessageAttachment[] };
 export type ConversationSummary = {
   id: string;
@@ -39,22 +38,21 @@ export type ConversationSummary = {
   tags: string[];
 };
 // Staff only: why the agent handed this conversation to people, newest first (at most 20).
-export type HandoffView = { reason: string; createdAt: string };
+type HandoffView = { reason: string; createdAt: string };
 // Staff only: the conversation's Slack thread in the connected workspace, and whether Slack is up to date with it.
 // `waiting` counts updates still to go; `held` means some wait for a fix (a token, a channel). Null without a thread.
 export type ConversationSlackView = { channelLabel: string | null; channelUrl: string | null; state: "up_to_date" | "waiting" | "held"; waiting: number };
-export type ConversationDetail = ConversationSummary & { messages: MessageView[]; olderCursor: string | null; handoffs: HandoffView[]; slack: ConversationSlackView | null };
+// `callUrl` (staff only): Cape's hand-off window for the visitor's number on a WhatsApp conversation, null on any
+// other channel or with no Cape.
+// `replyReachesNobody` (staff only): a mention handed over with no email address, so nothing sends the person what is
+// written here (`lib/growth/handover.ts`).
+export type ConversationDetail = ConversationSummary & { messages: MessageView[]; olderCursor: string | null; handoffs: HandoffView[]; slack: ConversationSlackView | null; callUrl: string | null; replyReachesNobody: boolean };
 // `chatUrl` is the instance's hosted page for this inbox (`lib/domain/inboxes.ts`): built from BASE_URL on the
 // server, because the browser only knows the origin it was served from.
-/**
- * A chat channel as every door describes it: the workspace payload, `GET /api/workspace`, `list_inboxes` and the
- * channel settings screen. `retiredAt` is set on a channel that has been turned off — it answers nobody new,
- * while the conversations it already holds stay open — and `conversations` is how many have arrived through it
- * in total, retired ones included.
- */
-export type InboxView = { id: string; name: string; slug: string; chatUrl: string; retiredAt: string | null; conversations: number };
-// `face` is the signed-in operator's name, photo and profile link for the rail (`accountFace` in `lib/org.ts`); only
-// `GET /api/workspace` carries it.
+export type InboxView = { id: string; name: string; slug: string; chatUrl: string; emailAddress: string | null; retiredAt: string | null; conversations: number };
+// `face` is the signed-in operator's name, photo and profile link for the rail (`accountFace` in `lib/org.ts`), and
+// `inbox` is where the bell reads (the suite's inbox in Admin while connected, else this product's own routes), decided
+// on the server; only `GET /api/workspace` carries them.
 export type StaffWorkspace = {
   user: StaffUser;
   organisationName: string;
@@ -63,6 +61,7 @@ export type StaffWorkspace = {
   /** The connectors `COMMUNICATIONS_CONNECTORS` allows here: a screen offers WhatsApp only when it is listed. */
   connectors: Connector[];
   face?: AccountFace;
+  inbox?: InboxSource;
 };
 
 // `source` is optional on the row because the visitor projection never selects it — it is

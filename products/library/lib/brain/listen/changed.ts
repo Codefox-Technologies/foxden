@@ -1,20 +1,9 @@
 /**
- * An admin changed call notes' options (H3), in the transaction that saved them (lib/brain/settings.ts
- * `setOrgBrain`):
- *
- * - **Which calls arrive** changed: Arctic is told, by a job (./arctic.ts), and every waiting call is asked about again.
- *   Back to calls shared with the organisation only, every Arctic call Library holds that was not shared is forgotten,
- *   as a deletion forgets one (Arctic's lines purged, a page only the brain wrote trashed, a person's lines kept):
- *   Library keeps only what its admin asks for, and Arctic no longer tells it when such a call changes or is deleted.
- *   Never a phone call (H14, `cape:`): it is held as not shared because Cape has no such notion, this option is about
- *   Arctic's calls, and its own moment decides whether it is filed.
- * - **The space for calls with no company** changed: every waiting call is asked about again, so one that waited for
- *   want of a space (the weekly sync) is filed there now rather than forgotten when its days run out.
- * - **Call notes switched back on:** the same, for a call that waited while they were off.
- * - **A space for a company with none switched on** (`makeSpaces`, H3b): every waiting call is asked about again, so
- *   one that waits for its company's space is filed in a space made for it; and so is every call filed in the space for
- *   calls with no company that had someone from outside on it, so it moves to its company's space
- *   (`askFiledWithoutCompanyAgain`, ./sweep.ts).
+ * What a change to call notes' options does, in the transaction that saved it. Going back to shared calls
+ * only forgets every Arctic call held that was not shared, as a deletion forgets one: Arctic no longer
+ * tells Library when such a call changes. Never a phone call (`cape:`), whose own moment decides. Any
+ * other change asks about every waiting call again; `makeSpaces` on also asks about calls filed with no
+ * company that had someone from outside on them.
  */
 import { and, eq, ne, notLike } from "drizzle-orm";
 import type { DbOrTx } from "@/lib/db/client";
@@ -40,10 +29,9 @@ export async function listenChanged(tx: DbOrTx, organisationId: string, was: { o
 }
 
 /**
- * Every Arctic call held that was not shared with the organisation is withdrawn and forgotten, a waiting one too (a
- * phone call is held as not shared too, and is not Arctic's to narrow, so it is never one of them): a filing
- * already running for it records its page before the forgetting (which takes the call's lock) runs, so the forgetting
- * finds it, and the withdrawn row stops a late push from bringing the call back.
+ * A filing already running records its page before the forgetting (which takes the call's lock) runs, so
+ * the forgetting finds it, and the withdrawn row stops a late push from bringing the call back. A phone
+ * call is not Arctic's to narrow, so it is never one of them.
  */
 async function forgetNotShared(tx: DbOrTx, organisationId: string): Promise<void> {
   const held = await tx

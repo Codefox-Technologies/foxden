@@ -1,10 +1,4 @@
-/**
- * A room's look from the deal's company in Fennec (design §11.7: "from Fennec's brand kit when linked to
- * a deal"): the colour and logo of the company's brand kit, as Library last read it
- * from Fennec (`fennec_rooms`, lib/integrations/fennec/rooms.ts), so a view never waits on Fennec. A room
- * with no deal, or a kit with nothing in it, gives nothing, and the room wears Library's own look. A
- * person's choice outranks it: setting the look on the room by hand moves the room off this source.
- */
+/** Read from Library's copy (`fennec_rooms`), so a view never waits on Fennec. */
 import { roomDeal } from "@/lib/integrations/fennec/rooms";
 import type { LookSourceModule } from "../look";
 

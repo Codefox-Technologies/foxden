@@ -7,11 +7,6 @@ import { answersLine, formatCount } from "./format";
 import { hasNpsScale, npsBreakdown, npsGroups, signedScore } from "./nps";
 import { QuestionCard } from "./QuestionCard";
 
-/**
- * A rating or an opinion scale: one bar per point on the scale. A 0 to 10
- * scale is a Net Promoter question, so its bars carry the three NPS groups
- * as brackets (the library's `groups`) and the head carries the score.
- */
 export function Distribution({ series }: { series: QuestionSeries }) {
   const nps = hasNpsScale(series) ? npsBreakdown(series) : null;
   const buckets = series.answered === 0 ? [] : series.buckets;

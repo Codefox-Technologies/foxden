@@ -1,10 +1,4 @@
-/**
- * A page moved to another space (design §8.1), and its proposals: called by the write path's `movedPage`
- * seam (lib/write/seams.ts) for each moved page, in the move's transaction, before a move without its
- * history deletes the versions it leaves behind. An open proposal based on one of those is superseded: its
- * base is gone, so nothing could show what it changes. A move with its history keeps every proposal, and so
- * does one on the latest version, which the move keeps.
- */
+/** In the move's transaction, before a move without its history deletes the versions it leaves behind. */
 import { and, eq, lt, sql } from "drizzle-orm";
 import type { Tx } from "@/lib/db/client";
 import { proposals } from "@/lib/db/schema";

@@ -14,13 +14,12 @@ import { CustomFieldInputs } from "@/components/record/custom-field-inputs";
 import type { MissingField } from "@/modules/data-model/required";
 import type { CustomField, CustomFieldType } from "@/modules/custom-fields/values";
 
-/** What a refused move hands the popup: the sentence, the blank fields, the record, and how to save what is typed. */
 interface FillAsk {
   sentence: string;
   missing: readonly MissingField[];
   /** The record's page, for a field this popup cannot ask for. */
   href: string;
-  /** Saves the typed fields through the record's own action; a refusal is shown in the popup. */
+  /** Saves through the record's own action; a refusal is shown in the popup. */
   save: (form: FormData) => Promise<{ error?: string } | void>;
 }
 
@@ -28,7 +27,7 @@ interface FillAsk {
 const BOXES: Readonly<Record<string, { name: string; type?: "date" | "datetime" | "money" }>> = {
   valueCentimes: { name: "value", type: "money" },
   expectedClose: { name: "expectedClose", type: "date" },
-  // A win waiting for its agreed start (Pulse): typed on the instance's wall clock, saved as the instant, as Edit does.
+  // A win waiting for its agreed start: typed on the instance's wall clock, saved as the instant.
   agreedStartAt: { name: "agreedStartAtLocal", type: "datetime" },
   location: { name: "location" },
   vertical: { name: "vertical" },
@@ -36,13 +35,9 @@ const BOXES: Readonly<Record<string, { name: string; type?: "date" | "datetime" 
 };
 
 /**
- * Fill in and move (Corwin): a stage move refused for blank required
- * fields opens this popup with the sentence and a box for each field it can
- * ask for; one it cannot (a person or a dropdown of the built-in lists) is a
- * link to the record. Resolves true once the fields saved, so the caller makes
- * the move again; false on Cancel. `company` boxes take a name, found or made
- * as the inline cell does. The opportunity board passes the opportunity's
- * Edit action, the leads' boards and stage bar `fillLeadFieldsAction`.
+ * Resolves true once the fields saved, so the caller makes the move again; false on Cancel. A field this
+ * popup cannot ask for is a link to the record. `company` boxes take a name, found or made as the inline
+ * cell does.
  */
 export function useRequiredFill(object: "lead" | "deal"): [ReactNode, (ask: FillAsk) => Promise<boolean>] {
   const [request, setRequest] = useState<{ ask: FillAsk; resolve: (saved: boolean) => void } | null>(null);

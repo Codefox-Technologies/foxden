@@ -31,9 +31,8 @@ const fromConfig = (config: StepFieldsProps["config"]): Draft[] => {
 };
 
 /**
- * Answer questions (lib/rooms/gate/steps/answer-questions.ts): the questions in order, each a line, a
- * paragraph or one of a few answers, required or not. Posted as one JSON list the server checks; a
- * question keeps its id when edited, so the answers already given to it still count.
+ * Posted as one JSON list the server checks. A question keeps its id when edited, so the answers already
+ * given to it still count.
  */
 export function AnswerQuestionsFields(props: StepFieldsProps) {
   const [qs, setQs] = useState<Draft[]>(() => fromConfig(props.config));

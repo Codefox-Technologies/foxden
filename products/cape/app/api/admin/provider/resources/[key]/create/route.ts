@@ -1,3 +1,4 @@
+import { setupEnv } from "@/lib/provider/account";
 import { json, requireRole } from "@/lib/admin/http";
 import { env } from "@/lib/config/env";
 import { db } from "@/lib/db/client";
@@ -6,15 +7,10 @@ import { accountSetupApi, adoptResource, createResource, providerView, setupUnsu
 
 export const dynamic = "force-dynamic";
 
-/**
- * Stage 6 B4: Cape creates its own TeXML app or agents' connection (tagged `cape`),
- * reads it back, and saves it as the account's — the engine uses it after its
- * next restart. Only for an account saved here; access-logged.
- */
 export async function POST(req: Request, ctx: { params: Promise<{ key: string }> }) {
   const user = await requireRole(req, "admin", true);
   if (user instanceof Response) return user;
-  const e = env();
+  const e = setupEnv(env(), req);
   const unsupported = setupUnsupported(e);
   if (unsupported) return unsupported;
   const { key } = await ctx.params;

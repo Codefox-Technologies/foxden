@@ -1,9 +1,10 @@
+import { ToolInputError } from "../errors";
 import type { CrmWriteLayer } from "../server";
-import { CALL_OUTCOME_KEY, customFieldsInput, jsonContent } from "../tool-kit";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { CALL_OUTCOME_KEY, customFieldsInput, jsonContent, needed } from "../tool-kit";
+import type { ToolServer as McpServer } from "../registry";
 import { z } from "zod/v3";
 
-/** Go-live entity edits and location (all-user, attributed to the caller). */
+/** All-user, attributed to the caller. */
 export function registerEntityEditWrites(server: McpServer, write: CrmWriteLayer, hidden: ReadonlySet<string>): void {
   server.registerTool(
     "update_company",
@@ -17,7 +18,8 @@ export function registerEntityEditWrites(server: McpServer, write: CrmWriteLayer
       },
       description:
         "Patch a company by id; name, website, phone, notes, LinkedIn, vertical, size band, " +
-        "region or account owner. Only the fields you pass change; the size band is checked " +
+        "region or account owner. addOtherNames and removeOtherNames are the company page's Other names, which " +
+        "duplicate detection reads (\"Big Blue\" for IBM); managers only. Only the fields you pass change; the size band is checked " +
         "against the same list as the company page.",
       inputSchema: {
         id: z.string().describe("Company id (cmp_…), from list_companies or search_records"),
@@ -31,6 +33,8 @@ export function registerEntityEditWrites(server: McpServer, write: CrmWriteLayer
         location: z.string().max(120).optional().describe("Country / region"),
         accountOwnerId: z.string().max(64).optional().describe("Account owner's user id (usr_…), from list_users"),
         customFields: customFieldsInput(),
+        addOtherNames: z.array(z.string().min(1).max(200)).max(20).optional().describe("Names it also goes by; one already there is left as it is"),
+        removeOtherNames: z.array(z.string().min(1).max(200)).max(20).optional().describe("Other names to take off, as list_companies' aliases gives them"),
       },
     },
     async (args) => jsonContent(await write.updateCompany(args)),
@@ -46,8 +50,7 @@ export function registerEntityEditWrites(server: McpServer, write: CrmWriteLayer
         "one when a company with a matching name is already in the CRM (names are compared " +
         "normalized, so \"Acme Ltd.\" finds \"ACME\"), so it never makes a duplicate. With a " +
         "website, the brand kit is scraped in the background unless this workspace's " +
-        "brand_kit_auto_scrape setting is off (list_settings); refresh_company_brand_kit reads it " +
-        "on demand either way. The other fields fill a found company's blanks only; a field a manager made " +
+        "brand_kit_auto_scrape setting is off (list_settings); refresh_company_brand_kit reads it again. The other fields fill a found company's blanks only; a field a manager made " +
         "required (list_fields `required`) must be held or sent, or nothing is created and the refusal names it. " +
         "Change the rest with update_company.",
       inputSchema: {
@@ -65,10 +68,8 @@ export function registerEntityEditWrites(server: McpServer, write: CrmWriteLayer
     async (args) => jsonContent(await write.createCompany(args)),
   );
 
-  // A person's fields, on update_lead only to be refused (runtime.ts): the SDK
-  // drops a parameter a tool does not take, so a person's email sent beside a
-  // location was thrown away under {ok:true}. One schema each, since a shared
-  // instance can be written out as a $ref to the first.
+  // On update_lead only to be refused: a dropped parameter would be thrown away under {ok:true}. One schema
+  // each, since a shared instance can be written out as a $ref to the first.
   const refusedPersonField = () =>
     z
       .string()
@@ -136,6 +137,7 @@ export function registerEntityEditWrites(server: McpServer, write: CrmWriteLayer
         currency: z.string().max(3).optional().describe("Currency code; omit for the workspace default (Settings -> Currencies)"),
         ownerId: z.string().nullable().optional().describe("User id (usr_…), from list_users"),
         expectedClose: z.string().nullable().optional().describe("YYYY-MM-DD or null"),
+        renewsOn: z.string().date().nullable().optional().describe("When a won opportunity comes up for renewal, YYYY-MM-DD, or null"),
         location: z.string().max(120).nullable().optional().describe("Country / region"),
         companyId: z.string().nullable().optional().describe("Company id (cmp_…), from list_companies or search_records"),
         agreedStartAt: z.string().datetime().nullable().optional().describe("ISO timestamp or null"),
@@ -185,40 +187,26 @@ export function registerEntityEditWrites(server: McpServer, write: CrmWriteLayer
   );
 
   server.registerTool(
-    "create_site",
+    "save_site",
     {
-      title: "Add a site to a company",
+      title: "Add or change a company's site",
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description:
-        "Add a place a company operates from; a branch, depot or office. The name is " +
-        "unique per company, so re-running this with a name that already exists is " +
-        "refused rather than making a second branch by the same name.",
+        "Add a place a company operates from, a branch, depot or office (companyId and name, unique per company), or change " +
+        "one by siteId: only what you send changes. The company a site belongs to cannot be changed.",
       inputSchema: {
-        companyId: z.string().describe("Company id (cmp_…), from list_companies or search_records"),
-        name: z.string().describe('What the site is called, e.g. "Cape Town"'),
+        siteId: z.string().optional().describe("Site id (ste_…), from list_sites; leave out to add one"),
+        companyId: z.string().optional().describe("A new site's company id (cmp_…), from list_companies or search_records"),
+        name: z.string().optional().describe('What the site is called, e.g. "Cape Town"'),
         address: z.string().optional().describe("Street address"),
         location: z.string().optional().describe("Free-text region, same vocabulary as elsewhere"),
       },
     },
-    async (args) => jsonContent(await write.createSite(args)),
-  );
-
-  server.registerTool(
-    "update_site",
-    {
-      title: "Update a site",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      description:
-        "Change a site's name, address or region. Omitted fields are left alone. The " +
-        "company a site belongs to cannot be changed; delete it and add it to the other.",
-      inputSchema: {
-        siteId: z.string().describe("Site id (ste_…), from list_sites"),
-        name: z.string().optional(),
-        address: z.string().optional(),
-        location: z.string().optional(),
-      },
+    async (args) => {
+      const { siteId, companyId, ...rest } = args;
+      if (siteId) return jsonContent(await write.updateSite({ siteId, ...rest }));
+      return jsonContent(await write.createSite({ ...rest, companyId: needed(companyId, "companyId"), name: needed(rest.name, "name") }));
     },
-    async (args) => jsonContent(await write.updateSite(args)),
   );
 
   server.registerTool(
@@ -262,19 +250,18 @@ export function registerEntityEditWrites(server: McpServer, write: CrmWriteLayer
   );
 
   server.registerTool(
-    "create_quote",
+    "save_quote",
     {
-      title: "Start a quote on an opportunity",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      title: "Start or change a quote",
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description:
-        "Open a new quote. It takes the next number as the team's quote_numbering says: " +
-        "per opportunity (quote 1, then quote 2) or across the instance, with its prefix; " +
-        "the earlier ones stay. Give a priceListId and the quote takes that list's " +
-        "currency and can pull lines and bundles from it; without one every line has to " +
-        "be typed, and the quote takes the opportunity's currency. The tax rate is " +
-        "stamped from the `quote_tax_pct` setting unless you give one.",
+        "Open a new quote on an opportunity (dealId) or change one (quoteId): only what you send changes. A new one takes the " +
+        "next number as the team's quote_numbering says, and the earlier ones stay. Give a priceListId and it takes that list's " +
+        "currency and can pull lines and bundles from it; without one every line has to be typed, in the opportunity's currency. " +
+        "Its tax rate is the quote_tax_pct setting unless you give one. A quote's currency and price list cannot be changed: start another.",
       inputSchema: {
-        dealId: z.string().describe("Deal id (dl_…), from list_deals or search_records"),
+        quoteId: z.string().optional().describe("Quote id (qte_…), from list_quotes; leave out to start one"),
+        dealId: z.string().optional().describe("A new quote's deal id (dl_…), from list_deals or search_records"),
         priceListId: z
           .string()
           .optional()
@@ -286,36 +273,58 @@ export function registerEntityEditWrites(server: McpServer, write: CrmWriteLayer
             }`,
           ),
         name: z.string().optional().describe('Defaults to "Quote N"'),
-        quoteDate: z.string().optional().describe("The quote's date, YYYY-MM-DD"),
-        status: z
-          .string()
-          .optional()
-          .describe("draft | sent | accepted | rejected (draft when omitted; only a draft can be deleted)"),
+        quoteDate: z.string().optional().describe('YYYY-MM-DD, or "" to clear it'),
+        status: z.string().optional().describe("draft | sent | accepted | rejected (draft when omitted; only a draft can be deleted)"),
         notes: z.string().optional(),
         discountPct: z.string().optional().describe('Overall discount, e.g. "5" or "12.5"'),
-        taxPct: z
-          .string()
-          .optional()
-          .describe('Tax rate for this quote, e.g. "15". Defaults to the instance setting'),
+        taxPct: z.string().optional().describe('Tax rate for this quote, e.g. "15"'),
       },
     },
-    async (args) => jsonContent(await write.createQuote(args)),
+    async (args) => {
+      const { quoteId, dealId, priceListId, ...rest } = args;
+      if (!quoteId) return jsonContent(await write.createQuote({ ...rest, priceListId, dealId: needed(dealId, "dealId") }));
+      if (priceListId) throw new ToolInputError("A quote's price list cannot be changed. Start another quote.");
+      return jsonContent(await write.updateQuote({ quoteId, ...rest }));
+    },
   );
 
   server.registerTool(
-    "add_quote_line",
+    "send_quote",
     {
-      title: "Add a line to a quote",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      title: "Send a quote to the customer",
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
       description:
-        "Add a line, from the catalogue or typed free. With a productId the description, " +
-        "unit and price are copied off the quote's price list as it stands now; a copy, " +
-        "so a later price rise cannot reach back into a quote already sent. Without one, " +
-        "give a description and a unitPrice. A catalogue product the quote's list has no " +
-        "price for is refused unless you type a unitPrice on the line. A line is taxed at " +
-        "the quote's rate unless it carries its own taxPct.",
+        "Mail a quote to a person on its opportunity, as Send to the customer on the deal page does: your message, then the " +
+        "quote's lines, total and terms, with the PDF attached where this server prints them. Answers come to you. The quote is " +
+        "marked sent, the opportunity's Quote sent step is proved and the mail is on its timeline. Only somebody on the " +
+        "opportunity with an email address can be sent it, and a quote already accepted or rejected cannot. Each call sends a " +
+        "mail. With `toSign` the quote goes to be signed in Corsac instead, and is marked accepted when they sign: refused where " +
+        "this server cannot, or while it is already out. `otherValue` in the answer means the quote's total before tax and the opportunity's value differ: ask the " +
+        "person which is right, and change the value with update_deal only if they say so.",
       inputSchema: {
         quoteId: z.string().describe("Quote id (qte_…), from list_quotes"),
+        contactId: z.string().describe("Who gets it (cnt_…), one of the opportunity's people: the person who approves it reads their name"),
+        message: z.string().max(5000).optional().describe("The words above the quote; a short standard note when left out"),
+        toSign: z.boolean().optional().describe("Send it to be signed, not only to read"),
+      },
+    },
+    async (args) => jsonContent(await write.sendQuote(args)),
+  );
+
+  server.registerTool(
+    "save_quote_line",
+    {
+      title: "Add or change a quote line",
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      description:
+        "Add a line to a quote (quoteId), or change one (lineId): only what you send changes and the total is recomputed. " +
+        "With a productId the description, unit and price are copied off the quote's price list as it stands now, so a later " +
+        "price rise cannot reach back into a quote already sent; a product the list has no price for needs a unitPrice. Without " +
+        "one, give a description and a unitPrice. With a bundleId every product in the bundle lands as its own line, and the " +
+        "answer says how many had no price (they land at zero). A line is taxed at the quote's rate unless it carries its own.",
+      inputSchema: {
+        lineId: z.string().optional().describe("Quote line id (qln_…), from get_quote; leave out to add one"),
+        quoteId: z.string().optional().describe("A new line's quote id (qte_…), from list_quotes"),
         productId: z
           .string()
           .optional()
@@ -326,75 +335,22 @@ export function registerEntityEditWrites(server: McpServer, write: CrmWriteLayer
                 : ", from list_products"
             }`,
           ),
+        bundleId: z.string().optional().describe("Bundle id (bnd_…), from list_bundles, to add all of it at once"),
         description: z.string().optional().describe("Required for a free-typed line"),
         unit: z.string().optional(),
         quantity: z.string().optional().describe('Defaults to "1"; fractional allowed'),
         unitPrice: z.string().optional().describe('Amount, e.g. "1250.00"'),
         discountPct: z.string().optional().describe("This line's own discount"),
-        taxPct: z.string().optional().describe('This line\'s own tax rate, e.g. "5". Omitted or "": the quote\'s rate'),
-      },
-    },
-    async (args) => jsonContent(await write.addQuoteLine(args)),
-  );
-
-  server.registerTool(
-    "add_bundle_to_quote",
-    {
-      title: "Expand a bundle onto a quote",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-      description:
-        "Copy every product in a bundle onto the quote as ordinary lines, priced against " +
-        "the quote's price list. Returns how many lines were added and how many of them " +
-        "the list had no price for; those land at zero and stay visible rather than " +
-        "being skipped. Refused if the quote was not built from a price list.",
-      inputSchema: { quoteId: z.string().describe("Quote id (qte_…), from list_quotes"), bundleId: z.string().describe("Bundle id (bnd_…), from list_bundles") },
-    },
-    async (args) => jsonContent(await write.addBundleToQuote(args)),
-  );
-
-  server.registerTool(
-    "update_quote",
-    {
-      title: "Update a quote",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      description:
-        "Change a quote's name, date, status, notes, overall discount or tax rate. " +
-        "Omitted fields are left alone. Changing the discount recomputes what the quote " +
-        "comes to. A quote's currency and price list cannot be changed; start another " +
-        "quote.",
-      inputSchema: {
-        quoteId: z.string().describe("Quote id (qte_…), from list_quotes"),
-        name: z.string().optional(),
-        quoteDate: z.string().optional().describe('The quote\'s date, YYYY-MM-DD, or "" to clear it'),
-        status: z.string().optional().describe("draft | sent | accepted | rejected"),
-        notes: z.string().optional(),
-        discountPct: z.string().optional().describe('Overall discount, e.g. "5" or "12.5"'),
-        taxPct: z.string().optional().describe('Tax rate for this quote, e.g. "15"'),
-      },
-    },
-    async (args) => jsonContent(await write.updateQuote(args)),
-  );
-
-  server.registerTool(
-    "update_quote_line",
-    {
-      title: "Update a quote line",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      description:
-        "Change one line's description, unit, quantity, price, its own discount or its own " +
-        "tax rate (taxPct \"\" puts it back on the quote's rate). Omitted fields are left " +
-        "alone, and the quote's total is recomputed.",
-      inputSchema: {
-        lineId: z.string().describe("Quote line id (qln_…), from get_quote"),
-        description: z.string().optional(),
-        unit: z.string().optional(),
-        quantity: z.string().optional(),
-        unitPrice: z.string().optional(),
-        discountPct: z.string().optional(),
         taxPct: z.string().optional().describe('This line\'s own tax rate, e.g. "5", or "" for the quote\'s rate'),
       },
     },
-    async (args) => jsonContent(await write.updateQuoteLine(args)),
+    async (args) => {
+      const { lineId, quoteId, productId, bundleId, ...rest } = args;
+      if (lineId) return jsonContent(await write.updateQuoteLine({ lineId, ...rest }));
+      const quote = needed(quoteId, "quoteId");
+      if (bundleId) return jsonContent(await write.addBundleToQuote({ quoteId: quote, bundleId }));
+      return jsonContent(await write.addQuoteLine({ ...rest, quoteId: quote, productId }));
+    },
   );
 
   server.registerTool(
@@ -534,25 +490,5 @@ export function registerEntityEditWrites(server: McpServer, write: CrmWriteLayer
       inputSchema: { meetingId: z.string().describe("Arctic meeting id, from list_meetings") },
     },
     async (args) => jsonContent(await write.deleteMeeting(args)),
-  );
-
-  server.registerTool(
-    "recompute_deal_prediction",
-    {
-      title: "Recompute deal prediction",
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: false,
-        openWorldHint: false,
-      },
-      description:
-        "Queue a fresh model prediction for an opportunity. Async: " +
-        "the worker generates and appends it; read the result via get_deal_prediction. " +
-        "A no-op if no model is configured (describe_instance: llm_gateway) or the deal isn't open, or while the " +
-        "insights module is off (DISABLED_MODULES).",
-      inputSchema: { dealId: z.string().describe("Deal id (dl_…), from list_deals or search_records") },
-    },
-    async (args) => jsonContent(await write.recomputeDealPrediction(args)),
   );
 }

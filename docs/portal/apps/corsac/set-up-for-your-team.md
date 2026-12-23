@@ -9,8 +9,8 @@ mode: both
 # Set up Corsac for your team
 
 This page lets a person who can manage Corsac set it up for the company: the signing policy, the seal certificate,
-who can use Corsac, what signers see, and the keys other systems use. People who can use Corsac see only
-**Sharing** under settings.
+who can use Corsac, what signers see, and the keys other systems use. People who can use Corsac have no
+settings to change.
 
 ## Before you start
 
@@ -18,30 +18,33 @@ who can use Corsac, what signers see, and the keys other systems use. People who
   [Give people access to the apps](/run-your-company/people)).
 - Email set up on the server, so invitations and signing codes reach people (see [Set up email](/self-host/email)).
 
-The settings are in the sidebar, in two parts: **Workspace** (**Signing**, **People**, **Company**, **Sharing**) and
-**Server** (**API keys**, **Webhooks**, **Jobs**, and **Updates** when Corsac runs alone).
+The settings are in the sidebar, in two parts: **Workspace** (**Signing** and **People**) and **Server** (**API and
+webhooks**, and **Updates** when Corsac runs alone).
 
-## Set the signing policy
+## Set how documents are sent
 
 1. Open **Signing**.
-2. Under **Policy**, set:
-   - **Timestamp authorities**: the addresses Corsac asks for a trusted timestamp, one per line, tried in order. A new
-     install uses DigiCert, then Sectigo. Keep at least one.
+2. Under **Documents**, set:
+   - **Default sharing**: where new documents start: **Private**, **Share with managers only** (the default) or
+     **Share with members**.
    - **Days between reminders**: how often a signer who has not finished is reminded. `0` turns reminders off. The
      default is 3.
    - **Reminders per signer**: the most any one signer is sent. The default is 5.
-   - **Retention (years)**: from 1 to 30, 7 by default. This is the period you declare in your policy; Corsac does
-     not delete documents by itself.
+   - **Timestamp authorities**: the addresses Corsac asks for a trusted timestamp, one per line, tried in order. A new
+     install uses DigiCert, then Sectigo. Keep at least one.
 3. Select **Save settings**.
 
-The reminder settings are the defaults for every document whose sender left the reminder fields blank, including
-documents already out: a change applies to them from the next reminder. A sender can set their own for one document
-in **Review and send**.
+The reminder settings also apply to documents already out, from the next reminder.
+
+Each document's owner can change its sharing level afterwards. Anyone who can open a document through its level can
+also send it, so the default decides who can act on new documents as well as who can see them; voiding and deleting
+stay with its owner and the people who can manage Corsac. See
+[Track and manage documents](/apps/corsac/track-and-manage) and [Sharing](/run-your-company/sharing).
 
 ### Decide what reaches Vulpes
 
-Vulpes section of the **Signing** page sets what reaches Vulpes. Nothing is filed until Vulpes is paired with
-Corsac on your server.
+Two choices under **Documents** on the **Signing** page set what reaches Vulpes. They appear once Vulpes is paired
+with Corsac on your server.
 
 - Who sees signed documents in Vulpes rooms: **Its recipients** (a room visitor whose address a code proved is one of
   the document's recipients), **Any verified visitor**, or **Never**. A private or unfinished document is never shown
@@ -95,41 +98,25 @@ person who can manage Corsac cannot lose that level; give it to someone else fir
 
 ## Set what signers see
 
-Open **Company**.
+Open **Signing** and go to **What signers see**. The company's own name is set in Admin, on **Workspace** › **Company**
+(see [Your company's name and brand](/run-your-company/company)), or on the server when Corsac runs alone (`ORG_NAME`).
 
-- **Name**: the company's name, shown here but not changed here. When Admin is connected it comes from
-  **Workspace** › **Company** in Admin (see [Your company's name and brand](/run-your-company/company)); otherwise it
-  is set on the server (`ORG_NAME`). To change the name signers see, use **Display name** under **Branding**.
-- **Branding**: what signers see in the invitation, reminder and completion emails, on the signing page and on the
-  verify page:
-  - **Display name**, shown to signers and in their emails;
-  - **Logo**, a PNG or JPEG up to 512 KB and 2000 px a side;
-  - **Accent colour**, for buttons and links (Corsac darkens a colour that white text cannot be read on, and refuses
-    one too pale to darken);
-  - **Support email**, offered to signers as who to ask if something looks wrong;
-  - **Email footer line**, such as a company registration.
+These appear in the invitation, reminder and completion emails, on the signing page and on the verify page:
 
-  With Admin connected, a field you leave empty uses the company's logo, colour and support address from Admin.
-  Branding never changes the sealed PDF or the certificate of completion, and **Powered by Corsac** stays on signer
-  pages.
-- **Embedding the signing page**: under **Allowed origins**, the websites allowed to show the signing page inside
-  their own app, one per line, such as `https://app.example.com`. Blank means no site may. When the list is set on
-  the server (`EMBED_ALLOWED_ORIGINS`), it is shown here but not changed here. See
-  [Embed forms, signing and chat on your site](/connect/embed).
+- **Display name**, shown to signers and in their emails;
+- **Logo**, a PNG or JPEG up to 512 KB and 2000 px a side;
+- **Accent colour**, for buttons and links (Corsac darkens a colour that white text cannot be read on, and refuses
+  one too pale to darken);
+- **Support email**, offered to signers as who to ask if something looks wrong;
+- **Email footer line**, such as a company registration.
 
-## Choose the default sharing
-
-1. Open **Sharing**.
-2. Under **Default sharing**, choose where new documents start: **Private**, **Share with managers only** (the
-   default) or **Share with members**.
-3. Select **Save changes**.
-
-Each document's owner can change its level afterwards. Anyone who can open a document through its level can also
-send it, so the default decides who can act on new documents as well as who can see them; voiding and deleting stay
-with its owner and the people who can manage Corsac. See
-[Track and manage documents](/apps/corsac/track-and-manage) and [Sharing](/run-your-company/sharing).
+With Admin connected, a field you leave empty uses the company's logo, colour and support address from Admin.
+Branding never changes the sealed PDF or the certificate of completion, and **Powered by Corsac** stays on signer
+pages.
 
 ## Connect other systems
+
+Open **API and webhooks**.
 
 - **API keys**: under **Create a key**, give the key a **Label**, a **Scope** (**Read-only (GET requests)** or
   **Full access (create, send, void, manage webhooks)**) and choose when it **Expires**: **In 30 days**, **In 90
@@ -137,8 +124,11 @@ with its owner and the people who can manage Corsac. See
   reaches that person's own documents and templates; it stops working if they are deactivated. Once an agent exists,
   **Keys for agents** makes a key for it. See [Use the Corsac API](/connect/corsac-api).
 - **Webhooks**: under **Register an endpoint**, give a public `https` address and choose the events it is sent.
-  Open an endpoint to see its delivery attempts. See [Use the Corsac API](/connect/corsac-api).
-- **Jobs**: the background work (sealing, mail, reminders, webhooks). Select **Retry** on a job that failed.
+  Each endpoint shows what its last delivery got back. See [Use the Corsac API](/connect/corsac-api).
+- **Embedding the signing page**: under **Allowed origins**, the websites allowed to show the signing page inside
+  their own app, one per line, such as `https://app.example.com`. Blank means no site may. When the list is set on
+  the server (`EMBED_ALLOWED_ORIGINS`), it is shown here but not changed here. See
+  [Embed forms, signing and chat on your site](/connect/embed).
 
 AI assistants reach Corsac through Admin, not through these keys: see
 [Connect your AI assistant](/connect/ai-assistant).

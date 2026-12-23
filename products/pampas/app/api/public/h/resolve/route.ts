@@ -5,12 +5,7 @@ import { readJson } from "@codefox/shared/http/body";
 import { rateLimitInfo } from "@codefox/shared/http/rate-limit";
 export const dynamic = "force-dynamic";
 
-/**
- * The phone exchanges the code it scanned for a handoff it may deliver to.
- * Same-origin only (the page at /h/<code> is ours), so no CORS. The per-IP
- * limiter is a courtesy, not the defence: what protects the code is its ~71
- * bits plus the durable per-row counter in resolveHandoff.
- */
+/** The per-IP limiter is a courtesy: what protects the code is its ~71 bits. */
 export async function POST(req: Request) {
   const rl = rateLimitInfo("handoff-resolve", clientIp(req), { max: 30, windowMs: 10 * 60_000 });
   if (!rl.ok) return rateLimitedResponse(rl);

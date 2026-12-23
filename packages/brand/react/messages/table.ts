@@ -23,7 +23,6 @@ export interface TableMessages {
   clearSelection: string;
 }
 
-/** The English words, exactly as the library wrote them before they moved here. */
 export const TABLE_MESSAGES: TableMessages = {
   table: 'Table',
   loadingRows: 'Loading rows',

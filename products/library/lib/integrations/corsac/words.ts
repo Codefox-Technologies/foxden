@@ -1,12 +1,5 @@
-/**
- * The Corsac signing step's words and lists that screens draw as well as the server checks.
- * Pure, so a client component may import it.
- */
+/** Pure, so a client component may import it. */
 
-/**
- * What can fill a template's text field (the step's field map): something the room, its client or the
- * signatory knows, the organisation's name, the day it is sent, or a fixed text the owner types.
- */
 export const FIELD_SOURCES = [
   "client.name",
   "room.name",

@@ -6,9 +6,7 @@ import { dashboards, users, type DashboardRow } from "@/db/schema";
 import { writeAudit } from "@/modules/activities/service";
 import { checkReport } from "@/modules/reporting/aggregate";
 import { ReportError } from "@/modules/reporting/errors";
-import { getSettings, resolveLeadSource, setSetting } from "@/modules/settings/registry";
-import { aiOn, isAiBuiltin } from "./builtins";
-import { BUILT_IN, openingDashboard, type DefaultChoice } from "./defaults";
+import { getSettings, resolveLeadSource } from "@/modules/settings/registry";
 import { DashboardError, notVisible } from "./errors";
 import { SALES_CYCLE } from "./sales-cycle";
 import {
@@ -32,16 +30,9 @@ import { TEMPLATE_KEYS, templateByKey, templates } from "./templates";
 import type { RecordNouns } from "@/modules/leads/noun";
 
 /**
- * Dashboards people build: who sees and changes which, and every write with
- * its audit row. Bastian's PRD (section 6): anyone creates, names,
- * saves, copies and deletes their own; only admins publish one for everyone,
- * and everyone else copies it and changes the copy.
- *
- * Seeing follows the suite's ladder (`canView` from @codefox/shared/access):
- * private is the owner's alone, admins included; admins is the owner's and
- * every admin's; org is everyone's. Only the owner edits or changes the level,
- * and an admin may delete a dashboard that was shared. The numbers inside stay
- * team-wide, as on every Fennec page.
+ * Anyone creates, changes and deletes their own; only admins publish one. Private is the owner's alone,
+ * admins included; admins is the owner's and every admin's; org is everyone's. Only the owner edits or
+ * changes the level, and an admin may delete one that was shared. The numbers inside stay team-wide.
  */
 
 export interface Viewer {
@@ -51,7 +42,7 @@ export interface Viewer {
 
 type Access = Pick<DashboardRow, "visibility" | "ownerId">;
 
-export function canSeeDashboard(row: Access, viewer: Viewer): boolean {
+function canSeeDashboard(row: Access, viewer: Viewer): boolean {
   // "private" is the column's default, so an unreadable level fails closed.
   return canView({ visibility: row.visibility, ownerId: row.ownerId }, { id: viewer.id, role: viewer.role }, "private");
 }
@@ -65,7 +56,7 @@ export function canDeleteDashboard(row: Access, viewer: Viewer): boolean {
 }
 
 /** Publishing (admins or org) is an admin's; anyone may keep their own private. */
-export function canPublish(viewer: Viewer): boolean {
+function canPublish(viewer: Viewer): boolean {
   return viewer.role === "admin";
 }
 
@@ -83,19 +74,13 @@ interface DashboardSummary {
 }
 
 export interface ListedDashboard extends DashboardSummary {
-  /** A team's template (Save as template): New dashboard's Start from offers it. */
   isTemplate: boolean;
-  /** /dashboard opens it for the viewer. */
-  isMyDefault: boolean;
-  /** It is everyone's default (the workspace setting default_dashboard). */
-  isOrgDefault: boolean;
 }
 
 export interface Dashboard extends DashboardSummary {
-  /** A team's template (Save as template). */
   isTemplate: boolean;
   filters: DashboardFilters;
-  /** Named tabs in order; none is one page. Each widget's `tab` says where it sits (`tabOf`). */
+  /** In order; none is one page. Each widget's `tab` says where it sits (`tabOf`). */
   tabs: Tab[];
   widgets: Array<Widget | UnparsedWidget>;
   version: number;
@@ -106,18 +91,7 @@ export interface Dashboard extends DashboardSummary {
 
 const level = (value: string): Visibility => (isVisibilityWord(value) ? value : "private");
 
-/** The viewer's own default (null = none chosen) and everyone's ("" = the built-in). */
-export async function dashboardDefaults(db: DbOrTx, viewer: Viewer): Promise<{ mine: string | null; everyone: string }> {
-  const [[me], { defaultDashboard }] = await Promise.all([
-    db.select({ id: users.defaultDashboardId }).from(users).where(eq(users.id, viewer.id)).limit(1),
-    getSettings(db),
-  ]);
-  return { mine: me?.id ?? null, everyone: defaultDashboard };
-}
-
-/** Every dashboard the viewer can see: the shared ones at their level, and their own. */
 export async function listDashboards(db: DbOrTx, viewer: Viewer): Promise<ListedDashboard[]> {
-  const defaults = await dashboardDefaults(db, viewer);
   const rows = await db
     .select({ row: dashboards, ownerName: users.name })
     .from(dashboards)
@@ -135,60 +109,27 @@ export async function listDashboards(db: DbOrTx, viewer: Viewer): Promise<Listed
       mine: row.ownerId === viewer.id,
       updatedAt: row.updatedAt,
       isTemplate: row.isTemplate,
-      isMyDefault: row.id === defaults.mine,
-      isOrgDefault: row.id === defaults.everyone,
     }));
 }
 
 /**
- * What a new dashboard can start from (Day 3, REP-02): the templates Fennec
- * ships (`template`), then the team's own, the dashboards saved as templates
- * the viewer can see (`copyOf`).
+ * The templates Fennec ships (`template`), then the dashboards saved as templates the viewer can see
+ * (`copyOf`).
  */
 export async function listDashboardTemplates(
   db: DbOrTx,
   viewer: Viewer,
 ): Promise<{ shipped: Array<{ key: string; name: string; description: string }>; team: Array<{ id: string; name: string; ownerName: string | null; visibility: Visibility; mine: boolean }> }> {
   return {
-    // Named in the team's words, as the switcher's Start from names them.
-    shipped: templates(aiOn(), await getSettings(db)).map(({ key, name, description }) => ({ key, name, description })),
+    shipped: templates(await getSettings(db)).map(({ key, name, description }) => ({ key, name, description })),
     team: (await listDashboards(db, viewer))
       .filter((d) => d.isTemplate)
       .map(({ id, name, ownerName, visibility, mine }) => ({ id, name, ownerName, visibility, mine })),
   };
 }
 
-/**
- * The dashboard /dashboard opens for the viewer, or null for the built-in
- * (`openingDashboard` has the order). `view` is the URL's ?view=.
- */
-export async function defaultDashboardFor(
-  db: DbOrTx,
-  viewer: Viewer,
-  view?: string,
-  /** `dashboardDefaults`, when the caller has already read it. */
-  known?: { mine: string | null; everyone: string },
-): Promise<string | null> {
-  if (view === BUILT_IN) return null;
-  const { mine, everyone } = known ?? (await dashboardDefaults(db, viewer));
-  const ids = [mine, everyone].filter((id): id is string => Boolean(id));
-  if (ids.length === 0) return openingDashboard({ view, mine: null, workspace: null });
-  const rows = await db
-    .select({ id: dashboards.id, visibility: dashboards.visibility, ownerId: dashboards.ownerId })
-    .from(dashboards)
-    .where(inArray(dashboards.id, ids));
-  // A chosen id whose row is gone (the setting has no foreign key) reads as none.
-  const choice = (id: string | null): DefaultChoice | null => {
-    // The Sales cycle dashboard is no row, and everyone sees it.
-    if (id === SALES_CYCLE) return { id, visible: true };
-    const row = rows.find((r) => r.id === id);
-    return row ? { id: row.id, visible: canSeeDashboard(row, viewer) } : null;
-  };
-  return openingDashboard({ view, mine: choice(mine), workspace: choice(everyone) });
-}
-
 const SALES_CYCLE_FIXED =
-  "The Sales cycle dashboard is Fennec's own, so it cannot be changed, deleted or chosen as one person's default: copy it (create_dashboard with template sales_cycle) and use the copy.";
+  "The Sales cycle dashboard is Fennec's own, so it cannot be changed or deleted: copy it (create_dashboard with template sales_cycle) and use the copy.";
 
 async function visibleRow(db: DbOrTx, id: string, viewer: Viewer): Promise<DashboardRow> {
   if (id === SALES_CYCLE) throw new DashboardError(SALES_CYCLE_FIXED, "forbidden");
@@ -197,14 +138,9 @@ async function visibleRow(db: DbOrTx, id: string, viewer: Viewer): Promise<Dashb
   return row;
 }
 
-/**
- * The Sales cycle dashboard (`SALES_CYCLE`): its template opened as a
- * dashboard everyone sees and nobody owns, so /dashboard has one to open
- * before anybody builds one and nothing is written to ship it. Copying it
- * makes one's own.
- */
+/** Its template opened as a dashboard everyone sees and nobody owns; nothing is stored for it. */
 function salesCycleDashboard(nouns: RecordNouns): Dashboard {
-  const template = templateByKey(SALES_CYCLE, aiOn(), nouns)!;
+  const template = templateByKey(SALES_CYCLE, nouns)!;
   const now = new Date();
   return {
     id: SALES_CYCLE,
@@ -250,7 +186,7 @@ export async function getDashboard(db: DbOrTx, id: string, viewer: Viewer): Prom
   };
 }
 
-/** JSON with every object's keys in order: jsonb stores keys in its own order, so a widget read back is the same widget. */
+/** jsonb stores keys in its own order, so keys are sorted before two widgets are compared. */
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
   if (value && typeof value === "object") {
@@ -266,12 +202,9 @@ function canonical(value: unknown): string {
 const same = (a: unknown, b: unknown) => a !== undefined && canonical(a) === canonical(b);
 
 /**
- * A widget list as it will be stored, checked a widget at a time. A widget
- * that does not parse is refused, unless it is one already stored, sent back
- * unchanged: that one is kept, so a save never loses a widget that stopped
- * parsing. A report widget that is new or changed is checked against this
- * instance (`checkReport`), so a field it does not have is refused by path.
- * A widget sent without an id is given the next one.
+ * A widget that does not parse is refused, unless it is one already stored and sent back unchanged, so a
+ * save never loses a widget that stopped parsing. A new or changed report widget is checked against this
+ * instance (`checkReport`). A widget without an id is given the next one.
  */
 export async function checkedWidgets(db: DbOrTx, input: unknown, stored: unknown[], viewer: Viewer): Promise<unknown[]> {
   if (!Array.isArray(input)) throw new DashboardError("widgets: send a list of widgets.");
@@ -284,7 +217,6 @@ export async function checkedWidgets(db: DbOrTx, input: unknown, stored: unknown
   );
   const storedById = new Map(stored.map((w) => [(w as { id?: unknown })?.id, w]));
   const seen = new Set<string>();
-  const ai = aiOn();
   const out: unknown[] = [];
   for (const [i, raw] of input.entries()) {
     let item = raw;
@@ -299,9 +231,8 @@ export async function checkedWidgets(db: DbOrTx, input: unknown, stored: unknown
       seen.add(id);
     }
     const kept = storedById.get(id);
-    // Screens and get_dashboard hand back the PARSED widget, which carries
-    // defaults the stored one may lack (a count's measure), so either form
-    // sent back is the same widget.
+    // Screens and get_dashboard hand back the parsed widget, which carries defaults the stored one may lack,
+    // so either form sent back is the same widget.
     const keptParsed = kept === undefined ? undefined : widgetSchema.safeParse(kept);
     const unchanged = same(kept, item) || (keptParsed?.success === true && same(keptParsed.data, item));
     const parsed = widgetSchema.safeParse(item);
@@ -313,11 +244,6 @@ export async function checkedWidgets(db: DbOrTx, input: unknown, stored: unknown
       throw new DashboardError(issuesText(parsed.error, `widgets.${i}`));
     }
     const widget = parsed.data;
-    if (widget.kind === "builtin" && isAiBuiltin(widget.config.builtin) && !ai && !unchanged) {
-      throw new DashboardError(
-        `widgets.${i}.config.builtin: ${widget.config.builtin} needs the AI, which is switched off on this instance.`,
-      );
-    }
     if (widget.kind === "report" && !unchanged) {
       try {
         await checkReport(db, widget.config.query, { userId: viewer.id });
@@ -331,7 +257,7 @@ export async function checkedWidgets(db: DbOrTx, input: unknown, stored: unknown
   return out;
 }
 
-/** Saved filters, checked; a lead source must be on the workspace's list and is stored as its option. */
+/** A lead source must be on the workspace's list and is stored as its option. */
 async function checkedFilters(db: DbOrTx, input: unknown): Promise<DashboardFilters> {
   const parsed = dashboardFiltersSchema.safeParse(input ?? {});
   if (!parsed.success) throw new DashboardError(issuesText(parsed.error, "filters"));
@@ -349,11 +275,7 @@ function checkedTabs(input: unknown): Tab[] {
   return parsed.data;
 }
 
-/**
- * A widget that names a tab the dashboard no longer has goes to the first
- * one, which is where it is drawn anyway (`tabOf`): removing a tab moves its
- * widgets there, and the stored list says so.
- */
+/** A widget whose tab is gone goes to the first one, which is where `tabOf` draws it anyway. */
 function onKnownTabs(widgets: unknown[], tabs: Tab[]): unknown[] {
   const known = new Set(tabs.map((t) => t.id));
   return widgets.map((w) => {
@@ -376,7 +298,7 @@ function checkedVisibility(input: unknown, viewer: Viewer): Visibility {
   return input;
 }
 
-/** What a dashboard's audit row keeps of it: the whole row, so a delete can be put back by hand. */
+/** The whole row, so a delete can be put back by hand. */
 const snapshot = (row: DashboardRow) => ({
   name: row.name,
   ownerId: row.ownerId,
@@ -393,9 +315,8 @@ interface CreateDashboardInput {
   visibility?: string;
   /** Start from a template (`TEMPLATE_KEYS`). */
   template?: string;
-  /** Start from a copy of a dashboard the viewer can see. */
   copyOf?: string;
-  /** Make it a template the team starts dashboards from (Save as template), named as its source when copied. */
+  /** A template the team starts dashboards from, named as its source when copied. */
   asTemplate?: boolean;
   filters?: unknown;
   tabs?: unknown;
@@ -410,12 +331,11 @@ export async function createDashboard(
   if (input.template !== undefined && input.copyOf !== undefined) {
     throw new DashboardError("Start from a template or from a copy, not both.");
   }
-  // A template's names and titles in the instance's words (REP-09, Corwin).
   const nouns = input.template !== undefined || input.copyOf === SALES_CYCLE ? await getSettings(db) : undefined;
-  // A copy of the Sales cycle dashboard is its template, which is all it is,
-  // named like any other copy so the switcher never lists two of one name.
+  // A copy of the Sales cycle dashboard is its template, named like any other copy so the list never holds
+  // two of one name.
   if (input.copyOf === SALES_CYCLE) {
-    input = { ...input, copyOf: undefined, template: SALES_CYCLE, name: input.name ?? `Copy of ${templateByKey(SALES_CYCLE, aiOn(), nouns)!.name}` };
+    input = { ...input, copyOf: undefined, template: SALES_CYCLE, name: input.name ?? `Copy of ${templateByKey(SALES_CYCLE, nouns)!.name}` };
   }
   const visibility = checkedVisibility(input.visibility, viewer);
   let name: string;
@@ -426,15 +346,13 @@ export async function createDashboard(
   const dropped: string[] = [];
 
   if (input.template !== undefined) {
-    const template = templateByKey(input.template, aiOn(), nouns);
+    const template = templateByKey(input.template, nouns);
     if (!template) {
       throw new DashboardError(`template: no template “${input.template}”; send one of ${TEMPLATE_KEYS.join(", ")}.`);
     }
     name = input.name === undefined ? template.name : checkedName(input.name);
     if (input.filters === undefined) filters = template.filters;
-    const ai = aiOn();
     for (const draft of template.widgets) {
-      if (draft.kind === "builtin" && isAiBuiltin(draft.config.builtin) && !ai) continue;
       if (draft.kind === "report") {
         try {
           await checkReport(db, draft.config.query, { userId: viewer.id });
@@ -484,7 +402,7 @@ export async function createDashboard(
 }
 
 interface UpdateDashboardInput {
-  /** The version the change was made against: a save over a newer one is refused. */
+  /** A save over a newer version is refused. */
   version: number;
   name?: string;
   visibility?: string;
@@ -565,54 +483,3 @@ export async function deleteDashboard(db: DbOrTx, viewer: Viewer, id: string): P
   });
 }
 
-export type DefaultScope = "me" | "everyone";
-
-/**
- * Choose the dashboard /dashboard opens: for the viewer (`me`), or as an admin
- * for everyone who has not chosen one (`everyone`, stored as the setting
- * default_dashboard through `setSetting`, which writes its own audit row).
- * `dashboardId` "overview" clears the choice: for `me`, /dashboard then opens
- * everyone's default if one is set, else the built-in, so each scope returns
- * what /dashboard now opens for whoever it covers ("overview" for the
- * built-in) rather than echoing the id. For everyone, "sales_cycle" is the
- * Sales cycle dashboard Fennec ships (migration 0166).
- * Bastian's PRD, section 6: a user chooses a dashboard as their default.
- */
-export async function setDefaultDashboard(
-  db: DbOrTx,
-  viewer: Viewer,
-  input: { dashboardId: string; scope: DefaultScope },
-): Promise<{ scope: DefaultScope; dashboardId: string }> {
-  const salesCycle = input.scope === "everyone" && input.dashboardId === SALES_CYCLE;
-  const builtIn = input.dashboardId === BUILT_IN || salesCycle;
-  // Checked before the id, so a member learns the rule rather than whether an id exists.
-  if (input.scope === "everyone" && viewer.role !== "admin") {
-    throw new DashboardError(
-      "Only a manager chooses everyone's default dashboard. To open this one yourself, set it as your own default (scope me).",
-      "forbidden",
-    );
-  }
-  const row = builtIn ? null : await visibleRow(db, input.dashboardId, viewer);
-
-  if (input.scope === "everyone") {
-    if (row && row.visibility !== "org") {
-      throw new DashboardError(
-        `${row.name} is not published for everyone, so it cannot be everyone's default: publish it for everyone first.`,
-      );
-    }
-    await setSetting(db, "default_dashboard", row?.id ?? (salesCycle ? SALES_CYCLE : ""), viewer.id);
-    return { scope: "everyone", dashboardId: row?.id ?? (salesCycle ? SALES_CYCLE : BUILT_IN) };
-  }
-
-  const [before] = await db.select({ id: users.defaultDashboardId }).from(users).where(eq(users.id, viewer.id)).limit(1);
-  await db.update(users).set({ defaultDashboardId: row?.id ?? null }).where(eq(users.id, viewer.id));
-  await writeAudit(db, {
-    actorUserId: viewer.id,
-    action: "dashboard.default_set",
-    entityType: "user",
-    entityId: viewer.id,
-    before: { defaultDashboardId: before?.id ?? null },
-    after: { defaultDashboardId: row?.id ?? null },
-  });
-  return { scope: "me", dashboardId: (await defaultDashboardFor(db, viewer)) ?? BUILT_IN };
-}

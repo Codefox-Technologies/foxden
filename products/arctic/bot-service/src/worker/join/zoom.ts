@@ -15,21 +15,11 @@ import { sameMicrosoftIdentity, seedMicrosoftSession } from "../../microsoftSess
 import { BOT_NAME } from "../../brand.js";
 
 /**
- * Zoom web-client join. Selector maintenance lives here (RUNBOOK §5).
- *
- * Two things make Zoom structurally unlike Meet and Teams, and both are why
- * this file is shaped the way it is:
- *
- * 1. **The client can live in an iframe.** A `/wc/join/` URL renders in the
- *    top frame, but the launcher path (`/j/` → "Join from Your Browser")
- *    mounts the client inside `#webclient`. Every read and click below goes
- *    through `zoomFrame`, which resolves whichever of the two is live on this
- *    page, so one code path serves both.
- * 2. **Being admitted is not being connected to the audio.** Zoom's browser
- *    client joins the meeting silent until something answers its "Join Audio
- *    by Computer" prompt: the tab plays nothing, the PulseAudio sink records
- *    silence, and the call produces a perfectly successful EMPTY transcript.
- *    `connectZoomAudio` is therefore part of the join, not a nicety.
+ * Two things differ from Meet and Teams:
+ * 1. The client may be in the `#webclient` iframe or the top frame, so every read and click goes through
+ * `zoomFrame`.
+ * 2. Being admitted does not connect the audio: until "Join Audio by Computer" is answered the tab is silent and
+ * the transcript is empty. So `connectZoomAudio` is part of the join.
  */
 
 const NAME_INPUT_SELECTOR =
@@ -146,16 +136,12 @@ const TRANSIENT_PHRASES = [
 const END_SCREEN_SELECTOR = '[class*="meeting-end"], #error-for-meeting, [class*="leave-meeting-container"]';
 
 const JOIN_TIMEOUT_MS = 10 * 60_000;
-/** How long Zoom may take to auto-fill an embedded `pwd` before we give up. */
+/** Zoom fills an embedded `pwd` by itself after a moment. */
 const PASSCODE_GRACE_MS = 20_000;
-/** The branded tile is worth a bounded wait, never a failed join (cf. Teams). */
+/** A bounded wait, never a failed join. */
 const ZOOM_CAMERA_GRACE_MS = 15_000;
 
-/**
- * Contract-stable user-facing causes. Zoom joins as a guest with a typed name,
- * so — exactly as on Teams — none of these may contain the phrases that make
- * MeetingView offer the Google-account remedy on a Meet failure.
- */
+/** None may contain the phrases that make MeetingView offer the Google-account fix. */
 export const ZOOM_DENIED_CAUSE =
   "The host denied the notetaker's request to join from the Zoom waiting room. " +
   "Try again and ask the host to admit it: Zoom lists it under Participants → Waiting Room.";
@@ -166,11 +152,7 @@ export const ZOOM_REGISTRATION_CAUSE =
   "This Zoom meeting requires registration, which the notetaker cannot complete. " +
   "Ask the host for a direct join link, or register the notetaker and paste the " +
   "personal join link it is emailed.";
-/**
- * The two passcode causes and the sign-in cause below lead with a fixed clause
- * the app matches on (`lib/meeting-connection-ui.ts`) to offer a passcode box or
- * the host-setting explanation — keep those openings stable.
- */
+/** The app matches these openings (`lib/meeting-connection-ui.ts`): keep them. */
 export const ZOOM_PASSCODE_CAUSE =
   "Zoom asked for a meeting passcode the link did not carry. Enter the passcode in " +
   "the app and try again, or paste the full invite link: the one containing `?pwd=`.";
@@ -179,18 +161,18 @@ export const ZOOM_PASSCODE_WRONG_CAUSE =
   "the app and try again.";
 export const ZOOM_WEB_AUTH_CAUSE =
   `Zoom sent the notetaker to its sign-in page: this meeting only lets signed-in Zoom users ` +
-  "join from a browser. Sign the bot into Zoom on the app's Connect page, or ask the host " +
+  "join from a browser. Sign the bot into Zoom in the app's Settings, Notetaker, or ask the host " +
   "to turn off \"Only authenticated meeting participants and webinar attendees can join\".";
-/** Same opening as above: the app matches it (isZoomSignInRequired). */
+/** The app matches this opening (isZoomSignInRequired). */
 export const ZOOM_SESSION_EXPIRED_CAUSE =
   `Zoom sent the notetaker to its sign-in page although its Zoom account is connected: the ` +
   "session expired, or the host only admits its own domain. Sign the bot into Zoom again " +
-  "on the app's Connect page, then try again.";
-/** Same opening as above: the app matches it (isZoomSignInRequired). */
+  "in the app's Settings, Notetaker, then try again.";
+/** The app matches this opening (isZoomSignInRequired). */
 export const ZOOM_SIGNIN_FAILED_CAUSE =
   `Zoom sent the notetaker to its sign-in page and the configured Zoom account could not ` +
   "sign in: a wrong email or password, an SSO account, or Zoom asked for a verification " +
-  "code. Check the bot's Zoom sign-in on the Connect page.";
+  "code. Check the bot's Zoom sign-in in Settings, Notetaker.";
 export const ZOOM_BAD_LINK_CAUSE =
   "Zoom rejected the meeting link. Double-check the full current join link, including " +
   "its query parameters.";
@@ -211,23 +193,6 @@ export const ZOOM_SERVER_CAUSE =
   "Zoom returned a server error while opening the meeting. Try joining again; if it " +
   "persists, check Zoom's service status.";
 
-export const ZOOM_JOIN_FAILURE_REASONS = [
-  ZOOM_DENIED_CAUSE,
-  ZOOM_SIGNIN_CAUSE,
-  ZOOM_REGISTRATION_CAUSE,
-  ZOOM_PASSCODE_CAUSE,
-  ZOOM_PASSCODE_WRONG_CAUSE,
-  ZOOM_WEB_AUTH_CAUSE,
-  ZOOM_SESSION_EXPIRED_CAUSE,
-  ZOOM_SIGNIN_FAILED_CAUSE,
-  ZOOM_BAD_LINK_CAUSE,
-  ZOOM_ENDED_CAUSE,
-  ZOOM_WEB_CLIENT_CAUSE,
-  ZOOM_WAITING_ROOM_TIMEOUT_CAUSE,
-  ZOOM_PREJOIN_TIMEOUT_CAUSE,
-  ZOOM_SERVER_CAUSE,
-] as const;
-
 interface ZoomPageSignalsConfig {
   waitingRoomPhrases: string[];
   waitingForHostPhrases: string[];
@@ -241,7 +206,7 @@ interface ZoomPageSignalsConfig {
   transientPhrases: string[];
 }
 
-export type ZoomTerminalKind =
+type ZoomTerminalKind =
   | "denied"
   | "signin"
   | "registration"
@@ -250,7 +215,7 @@ export type ZoomTerminalKind =
   | "ended"
   | "web_client";
 
-export interface ZoomPageSignals {
+interface ZoomPageSignals {
   waitingRoom: boolean;
   waitingForHost: boolean;
   transient: boolean;
@@ -271,14 +236,10 @@ const PAGE_SIGNALS_CONFIG: ZoomPageSignalsConfig = {
 };
 
 /**
- * Closure-free body classifier evaluated once per join tick.
- *
- * Terminal causes are ordered by how specific the sentence is, not by severity:
- * a waiting-room screen that then says "removed by the host" is a denial, and a
- * passcode prompt is only terminal once Zoom says the passcode was WRONG (an
- * empty prompt is handled by the join loop, which still has a `pwd` to spend).
+ * Runs in the page. Ordered by how specific the sentence is: a waiting room that says "removed by the host" is
+ * a denial, and a passcode prompt is terminal only once Zoom says the passcode was wrong.
  */
-export function readZoomPageSignals(cfg: ZoomPageSignalsConfig): ZoomPageSignals {
+function readZoomPageSignals(cfg: ZoomPageSignalsConfig): ZoomPageSignals {
   const text = document.body?.innerText || document.body?.textContent || "";
   const lower = text.toLowerCase();
   const match = (phrases: string[]): string | null => {
@@ -337,18 +298,9 @@ async function zoomPageSignals(page: Page): Promise<ZoomPageSignals> {
 }
 
 /**
- * The frame the Zoom client is actually in.
- *
- * The launcher path mounts it inside `#webclient`; a direct `/wc/join/` URL
- * renders in the top frame. Resolved per call rather than cached: Zoom
- * navigates the client frame mid-join (pre-join → meeting), which detaches the
- * frame object a cache would still be holding.
- *
- * Only a frame whose PATH is the web client counts. The in-meeting client
- * (app.zoom.us/wc/<id>/join, top frame) embeds Zoom's whiteboard dashboard as
- * an iframe on app.zoom.us/wb/embed/..., and matching any zoom.us frame
- * handed every in-call read (speaker, roster, chat) that empty iframe: every
- * Zoom transcript line read "Speaker" and the participant list stayed empty.
+ * Resolved on every call: Zoom replaces the frame mid-join. Only a frame whose path is the web client counts,
+ * because the in-meeting client also embeds a whiteboard iframe from zoom.us, and reading that gives no
+ * speakers and no roster.
  */
 export function zoomFrame(page: Page): Frame {
   const main = page.mainFrame();
@@ -367,14 +319,13 @@ export function zoomFrame(page: Page): Frame {
       if (isClientPath(frame.url() || "")) return frame;
     }
   } catch {
-    /* a page mid-navigation answers with the main frame */
+    /* A page mid-navigation answers with the main frame. */
   }
   return main;
 }
 
 const zoomBotNames = new WeakMap<Page, string>();
 const zoomRosters = new WeakMap<Page, Set<string>>();
-/** Pages whose profile carries the bot's Zoom account (see real.ts). */
 const zoomSignedInPages = new WeakSet<Page>();
 
 export function markZoomSignedIn(page: Page): void {
@@ -407,30 +358,24 @@ export const zoom: JoinModule = {
     let transientLogged = false;
     let passcodePendingSince = 0;
     let signInAttempted = false;
-    // Signed in by THIS join with the configured account, as opposed to a
-    // Connect session in the profile: a sign-in wall after it is the
-    // configured account's failure, so the cause points at Settings → Install.
+    // Signed in by this join, so a sign-in wall after it is the configured account's failure and the cause points
+    // at Settings.
     let signedInWithCredentials = false;
-    // The address to sign in with: the configured one, else the one the Zoom
-    // account was connected with.
+    // The configured address, else the one the account was connected with.
     const zoomEmail = (): string => config.zoomEmail || connectedEmail("zoom") || "";
     const canSignIn = (): boolean => {
       if (signInAttempted) return false;
       const email = zoomEmail();
       if (!email) return false;
       if (config.zoomPassword && !zoomCredentialsRefused(email, config.zoomPassword)) return true;
-      // A Zoom account that signs in with Microsoft needs no Zoom password
-      // when the Teams account is the same address: it borrows that
-      // Microsoft sign-in below.
+      // It borrows the Teams account's Microsoft sign-in below, so it needs no Zoom password.
       return sameMicrosoftIdentity(email);
     };
-    /** Sign in once with the configured account, then open the meeting again. False when aborted. */
+    /** Once. False when aborted. */
     const signInAndReopen = async (): Promise<boolean> => {
       signInAttempted = true;
       const email = zoomEmail();
-      // Same address only: lend this join's browser the Teams account's
-      // Microsoft sign-in before Zoom sends it to Microsoft, so the hop
-      // answers itself (microsoftSession.ts).
+      // Same address only (microsoftSession.ts).
       if (sameMicrosoftIdentity(email)) await seedMicrosoftSession(page.context(), email);
       const signedIn = await signInToZoom(page, email, config.zoomPassword || "", signal, {
         confirmSession: () => contextHasZoomSession(page.context()),
@@ -458,11 +403,8 @@ export const zoom: JoinModule = {
       const frame = zoomFrame(page);
       const signals = await zoomPageSignals(page);
 
-      // Admission is structural: Zoom's waiting room renders none of the
-      // in-call footer, so a footer sighting that is not contradicted by a
-      // waiting-room sentence is the real thing. The pre-join controls are a
-      // hard negative — Zoom keeps the client's shell mounted around them, and
-      // some of the footer container ids exist on that screen too.
+      // The waiting room has none of the in-call footer, so a footer means admitted, unless a waiting-room sentence
+      // says otherwise. Pre-join controls always mean not in: some footer ids exist on that screen too.
       const prejoinVisible =
         (await isVisible(frame, NAME_INPUT_SELECTOR, 250)) ||
         (await isVisible(frame, PASSCODE_INPUT_SELECTOR, 250));
@@ -476,11 +418,8 @@ export const zoom: JoinModule = {
         return;
       }
 
-      // The account's "only authenticated participants" setting does not render
-      // a sentence in the client — it navigates the whole tab to Zoom's sign-in
-      // page, where the loop would otherwise sit out the full join deadline.
-      // With the bot's Zoom email and password configured, sign in once and
-      // open the meeting again; without them, or on a second visit, fail fast.
+      // For "only authenticated participants" Zoom sends the tab to its sign-in page. Sign in once when an account
+      // is configured; otherwise, or on a second visit, fail fast.
       if (isZoomSignInRedirect(page.url())) {
         if (canSignIn()) {
           console.log("[zoom] Zoom asked the notetaker to sign in; signing in with the configured Zoom account");
@@ -489,10 +428,8 @@ export const zoom: JoinModule = {
         }
         throw new Error(signInWallCause());
       }
-      // The same wall drawn inside the client instead ("authorized attendees
-      // only"): there is no form on this page, so go to Zoom's own sign-in
-      // page and take the same one attempt. A wall that stays after it is the
-      // host admitting only its own domain, which no account of ours passes.
+      // The same wall drawn inside the client: go to Zoom's sign-in page for the same one attempt. If it stays, the
+      // host admits only its own domain.
       if (signals.terminal?.kind === "signin" && canSignIn()) {
         console.log("[zoom] Zoom only admits signed-in attendees; signing in with the configured Zoom account");
         await page.goto(ZOOM_SIGNIN_URL, { waitUntil: "domcontentloaded", timeout: 60_000 });
@@ -517,21 +454,16 @@ export const zoom: JoinModule = {
           nameReady =
             (await nameInput.inputValue().catch(() => "")).trim() === spec.botName;
         }
-        // A passcode field Zoom has not filled from the link's `pwd` is a join
-        // this bot cannot complete — but only after a grace period, because the
-        // field renders before the auto-fill lands.
-        // A passcode the user typed into Arctic is the numeric one from the
-        // invite — what this field wants, unlike the link's encoded `pwd`.
+        // Only after a grace period: the field shows before Zoom fills in the link's `pwd`. A passcode typed into
+        // Arctic is the numeric one this field wants, unlike `pwd`.
         let passcodeState = await readZoomPasscodeState(frame);
         if (passcodeState === "empty" && spec.passcode) {
           await frame.locator(PASSCODE_INPUT_SELECTOR).first().fill(spec.passcode).catch(() => {});
           passcodeState = await readZoomPasscodeState(frame);
         }
 
-        // Signed in, Zoom names the bot from its account and may not draw (or
-        // may lock) the name field — the rename above is best-effort, not a gate.
-        // The same holds on the passcode step Zoom shows after the first Join:
-        // it asks for the passcode alone, with no name field to fill.
+        // Signed in, Zoom names the bot from its account and may not draw the name field, so the rename is best
+        // effort. The passcode step has no name field either.
         if (zoomSignedInPages.has(page) || zoomPasscodeStep(nameVisible, passcodeState)) {
           nameReady = true;
         }
@@ -550,9 +482,8 @@ export const zoom: JoinModule = {
           (await joinButton.isVisible({ timeout: 300 }).catch(() => false)) &&
           (await joinButton.isEnabled().catch(() => false));
         if (ready) {
-          // Pre-join device state is best-effort on Zoom — the /wc/join screen
-          // often has no device controls at all — so it never gates the click.
-          // `settleIntoCall` is what actually guarantees the microphone is off.
+          // Never gates the click: this screen often has no device controls. `settleIntoCall` is what makes sure the
+          // microphone is off.
           await driveZoomPreviewDevices(page);
           const clicked = await joinButton
             .click({ timeout: 3_000 })
@@ -565,17 +496,13 @@ export const zoom: JoinModule = {
         }
       }
 
-      // Both "the host hasn't started it" and "you're in the waiting room" are
-      // the same thing to the app: admitted by a human, not by us.
       if (!waitingSignaled && (signals.waitingRoom || signals.waitingForHost)) {
         waitingSignaled = true;
         await onProgress?.("waiting_admission");
       }
 
-      // Zoom can bounce a failed join back to the pre-join screen, and a meeting
-      // whose link carried no `pwd` answers the first Join with a passcode
-      // screen of its own. Re-arm the click (the progress signal stays
-      // one-shot) when either field is showing, or the passcode is never typed.
+      // Zoom can return to the pre-join screen, or answer the first Join with a passcode screen. Allow another click
+      // then, or the passcode is never typed. Notify only once.
       if (
         joinClicked &&
         !signals.waitingRoom &&
@@ -614,8 +541,7 @@ export const zoom: JoinModule = {
       if (await isVisible(frame, CAPTIONS_REGION_SELECTOR, 250)) return;
       await wakeToolbar(page);
 
-      // Newer builds put a Captions button straight on the footer; older ones
-      // hide it behind More. Try both, cheapest first.
+      // On the footer in newer builds, behind More in older ones.
       await clickIfPresent(frame, CAPTIONS_BUTTON_SELECTOR, 600);
       if (await waitForZoomCaptions(frame, 2_000)) return;
 
@@ -632,8 +558,7 @@ export const zoom: JoinModule = {
           break;
         }
       }
-      // The captions submenu asks the host to start transcription; as a guest
-      // the bot can only switch on the subtitles it is already being sent.
+      // As a guest the bot can only turn on subtitles it is already sent.
       for (const label of [
         /show subtitle/i,
         /enable auto.?transcription/i,
@@ -647,7 +572,7 @@ export const zoom: JoinModule = {
       }
       await waitForZoomCaptions(frame, 3_000);
     } catch {
-      /* best-effort; speaking tiles remain the fallback */
+      /* Speaking tiles remain the fallback. */
     } finally {
       await page.keyboard.press("Escape").catch(() => {});
     }
@@ -674,7 +599,6 @@ export const zoom: JoinModule = {
     const frame = zoomFrame(page);
     const left = await clickIfPresent(frame, LEAVE_SELECTOR, 3_000);
     if (!left) return;
-    // Zoom's leave button opens a small menu whose entry says "Leave Meeting".
     await clickIfPresent(
       frame,
       '[class*="leave-meeting-options__btn"], button:has-text("Leave Meeting"), ' +
@@ -685,8 +609,7 @@ export const zoom: JoinModule = {
 
   async callEnded(page: Page): Promise<boolean> {
     if (page.isClosed()) return true;
-    // Zoom sends a finished attendee to its post-attendee page, which carries
-    // no meeting UI at all — the strongest end signal there is.
+    // The post-attendee page: the strongest sign the call is over.
     if (/\/postattendee\b|\/wc\/leave\b|\/leave\b/.test(page.url())) return true;
     return zoomFrame(page)
       .evaluate<boolean>(zoomEndStateEvaluationSource())
@@ -705,8 +628,7 @@ export const zoom: JoinModule = {
       const text = body.text.trim();
       if (!text || state.seen.has(body.id)) continue;
       state.seen.add(body.id);
-      // Zoom echoes the bot's own messages into the same list. Dropping them by
-      // text is what stops the command loop answering itself in a loop.
+      // Zoom shows the bot's own messages in the list; without this it would answer itself.
       if (state.sentByBot.has(text)) continue;
       const sender = attributeZoomSender(body.sender, botName, roster);
       if (sender === null) continue;
@@ -733,9 +655,7 @@ export const zoom: JoinModule = {
       const trimmed = line.trim();
       if (trimmed) state.sentByBot.add(trimmed);
     }
-    // Zoom's composer sends on Enter and newlines on Shift+Enter, so a
-    // multi-line message has to be typed line by line or it arrives as several
-    // messages — with the greeting's help text split across them.
+    // Enter sends, so a message of several lines needs Shift+Enter between them.
     for (let i = 0; i < lines.length; i += 1) {
       try {
         await page.keyboard.type(lines[i], { delay: 10 });
@@ -785,15 +705,7 @@ function causeFor(kind: ZoomTerminalKind): string {
   }
 }
 
-/**
- * Everything between "Zoom drew the footer" and "this call can actually be
- * recorded": connect the computer audio, clear the consent modal, prove the
- * microphone is off, and put the branded tile up when one is available.
- *
- * None of it throws. The bot is IN the meeting by this point, and a call that
- * transcribes without a branded tile is worth far more than a join failed over
- * a selector.
- */
+/** Never throws: the bot is in the meeting, and a call without a branded tile beats a failed join. */
 async function settleIntoCall(page: Page, signal?: AbortSignal): Promise<void> {
   await connectZoomAudio(page);
   await dismissZoomInterstitials(page);
@@ -809,14 +721,10 @@ async function settleIntoCall(page: Page, signal?: AbortSignal): Promise<void> {
 }
 
 /**
- * Answer Zoom's "Join Audio by Computer" prompt.
- *
- * This is the silent-transcript trap: without it the tab is connected to the
- * meeting but not to its audio, so the capture sink records a perfectly valid
- * file of nothing at all and every downstream check passes. Retried, because
- * the modal mounts a beat after admission.
+ * Without this the tab is in the meeting but not on its audio, and the bot records silence while every check
+ * passes. Retried, because the prompt mounts a moment after admission.
  */
-export async function connectZoomAudio(
+async function connectZoomAudio(
   page: Page,
   attempts = 6,
   gapMs = 1_000,
@@ -827,8 +735,7 @@ export async function connectZoomAudio(
       console.log("[zoom] joined computer audio");
       return true;
     }
-    // The prompt is absent once audio is connected — which is also true when
-    // Zoom connected it for us, so a visible mute control is success too.
+    // No prompt once audio is connected, so a visible mute control is success too.
     if (await isVisible(frame, MIC_BUTTON_SELECTOR, 250)) return true;
     if (attempt < attempts - 1) await sleep(gapMs);
   }
@@ -841,8 +748,8 @@ export async function connectZoomAudio(
 
 type ZoomMicState = "muted" | "unmuted" | "absent";
 
-/** Zoom labels the button by the ACTION, so "Unmute" means it is muted now. */
-export function readZoomMicStateFromLabel(label: string | null): ZoomMicState {
+/** Zoom labels the button by its action: "Unmute" means it is muted now. */
+function readZoomMicStateFromLabel(label: string | null): ZoomMicState {
   const value = (label || "").toLowerCase();
   if (!value) return "absent";
   if (value.includes("unmute")) return "muted";
@@ -861,15 +768,10 @@ async function zoomMicState(page: Page): Promise<ZoomMicState> {
 }
 
 /**
- * Make sure the bot is muted, and say whether that is CONFIRMED.
- *
- * A notetaker that joins unmuted feeds the room's own audio back into the call.
- * Unlike Teams this is enforced after admission rather than before the join
- * click: Zoom's `/wc/join` screen frequently ships no device controls at all,
- * and failing closed on a control that is legitimately absent would refuse
- * every join on those builds.
+ * An unmuted notetaker feeds the room's audio back into the call. Checked after admission, not before the
+ * join: the join screen often has no device controls, and failing closed there would refuse every join.
  */
-export async function ensureZoomMuted(page: Page, attempts = 3): Promise<boolean> {
+async function ensureZoomMuted(page: Page, attempts = 3): Promise<boolean> {
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     const state = await zoomMicState(page);
     if (state === "muted") return true;
@@ -889,14 +791,10 @@ export async function ensureZoomMuted(page: Page, attempts = 3): Promise<boolean
 }
 
 /**
- * Put the branded tile up, and never a real camera.
- *
- * The safety rule is the one Meet and Teams already hold: the camera goes on
- * only when the page-level `getUserMedia` patch verifies it is serving the
- * canvas. Without that, an enabled camera would publish whatever device the
- * host box has, so the bot stays dark.
+ * On only when the page's virtual camera is verified live: otherwise it would publish whatever camera the box
+ * has.
  */
-export async function driveZoomCamera(
+async function driveZoomCamera(
   page: Page,
   graceMs: number = ZOOM_CAMERA_GRACE_MS,
 ): Promise<boolean> {
@@ -911,7 +809,7 @@ export async function driveZoomCamera(
     const button = frame.locator(CAMERA_BUTTON_SELECTOR).first();
     if (await button.isVisible({ timeout: 300 }).catch(() => false)) {
       const label = ((await button.getAttribute("aria-label").catch(() => null)) || "").toLowerCase();
-      // Same action-labelled control as the microphone: "Stop Video" is on.
+      // Labelled by its action: "Stop Video" means it is on.
       if (label.includes("stop video")) return true;
       await button.click({ timeout: 1_000 }).catch(() => {});
     }
@@ -924,7 +822,7 @@ export async function driveZoomCamera(
   return false;
 }
 
-/** Pre-join device controls, where this build has any. Never gates the join. */
+/** Never gates the join. */
 async function driveZoomPreviewDevices(page: Page): Promise<void> {
   const frame = zoomFrame(page);
   const mic = frame.locator('#preview-audio-control-button, [class*="preview-audio-control"] button').first();
@@ -936,7 +834,7 @@ async function driveZoomPreviewDevices(page: Page): Promise<void> {
   }
 }
 
-export type ZoomPasscodeState = "absent" | "empty" | "filled";
+type ZoomPasscodeState = "absent" | "empty" | "filled";
 
 async function readZoomPasscodeState(frame: Frame): Promise<ZoomPasscodeState> {
   const input = frame.locator(PASSCODE_INPUT_SELECTOR).first();
@@ -946,25 +844,18 @@ async function readZoomPasscodeState(frame: Frame): Promise<ZoomPasscodeState> {
 }
 
 /**
- * Whether the pre-join screen is Zoom's passcode step: the passcode field is
- * up and the name field is not. Zoom draws it after the first Join click when
- * the link carried no `pwd`, and it has no name to fill, so the name gate must
- * not hold the second click back.
+ * The passcode field is up and the name field is not. There is no name to fill, so the name gate must not hold
+ * the second click back.
  */
-export function zoomPasscodeStep(nameVisible: boolean, passcode: ZoomPasscodeState): boolean {
+function zoomPasscodeStep(nameVisible: boolean, passcode: ZoomPasscodeState): boolean {
   return !nameVisible && passcode !== "absent";
 }
 
 /**
- * How long an empty passcode field is given before the join is refused, as a
- * decision over the join loop's clock (cf. `teamsCameraWait`).
- *
- * `pendingSince` is anchored once and never re-armed, so a field that flickers
- * cannot push the refusal out to the ten-minute deadline — at which point the
- * user would get the generic timeout instead of the passcode sentence that
- * tells them exactly which link to paste.
+ * `pendingSince` is set once and never again, so a flickering field cannot delay the refusal until the
+ * deadline, where the person would get a timeout instead of the passcode message.
  */
-export function zoomPasscodeWait(
+function zoomPasscodeWait(
   passcodeMissing: boolean,
   pendingSince: number,
   now: number,
@@ -976,8 +867,7 @@ export function zoomPasscodeWait(
   return { pendingSince: since, hold: !expired, giveUp: expired };
 }
 
-/** Whether the tab was navigated to Zoom's account sign-in page. */
-/** Zoom's own sign-in page, the one place the configured credentials are typed. */
+/** The only page the configured credentials are typed on. */
 const ZOOM_SIGNIN_URL = "https://zoom.us/signin";
 
 export function isZoomSignInRedirect(value: string): boolean {
@@ -997,12 +887,10 @@ interface ZoomEndStateConfig {
   phrases: string[];
 }
 
-/** Closure-free, deliberately narrow post-call reader. */
-export function readZoomEndState(cfg: ZoomEndStateConfig): boolean {
+/** Runs in the page. Narrow on purpose. */
+function readZoomEndState(cfg: ZoomEndStateConfig): boolean {
   if (document.querySelector(cfg.selector)) return true;
-  // "The meeting has ended" is also a sentence people type in chat, and the
-  // caption strip repeats whatever was said. Text is terminal only once every
-  // strong in-call marker is gone.
+  // "The meeting has ended" can be said in chat or captions, so text counts only once no in-call marker is left.
   if (document.querySelector(cfg.inCallSelector)) return false;
   const text = document.body?.innerText || document.body?.textContent || "";
   const lower = text.toLowerCase();
@@ -1018,9 +906,7 @@ function zoomEndStateEvaluationSource(): string {
 }
 
 async function readZoomSpeakerObservation(page: Page): Promise<SpeakerRead | null> {
-  // The bot's own tile fills the active-speaker frame while it is alone or
-  // just admitted; naming it keeps those lines off the bot. The noted roster
-  // feeds the roster-caption step, which speaker view's single tile starves.
+  // The bot's own tile fills the speaker frame while it is alone, so name it, to keep lines off the bot.
   const source = zoomSpeakerEvaluationSource(ZOOM_SPEAKER_SELECTORS, {
     selfName: zoomBotNames.get(page) || BOT_NAME,
     rosterNames: Array.from(zoomRosters.get(page) ?? []),
@@ -1039,7 +925,7 @@ async function waitForZoomCaptions(frame: Frame, timeout: number): Promise<boole
     .catch(() => false);
 }
 
-export function parseZoomParticipantCount(text: string | null): number | null {
+function parseZoomParticipantCount(text: string | null): number | null {
   const value = (text || "").trim();
   if (!value) return null;
   if (/^\d+$/.test(value)) {
@@ -1070,8 +956,8 @@ const ZOOM_PARTICIPANT_SELECTORS: ZoomParticipantSelectors = {
   tileName: ZOOM_SPEAKER_SELECTORS.tileName,
 };
 
-/** Closure-free roster/stage union. Names as the UI renders them. */
-export function readZoomParticipantNames(cfg: ZoomParticipantSelectors): string[] {
+/** Runs in the page: no closures. */
+function readZoomParticipantNames(cfg: ZoomParticipantSelectors): string[] {
   const output: string[] = [];
   const push = (value: string | null | undefined): void => {
     const name = (value || "").replace(/\s+/g, " ").trim();
@@ -1091,17 +977,12 @@ export function readZoomParticipantNames(cfg: ZoomParticipantSelectors): string[
   return output;
 }
 
-export function zoomParticipantNamesEvaluationSource(): string {
+function zoomParticipantNamesEvaluationSource(): string {
   return serializedPageCall(readZoomParticipantNames, ZOOM_PARTICIPANT_SELECTORS);
 }
 
-/**
- * Zoom decorates roster names with the viewer's relationship to them — "(Host)",
- * "(Me)", "(Guest)" — and those are UI labels, not part of anybody's name. The
- * app reconciles these against the calendar invitee list, where nobody is
- * called "Ada Lovelace (Host)".
- */
-export function stripZoomRosterDecorations(value: string): string {
+/** "(Host)", "(Me)", "(Guest)" are Zoom's labels, not part of a name, and invitees are matched by name. */
+function stripZoomRosterDecorations(value: string): string {
   return value
     .replace(/\s*\((?:host|co-host|me|guest|external|unverified|you)\)\s*$/gi, "")
     .replace(/\s+/g, " ")
@@ -1109,7 +990,7 @@ export function stripZoomRosterDecorations(value: string): string {
 }
 
 function comparableName(value: string): string {
-  // At most 256 characters: the pattern below is quadratic on a long name.
+  // At most 256 characters: the pattern below is quadratic.
   return value
     .slice(0, 256)
     .toLowerCase()
@@ -1141,8 +1022,7 @@ async function enumerateZoomParticipants(page: Page): Promise<string[]> {
       .evaluate<string[]>(zoomParticipantNamesEvaluationSource())
       .catch(() => [] as string[]);
 
-    // Leave the panel as we found it: an open participants panel narrows the
-    // video stage, and the stage is what the call's own recording captures.
+    // Leave the panel as it was: open, it narrows the stage, which is what a recording shows.
     if (openedByUs) {
       const closed = await button
         .click({ timeout: 1_000 })
@@ -1202,9 +1082,7 @@ async function openZoomChatPanel(page: Page): Promise<OpenChatResult> {
   const toggle = frame.locator(CHAT_BUTTON_SELECTOR).first();
   let clicked = false;
   if (await toggle.isVisible({ timeout: 800 }).catch(() => false)) {
-    // The button is labelled by what clicking it DOES ("close the chat panel"
-    // when it is open), so a blind click can close a panel whose composer is
-    // merely slow to render.
+    // Labelled by its action, so a blind click could close a panel that is only slow to draw.
     const label = ((await toggle.getAttribute("aria-label").catch(() => null)) || "").toLowerCase();
     if (!label.includes("close the chat")) {
       clicked = await toggle
@@ -1219,9 +1097,7 @@ async function openZoomChatPanel(page: Page): Promise<OpenChatResult> {
     .catch(() => false);
   if (ready) return (await zoomChatDisabled(frame)) ? "disabled" : "opened";
 
-  // No composer. A visible message list now means the host has restricted chat
-  // to "no one" (Zoom renders the transcript of what was said before, with no
-  // input), rather than that the panel was never opened.
+  // A message list without a composer means the host turned chat off, not that the panel is closed.
   if (await isVisible(frame, CHAT_PANEL_SELECTOR, 500)) return "disabled";
 
   const state = chatStateFor(page);
@@ -1251,10 +1127,10 @@ interface ZoomChatSelectors {
   metadata: string;
 }
 
-export interface ZoomChatBody {
-  /** Stable DOM identity when Zoom exposes one; text fallback otherwise. */
+interface ZoomChatBody {
+  /** The page's own id when there is one, else the text. */
   id: string;
-  /** Display name of the sender, or "" when the row carried none. */
+  /** "" when the row had none. */
   sender: string;
   text: string;
 }
@@ -1271,13 +1147,10 @@ const ZOOM_CHAT_SELECTORS: ZoomChatSelectors = {
 };
 
 /**
- * Closure-free chat reader.
- *
- * Zoom groups consecutive messages from one person under a single sender
- * header, so a row with no sender node belongs to whoever sent the row above
- * it — carried forward in DOM order here rather than guessed at by the caller.
+ * Runs in the page. Zoom groups messages under one sender header, so a row without a sender belongs to the row
+ * above.
  */
-export function readZoomChatBodies(cfg: ZoomChatSelectors): ZoomChatBody[] {
+function readZoomChatBodies(cfg: ZoomChatSelectors): ZoomChatBody[] {
   const output: ZoomChatBody[] = [];
   let lastSender = "";
 
@@ -1289,14 +1162,13 @@ export function readZoomChatBodies(cfg: ZoomChatSelectors): ZoomChatBody[] {
   };
 
   for (const row of Array.from(document.querySelectorAll(cfg.rows))) {
-    // Prefer the innermost known row: Zoom nests a content node inside its
-    // message container, and reading both would double every message.
+    // The innermost row, or every message is read twice.
     if (row.querySelector(cfg.rows)) continue;
 
     const senderNode = row.querySelector(cfg.sender);
     let sender = (senderNode?.textContent || "").replace(/\s+/g, " ").trim();
     if (!sender) {
-      // Rows are also labelled "Ada Lovelace to Everyone:" for screen readers.
+      // Rows also carry the label "Ada Lovelace to Everyone:".
       const label = row.getAttribute("aria-label") || "";
       const said = label.match(/^(?:from\s+)?(.+?)\s+(?:to|says|said)\b/i);
       if (said) sender = said[1].replace(/\s+/g, " ").trim();
@@ -1322,7 +1194,7 @@ export function readZoomChatBodies(cfg: ZoomChatSelectors): ZoomChatBody[] {
   return output;
 }
 
-export function zoomChatBodiesEvaluationSource(): string {
+function zoomChatBodiesEvaluationSource(): string {
   return serializedPageCall(readZoomChatBodies, ZOOM_CHAT_SELECTORS);
 }
 
@@ -1333,14 +1205,10 @@ async function readZoomChatBodiesFromPage(page: Page): Promise<ZoomChatBody[]> {
 }
 
 /**
- * Who a chat line is from, or null when the line is the bot's own.
- *
- * The roster is advisory (`noteRoster`): a name it has seen is reported
- * verbatim, an unknown name is still reported — people join after the last
- * scrape — and only a line Zoom attributes to this bot is dropped, because
- * answering our own greeting is how a command loop starts talking to itself.
+ * Null when the line is the bot's own, or it would answer itself. An unknown name is still reported: people
+ * join after the last scrape.
  */
-export function attributeZoomSender(
+function attributeZoomSender(
   sender: string,
   botName: string,
   roster?: ReadonlySet<string>,
@@ -1358,9 +1226,8 @@ export function attributeZoomSender(
 }
 
 /**
- * Everything Zoom puts between a link and its client: the cookie banner, the
- * app-launch nag, and the recording-consent modal a notetaker must answer to
- * stay in a recorded meeting.
+ * The cookie banner, the app prompt and the recording-consent modal, which must be answered to stay in a
+ * recorded meeting.
  */
 async function dismissZoomInterstitials(page: Page): Promise<void> {
   for (const [scope, selector] of interstitialSelectors(page)) {

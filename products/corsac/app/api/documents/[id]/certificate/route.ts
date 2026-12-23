@@ -3,14 +3,11 @@ import { extractMeta } from "@/lib/ceremony/http";
 import { db } from "@/lib/db/client";
 import { documentShareEmails } from "@/lib/documents/shares";
 import { getDocument } from "@/lib/documents/service";
-import { attachmentDisposition, recordAccess } from "@/lib/seal/verify";
+import { contentDisposition } from "@codefox/shared/files/serve";
+import { recordAccess } from "@/lib/seal/verify";
 import { getObject } from "@/lib/storage";
 
-/**
- * Dashboard download of the certificate of completion — session-guarded and
- * scoped to the document's owner (admins see all); tombstoned documents stay
- * hidden here.
- */
+/** Scoped by the document's access. Tombstoned documents stay hidden here. */
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const user = await requireApiUser();
   if (user instanceof Response) return user;
@@ -26,7 +23,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     headers: {
       "content-type": "application/pdf",
       "content-length": String(bytes.length),
-      "content-disposition": attachmentDisposition(`${doc.title} (certificate).pdf`),
+      "content-disposition": contentDisposition(`${doc.title} (certificate).pdf`),
       "cache-control": "private, no-store",
     },
   });

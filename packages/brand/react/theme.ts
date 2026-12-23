@@ -2,8 +2,7 @@ import { safeLocal } from "./storage.ts";
 import { readSuiteTheme, writeSuiteTheme } from "./suite-theme.ts";
 
 /**
- * The System/Light/Dark preference. Stores the preference, not the colour, so
- * "system" follows the OS live; one event keeps every control in step. The
+ * The System/Light/Dark preference. Stores the preference, not the colour, so "system" follows the OS live. The
  * pre-paint script stays each product's own: it must run before any module.
  */
 
@@ -11,22 +10,21 @@ export type ThemePref = "system" | "light" | "dark";
 export type ResolvedTheme = "light" | "dark";
 
 export type ThemeConfig = {
-  /** localStorage key — the same one the product's pre-paint script reads. */
+  /** localStorage key, the same one the product's pre-paint script reads. */
   key: string;
   event: string;
   /** Class on <html> per resolved theme; omit `light` when light is "no class". */
   classes: { dark: string; light?: string };
   /**
-   * Attributes on <html> while the page draws light, removed while it draws dark. Den canon v9 is
-   * light only, so a product with a dark theme passes `{ "data-den": "v9" }`: the attribute moves in
-   * the same frozen step as the class, so neither a toggle nor an OS switch animates either change.
-   * The product's pre-paint script sets it too, before first paint.
+   * Attributes on <html> while the page draws light, removed while it draws dark. Den canon v9 is light only, so a
+   * product with a dark theme passes `{ "data-den": "v9" }`. The product's pre-paint script must set it too, before
+   * first paint.
    */
   lightAttributes?: Record<string, string>;
   fallback?: ThemePref;
   /**
-   * Follow the person across the suite (`suite-theme.ts`): their last choice in any product wins over this
-   * product's stored one, and a choice made here is carried to the others. On unless a product says false.
+   * Follow the person across the suite (`suite-theme.ts`): their last choice in any product wins over this product's
+   * stored one. On unless a product says false.
    */
   shared?: boolean;
 };

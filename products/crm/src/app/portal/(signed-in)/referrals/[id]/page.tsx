@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { ArrowLeft, CalendarRange, Percent, ReceiptText, Wallet } from "lucide-react";
 import { Avatar } from "@brand/react/Avatar";
+import { ReaderTimeline } from "@brand/react/ReaderTimeline";
+import { ViewFrame, ViewPane, ViewSwitch } from "@brand/react/ViewSwitch";
 import { formatCentimes } from "@/common/money";
 import { Badge, Pager, cx, formatDate } from "@/components/ui";
 import { db } from "@/db/client";
@@ -20,7 +22,7 @@ export const metadata = { title: "Referral" };
 
 const PAYOUTS_PAGE = 12;
 
-/** What one currency's ledger comes to, kept apart from every other currency's. */
+/** One currency's ledger, kept apart from every other's. */
 interface CurrencyTotal {
   currency: string;
   paid: bigint;
@@ -29,11 +31,7 @@ interface CurrencyTotal {
   net: bigint;
 }
 
-/**
- * The payout lines, added up per currency and never across: we hold no
- * exchange rates, so a single total would be a number we invented and the
- * partner could hold us to.
- */
+/** Per currency and never across: we hold no exchange rates. */
 function totalsByCurrency(lines: PortalPayoutLine[]): CurrencyTotal[] {
   const byCurrency = new Map<string, CurrencyTotal>();
   for (const line of lines) {
@@ -48,15 +46,9 @@ function totalsByCurrency(lines: PortalPayoutLine[]): CurrencyTotal[] {
 }
 
 /**
- * One referral, in full (PRD P-6), laid out like the CRM's record pages: a
- * header card with the four-step journey at its foot, a strip of four numbers
- * (value, share, paid, window), then the payments and every dated step.
- *
- * The id in the URL is a second predicate, never the lookup: `getReferral`
- * resolves it inside a list already scoped to the session's partner, and every
- * follow-up read (terms, window, payouts) re-scopes to the same partner rather
- * than trusting the deal id this page just learned. Someone else's referral is a
- * 404, not a 403: a 403 confirms the record exists, which is itself the leak.
+ * The id in the URL is a second predicate, never the lookup: `getReferral` resolves it inside a list
+ * scoped to the session's partner, and every follow-up read re-scopes too. Someone else's referral is a
+ * 404, not a 403: a 403 confirms the record exists.
  */
 export default async function PortalReferralDetailPage({
   params,
@@ -66,8 +58,9 @@ export default async function PortalReferralDetailPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const session = await requirePartner();
-  const [t, { id }, sp, words] = await Promise.all([
+  const [t, tw, { id }, sp, words] = await Promise.all([
     getTranslations("portal"),
+    getTranslations("common.views"),
     params,
     searchParams,
     portalRungWords(db),
@@ -80,9 +73,8 @@ export default async function PortalReferralDetailPage({
     referral.dealId ? listPortalPayouts(db, session.partnerId, { dealId: referral.dealId }) : [],
     commissionTerms(db),
   ]);
-  // Derived from THIS deal's own revenue-start date rather than looked up in
-  // `listPortalWindows`, which excludes lost deals: a dead referral must not be
-  // told its commission is about to begin.
+  // From THIS deal's own revenue-start date, not `listPortalWindows`, which excludes lost deals: a dead
+  // referral must not be told its commission is about to begin.
   const window = terms ? portalWindow(terms.revenueStartedOn, commission.months, commission.days) : null;
   const ended = referral.stage === NOT_PROCEEDING;
   const position = rungIndex(referral.stage);
@@ -126,9 +118,6 @@ export default async function PortalReferralDetailPage({
               <Avatar name={title} size="xl" />
             </div>
             <div className="min-w-0 pb-0.5">
-              {/* On a phone the name keeps one line, the full name on hover, so the
-                  header is the height its outline is (Corwin): a company
-                  name that wrapped there pushed everything under it down. */}
               <div className="flex flex-wrap items-center gap-2 max-sm:flex-nowrap">
                 <h1 className="min-w-0 text-2xl font-semibold tracking-tight text-balance max-sm:truncate" title={title}>{title}</h1>
                 <Badge tone={statusTone} className="shrink-0">{statusWord}</Badge>
@@ -180,8 +169,8 @@ export default async function PortalReferralDetailPage({
             key: "share",
             icon: Percent,
             label: t("agreedShare"),
-            // Unconfirmed is a state, not 0%; and numeric(5,2) reads "5", not "5.00".
-            // A fixed amount per won deal reads as that amount (PART-12).
+            // Unconfirmed is a state, not 0%; and numeric(5,2) reads "5", not "5.00". A fixed amount per won deal
+            // reads as that amount.
             value: terms?.percentage.agreed
               ? "fixed" in terms.percentage
                 ? t("fixedPerWin", { amount: formatCentimes(terms.percentage.fixed.amountCentimes, terms.percentage.fixed.currency) })
@@ -201,11 +190,17 @@ export default async function PortalReferralDetailPage({
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-6">
-          <Section id="payments" title={t("payments")}>
+          <ViewFrame storageKey="fennec.referral-payments.view" defaultView="table">
+          <Section
+            id="payments"
+            title={t("payments")}
+            aside={payouts.length > 0 ? <ViewSwitch words={{ view: tw("view"), table: tw("table"), timeline: tw("timeline") }} /> : undefined}
+          >
             {payouts.length === 0 ? (
               <p className="px-5 py-4 text-sm text-muted-foreground">{t("noPayments")}</p>
             ) : (
               <>
+                <ViewPane view="table">
                 <ul className="divide-y divide-border">
                   {shownPayouts.map((line) => (
                     <li key={line.id} className="flex items-center justify-between gap-4 px-5 py-3">
@@ -223,6 +218,38 @@ export default async function PortalReferralDetailPage({
                     </li>
                   ))}
                 </ul>
+                </ViewPane>
+                <ViewPane view="timeline">
+                  {/* A paid-on is a plain date, so its days are read in UTC as the ledger's date is. */}
+                  <div className="px-5 py-4">
+                    <ReaderTimeline
+                      order="descending"
+                      groupBy="day"
+                      timeZone="UTC"
+                      timeFormat="date"
+                      aria-label={t("payments")}
+                      words={{ today: tw("today"), yesterday: tw("yesterday") }}
+                      events={shownPayouts.map((line) => ({
+                        key: line.id,
+                        at: line.paidOn,
+                        when: formatDate(line.paidOn),
+                        tone: line.clawback ? "danger" : "neutral",
+                        title: (
+                          <span className={cx("tabular-nums", line.clawback && "text-danger-700")}>
+                            {formatCentimes(line.amountCentimes, line.currency)}
+                          </span>
+                        ),
+                        children:
+                          line.clawback || line.reference ? (
+                            <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                              {line.clawback ? <Badge tone="warning">{t("clawback")}</Badge> : null}
+                              {line.reference}
+                            </span>
+                          ) : undefined,
+                      }))}
+                    />
+                  </div>
+                </ViewPane>
                 <dl className="space-y-1 border-t border-border bg-[var(--fx-surface-tint)] px-5 py-3">
                   {totals.map((row) => (
                     <div key={row.currency} className="flex items-baseline justify-between gap-4 text-sm">
@@ -247,6 +274,7 @@ export default async function PortalReferralDetailPage({
               </>
             )}
           </Section>
+          </ViewFrame>
           <Section title={t("howTitle")}>
             <p className="px-5 py-4 text-sm leading-relaxed text-muted-foreground">{t("termsNote", commission)}</p>
           </Section>
@@ -254,9 +282,10 @@ export default async function PortalReferralDetailPage({
 
         <div className="min-w-0">
           <Section title={t("everyStep")}>
-            {/* The nine rungs Fennec records, with the dates it has. Every rung at
-                or below the current one has been passed, dated or not: a blank
-                date is honest, a guessed one is not. */}
+            {/*
+             * Every rung at or below the current one has been passed, dated or not. A blank date is honest, a guessed
+             * one is not.
+             */}
             <ol className="px-5 py-3">
               {LADDER_RUNGS.map((rung, index) => {
                 // A rung we hold a date for was reached, ended referral or not.

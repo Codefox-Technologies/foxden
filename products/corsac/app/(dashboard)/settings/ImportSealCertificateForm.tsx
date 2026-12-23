@@ -8,7 +8,6 @@ import { importSealCertificateAction } from "./actions";
 import { formMessage } from "./form-message";
 import s from "./settings.module.css";
 
-/** Upload a PKCS#12 to become the seal identity. A refusal is said above the button. */
 export default function ImportSealCertificateForm() {
   return (
     <ActionForm
@@ -18,7 +17,6 @@ export default function ImportSealCertificateForm() {
       renderMessage={formMessage}
       footer={
         <FormActions className={s.actions}>
-          {/* Secondary: the instance's one primary is Save settings above; this is a rare act. */}
           <SubmitButton className="fx-btn" pendingLabel="Importing…">
             Import and rotate
           </SubmitButton>

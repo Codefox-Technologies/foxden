@@ -1,7 +1,7 @@
 // Demo only. Mounted into Admin's builder image as scripts/demo-seed.mjs and run with
-// `node --experimental-transform-types` after the migrations (see demo/compose.yml).
+// `node` after the migrations (see demo/compose.yml).
 //
-// Makes the demo's people in Codefox Admin, so that ONE MCP connection, the `codefox` gateway,
+// Makes the demo's people in Codefox Admin, so that ONE MCP connection, the `foxden` gateway,
 // reaches Fennec, Corsac, Pampas, Culpeo, Arctic, Library and Cape as an agent with its own name:
 //
 // - The demo person (Tamsin Reed, Larkmoor's sales lead, or DEMO_NAME; the address stays DEMO_EMAIL), who
@@ -36,7 +36,7 @@ const SHARED_SRC = new URL("../../../packages/shared/src/", import.meta.url);
 const HAS_EXTENSION = /\.(ts|mjs|cjs|js|json)$/;
 // The peers next.config.mjs pins to Admin's own copies: shared code must build its schemas with
 // Admin's zod, not the copy installed for packages/shared's own tests.
-const PINNED = /^(zod|next-auth|file-type|unpdf|mammoth)(\/|$)/;
+const PINNED = /^(zod|next-auth|file-type)(\/|$)/;
 
 function resolveSourceUrl(url) {
   const href = url.href;
@@ -83,15 +83,17 @@ const PRODUCTS = [
   { app: "recall", url: process.env.ARCTIC_DATABASE_URL },
   { app: "library", url: process.env.LIBRARY_DATABASE_URL },
   { app: "cape", url: process.env.CAPE_DATABASE_URL },
+  ...(process.env.GROWTH_DATABASE_URL ? [{ app: "growth", url: process.env.GROWTH_DATABASE_URL }] : []),
+  ...(process.env.SECHURA_DATABASE_URL ? [{ app: "sechura", url: process.env.SECHURA_DATABASE_URL, users: "principal" }] : []),
 ];
 
 /** The product's own id for the demo person. Each product seeds them as it starts, so wait for it. */
-async function productUserId({ app, url }) {
+async function productUserId({ app, url, users = "users" }) {
   if (!url) throw new Error(`no database URL for ${app}`);
   const product = postgres(url, { max: 1, onnotice: () => {} });
   try {
     for (let attempt = 0; attempt < 200; attempt += 1) {
-      const rows = await product`select id::text as id from users where lower(email) = ${email} limit 1`.catch(() => []);
+      const rows = await product`select id::text as id from ${product(users)} where lower(email) = ${email} limit 1`.catch(() => []);
       if (rows[0]) return rows[0].id;
       if (attempt === 0) console.log(`  waiting for ${app} to create ${email}...`);
       await new Promise((resolve) => setTimeout(resolve, 3000));
@@ -120,7 +122,7 @@ const AGENT_NAME = "Your agent";
 /** What an invitation outcome means for the seed: done, worth asking again (the app is still starting), or a fault. */
 function invitationVerdict(outcome) {
   if (outcome.status === "linked" || outcome.status === "already_linked") return "done";
-  // Until an app's web server answers, the loopback finds nothing to connect to (`unreachable`), and a
+  // Until an app's web server listens there is nothing to connect to (`unreachable`), and a
   // server still compiling a route can answer 404 (`not_supported`) or a 5xx.
   if (outcome.status === "unreachable" || outcome.status === "not_supported") return "retry";
   if (outcome.status === "failed" && /^HTTP 5\d\d$/.test(outcome.detail ?? "")) return "retry";
@@ -175,11 +177,11 @@ async function ensureAgent(person) {
 }
 
 /** A product's own id for someone, if it has made them yet: a colleague is linked when it has, never waited for. */
-async function productUserIdNow({ url }, address) {
+async function productUserIdNow({ url, users = "users" }, address) {
   if (!url) return null;
   const product = postgres(url, { max: 1, onnotice: () => {} });
   try {
-    const rows = await product`select id::text as id from users where lower(email) = ${address} limit 1`.catch(() => []);
+    const rows = await product`select id::text as id from ${product(users)} where lower(email) = ${address} limit 1`.catch(() => []);
     return rows[0]?.id ?? null;
   } finally {
     await product.end({ timeout: 5 });

@@ -7,24 +7,13 @@ import { releaseHostedNameWithSecret } from "@/modules/hosted-names/service";
 import { auditRouteRefusal, NO_STORE, notConfigured, rateLimited, refuse } from "../respond";
 
 /**
- * `DELETE /api/cli/hosted-names/<label>` with `Authorization: Bearer
- * <releaseSecret>` — give the name back (contract §4). `foxden cloud destroy`
- * calls it after the server is gone.
- *
- * A wrong secret and an unknown label are the same 401, so this is no oracle
- * for which names exist; the audit row says which it was. Already released
- * with the right secret is 200, so a client that lost the first answer can
- * retry. The secret is read from the header only — never a query string,
- * where it would land in nginx's access log.
+ * Gives a name back. A wrong secret and an unknown label are the same 401, so this is no oracle for which
+ * names exist; the audit row says which. Already released with the right secret is 200, so a client can retry.
+ * The secret is read from the header only: a query string lands in nginx's access log.
  */
 export const dynamic = "force-dynamic";
 
-/**
- * Per caller IP. Not in the contract's list for this route: every other
- * unauthenticated route here is limited, and without it each request is an
- * unbounded database read and audit write. One destroy releases one name, so
- * sixty an hour is never met by a real client.
- */
+/** Per caller IP: without it each request is an unbounded database read and audit write. */
 const limiter = rateLimiter({ limit: 60, windowMs: 60 * 60_000 });
 
 export async function DELETE(request: Request, context: { params: Promise<{ ref: string }> }) {

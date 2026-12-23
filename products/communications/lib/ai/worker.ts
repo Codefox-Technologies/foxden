@@ -7,7 +7,6 @@ import { agentQueryMessages, followUpParts, retrieveKnowledge, retrieveKnowledge
 import { bodyForModel } from "./withheld";
 import type { KnowledgeEvidence } from "@/lib/knowledge/types";
 import { dispatchAgentRun, supersedeAgentRun } from "./agent";
-import { recordSlack } from "@/lib/slack/record";
 import { knowledgeLanguage } from "./config";
 import { buildPrompt, type ContextMessage, type ReplyPolicy } from "./prompts";
 import { parseQueries, plausiblyOtherLanguage, REWRITE_TIMEOUT_MS, rewriteRequest, type QueryRewrite } from "./query-rewrite";
@@ -29,11 +28,7 @@ function failureCode(error: unknown): string {
   return SAFE_CODE.test(error.message) ? error.message : SAFE_CODE.test(error.name) ? error.name : "error";
 }
 
-// The texts a reply run's query is built from, rewritten into the knowledge
-// language when they are plausibly not in it (query-rewrite.ts); null when no
-// call was made. One bounded attempt inside the run's 45-second model budget,
-// never retried: a failure, timeout or malformed output leaves queries null,
-// and retrieval keeps the visitor's own words.
+// One bounded attempt inside the run's 45-second model budget, never retried.
 async function rewriteForRetrieval(client: LlmClient, texts: string[], externalUserId: string | undefined): Promise<QueryRewrite | null> {
   const language = knowledgeLanguage();
   if (!client.configured || !texts.length || !plausiblyOtherLanguage(texts.join(" "), language)) return null;
@@ -52,15 +47,6 @@ async function rewriteForRetrieval(client: LlmClient, texts: string[], externalU
     console.error("query_rewrite_failed", failureCode(error));
     return { queries: null, usage: null, latencyMs: Date.now() - started };
   } finally { if (timer) clearTimeout(timer); }
-}
-
-/**
- * A `system` summary run is one Culpeo asked for itself, to put on a Slack card (lib/slack/summary.ts). It is never
- * dispatched — only `agent` runs are — but the card that said "Summary on its way" has to stop saying it, however
- * the run ended, so every terminal path queues the card's update.
- */
-async function slackSummaryEnded(tx: Database, run: AiRunRow): Promise<void> {
-  if (run.origin === "system") await recordSlack(tx, run.conversation_id, { change: "summary_ready", runId: run.id });
 }
 
 export async function processNextAiRun(db: Database, client: LlmClient): Promise<boolean> {
@@ -85,11 +71,9 @@ export async function processNextAiRun(db: Database, client: LlmClient): Promise
   if (candidate.state === "queued" && candidate.kind === "reply") {
     try {
       if (candidate.origin === "agent") {
-        // The agent's query is built inside the retrieval snapshot: a short
-        // follow-up reaches back to the clarifying question it answers. The
-        // rewrite covers every message that query may read, keyed by ID, so a
-        // newer message the snapshot sees is simply searched as written (and
-        // the run is superseded at claim anyway).
+        // Built inside the retrieval snapshot: a short follow-up reaches back to the clarifying question it answers.
+        // The rewrite is keyed by message ID, so a newer message the snapshot sees is searched as written (and the
+        // run is superseded at claim anyway).
         const parts = followUpParts(await agentQueryMessages(db, candidate.conversation_id));
         const sources = parts ? [parts.latest, parts.previousIncoming, parts.agentTurn].filter((m) => m !== undefined) : [];
         rewrite = await rewriteForRetrieval(client, sources.map((m) => m.body.slice(0, 200)), attributedTo);
@@ -124,7 +108,6 @@ export async function processNextAiRun(db: Database, client: LlmClient): Promise
       const expired = await tx.execute(sql`update ai_runs set state = 'failed', reason = 'interrupted', completed_at = clock_timestamp() where id = ${run.id} and started_at < clock_timestamp() - interval '90 seconds' returning id`);
       if (expired.length) await tx.execute(sql`update ai_usage set outcome = 'interrupted' where run_id = ${run.id}`);
       if (expired.length && run.origin === "agent") await dispatchAgentRun(tx, { ...run, state: "failed", reason: "interrupted" }, null, "interrupted");
-      if (expired.length) await slackSummaryEnded(tx, run);
       return { handled: expired.length > 0, run: null };
     }
     if (run.state !== "queued") return { handled: false, run: null };
@@ -140,19 +123,13 @@ export async function processNextAiRun(db: Database, client: LlmClient): Promise
       }
       await tx.execute(sql`update ai_runs set state = 'stale', reason = ${invalid}, completed_at = clock_timestamp() where id = ${run.id}`);
       if (run.origin === "agent") await dispatchAgentRun(tx, { ...run, state: "stale", reason: invalid }, null, invalid);
-      await slackSummaryEnded(tx, run);
       return { handled: true, run: null };
     }
     if (!client.configured) {
       await tx.execute(sql`update ai_runs set state = 'failed', reason = 'ai_unavailable', completed_at = clock_timestamp() where id = ${run.id}`);
       if (run.origin === "agent") await dispatchAgentRun(tx, { ...run, state: "failed", reason: "ai_unavailable" }, null, "ai_unavailable");
-      await slackSummaryEnded(tx, run);
       return { handled: true, run: null };
     }
-    // The inbox policy as the prompt and validation see it. clarifyAllowed folds
-    // in the one clarification the conversation already used, converseAllowed
-    // the conversational replies it has had in a row. With every flag off the
-    // prompt and validation are byte-identical to a policy-less run.
     let replyPolicy: ReplyPolicy | undefined;
     if (run.kind === "reply") {
       const policy = await policyRow(tx, run.inbox_id);
@@ -163,10 +140,8 @@ export async function processNextAiRun(db: Database, client: LlmClient): Promise
         conversational: policy.conversational,
         converseAllowed: policy.conversational && (run.origin !== "agent" || marks?.handled_by === "agent") && Number(marks?.streak ?? 0) < CONVERSE_LIMIT };
     }
-    // Without evidence a reply is normally refused without a model call. The
-    // policy shapes change that: a greeting carries no evidence but wants the
-    // social branch, an ambiguous question is exactly what clarify is for, and
-    // a conversational agent says so itself when the sources do not cover it.
+    // Without evidence a reply is normally refused without a model call. A greeting, an ambiguous question and a
+    // conversational agent need the call all the same.
     if (run.kind === "reply" && !retrieved.evidence.length && !replyPolicy?.socialReply && !replyPolicy?.clarifyAllowed && !replyPolicy?.converseAllowed) {
       await tx.execute(sql`update ai_runs set state = 'needs_review', reason = 'missing_evidence', completed_at = clock_timestamp() where id = ${run.id}`);
       if (run.origin === "agent") await dispatchAgentRun(tx, { ...run, state: "needs_review", reason: "missing_evidence" }, null, "missing_evidence");
@@ -185,10 +160,8 @@ export async function processNextAiRun(db: Database, client: LlmClient): Promise
   };
   const claimed = await db.transaction(async (tx) => {
     const result = await claim(tx);
-    // A rewrite is a call made even when its run ends here without a reply
-    // call (no evidence, stale, handed off): the run's usage row records it,
-    // with the run's outcome. A run that went on to its call adds the
-    // rewrite to the row when it finalises.
+    // A rewrite is a call made even when its run ends here without a reply call, so the run's usage row records it. A
+    // run that went on to its call adds the rewrite when it finalises.
     if (rewrite && !result.run) {
       await tx.execute(sql`
         insert into ai_usage (run_id, provider, input_tokens, output_tokens, cache_write_tokens, cache_read_tokens, latency_ms, outcome)
@@ -247,7 +220,6 @@ export async function processNextAiRun(db: Database, client: LlmClient): Promise
         if (superseded) await supersedeAgentRun(tx, current);
         else await dispatchAgentRun(tx, { ...current, state, reason, citations: output?.citations ?? [], body: output?.body ?? null }, output, reason, completion?.evaluated === true);
       }
-      await slackSummaryEnded(tx, current);
     }
     const usage = completion?.usage;
     // A rewrite's counters join the reply call's; while the reply's are

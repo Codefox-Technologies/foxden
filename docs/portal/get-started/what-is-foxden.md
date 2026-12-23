@@ -26,6 +26,8 @@ people, its records and its files stay on that server.
 | [Culpeo](/apps/culpeo/) | A shared inbox where your staff answer your website's visitors. |
 | [Cape](/apps/cape/) | Answers and places your team's phone calls. |
 | [Vulpes](/apps/library/) | The company's pages, versioned documents and files, and the place the other apps keep their files. |
+| [Swift](/apps/swift/) | Marketing: emails, social posts, outreach, pages and ads, and the results of all of it. |
+| [Sechura](/apps/sechura/) | Boards for your team's work, with automations, approvals and a client portal. |
 | Foxden Admin | The console: your people and their access, sign-in, your company's name and brand, AI, and the server. |
 
 You do not need every app. Install the ones you use; you can add more later with **Add a product** on Admin's **Products** page.
@@ -44,9 +46,9 @@ Foxden Admin sits in the middle. Every other app leans on it for the things that
 | One activity log | Admin's **Activity** page shows what happened in Admin and in every app. |
 | The server's controls | Admin updates, restarts and backs up every app from buttons. |
 
-Vulpes has a second job: when it is on the server, Fennec, Corsac, Pampas, Culpeo and Admin keep their uploaded and
-generated files in it, so the files are in one place and backed up together. Without Vulpes, each app keeps its
-files on its own disk.
+Vulpes has a second job: when it is on the server, Fennec, Corsac, Pampas, Culpeo, Swift, Sechura and Admin keep
+their uploaded and generated files in it, so the files are in one place and backed up together. Without Vulpes, each
+app keeps its files on its own disk.
 
 The apps also talk to each other directly, for the work that crosses them:
 
@@ -57,10 +59,14 @@ The apps also talk to each other directly, for the work that crosses them:
 - Calls in Arctic with people from your clients on them become call notes in that client's space in Vulpes.
 - Cape logs each call on the Fennec contact, and you call a contact from Fennec.
 - Culpeo shows who a visitor is in Fennec, and turns a new visitor into a lead.
+- Swift mails the people in Fennec, and an address that must get no more mail is stopped in both.
+- A Pampas form adds the people who fill it in to Swift's lists.
+- A Swift outreach sequence uses your Arctic booking link, Cape's call lists and Culpeo's WhatsApp number.
+- A client account in Sechura is linked to its company in Fennec, and the company and its deals show that client's open work.
+- Each response to a Pampas form can become a record on a Sechura board.
 
-When you install apps together, or add one later, the installer connects them. Admin's **Products** page shows each
-link under **How your products work together**, and whether it works; **Connect the products** wires any that are
-off. [Across the apps](/apps/across-the-apps/) walks through two of them end to
+When you install apps together, or add one later, the installer connects them. Admin's **Connections** page shows each
+pair under **Your apps, together**, and whether it works; **Connect the apps** wires any that are off. [Across the apps](/apps/across-the-apps/) walks through some of them end to
 end.
 
 ## Connected, or running alone

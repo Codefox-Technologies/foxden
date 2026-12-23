@@ -6,28 +6,21 @@ import { writeAudit } from "@/modules/activities/service";
 import { getSettings, type PartnerPoolSplit } from "@/modules/settings/registry";
 
 /*
- * The pool is `partner_commission_pool_pct`: the whole sales-commission pool on
- * a self-sourced deal, as a percentage, with the partner's share carved *out*
- * of it (PRD §4) rather than added on top. It falls back to 0, no pool. Every
- * function here takes the one value its caller resolved, so a page cannot
- * validate against one pool and draw another. 0 means the instance runs no
- * pool: a share is capped only at 100 and has no sales residual beside it.
+ * `partner_commission_pool_pct` is the whole sales commission on a self-sourced deal, and the partner's
+ * share is carved out of it, not added on top. 0 means no pool: a share is capped only at 100 and has no
+ * residual. Every function takes the value its caller resolved, so a page cannot validate against one pool
+ * and draw another.
  */
 
 /**
- * The most a partner's share can be: the pool, or 100 where there is none —
- * the same ceiling a partner's standing rate has (`partners/validation.ts`).
+ * The pool, or 100 where there is none; the same ceiling as a partner's standing rate
+ * (`partners/validation.ts`).
  */
 export function partnerPctCeiling(poolPct: number): number {
   return poolPct > 0 ? poolPct : 100;
 }
 
-/**
- * The three numbers that make the model legible on one line: the pool =
- * partner + sales residual. The residual is DERIVED (never stored) so the two
- * cannot drift apart, and it is null without a pool, where there is no sales
- * side to show. Pure — one runnable test guards the arithmetic.
- */
+/** The residual is derived, never stored, so the two cannot drift apart. Null without a pool. */
 export function commissionSplit(
   partnerPct: string | number,
   poolPct: number,
@@ -38,9 +31,8 @@ export function commissionSplit(
 } {
   const raw = typeof partnerPct === "number" ? partnerPct : Number(partnerPct);
   const partner = Number.isFinite(raw) ? raw : 0;
-  // Derive the residual in integer basis points, not `pool - partner` — a plain
-  // float subtraction widens many two-decimal rates (20 − 2.01 = 17.990000000000002),
-  // and this value is rendered verbatim. Two decimals in, two decimals out.
+  // In integer basis points: a float subtraction widens many two-decimal rates (20 - 2.01 =
+  // 17.990000000000002), and this value is shown as it is.
   const residualBp = Math.round(poolPct * 100) - Math.round(partner * 100);
   return {
     poolPct,
@@ -50,29 +42,22 @@ export function commissionSplit(
 }
 
 /**
- * What the partner's share of a deal comes to, in the deal's minor units.
- * Worked in basis points because a share can carry decimals (a third of a pool
- * of 20 is 6.67%) and `BigInt(6.67)` throws: the page that multiplied by
- * `BigInt(pct)` stopped opening the moment such a share was confirmed. The
- * column is numeric(5,2), so a share is a whole number of basis points (the
- * round only sheds float noise: 1.12 × 100 is 112.00000000000001) and the
- * result is exact; a fraction of a centime is dropped, as it always was.
+ * In the deal's minor units. Worked in basis points, because a share can carry decimals and `BigInt(6.67)`
+ * throws. The round only sheds float noise; a fraction of a centime is dropped.
  */
 export function expectedCommissionCentimes(valueCentimes: bigint, pct: string | number): bigint {
   return (valueCentimes * BigInt(Math.round(Number(pct) * 100))) / 10_000n;
 }
 
 /**
- * How a partner is paid (PART-12): a share of the pool agreed on each
- * deal (every partner before migration 0211, and the default), or a fixed
- * amount per won deal in its own currency. A fixed partner's deals have no
- * share to agree: the amount on the partner is the agreement.
+ * A share of the pool agreed on each deal, or a fixed amount per won deal in its own currency. A fixed
+ * partner's deals have no share to agree.
  */
 export type CommissionTerms =
   | { kind: "share"; pct: string | null }
   | { kind: "fixed"; amountCentimes: bigint; currency: string };
 
-/** A partner row's terms. A fixed row the 0211 check let through always has both. */
+/** The check of migration 0211 means a fixed row always has both the amount and the currency. */
 export function commissionTerms(p: {
   commissionKind: string;
   commissionPct: string | null;
@@ -85,11 +70,8 @@ export function commissionTerms(p: {
 }
 
 /**
- * What the partner is expected to be paid on one deal, and in what currency:
- * the agreed share of its value, or the fixed amount once the deal is won.
- * Null while there is nothing to expect (no agreed share or no value; a fixed
- * partner's deal not won yet). The payout ledger stays the truth; this is only
- * what the deal page measures it against.
+ * The agreed share of the deal's value, or the fixed amount once it is won. Null while there is nothing to
+ * expect. The payout ledger stays the truth.
  */
 export function expectedPartnerPayout(
   deal: { valueCentimes: bigint | null; currency: string; partnerPct: string; agreed: boolean; won: boolean },
@@ -100,22 +82,19 @@ export function expectedPartnerPayout(
   return { centimes: expectedCommissionCentimes(deal.valueCentimes, deal.partnerPct), currency: deal.currency };
 }
 
-/** True where the deal's partner is paid a share agreed deal by deal, not a fixed amount per won deal (PART-12). */
+/** Not a fixed amount per won deal. */
 export function partnerSharesSql(partnerId: typeof deals.partnerId) {
   return sql`NOT EXISTS (SELECT 1 FROM partners fixed WHERE fixed.id = ${partnerId} AND fixed.commission_kind = 'fixed')`;
 }
 
-/** The currency a payout on a deal is recorded in: the fixed amount's, else the deal's. */
+/** The fixed amount's, else the deal's. */
 export function payoutCurrency(dealCurrency: string, terms: CommissionTerms): string {
   return terms.kind === "fixed" ? terms.currency : dealCurrency;
 }
 
 /**
- * How many share the pool equally under `split` (`partner_pool_split`,
- * PART-06): the partner alone; the partner and their owner, who brought them;
- * or those two and the head of sales (an admin), who is counted once when they
- * are the owner. The last is Codefox's rule (Bastian's decisions #3 + #5), a
- * row on its own instance (migration 0201).
+ * Under `partner_pool_split`: the partner alone; the partner and their owner; or those two and the head of
+ * sales (an admin), counted once when they are the owner.
  */
 function poolParticipants(split: PartnerPoolSplit, broughtByHeadOfSales: boolean): number {
   if (split === "partner") return 1;
@@ -124,15 +103,9 @@ function poolParticipants(split: PartnerPoolSplit, broughtByHeadOfSales: boolean
 }
 
 /**
- * The suggested partner share for a new deal. Only a suggestion: a human
- * confirms the percentage on every deal.
- *
- * With a pool it is the pool split equally among `poolParticipants`: under
- * Codefox's rule and a pool of 20, say, 20/2 = 10% each when the head of sales
- * brought the partner, else 20/3 = 6.67%.
- *
- * Without a pool there is nothing to split, so it is the partner's own standing
- * rate, or blank when they have none. Returns a trimmed numeric string ("6.67").
+ * Only a suggestion: a human confirms the percentage on every deal. With a pool, the pool split equally
+ * among `poolParticipants`; without one, the partner's own standing rate, or blank. A trimmed numeric
+ * string ("6.67").
  */
 export function defaultPartnerPct(
   broughtByHeadOfSales: boolean,
@@ -142,16 +115,14 @@ export function defaultPartnerPct(
 ): string {
   if (poolPct <= 0) return standingPct == null ? "" : String(Number(standingPct));
   const participants = poolParticipants(split, broughtByHeadOfSales);
-  // Two-decimal basis points, trimmed — never a float artefact.
+  // Two-decimal basis points, never a float artefact.
   const bp = Math.round((poolPct / participants) * 100);
   return String(bp / 100);
 }
 
 /**
- * Validate a partner percentage: 0.00 ≤ pct ≤ the ceiling, numeric (kept a
- * string, no float). Throws `partner_pct_out_of_range` on anything else — a
- * value above the pool would produce a negative sales commission and must be
- * rejected at confirmation, not merely warned about (PRD §4, §8).
+ * A string, never a float. Throws `partner_pct_out_of_range` outside 0 to the ceiling: a share above the
+ * pool would make the sales commission negative.
  */
 export function normalizePartnerPct(raw: string, poolPct: number): string {
   const v = (raw ?? "").trim();
@@ -163,17 +134,9 @@ export function normalizePartnerPct(raw: string, poolPct: number): string {
 }
 
 /**
- * Set and confirm a deal's partner percentage in one audited action (PRD §8).
- * The percentage is binding only once confirmed, which is what this records.
- *
- * Rejections: no partner attributed (`no_partner_attributed`), a value outside
- * 0 to the instance's pool (`partner_pct_out_of_range`), or a caller who is
- * neither an admin nor the deal's owner (`forbidden`, PRD §12). Confirming also
- * clears any attribution conflict flag — a human has now accepted the deal's
- * partner and its rate.
- *
- * Money is at stake, so every confirmation is fully reconstructable: the audit
- * carries the old and new value, the actor and the timestamp.
+ * The percentage is binding only once confirmed. Refused with no partner attributed
+ * (`no_partner_attributed`), a value out of range, or a caller who is neither an admin nor the deal's
+ * owner (`forbidden`). Also clears any attribution conflict. The audit carries the old and new value.
  */
 export async function confirmPartnerPercentage(
   tx: DbOrTx,
@@ -196,16 +159,15 @@ export async function confirmPartnerPercentage(
   if (!deal) throw new Error("deal_not_found");
   if (actor.role !== "admin" && deal.ownerId !== actor.userId) throw new Error("forbidden");
   if (!deal.partnerId) throw new Error("no_partner_attributed");
-  // A partner paid a fixed amount per won deal has no share to agree (PART-12).
+  // A partner paid a fixed amount per won deal has no share to agree.
   const kind = (await tx.select({ kind: partners.commissionKind }).from(partners).where(eq(partners.id, deal.partnerId)).limit(1))[0]?.kind;
   if (kind === "fixed") throw new Error("partner_paid_fixed_amount");
 
-  // Read in this transaction, so the pool a share is checked against is the
-  // one standing when it is written.
+  // Read in this transaction, so the pool is the one standing when the share is written.
   const pct = normalizePartnerPct(input.partnerPct, (await getSettings(tx)).partnerCommissionPoolPct);
 
-  // AC #15: changing an already-confirmed rate on a deal that has payouts needs
-  // an explicit extra confirmation, and the audit notes payouts already existed.
+  // Changing a confirmed rate on a deal that has payouts needs an explicit extra confirmation, and the audit
+  // notes the payouts.
   const isChange = deal.confirmedAt != null && Number(deal.partnerPct) !== Number(pct);
   let payoutsExisted = false;
   if (isChange) {

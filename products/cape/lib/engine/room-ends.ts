@@ -11,29 +11,12 @@ import { onCustomerLegEnded } from "./voicemail";
 import { tickItem } from "./tick-item";
 
 /**
- * Review F1b: a call's end is read when its webhook is lost. Telnyx and Twilio post a conference's end
- * ONCE; on the spike (int_cLx6DktM53llczdP) Telnyx's `conference-end` got a 502 from the Funnel and was not retried,
- * and the call stayed `live` for good — counted in `liveCalls` (which the deploy refuses on), on the wallboard and in
- * the reports. The caller's own leg had been ended by our termination (the agent hung up), and an end we caused is
- * not a close: only the room's end was left to close the call, and nothing read a room.
- *
- * So each live inbound call is read at the provider, beside the tick like the agent-leg reads (and never sooner after
- * the call began than its own interval: a new call's webhooks are still on their way):
- *  - its customer room, where it is bound, every `STEADY_READ_MS`, and every `HINTED_READ_MS` once the caller is known
- *    to be leaving (their leave, their call's end or their Dial's end received, or their leg ended): a room read
- *    `completed` is its end, applied as `conference-end` would be (`onSessionEnded`), `session.ended_by_read` in the log;
- *  - where no bound room is open (a caller still in the menu, on a voicemail, or redirected out of the room), or the
- *    room read is the provider's 404 — absent-now, never proof it ended (OB-19) — the caller's own call: a read that
- *    finds it ended (completed, busy, failed, no-answer, canceled) is their leg's end, applied as their call-status would
- *    be (`onCustomerLegEnded`), `leg.ended_by_read` in the log.
- * A room or call read in progress proves nothing new. Outbound calls are not read here: their room's end settles the
- * attempt (plan 03), whose own sweep is their backstop.
- *
- * The takeover inventory (`lib/executor/inventory.ts`) reads the same rooms and calls before dispatch reopens — those its
- * complete in-progress listing did not show — since a deploy stops the app too, and a webhook nobody answers is lost.
+ * A conference's end is posted once, so a lost webhook would leave a call `live` for good. Each live inbound call is
+ * read at the provider, beside the tick: its customer room, more often once the caller is known to be leaving, or,
+ * where no bound room is open or the room read is a 404 (never proof it ended), the caller's own call. A read in
+ * progress proves nothing new. Outbound calls have their own sweep.
  */
-export const STEADY_READ_MS = 60_000, HINTED_READ_MS = 5_000;
-/** A provider's ended call (Twilio's terminal statuses; Telnyx's TeXML calls are Twilio-shaped). */
+const STEADY_READ_MS = 60_000, HINTED_READ_MS = 5_000;
 const ENDED_CALL = new Set(["completed", "busy", "failed", "no-answer", "canceled"]);
 const LIMIT = 100;
 const readAt = new Map<string, number>();
@@ -54,7 +37,6 @@ const liveRooms = () => db.execute<Room>(sql`
   WHERE i.state = 'live' AND i.direction = 'inbound'
   ORDER BY i.started_at, m.id LIMIT ${LIMIT}`);
 
-/** A live inbound call's customer legs still up and bound to a provider call; `roomless`: only where no bound room is open. */
 const liveCustomerCalls = (where: SQL, roomless: boolean) => db.execute<Call>(sql`
   SELECT l.id AS leg_id, i.id AS interaction_id, lb.provider_scope AS scope, lb.provider_id AS call_sid, i.started_at
   FROM interactions i
@@ -66,7 +48,6 @@ const liveCustomerCalls = (where: SQL, roomless: boolean) => db.execute<Call>(sq
       WHERE m.interaction_id = i.id AND m.state = 'open' AND m.kind = 'main-customer'))
   ORDER BY i.started_at, l.id LIMIT ${LIMIT}`);
 
-/** One room read; on its 404, the call's customer calls are read instead. What was found ended, if anything. */
 async function readRoom(reads: Reads, room: Room): Promise<RoomFinding[]> {
   if (!reads.fetchConference) return [];
   const read = await reads.fetchConference(room.scope, room.conference_sid);
@@ -97,7 +78,7 @@ async function applyFinding(engine: EngineLease, executor: ExecutorLease, findin
     } else {
       const [leg] = await d.tx.select().from(legs).where(eq(legs.id, finding.legId)).for("update");
       if (!leg || leg.state === "ended") return;
-      // The read carries no provider time: the leg's end time stays unknown, as does who ended it (OBS-21).
+      // The read carries no provider time: the leg's end time stays unknown, as does who ended it.
       await d.tx.update(legs).set({ state: "ended", endInitiator: "unknown" }).where(eq(legs.id, leg.id));
       await d.event("leg.ended_by_read", { legId: leg.id, callStatus: finding.status }, scope);
       await onCustomerLegEnded(d, leg.id, { id: null, providerTime: null }, scope, "call.read");
@@ -136,10 +117,9 @@ export async function readRoomEnds(engine: EngineLease, executor: ExecutorLease,
 }
 
 /**
- * The takeover inventory's share (FX-7 step 2, reads only): every live room and roomless call that the provider's
- * complete in-progress listing did NOT show is read once — a listing's absence is a reason to ask, never the answer
- * (OB-19). A read that fails is skipped (the background pass asks again): a room read never fails an inventory.
- * `live()` throws once the inventory's own time is up; `budgetLeft()` stops starting reads well before that.
+ * Every live room and roomless call the provider's complete listing did NOT show is read once: a listing's absence is
+ * a reason to ask, never the answer. A read that fails is skipped, never failing the inventory. `live()` throws once
+ * the inventory's own time is up; `budgetLeft()` stops starting reads well before.
  */
 export async function readRoomEndsForInventory(reads: Reads, listing: { complete: Record<string, boolean>; seen: Record<string, string[]> },
   bounds: { live: () => void; budgetLeft: () => boolean }): Promise<{ read: number; findings: RoomFinding[] }> {
@@ -152,12 +132,11 @@ export async function readRoomEndsForInventory(reads: Reads, listing: { complete
     bounds.live();
     if (!bounds.budgetLeft()) break;
     try { findings.push(...await job()); read++; }
-    catch { /* skipped: the background pass asks again */ }
+    catch { /* Skipped: the background pass asks again. */ }
   }
   return { read, findings };
 }
 
-/** The inventory's findings applied (FX-7 step 4, in the tick): how many calls' ends were applied. */
 export async function applyRoomFindings(engine: EngineLease, executor: ExecutorLease, findings: RoomFinding[]): Promise<number> {
   let ended = 0;
   for (const finding of findings) {

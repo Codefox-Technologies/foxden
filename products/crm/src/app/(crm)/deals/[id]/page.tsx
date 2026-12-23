@@ -1,3 +1,5 @@
+import { NextMeeting } from "@/components/arctic/next-meeting";
+import { OfferMeeting } from "@/components/arctic/offer-meeting";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -28,13 +30,13 @@ import {
 } from "lucide-react";
 import { enumParam, hrefWith } from "@codefox/shared/list/params.ts";
 import { db } from "@/db/client";
-import { requireUser } from "@/lib/session";
+import { recordTitle, requireUser } from "@/lib/session";
 import { offeredOptions, optionList } from "@/modules/settings/option-lists";
 import { EditOptionList } from "@/components/edit-option-list";
 import { formatCentimes } from "@/common/money";
 import { externalHref } from "@/lib/utils";
 import { auditEvents, contacts as contactsTable, pipelineStages, users as usersTable } from "@/db/schema";
-import { normalizePhone } from "@/common/normalize";
+import { blockedNumbers, dialState } from "@/modules/calls/blocked-numbers";
 import { callableNumbers, cloudtalkApiReady } from "@/modules/calls/click-to-call";
 import { listDocumentViews } from "@/modules/document-views/read";
 import { elapsedPhrase } from "@/modules/document-views/push";
@@ -80,12 +82,12 @@ import { buttonClass } from "@brand/react/controls";
 import { toTaskItems } from "@/lib/task-items";
 import { pageParam } from "@/lib/pager";
 import { getSettings } from "@/modules/settings/registry";
-import { aiReady } from "@/modules/llm/client";
 import { requiredKeys } from "@/modules/data-model/required-fields";
 import { fieldShown } from "@/modules/data-model/hidden-fields";
 import { FieldMenu } from "@/components/record/field-menu";
 import { setFieldHiddenAction } from "../../settings/customize/actions";
 import { GooglePanel } from "@/components/google-panel";
+import { WorkCard } from "@/components/sechura/card";
 import { personAvatar } from "@/modules/contacts/avatar";
 import { companyLogo } from "@/modules/brand-kit/logo";
 import { percentOf } from "@/modules/reporting/sales-overview";
@@ -93,28 +95,45 @@ import { recordCycleTimes } from "@/modules/reporting/cycle-times";
 import { ACTIVITY_GROUPS, TRAIL_MOVES, dwellLabel } from "@/modules/leads/detail-summary";
 import { StageMover, type JourneyStepView } from "./stage-mover";
 import { dealJourney, stageIdOf } from "./journey";
-import { ForecastCard } from "./forecast-card";
-import { ForecastSetting, PaperStaleSetting } from "../../card-setting";
+import { PaperStaleSetting } from "../../card-setting";
 import { lostReasonLabel } from "@/modules/deals/lost-reasons";
-import { listPredictions } from "@/modules/predictions/service";
 import { DealEditForm } from "./edit-form";
+import { RenewsForm } from "./renews-form";
+import { activeCustomFields } from "@/modules/custom-fields/service";
+import { RenewalCard } from "@/components/renewal-card";
+import { NewDealForm } from "../new-deal-form";
 import { WinbackForm } from "./winback-form";
-import { QuotesPanel } from "./quotes-panel";
+import { type QuoteSigning, QuotesPanel } from "./quotes-panel";
 import { listBundles } from "@/modules/products/bundles";
 import { listPriceLists, listPricedProducts } from "@/modules/products/service";
+import { quoteBesideValue } from "@/modules/proposals/deal-value";
+import { quoteLook } from "@/modules/proposals/quote-brand";
+import { quoteRecipients } from "@/modules/proposals/quote-mail";
 import { listQuotesForDeal } from "@/modules/proposals/quotes";
+import { MAIL_OFF_COPY } from "@codefox/shared/email/outcome.ts";
 import { QUOTE_STATUSES } from "@/modules/proposals/validation";
 import { fieldMapFor, PAPER_FACTS } from "@/modules/paper/config";
 import { kindTemplate, pipelinePaperKinds, subjectFactOf } from "@/modules/paper/kinds";
+import { quoteNoOf } from "@/modules/paper/quote-kind";
 import { isStaleDraft, listDealPapers } from "@/modules/paper/read";
+import { quoteSigning } from "@/modules/proposals/quote-sign";
 import { type PaperCardRow, PaperPanel } from "./paper-panel";
 import { listMilestones } from "@/modules/milestones/service";
+import { listRecordMeetings } from "@/modules/meetings/service";
+import { RecordMeetingsCard } from "@/components/meetings-box";
+import { CapeWaitingNotice } from "@/components/cape/waiting";
+import { AgreedCard } from "@/components/agreed/card";
+import { SwiftRecordCard } from "@/components/swift/card";
+import { displayTimeZone } from "@/common/time-zone";
 import { stepLines } from "@/modules/milestones/steps";
 import { pipelineSteps } from "@/modules/milestones/pipeline-steps";
 import { AddDealPerson, DealPeopleList } from "./deal-contacts-panel";
 import { documentsCard } from "@/modules/client-record/documents";
 import { listDecisions } from "@/modules/client-record/decisions";
 import { DocumentsCard } from "@/components/client-record/documents-card";
+import { ClientSpaceCard } from "@/components/client-record/client-space-card";
+import { ClientSpacePages } from "@/components/client-record/client-space-pages";
+import { clientShelf } from "@/modules/library/shelf";
 import { DecisionsCard } from "@/components/client-record/decisions-card";
 import { decisionItems, documentItems, namesOf, pickerOptions } from "@/components/client-record/data";
 import { TestBadge } from "@/components/test-record";
@@ -122,6 +141,7 @@ import { Milestones, type MilestoneView } from "./milestones";
 import { PartnerCard } from "./partner-card";
 import { RoomCard } from "./room-card";
 import { dealRooms, newRoomUrl } from "@/modules/library/rooms";
+import { clientSpaceUrl } from "@/modules/library/pair";
 import { assignDealOwnerAction, patchDealFieldAction } from "../actions";
 import { ModalRecord } from "@/components/modal";
 import { HeadBand } from "@brand/react/Frame";
@@ -129,13 +149,10 @@ import { HeadBand } from "@brand/react/Frame";
 export const dynamic = "force-dynamic";
 
 const PAYOUT_PAGE = 50;
-// A page of activity a read, as on the lead page.
 const ACTIVITY_PAGE_SIZE = 200;
-/** Activity entries shown before the fold. The rest of the page read is one <details> away. */
 const ACTIVITY_HEAD = 20;
 const DAY_MS = 86_400_000;
 
-// Cached per request so the tab title and the page body share one query.
 const dealDetail = cache((id: string) => getDealDetail(db, id));
 
 export async function generateMetadata({
@@ -144,8 +161,7 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const detail = await dealDetail(id);
-  return { title: detail?.deal.title ?? "Opportunity" };
+  return { title: await recordTitle(async () => (await dealDetail(id))?.deal.title, "Opportunity") };
 }
 
 export default async function DealDetailPage({
@@ -155,9 +171,8 @@ export default async function DealDetailPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  // The session, the route args and the i18n handles need nothing from each
-  // other, so they go out together — the deal read below still waits for the
-  // session gate to close, it just no longer waits for the translations too.
+  // Independent of each other, so they go out together; the deal read below still waits for the session
+  // gate.
   const [user, sp, { id }, t, tp, tc, tw, tcon, tl, tm, tr, locale] = await Promise.all([
     requireUser(),
     searchParams,
@@ -174,23 +189,18 @@ export default async function DealDetailPage({
   ]);
   // Agreements where the documents module is on, so its Documents card is the only thing called documents.
   const paperTitle = features.module("documents") ? t("paper.titleAgreements") : t("paper.title");
-  // 1-indexed, like every other pager in the app since `pagerRange` was unified.
+  // 1-indexed, like every other pager in the app.
   const payoutPage = pageParam(sp.po);
-  // The feed is reverse-chronological, so it grows downwards rather than
-  // paging: each press re-reads one page deeper, exactly as the contact and
-  // company feeds do.
   const activityPages = pageParam(sp.t);
   const activityLimit = ACTIVITY_PAGE_SIZE * activityPages;
 
   const [detail, lostItems] = await Promise.all([dealDetail(id), optionList(db, "lost_reason")]);
-  // A reason stored as its option's key reads as today's label (DEAL-05).
+  // A reason stored as its option's key reads as today's label.
   const lostReasonText = (value: string | null) => lostReasonLabel(value, lostItems);
   if (!detail) notFound();
   const { deal, contact, company, stage, pipeline, brand, owner, testRecord } = detail;
-  // Bastian's "+": everyone else on this opportunity, and who can be added. The
-  // picker is capped, so `dcq` narrows it in the database — see the panel.
+  // The picker is capped, so `dcq` narrows it in the database.
   const peopleQuery = typeof sp.dcq === "string" ? sp.dcq : "";
-  // Everything here needs the deal and nothing else, so it goes out as one wave.
   const [
     extraContacts,
     picker,
@@ -205,14 +215,16 @@ export default async function DealDetailPage({
     payouts,
     dealNetPaid,
     quotes,
+    quoteTo,
+    seller,
     quotePriceLists,
     quoteBundles,
     settings,
-    papers,
+    allPapers,
     canApiCall,
     proposal,
-    predictions,
     milestones,
+    meetings,
     moveRows,
     cycle,
     looks,
@@ -221,7 +233,6 @@ export default async function DealDetailPage({
     kindItems,
     topicItems,
     rooms,
-    forecastReady,
   ] = await Promise.all([
     listDealContacts(db, deal.id),
     dealContactOptions(db, deal.id, { search: peopleQuery }),
@@ -232,15 +243,13 @@ export default async function DealDetailPage({
       .from(pipelineStages)
       .where(eq(pipelineStages.pipelineId, deal.pipelineId))
       .orderBy(asc(pipelineStages.position)),
-    // In the order the lead page lists people (`listUsers`), so the two owner menus read alike.
     db
       .select({ id: usersTable.id, name: usersTable.name, kind: usersTable.kind, email: usersTable.email })
       .from(usersTable)
       .orderBy(asc(usersTable.createdAt)),
     getLeadByQualifiedDeal(db, deal.id),
-    // Both sides, matching the write boundary: a partner is refused as the
-    // introducer of their own contact AND of their own company, so offering
-    // either is offering a Save that cannot succeed.
+    // Both sides, matching the write boundary: a partner is refused as the introducer of their own contact and
+    // of their own company.
     getAttributionOptions(db, {
       partnerId: deal.partnerId,
       forContactId: deal.contactId,
@@ -262,34 +271,27 @@ export default async function DealDetailPage({
           .where(eq(partners.id, deal.partnerId))
           .limit(1)
       : Promise.resolve([]),
-    // Payout ledger for this deal (PRD §9).
     deal.partnerId
       ? listPartnerPayouts(db, { dealId: deal.id, limit: PAYOUT_PAGE, offset: (payoutPage - 1) * PAYOUT_PAGE })
       : Promise.resolve({ rows: [] as Awaited<ReturnType<typeof listPartnerPayouts>>["rows"], total: 0 }),
     deal.partnerId ? getDealNetPaid(db, deal.id) : Promise.resolve([] as Awaited<ReturnType<typeof getDealNetPaid>>),
     listQuotesForDeal(db, deal.id),
+    quoteRecipients(db, deal.id),
+    quoteLook(db, brand ? { brandId: brand.id, brandName: brand.name, brandLogo: null } : null),
     listPriceLists(db, {}),
     listBundles(db, {}),
     getSettings(db),
-    // Fennec's own record, never a call to Corsac: the page must not wait on
-    // another product, and the card must read the same when Corsac is down.
+    // Fennec's own record, never a call to Corsac: the page must not wait on another product, and must read
+    // the same when Corsac is down.
     features.corsacPaper() ? listDealPapers(db, deal.id) : Promise.resolve([]),
-    // Keys off the viewer, not the deal: whether THIS rep's calls go through
-    // CloudTalk's API or the desktop app.
+    // Keyed on the viewer, not the deal: whether this rep's calls go through CloudTalk's API or the desktop
+    // app.
     cloudtalkApiReady(db, user.id),
-    // Play 18: what a rule proposed for this deal and nobody has decided yet.
     openProposalForDeal(db, deal.id),
-    // The forecast card's whole history, newest first. Gated the same way
-    // `predictDeal` gates itself, so an instance with insights off, or with no
-    // model to ask (no Admin gateway, no key of its own), neither writes
-    // predictions nor queries for them.
-    features.module("insights") && features.llm() ? listPredictions(db, deal.id, 12) : Promise.resolve([]),
-    // The Milestones box: the steps of this opportunity's pipeline, marked by
-    // hand or written by its paper.
     listMilestones(db, { dealId: deal.id }),
-    // The stage journey: every move, from the audit trail the reports trust
-    // (Overview's "where deals were lost" reads the same rows). One more than
-    // the trail shows, so a long history opens at a move it actually has.
+    listRecordMeetings(db, { dealId: deal.id }),
+    // Every move, from the audit trail. One more than the trail shows, so a long history opens at a move it
+    // actually has.
     db
       .select({ id: auditEvents.id, at: auditEvents.createdAt, before: auditEvents.before, after: auditEvents.after, actorName: usersTable.name })
       .from(auditEvents)
@@ -297,49 +299,35 @@ export default async function DealDetailPage({
       .where(and(eq(auditEvents.entityType, "deal"), eq(auditEvents.entityId, deal.id), eq(auditEvents.action, "deal.stage_changed")))
       .orderBy(desc(auditEvents.createdAt), desc(auditEvents.id))
       .limit(TRAIL_MOVES + 1),
-    // Time in each stage: the same moves less the undone ones, from the lead's Discovery booked.
+    // The same moves less the undone ones, from the lead's Discovery booked.
     recordCycleTimes(db, { dealId: deal.id }),
     picklistLooks(db),
     features.module("documents") ? documentsCard(db, { userId: user.id, role: user.role }, { dealId: deal.id }) : Promise.resolve([]),
     features.module("documents")
       ? listDecisions(db, { dealId: deal.id, includeSuperseded: true })
       : Promise.resolve({ rows: [], total: 0 } as Awaited<ReturnType<typeof listDecisions>>),
-    // The kinds and topics, as the instance orders and names them, edited beside their pickers.
     features.module("documents") ? optionList(db, "document_kind") : Promise.resolve([]),
     features.module("documents") ? optionList(db, "decision_topic") : Promise.resolve([]),
-    // Phase 2's deal rooms: the rooms its visits came from, read off its own timeline.
     features.libraryPair() ? dealRooms(db, deal.id) : Promise.resolve([]),
-    // Whether Admin's gateway would serve each tier a forecast may run on, asked
-    // with the rest rather than after: both read one cached status request.
-    features.module("insights")
-      ? Promise.all([aiReady("fast"), aiReady("best")]).then(([fast, best]) => ({ fast, best }))
-      : Promise.resolve({ fast: false, best: false }),
   ]);
+  // Asked once, and the page does not wait for it.
+  const shelf = clientShelf(db, { companyId: deal.companyId, dealId: deal.id, userId: user.id });
   const signedActivity = proposal
     ? await signedActivityFor(db, deal.id, proposal.proposal.evidence.documentId)
     : null;
-  // The forecast card only while Admin's gateway would serve the tier the
-  // predictions run on: connected with no key in Admin writes none.
-  const forecastOn = features.module("insights") && forecastReady[settings.predictionModel];
   const corsacOrigin = env().CORSAC_ORIGIN?.replace(/\/$/, "");
-  // Our own link only while the route behind it can fetch the file, which takes
-  // the pin as well as the secret. A box with the secret and no pin still
-  // receives signatures, and every click on the link answered 502.
+  // Our own link only while the route behind it can fetch the file, which takes the pin as well as the
+  // secret.
   const signedHref = signedActivity && features.corsacFiles()
     ? `/api/documents/${signedActivity}`
     : proposal?.proposal.evidence.documentId && corsacOrigin
       ? `${corsacOrigin}/documents/${proposal.proposal.evidence.documentId}`
       : null;
-  // The contact and lead pages' rule (review F6 I-3): CloudTalk's modes, or Cape's hand-off once "Call with Cape" is on.
   const callMode = callButtonMode({ capeDial: features.capeDial(), cloudtalk: features.cloudtalk(), cloudtalkApi: canApiCall });
   const capeOrigin = withCape(callMode) ? env().CAPE_ORIGIN ?? null : null;
 
-  // Play 15: a "they opened it" notification lands here with `call` naming the
-  // person — the deal's own contact or one of the others on it, never anybody
-  // else — and `dial` when its Call button was the one pressed.
-  // Or anybody who opened this deal's document: Fennec's paper lands on the
-  // deal it was drawn for whoever opened it, so the pop-up's Call must find them
-  // here even when they are on the document but not (yet) on the deal.
+  // `call` names a person on the deal, or anybody who opened this deal's document (they may not be on the
+  // deal yet), and never anybody else; `dial` is set when the notification's Call button was pressed.
   const dealViews = typeof sp.call === "string" ? await listDocumentViews(db, { dealId: deal.id, limit: 50 }) : [];
   const calleeId =
     typeof sp.call === "string" &&
@@ -363,13 +351,11 @@ export default async function DealDetailPage({
         .where(eq(contactsTable.id, calleeId))
         .limit(1)
     : [];
+  const calleeBlocked = await blockedNumbers(db, callee ? [callee.phone, callee.directPhone, callee.hqPhone] : []);
   const calleeView = callee ? dealViews.find((v) => v.contactId === callee.id) : undefined;
   const phoneLabel = { phone: tcon("new.mobile"), directPhone: tcon("new.phoneDirect"), hqPhone: tcon("new.phoneHq") };
-  const callMobile = contact.doNotCall ? null : normalizePhone(contact.phone);
-  const callDirect = contact.doNotCall ? null : normalizePhone(contact.directPhone);
-  const callHq = contact.doNotCall ? null : normalizePhone(contact.hqPhone);
-  // The header's Call rings the main contact: their mobile, then their own
-  // line, then the switchboard.
+  const dial = await dialState(db, contact);
+  const { phone: callMobile, directPhone: callDirect, hqPhone: callHq } = dial;
   const firstNumber = callMobile
     ? ({ field: "phone", e164: callMobile } as const)
     : callDirect
@@ -378,31 +364,36 @@ export default async function DealDetailPage({
         ? ({ field: "hqPhone", e164: callHq } as const)
         : null;
 
-  // The product picker offers whatever the quote's own price list carries, so
-  // only the lists actually used on this deal are fetched — usually one.
-  // ponytail: a select over the whole list. A catalogue big enough to make this
-  // heavy wants a search endpoint, not a longer select.
+  // Only the price lists used on this deal are fetched. A catalogue big enough to make this heavy wants a
+  // search endpoint, not a longer select.
   const usedListIds = [...new Set(quotes.map((q) => q.priceListId).filter((id): id is string => id !== null))];
   const productsByList = Object.fromEntries(
     await Promise.all(usedListIds.map(async (listId) => [listId, await listPricedProducts(db, listId)] as const)),
   );
 
-  // A quote is a `proposals` row and stays core; what the `catalogue` module
-  // owns is the managed price lists, products and bundles. Switching it off
-  // leaves the free-typed line rather than pickers whose every write lands in
-  // `/settings/catalogue`, a route the proxy refuses.
+  // A quote is core; the `catalogue` module owns price lists, products and bundles. Off, only the free-typed
+  // line is left: the pickers' writes land on a route the proxy refuses.
   const catalogue = features.module("catalogue");
-  // The win-back card stays on a winBack-off instance, and deliberately: the
-  // only field in it that is NOT the module's is `lostReason`, whose other
-  // writers are a prompt at stage move and the automation rules. Removing the
-  // card would leave a typo in it uncorrectable. What goes is the module's six
-  // fields and the hint naming a hub this instance 404s.
-  const winBack = features.module("winBack");
-  // Play 17. Offered only where it can work: the key is set and a template is
-  // configured for one of the pipeline's paper kinds (DEAL-01): otherwise the
-  // card is not drawn at all, except for an admin, who adds the kinds from it.
-  // A kind that closes the deal belongs to the second gate: not offered while
-  // the deal is still in its pipeline's first stage, where it would be premature.
+  // A quote sent to be signed is shown on the quote itself.
+  const papers = allPapers.filter((p) => quoteNoOf(p.kind) === null);
+  const personOn = (id: string | null) => {
+    const person = id === contact.id ? contact : extraContacts.find((c) => c.contactId === id);
+    return person ? [person.firstName, person.lastName].filter(Boolean).join(" ") || person.email : null;
+  };
+  const signingLabels = { copyLink: t("page.quotes.copySigningLink"), copied: t("paper.copied"), clipboardRefused: t.raw("paper.clipboardRefused") as string };
+  const signing = Object.fromEntries(
+    allPapers.flatMap((p): Array<[string, QuoteSigning]> => {
+      const no = quoteNoOf(p.kind);
+      if (no === null || !p.proposalId) return [];
+      return [[p.proposalId, {
+        kind: p.kind, status: p.status, name: personOn(p.contactId), url: p.corsacUrl,
+        sentAt: p.sentAt?.toISOString() ?? null, completedAt: p.completedAt?.toISOString() ?? null,
+        labels: { ...signingLabels, kind: { [p.kind]: `${t("paper.kind.quote")} ${no}` } },
+      }]];
+    }),
+  );
+  // Drawn only where the key is set and a paper kind has a template, except for an admin, who adds the kinds
+  // from it. A kind that closes the deal is not offered while the deal is in its pipeline's first stage.
   const pastFirstStage = stage.position > Math.min(...stages.map((s) => s.position));
   const paperKinds = await pipelinePaperKinds(db, deal.pipelineId);
   const paperPrepare = features.corsacPaper()
@@ -416,7 +407,12 @@ export default async function DealDetailPage({
         )
         .map((kind) => kind.key)
     : [];
-  const showPaper = papers.length > 0 || paperPrepare.length > 0 || (features.corsacPaper() && user.role === "admin");
+  // Nobody chose its Corsac template, or it closes the deal and this one has just begun.
+  const notDrawn = paperKinds.filter((kind) => kind.active && !papers.some((p) => p.kind === kind.key) && !paperPrepare.includes(kind.key));
+  const noTemplate = notDrawn.filter((kind) => !kindTemplate(kind, settings.paperTemplates, brand?.slug ?? null));
+  const tooEarly = notDrawn.filter((kind) => !noTemplate.includes(kind));
+  const kindList = (kinds: typeof paperKinds) => new Intl.ListFormat(locale, { type: "conjunction" }).format(kinds.map((k) => k.label));
+  const showPaper = papers.length > 0 || paperPrepare.length > 0 || (features.corsacPaper() && (user.role === "admin" || notDrawn.length > 0));
   const kindWords: Record<string, string> = { ...Object.fromEntries(paperKinds.map((k) => [k.key, k.label])), quote: t("paper.kind.quote") };
   const primaryName = `${contact.firstName} ${contact.lastName}`.trim();
   const paperRows: PaperCardRow[] = papers.map((p) => {
@@ -451,21 +447,20 @@ export default async function DealDetailPage({
     };
   });
 
-  // Whole days between two plain ISO dates, at UTC midnight on each side so no
-  // DST hour can move the answer by one.
+  // Whole days between two plain dates, at UTC midnight on each side so no DST hour can move the answer by
+  // one.
   const daysToClose = deal.expectedClose
     ? Math.round((Date.parse(`${deal.expectedClose}T00:00:00Z`) - Date.parse(`${todayIso()}T00:00:00Z`)) / DAY_MS)
     : null;
   const daysToWinback = deal.suggestedWinbackDate
     ? Math.round((Date.parse(`${deal.suggestedWinbackDate}T00:00:00Z`) - Date.parse(`${todayIso()}T00:00:00Z`)) / DAY_MS)
     : null;
-  // The stamp can be missing on a deal created straight into a won stage
-  // (`createDeal` only ever stamps `lostAt`), so nothing may assume a date.
+  // The stamp can be missing on a deal created straight into a won stage (`createDeal` only stamps
+  // `lostAt`), so nothing may assume a date.
   const closedAt = deal.wonAt ?? deal.lostAt;
   const cycleDays = closedAt ? Math.round((closedAt.getTime() - deal.createdAt.getTime()) / DAY_MS) : null;
-  // What the stage's own fixed probability says this is worth, and the
-  // commission Overview estimates on it. Integer centimes throughout — the
-  // money never becomes a float, and never meets another currency.
+  // By the stage's own probability, and the commission Overview estimates on it. Integer centimes
+  // throughout, never across currencies.
   const weightedValue =
     deal.valueCentimes !== null && stage.probability !== null
       ? (deal.valueCentimes * BigInt(stage.probability)) / 100n
@@ -474,8 +469,7 @@ export default async function DealDetailPage({
   const expectedCommission = weightedValue !== null && commissionPct !== null ? percentOf(weightedValue.toString(), commissionPct) : null;
   const money = (centimes: bigint | string | null) => (centimes === null ? tp("notSet") : formatCentimes(centimes, deal.currency));
 
-  // The journey, from the audit trail. An archived stage is on it only where
-  // this deal went through it (Corwin); it is never offered as a move.
+  // An archived stage is on the journey only where this deal went through it; it is never offered as a move.
   const visited = new Set(moveRows.flatMap((m) => [stageIdOf(m.before), stageIdOf(m.after)]));
   const journey = dealJourney({
     stages: stages.filter((s) => !s.archivedAt || visited.has(s.id)).map((s) => ({ ...s, archived: Boolean(s.archivedAt) })),
@@ -511,8 +505,6 @@ export default async function DealDetailPage({
   const lastMove = moveRows[0];
   const lostFromName = journey.lostFrom ? stageName.get(journey.lostFrom) ?? null : null;
 
-  // The at-a-glance strip, for the state the deal is in: what it is worth and
-  // when it lands while open; how it ended once closed.
   const metrics: Metric[] =
     deal.status === "open"
       ? [
@@ -533,7 +525,7 @@ export default async function DealDetailPage({
                 ? tp("summary.noWeight")
                 : tp("summary.weightedHint", { pct: stage.probability }),
           },
-          // No rate on the instance (Corwin): no estimate to show.
+          // No rate on the instance: no estimate to show.
           ...(commissionPct === null
             ? []
             : [
@@ -610,7 +602,6 @@ export default async function DealDetailPage({
                 ]
               : []
             : [
-                // Why it went, beside when: the first thing a win-back call needs.
                 {
                   key: "lostReason",
                   label: tp("summary.lostReason"),
@@ -638,13 +629,13 @@ export default async function DealDetailPage({
                         ? tp("summary.winbackLate", { count: -daysToWinback })
                         : tp("summary.closeIn", { count: daysToWinback }),
                   warn: daysToWinback !== null && daysToWinback < 0,
-                  href: winBack ? "#next-steps" : undefined,
+                  href: "#next-steps",
                 },
               ]),
         ];
 
-  // A deal's lead source is the one on the lead it was converted from, named as
-  // the leads list names it. Read through, never stored on the deal.
+  // A deal's lead source is the one on the lead it was converted from: read through, never stored on the
+  // deal.
   const originLeadSource = originLead && leadSourceLabel(originLead.leadSource, settings.leadSources, tl, looks);
   const actorNames = new Map(users.map((u) => [u.id, u.name]));
   const ownerAvatar = personAvatar(null, users.find((u) => u.id === owner?.id)?.email, settings.gravatarPhotos);
@@ -652,16 +643,12 @@ export default async function DealDetailPage({
   const logo = company ? companyLogo(company.brandKit) : null;
   const today = businessDateString();
 
-  // Who can own it: the Edit form's list, and the header's owner menu.
   const owners = users.filter((u) => u.kind === "person" || u.id === owner?.id).map((u) => ({ id: u.id, name: u.name }));
-  // The built-in fields an admin hid on Settings → Customize (Corwin).
   const shown = (object: string, key: string) => fieldShown(settings.hiddenFields, object, key);
-  // Edit opens from the header, the Details card and a passed close date: one form.
   const editForm = (
     <DealEditForm
       dealId={deal.id}
       hidden={settings.hiddenFields}
-      // What it needs at its stage (Corwin): its pipeline's stages in order, lost ones off the ladder.
       required={requiredKeys(
         settings.requiredFields,
         "deal",
@@ -680,10 +667,8 @@ export default async function DealDetailPage({
       }}
       users={owners}
       companies={companyOptions}
-      // An older deal may be denominated in a currency the workspace has
-      // since stopped using. Offering only the configured list would make
-      // the <select> silently land on the first option and re-denominate
-      // it on the next unrelated save, so its own currency stays offered.
+      // The deal's own currency stays offered even when the workspace stopped using it: otherwise the <select>
+      // lands on the first option and re-denominates it on the next save.
       currencies={settings.currencies.includes(deal.currency) ? settings.currencies : [deal.currency, ...settings.currencies]}
     />
   );
@@ -693,7 +678,6 @@ export default async function DealDetailPage({
     </Popup>
   );
 
-  // The header's Call rings the main contact; Up next offers it on a call task too.
   const callLabel = tp("call", { name: contact.firstName });
   const call = firstNumber ? (
     callMode === "off" ? (
@@ -705,7 +689,6 @@ export default async function DealDetailPage({
       <CallButton contactId={contact.id} field={firstNumber.field} e164={firstNumber.e164} mode={callMode} capeOrigin={capeOrigin} label={callLabel} />
     )
   ) : null;
-  // A note, a meeting or a call, in a dialog from the header and from Activity.
   const logActivity = (size: "default" | "sm") => (
     <Popup
       label={tp("logActivity")}
@@ -718,12 +701,10 @@ export default async function DealDetailPage({
     </Popup>
   );
 
-  // The Win-back card's form: from its pencil, and from Next steps on a lost deal.
   const winbackForm = (focusDate = false) => (
     <WinbackForm
       focusDate={focusDate}
       dealId={deal.id}
-      winBack={winBack}
       defaults={{
         lostReason: lostReasonText(deal.lostReason) ?? "",
         detailedExplanation: deal.detailedExplanation ?? "",
@@ -740,13 +721,11 @@ export default async function DealDetailPage({
       {winbackForm(true)}
     </Popup>
   );
-  // A lost deal waits on its win-back call: when it is, and the way to set or
-  // move the date. With the winBack module off the date is not offered at all.
   const lostLine = deal.lostReason
     ? tp("next.lostBecause", { date: closedAt ? formatDate(closedAt, locale) : tp("notSet"), reason: lostReasonText(deal.lostReason)! })
     : tp("next.lostOn", { date: closedAt ? formatDate(closedAt, locale) : tp("notSet") });
   const winbackAttention: Attention | null =
-    deal.status !== "lost" || !winBack
+    deal.status !== "lost"
       ? null
       : daysToWinback === null
         ? { key: "winback", title: tp("next.winbackUnset"), hint: `${lostLine} ${tp("next.winbackUnsetHint", { name: contact.firstName })}`, action: winbackDialog(tp("next.setWinback")) }
@@ -767,8 +746,45 @@ export default async function DealDetailPage({
             ),
           };
 
-  // What is waiting on a person, ahead of the open tasks. Only while the deal is
-  // open: a won or lost deal waits on nobody's paper.
+  // "Renews on" is offered for a fortnight after the win, and kept in Details after that, so one that never
+  // renews is not asked about for ever.
+  const renews = deal.status === "won" && fieldShown(settings.hiddenFields, "deal", "renewsOn");
+  const askRenewal = !deal.renewsOn && fieldShown(settings.hiddenFields, "deal", "renewsOn");
+  const renewsDialog = (label: string) => (
+    <Popup label={label} icon={<CalendarClock className="size-4" aria-hidden />} title={tp("renews.title")} description={tp("renews.hint")}>
+      <RenewsForm dealId={deal.id} renewsOn={deal.renewsOn ?? ""} />
+    </Popup>
+  );
+  // The next opportunity with them, begun from this one: its first stage, due on the day this one renews.
+  const dealFields = renews && deal.renewsOn ? await activeCustomFields(db, "deal") : [];
+  const startRenewal = !pipeline.archivedAt && deal.renewsOn ? (
+    <Popup label={tp("renews.start")} title={tp("renews.start")} description={tp("renews.startHint")} dialogSize="lg">
+      <NewDealForm
+        from={{
+          title: tp("renews.newTitle", { title: deal.title }),
+          value: deal.valueCentimes !== null ? (Number(deal.valueCentimes) / 100).toString() : "",
+          currency: deal.currency,
+          ownerId: owner?.id ?? user.id,
+          expectedClose: deal.renewsOn,
+          location: deal.location,
+        }}
+        defaultContactId={contact.id}
+        contacts={[{ id: contact.id, label: `${contact.firstName} ${contact.lastName}`.trim() + (company ? `, ${company.name}` : "") }]}
+        pipelines={[{ id: pipeline.id, name: pipeline.name, stages: stages.filter((s) => !s.isWon && !s.isLost && !s.archivedAt).map((s) => ({ id: s.id, name: s.name })) }]}
+        users={owners}
+        currencies={settings.currencies.includes(deal.currency) ? settings.currencies : [deal.currency, ...settings.currencies]}
+        defaultCurrency={settings.defaultCurrency}
+        customFields={dealFields}
+        rules={settings.requiredFields}
+        hidden={settings.hiddenFields}
+      />
+    </Popup>
+  ) : null;
+  const renewsAttention: Attention[] =
+    renews && !deal.renewsOn && deal.wonAt && Date.now() - deal.wonAt.getTime() < 14 * DAY_MS
+      ? [{ key: "renews", title: tp("renews.ask"), hint: tp("renews.hint"), action: renewsDialog(tp("renews.set")) }]
+      : [];
+
   const attention: Attention[] = winbackAttention
     ? [winbackAttention]
     : deal.status === "open"
@@ -807,9 +823,8 @@ export default async function DealDetailPage({
             return [];
           }),
         ]
-      : [];
+      : renewsAttention;
 
-  // The Milestones box: one step each of the pipeline's own list (PROC-08), the row that counts for it, or why it stopped counting.
   const stepItems = await pipelineSteps(db, deal.pipelineId);
   const listedKeys = new Set(stepItems.filter((i) => i.active).map((i) => i.key));
   const milestoneLines = stepLines(milestones.filter((r) => listedKeys.has(r.step)));
@@ -822,6 +837,7 @@ export default async function DealDetailPage({
       label,
       reached: counting
         ? {
+            at: new Date(counting.row.happenedAt).toISOString(),
             date: formatDate(counting.row.happenedAt, locale),
             proof: tm.has(`proofs.${counting.row.proof}`) ? tm(`proofs.${counting.row.proof}`) : counting.row.proof,
             more: lines.reduce((n, l) => n + l.more + 1, 0) - 1,
@@ -832,10 +848,8 @@ export default async function DealDetailPage({
     };
   });
 
-  // The rest of the page's own query string rides along on every link that
-  // re-reads it, so a filter or a deeper read keeps the payout page and the call
-  // the reader came to make. Not the people search: it opens the Add dialog on
-  // arrival, and a filter click is not a request to add somebody.
+  // Every link that re-reads the page keeps the rest of its query string. Not the people search: it opens
+  // the Add dialog on arrival.
   const keep = {
     po: payoutPage > 1 ? payoutPage : undefined,
     call: typeof sp.call === "string" ? sp.call : undefined,
@@ -868,9 +882,7 @@ export default async function DealDetailPage({
   };
   const linkedin = externalHref(contact.linkedinUrl);
   const face = <CompanyMark name={company?.name ?? deal.title} image={logo} size="md" />;
-  // The person's own layout of the page, else the team's (Corwin).
   const layout = layoutFor(settings.recordLayout, await ownRecordLayout(db, user.id), "deal");
-  // "Edit layout" on the page (Corwin): this page in edit mode, for the person or, by an admin, the team.
   const editing = sp.customise === "1";
   return (
     <ModalRecord face={face} name={deal.title}>
@@ -890,14 +902,11 @@ export default async function DealDetailPage({
           subtitle={
             <>
               {company ? (
-                // A link, because this was the third page showing a company
-                // name with no way to reach the company.
                 <Link href={`/companies/${company.id}`} className="font-medium text-foreground hover:text-accent-700">
                   {company.name}
                 </Link>
               ) : null}
-              {/* Each fact led by its icon, as on the lead page, so a line that
-                  wraps never leaves a separator hanging at its end. */}
+              {/* So a line that wraps never leaves a separator hanging at its end. */}
               <span className="inline-flex items-center gap-1">
                 <UserRound size={13} aria-hidden />
                 <span>
@@ -924,12 +933,12 @@ export default async function DealDetailPage({
                   {tp("email", { name: contact.firstName })}
                 </a>
               ) : null}
+              <OfferMeeting record={{ kind: "deal", id: deal.id }} />
               {logActivity("default")}
               <Popup size="default" label={tc("edit")} title={tp("editTitle")} description={tp("editHint")} dialogSize="lg">
                 {editForm}
               </Popup>
-              {/* A test only through its company: the menu links to the company,
-                  where the flag is cleared (`deals.company_id`, as the rule reads). */}
+              {/* A test only through its company: the menu links to the company, where the flag is cleared. */}
               <EditLayoutButton href={`/deals/${deal.id}`} editing={editing} />
               <RecordMenu
                 kind="deal"
@@ -952,6 +961,7 @@ export default async function DealDetailPage({
               />
               <span>{pipeline.name}</span>
               <span>{tp("openedAgo", { ago: timeAgo(deal.createdAt, locale) })}</span>
+              <NextMeeting contactId={contact.id} dealId={deal.id} />
               {deal.status === "open" ? (
                 <WarmthBadge
                   score={deal.warmthScore}
@@ -965,7 +975,9 @@ export default async function DealDetailPage({
                   }}
                 />
               ) : null}
-              {contact.doNotCall ? <Badge tone="serious">{tl("detail.doNotCall")}</Badge> : null}
+              {dial.doNotCall ? <Badge tone="serious">{dial.flaggedBy ? tl("detail.flaggedDoNotCall", { provider: dial.flaggedBy }) : tl("detail.doNotCall")}</Badge> : null}
+              {dial.switchboardRefused ? <Badge tone="serious">{tl("detail.switchboardDoNotCall")}</Badge> : null}
+              {dial.notFor.length ? <Badge tone="serious">{tl("detail.clientDoNotCall", { clients: dial.notFor.join(", ") })}</Badge> : null}
               {deal.pulseDiscoveryChannelId && pulseOrigin ? (
                 <a
                   href={`${pulseOrigin}/console/discovery/${deal.pulseDiscoveryChannelId}`}
@@ -1010,6 +1022,7 @@ export default async function DealDetailPage({
               <StageMover
                 dealId={deal.id}
                 dealName={deal.title}
+                askRenewal={askRenewal}
                 currentStageId={deal.stageId}
                 stages={stages.filter((s) => !s.archivedAt).map((s) => ({ id: s.id, name: s.name, position: s.position, isWon: s.isWon, isLost: s.isLost }))}
                 steps={steps}
@@ -1024,9 +1037,11 @@ export default async function DealDetailPage({
                       label: stageName.get(step.stage) ?? step.stage,
                       dwell: dwellLabel(step.dwellMs),
                       dwellMs: step.dwellMs,
-                      when: formatDate(step.at, locale),
-                      by: step.truncated ? tr("journey.earlierHidden") : step.origin ? tp("journey.opened") : (step.actorName ?? tl("detail.source.system")),
+                      at: step.at,
+                      by: step.truncated || step.origin ? null : (step.actorName ?? tl("detail.source.system")),
                       auto: false,
+                      machine: !step.actorName,
+                      note: step.truncated ? tr("journey.earlierHidden") : step.origin ? tp("journey.opened") : undefined,
                     }))}
                   />
                 }
@@ -1049,6 +1064,8 @@ export default async function DealDetailPage({
           blocked={proposal.blocked}
           startDate={deal.agreedStartAt ? businessDateString(deal.agreedStartAt) : ""}
           pulseHandoff={features.pulseHandoff()}
+          askRenewal={askRenewal}
+          otherValue={quoteBesideValue(quotes, deal)}
         />
       ) : null}
       {callee ? (
@@ -1060,16 +1077,27 @@ export default async function DealDetailPage({
               ? `Opened ${calleeView.documentTitle}, ${elapsedPhrase(calleeView.viewedAt, new Date()).toLowerCase()}.`
               : null
           }
-          numbers={callableNumbers(callee).map((n) => ({ ...n, label: phoneLabel[n.field] }))}
+          numbers={callableNumbers(callee, calleeBlocked).map((n) => ({ ...n, label: phoneLabel[n.field] }))}
           mode={callMode}
           capeOrigin={capeOrigin}
-          // Only a view of this person on this deal may ask to dial; the
-          // server re-checks everything else when the call is claimed.
+          // Only a view of this person on this deal may ask to dial; the server re-checks everything else when the
+          // call is claimed.
           dial={typeof sp.dial === "string" && sp.dial === calleeView?.activityId ? sp.dial : null}
         />
       ) : null}
 
+      {features.capeLink() ? <CapeWaitingNotice subject={{ dealId: deal.id }} /> : null}
+
       <MetricStrip label={tr("glance")} metrics={metrics} />
+
+      {renews && deal.renewsOn ? (
+        <RenewalCard
+          deal={{ id: deal.id, companyId: deal.companyId, renewsOn: deal.renewsOn, since: deal.wonAt ?? deal.createdAt }}
+          days={Math.round((Date.parse(`${deal.renewsOn}T00:00:00Z`) - Date.parse(`${todayIso()}T00:00:00Z`)) / DAY_MS)}
+          userId={user.id}
+          actions={<>{startRenewal}{renewsDialog(tp("renews.change"))}</>}
+        />
+      ) : null}
 
       <LayoutEditing editing={editing} object="deal" layout={layout} admin={user.role === "admin"} own={layout.own} modules={features.enabledModules()}>
       <RecordColumns
@@ -1087,7 +1115,7 @@ export default async function DealDetailPage({
                     ariaLabel={tw("card.title")}
                     icon={<Pencil className="size-3.5" aria-hidden />}
                     title={tw("card.title")}
-                    description={winBack ? tw("card.hint") : tw("card.hintCore")}
+                    description={tw("card.hint")}
                     dialogSize="lg"
                   >
                     {winbackForm()}
@@ -1098,15 +1126,11 @@ export default async function DealDetailPage({
                   {(
                     [
                       ["lostReason", lostReasonText(deal.lostReason)],
-                      ...(winBack
-                        ? ([
-                            ["competitor", deal.competitor],
-                            ["detailedExplanation", deal.detailedExplanation],
-                            ["objections", deal.objections],
-                            ["previousProposal", deal.previousProposal],
-                            ["whatWouldChange", deal.whatWouldChange],
-                          ] as const)
-                        : []),
+                      ["competitor", deal.competitor],
+                      ["detailedExplanation", deal.detailedExplanation],
+                      ["objections", deal.objections],
+                      ["previousProposal", deal.previousProposal],
+                      ["whatWouldChange", deal.whatWouldChange],
                     ] as const
                   ).map(([key, value]) => (
                     <div key={key} className={cx("min-w-0", (key === "detailedExplanation" || key === "whatWouldChange") && "sm:col-span-2")}>
@@ -1127,20 +1151,37 @@ export default async function DealDetailPage({
                 isAdmin={user.role === "admin"}
                 path={`/deals/${deal.id}`}
                 today={today}
+                zone={displayTimeZone()}
                 editSteps={user.role === "admin" ? <EditOptionList list={`milestone_step:${deal.pipelineId}`} title={tm("editTitle", { pipeline: pipeline.name })} items={stepItems} /> : undefined}
               />
             ),
+
+            meetings: meetings.meetings.length > 0 ? <RecordMeetingsCard meetings={meetings.meetings} /> : null,
+            // Read from Arctic as the page opens: no copy is kept as tasks.
+            agreed: <AgreedCard on={{ dealId: deal.id }} />,
 
             paper: showPaper ? (
               <PaperPanel
                 dealId={deal.id}
                 papers={paperRows}
                 canPrepare={paperPrepare}
+                note={
+                  features.corsacPaper() && notDrawn.length > 0 ? (
+                    <>
+                      {tooEarly.length > 0 ? <p>{t("paper.tooEarly", { kinds: kindList(tooEarly), stage: stage.name })}</p> : null}
+                      {noTemplate.length > 0 ? (
+                        <p>
+                          {t("paper.noTemplate", { kinds: kindList(noTemplate) })}{" "}
+                          {user.role === "admin" ? <Link href="/settings/integrations#paper-templates" className="fx-link">{t("paper.chooseTemplate")}</Link> : t("paper.askManager")}
+                        </p>
+                      ) : null}
+                    </>
+                  ) : null
+                }
                 locale={locale}
                 editKinds={
                   user.role === "admin" ? (
                     <>
-                      {/* When an unsent draft reads Stale (paper_stale_days, the configuration plan's Day 8). */}
                       <PaperStaleSetting days={settings.paperStaleDays} />
                       <EditOptionList
                         list={`paper_kind:${deal.pipelineId}`}
@@ -1212,11 +1253,24 @@ export default async function DealDetailPage({
               statuses={[...QUOTE_STATUSES]}
               locale={locale}
               today={todayIso()}
+              send={{
+                to: quoteTo,
+                off: features.email() ? null : MAIL_OFF_COPY,
+                pdf: features.quotePdf(),
+                sign: quoteSigning(),
+                replyTo: user.email,
+                sender: user.name,
+                seller: seller.name ?? brand?.name ?? "",
+              }}
+              signing={signing}
+              otherValue={quoteBesideValue(quotes, deal)}
             />,
 
-            // The client record: this opportunity's documents, and
-            // the decisions that apply to it, its company's and every client's.
-            documents: features.module("documents") ? (
+            // This opportunity's documents, and the decisions that apply to it, its company's and every client's. With
+            // client documents in Library, the client's space there and no upload the service would refuse.
+            documents: !features.module("documents") ? null : settings.clientDocumentsIn === "library" && deal.companyId ? (
+              <ClientSpaceCard canMove={user.role === "admin"} spaceUrl={clientSpaceUrl(deal.companyId)} items={documentItems(documentRows, namesOf(kindItems))} inSpace={<ClientSpacePages shelf={shelf} />} />
+            ) : (
               <DocumentsCard
                 companyId={deal.companyId ?? null}
                 dealId={deal.id}
@@ -1232,23 +1286,9 @@ export default async function DealDetailPage({
                   })),
                 ]}
               />
-            ) : null,
+            ),
 
-            // Phase 2's deal rooms: drawn only while Library is paired with this Fennec.
-            room: newRoomUrl(deal.id) ? (
-              <RoomCard
-                rooms={rooms}
-                newRoomUrl={newRoomUrl(deal.id)!}
-                locale={locale}
-                words={{
-                  title: tp("room.title"),
-                  newRoom: tp("room.newRoom"),
-                  empty: tp("room.empty"),
-                  visits: (visits, people) => tp("room.visits", { visits, people }),
-                  last: (ago) => tp("room.last", { ago }),
-                }}
-              />
-            ) : null,
+            room: newRoomUrl(deal.id) ? <RoomCard visited={rooms} shelf={shelf} newRoomUrl={newRoomUrl(deal.id)!} /> : null,
 
             decisions: features.module("documents") ? (
               <DecisionsCard
@@ -1261,6 +1301,8 @@ export default async function DealDetailPage({
                 me={user.name}
               />
             ) : null,
+            // The project made when it was won, and its company's open work in Sechura, while the two are linked.
+            sechura: features.sechuraWork() ? <WorkCard companyId={deal.companyId} dealId={deal.id} userId={user.id} /> : null,
           }, editing)
         }
         facts={
@@ -1291,7 +1333,7 @@ export default async function DealDetailPage({
                 <Fact label={tp("details.expectedClose")}>
                   {deal.expectedClose ? formatDate(deal.expectedClose, locale) : <Unset>{tp("notSet")}</Unset>}
                 </Fact>
-                {/* Hideable like any field (DEAL-17), but never while the Pulse handoff sends it. */}
+                {/* Hideable like any field, but never while the Pulse handoff sends it. */}
                 {shown("deal", "agreedStartAt") ? (
                   <Fact
                     label={tp("details.agreedStart")}
@@ -1299,7 +1341,7 @@ export default async function DealDetailPage({
                       user.role === "admin" && !features.pulseHandoff() ? (
                         <FieldMenu
                           label={tp("details.agreedStart")}
-                          settings="/settings/customize/deals"
+                          settings="/settings/customize?object=deals"
                           hide={{
                             run: setFieldHiddenAction.bind(null, "deal", "agreedStartAt", true),
                             message: "It leaves the opportunity pages and the forms for the whole team. The values are kept, and Settings brings it back.",
@@ -1316,6 +1358,15 @@ export default async function DealDetailPage({
                     ) : (
                       <Unset>{tp("notSet")}</Unset>
                     )}
+                  </Fact>
+                ) : null}
+                {/* Once it has a day, the renewal is a card of its own, with the way to change it. */}
+                {renews && !deal.renewsOn ? (
+                  <Fact label={tp("renews.label")}>
+                    <span className="flex flex-wrap items-center justify-end gap-2">
+                      <Unset>{tp("notSet")}</Unset>
+                      {renewsDialog(tp("renews.set"))}
+                    </span>
                   </Fact>
                 ) : null}
                 {shown("deal", "location") ? <Fact label={tp("details.region")}>{deal.location ?? <Unset>{tp("notSet")}</Unset>}</Fact> : null}
@@ -1339,21 +1390,18 @@ export default async function DealDetailPage({
               </Facts>
             </RecordCard>,
 
-            // Every field, built-in and the team's own, edited in place (Corwin).
             customFields: (
               <FieldsCard
                 entity="deal"
                 recordId={deal.id}
                 values={deal.customFields}
                 admin={user.role === "admin"}
-                // A field shows once (Corwin): the expected close and the region are the Details card's.
                 builtin={[{ key: "title", value: deal.title, action: patchDealFieldAction.bind(null, deal.id, "title") }]}
               />
             ),
 
             stageTimes: cycle ? <StageTimesCard cycle={cycle} locale={locale} /> : null,
 
-            // `also-on`: where the people search in the Add dialog comes back to.
             people: <RecordCard
               id="also-on"
               title={tp("people.title")}
@@ -1410,12 +1458,8 @@ export default async function DealDetailPage({
               />
             ) : null,
 
-            /* Its empty state says a forecast is written on the next stage move,
-                which only a model can do, and which a closed deal never
-                makes: there it shows only the readings it already has. */
-            forecast: forecastOn && (deal.status === "open" || predictions.length > 0) ? (
-              <ForecastCard predictions={predictions} stageName={stage.name} stageProbability={stage.probability} locale={locale} edit={<ForecastSetting model={settings.predictionModel} temperature={settings.predictionTemperature} />} />
-            ) : null,
+            // What Swift knows of this opportunity and its people, asked behind the card's own skeleton.
+            swift: features.growthLink() ? <SwiftRecordCard subject={{ dealId: deal.id }} userId={user.id} /> : null,
 
             google: features.mailSync() ? <GooglePanel dealId={deal.id} /> : null,
           }, editing)

@@ -15,19 +15,9 @@ interface RelinkedCall {
 }
 
 /**
- * Re-link the calls stored with nobody to the person who owns the number
- * (`matchCallNumber`): a call to an HQ or direct line used to match nobody,
- * because only the mobile was matched. Touches only calls with no person, so
- * it is safe to run any number of times; a re-linked call moves its lead the
- * way a live call does (`moveLeadForCall`, forward only, once per call).
- * Without `run` it writes nothing and says what it would link.
- *
- * Runs hourly from the worker (`call.relink_unmatched`), which is also what
- * picks up a number added to a person or a company after the call, and on
- * demand from the admin `relink_calls` MCP tool.
- *
- * ponytail: every unmatched call is looked up again each pass, fine at
- * hundreds; remember "matched nobody" per number if that ever grows.
+ * Touches only calls with no person, so it is safe to run any number of times. A re-linked call moves its
+ * lead as a live call does (forward only, once per call). Without `run` it writes nothing and says what it
+ * would link. Every unmatched call is looked up again each pass, fine at hundreds.
  */
 export async function relinkUnmatchedCalls(
   db: DbOrTx,

@@ -1,0 +1,10 @@
+/* Growth's ways in (sign in, first boot, an invitation): the suite card across the edge of one flat band of Swift's
+   emerald, ending level with the card's heading, on the plain wash. No fade and no glow: the card is the one bright
+   thing, and the fox on its edge is the life. */
+main.fx-screen:has(.growth-sign-in-brand) { position: relative; isolation: isolate; background: var(--fx-wash); }
+/* Every way in hangs its card from the frame's fixed top (anchor="top"), so the band is measured from that same top:
+   the card's top, plus its padding, the lockup and the lockup's gap, plus half the heading's line. An error or a
+   refusal grows the card downward and the band still ends at the heading. */
+main.fx-screen:has(.growth-sign-in-brand)::before { content: ""; position: absolute; inset: 0 0 auto; z-index: -1; block-size: calc(max(24px, (100dvh - 560px) / 2) + 101px); background: var(--fx-accent-ink); }
+@media (max-width: 479px) { main.fx-screen:has(.growth-sign-in-brand)::before { block-size: calc(max(20px, (100dvh - 600px) / 2) + 93px); } }
+main.fx-screen:has(.growth-sign-in-brand) .fx-screen-body { text-wrap: pretty; }

@@ -1,0 +1,65 @@
+{
+  "source": "written from Bluesky's lexicon app.bsky.actor.getProfiles (up to 25 actors, each a profile with followersCount; https://docs.bsky.app/docs/api/app-bsky-actor-get-profiles), not fetched: this build makes no network call; through the public host and through the account's PDS; every account is made up",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.bsky.app/xrpc/app.bsky.actor.getProfiles?actors=did:plc:mariasantos0123"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "profiles": [
+            {
+              "did": "did:plc:mariasantos0123",
+              "handle": "maria-santos.example",
+              "displayName": "Maria Santos",
+              "followersCount": 1240
+            },
+            {
+              "did": "did:plc:hanasato0123",
+              "handle": "hana-sato.example",
+              "displayName": "Hana Sato",
+              "followersCount": 87
+            },
+            {
+              "did": "did:plc:hotelguest0123",
+              "handle": "hotel-guest.example",
+              "followersCount": 5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://pds.larkmoor-supply.example/xrpc/app.bsky.actor.getProfiles?actors=did:plc:mariasantos0123"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "profiles": [
+            {
+              "did": "did:plc:mariasantos0123",
+              "handle": "maria-santos.example",
+              "displayName": "Maria Santos",
+              "followersCount": 1240
+            },
+            {
+              "did": "did:plc:hanasato0123",
+              "handle": "hana-sato.example",
+              "displayName": "Hana Sato",
+              "followersCount": 87
+            },
+            {
+              "did": "did:plc:hotelguest0123",
+              "handle": "hotel-guest.example",
+              "followersCount": 5
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "source": "docs https://www.outstand.so/docs/get-post-analytics.mdx read 2026-12-06 (metrics_by_account, by Outstand's own post id); unconfirmed until a live key",
+  "exchanges": [
+    {
+      "request": { "method": "GET", "url": "https://api.outstand.so/v1/posts/9dyJS/analytics" },
+      "response": {
+        "status": 200,
+        "body": {
+          "success": true,
+          "post": { "id": "9dyJS", "publishedAt": "2026-12-11T09:01:00Z", "createdAt": "2026-12-11T09:00:00Z" },
+          "metrics_by_account": [
+            { "social_account": { "id": "Tm2bN", "nickname": "Larkmoor", "network": "tiktok", "username": "larkmoor" }, "platform_post_id": "7400000000000000001", "platform_post_url": null, "published_at": "2026-12-11T09:01:00Z", "metrics": { "likes": 88, "comments": 6, "shares": 4, "views": 2100, "impressions": null, "reach": null, "engagement_rate": 4.6 } }
+          ]
+        }
+      }
+    }
+  ]
+}

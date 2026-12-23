@@ -7,7 +7,6 @@ import { deleteDraft } from "@/lib/documents/service";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-/** GET /api/v1/documents/{id} — document with recipients + fields. */
 export async function GET(req: Request, ctx: Ctx): Promise<Response> {
   const key = await requireApiKey(req);
   if (key instanceof Response) return key;
@@ -18,7 +17,7 @@ export async function GET(req: Request, ctx: Ctx): Promise<Response> {
   return Response.json(toApiDocument(detail.doc, detail.recipients, detail.fields));
 }
 
-/** DELETE /api/v1/documents/{id} — tombstone a draft (drafts only, spec §8). */
+/** Tombstones a draft; drafts only. */
 export async function DELETE(req: Request, ctx: Ctx): Promise<Response> {
   const key = await requireApiKey(req);
   if (key instanceof Response) return key;

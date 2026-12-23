@@ -1,15 +1,8 @@
-/**
- * What the Overview's widgets share with the Overview's skeleton (Corwin),
- * so the skeleton lays out Outreach's tiles on the same grid and
- * draws the same notes, wrapping them as the page does at every width.
- * Client-safe: the skeleton is a client component.
- */
+/** Client-safe: the skeleton is a client component. */
 
 /**
- * The Outreach tile grid's columns from 640px and from 1536px, and what the
- * last tile spans, for each count of tiles (two columns below 640px; one to
- * three since a card's Configure panel can hide any), so no
- * row ends in a hole whatever is ticked.
+ * For each count of tiles: the grid's columns from 640px and from 1536px, and what the last tile spans, so
+ * no row ends in a hole.
  */
 export const OUTREACH_GRID: Record<number, [string, string]> = {
   1: ["sm:grid-cols-1", "col-span-2 sm:col-span-1"], 2: ["sm:grid-cols-2", ""], 3: ["sm:grid-cols-3", "last:col-span-2 sm:last:col-span-1"],
@@ -18,7 +11,6 @@ export const OUTREACH_GRID: Record<number, [string, string]> = {
   9: ["sm:grid-cols-3 2xl:grid-cols-9", "last:col-span-2 sm:last:col-span-1"],
 };
 
-/** Under Every touch, by side: what each side means, and what People approached and the chart count. */
 export const touchesNote = (unit: "day" | "week", counted: string) =>
   `Outreach: a lead before the stage where pipeline starts (parked and disqualified leads too). Pipeline: that stage onwards, or on an opportunity. Unattributed: a number that is nobody's (a mobile, direct, HQ or company line), or a person with no lead yet. Only outreach feeds the numbers above. People approached and outreach per ${unit} count ${counted} (Settings, Options).`;
 

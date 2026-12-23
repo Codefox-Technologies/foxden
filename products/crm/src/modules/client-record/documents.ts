@@ -23,7 +23,6 @@ import {
 import { createHash } from "node:crypto";
 import { recordActivity, writeAudit } from "@/modules/activities/service";
 import { clientDocumentSettings, getSettings } from "@/modules/settings/registry";
-import { enqueueDocumentFiling } from "@/modules/library/filing";
 import { clientSpaceUrl } from "@/modules/library/pair";
 import { offeredKeys, optionList } from "@/modules/settings/option-lists";
 import { toSlug } from "@/common/slug";
@@ -34,32 +33,17 @@ import { documentStore, storeKeyFor } from "./store";
 import { PROFILE_KIND } from "./vocabulary";
 
 /**
- * Documents on a client's record: what we made, what they gave us and what we sent, on the
- * company and, when it is about one, the deal. The app's cards, its upload and
- * download routes and the MCP tools all come through here, so the rules below
- * hold on every path:
- *
- * - **Text is kept whole.** Each version's text is extracted on arrival and
- *   stored in full; a read is a window (`getDocument`'s offset and limit),
- *   never the store cut short.
- * - **Confidential is enforced here**, for the app and MCP alike: with
- *   `confidential_documents_visible_to` at `admins`, a member's list leaves
- *   confidential documents out and a read, a write or a download refuses.
- * - **Protected without being asked.** A version whose text holds something
- *   shaped like a credential makes its document confidential and internal,
- *   and says why on the version (founder).
- * - **Approving and sending are on the timeline**: one `system` entry each,
- *   `payload.source = "documents"` with the ids, on the deal when there is
- *   one, else the company (the shape `recordCorsacEvent` uses).
+ * Every path (pages, upload and download routes, MCP) must come through here. With
+ * `confidential_documents_visible_to` at `admins`, a member's list leaves confidential documents out and a
+ * read, write or download refuses. A version whose text holds something shaped like a credential makes its
+ * document confidential and internal. Text is stored whole up to its cap and read through a window.
  */
 
-/** Who is asking: the confidential setting reads the role. */
 export interface Actor {
   userId: string;
   role: string;
 }
 
-/** Whether this person may see confidential documents on this instance. */
 export async function seesConfidential(db: DbOrTx, actor: Actor): Promise<boolean> {
   const { confidentialDocumentsVisibleTo } = await getSettings(db);
   return confidentialDocumentsVisibleTo === "everyone" || actor.role === "admin";
@@ -72,7 +56,10 @@ const isAudience = (v: string): v is DocumentAudience => (DOCUMENT_AUDIENCES as 
 const isStatus = (v: string): v is DocumentStatus => (DOCUMENT_STATUSES as readonly string[]).includes(v);
 const isChannel = (v: string): v is SendChannel => (SEND_CHANNELS as readonly string[]).includes(v);
 
-/** A document's row, refused when it does not exist or this person may not see it. Locked for a write, which a moved document refuses. */
+/**
+ * Refused when it does not exist or this person may not see it. Locked for a write, which a moved document
+ * refuses.
+ */
 async function visibleDocument(db: DbOrTx, actor: Actor, documentId: string, lock = false) {
   const query = db.select().from(documents).where(eq(documents.id, documentId)).limit(1);
   const [doc] = lock ? await query.for("update") : await query;
@@ -83,11 +70,8 @@ async function visibleDocument(db: DbOrTx, actor: Actor, documentId: string, loc
 }
 
 /**
- * Client documents in Library (phase 2, the `client_documents_in` setting):
- * a moved document is changed there, and a document that is not confidential
- * is saved there. A confidential one is still added here, since Library does
- * not know who opens one here: moving the documents takes it there, marked
- * confidential, into no client space read more widely.
+ * While Library is connected a moved document is changed there, and one that is not confidential is saved
+ * there. A confidential one is still added here, since Library does not know who opens one here.
  */
 const movedRefusal = (url: string) => `This document moved to Vulpes (${url}): change it there.`;
 
@@ -95,15 +79,14 @@ async function keptInLibrary(db: DbOrTx, companyId: string): Promise<string | nu
   const { clientDocumentsIn } = await clientDocumentSettings(db);
   if (clientDocumentsIn !== "library") return null;
   const space = clientSpaceUrl(companyId);
-  return `This workspace keeps its client documents in Vulpes Library (the client_documents_in setting): save this one in the company's client space${space ? ` (${space})` : ""} with Vulpes' save_page. Only a confidential document is still added here; moving the documents to Vulpes takes it there, marked confidential.`;
+  return `This workspace keeps its client documents in Vulpes Library (Vulpes is connected): save this one in the company's client space${space ? ` (${space})` : ""} with Vulpes' save_page. Only a confidential document is still added here; moving the documents to Vulpes takes it there, marked confidential.`;
 }
 
-/** The instance's document kinds, active and in order. */
 async function documentKinds(db: DbOrTx): Promise<string[]> {
   return offeredKeys(db, "document_kind");
 }
 
-/** A kind as typed, as the slug this instance offers; refused off the list. */
+/** Refused off the list. */
 async function offeredKindOf(db: DbOrTx, raw: string, current?: string): Promise<string> {
   const kind = toSlug(raw);
   if (current && kind === current) return kind;
@@ -114,10 +97,8 @@ async function offeredKindOf(db: DbOrTx, raw: string, current?: string): Promise
   return kind;
 }
 
-/** What the arrival scan did, as a result says it. */
 interface Protection {
   findings: CredentialFinding[];
-  /** One sentence for the person or agent who sent it. */
   reason: string;
 }
 
@@ -131,7 +112,7 @@ function protectionOf(prepared: PreparedContent): Protection | null {
   };
 }
 
-/** The deal a document is filed on: it must exist and belong to the company, when it has one. */
+/** It must exist and belong to the company, when it has one. */
 async function dealFor(db: DbOrTx, companyId: string, dealId: string) {
   const [deal] = await db.select({ id: deals.id, companyId: deals.companyId, title: deals.title }).from(deals).where(eq(deals.id, dealId)).limit(1);
   if (!deal) throw new RecordError(`No deal has the id ${dealId}: list_deals gives the ids.`);
@@ -158,14 +139,9 @@ async function liveProfile(db: DbOrTx, companyId: string, except?: string) {
   return row ?? null;
 }
 
-/**
- * Said without the profile's id: with the confidential setting at admins a
- * member may not be allowed to see it, and the refusal must not hand it over
- * (the risk review).
- */
+/** Said without the profile's id: a member may not be allowed to see it. */
 const profileTaken = () => new RecordError("This company already has a profile: add a version to that one, or retire it first.");
 
-/** A unique violation on the one-profile index, said in words; anything else rethrown. */
 function profileRace(err: unknown): never {
   if (isUniqueViolation(err) && violatedConstraint(err) === "documents_one_profile") {
     throw profileTaken();
@@ -173,14 +149,9 @@ function profileRace(err: unknown): never {
   throw err;
 }
 
-/**
- * What a timeline entry calls a document: its title, unless it is
- * confidential. The timeline is every member's, and with the setting at
- * admins a confidential document's title is not.
- */
+/** Its title, unless it is confidential: the timeline is every member's. */
 const named = (doc: { title: string; confidential: boolean }) => (doc.confidential ? "a confidential document" : `“${doc.title}”`);
 
-/** Where a document's timeline entry goes: its deal, else its company. */
 function timelineSubject(doc: { companyId: string; dealId: string | null }) {
   return doc.dealId
     ? ({ subjectType: "deal", subjectId: doc.dealId, dealId: doc.dealId } as const)
@@ -195,10 +166,8 @@ function sendTitle(doc: { title: string; confidential: boolean }, version: numbe
 }
 
 /**
- * Write again the titles of a document's own timeline entries (its approvals
- * and sends) from what it is now. Called when its title or its confidential
- * mark changes, so an entry written before it became confidential does not
- * keep naming it on a timeline every member reads.
+ * Call when a document's title or confidential mark changes, so an older timeline entry does not keep
+ * naming one that became confidential.
  */
 async function relabelTimeline(tx: DbOrTx, doc: { id: string; title: string; confidential: boolean }): Promise<void> {
   const entries = await tx
@@ -228,7 +197,7 @@ async function writeApproval(
   version: { id: string; version: number },
 ): Promise<string> {
   return recordActivity(tx, {
-    // `system`, as Corsac's lines are: a record of a person's act, not a note anybody wrote.
+    // `system`, as Corsac's lines are: not a note anybody wrote.
     kind: "system",
     ...timelineSubject(doc),
     actorUserId: actor.userId,
@@ -240,7 +209,7 @@ async function writeApproval(
 interface AddDocumentInput extends ContentInput {
   companyId: string;
   dealId?: string | null;
-  /** A kind from the document_kind list; absent, it is guessed from the file and its text. */
+  /** Absent, it is guessed from the file and its text. */
   kind?: string | null;
   title: string;
   audience?: string | null;
@@ -280,10 +249,7 @@ function trimmed(value: string | null | undefined, max: number, field: string): 
   return text;
 }
 
-/**
- * Store a version's bytes, then run `write`; if the write fails the bytes are
- * removed again, so a refused upload leaves nothing on the volume.
- */
+/** If the write fails the bytes are removed again, so a refused upload leaves nothing in the store. */
 async function withStoredFile<T>(key: string | null, bytes: Buffer | null, write: () => Promise<T>): Promise<T> {
   if (key && bytes) await documentStore.putObject(key, bytes);
   try {
@@ -294,7 +260,7 @@ async function withStoredFile<T>(key: string | null, bytes: Buffer | null, write
   }
 }
 
-/** What `prepareContent` will hash, worked out before reading anything: the file's bytes, else the text as given. */
+/** Must be what `prepareContent` hashes, worked out before reading anything. */
 function contentSha(input: ContentInput): string | null {
   if (input.bytes && input.bytes.length > 0) return createHash("sha256").update(input.bytes).digest("hex");
   if (typeof input.text === "string" && input.text.trim()) return createHash("sha256").update(input.text, "utf8").digest("hex");
@@ -309,11 +275,9 @@ class AlreadySaved<T> extends Error {
 }
 
 /**
- * A document on this company (and deal, or none) whose latest version holds
- * exactly this content, that this person may see. What makes `add_document`
- * safe to retry: a client that timed out and sends the same file again gets
- * the document it already made (the risk review). Matched on the
- * deal too, so one agreement filed on two of a client's deals stays two.
+ * Makes `add_document` safe to retry: a document on this company and deal whose latest version holds
+ * exactly this content, that this person may see. Matched on the deal too, so one agreement filed on two
+ * deals stays two.
  */
 async function sameContent(db: DbOrTx, actor: Actor, companyId: string, dealId: string | null, sha: string): Promise<AddDocumentResult | null> {
   const rows = await db
@@ -349,7 +313,7 @@ async function sameContent(db: DbOrTx, actor: Actor, companyId: string, dealId: 
   };
 }
 
-/** A new document with its first version. Owns its transaction, because the file is written before it. */
+/** Owns its transaction, because the file is written before it. */
 export async function addDocument(db: DbOrTx, actor: Actor, input: AddDocumentInput): Promise<AddDocumentResult> {
   const title = trimmed(input.title, 200, "A title");
   if (!title) throw new RecordError("Give the document a title.");
@@ -454,7 +418,6 @@ export async function addDocument(db: DbOrTx, actor: Actor, input: AddDocumentIn
             entityId: id,
             after: { companyId: company.id, dealId, kind, kindInferred, title, audience: finalAudience, confidential, status, versionId, sha256: prepared.sha256, protected: protection ? protection.findings : undefined },
           });
-          await enqueueDocumentFiling(tx, { documentId: id, versionId, confidential, protected: !!protection });
           return { activityId, textChars: inserted?.textChars ?? 0 };
         })
         .catch((err) => (err instanceof AlreadySaved ? Promise.reject(err) : profileRace(err))),
@@ -498,11 +461,9 @@ interface AddVersionResult {
   textTruncated: boolean;
   extractionNote?: string;
   protected?: Protection;
-  /** The latest version already holds exactly this content, so no new one was written. */
   unchanged?: true;
 }
 
-/** The document's latest version, when it holds exactly this content: a retry, answered with what is there. */
 async function latestIfSame(db: DbOrTx, doc: { id: string; versionCount: number; status: DocumentStatus; confidential: boolean; audience: DocumentAudience }, sha: string): Promise<AddVersionResult | null> {
   const [latest] = await db
     .select({ id: documentVersions.id, version: documentVersions.version, sha256: documentVersions.sha256, extraction: documentVersions.extraction, textChars: documentVersions.textChars, textTruncated: documentVersions.textTruncated })
@@ -524,10 +485,9 @@ async function latestIfSame(db: DbOrTx, doc: { id: string; versionCount: number;
 }
 
 /**
- * A new version of a document. An approved or sent document goes back to
- * draft, since what was approved or sent was an earlier version (its
- * `approvedVersionId` still names it); a received one stays received. The
- * same content as the latest version writes nothing and says `unchanged`.
+ * An approved or sent document goes back to draft, since what was approved or sent was an earlier version
+ * (`approvedVersionId` still names it); a received one stays received. The same content as the latest
+ * version writes nothing and says `unchanged`.
  */
 export async function addDocumentVersion(db: DbOrTx, actor: Actor, input: AddVersionInput): Promise<AddVersionResult> {
   const note = trimmed(input.note, 2000, "A note");
@@ -589,7 +549,6 @@ export async function addDocumentVersion(db: DbOrTx, actor: Actor, input: AddVer
           before: { versionCount: doc.versionCount, status: doc.status, confidential: doc.confidential, audience: doc.audience },
           after: { versionId, version, status, confidential, audience, sha256: prepared.sha256, protected: protection ? protection.findings : undefined },
         });
-        await enqueueDocumentFiling(tx, { documentId: doc.id, versionId, confidential, protected: !!protection });
         return {
           versionId,
           version,
@@ -610,7 +569,6 @@ export async function addDocumentVersion(db: DbOrTx, actor: Actor, input: AddVer
   }
 }
 
-/** A version of `documentId`: the one named, else the latest. */
 async function versionOf(db: DbOrTx, documentId: string, versionId?: string | null) {
   const where = versionId
     ? and(eq(documentVersions.documentId, documentId), eq(documentVersions.id, versionId))
@@ -628,10 +586,8 @@ async function versionOf(db: DbOrTx, documentId: string, versionId?: string | nu
 }
 
 /**
- * A document's status. Approving names a version (the latest unless one is
- * given), sets `approvedVersionId` and writes one timeline entry naming it;
- * approving the version already approved writes nothing. Every other status
- * is set as it is: `sent` here records no send (mark_document_sent does).
+ * Approving names a version (the latest unless one is given); approving it again writes nothing. `sent`
+ * here records no send: mark_document_sent does.
  */
 export async function setDocumentStatus(
   tx: DbOrTx,
@@ -672,13 +628,12 @@ const CHANNEL_WORDS: Record<SendChannel, string> = {
   other: "",
 };
 
-/** How far ahead of now a send may be dated: a clock a little fast, never next week. */
+/** A clock a little fast, never next week. */
 const FUTURE_SLACK_MS = 5 * 60 * 1000;
 
 /**
- * One version went to somebody: a contact, or an address (matched to a
- * contact when one has it). Writes the send and one timeline entry on the
- * deal, else the company, and moves a draft or approved document to sent.
+ * Writes the send and one timeline entry on the deal, else the company, and moves a draft or approved
+ * document to sent.
  */
 export async function markDocumentSent(
   tx: DbOrTx,
@@ -769,9 +724,8 @@ export async function markDocumentSent(
 }
 
 /**
- * Change what a document is, not what it says: its title, kind, audience,
- * confidential mark, deal or source. A version whose text holds a credential
- * keeps its document off the client audience until a clean version is added.
+ * A version whose text holds a credential keeps its document off the client audience until a clean version
+ * is added.
  */
 export async function updateDocument(
   tx: DbOrTx,
@@ -879,7 +833,7 @@ interface VersionMeta {
   textTruncated: boolean;
   /** Why there is less text than the file holds, when there is. */
   extractionNote: string | null;
-  /** What the arrival scan found (kind and line), when it found anything; the values are not in the stored text. */
+  /** Kind and line only; the values are not in the stored text. */
   credentialFindings: CredentialFinding[] | null;
   note: string | null;
   createdAt: Date;
@@ -905,7 +859,7 @@ interface DocumentRow {
   approvedVersion: number | null;
   sendCount: number;
   source: string | null;
-  /** Its page in Library once it moved there (`client_documents_in`); it is changed there, and read here as it was. */
+  /** Its page in Library once it moved there: changed there, and read here as it was. */
   movedTo: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -952,7 +906,7 @@ function versionMeta(row: Record<keyof typeof versionColumns, unknown>): Version
   };
 }
 
-/** Where a list reads from: a deal's documents, a company's (its deals' included), or both at once. */
+/** A deal's documents, a company's (its deals' included), or both at once. */
 async function documentWhere(db: DbOrTx, actor: Actor, input: ListDocumentsInput): Promise<SQL | null> {
   const companyId = input.companyId?.trim();
   const dealId = input.dealId?.trim();
@@ -984,9 +938,8 @@ async function documentWhere(db: DbOrTx, actor: Actor, input: ListDocumentsInput
 }
 
 /**
- * A company's or a deal's documents, most recently changed first: what each
- * is and its latest version's metadata, never its text. Retired ones only
- * when asked; confidential ones only for whoever the setting lets see them.
+ * Metadata only, never the text. Retired ones only when asked; confidential ones only for whoever the
+ * setting lets see them.
  */
 export async function listDocuments(db: DbOrTx, actor: Actor, input: ListDocumentsInput): Promise<{ rows: DocumentRow[]; total: number }> {
   const where = await documentWhere(db, actor, input);
@@ -1043,15 +996,13 @@ export async function listDocuments(db: DbOrTx, actor: Actor, input: ListDocumen
   };
 }
 
-/** The read window: 20,000 characters unless asked, 60,000 at most. */
+/** 20,000 characters unless asked, 60,000 at most. */
 const READ_DEFAULT_CHARS = 20_000;
 export const READ_MAX_CHARS = 60_000;
 
 /**
- * One version's text, a window at a time: `offset` characters in, at most
- * `limit` of them, with `more` saying whether anything is left and
- * `nextOffset` where the next window starts. The window is cut in the
- * database, so a long document never crosses the wire whole.
+ * `more` says whether anything is left and `nextOffset` where the next window starts. Cut in the database,
+ * so a long document never crosses the wire whole.
  */
 export async function getDocument(
   db: DbOrTx,
@@ -1137,11 +1088,7 @@ interface SendRow {
   sentByName: string | null;
 }
 
-/**
- * The Documents card: a company's or a deal's documents, retired ones
- * included (the card folds them away), each with every version's metadata
- * and every send, newest first. Three queries whatever the count.
- */
+/** Retired ones included. Three queries whatever the count. */
 export async function documentsCard(
   db: DbOrTx,
   actor: Actor,
@@ -1222,10 +1169,7 @@ export async function documentsCard(
 export const PROFILE_WINDOW = 20_000;
 
 /**
- * The company's profile as its page draws it: the live profile document's
- * latest version, its first `PROFILE_WINDOW` characters and whether there is
- * more (the risk review: the whole text was read on every view of
- * the company). Null when it has none, or when it is confidential and this
+ * Only the first `PROFILE_WINDOW` characters. Null when it has none, or when it is confidential and this
  * person may not see it.
  */
 export async function companyProfile(db: DbOrTx, actor: Actor, companyId: string) {
@@ -1236,7 +1180,7 @@ export async function companyProfile(db: DbOrTx, actor: Actor, companyId: string
     .limit(1);
   if (!doc) return null;
   if (doc.confidential && !(await seesConfidential(db, actor))) return null;
-  // Moved to Library, the profile is read and changed there; this copy is no longer the current one.
+  // Moved to Library, this copy is no longer the current one.
   if (doc.libraryPageUrl) return null;
   const [version] = await db
     .select({
@@ -1268,17 +1212,16 @@ export async function companyProfile(db: DbOrTx, actor: Actor, companyId: string
   };
 }
 
-/** A version's file name: the one it came with, else its document's title, its number and its text's extension. */
+/** The one it came with, else its document's title, its number and its text's extension. */
 export function versionFileName(title: string, row: { fileName: string | null; contentType: string; version: number }): string {
   const ext = row.contentType === "text/markdown" ? ".md" : row.contentType === "text/plain" ? ".txt" : "";
   return row.fileName ?? `${title.replace(/[^\w.\- ]/g, "_").slice(0, 120) || "document"} v${row.version}${ext}`;
 }
 
 /**
- * One version as a download: its stored file, or for text given inline the
- * text itself. Refused like a read when the document is confidential and
- * this person may not see it. The route serves it as an attachment, never
- * inline (a stored HTML or SVG file opened in the page would run as Fennec).
+ * Refused like a read when the document is confidential and this person may not see it. The route must
+ * serve it as an attachment, never inline: a stored HTML or SVG file opened in the page would run as
+ * Fennec.
  */
 export async function versionDownload(db: DbOrTx, actor: Actor, versionId: string) {
   const [row] = await db
@@ -1297,8 +1240,8 @@ export async function versionDownload(db: DbOrTx, actor: Actor, versionId: strin
     .limit(1);
   if (!row) throw new RecordError(`No version has the id ${versionId}.`);
   const doc = await visibleDocument(db, actor, row.documentId);
-  // The stored text has its credentials replaced; the file is as uploaded, so
-  // while the scan found one only an admin takes the file away.
+  // The stored text has its credentials replaced but the file is as uploaded, so while the scan found one
+  // only an admin takes the file away.
   if (row.storeKey && row.credentialFindings?.length && actor.role !== "admin") {
     throw new RecordError("This version's file holds what looks like a credential, so only a manager can download it. Its text, with the credential removed, reads as usual.");
   }

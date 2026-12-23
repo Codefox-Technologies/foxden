@@ -2,24 +2,24 @@
  * `foxden backup restore`: the eject-manifest runner (R14).
  * R14 is a label, not a PRD pointer (the repo's PRD stops at R10): the decision
  * lives in each
- * manifest's `restore:` block. Flags: see USAGE below.
+ * manifest's `restore:` block.
  * Rebuilds a product on THIS box from an archive `foxden backup` wrote on the
  * old one. Nothing here talks to Codefox; the real work is the fleet's own
  * scripts (deploy/backup.sh + restore-verify.sh, plus a per-product
  * deploy/restore.sh named by the manifest).
  * ORDER (R14): verify archive integrity BEFORE touching the box → preflight
  * report (confirm unless --yes) → restore.sh → regenerate the manifest's re-key
- * list → provider-credential handoff and DNS/TLS note → `foxden doctor` as the
+ * list → provider-credential handoff and DNS/TLS note → `foxden status --full` as the
  * success gate, which refuses to declare success on a red row.
  * **Documented CommandRunner exception**: the two product scripts INHERIT stdio
  * so their progress reaches the operator live; argv is still an array, never a
  * shell string (see commands/backup.ts, commands/logs.ts).
  */
+import { suiteMemberOf } from "../stack/suite.ts";
 import { productOrRefuse } from "../product.ts";
 import { waitHealthy } from "../adapters/health.ts";
 import { refuseOnLaptop } from "./laptop.ts";
-import { RealFs, type FsPort } from "../ports/fs.ts";
-import { type CommandRunner } from "../ports/runner.ts";
+import { type FsPort } from "../ports/fs.ts";
 import { withRunnerGuard } from "./runner-failure.ts";
 import { askIf, resolveProduct, rootedAt } from "./resolve-product.ts";
 // Type-only: erased at compile time, so the doctor gate stays a dynamic import.
@@ -29,7 +29,7 @@ import { processCapabilities, type Capabilities, type Env } from "../term/capabi
 import { hex32 } from "./init/plan.ts";
 import { collectJson, emitJson, failJson, note, type FailOptions } from "../term/json.ts";
 import { stripEscapes } from "../term/untrusted.ts";
-import { emitHelp, flagFailure } from "../term/usage.ts";
+import { flagFailure } from "../term/usage.ts";
 import { progressBar } from "../term/bar.ts";
 import { motion } from "../term/motion.ts";
 import { playSettle } from "../term/settle.ts";
@@ -41,18 +41,6 @@ import { clackAsk, confirmGate } from "../term/ask.ts";
 import { artifactPrefixOf, realSpawnInherit, type SpawnInherit } from "./backup.ts";
 import { busyMessage, envValuesAt, updateInFlight } from "./update-busy.ts";
 import type { OperateDeps } from "./deps.ts";
-
-const USAGE = [
-  "foxden backup restore: usage: foxden backup restore <archive> [--product <id>] [--yes] [--dry-run] [--json]",
-  "                                              [--from-remote <rclone>] [--allow-foreign-archive]",
-  "                                              [--non-interactive] [--install-dir <dir>]",
-  "  foxden backup restore /var/backups/recall-latest.db.gpg",
-  "                                 verify, preflight, restore, re-key, checklist, doctor gate",
-  "  foxden backup restore --from-remote r2:arctic/latest.db.gpg",
-  "                                 pull the archive off an rclone remote first",
-  "  foxden backup restore <archive> --dry-run",
-  "                                 print what would happen and touch nothing",
-].join("\n");
 
 const RESTORE_VERIFY_SCRIPT = "deploy/restore-verify.sh";
 
@@ -115,15 +103,13 @@ interface ParsedArgs {
   dryRun: boolean;
   yes: boolean;
   json: boolean;
-  help: boolean;
 }
 
 function parseArgs(args: readonly string[]): ParsedArgs {
-  const parsed: ParsedArgs = { dryRun: false, yes: false, json: false, help: false, allowForeign: false };
+  const parsed: ParsedArgs = { dryRun: false, yes: false, json: false, allowForeign: false };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
-    if (arg === "--help" || arg === "-h") parsed.help = true;
-    else if (arg === "--dry-run") parsed.dryRun = true;
+    if (arg === "--dry-run") parsed.dryRun = true;
     else if (arg === "--yes" || arg === "-y") parsed.yes = true;
     else if (arg === "--json") parsed.json = true;
     else if (arg === "--from-remote") parsed.fromRemote = args[++i];
@@ -162,20 +148,18 @@ function preflightPlan(manifest: Manifest, archive: string, installDir: string, 
 
 function printPreflight(caps: Capabilities, manifest: Manifest, plan: Preflight): void {
   const glyph = caps.unicode ? "•" : "-";
-  console.log(paint(caps, `foxden backup restore: preflight for ${manifest.name} on ${plan.host}, onto ${plan.installDir}`, "accent"));
-  console.log(`  ${glyph} box            ${plan.host}`);
-  console.log(`  ${glyph} archive        ${plan.archive}`);
-  console.log(`  ${glyph} restore script ${plan.restoreScript}`);
-  if (plan.regenerateSecrets.length === 0) {
-    console.log(`  ${glyph} re-key         nothing regenerated (secrets carry across as-is)`);
-  } else {
-    console.log(`  ${glyph} re-key         will regenerate:`);
+  console.log(paint(caps, `This puts ${manifest.title} on ${plan.host} back from a backup:`, "accent"));
+  console.log(`  ${glyph} backup  ${plan.archive}`);
+  console.log(`  ${glyph} into    ${plan.installDir}`);
+  console.log(`  ${glyph} with    ${plan.restoreScript}`);
+  if (plan.regenerateSecrets.length > 0) {
+    console.log(`  ${glyph} makes new values for:`);
     for (const key of plan.regenerateSecrets) {
       console.log(paint(caps, `      - ${key}`, "warn"));
     }
   }
   if (plan.providerHandoff.length > 0) {
-    console.log(`  ${glyph} operator will still need to (upstream / by hand):`);
+    console.log(`  ${glyph} if it comes from another server, this is left for you to do:`);
     for (const item of plan.providerHandoff) {
       const suffix = item.key ? paint(caps, ` [${item.key}]`, "dim") : "";
       console.log(`      - ${item.name}${suffix}`);
@@ -185,8 +169,7 @@ function printPreflight(caps: Capabilities, manifest: Manifest, plan: Preflight)
   console.log(
     paint(
       caps,
-      "  DNS/TLS: point DNS at this box THEN wait for ACME (a fresh certificate)," +
-        " or copy the /opt/<product>/data volume's TLS state across (staleness risk).",
+      "      - its DNS records: point them at this server; the certificates follow by themselves",
       "dim",
     ),
   );
@@ -257,9 +240,6 @@ async function runRestore(args: string[], deps: RestoreDeps): Promise<number> {
     }
     return code;
   };
-  if (parsed.help) {
-    return emitHelp(args, "restore", USAGE, caps);
-  }
   // The flag check precedes the laptop refusal: `restore x.gpg --nosuchflag` on
   // a Mac answered "go get a Linux server" (audit 12 §B1, 13 §F10 edge 3).
   // `--identity` is NOT listed: `splitTarget` consumes it as a global (audit 05 §12).
@@ -272,7 +252,6 @@ async function runRestore(args: string[], deps: RestoreDeps): Promise<number> {
   if (badFlag !== null) return badFlag;
   const refused = refuseOnLaptop({
     command: "foxden backup restore",
-    verb: "restores onto",
     target: product.target,
     injectedRunner: deps.runner !== undefined,
     json: parsed.json,
@@ -306,7 +285,7 @@ async function runRestore(args: string[], deps: RestoreDeps): Promise<number> {
       caps,
     });
 
-  const resolved = await resolveProduct(args, fs, runEnv, askIf(interactive, deps.ask));
+  const resolved = await resolveProduct(args, fs, runEnv, askIf(interactive, deps.ask), runner);
   if (!resolved.ok) {
     if (resolved.cancelled) return 130;
     return failJson(parsed.json, resolved.error, { caps });
@@ -320,7 +299,7 @@ async function runRestore(args: string[], deps: RestoreDeps): Promise<number> {
   if (!(await fs.exists(restoreScript))) {
     const message =
       `foxden backup restore: ${restoreScript} is not installed.\n` +
-      "  → run `foxden init` on this box to stage the product's deploy scripts (backup.sh, restore.sh, restore-verify.sh), then rerun this with the archive.";
+      "  → run `foxden install` on this server to stage the app's deploy scripts (backup.sh, restore.sh, restore-verify.sh), then rerun this with the archive.";
     return failJson(parsed.json, message, { extra: { installed: false, script: restoreScript }, code: 3, caps });
   }
 
@@ -370,10 +349,10 @@ async function runRestore(args: string[], deps: RestoreDeps): Promise<number> {
     const prefix = artifactPrefixOf(manifest);
     return failJson(
       parsed.json,
-      `foxden backup restore: ${archivePath.split("/").pop() ?? archivePath} does not look like an archive from ${manifest.name}; ${manifest.name}'s are named ${prefix}….\n` +
-        `  → check the archive, or re-run with --product <the product it came from>\n` +
+      `foxden backup restore: ${archivePath.split("/").pop() ?? archivePath} does not look like an archive from ${manifest.title}; ${manifest.title}'s are named ${prefix}….\n` +
+        `  → check the archive, or re-run with --product <the app it came from>\n` +
         "  → --allow-foreign-archive   restore it anyway, if you renamed it yourself",
-      { extra: { reason: "archive does not match product", expectedPrefix: prefix, archive: archivePath }, code: 2, caps },
+      { extra: { reason: "archive does not match app", expectedPrefix: prefix, archive: archivePath }, code: 2, caps },
     );
   }
 
@@ -382,12 +361,23 @@ async function runRestore(args: string[], deps: RestoreDeps): Promise<number> {
   if (!(await fs.exists(verifyScript))) {
     const message =
       `foxden backup restore: ${verifyScript} is not installed; cannot verify archive integrity before restoring.\n` +
-      "  → run `foxden init --resume` to stage restore-verify.sh alongside backup.sh.";
+      `  → foxden install ${manifest.word} --reapply   puts it back, and keeps everything else`;
     return failJson(parsed.json, message, { extra: { installed: false, script: verifyScript }, code: 3, caps });
   }
 
+  // A product inside the suite project: its restore script starts it with its own compose project, which the suite
+  // already runs under the same container names. Restoring is rare; moving it out and back is one command each.
+  if (!parsed.dryRun && (await suiteMemberOf(fs, manifest, installDir))) {
+    return failJson(
+      parsed.json,
+      `foxden backup restore: ${manifest.title} runs inside the suite's compose project, and its restore script starts it in a project of its own.\n` +
+        `  → foxden suite leave --product ${manifest.word}   then restore, then  foxden suite join --product ${manifest.word}`,
+      { extra: { reason: "suite member", product: manifest.id }, code: 3, caps },
+    );
+  }
+
   // Step 3: preflight report. Confirm before writing when we can.
-  const where = product.target.host ?? "this box";
+  const where = product.target.host ?? "this server";
   const plan = preflightPlan(manifest, archivePath, installDir, where);
   phases.push({ phase: "preflight", plan, dryRun: parsed.dryRun });
   if (!parsed.json) printPreflight(caps, manifest, plan);
@@ -414,11 +404,11 @@ async function runRestore(args: string[], deps: RestoreDeps): Promise<number> {
     const gate = await confirmGate({
       canAsk: interactive && !parsed.json,
       ask: deps.ask ?? clackAsk,
-      question: `Restore ${manifest.name} on ${where} from ${archivePath} onto ${installDir}?`,
+      question: `Restore ${manifest.title} on ${where} from ${archivePath} onto ${installDir}?`,
       declined: "foxden backup restore: cancelled.",
       json: parsed.json,
       caps,
-      refusal: `foxden backup restore: this would overwrite ${manifest.name} on ${where} at ${installDir}`,
+      refusal: `foxden backup restore: this would overwrite ${manifest.title} on ${where} at ${installDir}`,
       fail: abort,
     });
     if (gate !== "go") return gate;
@@ -436,7 +426,7 @@ async function runRestore(args: string[], deps: RestoreDeps): Promise<number> {
   );
   phases.push({ phase: "verify", code: verifyCode });
   if (verifyCode !== 0) {
-    const message = `foxden backup restore: archive verification FAILED (${verifyScript} exited ${verifyCode}); refusing to touch the box.`;
+    const message = `foxden backup restore: this backup could not be opened and checked, so nothing was changed (${verifyScript} exited ${verifyCode}).`;
     return abort(message, { extra: { phase: "verify", code: verifyCode } });
   }
 
@@ -444,7 +434,7 @@ async function runRestore(args: string[], deps: RestoreDeps): Promise<number> {
   const restoreCode = await framed(restoreScript, [restoreScript, archivePath], scriptEnv, `foxden backup restore: running ${restoreScript}`);
   phases.push({ phase: "restore", code: restoreCode });
   if (restoreCode !== 0) {
-    const message = `foxden backup restore: ${restoreScript} exited ${restoreCode}; the restore did not complete.`;
+    const message = `foxden backup restore: putting ${manifest.title} back stopped half way (${restoreScript} exited ${restoreCode}), so it may not be running. What it said is above.`;
     return abort(message, { extra: { phase: "restore", code: restoreCode } });
   }
 
@@ -462,24 +452,14 @@ async function runRestore(args: string[], deps: RestoreDeps): Promise<number> {
   }
   await rewriteKeys(fs, installDir, manifest.restore.regenerateSecrets, regenerated);
 
-  // Step 7: the operator's checklist, credentials only they can transfer, plus
-  // the DNS/TLS note. In the --json document too, so a scripted eject keeps it.
+  // Step 7: what is left to do by hand after a move, printed above before the yes. In the --json document too, so a
+  // scripted move keeps it.
   if (parsed.json) {
     phases.push({
       phase: "handoff",
       regenerated: Object.keys(regenerated),
       providerHandoff: manifest.restore.providerHandoff,
     });
-  } else {
-    if (manifest.restore.providerHandoff.length > 0) {
-      console.log("");
-      console.log(paint(caps, "foxden backup restore: operator handoff; do these upstream (foxden cannot):", "accent"));
-      for (const item of manifest.restore.providerHandoff) {
-        const suffix = item.key ? paint(caps, ` [${item.key}]`, "dim") : "";
-        console.log(`  ${symbol(caps, "warn")} ${item.name}${suffix}`);
-        console.log(paint(caps, `      ${item.note}`, "dim"));
-      }
-    }
   }
 
   // Step 7b: let the product come up before it is judged. Cape's engine settles for about a minute after a start
@@ -496,26 +476,24 @@ async function runRestore(args: string[], deps: RestoreDeps): Promise<number> {
   // The gate must examine the SAME box the restore landed on: `doctorArgs`
   // carries no `--host` (splitTarget consumed it), so doctor certified the
   // laptop green while the remote box went unlooked-at (SB1.2). The target's
-  // trio goes across; the last-verdict cache stays on THIS machine
-  // (`SshFs.mkdir` drops its mode).
+  // trio goes across.
   const doctorCode = await runDoctor(doctorArgs, {
     emit: doctorReport.emit,
     runner,
     fs,
     fetchImpl: deps.fetchImpl ?? product.target.fetchImpl,
-    localFs: deps.fs ?? new RealFs(),
   });
   phases.push({ phase: "doctor", code: doctorCode, ...(doctorReport.docs.length > 0 ? { report: doctorReport.docs[0] } : {}) });
   if (doctorCode !== 0) {
-    const message = `foxden backup restore: doctor gate FAILED (exit ${doctorCode}); restore completed but the box is not healthy. Read the rows above and fix, then rerun \`foxden doctor\`.`;
+    const message = `foxden backup restore: ${manifest.title} is back, but not everything is well.\n  → foxden status ${manifest.word}`;
     return abort(message, { extra: { phase: "doctor", code: doctorCode } });
   }
 
   finish(true);
   if (!parsed.json) {
     console.log("");
-    console.log(paint(caps, `${symbol(caps, "ok")} restore complete: ${manifest.name} runs on this box, doctor is green.`, "ok"));
-    console.log(paint(caps, "  next: point DNS here (then wait for ACME), and work through the handoff list above.", "dim"));
+    console.log(paint(caps, `${symbol(caps, "ok")} ${manifest.title} is back, and every check passes.`, "ok"));
+    console.log(paint(caps, "  If the backup came from another server: point its DNS records here, and work through the list above.", "dim"));
   }
   return 0;
 }

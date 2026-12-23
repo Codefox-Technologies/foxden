@@ -1,16 +1,6 @@
-// Text out of Slack (spec §5.6). The other direction — escaping visitor, agent and staff text on its way in —
-// is `lib/slack/render.ts`; this is the half a staff reply crosses to reach a visitor.
-//
-// Pure on purpose. What a visitor is shown is decided here and nowhere else, so the table of cases is a test
-// rather than something you learn from a production transcript.
-
 /**
- * Slack mention syntax, which decides a message's fate before any of it is converted: a message that mentions
- * anybody is a note, because people mention colleagues, not visitors (§5.4). Detected on the RAW text — conversion
- * rewrites `<@U123>` into a readable name and would hide the evidence.
- *
- *  - `<@U024BE7LH>` / `<@W012A3CDE>` a user, with or without a `|label`
- *  - `<!here>`, `<!channel>`, `<!everyone>`, and `<!subteam^S123>` a user group
+ * A message that mentions anybody is a note, because people mention colleagues, not visitors. Detected on the raw
+ * text: conversion rewrites `<@U123>` into a name and would hide it.
  */
 const MENTION = /<@[UW][A-Z0-9]{2,}(\|[^>]*)?>|<!(here|channel|everyone)(\|[^>]*)?>|<!subteam\^[A-Z0-9]+(\|[^>]*)?>/;
 
@@ -18,10 +8,6 @@ export function mentionsAnyone(raw: string): boolean {
   return MENTION.test(raw);
 }
 
-/**
- * The thirty-odd shortcodes a staff reply actually carries. Anything else stays as typed — `:shipit:` is a
- * Slack-only emoji with no character to become, and inventing one would be worse than leaving the colons.
- */
 const EMOJI: Record<string, string> = {
   smile: "😄", smiley: "😃", grin: "😁", laughing: "😆", joy: "😂", sweat_smile: "😅",
   wink: "😉", blush: "😊", slightly_smiling_face: "🙂", upside_down_face: "🙃",
@@ -38,15 +24,10 @@ function decodeEntities(text: string): string {
 }
 
 /**
- * A Slack message as the visitor chat's text.
- *
- * Order matters. Links, mentions and channels are resolved while their angle brackets still mean something to
- * Slack; entities are decoded last, so a visitor who is sent a literal `&lt;` sees `<` rather than having it
- * re-read as the start of a link.
- *
- * `*bold*` becomes the chat's `**bold**`. `_italic_` and backtick code are already the chat's own and are left
- * exactly as typed. `~strike~` loses its marks rather than its words: the chat has no strikethrough, and dropping
- * the text would silently edit what a person wrote to a customer.
+ * Order matters. Links, mentions and channels are resolved while their angle brackets still mean something; entities
+ * are decoded last, so a literal `&lt;` is not re-read as the start of a link.
+ * `~strike~` loses its marks, not its words: the chat has no strikethrough, and dropping the text would edit
+ * what a person wrote.
  */
 export function slackToVisitorText(raw: string): string {
   let text = raw.replaceAll("\r\n", "\n");

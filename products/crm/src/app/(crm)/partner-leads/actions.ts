@@ -24,8 +24,7 @@ import {
 import { actionError, type ActionState } from "@codefox/shared/http/action";
 import { importCsvIntoBrand } from "@/lib/csv-import-action";
 
-/** Create a potential partnership lead from the New form. The creating rep owns
- * it (same rule as a hand-added sales lead). */
+/** The creating rep owns it, as for a hand-added sales lead. */
 export async function createPartnerLeadAction(
   _previous: ActionState,
   formData: FormData,
@@ -83,7 +82,6 @@ export async function createPartnerLeadAction(
         location: parsed.data.location ?? null,
         message: parsed.data.message ?? null,
         actorUserId: user.id,
-        // The rep who adds a partner lead owns it.
         ownerId: user.id,
       }),
     );
@@ -94,7 +92,6 @@ export async function createPartnerLeadAction(
   redirect("/partner-leads");
 }
 
-/** Mass-import partnership leads from an uploaded CSV (auto-maps columns). */
 export async function importPartnerLeadsAction(
   _previous: ActionState & { created?: number; skipped?: number; deduped?: number },
   formData: FormData,
@@ -105,10 +102,7 @@ export async function importPartnerLeadsAction(
   );
 }
 
-/** Move a partner lead between its working statuses: the stage journey's
- * move. A refusal (a lead already converted or disqualified, or a status that
- * is not a working one) comes back as the error, for the journey to put its
- * old stage back. */
+/** A refusal comes back as the error, for the journey to put its old stage back. */
 export async function advancePartnerLeadStatusAction(formData: FormData): Promise<ActionState> {
   const user = await requireUser();
   const partnerLeadId = String(formData.get("partnerLeadId") || "");
@@ -130,8 +124,6 @@ export async function advancePartnerLeadStatusAction(formData: FormData): Promis
   return {};
 }
 
-/** Edit the kind, the nature of the partnership and the region from the
- * detail page's Edit dialog. Bound with the id so the form posts only these. */
 export async function updatePartnerLeadAction(
   partnerLeadId: string,
   _prev: ActionState,
@@ -155,15 +147,12 @@ export async function updatePartnerLeadAction(
   return {};
 }
 
-/** The header's owner menu, as on the partner page. */
 export async function assignPartnerLeadOwnerAction(partnerLeadId: string, ownerId: string): Promise<ActionState> {
   return assignOwnerAction("/partner-leads", partnerLeadId, ownerId, (tx, owner, actorUserId) =>
     updatePartnerLead(tx, partnerLeadId, { ownerId: owner }, actorUserId),
   );
 }
 
-/** Convert a partnership lead into a Partner with its terms (nature, commission,
- * signed agreement). Redirects to the new Partner. */
 export async function convertPartnerLeadAction(
   _previous: ActionState,
   formData: FormData,
@@ -193,7 +182,7 @@ export async function convertPartnerLeadAction(
     };
   }
 
-  // A fixed amount per won deal (K3), typed as on any money field, kept in minor units.
+  // A fixed amount per won deal, typed as on any money field, kept in minor units.
   const errors = await getTranslations("partners.form.errors");
   const fixed = parsed.data.commissionKind === "fixed";
   let fixedCentimes: bigint | null = null;
@@ -235,8 +224,7 @@ export async function convertPartnerLeadAction(
   redirect(`/partners/${partnerId}`);
 }
 
-/** Disqualify a partnership lead (optional free-text reason), from the stage
- * journey's dialog; a refusal stays on the form. */
+/** A refusal stays on the form. */
 export async function disqualifyPartnerLeadAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await requireUser();
   const parsed = disqualifyPartnerLeadSchema.safeParse({

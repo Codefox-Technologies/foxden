@@ -6,23 +6,14 @@ import { rateLimit } from "@codefox/shared/http/rate-limit";
 import { playgroundOn, refuseOnPlayground } from "@/lib/playground";
 
 /**
- * Link sharing (migration 0019) — the write and read sides of a document's
- * "anyone with the link can view" capability.
- *
- * A link is a plaintext bearer token stored on the document, the same posture
- * as `verification_token`: holding a live link IS the entitlement, no sign-in.
- * Unlike verification it is revocable (drop the token) and may expire. It is
- * VIEW only — it never mints a signing token — and it is orthogonal to both the
- * visibility ladder and per-person shares (0018).
- *
- * Liveness (the expiry test) is NOT decided here — it lives in `isLinkLive`
- * from `@codefox/shared/access`, so the one rule is shared with Arctic and with
- * the point-of-read guards rather than re-derived per call site.
+ * A plaintext bearer token: holding a live link is the entitlement, with no sign-in. View only: it never mints
+ * a signing token. Whether it is live (the expiry) is decided by `isLinkLive` in `@codefox/shared/access`,
+ * never here.
  */
 
 export interface DocumentLink {
   token: string;
-  /** Epoch ms, or null for "never expires". */
+  /** Epoch ms, or null for never. */
   expiresAt: number | null;
 }
 
@@ -31,18 +22,13 @@ function toLink(row: { linkToken: string | null; linkExpiresAt: Date | null }): 
   return { token: row.linkToken, expiresAt: row.linkExpiresAt?.getTime() ?? null };
 }
 
-/**
- * Mint (or replace) a document's live link and return it. Always writes a fresh
- * token, so calling it on a document that already has a link ROTATES it — the
- * old URL dies. The optional `expiresAt` sets the deadline; null means never.
- */
+/** Always writes a fresh token, so calling it again kills the old URL. `expiresAt` null means never. */
 export async function createDocumentLink(
   dbx: DbOrTx,
   documentId: string,
   expiresAt: Date | null = null,
 ): Promise<DocumentLink> {
-  // A view link shows a member's PDF to anyone who has the URL: on the
-  // playground that is free hosting for whatever was uploaded, so it is off.
+  // Off on the playground, where it would be free hosting for whatever was uploaded.
   refuseOnPlayground("Sharing a document by link");
   const token = newToken();
   await dbx
@@ -52,8 +38,7 @@ export async function createDocumentLink(
   return { token, expiresAt: expiresAt?.getTime() ?? null };
 }
 
-/** Set (or clear) the expiry on the existing link, leaving the token in place.
- *  A no-op if the document has no live link. */
+/** Leaves the token in place. Does nothing if there is no live link. */
 export async function setDocumentLinkExpiry(
   dbx: DbOrTx,
   documentId: string,
@@ -65,7 +50,7 @@ export async function setDocumentLinkExpiry(
     .where(and(eq(documents.id, documentId), isNotNull(documents.linkToken)));
 }
 
-/** Revoke the link entirely — the URL 404s from now on. Idempotent. */
+/** The URL answers 404 from now on. Idempotent. */
 export async function revokeDocumentLink(dbx: DbOrTx, documentId: string): Promise<void> {
   await dbx
     .update(documents)
@@ -73,7 +58,6 @@ export async function revokeDocumentLink(dbx: DbOrTx, documentId: string): Promi
     .where(eq(documents.id, documentId));
 }
 
-/** The document's current link, or null if none — for the manage panel. */
 export async function getDocumentLink(
   dbx: DbOrTx,
   documentId: string,
@@ -86,22 +70,17 @@ export async function getDocumentLink(
   return row ? toLink(row) : null;
 }
 
-/**
- * Resolve a public link token to its document. The token IS the lookup key, so
- * a miss is a 404 by definition. Liveness (expiry) is the CALLER's second step
- * via `isLinkLive` — this only finds the row.
- */
+/** Only finds the row: the caller must then check the expiry with `isLinkLive`. */
 export async function resolveDocumentLink(dbx: DbOrTx, token: string) {
-  // The playground serves no view link, even one minted before the mode was on.
+  // Not even one minted before the mode was on.
   if (playgroundOn()) return null;
   const [row] = await dbx.select().from(documents).where(eq(documents.linkToken, token)).limit(1);
   return row ?? null;
 }
 
 /**
- * One per-IP budget across the whole public link surface — the view page and
- * its byte route share the bucket, checked BEFORE resolving the token so a
- * grinder never reaches the database. Mirrors `vtokenRateLimited` (spec §11).
+ * The view page and its byte route share one bucket, checked before resolving the token, so a grinder never
+ * reaches the database.
  */
 export function linkRateLimited(ip: string | undefined): boolean {
   return !rateLimit("link-ip", ip ?? "unknown", { max: 30, windowMs: 60_000 });

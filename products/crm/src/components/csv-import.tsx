@@ -11,25 +11,6 @@ import { Select } from "@brand/react/controls";
 import { HeadBand } from "@brand/react/Frame";
 import { PageHeader } from "@brand/react/feedback";
 
-/**
- * Every CSV importer in Fennec, drawn once.
- *
- * There were six: contacts, companies and the product catalogue each carried a
- * ~230-line copy of the four-step wizard (upload → map → review → commit), and
- * leads, partners and partnership leads each carried the one-step drop zone.
- * The copies had already drifted — the catalogue's said "Map the columns" in
- * hard-coded English while the other two said "1 · Map columns" through
- * next-intl — so the entity files now keep only what is genuinely theirs: the
- * server actions, the preview columns, the "already known" badge, the guide
- * beside the drop zone and the counts on the result. The shared words live
- * under `csvImport`.
- *
- * (FNC-244) each step is its own card under a rail that says
- * where you are: Upload, Map columns, Review, Result for the wizards, Upload
- * and Result for the one-step importers, which map by heading and commit on
- * upload exactly as before.
- */
-
 interface CsvPreviewRow {
   index: number;
   problem?: string | null;
@@ -44,31 +25,25 @@ interface CsvPreview<F extends string, R extends CsvPreviewRow> {
   error?: string;
 }
 
-/** A line of the guide beside the drop zone: what the file needs, how a row matches. */
 interface CsvGuideLine {
   label: string;
   text: ReactNode;
 }
 
-/** One number on the result: what the import did with the file's rows. */
 interface CsvCount {
   label: string;
   value: number;
-  /** A count that wants a second look (rows skipped) reads in the warning colour. */
   tone?: Extract<Tone, "warning">;
-  /** Rows already counted by another tile (the duplicates whose blanks were filled): left out of the file's total. */
+  /** Rows already counted by another tile: left out of the file's total. */
   within?: boolean;
 }
 
-/** How many rows the file had: every tile's rows once, a tile `within` another not again. */
+/** Every tile's rows once, a tile `within` another not again. */
 export function rowsInFile(counts: readonly CsvCount[]): number {
   return counts.reduce((sum, c) => sum + (c.within ? 0 : c.value), 0);
 }
 
-/**
- * An import page: the way back to its list, the title and one line under it,
- * then the steps. Not the catalogue's, which sits inside Settings.
- */
+/** Not the catalogue's, which sits inside Settings. */
 export function CsvImportPage({
   backHref,
   backLabel,
@@ -96,11 +71,7 @@ export function CsvImportPage({
   );
 }
 
-/**
- * A step card's head, drawn like the record pages' `CardHead`. Not imported
- * from there: that module brings the call button and its server actions,
- * which an importer has no use for.
- */
+/** Not imported from the record pages: that module brings the call button and its server actions. */
 function CardHead({ title, children }: { title: ReactNode; children?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-5 py-3.5">
@@ -110,7 +81,6 @@ function CardHead({ title, children }: { title: ReactNode; children?: ReactNode 
   );
 }
 
-/** Where the import is: numbered steps, the done ones ticked. On a phone only the current step is named. */
 function ImportSteps({ steps, current }: { steps: string[]; current: number }) {
   const t = useTranslations("csvImport");
   return (
@@ -146,7 +116,6 @@ function ImportSteps({ steps, current }: { steps: string[]; current: number }) {
 
 const isCsv = (file: File) => /\.csv$/i.test(file.name) || file.type === "text/csv";
 
-/** The first step of every importer: a file target that takes a click or a drop, and the guide beside it. Submits on choose. */
 function UploadStep({
   action,
   pending,
@@ -160,7 +129,6 @@ function UploadStep({
 }: {
   action: (formData: FormData) => void;
   pending: boolean;
-  /** One-step importers commit on upload, so their pending line says "Importing…". */
   commits?: boolean;
   error?: string | null;
   hint?: ReactNode;
@@ -180,8 +148,8 @@ function UploadStep({
     const file = e.dataTransfer.files[0];
     const input = e.currentTarget.querySelector<HTMLInputElement>('input[type="file"]');
     if (!file || !input || pending) return;
-    // The picker only offers CSV files; a drop can be anything, and a one-step
-    // importer would commit whatever it was handed.
+    // The picker only offers CSV files; a drop can be anything, and a one-step importer would commit whatever
+    // it was handed.
     if (!isCsv(file)) {
       setDropError(t("notCsv"));
       return;
@@ -274,7 +242,6 @@ function UploadStep({
   );
 }
 
-/** One number on a step: a label, the figure, and a line under it. */
 interface Tile {
   label: string;
   value: number;
@@ -284,11 +251,6 @@ interface Tile {
 
 const SM_COLS: Record<number, string> = { 2: "sm:grid-cols-2", 3: "sm:grid-cols-3", 4: "sm:grid-cols-4" };
 
-/**
- * The step's numbers as a strip under the accent rule, two across on a phone.
- * Every tile draws its right and bottom rule and the strip is pulled a pixel
- * past the wrapper, which clips the outer ones (Overview's Outreach strip).
- */
 function CountTiles({ tiles }: { tiles: Tile[] }) {
   return (
     <div className="overflow-hidden border-b border-border border-t-2 border-t-[var(--fx-accent)]">
@@ -307,7 +269,6 @@ function CountTiles({ tiles }: { tiles: Tile[] }) {
   );
 }
 
-/** The card an import finishes on: what happened to the rows, anything the entity adds, and the links on. */
 export function CsvImportDone({
   summary,
   counts,
@@ -353,11 +314,6 @@ export function CsvImportDone({
   );
 }
 
-/**
- * The one-step importers (leads, partners, partnership leads): the file maps by
- * its headings and commits as it is chosen, then the result. Two steps, said
- * as two, rather than a wizard rail with two of its steps missing.
- */
 export function CsvOneStepImport<S extends { error?: string; created?: number }>({
   action,
   hint,
@@ -368,13 +324,11 @@ export function CsvOneStepImport<S extends { error?: string; created?: number }>
   done,
 }: {
   action: (state: S, formData: FormData) => Promise<S>;
-  /** Choices posted with the file, set before it is chosen (the leads import's "When someone is already here"). */
   options?: ReactNode;
   hint?: ReactNode;
   guide?: CsvGuideLine[];
   exampleHref: string;
   exampleNote?: string;
-  /** The result card, once the action reports what it created. */
   done: (state: S & { created: number }) => ReactNode;
 }) {
   const t = useTranslations("csvImport");
@@ -405,14 +359,11 @@ export function CsvOneStepImport<S extends { error?: string; created?: number }>
 interface CsvColumn<R> {
   header: string;
   cell: (row: R) => ReactNode;
-  /** The row's name column: drawn in the foreground colour. */
   primary?: boolean;
 }
 
 /**
- * Upload → map columns → review → commit. A refused commit ("Too many rows…",
- * "choose a price list") keeps the review on screen with the reason, so the
- * user can go back to the columns or fix the file and retry rather than losing
+ * A refused commit keeps the review on screen with the reason, so the user can go back rather than lose
  * the work to an error boundary.
  */
 export function CsvImportWizard<F extends string, R extends CsvPreviewRow, Res extends object>({
@@ -436,15 +387,10 @@ export function CsvImportWizard<F extends string, R extends CsvPreviewRow, Res e
   exampleHref: string;
   guide?: CsvGuideLine[];
   columns: CsvColumn<R>[];
-  /** The status badge for a row that matches an existing record; null when it is new. */
+  /** Null when the row is new. */
   knownLabel: (row: R) => string | null;
-  /** The review's count of those rows ("Will merge", "Already in your CRM"). */
   knownTitle: string;
-  /**
-   * A row that matches a record already held is skipped rather than merged
-   * (contacts refuse a duplicate person): its badge warns and it is listed
-   * with the rows that will be skipped.
-   */
+  /** A row that matches a record already held is skipped rather than merged: its badge warns. */
   knownSkipped?: boolean;
   mappingExtra?: (preview: CsvPreview<F, R>) => ReactNode;
   done: (result: Res) => ReactNode;
@@ -577,8 +523,6 @@ export function CsvImportWizard<F extends string, R extends CsvPreviewRow, Res e
                             onChange={(e) => remap(i, e.target.value as F)}
                             aria-label={t("importsAsFor", { header: header || String(i + 1) })}
                             className={cx(
-                              // The suite's select (chevron, focus ring, the solid
-                              // list); an ignored column reads quieter than a mapped one.
                               "fx-input-sm w-full max-w-72 font-medium",
                               ignored ? "text-muted-foreground" : "border-accent-300 text-foreground",
                             )}
@@ -651,11 +595,7 @@ export function CsvImportWizard<F extends string, R extends CsvPreviewRow, Res e
         ) : null}
 
         <div className="p-5">
-          {/* The suite's data table: its head is sticky and solid on the tinted
-              surface, which is what a preview that scrolls inside 320px needs:
-              the old half-transparent head let the rows show through it. One
-              height whatever the file holds, so a short file does not shrink
-              the card (Dorian). */}
+          {/* One height whatever the file holds, so a short file does not shrink the card. */}
           <div className="fx-table-wrap h-80">
             <table className="fx-table">
               <thead>

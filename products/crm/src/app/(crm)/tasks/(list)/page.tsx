@@ -43,6 +43,8 @@ import { CompleteTaskButton } from "../complete-button";
 import { SendRebookButton } from "../rebook-button";
 import { TaskKindIcon, taskKind } from "../task-kind";
 import { HeadBand } from "@brand/react/Frame";
+import { ReaderTimeline } from "@brand/react/ReaderTimeline";
+import { displayTimeZone } from "@/common/time-zone";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Tasks" };
@@ -79,7 +81,8 @@ export default async function TasksPage({
   const legacyTask = textParam(params.task);
   if (legacyTask) redirect(`/tasks/${encodeURIComponent(legacyTask)}`);
 
-  const view = enumParam(params.view, ["table", "cards", "calendar"] as const, "table");
+  // `timeline` is the table's page of tasks drawn by date; it is offered only where that page can be (below).
+  const asked = enumParam(params.view, ["table", "cards", "calendar", "timeline"] as const, "table");
   const page = pageParam(params.page);
   const query = textParam(params.q);
   const ownerParam = textParam(params.owner);
@@ -97,7 +100,7 @@ export default async function TasksPage({
 
   const filters = { ownerId: ownerParam, slaKind: sla, kind, query };
   // The calendar (Corwin): the same tasks, on the days of their due date or another.
-  const calendar = view === "calendar" ? await calendarSetup(db, "tasks", params) : null;
+  const calendar = asked === "calendar" ? await calendarSetup(db, "tasks", params) : null;
   const [{ rows: tasks, total, byWindow, byOwner }, counts, users] = await Promise.all([
     listOpenTasks(db, {
       ...filters,
@@ -110,6 +113,13 @@ export default async function TasksPage({
     listUsers(db),
   ]);
   const now = new Date();
+  // The timeline puts each task at the date the table's date column shows (done, dismissed, else due), so it is
+  // offered only where every task on the page has that date; asked for where it is not, the page is the table.
+  const shownAt = (task: TaskWithRefs) => task.dismissedAt ?? task.completedAt ?? task.dueAt;
+  const dated = !calendar && tasks.length > 0 && tasks.every((task) => shownAt(task));
+  const view = asked === "timeline" && !dated ? "table" : asked;
+  const listModes = dated ? (["table", "cards", "calendar", "timeline"] as const) : (["table", "cards", "calendar"] as const);
+  const tw = await getTranslations("common.views");
   const todayEnd = businessDayBounds(now).end;
   const people = new Map(users.map((u) => [u.id, u]));
   const ownerName = ownerParam === "unassigned" ? tc("unassigned") : ownerParam ? people.get(ownerParam)?.name : undefined;
@@ -197,7 +207,7 @@ export default async function TasksPage({
   const pager = <Pager path="/tasks" param="page" page={page} pageSize={PAGE_SIZE} total={total} shown={tasks.length} />;
 
   return (
-    <div className={cx("mx-auto w-full max-w-[1360px]", view === "table" && "fit-view")}>
+    <div className={cx("mx-auto w-full max-w-[1360px]", (view === "table" || view === "timeline") && "fit-view")}>
       <HeadBand composition="collection">
         <PageHeader
           title={t("title")}
@@ -211,7 +221,7 @@ export default async function TasksPage({
               <LinkButton href={exportHref} variant="ghost" className="fx-desktop-only" prefetch={false}>
                 {t("exportCsv")}
               </LinkButton>
-              <LinkButton href="/tasks/import" variant="secondary" className="fx-desktop-only">{t("importCsv")}</LinkButton>
+              <LinkButton href="/import?type=tasks" variant="secondary" className="fx-desktop-only">{t("importCsv")}</LinkButton>
               {/* Opens on arrival from the command menu's New task (`?new=1`; Corwin). */}
               <Popup variant="primary" size="default" icon={<Plus className="size-4" aria-hidden />} label={t("newTask")} title={t("newTask")} description={t("newTaskHint")} defaultOpen={params.new === "1"}>
                 <LogTaskForm className="space-y-3 rounded-none border-0 bg-transparent p-0" />
@@ -231,10 +241,15 @@ export default async function TasksPage({
             <ListOptions
               admin={false}
               path="/tasks"
-              modes={[{ value: "table", label: "Table" }, { value: "cards", label: "Cards" }, { value: "calendar", label: "Calendar" }]}
+              modes={[
+                { value: "table", label: "Table" },
+                { value: "cards", label: "Cards" },
+                { value: "calendar", label: "Calendar" },
+                ...(dated ? [{ value: "timeline", label: tw("timeline") }] : []),
+              ]}
               view={view}
             />
-            <ViewSwitch path="/tasks" params={params} view={view} modes={["table", "cards", "calendar"]} />
+            <ViewSwitch path="/tasks" params={params} view={view} modes={listModes} labels={{ timeline: tw("timeline") }} />
           </>
         }
         carry={["status", "due", ...CALENDAR_PARAMS]}
@@ -292,13 +307,9 @@ export default async function TasksPage({
           ),
         }))}
       />
-      <div className="flex flex-wrap items-center justify-between gap-2 py-3 text-xs text-muted-foreground">
-        <p>
-          <strong className="font-medium text-foreground">{t("count", { count: total })}</strong>
-          {` · ${t(`tabs.${tab}`)} · ${ownerName ?? t("filters.allOwners")}`}
-        </p>
+      <div className="min-h-3 py-1.5 text-xs text-muted-foreground">
         {/* The split the Next 7 days and Later tiles used to show. */}
-        {tab === "upcoming" ? <span>{t("upcomingSplit", { week: byWindow.week, later: byWindow.later })}</span> : null}
+        {tab === "upcoming" ? t("upcomingSplit", { week: byWindow.week, later: byWindow.later }) : null}
       </div>
 
       {calendar ? (
@@ -360,6 +371,53 @@ export default async function TasksPage({
             );
           })}
         </ul>
+      ) : view === "timeline" ? (
+        // The same page of tasks, by the date the table's date column shows, in its words. The table sorts by status
+        // and due, so the timeline takes a copy ordered by that date, latest first; a due date still to come reads as
+        // ahead. In the table's frame, scrolling inside it with the pager at its foot, as the table does.
+        <div className="fx-table-card">
+          <div className="min-h-0 flex-auto overflow-y-auto px-5 py-4">
+            <ReaderTimeline
+              order="descending"
+              groupBy="day"
+              timeZone={displayTimeZone()}
+              // The table names no zone either; its times are the instance's, as these are.
+              zone={false}
+              aria-label={t("title")}
+              words={{ today: tw("today"), yesterday: tw("yesterday") }}
+              events={[...tasks]
+                .sort((a, b) => shownAt(b)!.getTime() - shownAt(a)!.getTime())
+                .map((task) => {
+                  const at = shownAt(task)!;
+                  return {
+                    key: task.id,
+                    at,
+                    when: dueOf(task),
+                    ahead: !task.completedAt && !task.dismissedAt && at > now ? true : undefined,
+                    tone: task.completedAt ? "success" : "neutral",
+                    title: (
+                      <Link
+                        href={`/tasks/${task.id}`}
+                        className={cx("font-medium hover:text-accent-700", task.completedAt || task.dismissedAt ? "text-muted-foreground" : "text-foreground")}
+                      >
+                        {task.title}
+                      </Link>
+                    ),
+                    children: (
+                      <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                        {tick(task)}
+                        <span>{kindLine(task)}</span>
+                        {subject(task)}
+                        {ownerOf(task)}
+                        {rebook(task)}
+                      </span>
+                    ),
+                  };
+                })}
+            />
+          </div>
+          <div className="fx-table-foot">{pager}</div>
+        </div>
       ) : (
         // Every second line is `fx-cell-sub`, in rows of one height whatever
         // the task carries (an empty one takes no room); the notes, the history

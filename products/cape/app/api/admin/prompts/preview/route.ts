@@ -5,12 +5,7 @@ import { rateLimit } from "@codefox/shared/http/rate-limit.ts";
 
 export const dynamic = "force-dynamic";
 
-/**
- * 0078: hear words in an AI voice before saving them.
- *   POST { text, voice } → 200 { previewUrl } · 503 { code: <why AI voice is unavailable> } · 429 rate_limited
- * The audio is cached by words and voice like a saved prompt's, so saving the same words afterwards costs nothing more.
- * Each preview spends characters on the voice service, so an admin gets 30 a minute.
- */
+/** Each preview spends characters on the voice service, hence the limit of 30 a minute. */
 export async function POST(req: Request) {
   const user = await requireRole(req, "admin", true);
   if (user instanceof Response) return user;

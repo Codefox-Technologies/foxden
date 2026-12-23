@@ -55,10 +55,11 @@ out=$(MONITOR_ALERT_CMD=true "$(dirname "$0")/monitor-generic.sh" "$@" 2>&1); rc
 printf '%s\n' "$out"
 problems=$(printf '%s\n' "$out" | sed -n 's/.*monitor: FAILED — //p' | tail -1)
 
-# The updater's journal: a state no healthy line is ever left in.
+# The updater's journal: a state no healthy line is ever left in. The box updater (container foxden-updater, one
+# per box) keeps one journal per product, under its app id.
 cd "$COMPOSE_DIR" 2>/dev/null || exit 1
 # shellcheck disable=SC2086  # COMPOSE_FILES is a word list
-journal=$(docker compose $COMPOSE_FILES exec -T updater sh -c 'cat "${UPDATER_STATE_DIR:-/var/lib/updater}/journal.json"' 2>/dev/null || true)
+journal=$(docker exec foxden-updater cat /var/lib/updater/apps/cape-updater/journal.json 2>/dev/null || true)
 jstate=$(printf '%s' "$journal" | sed -n 's/.*"state":"\([^"]*\)".*/\1/p')
 case "$jstate" in
   interrupted|rollback-failed|failed)

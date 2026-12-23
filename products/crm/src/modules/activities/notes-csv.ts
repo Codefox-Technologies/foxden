@@ -18,20 +18,16 @@ import { getSettings } from "@/modules/settings/registry";
 import { recordActivity } from "./service";
 
 /**
- * Notes from a CSV (FNC-528; Anselm's launch review: "CSV import for deals and
- * notes"). Each row is one note, dated the day the row says, on the
- * opportunity, contact or company it names: a note's history moves with the
- * team. A row that names nothing, or a record that is not here (or two that
- * share the name), is refused with the reason; nothing is made to hang a note on.
+ * A row that names nothing, or a record that is not here (or two that share the name), is refused with the
+ * reason: no record is made to hang a note on.
  */
 
-export const NOTE_CSV_FIELDS = ["date", "title", "body", ...TARGET_FIELDS, "skip"] as const;
+const NOTE_CSV_FIELDS = ["date", "title", "body", ...TARGET_FIELDS, "skip"] as const;
 export type NoteCsvField = (typeof NOTE_CSV_FIELDS)[number];
 
 /** How long a note may be: the timeline's add-note limit. */
 const BODY_MAX = 10_000;
 
-/** Guess a column mapping from the headings (en + fr). */
 export function guessNoteMapping(headers: readonly string[]): NoteCsvField[] {
   return headers.map((raw) => {
     const h = raw.trim().toLowerCase();
@@ -56,7 +52,7 @@ interface NotePlan {
   dealId: string | null;
 }
 
-/** One row checked: what to write, or why not (in the default words). */
+/** What to write, or why not (in the default words). */
 export async function planNoteRow(db: DbOrTx, row: readonly string[], columns: readonly string[], now = new Date()): Promise<{ plan: NotePlan } | { problem: string }> {
   const body = cellOf(row, columns, "body", BODY_MAX);
   if (!body) return { problem: "No note: map the column holding its text" };
@@ -130,10 +126,7 @@ export function noteColumns(headers: readonly string[], mapping?: Readonly<Recor
   return importColumns(headers, guessNoteMapping(headers), mapping, NOTE_CSV_FIELDS, []) as NoteCsvField[];
 }
 
-/**
- * A CSV's text imported as the Import notes screen imports it (`import_notes`
- * over MCP): each note written by `actorUserId`, dated its row's day.
- */
+/** Each note is written by `actorUserId` and dated its row's day. */
 export async function importNotesCsv(
   tx: DbOrTx,
   text: string,

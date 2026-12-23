@@ -1,7 +1,6 @@
 /**
- * The sharing ladder — one definition of "who can see this" for every product.
- * Dependency-free: imported by three Next apps, an Edge runtime and a SQLite
- * query builder. Its words live in `copy.ts`.
+ * The one definition of who can see an item. Keep it dependency-free: an Edge runtime and a SQLite query builder
+ * import it.
  */
 
 import type { OrgRole } from "../tenancy/domains.ts";
@@ -17,8 +16,8 @@ export function isVisibility(value: unknown): value is Visibility {
 }
 
 /**
- * Every read path must go through this. NULL/unknown folds to `org` to preserve
- * pre-column rows (Arctic's legacy reading); a fresh column may pass a tighter fallback.
+ * Every read path must go through this. NULL or unknown folds to `org`, for rows older than the column; a fresh
+ * column may pass a tighter fallback.
  */
 export function effectiveVisibility(
   value: string | null | undefined,
@@ -44,8 +43,8 @@ export interface Shareable {
 }
 
 /**
- * `org`: every member. `admins`: owner, admins, participants. `private`: owner and
- * participants — no admin override, by design. Fails closed on no id / no email.
+ * `org`: every member. `admins`: owner, admins, participants. `private`: owner and participants, with no admin
+ * override by design. Fails closed without an id or email.
  */
 export function canView(item: Shareable, viewer: Viewer, legacyFallback: Visibility = "org"): boolean {
   const level = effectiveVisibility(item.visibility, legacyFallback);
@@ -75,8 +74,8 @@ export function isParticipant(item: Shareable, email: string | null | undefined)
 }
 
 /**
- * Levels a `where visibility in (...)` arm may match without ownership or
- * participation. `private` is never here, for anyone.
+ * Levels a `where visibility in (...)` arm may match without ownership or participation. Never `private`, for
+ * anyone.
  */
 export function visibleVisibilitiesFor(viewer: Pick<Viewer, "role">): Visibility[] {
   return viewer.role === "admin" ? ["org", "admins"] : ["org"];

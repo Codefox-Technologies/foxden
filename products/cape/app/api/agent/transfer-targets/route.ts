@@ -8,14 +8,6 @@ import { displayCallerNumber } from "@/lib/calls/display";
 
 export const dynamic = "force-dynamic";
 
-/**
- * The transfer picker (`03` §1.5): the tenant's agents with their state —
- * available, busy (on a call, connecting, in wrap-up, holding a return
- * reservation, or already a transfer's target) or offline — its queues, and
- * (0018) its allowlisted external destinations — each with its time limit and
- * its number as people read it (stage 1e: the picker shows both).
- * Read-only; the transfer decision re-checks the target (TX-3).
- */
 export async function GET(req: Request) {
   const user = await consoleUser(req, false);
   if (user instanceof Response) return user;

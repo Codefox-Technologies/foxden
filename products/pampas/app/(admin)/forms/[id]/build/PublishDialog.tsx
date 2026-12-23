@@ -46,7 +46,7 @@ type PublishPreview = {
   revision: number;
 };
 
-export type RefreshedBuilderSnapshot = {
+type RefreshedBuilderSnapshot = {
   definition: FormDefinition;
   revision: number;
   status: string;
@@ -130,7 +130,7 @@ function typeName(type: string): string {
 }
 
 /** Piping that names a question, hidden field or variable the form no longer has. */
-export function brokenPipes(definition: FormDefinition): string[] {
+function brokenPipes(definition: FormDefinition): string[] {
   const known = {
     field: new Set(definition.fields.map((field) => field.key)),
     hidden: new Set(definition.hiddenFields),

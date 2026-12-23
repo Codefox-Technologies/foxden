@@ -19,12 +19,6 @@ import type {
   SearchMessagesOpts,
 } from "./types";
 
-/**
- * Real Google REST clients (Gmail, Calendar, People) — plain fetch, no
- * SDK. Every function takes an access token; per-user tokens come from
- * connection.ts, app-only tokens from `serviceAccountToken` below.
- */
-
 function parseAddress(raw: string | undefined): GooglePerson {
   if (!raw) return {};
   const match = /^\s*"?([^"<]*)"?\s*<([^>]+)>\s*$/.exec(raw);
@@ -34,7 +28,7 @@ function parseAddress(raw: string | undefined): GooglePerson {
 
 function parseAddressList(raw: string | undefined): GooglePerson[] {
   if (!raw) return [];
-  // Split on commas not inside quotes — good enough for address lists.
+  // Split on commas not inside quotes.
   return raw.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((part) => parseAddress(part.trim()));
 }
 
@@ -54,23 +48,9 @@ interface GmailApiMessage {
 }
 
 /**
- * An unsent draft is not correspondence (Bastian: "email drafts are
- * saving in Fennec as sent email"). Gmail keeps drafts in the same message
- * store as real mail, so `users.messages.list` returns them alongside it and
- * NO search clause we send excludes them — `-in:chats -in:spam -in:trash`
- * (auto-sync-core) does not cover drafts, and a free-text panel query sets its
- * own filters anyway. So a half-written mail to a contact was hydrated and
- * persisted onto their timeline as `Email — <subject>`, indistinguishable from
- * one actually sent, and it counted as an outbound touch (the leads list reads
- * gmail-sourced notes in `lastContactedAtExpr`) — a lead nobody had written to
- * read as freshly contacted. Worse, Gmail mints a NEW message id on every
- * re-save of a draft, so one unsent mail re-posted itself on every edit.
- *
- * The label is the authoritative signal (a query operator is not), and it
- * rides along on both `format=full` and `format=metadata`, so the drop happens
- * here at the fetch — every consumer (timeline sync, import picker, warmth
- * signals, engagement rollup) is fixed at once and none of them can mistake a
- * draft for a message again.
+ * An unsent draft is not correspondence, and must never reach a timeline or count as a touch. Gmail lists
+ * drafts beside real mail, no search clause we send excludes them, and each save mints a new message id.
+ * The label is what says so, on both `format=full` and `format=metadata`, so every fetch drops them here.
  */
 function notDraft(msg: GmailApiMessage): boolean {
   return !(msg.labelIds ?? []).includes("DRAFT");
@@ -81,8 +61,7 @@ function header(msg: GmailApiMessage, name: string): string | undefined {
 }
 
 /**
- * An automatic reply, by its headers (RFC 3834): an Auto-Submitted header
- * other than "no", or an X-Autoreply header. An out-of-office is not the
+ * By RFC 3834: an Auto-Submitted header other than "no", or X-Autoreply. An out-of-office is not the
  * person writing back, so it never moves a lead to Contacted.
  */
 export function isAutoReply(autoSubmitted: string | undefined, xAutoreply: string | undefined): boolean {
@@ -124,16 +103,14 @@ function toGmailMessage(msg: GmailApiMessage, accountEmail: string | null): Gmai
   };
 }
 
-/** Gmail search query: free-text OR "involving these people". */
+/** Free text, or "involving these people". */
 function buildQuery(opts: SearchMessagesOpts): string {
   const q = opts.query?.trim();
   if (q) return q;
   const emails = opts.people.map((p) => p.email).filter((e): e is string => Boolean(e));
-  // These addresses are `contacts.email` verbatim — service.ts's people
-  // resolvers never call normalizeEmail — so `gmailPeopleGroup` is the only
-  // thing standing between one mistyped address and a query that matches
-  // nothing for the whole company. No usable address left falls through to the
-  // same unscoped window as no address at all.
+  // These addresses are raw `contacts.email`, so only `gmailPeopleGroup` keeps one mistyped address from
+  // breaking the query for the whole company. None usable reads the same unscoped window as no address at
+  // all.
   return gmailPeopleGroup(emails) ?? "in:anywhere newer_than:90d";
 }
 
@@ -144,7 +121,7 @@ export async function gmailSearchMessages(
 ): Promise<MessagePage> {
   const limit = opts.limit ?? 25;
   const skip = opts.skip ?? 0;
-  // Gmail pages by token, not offset — fetch skip+limit+1 ids and slice.
+  // Gmail pages by token, not offset: fetch skip+limit+1 ids and slice.
   const list = await gmailListMessages(
     accessToken,
     { q: buildQuery(opts), maxResults: Math.min(skip + limit + 1, 100) },
@@ -158,13 +135,9 @@ export async function gmailSearchMessages(
 }
 
 /**
- * Drain a Gmail search FULLY via pageToken — the background auto-sync path.
- * `gmailSearchMessages` above is offset-paged for the panel and structurally
- * caps at 100 (`maxResults=min(skip+limit+1,100)`, no pageToken); using it for
- * a whole-window sync silently drops everything past the newest 100. This walks
- * the pageToken chain (retrying 429/5xx, capped concurrency on the per-message
- * hydrate) up to `maxPages` pages. `truncated` means the cap was hit and the
- * caller must NOT advance its watermark past this query's window.
+ * For the background sync: `gmailSearchMessages` above caps at 100 and would silently drop the rest of a
+ * window. `truncated` means the page cap was hit, and the caller must not advance its watermark past this
+ * query's window.
  */
 export async function gmailSearchAll(
   accessToken: string,
@@ -172,7 +145,7 @@ export async function gmailSearchAll(
   query: string,
   opts: { maxPages?: number } = {},
 ): Promise<{ items: GmailMessage[]; truncated: boolean }> {
-  const maxPages = opts.maxPages ?? 20; // ≤ ~1000 messages per query per tick
+  const maxPages = opts.maxPages ?? 20; // about 1000 messages per query per tick at most
   const items: GmailMessage[] = [];
   let pageToken: string | undefined;
   let pages = 0;
@@ -186,22 +159,19 @@ export async function gmailSearchAll(
   return { items, truncated: Boolean(pageToken) };
 }
 
-/** Lightweight metadata-only window fetch for signal computation. */
+/** Metadata only. */
 export async function gmailRecentWindow(
   accessToken: string,
   opts: { emails: string[]; days?: number; max?: number },
 ): Promise<GmailMessage[]> {
   const days = opts.days ?? 90;
   const group = gmailPeopleGroup(opts.emails);
-  // Nothing searchable — including the pre-existing case of a subject whose
-  // people have no email at all, which used to send a literal `{}`. Signals are
-  // about THESE people, so an unscoped window would be worse than none.
+  // Signals are about these people, so an unscoped window would be worse than none.
   if (!group) return [];
   const q = `${group} newer_than:${days}d`;
   const list = await gmailListMessages(accessToken, { q, maxResults: opts.max ?? 100 }, { retry: NO_RETRY });
-  // Bounded, not Promise.all: this list can be 100 ids, and an unbounded fan-out trips 429 RESOURCE_EXHAUSTED on a
-  // large mailbox. It matters twice over with a deadline on every call: a request sitting in undici's connection
-  // queue is already spending it, so a wide fan-out would abort healthy calls at the tail.
+  // Bounded, not Promise.all: 100 at once trips 429 on a large mailbox, and a request waiting in undici's
+  // queue already spends its deadline.
   const fetched = await gmailGetMessages<GmailApiMessage>(
     accessToken,
     (list.messages ?? []).map((m) => m.id),
@@ -212,7 +182,6 @@ export async function gmailRecentWindow(
   return fetched.filter(notDraft).map((msg) => toGmailMessage(msg, null));
 }
 
-/** Google's four, and nothing else: an unknown value reads as no answer. */
 const RESPONSES = new Set(["accepted", "declined", "tentative", "needsAction"]);
 
 interface CalendarApiEvent {
@@ -226,7 +195,6 @@ interface CalendarApiEvent {
   location?: string;
   hangoutLink?: string;
   htmlLink?: string;
-  /** RFC 3339: when the event was created. */
   created?: string;
 }
 
@@ -237,21 +205,18 @@ export async function calendarSearchEvents(
   const now = Date.now();
   const timeMin = new Date(now - (opts.daysBack ?? 7) * 86_400_000).toISOString();
   const timeMax = new Date(now + (opts.daysAhead ?? 30) * 86_400_000).toISOString();
-  // singleEvents=true expands recurring series into dated instances. Drain the
-  // pageToken chain (bounded): a single maxResults=250 page dropped events past
-  // the first 250 RAW results in the window — before the attendee filter — so a
-  // busy calendar silently lost its furthest-future meetings every tick.
+  // singleEvents=true expands recurring series into dated instances. Follow the page tokens: one page of 250
+  // dropped the furthest-future meetings of a busy calendar.
   const { items: rawItems } = await googleListEventsAll(
     accessToken,
     { timeMin, timeMax, showDeleted: opts.showDeleted },
-    { maxPages: 10 }, // <= ~2500 events per window per tick
+    { maxPages: 10 }, // about 2500 events per window per tick at most
     { retry: NO_RETRY },
   ) as { items: CalendarApiEvent[] };
   const wanted = new Set(opts.people.map((p) => p.email?.toLowerCase()).filter(Boolean));
   const events = rawItems
     .filter((e) =>
-      // Cancelled payloads are sparse (often no attendees) — never filter them
-      // out by attendee; the reconciler matches them by event id.
+      // Cancelled payloads are sparse, often with no attendees: never filter them by attendee.
       e.status === "cancelled" ||
       wanted.size === 0 ||
       (e.attendees ?? []).some((a) => a.email && wanted.has(a.email.toLowerCase())),
@@ -270,9 +235,7 @@ export async function calendarSearchEvents(
             ? (a.responseStatus as GooglePerson["responseStatus"])
             : null,
         })),
-        // An all-day event is a business day, not a UTC one: at UTC midnight
-        // a New York workshop sat on the evening before, on the timeline and
-        // on the panel alike.
+        // An all-day event is a business day, not a UTC one, or a New York workshop lands on the evening before.
         start: e.start?.dateTime ?? (e.start?.date ? businessWallClock(e.start.date, "00:00").toISOString() : ""),
         end: e.end?.dateTime ?? (e.end?.date ? businessWallClock(e.end.date, "00:00").toISOString() : ""),
         location: e.location ?? null,
@@ -280,13 +243,12 @@ export async function calendarSearchEvents(
         webLink: e.htmlLink ?? null,
       }),
     )
-    // Keep events with a start, plus cancelled ones (which may have none) so the
-    // caller can remove their stubs.
+    // Cancelled ones may have no start; the caller needs them to remove their stubs.
     .filter((e) => e.start || e.status === "cancelled");
   return events.slice(0, opts.limit ?? 10);
 }
 
-/** People API: photo URL for an email via directory search (Workspace). */
+/** By directory search (Workspace only). */
 export async function peoplePhotoByEmail(
   accessToken: string,
   email: string,
@@ -307,7 +269,7 @@ export async function peoplePhotoByEmail(
       if (photo?.url) return photo.url;
     }
   } catch {
-    // Directory search is best-effort — external contacts simply have no photo.
+    // Best-effort: an external contact has no photo.
   }
   return null;
 }
@@ -324,16 +286,13 @@ function saKey(): ServiceAccountKey {
 }
 
 /**
- * Access token impersonating `subject` through the service account's
- * domain-wide delegation (the shared JWT-bearer grant). The key file's own
- * `token_uri` is not read: the assertion only ever goes to Google's token
- * endpoint.
+ * Impersonates `subject` through domain-wide delegation. The key file's own `token_uri` is not read: the
+ * assertion only ever goes to Google's token endpoint.
  */
 function serviceAccountToken(subject: string, scopes: string[]): Promise<string> {
   return googleServiceAccountToken({ key: saKey(), subject, scopes });
 }
 
-/** Whole-mailbox recent window via app-only token (engagement rollup). */
 export async function mailboxWindow(mailbox: string, days = 90): Promise<GmailMessage[]> {
   const token = await serviceAccountToken(mailbox, [...featureScopes("google", "gmail")]);
   const list = await gmailListMessages(token, { q: `newer_than:${days}d -in:chats`, maxResults: 200 }, { retry: NO_RETRY });

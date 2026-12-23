@@ -7,7 +7,7 @@ import type { McpCtx } from "./define";
 
 /**
  * Cape's producer half of the fleet-wide MCP audit rail (storage: 0085), wired exactly as Corsac and Pampas wire theirs:
- * every call is an outbox row Codefox Admin collects, and Admin's directives are read before a tool runs. Inert until
+ * every call is an outbox row Foxden Admin collects, and Admin's directives are read before a tool runs. Inert until
  * CODEFOX_AUTH_ORIGIN and CODEFOX_AUTH_FEED_SECRET are both set — the pair Cape's access feed already uses.
  * `keyRef` is the key's id, `identityRef` its owner's user id.
  */

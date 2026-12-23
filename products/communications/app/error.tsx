@@ -2,15 +2,6 @@
 import Link from "next/link";
 import { EmptyState } from "@/packages/brand/react/feedback";
 
-/* The floor under a render that throws. Culpeo had none: an exception while
-   drawing the inbox, knowledge, people or a settings screen escaped to Next's
-   own error page, which carries no rail and no way back.
-
-   This is not the same as a failed fetch. Those are handled where they happen,
-   through `errorMessage` and the error branch of WorkspaceGate; a boundary
-   cannot see them because they never throw during render. What reaches here is
-   the other kind, and it wears WorkspaceGate's grammar on purpose so the two
-   read as one product. */
 export default function RouteError({
   error,
   reset,

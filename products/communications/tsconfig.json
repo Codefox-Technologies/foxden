@@ -17,7 +17,10 @@
     "plugins": [{ "name": "next" }],
     "paths": {
       "@/*": ["./*"],
-      "@codefox/shared/*": ["./packages/shared/src/*"]
+      "@codefox/shared/*": ["./packages/shared/src/*"],
+      // The zod the symlinked shared code imports, pinned to this app's copy (shared's own node_modules holds another).
+      "zod": ["./node_modules/zod"],
+      "zod/*": ["./node_modules/zod/*"]
     }
   },
   "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts", ".next/dev/types/**/*.ts"],

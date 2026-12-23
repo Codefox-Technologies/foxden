@@ -4,14 +4,6 @@ import { dispatchNewMeeting, type NewDispatch } from "@/lib/meeting-dispatch";
 
 export const dynamic = "force-dynamic";
 
-/**
- * Dispatch the Codefox bot to a meeting link.
- * POST { meetingUrl, title?, kind?, visibility?, calendarEventId?, invitedAttendees? }.
- *
- * The rules — URL normalization, the visibility ladder, the org default, the
- * simulated demo — live in `dispatchNewMeeting` (lib/meeting-dispatch.ts),
- * which the MCP tool `dispatch_meeting_bot` calls too.
- */
 export async function POST(req: Request) {
   const ctx = await getSessionCtx();
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

@@ -7,9 +7,9 @@ import type { CommandRunner, RunResult } from "../ports/runner.ts";
 import { RunnerError } from "../ports/runner.ts";
 import type { Box } from "./registry.ts";
 
-/** An update pulls images and waits on a health gate; the sidecar's own cap is 720 polls × 5s. */
+/** An update pulls images and waits on a health gate; the updater's own cap is 720 polls × 5s. */
 export const UPDATE_TIMEOUT_MS = 60 * 60_000;
-export const STATUS_TIMEOUT_MS = 2 * 60_000;
+const STATUS_TIMEOUT_MS = 2 * 60_000;
 
 export interface BoxAnswer {
   /** The exit code, or null when the binary could not run at all. */

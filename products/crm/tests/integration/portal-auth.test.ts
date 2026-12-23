@@ -3,17 +3,9 @@ import { newId } from "@/common/ids";
 import { hashPassword } from "@codefox/shared/auth/password.ts";
 
 /**
- * The Partner Portal's safety argument, asserted (PRD P-1).
- *
- * Two claims carry the whole design and neither is checked at runtime by
- * anything else, so they are checked here:
- *
- *  1. The two identities are mutually unresolvable. A `partner_session` token
- *     presented as `crm_session` resolves to nobody, and the reverse also
- *     fails — not because a condition somewhere was written correctly, but
- *     because the tables and the key domains are different.
- *  2. The three gates are applied on every resolution, so revoking any one of
- *     them takes effect on the next request with no separate revocation step.
+ * The Partner Portal's safety argument, checked by nothing else: a partner token never resolves as staff
+ * nor the reverse, because the tables and key domains differ; and the three gates are applied on every
+ * resolution, so revoking any one takes effect on the next request.
  */
 describe("partner portal auth integration", () => {
   let db: typeof import("@/db/client").db;
@@ -45,7 +37,7 @@ describe("partner portal auth integration", () => {
     contactEnded: newId("ct"),
     partnerEnded: newId("prt"),
     userEnded: newId("pu"),
-    // active, but a delivery partner — would sign in to an empty room
+    // active, but a delivery partner, who would sign in to an empty room
     contactDelivery: newId("ct"),
     partnerDelivery: newId("prt"),
     userDelivery: newId("pu"),
@@ -53,8 +45,8 @@ describe("partner portal auth integration", () => {
     contactInvited: newId("ct"),
     partnerInvited: newId("prt"),
     userInvited: newId("pu"),
-    // active + referral with a password, for the response-time test's wrong
-    // passwords, so they are not counted against userOk's sign-in alert
+    // active + referral with a password, for the response-time test's wrong passwords, so they are not counted
+    // against userOk's sign-in alert
     contactTimed: newId("ct"),
     partnerTimed: newId("prt"),
     userTimed: newId("pu"),
@@ -121,9 +113,8 @@ describe("partner portal auth integration", () => {
       ids.partnerInvited,
       ids.partnerTimed,
     ];
-    // The file's sign-in rows go with its accounts. Left behind, the failed
-    // sign-ins count toward a burst alert in the next file on this database, and
-    // an alert this file raised would spend portal-signin-burst.test.ts's push budget.
+    // The sign-in rows go with the accounts: left behind, the failed ones count toward a burst alert in the
+    // next file on this database.
     const userIds = [
       ids.userOk,
       ids.userDisabled,
@@ -169,13 +160,10 @@ describe("partner portal auth integration", () => {
     if (!partnerLogin.ok) return;
     const staffToken = await staffAuth.createSession(db, ids.staffUser);
 
-    // A partner token is not a staff identity...
     expect(await staffAuth.validateSession(db, partnerLogin.token)).toBeNull();
-    // ...and a staff token is not a partner identity.
     expect(await portal.validatePartnerSession(db, staffToken)).toBeNull();
 
-    // Each still works in its own house — proving the nulls above are the
-    // separation biting, not two broken lookups.
+    // Each still works in its own house, so the nulls above are the separation, not two broken lookups.
     expect(await staffAuth.validateSession(db, staffToken)).toMatchObject({ id: ids.staffUser });
     expect(await portal.validatePartnerSession(db, partnerLogin.token)).toMatchObject({
       partnerUserId: ids.userOk,
@@ -183,8 +171,7 @@ describe("partner portal auth integration", () => {
   });
 
   it("cannot resolve a partner session stored under the staff key domain", async () => {
-    // The same raw token, hashed under "session" instead of "partner-session",
-    // must not resolve — the key domains are what make the tokens unswappable.
+    // The key domains are what make the tokens unswappable.
     const { generateToken, hashToken } = await import("@/common/crypto");
     const raw = generateToken();
     await db.insert(schema.partnerSessions).values({
@@ -209,7 +196,7 @@ describe("partner portal auth integration", () => {
     if (!login.ok) return;
     expect(await portal.validatePartnerSession(db, login.token)).not.toBeNull();
 
-    // Ending the relationship is the ONLY action taken — no revocation step.
+    // Ending the relationship is the ONLY action taken: no revocation step.
     await db
       .update(schema.partners)
       .set({ status: "ended" })
@@ -266,8 +253,7 @@ describe("partner portal auth integration", () => {
       // An empty password must not satisfy a null hash either.
       expect(await portal.loginPartner(db, `${ids.userOk}@partner.test`, "")).toEqual({ ok: false });
     } finally {
-      // Put back even when an assertion fails, or every later sign-in as
-      // userOk fails with it.
+      // Put back even when an assertion fails, or every later sign-in as userOk fails with it.
       const hash = await hashPassword(password);
       await db
         .update(schema.partnerUsers)
@@ -277,16 +263,10 @@ describe("partner portal auth integration", () => {
   });
 
   it("does not leak invited-but-not-yet-activated accounts by response time", async () => {
-    // `verifyPassword` short-circuits on a null hash, so without a deliberate
-    // dummy verify an invited account answers in ~1ms while a wrong password
-    // pays for argon2: an enumeration oracle over exactly the accounts an
-    // attacker most wants to find. Measured against a wrong password on a live
-    // account rather than a fixed threshold, so the assertion holds on any
-    // machine. (It was measured against a disabled account, which the sign-in
-    // never finds, so that side lost its hash along with the invited one and
-    // the comparison could not see the leak.) The median of five sign-ins a
-    // side, so one stall on a busy machine is not read as a leak. Five failures
-    // each stays under the eight that raise a sign-in alert.
+    // `verifyPassword` short-circuits on a null hash, so without a dummy verify an invited account answers in
+    // about 1ms: an enumeration oracle. Compared with a wrong password on a live account, not a fixed
+    // threshold, so it holds on any machine. The median of five absorbs one stall, and five failures stay
+    // under the eight that raise a sign-in alert.
     const time = async (fn: () => Promise<unknown>) => {
       const started = process.hrtime.bigint();
       await fn();
@@ -303,17 +283,14 @@ describe("partner portal auth integration", () => {
       wrongPassword.push(await time(() => portal.loginPartner(db, `${ids.userTimed}@partner.test`, "wrong")));
     }
 
-    // The invited path must not be the near-instant outlier a null hash would
-    // otherwise make it. Within half: honest medians land near 1:1, and the
-    // leak this guards measured about 5x apart on a fast machine and 8x on the
-    // CI box, so a quarter (the bound earlier) caught one such run by
-    // only 0.02 ms.
+    // Honest medians land near 1:1, and the leak this guards measured 5x to 8x apart. A quarter was too loose
+    // a bound: it caught one such run by only 0.02 ms.
     expect(median(invited)).toBeGreaterThan(median(wrongPassword) / 2);
   });
 
   it("finds an account whose address was stored with mixed case", async () => {
-    // Uniqueness is enforced on lower(email); a lookup keyed on the raw column
-    // would miss a row the index considers the same account.
+    // Uniqueness is on lower(email); a lookup keyed on the raw column would miss a row the index considers the
+    // same account.
     await db
       .update(schema.partnerUsers)
       .set({ email: `${ids.userOk}@Partner.Test` })
@@ -378,9 +355,8 @@ describe("partner portal auth integration", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 
-    // EVERY prior token is dead, including the one that made the change: a
-    // partner changing their password because that token leaked must not be
-    // left holding the leaked token. A replacement comes back instead.
+    // EVERY prior token is dead, including the one that made the change: it may be the one that leaked. A
+    // replacement comes back instead.
     expect(await portal.validatePartnerSession(db, here.token)).toBeNull();
     expect(await portal.validatePartnerSession(db, elsewhere.token)).toBeNull();
     expect(await portal.validatePartnerSession(db, result.token)).not.toBeNull();
@@ -388,7 +364,6 @@ describe("partner portal auth integration", () => {
     expect(await portal.loginPartner(db, email, password)).toEqual({ ok: false });
     expect((await portal.loginPartner(db, email, next)).ok).toBe(true);
 
-    // Put it back so the rest of the suite still knows the password.
     await portal.changePartnerPassword(db, {
       partnerUserId: ids.userOk,
       currentPassword: next,

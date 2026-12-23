@@ -6,12 +6,6 @@ import { encryptSecret } from "@/lib/crypto/secretbox";
 import { db } from "@/lib/db/client";
 import { instanceSettings } from "@/lib/db/schema";
 
-/**
- * Settings' writers for the whole instance: who runs this server and the captcha keys Pampas keeps when it
- * runs alone. The Settings page's actions and the MCP tools change them through these, with one audit shape each.
- * Who may (a manager, and for some a step-up) is the caller's check.
- */
-
 type AuditMeta = Record<string, string | number | boolean | null>;
 
 /** The organisation's name and the operator's contact as this server shows them to respondents; "" clears either. */
@@ -47,15 +41,13 @@ export async function updateInstanceSettings(
   });
 }
 
-export type SaveCaptchaKeysOutcome =
+type SaveCaptchaKeysOutcome =
   | { ok: true; provider: CaptchaProvider; checked: boolean }
   | { ok: false; code: "admin_managed" | "server_keys" | "provider_invalid" | "keys_missing" | "keys_malformed" | "secret_refused" | "mismatch" };
 
 /**
- * The captcha keys kept in Pampas' own settings, for a Pampas that runs alone. Asked about before they are saved
- * (`checkCaptchaKeys`): a made-up secret would wall every respondent of every form that asks for a captcha. While
- * Codefox Admin is connected the keys are Admin's to set, on the server, and while the server has keys of its own
- * they win, so a save here would change nothing: both are refused with where to go instead.
+ * Checked before they are saved (`checkCaptchaKeys`): a made-up secret would wall every respondent of every form that
+ * asks for a captcha.
  */
 export async function saveCaptchaKeys(
   actor: Actor,

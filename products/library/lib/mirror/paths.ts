@@ -1,14 +1,12 @@
 /**
- * What a mirror follows, checked before it is kept: a repository git can fetch without a shell or a
- * prompt, a branch name, and path globs as git's `:(glob)` pathspec magic reads them (`*` and `?`
- * within one folder, `**` across folders). The same globs narrow `git log` and decide every path in
- * JavaScript (`pathMatcher`), so git and Library never disagree about which files are mirrored.
+ * A repository git can fetch without a shell or a prompt, a branch name, and globs as git's `:(glob)`
+ * pathspec reads them. The same globs narrow `git log` and decide every path in JavaScript
+ * (`pathMatcher`), so git and Library never disagree about which files are mirrored.
  */
 
 /**
- * The forms a repository may take: https (never with a user or password in it: a token is the
- * mirror's sealed credential), ssh, scp-like `git@host:owner/name.git`, or a repository on this
- * server (`file://` or an absolute path). None starts with `-`, so none can be read as a git option.
+ * https (never with a user or password in it), ssh, scp-like, or a repository on this server. None starts
+ * with `-`, so none can be read as a git option.
  */
 const REPOSITORY = [
   /^https:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?\/[^\s@]+$/,
@@ -25,7 +23,6 @@ export function repositoryError(repository: string): string | null {
     : "Give the repository as https://host/owner/name.git, git@host:owner/name.git, ssh://host/path, or a path on this server. A token goes in the credential, never in the address.";
 }
 
-/** Whether the repository is fetched over SSH (its credential a deploy key) rather than HTTPS (a token). */
 export const overSsh = (repository: string) => repository.startsWith("ssh://") || /^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:/.test(repository);
 /** A repository on this server: it takes no credential. */
 export const isLocal = (repository: string) => repository.startsWith("/") || repository.startsWith("file://");
@@ -47,7 +44,7 @@ export function globError(glob: string): string | null {
 }
 
 /** A glob as a regular expression over a path from the repository's root, as git's `:(glob)` matches it. */
-export function globToRegExp(glob: string): RegExp {
+function globToRegExp(glob: string): RegExp {
   const segs = glob.split("/");
   const body = segs
     .map((seg, i) => {
@@ -65,5 +62,4 @@ export function pathMatcher(globs: string[]): (path: string) => boolean {
   return (p) => res.some((r) => r.test(p));
 }
 
-/** The globs as git pathspecs. */
 export const pathspecOf = (globs: string[]) => globs.map((g) => `:(glob)${g}`);

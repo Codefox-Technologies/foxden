@@ -10,7 +10,7 @@ import { db, type DbOrTx } from "@/lib/db/client";
 import { users } from "@/lib/db/schema";
 
 /**
- * The suite MCP gateway's per-call token: the only credential Pampas' /api/mcp
+ * The suite MCP gateway's per-call token: the only credential Pampas' /api/suite/tools
  * accepts (; `pfk_` keys are REST keys, for /api/v1).
  *
  * The `codefox` gateway (Admin) signs a JWS with the central issuer's keys —

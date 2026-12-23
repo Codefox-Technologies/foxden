@@ -13,7 +13,7 @@ import { isSuiteBearer, resolveSuiteActor } from "@/lib/mcp/suite-auth";
 export const STAFF_COOKIE = "communications_session";
 export const VISITOR_COOKIE = "communications_visitor";
 export const PROBE_COOKIE = "communications_probe";
-export const EMBEDDED_HEADER = "X-Communications-Embedded";
+const EMBEDDED_HEADER = "X-Communications-Embedded";
 
 // A request from the embedded frames says so; the cookies set in reply must survive a cross-site iframe.
 export function embeddedRequest(request: Request): boolean {
@@ -25,8 +25,8 @@ export function secureCookies(): boolean {
 }
 
 /**
- * The staff session cookie: the suite's attributes (`sessionCookieOptions`) under this product's name, expiring
- * with the 8-hour session rather than the suite's 400-day horizon, since this product's sessions never roll forward.
+ * Expires with the 8-hour session rather than the suite's 400-day horizon, since this product's sessions
+ * never roll forward.
  */
 export function staffSessionCookie(token: string, expiresAt: Date): string {
   return serializeCookie(STAFF_COOKIE, token, { ...sessionCookieOptions(secureCookies()), expires: expiresAt });
@@ -47,16 +47,14 @@ export function setCookie(name: string, value: string, expiresAt?: Date, options
   return parts.join("; ");
 }
 
-export function clearCookie(name: string, options: { partitioned?: boolean } = {}): string {
+function clearCookie(name: string, options: { partitioned?: boolean } = {}): string {
   return setCookie(name, "", new Date(0), options) + "; Max-Age=0";
 }
 
 // The frames' visitor cookie is partitioned and the hosted page's is not, under one name. Where the embedding page is
-// same-site with this app (a portal on a sibling subdomain) the browser keeps both and sends both, and visitorToken
-// reads the first, the older: a set that replaced only one left the other naming the old session, so New conversation
-// reopened the old thread. Each set therefore expires the other variant, first: a browser that ignores Partitioned
-// holds the two as one cookie, and the set must be the last word. Cross-site, the expiry is refused or reaches another
-// partition, and changes nothing.
+// same-site with this app the browser keeps and sends both, and visitorToken reads the older. So each set expires the
+// other variant, and does it first: a browser that ignores Partitioned holds the two as one cookie, and the set must
+// be the last word.
 export function visitorCookies(token: string, expiresAt: Date, partitioned: boolean): [string, string][] {
   return [
     ["set-cookie", clearCookie(VISITOR_COOKIE, { partitioned: !partitioned })],
@@ -91,22 +89,9 @@ export function visitorCarrier(request: Request): "cookie" | "bearer" | null {
 }
 
 /**
- * Codefox Admin's answer about this operator, applied to a staff session or a gateway call.
- *
- * Admin refuses to issue an assertion for somebody with no `communications` grant, so the
- * sign-in door was never the gap. The gap was everything the door leads to: a staff session
- * lasts 8 hours, and a grant revoked in the console did not end it. This is where both
- * credentials are turned into an actor, so it is the one place that has to ask.
- *
- * `decision.allow` already encodes the mode — `off` and `shadow` always allow, only `enforce`
- * can refuse — so this is inert until the box sets `ACCESS_ENFORCEMENT=enforce`, and the
- * warning below is what to read before doing that. With no Admin pairing at all it costs
- * nothing: `decideAccess` answers permissively without touching the network.
- *
- * 401 rather than 403 on purpose. The workspace sends a person to sign in again on a 401 and
- * shows an error in place on a 403, and signing in again is the right destination: Admin
- * answers `no_grant` there, which is the honest wall. A 403 would leave a revoked operator
- * staring at a workspace they can no longer open.
+ * Without this a session would outlive a revoked grant by up to 8 hours.
+ * 401 rather than 403 on purpose: the workspace sends a person to sign in again on a 401, and Admin then
+ * answers `no_grant`.
  */
 async function requireGrantedAccess(userId: string): Promise<void> {
   const decision = await decideAccess(userId);
@@ -119,11 +104,6 @@ async function requireGrantedAccess(userId: string): Promise<void> {
   }
 }
 
-/**
- * The staff member a session cookie belongs to, or null when `requireStaff` would refuse it (no session, an expired
- * one, or access withdrawn in Admin). For a server page that only needs to know who is signed in, such as the
- * sign-in page sending someone already signed in onward, without a browser request that answers 401.
- */
 export async function sessionStaff(token: string | undefined, db: Database = getDatabase()): Promise<StaffUser | null> {
   const actor = token ? await resolveSession(db, token) : null;
   if (!actor) return null;
@@ -149,10 +129,6 @@ export async function requireStaffAdmin(request: Request, db: Database = getData
   return actor;
 }
 
-/**
- * The operator a `codefox` gateway call acts as. `/api/mcp` accepts only the gateway's per-call suite token
- * (`lib/mcp/suite-auth.ts`); a JWS-shaped bearer is resolved there, and anything else is refused.
- */
 export async function requireGatewayActor(request: Request, db: Database = getDatabase()): Promise<KeyActor> {
   const bearer = request.headers.get("authorization")?.match(/^Bearer (\S+)$/)?.[1];
   const actor = bearer && isSuiteBearer(bearer) ? await resolveSuiteActor(db, bearer) : null;

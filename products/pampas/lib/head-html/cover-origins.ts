@@ -1,9 +1,8 @@
 import type { FormDefinition } from "@codefoxai/pampas-core";
 
 /**
- * The origins of the published version's cover images. The builder accepts
- * any http(s) URL for one, so the hosted page's img-src has to name its host,
- * or the browser refuses every cover image not served by Pampas itself.
+ * The builder accepts any http(s) URL for a cover image, so the hosted page's img-src has to name its host or the
+ * browser refuses it.
  */
 export function coverImageOrigins(definition: FormDefinition): string[] {
   const urls = [

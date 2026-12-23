@@ -6,26 +6,12 @@ import type { FennecContact } from "@/lib/db/schema/fennec";
 import { soleContact } from "@/lib/fennec/lookup";
 
 /**
- * What the suite hears of one call (H14): the facts `cape.call.ended` carries (lib/suite-events/calls.ts, inside the
- * engine's decision, so nothing here imports the engine) and the reading Library's read starts from
- * (lib/library/call.ts). One reading for both, so the event and the read never disagree about whose call it is or who
- * was on it. Every lookup is by the interaction's own keys and indexes: it runs in the decision that closes the call.
- *
- * - **A customer's call only** (`customerCallSql`, the rule Fennec's deliveries use).
- * - **The other party as Cape holds them:** the Fennec contact a click-to-call named, else the number's one match in
- *   the cache the ringing card fills; two people on one number is never a guess (R2), and the number never leaves.
- * - **Whose call it is** in the suite: for a call not told yet (`orgId`), the organisation its client's Fennec link
- *   names (Settings → Fennec, whose default is this instance's own), only while that link is on and only for a call that
- *   closed after it went on (`fennecLinkOnSql`, the rule Fennec's deliveries join on); otherwise none, and the call is
- *   never told to the suite: the client's switch is what lets its new calls leave Cape. Once told (`announcedOrgId`,
- *   `interactions.suite_org_id`, written with its `cape.call.ended`), the organisation it was told under, whatever the
- *   link does after: switching a client off stops new calls, and never takes back what Library already filed. Changing
- *   the organisation the link names does: what was told under the old one is told deleted (`announceLinkOrgChanged`,
- *   lib/suite-events/calls.ts) and no longer read (`linkOrgNow`).
- * - **Whether its number is on the "never send to AI" list** (`neverSendSql`, the fragment the AI pipeline's `judge`
- *   reads it with): such a call is never told as ended nor read by Library, whose pages AI reads (pending the
- *   founder's ruling, the list's name is taken at its word). Its deletion is still told: that only takes a copy away;
- *   and adding a number tells each of its calls already told as deleted (`announceNeverSend`, lib/suite-events/calls.ts).
+ * What the suite hears of one call: one reading for the `cape.call.ended` event and Library's read, so they never disagree. It runs
+ * inside the decision that closes the call, so nothing here imports the engine and every lookup is by the interaction's own keys.
+ * A customer's call only, and never its number. Two people on one number is never a guess. `orgId` is set only while the client's
+ * Fennec link is on and for a call that closed after it went on; once told, `announcedOrgId` is the organisation it was told under,
+ * whatever the link does after. A number on the "never send to AI" list is never told as ended nor read by Library, whose pages AI
+ * reads; its deletion is still told, as that only takes a copy away.
  */
 export interface CallFacts {
   id: string;
@@ -71,8 +57,7 @@ export async function callFacts(q: DbOrTx, interactionId: string, e: Env = env()
   return {
     id: r.id, tenantId: r.tenant_id, clientId: r.client_id, direction: r.direction, startedAt: new Date(r.started_at),
     closedAt: r.closed_at ? new Date(r.closed_at) : null, customer: r.customer,
-    // Click-to-call names its contact; otherwise the number's one match (as `completedEvent` reads it for Fennec). Only an
-    // id ever leaves: anything else is no reference, never a field the event or the read would refuse whole.
+    // Only an id ever leaves: anything else is no reference, never a field the event or the read would refuse whole.
     fennecContactId: idShaped(r.att_source === "fennec" ? r.att_source_ref : soleContact(r.matches)?.contactId ?? null),
     orgId: r.link_org_id || null, announcedOrgId: r.announced_org_id, linkOrgNow: r.link_org_now || null, neverSend: r.never_send,
     transcript: r.transcript, notes: r.notes,
@@ -81,7 +66,6 @@ export async function callFacts(q: DbOrTx, interactionId: string, e: Env = env()
 
 const idShaped = (v: string | null): string | null => (v && /^[A-Za-z0-9_.:-]{1,120}$/.test(v) ? v : null);
 
-/** Whole seconds from start to end, never below nought. */
 export const durationSec = (f: Pick<CallFacts, "startedAt" | "closedAt">): number =>
   f.closedAt ? Math.max(0, Math.round((f.closedAt.getTime() - f.startedAt.getTime()) / 1000)) : 0;
 

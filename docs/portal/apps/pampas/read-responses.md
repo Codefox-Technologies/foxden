@@ -45,7 +45,7 @@ answer is held back from the form's destinations until you decide.
 
 ## Read the summary
 
-Open **Summary** for the form at a glance: **Completion rate**, **Median duration** and where people drop off, then a
+On **Responses**, select **Summary** for the form at a glance: **Completion rate**, **Median duration** and where people drop off, then a
 chart for each question. A 0 to 10 opinion scale shows its NPS. Questions that are no longer on the published form
 are under **Earlier versions**.
 
@@ -56,7 +56,7 @@ question**, each citing the responses it comes from. Select **View cited respons
 
 1. Open a response.
 2. Under **AI brief**, select **Brief this submission**. Pampas writes a short brief that cites the answers.
-3. Select **Copy as Markdown**, or select **Attach to Fennec lead** to add it to the person's open lead in Fennec. If
+3. Select **Copy as Markdown**, or select **Attach to its lead** to add it to the person's open lead in Fennec. If
    that lead was converted or disqualified, Fennec opens a new lead with the brief.
 
 ## Export to CSV
@@ -78,7 +78,7 @@ Deleting a response removes the form's ready exports at once, because they could
 ## Delete and restore responses
 
 1. Open a response and select **Delete response**, or tick several in the list and select **Delete**.
-2. Confirm. The response leaves **Responses**, **Summary** and exports at once, and deliveries not yet sent are
+2. Confirm. The response leaves the list, the summary and exports at once, and deliveries not yet sent are
    cancelled.
 
 To bring one back, select **Status** › **Deleted**, open it and select **Restore**. Deleted responses stay there for

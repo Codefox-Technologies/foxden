@@ -1,30 +1,3 @@
-/**
- * The brain in the delivery lane (B1). Every capability's work runs here, as its agent identity,
- * leased like every other job, in the process where the lane already runs: no new service.
- *
- * - `library.deliver.brain.listen`: file a call Arctic sent (B2, lib/brain/listen/file.ts), or a phone call Cape said had
- *   ended (H14), read from Cape first.
- * - `library.deliver.brain.forget`: forget a call Arctic deleted or stopped sharing (lib/brain/listen/forget.ts).
- * - `library.deliver.brain.arctic-calls`: tell Arctic which calls an admin asked for (H3, lib/brain/listen/arctic.ts).
- * - `library.deliver.brain.load`: one run of a load of past calls an admin started (H3, lib/brain/listen/load.ts).
- * - `library.deliver.brain.followup`: draft a follow-up for a room's reader, never sent (B5, lib/brain/followup/draft.ts).
- * - `library.deliver.brain.garden`: tend one space for one period (B3, lib/brain/garden/run.ts).
- * - `library.deliver.brain.page`: keep one space's overview page (H6, lib/brain/page/keep.ts).
- * - Hourly, the brain sweep: calls waiting for a client asked about again or forgotten past their days, the run
- *   log trimmed to each organisation's days, and Arctic told again which calls an admin asked for where its copy
- *   drifted (H3).
- * - Every five minutes, briefings: meetings Fennec knows of starting within the lead time, each briefed in its client
- *   space (B4, lib/brain/brief/upcoming.ts).
- * - Every fifteen minutes, the gardener's schedule: each space whose period has come, enqueued once
- *   (lib/brain/garden/schedule.ts).
- * - Every fifteen minutes, overview pages: each space where a version was sent since its page was last kept, or
- *   where anything changed a day after, queued once (H6, lib/brain/page/keep.ts).
- * - `library.deliver.brain.moment`: one suite event Admin delivered, to the moment that hears it (H11,
- *   lib/brain/moments/dispatch.ts); `library.deliver.brain.suite-events`: tell Admin which events to deliver
- *   (lib/brain/moments/subscribe.ts); `library.deliver.brain.moment-withdraw`: take back a signed copy whose document
- *   is no longer signed (lib/brain/moments/signed.ts). The hourly sweep asks Admin again while anything is on, catches
- *   a document the gate found undone, and drops events kept past 30 days.
- */
 import { draftFollowup } from "@/lib/brain/followup/draft";
 import { FOLLOWUP_JOB } from "@/lib/brain/followup/trigger";
 import { ARCTIC_CALLS_JOB, ARCTIC_WORDS, sweepArcticCalls, tellArcticCalls } from "@/lib/brain/listen/arctic";
@@ -35,8 +8,6 @@ import { FORGET_JOB, LISTEN_JOB } from "@/lib/brain/listen/receive";
 import { sweepBriefings } from "@/lib/brain/brief/upcoming";
 import { sweepCalls, sweepCapeCalls } from "@/lib/brain/listen/sweep";
 import { sweepRuns } from "@/lib/brain/runs";
-import { tendSpace } from "@/lib/brain/garden/run";
-import { GARDEN_JOB, scheduleGardens } from "@/lib/brain/garden/schedule";
 import { runMoment } from "@/lib/brain/moments/dispatch";
 import { MOMENT_JOB } from "@/lib/brain/moments/receive";
 import { purgeInbox } from "@/lib/brain/moments/status";
@@ -60,9 +31,8 @@ export const jobs: DeliveryHandlers["jobs"] = {
   [WITHDRAW_JOB]: async (payload, { db }) => {
     await withdrawSigned(db, str(payload.organisationId), str(payload.documentId), str(payload.why));
   },
-  [GARDEN_JOB]: async (payload, { db }) => {
-    await tendSpace(db, str(payload.organisationId), str(payload.spaceId), str(payload.period));
-  },
+  // Retired: nothing queues this any more. One queued before an update is answered here, and does nothing.
+  "library.deliver.brain.garden": async () => {},
   [PAGE_JOB]: async (payload, { db }) => {
     const cause = payload.cause === "call" || payload.cause === "sent" || payload.cause === "daily" || payload.cause === "stage" ? payload.cause : "asked";
     await keepPage(db, { organisationId: str(payload.organisationId), spaceId: str(payload.spaceId), slot: str(payload.slot), cause });
@@ -107,7 +77,7 @@ export const periodic: DeliveryHandlers["periodic"] = [
       const runs = await sweepRuns(db);
       const told = await sweepArcticCalls(db);
       if (calls.forgotten || calls.retried || runs || told) console.log(`[deliver] brain-sweep: ${calls.retried} call(s) asked about again, ${calls.forgotten} forgotten, ${runs} run(s) past their days, Arctic told which calls for ${told} organisation(s)`);
-      // Moments (H11): Admin asked again while anything is on (first at start), signed copies whose documents went,
+      // Moments: Admin asked again while anything is on (first at start), signed copies whose documents went,
       // signed documents no event brought, old events dropped.
       const asked = await sweepSubscription(db);
       const undone = await sweepSigned(db);
@@ -130,14 +100,6 @@ export const periodic: DeliveryHandlers["periodic"] = [
     run: async (db) => {
       const queued = await sweepPages(db);
       if (queued) console.log(`[deliver] brain-pages: ${queued} overview page(s) to keep`);
-    },
-  },
-  {
-    name: "brain-garden",
-    everyMs: 15 * 60_000,
-    run: async (db) => {
-      const queued = await scheduleGardens(db);
-      if (queued) console.log(`[deliver] brain-garden: ${queued} space(s) to tend`);
     },
   },
 ];

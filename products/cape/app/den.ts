@@ -1,17 +1,11 @@
 /**
- * Den canon v9 is light only (canon §1, §13), and Cape ships a dark theme. So `data-den="v9"` — the attribute every v9
- * rule is scoped under — is on exactly while Cape draws light: the viewer chose Light, or chose nothing and the OS is
- * light. Dark keeps today's look. The same call sets `data-theme` from the saved choice, so a reload in an explicit
- * theme paints in it rather than in the OS's first.
- *
- * It runs three ways: before first paint (DEN_SCRIPT, in the root layout's <head>), when the OS switches scheme (the
- * listener DEN_SCRIPT adds), and when the viewer picks a theme in the rail (OperatorShell). Self-contained on purpose:
- * DEN_SCRIPT is this function's own source, so the pre-paint script and the toggle can never disagree.
+ * The v9 look is light only, and Cape ships a dark theme, so `data-den="v9"` is on exactly while Cape draws light. Self-contained
+ * on purpose: DEN_SCRIPT is this function's own source, run before first paint, so it and the toggle can never disagree.
  */
 export function syncDen() {
   const root = document.documentElement;
   let saved: string | null = null;
-  try { saved = localStorage.getItem("cape-theme"); } catch (e) { /* storage blocked: follow the OS */ }
+  try { saved = localStorage.getItem("cape-theme"); } catch (e) { }
   if (saved === "light" || saved === "dark") root.setAttribute("data-theme", saved);
   else root.removeAttribute("data-theme");
   const light = saved === "light" || (saved !== "dark" && !matchMedia("(prefers-color-scheme: dark)").matches);

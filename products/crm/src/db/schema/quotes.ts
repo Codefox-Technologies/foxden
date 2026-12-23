@@ -3,18 +3,9 @@ import { proposals } from "./crm";
 import { products } from "./products";
 
 /**
- * The lines on a quote.
- *
- * A quote is a `proposals` row with lines — the plan asked for quotes to grow
- * out of proposals rather than sit beside them, and "a named, dated, valued
- * document attached to a deal, with a status" is what proposals already were.
- *
- * Every line carries its own description and its own price, copied from the
- * catalogue at the moment it was added. `productId` is only provenance, which
- * is why it is nullable and set-null on delete: a quote is a record of what a
- * customer was offered, and deleting the product afterwards must not change
- * what the line says or what it cost. It is also how "typed free" lines work —
- * they simply have no product.
+ * A quote is a `proposals` row with lines. Every line copies its description and price from the catalogue
+ * when it is added; `productId` is only provenance, set-null on delete, so deleting a product never
+ * changes what a customer was offered. A typed line has no product.
  */
 export const proposalLines = pgTable(
   "proposal_lines",
@@ -28,9 +19,8 @@ export const proposalLines = pgTable(
     unit: text("unit"),
     quantity: numeric("quantity", { precision: 12, scale: 3 }).notNull().default("1"),
     unitPriceCentimes: bigint("unit_price_centimes", { mode: "bigint" }).notNull(),
-    /** Per-line discount. The plan asks for this and an overall one. */
     discountPct: numeric("discount_pct", { precision: 5, scale: 2 }).notNull().default("0"),
-    /** This line's own tax rate (DEAL-13, 0210). NULL is the quote's rate, as every line had before. */
+    /** This line's own tax rate (0210). NULL is the quote's rate. */
     taxPct: numeric("tax_pct", { precision: 5, scale: 2 }),
     position: integer("position").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

@@ -4,39 +4,15 @@ import { enqueueJob } from "@/modules/jobs/service";
 import { getSettings } from "@/modules/settings/registry";
 
 /**
- * Nightly deal-health job.
- *
- * For every open deal:
- *   last_activity_at = max(activities.occurred_at)  (fallback: created_at)
- *
- * **Only activity that has ALREADY happened counts** — the join is bounded on
- * `occurred_at <= now()`, the same rule `lastContactedAtExpr` carries in
- * `modules/leads/repository.ts`. A scheduled meeting is a real row with a real
- * future timestamp; reading it as work already done makes every number below
- * lie in the same direction: `idle_days` clamps to 0, `warmth_score` maxes out,
- * `count_30d` counts a meeting that has not occurred, and `deal_idle` quietly
- * stops firing for a deal nobody has touched — a deal goes cold and the system
- * says it is warm.
- *
- * The Google Calendar sync, which is where Fennec's future-dated activities
- * come from, attaches them to the CONTACT and never sets `deal_id`, so that is
- * not the path. The reachable one is the Arctic webhook: it sets `deal_id` from
- * the matched open deal and validates `startedAt` as any ISO datetime with no
- * upper bound, so a scheduled (or clock-skewed) meeting posted by another
- * service lands here. The bound belongs on the read either way — a future row
- * is not wrong, and this is one of the places that was reading it as the past.
- *   idle_days        = full days since last activity
- *   warmth_score     = recency decay + 30-day frequency boost, 0..100, by the
- *                      team's `deal_warmth_score` (N2; default 70, 7, 30, 6):
- *                      round( RECENCY * exp(-idle_days / FADE_DAYS)
- *                           + FREQUENCY * min(activity_count_30d / TOUCHES, 1) )
- *
- * Fires `deal_idle` for every open deal each night (rules match on the
- * exact idle-day count, so a "7 days idle" rule triggers exactly once)
- * and `deal_warmth_dropped` when a deal crosses below the cold edge of `deal_warmth_bands`.
+ * Nightly, for every open deal. Only activity that has already happened counts (`occurred_at <= now()`, as
+ * `lastContactedAtExpr` in `modules/leads/repository.ts`): the Arctic webhook can file a future meeting on
+ * a deal, which would read as work done and stop `deal_idle`. warmth_score = round(RECENCY *
+ * exp(-idle_days / FADE_DAYS) + FREQUENCY * min(activity_count_30d / TOUCHES, 1)), by `deal_warmth_score`.
+ * Fires `deal_idle` for every open deal each night (rules match the exact day count, so each triggers
+ * once) and `deal_warmth_dropped` on crossing below the cold edge.
  */
 export async function runDealHealth(tx: DbOrTx, today: string): Promise<number> {
-  // The drop is the crossing into cold, at the team's cold edge (`deal_warmth_bands`, DEAL-10; default 30).
+  // The crossing into cold, at the team's cold edge (`deal_warmth_bands`).
   const settings = await getSettings(tx);
   const WARMTH_DROP_THRESHOLD = settings.dealWarmthBands.cold;
   const w = settings.dealWarmthScore;
@@ -64,13 +40,15 @@ export async function runDealHealth(tx: DbOrTx, today: string): Promise<number> 
       WHERE d.status = 'open'
       GROUP BY d.id, d.warmth_score, d.contact_id, d.owner_id, p.slug, ps.slug
     )
+    -- No updated_at: a night's scoring is not a change to the deal. Migration 0226's trigger leaves these three
+    -- columns out, and a stamp set here would stand, moving every open deal on the "updated" sort and past
+    -- a reader's changed-since cursor every night.
     UPDATE deals d SET
       last_activity_at = s.last_activity_at,
       idle_days = s.idle_days,
       warmth_score = LEAST(100, GREATEST(0,
         ROUND(${w.recency}::int * EXP(-s.idle_days / ${w.fadeDays}::numeric) + ${w.frequency}::int * LEAST(s.count_30d / ${w.touches}::numeric, 1))
-      ))::int,
-      updated_at = now()
+      ))::int
     FROM stats s
     WHERE d.id = s.id
     RETURNING d.id, d.contact_id, d.owner_id, d.idle_days, d.warmth_score,

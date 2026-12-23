@@ -13,38 +13,30 @@ import { newId } from "@/common/ids";
 import { env } from "@/config/env";
 import type { Db, DbOrTx } from "@/db/client";
 import { authCodes } from "@/db/schema";
+import { endSuiteSession } from "@/modules/suite-read/presence";
 import { activeSigningKey, ensureKeyring } from "@/modules/keys/service";
 
 /**
- * Suite sign-out (product owner: "when I sign out of one product, they should all sign out").
- *
- * A browser carries a random, long-lived `codefox_browser` cookie here; its keyed digest is the browser's suite
- * id, `sid`, written on every code that browser asks for and carried in every assertion, so each product keeps
- * it on the session it mints. It is the browser, not Admin's 12-hour session, because a product session lives
- * 30 days: signing out today must reach what was signed in yesterday. Ending a `sid` reads every product its
- * codes reached, burns any code not yet redeemed (a sign-in half way through must not land after the sign-out),
- * and POSTs each product an OpenID Connect Back-Channel Logout token naming the `sid`. The product deletes the
- * sessions carrying it. The browser then gets a new `codefox_browser`, so nothing signed in afterwards shares it.
- *
- * Invariant 1 holds: nothing here is on a product's request path. Admin calls the products, once, at the
- * moment of sign-out; a product that cannot be reached keeps its session until that session expires, and
- * the miss is logged. Sign-out itself never waits longer than {@link BACKCHANNEL_TIMEOUT_MS}.
+ * A browser carries a random `codefox_browser` cookie; its keyed digest is the suite id, `sid`, carried in
+ * every assertion. It names the browser, not Admin's 12-hour session, because a product session lives 30 days.
+ * Ending a `sid` burns any code not yet redeemed (a sign-in half way through must not land after the
+ * sign-out), then POSTs each product a Back-Channel Logout token. The browser then gets a new cookie, so
+ * nothing signed in later shares it.
+ * A product that cannot be reached keeps its session until it expires; the miss is logged.
  */
 
-/** How long one product gets to answer. All are asked at once, so this is the most a sign-out waits. */
+/** All are asked at once, so this is the most a sign-out waits. */
 export const BACKCHANNEL_TIMEOUT_MS = 3_000;
 
-export interface SidReach {
+interface SidReach {
   app: AppId;
-  /** The product's back-channel address, beside the callback it registered. */
   url: string;
-  /** Who signed in there: the token's `sub`. */
   identityId: string;
 }
 
 /**
- * The address a product hears a sign-out on, from the redirect URI its code was issued for: the callback's
- * sibling. A redirect URI that does not end in the estate callback path has no known back channel (null).
+ * The callback's sibling. A redirect URI that does not end in the suite's callback path has no known back
+ * channel (null).
  */
 export function backchannelUrlFor(redirectUri: string): string | null {
   let url: URL;
@@ -60,11 +52,8 @@ export function backchannelUrlFor(redirectUri: string): string | null {
   return url.toString();
 }
 
-/**
- * Every product address this browser signed into (a code it redeemed), once each. Once per address, not per
- * app: two clients for one app at two origins are two places holding a session.
- */
-export async function sidReach(db: DbOrTx, sid: string): Promise<SidReach[]> {
+/** Once per address, not per app: two clients for one app at two origins are two places holding a session. */
+async function sidReach(db: DbOrTx, sid: string): Promise<SidReach[]> {
   const rows = await db
     .selectDistinct({ app: authCodes.app, redirectUri: authCodes.redirectUri, identityId: authCodes.identityId })
     .from(authCodes)
@@ -77,7 +66,7 @@ export async function sidReach(db: DbOrTx, sid: string): Promise<SidReach[]> {
   return [...byUrl.values()];
 }
 
-/** The person a `sid` last signed in, or null for a `sid` this Admin never issued a code for. */
+/** Null for a `sid` this Admin never issued a code for. */
 export async function identityForSid(db: DbOrTx, sid: string): Promise<string | null> {
   if (!sid) return null;
   const [row] = await db
@@ -89,8 +78,7 @@ export async function identityForSid(db: DbOrTx, sid: string): Promise<string | 
   return row?.identityId ?? null;
 }
 
-/** A logout token for one product: Back-Channel Logout 1.0 section 2.4, signed with the assertion keys. */
-export async function signLogoutToken(
+async function signLogoutToken(
   db: Db,
   input: { app: AppId; sub: string; sid: string },
   now: Date = new Date(),
@@ -109,20 +97,22 @@ export async function signLogoutToken(
     .sign(key.privateKey);
 }
 
-export type ProductLogout = { app: AppId; ok: true } | { app: AppId; ok: false; reason: string };
+type ProductLogout = { app: AppId; ok: true } | { app: AppId; ok: false; reason: string };
 
-export interface SignOutDeps {
+interface SignOutDeps {
   fetchImpl?: typeof fetch;
   now?: () => Date;
 }
 
 /**
- * Sign one browser (`sid`) out of every product it reached. Burns its unredeemed codes first, so a sign-in
- * caught half way cannot land after this; then asks every product at once and returns how each answered.
- * Never throws for a product: a failed delivery is a value and a log line.
+ * Burns unredeemed codes first, so a sign-in caught half way cannot land after this. Never throws for a
+ * product: a failed delivery is a value and a log line.
  */
 export async function signOutSid(db: Db, sid: string, deps: SignOutDeps = {}): Promise<ProductLogout[]> {
   if (!sid) return [];
+  // A signed-out browser is no longer proof of its person: reads that name this sid as presence are refused from
+  // now on (`modules/suite-read/presence.ts`).
+  await endSuiteSession(db, sid);
   const fetchImpl = deps.fetchImpl ?? fetch;
   const now = deps.now ?? (() => new Date());
   await db
@@ -146,7 +136,7 @@ export async function signOutSid(db: Db, sid: string, deps: SignOutDeps = {}): P
         console.warn(`[suite-signout] app=${app} status=${res.status}`);
         return { app, ok: false, reason: `status_${res.status}` };
       } catch {
-        // Never the error object: it carries the URL, and nothing here is worth more than the fact.
+        // Never the error object: it carries the URL.
         console.warn(`[suite-signout] app=${app} unreachable`);
         return { app, ok: false, reason: "unreachable" };
       }
@@ -155,10 +145,8 @@ export async function signOutSid(db: Db, sid: string, deps: SignOutDeps = {}): P
 }
 
 /**
- * Where a product may ask to be sent back after a suite sign-out (RP-Initiated Logout's
- * `post_logout_redirect_uri`): an absolute URL on the origin of one of the client's registered redirect
- * URIs, and nothing else. Checked before anything else is done, and a refusal is answered here, never by
- * redirecting, so the sign-out address is not an open redirect.
+ * An absolute URL on the origin of one of the client's registered redirect URIs, and nothing else. A refusal
+ * is answered here, never by redirecting, so this is not an open redirect.
  */
 export function isAllowedPostLogoutUri(uri: string, redirectUris: readonly string[]): boolean {
   let target: URL;
@@ -179,9 +167,8 @@ export function isAllowedPostLogoutUri(uri: string, redirectUris: readonly strin
 }
 
 /**
- * The return address with its sign-out word set: `all` when every product in the browser was signed out,
- * `1` when only the product's own session is known to have ended (Admin had nothing it could end). The
- * product's page says which, so it never claims a sign-out that did not happen.
+ * `all`: every product in the browser was signed out. `1`: only the product's own session is known to have
+ * ended. The page never claims a sign-out that did not happen.
  */
 export function withSignedOut(returnTo: string, word: "all" | "1" | null): string {
   const url = new URL(returnTo);

@@ -3,13 +3,9 @@ import { WaitingFox } from "./Fox";
 import { FEEDBACK_MESSAGES, type FeedbackMessages } from "./messages/feedback";
 
 /**
- * Loading placeholders sized like the real page, so there is no second layout
- * shift. Every bar is `aria-hidden`; `Loading` announces the wait once. Sizes
- * are inline styles because this renders in Tailwind and CSS-Modules apps alike.
- * A wait that runs past six seconds gets a small listening fox in the
- * skeleton's corner (Fox.tsx's WaitingFox, a client island that renders
- * nothing until then and moves nothing when it comes), so this module still
- * renders in a server component.
+ * Loading placeholders sized like the real page. Every bar is `aria-hidden`; `Loading` announces the wait once.
+ * Sizes are inline styles because this renders in Tailwind and CSS-Modules apps alike. Past six seconds a small
+ * client-island fox appears, so this module still renders in a server component.
  */
 
 type Size = number | string;
@@ -228,49 +224,5 @@ export function SkeletonBoard({ columns = 5, cards = 3 }: {
         </div>
       ))}
     </div>
-  );
-}
-
-/** Combines a loading announcement, page header, filters and table placeholders. */
-export function SkeletonListPage({
-  columns = 6,
-  rows = 8,
-  filters = 3,
-  actions = 2,
-}: {
-  /** Number of placeholder table columns; defaults to 6. */
-  columns?: number;
-  /** Number of placeholder table body rows; defaults to 8. */
-  rows?: number;
-  /** Number of filter placeholders beside search; defaults to 3. */
-  filters?: number;
-  /** Number of page-header action placeholders; defaults to 2. */
-  actions?: number;
-}) {
-  return (
-    <Loading>
-      <SkeletonHeader actions={actions} />
-      <SkeletonFilterBar fields={filters} />
-      <SkeletonTable columns={columns} rows={rows} />
-    </Loading>
-  );
-}
-
-/** Draws a loading announcement and a two-column detail-page placeholder. */
-export function SkeletonDetailPage() {
-  return (
-    <Loading>
-      <SkeletonHeader actions={2} />
-      <div className="fx-skel-detail">
-        <div className="fx-skel-stack" style={{ gap: 20 }}>
-          <SkeletonCard lines={5} />
-          <SkeletonCard lines={7} />
-        </div>
-        <div className="fx-skel-stack" style={{ gap: 20 }}>
-          <SkeletonCard lines={4} />
-          <SkeletonCard lines={3} />
-        </div>
-      </div>
-    </Loading>
   );
 }

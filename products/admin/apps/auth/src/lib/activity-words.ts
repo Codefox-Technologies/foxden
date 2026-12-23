@@ -2,7 +2,7 @@ import { APP_IDS, type AppId } from "@codefox/shared/contracts/events.ts";
 import { productName as fullProductName } from "@/lib/workspace-products";
 import { levelLabel } from "@/lib/access-words";
 import { PRODUCT_ACTIVITY_WORDS } from "@/lib/product-activity-words";
-import { formatDateTime } from "@codefox/shared/format/index.ts";
+import { formatBytes, formatDateTime } from "@codefox/shared/format/index.ts";
 
 /**
  * The activity log in plain words. A row is stored under a machine key (`grant.role_changed`) with the fields that
@@ -25,6 +25,7 @@ const WORDS: Record<string, string> = {
   "event_subscription.app_set": "Event delivery: product set",
   "event_subscription.created": "Event delivery added",
   "event_subscription.deleted": "Event delivery removed",
+  "access.asked": "App asked for",
   "grant.created": "Access given",
   "grant.revoked": "Access removed",
   "grant.role_changed": "Level changed",
@@ -34,6 +35,7 @@ const WORDS: Record<string, string> = {
   "hosted_name.renewed": "Web address renewed",
   "hosted_name.superseded": "Web address replaced",
   "hosted_name.verified": "Web address verified",
+  "identity.access_mailed": "Person emailed about their access",
   "identity.agent_created": "Agent added",
   "identity.auto_granted_management": "Admin access given automatically",
   "identity.moved": "Person moved",
@@ -46,13 +48,17 @@ const WORDS: Record<string, string> = {
   "identity.sso_claimed": "Sign-in claimed",
   "identity.sso_linked": "Sign-in linked",
   "identity.suspended": "Person suspended",
+  "identity.switched_off_in_products": "Person removed earlier switched off in their products",
+  "identity.work_handed_over": "Person's work passed to a colleague",
   "install_code.created": "Install code created",
   "install_code.revoked": "Install code removed",
   "invitation.accepted": "Invitation accepted",
   "invitation.created": "Invitation created",
   "invitation.grant_skipped": "Invitation: a level was skipped",
+  "invitation.mailed": "Invitation emailed",
   "invitation.revoked": "Invitation cancelled",
   "llm_app_limits.updated": "AI limits changed",
+  "llm_deployment_limits.updated": "AI limits for people and the whole server changed",
   "llm_evaluated_model.marked": "AI model marked as evaluated",
   "llm_evaluated_model.unmarked": "AI model no longer marked as evaluated",
   "llm_provider_key.added": "AI key added",
@@ -64,6 +70,8 @@ const WORDS: Record<string, string> = {
   "mcp_key.created": "Assistant connected",
   "mcp_key.revoked": "Assistant disconnected",
   "mcp_oauth_client.agent_created": "Agent's assistant app registered",
+  "assistant_send.approved": "Assistant's message outside approved",
+  "assistant_send.declined": "Assistant's message outside declined",
   "mcp_oauth_client.agent_deleted": "Agent's assistant app removed",
   "mcp_oauth_client.created": "Assistant app registered",
   "mcp_oauth_client.deleted": "Assistant app removed",
@@ -74,6 +82,7 @@ const WORDS: Record<string, string> = {
   "org.reinstated": "Company reopened",
   "org.sign_in_providers_changed": "Sign-in options changed",
   "org.suite_run_without_asking": "Assistants asking before acting: changed",
+  "org.outside_waits": "Assistants waiting before they send outside: changed",
   "org.updated": "Company settings changed",
   "product.update_requested": "Product update started",
   "product.restart_requested": "Product restart started",
@@ -127,6 +136,10 @@ const WORDS: Record<string, string> = {
   "server.update_failed": "Product update failed",
   "server.update_finished": "Product updated",
   "server.update_requested": "Product update asked for",
+  // A person's standing grant for reads while nobody is there (`modules/suite-read/standing.ts`), and each read it let through.
+  "standing_read.granted": "Allowed routines to read while away",
+  "standing_read.revoked": "Stopped routines reading while away",
+  "standing_read.used": "Read for a routine while away",
   // Written when the job started, earlier, under words that claimed it was done: read as asked for.
   "server.backup_offsite_cleared": "Asked to stop the off-site backup copy",
   "server.setting_cleared": "Asked to clear a product setting",
@@ -140,9 +153,6 @@ const WORDS: Record<string, string> = {
   "suite_schedule.created": "Scheduled action created",
   "suite_schedule.paused": "Scheduled action paused",
 };
-
-/** Every key this file has words for; the test reads the console's source against it. */
-export const ACTIVITY_KEYS: readonly string[] = Object.keys(WORDS);
 
 /** A stored name in words: `autoProvision` and `auto_provision` are both "Auto provision". */
 export function plainName(name: string): string {
@@ -213,7 +223,7 @@ function plainValue(value: unknown): string | null {
 }
 
 /** What a row needs from the page to word its fields: the names of the people its ids point at. */
-export interface ActivityContext {
+interface ActivityContext {
   /** Identity id to the name (or email) to show. An id not here is somebody removed since. */
   names?: ReadonlyMap<string, string>;
   /** The product the row is about, when its fields do not say (a level is a product's own word). */
@@ -269,9 +279,13 @@ const capitalised = (value: unknown) => {
   return said === null ? null : said.charAt(0).toUpperCase() + said.slice(1);
 };
 
-/** A stored id nobody reads: kept for the Details disclosure, never on the row's line. */
+/** Where a stored file came from (`FileSource`), and what a read of one was for (`FileReadPurpose`). */
+const SOURCE_WORDS: Readonly<Record<string, string>> = { upload: "Uploaded", url: "Fetched from a link", written: "Written by an assistant", captured: "From an assistant's call" };
+const PURPOSE_WORDS: Readonly<Record<string, string>> = { download: "Downloaded", download_url: "Download link made", read: "Opened by an assistant", handle: "Handed to an app", resource: "Opened by an assistant" };
+
+/** A stored id nobody reads, or a technical field: kept for the Details disclosure, never on the row's line. */
 function isRawId(key: string, value?: unknown): boolean {
-  return !(key in IDENTITY_FIELDS) && (/(^id$|^ids$|Id$|Ids$|^sha256$)/.test(key) || looksLikeId(value));
+  return !(key in IDENTITY_FIELDS) && (/(^id$|^ids$|Id$|Ids$|^sha256$|^mimeType$)/.test(key) || looksLikeId(value));
 }
 
 /** Fields whose value is an id, said as what it means instead. */
@@ -290,11 +304,29 @@ function fieldWords(key: string, value: unknown, app: string | undefined, contex
   if (key in ID_MEANS) return { name: "", say: () => ID_MEANS[key]! };
   if (isRawId(key, value)) return null;
   switch (key) {
+    // A file's line leads with its name; how big it is reads as a size, and its type stays in Details.
+    case "fileName":
+      return { name: "", say: (value) => (typeof value === "string" ? value.replace(/^[0-9a-f]{16,}(?=\.)/i, "Unnamed file") : plainValue(value)) };
+    case "size":
+      return { name: "", say: (value) => (typeof value === "number" ? formatBytes(value) : plainValue(value)) };
+    case "source":
+      return { name: typeof value === "string" && SOURCE_WORDS[value] ? "" : "Source", say: (value) => (typeof value === "string" ? SOURCE_WORDS[value] ?? plainName(value) : plainValue(value)) };
+    case "purpose":
+      return { name: typeof value === "string" && PURPOSE_WORDS[value] ? "" : "Purpose", say: (value) => (typeof value === "string" ? PURPOSE_WORDS[value] ?? plainName(value) : plainValue(value)) };
+    case "tool":
+      return { name: "Tool", say: (value) => (typeof value === "string" ? plainName(value) : plainValue(value)) };
+    case "kept":
+      return null;
     case "role":
       return { name: "Level", say: (value) => (typeof value === "string" ? levelLabel(app ?? "", value) : plainValue(value)) };
     case "app":
     case "product":
       return { name: "Product", say: productWords };
+    case "requester":
+      // The product that read as the person (`standing_read.used`).
+      return { name: "Asked by", say: productWords };
+    case "op":
+      return { name: "Read", say: (value) => (value === "material" ? "one record in full" : value === "find" ? "a search" : plainValue(value)) };
     case "apps":
     case "revokedApps":
       // Products with a level each ("Fennec: Can use") need no heading; a bare list of products does.
@@ -320,7 +352,9 @@ function fieldWords(key: string, value: unknown, app: string | undefined, contex
 export function activityDetails(before: Record<string, unknown> | null, after: Record<string, unknown> | null, context: ActivityContext = {}): string[] {
   const appField = after?.app ?? before?.app ?? context.app;
   const app = typeof appField === "string" ? appField : undefined;
-  return Object.entries(after ?? {}).flatMap(([key, value]) => {
+  // A file's name comes first, whatever order the row stored its fields in.
+  const fields = Object.entries(after ?? {}).sort(([a], [b]) => Number(b === "fileName") - Number(a === "fileName"));
+  return fields.flatMap(([key, value]) => {
     const words = fieldWords(key, value, app, context);
     if (!words) return [];
     const line = (said: string) => (words.name ? `${words.name}: ${said}` : said);

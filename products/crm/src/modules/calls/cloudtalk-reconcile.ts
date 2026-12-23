@@ -4,11 +4,8 @@ import { calls } from "@/db/schema";
 import { recordWebhookDelivery } from "@/modules/capture/service";
 
 /**
- * CloudTalk only pushes a finished call, and a push that lands while Fennec is
- * restarting is retried for a while and then dropped: a 2 min 45 s
- * call never arrived. This asks CloudTalk's own call history for the last two
- * days and files every call Fennec does not hold through the same delivery path
- * as the webhook, so a deploy, an outage or a dropped push costs a call nothing.
+ * CloudTalk drops a push that keeps failing, so this asks its call history for the last two days and files
+ * every call Fennec does not hold through the same path as the webhook.
  */
 
 const HISTORY_URL = "https://my.cloudtalk.io/api/calls/index.json";
@@ -20,10 +17,8 @@ type StoredCall = { providerCallId: string; recordingUrl: string | null; started
 const last9 = (n: unknown) => String(n ?? "").replace(/\D/g, "").slice(-9);
 
 /**
- * What identifies a call Fennec already holds. The webhook's id is not
- * CloudTalk's numeric call id, so the numeric id is read back out of the
- * recording link (/pub/r/<base64 id>/), with the start second and number as the
- * fallback for a call with no recording.
+ * The webhook's id is not CloudTalk's numeric call id, so that id is read back out of the recording link
+ * (/pub/r/<base64 id>/), with the start second and number as the fallback for a call with no recording.
  */
 export function storedCallKeys(rows: readonly StoredCall[]): Set<string> {
   const keys = new Set<string>();
@@ -36,7 +31,7 @@ export function storedCallKeys(rows: readonly StoredCall[]): Set<string> {
   return keys;
 }
 
-/** The history rows Fennec does not hold (internal calls between agents are never filed). */
+/** Internal calls between agents are never filed. */
 export function missingCalls(history: readonly HistoryRow[], keys: Set<string>): HistoryRow[] {
   return history.filter((row) => {
     const c = row.Cdr;
@@ -48,10 +43,9 @@ export function missingCalls(history: readonly HistoryRow[], keys: Set<string>):
 }
 
 /**
- * A history row as the webhook's own body, so it is stored, matched and
- * transcribed exactly like a pushed call. The history's `recording_link` is a
- * page, not audio; the recording API is the audio, fetched with the account's
- * key (transcription retries a CloudTalk host with it on a 401).
+ * Shaped as the webhook's own body, so it is stored, matched and transcribed like a pushed call. The
+ * history's `recording_link` is a page, not audio; the recording API is the audio, fetched with the
+ * account's key.
  */
 export function recapturePayload(row: HistoryRow): Record<string, unknown> {
   const c = row.Cdr!;
@@ -93,7 +87,7 @@ export async function reconcileCloudtalkCalls(
     .select({ providerCallId: calls.providerCallId, recordingUrl: calls.recordingUrl, startedAt: calls.startedAt, number: calls.externalNumber })
     .from(calls)
     .where(and(eq(calls.provider, "cloudtalk"), gte(calls.startedAt, new Date(since.getTime() - 2 * 86_400_000))));
-  // A call this recent may still be on its way through the webhook: leave the last 15 minutes to it.
+  // The last 15 minutes are left to the webhook: such a call may still be on its way.
   const settled = history.filter((r) => Date.parse(String(r.Cdr?.started_at)) < now.getTime() - 15 * 60_000);
   const missing = missingCalls(settled, storedCallKeys(ours));
 

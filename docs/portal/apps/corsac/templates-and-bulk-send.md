@@ -56,8 +56,8 @@ Bulk send makes a separate document for each row of a CSV file and sends them al
 4. Paste the list into **Recipients, as CSV**, or select **Or choose a CSV file**.
 5. Select **Check rows**. Corsac checks every row and shows its status.
 6. Fix any row it flags. Nothing is sent until every row is ready.
-7. Select **Send** with the number of documents (for example **Send 40 documents**). A progress page follows each
-   document as it goes out.
+7. Select **Send** with the number of documents (for example **Send 40 documents**). The list then shows the documents as
+   they go out, with any row that could not be sent and why.
 
 Every document made this way is an ordinary document: track it from **Documents** like any other.
 

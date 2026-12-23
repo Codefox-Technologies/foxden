@@ -1,0 +1,106 @@
+{
+  "_about": "Amazon SES API v2 exchanges in the shapes of AWS's API reference (SendEmail, GetAccount, GetEmailIdentity, GetConfigurationSet) and its quota errors page. Values are made up for the tests; no account was called. Re-record on the first live run.",
+  "send_ok": {
+    "request": { "method": "POST", "path": "/v2/email/outbound-emails" },
+    "response": { "status": 200, "headers": { "content-type": "application/json", "x-amzn-requestid": "3c6f1d4e-0123-4567-89ab-cdef01234567" }, "body": { "MessageId": "0102018c3a6b2f5e-0123456789abcdef-000000" } }
+  },
+  "send_rate_exceeded": {
+    "request": { "method": "POST", "path": "/v2/email/outbound-emails" },
+    "response": { "status": 400, "headers": { "content-type": "application/json", "x-amzn-errortype": "ThrottlingException:http://internal.amazon.com/coral/com.amazon.coral.availability/" }, "body": { "message": "Maximum sending rate exceeded." } }
+  },
+  "send_daily_quota": {
+    "request": { "method": "POST", "path": "/v2/email/outbound-emails" },
+    "response": { "status": 400, "headers": { "content-type": "application/json", "x-amzn-errortype": "ThrottlingException:http://internal.amazon.com/coral/com.amazon.coral.availability/" }, "body": { "message": "Daily message quota exceeded." } }
+  },
+  "send_too_many_requests": {
+    "request": { "method": "POST", "path": "/v2/email/outbound-emails" },
+    "response": { "status": 429, "headers": { "content-type": "application/json", "x-amzn-errortype": "TooManyRequestsException:http://internal.amazon.com/coral/com.amazonaws.sesv2/" }, "body": { "message": "Too many requests." } }
+  },
+  "send_paused": {
+    "request": { "method": "POST", "path": "/v2/email/outbound-emails" },
+    "response": { "status": 400, "headers": { "content-type": "application/json", "x-amzn-errortype": "SendingPausedException:http://internal.amazon.com/coral/com.amazonaws.sesv2/" }, "body": { "message": "Sending paused for this account. For more information, please check the inbox of the email address associated with your AWS account." } }
+  },
+  "send_suspended": {
+    "request": { "method": "POST", "path": "/v2/email/outbound-emails" },
+    "response": { "status": 400, "headers": { "content-type": "application/json", "x-amzn-errortype": "AccountSuspendedException:http://internal.amazon.com/coral/com.amazonaws.sesv2/" }, "body": { "message": "The message can't be sent because the account has been suspended." } }
+  },
+  "send_rejected": {
+    "request": { "method": "POST", "path": "/v2/email/outbound-emails" },
+    "response": { "status": 400, "headers": { "content-type": "application/json", "x-amzn-errortype": "MessageRejected:http://internal.amazon.com/coral/com.amazonaws.sesv2/" }, "body": { "message": "Email address is not verified. The following identities failed the check in region EU-WEST-1: dana@example.net" } }
+  },
+  "send_mail_from_unverified": {
+    "request": { "method": "POST", "path": "/v2/email/outbound-emails" },
+    "response": { "status": 400, "headers": { "content-type": "application/json", "x-amzn-errortype": "MailFromDomainNotVerifiedException:http://internal.amazon.com/coral/com.amazonaws.sesv2/" }, "body": { "message": "The message can't be sent because the sending domain bounce.news.larkmoor-supply.com isn't verified." } }
+  },
+  "send_no_configuration_set": {
+    "request": { "method": "POST", "path": "/v2/email/outbound-emails" },
+    "response": { "status": 404, "headers": { "content-type": "application/json", "x-amzn-errortype": "NotFoundException:http://internal.amazon.com/coral/com.amazonaws.sesv2/" }, "body": { "message": "Configuration set <growth-marketing> does not exist." } }
+  },
+  "send_unknown_key": {
+    "request": { "method": "POST", "path": "/v2/email/outbound-emails" },
+    "response": { "status": 403, "headers": { "content-type": "application/json", "x-amzn-errortype": "UnrecognizedClientException:http://internal.amazon.com/coral/com.amazon.coral.service/" }, "body": { "message": "The security token included in the request is invalid." } }
+  },
+  "send_bad_signature": {
+    "request": { "method": "POST", "path": "/v2/email/outbound-emails" },
+    "response": { "status": 403, "headers": { "content-type": "application/json", "x-amzn-errortype": "InvalidSignatureException:http://internal.amazon.com/coral/com.amazon.coral.service/" }, "body": { "message": "The request signature we calculated does not match the signature you provided. Check your AWS Secret Access Key and signing method." } }
+  },
+  "send_service_unavailable": {
+    "request": { "method": "POST", "path": "/v2/email/outbound-emails" },
+    "response": { "status": 503, "headers": { "content-type": "text/html" }, "body": "<html><body>Service Unavailable</body></html>" }
+  },
+  "account": {
+    "request": { "method": "GET", "path": "/v2/email/account" },
+    "response": { "status": 200, "headers": { "content-type": "application/json" }, "body": {
+      "DedicatedIpAutoWarmupEnabled": false,
+      "Details": { "MailType": "MARKETING", "WebsiteURL": "https://larkmoor-supply.com", "ContactLanguage": "EN", "UseCaseDescription": "Newsletters to subscribers who opted in.", "ReviewDetails": { "Status": "GRANTED", "CaseId": "0123456789" } },
+      "EnforcementStatus": "HEALTHY",
+      "ProductionAccessEnabled": true,
+      "SendQuota": { "Max24HourSend": 50000.0, "MaxSendRate": 14.0, "SentLast24Hours": 12960.0 },
+      "SendingEnabled": true,
+      "SuppressionAttributes": { "SuppressedReasons": ["BOUNCE", "COMPLAINT"] }
+    } }
+  },
+  "account_sandbox": {
+    "request": { "method": "GET", "path": "/v2/email/account" },
+    "response": { "status": 200, "headers": { "content-type": "application/json" }, "body": {
+      "EnforcementStatus": "HEALTHY", "ProductionAccessEnabled": false,
+      "SendQuota": { "Max24HourSend": 200.0, "MaxSendRate": 1.0, "SentLast24Hours": 0.0 }, "SendingEnabled": true
+    } }
+  },
+  "account_shutdown": {
+    "request": { "method": "GET", "path": "/v2/email/account" },
+    "response": { "status": 200, "headers": { "content-type": "application/json" }, "body": {
+      "EnforcementStatus": "SHUTDOWN", "ProductionAccessEnabled": true,
+      "SendQuota": { "Max24HourSend": 50000.0, "MaxSendRate": 14.0, "SentLast24Hours": 0.0 }, "SendingEnabled": false
+    } }
+  },
+  "identity": {
+    "request": { "method": "GET", "path": "/v2/email/identities/news.larkmoor-supply.com" },
+    "response": { "status": 200, "headers": { "content-type": "application/json" }, "body": {
+      "IdentityType": "DOMAIN", "FeedbackForwardingStatus": true, "VerifiedForSendingStatus": true, "VerificationStatus": "SUCCESS",
+      "DkimAttributes": { "SigningEnabled": true, "Status": "SUCCESS", "Tokens": ["abcdef0123456789abcdef0123456789", "0123456789abcdef0123456789abcdef", "fedcba9876543210fedcba9876543210"], "SigningHostedZone": "dkim.amazonses.com", "SigningAttributesOrigin": "AWS_SES", "CurrentSigningKeyLength": "RSA_2048_BIT" },
+      "MailFromAttributes": { "MailFromDomain": "bounce.news.larkmoor-supply.com", "MailFromDomainStatus": "SUCCESS", "BehaviorOnMxFailure": "USE_DEFAULT_VALUE" },
+      "Policies": {}, "Tags": []
+    } }
+  },
+  "identity_pending": {
+    "request": { "method": "GET", "path": "/v2/email/identities/news.larkmoor-supply.com" },
+    "response": { "status": 200, "headers": { "content-type": "application/json" }, "body": {
+      "IdentityType": "DOMAIN", "VerifiedForSendingStatus": false, "VerificationStatus": "PENDING",
+      "DkimAttributes": { "SigningEnabled": true, "Status": "PENDING", "Tokens": ["abcdef0123456789abcdef0123456789", "0123456789abcdef0123456789abcdef", "fedcba9876543210fedcba9876543210"], "SigningHostedZone": "dkim.amazonses.com" },
+      "MailFromAttributes": { "MailFromDomain": "bounce.news.larkmoor-supply.com", "MailFromDomainStatus": "PENDING", "BehaviorOnMxFailure": "USE_DEFAULT_VALUE" }
+    } }
+  },
+  "identity_missing": {
+    "request": { "method": "GET", "path": "/v2/email/identities/news.larkmoor-supply.com" },
+    "response": { "status": 404, "headers": { "content-type": "application/json", "x-amzn-errortype": "NotFoundException:http://internal.amazon.com/coral/com.amazonaws.sesv2/" }, "body": { "message": "Email identity <news.larkmoor-supply.com> does not exist." } }
+  },
+  "configuration_set": {
+    "request": { "method": "GET", "path": "/v2/email/configuration-sets/growth-marketing" },
+    "response": { "status": 200, "headers": { "content-type": "application/json" }, "body": { "ConfigurationSetName": "growth-marketing", "DeliveryOptions": { "TlsPolicy": "OPTIONAL" }, "ReputationOptions": { "ReputationMetricsEnabled": true }, "SendingOptions": { "SendingEnabled": true } } }
+  },
+  "configuration_set_missing": {
+    "request": { "method": "GET", "path": "/v2/email/configuration-sets/growth-marketing" },
+    "response": { "status": 404, "headers": { "content-type": "application/json", "x-amzn-errortype": "NotFoundException:http://internal.amazon.com/coral/com.amazonaws.sesv2/" }, "body": { "message": "Configuration set <growth-marketing> does not exist." } }
+  }
+}

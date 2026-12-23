@@ -28,28 +28,15 @@ import { geoFields } from "./geo";
 import { LEAD_LADDER, requiredRule } from "./required-fields";
 
 /**
- * One description of every record type's built-in fields.
- *
- * Settings → Customize draws its Fields view from it, `list_fields` answers
- * agents from it, and the report engine and the list filters take their
- * whitelist from it, so a field is named, typed and explained once.
- *
- * Labels and notes are English here rather than message keys, the way the
- * settings registry's labels and `describe_instance`'s rows are: the MCP
- * process runs from `src` and its image carries no `messages/` directory
- * (Dockerfile), so a key would be all an agent ever read. Every reader passes
- * them through `renameLead`, which is what puts them in the instance's word
- * for a lead on the page and over MCP alike.
- *
- * Nothing here is configurable: these are the columns Fennec ships with.
- * Custom fields, option lists and stages are rows of their own and join the
- * same answers beside these.
+ * The one description of the built-in fields: Settings, `list_fields`, the report engine and the list
+ * filters all read it. Labels and notes are English here, not message keys: agents read them where
+ * `messages/` is not loaded. Every reader passes them through `renameLead`.
  */
 
 export const OBJECT_KEYS = ["lead", "contact", "company", "deal", "task", "call", "activity", "meeting", "touch", "partner", "partner_lead"] as const;
 export type ObjectKey = (typeof OBJECT_KEYS)[number];
 
-/** The record types with a page under Settings → Customize. The others are there for reports. */
+/** The record types with a page under Settings, Customize. The others are there for reports. */
 export const CUSTOMIZABLE = ["lead", "contact", "company", "deal"] as const satisfies readonly ObjectKey[];
 
 export type FieldType =
@@ -74,13 +61,13 @@ export type FieldType =
   | "pipeline"
   | "stage"
   | "currency"
-  // An admin's link to one other record (Corwin): its id; the field names which type.
+  // An admin's link to one other record: its id. The field names which type.
   | "relation";
 
 export interface BuiltinField {
-  /** The stable id: what `list_fields`, the report engine and Customize call it. Never renamed. */
+  /** Never renamed: `list_fields`, the report engine and Customize call the field by it. */
   key: string;
-  /** What people see, in English; readers rename the lead word. */
+  /** In English; readers rename the lead word. */
   label: string;
   type: FieldType;
   /** A constant expression, never built from input. */
@@ -95,65 +82,55 @@ export interface BuiltinField {
   labels?: Readonly<Record<string, string>>;
   /** What the report engine may do with it. */
   report?: { group?: true; filter?: true; measure?: true; date?: true; distinct?: true };
-  /** Why the row is the way it is, where a person would otherwise guess wrong. English, like `label`. */
+  /** Why the row is the way it is, where a person would guess wrong. In English. */
   note?: string;
   /** Present only while this is true: the module or integration the field belongs to. */
   gate?: () => boolean;
   /**
-   * An admin may hide it (Corwin, `hidden_fields`). Opt-in: a field is
-   * offered only once every page, form and list that draws it asks
-   * `fieldShown`. Names, stages, owners, money and what a flow needs are never.
+   * An admin may hide it (`hidden_fields`). Opt-in: only once every page, form and list that draws the field
+   * asks `fieldShown`. Never names, stages, owners, money or what a flow needs.
    */
   hideable?: true;
   /**
-   * An admin may require it (Corwin, `required_fields`): every create
-   * and edit form draws it and every write path can fill it. Opt-in, as above.
+   * An admin may require it (`required_fields`). Opt-in: only once every create and edit form draws it and
+   * every write path can fill it.
    */
   requirable?: true;
 }
 
 export interface ObjectDef {
-  /** The plural people see, in English; readers rename the lead word. */
+  /** In English; readers rename the lead word. */
   label: string;
-  /** Its table, or for a record type made of several (a touch, a meeting) a subquery under its own name. */
+  /** For a record type made of several tables (a touch, a meeting), a subquery under its own name. */
   table: PgTable | SQL;
   /** Whose record it is, for "mine" in a report. */
   owner?: AnyPgColumn | SQL;
   /** Rows every reader leaves out. */
   base?: SQL;
   /**
-   * Rows a report leaves out by its own period: `inPeriod(column)` says whether
-   * a timestamp falls in the dates the report counts (always, with no dates).
-   * For a record that stands in for another only when the other is not in the
-   * same dates, as a stage move does for a meeting booking.
+   * `inPeriod(column)` says whether a timestamp falls in the dates the report counts (always, with no
+   * dates). For a record that stands in for another only when the other is not in the same dates, as a stage
+   * move does for a meeting booking.
    */
   periodRule?: (inPeriod: (column: SQL) => SQL) => SQL;
-  /** Present only while this is true: the module the whole record type belongs to (partners). */
   gate?: () => boolean;
   fields: readonly BuiltinField[];
 }
 
-/** Group and filter by it. */
 const DIM = { group: true, filter: true } as const;
 /** Bucket or range by it, and filter by a day. */
 const DATE = { date: true, filter: true } as const;
-/** Sum or average it, and filter by a number. */
 const MEASURE = { measure: true, filter: true } as const;
 
 const partners = () => features.module("partners");
-const winBack = () => features.module("winBack");
-// Manual calls are logged on every instance and carry neither a dialer
-// campaign nor a talk time. Whichever phone system logs the calls (CloudTalk,
-// Cape) fills them, so each is offered once a call carries it (REP-12),
-// not on one vendor's keys: `noteCallColumns` reads that, and every read of
-// the catalogue for people or a report awaits it first.
+// Only a phone system's calls carry these, so each is offered once a call carries it, not on one vendor's
+// keys. Every read of the catalogue for people or a report must await `noteCallColumns` first.
 type CallColumn = "campaign" | "talkTimeSec";
-// ponytail: one answer per server process, as the business clock keeps its own; once carried, always carried.
+// One answer per server process: once carried, always carried.
 const CARRIED = Symbol.for("fennec.callColumnsCarried");
 const carried = globalThis as { [CARRIED]?: Partial<Record<CallColumn, boolean>> };
 const callsCarry = (column: CallColumn) => () => carried[CARRIED]?.[column] === true;
 
-/** Whether any call carries a dialer campaign and a talk time, remembered for the gates below. */
 export async function noteCallColumns(db: DbOrTx): Promise<void> {
   const known = carried[CARRIED] ?? {};
   if (known.campaign && known.talkTimeSec) return;
@@ -168,8 +145,7 @@ export async function noteCallColumns(db: DbOrTx): Promise<void> {
   }
 }
 
-// Mirrored so this file never loads the task service: it is where the values
-// live, and catalog.test.ts holds the two copies equal.
+// A copy, so this file never loads the task service. Keep it equal to the task service's kinds.
 const TASK_KINDS = ["call", "email"] as const satisfies readonly TaskKind[];
 const TASK_SLA_KINDS = ["first_response", "rebook", "kickoff", "nurture"] as const satisfies readonly TaskSlaKind[];
 
@@ -178,9 +154,8 @@ const CHANNEL_NOTE =
   "The lists call it Channel. Where it came from, such as a trade show or a data provider, is Lead source.";
 
 /**
- * A deal has no channel column: it is its person's. Written against the table
- * names rather than through drizzle's columns, which lose their table
- * qualifier in a single-table query and would bind `id` to the deal's own.
+ * A deal has no channel column: it is its person's. Written against the table names, because drizzle's
+ * columns lose their table qualifier in a single-table query and `id` would bind to the deal's own.
  */
 const dealChannel = sql`(SELECT c.source FROM ${contacts} c WHERE c.id = ${deals}.contact_id)`;
 /** What /tasks calls a task: done once completed, overdue once its due time has passed. */
@@ -188,31 +163,13 @@ const taskStatus = sql`CASE WHEN ${tasks}.completed_at IS NOT NULL THEN 'done' W
 
 /** A timestamp to the millisecond, as `meetingKey` reads `scheduledAt.getTime()`. */
 const ms = (at: string) => `floor(extract(epoch FROM ${at}) * 1000)::bigint`;
-/** A meeting row that is a booking: with a lead, booked before it sat, and not the new row of a reschedule. */
+/** With a lead, booked before it sat, and not the new row of a reschedule. */
 const booking = (dm: string) => `${dm}.lead_id IS NOT NULL AND ${dm}.booked_at <> ${dm}.scheduled_at
   AND NOT EXISTS (SELECT 1 FROM discovery_meetings moved WHERE moved.rescheduled_to_id = ${dm}.id)`;
 
-/**
- * A meeting (REP-01, Corwin), as the Overview's funnel counts them: a row
- * of the Meetings box per person in it, plus two older ways a meeting was
- * kept. `unit` is the calendar event (`meetingKey`: one event at one time, else
- * one company at one time), so distinct units count a meeting once however
- * many people sat in it. `booked_at` is set on a booking only (`meetingBookings`);
- * `outcome` is the box's, with a moved meeting Rescheduled and one not recorded
- * four hours after its time Not recorded (`shownOutcome`).
- *
- * - A lead marked Discovery sat before the Meetings box kept meetings, with no
- *   sat meeting there: a sat meeting on the day it was marked (`datedMeetings`).
- * - A lead moved into Discovery booked (or straight to sat) from a working stage
- *   with no meeting to say so: a booking on the day it moved. A meeting that
- *   records the booking stands for it instead: one booked by then and still to
- *   come, or (`periodRule`) one of the lead's booked in the report's period.
- *
- * ponytail: a UNION read whole on each report; the dates narrow each branch.
- */
 const raw = (text: string) => sql.raw(text);
-const MEETINGS = sql`(
-  SELECT dm.id, dm.lead_id, dm.contact_id, dm.company_id, l.owner_id, l.lead_source,
+/** A row per person in each meeting. */
+const KEPT = sql`SELECT dm.id, dm.lead_id, dm.contact_id, dm.company_id, l.owner_id, l.lead_source,
     CASE WHEN ${raw(booking("dm"))} THEN dm.booked_at END AS booked_at,
     dm.scheduled_at,
     CASE WHEN dm.outcome = 'rescheduled' OR (dm.outcome IN ('upcoming', 'not_recorded') AND dm.suggested_outcome = 'rescheduled' AND dm.rescheduled_to_id IS NOT NULL) THEN 'rescheduled'
@@ -222,7 +179,21 @@ const MEETINGS = sql`(
       WHEN dm.company_id IS NOT NULL THEN 'company:' || dm.company_id || '@' || ${raw(ms("dm.scheduled_at"))}
       ELSE 'meeting:' || dm.id END AS unit,
     FALSE AS booking_move
-  FROM discovery_meetings dm LEFT JOIN leads l ON l.id = dm.lead_id
+  FROM discovery_meetings dm LEFT JOIN leads l ON l.id = dm.lead_id`;
+/** Those alone, as `list_lead_meetings` lists them, under the columns a meeting's fields read. */
+export const KEPT_MEETINGS = sql`(${KEPT}) AS "meetings"`;
+
+/**
+ * As the Overview's funnel counts meetings: a row per person, plus two older ways a meeting was kept.
+ * `unit` is the calendar event (`meetingKey`), so distinct units count a meeting once however many people
+ * sat in it. `booked_at` is set on a booking only; `outcome` is `shownOutcome`'s. A lead marked Discovery
+ * sat with no sat meeting counts as one on the day it was marked. A lead moved into Discovery booked (or
+ * straight to sat) with no meeting to say so counts as a booking on the day it moved, unless a meeting
+ * records it: one booked by then and still to come, or (`periodRule`) one of the lead's booked in the
+ * report's period. This UNION is read whole on each report; the dates narrow each branch.
+ */
+const MEETINGS = sql`(
+  ${KEPT}
   UNION ALL
   SELECT 'lead:' || l.id, l.id, l.contact_id, mco.id, l.owner_id, l.lead_source, NULL, l.discovery_completed_at, 'sat',
     CASE WHEN mco.id IS NOT NULL THEN 'company:' || mco.id || '@' || ${raw(ms("l.discovery_completed_at"))} ELSE 'meeting:lead:' || l.id END, FALSE
@@ -238,11 +209,9 @@ const MEETINGS = sql`(
 ) AS "meetings"`;
 
 /**
- * A touch (REP-01, Corwin): an outbound call, an email we sent or a
- * LinkedIn message logged as sent, as the Overview's outreach reads them
- * (`outboundTouches`, `netNewLeads`). An email is a row per person per copy
- * synced; `unit` is the email itself, so distinct units count it once. `by` is
- * a call's rep, an email's sender, a message's logger.
+ * As the Overview's outreach reads touches. An email is a row per person per copy synced; `unit` is the
+ * email itself, so distinct units count it once. `by` is a call's rep, an email's sender, a message's
+ * logger.
  */
 const TOUCHES = sql`(
   SELECT 'calls'::text AS channel, c.id, 'call:' || c.id AS unit, c.contact_id, c.deal_id, c.started_at AS at, c.owner_id AS by, c.external_number AS number
@@ -268,7 +237,7 @@ export const OBJECTS: Record<ObjectKey, ObjectDef> = {
         label: "Person",
         type: "contact",
         column: leads.contactId,
-        note: "Who the lead is. Their name, email, phones, job title and LinkedIn are contact fields (Customize → Contacts).",
+        note: "Who the lead is. Their name, email, phones, job title and LinkedIn are contact fields (the Contacts tab).",
       },
       { key: "companyId", label: "Company", type: "company", column: leads.companyId, requirable: true },
       { key: "ownerId", label: "Owner", type: "user", column: leads.ownerId, report: DIM },
@@ -285,7 +254,6 @@ export const OBJECTS: Record<ObjectKey, ObjectDef> = {
       { key: "companySize", label: "Company size", type: "select", column: leads.companySize, list: "company_size", report: DIM, hideable: true, requirable: true },
       { key: "vertical", label: "Vertical", type: "text", column: leads.vertical, report: DIM, hideable: true, requirable: true },
       { key: "location", label: "Region", type: "text", column: leads.location, report: DIM, hideable: true, requirable: true },
-      // Bastian: geography in reports, worked out from location and phone numbers (geo.ts).
       ...geoFields("lead"),
       { key: "brandId", label: "Brand", type: "brand", column: leads.brandId, report: DIM },
       { key: "partnerId", label: "Partner", type: "partner", column: leads.partnerId, gate: partners },
@@ -295,7 +263,7 @@ export const OBJECTS: Record<ObjectKey, ObjectDef> = {
         label: "Disqualify reason",
         type: "select",
         column: leads.disqualifiedReasonCode,
-        // The instance's list (option_list_items), so a reason an admin adds is reported too (Corwin).
+        // The instance's list, so a reason an admin adds is reported too.
         list: "disqualify_reason",
         report: DIM,
       },
@@ -347,7 +315,6 @@ export const OBJECTS: Record<ObjectKey, ObjectDef> = {
       { key: "companySize", label: "Company size", type: "select", column: contacts.companySize, list: "company_size", report: DIM, hideable: true },
       { key: "vertical", label: "Vertical", type: "text", column: contacts.vertical, report: DIM, hideable: true },
       { key: "location", label: "Region", type: "text", column: contacts.location, report: DIM, hideable: true, requirable: true },
-      // Bastian: geography in reports, worked out from location and phone numbers (geo.ts).
       ...geoFields("contact"),
       { key: "partnerId", label: "Partner", type: "partner", column: contacts.partnerId, gate: partners },
       { key: "preferredLanguage", label: "Language", type: "select", column: contacts.preferredLanguage, list: "language" },
@@ -369,7 +336,6 @@ export const OBJECTS: Record<ObjectKey, ObjectDef> = {
       { key: "vertical", label: "Vertical", type: "text", column: companies.vertical, report: DIM, hideable: true, requirable: true },
       { key: "companySize", label: "Company size", type: "select", column: companies.companySize, list: "company_size", report: DIM, hideable: true, requirable: true },
       { key: "location", label: "Region", type: "text", column: companies.location, report: DIM, hideable: true, requirable: true },
-      // Bastian: geography in reports, worked out from location and phone numbers (geo.ts).
       ...geoFields("company"),
       { key: "accountOwnerId", label: "Account owner", type: "user", column: companies.accountOwnerId, report: DIM, requirable: true },
       { key: "primaryContactId", label: "Primary contact", type: "contact", column: companies.primaryContactId, hideable: true },
@@ -406,13 +372,12 @@ export const OBJECTS: Record<ObjectKey, ObjectDef> = {
       { key: "valueCentimes", label: "Value", type: "money", column: deals.valueCentimes, report: MEASURE, requirable: true },
       { key: "currency", label: "Currency", type: "currency", column: deals.currency, report: DIM },
       { key: "expectedClose", label: "Expected close", type: "date", column: deals.expectedClose, report: DATE, requirable: true },
-      // Hideable (DEAL-17), except while the Pulse handoff sends it (`hidden_fields`' check).
+      // Hideable, except while the Pulse handoff sends it (`hidden_fields`' check).
       { key: "agreedStartAt", label: "Agreed start", type: "datetime", column: deals.agreedStartAt, hideable: true, requirable: true },
       { key: "contactId", label: "Contact", type: "contact", column: deals.contactId },
       { key: "companyId", label: "Company", type: "company", column: deals.companyId, report: DIM, requirable: true },
       { key: "ownerId", label: "Owner", type: "user", column: deals.ownerId, report: DIM, requirable: true },
       { key: "location", label: "Region", type: "text", column: deals.location, report: DIM, hideable: true, requirable: true },
-      // Bastian: geography in reports, worked out from location and phone numbers (geo.ts).
       ...geoFields("deal"),
       {
         key: "source",
@@ -425,12 +390,13 @@ export const OBJECTS: Record<ObjectKey, ObjectDef> = {
       },
       { key: "partnerId", label: "Partner", type: "partner", column: deals.partnerId, report: DIM, gate: partners },
       { key: "lostReason", label: "Lost reason", type: "text", column: deals.lostReason },
-      { key: "detailedExplanation", label: "Detailed explanation", type: "textarea", column: deals.detailedExplanation, gate: winBack },
-      { key: "objections", label: "Objections raised", type: "textarea", column: deals.objections, gate: winBack },
-      { key: "competitor", label: "Competitor", type: "text", column: deals.competitor, gate: winBack },
-      { key: "previousProposal", label: "Previous proposal / pricing", type: "textarea", column: deals.previousProposal, gate: winBack },
-      { key: "whatWouldChange", label: "What would need to change to reconsider", type: "textarea", column: deals.whatWouldChange, gate: winBack },
-      { key: "suggestedWinbackDate", label: "Suggested win-back date", type: "date", column: deals.suggestedWinbackDate, gate: winBack },
+      { key: "detailedExplanation", label: "Detailed explanation", type: "textarea", column: deals.detailedExplanation },
+      { key: "objections", label: "Objections raised", type: "textarea", column: deals.objections },
+      { key: "competitor", label: "Competitor", type: "text", column: deals.competitor },
+      { key: "previousProposal", label: "Previous proposal / pricing", type: "textarea", column: deals.previousProposal },
+      { key: "whatWouldChange", label: "What would need to change to reconsider", type: "textarea", column: deals.whatWouldChange },
+      { key: "suggestedWinbackDate", label: "Suggested win-back date", type: "date", column: deals.suggestedWinbackDate },
+      { key: "renewsOn", label: "Renews on", type: "date", column: deals.renewsOn, report: DATE, hideable: true, note: "Offered once the opportunity is won. A rule can remind you before it (Settings → Automation)." },
       { key: "createdAt", label: "Created", type: "datetime", column: deals.createdAt, report: DATE },
       { key: "stageEnteredAt", label: "Entered its stage", type: "datetime", column: deals.stageEnteredAt, report: DATE },
       { key: "wonAt", label: "Won on", type: "datetime", column: deals.wonAt, report: DATE },
@@ -483,7 +449,7 @@ export const OBJECTS: Record<ObjectKey, ObjectDef> = {
     fields: [
       { key: "ownerId", label: "Owner", type: "user", column: calls.ownerId, report: DIM },
       { key: "direction", label: "Direction", type: "select", column: calls.direction, closed: callDirection.enumValues, report: DIM },
-      // The instance's list, so an outcome an admin adds is reported too (Decision 5).
+      // The instance's list, so an outcome an admin adds is reported too.
       { key: "outcome", label: "Outcome", type: "select", column: calls.outcome, list: "call_outcome", report: DIM },
       {
         key: "connected",
@@ -517,8 +483,8 @@ export const OBJECTS: Record<ObjectKey, ObjectDef> = {
     label: "Meetings",
     table: MEETINGS,
     owner: meeting("owner_id"),
-    // A stage move is a booking only when none of the lead's meetings was booked in the
-    // report's dates: those are its bookings (`meetingBookings`, decided per period).
+    // A stage move is a booking only when none of the lead's meetings was booked in the report's dates: those
+    // are its bookings (`meetingBookings`).
     periodRule: (inPeriod) => sql`NOT ("meetings".booking_move AND EXISTS (SELECT 1 FROM discovery_meetings pbm
       WHERE pbm.lead_id = "meetings".lead_id AND ${raw(booking("pbm"))} AND ${inPeriod(sql`pbm.booked_at`)}))`,
     fields: [
@@ -580,8 +546,7 @@ export const OBJECTS: Record<ObjectKey, ObjectDef> = {
       ...geoFields("touch"),
     ],
   },
-  // Partners and partnership leads (PART-09): listed so their own
-  // fields have built-in keys to stand beside, and reportable like the rest.
+  // Listed so their own fields have built-in keys to stand beside.
   partner: {
     label: "Partners",
     table: partnerRows,
@@ -596,7 +561,7 @@ export const OBJECTS: Record<ObjectKey, ObjectDef> = {
       { key: "brandId", label: "Brand", type: "brand", column: partnerRows.brandId, report: DIM },
       { key: "ownerId", label: "Owner", type: "user", column: partnerRows.ownerId, report: DIM },
       { key: "commissionPct", label: "Commission %", type: "number", column: partnerRows.commissionPct },
-      // A share or a fixed amount per won deal (PART-12): reports split partners by it.
+      // A share or a fixed amount per won deal.
       { key: "commissionKind", label: "Paid by", type: "select", column: partnerRows.commissionKind, closed: ["share", "fixed"], report: DIM },
       { key: "location", label: "Region", type: "text", column: partnerRows.location, report: DIM },
       { key: "partnershipNature", label: "Nature of the partnership", type: "textarea", column: partnerRows.partnershipNature },
@@ -633,9 +598,8 @@ export const OBJECTS: Record<ObjectKey, ObjectDef> = {
 };
 
 /**
- * `hidden_fields`: "lead.vertical, company.location", each a field Customize
- * offers to hide. Blank hides nothing. A module's gate is not asked, so a
- * partner field hidden while Partners was off stays hidden when it returns.
+ * A module's gate is not asked, so a partner field hidden while Partners was off stays hidden when it
+ * returns. Blank hides nothing.
  */
 export function parseHiddenFields(raw: unknown, refuse: (message: string) => never): string[] {
   const parts = Array.isArray(raw) ? raw.map((v) => String(v)) : String(raw ?? "").split(",");
@@ -659,11 +623,9 @@ export function parseHiddenFields(raw: unknown, refuse: (message: string) => nev
 }
 
 /**
- * `required_fields` (Corwin): "deal.valueCentimes@stg_…, lead.companyId@discovery_booked,
- * contact.email", each a field Customize offers to require, with the stage it
- * applies from on a lead or an opportunity, or none for always. A custom
- * field's key and an opportunity stage's id are only shaped here: `setSetting`
- * asks the tables. One rule a field. Blank requires nothing.
+ * "deal.valueCentimes@stg_…, contact.email": each field with the stage it applies from, or none for
+ * always. A custom field's key and an opportunity stage's id are only shaped here: `setSetting` asks the
+ * tables. One rule a field. Blank requires nothing.
  */
 export function parseRequiredFields(raw: unknown, refuse: (message: string) => never): string[] {
   const parts = Array.isArray(raw) ? raw.map((v) => String(v)) : String(raw ?? "").split(",");
@@ -701,7 +663,6 @@ export function isObjectKey(value: string): value is ObjectKey {
 }
 
 /** An object's built-in fields as this instance has them: a switched-off module's are left out. */
-/** The record type is on: its module, where it has one, is not switched off. */
 export function objectOn(object: ObjectKey): boolean {
   const gate = OBJECTS[object].gate;
   return !gate || gate();

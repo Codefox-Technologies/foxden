@@ -1,46 +1,14 @@
 /**
- * The archive's records (`library-export.v4`, design §5.5): every phase 2, phase 3 and phase 4 table an export
- * carries beside its pages, described once for both sides. The exporter reads each table's rows in scope and
- * writes them as `records/<name>.ndjson`, one row a line, in this order; the importer writes them back
- * in the same order, so a row's parents are always here before it.
- *
- * A line is the table's row as drizzle reads it, without `organisationId` (the importing organisation
- * is the one it lands in): timestamps as ISO strings, `bytea` (a logo) as base64, people as the archive's
- * ids (`people.json`), and every other id as it was, so links and their history keep their names.
- *
- * Each spec says, for the importer, which columns name a person (mapped to who they are here) and which
- * name another row (`refs`): a row whose required parent is not here is left out and reported, and an
- * optional one that is not here is cleared, as the database's own `ON DELETE SET NULL` would.
- *
- * Phase 3's (v3): comments, their mentions, proposals with their changes and review threads, watches, AI
- * sessions and their reverts, and, in a whole-organisation export, each person's notice settings and
- * choices and the organisation's defaults. What may not leave (§16.4) is withheld as a flagged version is
- * (`withheldTogether`): a flagged comment, a thread whose quote is flagged (its comments with it), and a
- * proposal holding a credential (its changes and review threads with it), each listed in the manifest. A
- * text thread's live positions are cleared (`drop`): they name items of the live doc's Yjs state, which no
- * archive carries, and its quote finds the passage again, as after a purge.
- *
- * Phase 4's (v4): in a whole-organisation export, Ask's switch (`ask_settings`) and each product's suite links
- * switch (`suite_settings`), the organisation's own as the brand is. A room's references (0041) are columns of its
- * items and a visit's hash one of its items', so they ride in `room-items` and `visit-items` (an item is a page or
- * a reference, `unlessSet`), never the document itself.
- *
- * Release 2's (in v5, 0050): which versions brought outside text in (`untrusted_sources`), so a page moved to
- * another install still tells an agent its text is data. And (in v5, 0073) the versions a person recorded as sent
- * another way (`outside_sends`), so a page keeps what it signed off.
- *
- * What is never a record, on purpose: an admin's release of a file (`version_releases`: the install that
- * imports it scans the file again, and its own admin decides), verification codes (`share_codes`), visitors' sessions
- * (`share_sessions`), a room's previews (`room_previews`) and its links' sealed tokens (0044), frame tokens, rate limits (`outsider_attempts`), the job queue, anyone's inbox
- * (`notifications`) and the digests sent (`digests`), who was told of a mention in a page's text
- * (`text_mentions`: delivery bookkeeping, and an import tells nobody, lib/import/archive.ts), receipts
- * (`write_receipts`, `space_receipts`), what an AI session did to the rooms it prepared (`room_prepared_sessions`, 0068:
- * its undo, which names this install's sessions) and the people a held room was prepared for (`room_planned_people`: a
- * plan with no link, which its manager publishes before moving it), Fennec's delivery dedupe (`fennec_events_seen`) and what
- * Library last heard of a Fennec company (`fennec_companies`, read again from Fennec once paired), and
- * the Fennec pairing's settings (`fennec_settings`, an admin's to make again with the pair's secret), and Ask's
- * log (`ask_answers`: who asked what of the AI and which versions went to it, the install's record and not the
- * organisation's content; it holds no text, and an answer someone saved is a page).
+ * Every table an export carries beside its pages, described once for both sides, written and read in this
+ * order, so a row's parents are always here before it. A line is the table's row without `organisationId`:
+ * timestamps as ISO strings, `bytea` as base64, people as the archive's ids. On import a row whose
+ * required parent (`refs`) is not here is left out and reported, and an optional one is cleared.
+ * A flagged comment, a thread whose quote is flagged and a proposal holding a credential are withheld
+ * (`withheldTogether`). A thread's live positions are cleared: no archive carries the Yjs state they name.
+ * Never a record, on purpose: a file's release (the importing install scans it again and its own admin
+ * decides), verification codes, visitors' sessions, previews, sealed or frame tokens, rate limits, the job
+ * queue, anyone's inbox or who was told of a mention, receipts, what an AI session did to rooms, the
+ * people a held room was prepared for, who was let in at the client door, what Fennec sent and its pairing's settings, and Ask's log.
  */
 import { findCredentials } from "@codefox/shared/files/credentials.ts";
 import { getTableColumns, sql, type SQL } from "drizzle-orm";
@@ -67,10 +35,8 @@ import {
   gateSteps,
   gateVerifications,
   invitees,
-  noticeDefaultChoices,
   noticeDefaults,
   noticeSettings,
-  notificationChoices,
   outsideSends,
   proposalChanges,
   proposals,
@@ -120,7 +86,7 @@ export type RefKind =
   | "proposal"
   | "revert";
 
-export interface RecordRef {
+interface RecordRef {
   /** The column, or for `visit-item` the two that make its key. */
   cols: string[];
   kind: RefKind;
@@ -139,7 +105,7 @@ export interface Scope {
   withheld?: Withheld;
 }
 
-/** The comments, threads and proposals an export leaves behind (§16.4). */
+/** The comments, threads and proposals an export leaves behind. */
 export interface Withheld {
   threads: string[];
   comments: string[];
@@ -147,7 +113,7 @@ export interface Withheld {
 }
 
 /** A person a row names: `required` maps someone not here to the importer; `own` leaves the row out unless they are here as themselves. */
-export interface PersonRef {
+interface PersonRef {
   col: string;
   required: boolean;
   /** The row is that person's own (a watch, their settings): never someone else's, the importer's included. */
@@ -155,7 +121,6 @@ export interface PersonRef {
 }
 
 export interface RecordSpec {
-  /** `records/<name>.ndjson`. */
   name: string;
   table: PgTable;
   /** Its primary key's columns, without `organisationId`. */
@@ -200,17 +165,17 @@ function spec<T extends PgTable>(name: string, table: T, rest: Omit<RecordSpec, 
 
 /** In the order they are written and read: every row's parents before it. */
 export const RECORDS: RecordSpec[] = [
-  // The organisation's own: its brand (§10) and its room presets (§11.2), in a whole-organisation export only.
+  // The organisation's own: its brand and its room presets, in a whole-organisation export only.
   spec("brand", brands, { key: ["organisationId"], people: [person("updatedBy")], refs: [], scope: (s, c) => (s.wholeOrg ? ofOrg(s, c.organisationId) : null) }),
   spec("room-presets", roomPresets, { key: ["kind"], people: [person("updatedBy")], refs: [ref("termsPageId", "page", "clear"), ref("termsVersionId", "version", "clear")], scope: (s, c) => (s.wholeOrg ? ofOrg(s, c.organisationId) : null) }),
-  // A space's "rooms may show its pages" (open question 3).
+  // A space's "rooms may show its pages".
   spec("room-sources", roomSources, {
     key: ["spaceId"],
     people: [person("enabledBy", true)],
     refs: [ref("spaceId", "space")],
     scope: (s, c) => sql`${ofOrg(s, c.organisationId)} AND ${c.spaceId} IN ${inSpaces(s)}`,
   }),
-  // What a generator said a version is for (§10).
+  // What a generator said a version is for.
   spec("version-cuts", versionCuts, {
     key: ["versionId"],
     people: [],
@@ -233,7 +198,7 @@ export const RECORDS: RecordSpec[] = [
     refs: [ref("versionId", "version")],
     scope: (s, c) => sql`${ofOrg(s, c.organisationId)} AND ${c.versionId} IN (SELECT id FROM versions WHERE organisation_id = ${s.organisationId} AND page_id IN ${inPages(s)})`,
   }),
-  // Render provenance (§10): what each PDF was made from. A render still queued is work, not history.
+  // Render provenance: what each PDF was made from. A render still queued is work, not history.
   spec("renders", renders, {
     key: ["id"],
     people: [person("requestedBy", true)],
@@ -241,7 +206,7 @@ export const RECORDS: RecordSpec[] = [
     scope: (s, c) =>
       sql`${ofOrg(s, c.organisationId)} AND ${c.status} <> 'queued' AND (${c.outputPageId} IN ${inPages(s)} OR (${c.outputPageId} IS NULL AND ${c.sourcePageId} IN ${inPages(s)}))`,
   }),
-  // Each Fennec document moved in, and its page (§8.6), so a move run again here moves nothing twice.
+  // Each Fennec document moved in, and its page, so a move run again here moves nothing twice.
   spec("fennec-documents", fennecDocuments, {
     key: ["documentId"],
     people: [person("movedBy")],
@@ -255,7 +220,7 @@ export const RECORDS: RecordSpec[] = [
     refs: [ref("pageId", "page")],
     scope: (s, c) => sql`${ofOrg(s, c.organisationId)} AND ${c.pageId} IN ${inPages(s)}`,
   }),
-  // Shares (§8.4): a link's token and password only as their hashes, so links keep working.
+  // A link's token and password leave only as their hashes, so links keep working.
   spec("shares", shares, {
     key: ["id"],
     is: "share",
@@ -277,7 +242,6 @@ export const RECORDS: RecordSpec[] = [
     refs: [ref("pageId", "page"), ref("versionId", "version")],
     scope: (s, c) => sql`${ofOrg(s, c.organisationId)} AND ${c.pageId} IN ${inPages(s)}`,
   }),
-  // Rooms (§11) and everything that happened in them.
   spec("rooms", rooms, {
     key: ["id"],
     is: "room",
@@ -373,7 +337,7 @@ export const RECORDS: RecordSpec[] = [
     refs: [ref("roomId", "room"), ref("inviteeId", "invitee"), ref("visitId", "visit"), ref("itemId", "item", "clear")],
     scope: (s, c) => sql`${ofOrg(s, c.organisationId)} AND ${c.roomId} IN ${inRooms(s)}`,
   }),
-  // The gate (§11.4): what each person did at each step, and what a source outside Library said.
+  // The gate: what each person did at each step, and what a source outside Library said.
   ...([
     ["gate-states", gateStates],
     ["gate-verifications", gateVerifications],
@@ -417,8 +381,6 @@ export const RECORDS: RecordSpec[] = [
     scope: (s, c) => sql`${ofOrg(s, c.organisationId)} AND ${s.wholeOrg ? sql`(${c.roomId} IS NULL OR ${c.roomId} IN ${inRooms(s)})` : sql`${c.roomId} IN ${inRooms(s)}`}`,
   }),
 
-  // ---- Phase 3 (v3): working together. ----
-  // Comments (§6.8): threads, their comments and whom each mentions; a thread's live positions stay behind.
   spec("comment-threads", commentThreads, {
     key: ["id"],
     is: "thread",
@@ -444,7 +406,6 @@ export const RECORDS: RecordSpec[] = [
     scope: (s, c) =>
       sql`${ofOrg(s, c.organisationId)} AND ${c.commentId} IN (SELECT id FROM comments WHERE organisation_id = ${s.organisationId} AND thread_id IN ${inThreads(s)}${notIn(sql`thread_id`, s.withheld?.threads)})${notIn(c.commentId, s.withheld?.comments)}`,
   }),
-  // Proposals (§6.7): the suggestion, its changes as decided, and its review threads.
   spec("proposals", proposals, {
     key: ["id"],
     is: "proposal",
@@ -467,7 +428,6 @@ export const RECORDS: RecordSpec[] = [
     refs: [ref("threadId", "thread"), ref("proposalId", "proposal")],
     scope: (s, c) => sql`${ofOrg(s, c.organisationId)} AND ${c.proposalId} IN ${inProposals(s)}${notIn(c.proposalId, s.withheld?.proposals)}${notIn(c.threadId, s.withheld?.threads)}`,
   }),
-  // Watching (§9): each person's own, on the pages and spaces in the archive.
   spec("watches", watches, {
     key: ["userId", "pageId"],
     since: V3,
@@ -482,7 +442,7 @@ export const RECORDS: RecordSpec[] = [
     refs: [ref("spaceId", "space")],
     scope: (s, c) => sql`${ofOrg(s, c.organisationId)} AND ${c.spaceId} IN ${inSpaces(s)}`,
   }),
-  // AI sessions (§6.4, §8.3): the sessions what is in the archive names, and their reverts. A revert's
+  // AI sessions: the sessions what is in the archive names, and their reverts. A revert's
   // `afterPageId` is only how far it got: one naming a page not here starts again, skipping what it did.
   spec("ai-sessions", aiSessions, {
     key: ["id"],
@@ -517,15 +477,14 @@ export const RECORDS: RecordSpec[] = [
     refs: [ref("revertId", "revert"), ref("pageId", "page")],
     scope: (s, c) => sql`${ofOrg(s, c.organisationId)} AND ${c.pageId} IN ${inPages(s)}`,
   }),
-  // Each person's notice settings and choices, and the organisation's defaults (§9): the organisation's
-  // people's and the organisation's own, so in a whole-organisation export only.
+  // In a whole-organisation export only. A person's choice per topic is the suite inbox's and is not a
+  // record; an older archive may carry `notification-choices` and `notice-default-choices`, which an import
+  // reads past (`RETIRED_RECORDS`).
   spec("notice-settings", noticeSettings, { key: ["userId"], since: V3, people: [own("userId")], refs: [], scope: (s, c) => (s.wholeOrg ? ofOrg(s, c.organisationId) : null) }),
-  spec("notification-choices", notificationChoices, { key: ["userId", "topic"], since: V3, people: [own("userId")], refs: [], scope: (s, c) => (s.wholeOrg ? ofOrg(s, c.organisationId) : null) }),
   spec("notice-defaults", noticeDefaults, { key: ["organisationId"], since: V3, people: [person("updatedBy")], refs: [], scope: (s, c) => (s.wholeOrg ? ofOrg(s, c.organisationId) : null) }),
-  spec("notice-default-choices", noticeDefaultChoices, { key: ["topic"], since: V3, people: [], refs: [], scope: (s, c) => (s.wholeOrg ? ofOrg(s, c.organisationId) : null) }),
 
   // ---- Phase 4 (v4): Ask and the suite. ----
-  // Ask on or off, and each product's links (§13.2, §7.6): an admin's switches, the organisation's own, so in a
+  // Ask on or off, and each product's links: an admin's switches, the organisation's own, so in a
   // whole-organisation export only. No row is the default (Ask on, links off), and an archive without one leaves it so.
   spec("ask-settings", askSettings, { key: ["organisationId"], since: V4, people: [person("updatedBy")], refs: [], scope: (s, c) => (s.wholeOrg ? ofOrg(s, c.organisationId) : null) }),
   spec("suite-settings", suiteSettings, { key: ["app"], since: V4, people: [person("updatedBy")], refs: [], scope: (s, c) => (s.wholeOrg ? ofOrg(s, c.organisationId) : null) }),
@@ -533,13 +492,14 @@ export const RECORDS: RecordSpec[] = [
 
 export const RECORD_NAMES = RECORDS.map((r) => r.name);
 
+/** Records an older archive carries that nothing keeps any more (0105): an import reads past them. */
+export const RETIRED_RECORDS = ["notification-choices", "notice-default-choices"] as const;
+
 /**
- * What may not leave of phase 3's records (§16.4), as a flagged version may not: a flagged comment; a
- * thread whose quote is flagged, with every comment in it; and a proposal holding a credential, with its
- * changes and review threads. A proposal's own flag reads its whole text only, and a change's base side
- * is the base version's text, so a proposal that takes a key out carries it there: every change and the
- * note are scanned again here. Each is listed in the manifest (a thread on a proposal left behind goes
- * with it, unlisted; a comment in a thread left behind is the thread's).
+ * A flagged comment; a thread whose quote is flagged, with its comments; and a proposal holding a
+ * credential, with its changes and threads. A proposal's own flag reads its whole text only, and a
+ * change's base side may hold a key the proposal takes out, so every change and the note are scanned again
+ * here. Each is listed in the manifest.
  */
 export async function withheldTogether(tx: Tx, s: Scope): Promise<{ withheld: Withheld; items: WithheldItem[] }> {
   const pagesIn = inPages(s);

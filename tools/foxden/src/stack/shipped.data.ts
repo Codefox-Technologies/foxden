@@ -314,4 +314,20 @@ export const SHIPPED: Readonly<Record<string, Readonly<Record<string, readonly S
       { sha256: "54ea4c4b8ccbad1862ceb95872d536938e92767538bb94735f6306f71d8a30e4", release: "foxden-v0.1.0-rc.39" },
     ],
   },
+  "growth": {
+    "deploy/backup-restore.sh": [
+      { sha256: "1a98ba65792d5d42b74a4800a6b438bbe83d24a950d51fd216753f9efc56a416", release: "foxden-v0.1.0-rc.44" },
+    ],
+    "deploy/restore-verify.sh": [
+      { sha256: "b610977cdfce8e986b1ecd6f1a81f2e5a413fbabbdb667e8537dde5d2342e9bc", release: "foxden-v0.1.0-rc.14" },
+      { sha256: "0a48e73c46c4ce32f911a9f6e6f039fd871ce0a4bb45ba2cf7971ada46a21159", release: "foxden-v0.1.0-rc.36" },
+      { sha256: "cec2ea3012e392dc8a0fabc092ff564a80c8af8eafc70599baf22171c4729ff3", release: "foxden-v0.1.0-rc.39" },
+      { sha256: "e4005d83313d741581934c0d62c7115ad14e13a16c72594bb945ab32f3a18149", release: "foxden-v0.1.0-rc.42" },
+      { sha256: "758085e4b55f885414d9d49d5e1e83be218bb3e1128b1daea481640c478fcb8e", release: "foxden-v0.1.0-rc.44" },
+    ],
+    "deploy/restore.sh": [
+      { sha256: "46aec5442da48ba9a5744db2503c69cea5fb3ced71eea5862e651e29486060b4", release: "foxden-v0.1.0-rc.39" },
+      { sha256: "e02187dc13af6c79c93377ed650d54bd72cfc39ea46a816f2e21cb7314f9f9cb", release: "foxden-v0.1.0-rc.44" },
+    ],
+  },
 };

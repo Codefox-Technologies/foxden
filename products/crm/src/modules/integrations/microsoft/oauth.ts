@@ -15,26 +15,15 @@ import { deriveToken, safeEqual } from "@/common/crypto";
 import { env, microsoftMailConfig } from "@/config/env";
 
 /**
- * Microsoft 365 OAuth plumbing for the Outlook mail and calendar grant
- * (delegated, fetch-based, no SDK), the twin of `google/oauth.ts`'s connect
- * flow. Sign-in with Microsoft is a different flow (`@codefox/shared/auth/entra`
- * and `/api/auth/entra/*`) with no Graph scopes at all; this one is asked only
- * by a person already signed in, from Settings → Integrations.
- *
- * The Entra registration is the one sign-in uses (ENTRA_CLIENT_ID/SECRET and
- * ENTRA_ALLOWED_TENANTS); what it needs on top is this redirect URI and the
- * four delegated permissions below, all user-consentable unless the tenant has
- * switched user consent off (AADSTS65001 / AADSTS90094: an administrator grants
- * them once). The protocol (authorize URL, exchange, refresh) is the shared
- * client's, `@codefox/shared/integrations/oauth`, whose `OAuthTokenError` keeps
- * Entra's body (and its AADSTS code) verbatim; the state and the tenant check
- * below are Fennec's own.
+ * The mail and calendar grant, asked only by a person already signed in; Microsoft sign-in is a separate
+ * flow with no Graph scopes. It uses the sign-in's Entra registration, which also needs this redirect URI
+ * and the delegated permissions below. Where the tenant has switched user consent off (AADSTS65001 /
+ * AADSTS90094), an administrator grants them once.
  */
 
 /**
- * Read-only, like Google's. `offline_access` is the refresh token; `User.Read`
- * is what lets the callback ask Graph `/me` for the mailbox's own address, which
- * is the address mail and attendee rows carry (the id_token may only hold a UPN).
+ * Read-only. `offline_access` is the refresh token; `User.Read` lets the callback ask Graph `/me` for the
+ * mailbox's own address, because the id_token may only hold a UPN.
  */
 export const MICROSOFT_SCOPES = microsoftScopesFor(["mail", "calendar", "directory"]);
 
@@ -44,18 +33,14 @@ function config() {
   return c;
 }
 
-/**
- * Signed `connect.{userId}.{ts}.{sig}`, the shape Google's state has, under
- * its own key purpose so a Google state never verifies here. Connect is the
- * only flow: Microsoft sign-in has its own routes and its own cookie.
- */
+/** `connect.{userId}.{ts}.{sig}`, under its own key purpose, so a Google state never verifies here. */
 export function signState(userId: string): string {
   const ts = Date.now().toString(36);
   const sig = deriveToken(`connect.${userId}.${ts}`, "microsoft-oauth-state");
   return `connect.${userId}.${ts}.${sig}`;
 }
 
-/** The user id the state was signed for, or null when it is forged, malformed or older than 15 minutes. */
+/** The user id, or null when it is forged, malformed or older than 15 minutes. */
 export function verifyState(state: string | null, maxAgeMs = 15 * 60_000): string | null {
   if (!state) return null;
   const parts = state.split(".");
@@ -69,7 +54,7 @@ export function verifyState(state: string | null, maxAgeMs = 15 * 60_000): strin
   return subject;
 }
 
-/** `prompt=consent` for the reason Google's connect forces it: a refresh token, every time. */
+/** `prompt=consent`, so a refresh token comes back every time. */
 export function authorizeUrl(userId: string): string {
   const c = config();
   return relayAuthorizeUrl(env(), "fennec.microsoft", buildAuthorizeUrl({
@@ -84,7 +69,7 @@ export function authorizeUrl(userId: string): string {
 
 export interface MicrosoftTokenResponse {
   access_token: string;
-  /** Entra ROTATES this: every refresh answer carries a new one, and the old one dies. */
+  /** Entra rotates this: every refresh answer carries a new one, and the old one dies. */
   refresh_token?: string;
   expires_in: number;
   id_token?: string;
@@ -105,7 +90,7 @@ function client(): OAuthClient {
   };
 }
 
-/** The shared token set in the snake_case shape `connection.ts` and the callback read, as Google's does. */
+/** In the snake_case `connection.ts` and the callback read. */
 function asResponse(t: TokenSet): MicrosoftTokenResponse {
   return {
     access_token: t.accessToken,
@@ -127,10 +112,8 @@ export async function refreshAccessToken(refreshToken: string): Promise<Microsof
 let appToken: { accessToken: string; expiresAt: number } | null = null;
 
 /**
- * The app's own Graph token (client credentials), for the mailboxes the rollup
- * reads with nobody's consent (`microsoftApplicationMail`). In memory only, until
- * a minute before it lapses: it opens every mailbox the app was granted, so it
- * is never stored, and `/.default` asks for what the tenant granted and no more.
+ * For the mailboxes the rollup reads with nobody's own consent (`microsoftApplicationMail`). It opens
+ * every mailbox the app was granted, so it is kept in memory only and never stored.
  */
 export async function applicationToken(): Promise<string> {
   if (appToken && appToken.expiresAt > Date.now()) return appToken.accessToken;
@@ -139,17 +122,14 @@ export async function applicationToken(): Promise<string> {
   return accessToken;
 }
 
-/** Entra's claims are a superset of the OIDC shape (`tid`, `preferred_username`, `upn`). */
 function claimsOf(idToken: string | undefined): Record<string, unknown> | null {
   return idToken ? (decodeIdTokenClaims(idToken) as Record<string, unknown> | null) : null;
 }
 
 /**
- * The directory the granted mailbox lives in, when it is one this instance
- * admits, else null. The id_token came back on our own server-to-server POST
- * with our client secret, so its signature is not checked (the reasoning
- * `claimsFromIdToken` gives for Google). With one allowed tenant the authority
- * already refused everyone else; with several this is the check that does.
+ * Null when this instance does not admit that directory. The signature is not checked: the id_token came
+ * back on our own server-to-server POST with our client secret. With several allowed tenants this is the
+ * only check that refuses the others.
  */
 export function allowedTenantOf(idToken: string | undefined, allowedTenants: readonly string[]): string | null {
   const claims = claimsOf(idToken);
@@ -157,7 +137,7 @@ export function allowedTenantOf(idToken: string | undefined, allowedTenants: rea
   return tid && allowedTenants.includes(tid) ? tid : null;
 }
 
-/** The address claims carry, as a fallback to Graph `/me`. */
+/** A fallback to Graph `/me`. */
 export function emailFromIdToken(idToken: string | undefined): string | null {
   const claims = claimsOf(idToken);
   for (const key of ["email", "preferred_username", "upn"]) {

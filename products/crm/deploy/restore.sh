@@ -39,7 +39,7 @@ BR_FILES_STEM=codefox_crm-uploads
 BR_FILES_PATH_DEFAULT=/app/uploads
 BR_APP_SERVICE=app
 
-BR_APP_SERVICES="app worker mcp acquisition-worker"   # every service holding a connection; db stays up
+BR_APP_SERVICES="app worker"   # every service holding a connection (worker only behind its profile); db stays up
 BR_ARCHIVE_WORD="a CRM"
 BR_UP_PLAN_WORDS='migrate runs forward, then the rest'
 BR_PRE_DB_ENCRYPT_FAIL='could not encrypt the pre-restore database copy — nothing was dropped'
@@ -75,7 +75,7 @@ br_floor_checks() {
   leads=$(q "SELECT count(*) FROM leads" 2>/dev/null) || fail "leads table missing — restore incomplete"
   deals=$(q "SELECT count(*) FROM deals" 2>/dev/null) || fail "deals table missing — restore incomplete"
   contacts=$(q "SELECT count(*) FROM contacts" 2>/dev/null) || fail "contacts table missing — restore incomplete"
-  # The runtime login the app, worker and mcp connect as: the migrate one-shot
+  # The runtime login the app and worker connect as: the migrate one-shot
   # re-grants it on every `up -d`. Without its grants the stack is up and every
   # page is refused, so say so here, by name, rather than leave it to the
   # health check.

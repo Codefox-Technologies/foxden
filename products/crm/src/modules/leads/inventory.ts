@@ -1,6 +1,6 @@
 import { STAGE_KEY } from "./stage-roles";
 
-/** Mutually exclusive inventory buckets, including confirmed misses awaiting a next meeting. */
+/** Mutually exclusive, including confirmed misses awaiting a next meeting. */
 export const LEAD_INVENTORY_STAGES = [
   STAGE_KEY.start, STAGE_KEY.attempted, STAGE_KEY.reached, STAGE_KEY.meeting_booked, STAGE_KEY.meeting_held, "no_show",
   STAGE_KEY.parked, STAGE_KEY.converted, STAGE_KEY.disqualified,

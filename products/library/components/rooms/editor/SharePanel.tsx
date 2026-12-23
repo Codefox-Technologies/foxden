@@ -13,12 +13,7 @@ import { AddPeople, suggestDomain, type ShareData } from "./AddPeople";
 import { useRoomSide } from "./RoomWork";
 import e from "./editor.module.css";
 
-/**
- * The side panel's Share: who can open the room, changed in place once it is
- * published, and the people who have it, each with where they stand and their own link. Add people opens one small
- * dialog (components/rooms/editor/AddPeople.tsx); the bar's Add people and Publish's open the same one.
- */
-export function SharePanel({ data, state, manage, waitsFor = null, gate }: { data: ShareData; state: "draft" | "published" | "closed"; manage: boolean; /** What publishing waits for that the room itself cannot fix, such as email (lib/rooms/ready.ts). */ waitsFor?: string | null; gate?: PeopleGate }) {
+export function SharePanel({ data, state, manage, waitsFor = null, gate }: { data: ShareData; state: "draft" | "published" | "closed"; manage: boolean; waitsFor?: string | null; gate?: PeopleGate }) {
   const side = useRoomSide();
   const [adding, setAdding] = useState(false);
   const [sending, setSending] = useState<InviteeListItem[] | null>(null);
@@ -28,7 +23,6 @@ export function SharePanel({ data, state, manage, waitsFor = null, gate }: { dat
   }, [asked, manage, data.out]);
   const live = useMemo(() => data.people.filter((p) => !p.revokedAt), [data.people]);
   const mail = data.mail && !data.closed;
-  // Never sent, copied nor opened: the ones a send together is for.
   const unsent = live.filter((p) => p.copyable && !p.blocked && !p.sentAt && !p.linkCopiedAt && !p.lastSeenAt && !p.unverified);
   // Came by the room's link and never got past the join (the room was never served to them): what a passed-around
   // link leaves behind, cleared in one step. Someone who was served the front page has opened the room, and is not one.

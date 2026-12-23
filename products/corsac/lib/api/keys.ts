@@ -8,15 +8,8 @@ import { newId } from "@/lib/ids";
 
 export type ApiKeyRow = typeof apiKeys.$inferSelect;
 
-export type ApiKeyScope = "read" | "full";
+type ApiKeyScope = "read" | "full";
 
-/**
- * Mint / verify / revoke over the suite's one key store
- * (`@codefox/shared/keys/api-keys.ts`), which Corsac, Pampas and Fennec share.
- * What stays here is what is Corsac's: the `csk_` prefix, the bare-sha256
- * digest both this product's rows and Pampas' are stored under, the `read` /
- * `full` scope, and the three refusals below.
- */
 const keys = createApiKeyStore({
   table: {
     table: apiKeys,
@@ -30,10 +23,8 @@ const keys = createApiKeyStore({
 });
 
 /**
- * Mint a `csk_` API key. The plaintext is returned ONCE — only its sha256
- * digest is stored, so it can never be shown again. `scope` defaults to `full`
- * (unrestricted, the historical behaviour); a `read` key is refused on any
- * mutating request. `expiresAt` null = never expires.
+ * The plaintext is returned once; only its sha256 digest is stored. A `read` key is refused on any mutating
+ * request. `expiresAt` null = never expires.
  */
 export async function createApiKey(
   dbx: DbOrTx,
@@ -48,19 +39,13 @@ export async function createApiKey(
   return { id, key };
 }
 
-/** Why a key for an agent was not minted. The message is the caller's to show. */
+/** The message is safe to show. */
 export class AgentKeyError extends Error {}
 
 /**
- * Mint a `csk_` key FOR AN AGENT (0033): the one key in Corsac minted by
- * somebody other than the creator it acts as. `createdBy` is the agent, so the
- * key reaches what the agent reaches (`lib/api/auth.ts`); the admin who minted
- * it is the actor on its `admin_events` row. The plaintext is returned once,
- * as every key's is, and it is revoked like any other on Settings → API keys.
- *
- * Refused unless `actorUserId` is an active admin and `agentId` an active
- * agent: a person's key stays one only they have seen (the rule Admin's
- * `createAgentSuiteKey` keeps for `cfs_` keys).
+ * The one key minted by somebody other than the creator it acts as: `createdBy` is the agent, and the admin is
+ * the actor on its `admin_events` row. Refused unless `actorUserId` is an active admin and `agentId` an active
+ * agent, so a person's key stays one only they have seen.
  */
 export async function createAgentApiKey(
   dbx: DbOrTx,
@@ -103,30 +88,21 @@ export async function createAgentApiKey(
   });
 }
 
-/** Why a bearer token was refused. The caller turns this into 401 wording. */
 export type BearerFailure = "malformed" | "unknown" | "expired";
 
-export type BearerResult = { ok: true; row: ApiKeyRow } | { ok: false; reason: BearerFailure };
+type BearerResult = { ok: true; row: ApiKeyRow } | { ok: false; reason: BearerFailure };
 
-/**
- * Digest lookup; bumps lastUsedAt on a hit. Refusals are distinguished so the
- * 401 can say which of the three happened — the three we can tell apart
- * without guessing. Environment (test vs live) is deliberately NOT among them:
- * `csk_` keys carry no environment marker and `apiKeys` has no column for one,
- * so a prefix convention would have to break every key already issued.
- */
+/** Test or live is not among the causes: `csk_` keys carry no environment marker. */
 export async function verifyBearer(dbx: DbOrTx, token: string): Promise<BearerResult> {
   const result = await keys.authenticate(dbx, token);
   if (result.ok) return { ok: true, row: result.row };
-  // A revoked key reads exactly like a deleted one did before 0022: "unknown".
+  // A revoked key answers "unknown".
   return { ok: false, reason: result.reason === "revoked" ? "unknown" : result.reason };
 }
 
 /**
- * Revoke a key: it stops authenticating on the next request. A stamp, not a
- * delete (0022) — the row stays so who minted it and when it was last used
- * survive the revoke. Idempotent: the first revoke's instant is kept. Returns
- * false when no live key has that id.
+ * A stamp, not a delete: who minted it and when it was last used survive. The first revoke's instant is kept.
+ * False when no live key has that id.
  */
 export async function revokeApiKey(dbx: DbOrTx, id: string): Promise<boolean> {
   return keys.revoke(dbx, id);

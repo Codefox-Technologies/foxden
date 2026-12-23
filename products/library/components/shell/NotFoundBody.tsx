@@ -4,9 +4,8 @@ import { EmptyState } from "@/packages/brand/react/feedback";
 import { SearchInput } from "@/packages/brand/react/inputs";
 
 /**
- * What a dead address says (§7.5: one answer for a page that does not exist and one the reader cannot open, so the
- * two cannot be told apart), as the screen's own heading, with the ways on: a member searches for it right here or
- * goes home; anyone else is shown the way to sign in.
+ * One answer for a page that does not exist and one the reader cannot open, so the two cannot be told
+ * apart.
  */
 export function NotFoundBody({ member }: { member: boolean }) {
   return (

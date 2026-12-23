@@ -11,7 +11,6 @@ import { personHue } from "@/common/person-hue";
 import type { CurrencyTotal, Focus, PipelinePulse } from "@/modules/deals/board-focus";
 import styles from "./opportunities.module.css";
 
-/** One owner in the "Who owns it" band, with where pressing them goes. */
 export interface OwnerChip {
   key: string;
   name: string;
@@ -25,16 +24,9 @@ export interface OwnerChip {
 const amounts = (totals: CurrencyTotal[]) => totals.map(({ currency, total }) => formatCentimes(total, currency));
 
 /**
- * The pipeline at a glance, in the Opportunities head band (den canon v9, a
- * collection): what it is worth once each deal is weighted by its stage, what
- * is open, what closes this month, what moved this week and what needs
- * someone, as the library's figures band, then who owns it. It reads one
- * pipeline and one owner (or the whole team); search and the other filters
- * narrow the list, not these figures. Three of the figures and every owner
- * are a press away from the deals behind them. `scope` says whose figures
- * they are, as the Overview does: a member reads their own (the team's
- * numbers are for admins and managers, `seesTeam`), with no owners row
- * (`team` null), while the list below still shows every record.
+ * Reads one pipeline and one owner (or the whole team); search and the other filters narrow the list, not
+ * these figures. A member reads their own only: the team's numbers are for admins and managers
+ * (`seesTeam`), while the list below still shows every record.
  */
 export async function PipelineSummary({
   pulse,
@@ -54,20 +46,16 @@ export async function PipelineSummary({
   commission: CurrencyTotal[];
   /** Null: the instance has no expected_commission_pct, so no estimate is shown. */
   commissionPct: number | null;
-  /** The business month by name, for "Expected close in October". */
   month: string;
   focus: Focus | null;
   focusHref: (focus: Focus | null) => string;
   owners: OwnerChip[];
   /** Null for a viewer who reads only their own numbers: no owners band. */
   team: { href: string; on: boolean; open: number } | null;
-  /** Whose figures these are: "Your pipeline", "Whole team" or the owner picked. */
   scope: string;
-  /** The team's `deal_moved_days`, said in the Moved tile. */
   movedDays: number;
-  /** An admin's pencil for moved, stuck, cold and warm (DEAL-10); null for anyone else. */
+  /** An admin's pencil for moved, stuck, cold and warm; null for anyone else. */
   rulesEdit?: ReactNode;
-  /** The numbers the pencil changes, said beside it. */
   rulesNote?: string;
 }) {
   const t = await getTranslations("deals.list.summary");
@@ -79,9 +67,6 @@ export async function PipelineSummary({
   ].filter(Boolean);
   const fee = amounts(commission);
 
-  // Den canon v9's collection head (4.5, 7.1): the scope once, then the library's figures band. Three
-  // figures name what the board can be narrowed to, so they are filter figures: pressing one shows those
-  // deals, pressed while it holds, and pressing it again shows them all (one filter, two ways in).
   const money = (totals: CurrencyTotal[]) => totals.length ? totals.map((line) => <span key={line.currency} className="block">{formatCentimes(line.total, line.currency)}</span>) : "0";
   return (
     <section aria-labelledby="pipeline-pulse" className="grid min-w-0 gap-3">
@@ -90,7 +75,6 @@ export async function PipelineSummary({
           {rulesNote ? `· ${rulesNote}` : null}
         </ScopeLine>
         {rulesEdit}
-    {/* Who owns it: Fennec's own filter, a chip per owner with what they carry. */}
     {team ? <div className={cx("flex flex-wrap items-center gap-2 ml-auto", styles.owners)} aria-label={t("owners")} role="group">
           <span className="mr-1 text-xs text-muted-foreground">{t("owners")}</span>
           <Link
@@ -160,7 +144,6 @@ export async function PipelineSummary({
           value={<span data-metric="Moved in 7 days">{pulse.moved.count}</span>}
           detail={[t("movedHint", { days: movedDays }), pulse.moved.won ? t("movedWon", { count: pulse.moved.won }) : null, pulse.moved.lost ? t("movedLost", { count: pulse.moved.lost }) : null].filter(Boolean).join(" · ")}
           filterHref={toggle("moved")} pressed={focus === "moved"} />
-        {/* One severity per fact (canon 4.5): past close is ruby, gone cold or stuck is "needs doing". */}
         <Figure icon={<TriangleAlert size={16} aria-hidden />} name={t("attention")}
           tone={pulse.attention.overdue ? "urgent" : pulse.attention.count ? "attention" : "plain"}
           value={<span data-metric="Needs attention">{pulse.attention.count}</span>}

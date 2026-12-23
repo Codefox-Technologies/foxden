@@ -19,20 +19,9 @@ import { Alert } from "@/packages/brand/react/Notice";
 import { toast } from "@/packages/brand/react/Toaster";
 
 /**
- * Share one document with named colleagues (0018), now with a member picker.
- *
- * A share is a READER, not a signer: it makes this document appear on that
- * person's dashboard and lets them open it, nothing more. Orthogonal to the
- * visibility ladder, its own card beside VisibilityControl, not a fourth rung.
- *
- * The picker is a native `<datalist>` over the org's active members: typing a
- * name completes to their address, and an outsider's email can still be typed
- * free, one field does both, with no autocomplete dependency. Members already
- * shared are dropped from the list so you cannot pick the same person twice.
- *
- * The list is the server's answer: `router.refresh()` after each grant/revoke
- * re-fetches it rather than mutating a local copy, so what the panel shows is
- * always what the next viewer's dashboard will honor.
+ * A share is a reader, not a signer, and not a fourth rung of the ladder. An outsider's email can be typed
+ * too. The list is re-read from the server after each change, never kept as a local copy, so it shows what the
+ * next viewer's dashboard will honour.
  */
 export default function ShareControl({
   docId,
@@ -58,7 +47,6 @@ export default function ShareControl({
     if (!value) return;
     setError(null);
     startTransition(async () => {
-      // A refused address is the field's to say; a failed request is toasted as well.
       const result = await attempt(`Could not share with ${value}`, () => shareDocumentAction(docId, value), {
         inline: true,
       });
@@ -77,7 +65,7 @@ export default function ShareControl({
     startTransition(async () => {
       const result = await attempt(`Could not stop sharing with ${address}`, () => unshareDocumentAction(docId, address));
       if (result.error) return;
-      // A share is put back by sharing again, so removing one asks nothing and offers Undo (G1).
+      // Sharing again puts it back, so removing asks nothing and offers Undo.
       toast(`Stopped sharing with ${address}`, {
         action: { label: "Undo", onClick: () => void reshare(address) },
       });
@@ -93,8 +81,7 @@ export default function ShareControl({
 
   return (
     <div className={styles.inlineControl}>
-      {/* What a share is, before the field, so "share" is never mistaken for
-          "send for signature". */}
+      {/* Said before the field, so "share" is never mistaken for "send for signature". */}
       <p className="fx-form-hint">{SHARE_GRANT_COPY.readerNote.corsac}</p>
 
       {shares.length === 0 ? (
@@ -102,8 +89,7 @@ export default function ShareControl({
       ) : (
         <List variant="dense" label={SHARE_GRANT_COPY.title}>
           {shares.map((s) => {
-            // A colleague's face is picked by their name, so it matches the one
-            // they wear on every other screen; an outsider has only the address.
+            // A colleague's face is picked by their name, as on every other screen; an outsider has only the address.
             const name = members.find((m) => m.email.toLowerCase() === s.email.toLowerCase())?.name || s.email;
             return (
               <ListItem
@@ -148,8 +134,6 @@ export default function ShareControl({
           {SHARE_GRANT_COPY.add}
         </Button>
       </form>
-      {/* A quiet nudge that outsiders work too, so nobody assumes the picker is
-          the only path. */}
       <p className="fx-form-hint">{SHARE_GRANT_COPY.inviteHint}</p>
 
       {error && (

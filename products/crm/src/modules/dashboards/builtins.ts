@@ -1,9 +1,7 @@
 import { businessDateString, businessMonth, businessWallClock } from "@/common/business-days";
 import { addDays } from "@/common/date-math";
-import { features } from "@/config/env";
 import type { DbOrTx } from "@/db/client";
 import { hasDataFrom, meetingStats, salesFunnel, type DrillRow, type MeetingStats, type SalesFunnel } from "@/modules/funnel/service";
-import { latestTeamNarrative } from "@/modules/insights/service";
 import type { MainStep } from "@/modules/milestones/steps";
 import { defaultPipeline, listPipelinesWithStages } from "@/modules/pipelines/service";
 import {
@@ -11,10 +9,7 @@ import {
   funnelForPipeline,
   leadsTrend,
   pipelineByStage,
-  pipelineForecastComparison,
-  predictionAccuracy,
   revenueKpis,
-  riskiestDeals,
   targetProgress,
   topOfFunnel,
   type TopOfFunnel,
@@ -22,49 +17,41 @@ import {
 import { ReportError } from "@/modules/reporting/errors";
 import { outboundCalls } from "@/modules/reporting/outbound-calls";
 import { outreachReads, outreachToPipeline, type OutreachGroupBy } from "@/modules/reporting/outreach-pipeline";
-import { coverageBands, getSettings } from "@/modules/settings/registry";
+import { getSettings } from "@/modules/settings/registry";
 import { dashboardWindow, previousWindow, windowDays, type Window } from "./period";
 import { isSalesBuiltin, salesFamily, salesNumbers, salesStart, type SalesBuiltinId, type SalesKind, type SalesRow } from "./sales-cycle";
 import { isStandupBuiltin, loadStandup, STANDUP_BUILTINS, type StandupBuiltinId } from "./standup";
 import type { BuiltinId, BuiltinWidget, Viz } from "./spec";
 
 /**
- * The ready-made panels a dashboard can hold: today's dashboard, one panel
- * each, reading the same reporting functions it reads. The page draws them
- * with the same components (`app/(crm)/dashboard/panels`), so a builtin on a
- * dashboard and the panel on the built-in page are one implementation.
- *
- * A builtin is one entry here: its title, the dashboard filters it follows,
- * its gate, and what it loads. The Sales cycle numbers join the same way,
- * read from the funnel read model (`loadSales`).
+ * A builtin reads the same reporting functions the built-in page reads and is drawn with the same
+ * components, so the two are one implementation. Add one only for maths the report engine cannot express.
  */
 
 /**
- * A dashboard filter a builtin narrows by. Anything it does not follow gets a
- * hint on its card. "owner" is one rep; "owners" also a few reps together;
- * "leadSources" a few lead sources likewise.
+ * Anything a builtin does not follow gets a hint on its card. "owner" is one rep; "owners" also a few
+ * together; "leadSources" likewise.
  */
 export type Follow = "range" | "owner" | "owners" | "leadSource" | "leadSources" | "country" | "pipeline" | "campaign" | "industry";
 
 export interface BuiltinContext {
   /** Reads only: the reports pool on screens, the caller's connection in tests. */
   db: DbOrTx;
-  /** The dashboard's period. */
   window: Window;
-  /** Whose numbers, when the owner filter names one person. */
+  /** When the owner filter names one person. */
   ownerId?: string;
-  /** Whose numbers, when it names one or a few: for the builtins that follow "owners". */
+  /** When it names one or a few: for the builtins that follow "owners". */
   ownerIds?: string[];
   leadSource?: string;
-  /** The lead sources when it names one or a few, and the countries: for the builtins that follow "leadSources" and "country". */
+  /** One or a few: for the builtins that follow "leadSources" and "country". */
   leadSources?: string[];
   country?: string[];
-  /** The dashboard's pipeline filter (a slug), for a builtin whose params name none. */
+  /** A slug, for a builtin whose params name none. */
   pipeline?: string;
   /** The dashboard compares with the period before. */
   compare?: boolean;
   now: Date;
-  /** One request's results by key, so three revenue tiles still make one query. */
+  /** One request's results by key, so three revenue tiles make one query. */
   cache: Map<string, Promise<unknown>>;
 }
 
@@ -79,11 +66,6 @@ function cached<T>(ctx: BuiltinContext, key: string, load: () => Promise<T>): Pr
   return hit;
 }
 
-/** AI panels need the insights module and a model (Codefox Admin's gateway), as on the built-in page. */
-export function aiOn(): boolean {
-  return features.module("insights") && features.llm();
-}
-
 const instantsOf = (window: Window) => ({
   from: businessWallClock(window.from, "00:00"),
   to: businessWallClock(window.to, "00:00"),
@@ -93,7 +75,7 @@ const instants = (ctx: BuiltinContext) => instantsOf(ctx.window);
 const kpis = (ctx: BuiltinContext) =>
   cached(ctx, `revenueKpis:${ctx.window.from}:${ctx.window.to}:${ctx.pipeline ?? ""}`, () => revenueKpis(ctx.db, instants(ctx), { pipeline: ctx.pipeline }));
 
-/** Three months either side of this one, the built-in page's forecast window. */
+/** Three months either side of this one. */
 const forecast = (ctx: BuiltinContext) =>
   cached(ctx, `forecastByMonth:${ctx.pipeline ?? ""}`, () =>
     forecastByMonth(
@@ -113,7 +95,7 @@ const targets = (ctx: BuiltinContext, params: Params) => {
   );
 };
 
-/** The pipeline a builtin reads: its own param, the dashboard's filter, else the instance's default. */
+/** Its own param, the dashboard's filter, else the instance's default. */
 const pipelineOf = async (ctx: BuiltinContext, params: Params) => {
   const all = await cached(ctx, "pipelines", () => listPipelinesWithStages(ctx.db));
   const slug =
@@ -130,21 +112,14 @@ const byStage = async (ctx: BuiltinContext, params: Params) => {
   };
 };
 
-const comparison = async (ctx: BuiltinContext, params: Params) => {
-  const slug = (await pipelineOf(ctx, params))?.slug ?? "";
-  return cached(ctx, `pipelineForecastComparison:${slug}`, () => pipelineForecastComparison(ctx.db, slug));
-};
-
 const funnel = (ctx: BuiltinContext) =>
   cached(ctx, `topOfFunnel:${ctx.window.from}:${ctx.window.to}:${ctx.ownerId ?? ""}:${ctx.leadSource ?? ""}`, () =>
     topOfFunnel(ctx.db, { ...instants(ctx), ownerId: ctx.ownerId, leadSource: ctx.leadSource }),
   );
 
 /**
- * Activity in the period counts events, so each step is a different group and
- * a rate between them means nothing (Bastian's PRD, section 8 item 3):
- * its counts against the period before, without the conversions topOfFunnel
- * also returns, so get_dashboard never hands an agent one to quote.
+ * These counts are of events, so each step is a different group and a rate between them means nothing. The
+ * conversions topOfFunnel also returns are dropped, so get_dashboard never hands an agent one to quote.
  */
 function activityOnly(f: TopOfFunnel) {
   return {
@@ -155,37 +130,36 @@ function activityOnly(f: TopOfFunnel) {
   };
 }
 
-/** A Sales cycle widget's figures, as the page draws them and get_dashboard returns them. */
+/** As the page draws them and get_dashboard returns them. */
 export type SalesData = {
   builtin: SalesBuiltinId;
   kind: SalesKind;
   viz: Viz;
-  /** The number a single number or a line shows; null where the widget shows them all. */
+  /** Null where the widget shows them all. */
   number: string | null;
   /** The business days counted, both included; null for a Now number. */
   period: { from: string; to: string } | null;
   /** A Funnel number's group: the companies whose first `startStep` falls in the period. */
   startStep?: MainStep;
-  /** With a comparison: the period before, and whether Fennec's data reaches back to it. */
+  /** The period before, and whether Fennec's data reaches back to it. */
   compare?: { previousPeriod: { from: string; to: string }; earlierData: boolean };
-  /** The dashboard compares, but this widget's numbers are not counted for the period before. */
+  /** The dashboard compares, but these numbers are not counted for the period before. */
   notCompared?: true;
   rows: SalesRow[];
-  /** A line over time: the period in steps, each with its first day and the number's value. */
+  /** The period in steps, each with its first day and the number's value. */
   points?: { bucket: "day" | "week" | "month"; values: Array<{ from: string; value: number | null }> };
 };
 
-/** A Sales cycle widget's period: its own range when it has one, else the dashboard's. */
+/** Its own range when it has one, else the dashboard's. */
 async function salesWindow(ctx: BuiltinContext, params: Params): Promise<Window> {
   if (!params.range) return ctx.window;
   const { fiscalYearStartMonth } = await cached(ctx, "settings", () => getSettings(ctx.db));
   return dashboardWindow({ range: params.range }, ctx.now, fiscalYearStartMonth);
 }
 
-/** A window as the business days a person reads, both counted. */
 const daysOf = (window: Window) => ({ from: window.from, to: addDays(window.to, -1) });
 
-/** The funnel group whose first `startStep` falls in `window`: one read, shared by every widget that asks the same. */
+/** One read, shared by every widget that asks the same. */
 const funnelFor = (ctx: BuiltinContext, window: Window, startStep: MainStep, drill?: string) =>
   cached(
     ctx,
@@ -203,7 +177,7 @@ const statsFor = (ctx: BuiltinContext, window: Window, drill?: string) =>
     meetingStats(ctx.db, { ...instantsOf(window), ownerId: ctx.ownerId, leadSource: ctx.leadSource, drill }, ctx.now),
   );
 
-/** The group a Funnel builtin counts: the widget's own start step, else its default. */
+/** The widget's own start step, else its default. */
 const startOf = (id: SalesBuiltinId, params: Params): MainStep => params.startStep ?? salesStart(id);
 
 const shareOf = (count: number, total: number) => (total > 0 ? count / total : null);
@@ -266,8 +240,8 @@ const nowRows = (stats: MeetingStats): SalesRow[] =>
   ).map(([key, value]) => ({ key, value, drill: `now:${key}` }));
 
 /**
- * A line's steps: days for a week or two, weeks up to two months, else months,
- * each cut at the period's end. Midnights on the business clock, as the period's.
+ * Days for a week or two, weeks up to two months, else months, each cut at the period's end. Midnights on
+ * the business clock.
  */
 function lineSteps(window: Window): { bucket: "day" | "week" | "month"; windows: Window[] } {
   const span = windowDays(window);
@@ -285,11 +259,8 @@ function lineSteps(window: Window): { bucket: "day" | "week" | "month"; windows:
 }
 
 /**
- * One Sales cycle builtin, from the funnel read model: its numbers as rows,
- * compared with the period before where the dashboard asks (the funnel at the
- * same age, the meetings over the period before), and a line's steps. The
- * read model compares only the main steps and the meetings, so route steps,
- * ways out and Now numbers say they are not compared.
+ * The read model compares only the main steps (the funnel at the same age) and the meetings, so route
+ * steps, ways out and Now numbers say they are not compared.
  */
 async function loadSales(id: SalesBuiltinId, ctx: BuiltinContext, params: Params): Promise<SalesData> {
   const data = await salesData(id, ctx, params);
@@ -302,7 +273,7 @@ async function salesData(id: SalesBuiltinId, ctx: BuiltinContext, params: Params
   const startStep = family.kind === "funnel" ? startOf(id, params) : undefined;
   // A route steps widget's numbers are the pipelines' own steps, so its first is the run's first row.
   const number = viz === "number" || viz === "line" ? (params.number ?? salesNumbers(id, startStep)[0] ?? null) : null;
-  // A Now number ignores the period; the dashboard's only keys the read it shares.
+  // A Now number ignores the period; it only keys the shared read.
   const isNow = family.kind === "now";
   const window = isNow ? ctx.window : await salesWindow(ctx, params);
   const base = { builtin: id, kind: family.kind, viz, number, period: isNow ? null : daysOf(window), ...(startStep ? { startStep } : {}) };
@@ -320,9 +291,8 @@ async function salesData(id: SalesBuiltinId, ctx: BuiltinContext, params: Params
     }
     let points: SalesData["points"];
     if (viz === "line") {
-      // ponytail: one read per step (a quarter is three, a month five), and
-      // each step reads the Now group again, the same every time; a bucketed
-      // read model if a year by weeks is ever asked for.
+      // One read per step, and each step reads the Now group again. Use a bucketed read model if a year by weeks
+      // is ever asked for.
       const steps = lineSteps(window);
       const values = await Promise.all(
         steps.windows.map(async (step) => ({
@@ -360,10 +330,8 @@ async function salesData(id: SalesBuiltinId, ctx: BuiltinContext, params: Params
 }
 
 /**
- * The rows behind one number of a Sales cycle widget, for its click-through:
- * the read model's own drill over the same period, group and filters (one step
- * of a line, by its first day, with `bucket`, whose days come back as `step`),
- * so the list has exactly as many rows as the number said.
+ * The read model's own drill over the same period, group and filters, so the list has exactly as many rows
+ * as the number said. `bucket` is one step of a line, by its first day.
  */
 export async function salesDrill(
   widget: BuiltinWidget,
@@ -384,20 +352,18 @@ export async function salesDrill(
   return { total: drill!.total, rows: drill!.rows, ...(bucket !== undefined ? { step: daysOf(window) } : {}) };
 }
 
-/** One of the weekly standup's numbers (`standup.ts`): small, the period's and the rep's, or now and the rep's. */
 function standup(id: StandupBuiltinId) {
   const def: { title: string; line: string; live?: true } = STANDUP_BUILTINS[id];
   return {
     title: def.title,
     description: `Standup: ${def.line}`,
     w: 3 as const,
-    // Each follows the countries but the coverage, the one live number, whose target is the team's or a rep's (Corwin).
     follows: def.live ? (["owner", "owners"] as const) : (["range", "owner", "owners", "country"] as const),
     ...(def.live ? { when: "live" as const } : {}),
     load: (ctx: BuiltinContext) => loadStandup(id, ctx),
   };
 }
-/** What the outreach led to, for the dashboard's dates, reps, lead sources and countries: the dates' touches read once a page. */
+/** The dates' touches are read once a page. */
 const outreachPipeline = (ctx: BuiltinContext, groupBy?: OutreachGroupBy) => {
   const [owners, sources, countries] = [ctx.ownerIds ?? [], ctx.leadSources ?? [], ctx.country ?? []];
   return cached(ctx, `outreachToPipeline:${ctx.window.from}:${ctx.window.to}:${owners.join(",")}:${sources.join(",")}:${countries.join(",")}:${groupBy ?? ""}`, () => {
@@ -406,21 +372,19 @@ const outreachPipeline = (ctx: BuiltinContext, groupBy?: OutreachGroupBy) => {
     return outreachToPipeline(ctx.db, { ...instants(ctx), ownerIds: owners, leadSources: sources, country: countries, groupBy }, ctx.now, reads);
   });
 };
-// The outreach widgets take a few reps, a few lead sources and the countries; a campaign is only a call's.
+// A campaign is only a call's, so outreach does not follow it.
 const OUTREACH_FOLLOWS = ["range", "owner", "owners", "leadSource", "leadSources", "country"] as const;
 
-/** What every Sales cycle number but a Now one follows. */
+/** Every Sales cycle number but a Now one follows these. */
 const SALES_FOLLOWS = ["range", "owner", "leadSource"] as const;
 
 interface BuiltinDef {
-  /** The card's title when it is added; people rename it. */
   title: string;
-  /** What it is for, in the gallery. */
   description: string;
-  /** Its width on today's page. */
+  /** Of twelve columns. */
   w: 3 | 4 | 6 | 8 | 12;
   follows: readonly Follow[];
-  /** What it counts over when it does not follow the period: now ("live") or a period of its own. */
+  /** When it does not follow the period: now ("live") or a period of its own. */
   when?: "live" | "own";
   /** Shown only while AI is on. */
   ai?: true;
@@ -428,15 +392,10 @@ interface BuiltinDef {
 }
 
 /**
- * Every builtin, in the order today's page draws them. `satisfies` keeps each load's own result type.
- *
- * Every one that counts opportunities follows the pipeline filter (REP-03). The rest keep
- * the "Not filtered by pipeline" hint because what they count has no pipeline: the targets
- * (team_attainment, team_target, rep_targets, pipeline_coverage and team_insights' coverage) are
- * the team's across every pipeline; calls, touches and meetings (top_of_funnel, connect_rate,
- * meetings_now and the outreach builtins) happen before any opportunity; and the Sales cycle
- * funnel (sales_funnel, route_steps, ways_out, booked_to_sat, meeting_activity) follows a company
- * from its first outreach, before it has a pipeline.
+ * In the order today's page draws them. `satisfies` keeps each load's own result type. A builtin that
+ * counts opportunities follows the pipeline filter. The rest do not, because what they count has no
+ * pipeline: targets are the team's across every pipeline, and calls, touches, meetings and the Sales cycle
+ * funnel happen before an opportunity.
  */
 export const BUILTINS = {
   closed_revenue: {
@@ -495,18 +454,6 @@ export const BUILTINS = {
       ...(await byStage(ctx, params)),
     }),
   },
-  claude_pipeline: {
-    title: "AI pipeline",
-    description: "The open pipeline as the AI weighs it.",
-    w: 4,
-    follows: ["pipeline"],
-    when: "live",
-    ai: true,
-    load: async (ctx: BuiltinContext, params: Params) => ({
-      builtin: "claude_pipeline" as const,
-      comparison: await comparison(ctx, params),
-    }),
-  },
   top_of_funnel: {
     title: "Activity in the period",
     description: "Calls made, connected, meetings booked and held, and opportunities created, against the period before.",
@@ -524,9 +471,8 @@ export const BUILTINS = {
     description:
       "Outreach calls answered, a conversation (by its outcome, or connected_call_seconds of talk), out of the outreach calls made in the period: Reports' Calls tab's figure.",
     w: 3,
-    // The countries too, as the standup numbers beside it in the Weekly standup (Corwin).
+    // The countries too, as the standup numbers beside it.
     follows: ["range", "owner", "owners", "country"],
-    // Bastian: off the Overview, "but I should be able to use it as a reporting tool".
     load: async (ctx: BuiltinContext) => {
       const calls = (window: Window) =>
         cached(ctx, `outboundCalls:${window.from}:${window.to}:${(ctx.ownerIds ?? []).join(",")}:${(ctx.country ?? []).join(",")}`, () =>
@@ -535,7 +481,7 @@ export const BUILTINS = {
       return {
         builtin: "connect_rate" as const,
         calls: await calls(ctx.window),
-        // What a conversation is here, for the card to say and an admin to change (Anselm).
+        // What a conversation is here, for the card to say and an admin to change.
         seconds: (await cached(ctx, "settings", () => getSettings(ctx.db))).connectedCallSeconds,
         ...(ctx.compare ? { previous: await calls(previousWindow(ctx.window)) } : {}),
       };
@@ -552,18 +498,6 @@ export const BUILTINS = {
       ...(await byStage(ctx, params)),
     }),
   },
-  weighted_two_ways: {
-    title: "Weighted two ways",
-    description: "The open pipeline weighted by stage and by the AI, side by side.",
-    w: 12,
-    follows: ["pipeline"],
-    when: "live",
-    ai: true,
-    load: async (ctx: BuiltinContext, params: Params) => ({
-      builtin: "weighted_two_ways" as const,
-      comparison: await comparison(ctx, params),
-    }),
-  },
   revenue_forecast: {
     title: "Revenue forecast",
     description: "Each month's forecast against what closed, three months either side of this one.",
@@ -573,7 +507,6 @@ export const BUILTINS = {
     load: async (ctx: BuiltinContext) => ({
       builtin: "revenue_forecast" as const,
       forecast: await forecast(ctx),
-      ai: aiOn(),
     }),
   },
   team_target: {
@@ -598,41 +531,6 @@ export const BUILTINS = {
       };
     },
   },
-  team_insights: {
-    title: "Team insights",
-    description: "Whether the team will make its target, reps short of pipeline, and the AI's read of the team.",
-    w: 4,
-    // The period is the AI accuracy's. Its "largest funnel constraint" read the
-    // activity panel's conversions, which compare different groups (Bastian's
-    // PRD, section 8 item 3), so it went, and with it the owner and
-    // lead source it followed.
-    follows: ["range"],
-    load: async (ctx: BuiltinContext) => {
-      const ai = aiOn();
-      const settings = await cached(ctx, "settings", () => getSettings(ctx.db));
-      return {
-        builtin: "team_insights" as const,
-        ai,
-        bands: coverageBands(settings.coverageBands),
-        targets: await targets(ctx, {}),
-        narrative: ai ? await latestTeamNarrative(ctx.db) : null,
-        accuracy: ai ? await predictionAccuracy(ctx.db, instants(ctx)) : null,
-        days: windowDays(ctx.window),
-      };
-    },
-  },
-  riskiest_deals: {
-    title: "Riskiest deals",
-    description: "The open deals the AI rates least likely to close.",
-    w: 8,
-    follows: ["pipeline"],
-    when: "live",
-    ai: true,
-    load: async (ctx: BuiltinContext, params: Params) => ({
-      builtin: "riskiest_deals" as const,
-      risky: await riskiestDeals(ctx.db, { limit: params.limit ?? 8, pipeline: ctx.pipeline }),
-    }),
-  },
   pipeline_conversion: {
     title: "Pipeline conversion",
     description: "One pipeline's stages in order: what sits in each now, and how many entered in the period.",
@@ -640,8 +538,8 @@ export const BUILTINS = {
     follows: ["pipeline", "range"],
     load: async (ctx: BuiltinContext, params: Params) => {
       const pipeline = await pipelineOf(ctx, params);
-      // "Entered" counts within the dashboard's period, midnight to midnight
-      // on the business clock; the counts and values are live, as on Reports.
+      // "Entered" counts within the dashboard's period, midnight to midnight on the business clock; the counts
+      // and values are live, as on Reports.
       const days = windowDays(ctx.window);
       return {
         builtin: "pipeline_conversion" as const,
@@ -731,27 +629,14 @@ export const BUILTINS = {
 
 export type BuiltinData = Awaited<ReturnType<(typeof BUILTINS)[BuiltinId]["load"]>>;
 
-/** The builtins this instance offers: the AI ones only while AI is on. */
-export function availableBuiltins(): BuiltinId[] {
-  const ai = aiOn();
-  return (Object.keys(BUILTINS) as BuiltinId[]).filter((id) => ai || !("ai" in BUILTINS[id]));
-}
-
-export function isAiBuiltin(id: BuiltinId): boolean {
-  return "ai" in BUILTINS[id];
-}
-
 export async function loadBuiltin(widget: BuiltinWidget, ctx: BuiltinContext): Promise<BuiltinData> {
   const def = BUILTINS[widget.config.builtin] as BuiltinDef;
   return (await def.load(ctx, widget.config.params ?? {})) as BuiltinData;
 }
 
 /**
- * A ready-made panel given a name of its own, which it does not draw (it
- * draws its fixed heading), so the page shows the name above it. A Sales
- * cycle panel, a standup number and the connect rate draw the widget's own
- * title already. The dashboards and the Overview ask the same (Corwin:
- * a ready-made card renamed on the Overview showed nothing of it).
+ * A builtin that draws its own fixed heading shows a renamed title above it. A Sales cycle panel, a
+ * standup number and the connect rate draw the widget's title already.
  */
 export function builtinRenamed(widget: { kind: string; title: string; config?: unknown }): boolean {
   if (widget.kind !== "builtin") return false;

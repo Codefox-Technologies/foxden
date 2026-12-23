@@ -1,5 +1,5 @@
 import { getSettings } from "@/modules/settings/registry";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import type { DbOrTx } from "@/db/client";
 import { deals, partnerPayouts, partners, pipelineStages } from "@/db/schema";
 import { commissionTerms, type CommissionTerms } from "@/modules/partners/commission";
@@ -253,6 +253,36 @@ export async function getPortalDealTerms(
     ),
     revenueStartedOn: row.revenueStartedOn,
   };
+}
+
+/**
+ * Whether this partner has any share agreed: standing terms on the partnership, a share confirmed on one of its deals,
+ * or a payment already made (somebody paid before the terms were written down here). How long a share is paid for is a term too, and the portal states it only to somebody it was agreed with: a
+ * new partner read "Your share is paid for 12 months", the programme's untouched default, with no share agreed at all.
+ */
+export async function hasAgreedShare(db: DbOrTx, partnerId: string): Promise<boolean> {
+  if (!partnerId) return false;
+  const [partner] = await db
+    .select({
+      commissionKind: partners.commissionKind,
+      commissionPct: partners.commissionPct,
+      commissionFixedCentimes: partners.commissionFixedCentimes,
+      commissionFixedCurrency: partners.commissionFixedCurrency,
+    })
+    .from(partners)
+    .where(eq(partners.id, partnerId))
+    .limit(1);
+  if (!partner) return false;
+  const standing = commissionTerms(partner);
+  if (standing.kind === "fixed" || standing.pct !== null) return true;
+  const [agreed] = await db
+    .select({ id: deals.id })
+    .from(deals)
+    .where(and(eq(deals.partnerId, partnerId), isNotNull(deals.partnerPctConfirmedAt)))
+    .limit(1);
+  if (agreed) return true;
+  const [paid] = await db.select({ id: partnerPayouts.id }).from(partnerPayouts).where(eq(partnerPayouts.partnerId, partnerId)).limit(1);
+  return paid !== undefined;
 }
 
 /** One referral that became a deal, with what the partner earns on it. */

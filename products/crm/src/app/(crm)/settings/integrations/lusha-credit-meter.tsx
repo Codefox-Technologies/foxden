@@ -1,7 +1,5 @@
 import type { LushaUsage } from "@/modules/integrations/lusha/client";
 
-/** Compact Lusha credit balance + bar. Server component (pure markup) — the usage
- * is fetched on the page. Turns red when the balance runs low (≤15%). */
 export function LushaCreditMeter({ usage }: { usage: LushaUsage }) {
   const pct = usage.total > 0 ? Math.round((usage.remaining / usage.total) * 100) : 0;
   const low = pct <= 15;

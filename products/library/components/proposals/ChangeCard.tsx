@@ -7,7 +7,6 @@ import { ReviewThreads } from "./ReviewThreads";
 import styles from "./proposals.module.css";
 import { StateChip } from "@/components/StateChip";
 
-/** What a decided change says about itself. */
 function decidedWords(c: ReviewChange): string {
   if (c.decision === "rejected") return c.resolution === "page" ? "Turned down: the page's text kept" : "Turned down";
   const how = c.resolution === "edit" ? ", as edited" : "";
@@ -15,11 +14,8 @@ function decidedWords(c: ReviewChange): string {
 }
 
 /**
- * One change on the review (design §6.7): its passage before and after, words added and removed marked
- * (the history's reading view, lib/history/render.ts), and to a reviewer the way to accept or turn it down.
- * A change that conflicts with the page's edits since its base shows both sides instead, and needs one of
- * three decisions (./ConflictCard.tsx). A withheld or removed text says so rather than drawing nothing. Under
- * it, the change's review threads (./ReviewThreads.tsx).
+ * A change that conflicts with the page's edits since its base shows both sides and needs one of three
+ * decisions (./ConflictCard.tsx). A withheld or removed text says so rather than drawing nothing.
  */
 export function ChangeCard({
   change,
@@ -38,7 +34,6 @@ export function ChangeCard({
   canReview: boolean;
   pending: boolean;
   decide: Decide;
-  /** Its review threads: who may write in them, and where. */
   thread: { pageId: string; proposalId: string; canComment: boolean };
 }) {
   const waiting = change.decision === null;

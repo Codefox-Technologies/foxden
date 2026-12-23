@@ -1,26 +1,13 @@
 /**
- * The extractor service's loop (design §15.1); `worker.ts` is its process. Two jobs:
- *
- * - **Extraction.** It leases `library.file.extract` jobs only (the write path's events on the same
- *   queue are not its to take), at most `LIBRARY_EXTRACT_CONCURRENCY` at once (§15.4: 2 per CPU by
- *   default), queued beyond. Each job is `extractVersion`, whose reading happens in a child process
- *   with a heap ceiling and a deadline, so a hostile file costs a child, never this process.
- * - **The sweeper** (§15.3), once an hour: the trash's final removal (§7.1, lib/write/trash.ts), then
- *   blobs past the retention period, the staged files a crash left behind, transfer links and artifact
- *   frame links long expired, the job queue's old events and finished jobs (lib/ops/outbox.ts) and mirrors' old
- *   webhook delivery ids (lib/mirror/webhook.ts); and the front matter of pages indexed before 0069, for property
- *   filters (lib/search/index.ts, `indexMissingProperties`).
- * - **Mirrored spaces** (§5.7, lib/mirror/): it leases `library.mirror.run` jobs (a webhook's push, a
- *   mirror just set up) beside its file jobs, and polls every mirror's remote every 30 s for anything
- *   without webhooks. Runs go through one scheduler (`lib/mirror/scheduler.ts`), one at a time per
- *   mirror. A run writes pages and versions like an import, so it belongs with the other writer here
- *   rather than in a process of its own.
- * - **Hybrid search's vectors** (0052, lib/search/embed.ts): every few seconds, one pass embeds the next pages whose
- *   latest version has none (only the sections that changed reach the model), which is also the backfill when an admin
- *   switches it on. One pass at a time, never holding up extraction; after a refusal (a key, a limit, an outage) it
- *   waits a minute. Nothing runs without pgvector or an embedding model.
- *
- * SIGTERM drains: no new job is leased, and the ones running finish before the process exits.
+ * The extractor service's loop.
+ * - Extraction: leases `library.file.extract` jobs only, at most `LIBRARY_EXTRACT_CONCURRENCY` at once.
+ * Each is read in a child process, so a hostile file costs a child, never this process.
+ * - The sweeper, once an hour: the trash's final removal first, then blobs past retention, staged files a
+ * crash left, expired links and old jobs.
+ * - Mirrored spaces: `library.mirror.run` jobs and a poll every 30 s, one run at a time per mirror.
+ * - Hybrid search's vectors: one pass at a time, only the sections that changed; after a refusal it waits
+ * a minute.
+ * SIGTERM drains: no new job is leased, and the ones running finish first.
  */
 import { createJobWorker, type JobWorker } from "@codefox/shared/jobs/worker.ts";
 import { deleteExpiredFrameTokens } from "@/lib/artifacts/frame-token";
@@ -55,7 +42,6 @@ export interface ExtractorOptions {
   /** How often a hybrid search pass runs (default 5 s), and after a refusal (default a minute). */
   embedEveryMs?: number;
   embedBackoffMs?: number;
-  /** The embedder (tests); the box's own by default. */
   embedder?: LibraryEmbedder;
 }
 

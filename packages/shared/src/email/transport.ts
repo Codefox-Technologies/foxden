@@ -1,30 +1,15 @@
 /**
- * Email transport seam. One entry point — sendMail() — behind which the
- * configured backend (EMAIL_BACKEND) does the work:
- *
- * - `smtp`:   nodemailer over SMTP_URL. Outcome `accepted` — the next hop
- *             returned 250; we claim relay acceptance, never delivery
- *             (spec §7 honesty).
- * - `resend`: Resend API. Outcome `delivered_pending` — delivery/bounce
- *             events arrive later via webhook (Plan 4), so no audit event
- *             is fabricated at send time.
- * - `none`:   tests/dev. Outcome `suppressed`; the message lands in the
- *             in-memory `sentMailbox` for assertions.
- *
- * This package holds the switch and the seams. The SMTP driver arrives as
- * `smtpFactory` (nodemailer in Corsac and Pampas), so no consumer has to
- * alias a mail library into the shared symlink (AGENTS.md "optional peer
- * deps resolve to the CONSUMER's copy"). Resend needs no library: when no
- * `resendFactory` is given, `resendFetchClient` (./resend.ts, one `fetch`)
- * is the driver. Env reads stay in the product — `config` is a getter it
- * supplies.
- *
- * Whatever the backend, a message is finished first (`finishMail`,
- * ./envelope.ts): a subject on one line, a text part, and the headers that
- * say a machine sent it.
+ * `sendMail()` over the backend `EMAIL_BACKEND` names.
+ * - `smtp`: `accepted` means the next hop returned 250. Never claim delivery.
+ * - `resend`: `delivered_pending`; delivery and bounces arrive later by webhook, so record no audit event at send
+ * time.
+ * - `none`: `suppressed`; the message lands in `sentMailbox`.
+ * nodemailer arrives as `smtpFactory`, so no mail library is needed in this package.
+ * A message's `idempotencyKey` reaches Resend only: over SMTP a retry after a lost 250 may repeat.
+ * `SendResult.messageId` is what a later report is matched by.
  */
 
-import { finishMail } from "./envelope.ts";
+import { defaultReplyTo, finishMail } from "./envelope.ts";
 import { mailConfigured, mailOutcome, type MailOutcome } from "./outcome.ts";
 import { resendFetchClient } from "./resend.ts";
 
@@ -35,6 +20,8 @@ export interface MailMessage {
   subject: string;
   html: string;
   text: string;
+  /** A sender-generated SMTP Message-ID to correlate inbound replies. */
+  messageId?: string;
   /** A validated bare addr-spec (never a display name) — callers validate before setting. */
   replyTo?: string;
   emailType: string;
@@ -44,17 +31,23 @@ export interface MailMessage {
   byPerson?: boolean;
   attachments?: { filename: string; content: Buffer }[];
   /**
-   * Jsonb-safe attachment refs for enqueued messages: the `email.send`
-   * handler resolves each fileKey via getObject into `attachments` before
-   * sendMail. The transport itself only ever reads `attachments`.
+   * Jsonb-safe refs for enqueued messages: the `email.send` handler must resolve each fileKey into `attachments`
+   * first. The transport reads only `attachments`.
    */
   attachmentKeys?: { filename: string; fileKey: string }[];
+  /** The caller's retry key: Resend drops a second send with the same key for 24 hours. Never sent over SMTP. */
+  idempotencyKey?: string;
 }
 
 export interface SendResult {
   outcome: "accepted" | "delivered_pending" | "suppressed";
   /** smtp only: host of the relay that returned 250 (recorded in the audit event). */
   relay?: string;
+  /**
+   * The provider's id for the message, when it gave one: Resend's email id (`email_id` in its reports), or
+   * nodemailer's Message-ID. Absent for `none`.
+   */
+  messageId?: string;
 }
 
 export interface MailBackendConfig {
@@ -69,6 +62,8 @@ export interface SmtpMailOptions {
   subject: string;
   html: string;
   text: string;
+  /** A sender-generated SMTP Message-ID to correlate inbound replies. */
+  messageId?: string;
   replyTo?: string;
   headers?: Record<string, string>;
   attachments?: { filename: string; content: Buffer }[];
@@ -81,18 +76,10 @@ export interface SmtpTransportLike {
 export type SmtpFactory = (smtpUrl: string) => SmtpTransportLike;
 
 /**
- * Resend-only: correlation tags echoed back by delivery/bounce webhooks
- * (/api/hooks/email recovers our ids from them). nanoid ids and our
- * snake_case emailTypes are already tag-safe `[A-Za-z0-9_-]`.
- *
- * `to` is widened to `string | string[]`: Resend's API accepts a bare
- * address or an array of addresses — never a single comma-joined string
- * (that would be parsed as one malformed address). A caller that fans out
- * builds MailMessage.to as a comma-joined string (so nodemailer's
- * address-list parsing "just works" for smtp) and sets `resendFanOut`,
- * which splits it back apart below.
+ * Correlation tags, echoed back by the webhooks, must be `[A-Za-z0-9_-]`. Resend takes one address or an array,
+ * never a comma-joined string, which it would parse as one malformed address: set `resendFanOut` to split one.
  */
-export interface ResendMailOptions extends Omit<SmtpMailOptions, "to" | "replyTo"> {
+export interface ResendMailOptions extends Omit<SmtpMailOptions, "to" | "replyTo" | "messageId"> {
   to: string | string[];
   /** Resend's wire field; a product's default factory maps it onto the SDK's camelCase `replyTo`. */
   reply_to?: string[];
@@ -103,7 +90,8 @@ export interface ResendMailOptions extends Omit<SmtpMailOptions, "to" | "replyTo
 
 export interface ResendClientLike {
   emails: {
-    send(payload: ResendMailOptions): Promise<{
+    /** `options` is the SDK's own second argument: the retry key travels there, never in the mail. */
+    send(payload: ResendMailOptions, options?: { idempotencyKey?: string }): Promise<{
       data: { id: string } | null;
       error: { message: string } | null;
     }>;
@@ -115,8 +103,8 @@ export type ResendFactory = (apiKey: string) => ResendClientLike;
 export interface MailTransportOptions<M extends MailMessage> {
   /** The product's env getter — this package never reads `process.env`. */
   config: () => MailBackendConfig;
-  /** The product's From, derived from its own env (EMAIL_FROM, ORG_NAME, BASE_URL). */
-  fromAddress: () => string;
+  /** The product's From. It is handed the message, for a product whose From differs from one to the next. */
+  fromAddress: (msg: M) => string;
   /** Resend correlation tags for this product's ids. */
   tagsFor: (msg: M) => { name: string; value: string }[];
   smtpFactory: SmtpFactory;
@@ -127,8 +115,8 @@ export interface MailTransportOptions<M extends MailMessage> {
   /** Split a comma-joined `to` into an address array for Resend. */
   resendFanOut?: boolean;
   /**
-   * True while a `none`-backend message lands in a mailbox someone reads (a test seam such as Pampas'
-   * EMAIL_FILE_DIR). Then `configured()` is true and `deliver` counts a suppressed message as captured.
+   * True while a `none`-backend message lands in a mailbox someone reads. Then `configured()` is true and `deliver`
+   * counts a suppressed message as captured.
    */
   captured?: () => boolean;
 }
@@ -157,13 +145,14 @@ export function createMailTransport<M extends MailMessage>(
   async function sendMail(msg: M): Promise<SendResult> {
     const e = opts.config();
     const finished = finishMail(msg, { byPerson: msg.byPerson });
+    const replyTo = msg.replyTo ?? defaultReplyTo(msg.byPerson);
     const options: SmtpMailOptions = {
-      from: opts.fromAddress(),
+      from: opts.fromAddress(msg),
       to: msg.to,
       subject: finished.subject,
       html: msg.html,
       text: finished.text,
-      ...(msg.replyTo ? { replyTo: msg.replyTo } : {}),
+      ...(replyTo ? { replyTo } : {}),
       headers: finished.headers,
       attachments: msg.attachments,
     };
@@ -177,8 +166,14 @@ export function createMailTransport<M extends MailMessage>(
       case "smtp": {
         const smtpUrl = e.SMTP_URL;
         if (!smtpUrl) throw new Error("SMTP_URL required when EMAIL_BACKEND=smtp");
-        await smtpFactory(smtpUrl).sendMail(options); // resolves only on next-hop 250
-        return { outcome: "accepted", relay: new URL(smtpUrl).hostname };
+        if (msg.messageId) options.messageId = msg.messageId;
+        const info = await smtpFactory(smtpUrl).sendMail(options); // resolves only on next-hop 250
+        const messageId = (info as { messageId?: unknown } | null | undefined)?.messageId;
+        return {
+          outcome: "accepted",
+          relay: new URL(smtpUrl).hostname,
+          ...(typeof messageId === "string" && messageId ? { messageId } : {}),
+        };
       }
       case "resend": {
         const apiKey = e.RESEND_API_KEY;
@@ -188,15 +183,18 @@ export function createMailTransport<M extends MailMessage>(
             ? msg.to.split(",").map((a) => a.trim()).filter(Boolean)
             : msg.to;
         const { replyTo, ...base } = options;
-        const res = await resendFactory(apiKey).emails.send({
-          ...base,
-          to,
-          tags: opts.tagsFor(msg),
-          ...(replyTo ? { reply_to: [replyTo] } : {}),
-          ...(msg.byPerson ? { byPerson: true } : {}),
-        });
+        const res = await resendFactory(apiKey).emails.send(
+          {
+            ...base,
+            to,
+            tags: opts.tagsFor(msg),
+            ...(replyTo ? { reply_to: [replyTo] } : {}),
+            ...(msg.byPerson ? { byPerson: true } : {}),
+          },
+          ...(msg.idempotencyKey ? [{ idempotencyKey: msg.idempotencyKey }] : []),
+        );
         if (res.error) throw new Error(`resend: ${res.error.message}`);
-        return { outcome: "delivered_pending" };
+        return { outcome: "delivered_pending", ...(res.data?.id ? { messageId: res.data.id } : {}) };
       }
     }
   }

@@ -1,8 +1,6 @@
 /**
- * Reading an instant, with no client directive: `Timeline` renders on the server and reads every event's time
- * through this, and a server component may not call a function exported from a "use client" module (Next throws
- * "Attempted to call localTimeDate() from the server", found by Pampas' activity and response screens). `LocalTime`
- * re-exports it, so existing imports keep working.
+ * No client directive: a server component may not call a function exported from a "use client" module, and
+ * `Timeline` renders on the server.
  */
 
 /** Unzoned ISO date-times are treated as UTC, never as the server's local time. */

@@ -1,6 +1,4 @@
-import type { AiProviderName } from "./ai-core";
-
-export type SetupState = "ready" | "action" | "waiting";
+type SetupState = "ready" | "action" | "waiting";
 export interface SetupCheck {
   id: string;
   title: string;
@@ -14,13 +12,9 @@ export interface SetupFacts {
   database: "ready" | "missing" | "unreachable";
   capture: "ready" | "busy" | "unreachable" | "simulated";
   firstMeetingId: string | null;
-  ai: AiProviderName;
-  calendarConnected: boolean;
-  membershipUrl: string | null;
-  aiUrl: string | null;
 }
 
-/** Recomputed from the running install, never from a dismiss/complete flag. */
+/** Computed from the running install, never from a stored flag. */
 export function setupChecks(facts: SetupFacts): SetupCheck[] {
   return [
     {

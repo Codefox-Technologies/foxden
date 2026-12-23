@@ -2,7 +2,7 @@ import { Children, Fragment, isValidElement, useLayoutEffect, useRef, useSyncExt
 import { SectionDocs, sectionId } from "./documentation";
 import { HeadBand } from "@brand/react/Frame";
 import { PageHeader } from "@brand/react/feedback";
-import { Accordion, AnchorNav, type AnchorItem } from "@brand/react/Navigation";
+import { Accordion } from "@brand/react/Navigation";
 
 /** The showroom's own page furniture: a section, a captioned specimen, a forced-state matrix. */
 
@@ -14,8 +14,9 @@ const watchWide = (listener: () => void) => {
 };
 
 /** The page's contents, read from its own children: "In use", then every Section in order. */
-function contentsOf(children: ReactNode): AnchorItem[] {
-  const items: AnchorItem[] = [];
+type ContentsItem = { id: string; label: string };
+function contentsOf(children: ReactNode): ContentsItem[] {
+  const items: ContentsItem[] = [];
   Children.forEach(children, child => {
     if (!isValidElement<{ title?: string; children?: ReactNode }>(child)) return;
     if (child.type === InUse) items.push({ id: IN_USE, label: "In use" });
@@ -25,10 +26,11 @@ function contentsOf(children: ReactNode): AnchorItem[] {
   return items;
 }
 
-/** The library's AnchorNav as the page's contents: a sticky column on wide screens, a disclosure above the content on narrow ones. */
-function Contents({ items }: { items: AnchorItem[] }) {
+/** The page's contents: a sticky column on wide screens, a disclosure above the content on narrow ones. */
+function Contents({ items }: { items: ContentsItem[] }) {
   const wide = useSyncExternalStore(watchWide, () => wideQuery?.matches ?? true, () => true);
-  const nav = <AnchorNav items={items} updateHistory={false} aria-label="On this page" />;
+  // The showroom routes by hash, so a contents link scrolls instead of changing the address.
+  const nav = <nav className="sr-contents-nav" aria-label="On this page"><ol>{items.map(item => <li key={item.id}><a href={`#${item.id}`} onClick={event => { event.preventDefault(); document.getElementById(item.id)?.scrollIntoView(); }}>{item.label}</a></li>)}</ol></nav>;
   return wide
     ? <aside className="sr-contents">{nav}</aside>
     : <div className="sr-contents"><Accordion items={[{ value: "contents", title: "On this page", meta: `${items.length} sections`, content: nav }]} /></div>;

@@ -5,12 +5,6 @@ import { Field, Input, Select, Textarea } from "@/components/ui";
 import { DateField } from "@/components/fields";
 import { ModalFooter } from "@/components/modal";
 
-/**
- * Bastian's Proposals (#10): upload a file OR record a proposal. Plain
- * multipart form-post to the upload route (which redirects back to the
- * Opportunity) — no client state to keep in sync. It opens in a dialog from
- * the Quotes card, so it no longer needs a fold of its own.
- */
 export function ProposalForm({ dealId, today }: { dealId: string; today: string }) {
   const t = useTranslations("proposals");
   return (
@@ -21,15 +15,16 @@ export function ProposalForm({ dealId, today }: { dealId: string; today: string 
       </Field>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label={t("form.date")}>
-          {/* Defaulted so the common path records a real date — an untouched box
-              stored NULL and kept the proposal out of the funnel. `today` comes
-              from the server in UTC: the browser's clock can be a day off from
-              the stored dates, and from the server's own SSR pass. */}
+          {/*
+           * Defaulted so an untouched box still records a date: NULL keeps the proposal out of the funnel. `today`
+           * comes from the server in UTC: the browser's clock can be a day off.
+           */}
           <DateField name="proposalDate" defaultValue={today} />
         </Field>
-        {/* Defaulted to sent: a rep attaching a proposal has usually sent it,
-            only sent, accepted or rejected counts in Proposals Sent, and an
-            upload's status cannot be changed afterwards. */}
+        {/*
+         * Defaulted to sent: only sent, accepted or rejected counts in Proposals Sent, and an upload's status
+         * cannot be changed afterwards.
+         */}
         <Field label={t("form.status")} hint={t("form.statusHint")}>
           <Select name="status" defaultValue="sent">
             <option value="">{t("form.statusNone")}</option>

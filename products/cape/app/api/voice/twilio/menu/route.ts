@@ -9,13 +9,8 @@ import { refuseBeforePersist } from "@/lib/voice/unverified";
 export const dynamic = "force-dynamic";
 
 /**
- * The menu's `<Gather>` action (0013): a synchronous instruction request, in
- * the instructions pool, with the same order as the inbound voice URL —
- * verify, persist, ask the leased worker, render only its committed plan (the
- * queue join or the voicemail document). The caller's digit is decided on by
- * the worker from the persisted receipt; nothing here reads its meaning. A
- * refusal (a second request for the same call, OBS-24) is never answered
- * again; the number's fallback takes the call as for any other failure.
+ * The menu's `<Gather>` action. Verify, persist, then render only the worker's committed plan. A second request for the same
+ * call is never answered again; the number's fallback takes the call.
  */
 export async function POST(req: NextRequest) {
   const v = await verifyWebhook(req);

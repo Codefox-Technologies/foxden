@@ -1,17 +1,13 @@
 import { z } from "zod/v3";
+import { optionalText } from "@/modules/contacts/validation";
 import { partnerKindSchema } from "@/modules/partners/validation";
 
-/** Manual Potential-Partnership-Lead entry. Mirrors newLeadSchema: needs a name
- * and at least an email or phone so the contact can be deduped. `partnershipNature`
- * is the free-text "why they'd partner with us" captured at the lead stage. */
-const optionalText = (max: number) =>
-  z.string().max(max).optional().or(z.literal("")).transform((v) => v || undefined);
-
+/** Needs a name and at least an email or phone, so the contact can be deduped. */
 export const newPartnerLeadSchema = z
   .object({
     name: z.string().min(1).max(200),
     email: z.string().email().max(200).optional().or(z.literal("")).transform((v) => v || undefined),
-    phone: optionalText(40), // primary / mobile line — drives dedup
+    phone: optionalText(40), // the mobile line, which drives dedup
     hqPhone: optionalText(40),
     directPhone: optionalText(40),
     jobTitle: optionalText(120),
@@ -32,14 +28,12 @@ export const disqualifyPartnerLeadSchema = z.object({
   reason: z.string().optional().or(z.literal("")).transform((v) => v || undefined),
 });
 
-/** Convert a partner lead into a Partner — the terms Bastian asked for. */
 export const convertPartnerLeadSchema = z.object({
   partnerLeadId: z.string().min(1),
   name: z.string().min(1).max(200),
   kind: partnerKindSchema.optional(),
   partnershipNature: optionalText(5000),
-  // Commission percentage kept as a validated numeric string (0–100) for the
-  // numeric(5,2) column; "" → undefined.
+  // A validated numeric string (0-100) for the numeric(5,2) column; "" becomes undefined.
   commissionPct: z
     .string()
     .optional()
@@ -49,7 +43,7 @@ export const convertPartnerLeadSchema = z.object({
       (v) => v === undefined || (!Number.isNaN(Number(v)) && Number(v) >= 0 && Number(v) <= 100),
       { message: "commission_out_of_range" },
     ),
-  // How they are paid from the start (K3): a share, or a fixed amount per won deal in a currency.
+  // A share, or a fixed amount per won deal in a currency.
   commissionKind: z.enum(["share", "fixed"]).optional(),
   commissionFixedAmount: optionalText(30),
   commissionFixedCurrency: optionalText(3),

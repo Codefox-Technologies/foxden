@@ -1,13 +1,7 @@
 /**
- * An outsider's visit (design §8.4, §11.3, §16): what a password or a code has let them in to, so they are
- * not asked again on every page load. The cookie holds an opaque token, the row (`share_sessions`, 0021)
- * only its digest (`sessionDigest`, the shared session's), bound to one share, or to one room invitee
- * (0023), and expiring after `LIBRARY_SHARE_VISIT_HOURS`, whatever the browser keeps.
- *
- * The cookie is the link's alone: `Path=/r/<scope>` (a share's is `/r/_s/<token>`, an invitee's
- * `/r/<token>`), `HttpOnly`, `Secure`
- * wherever the outsider's origin is https, and `SameSite=Strict`. The proxy takes the member's session
- * cookie off every `/r/` request (lib/outside/host.ts), and nothing outside `/r/` reads this one.
+ * The row holds only the token's digest, and expires whatever the browser keeps. The cookie is the link's
+ * alone: `Path=/r/<scope>`, `HttpOnly`, `Secure` wherever the origin is https, and `SameSite=Strict`.
+ * Nothing outside `/r/` reads it.
  */
 import { newSessionToken, sessionDigest } from "@codefox/shared/auth/db-session.ts";
 import { and, eq, gt, lt, type SQL } from "drizzle-orm";
@@ -23,7 +17,6 @@ export const sharePath = (token: string) => `/r/_s/${token}`;
 /** The path a room invitee's pages live under, which is their visit cookie's scope. */
 export const roomPath = (token: string) => `/r/${token}`;
 
-/** Whose visit it is: a share's, or one invitee's in a room. */
 export type VisitScope = { kind: "share"; id: string; organisationId: string } | { kind: "room"; roomId: string; inviteeId: string; organisationId: string };
 
 const shareScope = (share: { id: string; organisationId: string }): VisitScope => ({ kind: "share", id: share.id, organisationId: share.organisationId });
@@ -61,24 +54,19 @@ export async function readVisitIn(db: DbOrTx, scope: VisitScope, token: string |
 export const readVisit = (db: DbOrTx, share: { id: string; organisationId: string }, token: string | undefined, now = new Date()): Promise<Visit | null> =>
   readVisitIn(db, shareScope(share), token, now);
 
-/**
- * What a passed step adds to the visit: the visit the cookie names, when it is this scope's and live, or
- * a new one. Answers the cookie to set (a new visit's, or the same one again), at `path`.
- */
-export async function passStepIn(db: DbOrTx, scope: VisitScope, path: string, current: string | undefined, step: { email: string } | { passwordOk: true }, now = new Date()): Promise<CookieToSet> {
+export async function passStepIn(db: DbOrTx, scope: VisitScope, path: string, current: string | undefined, step: { email: string } | { passwordOk: true }, now = new Date(), ttlMs?: number): Promise<CookieToSet> {
   const change = "email" in step ? { email: step.email } : { passwordOk: true };
   if (current && (await readVisitIn(db, scope, current, now))) {
     const [row] = await db.update(shareSessions).set(change).where(eq(shareSessions.id, sessionDigest(current))).returning({ expiresAt: shareSessions.expiresAt });
     if (row) return cookieAt(path, current, row.expiresAt);
   }
   const token = newSessionToken("lsv_");
-  const expiresAt = new Date(now.getTime() + shareSettings().visitTtlMs);
+  const expiresAt = new Date(now.getTime() + (ttlMs ?? shareSettings().visitTtlMs));
   const owner = scope.kind === "share" ? { shareId: scope.id } : { roomId: scope.roomId, inviteeId: scope.inviteeId };
   await db.insert(shareSessions).values({ id: sessionDigest(token), organisationId: scope.organisationId, ...owner, expiresAt, email: null, passwordOk: false, ...change });
   return cookieAt(path, token, expiresAt);
 }
 
-/** A passed step on a share link (its cookie at `/r/_s/<token>`). */
 export const passStep = (
   db: DbOrTx,
   share: { id: string; organisationId: string },

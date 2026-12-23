@@ -1,0 +1,68 @@
+/* What one app shows of another (react/OtherApp.tsx): a record, a press that goes there, where something came from, and
+   the line for when it cannot say. The other app's logo is the only thing that sets it apart: chassis ink, grey and
+   type, and no surface of its own, so it sits in a card, a panel or a header as any other row does. */
+@layer components {
+  .fx-app-logo { display: block; flex: none; object-fit: contain; }
+
+  /* The logo on a small paper tile, for a column of apps. 15.2% keeps the head's clear space inside the edge. */
+  .fx-app-tile { display: inline-flex; flex: none; box-sizing: border-box; inline-size: 20px; block-size: 20px; overflow: hidden; border: 1px solid var(--fx-line); border-radius: 6px; background: var(--fx-surface); vertical-align: middle; }
+  .fx-app-tile > img { display: block; box-sizing: border-box; inline-size: 100%; block-size: 100%; padding: 15.2%; object-fit: contain; }
+  .fx-app-tile[data-bare] { border: 0; }
+  .fx-app-tile[data-bare] > img { padding: 0; }
+
+  /* On a filled button the logo sits on paper, so no head sinks into a fill of its own hue. */
+  .fx-btn-primary > .fx-app-logo { box-sizing: content-box; margin-block: -2px; padding: 2px; border-radius: var(--fx-radius-sm, 4px); background: var(--fx-surface); }
+
+  .fx-app-record { position: relative; display: flex; align-items: flex-start; gap: var(--fx-space-3); min-width: 0; color: var(--fx-ink); font-family: var(--fx-font-body, inherit); font-size: var(--fx-text-ui); line-height: 1.4; }
+  .fx-app-record > .fx-app-logo { margin-block-start: 1px; }
+  .fx-app-record-copy { display: grid; flex: 1; min-width: 0; gap: 1px; }
+  .fx-app-record-name { justify-self: start; min-width: 0; max-width: 100%; color: inherit; font-weight: 500; text-decoration: none; overflow-wrap: anywhere; }
+  /* The whole row is the link: a finger needs no aim. What else can be pressed on it stands above. */
+  a.fx-app-record-name::after { content: ""; position: absolute; inset: 0; border-radius: var(--fx-radius-sm, 4px); }
+  .fx-app-record :is(a, button, summary):not(.fx-app-record-name) { position: relative; z-index: 1; }
+  .fx-app-record:has(> .fx-app-record-copy > a.fx-app-record-name:hover) .fx-app-record-name { text-decoration: underline; text-underline-offset: 0.2em; }
+  a.fx-app-record-name:focus-visible { outline: none; }
+  a.fx-app-record-name:focus-visible::after { outline: var(--fx-focus-width, 2px) solid var(--fx-focus); outline-offset: var(--fx-focus-offset, 2px); }
+  .fx-app-record-go { display: inline-block; inline-size: 14px; block-size: 14px; margin-inline-start: 2px; color: var(--fx-muted); vertical-align: -2px; }
+  .fx-app-record-go:dir(rtl) { transform: scaleX(-1); }
+  .fx-app-record-detail { min-width: 0; color: var(--fx-muted); font-size: var(--fx-text-sm); overflow-wrap: anywhere; }
+  .fx-app-record-place + span::before { content: "\00b7"; margin-inline: 0.4em; }
+  .fx-app-record-end { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--fx-space-2); max-width: 50%; }
+
+  /* One line, for a header or a side panel. It wraps between its parts when there is no room. */
+  .fx-app-record[data-size="sm"] { align-items: center; gap: var(--fx-space-2); font-size: var(--fx-text-sm); }
+  .fx-app-record[data-size="sm"] > .fx-app-logo { margin: 0; }
+  .fx-app-record[data-size="sm"] > .fx-app-record-copy { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: baseline; gap: 0 var(--fx-space-2); }
+
+  .fx-from-app { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; color: var(--fx-muted); font-size: var(--fx-text-xs); line-height: 1.4; vertical-align: middle; }
+  .fx-from-app > a { min-width: 0; color: inherit; text-decoration: underline; text-decoration-color: var(--fx-line); text-underline-offset: 0.2em; }
+  .fx-from-app > a:hover { color: var(--fx-ink); text-decoration-color: currentColor; }
+  .fx-from-app > a:focus-visible { outline: var(--fx-focus-width, 2px) solid var(--fx-focus); outline-offset: 2px; border-radius: var(--fx-radius-sm, 4px); }
+
+  .fx-app-note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); margin: 0; color: var(--fx-muted); font-size: var(--fx-text-sm); line-height: 1.4; }
+  .fx-app-note > span { flex: 0 1 auto; min-width: 0; }
+  .fx-app-note[data-state="asking"] > .fx-app-logo { animation: fx-app-asking 1.4s var(--fx-ease) infinite alternate; }
+  @keyframes fx-app-asking { to { opacity: 0.45; } }
+
+  .fx-apps-joined { display: inline-flex; align-items: center; }
+  .fx-apps-joined-line { inline-size: 16px; block-size: 0; border-block-start: 2px dashed var(--fx-line-strong, var(--fx-line)); }
+  .fx-apps-joined[data-joined] > .fx-apps-joined-line { border-block-start-style: solid; border-color: var(--fx-muted); }
+  [data-just-joined] .fx-apps-joined-line { border-color: var(--fx-success); transform-origin: 0 50%; animation: fx-apps-join 0.5s var(--fx-ease) 0.2s both; }
+  [data-just-joined] .fx-apps-joined-line:dir(rtl) { transform-origin: 100% 50%; }
+  @keyframes fx-apps-join { from { transform: scaleX(0); } }
+
+  /* The moment something is made in another app (react/made-in-app.tsx): its logo arrives, then the check lands on it. */
+  .fx-made-in { position: relative; flex: none; inline-size: 28px; block-size: 28px; margin-inline-end: 2px; animation: fx-made-in 0.42s var(--fx-ease) both; }
+  .fx-made-in-check { position: absolute; inset-inline-end: -4px; inset-block-end: -4px; display: grid; place-items: center; inline-size: 15px; block-size: 15px; border-radius: 50%; background: var(--fx-surface); box-shadow: inset 0 0 0 1px var(--fx-success); color: var(--fx-success); animation: fx-made-in-check 0.26s var(--fx-ease) 0.3s both; }
+  @keyframes fx-made-in { from { opacity: 0; transform: translateX(-14px) rotate(-8deg); } 60% { opacity: 1; transform: translateX(2px) rotate(3deg); } }
+  @keyframes fx-made-in-check { from { opacity: 0; transform: scale(0.4); } }
+
+  @media (pointer: coarse) {
+    .fx-app-record { min-block-size: 44px; }
+    .fx-app-record[data-size="sm"] { min-block-size: 36px; }
+    .fx-from-app > a { padding-block: 6px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .fx-app-note[data-state="asking"] > .fx-app-logo, .fx-made-in, .fx-made-in-check, [data-just-joined] .fx-apps-joined-line { animation: none; }
+  }
+}

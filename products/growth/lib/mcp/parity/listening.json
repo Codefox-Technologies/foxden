@@ -1,0 +1,82 @@
+{
+  "action:app/(app)/inbox/actions.ts#recordManualAnswerAction": {
+    "exempt": "human",
+    "why": "The person who answered outside the inbox signs their own proof. A tool cannot attest to a person's reply."
+  },
+  "action:app/(app)/listening/source-actions.ts#followAction": "update_listening_source",
+  "action:app/(app)/listening/source-actions.ts#stopFollowingAction": "update_listening_source",
+  "action:app/(app)/inbox/actions.ts#addInboxNoteAction": "add_inbox_note",
+  "action:app/(app)/inbox/actions.ts#assignInboxItemAction": "assign_inbox_item",
+  "action:app/(app)/inbox/actions.ts#forgetAuthorAction": "forget_author",
+  "action:app/(app)/inbox/actions.ts#moveToInboxAction": "move_to_inbox",
+  "action:app/(app)/inbox/actions.ts#readItemAgainAction": "read_item_again",
+  "action:app/(app)/inbox/actions.ts#setInboxStatusAction": "set_inbox_item_status",
+  "action:app/(app)/inbox/actions.ts#setMentionMoodAction": "set_mention_mood",
+  "action:app/(app)/inbox/actions.ts#setOwnChannelReadingAction": "set_own_channel_reading",
+  "action:app/(app)/inbox/fennec-actions.ts#makeLeadAction": "make_lead_from_item",
+  "action:app/(app)/inbox/fennec-actions.ts#noteOnContactAction": "note_item_on_contact",
+  "action:app/(app)/inbox/fennec-actions.ts#reasonFromItemAction": "add_prospect_reason",
+  "action:app/(app)/inbox/fennec-actions.ts#searchFennecContactsAction": "list_contacts",
+  "action:app/(app)/inbox/reply-actions.ts#deleteReplyAction": "delete_reply",
+  "action:app/(app)/inbox/reply-actions.ts#releaseReplyAction": {
+    "exempt": "human",
+    "why": "A person lets an answer an assistant asked for go, on the item: the hold's whole promise, as with a campaign or a post. A tool asks (send_reply); it never releases."
+  },
+  "action:app/(app)/inbox/reply-actions.ts#replyToItemAction": "send_reply",
+  "action:app/(app)/inbox/reply-actions.ts#resolveReplyAction": "resolve_reply",
+  "action:app/(app)/inbox/reply-actions.ts#sendBackReplyAction": {
+    "exempt": "human",
+    "why": "A person sends an asked-for answer back with a reason, on the item, as with a campaign or a post; the asker reads it in get_inbox_item."
+  },
+  "action:app/(app)/inbox/reply-actions.ts#sendDraftReplyAction": "send_reply",
+  "action:app/(app)/inbox/reply-actions.ts#takeBackReplyAction": "take_back_reply",
+  "action:app/(app)/inbox/studio-actions.ts#markQuoteAction": {
+    "exempt": "human",
+    "why": "A person marks a mention to quote it in a studio draft, with a link: their judgement that its author may be quoted, never an assistant's."
+  },
+  "action:app/(app)/inbox/studio-actions.ts#saveIdeaAction": "save_item_as_idea",
+  "action:app/(app)/inbox/studio-actions.ts#sendSuggestedReplyAction": "send_reply",
+  "action:app/(app)/inbox/studio-actions.ts#suggestReplyAction": "suggest_reply",
+  "action:app/(app)/inbox/support-actions.ts#handToSupportAction": "hand_to_support",
+  "action:app/(app)/listening/source-actions.ts#addFeedAction": "add_listening_feed",
+  "action:app/(app)/listening/source-actions.ts#addProviderAction": {
+    "exempt": "human",
+    "why": "It mints a data provider's door secret and shows it once; list_listening_sources says which providers are plugged in, and a person adds one on Sources."
+  },
+  "action:app/(app)/listening/source-actions.ts#readSourceNowAction": "read_listening_source_now",
+  "action:app/(app)/listening/source-actions.ts#removeFeedAction": "remove_listening_feed",
+  "action:app/(app)/listening/source-actions.ts#removeProviderAction": "remove_listening_provider",
+  "action:app/(app)/listening/source-actions.ts#saveSourceKeyAction": {
+    "exempt": "human",
+    "why": "Only a person enters or removes a service credential on Sources. list_listening_sources returns setup guidance without secrets."
+  },
+  "action:app/(app)/listening/source-actions.ts#saveRedditAppAction": {
+    "exempt": "human",
+    "why": "It hands over Reddit's app secret and ticks Reddit's approval; list_listening_sources says what is set, and a person sets it on Sources."
+  },
+  "action:app/(app)/listening/source-actions.ts#setMastodonServersAction": "update_listening_source",
+  "action:app/(app)/listening/source-actions.ts#setSourceOnAction": "update_listening_source",
+  "action:app/(app)/listening/watch-actions.ts#createWatchItemAction": "create_watch_item",
+  "action:app/(app)/listening/watch-actions.ts#setWatchStateAction": "update_watch_item",
+  "action:app/(app)/listening/watch-actions.ts#updateWatchItemAction": "update_watch_item",
+  "action:app/(app)/listening/try-actions.ts#tryWordsAction": "test_watch_terms",
+  "action:app/(app)/settings/listening/actions.ts#removeForgottenAuthorAction": "remove_forgotten_author",
+  "action:app/(app)/settings/listening/actions.ts#saveListeningSettingsAction": "update_listening_settings",
+  "page:/inbox": [
+    "list_inbox",
+    "get_inbox_item",
+    "list_mentions"
+  ],
+  "page:/listening": [
+    "list_watch_items",
+    "get_watch_item",
+    "create_watch_item",
+    "list_listening_sources"
+  ],
+  "page:/settings/listening": "get_listening_settings",
+  "route:GET /inbox/export": "list_mentions",
+  "route:POST /api/listening/in/[provider]": {
+    "exempt": "machine",
+    "why": "A data provider's signed door: the provider posts batches of mentions to it, signed with its secret."
+  }
+}

@@ -4,20 +4,7 @@ import { displayCallerNumber } from "@/lib/calls/display";
 import { waitingForAnAgentSql } from "@/lib/engine/assign";
 import { assignmentDeadline } from "@/lib/engine/assign-rules";
 
-/**
- * The lead's Waiting strip (plan 04 Phase 1): one row per caller waiting in a queue right now — every live call with a
- * waiting visit, in the order agents are offered them (priority, then the age the visit keeps). Read-only, from the
- * facts the engine decides on:
- *
- *  - `waitingSince`: the age the visit keeps (`COALESCE(ordering_at, entered_at)`), so a caller sent back to the queue
- *    shows their whole wait; `maxWaitAt`: when max wait sends them to voicemail;
- *  - `state`: `waiting` — in the room, nobody joining, no transfer: it can be assigned or taken; `connecting` — an agent
- *    accepted and is joining (`connectingTo`); `joining` — the caller is not confirmed in the room yet, or is in a
- *    transfer;
- *  - `assignment`: the lead's open assignment, with whom it is for and when it lapses (`deadline`).
- *
- * Leads see every client (no per-lead scope yet, `lib/lead/scope.ts` is M4's seam).
- */
+/** `waitingSince` is the age the visit keeps, so a caller sent back to the queue shows their whole wait. */
 export interface WaitingCaller {
   visitId: string; interactionId: string; clientName: string; lineLabel: string | null; callerNumber: string | null;
   waitingSince: string; maxWaitAt: string; priority: number;

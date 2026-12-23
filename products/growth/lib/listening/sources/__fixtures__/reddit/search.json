@@ -1,0 +1,105 @@
+{
+  "source": "docs https://www.reddit.com/dev/api#GET_search read 2026-12-04 (a Listing of t3 links, newest first; the posts and people are made up)",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://oauth.reddit.com/search?q=Larkmoor&sort=new&type=link&limit=100&raw_json=1",
+        "headerIncludes": {
+          "authorization": "Bearer made-up-token-0123456789abcdef",
+          "user-agent": " (by /u/larkmoor_supply)"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "kind": "Listing",
+          "data": {
+            "after": null,
+            "children": [
+              {
+                "kind": "t3",
+                "data": {
+                  "name": "t3_abc1",
+                  "id": "abc1",
+                  "title": "Larkmoor racking for a small unit?",
+                  "selftext": "Has anyone fitted Larkmoor bay racking in a 400 sq ft unit? Lead times?",
+                  "author": "shelf_fan",
+                  "author_fullname": "t2_user1",
+                  "permalink": "/r/warehousing/comments/abc1/post_1/",
+                  "url": "https://www.reddit.com/r/warehousing/comments/abc1/post_1/",
+                  "is_self": true,
+                  "subreddit_name_prefixed": "r/warehousing",
+                  "created_utc": 1796395200,
+                  "score": 11,
+                  "num_comments": 1,
+                  "removed_by_category": null
+                }
+              },
+              {
+                "kind": "t3",
+                "data": {
+                  "name": "t3_abc2",
+                  "id": "abc2",
+                  "title": "Larkmoor vs RackRight",
+                  "selftext": "Comparing the two for our warehouse.",
+                  "author": "[deleted]",
+                  "author_fullname": null,
+                  "permalink": "/r/warehousing/comments/abc2/post_2/",
+                  "url": "https://www.reddit.com/r/warehousing/comments/abc2/post_2/",
+                  "is_self": true,
+                  "subreddit_name_prefixed": "r/warehousing",
+                  "created_utc": 1796394000,
+                  "score": 12,
+                  "num_comments": 2,
+                  "removed_by_category": null
+                }
+              },
+              {
+                "kind": "t3",
+                "data": {
+                  "name": "t3_abc3",
+                  "id": "abc3",
+                  "title": "Larkmoor install photos",
+                  "selftext": "[removed]",
+                  "author": "forklift_frank",
+                  "author_fullname": "t2_user3",
+                  "permalink": "/r/warehousing/comments/abc3/post_3/",
+                  "url": "https://www.reddit.com/r/warehousing/comments/abc3/post_3/",
+                  "is_self": true,
+                  "subreddit_name_prefixed": "r/warehousing",
+                  "created_utc": 1796392800,
+                  "score": 13,
+                  "num_comments": 3,
+                  "removed_by_category": "moderator"
+                }
+              },
+              {
+                "kind": "t3",
+                "data": {
+                  "name": "t3_abc4",
+                  "id": "abc4",
+                  "title": "Northbay recall",
+                  "selftext": "Nothing about the company here.",
+                  "author": "quiet_one",
+                  "author_fullname": "t2_user4",
+                  "permalink": "/r/warehousing/comments/abc4/post_4/",
+                  "url": "https://www.reddit.com/r/warehousing/comments/abc4/post_4/",
+                  "is_self": true,
+                  "subreddit_name_prefixed": "r/warehousing",
+                  "created_utc": 1796391600,
+                  "score": 14,
+                  "num_comments": 4,
+                  "removed_by_category": null
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

@@ -7,10 +7,7 @@ import type { PipelineByStage } from "@/modules/reporting/service";
 import { EmptyState } from "@brand/react/feedback";
 import { Aside, Legend, Panel, ValueBars } from "../viz";
 
-/**
- * One pipeline's open value by stage, against what it is worth after each
- * stage's probability. `pipelineName` is null on an instance with no pipeline.
- */
+/** `pipelineName` is null on an instance with no pipeline. */
 export async function PipelineByStagePanel({
   pipeline,
   pipelineName,
@@ -18,19 +15,13 @@ export async function PipelineByStagePanel({
 }: {
   pipeline: PipelineByStage;
   pipelineName: string | null;
-  /** Which clock it reads, as a chip: now. */
   clock?: ReactNode;
 }) {
   const t = await getTranslations("dashboardPage");
-  // A stage with nothing open contributes no currency row, so `stages` can be
-  // full while the bars are empty: a pipeline whose deals are all won/lost, or a
-  // freshly stood-up instance, painted the heading and the legend over blank
-  // space. One flag drives both halves, so they can never both render —
-  // counted rather than summed, since a stage whose open deals carry no value
-  // yet has an empty `values` too and is still open.
+  // `stages` can be full while the bars are empty. One flag drives both halves, counted rather than summed:
+  // a stage whose open deals carry no value is still open.
   const anyOpen = pipeline.stages.some((s) => s.openCount > 0);
-  // The currency to print a zero in. Null on a pipeline whose open deals have no
-  // value at all — better a dash than "$0.00" on a workspace that bills in ZAR.
+  // Null on a pipeline whose open deals have no value: a dash rather than a zero in the wrong currency.
   const pipelineCurrency = pipeline.totalOpen[0]?.currency ?? null;
   return (
     <Panel
@@ -48,17 +39,14 @@ export async function PipelineByStagePanel({
           <Legend items={[{ tone: "rest", label: t("openValue") }, { tone: "focus", label: t("weightedValue") }]} />
         </div>
       ) : null}
-      {/* One row per stage per currency: a bar that mixed ZAR and USD would
-          be a length nobody could read. The grey bar is the open value, the
-          accent inside it what it is worth after the stage's probability — the
-          gap between them is the answer to "how much of that do we believe". */}
+      {/*
+       * One row per stage per currency. The grey bar is the open value, the accent inside it the value after the
+       * stage's probability.
+       */}
       <ValueBars
         rows={pipeline.stages.flatMap((stage) => {
-          // An empty stage has no currency row at all, so it used to vanish
-          // from the chart — a funnel missing a step reads as a funnel that
-          // hasn't got one. Draw it at zero, and only while the pipeline has
-          // something open somewhere; otherwise the card falls through to
-          // the empty state below rather than to a row of blank rails.
+          // An empty stage has no currency row, so it is drawn at zero, and only while the pipeline has something
+          // open somewhere.
           if (stage.values.length === 0)
             return anyOpen
               ? [

@@ -1,5 +1,5 @@
 /**
- * The shapes Settings → AI and the calls screens read (plan 05 A1). Types only — browser-safe.
+ * The shapes Settings → Recording and AI and the calls screens read (plan 05 A1). Types only — browser-safe.
  *
  *   GET  /api/admin/ai-policy            → AiPolicyView
  *   PUT  /api/admin/ai-policy  AiPolicyPut → AiPolicyView | 409 { code: "backups_not_safe" | "transcription_unavailable" | "redact_off_unconfirmed"
@@ -12,7 +12,7 @@
  *   GET  /api/calls, /api/calls/:id      → each call gains `ai: CallAiView | null` (null: no recording segment yet)
  *   GET/PATCH /api/admin/numbers, /api/admin/queue → each number and the queue gain `aiEnabled: boolean`
  *
- * All of Cape's AI runs through the Codefox Admin AI gateway (product owner): Admin chooses the models,
+ * All of Cape's AI runs through the Foxden Admin AI gateway (product owner): Admin chooses the models,
  * holds the keys, prices each request and sets Cape's limits. Cape's own settings are only what it does with calls —
  * whether to transcribe, redact and summarise. What Admin decides is shown here read-only, with a link to Admin. While
  * Admin isn't connected, AI is off (`lib/ai/mode.ts`).
@@ -24,7 +24,7 @@ import type { RecordingCapture } from "@/lib/recording/capture";
 export type ReachProblem = "not_connected" | "gateway_unreachable" | "gateway_refused" | "gateway_outdated" | "gateway_has_no_key"
   | "gateway_not_routed" | "gateway_app_disabled" | "gateway_limit_reached";
 
-/** Whether Cape can transcribe (or summarise) right now, through Codefox Admin. */
+/** Whether Cape can transcribe (or summarise) right now, through Foxden Admin. */
 export interface RouteReach {
   ok: boolean;
   problem: ReachProblem | null;
@@ -34,19 +34,19 @@ export interface RouteReach {
   detail: string;
 }
 
-/** Transcripts or summaries as Cape runs them: through Codefox Admin, or not at all. */
+/** Transcripts or summaries as Cape runs them: through Foxden Admin, or not at all. */
 export interface AiServiceView {
   /** The model it is made with now (what Admin routes Cape's tier to); null when nobody has said. */
   model: string | null;
-  /** Which way it runs: through Codefox Admin, or neither. */
+  /** Which way it runs: through Foxden Admin, or neither. */
   via: "admin" | null;
   reach: RouteReach;
 }
 
-/** Codefox Admin's AI gateway as Cape last heard it (null when Cape isn't connected to it, and has no AI). */
+/** Foxden Admin's AI gateway as Cape last heard it (null when Cape isn't connected to it, and has no AI). */
 export interface AiGatewayView {
   origin: string;
-  /** Admin → Usage, where Cape's models, limits and spend are set. */
+  /** Admin → AI, where Cape's models, limits and spend are set. */
   usageUrl: string;
   reached: boolean;
   /** Why it did not answer, in words; null when it did. */
@@ -68,7 +68,7 @@ export interface AiPolicyView {
   gateway: AiGatewayView | null;
   /** A5's backup coupling: AI can be switched on only while recordings are backed up, or provider deletion is off. */
   gate: { canEnable: boolean; backups: { tone: "on" | "warn" | "danger" | "off"; word: string; why: string }; providerDeletion: "on" | "off"; why: string | null };
-  /** 0079: what the line records — AI can only transcribe a call that was recorded (Settings → Recording). */
+  /** 0079: what the line records — AI can only transcribe a call that was recorded (Settings → Recording and AI). */
   recording: RecordingCapture;
 }
 

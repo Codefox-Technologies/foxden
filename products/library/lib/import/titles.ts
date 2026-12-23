@@ -1,21 +1,9 @@
 /**
- * How the folder importers title what they bring (`git.ts` for a repository's folder, `client-plan.ts`
- * for client material), as Notion's import does:
- *
- * - **A doc** is titled by its frontmatter `title`, then its first H1, then its file name made readable
- *   (`offers-pricing.md` is "Offers pricing").
- * - **Two docs in one folder that would read alike** (a run of newsletters, each with the frontmatter
- *   title "Codefox Sales Newsletter") take their file names made readable instead, so siblings differ.
- * - **A folder** is its name made readable (`pdf` is "PDF", `summit-promotions-audit-2026-09-23` is
- *   "Summit promotions audit 2026-09-23").
- * - **A doc whose first block is an H1 saying its page's title drops that H1**, so the page does not
- *   say its title twice. Only that exact line goes, from each version that opens with it: a version
- *   whose H1 said something else keeps it. What went is the page's title, which an export carries
- *   beside every version (`page.json`, `lib/export/archive.ts`) and an archive import puts back.
- *
- * A file page keeps its file's name (two renderings of one document, `call-flow.pdf` and
- * `call-flow.docx`, must not share a title links resolve by). A mirrored space (`lib/mirror`) keeps
- * every title as its file has it, and every body as git has it: it is a mirror.
+ * How the folder importers title what they bring: a doc by its frontmatter `title`, then its first H1,
+ * then its file name made readable; two docs in one folder that would read alike take their file names
+ * instead. A doc's opening H1 is dropped only when it says exactly the page's title. A file page keeps its
+ * file's name, since two renderings of one document must not share a title links resolve by. A mirrored
+ * space keeps every title and body as git has it.
  */
 import path from "node:path";
 import type { Token } from "markdown-it";
@@ -30,9 +18,8 @@ const ACRONYMS = new Map(
 ).set("prds", "PRDs");
 
 /**
- * A file or folder name as words: separators become spaces, an ISO date stays whole, a name in
- * capitals is lowered first (`RUN-NOTES` is "Run notes"), known acronyms are capitals, a word that
- * already has a capital keeps it, and the first word starts with one.
+ * An ISO date stays whole, a name in capitals is lowered first (`RUN-NOTES` is "Run notes"), known
+ * acronyms are capitals, and a word that already has a capital keeps it.
  */
 export function humanise(name: string): string {
   const raw = name.trim();
@@ -67,7 +54,7 @@ function inlineText(inline: Token | undefined): string {
 }
 
 /** The `title:` of a doc's frontmatter, unquoted; null without one (or with a block scalar). */
-export function frontmatterTitle(markdown: string): string | null {
+function frontmatterTitle(markdown: string): string | null {
   const fm = /^---[ \t]*\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/.exec(markdown);
   const line = fm && /^title:[ \t]*(.*?)[ \t]*$/m.exec(fm[1]!);
   if (!line) return null;
@@ -80,7 +67,7 @@ export function frontmatterTitle(markdown: string): string | null {
 }
 
 /** The text of a doc's first H1 (`# Title` or a setext `Title\n===`), wherever it is; null without one. */
-export function firstHeading(markdown: string): string | null {
+function firstHeading(markdown: string): string | null {
   const tokens = markdownIt.parse(markdown, {});
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i]!;
@@ -89,10 +76,8 @@ export function firstHeading(markdown: string): string | null {
   return null;
 }
 
-/** A doc's title from its file's name alone, made readable. */
 export const fileTitle = (rel: string): string => humanise(path.basename(rel).replace(/\.(md|markdown)$/i, "")).slice(0, MAX_TITLE);
 
-/** A doc's title: its frontmatter `title`, then its first H1, then its file name made readable. */
 export function importedDocTitle(markdown: string, rel: string): string {
   const named = frontmatterTitle(markdown) ?? firstHeading(markdown);
   return named ? named.slice(0, MAX_TITLE) : fileTitle(rel);
@@ -109,8 +94,8 @@ export function sharedTitles(docs: Iterable<{ id: string; folder: string; title:
 }
 
 /**
- * The doc without its opening H1 when that H1 says `title`, with the blank lines after it; anything
- * else comes back unchanged. Frontmatter stays where it is: the first block is the one after it.
+ * With the blank lines after it; anything else comes back unchanged. The first block is the one after the
+ * frontmatter.
  */
 export function dropTitleHeading(markdown: string, title: string): string {
   const tokens = markdownIt.parse(markdown, {});

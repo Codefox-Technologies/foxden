@@ -6,11 +6,9 @@ import { OFF_LADDER_KEYS, STAGE_KEY } from "@/modules/leads/stage-roles";
 import { leadStages } from "@/modules/settings/option-lists";
 import { getSettings } from "@/modules/settings/registry";
 
-/** Where a person stands in Fennec: the record whose page to open, in this instance's words. */
-export interface Standing {
+interface Standing {
   kind: "deal" | "lead" | "contact";
   id: string;
-  /** This instance's word for the kind ("Opportunity", "Lead", or what an admin renamed them to). */
   label: string;
   /** The deal's pipeline stage or the lead's stage, by its label; null for a contact. */
   stage: string | null;
@@ -20,9 +18,8 @@ export interface Standing {
 }
 
 /**
- * Bastian: an inbound call names the caller and opens the page to read before answering. Their open
- * opportunity first, else their newest lead that was not converted (a working one before a parked or disqualified
- * one), else the contact alone. Read by Cape's signed lookup and by `find_contact_by_phone`.
+ * Their open opportunity first, else their newest lead that was not converted (a working one before a
+ * parked or disqualified one), else the contact alone.
  */
 export async function standingOf(db: DbOrTx, contactId: string): Promise<Standing> {
   const { leadNoun, opportunityNoun } = await getSettings(db);

@@ -18,25 +18,9 @@ import { withAiPrincipal } from "./playground-limits";
 import { enhanceBlocker } from "./enhance-readiness";
 
 /**
- * In-process background queue for meeting enhancement.
- *
- * Enhancement is minutes of model calls; as an inline HTTP request it died with
- * every deploy roll, tied the result to an open tab, and gave the user a long
- * blind spinner. Here the route (or the meeting-done webhook) enqueues, the
- * worker runs one job at a time (each job already makes two concurrent model
- * calls), and every state change is
- * persisted on the meeting (`Meeting.enhancement`) and published, so open
- * clients watch queued → running → notes-appear live.
- *
- * Crash/deploy safety comes from the persisted state, not process memory: boot
- * recovery (instrumentation.ts) re-enqueues every meeting stuck in
- * queued/running. Failures keep a user-facing error on the meeting; a retry is
- * one attempt, in-process — a failed-after-retry job waits for a human click.
- *
- * Not the suite's shared outbox (`@codefox/shared/jobs/outbox.ts`), on
- * purpose: the meeting row is the queue (the latest request for a meeting is
- * the one that runs), there is no backoff to share, and Arctic's store is raw
- * postgres.js rather than Drizzle.
+ * One job at a time. The state lives on the meeting (`Meeting.enhancement`), so a restart picks it up; a job
+ * that fails after its one retry waits for a person. Not the suite's shared outbox, on purpose: the meeting
+ * row is the queue, and the latest request is the one that runs.
  */
 
 interface QueueState {
@@ -45,8 +29,7 @@ interface QueueState {
   retried: Set<string>;
 }
 
-// globalThis so dev hot-reload and route-bundle duplication share one queue
-// (same pattern as lib/live.ts / lib/db.ts's mem store).
+// globalThis, so hot reload and duplicated route bundles share one queue.
 const globalForEnhance = globalThis as unknown as { __enhanceQueue?: QueueState };
 function q(): QueueState {
   return (globalForEnhance.__enhanceQueue ??= { pending: [], running: null, retried: new Set() });
@@ -66,34 +49,26 @@ function publishMeeting(m: Meeting): void {
 
 export interface EnhanceRequest {
   /**
-   * A note template id the caller has checked (`isNoteTemplateId`). Saved on
-   * the meeting with the queued stamp, so the retry, a restart and the next
-   * meeting in the series all see it.
+   * Already checked by the caller (`isNoteTemplateId`). Saved with the queued stamp, so the retry, a restart and
+   * the next meeting in the series see it.
    */
   templateId?: string;
-  /**
-   * Rewrite the notes only and keep the summary: what picking a template on a
-   * written-up meeting runs. Ignored while there is no summary to keep.
-   */
+  /** Keeps the summary. Ignored while there is none. */
   notesOnly?: boolean;
 }
 
-/**
- * Queue a meeting for enhancement. Idempotent per meeting; skips quietly when
- * there's nothing to enhance (no/trivial transcript). Returns the meeting as
- * persisted (with `enhancement` set) or null when skipped/unknown.
- */
+/** Idempotent per meeting. Null when skipped or unknown. */
 export async function enqueueEnhance(meetingId: string, req: EnhanceRequest = {}): Promise<Meeting | null> {
   const m = await getMeetingById(meetingId);
   if (!m) return null;
-  // Callers say `NOTHING_TO_ENHANCE` for a null (lib/enhance-readiness.ts).
+  // Callers say `NOTHING_TO_ENHANCE` for a null.
   if (enhanceBlocker(m.transcript)) return null;
 
   const state = q();
-  // A job already waiting keeps the template it was queued with.
+  // A waiting job keeps the template it was queued with.
   if (state.running === meetingId || state.pending.includes(meetingId)) return m;
 
-  state.retried.delete(meetingId); // a fresh request earns a fresh retry budget
+  state.retried.delete(meetingId);
   const next: Meeting = {
     ...m,
     ...(req.templateId ? { templateId: req.templateId } : {}),
@@ -123,22 +98,19 @@ async function pump(): Promise<void> {
 async function runJob(meetingId: string): Promise<void> {
   const m = await getMeetingById(meetingId);
   if (!m) return;
-  // Read from the persisted stamp, so the retry and a restart run the job that
-  // was queued; with no summary left to keep it is a full run.
+  // From the persisted stamp, so the retry and a restart run the job that was queued. With no summary to keep it
+  // is a full run.
   const notesOnly = m.enhancement?.scope === "notes" && !!m.summary;
   const running: Meeting = { ...m, enhancement: stamp("running", undefined, notesOnly ? "notes" : undefined) };
   await upsertMeeting(running);
   publishMeeting(running);
 
   try {
-    // The meeting's own pick, else the one its owner used earlier in the series.
+    // Else the one its owner used earlier in the series.
     const inherited = m.templateId ? undefined : await seriesTemplateId(m);
     const template = noteTemplate(m.templateId ?? inherited);
-    // The org's names and terms: in the prompt, and as a spelling pass over
-    // what comes back, so a mishearing the model copied still comes out right.
-    // Extended per meeting (lib/meeting-terms.ts): the people on THIS meeting
-    // and the org's own name, derived at read time, never stored. A failed org
-    // read costs the org's name only, never the job.
+    // Used in the prompt and as a spelling pass over the reply. The names on this meeting are derived here, never
+    // stored. A failed org read costs only the org's name.
     const glossary = meetingTerms(
       {
         title: m.title,
@@ -150,11 +122,8 @@ async function runJob(meetingId: string): Promise<void> {
       },
       await glossaryEntries(m.orgId),
     );
-    // Speakers first, so the notes name people the way the page will (one
-    // small fast-tier call ahead of the notes). Best-effort auto-attribution, same
-    // contract as the old inline route: a resolver failure never blocks the
-    // notes; log carries the id only. A notes-only run skips it: the names it
-    // would seed were merged by the run that wrote the summary.
+    // Speakers first, so the notes name people as the page will. A failure never blocks the notes; log the id
+    // only. A notes-only run skips it: those names were already merged.
     let seeded: Record<string, string> = {};
     if (!notesOnly) {
       try {
@@ -171,7 +140,7 @@ async function runJob(meetingId: string): Promise<void> {
       m.chatMessages,
       { ...seeded, ...(m.speakerNames ?? {}) },
     ] as const;
-    // Charged to the meeting's workspace on the playground (lib/playground-limits.ts).
+    // Charged to the meeting's workspace on the playground.
     const written: { enhancedNotes: string; summary?: MeetingSummary } = await withAiPrincipal(m.orgId, async () =>
       notesOnly
         ? { enhancedNotes: await enhanceNotes(...input, template, glossary) }
@@ -184,8 +153,8 @@ async function runJob(meetingId: string): Promise<void> {
           ...(written.summary ? { summary: applyGlossaryToSummary(written.summary, glossary) } : {}),
         }
       : written;
-    // Re-read before writing: the job ran for minutes and rawNotes/title may
-    // have changed. Merge order: seeded first, existing user edits win.
+    // Read again: the job ran for minutes, and the title or raw notes may have changed. User edits win over seeded
+    // names.
     const fresh = (await getMeetingById(meetingId)) ?? m;
     const existingNames = fresh.speakerNames ?? {};
     const mergedNames =
@@ -194,33 +163,27 @@ async function runJob(meetingId: string): Promise<void> {
     const done: Meeting = {
       ...fresh,
       enhancedNotes: result.enhancedNotes,
-      // A notes-only run leaves the summary, and the ticks on it, as they are;
-      // a full run keeps the ticks and removals of the one it replaces.
+      // A notes-only run leaves the summary and its ticks; a full run carries the ticks and removals over.
       ...(result.summary ? { summary: mergeSummary(fresh.summary, result.summary) } : {}),
       ...(mergedNames ? { speakerNames: mergedNames } : {}),
-      // Recorded, so the page shows what the notes were written in.
       ...(inherited ? { templateId: inherited } : {}),
     };
     delete done.enhancement;
     await upsertMeeting(done);
     publishMeeting(done);
-    // First notes settle the end of the meeting (a re-enhance changes nothing).
+    // First notes settle the end of the meeting; writing them again changes nothing.
     if (firstNotes) await announceMeetingEnded(meetingId);
-    // And its owner's bell hears the notes are ready, once, at the same moment.
     if (firstNotes) await notifyNotesReady(done);
-    // The glossary learns from the transcript now it is final: once per meeting
-    // (the scan ledger says no to a re-enhance), never in this job's failure path.
+    // Once per meeting (the scan ledger refuses a second), and never in this job's failure path.
     void import("./glossary-scan")
       .then(({ enqueueGlossaryScan }) => enqueueGlossaryScan(meetingId))
       .catch((e) => console.warn(`[glossary] could not queue a scan: ${e instanceof Error ? e.message : e}`));
-    // The CRM gets the summary; a notes-only run did not change it.
+    // The CRM gets the summary, which a notes-only run did not change.
     if (notesOnly) return;
     const { notifyCrm } = await import("./crm-notify");
     await notifyCrm(done);
-    // Opt-in recap emails (lib/recap-email.ts). Not awaited and outside this
-    // job's failure path: a mail problem must never mark the notes as failed
-    // or hold the queue. Once-per-person is the recap ledger's job, so a
-    // re-enhance calling this again sends nothing new.
+    // Not awaited: a mail problem must never mark the notes as failed or hold the queue. The recap ledger keeps it
+    // to once per person.
     void import("./recap-email")
       .then(({ sendMeetingRecaps }) => sendMeetingRecaps(done))
       .catch((e) =>
@@ -230,21 +193,17 @@ async function runJob(meetingId: string): Promise<void> {
     const message = err instanceof Error ? err.message : "Enhancement failed";
     console.error(`[enhance] job failed for meeting ${meetingId}: ${message}`);
     const state = q();
-    // An Admin refusal (AI switched off, a limit) answers the same on a retry.
+    // An Admin refusal answers the same on a retry.
     if (!adminRefusal(message) && !state.retried.has(meetingId)) {
       state.retried.add(meetingId);
-      state.pending.push(meetingId); // one in-process retry, back of the queue
+      state.pending.push(meetingId); // One retry, at the back of the queue.
       return;
     }
     const fresh = (await getMeetingById(meetingId)) ?? m;
-    // Codefox Admin refusing (Arctic switched off, a limit reached, no key or
-    // route for Arctic's tier) is changed in Admin → Usage, so the page links
-    // there; any other failure is a retry.
+    // An Admin refusal is changed in Admin's AI page, so the page links there.
     const usage = adminRefusal(message) ? adminUsageUrl(process.env) : null;
     const failed: Meeting = {
       ...fresh,
-      // The gateway's words for the failure (see lib/ai-error-messages.ts),
-      // with the shared AiError's kind where the error carries one.
       enhancement: {
         ...stamp("failed", friendlyAiError(message, { kind: aiErrorKindOf(err) })),
         ...(usage ? { adminUsageUrl: usage } : {}),
@@ -252,18 +211,14 @@ async function runJob(meetingId: string): Promise<void> {
     };
     await upsertMeeting(failed);
     publishMeeting(failed);
-    // Failed for good: the meeting still ended, with no notes to read.
+    // The meeting still ended, with no notes to read.
     if (!failed.enhancedNotes) await announceMeetingEnded(meetingId);
   }
 }
 
 /**
- * The template a meeting with no pick of its own is written in: the newest
- * earlier meeting in its series (`seriesKey`) that the same owner wrote up
- * with one. Per owner: a colleague's meeting of the same name is their choice,
- * not this owner's. The owner's own listing, as `priorMeetings` reads it, so
- * meeting-history.ts stays as it is. Best effort: a failed read means the
- * standard notes, never a failed job.
+ * From the newest earlier meeting in the series by the same owner: a colleague's meeting of the same name is
+ * their choice. A failed read means the standard notes, never a failed job.
  */
 async function seriesTemplateId(m: Meeting): Promise<string | undefined> {
   const key = seriesKey(m);
@@ -271,7 +226,6 @@ async function seriesTemplateId(m: Meeting): Promise<string | undefined> {
   if (!key || !m.orgId || !owner) return undefined;
   const started = Date.parse(m.startedAt);
   try {
-    // Newest first, so the first match is the latest choice.
     const prior = (await listMeetings(m.orgId, owner)).find(
       (p) =>
         p.id !== m.id &&
@@ -287,10 +241,7 @@ async function seriesTemplateId(m: Meeting): Promise<string | undefined> {
   }
 }
 
-/**
- * Boot recovery: re-enqueue every meeting a previous process left queued or
- * running. Called once from instrumentation.ts on server start.
- */
+/** Called once at server start. */
 export async function recoverPendingEnhancements(): Promise<void> {
   try {
     const ids = await listPendingEnhancementIds();

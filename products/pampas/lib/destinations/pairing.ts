@@ -9,28 +9,18 @@ import { newId } from "@/lib/ids";
 import { assertOutboundUrl, OutboundBlockedError } from "./outbound";
 
 /**
- * Instance-level pairing with a sibling product (spec §14): Fennec's
- * WEBSITE_WEBHOOK_SECRET is shared INTO the pairing. The secret lands
- * secretbox-encrypted, is never returned by a read path other than the
- * deliverer decrypting it, and mutations require a fresh password
- * step-up (ruling 14) from an account that has a password; one signed in
- * through Codefox Admin has none, and its session is the step-up
- * (`stepUpSatisfied`).
- *
- * A server can pair itself: with FENNEC_ORIGIN and FENNEC_WEBSITE_SECRET in
- * its env (the `pampas->fennec` link, which `foxden init` and `foxden link
- * set` write into both products), that is the pairing. It wins over a row
- * kept here, because the installer writes both ends together, while a row
- * may hold a secret Fennec no longer has.
+ * The secret is stored encrypted and never returned by a read path other than the deliverer.
+ * A pairing in the env wins over a row kept here, because the installer writes both ends together, while a row may
+ * hold a secret Fennec no longer has.
  */
 
 /** Fennec refuses to boot with a shorter secret — mirror its env floor here. */
-export const PAIRING_SECRET_MIN_LENGTH = 16;
+const PAIRING_SECRET_MIN_LENGTH = 16;
 
 export type PairingActor = StepUpActor;
 
 /** The pairing in force, and where it came from: an Owner in Settings (a row here), or this server's env. */
-export type ActivePairing = Pairing & { source: "settings" | "server" };
+type ActivePairing = Pairing & { source: "settings" | "server" };
 
 type PairingEnv = Pick<Env, "FENNEC_ORIGIN" | "FENNEC_WEBSITE_SECRET">;
 

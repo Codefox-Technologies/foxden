@@ -1,0 +1,312 @@
+{
+  "source": "docs https://docs.upload-post.com/api/error-codes, /api/upload-photo, /api/comments, /api/changelog, /api/get-linkedin-pages, /resources/common-errors read 2026-12-21",
+  "cases": [
+    {
+      "network": "x",
+      "via": "upload_post",
+      "response": {
+        "status": 200,
+        "body": {
+          "success": true,
+          "request_id": "req_1",
+          "results": {
+            "x": {
+              "success": false,
+              "error": "The platform rejected the post as a duplicate",
+              "error_code": "content_duplicate"
+            }
+          }
+        }
+      },
+      "kind": "refused",
+      "reason": "service.duplicate"
+    },
+    {
+      "network": "linkedin",
+      "via": "upload_post",
+      "response": {
+        "status": 401,
+        "body": {
+          "error": "LinkedIn rejected the connection's token.",
+          "error_code": "linkedin_reauth_required"
+        }
+      },
+      "kind": "auth",
+      "reason": "service.reconnect"
+    },
+    {
+      "network": "facebook",
+      "via": "upload_post",
+      "response": {
+        "status": 401,
+        "body": {
+          "error": "Facebook token no longer valid",
+          "error_code": "facebook_reconnect_required"
+        }
+      },
+      "kind": "auth",
+      "reason": "service.reconnect"
+    },
+    {
+      "network": "facebook",
+      "via": "upload_post",
+      "response": {
+        "status": 401,
+        "body": {
+          "error": "Facebook needs signing in again",
+          "error_code": "facebook_reauth_required"
+        }
+      },
+      "kind": "auth",
+      "reason": "service.reconnect"
+    },
+    {
+      "network": "threads",
+      "via": "upload_post",
+      "response": {
+        "status": 403,
+        "body": {
+          "error": "Threads needs reconnecting",
+          "error_code": "threads_reconnect_required"
+        }
+      },
+      "kind": "auth",
+      "reason": "service.reconnect"
+    },
+    {
+      "network": "x",
+      "via": "upload_post",
+      "response": {
+        "status": 401,
+        "body": {
+          "error": "The token expired or was revoked",
+          "error_code": "account_reauth_required"
+        }
+      },
+      "kind": "auth",
+      "reason": "service.reconnect"
+    },
+    {
+      "network": "facebook",
+      "via": "upload_post",
+      "response": {
+        "status": 403,
+        "body": {
+          "error": "Facebook permission denied",
+          "error_code": "facebook_permission_denied"
+        }
+      },
+      "kind": "forbidden",
+      "reason": "service.permission"
+    },
+    {
+      "network": "linkedin",
+      "via": "upload_post",
+      "response": {
+        "status": 200,
+        "body": {
+          "success": true,
+          "request_id": "req_1",
+          "results": {
+            "linkedin": {
+              "success": false,
+              "error": "The connection lacks a permission the post needs",
+              "error_code": "account_permission_denied"
+            }
+          }
+        }
+      },
+      "reason": "service.permission"
+    },
+    {
+      "network": "x",
+      "via": "upload_post",
+      "response": {
+        "status": 200,
+        "body": {
+          "success": true,
+          "request_id": "req_1",
+          "results": {
+            "x": {
+              "success": false,
+              "error": "The account needs a check",
+              "error_code": "account_checkpoint_required"
+            }
+          }
+        }
+      },
+      "reason": "service.checkpoint"
+    },
+    {
+      "network": "x",
+      "via": "upload_post",
+      "response": {
+        "status": 200,
+        "body": {
+          "success": true,
+          "request_id": "req_1",
+          "results": {
+            "x": {
+              "success": false,
+              "error": "The account is restricted",
+              "error_code": "account_restricted"
+            }
+          }
+        }
+      },
+      "reason": "service.restricted"
+    },
+    {
+      "network": "x",
+      "via": "upload_post",
+      "response": {
+        "status": 200,
+        "body": {
+          "success": true,
+          "request_id": "req_1",
+          "results": {
+            "x": {
+              "success": false,
+              "error": "The account's email is not confirmed",
+              "error_code": "unconfirmed_email"
+            }
+          }
+        }
+      },
+      "reason": "service.unconfirmed"
+    },
+    {
+      "network": "x",
+      "via": "upload_post",
+      "response": {
+        "status": 200,
+        "body": {
+          "success": true,
+          "request_id": "req_1",
+          "results": {
+            "x": {
+              "success": false,
+              "error": "The daily budget for X is reached",
+              "error_code": "x_daily_budget_reached"
+            }
+          }
+        }
+      },
+      "reason": "upload_post.daily_cap"
+    },
+    {
+      "network": "x",
+      "via": "upload_post",
+      "response": {
+        "status": 200,
+        "body": {
+          "success": true,
+          "request_id": "req_1",
+          "results": {
+            "x": {
+              "success": false,
+              "error": "X's daily write limit is reached",
+              "error_code": "x_daily_write_limit"
+            }
+          }
+        }
+      },
+      "reason": "upload_post.daily_cap"
+    },
+    {
+      "network": "x",
+      "via": "upload_post",
+      "response": {
+        "status": 200,
+        "body": {
+          "success": true,
+          "request_id": "req_1",
+          "results": {
+            "x": {
+              "success": false,
+              "error": "The channel's daily limit is reached",
+              "error_code": "youtube_channel_daily_limit"
+            }
+          }
+        }
+      },
+      "reason": "upload_post.daily_cap"
+    },
+    {
+      "network": "x",
+      "via": "upload_post",
+      "response": {
+        "status": 200,
+        "body": {
+          "success": true,
+          "request_id": "req_1",
+          "results": {
+            "x": {
+              "success": false,
+              "error": "Links are not allowed on this plan",
+              "error_code": "x_links_not_allowed"
+            }
+          }
+        }
+      },
+      "reason": "upload_post.x_links"
+    },
+    {
+      "network": "x",
+      "via": "upload_post",
+      "response": {
+        "status": 200,
+        "body": {
+          "success": true,
+          "request_id": "req_1",
+          "results": {
+            "x": {
+              "success": false,
+              "error": "The media is over its limits",
+              "error_code": "MEDIA_LIMITS"
+            }
+          }
+        }
+      },
+      "reason": "service.media_limits"
+    },
+    {
+      "network": "google_business",
+      "detail": "Upload-Post says: A photo is required to upload to the Google Business media gallery",
+      "code": "MEDIA_REQUIRED",
+      "reason": "google_business.photo_required"
+    },
+    {
+      "network": "x",
+      "via": "upload_post",
+      "response": {
+        "status": 429,
+        "body": {
+          "error": "Too many scheduled posts",
+          "error_code": "SCHEDULED_POSTS_LIMIT"
+        }
+      },
+      "kind": "rate_limited",
+      "reason": "upload_post.scheduled_cap"
+    },
+    {
+      "network": "x",
+      "via": "upload_post",
+      "response": {
+        "status": 200,
+        "body": {
+          "success": true,
+          "request_id": "req_1",
+          "results": {
+            "x": {
+              "success": false,
+              "error": "Something went wrong",
+              "error_code": "platform_error"
+            }
+          }
+        }
+      },
+      "reason": null
+    }
+  ]
+}

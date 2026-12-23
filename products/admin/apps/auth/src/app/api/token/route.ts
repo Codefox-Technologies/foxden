@@ -5,26 +5,12 @@ import { TOKEN_RATE_LIMIT, TOKEN_RATE_WINDOW_MS, tokenRequestSchema } from "@/mo
 import { boundedJson } from "@codefox/shared/http/body";
 
 /**
- * `POST /api/token` — the server-to-server half of the flow. A registered app
- * exchanges an authorization code (with its PKCE verifier) for a single,
- * audience-bound, ≤120-second assertion.
- *
- * The engine is `redeemCode`; this route is transport: parse, rate-limit per
- * client, map the result to a status. **Error bodies carry a code and nothing
- * else** — no email, no identity id, no echo of the input — so a refusal cannot
- * become a place to put an address into a log.
+ * Exchanges an authorization code (with its PKCE verifier) for one audience-bound assertion of at most 120
+ * seconds. **Error bodies carry a code and nothing else**: no email, no identity id, no echo of the input.
  */
 export const dynamic = "force-dynamic";
 
-/**
- * Per-`client_id` rate limit, in-process.
- *
- * The estate runs one container per stack, so an in-memory bucket is the whole
- * limiter — it does not need to survive a restart (a restart resets the window
- * to empty, which is strictly safer) and there is no second replica to share it
- * with. A distributed limiter here would be new infrastructure bought for a
- * property a single process already has.
- */
+/** Per `client_id`, in-process: Admin runs as one container, and a restart only empties the window. */
 const buckets = new Map<string, { count: number; resetAt: number }>();
 
 function rateLimited(clientId: string, now: number): boolean {
@@ -59,27 +45,17 @@ export async function POST(request: Request) {
     codeVerifier: parsed.data.code_verifier,
     clientId: parsed.data.client_id,
     audience: parsed.data.audience,
+    redirectUri: parsed.data.redirect_uri,
   });
 
   if (!result.ok) {
     return NextResponse.json({ error: result.code }, { status: 400 });
   }
 
-  // `no-store`: an assertion is single-use and short-lived, and a cached token
-  // response is a token lying in a proxy.
-  //
-  // The same JWT under three keys, deliberately. `assertion` is the frozen
-  // contract's name and what `@codefox/shared/assertions` reads today, so it
-  // stays and nothing in the estate has to move at once. `id_token` and
-  // `token_type` are what a conformant OIDC client looks for — and the payload
-  // has always been an ID token in everything but its label: `iss`, `aud`,
-  // `sub`, `exp`, identity claims, signed with the published keyring. Emitting
-  // both is what lets a product swap a hand-written client leg for a library
-  // in its own PR rather than in a flag-day across five products.
-  //
-  // There is no `access_token`. Nothing in the estate accepts one — no
-  // userinfo, no resource server on this issuer — and returning a token no
-  // endpoint honours would invite a client to send it somewhere.
+  // `no-store`: a cached token response is a token lying in a proxy.
+  // The same JWT under two names on purpose: `assertion` is what `@codefox/shared/assertions` reads, `id_token`
+  // and `token_type` are what a standard OIDC client looks for. There is no `access_token`, because no endpoint
+  // accepts one.
   return NextResponse.json(
     {
       assertion: result.assertion,

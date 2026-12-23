@@ -5,17 +5,14 @@ import type { Database } from "@/lib/db/client";
 import type * as SuiteAuth from "@/lib/mcp/suite-auth";
 
 /**
- * The `codefox` gateway's per-call token, for integration tests that drive `/api/mcp` end to end.
- *
- * `/api/mcp` accepts nothing else, and a real token needs Admin's signing keys and JWKS. So a test
- * mints a JWS-shaped bearer naming the user here, and swaps in a verifier that reads it back, with:
+ * The gateway's per-call token, for tests that drive `/api/suite/tools` end to end. A real token needs Admin's
+ * signing keys, so a test mints a JWS-shaped bearer naming the user and swaps in a verifier that reads it back, with:
  *
  *   vi.mock("@/lib/mcp/suite-auth", async (importOriginal) =>
  *     (await import("./helpers/gateway")).withTestGateway(await importOriginal()));
  *
- * Everything after the signature check is the real code: the lookup by `app_user_id` only, the active-user
- * refusal, the actor and its audit `keyRef`, and the access feed's decision in `requireGatewayActor`. The
- * signature, lifetime and replay checks are the shared verifier's, tested in `packages/shared`.
+ * Everything after the signature check is the real code. The signature, lifetime and replay checks are tested
+ * in `packages/shared`.
  */
 export function gatewayToken(userId: string): string {
   const claims = Buffer.from(JSON.stringify({ app_user_id: userId })).toString("base64url");
@@ -40,8 +37,8 @@ export function withTestGateway(real: typeof SuiteAuth): typeof SuiteAuth {
 }
 
 /**
- * Whether a gateway call for this user would resolve right now, through the real module (never the mock: this
- * file is what the mock imports, so it reaches the module with `importActual`).
+ * Whether a gateway call for this user would resolve now, through the real module: the mock imports this file, so it
+ * uses `importActual`.
  */
 export async function gatewayActor(db: Database, userId: string): Promise<KeyActor | null> {
   const real = await vi.importActual<typeof SuiteAuth>("@/lib/mcp/suite-auth");

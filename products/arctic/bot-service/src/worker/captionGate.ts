@@ -1,18 +1,8 @@
 /**
- * One transcript from two sources, with Meet's live captions first.
- *
- * Speech to text and the participant-audio lane keep running exactly as before;
- * their finished lines come here instead of straight to the app. A line whose
- * time is mostly covered by caption lines is dropped (Google's words stand, and
- * nothing is said twice); a line the captions did not cover goes out unchanged,
- * so a stretch where captions were off, late or unreadable still has a
- * transcript. Caption lines go out flagged `source: "meet_captions"` once they
- * settle.
- *
- * The decision waits `holdMs` after a line's audio ended, because Meet draws a
- * caption a second or two after it is spoken and a line that is still being
- * written has not been settled. `flush` (end of call) decides everything left.
- * Pure but for the injected clock and sink.
+ * One transcript from two sources, Meet's captions first. A speech-to-text line mostly covered by captions is
+ * dropped, so nothing is said twice; one they did not cover goes out unchanged.
+ * The decision waits `holdMs`, because Meet draws a caption a second or two after the words. `flush` decides
+ * everything left at the end of the call.
  */
 
 import type { TranscriptSegment } from "../types.js";
@@ -25,11 +15,8 @@ export interface GateStats {
 }
 
 export interface TranscriptGate {
-  /** Take a finished speech-to-text (or lane) line. */
   pushStt(seg: TranscriptSegment): Promise<void>;
-  /** Settle caption lines and decide the held lines that are due. */
   tick(): Promise<void>;
-  /** Decide everything left, for the end of the call. */
   flush(): Promise<void>;
   stats(): GateStats;
 }
@@ -37,19 +24,18 @@ export interface TranscriptGate {
 export interface GateOptions {
   log: CaptionLog;
   emit: (seg: TranscriptSegment) => Promise<void>;
-  /** Wall-clock ms when audio capture began; segment times are seconds from it. */
+  /** Wall-clock ms; segment times are seconds from it. */
   captureStartMs: number;
-  /** A speech-to-text line with no measured end is estimated at one chunk. */
+  /** For a line with no measured end. */
   segmentSeconds: number;
-  /** How long after a line's audio ended before it is decided. */
   holdMs?: number;
-  /** A held line is dropped when captions cover at least this share of its span. */
+  /** Captions covering at least this share of a line's span drop it. */
   coverFraction?: number;
   now?: () => number;
 }
 
-export const GATE_HOLD_MS = 6000;
-export const GATE_COVER_FRACTION = 0.5;
+const GATE_HOLD_MS = 6000;
+const GATE_COVER_FRACTION = 0.5;
 
 interface Held {
   seg: TranscriptSegment;
@@ -109,7 +95,7 @@ export function createTranscriptGate(opts: GateOptions): TranscriptGate {
   };
 }
 
-/** Tick the gate until the signal fires. Never throws. */
+/** Never throws. */
 export async function runGateTicker(
   gate: Pick<TranscriptGate, "tick">,
   signal: AbortSignal,

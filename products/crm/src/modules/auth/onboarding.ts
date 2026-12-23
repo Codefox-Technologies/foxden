@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, sql } from "drizzle-orm";
 import { firstSignIn } from "@codefox/shared/auth/first-owner.ts";
 import { assertPasswordPolicy, hashPassword } from "@codefox/shared/auth/password.ts";
 import { hashToken, sha256Hex } from "@/common/crypto";
@@ -12,54 +12,39 @@ import { createSession, hasActiveAdmin, insertProvisionedUser, type SessionMeta,
 import { signInDoor, signInDoors } from "./sign-in-doors";
 
 /**
- * Getting into an instance whose only door is the password (FNC-508, the
- * smoke test). With no Google, Microsoft or Codefox Admin sign-in, the
- * first owner had no account until a first SSO sign-in that could never
- * happen, and an invitation was claimed only by such a sign-in, so nobody
- * could be added either. Two links close it, the standard self-hosted shape:
- *
- *  - the **setup link** (`/setup/<token>`), printed once by the migrate
- *    one-shot (`scripts/setup-link.mjs`): the first owner, SEED_OWNER_EMAIL,
- *    chooses a name and a password and becomes the admin, through
- *    `firstSignIn`'s lock and rule, the one every first admin passes;
- *  - the **invitation link** (`/invite/<token>`), handed to the inviter in
- *    Settings → People: the invitee chooses a name and a password and gets
- *    the role (and the sees-team flag) the invitation carries.
- *
- * Both work only while the password is the way in (`passwordIsTheDoor`).
- * With any provider configured, the setup link is refused and an invitation
- * is claimed by signing in through the provider, exactly as before, and in
- * admin mode (`PEOPLE_MANAGED_BY=admin`) Codefox Admin owns invitations.
- *
- * A token is checked inside the write that consumes it, so a refusal never
- * says which of wrong, expired or used it was.
+ * For an instance whose only door is the password. The setup link (`/setup/<token>`, printed by
+ * `scripts/setup-link.mjs`) makes SEED_OWNER_EMAIL the admin through `firstSignIn`'s lock and rule; the
+ * invitation link (`/invite/<token>`) gives an invitee the role it carries. Both work only while
+ * `passwordIsTheDoor`: with any provider configured, or with Admin managing people, they are refused. A
+ * token is checked inside the write that consumes it, and a refusal never says whether it was wrong,
+ * expired or used.
  */
 
-/** True when no sign-in provider is drawn, so the password is the only door, and Fennec manages its own people. */
+/** No sign-in provider is drawn, and Fennec manages its own people. */
 export function passwordIsTheDoor(): boolean {
   return signInDoor(signInDoors()) === "none" && !features.peopleFromAdmin();
 }
 
-/** A token as the links carry it (32 random bytes, base64url); anything else is refused before it is hashed. */
+/** 32 random bytes, base64url; anything else is refused before it is hashed. */
 const TOKEN_SHAPE = /^[A-Za-z0-9_-]{32,128}$/;
 
 export type OnboardingResult = { ok: true; token: string; user: SessionUser } | { ok: false };
 
 const REFUSED: OnboardingResult = { ok: false };
 
-/** The name a person types, trimmed and capped; blank is refused by the caller. */
+/** Blank is refused by the caller. */
 function cleanName(name: string): string {
   return name.trim().replace(/\s+/g, " ").slice(0, 120);
 }
 
-/** The owner's address, while a setup link may be used at all. */
+/** Null when no setup link may be used at all. */
 function setupOwner(): string | null {
   return passwordIsTheDoor() ? (env().SEED_OWNER_EMAIL ?? null) : null;
 }
 
 /**
- * Whether a setup link would work now, for its page (which reads, never
- * consumes). Null when it would not, else the address it sets up.
+ * For its page, which reads and never consumes. Null when the link would not work, else the address it
+ * sets up.
  */
 export async function setupLinkOwner(db: DbOrTx, token: string): Promise<string | null> {
   const owner = setupOwner();
@@ -74,16 +59,10 @@ export async function setupLinkOwner(db: DbOrTx, token: string): Promise<string 
 }
 
 /**
- * Redeem a setup link: SEED_OWNER_EMAIL becomes the admin with this name and
- * password, signed in, and every setup link is gone.
- *
- * Under `firstSignIn` (the membership lock, then "no active admin"), the same
- * rule and lock as the owner's first SSO sign-in and break-glass, so two of
- * them at once make one admin. Refused when the token is not live, when the
- * instance has an admin, and when any account holds the address already (an
- * agent's, a disabled one, a member's): this link creates the owner, it never
- * takes over a row. Throws the password policy's own message for a short or
- * long password, which the form shows.
+ * Under `firstSignIn` (the membership lock, then "no active admin"), the same as the owner's first SSO
+ * sign-in, so two at once make one admin. Refused when the token is not live, when the instance has an
+ * admin, and when any account holds the address already: this link creates the owner, it never takes over
+ * a row. Throws the password policy's own message, which the form shows.
  */
 export async function completeSetup(
   db: DbOrTx,
@@ -112,7 +91,7 @@ export async function completeSetup(
         .returning({ tokenHash: setupTokens.tokenHash });
       if (!burnt) return REFUSED;
       await tx.delete(setupTokens);
-      // An invitation somebody left for the owner's address is spent by the account, as at an SSO first sign-in.
+      // An invitation left for the owner's address is spent by the account, as at an SSO first sign-in.
       await claimInviteForEmail(tx, owner);
       const user = await insertProvisionedUser(tx, {
         email: owner,
@@ -128,24 +107,20 @@ export async function completeSetup(
     },
   });
   if (first.kind === "first_admin") return first.user;
-  // An admin exists: whatever links are left can never be used, so none is kept.
+  // An admin exists, so whatever links are left can never be used.
   if (first.kind === "ordinary") await db.delete(setupTokens);
   return REFUSED;
 }
 
-/** The address an invitation link is for, while it would work; null otherwise. For its page, which never consumes it. */
+/** Null when it would not work. For its page, which never consumes it. */
 export async function inviteLinkEmail(db: DbOrTx, token: string): Promise<string | null> {
   if (!passwordIsTheDoor() || !TOKEN_SHAPE.test(token)) return null;
   return (await invites.findLive(db, token))?.email ?? null;
 }
 
 /**
- * Accept an invitation with a name and a password: a new account at the
- * invited address, with the role and sees-team flag the invitation carries,
- * signed in. The invitation is marked used in the same UPDATE that finds it,
- * so it works once; an address that has an account by now (any kind, an
- * agent's included) is refused and the invitation is spent with it, since it
- * can no longer apply to anybody.
+ * The invitation is marked used in the same UPDATE that finds it, so it works once. An address that has an
+ * account by now (any kind, an agent's included) is refused, and the invitation is spent with it.
  */
 export async function acceptInviteWithPassword(
   db: DbOrTx,
@@ -183,17 +158,10 @@ export async function acceptInviteWithPassword(
 }
 
 /**
- * Invite a colleague by email (Settings, People's Invite form and the `invite_member` MCP tool), an admin's act the
- * caller has already checked. Refused while Codefox Admin manages the people (the caller asks
- * `peopleChangeRefusal` first) or holds the directory, for an address that does not look like one, and for an
- * address that already has an account. Any role but a known one is a member: an invitation is the one place a typo
- * must not be able to mint an admin.
- *
- * `link` is what the person who invited passes on. With no sign-in provider the invitation is accepted from its own
- * link, where the person sets their name and a password (`acceptInviteWithPassword`, FNC-508): the token's one use.
- * Everywhere else it is the plain sign-in page, and nothing appended to it: `claimInviteForEmail` claims the
- * invitation by EMAIL when the invited address first signs in, so what an invited colleague needs is the sign-in page
- * and the knowledge that they must use the address they were invited at.
+ * The caller has already checked for an admin and asked `peopleChangeRefusal`. Any role but a known one is
+ * a member, so a typo cannot mint an admin. With no sign-in provider `link` is the invitation's own link;
+ * everywhere else it is the plain sign-in page, because `claimInviteForEmail` claims by email when the
+ * invited address first signs in.
  */
 export async function inviteTeammate(
   db: DbOrTx,

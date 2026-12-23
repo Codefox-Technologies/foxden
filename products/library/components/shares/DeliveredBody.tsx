@@ -5,11 +5,7 @@ import { useEffect, useRef } from "react";
 import { schema } from "@/lib/doc/codec";
 import editor from "@/components/editor/PageEditor.module.css";
 
-/**
- * A delivered doc (lib/outsiders/render.ts's JSON), drawn with the codec schema's own DOM rules as the
- * page body is, wearing the editor's prose. It holds no link and no image but its own, so nothing here
- * follows a click or loads from anywhere else.
- */
+/** It holds no link and no image but its own, so nothing here follows a click or loads from anywhere else. */
 export function DeliveredBody({ doc, titleRepeated }: { doc: unknown; /** Its first heading repeats the title drawn over it and is hidden (a room's item): the headings under it then say one level up, so none is skipped. */ titleRepeated?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {

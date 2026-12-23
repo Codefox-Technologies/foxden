@@ -9,29 +9,18 @@ import { GrantRefused, linkAppIdentity } from "@/modules/grants/service";
 import { findBySsoSubject } from "@/modules/identities/service";
 
 /**
- * A product reporting "the Google account `sub` is user `X` in my database".
- *
- * This is the other half of the control loop, and without it the console's
- * first grant to a new person is invisible forever: a grant necessarily
- * precedes the product account it grants access to, so its feed row carries the
- * `unlinked:` sentinel that no product user id matches. Linking re-emits the
- * grant with the real id.
- *
- * Called by Arctic and Fennec on the first SSO sign-in of an identity. Signed
- * with the calling app's own feed secret, so a product can only ever link
- * accounts in *itself* — the `app` in the body must be the one whose secret
- * verified the signature.
+ * A product reports "the account `sub` is user `X` in my database". A grant comes before the product account
+ * exists, so its feed row carries the `unlinked:` sentinel; linking emits the grant again with the real id.
+ * Signed with the calling app's own feed secret, and the `app` in the body must be the one whose secret
+ * verified, so a product can only link accounts in itself.
  */
 export const dynamic = "force-dynamic";
 
 const bodySchema = z.object({
   app: appIdSchema,
-  /** The provider subject the product authenticated. Never an email: the
-   *  address is a display attribute and a product asserting one would be
-   *  claiming an identity rather than reporting its own row. */
+  /** The provider subject the product authenticated. Never an email: that would be claiming an identity. */
   provider: z.string().min(1).max(64),
   subject: z.string().min(1).max(255),
-  /** The product's OWN user id, verbatim. */
   externalUserId: z.string().min(1).max(200),
 });
 
@@ -57,9 +46,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "stale_request" }, { status: 401 });
   }
 
-  // Signed over the **raw** body, not the re-serialized parse: re-serializing
-  // reorders keys and the signature stops matching. The timestamp is prefixed
-  // so a captured link request cannot be replayed indefinitely.
+  // Signed over the **raw** body: re-serializing reorders keys and the signature stops matching. The timestamp
+  // is in the signed text, so a captured request cannot be replayed indefinitely.
   if (
     !verifyFeedSignature(parsed.app, `${timestamp}.${raw}`, request.headers.get(SIGNATURE_HEADER))
   ) {
@@ -68,10 +56,8 @@ export async function POST(request: Request) {
 
   const identity = await findBySsoSubject(db, parsed.provider, parsed.subject);
   if (!identity) {
-    // The product authenticated somebody this service has never seen. That is a
-    // real state — a product with its own Google client can sign in users who
-    // were never provisioned here — and it is not an error the product can fix,
-    // so it gets a distinct code rather than a 500.
+    // A product with its own Google client can sign in somebody never provisioned here. The product cannot fix
+    // that, so it gets its own code and not a 500.
     return NextResponse.json({ error: "unknown_subject" }, { status: 404 });
   }
 

@@ -87,6 +87,10 @@ foxden restart --product corsac
 
 Admin, Culpeo and Arctic send only through Resend, so Admin's email-link sign-in still needs a Resend key.
 
+Swift takes `SMTP_URL` with `EMAIL_BACKEND` set to `smtp`, and has mail services of its own for campaigns: see [Running Swift](/self-host/running-swift).
+
+Sechura sends only through an SMTP server, so set `EMAIL_BACKEND=smtp`, `SMTP_URL` and `EMAIL_FROM` in its settings; `foxden email set` does not cover it. See [Running Sechura](/self-host/running-sechura).
+
 ## Troubleshooting
 
 ### Nothing is sent after saving

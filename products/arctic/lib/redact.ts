@@ -2,16 +2,8 @@ import { withRemovedActionItem } from "./action-items";
 import type { MeetingSummary } from "./types";
 
 /**
- * The owner's "remove this part" action (beta), as pure edits.
- *
- * Every edit names the thing it removes twice: by position, and by the text
- * the owner was looking at. The server applies it only when the two still
- * agree, so a note that was regenerated (or a list that shifted) between the
- * page loading and the click can never lose the wrong line — it answers
- * "stale" and the page refetches instead.
- *
- * No DB, no React (the page imports the `Redaction` type only). The route
- * calls these; the tests pin them.
+ * Every edit names what it removes twice, by position and by the text the owner saw. When the two no longer
+ * agree the answer is "stale", so a regenerated note can never lose the wrong line.
  */
 
 export type Redaction =
@@ -21,10 +13,10 @@ export type Redaction =
   | { target: "summary"; field: "decisions" | "topics"; index: number; text: string }
   | { target: "summary"; field: "actionItems"; id: string };
 
-/** Cap on segments per call: one turn is a handful; this stops a runaway body. */
+/** One turn is a handful; this stops a runaway body. */
 const MAX_SEGMENTS = 500;
 
-/** Validate an untrusted request body into a `Redaction`, or null. */
+/** Null when it is not valid. */
 export function parseRedaction(raw: unknown): Redaction | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
@@ -51,9 +43,8 @@ export function parseRedaction(raw: unknown): Redaction | null {
 }
 
 /**
- * Drop one line of the AI notes. `text` is the raw source line as the client
- * parsed it (trailing whitespace trimmed, the same way the parser trims).
- * Returns null when that line is no longer there.
+ * `text` is the raw source line, trimmed at the end as the parser trims. Null when that line is no longer
+ * there.
  */
 export function removeNotesLine(source: string, line: number, text: string): string | null {
   const lines = source.split("\n");
@@ -62,7 +53,7 @@ export function removeNotesLine(source: string, line: number, text: string): str
   return lines.join("\n");
 }
 
-/** Drop one part of the structured summary, or null when it is not there. */
+/** Null when it is not there. */
 export function removeSummaryPart(
   summary: MeetingSummary,
   edit: Extract<Redaction, { target: "summary" }>,
@@ -71,7 +62,7 @@ export function removeSummaryPart(
   if (edit.field === "actionItems") {
     const item = summary.actionItems.find((a) => a.id === edit.id);
     if (!item) return null;
-    // Tombstoned, so a re-run of Enhance does not write it back.
+    // Leaves a tombstone, so Enhance does not write it back.
     return withRemovedActionItem({ ...summary, actionItems: summary.actionItems.filter((a) => a !== item) }, item);
   }
   const list = summary[edit.field];
@@ -80,14 +71,8 @@ export function removeSummaryPart(
 }
 
 /**
- * What a client's `summary` in a meeting PATCH is allowed to change: the
- * `done` tick on action items that still exist, and nothing else.
- *
- * Every open tab autosaves the whole summary it holds, so taking it verbatim
- * let any stale tab — a teammate's, or the owner's own second window — write
- * a removed decision or action item straight back. Ticking a box is the only
- * summary edit the UI makes; the rest of the summary is Enhance's and the
- * owner's redactions', so it is always kept from the server's copy.
+ * Only the `done` tick on items that still exist. Every open tab saves the whole summary it holds, so taking
+ * it as sent would let a stale tab restore what the owner removed.
  */
 export function applySummaryPatch(
   current: MeetingSummary | null,

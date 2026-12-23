@@ -28,66 +28,34 @@ import { agentStateSql } from "./transfer";
 import { availabilityOn, type SupervisionAvailability } from "./supervision-rules";
 
 export { configureSupervision, memberSetMatches, supervisionSwitches, type SupervisionAvailability } from "./supervision-rules";
-/** What a mode can do on this instance's driver (or the one given): yes, unproven (the test seam aside), or unsupported. */
 export const supervisionAvailability = (mode: Mode, driver: Pick<VoiceDriver, "supervises"> = getDriver()): SupervisionAvailability => availabilityOn(mode, driver);
 /**
- * All three modes as THIS process sees them. Only the engine applies the harness's seam (the web runs as production,
- * where it is refused), so the web's board and strip are handed the engine's answer (`superviseAvailability`, the RPC)
- * and fall back to this — evidence only, never more than the engine would say — when it has none (5d review I4's rule).
+ * Only the engine applies the harness's test seam, so the web is handed the engine's answer and falls back to this,
+ * evidence only, when it has none.
  */
 export const supervisionModes = (): Record<Mode, SupervisionAvailability> =>
   ({ listen: supervisionAvailability("listen"), whisper: supervisionAvailability("whisper"), barge: supervisionAvailability("barge") });
 
 /**
- * Listen, whisper, barge (plan 04 Phase 4, stage 5e; `05` v3 SV-1 … SV-4; `02` TX-10, CV-3; `03` §2.6; founder decision
- * D3). A team lead monitors one call at a time from Team:
- *
- *  - **The join.** `startSupervision` claims a monitor session (`mon_`, a generation, one active per lead) and mints a
- *    join token to it. The lead's browser logs in with a `monitor` credential and places its own WebRTC call carrying
- *    the token, through the same parked-call `agent-join` route an agent's does; `planSupervisorJoin` (called from
- *    `planAgentJoin` for a monitor token) admits a leg of role `supervisor` and answers it with a MUTED join to the
- *    caller's room — listen (`memberPolicy("supervisor")`). A lead who is Available or on a call in the console is
- *    refused (`lead_busy`).
- *  - **Modes** are participant updates (`member.set`, convergent, proven by reading the participant back: `muted`,
- *    `coaching`, `coaching_call_sid` [T3]): whisper `Muted=false, Coaching=true, CallSidToCoach=<agent>`; barge
- *    `Muted=false, Coaching=false`; back to listen `Muted=true, Coaching=false` (preemptive: the safe direction). A mode
- *    asked before the join is applied right after it. One whisperer or barger per call, any number of listeners; barge
- *    is refused with three parties already on (TX-10: a barger counts), and a three-way drops a barger to listen.
- *  - **The agent is told** (D3) — whisper and barge always; listen unless the client's policy is silent listening (an
- *    admin's written confirmation, 0050). The agent's status read carries the notice; its first delivery stamps
- *    `agent_notified_at`. Audio is never gated on it.
- *  - **The scope recheck** (`recheckSupervisions`): `canMonitor` re-runs IN THE SAME DECISION as every transfer, consult
- *    step, hand-over, external transfer, hold cap, recording pause and the lead's deactivation. A failure ends the
- *    supervision (`scope_recheck`) and terminates the lead's leg; an external-anchored transfer ends monitoring; the
- *    coached agent leaving drops a whisper to listen (the lead is told).
- *  - **A sensitive-details recording pause ends monitoring** (decided here, stated in PRODUCT.md): the pause stops the
- *    recording, not the live audio, and a lead on a silent-listen client could hear card or ID details the agent did not
- *    know anyone else could hear. Suspending the lead's audio would need a hold of the lead's leg, which is no
- *    isolation until stage 5c's hold-isolation real call proves it; ending the lead's leg is proven today. So the pause
- *    decision ends every supervision on the call (`sensitive_pause`), and none can start while a pause is open.
- *  - Every start, mode change and end writes an access-log row in its own decision (`supervision.start|mode|end`).
- *
- * Shipped refused on Telnyx: every mode is `"unknown"` until its hear-matrix (the harness's `supervise` real call)
- * proves it; Twilio is `"no"` (ruling 18). A test-only seam turns them on for the integration suite and the harness.
+ * A team lead monitors one call at a time. The join is always MUTED (listen); whisper and barge are participant
+ * updates, proven by reading the participant back. One whisperer or barger per call, any number of listeners. Whisper
+ * and barge always tell the agent; listening does unless the client's policy is silent listening. `canMonitor`
+ * re-runs IN THE SAME DECISION as every transfer, consult step, hold cap, recording pause and the lead's
+ * deactivation. A sensitive-details recording pause ends monitoring: it stops the recording, not the live audio.
+ * Every start, mode change and end is access-logged in its own decision.
  */
 
-/**
- * How long the lead's browser has to join the call once she presses Listen: a bound on one WebRTC join (its join token
- * itself lives 25 s, `JOIN_TOKEN_TTL_SECONDS`), not an operator's choice.
- */
-export const SUPERVISION_JOIN_SECONDS = 40;
-/** The `member.set` command's own deadline (as a hold's). */
-export const MEMBER_SET_EFFECT_SECONDS = 30;
-/** The lead's strip keeps an ended supervision this long, to say why it ended. */
-export const SUPERVISION_VIEW_SECONDS = 60;
-/** TX-10: the customer plus two. Listeners and whisperers are not parties; a barger is. The spec's rule, not a setting. */
-export const PARTY_CAP = 3;
+const SUPERVISION_JOIN_SECONDS = 40;
+const MEMBER_SET_EFFECT_SECONDS = 30;
+const SUPERVISION_VIEW_SECONDS = 60;
+/** The customer plus two. Listeners and whisperers are not parties; a barger is. */
+const PARTY_CAP = 3;
 
 type Mode = SupervisionMode;
 type Scope = { tenantId: string; clientId: string; interactionId: string };
 type Supervision = typeof supervisions.$inferSelect;
 type Command = typeof commands.$inferSelect;
-export type SuperviseRefusal = "not_lead" | "lead_busy" | "mode_unproven" | "mode_unsupported" | "mode_taken" | "party_cap" | "not_on_call"
+type SuperviseRefusal = "not_lead" | "lead_busy" | "mode_unproven" | "mode_unsupported" | "mode_taken" | "party_cap" | "not_on_call"
   | "call_ended" | "scope" | "recording_paused" | "already_monitoring" | "no_agent" | "not_found" | "ended";
 export type StartResult = { status: "started"; supervisionId: string; monitorSessionId: string; generation: number; joinToken: string;
   joinTokenId: string; expiresAt: string; interactionId: string } | { status: "refused"; reason: SuperviseRefusal };
@@ -95,7 +63,6 @@ export type ModeResult = { status: "ok"; mode: Mode } | { status: "refused"; rea
 export type EndResult = { status: "ended" } | { status: "refused"; reason: "not_found" };
 type Meta = RequestMeta;
 
-/** A start or a mode needs its own mode and the listen join it begins with. */
 function modeRefusal(mode: Mode): SuperviseRefusal | null {
   for (const m of mode === "listen" ? ["listen"] as const : ["listen", mode] as const) {
     const a = supervisionAvailability(m);
@@ -104,12 +71,9 @@ function modeRefusal(mode: Mode): SuperviseRefusal | null {
   return null;
 }
 
-// ---------------------------------------------------------------- what the room holds
-
 const refused = (reason: SuperviseRefusal) => ({ status: "refused", reason }) as const;
 const scopeOf = (s: { tenantId: string; clientId: string; interactionId: string }): Scope => ({ tenantId: s.tenantId, clientId: s.clientId, interactionId: s.interactionId });
 
-/** The admitted agents of a call, oldest first, with their users. */
 async function agentsOnCall(q: Pick<Decision["tx"], "execute">, interactionId: string) {
   return q.execute<{ leg_id: string; user_id: string; name: string; started_at: Date }>(sql`SELECT l.id AS leg_id, s.user_id,
       COALESCE(NULLIF(u.name, ''), u.email) AS name, l.started_at
@@ -118,8 +82,8 @@ async function agentsOnCall(q: Pick<Decision["tx"], "execute">, interactionId: s
     ORDER BY l.started_at, l.id`);
 }
 /**
- * Review M8: the supervisions of a call that hold `mode` — asked, or PROVEN by the provider (a step back not yet read
- * back still holds it), or an ended one whose lead is still in the room at it (her end's mute not yet proven).
+ * The supervisions of a call that hold `mode`: asked, or PROVEN by the provider (a step back not yet read back still
+ * holds it), or ended with the lead still in the room at it.
  */
 const holdingSql = (interactionId: string, modes: Mode[], except: string | null) => {
   const list = sql.join(modes.map(m => sql`${m}`), sql`, `);
@@ -130,7 +94,6 @@ const holdingSql = (interactionId: string, modes: Mode[], except: string | null)
       OR (sl.state <> 'ended' AND EXISTS (SELECT 1 FROM commands c WHERE c.desired_effect->>'kind' = 'member.set' AND c.desired_effect->>'legId' = s.leg_id
         AND c.desired_effect->>'mode' IN (${list}) AND (c.state IN ('pending', 'submitted', 'uncertain', 'unresolved') OR ${readFailedRecently}))))`;
 };
-/** TX-10's count: the customer, the agents, an outside party, and a barging lead (`except` a supervision being changed). */
 async function partiesOn(q: Pick<Decision["tx"], "execute">, interactionId: string, except: string | null = null): Promise<number> {
   const [row] = await q.execute<{ n: number }>(sql`SELECT (
       (SELECT count(*) FROM admissions a JOIN legs l ON l.id = a.leg_id WHERE a.interaction_id = ${interactionId} AND a.state = 'admitted'
@@ -138,7 +101,6 @@ async function partiesOn(q: Pick<Decision["tx"], "execute">, interactionId: stri
       + (${holdingSql(interactionId, ["barge"], except)}))::int AS n`);
   return row.n;
 }
-/** `03` §2.6: the call's one whisperer or barger — another supervision coaching or barging, asked or proven (review M8). */
 async function coachTaken(q: Pick<Decision["tx"], "execute">, interactionId: string, except: string | null = null): Promise<boolean> {
   const [row] = await q.execute<{ n: number }>(sql`SELECT (${holdingSql(interactionId, ["whisper", "barge"], except)})::int AS n`);
   return row.n > 0;
@@ -152,19 +114,16 @@ async function memberSetsOf(d: Decision, legId: string, states: string[], except
 }
 const SENT = ["submitted", "uncertain", "unresolved"];
 /**
- * Third review M-1: a mode change the participant read failed (`participant_read_disagrees`, re-review N3) may still
- * land. For this long after, its lead stays on the fast read cadence and the change still holds the call's coaching
- * place, so no other lead coaches beside a barge that lands late. (On `commands c`.)
+ * A mode change the read failed may still land, so for this long it keeps the call's coaching place and its lead
+ * stays on the fast read cadence. (On `commands c`.)
  */
-export const READ_FAILED_HOLD_SECONDS = 60;
+const READ_FAILED_HOLD_SECONDS = 60;
 const readFailedRecently = sql`(c.state = 'failed' AND c.failure_reason = 'participant_read_disagrees'
   AND c.settled_at + ${READ_FAILED_HOLD_SECONDS} * interval '1 second' > clock_timestamp())`;
-/** The lead takes calls in the console now (Available, or on a call): `lead_busy`. */
 async function leadBusy(q: Pick<Decision["tx"], "execute">, leadUserId: string): Promise<boolean> {
   const [state] = await q.execute<{ state: string }>(sql`SELECT ${agentStateSql(leadUserId)} AS state`);
   return state.state === "available" || state.state === "busy";
 }
-/** Whom a whisper coaches: the agent the lead pressed, else the call's owner, else the agent who has been on longest. */
 async function coachFor(d: Decision, interactionId: string, targetUserId: string): Promise<string | null> {
   const agents = await agentsOnCall(d.tx, interactionId);
   const [i] = await d.tx.select({ owner: interactions.ownerUserId }).from(interactions).where(eq(interactions.id, interactionId));
@@ -184,16 +143,13 @@ async function openSupervisions(d: Decision, interactionId: string): Promise<Sup
   return d.tx.select().from(supervisions).where(and(eq(supervisions.interactionId, interactionId), isNull(supervisions.endedAt)))
     .orderBy(supervisions.startedAt).for("update");
 }
-/** The lead may act as a lead now (the role, the account switched on). */
 async function leadUser(d: Decision, leadUserId: string) {
   const [lead] = await d.tx.select().from(users).where(eq(users.id, leadUserId)).for("share");
   return lead && !lead.deactivatedAt && canLead(lead) ? lead : null;
 }
 
-// ---------------------------------------------------------------- the decisions
-
 export async function startSupervision(owner: EngineLease, args: { leadUserId: string; interactionId: string; mode: Mode } & Meta): Promise<StartResult> {
-  // Refused before anything is decided where the line cannot do it (PRODUCT.md rule 4).
+  // Refused before anything is decided where the line cannot do it.
   const unavailable = modeRefusal(args.mode);
   if (unavailable) return refused(unavailable);
   return decide(owner, async d => {
@@ -207,7 +163,7 @@ export async function startSupervision(owner: EngineLease, args: { leadUserId: s
     if (interaction.state !== "live") return refused("call_ended");
     const check = await canMonitor(tx, lead.id, interaction);
     if (!check.ok) return refused("scope");
-    // Plan 04 Phase 4: a lead who is Available or on a call in the console takes calls — she cannot also listen in.
+    // A lead who is Available or on a call in the console takes calls: she cannot also listen in.
     if (await leadBusy(tx, lead.id)) return refused("lead_busy");
     const customer = await liveCustomer(d, interaction.id);
     const agents = await agentsOnCall(tx, interaction.id);
@@ -247,13 +203,9 @@ export async function startSupervision(owner: EngineLease, args: { leadUserId: s
 export type SupervisorJoinRefusal = "stale_session" | "account_deactivated" | "interaction_gone" | "supervision_ended" | "supervision_refused"
   | "identity_mismatch";
 /**
- * The lead's browser leg reached the parked-call fetch with a MONITOR token (`planAgentJoin` has already refused an
- * unknown, spent or expired one, and a repeated fetch). Inside that same decision: every authority the token names is
- * re-checked against current state — the monitor session at its generation, the lead's account and role, the
- * supervision still open and not joined, the caller's room, the scope (`canMonitor`) and the line's listen — and only
- * then is the `supervisor` leg, its `admitted` row and its `member.join` command committed, before the document is
- * handed over (ADM-2), exactly as an agent's join. The routing generation is the call's at this moment; a later
- * transfer does not make the lead's join stale (it follows the customer, `03` §2.6).
+ * Inside `planAgentJoin`'s decision, which has already refused an unknown, spent or expired token. Every authority
+ * the token names is re-checked against current state before the `admitted` row and the join are committed. A later
+ * transfer does not make the lead's join stale: it follows the customer.
  */
 export async function planSupervisorJoin<R>(d: Decision, ctx: { inboxId: bigint; accountSid: string; callSid: string; identity: string | null;
   baseUrl: string; region?: string | null; maxLegSeconds?: number }, token: typeof joinTokens.$inferSelect,
@@ -293,7 +245,7 @@ export async function planSupervisorJoin<R>(d: Decision, ctx: { inboxId: bigint;
   const plan = buildSupervisorPlan({ interactionId: interaction.id, mediaSessionId: customer.room.id, legId, admissionId, operationId, commandId,
     routingGeneration, supervisionId: sup.id, monitorSessionGeneration: session.generation, baseUrl: ctx.baseUrl, region: ctx.region,
     maxLegSeconds: ctx.maxLegSeconds ?? DEFAULT_MAX_LEG_SECONDS });
-  renderer().supervisor(plan); // OB-8: an unrenderable plan fails inside the decision, before commit
+  renderer().supervisor(plan); // An unrenderable plan fails inside the decision, before commit
   const [clock] = await tx.execute<{ at: Date }>(sql`SELECT clock_timestamp() AS at`);
   const deadline = new Date(new Date(clock.at).getTime() + RESPONSE_ALLOWANCE_MS);
   await tx.update(operations).set({ effectDeadline: new Date(deadline.getTime() + JOIN_ALLOWANCE_MS) }).where(eq(operations.id, operationId));
@@ -312,7 +264,6 @@ export async function planSupervisorJoin<R>(d: Decision, ctx: { inboxId: bigint;
   return { status: "planned", commandId, plan, document: "supervisor" } as const;
 }
 
-/** A lead's Listen / Whisper / Barge on her open supervision. */
 export async function setSupervisionMode(owner: EngineLease, args: { leadUserId: string; supervisionId: string; mode: Mode } & Meta): Promise<ModeResult> {
   const unavailable = modeRefusal(args.mode);
   if (unavailable) return refused(unavailable);
@@ -325,8 +276,8 @@ export async function setSupervisionMode(owner: EngineLease, args: { leadUserId:
     const check = await canMonitor(d.tx, sup.leadUserId, interaction, sup.monitorSessionId);
     if (!check.ok) { await endSupervisionIn(d, sup, "scope_recheck", `${check.reason} at mode`, args); return refused("scope"); }
     if (sup.mode === args.mode) return { status: "ok", mode: sup.mode } as const;
-    // Review I2: lead_busy holds for the whole session — a lead taking calls in the console may not whisper or barge
-    // (back to listen, the safe direction, always may; going Available ends the session outright, `claimSession`).
+    // Lead_busy holds for the whole session: a lead taking calls in the console may not whisper or barge (back to listen,
+    // the safe direction, always may; going Available ends the session outright, `claimSession`).
     if (args.mode !== "listen" && await leadBusy(d.tx, sup.leadUserId)) return refused("lead_busy");
     if (args.mode !== "listen" && await coachTaken(d.tx, sup.interactionId, sup.id)) return refused("mode_taken");
     if (args.mode === "barge" && await partiesOn(d.tx, sup.interactionId, sup.id) >= PARTY_CAP) return refused("party_cap");
@@ -357,16 +308,13 @@ export async function endSupervision(owner: EngineLease, args: { leadUserId: str
   });
 }
 
-// ---------------------------------------------------------------- inside other decisions
-
-/** One mode change, by the lead or by the system: the row, the command (once the lead is in the room), the event, the log. */
 async function changeMode(d: Decision, sup: Supervision, mode: Mode, coachLegId: string | null,
   how: { by: "lead"; meta: Meta } | { by: "system"; reason: "coached_agent_left" | "party_cap" | "mode_unproven"; trigger: string }): Promise<void> {
   const system = how.by === "system";
   await d.tx.update(supervisions).set({ mode, coachLegId, modeAskedAt: sql`clock_timestamp()`, modeCommandId: null,
     ...(system ? { droppedAt: sql`clock_timestamp()`, droppedReason: how.reason } : { droppedAt: null, droppedReason: null }) })
     .where(eq(supervisions.id, sup.id));
-  // Review M1: leaving whisper names the leg she stops coaching, so only that leg's end waits for it (the executor's fence).
+  // Leaving whisper names the leg she stops coaching, so only that leg's end waits for it (the executor's fence).
   const uncoaches = mode !== "whisper" && (sup.mode === "whisper" || sup.appliedMode === "whisper") ? sup.coachLegId : null;
   const commandId = sup.joinedAt && sup.legId ? await memberSetCommand(d, { ...sup, mode, coachLegId }, false, undefined, uncoaches) : null;
   await d.event("supervision.mode_changed", { supervisionId: sup.id, from: sup.mode, to: mode, by: how.by, leadUserId: sup.leadUserId, coachLegId,
@@ -376,9 +324,8 @@ async function changeMode(d: Decision, sup: Supervision, mode: Mode, coachLegId:
 }
 
 /**
- * The `member.set` for a supervision's mode, on the lead's leg. Back to listen is preemptive: it mutes before anything
- * else. `ending` (review I1): the mute an ended supervision sends while her leg is still in the room — it is no mode of
- * the supervision (`mode_command_id` is left alone) and its own fence branch allows only `Muted=true, Coaching=false`.
+ * Back to listen is preemptive: it mutes before anything else. `ending`: the mute an ended supervision sends while
+ * her leg is still in the room; its own fence branch allows only `Muted=true, Coaching=false`.
  */
 async function memberSetCommand(d: Decision, sup: Supervision, ending = false, revised?: ResourceExpectation[], uncoaches: string | null = null): Promise<string> {
   const { tx } = d;
@@ -414,16 +361,11 @@ async function memberSetCommand(d: Decision, sup: Supervision, ending = false, r
 }
 
 /**
- * Ends a supervision inside the caller's decision: the row, the lead's admission withdrawn and her leg ended (unless it
- * is already gone, or the room is ending), an unspent join token spent so a late join lands nowhere, her monitor session
- * ended, any unsent mode change cancelled — and the event and the access-log row.
- *
- * Review I1: a lead not proven muted (a whisper or barge, or a mode change still unsettled) is muted first — a
- * preemptive `Muted=true` queued before the terminate, which a still-pending mute holds back until it is sent; a lead
- * ended for losing access (`scope_recheck`) has her terminate queued first instead, never behind the mute. The agent is
- * told until the leg is gone (`readSupervisionNotice`), and the sweep sends the terminate again until it is.
+ * Withdraws the lead's admission, ends her leg, spends an unspent join token and cancels any unsent mode change. A
+ * lead not proven muted is muted first, before the terminate; one ended for losing access (`scope_recheck`) has her
+ * terminate queued first instead, never behind the mute. The agent is told until the leg is gone.
  */
-export async function endSupervisionIn(d: Decision, sup: Supervision, reason: SupervisionEndReason, detail: string | null, meta?: Meta): Promise<void> {
+async function endSupervisionIn(d: Decision, sup: Supervision, reason: SupervisionEndReason, detail: string | null, meta?: Meta): Promise<void> {
   const { tx } = d;
   const [ended] = await tx.update(supervisions).set({ endedAt: sql`clock_timestamp()`, endReason: reason, endDetail: detail?.slice(0, 200) ?? null })
     .where(and(eq(supervisions.id, sup.id), isNull(supervisions.endedAt))).returning({ id: supervisions.id });
@@ -439,7 +381,7 @@ export async function endSupervisionIn(d: Decision, sup: Supervision, reason: Su
     const [leg] = await tx.select({ state: legs.state }).from(legs).where(eq(legs.id, sup.legId));
     const [queued] = await tx.execute(sql`SELECT 1 FROM commands WHERE desired_effect->>'kind' = 'leg.terminate-obsolete'
       AND desired_effect->>'legId' = ${sup.legId} AND state NOT IN ('failed', 'cancelled') LIMIT 1`);
-    // Her leg is gone already (she left), or the room ends with the call (CL-1): nothing to end.
+    // Her leg is gone already (she left), or the room ends with the call: nothing to end.
     const inRoom = !!leg && leg.state !== "ended" && reason !== "lead-left" && reason !== "call-ended";
     const mute = inRoom && !!sup.joinedAt && (sup.appliedMode !== "listen" || (await memberSetsOf(d, sup.legId, SENT)).length > 0);
     const lostAccess = reason === "scope_recheck", terminate = inRoom && !queued;
@@ -459,11 +401,8 @@ export async function endSupervisionIn(d: Decision, sup: Supervision, reason: Su
 }
 
 /**
- * The scope recheck (plan 04 Phase 4; CV-3: immediate), in the caller's decision: every open supervision of the call is
- * judged again — the call over ends it; `canMonitor` failing ends it (`scope_recheck`) and terminates the lead's leg; an
- * external-anchored transfer ends it; the coached agent gone drops a whisper to listen; a three-way drops a barger to
- * listen (TX-10). Called from every transfer, consult step, hand-over, external transfer, hold cap, lost agent and the
- * lead's deactivation.
+ * In the caller's decision, every open supervision is judged again. The coached agent gone drops a whisper to listen;
+ * a three-way drops a barger to listen; an external-anchored transfer, or `canMonitor` failing, ends it.
  */
 export async function recheckSupervisions(d: Decision, interactionId: string, trigger: string,
   opts: { external?: boolean; threeWay?: boolean } = {}): Promise<void> {
@@ -480,14 +419,13 @@ export async function recheckSupervisions(d: Decision, interactionId: string, tr
   }
 }
 
-/** Every open supervision of the call ends (the call closed: `onInteractionClosed`; a sensitive-details pause). */
 export async function endSupervisionsOnCall(d: Decision, interactionId: string, reason: "call-ended" | "sensitive_pause", detail: string | null = null): Promise<void> {
   for (const sup of await openSupervisions(d, interactionId)) await endSupervisionIn(d, sup, reason, detail);
 }
 
 /**
- * CV-3: a lead's account switched off (or no longer a lead): every supervision of hers ends at once. Review I2: she
- * went Available in the console (`claimSession`) — `lead_busy`, in that decision.
+ * Her account switched off, no longer a lead, or gone Available in the console (`lead_busy`): every supervision of
+ * hers ends at once.
  */
 export async function endSupervisionsOfLead(d: Decision, leadUserId: string, detail: string,
   reason: "scope_recheck" | "lead_busy" = "scope_recheck"): Promise<void> {
@@ -495,7 +433,6 @@ export async function endSupervisionsOfLead(d: Decision, leadUserId: string, det
   for (const sup of open) await endSupervisionIn(d, sup, reason, detail);
 }
 
-/** A supervisor's monitor authority, for the join's currency (`agentAuthorityCurrent`): her session current, the supervision open. */
 export async function supervisorAuthorityCurrent(d: Decision, admission: typeof admissions.$inferSelect): Promise<boolean> {
   const [sup] = await d.tx.select().from(supervisions).where(eq(supervisions.legId, admission.legId!)).for("share");
   if (!sup || sup.endedAt) return false;
@@ -507,7 +444,7 @@ export async function supervisorAuthorityCurrent(d: Decision, admission: typeof 
 export async function onSupervisorJoined(d: Decision, admission: typeof admissions.$inferSelect, causedByObservationId: string | null): Promise<void> {
   const [sup] = await d.tx.select().from(supervisions).where(eq(supervisions.legId, admission.legId!)).for("update");
   if (!sup || sup.endedAt || sup.joinedAt) return;
-  // Review M2: the join's own listen (the document's `muted="true"`) is claimed only once a participant read proves it
+  // The join's own listen (the document's `muted="true"`) is claimed only once a participant read proves it
   // (`readSupervisorLegs`); until then the strip says it is checking.
   await d.tx.update(supervisions).set({ joinedAt: sql`clock_timestamp()` }).where(eq(supervisions.id, sup.id));
   await d.tx.update(legs).set({ state: "answered", answeredAt: sql`COALESCE(answered_at, clock_timestamp())` }).where(eq(legs.id, admission.legId!));
@@ -523,7 +460,6 @@ export async function onSupervisorJoined(d: Decision, admission: typeof admissio
   await memberSetCommand(d, joined);
 }
 
-/** The lead's leg left the room, or ended before it joined: her monitoring is over. */
 export async function onSupervisorLeft(d: Decision, legId: string, causedByObservationId: string | null): Promise<void> {
   const [sup] = await d.tx.select().from(supervisions).where(eq(supervisions.legId, legId)).for("update");
   if (!sup) return;
@@ -532,7 +468,6 @@ export async function onSupervisorLeft(d: Decision, legId: string, causedByObser
   await endSupervisionIn(d, sup, "lead-left", causedByObservationId ? `observation ${causedByObservationId}` : null);
 }
 
-/** A participant read proved a `member.set` (the executor's read-back, RN-8, the inventory): the mode is applied. */
 export async function onMemberSetRead(d: Decision, command: Command, source: "executor-read-after-write" | "rn8-lookup"): Promise<void> {
   const scope = { tenantId: command.tenantId, clientId: command.clientId!, interactionId: command.interactionId! };
   const [effected] = await d.tx.update(operations).set({ state: "effected", settledAt: sql`clock_timestamp()` })
@@ -541,8 +476,8 @@ export async function onMemberSetRead(d: Decision, command: Command, source: "ex
   const [sup] = await d.tx.select().from(supervisions).where(eq(supervisions.id, String(command.desiredEffect.supervisionId))).for("update");
   if (!sup) return;
   const mode = String(command.desiredEffect.mode) as Mode;
-  // Review C1: an earlier mode change found effected (applied late, after a later one was proven), or one read after
-  // the supervision ended, is still what the lead IS — never thrown away.
+  // An earlier mode change found effected (applied late, after a later one was proven), or one read after the
+  // supervision ended, is still what the lead IS: never thrown away.
   if (sup.endedAt || sup.modeCommandId !== command.id) {
     await observeMode(d, sup, mode, typeof command.desiredEffect.coachLegId === "string" ? command.desiredEffect.coachLegId : null, source, command.id);
     return;
@@ -553,25 +488,20 @@ export async function onMemberSetRead(d: Decision, command: Command, source: "ex
 }
 
 /**
- * Review C1 / I1: what the provider showed of the lead's participant (a read, or an earlier command found effected),
- * against the record. The record takes it at once (`applied_mode`: the strip, the banner and the one-coach rule follow
- * it), and then, failing safe:
- *  - an open supervision whose proven mode differs from the mode asked, with no mode change of hers still being sent
- *    or read (pending / submitted), drops to listen (`mode_unproven`, a preemptive mute) — at once when the lead is
- *    louder than asked; when quieter, only once nothing is unsettled (an uncertain change may still land). A listen
- *    that is then not proven in `MEMBER_SET_EFFECT_SECONDS` ends the supervision and her leg (the sweep);
- *  - an ended one whose lead is still in the room and not muted is muted again (`ending`).
+ * What the provider showed of the lead's participant. The record takes it at once, then fails safe: a proven mode
+ * other than the one asked drops to listen, at once when the lead is louder than asked, and when quieter only once
+ * nothing is unsettled. A listen then not proven in `MEMBER_SET_EFFECT_SECONDS` ends the supervision. An ended one
+ * whose lead is still in the room and not muted is muted again.
  */
 async function observeMode(d: Decision, sup: Supervision, observed: Mode | null, coach: string | null, source: string, commandId: string | null = null): Promise<void> {
   const scope = scopeOf(sup);
   const coachLegId = observed === "whisper" ? coach ?? sup.coachLegId : sup.mode === "whisper" ? sup.coachLegId : null;
-  // Re-review N5: `null` is a read that showed her unmuted but not whether she coaches — unknown, never claimed as a
-  // mode (applied goes back to unproven) and treated as the loudest it could be.
+  // `null` is a read that showed her unmuted but not whether she coaches: unknown, never claimed as a mode (applied
+  // goes back to unproven) and treated as the loudest it could be.
   if (observed !== sup.appliedMode || coachLegId !== sup.coachLegId || observed === null) {
     await d.tx.update(supervisions).set(observed === null ? { appliedMode: null, appliedAt: null, coachLegId }
       : { appliedMode: observed, appliedAt: sql`clock_timestamp()`, coachLegId }).where(eq(supervisions.id, sup.id));
-    // Third review M-3: an unknown read is always on the record (the banner reads it as "may be heard"), even when
-    // nothing was proven before it (the join's own null).
+    // An unknown read is always on the record: the banner reads it as "may be heard".
     const [last] = observed === null ? await d.tx.execute<{ unread: string | null }>(sql`SELECT payload->>'unread' AS unread FROM call_events
       WHERE interaction_id = ${sup.interactionId} AND type = 'supervision.mode_observed' AND payload->>'supervisionId' = ${sup.id}
       ORDER BY log_position DESC LIMIT 1`) : [];
@@ -592,18 +522,12 @@ async function observeMode(d: Decision, sup: Supervision, observed: Mode | null,
   await changeMode(d, now, "listen", observed === "whisper" ? coachLegId : null, { by: "system", reason: "mode_unproven", trigger: source });
 }
 
-// ---------------------------------------------------------------- the tick
-
-/** Review I1: an uncertain or failed terminate of an ended supervision's leg still in the room is sent again after this. */
-export const SUPERVISOR_TERMINATE_RETRY_SECONDS = 10;
+/** An uncertain or failed terminate of an ended supervision's leg still in the room is sent again after this. */
+const SUPERVISOR_TERMINATE_RETRY_SECONDS = 10;
 /**
- * Beside the other sweeps: a supervision whose lead never joined within its window ends (`join_failed`, the leg ended
- * if one was admitted); one whose lead no longer passes `canMonitor` (switched off, no longer a lead) ends at once
- * (`scope_recheck`); one on a call that ended ends; one whose lead takes calls in the console ends (`lead_busy`, review
- * I2 — a console session that never claimed, the claim itself ends it at once); a mode asked and not proven within
- * `MEMBER_SET_EFFECT_SECONDS` fails safe (review C1: a whisper or barge drops to listen, a listen not proven ends it,
- * `mode_unproven`); an ended supervision's leg still in the room is terminated again (review I1, a lead ended for
- * losing access first); and each notice an agent was first shown is logged (`supervision.agent_notified`).
+ * Ends a supervision whose lead never joined, no longer passes `canMonitor` or takes calls in the console, or whose
+ * call ended. A mode not proven in time fails safe: a whisper or barge drops to listen, a listen not proven ends it.
+ * An ended supervision's leg still in the room is terminated again.
  */
 export async function sweepSupervisions(owner: EngineLease): Promise<void> {
   const unproven = sql`(s.joined_at IS NOT NULL AND s.applied_mode IS DISTINCT FROM s.mode
@@ -630,8 +554,8 @@ export async function sweepSupervisions(owner: EngineLease): Promise<void> {
     if (sup.mode === "listen") return endSupervisionIn(d, sup, "mode_unproven", `listen not proven (applied ${sup.appliedMode ?? "unknown"})`);
     await changeMode(d, sup, "listen", sup.appliedMode === "whisper" ? sup.coachLegId : null, { by: "system", reason: "mode_unproven", trigger: "sweep" });
   }));
-  // Review I1: the lead's leg outlives its supervision only until a terminate is proven — sent again while it is in the
-  // room and no terminate of it is still pending or in flight (one already sent is retried after a pause).
+  // The lead's leg outlives its supervision only until a terminate is proven: sent again while it is in the room and no
+  // terminate of it is still pending or in flight (one already sent is retried after a pause).
   const lingering = await db.execute<{ id: string; leg_id: string }>(sql`SELECT s.id, s.leg_id FROM supervisions s
     JOIN legs l ON l.id = s.leg_id AND l.state <> 'ended' JOIN interactions i ON i.id = s.interaction_id AND i.state = 'live'
     WHERE s.ended_at IS NOT NULL AND s.end_reason NOT IN ('lead-left', 'call-ended') AND NOT ${leadLeft(sql`s.leg_id`)}
@@ -662,23 +586,19 @@ export async function sweepSupervisions(owner: EngineLease): Promise<void> {
   }));
 }
 
-// ---------------------------------------------------------------- the participant read (review C1, I1, M2)
+// ---------------------------------------------------------------- the participant read
 
-/** How often a lead's participant is read: while anything about it is unproven, and once it is. */
-export const SUPERVISOR_READ_UNSETTLED_MS = 1000, SUPERVISOR_READ_STEADY_MS = 5000;
+const SUPERVISOR_READ_UNSETTLED_MS = 1000, SUPERVISOR_READ_STEADY_MS = 5000;
 const supervisorReadAt = new Map<string, number>();
 /**
- * Beside the tick, like 5d's pause reads: each lead's participant in the caller's room is read back — the join's listen
- * (review M2: never claimed from the document), and then for as long as she is there, so a mode Telnyx applies late (or
- * one nothing ordered) is seen whatever became of the command that asked for it (review C1). About once a second while
- * her mode is unproven, differs from the one asked, a change of hers is unsettled, or the supervision has ended with
- * her still in the room (review I1); every few seconds once proven. Each read goes to `observeMode` in one decision,
- * unless a newer proof or a newer send of hers has overtaken it.
+ * Each lead's participant is read back for as long as she is there, so a mode the provider applies late is seen
+ * whatever became of its command. About once a second while anything is unproven or she should be gone, every few
+ * seconds otherwise. A read overtaken by a newer proof or send is dropped.
  */
 export async function readSupervisorLegs(engine: EngineLease, executor: ExecutorLease, reads: Pick<ProviderReads, "fetchParticipant">,
   opts: { stopped?: () => boolean; everyTime?: boolean } = {}): Promise<number> {
-  // Third review M-4: the pass's own query goes through `tickItem` too, so a throw here is alerted (`tick_item_failed`,
-  // sweep `supervisor-read-pass`) like any item's — the suite's and the harness's guards see it.
+  // The pass's own query goes through `tickItem` too, so a throw here is alerted (`tick_item_failed`, sweep
+  // `supervisor-read-pass`) like any item's: the suite's and the harness's guards see it.
   let due: Array<{ id: string; scope: string; call_sid: string; conference_sid: string; unsettled: boolean }> = [];
   const listed = await tickItem(engine, "supervisor-read-pass", "due", async () => { due = await db.execute<typeof due[number]>(sql`
     SELECT s.id, lb.provider_scope AS scope, lb.provider_id AS call_sid, rb.provider_id AS conference_sid,
@@ -704,8 +624,8 @@ export async function readSupervisorLegs(engine: EngineLease, executor: Executor
     await tickItem(engine, "supervisor-read", row.id, async () => {
       const [{ at: readAt }] = await db.execute<{ at: Date }>(sql`SELECT clock_timestamp() AS at`);
       const p = await reads.fetchParticipant(row.scope, row.conference_sid, row.call_sid);
-      if (!p || typeof p.muted !== "boolean") return; // absent-now proves nothing (ES-5); her leaving is its own event
-      // Re-review N5: unmuted with no `coaching` in the read is unknown (null), not barge.
+      if (!p || typeof p.muted !== "boolean") return;
+      // Unmuted with no `coaching` in the read is unknown (null), not barge.
       const observed: Mode | null = p.muted ? "listen" : typeof p.coaching !== "boolean" ? null : p.coaching ? "whisper" : "barge";
       const [coach] = observed === "whisper" && p.coachingCallSid ? await db.select({ id: adapterBindings.ourId }).from(adapterBindings)
         .where(and(eq(adapterBindings.providerId, p.coachingCallSid), eq(adapterBindings.ourKind, "leg"), eq(adapterBindings.providerScope, row.scope))) : [];
@@ -713,8 +633,8 @@ export async function readSupervisorLegs(engine: EngineLease, executor: Executor
         await lockExecutorLease(d.tx, executor);
         const [sup] = await d.tx.select().from(supervisions).where(eq(supervisions.id, row.id)).for("update");
         if (!sup?.legId || !sup.joinedAt) return;
-        // Overtaken: a proof, or a send of hers, after this read began says more than it does. (Re-review N1: timestamps
-        // are bound as ISO strings — a JS Date in a raw `sql` template is refused by the driver.)
+        // Overtaken: a proof, or a send, after this read began says more than it does. The timestamp is bound as an ISO
+        // string: the driver refuses a JS Date in a raw `sql` template.
         const readIso = new Date(readAt).toISOString(), appliedIso = sup.appliedAt ? new Date(sup.appliedAt).toISOString() : null;
         const [newer] = await d.tx.execute(sql`SELECT 1 WHERE ${appliedIso}::timestamptz > ${readIso}::timestamptz OR EXISTS (SELECT 1 FROM commands c
           JOIN command_submissions cs ON cs.command_id = c.id WHERE c.desired_effect->>'kind' = 'member.set' AND c.desired_effect->>'legId' = ${sup.legId}
@@ -731,10 +651,9 @@ export async function readSupervisorLegs(engine: EngineLease, executor: Executor
 }
 
 /**
- * Re-review N3: a mode change of hers still unsettled (`uncertain`, or `unresolved` after RN-8's schedule) more than
- * `MEMBER_SET_EFFECT_SECONDS` after it was sent is settled from this read — the read is the truth: `accepted` when the
- * participant shows what it asked, otherwise `failed` (`participant_read_disagrees`). A whisper or barge waiting behind
- * it then goes; if it ever lands after all, the next read sees it (`observeMode`).
+ * A mode change still unsettled past `MEMBER_SET_EFFECT_SECONDS` is settled from this read: `accepted` when the
+ * participant shows what it asked, otherwise `failed`. A whisper or barge waiting behind it then goes; if it ever
+ * lands after all, the next read sees it.
  */
 async function settleStaleMemberSets(d: Decision, sup: Supervision, p: ParticipantRead, coachLegId: string | null): Promise<void> {
   const stale = await d.tx.execute<{ id: string; operation_id: string; desired_effect: Record<string, unknown> }>(sql`SELECT c.id, c.operation_id, c.desired_effect
@@ -757,24 +676,16 @@ async function settleStaleMemberSets(d: Decision, sup: Supervision, p: Participa
   }
 }
 
-// ---------------------------------------------------------------- the reads
-
 export interface SupervisionNotice { mode: Mode; byName: string; coachingMe: boolean }
 /**
- * The agent's status read (`GET /api/agent/status` `supervision`): the one notice this session must see now on its live
- * call — barge, then a whisper coaching her, then listening — or null. A lead who only listens on a client whose policy
- * is silent listening is not shown (D3). Review I1: an ended supervision whose lead is still in the room is shown until
- * her leg is gone, at what the provider last proved (her end's mute, once proven, is listening).
- *
- * Delivering a notice is the record that the agent was told (review M1: every agent's, each time what she is shown
- * changes — after a blind transfer the new agent's too): an entry `{mode, at, agentSessionId}` appended to
- * `agent_notices`, and `agent_notified_at` / `agent_notified_mode` the latest. A timing fact the read path writes
- * directly, as a transfer's alerting point; the sweep logs each entry as `supervision.agent_notified`.
+ * The one notice this session must see now: barge, then a whisper coaching her, then listening, or null. A lead who
+ * only listens under a silent-listening policy is not shown. An ended supervision is shown until the lead's leg is
+ * gone. Delivering a notice is the record that the agent was told, appended to `agent_notices` each time what she is
+ * shown changes; a timing fact the read path writes directly.
  */
 /**
- * telnyx-recheck (real call int_VstDEVIrbwJ2Iufy): the lead's leg has left the room. Telnyx sends call-status
- * only for calls on the TeXML app, so a browser leg's end never reaches us there and `legs.state` stays `answered`; the
- * room's participant-leave is the evidence she can hear nothing and be heard by nobody.
+ * Telnyx sends call-status only for calls on the TeXML app, so a browser leg's end never reaches us there: the room's
+ * participant-leave is the evidence.
  */
 const leadLeft = (legId: SQL) => sql`EXISTS (SELECT 1 FROM observations o WHERE o.leg_id = ${legId} AND o.type = 'member.left' AND o.applied_at IS NOT NULL)`;
 
@@ -800,7 +711,7 @@ export async function readSupervisionNotice(agentSessionId: string): Promise<Sup
     ORDER BY s.started_at`);
   const shown = rows.map(r => {
     // What she must be told is the more audible of the mode asked (an ended one asks nothing: listen) and the mode the
-    // provider last proved: a step back not yet proven, or a late apply (review C1), still says she may be heard.
+    // provider last proved: a step back not yet proven, or a late apply, still says she may be heard.
     const asked: Mode = r.ended ? "listen" : r.mode;
     const effective: Mode = r.applied_mode && AUDIBLE[r.applied_mode] > AUDIBLE[asked] ? r.applied_mode : asked;
     const coachingMe = effective === "whisper" && r.coach_leg_id === r.my_leg;
@@ -818,7 +729,7 @@ export async function readSupervisionNotice(agentSessionId: string): Promise<Sup
   return top ? { mode: top.shownMode, byName: top.by_name, coachingMe: top.coachingMe } : null;
 }
 
-export type ModeKey = SupervisionAvailability | "mode_taken" | "party_cap" | "no_agent";
+type ModeKey = SupervisionAvailability | "mode_taken" | "party_cap" | "no_agent";
 export interface LeadSupervisionView {
   id: string; interactionId: string; state: "joining" | "live" | "ended"; mode: Mode; appliedMode: Mode | null;
   agentNames: string[]; coaching: string | null; startedAt: string; joinedAt: string | null;
@@ -827,7 +738,6 @@ export interface LeadSupervisionView {
   ended: { at: string; reason: SupervisionEndReason } | null;
   agentToldOnListen: boolean;
 }
-/** The lead's monitor strip (`GET /api/lead/supervise`): her open supervision, or one that ended in the last minute. `line`: the engine's modes. */
 export async function readLeadSupervision(leadUserId: string, line: Record<Mode, SupervisionAvailability> = supervisionModes()): Promise<LeadSupervisionView | null> {
   const [sup] = await db.select().from(supervisions).where(and(eq(supervisions.leadUserId, leadUserId),
     sql`(${supervisions.endedAt} IS NULL OR ${supervisions.endedAt} > clock_timestamp() - ${SUPERVISION_VIEW_SECONDS} * interval '1 second')`))
@@ -863,12 +773,11 @@ export async function readLeadSupervision(leadUserId: string, line: Record<Mode,
 }
 
 export interface BoardSupervision { id: string; byName: string; mine: boolean; mode: Mode }
-/** Team's board (`GET /api/lead/agents`): per live call, who monitors it (a whisperer or barger first), and its parties. `line`: the engine's modes. */
 export async function supervisionBoard(viewerId: string, interactionIds: string[], line: Record<Mode, SupervisionAvailability> = supervisionModes()): Promise<{ byCall: Map<string, { supervision: BoardSupervision | null; parties: number }>;
   supervise: Record<Mode, SupervisionAvailability>; leadBusy: boolean }> {
   const byCall = new Map<string, { supervision: BoardSupervision | null; parties: number }>();
   if (interactionIds.length) {
-    // Review C1 / M8: a card says the more audible of the mode asked and the mode proven (a late Barge is a barge).
+    // A card says the more audible of the mode asked and the mode proven (a late Barge is a barge).
     const rows = await db.execute<{ id: string; interaction_id: string; mode: Mode; lead_user_id: string; by_name: string }>(sql`
       SELECT s.id, s.interaction_id, CASE WHEN s.applied_mode = 'barge' OR s.mode = 'barge' THEN 'barge'
           WHEN s.applied_mode = 'whisper' OR s.mode = 'whisper' THEN 'whisper' ELSE 'listen' END AS mode,
@@ -889,9 +798,8 @@ export async function supervisionBoard(viewerId: string, interactionIds: string[
 export interface SupervisionSpan { id: string; leadName: string; startedAt: string; endedAt: string | null; endReason: SupervisionEndReason | null;
   modes: Array<{ mode: Mode; at: string }> }
 /**
- * Call detail (`GET /api/calls/[id]`): every supervision of the call, its modes over time, and — where a lead whispered
- * (asked, or read back from the provider) — whether that can be in the recording, as the recording's profile says it:
- * `yes`, `no`, or `unknown` (review M3: shown as unknown, never as "not in the recording"); null with no whisper.
+ * Whether a whisper can be in the recording is `yes`, `no` or `unknown`, shown as unknown and never as "not in the
+ * recording"; null with no whisper.
  */
 export async function supervisionSpansOf(interactionId: string): Promise<{ supervisions: SupervisionSpan[]; coachingInRecording: "yes" | "no" | "unknown" | null }> {
   const rows = await db.execute<{ id: string; lead_name: string; started_at: Date; ended_at: Date | null; end_reason: SupervisionEndReason | null;

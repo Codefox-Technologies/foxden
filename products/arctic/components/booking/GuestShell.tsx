@@ -5,23 +5,14 @@ import { orgBrand } from "@/lib/org-brand";
 import { themeConfig } from "@/lib/theme";
 
 /**
- * A guest has no account and so no stored theme: the app's own unset default
- * (dark) would hand a visitor on a light device a dark page. Here the device
- * decides, and a person who did choose a theme in this install still gets it.
+ * A guest has no stored theme, so the device decides rather than the app's dark default; somebody who chose a
+ * theme here still gets it.
  */
 const guestTheme = themePrePaintScript({ ...themeConfig, fallback: "system" });
 
 /**
- * The frame of every page a guest sees (the booking link, its cancel page):
- * the workspace's own logo and name (its branding, lib/org-brand.ts), then
- * the page, centred, then the install's attribution under the page's right
- * corner. No sidebar, no session; the workspace is the one the link belongs
- * to, never the install's.
- *
- * The attribution is the install's byline, the same device the sidebar wears,
- * so an install that set BRAND_BYLINE=none shows none here either. Only the
- * shipped "by Codefox" links to codefox.ai: a byline an operator wrote
- * themselves is theirs, and sending its readers to Codefox would be wrong.
+ * The workspace is the one the link belongs to, never the install's. Only the shipped "by Codefox" links to
+ * codefox.ai: a byline an operator wrote is theirs.
  */
 export async function GuestShell({
   orgId,
@@ -29,7 +20,6 @@ export async function GuestShell({
   children,
 }: {
   orgId: string;
-  /** A page that is one short column (the cancel page): the logo and the attribution keep to its edges. */
   narrow?: boolean;
   children: React.ReactNode;
 }) {

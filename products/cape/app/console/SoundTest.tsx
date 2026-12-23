@@ -5,54 +5,60 @@ import { Button } from "@/packages/brand/react/controls";
 import { Slider } from "@/packages/brand/react/Slider";
 import { Alert } from "@/packages/brand/react/Notice";
 import { CALLER_VOLUME } from "./softphone/leveller";
+import { BLUETOOTH } from "./softphone/quality";
 import styles from "./Softphone.module.css";
 
-/** How long "Test my headset" runs before it hangs up by itself. */
 export const ECHO_SECONDS = 20;
 
-/**
- * The fault sits between Twilio and her
- * ears, so the console lets her check that part herself while she waits for calls. She picks the speaker the call
- * plays through (Windows can move its default when a USB hub also drives a screen), plays a short tone on it, and runs
- * a 20-second echo of her own voice through the line a call uses. Each echo files a sound report, as a call does, so
- * every device she tries leaves a record on our side and she has nothing to send.
- */
-export default function SoundTest({ speaker, onSpeaker, volume, onVolume, testing, onTest, onStop, disabled }: {
+export default function SoundTest({ speaker, onSpeaker, mic, onMic, volume, onVolume, testing, onTest, onStop, disabled }: {
   speaker: string | null;
-  /** How loud the caller plays, in dB, on every line. */
   volume: number;
   onVolume: (db: number) => void;
-  /** Null when this line cannot choose a speaker (Telnyx): the picker is hidden. */
+  /** Null when this line cannot choose a speaker: the picker is hidden. */
   onSpeaker: ((id: string | null) => void) | null;
+  /** The microphone calls take: null = the computer's default, or this line cannot choose one. */
+  mic: string | null;
+  onMic: ((id: string | null) => void) | null;
   testing: boolean;
   /** Null when this line has no echo test (Telnyx): the button is hidden. */
   onTest: (() => void) | null;
   onStop: () => void;
   disabled: boolean;
 }) {
-  const [outputs, setOutputs] = useState<{ id: string; label: string }[]>([]);
+  const [devices, setDevices] = useState<Device[]>([]);
   useEffect(() => {
-    if (!onSpeaker) return;
-    const read = () => navigator.mediaDevices?.enumerateDevices().then(list => setOutputs(list
-      .filter(d => d.kind === "audiooutput" && d.deviceId !== "default" && d.deviceId !== "communications")
-      .map((d, n) => ({ id: d.deviceId, label: d.label || `Speaker ${n + 1}` })))).catch(() => {});
+    const read = () => navigator.mediaDevices?.enumerateDevices().then(list =>
+      setDevices(list.map(d => ({ kind: d.kind, deviceId: d.deviceId, label: d.label, groupId: d.groupId })))).catch(() => {});
     void read();
     navigator.mediaDevices?.addEventListener?.("devicechange", read);
     return () => navigator.mediaDevices?.removeEventListener?.("devicechange", read);
-  }, [onSpeaker]);
-  // Name a Bluetooth microphone or speaker.
-  const [bluetooth, setBluetooth] = useState<string | null>(null);
-  useEffect(() => {
-    const read = () => navigator.mediaDevices?.enumerateDevices().then(list => setBluetooth(bluetoothInUse(list, speaker))).catch(() => {});
-    void read();
-    navigator.mediaDevices?.addEventListener?.("devicechange", read);
-    return () => navigator.mediaDevices?.removeEventListener?.("devicechange", read);
-  }, [speaker]);
-  // A remembered speaker that is unplugged now plays on the default; the picker says so rather than naming it.
+  }, []);
+  const listed = (kind: string, word: string) => devices
+    .filter(d => d.kind === kind && d.deviceId !== "default" && d.deviceId !== "communications")
+    .map((d, n) => ({ id: d.deviceId, label: d.label || `${word} ${n + 1}` }));
+  const outputs = listed("audiooutput", "Speaker"), inputs = listed("audioinput", "Microphone");
+  // A Bluetooth microphone is a warning: its hands-free mode muffles calls.
+  const bluetooth = bluetoothInUse(devices, speaker, mic);
+  const micBluetooth = bluetooth !== null && BLUETOOTH.test(micInUse(devices, mic)?.label ?? "");
+  const apart = micBluetooth ? null : differentDevices(devices, mic, speaker);
   const chosen = speaker && outputs.some(o => o.id === speaker) ? speaker : "";
+  const chosenMic = mic && inputs.some(i => i.id === mic) ? mic : "";
   return <div data-sound-test>
-    {bluetooth && <Alert tone="info" size="sm" role="note" live="off" data-bluetooth-hint>Your headset ({bluetooth}) is on Bluetooth. Bluetooth adds a delay
-      each way and, while its microphone is on, turns the sound down to phone quality. A wired USB headset is clearer and quicker.</Alert>}
+    {bluetooth && (micBluetooth
+      ? <Alert tone="warning" size="sm" role="note" live="off" data-bluetooth-hint="mic">Your microphone is a Bluetooth headset ({bluetooth}). The other
+        person will hear a muffled voice, and so will you: while its microphone is on, Bluetooth turns the sound down to phone quality. Use a wired
+        headset for calls.</Alert>
+      : <Alert tone="info" size="sm" role="note" live="off" data-bluetooth-hint>Your headset ({bluetooth}) is on Bluetooth. Bluetooth adds a delay
+        each way and, while its microphone is on, turns the sound down to phone quality. A wired USB headset is clearer and quicker.</Alert>)}
+    {apart && <Alert tone="warning" size="sm" role="note" live="off" data-devices-apart>Your microphone is {apart.mic} but calls play
+      through {apart.speaker}. Choose the microphone of the headset you wear so people hear you clearly.</Alert>}
+    {onMic && <div className={styles.wrapActions}>
+      <label className="fx-label" htmlFor="sound-input">Your microphone</label>
+      <select id="sound-input" className="fx-select" value={chosenMic} disabled={testing} onChange={event => onMic(event.target.value || null)}>
+        <option value="">The computer’s default</option>
+        {inputs.map(i => <option key={i.id} value={i.id}>{i.label}</option>)}
+      </select>
+    </div>}
     {onSpeaker && <div className={styles.wrapActions}>
       <label className="fx-label" htmlFor="sound-output">Calls play through</label>
       <select id="sound-output" className="fx-select" value={chosen} disabled={testing} onChange={event => onSpeaker(event.target.value || null)}>
@@ -71,15 +77,12 @@ export default function SoundTest({ speaker, onSpeaker, volume, onVolume, testin
   </div>;
 }
 
-/** How loud the caller's voice plays, in dB, while she waits and on a call (`leveller.ts`); arrow keys
- * move it a step, Page Up and Page Down ten. */
 export function CallerVolumeChoice({ id, volume, onVolume }: { id: string; volume: number; onVolume: (db: number) => void }) {
   return <Slider id={id} label="Caller’s voice" size="sm" min={CALLER_VOLUME.min} max={CALLER_VOLUME.max} step={CALLER_VOLUME.step}
     value={volume} onValueChange={onVolume} format={db => `${db > 0 ? "+" : db < 0 ? "−" : ""}${Math.abs(db)} dB`}
     marks={[{ value: CALLER_VOLUME.min, label: "Quieter" }, { value: 0, label: "0" }, { value: CALLER_VOLUME.max, label: "Louder" }]} />;
 }
 
-/** A short, soft tone on the chosen output (`setSinkId`; a browser without it plays on the default). */
 async function playTone(id: string | null): Promise<void> {
   const rate = 16000, seconds = 0.8, samples = Math.round(rate * seconds);
   const wav = new DataView(new ArrayBuffer(44 + samples * 2));
@@ -98,17 +101,36 @@ async function playTone(id: string | null): Promise<void> {
   await audio.play().catch(() => {});
 }
 
-type Device = { kind: string; deviceId: string; label: string };
-const BLUETOOTH = /bluetooth|hands-?free/i;
+type Device = { kind: string; deviceId: string; label: string; groupId?: string };
+const short = (label: string) => label.replace(/^(Default|Communications) - /, "").replace(/\s*\(Bluetooth\)\s*$/i, "").trim() || label;
+
+export function micInUse(devices: readonly Device[], mic: string | null): Device | undefined {
+  const inputs = devices.filter(d => d.kind === "audioinput");
+  return (mic ? inputs.find(d => d.deviceId === mic) : undefined) ?? inputs.find(d => d.deviceId === "default") ?? inputs[0];
+}
+function speakerInUse(devices: readonly Device[], speaker: string | null): Device | undefined {
+  const outputs = devices.filter(d => d.kind === "audiooutput");
+  return (speaker ? outputs.find(d => d.deviceId === speaker) : undefined) ?? outputs.find(d => d.deviceId === "default") ?? outputs[0];
+}
+
 /**
- * The Bluetooth device a call would use, by the name the browser gives it (Windows and Chrome say "(Bluetooth)", a
- * hands-free profile "Hands-Free"), or null: the default and communications microphones, and the speaker she chose
- * (else the default one). A name the browser hides (no permission yet) is never a match. Short: the name without the
- * browser's "Default - " or "Communications - " prefix and the "(Bluetooth)" suffix.
+ * The Bluetooth device a call would use, by the name the browser gives it (Windows and Chrome say "(Bluetooth)", a hands-free
+ * profile "Hands-Free"), or null. A name the browser hides (no permission yet) is never a match.
  */
-export function bluetoothInUse(devices: readonly Device[], speaker: string | null): string | null {
-  const used = devices.filter(d => (d.kind === "audioinput" && (d.deviceId === "default" || d.deviceId === "communications"))
+export function bluetoothInUse(devices: readonly Device[], speaker: string | null, mic: string | null = null): string | null {
+  const picked = mic ? devices.find(d => d.kind === "audioinput" && d.deviceId === mic) : undefined;
+  const used = devices.filter(d => (d.kind === "audioinput" && (picked ? d === picked : d.deviceId === "default" || d.deviceId === "communications"))
     || (d.kind === "audiooutput" && d.deviceId === (speaker ?? "default")));
   const hit = used.find(d => BLUETOOTH.test(d.label));
-  return hit ? hit.label.replace(/^(Default|Communications) - /, "").replace(/\s*\(Bluetooth\)\s*$/i, "").trim() || hit.label : null;
+  return hit ? short(hit.label) : null;
+}
+
+/**
+ * The microphone and speaker a call would use, when their group ids differ, or null. Only when the browser names both and gives
+ * both a group id: an unknown is never a warning.
+ */
+export function differentDevices(devices: readonly Device[], mic: string | null, speaker: string | null): { mic: string; speaker: string } | null {
+  const input = micInUse(devices, mic), output = speakerInUse(devices, speaker);
+  if (!input?.groupId || !output?.groupId || !input.label || !output.label || input.groupId === output.groupId) return null;
+  return { mic: short(input.label), speaker: short(output.label) };
 }

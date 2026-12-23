@@ -1,0 +1,65 @@
+{
+  "id": "08-sign-off",
+  "about": "a voice with a sign-off",
+  "brief": "A thank-you email after the open day.",
+  "voice": {
+    "version": 1,
+    "tone": "Plain and friendly, like a warehouse manager who knows racking. British English. Short sentences.",
+    "useWords": [
+      "racking",
+      "aisle",
+      "pallet",
+      "fitted",
+      "on site"
+    ],
+    "avoidWords": [
+      "synergy",
+      "solutions",
+      "world-class",
+      "cheap"
+    ],
+    "signOff": "The Larkmoor team",
+    "examples": [
+      {
+        "label": "November opening",
+        "text": "Hello {first_name}, November was busy on site: four refits, two new aisles, and not one late pallet."
+      }
+    ]
+  },
+  "start": null,
+  "material": [],
+  "expect": {
+    "must_mention": [],
+    "figures_allowed": 0,
+    "placeholders": [
+      0,
+      4
+    ],
+    "links_allowed": [],
+    "sign_off": true
+  },
+  "good": {
+    "name": "December newsletter",
+    "subjects": [
+      {
+        "subject": "Thank you for coming",
+        "preview": "From all of us on site"
+      }
+    ],
+    "blocks": [
+      {
+        "type": "heading",
+        "level": 1,
+        "text": "Thank you for coming"
+      },
+      {
+        "type": "text",
+        "paragraphs": [
+          "Hello {first_name}, thank you for coming to our open day.",
+          "The Larkmoor team"
+        ]
+      }
+    ],
+    "explanation": "A short newsletter about the refit and the new range."
+  }
+}

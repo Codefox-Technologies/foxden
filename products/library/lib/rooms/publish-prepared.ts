@@ -132,8 +132,6 @@ export async function publishPreparedRoom(db: Db, person: Viewer, roomId: string
           body: sent.map((p) => p.name).join(", "),
           href: `/rooms/${room.id}#people`,
           roomId: room.id,
-          context: room.name,
-          at: now,
         },
       ]);
     // Who can open it, as prepared: the room's link is made here, in the step that publishes, and never before.

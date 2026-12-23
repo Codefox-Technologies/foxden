@@ -1,0 +1,29 @@
+{
+  "source": "docs https://docs.zernio.com/products/comments read 2026-12-04 (the answer's call as the design read it: POST /v1/inbox/comments/{postId} naming the comment, with an Idempotency-Key)",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://zernio.com/api/v1/inbox/comments/zpost_0123456789abcdef",
+        "bodyIncludes": [
+          "\"commentId\":\"18000000000000001\"",
+          "\"message\":\"Thanks! Back in stock Monday.\""
+        ],
+        "headerIncludes": {
+          "idempotency-key": "rpl_zernio.0123456789abcdef"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "comment": {
+            "id": "zc_0123456789abcdef",
+            "platformCommentId": "18000000000000088",
+            "permalink": "https://www.instagram.com/p/larkmoor1/",
+            "createdAt": "2026-12-04T09:00:00.000Z"
+          }
+        }
+      }
+    }
+  ]
+}

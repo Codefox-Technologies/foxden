@@ -25,7 +25,7 @@ import { actorOf, appUrl, int, json, KEY_REFUSED, keyDescription, keyOf, NOT_FOU
 const ADDRESS = /(^|[\s(])@([A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})/g;
 
 /** Each `@address` as a mention link, named as the organisation knows the person (the address itself for nobody here). */
-export async function linkMentions(organisationId: string, body: string): Promise<string> {
+async function linkMentions(organisationId: string, body: string): Promise<string> {
   const addresses = [...new Set([...body.matchAll(ADDRESS)].map((m) => m[2]!.toLowerCase()))];
   if (!addresses.length) return body;
   const people = await getDb().select({ email: users.email, name: users.name }).from(users).where(and(eq(users.organisationId, organisationId), inArray(users.email, addresses)));

@@ -29,7 +29,7 @@ const DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true, idempotentHint
 const SPACE_ARG = { type: "string", description: "The space's id or slug (list_spaces, or list_closed_spaces for one that is archived)." } as const;
 
 /** What an MCP caller is told where the space's type does not let AI write directly. */
-export const CLOSING_IS_A_PERSONS = "A person archives, deletes or restores it, on the space's settings in Vulpes (People and settings, Archive or delete).";
+const CLOSING_IS_A_PERSONS = "A person archives, deletes or restores it, on the space's settings in Vulpes (People and settings, Archive or delete).";
 
 /**
  * Whether an MCP caller may change this space's state: its type lets AI write directly there, read from the row so a
@@ -129,7 +129,7 @@ const archiveSpaceTool: Tool = {
     name: "archive_space",
     title: "Archive a space",
     description:
-      "For a space's managers: put away a space that is finished but worth keeping. It leaves everyone's sidebar, lists, search, graph and Ask, and becomes read only: no page, comment, suggestion, member or setting changes until it is restored. " +
+      "For a space's managers: put away a space that is finished but worth keeping. It leaves everyone's sidebar, lists, search and Ask, and becomes read only: no page, comment, suggestion, member or setting changes until it is restored. " +
       "Nothing is lost and nobody loses reading: its pages still open by their address and from list_closed_spaces. Its rooms and the pages shared from it stay open as they are; its mirror stops following git. restore_space brings it back. " +
       "Never a personal space, nor one a Codefox product files its documents into. Only where its type lets AI write directly; elsewhere a person does it on the space's settings. Its other members are told.",
     inputSchema: { type: "object", properties: { space: SPACE_ARG, idempotency_key: { type: "string", description: keyDescription } }, required: ["space", "idempotency_key"], additionalProperties: false },
@@ -238,7 +238,7 @@ const restoreSpaceTool: Tool = {
     description:
       "Bring back a space: an archived one returns to the sidebar and every list and takes edits again; a deleted one returns exactly as it was, with its pages, members, settings, address, the rooms that closed with it and the shares of its pages. " +
       `For its managers; a deleted space also for a manager of the organisation who could open it, and only within ${TRASH_DAYS} days of its deletion. Give a deleted space by its id (list_closed_spaces). ` +
-      "Only where its type lets AI write directly; elsewhere a person does it, from Archived spaces or Deleted spaces in Vulpes. Its other members are told.",
+      "Only where its type lets AI write directly; elsewhere a person does it, from All spaces (archived) or Trash in Vulpes. Its other members are told.",
     inputSchema: { type: "object", properties: { space: SPACE_ARG, idempotency_key: { type: "string", description: keyDescription } }, required: ["space", "idempotency_key"], additionalProperties: false },
     annotations: WRITE,
   },

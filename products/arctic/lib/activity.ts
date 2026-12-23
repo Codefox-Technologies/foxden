@@ -7,27 +7,21 @@ import { getDb } from "./db";
 import { ACTIVITY_ACTIONS, type ActivityAction, type ActivityView } from "./activity-actions";
 
 /**
- * Arctic's activity log: who changed what in a workspace (`activity_log`, lib/schema.pg.sql).
- *
- * One row per act, written by the route that did it, after it succeeded. A row is ids and an action key, never what
- * a record said, so the same row is what the managers read on Settings, Activity log and what Codefox Admin reads,
- * a page at a time, for its one Activity log (`GET /api/admin/activity`, `@codefox/shared/contracts/activity`).
- *
- * Writing never fails the act it records: a log that cannot be written is a warning, not a refused role change. With
- * no database (the in-memory demo) nothing is kept, and the page says there is nothing yet.
+ * A row is ids and an action key, never what a record said: Codefox Admin reads it too. Written after the act
+ * succeeds, and a failed write is only a warning, never a refused act.
  */
 
 export interface ActivityInput {
   orgId: string;
   action: ActivityAction;
-  /** The signed-in person who acted; null (or "system", the no-sign-in install) is Arctic itself. */
+  /** null or "system": Arctic itself. */
   actorId: string | null;
   actorKind?: ActivityActorKind;
   subjectType?: string | null;
   subjectId?: string | null;
 }
 
-/** Keep one act. Never throws. */
+/** Never throws. */
 export async function recordActivity(input: ActivityInput): Promise<void> {
   const db = getDb();
   if (!db) return;
@@ -54,16 +48,13 @@ interface LogRow {
   subject_id: string | null;
 }
 
-/**
- * Every workspace's entries after a position, oldest first: Codefox Admin's read (`answerActivity`'s `read`). Admin
- * holds one company, so it is asked for the whole server's log, as every other product answers.
- */
+/** Every workspace's entries, oldest first: Admin holds one company, so it asks for the whole server's log. */
 export async function activitySince(after: string | null, limit: number): Promise<ActivityRead> {
   const db = getDb();
   if (!db) return { entries: [], next: null };
   const at = activityPosition(after);
-  // `::text` first: a parameter postgres.js sees as a timestamp goes through a JS Date, which keeps milliseconds
-  // only, and a position cut to the millisecond re-reads the rows beside it. Text reaches Postgres whole.
+  // `::text` first: postgres.js turns a timestamp parameter into a JS Date, which keeps only milliseconds, and
+  // the rows beside the position would be read again.
   const rows = await db<LogRow[]>`
     select id, at, to_char(at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as key,
            actor_kind, actor_id, action, subject_type, subject_id
@@ -85,11 +76,11 @@ export async function activitySince(after: string | null, limit: number): Promis
   );
 }
 
-export const ACTIVITY_PAGE_SIZE = 50;
+const ACTIVITY_PAGE_SIZE = 50;
 
 /**
- * One workspace's log, newest first, for Settings, Activity log. `before` is the `next` of the page above it. The
- * actor's name and address are read from `users` here, on Arctic's own page, and never leave in Admin's read.
+ * Newest first; `before` is the `next` of the page above. The actor's name and address are read here, for
+ * Arctic's own page, and never leave in Admin's read.
  */
 export async function activityPage(orgId: string, before: string | null, limit = ACTIVITY_PAGE_SIZE): Promise<{ entries: ActivityView[]; next: string | null }> {
   const db = getDb();

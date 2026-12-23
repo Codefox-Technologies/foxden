@@ -4,6 +4,7 @@ import { businessTimeZone, env, features } from "@/config/env";
 import type { DbOrTx } from "@/db/client";
 import { activities, contacts, dealPapers, deals, pipelines, users, webhookDeliveries } from "@/db/schema";
 import { activeUserIdByEmail } from "@/modules/auth/members";
+import { blockedNumbers } from "@/modules/calls/blocked-numbers";
 import { callableNumbers } from "@/modules/calls/click-to-call";
 import { enqueueJob } from "@/modules/jobs/service";
 import { notifyUsers, type PushPayload } from "@/modules/notifications/service";
@@ -13,31 +14,23 @@ import { getSettings } from "@/modules/settings/registry";
 import { catalogue } from "@/common/catalogue";
 import { DEFAULT_LEAD_NOUN } from "@/modules/leads/noun";
 import { paperKindLabel } from "@/modules/paper/kinds";
+import { thePaper } from "@/modules/paper/quote-kind";
 import { isRingingRow, isRoomKey, viewKeysOf } from "./read";
 import { dateLocale } from "@/common/date-format";
 
 /**
- * Play 15: ring the deal owner while the document is still on the screen.
- *
- * The view's timeline line is written by the receiver whatever happens here;
- * this decides whether it also becomes a pop-up, and records what it decided on
- * that line (`payload.push`) so a rep, a report and the week-one review can all
- * see why a phone did or did not buzz.
- *
- * It is a job rather than an inline `notifyUsers`, for the same two reasons the
- * missed-call pop-up is: the outbox key is the once-ever rule, and everything
- * that can change — the switch, the deal, whether it is signed, whether it is
- * working hours — is read at SEND time, not when the delivery landed.
+ * Whether a view becomes a pop-up is decided here and recorded on its timeline line (`payload.push`). It
+ * is a job, not an inline `notifyUsers`: the outbox key is the once-ever rule, and everything that can
+ * change (the switch, the deal, the signature, the hour) is read at send time.
  */
 
-/** The push service holds it this long for a phone that is off, then drops it. */
 const VIEW_PUSH_TTL_SECONDS = 30 * 60;
 
 /** How far back the morning summary looks for views that waited for it. */
 const BRIEF_LOOKBACK_MS = 4 * 86_400_000;
 
 type PushOutcome =
-  /** The switch was off. The line is on the timeline; nobody was told. */
+  /** The switch was off; nobody was told. */
   | "off"
   /** The deal was already won or lost. */
   | "closed"
@@ -55,7 +48,6 @@ type PushOutcome =
   /** Went out in the morning summary. */
   | "briefed";
 
-/** What a view's timeline line needs to carry for the push to be built from it. */
 interface ViewRow {
   id: string;
   occurredAt: Date;
@@ -73,13 +65,10 @@ interface ViewRow {
   canCall: boolean;
 }
 
-// The words (pure, unit-tested): the catalogue's (INT-12, the configuration plan's Day 8).
-
 const words = () => catalogue("popups", { leadNoun: DEFAULT_LEAD_NOUN });
 
-/** What the words are built from. */
 interface PushView {
-  /** The view's timeline line — what makes a Call button's link one-use. */
+  /** The view's timeline line, which makes a Call button's link one-use. */
   viewId: string;
   who: string;
   documentTitle: string;
@@ -93,12 +82,8 @@ interface PushView {
 }
 
 /**
- * Where a tap goes, and the Call button when there is somebody to call.
- *
- * A tap lands on the deal with the person's numbers one tap away. The button
- * lands on the same page told to dial — the notification itself rings them,
- * which is the last two taps the play asked to remove. `dial` carries the
- * view's id, so the page can refuse to ring twice for one notification.
+ * A tap lands on the deal. The button lands on the same page told to dial; `dial` carries the view's id,
+ * so the page can refuse to ring twice for one notification.
  */
 function callParts(view: PushView): Pick<PushPayload, "url" | "actions"> & { tail: string } {
   const deal = `/deals/${view.dealId}`;
@@ -112,11 +97,7 @@ function callParts(view: PushView): Pick<PushPayload, "url" | "actions"> & { tai
   };
 }
 
-/**
- * "Just now" under two minutes, then words a person uses. The one place in the
- * suite a relative time is right — the whole message is about recency — and it
- * is measured from Corsac's own timestamp, never from when the delivery came in.
- */
+/** Measured from Corsac's own timestamp, never from when the delivery came in. */
 export function elapsedPhrase(viewedAt: Date, now: Date): string {
   const t = words();
   const minutes = Math.max(0, Math.floor((now.getTime() - viewedAt.getTime()) / 60_000));
@@ -128,20 +109,12 @@ export function elapsedPhrase(viewedAt: Date, now: Date): string {
   return days === 1 ? t("yesterday") : t("daysAgo", { n: days });
 }
 
-/**
- * Nothing that looks like an address survives onto a lock screen. The name and
- * the title are chosen not to carry one; this is the belt to that braces, for a
- * title somebody typed an address into.
- */
-export function lockScreenSafe(text: string): string {
+/** Nothing that looks like an address may reach a lock screen, even in a title somebody typed. */
+function lockScreenSafe(text: string): string {
   return text.replace(/[^\s@<>()]+@[^\s@<>()]+/g, "…").trim();
 }
 
-/**
- * Bastian's sentence: who, what, how long ago, and the state. A name, a title
- * and an elapsed time — no address, no IP, nothing about what they looked at.
- * It renders in a coffee shop.
- */
+/** A name, a title and an elapsed time only: no address, no IP, nothing about what they looked at. */
 export function viewPushCopy(view: PushView, now: Date): PushPayload {
   const { tail, ...call } = callParts(view);
   const t = words();
@@ -153,7 +126,6 @@ export function viewPushCopy(view: PushView, now: Date): PushPayload {
   };
 }
 
-/** The morning summary: one line when there is one, a count when there are several. */
 export function briefPushCopy(views: PushView[], zone: string = businessTimeZone()): PushPayload {
   const [first] = views;
   if (!first) throw new Error("briefPushCopy needs at least one view");
@@ -180,12 +152,9 @@ export function briefPushCopy(views: PushView[], zone: string = businessTimeZone
   };
 }
 
-// Deciding, at send time
-
 /**
- * Called by the receiver once a view's line is written on a deal. Off means off
- * at the moment the view arrived: that view is recorded as such and never
- * rings, even if somebody switches the pop-ups on a minute later.
+ * Off means off at the moment the view arrived: that view never rings, even if the pop-ups are switched on
+ * a minute later.
  */
 export async function queueViewPush(
   tx: DbOrTx,
@@ -193,8 +162,8 @@ export async function queueViewPush(
 ): Promise<void> {
   if (!input.dealOpen) return markPush(tx, input.activityId, "closed");
   if (!(await getSettings(tx)).corsacViewPush) return markPush(tx, input.activityId, "off");
-  // The key is the promise: one pop-up per recipient per document, ever — even
-  // if a delivery were somehow processed twice.
+  // The key is the promise: one pop-up per recipient per document, ever, even if a delivery is processed
+  // twice.
   await enqueueJob(
     tx,
     "corsac.view_push",
@@ -203,13 +172,11 @@ export async function queueViewPush(
   );
 }
 
-/** The `corsac.view_push` job. Returns what it decided, for the log. */
 export async function sendViewPush(tx: DbOrTx, activityId: string, now = new Date()): Promise<PushOutcome | null> {
   const view = await viewRow(tx, activityId);
   if (!view?.dealId) return null;
-  // Decided already. The pop-up and this mark commit together, but the job is
-  // marked done AFTER that commit — so a worker that dies in between runs this
-  // again, and it must not send a second time.
+  // The pop-up and this mark commit together, but the job is marked done after that commit, so a worker that
+  // dies in between runs this again.
   if (view.push) return null;
 
   const stop = await decide(tx, view, { now, workingHoursOnly: true });
@@ -223,9 +190,7 @@ export async function sendViewPush(tx: DbOrTx, activityId: string, now = new Dat
     await markPush(tx, view.id, "no_one");
     return "no_one";
   }
-  // High urgency: a phone asleep on a desk otherwise holds a normal-priority
-  // push until its next maintenance window, which can be well past the minutes
-  // this exists for.
+  // High urgency, or a sleeping phone holds the push past the minutes this exists for.
   const devices = await notifyUsers(tx, targets, viewPushCopy(pushView(view), now), {
     ttlSeconds: VIEW_PUSH_TTL_SECONDS,
     urgency: "high",
@@ -235,11 +200,7 @@ export async function sendViewPush(tx: DbOrTx, activityId: string, now = new Dat
   return outcome;
 }
 
-/**
- * Everything that stops a pop-up, cheapest first. Null means send it. The
- * morning summary asks the same questions except the hour — it IS the
- * working-hours send.
- */
+/** Null means send it. The morning summary asks the same questions except the hour. */
 async function decide(
   tx: DbOrTx,
   view: ViewRow,
@@ -249,34 +210,24 @@ async function decide(
   const [deal] = await tx.select({ status: deals.status }).from(deals).where(eq(deals.id, view.dealId!)).limit(1);
   if (!deal || deal.status !== "open") return "closed";
   if (await documentSettled(tx, view)) return "settled";
-  // After the signed check, so a document signed overnight never reaches the
-  // morning summary either.
+  // After the signed check, so a document signed overnight never reaches the morning summary either.
   if (opts.workingHoursOnly && !isWithinBusinessHours(opts.now)) return "quiet_hours";
   if (!features.push()) return "unavailable";
   return null;
 }
 
 /**
- * "Unsigned" is true when Corsac emits the view and perishable by the time it
- * is delivered: a fast signer is done in ninety seconds, and a retried delivery
- * can arrive minutes later. A rep who rings to chase a document that was signed
- * while the phone was ringing looks like they are not paying attention — to the
- * one customer who just did what we asked. So before anything is sent:
- *
- *  1. Fennec's own paper row, if this is its NDA or SOW, already settled.
- *  2. The suite rail's `document.completed` delivery for this document.
- *  3. Any settling event Corsac's public webhook sent for it — present only when
- *     the endpoint is also subscribed to them, and free when it is.
- *  4. For Fennec's own paper only (the one kind of document its API key can
- *     read), Corsac itself. A Corsac that does not answer is not a reason to
- *     stay silent: it falls back to what Fennec already knows, which is where
- *     the check stood before this line.
+ * A document can be signed between the view and its delivery, and chasing a signed one looks careless, so
+ * this checks before anything is sent: Fennec's own paper row, the suite's `document.completed` delivery,
+ * any settling event from Corsac's public webhook, and, for Fennec's own paper only (the one kind its API
+ * key can read), Corsac itself. A Corsac that does not answer is no reason to stay silent: it falls back
+ * to what Fennec knows.
  */
 export async function documentSettled(
   tx: DbOrTx,
   view: { documentId: string; recipientId: string; paperId: string | null },
 ): Promise<boolean> {
-  // A room's visit is no signing request: nothing settles it but the deal itself.
+  // Nothing settles a room's visit but the deal itself.
   if (isRoomKey(view.documentId)) return false;
   const [paper] = await tx
     .select({ status: dealPapers.status })
@@ -316,15 +267,9 @@ export async function documentSettled(
 }
 
 /**
- * Who the deal belongs to, as people: its owner, or every active admin when it
- * has none — the same rule an unowned inbound lead follows. A disabled owner has
- * left, so their deal escalates as if unowned rather than ringing a phone nobody
- * answers; so does a deal the agent owns, since the agent has no phone either.
- * Empty means there is nobody to tell.
- *
- * `unowned` is a sign-in email that hears about an unowned deal instead of the
- * admins, while it names somebody active. Only a view passes one (`viewTarget`,
- * for its pop-up and its email); the signed-SOW proposal keeps the plain rule.
+ * The deal's owner, or every active admin when it has none, its owner is disabled, or the agent owns it.
+ * Empty means there is nobody to tell. `unowned` is a sign-in email that hears about an unowned deal
+ * instead of the admins, while it names somebody active; only a view passes one (`viewTarget`).
  */
 export async function dealTarget(tx: DbOrTx, dealId: string, unowned = ""): Promise<string[]> {
   const [row] = await tx
@@ -344,25 +289,16 @@ export async function dealTarget(tx: DbOrTx, dealId: string, unowned = ""): Prom
 }
 
 /**
- * Who a view is for. Bastian's answer: an open on a deal nobody owns
- * goes to the person `corsac_view_push_unowned` names, not to every admin — and
- * to the admins, as before, while it is blank or names somebody who has left.
- * The pop-up, the morning summary, the email and the Call button's guard all
- * ask this. The guard asks when the button is pressed, so it admits whoever the
- * pop-up would go to now, which may not be whoever it reached if the deal has
- * gained an owner or the setting has changed since.
+ * An open on an unowned deal goes to the person `corsac_view_push_unowned` names, or to the admins while
+ * it is blank or names somebody who has left. The pop-up, the summary, the email and the Call button's
+ * guard all ask this. The guard asks when the button is pressed, so it admits whoever the pop-up would go
+ * to now.
  */
 export async function viewTarget(tx: DbOrTx, dealId: string): Promise<string[]> {
   return dealTarget(tx, dealId, (await getSettings(tx)).corsacViewPushUnowned);
 }
 
-// The morning summary
-
-/**
- * One summary job per working-hours window. Every quiet-hours view before it
- * joins the same job — the key is the window — so a night with three opens is
- * one run, and one pop-up per person.
- */
+/** The key is the working-hours window, so a night with three opens is one run, and one pop-up per person. */
 async function queueBrief(tx: DbOrTx, now: Date): Promise<void> {
   const runAt = nextSendWindow(now);
   await enqueueJob(
@@ -374,10 +310,8 @@ async function queueBrief(tx: DbOrTx, now: Date): Promise<void> {
 }
 
 /**
- * The `corsac.view_brief` job: every view that waited for working hours, re-
- * checked (a document signed overnight drops out), gathered PER PERSON — so
- * somebody who owns deals and also hears about unowned ones gets one summary
- * with both, not two where the second replaces the first on their phone.
+ * Each view is checked again (a document signed overnight drops out). Gathered per person: a second
+ * summary would replace the first on their phone.
  */
 export async function sendViewBrief(tx: DbOrTx, now = new Date()): Promise<number> {
   const waiting = await tx
@@ -428,19 +362,11 @@ export async function sendViewBrief(tx: DbOrTx, now = new Date()): Promise<numbe
   return pushed;
 }
 
-// The email
-
 /**
- * Bastian's answer to FNC-118 (Q10), asked whether an NDA being opened
- * should be a line in his morning brief or a message the moment it happens:
- * "I would prefer an email the moment it happens." So it is not the pop-up on
- * another channel. It has its own setting (`document_open_email`: which kinds
- * of the paper Fennec drew send one), waits for no working hours and does not
- * care whether the pop-up is on. It goes to the same people (`viewTarget`).
- *
- * Decided as the view's line is written, on the same first open the pop-up is,
- * and keyed the same way: one email per signer per document, ever. A view on a
- * closed deal, or of a document made by hand, queues nothing.
+ * Not the pop-up on another channel: it has its own setting (`document_open_email`), waits for no working
+ * hours and does not care whether the pop-up is on. Same people (`viewTarget`), and keyed the same way:
+ * one email per signer per document, ever. A view on a closed deal, or of a document made by hand, queues
+ * nothing.
  */
 export async function queueViewEmail(
   tx: DbOrTx,
@@ -456,10 +382,9 @@ export async function queueViewEmail(
   );
 }
 
-/** What the email is built from. */
 interface EmailView {
   who: string;
-  /** The kind's word from its pipeline's list ("NDA"), not its key (Day 8). */
+  /** The kind's word from its pipeline's list ("NDA"), not its key. */
   kind: string;
   dealTitle: string;
   viewedAt: Date;
@@ -468,16 +393,15 @@ interface EmailView {
 }
 
 /**
- * Who opened which of our documents, on which opportunity, when, and the way
- * back to it. Nothing else: no address, no token, nothing about what they read.
- * A mail can be read hours later, so it names the moment rather than "just now",
- * on the business clock and with its zone — the owner may be in another one.
+ * Nothing else than who, which document, which opportunity and when: no address, no token, nothing about
+ * what they read. It can be read hours later, so it names the moment, on the business clock and with its
+ * zone.
  */
 export function viewEmailCopy(
   view: EmailView,
   zone: string = businessTimeZone(),
 ): { subject: string; text: string; html: string } {
-  const line = `${view.who} opened the ${view.kind} for ${view.dealTitle}`;
+  const line = `${view.who} opened ${thePaper(view.kind)} for ${view.dealTitle}`;
   const day = view.viewedAt.toLocaleDateString(dateLocale(), { timeZone: zone, weekday: "short", day: "numeric", month: "short" });
   const time = view.viewedAt.toLocaleTimeString("en-GB", {
     timeZone: zone,
@@ -487,25 +411,23 @@ export function viewEmailCopy(
   });
   const sentence = `${line} on ${day} at ${time}.`;
   return {
-    // A header, not markup: a CR or LF in the name Corsac sent would end the
-    // Subject and start a header of its own (`referralAlertSubject` tells how
-    // that becomes a Bcc). `subjectLine` collapses it to a space, with every other control character.
+    // A header, not markup: a CR or LF in the name Corsac sent would start a header of its own. `subjectLine`
+    // collapses every control character to a space.
     subject: subjectLine(line),
     ...staffMail({ title: line, body: [sentence], action: { url: view.dealUrl, label: "View opportunity" } }),
   };
 }
 
-/** The `corsac.view_email` job. Returns what it decided, for the log; throws when the provider refused the mail. */
+/** Returns what it decided, for the log; throws when the provider refused the mail. */
 export async function sendViewEmail(
   db: DbOrTx,
   activityId: string,
 ): Promise<"sent" | "off" | "unavailable" | "closed" | "no_one" | null> {
   const view = await viewRow(db, activityId);
   if (!view?.dealId) return null;
-  // Read again when it is sent, as the pop-up's switch is: a kind taken off the
-  // setting since the view landed mails nobody.
+  // Read again at send time: a kind taken off the setting since the view landed mails nobody.
   if (!view.paperKind || !(await getSettings(db)).documentOpenEmail.includes(view.paperKind)) return "off";
-  // No provider is how the instance is set up, not an outage: no retry would change it.
+  // Not an outage: no retry would change it.
   if (!features.email()) return "unavailable";
   const [deal] = await db
     .select({ title: deals.title, status: deals.status, brandId: pipelines.brandId })
@@ -520,25 +442,22 @@ export async function sendViewEmail(
   const sent = await sendAlertMail(db, {
     // Sent as the brand the deal's pipeline belongs to.
     brandId: deal.brandId,
-    // One mail to them all: a retry then repeats it for everybody or nobody.
+    // One mail to them all, so a retry repeats it for everybody or nobody.
     to: to.map((u) => u.email),
     ...viewEmailCopy({
       who: view.who,
-      // The kind's own word (Edit list... beside the Agreements card), where the key upper-cased was.
+      // The kind's own word, not its key.
       kind: await paperKindLabel(db, view.paperKind, view.dealId),
       dealTitle: deal.title,
       viewedAt: view.occurredAt,
       dealUrl: `${env().APP_ORIGIN.replace(/\/+$/, "")}/deals/${view.dealId}`,
     }),
   });
-  // `sendAlertMail` answers false rather than throwing. Swallowed here, the job
-  // would be marked done for a mail nobody received; thrown, it goes onto the
-  // outbox's retry ladder, as the referral alert's does.
+  // `sendAlertMail` answers false rather than throwing. Swallowed here, the job would be done for a mail
+  // nobody received.
   if (!sent) throw new Error(`document-open email for ${activityId} was not accepted`);
   return "sent";
 }
-
-// The line itself
 
 async function viewRow(tx: DbOrTx, activityId: string): Promise<ViewRow | null> {
   const [row] = await tx
@@ -582,7 +501,7 @@ async function viewRow(tx: DbOrTx, activityId: string): Promise<ViewRow | null> 
         directPhone: row.directPhone,
         hqPhone: row.hqPhone,
         doNotCall: row.doNotCall ?? true,
-      }).length > 0,
+      }, await blockedNumbers(tx, [row.phone, row.directPhone, row.hqPhone])).length > 0,
   };
 }
 
@@ -600,7 +519,6 @@ function pushView(view: ViewRow): PushView {
   };
 }
 
-/** Write what happened to the pop-up onto the view's own line. */
 async function markPush(
   tx: DbOrTx,
   activityId: string,

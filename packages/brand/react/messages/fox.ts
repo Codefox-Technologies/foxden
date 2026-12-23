@@ -55,7 +55,6 @@ export interface FoxMessages {
   paletteHint: (code: string) => string;
 }
 
-/** The English words, exactly as the library wrote them before they moved here. */
 export const FOX_MESSAGES: FoxMessages = {
   title: 'Ship it',
   description: 'Take it from intake to production. Mind the bugs.',

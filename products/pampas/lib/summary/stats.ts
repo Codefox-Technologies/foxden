@@ -18,11 +18,7 @@ export interface SummaryStats {
   draftRetentionDays: number;
 }
 
-/**
- * Compute live response statistics and published-page drop-off for a form.
- * Duration comes from `meta.durationMs`; respondent edits leave `meta`
- * immutable, so the median always describes the original fill duration.
- */
+/** Respondent edits leave `meta.durationMs` alone, so the median describes the original fill. */
 export async function summaryStats(
   formId: string,
   filter: ResponseFilter,
@@ -90,7 +86,7 @@ export async function summaryStats(
 }
 
 /** What the Summary page's head says beside `summaryStats`: kept apart so the API's stats shape does not move. */
-export interface SummaryFacts {
+interface SummaryFacts {
   firstSubmittedAt: Date | null;
   lastWeek: number;
   /** Fill durations in ms: the fastest, the middle half and the slowest; null below four timed responses. */
@@ -125,7 +121,7 @@ export async function summaryFacts(
   };
 }
 
-export interface ResponseTimelinePoint {
+interface ResponseTimelinePoint {
   date: string;
   label: string;
   count: number;
@@ -145,13 +141,6 @@ function timelineLabel(granularity: ResponseTimeline["granularity"], iso: string
   return granularity === "week" ? `Week of ${formatted}` : formatted;
 }
 
-/**
- * Daily submission counts, rolled up to weekly/monthly once the form's
- * response history spans too long for one bar per day to stay readable —
- * the same day/week/month switch Histogram.tsx uses for date-answer fields.
- * Only days with at least one response are counted; there's no zero-fill for
- * quiet days, same convention as Histogram's own date bucketing.
- */
 export async function responseTimeline(
   formId: string,
   filter: ResponseFilter,
@@ -188,16 +177,4 @@ export async function responseTimeline(
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([date, count]) => ({ date, label: timelineLabel(granularity, date), count }));
   return { granularity, points };
-}
-
-/** The Summary's status switcher counts: what "All" and "Suspected spam" each summarise, in the page's test-mode scope. */
-export async function summaryStatusCounts(formId: string, opts: { testMode?: boolean } = {}): Promise<{ all: number; spam: number }> {
-  const [row] = await db
-    .select({
-      all: sql<number>`count(*)::int`,
-      spam: sql<number>`count(*) filter (where ${responses.suspectedSpam})::int`,
-    })
-    .from(responses)
-    .where(responseFilterWhere(formId, { filter: "all" }, opts));
-  return row ?? { all: 0, spam: 0 };
 }

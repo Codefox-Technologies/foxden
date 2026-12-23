@@ -15,7 +15,7 @@ class DryRun {
   constructor(readonly tally: object) {}
 }
 
-/** The import in one transaction; a dry run does all of it and keeps none of it. */
+/** A dry run does all of it and keeps none of it. */
 async function inTransaction<R extends object>(dryRun: boolean | undefined, run: (tx: DbOrTx) => Promise<R>): Promise<R | (R & { dryRun: true })> {
   try {
     return await db.transaction(async (tx) => {
@@ -29,7 +29,7 @@ async function inTransaction<R extends object>(dryRun: boolean | undefined, run:
   }
 }
 
-/** The CSV imports (FNC-529): each the screen's own entry point, in one transaction, by the key's owner. */
+/** Each the screen's own entry point, in one transaction, by the key's owner. */
 export function importBindings({ actorUserId, adminOnly }: WriteCaller) {
   return {
     imports: {

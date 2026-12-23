@@ -9,7 +9,19 @@ body:
     id: product
     attributes:
       label: Product
-      options: [Admin, Fennec, Arctic, Corsac, Pampas, Culpeo, Cape, Vulpes, The foxden CLI, Not sure]
+      options:
+        - Admin
+        - Fennec
+        - Arctic
+        - Corsac
+        - Pampas
+        - Culpeo
+        - Cape
+        - Vulpes
+        - Swift
+        - Sechura
+        - The foxden CLI
+        - Not sure
     validations:
       required: true
   - type: input

@@ -5,23 +5,34 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { ActionForm } from "@/packages/brand/react/ActionForm";
 import { buttonClass, Button, Field, Select } from "@/packages/brand/react/controls";
-import { Dialog, DialogContent, DialogFooter, DialogTitle } from "@/packages/brand/react/Dialog";
-import { PageHeader } from "@/packages/brand/react/feedback";
+import { Dialog, DialogContent, DialogFooter, DialogTitle, useConfirm } from "@/packages/brand/react/Dialog";
 import { Menu, MenuContent, MenuItem, MenuTrigger, Tooltip } from "@/packages/brand/react/Popover";
 import { copyText } from "@/packages/brand/react/copy";
 import { Icon } from "@/packages/brand/react/icons";
 import { toast, toastError } from "@/packages/brand/react/Toaster";
-import { duplicatePageAction, moveUnderAction, renamePageAction, restorePageAction, setFavouriteAction, trashPageAction } from "@/app/(app)/actions";
-import { BriefcaseIcon, DownloadIcon, HistoryIcon, LinkIcon, MoreIcon, MoveIcon, PencilIcon, PlusIcon, StarIcon, TrashIcon } from "@/components/icons";
+import { duplicatePageAction, moveOptionsAction, moveUnderAction, renamePageAction, restorePageAction, setFavouriteAction, trashPageAction } from "@/app/(app)/actions";
+import { BriefcaseIcon, HistoryIcon, LinkIcon, MoreIcon, MoveIcon, PencilIcon, PlusIcon, StarIcon, TrashIcon } from "@/components/icons";
 import { focusWhenDrawn } from "@/components/focus-when-drawn";
 import { NewPageForm } from "@/components/pages/NewPageForm";
 import { saveTyped } from "@/components/live/typed";
 import { orToast, toastRefusal } from "@/components/settings/saved";
-import { PAGE_ACTION_EVENT, pressPageAction } from "@/components/pages/page-commands";
+import { usePageAction, pressPageAction } from "@/components/pages/page-commands";
+import { useFullWidth } from "@/components/pages/ReadLayout";
 
 /** The page view's own controls. Each server action re-checks the person's right; these only draw. */
 
-/** The suite's phone width (den.css), where the header's actions fold into its menu. */
+function useMatch(query: string): boolean {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const mql = window.matchMedia(query);
+    const change = () => setOn(mql.matches);
+    change();
+    mql.addEventListener("change", change);
+    return () => mql.removeEventListener("change", change);
+  }, [query]);
+  return on;
+}
+
 function useNarrow(): boolean {
   const [narrow, setNarrow] = useState(false);
   useEffect(() => {
@@ -43,52 +54,28 @@ export interface PageHeadProps {
   actions: boolean;
   favourite: boolean;
   spaceHref: string;
-  /** Where Move puts it in its own space, and where it is now ("" for the top level). */
-  moveOptions: Array<{ id: string; label: string }>;
-  parentId: string;
   trashDays: number;
-  /** Watch (components/watches/WatchButton.tsx), drawn before the star as it is given, with no wrapper. */
   watch?: ReactNode;
-  /** More items for "More actions" (components/templates/TemplateMenuItem.tsx), drawn before Rename. */
   menuItems?: ReactNode;
-  /** What the head folds into "More actions" on a phone besides its own (Watch's choices). */
   narrowItems?: ReactNode;
-  /** The line under the title (its subtitle), as den canon v9's record head draws it. */
   subtitle?: ReactNode;
-  /** The page's own actions (Export to PDF, Share, Add to a room), drawn after the star and before the menu. */
   extra?: ReactNode;
-  /** The head's own way to the history; off where the screen already has one in view (the head's provenance line). */
   history?: boolean;
-  /** How many pages it holds at any depth, which its trash confirm names. */
   inside?: number;
   /** Just made in one step (`?new=1`): it opens with its title selected, ready to type over. */
   fresh?: boolean;
-  /** The record's state chip, beside its title (den canon v9, 4.1). */
   state?: ReactNode;
   /** Just made from New page with its title typed (`?made=1`): the focus goes to its text, or its title where it has none to type into. */
   made?: "text" | "title";
-  /** A doc's version on screen, which "Download as Markdown" downloads; none for a page that is not a doc. */
-  markdownVersion?: number;
   /** Whether the person may add pages to its space, so Duplicate is offered: the edit right, on a page not in the trash. */
   canDuplicate?: boolean;
-}
-
-/** Answers a key or palette row's request (`requestPageAction`) for an action kept behind the menu. */
-function usePageAction(name: string, run: () => void, enabled = true) {
-  const latest = useRef(run);
-  latest.current = run;
-  useEffect(() => {
-    if (!enabled) return;
-    const on = (e: Event) => (e as CustomEvent<string>).detail === name && latest.current();
-    window.addEventListener(PAGE_ACTION_EVENT, on);
-    return () => window.removeEventListener(PAGE_ACTION_EVENT, on);
-  }, [name, enabled]);
+  crumbs?: ReactNode;
+  children?: ReactNode;
 }
 
 /**
- * A page just made from New page (`?made=1`) opens with the focus where its work continues: the caret in its text once
- * the editor is ready, or its title where there is no text to type into (a folder, an artifact, a page you only read).
- * The address drops `made` at once, so a reload or Back does not move the focus again.
+ * A new page (`?made=1`) opens with the focus in its text once the editor is ready, or on its title where
+ * there is no text. The address drops `made` at once, so a reload or Back does not move the focus again.
  */
 function useArrival(made: PageHeadProps["made"]) {
   const router = useRouter();
@@ -102,12 +89,6 @@ function useArrival(made: PageHeadProps["made"]) {
   }, [made]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-/**
- * A page's head: its title, which is where it is renamed (click it, or Rename in the menu; Enter
- * saves, Escape cancels), the star and history, and the rest behind one "More actions" menu. On a
- * phone the star and history fold into that menu too. Phase 3's slots (`watch`, `menuItems`) are drawn
- * as they are given, so a slot that draws nothing leaves the head as it was.
- */
 export function PageHead(props: PageHeadProps) {
   const { pageId, title, canEdit, actions, favourite } = props;
   const [editing, setEditing] = useState(canEdit && !!props.fresh);
@@ -117,39 +98,43 @@ export function PageHead(props: PageHeadProps) {
   useArrival(props.made);
   return (
     <>
-      <PageHeader
-        title={<PageTitle pageId={pageId} title={title} canEdit={canEdit} editing={editing} setEditing={setEditing} fresh={props.fresh} />}
-        description={props.subtitle}
-        state={props.state}
-        actions={
-          actions && (
-            <div className="lib-head-actions">
-              {props.watch && <span className="lib-wide-only">{props.watch}</span>}
+      <div className="lib-pagebar">
+        {props.crumbs}
+        {actions && (
+          <div className="lib-head-actions lib-bar-actions">
+            {props.watch && <span className="lib-wide-only">{props.watch}</span>}
+            <span className="lib-wide-only">
+              <FavouriteButton pageId={pageId} on={favourite} />
+            </span>
+            {props.history !== false && (
               <span className="lib-wide-only">
-                <FavouriteButton pageId={pageId} on={favourite} />
+                <Tooltip content="History">
+                  <Link className={buttonClass({ variant: "ghost", className: "fx-btn-icon" })} href={`/p/${pageId}/history`} aria-label="History">
+                    <HistoryIcon />
+                  </Link>
+                </Tooltip>
               </span>
-              {props.history !== false && (
-                <span className="lib-wide-only">
-                  <Tooltip content="History">
-                    <Link className={buttonClass({ variant: "ghost", className: "fx-btn-icon" })} href={`/p/${pageId}/history`} aria-label="History">
-                      <HistoryIcon />
-                    </Link>
-                  </Tooltip>
-                </span>
-              )}
-              {/* The quiet icons first, the menu among them, then the labelled actions, a primary last (den canon v9, 4.4). */}
-              <PageMenu {...props} onRename={() => setEditing(true)} onMove={() => setMoving(true)} />
-              {props.extra}
-            </div>
-          )
-        }
-      />
-      {canEdit && <MoveDialog open={moving} setOpen={setMoving} pageId={pageId} current={props.parentId} options={props.moveOptions} />}
+            )}
+            <PageMenu {...props} onRename={() => setEditing(true)} onMove={() => setMoving(true)} />
+            {props.extra}
+          </div>
+        )}
+      </div>
+      <header className="lib-doc-head">
+        <div className="lib-doc-title-row">
+          <h1 className="lib-doc-title">
+            <PageTitle pageId={pageId} title={title} canEdit={canEdit} editing={editing} setEditing={setEditing} fresh={props.fresh} />
+          </h1>
+          {props.state && <span className="lib-doc-state">{props.state}</span>}
+        </div>
+        {props.subtitle && <p className="lib-doc-desc">{props.subtitle}</p>}
+        {props.children}
+      </header>
+      {canEdit && <MoveDialog open={moving} setOpen={setMoving} pageId={pageId} />}
     </>
   );
 }
 
-/** The title as a heading, and while it is being renamed, a field in its place that looks the same. */
 function PageTitle({ pageId, title, canEdit, editing, setEditing, fresh = false }: { pageId: string; title: string; canEdit: boolean; editing: boolean; setEditing: (on: boolean) => void; fresh?: boolean }) {
   const [value, setValue] = useState(title);
   const [pending, start] = useTransition();
@@ -237,7 +222,6 @@ function PageTitle({ pageId, title, canEdit, editing, setEditing, fresh = false 
       try {
         result = await renamePageAction({}, form);
       } catch (err) {
-        // Offline or a 500: the field stays open on what was typed, to try again.
         settled.current = false;
         toastError("Could not rename it.", err);
         input.current?.focus();
@@ -321,19 +305,33 @@ function FavouriteButton({ pageId, on }: { pageId: string; on: boolean }) {
 
 const icon = (node: ReactNode) => <span className="fx-menu-icon">{node}</span>;
 
-/** Presses a page action's own button, folded out of a phone's head (PageActions.tsx), so its dialog opens as ever. */
 const pressAction = (name: string) => void pressPageAction(name);
 const hasAction = (name: string) => typeof document !== "undefined" && document.querySelector(`[data-page-action="${name}"]`) !== null;
 
-/** "More actions": the page's rarer actions, and on a phone everything in its head but Share. */
-function PageMenu({ pageId, title, canEdit, favourite, spaceHref, trashDays, menuItems, narrowItems, inside = 0, markdownVersion, canDuplicate = canEdit, onRename, onMove }: PageHeadProps & { onRename: () => void; onMove: () => void }) {
+/** Mounted when More actions opens. Read the actual editor width decision, including a docked comments column. */
+function MarkdownViewItem() {
+  if (typeof document === "undefined") return null;
+  const button = document.querySelector<HTMLButtonElement>(".lib-page-view .lib-reading-card [data-view-switch]");
+  if (!button || getComputedStyle(button).display !== "none") return null;
+  return (
+    <MenuItem onSelect={() => button.click()}>
+      {icon(<Icon name="code-xml" />)}
+      Show Markdown
+    </MenuItem>
+  );
+}
+
+function PageMenu({ pageId, title, canEdit, favourite, spaceHref, trashDays, menuItems, narrowItems, inside = 0, canDuplicate = canEdit, onRename, onMove }: PageHeadProps & { onRename: () => void; onMove: () => void }) {
   const narrow = useNarrow();
-  const folded = narrow ? [hasAction("export") && "export", hasAction("room") && "room"].filter(Boolean) : [];
+  const tight = useMatch("(max-width: 1279px)");
+  const room = (narrow || tight) && hasAction("room");
   const router = useRouter();
   const [, start] = useTransition();
+  const width = useFullWidth();
+  const confirm = useConfirm();
 
   // Nothing to confirm (undo in place of confirm): the trash keeps it for `trashDays`, and the toast's Undo brings it
-  // back. The toast names what went and how many went with it (den canon v9, 10).
+  // back. The toast names what went and how many went with it.
   const trash = () =>
     start(() => orToast("Could not move it to the trash.", async () => {
       const result = await trashPageAction(pageId);
@@ -351,7 +349,6 @@ function PageMenu({ pageId, title, canEdit, favourite, spaceHref, trashDays, men
               const back = await restorePageAction(pageId);
               if (back.error) throw new Error(back.error);
               router.push(`/p/${pageId}`);
-              // Undo says what it did, and the focus waits for the page to arrive, on its title.
               toast(back.notice ?? `${title} is back where it was.`, { tone: back.notice ? "info" : "success" });
               void focusWhenDrawn(() => document.querySelector<HTMLElement>(".lib-page-view .lib-title[tabindex]"));
             }),
@@ -359,27 +356,18 @@ function PageMenu({ pageId, title, canEdit, favourite, spaceHref, trashDays, men
       });
     }));
   usePageAction("trash", trash, canEdit);
-  // The page's own address, which is the same for everyone who may open it and follows it through a rename or a move.
   const copyLink = () =>
     void copyText(`${window.location.origin}/p/${pageId}`).then((ok) =>
       ok ? toast("Link copied.", { description: "It opens this page for anyone who can already read it.", tone: "success" }) : toast("The link could not be copied.", { description: `${window.location.origin}/p/${pageId}`, tone: "danger" }),
     );
   usePageAction("copy-link", copyLink);
-  // A copy beside it, with the pages inside it; the action lands on the copy, its title ready to type over.
   const duplicate = () =>
     start(() => orToast("Could not duplicate it.", async () => {
-      // What was typed since the last version goes into the copy too.
-      await saveTyped();
+      if ((await saveTyped(confirm)) === null) return;
       const result = await duplicatePageAction(pageId);
       if (result?.error) throw new Error(result.error);
     }));
   usePageAction("duplicate", duplicate, canDuplicate);
-  // The page as it reads now: what was typed since the last version is made one first, and that is the one downloaded.
-  const downloadMarkdown = () =>
-    void saveTyped().then((cut) => {
-      if (cut) router.refresh();
-      window.location.assign(`/p/${pageId}/history/download?v=${cut ?? markdownVersion}`);
-    });
   const toggleFavourite = () =>
     start(() =>
       orToast(favourite ? "Could not take it out of your favourites." : "Could not add it to your favourites.", async () => {
@@ -414,19 +402,15 @@ function PageMenu({ pageId, title, canEdit, favourite, spaceHref, trashDays, men
                 {narrowItems}
               </>
             )}
-            {folded.length > 0 && <div role="separator" className="fx-menu-sep" />}
-            {folded.includes("export") && (
-              <MenuItem onSelect={() => pressAction("export")}>
-                {icon(<DownloadIcon />)}
-                Export to PDF
-              </MenuItem>
-            )}
-            {folded.includes("room") && (
-              <MenuItem onSelect={() => pressAction("room")}>
-                {icon(<BriefcaseIcon />)}
-                Add to a room
-              </MenuItem>
-            )}
+            <div role="separator" className="fx-menu-sep" />
+          </>
+        )}
+        {room && (
+          <>
+            <MenuItem onSelect={() => pressAction("room")}>
+              {icon(<BriefcaseIcon />)}
+              Add to a room
+            </MenuItem>
             <div role="separator" className="fx-menu-sep" />
           </>
         )}
@@ -434,10 +418,11 @@ function PageMenu({ pageId, title, canEdit, favourite, spaceHref, trashDays, men
           {icon(<LinkIcon />)}
           Copy link
         </MenuItem>
-        {markdownVersion !== undefined && (
-          <MenuItem onSelect={downloadMarkdown}>
-            {icon(<DownloadIcon />)}
-            Download as Markdown
+        <MarkdownViewItem />
+        {width && (
+          <MenuItem onSelect={() => width.setFull(!width.full)}>
+            {icon(<Icon name={width.full ? "minimize-2" : "arrow-right-left"} />)}
+            {width.full ? "Page width" : "Full width"}
           </MenuItem>
         )}
         {canEdit && (
@@ -453,16 +438,13 @@ function PageMenu({ pageId, title, canEdit, favourite, spaceHref, trashDays, men
                 Duplicate
               </MenuItem>
             )}
-            {/* One Move: inside this space in a dialog, which also leads to the move to another space (its own screen). */}
             <MenuItem onSelect={onMove}>
               {icon(<MoveIcon />)}
               Move
             </MenuItem>
           </>
         )}
-        {/* The rarer ones (a template, a key, how it is marked), which each bring their own divider. */}
         {menuItems}
-        {/* The library draws a danger item's own line over it. */}
         {canEdit && (
           <>
             <MenuItem tone="danger" onSelect={trash}>
@@ -499,46 +481,56 @@ export function RestoreButton({ pageId, title }: { pageId: string; title: string
   );
 }
 
-/**
- * Move under another page of the same space, or to its top level; it lands last there. Where is the
- * suite's select, focused as the dialog opens: type to filter a space's hundreds of pages, the arrows,
- * and Enter.
- */
-function MoveDialog({ open, setOpen, pageId, current, options }: { open: boolean; setOpen: (open: boolean) => void; pageId: string; current: string; options: Array<{ id: string; label: string }> }) {
+function MoveDialog({ open, setOpen, pageId }: { open: boolean; setOpen: (open: boolean) => void; pageId: string }) {
   const where = useRef<HTMLSelectElement>(null);
+  const [destinations, setDestinations] = useState<Awaited<ReturnType<typeof moveOptionsAction>> | null>(null);
+  useEffect(() => {
+    setDestinations(null);
+    if (!open) return;
+    let live = true;
+    void moveOptionsAction(pageId).then(
+      (result) => live && setDestinations(result),
+      () => live && setDestinations({ error: "Could not load destinations. Reopen Move to try again." }),
+    );
+    return () => { live = false; };
+  }, [open, pageId]);
   // The focus starts on the select's searchable field, so the first letter typed starts the search.
   // The field is the native select's sibling (SearchSelect.tsx); a phone keeps the native select.
   useEffect(() => {
-    if (!open) return;
+    if (!open || !destinations || "error" in destinations) return;
     const timer = setTimeout(() => {
       const select = where.current;
       (select?.parentElement?.querySelector<HTMLElement>(".fx-select-trigger") ?? select)?.focus();
     });
     return () => clearTimeout(timer);
-  }, [open]);
+  }, [open, destinations]);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent closeLabel="Close">
         <DialogTitle>Move page</DialogTitle>
-        <ActionForm action={moveUnderAction} onError={toastRefusal("Could not move it.")} className="lib-stack" onSuccess={() => setOpen(false)}>
-          <input type="hidden" name="pageId" value={pageId} />
-          <Field label="Put it inside" hint="It lands last there. Drag it in the sidebar to put it in order.">
-            <Select ref={where} name="parentId" defaultValue={current}>
-              {options.map((o) => <option key={o.id || "top"} value={o.id}>{o.label}</option>)}
-            </Select>
-          </Field>
-          <DialogFooter>
-            {/* The other move, to another space, shows what goes with it and what it revokes before it happens: its own screen. */}
-            <Link className="fx-btn fx-btn-ghost lib-foot-start" href={`/p/${pageId}/move`}>Move to another space</Link>
-            <button type="submit" className="fx-btn fx-btn-primary">Move</button>
-          </DialogFooter>
-        </ActionForm>
+        {!destinations ? (
+          <p role="status">Loading destinations…</p>
+        ) : "error" in destinations ? (
+          <p role="alert">{destinations.error}</p>
+        ) : (
+          <ActionForm action={moveUnderAction} onError={toastRefusal("Could not move it.")} className="lib-stack" onSuccess={() => setOpen(false)}>
+            <input type="hidden" name="pageId" value={pageId} />
+            <Field label="Put it inside" hint="It lands last there. Drag it in the sidebar to put it in order.">
+              <Select ref={where} name="parentId" defaultValue={destinations.current}>
+                {destinations.options.map((o) => <option key={o.id || "top"} value={o.id}>{o.label}</option>)}
+              </Select>
+            </Field>
+            <DialogFooter>
+              <Link className="fx-btn fx-btn-ghost lib-foot-start" href={`/p/${pageId}/move`}>Move to another space</Link>
+              <button type="submit" className="fx-btn fx-btn-primary">Move</button>
+            </DialogFooter>
+          </ActionForm>
+        )}
       </DialogContent>
     </Dialog>
   );
 }
 
-/** "New page inside": a quiet button under the page, which opens the form in its place. */
 export function NewPageInside({ spaceId, parentId }: { spaceId: string; parentId: string }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);

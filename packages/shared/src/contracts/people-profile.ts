@@ -1,36 +1,20 @@
 /**
- * People's profiles: each person's name and photo, as Codefox Admin holds them, for every product to show.
- *
- * A person has one profile in the suite, edited on Admin's `/profile` page (their name, and a photo they upload or
- * import from their Google or Microsoft account). A connected product draws that name and photo wherever it draws
- * the person (the rail's account block first), and leads "Your profile" to Admin's page. A product running alone
- * keeps what it stored at sign-in.
- *
- * The rules are the workspace profile's (`./workspace-profile.ts`), for the same reasons:
- *
- * - **Admin is never asked during a request that could not do without it** (Admin invariant 1). Answers come from
- *   memory; only a cold cache waits, once, for `PEOPLE_PROFILE_TIMEOUT_MS`. A stale one is answered at once and
- *   refreshed behind the caller.
- * - **The last good answer is kept.** A failed read never clears what a product already knows.
- * - **It is for showing, never for deciding.** Nothing here admits, refuses or grants anybody; a product's roles and
- *   sessions stay its own.
- * - **The product's own value stays underneath.** A person Admin did not name (not granted this product, not yet
- *   answered) falls back to what the product stored, and nothing here writes to a product's tables.
- *
- * Admin answers only for the people who hold a live grant to the asking product, so one product does not learn who
- * else is on the server. A photo address is Admin's own route with a random key in it that changes with the photo;
- * a product keeps a photo only when it is served by the Admin it is connected to.
- *
- * The request is the access feed's: a GET signed over timestamp and path with the app's own feed secret. Admin's
- * route is `/api/feed/people`.
+ * Each person's name and photo as Admin holds them.
+ * - Admin is never asked during a request that could not do without it: only a cold cache waits, once; a stale one
+ * is answered and refreshed behind the caller.
+ * - A failed read never clears the last good answer.
+ * - For showing, never for deciding access.
+ * - Falls back to what the product stored, and never writes to its tables.
+ * Admin answers only for people with a live grant to the asking product, so none learns who else is on the server.
  */
 
-import { signBody, SIGNATURE_HEADER } from "./hmac.ts";
-import { feedSigningPayload, TIMESTAMP_HEADER } from "./feed-client.ts";
+import { isEmailAddress } from "../email/address.ts";
 import { APP_IDS, type AppId } from "./events.ts";
+import { httpUrl } from "./workspace-profile.ts";
+import { peopleRead } from "../suite/to-admin-messages.ts";
+import { tellAdmin } from "../suite/to-admin.ts";
 
 export const PEOPLE_PROFILE_VERSION = 1;
-export const PEOPLE_PROFILE_PATH = "/api/feed/people";
 /** Admin's profile page: where "Your profile" leads in every connected product. */
 export const PROFILE_ADMIN_PATH = "/profile";
 export const PEOPLE_PROFILE_REFRESH_MS = 60_000;
@@ -45,14 +29,11 @@ export interface PersonProfile {
   name: string | null;
   /** Admin's address for the person's photo, or null when they have none. */
   photoUrl: string | null;
-  /**
-   * The suite's Owner (Admin's `management` grant as `owner`), who manages every connected product and reads as
-   * "Owner" in each. Absent from an Admin before the field, read as false.
-   */
+  /** The suite's Owner. Absent from an older Admin, read as false. */
   owner?: boolean;
   /**
-   * The apps the person holds a live grant to (`management` only with an Admin level), for the app switcher to list
-   * only those. Absent from an Admin before the field: read as "unknown", and the switcher lists everything.
+   * The apps the person holds a live grant to (`management` only with an Admin level). Absent from an older Admin,
+   * read as "unknown": the switcher lists everything.
    */
   apps?: AppId[];
 }
@@ -62,7 +43,6 @@ export interface PeopleProfiles {
   people: PersonProfile[];
 }
 
-const EMAIL = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
 
 /** A name as it may be drawn: control characters and runs of space folded, cut to `PERSON_NAME_MAX`. Null when blank. */
 export function cleanPersonName(value: unknown): string | null {
@@ -71,23 +51,12 @@ export function cleanPersonName(value: unknown): string | null {
   return name || null;
 }
 
-/** An absolute http(s) address with no credentials, or null. */
-function httpUrl(value: unknown): string | null {
-  if (typeof value !== "string" || value.length > 500) return null;
-  try {
-    const url = new URL(value);
-    return (url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password ? url.href : null;
-  } catch {
-    return null;
-  }
-}
-
 /** Read one person off the wire, or null for anything that is not one. */
 export function parsePersonProfile(value: unknown): PersonProfile | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const raw = value as Record<string, unknown>;
   const email = typeof raw.email === "string" ? raw.email.trim().toLowerCase() : "";
-  if (email.length > 254 || !EMAIL.test(email)) return null;
+  if (!isEmailAddress(email)) return null;
   const apps = Array.isArray(raw.apps) ? (raw.apps.filter((a) => typeof a === "string" && APP_IDS.includes(a as AppId)) as AppId[]) : null;
   return {
     email,
@@ -112,8 +81,8 @@ export function parsePeopleProfiles(value: unknown): PeopleProfiles | null {
 }
 
 /**
- * A person as a product keeps them: the photo only when Admin serves it. (Attack: an answer that points every
- * product's rail at an image on somebody else's server, which then sees who is signed in where and when.)
+ * The photo is kept only when Admin serves it. Otherwise an answer could point every rail at somebody else's
+ * server, which then sees who is signed in where and when.
  */
 export function personFrom(adminOrigin: string, person: PersonProfile): PersonProfile {
   if (!person.photoUrl) return person;
@@ -178,22 +147,11 @@ export function createPeopleProfilesRuntime(options: PeopleProfilesOptions): Peo
     cache.inFlight ??= (async () => {
       cache.askedAt = now();
       try {
-        const path = `${PEOPLE_PROFILE_PATH}?app=${encodeURIComponent(app)}`;
-        const timestamp = Math.floor(now() / 1000).toString();
-        const response = await (fetchImpl ?? fetch)(`${cfg.origin.replace(/\/+$/, "")}${path}`, {
-          method: "GET",
-          headers: {
-            accept: "application/json",
-            [TIMESTAMP_HEADER]: timestamp,
-            [SIGNATURE_HEADER]: signBody(feedSigningPayload(timestamp, path), cfg.secret),
-          },
-          cache: "no-store",
-          // Never followed: the signature is for this origin, and a redirect is not an answer from it.
-          redirect: "manual",
-          signal: AbortSignal.timeout(timeoutMs),
-        });
+        const doFetch = fetchImpl ?? fetch;
+        const signal = AbortSignal.timeout(timeoutMs);
+        const response = await tellAdmin(peopleRead, {}, { app, ...cfg, signal, now: () => new Date(now()), fetchImpl: doFetch });
         if (!response.ok) {
-          // An Admin from before this route answers 404; that is not worth a line a minute.
+          // An Admin from before this message answers 404; that is not worth a line a minute.
           if (response.status !== 404) logger.warn(`[people] profile read returned ${response.status}`);
           return;
         }
@@ -247,7 +205,6 @@ function resolveCache(globalKey: string | undefined): PeopleCache {
   return (bag.__codefoxPeopleProfiles[globalKey] ??= fresh());
 }
 
-/** The two variables every product already reads for the access feed. */
 export interface ProductPeopleEnv {
   CODEFOX_AUTH_ORIGIN?: string | undefined;
   CODEFOX_AUTH_FEED_SECRET?: string | undefined;
@@ -265,8 +222,8 @@ export interface AccountFace {
 }
 
 /**
- * A product's whole reader of people's profiles, from its env reader: both halves of the connection to Admin, or
- * the product keeps its own names. `accountFace` is what the rail's account block takes.
+ * Null parts of the connection to Admin leave the product its own names. `accountFace` is what the rail's account
+ * block takes.
  */
 export function productPeopleProfiles(
   app: AppId,
@@ -289,9 +246,8 @@ export function productPeopleProfiles(
     personProfile: (email: string) => runtime.person(email),
     profileUrl,
     /**
-     * The signed-in person's face for the rail: Admin's name and photo over the product's own name, and the link to
-     * Admin's profile page. Alone, the product's own name and no photo or link (a product with its own profile page
-     * passes it instead).
+     * Admin's name and photo over the product's own name, and the link to Admin's profile page. Alone, the product's
+     * own name with no photo or link.
      */
     accountFace: async (user: { email: string; name?: string | null }): Promise<AccountFace> => {
       const person = await runtime.person(user.email);

@@ -18,6 +18,8 @@ the app you use most.
 - [Culpeo](/apps/culpeo/): support. A chat for your website's visitors and the shared inbox your team answers it from.
 - [Cape](/apps/cape/): calls. Answers and places your team's phone calls.
 - [Vulpes](/apps/library/): documents. Your company's pages, versioned documents and files.
+- [Swift](/apps/swift/): marketing. Emails, posts, outreach, pages and ads, and the results of all of it.
+- [Sechura](/apps/sechura/): work. Boards, automations, approvals and a client portal.
 - [Across the apps](/apps/across-the-apps/): work that runs through several apps, such as a website enquiry that ends
   in a signed agreement.
 

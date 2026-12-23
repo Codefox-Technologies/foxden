@@ -1,21 +1,8 @@
 /**
- * Reconciling a step's state with the source outside Library that holds it (design §11.4):
- * a lost void event must still lock the room, and a source that cannot be reached means locked.
- *
- * - **On a schedule** (`reconcileDue`, the delivery lane's periodic task in lib/outbox/handlers/gate.ts),
- *   every `LIBRARY_GATE_RECONCILE_MINUTES`: each state of a live step whose confirmation is more than half
- *   that old is read again, oldest first, so every state is confirmed at least once an interval.
- * - **Before a gated item, after any gap** (`reconcileGaps`, from the engine on the visitor's view): a
- *   state never confirmed, or confirmed longer ago than the schedule's interval, is read there and then,
- *   all of them at once, within `LIBRARY_GATE_RECONCILE_BUDGET_MS`. A source that throws is "unavailable";
- *   one that has not answered by then is "unconfirmed" (the visitor reads "could not confirm, try again"),
- *   and either keeps the step locked whatever the state said before. A state not done yet counts as confirmed for
- *   `PENDING_FRESH_MS` only: it is the one about to change (a deal's NDA signed in Fennec, which sends no event
- *   here), and a visitor waiting on it asks again every 15 seconds (WaitingRefresh), so the room opens within that
- *   much of the signature rather than at the next schedule.
- *
- * A read's answer is a fact as of the moment the read began (./events.ts), so an event that arrived while
- * it was asking is never undone by it.
+ * A lost void event must still lock the room, and a source that cannot be reached means locked. A state
+ * not done yet counts as confirmed for `PENDING_FRESH_MS` only: it is the one about to change, and a
+ * visitor waiting on it asks again every 15 seconds. A read's answer is a fact as of the moment it began,
+ * so an event that arrived meanwhile is never undone by it.
  */
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { gateSettings } from "@/lib/config/env";
@@ -39,7 +26,7 @@ export const targetKey = (stepId: string, inviteeId: string | null) => `${stepId
 const TIMED_OUT = Symbol("timed out");
 
 /** How long a state not done yet counts as confirmed on a visitor's view: one source read per step per half minute, however many are waiting. */
-export const PENDING_FRESH_MS = 30_000;
+const PENDING_FRESH_MS = 30_000;
 
 /** Reads one target's source and folds the answer in: ok, unavailable (it threw), or unconfirmed (no answer before `deadline`). */
 async function readOne(db: DbOrTx, room: RoomRow, t: ReconcileTarget, state: StateRow | null, deadline: number): Promise<Outcome> {
@@ -77,10 +64,7 @@ async function readOne(db: DbOrTx, room: RoomRow, t: ReconcileTarget, state: Sta
   }
 }
 
-/**
- * Closes any gap before a gated item is served: every target whose state is missing, or was last confirmed
- * longer ago than `everyMs`, is read now, together, within `budgetMs`. Answers each target's outcome.
- */
+/** A gap is a state that is missing, or last confirmed longer ago than `everyMs`. */
 export async function reconcileGaps(
   db: DbOrTx,
   room: RoomRow,
@@ -109,11 +93,7 @@ export async function reconcileGaps(
   return out;
 }
 
-/**
- * The schedule: every state of a live step whose kind has a connected source, confirmed (or made) more than
- * half an interval ago, read again oldest first, each within the budget. Answers how many were read and how
- * many of those did not answer.
- */
+/** More than half an interval old is due, so every state is confirmed at least once an interval. */
 export async function reconcileDue(db: DbOrTx, opts: { kinds?: readonly AnyKind[]; now?: Date; budgetMs?: number; everyMs?: number } = {}): Promise<{ read: number; failed: number }> {
   const settings = gateSettings();
   const kinds = opts.kinds ?? STEPS;

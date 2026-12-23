@@ -1,8 +1,7 @@
 /**
- * The archive's container (design §5.5): a plain POSIX tar (ustar), written and read as a stream, so
- * neither side ever holds more than one entry's chunk in memory. Only what `library-export` archives use:
- * regular files with ASCII names of at most 100 characters (ids and hashes, `archive.ts`), no links,
- * no directories, no extensions. Each entry's SHA-256 is computed as it passes, for the manifest.
+ * A plain POSIX tar (ustar), streamed, so neither side holds more than one entry's chunk in memory. Only
+ * regular files with ASCII names of at most 100 characters: no links, no directories, no extensions. Each
+ * entry's SHA-256 is computed as it passes.
  */
 import { createHash } from "node:crypto";
 import type { Writable } from "node:stream";
@@ -39,8 +38,8 @@ function header(name: string, size: number, mtimeSeconds: number): Buffer {
 const padding = (size: number) => (BLOCK - (size % BLOCK)) % BLOCK;
 
 /**
- * Writes entries into `out`, waiting whenever it is full, so a slow reader slows the writer. With
- * `stallMs`, a reader that takes nothing for that long fails the archive rather than hold the writer.
+ * Waits whenever `out` is full. With `stallMs`, a reader that takes nothing for that long fails the
+ * archive.
  */
 export class TarWriter {
   private readonly mtime = Math.floor(Date.now() / 1000);
@@ -67,7 +66,6 @@ export class TarWriter {
     });
   }
 
-  /** One entry from bytes in hand. */
   async add(name: string, data: Buffer | string): Promise<Written> {
     const bytes = typeof data === "string" ? Buffer.from(data, "utf8") : data;
     return this.addStream(name, bytes.length, [bytes]);
@@ -168,7 +166,6 @@ function parseHeader(h: Buffer): { name: string; size: number } | null {
   return { name, size };
 }
 
-/** Each entry of a tar read from `source`, in order. Throws on a damaged or truncated archive. */
 export async function* readTar(source: AsyncIterable<Uint8Array>): AsyncGenerator<TarEntry> {
   const bytes = new Bytes(source[Symbol.asyncIterator]());
   for (;;) {

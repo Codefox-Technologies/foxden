@@ -69,6 +69,8 @@ x-app-env: &app-env
   FEED_SECRET_COMMUNICATIONS:
   FEED_SECRET_CAPE:
   FEED_SECRET_LIBRARY:
+  FEED_SECRET_GROWTH:
+  FEED_SECRET_SECHURA:
   RECALL_ORIGIN:
   FENNEC_ORIGIN:
   CORSAC_ORIGIN:
@@ -76,12 +78,12 @@ x-app-env: &app-env
   COMMUNICATIONS_ORIGIN:
   CAPE_ORIGIN:
   LIBRARY_ORIGIN:
+  GROWTH_ORIGIN:
+  SECHURA_ORIGIN:
   # Library is where the gateway's files live: with
   # LIBRARY_ORIGIN above and this secret (`foxden link set` writes it, the same value as Library's
   # FILES_SECRET_MANAGEMENT), every file is stored there. Blank = the `files` volume below.
   LIBRARY_FILES_SECRET:
-  # Ask Codefox's agent (a Culpeo chat page). Blank = no Ask row in the palette.
-  PALETTE_ASK_URL:
   PULSE_ORIGIN:
   PULSE_BUG_INTAKE_SECRET:
   # The suite's apex, and the box key / suite list the feed secrets may be
@@ -127,13 +129,14 @@ x-app-env: &app-env
 
 services:
   db:
-    # postgres:17-alpine, pinned by digest — this file is staged onto customer boxes
+    # postgres:19-alpine, pinned by digest — this file is staged onto customer boxes
     # by `foxden init`, so a mutable tag is somebody else's upgrade decision
     # taken on our behalf. Re-pin deliberately.
-    image: postgres@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
+    image: postgres@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
     restart: unless-stopped
     logging: *default-logging
     environment:
+      PGDATA: /var/lib/postgresql/data
       POSTGRES_USER: auth
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in /opt/codefox-auth/.env}
       POSTGRES_DB: codefox_auth
@@ -180,7 +183,7 @@ services:
       # refused, so the healthcheck fails forever and the container reports
       # "unhealthy" while serving traffic normally.
       HOSTNAME: "0.0.0.0"
-      # The updater sidecar's address. Its secret is not in the list above, on
+      # The box updater's address (it joins this stack's network as `updater`). Its secret is not in the list above, on
       # purpose: the sign-in service never holds the key that orders a
       # root-level update (src/config/deploy-env.test.ts). Without it the app
       # makes no call, and the server updates Admin like every other product.
@@ -207,20 +210,6 @@ services:
       migrate:
         condition: service_completed_successfully
 
-  # The suite's updater sidecar (packages/updater): pull, pg_dump, up -d, health
-  # gate, and on a failed gate the dump goes back and the previous build comes
-  # up. `foxden update` drives it with a signed /apply; nothing else does.
-  #
-  # Behind the `updater` profile, so a stack that never asked for it does not
-  # run a root-equivalent container: COMPOSE_PROFILES=updater in .env turns it
-  # on, and `foxden update` writes that (with UPDATER_SECRET) the first time.
-  # The image is the updater at this same TAG — every Admin build publishes
-  # one (.github/actions/build-updater).
-  #
-  # The product's constants are `environment:`, which env_file cannot override:
-  # which files, which database, which health URL, which app id the /apply is
-  # signed for. What an operator sets — the secret, the pull pair, the disk
-  # floor — comes from .env.
   # The server's control service: what lets the console change this
   # server's settings and run its actions. Always on with Admin (product owner, 12 Nov 2026), so there is no step
   # for an operator. It runs foxden's own commands on the host, from a fixed list, for requests signed with a key
@@ -237,44 +226,8 @@ services:
       APP_SECRET:
       FOXDEN_CONTROL:
 
-  updater:
-    image: ${ADMIN_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-updater:${TAG:-latest}
-    profiles: ["updater"]
-    restart: unless-stopped
-    logging: *default-logging
-    security_opt:
-      - no-new-privileges:true
-    env_file: .env
-    environment:
-      # The files this install runs. Without it the sidecar reads
-      # docker-compose.yml, which is not this stack; an operator's own
-      # COMPOSE_FILE in .env still wins through the interpolation.
-      COMPOSE_FILE: ${COMPOSE_FILE:-docker-compose.deploy.yml}
-      UPDATER_APP_ID: admin-updater
-      # POSTGRES_USER `auth` / POSTGRES_DB `codefox_auth`, read inside the db container.
-      UPDATER_SNAPSHOT: pg:db
-      # In-network, past nginx.
-      UPDATER_HEALTH_URL: http://app:3000/api/health
-      UPDATER_REGISTRY: ${ADMIN_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}
-      UPDATER_MIN_FREE_GB: ${UPDATER_MIN_FREE_GB:-4}
-      # Whose `:latest` automatic updates follow (UPDATER_AUTO_UPDATE=1 in .env).
-      UPDATER_IMAGE: codefox-auth
-    volumes:
-      # Root-equivalent access to the host's Docker daemon — what lets it pull
-      # and recreate its siblings. No ports: reachable only on this network.
-      - /var/run/docker.sock:/var/run/docker.sock
-      - .:/stack
-      - updater-state:/var/lib/updater
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9010/cgi-bin/health"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
-
 volumes:
   pgdata:
-  updater-state:
   # The gateway's files, standalone only (STORAGE_DIR above). Not in deploy/backup.sh: every file
   # expires in seven days, and on a linked box Library's backup holds them.
   files:

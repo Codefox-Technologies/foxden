@@ -2,14 +2,17 @@ import { moveItem, reorderKey } from './sortable-state.ts';
 import { logicalKey, type LocaleDirection } from './locale-defaults.ts';
 import { BOARD_MESSAGES, type BoardMessages } from './messages/board.ts';
 
-/** Board moves are immutable. Limits describe workload, never refuse a move.
- * Indices address the final column after removing the card from its source.
+/**
+ * Board moves are immutable. Limits never refuse a move. Indices address the final column after removing the card
+ * from its source.
  */
 export interface BoardRecord { id: string; title: string; value?: number; disabled?: boolean }
 export interface BoardLane<T extends BoardRecord = BoardRecord> {
   id: string; title: string; items: readonly T[]; limit?: number; disabled?: boolean;
-  /** The column's true number of records when it holds only some of them (loaded in part); defaults to the
-   * records it holds, and never counts fewer. A move carries one record with it. */
+  /**
+   * The column's true number of records when loaded in part; defaults to the records it holds, and never counts
+   * fewer.
+   */
   count?: number;
   /** Cannot receive a card (a column nothing may be dropped into) but may still give one up; `disabled` locks both ways. */
   noDrop?: boolean;
@@ -64,10 +67,10 @@ export function boardKeyMove(columns: readonly BoardLane[], cardId: string, even
   }
   return moveCard(columns, move) === columns ? null : move;
 }
-/** What an Alt+arrow that moves nothing says, so the keyboard user hears why: the card is
- * already at that edge, or it or the column it would go to is locked. Null for any key that
- * is not a card move, and for a move that will happen. Under rtl the edges swap, as the
- * columns do. */
+/**
+ * What an Alt+arrow that moves nothing says, so the keyboard user hears why. Null for any key that is not a card
+ * move, and for a move that will happen. Under rtl the edges swap.
+ */
 export function boardStay(columns: readonly BoardLane[], cardId: string, event: Parameters<typeof reorderKey>[0], direction: LocaleDirection = 'ltr',
   words: Pick<BoardMessages, 'alreadyFirst' | 'alreadyLast' | 'alreadyFirstColumn' | 'alreadyLastColumn' | 'cannotMove'> = BOARD_MESSAGES): string | null {
   const lane = columns.findIndex(column => column.items.some(item => item.id === cardId));
@@ -86,8 +89,7 @@ export function boardStay(columns: readonly BoardLane[], cardId: string, event: 
 }
 /** A caption over consecutive columns ("Leads, not opportunities yet"). */
 export interface BoardGroup { label: string; columns: readonly string[] }
-/** Splits columns into runs under one caption each. A run outside every group
- * has no label; group is the caption's index, or -1. */
+/** A run outside every group has no label; `group` is the caption's index, or -1. */
 export function boardSegments<C extends { id: string }>(columns: readonly C[], groups: readonly BoardGroup[]): Array<{ group: number; label?: string; columns: C[] }> {
   const segments: Array<{ group: number; label?: string; columns: C[] }> = [];
   for (const column of columns) {

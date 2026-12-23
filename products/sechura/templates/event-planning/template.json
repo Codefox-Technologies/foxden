@@ -1,0 +1,295 @@
+{
+  "format": "workspace.config.v1",
+  "template": {
+    "key": "events",
+    "name": "Event planning",
+    "version": "1.0.0",
+    "description": "Run an event from venue to thank-you email: every task by area (venue, speakers, catering, promotion, logistics, on the day) with its owner, due date, budget and actual cost. A guest list tracks who's invited and coming, their ticket and dietary needs, with a public RSVP form. Owners are reminded two days before a task is due, and hosts hear when their guests say yes.",
+    "summary": "An event plan by area with budget against cost, plus a guest list and RSVP form.",
+    "category": "operations",
+    "icon": "ticket",
+    "colour": "rose"
+  },
+  "types": [
+    {
+      "key": "event_task",
+      "name": "Event task",
+      "numberPrefix": "EVT",
+      "fields": [
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "stages": [
+            {"key": "not_started", "label": "Not started", "category": "open", "colour": "grey", "position": 0},
+            {"key": "in_progress", "label": "In progress", "category": "open", "colour": "sky", "position": 1},
+            {"key": "waiting", "label": "Waiting on someone", "category": "waiting", "colour": "sand", "position": 2},
+            {"key": "done", "label": "Done", "category": "done", "colour": "moss", "position": 3}
+          ],
+          "position": 0
+        },
+        {
+          "key": "area",
+          "name": "Area",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Venue", "colour": "indigo"},
+              {"label": "Speakers", "colour": "plum"},
+              {"label": "Catering", "colour": "clay"},
+              {"label": "Promotion", "colour": "sky"},
+              {"label": "Logistics", "colour": "teal"},
+              {"label": "On the day", "colour": "moss"}
+            ]
+          },
+          "position": 1
+        },
+        {"key": "owner", "name": "Owner", "type": "person", "position": 2},
+        {"key": "due", "name": "Due date", "type": "date", "position": 3},
+        {"key": "budget", "name": "Budget", "type": "currency", "options": {"currency": "GBP"}, "position": 4},
+        {"key": "cost", "name": "Actual cost", "type": "currency", "options": {"currency": "GBP"}, "position": 5},
+        {"key": "supplier", "name": "Supplier", "type": "text", "position": 6},
+        {
+          "key": "priority",
+          "name": "Priority",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "High", "colour": "rose"},
+              {"label": "Medium", "colour": "sand"},
+              {"label": "Low", "colour": "sky"}
+            ]
+          },
+          "position": 7
+        },
+        {"key": "notes", "name": "Notes", "type": "long_text", "position": 8}
+      ]
+    },
+    {
+      "key": "guest",
+      "name": "Guest",
+      "numberPrefix": "GST",
+      "fields": [
+        {
+          "key": "rsvp",
+          "name": "RSVP",
+          "type": "status",
+          "stages": [
+            {"key": "invited", "label": "Invited", "category": "open", "colour": "grey", "position": 0},
+            {"key": "accepted", "label": "Coming", "category": "open", "colour": "moss", "position": 1},
+            {"key": "declined", "label": "Not coming", "category": "cancelled", "colour": "rose", "position": 2},
+            {"key": "attended", "label": "Attended", "category": "done", "colour": "teal", "position": 3}
+          ],
+          "position": 0
+        },
+        {
+          "key": "ticket",
+          "name": "Ticket",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Speaker", "colour": "plum"},
+              {"label": "Sponsor", "colour": "sand"},
+              {"label": "Attendee", "colour": "sky"},
+              {"label": "Press", "colour": "clay"},
+              {"label": "Team", "colour": "grey"}
+            ]
+          },
+          "position": 1
+        },
+        {"key": "company", "name": "Company", "type": "text", "position": 2},
+        {"key": "email", "name": "Email", "type": "email", "position": 3},
+        {
+          "key": "dietary",
+          "name": "Dietary needs",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "None", "colour": "grey"},
+              {"label": "Vegetarian", "colour": "moss"},
+              {"label": "Vegan", "colour": "teal"},
+              {"label": "Gluten free", "colour": "sand"},
+              {"label": "Other", "colour": "clay"}
+            ]
+          },
+          "position": 4
+        },
+        {"key": "host", "name": "Host", "type": "person", "position": 5}
+      ]
+    }
+  ],
+  "boards": [
+    {
+      "key": "tasks",
+      "name": "Event plan",
+      "objectType": "event_task",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Everything that has to happen before and on the day, by area.",
+      "views": [
+        {
+          "key": "all",
+          "name": "Plan",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "due"}, "dir": "asc"}],
+            "groupBy": {"field": "area"},
+            "columns": ["title", "status", "owner", "due", "priority", "budget", "cost", "supplier"],
+            "summaries": {"budget": "sum", "cost": "sum", "status": "distribution", "due": "span"}
+          },
+          "position": 0
+        },
+        {
+          "key": "board",
+          "name": "Board",
+          "kind": "kanban",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "area", "owner", "due"],
+            "kanban": {"statusField": "status"}
+          },
+          "position": 1
+        },
+        {
+          "key": "calendar",
+          "name": "Calendar",
+          "kind": "calendar",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "owner"],
+            "calendar": {"startField": "due", "endField": null}
+          },
+          "position": 2
+        }
+      ]
+    },
+    {
+      "key": "guests",
+      "name": "Guest list",
+      "objectType": "guest",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Who's invited, who's coming and what they need.",
+      "views": [
+        {
+          "key": "all",
+          "name": "Guest list",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": {"field": "ticket"},
+            "columns": ["title", "rsvp", "ticket", "company", "email", "dietary", "host"],
+            "summaries": {"rsvp": "distribution", "dietary": "distribution"}
+          },
+          "position": 0
+        },
+        {
+          "key": "rsvp",
+          "name": "RSVP",
+          "kind": "form",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": [],
+            "form": {
+              "fields": ["company", "email", "rsvp", "dietary"],
+              "heading": "Will you join us?",
+              "intro": "Let us know if you can make it and anything we should prepare for you.",
+              "titleLabel": "Your name",
+              "submitLabel": "Send RSVP",
+              "thanks": "Thank you. We've got your reply."
+            }
+          },
+          "position": 1
+        }
+      ]
+    }
+  ],
+  "automations": [
+    {
+      "key": "due_soon",
+      "name": "Due in 2 days → owner reminded",
+      "objectType": "event_task",
+      "boards": ["tasks"],
+      "definition": {
+        "trigger": {"kind": "date.reached", "field": "due", "offset": "-2d"},
+        "conditions": {"op": "neq", "left": {"field": "status"}, "right": "done"},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "owner"}],
+            "message": "{{record.title}} is due in 2 days"
+          }
+        ]
+      }
+    },
+    {
+      "key": "accepted",
+      "name": "Coming → host told",
+      "objectType": "guest",
+      "boards": ["guests"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "accepted"},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "host"}],
+            "message": "{{record.title}} is coming"
+          }
+        ]
+      }
+    }
+  ],
+  "dashboards": [
+    {
+      "key": "event",
+      "name": "Event overview",
+      "widgets": [
+        {
+          "kind": "number",
+          "title": "Budget (£)",
+          "definition": {"source": {"boards": ["tasks"], "filter": null}, "metric": {"agg": "sum", "field": "budget"}}
+        },
+        {
+          "kind": "number",
+          "title": "Spent so far (£)",
+          "definition": {"source": {"boards": ["tasks"], "filter": null}, "metric": {"agg": "sum", "field": "cost"}}
+        },
+        {
+          "kind": "progress",
+          "title": "Tasks done",
+          "definition": {"source": {"boards": ["tasks"], "filter": null}, "statusField": "status"}
+        },
+        {
+          "kind": "chart",
+          "title": "Guests by RSVP",
+          "definition": {
+            "source": {"boards": ["guests"], "filter": null},
+            "chart": "pie",
+            "groupBy": {"field": "rsvp"},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Budget by area",
+          "definition": {
+            "source": {"boards": ["tasks"], "filter": null},
+            "chart": "bar",
+            "groupBy": {"field": "area"},
+            "metric": {"agg": "sum", "field": "budget"}
+          }
+        }
+      ]
+    }
+  ]
+}

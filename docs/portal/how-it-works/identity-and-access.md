@@ -41,7 +41,8 @@ Each person holds a level in each app, set on **Workspace** › **People** in Ad
 | Level | What it lets a person do |
 |---|---|
 | **Can use** | Does their own work in the app, and sees what is shared with members. |
-| **Team lead** | Fennec and Cape only. In Fennec, also sees the team's numbers and other people's prospects on **Acquisition**. In Cape, it applies while Admin manages Cape's people. |
+| **Team lead** | Fennec and Cape only. In Fennec, also sees the team's numbers. In Cape, it applies while Admin manages Cape's people. |
+| **Shared boards only** | Sechura only. The person reaches the boards they are added to, and nothing else. |
 | **Can manage** | Sets the app up for the team, and sees everything shared with managers. |
 | **No access** | Cannot sign in to the app. |
 
@@ -87,8 +88,8 @@ nothing more." In Corsac this does not make someone a signer; in Arctic it does 
 - **Vulpes** uses them for spaces, not single pages. A person who can manage Vulpes can manage every space they
   can open, except private spaces, which stay their members' alone. Inside a space, members hold **Can read**,
   **Can edit** or **Can manage**.
-- **Fennec** has no levels per record: "Records here are visible to every member of your organization." Prospects on
-  **Acquisition** are the exception: someone who **can use** Fennec sees only their own.
+- **Fennec** has no levels per record: "Records here are visible to every member of your organization."
+- **Sechura** uses them for boards, in its own words: "Everyone in the workspace", "Managers and people added" and "Only people added (private)".
 
 See [Sharing](/run-your-company/sharing).
 

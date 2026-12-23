@@ -10,10 +10,35 @@ export function choiceChecked(value: string | readonly string[], option: string)
   return typeof value === "string" ? value === option : value.includes(option);
 }
 
-/** A horizontal arrow's step through a radio group: the next radio is
- * ArrowRight, or ArrowLeft under rtl, as the row reads. Engines disagree here
- * (WebKit keeps ArrowLeft as the previous radio under rtl), so the group
- * decides rather than the browser; vertical arrows stay native. */
+/**
+ * The picked option, -1 when the value is none of them, and the row's one tab stop: the picked option, or the
+ * first when nothing is picked, so the row stays in the keyboard order.
+ */
+export function segmentedPick(values: readonly string[], value: string): { index: number; tabStop: number } {
+  const index = values.indexOf(value);
+  return { index, tabStop: index < 0 ? 0 : index };
+}
+
+/**
+ * A row wider than its place scrolls and its items are not equal, so the thumb follows the chosen item's own box
+ * (`x`, `w`, from the row's padding edge). `scrollLeft` shows the whole item with `margin` to spare, or is the
+ * row's own when it is already in view.
+ */
+export function segmentedThumb(
+  item: { offsetLeft: number; offsetWidth: number },
+  row: { scrollLeft: number; clientWidth: number },
+  margin = 4,
+): { x: number; w: number; scrollLeft: number } {
+  const start = item.offsetLeft - margin;
+  const end = item.offsetLeft + item.offsetWidth + margin;
+  const scrollLeft = start < row.scrollLeft ? Math.max(0, start) : end > row.scrollLeft + row.clientWidth ? end - row.clientWidth : row.scrollLeft;
+  return { x: item.offsetLeft, w: item.offsetWidth, scrollLeft };
+}
+
+/**
+ * ArrowRight is the next radio, or ArrowLeft under rtl. Engines disagree here (WebKit keeps ArrowLeft as previous
+ * under rtl), so the group decides; vertical arrows stay native.
+ */
 export function radioStep(key: string, direction: LocaleDirection = "ltr"): 1 | -1 | 0 {
   const logical = logicalKey(key, direction);
   return logical === "ArrowRight" ? 1 : logical === "ArrowLeft" ? -1 : 0;

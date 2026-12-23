@@ -11,10 +11,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * `GET /api/client-documents/[versionId]/text?offset=N`: one window of a
- * version's stored text, for a card that drew the first window and offers
- * the rest (the Profile card). The same read as `get_document`,
- * so the confidential setting holds; any refusal is a bare 404.
+ * `?offset=N`: one window of a version's stored text. The same read as `get_document`, so the confidential
+ * setting holds; any refusal is a bare 404.
  */
 export async function GET(req: Request, ctx: { params: Promise<{ versionId: string }> }): Promise<Response> {
   const user = await getAllowedUser();

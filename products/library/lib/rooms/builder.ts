@@ -48,6 +48,13 @@ export async function roomFacts(db: DbOrTx, room: Pick<RoomRow, "id" | "organisa
 
 export const roomReadiness = async (db: DbOrTx, room: Pick<RoomRow, "id" | "organisationId" | "expiresAt">, now = new Date()) => readiness(await roomFacts(db, room, now));
 
+/** The three states a person reads: a room ready to publish is still a draft, and so is one an agent holds until a person publishes it. */
+export async function roomWord(db: DbOrTx, organisationId: string, room: { id: string; expiresAt: Date | null; held: boolean }, now = new Date()): Promise<"draft" | "published" | "closed"> {
+  if (room.held) return "draft";
+  const { state } = await roomReadiness(db, { id: room.id, organisationId, expiresAt: room.expiresAt }, now);
+  return state === "shared" ? "published" : state === "closed" ? "closed" : "draft";
+}
+
 /**
  * What a room holds, for its invitation and the send dialog: "5 documents; 2 open after you accept the NDA; 1 opens
  * once Ada lets you in". `approver` is who an approval step waits on, by first name. `owner` says the same to the

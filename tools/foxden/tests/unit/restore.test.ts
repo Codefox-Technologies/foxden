@@ -92,7 +92,7 @@ describe("foxden restore: refusals name the exact fix", () => {
   });
 
   test.each([
-    ["missing restore.sh: refuses with the exact fix (foxden init)", { restoreScript: false }, [`${RESTORE} is not installed`, "foxden init"]],
+    ["missing restore.sh: refuses with the exact fix (foxden install)", { restoreScript: false }, [`${RESTORE} is not installed`, "foxden install"]],
     // A new passphrase will NOT open the old archive.
     ["BACKUP_PASSPHRASE_FILE unset: refuses", { env: "BACKUP_PASSPHRASE_FILE=\n" }, ["BACKUP_PASSPHRASE_FILE", "not set"]],
     ["BACKUP_PASSPHRASE_FILE names a missing file: refuses and names the file", { passphrase: false }, [PASSPHRASE, "does not exist"]],
@@ -105,7 +105,7 @@ describe("foxden restore: refusals name the exact fix", () => {
   test("archive integrity FAILS: refuses before running the restore, doctor never runs", async () => {
     const { code, output, spawned, doctorCalls } = await restore([ARCHIVE, "--yes"], { exits: { [VERIFY]: 5 } });
     expect(code).toBe(1);
-    expect(output).toContain("verification FAILED");
+    expect(output).toContain("could not be opened and checked, so nothing was changed");
     // The restore script never ran, and doctor never ran.
     expect(spawned.some((a) => a[0] === RESTORE)).toBe(false);
     expect(doctorCalls).toBe(0);
@@ -144,11 +144,10 @@ describe("foxden restore: the re-key path, provider handoff and doctor gate", ()
     expect(await fs.readFile(`${INSTALL_DIR}/.env`)).toBe(ENV_OK);
     // The operator handoff checklist names each provider from the manifest.
     for (const said of ["Google OAuth redirect URI", "GHCR pull token", "[RECALL_REGISTRY_TOKEN]"]) expect(output).toContain(said);
-    // The DNS/TLS advisory in the preflight report.
-    expect(output).toMatch(/DNS.*ACME/);
-    // A green doctor completes the run with the follow-up next steps.
-    expect(output).toContain("restore complete");
-    expect(output).toContain("doctor is green");
+    // It is for a backup from another server, and says so, once.
+    expect(output.split("if it comes from another server").length).toBe(2);
+    expect(output).toMatch(/DNS.*certificates/);
+    expect(output).toContain("Meetings is back, and every check passes.");
   });
 
   // Recovery drill: Fennec's restore wrote a new UPDATER_SECRET and FENNEC_DB_APP_PASSWORD after
@@ -175,7 +174,7 @@ describe("foxden restore: the re-key path, provider handoff and doctor gate", ()
     expect(code).toBe(0);
     expect(seen).toEqual([`${VERIFY} same`, `${RESTORE} same`, "doctor same"]);
     expect(fs.atomicWrites).toEqual([]);
-    expect(output).toContain("nothing regenerated");
+    expect(output).not.toContain("makes new values for");
     expect(output).not.toContain("regenerated UPDATER_SECRET");
   });
 
@@ -201,7 +200,7 @@ describe("foxden restore: the re-key path, provider handoff and doctor gate", ()
   test("a red doctor keeps the command from declaring success", async () => {
     const { code, output, fs } = await restore([ARCHIVE, "--yes"], { doctorCode: 1 });
     expect(code).toBe(1);
-    expect(output).toContain("doctor gate FAILED");
+    expect(output).toContain("Meetings is back, but not everything is well.");
     // The failed health gate must not change the restored data encryption key.
     expect(await fs.readFile(`${INSTALL_DIR}/.env`)).toBe(ENV_OK);
   });
@@ -220,7 +219,7 @@ describe("foxden restore: the re-key path, provider handoff and doctor gate", ()
   test("--dry-run prints the plan and writes nothing", async () => {
     const { code, output, spawned, fs, runner } = await restore([ARCHIVE, "--dry-run"]);
     expect(code).toBe(0);
-    expect(output).toContain("preflight for Arctic");
+    expect(output).toContain("This puts Meetings on this server back from a backup");
     expect(output).toContain("nothing was written");
     expect(spawned).toEqual([]);
     expect(fs.atomicWrites).toEqual([]);
@@ -327,8 +326,6 @@ describe("SB1.2: the doctor gate examines the box the restore landed on", () => 
     expect(seen[0]?.runner).toBe(runner);
     expect(seen[0]?.fs).toBe(fs);
     expect(seen[0]?.fetchImpl).toBeDefined();
-    // The last-verdict cache is this machine's, never the box's.
-    expect(seen[0]?.localFs).toBe(fs);
   });
 });
 

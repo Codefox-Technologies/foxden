@@ -1,9 +1,6 @@
 /**
- * What Settings > Updates and the admin route behind it say, composed once for every product.
- *
- * Pure composition over injected reads, so a product's route keeps its own auth, its own session and its own mocks
- * (`readUpdatesStatus` takes functions, never a framework), and the sentences an operator reads are the same in all
- * of them. The routes are ~20 lines each: authenticate an admin, call one of these, send `{ status, body }`.
+ * What Settings > Updates and the admin route say, composed over injected reads: a product's route keeps its own
+ * auth and session.
  */
 
 import type { BuildStamp } from "./build-stamp.ts";
@@ -16,7 +13,7 @@ export interface UpdatesStatus {
   updater: { configured: boolean; journal: UpdaterJournal | null };
   /** Whether the install updates itself. */
   autoUpdate: boolean;
-  /** True when this app owns the switch (Arctic's in-app setting); false when the sidecar's `.env` does. */
+  /** True when this app owns the switch (Arctic's in-app setting); false when the product's `.env` does. */
   autoEditable: boolean;
   /** Where to read what changed in this build, or null when the operator has set none. */
   notesUrl: string | null;
@@ -39,14 +36,14 @@ export interface UpdatesInputs {
   check: () => Promise<UpdateCheck>;
   configured: boolean;
   journal: () => Promise<UpdaterJournal | null>;
-  /** The product's own switch (Arctic). Omitted: the sidecar's loop (`journal.auto.on`) is the answer, read-only. */
+  /** The product's own switch (Arctic). Omitted: the updater's loop (`journal.auto.on`) is the answer, read-only. */
   ownAuto?: boolean;
   notesUrl?: string | null;
 }
 
 /**
- * The registry check and the sidecar journal are independent halves: a registry outage must not hide the journal,
- * and a down sidecar must not hide whether a newer version exists. Neither read throws by contract.
+ * The two halves are independent: a registry outage must not hide the journal, and a down updater must not hide a
+ * newer version. Neither read throws.
  */
 export async function readUpdatesStatus(i: UpdatesInputs): Promise<UpdatesStatus> {
   const check = await i.check();
@@ -67,8 +64,8 @@ export interface Answer {
 }
 
 /**
- * POST: validate EVERYTHING before acting. The browser confirms what the server already offered; it never names an
- * arbitrary tag, so the check is re-run (memoised for a minute by the check itself).
+ * Validate EVERYTHING before acting. The browser confirms what the server offered and never names a tag, so the
+ * check is run again.
  */
 export async function answerApply(i: {
   body: unknown;
@@ -90,7 +87,7 @@ export async function answerApply(i: {
   return r.ok ? { status: 202, body: { ok: true } } : { status: 502, body: { error: r.error } };
 }
 
-/** PATCH on a product that owns the switch. Turning it on without the sidecar would do nothing; off is always allowed. */
+/** PATCH on a product that owns the switch. Turning it on without the updater would do nothing; off is always allowed. */
 export async function answerAutoSwitch(i: {
   body: unknown;
   configured: boolean;
@@ -99,7 +96,7 @@ export async function answerAutoSwitch(i: {
   const on = i.body && typeof i.body === "object" ? (i.body as { autoUpdate?: unknown }).autoUpdate : undefined;
   if (typeof on !== "boolean") return { status: 400, body: { error: "autoUpdate must be true or false." } };
   if (on && !i.configured) {
-    return { status: 409, body: { error: "Automatic updates need the updater sidecar. Run `foxden update` once to turn it on." } };
+    return { status: 409, body: { error: "Automatic updates need the updater. Run `foxden update` once to turn it on." } };
   }
   await i.set(on);
   return { status: 200, body: { autoUpdate: on } };

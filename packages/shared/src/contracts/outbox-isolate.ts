@@ -1,15 +1,8 @@
 /**
- * Posting an outbox batch so one refused row cannot hold back the rest.
- *
- * A product's outbox is read oldest first, and a failed batch records a failure for every row in it. If Admin refuses
- * the batch because of one row's content (a payload its schema rejects), the next flush reads the same rows and fails
- * the same way, so every event behind that row waits as long as it does. Here a batch refused for its content is
- * halved until the refused rows stand alone, and the rest are posted.
- *
- * Nothing is dropped: a refused row stays pending with its failure recorded, so a growing outbox is still visible. Only
- * a refusal of the content (`isContentRefusal`) is probed; anything else (a wrong secret, a down or busy Admin, a
- * network error) is about the whole batch, so it is not split and the batch fails as one. The probing is capped per
- * flush, so a flood of refusals (Admin on another contract version, say) costs a bounded number of requests.
+ * A batch refused for its content is halved until the refused rows stand alone, and the rest are posted: one bad
+ * row must not hold back every event behind it. A refused row stays pending with its failure recorded.
+ * Only a refusal of the content is probed; a wrong secret or a down Admin is about the whole batch, so it is not
+ * split. Probing is capped per flush.
  */
 
 export type SendOutcome =

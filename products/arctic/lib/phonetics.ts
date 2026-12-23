@@ -1,24 +1,9 @@
 /**
- * Phonetic and distance primitives for the glossary's fuzzy pass
- * (lib/glossary.ts). Pure, dependency-free, tested directly
- * (lib/phonetics.test.ts).
- *
- * `metaphone` is Lawrence Philips' standard Metaphone (1990): doubled letters
- * collapse, vowels after the first letter fall silent, consonants collapse
- * into classes (C/K/Q -> K, S/Z, PH -> F, TH -> 0, CH/SH -> X, initial
- * KN/GN/WR/PS fall silent, GH silent before nothing), so the ways a speech
- * recognizer misspells a name ("Zoltan" -> "soltan", "Mendes" -> "mendez",
- * "Katherine" -> "Catherine") land on one key. Double Metaphone's secondary
- * keys exist mainly for cross-language spellings; here every phonetic match
- * must ALSO pass a bounded edit distance and a common-word blocklist before
- * anything is written, so the single key carries the confidence the ticket
- * asks for without a second algorithm to test.
+ * `metaphone` is the standard 1990 algorithm. One key per word is enough, because every match must also pass
+ * an edit distance and a common-word list.
  */
 
-/**
- * `word` folded for comparison: diacritics stripped, lowercased, letters only.
- * "Zoë" and "Zoe" compare equal; "O'Brien" folds to "obrien".
- */
+/** "Zoë" equals "Zoe"; "O'Brien" folds to "obrien". */
 export function foldLetters(word: string): string {
   return word
     .normalize("NFD")
@@ -27,9 +12,9 @@ export function foldLetters(word: string): string {
     .replace(/[^a-z]/g, "");
 }
 
-/** Standard Metaphone over an ASCII word (fold first: `metaphone(foldLetters(w))`). */
+/** Fold first: `metaphone(foldLetters(w))`. */
 export function metaphone(word: string): string {
-  // Doubled letters sound once ("phillips" and "philips" are the same name).
+  // "phillips" and "philips" are the same name.
   const w = word.toLowerCase().replace(/[^a-z]/g, "").replace(/([a-z])\1+/g, "$1");
   if (!w) return "";
   const out: string[] = [];
@@ -38,7 +23,7 @@ export function metaphone(word: string): string {
   const at = (n: number) => w[i + n] ?? "";
   const isVowel = (c: string) => "aeiou".includes(c);
 
-  // Initial clusters: the first letter of these pairs is silent.
+  // The first letter of these pairs is silent.
   if (w.startsWith("kn") || w.startsWith("gn") || w.startsWith("pn") || w.startsWith("wr") || w.startsWith("ps")) {
     i = 1;
   } else if (w.startsWith("x")) {
@@ -48,10 +33,8 @@ export function metaphone(word: string): string {
     push("W");
     i = 2;
   }
-  // Otherwise the first letter goes through the same rules as every other,
-  // so "catherine" and "katherine" land on one key the way "soltan" and
-  // "zoltan" do. Consonants emit upper case, an initial vowel a lower case
-  // letter; every key is built the same way, which is all equality needs.
+  // The first letter follows the same rules, so "catherine" and "katherine" share a key. Consonants give upper
+  // case, an initial vowel lower case.
 
   while (i < w.length) {
     const c = w[i];
@@ -188,10 +171,7 @@ export function metaphone(word: string): string {
   return out.join("");
 }
 
-/**
- * True when `a` and `b` are within `max` Levenshtein edits, computed over a
- * band so distant pairs cost nothing (early exit on the length gap).
- */
+/** Computed over a band, so distant pairs cost nothing. */
 export function withinEditDistance(a: string, b: string, max: number): boolean {
   if (a === b) return true;
   if (Math.abs(a.length - b.length) > max) return false;
@@ -218,27 +198,16 @@ export function withinEditDistance(a: string, b: string, max: number): boolean {
 }
 
 /**
- * One word-final "s" dropped: the sound ASR spells most inconsistently. A
- * term ending in "x" is heard /ks/ and written out ("codefoks" for
- * "Codefox"), which a raw letter distance counts as two edits while the
- * metaphone keys sit equal (x emits KS); plurals and possessives wobble the
- * same way. Comparisons drop it from either side before measuring, so it is
- * the spelling's tail that forgives, never a middle letter. A word that is
- * exactly the term plus "s" never reaches the distance anyway: its key ends
- * in an extra S, so the key equality already refused it.
+ * Speech recognition is least sure of a final "s", and a term ending in "x" is written out ("codefoks" for
+ * "Codefox"). Only the tail is forgiven, never a middle letter.
  */
 export function dropTrailingS(word: string): string {
   return word.endsWith("s") ? word.slice(0, -1) : word;
 }
 
 /**
- * How many edits a fuzzy match may differ by, over the LONGER of the two
- * spellings: one edit up to eight letters, two to fourteen, three beyond. Tight
- * on purpose: phonetic equality alone would accept "sultan" for "Zoltan" (two
- * edits), and the first budget step must refuse it; one edit to eight letters
- * also refuses "soltana", a name in its own right that sits two edits and one
- * shared key from "Zoltan". A speech model's mishearing of a name that short
- * is one phone off; longer spellings get the second and third edit.
+ * Over the longer spelling: one edit up to eight letters, two to fourteen, three beyond. Tight on purpose:
+ * "sultan" is two edits from "Zoltan" with the same key, and must be refused.
  */
 export function fuzzyEditBudget(len: number): number {
   if (len <= 8) return 1;

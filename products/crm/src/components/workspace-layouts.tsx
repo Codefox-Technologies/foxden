@@ -6,12 +6,8 @@ import type { OverviewLayout } from "@/modules/settings/overview-cards";
 import type { RecordObject } from "@/modules/settings/record-cards";
 
 /**
- * The layouts a skeleton has to follow (Corwin): each record page's
- * cards as the team set them, and the signed-in person's Overview. The CRM's
- * layout works them out from what it reads once per request and hands them
- * down here, so a loading screen draws the page this team and this person see
- * without a query of its own. Null outside the CRM's layout (a test), where
- * the skeletons draw the defaults.
+ * Worked out once per request by the CRM's layout, so a loading screen needs no query of its own. Null
+ * outside it (a test), where the skeletons draw the defaults.
  */
 export type WorkspaceLayouts = { record: Record<RecordObject, RecordLoadingPlan>; overview: OverviewLayout };
 

@@ -60,8 +60,7 @@
   .fx-banner-content { flex: 1 1 240px; min-width: 0; }
   .fx-banner > .fx-notice-actions { margin-inline-start: auto; }
   .fx-alert:focus-visible, .fx-banner:focus-visible, .fx-insight:focus-visible,
-  .fx-progress:focus-visible, .fx-progress-ring:focus-visible, .fx-meter:focus-visible,
-  .fx-badge:focus-visible, .fx-route-state:focus-visible {
+  .fx-progress:focus-visible, .fx-progress-ring:focus-visible, .fx-meter:focus-visible, .fx-route-state:focus-visible {
     outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset);
   }
 
@@ -134,12 +133,6 @@
   .fx-ring-hand { position: absolute; inset: 18%; pointer-events: none; }
   .fx-ring-hand::before { content: ""; position: absolute; inset-inline-start: calc(50% - 3px); top: -3px; width: 6px; height: 6px; border-radius: 50%; background: var(--fx-ink); }
   .fx-ring-label { font-size: 12px; font-weight: 600; color: var(--fx-muted); line-height: 1.5; text-align: center; overflow-wrap: anywhere; }
-
-  .fx-badge { border-radius: var(--fx-radius); display: inline-flex; position: relative; vertical-align: middle; width: fit-content; max-width: 100%; }
-  .fx-badge-mark { position: absolute; inset-block-start: 0; inset-inline-end: 0; transform: translate(35%, -35%); display: inline-flex; pointer-events: none; border-radius: var(--fx-radius-pill); box-shadow: 0 0 0 2px var(--fx-surface); }
-  .fx-badge-mark:dir(rtl) { transform: translate(-35%, -35%); }
-  .fx-badge-mark[data-dot] { width: 8px; height: 8px; background: var(--fx-grey-mark, var(--fx-muted)); }
-  .fx-badge-mark[data-dot][data-tone="urgent"] { background: var(--fx-danger-fill); }
 
   .fx-ring-pending { display: block; font-size: 12px; font-weight: 500; }
 

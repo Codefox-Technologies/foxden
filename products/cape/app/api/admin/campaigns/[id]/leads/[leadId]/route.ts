@@ -5,11 +5,6 @@ import { leadPatch } from "@/lib/campaigns/validate";
 
 export const dynamic = "force-dynamic";
 
-/**
- * `PATCH /api/admin/campaigns/[id]/leads/[leadId]` (plan 03 P7): `CampaignLeadPatch` — the lead's own caller ID (the chain's
- * first link; null removes it), and/or `release: { reason }` for a lead held for a person (CB-24).
- *   200 { lead: CampaignLeadRow } · 400 · 404 · 409 { code: "no_line" | "not_held" }. Each change access-logged.
- */
 export async function PATCH(req: Request, ctx: { params: Promise<{ id: string; leadId: string }> }) {
   const user = await requireRole(req, "admin", true);
   if (user instanceof Response) return user;

@@ -22,39 +22,20 @@ import { gatewayPreflight, TRANSCRIBE_ROUTE, type GatewayState } from "./gateway
 import { aiAttributionUser } from "./attribution";
 
 /**
- * `ai.transcribe` (plan 05 A1): one recording segment, our stored copy, to the Codefox Admin gateway's transcriber, and
- * back as a two-lane transcript — or a named failure.
- *
- *  1. Judged again before anything happens, and again immediately before each lane is sent (review 7b C1): the
- *     same `eligibility()` the import ran, on fresh facts (`./facts.ts`). A call that may no longer go is excluded
- *     with its reason. The ownership generation must still be the row's (`06` r2 [M3]).
- *  2. The audio is OUR copy (`STORAGE_DIR`), never the provider's — Telnyx deletes its own a minute after import. A
- *     worker thread reads, hashes, decodes and splits it (`./prepare.ts`, review 7b I2); it must hash to what the
- *     import recorded: gone is `audio_missing`, different is `hash_mismatch`. Holds are cut from channel 2.
- *  3. Codefox Admin must be connected (`./stt`, the suite's one AI rule; `route_unconfigured` without it), and Admin
- *     must not already say it would refuse (Cape
- *     switched off there, a limit reached, no key for the model it routes Cape's transcripts to): the refusal ends the
- *     job before any audio is sent. The request asks for the `transcribe` tier and names no model; it carries the
- *     tenant's words to expect (Settings → AI).
- *     Admin prices every request and holds Cape's limits; Cape keeps no prices or budget of its own.
- *  4. Each lane goes to the gateway on its own; each answered request is recorded in `ai_usage` with the model that
- *     heard it, for the call's audit.
- *  5. Each utterance is mapped back onto the file, dropped if it is silence or Whisper's invention (Arctic's filter,
- *     plus the lane's energy), the lane is redacted as one stream when the policy says so (`./redact.ts`), and the
- *     transcript is committed — only if the generation is still this job's and the audio still exists (`./commit.ts`).
+ * One recording segment to the gateway's transcriber, and back as a two-lane transcript. The call is judged again before anything
+ * happens and immediately before each lane is sent. The audio is our stored copy, never the provider's, and must hash to what the
+ * import recorded. The transcript is committed only if the ownership generation is still this job's and the audio still exists.
  */
-/** The silence filter's floor on the worker's 100 ms envelope: a third of the speech floor (`heardBetween`'s). */
+/** The silence filter's floor on the worker's 100 ms envelope: a third of the speech floor. */
 const HEARD_FLOOR = SPEECH_FLOOR / 3;
 export interface TranscribeDeps {
   /** The transcriber (`./stt/index.ts`): Admin's gateway; null while Admin isn't connected. */
   stt: SttAdapter | null; storageDir: string;
-  /** The Codefox Admin gateway's answer (`./gateway.ts`, cached); null, or absent, when there is none to ask. */
   gateway?: () => Promise<GatewayState | null>;
 }
 /** Under this, a lane is not worth a request (and every vendor rejects or pads it). */
 const MIN_LANE_MS = 300;
 
-/** The call may not go (now): excluded with its reason, its generation bumped, an event with the reason only. */
 async function exclude(owner: EngineLease, segmentId: string, generation: number, reason: string) {
   await decide(owner, async d => {
     const [row] = await d.tx.select().from(callAi).where(eq(callAi.segmentId, segmentId)).for("update");
@@ -66,7 +47,7 @@ async function exclude(owner: EngineLease, segmentId: string, generation: number
   });
 }
 
-/** Review 7b C1: judged again, immediately before a send. False: excluded (or someone else's now) — send nothing. */
+/** Judged again, immediately before a send. False: excluded (or someone else's now): send nothing. */
 async function stillMayGo(owner: EngineLease, segmentId: string, generation: number, speechMs: number | null): Promise<boolean> {
   const [row] = await db.select({ generation: callAi.ownershipGeneration, state: callAi.state }).from(callAi).where(eq(callAi.segmentId, segmentId));
   if (row?.generation !== generation || !["queued", "transcribing"].includes(row.state)) return false;
@@ -80,11 +61,11 @@ export function transcribeHandler(owner: EngineLease, deps: TranscribeDeps) {
   return async (job: JobRow, signal: AbortSignal): Promise<void> => {
     const segmentId = String(job.payload.segmentId), generation = Number(job.payload.ownershipGeneration);
     const [row] = await db.select().from(callAi).where(eq(callAi.segmentId, segmentId));
-    if (!row || row.ownershipGeneration !== generation || !["queued", "transcribing"].includes(row.state)) return; // someone else's now
+    if (!row || row.ownershipGeneration !== generation || !["queued", "transcribing"].includes(row.state)) return;
     if (!await stillMayGo(owner, segmentId, generation, null)) return;
     const policy = (await readAiPolicy(db, row.tenantId))!;
     const adapter = deps.stt;
-    if (!adapter) throw new AiJobError("route_unconfigured", false, "no transcriber: Cape is not connected to Codefox Admin's AI gateway (CODEFOX_AUTH_ORIGIN and CODEFOX_AUTH_FEED_SECRET)");
+    if (!adapter) throw new AiJobError("route_unconfigured", false, "no transcriber: Cape is not connected to Foxden Admin's AI gateway (CODEFOX_AUTH_ORIGIN and CODEFOX_AUTH_FEED_SECRET)");
     const route = TRANSCRIBE_ROUTE;
     // A refusal the gateway has already said it would give ends the job here, before any audio is sent.
     const gw = await deps.gateway?.() ?? null;
@@ -92,7 +73,7 @@ export function transcribeHandler(owner: EngineLease, deps: TranscribeDeps) {
     if (preflight && !preflight.ok) throw new AiJobError(preflight.code, false, preflight.detail);
     const externalUserId = await aiAttributionUser(db, row.tenantId, row.interactionId) ?? undefined;
 
-    // 2. Our copy. The worker reads it, hashes it, and writes each lane (review 7b I2: none of it on this thread).
+    // The worker reads, hashes and writes the lanes: none of it on this thread.
     const [segment] = await db.execute<{ storage_key: string | null; sha256: string | null; duration_ms: number | null }>(sql`
       SELECT storage_key, sha256, duration_ms FROM recording_segments WHERE id = ${segmentId}`);
     if (!segment?.storage_key) throw new AiJobError("audio_missing", false, "the segment has no stored audio");
@@ -104,10 +85,9 @@ export function transcribeHandler(owner: EngineLease, deps: TranscribeDeps) {
       WHERE e.interaction_id = ${row.interactionId} AND e.type IN ('hold.started', 'hold.ended', 'hold.capped') ORDER BY e.log_position`);
     const [anchor] = await db.execute<{ at: Date }>(sql`SELECT COALESCE(e.occurred_at, e.recorded_at) AS at FROM call_events e
       WHERE e.interaction_id = ${row.interactionId} AND e.type = 'recording.capturing' AND e.payload->>'segmentId' = ${segmentId} ORDER BY e.log_position LIMIT 1`);
-    // Stage 5d: the call's recording pauses as the import placed them in this file — cut from both lanes, never sent; review
-    // I3: conservatively, from each one's first confirmation − 3 s to its Resume's confirmation + 3 s (the import's
-    // `cut_from_ms`/`cut_to_ms`), whatever silent run was found; a gap the provider cut out, 3 s either side of the splice.
-    // (One the import could not place keeps the call away altogether: `judge`, `pause_not_found`.)
+    // The recording pauses as the import placed them: cut from both lanes, never sent, from 3 s before each one's first
+    // confirmation to 3 s after its Resume's, whatever silent run was found. One the import could not place keeps the
+    // call away altogether.
     const paused = await db.execute<{ from_ms: number; to_ms: number; position: string; splice_ms: number; gap_ms: number | null }>(sql`SELECT
       cut_from_ms AS from_ms, cut_to_ms AS to_ms, found_in_file AS position, file_from_ms AS splice_ms, gap_length_ms AS gap_ms FROM recording_pauses
       WHERE segment_id = ${segmentId} AND found_in_file IN ('found', 'estimated') AND cut_from_ms IS NOT NULL AND NOT withdrawn ORDER BY file_from_ms`);
@@ -116,7 +96,7 @@ export function transcribeHandler(owner: EngineLease, deps: TranscribeDeps) {
       const prepared = await prepareAudio({ file, outDir: work, durationMs: segment.duration_ms,
         holdEvents: events.map(e => ({ type: e.type, at: new Date(e.at).toISOString() })), anchorAt: anchor ? new Date(anchor.at).toISOString() : null,
         pauseSpans: paused.map(p => ({ fromMs: Number(p.from_ms), toMs: Number(p.to_ms) })),
-        // Review M9: where the provider cut a gap out, the call's clock runs ahead of the file — holds after it are moved back.
+        // Where the provider cut a gap out, the call's clock runs ahead of the file: holds after it are moved back.
         splices: paused.filter(p => p.position === "estimated" && p.gap_ms).map(p => ({ fileMs: Number(p.splice_ms), lengthMs: Number(p.gap_ms) })) }, signal);
       if (prepared.sha256 !== segment.sha256) throw new AiJobError("hash_mismatch", false, "the stored file does not match the import's hash");
 
@@ -128,7 +108,6 @@ export function transcribeHandler(owner: EngineLease, deps: TranscribeDeps) {
       const counts: Partial<Record<RedactionKind, number>> = {}, channels: TranscriptChannel[] = [], spans: { channel: number; lang: string; ms: number }[] = [];
       const usage = (ms: number, model: string) => db.insert(aiUsage).values({ tenantId: row.tenantId,
         interactionId: row.interactionId, segmentId, jobId: job.id, kind: "stt", route, model, audioMs: ms });
-      // What heard the lanes, as Admin's answers say (the transcript records it); nothing sent, nothing heard.
       let model: string = UNSAID_MODEL;
       for (const l of prepared.lanes) {
         const role = l.channel === 1 ? "customer" as const : "agent" as const;

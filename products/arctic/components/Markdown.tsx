@@ -4,15 +4,8 @@ import { cn } from "@/lib/utils";
 import { inlineTokens, parseBlocks, type Block, type ListItem } from "@/lib/markdown-blocks";
 import { RemovePart } from "./RemovePart";
 
-/** Renders the owner's remove control for one source line, or nothing. */
 type RemoveSlot = ((line: number | undefined) => React.ReactNode) | null;
 
-/**
- * Dependency-free markdown renderer for AI notes. Parsing lives in
- * lib/markdown-blocks (pure, tested); this file is presentation only:
- * headings, nested/ordered/task lists, pipe tables, quotes, dividers,
- * inline bold/italic/code.
- */
 function renderInline(text: string, key: string) {
   return inlineTokens(text).map((t, i) => {
     if (t.type === "bold")
@@ -110,9 +103,7 @@ function List({
 function renderBlock(b: Block, key: number, rm: RemoveSlot): React.ReactNode {
   switch (b.type) {
     case "heading": {
-      // Sentence-case at every level. Uppercase-tracked H2/H3 headings on
-      // AI-generated notes stacked into a wall of tiny eyebrows — the exact
-      // "eyebrow on every section" AI scaffold the brand rejects.
+      // Sentence case at every level: these notes carry many headings, and uppercase ones read as noise.
       const cls =
         b.level === 1
           ? "mt-5 mb-1.5 text-base font-semibold tracking-tight text-foreground first:mt-0"
@@ -185,10 +176,8 @@ function renderBlock(b: Block, key: number, rm: RemoveSlot): React.ReactNode {
 }
 
 /**
- * `onRemoveLine` (the owner's beta redaction) adds a hover-revealed remove
- * control to each heading, paragraph and list item, handing back the source
- * line index and that line's raw text — the pair the server checks before it
- * deletes anything. Without it the output is exactly what it always was.
+ * `onRemoveLine` hands back the source line index with its raw text: the server checks the pair before it
+ * deletes.
  */
 export function Markdown({
   source,

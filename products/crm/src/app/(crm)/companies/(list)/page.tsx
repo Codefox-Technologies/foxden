@@ -43,6 +43,7 @@ import { activeCustomFields, relationNames } from "@/modules/custom-fields/servi
 import { customFacets, customListQuery, customSortKey, sortableField } from "@/modules/custom-fields/lists";
 import { customValueShown } from "@/modules/custom-fields/values";
 import { ResponsiveModal } from "@/components/responsive-modal";
+import { DuplicateCompanies } from "../duplicates";
 import { NewCompanyForm } from "../new-company-form";
 import { TestBadge } from "@/components/test-record";
 import { RegionCellEdit } from "@/components/region-field";
@@ -237,7 +238,8 @@ export default async function CompaniesPage({
           actions={
             <div className="flex flex-wrap items-center gap-2">
               <LinkButton href={exportHref} variant="ghost" className="fx-desktop-only" prefetch={false}>{t("exportCsv")}</LinkButton>
-              <LinkButton href="/companies/import" variant="secondary" className="fx-desktop-only">{t("importCsv")}</LinkButton>
+              <LinkButton href="/import?type=companies" variant="secondary" className="fx-desktop-only">{t("importCsv")}</LinkButton>
+              {admin ? <DuplicateCompanies /> : null}
               {newCompany(params.new === "1")}
             </div>
           }
@@ -254,7 +256,7 @@ export default async function CompaniesPage({
               list="companies"
               columns={cols.columns}
               admin={admin}
-              customize="/settings/customize/companies"
+              customize="/settings/customize?object=companies"
               path="/companies"
               modes={COMPANY_MODES}
               view={view}
@@ -283,10 +285,7 @@ export default async function CompaniesPage({
           { value: "empty", title: t("tabs.empty"), count: stats.withoutContacts },
         ].map((item) => ({ value: item.value, label: <span className="inline-flex items-center gap-2">{item.title}<span className="text-xs font-normal tabular-nums text-muted-foreground">{item.count.toLocaleString("en-GB")}</span></span> }))}
       />
-      <div className="flex flex-wrap items-center justify-between gap-2 py-3 text-xs text-muted-foreground">
-        <p><strong className="font-medium text-foreground">{t("count", { count: total })}</strong>{region ? ` · ${region}` : " · All regions"}</p>
-        <span>{t("selectHint")}</span>
-      </div>
+      <div className="h-3" />
 
       {calendar ? (
         <RecordCalendar

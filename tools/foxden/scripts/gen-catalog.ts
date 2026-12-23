@@ -20,7 +20,7 @@
  * that stops parsing fails this generator rather than silently reading as
  * not-installable at runtime.
  */
-import { MANIFEST_IDS, NOT_INSTALLABLE, loadManifest } from "../src/manifest/load.ts";
+import { MANIFEST_IDS, NOT_INSTALLABLE, UNTIL_LAUNCH, loadManifest } from "../src/manifest/load.ts";
 
 const OUTPUT_PATH = new URL("../src/catalog.data.ts", import.meta.url);
 
@@ -52,7 +52,9 @@ function render(): string {
       ? `{ vcpu: ${floor.vcpu}, ramGb: ${floor.ramGb}, diskGb: ${floor.diskGb} }`
       : "null";
     const dirs = JSON.stringify([manifest.installDir, ...(manifest.legacyInstallDirs ?? [])]).replaceAll(",", ", ");
-    lines.push(`  ${JSON.stringify(id)}: { name: ${JSON.stringify(manifest.name)}, sizing: ${sizing}, installDirs: ${dirs}, installable: ${!NOT_INSTALLABLE.includes(id)} },`);
+    // A product held back until its launch is marked, so the public copy's export leaves its row out (load.ts UNTIL_LAUNCH).
+    const mark = UNTIL_LAUNCH.includes(id) ? ` // until launch: ${id}` : "";
+    lines.push(`  ${JSON.stringify(id)}: { name: ${JSON.stringify(manifest.name)}, sizing: ${sizing}, installDirs: ${dirs}, installable: ${!NOT_INSTALLABLE.includes(id)} },${mark}`);
   }
   lines.push("};", "");
   return lines.join("\n");

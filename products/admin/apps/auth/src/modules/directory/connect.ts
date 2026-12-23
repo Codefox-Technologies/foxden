@@ -5,17 +5,11 @@ import { DirectoryReadError, type DirectoryProvider } from "@codefox/shared/dire
 import { DirectoryRefused, tenantAdmitted } from "./service";
 
 /**
- * The two connect callbacks' decisions, without Next: who may finish a
- * connect, whether this callback belongs to the flow this browser started, and
- * (Entra) whether the tenant that consented is one this deployment admits.
- * The routes under `app/api/directory/` read the cookie and the session and
- * hand them here; every refusal is a redirect back to the page with a code.
- *
- * The order is the security of the flow: the owner first (a server-side
- * check, whatever the cookie says), then `state`, then the provider's answer.
+ * The connect callbacks' decisions, without Next. The order is the security of the flow: the owner first,
+ * whatever the cookie says, then `state`, then the provider's answer. Every refusal is a redirect back to the
+ * page with a code.
  */
 
-/** One httpOnly cookie across the redirect: the state, and what it was for. */
 export const DIRECTORY_COOKIE = "codefox_directory";
 
 export interface DirectoryConnectState {
@@ -28,7 +22,7 @@ export function packDirectoryState(value: DirectoryConnectState): string {
   return JSON.stringify(value);
 }
 
-/** Null on anything but three non-empty strings — a `{state:null}` must never compare. */
+/** Null on anything but three non-empty strings: a `{state:null}` must never compare. */
 export function unpackDirectoryState(raw: string | undefined): DirectoryConnectState | null {
   if (!raw) return null;
   try {
@@ -47,37 +41,35 @@ export function unpackDirectoryState(raw: string | undefined): DirectoryConnectS
 interface CallbackInput {
   params: URLSearchParams;
   stored: DirectoryConnectState | null;
-  /** The signed-in console admin, when they are a `management` owner; null otherwise. */
+  /** Null unless they are a `management` owner. */
   owner: { identityId: string } | null;
 }
 
-const page = (orgId: string | null, query: string) =>
-  `/directory?${orgId ? `org=${encodeURIComponent(orgId)}&` : ""}${query}`;
+export const directoryPage = (code: string) => `/people?directory=${encodeURIComponent(code)}`;
 
-/** The checks both callbacks share. Returns the refusal path, or null to go on. */
+/** Returns the refusal path, or null to go on. */
 function refuse(input: CallbackInput, provider: DirectoryProvider): string | null {
   if (!input.owner) return "/?denied=owner_required";
   const { stored } = input;
   if (!stored || stored.provider !== provider || !statesMatch(stored.state, input.params.get("state"))) {
-    return page(stored?.orgId ?? null, "error=state_mismatch");
+    return directoryPage("state_mismatch");
   }
   return null;
 }
 
-async function finish(orgId: string, provider: DirectoryProvider, connect: () => Promise<void>): Promise<string> {
+async function finish(provider: DirectoryProvider, connect: () => Promise<void>): Promise<string> {
   try {
     await connect();
   } catch (error) {
-    if (error instanceof DirectoryRefused) return page(orgId, `error=${error.code}`);
-    // The provider refused the code exchange or the first read: its status
-    // and code go to the log, never into a URL.
+    if (error instanceof DirectoryRefused) return directoryPage(error.code);
+    // The status and code go to the log, never into a URL.
     if (error instanceof DirectoryReadError) {
       console.warn(`[directory] ${provider} connect failed: ${error.message}`);
-      return page(orgId, "error=read_failed");
+      return directoryPage("read_failed");
     }
     throw error;
   }
-  return page(orgId, `connected=${provider}`);
+  return directoryPage("connected");
 }
 
 export async function completeEntraConnect(
@@ -87,17 +79,16 @@ export async function completeEntraConnect(
   const refusal = refuse(input, "entra");
   if (refusal) return refusal;
   const { orgId } = input.stored!;
-  if (!input.config) return page(orgId, "error=not_configured");
+  if (!input.config) return directoryPage("not_configured");
 
   const consent = parseEntraAdminConsentCallback(input.params);
-  if (!consent.ok) return page(orgId, `error=${consent.error}`);
-  // Microsoft vouches that an admin of *some* tenant consented. With a sign-in
-  // allowlist, which tenants this deployment reads is ours to say; without one,
-  // the Owner's consent decides, as it does for a Google Workspace.
+  if (!consent.ok) return directoryPage(consent.error);
+  // Microsoft vouches that an admin of *some* tenant consented. With a sign-in allowlist, which tenants are read
+  // is ours to say; without one, the Owner's consent decides.
   if (!tenantAdmitted(input.config.allowedTenants, consent.tenantId)) {
-    return page(orgId, "error=tenant_not_allowed");
+    return directoryPage("tenant_not_allowed");
   }
-  return finish(orgId, "entra", () => connect(orgId, consent.tenantId, input.owner!.identityId));
+  return finish("entra", () => connect(orgId, consent.tenantId, input.owner!.identityId));
 }
 
 export async function completeGoogleConnect(
@@ -107,9 +98,9 @@ export async function completeGoogleConnect(
   const refusal = refuse(input, "google");
   if (refusal) return refusal;
   const { orgId } = input.stored!;
-  if (!input.configured) return page(orgId, "error=not_configured");
-  if (input.params.get("error")) return page(orgId, "error=access_denied");
+  if (!input.configured) return directoryPage("not_configured");
+  if (input.params.get("error")) return directoryPage("access_denied");
   const code = input.params.get("code");
-  if (!code) return page(orgId, "error=invalid_callback");
-  return finish(orgId, "google", () => connect(orgId, code, input.owner!.identityId));
+  if (!code) return directoryPage("invalid_callback");
+  return finish("google", () => connect(orgId, code, input.owner!.identityId));
 }

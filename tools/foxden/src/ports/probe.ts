@@ -58,7 +58,7 @@ export class FetchProbe implements ProbePort {
 
 /** A JSON-RPC 2.0 document: as a plain body, or as the `data:` line of an
  * SSE frame, which is the other body shape the transport allows. */
-export function isJsonRpc(text: string): boolean {
+function isJsonRpc(text: string): boolean {
   const candidates = [text.trim()];
   for (const line of text.split("\n")) {
     if (line.startsWith("data:")) candidates.push(line.slice("data:".length).trim());

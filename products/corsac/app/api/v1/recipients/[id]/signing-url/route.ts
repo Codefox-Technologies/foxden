@@ -8,15 +8,10 @@ import { embedAllowedOrigins } from "@/lib/embed/allowlist";
 import { isAllowedOrigin, normalizeOrigin } from "@/lib/embed/origins";
 
 /**
- * GET /api/v1/recipients/{id}/signing-url — the ONE sanctioned egress for a
- * signing token (spec §8/§12.7): senders who distribute links out-of-band
- * fetch them here, never from any other response body. CCs have no ceremony
- * (404); links are live only while the document is pending (409 otherwise).
- *
- * `?embed=true&return_origin=<origin>` asks for a link to frame in the
- * caller's own app. The origin must be on the embedding
- * allowlist or no link is issued: the page would refuse to be framed there
- * anyway, and failing here tells the integrator why.
+ * The one place a signing token may leave through: never return it in any other response body. CCs have no
+ * ceremony (404); links are live only while the document is pending (409 otherwise).
+ * With `?embed=true&return_origin=<origin>` the origin must be on the embedding allowlist or no link is
+ * issued: the page would refuse to be framed there, and failing here tells the integrator why.
  */
 export async function GET(
   req: Request,

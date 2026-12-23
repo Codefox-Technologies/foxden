@@ -1,0 +1,33 @@
+/* The Forms list's own parts (growth-form-*), chassis tokens only: the builder's are in app/globals.css. */
+
+/* Share confirmed: a short bar with its figure at its end, the figure in the column's tabular figures. */
+.growth-form-confirmed { display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--fx-space-2); inline-size: 100%; }
+.growth-form-confirmed > .fx-meter { flex: 0 1 56px; min-inline-size: 32px; }
+.growth-form-confirmed > span { min-inline-size: 4ch; font-variant-numeric: tabular-nums; }
+@container table (width < 640px) { .growth-form-confirmed { inline-size: auto; } .growth-form-confirmed > .fx-meter { display: none; } }
+
+/* A form's Share tab: two sections on the page ground, the space between them the library's section gap. */
+.growth-form-share { display: grid; gap: var(--fx-space-10); }
+.growth-form-share > section { min-width: 0; }
+/* Add a site: the button sits on the field's line, not on its label's. */
+.growth-form-sites-add.growth-form-attr { grid-template-columns: minmax(0, var(--growth-field-max, 720px)) auto; justify-content: start; align-items: end; }
+.growth-form-sites-none { margin: 0; font-size: var(--fx-text-sm); }
+
+/* A list's Show filter on a phone: every option a finger's height, and all of them inside the screen. */
+@media (max-width: 639px) {
+  .growth-list-filter .fx-seg-item { min-block-size: var(--fx-control-h); padding-inline: var(--fx-space-1); }
+}
+
+/* A list's phone form: the second line's parts stand apart by space and their bold labels, never a middle dot. */
+@container table (width < 640px) {
+  .growth-lined[data-stack="line"] tbody tr > td::after { content: none !important; }
+  .growth-lined[data-stack="line"] tbody tr > td:not(:first-child):not(:last-child) { margin-inline-end: var(--fx-space-3); }
+}
+
+/* Post sign-ups in: the label with the services' own logos after it. */
+.growth-form-dest { display: flex; align-items: center; gap: var(--fx-space-3); }
+.growth-form-dest > :first-child { flex: none; }
+.growth-form-dest-text { display: grid; }
+
+/* A section's quiet line (Edit the words in Settings, add your site on Share first) stands the section's own gap from the field above. */
+.growth-form-builder form p.growth-muted { margin: 0; }

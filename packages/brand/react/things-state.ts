@@ -1,12 +1,7 @@
 /**
- * The pure half of a rail group of things (den canon v9, 4.2, "A group of
- * things"): which of an organisation's many companies, people or spaces the
- * rail shows, and which it leaves to the group's collection page and Ctrl K.
- *
- * Pinned first, then the most recently used, up to the cap; with fewer than
- * that the rest of the list fills in its own order, so a new person still
- * sees a group. The current thing is always shown, even past the cap, so the
- * rail never loses the page you are on. React-free, so Node's tests read it.
+ * Which of an organisation's many companies, people or spaces a rail group shows (canon 4.2); the rest are on the
+ * group's collection page and in the palette. Pinned first, then the most recently used, up to the cap, then the
+ * list's own order, so a new person still sees a group. The current thing is always shown, even past the cap.
  */
 
 /** About six fit a 900px-high screen at the canon screens' rail density. */

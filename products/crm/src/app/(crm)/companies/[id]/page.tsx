@@ -10,7 +10,6 @@ import {
   CalendarCheck,
   CalendarClock,
   CalendarX,
-  GitMerge,
   Globe,
   Kanban,
   ListChecks,
@@ -27,7 +26,7 @@ import {
 import { db } from "@/db/client";
 import { env, features } from "@/config/env";
 import { CAPE_DIAL_WINDOW, capeDialHref } from "@/modules/calls/cape-dial";
-import { requireUser } from "@/lib/session";
+import { recordTitle, requireUser } from "@/lib/session";
 import { domainOf, externalHref } from "@/lib/utils";
 import { pageParam } from "@/lib/pager";
 import { toTaskItems } from "@/lib/task-items";
@@ -35,8 +34,11 @@ import { enumParam, hrefWith } from "@codefox/shared/list/params.ts";
 import { businessDateString } from "@/common/business-days";
 import { formatCentimes, sumByCurrency } from "@/common/money";
 import { normalizePhone } from "@/common/normalize";
+import { blockedNumbers } from "@/modules/calls/blocked-numbers";
 import { stageLabel } from "@/modules/leads/stage-labels";
 import { humanizeOption, lookOf } from "@/modules/leads/constants";
+import { withAliases } from "@/modules/companies/aliases";
+import { OtherNames } from "./other-names";
 import { listPicklists, picklistLooks } from "@/modules/settings/picklists";
 import { EditCompanySizes } from "@/components/edit-picklist";
 import { ACTIVITY_GROUPS, touchGroup } from "@/modules/leads/detail-summary";
@@ -63,9 +65,14 @@ import { Composer } from "@/components/composer";
 import { EnrichButton } from "@/components/enrich-button";
 import { TestBadge } from "@/components/test-record";
 import { SalesCycleCard } from "@/components/sales-cycle";
+import { ClientDoorCard } from "@/components/client-record/client-door-card";
+import { WorkCard } from "@/components/sechura/card";
 import { RecordActivity } from "@/components/record/activity";
 import { RecordCommitments } from "@/components/record/commitments";
 import { RecordMenu } from "@/components/record/record-menu";
+import { RecordMeetingsCard } from "@/components/meetings-box";
+import { SwiftRecordCard } from "@/components/swift/card";
+import { listRecordMeetings } from "@/modules/meetings/service";
 import { OwnerPicker } from "@/components/record/owner-picker";
 import { ReferralPartner } from "@/components/record/referral-partner";
 import { ContactChips, Fact, Facts, MetricStrip, RecordCard, RecordColumns, RecordHeader, Unset } from "@/components/record/parts";
@@ -78,18 +85,20 @@ import { EditLayoutButton } from "@/components/record/edit-layout-button";
 import { EmptyState } from "@brand/react/feedback";
 import { Avatar, Person } from "@brand/react/Avatar";
 import { personHue } from "@/common/person-hue";
-import { MenuItem } from "@brand/react/Popover";
 import { assignCompanyOwnerAction, enrichCompanyAction, patchCompanyFieldAction } from "../actions";
-import { NewDealForm } from "../../deals/new/new-deal-form";
+import { NewDealForm } from "../../deals/new-deal-form";
 import { NewLeadForm } from "../../leads/new-lead-form";
 import { EditCompanyForm } from "./edit-company-form";
 import { BrandKitCard } from "./brand-kit-card";
+import { SupportCard } from "@/components/culpeo/card";
 import { SitesPanel } from "./sites-panel";
 import { ModalRecord } from "@/components/modal";
 import { companyProfile, documentsCard } from "@/modules/client-record/documents";
 import { listDecisions } from "@/modules/client-record/decisions";
 import { DocumentsCard } from "@/components/client-record/documents-card";
 import { ClientSpaceCard } from "@/components/client-record/client-space-card";
+import { ClientSpacePages } from "@/components/client-record/client-space-pages";
+import { clientShelf } from "@/modules/library/shelf";
 import { clientSpaceUrl } from "@/modules/library/pair";
 import { DecisionsCard } from "@/components/client-record/decisions-card";
 import { ProfileCard } from "@/components/client-record/profile-card";
@@ -100,9 +109,6 @@ import { HeadBand } from "@brand/react/Frame";
 
 export const dynamic = "force-dynamic";
 
-// Cached per request so the tab title and the page body share one query —
-// every detail page in the app titled its tab "Fennec" (or, here, "Company"),
-// which is no help with five of them open.
 const companyDetail = cache((id: string) => getCompanyDetail(db, id));
 
 export async function generateMetadata({
@@ -111,28 +117,16 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const detail = await companyDetail(id);
-  return { title: detail?.company.name ?? "Company" };
+  return { title: await recordTitle(async () => (await companyDetail(id))?.company.name, "Company") };
 }
 
 const PEOPLE_PAGE_SIZE = 25;
-// The activity reads a page at a time, as on the lead and opportunity pages: a
-// full page probably has more behind it, and "Show earlier" reads one deeper.
 const ACTIVITY_PAGE_SIZE = 200;
-/** Entries shown before the fold. The rest are one click away. */
 const ACTIVITY_HEAD = 20;
 
 const PEOPLE_KINDS = ["leads", "contacts"] as const;
-/** The status mix is drawn once there are more leads than the list shows at a
- *  glance; below that each row's own badge already says it. */
 const MIX_AFTER = 6;
 
-/**
- * A company, in the lead's and the opportunity's layout (components/record):
- * who it is on the header card, the account in five numbers, then what is next,
- * its opportunities, its people and its sales cycle, with its facts in the side
- * column and everything that happened at it under the work.
- */
 export default async function CompanyDetailPage({
   params,
   searchParams,
@@ -150,7 +144,7 @@ export default async function CompanyDetailPage({
   const activityFilter = enumParam(sp.activity, ACTIVITY_GROUPS) ?? null;
   const documentsOn = features.module("documents");
   const actor = { userId: user.id, role: user.role };
-  const [t, tc, tl, tr, td, locale, detail, users, settings, deals, timeline, tasks, milestones, pipelines, looks, leadFields, dealFields, profile, documentRows, decisionRows, kindItems, topicItems] = await Promise.all([
+  const [t, tc, tl, tr, td, locale, detail, users, settings, deals, timeline, tasks, milestones, meetings, pipelines, looks, leadFields, dealFields, profile, documentRows, decisionRows, kindItems, topicItems] = await Promise.all([
     getTranslations("companies.detail"),
     getTranslations("common"),
     getTranslations("leads"),
@@ -161,20 +155,17 @@ export default async function CompanyDetailPage({
     listUsers(db),
     getSettings(db),
     dealsForCompany(db, id),
-    // The company's own activities, every contact's and every deal's.
     timelineFor(db, { companyId: id }, activityLimit),
-    // The same reach: its own tasks, its people's and its opportunities'.
     tasksForSubject(db, { companyId: id }),
     companySteps(db, id),
+    listRecordMeetings(db, { companyId: id }),
     listPipelinesWithStages(db),
     picklistLooks(db),
-    // The two create forms on this page ask for their records' own fields (Corwin).
     activeCustomFields(db, "lead"),
     activeCustomFields(db, "deal"),
     documentsOn ? companyProfile(db, actor, id) : Promise.resolve(null),
     documentsOn ? documentsCard(db, actor, { companyId: id }) : Promise.resolve([]),
     documentsOn ? listDecisions(db, { companyId: id, includeSuperseded: true }) : Promise.resolve({ rows: [], total: 0 } as Awaited<ReturnType<typeof listDecisions>>),
-    // The kinds and topics, as the instance orders and names them, edited beside their pickers.
     documentsOn ? optionList(db, "document_kind") : Promise.resolve([]),
     documentsOn ? optionList(db, "decision_topic") : Promise.resolve([]),
   ]);
@@ -185,6 +176,7 @@ export default async function CompanyDetailPage({
     ? await getAttributionOptions(db, { partnerId: company.partnerId, forCompanyId: company.id })
     : null;
   const admin = user.role === "admin";
+  const aliases = admin ? ((await withAliases(db, [{ company: { id } }]))[0]?.aliases ?? []) : [];
   const now = new Date();
   const notSet = <Unset>{tl("detail.notSet")}</Unset>;
 
@@ -192,9 +184,9 @@ export default async function CompanyDetailPage({
   const liHref = externalHref(company.linkedinUrl);
   const sizeName = company.companySize
     ? (lookOf(looks, "company_size", company.companySize)?.label ??
-      tl.has(`new.companySizeOptions.${company.companySize}`)
-      ? tl(`new.companySizeOptions.${company.companySize}`)
-      : humanizeOption(company.companySize))
+      (tl.has(`new.companySizeOptions.${company.companySize}`)
+        ? tl(`new.companySizeOptions.${company.companySize}`)
+        : humanizeOption(company.companySize)))
     : null;
   const owners = users.filter((u) => u.kind === "person" || u.id === company.accountOwnerId).map((u) => ({ id: u.id, name: u.name }));
   const sizeBands = admin
@@ -210,7 +202,6 @@ export default async function CompanyDetailPage({
   const ownerEmail = users.find((u) => u.id === company.accountOwnerId)?.email;
   const label = (status: string) => stageLabel(settings.leadStageLabels, status, (key) => tl(`statuses.${key}`));
 
-  // The built-in fields an admin hid on Settings → Customize (Corwin).
   const shown = (key: string) => fieldShown(settings.hiddenFields, "company", key);
   // One form: the header's Edit, the About card's pencil and the empty channels open it.
   const editForm = (
@@ -238,16 +229,13 @@ export default async function CompanyDetailPage({
     />
   );
 
-  // A note, a meeting or a call about the company itself, from the header and from Activity.
   const logActivity = (size: "default" | "sm") => (
     <Popup size={size} icon={<NotebookPen className={size === "sm" ? "size-3.5" : "size-4"} aria-hidden />} label={td("page.logActivity")} title={td("page.logActivity")} description={t("logActivityHint")}>
       <Composer companyId={company.id} dialog />
     </Popup>
   );
 
-  // The account in five numbers. Money is summed PER CURRENCY and the largest
-  // shown, with how many others there are: adding AED into USD is the mistake
-  // the reports made.
+  // Money is summed per currency, never across, and the largest shown, with how many others there are.
   const openDeals = deals.filter((d) => d.status === "open");
   const wonDeals = deals.filter((d) => d.status === "won");
   const lostCount = deals.filter((d) => d.status === "lost").length;
@@ -256,25 +244,21 @@ export default async function CompanyDetailPage({
   const moneyOf = (totals: typeof openTotals, count: number) =>
     totals[0] ? formatCentimes(totals[0].total, totals[0].currency) : count ? tl("detail.notSet") : t("tiles.none");
   const otherCurrencies = (totals: typeof openTotals) => (totals.length > 1 ? t("otherCurrencies", { count: totals.length - 1 }) : null);
-  // The newest call, email or meeting with anybody here that has happened, from the page of activity read.
   const lastTouch = timeline.find((item) => touchGroup(item, now));
   const openTasks = tasks.filter((task) => !task.completedAt);
   const overdueTasks = openTasks.filter((task) => task.dueAt && task.dueAt < now).length;
   const leadCount = detail.relatedLeads.length;
   const contactCount = detail.people.filter((person) => person.isContact).length;
 
-  // The account's people. The repository groups identities before filtering
-  // and paging, so one person cannot be split across pages or lose their lead
-  // status in the Contact view; both lists come back whole, so the counts are
-  // the real ones and only the rendering is paged.
+  // The repository groups identities before filtering, so one person is never split across pages. Both lists
+  // come back whole, so the counts are real and only the rendering is paged.
   const shownRows = companyPeopleForView(detail.people, peopleKind);
   const pagedRows = shownRows.slice((peoplePage - 1) * PEOPLE_PAGE_SIZE, peoplePage * PEOPLE_PAGE_SIZE);
+  const blocked = await blockedNumbers(db, pagedRows.map((person) => person.phone));
   const callable = features.cloudtalk();
-  // A person's row dials as their own page does (review F6 I-3): Cape's hand-off once "Call with Cape" is on.
   const capeOrigin = features.capeDial() ? env().CAPE_ORIGIN ?? null : null;
-  // Where this account's leads are, as one strip rather than a column of badges
-  // to count by eye. The leads list searches company name as well as person,
-  // so the drill-down lands on this account's leads in that status.
+  // The leads list searches company name too, so the drill-down lands on this account's leads in that
+  // status.
   const statusCounts = new Map<string, number>();
   for (const lead of detail.relatedLeads) statusCounts.set(lead.status, (statusCounts.get(lead.status) ?? 0) + 1);
   const statusRows = [...statusCounts].map(([status, value]) => ({
@@ -283,7 +267,6 @@ export default async function CompanyDetailPage({
     href: hrefWith("/leads", { status, q: company.name }),
   }));
 
-  // Open first, the soonest close first; then the won and lost, the latest first.
   const today = businessDateString();
   const closedAt = (deal: (typeof deals)[number]) => deal.wonAt ?? deal.lostAt;
   const dealRows = [...deals].sort((a, b) => {
@@ -295,7 +278,6 @@ export default async function CompanyDetailPage({
     return (closedAt(b)?.getTime() ?? 0) - (closedAt(a)?.getTime() ?? 0);
   });
 
-  /** This page with some of its state changed; the rest of it kept. */
   const base = `/companies/${company.id}`;
   const keep = {
     people: peopleKind,
@@ -330,9 +312,7 @@ export default async function CompanyDetailPage({
     ) : undefined;
 
   const face = <CompanyMark name={company.name} image={companyLogo(company.brandKit)} size="md" />;
-  // The person's own layout of the page, else the team's (Corwin).
   const layout = layoutFor(settings.recordLayout, await ownRecordLayout(db, user.id), "company");
-  // "Edit layout" on the page (Corwin): this page in edit mode, for the person or, by an admin, the team.
   const editing = sp.customise === "1";
   return (
     <ModalRecord face={face} name={company.name}>
@@ -348,8 +328,7 @@ export default async function CompanyDetailPage({
           face={face}
           title={company.name}
           favourite={company.id}
-          // A flagged company takes everything under it out of the numbers, so the
-          // badge says so here and on each of its leads and opportunities.
+          // A flagged company takes everything under it out of the numbers.
           badges={company.isTest ? <TestBadge /> : null}
           subtitle={
             <>
@@ -383,18 +362,9 @@ export default async function CompanyDetailPage({
               <Popup size="default" label={tc("edit")} title={t("editTitle")} description={t("editHint")} dialogSize="lg">
                 {editForm}
               </Popup>
-              {/* Merging and aliases live in Settings, an admin's page. */}
+              {admin ? <OtherNames companyId={company.id} name={company.name} aliases={aliases} /> : null}
               <EditLayoutButton href={`/companies/${company.id}`} editing={editing} />
-              <RecordMenu kind="company" id={company.id} admin={admin} isTest={company.isTest} flaggedCompany={null} canDelete={admin}>
-                {admin ? (
-                  <MenuItem asChild>
-                    <Link href="/settings/company-matching">
-                      <GitMerge size={15} aria-hidden />
-                      {t("matching")}
-                    </Link>
-                  </MenuItem>
-                ) : null}
-              </RecordMenu>
+              <RecordMenu kind="company" id={company.id} admin={admin} isTest={company.isTest} flaggedCompany={null} canDelete={admin} />
             </>
           }
           facts={
@@ -467,11 +437,8 @@ export default async function CompanyDetailPage({
       <RecordColumns
         work={
           recordColumn(layout, "work", {
-            // The client's business in one living document, first.
-            // Drawn only for a company that has one (the risk review).
             profile: documentsOn && profile ? <ProfileCard companyId={company.id} profile={profile} /> : null,
 
-            // Its tasks span its people and opportunities, so each says whose it is.
             commitments: <RecordCommitments
               tasks={toTaskItems(tasks, locale).map((item, i) => {
                 const task = tasks[i]!;
@@ -506,7 +473,6 @@ export default async function CompanyDetailPage({
                     <Popup icon={<Plus className="size-3.5" aria-hidden />} label={td("new.title")} title={td("new.title")} description={t("newDealHint")} dialogSize="lg">
                       <NewDealForm
                         defaultOwnerId={user.id}
-                        embedded
                         customFields={dealFields}
                         rules={settings.requiredFields}
                         hidden={settings.hiddenFields}
@@ -543,7 +509,6 @@ export default async function CompanyDetailPage({
                       />
                     </div>
                   ) : null}
-                  {/* Drawn as the contact page draws its opportunities, plus where each closes. */}
                   <ul className="max-h-[440px] divide-y divide-border/60 overflow-y-auto overscroll-contain">
                     {dealRows.map((deal) => {
                       const passed = deal.status === "open" && deal.expectedClose !== null && deal.expectedClose < today;
@@ -552,7 +517,6 @@ export default async function CompanyDetailPage({
                       return (
                         <li key={deal.id}>
                           <Link href={`/deals/${deal.id}`} className={`${ROW_LINK} flex-wrap`}>
-                            {/* On a phone the value and status drop under the title. */}
                             <div className="min-w-0 flex-1 basis-60">
                               <p className="truncate text-sm font-medium">{deal.title}</p>
                               <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
@@ -599,14 +563,12 @@ export default async function CompanyDetailPage({
                   {detail.people.length > 0 ? (
                     <span className="text-xs tabular-nums text-muted-foreground">{t("peopleCounts", { leadCount, contacts: contactCount })}</span>
                   ) : null}
-                  {/* People start as leads (CLAUDE.md), so a new one here is a lead at this company. */}
                   <Popup icon={<Plus className="size-3.5" aria-hidden />} label={t("addPerson")} title={t("addPerson")} description={t("addPersonHint", { company: company.name })} dialogSize="lg">
                     <NewLeadForm hidden={settings.hiddenFields} rules={settings.requiredFields} leadSources={settings.leadSources} companySizes={settings.companySizes} looks={looks} defaultCompany={company.name} next={base} customFields={leadFields} />
                   </Popup>
                 </>
               }
             >
-              {/* The filter opens the card's body, as Activity's does. */}
               {detail.people.length > 0 ? (
                 <div className="px-5 pt-4 pb-1">
                   <SegmentedLinks
@@ -660,19 +622,18 @@ export default async function CompanyDetailPage({
                   />
                 </div>
               ) : (
-                // A container, so the row gives up the owner's name and then the
-                // channels as the card narrows, never the person's own name.
+                // A container, so the row gives up the owner's name and then the channels as it narrows, never the
+                // person's own name.
                 <ul className="@container max-h-[520px] divide-y divide-border/60 overflow-y-auto overscroll-contain">
                   {pagedRows.map((person) => {
                     const role =
                       person.contactId === detail.decisionMaker?.id ? "decision" : person.contactId === detail.primaryContact?.id ? "primary" : null;
-                    const e164 = person.doNotCall ? null : normalizePhone(person.phone);
+                    const number = person.doNotCall ? null : normalizePhone(person.phone);
+                    const e164 = number && !blocked.has(number) ? number : null;
                     const linkedin = externalHref(person.linkedinUrl);
                     return (
                       <li key={person.contactId} className="row-host flex items-center gap-3 px-5 py-3 transition-colors hover:bg-[var(--fx-hover,var(--fx-accent-soft))]">
                         <Avatar name={person.name} image={personAvatar(person.avatarUrl, person.email)} hue={personHue(person.contactId)} person={person.contactId} size="md" />
-                        {/* Two lines tall whatever it holds, so every row is one
-                            height, and a name with no job title sits centred. */}
                         <div className="flex min-h-11 min-w-0 flex-1 flex-col justify-center">
                           <div className="flex min-w-0 items-center gap-2">
                             <Link
@@ -691,7 +652,6 @@ export default async function CompanyDetailPage({
                             </p>
                           ) : null}
                         </div>
-                        {/* One slot per channel, so the icons line up down the list. */}
                         <span className="hidden shrink-0 grid-cols-[repeat(3,1.75rem)] text-muted-foreground @lg:grid">
                           {person.email ? (
                             <a href={`mailto:${person.email}`} title={person.email} aria-label={person.email} className={CHANNEL}>
@@ -700,7 +660,7 @@ export default async function CompanyDetailPage({
                           ) : (
                             <span />
                           )}
-                          {/* ponytail: a dialler link, not the API ring; that is the person's own page's Call. */}
+                          {/* A dialler link, not the API ring: that is the person's own page's Call. */}
                           {e164 && capeOrigin ? (
                             <a href={capeDialHref({ capeOrigin, e164, contactId: person.contactId, doNotCall: false }) ?? undefined} target={CAPE_DIAL_WINDOW} rel="noopener" title={person.phone ?? e164} aria-label={person.phone ?? e164} className={CHANNEL}>
                               <Phone size={14} aria-hidden />
@@ -720,7 +680,6 @@ export default async function CompanyDetailPage({
                             <span />
                           )}
                         </span>
-                        {/* Their lead's owner: by name on a wide card, by face on a narrower one. */}
                         <span className="hidden w-32 shrink-0 text-xs text-muted-foreground @2xl:block">
                           {person.lead ? (
                             person.lead.ownerName ? (
@@ -735,11 +694,9 @@ export default async function CompanyDetailPage({
                         <span className="hidden w-6 shrink-0 items-center @md:flex @2xl:hidden">
                           {person.lead?.ownerName ? <Avatar name={person.lead.ownerName} size="xs" label={person.lead.ownerName} /> : null}
                         </span>
-                        {/* Where they stand: their lead's stage, else that they are a contact. */}
                         <span className="flex w-32 shrink-0 flex-col items-end gap-1">
                           {person.lead ? (
                             person.isContact ? (
-                              // The row opens the contact; their lead is one more click.
                               <Link href={`/leads/${person.lead.leadId}`} aria-label={t("openLead", { name: person.name })} className="group">
                                 <Badge tone={leadStatusTone(person.lead.status)} className="group-hover:underline group-focus-visible:underline">
                                   {label(person.lead.status)}
@@ -769,19 +726,22 @@ export default async function CompanyDetailPage({
               ) : null}
             </RecordCard>,
 
+            clientDoor: <ClientDoorCard companyId={company.id} client={wonDeals.length > 0} user={{ id: user.id }} people={detail.people.map((p) => ({ contactId: p.contactId, name: p.name, email: p.email }))} />,
+
+            // The client's open work in Sechura, while the two are linked and the company is a client there.
+            sechura: features.sechuraWork() ? <WorkCard companyId={company.id} userId={user.id} /> : null,
             salesCycle: <SalesCycleCard rows={milestones} isAdmin={admin} path={base} />,
 
-            // Its own documents and every one of its opportunities';
-            // with client documents in Library, its client space there and what stays here (phase 2).
             documents: !documentsOn ? null : settings.clientDocumentsIn === "library" ? (
               <ClientSpaceCard
+                canMove={admin}
                 spaceUrl={clientSpaceUrl(company.id)}
                 items={documentItems(documentRows.filter((d) => d.id !== profile?.documentId), namesOf(kindItems))}
+                inSpace={<ClientSpacePages shelf={clientShelf(db, { companyId: company.id, dealId: null, userId: user.id })} />}
               />
             ) : (
               <DocumentsCard
                 companyId={company.id}
-                // The live profile has its own card; a retired one folds away here with the rest.
                 items={documentItems(documentRows.filter((d) => d.id !== profile?.documentId), namesOf(kindItems))}
                 kinds={pickerOptions(kindItems)}
                 editKinds={admin ? <EditOptionList list="document_kind" title="Document kinds" items={kindItems} /> : undefined}
@@ -789,6 +749,8 @@ export default async function CompanyDetailPage({
                 dealTitles={Object.fromEntries(deals.map((d) => [d.id, d.title]))}
               />
             ),
+
+            meetings: meetings.meetings.length > 0 ? <RecordMeetingsCard meetings={meetings.meetings} /> : null,
 
             decisions: documentsOn ? (
               <DecisionsCard
@@ -819,7 +781,6 @@ export default async function CompanyDetailPage({
                   <Fact label={t("fields.companySize")}>
                     <span className="inline-flex items-center gap-1">
                       {sizeName ?? notSet}
-                      {/* The bands and where each starts, for an admin (PLAT-16). */}
                       {sizeBands ? <EditCompanySizes title={t("fields.companySize")} rows={sizeBands} /> : null}
                     </span>
                   </Fact>
@@ -837,7 +798,6 @@ export default async function CompanyDetailPage({
                 ) : null}
                 <Fact label={t("added")}>{formatDate(company.createdAt, locale)}</Fact>
               </Facts>
-              {/* The Edit form has always written the notes; the page never showed them. */}
               {company.notes ? (
                 <div className="border-t border-border/60 px-5 py-4">
                   <p className="text-xs text-muted-foreground">{t("notes")}</p>
@@ -846,14 +806,12 @@ export default async function CompanyDetailPage({
               ) : null}
             </RecordCard>,
 
-            // Every field, built-in and the team's own, edited in place (Corwin).
             customFields: (
               <FieldsCard
                 entity="company"
                 recordId={company.id}
                 values={company.customFields}
                 admin={user.role === "admin"}
-                // A field shows once (Corwin): vertical, size and region are the About card's.
                 builtin={(["name", "website", "phone", "linkedinUrl"] as const).map((key) => ({
                   key,
                   value: company[key],
@@ -891,12 +849,16 @@ export default async function CompanyDetailPage({
               }}
             />,
 
+            support: features.culpeoSupport() ? <SupportCard subject={{ companyId: company.id }} userId={user.id} /> : null,
+
             brandKit: <BrandKitCard
               companyId={company.id}
               kit={(company.brandKit as BrandKit | null) ?? null}
               scrapedAt={company.brandKitAt ? company.brandKitAt.toISOString() : null}
               autoScrape={settings.brandKitAutoScrape}
             />,
+
+            swift: features.growthLink() ? <SwiftRecordCard subject={{ companyId: company.id }} userId={user.id} /> : null,
           }, editing)
         }
         history={
@@ -920,13 +882,10 @@ export default async function CompanyDetailPage({
   );
 }
 
-/** A row that is its record's link, as the contact page draws its lists. */
 const ROW_LINK = "flex items-center gap-3 px-5 py-3 transition-colors hover:bg-[var(--fx-hover,var(--fx-accent-soft))]";
 
-/** A person's way in from a row: a quiet square that lights up under the pointer. */
 const CHANNEL = "inline-grid size-7 place-items-center rounded-lg transition-colors hover:bg-secondary hover:text-accent-700";
 
-/** A designated person, as a link with their role under it. */
 function PersonRef({ person, empty }: { person: CompanyPersonRef | null; empty: ReactNode }) {
   if (!person) return empty;
   return (

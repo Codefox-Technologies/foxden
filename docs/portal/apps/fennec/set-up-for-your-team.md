@@ -23,7 +23,8 @@ the dialling region.
 
 ## Set the business clock and dialling region
 
-A new install runs on UTC with no dialling region, and the Overview says so: "Your business time zone (UTC for now)
+With Admin connected, Fennec uses the country and time zone set there, under **Workspace** › **Company**, until somebody
+chooses here. With neither, a new install runs on UTC with no dialling region, and the Overview says so: "Your business time zone (UTC for now)
 and dialling region (none for now) are not set."
 
 1. On the Overview, select **Pick**. The **Business clock** dialog opens.
@@ -61,7 +62,7 @@ accepts. See [Set up email](/self-host/email).
 5. To add a pipeline, select **New pipeline**, name it and pick its **Brand**. It starts with Qualification, Proposal and
    Negotiation, then Won and Lost.
 
-Choose which pipeline the workspace works out of under **Settings** › **Options** › **Sales pipeline**. "Won and lost
+Choose which pipeline the workspace works out of under **Settings** › **Pipelines**. "Won and lost
 stages are fixed: every closed opportunity is counted in them."
 
 ## Set the lead stages
@@ -73,11 +74,11 @@ Lead stages are edited where they are used: on the **Leads** board, open a stage
 - **Can convert from here**: a lead at this stage can become an opportunity.
 - **Worked on the Opportunities board**: leads at this stage show on the Opportunities board instead of the Leads page.
 
-Lead sources and company sizes are on **Settings** › **Picklists**. The other dropdowns (call outcomes, disqualify and
-lost reasons, regions) are on **Settings** › **Options** under **Lists**, or with **Edit list…** wherever they appear.
+Lead sources and company sizes are on **Settings** › **Fields and lists**. The other dropdowns (call outcomes,
+disqualify and lost reasons, regions) are changed with **Edit list…** wherever they appear.
 
-To call records something else ("an Enquiry, a Project, a Reseller"), use **Settings** › **Options** › **What records
-are called**.
+To call records something else ("an Enquiry, a Project, a Reseller"), use **Settings** › **Workspace**, under
+**What records are called**.
 
 ## Route new leads and set the reply deadline
 
@@ -105,19 +106,20 @@ and does something about it; its conditions and actions are edited as JSON.
 ## Send agreements through Corsac
 
 Fennec drafts each opportunity's agreements in Corsac from a template. This needs Fennec and Corsac linked on the
-server. With Admin connected, the Owner links them with **Connect the products** on Admin's **Server** › **Products**
+server. With Admin connected, the Owner links them with **Connect the apps** on Admin's **Server** › **Connections**
 page; otherwise see [Running Fennec](/self-host/running-fennec#links-to-other-apps).
 
 1. In Corsac, make a template for each kind of agreement.
 2. Set each template's sharing to **Share with members**, so Fennec may use it.
-3. In Fennec, open **Settings** › **Options** › **Agreements drawn at the stage**. Fennec asks Corsac for its templates.
+3. In Fennec, open **Settings** › **Integrations** and find the agreement templates. Fennec asks Corsac for
+   its own.
 4. For each kind of agreement (**NDA** and **SOW** on a new install), pick the template.
 5. Say which role is **Our signatory** and which is **The other company's signer**.
 6. Save.
 7. Make sure your brand has someone in **Signs contracts as** (see above).
 
 "A kind with no template is never drawn." To be told when a signer opens a document, use **Tell the owner when a
-signer opens a document** on the same page.
+signer opens a document** on **Settings** › **Automation**.
 
 ## Invite a partner to the portal
 
@@ -133,9 +135,9 @@ their contact for a new link. **Revoke** signs a person out at once; **Restore**
 
 ## Add currencies, fields and targets
 
-- **Settings** › **Currencies**: the currencies you bill in, and the one every picker starts on. Amounts are never
+- **Settings** › **Workspace**, **Currencies**: the currencies you bill in, and the one every picker starts on. Amounts are never
   converted between them.
-- **Settings** › **Data and records**: open **Leads**, **Contacts**, **Companies** or **Opportunities** and select
+- **Settings** › **Fields and lists**: open **Leads**, **Contacts**, **Companies** or **Opportunities** and select
   **Add field** for a field of your own. To change a record page's layout, open a record and press **Edit layout**.
 - **Settings** › **Sales targets**: revenue targets per period and calling targets, for the team or one person. See
   [Read your sales numbers](/apps/fennec/read-your-numbers).
@@ -166,16 +168,15 @@ Fennec always keeps one person who can manage it: "Give someone else that level 
 
 When Fennec is connected to Admin, some settings have one home there:
 
-- **Company**: your company's name and brand come from Admin; Fennec's **Company** page leads there. See
+- **Company**: your company's name and brand come from Admin; the **Company** row in Fennec's settings leads there. A Fennec running alone keeps its name on **Workspace**. See
   [Your company's name and brand](/run-your-company/company).
 - **People**: when Admin manages people, as above.
 - **Updates**: Admin updates and restarts every app.
 - **Sign-in**: people sign in through Admin. See [Sign-in](/run-your-company/sign-in).
-- **AI**: the Copilot, deal health and forecasts, and drafted agreement lines use the AI set up in Admin. See
+- **AI**: call notes and drafted agreement lines use the AI set up in Admin. See
   [AI](/run-your-company/ai).
 
-Fennec's own **Activity log**, under **People and access**, and its **Webhooks** and **Job queue**, under **Server**,
-stay in Fennec.
+Fennec's own **Activity log** and **Background work** stay in Fennec.
 
 On **Settings** › **Workspace**, **This setup** lets you download this instance's setup as one file, or apply one from
 another instance. "It never holds people, keys or records."
@@ -184,7 +185,7 @@ another instance. "It never holds people, keys or records."
 
 ### A pipeline cannot be archived
 
-"{name} is the default pipeline. Choose another default in Settings → Options first." A pipeline with open
+"{name} is the default pipeline. Choose another default in Settings → Pipelines first." A pipeline with open
 opportunities cannot be archived either: close or delete them first, since an opportunity never changes pipeline.
 
 ### Agreements says no pipeline sends an agreement yet

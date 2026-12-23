@@ -16,42 +16,31 @@ import { notificationRule } from "@/modules/notifications/rules";
 import { applyContactedCheck, planContactedCheck } from "./outreach-backfill";
 
 /**
- * Outreach moves a lead on its own (Bastian's PRD of 5 October, section 3, Part
- * A): a call, an email or a logged LinkedIn message moves it to Outreach
- * attempted, and a real two-way exchange moves it to Contacted. Forward only,
- * never out of Discovery booked or later, Nurture, Converted or Disqualified
- * (`autoAdvanceLead`). Every writer below runs inside the transaction that
- * recorded the evidence, and each move writes the usual audit entry naming its
- * cause and the milestone row its evidence proves.
- *
- * Only the lead's own person counts: a call is matched to its contact by phone
- * and a synced email by address, exactly as the call log and the Gmail sync
- * already match them. The SDR agent's notes are not outreach and move nothing.
+ * A call, an email or a logged LinkedIn message moves a lead to Outreach attempted; a real exchange moves
+ * it to Contacted. Forward only (`autoAdvanceLead`). Every writer runs inside the transaction that
+ * recorded the evidence. Only the lead's own person counts. The agent's notes are not outreach and move
+ * nothing.
  */
 
-/** One piece of evidence, and the rung it proves. */
 interface OutreachMove {
   leadId: string;
   to: OutreachRung;
   actorUserId: string | null;
-  /** What caused the move, in words, for the audit entry: "CloudTalk call", "Gmail sync". */
+  /** In words, for the audit entry: "CloudTalk call", "Gmail sync". */
   cause: string;
   /** The same, as a key `after->>'source'` can list back. */
   source: string;
   proof: "call" | "email" | "manual";
-  /** The call or activity id that proves it. */
   proofRef: string;
-  /** When it really happened: the call's start, the message's time. */
+  /** The call's start, or the message's time. */
   at: Date;
 }
 
 async function moveForOutreach(tx: DbOrTx, m: OutreachMove, now: Date): Promise<AutoAdvanceOutcome> {
-  // The team's switch (PROC-12, the outreach_move rule): off, outreach moves no lead and records no move.
+  // The team's switch (the outreach_move rule): off, no lead moves and no move is recorded.
   if (!(await notificationRule(tx, "outreach_move")).enabled) return "off";
-  // One piece of evidence moves a lead to a rung once, the rule `record`
-  // applies to its row: the settling job, a late transcript or a redelivery
-  // re-reads the same call, and a lead a person has since moved back (the row
-  // voided or not) stays where they put it.
+  // One piece of evidence moves a lead to a rung once: a late transcript or a redelivery re-reads the same
+  // call, and a lead a person has since moved back stays where they put it.
   const [done] = await tx
     .select({ id: pipelineMilestones.id })
     .from(pipelineMilestones)
@@ -65,8 +54,7 @@ async function moveForOutreach(tx: DbOrTx, m: OutreachMove, now: Date): Promise<
     )
     .limit(1);
   if (done) return "already_there";
-  // The rung the lead lands on: its own, or a neighbour while it is archived
-  // (Corwin). The milestone row stays the evidence's own rung.
+  // Its own rung, or a neighbour while it is archived. The milestone row stays the evidence's own rung.
   const to = activeRung(m.to, ladderOf(await leadStages(tx)));
   if (!to) return "archived";
   const { leadStageLabels } = await getSettings(tx);
@@ -79,8 +67,7 @@ async function moveForOutreach(tx: DbOrTx, m: OutreachMove, now: Date): Promise<
       because: {
         title: `Moved to ${stageLabel(leadStageLabels, to)}: ${m.cause}.`,
         source: m.source,
-        // `proof` and `proofRef` on the audit row are what a later "the earlier
-        // move was a mistake" voids the milestone row by (`voidOutreachMove`).
+        // A later "the earlier move was a mistake" voids the milestone row by these two (`voidOutreachMove`).
         payload: { cause: m.cause, proof: m.proof, proofRef: m.proofRef },
       },
       evidence: { at: m.at, proof: { kind: m.proof, ref: m.proofRef }, ...(to === m.to ? {} : { rung: m.to }) },
@@ -90,10 +77,8 @@ async function moveForOutreach(tx: DbOrTx, m: OutreachMove, now: Date): Promise<
 }
 
 /**
- * The lead a person's evidence moves: the one named, else their newest lead
- * still being worked, as long as it already existed when the evidence happened.
- * A mailbox's first sync reads 90 days back, and a message from March says
- * nothing about a lead the same person re-entered as in October.
+ * The one named, else their newest lead still being worked, if it already existed when the evidence
+ * happened: a mailbox's first sync reads 90 days back.
  */
 async function leadOf(tx: DbOrTx, contactId: string, at: Date, leadId?: string | null): Promise<string | null> {
   if (leadId) return leadId;
@@ -102,15 +87,13 @@ async function leadOf(tx: DbOrTx, contactId: string, at: Date, leadId?: string |
 }
 
 /**
- * Every address the team sends from, to the user it belongs to: each user's
- * own address and each connected mailbox. A message sent from any of them is
- * outbound wherever the Gmail sync reads it (`mailDirection`).
+ * Each user's own address and each connected mailbox: a message from any of them is outbound
+ * (`mailDirection`).
  */
 export async function teamSenders(tx: DbOrTx): Promise<Map<string, string>> {
   const [people, mailboxes, outlook] = await Promise.all([
     tx.select({ email: users.email, userId: users.id }).from(users),
     tx.select({ email: googleConnections.accountEmail, userId: googleConnections.userId }).from(googleConnections),
-    // A Microsoft 365 mailbox sends for the team as a Google one does.
     tx.select({ email: microsoftConnections.accountEmail, userId: microsoftConnections.userId }).from(microsoftConnections),
   ]);
   const team = new Map<string, string>();
@@ -118,25 +101,14 @@ export async function teamSenders(tx: DbOrTx): Promise<Map<string, string>> {
   return team;
 }
 
-/** Past the hour, so the settling job finds the call's connected status final. */
+/** Past the hour, so the settling job finds the connected status final. */
 const SETTLE_GRACE_MS = 60_000;
 
 /**
- * A call moves the lead of the person it was with. An outbound call with any
- * outcome but wrong_number is an outreach attempt; a connected call
- * (`isConnectedCall`) moves the lead to Contacted, but only once that is final
- * (`isConnectionFinal`): the transcript can still turn a guessed connection
- * into a voicemail. Until then a connected call schedules `call.settle_outreach`
- * for an hour after it ended, which calls this again; the transcript arriving
- * first calls it sooner. A call logged by hand, or an outcome a person
- * corrected (`byHand`), is final at once: no transcript overrides a rep's own
- * word.
- *
- * Called when a call is logged (CloudTalk or by hand), when its transcript
- * lands, when its outcome is corrected, and by the settling job. Safe to call
- * again for the same call: it moves a lead to each rung once (`moveForOutreach`).
- * A call logged by hand is credited to whoever logged it (`loggedBy` on its
- * payload), the way a logged email or LinkedIn message is.
+ * An outbound call is an attempt unless it was a wrong number. A connected call moves the lead to
+ * Contacted only once that is final (`isConnectionFinal`); until then it schedules `call.settle_outreach`,
+ * which calls this again. A call logged by hand, or an outcome a person corrected (`byHand`), is final at
+ * once. Safe to call again for the same call. A call logged by hand is credited to `loggedBy`.
  */
 export async function moveLeadForCall(
   tx: DbOrTx,
@@ -164,25 +136,22 @@ export async function moveLeadForCall(
     .where(eq(calls.id, callId))
     .limit(1);
   if (!call?.contactId) return null;
-  // Review F6 I-3: Cape's calls move leads once Cape is the instance's dialler. Beside CloudTalk (the link on for
-  // logging, "Call with Cape" off) they are on the timeline and move nothing.
+  // Cape's calls move leads only once Cape is the instance's dialler. Beside CloudTalk they are on the
+  // timeline and move nothing.
   if (call.provider === "cape" && !features.capeDial()) return null;
   const manual = call.provider === "manual";
   const named = manual && typeof call.payload?.leadId === "string" ? call.payload.leadId : null;
-  // Against when Fennec recorded the call, not its start: a lead entered while
-  // the person is still on the phone is the lead that call is about. A call
-  // recorded before the lead existed (a redelivery, a late transcript) still
-  // moves nothing.
+  // Against when Fennec recorded the call, not its start: a lead entered while the person is still on the
+  // phone is the lead that call is about.
   const leadId = await leadOf(tx, call.contactId, call.recordedAt, named);
   if (!leadId) return "no_lead";
 
-  // An outcome a person set is their word (`outcomeByHand`), never ingest's talk-time guess.
+  // An outcome a person set is their word, never ingest's talk-time guess.
   const [{ connectedCallSeconds }, roles] = await Promise.all([getSettings(tx), callOutcomeRoles(tx)]);
   const connected = isConnectedCall(call, connectedCallSeconds, roles);
   const final = manual || opts.byHand === true || isConnectionFinal(call, now);
-  // Their word works both ways (Bastian): an outcome that is not a
-  // conversation takes back the Contacted move this call's pickup made, when
-  // nothing else on the person's record is one (`planContactedCheck`).
+  // A person's outcome that is not a conversation takes back the Contacted move this call's pickup made,
+  // when nothing else on the record is one (`planContactedCheck`).
   if (opts.byHand && !connected) await takeBackCallContacted(tx, leadId, call.id, now);
   if (connected && !final) {
     const ended = (call.endedAt ?? call.startedAt).getTime();
@@ -213,7 +182,7 @@ export async function moveLeadForCall(
       leadId,
       to,
       actorUserId: loggedBy ?? call.ownerId,
-      // A Cape call (stage 9) rides the CloudTalk ingest under its own provider, and says so.
+      // A Cape call comes through the CloudTalk ingest under its own provider.
       cause: manual
         ? loggedBy ? `Call, logged by ${logger?.name || "a user"}` : "Call logged in Fennec"
         : call.provider === "cape" ? "Cape call" : "CloudTalk call",
@@ -227,11 +196,8 @@ export async function moveLeadForCall(
 }
 
 /**
- * Move a lead back from Contacted to Outreach attempted when its latest move
- * into Contacted was this call's and the Contacted check, run on the lead
- * alone, finds no conversation left: no other connected call, no reply, no
- * meeting, never past Contacted. A lead a person moved, or one that is no
- * longer at Contacted, stays. Audited as the call's outcome.
+ * Only when its latest move into Contacted was this call's and the check finds no conversation left. A
+ * lead a person moved, or one no longer at Contacted, stays. Audited as the call's outcome.
  */
 async function takeBackCallContacted(tx: DbOrTx, leadId: string, callId: string, now: Date) {
   if (!(await notificationRule(tx, "outreach_move")).enabled) return;
@@ -244,11 +210,7 @@ async function takeBackCallContacted(tx: DbOrTx, leadId: string, callId: string,
   }));
 }
 
-/**
- * An email to the person is an outreach attempt: one Fennec sent (`email_sent`,
- * from a template or a sequence), one a rep logged on the lead page, or one the
- * Gmail sync picked up that anyone on the team sent.
- */
+/** One Fennec sent, one a rep logged, or one the sync picked up that anyone on the team sent. */
 export async function moveLeadForEmail(
   tx: DbOrTx,
   input: {
@@ -281,13 +243,9 @@ export async function moveLeadForEmail(
 }
 
 /**
- * A message the Gmail sync just recorded for the first time, or a rep imported
- * by hand (`cause` and `source` then name the import). Sent by anyone on the
- * team (`teamSenders`), from whichever mailbox it was read: an outreach
- * attempt, credited to the one who sent it. Sent from the person's own address
- * and not an automatic reply (an out-of-office, a bounce): they wrote back, so
- * Contacted. A message from one of their own colleagues who copied them moves
- * nothing.
+ * `cause` and `source` name the import for one a rep imported by hand. Sent by anyone on the team: an
+ * outreach attempt, credited to the sender. From the person's own address and not an automatic reply:
+ * Contacted. From one of their colleagues: moves nothing.
  */
 export async function moveLeadForSyncedEmail(
   tx: DbOrTx,
@@ -295,10 +253,9 @@ export async function moveLeadForSyncedEmail(
     contactId: string;
     activityId: string;
     at: Date;
-    /** For an outbound message, the user who sent it. */
+    /** Null unless it is outbound. */
     senderUserId: string | null;
     direction: "inbound" | "outbound" | null;
-    /** The sender is this contact. */
     fromContact: boolean;
     autoReply: boolean;
     cause?: string;
@@ -333,13 +290,7 @@ export async function moveLeadForSyncedEmail(
 export const OUTREACH_DIRECTIONS = ["sent", "reply"] as const;
 export type OutreachDirection = (typeof OUTREACH_DIRECTIONS)[number];
 
-/**
- * Log a LinkedIn message or connection request (`sent`) or the person's reply
- * (`reply`) on a lead: the lead page's Log outreach and Log reply buttons and
- * the `log_outreach` tool. Stored as a note with `channel: "linkedin"` and the
- * direction, the shape the funnel reads; a message sent moves the lead to
- * Outreach attempted, a reply to Contacted.
- */
+/** Stored as a note with `channel: "linkedin"` and the direction, the shape the funnel reads. */
 export async function logOutreach(
   tx: DbOrTx,
   input: {

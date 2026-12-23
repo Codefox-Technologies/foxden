@@ -21,19 +21,9 @@ const HEADER = ["slot_start_utc", "slot_start_local", "line", "queue", "sl_thres
 const cell = (v: unknown): string => csvCell(v);
 
 /**
- * Plan 02 P4's CSV export, admin only: one row per 15-minute slot × line ×
- * queue × configuration version, every rate as its numerator and
- * denominator columns (MP-3), so any rollup a spreadsheet makes is a sum.
- * `sl_bound` / `abandon_bound` are the report's "at-least" / "at-most" labels
- * and `sl_uncertain_n` + `abandoned_uncertain_n` the counts behind them (a sum
- * of rows is "at least" when either sums above 0); `restated` and `held` are
- * the slot's LF-2 / LF-3 flags; `slot_start_local` is the slot on the
- * centre's clock with its offset.
- * Logged as `report.export` before the bytes are served.
- *
- * Stage 10 P2: `section=outbound` is the outbound report's own file (`outboundExportRows`: one row per day × agent ×
- * campaign × outcome) — a second download rather than rows of another shape in this one, so neither file's columns
- * change under a spreadsheet built on it.
+ * Every rate is its numerator and denominator columns, so any rollup a spreadsheet makes is a sum. Logged before the bytes are
+ * served. The outbound report is a second download rather than rows of another shape, so neither file's columns change under
+ * a spreadsheet built on it.
  */
 export async function GET(req: Request) {
   const user = await requireRole(req, "admin");

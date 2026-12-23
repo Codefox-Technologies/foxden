@@ -32,13 +32,6 @@ const mapError = (e: unknown, s: Strings) =>
 const isSigned = (v: unknown): boolean =>
   typeof v === "object" && v !== null && !Array.isArray(v) && typeof (v as { fileId?: unknown }).fileId === "string";
 
-// Three ways to adopt a mark, all of them Corsac Sign's (@codefox/shared/signature):
-// Draw is a pointer canvas with midpoint-quadratic smoothing, Type sets the name in
-// one of three script faces, Upload lifts the ink off a photo of paper in the browser.
-// Each produces the same artefact — a trimmed transparent PNG — which Done pushes
-// through the SAME UploadHandle pipeline file_upload uses, committing
-// { fileId, signedAt, mode }. In preview (null handle) every tab still works but Done
-// stays disabled: nothing can be saved.
 export default function SignatureField({ field, value, onChange, error, strings, id }: FieldProps) {
   const handle = useUpload(); // null = preview: the pad draws, Done stays disabled (§6)
   const handoff = useHandoff(); // null = no draft to hand off from, or no TLS: no phone link
@@ -59,10 +52,7 @@ export default function SignatureField({ field, value, onChange, error, strings,
   const [busy, setBusy] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
-  // The pad sizes its own backing store from the canvas's CSS box, so it is
-  // built once the canvas is in the layout — i.e. each time Draw is opened.
-  // jsdom (no layout, no real 2d context) exercises its guards: a zero rect
-  // falls back to the pad's default box, a null context makes drawing a no-op.
+  // The pad sizes its backing store from the canvas's CSS box, so it is built each time Draw is opened.
   useEffect(() => {
     if (tab !== "draw") return;
     const canvas = canvasRef.current;
@@ -153,10 +143,6 @@ export default function SignatureField({ field, value, onChange, error, strings,
     );
   };
 
-  // "Sign on my phone": mint a code, show it, poll until the phone delivers, then put
-  // the proposal in front of the human here — the one participant who authenticated
-  // anything. Accepting uploads the bytes through the SAME pipeline Done uses, so the
-  // phone never writes a file; it only ever proposes one.
   const startPhone = () => {
     if (!handoff || busy) return;
     setUploadError(null);

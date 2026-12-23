@@ -10,53 +10,55 @@ needs: Admin
 # Receive suite events by webhook
 
 This page lets you send a signed message to a system of yours whenever something happens in a Foxden app: a lead is
-created, a deal moves, a meeting ends, a document is signed, a call ends. You add the destination in Foxden Admin,
+created, a deal is won, a meeting ends, a document is signed, a call ends. You add the destination in Foxden Admin,
 then verify each message where it arrives. Everything on this page is about these suite events, which Admin sends;
 the webhooks Corsac and Pampas send themselves are set up and checked differently (see the end of this page).
 
 ## Which apps send events
 
-Five apps send events to Admin, which passes them on to your destinations:
+These apps send events to Admin, which passes them on to your destinations:
 
 | App | Events |
 |---|---|
-| Fennec | `fennec.lead.created`, `fennec.deal.stage_changed` |
-| Arctic | `arctic.meeting.ended` |
+| Fennec | `fennec.lead.created`, `fennec.deal.stage_changed`, `fennec.deal.won` |
+| Arctic | `arctic.meeting.ended`, `arctic.meeting.booked`, `arctic.meeting.moved`, `arctic.meeting.cancelled` |
 | Corsac | `corsac.document.completed` |
-| Cape | `cape.call.ended`, `cape.call.deleted` |
+| Cape | `cape.call.ended`, `cape.call.wrapped`, `cape.call.deleted` |
 | Vulpes | `library.version.signed_off`, `library.room.opened`, `library.share.opened`, `library.room.question_asked` |
+| Culpeo | `culpeo.conversation.opened`, `culpeo.conversation.resolved` |
+| Pampas | `pampas.response.submitted` |
+| Swift | `growth.form.signed_up`, `growth.campaign.sent`, `growth.post.published`, `growth.outreach.replied` |
 
-Pampas and Culpeo send no suite events. What each event means and the ids it carries are in
+What each event means and the ids it carries are in
 [Events](/reference/events).
+Sechura sends `sechura.item.done` and `sechura.item.late`, and some of the events above can start its automations.
 
-An event carries ids only, never names, text or transcripts. To act on one, read the record through the app's API or
-through [the AI gateway](/connect/gateway) with an [agent identity](/connect/agent-identities).
+An event carries ids and a few facts, never a person's name, text or transcripts. Pampas' event also carries the
+form's name and the address of the response's page, never an answer. To act on one, read the record through the
+app's API or through [the AI gateway](/connect/gateway) with an [agent identity](/connect/agent-identities).
 
 ## Before you start
 
-- You are an Owner in Admin. The Events page is for Owners only.
+- You are an Owner in Admin.
 - You have an https address that accepts a POST. Private and internal addresses are refused unless the person who runs
   the server has allowed them.
 
 ## Add a destination
 
-1. In Admin, open **Workspace** › **Assistants**, then **Events**.
-2. Select **Add a destination**.
-3. Fill in **Name** and **Web address to send to**.
-4. Leave **Signing secret** blank to have one made for you, or type your own of at least 16 characters.
-5. Under **Which events to send**, tick the events you want. Tick none to send them all.
-6. Select **Add destination**. If Admin made the secret, it is shown once: store it now.
+1. In Admin, open **Workspace** › **Assistants**. On **Other systems told**, select **Add a system**.
+2. Fill in **Name** and **Address**.
+3. Under **Which events**, tick the events you want. Tick none for all of them.
+4. Select **Add system**. Admin shows the signing secret once: store it where the messages arrive before you close the
+   window.
 
-The destination appears under **Destinations**. Its row's actions menu has **Pause** (or **Resume**) and **Delete**. A
-company can have at most 50 destinations.
+An Owner's assistant can do the same with the `admin_create_event_subscription` tool, which also takes a secret of your
+own, of at least 16 characters. A company can have at most 50 destinations.
 
-A row that says **Kept by its product** belongs to one of the apps. Pause it to stop it; if you delete it, the app adds
-it again within the hour.
+Every destination is listed in Admin under **Workspace** › **Assistants** › **Other systems told**, with its last
+message and an actions menu: **Pause** (or **Resume**) and **Remove**. A row without **Remove** belongs to one of the
+apps, which would add it again within the hour; pause it to stop it.
 
 While no destination exists, events are still received and kept for seven days, but sent nowhere.
-
-An Owner's assistant can do the same with the `admin_create_event_subscription`, `admin_list_event_subscriptions` and
-`admin_delete_event_subscription` tools.
 
 ## What a delivery looks like
 
@@ -126,8 +128,8 @@ for an answer.
 A 4xx answer other than 408, 425 or 429 tells Admin you refuse the message, and it stops trying. Admin's bell tells the
 Owner when a destination gives up.
 
-**Deliveries**, on the Events page, lists the latest deliveries: each one's event, destination, status (**Delivered**,
-**Waiting**, **Retrying** or **Gave up**, with the number of tries and the last error) and when.
+**Other systems told** shows how the last message to each destination ended (**Delivered**, **Waiting**, **Retrying** or
+**Gave up**), with the last error.
 
 ## Corsac's and Pampas's own webhooks
 

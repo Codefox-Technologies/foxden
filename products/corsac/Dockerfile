@@ -1,17 +1,24 @@
 # Multi-stage build for Corsac Sign: one image, three commands
 # (app `npm run start`, worker `npm run worker`, migrate `npm run db:migrate`).
 #
-# No `output: "standalone"`: the worker and the migration runner execute from
-# source via tsx/node and need the full node_modules anyway, so the standalone
-# bundle would save nothing — the runtime image carries the built .next plus
-# the source tree and runs `next start`.
-FROM node:22-alpine@sha256:0e1754758c2df4cfa3e68d59e2e1b7374bb7fd9ea6328eaaacf15cc934af8202 AS deps
+# The runner carries Next's standalone server plus the packages the worker and the
+# migration runner import, laid out by the suite's one recipe
+# (packages/shared/src/build/runtime-image.mjs), not the whole install.
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS deps
 WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci
+COPY package.json ./
+# pnpm from the one pin, package.json's packageManager, installed with npm: no
+# corepack, which Node 25 and later no longer ship.
+RUN npm install -g "$(node -p "require('./package.json').packageManager")"
+COPY pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
 
-FROM node:22-alpine@sha256:0e1754758c2df4cfa3e68d59e2e1b7374bb7fd9ea6328eaaacf15cc934af8202 AS build
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS build
 WORKDIR /app
+# The build runs through pnpm too, from the same pin. The runner copies files
+# out of /runtime, never /usr/local, so pnpm does not reach it.
+COPY package.json ./
+RUN npm install -g "$(node -p "require('./package.json').packageManager")"
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 # Placeholders satisfy typed env parsing (lib/config/env.ts) while modules are
@@ -29,26 +36,42 @@ ARG SKIP_BUILD_TYPECHECK=0
 # (cloud-deploy.yml; packages/shared/src/http/base-path.ts). Baked in at build.
 ARG NEXT_PUBLIC_BASE_PATH=""
 ENV NEXT_PUBLIC_BASE_PATH=$NEXT_PUBLIC_BASE_PATH
-RUN npm run build
+RUN pnpm run build
 
-# The build folder without what must not ride in its layer: node_modules has one
-# of its own in the runner, and .next/cache is build-only.
-FROM build AS app-files
-RUN rm -rf node_modules .next/cache
+# The runtime tree, by the suite's one recipe: Next's standalone server, plus every package
+# the other commands import (read from their sources with esbuild, copied whole with what
+# they depend on). The other commands are `npm run worker` (lib/jobs/worker.ts, run by tsx),
+# `npm run db:migrate` (scripts/db-migrate.mjs) and every script an operator runs in the
+# container (`scripts/`). tsx is named because a command runs it and no source imports it;
+# pdf-lib is named because lib/seal/assemble.ts loads it by createRequire (a dependency of
+# its own in package.json, aliased to the @cantoo fork, which pnpm-workspace.yaml's override
+# makes the one @signpdf gets too), which esbuild does not read. pdfjs-dist comes whole through
+# next.config's serverExternalPackages. The fonts (assets/fonts) and the brand lockup
+# (packages/brand/assets) are read from the app's own files by cwd-relative path, so they ride
+# in <out>/app.
+RUN node packages/shared/src/build/runtime-image.mjs --out /runtime \
+      --entry lib/jobs/worker.ts --entry 'scripts/*.{ts,mjs,cjs}' \
+      --package tsx --package pdf-lib
 
-FROM node:22-alpine@sha256:0e1754758c2df4cfa3e68d59e2e1b7374bb7fd9ea6328eaaacf15cc934af8202 AS runner
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS runner
 WORKDIR /app
-ENV NODE_ENV=production
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    NPM_CONFIG_UPDATE_NOTIFIER=false
+# Next's standalone server binds to $HOSTNAME, which Docker sets to the container's name.
+ENV HOSTNAME=0.0.0.0
 RUN addgroup -S corsac && adduser -S corsac -G corsac
 # Default STORAGE_DIR mount point (compose mounts the shared corsac-data
 # volume here); owned by the app user so first boot can write to it.
 RUN mkdir /data && chown corsac:corsac /data
-# Dependencies first and from the stage that installed them: this layer changes
-# only with the lockfile, so a source change neither rebuilds nor re-pulls it.
-COPY --from=deps --chown=corsac:corsac /app/node_modules ./node_modules
-COPY --from=app-files --chown=corsac:corsac /app ./
-# The same value the build stage took: `next start` reads next.config.ts again, and
-# without it here the app would serve at the root while its pages link under the path.
+# Dependencies first: this layer changes only when the lockfile or what the commands import
+# does, so a source change neither rebuilds nor re-pulls it.
+COPY --from=build --chown=corsac:corsac /runtime/node_modules ./node_modules
+# The app: its sources (the worker and the scripts run from them through tsx), then the
+# standalone server, .next/static, and a package.json whose `start` is `node server.js`.
+COPY --from=build --chown=corsac:corsac /runtime/app ./
+# The same value the build stage took, kept in the image's environment as before (the
+# standalone server carries the built config, and next.config.ts still ships in the app).
 ARG NEXT_PUBLIC_BASE_PATH=""
 ENV NEXT_PUBLIC_BASE_PATH=$NEXT_PUBLIC_BASE_PATH
 # The stamps come last, and nothing that runs goes below them: they change on every

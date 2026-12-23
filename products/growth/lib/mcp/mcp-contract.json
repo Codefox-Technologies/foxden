@@ -1,0 +1,5426 @@
+{
+  "add_by_hand_account": {
+    "params": [
+      "handle",
+      "network",
+      "network_name",
+      "profile_url",
+      "whose"
+    ],
+    "required": [
+      "handle",
+      "network"
+    ]
+  },
+  "add_campaign_name": {
+    "params": [
+      "label",
+      "slug"
+    ],
+    "required": [
+      "label"
+    ]
+  },
+  "add_contact_to_fennec": {
+    "params": [
+      "contact_id",
+      "note"
+    ],
+    "required": [
+      "contact_id"
+    ]
+  },
+  "add_cost": {
+    "params": [
+      "amount_minor",
+      "campaign",
+      "channel_id",
+      "currency",
+      "from_day",
+      "note",
+      "object_id",
+      "object_kind",
+      "to_day"
+    ],
+    "required": [
+      "amount_minor",
+      "channel_id",
+      "currency",
+      "from_day",
+      "to_day"
+    ]
+  },
+  "add_goal": {
+    "params": [
+      "currency",
+      "event_name",
+      "form_id",
+      "kind",
+      "name",
+      "path",
+      "prop_key",
+      "prop_value",
+      "site_id",
+      "value",
+      "value_kind"
+    ],
+    "required": [
+      "kind",
+      "name"
+    ]
+  },
+  "add_inbox_note": {
+    "params": [
+      "body",
+      "item_id"
+    ],
+    "required": [
+      "body",
+      "item_id"
+    ]
+  },
+  "add_listening_feed": {
+    "params": [
+      "format",
+      "url"
+    ],
+    "required": [
+      "url"
+    ]
+  },
+  "add_outreach_domain": {
+    "params": [
+      "dkim_selector",
+      "domain"
+    ],
+    "required": [
+      "domain"
+    ]
+  },
+  "add_page_domain": {
+    "params": [
+      "host",
+      "serves"
+    ],
+    "required": [
+      "host"
+    ]
+  },
+  "add_post_note": {
+    "params": [
+      "mention_ids",
+      "post_id",
+      "text"
+    ],
+    "required": [
+      "post_id",
+      "text"
+    ]
+  },
+  "add_post_to_queue": {
+    "params": [
+      "confirm",
+      "note",
+      "post_id",
+      "version"
+    ],
+    "required": [
+      "confirm",
+      "post_id"
+    ]
+  },
+  "add_prospect_reason": {
+    "params": [
+      "company_domain",
+      "contact_id",
+      "kind",
+      "seen_at",
+      "source_ref",
+      "source_url",
+      "words"
+    ],
+    "required": [
+      "kind",
+      "words"
+    ]
+  },
+  "add_report": {
+    "params": [
+      "chart",
+      "columns",
+      "compare",
+      "dataset",
+      "description",
+      "everyone",
+      "filters",
+      "from",
+      "group_by",
+      "limit",
+      "measures",
+      "name",
+      "period",
+      "sort",
+      "to",
+      "viewers_may_filter"
+    ],
+    "required": [
+      "dataset",
+      "name"
+    ]
+  },
+  "add_results_note": {
+    "params": [
+      "day",
+      "site_id",
+      "text"
+    ],
+    "required": [
+      "day",
+      "text"
+    ]
+  },
+  "add_review_site": {
+    "params": [
+      "agreement",
+      "button_label",
+      "kind",
+      "name",
+      "prompt",
+      "url"
+    ],
+    "required": [
+      "kind"
+    ]
+  },
+  "add_score_points": {
+    "params": [
+      "contact_id",
+      "group_id",
+      "points",
+      "reason"
+    ],
+    "required": [
+      "contact_id",
+      "points",
+      "reason"
+    ]
+  },
+  "add_sending_domain": {
+    "params": [
+      "dkim_selector",
+      "domain"
+    ],
+    "required": [
+      "domain"
+    ]
+  },
+  "add_service_accounts": {
+    "params": [
+      "service_account_ids",
+      "whose"
+    ],
+    "required": [
+      "service_account_ids"
+    ]
+  },
+  "add_testimonial": {
+    "params": [
+      "author_detail",
+      "author_name",
+      "contact_id",
+      "name_as",
+      "text"
+    ],
+    "required": [
+      "author_name",
+      "text"
+    ]
+  },
+  "add_to_plan": {
+    "params": [
+      "object_id",
+      "object_kind",
+      "plan_id"
+    ],
+    "required": [
+      "object_id",
+      "object_kind",
+      "plan_id"
+    ]
+  },
+  "add_to_sequence": {
+    "params": [
+      "note",
+      "people",
+      "sequence_id"
+    ],
+    "required": [
+      "people",
+      "sequence_id"
+    ]
+  },
+  "add_tracked_site": {
+    "params": [
+      "cookie_domain",
+      "hosts",
+      "mode",
+      "name",
+      "note"
+    ],
+    "required": [
+      "hosts",
+      "name"
+    ]
+  },
+  "apply_outreach_preset": {
+    "params": [
+      "region"
+    ],
+    "required": [
+      "region"
+    ]
+  },
+  "archive_blog_category": {
+    "params": [
+      "category_id",
+      "note"
+    ],
+    "required": [
+      "category_id"
+    ]
+  },
+  "archive_blog_post": {
+    "params": [
+      "post_id"
+    ],
+    "required": [
+      "post_id"
+    ]
+  },
+  "archive_campaign_name": {
+    "params": [
+      "campaign_name_id"
+    ],
+    "required": [
+      "campaign_name_id"
+    ]
+  },
+  "archive_contacts": {
+    "params": [
+      "contact_ids",
+      "restore"
+    ],
+    "required": [
+      "contact_ids"
+    ]
+  },
+  "archive_form": {
+    "params": [
+      "form_id"
+    ],
+    "required": [
+      "form_id"
+    ]
+  },
+  "archive_goal": {
+    "params": [
+      "goal_id"
+    ],
+    "required": [
+      "goal_id"
+    ]
+  },
+  "archive_guide": {
+    "params": [
+      "guide_id"
+    ],
+    "required": [
+      "guide_id"
+    ]
+  },
+  "archive_journey": {
+    "params": [
+      "confirm",
+      "journey_id"
+    ],
+    "required": [
+      "confirm",
+      "journey_id"
+    ]
+  },
+  "archive_page": {
+    "params": [
+      "page_id"
+    ],
+    "required": [
+      "page_id"
+    ]
+  },
+  "archive_plan": {
+    "params": [
+      "plan_id",
+      "version"
+    ],
+    "required": [
+      "plan_id"
+    ]
+  },
+  "archive_report": {
+    "params": [
+      "report_id"
+    ],
+    "required": [
+      "report_id"
+    ]
+  },
+  "archive_results_report": {
+    "params": [
+      "report_id"
+    ],
+    "required": [
+      "report_id"
+    ]
+  },
+  "archive_segment": {
+    "params": [
+      "segment_id"
+    ],
+    "required": [
+      "segment_id"
+    ]
+  },
+  "archive_sender": {
+    "params": [
+      "sender_id"
+    ],
+    "required": [
+      "sender_id"
+    ]
+  },
+  "archive_sequence": {
+    "params": [
+      "confirm",
+      "sequence_id"
+    ],
+    "required": [
+      "confirm",
+      "sequence_id"
+    ]
+  },
+  "archive_site": {
+    "params": [
+      "site_id"
+    ],
+    "required": [
+      "site_id"
+    ]
+  },
+  "archive_template": {
+    "params": [
+      "template_id"
+    ],
+    "required": [
+      "template_id"
+    ]
+  },
+  "archive_topic": {
+    "params": [
+      "topic_id"
+    ],
+    "required": [
+      "topic_id"
+    ]
+  },
+  "archive_tracked_site": {
+    "params": [
+      "site_id"
+    ],
+    "required": [
+      "site_id"
+    ]
+  },
+  "assign_inbox_item": {
+    "params": [
+      "item_id",
+      "to"
+    ],
+    "required": [
+      "item_id",
+      "to"
+    ]
+  },
+  "assign_outreach_reply": {
+    "params": [
+      "reply_id",
+      "user_id"
+    ],
+    "required": [
+      "reply_id"
+    ]
+  },
+  "cancel_campaign": {
+    "params": [
+      "campaign_id",
+      "confirm"
+    ],
+    "required": [
+      "campaign_id",
+      "confirm"
+    ]
+  },
+  "change_contacts_matching": {
+    "params": [
+      "added_from",
+      "added_to",
+      "ads",
+      "archived",
+      "basis",
+      "change",
+      "change_topic_id",
+      "do_not_mail",
+      "form_id",
+      "note",
+      "origin",
+      "query",
+      "segment_id",
+      "source",
+      "tag",
+      "tags",
+      "topic_id",
+      "topic_state",
+      "topic_state_since"
+    ],
+    "required": [
+      "change"
+    ]
+  },
+  "change_outreach_rule": {
+    "params": [
+      "note",
+      "region",
+      "rule"
+    ],
+    "required": [
+      "region",
+      "rule"
+    ]
+  },
+  "check_ad_account": {
+    "params": [
+      "account_id"
+    ],
+    "required": [
+      "account_id"
+    ]
+  },
+  "check_bounce_mailbox": {
+    "params": [],
+    "required": []
+  },
+  "check_campaign": {
+    "params": [
+      "campaign_id"
+    ],
+    "required": [
+      "campaign_id"
+    ]
+  },
+  "check_email_spam": {
+    "params": [
+      "campaign_id",
+      "journey_id",
+      "step_id",
+      "template_id"
+    ],
+    "required": []
+  },
+  "check_journey": {
+    "params": [
+      "journey_id"
+    ],
+    "required": [
+      "journey_id"
+    ]
+  },
+  "check_mail_service": {
+    "params": [
+      "service_id"
+    ],
+    "required": [
+      "service_id"
+    ]
+  },
+  "check_outreach_domain": {
+    "params": [
+      "dkim_selector",
+      "domain_id"
+    ],
+    "required": [
+      "domain_id"
+    ]
+  },
+  "check_page_domain": {
+    "params": [
+      "domain_id"
+    ],
+    "required": [
+      "domain_id"
+    ]
+  },
+  "check_post": {
+    "params": [
+      "post_id"
+    ],
+    "required": [
+      "post_id"
+    ]
+  },
+  "check_prospect_address": {
+    "params": [
+      "contact_id"
+    ],
+    "required": [
+      "contact_id"
+    ]
+  },
+  "check_reply": {
+    "params": [
+      "reply_id"
+    ],
+    "required": [
+      "reply_id"
+    ]
+  },
+  "check_score_rules": {
+    "params": [
+      "rescore_days"
+    ],
+    "required": []
+  },
+  "check_sending_domain": {
+    "params": [
+      "dkim_selector",
+      "domain_id",
+      "service_id"
+    ],
+    "required": [
+      "domain_id"
+    ]
+  },
+  "check_sequence": {
+    "params": [
+      "sequence_id"
+    ],
+    "required": [
+      "sequence_id"
+    ]
+  },
+  "check_social_account": {
+    "params": [
+      "account_id"
+    ],
+    "required": [
+      "account_id"
+    ]
+  },
+  "check_social_network_app": {
+    "params": [
+      "app"
+    ],
+    "required": [
+      "app"
+    ]
+  },
+  "check_testimonial_release": {
+    "params": [
+      "testimonial_id"
+    ],
+    "required": [
+      "testimonial_id"
+    ]
+  },
+  "check_uk_company": {
+    "params": [
+      "name",
+      "number"
+    ],
+    "required": []
+  },
+  "complete_outreach_task": {
+    "params": [
+      "step_id"
+    ],
+    "required": [
+      "step_id"
+    ]
+  },
+  "connect_pampas_form": {
+    "params": [
+      "confirm",
+      "name",
+      "topic_ids"
+    ],
+    "required": []
+  },
+  "connect_pampas_survey": {
+    "params": [
+      "name"
+    ],
+    "required": [
+      "name"
+    ]
+  },
+  "create_ad_audience": {
+    "params": [
+      "account_ids",
+      "kind",
+      "name",
+      "segment_id",
+      "send_names"
+    ],
+    "required": [
+      "segment_id"
+    ]
+  },
+  "create_ad_conversion": {
+    "params": [
+      "currency",
+      "destinations",
+      "fixed_value",
+      "forms",
+      "name",
+      "source",
+      "value"
+    ],
+    "required": [
+      "name",
+      "source"
+    ]
+  },
+  "create_blog_category": {
+    "params": [
+      "description",
+      "in_menu",
+      "name",
+      "slug"
+    ],
+    "required": [
+      "name"
+    ]
+  },
+  "create_campaign": {
+    "params": [
+      "blog_post_id",
+      "campaign_id",
+      "name",
+      "starter",
+      "template_id"
+    ],
+    "required": []
+  },
+  "create_contact": {
+    "params": [
+      "attributes",
+      "basis",
+      "company",
+      "email",
+      "first_name",
+      "last_name",
+      "note",
+      "tags",
+      "topic_id"
+    ],
+    "required": [
+      "email"
+    ]
+  },
+  "create_feedback_campaign": {
+    "params": [
+      "name",
+      "review_site_ids"
+    ],
+    "required": [
+      "review_site_ids"
+    ]
+  },
+  "create_guide": {
+    "params": [
+      "after_message",
+      "button_label",
+      "cover",
+      "delivery",
+      "description",
+      "email_line",
+      "fields",
+      "form_id",
+      "name",
+      "newsletter_ask",
+      "note",
+      "title"
+    ],
+    "required": [
+      "name",
+      "title"
+    ]
+  },
+  "create_journey": {
+    "params": [
+      "name",
+      "sender_id",
+      "starter",
+      "time_zone",
+      "topic_id"
+    ],
+    "required": []
+  },
+  "create_page_test": {
+    "params": [
+      "auto_promote",
+      "name",
+      "page_id"
+    ],
+    "required": [
+      "page_id"
+    ]
+  },
+  "create_page_translation": {
+    "params": [
+      "from",
+      "language",
+      "page_id",
+      "slug"
+    ],
+    "required": [
+      "language",
+      "page_id"
+    ]
+  },
+  "create_plan": {
+    "params": [
+      "brief",
+      "budget_minor",
+      "currency",
+      "ends_on",
+      "goal_kind",
+      "goal_target",
+      "name",
+      "owner_id",
+      "slug",
+      "starts_on"
+    ],
+    "required": [
+      "name"
+    ]
+  },
+  "create_post": {
+    "params": [
+      "account_ids",
+      "by_hand",
+      "document_id",
+      "first_comment",
+      "first_comment_versions",
+      "images",
+      "leave_out_signature",
+      "link",
+      "name",
+      "network_options",
+      "publish_at",
+      "series",
+      "series_day",
+      "text",
+      "thread",
+      "title",
+      "versions",
+      "video_id",
+      "whose"
+    ],
+    "required": [
+      "account_ids",
+      "text"
+    ]
+  },
+  "create_post_share_link": {
+    "params": [
+      "confirm",
+      "days",
+      "note",
+      "post_id"
+    ],
+    "required": [
+      "confirm",
+      "post_id"
+    ]
+  },
+  "create_post_translation": {
+    "params": [
+      "from",
+      "language",
+      "post_id",
+      "slug"
+    ],
+    "required": [
+      "language",
+      "post_id"
+    ]
+  },
+  "create_results_report": {
+    "params": [
+      "addresses",
+      "destination_ids",
+      "fold_small",
+      "frequency",
+      "hour",
+      "members",
+      "name",
+      "note",
+      "report_ids",
+      "sections",
+      "sender_id",
+      "share_id",
+      "site_id",
+      "weekday"
+    ],
+    "required": [
+      "name",
+      "sections"
+    ]
+  },
+  "create_results_share": {
+    "params": [
+      "embed",
+      "ends",
+      "fold_small",
+      "name",
+      "note",
+      "password",
+      "periods",
+      "report_ids",
+      "sections",
+      "site_id"
+    ],
+    "required": [
+      "name",
+      "sections"
+    ]
+  },
+  "create_segment": {
+    "params": [
+      "description",
+      "name",
+      "rules"
+    ],
+    "required": [
+      "name",
+      "rules"
+    ]
+  },
+  "create_sender": {
+    "params": [
+      "email",
+      "make_default",
+      "name",
+      "reply_to"
+    ],
+    "required": [
+      "email",
+      "name"
+    ]
+  },
+  "create_sequence": {
+    "params": [
+      "name",
+      "starter",
+      "time_zone"
+    ],
+    "required": []
+  },
+  "create_short_link": {
+    "params": [
+      "after_end_destination",
+      "after_end_page_id",
+      "code",
+      "destination",
+      "domain_id",
+      "ends_at",
+      "name",
+      "note",
+      "page_id",
+      "password",
+      "tags",
+      "utm_campaign",
+      "utm_medium",
+      "utm_source"
+    ],
+    "required": [
+      "name"
+    ]
+  },
+  "create_site": {
+    "params": [
+      "name",
+      "needs_privacy_notice",
+      "note",
+      "origins",
+      "privacy_url"
+    ],
+    "required": [
+      "name",
+      "origins"
+    ]
+  },
+  "create_studio_blog_post_draft": {
+    "params": [
+      "again_of",
+      "brief",
+      "material_ids",
+      "name",
+      "request_id",
+      "source_id",
+      "testimonial_ids"
+    ],
+    "required": []
+  },
+  "create_studio_draft": {
+    "params": [
+      "again_of",
+      "brief",
+      "journey_id",
+      "material_ids",
+      "name",
+      "request_id",
+      "start_from",
+      "step_id",
+      "testimonial_ids"
+    ],
+    "required": []
+  },
+  "create_studio_page_draft": {
+    "params": [
+      "again_of",
+      "block_id",
+      "brief",
+      "form_id",
+      "material_ids",
+      "name",
+      "page_id",
+      "request_id",
+      "shape_like",
+      "source_id",
+      "testimonial_ids"
+    ],
+    "required": []
+  },
+  "create_studio_post_draft": {
+    "params": [
+      "account_ids",
+      "again_of",
+      "brief",
+      "day",
+      "material_ids",
+      "name",
+      "post_id",
+      "request_id",
+      "series_id",
+      "source_id",
+      "testimonial_id",
+      "time_zone"
+    ],
+    "required": []
+  },
+  "create_studio_routine": {
+    "params": [
+      "brief",
+      "makes",
+      "material",
+      "name",
+      "place",
+      "start_from",
+      "time_zone",
+      "when"
+    ],
+    "required": [
+      "brief",
+      "name",
+      "time_zone",
+      "when"
+    ]
+  },
+  "create_topic": {
+    "params": [
+      "description",
+      "name",
+      "rule"
+    ],
+    "required": [
+      "name"
+    ]
+  },
+  "create_watch_item": {
+    "params": [
+      "account_ids",
+      "inbox_intents",
+      "kind",
+      "languages",
+      "name",
+      "rule_out",
+      "sources",
+      "terms",
+      "to_inbox"
+    ],
+    "required": [
+      "kind",
+      "name",
+      "terms"
+    ]
+  },
+  "crop_image": {
+    "params": [
+      "area",
+      "image_id",
+      "shape"
+    ],
+    "required": [
+      "area",
+      "image_id"
+    ]
+  },
+  "delete_post": {
+    "params": [
+      "confirm",
+      "post_id"
+    ],
+    "required": [
+      "confirm",
+      "post_id"
+    ]
+  },
+  "delete_post_note": {
+    "params": [
+      "confirm",
+      "note_id"
+    ],
+    "required": [
+      "confirm",
+      "note_id"
+    ]
+  },
+  "delete_reply": {
+    "params": [
+      "confirm",
+      "reply_id"
+    ],
+    "required": [
+      "confirm",
+      "reply_id"
+    ]
+  },
+  "delete_video": {
+    "params": [
+      "confirm",
+      "video_id"
+    ],
+    "required": [
+      "confirm",
+      "video_id"
+    ]
+  },
+  "diff_blog_post_versions": {
+    "params": [
+      "from",
+      "post_id",
+      "to"
+    ],
+    "required": [
+      "post_id"
+    ]
+  },
+  "diff_page_versions": {
+    "params": [
+      "from",
+      "page_id",
+      "to"
+    ],
+    "required": [
+      "page_id"
+    ]
+  },
+  "discard_import": {
+    "params": [
+      "import_id"
+    ],
+    "required": [
+      "import_id"
+    ]
+  },
+  "discard_journey_draft": {
+    "params": [
+      "confirm",
+      "journey_id"
+    ],
+    "required": [
+      "confirm",
+      "journey_id"
+    ]
+  },
+  "discard_score_rules_draft": {
+    "params": [
+      "revision"
+    ],
+    "required": [
+      "revision"
+    ]
+  },
+  "discard_sequence_draft": {
+    "params": [
+      "confirm",
+      "sequence_id"
+    ],
+    "required": [
+      "confirm",
+      "sequence_id"
+    ]
+  },
+  "discard_studio_draft": {
+    "params": [
+      "draft_id"
+    ],
+    "required": [
+      "draft_id"
+    ]
+  },
+  "disconnect_ad_account": {
+    "params": [
+      "account_id",
+      "confirm"
+    ],
+    "required": [
+      "account_id",
+      "confirm"
+    ]
+  },
+  "disconnect_social_account": {
+    "params": [
+      "account_id",
+      "confirm"
+    ],
+    "required": [
+      "account_id",
+      "confirm"
+    ]
+  },
+  "draft_email": {
+    "params": [
+      "notes",
+      "tone"
+    ],
+    "required": [
+      "notes"
+    ]
+  },
+  "draft_outreach_lines": {
+    "params": [
+      "people",
+      "request_id",
+      "sequence_id"
+    ],
+    "required": [
+      "people",
+      "sequence_id"
+    ]
+  },
+  "draft_outreach_reply": {
+    "params": [
+      "reply_id",
+      "text"
+    ],
+    "required": [
+      "reply_id",
+      "text"
+    ]
+  },
+  "draft_reply": {
+    "params": [
+      "account_id",
+      "item_id",
+      "text"
+    ],
+    "required": [
+      "item_id",
+      "text"
+    ]
+  },
+  "draft_translation": {
+    "params": [
+      "id",
+      "kind",
+      "language",
+      "request_id"
+    ],
+    "required": [
+      "id",
+      "kind",
+      "language"
+    ]
+  },
+  "duplicate_campaign": {
+    "params": [
+      "campaign_id",
+      "name"
+    ],
+    "required": [
+      "campaign_id"
+    ]
+  },
+  "duplicate_journey": {
+    "params": [
+      "journey_id",
+      "name"
+    ],
+    "required": [
+      "journey_id"
+    ]
+  },
+  "duplicate_post": {
+    "params": [
+      "post_id",
+      "whose"
+    ],
+    "required": [
+      "post_id"
+    ]
+  },
+  "duplicate_sequence": {
+    "params": [
+      "name",
+      "sequence_id"
+    ],
+    "required": [
+      "sequence_id"
+    ]
+  },
+  "end_page_test": {
+    "params": [
+      "test_id"
+    ],
+    "required": [
+      "test_id"
+    ]
+  },
+  "erase_contact": {
+    "params": [
+      "confirm",
+      "contact_id"
+    ],
+    "required": [
+      "confirm",
+      "contact_id"
+    ]
+  },
+  "erase_person_data": {
+    "params": [
+      "email",
+      "fingerprint",
+      "handles",
+      "note"
+    ],
+    "required": [
+      "email",
+      "fingerprint"
+    ]
+  },
+  "export_campaign_results": {
+    "params": [
+      "campaign_id"
+    ],
+    "required": [
+      "campaign_id"
+    ]
+  },
+  "export_contacts": {
+    "params": [
+      "added_from",
+      "added_to",
+      "ads",
+      "archived",
+      "do_not_mail",
+      "form_id",
+      "origin",
+      "query",
+      "segment_id",
+      "source",
+      "tag",
+      "topic_id",
+      "topic_state",
+      "topic_state_since"
+    ],
+    "required": []
+  },
+  "export_person_data": {
+    "params": [
+      "cursor",
+      "ref",
+      "section"
+    ],
+    "required": [
+      "ref",
+      "section"
+    ]
+  },
+  "file_mention": {
+    "params": [
+      "author_key",
+      "published_at",
+      "text",
+      "title",
+      "url"
+    ],
+    "required": [
+      "published_at",
+      "url"
+    ]
+  },
+  "find_person_data": {
+    "params": [
+      "email",
+      "handles"
+    ],
+    "required": [
+      "email"
+    ]
+  },
+  "find_records": {
+    "params": [
+      "limit",
+      "query"
+    ],
+    "required": [
+      "query"
+    ]
+  },
+  "find_social_handles": {
+    "params": [
+      "account_id",
+      "query"
+    ],
+    "required": [
+      "account_id",
+      "query"
+    ]
+  },
+  "fit_post_to_network": {
+    "params": [
+      "goal",
+      "link",
+      "network",
+      "post_id",
+      "request_id",
+      "text"
+    ],
+    "required": [
+      "network"
+    ]
+  },
+  "forget_author": {
+    "params": [
+      "confirm",
+      "item_id"
+    ],
+    "required": [
+      "confirm",
+      "item_id"
+    ]
+  },
+  "freeze_segment": {
+    "params": [
+      "name",
+      "segment_id"
+    ],
+    "required": [
+      "segment_id"
+    ]
+  },
+  "get_ad_audience": {
+    "params": [
+      "audience_id"
+    ],
+    "required": [
+      "audience_id"
+    ]
+  },
+  "get_ad_conversion": {
+    "params": [
+      "conversion_id"
+    ],
+    "required": [
+      "conversion_id"
+    ]
+  },
+  "get_ad_spend": {
+    "params": [
+      "account_ids",
+      "by",
+      "from",
+      "to"
+    ],
+    "required": [
+      "from",
+      "to"
+    ]
+  },
+  "get_ads_permission": {
+    "params": [
+      "contact_id"
+    ],
+    "required": [
+      "contact_id"
+    ]
+  },
+  "get_ads_settings": {
+    "params": [],
+    "required": []
+  },
+  "get_agent_hold": {
+    "params": [],
+    "required": []
+  },
+  "get_arrival": {
+    "params": [
+      "domain_id"
+    ],
+    "required": []
+  },
+  "get_audience_summary": {
+    "params": [],
+    "required": []
+  },
+  "get_blog": {
+    "params": [],
+    "required": []
+  },
+  "get_blog_post": {
+    "params": [
+      "post_id"
+    ],
+    "required": [
+      "post_id"
+    ]
+  },
+  "get_blog_post_results": {
+    "params": [
+      "days",
+      "post_id"
+    ],
+    "required": [
+      "post_id"
+    ]
+  },
+  "get_bounce_mailbox": {
+    "params": [],
+    "required": []
+  },
+  "get_brand_voice": {
+    "params": [],
+    "required": []
+  },
+  "get_campaign": {
+    "params": [
+      "campaign_id"
+    ],
+    "required": [
+      "campaign_id"
+    ]
+  },
+  "get_campaign_results": {
+    "params": [
+      "campaign_id"
+    ],
+    "required": [
+      "campaign_id"
+    ]
+  },
+  "get_campaign_translations": {
+    "params": [
+      "campaign_id"
+    ],
+    "required": [
+      "campaign_id"
+    ]
+  },
+  "get_company": {
+    "params": [],
+    "required": []
+  },
+  "get_company_address": {
+    "params": [],
+    "required": []
+  },
+  "get_consent_history": {
+    "params": [
+      "contact_id"
+    ],
+    "required": [
+      "contact_id"
+    ]
+  },
+  "get_contact": {
+    "params": [
+      "contact_id"
+    ],
+    "required": [
+      "contact_id"
+    ]
+  },
+  "get_contact_change": {
+    "params": [
+      "change_id"
+    ],
+    "required": [
+      "change_id"
+    ]
+  },
+  "get_contact_score": {
+    "params": [
+      "before",
+      "contact_id",
+      "limit"
+    ],
+    "required": [
+      "contact_id"
+    ]
+  },
+  "get_contact_touches": {
+    "params": [
+      "before",
+      "contact_id",
+      "limit"
+    ],
+    "required": [
+      "contact_id"
+    ]
+  },
+  "get_destination": {
+    "params": [
+      "destination_id"
+    ],
+    "required": [
+      "destination_id"
+    ]
+  },
+  "get_email_archive": {
+    "params": [
+      "cursor",
+      "topic_id"
+    ],
+    "required": []
+  },
+  "get_enrolment": {
+    "params": [
+      "enrolment_id"
+    ],
+    "required": [
+      "enrolment_id"
+    ]
+  },
+  "get_fennec_link": {
+    "params": [],
+    "required": []
+  },
+  "get_footer_words": {
+    "params": [
+      "language"
+    ],
+    "required": [
+      "language"
+    ]
+  },
+  "get_form_embed": {
+    "params": [
+      "form_id"
+    ],
+    "required": [
+      "form_id"
+    ]
+  },
+  "get_forms_default": {
+    "params": [],
+    "required": []
+  },
+  "get_growth_guide": {
+    "params": [
+      "area"
+    ],
+    "required": [
+      "area"
+    ]
+  },
+  "get_guide": {
+    "params": [
+      "guide_id"
+    ],
+    "required": [
+      "guide_id"
+    ]
+  },
+  "get_guide_results": {
+    "params": [
+      "days",
+      "guide_id"
+    ],
+    "required": [
+      "guide_id"
+    ]
+  },
+  "get_image": {
+    "params": [
+      "image_id"
+    ],
+    "required": [
+      "image_id"
+    ]
+  },
+  "get_import": {
+    "params": [
+      "import_id"
+    ],
+    "required": [
+      "import_id"
+    ]
+  },
+  "get_inbox_item": {
+    "params": [
+      "item_id"
+    ],
+    "required": [
+      "item_id"
+    ]
+  },
+  "get_journey": {
+    "params": [
+      "journey_id"
+    ],
+    "required": [
+      "journey_id"
+    ]
+  },
+  "get_journey_results": {
+    "params": [
+      "days",
+      "journey_id",
+      "step_id",
+      "version"
+    ],
+    "required": [
+      "journey_id"
+    ]
+  },
+  "get_journey_translations": {
+    "params": [
+      "journey_id"
+    ],
+    "required": [
+      "journey_id"
+    ]
+  },
+  "get_listening_settings": {
+    "params": [],
+    "required": []
+  },
+  "get_mail_service": {
+    "params": [
+      "service_id"
+    ],
+    "required": [
+      "service_id"
+    ]
+  },
+  "get_outreach_health": {
+    "params": [],
+    "required": []
+  },
+  "get_outreach_mailbox": {
+    "params": [
+      "mailbox_id"
+    ],
+    "required": [
+      "mailbox_id"
+    ]
+  },
+  "get_outreach_reply": {
+    "params": [
+      "reply_id",
+      "text"
+    ],
+    "required": [
+      "reply_id"
+    ]
+  },
+  "get_outreach_rule": {
+    "params": [
+      "region"
+    ],
+    "required": [
+      "region"
+    ]
+  },
+  "get_outreach_settings": {
+    "params": [],
+    "required": []
+  },
+  "get_page": {
+    "params": [
+      "page_id"
+    ],
+    "required": [
+      "page_id"
+    ]
+  },
+  "get_page_results": {
+    "params": [
+      "days",
+      "page_id"
+    ],
+    "required": [
+      "page_id"
+    ]
+  },
+  "get_page_test": {
+    "params": [
+      "page_id",
+      "test_id"
+    ],
+    "required": []
+  },
+  "get_page_test_results": {
+    "params": [
+      "days",
+      "test_id"
+    ],
+    "required": [
+      "test_id"
+    ]
+  },
+  "get_plan": {
+    "params": [
+      "plan_id"
+    ],
+    "required": [
+      "plan_id"
+    ]
+  },
+  "get_post": {
+    "params": [
+      "post_id"
+    ],
+    "required": [
+      "post_id"
+    ]
+  },
+  "get_post_feeds": {
+    "params": [],
+    "required": []
+  },
+  "get_posting_times": {
+    "params": [
+      "account_id",
+      "zone"
+    ],
+    "required": [
+      "account_id"
+    ]
+  },
+  "get_privacy_words": {
+    "params": [],
+    "required": []
+  },
+  "get_prospect": {
+    "params": [
+      "contact_id"
+    ],
+    "required": [
+      "contact_id"
+    ]
+  },
+  "get_qr_code": {
+    "params": [
+      "form_id",
+      "format",
+      "link_id"
+    ],
+    "required": []
+  },
+  "get_report": {
+    "params": [
+      "after",
+      "compare",
+      "filters",
+      "from",
+      "period",
+      "report_id",
+      "to"
+    ],
+    "required": [
+      "report_id"
+    ]
+  },
+  "get_results_overview": {
+    "params": [
+      "campaigns"
+    ],
+    "required": []
+  },
+  "get_results_report": {
+    "params": [
+      "report_id"
+    ],
+    "required": [
+      "report_id"
+    ]
+  },
+  "get_revenue": {
+    "params": [
+      "by",
+      "model",
+      "month",
+      "period"
+    ],
+    "required": []
+  },
+  "get_right_now": {
+    "params": [
+      "site_id"
+    ],
+    "required": [
+      "site_id"
+    ]
+  },
+  "get_scoring": {
+    "params": [],
+    "required": []
+  },
+  "get_segment": {
+    "params": [
+      "segment_id"
+    ],
+    "required": [
+      "segment_id"
+    ]
+  },
+  "get_sender": {
+    "params": [
+      "sender_id"
+    ],
+    "required": [
+      "sender_id"
+    ]
+  },
+  "get_sending_status": {
+    "params": [],
+    "required": []
+  },
+  "get_sequence": {
+    "params": [
+      "sequence_id"
+    ],
+    "required": [
+      "sequence_id"
+    ]
+  },
+  "get_sequence_handover": {
+    "params": [],
+    "required": []
+  },
+  "get_sequence_results": {
+    "params": [
+      "sequence_id"
+    ],
+    "required": [
+      "sequence_id"
+    ]
+  },
+  "get_short_link": {
+    "params": [
+      "days",
+      "link_id"
+    ],
+    "required": [
+      "link_id"
+    ]
+  },
+  "get_site": {
+    "params": [
+      "site_id"
+    ],
+    "required": [
+      "site_id"
+    ]
+  },
+  "get_site_menu": {
+    "params": [
+      "domain_id"
+    ],
+    "required": []
+  },
+  "get_site_results": {
+    "params": [
+      "days",
+      "site_id"
+    ],
+    "required": [
+      "site_id"
+    ]
+  },
+  "get_social_account": {
+    "params": [
+      "account_id"
+    ],
+    "required": [
+      "account_id"
+    ]
+  },
+  "get_start_steps": {
+    "params": [
+      "include_services"
+    ],
+    "required": []
+  },
+  "get_studio_draft": {
+    "params": [
+      "draft_id"
+    ],
+    "required": [
+      "draft_id"
+    ]
+  },
+  "get_studio_material": {
+    "params": [
+      "material_id"
+    ],
+    "required": [
+      "material_id"
+    ]
+  },
+  "get_studio_settings": {
+    "params": [],
+    "required": []
+  },
+  "get_testimonial": {
+    "params": [
+      "testimonial_id"
+    ],
+    "required": [
+      "testimonial_id"
+    ]
+  },
+  "get_tracked_site": {
+    "params": [
+      "site_id"
+    ],
+    "required": [
+      "site_id"
+    ]
+  },
+  "get_tracking": {
+    "params": [],
+    "required": []
+  },
+  "get_tracking_rules": {
+    "params": [],
+    "required": []
+  },
+  "get_video": {
+    "params": [
+      "video_id"
+    ],
+    "required": [
+      "video_id"
+    ]
+  },
+  "get_watch_item": {
+    "params": [
+      "watch_item_id"
+    ],
+    "required": [
+      "watch_item_id"
+    ]
+  },
+  "get_website_breakdown": {
+    "params": [
+      "by",
+      "compare",
+      "filters",
+      "from",
+      "limit",
+      "period",
+      "site",
+      "to"
+    ],
+    "required": [
+      "by"
+    ]
+  },
+  "get_website_results": {
+    "params": [
+      "compare",
+      "days",
+      "filters",
+      "from",
+      "period",
+      "site",
+      "to"
+    ],
+    "required": []
+  },
+  "hand_to_support": {
+    "params": [
+      "email",
+      "item_id",
+      "name",
+      "note"
+    ],
+    "required": [
+      "item_id"
+    ]
+  },
+  "import_contacts": {
+    "params": [
+      "consent_confirmed",
+      "csv",
+      "files",
+      "mapping",
+      "preview",
+      "source_statement",
+      "topic_id"
+    ],
+    "required": [
+      "consent_confirmed",
+      "source_statement"
+    ]
+  },
+  "invite_member": {
+    "params": [
+      "email",
+      "level"
+    ],
+    "required": [
+      "email"
+    ]
+  },
+  "keep_journey_path": {
+    "params": [
+      "journey_id",
+      "path",
+      "revision",
+      "step_id"
+    ],
+    "required": [
+      "journey_id",
+      "path",
+      "step_id"
+    ]
+  },
+  "label_outreach_reply": {
+    "params": [
+      "label",
+      "reply_id"
+    ],
+    "required": [
+      "label",
+      "reply_id"
+    ]
+  },
+  "leave_alone": {
+    "params": [
+      "contact_id",
+      "reply_id"
+    ],
+    "required": []
+  },
+  "leave_out_held_contacts": {
+    "params": [
+      "contact_ids",
+      "journey_id"
+    ],
+    "required": [
+      "journey_id"
+    ]
+  },
+  "list_activity": {
+    "params": [
+      "about",
+      "cursor"
+    ],
+    "required": []
+  },
+  "list_activity_kinds": {
+    "params": [],
+    "required": []
+  },
+  "list_ad_accounts": {
+    "params": [],
+    "required": []
+  },
+  "list_ad_audiences": {
+    "params": [],
+    "required": []
+  },
+  "list_ad_conversion_events": {
+    "params": [
+      "account_id",
+      "conversion_id",
+      "cursor",
+      "limit",
+      "state"
+    ],
+    "required": [
+      "conversion_id"
+    ]
+  },
+  "list_ad_conversion_targets": {
+    "params": [
+      "account_id"
+    ],
+    "required": [
+      "account_id"
+    ]
+  },
+  "list_ad_conversions": {
+    "params": [],
+    "required": []
+  },
+  "list_ad_platforms": {
+    "params": [],
+    "required": []
+  },
+  "list_blog_categories": {
+    "params": [
+      "archived"
+    ],
+    "required": []
+  },
+  "list_blog_post_versions": {
+    "params": [
+      "post_id"
+    ],
+    "required": [
+      "post_id"
+    ]
+  },
+  "list_blog_posts": {
+    "params": [
+      "category_id",
+      "limit",
+      "state"
+    ],
+    "required": []
+  },
+  "list_bounce_reports": {
+    "params": [
+      "cursor",
+      "kind",
+      "limit",
+      "matched",
+      "source"
+    ],
+    "required": []
+  },
+  "list_calendar": {
+    "params": [
+      "from",
+      "kinds",
+      "networks",
+      "plan_id",
+      "states",
+      "to"
+    ],
+    "required": [
+      "from",
+      "to"
+    ]
+  },
+  "list_campaign_links": {
+    "params": [
+      "campaign_id"
+    ],
+    "required": [
+      "campaign_id"
+    ]
+  },
+  "list_campaign_names": {
+    "params": [
+      "archived"
+    ],
+    "required": []
+  },
+  "list_campaign_recipients": {
+    "params": [
+      "campaign_id",
+      "cursor",
+      "limit",
+      "outcome",
+      "query",
+      "reason",
+      "state"
+    ],
+    "required": [
+      "campaign_id"
+    ]
+  },
+  "list_campaigns": {
+    "params": [
+      "cursor",
+      "limit",
+      "state"
+    ],
+    "required": []
+  },
+  "list_channels": {
+    "params": [],
+    "required": []
+  },
+  "list_contact_activity": {
+    "params": [
+      "before",
+      "contact_id",
+      "kinds",
+      "limit"
+    ],
+    "required": [
+      "contact_id"
+    ]
+  },
+  "list_contact_emails": {
+    "params": [
+      "contact_id"
+    ],
+    "required": [
+      "contact_id"
+    ]
+  },
+  "list_contacts": {
+    "params": [
+      "added_from",
+      "added_to",
+      "ads",
+      "archived",
+      "cursor",
+      "do_not_mail",
+      "form_id",
+      "limit",
+      "origin",
+      "query",
+      "segment_id",
+      "sort",
+      "source",
+      "tag",
+      "topic_id",
+      "topic_state",
+      "topic_state_since"
+    ],
+    "required": []
+  },
+  "list_costs": {
+    "params": [
+      "year"
+    ],
+    "required": []
+  },
+  "list_datasets": {
+    "params": [],
+    "required": []
+  },
+  "list_destinations": {
+    "params": [],
+    "required": []
+  },
+  "list_dmarc_reports": {
+    "params": [
+      "domain_id",
+      "limit"
+    ],
+    "required": [
+      "domain_id"
+    ]
+  },
+  "list_email_blocks": {
+    "params": [],
+    "required": []
+  },
+  "list_fennec_stages": {
+    "params": [],
+    "required": []
+  },
+  "list_forgotten_authors": {
+    "params": [],
+    "required": []
+  },
+  "list_form_signups": {
+    "params": [
+      "cursor",
+      "form_id",
+      "limit",
+      "state"
+    ],
+    "required": [
+      "form_id"
+    ]
+  },
+  "list_forms": {
+    "params": [
+      "archived"
+    ],
+    "required": []
+  },
+  "list_goals": {
+    "params": [
+      "compare",
+      "filters",
+      "from",
+      "period",
+      "site",
+      "to"
+    ],
+    "required": []
+  },
+  "list_growth_events": {
+    "params": [],
+    "required": []
+  },
+  "list_guide_requests": {
+    "params": [
+      "cursor",
+      "guide_id",
+      "limit"
+    ],
+    "required": [
+      "guide_id"
+    ]
+  },
+  "list_guides": {
+    "params": [
+      "state"
+    ],
+    "required": []
+  },
+  "list_ideas": {
+    "params": [
+      "used"
+    ],
+    "required": []
+  },
+  "list_images": {
+    "params": [
+      "cursor",
+      "limit",
+      "query"
+    ],
+    "required": []
+  },
+  "list_imports": {
+    "params": [
+      "cursor",
+      "limit"
+    ],
+    "required": []
+  },
+  "list_inbox": {
+    "params": [
+      "after",
+      "assigned",
+      "kinds",
+      "limit",
+      "moods",
+      "sources",
+      "status",
+      "watch_item_id"
+    ],
+    "required": []
+  },
+  "list_invitations": {
+    "params": [],
+    "required": []
+  },
+  "list_journey_contacts": {
+    "params": [
+      "contact_id",
+      "cursor",
+      "exit_reason",
+      "journey_id",
+      "limit",
+      "state",
+      "step_id"
+    ],
+    "required": []
+  },
+  "list_journey_kinds": {
+    "params": [],
+    "required": []
+  },
+  "list_journeys": {
+    "params": [
+      "cursor",
+      "limit",
+      "state",
+      "waiting"
+    ],
+    "required": []
+  },
+  "list_languages": {
+    "params": [],
+    "required": []
+  },
+  "list_listening_sources": {
+    "params": [],
+    "required": []
+  },
+  "list_mail_services": {
+    "params": [],
+    "required": []
+  },
+  "list_members": {
+    "params": [],
+    "required": []
+  },
+  "list_mentions": {
+    "params": [
+      "after",
+      "from",
+      "in_inbox",
+      "limit",
+      "moods",
+      "order",
+      "sources",
+      "to",
+      "watch_item_id"
+    ],
+    "required": []
+  },
+  "list_outreach_domains": {
+    "params": [],
+    "required": []
+  },
+  "list_outreach_mailboxes": {
+    "params": [],
+    "required": []
+  },
+  "list_outreach_presets": {
+    "params": [],
+    "required": []
+  },
+  "list_outreach_replies": {
+    "params": [
+      "assigned",
+      "label",
+      "mailbox_id",
+      "status"
+    ],
+    "required": []
+  },
+  "list_outreach_rules": {
+    "params": [],
+    "required": []
+  },
+  "list_outreach_tasks": {
+    "params": [
+      "user_id"
+    ],
+    "required": []
+  },
+  "list_page_blocks": {
+    "params": [],
+    "required": []
+  },
+  "list_page_domains": {
+    "params": [],
+    "required": []
+  },
+  "list_page_versions": {
+    "params": [
+      "page_id"
+    ],
+    "required": [
+      "page_id"
+    ]
+  },
+  "list_pages": {
+    "params": [
+      "limit",
+      "state"
+    ],
+    "required": []
+  },
+  "list_plans": {
+    "params": [
+      "archived"
+    ],
+    "required": []
+  },
+  "list_post_series": {
+    "params": [
+      "time_zone"
+    ],
+    "required": []
+  },
+  "list_post_share_links": {
+    "params": [
+      "post_id"
+    ],
+    "required": [
+      "post_id"
+    ]
+  },
+  "list_post_translations": {
+    "params": [
+      "post_id"
+    ],
+    "required": [
+      "post_id"
+    ]
+  },
+  "list_posting_services": {
+    "params": [],
+    "required": []
+  },
+  "list_posts": {
+    "params": [
+      "account_id",
+      "after",
+      "from",
+      "in_queue",
+      "limit",
+      "state",
+      "to",
+      "whose"
+    ],
+    "required": []
+  },
+  "list_prospects": {
+    "params": [
+      "cursor",
+      "has_reason",
+      "limit",
+      "region",
+      "rule",
+      "score_at_least",
+      "score_band",
+      "state"
+    ],
+    "required": []
+  },
+  "list_reports": {
+    "params": [
+      "archived"
+    ],
+    "required": []
+  },
+  "list_results_reports": {
+    "params": [],
+    "required": []
+  },
+  "list_results_shares": {
+    "params": [],
+    "required": []
+  },
+  "list_review_sites": {
+    "params": [],
+    "required": []
+  },
+  "list_scored_contacts": {
+    "params": [
+      "after",
+      "heating_up_days",
+      "limit",
+      "score_key",
+      "threshold_id"
+    ],
+    "required": []
+  },
+  "list_segment_contacts": {
+    "params": [
+      "cursor",
+      "limit",
+      "query",
+      "segment_id",
+      "sort"
+    ],
+    "required": [
+      "segment_id"
+    ]
+  },
+  "list_segment_fields": {
+    "params": [],
+    "required": []
+  },
+  "list_segments": {
+    "params": [
+      "archived"
+    ],
+    "required": []
+  },
+  "list_senders": {
+    "params": [
+      "include_archived"
+    ],
+    "required": []
+  },
+  "list_sending_domains": {
+    "params": [],
+    "required": []
+  },
+  "list_sequence_people": {
+    "params": [
+      "sequence_id",
+      "state"
+    ],
+    "required": [
+      "sequence_id"
+    ]
+  },
+  "list_sequence_starters": {
+    "params": [],
+    "required": []
+  },
+  "list_sequences": {
+    "params": [
+      "archived"
+    ],
+    "required": []
+  },
+  "list_service_accounts": {
+    "params": [
+      "whose"
+    ],
+    "required": []
+  },
+  "list_short_links": {
+    "params": [
+      "limit",
+      "query",
+      "state",
+      "tag"
+    ],
+    "required": []
+  },
+  "list_site_events": {
+    "params": [
+      "compare",
+      "filters",
+      "from",
+      "period",
+      "site",
+      "to"
+    ],
+    "required": []
+  },
+  "list_sites": {
+    "params": [
+      "state"
+    ],
+    "required": []
+  },
+  "list_social_accounts": {
+    "params": [
+      "whose"
+    ],
+    "required": []
+  },
+  "list_social_networks": {
+    "params": [],
+    "required": []
+  },
+  "list_studio_drafts": {
+    "params": [
+      "kind",
+      "state"
+    ],
+    "required": []
+  },
+  "list_studio_material": {
+    "params": [
+      "kinds",
+      "query",
+      "since"
+    ],
+    "required": []
+  },
+  "list_studio_routines": {
+    "params": [],
+    "required": []
+  },
+  "list_suppressions": {
+    "params": [
+      "cursor",
+      "limit",
+      "query",
+      "reason"
+    ],
+    "required": []
+  },
+  "list_surveys": {
+    "params": [],
+    "required": []
+  },
+  "list_templates": {
+    "params": [
+      "archived"
+    ],
+    "required": []
+  },
+  "list_testimonials": {
+    "params": [
+      "contact_id",
+      "cursor",
+      "featured",
+      "limit",
+      "state"
+    ],
+    "required": []
+  },
+  "list_topics": {
+    "params": [
+      "include_archived"
+    ],
+    "required": []
+  },
+  "list_tracked_sites": {
+    "params": [
+      "archived"
+    ],
+    "required": []
+  },
+  "list_videos": {
+    "params": [
+      "after",
+      "limit",
+      "q"
+    ],
+    "required": []
+  },
+  "list_waiting": {
+    "params": [
+      "kind"
+    ],
+    "required": []
+  },
+  "list_waiting_campaigns": {
+    "params": [],
+    "required": []
+  },
+  "list_watch_items": {
+    "params": [
+      "state"
+    ],
+    "required": []
+  },
+  "list_won_deals": {
+    "params": [
+      "kind",
+      "limit",
+      "model",
+      "month",
+      "offset",
+      "period"
+    ],
+    "required": []
+  },
+  "make_image": {
+    "params": [
+      "description",
+      "request_id",
+      "shape"
+    ],
+    "required": [
+      "description"
+    ]
+  },
+  "make_lead_from_item": {
+    "params": [
+      "company",
+      "email",
+      "item_id",
+      "name",
+      "note"
+    ],
+    "required": [
+      "item_id"
+    ]
+  },
+  "make_linkedin_conversion_rule": {
+    "params": [
+      "account_id",
+      "name",
+      "type"
+    ],
+    "required": [
+      "account_id",
+      "name",
+      "type"
+    ]
+  },
+  "mark_posted_by_hand": {
+    "params": [
+      "account_id",
+      "link",
+      "post_id"
+    ],
+    "required": [
+      "account_id",
+      "post_id"
+    ]
+  },
+  "mark_prospect": {
+    "params": [
+      "contact_id",
+      "state"
+    ],
+    "required": [
+      "contact_id",
+      "state"
+    ]
+  },
+  "markdown_to_email_blocks": {
+    "params": [
+      "markdown"
+    ],
+    "required": [
+      "markdown"
+    ]
+  },
+  "move_blog_post": {
+    "params": [
+      "at",
+      "note",
+      "post_id",
+      "zone"
+    ],
+    "required": [
+      "at",
+      "post_id"
+    ]
+  },
+  "move_calendar_item": {
+    "params": [
+      "at",
+      "confirm",
+      "fingerprint",
+      "id",
+      "kind"
+    ],
+    "required": [
+      "at",
+      "id",
+      "kind"
+    ]
+  },
+  "move_calendar_items": {
+    "params": [
+      "dry_run",
+      "items"
+    ],
+    "required": [
+      "items"
+    ]
+  },
+  "move_to_inbox": {
+    "params": [
+      "item_id"
+    ],
+    "required": [
+      "item_id"
+    ]
+  },
+  "note_item_on_contact": {
+    "params": [
+      "contact_id",
+      "item_id",
+      "note"
+    ],
+    "required": [
+      "contact_id",
+      "item_id"
+    ]
+  },
+  "note_outreach_rule_checked": {
+    "params": [
+      "library_file_id",
+      "note",
+      "region"
+    ],
+    "required": [
+      "note",
+      "region"
+    ]
+  },
+  "pause_ad_audience": {
+    "params": [
+      "audience_id"
+    ],
+    "required": [
+      "audience_id"
+    ]
+  },
+  "pause_ad_conversion": {
+    "params": [
+      "conversion_id"
+    ],
+    "required": [
+      "conversion_id"
+    ]
+  },
+  "pause_campaign": {
+    "params": [
+      "campaign_id"
+    ],
+    "required": [
+      "campaign_id"
+    ]
+  },
+  "pause_enrolment": {
+    "params": [
+      "enrolment_id"
+    ],
+    "required": [
+      "enrolment_id"
+    ]
+  },
+  "pause_journey": {
+    "params": [
+      "journey_id"
+    ],
+    "required": [
+      "journey_id"
+    ]
+  },
+  "pause_outreach_mailbox": {
+    "params": [
+      "mailbox_id",
+      "note"
+    ],
+    "required": [
+      "mailbox_id"
+    ]
+  },
+  "pause_results_report": {
+    "params": [
+      "report_id"
+    ],
+    "required": [
+      "report_id"
+    ]
+  },
+  "pause_sequence": {
+    "params": [
+      "sequence_id"
+    ],
+    "required": [
+      "sequence_id"
+    ]
+  },
+  "pick_campaign_winner": {
+    "params": [
+      "campaign_id",
+      "confirm",
+      "fingerprint",
+      "subject"
+    ],
+    "required": [
+      "campaign_id",
+      "confirm",
+      "subject"
+    ]
+  },
+  "preview_ad_audience": {
+    "params": [
+      "account_ids",
+      "kind",
+      "segment_id"
+    ],
+    "required": [
+      "segment_id"
+    ]
+  },
+  "preview_campaign_audience": {
+    "params": [
+      "audience",
+      "campaign_id",
+      "cursor",
+      "group",
+      "limit",
+      "segment_id",
+      "topic_id"
+    ],
+    "required": [
+      "campaign_id"
+    ]
+  },
+  "preview_channels": {
+    "params": [
+      "channels",
+      "rules"
+    ],
+    "required": [
+      "channels",
+      "rules"
+    ]
+  },
+  "preview_enrolment": {
+    "params": [
+      "contact_ids",
+      "lines",
+      "sequence_id"
+    ],
+    "required": [
+      "contact_ids",
+      "sequence_id"
+    ]
+  },
+  "preview_segment": {
+    "params": [
+      "rules",
+      "segment_id"
+    ],
+    "required": [
+      "rules"
+    ]
+  },
+  "promote_page_test_variant": {
+    "params": [
+      "confirm",
+      "fingerprint",
+      "letter",
+      "note",
+      "test_id"
+    ],
+    "required": [
+      "confirm",
+      "letter",
+      "test_id"
+    ]
+  },
+  "propose_brand_voice_from_site": {
+    "params": [
+      "address"
+    ],
+    "required": [
+      "address"
+    ]
+  },
+  "publish_blog_post": {
+    "params": [
+      "at",
+      "confirm",
+      "fingerprint",
+      "note",
+      "post_id",
+      "zone"
+    ],
+    "required": [
+      "confirm",
+      "post_id"
+    ]
+  },
+  "publish_journey": {
+    "params": [
+      "confirm",
+      "entrants",
+      "fingerprint",
+      "journey_id",
+      "move",
+      "note"
+    ],
+    "required": [
+      "confirm",
+      "journey_id"
+    ]
+  },
+  "publish_page": {
+    "params": [
+      "confirm",
+      "fingerprint",
+      "note",
+      "page_id"
+    ],
+    "required": [
+      "confirm",
+      "page_id"
+    ]
+  },
+  "publish_post": {
+    "params": [
+      "confirm",
+      "note",
+      "post_id",
+      "version"
+    ],
+    "required": [
+      "confirm",
+      "post_id"
+    ]
+  },
+  "publish_post_again": {
+    "params": [
+      "confirm",
+      "note",
+      "post_id"
+    ],
+    "required": [
+      "confirm",
+      "post_id"
+    ]
+  },
+  "publish_score_rules": {
+    "params": [
+      "note",
+      "rescore_days",
+      "revision"
+    ],
+    "required": [
+      "revision"
+    ]
+  },
+  "publish_sequence": {
+    "params": [
+      "confirm",
+      "fingerprint",
+      "note",
+      "sequence_id"
+    ],
+    "required": [
+      "confirm",
+      "fingerprint",
+      "sequence_id"
+    ]
+  },
+  "publish_site_menu": {
+    "params": [
+      "confirm",
+      "domain_id",
+      "fingerprint",
+      "note"
+    ],
+    "required": [
+      "confirm",
+      "domain_id"
+    ]
+  },
+  "read_bounce_mailbox": {
+    "params": [],
+    "required": []
+  },
+  "read_fennec_deals": {
+    "params": [],
+    "required": []
+  },
+  "read_item_again": {
+    "params": [
+      "item_id"
+    ],
+    "required": [
+      "item_id"
+    ]
+  },
+  "read_listening_source_now": {
+    "params": [
+      "source"
+    ],
+    "required": [
+      "source"
+    ]
+  },
+  "read_post_results": {
+    "params": [
+      "post_id"
+    ],
+    "required": [
+      "post_id"
+    ]
+  },
+  "record_ads_no": {
+    "params": [
+      "contact_id",
+      "note"
+    ],
+    "required": [
+      "contact_id"
+    ]
+  },
+  "record_outcome": {
+    "params": [
+      "enrolment_id",
+      "outcome"
+    ],
+    "required": [
+      "enrolment_id",
+      "outcome"
+    ]
+  },
+  "remove_ad_audience": {
+    "params": [
+      "account_id",
+      "audience_id",
+      "confirm"
+    ],
+    "required": [
+      "audience_id",
+      "confirm"
+    ]
+  },
+  "remove_bounce_mailbox": {
+    "params": [
+      "confirm",
+      "mailbox_address"
+    ],
+    "required": [
+      "confirm",
+      "mailbox_address"
+    ]
+  },
+  "remove_campaign_translation": {
+    "params": [
+      "campaign_id",
+      "language"
+    ],
+    "required": [
+      "campaign_id",
+      "language"
+    ]
+  },
+  "remove_contacts_from_journey": {
+    "params": [
+      "contact_ids",
+      "journey_id"
+    ],
+    "required": [
+      "contact_ids",
+      "journey_id"
+    ]
+  },
+  "remove_cost": {
+    "params": [
+      "confirm",
+      "cost_id"
+    ],
+    "required": [
+      "confirm",
+      "cost_id"
+    ]
+  },
+  "remove_destination": {
+    "params": [
+      "confirm",
+      "destination_id"
+    ],
+    "required": [
+      "confirm",
+      "destination_id"
+    ]
+  },
+  "remove_forgotten_author": {
+    "params": [
+      "author_key"
+    ],
+    "required": [
+      "author_key"
+    ]
+  },
+  "remove_from_plan": {
+    "params": [
+      "object_id",
+      "object_kind",
+      "plan_id"
+    ],
+    "required": [
+      "object_id",
+      "object_kind",
+      "plan_id"
+    ]
+  },
+  "remove_from_sequence": {
+    "params": [
+      "enrolment_id"
+    ],
+    "required": [
+      "enrolment_id"
+    ]
+  },
+  "remove_journey_translation": {
+    "params": [
+      "journey_id",
+      "language",
+      "step_id"
+    ],
+    "required": [
+      "journey_id",
+      "language",
+      "step_id"
+    ]
+  },
+  "remove_listening_feed": {
+    "params": [
+      "feed_id"
+    ],
+    "required": [
+      "feed_id"
+    ]
+  },
+  "remove_listening_provider": {
+    "params": [
+      "confirm",
+      "source"
+    ],
+    "required": [
+      "confirm",
+      "source"
+    ]
+  },
+  "remove_mail_service": {
+    "params": [
+      "confirm",
+      "service_id"
+    ],
+    "required": [
+      "confirm",
+      "service_id"
+    ]
+  },
+  "remove_outreach_domain": {
+    "params": [
+      "confirm",
+      "domain_id"
+    ],
+    "required": [
+      "confirm",
+      "domain_id"
+    ]
+  },
+  "remove_outreach_mailbox": {
+    "params": [
+      "confirm",
+      "mailbox_id"
+    ],
+    "required": [
+      "confirm",
+      "mailbox_id"
+    ]
+  },
+  "remove_page_domain": {
+    "params": [
+      "domain_id"
+    ],
+    "required": [
+      "domain_id"
+    ]
+  },
+  "remove_results_note": {
+    "params": [
+      "note_id"
+    ],
+    "required": [
+      "note_id"
+    ]
+  },
+  "remove_review_site": {
+    "params": [
+      "confirm",
+      "review_site_id"
+    ],
+    "required": [
+      "confirm",
+      "review_site_id"
+    ]
+  },
+  "remove_sending_domain": {
+    "params": [
+      "confirm",
+      "domain_id"
+    ],
+    "required": [
+      "confirm",
+      "domain_id"
+    ]
+  },
+  "remove_social_network_app": {
+    "params": [
+      "app",
+      "confirm"
+    ],
+    "required": [
+      "app",
+      "confirm"
+    ]
+  },
+  "remove_studio_routine": {
+    "params": [
+      "confirm",
+      "routine_id"
+    ],
+    "required": [
+      "confirm",
+      "routine_id"
+    ]
+  },
+  "render_blog_post": {
+    "params": [
+      "document",
+      "post_id",
+      "version"
+    ],
+    "required": []
+  },
+  "render_email": {
+    "params": [
+      "campaign_id",
+      "contact_id",
+      "document",
+      "place",
+      "show",
+      "subject",
+      "template_id"
+    ],
+    "required": []
+  },
+  "render_page": {
+    "params": [
+      "as",
+      "document",
+      "page_id",
+      "version"
+    ],
+    "required": []
+  },
+  "repeat_post": {
+    "params": [
+      "confirm",
+      "every",
+      "first_at",
+      "note",
+      "post_id",
+      "times",
+      "version",
+      "zone"
+    ],
+    "required": [
+      "confirm",
+      "every",
+      "first_at",
+      "post_id",
+      "times"
+    ]
+  },
+  "resolve_reply": {
+    "params": [
+      "outcome",
+      "reply_id",
+      "url"
+    ],
+    "required": [
+      "outcome",
+      "reply_id"
+    ]
+  },
+  "restore_blog_category": {
+    "params": [
+      "category_id",
+      "note"
+    ],
+    "required": [
+      "category_id"
+    ]
+  },
+  "restore_blog_post": {
+    "params": [
+      "post_id"
+    ],
+    "required": [
+      "post_id"
+    ]
+  },
+  "restore_blog_post_version": {
+    "params": [
+      "post_id",
+      "version"
+    ],
+    "required": [
+      "post_id",
+      "version"
+    ]
+  },
+  "restore_guide": {
+    "params": [
+      "guide_id"
+    ],
+    "required": [
+      "guide_id"
+    ]
+  },
+  "restore_page": {
+    "params": [
+      "page_id"
+    ],
+    "required": [
+      "page_id"
+    ]
+  },
+  "restore_page_version": {
+    "params": [
+      "page_id",
+      "version"
+    ],
+    "required": [
+      "page_id",
+      "version"
+    ]
+  },
+  "restore_segment": {
+    "params": [
+      "segment_id"
+    ],
+    "required": [
+      "segment_id"
+    ]
+  },
+  "restore_site": {
+    "params": [
+      "site_id"
+    ],
+    "required": [
+      "site_id"
+    ]
+  },
+  "restore_studio_draft": {
+    "params": [
+      "draft_id"
+    ],
+    "required": [
+      "draft_id"
+    ]
+  },
+  "restore_topic": {
+    "params": [
+      "topic_id"
+    ],
+    "required": [
+      "topic_id"
+    ]
+  },
+  "resume_ad_audience": {
+    "params": [
+      "audience_id",
+      "confirm",
+      "note"
+    ],
+    "required": [
+      "audience_id",
+      "confirm"
+    ]
+  },
+  "resume_ad_conversion": {
+    "params": [
+      "confirm",
+      "conversion_id",
+      "note"
+    ],
+    "required": [
+      "confirm",
+      "conversion_id"
+    ]
+  },
+  "resume_campaign": {
+    "params": [
+      "campaign_id"
+    ],
+    "required": [
+      "campaign_id"
+    ]
+  },
+  "resume_journey": {
+    "params": [
+      "confirm",
+      "journey_id"
+    ],
+    "required": [
+      "confirm",
+      "journey_id"
+    ]
+  },
+  "resume_outreach_mailbox": {
+    "params": [
+      "mailbox_id"
+    ],
+    "required": [
+      "mailbox_id"
+    ]
+  },
+  "resume_sequence": {
+    "params": [
+      "confirm",
+      "sequence_id"
+    ],
+    "required": [
+      "confirm",
+      "sequence_id"
+    ]
+  },
+  "revoke_invitation": {
+    "params": [
+      "confirm",
+      "invitation_id"
+    ],
+    "required": [
+      "confirm",
+      "invitation_id"
+    ]
+  },
+  "revoke_post_share_link": {
+    "params": [
+      "share_link_id"
+    ],
+    "required": [
+      "share_link_id"
+    ]
+  },
+  "revoke_results_share": {
+    "params": [
+      "share_id"
+    ],
+    "required": [
+      "share_id"
+    ]
+  },
+  "run_report": {
+    "params": [
+      "after",
+      "columns",
+      "compare",
+      "dataset",
+      "filters",
+      "from",
+      "group_by",
+      "limit",
+      "measures",
+      "period",
+      "sort",
+      "to"
+    ],
+    "required": [
+      "dataset"
+    ]
+  },
+  "run_studio_routine": {
+    "params": [
+      "routine_id"
+    ],
+    "required": [
+      "routine_id"
+    ]
+  },
+  "save_campaign_as_template": {
+    "params": [
+      "campaign_id",
+      "name"
+    ],
+    "required": [
+      "campaign_id"
+    ]
+  },
+  "save_item_as_idea": {
+    "params": [
+      "clear",
+      "item_id",
+      "note"
+    ],
+    "required": [
+      "item_id"
+    ]
+  },
+  "schedule_campaign": {
+    "params": [
+      "at",
+      "campaign_id",
+      "confirm",
+      "fingerprint",
+      "note",
+      "timing",
+      "window_hours"
+    ],
+    "required": [
+      "at",
+      "campaign_id",
+      "confirm"
+    ]
+  },
+  "schedule_post": {
+    "params": [
+      "at",
+      "confirm",
+      "note",
+      "post_id",
+      "version"
+    ],
+    "required": [
+      "at",
+      "confirm",
+      "post_id"
+    ]
+  },
+  "send_ad_conversion_again": {
+    "params": [
+      "account_id",
+      "event_id"
+    ],
+    "required": [
+      "account_id",
+      "event_id"
+    ]
+  },
+  "send_campaign": {
+    "params": [
+      "campaign_id",
+      "confirm",
+      "fingerprint",
+      "note",
+      "timing",
+      "window_hours"
+    ],
+    "required": [
+      "campaign_id",
+      "confirm"
+    ]
+  },
+  "send_journey_email_test": {
+    "params": [
+      "journey_id",
+      "language",
+      "step_id"
+    ],
+    "required": [
+      "journey_id",
+      "step_id"
+    ]
+  },
+  "send_outreach_reply": {
+    "params": [
+      "confirm",
+      "note",
+      "reply_id",
+      "text"
+    ],
+    "required": [
+      "confirm",
+      "reply_id",
+      "text"
+    ]
+  },
+  "send_past_ad_conversions": {
+    "params": [
+      "confirm",
+      "conversion_id",
+      "note"
+    ],
+    "required": [
+      "confirm",
+      "conversion_id"
+    ]
+  },
+  "send_reply": {
+    "params": [
+      "confirm",
+      "note",
+      "reply_id",
+      "version"
+    ],
+    "required": [
+      "confirm",
+      "reply_id"
+    ]
+  },
+  "send_results_report_preview": {
+    "params": [
+      "report_id"
+    ],
+    "required": [
+      "report_id"
+    ]
+  },
+  "send_test_campaign": {
+    "params": [
+      "as_contact_id",
+      "campaign_id",
+      "language",
+      "sender_id",
+      "show"
+    ],
+    "required": [
+      "campaign_id"
+    ]
+  },
+  "send_test_email": {
+    "params": [
+      "sender_id",
+      "service_id"
+    ],
+    "required": [
+      "sender_id"
+    ]
+  },
+  "send_test_template": {
+    "params": [
+      "as_contact_id",
+      "document",
+      "sender_id",
+      "show",
+      "subject",
+      "template_id"
+    ],
+    "required": []
+  },
+  "set_ad_account_uses": {
+    "params": [
+      "account_id",
+      "uses"
+    ],
+    "required": [
+      "account_id",
+      "uses"
+    ]
+  },
+  "set_agent_hold": {
+    "params": [
+      "on"
+    ],
+    "required": [
+      "on"
+    ]
+  },
+  "set_brand_voice": {
+    "params": [
+      "examples",
+      "hashtags",
+      "sign_off",
+      "tone",
+      "words_to_avoid",
+      "words_to_use"
+    ],
+    "required": []
+  },
+  "set_campaign_archive": {
+    "params": [
+      "campaign_id",
+      "note",
+      "show"
+    ],
+    "required": [
+      "campaign_id",
+      "show"
+    ]
+  },
+  "set_campaign_test": {
+    "params": [
+      "campaign_id",
+      "pick",
+      "remove",
+      "sender_id_b",
+      "sender_id_c",
+      "share_percent",
+      "subject",
+      "subject_c",
+      "versions",
+      "wait_minutes",
+      "what"
+    ],
+    "required": [
+      "campaign_id"
+    ]
+  },
+  "set_campaign_translation": {
+    "params": [
+      "campaign_id",
+      "document",
+      "from",
+      "language",
+      "subject"
+    ],
+    "required": [
+      "campaign_id",
+      "language"
+    ]
+  },
+  "set_campaign_translation_ready": {
+    "params": [
+      "campaign_id",
+      "language",
+      "ready"
+    ],
+    "required": [
+      "campaign_id",
+      "language",
+      "ready"
+    ]
+  },
+  "set_channels": {
+    "params": [
+      "channels",
+      "fingerprint",
+      "rules"
+    ],
+    "required": [
+      "channels",
+      "fingerprint",
+      "rules"
+    ]
+  },
+  "set_company_address": {
+    "params": [
+      "address",
+      "refuse_to_send_without"
+    ],
+    "required": []
+  },
+  "set_company_name": {
+    "params": [
+      "name"
+    ],
+    "required": [
+      "name"
+    ]
+  },
+  "set_daily_limit": {
+    "params": [
+      "confirmation_limit",
+      "daily_limit"
+    ],
+    "required": [
+      "daily_limit"
+    ]
+  },
+  "set_default_sender": {
+    "params": [
+      "sender_id"
+    ],
+    "required": [
+      "sender_id"
+    ]
+  },
+  "set_domain_ramp": {
+    "params": [
+      "domain_id",
+      "slow_start"
+    ],
+    "required": [
+      "domain_id",
+      "slow_start"
+    ]
+  },
+  "set_enrolment_lines": {
+    "params": [
+      "enrolment_id",
+      "lines"
+    ],
+    "required": [
+      "enrolment_id",
+      "lines"
+    ]
+  },
+  "set_footer_words": {
+    "params": [
+      "language",
+      "unsubscribe",
+      "why"
+    ],
+    "required": [
+      "language",
+      "unsubscribe",
+      "why"
+    ]
+  },
+  "set_forms_default": {
+    "params": [
+      "confirm"
+    ],
+    "required": [
+      "confirm"
+    ]
+  },
+  "set_frequency_cap": {
+    "params": [
+      "days",
+      "emails",
+      "off"
+    ],
+    "required": []
+  },
+  "set_guide_file": {
+    "params": [
+      "content_base64",
+      "file_name",
+      "guide_id",
+      "note"
+    ],
+    "required": [
+      "content_base64",
+      "file_name",
+      "guide_id"
+    ]
+  },
+  "set_inbox_item_status": {
+    "params": [
+      "item_id",
+      "status"
+    ],
+    "required": [
+      "item_id",
+      "status"
+    ]
+  },
+  "set_journey_topics_rule": {
+    "params": [
+      "off_only"
+    ],
+    "required": [
+      "off_only"
+    ]
+  },
+  "set_journey_translation": {
+    "params": [
+      "document",
+      "from",
+      "journey_id",
+      "language",
+      "step_id",
+      "subject"
+    ],
+    "required": [
+      "journey_id",
+      "language",
+      "step_id"
+    ]
+  },
+  "set_languages": {
+    "params": [
+      "add",
+      "default",
+      "on",
+      "remove"
+    ],
+    "required": []
+  },
+  "set_member_level": {
+    "params": [
+      "level",
+      "user_id"
+    ],
+    "required": [
+      "level",
+      "user_id"
+    ]
+  },
+  "set_mention_mood": {
+    "params": [
+      "about",
+      "item_id",
+      "mood"
+    ],
+    "required": [
+      "item_id",
+      "mood"
+    ]
+  },
+  "set_outreach_mailbox": {
+    "params": [
+      "ceiling",
+      "mailbox_id",
+      "signature"
+    ],
+    "required": [
+      "mailbox_id"
+    ]
+  },
+  "set_outreach_reply_status": {
+    "params": [
+      "reply_id",
+      "status"
+    ],
+    "required": [
+      "reply_id",
+      "status"
+    ]
+  },
+  "set_outreach_settings": {
+    "params": [
+      "ai_sort",
+      "bounce_pause",
+      "ceiling",
+      "company_reply",
+      "deal_stages",
+      "extra_throwaway",
+      "gap_max_seconds",
+      "gap_min_seconds",
+      "one_at_a_time",
+      "privacy_url",
+      "ramp_start",
+      "ramp_step",
+      "reply_keep_days",
+      "source_words",
+      "stop_words",
+      "wait_for_support",
+      "window"
+    ],
+    "required": []
+  },
+  "set_own_channel_reading": {
+    "params": [
+      "account_id",
+      "on"
+    ],
+    "required": [
+      "account_id",
+      "on"
+    ]
+  },
+  "set_post_alerts": {
+    "params": [
+      "times"
+    ],
+    "required": [
+      "times"
+    ]
+  },
+  "set_post_feed": {
+    "params": [
+      "account_ids",
+      "feed_id",
+      "kind",
+      "on",
+      "per_day",
+      "plan",
+      "short_only",
+      "words_before"
+    ],
+    "required": [
+      "kind"
+    ]
+  },
+  "set_posting_times": {
+    "params": [
+      "account_id",
+      "copy_to",
+      "times",
+      "zone"
+    ],
+    "required": [
+      "account_id",
+      "times",
+      "zone"
+    ]
+  },
+  "set_prospect_facts": {
+    "params": [
+      "contact_id",
+      "published_url",
+      "region",
+      "sole_trader",
+      "subscriber"
+    ],
+    "required": [
+      "contact_id"
+    ]
+  },
+  "set_results_rules": {
+    "params": [
+      "blog_no_countries",
+      "blog_views_only",
+      "default_model",
+      "lookback_days",
+      "note",
+      "pages_no_countries",
+      "pages_views_only",
+      "revenue_seen_by"
+    ],
+    "required": []
+  },
+  "set_sending_limits": {
+    "params": [
+      "messages_per_second",
+      "pause_at_bounce_percent",
+      "pause_at_complaint_percent",
+      "soft_bounces_in_row"
+    ],
+    "required": []
+  },
+  "set_site_menu": {
+    "params": [
+      "domain_id",
+      "items"
+    ],
+    "required": [
+      "items"
+    ]
+  },
+  "set_site_popup": {
+    "params": [
+      "note",
+      "popup",
+      "site_id"
+    ],
+    "required": [
+      "popup",
+      "site_id"
+    ]
+  },
+  "set_social_account_place": {
+    "params": [
+      "account_id",
+      "place"
+    ],
+    "required": [
+      "account_id"
+    ]
+  },
+  "set_start_tracks": {
+    "params": [
+      "tracks"
+    ],
+    "required": [
+      "tracks"
+    ]
+  },
+  "set_studio_settings": {
+    "params": [
+      "quotes_need_release",
+      "read_calls",
+      "read_meetings",
+      "read_pages",
+      "release_name_field",
+      "release_role",
+      "release_template_id",
+      "release_withdraw_field",
+      "release_words_field",
+      "say_ai_pictures"
+    ],
+    "required": []
+  },
+  "set_tracking": {
+    "params": [
+      "count_opens",
+      "keep_months",
+      "keep_until_deleted",
+      "on"
+    ],
+    "required": []
+  },
+  "set_tracking_rules": {
+    "params": [
+      "honour_gpc",
+      "join_from_email",
+      "keep_click_ids",
+      "known_line",
+      "known_needs_yes",
+      "note",
+      "privacy_url",
+      "rule_elsewhere",
+      "rule_eu",
+      "rule_uk",
+      "rule_unknown",
+      "tag_email_links",
+      "visits_keep_months",
+      "words"
+    ],
+    "required": []
+  },
+  "share_blog_post": {
+    "params": [
+      "post_id"
+    ],
+    "required": [
+      "post_id"
+    ]
+  },
+  "shorten_post_link": {
+    "params": [
+      "post_id",
+      "url",
+      "version"
+    ],
+    "required": [
+      "post_id"
+    ]
+  },
+  "skip_outreach_task": {
+    "params": [
+      "step_id"
+    ],
+    "required": [
+      "step_id"
+    ]
+  },
+  "start_ad_audience": {
+    "params": [
+      "audience_id",
+      "confirm",
+      "fingerprint",
+      "note"
+    ],
+    "required": [
+      "audience_id",
+      "confirm"
+    ]
+  },
+  "start_ad_conversion": {
+    "params": [
+      "confirm",
+      "conversion_id",
+      "fingerprint",
+      "note"
+    ],
+    "required": [
+      "confirm",
+      "conversion_id"
+    ]
+  },
+  "start_journey": {
+    "params": [
+      "confirm",
+      "entrants",
+      "fingerprint",
+      "journey_id",
+      "note"
+    ],
+    "required": [
+      "confirm",
+      "journey_id"
+    ]
+  },
+  "start_page_test": {
+    "params": [
+      "confirm",
+      "fingerprint",
+      "note",
+      "test_id"
+    ],
+    "required": [
+      "confirm",
+      "test_id"
+    ]
+  },
+  "start_sequence": {
+    "params": [
+      "confirm",
+      "fingerprint",
+      "note",
+      "sequence_id"
+    ],
+    "required": [
+      "confirm",
+      "fingerprint",
+      "sequence_id"
+    ]
+  },
+  "start_sequence_handover": {
+    "params": [
+      "confirm",
+      "scope"
+    ],
+    "required": [
+      "confirm",
+      "scope"
+    ]
+  },
+  "stop_contact_visits": {
+    "params": [
+      "contact_id"
+    ],
+    "required": [
+      "contact_id"
+    ]
+  },
+  "stop_destination_events": {
+    "params": [
+      "destination_id",
+      "event_types"
+    ],
+    "required": [
+      "destination_id",
+      "event_types"
+    ]
+  },
+  "stop_enrolment": {
+    "params": [
+      "enrolment_id"
+    ],
+    "required": [
+      "enrolment_id"
+    ]
+  },
+  "stop_person_data": {
+    "params": [
+      "email",
+      "handles",
+      "received",
+      "stops"
+    ],
+    "required": [
+      "email"
+    ]
+  },
+  "stop_repeats": {
+    "params": [
+      "post_id"
+    ],
+    "required": [
+      "post_id"
+    ]
+  },
+  "stop_scoring_contact": {
+    "params": [
+      "contact_id"
+    ],
+    "required": [
+      "contact_id"
+    ]
+  },
+  "stop_using_mail_service": {
+    "params": [
+      "service_id"
+    ],
+    "required": [
+      "service_id"
+    ]
+  },
+  "subscribe_contacts": {
+    "params": [
+      "basis",
+      "contact_ids",
+      "note",
+      "topic_id"
+    ],
+    "required": [
+      "contact_ids",
+      "topic_id"
+    ]
+  },
+  "suggest_outreach_reply": {
+    "params": [
+      "message_id"
+    ],
+    "required": [
+      "message_id"
+    ]
+  },
+  "suggest_page_words": {
+    "params": [
+      "page_id",
+      "request_id"
+    ],
+    "required": [
+      "page_id"
+    ]
+  },
+  "suggest_reply": {
+    "params": [
+      "item_id",
+      "request_id"
+    ],
+    "required": [
+      "item_id"
+    ]
+  },
+  "suggest_subject_lines": {
+    "params": [
+      "campaign_id",
+      "draft_id",
+      "journey_id",
+      "request_id",
+      "step_id"
+    ],
+    "required": []
+  },
+  "suppress_email": {
+    "params": [
+      "email",
+      "note"
+    ],
+    "required": [
+      "email"
+    ]
+  },
+  "sync_ad_audience_now": {
+    "params": [
+      "audience_id"
+    ],
+    "required": [
+      "audience_id"
+    ]
+  },
+  "sync_fennec_now": {
+    "params": [],
+    "required": []
+  },
+  "tag_contacts": {
+    "params": [
+      "contact_ids",
+      "tags"
+    ],
+    "required": [
+      "contact_ids",
+      "tags"
+    ]
+  },
+  "take_back_reply": {
+    "params": [
+      "reply_id"
+    ],
+    "required": [
+      "reply_id"
+    ]
+  },
+  "test_destination": {
+    "params": [
+      "destination_id",
+      "event_type"
+    ],
+    "required": [
+      "destination_id"
+    ]
+  },
+  "test_watch_terms": {
+    "params": [
+      "languages",
+      "rule_out",
+      "terms"
+    ],
+    "required": [
+      "terms"
+    ]
+  },
+  "turn_off_destination": {
+    "params": [
+      "destination_id"
+    ],
+    "required": [
+      "destination_id"
+    ]
+  },
+  "turn_off_short_link": {
+    "params": [
+      "link_id"
+    ],
+    "required": [
+      "link_id"
+    ]
+  },
+  "turn_off_site": {
+    "params": [
+      "site_id"
+    ],
+    "required": [
+      "site_id"
+    ]
+  },
+  "turn_off_site_popup": {
+    "params": [
+      "site_id"
+    ],
+    "required": [
+      "site_id"
+    ]
+  },
+  "turn_off_site_survey": {
+    "params": [
+      "site_survey_id"
+    ],
+    "required": [
+      "site_survey_id"
+    ]
+  },
+  "turn_off_survey_link": {
+    "params": [
+      "survey_id"
+    ],
+    "required": [
+      "survey_id"
+    ]
+  },
+  "turn_on_destination": {
+    "params": [
+      "destination_id"
+    ],
+    "required": [
+      "destination_id"
+    ]
+  },
+  "turn_on_guide": {
+    "params": [
+      "fingerprint",
+      "guide_id",
+      "note"
+    ],
+    "required": [
+      "guide_id"
+    ]
+  },
+  "turn_on_short_link": {
+    "params": [
+      "link_id",
+      "note"
+    ],
+    "required": [
+      "link_id"
+    ]
+  },
+  "turn_on_site": {
+    "params": [
+      "fingerprint",
+      "note",
+      "site_id"
+    ],
+    "required": [
+      "site_id"
+    ]
+  },
+  "turn_on_site_popup": {
+    "params": [
+      "note",
+      "site_id"
+    ],
+    "required": [
+      "site_id"
+    ]
+  },
+  "turn_scoring_off": {
+    "params": [
+      "confirm",
+      "version"
+    ],
+    "required": [
+      "confirm",
+      "version"
+    ]
+  },
+  "undo_page_test_promotion": {
+    "params": [
+      "test_id"
+    ],
+    "required": [
+      "test_id"
+    ]
+  },
+  "unpublish_blog_post": {
+    "params": [
+      "post_id"
+    ],
+    "required": [
+      "post_id"
+    ]
+  },
+  "unpublish_page": {
+    "params": [
+      "page_id"
+    ],
+    "required": [
+      "page_id"
+    ]
+  },
+  "unpublish_site_menu": {
+    "params": [
+      "domain_id"
+    ],
+    "required": []
+  },
+  "unschedule_blog_post": {
+    "params": [
+      "post_id"
+    ],
+    "required": [
+      "post_id"
+    ]
+  },
+  "unschedule_post": {
+    "params": [
+      "post_id"
+    ],
+    "required": [
+      "post_id"
+    ]
+  },
+  "unsubscribe_contacts": {
+    "params": [
+      "contact_ids",
+      "topic_id"
+    ],
+    "required": [
+      "contact_ids",
+      "topic_id"
+    ]
+  },
+  "unsuppress_email": {
+    "params": [
+      "confirm",
+      "email"
+    ],
+    "required": [
+      "confirm",
+      "email"
+    ]
+  },
+  "untag_contacts": {
+    "params": [
+      "contact_ids",
+      "tags"
+    ],
+    "required": [
+      "contact_ids",
+      "tags"
+    ]
+  },
+  "update_ad_audience": {
+    "params": [
+      "account_ids",
+      "audience_id",
+      "kind",
+      "name",
+      "segment_id",
+      "send_names"
+    ],
+    "required": [
+      "audience_id"
+    ]
+  },
+  "update_ad_conversion": {
+    "params": [
+      "conversion_id",
+      "currency",
+      "destinations",
+      "fixed_value",
+      "forms",
+      "name",
+      "source",
+      "value"
+    ],
+    "required": [
+      "conversion_id"
+    ]
+  },
+  "update_ads_settings": {
+    "params": [
+      "audience_rule",
+      "click_ids_yes_only",
+      "conversion_rule",
+      "leave_out_eea",
+      "meta_limited_data_use",
+      "question",
+      "sync_at",
+      "sync_zone",
+      "yes_names_only"
+    ],
+    "required": []
+  },
+  "update_blog": {
+    "params": [
+      "description",
+      "domain_id",
+      "end_form_id",
+      "end_guide_id",
+      "look",
+      "name",
+      "note"
+    ],
+    "required": []
+  },
+  "update_blog_category": {
+    "params": [
+      "category_id",
+      "description",
+      "in_menu",
+      "name",
+      "note",
+      "position",
+      "slug"
+    ],
+    "required": [
+      "category_id"
+    ]
+  },
+  "update_contact": {
+    "params": [
+      "attributes",
+      "company",
+      "contact_id",
+      "email",
+      "first_name",
+      "language",
+      "last_name",
+      "tags"
+    ],
+    "required": [
+      "contact_id"
+    ]
+  },
+  "update_cost": {
+    "params": [
+      "amount_minor",
+      "campaign",
+      "channel_id",
+      "cost_id",
+      "count_with_ads",
+      "currency",
+      "from_day",
+      "note",
+      "object_id",
+      "object_kind",
+      "to_day"
+    ],
+    "required": [
+      "cost_id"
+    ]
+  },
+  "update_email_archive": {
+    "params": [
+      "address",
+      "form_id",
+      "on",
+      "search_engines",
+      "show_new",
+      "topic_id"
+    ],
+    "required": [
+      "topic_id"
+    ]
+  },
+  "update_goal": {
+    "params": [
+      "currency",
+      "event_name",
+      "form_id",
+      "goal_id",
+      "kind",
+      "name",
+      "path",
+      "prop_key",
+      "prop_value",
+      "site_id",
+      "value",
+      "value_kind"
+    ],
+    "required": [
+      "goal_id"
+    ]
+  },
+  "update_guide": {
+    "params": [
+      "after_message",
+      "button_label",
+      "cover",
+      "delivery",
+      "description",
+      "email_line",
+      "fields",
+      "form_id",
+      "guide_id",
+      "name",
+      "newsletter_ask",
+      "note",
+      "title"
+    ],
+    "required": [
+      "guide_id"
+    ]
+  },
+  "update_journey": {
+    "params": [
+      "definition",
+      "description",
+      "journey_id",
+      "name",
+      "revision"
+    ],
+    "required": [
+      "journey_id"
+    ]
+  },
+  "update_journey_email": {
+    "params": [
+      "document",
+      "journey_id",
+      "label",
+      "preheader",
+      "revision",
+      "sender_id",
+      "step_id",
+      "subject"
+    ],
+    "required": [
+      "journey_id",
+      "step_id"
+    ]
+  },
+  "update_listening_settings": {
+    "params": [
+      "ai_daily_per_item",
+      "ai_month_limit_usd",
+      "ai_on",
+      "answer_by",
+      "authors_name_only",
+      "breach_minutes",
+      "export_leave_out_who",
+      "fennec_lead_source",
+      "intents",
+      "keep_days",
+      "reply_line_minutes",
+      "watch_items_limit",
+      "watch_words_limit"
+    ],
+    "required": []
+  },
+  "update_listening_source": {
+    "params": [
+      "days",
+      "mastodon_servers",
+      "on",
+      "source",
+      "subreddits",
+      "thread_id",
+      "url"
+    ],
+    "required": [
+      "source"
+    ]
+  },
+  "update_page_domain": {
+    "params": [
+      "domain_id",
+      "front_door_link_id"
+    ],
+    "required": [
+      "domain_id",
+      "front_door_link_id"
+    ]
+  },
+  "update_page_test": {
+    "params": [
+      "auto_promote",
+      "name",
+      "test_id",
+      "weights"
+    ],
+    "required": [
+      "test_id"
+    ]
+  },
+  "update_page_test_variant": {
+    "params": [
+      "document",
+      "label",
+      "letter",
+      "remove",
+      "test_id",
+      "weight"
+    ],
+    "required": [
+      "letter",
+      "test_id"
+    ]
+  },
+  "update_plan": {
+    "params": [
+      "brief",
+      "budget_minor",
+      "currency",
+      "ends_on",
+      "goal_kind",
+      "goal_target",
+      "name",
+      "owner_id",
+      "plan_id",
+      "starts_on",
+      "version"
+    ],
+    "required": [
+      "plan_id",
+      "version"
+    ]
+  },
+  "update_post": {
+    "params": [
+      "account_ids",
+      "by_hand",
+      "document_id",
+      "first_comment",
+      "first_comment_versions",
+      "image_ops",
+      "images",
+      "leave_out_signature",
+      "link",
+      "name",
+      "network_options",
+      "post_id",
+      "publish_at",
+      "series",
+      "series_day",
+      "text",
+      "thread",
+      "title",
+      "version",
+      "versions",
+      "versions_merge",
+      "video_id"
+    ],
+    "required": [
+      "post_id"
+    ]
+  },
+  "update_post_note": {
+    "params": [
+      "mention_ids",
+      "note_id",
+      "text"
+    ],
+    "required": [
+      "note_id",
+      "text"
+    ]
+  },
+  "update_post_series": {
+    "params": [
+      "about",
+      "series_id"
+    ],
+    "required": [
+      "about",
+      "series_id"
+    ]
+  },
+  "update_reply": {
+    "params": [
+      "account_id",
+      "reply_id",
+      "text"
+    ],
+    "required": [
+      "reply_id"
+    ]
+  },
+  "update_report": {
+    "params": [
+      "chart",
+      "columns",
+      "compare",
+      "dataset",
+      "description",
+      "everyone",
+      "filters",
+      "fingerprint",
+      "from",
+      "group_by",
+      "limit",
+      "measures",
+      "name",
+      "period",
+      "report_id",
+      "sort",
+      "to",
+      "viewers_may_filter"
+    ],
+    "required": [
+      "report_id"
+    ]
+  },
+  "update_results_report": {
+    "params": [
+      "addresses",
+      "destination_ids",
+      "fold_small",
+      "frequency",
+      "hour",
+      "members",
+      "name",
+      "note",
+      "remove_recipient_ids",
+      "report_id",
+      "report_ids",
+      "sections",
+      "sender_id",
+      "share_id",
+      "site_id",
+      "weekday"
+    ],
+    "required": [
+      "report_id"
+    ]
+  },
+  "update_results_share": {
+    "params": [
+      "embed",
+      "ends",
+      "fold_small",
+      "name",
+      "note",
+      "password",
+      "periods",
+      "remove_password",
+      "report_ids",
+      "sections",
+      "share_id",
+      "site_id"
+    ],
+    "required": [
+      "share_id"
+    ]
+  },
+  "update_review_site": {
+    "params": [
+      "agreement",
+      "button_label",
+      "name",
+      "prompt",
+      "review_site_id",
+      "url"
+    ],
+    "required": [
+      "review_site_id"
+    ]
+  },
+  "update_score_rules": {
+    "params": [
+      "model",
+      "remove",
+      "revision",
+      "rule"
+    ],
+    "required": []
+  },
+  "update_segment": {
+    "params": [
+      "description",
+      "name",
+      "rules",
+      "segment_id"
+    ],
+    "required": [
+      "segment_id"
+    ]
+  },
+  "update_sender": {
+    "params": [
+      "email",
+      "name",
+      "reply_to",
+      "sender_id"
+    ],
+    "required": [
+      "sender_id"
+    ]
+  },
+  "update_sequence": {
+    "params": [
+      "daily_new",
+      "definition",
+      "description",
+      "name",
+      "revision",
+      "rule_entries",
+      "sequence_id",
+      "time_zone"
+    ],
+    "required": [
+      "sequence_id"
+    ]
+  },
+  "update_short_link": {
+    "params": [
+      "after_end_destination",
+      "after_end_page_id",
+      "code",
+      "destination",
+      "domain_id",
+      "ends_at",
+      "link_id",
+      "name",
+      "no_countries",
+      "page_id",
+      "password",
+      "remove_password",
+      "tags",
+      "utm_campaign",
+      "utm_medium",
+      "utm_source"
+    ],
+    "required": [
+      "link_id"
+    ]
+  },
+  "update_site": {
+    "params": [
+      "form_ids",
+      "guide_ids",
+      "name",
+      "needs_privacy_notice",
+      "note",
+      "origins",
+      "privacy_url",
+      "site_id",
+      "walls"
+    ],
+    "required": [
+      "site_id"
+    ]
+  },
+  "update_studio_routine": {
+    "params": [
+      "brief",
+      "makes",
+      "material",
+      "name",
+      "on",
+      "place",
+      "routine_id",
+      "start_from",
+      "time_zone",
+      "when"
+    ],
+    "required": [
+      "routine_id"
+    ]
+  },
+  "update_testimonial": {
+    "params": [
+      "author_detail",
+      "author_name",
+      "featured",
+      "testimonial_id",
+      "text"
+    ],
+    "required": [
+      "testimonial_id"
+    ]
+  },
+  "update_topic": {
+    "params": [
+      "description",
+      "name",
+      "rule",
+      "topic_id"
+    ],
+    "required": [
+      "topic_id"
+    ]
+  },
+  "update_tracked_site": {
+    "params": [
+      "clicks_after_yes",
+      "collect",
+      "cookie_domain",
+      "devices_after_yes",
+      "hosts",
+      "mode",
+      "name",
+      "needs_privacy_notice",
+      "no_countries",
+      "note",
+      "regions",
+      "remember_after_yes",
+      "site_id",
+      "spike_alert",
+      "views_only"
+    ],
+    "required": [
+      "site_id"
+    ]
+  },
+  "update_video": {
+    "params": [
+      "alt",
+      "clear_cover",
+      "cover_at_ms",
+      "cover_image_id",
+      "name",
+      "video_id"
+    ],
+    "required": [
+      "video_id"
+    ]
+  },
+  "update_watch_item": {
+    "params": [
+      "account_ids",
+      "inbox_intents",
+      "kind",
+      "languages",
+      "name",
+      "rule_out",
+      "sources",
+      "state",
+      "terms",
+      "to_inbox",
+      "watch_item_id"
+    ],
+    "required": [
+      "watch_item_id"
+    ]
+  },
+  "upload_document": {
+    "params": [
+      "content_base64",
+      "name",
+      "url"
+    ],
+    "required": []
+  },
+  "upload_image": {
+    "params": [
+      "content_base64",
+      "file_name"
+    ],
+    "required": [
+      "content_base64"
+    ]
+  },
+  "upload_video": {
+    "params": [
+      "content_base64",
+      "name",
+      "url"
+    ],
+    "required": []
+  },
+  "use_studio_draft": {
+    "params": [
+      "as",
+      "draft_id",
+      "name",
+      "post_id",
+      "revision",
+      "slug",
+      "subject_index",
+      "version"
+    ],
+    "required": [
+      "as",
+      "draft_id"
+    ]
+  },
+  "whoami": {
+    "params": [],
+    "required": []
+  },
+  "withdraw_testimonial": {
+    "params": [
+      "confirm",
+      "note",
+      "testimonial_id"
+    ],
+    "required": [
+      "confirm",
+      "note",
+      "testimonial_id"
+    ]
+  },
+  "set_account_signature": {
+    "params": [
+      "account_id",
+      "words"
+    ],
+    "required": [
+      "account_id",
+      "words"
+    ]
+  }
+}

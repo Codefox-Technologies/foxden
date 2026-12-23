@@ -26,7 +26,7 @@ const KEY_PATTERN = /^[a-z][a-z0-9_]*$/;
 const EMPTY_LABEL = "Add a label. Without one, people see only the answer box.";
 const FIXED_SEMANTICS: Partial<Record<Field["type"], string>> = {
   email: "Email format is validated automatically.",
-  phone: "Phone answers use Pampas phone semantics.",
+  phone: "Phone answers use the built-in phone rules.",
   url: "URL format and scheme are validated automatically.",
 };
 

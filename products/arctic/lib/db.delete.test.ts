@@ -2,10 +2,8 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import type { Meeting } from "./types";
 import { createTestDatabase } from "../tests/pg";
 
-// "Deleted" has to mean the words are gone from the database, not just from
-// the app: from every row of every table and from every search index. (The
-// bytes on disk are Postgres' business — deletes trigger a best-effort VACUUM,
-// lib/db.ts reclaimDeleted — and are not asserted here.)
+// "Deleted" means the words are gone from every row of every table and from every search index, not only from
+// the app. The bytes on disk are not asserted.
 
 vi.mock("server-only", () => ({}));
 
@@ -38,7 +36,6 @@ function meeting(id: string, over: Partial<Meeting> = {}): Meeting {
   };
 }
 
-/** Rows, across every table in the schema, whose text form contains `term`. */
 async function rowsMentioning(term: string): Promise<string[]> {
   const tables = await sql<{ table_name: string }[]>`
     select table_name from information_schema.tables
@@ -52,15 +49,20 @@ async function rowsMentioning(term: string): Promise<string[]> {
   return out;
 }
 
-/** Meetings and chat messages the full-text search would match on `term`. */
+/** Chat messages through the blind index. */
 async function textHits(term: string): Promise<number> {
+  const { contentIndexTermSets } = await import("./sealed-content");
+  let chat = 0;
+  for (const set of contentIndexTermSets("chat", term)!) {
+    const [r] = await sql<{ n: number }[]>`select count(*) as n from meeting_chat_messages where bi_terms @> ${set}::text[]`;
+    chat += r.n;
+  }
   const [row] = await sql<{ n: number }[]>`
-    select (select count(*) from meetings where search_tsv @@ arctic_search_query(${term}))
-         + (select count(*) from meeting_chat_messages where search_tsv @@ arctic_search_query(${term})) as n`;
-  return row.n;
+    select count(*) as n from meetings where search_tsv @@ arctic_search_query(${term})`;
+  return row.n + chat;
 }
 
-/** Transcript segments the blind index (lib/transcript-crypto.ts) would match on `term`. */
+/** Through the blind index (lib/transcript-crypto.ts). */
 async function transcriptHits(term: string): Promise<number> {
   let n = 0;
   for (const set of transcriptIndexTermSets(term)!) {
@@ -102,7 +104,6 @@ describe("deleteMeeting on a calendar meeting", () => {
   const eventId = "evt_7q2";
   const calendarEventId = `${eventId}:2026-09-10T10:00:00.000Z`;
 
-  /** Event ids tombstoned for `owner` in org_1. */
   async function deletedFor(owner: string): Promise<string[]> {
     return (await db.listDeletedCalendarEvents("org_1"))
       .filter((t) => t.ownerUserId === owner)
@@ -141,8 +142,7 @@ describe("deleteMeeting on a calendar meeting", () => {
   });
 
   it("keeps a not-finished tombstone when a finished row of the same event is deleted after it", async () => {
-    // Tuesday's shell and the row rule 6 made for Wednesday: Wednesday deleted
-    // first ("no bot"), then Tuesday. The "no bot" has to survive Tuesday's delete.
+    // Wednesday is deleted first ("no bot"), then Tuesday: the "no bot" has to survive Tuesday's delete.
     await db.upsertMeeting(
       meeting("m_tue", { createdBy: "u_6", status: "not_recorded", calendarEventId: "evt_two:2026-09-10T10:00:00.000Z" }),
     );
@@ -200,7 +200,7 @@ describe("deleteTranscriptSegments", () => {
     expect(b?.transcript.map((s) => s.id)).toEqual(["s1", "s2"]);
     expect(await transcriptHits("Quokkaphrase spoken")).toBe(0);
     expect(await transcriptHits("Otherphrase spoken")).toBe(1);
-    // The redaction tombstone holds ids only, never text.
+    // The tombstone holds ids only, never text.
     const [tomb] = await sql<{ seg_id: string }[]>`select seg_id from transcript_redactions where meeting_id = 'm_a'`;
     expect(tomb).toEqual({ seg_id: "s1" });
     expect(await rowsMentioning("Quokkaphrase spoken")).toEqual([]);
@@ -210,7 +210,6 @@ describe("deleteTranscriptSegments", () => {
     await db.appendTranscriptSegment("bot_m_a", { id: "s1", t: 0, speaker: "Ana", text: "Quokkaphrase spoken" });
     const a = await db.getMeetingById("m_a");
     expect(a?.transcript.map((s) => s.id)).toEqual(["s2"]);
-    // A brand-new segment still lands.
     await db.appendTranscriptSegment("bot_m_a", { id: "s3", t: 9, speaker: "Ben", text: "New line" });
     expect((await db.getMeetingById("m_a"))?.transcript.map((s) => s.id)).toEqual(["s2", "s3"]);
   });

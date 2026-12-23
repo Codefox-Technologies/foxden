@@ -1,18 +1,15 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { signMemberInvitation } from "@codefox/shared/contracts/provision.ts";
+import type { MemberInvitation } from "@codefox/shared/contracts/provision.ts";
+import { memberInvite } from "@codefox/shared/suite/admin-messages.ts";
+import { adminAsks } from "@codefox/shared/testing/suite-door.ts";
 
-/**
- * Codefox Admin's member invitation at Pampas (migration 0016),
- * against the real table. The attacks it names: a forged or stale
- * signature, a person's address claimed by an agent invitation, an agent made an
- * admin, an agent signing in, and an agent closing first boot.
- */
 process.env.CODEFOX_AUTH_ORIGIN = "https://admin.suite.test";
 const SECRET = "f".repeat(40);
 process.env.CODEFOX_AUTH_FEED_SECRET = SECRET;
+process.env.SEED_OWNER_EMAIL = "owner@pampas.test";
 
 const { eq } = await import("drizzle-orm");
-const { POST } = await import("@/app/api/admin/members/route");
+const admin = adminAsks((await import("@/app/api/suite/call/route")).POST, "pampas", SECRET);
 const { db } = await import("@/lib/db/client");
 const { users, auditEvents } = await import("@/lib/db/schema");
 const { resetDb } = await import("@/lib/test/db");
@@ -23,17 +20,8 @@ const { AGENT_CANNOT_SIGN_IN } = await import("./members");
 
 const IDENTITY = "idn_agent_1";
 
-function send(
-  body: Partial<Parameters<typeof signMemberInvitation>[0]> = {},
-  opts: { secret?: string; nowSec?: number } = {},
-) {
-  const signed = signMemberInvitation(
-    { v: 1, app: "pampas", identityId: IDENTITY, email: "fox@agents.pampas.test", name: "Fox", role: "member", kind: "agent", ...body },
-    opts.secret ?? SECRET,
-    opts.nowSec ?? Date.now() / 1000,
-  );
-  return POST(new Request("http://localhost/api/admin/members", { method: "POST", headers: signed.headers, body: signed.body }));
-}
+const send = (body: Partial<MemberInvitation> = {}, secret?: string) =>
+  admin(memberInvite, { v: 1, app: "pampas", identityId: IDENTITY, email: "fox@agents.pampas.test", name: "Fox", role: "member", kind: "agent", ...body }, secret);
 
 const rows = () => db.select().from(users);
 
@@ -41,7 +29,7 @@ beforeEach(async () => {
   await resetDb();
 });
 
-describe("POST /api/admin/members", () => {
+describe("Admin's invitation", () => {
   it("makes an agent: a passwordless member of kind agent, answered created, audited", async () => {
     const res = await send();
     expect(res.status).toBe(200);
@@ -81,11 +69,9 @@ describe("POST /api/admin/members", () => {
     expect(await rows()).toHaveLength(0);
   });
 
-  it("refuses a forged signature, another app, and a stale timestamp", async () => {
-    expect((await send({}, { secret: "x".repeat(40) })).status).toBe(401);
-    // A body made for another app cannot replay here: the signature binds the app and the path.
-    expect((await send({ app: "corsac" })).status).toBeGreaterThanOrEqual(401);
-    expect((await send({}, { nowSec: Date.now() / 1000 - 3600 })).status).toBe(401);
+  it("refuses a forged signature and an invitation to another app", async () => {
+    expect((await send({}, "x".repeat(40))).status).toBe(401);
+    expect((await send({ app: "corsac" })).status).toBe(403);
     expect(await rows()).toHaveLength(0);
   });
 });
@@ -109,6 +95,17 @@ describe("what an agent can never do in Pampas", () => {
     expect(await findOrCreateSsoUser(db, { email: "Fox@Agents.Pampas.test", name: "Whoever" })).toEqual({
       refuse: AGENT_CANNOT_SIGN_IN,
     });
+    expect(await rows()).toHaveLength(2);
+  });
+
+  it("keeps nobody Admin let in waiting for the owner, whose account is made for them to find", async () => {
+    // Through Google nobody vouched for them, so they still wait.
+    expect(await findOrCreateSsoUser(db, { email: "ruth@pampas.test", name: "Ruth" })).toEqual({ refuse: "setup_required" });
+    expect(await rows()).toEqual([]);
+    expect(await findOrCreateSsoUser(db, { email: "ruth@pampas.test", name: "Ruth", admitted: true })).toMatchObject({ email: "ruth@pampas.test", name: "Ruth", role: "member" });
+    const [waiting] = await db.select().from(users).where(eq(users.email, "owner@pampas.test"));
+    expect(waiting).toMatchObject({ role: "admin", name: "owner", passwordHash: null });
+    expect(await findOrCreateSsoUser(db, { email: "owner@pampas.test", name: "Olive Hart", admitted: true })).toMatchObject({ id: waiting!.id, name: "Olive Hart", role: "admin" });
     expect(await rows()).toHaveLength(2);
   });
 

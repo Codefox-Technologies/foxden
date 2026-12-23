@@ -1,0 +1,7 @@
+# pnpm 11 reads its settings from this file only, and fails an install when a
+# dependency's build script has no ruling. These are the three in this tree; each
+# one's prebuilt binary arrives as an optional package, so none needs to run.
+allowBuilds:
+  '@parcel/watcher': false
+  '@swc/core': false
+  esbuild: false

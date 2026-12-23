@@ -6,56 +6,16 @@ import { noWrapUpSql } from "@/lib/outbound/sql";
 import { pauseStateSql } from "@/lib/engine/recording-pause";
 
 /**
- * The team lead's live agent list (`03` §2.3, M1 subset: state and time in
- * state; `00` §5 M1 team-lead column). Read-only, from the same facts the
- * engine decides on:
- *
- *  - `on-call` — the agent's current console session holds an admitted agent
- *    leg in a live call (the `onCallSql` test forced offline refuses on);
- *  - `ringing` — an accepted offer whose browser leg is still joining (an
- *    unspent join token);
- *  - `wrap-up` — their last call closed within the tenant's wrap-up window
- *    (`tenants.wrapup_seconds`, 0080: the same window MW-2 counts as staffed) and no
- *    wrap-up has been recorded for it yet;
- *  - `available` — a current session whose console polled within
- *    `STAFFED_HEARTBEAT_SECONDS` (MW-2's staffed test);
- *  - `offline` — no current session, or a console that has stopped polling.
- *
- * M1 has no agent-set Away status yet (`03` §1.3), so there is none here.
- * Deactivated and invitation-pending accounts are not agents and are left out.
- *
- * `lineLabel` (design pass phase 6): for a ringing or on-call agent, the label
- * of the number the caller dialled, read from the call's committed plan at
- * read time (a relabelled number reads through). Null in every other state,
- * and when the call has no plan or its number no label.
- *
- * `lineDown` (stage 1e): an agent whose console said its phone line dropped
- * (`agent.line_lost`, the EC watchdog's `noteLine`, which also clears the
- * heartbeat) is still `offline` — not taking calls, not staffing the line —
- * but the lead sees why: the console's reason and when it dropped. Only while
- * that is the latest line event of the agent's current session; restored, a
- * new session, or a call clears it.
- *
- * `recordingPaused` (0047, stage 5d): an on-call agent's call has its recording paused for sensitive details — since
- * when, and whether the provider's read-back has proven it (the Team card says "Recording paused 1:12").
- *
- * `away` (0037, plan 04 Phase 1): an agent whose current session two missed
- * offers set Away (missed calls). Their console still polls, but they are
- * offered nothing new until they press "I'm back" or a lead resets them;
- * `away.misses` is the count that did it. A call or a ringing offer still
- * reads as the call.
+ * Read from the same facts the engine decides on. Deactivated and invitation-pending accounts are not agents and are
+ * left out.
  */
-export type AgentState = "offline" | "available" | "away" | "ringing" | "on-call" | "wrap-up";
+type AgentState = "offline" | "available" | "away" | "ringing" | "on-call" | "wrap-up";
 export interface LeadAgent { userId: string; name: string; state: AgentState; since: string; interactionId: string | null;
-  /** A forced offline queued until the agent's call and wrap-up end (0016). */
   pendingOffline: PendingOffline | null;
-  /** The dialled number's label, for a ringing or on-call agent only. */
   lineLabel: string | null;
   /** Offline because the console's phone line dropped: its reason (null when it gave none) and when. */
   lineDown: { reason: string | null; since: string } | null;
-  /** 0037: Away (missed calls) since, and the misses in a row that set it; null otherwise. */
   away: { since: string; misses: number } | null;
-  /** 0047 (stage 5d): the call's recording is paused for sensitive details — since when, and what the read-back proved. */
   recordingPaused: { since: string; state: "pausing" | "paused" | "unverified" | "resuming" } | null }
 
 export async function listAgents(): Promise<LeadAgent[]> {
@@ -68,7 +28,7 @@ export async function listAgents(): Promise<LeadAgent[]> {
       (SELECT max(o.ended_at) FROM agent_sessions o WHERE o.user_id = u.id AND o.state = 'ended') AS last_ended_at,
       c.interaction_id AS call_id, c.since AS call_since, r.interaction_id AS ring_id, r.created_at AS ring_since,
       w.interaction_id AS last_id, w.closed_at AS last_closed_at,
-      (SELECT max(e.recorded_at) FROM call_events e WHERE e.interaction_id = w.interaction_id AND e.type = 'wrapup.recorded'
+      (SELECT max(e.recorded_at) FROM call_events e WHERE e.interaction_id = w.interaction_id AND e.type IN ('wrapup.recorded', 'wrapup.skipped')
         AND e.payload->>'agentSessionId' = s.id) AS wrapped_at,
       ${pendingOfflineJsonSql(sql`u.id`)} AS pending_offline,
       (SELECT n.label FROM call_events e JOIN numbers n ON n.id = e.payload->>'numberId'
@@ -115,7 +75,6 @@ export async function listAgents(): Promise<LeadAgent[]> {
       return { ...base, state: "offline", since: iso(r.heartbeat_at ?? r.started_at), interactionId: null };
     }
     if (away) return { ...base, state: "away", since: away.since, interactionId: null };
-    // Available since the later of: the session began, the last wrap-up, the wrap-up grace running out.
     const marks = [r.started_at, r.wrapped_at, closed !== null ? new Date(closed + wrapMs) : null]
       .filter((d): d is Date => !!d).map(d => new Date(d).getTime()).filter(t => t <= now);
     return { ...base, state: "available", since: new Date(Math.max(...marks, new Date(r.started_at!).getTime())).toISOString(), interactionId: null };

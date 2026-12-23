@@ -4,14 +4,8 @@ import { HeadBand } from "@brand/react/Frame";
 import { features } from "@/config/env";
 import { SkeletonWords } from "@/components/skeleton-words";
 
-// The page awaits a live Lusha usage call, so it is the longest wait in the
-// area; until this file existed the whole wait showed the leads LIST skeleton
-// over what is a form. The page's own shape (Corwin): the heading on its
-// one line, then `CaptureForm`'s two columns, the profile in the wide one and
-// the card that saves it in the narrow one, in their own classes. Lusha
-// changes the words (the line under the title, what saving does) and adds the
-// credits left, and the server knows whether it is configured without asking
-// anybody, so the outline is the state the page will show.
+// The page awaits a live Lusha usage call, a long wait. The server knows whether Lusha is configured
+// without asking anybody, so the outline is the state the page will show.
 export default async function LeadsCaptureLoading() {
   const t = await getTranslations("leads.capture");
   const lusha = features.lusha();

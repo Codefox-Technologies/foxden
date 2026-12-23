@@ -17,7 +17,7 @@ export interface SessionUser {
   email: string;
   name: string;
   role: Role;
-  /** A member who sees the team's numbers and records (migration 0206): read through `seesTeam()`. */
+  /** Read through `seesTeam()`. */
   seesTeam?: boolean;
 }
 
@@ -28,11 +28,7 @@ export interface SessionMeta {
   codefoxSid?: string | null;
 }
 
-/**
- * Issue a session for an already-authenticated user. Authentication itself
- * happens in the SSO layer — this only mints the opaque token, so every code
- * path that logs someone in shares one definition of what a session is.
- */
+/** For a user already authenticated: this only mints the token. */
 export async function createSession(
   db: DbOrTx,
   userId: string,
@@ -52,15 +48,9 @@ export async function createSession(
 }
 
 /**
- * Local password sign-in, alongside Google SSO — the break-glass door that
- * keeps Fennec usable when Codefox Admin is down. Hashing and verifying are
- * `@codefox/shared/auth/password` (argon2id; existing hashes verify unchanged).
- *
- * `users.password_hash` is nullable (migration 0016): a row with no hash is an
- * SSO-only account, not a broken one. `loginWithPassword` refuses a null hash
- * as `no_password` before anything is verified, and the shared `verifyPassword`
- * reads a malformed or empty hash as "wrong password", never as a throw a
- * caller might mishandle into "authenticated".
+ * The break-glass door that keeps Fennec usable when Codefox Admin is down. A row with no hash is an
+ * SSO-only account: `loginWithPassword` must refuse it as `no_password` before anything is verified, and
+ * the shared `verifyPassword` reads a malformed hash as a wrong password, never as a throw.
  */
 type PasswordLoginRefusal = "no_account" | "no_password" | "wrong_password" | "disabled";
 
@@ -69,18 +59,9 @@ type PasswordLoginResult =
   | { ok: false; refusal: PasswordLoginRefusal };
 
 /**
- * Authenticate with email + password, and mint a session on success.
- *
- * Distinguishes `no_account` from `no_password` from `wrong_password` for the
- * caller to render an explicit message — deliberately, per the login UX this
- * accompanies: "no account with that email", "this account signs in with
- * Google, not a password", and "wrong password" are three different things to
- * tell someone, and collapsing them into one generic error would leave the
- * SSO-only case looking like a typo instead of a redirect to the Google
- * button. (This does mean a stranger can tell whether an email has an
- * account and, if so, whether it has a password — an accepted trade for an
- * internal 20-person tool; a public product would collapse `no_account` and
- * `wrong_password` into one message.)
+ * `no_account`, `no_password` and `wrong_password` are told apart on purpose, so an SSO-only person is
+ * sent to the right button. A stranger can therefore tell whether an email has an account: an accepted
+ * trade.
  */
 export async function loginWithPassword(
   db: DbOrTx,
@@ -88,7 +69,7 @@ export async function loginWithPassword(
   password: string,
   meta: SessionMeta = {},
 ): Promise<PasswordLoginResult> {
-  // The playground has no password door, even for an account that somehow holds a hash (config/playground.ts).
+  // No password door in the playground, even for an account that somehow holds a hash.
   if (env().PLAYGROUND_MODE === "on") return { ok: false, refusal: "disabled" };
   const normalized = email.trim().toLowerCase();
   const rows = await db
@@ -106,8 +87,7 @@ export async function loginWithPassword(
     .limit(1);
   const row = rows[0];
   if (!row) return { ok: false, refusal: "no_account" };
-  // An agent has no password to check, but it is refused as an account that
-  // cannot sign in, not as one that merely has not set a password yet.
+  // An agent is refused as an account that cannot sign in, not as one that has not set a password yet.
   if (row.disabledAt || row.kind === "agent") return { ok: false, refusal: "disabled" };
   if (!row.passwordHash) return { ok: false, refusal: "no_password" };
   if (!(await verifyPassword(row.passwordHash, password))) {
@@ -123,21 +103,10 @@ export async function loginWithPassword(
 }
 
 /**
- * Set (or replace) the password on the calling user's own account.
- *
- * Reachable only from an authenticated Settings action — the session cookie
- * that got the caller here is the authorization, the same way linking Google
- * to an account requires being signed into it first. There is deliberately no
- * "reset someone else's password" path here; that stays an admin disabling
- * and re-inviting, or a database operation, not a self-service form.
- *
- * Setting the password revokes every existing session for the account, in the
- * same transaction — the portal already answers it this way in
- * `portal/invite.ts#consumePortalInvite`. Without it, somebody who briefly held
- * a session could plant a password and keep BOTH the live cookie and durable
- * credentials long after the borrowed browser was closed. Note that this logs
- * the caller out of their own browser too: a caller that wants to stay signed
- * in must mint a fresh session with `createSession` and re-set the cookie.
+ * The caller's own account only; there is deliberately no way to reset somebody else's here. Revokes every
+ * session of the account in the same transaction, or somebody who briefly held a session could plant a
+ * password and keep the live cookie too. The caller is logged out as well: to stay signed in, mint a new
+ * session with `createSession` and re-set the cookie.
  */
 export async function setPassword(db: DbOrTx, userId: string, password: string): Promise<void> {
   assertPasswordPolicy(password);
@@ -153,50 +122,19 @@ export async function setPassword(db: DbOrTx, userId: string, password: string):
 }
 
 /**
- * Which sign-in route provisioned an account. Recorded on the
- * `user.provisioned` audit line, which is the only lasting evidence of how
- * somebody first got in — and with three providers now, "google_sso" on every
- * row would be a lie the audit log tells forever. `setup_link` and
- * `invite_link` are the password onboarding's (`onboarding.ts`), not a provider.
+ * Recorded on the `user.provisioned` audit line, the only lasting evidence of how somebody first got in.
+ * `setup_link` and `invite_link` are the password onboarding's (`onboarding.ts`).
  */
 type SsoProvenance = "google_sso" | "codefox_sso" | "entra_sso" | "setup_link" | "invite_link";
 
 /**
- * Resolve an already-admitted SSO identity to a user row, provisioning on
- * first sign-in. The caller is responsible for having decided admission — the
- * Workspace domain for Google, the tenant allowlist for Entra, the Fennec
- * grant for Codefox Admin — so by the time we get here the identity is
- * trusted.
- *
- * Returns null for a disabled account: disabling someone must survive them
- * signing in again, otherwise SSO would silently undo it. Returns null for an
- * agent too, by the same path: an agent never signs in, so an identity whose
- * address matches an agent's row is refused rather than handed its session.
- *
- * One address can come out an admin: `SEED_OWNER_EMAIL`, while the instance
- * has no active admin (FNC-95). A fresh install has nobody who can invite
- * anybody, so its owner is created as admin, or promoted from the member they
- * signed in as before the variable was set. Once any admin exists it is an
- * ordinary address, so it can never take over an instance that has one.
- * Granted here rather than pre-created by the first start, so that a corrected
- * address still works and nobody holds the role before signing in. An agent's
- * row at that address is refused like any other agent's, never promoted.
- * The decision and its lock are `@codefox/shared/auth/first-owner`'s, the rule
- * Cape, Corsac and Pampas follow too; Fennec's "set up" is an active admin, so
- * unlike theirs it admits everybody else before then as it always has — a
- * member here closes nothing, and the owner can still claim the instance.
- *
- * `knownOnly` is for a verified Google address whose domain the instance does
- * not admit (FNC-95): a public mail domain, or one it does not list. Such an
- * address signs in only as one the instance already knows — an enabled
- * account (never an agent's, refused above), a live invitation, the first
- * owner above — and anybody else gets null rather than a member's account.
- * The callback sets it only where Google answers for the address
- * (`googleOwnsAddress`: a Workspace or Gmail account), because only there does
- * a verified address still prove whose mailbox it is, the proof an invitation
- * relies on. It is decided here rather than before the call so that the check
- * and the claim are one step: an invitation revoked mid-sign-in cannot still
- * mint a member.
+ * The caller has already decided admission, so the identity is trusted here. Null for a disabled account
+ * (SSO must not undo that) and for an agent, which never signs in. `SEED_OWNER_EMAIL` comes out an admin
+ * only while the instance has no active admin (`@codefox/shared/auth/first-owner`), so it can never take
+ * over one that has. `knownOnly` is for a verified address whose domain is not admitted: only an enabled
+ * account, a live invitation or that first owner signs in, and anybody else gets null. The callback sets
+ * it only where the provider answers for the address now (`googleOwnsAddress`). It is decided here so the
+ * check and the claim are one step: an invitation revoked mid-sign-in cannot still mint a member.
  */
 export async function findOrCreateSsoUser(
   db: DbOrTx,
@@ -222,7 +160,7 @@ export async function findOrCreateSsoUser(
   return provisionSsoUser(db, email, identity.name, via, false, knownOnly);
 }
 
-/** Fennec's "past first boot": somebody active administers it. A switched-off admin administers nothing. */
+/** A switched-off admin administers nothing. */
 export async function hasActiveAdmin(db: DbOrTx): Promise<boolean> {
   const [admin] = await db
     .select({ id: users.id })
@@ -265,11 +203,8 @@ async function provisionSsoUser(
     };
   }
 
-  // New teammate. `member` unless an admin invited them as something else —
-  // promotion stays a deliberate act rather than a side effect of login, and
-  // an invitation IS that deliberate act, made before the login instead of
-  // after it. Without one this behaves exactly as it always has — unless the
-  // domain did not admit them (`knownOnly`), when nobody invited means no account.
+  // `member` unless an admin invited them as something else. With `knownOnly`, nobody invited means no
+  // account.
   const invited = await claimInviteForEmail(db, email);
   const invitedRole = invited?.role ?? null;
   if (knownOnly && invitedRole === null && !firstOwner) return null;
@@ -279,10 +214,8 @@ async function provisionSsoUser(
 }
 
 /**
- * Make a new account and its `user.provisioned` audit line: the one shape
- * every door writes, the SSO sign-in above and the password onboarding's
- * setup and invitation links (`onboarding.ts`, which pass a `passwordHash`).
- * The caller has decided the role and checked that nobody holds the address.
+ * The one shape every door writes. The caller has decided the role and checked that nobody holds the
+ * address.
  */
 export async function insertProvisionedUser(
   db: DbOrTx,
@@ -337,7 +270,7 @@ export async function validateSession(
   const row = rows[0];
   if (!row || row.disabledAt) return null;
 
-  // Touch last_used_at at most once a minute to avoid write amplification.
+  // At most once a minute, to avoid write amplification.
   if (!row.lastUsedAt || Date.now() - row.lastUsedAt.getTime() > 60_000) {
     await db
       .update(authSessions)
@@ -351,7 +284,7 @@ export async function logout(db: DbOrTx, token: string): Promise<void> {
   await db.delete(authSessions).where(eq(authSessions.tokenHash, hashToken(token, "session")));
 }
 
-/** The suite session a session belongs to, read before it is deleted so the sign-out can end it at Admin too. */
+/** Read before the session is deleted, so the sign-out can end it at Admin too. */
 export async function sessionSid(db: DbOrTx, token: string): Promise<string | null> {
   if (!token) return null;
   const [row] = await db
@@ -362,7 +295,6 @@ export async function sessionSid(db: DbOrTx, token: string): Promise<string | nu
   return row?.sid ?? null;
 }
 
-/** Admin's back-channel sign-out: every session that browser's suite session minted here. */
 export async function destroySessionsBySid(db: DbOrTx, sid: string): Promise<number> {
   if (!sid) return 0;
   const gone = await db
@@ -388,16 +320,7 @@ export async function listUsers(db: DbOrTx) {
     .orderBy(users.createdAt);
 }
 
-/**
- * Switch an account off, or back on.
- *
- * Delegates to `members.ts#setMemberActive`, which adds the guard this function
- * never had: it would happily switch off the last administrator and leave the
- * workspace with nobody able to reach its own settings. The session purge and
- * the audit event are unchanged and now live there with it.
- *
- * Kept as a named export because every existing caller and test names it.
- */
+/** Delegates to `members.ts#setMemberActive`, which refuses the last admin and ends the sessions. */
 export async function setUserDisabled(
   db: DbOrTx,
   actorId: string,
@@ -407,10 +330,7 @@ export async function setUserDisabled(
   await setMemberActive(db, actorId, userId, !disabled);
 }
 
-/**
- * The person's own CloudTalk agent id (Settings, Account and `set_my_cloudtalk_agent`), which ties the calls
- * CloudTalk reports to them. Digits only; blank clears it.
- */
+/** Ties the calls CloudTalk reports to the person. Digits only; blank clears it. */
 export async function setCloudtalkAgentId(db: DbOrTx, userId: string, raw: string): Promise<{ ok: true } | { ok: false; error: string }> {
   const agentId = raw.trim();
   if (agentId && !/^\d{1,15}$/.test(agentId)) return { ok: false, error: "Enter the numeric Agent ID from CloudTalk (digits only)." };

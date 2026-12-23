@@ -1,14 +1,11 @@
 /**
- * What a browser keeps of each page it edits, so a reload or a crashed tab loses nothing it had not
- * yet sent (design §6.2): every Yjs update the page's doc took, local or remote, tagged with the
- * purge epoch it was made under, and whether any of it may not have reached the server.
- *
- * IndexedDB, database `library-collab`: `updates` keyed `[pageId, n]`, and `pages` keyed by page id
- * holding `{ epoch, unsent, next }`. A load folds a page's updates into one.
+ * Every Yjs update the page's doc took, tagged with its purge epoch, so a reload or a crashed tab loses
+ * nothing unsent. IndexedDB `library-collab`: `updates` keyed `[pageId, n]`, and `pages` holding `{ epoch,
+ * unsent, next }`. A load folds a page's updates into one.
  */
 import * as Y from "yjs";
 
-export interface LocalCopy {
+interface LocalCopy {
   epoch: number;
   updates: Uint8Array[];
   /** Some local edit may not have been acknowledged when this was last written. */
@@ -30,7 +27,6 @@ interface PageRow {
 
 const DB_NAME = "library-collab";
 
-/** The store on `factory` (the browser's `indexedDB` unless given one). */
 export function indexedDbStore(factory: IDBFactory = indexedDB): LocalStore {
   let opened: Promise<IDBDatabase> | null = null;
   const db = () =>

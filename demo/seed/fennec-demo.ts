@@ -21,9 +21,9 @@
 //   deal with its action items as tasks.
 // - Cape's week of calls (demo/seed/cape-demo.ts): each `call.completed`, built to the shared contract from Cape's
 //   own rows and recorded as a delivery from Cape.
-// The demo runs neither link, so this reads Arctic's and Cape's databases, as Cape's demo seed reads Fennec's.
-// Culpeo has no link to Fennec, so its conversations stay in Culpeo. Ruth Calder and Jonah Pell are members first
-// (ensureColleagues), so Ruth's calls are hers; the tasks and notices the worker raises from the filings are then
+// These ended before the demo began, so no link carried them: this reads Arctic's and Cape's databases, as Cape's demo
+// seed reads Fennec's. A call or meeting from now on arrives by the link itself. Ruth Calder and Jonah Pell are
+// members first (ensureColleagues), so Ruth's calls are hers; the tasks and notices the worker raises from the filings are then
 // dated from the calls and meetings (dateFiledWork), and the suite events queued for Admin from the story
 // (dateSuiteEvents). Larkmoor chose its business clock (UTC, US dialling) when it set Fennec up (setBusinessClock).
 //
@@ -40,8 +40,8 @@ import { normalizeCompanyName, normalizeEmail } from "../src/common/normalize";
 import { db, sql, type Tx } from "../src/db/client";
 import {
   activities, analyticsEvents, auditEvents, brands, bundleItems, bundles, callTargets, calls, companies, companyEngagement, contacts, customFieldDefs, dashboards, dealContacts, dealPapers,
-  deals, decisions, discoveryMeetings, emailMessages, emailTemplates, favourites, forecastSnapshots, leads, notifications, partnerLeads, partnerPayouts, partners, pipelineMilestones,
-  pipelineStages, pipelines, priceListItems, priceLists, products, proposalLines, proposals, salesTargets, savedViewPins, savedViews, sequenceEnrollments, sequenceSteps, sequences,
+  deals, decisions, discoveryMeetings, emailMessages, favourites, forecastSnapshots, leads, partnerLeads, partnerPayouts, partners, pipelineMilestones,
+  pipelineStages, pipelines, priceListItems, priceLists, products, proposalLines, proposals, salesTargets, savedViewPins, savedViews,
   siteContacts, sites, tasks, users,
 } from "../src/db/schema";
 import { createCustomField } from "../src/modules/custom-fields/service";
@@ -122,7 +122,7 @@ async function waitForSeedRules(): Promise<void> {
     if (attempt === 0) console.log(`  waiting for the worker to evaluate ${row.n} rules from the seed...`);
     await wait(2000);
   }
-  throw new Error("the worker never evaluated the seed's rules (check: docker logs foxden-demo-fennec-1)");
+  throw new Error("the worker never evaluated the seed's rules (check Fennec's log: its worker's lines)");
 }
 
 /** The deal whose title starts with the company's name, as seed-demo.ts titles them. */
@@ -552,7 +552,7 @@ async function dateFiledWork(done: string[]): Promise<void> {
     // A notice when what it is about happened: a lead when it came in, a missed call when the caller last rang, a
     // deal when it entered its stage, a person when they were added.
     await tx`
-      update notifications n set created_at = x.at
+      update inbox_notices n set created_at = x.at
       from (
         select n2.id, case
           when n2.href ~ '^/leads/' then (select l.created_at from leads l where l.id = substring(n2.href from '^/leads/([^/?#]+)'))
@@ -564,7 +564,7 @@ async function dateFiledWork(done: string[]): Promise<void> {
           when n2.href ~ '^/deals/' then (select d.stage_entered_at from deals d where d.id = substring(n2.href from '^/deals/([^/?#]+)'))
           when n2.href ~ '^/contacts/' then (select ct.created_at from contacts ct where ct.id = substring(n2.href from '^/contacts/([^/?#]+)'))
         end as at
-        from notifications n2
+        from inbox_notices n2
       ) x
       where n.id = x.id and x.at is not null and x.at < n.created_at`;
   });
@@ -921,7 +921,6 @@ async function deepenLarkmoor(ownerId: string): Promise<void> {
   if (!pipeline) throw new Error("no pipeline");
   const stageRows = await db.select().from(pipelineStages).where(eq(pipelineStages.pipelineId, pipeline.id));
   const stage = (slug: string) => stageRows.find((s) => s.slug === slug)!;
-  const stageName = (id: string) => stageRows.find((s) => s.id === id)!.name;
   const [brandRow] = await db.select({ id: brands.id }).from(brands).limit(1);
   if (!brandRow) throw new Error("no brand");
   const brand = { id: brandRow.id };
@@ -1638,15 +1637,18 @@ async function deepenLarkmoor(ownerId: string): Promise<void> {
     favouriteRows.push({ userId: owner, recordId: [lkId("cmp", "oakhaven"), lkId("cmp", "lyndhurst"), lkId("cmp", "corvane")][idx]!, position: 4, createdAt: when(between(2, 20)) });
   });
 
-  const notificationRows: Array<typeof notifications.$inferInsert> = [];
+  // The bell's notices, written as Fennec writes them (modules/notifications/inbox.ts): already rendered, topic by
+  // what the href opens (leads, deals), tone accent, no group key so each stays its own row.
+  interface NoticeRow { id: string; userId: string; topic: "leads" | "deals"; title: string; body: string; href: string; readAt: Date | null; createdAt: Date }
+  const noticeRows: NoticeRow[] = [];
   owners.forEach((owner, idx) => {
     const mine = leadPlans.filter((l) => l.spec.o === idx || l.spec.o < 0).slice(0, 2);
-    mine.forEach((l, i) => notificationRows.push({ id: nid("ntf"), userId: owner, kind: "lead", title: "New inbound lead", body: customerOf.get(l.spec.co)![1], href: `/leads/${l.id}`, readAt: i === 1 ? when(0, 8) : null, createdAt: l.created }));
-    plans.filter((p) => p.spec.o === idx && p.spec.k === "n").slice(0, 2).forEach((p, i) => notificationRows.push({
-      id: nid("ntf"), userId: owner, kind: "deal", title: "Deal moved to Negotiation", body: dealRows.find((d) => d.id === p.id)!.title, href: `/deals/${p.id}`, readAt: i === 1 ? when(0, 8) : null, createdAt: p.stageEntered,
+    mine.forEach((l, i) => noticeRows.push({ id: nid("ntf"), userId: owner, topic: "leads", title: "New inbound lead", body: customerOf.get(l.spec.co)![1], href: `/leads/${l.id}`, readAt: i === 1 ? when(0, 8) : null, createdAt: l.created }));
+    plans.filter((p) => p.spec.o === idx && p.spec.k === "n").slice(0, 2).forEach((p, i) => noticeRows.push({
+      id: nid("ntf"), userId: owner, topic: "deals", title: "Deal moved to Negotiation", body: dealRows.find((d) => d.id === p.id)!.title, href: `/deals/${p.id}`, readAt: i === 1 ? when(0, 8) : null, createdAt: p.stageEntered,
     }));
-    plans.filter((p) => p.spec.k === "w" && p.spec.o === idx).slice(0, 1).forEach((p) => notificationRows.push({
-      id: nid("ntf"), userId: owner, kind: "deal", title: "Deal won", body: dealRows.find((d) => d.id === p.id)!.title, href: `/deals/${p.id}`, readAt: when(0, 8), createdAt: p.closedAt!,
+    plans.filter((p) => p.spec.k === "w" && p.spec.o === idx).slice(0, 1).forEach((p) => noticeRows.push({
+      id: nid("ntf"), userId: owner, topic: "deals", title: "Deal won", body: dealRows.find((d) => d.id === p.id)!.title, href: `/deals/${p.id}`, readAt: when(0, 8), createdAt: p.closedAt!,
     }));
   });
 
@@ -1749,33 +1751,15 @@ async function deepenLarkmoor(ownerId: string): Promise<void> {
     await put(tx, savedViews, viewRows);
     await put(tx, savedViewPins, pinRows);
     await put(tx, favourites, favouriteRows);
-    await put(tx, notifications, notificationRows);
+    for (const n of noticeRows) {
+      await tx.execute(dsql`
+        insert into inbox_notices (id, user_id, topic, title, body, href, tone, read_at, created_at)
+        values (${n.id}, ${n.userId}, ${n.topic}, ${n.title}, ${n.body}, ${n.href}, 'accent', ${n.readAt?.toISOString() ?? null}::timestamptz, ${n.createdAt.toISOString()}::timestamptz)
+        on conflict (id) do nothing`);
+    }
     await put(tx, decisions, decisionRows);
     await put(tx, forecastSnapshots, forecastRows);
     await put(tx, companyEngagement, engagementRows);
-
-    // Two quote follow-ups beside the website one, and people enrolled in both.
-    await put(tx, emailTemplates, [
-      { id: lkId("tpl", "quote-followup-1"), brandId: brand.id, language: "en", slug: "quote-followup-1", name: "Quote follow-up 1", subject: "Your quote from Larkmoor", bodyHtml: "<p>Hi {{firstName}},</p><p>Just checking you received our quote for {{companyName}}. Happy to walk through it.</p><p>Best regards,<br/>{{senderName}}</p>" },
-      { id: lkId("tpl", "quote-followup-2"), brandId: brand.id, language: "en", slug: "quote-followup-2", name: "Quote follow-up 2", subject: "Anything we can adjust?", bodyHtml: "<p>Hi {{firstName}},</p><p>If the layout or timing needs to change, we can revise the quote quickly.</p><p>Best regards,<br/>{{senderName}}</p>" },
-    ]);
-    const quoteSeq = lkId("seq", "quote-followup");
-    await put(tx, sequences, [{ id: quoteSeq, brandId: brand.id, slug: "quote-followup", name: "Quote follow-up", description: "Two nudges after a quote has gone out.", createdAt: when(120) }]);
-    await put(tx, sequenceSteps, [0, 1].map((position) => ({ id: lkId("sst", `quote-${position}`), sequenceId: quoteSeq, position, templateSlug: `quote-followup-${position + 1}`, delayBusinessDays: position === 0 ? 3 : 5, createdAt: when(120) })));
-    const [website] = await tx.select({ id: sequences.id }).from(sequences).where(eq(sequences.slug, "website-followup")).limit(1);
-    const enrolments: Array<typeof sequenceEnrollments.$inferInsert> = [];
-    const enrol = (sequenceId: string, contactId: string, dealId: string | null, kind: "active" | "completed" | "stopped", at: Date, step: number) =>
-      enrolments.push({
-        id: nid("enr"), sequenceId, contactId, dealId, status: kind, currentStep: step, nextRunAt: kind === "active" ? new Date(now + between(1, 3) * DAY) : null,
-        stopReason: kind === "stopped" ? "Replied" : null, completedAt: kind === "completed" ? new Date(Math.min(at.getTime() + 9 * DAY, now - HOUR)) : null, createdAt: at,
-      });
-    if (website) {
-      leadPlans.filter((l) => ["outreach_attempted", "contacted", "nurture", "disqualified"].includes(l.spec.status)).forEach((l, i) =>
-        enrol(website.id, peopleOf.get(l.spec.co)![0]!.id, null, i % 4 === 0 ? "completed" : i % 4 === 1 ? "stopped" : "active", l.created, i % 3),
-      );
-    }
-    plans.filter((p) => p.spec.k === "p" || p.spec.k === "n").forEach((p, i) => enrol(quoteSeq, crewOf(p).id, p.id, i % 3 === 0 ? "completed" : i % 5 === 1 ? "stopped" : "active", p.proposalAt!, i % 2));
-    await put(tx, sequenceEnrollments, enrolments);
 
     // Last activity on the Larkmoor seed's own deals moves on with what was added to them.
     for (const [id, at] of seedLastActivity) await tx.update(deals).set({ lastActivityAt: at }).where(eq(deals.id, id));
@@ -1830,7 +1814,7 @@ async function main(): Promise<void> {
   }
   const listed = await waitForTemplate();
   if (!listed) {
-    console.warn("  Corsac's NDA template never appeared; the deal's agreement is not linked (check: docker logs foxden-demo-corsac-1)");
+    console.warn("  Corsac's NDA template never appeared; the deal's agreement is not linked (check Corsac's log)");
     return;
   }
   const settings = await getSettings(db);

@@ -1,33 +1,10 @@
 /**
- * The API / MCP key store: mint, authenticate, revoke and list the opaque keys
- * a product issues, behind whatever prefix that product already issues them
- * under.
- *
- * **Why this is here.** Corsac, Pampas and Fennec each carried the same five
- * operations — mint a `<prefix>`+random key and return the plaintext exactly
- * once, store only its digest (plus a 12-character display prefix where there
- * is a column for one), look a presented key up by that digest and bump
- * `last_used_at`, revoke idempotently under `revoked_at IS NULL`, and list a
- * holder's keys newest-first. What this does
- * NOT touch: the four prefixes (`csk_`, `pfk_`,
- * `fmk_`, `cfa_`) and the two scope vocabularies (`full` vs `readwrite`) are
- * wire format, "not worth a breaking change". So is the digest: Corsac and
- * Pampas store a bare sha256, Fennec and Admin a purpose-keyed HMAC. `digest`
- * is therefore a function the product supplies, never a choice made here — and
- * so is the randomness, which keeps this module free of a token dependency.
- *
- * **The table stays in the product** (`AGENTS.md`: ports, never tables), the
- * same seam `jobs/outbox.ts` and `mcp/audit-rail.ts` use. It arrives as
- * {@link ApiKeysTable}: the Drizzle table plus the names of the columns this
- * file touches. Names rather than column references because the three products
- * spell the digest column differently (`digestSha256`, `tokenHash`) and
- * renaming one is a migration's worth of blast radius for nothing — and a name
- * is what an insert needs anyway.
- *
- * What is deliberately NOT here: what a key is *allowed* to do. Corsac's scope
- * refusal, Fennec's owner join and role, Admin's live `management` grant all
- * stay in their products. This store answers "is this key live, and whose is
- * it" and nothing else.
+ * Mints, authenticates, revokes and lists a product's opaque keys. It answers "is this key live, and whose is it"
+ * and nothing else: what a key may do stays in the product.
+ * Prefixes (`csk_`, `pfk_`, `fmk_`, `cfa_`) and digests (a bare sha256 in some products, a purpose-keyed HMAC in
+ * others) are wire format, never changed here, so the product supplies both.
+ * The table arrives as its Drizzle table plus property names, because products spell the digest column
+ * differently.
  */
 
 import { and, desc, eq, isNull, type SQL } from "drizzle-orm";
@@ -37,32 +14,21 @@ import { and, desc, eq, isNull, type SQL } from "drizzle-orm";
 type Col = any;
 
 /**
- * A Drizzle condition — an owner scope, a listing filter — as the *product*
- * built it. Deliberately not `SQL`: a consumer resolves drizzle to its own
- * copy (AGENTS.md, "optional peer deps resolve to the CONSUMER's copy"), and
- * the two nominally identical `SQL` classes are not assignable to each other.
- * It is passed straight back to the builders, never read here.
+ * A Drizzle condition as the *product* built it. Not `SQL`: a consumer resolves drizzle to its own copy, and the
+ * two `SQL` classes are not assignable to each other. Never read here.
  */
 type Condition = unknown;
 
 /**
- * The product's key table, named by the columns this file touches.
- *
- * Every field but `table` is a **property name on that table**, so the store
- * can both build an insert and read a row back without knowing the product's
- * spelling. `prefix` and `expiresAt` are absent in the products that have no
- * such column, and their behaviour is absent with them: no prefix is stored,
- * and a key never expires.
+ * Every field but `table` is a **property name on that table**. Without `prefix` none is stored; without
+ * `expiresAt` a key never expires.
  */
 export interface ApiKeysTable {
   /** The Drizzle table itself: the insert / update / select target. */
   table: { $inferSelect: unknown };
   /** `digestSha256` in Corsac and Pampas, `tokenHash` in Fennec. */
   digest: string;
-  /**
-   * The four columns all three products already spell the same way. State one
-   * only where yours differs.
-   */
+  /** State one only where yours differs. */
   id?: string;
   lastUsedAt?: string;
   revokedAt?: string;
@@ -74,10 +40,8 @@ export interface ApiKeysTable {
 }
 
 /**
- * A Drizzle connection or transaction, as the product holds it. Every method
- * takes one rather than the store holding a default, so a product's key module
- * never has to import its db client — `lib/api/keys.ts` stays loadable (and
- * unit-testable) with no environment, which is how Corsac and Pampas had it.
+ * A connection or transaction. Every method takes one, so a product's key module never imports its db client and
+ * loads with no environment.
  */
 export type Conn = unknown;
 
@@ -92,12 +56,7 @@ interface AnyDb {
 
 type RowOf<T extends ApiKeysTable> = T["table"]["$inferSelect"];
 
-/**
- * Why a presented key was refused. `expired` exists only for a table that has
- * an expiry column, so a product without one cannot be handed a reason it can
- * never see — Corsac distinguishes `expired`, Pampas distinguishes `revoked`,
- * and neither union has to grow to accommodate the other.
- */
+/** `expired` exists only for a table that has an expiry column. */
 export type ApiKeyRefusal<T extends ApiKeysTable> =
   | "malformed"
   | "unknown"
@@ -116,16 +75,13 @@ export interface MintedKey {
 export interface ApiKeyStoreOptions<TTable extends ApiKeysTable> {
   table: TTable;
   newId: () => string;
-  /** `csk_`, `pfk_`, `fmk_` … — wire format, per product (inventory §4). */
+  /** `csk_`, `pfk_`, `fmk_`: wire format, per product. */
   mintPrefix: string;
   /** The random half of a key. Supplied so this module needs no token dependency. */
   newSecret: () => string;
   /** How the product stores a key at rest: bare sha256, or a purpose-keyed HMAC. */
   digest: (token: string) => string;
-  /**
-   * What a plaintext must look like to be worth a lookup. Defaults to the mint
-   * prefix; Pampas pins the whole shape.
-   */
+  /** What a plaintext must look like to be worth a lookup. Defaults to the mint prefix. */
   shape?: RegExp;
   now?: () => Date;
 }
@@ -135,19 +91,14 @@ export interface ApiKeyStore<TRow, TReason extends string> {
   digest(token: string): string;
   /** `values` carries the product's own columns: label, owner, scope, expiry. */
   mint(dbx: Conn, values: Record<string, unknown>): Promise<MintedKey>;
-  /**
-   * Resolve a presented plaintext to its live row, bumping `lastUsedAt` — and
-   * only on acceptance, so a dead key cannot keep reading as recently used.
-   */
+  /** Bumps `lastUsedAt` only on acceptance, so a dead key cannot keep reading as recently used. */
   authenticate(
     dbx: Conn,
     token: string,
   ): Promise<{ ok: true; row: TRow } | { ok: false; reason: TReason }>;
   /**
-   * Stamp `revokedAt`, never delete: the row stays for the record. Idempotent
-   * — the `IS NULL` guard keeps the first revoke's instant and makes a second
-   * one a no-op. `scope` is the product's own extra condition (an owner id),
-   * so revoking someone else's key reports false rather than succeeding.
+   * Stamps `revokedAt`, never deletes. A second revoke keeps the first one's instant. `scope` is the product's own
+   * condition (an owner id), so revoking someone else's key reports false.
    */
   revoke(dbx: Conn, id: string, opts?: { scope?: Condition }): Promise<boolean>;
   /** Newest-first. `columns` projects — a listing must never return the digest. */
@@ -185,8 +136,7 @@ export function createApiKeyStore<TTable extends ApiKeysTable>(
     };
     if (table.prefix) row[table.prefix] = minted.prefix;
     await asDb(dbx).insert(table.table).values(row);
-    // The plaintext leaves here and is never written down: the row holds a
-    // one-way digest of it, so nothing can recover the key from the database.
+    // The row holds only a one-way digest, so nothing can recover the key from the database.
     return minted;
   }
 

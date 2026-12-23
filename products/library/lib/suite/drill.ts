@@ -1,55 +1,39 @@
 /**
- * The suite drill (phase 4, WS11; design §7.6, §17, §18): the suite graph end to end, against a running Foxden Admin,
- * Fennec, Arctic, Corsac and Library, as two real people. `scripts/suite-drill.ts` runs it against configured
- * origins; `drill.int.test.ts` proves its logic against the suite's fakes.
- *
- * 1. **Library's links are live** for each product (`describe_settings`), switched on by Ada, an admin, with
- *    `set_suite_links` where only the switch was missing (and switched back at the end).
- * 2. **Seeded through each product's MCP tools** (through the `foxden` gateway), as Ada: a Fennec deal (a contact, then a deal on the first pipeline)
- *    and a Corsac document (at Corsac's default rung, `admins`). Arctic has no tool that makes a meeting, so its
- *    meeting is one the operator names: private, Ada invited, Bea not.
- * 3. **Each product answers for itself**, asked directly with reader-bound tokens minted as Library mints them: Ada
- *    may see all three, Bea none (Fennec refuses her at the mint, having no grant; Arctic and Corsac leave the
- *    record out).
- * 4. **Through Library**: Ada writes a page linking the three by id, in a space Bea reads, each link's shown text
- *    unlike the record's own title. `related` follows all three for Ada, with each product's title; for Bea it gives
- *    no record, no edge, and none of the three titles anywhere in its answer, though she reads the page.
- * 5. **A used token is refused**: one token per product, used once (answered), then replayed (refused).
- *
- * Every step prints a line, green or red. A product that is not configured, not reachable or not live prints a red
- * line, never a skip, and the drill fails; the other products' steps still run, so one run says everything wrong.
+ * The suite graph end to end against running products, as two real people; run by scripts/suite-drill.ts.
+ * Bea has no right to the records, so none of their titles may appear anywhere in an answer to her. A
+ * product not configured or not reachable is a red line, never a skip.
  */
 import { createHash } from "node:crypto";
 import {
   buildSuiteMaySee,
   buildSuiteMintRequest,
   readSuiteMintAnswer,
-  signSuiteMintRequest,
   SUITE_READ_PATH,
-  SUITE_READ_TOKEN_PATH,
   suiteMintKey,
   suiteTarget,
   type SuiteGraphApp,
   type SuiteReadOp,
 } from "@codefox/shared/contracts/suite-graph.ts";
+import { askPeer } from "@codefox/shared/suite/call.ts";
+import { readTokensMint } from "@codefox/shared/suite/to-admin-messages.ts";
 import { LIBRARY_APP_ID } from "./app";
 
-/** One MCP tool call as one person, on one product: its structured answer (or its text as JSON), and whether it was refused. */
 export type McpCall = (tool: string, args: Record<string, unknown>) => Promise<{ isError: boolean; data: unknown; text: string }>;
 
+/** The products the drill seeds a record in and reads back. */
+const APPS = ["fennec", "recall", "corsac"] as const satisfies readonly SuiteGraphApp[];
+type DrillApp = (typeof APPS)[number];
 /** A link's prefix for each app, as describe_settings and related name it. */
-const PREFIX: Record<SuiteGraphApp, "fennec" | "arctic" | "corsac"> = { fennec: "fennec", recall: "arctic", corsac: "corsac" };
-const NAME: Record<SuiteGraphApp, string> = { fennec: "Fennec", recall: "Arctic", corsac: "Corsac" };
-const APPS: SuiteGraphApp[] = ["fennec", "recall", "corsac"];
+const PREFIX: Record<DrillApp, "fennec" | "arctic" | "corsac"> = { fennec: "fennec", recall: "arctic", corsac: "corsac" };
+const NAME: Record<DrillApp, string> = { fennec: "Fennec", recall: "Arctic", corsac: "Corsac" };
 /** What the drill needs of Bea in each product, said when a product lets her see its record. */
-const BEA_MUST: Record<SuiteGraphApp, string> = {
+const BEA_MUST: Record<DrillApp, string> = {
   fennec: "she must have no Fennec grant in Foxden Admin",
   recall: "the meeting must be private, and she neither invited to it nor given it",
   corsac: "she must not be a Corsac admin, nor be given the document",
 };
 
 export interface DrillConfig {
-  /** A word every name the drill makes carries, so a run's leftovers are found. */
   stamp: string;
   library: {
     ada: McpCall;
@@ -85,8 +69,7 @@ export interface DrillResult {
   lines: DrillLine[];
 }
 
-/** The first string anywhere in `value` matching `re`: an answer's id, whatever key it sits under. */
-export function findId(value: unknown, re: RegExp): string | null {
+function findId(value: unknown, re: RegExp): string | null {
   if (typeof value === "string") return re.test(value) ? value : null;
   if (Array.isArray(value)) {
     for (const v of value) {
@@ -108,10 +91,9 @@ const ID = { contact: /^cnt_[0-9A-Za-z]+$/, pipeline: /^pip_[0-9A-Za-z]+$/, deal
 const MEETING = /^m_[0-9a-z]{12}$/;
 
 interface Seeded {
-  app: SuiteGraphApp;
+  app: DrillApp;
   type: string;
   id: string;
-  /** The record's own title in its product. */
   title: string | null;
 }
 
@@ -126,11 +108,11 @@ export async function runSuiteDrill(c: DrillConfig, say: (line: DrillLine) => vo
   const doFetch = c.fetch ?? ((input, init) => globalThis.fetch(input, init));
   const timeout = c.timeoutMs ?? 10_000;
   const key = (what: string) => `suite-drill-${c.stamp}-${what}`;
-  const switched: SuiteGraphApp[] = [];
+  const switched: DrillApp[] = [];
   const cleanup: Array<() => Promise<void>> = [];
 
   try {
-    const live = new Set<SuiteGraphApp>();
+    const live = new Set<DrillApp>();
     const settings = await c.library.ada("describe_settings", {});
     if (settings.isError) line(false, "Library: describe_settings, as Ada", settings.text || "refused");
     const products = ((settings.data as { suite?: unknown })?.suite ?? []) as Array<{ app: string; on: boolean; live: boolean; waiting_for: string | null }>;
@@ -201,22 +183,13 @@ export async function runSuiteDrill(c: DrillConfig, say: (line: DrillLine) => vo
     }
 
     /** Admin's mint call, as Library's client makes it: a token or a refusal per ask, or null for no answer. */
-    const mintFor = async (appUserId: string, app: SuiteGraphApp, op: SuiteReadOp) => {
+    const mintFor = async (appUserId: string, app: DrillApp, op: SuiteReadOp) => {
       if (!c.admin) return null;
       const request = buildSuiteMintRequest({ appUserId, asks: [{ app, op }] });
-      const body = JSON.stringify(request);
-      try {
-        const res = await doFetch(`${c.admin.origin.replace(/\/+$/, "")}${SUITE_READ_TOKEN_PATH}`, {
-          method: "POST",
-          headers: signSuiteMintRequest(body, c.admin.feedSecret, LIBRARY_APP_ID),
-          body,
-          redirect: "error",
-          signal: AbortSignal.timeout(timeout),
-        });
-        return readSuiteMintAnswer(res.ok ? await res.json() : null, request).get(suiteMintKey(app, op)) ?? null;
-      } catch {
-        return null;
-      }
+      const minted = await askPeer(readTokensMint, request, {
+        from: LIBRARY_APP_ID, to: "management", peer: { origin: c.admin.origin, secret: c.admin.feedSecret }, timeoutMs: timeout, fetchImpl: doFetch,
+      });
+      return readSuiteMintAnswer(minted.ok ? minted.data : null, request).get(suiteMintKey(app, op)) ?? null;
     };
     /** One may-see call to a product with one token: its status, and the records it answered (ref and title). */
     const read = async (s: Seeded, token: string) => {
@@ -267,7 +240,7 @@ export async function runSuiteDrill(c: DrillConfig, say: (line: DrillLine) => vo
       line(spaceId !== null, "Library: a space Bea reads", spaceId ? `${spaceId}, made by Ada, visible to the organisation` : `create_space refused: ${made.text}`);
     }
     // Each link's shown text is not the record's title, so a title in Bea's answer can only have come from the product.
-    const shown: Record<SuiteGraphApp, string> = { fennec: "the renewal", recall: "our call", corsac: "the paper" };
+    const shown: Record<DrillApp, string> = { fennec: "the renewal", recall: "our call", corsac: "the paper" };
     const linkOf = (s: Seeded) => `[[${suiteTarget({ app: s.app, type: s.type, id: s.id })}|${shown[s.app]}]]`;
     let pageId: string | null = null;
     if (spaceId && seeded.length) {
@@ -328,5 +301,4 @@ export async function runSuiteDrill(c: DrillConfig, say: (line: DrillLine) => vo
   return { ok, lines };
 }
 
-/** A run's word: the date and a few characters, so its leftovers are found and two runs never clash. */
 export const drillStamp = (now = new Date()) => `${now.toISOString().slice(0, 10).replaceAll("-", "")}${createHash("sha256").update(String(now.getTime()) + Math.random()).digest("hex").slice(0, 6)}`;

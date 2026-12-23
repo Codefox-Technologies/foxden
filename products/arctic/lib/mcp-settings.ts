@@ -20,20 +20,12 @@ import {
   ORG_BOT_IMAGE_MAX_BYTES,
   ORG_BOT_IMAGE_TYPES,
   ORG_BOT_NAME_MAX,
-  ORG_BYLINE_MAX,
-  ORG_BYLINE_NONE,
-  ORG_MARK_IMAGE_MAX_BYTES,
-  ORG_MARK_IMAGE_TYPES,
-  ORG_PRODUCT_NAME_MAX,
   getOrgBranding,
   orgBotIdentity,
   resolveOrgWorkspace,
   setOrgBranding,
   validateBotImage,
   validateBotName,
-  validateMarkImage,
-  validateOrgByline,
-  validateProductName,
 } from "./org-brand";
 import { setOrgDefaultSharing } from "./org-settings";
 import { recordActivity } from "./activity";
@@ -50,73 +42,34 @@ import type { McpAuthCtx } from "./mcp-suite-token";
 import type { McpToolResult, McpToolset } from "./mcp-server";
 import { adminRefusal, callerAccess, errorResult, jsonResult, readMyCalendar, sessionOf, type Handler } from "./mcp-kit";
 import { configuredProviders, isOrgCalendar } from "./calendar-provider";
-import { preferencesOf } from "./notifications";
+import { inbox, inboxConn } from "./notifications";
 import { integrationsView, organizationView, recapEmailRoute } from "./settings-handlers";
 import { installWideRefusal } from "./playground-limits";
 import { PLAYGROUND_INSTALL_REFUSAL, PLAYGROUND_NOTETAKER_REFUSAL, playgroundOn } from "./playground";
 
 /**
- * The configuration half of /api/mcp — read every setting this install has,
- * and write the ones the caller is allowed to write.
- *
- * The meeting tools next door (lib/mcp-tools.ts) let an agent answer questions
- * about what happened. These let it SET THE INSTANCE UP: name the workspace,
- * upload the logo and the notetaker's face, pick the transcription backend,
- * paste a provider key, decide who a new meeting is visible to, choose which
- * calendar meetings the bot joins. Standing a client's install up used to mean
- * eleven fields typed into six settings pages by whoever had the browser open.
- *
- * Three rules hold the surface together:
- *
- *  - **Nothing here re-implements a rule.** Every write goes through the same
- *    validator and the same setter the settings page POSTs to —
- *    `validateMarkImage` + `setOrgBranding`, `configField` + `setConfig`,
- *    `isVisibility` + `setOrgDefaultSharing`. A cap that moves in org-brand.ts
- *    moves here with it, and an MCP client cannot store a value the browser
- *    would have refused.
- *
- *  - **Admin is re-read, not remembered.** `McpAuthCtx.role` is read when the
- *    call is authenticated; every write below still resolves the caller's
- *    CURRENT membership first (`adminRefusal`), so the rule does not depend on
- *    how the context was built. The reads are unchanged: they
- *    tell you what you may set, which is only useful if it is current too.
- *
- *  - **Images go out as facts about an image, never as the image.** A logo is
- *    a data: URL of up to 256 KB and the bot tile up to 512 KB; handing those
- *    back from `get_settings` would spend a megabyte of a client's context on
- *    base64 nobody reads. `imageSummary` reports type, size and origin
- *    instead — enough to say "the logo is a 41 KB PNG", which is the question.
- *
- * Uploading works the way an agent can actually do it: a base64 string plus
- * its `*_mime_type`, or a whole `data:` URL when the caller already has one.
- * There is deliberately no "fetch this http URL" form — `validateRasterDataUrl`
- * exists precisely so the bytes are decided once, here, by an authenticated
- * admin, and nothing the app or the bot later renders is fetched from an
- * origin a tenant can re-point.
+ * Every write goes through the validator and setter the settings page uses, and reads the caller's current
+ * membership first (`adminRefusal`), never a remembered role. An image is only described (`imageSummary`):
+ * sending it back would fill the client's context. An upload is base64 or a `data:` URL, never an address to
+ * fetch, so nothing rendered later comes from an origin a tenant can change.
  */
 
 /**
- * base64 (+ its mime type) or a data: URL → the data: URL the validators take.
- *
- * Whitespace is stripped because a base64 blob that travelled through a tool
- * call is routinely line-wrapped, and `validateRasterDataUrl`'s charset is
- * strict. Anything else is passed through untouched so the validator — not
- * this function — produces the error message the caller reads.
+ * Whitespace is stripped because base64 in a tool call is often line-wrapped. Anything else passes through, so
+ * the validator writes the error.
  */
 function asDataUrl(value: unknown, mimeType: unknown): unknown {
   if (typeof value !== "string") return value;
   const compact = value.replace(/\s+/g, "");
-  if (!compact) return null; // "" means "back to the default", same as the form
+  if (!compact) return null; // "" means "back to the default".
   if (compact.startsWith("data:")) return compact;
   if (typeof mimeType !== "string" || !mimeType.trim()) return compact;
   return `data:${mimeType.trim().toLowerCase()};base64,${compact}`;
 }
 
 /**
- * A validator's sentence (written for the settings form, so it names the form's
- * field) re-labelled with the tool parameter the caller actually sent, plus the
- * fact an agent needs most: nothing was saved, so fixing the value and calling
- * again is safe.
+ * The validator's sentence names the form's field, so it is relabelled with the tool's parameter, and says
+ * that nothing was saved.
  */
 function invalid(param: string, error: string, how?: string): McpToolResult {
   return errorResult(`Invalid ${param}: ${error}.${how ? ` ${how}` : ""} Nothing was saved; fix it and call again.`);
@@ -128,7 +81,7 @@ interface ImageSummary {
   bytes?: number;
 }
 
-/** What an image IS, for a reader that must not be handed the image itself. */
+/** For a reader that must not be handed the image itself. */
 function imageSummary(dataUrl: string | null | undefined): ImageSummary {
   if (!dataUrl) return { set: false };
   const match = /^data:([^;]+);base64,(.*)$/s.exec(dataUrl);
@@ -151,23 +104,8 @@ const getSettingsTool: Handler = async (ctx) => {
 
   return jsonResult({
     you: { email: ctx.email, role: admin ? "admin" : "member" },
-    workspace: {
-      productName: workspace.productName,
-      byline: workspace.byline,
-      bylineMode: workspace.bylineMode,
-      logo: imageSummary(workspace.markImage),
-      custom: workspace.custom,
-      defaults: { productName: workspace.defaults.productName, byline: workspace.defaults.byline },
-      updatedAt: row?.updatedAt ?? null,
-      updatedBy: row?.updatedBy ?? null,
-      canEdit: admin,
-      limits: {
-        nameMax: ORG_PRODUCT_NAME_MAX,
-        bylineMax: ORG_BYLINE_MAX,
-        logoMaxBytes: ORG_MARK_IMAGE_MAX_BYTES,
-        logoTypes: ORG_MARK_IMAGE_TYPES,
-      },
-    },
+    // Admin's to set, so read-only here.
+    workspace: { productName: workspace.productName, byline: workspace.byline, logo: imageSummary(workspace.markImage) },
     notetaker: {
       botName: notetaker.botName,
       defaultBotName: notetaker.defaultBotName,
@@ -180,7 +118,6 @@ const getSettingsTool: Handler = async (ctx) => {
         pictureTypes: ORG_BOT_IMAGE_TYPES,
       },
     },
-    // Settings → Company, as its route reads it (name, Admin's hold on it, member count, defaults).
     organization: {
       ...(await organizationView(session)),
       sharingLevels: VISIBILITY_ORDER,
@@ -190,10 +127,8 @@ const getSettingsTool: Handler = async (ctx) => {
       connected: !!connection,
       provider: connection?.provider ?? null,
       autoJoinRule: connection?.autoJoinRule ?? "none",
-      // Null is a real answer-state: this user has never been asked who their
-      // imported meetings are visible to, which reads as "nobody but me".
+      // Null: this user has never been asked, which reads as "nobody but me".
       autoShareRule: connection?.autoShareRule ?? null,
-      // The rest of Settings → Calendar connection (GET /api/calendar).
       account: connection?.googleEmail ?? null,
       managed: connection ? isOrgCalendar(connection) : false,
       lastSyncedAt: connection?.lastSyncedAt ?? null,
@@ -202,17 +137,11 @@ const getSettingsTool: Handler = async (ctx) => {
       providersOffered: configuredProviders(),
       canEdit: true,
     } : { connected: null, error: calendar.error },
-    // Your recap email switches (Settings → Recap email), and your bell's topics (Settings → Notifications).
     recapEmail: await recapEmailRoute(session).then((r) => r.json()),
-    notifications: await preferencesOf(ctx.userId),
-    // Which integrations this install has wired (the app's own setup read, GET /api/config).
+    notifications: await inbox.preferences(inboxConn(), ctx.userId),
     integrations: await integrationsView(ctx.orgId),
-    // Install configuration is operator information — which model, which STT
-    // provider, which domains may sign in, and which keys are set. A member is
-    // told it exists and that they cannot see it, rather than being handed the
-    // shape of the install's credentials.
-    // On the playground (lib/playground.ts) only its operators: every user
-    // there is the admin of a workspace, none of them of the box.
+    // For admins only: a member is told it exists and that they cannot see it. On the playground only its
+    // operators, because every user there is the admin of a workspace.
     install: admin && !installWideRefusal(ctx)
       ? { canEdit: true, fields: configStatus() }
       : {
@@ -222,73 +151,13 @@ const getSettingsTool: Handler = async (ctx) => {
   });
 };
 
-/**
- * The org row may not exist yet: a single-tenant install resolves a default org
- * id without ever signing anyone in, and `organizations` is written at sign-in.
- * Same call the settings routes make, for the same reason.
- */
+/** A single-tenant install has a default org id but no row until somebody signs in. */
 async function ensureOrgRow(ctx: McpAuthCtx): Promise<void> {
-  // A playground workspace was made at sign-in, under a domain of its own; the
-  // email's domain would file a stray org for every gmail.com address.
+  // A playground workspace was made at sign-in; the email's domain would file a stray org.
   if (playgroundOn()) return;
   const domain = domainOf(ctx.email);
   if (domain) await ensureOrg(domain).catch(() => {});
 }
-
-const setWorkspaceBrandingTool: Handler = async (ctx, args) => {
-  if (playgroundOn()) return errorResult(`${PLAYGROUND_NOTETAKER_REFUSAL} Nothing was saved; retrying will not help.`);
-  const refusal = await adminRefusal(ctx, "change the workspace branding");
-  if (refusal) return errorResult(refusal);
-
-  const patch: { productName?: string | null; markImage?: string | null; byline?: string | null } = {};
-  let sets = false;
-
-  if (args.product_name !== undefined) {
-    const result = validateProductName(args.product_name);
-    if (!result.ok) return invalid("product_name", result.error);
-    patch.productName = result.value;
-    sets = true;
-  }
-  if (args.logo !== undefined) {
-    const result = validateMarkImage(asDataUrl(args.logo, args.logo_mime_type));
-    if (!result.ok) {
-      return invalid(
-        "logo",
-        result.error,
-        `Send base64 with logo_mime_type (${ORG_MARK_IMAGE_TYPES.join(", ")}) or a complete data: URL.`
-      );
-    }
-    patch.markImage = result.value;
-    sets = true;
-  }
-  if (args.byline !== undefined) {
-    const result = validateOrgByline(args.byline);
-    if (!result.ok) return invalid("byline", result.error);
-    patch.byline = result.value;
-    sets = true;
-  }
-  if (!sets) {
-    return errorResult(
-      "Nothing to set: send product_name, logo, byline, or any combination (null resets one). " +
-        "get_settings → workspace shows the current values and limits."
-    );
-  }
-
-  await ensureOrgRow(ctx);
-  const row = await setOrgBranding(ctx.orgId, patch, ctx.email);
-  await recordActivity({ orgId: ctx.orgId, actorId: ctx.userId, action: "brand.changed", subjectType: "organization", subjectId: ctx.orgId });
-  const workspace = resolveOrgWorkspace(row, brand());
-  return jsonResult({
-    saved: Object.keys(patch),
-    workspace: {
-      productName: workspace.productName,
-      byline: workspace.byline,
-      bylineMode: workspace.bylineMode,
-      logo: imageSummary(workspace.markImage),
-      custom: workspace.custom,
-    },
-  });
-};
 
 const setNotetakerTool: Handler = async (ctx, args) => {
   if (playgroundOn()) return errorResult(`${PLAYGROUND_NOTETAKER_REFUSAL} Nothing was saved; retrying will not help.`);
@@ -349,24 +218,14 @@ const setSharingDefaultTool: Handler = async (ctx, args) => {
   return jsonResult({ organization: saved });
 };
 
-/**
- * What each config group covers, in a description's words. Typed by
- * `ConfigGroup`, so a new group fails the build until it is described here.
- */
+/** Typed by `ConfigGroup`, so a new group fails the build until it has words here. */
 const CONFIG_GROUP_WORDS: Record<ConfigGroup, string> = {
   notetaker: "the bot's Google sign-in, video and recording notice",
   auth: "sign-in label, support address and external membership",
   agent: "name, chat",
 };
 
-/**
- * `set_install_config`'s description. It used to carry every key's help inline
- * — 21 keys, several thousand characters of every client's context on every
- * connect. The per-key help now travels where it is needed: the `key` enum
- * names every key (so it is still documented and accepted by construction from
- * CONFIG_FIELDS), and get_settings → install.fields carries each key's label,
- * help, options and current source.
- */
+/** The keys' help is in get_settings, not here: a description is sent to every client on every connect. */
 export function installConfigToolDescription(): string {
   const groups = [...new Set(CONFIG_FIELDS.map((f) => f.group))]
     .map((g) => `${g} (${CONFIG_GROUP_WORDS[g]})`)
@@ -385,9 +244,7 @@ const setInstallConfigTool: Handler = async (ctx, args) => {
   if (refusal) return errorResult(refusal);
 
   const key = typeof args.key === "string" ? args.key.trim() : "";
-  // Before the catalogue: a key the server alone decides (sign-in, mail) is
-  // not in it, and a client that still holds the older key list is told
-  // where the value is set instead of that the key is unknown.
+  // Before the catalogue: a key the server alone decides is not in it, and the caller is told where it is set.
   const locked = configLockIssue(key, process.env);
   if (locked) return errorResult(`${locked} Nothing was saved.`);
   const field = configField(key);
@@ -419,18 +276,12 @@ const setInstallConfigTool: Handler = async (ctx, args) => {
 };
 
 /**
- * The fleet, as its own tool — the second gap the note left open.
- *
- * It was excluded from `get_settings` because "a configuration read should not
- * block on it", and that reasoning survives: this probes every bot instance
- * over the network, so it belongs behind its own call that a caller makes when
- * they want to wait for it. Read-only, and the same `/health` probe dispatch
- * uses, so it reports exactly the state routing sees and takes no action.
+ * Not part of `get_settings`, because it probes every bot instance over the network. The same `/health` probe
+ * as dispatch.
  */
 const getFleetHealthTool: Handler = async (ctx) => {
   const refusal = (await adminRefusal(ctx, "read the notetaker fleet's status")) ?? installWideRefusal(ctx);
   if (refusal) return errorResult(refusal);
-  // Demo mode has no fleet to report — say so rather than probing nothing.
   if (activeProvider() === "simulated") {
     return jsonResult({ provider: "simulated", note: "This install runs simulated notetakers; there is no fleet to probe." });
   }
@@ -509,44 +360,6 @@ export const settingsToolset: McpToolset = [
       inputSchema: { type: "object", properties: {} },
     },
     handler: getSettingsTool,
-  },
-  {
-    def: {
-      name: "set_workspace_branding",
-      title: "Set workspace branding",
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
-      description:
-        "Set what this organization's own people see: the workspace name (in the sidebar, the " +
-        "browser tab and every share email), the logo, and the attribution line under the " +
-        "wordmark. Organization managers only. A field you leave out is untouched; null (or an " +
-        `empty string) puts it back to the install default; byline "${ORG_BYLINE_NONE}" hides ` +
-        "attribution entirely. " +
-        `Upload the logo as base64 with logo_mime_type (${ORG_MARK_IMAGE_TYPES.join(", ")}, under ` +
-        `${Math.round(ORG_MARK_IMAGE_MAX_BYTES / 1024)} KB decoded), or as a complete data: URL.`,
-      inputSchema: {
-        type: "object",
-        properties: {
-          product_name: {
-            type: ["string", "null"],
-            description: `Workspace name, ${ORG_PRODUCT_NAME_MAX} characters or fewer. Null resets to the install name.`,
-          },
-          logo: {
-            type: ["string", "null"],
-            description: "Logo as base64 image data, or a complete data: URL. Null removes it.",
-          },
-          logo_mime_type: {
-            type: "string",
-            enum: [...ORG_MARK_IMAGE_TYPES],
-            description: "Type of the base64 in `logo`. Not needed when `logo` is a data: URL.",
-          },
-          byline: {
-            type: ["string", "null"],
-            description: `Attribution line, ${ORG_BYLINE_MAX} characters or fewer. "${ORG_BYLINE_NONE}" hides it; null inherits the install's.`,
-          },
-        },
-      },
-    },
-    handler: setWorkspaceBrandingTool,
   },
   {
     def: {
@@ -639,9 +452,10 @@ export const settingsToolset: McpToolset = [
       description:
         "Check whether the notetaker service is up and how many meetings could start right now: every bot " +
         "instance with whether it is reachable and healthy, and the free slots and capacity " +
-        "across the fleet, plus `server`: about how many bots this server's CPU and memory can run at " +
-        "once, what limits it, and how that compares with the fleet's size (a suggestion; it changes " +
-        "nothing). Organization managers only. Kept out of get_settings because it probes " +
+        "across the fleet, plus `server`: about how many bots this server could run with nothing else busy, " +
+        "what limits it, how that compares with the fleet's size (a suggestion; it changes nothing), and " +
+        "`now`: the free memory and how many more meetings could start this minute. " +
+        "Organization managers only. Kept out of get_settings because it probes " +
         "the instances over the network: call it when you want to wait for that answer.",
       inputSchema: { type: "object", properties: {} },
     },

@@ -1,14 +1,7 @@
 /**
- * The keyed lookup of caller numbers (`02` PD-4, migration 0023): HMAC-SHA256
- * of each presented number under its tenant's HKDF key from APP_SECRET
- * (`lib/calls/number-key.ts`). SQL cannot compute it, so:
- *
- *   DATABASE_URL=… APP_SECRET=… npx tsx scripts/caller-number-keys.ts           # fill missing keys (the worker also does this at boot)
- *   DATABASE_URL=… APP_SECRET=<new> npx tsx scripts/caller-number-keys.ts --rekey   # after rotating APP_SECRET: every key again
- *
- * Run `--rekey` with the NEW secret, once Next and the worker run on it. Until
- * it has run, a number's earlier calls are not found under its new key —
- * caller history looks empty, it is never wrong.
+ * `npx tsx scripts/caller-number-keys.ts [--rekey]`, with DATABASE_URL and APP_SECRET. Run `--rekey` with the NEW
+ * secret, once Next and the worker run on it. Until it has run, a number's earlier calls are not found: caller
+ * history looks empty, never wrong.
  */
 import { parseArgs } from "node:util";
 import postgres from "postgres";

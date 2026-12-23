@@ -7,19 +7,15 @@ import { MAX_VERIFY_ATTEMPTS, verifyHostedName } from "@/modules/hosted-names/se
 import { auditRouteRefusal, NO_STORE, notConfigured, rateLimited, refuse } from "../../respond";
 
 /**
- * `POST /api/cli/hosted-names/<id>/verify` — no body (contract §4).
- *
- * The service fetches the challenge from the claimed IPv4 itself and, on a
- * match, writes the records and answers the release secret — once; only its
- * SHA-256 is kept. The segment is named `ref` because Next allows one slug
- * name per position, and DELETE beside it takes a label there.
+ * The service fetches the challenge from the claimed IPv4 itself and answers the release secret once; only its
+ * SHA-256 is kept. The segment is `ref` because Next allows one slug name per position, and DELETE beside it
+ * takes a label.
  */
 export const dynamic = "force-dynamic";
 
 /**
- * Per caller IP, on top of the five attempts each name carries. Every verify
- * is an outbound fetch to an address a stranger chose; thirty an hour covers
- * six names' worth of attempts from one machine.
+ * Per caller IP, on top of the five attempts each name carries: every verify is an outbound fetch to an
+ * address a stranger chose.
  */
 const limiter = rateLimiter({ limit: 30, windowMs: 60 * 60_000 });
 

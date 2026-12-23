@@ -1,0 +1,21 @@
+{
+  "id": "13-page-words-short",
+  "about": "A short page",
+  "kind": "page_words",
+  "text": "Spring open day at the Columbus showroom. Thursday 19 March, 10am to 4pm: demonstrations, trade prices on the day, coffee. Bays from 2.4 m to 4.8 m.",
+  "good": {
+    "pairs": [
+      {
+        "title": "Spring open day at the Columbus showroom",
+        "description": "Thursday 19 March, 10am to 4pm: demonstrations, trade prices on the day and coffee."
+      },
+      {
+        "title": "Open day: see the racking fitted",
+        "description": "Demonstrations and coffee at the Columbus showroom on Thursday 19 March."
+      }
+    ]
+  },
+  "expect": {
+    "must_keep": []
+  }
+}

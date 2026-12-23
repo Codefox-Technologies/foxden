@@ -1,4 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { randomUUID } from "node:crypto";
+import { sql } from "drizzle-orm";
 import { createSession, provisionUser } from "@/lib/auth/service";
 import { createDatabase, type Database } from "@/lib/db/client";
 import { prepareTestDatabase, resetTestDatabase, TEST_DATABASE_URL } from "./helpers/database";
@@ -95,11 +97,44 @@ describe("a revocation in Admin reaches the credentials Culpeo issued", () => {
     stubRevoked(user.id);
 
     const { requireGatewayActor } = await import("@/lib/http/auth");
-    const request = new Request(new URL("/api/mcp", BASE_URL), { headers: { authorization: `Bearer ${key}` } });
+    const request = new Request(new URL("/api/suite/tools", BASE_URL), { headers: { authorization: `Bearer ${key}` } });
     await expect(requireGatewayActor(request, db)).rejects.toMatchObject({
       code: "auth.access_revoked",
       status: 401,
     });
+  });
+
+  it("enforce refuses that operator in Slack too, linked or not, and tells them of nothing new", async () => {
+    process.env.ACCESS_ENFORCEMENT = "enforce";
+    const user = await operator();
+    const other = await provisionUser(db, { email: "kept@example.test", name: "Kept", password: "a-fixture-password", role: "admin" });
+    const inboxId = "00000000-0000-4000-8000-000000000001";
+    const [connectionId, contactId, conversationId] = [randomUUID(), randomUUID(), randomUUID()];
+    await db.execute(sql`insert into slack_connections (id, team_id, team_name, bot_user_id, bot_id, bot_token_box, signing_secret_box) values (${connectionId}, 'T0TEAM', 'Team', 'U0BOT', 'B0BOT', 'box', 'box')`);
+    await db.execute(sql`insert into contacts (id, name) values (${contactId}, 'Priya')`);
+    await db.execute(sql`insert into conversations (id, inbox_id, contact_id, subject, preview, handled_by) values (${conversationId}, ${inboxId}, ${contactId}, 'My order', 'My order', 'people')`);
+    const { resolveSlackAuthor } = await import("@/lib/slack/identity");
+    const backend = { userProfile: async (_token: string, id: string) => ({ kind: "ok", value: { teamId: "T0TEAM", email: id === "U1AAA" ? "staff@example.test" : "kept@example.test", isBot: false, deleted: false } }) };
+    const from = (slackUserId: string) => resolveSlackAuthor(db, backend as never, { connectionId, teamId: "T0TEAM", token: "t", slackUserId, inboxId, conversationId });
+    const granted = [user, other].map((who, i) => ({ kind: "granted", id: `grt_${i}`, cursor: "1".padStart(20, "0"), orgId: "org_codefox", identityId: `idn_${i + 1}`, app: "communications", externalUserId: who.id, role: "admin", grantedAt: "2026-10-01T10:00:00.000Z", expiresAt: null }));
+    const feed = (page: { entries: unknown[]; nextCursor: string }) => vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ servedAt: "2026-10-27T10:00:05.000Z", ...page }), { headers: { "content-type": "application/json" } }));
+    feed({ entries: granted, nextCursor: "1".padStart(20, "0") });
+    expect(await from("U1AAA")).toMatchObject({ outcome: "ok", linked: true });
+
+    vi.resetModules();
+    delete (globalThis as Record<string, unknown>).__codefoxAccess;
+    feed({ entries: [...granted, ...revokedPage(user.id).entries], nextCursor: CURSOR });
+    const { resolveSlackAuthor: again } = await import("@/lib/slack/identity");
+    const later = (slackUserId: string) => again(db, backend as never, { connectionId, teamId: "T0TEAM", token: "t", slackUserId, inboxId, conversationId });
+    expect(await later("U1AAA")).toMatchObject({ outcome: "refused", reason: "no_account" });
+    expect(await later("U1AAA")).toMatchObject({ outcome: "refused", reason: "no_account" });
+    expect(await db.execute(sql`select 1 from slack_user_links`)).toHaveLength(0);
+    expect(await later("U2BBB")).toMatchObject({ outcome: "ok" });
+
+    const { notify } = await import("@/lib/domain/notifications");
+    const { WAITING_KINDS } = await import("@/lib/domain/notification-words");
+    await notify(db, { kind: WAITING_KINDS[0]!, conversationId, actorName: "Priya", to: "everyone" });
+    expect((await db.execute(sql`select user_id::text as id from inbox_notices`)).map((r) => r.id)).toEqual([other.id]);
   });
 
   it("shadow lets the same revoked operator through — the default never locks anybody out", async () => {
@@ -110,7 +145,7 @@ describe("a revocation in Admin reaches the credentials Culpeo issued", () => {
 
     const { requireStaff, requireGatewayActor } = await import("@/lib/http/auth");
     expect((await requireStaff(withCookie(session.token), db)).id).toBe(user.id);
-    const request = new Request(new URL("/api/mcp", BASE_URL), { headers: { authorization: `Bearer ${key}` } });
+    const request = new Request(new URL("/api/suite/tools", BASE_URL), { headers: { authorization: `Bearer ${key}` } });
     expect((await requireGatewayActor(request, db)).id).toBe(user.id);
   });
 

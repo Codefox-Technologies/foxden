@@ -10,31 +10,16 @@ import { RecordError } from "./errors";
 import { FALLBACK_TOPIC } from "./vocabulary";
 
 /**
- * Decisions on a client's record: what a person decided that no fact settles, in their words,
- * with its reason, scope and where it was said.
- *
- * - **Only a person decides.** `decidedBy` is a member (their user id, name or
- *   sign-in address) or the name of someone outside the workspace; an agent
- *   identity (`users.kind = 'agent'`, provisioned by Codefox Admin, migration
- *   0088) is refused. An agent may record a decision on a person's behalf: it
- *   is then `recordedBy`.
- * - **A later decision replaces the earlier one** on the same topic, record
- *   and scope: the earlier is kept, with `superseded_by`. The record is the
- *   deal for a deal decision, the company for a company one, and the whole
- *   whole of `global` for a global one, which applies to every client. A topic
- *   whose role is cumulative (shipped: scope, terms, messaging, technical,
- *   other) keeps every decision standing, and `supersedes` names the ones a
- *   decision replaces on any topic.
- * - **A deal reads its company's and the global** decisions beside its own.
- * - **Current means `superseded_at` is unset.** A decision is no longer
- *   current once a later one replaced it (`superseded_by` names it) or its
- *   deal was deleted (the migration's trigger retires it with the deal).
- *   Both are kept and read with `includeSuperseded`.
+ * Only a person decides: an agent identity is refused as `decidedBy`, though it may record a decision on a
+ * person's behalf (`recordedBy`). A later decision replaces the earlier one on the same topic, record and
+ * scope; a topic with the `cumulative` role keeps every decision standing. A deal also reads its company's
+ * and the global ones. Current means `superseded_at` is unset: a replaced decision has `superseded_by`,
+ * and a deleted deal's are retired by the migration's trigger.
  */
 
 const isScope = (v: string): v is DecisionScope => (DECISION_SCOPES as readonly string[]).includes(v);
 
-/** The topics, as this instance offers them; refused off the list. Absent is `other`. */
+/** Refused off the list. Absent is `other`. */
 async function offeredTopics(db: DbOrTx, raw: readonly string[] | null | undefined): Promise<string[]> {
   const typed = (raw ?? []).map((t) => toSlug(String(t))).filter(Boolean);
   const topics = [...new Set(typed.length > 0 ? typed : [FALLBACK_TOPIC])];
@@ -49,7 +34,7 @@ async function offeredTopics(db: DbOrTx, raw: readonly string[] | null | undefin
   return topics;
 }
 
-/** Which of these topics stand together: those whose option has the `cumulative` role, archived or not. */
+/** Archived or not. */
 async function cumulativeTopics(db: DbOrTx, topics: readonly string[]): Promise<Set<string>> {
   if (topics.length === 0) return new Set();
   const rows = await db
@@ -60,9 +45,8 @@ async function cumulativeTopics(db: DbOrTx, topics: readonly string[]): Promise<
 }
 
 /**
- * Who decided, as a person: a member by id, sign-in address or name (linked),
- * else a name for someone outside the workspace (kept as given). An agent
- * identity, however it is named, is refused.
+ * A member by id, sign-in address or name (linked), else a name for someone outside the workspace, kept as
+ * given. An agent identity, however it is named, is refused.
  */
 async function decider(db: DbOrTx, raw: string): Promise<{ userId: string | null; name: string }> {
   const given = raw.trim();
@@ -86,7 +70,7 @@ async function decider(db: DbOrTx, raw: string): Promise<{ userId: string | null
     .where(or(sql`lower(${users.email}) = ${lowered}`, sql`lower(btrim(${users.name})) = ${lowered}`));
   if (matches.some((u) => u.kind === "agent")) throw agentRefusal(given);
   const people = matches.filter((u) => u.kind === "person");
-  // One member by that name or address is them; two with one name are nobody in particular.
+  // Two members with one name are nobody in particular.
   if (people.length === 1) return { userId: people[0]!.id, name: people[0]!.name };
   return { userId: null, name: given };
 }
@@ -94,7 +78,6 @@ async function decider(db: DbOrTx, raw: string): Promise<{ userId: string | null
 /** How far ahead of now a decision may be dated. */
 const FUTURE_SLACK_MS = 5 * 60 * 1000;
 
-/** The condition picking one record's current decisions of this scope. */
 function sameRecord(scope: DecisionScope, companyId: string, dealId: string | null): SQL {
   if (scope === "global") return eq(decisions.scope, "global");
   if (scope === "company") return and(eq(decisions.scope, "company"), eq(decisions.companyId, companyId))!;
@@ -111,7 +94,7 @@ interface RecordDecisionInput {
   reason?: string | null;
   decidedAt?: string | null;
   source?: string | null;
-  /** Decisions this one replaces whatever their topics, on the same record and scope. */
+  /** Whatever their topics, on the same record and scope. */
   supersedes?: readonly string[] | null;
 }
 
@@ -119,7 +102,7 @@ interface RecordDecisionResult {
   id: string;
   /** The decisions this one replaced, kept with superseded_by. */
   superseded: string[];
-  /** Set when a decision already recorded is later than this one on a topic: this one is history from the start. */
+  /** A decision already recorded is later than this one on the topic, so this one is history from the start. */
   supersededBy?: string;
   topics: string[];
   scope: DecisionScope;
@@ -127,7 +110,7 @@ interface RecordDecisionResult {
   decidedByUserId: string | null;
 }
 
-/** Record one decision, and replace what it replaces. In the caller's transaction. */
+/** In the caller's transaction. */
 export async function recordDecision(tx: DbOrTx, actor: Actor, input: RecordDecisionInput): Promise<RecordDecisionResult> {
   const text = input.decision?.trim();
   if (!text) throw new RecordError("Write the decision, in the words it was made in.");
@@ -164,8 +147,8 @@ export async function recordDecision(tx: DbOrTx, actor: Actor, input: RecordDeci
     if (decidedAt.getTime() > Date.now() + FUTURE_SLACK_MS) throw new RecordError("decidedAt is in the future: record a decision once it has been made.");
   }
 
-  // One record's decisions are replaced one writer at a time, so two decisions
-  // on one topic recorded at once cannot both stay current.
+  // One writer per record at a time, so two decisions on one topic recorded at once cannot both stay
+  // current.
   const recordKey = scope === "global" ? "global" : scope === "company" ? companyId! : dealId!;
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`decisions:${scope}:${recordKey}`}))`);
 
@@ -241,12 +224,9 @@ interface ListDecisionsInput {
 }
 
 /**
- * The decisions that apply to a record, newest first. A deal's are its own,
- * its company's and the global ones; a company's are everything recorded on
- * it (its deals' too) and the global ones; with neither and scope global, the
- * global ones alone. Replaced or retired ones only when asked. Paged: `total`
- * is every one that matches, so a long list is read to its end by raising
- * `offset` (the risk review: it stopped at 500, silently).
+ * A deal's are its own, its company's and the global ones; a company's are everything recorded on it (its
+ * deals' too) and the global ones; with neither and scope global, the global ones alone. `total` is every
+ * one that matches, so a caller can read on with `offset`.
  */
 export async function listDecisions(db: DbOrTx, input: ListDecisionsInput) {
   const companyId = input.companyId?.trim() || null;
@@ -310,11 +290,8 @@ export async function listDecisions(db: DbOrTx, input: ListDecisionsInput) {
 }
 
 /**
- * After a company merge, one record can hold two current decisions on a topic
- * that takes one at a time: the two companies' decisions are on one now. The
- * latest on each such topic stays and replaces the others, which are kept, as
- * `recordDecision` would have done had they been recorded that way (,
- * the risk review). Returns the ids replaced.
+ * After a company merge one record can hold two current decisions on a topic that takes one at a time. The
+ * latest stays and replaces the others, which are kept. Returns the ids replaced.
  */
 export async function settleDecisions(tx: DbOrTx, record: { scope: DecisionScope; companyId?: string | null; dealId?: string | null }): Promise<string[]> {
   if (record.scope === "company" && !record.companyId) return [];

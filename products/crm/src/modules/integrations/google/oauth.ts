@@ -12,21 +12,11 @@ import { GOOGLE_SIGN_IN_SCOPES, googleScopesFor } from "@codefox/shared/integrat
 import { deriveToken, safeEqual } from "@/common/crypto";
 import { env, features } from "@/config/env";
 
-/**
- * Google OAuth plumbing (fetch-based, no SDK — the token dance is two
- * POSTs). Pattern ported from arctic's lib/calendar.ts.
- */
-
 const TOKEN_ENDPOINT = GOOGLE_TOKEN_ENDPOINT;
 
 /**
- * Base scopes: identity + read-only Gmail and Calendar. People/Directory
- * scopes ride along so the photo import works from the same connection;
- * all read-only, consented once.
- *
- * Sign-in only asks for identity and nothing else. `profile` is what puts
- * `name` in the id_token, and a first sign-in names the new account with it
- * (failing that, after its address).
+ * Read-only, consented once. Sign-in only asks for identity and nothing else. `profile` puts `name` in the
+ * id_token, which names a new account.
  */
 function googleScopes(): string[] {
   if (features.googleSignInOnly()) return [...GOOGLE_SIGN_IN_SCOPES];
@@ -38,22 +28,14 @@ function redirectUri(): string {
 }
 
 /**
- * Both flows share one redirect URI, so the state has to say which one it is:
- *
- *   connect: an already-signed-in user grants Gmail/Calendar. Subject is
- *             their user id, and the callback finishes only for that
- *             user's own session.
- *   login:   nobody is signed in yet. Subject is a random nonce that makes
- *             the state unguessable and, held in the starting browser's
- *             cookie too, binds it to that browser; identity comes from the
- *             id_token Google returns, never from the state.
- *
- * Keeping login's subject opaque matters: if the state carried a user id, a
- * forged state would name the account to sign in as.
+ * Both flows share one redirect URI, so the state says which it is. connect: the subject is the signed-in
+ * user's id, and the callback finishes only for that user's own session. login: the subject is a random
+ * nonce, also held in the starting browser's cookie; the identity comes from the id_token, never from the
+ * state, or a forged state could name the account to sign in as.
  */
 type OAuthFlow = "connect" | "login";
 
-/** Signed `{flow}.{subject}.{ts}.{sig}` so the callback can trust the flow. */
+/** Signed `{flow}.{subject}.{ts}.{sig}`, so the callback can trust the flow. */
 export function signState(flow: OAuthFlow, subject: string): string {
   const ts = Date.now().toString(36);
   const sig = deriveToken(`${flow}.${subject}.${ts}`, "google-oauth-state");
@@ -79,15 +61,9 @@ export function verifyState(state: string | null, maxAgeMs = 15 * 60_000): OAuth
 }
 
 /**
- * `prompt` differs by flow. Connect forces the consent screen so Google is
- * guaranteed to return a refresh token. Login uses select_account, which is
- * silent for a returning user — asking for full consent on every sign-in
- * would defeat the point. Google then only returns a refresh token on the
- * very first authorization, which is why the login callback treats storing
- * the connection as best-effort rather than a precondition for signing in.
- *
- * Sign-in only wants no refresh token at all, so it asks for online access:
- * there is nothing for a stored grant to read.
+ * Connect forces the consent screen, so Google returns a refresh token. Login uses select_account, and
+ * Google then returns one only on the very first authorization, so the login callback must not require it.
+ * Sign-in only asks for online access: no grant is stored.
  */
 export function authorizeUrl(opts: { flow: OAuthFlow; subject: string }): string {
   return relayAuthorizeUrl(env(), "fennec.google", buildAuthorizeUrl({
@@ -111,9 +87,7 @@ export interface TokenResponse {
   scope?: string;
 }
 
-// Google's token endpoint answers in well under a second; without a deadline a
-// hung socket sits on undici's 300s default, blocking a sign-in request or (for
-// the refresh path) a worker slot for five minutes. 15s is generous for it.
+// Without a deadline a hung socket sits on undici's 300s default, blocking a sign-in or a worker slot.
 const TOKEN_TIMEOUT_MS = 15_000;
 
 function client(): OAuthClient {
@@ -127,7 +101,6 @@ function client(): OAuthClient {
   };
 }
 
-/** The shared token set in the snake_case shape this product's callers read. */
 function asResponse(t: TokenSet): TokenResponse {
   return {
     access_token: t.accessToken,
@@ -153,20 +126,17 @@ export interface IdTokenClaims {
   /** Workspace hosted domain. Absent for consumer (@gmail.com) accounts. */
   hd: string | null;
   name: string | null;
-  /** Google's stable per-account identifier. Used only to report the
-   *  identity link to Codefox Auth's access feed (`modules/access/link.ts`) —
-   *  nothing in this app keys a lookup on it. */
+  /**
+   * Google's stable id for the account. Only reported to Codefox Auth's access feed
+   * (`modules/access/link.ts`); nothing here looks anyone up by it.
+   */
   sub: string | null;
 }
 
 /**
- * Decode the id_token payload.
- *
- * The signature is deliberately not checked: this token came back on our own
- * server-to-server POST to Google's token endpoint over TLS, authenticated
- * with our client secret. Google documents that case as exempt — there is no
- * untrusted hop for an attacker to substitute a token on. (An id_token
- * arriving from a *browser*, e.g. One Tap, would have to be verified.)
+ * The signature is deliberately not checked: this token came back on our own server-to-server POST to
+ * Google's token endpoint, over TLS and with our client secret. One arriving from a browser would have to
+ * be verified.
  */
 export function claimsFromIdToken(idToken: string | undefined): IdTokenClaims | null {
   if (!idToken) return null;
@@ -184,7 +154,7 @@ export function claimsFromIdToken(idToken: string | undefined): IdTokenClaims | 
     if (!email) return null;
     return {
       email,
-      // Google has historically serialized this as both a bool and a string.
+      // Google has sent this as both a boolean and a string.
       emailVerified: claims.email_verified === true || claims.email_verified === "true",
       hd: claims.hd?.trim().toLowerCase() ?? null,
       name: claims.name?.trim() || null,
@@ -195,7 +165,6 @@ export function claimsFromIdToken(idToken: string | undefined): IdTokenClaims | 
   }
 }
 
-/** Back-compat shim for the connect flow, which only needs the address. */
 export function emailFromIdToken(idToken: string | undefined): string | null {
   return claimsFromIdToken(idToken)?.email ?? null;
 }

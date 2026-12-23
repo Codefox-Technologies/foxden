@@ -1,6 +1,7 @@
 import { relayRedirectUri } from "@codefox/shared/integrations/relay.ts";
 import { z } from "zod/v3";
 import { configuredTimeZone, resolveTimeZone } from "@/common/time-zone";
+import { switchedOffModuleNames } from "@/common/switched-off-modules";
 import {
   FALLBACK_PHONE_REGION,
   configuredPhoneRegion,
@@ -21,8 +22,9 @@ import {
   firstOwnerShape,
   googleOAuthConfigured,
   googleOAuthShape,
+  growthFennecShape,
+  sechuraFennecShape,
   libraryFennecShape,
-  mcpAllowedHosts,
   mcpAuditShape,
   peopleManagedByShape,
   resendShape,
@@ -31,6 +33,7 @@ import {
   withSuiteOrigins,
 } from "@codefox/shared/env";
 import { applyRetiredKeys } from "@codefox/shared/env/retired";
+import { originFor } from "@codefox/shared/apps/registry.ts";
 import { playgroundIssues } from "./playground";
 import { describeAiState, resolveAiMode, type AiMode, type AiUse } from "@codefox/shared/ai/mode.ts";
 import { NON_PROVISIONABLE_DOMAINS } from "@codefox/shared/tenancy";
@@ -56,8 +59,8 @@ import { microsoftConnectConfig } from "@codefox/shared/integrations/config";
  * Dorian's ask, from the 9 September standup: a modular CRM configured at setup
  * through the CLI wizard, env vars or a config file — "fine with switchable
  * pieces, but no super bloated CRM like most on the market". A self-hoster who
- * does not do outbound sequences, does not run a partner programme and has no
- * product catalogue should not be shown three sections they will never open.
+ * does not run a partner programme and has no product catalogue should not be
+ * shown two sections they will never open.
  *
  * What this deliberately is NOT: a plugin loader, an extension-aware migration
  * runner, or a per-instance module flag living in the database. The Acme
@@ -79,29 +82,11 @@ import { microsoftConnectConfig } from "@codefox/shared/integrations/config";
  * file.
  */
 export const OPTIONAL_MODULES = [
-  /** `/acquisition` — the LinkedIn public-job prospecting engine and its campaigns. */
-  "acquisition",
   /** `/partners`, `/partner-leads` and the partner portal — the referral programme. */
   "partners",
-  /** `/sequences` — multi-step outbound email. */
-  "sequences",
   /** `/settings/catalogue` — products, price lists and bundles. Quotes keep
    *  working with free-typed lines; what goes is the managed catalogue. */
   "catalogue",
-  /** `/deals/win-back` — the dormant-deal working queue. */
-  "winBack",
-  /** The Claude predictive layer (deal health, forecasts, narratives): the
-   *  five AI panels on `/dashboard`, the predictions behind them and the
-   *  nightly narrative. The costly one, and the one a self-hoster with no LLM
-   *  gateway has least use for — which is why the dashboard itself is CORE and
-   *  this gates the panels rather than the route. It is the only optional
-   *  module that refuses no path. */
-  "insights",
-  /** The CRM Copilot: the assistant panel on every page and `/api/copilot`.
-   *  It reads and writes only through the MCP tools, as the person using it,
-   *  and answers only where the LLM gateway is configured. Admins can also
-   *  switch it off at runtime (the `copilot` setting). */
-  "copilot",
   /** Documents and decisions on a client's record: the Profile, Documents and
    *  Decisions cards on company and deal pages, their upload and download
    *  routes (`/api/client-documents`) and their MCP tools. On by
@@ -112,9 +97,15 @@ export const OPTIONAL_MODULES = [
 export type OptionalModule = (typeof OPTIONAL_MODULES)[number];
 
 /**
+ * Modules Fennec had earlier. An install's DISABLED_MODULES (or its stored setting) may still name one:
+ * it is read as nothing, never refused. `copilot` was Fennec's own assistant panel: the suite's assistant, in the
+ * command palette, took its place.
+ */
+export const RETIRED_MODULES: readonly string[] = ["acquisition", "winBack", "insights", "copilot", "sequences"];
+
+/**
  * The AI services Fennec uses, all through Codefox Admin's gateway: chat
- * (insights, predictions and call signals on the `fast` tier, the copilot and
- * the paper subject on `best`) and call speech-to-text.
+ * (call signals on the `fast` tier, the paper subject on `best`) and call speech-to-text.
  */
 export const AI_CHAT = { service: "chat" } as const satisfies AiUse;
 export const AI_TRANSCRIBE = { service: "transcribe" } as const satisfies AiUse;
@@ -245,6 +236,9 @@ const envSchema = z.object({
   // `features.googleSignInOnly`. A closed list, so a "yes" is a startup error
   // rather than a box that quietly goes on reading mail.
   GOOGLE_SIGNIN_ONLY: z.enum(["true", "false"]).default("false"),
+  // Whose reading of people's calendars the timelines take: Fennec's own, or Arctic's (`integrations/arctic/calendars.ts`).
+  // "compare" keeps Fennec's own and logs how far the two agree.
+  ARCTIC_CALENDARS: z.enum(["off", "compare", "on"]).default("off"),
   ...googleOAuthShape,
   // Workspace domains allowed to sign in — the shared shape, so every product
   // in the suite is configured identically. A Google account outside these
@@ -290,7 +284,9 @@ const envSchema = z.object({
   // The IANA timezone the business day runs on (else the instance's own, UTC until an admin picks one). See
   // businessTimeZone() below for why this is stored-data configuration rather
   // than a display preference, and why it is read off process.env.
-  // Optional modules this instance switches OFF, comma- or space-separated.
+  // Optional modules this instance switches OFF, comma- or space-separated:
+  // since #3023 only the value a box starts with, standing until a manager saves
+  // the `disabled_modules` setting on Settings, Workspace (the stored row wins).
   // Blank (the default) means everything is on, so an existing deployment is
   // unaffected. An unrecognised name is a startup error rather than a silent
   // no-op — a typo in this list would otherwise look exactly like a module that
@@ -301,7 +297,7 @@ const envSchema = z.object({
     .refine(
       (raw) => {
         if (!raw) return true;
-        const known = new Set<string>(OPTIONAL_MODULES);
+        const known = new Set<string>([...OPTIONAL_MODULES, ...RETIRED_MODULES]);
         return raw
           .split(/[,\s]+/)
           .map((m) => m.trim())
@@ -368,16 +364,9 @@ const envSchema = z.object({
     .enum(Object.keys(PHONE_REGIONS) as [PhoneRegionCode, ...PhoneRegionCode[]])
     .optional(),
 
-  // MCP over HTTP (`npm run mcp:http`), the codefox gateway's backend. Auth is
-  // the gateway's suite token (CODEFOX_AUTH_ISSUER), so there is no MCP secret
-  // to configure here. The server listens on 3100 (`src/mcp/http.ts`).
-  // MCP_ALLOWED_HOSTS (comma-separated) turns on DNS-rebinding protection; unset,
-  // production infers it from the host of APP_ORIGIN and development leaves it
-  // off. An explicit value wins.
-  MCP_ALLOWED_HOSTS: z.string().min(1).optional(),
+  // The tool endpoint (`POST /api/suite/tools`) is the foxden gateway's backend. Auth is the gateway's suite
+  // token (CODEFOX_AUTH_ISSUER), so there is no secret to configure here.
 
-  // Optional: dedicated acquisition worker HMAC secret
-  ACQUISITION_WORKER_SECRET: z.string().min(32).optional(),
   // Off by default: enable per-call transcript signal extraction (one Haiku call
   // per connected, transcribed call). Requires AI: Codefox Admin's gateway (`features.llm()`).
   CALL_SIGNAL_EXTRACTION: z.enum(["true", "false"]).default("false"),
@@ -431,8 +420,8 @@ const envSchema = z.object({
 
   /**
    * Fleet-wide MCP audit rail. When `ADMIN_ORIGIN` is set the outbox worker
-   * flushes MCP call events to admin's `/api/mcp/events` and polls admin's
-   * directive stream at `/api/mcp/directives`. Reuses `CODEFOX_AUTH_FEED_SECRET`
+   * flushes MCP call events to admin and polls admin's
+   * directive stream. Reuses `CODEFOX_AUTH_FEED_SECRET`
    * (the same per-app secret the access feed already signs with) — the trust
    * relationship is the same counterparty. Unset ⇒ the producer worker is idle
    * and the request path never asks admin anything, matching how every other
@@ -462,10 +451,10 @@ const envSchema = z.object({
   ...bugIntakeShape,
 
   /**
-   * Cape Calls (stage 9): Cape posts every call here (`/api/webhooks/cape`),
-   * asks who is on a number (`/api/integrations/cape/lookup`), and serves the
+   * Cape Calls (stage 9): Cape tells Fennec of every call,
+   * asks who is on a number, and serves the
    * recording when someone presses play. One secret per pair, shared with Cape;
-   * unset ⇒ the webhook and the lookup answer 503 and no contact shows "Call
+   * unset ⇒ Fennec refuses Cape and no contact shows "Call
    * with Cape". `CAPE_ORIGIN` usually resolves from `CODEFOX_APEX`
    * (calls.<apex>); it is the pin every recording fetch is checked against.
    */
@@ -484,8 +473,7 @@ const envSchema = z.object({
   CAPE_DIAL: z.enum(["1", "on", "true", "false"]).optional(),
 
   /**
-   * Library (phase 2): with the
-   * workspace's client documents set to Library (`client_documents_in`),
+   * Library (phase 2): connected, client documents live there, and
    * Fennec tells Library about its companies, so each client has its client
    * space, moves its documents in, and serves each version's file back to
    * Library alone (`/api/files/<versionId>`). One secret per pair, shared
@@ -497,13 +485,32 @@ const envSchema = z.object({
   LIBRARY_ORIGIN: z.string().url().optional(),
 
   /**
-   * Culpeo (FNC-550): Culpeo asks who a visitor is, by the email they gave
-   * (`/api/integrations/culpeo/lookup`), and opens an inbound lead from a
-   * conversation (`/api/integrations/culpeo/lead`). One secret per pair,
-   * shared with Culpeo; Fennec only answers, so it needs no Culpeo origin.
-   * Unset, both answer 503.
+   * Culpeo (FNC-550): Culpeo asks who a visitor is, by the email they gave,
+   * and opens an inbound lead from a conversation. One secret per pair,
+   * shared with Culpeo. Unset, Fennec refuses Culpeo. With the secret and Culpeo's
+   * origin (`COMMUNICATIONS_ORIGIN`, else the apex's), a contact's and a
+   * company's page also read their support conversations from Culpeo (the
+   * Support card).
    */
   ...culpeoFennecShape,
+
+  /**
+   * Growth (the marketing app) mirrors Fennec's contacts, writes
+   * an unsubscribe back, puts sent and clicked on a person's timeline and
+   * reads the deals. One secret per pair, shared with
+   * Growth; Fennec only answers, so it needs no Growth origin. Unset,
+   * Fennec refuses it.
+   */
+  ...growthFennecShape,
+  /**
+   * Sechura (the work boards): a manager there links a client account to one
+   * of Fennec's companies, and a company or deal page here
+   * reads that client's open work from Sechura. One secret per pair, shared
+   * with Sechura. Unset, Fennec refuses Sechura and no page draws the Work
+   * card; the card also needs `SECHURA_ORIGIN`, which no apex fills, and a
+   * sign-in that proves each person's address (`workOf`).
+   */
+  ...sechuraFennecShape,
 
   /**
    * The suite's PDF renderer (packages/renderer): the compose file's own
@@ -622,8 +629,6 @@ export function resolveEnv(source: Record<string, string | undefined>): Env {
     ...e,
     GOOGLE_PROVIDER: inferGoogleProvider(e),
     MICROSOFT_PROVIDER: inferMicrosoftProvider(e),
-    MCP_ALLOWED_HOSTS:
-      e.MCP_ALLOWED_HOSTS ?? mcpAllowedHosts(e.APP_ORIGIN, e.NODE_ENV)?.join(","),
   };
 }
 
@@ -735,7 +740,7 @@ export function businessClockChosen(): { timeZone: boolean; phoneRegion: boolean
  * The IANA timezone this instance's business day runs on.
  *
  * It decides `tasks.due_at`, the SLA deadline `completeTask` grades against,
- * `sequence_enrollments.next_run_at`, and the calendar day every nightly job
+ * and the calendar day every nightly job
  * buckets by — all of them stored. Two hours out means a reply that arrived at
  * 17:00 local is written down as a breach.
  *
@@ -844,10 +849,9 @@ export function parseBusinessHours(raw: string | undefined): BusinessHours | nul
  * ring (outside them each waits for the next opening; every other pop-up rings
  * when it happens), when the morning task digest goes out (an hour before the
  * start), the deadline a missed call or a prepared paper is due by,
- * the first-response SLA `completeTask` grades against, and when a sequence
- * step may send. Like the zone, that is stored data: the answers are written
- * to `tasks.due_at`, `job_outbox.run_at` and
- * `sequence_enrollments.next_run_at`, so a change moves what is created
+ * and the first-response SLA `completeTask` grades against. Like the zone, that
+ * is stored data: the answers are written to `tasks.due_at` and
+ * `job_outbox.run_at`, so a change moves what is created
  * afterwards and nothing already written.
  *
  * Read off `process.env` like `businessTimeZone()` above, for the same reason:
@@ -880,7 +884,7 @@ export function parseHolidays(raw: string | undefined): string[] | null {
  *
  * A holiday is closed exactly like a Saturday (`isClosed` in
  * `business-days.ts`): no first-response SLA, close-of-business or
- * N-business-day due date lands on one, no sequence step sends, and the
+ * N-business-day due date lands on one, and the
  * working-hours pop-ups wait for the next opening. Dates do not recur, so the
  * list is rolled forward each year, and like the hours a change moves what is
  * computed afterwards and nothing already stored.
@@ -891,7 +895,7 @@ export function parseHolidays(raw: string | undefined): string[] | null {
 export function businessHolidays(): string[] {
   return parseHolidays(calendarValue("BUSINESS_HOLIDAYS")) ?? [];
 }
-export { PHONE_REGIONS, type PhoneRegion, type PhoneRegionCode } from "@/common/phone-regions";
+export { PHONE_REGIONS, type PhoneRegion } from "@/common/phone-regions";
 
 /**
  * Normalized, lowercased Workspace domains allowed to sign in with Google — the
@@ -1041,9 +1045,11 @@ export function microsoftApplicationMail():
 }
 
 /**
- * The optional modules this instance has switched off.
+ * The optional modules this instance has switched off: the workspace's stored
+ * `disabled_modules` row as the last settings read found it, else the box's
+ * `DISABLED_MODULES` while no row is stored (`common/switched-off-modules.ts`).
  *
- * Read off `process.env` rather than through `env()`, for the same reason as
+ * The variable is read off `process.env` rather than through `env()`, for the same reason as
  * `phoneRegion` and `businessTimeZone` above: `env()` validates the whole
  * schema, so asking which modules are on would throw in any context without a
  * `DATABASE_URL` — including `modules/settings/registry.ts`, whose unit tests
@@ -1052,14 +1058,12 @@ export function microsoftApplicationMail():
  * module silently staying on.
  *
  * Names that are not optional modules are dropped rather than returned, so a
- * caller can trust the type. `src/proxy.ts` keeps its own copy of this parse
- * deliberately — it runs before the app and imports nothing from `config/`.
+ * caller can trust the type. `src/proxy.ts` reads the same remembered value
+ * through `common/switched-off-modules.ts`: it runs before the app and imports
+ * nothing from `config/`.
  */
 export function disabledModuleNames(): OptionalModule[] {
-  const named = (process.env.DISABLED_MODULES ?? "")
-    .split(/[,\s]+/)
-    .map((m) => m.trim())
-    .filter(Boolean);
+  const named = switchedOffModuleNames();
   return OPTIONAL_MODULES.filter((m) => named.includes(m));
 }
 
@@ -1072,8 +1076,9 @@ export const features = {
    *  only shows the roster (`PEOPLE_MANAGED_BY=admin`). */
   peopleFromAdmin: () => peopleManagedBy() === "admin",
   /**
-   * Is this optional module switched on? Everything is on unless
-   * `DISABLED_MODULES` names it — see OPTIONAL_MODULES above.
+   * Is this optional module switched on? Everything is on unless the
+   * workspace's `disabled_modules` setting names it, or, while that is not
+   * stored, the box's `DISABLED_MODULES` (#3023). See OPTIONAL_MODULES above.
    *
    * Honoured in five places, and it has to be all five: the sidebar and the
    * settings tabs (so it is not offered), the module's routes (so typing the
@@ -1081,17 +1086,10 @@ export const features = {
    * registration (so an agent's tool list describes the instance it is talking
    * to), and the module's own background work (so switching it off stops what
    * it was doing rather than only hiding where you watched it).
-   *
-   * That last one was the gap: `sequence.tick` kept advancing enrolments and
-   * sending mail to a client's customers every ten minutes after the module was
-   * switched off, with `/sequences` 404ing so there was nowhere left to stop
-   * them. Where the guard goes matters — at the service the job calls, not at
-   * the worker's enqueue, so the tick already queued across a restart is caught
-   * too.
    */
   module: (name: OptionalModule): boolean => !disabledModuleNames().includes(name),
   /** The modules that are on, so a caller does not keep its own copy of the
-   *  list — the same shape as `enabledAcquisitionSources` below. */
+   *  list. */
   enabledModules: (): OptionalModule[] =>
     OPTIONAL_MODULES.filter((m) => !disabledModuleNames().includes(m)),
 
@@ -1146,6 +1144,14 @@ export const features = {
   libraryPair: () => Boolean(env().LIBRARY_FENNEC_SECRET && env().LIBRARY_ORIGIN),
   /** Culpeo paired (its lookup and "Add as a lead"): the pair secret alone. */
   culpeoLink: () => Boolean(env().CULPEO_FENNEC_SECRET),
+  /** Culpeo's conversations read out (the Support card): the secret AND Culpeo's origin. */
+  culpeoSupport: () => Boolean(env().CULPEO_FENNEC_SECRET && originFor("communications", process.env)),
+  /** Growth paired (its contacts read, its unsubscribes and its timeline events): the pair secret alone. */
+  growthLink: () => Boolean(env().GROWTH_FENNEC_SECRET),
+  /** Sechura paired (its company search and its read of one company): the pair secret alone. */
+  sechuraLink: () => Boolean(env().SECHURA_FENNEC_SECRET),
+  /** Sechura's work read out (the Work card): the secret AND Sechura's origin, which no apex fills. */
+  sechuraWork: () => Boolean(env().SECHURA_FENNEC_SECRET && originFor("sechura", process.env)),
   /** A quote's Download PDF: the box runs the suite renderer and names it. */
   quotePdf: () => Boolean(env().FENNEC_RENDERER_URL),
   cloudtalkWebhook: () => Boolean(env().CLOUDTALK_WEBHOOK_TOKEN),
@@ -1230,6 +1236,13 @@ export const features = {
   microsoft: () =>
     env().MICROSOFT_PROVIDER === "mock" ||
     (env().MICROSOFT_PROVIDER === "microsoft" && microsoftMailConfig() !== null),
+  /**
+   * Whether a person may connect a Microsoft mailbox. The callback admits only a directory `ENTRA_ALLOWED_TENANTS`
+   * names, so with none named it would refuse everybody after they had consented: nothing offers it then. Mailboxes
+   * connected earlier go on being read (`microsoft()`).
+   */
+  microsoftConnect: () =>
+    features.microsoft() && (env().MICROSOFT_PROVIDER === "mock" || (microsoftMailConfig()?.allowedTenants.length ?? 0) > 0),
   /** Some mailbox and calendar provider is on: Google, Microsoft 365, or both. */
   mailSync: () => features.google() || features.microsoft(),
   /**
@@ -1248,32 +1261,4 @@ export const features = {
     env().MICROSOFT_PROVIDER === "mock" ||
     (env().MICROSOFT_PROVIDER === "microsoft" && microsoftMailConfig() !== null),
   engagementRollup: () => features.googleEngagement() || features.microsoftEngagement(),
-  acquisitionWorker: () => Boolean(env().ACQUISITION_WORKER_SECRET),
-  /** Fixed at what production runs. */
-  acquisitionAdapter: (sourceType: string) => {
-    const values: Record<string, boolean> = {
-      linkedin_jobs: true,
-      crm_engagement: true,
-    };
-    return values[sourceType] ?? false;
-  },
-  /** Exactly the source types `acquisitionAdapter` knows about, so a caller can
-   *  resolve "which of these are on" without keeping its own copy of the list. */
-  enabledAcquisitionSources: (): string[] =>
-    ACQUISITION_SOURCE_TYPES.filter((s) => features.acquisitionAdapter(s)),
 };
-
-/**
- * The acquisition source types that run, beside the flags they key.
- *
- * The campaign form had its own copy and hardcoded `disabled = key ===
- * "launch_feed"`, which disagreed with these flags in both directions: turning
- * one ON did nothing in the form, and turning one OFF left the form offering a
- * source the save action then refused. The list cannot live in the form —
- * that module is `"use client"`, and every export of a client module is a client
- * reference a Server Component cannot read.
- */
-export const ACQUISITION_SOURCE_TYPES = [
-  "linkedin_jobs",
-  "crm_engagement",
-] as const;

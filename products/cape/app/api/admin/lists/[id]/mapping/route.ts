@@ -4,11 +4,6 @@ import { mapList, mappingPut } from "@/lib/lists/admin";
 
 export const dynamic = "force-dynamic";
 
-/**
- * `PUT /api/admin/lists/[id]/mapping` (plan 03 P6): `MappingPut` — once, while the list is `mapping`; it is then
- * `queued` for the worker. Access-logged with the kind of call, its basis and whether customers are recorded.
- *   200 { list } · 400 { code: "invalid_request", issues } · 404 · 409 { code: "not_mapping" | "own_b2b_unavailable" | "no_line" }
- */
 export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const user = await requireRole(req, "admin", true);
   if (user instanceof Response) return user;

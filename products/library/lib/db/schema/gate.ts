@@ -1,11 +1,6 @@
 import { boolean, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
-/**
- * The gate (design §11.4, 0025_gate): a room's ordered steps, what people did at the
- * built-in ones (acceptances, verifications, answers, approvals), and the states and events of a source
- * outside Library. Mirrors 0025's columns (lib/db/schema.int.test.ts holds the two together); its
- * constraints live there only.
- */
+/** Mirrors 0025's columns; the constraints live in the SQL. */
 
 /** Whom a step opens the room for once it is done: every invitee, or only the person who did it. */
 export type OpensFor = "everyone" | "each_person";

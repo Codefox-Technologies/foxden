@@ -8,11 +8,8 @@ import { AttachNotApplied } from "../not-applied";
 import { listTwilioNumbers, pointTwilioNumber, targetOf, type CapeWebhooks } from "./numbers";
 
 /**
- * The outage message on a Twilio install: the two TwiML Bins of `lib/driver/twilio/fallback-bin.ts`,
- * made by the admin in Twilio's console from Settings → Provider (Twilio has no public API that creates a Bin), and
- * the second Bin's URL saved here (`instance_settings.twilio_fallback_url`, 0101) and set as the voice fallback of
- * every number pointed at Cape. The Bins stay at Twilio, outside this server's failure domain: Cape only names one.
- * A number attached later gets it through the same `pointTwilioNumber` (the attach route reads it here).
+ * Twilio has no public API that creates a TwiML Bin, so the admin makes both in its console. They stay at Twilio,
+ * outside this server's failure domain: Cape only names one.
  */
 type Client = ReturnType<typeof twilio>;
 
@@ -22,8 +19,8 @@ export async function readTwilioFallback(): Promise<string | null> {
 }
 
 /**
- * What is wrong with the pasted pair, or null. Both must be TwiML Bin URLs, and Bin 2 is not Bin 1 pasted twice: with
- * the hangup Bin as the fallback, every caller during an outage would hear nothing and be hung up on.
+ * Bin 2 must not be Bin 1 pasted twice: with the hangup Bin as the fallback, every caller during an outage would hear
+ * nothing and be hung up on.
  */
 export function fallbackUrlProblem(url: string, hangupBinUrl?: string): { code: "fallback_bin_url_invalid" | "fallback_bin_is_hangup_bin"; field: "url" | "hangupBinUrl" } | null {
   if (hangupBinUrl !== undefined && !FALLBACK_BIN_URL.test(hangupBinUrl)) return { code: "fallback_bin_url_invalid", field: "hangupBinUrl" };
@@ -49,14 +46,12 @@ export type FallbackApplied =
   | { e164: string; status: "not_applied"; readsBack: string };
 
 /**
- * Give each of Cape's numbers (`ours`, its `numbers` rows on Twilio) the saved Bin as its voice fallback, through the
- * attach path: one update per number that needs it, read back. A number not on the account or not pointed at Cape is
- * left alone and said so (attaching it gives it the Bin); a read-back that does not match is said per number. A
- * refused key or Twilio not answering throws, for `twilioRefusal`.
+ * A number not on the account or not pointed at Cape is left alone and said so. A refused key or Twilio not answering
+ * throws, for `twilioRefusal`.
  */
 export async function applyTwilioFallback(client: Client, want: CapeWebhooks & { fallbackUrl: string }, ours: string[]): Promise<FallbackApplied[]> {
   const listed = await listTwilioNumbers(client);
-  // ponytail: one request pair per number, all at once; an install with hundreds of numbers would want a bounded pool.
+  // All at once: an install with hundreds of numbers would want a bounded pool.
   return Promise.all(ours.map(async (e164): Promise<FallbackApplied> => {
     const number = listed.find(n => n.e164 === e164);
     if (!number || targetOf(number, want).kind !== "cape") return { e164, status: "not_pointed_here" };

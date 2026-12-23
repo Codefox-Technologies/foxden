@@ -1,21 +1,9 @@
 #!/usr/bin/env node
 /**
- * Operator CLI: set a user's Arctic role. The bootstrap escape hatch.
- *
- * Why this exists: `getSessionCtx` reads role as `u.role || (ADMIN_EMAILS
- * fallback)` — an explicit row beats the env, deliberately (an in-product
- * decision outranks configuration). The trap is bootstrapping: a person who
- * signs in BEFORE being added to ADMIN_EMAILS gets a row with an explicit
- * `member`, and from then on no env change can promote them. The in-product
- * fix (Settings → People) needs an existing admin — which a fresh self-host
- * may simply not have. This script is the sanctioned way out: committed,
- * reviewed, versioned, and refusing the one edit that bricks an install.
- *
- * Usage (inside the app container, which has DATABASE_URL):
- *   docker compose exec app node scripts/set-role.mjs <email> <admin|member>
- *
- * The role is read from the database per request, but the session JWT caches
- * it from sign-in — the person signs out and back in to see the change.
+ * Sets a user's role when no admin can. A person who signed in before being added to ADMIN_EMAILS has a row
+ * that says `member`, and an explicit row beats the environment.
+ * docker compose exec app node scripts/set-role.mjs <email> <admin|member>
+ * The session keeps the role from sign-in, so the person signs out and back in.
  */
 import postgres from "postgres";
 
@@ -45,10 +33,8 @@ try {
   } else if (user.role === role) {
     console.log(`${user.email} is already ${role}: nothing to do.`);
   } else {
-    // The last-admin invariant, same rule the Settings → People UI enforces: an
-    // install with zero admins cannot manage itself, and this script must not be
-    // the tool that creates one. Checked and written in one transaction, so a
-    // concurrent demotion in the UI cannot slip between the two.
+    // Never leave an install with no admin. Checked and written in one transaction, so a demotion in the UI cannot
+    // slip between the two.
     const refused = await sql.begin(async (tx) => {
       if (role === "member" && user.role === "admin") {
         await tx`lock table users in share row exclusive mode`;

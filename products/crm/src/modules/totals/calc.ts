@@ -1,18 +1,12 @@
 /**
- * Totals under a list's columns (Corwin, after Twenty's "Calculate"):
- * what each column's footer can work out, which of those suit its kind of
- * value, the address that keeps the choice (`calc`, so a saved view keeps it,
- * as it keeps `sort` and `group`), and the same sums worked out over rows the
- * page already holds (Opportunities, whose filters run in the page).
- *
- * Pure and client-safe: the footer menu reads it in the browser, the service
- * and the MCP tool on the server.
+ * Pure and client-safe: the footer menu reads it in the browser, the service and the MCP tool on the
+ * server.
  */
 
 export const CALCS = ["count", "empty", "notEmpty", "percentEmpty", "sum", "average", "min", "max", "earliest", "latest"] as const;
 export type Calc = (typeof CALCS)[number];
 
-/** What a column holds: money is an amount beside its currency, never added across two. */
+/** Money is an amount beside its currency, never added across two. */
 export type TotalKind = "text" | "number" | "date" | "money";
 
 export const CALC_LABELS: Record<Calc, string> = {
@@ -30,19 +24,20 @@ export const CALC_LABELS: Record<Calc, string> = {
 
 const BASE: readonly Calc[] = ["count", "empty", "notEmpty", "percentEmpty"];
 
-/** The calculations a column of `kind` offers, in the footer menu's order. */
 export function calcsFor(kind: TotalKind): readonly Calc[] {
   if (kind === "number" || kind === "money") return [...BASE, "sum", "average", "min", "max"];
   if (kind === "date") return [...BASE, "earliest", "latest"];
   return BASE;
 }
 
-/** The address param that holds every column's choice. */
 export const CALC_PARAM = "calc";
 
 const KEY = /^[A-Za-z0-9_.]{1,80}$/;
 
-/** `calc=location:empty,cf.budget:sum` as `{ location: "empty", "cf.budget": "sum" }`. Anything unreadable is dropped. */
+/**
+ * `calc=location:empty,cf.budget:sum` as `{ location: "empty", "cf.budget": "sum" }`. Anything unreadable
+ * is dropped.
+ */
 export function parseCalcParam(raw: string | string[] | undefined | null): Record<string, Calc> {
   const text = Array.isArray(raw) ? raw[0] : raw;
   const out: Record<string, Calc> = {};
@@ -62,9 +57,8 @@ export function serializeCalcs(calcs: Record<string, Calc>): string {
 }
 
 /**
- * One column's answer. `value` is text so nothing is lost on the way: a count,
- * a percentage to one place, a decimal, an ISO date or instant. Money answers
- * in `currencies` instead, one line per currency in minor units.
+ * `value` is text so nothing is lost on the way. Money answers in `currencies` instead, one line per
+ * currency in minor units.
  */
 export interface TotalResult {
   column: string;
@@ -78,9 +72,8 @@ type MoneyValue = { centimes: string; currency: string };
 const isEmpty = (v: unknown) => v === null || v === undefined || (typeof v === "string" && v.trim() === "");
 
 /**
- * The same answer as the SQL in `service.ts`, over values already in hand:
- * a number column's values as numbers or numeric text, a date column's as ISO
- * text, a money column's as `MoneyValue`.
+ * Must give the same answer as the SQL in `service.ts`. Number values come as numbers or numeric text,
+ * dates as ISO text, money as `MoneyValue`.
  */
 export function aggregate(kind: TotalKind, calc: Calc, values: readonly unknown[]): Pick<TotalResult, "value" | "currencies"> {
   const held = values.filter((v) => !isEmpty(v));
@@ -139,8 +132,7 @@ function divideRounded(a: bigint, b: bigint): bigint {
   return 2n * (r < 0n ? -r : r) >= b ? q + (a < 0n ? -1n : 1n) : q;
 }
 
-/** What an opportunity's totals read: the table's row as the page serialises it. */
-export interface DealTotalsRow {
+interface DealTotalsRow {
   companyName: string | null;
   stageName: string;
   valueCentimes: string | null;
@@ -150,7 +142,6 @@ export interface DealTotalsRow {
   lastActivityAt: string | null;
 }
 
-/** The Opportunities table's columns, by its sort keys. */
 export const DEAL_TOTAL_COLUMNS: Record<string, { kind: TotalKind; get: (row: DealTotalsRow) => unknown }> = {
   company: { kind: "text", get: (r) => r.companyName },
   stage: { kind: "text", get: (r) => r.stageName },
@@ -161,9 +152,8 @@ export const DEAL_TOTAL_COLUMNS: Record<string, { kind: TotalKind; get: (row: De
 };
 
 /**
- * The Opportunities totals over every row the page holds (its filters run in
- * the page, so the set is already whole), and over the same rows for the MCP
- * tool. A choice a column does not offer is left out.
+ * The page's filters run in the page, so `rows` is already the whole set. A choice a column does not offer
+ * is left out.
  */
 export function dealTotals(rows: readonly DealTotalsRow[], calcs: Record<string, Calc>): TotalResult[] {
   return Object.entries(calcs).flatMap(([column, calc]) => {

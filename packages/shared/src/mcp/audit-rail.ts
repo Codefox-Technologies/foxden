@@ -1,7 +1,6 @@
 /**
- * Producer half of the MCP audit rail for Postgres + Drizzle products: outbox, directive cursor, fold, refusal read.
- * Tables stay in each product and must stay identical.
- * Inert when `config()` is null: the rail must never become a hard dependency of the MCP handler.
+ * The producer half of the MCP audit rail. Tables stay in each product and must stay identical. Inert when
+ * `config()` is null: the rail must never become a hard dependency of the MCP handler.
  */
 
 import { randomBytes } from "node:crypto";
@@ -169,8 +168,8 @@ export function createMcpAuditRail<TDb>(options: McpAuditRailOptions<TDb>): McpA
     },
 
     /**
-     * Fold one directive; idempotent (upsert/delete on a unique key). Unknown targets are not errors.
-     * `key.disable` never stamps `api_keys`: the MCP key is also the REST credential.
+     * Fold one directive; idempotent. Unknown targets are not errors. `key.disable` never stamps `api_keys`: the MCP
+     * key is also the REST credential.
      */
     async applyDirective(directive, dbx) {
       const target = (dbx ?? options.db) as AnyDb;
@@ -280,6 +279,8 @@ export function createMcpAuditRail<TDb>(options: McpAuditRailOptions<TDb>): McpA
                 sql`${tables.callOut.payload} ->> 'tool' = ${input.tool}`,
                 sql`${tables.callOut.payload} ->> 'identityRef' = ${input.identityRef}`,
                 sql`${tables.callOut.payload} ->> 'status' <> 'refused'`,
+                // A query that did not run, because another record type in it was refused.
+                sql`${tables.callOut.payload} ->> 'errorCode' IS DISTINCT FROM 'not_run'`,
               ),
             )
         )[0] as { n: number } | undefined;
@@ -356,10 +357,8 @@ export interface McpDispatchHooksOptions<Ctx> {
 }
 
 /**
- * The rail wired into `handleMcpMessage`'s hooks (`./server.ts`). None of the
- * three may fail the request path: the dispatcher swallows a throwing
- * maintenance or audit hook, and the rail's own functions are inert when the
- * console is not wired.
+ * The rail as `runToolCall`'s hooks (`./server.ts`). None may fail the request path: the dispatcher swallows a
+ * throwing hook, and all are inert when the console is not wired.
  */
 export function createMcpDispatchHooks<Ctx, TDb>(
   rail: McpAuditRail<TDb>,
@@ -373,14 +372,13 @@ export function createMcpDispatchHooks<Ctx, TDb>(
       return decision.refuse ? decision.code : null;
     },
     audit: (event) => {
-      // Fire-and-forget: the outbox insert is not on the answer's critical
-      // path, and a failed insert loses one audit row rather than one answer.
-      void rail
+      // Fire-and-forget: a failed insert loses one audit row, not one answer. A query is waited for: a script runs many
+      // in a row, and a daily cap counts these rows.
+      const recorded = rail
         .enqueueMcpCallOut({
           v: MCP_EVENT_VERSION,
           app: rail.app,
-          // Per-app unique. Random is collision-free at any conceivable
-          // throughput, and the receiver dedups on (app, requestId) anyway.
+          // Per-app unique: the receiver dedups on (app, requestId).
           requestId: `${requestIdPrefix}_${randomBytes(12).toString("hex")}`,
           ...refs(event.ctx),
           tool: event.tool,
@@ -391,9 +389,68 @@ export function createMcpDispatchHooks<Ctx, TDb>(
           startedAt: event.startedAt.toISOString(),
           finishedAt: event.finishedAt.toISOString(),
         })
-        .catch((e: unknown) => {
-          console.warn("[mcp-audit] enqueue failed:", e);
-        });
+        .then(
+          () => {},
+          (e: unknown) => console.warn("[mcp-audit] enqueue failed:", e),
+        );
+      return event.tool.startsWith("query.") ? recorded : undefined;
     },
   };
+}
+
+/** The tables under the names `db/chassis-schema.ts` gives them. */
+export interface McpAuditSchema {
+  mcpCallOut: McpAuditTables["callOut"];
+  mcpDirectiveCursor: McpAuditTables["directiveCursor"];
+  mcpDisabledKeys: McpAuditTables["disabledKeys"];
+  mcpDisabledIdentities: McpAuditTables["disabledIdentities"];
+  mcpDisabledTools: McpAuditTables["disabledTools"];
+  mcpToolCallLimits: McpAuditTables["toolCallLimits"];
+}
+
+export interface ProductAuditRailOptions<TDb, Ctx> extends McpDispatchHooksOptions<Ctx> {
+  app: AppId;
+  /** The product's database, asked for on first use, so that importing the binding opens no pool. */
+  db: () => TDb;
+  schema: McpAuditSchema;
+  /** The product's environment, read per call: the rail is inert until both halves of the Admin link are set. */
+  env: () => { CODEFOX_AUTH_ORIGIN?: string | undefined; CODEFOX_AUTH_FEED_SECRET?: string | undefined };
+  newOutboxId: () => string;
+}
+
+export interface ProductAuditRail<TDb, Ctx> {
+  rail(): McpAuditRail<TDb>;
+  /** What the product's tool endpoint passes to the dispatcher. */
+  hooks(): McpDispatchHooks<Ctx>;
+}
+
+/**
+ * For a product on the chassis tables; each is made once, on first use. The product states its app id, database,
+ * tables, id generator, request id prefix, and which key and person a call ran as.
+ */
+export function productAuditRail<TDb, Ctx>(options: ProductAuditRailOptions<TDb, Ctx>): ProductAuditRail<TDb, Ctx> {
+  const { app, schema, env, newOutboxId, requestIdPrefix, refs } = options;
+  let made: McpAuditRail<TDb> | undefined;
+  let hooks: McpDispatchHooks<Ctx> | undefined;
+  const rail = () =>
+    (made ??= createMcpAuditRail<TDb>({
+      app,
+      db: options.db(),
+      tables: {
+        callOut: schema.mcpCallOut,
+        directiveCursor: schema.mcpDirectiveCursor,
+        disabledKeys: schema.mcpDisabledKeys,
+        disabledIdentities: schema.mcpDisabledIdentities,
+        disabledTools: schema.mcpDisabledTools,
+        toolCallLimits: schema.mcpToolCallLimits,
+      },
+      config: () => {
+        const e = env();
+        return e.CODEFOX_AUTH_ORIGIN && e.CODEFOX_AUTH_FEED_SECRET
+          ? { origin: e.CODEFOX_AUTH_ORIGIN, secret: e.CODEFOX_AUTH_FEED_SECRET }
+          : null;
+      },
+      newOutboxId,
+    }));
+  return { rail, hooks: () => (hooks ??= createMcpDispatchHooks(rail(), { requestIdPrefix, refs })) };
 }

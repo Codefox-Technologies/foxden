@@ -11,12 +11,8 @@ import { emptyInputSchema } from "@/lib/http/schemas";
 export const dynamic = "force-dynamic";
 
 /**
- * Where the browser goes once this session is gone. A Codefox session (one carrying Admin's `sid`) goes on to
- * Admin's end-session (amendment S3, as the product kit signs out), which signs this browser out of every product
- * and returns it to `/login?signed_out=all`; without that, Admin's own session signs the person straight back in at
- * the next visit. Anything else, or any session while Admin is not answering (asked fresh, so a sign-out is never
- * sent to an Admin that went down a moment ago), lands on `/login?signed_out=1`. Never a bare `/login`: with Codefox
- * on, that page goes straight to Admin.
+ * A Codefox session goes on to Admin's end-session, or Admin's own session would sign the person straight back in.
+ * Never a bare `/login`: with Codefox on, that page goes straight to Admin.
  */
 async function afterSignOut(sid: string | null): Promise<string> {
   const base = config().BASE_URL;

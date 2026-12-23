@@ -4,7 +4,7 @@ import { newId } from "@/common/ids";
 import type { DbOrTx } from "@/db/client";
 import { contacts, discoveryMeetings, leads, pipelineMilestones, tasks, type DiscoveryMeeting } from "@/db/schema";
 import { recordActivity, writeAudit } from "@/modules/activities/service";
-import { CALENDAR_SYNC_SOURCES, sqlList } from "@/modules/activities/sources";
+import { PLANNED_MEETING_SOURCES, sqlList } from "@/modules/activities/sources";
 import { ARCTIC_SOURCE, CALENDAR_SOURCE, meetingWhen } from "@/modules/leads/calendar-status";
 import {
   advanceLeadStatus,
@@ -40,30 +40,22 @@ import { stageLabel } from "@/modules/leads/stage-labels";
 import { stageSql } from "@/modules/leads/stage-sql";
 
 /**
- * The Meetings box (Bastian's PRD of 5 October, section 4, Part B): every
- * discovery meeting a lead has had, what happened at it, and the next step
- * after a miss. A meeting row is never lost when the calendar moves or deletes
- * the invite; the activity rows stay the timeline.
- *
- * `recordDiscoveryBooking` is the one way a new discovery meeting is written,
- * whether a person adds it, the calendar syncs it, Arctic records it or a
- * backfill seeds it.
- * Meeting rows are written for test records too; the numbers leave them out
- * when they read.
+ * The Meetings box: every discovery meeting a lead has had, what happened at it, and the next step after a
+ * miss. A meeting row is never lost when the calendar moves or deletes the invite.
+ * `recordDiscoveryBooking` is the one way a new meeting is written. Test records get rows too; the numbers
+ * leave them out when they read.
  */
 
-/** A refusal written for whoever set the outcome; the form and the agent read it as it is. */
+/** Read as it is by whoever set the outcome, on the form and through the agent tool. */
 export class MeetingError extends Error {}
 
-/** A refusal that names the record, in this instance's word for a lead (as `leadRefusal`). */
 async function meetingRefusal(tx: DbOrTx, text: string): Promise<MeetingError> {
   return new MeetingError(renameLead(text, (await getSettings(tx)).leadNoun));
 }
 
 /**
- * Lock a meeting for a change, its lead first: the order `recordDiscoveryBooking`
- * takes them in, so a calendar sync and a person's Save on the same meeting
- * cannot deadlock.
+ * Its lead first: the order `recordDiscoveryBooking` locks in, so a calendar sync and a person's Save on
+ * one meeting cannot deadlock.
  */
 async function lockMeeting(tx: DbOrTx, meetingId: string): Promise<DiscoveryMeeting> {
   const [ref] = await tx
@@ -78,7 +70,7 @@ async function lockMeeting(tx: DbOrTx, meetingId: string): Promise<DiscoveryMeet
   return meeting;
 }
 
-/** Times are real times: the day a meeting was agreed is not in the future, nor after it starts. */
+/** The day a meeting was agreed is not in the future, nor after it starts. */
 function checkAgreed(scheduledAt: Date, bookedAt: Date, now: Date): void {
   if (Number.isNaN(bookedAt.getTime())) throw new MeetingError("Give the date the meeting was agreed.");
   if (bookedAt.getTime() > now.getTime()) throw new MeetingError("The date it was agreed can't be in the future.");
@@ -86,10 +78,8 @@ function checkAgreed(scheduledAt: Date, bookedAt: Date, now: Date): void {
 }
 
 /**
- * The sat moment the Meetings Sat report and the partner portal read is the
- * earliest sat the log proves: a lead clicked into Discovery sat was stamped
- * with the click, and its meeting marked Sat, or Arctic's recording, says when
- * it really was. `stamp` false only moves a stamp already there.
+ * The sat moment the Meetings Sat report and the partner portal read is the earliest one the log proves,
+ * not the click that moved the stage. `stamp` false only moves a stamp already there.
  */
 async function redateSat(tx: DbOrTx, leadId: string, stamp: boolean): Promise<void> {
   await tx.execute(sql`
@@ -102,11 +92,9 @@ async function redateSat(tx: DbOrTx, leadId: string, stamp: boolean): Promise<vo
       AND (${stamp ? sql`l.discovery_completed_at IS NULL OR ` : sql``}s.at < l.discovery_completed_at)`);
 }
 
-/** A meeting as the box and `list_lead_meetings` show it. */
 export type LeadMeeting = DiscoveryMeeting & {
   /** Upcoming once its time has passed reads Not recorded. */
   shownOutcome: MeetingOutcome;
-  /** The next step offered first if this meeting is recorded as a miss. */
   nextStepDefault: NextStep;
   /** A miss recorded on it would be the lead's second. */
   secondMiss: boolean;
@@ -118,31 +106,19 @@ const OUTCOME_WORDS: Record<SettableOutcome, string> = {
   rescheduled: "Rescheduled",
   cancelled: "Cancelled",
 };
-/** "rebook, nurture or drop_out". */
 const either = (steps: readonly string[]) => `${steps.slice(0, -1).join(", ")} or ${steps.at(-1)}`;
 const NEXT_STEP_WORDS: Record<NextStep, string> = { rebook: "Rebook", nurture: "Nurture", drop_out: "Drop out" };
 
 /**
- * Write a new discovery meeting for a lead (outcome Upcoming) and the
- * discovery_booked milestone it proves, dated when the meeting was agreed.
- * Booking it closes any open "Rebook the meeting" task of the lead's.
- *
- * Given a Google event id, it finds that invite's row for this lead on the
- * invite's day first (or the lead's row with no invite on that day, which
- * takes it), so a second sync of the same invite never makes a second row.
- * Moved to another time on the same day, the row only changes its time; moved
- * to another day, the new date is a new meeting (or the one already in the box
- * for that day), and the old one, still to come, is suggested Rescheduled and
- * points at it. Moved back to the day it left, the suggestion is taken back
- * with the meetings the moves booked. A reschedule a person recorded in the
- * box is followed: the invite left on the old day makes nothing, and dragged
- * to the new day it joins the new meeting. A miss a person recorded keeps its
- * time: the invite at another time that day is a new meeting, the rebook. One
- * invite with two people from one company makes one row per lead.
- *
- * A new meeting brings a lead in Nurture back to Discovery booked (Bastian's
- * PRD, section 4), however it was booked: by hand, from the calendar,
- * or as the new date of a reschedule.
+ * Writes a discovery meeting (outcome Upcoming) and its discovery_booked milestone, dated when it was
+ * agreed, and closes the lead's open "Rebook the meeting" task.
+ * - With a Google event id it takes the invite's own row on that day, or the lead's row with no invite, so
+ * a second sync never makes a second row.
+ * - Another time on the same day changes the row's time; another day is a new meeting, and the old one is
+ * suggested Rescheduled and points at it. Moved back, both are undone.
+ * - A reschedule a person recorded is followed, and a miss a person recorded keeps its time.
+ * - One row per lead, even on one invite. A lead in Nurture comes back to Discovery booked, however the
+ * meeting was booked.
  */
 export async function recordDiscoveryBooking(
   tx: DbOrTx,
@@ -154,14 +130,12 @@ export async function recordDiscoveryBooking(
     googleEventId?: string | null;
     actorUserId: string | null;
     /**
-     * A meeting known only from its having happened (Arctic's recording, or a
-     * person saying when it was: `recordDiscoveryHappened`): when it was agreed
-     * is not known, and its sat row fills in the booking (rule 3), so it logs none.
+     * Known only from its having happened: when it was agreed is not known, and its sat row fills in the
+     * booking, so it logs none.
      */
     fromRecording?: boolean;
-    /** What made a booking that has no person behind it (Arctic's recording); an invite is the calendar's. */
     source?: string;
-    /** Replaying history (the milestone log's build): the booking's cycle as it stood then. */
+    /** Replaying history: the booking's cycle as it stood then. */
     asOf?: Date;
     /** Replaying history: the lead's owner when the meeting was agreed. */
     ownerId?: string | null;
@@ -214,21 +188,17 @@ export async function recordDiscoveryBooking(
     const isOpen = (m: (typeof rows)[number]) =>
       !m.decidedAt && (m.outcome === "upcoming" || m.outcome === "not_recorded");
     const invite = rows.filter((m) => m.googleEventId === input.googleEventId);
-    // The meeting the invite stands for: its newest row (the end of the moves
-    // it made), or the new date a person rescheduled that row to in the box.
+    // The meeting the invite stands for: its newest row, or the new date a person rescheduled that row to in
+    // the box.
     const last = invite.find((m) => !invite.some((o) => o.id === m.rescheduledToId));
     const current =
       (last?.outcome === "rescheduled" && rows.find((m) => m.id === last.rescheduledToId && !m.googleEventId)) || last;
-    // A miss a person recorded is not the invite at another time that day: the
-    // invite is then the rebook, held the same day.
+    // A miss a person recorded is not the invite at another time that day: the invite is then the rebook.
     const missedEarlier = (m: (typeof rows)[number]) =>
       !!m.decidedAt && isMiss(m.outcome) && m.scheduledAt.getTime() !== input.scheduledAt.getTime();
-    // The invite's row, in this order: (a) one of its own on its day, whatever
-    // its outcome, so an invite still on a day a person rescheduled away from
-    // makes nothing; (b) one of this lead's with no invite on that day, which
-    // takes it: the new date a person rescheduled to, a meeting added by hand,
-    // or one from Arctic's recording before the sync saw the invite. A meeting
-    // rescheduled away from that day is not it. (c) Else a new meeting.
+    // In this order: (a) the invite's own row on its day, whatever its outcome, so one left on a day a person
+    // rescheduled away from makes nothing; (b) this lead's row with no invite that day (a person's new date,
+    // one added by hand, or Arctic's), never one rescheduled away from that day; (c) a new meeting.
     const free = rows.filter(
       (m) =>
         !m.googleEventId &&
@@ -242,14 +212,12 @@ export async function recordDiscoveryBooking(
     if (existing) {
       const open = isOpen(existing);
       const retimed = open && existing.scheduledAt.getTime() !== input.scheduledAt.getTime();
-      // The invite is live and not declined (only the calendar passes one),
-      // so a Cancelled its decline suggested is taken back: they accepted again.
+      // The invite is live and not declined, so a Cancelled its decline suggested is taken back.
       const unCancelled = open && existing.suggestedOutcome === "cancelled";
-      // Moved back to the day it left: the Rescheduled the move suggested is taken back.
+      // Moved back to the day it left: the suggested Rescheduled is taken back.
       const movedBack = open && existing === own && existing.suggestedOutcome === "rescheduled";
-      // Another time on the same day is a time change, not a reschedule (PRD
-      // section 4). A meeting already decided keeps the time it was decided
-      // at, and one the sweep marked Not recorded waits for its new time.
+      // A meeting already decided keeps the time it was decided at; one the sweep marked Not recorded waits for
+      // its new time.
       if (retimed || unCancelled || movedBack || existing.googleEventId !== input.googleEventId) {
         await tx
           .update(discoveryMeetings)
@@ -263,10 +231,8 @@ export async function recordDiscoveryBooking(
           })
           .where(eq(discoveryMeetings.id, existing.id));
       }
-      // The meetings the moves booked never happened: each goes as one removed
-      // by hand does (`removeLeadMeeting`), its booked row voided. Only one the
-      // calendar booked for that move, still undecided, with no reschedule a
-      // person recorded pointing at it: a meeting added by hand stays.
+      // The meetings the moves booked never happened: each goes as one removed by hand does. Only one the
+      // calendar booked for that move, undecided, with no reschedule a person recorded pointing at it.
       for (let from = movedBack ? existing : undefined; from?.rescheduledToId; ) {
         const to = rows.find((m) => m.id === from!.rescheduledToId && m.googleEventId === input.googleEventId && isOpen(m));
         if (!to || rows.some((m) => m.rescheduledToId === to.id && m.outcome === "rescheduled")) break;
@@ -293,8 +259,8 @@ export async function recordDiscoveryBooking(
         });
         from = to.suggestedOutcome === "rescheduled" ? to : undefined;
       }
-      // Dragged onto a meeting already in the box: the one it left, still to
-      // come and undecided, is suggested Rescheduled to it.
+      // Dragged onto a meeting already in the box: the one it left, still to come and undecided, is suggested
+      // Rescheduled to it.
       const left = !own && current && current.id !== existing.id ? current : null;
       if (left && isOpen(left) && left.scheduledAt.getTime() > now.getTime()) {
         await tx
@@ -304,13 +270,12 @@ export async function recordDiscoveryBooking(
       }
       return { id: existing.id, created: false };
     }
-    // Another day is a new meeting. Moved before it happened, the old one is
-    // a reschedule: Fennec suggests Rescheduled on it, pointing at the new.
+    // Another day is a new meeting: Rescheduled is suggested on the old one, pointing at the new.
     seen = invite.length > 0;
     if (current && isOpen(current) && current.scheduledAt.getTime() > now.getTime()) movedFrom = current.id;
   }
-  // An invite moved to a new day was agreed when the sync saw the move, not
-  // when the invite was first made. Replaying history (`asOf`) knows when.
+  // An invite moved to a new day was agreed when the sync saw the move, not when it was first made.
+  // Replaying history knows when.
   const bookedAt =
     seen && !input.asOf ? new Date(Math.min(now.getTime(), input.scheduledAt.getTime())) : input.bookedAt;
 
@@ -343,11 +308,10 @@ export async function recordDiscoveryBooking(
       ownerId: input.ownerId,
     });
   }
-  // After the booking row, which counts the company as come back (`cycleFor`
-  // reads the lead still in Nurture). Only the calendar passes an invite, and
-  // its move is the calendar's, not the rep's whose calendar it is.
+  // After the booking row, because `cycleFor` reads the lead still in Nurture. An invite's move is the
+  // calendar's, not the rep's whose calendar it is.
   const source = input.source ?? (input.googleEventId ? CALENDAR_SOURCE : undefined);
-  // Replaying history (`asOf`) moves no lead: its status is today's, not then's.
+  // Replaying history moves no lead: its status is today's, not then's.
   if (lead.status === STAGE_KEY.parked && !input.asOf) {
     await returnFromNurture(
       tx,
@@ -360,8 +324,7 @@ export async function recordDiscoveryBooking(
       now,
     );
   }
-  // "Booking the new meeting closes the task": a miss before this meeting. One
-  // seeded from history leaves the task of a later miss open (`rebookOverdue`'s rule).
+  // Only a miss before this meeting: one seeded from history leaves the task of a later miss open.
   const rebooks = await tx
     .select({ taskId: discoveryMeetings.rebookTaskId })
     .from(discoveryMeetings)
@@ -390,10 +353,8 @@ export async function recordDiscoveryBooking(
 }
 
 /**
- * "Add meeting" on the lead page, and `add_lead_meeting`: a discovery meeting
- * a person books by hand, with the date it was agreed. A lead not yet at
- * Discovery booked moves there, dated that day, proved by this meeting; a lead
- * in Nurture comes back to it (`recordDiscoveryBooking`).
+ * A lead not yet at Discovery booked moves there, dated the day it was agreed; one in Nurture comes back
+ * to it.
  */
 export async function addLeadMeeting(
   tx: DbOrTx,
@@ -424,17 +385,11 @@ export async function addLeadMeeting(
 }
 
 /**
- * A discovery a person says happened, on the day they give: "Did the discovery
- * happen?" when a lead drops out at Discovery booked, and a move to Discovery
- * sat on the stage bar or over MCP (Bastian's PRD, section 4). A
- * company counts as sat only through a Sat meeting (rule 4), never a click
- * alone, so this marks one Sat: the lead's meeting on that business day (one
- * already Sat first, else the earliest still waiting for its outcome, else the
- * earliest whatever was recorded for it, since the person now says it
- * happened), never one moved to another day; else a new meeting at
- * `happenedAt`, whose agreed date nobody knows, refused when the lead already
- * has a Sat meeting on another day. The lead moves to Discovery sat, dated at
- * the meeting. Only a lead still being worked.
+ * A discovery a person says happened, on the day they give. A company counts as sat only through a Sat
+ * meeting, never a click, so this marks one Sat: that business day's (already Sat first, else the earliest
+ * waiting for its outcome, else the earliest), never one moved to another day; else a new meeting whose
+ * agreed date nobody knows. Refused when the lead has a Sat meeting on another day. Only a lead still
+ * being worked.
  */
 export async function recordDiscoveryHappened(
   tx: DbOrTx,
@@ -453,12 +408,10 @@ export async function recordDiscoveryHappened(
     (m) =>
       businessDateString(m.scheduledAt) === day && m.outcome !== "rescheduled" && m.suggestedOutcome !== "rescheduled",
   );
-  // Waiting for its outcome before decided, so a decision a person made on
-  // another meeting that day stands.
+  // Waiting for its outcome before decided, so a decision on another meeting that day stands.
   onDay.sort((a, b) => a.scheduledAt.getTime() - b.scheduledAt.getTime());
   const found = onDay.find((m) => m.outcome === "sat") ?? onDay.find((m) => !m.decidedAt) ?? onDay[0];
-  // A lead with a Sat meeting has had its discovery (`recordRecording`'s rule):
-  // another day writes no second one, which would count as a second meeting sat.
+  // A lead with a Sat meeting has had its discovery: a second one would count as a second meeting sat.
   const sat = all.find((m) => m.outcome === "sat");
   if (!found && sat) {
     throw await meetingRefusal(
@@ -503,12 +456,8 @@ export async function recordDiscoveryHappened(
 }
 
 /**
- * Drop a lead out (disqualify it), first recording the discovery a person says
- * happened: "Did the discovery happen?" is asked at Discovery booked, and a Yes
- * with its date writes a Sat meeting (`recordDiscoveryHappened`), so the
- * company counts as sat and the stage reached reads "after discovery sat".
- * Without the date it is `disqualifyLead` as it always was. The lead page's
- * Disqualify form and `disqualify_lead` both call it.
+ * Disqualifies a lead, first recording the discovery a person says happened, so the company counts as sat.
+ * Without the date it is plain `disqualifyLead`.
  */
 export async function dropOutLead(
   tx: DbOrTx,
@@ -529,7 +478,6 @@ export async function dropOutLead(
     if (lead.status !== STAGE_KEY.meeting_booked) {
       throw await meetingRefusal(
         tx,
-        // The stage in the team's words (PROC-20).
         `Whether the meeting happened is asked only of a lead at ${stageLabel((await getSettings(tx)).leadStageLabels, STAGE_KEY.meeting_booked)}. Leave the date out, ` +
           "or record the meeting in the Meetings box first.",
       );
@@ -551,8 +499,8 @@ export interface OutcomeInput {
   meetingId: string;
   outcome: string;
   /**
-   * Required for a no-show, a cancellation or a second reschedule by the
-   * prospect, refused otherwise and on a converted or disqualified lead.
+   * Required for a no-show, a cancellation or a second reschedule by the prospect; refused otherwise and on
+   * a converted or disqualified lead.
    */
   nextStep?: string | null;
   /** Nurture: why (required). Drop out: a note beside the reason code. */
@@ -561,35 +509,23 @@ export interface OutcomeInput {
   reasonCode?: string | null;
   /** Nurture: the day to come back to the lead (optional). */
   comeBackAt?: Date | null;
-  /** Rescheduled: the new meeting's start, and when it was agreed (default now). */
   newScheduledAt?: Date | null;
   newBookedAt?: Date | null;
-  /** Rescheduled: who asked to move it. Left out, the stored one stays; null clears it. */
+  /** Who asked to move it. Left out, the stored one stays; null clears it. */
   movedBy?: string | null;
   actorUserId: string;
 }
 
 /**
- * Record what happened at a discovery meeting, and after a miss what happens
- * next. Anyone who can edit the lead may; changing an earlier outcome re-works
- * the meeting's milestone rows.
- *
- *  - Sat: the lead moves to Discovery sat dated at the meeting's start (a lead
- *    in Nurture comes back on the way), and the milestone log gets
- *    discovery_sat proved by this meeting.
- *  - No-show or Cancelled: the lead stays at Discovery booked, and a next step
- *    is required. Rebook raises one "Rebook the meeting" task for the owner
- *    (none when a later meeting is already booked);
- *    Nurture moves the lead to Nurture with a reason and an optional come-back
- *    date; Drop out disqualifies it with a reason.
- *  - Rescheduled: the lead stays at Discovery booked and the new date is a new
- *    Upcoming meeting. The prospect's second reschedule is a second miss and
- *    asks for the next step, also when the calendar already booked the new
- *    date: Rebook keeps the new date; Nurture or Drop out books no new
- *    meeting (one the calendar booked stays).
- *  - Sat and No-show wait until the meeting has started.
- *  - Sat changed to anything else voids the Sat row, and a lead nothing else
- *    proves sat (another meeting, a recording) goes back to Discovery booked.
+ * Anyone who can edit the lead may; changing an earlier outcome re-works the meeting's milestone rows.
+ * - Sat: the lead moves to Discovery sat, dated at the meeting's start.
+ * - No-show or Cancelled: the lead stays, and a next step is required. Rebook raises one task (none when a
+ * later meeting is booked), Nurture and Drop out move the lead.
+ * - Rescheduled: the new date is a new Upcoming meeting. The prospect's second reschedule is a second miss
+ * and asks for the next step; Nurture or Drop out then books no new meeting.
+ * - Sat and No-show wait until the meeting has started.
+ * - Sat changed to anything else voids the Sat row, and a lead nothing else proves sat goes back to
+ * Discovery booked.
  */
 export async function setMeetingOutcome(
   tx: DbOrTx,
@@ -603,7 +539,6 @@ export async function setMeetingOutcome(
     throw new MeetingError(`The outcome must be one of ${SETTABLE_OUTCOMES.join(", ")}.`);
   }
   const nextStep = input.nextStep || null;
-  // Nurture is a next step only while its stage is active (Corwin).
   const steps = nextStepsOffered(await isOfferedOption(tx, "lead_stage", STAGE_KEY.parked));
   if (nextStep && !(steps as readonly string[]).includes(nextStep)) {
     throw new MeetingError(`The next step must be one of ${steps.join(", ")}.`);
@@ -611,12 +546,10 @@ export async function setMeetingOutcome(
   if (input.movedBy && !(MOVED_BY as readonly string[]).includes(input.movedBy)) {
     throw new MeetingError(`Who moved it must be one of ${MOVED_BY.join(", ")}.`);
   }
-  // Sat and No-show say what happened at the meeting, so it must have started.
   if ((outcome === "sat" || outcome === "no_show") && meeting.scheduledAt.getTime() > now.getTime()) {
     throw new MeetingError("This meeting hasn't started yet; mark it Sat or No-show once it has.");
   }
-  // A meeting already moved keeps the new meeting it was moved to; a later date
-  // is that meeting's own reschedule.
+  // A meeting already moved keeps the one it was moved to; a later date is that meeting's own reschedule.
   if (outcome === "rescheduled" && meeting.rescheduledToId && input.newScheduledAt) {
     const [to] = await tx
       .select({ scheduledAt: discoveryMeetings.scheduledAt })
@@ -631,9 +564,8 @@ export async function setMeetingOutcome(
     }
   }
   const result = { ok: true as const, rescheduledToId: meeting.rescheduledToId, rebookTaskId: meeting.rebookTaskId };
-  // The same outcome and next step again changes nothing, unless it brings
-  // something the save acts on: Nurture's come-back date (its task) or a new
-  // answer to who moved a reschedule. A reason alone has nowhere new to go.
+  // The same outcome and next step again changes nothing, unless it brings Nurture's come-back date or a new
+  // answer to who moved it. A reason alone has nowhere new to go.
   const bringsNew =
     (nextStep === "nurture" && !!input.comeBackAt) ||
     (outcome === "rescheduled" && input.movedBy !== undefined && (input.movedBy || null) !== meeting.movedBy);
@@ -644,17 +576,14 @@ export async function setMeetingOutcome(
   const movedBy =
     outcome === "rescheduled" && input.movedBy !== undefined ? ((input.movedBy || null) as MovedBy | null) : meeting.movedBy;
   const reschedule = outcome === "rescheduled" && !meeting.rescheduledToId;
-  // "One deliberate rebook": a second reschedule by the prospect is a second
-  // miss, so it asks for the next step too, also when the calendar already
-  // booked the new date (Rebook keeps it; after Nurture or Drop out the sweep
-  // suggests nothing on it, the lead having moved on).
+  // A second reschedule by the prospect is a second miss, also when the calendar already booked the new
+  // date.
   let secondMiss = false;
   if (outcome === "rescheduled" && movedBy === "prospect") {
     const rows = await tx.select().from(discoveryMeetings).where(eq(discoveryMeetings.leadId, lead.id));
     secondMiss = isSecondMiss(rows, meeting.id);
   }
-  // A converted or disqualified lead has had its decision made: a miss is
-  // recorded, and takes no next step.
+  // A converted or disqualified lead has had its decision made: a miss is recorded, and takes no next step.
   const decided = lead.status === STAGE_KEY.converted || lead.status === STAGE_KEY.disqualified;
   const asksNextStep = !decided && (isMiss(outcome) || secondMiss);
   if (decided && nextStep) {
@@ -688,8 +617,8 @@ export async function setMeetingOutcome(
   const wasSat = meeting.outcome === "sat";
   const isSat = outcome === "sat";
 
-  // The milestone log first, then the stage: a move into Discovery sat names
-  // this meeting, whose row is then already there.
+  // The milestone log before the stage: a move into Discovery sat names this meeting, whose row must already
+  // be there.
   if (wasSat !== isSat) {
     await reworkMeetingSat(
       tx,
@@ -703,8 +632,6 @@ export async function setMeetingOutcome(
       now,
     );
   }
-  // A Sat for a lead in Nurture (a no-show corrected, or the meeting a second
-  // miss left booked) brings it back first, so it moves on to Discovery sat.
   let status = lead.status;
   if (isSat && status === STAGE_KEY.parked) {
     await returnFromNurture(tx, { leadId: lead.id, meetingId: meeting.id, actorUserId: input.actorUserId }, now);
@@ -724,9 +651,8 @@ export async function setMeetingOutcome(
   }
   if (isSat) await redateSat(tx, lead.id, true);
   if (wasSat && !isSat) {
-    // Back to Discovery booked only when nothing else still proves the lead sat:
-    // another meeting, an Arctic recording. This meeting's own row is voided
-    // above, so the move back has no earlier mistake to void.
+    // Back only when nothing else proves the lead sat. This meeting's own row is voided above, so the move
+    // back has no earlier mistake to void.
     const [stillSat] = await tx
       .select({ happenedAt: pipelineMilestones.happenedAt })
       .from(pipelineMilestones)
@@ -747,9 +673,8 @@ export async function setMeetingOutcome(
         now,
       );
     }
-    // The sat moment the Meetings Sat report and the partner portal read: a
-    // lead moved back has none, and one stamped at this meeting takes the
-    // earliest sat still proved, so a later real Sat can stamp its own.
+    // A lead moved back has no sat moment, and one stamped at this meeting takes the earliest still proved, so
+    // a later real Sat can stamp its own.
     if (movedBack || lead.discoveryCompletedAt?.getTime() === meeting.scheduledAt.getTime()) {
       await tx
         .update(leads)
@@ -776,9 +701,8 @@ export async function setMeetingOutcome(
   let rebookTaskId = meeting.rebookTaskId;
   // After a reschedule the new meeting is the rebook, so only a miss raises the task.
   if (nextStep === "rebook" && isMiss(outcome) && !rebookTaskId) {
-    // Already rebooked: the invite was moved to a new date before the miss was
-    // confirmed, and booking the new meeting closes the task, so none is raised
-    // and one the calendar raised before is done.
+    // Already rebooked, the invite having moved before the miss was confirmed: no task, and one the calendar
+    // raised before is done.
     const [rebooked] = await tx
       .select({ id: discoveryMeetings.id })
       .from(discoveryMeetings)
@@ -792,8 +716,7 @@ export async function setMeetingOutcome(
         ),
       )
       .limit(1);
-    // A rebook task the calendar raised for this person before the box had
-    // the meeting (a decline, the old four-hour sweep) is this task: one, not two.
+    // A rebook task the calendar raised before the box had the meeting is this task: one, not two.
     const [raised] = await tx
       .select({ id: tasks.id })
       .from(tasks)
@@ -818,7 +741,7 @@ export async function setMeetingOutcome(
           ownerId: lead.ownerId ?? null,
           createdBy: input.actorUserId,
           kind: "email",
-          // Marks it as a rebook, which puts the prepared rebook message on it.
+          // Puts the prepared rebook message on it.
           slaKind: "rebook",
           dueAt: closeOfBusinessIn(1, now),
         }));
@@ -881,11 +804,6 @@ export async function setMeetingOutcome(
   return { ok: true, rescheduledToId, rebookTaskId };
 }
 
-/**
- * Every discovery meeting of a lead, newest first, with the outcome as shown,
- * the next step a miss would offer first, and whether a Rebook has gone
- * `rebook_overdue_days` with no new meeting.
- */
 export async function listLeadMeetings(
   db: DbOrTx,
   leadId: string,
@@ -914,21 +832,53 @@ export async function listLeadMeetings(
   };
 }
 
-/** Why a removed meeting's rows stopped counting. */
+export type RecordMeeting = LeadMeeting & { person: string | null };
+
+const RECORD_MEETINGS_MAX = 100;
+
+/**
+ * The leads that became this deal, or every meeting filed under the company. Read only: an outcome is
+ * recorded on the lead.
+ */
+export async function listRecordMeetings(
+  db: DbOrTx,
+  subject: { dealId: string } | { companyId: string },
+  now = new Date(),
+): Promise<{ meetings: RecordMeeting[] }> {
+  const [rows, nurture, settings] = await Promise.all([
+    db
+      .select({ meeting: discoveryMeetings, firstName: contacts.firstName, lastName: contacts.lastName })
+      .from(discoveryMeetings)
+      .leftJoin(leads, eq(leads.id, discoveryMeetings.leadId))
+      .leftJoin(contacts, eq(contacts.id, discoveryMeetings.contactId))
+      .where("dealId" in subject ? eq(leads.qualifiedDealId, subject.dealId) : eq(discoveryMeetings.companyId, subject.companyId))
+      .orderBy(desc(discoveryMeetings.scheduledAt), desc(discoveryMeetings.createdAt))
+      .limit(RECORD_MEETINGS_MAX),
+    isOfferedOption(db, "lead_stage", STAGE_KEY.parked),
+    getSettings(db),
+  ]);
+  const timings = meetingTimings(settings);
+  // A miss counts within its own lead, as on the lead's page.
+  const ofLead = (leadId: string | null) => rows.filter((r) => r.meeting.leadId === leadId).map((r) => r.meeting);
+  return {
+    meetings: rows.map(({ meeting: m, firstName, lastName }) => ({
+      ...m,
+      shownOutcome: shownOutcome(m, now, timings),
+      nextStepDefault: defaultNextStep(ofLead(m.leadId), m.id, nurture),
+      secondMiss: isSecondMiss(ofLead(m.leadId), m.id),
+      person: [firstName, lastName].filter(Boolean).join(" ") || null,
+    })),
+  };
+}
+
 const ADDED_BY_MISTAKE = "The meeting was added by mistake.";
 /** Why the rows of a meeting an invite's move booked stopped counting once it moved back. */
 const MOVED_BACK = "The invite moved back.";
 
 /**
- * Remove a meeting added by mistake (the wrong date, the wrong lead): only one
- * still Upcoming or Not recorded, with no outcome ever recorded by a person and
- * no recorded reschedule pointing to it, since any other is history (a
- * suggested one is taken back with it). Not recorded is
- * the sweep's mark, not a decision, so a wrongly matched invite stays
- * removable after its time. The booked row it proved, and what that filled
- * in, stop counting. The lead's stage is left alone, the stage bar moves it
- * back, except that a lead the booking brought out of Nurture goes back there
- * (`undoReturnFromNurture`). Audited.
+ * Only one still Upcoming or Not recorded, with no outcome a person recorded and no recorded reschedule
+ * pointing to it: any other is history. The booked row it proved stops counting. The stage is left alone,
+ * except that a lead the booking brought out of Nurture goes back there. Audited.
  */
 export async function removeLeadMeeting(
   tx: DbOrTx,
@@ -952,8 +902,7 @@ export async function removeLeadMeeting(
       `This meeting is the new date of ${from.id}, which was rescheduled, so it can't be removed. Set its outcome instead.`,
     );
   }
-  // A reschedule only suggested (an invite dragged onto the wrong day) is the
-  // calendar's guess: removing its new meeting takes the suggestion back.
+  // A reschedule only suggested is the calendar's guess: removing its new meeting takes the suggestion back.
   await tx
     .update(discoveryMeetings)
     .set({ suggestedOutcome: null, rescheduledToId: null, updatedAt: now })
@@ -980,25 +929,15 @@ export async function removeLeadMeeting(
 }
 
 /*
- * What Fennec fills in and what it suggests (PRD section 4): the calendar sync
- * books and moves meetings and suggests Cancelled, Arctic's recording sets Sat,
- * and the hourly sweep marks a meeting nobody recorded. A suggestion waits for
- * the lead's owner or an admin to confirm it with `setMeetingOutcome`, and the
- * next step they choose raises any task.
+ * What Fennec fills in and suggests. A suggestion waits for the lead's owner or an admin to confirm it
+ * with `setMeetingOutcome`.
  */
 
 /**
- * A discovery invite the calendar sync matched to a person, asked on every
- * tick once the gate has said it is a discovery from after the floor and the
- * booked move has had its turn: the person's lead at Discovery booked gets its
- * meeting through `recordDiscoveryBooking`, so a meeting already in the
- * calendar gets its row on the first sync and a moved invite moves it. Only
- * there, because that is where the calendar may set the stage: a lead a rep
- * moved back below it has said the booking does not count, and one that sat
- * has had its discovery. A lead in Nurture is booked too: a new invite brings
- * it back to Discovery booked, and one it already has a meeting for changes
- * nothing. A meeting a person removed from the box stays removed
- * while the invite is on that day. Returns the meeting, or null.
+ * A discovery invite the calendar sync matched to a person, asked on every tick. Only a lead at Discovery
+ * booked or in Nurture gets a meeting: one a rep moved back has said the booking does not count, and one
+ * that sat has had its discovery. A meeting a person removed stays removed while the invite is on that
+ * day. Null when none.
  */
 export async function bookFromCalendar(
   tx: DbOrTx,
@@ -1014,8 +953,7 @@ export async function bookFromCalendar(
 ): Promise<string | null> {
   const lead = await openWorkingLead(tx, input.contactId);
   if (lead?.status !== STAGE_KEY.meeting_booked && lead?.status !== STAGE_KEY.parked) return null;
-  // Removed on the invite's current day: moved to another day, it is a new
-  // meeting, as a superseded old row removed leaves the live one following it.
+  // Removed on the invite's current day: moved to another day, it is a new meeting.
   const removed = await tx.execute<{ at: string }>(sql`
     SELECT a.before->>'scheduledAt' AS at FROM audit_events a
     WHERE a.entity_type = 'discovery_meeting' AND a.action = 'discovery_meeting.removed'
@@ -1038,11 +976,9 @@ export async function bookFromCalendar(
 }
 
 /**
- * An invite deleted in Google Calendar, or declined by one person
- * (`contactId`): Fennec suggests Cancelled on its meetings still upcoming. A
- * meeting already decided, or moved to another day, keeps what it has. Returns
- * the people the invite has a meeting for, whatever its state, so the sync
- * raises no rebook task of its own beside the box.
+ * An invite deleted, or declined by one person (`contactId`): suggests Cancelled on its meetings still
+ * upcoming. Returns everybody the invite has a meeting for, whatever its state, so the sync raises no
+ * rebook task of its own beside the box.
  */
 export async function suggestCancelled(
   tx: DbOrTx,
@@ -1069,22 +1005,11 @@ export async function suggestCancelled(
 }
 
 /**
- * Arctic recorded a discovery with this lead's person (`moveLeadForMeeting`'s
- * gate said it was one): Fennec sets Sat itself, not a suggestion. The meeting
- * is the lead's on the recording's day still waiting for an outcome, nearest
- * its start, or a new one at the recording's start for a lead still being
- * worked (or in Nurture) that has none that day and no Sat meeting yet. A
- * meeting only suggested Rescheduled is still waiting: held on its own day
- * after all, it is the one. Either way a lead in Nurture comes back to
- * Discovery booked, as Arctic's move (`source: "arctic"`), so it can move on
- * to Discovery sat. A meeting a person already decided keeps what they said,
- * and the recording's own milestone row still proves the sat; a miss they
- * recorded more than half an hour before the recording was an earlier
- * meeting, so the recording (the rebook, held the same day) gets one of its own.
- * The recording's sat row (`recordRecordedSat`) counts with the booking of the
- * meeting it shows sat, the one it marks or the one a person decided that day.
- * A sat stamp a click left later than the recording moves to its start.
- * Returns the meeting, or null.
+ * Arctic recorded a discovery with this lead's person: Sat is set, not suggested. The meeting is that
+ * day's still waiting for an outcome (one only suggested Rescheduled is still waiting), nearest its start,
+ * or a new one when that day has none and the lead has no Sat meeting yet. A lead in Nurture comes back
+ * first. A meeting a person decided keeps what they said; a miss recorded more than half an hour before
+ * the recording was an earlier meeting. Null when none.
  */
 export async function recordRecording(
   tx: DbOrTx,
@@ -1107,9 +1032,8 @@ export async function recordRecording(
   const nearest = (a: DiscoveryMeeting, b: DiscoveryMeeting) =>
     Math.abs(a.scheduledAt.getTime() - input.at.getTime()) - Math.abs(b.scheduledAt.getTime() - input.at.getTime());
   const open = sameDay.filter((m) => !m.decidedAt).sort(nearest)[0];
-  // A miss decided more than half an hour before the recording (the sweep's
-  // "near its start") is an earlier meeting; any other decided that day is
-  // this one, and keeps what the person said.
+  // A miss decided more than half an hour before the recording is an earlier meeting; any other decided that
+  // day is this one, and keeps what the person said.
   const earlierMiss = (m: DiscoveryMeeting) =>
     !!m.decidedAt && isMiss(m.outcome) && m.scheduledAt.getTime() < input.at.getTime() - 30 * 60_000;
   const kept = open ? undefined : sameDay.filter((m) => !earlierMiss(m)).sort(nearest)[0];
@@ -1123,10 +1047,9 @@ export async function recordRecording(
   });
   let meeting: Pick<DiscoveryMeeting, "id" | "outcome" | "suggestedOutcome"> | undefined = open;
   if (!meeting) {
-    // A lead with a Sat meeting has had its discovery (as `bookFromCalendar`
-    // reads it): a later recorded call is not a second one.
+    // A lead with a Sat meeting has had its discovery: a later recorded call is not a second one.
     if (kept || rows.some((m) => m.outcome === "sat")) return null;
-    // A lead in Nurture too: the new meeting brings it back to Discovery booked.
+    // A lead in Nurture too: the new meeting brings it back.
     if (!isWorkingStage(lead.status) && lead.status !== STAGE_KEY.parked) return null;
     const { id } = await recordDiscoveryBooking(
       tx,
@@ -1146,8 +1069,7 @@ export async function recordRecording(
     .update(discoveryMeetings)
     .set({ outcome: "sat", suggestedOutcome: null, recallMeetingId: input.recordingId, decidedAt: now, updatedAt: now })
     .where(eq(discoveryMeetings.id, meeting.id));
-  // A lead in Nurture whose booked meeting this shows sat comes back, so the
-  // move that follows (`moveLeadForMeeting`) takes it on to Discovery sat.
+  // Back first, so the move that follows (`moveLeadForMeeting`) takes it on to Discovery sat.
   await returnFromNurture(
     tx,
     { leadId: input.leadId, meetingId: meeting.id, actorUserId: null, source: ARCTIC_SOURCE },
@@ -1166,15 +1088,10 @@ export async function recordRecording(
 }
 
 /**
- * The hourly sweep (job `lead.rebook_sweep`): a discovery meeting still
- * Upcoming `meeting_not_recorded_hours` after its start, with no suggestion waiting, becomes Not
- * recorded, and Fennec suggests No-show. It raises no task: the next step a
- * person chooses does, and rebook tasks the sweep raised before stay open.
- * Nothing is suggested when the meeting may have happened: a meeting logged
- * for the person within half an hour of its start (Arctic's recording, or one
- * a rep logged), or a lead no longer at Discovery booked (clicked into
- * Discovery sat, converted), whose No-show would ask a next step of a lead
- * that has moved on. The old sweep chased only Discovery booked too.
+ * A discovery meeting still Upcoming `meeting_not_recorded_hours` after its start, with no suggestion
+ * waiting, becomes Not recorded, and No-show is suggested. No task is raised. Nothing is suggested when it
+ * may have happened: a meeting logged for the person within half an hour of its start, or a lead no longer
+ * at Discovery booked.
  */
 export async function sweepNotRecorded(db: DbOrTx, now = new Date()): Promise<{ marked: number; suggested: number }> {
   const before = new Date(now.getTime() - meetingTimings(await getSettings(db)).notRecordedAfterMs).toISOString();
@@ -1187,7 +1104,7 @@ export async function sweepNotRecorded(db: DbOrTx, now = new Date()): Promise<{ 
       ) OR EXISTS (
         SELECT 1 FROM activities a
         WHERE a.contact_id = m.contact_id AND a.kind = 'meeting'
-          AND COALESCE(a.payload->>'source', '') NOT IN (${sql.raw(sqlList(CALENDAR_SYNC_SOURCES))})
+          AND COALESCE(a.payload->>'source', '') NOT IN (${sql.raw(sqlList(PLANNED_MEETING_SOURCES))})
           AND abs(extract(epoch from (a.occurred_at - m.scheduled_at))) < 1800
       ) THEN NULL ELSE 'no_show' END
     WHERE m.outcome = 'upcoming' AND m.suggested_outcome IS NULL AND m.decided_at IS NULL

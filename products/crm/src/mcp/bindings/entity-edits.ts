@@ -1,7 +1,6 @@
 import { ToolInputError } from "../errors";
 import type { CrmWriteLayer } from "../server";
 import type { WriteCaller } from "./kit";
-import { features } from "@/config/env";
 import { db } from "@/db/client";
 import { deleteActivity, updateActivityBody, writeAudit } from "@/modules/activities/service";
 import { deleteCall, updateCall } from "@/modules/calls/service";
@@ -9,51 +8,55 @@ import { deleteMeeting } from "@/modules/capture/service";
 import { fillCompanyBlanks, updateCompany } from "@/modules/companies/service";
 import { addSiteContact, createSite, deleteSite, removeSiteContact, updateSite } from "@/modules/companies/sites";
 import { companyUpdateSchema } from "@/modules/companies/validation";
-import { findOrCreateCompany } from "@/modules/contacts/service";
+import { addCompanyAlias, findOrCreateCompany, removeCompanyAlias } from "@/modules/contacts/service";
 import { setCustomValues } from "@/modules/custom-fields/service";
 import { enforceRequired } from "@/modules/data-model/required";
 import { addDealContact, removeDealContact } from "@/modules/deals/contacts";
 import { updateDeal } from "@/modules/deals/service";
-import { enqueueJob } from "@/modules/jobs/service";
 import { updateLead } from "@/modules/leads/service";
 import { createBundle, deleteBundle, removeBundleItem, setBundleItem, updateBundle } from "@/modules/products/bundles";
 import { createPriceList, createProduct, deletePriceList, deleteProduct, removePrice, setPrice, updatePriceList, updateProduct } from "@/modules/products/service";
-import { addBundleToQuote, addQuoteLine, createQuote, removeQuoteLine, updateQuote, updateQuoteLine } from "@/modules/proposals/quotes";
+import { eq } from "drizzle-orm";
+import { users } from "@/db/schema";
+import { quoteWords, wordsOf } from "../quote-words";
+import { readQuoteBesideValue } from "@/modules/proposals/deal-value";
+import { addBundleToQuote, addQuoteLine, createQuote, getQuote, QuoteError, removeQuoteLine, updateQuote, updateQuoteLine } from "@/modules/proposals/quotes";
 import { deleteProposal } from "@/modules/proposals/service";
 
-/** Go-live entity edits and location (all-user, attributed to the caller). */
+/** All-user, attributed to the caller. */
 export function entityEditBindings({ actorUserId, adminOnly }: WriteCaller) {
   return {
-    // --- Go-live: entity edits + location (all-user, attributed to the caller) ---
-    // What createCompanyAction does: find-or-create by normalized name, which is
-    // also why a second call with the same name returns the same company.
+    // Find-or-create by normalized name, so a second call with the same name returns the same company.
     createCompany: async ({ name, website, customFields, ...rest }) => ({
       companyId: await db.transaction(async (tx) => {
         const id = await findOrCreateCompany(tx, name, { website: website || undefined });
-        // The rest fill a found company's blanks, as the New company form's do (Corwin).
+        // The rest fill a found company's blanks, as the New company form's do.
         await fillCompanyBlanks(tx, id, companyUpdateSchema.parse(rest), actorUserId);
         if (customFields) await setCustomValues(tx, { entity: "company", recordId: id, values: customFields, actorUserId, onlyBlank: true });
         await enforceRequired(tx, "company", id);
         return id;
       }),
     }),
-    updateCompany: (input) =>
-      db.transaction(async (tx) => {
-        const { id, customFields, ...patch } = input;
-        // Re-validate (e.g. companySize against its enum) before writing.
-        if (!customFields || Object.values(patch).some((v) => v !== undefined)) {
+    updateCompany: async (input) => {
+      const { id, customFields, addOtherNames = [], removeOtherNames = [], ...patch } = input;
+      const names = addOtherNames.length + removeOtherNames.length > 0;
+      const write = () => db.transaction(async (tx) => {
+        // Re-validate (e.g. companySize) before writing.
+        if ((!customFields && !names) || Object.values(patch).some((v) => v !== undefined)) {
           await updateCompany(tx, id, companyUpdateSchema.parse(patch), actorUserId);
         }
+        for (const alias of removeOtherNames) await removeCompanyAlias(tx, { alias, companyId: id }, actorUserId);
+        for (const alias of addOtherNames) await addCompanyAlias(tx, { alias, companyId: id }, actorUserId);
         if (customFields) await setCustomValues(tx, { entity: "company", recordId: id, values: customFields, actorUserId });
         await enforceRequired(tx, "company", id, { ...patch, ...customFields });
         return { ok: true as const };
-      }),
+      });
+      // Other names are a manager's, as on the company page.
+      return names ? adminOnly(write) : write();
+    },
     updateLead: async (input) => {
-      // The SDK drops a parameter a tool does not take, so update_lead answered
-      // {ok:true} to a person's email and saved nothing. The person's fields are
-      // on its schema only to be refused here, and so is a call left with
-      // nothing to change once the SDK has dropped what it does not take,
-      // before anything is written.
+      // The person's fields are on update_lead's schema only to be refused here: a dropped parameter would
+      // answer {ok:true} and save nothing. So is a call left with nothing to change, before anything is written.
       const { id, location, leadSource, vertical, companySize, customFields, ...person } = input;
       const builtIn = [location, leadSource, vertical, companySize].some((v) => v !== undefined);
       if (Object.values(person).some((v) => v !== undefined) || (!builtIn && !customFields)) {
@@ -115,15 +118,45 @@ export function entityEditBindings({ actorUserId, adminOnly }: WriteCaller) {
       db.transaction((tx) => createQuote(tx, { ...input, dealId }, actorUserId)),
     addQuoteLine: (input) => db.transaction((tx) => addQuoteLine(tx, input, actorUserId)),
     addBundleToQuote: (input) => db.transaction((tx) => addBundleToQuote(tx, input, actorUserId)),
+    sendQuote: async ({ toSign, ...input }) => {
+      const [{ sendQuote }, { sendQuoteToSign }, t, [me]] = await Promise.all([
+        import("@/modules/proposals/quote-mail"),
+        import("@/modules/proposals/quote-sign"),
+        quoteWords(),
+        db.select({ id: users.id, name: users.name, email: users.email }).from(users).where(eq(users.id, actorUserId)).limit(1),
+      ]);
+      try {
+        const sent = await (toSign ? sendQuoteToSign : sendQuote)(db, input, me!, t);
+        const quote = await getQuote(db, input.quoteId);
+        return { sent: true, ...sent, otherValue: quote && (await readQuoteBesideValue(db, quote.dealId)) };
+      } catch (err) {
+        // A refusal is a sentence for whoever asked.
+        if (err instanceof QuoteError) throw new ToolInputError(err.message);
+        throw err;
+      }
+    },
+    sendFollowUp: async ({ dealId, ...input }) => {
+      const [{ FollowUpError, sendFollowUp }, t, [me]] = await Promise.all([
+        import("@/modules/meetings/follow-up"),
+        wordsOf("agreed"),
+        db.select({ id: users.id, name: users.name, email: users.email }).from(users).where(eq(users.id, actorUserId)).limit(1),
+      ]);
+      try {
+        const subject = input.subject?.trim() || t("followUp.subject", { title: t("untitled") });
+        return { sent: true, ...(await sendFollowUp(db, { ...input, subject, on: dealId ? { dealId } : { contactId: input.contactId } }, me!, t)) };
+      } catch (err) {
+        if (err instanceof FollowUpError) throw new ToolInputError(err.message);
+        throw err;
+      }
+    },
     updateQuote: ({ quoteId, ...patch }) =>
       db.transaction((tx) => updateQuote(tx, quoteId, patch, actorUserId)),
     updateQuoteLine: ({ lineId, ...patch }) =>
       db.transaction((tx) => updateQuoteLine(tx, lineId, patch, actorUserId)),
     removeQuoteLine: (input) =>
       db.transaction((tx) => removeQuoteLine(tx, input.lineId, actorUserId)),
-    // `deleteProposal`, not a quotes.ts call: it is the one removal path in the
-    // app, it owns the draft-only rule, and it is the only thing that will
-    // touch an uploaded document — every quote write refuses those.
+    // `deleteProposal`, not a quotes.ts call: it owns the draft-only rule and is the only thing that will
+    // touch an uploaded document.
     deleteQuote: (input) =>
       db.transaction(async (tx) => ({
         removed: (await deleteProposal(tx, input.quoteId, actorUserId)) !== null,
@@ -193,31 +226,7 @@ export function entityEditBindings({ actorUserId, adminOnly }: WriteCaller) {
             before: res,
           });
         return res;
-      }),
-    recomputeDealPrediction: async (input) => {
-      // The worker skips the job while the module is off (`module_off`), so
-      // answering enqueued:true sent an agent waiting for a prediction that was
-      // never going to be made. Nothing is queued or audited.
-      if (!features.module("insights")) return { enqueued: false, reason: "insights_off" };
-      return db.transaction(async (tx) => {
-        const jobId = await enqueueJob(
-          tx,
-          "deal.predict",
-          { dealId: input.dealId },
-          {
-            idempotencyKey: `deal-predict:${input.dealId}:${Date.now()}`,
-            maxAttempts: 3,
-          },
-        );
-        await writeAudit(tx, {
-          actorUserId,
-          action: "deal.prediction_requested",
-          entityType: "deal",
-          entityId: input.dealId,
-        });
-        return { enqueued: jobId !== null };
-      });
-    },
+      })
   } satisfies Partial<CrmWriteLayer>;
 }
 

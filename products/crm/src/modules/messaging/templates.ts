@@ -5,14 +5,9 @@ import type { DbOrTx } from "@/db/client";
 import { emailTemplates } from "@/db/schema";
 
 /**
- * Sanitize a template body on **write** so a stored body can never carry active
- * content. Templates are editable via all-user surfaces (the Settings UI and the
- * `create_template`/`update_template` MCP tools), and the body is later injected
- * into a live `contentEditable` in the editor — a stored `<img onerror=…>` would
- * otherwise run in the viewer's (possibly owner's) session. We only need the
- * formatting the editor produces (bold / italic / lists / links), so allow that
- * tiny tag set and drop everything else (scripts, event handlers, img, style, …).
- * `{{var}}` placeholders are plain text and survive untouched.
+ * Sanitized on write, because any user can edit a template and the body is later injected into a live
+ * `contentEditable`: a stored `<img onerror=…>` would run in the viewer's session. Only the tags the
+ * editor produces are allowed. `{{var}}` placeholders are plain text and survive.
  */
 export function sanitizeTemplateHtml(html: string): string {
   return sanitizeHtml(html, {
@@ -22,13 +17,7 @@ export function sanitizeTemplateHtml(html: string): string {
   });
 }
 
-/**
- * Template CRUD used by the Settings → Templates tab, the compose-surface
- * picker, and (as thin adapters) the Fennec MCP tools. Single-language:
- * every template is English. Bodies are HTML — the exact string the send
- * path (`queueTemplateEmail` → `renderHtmlTemplate`) renders into outbound
- * mail, so nothing here transforms the format.
- */
+/** Bodies are HTML, exactly what the send path renders, so nothing here transforms the format. */
 
 interface CreateTemplateInput {
   brandId: string;
@@ -39,7 +28,6 @@ interface CreateTemplateInput {
   isActive?: boolean;
 }
 
-/** All English templates for the tab / picker, ordered by slug. */
 export async function listTemplates(
   db: DbOrTx,
   opts: { brandId?: string; activeOnly?: boolean } = {},
@@ -54,11 +42,7 @@ export async function listTemplates(
     .orderBy(asc(emailTemplates.slug));
 }
 
-/**
- * Insert a new English template. Throws Postgres 23505 on a
- * (brand, language, slug) collision — the caller turns that into a
- * friendly field error.
- */
+/** Throws Postgres 23505 on a (brand, language, slug) collision; the caller turns that into a field error. */
 export async function createTemplate(tx: DbOrTx, input: CreateTemplateInput) {
   const [row] = await tx
     .insert(emailTemplates)
@@ -77,10 +61,8 @@ export async function createTemplate(tx: DbOrTx, input: CreateTemplateInput) {
 }
 
 /**
- * Delete a template by id. Sent-mail history is unaffected —
- * `email_messages.template_id` is ON DELETE SET NULL and keeps its own
- * rendered copy. Sequences/rules reference templates by *slug*, so a
- * delete can silently stop those from sending: the UI warns before firing.
+ * Sent mail keeps its own rendered copy (`template_id` is ON DELETE SET NULL). Rules name templates by
+ * slug, so a delete can silently stop those from sending: the UI warns first.
  */
 export async function deleteTemplate(tx: DbOrTx, id: string) {
   const [row] = await tx
@@ -97,8 +79,7 @@ interface UpdateTemplateInput {
   isActive?: boolean;
 }
 
-/** Patch a template by id (only the fields you pass). Returns the row, or null
- *  if no template has that id. Body stays HTML — the format the send path renders. */
+/** Null if no template has that id. */
 export async function updateTemplate(tx: DbOrTx, id: string, patch: UpdateTemplateInput) {
   const [row] = await tx
     .update(emailTemplates)

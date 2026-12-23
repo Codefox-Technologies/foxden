@@ -1,27 +1,8 @@
 /**
- * The durable job outbox's queries, for a product whose storage is Postgres +
- * Drizzle: enqueue, lease, renew, complete, fail, reap, retry and list.
- *
- * Jobs are enqueued in the SAME transaction as the domain write that triggers
- * them, so a crash can never lose or double-run an automation. The worker
- * leases with FOR UPDATE SKIP LOCKED; the claim commits before any handler
- * runs, and handlers run outside any DB transaction.
- *
- * **Why this is here and not written twice.** Corsac and Pampas carried the
- * same file (adapted from Fennec's shapes), differing only in their `JobKind`
- * union and in Corsac mailing an operator when the reaper deads a job. That
- * one divergence is the `onReapedToDead` hook below. Fennec's copy was folded
- * in: its differences (a ten-minute lease, n² minute backoff
- * capped at an hour, an enum `status`, a reaper that backs off rather than
- * re-queueing at once) are the `leaseSeconds`, `retryPolicy`, `statusEnum`
- * and `reapWithBackoff` options. Its `retryJob` stays in Fennec: it returns the
- * row for an audit entry and bumps the lease generation.
- *
- * **The table stays in the product** (`AGENTS.md`: ports, never tables). It
- * arrives as an argument, typed only by the columns this file names — the same
- * seam `mcp/audit-rail.ts` uses, for the same reason. `leaseJobs` is raw SQL
- * against `job_outbox` by name: both products call the table that, and the
- * lease is the one query Drizzle's builder cannot express.
+ * Enqueue in the SAME transaction as the domain write, so a crash can never lose or double-run a job. The worker
+ * leases with FOR UPDATE SKIP LOCKED; the claim commits before any handler runs, and handlers run outside any DB
+ * transaction.
+ * `leaseJobs` is raw SQL against a table named `job_outbox`: Drizzle's builder cannot express the lease.
  */
 
 import { and, desc, eq, inArray, lte, sql as dsql, type SQL } from "drizzle-orm";
@@ -33,7 +14,7 @@ import { retryAtSql } from "./retry-sql.ts";
 /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
 type Col = any;
 
-/** The `job_outbox` table as the product defines it. */
+/** The product's `job_outbox` table. */
 export interface JobOutboxTable {
   id: Col;
   kind: Col;
@@ -49,6 +30,11 @@ export interface JobOutboxTable {
   leaseGeneration: Col;
   leaseExpiresAt: Col;
   doneAt: Col;
+  /**
+   * The queue partition (`text NOT NULL DEFAULT 'default'`). Needed only by a product that passes `queue` to
+   * `enqueueJob`.
+   */
+  queue?: Col;
   /** Drizzle's row type, so `listJobs` returns the product's own rows. */
   $inferSelect: unknown;
 }
@@ -67,6 +53,13 @@ export interface EnqueueOptions {
   runAt?: Date;
   idempotencyKey?: string;
   maxAttempts?: number;
+  /** The queue this job leases from. Needs the table's `queue` column. Omitted: the column default applies. */
+  queue?: string;
+}
+
+export interface LeaseOptions {
+  /** Lease only jobs on these queues. Omitted: every job. */
+  queues?: readonly string[];
 }
 
 export interface JobRow {
@@ -89,31 +82,32 @@ export interface JobOutboxOptions<TDb, TKind extends string> {
   /** The product's own id generator, for job rows. */
   newJobId: () => string;
   /**
-   * Called once per job the reaper moved straight to `dead`, in order, after
-   * the reap commits. Such a job never reached its handler's failure branch,
-   * so whatever that branch would have alerted never fired.
+   * Called once per job the reaper moved straight to `dead`, after the reap commits. Such a job never reached its
+   * handler's failure branch, so nothing that branch would have alerted fired.
    */
   onReapedToDead?: (job: { id: string; kind: string }, db: TDb) => Promise<void>;
   /**
-   * When a failed job runs again (`./retry.ts`), and the default attempts
-   * budget for `enqueueJob`. Default `OUTBOX_RETRY`: 2^attempts minutes, five
-   * attempts, as before the option existed.
+   * When a failed job runs again, and the default attempts budget for `enqueueJob`. Default `OUTBOX_RETRY`:
+   * 2^attempts minutes, five attempts.
    */
   retryPolicy?: RetryPolicy;
   /** The lease `leaseJobs` and `renewJobLease` grant when the call names none. Default `LEASE_SECONDS`. */
   leaseSeconds?: number;
   /**
-   * The Postgres enum type of `status`, when it is one (Fennec: `job_status`).
-   * A CASE of string literals is text, which Postgres will not assign to an
-   * enum column (42804), so the status expressions are cast to it.
+   * The enum type of `status`, when it is one. A CASE of string literals is text, which Postgres will not assign to
+   * an enum column (42804), so it is cast.
    */
   statusEnum?: string;
   /**
-   * The reaper sets an expired lease `failed` and backs it off by the policy,
-   * instead of `pending` and due at once. Fennec's rule: a handler that hangs
-   * rather than throws then waits between runs exactly as a thrown one does.
+   * The reaper sets an expired lease `failed` and backs it off by the policy, instead of `pending` and due at once,
+   * so a handler that hangs waits between runs as a thrown one does.
    */
   reapWithBackoff?: boolean;
+  /**
+   * `pg_notify(channel, <queue>)` in the enqueuing transaction: delivered at commit, never for a rollback. Ends the
+   * idle wait of a worker with the matching `wake`. Omitted: no NOTIFY.
+   */
+  notify?: { channel: string };
 }
 
 export interface JobOutbox<TDb, TKind extends string, TRow = unknown> {
@@ -125,9 +119,8 @@ export interface JobOutbox<TDb, TKind extends string, TRow = unknown> {
     opts?: EnqueueOptions,
   ): Promise<string | null>;
   /**
-   * Lease up to `batch` due jobs using SKIP LOCKED; marks them running.
-   * Claim-and-commit: the single UPDATE is its own transaction, so the claim
-   * is committed before this resolves — no lock held during handler work.
+   * Marks up to `batch` due jobs running. The single UPDATE is its own transaction, so the claim is committed before
+   * this resolves and no lock is held during handler work.
    */
   leaseJobs(
     db: TDb,
@@ -135,32 +128,33 @@ export interface JobOutbox<TDb, TKind extends string, TRow = unknown> {
     batch?: number,
     leaseSeconds?: number,
     /**
-     * Only these kinds. Omitted = any kind, as before. A product running two
-     * workers over one table (Cape: its AI jobs and its Fennec deliveries)
-     * names each worker's kinds, so neither leases a job it has no handler for.
+     * Only these kinds; omitted, any. Two workers over one table must each name theirs, so neither leases a job it has
+     * no handler for.
      */
     kinds?: readonly string[],
+    opts?: LeaseOptions,
   ): Promise<JobRow[]>;
   renewJobLease(db: TDb, job: JobRow, now?: Date, leaseSeconds?: number): Promise<boolean>;
+  /**
+   * Back to the queue as if never leased: pending, its attempt refunded. For a worker draining (`./drain.ts`). False
+   * = ownership lost.
+   */
+  releaseJob(db: TDb, job: JobLease): Promise<boolean>;
   /** False = ownership was lost (reaped and re-leased elsewhere); no-op. */
   completeJob(db: TDb, job: JobLease): Promise<boolean>;
   /**
-   * Backoff by the outbox's `retryPolicy` (default 2^attempts minutes). Dead
-   * once attempts reach maxAttempts. `retryAfterMs` is a server's Retry-After,
-   * honoured when the policy says so. False = ownership was lost; no-op.
+   * Backoff by `retryPolicy` (default 2^attempts minutes); dead at maxAttempts. `retryAfterMs` is a server's
+   * Retry-After, honoured when the policy says so. False = ownership was lost; no-op.
    */
   failJob(db: TDb, job: JobLease, err: string, opts?: { retryAfterMs?: number }): Promise<boolean>;
   /**
-   * Recover jobs stuck in `running` after a worker crash: expired leases →
-   * pending — unless the attempts budget is spent, in which case the job
-   * deads (a handler that crashes the worker every run would otherwise cycle
-   * lease→reap forever).
+   * Expired leases go back to pending, unless the attempts budget is spent: then the job is dead, or a handler that
+   * crashes the worker would cycle forever.
    */
   reapStuckJobs(db: TDb): Promise<number>;
   /**
-   * Operator retry: reset a failed/dead job so the worker leases it again —
-   * fresh attempts budget, due immediately. False = not retryable (absent, or
-   * pending/running/done, which are left untouched).
+   * Operator retry of a failed or dead job: fresh attempts budget, due immediately. False = not retryable (absent,
+   * or pending/running/done).
    */
   retryJob(dbx: TDb, id: string): Promise<boolean>;
   /** Newest-first (by run_at) listing for the jobs dashboard; limit default 200, max 500. */
@@ -170,7 +164,7 @@ export interface JobOutbox<TDb, TKind extends string, TRow = unknown> {
 export function createJobOutbox<TDb, TKind extends string, TTable extends JobOutboxTable>(
   options: JobOutboxOptions<TDb, TKind> & { table: TTable },
 ): JobOutbox<TDb, TKind, TTable["$inferSelect"]> {
-  const { table, newJobId, onReapedToDead } = options;
+  const { table, newJobId, onReapedToDead, notify } = options;
   const policy = options.retryPolicy ?? OUTBOX_RETRY;
   const defaultLeaseSeconds = options.leaseSeconds ?? LEASE_SECONDS;
   const asDb = (dbx: TDb) => dbx as unknown as AnyDb;
@@ -184,11 +178,8 @@ export function createJobOutbox<TDb, TKind extends string, TTable extends JobOut
   }
 
   /**
-   * Lease-ownership guard shared by renew/complete/fail: the row must still be
-   * running under THIS worker's exact lease generation. If the reaper expired
-   * the lease and another worker re-leased the job, the generation no longer
-   * matches, so the stale holder can't renew, complete, or fail a run it no
-   * longer owns — this is what prevents a double dispatch.
+   * The row must still be running under THIS worker's exact lease generation. A stale holder can't renew, complete
+   * or fail a job another worker re-leased: this is what prevents a double dispatch.
    */
   function ownedBy(job: JobLease) {
     return and(
@@ -205,6 +196,9 @@ export function createJobOutbox<TDb, TKind extends string, TTable extends JobOut
     payload: Record<string, unknown>,
     opts: EnqueueOptions = {},
   ): Promise<string | null> {
+    if (opts.queue !== undefined && !table.queue) {
+      throw new Error("enqueueJob: this job_outbox table has no queue column");
+    }
     const rows = (await asDb(tx)
       .insert(table)
       .values({
@@ -214,10 +208,16 @@ export function createJobOutbox<TDb, TKind extends string, TTable extends JobOut
         runAt: opts.runAt ?? new Date(),
         idempotencyKey: opts.idempotencyKey,
         maxAttempts: opts.maxAttempts ?? policy.maxAttempts ?? 5,
+        ...(opts.queue !== undefined ? { queue: opts.queue } : {}),
       })
       .onConflictDoNothing({ target: table.idempotencyKey })
       .returning({ id: table.id })) as Array<{ id: string }>;
-    return rows[0]?.id ?? null;
+    const id = rows[0]?.id ?? null;
+    // A duplicate idempotency key enqueued nothing, so it wakes nobody.
+    if (id !== null && notify) {
+      await asDb(tx).execute(dsql`SELECT pg_notify(${notify.channel}, ${opts.queue ?? "default"})`);
+    }
+    return id;
   }
 
   async function leaseJobs(
@@ -226,7 +226,14 @@ export function createJobOutbox<TDb, TKind extends string, TTable extends JobOut
     batch = 10,
     leaseSeconds = defaultLeaseSeconds,
     kinds?: readonly string[],
+    opts: LeaseOptions = {},
   ): Promise<JobRow[]> {
+    if (opts.queues !== undefined && opts.queues.length === 0) {
+      throw new Error("leaseJobs: queues must name at least one queue");
+    }
+    if (opts.queues !== undefined && !table.queue) {
+      throw new Error("leaseJobs: this job_outbox table has no queue column");
+    }
     const kindFilter = kinds
       ? kinds.length
         ? dsql`AND kind IN (${dsql.join(
@@ -235,6 +242,8 @@ export function createJobOutbox<TDb, TKind extends string, TTable extends JobOut
           )})`
         : dsql`AND FALSE`
       : dsql``;
+    // An absent queue filter renders as nothing.
+    const queueFilter = opts.queues ? dsql`AND queue IN ${opts.queues} ` : dsql.empty();
     const rows = await asDb(db).execute(dsql`
       UPDATE job_outbox SET
         status = 'running',
@@ -245,7 +254,7 @@ export function createJobOutbox<TDb, TKind extends string, TTable extends JobOut
         lease_expires_at = now() + make_interval(secs => ${leaseSeconds})
       WHERE id IN (
         SELECT id FROM job_outbox
-        WHERE status IN ('pending', 'failed') AND run_at <= now() ${kindFilter}
+        WHERE status IN ('pending', 'failed') AND run_at <= now() ${queueFilter}${kindFilter}
         ORDER BY run_at ASC
         LIMIT ${batch}
         FOR UPDATE SKIP LOCKED
@@ -278,6 +287,21 @@ export function createJobOutbox<TDb, TKind extends string, TTable extends JobOut
       .where(ownedBy(job))
       .returning({ id: table.id })) as unknown[];
     if (rows.length === 1) job.leaseExpiresAt = leaseExpiresAt;
+    return rows.length === 1;
+  }
+
+  async function releaseJob(db: TDb, job: JobLease): Promise<boolean> {
+    const rows = (await asDb(db)
+      .update(table)
+      .set({
+        status: "pending",
+        attempts: dsql`greatest(attempts - 1, 0)`,
+        lockedAt: null,
+        lockedBy: null,
+        leaseExpiresAt: null,
+      })
+      .where(ownedBy(job))
+      .returning({ id: table.id })) as unknown[];
     return rows.length === 1;
   }
 
@@ -375,6 +399,7 @@ export function createJobOutbox<TDb, TKind extends string, TTable extends JobOut
     enqueueJob,
     leaseJobs,
     renewJobLease,
+    releaseJob,
     completeJob,
     failJob,
     reapStuckJobs,

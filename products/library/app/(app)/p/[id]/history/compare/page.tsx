@@ -28,12 +28,7 @@ const number = (raw: unknown) => {
 
 const label = (v: ComparedVersion) => `Version ${v.number}${v.name ? ` (${v.name})` : ""}`;
 
-/**
- * Two versions of a page compared (§6.4): the later as it reads, with the words and blocks added and
- * removed marked, and the raw markdown diff one click away (`?view=raw`). Over 2 MB of text a side,
- * or changed in too many places to diff, it says so and offers both to download (§15.4). Missing, unreadable and a version that is not the
- * page's own are the same 404 (§7.5).
- */
+/** Missing, unreadable and a version that is not the page's own are the same 404. */
 export default async function ComparePage({ params, searchParams }: Props) {
   const user = await requirePageUser();
   const viewer = viewerOf(user);
@@ -47,7 +42,6 @@ export default async function ComparePage({ params, searchParams }: Props) {
   const { page } = result;
   const here = `/p/${page.id}/history/compare`;
   const download = (n: number) => `/p/${page.id}/history/download?v=${n}`;
-  // Compare, then restore, on the one screen: the side that is not the newest, to an editor of a doc.
   const latest = page.kind === "doc" && canEditPages(page.space) && !page.trashedAt ? ((await latestVersion(getDb(), page.id))?.number ?? null) : null;
   const restorable = latest === null ? [] : [result.from, result.to].filter((v) => v.number !== latest);
   return (
@@ -57,7 +51,6 @@ export default async function ComparePage({ params, searchParams }: Props) {
         <PageHeader
           title={`${label(result.from)} and ${label(result.to)}`}
           description={<>From <LocalTime at={result.from.createdAt} /> to <LocalTime at={result.to.createdAt} />.</>}
-          // Compare, then restore (den canon v9, 4.4: the head's one primary, last on the right).
           actions={
             restorable.length > 0 && (
               <span className="lib-row">
@@ -95,7 +88,6 @@ export default async function ComparePage({ params, searchParams }: Props) {
         </>
       )}
       {result.kind === "source" && (
-        // An artifact (§10): its HTML source, line by line.
         <section aria-label="Changes">
           <Raw lines={result.lines} />
         </section>

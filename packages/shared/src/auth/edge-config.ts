@@ -1,7 +1,4 @@
-/**
- * Edge-safe half of the shared Auth.js config (providers + `authorized`), with NO
- * database imports so `middleware.ts` can load it. DB callbacks live in `./next-auth.ts`.
- */
+/** Edge-safe: NO database imports here. DB callbacks live in `./next-auth.ts`. */
 
 import Google from "next-auth/providers/google";
 import type { NextAuthConfig } from "next-auth";

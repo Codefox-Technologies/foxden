@@ -9,22 +9,22 @@ import {
   type PeopleFoldResult,
   type Role,
 } from "@codefox/shared/access";
-import { liveGrants } from "@/lib/access/feed";
+import { liveGrants, removals } from "@/lib/access/feed";
 import { centralDirectoryConfig, env, type Env } from "@/lib/config/env";
 import type { DbOrTx } from "@/lib/db/client";
 import { users } from "@/lib/db/schema";
-import { MembershipRefusal, reactivateFromAdmin, setRoleFromAdmin } from "./people";
+import { deactivateFromAdmin, MembershipRefusal, reactivateFromAdmin, setRoleFromAdmin } from "./people";
 
 /**
  * People managed in Foxden Admin (`PEOPLE_MANAGED_BY=admin`), Library's half of
  * `@codefox/shared/access`'s people master. Admin invites, sets each person's Library role and switches
  * them back on; Settings > People shows the roster with none of its controls, and every door to them
- * refuses with Admin's sentence. Admin taking access away is the feed's enforcement (`decideAccess`),
- * which switches nobody off here. Per-space rights (read, edit, manage) stay Library's either way.
+ * refuses with Admin's sentence. A person Admin suspends or takes Library from is refused at the door by
+ * the feed (`decideAccess`) and switched off here by the fold. Per-space rights (read, edit, manage) stay Library's either way.
  * Unset, nothing here says anything and Library manages its people as it always has.
  */
 
-export function peopleFromAdmin(e: Pick<Env, "PEOPLE_MANAGED_BY"> = env()): boolean {
+function peopleFromAdmin(e: Pick<Env, "PEOPLE_MANAGED_BY"> = env()): boolean {
   return e.PEOPLE_MANAGED_BY === "admin";
 }
 
@@ -64,6 +64,8 @@ function port(db: DbOrTx): PeopleFoldPort<FoldMember, Target> {
     mapGrant: roleFromGrant,
     applyRole: (userId, to) => setRoleFromAdmin(db, userId, to.role),
     reactivate: (userId) => reactivateFromAdmin(db, userId),
+    removals,
+    deactivate: (userId) => deactivateFromAdmin(db, userId),
     isRefusal: (e) => e instanceof MembershipRefusal,
   };
 }

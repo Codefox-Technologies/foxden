@@ -8,11 +8,6 @@ import { formatDateTime } from "@codefox/shared/format";
 import { workspaceBrand } from "@/lib/config/org";
 export { escapeHtml };
 
-/**
- * The look every Pampas mail wears: the organisation's name over the product's own den paper and accent, and the
- * company's logo and colour from Codefox Admin where it has set them.
- * `company` is a parameter so the function stays pure; callers take the default.
- */
 export function pampasEmailBrand(orgName: string, company: WorkspaceBrand | null = workspaceBrand()): EmailBrand {
   const product = productEmailBrand("pampas", { name: orgName, descriptor: "Pampas Forms" });
   return company ? resolveEmailBrand({ accent: company.accent, logoUrl: company.logoUrl }, product) : product;
@@ -24,12 +19,12 @@ export const PAMPAS_BYLINE = "Pampas Forms";
 /** One printable, injection-safe line for a subject: the suite's `subjectLine`, under the name Pampas' callers use. */
 export const headerLine = (s: string): string => subjectLine(s);
 
-/** "20 Aug 2026, 10:00 UTC": a moment as a person reads it. A mail has no viewer's time zone to use. */
+/** UTC, because a mail has no viewer's time zone to use. */
 function when(d: Date | null): string {
   return d ? formatDateTime(d, { timeZone: "UTC", zone: true }) : "";
 }
 
-export interface Rendered {
+interface Rendered {
   subject: string;
   html: string;
   text: string;
@@ -42,11 +37,6 @@ export interface AnswerLine {
   text: string | null;
 }
 
-/**
- * One uploaded file as the notify email sees it (§8): `attach: true` rides as
- * a real attachment (no body line); otherwise the body carries a signed link
- * when `url` is set, or "name (expired)" when it is null.
- */
 export interface NotifyFile {
   fieldKey: string;
   name: string;
@@ -96,33 +86,27 @@ export function renderNotifyEmail(a: {
   return { subject, html, text };
 }
 
-/**
- * Digest fold (§8, ruling 8): a ledger of the destination's folded
- * deliveries — one line per response (submit time + deep link) and NOTHING
- * from answers. A digest is a ledger, not a data dump — and it keeps the
- * render answer-free.
- */
+/** Nothing from the answers. */
 export function renderDigestEmail(a: {
   formName: string;
   orgName: string;
   count: number;
+  responsesUrl: string;
   rows: Array<{ responseId: string; submittedAt: Date | null; deepLink: string }>;
 }): Rendered {
   const subject = headerLine(`[${a.formName}] ${a.count} new response${a.count === 1 ? "" : "s"}`);
   const line = `${a.count} new response${a.count === 1 ? "" : "s"} since the last digest.`;
   const brand = pampasEmailBrand(a.orgName);
   const list = `<ul style="margin:16px 0 0;padding-left:20px;font-size:14px;color:${brand.ink}">${a.rows.map((r) => `<li style="padding:2px 0">${emailLink(brand, r.deepLink, escapeHtml(when(r.submittedAt) || "Open the response"))}</li>`).join("")}</ul>`;
-  const html = emailShell({ brand, title: a.formName, bodyHtml: emailParagraph(brand, line) + list, byline: PAMPAS_BYLINE });
-  const text = `${line}\n\n${a.rows.map((r) => `${when(r.submittedAt)}: ${r.deepLink}`.replace(/^: /, "")).join("\n")}\n\n${bylineText(PAMPAS_BYLINE)}\n`;
+  const rest = a.count - a.rows.length;
+  const more = `And ${rest} more`;
+  const moreHtml = rest > 0 ? `<p style="margin:12px 0 0;font-size:14px;color:${brand.ink}">${emailLink(brand, a.responsesUrl, more)}</p>` : "";
+  const html = emailShell({ brand, title: a.formName, bodyHtml: emailParagraph(brand, line) + list + moreHtml, byline: PAMPAS_BYLINE });
+  const text = `${line}\n\n${a.rows.map((r) => `${when(r.submittedAt)}: ${r.deepLink}`.replace(/^: /, "")).join("\n")}${rest > 0 ? `\n${more}: ${a.responsesUrl}` : ""}\n\n${bylineText(PAMPAS_BYLINE)}\n`;
   return { subject, html, text };
 }
 
-/**
- * Owner daily digest (§8, rulings 8/9): the operator's once-a-day rollup —
- * dead deliveries, respondent deletions, the email ceiling, soft-limit
- * trips, and the upload-quota warning. Sections render only when
- * non-empty; counts and form names only, never respondent content.
- */
+/** Counts and form names only, never respondent content. */
 export function renderOwnerDigestEmail(a: {
   orgName: string;
   baseUrl: string;
@@ -152,56 +136,24 @@ export function renderOwnerDigestEmail(a: {
     brand: pampasEmailBrand(a.orgName),
     title: "Daily digest",
     body: sections.flatMap((s) => [{ heading: s.title }, ...s.lines]),
-    action: { url: `${a.baseUrl}/activity`, label: "Open the activity log" },
+    action: { url: `${a.baseUrl}/settings#activity`, label: "Open the activity log" },
     byline: PAMPAS_BYLINE,
   });
   return { subject, ...mail };
 }
-
-export type NoticeEvent = "response.submitted" | "recipient.completed" | "response.spam" | "delivery.failed" | "form.full" | "form.busy";
 
 const NOTICE_FOOTER = "You chose to get this by email. Change that from the bell in the sidebar, under Notification settings.";
 
-/**
- * The bell's news by email (lib/notifications/service.ts), for a person who chose "At once" for its topic in the
- * notification settings: what happened, on which form, and a link to it. Form names only, never a respondent's
- * answers or name, so a mailbox holds no more than the feed's own sentence.
- */
-export function renderNoticeEmail(a: {
-  event: NoticeEvent;
-  formName: string;
-  orgName: string;
-  url: string;
-  /** For a failed delivery: the destination's kind in words ("Webhook"). */
-  destination?: string | null;
-}): Rendered {
-  const { headline, line } = noticeWords(a.event, a.formName, a.destination || "A destination");
-  const subject = headerLine(`[${a.formName}] ${headline}`);
+/** Form names only, never a respondent's answers or name. */
+export function renderInboxEmail(a: { title: string; body?: string | null; orgName: string; url: string | null }): Rendered {
   const mail = composeEmail({
     brand: pampasEmailBrand(a.orgName),
-    title: headline,
-    preheader: line,
-    body: [line],
-    action: { url: a.url, label: "Open in Pampas" },
+    title: a.title,
+    preheader: a.body ?? a.title,
+    body: a.body ? [a.body] : [],
+    action: a.url ? { url: a.url, label: "Open" } : undefined,
     footer: [NOTICE_FOOTER],
     byline: PAMPAS_BYLINE,
   });
-  return { subject, ...mail };
-}
-
-function noticeWords(event: NoticeEvent, form: string, destination: string): { headline: string; line: string } {
-  switch (event) {
-    case "response.submitted":
-      return { headline: "New response", line: `${form} has a new response.` };
-    case "recipient.completed":
-      return { headline: "An invited person completed the form", line: `Someone you invited completed ${form}.` };
-    case "response.spam":
-      return { headline: "Response held as suspected spam", line: `A response to ${form} was held as suspected spam.` };
-    case "delivery.failed":
-      return { headline: "A delivery failed", line: `${destination} gave up on a delivery for ${form}.` };
-    case "form.full":
-      return { headline: "The form reached its response limit", line: `${form} reached its response limit and stopped taking responses.` };
-    case "form.busy":
-      return { headline: "The form now asks for a captcha", line: `${form} took more than 100 responses in an hour, so it now asks respondents for a captcha.` };
-  }
+  return { subject: headerLine(a.title), ...mail };
 }

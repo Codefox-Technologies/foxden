@@ -19,18 +19,18 @@ import { gatewayPreflight, SUMMARY_ROUTE, SUMMARY_TIER, type GatewayState } from
 import { aiAttributionUser } from "./attribution";
 
 /**
- * `ai.analyze` (plan 05 A2): one committed transcript revision to the Codefox Admin AI gateway on Cape's `best` tier,
+ * `ai.analyze` (plan 05 A2): one committed transcript revision to the Foxden Admin AI gateway on Cape's `best` tier,
  * and back as a summary, an outcome hint from the call's own set, a follow-up and flags — or a named failure. Queued by
  * the transcript's own commit when the tenant's policy summarises (`./commit.ts`).
  *
- * Which model answers is Codefox Admin's choice (Admin → Usage's routing for `cape`/`best`, changed there with no deploy;
+ * Which model answers is Foxden Admin's choice (Admin → AI's routing for `cape`/`best`, changed there with no deploy;
  * product owner). Cape names no model, pins none, and never fails because the answer came from a model it
  * did not expect: it records the model the gateway says answered, on `call_analyses.model` and in `ai_usage`, so every
  * summary says what wrote it. Admin prices the request and holds Cape's limits; Cape keeps no prices or budget.
  * While Admin isn't connected there is no summary client (the suite's one AI rule, `./mode.ts`).
  *
  *  1. The ownership generation must still be the job's and the call still `analysing` (`06` r2 [M3]).
- *  2. Codefox Admin must be connected (`./llm.ts`; `llm_unconfigured` without it), and Admin must not already say it
+ *  2. Foxden Admin must be connected (`./llm.ts`; `llm_unconfigured` without it), and Admin must not already say it
  *     would refuse: Cape
  *     switched off there, a limit reached, no model routed to Cape's tier, no key for the model it routes to, the
  *     signature refused — each ends the job as itself (`gateway_*`, terminal) before the transcript is sent.
@@ -48,7 +48,7 @@ import { aiAttributionUser } from "./attribution";
 export interface AnalyzeDeps {
   /** The summary client (`./llm.ts`): Admin's gateway; null while Admin isn't connected. */
   llm: LlmClient | null;
-  /** The Codefox Admin gateway's answer (`./gateway.ts`, cached): why it would refuse, before anything is sent. */
+  /** The Foxden Admin gateway's answer (`./gateway.ts`, cached): why it would refuse, before anything is sent. */
   gateway?: () => Promise<GatewayState | null>;
 }
 
@@ -70,7 +70,7 @@ async function exclude(owner: EngineLease, segmentId: string, generation: number
   });
 }
 
-export interface AnalysisCommit {
+interface AnalysisCommit {
   segmentId: string; generation: number; transcriptId: string; revision: number; route: string; model: string; outcomeSet: OutcomeSetRecord; summary: Summary;
 }
 
@@ -79,7 +79,7 @@ export interface AnalysisCommit {
  * segment's latest live revision, and its audio not deleted (D18; the segment row shared, as retention takes it for
  * update). `call_ai` goes to `ready`; `analysis.ready` carries ids and the prompt version — never a word of the summary.
  */
-export async function commitAnalysis(owner: EngineLease, c: AnalysisCommit): Promise<"committed" | "stale"> {
+async function commitAnalysis(owner: EngineLease, c: AnalysisCommit): Promise<"committed" | "stale"> {
   return decide(owner, async d => {
     const [row] = await d.tx.select().from(callAi).where(eq(callAi.segmentId, c.segmentId)).for("update");
     if (!row || row.ownershipGeneration !== c.generation || row.state !== "analysing") return "stale" as const;
@@ -111,7 +111,7 @@ export function analyzeHandler(owner: EngineLease, deps: AnalyzeDeps) {
     const policy = await readAiPolicy(db, row.tenantId);
     if (!policy?.summarise) return; // switched off: the policy's save already moved the call on
     const client = deps.llm;
-    if (!client) throw new AiJobError("llm_unconfigured", false, "no summary client: Cape is not connected to Codefox Admin's AI gateway (CODEFOX_AUTH_ORIGIN and CODEFOX_AUTH_FEED_SECRET)");
+    if (!client) throw new AiJobError("llm_unconfigured", false, "no summary client: Cape is not connected to Foxden Admin's AI gateway (CODEFOX_AUTH_ORIGIN and CODEFOX_AUTH_FEED_SECRET)");
     const route = SUMMARY_ROUTE;
     // 2. A refusal the gateway has already said it would give ends the job here, before the transcript is sent.
     const gw = await deps.gateway?.() ?? null;

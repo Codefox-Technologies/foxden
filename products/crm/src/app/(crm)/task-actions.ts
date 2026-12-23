@@ -6,17 +6,18 @@ import { z } from "zod/v3";
 import { db } from "@/db/client";
 import { requireUser } from "@/lib/session";
 import { createTask, dismissTask, restoreTask, updateTask } from "@/modules/tasks/service";
+import { type AgreedOn, taskFromMeetingItem } from "@/modules/meetings/agreed";
+import { sendFollowUp } from "@/modules/meetings/follow-up";
+import type { Translate } from "@/modules/proposals/quote-print";
 import { sendRebookEmail } from "@/modules/tasks/rebook-email";
-import type { ActionState } from "@codefox/shared/http/action";
+import { actionError, type ActionState } from "@codefox/shared/http/action";
+import { getTranslations } from "next-intl/server";
 
-// No subject is a task of the creator's own (the Tasks list's New task), as
-// `create_task` over MCP has always allowed.
+// No subject is a task of the creator's own, as `create_task` over MCP allows.
 const createSchema = z.object({
-  // The "why this outreach is happening" — becomes the task title.
   description: z.string().trim().min(1).max(300),
   kind: z.enum(["call", "email"]),
-  // datetime-local ("YYYY-MM-DDTHH:MM"), read as business-clock wall time so a
-  // reminder fires relative to the business clock regardless of server TZ.
+  // datetime-local, read as business-clock wall time whatever the server's zone.
   dueAt: z.string().min(1),
   contactId: z.string().optional(),
   dealId: z.string().optional(),
@@ -24,12 +25,7 @@ const createSchema = z.object({
   companyId: z.string().optional(),
 });
 
-/**
- * Log a human outreach task (call/email) against a lead/contact, deal,
- * partner or company, or against nothing (the Tasks list's New task), due on
- * an upcoming date. The creator owns it, so it lands in their Tasks list and
- * receives the reminder pop-ups.
- */
+/** The creator owns it, so it lands in their Tasks list and they get the reminders. */
 export async function createTaskAction(
   _prev: ActionState,
   formData: FormData,
@@ -60,8 +56,6 @@ export async function createTaskAction(
       contactId: input.contactId ?? null,
       dealId: input.dealId ?? null,
       partnerId: input.partnerId ?? null,
-      // A company's own task (the company page): `tasksForSubject` and the
-      // Tasks list already read the company subject.
       ...(input.companyId ? { subjectType: "company" as const, subjectId: input.companyId } : {}),
       ownerId: user.id,
       createdBy: user.id,
@@ -78,7 +72,46 @@ export async function createTaskAction(
   return { ok: true };
 }
 
-/** The Rebook button: send the prepared rebook message for one rebook task. */
+const agreedOn = z.union([z.object({ dealId: z.string().min(1).max(120) }).strict(), z.object({ contactId: z.string().min(1).max(120) }).strict()]);
+
+/** The page names the item; what it says, and who it is for, is read again on the server. */
+export async function taskFromMeetingItemAction(on: AgreedOn, meetingId: string, itemKey: string): Promise<{ error?: string }> {
+  const user = await requireUser();
+  const input = z.object({ on: agreedOn, meetingId: z.string().min(1).max(120), key: z.string().min(1).max(40) }).safeParse({ on, meetingId, key: itemKey });
+  if (!input.success) return { error: "That item is not here any more." };
+  const result = await taskFromMeetingItem(db, { ...input.data, actorUserId: user.id });
+  if (!result.ok) return { error: result.error === "theirs" ? "That one is the client's to do, so it is not made a task." : "That item is not here any more." };
+  revalidateAgreed(on);
+  revalidatePath("/tasks");
+  revalidatePath("/");
+  return {};
+}
+
+function revalidateAgreed(on: AgreedOn): void {
+  if ("dealId" in on) revalidatePath(`/deals/${on.dealId}`);
+  else revalidatePath("/leads/[id]", "page");
+}
+
+/** The answer names who it went to, or says why it did not go. */
+export async function sendFollowUpAction(on: AgreedOn, meetingId: string, again: boolean, _prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireUser();
+  const t = await getTranslations("agreed");
+  const text = (name: string, max: number) => String(formData.get(name) ?? "").slice(0, max);
+  let sent: Awaited<ReturnType<typeof sendFollowUp>>;
+  try {
+    sent = await sendFollowUp(
+      db,
+      { on: agreedOn.parse(on), meetingId, again, contactId: text("contactId", 120), subject: text("subject", 200), message: text("message", 10_000) },
+      { id: user.id, name: user.name, email: user.email },
+      t as unknown as Translate,
+    );
+  } catch (err) {
+    return actionError(err, t("followUp.sendFailed"));
+  }
+  revalidateAgreed(on);
+  return { notice: t("followUp.sent", sent) };
+}
+
 export async function sendRebookEmailAction(
   taskId: string,
 ): Promise<{ ok: boolean; message: string }> {
@@ -95,12 +128,11 @@ export async function sendRebookEmailAction(
 const editSchema = z.object({
   title: z.string().trim().min(1, "A task needs a title.").max(300),
   body: z.string().max(4000),
-  // datetime-local, on the business clock like the Log task form; empty clears it.
+  // datetime-local, on the business clock; empty clears it.
   dueAt: z.string(),
   ownerId: z.string(),
 });
 
-/** The task page's Edit dialog: title, notes, due date and owner, in one save. */
 export async function updateTaskAction(taskId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await requireUser();
   const parsed = editSchema.safeParse({
@@ -127,7 +159,6 @@ export async function updateTaskAction(taskId: string, _prev: ActionState, formD
   return { ok: true };
 }
 
-/** The owner menu in the task page's header. */
 export async function assignTaskAction(taskId: string, ownerId: string): Promise<{ error?: string }> {
   const user = await requireUser();
   const result = await db.transaction((tx) => updateTask(tx, taskId, { ownerId: ownerId || null }, user.id));
@@ -137,7 +168,6 @@ export async function assignTaskAction(taskId: string, ownerId: string): Promise
   return {};
 }
 
-/** Dismiss takes a task off every working list; Restore puts it back. Both from the task page's More menu. */
 export async function setTaskDismissedAction(taskId: string, dismissed: boolean): Promise<{ error?: string }> {
   const user = await requireUser();
   const written = await db.transaction((tx) =>

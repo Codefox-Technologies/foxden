@@ -1,18 +1,20 @@
-import { and, desc, eq, gt, gte, inArray, isNotNull, lt, sql as dsql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, sql as dsql } from "drizzle-orm";
 import { resolvePiping, type FormDefinition } from "@codefoxai/pampas-core";
 import { writeAudit, type Actor } from "@/lib/audit/write";
 import { db } from "@/lib/db/client";
 import { answers as answersTable, formVersions, recipients, responses, responseRevisions } from "@/lib/db/schema";
 import { enqueueResponseDeliveries } from "@/lib/destinations/enqueue";
 import { notifyForm } from "@/lib/notifications/service";
+import { announceResponse } from "@/lib/suite-events/responses";
 import { signedFilePath } from "@/lib/files/signed-url";
 import { TOMBSTONE_GRACE_MS } from "@/lib/retention/sweep";
 import { answerText } from "./answer-text";
-import { responseFilterConditions, type ResponseFilter } from "./filter";
+import type { ResponseFilter } from "./filter";
 import { responseListConditions, type ResponseListNarrow } from "./list-query";
 import { filesForResponse } from "./response-files";
 import { bumpResponsesRevision } from "./revision";
 import { purgeExportBytes, tombstoneResponse } from "./rights";
+import { shownHidden } from "@/lib/responses/hidden";
 
 /** One page of the dashboard list; the page says "1–200 of N" and links to the next. */
 export const RESPONSE_LIST_LIMIT = 200;
@@ -155,7 +157,7 @@ export async function givenEmails(formId: string, responseIds: readonly string[]
 /**
  * The /api/v1 keyset variant of `listResponses` — that function stays exactly
  * as the dashboard uses it (200-cap, no cursor). Same conditions via
- * `responseFilterConditions`; ORDER BY `(submitted_at, id)` both DESC at
+ * `responseListConditions`; ORDER BY `(submitted_at, id)` both DESC at
  * MILLISECOND precision (the forms list's idiom: cursors round-trip through
  * JS Dates while Postgres stores microseconds, so ordering and comparison use
  * the truncated value — the id tiebreaks). Fetches `limit + 1` rows so the
@@ -164,12 +166,12 @@ export async function givenEmails(formId: string, responseIds: readonly string[]
 export async function listResponsesPage(
   formId: string,
   filter: ResponseFilter,
-  page: { limit: number; cursor: { k: string; id: string } | null },
+  page: { limit: number; cursor: { k: string; id: string } | null; narrow?: ResponseListNarrow },
 ): Promise<ResponseListRow[]> {
   const submittedMs = dsql`date_trunc('milliseconds', ${responses.submittedAt})`;
   const rows = await selectListRows()
     .where(and(
-      ...responseFilterConditions(formId, filter),
+      ...responseListConditions(formId, filter, page.narrow ?? {}),
       page.cursor
         ? dsql`(${submittedMs}, ${responses.id}) < (${page.cursor.k}::timestamptz, ${page.cursor.id})`
         : undefined,
@@ -238,6 +240,8 @@ export async function acceptResponseAsOperator(
     const deliveries = await enqueueResponseDeliveries(tx, formId, responseId, "response.submitted", {
       verified: Boolean(rows[0].verifiedEmail),
     });
+    // Released to the suite as it is to the destinations: this is the moment the response is told.
+    await announceResponse(tx, responseId);
     await writeAudit(tx, {
       actor,
       action: "response.spam_accept",
@@ -291,7 +295,7 @@ export async function restoreResponseAsOperator(
   });
 }
 
-export interface ResponseDetail {
+interface ResponseDetail {
   response: {
     id: string;
     status: string;
@@ -362,7 +366,7 @@ export async function getResponseDetail(formId: string, responseId: string): Pro
     answers: Object.fromEntries(valueByFieldId) as never,
     fieldsByKey: new Map(row.definition.fields.map((f) => [f.key, f])),
     variables: {},
-    hidden: row.response.hidden,
+    hidden: shownHidden(row.response.hidden),
   };
   const label = (text: string) => resolvePiping(text, scope);
 
@@ -378,7 +382,8 @@ export async function getResponseDetail(formId: string, responseId: string): Pro
       spamReasons: row.response.spamReasons,
       versionNumber: row.versionNumber,
       verifiedEmail: row.response.verifiedEmail,
-      hidden: row.response.hidden,
+      // A destination's handle is that delivery's only (lib/responses/hidden.ts).
+      hidden: shownHidden(row.response.hidden),
       utm: row.response.utm,
       deletedAt: row.response.deletedAt,
     },

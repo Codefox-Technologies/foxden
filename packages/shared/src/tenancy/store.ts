@@ -1,10 +1,10 @@
 /**
- * The persistence port for identity: shared code owns the decisions, each product its own schema
- * ("nobody reads another product's database"). All async so sync SQLite and async Postgres both fit.
+ * The persistence port for identity. Shared code owns the decisions, each product its own schema: nobody reads
+ * another product's database. All async, so sync SQLite and async Postgres both fit.
  */
 
 import type { OrgRole, OrgUser } from "./domains.ts";
-// Type-only: `/tenancy` has no peer deps; tests/grants.test.ts fails if this becomes a value import.
+// Must stay type-only: `/tenancy` has no peer deps.
 import type { AppId } from "../contracts/events.ts";
 
 export interface ProvisionInput {
@@ -20,8 +20,8 @@ export interface ProvisionInput {
 }
 
 /**
- * A store's refusal of one person, as opposed to a failure. `createAuth` turns it into a refused
- * sign-in (AccessDenied); any other error thrown by `provision` is still a failure.
+ * A refusal of one person, not a failure: a refused sign-in (AccessDenied). Any other error thrown by `provision`
+ * is a failure.
  */
 export class ProvisionRefused extends Error {
   constructor(message: string) {
@@ -41,16 +41,16 @@ export async function provisionOrRefuse(store: TenancyStore, input: ProvisionInp
 }
 
 /**
- * Members beyond `getUserByEmail` / `provision` are optional for older stores.
- * Where SSO subjects are persisted, the subject is the identity: an email match may block a sign-in, never grant one.
+ * Members beyond `getUserByEmail` / `provision` are optional. Where SSO subjects are persisted, the subject is the
+ * identity: an email match may block a sign-in, never grant one.
  */
 export interface TenancyStore {
   getUserByEmail(email: string): Promise<OrgUser | null>;
 
   /**
-   * Create the org if absent and upsert the user; must be idempotent (runs on every sign-in).
-   * Must NOT silently attach an SSO identity to a pre-existing local account — see `linkPolicy`.
-   * Throw `ProvisionRefused` to refuse this person (a sign-in answers AccessDenied, not a 500).
+   * Create the org if absent and upsert the user; idempotent, since it runs on every sign-in. Must NOT silently
+   * attach an SSO identity to a pre-existing local account (`linkPolicy`). Throw `ProvisionRefused` to refuse this
+   * person.
    */
   provision(input: ProvisionInput): Promise<OrgUser>;
 
@@ -68,8 +68,8 @@ export interface TenancyStore {
 }
 
 /**
- * One identity's access to one app, as stored — a window, not a boolean; `evaluateAccess` reads it.
- * `role` is verbatim per app and never mapped across apps: a mapping would be a privilege-escalation bug.
+ * One identity's access to one app, as stored: a window, not a boolean; `evaluateAccess` reads it. `role` is
+ * verbatim per app, never mapped across apps: a mapping would be a privilege escalation.
  */
 export interface AppGrant {
   app: AppId;
@@ -78,29 +78,4 @@ export interface AppGrant {
   revokedAt: string | null;
   /** ISO-8601 or null. Lets the app deny on its own clock rather than fail open until `grant_expired` arrives. */
   expiresAt?: string | null;
-}
-
-/** Implemented by the identity service only; products must not query it per request (grants arrive in the login assertion). */
-export interface AppGrantStore {
-  /** The current grant, expired or revoked included, or null; `evaluateAccess` judges it. */
-  getGrant(subject: string, app: AppId): Promise<AppGrant | null>;
-}
-
-/** No-database store (Arctic demo mode). Never use where a product has real tenants. */
-export function derivedStore(): TenancyStore {
-  return {
-    async getUserByEmail() {
-      return null;
-    },
-    async provision(input) {
-      return {
-        id: "usr_" + input.orgId,
-        email: input.email,
-        name: input.name ?? null,
-        image: input.image ?? null,
-        orgId: input.orgId,
-        role: input.role,
-      } satisfies OrgUser;
-    },
-  };
 }

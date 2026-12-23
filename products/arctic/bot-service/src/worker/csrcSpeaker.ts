@@ -5,31 +5,22 @@ import type {
 } from "./join/meetCsrcCapture.js";
 
 /**
- * Conservative Phase-1 CSRC classification.
- *
- * Meet can put more than one CSRC on the same RTP packet. The production spike
- * observed a participant-specific source plus a bridge-wide source which
- * followed every participant packet-for-packet. This module therefore consumes
- * the packet groups preserved by meetCsrcCapture; it never flattens contributors
- * and never treats a receiver as a speaker.
- *
- * The classifier deliberately prefers a null result over a plausible wrong
- * name. Until repeated asymmetric co-occurrence identifies bridge contributors,
- * or until a participant source has repeated unambiguous DOM evidence, callers
- * stay on the existing DOM fallback lane.
+ * Meet can put more than one CSRC on a packet: the participant's, and a bridge-wide one that follows every
+ * participant. So packet groups are never flattened, and a receiver is never a speaker. A null result is
+ * always better than a plausible wrong name: callers then stay on the DOM lane.
  */
 
-export const CSRC_SHARED_MIN_PEER_PACKETS = 20;
-export const CSRC_SHARED_MIN_COVERAGE = 0.95;
-export const CSRC_SHARED_MAX_PEER_OVERLAP = 0.05;
-export const CSRC_SHARED_MIN_LEVEL_MATCH = 0.95;
-export const CSRC_DOM_MIN_OBSERVATIONS = 3;
-export const CSRC_DOM_MIN_WEIGHT = 2.4;
-export const CSRC_DOM_MIN_CONFIDENCE = 0.8;
-export const CSRC_DOM_CONFLICT_MIN_OBSERVATIONS = 2;
-export const CSRC_DOM_CONFLICT_RATIO = 0.35;
-export const CSRC_DEFAULT_STALE_AFTER_MS = 1_000;
-export const CSRC_DEFAULT_RAW_RETENTION_MS = 5 * 60_000;
+const CSRC_SHARED_MIN_PEER_PACKETS = 20;
+const CSRC_SHARED_MIN_COVERAGE = 0.95;
+const CSRC_SHARED_MAX_PEER_OVERLAP = 0.05;
+const CSRC_SHARED_MIN_LEVEL_MATCH = 0.95;
+const CSRC_DOM_MIN_OBSERVATIONS = 3;
+const CSRC_DOM_MIN_WEIGHT = 2.4;
+const CSRC_DOM_MIN_CONFIDENCE = 0.8;
+const CSRC_DOM_CONFLICT_MIN_OBSERVATIONS = 2;
+const CSRC_DOM_CONFLICT_RATIO = 0.35;
+const CSRC_DEFAULT_STALE_AFTER_MS = 1_000;
+const CSRC_DEFAULT_RAW_RETENTION_MS = 5 * 60_000;
 
 const DEFAULT_MAX_RAW_GROUPS = 20_000;
 const DEFAULT_MAX_DOM_OBSERVATIONS = 20_000;
@@ -38,10 +29,8 @@ const DEFAULT_ACTIVITY_SAMPLE_MS = 50;
 const DEFAULT_ATTRIBUTION_MIN_SHARE = 0.6;
 const MAX_COMPACT_INTERVALS = 20_000;
 /**
- * Meet publishes the participant CSRC immediately at a turn boundary, then its
- * duplicate bridge/mixer CSRC can lag by roughly one second. Treat only this
- * bounded leading prefix as receiver warm-up. Missing bridge rows after the
- * bridge has appeared in an activity episode still count against coverage.
+ * The bridge's CSRC can lag a new turn by about a second, so only this leading prefix is forgiven. Bridge rows
+ * missing after it has appeared still count against coverage.
  */
 export const CSRC_EPISODE_WARMUP_V1_OPTIONS = Object.freeze({
   sharedMaxLeadingUnpairedMs: 1_500,
@@ -52,47 +41,34 @@ export const CSRC_EPISODE_WARMUP_V1_OPTIONS = Object.freeze({
 });
 
 export interface CsrcSpeakerOptions {
-  /** Repeated packets required for each alternative peer of a shared source. */
   sharedMinPeerPackets?: number;
-  /** Receiver-deduplicated fraction of peer packet identities containing candidate. */
   sharedMinCoverage?: number;
-  /** Maximum same-packet overlap between the two alternative peers. */
   sharedMaxPeerOverlap?: number;
   /**
-   * Shared and participant rows observed in production carried the same packet
-   * level. Requiring this match prevents a real third human who happens to
-   * overlap sequentially with two peers from being stripped as a bridge.
+   * Shared and participant rows carry the same packet level. Without this match, a real third person overlapping
+   * two others in turn would be stripped as a bridge.
    */
   sharedMinLevelMatch?: number;
   sharedLevelTolerance?: number;
-  /** Maximum participant-only acquisition prefix before a bridge appears. */
   sharedMaxLeadingUnpairedMs?: number;
   sharedMaxLeadingUnpairedPackets?: number;
-  /** Clone evidence required before an acquisition prefix can be forgiven. */
   sharedWarmupMinPairedPackets?: number;
   sharedWarmupMinSuffixRatio?: number;
   sharedWarmupMinSuffixSpanMs?: number;
-  /** Distinct clear DOM reads required before binding a display name. */
   domMinObservations?: number;
-  /** Strategy-weighted DOM evidence required before binding. */
   domMinWeight?: number;
-  /** Winning name's minimum share of all votes for the source. */
   domMinConfidence?: number;
-  /** Conflicting reads required before quarantining a source. */
   domConflictMinObservations?: number;
-  /** Runner-up/top weighted-vote ratio which is a name conflict. */
   domConflictRatio?: number;
-  /** Packet-to-DOM correlation radius. */
   domMatchWindowMs?: number;
-  /** Keep raw groups this long so late shared learning and DOM reads can replay. */
+  /** Long enough for late learning and DOM reads to be replayed. */
   rawRetentionMs?: number;
   maxRawGroups?: number;
   maxDomObservations?: number;
-  /** No capture update for this long makes the current lane stale. */
   staleAfterMs?: number;
-  /** Approximate coverage assigned to one 20 Hz packet observation. */
+  /** One observation at 20 Hz. */
   activitySampleMs?: number;
-  /** Dominant speaker share required when a window contains sequential turns. */
+  /** For a window that holds several turns. */
   attributionMinShare?: number;
 }
 
@@ -114,12 +90,11 @@ export interface CsrcDomObservation {
 }
 
 export interface CsrcAttribution {
-  /** Opaque within-call identity, namespaced by document epoch. */
+  /** Opaque, within one call, namespaced by document epoch. */
   speakerId: string;
-  /** Late-bound display label from repeated DOM evidence. */
+  /** Bound late, from repeated DOM evidence. */
   speaker: string;
   lane: "csrc";
-  /** Winning resolved activity share in [0, 1]. */
   confidence: number;
 }
 
@@ -129,9 +104,9 @@ export interface CsrcIdentity {
   confidence: number;
 }
 
-export type CsrcSpeakerLane = "csrc" | "warming" | "fallback";
+type CsrcSpeakerLane = "csrc" | "warming" | "fallback";
 
-export type CsrcSpeakerFallbackReason =
+type CsrcSpeakerFallbackReason =
   | "ready"
   | "no-packets"
   | "stale"
@@ -142,24 +117,14 @@ export type CsrcSpeakerFallbackReason =
   | "name-conflict";
 
 export interface CsrcSharedLearningDiagnostics {
-  /** Sources which still need shared-source classification. */
   candidatesEvaluated: number;
-  /** Sources already learned as shared and therefore not rejection candidates. */
   alreadySharedCandidates: number;
-  /** Candidates which passed every source-level gate. */
   candidatesPassingCandidateGates: number;
-  /** Ordered candidate -> peer relationships checked after candidate gates. */
   candidatePeersEvaluated: number;
-  /** Candidate -> peer relationships which passed every relationship gate. */
   viableCandidatePeers: number;
-  /** Unordered pairs made from each candidate's viable peers. */
   peerPairsEvaluated: number;
-  /** Viable-peer pairs which passed overlap and receiver-span gates. */
   viablePeerPairs: number;
-  /**
-   * Non-exclusive current-state counts. One candidate can fail more than one
-   * gate, which keeps an early failure from hiding another useful diagnosis.
-   */
+  /** A candidate can fail several gates, so these counts overlap. */
   candidateRejections: {
     topologyConflict: number;
     alreadyBound: number;
@@ -167,7 +132,6 @@ export interface CsrcSharedLearningDiagnostics {
     soloEvidence: number;
     insufficientCandidateEvidence: number;
   };
-  /** Non-exclusive counts over the candidate -> peer relationships evaluated. */
   candidatePeerRejections: {
     insufficientPairEvidence: number;
     insufficientPeerEvidence: number;
@@ -176,7 +140,6 @@ export interface CsrcSharedLearningDiagnostics {
     insufficientPairCoverage: number;
     insufficientAlternativePeerEvidence: number;
   };
-  /** Non-exclusive counts over pairs made from viable candidate peers. */
   peerPairRejections: {
     excessivePeerOverlap: number;
     insufficientReceiverSpanEvidence: number;
@@ -184,8 +147,8 @@ export interface CsrcSharedLearningDiagnostics {
 }
 
 /**
- * Counts and lane health only. Never add names, raw CSRCs, receiver IDs,
- * document epochs, or meeting data here: diagnostics are intended for logs.
+ * Counts and lane health only: these are logged, so never add names, raw CSRCs, receiver ids, document epochs
+ * or meeting data.
  */
 export interface CsrcSpeakerDiagnostics {
   lane: CsrcSpeakerLane;
@@ -208,9 +171,7 @@ export interface CsrcSpeakerDiagnostics {
   droppedPackets: number;
   sequenceGaps: number;
   captureErrors: number;
-  /** Age of the latest capture heartbeat, including healthy empty reads. */
   lastObservationAgeMs: number | null;
-  /** Age of the latest packet carrying one or more CSRC contributors. */
   lastPacketAgeMs: number | null;
   sharedLearning: CsrcSharedLearningDiagnostics;
 }
@@ -240,7 +201,7 @@ export interface ResolvedCsrcSpeakerOptions {
   attributionMinShare: number;
 }
 
-/** One canonical default snapshot shared by the live model and trace replay. */
+/** Shared by the live model and trace replay. */
 export const CSRC_DEFAULT_OPTIONS: Readonly<ResolvedCsrcSpeakerOptions> = {
   sharedMinPeerPackets: CSRC_SHARED_MIN_PEER_PACKETS,
   sharedMinCoverage: CSRC_SHARED_MIN_COVERAGE,
@@ -271,7 +232,7 @@ export const CSRC_DEFAULT_OPTIONS: Readonly<ResolvedCsrcSpeakerOptions> = {
   attributionMinShare: DEFAULT_ATTRIBUTION_MIN_SHARE,
 };
 
-export function resolveCsrcSpeakerOptions(
+function resolveCsrcSpeakerOptions(
   options: CsrcSpeakerOptions = {},
 ): ResolvedCsrcSpeakerOptions {
   return {
@@ -358,7 +319,7 @@ interface RawPacketGroup {
   key: string;
   epoch: EpochState;
   receiverId: string;
-  /** Receiver media lifecycle, incremented on sync-source 0 -> positive. */
+  /** Goes up when a sync source goes from 0 to positive. */
   receiverEpisode: number;
   packetAtMs: number;
   timestamp: number;
@@ -376,7 +337,7 @@ interface DomEvidence extends CsrcDomObservation {
 interface CompactActivity {
   startMs: number;
   endMs: number;
-  /** Integrated activity weight per millisecond across this compact run. */
+  /** Per millisecond. */
   weightDensity: number;
   source: SourceState;
   epoch: EpochState;
@@ -415,7 +376,6 @@ interface EpochState {
   pairCounts: Map<string, number>;
   pairReceivers: Map<string, Set<string>>;
   sharedSources: Set<number>;
-  /** Participant peers which proved each learned shared-source role. */
   sharedPeers: Map<number, Set<number>>;
   rawGroups: RawPacketGroup[];
   seenGroupKeys: Set<string>;
@@ -451,10 +411,7 @@ interface WindowIdentity {
   confidence: number;
 }
 
-/**
- * Stateful, side-effect-free classifier. It owns no timers and performs no I/O;
- * the capture and DOM pollers feed it explicitly.
- */
+/** No timers and no I/O: the pollers feed it. */
 export class CsrcSpeaker {
   private readonly options: ResolvedCsrcSpeakerOptions;
   private readonly epochs = new Map<string, EpochState>();
@@ -476,8 +433,7 @@ export class CsrcSpeaker {
 
     const epoch = this.epoch(batch.documentEpoch);
     if (epoch.lastSeq !== null && batch.seq <= epoch.lastSeq) {
-      // Bindings can occasionally redeliver a batch; accepting it would inflate
-      // graph support and turn one packet into false confidence.
+      // A redelivered batch would turn one packet into false confidence.
       return;
     }
 
@@ -627,9 +583,8 @@ export class CsrcSpeaker {
   }
 
   /**
-   * Stable identity can be useful before its human-readable label is bound.
-   * The hybrid tracker combines it with the DOM fallback label; this is what
-   * lets early segments be renamed retroactively without guessing a name here.
+   * The identity is stable before its name is known; that is what lets early segments be renamed later without
+   * guessing.
    */
   identityBetween(startMs: number, endMs: number): CsrcIdentity | null {
     const identity = this.windowIdentity(startMs, endMs);
@@ -669,8 +624,7 @@ export class CsrcSpeaker {
         continue;
       }
       if (epoch.topologyConflicted) return null;
-      // A different document's heartbeat must not make stale data from this
-      // epoch look current.
+      // Another document's heartbeat must not make this epoch's stale data look current.
       if (
         epoch.lastObservedAtMs === null ||
         endMs > epoch.lastObservedAtMs + this.options.staleAfterMs
@@ -700,9 +654,8 @@ export class CsrcSpeaker {
           endMs: overlapEnd,
           source: interval.source,
           epoch,
-          // Compaction retains the run's average packet weight. Query clipping
-          // happens geometrically below, so a five-minute run cannot contribute
-          // five minutes of votes to a 15-second window.
+          // The run keeps its average weight and is clipped below, so a five-minute run cannot give a 15-second window
+          // five minutes of votes.
           weightDensity: interval.weightDensity,
         });
       }
@@ -733,9 +686,8 @@ export class CsrcSpeaker {
 
     if (points.length === 0) return null;
 
-    // Union each speaker's time coverage and integrate the strongest weight at
-    // each instant. This deduplicates the same participant briefly visible on
-    // rotating receivers even when the observations straddle a bucket edge.
+    // Union of each speaker's time, strongest weight at each instant: the same person can show on several
+    // receivers at once.
     const coverages = buildSpeakerCoverages(points);
     const overlapToleranceMs = Math.min(
       5,
@@ -1092,9 +1044,7 @@ export class CsrcSpeaker {
       receiverMedia = { active: true, episode: 1 };
       epoch.receiverMedia.set(packet.receiverId, receiverMedia);
     } else if (receiverMedia.episode === 0) {
-      // Defensive fallback for a packet delivered without a positive sync
-      // snapshot. Keeping it in its own first episode fails closed if it is
-      // stale; normal capture batches enter through the lifecycle above.
+      // A packet with no sync snapshot gets an episode of its own, which fails closed if it is stale.
       receiverMedia.episode = 1;
     }
 
@@ -1115,8 +1065,7 @@ export class CsrcSpeaker {
       epoch.lastPacketAtMs === null
         ? packet.packetAtMs
         : Math.max(epoch.lastPacketAtMs, packet.packetAtMs);
-    // Keep the raw range so attribution can fail closed, but never let a
-    // sequence/drop/error batch teach graph topology or bind a name.
+    // Kept so attribution can fail closed, but an untrusted batch never teaches topology or binds a name.
     if (!trusted) return;
 
     const ids = contributors.map((entry) => entry.source);
@@ -1126,10 +1075,8 @@ export class CsrcSpeaker {
     if (ids.length === 1) {
       const soloSource = this.source(epoch, ids[0]);
       soloSource.soloPacketGroups += 1;
-      // A source previously classified as a bridge has now appeared as the only
-      // participant contributor. Earlier stripped groups/name votes can no
-      // longer be trusted, so quarantine this document and let the DOM lane
-      // carry it until a navigation supplies a fresh document epoch.
+      // A source taken for a bridge has appeared alone, so earlier groups and votes cannot be trusted: quarantine
+      // this document until a navigation gives a new epoch.
       if (epoch.sharedSources.delete(ids[0])) {
         epoch.sharedPeers.delete(ids[0]);
         epoch.topologyConflicted = true;
@@ -1317,9 +1264,8 @@ export class CsrcSpeaker {
           observation.t - this.options.domMatchWindowMs;
         const bandEnd =
           observation.t + this.options.domMatchWindowMs;
-        // An empty gap/error batch has no raw group to inspect. Its health
-        // range must still quarantine nearby DOM evidence or a missing packet
-        // can permanently bind the surviving source to the wrong name.
+        // Even an empty error batch must quarantine nearby DOM evidence, or a missing packet can bind the wrong name
+        // for good.
         if (
           anyRangeOverlaps(epoch.healthBlocks, bandStart, bandEnd) ||
           anyRangeOverlaps(epoch.blockedRanges, bandStart, bandEnd)
@@ -1327,9 +1273,7 @@ export class CsrcSpeaker {
           unresolved = true;
           break;
         }
-        // rawGroups is chronological. Binary-seek the narrow correlation band
-        // so old unresolved DOM reads do not rescan five minutes of newer data
-        // on every 20 Hz packet batch.
+        // Chronological, so seek: old DOM reads must not rescan everything on each 20 Hz batch.
         const first = lowerBoundPacketAt(epoch.rawGroups, bandStart);
         for (let index = first; index < epoch.rawGroups.length; index += 1) {
           const group = epoch.rawGroups[index];
@@ -1338,9 +1282,7 @@ export class CsrcSpeaker {
             unresolved = true;
             break;
           }
-          // A dropped/errored batch near the DOM read makes the correlation
-          // ambiguous. Silently skipping it can cast the vote onto the wrong
-          // trusted source and permanently poison a later binding.
+          // Skipping it silently could cast the vote on the wrong source and poison a later binding.
           if (!group.trusted) {
             unresolved = true;
             continue;
@@ -1609,12 +1551,8 @@ function pairCount(epoch: EpochState, a: number, b: number): number {
 }
 
 /**
- * Meet can expose the same participant packet on rotating receivers: one row
- * contains [bridge, participant] while a concurrent copy contains only the
- * participant. Raw row coverage counts that copy as a bridge miss even though
- * both rows carry the same packet identity. Merge only exact
- * (timestamp, RTP timestamp) identities across receivers: unlike a broad time
- * bucket, this cannot hide a genuinely distinct participant-only packet.
+ * The same packet can show on two receivers, one row with the bridge and one without. Merge only exact
+ * (timestamp, RTP timestamp) matches: a time bucket could hide a real participant-only packet.
  */
 function sharedPeerPacketCoverage(
   epoch: EpochState,
@@ -1667,8 +1605,7 @@ function sharedPeerPacketCoverage(
     const key =
       String(group.timestamp) + "|" + String(group.rtpTimestamp);
     const known = packets.get(key);
-    // Prefer the paired occurrence when an exact participant-only receiver
-    // copy exists. The packet identity still contributes only once.
+    // Prefer the paired copy; the packet still counts once.
     if (!known || (!known.paired && hasCandidate)) {
       packets.set(key, {
         paired: hasCandidate,
@@ -1716,8 +1653,7 @@ function sharedPeerPacketCoverage(
       if (episodeActive && boundedPendingPrefix) {
         transitionPending = true;
       } else {
-        // A completed or overlong participant-only episode is not bridge
-        // acquisition warm-up.
+        // A long or finished participant-only episode is not warm-up.
         hardContradiction = true;
       }
       continue;
@@ -1727,8 +1663,8 @@ function sharedPeerPacketCoverage(
       .slice(firstPairedIndex + 1)
       .some((packet) => !packet.paired);
     if (hasPostOnsetMiss) {
-      // Once the bridge source has appeared in this media lifecycle it must
-      // remain a clone. Never re-arm grace inside an active episode.
+      // Once seen in this lifecycle the bridge must stay a clone: never allow warm-up again inside an active
+      // episode.
       transitionShapeValid = false;
       hardContradiction = true;
     }
@@ -1834,8 +1770,7 @@ function anyRangeOverlaps(
   startMs: number,
   endMs: number
 ): boolean {
-  // Health/blocked ranges are append-only and chronological. Binary-seek the
-  // first range whose end can touch the correlation band.
+  // Chronological, so seek the first range that can touch the band.
   let low = 0;
   let high = ranges.length;
   while (low < high) {
@@ -1973,11 +1908,7 @@ function captureErrorCount(batch: MeetCsrcPacketBatch): number {
     Number.isFinite(health.pollErrors)
       ? health.pollErrors
       : 0;
-  // A binding still being in flight is delivery latency, not data loss. The
-  // capture reports actual queue overflow via droppedPackets/droppedBatches,
-  // which already blocks the affected interval. Treating every ordinary
-  // backpressured poll as corruption would force the DOM lane whenever a
-  // Playwright round-trip took longer than one 50 ms sample.
+  // A slow poll is latency, not loss: real loss is already reported by droppedPackets and droppedBatches.
   return pollErrors;
 }
 
@@ -2020,9 +1951,7 @@ function overlaps(
 }
 
 function activityWeight(audioLevel: number | null): number {
-  // Every packet contributes the same baseline. Level is only a small
-  // tie-breaker: a missing/zero extension must never outweigh louder speech,
-  // and identity classification itself never depends on level.
+  // Level is only a tie-breaker: a missing one must never outweigh speech, and identity never depends on it.
   const level =
     audioLevel === null || !Number.isFinite(audioLevel)
       ? 0
@@ -2034,9 +1963,8 @@ function opaqueSpeakerId(
   epoch: EpochState,
   source: SourceState
 ): string {
-  // The page supplies a fresh 96-bit document token. Keeping it in the opaque
-  // stored id avoids process-restart collisions while deliberately resetting
-  // identity across a navigation/reconnect, where bindings must be reconfirmed.
+  // The page's random document token avoids collisions across restarts, and resets identity after a navigation
+  // on purpose.
   return `meet:csrc:${epoch.documentEpoch}:${source.source}`;
 }
 

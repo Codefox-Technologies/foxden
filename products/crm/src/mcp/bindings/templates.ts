@@ -4,7 +4,7 @@ import { db } from "@/db/client";
 import { writeAudit } from "@/modules/activities/service";
 import { createTemplate, deleteTemplate, updateTemplate } from "@/modules/messaging/templates";
 
-/** Templates (all-user), audited to the caller like the UI actions. */
+/** All-user, audited to the caller. */
 export function templateBindings({ actorUserId }: WriteCaller) {
   return {
     createTemplate: (input) =>

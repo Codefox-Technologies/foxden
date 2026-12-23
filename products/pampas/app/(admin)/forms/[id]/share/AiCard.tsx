@@ -10,12 +10,10 @@ type SetEnabled = (enabled: boolean) => Promise<{ error?: string }>;
 
 /** Whether AI features may read this form's answers: a switch that applies at once. */
 export function AiCard({
-  configured,
   initialEnabled,
   passwordDefault = false,
   setEnabled,
 }: {
-  configured: boolean;
   initialEnabled: boolean;
   /** Off only because the form is password-protected and nobody has chosen: the row says so. */
   passwordDefault?: boolean;
@@ -45,10 +43,6 @@ export function AiCard({
     });
   }
 
-  if (!configured) {
-    // Share is open to members: the operator's variables are named on Settings, not here.
-    return <SettingsRow label="AI features" hint="AI isn't set up on this instance. Whoever runs it can connect it." />;
-  }
   return (
     <SettingsRow
       id="ai-enabled"

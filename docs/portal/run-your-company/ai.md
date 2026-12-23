@@ -30,22 +30,24 @@ An app asks for a kind of request, called a tier, and Admin's routing decides wh
 | `fast` | Quick, cheap chat completions. |
 | `best` | The strongest chat model, for work that justifies the cost. |
 | `realtime` | Live, in-call assistance where latency matters. |
-| `decide` | A classifier that answers with probabilities, not text. |
 | `transcribe` | Speech to text, for call and meeting audio. |
 | `speak` | Text to speech, for spoken prompts. |
 | `embed` | Text to vectors, for hybrid search. |
+| `image` | Pictures, for Swift's emails, posts and pages. |
 
 What each app uses them for:
 
 | App | Uses AI for |
 |---|---|
 | Arctic | Meeting notes; speaker naming, titles, recaps and Ask; answers in the call's chat; glossary suggestions |
-| Fennec | Call signals, team narrative and deal predictions; the purpose and scope line of NDAs and SOWs; the copilot; call transcripts |
-| Corsac | Finding the parties on a document and suggesting who to invite |
+| Fennec | Call signals, team narrative and deal predictions; the purpose and scope line of NDAs and SOWs; call transcripts |
+| Corsac | Matching the fields found on a document to its signers |
 | Pampas | Grammar suggestions; generating forms, response briefs and summaries |
 | Culpeo | Replies to website visitors and drafts for staff; rewriting search questions; conversation summaries |
 | Cape | Call summaries, call transcripts and AI voice prompts |
 | Vulpes | Ask's answers, follow-up questions and drafts; the brain's briefs and pages; hybrid search (optional) |
+| Swift | Studio drafts of emails, posts and pages; subject lines and page titles; fitting a post to a network; pictures (optional) |
+| Sechura | AI columns; AI steps in automations; drafts of templates |
 
 ## Add a provider key
 
@@ -88,14 +90,16 @@ Select an app's name to open its own AI page.
 Every app has a daily call limit and a spend cap. An app nobody has set limits for runs on the defaults: 500 calls a
 day and $100 per 30 days. No app is uncapped.
 
-1. Open **Workspace** › **AI**, then select **Limits and models** on the **Set up** card (it appears once a key is
-   added). **Ceilings** shows every app's limits and how close it is to them.
-2. Select an app to open its page.
-3. Under **Ceilings**, set:
+1. Open **Workspace** › **AI**, then select an app's name to open its page. It shows the app's limits and how
+   close it is to them.
+2. Under **Ceilings**, set:
    - **AI**: **Off** refuses every AI request from this app and stops its spend at once. No other app is touched.
    - **Calls per day**: blank uses the default of 500.
    - **Spend cap, 30 days (USD)**: blank uses the default of $100.
-4. Select **Save ceilings**.
+3. Select **Save ceilings**.
+
+**Limits** on the AI page itself holds what applies across every app: calls and spend per person, and the whole
+server's spend.
 
 ## Choose the model for a tier
 
@@ -112,8 +116,7 @@ To go back to the built-in model, select **Reset to built-in** on that tier.
 
 Culpeo's `fast` tier writes the replies to website visitors. Before you route it to a model nobody has marked as
 evaluated, Admin asks you to tick **Route anyway**. With such a model, Culpeo withholds every visitor reply and hands
-the conversation to people. **Evaluated models** on **Limits and models** lists the models an Owner has vouched for,
-per app and tier.
+the conversation to people. **Evaluated models** on Culpeo's page lists the models an Owner has vouched for, per tier.
 
 ## Read what AI costs
 
@@ -127,7 +130,7 @@ Two warnings appear when they apply:
 
 - **calls have no price**: they ran on a model Admin has no price for, so the spend shown is lower than the real
   bill.
-- **calls are not tied to a person**: the spend is counted, but missing from each person's own usage.
+- **calls are not tied to a person**: the spend is counted, but not against anyone's own limit.
 
 Each person sees their own AI calls and cost on their profile. See [Edit your profile](/run-your-company/your-profile).
 

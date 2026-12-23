@@ -4,11 +4,7 @@ import { writeAudit } from "@/modules/audit/service";
 import { isMirroredApp } from "@/modules/mirror/service";
 import { askProductToRestart, askProductToUpdate, type AskedToUpdate } from "./suite";
 
-/**
- * An Owner asks a product to update or restart from Admin's Products page, and Admin records that it asked: the
- * console's action and Admin's MCP tool both come here, so the check, the ask and the audit row are one copy. The
- * product installs the newest build its own check offers, or recreates the build it is running.
- */
+/** The console's action and the MCP tool both come here, so the check, the ask and the audit row are one copy. */
 export async function askProductAndRecord(
   db: Db,
   input: { app: string; kind: "update" | "restart"; actorIdentityId: string },

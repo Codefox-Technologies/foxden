@@ -1,9 +1,7 @@
 import { boundedArray } from "../validation/bounded-array-v4.ts";
 /**
- * MCP call events (product → admin `/api/mcp/events`, idempotent by (app, requestId))
- * and directives (admin → product, polled). Events carry no arguments, return values
- * or transcript — pinned by an information_schema test on the receiver.
- * Auth is the access feed's HMAC rail ({@link ./feed-client.ts}); no new scheme.
+ * Events carry no arguments, return values or transcript. Same HMAC rail as the access feed. Admin takes an event
+ * once per (app, requestId).
  */
 
 import { z } from "zod/v4";
@@ -17,9 +15,8 @@ export const mcpCallStatus = z.enum(["succeeded", "failed", "refused"]);
 export type McpCallStatus = z.infer<typeof mcpCallStatus>;
 
 /**
- * One MCP tool call. `keyRef` and `identityRef` are product-local and opaque to
- * admin (identityRef unhashed on purpose; owner-only view). No `orgId`: most
- * producers can't fill it. Byte counts are size metrics, never content.
+ * `keyRef` and `identityRef` are product-local and opaque to Admin (identityRef unhashed on purpose; owner-only
+ * view). No `orgId`: most producers can't fill it. Byte counts are size metrics, never content.
  */
 export const mcpCallEventSchema = z.object({
   v: z.literal(MCP_EVENT_VERSION),
@@ -50,8 +47,8 @@ export const mcpEventBatchSchema = z.object({
 export type McpEventBatch = z.infer<typeof mcpEventBatchSchema>;
 
 /**
- * Desired-state deltas, each idempotent. Disable is softer than revoke (token stays
- * valid, calls refused). `cursor` is monotonic across the whole stream; highest wins.
+ * Desired-state deltas, each idempotent. Disable is softer than revoke: the token stays valid, calls are refused.
+ * `cursor` is monotonic across the whole stream; highest wins.
  */
 export const mcpDirectiveSchema = z.discriminatedUnion("kind", [
   z.object({
@@ -114,8 +111,6 @@ export type McpDirectivePage = z.infer<typeof mcpDirectivePageSchema>;
 
 /** Must match the access feed's `REVOCATION_CURSOR_START` shape. */
 export const MCP_DIRECTIVE_CURSOR_START = "00000000000000000000";
-
-export const MCP_DIRECTIVE_POLL_INTERVAL_MS = 60_000;
 
 export function directiveExhaustive(_: never): never {
   throw new Error("unreachable directive kind");

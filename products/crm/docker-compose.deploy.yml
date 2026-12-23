@@ -16,15 +16,20 @@ x-logging: &default-logging
     max-size: "10m"
     max-file: "3"
 
-# The keys of .env that app, worker and mcp are given, by name (a value-less
+# The keys of .env that app and worker are given, by name (a value-less
 # key is read from .env; one .env leaves unset stays unset, exactly as env_file
 # did). An allowlist, not `env_file: .env` (suite database plan §7.1): .env
 # also holds the owner's password, the updater's secret and the registry
-# token, and code running in any of the three could otherwise connect as the
+# token, and code running in either could otherwise connect as the
 # owner and alter or drop the schema. This list matches .env.example and
 # every key the env schema reads: a key added there must be added here,
 # unless it is the box's only.
 x-runtime-env: &runtime-env
+  # 1 = the job worker runs inside the app container, a second process beside the
+  # web app (scripts/run-app-and-worker.mjs), and the `worker` service below stays off. 0 = it runs apart: set
+  # WORKER_IN_APP=0 in .env AND add `worker` to COMPOSE_PROFILES, never one without the other (two workers would
+  # both lease the queue, and with neither nothing does).
+  WORKER_IN_APP: ${WORKER_IN_APP:-1}
   APP_SECRET:
   APP_ORIGIN:
   RESEND_API_KEY:
@@ -38,12 +43,12 @@ x-runtime-env: &runtime-env
   ACQUISITION_WORKER_SECRET:
   SEED_OWNER_EMAIL:
   ARCTIC_WEBHOOK_SECRET:
+  ARCTIC_CALENDARS:
   RECALL_WEBHOOK_SECRET:
   CLOUDTALK_WEBHOOK_TOKEN:
   CLOUDTALK_WEBHOOK_TOKEN_PREVIOUS:
   CALL_SIGNAL_EXTRACTION:
   CALL_TRANSCRIPTION:
-  MCP_ALLOWED_HOSTS:
   GOOGLE_PROVIDER:
   MICROSOFT_PROVIDER:
   MICROSOFT_APPLICATION_MAIL:
@@ -82,6 +87,7 @@ x-runtime-env: &runtime-env
   LIBRARY_FENNEC_SECRET:
   LIBRARY_ORIGIN:
   CULPEO_FENNEC_SECRET:
+  GROWTH_FENNEC_SECRET:
   # With LIBRARY_ORIGIN, every file is stored in Library. Blank = the volume.
   LIBRARY_FILES_SECRET:
   FENNEC_RENDERER_URL:
@@ -100,23 +106,27 @@ x-runtime-env: &runtime-env
   FENNEC_ORIGIN:
   RECALL_ORIGIN:
   COMMUNICATIONS_ORIGIN:
+  GROWTH_ORIGIN:
+  SECHURA_ORIGIN:
+  SECHURA_FENNEC_SECRET:
   BUSINESS_WEEK_START:
-  # The updater sidecar's secret, for Settings > Updates (lib/updater.ts).
+  # The box updater's secret, for Settings > Updates (lib/updater.ts).
   UPDATER_SECRET:
-  # Set by compose for all three, never by .env: the runtime login. The
+  # Set by compose for every service here, never by .env: the runtime login. The
   # password is URL-safe (hex), so it goes into the URL as it is.
   DATABASE_URL: postgres://fennec_app:${FENNEC_DB_APP_PASSWORD:?set in /opt/codefox-crm/.env (openssl rand -hex 32; see .env.example)}@db:5432/codefox_crm
 
 services:
   db:
-    # postgres:17-alpine, pinned by digest — this file is staged onto customer boxes
+    # postgres:19-alpine, pinned by digest — this file is staged onto customer boxes
     # by `foxden init`, so a mutable tag is somebody else's upgrade decision
-    # taken on our behalf. Re-pin deliberately: every stack on 17 pins this one
-    # digest (17.11), held together by scripts/check-postgres-pin.sh.
-    image: postgres@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
+    # taken on our behalf. Re-pin deliberately: every stack on 19 pins this one
+    # digest (19.0), held together by scripts/check-postgres-pin.sh.
+    image: postgres@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
     restart: unless-stopped
     logging: *default-logging
     environment:
+      PGDATA: /var/lib/postgresql/data
       POSTGRES_USER: crm
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in /opt/codefox-crm/.env}
       POSTGRES_DB: codefox_crm
@@ -165,21 +175,33 @@ services:
         condition: service_healthy
     restart: "no"
 
+  # The web app and, with WORKER_IN_APP on (the default), the job worker as two processes of this one container
+  # (scripts/run-app-and-worker.mjs; Library's app and collab service do the same). SIGTERM reaches both (the
+  # worker drains the job it holds), and if either exits the other is stopped and the container restarts as one.
+  # `init: true` is PID 1 and reaps.
   app:
     image: ${CRM_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-crm:${TAG:-latest}
     restart: unless-stopped
     logging: *default-logging
+    init: true
+    command: ["node", "scripts/run-app-and-worker.mjs"]
+    # The worker drains the job it is holding before it exits (SHUTDOWN_GRACE_MS
+    # in src/worker/index.ts, 90s) and the launcher waits 100s for it. Docker's
+    # default is 10s, which would SIGKILL a transcription mid-flight and leave
+    # its lease held until the reaper. Keep this above both values.
+    stop_grace_period: 120s
     ports:
       - "127.0.0.1:3010:3000"
     environment:
       <<: *runtime-env
-      # Where the updater sidecar answers (Settings > Updates). UPDATER_SECRET
+      # Where the box updater answers (Settings > Updates). UPDATER_SECRET
       # is in the allowlist above; with it unset the app makes no call.
       UPDATER_URL: http://updater:9010/cgi-bin
     # Uploaded proposal files (Bastian's Proposals) live on the named volume
     # below, at the path the app uses in production (`proposalsDir()`), and so
     # do a client's documents, under documents/ (21 Oct 2026). The app serves
-    # and writes them; the mcp service writes documents too.
+    # and writes them, the tool endpoint (a route of the app) writes
+    # documents too.
     volumes:
       - proposals-data:/app/uploads
     depends_on:
@@ -192,7 +214,11 @@ services:
       - default
       - render
 
+  # Off by default: the app container runs the worker itself (WORKER_IN_APP=1, above). To run it apart, set
+  # WORKER_IN_APP=0 in .env and add `worker` to COMPOSE_PROFILES; never one without the other (with both on, two
+  # workers lease the one queue; with neither, nothing does).
   worker:
+    profiles: ["worker"]
     image: ${CRM_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-crm:${TAG:-latest}
     restart: unless-stopped
     # The worker drains the job it is holding before it exits (SHUTDOWN_GRACE_MS
@@ -201,34 +227,14 @@ services:
     # exact thing the drain exists to stop. Keep this above that value.
     stop_grace_period: 120s
     logging: *default-logging
-    command: ["npx", "tsx", "src/worker/index.ts"]
-    environment:
-      <<: *runtime-env
-    depends_on:
-      db:
-        condition: service_healthy
-      migrate:
-        condition: service_completed_successfully
-
-  # Fennec MCP server over HTTP — lets teammates/agents reach the CRM with a
-  # personal API key (generated in Settings → MCP access) instead of an SSH shell
-  # on the box. A normal always-on service: `docker compose up -d` starts it with
-  # app/worker (listens on 127.0.0.1:3011). Add an nginx `location /mcp` block
-  # proxying the public hostname to 127.0.0.1:3011 to expose it. Auth is the
-  # DB-backed per-user keys (no MCP secret to set); each key's owner is the actor
-  # for their writes. DNS-rebind protection allows APP_ORIGIN's host unless
-  # MCP_ALLOWED_HOSTS in .env names others.
-  mcp:
-    image: ${CRM_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-crm:${TAG:-latest}
-    restart: unless-stopped
-    logging: *default-logging
-    command: ["npx", "tsx", "src/mcp/http.ts"]
-    ports:
-      - "127.0.0.1:3011:3100"
-    # 21 Oct 2026: add_document and add_document_version store a client's files
-    # on the app's uploads volume (under documents/), so the app's downloads and
+    # `node --import tsx`, not `npx tsx`: npx would stay resident as a second process.
+    command: ["node", "--import", "tsx", "src/worker/index.ts"]
+    # It shares the app container's network, so it reaches the database over the
+    # app's networks exactly as when the app runs the worker itself.
+    network_mode: "service:app"
+    # add_document and add_document_version store a client's files on the app's
+    # uploads volume (under documents/), so the app's downloads and
     # deploy/backup.sh, which tars the volume through the app, both see them.
-    # The worker writes no files and does not mount it.
     volumes:
       - proposals-data:/app/uploads
     environment:
@@ -248,8 +254,16 @@ services:
   # undo the reason that script shreds its plaintext.
 
   # Automated lead sourcing (LinkedIn jobs / company websites). Needs only
-  # ACQUISITION_WORKER_SECRET from .env — no external API keys.
+  # ACQUISITION_WORKER_SECRET from .env, no external API keys. Its own
+  # container on a glibc Python image, not a process in the app image: the
+  # tls-client library python-jobspy needs is built for glibc and does not load
+  # on the app image's Alpine (musl), which the Dec 2026 fold into the worker
+  # found when the image would not build. Behind the `acquisition` profile, so
+  # a box that does not use lead sourcing (DISABLED_MODULES=acquisition, a new
+  # install's default) runs no container for it: add `acquisition` to
+  # COMPOSE_PROFILES in .env to turn it on.
   acquisition-worker:
+    profiles: ["acquisition"]
     image: ${CRM_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-crm-acquisition-worker:${TAG:-latest}
     restart: unless-stopped
     logging: *default-logging
@@ -275,7 +289,7 @@ services:
   # CPU and processes. One render runs at a time.
   #
   # Behind the `renderer` profile, so a box that never asked for it neither
-  # pulls the image nor needs the seccomp file: COMPOSE_PROFILES=updater,renderer
+  # pulls the image nor needs the seccomp file: COMPOSE_PROFILES=renderer
   # in .env starts it, and FENNEC_RENDERER_URL=http://renderer:3482 is what
   # draws the button. The image is published at every Fennec build too
   # (crm-deploy.yml), so it rolls and rolls back with the app's TAG.
@@ -302,6 +316,11 @@ services:
     memswap_limit: 1g
     cpus: 1
     pids_limit: 512
+    # Batch work on a box the suite shares: under contention a quarter of a default container's CPU weight (lowering is
+    # read the same by every runtime; raising is not), and the first the kernel stops when memory runs out, before a
+    # live meeting or a database. The print it was on fails and can be asked for again.
+    cpu_shares: 256
+    oom_score_adj: 500
     stop_grace_period: 75s
     # Ok once a one-line page has rendered at start: a box whose kernel refuses Chromium's sandbox says so here.
     healthcheck:
@@ -310,55 +329,6 @@ services:
       timeout: 5s
       retries: 3
       start_period: 30s
-
-  # The suite's updater sidecar (packages/updater): pull, pg_dump, up -d, health
-  # gate, and on a failed gate the dump goes back and the previous build comes
-  # up. `foxden update` drives it with a signed /apply; nothing else does.
-  #
-  # Behind the `updater` profile, so a stack that never asked for it does not
-  # run a root-equivalent container: COMPOSE_PROFILES=updater in .env turns it
-  # on, and `foxden update` writes that (with UPDATER_SECRET) the first time.
-  # The image is the updater at this same TAG — every Fennec build publishes
-  # one (.github/actions/build-updater).
-  #
-  # The product's constants are `environment:`, which env_file cannot override:
-  # which files, which database, which health URL, which app id the /apply is
-  # signed for. What an operator sets — the secret, the pull pair, the disk
-  # floor — comes from .env.
-  updater:
-    image: ${CRM_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-updater:${TAG:-latest}
-    profiles: ["updater"]
-    restart: unless-stopped
-    logging: *default-logging
-    security_opt:
-      - no-new-privileges:true
-    env_file: .env
-    environment:
-      # The files this install runs. Without it the sidecar reads
-      # docker-compose.yml, which is not this stack; an operator's own
-      # COMPOSE_FILE in .env still wins through the interpolation.
-      COMPOSE_FILE: ${COMPOSE_FILE:-docker-compose.deploy.yml}
-      UPDATER_APP_ID: fennec-updater
-      # POSTGRES_USER `crm` / POSTGRES_DB `codefox_crm`, read inside the db container.
-      UPDATER_SNAPSHOT: pg:db
-      # In-network, past nginx.
-      UPDATER_HEALTH_URL: http://app:3000/api/health
-      UPDATER_REGISTRY: ${CRM_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}
-      UPDATER_MIN_FREE_GB: ${UPDATER_MIN_FREE_GB:-4}
-      # Whose `:latest` automatic updates follow (UPDATER_AUTO_UPDATE=1 in .env).
-      UPDATER_IMAGE: codefox-crm
-    volumes:
-      # Root-equivalent access to the host's Docker daemon — what lets it pull
-      # and recreate its siblings. No ports: reachable only on this network.
-      - /var/run/docker.sock:/var/run/docker.sock
-      - .:/stack
-      - updater-state:/var/lib/updater
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9010/cgi-bin/health"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
 
 networks:
   # Default project network (codefox-crm_default) — every service uses it.
@@ -371,4 +341,3 @@ volumes:
   pgdata:
   acquisition-spool:
   proposals-data:
-  updater-state:

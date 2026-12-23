@@ -7,7 +7,7 @@
  *   shares and rooms use. No other file under lib/brain reaches the client.
  * - **The identity is named on every call** (`externalUserId`), so Admin's usage rows say who asked.
  * - **Short, structured work.** Through Admin's gateway a call asks for low thinking effort unless its task names
- *   another (`effort`; the gardener's catch-up asks medium), and Admin passes it on only to a model that takes it: a
+ *   another (`effort`), and Admin passes it on only to a model that takes it: a
  *   model that thinks spends its output ceiling on thinking before it writes, and most of the brain's tasks need
  *   little. Each call waits as long as its ceiling can take to write (Admin's own patience), so Library never gives up
  *   first. Both are lib/ai/complete.ts's, which Ask shares.
@@ -33,9 +33,9 @@ import { nextStep, recordCall, RunStopped, type Run } from "./runs";
 /** The shape a reply is asked for (a JSON schema), as Library's door takes it. */
 export type BrainSchema = NonNullable<LibraryCompletion["schema"]>;
 /** How hard the model thinks, asked of Admin's gateway only (lib/ai/complete.ts): low unless a task names another. */
-export type BrainEffort = NonNullable<LibraryCompletion["effort"]>;
+type BrainEffort = NonNullable<LibraryCompletion["effort"]>;
 
-export interface BrainModel {
+interface BrainModel {
   available: boolean;
   /** What to say while AI is off; null while it is on. */
   offWords: string | null;

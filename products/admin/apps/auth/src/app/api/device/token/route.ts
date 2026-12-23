@@ -6,26 +6,18 @@ import { clientIp, rateLimiter } from "@/modules/device/rate-limit";
 import { boundedJson } from "@codefox/shared/http/body";
 
 /**
- * `POST /api/device/token` — RFC 8628 §3.4, the poll.
- *
- * The error vocabulary is the RFC's, because that is what a client library
- * (and the next implementer) expects: `authorization_pending` and `slow_down`
- * mean keep going, `access_denied` and `expired_token` are terminal.
- *
- * Deliberately NOT `/api/token`: that endpoint speaks the PKCE
- * authorization-code flow, and folding a second grant type into it would put
- * two credential shapes behind one door for the sake of a shared URL.
+ * RFC 8628 §3.4, the poll. The error words are the RFC's: `authorization_pending` and `slow_down` mean keep
+ * going, `access_denied` and `expired_token` are terminal. Not folded into `/api/token`, which speaks PKCE:
+ * one credential shape per door.
  */
 export const dynamic = "force-dynamic";
 
-/** Twice the poll interval's worth of headroom per IP. The real per-request
- * pacing is `slow_down`, enforced against the row rather than the caller. */
+/** Twice the poll interval's headroom per IP. The real pacing is `slow_down`, enforced against the row. */
 const limiter = rateLimiter({ limit: 30, windowMs: 60_000 });
 
 const requestSchema = z.object({
   device_code: z.string().min(1).max(512),
-  /** What the operator will see in a list of their CLI tokens. Free text from
-   * a client: stored, never interpolated, never used as a key. */
+  /** Free text from a client: stored, never interpolated, never used as a key. */
   label: z.string().max(128).optional(),
 });
 

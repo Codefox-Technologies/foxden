@@ -9,18 +9,26 @@
  * - `SuiteLinks`: what the page's links were last answered as, plus a record just picked in the `[[` picker (shown
  *   at once, until the next answer), with a subscription for every drawn link. It asks again only when the set of
  *   links changes; it is the page view's, and gone with it.
- * - `paintSuiteLink(host, link, view, …)`: one link's DOM. A record the reader may see is a chip (its product's two
- *   letters and its own title) whose click opens its card; a no, or no answer, is the author's text, plain; links
+ * - `paintSuiteLink(host, link, view, …)`: one link's DOM. A record the reader may see is a chip (its app's
+ *   logo and its own title) whose click opens its card; a no, or no answer, is the author's text, plain; links
  *   not live are an ordinary link to the record's page; a name typed by hand stays the page link it was, and an
  *   editor sees "Choose the record" beside it. Until the answer comes, a link is drawn as it always was.
+ * - A link to a Library page this reader may not open says so in place of the page's name (`closed`,
+ *   lib/links/closed.ts); the server says which with the page, so the name is not drawn first.
  */
+import { placeName } from "@codefox/shared/apps/places.ts";
 import { SUITE_APPS } from "@codefox/shared/apps/registry.ts";
 import { pageLinkText } from "@/lib/editor/extensions";
+import { CLOSED_LINK_WHY, CLOSED_LINK_WORDS } from "@/lib/links/href";
 import type { PickableRecord, SuiteLinksAnswer, SuiteLinkView, SuiteProductView } from "@/lib/suite/links";
 import { toastError } from "@/packages/brand/react/toast-store";
+import { SUITE_HEADS } from "@/packages/brand/react/suite-heads.data";
 import styles from "./suite.module.css";
 
 export type RecordView = Extract<SuiteLinkView, { show: "record" }>;
+
+/** How a link is drawn: as its product says, or `closed`, a Library page the reader may not open. */
+type LinkView = SuiteLinkView | { show: "closed" };
 
 export interface SuiteSource {
   /** How each of these link targets is drawn for this reader; null when the answer did not come. */
@@ -60,13 +68,24 @@ export class SuiteLinks {
   private asked: string | null = null;
   private latest = 0;
 
-  constructor(public source: SuiteSource) {}
+  constructor(public source: SuiteSource, private closed: ReadonlySet<string> = new Set()) {}
+
+  /** Whether any link here is closed: most pages have none, and then nothing more is looked at. */
+  get anyClosed(): boolean {
+    return this.closed.size > 0;
+  }
+
+  /** Whether the target (`space-slug:Page`, or a page's address as `/p/<id>`) leads to a page the reader may not open. */
+  isClosed(target: string): boolean {
+    return this.closed.has(target);
+  }
 
   get products(): SuiteProductView[] {
     return this.answer?.products ?? [];
   }
 
-  view(target: string): SuiteLinkView | undefined {
+  view(target: string): LinkView | undefined {
+    if (this.closed.has(target)) return { show: "closed" };
     return this.answer?.links[target] ?? this.picked.get(target);
   }
 
@@ -83,6 +102,8 @@ export class SuiteLinks {
       return;
     }
     this.answer = answer;
+    // Only what was asked: the editor asks before its live page arrives, and that answer must not open what the server closed.
+    this.closed = new Set([...[...this.closed].filter((t) => !targets.includes(t)), ...answer.closed]);
     this.emit();
   }
 
@@ -102,18 +123,19 @@ export class SuiteLinks {
   }
 }
 
-/** The registry's name and two letters for a product, by app id. */
-export function productOf(app: string): { name: string; mark: string } {
-  const found = SUITE_APPS.find((a) => a.id === app);
-  return { name: found?.name ?? app, mark: found?.mark ?? "" };
+/** What stands in place of a link to a page's address that the reader may not open. */
+export function closedLink(): HTMLSpanElement {
+  return Object.assign(document.createElement("span"), { className: styles.closed, textContent: CLOSED_LINK_WORDS, title: CLOSED_LINK_WHY });
 }
 
-export function markElement(app: string): HTMLSpanElement {
-  const mark = document.createElement("span");
-  mark.className = styles.mark!;
-  mark.setAttribute("aria-hidden", "true");
-  mark.dataset.mark = productOf(app).mark;
-  return mark;
+/** A product's place in the suite (Work, Customers), by app id. */
+export function productOf(app: string): { name: string } {
+  return { name: placeName(app, SUITE_APPS.find((a) => a.id === app)?.name ?? app) };
+}
+
+/** The app's logo, as `SuiteHead` draws it: this DOM is painted by hand, inside the editor. */
+function markElement(app: string): HTMLImageElement {
+  return Object.assign(document.createElement("img"), { className: styles.mark!, src: SUITE_HEADS[app] ?? "", alt: "", ariaHidden: "true", draggable: false });
 }
 
 export interface PaintOptions {
@@ -129,13 +151,14 @@ const BASE_CLASS = "lib-page-link";
  * Draws one `[[link]]` (the schema's `span[data-page-link]`, `host`) as its suite view says. Drawing the same view
  * again changes nothing, so a chip whose card is open keeps its place.
  */
-export function paintSuiteLink(host: HTMLElement, link: { target: string; label: string | null }, view: SuiteLinkView | undefined, opts: PaintOptions): void {
+export function paintSuiteLink(host: HTMLElement, link: { target: string; label: string | null }, view: LinkView | undefined, opts: PaintOptions): void {
   const shown = pageLinkText(link.target, link.label);
   const signature = JSON.stringify([shown, view ?? null, Boolean(opts.onChoose)]);
   if (host.dataset.suitePainted === signature) return;
   host.dataset.suitePainted = signature;
   host.replaceChildren();
   delete host.dataset.suite;
+  host.removeAttribute("title");
   host.className = BASE_CLASS;
   if (!view) {
     host.textContent = shown;
@@ -169,6 +192,10 @@ export function paintSuiteLink(host: HTMLElement, link: { target: string; label:
     out.textContent = shown;
     host.className = "";
     host.append(out);
+  } else if (view.show === "closed") {
+    host.className = styles.closed!;
+    host.textContent = CLOSED_LINK_WORDS;
+    host.title = CLOSED_LINK_WHY;
   } else if (view.show === "text") {
     host.className = styles.text!;
     host.textContent = shown;

@@ -1,5 +1,5 @@
 import { ProviderApiError } from "@codefox/shared/integrations/errors";
-import { env, features, microsoftMailConfig } from "@/config/env";
+import { env, features } from "@/config/env";
 import { db } from "@/db/client";
 import * as google from "@/modules/integrations/google/service";
 import { GoogleNotConnected } from "@/modules/integrations/google/types";
@@ -12,7 +12,6 @@ import { MOCK_SELF_EMAIL } from "@/modules/integrations/google/mock";
 import { authorizeUrl as microsoftAuthorizeUrl } from "@/modules/integrations/microsoft/oauth";
 import { connectionStatus as microsoftConnectionStatus } from "@/modules/integrations/microsoft/connection";
 
-/** The record panel over Gmail and Google Calendar. */
 export const googlePanel: PanelProvider = {
   enabled: () => features.google(),
   offError: "google off",
@@ -28,7 +27,6 @@ export const googlePanel: PanelProvider = {
   messageIdField: "gmailMessageId",
 };
 
-/** The record panel over Outlook mail and calendar (Microsoft 365). */
 export const microsoftPanel: PanelProvider = {
   enabled: () => features.microsoft(),
   offError: "microsoft off",
@@ -44,10 +42,9 @@ export const microsoftPanel: PanelProvider = {
   messageIdField: "outlookMessageId",
 };
 
-/** Why an import found nothing: a mock with no directory, or a grant from before photos were asked for. */
-export type PhotoNote = "no_directory" | "reconnect";
+/** A mock with no directory, or a grant from before photos were asked for. */
+type PhotoNote = "no_directory" | "reconnect";
 
-/** Fill contact photos from one provider's directory, as the person asking. */
 export async function importPhotos(p: PanelProvider, userId: string): Promise<{ updated: number; note?: PhotoNote } | "not_connected"> {
   if (!p.hasDirectory()) return { updated: 0, note: "no_directory" };
   try {
@@ -59,10 +56,7 @@ export async function importPhotos(p: PanelProvider, userId: string): Promise<{ 
   }
 }
 
-/**
- * Directory photos from whichever of the caller's mailboxes are connected, for
- * `fill_contact_photos`. `connected: false` when neither is.
- */
+/** From whichever of the caller's mailboxes are connected. `connected: false` when neither is. */
 export async function importPhotosFromConnected(userId: string): Promise<{ updated: number; connected: boolean; note?: PhotoNote }> {
   const out: { updated: number; connected: boolean; note?: PhotoNote } = { updated: 0, connected: false };
   for (const p of [googlePanel, microsoftPanel]) {
@@ -76,26 +70,20 @@ export async function importPhotosFromConnected(userId: string): Promise<{ updat
   return out;
 }
 
-export type MailboxProvider = "google" | "microsoft";
+type MailboxProvider = "google" | "microsoft";
 
-/**
- * Whether the person's own mailbox is connected, as `/api/integrations/<provider>/status`
- * answers it and the mailbox MCP tools read it: off, a mock, or the real grant's account.
- */
 export async function mailboxStatus(provider: MailboxProvider, userId: string) {
   const configured = provider === "google" ? env().GOOGLE_PROVIDER : env().MICROSOFT_PROVIDER;
   const on = provider === "google" ? features.google() : features.microsoft();
   if (!on) return { enabled: false, provider: configured, connected: false, accountEmail: null };
   if (configured === "mock") return { enabled: true, provider: configured, connected: true, accountEmail: `${MOCK_SELF_EMAIL} (mock)` };
   const status = provider === "google" ? await googleConnectionStatus(db, userId) : await microsoftConnectionStatus(db, userId);
+  // Nothing to offer where a Microsoft sign-in would be refused at its end.
+  if (provider === "microsoft" && !status.connected && !features.microsoftConnect()) return { enabled: false, provider: configured, connected: false, accountEmail: null };
   return { enabled: true, provider: configured, ...status };
 }
 
-/**
- * Where the person goes to connect their own mailbox (the provider's consent page), as
- * `/api/integrations/<provider>/connect` redirects to it; a refusal in words when this
- * instance cannot connect one.
- */
+/** The provider's consent page; a refusal in words when this instance cannot connect one. */
 export function mailboxConnectUrl(provider: MailboxProvider, userId: string): { ok: true; url: string } | { ok: false; error: string } {
   if (provider === "google") {
     if (features.googleSignInOnly()) {
@@ -106,7 +94,7 @@ export function mailboxConnectUrl(provider: MailboxProvider, userId: string): { 
     }
     return { ok: true, url: googleAuthorizeUrl({ flow: "connect", subject: userId }) };
   }
-  if (env().MICROSOFT_PROVIDER !== "microsoft" || !microsoftMailConfig()) {
+  if (env().MICROSOFT_PROVIDER !== "microsoft" || !features.microsoftConnect()) {
     return {
       ok: false,
       error: "real Microsoft 365 provider not configured (MICROSOFT_PROVIDER/ENTRA_CLIENT_ID/ENTRA_CLIENT_SECRET/ENTRA_ALLOWED_TENANTS)",

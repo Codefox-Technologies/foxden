@@ -1,14 +1,7 @@
 import type { Meeting } from "./types";
 
-/**
- * When rejoin makes sense. The old rule hard-409'd any done meeting with a
- * transcript ("already recorded") — which blocked the everyday case of telling
- * the bot to leave and wanting it back while the call is still going. Rejoin
- * APPENDS to the kept transcript (segments carry stable ids), so the only
- * meetings worth refusing are ones whose call is clearly long over.
- */
+/** A rejoin adds to the kept transcript, so only a call that is clearly long over is refused. */
 
-/** How long after a meeting's (estimated) end a rejoin is still offered. */
 const REJOIN_WINDOW_MS = 4 * 60 * 60 * 1000;
 
 function endedAtMs(m: Meeting): number {
@@ -20,15 +13,8 @@ function withinRejoinWindow(m: Meeting, now: Date): boolean {
 }
 
 export function canRejoin(m: Meeting, now = new Date()): { ok: true } | { ok: false; error: string } {
-  // `not_recorded` reads the same way as `done` here: the call happened without
-  // the bot. Inside the window that's a "record this after all" — the call may
-  // still be running, it just outran the join grace — and outside it, it's a
-  // history row the calendar import created, which must never pull a bot into
-  // a call that ended days ago.
-  // `failed` belongs here too. It was exempt, so a meeting reconciled as stuck
-  // hours ago — which by construction is well outside the window — still offered
-  // "Try again", and the banner makes that its primary action. One click sent a
-  // bot into a call that had long since ended and burned a concurrency slot.
+  // `not_recorded` inside the window may still be running; outside it, a history row must never pull a bot into
+  // an old call. `failed` counts too: a meeting reconciled as stuck hours ago must not offer "Try again".
   const over =
     m.status === "done" || m.status === "not_recorded" || m.status === "failed";
   if (over && !withinRejoinWindow(m, now)) {
@@ -40,10 +26,7 @@ export function canRejoin(m: Meeting, now = new Date()): { ok: true } | { ok: fa
   return { ok: true };
 }
 
-/**
- * Header affordance: a done meeting that ended recently offers Rejoin (the
- * live/failed banners carry their own Rejoin buttons for other statuses).
- */
+/** The other states have their own Rejoin in the banner. */
 export function showRejoinForDone(m: Meeting, now = new Date()): boolean {
   return m.status === "done" && withinRejoinWindow(m, now);
 }

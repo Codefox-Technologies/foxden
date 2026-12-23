@@ -46,8 +46,8 @@ export function OnboardingPanel() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link href="/" className={buttonClass({ variant: "secondary", size: "sm" })}>Open workspace</Link>
+      <div className="flex flex-wrap items-center gap-2">
+        <Link href="/" className={buttonClass({ variant: "secondary", size: "sm" })}>Open Arctic</Link>
         <Button size="sm" disabled={busy} onClick={() => void refresh()}>{busy ? "Checking…" : "Check again"}</Button>
       </div>
       <p className="sr-only" role="status">{busy ? "Checking workspace setup" : "Setup check finished"}</p>
@@ -72,7 +72,7 @@ export function OnboardingPanel() {
             {facts.firstMeetingId
               ? <Link className={buttonClass({ variant: "primary" })} href={`/?meeting=${encodeURIComponent(facts.firstMeetingId)}`}>Review your transcript</Link>
               : <Button variant="primary" disabled={busy || !canTestMeeting(facts)} onClick={() => setMeetingOpen(true)}>Start a test meeting</Button>}
-            <p className="mt-2 text-sm text-muted">Use a disposable meeting and test speech. Tell participants that the assistant records the meeting. Review who can see it before starting.</p>
+            {!facts.firstMeetingId && <p className="mt-2 text-sm text-muted">Use a disposable meeting and test speech. Tell participants that the assistant records the meeting. Review who can see it before starting.</p>}
           </div>
         </Card>
         {!facts.namedAdmin && <Card title="Set up personal sign-in">
@@ -83,29 +83,6 @@ export function OnboardingPanel() {
             <a href={withBasePath("/onboarding")} className={buttonClass({ size: "sm" })}>Reload after configuration</a>
           </div>
         </Card>}
-        <Card title="Make it useful for your team" subtitle="These choices can wait until after the first transcript.">
-          <div className="space-y-5 p-4 text-sm">
-            <div><h2 className="font-medium text-foreground">Invite your team</h2>
-              <p className="mb-2 mt-1 text-muted">{facts.membershipUrl ? "Membership is managed in your existing directory. Arctic keeps its workspace roles and sharing controls." : "Invite colleagues from Workspace settings, then share the invitation link. Arctic does not email the invitation automatically."}</p>
-              {facts.namedAdmin && (facts.membershipUrl
-                ? <a href={facts.membershipUrl} className={buttonClass({ size: "sm" })}>Open your directory</a>
-                : <Link href="/settings/workspace" className={buttonClass({ size: "sm" })}>Manage your team</Link>)}
-            </div>
-            <div><h2 className="font-medium text-foreground">Calendar · optional</h2>
-              <p className="mb-2 mt-1 text-muted">{facts.calendarConnected ? "Your calendar is connected. Review automatic joining and sharing in Calendar settings." : "Paste a meeting link to start. Connect a calendar later, then choose which meetings the assistant joins and who can see them."}</p>
-              <Link href="/settings/calendar" className={buttonClass({ size: "sm" })}>Calendar settings</Link>
-            </div>
-            <div><h2 className="font-medium text-foreground">Assistant account · only if needed</h2>
-              <p className="mb-2 mt-1 text-muted">Try guest access first. If the meeting requires a signed-in assistant, use the existing connection flow. Calendar permission does not sign the assistant into a meeting.</p>
-              <Link href="/connect" className={buttonClass({ size: "sm" })}>Connect an assistant account</Link>
-            </div>
-            <div><h2 className="font-medium text-foreground">AI summaries · optional</h2>
-              <p className="mb-2 mt-1 text-muted">{facts.ai === "admin" ? "Codefox Admin controls AI models, keys and limits. This is a configuration check; the first summary still needs testing." : "AI summaries are not configured: connect Arctic to Codefox Admin to turn them on. You can still verify meeting capture and transcription."}</p>
-              {facts.aiUrl && <a href={facts.aiUrl} className={buttonClass({ size: "sm" })}>AI in Codefox Admin</a>}
-            </div>
-          </div>
-        </Card>
-        <p className="text-sm leading-relaxed text-muted">For an assisted installation, review these checks with your Codefox contact, then have the customer's Owner sign in and repeat the test. Backup recovery and updates need a separate server acceptance check.</p>
       </>}
       {meetingOpen && <NewMeetingDialog authConfigured={facts?.namedAdmin ?? false} orgLabel={orgLabel}
         onClose={() => setMeetingOpen(false)} onCreated={(meeting) => router.push(`/?meeting=${encodeURIComponent(meeting.id)}`)} />}

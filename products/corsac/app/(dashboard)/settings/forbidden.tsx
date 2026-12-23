@@ -7,14 +7,6 @@ import { withBasePath } from "@codefox/shared/http/base-path.ts";
 
 export const metadata: Metadata = { title: "For managers" };
 
-/**
- * What a member sees on an admin-only settings page (Instance, People,
- * Organization, API keys, Webhooks, Jobs, Updates): `requireAdminPageUser`
- * calls `forbidden()`, and this renders inside the shell with a 403. It says
- * who the page is for, names the admins to ask, and offers a way back. The
- * page's data was never read, and every settings action refuses a member on
- * its own.
- */
 export default function SettingsForbidden() {
   // The playground has no manager to ask (and never names a person): this page is switched off there.
   if (playgroundOn())
@@ -34,10 +26,7 @@ export default function SettingsForbidden() {
           needs changing, <AskAnAdmin lead="ask a manager" />
         </>
       }
-      links={[
-        { href: withBasePath("/documents"), label: "Back to documents" },
-        { href: withBasePath("/settings/sharing"), label: "How sharing works" },
-      ]}
+      links={[{ href: withBasePath("/documents"), label: "Back to documents" }]}
     />
   );
 }

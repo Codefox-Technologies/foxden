@@ -13,9 +13,6 @@
 /* A list: its heading and count, then the library table. */
 .list { display: grid; gap: 12px; min-width: 0; }
 
-/* Webhook events: a grid of checkboxes rather than one long column. */
-.events :global(.fx-choice-items) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 10px 16px; }
-
 /* The accent preview beside the verdict, and the saved logo above its picker. */
 .swatch { display: inline-block; width: 12px; height: 12px; margin-inline-start: 6px; vertical-align: middle; border-radius: 2px; }
 .logo { display: block; max-width: 200px; max-height: 48px; }

@@ -1,6 +1,6 @@
 /* Choosing controls. Import through kit.css; colour data belongs to swatch props. */
 @layer components {
-  .fx-choosing, .fx-choosing-popup, .fx-toggle, .fx-slider, .fx-context-trigger {
+  .fx-choosing, .fx-choosing-popup, .fx-toggle, .fx-slider {
     --fx-choosing-font: 14px;
     font-family: var(--fx-font-body, "Source Sans 3"), sans-serif;
     font-size: 14px; font-weight: 400;
@@ -10,6 +10,13 @@
   .fx-choosing-clear, .fx-tag-remove { display: inline-flex; align-items: center; justify-content: center; flex: none; width: fit-content; min-width: 24px; min-height: 24px; padding: 3px; border: 0; border-radius: var(--fx-radius-sm, 4px); background: none; color: var(--fx-muted); cursor: pointer; }
   .fx-choosing-clear:hover:not(:disabled), .fx-tag-remove:hover:not(:disabled) { color: var(--fx-ink); background: var(--fx-hover, var(--fx-surface-2)); }
   .fx-choosing-clear:disabled, .fx-tag-remove:disabled { color: var(--fx-muted-soft); background: none; box-shadow: none; cursor: default; }
+  /* Under a finger a tag's remove press reaches 44px round its cross without making the tag taller: an invisible
+     square centred on the button takes the press. */
+  @media (pointer: coarse) {
+    .fx-tag-remove { position: relative; z-index: 1; }
+    .fx-tag-remove::before { content: ""; position: absolute; inset-block-start: 50%; inset-inline-start: 50%; inline-size: 44px; block-size: 44px; translate: -50% -50%; }
+    .fx-tag-remove:dir(rtl)::before { translate: 50% -50%; }
+  }
   /* At rest a combobox says it opens: a muted chevron pair where the clear button will be. */
   .fx-choosing-chevron { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 24px; min-height: 24px; color: var(--fx-muted); cursor: pointer; }
   .fx-choosing-chevron > svg { width: 16px; height: 16px; }
@@ -66,7 +73,6 @@
   .fx-slider-track { --fx-slider-start: 0%; --fx-slider-end: 0%; position: relative; height: 32px; margin-inline: 8px; }
   .fx-slider-track::before { content: ''; position: absolute; inset: calc(50% - 2px) 0 auto; height: 4px; border-radius: var(--fx-radius-pill); background: linear-gradient(to right, var(--fx-line) var(--fx-slider-start), var(--fx-accent) var(--fx-slider-start), var(--fx-accent) var(--fx-slider-end), var(--fx-line) var(--fx-slider-end)); }
   .fx-slider-input { border-radius: var(--fx-radius); appearance: none; position: absolute; width: calc(100% + 16px); height: 100%; margin: 0 -8px; padding: 0; background: transparent; cursor: pointer; }
-  .fx-slider-track[data-range] .fx-slider-input { pointer-events: none; }
   .fx-slider-input::-webkit-slider-runnable-track { height: 4px; background: transparent; }
   .fx-slider-input::-moz-range-track { height: 4px; background: transparent; }
   .fx-slider-input::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; margin-top: -6px; border: 2px solid var(--fx-accent); border-radius: 50%; background: var(--fx-surface); box-shadow: var(--fx-shadow-sm); pointer-events: auto; }
@@ -93,8 +99,6 @@
   .fx-slider-marks:dir(rtl) > span { transform: translateX(50%); }
   .fx-slider-marks:dir(rtl) > [data-edge="start"] { transform: none; }
   .fx-slider-marks:dir(rtl) > [data-edge="end"] { transform: translateX(100%); }
-  .fx-context-trigger { max-width: 100%; border-radius: var(--fx-radius); }
-  .fx-context-anchor { position: fixed; display: block; width: 0; height: 0; pointer-events: none; }
   .fx-colour-picker { min-width: 0; }
   .fx-colour-swatches { display: flex; flex-wrap: wrap; gap: 10px; padding: 3px; }
   .fx-colour-swatch { position: relative; display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: var(--fx-radius-sm, 4px); box-shadow: 0 0 0 1px var(--fx-control-line, var(--fx-muted-soft)); }
@@ -112,8 +116,10 @@
   .fx-colour-hex[aria-invalid="true"] { border-color: var(--fx-danger); }
   .fx-colour-hex:read-only { background: var(--fx-surface-2); }
   .fx-colour-hex:disabled { color: var(--fx-muted-soft); border-color: var(--fx-line); background: none; }
+  /* 16px by touch, or iOS zooms the page into the field. */
+  @media (pointer: coarse) { .fx-colour-fields .fx-colour-hex { font-size: 16px; } }
   .fx-colour-native { width: 40px; height: var(--fx-control-h); padding: 3px; border: 1px solid var(--fx-control-line, var(--fx-muted-soft)); border-radius: var(--fx-radius); background: var(--fx-surface); }
-  :is(.fx-choosing-clear, .fx-tag-remove, .fx-toggle, .fx-slider-input, .fx-context-trigger, .fx-colour-swatch input, .fx-colour-hex, .fx-colour-native):focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+  :is(.fx-choosing-clear, .fx-tag-remove, .fx-toggle, .fx-slider-input, .fx-colour-swatch input, .fx-colour-hex, .fx-colour-native):focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
   .fx-tag-remove:focus-visible, .fx-choosing-clear:focus-visible { outline-offset: -2px; }
   .fx-input-wrap:has(:is(.fx-choosing-clear, .fx-tag-remove):focus-visible) { outline-color: transparent; }
   @media (prefers-reduced-motion: reduce) { .fx-toggle, .fx-toggle[data-pop][aria-pressed="true"] > svg { transition: none; animation: none; } }

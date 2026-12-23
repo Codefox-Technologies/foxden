@@ -14,22 +14,11 @@ import type {
 } from "@/modules/integrations/google/types";
 
 /**
- * Microsoft Graph for Outlook mail and calendar, delegated (`/me`), plain
- * fetch; the rollup's window also reads a named mailbox as the app. Every reader maps Graph's shapes onto the SAME `GmailMessage` and
- * `CalendarEvent` the Google client returns, so the sync brain, the panel and
- * the signals have one shape to read whichever mailbox a person connected.
- *
- * Three Graph traps, each handled once here:
- *  - **Times without a zone.** `dateTimeTimeZone` is a bare wall clock plus a
- *    zone name. Every calendar request sends `Prefer: outlook.timezone="UTC"`,
- *    and `graphUtcIso` throws on anything else rather than guess an hour
- *    (Arctic's `lib/calendar-microsoft.ts` learnt this first).
- *  - **Ids that move.** A message's default id changes when it moves folder, so
- *    mail is read with `Prefer: IdType="ImmutableId"`; the stored id then still
- *    answers the synced-email check a month later.
- *  - **Paging links carry the token.** `@odata.nextLink` arrives in a response
- *    body and the next request carries the user's bearer token, so a link is
- *    followed only while it is still Graph's own origin.
+ * Maps Graph onto the same `GmailMessage` and `CalendarEvent` the Google client returns. Times:
+ * `dateTimeTimeZone` has no offset, so every calendar request asks for UTC and `graphUtcIso` throws on
+ * anything else. Ids: a message's default id changes when it moves folder, so mail is read with `Prefer:
+ * IdType="ImmutableId"`. Paging: `@odata.nextLink` comes from a response body and the next request carries
+ * the user's token, so it is followed only on Graph's own origin.
  */
 
 const ME = `${GRAPH_BASE}/me`;
@@ -49,9 +38,9 @@ interface GraphAddress {
   emailAddress?: { name?: string | null; address?: string | null };
 }
 
-export interface GraphMessage {
+interface GraphMessage {
   id: string;
-  /** Graph's derived type: `#microsoft.graph.eventMessage…` on a meeting invitation, a response or a cancellation. */
+  /** `#microsoft.graph.eventMessage…` on a meeting invitation, a response or a cancellation. */
   "@odata.type"?: string | null;
   internetMessageId?: string | null;
   conversationId?: string | null;
@@ -94,7 +83,7 @@ function person(a: GraphAddress | null | undefined): GooglePerson {
   return { name: a?.emailAddress?.name?.trim() || null, email };
 }
 
-/** Rough HTML to text, for a body Graph sent as HTML despite the text preference. */
+/** Graph may send HTML despite the text preference. */
 function textOf(body: GraphMessage["body"]): string {
   const content = body?.content ?? "";
   if ((body?.contentType ?? "").toLowerCase() !== "html") return content;
@@ -104,19 +93,17 @@ function textOf(body: GraphMessage["body"]): string {
     .replace(/<\/p>/gi, "\n")
     .replace(/<[^>]+>/g, "")
     .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&")
     .trim();
 }
 
 /**
- * One Graph message as the shape the Gmail client returns. `messageIdHeader` is
- * Graph's `internetMessageId`, the RFC Message-ID with its angle brackets, the
- * very value Gmail's header carries, so a thread seen in both mailboxes is one
- * ledger row. Automatic replies are read off the same RFC 3834 headers.
+ * `internetMessageId` is the RFC Message-ID with its angle brackets, exactly as Gmail's header carries it,
+ * so a thread seen in both mailboxes is one ledger row.
  */
-export function toMailMessage(m: GraphMessage): GmailMessage {
+function toMailMessage(m: GraphMessage): GmailMessage {
   const header = (name: string) =>
     m.internetMessageHeaders?.find((h) => h.name.toLowerCase() === name.toLowerCase())?.value;
   return {
@@ -137,27 +124,21 @@ export function toMailMessage(m: GraphMessage): GmailMessage {
 }
 
 /**
- * A query over the mailbox, built into a URL only at fetch time so the sync
- * can narrow it (`olderThan`) without parsing a string back.
- *  - `people`: KQL `$search` on `participants` (from, to, cc and bcc) for a
- *    chunk of contacts, bounded by `received` dates (inclusive, day-granular;
- *    the ledger absorbs the overlap). The backfill.
- *  - `window`: `$filter` on `receivedDateTime` over one incremental slice, the
- *    whole mailbox, matched to contacts locally. A six-hour slice of a mailbox
- *    is small, and the filter is exact to the second, which `$search` is not.
+ * Built into a URL only at fetch time, so the sync can narrow it (`olderThan`). `people` (the backfill):
+ * `$search` on `participants`, with inclusive, day-granular dates; the ledger absorbs the overlap.
+ * `window`: `$filter` on `receivedDateTime` over one slice of the whole mailbox, exact to the second,
+ * matched to contacts locally.
  */
 export type GraphMailQuery =
   | { kind: "people"; clause: string; since: string; through?: string }
   | { kind: "window"; from: string; until: string };
 
-// KQL reads a quote as the end of the `$search` value, parentheses as grouping
-// and whitespace as a term break. Dropped rather than escaped, for the reason
-// `gmailPeopleGroup` gives: such an address has never matched anything, and
-// dropping cannot make Graph reject the whole query.
+// KQL reads a quote as the end of the `$search` value, parentheses as grouping and whitespace as a break.
+// Such an address is dropped, as in `gmailPeopleGroup`, so it cannot make Graph reject the whole query.
 const KQL_SYNTAX = /["()\\\s]/;
 
-/** `participants:a OR participants:b …`, minus addresses KQL would misparse; null when none is left. */
-export function graphPeopleClause(emails: string[]): string | null {
+/** Null when no usable address is left. */
+function graphPeopleClause(emails: string[]): string | null {
   const terms = emails
     .map((e) => e.trim())
     .filter((e) => e && !KQL_SYNTAX.test(e))
@@ -167,7 +148,7 @@ export function graphPeopleClause(emails: string[]): string | null {
 
 const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
-/** First-run backfill: 90-day contact chunks, the same chunking (and the same index contract) as Gmail's. */
+/** The same chunks, and the same index contract, as Gmail's. */
 export function graphBackfillQueries(contactEmails: string[], now = new Date(), chunkSize = 25): GraphMailQuery[] {
   const since = day(now.getTime() - 90 * 86_400_000);
   const out: GraphMailQuery[] = [];
@@ -178,7 +159,7 @@ export function graphBackfillQueries(contactEmails: string[], now = new Date(), 
   return out;
 }
 
-/** Incremental tick: one exact slice of the whole mailbox, Gmail's slice arithmetic (`incrementalSlice`). */
+/** The whole mailbox, over Gmail's slice (`incrementalSlice`). */
 export function graphIncrementalQueries(
   _contactEmails: string[],
   lastSyncAt: Date,
@@ -189,17 +170,15 @@ export function graphIncrementalQueries(
 }
 
 /**
- * The same query, limited to mail no newer than the oldest one a truncated page
- * reached, so a query too big for one page budget is walked backwards in time.
- * A day bound repeats that day (inclusive), which the ledger dedups.
+ * Walks a query too big for one page budget backwards in time. A day bound repeats that day (inclusive),
+ * which the ledger dedups.
  */
 export function graphOlderThan(q: GraphMailQuery, oldestMs: number): GraphMailQuery {
   if (q.kind === "people") return { ...q, through: day(oldestMs) };
   return { ...q, until: new Date(oldestMs + 1).toISOString() };
 }
 
-/** The first page's URL for a query. */
-export function graphMailUrl(q: GraphMailQuery, top = 50, select = MAIL_SELECT, owner = ME): string {
+function graphMailUrl(q: GraphMailQuery, top = 50, select = MAIL_SELECT, owner = ME): string {
   if (q.kind === "window") {
     const filter = `receivedDateTime ge ${q.from} and receivedDateTime lt ${q.until}`;
     return (
@@ -213,16 +192,15 @@ export function graphMailUrl(q: GraphMailQuery, top = 50, select = MAIL_SELECT, 
 }
 
 /**
- * Junk and Deleted Items, the folders Gmail's `-in:spam -in:trash` leaves out.
- * Asked once per mailbox per access token; a token lives an hour. The mailbox is
- * in the key because an application token reads several, each with its own ids.
+ * Junk and Deleted Items. Asked once per mailbox per access token. The mailbox is in the key because an
+ * application token reads several, each with its own ids.
  */
 const excludedCache = new Map<string, Promise<Set<string>>>();
 function excludedFolders(accessToken: string, owner = ME): Promise<Set<string>> {
   const key = `${owner} ${accessToken}`;
   let hit = excludedCache.get(key);
   if (!hit) {
-    // ponytail: unbounded until 100 tokens, then cleared; an LRU if a process ever serves that many reps an hour.
+    // ponytail: cleared at 100 tokens; an LRU if a process ever serves that many reps an hour.
     if (excludedCache.size > 100) excludedCache.clear();
     hit = Promise.all(
       ["junkemail", "deleteditems"].map((name) =>
@@ -236,15 +214,12 @@ function excludedFolders(accessToken: string, owner = ME): Promise<Set<string>> 
   return hit;
 }
 
-/** Correspondence only: an unsent draft is not mail (the Gmail draft bug), nor is junk or the bin. */
-export function isCorrespondence(m: GraphMessage, excluded: ReadonlySet<string>): boolean {
+/** An unsent draft is not mail, nor is junk or the bin. */
+function isCorrespondence(m: GraphMessage, excluded: ReadonlySet<string>): boolean {
   return m.isDraft !== true && !(m.parentFolderId && excluded.has(m.parentFolderId));
 }
 
-/**
- * Drain a query through its paging links, up to `maxPages`. `truncated` means
- * the cap was hit and the caller must not advance a watermark past it.
- */
+/** `truncated` means the page cap was hit and the caller must not advance a watermark past it. */
 export async function graphSearchAll(
   accessToken: string,
   _accountEmail: string | null,
@@ -259,11 +234,11 @@ export async function graphSearchAll(
   return { items, truncated };
 }
 
-/** The record panel's search: free text, else the subject's people, else the last 90 days. */
+/** Free text, else the subject's people, else the last 90 days. */
 export async function graphSearchMessages(accessToken: string, opts: SearchMessagesOpts): Promise<MessagePage> {
   const limit = opts.limit ?? 25;
   const skip = opts.skip ?? 0;
-  // Graph refuses `$skip` beside `$search`, so fetch skip+limit+1 and slice, as the Gmail panel does.
+  // Graph refuses `$skip` beside `$search`: fetch skip+limit+1 and slice.
   const top = Math.min(skip + limit + 1, 100);
   const text = opts.query?.trim().replace(/["\\]/g, " ").trim();
   const clause = graphPeopleClause(opts.people.map((p) => p.email).filter((e): e is string => Boolean(e)));
@@ -283,7 +258,7 @@ export async function graphSearchMessages(accessToken: string, opts: SearchMessa
   return { items: all.slice(skip, skip + limit), hasMore: all.length > skip + limit };
 }
 
-/** Mail with these people over the last `days`, for the warmth signals. Empty when none of them is searchable. */
+/** Empty when none of them is searchable. */
 export async function graphRecentWindow(
   accessToken: string,
   opts: { emails: string[]; days?: number; max?: number },
@@ -298,18 +273,12 @@ export async function graphRecentWindow(
   return (page.value ?? []).filter((m) => isCorrespondence(m, excluded)).map(toMailMessage);
 }
 
-/** Enough of a message to count it: who and when, never a subject or a body. */
+/** Who and when, never a subject or a body. */
 const ROLLUP_SELECT = "id,internetMessageId,from,sender,toRecipients,ccRecipients,receivedDateTime,isDraft,parentFolderId";
 
 /**
- * A whole mailbox's recent window for the nightly engagement rollup, the newest
- * 200 as Gmail's `mailboxWindow` reads.
- *
- * ponytail: one page, Gmail's ceiling. A mailbox past 200 messages in 90 days is
- * counted on its newest 200; follow the paging link if the rollup ever needs more.
- *
- * `mailbox` is for an application token, which has no `/me`: the delegated read
- * and the application read are this one function, with the same retry and calls.
+ * ponytail: one page, the newest 200, as Gmail's `mailboxWindow`; follow the paging link if the rollup
+ * ever needs more. `mailbox` is for an application token, which has no `/me`.
  */
 export async function graphMailboxWindow(accessToken: string, mailbox?: string, days = 90): Promise<GmailMessage[]> {
   const owner = mailbox ? `${GRAPH_BASE}/users/${encodeURIComponent(mailbox)}` : ME;
@@ -323,7 +292,6 @@ export async function graphMailboxWindow(accessToken: string, mailbox?: string, 
   return (page.value ?? []).filter((m) => isCorrespondence(m, excluded)).map(toMailMessage);
 }
 
-/** What Outlook says about a synced message now, for Settings → Synced email. */
 async function graphMessageStatus(
   accessToken: string,
   messageId: string,
@@ -340,7 +308,7 @@ async function graphMessageStatus(
   }
 }
 
-/** Ask about several messages, as many at a time as the mailbox takes. */
+/** As many at a time as the mailbox takes. */
 export function graphMessageStatuses(accessToken: string, ids: string[]) {
   return mapLimit(ids, MAILBOX_CALLS, (id) => graphMessageStatus(accessToken, id));
 }
@@ -351,11 +319,10 @@ interface GraphDateTime {
 }
 
 /**
- * A Graph `dateTimeTimeZone` as UTC ISO. A zone other than UTC is a throw, not
- * a guess: every calendar request asks for UTC, and an hour-off meeting would
- * move a lead on the wrong day and raise a rebook for a meeting that is fine.
+ * A zone other than UTC throws rather than guesses: an hour-off meeting would move a lead on the wrong day
+ * and raise a false rebook.
  */
-export function graphUtcIso(dt: GraphDateTime): string {
+function graphUtcIso(dt: GraphDateTime): string {
   const zone = dt.timeZone?.trim();
   if (zone && zone.toUpperCase() !== "UTC") {
     throw new Error(`Microsoft Graph returned a non-UTC event time (timeZone=${zone}); the outlook.timezone="UTC" Prefer header was not honoured`);
@@ -366,7 +333,7 @@ export function graphUtcIso(dt: GraphDateTime): string {
   return new Date(ms).toISOString();
 }
 
-export interface GraphEvent {
+interface GraphEvent {
   id: string;
   iCalUId?: string | null;
   subject?: string | null;
@@ -387,15 +354,13 @@ const EVENT_SELECT =
   "id,iCalUId,subject,start,end,isAllDay,isCancelled,webLink,createdDateTime,location,onlineMeeting,onlineMeetingUrl,organizer,attendees";
 
 /**
- * The ledger key and `CalendarEvent.id` of an Outlook event: `ms:` and the
- * iCalendar UID. Not Graph's `id`, which is per mailbox: two reps on one
- * meeting would otherwise be two meetings. The UID is per occurrence of a
- * series, so a weekly call is one entry a week, as Google's instances are.
+ * `ms:` and the iCalendar UID. Not Graph's `id`, which is per mailbox, so two reps on one meeting would be
+ * two meetings. The UID is per occurrence of a series.
  */
 export const OUTLOOK_EVENT_PREFIX = "ms:";
 
-/** Graph's RSVP words on Google's four. The organiser's row reads accepted, as Google marks it. */
-export function graphResponse(response: string | null | undefined): GooglePerson["responseStatus"] {
+/** On Google's four. The organiser's row reads accepted, as Google marks it. */
+function graphResponse(response: string | null | undefined): GooglePerson["responseStatus"] {
   switch (response?.trim().toLowerCase()) {
     case "accepted":
     case "organizer":
@@ -412,17 +377,14 @@ export function graphResponse(response: string | null | undefined): GooglePerson
   }
 }
 
-/**
- * An all-day event is a business day, as on the Google side: Graph sends it
- * as midnight, which is read as the business zone's midnight of that date.
- */
+/** Graph sends an all-day event as midnight: read it as the business zone's midnight of that date. */
 function graphWhen(dt: GraphDateTime | null | undefined, allDay: boolean): string {
   if (!dt?.dateTime) return "";
   return allDay ? businessWallClock(dt.dateTime.slice(0, 10), "00:00").toISOString() : graphUtcIso(dt);
 }
 
-/** One Graph event as the shape the Google client returns. A cancelled one keeps only what the reconciler reads. */
-export function toCalendarEvent(e: GraphEvent): CalendarEvent {
+/** A cancelled one keeps only what the reconciler reads. */
+function toCalendarEvent(e: GraphEvent): CalendarEvent {
   const allDay = e.isAllDay === true;
   return {
     id: `${OUTLOOK_EVENT_PREFIX}${e.iCalUId || e.id}`,
@@ -440,10 +402,8 @@ export function toCalendarEvent(e: GraphEvent): CalendarEvent {
 }
 
 /**
- * Events in the window, recurring series expanded (`calendarView`, Google's
- * `singleEvents=true`). Cancelled ones only with `showDeleted`; Graph has no
- * tombstone for an event the organiser deleted outright, which `graphEventsGone`
- * answers for the sync instead.
+ * Recurring series are expanded. Cancelled ones only with `showDeleted`. Graph has no tombstone for an
+ * event deleted outright; `graphEventsGone` answers that.
  */
 export async function graphListEvents(accessToken: string, opts: SearchEventsOpts): Promise<CalendarEvent[]> {
   const now = Date.now();
@@ -463,7 +423,7 @@ export async function graphListEvents(accessToken: string, opts: SearchEventsOpt
       (e) =>
         e.isCancelled ||
         wanted.size === 0 ||
-        // The organiser too: Graph keeps them apart from the attendees, where Google lists them as one.
+        // The organiser too: Graph keeps them apart from the attendees.
         [...(e.attendees ?? []), e.organizer].some((a) => a?.emailAddress?.address && wanted.has(a.emailAddress.address.toLowerCase())),
     )
     .map(toCalendarEvent)
@@ -472,14 +432,9 @@ export async function graphListEvents(accessToken: string, opts: SearchEventsOpt
 }
 
 /**
- * Which of these synced events are gone from the mailbox: deleted, or there and
- * cancelled. Asked by iCalendar UID, one call each, so an event merely moved
- * out of the sync window is found and kept.
- *
- * ponytail: `/me/events` holds single events, series masters and moved
- * occurrences, not an untouched occurrence of a series; such an occurrence only
- * leaves the window by being deleted or the window passing it, and the caller
- * only asks about events whose start is still inside the window.
+ * Deleted, or there and cancelled. Asked by iCalendar UID, so an event merely moved out of the window is
+ * found and kept. ponytail: `/me/events` does not hold an untouched occurrence of a series, so ask only
+ * about events whose start is still inside the window.
  */
 export async function graphEventsGone(accessToken: string, ids: string[]): Promise<Set<string>> {
   const gone = new Set<string>();
@@ -505,10 +460,8 @@ export async function graphEventsGone(accessToken: string, ids: string[]): Promi
 }
 
 /**
- * A person's directory photo, or null when the directory has none: someone
- * outside the organisation, or inside it with no photo. Best-effort, as Google's
- * is, with one exception: a 403 is thrown, because it means the connection was
- * made before this permission was asked for and every other address will say the same.
+ * Null when the directory has none. Best-effort, except that a 403 is thrown: the connection was made
+ * before this permission was asked for, and every other address will say the same.
  */
 export async function graphPhotoByEmail(accessToken: string, email: string): Promise<ArrayBuffer | null> {
   try {
@@ -519,7 +472,7 @@ export async function graphPhotoByEmail(accessToken: string, email: string): Pro
   }
 }
 
-/** The connected mailbox's own address: Graph `/me` `mail`, else its UPN. Null on any failure. */
+/** Graph `/me` `mail`, else its UPN. Null on any failure. */
 export function graphMe(accessToken: string): Promise<string | null> {
   return graphMeShared(accessToken).catch(() => null);
 }

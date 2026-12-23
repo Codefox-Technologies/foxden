@@ -1,10 +1,3 @@
-/**
- * Tiny, dependency-free markdown block parser scoped to what our AI notes
- * actually emit: headings, (nested/ordered/task) lists, pipe tables, quotes,
- * dividers, and paragraphs. components/Markdown.tsx renders the result — the
- * split keeps parsing pure and testable, and the JSX purely presentational.
- */
-
 export type InlineToken = { type: "text" | "bold" | "em" | "code"; text: string };
 
 export type Block =
@@ -17,15 +10,15 @@ export type Block =
 
 export interface ListItem {
   text: string;
-  /** 0 = top level, 1 = one indent in (two+ leading spaces). */
+  /** 0 = top level, 1 = two or more leading spaces. */
   indent: number;
-  /** Present only for `- [ ]` / `- [x]` task items. */
+  /** Only for `- [ ]` and `- [x]` items. */
   task?: "todo" | "done";
-  /** Source line index, only when parsed with `{ lines: true }`. */
+  /** Source line index, only with `{ lines: true }`. */
   line?: number;
 }
 
-/** Inline styles: `code`, **bold**, *em*, _em_. Flat — no nesting inside styles. */
+/** Flat: no nesting inside styles. */
 export function inlineTokens(text: string): InlineToken[] {
   const parts = text.split(/(`[^`]+`|\*\*.+?\*\*|\*[^*\s][^*]*\*|_[^_]+_)/g).filter(Boolean);
   return parts.map((p): InlineToken => {
@@ -49,10 +42,8 @@ function splitRow(line: string): string[] {
 }
 
 /**
- * `lines: true` stamps each heading, paragraph and list item with the index of
- * the one source line it came from — what the owner's "remove this line"
- * action sends back, so the server deletes exactly that line. Off by default
- * so every other caller (and every structural assertion) sees the plain shape.
+ * `lines: true` stamps each block with its source line, which "remove this line" sends back, so the server
+ * deletes exactly that one.
  */
 export function parseBlocks(source: string, opts: { lines?: boolean } = {}): Block[] {
   const lines = source.split("\n").map((l) => l.trimEnd());
@@ -92,13 +83,12 @@ export function parseBlocks(source: string, opts: { lines?: boolean } = {}): Blo
       blocks.push({ type: "heading", level: heading[1].length, text: heading[2], ...at(i) });
       continue;
     }
-    // A table needs its separator row on the very next line — a lone pipe-y
-    // sentence stays a paragraph.
+    // Without a separator row on the next line, a line with pipes stays a paragraph.
     if (TABLE_ROW.test(line) && i + 1 < lines.length && TABLE_SEP.test(lines[i + 1].trim())) {
       flushAll();
       const header = splitRow(line);
       const rows: string[][] = [];
-      i += 1; // skip the separator
+      i += 1; // Skip the separator.
       while (i + 1 < lines.length && TABLE_ROW.test(lines[i + 1])) {
         rows.push(splitRow(lines[++i]));
       }

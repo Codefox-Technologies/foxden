@@ -1,36 +1,21 @@
 /**
- * The delivery lane, the design's outbox worker (§15.1). It leases the `library.deliver.*` jobs its handler
- * modules declare (./handlers), and the write path's events consumed as the notice lane's inputs
- * (`CONSUMED_EVENTS`, ./jobs.ts), runs each with its handler, and runs their periodic tasks on their
- * intervals. §15.1 puts this worker in `app`; phase 1 put job leasing in the extractor's process, so the
- * lane runs there (lib/files/worker.ts), beside extraction and mirrors, and the app only enqueues.
- *
- * A delivery that throws is tried again by the suite's queue, 2^n minutes after its nth try, and given up
- * on (`dead`) after its last: `LIBRARY_DELIVERY_ATTEMPTS`, set on the job when it is enqueued (./jobs.ts).
- * A dead delivery is an alert (`outbox-failed`) until someone retries it, and backlog and failures are
- * measured per destination (lib/ops/metrics.ts). With no kind and no task declared, the lane leases
- * nothing and does not poll.
- *
- * SIGTERM drains it with the extractor: nothing new is leased, and the deliveries running finish.
+ * A lane runs one job at a time, so the process runs two (`LANES`): the brain's, whose runs wait on a
+ * model, and everything else.
  */
 import { createJobWorker, type JobWorker } from "@codefox/shared/jobs/worker.ts";
 import type { Db } from "@/lib/db/client";
-import { HANDLERS } from "./handlers";
+import { HANDLERS, LANES } from "./handlers";
 import { deliveryOutbox, destinationOf, DESTINATIONS, type DeliveryHandlers, type DeliveryJob, type PeriodicTask } from "./jobs";
 
 export interface DeliveryLaneOptions {
-  /** The modules it runs; ./handlers' by default. */
   handlers?: readonly DeliveryHandlers[];
-  /** How long it waits after a pass that leased nothing. */
   pollMs?: number;
-  /** Deliveries leased at once. */
   batch?: number;
 }
 
 export interface DeliveryLane extends JobWorker<Db> {
   /** One pass, which the loop repeats: the periodic tasks that are due, then one batch of due deliveries. Answers how many it leased. */
   tick(workerId: string): Promise<number>;
-  /** The kinds it leases. */
   readonly kinds: readonly string[];
 }
 
@@ -97,16 +82,18 @@ export function createDeliveryLane(db: Db, opts: DeliveryLaneOptions = {}): Deli
   return { processBatch: base.processBatch, loop, stop: () => void (running = false), tick, kinds };
 }
 
-/** A process's worker with the lane beside it: both loops run, and both stop and drain together (lib/files/worker.ts). */
-export function withDeliveryLane(lane: DeliveryLane, worker: JobWorker<Db>): JobWorker<Db> {
+export const createDeliveryLanes = (db: Db): DeliveryLane[] => LANES.map((handlers) => createDeliveryLane(db, { handlers }));
+
+/** A process's worker with the lanes beside it: every loop runs, and all stop and drain together (lib/files/worker.ts). */
+export function withDeliveryLanes(lanes: readonly DeliveryLane[], worker: JobWorker<Db>): JobWorker<Db> {
   return {
     processBatch: worker.processBatch,
     loop: async (db, workerId) => {
-      await Promise.all([worker.loop(db, workerId), lane.loop(db, `${workerId}:deliver`)]);
+      await Promise.all([worker.loop(db, workerId), ...lanes.map((lane, i) => lane.loop(db, `${workerId}:deliver${i ? `-${i + 1}` : ""}`))]);
     },
     stop: () => {
       worker.stop();
-      lane.stop();
+      for (const lane of lanes) lane.stop();
     },
   };
 }

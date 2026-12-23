@@ -6,12 +6,8 @@ import { buttonClass } from "@brand/react/controls";
 import { ModalContent } from "@/components/modal";
 
 /**
- * Fennec's "+ New thing" control: a button that opens a titled form dialog (a
- * bottom sheet on a phone). The dialog is the suite's
- * (`packages/brand/react/Dialog.tsx`), which mounts the form fresh on every
- * open — so `defaultValue` always shows the server's current values, never an
- * edit abandoned with Escape — and which `useCloseDialogOnSuccess` closes when
- * the form's action succeeds. What stays here is the trigger's look.
+ * The suite's dialog mounts the form fresh on every open, so `defaultValue` shows the server's current
+ * values, never an abandoned edit.
  */
 export function ResponsiveModal({
   title,
@@ -30,7 +26,6 @@ export function ResponsiveModal({
   size?: "md" | "lg" | "xl";
   variant?: "primary" | "secondary";
   icon?: "plus" | "none";
-  /** Open on arrival: the command menu's New lead and New company (`?new=1`; Corwin). */
   defaultOpen?: boolean;
 }) {
   return (

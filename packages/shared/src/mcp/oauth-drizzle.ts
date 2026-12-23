@@ -1,18 +1,7 @@
 /**
- * The `OAuthStore` port (`./oauth.ts`) over a product's two Drizzle tables,
- * `oauth_clients` and `oauth_auth_codes`. Eight products had written this same
- * six-method adapter by hand (Cape, Corsac, Library, Fennec, Pulse, Culpeo,
- * Pampas, Admin); they drifted only in column spelling and in two options,
- * both of which are named here.
- *
- * **The tables stay in each product** (../../AGENTS.md: ports, never tables)
- * and arrive as arguments, typed only by the property names this file reads,
- * the same seam `audit-rail.ts` and `keys/api-keys.ts` use.
- * The products' schema files must agree with each other, and the compiler
- * cannot check that.
- *
- * It lives beside `oauth.ts` rather than in it so the grant itself stays free
- * of a drizzle dependency (Arctic borrows its CIMD helpers and has no drizzle).
+ * The `OAuthStore` port (`./oauth.ts`) over a product's two Drizzle tables. Products spell the columns
+ * differently, so the tables arrive as arguments and the compiler cannot check that their schema files agree.
+ * Apart from `oauth.ts`, so the grant itself needs no drizzle.
  */
 import { and, eq, isNull } from "drizzle-orm";
 import type { OAuthStore, RegisteredClient, StoredAuthCode } from "./oauth.ts";
@@ -39,24 +28,20 @@ export interface DrizzleOAuthStoreOptions {
   /** `oauth_auth_codes` (Admin: `mcp_oauth_codes`). */
   codes: unknown;
   /**
-   * The property on `clients` that holds a confidential client's sha256
-   * secret. Default `"clientSecretHash"` (Cape, Corsac, Fennec, Pulse);
-   * Pampas, Culpeo and Admin spell it `"secretHash"`. Every product's column
-   * is `client_secret_hash`, so only the property name differs.
+   * The property on `clients` that holds a confidential client's sha256 secret. Default `"clientSecretHash"`; some
+   * products spell it `"secretHash"`.
    */
   secretHashColumn?: string;
   /** The property on `codes` naming the person. Default `"userId"`; Admin `"identityId"`. */
   userColumn?: string;
   /**
-   * Stamp every client this store inserts as hand-made (a `manual` column).
-   * Only the store behind a product's "create a client by hand" sets it
-   * (Corsac, Pampas, Admin). CIMD's write-through never touches it.
+   * Stamp every client this store inserts as hand-made (a `manual` column). Only for the store behind a "create a
+   * client by hand" form.
    */
   manual?: boolean;
   /**
-   * Maps the core's code hash to the stored one (Fennec keys sha256(code)
-   * with APP_SECRET, so a DB dump alone cannot test a guessed code). Applied
-   * on insert and on lookup alike. Default: stored as the core hands it.
+   * Maps the core's code hash to the stored one, on insert and lookup alike: a keyed hash means a DB dump alone
+   * cannot test a guessed code. Default: stored as the core hands it.
    */
   storedCodeHash?: (digest: string) => string;
   /** Also set this property to now on a CIMD write-through (Admin's `updatedAt`). */
@@ -64,17 +49,9 @@ export interface DrizzleOAuthStoreOptions {
 }
 
 /**
- * The six methods every product wrote. The behaviour is the strictest of the
- * eight copies:
- *
- * - a CIMD write-through (`upsertClient`) names exactly `clientName` and
- *   `redirectUris` in its conflict update, so it never sets or clears a
- *   secret or the `manual` flag: a fetched document is public and
- *   self-asserted;
- * - a public client comes back from `findClient` without `secretHash`, as it
- *   went in;
- * - `claimCode` flips `consumed_at` only where it is still null, which is the
- *   single-use guarantee.
+ * `upsertClient` updates only `clientName` and `redirectUris`, never a secret or the `manual` flag: a fetched
+ * document is public and self-asserted. `claimCode` flips `consumed_at` only where it is still null, which is the
+ * single-use guarantee.
  */
 export function drizzleOAuthStore(db: unknown, opts: DrizzleOAuthStoreOptions): OAuthStore {
   const d = db as AnyDb;

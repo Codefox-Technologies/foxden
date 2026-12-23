@@ -1,10 +1,7 @@
 /**
- * A product's side of the suite's PDF renderer (`packages/renderer`): one POST, one PDF or
- * one refusal. Library was the first caller; any product that runs a copy of the renderer image calls it through this.
- *
- * A refusal is the page's own (`deadline`, `out-of-memory`, `crashed`, `too-many-pages`, or a page
- * heavier than `maxBytes`, refused here before it is sent) and is never tried again; a renderer that
- * does not answer throws `RendererUnreachable`, which the caller's job lane may try again.
+ * One POST to the PDF renderer: one PDF or one refusal. A refusal is the page's own (`deadline`, `out-of-memory`,
+ * `crashed`, `too-many-pages`, or over `maxBytes`) and must never be tried again; a renderer that does not answer
+ * throws `RendererUnreachable`, which may be.
  */
 
 export type Paper = "A4" | "Letter";
@@ -29,7 +26,7 @@ export interface RenderJob {
   maxPages: number;
 }
 
-/** What made a PDF: the renderer's build, its browser and the image it ran in. */
+/** The renderer's build, its browser and the image it ran in. */
 export interface RendererProvenance {
   build: string;
   chromium: string;

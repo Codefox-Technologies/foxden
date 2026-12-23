@@ -1,6 +1,6 @@
 /**
- * `foxden db`: each product's own Postgres (owner decision: no shared database server; every product keeps its
- * own). Two verbs:
+ * `foxden db`: each product's Postgres: its own `db` service, or its database on the box's one server when its .env names
+ * BOX_POSTGRES (read through `docker exec` of that server, as the owner). Two verbs:
  *
  *   `db status`   read-only, per installed product: the server's major, the data directory's PG_VERSION, the compose
  *                 file's db image and its major, whether the app logs in as a superuser, whether the restore drill
@@ -23,9 +23,11 @@ import {
   embeddedUpgradeScript,
   PG_UPGRADE_PRODUCTS,
   PG_UPGRADE_SCRIPT,
+  boxServerOf,
   readDbFacts,
   type DbFacts,
 } from "../stack/postgres.ts";
+import { BOX_SCRIPT } from "../stack/box-postgres.ts";
 import { clackAsk, confirmGate } from "../term/ask.ts";
 import { processCapabilities, type Capabilities, type Env } from "../term/capabilities.ts";
 import { emitJson, failJson, note } from "../term/json.ts";
@@ -34,24 +36,13 @@ import { paint, symbol } from "../term/render.ts";
 import { playSettle } from "../term/settle.ts";
 import { defaultStreams } from "../term/streams.ts";
 import { escapeFilter, stripEscapes } from "../term/untrusted.ts";
-import { emitHelp, flagFailure, truncateArg } from "../term/usage.ts";
-import { checkDbAppSuperuser, checkDbDrillImage, checkDbMajor, type CheckResult } from "./doctor/checks.ts";
+import { flagFailure, truncateArg } from "../term/usage.ts";
+import { checkBoxPostgres, checkDbAppSuperuser, checkDbDrillImage, checkDbMajor, type CheckResult } from "./doctor/checks.ts";
 import type { Facts } from "./doctor/facts.ts";
 import type { OperateDeps } from "./deps.ts";
 import { refuseOnLaptop } from "./laptop.ts";
 import { notInstalledRefusal, productFlag, resolveProduct, resolveProducts, rootedAt } from "./resolve-product.ts";
 import { withRunnerGuard } from "./runner-failure.ts";
-
-const USAGE = [
-  "foxden db: usage: foxden db [status] [--product <id>] [--json]",
-  "                  foxden db upgrade --product <id> [--apply | --rollback] [--yes] [--install-dir <dir>] [--json]",
-  "  foxden db status                    each installed product's Postgres: server, data, compose image, app login, drill",
-  "  foxden db upgrade --product pampas  dry run of deploy/pg-major-upgrade.sh: preconditions and plan, nothing changed",
-  "  foxden db upgrade --product pampas --apply     move the data to the compose file's major (the product is down)",
-  "  foxden db upgrade --product pampas --rollback  put the pre-upgrade data back",
-  "",
-  `  The upgrade covers ${PG_UPGRADE_PRODUCTS.join(", ")}: the products whose data was on Postgres 16.`,
-].join("\n");
 
 /** How long the script may run: a dry run fingerprints the live database; an apply dumps, copies and restores it. */
 const DRY_RUN_TIMEOUT_MS = 15 * 60_000;
@@ -105,7 +96,6 @@ export async function run(args: string[], deps: DbDeps): Promise<number> {
 async function runDb(args: string[], deps: DbDeps): Promise<number> {
   const env: Env = deps.env ?? {};
   const caps: Capabilities = deps.caps ?? processCapabilities(args, env);
-  if (args.includes("--help") || args.includes("-h")) return emitHelp(args, "db", USAGE, caps);
   const badFlag = flagFailure("foxden db", args, caps, {
     boolean: ["--apply", "--rollback"],
     valued: ["--install-dir"],
@@ -120,12 +110,11 @@ async function runDb(args: string[], deps: DbDeps): Promise<number> {
   }
   const verb: Verb = parsed.verb ?? "status";
   if (verb === "status" && parsed.mode !== "dry-run") {
-    return failJson(parsed.json, `foxden db: --${parsed.mode} belongs to \`foxden db upgrade\`.\n  → foxden db upgrade --product <id> --${parsed.mode}`, { caps });
+    return failJson(parsed.json, `foxden db: --${parsed.mode} belongs to \`foxden update --database\`.\n  → foxden update <id> --database --${parsed.mode}`, { caps });
   }
   const refused = refuseOnLaptop({
     // `foxden db`, not `db status`: main refuses the bare call in these words before loading this module.
     command: "foxden db",
-    verb: verb === "status" ? "reads the databases on" : "upgrades a database on",
     target: product.target,
     injectedRunner: deps.runner !== undefined,
     json: parsed.json,
@@ -136,7 +125,7 @@ async function runDb(args: string[], deps: DbDeps): Promise<number> {
   if (refused !== null) return refused;
   const runner = deps.runner ?? product.target.runner;
   const fs = deps.fs ?? product.target.fs;
-  const where = product.target.host ?? "this box";
+  const where = product.target.host ?? "this server";
   const writeErr = deps.writeErr ?? defaultStreams().err;
   if (verb === "status") return status(args, parsed, { runner, fs, env, caps, where });
   return upgrade(args, parsed, { runner, fs, env, caps, where, writeErr, deps });
@@ -153,7 +142,7 @@ interface StatusCtx {
 /** The doctor rows judged from one product's facts, through doctor's own functions. */
 function dbChecks(db: DbFacts | null, manifest: Manifest): CheckResult[] {
   const facts = { db } as unknown as Facts;
-  return [checkDbMajor(facts, manifest), checkDbAppSuperuser(facts, manifest), checkDbDrillImage(facts, manifest)].filter(
+  return [checkDbMajor(facts, manifest), checkBoxPostgres(facts, manifest), checkDbAppSuperuser(facts, manifest), checkDbDrillImage(facts, manifest)].filter(
     (c): c is CheckResult => c !== null,
   );
 }
@@ -168,7 +157,14 @@ const major = (n: number | null): string => (n === null ? "unknown" : `Postgres 
 /** The rows `db status` draws for one product: label, what was read, and the doctor row's verdict where there is one. */
 export function statusRows(db: DbFacts, checks: readonly CheckResult[]): Array<{ label: string; text: string; status?: CheckResult["status"] }> {
   const verdict = (id: string) => checks.find((c) => c.id === id)?.status;
-  const server = !db.container
+  const box = db.box ?? null;
+  const server = box !== null
+    ? !db.container
+      ? `${box} is not on this server`
+      : !db.running
+        ? `${box} is stopped`
+        : `${box}: ${db.serverVersion !== null ? `Postgres ${db.serverVersion}, running` : "running; the version was not read"}${db.boxHealth ? ` (${db.boxHealth})` : ""}`
+    : !db.container
     ? "no db container yet"
     : !db.running
       ? "stopped"
@@ -197,13 +193,16 @@ export function statusRows(db: DbFacts, checks: readonly CheckResult[]): Array<{
           ? "no deploy/restore-verify.sh"
           : "could not tell";
   const rows: Array<{ label: string; text: string; status?: CheckResult["status"] }> = [
-    { label: "server", text: server },
-    { label: "data", text: `${data}${db.volume ? `  volume ${db.volume}` : ""}`, ...withStatus(verdict("db-major")) },
-    { label: "compose", text: `${major(db.composeMajor)}  ${shortImage(db.composeImage)}  ${db.composeFile}${staged}` },
+    { label: "server", text: server, ...(box !== null ? withStatus(verdict("box-postgres")) : {}) },
+    box !== null
+      ? { label: "data", text: `${data}; database ${db.boxDatabase ?? "unknown"}${db.owner ? ` as ${db.owner}` : ""}` }
+      : { label: "data", text: `${data}${db.volume ? `  volume ${db.volume}` : ""}`, ...withStatus(verdict("db-major")) },
+    // On the box's server the compose file's own `db` is behind a profile nobody turns on: it is not the database.
+    ...(box !== null ? [] : [{ label: "compose", text: `${major(db.composeMajor)}  ${shortImage(db.composeImage)}  ${db.composeFile}${staged}` }]),
     { label: "app login", text: login, ...withStatus(verdict("db-app-superuser")) },
     { label: "drill", text: drill, ...withStatus(verdict("db-drill-image")) },
   ];
-  if (db.upgradeScript) rows.push({ label: "upgrade", text: `${PG_UPGRADE_SCRIPT} is on the box` });
+  if (db.upgradeScript) rows.push({ label: "upgrade", text: `${PG_UPGRADE_SCRIPT} is on the server` });
   return rows;
 }
 
@@ -213,10 +212,10 @@ function withStatus(status: CheckResult["status"] | undefined): { status?: Check
 
 async function status(args: readonly string[], parsed: Parsed, ctx: StatusCtx): Promise<number> {
   const { caps } = ctx;
-  const resolved = await resolveProducts(args, ctx.fs, ctx.env);
+  const resolved = await resolveProducts(args, ctx.fs, ctx.env, ctx.runner);
   if (!resolved.ok) return failJson(parsed.json, resolved.error, { caps });
   if (resolved.defaulted) {
-    return failJson(parsed.json, "foxden db status: nothing is installed on this box yet.\n  → foxden init   install a product first", {
+    return failJson(parsed.json, "foxden db status: nothing is installed on this server yet.\n  → foxden install   install an app first", {
       caps,
       code: 3,
       extra: { installed: false },
@@ -249,7 +248,7 @@ async function status(args: readonly string[], parsed: Parsed, ctx: StatusCtx): 
 
   const out: string[] = [];
   for (const p of products) {
-    out.push(`${paint(caps, p.manifest.name, "heading")}  ${paint(caps, p.manifest.installDir, "dim")}`);
+    out.push(`${paint(caps, p.manifest.title, "heading")}  ${paint(caps, p.manifest.installDir, "dim")}`);
     if (!p.installed) {
       out.push(paint(caps, `  not installed on ${ctx.where}`, "dim"));
       continue;
@@ -286,17 +285,17 @@ async function upgrade(args: readonly string[], parsed: Parsed, ctx: UpgradeCtx)
   const { caps, fs, runner, where, writeErr, deps } = ctx;
   const json = parsed.json;
   if (parsed.conflict) {
-    return failJson(json, "foxden db upgrade: --apply and --rollback are opposites; give one.\n  → foxden db upgrade --product <id>   the dry run says where the box stands", { caps });
+    return failJson(json, "foxden update --database: --apply and --rollback are opposites; give one.\n  → foxden update <id> --database   the dry run says where the server stands", { caps });
   }
   // Named, never inferred: this stops a product. FOXDEN_PRODUCT counts as naming it, as everywhere.
   if (productFlag(args) === undefined && !ctx.env.FOXDEN_PRODUCT) {
     return failJson(
       json,
-      `foxden db upgrade: name the product whose database moves.\n  → foxden db upgrade --product <${PG_UPGRADE_PRODUCTS.join("|")}>`,
+      `foxden update --database: name the app whose database moves.\n  → foxden update <${PG_UPGRADE_PRODUCTS.map(displayWord).join("|")}> --database`,
       { caps, extra: { products: PG_UPGRADE_PRODUCTS } },
     );
   }
-  const resolved = await resolveProduct(args, fs, ctx.env);
+  const resolved = await resolveProduct(args, fs, ctx.env, undefined, ctx.runner);
   if (!resolved.ok) return failJson(json, resolved.error, { caps });
   const manifest = rootedAt(resolved.manifest, parsed.installDir);
   const installDir = parsed.installDir ?? manifest.installDir;
@@ -304,13 +303,26 @@ async function upgrade(args: readonly string[], parsed: Parsed, ctx: UpgradeCtx)
   if (!PG_UPGRADE_PRODUCTS.includes(manifest.id)) {
     return failJson(
       json,
-      `foxden db upgrade: ${manifest.name}'s database is not one deploy/pg-major-upgrade.sh moves; it covers ${PG_UPGRADE_PRODUCTS.join(", ")}, the products whose data was on Postgres 16.\n` +
+      `foxden update --database: ${manifest.title}'s database is not one deploy/pg-major-upgrade.sh moves; it covers ${PG_UPGRADE_PRODUCTS.join(", ")}.\n` +
         `  → foxden db status --product ${word}   which major its data and compose file are on`,
       { caps, extra: { product: manifest.id, covered: false } },
     );
   }
   if (!(await fs.exists(`${installDir}/.env`))) {
-    return failJson(json, notInstalledRefusal("db upgrade", manifest, installDir), { caps, code: 3, extra: { installed: false } });
+    return failJson(json, notInstalledRefusal("db upgrade", manifest, installDir, resolved.defaulted && parsed.installDir === undefined), { caps, code: 3, extra: { installed: false } });
+  }
+  // The server's major is one window for every product on it, which nothing here builds: this script moves a
+  // product's own `db` and would start one beside the data that now lives on the box server.
+  const box = await boxServerOf(fs, installDir, manifest);
+  if (box !== null) {
+    return failJson(
+      json,
+      `foxden update --database: ${manifest.title}'s database is on the shared Postgres (${box}), not its own db service.\n` +
+        `  The server's major is upgraded as one window for every app on it; this script would start an own db beside the data.\n` +
+        `  → sudo bash ${BOX_SCRIPT} upgrade   moves the server and everything on it\n` +
+        `  → foxden db status --product ${word}   which major the server runs`,
+      { caps, extra: { product: manifest.id, box } },
+    );
   }
 
   // The script is the procedure. A box installed before it existed gets this binary's copy, said out loud.
@@ -319,7 +331,7 @@ async function upgrade(args: readonly string[], parsed: Parsed, ctx: UpgradeCtx)
   if (!(await fs.exists(script))) {
     const text = embeddedUpgradeScript(manifest.id);
     if (text === null) {
-      return failJson(json, `foxden db upgrade: ${script} is not on ${where}, and this foxden carries no copy for ${manifest.name}.\n  → deploy ${manifest.name}: its workflow ships deploy/`, {
+      return failJson(json, `foxden update --database: ${script} is not on ${where}, and this foxden carries no copy for ${manifest.title}.\n  → deploy ${manifest.title}: its workflow ships deploy/`, {
         caps,
         code: 3,
         extra: { script, staged: false },
@@ -328,24 +340,24 @@ async function upgrade(args: readonly string[], parsed: Parsed, ctx: UpgradeCtx)
     await fs.mkdir(`${installDir}/deploy`);
     await fs.writeFileAtomic(script, text, 0o700);
     staged = true;
-    if (!json) note(`foxden db upgrade: staged ${script} from this foxden (it was not on ${where})`, undefined, caps);
+    if (!json) note(`foxden update --database: staged ${script} from this foxden (it was not on ${where})`, undefined, caps);
   }
 
   if (parsed.mode !== "dry-run" && !parsed.yes && !caps.yes) {
     const question =
       parsed.mode === "apply"
-        ? `Move ${manifest.name}'s database on ${where} to the compose file's Postgres major? ${manifest.name} is down for the dump, copy and restore.`
-        : `Put ${manifest.name}'s pre-upgrade data back on ${where}? Writes made since the upgrade stay only in the copy it sets aside.`;
+        ? `Move ${manifest.title}'s database on ${where} to the compose file's Postgres major? ${manifest.title} is down for the dump, copy and restore.`
+        : `Put ${manifest.title}'s pre-upgrade data back on ${where}? Writes made since the upgrade stay only in the copy it sets aside.`;
     const gate = await confirmGate({
       canAsk: (deps.interactive ?? caps.interactive) && !json,
       ask: deps.ask ?? clackAsk,
       question,
       initialValue: false,
-      declined: "foxden db upgrade: cancelled. Nothing was changed.",
+      declined: "foxden update --database: cancelled. Nothing was changed.",
       json,
       caps,
-      refusal: `foxden db upgrade: this would ${parsed.mode === "apply" ? "upgrade" : "roll back"} ${manifest.name}'s database on ${where}`,
-      hints: [`  → foxden db upgrade --product ${word}   the dry run: preconditions and plan, nothing changed`],
+      refusal: `foxden update --database: this would ${parsed.mode === "apply" ? "upgrade" : "roll back"} ${manifest.title}'s database on ${where}`,
+      hints: [`  → foxden update ${word} --database   the dry run: preconditions and plan, nothing changed`],
       extra: { product: manifest.id, mode: parsed.mode, host: where },
       role: "error",
     });
@@ -356,7 +368,7 @@ async function upgrade(args: readonly string[], parsed: Parsed, ctx: UpgradeCtx)
   if (parsed.mode === "apply") argv.push("--apply", "--yes");
   if (parsed.mode === "rollback") argv.push("--rollback", "--yes");
   const words = MODE_WORDS[parsed.mode];
-  if (!caps.quiet) note(`foxden db upgrade: ${words.doing} of ${manifest.name}'s database on ${where} (${PG_UPGRADE_SCRIPT})`, undefined, caps);
+  if (!caps.quiet) note(`foxden update --database: ${words.doing} of ${manifest.title}'s database on ${where} (${PG_UPGRADE_SCRIPT})`, undefined, caps);
 
   // The script's lines are the box's bytes: filtered, framed per line, indented under the note.
   const output: string[] = [];
@@ -386,20 +398,20 @@ async function upgrade(args: readonly string[], parsed: Parsed, ctx: UpgradeCtx)
 
   const settleDeps = { allowMotion: motion(caps, args, ctx.env), write: writeErr };
   if (res.code === 0) {
-    await playSettle(caps, "ok", `${manifest.name}: ${words.done} (${seconds}s)`, settleDeps);
+    await playSettle(caps, "ok", `${manifest.title}: ${words.done} (${seconds}s)`, settleDeps);
     if (!json && !caps.quiet) {
       const next =
         parsed.mode === "dry-run"
-          ? `foxden db upgrade --product ${word} --apply   the upgrade itself`
-          : `foxden db status --product ${word}   what the box runs now`;
+          ? `foxden update ${word} --database --apply   the upgrade itself`
+          : `foxden db status --product ${word}   what the server runs now`;
       writeErr(`${paint(caps, `  → ${next}`, "dim")}\n`);
     }
   } else {
     const what =
       res.code === 2
         ? "refused: nothing was changed (the reason is above)"
-        : `stopped (exit ${res.code}): the lines above say what state the box is in and what to run`;
-    await playSettle(caps, "fail", `${manifest.name}: ${words.doing} ${what}`, settleDeps);
+        : `stopped (exit ${res.code}): the lines above say what state the server is in and what to run`;
+    await playSettle(caps, "fail", `${manifest.title}: ${words.doing} ${what}`, settleDeps);
   }
   if (json) {
     emitJson({ ok: res.code === 0, product: manifest.id, mode: parsed.mode, host: where, installDir, code: res.code, staged, seconds, output });

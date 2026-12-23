@@ -3,9 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { actionError, type ActionState } from "@codefox/shared/http/action.ts";
 import { requireActionUser, viewerOf } from "@/lib/auth/require";
-import { email as mailConfig } from "@/lib/config/env";
 import { getDb } from "@/lib/db/client";
-import { enqueueDelivery } from "@/lib/outbox/jobs";
 import { reportFrame } from "@/lib/artifacts/frames";
 import { memberShare } from "@/lib/shares/read";
 import { shareFrame } from "@/lib/shares/frames";
@@ -14,16 +12,14 @@ import { setAllowOutsideSharing } from "@/lib/spaces/write";
 import type { FrameAnswer } from "@/components/artifacts/actions";
 
 /**
- * The share dialog's and the colleague's view's actions (design §8.4). Each asks for its person itself,
- * and lib/shares decides what they may do: editors share, managers switch outside sharing, a colleague
- * reaches only the share made to them.
+ * Each action asks for its person itself, and lib/shares decides what they may do: editors share, managers
+ * switch outside sharing, a colleague reaches only the share made to them.
  */
 
 const text = (form: FormData, key: string) => String(form.get(key) ?? "").trim();
 
 export type ShareState = ActionState<{ link?: string }>;
 
-/** Days, from the form: blank for none, a whole number from 1 to 3650 otherwise. */
 function days(form: FormData): number | null | "invalid" {
   const raw = text(form, "expiresInDays");
   if (!raw) return null;
@@ -31,7 +27,6 @@ function days(form: FormData): number | null | "invalid" {
   return Number.isInteger(n) && n >= 1 && n <= 3650 ? n : "invalid";
 }
 
-/** Shares the page with a colleague, an address or by a link; a link is answered once, to be copied. */
 export async function createShareAction(pageId: string, _prev: ShareState, form: FormData): Promise<ShareState> {
   try {
     const user = await requireActionUser();
@@ -75,7 +70,6 @@ export async function revokeShareAction(pageId: string, shareId: string): Promis
   }
 }
 
-/** A frame for an artifact shared with this colleague (lib/shares/frames.ts). */
 export async function memberShareFrameAction(shareId: string): Promise<FrameAnswer> {
   try {
     const user = await requireActionUser();
@@ -92,7 +86,6 @@ export async function reportMemberShareFrameAction(token: string): Promise<void>
   await reportFrame(getDb(), token, viewerOf(await requireActionUser()));
 }
 
-/** A space's "allow outside sharing" (§8.4), its managers'. */
 export async function setOutsideSharingAction(_prev: ActionState, form: FormData): Promise<ActionState> {
   try {
     const user = await requireActionUser();
@@ -102,18 +95,5 @@ export async function setOutsideSharingAction(_prev: ActionState, form: FormData
     return { ok: true, notice: on ? "Saved. Its editors can share pages outside the organisation." : "Saved. Its pages are shared with colleagues only." };
   } catch (err) {
     return actionError(err, "Could not change the setting.");
-  }
-}
-
-/** Settings, Email: a test message to the admin asking, through the delivery lane. */
-export async function sendTestMailAction(_prev: ActionState): Promise<ActionState> {
-  try {
-    const user = await requireActionUser();
-    if (user.role !== "admin") return { error: "Only a manager sends a test message." };
-    if (!mailConfig()) return { error: "Email is not set up on this box." };
-    await enqueueDelivery(getDb(), "library.deliver.email.test", { organisationId: user.organisationId, to: user.email }, { idempotencyKey: `test:${user.id}:${Date.now()}` });
-    return { ok: true, notice: `Sent to ${user.email}. It should arrive within a minute.` };
-  } catch (err) {
-    return actionError(err, "Could not send the test message.");
   }
 }

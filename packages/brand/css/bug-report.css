@@ -1,10 +1,10 @@
-/* The bug-report button and its dialog — the one piece of suite UI that has to
+/* The bug-report button and its dialog, the one piece of suite UI that has to
  * render inside FIVE different design languages.
  *
  * Every other file here dresses den-family products, which all import the
  * chassis. This one also has to look right in Arctic (Tailwind semantic tokens,
  * no chassis), Fennec (its own `sidebar-*` palette) and Admin (machine family,
- * dark-only) — three apps that import `dist/core.css` for tokens and nothing
+ * dark-only), three apps that import `dist/core.css` for tokens and nothing
  * else. So it cannot say `var(--fx-ink)` and hope.
  *
  * The rule it follows instead: **every colour is a `--fxbug-*` variable whose
@@ -21,7 +21,7 @@
  * OS is set to light.
  *
  * Hex here is a documented copy of a brand token or a declared derivation,
- * re-checked by tests/chassis.test.mjs alongside den.css — the fallbacks are
+ * re-checked by tests/chassis.test.mjs alongside den.css, the fallbacks are
  * the only reason any literal appears at all.
  */
 
@@ -45,7 +45,7 @@
     --fxbug-success: var(--fx-success, #2f7b68);
 
     /* The machine accent is the fallback because the three products with no
-       chassis are the ones that carry it — Admin literally, Arctic and Fennec
+       chassis are the ones that carry it, Admin literally, Arctic and Fennec
        through core.css. A den product overrides it with its species accent
        before this line is ever read. */
     --fxbug-accent: var(--fx-accent, var(--brand-accent, #e9843a));
@@ -61,7 +61,7 @@
     --fxbug-motion: var(--fx-motion, 180ms);
     --fxbug-motion-slow: var(--fx-motion-slow, 260ms);
     --fxbug-ease: var(--fx-ease, cubic-bezier(0.22, 1, 0.36, 1));
-    /* Overshoots ~6%. Only ever on something that ARRIVES — a card, a
+    /* Overshoots ~6%. Only ever on something that ARRIVES, a card, a
        thumbnail, the indicator that slides. Never on something leaving, where
        an overshoot reads as a bounce off the edge of the screen. */
     --fxbug-spring: var(--fx-ease-spring, cubic-bezier(0.34, 1.4, 0.64, 1));
@@ -70,7 +70,7 @@
 
   /* The ink canvas, for the three products with no chassis to inherit one
      from. A chassis product has already answered every one of these through
-     den-dark.css, and its `var(--fx-*)` wins the moment it is defined — so
+     den-dark.css, and its `var(--fx-*)` wins the moment it is defined, so
      this block only ever bites where nothing else did. */
   @media (prefers-color-scheme: dark) {
     .fxbug:not([data-fxbug-theme="light"]) {
@@ -91,7 +91,7 @@
     }
   }
 
-  /* Pinned dark — what a dark-only console passes, so the dialog does not
+  /* Pinned dark, what a dark-only console passes, so the dialog does not
      follow an OS preference the app around it ignores. */
   .fxbug[data-fxbug-theme="dark"] {
     --fxbug-surface: #1e1b14;
@@ -166,7 +166,7 @@
   }
 
   /* The mark: a small tile that warms up under the cursor. Two properties
-     move and no layout does — the row must not reflow when you hover it, or
+     move and no layout does, the row must not reflow when you hover it, or
      every other row in the rail nudges. */
   .fxbug-trigger-mark {
     display: inline-flex;
@@ -250,7 +250,7 @@
      A real <dialog> opened with showModal(), not a fixed-position div in a
      portal. The top layer is above every stacking context on the page, so it
      cannot be clipped by a rail's `overflow` or re-anchored by a transformed
-     ancestor — and this component renders inside five different shells, one of
+     ancestor, and this component renders inside five different shells, one of
      which slides its drawer with a transform. The browser also traps focus and
      makes the rest of the page inert, which is the half of a modal that is
      usually reimplemented and usually slightly wrong. */
@@ -308,7 +308,7 @@
     color: var(--fxbug-ink);
     box-shadow: var(--fxbug-shadow);
     /* Rises AND settles: the spring is what makes it feel like the dialog
-       arrived rather than appeared. Only on the way in — see the token. */
+       arrived rather than appeared. Only on the way in, see the token. */
     animation: fxbug-rise var(--fxbug-motion-slow) var(--fxbug-spring);
   }
 
@@ -317,7 +317,7 @@
     to { opacity: 1; transform: none; }
   }
 
-  /* The stripe is the dialog's whole identity — one 3px line of the product's
+  /* The stripe is the dialog's whole identity, one 3px line of the product's
      accent, so a Fennec report and an Arctic report are visibly different
      dialogs without a second colour anywhere else. */
   .fxbug-stripe {
@@ -421,7 +421,7 @@
     color: var(--fxbug-muted);
   }
 
-  /* A field label with a hint pushed to the far end of the row — the character
+  /* A field label with a hint pushed to the far end of the row, the character
      counter, the screenshot count. The label loses its own bottom margin here
      because the row carries it, or the hint sits a hair high against it. */
   .fxbug-field-head {
@@ -603,7 +603,7 @@
   /* `:focus`, not `:focus-visible`, and only here. A textarea focused with the
      mouse gets no `:focus-visible` from the browser, so the one field the
      reporter is typing into was the one control in the dialog with no focus
-     state at all. Every other control keeps `:focus-visible` — a ring around a
+     state at all. Every other control keeps `:focus-visible`, a ring around a
      button somebody just clicked is noise. */
   .fxbug-textarea:focus {
     outline: 2px solid var(--fxbug-accent);
@@ -630,7 +630,7 @@
   }
 
   /* Nothing left in the field. The count is already on screen by this point,
-     so the colour is the whole message — it is the only thing that changes at
+     so the colour is the whole message, it is the only thing that changes at
      the moment the next keystroke stops arriving. */
   .fxbug-hint[data-fxbug-spent="true"] {
     color: var(--fxbug-danger);
@@ -784,7 +784,7 @@
     transition: opacity var(--fxbug-motion) var(--fxbug-ease);
   }
 
-  /* Revealed on hover for a mouse, and always for a keyboard — an invisible
+  /* Revealed on hover for a mouse, and always for a keyboard, an invisible
      control a Tab can land on is a control nobody can use. */
   .fxbug-thumb:hover .fxbug-thumb-remove,
   .fxbug-thumb-remove:focus-visible {

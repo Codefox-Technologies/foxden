@@ -1,30 +1,16 @@
 "use client";
 /**
- * A doc page, live (design §6.2 to §6.6): the page editor on a `CollabProvider`, who else is here,
- * the Saving / Saved / Offline / Updating line, "Save a version" with a note, and the page's clashes
- * shown both ways inline.
- *
- * - The provider asks `/api/collab/token` for a token before every (re)connection (they live two
- *   minutes), and reaches the collab service at `collabUrl`, or `/collab` on this origin.
- * - Read only (`canEdit` false: a reader, or a trashed page), the editor takes no typing and its
- *   token sends nothing, but every change still arrives live.
- * - A clash's live side is marked in the doc (`clash-marks.ts`) and its card follows it: the
- *   incoming side, and keep mine, take incoming or edit, through `resolveClashAction`. A clash this
- *   copy cannot place (its blocks were deleted) is listed under the banner instead. While any is
- *   open, saving a version is paused, and the banner says so.
- * - Access gone (`no-access`: the token route refused, or the collab service refused the person as
- *   they joined): nothing reconnects, the editor takes no typing, and the page says so with the way
- *   back to its space and home. Coming back to the tab asks once whether access has returned.
- * - A purge moved the page's epoch (`reset`): the page starts again with a fresh provider and doc,
- *   and says so when unsent edits could not be kept (`LOST_EDITS_WORDS`).
- * - An image dropped or pasted goes to `/api/pages/<id>/images`, which answers the URL the page's
- *   readers fetch it from; `[[` offers the pages `/api/pages/search` finds from this page's space,
- *   and a click on a `[[link]]` follows it through `/p/<id>/link` (`lib/links/href.ts`); `@` offers the people
- *   who can read the page (`mentionPeopleAction`, as a comment's picker does).
- * - Comments and suggest mode (phase 3) each add what they draw through one hook
- *   (`useLiveComments`, `useSuggestMode`): marks in the doc, "Comment" on a selection and its shortcut,
- *   the threads' panel after the editor, "Suggest" in the bar, and while someone suggests, their draft
- *   (`EditorOverride`) in the editor in place of the live doc. Each draws nothing until it is built.
+ * A doc page, live: the page editor on a `CollabProvider`.
+ * - A token is asked for before every (re)connection; it lives two minutes.
+ * - Read only, the token sends nothing, but every change still arrives live.
+ * - While a clash is open, saving a version is paused. One this copy cannot place is listed under the
+ * banner.
+ * - Access gone (`no-access`): nothing reconnects and the editor takes no typing. Coming back to the tab
+ * asks once whether access has returned.
+ * - A purge moved the page's epoch (`reset`): the page starts again with a fresh provider and doc, and
+ * says so when unsent edits could not be kept.
+ * - Comments and suggest mode each add what they draw through one hook (`useLiveComments`,
+ * `useSuggestMode`).
  */
 import Link from "next/link";
 import { useEffect, useMemo, useReducer, useRef, useState, useTransition, type ReactNode } from "react";
@@ -51,16 +37,14 @@ import { toastError } from "@/packages/brand/react/Toaster";
 import { clashMarks, locateClash } from "./clash-marks";
 import { SaveVersion } from "./SaveVersion";
 import { setTypedSave } from "./typed";
-import { PageStarter, type StarterTemplate } from "@/components/pages/PageStarter";
+import { PageStarter } from "@/components/pages/PageStarter";
 import { DetailsToggle } from "@/components/pages/ReadLayout";
 import styles from "./LivePage.module.css";
 
 export interface LivePageProps {
   pageId: string;
-  /** This person as the others see them (their id gives their one stored hue). */
   user: { name: string; id?: string };
   canEdit: boolean;
-  /** The page's space, where the page sends someone who no longer has access to it. */
   space: { name: string; href: string };
   /** `COLLAB_URL`, when the collab service is not `/collab` on this origin. */
   collabUrl?: string;
@@ -68,20 +52,15 @@ export interface LivePageProps {
   canComment?: boolean;
   /** The space's setting lets this person suggest changes; false when not given. */
   canSuggest?: boolean;
-  /** What an empty page offers its editors to begin from (components/pages/PageStarter.tsx). */
-  starter?: { templates: StarterTemplate[]; ai: boolean };
-  /** The saved text, drawn by the server: what a reader sees until the live page arrives, and while it cannot. */
+  starter?: boolean;
   saved?: ReactNode;
   /** Why this person cannot change the page, said on its "Read only" (a page in the trash); a reader's reason when left out. */
   readOnlyWhy?: string;
-  /** The page's title, drawn above it: a reader is not shown a first heading that says it again. */
   title?: string;
+  closed?: readonly string[];
 }
 
-/**
- * What suggest mode hands the editor in place of the live doc (components/proposals/SuggestMode.tsx): the
- * person's draft, what the bar calls it while it is shown, and how to leave it.
- */
+/** The person's draft, shown in the editor in place of the live doc. */
 export interface EditorOverride {
   ydoc: Y.Doc;
   label: string;
@@ -100,7 +79,7 @@ export function LivePage(props: LivePageProps) {
         </div>
       )}
       <LiveEditor
-        key={generation}
+        key={`${props.pageId}:${props.user.id}:${generation}`}
         {...props}
         onReset={(lostEdits) => {
           if (lostEdits) setLost(true);
@@ -119,7 +98,6 @@ async function fetchToken(pageId: string): Promise<string> {
   return ((await res.json()) as { token: string }).token;
 }
 
-/** Stores an image for this page and answers where its readers fetch it (lib/files/upload.ts `uploadDocImage`). */
 async function uploadImage(pageId: string, file: File): Promise<string> {
   // The one toast for a failed image: the editor only stops inserting it.
   let res: Response;
@@ -137,7 +115,6 @@ async function uploadImage(pageId: string, file: File): Promise<string> {
   return body.url;
 }
 
-/** What `[[` offers: readable pages by title, each as it is written from this page. */
 async function findPages(pageId: string, query: string): Promise<PageOption[]> {
   try {
     const res = await fetch(`/api/pages/search?q=${encodeURIComponent(query)}&from=${encodeURIComponent(pageId)}`);
@@ -150,23 +127,20 @@ async function findPages(pageId: string, query: string): Promise<PageOption[]> {
   }
 }
 
-function LiveEditor({ pageId, user, canEdit: mayEdit, space, collabUrl, canComment, canSuggest, starter, saved, readOnlyWhy, title, onReset }: LivePageProps & { onReset: (lostEdits: boolean) => void }) {
+function LiveEditor({ pageId, user, canEdit: mayEdit, space, collabUrl, canComment, canSuggest, starter, saved, readOnlyWhy, title, closed, onReset }: LivePageProps & { onReset: (lostEdits: boolean) => void }) {
   const provider = useCollabProvider({ pageId, url: collabUrl, token: () => fetchToken(pageId) });
   const snapshot = useCollabStatus(provider);
   const { status, clashes } = snapshot;
   const noAccess = status === "no-access";
   const canEdit = mayEdit && !noAccess;
-  // Until the live page has arrived once, the saved text stands in for it (owner: with the collab
-  // service down a page drew an empty box, so nobody could even read it). It is never edited: the editor takes
-  // over the moment the page arrives.
+  // Until the live page has arrived once, the saved text stands in for it, so a page can be read with the
+  // collab service down. It is never edited.
   const [arrived, setArrived] = useState(false);
   useEffect(() => {
     if (status === "saved" || status === "saving" || status === "updating") setArrived(true);
   }, [status]);
-  // Nor is the empty editor typed into before then (Library's soft-launch checks): the browser's empty page and the
-  // live one each hold their own first paragraph, so what was typed in that moment landed beside blank lines once the
-  // page arrived. The editor is held until then (components/editor/hold.ts), and the caret a new page asks for lands
-  // the moment it is let go (PageControls' useArrival waits for an editable editor).
+  // The editor is held until the live page arrives: the browser's empty page and the live one each hold
+  // their own first paragraph, so text typed before then lands beside blank lines.
   const waiting = useRef(true);
   waiting.current = !arrived;
   const releases = useRef(new Set<() => void>());
@@ -209,7 +183,6 @@ function LiveEditor({ pageId, user, canEdit: mayEdit, space, collabUrl, canComme
   useEffect(() => {
     if (status === "reset") onReset(snapshot.lostEdits);
   }, [status]); // eslint-disable-line react-hooks/exhaustive-deps
-  // The page's head asks for what is typed as a version before it duplicates or downloads the page (./typed.ts).
   useEffect(() => (provider && canEdit ? setTypedSave(() => provider.save()) : undefined), [provider, canEdit]);
   // No access: asked again only when the person comes back to the tab, never on a timer.
   useEffect(() => {
@@ -258,9 +231,10 @@ function LiveEditor({ pageId, user, canEdit: mayEdit, space, collabUrl, canComme
           )
         }
         suite={suiteSourceFor(pageId)}
+        closed={closed}
         bodyHidden={standIn}
         title={override ? undefined : title}
-        starter={starter && !override ? (apply) => <PageStarter pageId={pageId} templates={starter.templates} ai={starter.ai} apply={apply} /> : undefined}
+        starter={starter && arrived && !override ? (apply) => <PageStarter pageId={pageId} apply={apply} /> : undefined}
         selectionActions={override ? undefined : comments.selectionActions}
         keys={override ? undefined : comments.keys}
         barStart={
@@ -326,7 +300,6 @@ function LiveEditor({ pageId, user, canEdit: mayEdit, space, collabUrl, canComme
   );
 }
 
-/** Which clashes this copy of the doc can place, recomputed as the doc changes (only while there are any). */
 function usePlaced(doc: Y.Doc | null, clashes: readonly LiveClash[]): Set<string> {
   const [, changed] = useReducer((n: number) => n + 1, 0);
   const any = clashes.length > 0;
@@ -338,7 +311,6 @@ function usePlaced(doc: Y.Doc | null, clashes: readonly LiveClash[]): Set<string
   return new Set(doc ? clashes.filter((c) => locateClash(doc, c)).map((c) => c.id) : []);
 }
 
-/** Everyone with the page open, by the name their editor publishes, each once. */
 function Presence({ awareness }: { awareness: Awareness }) {
   const [people, setPeople] = useState<{ name: string; hue?: PersonHue }[]>([]);
   useEffect(() => {
@@ -348,7 +320,6 @@ function Presence({ awareness }: { awareness: Awareness }) {
         const user = state.user as { name?: unknown; id?: unknown } | undefined;
         if (typeof user?.name === "string" && user.name) byName.set(user.name, typeof user.id === "string" ? user.id : byName.get(user.name));
       }
-      // Each person in their one stored hue, as on every other screen (den canon v9, 7.9).
       setPeople([...byName].sort(([a], [b]) => a.localeCompare(b)).map(([name, id]) => ({ name, hue: id ? hueFor(id) : undefined })));
     };
     read();
@@ -364,7 +335,6 @@ function Presence({ awareness }: { awareness: Awareness }) {
   );
 }
 
-/** One clash: the incoming side beside the live one, and (to an editor) the three ways to resolve it. */
 function ClashCard({ clash, n, of, canEdit, placed }: { clash: LiveClash; n: number; of: number; canEdit: boolean; placed: boolean }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [pending, start] = useTransition();

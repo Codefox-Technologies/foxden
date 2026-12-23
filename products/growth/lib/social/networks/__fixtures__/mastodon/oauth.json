@@ -1,0 +1,73 @@
+{
+  "source": "docs https://docs.joinmastodon.org/methods/instance/, /methods/apps/, /methods/oauth/, /methods/accounts/ (verify_credentials), read 2026-12-02",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://social.larkmoor-supply.example/api/v2/instance"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "domain": "social.larkmoor-supply.example",
+          "title": "Larkmoor social",
+          "version": "4.3.2",
+          "configuration": {
+            "urls": {
+              "streaming": "wss://social.larkmoor-supply.example"
+            },
+            "accounts": {
+              "max_featured_tags": 10
+            },
+            "statuses": {
+              "max_characters": 500,
+              "max_media_attachments": 4,
+              "characters_reserved_per_url": 23
+            },
+            "media_attachments": {
+              "supported_mime_types": [
+                "image/jpeg",
+                "image/png",
+                "image/gif",
+                "image/webp"
+              ],
+              "image_size_limit": 16777216,
+              "image_matrix_limit": 33177600,
+              "description_limit": 10000
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://social.larkmoor-supply.example/api/v1/apps",
+        "bodyIncludes": [
+          "write:statuses write:media read:statuses read:notifications read:search profile"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "563419",
+          "name": "Growth",
+          "website": "http://localhost",
+          "scopes": [
+            "write:statuses",
+            "write:media",
+            "read:statuses",
+            "read:notifications",
+            "read:search",
+            "profile"
+          ],
+          "redirect_uris": [
+            "http://localhost/api/social/callback/mastodon"
+          ],
+          "client_id": "client-0123456789abcdef",
+          "client_secret": "secret-0123456789abcdef"
+        }
+      }
+    }
+  ]
+}

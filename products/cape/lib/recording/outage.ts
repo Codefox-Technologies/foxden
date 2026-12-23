@@ -13,51 +13,20 @@ import { driverConfig } from "@/lib/driver/config";
 import type { DriverId, OutageListing, OutageRecording } from "@/lib/driver/types";
 
 /**
- * Voicemails recorded while we were down (`00` §2.4 application outage; `02`
- * VM-1; `05` GA-1, OB-10, C15; `06` BT-21).
- *
- * During an outage Twilio answers our numbers from the voice fallback URL — a
- * TwiML Bin outside our failure domain — with an apology and a `<Record>`. Its
- * recording-status callback points at us and therefore failed, so recovery
- * cannot wait for it: it asks the provider. For each of our numbers it lists
- * the calls to that number in a bounded window, and for each ended call its
- * recordings; a completed, mono, `RecordVerb` recording we have not bound is
- * imported:
- *
- *  - onto our own planned voicemail segment, where the call is ours and we did
- *    answer it with `<Record>` (the callback alone was lost) — a recovery, not
- *    an outage. A SID already bound to that segment whose completion never
- *    arrived (`completionPending`) is completed the same way; or
- *  - as an **outage** voicemail: amending the interaction the call is bound to
- *    (a plan committed whose response never reached Twilio), or creating one
- *    by late fact. Its start is the provider's own `StartTime`, labelled as
- *    such, never a time we invented (VM-1, CL-3).
- *
- * Decision D23 (founder): an outage voicemail records whether
- * the driver proved the provider routed its call to this instance
- * (`OutageRecording.routedHere`, `recording_segments.outage_routed_here`);
- * only a proven one loses its provider copy after our verified import
- * (`./provider-copy.ts`). Unproven, it is imported all the same.
- *
- * Profile-B recordings (`StartCallRecordingAPI`, two channels) are never
- * touched here; their correlation is the executor's (EX-17). Everything is
- * idempotent on the recording SID's binding.
+ * The fallback's recording-status callback pointed at us and failed, so recovery asks the provider. A recording is
+ * bound onto our own planned segment where the callback alone was lost, else it becomes an outage voicemail whose
+ * start is the provider's own `StartTime`, never a time we invented. Two-channel recordings are never touched here.
+ * Idempotent on the recording SID's binding.
  */
 type OutageCall = OutageRecording["call"];
 type OutageRec = OutageRecording["recording"];
-/**
- * Stage 3d: a safety bound on the calls read per number per pass, far above a busy day — every page of the window is
- * read (it used to stop at 200 and could hide a voicemail). A number that reaches it is named in the report and in the
- * log, never silently cut.
- */
+/** A number that reaches this is named in the report and in the log, never silently cut. */
 export const OUTAGE_CALLS_PER_NUMBER = 20_000;
-/** An outage voicemail's recording: ownership inferred from the number, never proven by our own plan (review EB B4). */
+/** An outage voicemail's recording: ownership inferred from the number, never proven by our own plan. */
 export const OUTAGE_POLICY_VERSION = "m1-voicemail-outage";
 
 export interface OutageReport { callsSeen: number; recordingsSeen: number; recovered: number; outageImported: number;
-  /** Calls already read with no fallback recording on them (the driver remembers): not asked again. */
   callsKnown: number;
-  /** Numbers whose window reached `OUTAGE_CALLS_PER_NUMBER` this pass. */
   capped: string[] }
 
 /** `listing` is the driver's (`DriverConnection.outage`): which provider calls and
@@ -67,7 +36,7 @@ export async function importOutageVoicemails(owner: EngineLease, listing: Outage
   const driver = driverConfig().id, scope = listing.scope;
   const [clock] = await db.execute<{ at: Date }>(sql`SELECT clock_timestamp() AS at`);
   const startedAfter = new Date(new Date(clock.at).getTime() - opts.lookbackHours * 3_600_000);
-  // ID-5: only this instance's driver's numbers — the other provider has no calls to them to list.
+  // Only this instance's driver's numbers: the other provider has no calls to them to list.
   for (const number of await db.select().from(numbers).where(eq(numbers.driver, driver))) {
     let calls = 0;
     for await (const item of listing.list({ to: number.e164, startedAfter, limit: OUTAGE_CALLS_PER_NUMBER })) {
@@ -93,11 +62,8 @@ export async function importOutageVoicemails(owner: EngineLease, listing: Outage
 
 
 /**
- * A binding is identity, not proof that the recording's completion was
- * applied (DB A1): our `<Record>`'s `in-progress` callback, or the reconciler
- * finding a completed recording, binds the SID without the completion. Such a
- * profile-V segment — no capture-stop boundary yet, not failed — is still
- * recovery's to complete; anything else bound is done.
+ * A binding is identity, not proof that the recording's completion was applied: an `in-progress` callback binds the
+ * SID too.
  */
 function completionPending(row: { segment: typeof recordingSegments.$inferSelect | null; recording: typeof recordings.$inferSelect | null }) {
   return !!row.segment && !!row.recording && isVoicemailProfile(row.segment.profileId) && row.segment.captureStopBoundary === null
@@ -137,7 +103,8 @@ async function importOne(owner: EngineLease, driver: DriverId, account: string, 
           .leftJoin(adapterBindings, and(eq(adapterBindings.ourId, recordingSegments.id), eq(adapterBindings.ourKind, "recording_segment")))
           .where(and(eq(recordings.interactionId, ours.interactionId), inArray(recordingSegments.profileId, [...VOICEMAIL_PROFILES]),
             inArray(recordings.state, ["planned", "capturing"]), isNull(adapterBindings.id)))
-          // Review EB C1: never an arbitrary one. A re-sent redirect (ruling 2) plans a second segment; the latest is the one a recording found now most likely belongs to.
+          // Never an arbitrary one. A re-sent redirect plans a second segment; the latest is the one a recording found
+          // now most likely belongs to.
           .orderBy(desc(recordingSegments.createdAt), desc(recordingSegments.id)).limit(1);
       if (segment) {
         const [i] = await tx.select().from(interactions).where(eq(interactions.id, ours.interactionId)).for("update");
@@ -149,9 +116,8 @@ async function importOne(owner: EngineLease, driver: DriverId, account: string, 
         await d.event("recording.completed", { recordingId: segment.recording.id, segmentId: segment.segment.id, providerChannels: "1",
           durationSeconds: seconds, source: "provider-recordings-list" }, scope);
         if (i.state === "live") {
-          // DB A2: we went down before the call's end reached us. The provider's
-          // own call list says it is over (`ENDED`): end the customer leg and,
-          // if it was the last, close the contact — as `onCustomerLegEnded` does.
+          // We went down before the call's end reached us, and the provider's own call list says it is over: end the
+          // customer leg and, if it was the last, close the contact.
           await tx.update(legs).set({ state: "ended", endedAt: call.endTime ?? sql`clock_timestamp()` }).where(and(eq(legs.id, ours.id), sql`${legs.state} <> 'ended'`));
           const [other] = await tx.select({ id: legs.id }).from(legs).where(and(eq(legs.interactionId, i.id), eq(legs.role, "customer"),
             sql`${legs.state} <> 'ended'`)).limit(1);
@@ -166,13 +132,12 @@ async function importOne(owner: EngineLease, driver: DriverId, account: string, 
       }
     }
 
-    // An outage voicemail.
     let interactionId = ours?.interactionId, created = false;
     if (!interactionId) {
       interactionId = newId("int");
       const legId = newId("leg");
       created = true;
-      // VM-1: amended by late fact. The start is the provider's own call start.
+      // Amended by late fact. The start is the provider's own call start.
       await tx.insert(interactions).values({ id: interactionId, tenantId: number.tenantId, clientId: number.clientId, direction: "inbound",
         state: "closed", startedAt: call.startTime ?? rec.startTime ?? sql`clock_timestamp()`, closedAt: call.endTime ?? sql`clock_timestamp()`, numberId: number.id });
       await tx.insert(legs).values({ id: legId, interactionId, tenantId: number.tenantId, role: "customer", state: "ended",
@@ -195,7 +160,6 @@ async function importOne(owner: EngineLease, driver: DriverId, account: string, 
       callStartedAt: call.startTime?.toISOString() ?? null, startedAtSource: call.startTime ? "provider-call-start-time" : "unknown" }, scope);
     await d.event("alert.raised", { kind: "outage_voicemail_imported", segmentId, numberId: number.id }, scope);
     if (interaction.state === "live") {
-      // The provider's own call list says the call is over.
       await tx.update(interactions).set({ state: "closed", closedAt: call.endTime ?? sql`clock_timestamp()` }).where(eq(interactions.id, interactionId));
       await tx.update(legs).set({ state: "ended", endedAt: call.endTime }).where(and(eq(legs.interactionId, interactionId), eq(legs.role, "customer")));
       await d.event("interaction.closed", { reason: "provider_call_completed" }, scope);

@@ -30,8 +30,8 @@ export const OFFSITE_RECORD_PATH = "/etc/foxden/offsite.json";
 /** The key every product's backup script reads its off-site destination from. */
 export const OFFSITE_ENV_KEY = "BACKUP_RCLONE_REMOTE";
 
-export const OFFSITE_PROVIDERS = ["s3", "b2"] as const;
-export type OffsiteProvider = (typeof OFFSITE_PROVIDERS)[number];
+const OFFSITE_PROVIDERS = ["s3", "b2"] as const;
+type OffsiteProvider = (typeof OFFSITE_PROVIDERS)[number];
 
 /** A destination, without its keys. This is what is recorded, shown and logged. */
 export interface OffsiteTarget {

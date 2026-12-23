@@ -15,7 +15,7 @@ export interface PipelineOpt {
 }
 
 /** What a refused submit echoes back, so the fields keep what was typed. */
-interface DealTermsValues {
+export interface DealTermsValues {
   stageId?: string;
   value?: string;
   currency?: string;
@@ -24,11 +24,8 @@ interface DealTermsValues {
 }
 
 /**
- * Pipeline → stage, value + currency, owner + expected close: the terms every
- * new opportunity is opened with, whether from "New opportunity" or from
- * converting a lead. The two forms carried the same fifty lines. `values` is
- * the conversion's echo of a refused submit (see `lib/form-values`); an action
- * that echoes nothing passes nothing and gets the defaults.
+ * Shared by "New opportunity" and converting a lead. `values` is the conversion's echo of a refused submit
+ * (see `lib/form-values`).
  */
 export function DealTermsFields({
   pipelines,
@@ -41,12 +38,10 @@ export function DealTermsFields({
 }: {
   pipelines: PipelineOpt[];
   users: Array<{ id: string; name: string }>;
-  /** The instance's configured currencies, loaded by the page. */
   currencies: string[];
   defaultCurrency: string;
   defaultOwnerId?: string;
   values?: DealTermsValues;
-  /** `required_fields` (Corwin): what the chosen stage needs is marked and asked for. */
   rules?: readonly string[];
 }) {
   const t = useTranslations("deals");
@@ -54,7 +49,7 @@ export function DealTermsFields({
   const [pipelineId, setPipelineId] = useState(pipelines[0]?.id ?? "");
   const pipeline = pipelines.find((p) => p.id === pipelineId);
   const [stageId, setStageId] = useState(v?.stageId ?? pipeline?.stages[0]?.id ?? "");
-  // ponytail: the ladder here keeps the lost stages, which only the server leaves out.
+  // The ladder here keeps the lost stages, which only the server leaves out.
   const need = (key: string) =>
     requiredKeys(rules, "deal", stageId, pipeline?.stages.map((s) => s.id)).includes(key);
 
@@ -79,9 +74,10 @@ export function DealTermsFields({
             </Select>
           </Field>
           <Field label={t("new.stage")}>
-            {/* The echoed stage joins the key on purpose: React ignores a changed
-                `defaultValue` on a <select> that is already mounted, so only a
-                remount survives the reset. */}
+            {/*
+             * The echoed stage joins the key on purpose: React ignores a changed `defaultValue` on a mounted <select>,
+             * so only a remount survives the reset.
+             */}
             <Select
               name="stageId"
               key={`${pipelineId}:${v?.stageId ?? ""}`}

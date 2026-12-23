@@ -1,10 +1,8 @@
 /**
- * The suite's keyboard grammar, headless so tests need no DOM: ⌘K palette, `?`
- * sheet, `[` sidebar, `g`+letter jump, `/` search. Bare keys never fire while
- * typing, with a modifier, mid-IME, inside a menu/listbox, or under a modal.
- * Ctrl+K in a Mac text field is left alone: it is the system's kill-to-end-of-line.
+ * The suite's keyboard grammar, headless. Bare keys never fire while typing, with a modifier, mid-IME, inside a
+ * menu/listbox, or under a modal. Ctrl+K in a Mac text field is left alone: it is the system's
+ * kill-to-end-of-line.
  */
-import { KEYS_MESSAGES, type KeysMessages } from "./messages/keys.ts";
 
 export type KeyLike = {
   key: string;
@@ -19,11 +17,6 @@ export type KeyLike = {
 
 export function isMac(): boolean {
   return typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/.test(navigator.userAgent);
-}
-
-/** `⌘` on a Mac, `Ctrl` elsewhere — for labels only, never for matching. */
-export function modKeyLabel(mac = isMac(), words: Pick<KeysMessages, "ctrl"> = KEYS_MESSAGES): string {
-  return mac ? "⌘" : words.ctrl;
 }
 
 const NON_TEXT_INPUTS = new Set([
@@ -95,10 +88,10 @@ export const isSidebarKey = (event: KeyLike) => isBareKey(event, "[");
 export const isHelpKey = (event: KeyLike) => isBareKey(event, "?");
 export const isSearchKey = (event: KeyLike) => isBareKey(event, "/");
 /** `g`, or `G` (caps lock, or a person reading the rail's capital letters). */
-export const isGoToLeader = (event: KeyLike) => isBareKey(event, "g") || isBareKey(event, "G");
+const isGoToLeader = (event: KeyLike) => isBareKey(event, "g") || isBareKey(event, "G");
 
 /** The letter a `g` jump names, when `armed` (the previous key was `g`). Either case. */
-export function matchGoTo<T extends string>(
+function matchGoTo<T extends string>(
   event: KeyLike,
   armed: boolean,
   table: Readonly<Record<string, T>>,
@@ -107,16 +100,10 @@ export function matchGoTo<T extends string>(
   return table[event.key] ?? table[event.key.toLowerCase()] ?? null;
 }
 
-/** A pause this long between two keys starts the listening over: how long
- *  "go to" stays armed after `g`, and the longest gap inside the fox's code
- *  (FoxRun.tsx), so an f now and an o and x minutes later never add up. */
+/** How long "go to" stays armed after `g`, and the longest gap inside the fox's code. */
 export const KEY_GAP_MS = 2000;
 
-/**
- * "Go to" mode (den canon 4.2, owner): `g` arms it, and while it
- * is armed the rail lights its letters and `SuiteKeys` draws "Go to…". It is
- * the time it was armed, or null at rest.
- */
+/** `g` arms it, and while armed the rail lights its letters. The time it was armed, or null at rest. */
 export type GoMode = { armedAt: number } | null;
 
 /** Still armed at `now`: a letter, Escape or `KEY_GAP_MS` ends it. */
@@ -137,12 +124,9 @@ export type GoStep<T> = {
 };
 
 /**
- * One keydown through go mode, headless so tests need no DOM. `g` arms it
- * where a bare key counts (never while typing, in a menu or under a modal);
- * armed, a letter in `table` names its destination and disarms, and any other
- * key disarms and goes on to whatever else listens: Escape leaves go mode and
- * still closes what it closes (G11). A held key's repeats and a lone Shift
- * change nothing.
+ * `g` arms it where a bare key counts; armed, a letter in `table` names its destination and disarms. Any other key
+ * disarms and goes on to whatever else listens, so Escape still closes what it closes. A held key's repeats and a
+ * lone Shift change nothing.
  */
 export function goStep<T extends string>(
   mode: GoMode,
@@ -166,11 +150,10 @@ export function goCaps(letter: string): [string, string] {
 }
 
 /**
- * Letters for `g` jumps from a list of labels: each label takes its first
- * letter still free, then any later letter, so "Settings" and "Signing" become
- * `g s` and `g i`. A label may claim a letter explicitly with `key`, and
- * `key: false` takes none: a row in a capped group of things (canon 4.2),
- * whose rows change as people work, so their letters would too.
+ * Letters for `g` jumps from a list of labels: each label takes its first letter still free, then any later
+ * letter, so "Settings" and "Signing" become `g s` and `g i`. A label may claim a letter with `key`, and `key:
+ * false` takes none: a row in a capped group of things (canon 4.2), whose rows change as people work, so their
+ * letters would too.
  */
 export function goToLetters<T extends { label: string; key?: string | false }>(items: readonly T[]): Map<string, T> {
   const taken = new Map<string, T>();
@@ -194,13 +177,14 @@ export function step(ids: readonly string[], current: string | null | undefined,
 
 /* Cross-subtree nudges (palette -> rail, anything -> palette) go through window events, not a provider. */
 
-export const TOGGLE_SIDEBAR_EVENT = "fx:toggle-sidebar";
-export const OPEN_PALETTE_EVENT = "fx:open-palette";
+const TOGGLE_SIDEBAR_EVENT = "fx:toggle-sidebar";
+const OPEN_PALETTE_EVENT = "fx:open-palette";
+const OPEN_ASSISTANT_EVENT = "fx:open-assistant";
 /** Said by SuiteKeys when the palette or the shortcut sheet opens: anything floating (Help) steps aside. */
-export const PALETTE_OPENED_EVENT = "fx:palette-opened";
+const PALETTE_OPENED_EVENT = "fx:palette-opened";
 
 /** Which page the palette opens on. */
-export type PalettePage = "root" | "shortcuts" | (string & {});
+type PalettePage = "root" | "shortcuts" | (string & {});
 
 export function toggleSidebar(): void {
   window.dispatchEvent(new Event(TOGGLE_SIDEBAR_EVENT));
@@ -208,6 +192,20 @@ export function toggleSidebar(): void {
 
 export function openPalette(page: PalettePage = "root"): void {
   window.dispatchEvent(new CustomEvent<PalettePage>(OPEN_PALETTE_EVENT, { detail: page }));
+}
+
+/**
+ * Opens the suite's assistant from a product's own button, screen or key: with a question it is asked at once, without
+ * one the conversation opens where it was. `SuiteKeys` must be mounted. Where the assistant is not set up, it says so.
+ */
+export function openAssistant(question = ""): void {
+  window.dispatchEvent(new CustomEvent<string>(OPEN_ASSISTANT_EVENT, { detail: question }));
+}
+
+export function onOpenAssistant(listener: (question: string) => void): () => void {
+  const handle = (e: Event) => listener(String((e as CustomEvent<string>).detail ?? ""));
+  window.addEventListener(OPEN_ASSISTANT_EVENT, handle);
+  return () => window.removeEventListener(OPEN_ASSISTANT_EVENT, handle);
 }
 
 export function onToggleSidebar(listener: () => void): () => void {

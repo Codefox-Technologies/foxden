@@ -4,24 +4,19 @@ import { toastError } from "@/packages/brand/react/Toaster";
 import type { TreeNodePage } from "./PageTree";
 
 /**
- * The rail's page trees, one space at a time. A screen once carried every page its reader could read, for the rail and
- * Ctrl K, so each screen grew with the library (650 to 880 KB of HTML at 1,600 pages). Now the layout hands the rail
- * the tree of the space the screen is in (`ScreenTree`), and the rail fetches a space's pages from
- * `/api/pages/tree` when it opens one, or when the person goes to a page in a space it has not fetched.
- *
- * A change saved anywhere renders the layout again (its actions revalidate it), which hands the shell a new
- * `ScreenTree`: that space's tree is taken as it comes, and every other tree held is kept on screen but fetched again
- * the next time it is drawn open, so the rail never shows a change late for longer than one fetch. An answer that draws
- * the tree already held keeps the one held, so the page tree's focus after a move waits for the tree the move changed.
+ * The rail's page trees, one space at a time, so a screen does not grow with the library. The layout hands
+ * over the tree of the space the screen is in (`ScreenTree`), and the rail fetches the others from
+ * `/api/pages/tree` as it opens them.
+ * A change saved anywhere renders the layout again with a new `ScreenTree`: every other tree held stays on
+ * screen but is fetched again the next time it is drawn open. An answer equal to the tree held keeps the
+ * one held, so the focus after a move waits for the tree the move changed.
  */
 
-/** One space's pages as the rail draws them, in sibling order. */
 export interface RailTree {
   spaceId: string;
   pages: TreeNodePage[];
 }
 
-/** What the layout hands the rail of the screen it drew: the space the screen is in, the page on it, and that space's tree when its section draws one. */
 export interface ScreenTree {
   spaceId: string | null;
   pageId: string | null;
@@ -34,12 +29,10 @@ interface Held {
   fresh: boolean;
 }
 
-/** Whether two answers for one space draw the same tree. */
 export function sameTree(a: readonly TreeNodePage[], b: readonly TreeNodePage[]): boolean {
   return a.length === b.length && a.every((p, i) => p.id === b[i]!.id && p.parentId === b[i]!.parentId && p.title === b[i]!.title);
 }
 
-/** The trees held after the layout drew again: the screen's as it came, the rest kept but no longer fresh. */
 export function afterChange(held: ReadonlyMap<string, Held>, screen: ScreenTree): Map<string, Held> {
   const next = new Map<string, Held>();
   for (const [id, h] of held) next.set(id, { pages: h.pages, fresh: false });
@@ -57,7 +50,6 @@ export function useRailTrees(screen: ScreenTree, pathname: string) {
   const [held, setHeld] = useState(() => first(screen));
   const heldNow = useRef(held);
   heldNow.current = held;
-  // The space of each page a fetch or the layout placed, for a page in no held tree (one just reached by a link).
   const places = useRef(new Map<string, string>(screen.pageId && screen.spaceId ? [[screen.pageId, screen.spaceId]] : []));
   // What is being fetched, and what failed on this screen: each asked once, never in a loop.
   const pending = useRef(new Set<string>());
@@ -73,7 +65,6 @@ export function useRailTrees(screen: ScreenTree, pathname: string) {
     if (screen.pageId && screen.spaceId) places.current.set(screen.pageId, screen.spaceId);
     setHeld((was) => afterChange(was, screen));
   }, [screen]);
-  // A fetch that failed is tried again on the next screen.
   useEffect(() => failed.current.clear(), [pathname]);
 
   const take = useCallback((tree: RailTree, at: number) => {
@@ -83,7 +74,6 @@ export function useRailTrees(screen: ScreenTree, pathname: string) {
     });
   }, []);
 
-  /** Asks for a tree once at a time, and not again on this screen once it failed. */
   const ask = useCallback(
     (key: string, url: string, then: (tree: RailTree) => void, quiet: (error: { status?: number }) => boolean = () => false) => {
       if (pending.current.has(key) || failed.current.has(key)) return;
@@ -105,7 +95,6 @@ export function useRailTrees(screen: ScreenTree, pathname: string) {
     [take],
   );
 
-  /** Fetches a space's pages unless they are held fresh. */
   const load = useCallback(
     (spaceId: string) => {
       if (!heldNow.current.get(spaceId)?.fresh) ask(spaceId, `/api/pages/tree?space=${encodeURIComponent(spaceId)}`, () => {});

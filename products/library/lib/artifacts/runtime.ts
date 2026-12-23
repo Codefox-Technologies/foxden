@@ -1,47 +1,21 @@
 /**
- * The script every artifact frame runs first (design §10), before a line of the
- * artifact's own. The frame's sandbox and policy (csp.ts) and the page's `frame-src` guard close every
- * network channel but three that only a script can, and that is this script's job:
- *
- * - **WebRTC.** A peer connection's ICE traffic (STUN) is under no content security policy, and CSP's
- *   `webrtc 'block'` is honoured by no browser yet (the spike). The constructors are deleted. A fresh
- *   realm cannot bring them back: frames are refused, and a child realm of an opaque origin is another
- *   opaque origin, unreachable from here.
- * - **Link hints.** WebKit opens a connection for `<link rel=preconnect>` whatever the policy says. The
- *   served HTML has no `<link>` left (inline.ts), so what remains is a script inserting one: every way a
- *   node or a string of markup reaches the document is wrapped, and `link`, `meta` and `base` elements
- *   are taken out before they arrive. Markup is parsed into a detached copy of its context element first,
- *   where a link connects nothing, then moved in. `document.write` is off.
- * - **What the page tells it.** It reports its height and which sections are on screen, asks the page
- *   to open a link (the page asks the reader first), and fills `[data-reader-field]` from the page's
- *   `library:reader` message, taken only from its parent.
- * - **A window, for an app.** A page that says `<html data-frame="window">` is no sheet to read down: it
- *   asks for a frame the size of the screen that scrolls within itself (`library:window`) and reports no
- *   heights, so pinned bars, panels over the screen and `100dvh` behave as they do in a browser's window.
- * - **Forms.** A form is sent nowhere: the policy says `form-action 'none'`, and the served page holds no target
- *   (inline.ts). One whose address the page's own script set would still be asked to go there, and the page
- *   around the frame ends a frame that asks to go anywhere (one engine consults it first). So a submission
- *   that nobody in the page handled is ended here, after the page's own handlers have run; a dialog's own
- *   form, which only closes its dialog, is let be.
- * - **Memory.** A sealed frame has an opaque origin, where `localStorage`, `sessionStorage` and
- *   `document.cookie` throw. Each is given a stand-in that lives in the page's own memory while it is open,
- *   which adds no ability (the page could keep the same values in a variable) and tells no one anything.
- * - **The frame's key.** The page around it gives each frame it draws a random key as its `name`. This
- *   script reads it before a line of the artifact runs and wipes it, so only this script ever knows it.
- *   When the browser reports a load of the frame that the page around it did not expect (a sealed page
- *   that only changed its own address reports one, in two engines), the page asks `library:still`, and
- *   this answers `library:here` with the key: the page that was served is still the one there. A page
- *   that replaced it could not answer (ArtifactFrame.tsx).
- * - **The nonce.** The frame's second policy admits a script element only with the answer's nonce
- *   (csp.ts). An honest page builds script elements, so each one that the page's own script puts in the
- *   document is given it as it arrives, where links are taken out.
- * - **A room's elements** (lib/rooms/elements.ts). A page that is a room places
- *   the room's working parts in its own design. The page around it says what the room holds (`library:room`: what
- *   the standard list would show this reader, no more), and this script fills `[data-room-items]` with the list,
- *   makes `[data-room-item]` a link to that item, and draws the question box in `[data-room-ask]`. It never opens
- *   or sends anything itself: it names an item, or hands over the reader's words, and the page around it decides
- *   (it looks the item up in the server's own list, and asks the reader before a question is sent).
- *
+ * The script every artifact frame runs first. The policies (csp.ts) close every network channel but these,
+ * which only a script can.
+ * - WebRTC: ICE traffic is under no content security policy, and no browser honours CSP's `webrtc
+ * 'block'`, so the constructors are deleted. A child realm cannot bring them back: it is another opaque
+ * origin.
+ * - Link hints: WebKit opens a connection for `<link rel=preconnect>` whatever the policy says, so every
+ * way a node or markup reaches the document is wrapped, and `link`, `meta` and `base` are taken out first.
+ * Markup is parsed into a detached copy, where a link connects nothing. `document.write` is off.
+ * - Forms: a submission nobody in the page handled is ended here, after the page's own handlers, since a
+ * target its script set would get the frame ended. A dialog's own form is let be.
+ * - Storage and cookies throw in an opaque origin, so each gets a stand-in in the page's own memory.
+ * - The frame's key arrives as its `name`, is read before the artifact runs and wiped, and answers
+ * `library:still`: a page that replaced the one served could not answer.
+ * - Each script element the page's own script adds is given the nonce (csp.ts).
+ * - The reader's fields are taken only from the parent's message. A link, an item or a question is only
+ * asked for: the page around it decides (runtime-room.ts).
+ * - `<html data-frame="window">` asks for a frame the size of the screen and reports no heights.
  * Everything it relies on is captured before the artifact runs, and what it replaces is made
  * unconfigurable, so the artifact can neither undo it nor feed it lookalikes.
  */
@@ -49,24 +23,15 @@
 import { ROOM_RUNTIME } from "./runtime-room";
 
 /**
- * How tall the frame's content is, as source the runtime runs (and its test calls): what the page sizes the frame
- * from. The document's own scroll height is never less than the frame itself, so alone it can make a frame taller
- * and never shorter: a page shorter than the frame it was first drawn in kept a long blank sheet under it. So where
- * the document does not overflow its frame, the content is measured by where its body ends (its bottom edge and
- * margin); where it does overflow, the scroll height is the truth, and counts what hangs outside the body too.
- *
- * A body that fills its frame says nothing of what it holds: one given `min-height: 100vh` (most pages a model or a
- * designer writes) ends where the frame ends, at whatever height the frame happens to have, so a frame first drawn
- * 900 pixels tall stayed 900 over 400 pixels of page, and one that had once been taller (a narrower window, a part
- * since closed) never came back down (the live site: a front page framed far taller than its content).
- * There the content is measured by where what is in the body ends: the lowest edge of its contents (a range over
- * them, and its last element with the margin under it), plus the body's own padding, border and margin under it.
- * It is believed only when it is clearly shorter than the frame (`CONTENT_SLACK`): a margin the measure cannot see
- * would otherwise have the frame ask for one height, then the other.
- * Always a whole number of pixels, at least 1 and at most a million, which is all the page accepts.
+ * How tall the frame's content is, as source the runtime runs. The document's scroll height is never less
+ * than the frame, so alone it can only make a frame taller. Where the document does not overflow, the
+ * content ends where its body ends. A body that fills its frame (`min-height: 100vh`) says nothing, so
+ * there it is measured by the lowest edge of what is in the body, believed only when clearly shorter than
+ * the frame (`CONTENT_SLACK`), or the frame would ask for one height, then the other. A whole number from
+ * 1 to a million, which is all the page accepts.
  */
-export const CONTENT_SLACK = 48;
-export const CONTENT_HEIGHT = `function (D, W) {
+const CONTENT_SLACK = 48;
+const CONTENT_HEIGHT = `function (D, W) {
   var el = D.documentElement, body = D.body, full = Math.ceil(el.scrollHeight) || 0, h = full;
   if (body && full <= Math.ceil(W.innerHeight) + 1) {
     var y = W.scrollY || 0, style = null, num = function (v) { return parseFloat(v) || 0; };
@@ -95,7 +60,6 @@ export const CONTENT_HEIGHT = `function (D, W) {
   return Math.max(1, Math.min(1000000, Math.round(h) || 1));
 }`;
 
-/** The source of the runtime, for a frame embedded by a page on `parentOrigin`. */
 export function runtimeScript(parentOrigin: string): string {
   return `(function () {
 "use strict";

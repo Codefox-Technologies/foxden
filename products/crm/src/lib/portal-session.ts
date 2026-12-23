@@ -11,16 +11,9 @@ import {
 } from "@/modules/portal/auth";
 
 /**
- * The Partner Portal's session cookie — deliberately not `crm_session`.
- *
- * A separate name and a separate table mean the two identities cannot be
- * confused for one another: `requireUser` reads `crm_session` and joins `users`,
- * `requirePartner` reads this one and joins `partner_users`. Neither resolves
- * the other's token, so a page that forgets a check fails closed.
- *
- * Scoped to `/portal` so a partner's credential is never even transmitted on a
- * CRM request, and given a shorter life than staff's 30 days because these are
- * external accounts.
+ * Deliberately not `crm_session`: `requireUser` reads that and joins `users`, `requirePartner` reads this
+ * one and joins `partner_users`, so a page that forgets a check fails closed. Scoped to `/portal`, so it
+ * is never sent on a CRM request, and shorter-lived than staff's.
  */
 const PARTNER_SESSION_COOKIE = "partner_session";
 const PARTNER_SESSION_PATH = "/portal";
@@ -44,7 +37,6 @@ export async function clearPartnerSessionCookie(): Promise<void> {
   store.delete({ name: PARTNER_SESSION_COOKIE, path: PARTNER_SESSION_PATH });
 }
 
-/** Cached per-request: every portal component can call this freely. */
 export const getCurrentPartner = cache(async (): Promise<PortalSession | null> => {
   const store = await cookies();
   const token = store.get(PARTNER_SESSION_COOKIE)?.value;
@@ -53,19 +45,9 @@ export const getCurrentPartner = cache(async (): Promise<PortalSession | null> =
 });
 
 /**
- * The portal's only guard. Resolves the session and applies the three gates of
- * P-1 (see `partnerIsAdmissible`); any failure — no cookie, expired, disabled
- * person, partner no longer active, partner not a referral partner — lands on
- * sign-in with no explanation of which one it was.
- *
- * A browser that still holds a cookie which no longer resolves (revoked,
- * signed out by a password change, the partnership ended) is told it was
- * signed out, in one neutral line (`?ended=1`): the same line for every reason,
- * and only to whoever holds the cookie. A browser with no cookie gets the plain
- * sign-in; the cookie and the session row lapse together after seven days.
- *
- * It does not clear the cookie: a server component cannot write one, and a
- * cookie that resolves to nothing is already inert.
+ * The portal's only guard. Any failure lands on sign-in with no explanation of which one it was
+ * (`partnerIsAdmissible`). A browser that still holds a dead cookie is told it was signed out, in one
+ * neutral line (`?ended=1`). It does not clear the cookie: a server component cannot write one.
  */
 export async function requirePartner(): Promise<PortalSession> {
   const session = await getCurrentPartner();

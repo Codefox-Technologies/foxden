@@ -30,11 +30,10 @@ interface Signals {
   lastInboundAt: string | null;
   lastOutboundAt: string | null;
   score: number;
-  /** The team's `engagement_bands`, as Reports' Engagement tab reads them. */
   bands: { warm: number; hot: number };
 }
 
-/** The mailbox providers the panel can draw, in the order it opens on a connected one. */
+/** In the order it opens on a connected one. */
 type Provider = "google" | "microsoft";
 const PROVIDERS: Provider[] = ["google", "microsoft"];
 
@@ -44,17 +43,10 @@ function ProviderMark({ provider }: { provider: Provider }) {
 }
 
 /**
- * The mail and calendar panel (card key "google") for a deal, a lead, or a
- * contact, from whichever account the viewer connected: Google Workspace, or
- * Microsoft 365 (Outlook), with a switch between the two when both are, so
- * someone with both connected still sees their Outlook. Upcoming meetings,
- * mailbox warmth, and a Gmail import picker that turns a real email into a
- * timeline activity. On a deal it's scoped to the deal's contact; on a lead or
- * contact it's scoped to the whole company (every contact there). Backed by
- * /api/integrations/{google,microsoft}/*, which answer in one shape; renders
- * nothing when both are off or errored. Pass exactly one of dealId / leadId / contactId. Emails and
- * meetings with contacts also sync onto timelines automatically in the
- * background — the import picker remains for anything outside the sync window.
+ * From whichever account the viewer connected, Google Workspace or Microsoft 365. On a deal it is scoped
+ * to the deal's contact; on a lead or contact, to the whole company. Renders nothing when both are off or
+ * errored. Pass exactly one of dealId / leadId / contactId. Sync is automatic; the import picker is for
+ * anything outside the sync window.
  */
 export function GooglePanel({
   dealId,
@@ -112,7 +104,6 @@ export function GooglePanel({
     return () => { cancelled = true; };
   }, [subjectQ]);
 
-  // The chosen provider's meetings and warmth, read again when the switch moves.
   useEffect(() => {
     if (!connected.includes(provider)) return;
     let cancelled = false;
@@ -145,7 +136,6 @@ export function GooglePanel({
   }, [connected, provider, subjectQ]);
 
   if (state === "off" || state === "loading") return null;
-  // What the card is about: the connected provider, or every one it offers.
   const shown = state === "not_connected" ? offered : [provider];
   const nameOf = (p: Provider) => (p === "microsoft" ? tm("title") : t("title"));
 
@@ -239,10 +229,7 @@ export function GooglePanel({
                         hour: "2-digit",
                         minute: "2-digit",
                         hourCycle: "h23",
-                        // The one date in the app still rendered in whatever
-                        // zone the reader's laptop is set to — a rep abroad saw
-                        // a meeting at a different hour from the one the
-                        // timeline beside it showed.
+                        // The instance's zone, not the reader's laptop's, or the meeting shows at another hour than the timeline.
                         timeZone: displayTimeZone(),
                       })}
                     </span>
@@ -288,8 +275,7 @@ function GmailPicker({
   const [messages, setMessages] = useState<GmailMessage[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [imported, setImported] = useState<Set<string>>(new Set());
-  // A failed load or a failed import used to be indistinguishable from a slow
-  // one: the row simply never ticked, so the rep clicked again. Say so instead.
+  // Says a failed load or import: otherwise it looks like a slow one and the rep clicks again.
   const [failed, setFailed] = useState(false);
   const [pending, startTransition] = useTransition();
 

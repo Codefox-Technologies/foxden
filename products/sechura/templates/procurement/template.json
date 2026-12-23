@@ -1,0 +1,1878 @@
+{
+  "format": "workspace.config.v1",
+  "template": {
+    "key": "procurement",
+    "name": "Procurement",
+    "version": "1.0.0",
+    "description": "Purchase requests carry a cost centre, a budget check and, from £10,000, three quotes. They go to the budget holder, then procurement from £5,000 and finance from £25,000 or when over budget, decided within two working days. Approved, a draft order waits for procurement, who issue it with its PDF; the supplier acknowledges it in their portal. Goods received part-receive and receive it. Supplier invoices, sent in the portal or entered by hand, are matched against the order and what arrived: a match goes to payment approval (finance from £10,000), a mismatch becomes an exception. Budgets show committed, spent and what's left, and tell the holder when they're over. New suppliers pass procurement's checks (and finance's when high risk), insurance is chased before it expires, and contracts come up for renewal two months before they end and renew themselves when they should.",
+    "summary": "Source to pay: budgets, purchase requests approved by amount, orders suppliers acknowledge, goods in, invoices matched, contracts renewing on time.",
+    "category": "operations",
+    "icon": "receipt",
+    "colour": "indigo"
+  },
+  "types": [
+    {
+      "key": "request",
+      "name": "Purchase request",
+      "numberPrefix": "PR",
+      "fields": [
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "stages": [
+            {"key": "draft", "label": "Draft", "category": "open", "colour": "grey", "position": 0},
+            {"key": "submitted", "label": "Submitted", "category": "open", "colour": "sand", "position": 1},
+            {"key": "approved", "label": "Approved", "category": "open", "colour": "sky", "position": 2},
+            {"key": "ordered", "label": "Ordered", "category": "done", "colour": "moss", "position": 3},
+            {"key": "rejected", "label": "Rejected", "category": "cancelled", "colour": "rose", "position": 4},
+            {"key": "cancelled", "label": "Cancelled", "category": "cancelled", "colour": "grey", "position": 5}
+          ],
+          "position": 0
+        },
+        {"key": "requester", "name": "Requested by", "type": "person", "position": 1},
+        {
+          "key": "cost_centre",
+          "name": "Cost centre",
+          "type": "link",
+          "options": {"target": "cost_centre", "many": false},
+          "position": 2
+        },
+        {
+          "key": "cost_centre_name",
+          "name": "Cost centre name",
+          "type": "lookup",
+          "options": {"via": "cost_centre", "sourceField": "title"},
+          "position": 3
+        },
+        {
+          "key": "budget_left",
+          "name": "Budget left",
+          "type": "lookup",
+          "options": {"via": "cost_centre", "sourceField": "remaining"},
+          "position": 4
+        },
+        {
+          "key": "budget_holder",
+          "name": "Budget holder",
+          "type": "person",
+          "description": "Copied from the cost centre: they approve first.",
+          "position": 5
+        },
+        {
+          "key": "category",
+          "name": "Category",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "IT and software", "colour": "indigo"},
+              {"label": "Facilities", "colour": "teal"},
+              {"label": "Marketing", "colour": "rose"},
+              {"label": "Professional services", "colour": "plum"},
+              {"label": "Travel", "colour": "sky"},
+              {"label": "Office supplies", "colour": "sand"},
+              {"label": "Fleet", "colour": "clay"}
+            ]
+          },
+          "position": 6
+        },
+        {
+          "key": "preferred_supplier",
+          "name": "Preferred supplier",
+          "type": "link",
+          "options": {"target": "supplier", "many": false},
+          "position": 7
+        },
+        {
+          "key": "supplier_name",
+          "name": "Supplier",
+          "type": "lookup",
+          "options": {"via": "preferred_supplier", "sourceField": "title"},
+          "position": 8
+        },
+        {"key": "description", "name": "What and why", "type": "long_text", "position": 9},
+        {
+          "key": "amount",
+          "name": "Estimated amount",
+          "type": "currency",
+          "options": {"currency": "GBP"},
+          "position": 10
+        },
+        {"key": "needed_by", "name": "Needed by", "type": "date", "position": 11},
+        {
+          "key": "quotes",
+          "name": "Quotes",
+          "type": "link",
+          "options": {"target": "quote", "inverseOf": "request"},
+          "position": 12
+        },
+        {
+          "key": "quote_count",
+          "name": "Quotes (count)",
+          "type": "rollup",
+          "options": {"via": "quotes", "agg": "count", "sourceField": null},
+          "position": 13
+        },
+        {
+          "key": "lowest_quote",
+          "name": "Lowest quote",
+          "type": "rollup",
+          "options": {"via": "quotes", "agg": "min", "sourceField": "price"},
+          "position": 14
+        },
+        {
+          "key": "purchase_orders",
+          "name": "Purchase orders",
+          "type": "link",
+          "options": {"target": "purchase_order", "inverseOf": "request"},
+          "position": 15
+        },
+        {
+          "key": "committed",
+          "name": "Committed (£)",
+          "type": "rollup",
+          "options": {"via": "purchase_orders", "agg": "sum", "sourceField": "committed"},
+          "position": 16
+        },
+        {
+          "key": "spent",
+          "name": "Spent (£)",
+          "type": "rollup",
+          "options": {"via": "purchase_orders", "agg": "sum", "sourceField": "paid"},
+          "position": 17
+        },
+        {
+          "key": "budget_check",
+          "name": "Budget",
+          "type": "formula",
+          "options": {
+            "formula": "IF(ISBLANK({budget_left}), \"No cost centre\", IF({amount} > {budget_left}, \"Over budget\", \"Within budget\"))"
+          },
+          "position": 18
+        }
+      ]
+    },
+    {
+      "key": "purchase_order",
+      "name": "Purchase order",
+      "numberPrefix": "PO",
+      "fields": [
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "stages": [
+            {"key": "draft", "label": "Draft", "category": "open", "colour": "grey", "position": 0},
+            {"key": "issued", "label": "Issued", "category": "open", "colour": "sky", "position": 1},
+            {"key": "acknowledged", "label": "Acknowledged", "category": "open", "colour": "indigo", "position": 2},
+            {"key": "part_received", "label": "Part received", "category": "open", "colour": "sand", "position": 3},
+            {"key": "received", "label": "Received", "category": "open", "colour": "teal", "position": 4},
+            {"key": "closed", "label": "Closed", "category": "done", "colour": "moss", "position": 5},
+            {"key": "cancelled", "label": "Cancelled", "category": "cancelled", "colour": "rose", "position": 6}
+          ],
+          "position": 0
+        },
+        {
+          "key": "request",
+          "name": "Purchase request",
+          "type": "link",
+          "options": {"target": "request", "many": false},
+          "position": 1
+        },
+        {
+          "key": "request_name",
+          "name": "Request",
+          "type": "lookup",
+          "options": {"via": "request", "sourceField": "title"},
+          "position": 2
+        },
+        {
+          "key": "cost_centre_name",
+          "name": "Cost centre",
+          "type": "lookup",
+          "options": {"via": "request", "sourceField": "cost_centre_name"},
+          "position": 3
+        },
+        {
+          "key": "supplier",
+          "name": "Supplier",
+          "type": "link",
+          "options": {"target": "supplier", "many": false},
+          "position": 4
+        },
+        {
+          "key": "supplier_name",
+          "name": "Supplier name",
+          "type": "lookup",
+          "options": {"via": "supplier", "sourceField": "title"},
+          "position": 5
+        },
+        {"key": "buyer", "name": "Buyer", "type": "person", "position": 6},
+        {"key": "description", "name": "What we're buying", "type": "long_text", "position": 7},
+        {"key": "total", "name": "Total", "type": "currency", "options": {"currency": "GBP"}, "position": 8},
+        {"key": "issued_on", "name": "Issued", "type": "date", "position": 9},
+        {"key": "expected", "name": "Expected", "type": "date", "position": 10},
+        {
+          "key": "receipts",
+          "name": "Goods received",
+          "type": "link",
+          "options": {"target": "receipt", "inverseOf": "purchase_order"},
+          "position": 11
+        },
+        {
+          "key": "received",
+          "name": "Received",
+          "type": "rollup",
+          "options": {"via": "receipts", "agg": "sum", "sourceField": "value"},
+          "position": 12
+        },
+        {
+          "key": "invoices",
+          "name": "Supplier invoices",
+          "type": "link",
+          "options": {"target": "supplier_invoice", "inverseOf": "purchase_order"},
+          "position": 13
+        },
+        {
+          "key": "invoiced",
+          "name": "Invoiced",
+          "type": "rollup",
+          "options": {"via": "invoices", "agg": "sum", "sourceField": "amount"},
+          "position": 14
+        },
+        {
+          "key": "paid",
+          "name": "Paid",
+          "type": "rollup",
+          "options": {"via": "invoices", "agg": "sum", "sourceField": "paid_amount"},
+          "position": 15
+        },
+        {
+          "key": "committed",
+          "name": "Committed (£)",
+          "type": "formula",
+          "description": "The total once it's issued; nothing while it's a draft or cancelled.",
+          "options": {"formula": "IF(OR({status} = \"Draft\", {status} = \"Cancelled\"), 0, {total})", "decimals": 2},
+          "position": 16
+        },
+        {
+          "key": "receipt_state",
+          "name": "Goods",
+          "type": "formula",
+          "options": {
+            "formula": "IF(ISBLANK({received}), \"None yet\", IF({received} >= {total}, \"All in\", IF({received} > 0, \"Some in\", \"None yet\")))"
+          },
+          "position": 17
+        }
+      ]
+    },
+    {
+      "key": "supplier",
+      "name": "Supplier",
+      "numberPrefix": "SUP",
+      "fields": [
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "stages": [
+            {"key": "prospect", "label": "Prospect", "category": "open", "colour": "grey", "position": 0},
+            {"key": "in_review", "label": "In review", "category": "open", "colour": "sand", "position": 1},
+            {"key": "approved", "label": "Approved", "category": "open", "colour": "moss", "position": 2},
+            {"key": "on_hold", "label": "On hold", "category": "waiting", "colour": "clay", "position": 3},
+            {"key": "blocked", "label": "Blocked", "category": "cancelled", "colour": "rose", "position": 4}
+          ],
+          "position": 0
+        },
+        {
+          "key": "category",
+          "name": "Category",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "IT and software", "colour": "indigo"},
+              {"label": "Facilities", "colour": "teal"},
+              {"label": "Marketing", "colour": "rose"},
+              {"label": "Professional services", "colour": "plum"},
+              {"label": "Travel", "colour": "sky"},
+              {"label": "Office supplies", "colour": "sand"},
+              {"label": "Fleet", "colour": "clay"}
+            ]
+          },
+          "position": 1
+        },
+        {"key": "email", "name": "Accounts email", "type": "email", "position": 2},
+        {"key": "phone", "name": "Phone", "type": "phone", "position": 3},
+        {"key": "company_no", "name": "Company number", "type": "text", "position": 4},
+        {
+          "key": "risk",
+          "name": "Risk",
+          "type": "select",
+          "description": "High risk: a sole supplier, personal data, or a large share of spend.",
+          "options": {
+            "choices": [
+              {"label": "Low", "colour": "moss"},
+              {"label": "Medium", "colour": "sand"},
+              {"label": "High", "colour": "rose"}
+            ]
+          },
+          "position": 5
+        },
+        {
+          "key": "terms",
+          "name": "Payment terms",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "30 days", "colour": "sky"},
+              {"label": "45 days", "colour": "indigo"},
+              {"label": "60 days", "colour": "plum"},
+              {"label": "On receipt", "colour": "sand"}
+            ]
+          },
+          "position": 6
+        },
+        {"key": "insurance_expiry", "name": "Insurance expires", "type": "date", "position": 7},
+        {"key": "certificate", "name": "Insurance certificate", "type": "file", "position": 8},
+        {
+          "key": "bank_checked",
+          "name": "Bank details checked",
+          "type": "checkbox",
+          "description": "Checked by phone against a number you already hold, never one from the email.",
+          "position": 9
+        },
+        {"key": "owner", "name": "Relationship owner", "type": "person", "position": 10},
+        {
+          "key": "purchase_orders",
+          "name": "Purchase orders",
+          "type": "link",
+          "options": {"target": "purchase_order", "inverseOf": "supplier"},
+          "position": 11
+        },
+        {
+          "key": "po_count",
+          "name": "Purchase orders (count)",
+          "type": "rollup",
+          "options": {"via": "purchase_orders", "agg": "count", "sourceField": null},
+          "position": 12
+        },
+        {
+          "key": "spend",
+          "name": "Spend, committed (£)",
+          "type": "rollup",
+          "options": {"via": "purchase_orders", "agg": "sum", "sourceField": "committed"},
+          "position": 13
+        },
+        {
+          "key": "contracts",
+          "name": "Contracts",
+          "type": "link",
+          "options": {"target": "contract", "inverseOf": "supplier"},
+          "position": 14
+        },
+        {"key": "notes", "name": "Notes", "type": "long_text", "position": 15}
+      ]
+    },
+    {
+      "key": "supplier_invoice",
+      "name": "Supplier invoice",
+      "numberPrefix": "SI",
+      "fields": [
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "stages": [
+            {"key": "received", "label": "Received", "category": "open", "colour": "sky", "position": 0},
+            {"key": "exception", "label": "Exception", "category": "waiting", "colour": "rose", "position": 1},
+            {"key": "matched", "label": "Matched", "category": "open", "colour": "indigo", "position": 2},
+            {"key": "approved", "label": "Approved to pay", "category": "open", "colour": "teal", "position": 3},
+            {"key": "paid", "label": "Paid", "category": "done", "colour": "moss", "position": 4},
+            {"key": "disputed", "label": "Disputed", "category": "cancelled", "colour": "clay", "position": 5}
+          ],
+          "position": 0
+        },
+        {
+          "key": "purchase_order",
+          "name": "Purchase order",
+          "type": "link",
+          "options": {"target": "purchase_order", "many": false},
+          "position": 1
+        },
+        {
+          "key": "po_name",
+          "name": "Purchase order name",
+          "type": "lookup",
+          "options": {"via": "purchase_order", "sourceField": "title"},
+          "position": 2
+        },
+        {
+          "key": "supplier_name",
+          "name": "Supplier",
+          "type": "lookup",
+          "options": {"via": "purchase_order", "sourceField": "supplier_name"},
+          "position": 3
+        },
+        {"key": "invoice_no", "name": "Their invoice number", "type": "text", "position": 4},
+        {"key": "amount", "name": "Amount", "type": "currency", "options": {"currency": "GBP"}, "position": 5},
+        {"key": "invoice_date", "name": "Invoice date", "type": "date", "position": 6},
+        {"key": "due_date", "name": "Due", "type": "date", "position": 7},
+        {"key": "paid_on", "name": "Paid on", "type": "date", "position": 8},
+        {"key": "file", "name": "Invoice", "type": "file", "position": 9},
+        {
+          "key": "po_total",
+          "name": "PO total",
+          "type": "lookup",
+          "options": {"via": "purchase_order", "sourceField": "total"},
+          "position": 10
+        },
+        {
+          "key": "po_received",
+          "name": "PO received",
+          "type": "lookup",
+          "options": {"via": "purchase_order", "sourceField": "received"},
+          "position": 11
+        },
+        {
+          "key": "match",
+          "name": "Match",
+          "type": "formula",
+          "description": "The invoice against the order and against what arrived.",
+          "options": {
+            "formula": "IF(ISBLANK({po_total}), \"No order\", IF({amount} > {po_total}, \"Over the order\", IF({amount} > IF(ISBLANK({po_received}), 0, {po_received}), \"More than received\", \"Matched\")))"
+          },
+          "position": 12
+        },
+        {
+          "key": "paid_amount",
+          "name": "Paid (£)",
+          "type": "formula",
+          "options": {"formula": "IF({status} = \"Paid\", {amount}, 0)", "decimals": 2},
+          "position": 13
+        }
+      ]
+    },
+    {
+      "key": "receipt",
+      "name": "Goods received",
+      "numberPrefix": "GRN",
+      "fields": [
+        {
+          "key": "purchase_order",
+          "name": "Purchase order",
+          "type": "link",
+          "options": {"target": "purchase_order", "many": false},
+          "position": 0
+        },
+        {
+          "key": "po_name",
+          "name": "Purchase order name",
+          "type": "lookup",
+          "options": {"via": "purchase_order", "sourceField": "title"},
+          "position": 1
+        },
+        {"key": "value", "name": "Value received", "type": "currency", "options": {"currency": "GBP"}, "position": 2},
+        {"key": "received_on", "name": "Received on", "type": "date", "position": 3},
+        {"key": "received_by", "name": "Received by", "type": "person", "position": 4},
+        {
+          "key": "condition",
+          "name": "Condition",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Good", "colour": "moss"},
+              {"label": "Damaged", "colour": "rose"},
+              {"label": "Short", "colour": "sand"}
+            ]
+          },
+          "position": 5
+        },
+        {"key": "note", "name": "Note", "type": "text", "position": 6}
+      ]
+    },
+    {
+      "key": "quote",
+      "name": "Quote",
+      "numberPrefix": "QTE",
+      "fields": [
+        {
+          "key": "request",
+          "name": "Purchase request",
+          "type": "link",
+          "options": {"target": "request", "many": false},
+          "position": 0
+        },
+        {
+          "key": "request_name",
+          "name": "Request",
+          "type": "lookup",
+          "options": {"via": "request", "sourceField": "title"},
+          "position": 1
+        },
+        {
+          "key": "supplier",
+          "name": "Supplier",
+          "type": "link",
+          "options": {"target": "supplier", "many": false},
+          "position": 2
+        },
+        {
+          "key": "supplier_name",
+          "name": "Supplier name",
+          "type": "lookup",
+          "options": {"via": "supplier", "sourceField": "title"},
+          "position": 3
+        },
+        {"key": "price", "name": "Price", "type": "currency", "options": {"currency": "GBP"}, "position": 4},
+        {"key": "lead_time", "name": "Lead time (days)", "type": "number", "position": 5},
+        {"key": "valid_until", "name": "Valid until", "type": "date", "position": 6},
+        {"key": "chosen", "name": "Chosen", "type": "checkbox", "position": 7},
+        {"key": "document", "name": "Quote document", "type": "file", "position": 8},
+        {"key": "notes", "name": "Notes", "type": "text", "position": 9}
+      ]
+    },
+    {
+      "key": "contract",
+      "name": "Contract",
+      "numberPrefix": "CTR",
+      "fields": [
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "stages": [
+            {"key": "draft", "label": "Draft", "category": "open", "colour": "grey", "position": 0},
+            {"key": "active", "label": "Active", "category": "open", "colour": "moss", "position": 1},
+            {"key": "renewing", "label": "Up for renewal", "category": "open", "colour": "sand", "position": 2},
+            {"key": "expired", "label": "Expired", "category": "done", "colour": "grey", "position": 3},
+            {"key": "terminated", "label": "Terminated", "category": "cancelled", "colour": "rose", "position": 4}
+          ],
+          "position": 0
+        },
+        {
+          "key": "supplier",
+          "name": "Supplier",
+          "type": "link",
+          "options": {"target": "supplier", "many": false},
+          "position": 1
+        },
+        {
+          "key": "supplier_name",
+          "name": "Supplier name",
+          "type": "lookup",
+          "options": {"via": "supplier", "sourceField": "title"},
+          "position": 2
+        },
+        {"key": "owner", "name": "Owner", "type": "person", "position": 3},
+        {
+          "key": "annual_value",
+          "name": "Annual value",
+          "type": "currency",
+          "options": {"currency": "GBP"},
+          "position": 4
+        },
+        {"key": "start", "name": "Starts", "type": "date", "position": 5},
+        {"key": "end", "name": "Ends", "type": "date", "position": 6},
+        {"key": "auto_renew", "name": "Renews itself", "type": "checkbox", "position": 7},
+        {"key": "notice_days", "name": "Notice (days)", "type": "number", "position": 8},
+        {"key": "document", "name": "Signed contract", "type": "file", "position": 9},
+        {"key": "notes", "name": "Notes", "type": "long_text", "position": 10}
+      ]
+    },
+    {
+      "key": "cost_centre",
+      "name": "Cost centre",
+      "numberPrefix": "CC",
+      "fields": [
+        {"key": "code", "name": "Code", "type": "text", "unique": true, "position": 0},
+        {"key": "owner", "name": "Budget holder", "type": "person", "position": 1},
+        {"key": "budget", "name": "Budget this year", "type": "currency", "options": {"currency": "GBP"}, "position": 2},
+        {
+          "key": "requests",
+          "name": "Purchase requests",
+          "type": "link",
+          "options": {"target": "request", "inverseOf": "cost_centre"},
+          "position": 3
+        },
+        {
+          "key": "committed",
+          "name": "Committed (£)",
+          "type": "rollup",
+          "description": "Purchase orders issued against it.",
+          "options": {"via": "requests", "agg": "sum", "sourceField": "committed"},
+          "position": 4
+        },
+        {
+          "key": "spent",
+          "name": "Spent (£)",
+          "type": "rollup",
+          "description": "Supplier invoices paid against it.",
+          "options": {"via": "requests", "agg": "sum", "sourceField": "spent"},
+          "position": 5
+        },
+        {
+          "key": "remaining",
+          "name": "Remaining (£)",
+          "type": "formula",
+          "options": {"formula": "IF(ISBLANK({budget}), 0, {budget}) - IF(ISBLANK({committed}), 0, {committed})", "decimals": 0},
+          "position": 6
+        },
+        {
+          "key": "used_pct",
+          "name": "Used (%)",
+          "type": "formula",
+          "options": {"formula": "ROUND({committed} / {budget} * 100)"},
+          "position": 7
+        }
+      ]
+    }
+  ],
+  "boards": [
+    {
+      "key": "requests",
+      "name": "Purchase requests",
+      "objectType": "request",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Anything the business wants to buy: costed, quoted, approved by amount, then ordered.",
+      "views": [
+        {
+          "key": "pipeline",
+          "name": "Pipeline",
+          "kind": "kanban",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "cost_centre_name", "amount", "budget_check"],
+            "kanban": {"statusField": "status"}
+          },
+          "position": 0
+        },
+        {
+          "key": "mine",
+          "name": "My requests",
+          "kind": "table",
+          "definition": {
+            "filter": {"op": "eq", "left": {"field": "requester"}, "right": {"binding": "me"}},
+            "sort": [{"operand": {"field": "needed_by"}, "dir": "desc"}],
+            "groupBy": null,
+            "columns": ["title", "status", "amount", "needed_by", "budget_check"]
+          },
+          "position": 1
+        },
+        {
+          "key": "waiting",
+          "name": "Waiting for a decision",
+          "kind": "table",
+          "definition": {
+            "filter": {"op": "eq", "left": {"field": "status"}, "right": "submitted"},
+            "sort": [{"operand": {"field": "needed_by"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "requester", "cost_centre_name", "amount", "budget_check", "quote_count", "needed_by"]
+          },
+          "position": 2
+        },
+        {
+          "key": "all",
+          "name": "All requests",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "needed_by"}, "dir": "desc"}],
+            "groupBy": {"field": "status"},
+            "columns": [
+              "title",
+              "status",
+              "category",
+              "cost_centre_name",
+              "requester",
+              "amount",
+              "lowest_quote",
+              "committed",
+              "spent",
+              "needed_by"
+            ],
+            "summaries": {"amount": "sum", "committed": "sum"}
+          },
+          "position": 3
+        }
+      ]
+    },
+    {
+      "key": "purchase_orders",
+      "name": "Purchase orders",
+      "objectType": "purchase_order",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Orders to suppliers, from draft to closed, with what arrived and what was invoiced.",
+      "views": [
+        {
+          "key": "pipeline",
+          "name": "Pipeline",
+          "kind": "kanban",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "supplier_name", "total", "expected"],
+            "kanban": {"statusField": "status"}
+          },
+          "position": 0
+        },
+        {
+          "key": "all",
+          "name": "All orders",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "issued_on"}, "dir": "desc"}],
+            "groupBy": {"field": "status"},
+            "columns": [
+              "title",
+              "status",
+              "supplier_name",
+              "cost_centre_name",
+              "buyer",
+              "total",
+              "received",
+              "invoiced",
+              "receipt_state",
+              "expected"
+            ],
+            "summaries": {"total": "sum", "invoiced": "sum"}
+          },
+          "position": 1
+        },
+        {
+          "key": "expected",
+          "name": "Expected",
+          "kind": "calendar",
+          "definition": {
+            "filter": {"op": "in", "left": {"field": "status"}, "right": ["issued", "acknowledged", "part_received"]},
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "supplier_name"],
+            "calendar": {"startField": "expected", "endField": null}
+          },
+          "position": 2
+        }
+      ]
+    },
+    {
+      "key": "suppliers",
+      "name": "Suppliers",
+      "objectType": "supplier",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Who you buy from: their checks, insurance, terms, contracts and spend.",
+      "views": [
+        {
+          "key": "all",
+          "name": "Suppliers",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"attr": "title"}, "dir": "asc"}],
+            "groupBy": {"field": "category"},
+            "columns": ["title", "status", "category", "risk", "terms", "insurance_expiry", "po_count", "spend", "owner"],
+            "summaries": {"spend": "sum", "risk": "distribution"}
+          },
+          "position": 0
+        },
+        {
+          "key": "onboarding",
+          "name": "Onboarding",
+          "kind": "kanban",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "category", "risk"],
+            "kanban": {"statusField": "status"}
+          },
+          "position": 1
+        },
+        {
+          "key": "insurance",
+          "name": "Insurance expiring",
+          "kind": "table",
+          "definition": {
+            "filter": {"op": "lt", "left": {"field": "insurance_expiry"}, "right": {"binding": "today"}},
+            "sort": [{"operand": {"field": "insurance_expiry"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "insurance_expiry", "owner"]
+          },
+          "position": 2
+        }
+      ]
+    },
+    {
+      "key": "invoices",
+      "name": "Supplier invoices",
+      "objectType": "supplier_invoice",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Invoices in, matched to their order and to what arrived, approved, paid.",
+      "views": [
+        {
+          "key": "pipeline",
+          "name": "Pipeline",
+          "kind": "kanban",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "supplier_name", "amount", "match"],
+            "kanban": {"statusField": "status"}
+          },
+          "position": 0
+        },
+        {
+          "key": "exceptions",
+          "name": "Exceptions",
+          "kind": "table",
+          "definition": {
+            "filter": {"op": "eq", "left": {"field": "status"}, "right": "exception"},
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "supplier_name", "po_name", "amount", "po_total", "po_received", "match"]
+          },
+          "position": 1
+        },
+        {
+          "key": "all",
+          "name": "All invoices",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "due_date"}, "dir": "asc"}],
+            "groupBy": {"field": "status"},
+            "columns": ["title", "status", "supplier_name", "invoice_no", "amount", "match", "invoice_date", "due_date", "paid_on"],
+            "summaries": {"amount": "sum"}
+          },
+          "position": 2
+        },
+        {
+          "key": "submit",
+          "name": "Send an invoice",
+          "kind": "form",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": [],
+            "form": {
+              "fields": ["invoice_no", "amount", "invoice_date", "due_date"],
+              "heading": "Send us an invoice",
+              "intro": "Quote the purchase order number in the title so we can match it.",
+              "titleLabel": "Purchase order number and what it's for",
+              "submitLabel": "Send invoice",
+              "thanks": "Thanks: we'll match it to the order and tell you if anything's missing."
+            }
+          },
+          "position": 3
+        }
+      ]
+    },
+    {
+      "key": "receipts",
+      "name": "Goods received",
+      "objectType": "receipt",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "What arrived against each order, and its condition.",
+      "views": [
+        {
+          "key": "all",
+          "name": "Goods received",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "received_on"}, "dir": "desc"}],
+            "groupBy": null,
+            "columns": ["title", "po_name", "value", "received_on", "received_by", "condition"],
+            "summaries": {"value": "sum"}
+          },
+          "position": 0
+        }
+      ]
+    },
+    {
+      "key": "quotes",
+      "name": "Quotes",
+      "objectType": "quote",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Quotes against purchase requests.",
+      "views": [
+        {
+          "key": "all",
+          "name": "Quotes",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "price"}, "dir": "asc"}],
+            "groupBy": {"field": "request_name"},
+            "columns": ["title", "request_name", "supplier_name", "price", "lead_time", "valid_until", "chosen"]
+          },
+          "position": 0
+        }
+      ]
+    },
+    {
+      "key": "contracts",
+      "name": "Contracts",
+      "objectType": "contract",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Supplier contracts with their value, term and notice, renewing on time.",
+      "views": [
+        {
+          "key": "all",
+          "name": "Contracts",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "end"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "status", "supplier_name", "owner", "annual_value", "start", "end", "auto_renew", "notice_days"],
+            "summaries": {"annual_value": "sum"}
+          },
+          "position": 0
+        },
+        {
+          "key": "term",
+          "name": "Term",
+          "kind": "timeline",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "supplier_name"],
+            "timeline": {"startField": "start", "endField": "end", "dependencyField": null}
+          },
+          "position": 1
+        }
+      ]
+    },
+    {
+      "key": "cost_centres",
+      "name": "Budgets",
+      "objectType": "cost_centre",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Cost centres with their budget, what's committed, what's spent and what's left.",
+      "views": [
+        {
+          "key": "all",
+          "name": "Budgets",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "code"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "code", "owner", "budget", "committed", "spent", "remaining", "used_pct"],
+            "summaries": {"budget": "sum", "committed": "sum", "spent": "sum", "remaining": "sum"}
+          },
+          "position": 0
+        }
+      ]
+    }
+  ],
+  "calendars": [
+    {
+      "key": "office_hours",
+      "name": "Office hours",
+      "definition": {
+        "timezone": "Europe/London",
+        "week": {
+          "mon": [["09:00", "17:30"]],
+          "tue": [["09:00", "17:30"]],
+          "wed": [["09:00", "17:30"]],
+          "thu": [["09:00", "17:30"]],
+          "fri": [["09:00", "17:30"]]
+        },
+        "regions": ["GB-EAW"]
+      }
+    }
+  ],
+  "approvalPolicies": [
+    {
+      "key": "request_approval",
+      "name": "Purchase approval",
+      "objectType": "request",
+      "definition": {
+        "steps": [
+          {"key": "holder", "name": "Budget holder", "approvers": [{"by": "person_field", "field": "budget_holder"}]},
+          {
+            "key": "procurement",
+            "name": "Procurement, from £5,000",
+            "approvers": [{"by": "team", "team": "procurement"}],
+            "condition": {"op": "gte", "left": {"field": "amount"}, "right": 500000}
+          },
+          {
+            "key": "finance",
+            "name": "Finance, from £25,000 or over budget",
+            "approvers": [{"by": "team", "team": "finance"}],
+            "condition": {
+              "any": [
+                {"op": "gte", "left": {"field": "amount"}, "right": 2500000},
+                {"op": "eq", "left": {"field": "budget_check"}, "right": "Over budget"}
+              ]
+            }
+          }
+        ],
+        "requesterField": "requester",
+        "remindAfter": {"amount": 1, "unit": "days"},
+        "escalateAfter": {"amount": 2, "unit": "days"},
+        "timeout": {"amount": 5, "unit": "days"},
+        "escalateTo": [{"by": "role", "role": "admin"}]
+      }
+    },
+    {
+      "key": "supplier_approval",
+      "name": "New supplier checks",
+      "objectType": "supplier",
+      "definition": {
+        "steps": [
+          {"key": "procurement", "name": "Procurement", "approvers": [{"by": "team", "team": "procurement"}]},
+          {
+            "key": "finance",
+            "name": "Finance, for high risk",
+            "approvers": [{"by": "team", "team": "finance"}],
+            "condition": {"op": "eq", "left": {"field": "risk"}, "right": "High"}
+          }
+        ],
+        "remindAfter": {"amount": 1, "unit": "days"},
+        "escalateAfter": {"amount": 2, "unit": "days"},
+        "timeout": {"amount": 5, "unit": "days"},
+        "escalateTo": [{"by": "role", "role": "admin"}]
+      }
+    },
+    {
+      "key": "po_acknowledgement",
+      "name": "Supplier acknowledges the order",
+      "objectType": "purchase_order",
+      "definition": {
+        "steps": [{"key": "supplier", "name": "Supplier", "approvers": [{"by": "client"}]}],
+        "remindAfter": {"amount": 2, "unit": "days"},
+        "escalateAfter": {"amount": 4, "unit": "days"},
+        "timeout": {"amount": 10, "unit": "days"},
+        "escalateTo": [{"by": "role", "role": "admin"}]
+      }
+    },
+    {
+      "key": "payment_approval",
+      "name": "Payment approval",
+      "objectType": "supplier_invoice",
+      "definition": {
+        "steps": [
+          {
+            "key": "finance",
+            "name": "Finance, from £10,000",
+            "approvers": [{"by": "team", "team": "finance"}],
+            "condition": {"op": "gte", "left": {"field": "amount"}, "right": 1000000}
+          }
+        ],
+        "remindAfter": {"amount": 1, "unit": "days"},
+        "escalateAfter": {"amount": 2, "unit": "days"},
+        "timeout": {"amount": 5, "unit": "days"},
+        "escalateTo": [{"by": "role", "role": "admin"}]
+      }
+    }
+  ],
+  "slaPolicies": [
+    {
+      "key": "decide_requests",
+      "name": "Decide purchase requests within 2 working days",
+      "objectType": "request",
+      "definition": {
+        "statusField": "status",
+        "match": {"boards": ["requests"]},
+        "start": {"on": "stage", "stage": "submitted"},
+        "response": {"target": {"hours": 16, "clock": "business"}, "metBy": {"kind": "left_start_stage"}},
+        "warnAt": [0.75],
+        "calendar": "office_hours"
+      }
+    }
+  ],
+  "documentTemplates": [
+    {
+      "key": "po_pdf",
+      "name": "Purchase order",
+      "objectType": "purchase_order",
+      "body": "<header><h1>Purchase order {{record.display_id}}</h1><p class=\"sub\">{{workspace.name}}</p></header>\n<table class=\"facts\"><tr><th>Supplier</th><td>{{record.fields.supplier_name}}</td></tr><tr><th>Issued</th><td>{{record.fields.issued_on}}</td></tr><tr><th>Deliver by</th><td>{{record.fields.expected}}</td></tr><tr><th>Buyer</th><td>{{record.fields.buyer}}</td></tr><tr><th>Cost centre</th><td>{{record.fields.cost_centre_name}}</td></tr></table>\n<h2>Order</h2><p>{{record.fields.description}}</p><table class=\"lines\"><tr class=\"total\"><td>Total, excluding VAT</td><td class=\"num\">{{record.fields.total}}</td></tr></table>\n<footer><p>Quote {{record.display_id}} on your delivery note and invoice. Acknowledge this order in your supplier portal.</p></footer>",
+      "css": "body { font-family: sans-serif; font-size: 10pt; color: #1f1d24; } h1 { font-size: 18pt; margin: 0; } h2 { font-size: 11pt; margin: 16pt 0 4pt; } .sub { color: #5b5866; margin: 2pt 0 14pt; } table { border-collapse: collapse; width: 100%; } th, td { text-align: left; padding: 4pt 6pt; border-bottom: 0.5pt solid #d9d6df; vertical-align: top; } .facts th { width: 30%; color: #5b5866; font-weight: normal; } .lines th { color: #5b5866; font-weight: normal; } .num { text-align: right; } .total td { font-weight: bold; border-bottom: 0; } footer { margin-top: 24pt; color: #5b5866; font-size: 9pt; }"
+    }
+  ],
+  "automations": [
+    {
+      "key": "request_holder",
+      "name": "Cost centre chosen → its budget holder approves first",
+      "objectType": "request",
+      "boards": ["requests"],
+      "definition": {
+        "trigger": {"kind": "record.updated", "fields": ["cost_centre"]},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "cost_centre", "board": "cost_centres"},
+            "do": [{"kind": "set_field", "field": "budget_holder", "value": "{{item.owner}}", "target": "trigger"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "request_holder_new",
+      "name": "New with a cost centre → its budget holder",
+      "objectType": "request",
+      "boards": ["requests"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "cost_centre", "board": "cost_centres"},
+            "do": [{"kind": "set_field", "field": "budget_holder", "value": "{{item.owner}}", "target": "trigger"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "request_three_quotes",
+      "name": "From £10,000 with fewer than three quotes → back to draft",
+      "objectType": "request",
+      "boards": ["requests"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "submitted"},
+        "conditions": {
+          "all": [
+            {"op": "gte", "left": {"field": "amount"}, "right": 1000000},
+            {"op": "lt", "left": {"field": "quote_count"}, "right": 3}
+          ]
+        },
+        "actions": [
+          {"kind": "move_stage", "stage": "draft"},
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "requester"}],
+            "message": "{{record.title}} needs three quotes before it can be approved (it has {{record.quote_count}})"
+          }
+        ]
+      }
+    },
+    {
+      "key": "request_submit",
+      "name": "Submitted → approval by amount",
+      "objectType": "request",
+      "boards": ["requests"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "submitted"},
+        "conditions": {
+          "not": {
+            "all": [
+              {"op": "gte", "left": {"field": "amount"}, "right": 1000000},
+              {"op": "lt", "left": {"field": "quote_count"}, "right": 3}
+            ]
+          }
+        },
+        "actions": [{"kind": "request_approval", "policy": "request_approval"}]
+      }
+    },
+    {
+      "key": "request_approved",
+      "name": "Approved → a draft order for procurement",
+      "objectType": "request",
+      "boards": ["requests"],
+      "definition": {
+        "trigger": {"kind": "approval.resolved", "outcome": "approved"},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "submitted"},
+        "actions": [
+          {"kind": "move_stage", "stage": "approved"},
+          {
+            "kind": "create_linked_record",
+            "link": "request",
+            "board": "purchase_orders",
+            "fields": {
+              "title": "PO: {{record.title}}",
+              "total": "{{record.amount}}",
+              "description": "{{record.description}}",
+              "expected": "{{record.needed_by}}"
+            }
+          },
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "role", "role": "procurement"}],
+            "message": "Approved, ready to order: {{record.title}}"
+          },
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "requester"}],
+            "message": "Approved: {{record.title}}"
+          }
+        ]
+      }
+    },
+    {
+      "key": "request_rejected",
+      "name": "Rejected → the requester told",
+      "objectType": "request",
+      "boards": ["requests"],
+      "definition": {
+        "trigger": {"kind": "approval.resolved", "outcome": "rejected"},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "submitted"},
+        "actions": [
+          {"kind": "move_stage", "stage": "rejected"},
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "requester"}],
+            "message": "Not approved: {{record.title}}"
+          }
+        ]
+      }
+    },
+    {
+      "key": "po_issue",
+      "name": "Issued → dated, PDF made, the supplier asked to acknowledge",
+      "objectType": "purchase_order",
+      "boards": ["purchase_orders"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "issued"},
+        "conditions": {"op": "is_not_empty", "left": {"field": "supplier_name"}},
+        "actions": [
+          {"kind": "set_field", "field": "issued_on", "value": "{{today}}"},
+          {"kind": "request_approval", "policy": "po_acknowledgement"},
+          {
+            "kind": "for_each",
+            "over": {"link": "request", "board": "requests"},
+            "do": [{"kind": "move_stage", "stage": "ordered"}]
+          },
+          {"kind": "render_document", "template": "po_pdf"}
+        ]
+      }
+    },
+    {
+      "key": "po_no_supplier",
+      "name": "Issued without a supplier → back to draft",
+      "objectType": "purchase_order",
+      "boards": ["purchase_orders"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "issued"},
+        "conditions": {"op": "is_empty", "left": {"field": "supplier_name"}},
+        "actions": [
+          {"kind": "move_stage", "stage": "draft"},
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "buyer"}],
+            "message": "Choose the supplier on {{record.title}} before you issue it"
+          }
+        ]
+      }
+    },
+    {
+      "key": "po_acknowledged",
+      "name": "Supplier acknowledges in the portal → acknowledged",
+      "objectType": "purchase_order",
+      "boards": ["purchase_orders"],
+      "definition": {
+        "trigger": {"kind": "approval.resolved", "outcome": "approved"},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "issued"},
+        "actions": [
+          {"kind": "move_stage", "stage": "acknowledged"},
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "buyer"}],
+            "message": "{{record.supplier_name}} acknowledged {{record.title}}"
+          }
+        ]
+      }
+    },
+    {
+      "key": "po_queried",
+      "name": "Supplier queries it → buyer told",
+      "objectType": "purchase_order",
+      "boards": ["purchase_orders"],
+      "definition": {
+        "trigger": {"kind": "approval.resolved", "outcome": "rejected"},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "issued"},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "buyer"}],
+            "message": "{{record.supplier_name}} queried {{record.title}}: see their comment"
+          }
+        ]
+      }
+    },
+    {
+      "key": "po_some_in",
+      "name": "Some goods in → part received",
+      "objectType": "purchase_order",
+      "boards": ["purchase_orders"],
+      "definition": {
+        "trigger": {"kind": "record.field_matches", "where": {"op": "eq", "left": {"field": "receipt_state"}, "right": "Some in"}},
+        "conditions": {"op": "in", "left": {"field": "status"}, "right": ["issued", "acknowledged"]},
+        "actions": [{"kind": "move_stage", "stage": "part_received"}]
+      }
+    },
+    {
+      "key": "po_all_in",
+      "name": "Everything in → received",
+      "objectType": "purchase_order",
+      "boards": ["purchase_orders"],
+      "definition": {
+        "trigger": {"kind": "record.field_matches", "where": {"op": "eq", "left": {"field": "receipt_state"}, "right": "All in"}},
+        "conditions": {"op": "in", "left": {"field": "status"}, "right": ["issued", "acknowledged", "part_received"]},
+        "actions": [{"kind": "move_stage", "stage": "received"}]
+      }
+    },
+    {
+      "key": "po_late",
+      "name": "A day past expected, not received → buyer told",
+      "objectType": "purchase_order",
+      "boards": ["purchase_orders"],
+      "definition": {
+        "trigger": {"kind": "date.reached", "field": "expected", "offset": "+1d"},
+        "conditions": {"op": "in", "left": {"field": "status"}, "right": ["issued", "acknowledged", "part_received"]},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "buyer"}],
+            "message": "Late: {{record.title}} from {{record.supplier_name}}"
+          }
+        ]
+      }
+    },
+    {
+      "key": "invoice_matched",
+      "name": "Matches the order and the goods → matched, payment approval",
+      "objectType": "supplier_invoice",
+      "boards": ["invoices"],
+      "definition": {
+        "trigger": {"kind": "record.field_matches", "where": {"op": "eq", "left": {"field": "match"}, "right": "Matched"}},
+        "conditions": {"op": "in", "left": {"field": "status"}, "right": ["received", "exception"]},
+        "actions": [{"kind": "move_stage", "stage": "matched"}, {"kind": "request_approval", "policy": "payment_approval"}]
+      }
+    },
+    {
+      "key": "invoice_exception",
+      "name": "Doesn't match → exception, procurement told",
+      "objectType": "supplier_invoice",
+      "boards": ["invoices"],
+      "definition": {
+        "trigger": {
+          "kind": "record.field_matches",
+          "where": {"op": "in", "left": {"field": "match"}, "right": ["Over the order", "More than received"]}
+        },
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "received"},
+        "actions": [
+          {"kind": "move_stage", "stage": "exception"},
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "role", "role": "procurement"}],
+            "message": "Invoice exception ({{record.match}}): {{record.title}}"
+          }
+        ]
+      }
+    },
+    {
+      "key": "invoice_approved",
+      "name": "Payment approved → approved to pay",
+      "objectType": "supplier_invoice",
+      "boards": ["invoices"],
+      "definition": {
+        "trigger": {"kind": "approval.resolved", "outcome": "approved"},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "matched"},
+        "actions": [{"kind": "move_stage", "stage": "approved"}]
+      }
+    },
+    {
+      "key": "invoice_refused",
+      "name": "Payment refused → disputed",
+      "objectType": "supplier_invoice",
+      "boards": ["invoices"],
+      "definition": {
+        "trigger": {"kind": "approval.resolved", "outcome": "rejected"},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "matched"},
+        "actions": [
+          {"kind": "move_stage", "stage": "disputed"},
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "role", "role": "procurement"}],
+            "message": "Payment refused: {{record.title}}"
+          }
+        ]
+      }
+    },
+    {
+      "key": "invoice_paid",
+      "name": "Paid → dated",
+      "objectType": "supplier_invoice",
+      "boards": ["invoices"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "paid"},
+        "actions": [{"kind": "set_field", "field": "paid_on", "value": "{{today}}"}]
+      }
+    },
+    {
+      "key": "invoice_due",
+      "name": "Due in 3 days, approved and unpaid → finance told",
+      "objectType": "supplier_invoice",
+      "boards": ["invoices"],
+      "definition": {
+        "trigger": {"kind": "date.reached", "field": "due_date", "offset": "-3d"},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "approved"},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "role", "role": "finance"}],
+            "message": "Pay soon: {{record.title}} ({{record.supplier_name}}), due {{record.due_date}}"
+          }
+        ]
+      }
+    },
+    {
+      "key": "portal_invoice",
+      "name": "Sent in the portal → procurement told to link its order",
+      "objectType": "supplier_invoice",
+      "boards": ["invoices"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "conditions": {"event": "actor_is", "kinds": ["client"]},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "role", "role": "procurement"}],
+            "message": "Invoice from the portal: {{record.title}}. Link it to its purchase order."
+          }
+        ]
+      }
+    },
+    {
+      "key": "supplier_review",
+      "name": "In review → procurement checks, finance too for high risk",
+      "objectType": "supplier",
+      "boards": ["suppliers"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "in_review"},
+        "actions": [{"kind": "request_approval", "policy": "supplier_approval"}]
+      }
+    },
+    {
+      "key": "supplier_approved",
+      "name": "Checks passed → approved",
+      "objectType": "supplier",
+      "boards": ["suppliers"],
+      "definition": {
+        "trigger": {"kind": "approval.resolved", "outcome": "approved"},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "in_review"},
+        "actions": [{"kind": "move_stage", "stage": "approved"}]
+      }
+    },
+    {
+      "key": "supplier_refused",
+      "name": "Checks failed → on hold",
+      "objectType": "supplier",
+      "boards": ["suppliers"],
+      "definition": {
+        "trigger": {"kind": "approval.resolved", "outcome": "rejected"},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "in_review"},
+        "actions": [
+          {"kind": "move_stage", "stage": "on_hold"},
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "owner"}],
+            "message": "{{record.title}} didn't pass its checks"
+          }
+        ]
+      }
+    },
+    {
+      "key": "insurance_expiring",
+      "name": "Insurance expires in 30 days → owner and procurement told",
+      "objectType": "supplier",
+      "boards": ["suppliers"],
+      "definition": {
+        "trigger": {"kind": "date.reached", "field": "insurance_expiry", "offset": "-30d"},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "approved"},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "owner"}, {"by": "role", "role": "procurement"}],
+            "message": "Insurance expires in 30 days: {{record.title}}"
+          }
+        ]
+      }
+    },
+    {
+      "key": "contract_renewal",
+      "name": "Two months before the end → up for renewal, owner told",
+      "objectType": "contract",
+      "boards": ["contracts"],
+      "definition": {
+        "trigger": {"kind": "date.reached", "field": "end", "offset": "-60d"},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "active"},
+        "actions": [
+          {"kind": "move_stage", "stage": "renewing"},
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "owner"}],
+            "message": "{{record.title}} ends {{record.end}}: renew, renegotiate or give notice ({{record.notice_days}} days)"
+          }
+        ]
+      }
+    },
+    {
+      "key": "contract_ends",
+      "name": "End date passed → renewed a year if it renews itself, else expired",
+      "objectType": "contract",
+      "boards": ["contracts"],
+      "definition": {
+        "trigger": {"kind": "date.reached", "field": "end", "offset": "+1d"},
+        "conditions": {"op": "in", "left": {"field": "status"}, "right": ["active", "renewing"]},
+        "actions": [
+          {
+            "kind": "branch",
+            "if": {"op": "eq", "left": {"field": "auto_renew"}, "right": true},
+            "then": [
+              {"kind": "set_field", "field": "end", "value": "{{record.end + 365d}}"},
+              {"kind": "move_stage", "stage": "active"}
+            ],
+            "else": [{"kind": "move_stage", "stage": "expired"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "over_budget",
+      "name": "A cost centre past its budget → budget holder and finance told",
+      "objectType": "cost_centre",
+      "boards": ["cost_centres"],
+      "definition": {
+        "trigger": {"kind": "record.field_matches", "where": {"op": "lt", "left": {"field": "remaining"}, "right": 0}},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "owner"}, {"by": "role", "role": "finance"}],
+            "message": "Over budget: {{record.title}} ({{record.remaining}})"
+          }
+        ]
+      }
+    },
+    {
+      "key": "purchase_order_account_on_create",
+      "name": "New → client account from its link",
+      "objectType": "purchase_order",
+      "boards": ["purchase_orders"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "supplier", "board": "suppliers"},
+            "do": [{"kind": "set_field", "field": "client_account", "value": "{{item.client_account}}", "target": "trigger"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "purchase_order_account_on_link",
+      "name": "Linked → client account from its link",
+      "objectType": "purchase_order",
+      "boards": ["purchase_orders"],
+      "definition": {
+        "trigger": {"kind": "record.updated", "fields": ["supplier"]},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "supplier", "board": "suppliers"},
+            "do": [{"kind": "set_field", "field": "client_account", "value": "{{item.client_account}}", "target": "trigger"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "supplier_invoice_account_on_create",
+      "name": "New → client account from its link",
+      "objectType": "supplier_invoice",
+      "boards": ["invoices"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "purchase_order", "board": "purchase_orders"},
+            "do": [{"kind": "set_field", "field": "client_account", "value": "{{item.client_account}}", "target": "trigger"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "supplier_invoice_account_on_link",
+      "name": "Linked → client account from its link",
+      "objectType": "supplier_invoice",
+      "boards": ["invoices"],
+      "definition": {
+        "trigger": {"kind": "record.updated", "fields": ["purchase_order"]},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "purchase_order", "board": "purchase_orders"},
+            "do": [{"kind": "set_field", "field": "client_account", "value": "{{item.client_account}}", "target": "trigger"}]
+          }
+        ]
+      }
+    }
+  ],
+  "portal": [
+    {
+      "board": "purchase_orders",
+      "enabled": true,
+      "exposure": {"op": "not_in", "left": {"field": "status"}, "right": ["draft", "cancelled"]},
+      "fields": ["status", "description", "total", "issued_on", "expected"],
+      "actions": ["approve", "comment", "upload", "follow"]
+    },
+    {
+      "board": "invoices",
+      "enabled": true,
+      "exposure": {"all": []},
+      "fields": ["status", "invoice_no", "amount", "invoice_date", "due_date", "paid_on", "file"],
+      "actions": ["request", "comment", "upload", "follow"],
+      "requestForm": "submit"
+    }
+  ],
+  "dashboards": [
+    {
+      "key": "spend",
+      "name": "Spend",
+      "widgets": [
+        {
+          "kind": "number",
+          "title": "Committed (£)",
+          "definition": {"source": {"boards": ["purchase_orders"], "filter": null}, "metric": {"agg": "sum", "field": "committed"}}
+        },
+        {
+          "kind": "number",
+          "title": "Paid (£)",
+          "definition": {
+            "source": {"boards": ["invoices"], "filter": {"op": "eq", "left": {"field": "status"}, "right": "paid"}},
+            "metric": {"agg": "sum", "field": "amount"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "Budget left (£)",
+          "definition": {"source": {"boards": ["cost_centres"], "filter": null}, "metric": {"agg": "sum", "field": "remaining"}}
+        },
+        {
+          "kind": "number",
+          "title": "Invoices in exception",
+          "definition": {
+            "source": {"boards": ["invoices"], "filter": {"op": "eq", "left": {"field": "status"}, "right": "exception"}},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Committed by category",
+          "definition": {
+            "source": {"boards": ["requests"], "filter": null},
+            "chart": "bar",
+            "groupBy": {"field": "category"},
+            "metric": {"agg": "sum", "field": "committed"}
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Orders issued by month (£)",
+          "definition": {
+            "source": {"boards": ["purchase_orders"], "filter": null},
+            "chart": "bar",
+            "groupBy": {"field": "issued_on"},
+            "metric": {"agg": "sum", "field": "total"},
+            "bucket": "month"
+          }
+        },
+        {
+          "kind": "table",
+          "title": "Budgets",
+          "definition": {
+            "source": {"boards": ["cost_centres"], "filter": null},
+            "columns": ["budget", "committed", "remaining", "used_pct"],
+            "sort": {"attr": "updated_at", "dir": "desc"},
+            "limit": 10
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Invoices by status",
+          "definition": {
+            "source": {"boards": ["invoices"], "filter": null},
+            "chart": "pie",
+            "groupBy": {"field": "status"},
+            "metric": {"agg": "count"}
+          }
+        }
+      ]
+    },
+    {
+      "key": "queue",
+      "name": "Procurement queue",
+      "widgets": [
+        {
+          "kind": "number",
+          "title": "Requests waiting",
+          "definition": {
+            "source": {"boards": ["requests"], "filter": {"op": "eq", "left": {"field": "status"}, "right": "submitted"}},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "Approved, not ordered",
+          "definition": {
+            "source": {"boards": ["requests"], "filter": {"op": "eq", "left": {"field": "status"}, "right": "approved"}},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "Orders waiting for the supplier",
+          "definition": {
+            "source": {"boards": ["purchase_orders"], "filter": {"op": "eq", "left": {"field": "status"}, "right": "issued"}},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "Goods outstanding",
+          "definition": {
+            "source": {
+              "boards": ["purchase_orders"],
+              "filter": {"op": "in", "left": {"field": "status"}, "right": ["acknowledged", "part_received"]}
+            },
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "table",
+          "title": "Waiting for a decision",
+          "definition": {
+            "source": {"boards": ["requests"], "filter": {"op": "eq", "left": {"field": "status"}, "right": "submitted"}},
+            "columns": ["requester", "amount", "budget_check", "needed_by"],
+            "sort": {"attr": "updated_at", "dir": "desc"},
+            "limit": 8
+          }
+        },
+        {
+          "kind": "table",
+          "title": "Invoice exceptions",
+          "definition": {
+            "source": {"boards": ["invoices"], "filter": {"op": "eq", "left": {"field": "status"}, "right": "exception"}},
+            "columns": ["supplier_name", "amount", "match"],
+            "sort": {"attr": "updated_at", "dir": "desc"},
+            "limit": 8
+          }
+        },
+        {
+          "kind": "progress",
+          "title": "Orders",
+          "definition": {"source": {"boards": ["purchase_orders"], "filter": null}, "statusField": "status"}
+        }
+      ]
+    },
+    {
+      "key": "suppliers_view",
+      "name": "Suppliers and contracts",
+      "widgets": [
+        {
+          "kind": "number",
+          "title": "Approved suppliers",
+          "definition": {
+            "source": {"boards": ["suppliers"], "filter": {"op": "eq", "left": {"field": "status"}, "right": "approved"}},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "In review",
+          "definition": {
+            "source": {"boards": ["suppliers"], "filter": {"op": "eq", "left": {"field": "status"}, "right": "in_review"}},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "Contracts up for renewal",
+          "definition": {
+            "source": {"boards": ["contracts"], "filter": {"op": "eq", "left": {"field": "status"}, "right": "renewing"}},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "Contract value a year (£)",
+          "definition": {
+            "source": {
+              "boards": ["contracts"],
+              "filter": {"op": "in", "left": {"field": "status"}, "right": ["active", "renewing"]}
+            },
+            "metric": {"agg": "sum", "field": "annual_value"}
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Suppliers by risk",
+          "definition": {
+            "source": {"boards": ["suppliers"], "filter": null},
+            "chart": "pie",
+            "groupBy": {"field": "risk"},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "timeline",
+          "title": "Contracts ending",
+          "definition": {
+            "source": {
+              "boards": ["contracts"],
+              "filter": {"op": "in", "left": {"field": "status"}, "right": ["active", "renewing"]}
+            },
+            "dateField": "end",
+            "limit": 12
+          }
+        },
+        {
+          "kind": "table",
+          "title": "Insurance expiring",
+          "definition": {
+            "source": {
+              "boards": ["suppliers"],
+              "filter": {"op": "lt", "left": {"field": "insurance_expiry"}, "right": {"binding": "today"}}
+            },
+            "columns": ["insurance_expiry", "owner"],
+            "sort": {"attr": "updated_at", "dir": "desc"},
+            "limit": 8
+          }
+        }
+      ]
+    }
+  ]
+}

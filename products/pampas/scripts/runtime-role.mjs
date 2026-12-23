@@ -1,15 +1,9 @@
 /**
- * The runtime login, `pampas_app`: what the app and the worker connect as on a real deployment (suite database plan
- * §7.1, M0a-ii). It owns nothing, so a stolen DATABASE_URL reaches rows, never the schema: no DROP, no ALTER, no
- * TRUNCATE, no CREATE in `public`. Made by the owner after the migrations (`db-migrate.mjs`, when
- * `PAMPAS_DB_APP_PASSWORD` is set); a restore makes it again, because `up -d` runs `migrate` before the app. A script
- * step, not a migration: the password belongs to the box. Idempotent; each run sets the password again and re-asserts
- * every attribute and grant, so a table a migration added reaches the role.
- *
- * The work is the suite's `packages/shared/src/db/roles.mjs` (Cape's pattern, generalised); this file is what is
- * Pampas' own: the options below.
- *
- * Plain JS under bare node (the image runs it beside db-migrate.mjs); the caller passes its `postgres` client.
+ * The runtime login, `pampas_app`: what the app and the worker connect as on a deployment. It owns nothing, so a
+ * stolen DATABASE_URL reaches rows, never the schema.
+ * A script step after the migrations, not a migration, because the password belongs to the box. Idempotent; each run
+ * sets the password and re-asserts every attribute and grant, so a table a migration added reaches the role.
+ * Plain JS, because the image runs it under bare node.
  */
 import { ensureGrants, ensureRoles } from "../packages/shared/src/db/roles.mjs";
 

@@ -10,10 +10,8 @@ const FONT_WEIGHTS = [400, 500, 600, 700] as const;
 const CSS_ORIGIN = "https://fonts.googleapis.com";
 const FILE_ORIGIN = "https://fonts.gstatic.com";
 const WOFF2_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
-const FONT_ID = /^fnt_[0-9A-Za-z]{16}$/;
 
-export type FontServiceError = "font_unknown" | "font_fetch_failed";
-export type FontRemoveError = "font_not_found" | "font_remove_failed";
+type FontServiceError = "font_unknown" | "font_fetch_failed";
 
 function hasOrigin(value: string, origin: string): boolean {
   try {
@@ -150,38 +148,6 @@ export async function installFont(
     }
   } catch {
     return { error: "font_fetch_failed" };
-  }
-}
-
-export async function removeFont(
-  id: string,
-  actorUserId: string,
-): Promise<{ family: string } | { error: FontRemoveError }> {
-  if (!FONT_ID.test(id)) return { error: "font_not_found" };
-  const [font] = await db.select().from(instanceFonts).where(eq(instanceFonts.id, id)).limit(1);
-  if (!font) return { error: "font_not_found" };
-
-  try {
-    const removed = await db.transaction(async (tx) => {
-      const rows = await tx
-        .delete(instanceFonts)
-        .where(eq(instanceFonts.id, id))
-        .returning({ id: instanceFonts.id });
-      if (rows.length === 0) return false;
-      await writeAudit(tx, {
-        actor: { type: "user", id: actorUserId },
-        action: "font.remove",
-        targetType: "instance_font",
-        targetId: id,
-        meta: { family: font.family },
-      });
-      return true;
-    });
-    if (!removed) return { error: "font_not_found" };
-    await Promise.all(font.files.map(({ file }) => deleteObject(file)));
-    return { family: font.family };
-  } catch {
-    return { error: "font_remove_failed" };
   }
 }
 

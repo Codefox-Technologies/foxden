@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { ProductLockup } from "@/packages/brand/react/Lockup";
 import { SignInScreen } from "@/packages/brand/react/SignInScreen";
 import { needsSetup, setupTokenMissing, setupTokenOk } from "@/lib/auth/bootstrap";
+import { setupComesFirst } from "@codefox/shared/auth/first-owner.ts";
 import { operatorDoorName } from "@codefox/shared/auth/sign-in-methods.ts";
 import { firstBoot } from "@/lib/auth/codefox";
 import { db } from "@/lib/db/client";
@@ -30,7 +31,9 @@ export default async function SetupPage({
   // visitor filling in a form that cannot succeed. /login is the destination
   // for both — it forwards an already-signed-in user home from there, and it
   // carries the same `?next=` this page would have posted.
-  if (!(await needsSetup(db))) {
+  // Nor with Admin connected: its first sign-in, whoever's it is, sets Pampas up (`firstBoot`).
+  const boot = firstBoot();
+  if (!setupComesFirst(boot) || !(await needsSetup(db))) {
     redirect(nextPath ? `/login?next=${encodeURIComponent(nextPath)}` : "/login");
   }
 
@@ -42,17 +45,9 @@ export default async function SetupPage({
     </div>
   );
 
-  const boot = firstBoot();
   if (boot.by !== "password") {
     const door = boot.door === "codefox" ? operatorDoorName(orgName()) : boot.door === "google" ? "Google" : "Microsoft";
-    const start =
-      boot.door === "codefox"
-        ? nextPath
-          ? `/api/auth/codefox/start?next=${encodeURIComponent(nextPath)}`
-          : "/api/auth/codefox/start"
-        : boot.door === "google"
-          ? "/api/auth/google/start"
-          : "/api/auth/microsoft/start";
+    const start = boot.door === "google" ? "/api/auth/google/start" : "/api/auth/microsoft/start";
     return (
       <SignInScreen brand={brand} title="First boot" anchor="center" fox={boot.by === "sign_in"}>
         {boot.by === "sign_in" ? (

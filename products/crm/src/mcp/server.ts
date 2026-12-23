@@ -1,11 +1,15 @@
 import type { OverviewDrill } from "@/modules/reporting/overview-drill";
 import type { CountMode } from "@/modules/reporting/overview-progress";
 import type { PeriodView } from "@/modules/reporting/period-views";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { handleToolRequest, type McpDispatchHooks, type McpServerOptions, type McpToolDef, type ToolResponse } from "@codefox/shared/mcp/server.ts";
+import type { McpCallEvent } from "@codefox/shared/contracts/mcp-events";
+import type { QueryEngine } from "@codefox/shared/query/contract.ts";
+import { FENNEC_GONE } from "./gone";
+import { ToolRegistry, type ToolServer } from "./registry";
 import { z } from "zod/v3";
 import type { Hue } from "@/common/tones";
+import type { BookingOffer, BookingRecord } from "@/modules/integrations/arctic/booking";
 import type { MyWeek } from "@/modules/reporting/service";
-import { answerUnknownTools } from "@codefox/shared/mcp/contract.ts";
 import { INTEGRATION_SETTINGS, MODULE_SETTINGS } from "@/modules/settings/registry";
 import { INTEGRATION_TOOLS } from "@/modules/settings/integrations";
 import type { BoardFilters } from "@/modules/deals/repository";
@@ -15,15 +19,13 @@ import type { LeadRow, ListLeadsFilters } from "@/modules/leads/repository";
 import type { StagePart } from "@/modules/leads/progression";
 import type { LeadWorkingStage } from "@/modules/leads/service";
 import type { StageRoleOrClose } from "@/modules/pipelines/roles";
-import type { AutomaticMove, LeadStageMove } from "@/modules/leads/stage-history";
+import type { LeadStageMove } from "@/modules/leads/stage-history";
 import type { Milestone } from "@/modules/milestones/service";
-import type { LeadMeeting } from "@/modules/meetings/service";
+import type { LeadMeeting, RecordMeeting } from "@/modules/meetings/service";
 import { MOVED_BY, NEXT_STEPS, SETTABLE_OUTCOMES } from "@/modules/meetings/rules";
 import type { DocumentView } from "@/modules/document-views/read";
-import type { ViewOutcomes } from "@/modules/document-views/measure";
 import type { StageProposalRow } from "@/modules/deals/proposals";
-import type { SignatureToKickoff } from "@/modules/deals/signature-measure";
-import type { RecordCycle, SalesCycleTimes } from "@/modules/reporting/cycle-times";
+import type { RecordCycle } from "@/modules/reporting/cycle-times";
 import type { ListPartnerLeadsFilters, PartnerLeadCounts, PartnerLeadDetail, PartnerLeadRow } from "@/modules/partner-leads/repository";
 import type { ListPartnersFilters, PartnerCounts, PartnerRow } from "@/modules/partners/repository";
 import { publicErrorText } from "./errors";
@@ -41,17 +43,14 @@ import { registerCustomFieldTools, type CustomFieldsLayer } from "./tools/custom
 import { registerConfigurationTools, registerSetupTools, type SetupLayer } from "./tools/configuration";
 import { registerReportTools, type ReportsLayer } from "./tools/reports";
 import { registerClientRecordTools, type ClientRecordLayer } from "./tools/client-record";
-import { registerAcquisitionTools, type AcquisitionLayer } from "./tools/acquisition";
 import { registerAccountTools, type AccountLayer } from "./tools/account";
 import { registerTeamTools, type TeamLayer } from "./tools/team";
 import { registerFileTools, type FilesLayer } from "./tools/files";
 import { registerMailboxTools, type MailboxLayer } from "./tools/mailbox";
-import { registerCopilotTools, type CopilotLayer } from "./tools/copilot";
 import { registerRecordExtraTools, type RecordExtrasLayer } from "./tools/record-extras";
 import { STAGE_KEY } from "@/modules/leads/stage-roles";
 import { jsonContent } from "./tool-kit";
 
-export { jsonContent };
 import { registerLeadReads, registerLeadWrites } from "./tools/leads";
 import { registerPartnerLeadReads } from "./tools/partner-leads";
 import { registerPartnerReads } from "./tools/partners";
@@ -67,34 +66,12 @@ import { registerTemplateWrites } from "./tools/templates";
 import { registerMyWeekTools } from "./tools/my-week";
 import { registerAdminWrites } from "./tools/admin";
 
-export { UNTRUSTED_CONTENT_NOTE } from "./untrusted";
-
-// Enum values mirrored locally (type-only imports above are erased) so this
-// module never drags the DB-touching service graph in at import — its unit test
-// stays connection-free. `satisfies` keeps them in sync with the source of truth
-// at compile time: rename a stage/reason and this stops compiling.
-const LEAD_WORKING_STAGE_VALUES = [
-  STAGE_KEY.start,
-  STAGE_KEY.attempted,
-  STAGE_KEY.reached,
-  STAGE_KEY.meeting_booked,
-  STAGE_KEY.meeting_held,
-] as const satisfies readonly LeadWorkingStage[];
-
 /**
- * The read-only slice of the CRM the MCP server exposes. It is INJECTED (rather
- * than importing the services directly) so the server wiring is unit-testable
- * without a database — `index.ts` binds the real `db`-backed services, the test
- * binds fakes. Keep this a thin mapping over existing `src/modules/**` services:
- * no business logic lives in the MCP layer. Outputs are `unknown` because every
- * tool just serializes them to JSON.
- *
- * MCP-first convention: every new read service function gets a matching read
- * tool here (see CLAUDE.md).
+ * The read-only slice the MCP server exposes. INJECTED, so the wiring is testable without a database. A
+ * thin mapping over `src/modules/**`: no business logic here. Every new read service function gets a
+ * matching read tool.
  */
-/** A Partner as the MCP surface exposes it: the internal on-disk agreement name
- * (`agreementStoredName`) is dropped in favour of a `hasAgreementFile` flag —
- * downloading the file is via the app's authed route, not MCP. */
+/** The internal on-disk agreement name is dropped in favour of a `hasAgreementFile` flag. */
 export type PartnerMcpView = Omit<PartnerRow, "partner"> & {
   partner: Omit<PartnerRow["partner"], "agreementStoredName"> & {
     hasAgreementFile: boolean;
@@ -110,28 +87,14 @@ export interface CrmReadLayer {
     Array<Milestone & { voided: boolean }>
   >;
   listLeadMeetings(input: { leadId: string }): Promise<{ meetings: LeadMeeting[]; rebookOverdue: boolean; nextSteps: readonly string[] }>;
-  automaticStageMoves(input: {
-    days?: number;
-    reversedOnly?: boolean;
-    limit?: number;
-  }): Promise<AutomaticMove[]>;
+  listRecordMeetings(input: { dealId?: string; companyId?: string }): Promise<{ meetings: RecordMeeting[] }>;
   listDocumentViews(input: { days?: number; dealId?: string; limit?: number; offset?: number }): Promise<DocumentView[]>;
-  documentViewOutcomes(input: { days?: number }): Promise<ViewOutcomes>;
   listStageProposals(input: {
     dealId?: string;
     status?: "open" | "confirmed" | "dismissed" | "overtaken";
     limit?: number;
     offset?: number;
   }): Promise<StageProposalRow[]>;
-  /** `from`/`to` (business dates, `to` inclusive) win over `days`. */
-  signatureToKickoff(input: { days?: number; from?: string; to?: string }): Promise<SignatureToKickoff>;
-  /** As Reports → Sales cycle reads it, without the company logos. */
-  salesCycleTimes(input: { periodDays?: number; from?: string; to?: string }): Promise<
-    Omit<SalesCycleTimes, "closed" | "open"> & {
-      closed: Array<Omit<SalesCycleTimes["closed"][number], "companyLogo">>;
-      open: Array<Omit<SalesCycleTimes["open"][number], "companyLogo">>;
-    }
-  >;
   listPartnerLeads(
     filters: Omit<ListPartnerLeadsFilters, "custom"> & { fields?: Record<string, string> },
   ): Promise<{ rows: PartnerLeadRow[]; total: number; counts?: PartnerLeadCounts }>;
@@ -171,7 +134,7 @@ export interface CrmReadLayer {
     limit?: number;
     offset?: number;
   }): Promise<unknown>;
-  /** One task with its record, where it came from and its history; null when there is none. */
+  /** Null when there is none. */
   getTask(taskId: string): Promise<unknown>;
   findContactByPhone(phone: string): Promise<unknown>;
   prospectSearch(input: {
@@ -182,25 +145,15 @@ export interface CrmReadLayer {
     industries?: string[];
     companySizes?: { min: number; max: number }[];
     companyDomains?: string[];
+    companyLocations?: string[];
+    maxPerCompany?: number;
+    onlyWithMobile?: boolean;
+    onlyWithWorkEmail?: boolean;
     page?: number;
   }): Promise<unknown>;
   lookupByLinkedin(url: string): Promise<unknown>;
   lushaCreditUsage(): Promise<unknown>;
-  /** One page of the board's deals and how many match in all; with `includeDiscovery`, the board's discovery leads beside them. */
   listDeals(filters: Omit<BoardFilters, "custom"> & { includeDiscovery?: boolean } & DateRangeInput & CustomFieldsFilter): Promise<{ rows: unknown[]; total: number; discoveryLeads?: unknown[] }>;
-  /** Closed-lost deals, newest win-back first (the win-back hub's list). */
-  listLostDeals(filters: {
-    query?: string;
-    ownerId?: string;
-    reason?: string;
-    pipelineSlug?: string;
-    withinDays?: number;
-    dueNow?: boolean;
-    winback?: "due" | "planned" | "none";
-    lostMonth?: string;
-    limit?: number;
-    offset?: number;
-  }): Promise<unknown>;
   getDeal(id: string): Promise<unknown>;
   getCall(callId: string): Promise<unknown>;
   getCompany(id: string): Promise<unknown>;
@@ -210,28 +163,9 @@ export interface CrmReadLayer {
     limit?: number,
     before?: string,
   ): Promise<unknown>;
-  /** One timeline entry in full, body uncut (get_activity). */
   getActivity(id: string): Promise<unknown>;
-  /** The record another suite app's meeting or response became: `{ found, kind, id, path }` (find_record_from_source). */
+  /** The record another suite app's meeting or response became: `{ found, kind, id, path }`. */
   findRecordFromSource(source: "arctic_meeting" | "pampas_response", id: string): Promise<unknown>;
-  /** `range` (business dates, `to` inclusive) wins over `periodDays` where given. */
-  leadsFunnel(periodDays?: number, range?: { from?: string; to?: string }): Promise<unknown>;
-  leadDecisions(periodDays?: number, range?: { from?: string; to?: string }): Promise<unknown>;
-  /** No slug means the instance's default pipeline (the `default_pipeline` setting). */
-  funnelForPipeline(pipelineSlug: string | undefined, periodDays?: number): Promise<unknown>;
-  /** `by` omitted is the channel split, unchanged — a daily reader depends on it. */
-  sourceBreakdown(periodDays?: number, by?: "channel" | "leadSource", range?: { from?: string; to?: string }): Promise<unknown>;
-  leadsTrend(weeks?: number): Promise<unknown>;
-  responsiveness(periodDays?: number, range?: { from?: string; to?: string }): Promise<unknown>;
-  callActivity(opts: {
-    periodDays?: number;
-    from?: string;
-    to?: string;
-    ownerId?: string;
-    outcome?: string;
-    direction?: string;
-    campaign?: string;
-  }): Promise<unknown>;
   listMeetings(opts: {
     periodDays?: number;
     from?: string;
@@ -253,9 +187,6 @@ export interface CrmReadLayer {
     limit?: number;
     offset?: number;
   }): Promise<unknown>;
-  /** Acquisition campaigns, newest first — the ids archive/delete_campaign take. */
-  listCampaigns(): Promise<unknown>;
-  /** Everyone with a Fennec account: id, name, email, role, disabled — nothing else. */
   listUsers(): Promise<unknown>;
   listCompanies(filters: {
     query?: string;
@@ -290,8 +221,6 @@ export interface CrmReadLayer {
   listQuotes(input: { dealId: string; limit?: number; offset?: number }): Promise<unknown>;
   getQuote(input: { quoteId: string }): Promise<unknown>;
   listTemplates(opts: { brandId?: string; activeOnly?: boolean }): Promise<unknown>;
-  /** The Sequences page's cards: each sequence and its steps in order (PROC-15). */
-  listSequences(): Promise<unknown>;
   listSettings(): Promise<Array<{ key: string }>>;
   describeInstance(): Promise<unknown>;
   listTargets(filters: {
@@ -302,41 +231,13 @@ export interface CrmReadLayer {
   }): Promise<unknown>;
   pipelineByStage(pipelineSlug: string | undefined): Promise<unknown>;
   listPipelines(): Promise<unknown>;
-  revenueKpis(opts: { periodDays?: number }): Promise<unknown>;
-  topOfFunnel(opts: {
-    periodDays?: number;
-    /** Business dates, YYYY-MM-DD, `to` inclusive; they win over `periodDays`. */
-    from?: string;
-    to?: string;
-    ownerId?: string;
-    source?: string;
-    vertical?: string;
-    leadSource?: string;
-  }): Promise<unknown>;
   forecastByMonth(opts: { monthsBack?: number; monthsForward?: number }): Promise<unknown>;
   /** No periodStart means the period that contains today, on the business calendar. */
   targetProgress(opts: { period: "month" | "quarter" | "year"; periodStart?: string }): Promise<unknown>;
-  getDealPrediction(dealId: string): Promise<unknown>;
-  listDealPredictions(opts: { dealId: string; limit?: number }): Promise<unknown>;
   getDealSignals(dealId: string): Promise<unknown>;
-  forecastError(opts: { fromMonth?: string; toMonth?: string }): Promise<unknown>;
-  teamNarrative(): Promise<unknown>;
-  pipelineForecastComparison(pipelineSlug: string | undefined): Promise<unknown>;
-  predictedCloseVariance(opts: { minDays?: number; limit?: number }): Promise<unknown>;
-  predictionAccuracy(opts: { periodDays?: number }): Promise<unknown>;
-  riskiestDeals(opts: { limit?: number }): Promise<unknown>;
 }
 
-/** A sequence as create_sequence and update_sequence take it: `steps`, when sent, replaces the list. */
-export interface SequenceToolInput {
-  name: string;
-  description?: string | null;
-  isActive?: boolean;
-  steps?: Array<{ templateSlug: string; delayBusinessDays: number }>;
-}
-
-/** Rule shape accepted by the automation MCP tools; the runtime binding
- *  re-validates it with the service's `ruleInputSchema` before writing. */
+/** The runtime binding re-validates it with the service's `ruleInputSchema`. */
 export interface RuleToolInput {
   name: string;
   brandId?: string | null;
@@ -346,16 +247,7 @@ export interface RuleToolInput {
   enabled?: boolean;
 }
 
-/**
- * The write slice the MCP server exposes. Like the read layer it is INJECTED: the
- * real binding (`runtime.ts`'s `buildWriteLayer(userId)`) wraps each call in a DB
- * transaction and attributes it to a user, so every agent write lands in the audit
- * log + timeline; the test binds fakes. Over HTTP the layer is built per request
- * with the authenticated key's owner, so writes are attributed to the real caller.
- * Still a thin mapping over `src/modules/**` services — no business logic here.
- */
 export interface CrmWriteLayer {
-  /** Whether the key's owner sees the team's numbers (`seesTeam`, read per call): `NUMBER_SCOPE` asks it. */
   callerSeesTeam?(): Promise<boolean>;
   createLead(input: {
     name: string;
@@ -468,7 +360,6 @@ export interface CrmWriteLayer {
   }): Promise<{ payoutId: string }>;
   setReferralRevenueStart(input: { dealId: string; date: string | null }): Promise<{ ok: true }>;
   assignLeads(input: { leadIds: string[]; ownerId: string | null }): Promise<{ assigned: number; refused: number; reasons: string[] }>;
-  advanceLeadsStatus(input: { leadIds: string[]; to: LeadWorkingStage }): Promise<{ moved: number; refused: number; reasons: string[] }>;
   advanceLeadStatus(input: {
     leadId: string;
     to: LeadWorkingStage;
@@ -549,6 +440,7 @@ export interface CrmWriteLayer {
     location?: string;
     notes?: string;
     doNotCall?: boolean;
+    allowSwitchboard?: true;
     customFields?: Record<string, unknown>;
   }): Promise<{ ok: true }>;
   enrichContact(input: {
@@ -557,7 +449,7 @@ export interface CrmWriteLayer {
     | { ok: true; filled: string[]; creditsCharged: number; doNotCall: boolean; sources?: unknown }
     | { ok: false; reason: string; detail?: string }
   >;
-  importProspects(input: { requestId: string; contactIds: string[]; customFields?: Record<string, unknown>; onlyIfReady?: boolean }): Promise<
+  importProspects(input: { contactIds: string[]; customFields?: Record<string, unknown>; onlyIfReady?: boolean }): Promise<
     | {
         ok: true;
         created: { contactId: string; leadId: string; name: string }[];
@@ -570,7 +462,7 @@ export interface CrmWriteLayer {
       }
     | { ok: false; reason: string; detail?: string }
   >;
-  /** Reveal one named person from Lusha without writing; with importIfReady, create the lead only when it is ready. */
+  /** Reveals without writing; with importIfReady, creates the lead only when it is ready. */
   lushaPersonLookup(input: {
     name?: string;
     firstName?: string;
@@ -640,16 +532,19 @@ export interface CrmWriteLayer {
   enrichCompany(input: {
     companyId: string;
   }): Promise<{ ok: true; filled: string[]; creditsCharged: number } | { ok: false; reason: string; detail?: string }>;
-  refreshCompanyBrandKit(input: {
-    companyId: string;
-    includeContactPhotos?: boolean;
-  }): Promise<{ ok: true; kit: unknown } | { ok: false; reason: string; detail?: string }>;
-  refreshContactPhoto(input: { contactId: string }): Promise<{ queued: boolean; sources: string[] }>;
-  /** Admin only: coverage, and with run the whole logo and photo backfill queued. */
-  backfillLogosAndPhotos(input: { run?: boolean }): Promise<unknown>;
-  /** Admin only: link the calls stored with nobody to whoever owns the number; with run, write it. */
-  relinkCalls(input: { run?: boolean }): Promise<unknown>;
-  bulkEnrichContacts(input: { contactIds: string[] }): Promise<{ queued: number; duplicates: number; capped: boolean }>;
+  /** As the caller may see them in Culpeo. */
+  getSupportConversations(input: { contactId?: string; companyId?: string }): Promise<unknown>;
+  /** Read only, and here because the other app answers for the person asking. */
+  getContactMarketing(input: { contactId: string }): Promise<unknown>;
+  /** For a deal or a company: exactly one of the two ids. */
+  getRecordMarketing(input: { dealId?: string; companyId?: string }): Promise<unknown>;
+  stopRecordOutreach(input: { dealId?: string; companyId?: string }): Promise<unknown>;
+  addContactToSequence(input: { contactId: string; sequenceId: string; reason?: string; requestId?: string }): Promise<unknown>;
+  stopContactOutreach(input: { contactId: string }): Promise<unknown>;
+  /** Read only, and here because Library answers for the person asking. */
+  getClientShelf(input: { companyId?: string; dealId?: string }): Promise<unknown>;
+  /** Read only, and here because the other app answers for the person asking. */
+  getCompanyWork(input: { companyId: string; dealId?: string }): Promise<unknown>;
   createDeal(input: {
     title: string;
     pipelineId: string;
@@ -670,8 +565,6 @@ export interface CrmWriteLayer {
     earlierMoveWasMistake?: boolean;
     agreedStartAt?: string;
   }): Promise<{ ok: boolean; error?: string }>;
-  assignDeals(input: { dealIds: string[]; ownerId: string | null }): Promise<{ assigned: number; refused: number; reasons: string[] }>;
-  moveDealsStage(input: { dealIds: string[]; toStageId: string; lostReason?: string }): Promise<{ moved: number; refused: number; reasons: string[] }>;
   addNote(input: {
     contactId?: string;
     dealId?: string;
@@ -720,7 +613,7 @@ export interface CrmWriteLayer {
     field?: "phone" | "directPhone" | "hqPhone";
     number?: string;
   }): Promise<{ ok: boolean; reason?: string; detail?: string; dialled?: { field: string; number: string } }>;
-  /** Find-or-create by normalized name, as the Companies page's New button does. */
+  /** Find-or-create by normalized name. */
   createCompany(input: {
     name: string;
     website?: string;
@@ -745,6 +638,8 @@ export interface CrmWriteLayer {
     location?: string;
     accountOwnerId?: string;
     customFields?: Record<string, unknown>;
+    addOtherNames?: string[];
+    removeOtherNames?: string[];
   }): Promise<{ ok: true }>;
   updateLead(input: {
     id: string;
@@ -770,6 +665,7 @@ export interface CrmWriteLayer {
     location?: string | null;
     companyId?: string | null;
     agreedStartAt?: string | null;
+    renewsOn?: string | null;
     customFields?: Record<string, unknown>;
   }): Promise<{ ok: true }>;
   addDealContact(input: {
@@ -870,6 +766,8 @@ export interface CrmWriteLayer {
     quoteId: string;
     bundleId: string;
   }): Promise<{ added: number; unpriced: number }>;
+  sendQuote(input: { quoteId: string; contactId: string; message?: string; toSign?: boolean }): Promise<unknown>;
+  sendFollowUp(input: { meetingId: string; contactId: string; dealId?: string; subject?: string; message: string; again?: boolean }): Promise<unknown>;
   updateQuote(input: {
     quoteId: string;
     name?: string;
@@ -895,7 +793,6 @@ export interface CrmWriteLayer {
   updateActivity(input: { activityId: string; body: string }): Promise<{ ok: boolean }>;
   deleteActivity(input: { activityId: string }): Promise<{ ok: boolean }>;
   deleteMeeting(input: { meetingId: string }): Promise<{ activities: number }>;
-  recomputeDealPrediction(input: { dealId: string }): Promise<{ enqueued: boolean; reason?: "insights_off" }>;
   createTemplate(input: {
     brandId: string;
     name: string;
@@ -913,12 +810,14 @@ export interface CrmWriteLayer {
   }): Promise<{ ok: boolean }>;
   deleteTemplate(input: { id: string }): Promise<{ ok: boolean }>;
   myWeek(): Promise<MyWeek>;
+  /** The caller's own. */
+  getBookingLink(input: BookingRecord): Promise<BookingOffer | null>;
   salesOverview(input: { ownerId?: string; periodDays?: number; from?: string; to?: string; mode?: CountMode; drill?:OverviewDrill; pipeline?:string; stage?:string; part?:StagePart; leadSource?:string; region?:string; limit?:number; offset?:number }): Promise<unknown>;
-  /** Outreach across calls, emails and LinkedIn in a period (`outboundCalls` + `outreachActivity`); members get their own only. */
+  /** Members get their own only. */
   outreachActivity(input: { ownerId?: string; periodDays?: number; from?: string; to?: string }): Promise<unknown>;
-  /** Calling targets against today's and this week's outreach calls; members get their own only. */
+  /** Members get their own only. */
   callTargetProgress(input: { ownerId?: string }): Promise<unknown>;
-  /** Reports' views of a period (comparison, pipeline_flow, lead_flow, call_rhythm); members get their own only. */
+  /** Members get their own only. */
   periodReport(input: { view: PeriodView; ownerId?: string; periodDays?: number; from?: string; to?: string }): Promise<unknown>;
   listActivity(input: {
     scope?: "mine" | "team";
@@ -930,15 +829,22 @@ export interface CrmWriteLayer {
     limit?: number;
     offset?: number;
   }): Promise<unknown>;
-  /** The caller's own MCP keys: id, label, prefix, dates. Never a hash or a secret. */
+  /** The caller's own. Never a hash or a secret. */
   listMyMcpKeys(): Promise<unknown>;
-  listPendingInvites(): Promise<unknown>;
-  listJobs(input: { status?: string; limit?: number; offset?: number }): Promise<unknown>;
-  describePaperTemplate(input: { templateId: string }): Promise<unknown>;
-  previewPaperSubject(input: { dealId: string; kind: string }): Promise<unknown>;
-  pushReach(): Promise<unknown>;
-  listSyncedEmails(input: { check?: boolean }): Promise<unknown>;
+  revokeMcpKey(input: { keyId: string }): Promise<{ ok: boolean }>;
+  fillContactPhotos(): Promise<unknown>;
   listTeamRoles(): Promise<unknown>;
+  listJobs(input: { status?: string; limit?: number; offset?: number }): Promise<unknown>;
+  retryJob(input: { id: string }): Promise<{ ok: true; eventId: string | null }>;
+  /** Admin only: coverage, and with run the whole backfill queued. */
+  backfillLogosAndPhotos(input: { run?: boolean }): Promise<unknown>;
+  bulkEnrichContacts(input: { contactIds: string[] }): Promise<{ queued: number; duplicates: number; capped: boolean }>;
+  refreshCompanyBrandKit(input: {
+    companyId: string;
+    includeContactPhotos?: boolean;
+  }): Promise<{ ok: true; kit: unknown } | { ok: false; reason: string; detail?: string }>;
+  listPendingInvites(): Promise<unknown>;
+  describePaperTemplate(input: { templateId: string }): Promise<unknown>;
   listBrands(): Promise<unknown>;
   updateBrand(input: {
     brandId: string;
@@ -953,13 +859,9 @@ export interface CrmWriteLayer {
   listPartnerPortalAccounts(input: { partnerId: string }): Promise<unknown>;
   setUserDisabled(input: { userId: string; disabled: boolean }): Promise<{ ok: boolean; error?: string }>;
   revokeInvite(input: { inviteId: string }): Promise<{ ok: true }>;
-  revokeMcpKey(input: { keyId: string }): Promise<{ ok: boolean }>;
   archiveContact(input: { contactId: string }): Promise<{ ok: true }>;
   unarchiveContact(input: { contactId: string }): Promise<{ ok: true }>;
-  /** The key owner's own alerts; `newLeads` omitted reads them. */
   setMyAlerts(input: { newLeads?: boolean }): Promise<{ newLeads: boolean; team: boolean }>;
-  archiveCampaign(input: { campaignId: string }): Promise<{ ok: true }>;
-  deleteCampaign(input: { campaignId: string }): Promise<unknown>;
   disqualifyPartnerLead(input: { partnerLeadId: string; reason?: string }): Promise<{ ok: true }>;
   updatePartnerLead(input: {
     partnerLeadId: string;
@@ -974,9 +876,6 @@ export interface CrmWriteLayer {
   setPortalAccountDisabled(input: { partnerUserId: string; disabled: boolean }): Promise<{ ok: true }>;
   disconnectGoogle(): Promise<{ ok: true }>;
   disconnectMicrosoft(): Promise<{ ok: true }>;
-  fillContactPhotos(): Promise<unknown>;
-  getJob(input: { id: string }): Promise<unknown>;
-  retryJob(input: { id: string }): Promise<{ ok: true; eventId: string | null }>;
   setPulseHandoffStage(input: {
     pipelineId: string;
     stageId: string | null;
@@ -1000,9 +899,6 @@ export interface CrmWriteLayer {
   createPipeline(input: { name: string; brandId?: string }): Promise<{ pipelineId: string; slug: string }>;
   duplicatePipeline(input: { pipelineId: string; name: string }): Promise<{ pipelineId: string; slug: string }>;
   archivePipeline(input: { pipelineId: string }): Promise<{ ok: true }>;
-  setCampaignSignalPacks(input: { campaignId: string; signalPacks?: unknown[]; acceptAs?: "lead" | "deal" }): Promise<{ signalPacks: unknown[]; acceptAs: "lead" | "deal" }>;
-  createSequence(input: SequenceToolInput & { brandId: string }): Promise<{ sequenceId: string; slug: string }>;
-  updateSequence(input: Partial<SequenceToolInput> & { id: string }): Promise<{ ok: true }>;
   listAutomations(): Promise<unknown>;
   createAutomation(input: RuleToolInput): Promise<{ ruleId: string }>;
   updateAutomation(input: { id: string } & RuleToolInput): Promise<{ ok: boolean }>;
@@ -1021,8 +917,6 @@ export interface CrmWriteLayer {
   }): Promise<{ id: string }>;
   voidMilestone(input: { milestoneId: string; reason: string }): Promise<{ ok: true; voided: string[] }>;
   setSetting(input: { key: string; value: string | number | boolean }): Promise<{ ok: true }>;
-  addCompanyAlias(input: { alias: string; companyId: string }): Promise<{ id: string | null; created: boolean }>;
-  removeCompanyAlias(input: { alias: string; companyId: string }): Promise<{ ok: true }>;
   setTarget(input: {
     ownerId?: string | null;
     period: "day" | "week" | "month" | "quarter" | "year";
@@ -1033,42 +927,38 @@ export interface CrmWriteLayer {
     targetValue?: number;
   }): Promise<{ targetId: string; created: boolean }>;
   setCallTarget(input: { ownerId?: string | null; period: "day" | "week"; calls: number }): Promise<{ targetId: string; created: boolean }>;
-  // --- Configuration areas, one optional sub-layer each (src/mcp/tools/*.ts),
-  //     so a fake without one still compiles and simply registers none. ---
+  // Configuration areas, one optional sub-layer each (src/mcp/tools/*.ts), so a fake without one still
+  // compiles and registers none.
+  /** Not a tool: `query/run` beside `tools/call`. */
+  queries?: QueryEngine<{ userId: string }>;
   dataModel?: DataModelLayer;
   reports?: ReportsLayer;
   dashboards?: DashboardsLayer;
   outbound?: OutboundAgentsLayer;
   picklists?: PicklistsLayer;
-  /** The CSV imports, one tool a screen (FNC-529); the catalogue's an admin's. */
+  /** The catalogue's import is an admin's. */
   imports?: ImportsLayer;
-  /** Who is told what (the configuration plan's Day 4 PR 4). */
   notificationRules?: NotificationRulesLayer;
-  /** A setup as one file (Day 5): export and apply, an admin's. */
+  /** An admin's. */
   setup?: SetupLayer;
   leadStages?: LeadStagesLayer;
   milestoneSteps?: MilestoneStepsLayer;
   paperKinds?: PaperKindsLayer;
   savedViews?: SavedViewsLayer;
   customFields?: CustomFieldsLayer;
-  /** Documents and decisions on a client's record (the documents module). */
   clientRecord?: ClientRecordLayer;
-  /** The screens that had no tool until the parity map: `bindings/surfaces.ts`. */
-  acquisition?: AcquisitionLayer;
   people?: TeamLayer;
   account?: AccountLayer;
   files?: FilesLayer;
   mailbox?: MailboxLayer;
-  copilot?: CopilotLayer;
   recordExtras?: RecordExtrasLayer;
 }
 
 const SERVER_INFO = { name: "fennec", version: "0.1.0" } as const;
 
 /**
- * What a client puts in front of its model before any tool is called — the
- * conventions every tool shares, said once here rather than in 180 descriptions.
- * Nothing instance-specific: `describe_instance` and `list_settings` answer that.
+ * The conventions every tool shares, said once here rather than in every description. Nothing
+ * instance-specific: `describe_instance` and `list_settings` answer that.
  */
 export const SERVER_INSTRUCTIONS = [
   "Fennec is a sales CRM: leads (the inbound bucket), contacts, companies, opportunities (deals) in pipelines, tasks, quotes, partners and reports. An instance may call its leads, opportunities or partners something else (list_settings lead_noun, opportunity_noun, partner_noun): use its words with people; tool names, ids and parameters keep \"lead\", \"deal\" and \"partner\".",
@@ -1084,9 +974,8 @@ export const SERVER_INSTRUCTIONS = [
 ].join("\n");
 
 /**
- * A short, snake_case error code if the thrown value carries one (`err.code`),
- * else undefined. Used to give the model a stable hint without leaking the raw
- * message (which can carry SQL, ids, or internal paths).
+ * `err.code`, else undefined: a stable hint without the raw message, which can carry SQL, ids or internal
+ * paths.
  */
 function errorCode(err: unknown): string | undefined {
   if (err && typeof err === "object" && "code" in err) {
@@ -1097,11 +986,9 @@ function errorCode(err: unknown): string | undefined {
 }
 
 /**
- * The tool-error result handed back to the MCP client. The full error still
- * goes to stderr (see the dispatch wrapper). A refusal from the allow-list in
- * `./errors` reaches the model in its own words; anything else — a driver
- * error, a bug — is scrubbed to the tool name and an optional snake_case
- * `.code`, never `Error.message`.
+ * The full error still goes to stderr. A refusal from the allow-list in `./errors` reaches the model in
+ * its own words; anything else is scrubbed to the tool name and an optional snake_case `.code`, never
+ * `Error.message`.
  */
 function toolErrorResult(tool: string, err: unknown, opts: { allowDuplicate: boolean }) {
   const allowed = publicErrorText(tool, err, opts);
@@ -1112,13 +999,8 @@ function toolErrorResult(tool: string, err: unknown, opts: { allowDuplicate: boo
 }
 
 /**
- * Wraps one tool dispatch to enforce admin's directive state and record an
- * outbox event, before/after the handler runs. Returns a truncated MCP result
- * whenever the directive check refuses.
- *
- * Passing `audit` in ties the whole audit rail to the per-request context —
- * `keyRef`/`identityRef` come from the authenticated caller. The unit tests
- * that call `buildServer` with no audit still get plain tool dispatch.
+ * Enforces admin's directive state before the handler and records an outbox event after.
+ * `keyRef`/`identityRef` come from the authenticated caller. Without it, plain tool dispatch.
  */
 export interface AuditContext {
   before(tool: string): Promise<{ refuse: false } | { refuse: true; refusalCode: string }>;
@@ -1130,32 +1012,13 @@ export interface AuditContext {
   ): Promise<void>;
   fail(tool: string, args: unknown, error: unknown, startedAt: Date): Promise<void>;
   refuse(tool: string, args: unknown, refusalCode: string, startedAt: Date): Promise<void>;
+  record(event: Pick<McpCallEvent, "tool" | "status" | "errorCode" | "bytesIn" | "bytesOut"> & { startedAt: Date; finishedAt: Date }): Promise<void>;
 }
 
 /**
- * The tools that belong to an optional module, so a key connecting to an
- * instance with that module switched off is not offered a surface the UI does
- * not have and the routes refuse.
- *
- * A name table rather than an `if` around each block, deliberately. The
- * admin-only gate at the end of `registerWriteTools` is an early `return`, and
- * it works because those thirty-odd registrations happen to be contiguous — a
- * module's are not. They are scattered through the reads in `buildServer` and
- * the writes in `registerWriteTools`, so gating them structurally would mean
- * moving code through a three-thousand-line file for no behavioural gain. The
- * table has the compensating virtue of showing a module's whole MCP surface in
- * one place, and `server.test.ts` asserts each module's exact count so a tool
- * added later without a table entry is a failing test rather than a leak.
- *
- * `insights` is not here on purpose, but not for the reason this comment used
- * to give: nothing under `app/(crm)/reports/` imports the predictions or the
- * insights module, so "they also appear on Reports" was not true. The real
- * reason to keep them is that they are READS of rows already stored, and an
- * agent asking what the last prediction said is not the spend. The spend is
- * making a new one, and that now stops with the module — `predictDeal` and
- * `generateTeamNarrative` return `{ skipped: "module_off" }`, and
- * `recompute_deal_prediction` queues nothing and answers
- * `{ enqueued: false, reason: "insights_off" }`.
+ * The tools of an optional module, not offered while it is off. A name table because a module's
+ * registrations are scattered. No test counts it: a tool added later needs its entry here, or it is served
+ * with the module off.
  */
 const MODULE_TOOLS: Record<string, readonly string[]> = {
   partners: [
@@ -1173,67 +1036,31 @@ const MODULE_TOOLS: Record<string, readonly string[]> = {
     "set_partner_attribution",
     "confirm_partner_percentage",
     "record_partner_payout",
-    // No "partner" in the name, which is how it stayed off this list while the
-    // test asserting every dropped tool contains the word passed.
+    // No "partner" in the name, so it is easy to leave off this list.
     "set_referral_revenue_start",
     "disqualify_partner_lead",
     "update_partner_lead",
-    "advance_partner_lead_status",
     "remove_partner_agreement_file",
     "set_portal_account_disabled",
-    "import_partners",
-    "import_partner_leads",
     "add_lead_as_partner_lead",
     "invite_partner_to_portal",
     "download_partner_agreement",
     "upload_partner_agreement",
   ],
-  // The Sequences page's own read and its Edit mode (PROC-15).
-  sequences: ["list_sequences", "create_sequence", "update_sequence"],
-  // The campaign screens are the module; their lifecycle tools go with them.
-  acquisition: [
-    "list_campaigns",
-    "archive_campaign",
-    "delete_campaign",
-    "set_campaign_signal_packs",
-    "list_campaign_prospects",
-    "get_campaign_prospect",
-    "accept_campaign_prospect",
-    "dismiss_campaign_prospect",
-    "assign_campaign_prospect",
-    "convert_campaign_prospect",
-    "get_campaign",
-    "save_campaign",
-  ],
-  // The copilot panel: its chats, a turn and a proposal's Confirm.
-  copilot: ["list_copilot_threads", "get_copilot_thread", "ask_copilot", "decide_copilot_proposal"],
-  // The win-back hub's own read. Lost deals stay listable without the module:
-  // list_deals with status "lost" returns all of them.
-  winBack: ["list_lost_deals"],
   catalogue: [
     "list_products",
     "list_price_lists",
     "list_priced_products",
     "list_bundles",
+    "save_product",
+    "save_price_list",
+    "save_bundle",
+    "delete_catalogue_item",
     "expand_bundle",
-    "add_bundle_to_quote",
-    "create_product",
-    "update_product",
-    "delete_product",
-    "create_price_list",
-    "update_price_list",
-    "delete_price_list",
     "set_price",
-    "remove_price",
-    "create_bundle",
-    "update_bundle",
-    "delete_bundle",
     "set_bundle_item",
-    "remove_bundle_item",
-    "import_products",
   ],
-  // The client record. get_activity is not here: it reads a timeline
-  // entry, which every instance has.
+  // get_activity is not here: it reads a timeline entry, which every instance has.
   documents: [
     "list_documents",
     "get_document",
@@ -1245,83 +1072,32 @@ const MODULE_TOOLS: Record<string, readonly string[]> = {
     "update_document",
     "record_decision",
     "list_decisions",
-    // Phase 2: client documents into Library's client spaces (an admin's).
+    // An admin's: client documents into Library's client spaces.
     "move_documents_to_library",
   ],
 };
 
 /**
- * Every destructive tool names the argument a caller must echo back as
- * `confirm` before it runs — the suite's MCP confirmation contract. The wrapper
- * in `buildServer` adds `confirm` to the tool's input schema, refuses a missing
- * or mismatched echo before the directive check and before the handler, and
- * throws at registration when a `destructiveHint: true` tool has no row here, so
- * a new destructive tool cannot ship without one.
- *
- * An array argument (merge_companies' `mergeIds`) is echoed as its ids sorted
- * and comma-joined. A tool with no id at all (disconnect_google) declares
- * `literal`: the caller echoes the tool's name.
+ * The argument a caller must echo back as `confirm`. The wrapper in `buildServer` refuses a missing or
+ * mismatched echo before the directive check and the handler, and throws at registration when a
+ * `destructiveHint: true` tool has no row here. An array argument is echoed as its ids sorted and
+ * comma-joined. A tool with no id declares `literal`: the caller echoes the tool's name.
  */
 /**
- * The number tools, and what a member who does not see the team gets from each
- * (records are the team's, the team's NUMBERS are an
- * admin's and a manager's). Checked per call against the key owner's row, as
- * the Overview's person picker is.
+ * What a member who does not see the team gets from each number tool, checked per call against the key
+ * owner's row.
  * - "own": the tool takes a rep, and a member is given their own id.
- * - "team": the figure is the team's only, so a member is refused and pointed
- *   at their own (the Overview's tools, which scope in their bindings: see
- *   NUMBERS_SCOPED_IN_BINDING).
- * `server.test.ts` fails a read tool named like a number that is in none of these lists.
+ * - "team": the figure is the team's only, so a member is refused and pointed at their own.
+ * No test checks this: a new read tool that answers with a number needs its row here.
  */
 export const NUMBER_SCOPE: Record<string, "own" | "team"> = {
-  call_activity: "own",
-  top_of_funnel: "own",
-  revenue_kpis: "team",
   pipeline_by_stage: "team",
   forecast_by_month: "team",
   target_progress: "team",
-  forecast_error: "team",
-  team_narrative: "team",
-  pipeline_forecast_comparison: "team",
-  predicted_close_variance: "team",
-  prediction_accuracy: "team",
-  leads_funnel: "team",
-  lead_decisions: "team",
-  sales_cycle_times: "team",
-  funnel_for_pipeline: "team",
-  source_breakdown: "team",
-  leads_trend: "team",
-  responsiveness: "team",
-  document_view_outcomes: "team",
-  signature_to_kickoff: "team",
   sales_funnel: "team",
   meeting_stats: "team",
   outreach_to_pipeline: "team",
 };
-
-/** The Overview's own tools: their bindings already give a member their own (`whose` in runtime.ts). */
-export const NUMBERS_SCOPED_IN_BINDING: ReadonlySet<string> = new Set([
-  "sales_overview",
-  "outreach_activity",
-  "call_target_progress",
-  "period_report",
-  "my_week",
-]);
-
-/**
- * Numbers that stay the team's for anyone who can read them, as on the screen:
- * a dashboard (and the report engine behind it) is a view whose numbers are
- * team-wide for whoever may see it (access-model §3), and a list's own counts
- * and totals describe rows every member already sees.
- */
-export const NUMBERS_TEAM_WIDE_AS_ON_SCREEN: ReadonlySet<string> = new Set([
-  "run_report",
-  "get_dashboard",
-  "list_dashboards",
-  "list_dashboard_templates",
-  "count_by_field",
-  "column_totals",
-]);
 
 const TEAM_NUMBERS_REFUSAL =
   "These are the team's figures, for a manager or a member who sees the team (list_users seesTeam). " +
@@ -1335,67 +1111,53 @@ export const CONFIRM: Record<string, ({ arg: string } | { literal: string }) & {
   delete_site: { arg: "siteId" },
   remove_site_contact: { arg: "contactId" },
   remove_quote_line: { arg: "lineId" },
+  delete_catalogue_item: { arg: "id" },
+  disconnect_mailbox: { arg: "provider" },
+  revoke_mcp_key: { arg: "keyId" },
   delete_quote: { arg: "quoteId" },
+  send_quote: { arg: "quoteId" },
+  send_follow_up: { arg: "meetingId" },
   delete_call: { arg: "callId" },
   delete_activity: { arg: "activityId" },
   delete_meeting: { arg: "meetingId" },
   remove_lead_meeting: { arg: "meetingId" },
   delete_template: { arg: "id" },
-  delete_product: { arg: "productId" },
-  delete_price_list: { arg: "priceListId" },
-  remove_price: { arg: "productId" },
-  delete_bundle: { arg: "bundleId" },
-  remove_bundle_item: { arg: "productId" },
   merge_companies: { arg: "mergeIds" },
   void_milestone: { arg: "milestoneId" },
-  remove_company_alias: { arg: "alias" },
   remove_stage: { arg: "stageSlug" },
   archive_stage: { arg: "stageSlug" },
   archive_pipeline: { arg: "pipelineId" },
   delete_automation: { arg: "id" },
   set_user_disabled: { arg: "userId" },
   revoke_invite: { arg: "inviteId" },
-  revoke_mcp_key: { arg: "keyId" },
   archive_contact: { arg: "contactId" },
-  archive_campaign: { arg: "campaignId" },
-  delete_campaign: { arg: "campaignId" },
   disqualify_partner_lead: { arg: "partnerLeadId" },
   remove_partner_agreement_file: { arg: "partnerId" },
   set_portal_account_disabled: { arg: "partnerUserId" },
-  disconnect_google: { literal: "disconnect_google" },
-  disconnect_microsoft: { literal: "disconnect_microsoft" },
   delete_dashboard: { arg: "dashboardId" },
   merge_picklist_option: { arg: "value" },
   delete_view: { arg: "viewId" },
-  clear_my_notifications: { literal: "clear_my_notifications" },
-  apply_update: { literal: "apply_update" },
-  retract_synced_emails: { arg: "ledgerIds" },
-  decide_copilot_proposal: { arg: "messageId" },
-  // A dry run changes nothing, so only dryRun false asks (Day 5).
+  // A dry run changes nothing, so only dryRun false asks.
   apply_configuration: { literal: "apply_configuration", dryRunFree: true },
 };
 
 /**
- * Destructive tools that carry the hint and NOT the confirm gate. Each shipped
- * without `confirm` and was marked destructive later; gating it now would make
- * `confirm` effectively required for every client that cached the old schema,
- * which `packages/shared/src/mcp/contract.ts` rule 2 forbids. The hint alone
- * still tells a client to ask its user first. Never add a NEW tool here — a new
- * destructive tool gets a CONFIRM row.
+ * Destructive tools with the hint and NOT the confirm gate: they shipped without `confirm`, and requiring
+ * it now would break clients that cached the old schema (`packages/shared/src/mcp/contract.ts` rule 2).
+ * Never add a NEW tool here: it gets a CONFIRM row.
  */
 export const CONFIRM_EXEMPT: ReadonlySet<string> = new Set([
   // Emails every signer and locks the draft.
   "send_deal_paper",
   // Deletes the unsent draft in Corsac and draws a new one.
   "set_deal_paper_subject",
-  // Takes a working lead out of the queue for good (requalifying is by hand).
+  // Takes a working lead out of the queue for good.
   "disqualify_lead",
 ]);
 
 /**
- * What `table` lists only under the ids that are not in `on` — nothing when
- * `on` is undefined, which means everything is on. A name listed under several
- * ids stays while any one of them is on.
+ * What `table` lists only under ids that are not in `on`; nothing when `on` is undefined, which means
+ * everything is on. A name listed under several ids stays while any one of them is on.
  */
 function offBy(table: Record<string, readonly string[]>, on: readonly string[] | undefined): string[] {
   if (!on) return [];
@@ -1412,7 +1174,7 @@ function expectedConfirm(row: { arg: string } | { literal: string }, args: Recor
   return Array.isArray(value) ? value.map(String).sort().join(",") : String(value);
 }
 
-/** A list tool's `fields`, the same filter as the list's `cf.<key>` params. */
+/** The same filter as the list's `cf.<key>` params. */
 export type CustomFieldsFilter = { fields?: Record<string, string> };
 
 export function buildServer(
@@ -1420,57 +1182,37 @@ export function buildServer(
   write?: CrmWriteLayer,
   caller?: { userId: string; role: string },
   audit?: AuditContext,
-  /** Optional modules this instance has on. Undefined means "all of them",
-   *  which is what every unit test and every default deployment wants. */
+  /** Undefined means "all of them". */
   enabledModules?: readonly string[],
-  /** Integrations this instance has credentials for. Undefined means "all of
-   *  them", for the same reason. */
   enabledIntegrations?: readonly string[],
-): McpServer {
-  const server = new McpServer(SERVER_INFO, { instructions: SERVER_INSTRUCTIONS });
+): FennecTools {
+  const registry = new ToolRegistry();
+  const server: ToolServer = registry;
 
-  // Names this instance must not register, resolved once. Two reasons a tool is
-  // absent, and they compose: the module it belongs to is switched off, or the
-  // integration it needs has no credentials. Both answer the same question —
-  // an agent's tool list should describe the instance in front of it.
-  //
-  // A tool's text names another tool only where this instance's modules and
-  // integrations register it (the admin-only role gate is separate): an agent
-  // following a pointer to a hidden tool gets "Unknown tool" and is told to
-  // reconnect, which cannot help. Where nothing is hidden every text reads as
-  // it always has.
+  // A tool is absent when its module is off or its integration has no credentials. A tool's text names
+  // another tool only where this instance registers it: an agent following a pointer to a hidden tool gets
+  // "Unknown tool".
   const hidden = new Set<string>([
     ...offBy(MODULE_TOOLS, enabledModules),
     ...offBy(INTEGRATION_TOOLS, enabledIntegrations),
   ]);
-  // The settings follow the same two lists. Settings → Options hides the
-  // partner, paper, document-view, missed-call and calendar sections on an
-  // instance without them, and `list_settings` should not tell an agent to
-  // fill those in either.
   const hiddenSettings = new Set<string>([
     ...offBy(MODULE_SETTINGS, enabledModules),
     ...offBy(INTEGRATION_SETTINGS, enabledIntegrations),
   ]);
 
-  // Wrap every registerTool call once, uniformly, instead of touching every tool
-  // site. The wrapper does two jobs: (1) it ALWAYS scrubs a thrown handler error
-  // — the full error goes to stderr, the model gets a generic, stable string
-  // (tool name + optional snake_case `.code`) unless the error is a refusal on
-  // the allow-list in `./errors`, which it reads in its own words; (2) when an
-  // audit context is present it also runs the directive check first (refuse
-  // before dispatch on a disabled key / identity / tool / a tripped ceiling) and
-  // writes the succeeded / failed / refused outbox row. The unit tests pass fakes
-  // with no audit, so they exercise the scrub path but not the outbox.
+  // Wraps every registerTool call: it ALWAYS scrubs a thrown handler error unless it is on the allow-list in
+  // `./errors`, and with an audit context it runs the directive check first and writes the outcome's outbox
+  // row.
   {
-    const original = server.registerTool.bind(server) as unknown as (
+    const original = registry.registerTool.bind(registry) as unknown as (
       name: string,
       config: unknown,
       handler: (...a: unknown[]) => Promise<unknown>,
     ) => unknown;
     (server as unknown as { registerTool: typeof original }).registerTool = (name, config, handler) => {
-      // A switched-off module's tools are never registered, so they are absent
-      // from `tools/list` rather than present-and-failing. Composed with the
-      // audit/scrub wrapper below rather than replacing it.
+      // A switched-off module's tools are never registered, so they are absent from `tools/list` rather than
+      // present and failing.
       if (hidden.has(name)) return undefined;
       const cfg = config as {
         annotations?: { destructiveHint?: boolean };
@@ -1500,7 +1242,6 @@ export function buildServer(
         : config;
       return original(name, described, async (...handlerArgs: unknown[]) => {
         const startedAt = new Date();
-        // Zod parses the args into an object; the raw args are position-0.
         let args = handlerArgs[0];
         if (confirmRow) {
           const { confirm, ...rest } = (args ?? {}) as Record<string, unknown>;
@@ -1517,7 +1258,7 @@ export function buildServer(
               isError: true,
             };
           }
-          // The handler never sees `confirm` — bindings pass args straight on.
+          // The handler never sees `confirm`: bindings pass args straight on.
           args = rest;
           handlerArgs = [rest, ...handlerArgs.slice(1)];
         }
@@ -1534,9 +1275,7 @@ export function buildServer(
           const refused = await audit.before(name);
           if (refused.refuse) {
             await audit.refuse(name, args, refused.refusalCode, startedAt);
-            // Same shape jsonContent would return, so the client sees a normal
-            // JSON error rather than a JSON-RPC transport error — refuse is a
-            // control-plane event, not a bug.
+            // A normal JSON error rather than a transport error: a refusal is a control-plane event, not a bug.
             return {
               content: [
                 {
@@ -1556,8 +1295,7 @@ export function buildServer(
           return result;
         } catch (err) {
           if (audit) await audit.fail(name, args, err, startedAt);
-          // Log the full error locally; hand the model a scrubbed, stable result
-          // instead of re-throwing (which would surface Error.message verbatim).
+          // Log the full error locally; re-throwing would surface Error.message verbatim.
           console.error(`[mcp] tool ${name} threw:`, err);
           return toolErrorResult(name, err, { allowDuplicate: "allowDuplicate" in (cfg.inputSchema ?? {}) });
         }
@@ -1573,28 +1311,29 @@ export function buildServer(
   registerReportingReads(server, crm);
   registerWorkspaceReads(server, crm, hiddenSettings, hidden);
 
-  // --- Write / actor tools (only when an actor is configured). The caller's
-  // role gates admin-only tools (jobs, automations) inside registerWriteTools. ---
   if (write) registerWriteTools(server, write, caller?.role === "admin", hiddenSettings, hidden);
   if (write?.dataModel) registerDataModelTools(server, write.dataModel);
   if (write?.reports) registerReportTools(server, write.reports);
   if (write?.dashboards) registerDashboardTools(server, write.dashboards);
   if (write?.outbound) registerOutboundTools(server, write.outbound);
-  // The read is every key's; the two writes only an admin's, like Settings → Picklists.
+  // The read is every key's; the two writes only an admin's.
   if (write?.picklists) registerPicklistTools(server, write.picklists, caller?.role === "admin");
-  // Every key's, as the import screens are; import_products an admin's, like Settings → Catalogue.
-  if (write?.imports) registerImportTools(server, write.imports, caller?.role === "admin");
-  // The read is every key's; the write an admin's, like the bell beside each behaviour.
+  // Every key's, as the import screens are; the products type a manager's.
+  if (write?.imports) {
+    const on = (module: string) => !enabledModules || enabledModules.includes(module);
+    registerImportTools(server, write.imports, { isAdmin: caller?.role === "admin", partners: on("partners"), catalogue: on("catalogue"), importLeads: (input) => write.importLeads(input) });
+  }
+  // The read is every key's; the write an admin's.
   if (write?.notificationRules) registerNotificationRuleTools(server, write.notificationRules, caller?.role === "admin");
-  // The read is every key's; the write an admin's, like the stage menu on the Leads strip.
+  // The read is every key's; the write an admin's.
   if (write?.leadStages) registerLeadStageTools(server, write.leadStages, caller?.role === "admin");
   if (write?.milestoneSteps) registerMilestoneStepTools(server, write.milestoneSteps, caller?.role === "admin");
   if (write?.paperKinds) registerPaperKindTools(server, write.paperKinds, caller?.role === "admin");
-  // Every key's: anyone saves and pins their own; the service decides who shares and deletes.
+  // Every key's: the service decides who shares and deletes.
   if (write?.savedViews) registerSavedViewTools(server, write.savedViews);
-  // Both writes an admin's, like Settings → Customize; list_fields is the read.
+  // Both writes an admin's; list_fields is the read.
   if (write?.customFields) registerCustomFieldTools(server, write.customFields, caller?.role === "admin", !hidden.has("update_partner"));
-  // Every key's (Corwin): the reads above in one answer, brands and automations for an admin.
+  // Every key's; brands and automations for an admin.
   registerConfigurationTools(
     server,
     {
@@ -1620,63 +1359,86 @@ export function buildServer(
   if (write?.setup && caller?.role === "admin") registerSetupTools(server, write.setup, jsonContent);
   // Every key's, like the cards; the confidential setting is the service's.
   if (write?.clientRecord) registerClientRecordTools(server, write.clientRecord, { admin: caller?.role === "admin" });
-  if (write?.acquisition) registerAcquisitionTools(server, write.acquisition, caller?.role === "admin");
   if (write?.people) registerTeamTools(server, write.people, caller?.role === "admin");
   if (write?.account) registerAccountTools(server, write.account);
   if (write?.files) registerFileTools(server, write.files);
   if (write?.mailbox) registerMailboxTools(server, write.mailbox);
-  if (write?.copilot) registerCopilotTools(server, write.copilot);
   if (write?.recordExtras) registerRecordExtraTools(server, write.recordExtras);
 
-  answerUnknownTools(server);
-  if (audit) recordCallsRefusedBeforeDispatch(server, audit, caller);
-  return server;
+  const options: McpServerOptions<unknown, McpToolDef> = {
+    serverInfo: { ...SERVER_INFO, title: "Fennec" },
+    instructions: SERVER_INSTRUCTIONS,
+    gone: FENNEC_GONE,
+    ...(write?.queries && caller ? { query: write.queries as QueryEngine<unknown>, ...(audit ? { hooks: queryHooks(audit) } : {}) } : {}),
+  };
+  return {
+    instructions: SERVER_INSTRUCTIONS,
+    listTools: () => registry.tools.map((t) => t.def),
+    async handle(body) {
+      const startedAt = new Date();
+      const response = await handleToolRequest(body, caller ?? null, registry.tools, options);
+      if (audit) await recordCallRefusedBeforeDispatch(audit, caller, body, response, startedAt);
+      return response;
+    },
+  };
 }
 
-/** What the SDK (or `answerUnknownTools`) answers before any tool wrapper runs. */
-export function refusedBeforeDispatch(result: unknown): "invalid_arguments" | "unknown_tool" | null {
-  const r = result as { isError?: boolean; content?: Array<{ text?: unknown }> } | null;
-  const text = r?.isError ? String(r.content?.[0]?.text ?? "") : "";
-  if (/^(MCP error -?\d+: )?Input validation error/.test(text)) return "invalid_arguments";
-  if (text.startsWith("Unknown tool: ")) return "unknown_tool";
-  return null;
+export interface FennecTools {
+  instructions: string;
+  listTools(): McpToolDef[];
+  handle(body: unknown): Promise<ToolResponse>;
 }
 
 /**
- * A call to a tool this key is not offered, or with arguments a tool's input
- * schema refuses, is answered before the per-tool wrapper above runs, so it left
- * no audit row and no log line: a client stuck on them looked exactly like one
- * that never called (Bastian: his tool read all evening and no write ever
- * arrived). Wraps the tools/call handler the way `answerUnknownTools` does, and
- * records those two as failed calls.
+ * The rail for `query.<type>`, which no `registerTool` wrapper sees. A tool passes both here untouched:
+ * its wrapper has asked and records it.
  */
-function recordCallsRefusedBeforeDispatch(server: McpServer, audit: AuditContext, caller?: { userId: string }): void {
-  type Call = (request: { params: { name: string; arguments?: unknown } }, extra: unknown) => Promise<unknown>;
-  const handlers = (server as unknown as { server?: { _requestHandlers?: Map<string, Call> } }).server?._requestHandlers;
-  const call = handlers?.get("tools/call");
-  if (!handlers || !call) return;
-  handlers.set("tools/call", async (request, extra) => {
-    const startedAt = new Date();
-    const result = await call(request, extra);
-    const code = refusedBeforeDispatch(result);
-    if (code) {
-      const name = String(request.params.name).slice(0, 120);
-      console.error(`[mcp] ${caller?.userId ?? "?"} called ${name}, refused before it ran: ${code}`);
-      await audit.fail(name, request.params.arguments, new Error(code), startedAt);
-    }
-    return result;
-  });
+function queryHooks(audit: AuditContext): McpDispatchHooks<unknown> {
+  const isQuery = (tool: string) => tool.startsWith("query.");
+  return {
+    checkRefusal: async ({ tool, query }) => {
+      const refused = isQuery(tool) || query ? await audit.before(tool) : null;
+      return refused?.refuse ? refused.refusalCode : null;
+    },
+    audit: (event) => (isQuery(event.tool) ? audit.record(event) : undefined),
+  };
+}
+
+/** Arguments a tool's schema refuses, or a name this instance lacks. */
+function refusedBeforeDispatch(body: unknown, response: ToolResponse): "invalid_arguments" | "unknown_tool" | null {
+  if (response.error?.code === "unknown_tool") return "unknown_tool";
+  const method = (body as { method?: unknown } | null)?.method;
+  if (method !== "tools/call") return null;
+  const r = response.result as { isError?: boolean; content?: Array<{ text?: unknown }> } | undefined;
+  const text = r?.isError ? String(r.content?.[0]?.text ?? "") : "";
+  return /^(MCP error -?\d+: )?Input validation error/.test(text) ? "invalid_arguments" : null;
 }
 
 /**
- * Register the write tools. Called when a `CrmWriteLayer` is injected (over HTTP,
- * that is per authenticated request, bound to the key owner). Each tool is a thin
- * adapter: validate args with zod, call the injected write function, return its
- * result as JSON. All mutations are attributed + audited to the actor user by the
- * real binding.
+ * These are answered before the per-tool wrapper runs, so without this they leave no trace and a client
+ * stuck on them looks like one that never called. Records them as failed calls.
+ */
+async function recordCallRefusedBeforeDispatch(
+  audit: AuditContext,
+  caller: { userId: string } | undefined,
+  body: unknown,
+  response: ToolResponse,
+  startedAt: Date,
+): Promise<void> {
+  const code = refusedBeforeDispatch(body, response);
+  if (!code) return;
+  const params = ((body as { params?: { name?: unknown; arguments?: unknown } } | null)?.params ?? {}) as { name?: unknown; arguments?: unknown };
+  const name = String(params.name).slice(0, 120);
+  console.error(`[mcp] ${caller?.userId ?? "?"} called ${name}, refused before it ran: ${code}`);
+  await audit.fail(name, params.arguments, new Error(code), startedAt);
+}
+
+/**
+ * Each tool is a thin adapter: validate, call the injected write function, return its result as JSON. The
+ * real binding attributes and audits it.
  */
 function registerWriteTools(
-  server: McpServer,
+  server: ToolServer,
   write: CrmWriteLayer,
   isAdmin: boolean,
   hiddenSettings: ReadonlySet<string>,
@@ -1692,10 +1454,8 @@ function registerWriteTools(
   registerTemplateWrites(server, write);
   registerMyWeekTools(server, write);
   registerActivityFeedTools(server, write);
-  // --- Admin-only surfaces: job queue, automation rules, and the company
-  //     merge. Registered ONLY for an admin key, so a member's key never sees or
-  //     can call them (the binding refuses non-admins too, as defense in
-  //     depth). ---
+  // Registered ONLY for an admin key, so a member's key never sees or can call them (the binding refuses
+  // non-admins too).
   if (!isAdmin) return;
   registerAdminWrites(server, write, hiddenSettings, hidden);
 }

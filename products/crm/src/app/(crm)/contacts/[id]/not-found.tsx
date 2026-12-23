@@ -2,10 +2,8 @@ import { getTranslations } from "next-intl/server";
 import { RecordNotFound } from "@/components/route-states";
 
 /**
- * A dead contact link nearly always has a live successor: contacts are what
- * the duplicate-company merge and `createOrMergeContact` fold into each other,
- * so the row is gone but the person is not. The app-wide 404 said only that the
- * record was gone, which sends a rep off to create the duplicate again.
+ * Contacts are merged into each other, so the row may be gone while the person is not; this says so, or a
+ * rep makes the duplicate again.
  */
 export default async function ContactNotFound() {
   const t = await getTranslations("contacts.notFound");

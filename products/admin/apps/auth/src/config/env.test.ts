@@ -18,7 +18,6 @@ import {
   verifyFeedSignature,
 } from "./env";
 
-/** The gateway's Anthropic credentials, under the multi-vendor accessor. */
 const anthropicGatewayConfig = () => providerCredentials("anthropic");
 
 const VALID = {
@@ -27,14 +26,8 @@ const VALID = {
   HOME_ORG_ID: "org_codefox",
 };
 
-// NODE_ENV is deliberately absent: nothing here varies it (it has a default,
-// and vitest's own "test" value parses fine), and Next's generated
-// next-env.d.ts types `process.env.NODE_ENV` as read-only, so assigning to it
-// fails `tsc --noEmit` after a build has run.
-// The vendor half is derived from the registry, not listed: a hand-kept list
-// is the same drift the "reaches every vendor" test below exists to catch, one
-// level down — a missed entry leaks that vendor's key into every later test in
-// this file, because setEnv only clears what is named here.
+// NODE_ENV is left out: next-env.d.ts types it as read-only, so assigning to it fails `tsc`. The vendor half
+// is derived from the registry: a missed entry would leak that vendor's key into every later test here.
 const KEYS = [
   "DATABASE_URL",
   "APP_SECRET",
@@ -53,8 +46,7 @@ const KEYS = [
   "AUTH_GOOGLE_CLIENT_SECRET",
   ...["RECALL", "FENNEC", "CORSAC", "PAMPAS", "PULSE", "CAPE", "LIBRARY"].flatMap((app) => [`FEED_SECRET_${app}`, `${app}_ORIGIN`]),
   "ARCTIC_ORIGIN",
-  // Every vendor's key, plus the base-URL names — Anthropic's live override
-  // and the six retired ones, so a leftover line cannot leak between tests.
+  // Also the retired base-URL names, so a leftover line cannot leak between tests.
   ...PROVIDER_IDS.map((id) => PROVIDERS[id].apiKeyEnvVar),
   ...["ANTHROPIC", "GROQ", "XAI", "GEMINI", "DEEPSEEK", "MOONSHOT", "OPENROUTER"].map((v) => `${v}_BASE_URL`),
   "LLM_GATEWAY_DISABLED",
@@ -109,8 +101,7 @@ describe("env fails closed", () => {
       message = (e as Error).message;
     }
     expect(message).toContain("Invalid environment configuration:");
-    // One line per problem, so an operator fixes them all in one pass instead
-    // of restarting the container once per variable.
+    // One line per problem, so an operator fixes them all in one pass.
     expect(message).toContain("\n  - DATABASE_URL:");
     expect(message).toContain("\n  - APP_SECRET:");
     expect(message).toContain("\n  - HOME_ORG_ID:");
@@ -122,22 +113,17 @@ describe("env fails closed", () => {
   });
 
   it("treats a blank value as unset (attack: empty-secret bypass)", () => {
-    // `APP_SECRET=` in a .env file is a *present* variable with a zero-length
-    // value. Passing that to an HMAC would derive real-looking keys from an
-    // empty secret, and every token in the system would be forgeable by
-    // anyone who guessed the derivation string. It must fail validation.
+    // `APP_SECRET=` is a present variable of zero length. Deriving keys from it would make every token forgeable.
     setEnv({ ...VALID, APP_SECRET: "" });
     expect(() => env()).toThrow(/APP_SECRET/);
   });
 
-  it("attack: a free-mail owner address or sign-in domain refuses to boot, naming the variable", () => {
-    // owner@gmail.com made gmail.com the home domain, and every Gmail account console staff.
-    setEnv({ ...VALID, BOOTSTRAP_ADMIN_EMAIL: "owner@gmail.com" });
-    expect(() => env()).toThrow(/BOOTSTRAP_ADMIN_EMAIL is on gmail\.com, a free-mail domain/);
+  it("attack: a free-mail sign-in domain refuses to boot, naming the variable; the owner's own address may be one", () => {
     setEnv({ ...VALID, SIGNIN_ALLOWED_DOMAINS: "acme.com,outlook.com" });
     expect(() => env()).toThrow(/SIGNIN_ALLOWED_DOMAINS lists outlook\.com, a free-mail domain/);
-    setEnv({ ...VALID, BOOTSTRAP_ADMIN_EMAIL: "owner@acme.com", SIGNIN_ALLOWED_DOMAINS: "acme.com" });
-    expect(env().BOOTSTRAP_ADMIN_EMAIL).toBe("owner@acme.com");
+    // It lets in that address and nobody beside it (`tests/integration/first-owner.test.ts`).
+    setEnv({ ...VALID, BOOTSTRAP_ADMIN_EMAIL: "owner@gmail.com", SIGNIN_ALLOWED_DOMAINS: "acme.com" });
+    expect(env().BOOTSTRAP_ADMIN_EMAIL).toBe("owner@gmail.com");
   });
 
   it("attack: the demo door's address refuses to boot unless the server says it is a playground", () => {
@@ -157,9 +143,7 @@ describe("env fails closed", () => {
   });
 
   it("rejects a parseable URL with the wrong scheme", () => {
-    // `z.string().url()` alone accepts this: `new URL("auth:auth@localhost/db")`
-    // parses fine with scheme `auth:`. The message promises postgres, so the
-    // check has to actually require it.
+    // `z.string().url()` alone accepts this, with scheme `auth:`.
     setEnv({ ...VALID, DATABASE_URL: "auth:auth@localhost/codefox_auth" });
     expect(() => env()).toThrow(/DATABASE_URL must be a valid postgres:\/\/ URL/);
   });
@@ -170,10 +154,8 @@ describe("env fails closed", () => {
   });
 
   describe("HOME_ORG_ID shape (attack: home-org id injection)", () => {
-    // HOME_ORG_ID decides which org may hold `fennec` — a grant that is total
-    // access to Codefox's own CRM, because Fennec has no tenancy columns. A
-    // value carrying path segments, quotes, wildcards or whitespace must never
-    // reach a comparison or a query, so the shape is checked at the boundary.
+    // HOME_ORG_ID decides which org may hold `fennec`, so path segments, quotes, wildcards or whitespace must
+    // never reach a comparison or a query.
     const rejected = [
       "codefox",
       "org_Codefox",
@@ -192,7 +174,7 @@ describe("env fails closed", () => {
       });
     }
 
-    it("accepts the shape newId()/orgIdFromSlug() actually produce", () => {
+    it("accepts the shapes an organization's id has", () => {
       setEnv({ ...VALID, HOME_ORG_ID: "org_codefox_technologies" });
       expect(env().HOME_ORG_ID).toBe("org_codefox_technologies");
     });
@@ -200,10 +182,8 @@ describe("env fails closed", () => {
 
   describe("emailSignInConfig", () => {
     it("is null unless BOTH the key and the from-address are set", () => {
-      // Half-configured must read as off, not as on-with-a-hole: a present API
-      // key and an absent sender would have the route believe it can mail a
-      // credential and then fail per-request at the provider, which presents to
-      // a locked-out administrator as "the link never arrives".
+      // Half-configured must read as off: a key with no sender would fail at the provider, which looks like "the
+      // link never arrives".
       setEnv({ ...VALID });
       expect(emailSignInConfig()).toBeNull();
       setEnv({ ...VALID, RESEND_API_KEY: "re_test" });
@@ -213,9 +193,8 @@ describe("env fails closed", () => {
     });
 
     it("builds the link origin from APP_ORIGIN, never from a request", () => {
-      // The URL in the mail IS the credential. Deriving it from a Host header
-      // would let anyone who can set one have this console mail a working
-      // sign-in link pointing at a host of their choosing.
+      // The URL in the mail IS the credential. From a Host header, anyone could have this console mail a working
+      // link to a host of their choosing.
       setEnv({
         ...VALID,
         APP_ORIGIN: "https://admin.example.com/",
@@ -270,10 +249,7 @@ describe("env fails closed", () => {
   });
 
   it("parses lazily, so importing this module cannot crash `next build`", async () => {
-    // The module is already imported at the top of this file with a hostile
-    // environment in play for most of the suite; if parsing happened at import
-    // time the file would never have run at all. Re-importing with an empty
-    // environment pins that explicitly.
+    // Parsing at import time would fail with an empty environment.
     setEnv({});
     const mod = await import("./env");
     expect(typeof mod.env).toBe("function");
@@ -297,13 +273,8 @@ describe("the gateway is model-agnostic", () => {
   });
 
   /**
-   * `providers.ts` and this schema are two lists that must not drift: a vendor
-   * whose key vars were never declared here parses to `undefined` no matter what
-   * the operator sets, so it is silently unreachable and every model routed to
-   * it is refused. OpenRouter shipped that way — and it is the one vendor whose
-   * self-reported cost IS the meter, so its absence also left that spend
-   * uncapped. Asserted over the whole registry rather than per vendor, so the
-   * seventh entry cannot repeat it.
+   * A vendor whose key is not declared in this schema parses to `undefined` whatever the operator sets, so it is
+   * silently unreachable. Checked over the whole registry, so a new entry cannot repeat it.
    */
   it("reaches every vendor in the registry when its key is set", () => {
     for (const id of PROVIDER_IDS) {
@@ -353,11 +324,10 @@ describe("the gateway is model-agnostic", () => {
 
 describe("feed secrets — explicit, derived, and both at once (issue #1009)", () => {
   const BOX_KEY = "a".repeat(64);
-  /** Task 2's golden vector: the value a paired Fennec computes from the same box key. */
+  /** The value a paired Fennec computes from the same box key. */
   const DERIVED_FENNEC = "OVc9p-Ugr7HqHrEUrq-Xr9-NJLyaHjVzl8OSFm_lJa0";
   const EXPLICIT = "explicit-fennec-feed-secret-0123456789";
   const PAYLOAD = "1700000000./api/feed/access-changes?app=fennec";
-  /** A box whose suite line lists this console and Fennec. */
   const SUITE = {
     ...VALID,
     CODEFOX_BOX_KEY: BOX_KEY,
@@ -426,7 +396,6 @@ describe("feed secrets — explicit, derived, and both at once (issue #1009)", (
     expect(feedSecretsFor("nonsense")).toEqual([]);
   });
 
-  // Stage 10: Cape's call summaries go through the gateway as app `cape`.
   it("cape holds a feed secret of its own, explicit or derived", () => {
     const CAPE = "explicit-cape-feed-secret-0123456789ab";
     setEnv({ ...VALID, CODEFOX_APEX: "acme.io", FEED_SECRET_CAPE: CAPE });
@@ -436,8 +405,7 @@ describe("feed secrets — explicit, derived, and both at once (issue #1009)", (
     expect(feedSecretFor("cape")).not.toBe(feedSecretFor("fennec"));
   });
 
-  // Library is placed by an apex like every product: a box whose suite lists it and holds a box key pairs it at
-  // library.<apex> (secret, mirror probe, invitation, sign-in client), and LIBRARY_ORIGIN, when named, wins.
+  // LIBRARY_ORIGIN, when named, wins over the apex.
   it("library: an apex places it, and LIBRARY_ORIGIN wins where named", () => {
     const LIBRARY = "explicit-library-feed-secret-0123456789";
     setEnv({ ...VALID, CODEFOX_APEX: "acme.io", CODEFOX_BOX_KEY: BOX_KEY, CODEFOX_SUITE: "management,library", FEED_SECRET_LIBRARY: LIBRARY });
@@ -527,7 +495,7 @@ describe("hosted names — the domain, the zone and one credential, or none", ()
         setEnv({ ...VALID, ...HOSTED, [key]: undefined });
         expect(hostedNamesConfig(), `without ${key}`).toBeNull();
       }
-      // A blank line is unset, not a present empty credential; half a classic pair is no credential.
+      // A blank line is unset; half a classic pair is no credential.
       setEnv({ ...VALID, ...HOSTED, GODADDY_PAT: "" });
       expect(hostedNamesConfig()).toBeNull();
       setEnv({ ...VALID, ...HOSTED, ...CLASSIC, GODADDY_API_SECRET: "" });

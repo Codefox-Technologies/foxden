@@ -7,7 +7,7 @@ import { newId } from "@/lib/ids";
 import type { Viewer } from "@/lib/spaces/access";
 
 /** The longest name an agent takes, as a person's. */
-export const MAX_AGENT_NAME = 80;
+const MAX_AGENT_NAME = 80;
 
 export interface AgentMade {
   agentId: string;

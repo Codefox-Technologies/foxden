@@ -42,9 +42,9 @@ export function optionalEnvKeys(manifest: Manifest): Set<string> {
  * Library's, below) and EMAIL_FROM. An initialOnly bootstrap address (Admin's
  * BOOTSTRAP_ADMIN_EMAIL, Library's SEED_OWNER_EMAIL) is seeded only on fresh
  * installation, including when the operator later removes it; a re-run never
- * moves it, so a typo there is corrected with `foxden config set`.
+ * moves it, so a typo there is corrected with `foxden settings set`.
  * One predicate for both writers: `init` skips these on a re-run and `config`
- * only says "re-run foxden init" about the rows a re-run actually moves.
+ * only says "re-run foxden install" about the rows a re-run actually moves.
  */
 export function seededOnce(row: EnvRow): boolean {
   if (row.kind !== "derived" || row.from !== "adminEmail") return false;
@@ -54,7 +54,7 @@ export function seededOnce(row: EnvRow): boolean {
 /**
  * The env key holding this product's public origin: its `derived` row built from
  * the wizard's domain answer: the product's own host, as `https://<domain>`
- * (APP_ORIGIN, BASE_URL, APP_URL). `foxden mcp` builds each server's URL on it
+ * (APP_ORIGIN, BASE_URL, APP_URL). `foxden assistant` builds each server's URL on it
  * and doctor the Resend callback URL, so the two cannot name different hosts.
  * Null when the manifest has no such row.
  */
@@ -89,13 +89,13 @@ export function retiredWords(fate: RetiredFate): string {
     case "dead":
       return "read by nothing";
     case "hardcoded":
-      return "now a constant in the product";
+      return "now a constant in the app";
     case "inferred":
       return "now worked out from other keys";
     case "derived":
       return "now computed from CODEFOX_APEX or another secret";
     case "moved-db":
-      return "now a setting in the product's database";
+      return "now a setting in the app's database";
     default:
       return `renamed to ${renamedTargets(fate).join(" and ")}`;
   }

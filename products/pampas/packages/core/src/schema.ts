@@ -28,6 +28,8 @@ export const ValidationSchema = z.object({
   minSelections: z.number().int().min(0).optional(), maxSelections: z.number().int().min(1).optional(),
   accept: z.array(z.string()).optional(), maxFiles: z.number().int().min(1).max(20).optional(), maxFileBytes: z.number().int().min(1).optional(),
   maxImageDimension: z.number().int().min(256).max(8192).optional(),
+  // yes_no: only a Yes passes, for an agreement a No must not submit past (the answer is still required to be given).
+  mustBeYes: z.boolean().optional(),
   message: copy.optional(),
 }).strict();
 

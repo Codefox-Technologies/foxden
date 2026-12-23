@@ -10,10 +10,10 @@
 # stack RUNNING, so `docker compose logs -f app`, `docker compose stop worker`
 # and `docker compose down` all work afterwards from this directory.
 #
-# The worker stays its own service on purpose. Folding it into the app process
-# would put a batch PDF seal's memory next to the interactive signing ceremony,
-# and would remove `docker compose stop worker` — the first step of the
-# seal-key compromise procedure.
+# This local stack runs the worker as its own service (compose.yaml), so
+# `docker compose stop worker` stops sealing and mail while the app keeps
+# serving. Production runs it inside the app by default (WORKER_IN_APP,
+# compose.prod.yaml).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

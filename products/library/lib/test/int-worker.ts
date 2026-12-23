@@ -1,10 +1,8 @@
 import { inject } from "vitest";
 import { workerDatabase, withDatabase } from "./worker-db";
 
-// Before int-setup.ts and before anything reads the environment (env() parses once): this file runs on the copy of the
-// test database that int-databases.ts made for its worker (worker-db.ts), as the same login, and so does every
-// process it starts (a fresh install's migrate, the collab service). Both URLs move together: the owner's names the
-// runtime login's database when the suite runs as library_app.
+// Must run before anything reads the environment (env() parses once). Both URLs move together: the owner's
+// names the runtime login's database when the suite runs as library_app.
 const pool = process.env.VITEST_POOL_ID;
 if (!pool) throw new Error("VITEST_POOL_ID is unset: run the integration suite through vitest.integration.config.ts");
 const own = workerDatabase(inject("libraryTestTemplate"), pool);

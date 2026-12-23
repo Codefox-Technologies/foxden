@@ -1,13 +1,8 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolServer as McpServer } from "../registry";
 import { z } from "zod/v3";
 import { PERIOD_PRESETS } from "@/modules/reporting/report-query";
 
-/**
- * Dashboards over MCP: the five things a person does with one on the page,
- * for every key and as its owner (Bastian's PRD, section 6). Bound in
- * `runtime.ts` to the key's owner, whose role decides what they may publish;
- * faked in the tests. Each answer is plain data the binding has already shaped.
- */
+/** For every key and as its owner, whose role decides what they may publish. */
 export interface DashboardsLayer {
   listDashboards(): Promise<unknown>;
   listDashboardTemplates(): Promise<unknown>;
@@ -37,7 +32,6 @@ export interface DashboardsLayer {
     widgets?: Array<Record<string, unknown>>;
   }): Promise<unknown>;
   deleteDashboard(input: { dashboardId: string }): Promise<unknown>;
-  setDefaultDashboard(input: { dashboardId: string; scope: "me" | "everyone" }): Promise<unknown>;
   getOverviewLayout(): Promise<unknown>;
   setOverviewLayout(input: {
     order?: string[];
@@ -49,8 +43,8 @@ export interface DashboardsLayer {
   }): Promise<unknown>;
   getSidebarLayout(): Promise<unknown>;
   setSidebarLayout(input: { order?: string[]; off?: string[]; reset?: boolean; teamOff?: string[] }): Promise<unknown>;
-  /** A record page's layout, yours or the team's (Corwin): what its Edit layout saves. */
-  /** Each record page's layout as you read it, and whether it is your own: describe_configuration's recordLayout. */
+  /** Yours or the team's. */
+  /** As you read it, and whether it is your own. */
   recordLayouts?(): Promise<unknown>;
   setRecordLayout(input: { object: string; scope?: "me" | "team"; order?: string[]; off?: string[]; tabs?: Record<string, string>; reset?: boolean }): Promise<unknown>;
 }
@@ -115,10 +109,9 @@ export function registerDashboardTools(server: McpServer, layer: DashboardsLayer
         "booked_to_sat, meeting_activity, meetings_now) read the sales_funnel and meeting_stats numbers and say their " +
         "kind (funnel, in_the_period or now), the viz they can be drawn as, their numbers and, for a Funnel one, the " +
         "startSteps its group can start at. connect_rate is the connect rate (off the Overview, a " +
-        "reporting tool): outreach calls answered, a conversation as call_activity counts one, over the outreach calls " +
+        "reporting tool): outreach calls answered, a conversation over the outreach calls " +
         "made, for the dashboard's dates and rep, Reports' Calls tab's figure. The Sales cycle dashboard is not a " +
-        "row but the template sales_cycle, which get_dashboard reads as dashboardId sales_cycle; /dashboard opens it " +
-        "for anyone without a default while it is everyone's (list_settings default_dashboard). The built-in Sales " +
+        "row but the template sales_cycle, which get_dashboard reads as dashboardId sales_cycle. The built-in Sales " +
         "overview (/dashboard?view=overview), what /dashboard opens with no default at all, is not a row either: it " +
         "is the template sales_overview. isTemplate marks a dashboard saved as a template (list_dashboard_templates).",
       inputSchema: {},
@@ -162,7 +155,7 @@ export function registerDashboardTools(server: McpServer, layer: DashboardsLayer
         "conversion?, share?, of?, previous?}], points?}: drill is the key sales_funnel (with the same startStep) or " +
         "meeting_stats lists its rows by; notCompared says the dashboard compares but this widget is not counted for " +
         "the period before (route steps, ways out and Now numbers). connect_rate's data is {calls: {made, connected, " +
-        "connectRate (0 to 1, null with no calls), ...}, previous?} as call_activity's outreach, previous the period " +
+        "connectRate (0 to 1, null with no calls), ...}, previous?}, previous the period " +
         "before when the dashboard compares, both in the dashboard's countries. pipeline_coverage returns {value: null, coverage, period}: " +
         "coverage per target currency this quarter (empty: no target set). A widget stored as one of the retired builtins total_dials, emails_sent, " +
         "opportunities_created, new_pipeline, total_open_pipeline, closing_this_quarter, net_new_leads, prospects_contacted, meetings_booked or " +
@@ -245,29 +238,6 @@ export function registerDashboardTools(server: McpServer, layer: DashboardsLayer
   );
 
   server.registerTool(
-    "set_default_dashboard",
-    {
-      title: "Set the default dashboard",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      description:
-        "Set the dashboard /dashboard opens. scope me (the default): for you, any dashboard you can see. " +
-        "scope everyone: for everyone who has not chosen their own; managers only, and only a dashboard " +
-        "published for everyone (org), or sales_cycle for the Sales cycle dashboard. dashboardId \"overview\" clears " +
-        "the choice: with scope me, /dashboard then opens everyone's default if one is set, else the built-in Sales " +
-        "overview; with scope everyone, everyone without their own default gets the built-in. /dashboard opens your own " +
-        "default while you can see it, then everyone's while you can see it, then the built-in Sales overview " +
-        "(/dashboard?view=overview). Returns {scope, dashboardId}: what /dashboard now opens, for you (scope me) or for " +
-        "everyone without their own (\"sales_cycle\" for the Sales cycle dashboard, \"overview\" for the built-in).",
-      inputSchema: {
-        dashboardId: z.string().min(1).max(64).describe("A dashboard id (dsh_…) from list_dashboards, or \"overview\" to clear the choice"),
-        scope: z.enum(["me", "everyone"]).optional().describe("me (the default) or everyone (managers only)"),
-      },
-    },
-    async ({ dashboardId, scope }) => json(await layer.setDefaultDashboard({ dashboardId, scope: scope ?? "me" })),
-  );
-
-  // The Overview is each person's own dashboard (Anselm): the same layout its Customise menu edits.
-  server.registerTool(
     "get_overview_layout",
     {
       title: "Read your Overview layout",
@@ -324,7 +294,6 @@ export function registerDashboardTools(server: McpServer, layer: DashboardsLayer
     async (args) => json(await layer.setOverviewLayout(args)),
   );
 
-  // Each person's own sidebar (Corwin): the same layout its Customise menu edits.
   server.registerTool(
     "get_sidebar_layout",
     {
@@ -347,8 +316,8 @@ export function registerDashboardTools(server: McpServer, layer: DashboardsLayer
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description:
         "Change your own sidebar, which only you see. order lists page keys in the order you want them; it applies " +
-        "within each sidebar group (Overview and Tasks; Leads, Opportunities, Win-Back Hub; Companies, Contacts; " +
-        "Partnership Leads, Partners; Reports, Sales performance; Acquisition, Sequences), which stay in place, and " +
+        "within each sidebar group (Overview and Tasks; Leads, Opportunities; Companies, Contacts, Partners; " +
+        "Reports), which stay in place, and " +
         "a page left out keeps its usual place. off lists pages to hide from your sidebar; a hidden page still opens " +
         "from search and its address. Each replaces that half of what you keep now; reset true goes back to the " +
         "usual sidebar. teamOff, a manager's, replaces the pages nobody on the workspace sees (workspaceOff, the " +
@@ -364,7 +333,7 @@ export function registerDashboardTools(server: McpServer, layer: DashboardsLayer
     async (args) => json(await layer.setSidebarLayout(args)),
   );
 
-  // A record page's Edit layout (Corwin): yours, or as an admin the team's.
+  // Yours, or as an admin the team's.
   server.registerTool(
     "set_record_layout",
     {

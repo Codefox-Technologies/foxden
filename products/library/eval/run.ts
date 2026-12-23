@@ -1,17 +1,12 @@
 /**
- * The agent evaluation (eval/README.md): the golden tasks against Library's MCP server, counted.
- *
- *   npm run eval                                   the scripted driver, checked against the committed baseline
- *   npm run eval -- --record                       the same, recorded as the new baseline
- *   npm run eval -- --driver model                 a real agent loop on the Messages API (ANTHROPIC_API_KEY),
- *                                                  compared with the model baseline
- *   npm run eval -- --task call-note,deck          only those tasks
- *   npm run eval -- --json report.json             also write the whole report
- *
- * Needs DATABASE_URL: a migrated database named for tests (`npm run db:test` prints one); each task writes a new
- * organisation into it. The scripted driver needs nothing else and spends nothing. The model driver's flags:
- * `--model <id or family>` (default "opus": the newest Opus the key serves, read from /v1/models), `--effort`,
- * `--max-tokens <per task>`, `--max-turns <per task>`.
+ * The agent evaluation (eval/README.md).
+ * npm run eval: the scripted driver, checked against the committed baseline
+ * npm run eval -- --record: the same, recorded as the new baseline
+ * npm run eval -- --driver model: a real agent loop (ANTHROPIC_API_KEY; `--model`, `--effort`,
+ * `--max-tokens`, `--max-turns`)
+ * npm run eval -- --task call-note,deck: only those tasks
+ * npm run eval -- --json report.json: also write the whole report
+ * Needs DATABASE_URL, a migrated database named for tests (`npm run db:test` prints one).
  */
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -35,7 +30,6 @@ function arg(name: string): string | undefined {
 }
 const flag = (name: string) => process.argv.includes(`--${name}`);
 
-/** The commit measured: HEAD, marked dirty when Library's files (the baseline aside) differ from it. */
 function commit(): string {
   try {
     const head = execFileSync("git", ["rev-parse", "--short=12", "HEAD"], { encoding: "utf8" }).trim();
@@ -50,7 +44,7 @@ async function main(): Promise<void> {
   const name = new URL(process.env.DATABASE_URL ?? "postgres://x/").pathname.replace(/^\//, "");
   if (!/(^|_)test($|_)/i.test(name)) throw new Error(`DATABASE_URL must be a migrated database named for tests (each task gets a new organisation in it); it is "${name || "unset"}"`);
 
-  // The gateway's token is the only credential /api/mcp takes: trust a throwaway issuer before anything reads the environment.
+  // The gateway's token is the only credential /api/suite/tools takes: trust a throwaway issuer before anything reads the environment.
   const { trustTestIssuer } = await import("@/lib/test/suite-token");
   const sign = await trustTestIssuer();
   const { measureLinking, TASKS } = await import("./tasks");
@@ -88,7 +82,7 @@ async function main(): Promise<void> {
       cost += r.usage.cost_usd ?? 0;
     } else {
       const client = new McpClient(post, world.agentToken);
-      await client.initialize();
+      await client.guide();
       const t = {
         call: async (tool: string, args: Record<string, unknown> = {}, opts: { deadEndIfRefused?: string } = {}) => {
           const r = await client.call(tool, args);
@@ -103,7 +97,6 @@ async function main(): Promise<void> {
     const check = await task.check(world, answer);
     const deadEnds = [...meter.deadEnds, ...(check.finished ? [] : [`not finished: ${check.why}`])];
     const score: TaskScore = { calls: meter.calls.length, refusals: meter.refusals, dead_ends: deadEnds.length, finished: check.finished };
-    // H18: a task that writes about known pages is measured on its links too.
     if (task.linking) score.linking = await measureLinking(world);
     scores[task.id] = score;
     report.push({ id: task.id, ...score, why: check.why, dead_end_reasons: deadEnds, tool_calls: meter.calls.map((c) => ({ tool: c.tool, args: JSON.stringify(c.args).slice(0, 300), ...(c.refused ? { refused: c.code } : {}), ...(c.deadEnd ? { dead_end: c.deadEnd } : {}) })), ...(usage ? { usage } : {}) });

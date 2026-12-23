@@ -12,10 +12,9 @@ import { isPartnerLeadWorkingStage, PARTNER_LEAD_STATUS_KEY } from "./statuses";
 import { optionList } from "@/modules/settings/option-lists";
 import { contactNameLike } from "@/modules/search/name";
 
-/** The person's last call, meeting or email, as the Leads list reads it. */
 const lastTouchExpr = lastContactedAt(partnerLeads.contactId);
 
-/** A lead still being worked (any status but the two ends). */
+/** Any status but the two ends. */
 const workingExpr = sql`${partnerLeads.status} NOT IN (${PARTNER_LEAD_STATUS_KEY.converted}, ${PARTNER_LEAD_STATUS_KEY.disqualified})`;
 
 /** A working lead whose person has no open task: nobody has a next step. */
@@ -25,7 +24,7 @@ const OPEN_TASK = sql`EXISTS (
 )`;
 const needsNextStepExpr = sql`(${workingExpr} AND NOT ${OPEN_TASK})`;
 
-/** The earliest open task with their person: what happens next. One row as json, or null. */
+/** The earliest open task with their person. One row as json, or null. */
 const nextTaskExpr = sql<{ id: string; title: string; dueAt: string | null } | null>`(
   SELECT json_build_object('id', nt.id, 'title', nt.title, 'dueAt', nt.due_at)
   FROM tasks nt
@@ -37,7 +36,6 @@ const nextTaskExpr = sql<{ id: string; title: string; dueAt: string | null } | n
 /** The tabs of the list: the open ones (every working status), then each status. */
 export const PARTNER_LEADS_TO_WORK = "to_work";
 
-/** Whitelisted sortable columns for the partnership-leads list (server ORDER BY). */
 const PARTNER_LEAD_SORT_COLUMNS = {
   name: contacts.firstName,
   company: companies.name,
@@ -53,12 +51,7 @@ const PARTNER_LEAD_SORT_COLUMNS = {
 
 type PartnerLeadSortKey = keyof typeof PARTNER_LEAD_SORT_COLUMNS;
 
-/**
- * The partner-lead id for this contact under a brand, or null. The CSV import
- * calls this to skip re-creating a partnership lead for a contact that already
- * has one, so re-importing the same list is idempotent per person (the contact
- * is already deduped by mobile/email in `createOrMergeContact`).
- */
+/** The CSV import asks this, so re-importing a list is idempotent per person. */
 export async function findPartnerLeadByContact(
   db: DbOrTx,
   contactId: string,
@@ -83,7 +76,6 @@ export interface PartnerLeadRow {
   linkedinUrl: string | null;
   companyName: string | null;
   ownerName: string | null;
-  /** The company's logo from its brand kit, and the person's saved photo. */
   companyLogoUrl: string | null;
   avatarUrl: string | null;
   doNotCall: boolean;
@@ -95,7 +87,6 @@ export interface PartnerLeadRow {
   nextTask: { id: string; title: string; dueAt: string | null } | null;
   /** A working lead with no open task. */
   needsNextStep: boolean;
-  /** The Partner it became, once converted. */
   convertedPartner: { id: string; name: string; status: string } | null;
 }
 
@@ -108,12 +99,12 @@ export interface ListPartnerLeadsFilters {
   ownerId?: string;
   region?: string;
   query?: string;
-  /** Its own fields, from the address or list_partner_leads' `fields` (`custom-fields/lists.ts`, K2). */
+  /** Its own fields, from the address or list_partner_leads' `fields`. */
   custom?: CustomListQuery;
   sort?: string;
   dir?: string;
   limit?: number;
-  /** Rows to skip — the list pages page with this rather than raising the cap. */
+  /** The list pages page with this rather than raising the cap. */
   offset?: number;
 }
 
@@ -186,9 +177,7 @@ const SELECTION = {
   partnerStatus: partners.status,
 } as const;
 
-/** The WHERE of the partnership-leads list, shared by the rows, the count and
- *  the funnel — which must describe the same set or the chart above the table
- *  contradicts the table. */
+/** Shared by the rows, the count and the funnel, which must describe the same set. */
 function partnerLeadConditions(filters: ListPartnerLeadsFilters) {
   const conditions = [];
   if (filters.status === PARTNER_LEADS_TO_WORK) conditions.push(workingExpr);
@@ -200,8 +189,7 @@ function partnerLeadConditions(filters: ListPartnerLeadsFilters) {
   conditions.push(...(filters.custom?.where ?? []));
   if (filters.query) {
     const q = `%${filters.query}%`;
-    // A partnership lead is somebody a partner introduced, so a call back from
-    // an unknown number lands here as often as on Leads.
+    // A call back from an unknown number lands here as often as on Leads.
     const digits = phoneQuery(filters.query);
     conditions.push(
       or(
@@ -217,7 +205,6 @@ function partnerLeadConditions(filters: ListPartnerLeadsFilters) {
   return conditions;
 }
 
-/** Partnership-leads list with contact / company / owner joins. */
 export async function listPartnerLeads(
   db: DbOrTx,
   filters: ListPartnerLeadsFilters = {},
@@ -254,22 +241,17 @@ export async function listPartnerLeads(
 }
 
 export interface PartnerLeadCounts {
-  /** Every lead in each stage under the filters, test records included: the tabs describe the rows they show. */
   byStatus: Record<string, number>;
   all: number;
-  /** Every working status. */
   toWork: number;
-  /** Working leads with no open task. */
   needsNextStep: number;
-  /** Figures, with test records left out: how many there are and how many became partners. */
+  /** Test records are left out of these figures. */
   figures: { total: number; converted: number; decided: number };
 }
 
 /**
- * Every number the Partnership Leads list shows, from one grouped count under
- * every filter EXCEPT the stage (so each tab says what it would show before it
- * is pressed): the tabs, the "needs a next step" cue, and the conversion
- * figure, which leaves test records out as every figure does.
+ * Counted under every filter except the stage, so each tab says what it would show before it is pressed.
+ * Only the conversion figure leaves test records out.
  */
 export async function partnerLeadCounts(
   db: DbOrTx,
@@ -289,7 +271,7 @@ export async function partnerLeadCounts(
     .leftJoin(companies, eq(companies.id, partnerLeads.companyId))
     .where(conditions.length ? and(...conditions) : undefined)
     .groupBy(partnerLeads.status);
-  // Every status on the list says how many it holds, none included, as the tabs show them.
+  // Every status on the list appears, even with none.
   const listed = (await optionList(db, "partner_lead_status")).map((s) => [s.key, 0] as const);
   const byStatus: Record<string, number> = Object.fromEntries(listed);
   const real: Record<string, number> = Object.fromEntries(listed);
@@ -315,7 +297,6 @@ export async function partnerLeadCounts(
   };
 }
 
-/** One stage a partnership lead reached, from its audit trail: created, moved, converted or disqualified. */
 export interface PartnerLeadMove {
   status: PartnerLead["status"];
   at: Date;

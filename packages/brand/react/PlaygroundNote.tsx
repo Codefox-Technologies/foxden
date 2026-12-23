@@ -4,18 +4,9 @@ import { Icon } from "./icons";
 import { Link } from "./Link";
 
 /**
- * The playground note: the standing, friendly "you are in a sandbox" card of the
- * Foxden playground, in a rail's foot or above a page. It is not a warning and
- * it is not a status: it never changes while the page is open, so it is a
- * `role="note"` and never a live region. Calm by design: a quiet "Playground"
- * pill with a sparkle, one short friendly line, and a muted second line for the
- * limit the product adds.
- *
- * `compact` is the same note as one round icon, for a rail collapsed to its
- * 72px column; the whole sentence is its accessible name and its tooltip.
- *
- * Over `css/kit/feedback.css`; hook-free, so a server component renders it. It
- * reads only chassis roles, so it sits on a light page and on the dark rail alike.
+ * Not a warning and not a status: it never changes while the page is open, so it is a `role="note"`, never a live
+ * region. `compact` keeps the whole sentence as its accessible name and tooltip. Hook-free, so a server component
+ * renders it.
  */
 export interface PlaygroundNoteProps extends Omit<ComponentProps<"div">, "title" | "role" | "aria-live"> {
   /** The pill's word; defaults to "Playground". */

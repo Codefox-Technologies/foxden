@@ -16,11 +16,9 @@ import { Spinner } from "@/packages/brand/react/Spinner";
 import { toast } from "@/packages/brand/react/toast-store";
 import { archiveLines, deleteAfterWords, deleteLines } from "./closing-words";
 
-/** The space a closing control acts on: what its confirm names. */
 export interface ClosingSpace {
   id: string;
   name: string;
-  /** Its type's name for its spaces together ("Clients"), for the line about the last one. */
   typePlural: string | null;
 }
 
@@ -28,7 +26,6 @@ export type ClosingMode = "archive" | "delete";
 
 const same = (a: string, b: string) => a.replace(/\s+/g, " ").trim().toLowerCase() === b.replace(/\s+/g, " ").trim().toLowerCase();
 
-/** Archives again, or restores, from a toast's Undo: a failure says so in a toast of its own. */
 function useUndo() {
   const router = useRouter();
   return (title: string, run: () => Promise<{ error?: string }>) => () =>
@@ -40,10 +37,9 @@ function useUndo() {
 }
 
 /**
- * The confirm in front of archiving or deleting a space (0094), one dialog for both: it reads what the space holds when
- * it opens and says, line by line, what stays and what goes. Deleting a space that holds anything asks for its name;
- * one that cannot be deleted (a room elsewhere shows its pages) says why and offers archiving instead. After either,
- * a toast offers Undo. `afterDelete` is where the person goes once the space is gone (its type's list).
+ * One dialog for archiving and deleting: it reads what the space holds when it opens and says what stays
+ * and what goes. Deleting a space that holds anything asks for its name; one that cannot be deleted says
+ * why and offers archiving instead.
  */
 export function SpaceClosingDialog({ space, mode, onModeChange, onClose, afterDelete, trashDays }: { space: ClosingSpace; mode: ClosingMode | null; onModeChange: (mode: ClosingMode) => void; onClose: () => void; afterDelete?: string; trashDays: number }) {
   const router = useRouter();
@@ -99,7 +95,7 @@ export function SpaceClosingDialog({ space, mode, onModeChange, onClose, afterDe
       router.refresh();
       toast(`${space.name} is deleted.`, {
         tone: "success",
-        description: `It can be restored for ${trashDays} days, from Deleted spaces.`,
+        description: `It can be restored for ${trashDays} days, from Trash.`,
         action: { label: "Undo", onClick: undo("Could not restore it.", () => restoreDeletedSpaceAction(space.id)) },
       });
     });
@@ -110,7 +106,6 @@ export function SpaceClosingDialog({ space, mode, onModeChange, onClose, afterDe
   const lines = holdings && mode ? (mode === "archive" ? archiveLines(holdings, space.typePlural) : deleteLines(holdings, space.typePlural)) : [];
   const needsName = mode === "delete" && !!holdings?.nameToDelete;
   const ready = !!holdings && !blocked && (!needsName || same(typed, space.name));
-  // The name is asked for once what the space holds has been read: the field takes the focus then, so typing lands in it.
   useEffect(() => {
     if (needsName && !blocked) nameField.current?.focus();
   }, [needsName, blocked]);
@@ -183,22 +178,9 @@ export function SpaceClosingDialog({ space, mode, onModeChange, onClose, afterDe
   );
 }
 
-/** The two closing buttons of a space's settings (its Archive or delete tab), each opening the confirm. */
-export function SpaceClosingButton({ space, mode, afterDelete, trashDays }: { space: ClosingSpace; mode: ClosingMode; afterDelete?: string; trashDays: number }) {
-  const [open, setOpen] = useState<ClosingMode | null>(null);
-  return (
-    <>
-      <Button type="button" variant={mode === "delete" ? "danger" : undefined} onClick={() => setOpen(mode)}>
-        {mode === "delete" ? "Delete this space" : "Archive this space"}
-      </Button>
-      <SpaceClosingDialog space={space} mode={open} onModeChange={setOpen} onClose={() => setOpen(null)} afterDelete={afterDelete} trashDays={trashDays} />
-    </>
-  );
-}
-
 /**
- * Restores an archived space (`deleted` false) or a deleted one, from its banner or its list. Restoring is safe, so it
- * asks nothing; the toast's Undo archives it again (a deleted space's restore has no undo: deleting asks for its name).
+ * Restoring is safe, so it asks nothing. A deleted space's restore has no undo, since deleting asks for
+ * its name.
  */
 export function RestoreSpaceButton({ spaceId, name, deleted = false, primary = false, small = false }: { spaceId: string; name: string; deleted?: boolean; primary?: boolean; small?: boolean }) {
   const router = useRouter();
@@ -228,7 +210,6 @@ export function RestoreSpaceButton({ spaceId, name, deleted = false, primary = f
   );
 }
 
-/** The line an archived space wears at the top of its screens: what that means, and for its managers the way back. */
 export function ArchivedBanner({ spaceId, name, slug, canRestore, by, where = "space" }: { spaceId: string; name: string; slug: string; canRestore: boolean; by?: string | null; where?: "space" | "settings" }) {
   return (
     <Alert
@@ -240,7 +221,7 @@ export function ArchivedBanner({ spaceId, name, slug, canRestore, by, where = "s
         canRestore ? (
           <RestoreSpaceButton spaceId={spaceId} name={name} small />
         ) : where === "space" ? (
-          <Link className="fx-btn fx-btn-sm" href={`/s/${slug}/settings/people`}>
+          <Link className="fx-btn fx-btn-sm" href={`/s/${slug}/settings`}>
             See who manages it
           </Link>
         ) : undefined

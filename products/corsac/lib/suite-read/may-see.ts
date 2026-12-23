@@ -7,12 +7,9 @@ import { documents, documentShares } from "@/lib/db/schema";
 import { SUITE_DOCUMENT_COLUMNS, toSuiteRecord } from "./record";
 
 /**
- * Which of these documents may this person see? The dashboard's own answer:
- * `canAccessDocument` (the ladder, and shares by address, as the detail page
- * and the byte routes pass `documentShareEmails`), for a document that is not
- * deleted. A template is not a document here. A recipient who is not a reader
- * sees nothing: a counterparty reaches their paper through its signing token,
- * never through the dashboard. Anything left out is a no.
+ * The dashboard's own answer (`canAccessDocument`, with shares by address), for a document that is not deleted
+ * or a template. A recipient who is not a reader sees nothing: a counterparty uses their signing token.
+ * Anything left out is a no.
  */
 export async function maySeeDocuments(
   dbx: DbOrTx,
@@ -27,7 +24,6 @@ export async function maySeeDocuments(
     .from(documents)
     .where(and(inArray(documents.id, ids), eq(documents.kind, "document"), isNull(documents.deletedAt)));
   if (rows.length === 0) return [];
-  // documentShareEmails, for every document at once.
   const shares = await dbx
     .select({ documentId: documentShares.documentId, email: documentShares.email })
     .from(documentShares)

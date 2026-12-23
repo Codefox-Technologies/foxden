@@ -1,13 +1,8 @@
 import { z } from "zod/v3";
 
 /**
- * Bastian's Proposals (#10). Text fields come from the upload form; the file
- * metadata (fileName/storedName/contentType/sizeBytes) is derived by the route
- * AFTER it has safely written the bytes — `storedName` is always a generated
- * on-disk name, never anything the client sent. Length caps guard the text
- * columns; `value` is a user-entered amount parsed to centimes in the service.
- * `currency` is optional — when omitted it inherits the Opportunity's currency;
- * when given it has to be one the instance bills in (settings registry).
+ * `storedName` is always a generated on-disk name, never anything the client sent. An omitted `currency`
+ * inherits the opportunity's.
  */
 export const proposalInputSchema = z.object({
   dealId: z.string().min(1),
@@ -31,12 +26,8 @@ export const proposalInputSchema = z.object({
 export type ProposalInput = z.infer<typeof proposalInputSchema>;
 
 /**
- * Quotes. A quote is a proposal with lines, so these sit beside the proposal
- * schemas rather than in a module of their own.
- *
- * Percentages are strings, not numbers: they land in `numeric(5,2)` columns and
- * the totals maths reads them as fixed-point decimals. Turning them into floats
- * on the way through is exactly the drift that maths exists to avoid.
+ * Percentages are strings, not numbers: the totals maths reads them as fixed-point decimals, and floats
+ * would drift.
  */
 const percent = z
   .string()
@@ -77,10 +68,9 @@ export const quoteLineInputSchema = z.object({
   description: z.string().trim().max(500).optional(),
   unit: z.string().trim().max(40).optional(),
   quantity: quantity.optional(),
-  /** A typed amount, same shape the rest of the app takes money in. */
   unitPrice: z.string().trim().max(30).optional(),
   discountPct: percent.optional(),
-  /** This line's own tax rate (DEAL-13); blank is the quote's rate. */
+  /** Blank is the quote's rate. */
   taxPct: percent.optional().or(z.literal("")),
   position: z.number().int().min(0).optional(),
 });
@@ -93,7 +83,7 @@ export const quoteLineUpdateSchema = z.object({
   quantity: quantity.optional(),
   unitPrice: z.string().trim().max(30).optional(),
   discountPct: percent.optional(),
-  /** This line's own tax rate (DEAL-13); blank is the quote's rate. */
+  /** Blank is the quote's rate. */
   taxPct: percent.optional().or(z.literal("")),
   position: z.number().int().min(0).optional(),
 });
@@ -101,8 +91,7 @@ export const quoteLineUpdateSchema = z.object({
 export type QuoteLineUpdate = z.infer<typeof quoteLineUpdateSchema>;
 
 /**
- * The four statuses a quote moves through. Free text in the column — the
- * existing uploaded proposals carry whatever was typed and must keep it — but
- * these are what the pickers offer, in one place rather than one per form.
+ * What the pickers offer. The column is free text, because uploaded proposals carry whatever was typed and
+ * must keep it.
  */
 export const QUOTE_STATUSES = ["draft", "sent", "accepted", "rejected"] as const;

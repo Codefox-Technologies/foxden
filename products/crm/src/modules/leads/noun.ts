@@ -1,38 +1,21 @@
 /**
- * What this instance calls a lead, an opportunity and a partner.
- *
- * A business that works RFQs or enquiries should not be reading "Lead" in its
- * sidebar, on every form and on every timeline. The word is renamed at two
- * choke points rather than threaded through every `t()` call, because
- * next-intl has no global argument values and "{lead}" would have to be passed
- * by hand to sixty-odd messages in a dozen components:
- *
- * - the loaded message catalogue, once per request (`i18n/request.ts`), which
- *   reaches every server and client component and the partner portal;
- * - the handful of strings the code writes into timelines, tasks, pop-ups and
- *   mail, at WRITE time — the TEMPLATE is renamed before a name is spliced in,
- *   because a job title of "Ops Lead" is the person's, not ours to rename.
- *
- * It is product copy only. Routes, ids, the table, audit actions, MCP tool
- * names and anything already stored keep "lead", and so does the partnership
- * lead, which is the partners module's own record with its own word.
- *
- * With the default words both functions are the identity — the same string,
- * the same object — so an instance that never sets this reads exactly as before.
+ * Product copy only, renamed at two points: the loaded message catalogue (`i18n/request.ts`), and the
+ * strings the code writes into timelines, tasks, pop-ups and mail. There the template must be renamed
+ * before a name is put in: a job title of "Ops Lead" is the person's. Routes, ids, audit actions, MCP tool
+ * names, stored text and the partnership lead keep "lead". With the default words both functions return
+ * the same object.
  */
 
 /** `[singular, plural]`, plus `"a"`/`"an"` third when the first letter misleads. */
 export type LeadNoun = readonly string[];
 
 export const DEFAULT_LEAD_NOUN: LeadNoun = ["Lead", "Leads"];
-// The same machinery for two more records (Corwin). Contact and company
-// stay out: "contact" is also a verb and sits inside the stage "Contacted".
+// Contact and company cannot be renamed: "contact" is also a verb and sits inside the stage "Contacted".
 export const DEFAULT_OPPORTUNITY_NOUN: LeadNoun = ["Opportunity", "Opportunities"];
 export const DEFAULT_PARTNER_NOUN: LeadNoun = ["Partner", "Partners"];
 
-// Letters, marks, numbers, spaces and hyphens, and nothing else. The word is
-// spliced into ICU templates BEFORE they are parsed: a `{`, `}`, `#` or `'`
-// would break a message or change what a plural branch means.
+// The word is put into ICU templates before they are parsed: a `{`, `}`, `#` or `'` would break a message
+// or change what a plural branch means.
 const WORD = /^[\p{L}\p{N}][\p{L}\p{M}\p{N} -]{0,29}$/u;
 
 /** "Enquiry, Enquiries" / "RFQ, RFQs, an" / ["Enquiry", "Enquiries"]. Blank is the default. */
@@ -40,7 +23,7 @@ export function parseLeadNoun(raw: unknown, refuse: (message: string) => never):
   return parseNoun(raw, refuse, DEFAULT_LEAD_NOUN, "a lead");
 }
 
-/** `parseLeadNoun` for any record: `record` is how a refusal names it ("an opportunity"). */
+/** `record` is how a refusal names it ("an opportunity"). */
 export function parseNoun(
   raw: unknown,
   refuse: (message: string) => never,
@@ -50,8 +33,8 @@ export function parseNoun(
   const parts = (Array.isArray(raw) ? raw.map((v) => String(v)) : String(raw ?? "").split(",")).map((p) =>
     p.trim(),
   );
-  // Only TRAILING blanks go: an empty middle field is a missing plural, and
-  // dropping it would read "Enquiry, , an" as a plural spelt "an".
+  // Only trailing blanks go: an empty middle field is a missing plural, and dropping it would read "Enquiry,
+  // , an" as a plural spelt "an".
   while (parts.length > 0 && !parts[parts.length - 1]) parts.pop();
   if (parts.length === 0) return [...fallback];
   const [singular = "", plural = "", article] = parts;
@@ -74,31 +57,19 @@ const isDefault = (noun: LeadNoun, fallback: LeadNoun) =>
 
 const capitalise = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
-// "lead" or "leads" as a whole word, with the "a"/"an" in front of it when there
-// is one, so the article can follow the new word. Never after "partnership " or
-// "partner-": that is the other record. Never after "team ": a team lead is a
-// person (the level Admin and People give), not the record. A catalogue ICU argument must not be a
-// lead word ({leadCount}, not {leads}) — noun.test.ts holds every argument
-// name fixed.
+// With the "a"/"an" before it, so the article can follow the new word. Never after "partnership " or
+// "partner-" (the other record) or "team " (a person). A catalogue ICU argument must not be a lead word
+// ({leadCount}, not {leads}).
 const LEAD_WORD = /(?<!(?:partner(?:ship)?|team)[ -])\b(?:(an?)(\s+))?(leads?)\b/gi;
-// The catalogue calls the one record both "opportunity" and "deal" ("Deals
-// going cold"), so a renamed opportunity takes both words; "deal_created" and
-// the other rule triggers are identifiers and the \b keeps them.
+// The catalogue calls the one record both "opportunity" and "deal", so both are renamed; the \b keeps
+// identifiers such as "deal_created".
 const OPPORTUNITY_WORD = /\b(?:(an?)(\s+))?(opportunit(?:y|ies)|deals?)\b/gi;
-// "partner" and "partners" only. "Partnership" names the relationship, so
-// Partnership Leads keep their name; the partner portal takes the new word.
-// "partner with us" is the verb.
+// "partner" and "partners" only: "Partnership" names the relationship, and "partner with us" is the verb.
 const PARTNER_WORD = /\b(?:(an?)(\s+))?(partners?)\b(?!\s+with\b)/gi;
 
 /**
- * The record word in one piece of product copy, in this instance's words.
- *
- * "Lead" takes the capitalised word and "lead" the lower-case one, except that
- * an acronym stays as typed ("RFQs", never "rFQs").
- *
- * ponytail: the automatic article is a first-letter guess ("an" before a vowel),
- * wrong for "an RFQ" or "a unit" — the optional third entry is the knob. English
- * only: a second locale needs its own word per locale.
+ * An acronym stays as typed ("RFQs", never "rFQs"). The automatic article is a first-letter guess, wrong
+ * for "an RFQ" or "a unit": the optional third entry fixes it. English only.
  */
 export function renameLead(text: string, noun: LeadNoun): string {
   return rename(text, noun, DEFAULT_LEAD_NOUN, LEAD_WORD);
@@ -108,11 +79,10 @@ export function renameOpportunity(text: string, noun: LeadNoun): string {
   return rename(text, noun, DEFAULT_OPPORTUNITY_NOUN, OPPORTUNITY_WORD);
 }
 
-export function renamePartner(text: string, noun: LeadNoun): string {
+function renamePartner(text: string, noun: LeadNoun): string {
   return rename(text, noun, DEFAULT_PARTNER_NOUN, PARTNER_WORD);
 }
 
-/** The three words an instance may rename, as `getSettings` reads them. */
 export interface RecordNouns {
   leadNoun: LeadNoun;
   opportunityNoun?: LeadNoun;
@@ -120,9 +90,8 @@ export interface RecordNouns {
 }
 
 /**
- * Every renamed record word in one piece of copy. The lead goes first: its
- * regex steps round "partnership lead" by the partner word, which must still
- * be there.
+ * The lead goes first: its regex steps round "partnership lead" by the partner word, which must still be
+ * there.
  */
 export function renameRecords(text: string, nouns: RecordNouns): string {
   return renamePartner(
@@ -151,12 +120,8 @@ function rename(text: string, noun: LeadNoun, fallback: LeadNoun, pattern: RegEx
 type Messages = { [key: string]: string | Messages };
 
 /**
- * A whole message catalogue in this instance's words: every string leaf through
- * `renameRecords`, every key as it was. The default words return the SAME object.
- * A bare noun is the lead's, as before.
- *
- * ponytail: a renamed instance pays one regex pass over ~2,000 strings per
- * request (a few ms); memoise by `noun.join()` if it ever shows in a profile.
+ * Every string leaf, every key as it was. The default words return the same object. A bare noun is the
+ * lead's. One regex pass per request, a few ms; memoise by `noun.join()` if it ever shows.
  */
 export function renameMessages<T extends Messages>(messages: T, nouns: LeadNoun | RecordNouns): T {
   const all: RecordNouns = Array.isArray(nouns) ? { leadNoun: nouns } : (nouns as RecordNouns);

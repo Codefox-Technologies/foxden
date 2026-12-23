@@ -1,0 +1,70 @@
+{
+  "source": "docs https://developers.facebook.com/docs/facebook-login/guides/access-tokens/get-long-lived, /docs/pages-api/posts, /docs/graph-api/reference/page/feed, /docs/graph-api/reference/page/photos, read 2026-12-02",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://graph.facebook.com/v27.0/oauth/access_token?client_id=app-0123456789abcdef&code=code-0123456789abcdef"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "access_token": "short-0123456789abcdef",
+          "token_type": "bearer",
+          "expires_in": 5183944
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://graph.facebook.com/v27.0/oauth/access_token?grant_type=fb_exchange_token&fb_exchange_token=short-0123456789abcdef"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "access_token": "long-0123456789abcdef",
+          "token_type": "bearer"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://graph.facebook.com/v27.0/me/accounts?access_token=long-0123456789abcdef"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": [
+            {
+              "id": "104000000000001",
+              "name": "Larkmoor Supply Co.",
+              "access_token": "page-0123456789abcdef",
+              "tasks": [
+                "ANALYZE",
+                "ADVERTISE",
+                "MODERATE",
+                "CREATE_CONTENT",
+                "MANAGE"
+              ],
+              "link": "https://www.facebook.com/larkmoorsupply",
+              "instagram_business_account": {
+                "id": "17841400000000001",
+                "username": "larkmoor.supply"
+              }
+            },
+            {
+              "id": "104000000000002",
+              "name": "A Page only analysed",
+              "access_token": "page2-0123456789abcdef",
+              "tasks": [
+                "ANALYZE"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

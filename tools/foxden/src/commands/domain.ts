@@ -1,5 +1,5 @@
 /**
- * `foxden domain`: the address the box's products are served at, and moving them to yours.
+ * `foxden settings domain`: the address the box's products are served at, and moving them to yours.
  *
  * A rented box starts on a free `<name>.hosted.codefox.ai` address;
  * `domain set <yours>` is the step after. Re-running `init --domain` was the documented route, and it re-asked every
@@ -23,6 +23,7 @@
  *
  * Every side effect crosses the runner or the box's `FsPort`, as argv.
  */
+import { plainName } from "../catalog.ts";
 import { resolveA } from "../adapters/dns.ts";
 import { recordRows } from "./dns-records.ts";
 import { effectiveValue, readEnvValues } from "../env/parse.ts";
@@ -33,7 +34,7 @@ import { publicOriginKey } from "../manifest/keys.ts";
 import type { FsPort } from "../ports/fs.ts";
 import { QUICK_TIMEOUT_MS, type CommandRunner } from "../ports/runner.ts";
 import { productOrRefuse } from "../product.ts";
-import { composeBaseArgv, readComposeEnv, presentComposeFiles } from "../stack/compose.ts";
+import { composeBaseArgv, presentComposeFiles, productCompose } from "../stack/compose.ts";
 import { APP_SERVICE } from "../stack/postgres.ts";
 import { clackAsk, confirmGate } from "../term/ask.ts";
 import { processCapabilities, type Capabilities, type Env } from "../term/capabilities.ts";
@@ -56,19 +57,21 @@ import { withRunnerGuard } from "./runner-failure.ts";
 import { repairCronConf } from "./update-stack.ts";
 
 const USAGE = [
-  "foxden domain: usage: foxden domain [set <domain>] [--yes] [--dry-run] [--skip-dns-check] [--no-redirect] [--json]",
-  "  foxden domain                      the address each product on the box is served at",
-  "  foxden domain --json               the same, with the redirect addresses to register at Google and Microsoft",
-  "  foxden domain set example.com      move every product on the box to your own domain",
-  "  foxden domain set example.com --dry-run   what would change, and the DNS records it needs",
+  "foxden settings domain: usage: foxden settings domain [<domain>] [--dry-run] [--yes]",
   "",
-  "  Make one DNS record first: A *.example.com pointed at the box covers every product, now and",
-  "  later. `set` checks it before it changes anything; --skip-dns-check moves anyway (the",
-  "  certificates follow once it resolves).",
+  "Moves every app on this server to your own domain, or says at which address each one is now.",
   "",
-  "  The old addresses keep answering, with a redirect to the same page on the new one, for as long",
-  "  as their DNS points here; --no-redirect leaves them out (and drops the ones an earlier move kept).",
-  "  Run `set` with the domain the box is already on to give Admin every sign-in address again.",
+  "  foxden settings domain                the address of each app",
+  "  foxden settings domain example.com    move them all; --dry-run shows what would change",
+  "",
+  "First make one DNS record where you bought the domain: type A, name *, and this server's IP address as the value. It covers every app, now and later. The old addresses go on working: each sends people to the same page on the new one, for as long as its own DNS points here.",
+  "",
+  "Options",
+  "  --skip-dns-check                      move before the record works; the certificates follow when it does",
+  "  --no-redirect                         stop the old addresses sending people on",
+  "  --json                                the addresses as data, with the ones to register at Google and Microsoft",
+  "",
+  "The domain the server already has, given again, tells Admin every sign-in address again.",
 ].join("\n");
 
 const ADMIN = "management";
@@ -230,13 +233,15 @@ export function signInClients(installed: readonly Installed[], domain: string, o
  */
 export async function registerSignIn(runner: CommandRunner, fs: FsPort, admin: Manifest, clients: readonly SignInClient[]): Promise<void> {
   const files = await presentComposeFiles(fs, admin.installDir, admin);
-  const base = composeBaseArgv(admin.installDir, files.present.length > 0 ? files.present : admin.stack.composeFiles);
-  const env = await readComposeEnv(fs, admin.installDir);
+  // Alone or inside the suite project: the same `exec`, against Admin's app either way.
+  const pc = await productCompose(fs, admin.installDir, admin, files.present);
+  const base = pc.base;
+  const env = pc.env;
   const failed: string[] = [];
   let old = false;
   for (const client of clients) {
     const res = await runner.run(
-      [...base, "exec", "-T", APP_SERVICE, "node", REGISTER_SCRIPT, "--id", client.id, "--app", client.id, "--redirect-uri", client.redirectUri, "--if-registered"],
+      [...base, "exec", "-T", pc.toSuite(APP_SERVICE), "node", REGISTER_SCRIPT, "--id", client.id, "--app", client.id, "--redirect-uri", client.redirectUri, "--if-registered"],
       { env, timeoutMs: QUICK_TIMEOUT_MS * 20 },
     );
     if (res.code === 0) continue;
@@ -298,21 +303,21 @@ export function oldAddresses(caddyfile: string | null, shared: readonly Installe
 }
 
 const STEPS = [
-  { id: "env", label: "point each product's .env at it" },
+  { id: "env", label: "point each app's .env at it" },
   { id: "ingress", label: "rewrite the ingress for the new hosts" },
-  { id: "recreate", label: "recreate the products on it" },
-  { id: "signin", label: "give Admin each product's new sign-in address" },
+  { id: "recreate", label: "recreate the apps on it" },
+  { id: "signin", label: "give Admin each app's new sign-in address" },
 ] as const;
 
 export async function run(args: string[], deps: DomainDeps): Promise<number> {
-  return withRunnerGuard("foxden domain", args, deps.caps ?? processCapabilities(args, deps.env ?? {}), () => runDomain(args, deps));
+  return withRunnerGuard("foxden settings domain", args, deps.caps ?? processCapabilities(args, deps.env ?? {}), () => runDomain(args, deps));
 }
 
 async function runDomain(args: string[], deps: DomainDeps): Promise<number> {
   const env: Env = deps.env ?? {};
   const caps: Capabilities = deps.caps ?? processCapabilities(args, env);
   if (wantsHelp(args)) return emitHelp(args, "domain", USAGE, caps);
-  const badFlag = flagFailure("foxden domain", args, caps, {
+  const badFlag = flagFailure("foxden settings domain", args, caps, {
     boolean: ["--dry-run", "--skip-dns-check", "--no-redirect", "--yes", "-y"],
     valued: [],
     positionals: (words) => (words[0] === "set" ? 2 : 1),
@@ -324,11 +329,10 @@ async function runDomain(args: string[], deps: DomainDeps): Promise<number> {
   const words = product.rest.filter((a) => !a.startsWith("-"));
   const [verb, domainWord] = words;
   if (verb !== undefined && verb !== "set" && verb !== "show") {
-    return failJson(json, `foxden domain: unknown verb "${truncateArg(verb)}" (show, or set <domain>).\n  → foxden domain --help   what each does`, { caps });
+    return failJson(json, `foxden settings domain: unknown verb "${truncateArg(verb)}" (show, or set <domain>).\n  → foxden settings domain --help   what each does`, { caps });
   }
   const refused = refuseOnLaptop({
-    command: "foxden domain",
-    verb: "manages the web address of",
+    command: "foxden settings domain",
     target: product.target,
     injectedRunner: deps.runner !== undefined,
     json,
@@ -341,10 +345,10 @@ async function runDomain(args: string[], deps: DomainDeps): Promise<number> {
   const fs = deps.fs ?? product.target.fs;
   let installed: Installed[];
   try { installed = await installedOn(fs); } catch (error) {
-    return failJson(json, `foxden domain: ${(error as Error).message}`, { caps, code: 3, extra: { changed: false } });
+    return failJson(json, `foxden settings domain: ${(error as Error).message}`, { caps, code: 3, extra: { changed: false } });
   }
   if (installed.length === 0) {
-    return failJson(json, "foxden domain: nothing is installed on this box yet.\n  → foxden init   install a product first", { caps, code: 3, extra: { installed: false } });
+    return failJson(json, "foxden settings domain: nothing is installed on this server yet.\n  → foxden install   install an app first", { caps, code: 3, extra: { installed: false } });
   }
   if (verb === "set") {
     return set(domainWord, installed, { args, caps, env, json, runner, fs, deps, host: product.target.host });
@@ -368,11 +372,11 @@ function show(installed: readonly Installed[], caps: Capabilities, json: boolean
     return 0;
   }
   const lines = [
-    ...columns(rows.map((r) => [`  ${r.name}`, r.url ?? "(no address)"]), caps.columns),
+    ...columns(rows.map((r) => [`  ${plainName(r.id)}`, r.url ?? "(no address)"]), caps.columns),
     "",
     ...(hosted
-      ? [paint(caps, "  A free address from Codefox. Your own domain is one command:", "dim"), "  → foxden domain set <yours>   move every product on this box to it"]
-      : ["  → foxden domain set <domain>   move every product on this box to another"]),
+      ? [paint(caps, "  A free address from Codefox. Your own domain is one command:", "dim"), "  → foxden settings domain <yours>   move every app on this server to it"]
+      : ["  → foxden settings domain <domain>   move every app on this server to another"]),
   ];
   help(lines.join("\n"), caps);
   return 0;
@@ -393,13 +397,13 @@ async function set(word: string | undefined, installed: readonly Installed[], ct
   const { caps, json, runner, fs, deps } = ctx;
   const dryRun = ctx.args.includes("--dry-run");
   if (word === undefined) {
-    return failJson(json, "foxden domain: which domain? (e.g. foxden domain set example.com)", { caps });
+    return failJson(json, "foxden settings domain: which domain? (e.g. foxden settings domain example.com)", { caps });
   }
   const domain = word.trim().toLowerCase();
   const invalid = validateDomain(domain);
-  if (invalid !== null) return failJson(json, `foxden domain: "${truncateArg(word)}"; ${invalid}.`, { caps });
+  if (invalid !== null) return failJson(json, `foxden settings domain: "${truncateArg(word)}"; ${invalid}.`, { caps });
 
-  const hosts = installed.map((p) => ({ name: p.manifest.name, host: productHost(p.manifest, domain) }));
+  const hosts = installed.map((p) => ({ id: p.manifest.id, name: p.manifest.name, host: productHost(p.manifest, domain) }));
   const resolve = deps.resolve ?? ((name: string) => resolveA(name));
   const ip = await boxAddress(ctx.host, resolve);
   // Each host checked: a host that does not reach the box would leave its product with no certificate and no site.
@@ -424,11 +428,11 @@ async function set(word: string | undefined, installed: readonly Installed[], ct
 
   if (missing.length > 0 && !ctx.args.includes("--skip-dns-check")) {
     const text = [
-      `foxden domain: ${missing.length === 1 ? "one host does" : `${missing.length} hosts do`} not point at this box yet; nothing was changed.`,
+      `foxden settings domain: ${missing.length === 1 ? "one host does" : `${missing.length} hosts do`} not point at this server yet; nothing was changed.`,
       "  Make this record at whoever sells you the domain:",
       ...columns(records, caps.columns),
-      `  → foxden domain set ${domain}   again once they resolve (minutes, usually)`,
-      `  → foxden domain set ${domain} --skip-dns-check   move now; certificates follow when they resolve`,
+      `  → foxden settings domain ${domain}   again once they resolve (minutes, usually)`,
+      `  → foxden settings domain ${domain} --skip-dns-check   move now; certificates follow when they resolve`,
     ].join("\n");
     if (!dryRun) return failJson(json, text, { caps, code: 1, extra: { changed: false, plan } });
     if (!json) note(text, "warn", caps);
@@ -436,13 +440,13 @@ async function set(word: string | undefined, installed: readonly Installed[], ct
 
   if (!json) {
     note("", undefined, caps);
-    note(`Move ${installed.length === 1 ? installed[0]!.manifest.name : `${installed.length} products`} on ${ctx.host ?? "this box"} to ${paint(caps, domain, "heading")}:`, undefined, caps);
-    note(columns(hosts.map((h) => [`  ${h.name}`, `https://${h.host}`]), caps.columns).join("\n"), undefined, caps);
-    note(paint(caps, `  ${changes.reduce((n, c) => n + c.keys.length, 0)} .env values change; each product is recreated, so it is down for a moment.`, "dim"), undefined, caps);
+    note(`Move ${installed.length === 1 ? installed[0]!.manifest.title : `${installed.length} apps`} on ${ctx.host ?? "this server"} to ${paint(caps, domain, "heading")}:`, undefined, caps);
+    note(columns(hosts.map((h) => [`  ${plainName(h.id)}`, `https://${h.host}`]), caps.columns).join("\n"), undefined, caps);
+    note(paint(caps, `  ${changes.reduce((n, c) => n + c.keys.length, 0)} .env values change; each app is recreated, so it is down for a moment.`, "dim"), undefined, caps);
   }
   if (dryRun) {
     if (json) emitJson({ dryRun: true, plan });
-    else note("foxden domain: dry run; nothing was changed.", undefined, caps);
+    else note("foxden settings domain: dry run; nothing was changed.", undefined, caps);
     return 0;
   }
   if (!caps.yes) {
@@ -451,10 +455,10 @@ async function set(word: string | undefined, installed: readonly Installed[], ct
       ask: deps.ask ?? clackAsk,
       question: `Move them to ${domain}?`,
       initialValue: true,
-      declined: "foxden domain: nothing was changed.",
+      declined: "foxden settings domain: nothing was changed.",
       json,
       caps,
-      refusal: `foxden domain: this would move every product on ${ctx.host ?? "this box"} to ${domain}`,
+      refusal: `foxden settings domain: this would move every app on ${ctx.host ?? "this server"} to ${domain}`,
       extra: { plan },
     });
     if (gate !== "go") return gate;
@@ -469,7 +473,7 @@ async function set(word: string | undefined, installed: readonly Installed[], ct
     }
     if (shared.length > 0 && before !== null) {
       after = ingressCaddyfile(shared.map((p) => ({
-        ...ingressSiteFor(p.manifest, domain),
+        ...ingressSiteFor(p.manifest, domain, p.env),
         ...(p.manifest.id === "recall" ? { arctic: arcticGate(p.env) } : {}),
       })), acmeEmailOf(before), savedTlsMode(before), ctx.args.includes("--no-redirect") ? [] : oldAddresses(before, shared, domain));
       if (after !== before) {
@@ -481,7 +485,7 @@ async function set(word: string | undefined, installed: readonly Installed[], ct
       }
     }
   } catch (error) {
-    return failJson(json, `foxden domain: ${(error as Error).message}`, { caps, code: 1, extra: { changed: false, plan } });
+    return failJson(json, `foxden settings domain: ${(error as Error).message}`, { caps, code: 1, extra: { changed: false, plan } });
   }
 
   const climb = json ? MUTE_LADDER : ladder(caps, [...STEPS], { allowMotion: motion(caps, ctx.args, ctx.env), ...(deps.write ? { write: deps.write } : {}) });
@@ -508,20 +512,20 @@ async function set(word: string | undefined, installed: readonly Installed[], ct
         await mustRun(runner, [...ingress, "restart", "caddy"], "caddy did not restart, so it still serves the old hosts");
       }
       climb.done("ingress", shared.map((p) => productHost(p.manifest, domain)).join(", "));
-    } else climb.skip("ingress", "no shared ingress on this box");
+    } else climb.skip("ingress", "no shared ingress on this server");
 
     at = "recreate";
     climb.start("recreate");
     await recreateAll(runner, fs, installed.map((p) => p.manifest));
-    climb.done("recreate", installed.map((p) => p.manifest.name).join(", "));
+    climb.done("recreate", installed.map((p) => p.manifest.title).join(", "));
 
     // Last, and only once Admin is back on its new `.env`. Run every time, moved or not: this is also how a box whose
     // products moved before Admin was told (or whose database came back from a backup taken on the old address) is
     // put right.
     at = "signin";
     climb.start("signin");
-    if (admin === undefined) climb.skip("signin", "no Admin on this box");
-    else if (clients.length === 0) climb.skip("signin", "no product here signs in through Admin");
+    if (admin === undefined) climb.skip("signin", "no Admin on this server");
+    else if (clients.length === 0) climb.skip("signin", "no app here signs in through Admin");
     else {
       await registerSignIn(runner, fs, admin.manifest, clients);
       climb.done("signin", clients.map((c) => c.name).join(", "));
@@ -531,7 +535,7 @@ async function set(word: string | undefined, installed: readonly Installed[], ct
     climb.stop();
     return failJson(
       json,
-      `foxden domain: ${(err as Error).message}.\n  → foxden domain set ${domain}   run it again: what is already moved is left as it is\n  → foxden doctor   what the box says now`,
+      `foxden settings domain: ${(err as Error).message}.\n  → foxden settings domain ${domain}   run it again: what is already moved is left as it is\n  → foxden status --full   what the server says now`,
       { caps, code: 1, extra: { changed: at !== "env", plan } },
     );
   }
@@ -544,12 +548,12 @@ async function set(word: string | undefined, installed: readonly Installed[], ct
   }
   note("", undefined, caps);
   note(`Moved to ${paint(caps, domain, "heading")}. Each site gets its certificate on its first visit (about 30 s).`, undefined, caps);
-  note(columns(hosts.map((h) => [`  ${h.name}`, `https://${h.host}`]), caps.columns).join("\n"), undefined, caps);
+  note(columns(hosts.map((h) => [`  ${plainName(h.id)}`, `https://${h.host}`]), caps.columns).join("\n"), undefined, caps);
   if (clients.length > 0) {
-    note(paint(caps, `  Sign-in: Admin sends people back to ${clients.map((c) => c.name).join(", ")} at ${clients.length === 1 ? "this address" : "these addresses"}, and no longer to any other.`, "dim"), undefined, caps);
+    note(paint(caps, `  Sign-in: Admin sends people back to ${clients.map((c) => plainName(c.id)).join(", ")} at ${clients.length === 1 ? "this address" : "these addresses"}, and no longer to any other.`, "dim"), undefined, caps);
   }
   if (redirects.length > 0) {
-    note(paint(caps, `  ${redirects.length === 1 ? "The old address redirects" : `${redirects.length} old addresses redirect`} here for as long as ${redirects.length === 1 ? "its" : "their"} DNS points at this box (--no-redirect stops that).`, "dim"), undefined, caps);
+    note(paint(caps, `  ${redirects.length === 1 ? "The old address redirects" : `${redirects.length} old addresses redirect`} here for as long as ${redirects.length === 1 ? "its" : "their"} DNS points at this server (--no-redirect stops that).`, "dim"), undefined, caps);
   }
   if (handoff.length > 0) {
     note("", undefined, caps);
@@ -565,13 +569,16 @@ async function set(word: string | undefined, installed: readonly Installed[], ct
  * failure is said, not only the first; one failing never stops the others coming back up.
  */
 export async function recreateAll(runner: CommandRunner, fs: FsPort, products: readonly Manifest[]): Promise<void> {
-  const results = await Promise.allSettled(
-    products.map(async (m) => {
-      const files = await presentComposeFiles(fs, m.installDir, m);
-      const base = composeBaseArgv(m.installDir, files.present.length > 0 ? files.present : m.stack.composeFiles);
-      await mustRun(runner, [...base, "up", "-d"], `docker could not recreate ${m.name}`, await readComposeEnv(fs, m.installDir));
-    }),
-  );
+  // Products inside the suite project share one project, and two `up` runs on one project race: they go in one call,
+  // naming only their own services (never the whole suite). Products alone keep one call each, side by side.
+  const composes = await Promise.all(products.map(async (m) => ({ m, pc: await productCompose(fs, m.installDir, m, (await presentComposeFiles(fs, m.installDir, m)).present) })));
+  const members = composes.filter((c) => c.pc.services !== null);
+  const alone = composes.filter((c) => c.pc.services === null);
+  const calls: Array<Promise<void>> = alone.map(({ m, pc }) => mustRun(runner, [...pc.base, "up", "-d"], `docker could not recreate ${m.title}`, pc.env));
+  if (members.length > 0) {
+    calls.push(mustRun(runner, [...members[0]!.pc.base, "up", "-d", ...members.flatMap((c) => c.pc.services!)], `docker could not recreate ${members.map((c) => c.m.title).join(", ")}`, members[0]!.pc.env));
+  }
+  const results = await Promise.allSettled(calls);
   const failed = results.flatMap((r) => (r.status === "rejected" ? [(r.reason as Error).message] : []));
   if (failed.length > 0) throw new Error(failed.join("; "));
 }

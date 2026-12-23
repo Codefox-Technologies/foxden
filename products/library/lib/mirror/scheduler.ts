@@ -1,12 +1,7 @@
 /**
- * When mirrors run, inside the extractor (§5.7, §15.1): a run asked for by a webhook's job or by
- * the poll, one at a time per mirror in this process. A run asked for while one is going is folded
- * into one more after it, so a push that lands mid-run shows up as soon as that run ends, and twenty
- * pushes in a minute cost two runs, not twenty. Across processes the run's advisory lock decides.
- *
- * **The poll** is the fallback for a repository that sends no webhooks: every `MIRROR_POLL_MS`
- * (30 s), `git ls-remote` for each mirror's branch, and a run for any whose head is not its last
- * mirrored commit. A mirror whose remote cannot be reached says why on its settings.
+ * One run at a time per mirror in this process; across processes the run's advisory lock decides. A run
+ * asked for while one is going is folded into one more after it. The poll (`MIRROR_POLL_MS`) is for a
+ * repository that sends no webhooks.
  */
 import path from "node:path";
 import { and, eq, isNull } from "drizzle-orm";
@@ -19,11 +14,9 @@ import { mirrorDir, runMirror, type RunDeps, type RunResult } from "./run";
 export const MIRROR_POLL_MS = 30_000;
 
 export interface MirrorScheduler {
-  /** Runs the mirror now, or once more after the run already going; resolves when it has run. */
   request(spaceId: string): Promise<void>;
   /** One poll of every mirror's remote. Overlapping calls share the one in progress. */
   poll(): Promise<void>;
-  /** Waits for every run going in this process. */
   drain(): Promise<void>;
 }
 

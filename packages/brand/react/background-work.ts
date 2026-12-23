@@ -2,17 +2,8 @@ import { HOUSE_LOCALE } from "./locale-defaults.ts";
 import { WORK_MESSAGES, type WorkMessages } from "./messages/work.ts";
 
 /**
- * Work that outlives the click (what done means for a
- * product, G2): an import, a sync, a render, a transcription, an agent's
- * session. One shared place holds it, so the top bar shows what is running
- * (`BackgroundStatus`) and the bell hears when it ends or fails
- * (`workNotifications`), in every product the same way.
- *
- * The store is module-level, like the toast queue: a product calls
- * `startWork` where the work begins and `finishWork` or `failWork` where it
- * ends, from any component, and one `BackgroundStatus` in the top bar draws
- * it. The pure half (`workSummary`, `workNotifications`) is React-free, so
- * Node's tests read it.
+ * Work that outlives the click. The store is module-level: call `startWork` where the work begins and `finishWork`
+ * or `failWork` where it ends, from any component; one `BackgroundStatus` in the top bar draws it.
  */
 
 export type WorkState = "running" | "done" | "failed";
@@ -58,11 +49,6 @@ export function startWork(id: string, label: string, options: { total?: number; 
   return id;
 }
 
-/** It has got further, or learnt its total. */
-export function updateWork(id: string, change: { done?: number; total?: number; label?: string }): void {
-  patch(id, change);
-}
-
 /** It ended well. */
 export function finishWork(id: string, options: { detail?: string; href?: string } = {}, now: number = Date.now()): void {
   patch(id, { state: "done", endedAt: now, ...options });
@@ -92,18 +78,12 @@ export function subscribeWork(listener: () => void): () => void {
   return () => void listeners.delete(listener);
 }
 
-/** For tests. */
-export function resetWork(): void {
-  commit([]);
-}
-
 /** A state, like SyncState's, never a status colour: quiet, something running, or a failure to read. */
 export type WorkSummary = { state: "idle" | "busy" | "error"; text: string };
 
 /**
- * What the top bar says, quietly: nothing while nothing runs; a failure first,
- * until it is cleared; else what is running, one piece by its label and its
- * progress, several by their count.
+ * Nothing while nothing runs; a failure first, until it is cleared; else one piece by its label and progress,
+ * several by their count.
  */
 export function workSummary(work: readonly WorkItem[], words: WorkMessages = WORK_MESSAGES, locale: string = HOUSE_LOCALE): WorkSummary {
   const number = (n: number) => n.toLocaleString(locale);
@@ -122,26 +102,4 @@ export function workProgress(item: WorkItem, words: WorkMessages = WORK_MESSAGES
   if (item.done === undefined) return "";
   const done = item.done.toLocaleString(locale);
   return item.total === undefined ? words.soFar(done) : words.progress(done, item.total.toLocaleString(locale));
-}
-
-/** A row for the bell's feed (`NotificationPanel`'s items) when a piece ends. */
-export type WorkNotification = {
-  id: string;
-  createdAt: string;
-  readAt: null;
-  title: string;
-  label: string;
-  body: string | null;
-  tone: "success" | "danger";
-};
-
-/** Every piece that has ended, newest first, as the bell's rows. The product merges them into its feed. */
-export function workNotifications(work: readonly WorkItem[], words: WorkMessages = WORK_MESSAGES): WorkNotification[] {
-  return work
-    .filter((item) => item.state !== "running" && item.endedAt !== undefined)
-    .sort((a, b) => b.endedAt! - a.endedAt!)
-    .map((item) => {
-      const title = item.state === "done" ? words.oneDone(item.label) : words.oneFailed(item.label);
-      return { id: `work:${item.id}`, createdAt: new Date(item.endedAt!).toISOString(), readAt: null, title, label: title, body: item.detail ?? null, tone: item.state === "done" ? "success" : "danger" };
-    });
 }

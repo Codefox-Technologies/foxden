@@ -1,0 +1,293 @@
+/* The calendar (the design trial's A+ in the den): its head, the month grid of month cards, the week grid's
+   cards, the agenda and compact month on a phone, the drawer and the "No date" list. Layout and chassis roles only;
+   an email's letter wears the company's colour, passed in by the page (--growth-mail-accent). Sizes under the
+   chassis' smallest step are drawn from it, for what a calendar cell holds. */
+
+/* The calendar takes the design's narrower gutter, so a day's cell holds its things' whole names. */
+@media (min-width: 900px) { .growth-main:has(.growth-cal-body) { --fx-page-px: var(--fx-space-6); } }
+
+/* ---------- head ---------- */
+/* The title row (the period, its arrows, the view, No date and New), then the section links and the filter on one
+   row, so the month keeps the window's height. The key to the month's tints is its footnote. */
+.growth-cal-band { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--fx-space-6); }
+.growth-cal-band > .fx-page-head { grid-column: 1 / -1; align-items: center; flex-wrap: nowrap; }
+.growth-cal-band > * + * { margin-block-start: 0; }
+/* The section links start where every sibling tab's do, the band's own gap under the description (the tab row never
+   moves between Calendar, Plans, Posts and Saved words); the filter row sits level with them. */
+.growth-cal-band > .fx-page-head ~ * { margin-block-start: 0; }
+.growth-cal-band .fx-page-title { white-space: nowrap; }
+.growth-cal-soft { color: var(--fx-muted); font-weight: 500; }
+.growth-cal-nav { display: inline-flex; align-items: center; gap: var(--fx-space-1); margin-inline-start: var(--fx-space-3); }
+.growth-cal-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--fx-space-2); }
+.growth-cal-count { color: var(--fx-muted); font-variant-numeric: tabular-nums; font-weight: 500; }
+.growth-cal-bar { display: flex; align-items: center; gap: var(--fx-space-3); min-width: 0; }
+.growth-cal-bar .fx-toolbar-grow { flex: 1; }
+.growth-cal-bar .fx-filter-menu, .growth-cal-bar .fx-count { flex: none; }
+/* A narrower window: the title and its arrows keep one line, the view and New take the next, and the filter its own
+   row under the section links, so nothing is cut or laid over another. */
+@media (min-width: 900px) and (max-width: 1199px) {
+  .growth-cal-band { grid-template-columns: minmax(0, 1fr); }
+  .growth-cal-band > .fx-page-head { flex-wrap: wrap; row-gap: var(--fx-space-3); }
+  .growth-cal-band .fx-page-title-row { flex-wrap: nowrap; }
+  .growth-cal-bar { padding-block: 0 var(--fx-space-2); }
+}
+
+.growth-body.growth-cal-body { padding-block-start: var(--fx-space-4); }
+.growth-calendar { display: grid; gap: var(--fx-space-3); min-width: 0; }
+.growth-calendar-zone { margin: 0; font-size: var(--fx-text-xs); }
+.growth-cal-empty { padding: var(--fx-space-4) var(--fx-space-5); border: 1px dashed var(--fx-line); border-radius: var(--fx-radius-lg); background: var(--fx-surface); }
+.growth-cal-desk { display: grid; gap: var(--fx-space-3); min-width: 0; }
+.growth-cal-phone { display: none; }
+.growth-calendar[aria-busy] .growth-cal-desk { cursor: progress; }
+/* A period link pressed: the grid quietens at once, until the next period is drawn. */
+:is(.growth-cal-desk, .growth-cal-phone) { transition: opacity var(--fx-motion) var(--fx-ease); }
+body:has(.growth-cal-pending) :is(.growth-cal-desk, .growth-cal-phone) { opacity: .45; cursor: progress; }
+
+/* The footnote: the clock the times are on, and what a line's tint means, as plain words beside a swatch. */
+.growth-cal-foot { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--fx-space-2) var(--fx-space-6); }
+.growth-cal-legend { display: flex; flex-wrap: wrap; gap: var(--fx-space-1) var(--fx-space-4); margin: 0; color: var(--fx-muted); font-size: var(--fx-text-xs); }
+.growth-cal-legend > span { display: inline-flex; align-items: center; gap: var(--fx-space-2); }
+.growth-cal-legend i { inline-size: var(--fx-space-3); block-size: var(--fx-space-3); border-radius: var(--fx-radius-sm); background: var(--fx-surface-2); }
+.growth-cal-legend [data-tint="scheduled"] i { background: var(--fx-info-soft); }
+.growth-cal-legend [data-tint="draft"] i { background: var(--fx-surface); outline: 1px dashed var(--fx-line-strong); outline-offset: -1px; }
+.growth-cal-legend [data-tint="waiting"] i { background: var(--fx-warn-soft); box-shadow: inset 0 0 0 1px var(--fx-warn-solid); }
+.growth-cal-legend [data-tint="failed"] i { background: var(--fx-danger-soft); }
+
+/* ---------- month ---------- */
+.growth-cal-month { border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); overflow: hidden; background: var(--fx-surface); min-width: 0; }
+.growth-cal-month-head, .growth-cal-month-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.growth-cal-month-head { background: var(--fx-wash); border-block-end: 1px solid var(--fx-line); }
+.growth-cal-month-head span { padding: var(--fx-space-2) var(--fx-space-3); font-size: var(--fx-text-xs); font-weight: 500; color: var(--fx-muted); }
+.growth-cal-month-row + .growth-cal-month-row { border-block-start: 1px solid var(--fx-line); }
+.growth-cal-day {
+  position: relative; display: flex; flex-direction: column; gap: var(--fx-space-1); min-width: 0;
+  min-height: max(104px, calc((100dvh - 290px) / var(--growth-cal-rows, 6)));
+  padding: 5px 5px 6px; border-inline-end: 1px solid var(--fx-line);
+  transition: background var(--fx-motion) var(--fx-ease), box-shadow var(--fx-motion) var(--fx-ease);
+}
+.growth-cal-day:last-child { border-inline-end: 0; }
+.growth-cal-day[data-weekend] { background: color-mix(in srgb, var(--fx-surface-2) 55%, var(--fx-surface)); }
+.growth-cal-day[data-today] { box-shadow: inset 0 var(--fx-space-1) var(--fx-accent-fill); background: var(--fx-accent-soft); }
+.growth-cal-day[data-drop] { background: var(--fx-accent-soft); box-shadow: inset 0 0 0 1.5px var(--fx-accent-line); }
+.growth-cal-day-head { display: flex; align-items: center; gap: var(--fx-space-1); block-size: 22px; flex: none; }
+.growth-cal-day { container: day-cell / inline-size; }
+.growth-cal-day-n {
+  display: grid; place-items: center; min-inline-size: 22px; block-size: 22px; padding-inline: 5px; border-radius: 11px;
+  font-size: var(--fx-text-xs); font-weight: 500; font-variant-numeric: tabular-nums; color: var(--fx-ink-2); white-space: nowrap;
+}
+.growth-cal-day[data-past] .growth-cal-day-n { color: var(--fx-muted); }
+.growth-cal-day[data-out] .growth-cal-day-n { color: var(--fx-muted-soft, var(--fx-muted)); opacity: .7; }
+.growth-cal-day[data-today] .growth-cal-day-n { background: var(--fx-accent-fill); color: var(--fx-accent-fill-ink); font-weight: 600; }
+.growth-cal-today { font-size: var(--fx-text-xs); font-weight: 600; color: var(--fx-accent-ink); }
+.growth-cal-day-add {
+  display: grid; place-items: center; inline-size: 22px; block-size: 22px; margin-inline-start: auto; padding: 0;
+  border: 0; border-radius: var(--fx-radius-sm); background: none; color: var(--fx-muted); cursor: pointer; opacity: 0;
+  transition: opacity var(--fx-motion) var(--fx-ease), background var(--fx-motion) var(--fx-ease);
+}
+.growth-cal-day:hover .growth-cal-day-add, .growth-cal-day-add:focus-visible, .growth-cal-day-add[aria-expanded="true"] { opacity: 1; }
+.growth-cal-day-add:hover { background: var(--fx-hover); color: var(--fx-ink); }
+.growth-cal-day-add:focus-visible { outline: var(--fx-focus-width, 2px) solid var(--fx-focus); outline-offset: 1px; }
+.growth-cal-day-items { display: flex; flex-direction: column; gap: 4px; min-height: 0; }
+/* A card tall enough for its pill, its series line and two lines of title, on a laptop's 800px too. */
+/* One height for every photo card, so a week's row is not ragged beside its neighbours. */
+.growth-cal-month .growth-month-card { --growth-month-card-h: 72px; }
+/* A card's marks, three at most and then a count, never past its edge. */
+.growth-month-card-nets { display: inline-flex; align-items: center; min-width: 0; }
+.growth-month-card-more {
+  margin-inline-start: calc(-1 * var(--fx-space-1)); padding: 0 var(--fx-space-1); border-radius: var(--fx-radius-pill); background: var(--fx-surface); color: var(--fx-ink);
+  font-size: var(--fx-text-xs); font-weight: 600; line-height: 1.25; font-variant-numeric: tabular-nums; box-shadow: var(--fx-shadow-sm);
+}
+.growth-cal-month [data-movable] { cursor: grab; }
+.growth-cal-month[data-dragging] [data-movable] { cursor: grabbing; }
+/* A line's name reads whole: it flows after its mark and time and takes a second line before it is cut. */
+.growth-cal-chip {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; min-width: 0; line-height: 1.34;
+  /* The block room is a transparent border, not padding: the clip stops at the padding, so a third line never peeks. */
+  padding: 0 var(--fx-space-1);
+  flex: none; border: 0; border-block: 3px solid transparent; border-radius: var(--fx-radius-sm); background: var(--fx-surface-2);
+  color: var(--fx-ink); text-align: start; cursor: pointer; font-size: var(--fx-text-xs);
+  transition: background var(--fx-motion) var(--fx-ease);
+}
+.growth-cal-chip[data-state="scheduled"] { background: var(--fx-info-soft); }
+.growth-cal-chip[data-state="draft"] { background: var(--fx-surface); outline: 1px dashed var(--fx-line-strong); outline-offset: -1px; }
+.growth-cal-chip[data-waiting] { background: var(--fx-warn-soft); color: var(--fx-warn); }
+.growth-cal-chip[data-state="failed"] { background: var(--fx-danger-soft); color: var(--fx-danger); }
+.growth-cal-chip:hover { background: var(--fx-accent-soft-2); color: var(--fx-ink); }
+.growth-cal-chip:focus-visible { outline: var(--fx-focus-width, 2px) solid var(--fx-focus); outline-offset: 1px; }
+.growth-cal-chip > :first-child { margin-inline-end: var(--fx-space-1); vertical-align: -2px; }
+.growth-cal-chip-title { font-weight: 600; overflow-wrap: anywhere; }
+/* A narrow day (a laptop's month): the mark and time on their own line, the name under them on two. */
+@container day-cell (max-width: 132px) {
+  .growth-cal-chip { -webkit-line-clamp: 3; }
+  .growth-cal-chip-title { display: block; }
+}
+.growth-cal-chip-time { margin-inline-end: var(--fx-space-1); font-weight: 400; opacity: .78; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.growth-cal-month .growth-cal-day[data-today] { background: var(--fx-accent-soft); box-shadow: inset 0 0 0 2px var(--fx-accent-fill); }
+.growth-cal-day[data-today] .growth-cal-day-head { background: var(--fx-accent-fill); margin: -5px -5px 0; padding: var(--fx-space-1); block-size: auto; }
+.growth-cal-day[data-today] :is(.growth-cal-today, .growth-cal-day-add:not(:hover)) { color: var(--fx-accent-fill-ink); }
+.growth-cal-day[data-today] .growth-cal-chip:not([data-waiting]) { box-shadow: var(--fx-shadow-sm); }
+
+/* ---------- week and day ---------- */
+/* Allow a full card plus a gap per 75 minutes even on days that start before dawn. */
+.growth-cal-week { min-width: 0; }
+.growth-cal-week .fx-week { block-size: auto; }
+.growth-cal-week .fx-week-frame {
+  grid-template-rows: auto minmax(0, 1fr);
+  min-inline-size: calc(56px + var(--fx-week-days) * 156px);
+}
+.growth-cal-week .fx-week-body { min-block-size: max(calc(100dvh - 340px), calc(var(--fx-week-hours) * var(--fx-space-12))); }
+.growth-cal-week .fx-week-day { padding-inline: var(--fx-space-2); gap: var(--fx-space-1); }
+.growth-cal-week .fx-week-now { z-index: 0; }
+.growth-cal-week .fx-week-item { container: entry / inline-size; min-block-size: 0; block-size: 56px; }
+.growth-cal-week .fx-week-card { inline-size: 100%; align-items: center; padding: var(--fx-space-1); gap: var(--fx-space-1); }
+.growth-cal-week .fx-week-card-text { inline-size: 100%; }
+.growth-cal-week .fx-week-card-meta { gap: var(--fx-space-1); overflow: hidden; white-space: nowrap; }
+.growth-cal-week .fx-week-card-meta > span:last-child:not(.growth-nets) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.growth-cal-week .fx-week-card-meta .growth-nets {
+  flex: 0 1 auto; min-width: 0; flex-wrap: wrap; max-block-size: var(--fx-space-3); overflow: hidden;
+}
+.growth-cal-week .fx-week-card-title { -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.growth-cal-week .fx-week-card-thumb { block-size: 100%; }
+@container entry (max-width: 165px) {
+  .growth-cal-week .fx-week-card-thumb:not(:has([data-kind="photo"])) { display: none; }
+}
+@container entry (max-width: 108px) {
+  .growth-cal-week .fx-week-card-thumb { display: none; }
+}
+/* Shared slots get time and status on separate lines, with the full name still on the control. */
+@container entry (max-width: 72px) {
+  .growth-cal-week .fx-week-card { padding: var(--fx-space-1) calc(var(--fx-space-1) / 2); }
+  .growth-cal-week .fx-week-card-meta { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--fx-space-1); }
+  .growth-cal-week .fx-week-card-meta > span:first-of-type { grid-area: 1 / 1 / 2 / -1; }
+  .growth-cal-week .fx-week-card-meta > :nth-child(n+4) { display: none; }
+  .growth-cal-week .fx-week-card-title { white-space: nowrap; overflow: hidden; display: block; text-overflow: ellipsis; }
+}
+.growth-cal-wcard { block-size: 100%; }
+.growth-cal-wcard[data-movable] { cursor: grab; }
+.growth-cal-wcard .fx-week-card { block-size: 100%; }
+.growth-cal-wcard .growth-state-mark { inline-size: 9px; block-size: 9px; }
+
+/* ---------- a thing, small ---------- */
+.growth-item-thumb { position: relative; display: block; overflow: hidden; flex: none; inline-size: 44px; block-size: 44px; border-radius: 7px; background: var(--fx-surface-2); }
+.growth-item-thumb img { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; }
+.growth-item-thumb[data-kind="icon"] { display: grid; place-items: center; color: var(--fx-muted); box-shadow: inset 0 0 0 1px var(--fx-line); }
+.growth-item-thumb[data-kind="words"] { display: grid; place-items: center; padding-block-start: var(--fx-space-3); color: var(--fx-accent-ink); font: 600 var(--fx-text-title)/1 var(--fx-font-display); box-shadow: inset 0 0 0 1px var(--fx-line); }
+/* An email: the shared MailThumb filling the thumb. */
+.growth-item-thumb[data-kind="mail"] .growth-mail-thumb { --growth-mail-w: 100%; --growth-mail-h: 100%; border-radius: inherit; }
+.fx-week-card-thumb .growth-item-thumb { inline-size: 100%; block-size: 100%; border-radius: inherit; }
+
+/* ---------- phone: compact month and agenda ---------- */
+@media (max-width: 899px) {
+  .growth-cal-desk, .growth-cal-legend { display: none; }
+  .growth-cal-phone { display: grid; gap: var(--fx-space-4); }
+  .growth-body.growth-cal-body { padding-block-start: var(--fx-space-3); }
+  .growth-cal-band { display: block; }
+  .growth-cal-band > .fx-page-head { flex-wrap: wrap; }
+  .growth-cal-actions { inline-size: 100%; justify-content: flex-start; }
+  .growth-cal-actions .fx-seg { flex: 1; }
+  .growth-cal-nav { margin-inline-start: 0; }
+}
+/* On a phone the view switch, No date and New share one row (No date says its count beside its mark), so the head
+   is short and the month comes into sight; a long day's name wraps rather than running past the screen. */
+@media (max-width: 599px) {
+  .growth-cal-actions { flex-wrap: nowrap; }
+  .growth-cal-actions .fx-seg { flex: 1 1 auto; min-inline-size: 0; }
+  /* A finger's whole target: each view takes the switch's whole 44px height (its thumb keeps its inset). */
+  .growth-cal-actions .fx-seg { padding-block: 0; border-block-width: 0; }
+  .growth-cal-nodate-word { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .growth-cal-band .fx-page-title { white-space: normal; }
+}
+.growth-cal-pmonth-head, .growth-cal-pmonth-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.growth-cal-pmonth-head span { padding-block: 4px 6px; text-align: center; font-size: var(--fx-text-xs); color: var(--fx-muted); }
+.growth-cal-pmonth-grid { row-gap: 2px; }
+.growth-cal-pday {
+  display: flex; flex-direction: column; align-items: center; gap: 5px; block-size: 54px; padding: 5px 0 0;
+  border: 0; border-radius: 12px; background: none; color: var(--fx-ink); cursor: pointer;
+}
+.growth-cal-pday[data-chosen] { background: var(--fx-surface-2); }
+.growth-cal-pday:focus-visible { outline: var(--fx-focus-width, 2px) solid var(--fx-focus); outline-offset: -2px; }
+.growth-cal-pday-n { display: grid; place-items: center; inline-size: 28px; block-size: 28px; border-radius: 50%; font-size: var(--fx-text-sm); font-weight: 500; font-variant-numeric: tabular-nums; }
+.growth-cal-pday[data-out] .growth-cal-pday-n { color: var(--fx-muted); }
+.growth-cal-pday[data-today] .growth-cal-pday-n { background: var(--fx-accent-fill); color: var(--fx-accent-fill-ink); font-weight: 600; }
+.growth-cal-pday-marks { display: flex; align-items: center; gap: 2px; block-size: 12px; }
+.growth-cal-more { color: var(--fx-accent-ink); font-size: var(--fx-text-xs); font-weight: var(--fx-weight-label); }
+.growth-cal-pday-marks { max-width: 100%; }
+.growth-cal-pday-photo { display: block; inline-size: 12px; block-size: 12px; border-radius: 3px; background-size: cover; background-position: center; box-shadow: 0 0 0 1px color-mix(in srgb, var(--fx-shadow-ink) 8%, transparent); }
+.growth-cal-pday-dot { display: block; inline-size: 6px; block-size: 6px; border-radius: 50%; background: var(--fx-ink-2); }
+.growth-cal-pday-dot[data-state="waiting"] { background: var(--fx-accent); }
+.growth-cal-pday-dot:is([data-state="published"], [data-state="sent"]) { background: var(--fx-success-solid); }
+.growth-cal-pday-dot[data-state="draft"] { background: var(--fx-grey-mark); }
+.growth-cal-pday-photo[data-waiting] { box-shadow: 0 0 0 1.5px var(--fx-surface), 0 0 0 3px var(--fx-accent); }
+
+.growth-cal-agenda { display: grid; gap: var(--fx-space-5); }
+.growth-cal-agenda-day h2 { display: flex; align-items: baseline; gap: var(--fx-space-2); margin: 0 0 var(--fx-space-2); padding-block-end: var(--fx-space-2); border-block-end: 1px solid var(--fx-line); font-size: var(--fx-text-body); font-weight: 600; color: var(--fx-ink); }
+.growth-cal-agenda-day h2 > span:not(.fx-count) { font-size: var(--fx-text-sm); font-weight: 400; color: var(--fx-muted); }
+.growth-cal-agenda-row {
+  display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: var(--fx-space-3); align-items: center; inline-size: 100%;
+  padding: var(--fx-space-2) 0; border: 0; background: none; color: inherit; text-align: start; cursor: pointer;
+}
+.growth-cal-agenda-row .growth-item-thumb { inline-size: 56px; block-size: 56px; border-radius: 10px; }
+.growth-cal-agenda-row[data-waiting] .growth-item-thumb { box-shadow: 0 0 0 2px var(--fx-accent); }
+.growth-cal-agenda-row:focus-visible { outline: var(--fx-focus-width, 2px) solid var(--fx-focus); outline-offset: 2px; border-radius: var(--fx-radius); }
+.growth-cal-agenda-main { display: grid; gap: 2px; min-width: 0; }
+.growth-cal-agenda-series { font-size: var(--fx-text-xs); color: var(--fx-muted); }
+.growth-cal-agenda-title { font-weight: 600; color: var(--fx-ink); overflow-wrap: anywhere; }
+.growth-cal-agenda-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); font-size: var(--fx-text-sm); color: var(--fx-muted); }
+.growth-cal-agenda-meta .growth-state { margin-inline-start: auto; }
+.growth-cal-agenda-time { font-variant-numeric: tabular-nums; }
+.growth-cal-agenda-ghost {
+  display: flex; align-items: center; gap: var(--fx-space-3); padding: var(--fx-space-3); margin-block-start: var(--fx-space-2);
+  border: 1px dashed var(--fx-accent-line); border-radius: var(--fx-radius); color: var(--fx-accent-ink); text-decoration: none; font-size: var(--fx-text-sm);
+}
+.growth-cal-agenda-ghost span { display: grid; color: var(--fx-muted); }
+.growth-cal-agenda-ghost b { color: var(--fx-ink); }
+.growth-cal-agenda-empty { padding: var(--fx-space-4); border: 1px dashed var(--fx-line); border-radius: var(--fx-radius-lg); }
+.growth-cal-now { display: flex; align-items: center; gap: var(--fx-space-2); margin-block: var(--fx-space-1); font-size: var(--fx-text-xs); font-weight: 600; color: var(--fx-accent-ink); }
+.growth-cal-now i { inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--fx-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--fx-accent) 15%, transparent); }
+.growth-cal-now::after { content: ""; flex: 1; block-size: 1px; background: var(--fx-accent-line); }
+.growth-cal-now span { font-variant-numeric: tabular-nums; }
+
+/* ---------- drawer ---------- */
+.growth-cal-drawer { --fx-dialog-w: 560px; }
+.growth-cal-drawer-sub { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); }
+.growth-cal-drawer-body { flex: 1; overflow-y: auto; display: grid; align-content: start; gap: var(--fx-space-4); padding: var(--fx-space-5); }
+.growth-cal-drawer-body p { margin: 0; }
+.growth-cal-drawer-series { font-size: var(--fx-text-xs); font-weight: 600; color: var(--fx-muted); }
+.growth-cal-drawer-thing { display: grid; gap: var(--fx-space-3); }
+/* The blog area's: a blog post's cover and its line in the drawer. */
+.growth-cal-drawer-cover { display: grid; gap: var(--fx-space-2); margin: 0; }
+.growth-cal-drawer-cover img { display: block; inline-size: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--fx-radius-lg); background: var(--fx-surface-2); }
+.growth-cal-drawer-cover figcaption { color: var(--fx-ink-2); font-size: var(--fx-text-sm); }
+.growth-cal-drawer-letter { display: grid; place-items: center; padding: var(--fx-space-4); border-radius: var(--fx-radius-lg); background: var(--growth-mail-paper, var(--brand-den-ground-light)); }
+.growth-cal-drawer-mail { inline-size: 220px; block-size: 160px; border-radius: var(--fx-radius); }
+.growth-cal-drawer-mail .growth-mail-thumb-letter b { font-size: var(--fx-text-sm); }
+.growth-cal-drawer-h { margin: 0 0 var(--fx-space-2); font-size: var(--fx-text-xs); font-weight: 600; color: var(--fx-muted); }
+.growth-cal-drawer-figures ul { display: grid; gap: var(--fx-space-2); margin: 0; padding: 0; list-style: none; }
+.growth-cal-drawer-figures li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--fx-space-2); }
+.growth-cal-drawer-figures li[data-failed] b { color: var(--fx-danger-ink, var(--fx-danger)); }
+.growth-cal-drawer-handle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fx-ink-2); }
+.growth-cal-drawer-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--fx-space-2) var(--fx-space-4); margin: 0; padding-block-start: var(--fx-space-3); border-block-start: 1px solid var(--fx-line-soft); }
+.growth-cal-drawer-facts dt { font-size: var(--fx-text-sm); color: var(--fx-muted); }
+.growth-cal-drawer-facts dd { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.growth-cal-move { padding-block-start: var(--fx-space-3); border-block-start: 1px solid var(--fx-line-soft); }
+.growth-cal-move-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: var(--fx-space-2); }
+@media (max-width: 520px) { .growth-cal-move-fields { grid-template-columns: minmax(0, 1fr); } }
+.growth-cal-drawer-foot { margin: 0; padding: var(--fx-space-4) var(--fx-space-5); border-block-start: 1px solid var(--fx-line-soft); }
+
+/* ---------- "No date" ---------- */
+/* A plain list with hairlines: each row is its thing's thumb, its name, and what it waits for. */
+.growth-cal-nodate-group + .growth-cal-nodate-group { margin-block-start: var(--fx-space-4); }
+.growth-cal-nodate-group .growth-cal-drawer-h { display: flex; align-items: center; gap: var(--fx-space-2); }
+.growth-cal-nodate-group .growth-cal-drawer-h .growth-state { color: var(--fx-ink-2); font-weight: 600; }
+.growth-cal-nodate-kind { color: var(--fx-muted); font-size: var(--fx-text-sm); }
+.growth-cal-nodate { display: grid; margin: 0; padding: 0; list-style: none; }
+.growth-cal-nodate > li + li { border-block-start: 1px solid var(--fx-line-soft); }
+.growth-cal-nodate-row {
+  display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: var(--fx-space-3); min-block-size: 56px; padding: var(--fx-space-2) var(--fx-space-1);
+  border-radius: var(--fx-radius); color: inherit; text-decoration: none; transition: background var(--fx-motion) var(--fx-ease);
+}
+.growth-cal-nodate-row:hover { background: var(--fx-hover); }
+.growth-cal-nodate-row:focus-visible { outline: var(--fx-focus-width, 2px) solid var(--fx-focus); outline-offset: -2px; }
+.growth-cal-nodate-row > svg { color: var(--fx-muted); }
+.growth-cal-nodate-main { display: grid; gap: 2px; min-width: 0; }
+.growth-cal-nodate-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

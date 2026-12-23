@@ -16,19 +16,8 @@ import styles from "./builder.module.css";
 import { TYPE_ICONS, TYPE_LABELS } from "./FieldPalette";
 
 /**
- * Signers, approvers, viewers and CCs, one card each, with add, edit and
- * remove. A signer's card lists the fields placed for them; approvers,
- * viewers and CCs own no fields. Approvers and viewers keep their place in the
- * signing order, so they list with the signers and say their role.
- *
- * A signer with no fields is the one draft state that passes every control
- * here and then fails at send, so their card says so while the fix — pick
- * them under Placing for, click the page — is one click away.
- *
- * On a template a recipient is a role: its card leads with the role name
- * ("Counterparty signatory"), which is what a draft made from it asks to be
- * filled, and the add and edit forms name it (#1049). The contact is only
- * the role's example.
+ * A signer with no fields passes every control here and then fails at send, so their card says so. On a
+ * template a recipient is a role; the contact is only its example.
  */
 export default function RecipientPanel({
   recipients,
@@ -44,34 +33,28 @@ export default function RecipientPanel({
 }: {
   recipients: RecipientRow[];
   hueOf: (email: string) => PersonHue | undefined;
-  /** The fields placed for a recipient — none is what blocks the send. */
+  /** None is what blocks the send. */
   fieldsFor: (recipientId: string) => FieldRow[];
-  /** Whether the add form is open (the pane head's Add recipient opens it). */
   adding: boolean;
   onAddingChange: (open: boolean) => void;
   onAdd: (input: AddRecipientInput) => Promise<boolean>;
   onEdit: (id: string, patch: { name: string; email: string; roleName?: string }) => Promise<boolean>;
   onRemove: (id: string) => void;
-  /** The sender, offered as a one-click signer; null on templates, where a
-   *  recipient is a role placeholder rather than a real person. */
   currentUser: { name: string; email: string } | null;
-  /** A template's recipients are roles: named, and renamed, here. */
+  /** The role name is suggested until the sender types their own. */
   isTemplate?: boolean;
 }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [addingSelf, setAddingSelf] = useState(false);
-  // A template's add form: the role kind, and the role name it suggests until the sender types their own.
   const [newRole, setNewRole] = useState<RecipientRole>("signer");
   const [roleNameTyped, setRoleNameTyped] = useState<string | null>(null);
   const suggestedRoleName = nextRoleName(newRole, recipients.map((r) => r.roleName));
 
   const signers = recipients.filter((r) => r.role === "signer");
-  // Everyone with a turn, in list order: the cards the sender reads as "who goes when".
   const participants = recipients.filter((r) => isParticipantRole(r.role));
   const ccs = recipients.filter((r) => r.role === "cc");
-  // Both roles, not just signer: the sender showing up as a CC is still
-  // "already on this document" and shouldn't be offered again.
+  // Any role: a sender who is a CC is already on this document.
   const selfAlreadyOn =
     currentUser != null &&
     recipients.some((r) => r.email.toLowerCase() === currentUser.email.toLowerCase());
@@ -183,8 +166,6 @@ export default function RecipientPanel({
 
   return (
     <>
-      {/* At the top, under the control that opened it: the form and the
-          button that summons it stay adjacent. */}
       {adding && (
         <Card>
           <CardHeader title={signers.length === 0 ? "Who signs this?" : "New recipient"} />

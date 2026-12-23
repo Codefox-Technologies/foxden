@@ -12,9 +12,8 @@ import { setPageClassificationAction } from "@/app/(app)/actions";
 import { LockIcon } from "@/components/icons";
 
 /**
- * How a page is marked, in page info (0059; lib/pages/classification.ts): internal, for clients or not marked, and
- * confidential. A room refuses a page marked internal or confidential. Its editors change it here; the server checks
- * the right. One dialog per page, opened from the fact's Change or from More actions ("Mark as").
+ * A room refuses a page marked internal or confidential. The server checks the right. One dialog per page,
+ * opened from the fact's Change or from More actions.
  */
 
 const OPEN = "lib:page-classification";
@@ -25,7 +24,6 @@ export interface Marks {
   confidential: boolean;
 }
 
-/** "Mark as" in a page's More actions, for its editors. */
 export function PageClassificationMenuItem() {
   return (
     <MenuItem onSelect={open}>
@@ -37,7 +35,6 @@ export function PageClassificationMenuItem() {
   );
 }
 
-/** The fact's own way in. */
 export function PageClassificationChange() {
   return (
     <button type="button" className={buttonClass({ variant: "ghost", size: "xs" })} onClick={open}>
@@ -54,7 +51,6 @@ const AUDIENCES = [
 
 export function PageClassificationDialog({ pageId, current }: { pageId: string; current: Marks }) {
   const [shown, setShown] = useState(false);
-  // Each opening draws the form afresh, from the marks saved last.
   const [opening, setOpening] = useState(0);
   useEffect(() => {
     const show = () => {

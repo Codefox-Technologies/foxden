@@ -2,6 +2,7 @@ import { db } from "@/db/client";
 import { domainFromWebsite } from "./capture-util";
 import { recordActivity } from "@/modules/activities/service";
 import { getContactWithCompany } from "@/modules/contacts/repository";
+import { flagAllowed, keepFlag } from "@/modules/calls/blocked-numbers";
 import { updateContact } from "@/modules/contacts/service";
 import { enrichPerson } from "./client";
 import { type ExistingContactFields, mapLushaToContactPatch } from "./mapping";
@@ -16,7 +17,7 @@ type EnrichContactResult =
       detail?: string;
     };
 
-/** Build Lusha's lookup key from a CRM contact: email > LinkedIn > name + company. */
+/** Email, then LinkedIn, then name and company. */
 function buildQuery(
   contact: {
     firstName: string;
@@ -41,17 +42,14 @@ function buildQuery(
 }
 
 /**
- * Enrich one CRM contact from Lusha. Loads the contact, asks Lusha, folds the hit
- * into a fill-blanks patch (via `updateContact`, so phone/email normalization +
- * audit are reused), and drops a timeline note recording what was filled, the
- * credit cost, and any Do-Not-Call warning. The Lusha call happens outside the
- * transaction; only the DB writes are transactional.
+ * Goes through `updateContact`, so numbers and addresses are normalised and audited. The timeline note
+ * says what was filled, the credit cost and any Do-Not-Call warning. The Lusha call stays outside the
+ * transaction.
  */
 export async function enrichContact(input: {
   contactId: string;
   actorUserId: string;
-  // Single interactive enrich passes true so a newly-filled mobile relinks prior
-  // calls; bulk-enrich jobs leave it off (see contacts/service updateContact).
+  // On for one interactive enrich, so a newly filled mobile links prior calls; off for bulk jobs.
   attributeHistory?: boolean;
 }): Promise<EnrichContactResult> {
   const row = await getContactWithCompany(db, input.contactId);
@@ -76,7 +74,7 @@ export async function enrichContact(input: {
     hasCompany: Boolean(contact.companyId),
     doNotCall: contact.doNotCall,
   };
-  const { patch, filled, doNotCall } = mapLushaToContactPatch(outcome.contact, existing);
+  const { patch, filled, doNotCall: flags, flagged } = mapLushaToContactPatch(outcome.contact, existing);
   const sources = provenanceOf(outcome.contact, {
     endpoint: "search_and_enrich",
     creditsCharged: outcome.creditsCharged,
@@ -84,9 +82,12 @@ export async function enrichContact(input: {
     statusReason: outcome.statusReason,
   });
 
-  await db.transaction(async (tx) => {
-    // Write when anything changed — including a newly-raised Do-Not-Call flag,
-    // which is a patch key even when no blank field was filled.
+  const doNotCall = await db.transaction(async (tx) => {
+    // A manager allowed calls to this number: the same flag marks them no more.
+    const allowed = flags && (await flagAllowed(tx, flagged, contact.id));
+    if (allowed) delete patch.doNotCall;
+    else if (flags) await keepFlag(tx, { provider: "Lusha", number: flagged, contactId: contact.id, actorUserId: input.actorUserId });
+    // A newly raised Do-Not-Call flag counts, even when no blank field was filled.
     if (Object.keys(patch).length > 0) {
       await updateContact(tx, contact.id, patch, input.actorUserId, {
         attributeHistory: input.attributeHistory,
@@ -101,11 +102,13 @@ export async function enrichContact(input: {
       title: `Enriched from ${provenanceLabel(sources)}: ${summary} · ${outcome.creditsCharged} credit${
         outcome.creditsCharged === 1 ? "" : "s"
       }`,
-      body: doNotCall ? "⚠ Lusha flagged this mobile as Do Not Call." : null,
-      // Where each phone and email came from (Lusha's own data or Data Waterfall), so a
-      // scoreboard can count the waterfall's added hits from the timeline.
+      body: allowed
+        ? "Lusha flags this mobile as Do Not Call. Calls were allowed here."
+        : flags ? "⚠ Lusha flagged this mobile as Do Not Call." : null,
+      // So the waterfall's added hits can be counted from the timeline.
       payload: { lusha: sources },
     });
+    return flags && !allowed;
   });
 
   return { ok: true, filled, creditsCharged: outcome.creditsCharged, doNotCall, sources };

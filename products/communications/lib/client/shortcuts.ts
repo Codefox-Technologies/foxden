@@ -1,13 +1,9 @@
-// The inbox's single-key shortcuts. The suite-wide grammar — ⌘K, ?, /, [ and
-// the g jumps, and the rules for when a bare key counts — lives in
-// packages/brand/react/keys.ts, and the palette and sheet in CommandPalette.tsx
-// beside it; this file keeps only the keys that are Culpeo's own.
 import { ignoresBareKey, type KeyLike } from "@/packages/brand/react/keys";
 import type { ShortcutSection } from "@/packages/brand/react/shortcuts";
 
-export { isMac, step } from "@/packages/brand/react/keys";
+export { step } from "@/packages/brand/react/keys";
 
-export type ShortcutAction = "next" | "previous" | "resolve" | "reply" | "note";
+type ShortcutAction = "next" | "previous" | "resolve" | "reply" | "note";
 
 const KEYS: Record<string, ShortcutAction> = {
   j: "next",

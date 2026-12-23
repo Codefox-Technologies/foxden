@@ -1,16 +1,12 @@
 /**
- * Find a logo for every company and a photo for every person that has none,
- * the same way the Settings button and backfill_logos_and_photos do, but run
- * here rather than queued, so it needs no worker. Dry run by default: it prints
- * the coverage and what it would read.
+ * Find a logo for every company and a photo for every person without one, with no worker needed.
  *
  *   npx tsx scripts/backfill-logos-and-photos.ts            # dry run
  *   npx tsx scripts/backfill-logos-and-photos.ts --run      # read sites, save logos and photos
  *
- * A database that is not on this machine is refused unless --allow-remote is
- * passed. The instance's own switches still apply: websites from email
- * addresses (company_website_from_email), Gravatar (gravatar_photos) and the
- * logo services' keys. Team pages are read either way, as an explicit request.
+ * A database that is not on this machine is refused unless --allow-remote is passed. The instance's
+ * switches still apply (company_website_from_email, gravatar_photos, the logo services' keys); team pages
+ * are read either way.
  */
 import { db, sql } from "@/db/client";
 import { backfillPlan, logoAndPhotoCoverage } from "@/modules/brand-kit/backfill";

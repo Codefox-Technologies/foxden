@@ -1,5 +1,5 @@
 /**
- * The DNS records a person has to make for a domain, one rule for `foxden init` and `foxden domain set`: every
+ * The DNS records a person has to make for a domain, one rule for `foxden install` and `foxden settings domain`: every
  * product is a name under the domain, so one wildcard `*.<domain>` covers them all, and only a name that already
  * has a record of its own pointing elsewhere needs a row of its own (that record wins over the wildcard).
  */
@@ -23,7 +23,7 @@ export function recordRows(
   }
   const own = behind.filter((s) => s.found !== null && s.found.length > 0);
   return [
-    ...(wildcardLive ? [] : [{ name: `*.${domain}`, value: target, note: "one record covers every product" }]),
+    ...(wildcardLive ? [] : [{ name: `*.${domain}`, value: target, note: "one record covers every app" }]),
     ...own.map((s) => ({ name: s.name, value: target, note: `now points at ${s.found!.join(", ")}; change it, it wins over the wildcard` })),
   ];
 }

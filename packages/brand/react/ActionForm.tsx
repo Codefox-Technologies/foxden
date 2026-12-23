@@ -69,6 +69,8 @@ export interface ActionFormProps<S extends ActionState> {
   onSubmit?: (event: FormEvent<HTMLFormElement>) => void;
   /** Enables Cmd/Ctrl+Enter submission while idle; defaults to true. */
   submitChord?: boolean;
+  /** Skips the browser's own checks and their bubbles, for a form that checks itself and shows each error on its `Field`; defaults to false. */
+  noValidate?: boolean;
 }
 
 const PendingContext = createContext(false);
@@ -90,6 +92,7 @@ export function ActionForm<S extends ActionState>({
   closeDialogOnSuccess = false,
   onSubmit,
   submitChord = true,
+  noValidate,
 }: ActionFormProps<S>) {
   // `Awaited<S>` is S for any object state; a generic S just cannot prove it.
   const errors = useLocale().messages.errors;
@@ -169,6 +172,7 @@ export function ActionForm<S extends ActionState>({
       id={id}
       action={formAction}
       className={className}
+      noValidate={noValidate}
       aria-busy={pending || undefined}
       data-pending={pending ? "" : undefined}
       onKeyDown={onChord}
@@ -211,27 +215,10 @@ export function SubmitButton({
   className?: string;
 }) {
   const pending = useContext(PendingContext);
+  // The form refuses a second submit itself; `disabled` would take the focus off the button and drop it on the page.
   return (
-    <button type="submit" className={className} disabled={pending}>
+    <button type="submit" className={className} aria-disabled={pending || undefined}>
       {pending ? pendingLabel : children}
     </button>
   );
-}
-
-/**
- * `closeDialogOnSuccess` for a hand-rolled `useActionState` form. Only the
- * pending -> settled edge counts: `{}` is both the untouched and the saved state.
- */
-export function useCloseDialogOnSuccess(
-  formRef: RefObject<HTMLFormElement | null>,
-  pending: boolean,
-  error?: string,
-): void {
-  const wasPending = useRef(false);
-  useEffect(() => {
-    if (wasPending.current && !pending && !error) {
-      formRef.current?.closest("dialog")?.close();
-    }
-    wasPending.current = pending;
-  }, [pending, error, formRef]);
 }

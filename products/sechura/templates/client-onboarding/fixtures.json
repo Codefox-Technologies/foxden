@@ -1,0 +1,334 @@
+{
+  "people": {
+    "grace": {"name": "Grace Lin"},
+    "hugo": {"name": "Hugo Martin"},
+    "ella": {"name": "Ella Novak"},
+    "femi": {"name": "Femi Adeyemi"}
+  },
+  "records": [
+    {
+      "ref": "c0",
+      "board": "clients",
+      "title": "Harbour & Finch",
+      "values": {
+        "stage": "training",
+        "account_manager": {"$who": "grace"},
+        "plan": "Growth",
+        "health": "On track",
+        "contract_value": 1800000,
+        "kickoff": {"$date": -24},
+        "target_live": {"$date": 6},
+        "contact_name": "Priya Shah",
+        "contact_email": "priya@harbourfinch.example"
+      }
+    },
+    {
+      "ref": "c1",
+      "board": "clients",
+      "title": "Saltmarsh Brewing",
+      "values": {
+        "stage": "setup",
+        "account_manager": {"$who": "hugo"},
+        "plan": "Starter",
+        "health": "At risk",
+        "contract_value": 650000,
+        "kickoff": {"$date": -12},
+        "target_live": {"$date": 10},
+        "contact_name": "Tom Reid",
+        "contact_email": "tom@saltmarsh.example"
+      }
+    },
+    {
+      "ref": "c2",
+      "board": "clients",
+      "title": "Oakline Interiors",
+      "values": {
+        "stage": "kickoff",
+        "account_manager": {"$who": "ella"},
+        "plan": "Growth",
+        "health": "On track",
+        "contract_value": 1500000,
+        "kickoff": {"$date": 3},
+        "target_live": {"$date": 35},
+        "contact_name": "Nadia Okafor",
+        "contact_email": "nadia@oakline.example"
+      }
+    },
+    {
+      "ref": "c3",
+      "board": "clients",
+      "title": "Bramble Vets",
+      "values": {
+        "stage": "live",
+        "account_manager": {"$who": "femi"},
+        "plan": "Starter",
+        "health": "On track",
+        "contract_value": 480000,
+        "kickoff": {"$date": -60},
+        "target_live": {"$date": -20},
+        "contact_name": "Will Hart",
+        "contact_email": "will@bramble.example",
+        "went_live": {"$date": -18}
+      }
+    },
+    {
+      "ref": "c4",
+      "board": "clients",
+      "title": "Greystone Legal",
+      "values": {
+        "stage": "signed",
+        "account_manager": {"$who": "grace"},
+        "plan": "Enterprise",
+        "health": "On track",
+        "contract_value": 6400000,
+        "kickoff": {"$date": 9},
+        "target_live": {"$date": 70},
+        "contact_name": "Ruth Adams",
+        "contact_email": "ruth@greystone.example"
+      }
+    },
+    {
+      "ref": "c5",
+      "board": "clients",
+      "title": "Pebble Nurseries",
+      "values": {
+        "stage": "setup",
+        "account_manager": {"$who": "hugo"},
+        "plan": "Growth",
+        "health": "Off track",
+        "contract_value": 1200000,
+        "kickoff": {"$date": -30},
+        "target_live": {"$date": -2},
+        "contact_name": "Sam Ellis",
+        "contact_email": "sam@pebble.example"
+      }
+    },
+    {
+      "ref": "c6",
+      "board": "clients",
+      "title": "Lumen Opticians",
+      "values": {
+        "stage": "training",
+        "account_manager": {"$who": "ella"},
+        "plan": "Starter",
+        "health": "On track",
+        "contract_value": 560000,
+        "kickoff": {"$date": -20},
+        "target_live": {"$date": 4},
+        "contact_name": "Jo Wright",
+        "contact_email": "jo@lumen.example"
+      }
+    },
+    {
+      "ref": "c7",
+      "board": "clients",
+      "title": "Fernhill Hotels",
+      "values": {
+        "stage": "paused",
+        "account_manager": {"$who": "femi"},
+        "plan": "Enterprise",
+        "health": "At risk",
+        "contract_value": 5200000,
+        "kickoff": {"$date": -40},
+        "target_live": {"$date": 20},
+        "contact_name": "Arjun Mehta",
+        "contact_email": "arjun@fernhill.example"
+      }
+    },
+    {
+      "ref": "c8",
+      "board": "clients",
+      "title": "Tidewater Surveys",
+      "values": {
+        "stage": "live",
+        "account_manager": {"$who": "grace"},
+        "plan": "Growth",
+        "health": "On track",
+        "contract_value": 1350000,
+        "kickoff": {"$date": -75},
+        "target_live": {"$date": -30},
+        "contact_name": "Kate Doyle",
+        "contact_email": "kate@tidewater.example",
+        "went_live": {"$date": -33}
+      }
+    },
+    {
+      "ref": "c9",
+      "board": "clients",
+      "title": "Canopy Fitness",
+      "values": {
+        "stage": "kickoff",
+        "account_manager": {"$who": "hugo"},
+        "plan": "Starter",
+        "health": "On track",
+        "contract_value": 390000,
+        "kickoff": {"$date": 1},
+        "target_live": {"$date": 28},
+        "contact_name": "Leo Grant",
+        "contact_email": "leo@canopy.example"
+      }
+    },
+    {
+      "ref": "t0",
+      "board": "tasks",
+      "title": "Kick-off call",
+      "values": {
+        "status": "done",
+        "client": [{"$ref": "c0"}],
+        "phase": "Kick-off",
+        "owner": {"$who": "grace"},
+        "due": {"$date": -24}
+      }
+    },
+    {
+      "ref": "t1",
+      "board": "tasks",
+      "title": "Import customer list",
+      "values": {
+        "status": "done",
+        "client": [{"$ref": "c0"}],
+        "phase": "Setup",
+        "owner": {"$who": "grace"},
+        "due": {"$date": -15}
+      }
+    },
+    {
+      "ref": "t2",
+      "board": "tasks",
+      "title": "Admin training",
+      "values": {
+        "status": "doing",
+        "client": [{"$ref": "c0"}],
+        "phase": "Training",
+        "owner": {"$who": "grace"},
+        "due": {"$date": 2}
+      }
+    },
+    {
+      "ref": "t3",
+      "board": "tasks",
+      "title": "Team training session",
+      "values": {
+        "status": "todo",
+        "client": [{"$ref": "c0"}],
+        "phase": "Training",
+        "owner": {"$who": "grace"},
+        "due": {"$date": 5}
+      }
+    },
+    {
+      "ref": "t4",
+      "board": "tasks",
+      "title": "Connect payment provider",
+      "values": {"status": "doing", "client": [{"$ref": "c1"}], "phase": "Setup", "owner": {"$who": "hugo"}, "due": {"$date": -1}}
+    },
+    {
+      "ref": "t5",
+      "board": "tasks",
+      "title": "Set up user accounts",
+      "values": {"status": "todo", "client": [{"$ref": "c1"}], "phase": "Setup", "owner": {"$who": "hugo"}, "due": {"$date": 3}}
+    },
+    {
+      "ref": "t6",
+      "board": "tasks",
+      "title": "Book kick-off",
+      "values": {
+        "status": "done",
+        "client": [{"$ref": "c2"}],
+        "phase": "Kick-off",
+        "owner": {"$who": "ella"},
+        "due": {"$date": -2}
+      }
+    },
+    {
+      "ref": "t7",
+      "board": "tasks",
+      "title": "Share onboarding plan",
+      "values": {
+        "status": "todo",
+        "client": [{"$ref": "c2"}],
+        "phase": "Kick-off",
+        "owner": {"$who": "ella"},
+        "due": {"$date": 4}
+      }
+    },
+    {
+      "ref": "t8",
+      "board": "tasks",
+      "title": "Welcome pack sent",
+      "values": {
+        "status": "todo",
+        "client": [{"$ref": "c4"}],
+        "phase": "Kick-off",
+        "owner": {"$who": "grace"},
+        "due": {"$date": 7}
+      }
+    },
+    {
+      "ref": "t9",
+      "board": "tasks",
+      "title": "Migrate historic data",
+      "values": {"status": "doing", "client": [{"$ref": "c5"}], "phase": "Setup", "owner": {"$who": "hugo"}, "due": {"$date": -3}}
+    },
+    {
+      "ref": "t10",
+      "board": "tasks",
+      "title": "Fix login for branch staff",
+      "values": {"status": "todo", "client": [{"$ref": "c5"}], "phase": "Setup", "owner": {"$who": "hugo"}, "due": {"$date": 1}}
+    },
+    {
+      "ref": "t11",
+      "board": "tasks",
+      "title": "Trainer booked",
+      "values": {
+        "status": "done",
+        "client": [{"$ref": "c6"}],
+        "phase": "Training",
+        "owner": {"$who": "ella"},
+        "due": {"$date": -6}
+      }
+    },
+    {
+      "ref": "t12",
+      "board": "tasks",
+      "title": "Go-live checklist",
+      "values": {"status": "todo", "client": [{"$ref": "c6"}], "phase": "Go-live", "owner": {"$who": "ella"}, "due": {"$date": 4}}
+    },
+    {
+      "ref": "t13",
+      "board": "tasks",
+      "title": "Agree a new start date",
+      "values": {
+        "status": "todo",
+        "client": [{"$ref": "c7"}],
+        "phase": "Kick-off",
+        "owner": {"$who": "femi"},
+        "due": {"$date": 6}
+      }
+    },
+    {
+      "ref": "t14",
+      "board": "tasks",
+      "title": "Kick-off agenda",
+      "values": {
+        "status": "todo",
+        "client": [{"$ref": "c9"}],
+        "phase": "Kick-off",
+        "owner": {"$who": "hugo"},
+        "due": {"$date": 1}
+      }
+    },
+    {
+      "ref": "t15",
+      "board": "tasks",
+      "title": "Go-live review",
+      "values": {
+        "status": "done",
+        "client": [{"$ref": "c3"}],
+        "phase": "Go-live",
+        "owner": {"$who": "femi"},
+        "due": {"$date": -18}
+      }
+    }
+  ]
+}

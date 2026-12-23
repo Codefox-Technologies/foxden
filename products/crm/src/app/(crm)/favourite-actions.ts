@@ -6,11 +6,7 @@ import { db } from "@/db/client";
 import { requireUser } from "@/lib/session";
 import { setFavourite, type SetFavouriteInput } from "@/modules/favourites/service";
 
-/**
- * The star on a record page and the Favourites rows in the sidebar (Corwin):
- * the same service as `set_favourite`. Revalidates the layout,
- * because a favourite is a row in the sidebar.
- */
+/** Revalidates the layout, because a favourite is a row in the sidebar. */
 export async function setFavouriteAction(input: SetFavouriteInput): Promise<ActionState> {
   const user = await requireUser();
   try {

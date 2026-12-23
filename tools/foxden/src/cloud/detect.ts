@@ -21,7 +21,7 @@ const MAX_BYTES = 1 << 20;
 
 /** Go's `os.UserConfigDir()`: `%AppData%` on Windows, `~/Library/Application Support` on a Mac, else
  * `$XDG_CONFIG_HOME` (when absolute) or `~/.config`. */
-export function userConfigDir(env: Readonly<Record<string, string | undefined>>, platform: string): string | null {
+function userConfigDir(env: Readonly<Record<string, string | undefined>>, platform: string): string | null {
   const home = homeDir(env);
   if (platform === "win32") return env.APPDATA ? env.APPDATA.replace(/\\/g, "/") : null;
   if (platform === "darwin") return home === null ? null : `${home}/Library/Application Support`;

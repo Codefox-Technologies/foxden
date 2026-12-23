@@ -12,19 +12,9 @@ import { ChangePasswordForm } from "./change-password-form";
 export const metadata = { title: "Account" };
 
 /**
- * Account (PRD P-6, redesigned 13 October): who they are, their agreement, the
- * partnership as we recorded it, and the one thing they can change.
- *
- * The agreement comes first because it is the paperwork a partner most often
- * comes looking for: signed or not, and their signed copy to download where we
- * hold one (`/portal/agreement`, scoped to the session's partner). Signing is
- * not done here: the agreement is sent to them by email, and the screen says so
- * rather than offering a button that leads nowhere.
- *
- * The terms are read-only on purpose: they are our record of a commercial
- * agreement, and a portal that let one side edit it would turn a disagreement
- * into a data-integrity problem. `partnershipNature` is free text Bastian typed,
- * shown verbatim and never parsed.
+ * Signing is not done here: the agreement goes to them by email, and the screen says so. The signed copy
+ * is scoped to the session's partner (`/portal/agreement`). The terms are read-only on purpose: they are
+ * our record of a commercial agreement. `partnershipNature` is free text, shown verbatim and never parsed.
  */
 export default async function PortalAccountPage() {
   const session = await requirePartner();
@@ -63,8 +53,6 @@ export default async function PortalAccountPage() {
                     : t("agreementSignedUndated")
                   : t("agreementNotSigned")}
               </p>
-              {/* A file's name keeps one line, the whole of it on hover: a long one
-                  ran to two on a phone and moved every card under it (Corwin). */}
               {signed && terms?.agreementFileName ? (
                 <p className="mt-0.5 truncate text-xs text-muted-foreground" title={terms.agreementFileName}>
                   {terms.agreementFileName}

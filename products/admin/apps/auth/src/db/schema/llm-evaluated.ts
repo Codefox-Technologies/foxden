@@ -3,16 +3,9 @@ import { identities } from "./identity";
 import { appId, llmTier } from "./enums";
 
 /**
- * The models an owner has marked evaluated for an (app, tier) — migration
- * 0031, read by `modules/llm/evaluated.ts`. The gateway answers
- * `evaluated: true` for a completion only when the model it routed to has a
- * row here for the calling app and the requested tier; a product whose tier
- * answers its customers unreviewed (Culpeo's visitor replies) withholds
- * anything else.
- *
- * Unmarking deletes the row; the audit log is the history. `markedBy` is
- * nullable for the same reason `audit_log`'s actor is: removing a person does
- * not unmark what they marked.
+ * The gateway answers `evaluated: true` only when the model it routed to has a row here for the calling app
+ * and tier; Culpeo withholds anything else. Unmarking deletes the row; the audit log is the history.
+ * `markedBy` is nullable: removing a person does not unmark what they marked.
  */
 export const llmEvaluatedModels = pgTable(
   "llm_evaluated_models",
@@ -28,10 +21,8 @@ export const llmEvaluatedModels = pgTable(
 );
 
 /**
- * Model vendor keys pasted on the AI gateway page (migration 0036), read and
- * written by `modules/llm/keys.ts`. One row per vendor; the key is wrapped
- * under the `llm_key` purpose and never leaves this service in the clear,
- * not even to the console page that added it.
+ * One row per vendor. The key is wrapped under the `llm_key` purpose and never leaves this service in the
+ * clear, not even to the page that added it.
  */
 export const llmProviderKeys = pgTable("llm_provider_keys", {
   provider: text("provider").primaryKey(),

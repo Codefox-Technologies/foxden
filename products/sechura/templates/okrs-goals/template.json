@@ -1,0 +1,323 @@
+{
+  "format": "workspace.config.v1",
+  "template": {
+    "key": "okrs",
+    "name": "OKRs and goals",
+    "version": "1.0.0",
+    "description": "Set objectives for each quarter and team, and measure each with key results that have a start, a target and where they are now. Progress works itself out, rolls up to the objective and shows on a dashboard. Check in on a kanban; a key result marked off track tells its owner, and one with low confidence moves to At risk by itself.",
+    "summary": "Objectives by quarter and team, key results that measure them, and progress that adds up.",
+    "category": "management",
+    "icon": "flag",
+    "colour": "plum"
+  },
+  "types": [
+    {
+      "key": "objective",
+      "name": "Objective",
+      "numberPrefix": "OBJ",
+      "fields": [
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "stages": [
+            {"key": "not_started", "label": "Not started", "category": "open", "colour": "grey", "position": 0},
+            {"key": "on_track", "label": "On track", "category": "open", "colour": "moss", "position": 1},
+            {"key": "at_risk", "label": "At risk", "category": "open", "colour": "sand", "position": 2},
+            {"key": "off_track", "label": "Off track", "category": "open", "colour": "rose", "position": 3},
+            {"key": "achieved", "label": "Achieved", "category": "done", "colour": "teal", "position": 4},
+            {"key": "missed", "label": "Missed", "category": "cancelled", "colour": "grey", "position": 5}
+          ],
+          "position": 0
+        },
+        {
+          "key": "quarter",
+          "name": "Quarter",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Q1", "colour": "sky"},
+              {"label": "Q2", "colour": "moss"},
+              {"label": "Q3", "colour": "sand"},
+              {"label": "Q4", "colour": "plum"}
+            ]
+          },
+          "position": 1
+        },
+        {
+          "key": "team",
+          "name": "Team",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Company", "colour": "indigo"},
+              {"label": "Sales", "colour": "clay"},
+              {"label": "Product", "colour": "plum"},
+              {"label": "Marketing", "colour": "rose"},
+              {"label": "Operations", "colour": "teal"}
+            ]
+          },
+          "position": 2
+        },
+        {"key": "owner", "name": "Owner", "type": "person", "position": 3},
+        {
+          "key": "key_results",
+          "name": "Key results",
+          "type": "link",
+          "options": {"target": "key_result", "inverseOf": "objective"},
+          "position": 4
+        },
+        {
+          "key": "kr_count",
+          "name": "Key result count",
+          "type": "rollup",
+          "options": {"via": "key_results", "agg": "count", "sourceField": null},
+          "position": 5
+        },
+        {
+          "key": "progress",
+          "name": "Progress",
+          "type": "rollup",
+          "description": "The average of its key results' progress.",
+          "options": {"via": "key_results", "agg": "avg", "sourceField": "progress", "decimals": 0},
+          "position": 6
+        },
+        {"key": "why", "name": "Why it matters", "type": "long_text", "position": 7}
+      ]
+    },
+    {
+      "key": "key_result",
+      "name": "Key result",
+      "numberPrefix": "KR",
+      "fields": [
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "stages": [
+            {"key": "not_started", "label": "Not started", "category": "open", "colour": "grey", "position": 0},
+            {"key": "on_track", "label": "On track", "category": "open", "colour": "moss", "position": 1},
+            {"key": "at_risk", "label": "At risk", "category": "open", "colour": "sand", "position": 2},
+            {"key": "off_track", "label": "Off track", "category": "open", "colour": "rose", "position": 3},
+            {"key": "achieved", "label": "Achieved", "category": "done", "colour": "teal", "position": 4},
+            {"key": "missed", "label": "Missed", "category": "cancelled", "colour": "grey", "position": 5}
+          ],
+          "position": 0
+        },
+        {"key": "objective", "name": "Objective", "type": "link", "options": {"target": "objective"}, "position": 1},
+        {
+          "key": "objective_name",
+          "name": "Objective name",
+          "type": "lookup",
+          "options": {"via": "objective", "sourceField": "title"},
+          "position": 2
+        },
+        {"key": "owner", "name": "Owner", "type": "person", "position": 3},
+        {"key": "start", "name": "Start", "type": "number", "position": 4},
+        {"key": "target", "name": "Target", "type": "number", "position": 5},
+        {"key": "current", "name": "Current", "type": "number", "position": 6},
+        {
+          "key": "progress",
+          "name": "Progress %",
+          "type": "formula",
+          "options": {"formula": "ROUND(({current} - {start}) / ({target} - {start}) * 100)"},
+          "position": 7
+        },
+        {
+          "key": "unit",
+          "name": "Measured in",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "%", "colour": "sky"},
+              {"label": "£", "colour": "moss"},
+              {"label": "Count", "colour": "indigo"},
+              {"label": "Days", "colour": "sand"},
+              {"label": "Score", "colour": "plum"}
+            ]
+          },
+          "position": 8
+        },
+        {
+          "key": "confidence",
+          "name": "Confidence",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "High", "colour": "moss"},
+              {"label": "Medium", "colour": "sand"},
+              {"label": "Low", "colour": "rose"}
+            ]
+          },
+          "position": 9
+        },
+        {"key": "due", "name": "Due", "type": "date", "position": 10}
+      ]
+    }
+  ],
+  "boards": [
+    {
+      "key": "objectives",
+      "name": "Objectives",
+      "objectType": "objective",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "What each team is aiming for this quarter, and how far it has got.",
+      "views": [
+        {
+          "key": "all",
+          "name": "Objectives",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": {"field": "quarter"},
+            "columns": ["title", "status", "team", "owner", "progress", "kr_count"],
+            "summaries": {"status": "distribution", "progress": "avg"}
+          },
+          "position": 0
+        },
+        {
+          "key": "board",
+          "name": "By status",
+          "kind": "kanban",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "team", "owner", "progress"],
+            "kanban": {"statusField": "status"}
+          },
+          "position": 1
+        }
+      ]
+    },
+    {
+      "key": "key_results",
+      "name": "Key results",
+      "objectType": "key_result",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "The measurable results behind each objective.",
+      "views": [
+        {
+          "key": "all",
+          "name": "Key results",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": {"field": "status"},
+            "columns": [
+              "title",
+              "status",
+              "objective_name",
+              "owner",
+              "start",
+              "current",
+              "target",
+              "progress",
+              "confidence",
+              "due"
+            ],
+            "summaries": {"progress": "avg", "confidence": "distribution"}
+          },
+          "position": 0
+        },
+        {
+          "key": "board",
+          "name": "Check-in",
+          "kind": "kanban",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "objective_name", "progress", "confidence"],
+            "kanban": {"statusField": "status"}
+          },
+          "position": 1
+        },
+        {
+          "key": "mine",
+          "name": "My key results",
+          "kind": "table",
+          "definition": {
+            "filter": {"op": "eq", "left": {"field": "owner"}, "right": {"binding": "me"}},
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "status", "current", "target", "progress", "due"]
+          },
+          "position": 2
+        }
+      ]
+    }
+  ],
+  "automations": [
+    {
+      "key": "off_track",
+      "name": "Key result off track → owner told",
+      "objectType": "key_result",
+      "boards": ["key_results"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "off_track"},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "owner"}],
+            "message": "{{record.title}} is off track: what would get it back?"
+          }
+        ]
+      }
+    },
+    {
+      "key": "low_confidence",
+      "name": "Confidence low → At risk",
+      "objectType": "key_result",
+      "boards": ["key_results"],
+      "definition": {
+        "trigger": {"kind": "record.field_matches", "where": {"op": "eq", "left": {"field": "confidence"}, "right": "Low"}},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "on_track"},
+        "actions": [{"kind": "move_stage", "stage": "at_risk"}]
+      }
+    }
+  ],
+  "dashboards": [
+    {
+      "key": "okrs",
+      "name": "OKR overview",
+      "widgets": [
+        {
+          "kind": "number",
+          "title": "Average progress",
+          "definition": {"source": {"boards": ["key_results"], "filter": null}, "metric": {"agg": "avg", "field": "progress"}}
+        },
+        {
+          "kind": "progress",
+          "title": "Objectives achieved",
+          "definition": {"source": {"boards": ["objectives"], "filter": null}, "statusField": "status"}
+        },
+        {
+          "kind": "chart",
+          "title": "Key results by status",
+          "definition": {
+            "source": {"boards": ["key_results"], "filter": null},
+            "chart": "pie",
+            "groupBy": {"field": "status"},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Objectives by team",
+          "definition": {
+            "source": {"boards": ["objectives"], "filter": null},
+            "chart": "bar",
+            "groupBy": {"field": "team"},
+            "metric": {"agg": "count"}
+          }
+        }
+      ]
+    }
+  ]
+}

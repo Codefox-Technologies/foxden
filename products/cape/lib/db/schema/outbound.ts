@@ -1,6 +1,6 @@
 import { bigint, boolean, index, integer, jsonb, pgTable, smallint, text, timestamp } from "drizzle-orm/pg-core";
 
-/** Plan 03 P1: one evaluation of the lawful-call admission, append-only — SQL 0029 is normative. */
+/** Append-only. */
 export const callAdmissions = pgTable("call_admissions", {
   id: text("id").primaryKey(), // pol_
   tenantId: text("tenant_id").notNull(),
@@ -20,7 +20,6 @@ export const callAdmissions = pgTable("call_admissions", {
   evaluatedAt: timestamp("evaluated_at", { withTimezone: true }).notNull().defaultNow(),
 }, t => [index("call_admissions_interaction_idx").on(t.interactionId, t.evaluatedAt)]);
 
-/** Plan 03 P1: one customer-directed origination (`att_`) — SQL 0029 is normative. */
 export const outboundAttempts = pgTable("outbound_attempts", {
   id: text("id").primaryKey(), // att_
   tenantId: text("tenant_id").notNull(),
@@ -35,7 +34,7 @@ export const outboundAttempts = pgTable("outbound_attempts", {
   admissionId: text("admission_id").notNull(),
   legId: text("leg_id"),
   placement: text("placement").notNull().default("pending"), // 'pending' | 'placed' | 'unknown' | 'never-executed'
-  result: text("result"), // `lib/outbound/status.ts` — 'answered' | 'busy' | … | 'not-placed'
+  result: text("result"), // `lib/outbound/status.ts`: 'answered' | 'busy' | … | 'not-placed'
   resultDetail: text("result_detail"),
   providerStatus: text("provider_status"),
   sipCause: text("sip_cause"),
@@ -45,18 +44,16 @@ export const outboundAttempts = pgTable("outbound_attempts", {
   ringStartedAt: timestamp("ring_started_at", { withTimezone: true }),
   answeredAt: timestamp("answered_at", { withTimezone: true }),
   endedAt: timestamp("ended_at", { withTimezone: true }),
-  /** 0053 (plan 03 P7): the campaign it was dialled for, its ring time, the outcome set's version its wrap-up takes, and the
-   * agent's disposition (the latest wrap-up's outcome). */
   campaignId: text("campaign_id"),
   ringSeconds: smallint("ring_seconds").notNull().default(25),
   outcomeSetId: text("outcome_set_id").notNull().default("ocs_builtinOutbound1"),
   outcomeSetVersion: integer("outcome_set_version").notNull().default(1),
   disposition: text("disposition"),
-  /** 0081: the time limit it was dialled with (the tenant's longest call then); NULL before 0081 — the old fixed 2 h. */
+  /** The limit it was dialled with. NULL on older rows: the old fixed 2 h. */
   maxSeconds: integer("max_seconds"),
 }, t => [index("outbound_attempts_client_idx").on(t.clientId, t.createdAt), index("outbound_attempts_session_idx").on(t.agentSessionId, t.createdAt)]);
 
-/** The do-not-call list admission rule 5 reads (plan 03 P2's columns) — SQL 0029 is normative. Never deleted. */
+/** Never deleted. */
 export const suppressionEntries = pgTable("suppression_entries", {
   id: text("id").primaryKey(), // sup_
   version: bigint("version", { mode: "number" }).notNull(),
@@ -72,9 +69,11 @@ export const suppressionEntries = pgTable("suppression_entries", {
   expiresAt: timestamp("expires_at", { withTimezone: true }),
   removedAt: timestamp("removed_at", { withTimezone: true }),
   removedBy: text("removed_by"),
+  /** 'fennec' when Fennec allowed the number again and so ended the entry it gave; `removedBy` is null then. */
+  removedApp: text("removed_app"),
 }, t => [index("suppression_entries_number_idx").on(t.tenantId, t.e164)]);
 
-/** Plan 03 P3: Settings → Calling, one row per tenant (absent = `lib/admin/calling.ts`'s defaults) — SQL 0034 is normative. */
+/** Absent = the defaults. */
 export const outboundSettings = pgTable("outbound_settings", {
   tenantId: text("tenant_id").primaryKey(),
   countries: jsonb("countries").$type<string[]>().notNull(),
@@ -83,15 +82,22 @@ export const outboundSettings = pgTable("outbound_settings", {
   /** 0081: the longest an outbound call may last, in minutes (5–240), and whether special-rate numbers may be called. */
   maxCallMinutes: integer("max_call_minutes").notNull().default(60),
   specialRateNumbers: boolean("special_rate_numbers").notNull().default(false),
-  /** 0092: the outcome set a call outside a campaign takes; null = the built-in outbound set. */
+  /** The outcome set a call outside a campaign takes; null = the built-in outbound set. */
   outcomeSetId: text("outcome_set_id"),
-  /** 0100: the country a national number is read in, and the one sales calls may go to (ISO 3166 alpha-2). */
+  /** The country a national number is read in, and the one sales calls may go to (ISO 3166 alpha-2). */
   homeCountry: text("home_country").notNull().default("ZA"),
+  /** "Agents can call any number": a manual call needs no reason, hours or relationship (`lib/outbound/admission.ts`). */
+  anyNumber: boolean("any_number").notNull().default(true),
+  /**
+   * "Daily budget": off, no call is refused for daily spend at any scope; spend is still set aside and settled
+   * (`lib/executor/reservations.ts`).
+   */
+  dailyBudget: boolean("daily_budget_enabled").notNull().default(true),
   updatedBy: text("updated_by"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-/** Plan 03 P3, D9: the logged admin setting's history, append-only; the latest row is the setting — SQL 0034. */
+/** Append-only; the latest row is the setting. */
 export const admissionOverrides = pgTable("admission_overrides", {
   id: text("id").primaryKey(), // aov_
   tenantId: text("tenant_id").notNull(),
@@ -101,11 +107,10 @@ export const admissionOverrides = pgTable("admission_overrides", {
   setBy: text("set_by").notNull(),
   setAt: timestamp("set_at", { withTimezone: true }).notNull().defaultNow(),
   expiresAt: timestamp("expires_at", { withTimezone: true }),
-  /** 0035 (review I2): the one client an "on" covers — Codefox's own. */
   clientId: text("client_id"),
 });
 
-/** Plan 03 P3: the consent / existing-customer evidence ledger, append-only — SQL 0034. */
+/** Append-only. */
 export const consentRecords = pgTable("consent_records", {
   id: text("id").primaryKey(), // cns_
   tenantId: text("tenant_id").notNull(),
@@ -113,7 +118,7 @@ export const consentRecords = pgTable("consent_records", {
   e164: text("e164").notNull(),
   kind: text("kind").notNull(), // 'consent' | 'existing-customer'
   outcome: text("outcome").notNull(), // 'given' | 'refused'
-  source: text("source").notNull(), // 'on-call' | 'admin' | 'import' (0048: an existing customer from a list's reference column)
+  source: text("source").notNull(), // 'on-call' | 'admin' | 'import'
   interactionId: text("interaction_id"),
   recordingId: text("recording_id"),
   offsetMs: integer("offset_ms"),
@@ -121,11 +126,11 @@ export const consentRecords = pgTable("consent_records", {
   reference: text("reference"),
   recordedBy: text("recorded_by").notNull(),
   recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
-  /** 0048: the list whose reference column recorded it (`source = 'import'`). */
+  /** The list whose reference column recorded it (`source = 'import'`). */
   listId: text("list_id"),
 });
 
-/** Plan 03 P3: the registry's "not blocked" answers — empty until a registry exists (deny-by-default) — SQL 0034. */
+/** Empty until a registry exists: deny by default. */
 export const registryClearances = pgTable("registry_clearances", {
   id: text("id").primaryKey(), // rgc_
   tenantId: text("tenant_id").notNull(),
@@ -135,7 +140,6 @@ export const registryClearances = pgTable("registry_clearances", {
   recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-/** Plan 03 P5: a callback for one agent or the team — SQL 0038 is normative (its life is told there). */
 export const callbacks = pgTable("callbacks", {
   id: text("id").primaryKey(), // cbk_
   tenantId: text("tenant_id").notNull(),

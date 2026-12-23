@@ -1,16 +1,6 @@
 /**
- * M0 gate evidence, read from the record rather than remembered (`05` v3 §12).
- *
- *   set -a; . ~/.cape-spike.env; set +a; npx tsx scripts/m0-gates.ts [runs.jsonl ...]
- *
- * E4 (G4): every imported profile-B segment's probe verdict — the gate is the
- * customer on channel 1 on 100% of calls, 30 per cell, never averaged (RP-4).
- * E6 (G6): per orphaned interaction, agent loss → customer held → agent re-joined
- * → customer unheld, on provider timestamps. Twilio's speech events are not
- * audio probes, so these are exploratory until measured acoustically.
- * E7b (G7b): the console's accept → connected figure from harness runs; the gate
- * proper is accept → two-way audio by probes, so this is its upper-bound proxy.
- * A cell under 30 samples is `exploratory` and closes nothing (XP-B).
+ * `npx tsx scripts/m0-gates.ts [runs.jsonl ...]`, with the instance's environment loaded. The gate is the customer on
+ * channel 1 on 100% of calls, never averaged. A cell under 30 samples is `exploratory` and closes nothing.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";

@@ -1,0 +1,192 @@
+{
+  "action:app/(app)/blog/actions.ts#archiveCategoryAction": "archive_blog_category",
+  "action:app/(app)/blog/actions.ts#archivePostAction": "archive_blog_post",
+  "action:app/(app)/blog/actions.ts#createCategoryAction": "create_blog_category",
+  "action:app/(app)/blog/actions.ts#createPostAction": "files.blog.write",
+  "action:app/(app)/blog/actions.ts#duplicatePostAction": "files.blog.write",
+  "action:app/(app)/blog/actions.ts#makeCategoryForPostAction": "create_blog_category",
+  "action:app/(app)/blog/actions.ts#makeFormForPostAction": "files.forms.write",
+  "action:app/(app)/blog/actions.ts#moveCategoriesAction": "update_blog_category",
+  "action:app/(app)/blog/actions.ts#movePostAction": "move_blog_post",
+  "action:app/(app)/blog/actions.ts#publishAskedPostAction": {
+    "exempt": "human",
+    "why": "An oversight guard, the hold's promise for the blog: a person, never an agent or a tool, publishes the version a tool asked to publish, exactly that version, at the time it asked for while that is ahead. Asking is publish_blog_post or move_blog_post; the ask is read with list_waiting and get_blog_post."
+  },
+  "action:app/(app)/blog/actions.ts#publishFromEditorAction": "publish_blog_post",
+  "action:app/(app)/blog/actions.ts#publishPostAction": "publish_blog_post",
+  "action:app/(app)/blog/actions.ts#releaseBlogChangeAction": {
+    "exempt": "human",
+    "why": "An oversight guard, the hold's promise for the blog: a person, never an agent or a tool, releases a tool's change to what the blog's readers see, exactly the change asked for. Asking is update_blog or update_blog_category; the ask is read with list_waiting and get_blog."
+  },
+  "action:app/(app)/blog/actions.ts#restoreCategoryAction": "restore_blog_category",
+  "action:app/(app)/blog/actions.ts#restorePostAction": "restore_blog_post",
+  "action:app/(app)/blog/actions.ts#restorePostVersionAction": "restore_blog_post_version",
+  "action:app/(app)/blog/actions.ts#saveBlogAction": "update_blog",
+  "action:app/(app)/blog/actions.ts#savePostAction": "files.blog.write",
+  "action:app/(app)/blog/actions.ts#scheduleDraftAction": "publish_blog_post",
+  "action:app/(app)/blog/actions.ts#sendBackBlogChangeAction": {
+    "exempt": "human",
+    "why": "A person's answer to a tool's change to the blog: only a person sends it back, with the reason the asker reads; a tool sees the ask in list_waiting and get_blog."
+  },
+  "action:app/(app)/blog/actions.ts#sendBackPostAction": {
+    "exempt": "human",
+    "why": "A person's answer to a tool's ask to publish a blog post: only a person sends it back, with the reason the asker reads; a tool sees the ask in list_waiting, get_blog_post and list_blog_post_versions."
+  },
+  "action:app/(app)/blog/actions.ts#setCategoryMenuAction": "update_blog_category",
+  "action:app/(app)/blog/actions.ts#sharePostAction": "share_blog_post",
+  "action:app/(app)/blog/actions.ts#startFromStudioDraftAction": "use_studio_draft",
+  "action:app/(app)/blog/actions.ts#unpublishPostAction": "unpublish_blog_post",
+  "action:app/(app)/blog/actions.ts#unschedulePostAction": "unschedule_blog_post",
+  "action:app/(app)/blog/actions.ts#updateCategoryAction": "update_blog_category",
+  "action:app/(app)/blog/translation-actions.ts#translatePostAction": [
+    "create_post_translation",
+    "draft_translation"
+  ],
+  "action:app/(app)/guides/actions.ts#answerGuideAskAction": {
+    "exempt": "human",
+    "why": "A person's answer to a tool's ask: deciding is the person's part of the hold, so it has no tool on purpose. Asking is create_guide or turn_on_guide; the ask is read with list_waiting."
+  },
+  "action:app/(app)/guides/actions.ts#archiveGuideAction": "archive_guide",
+  "action:app/(app)/guides/actions.ts#createGuideAction": "create_guide",
+  "action:app/(app)/guides/actions.ts#guideForPageAction": "get_guide",
+  "action:app/(app)/guides/actions.ts#makeGuideForPageAction": "create_guide",
+  "action:app/(app)/guides/actions.ts#makeLandingPageAction": "files.pages.write",
+  "action:app/(app)/guides/actions.ts#releaseGuideChangeAction": {
+    "exempt": "human",
+    "why": "A person's answer to a tool's ask: deciding is the person's part of the hold, so it has no tool on purpose. Asking is update_guide or set_guide_file; the ask is read with list_waiting."
+  },
+  "action:app/(app)/guides/actions.ts#restoreGuideAction": "restore_guide",
+  "action:app/(app)/guides/actions.ts#saveGuideAction": "update_guide",
+  "action:app/(app)/guides/actions.ts#sendBackGuideChangeAction": {
+    "exempt": "human",
+    "why": "A person's answer to a tool's ask: deciding is the person's part of the hold, so it has no tool on purpose. Asking is update_guide or set_guide_file; the ask is read with list_waiting."
+  },
+  "action:app/(app)/guides/actions.ts#turnOnGuideAction": "turn_on_guide",
+  "action:app/(app)/sites/actions.ts#answerSiteAskAction": {
+    "exempt": "human",
+    "why": "A person's answer to a tool's ask: deciding is the person's part of the hold, so it has no tool on purpose. Asking is create_site or turn_on_site; the ask is read with list_waiting."
+  },
+  "action:app/(app)/sites/actions.ts#archiveSiteAction": "archive_site",
+  "action:app/(app)/sites/actions.ts#countSiteVisitsAction": "add_tracked_site",
+  "action:app/(app)/sites/actions.ts#createSiteAction": "create_site",
+  "action:app/(app)/sites/actions.ts#releaseSiteChangeAction": {
+    "exempt": "human",
+    "why": "A person's answer to a tool's ask: deciding is the person's part of the hold, so it has no tool on purpose. Asking is update_site, set_site_popup or turn_on_site_popup; the ask is read with list_waiting."
+  },
+  "action:app/(app)/sites/actions.ts#restoreSiteAction": "restore_site",
+  "action:app/(app)/sites/actions.ts#saveSiteAction": "update_site",
+  "action:app/(app)/sites/actions.ts#sendBackSiteChangeAction": {
+    "exempt": "human",
+    "why": "A person's answer to a tool's ask: deciding is the person's part of the hold, so it has no tool on purpose. Asking is update_site, set_site_popup or turn_on_site_popup; the ask is read with list_waiting."
+  },
+  "action:app/(app)/sites/actions.ts#setSitePopupAction": "set_site_popup",
+  "action:app/(app)/sites/actions.ts#turnOffSiteAction": "turn_off_site",
+  "action:app/(app)/sites/actions.ts#turnOffSitePopupAction": "turn_off_site_popup",
+  "action:app/(app)/sites/actions.ts#turnOnSiteAction": "turn_on_site",
+  "action:app/(app)/sites/actions.ts#turnOnSitePopupAction": "turn_on_site_popup",
+  "page:/blog": [
+    "list_blog_posts",
+    "get_blog",
+    "files.blog.write",
+    "list_waiting"
+  ],
+  "page:/blog/[id]": [
+    "get_blog_post",
+    "list_blog_post_versions",
+    "render_blog_post",
+    "publish_blog_post",
+    "move_blog_post",
+    "unschedule_blog_post",
+    "unpublish_blog_post",
+    "restore_blog_post_version",
+    "archive_blog_post",
+    "restore_blog_post",
+    "files.blog.write",
+    "list_waiting"
+  ],
+  "page:/blog/[id]/edit": [
+    "get_blog_post",
+    "files.blog.write",
+    "list_blog_categories",
+    "create_blog_category",
+    "list_forms",
+    "files.forms.write",
+    "list_images",
+    "list_testimonials",
+    "publish_blog_post"
+  ],
+  "page:/blog/settings": [
+    "get_blog",
+    "update_blog",
+    "list_page_domains",
+    "list_forms",
+    "list_blog_categories",
+    "create_blog_category",
+    "update_blog_category",
+    "archive_blog_category",
+    "restore_blog_category"
+  ],
+  "page:/guides": [
+    "list_guides",
+    "list_waiting",
+    "create_guide"
+  ],
+  "page:/guides/[id]": [
+    "get_guide",
+    "list_waiting",
+    "list_guide_requests",
+    "get_guide_results",
+    "files.pages.write"
+  ],
+  "page:/sites": [
+    "list_sites",
+    "list_waiting"
+  ],
+  "page:/sites/[id]": [
+    "get_site",
+    "get_site_results",
+    "list_waiting"
+  ],
+  "route:DELETE /api/public/blog/[...path]": {
+    "exempt": "visitor",
+    "why": "Any other method on the blog's address answers the not-found card; nothing is read or changed."
+  },
+  "route:GET /api/guides/[id]/file": "get_guide",
+  "route:GET /api/public/blog/[...path]": {
+    "exempt": "visitor",
+    "why": "The blog as a reader gets it (its index, a live post, a category, the feed, and robots.txt and sitemap.xml on its own address), opened by anyone with no session; the posts themselves are list_blog_posts and get_blog_post, the blog get_blog."
+  },
+  "route:GET /api/public/sites/[key]": {
+    "exempt": "visitor",
+    "why": "The configuration a company's own website reads through its one line, before Growth knows the visitor, answered only to the site's own addresses. A site is read with get_site."
+  },
+  "route:GET /d/[token]": {
+    "exempt": "visitor",
+    "why": "The download page a person opens from their own guide's email, by its token, before Growth knows them; opening it counts nothing. The requests and their downloads are list_guide_requests and get_guide_results."
+  },
+  "route:PATCH /api/public/blog/[...path]": {
+    "exempt": "visitor",
+    "why": "Any other method on the blog's address answers the not-found card; nothing is read or changed."
+  },
+  "route:POST /api/guides/[id]/file": "set_guide_file",
+  "route:POST /api/public/blog/[...path]": {
+    "exempt": "visitor",
+    "why": "Any other method on the blog's address answers the not-found card; nothing is read or changed."
+  },
+  "route:POST /api/public/guides/[key]": {
+    "exempt": "visitor",
+    "why": "A visitor's own request for a guide, posted by a guide block on a page or a post or by the company's site, guarded by origin, rate limit, honeypot and captcha. The requests are list_guide_requests."
+  },
+  "route:POST /api/public/sites/[key]/seen": {
+    "exempt": "visitor",
+    "why": "A count the company's website sends as its line draws a form or guide, with nothing about the visitor. The counts are read with get_site_results."
+  },
+  "route:POST /d/[token]": {
+    "exempt": "visitor",
+    "why": "The person's own press of Download on that page, which hands them the guide's file and counts it, guarded by its token, its 30 days and its 50 downloads. The downloads are read with list_guide_requests and get_guide_results."
+  },
+  "route:PUT /api/public/blog/[...path]": {
+    "exempt": "visitor",
+    "why": "Any other method on the blog's address answers the not-found card; nothing is read or changed."
+  }
+}

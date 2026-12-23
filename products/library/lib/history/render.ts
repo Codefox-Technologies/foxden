@@ -3,12 +3,8 @@ import { schema } from "@/lib/doc/codec";
 import { diffBlocks, diffWords, MAX_WORD_DIFF, sharesWords, type WordOp } from "./diff";
 
 /**
- * The reading view of a comparison (design §6.4): the later version drawn through the codec's schema,
- * as the page body draws a version, with each block the earlier one lacked marked `data-diff="added"`,
- * each block it had and the later one dropped drawn where it stood and marked `data-diff="removed"`,
- * and inside a changed block the words added in `<ins>` and removed in `<del>`. Every element comes
- * from the schema's own DOM rules, or is made here holding text only: nothing in a version is ever
- * parsed as HTML. `document` is the browser's (a test passes jsdom's).
+ * Every element comes from the schema's own DOM rules, or is made here holding text only: nothing in a
+ * version is ever parsed as HTML. `document` is the browser's (a test passes jsdom's).
  */
 export function renderDiff(before: Node, after: Node, document: Document): DocumentFragment {
   const ops = diffBlocks(before, after);
@@ -51,7 +47,6 @@ export function renderDiff(before: Node, after: Node, document: Document): Docum
   return fragment;
 }
 
-/** A node's DOM spec with `data-diff-key` on its outermost element. */
 function withKey(spec: DOMOutputSpec, key: string | undefined): DOMOutputSpec {
   if (key === undefined) return spec;
   if (Array.isArray(spec)) {
@@ -67,10 +62,8 @@ function withKey(spec: DOMOutputSpec, key: string | undefined): DOMOutputSpec {
 const SHOW_TEXT = 4; // NodeFilter.SHOW_TEXT
 
 /**
- * Marks a word diff on a block's own text nodes: an added run is wrapped in `<ins>` (a run crossing a
- * mark, a link or bold, is wrapped piece by piece), and a removed run is put back as `<del>` where it
- * stood. The diff was made from this block's `textContent`, so its kept and added runs are exactly the
- * block's text, in order.
+ * A run crossing a mark is wrapped piece by piece. The diff was made from this block's `textContent`, so
+ * its kept and added runs are exactly the block's text, in order.
  */
 function markWords(block: Element, words: WordOp[], document: Document): void {
   const walker = document.createTreeWalker(block, SHOW_TEXT);

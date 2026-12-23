@@ -8,15 +8,11 @@ import { rateLimit } from "@codefox/shared/http/rate-limit.ts";
 
 export const dynamic = "force-dynamic";
 
-/**
- * Plan 06 P4: who the console's "Call with Cape" sheet is about. GET ?to=<E.164>&contact=<Fennec id> → { person } —
- * the named contact when Fennec has it on that number, else the number's one match, else null. Asked by Cape's server
- * (the browser never talks to Fennec), which also puts a Fennec do-not-call in force before the agent presses Call.
- */
+/** Asked by Cape's server, never the browser; it also puts a Fennec do-not-call in force before the agent calls. */
 export async function GET(req: Request) {
   const user = await consoleUser(req, false);
   if (user instanceof Response) return user;
-  // Review M4 (security): a session could otherwise walk Fennec's contacts number by number. A dial sheet asks once.
+  // A session could otherwise walk Fennec's contacts number by number. A dial sheet asks once.
   if (!rateLimit("fennec-contact", user.id, { max: 30, windowMs: 60_000 }))
     return Response.json({ code: "rate_limited" }, { status: 429, headers: { "cache-control": "no-store" } });
   const url = new URL(req.url);

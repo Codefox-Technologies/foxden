@@ -11,16 +11,6 @@
   .fx-facts-strip > .fx-key-fact[data-mono] .fx-key-fact-value { font: 400 14px/1.5 var(--fx-instrument-mono, "Fragment Mono", monospace); }
   .fx-facts-strip .fx-person-name { font: 600 15px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); }
   .fx-facts-strip .fx-fact-link { min-width: 0; font: inherit; }
-
-  .fx-reading-frame { container: fx-reading / inline-size; inline-size: 100%; min-inline-size: 0; min-width: 0;  box-sizing: border-box; }
-  .fx-reading { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; min-width: 0; align-items: start; font: 400 15px/1.6 var(--fx-font-body, "Source Sans 3", sans-serif); }
-  .fx-reading-body { min-width: 0; width: 100%; max-width: 68ch; font: 400 15px/1.6 var(--fx-font-body, "Source Sans 3", sans-serif); }
-  .fx-reading-aside { min-width: 0; display: grid; gap: 20px; }
-  @container fx-reading (min-width: 860px) {
-    .fx-reading[data-aside] { grid-template-columns: minmax(0, 68ch) minmax(180px, 240px); }
-    .fx-reading-body { grid-column: 1; grid-row: 1; }
-    .fx-reading-aside { grid-column: 2; grid-row: 1; position: sticky; top: 20px; }
-  }
   .fx-prose { min-width: 0; max-width: 68ch; font: 400 15px/1.6 var(--fx-font-body, "Source Sans 3", sans-serif); color: var(--fx-ink-2, var(--fx-ink)); overflow-wrap: break-word; }
   .fx-prose > :first-child { margin-top: 0; }
   .fx-prose > :last-child { margin-bottom: 0; }
@@ -64,11 +54,6 @@
   .fx-rail-search[data-collapsed] { width: 44px; height: 44px; min-height: 44px; box-sizing: border-box; padding: 0; border: 0; background: transparent; }
   .fx-rail-collapsed .fx-rail-search { flex-shrink: 0; }
   .fx-rail-search[data-collapsed] .fx-rail-search-glyph, .fx-rail-search-input[hidden] { display: none; }
-  .fx-rail-search-expand { --fx-pressed-ground: var(--fx-rail-raise, var(--fx-accent-soft)); --fx-pressed-edge: var(--fx-rail-mark, var(--fx-accent)); display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--fx-rail-line, var(--fx-line)); border-radius: var(--fx-radius); background: transparent; color: var(--fx-rail-ink-2, var(--fx-muted)); cursor: pointer; }
-  .fx-rail-search-expand:not(:disabled):hover { background: var(--fx-rail-hover, var(--fx-surface-2)); }
-  .fx-rail-search-expand:not(:disabled):active { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
-  .fx-rail-search-expand:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
-  .fx-rail-search-expand:disabled { cursor: default; color: var(--fx-rail-ink-2, var(--fx-muted-soft)); box-shadow: none; }
   @container fx-rail-search (max-width: 179px) { .fx-rail-search-palette { display: none; } }
 
   .fx-rail-search[data-disabled] { color: var(--fx-rail-ink-2, var(--fx-muted-soft)); border-color: var(--fx-rail-line, var(--fx-line)); background: transparent; box-shadow: none; }
@@ -90,8 +75,6 @@
   .fx-pdf-thumbnail:hover { background: var(--fx-hover, var(--fx-surface-2)); }
   .fx-pdf-thumbnail[aria-current="page"] { background: var(--fx-accent-soft); color: var(--fx-accent-ink); }
   .fx-pdf-thumbnail[aria-current="page"] .fx-pdf-thumbnail-paper { box-shadow: 0 0 0 1.5px var(--fx-accent), var(--fx-shadow-sm); }
-  .fx-pdf-thumbnail-detail { margin-top: -4px; color: var(--fx-muted); font-weight: 400; }
-  .fx-pdf-strip { display: grid; align-content: start; gap: 8px; inline-size: fit-content; min-width: 0; max-inline-size: 100%; }
   .fx-pdf-thumbnail-paper { position: relative; display: block; background: var(--fx-surface); box-shadow: var(--fx-shadow-sm); pointer-events: none; }
   /* flow: the pages are the surface, in the page's own scroll (a signing ceremony, a builder's canvas). */
   .fx-pdf-flow > .fx-pdf-pages { justify-items: center; gap: 16px; padding: 0; }
@@ -108,13 +91,6 @@
   .fx-pdf-page > .fx-pdf-message { height: 100%; box-sizing: border-box; }
   .fx-pdf-loading { position: relative; min-height: 280px; padding: 20px; color: var(--fx-muted); font: 400 14px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); }
   .fx-pdf-loading .fx-pdf-skeleton { top: 56px; }
-  /* A crop: its region's shape at the frame's width, the page's edge drawn as the crop's own, over the canvas. */
-  .fx-pdf-crop { position: relative; display: block; inline-size: 100%; min-inline-size: 0; overflow: hidden; border-radius: var(--fx-radius); background: var(--fx-surface); }
-  .fx-pdf-crop::after { content: ""; position: absolute; inset: 0; border: 1px solid var(--fx-line); border-radius: inherit; pointer-events: none; }
-  .fx-pdf-crop-page { position: absolute; }
-  /* A page's skeleton lines sit at its own top, so in a crop they would be stray bars: the crop waits as blank paper. */
-  .fx-pdf-crop-page > .fx-pdf-skeleton { display: none; }
   .fx-pdf-thumbnail:focus-visible, .fx-pdf-viewport:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: calc(-1 * var(--fx-focus-width)); }
   .fx-pdf-toolbar button:disabled { background: transparent; border-color: var(--fx-line); color: var(--fx-muted-soft); box-shadow: none; }
-
 }

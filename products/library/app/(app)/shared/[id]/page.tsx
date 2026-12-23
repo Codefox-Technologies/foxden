@@ -20,9 +20,8 @@ type Params = { params: Promise<{ id: string }> };
 export const metadata: Metadata = { title: "Shared with you" };
 
 /**
- * A page shared with this colleague (design §8.4): view only, through the delivery boundary, so the share
- * reaches that one version and nothing else in its space. A share to someone else, or one that has
- * stopped, is the same 404 as a share that never was.
+ * The share reaches that one version and nothing else in its space. A share to someone else, or one that
+ * has stopped, is the same 404 as one that never was.
  */
 export default async function SharedPage({ params }: Params) {
   const user = await requirePageUser();
@@ -45,8 +44,6 @@ export default async function SharedPage({ params }: Params) {
   ]);
   await logView(getDb(), { organisationId: share.organisationId, shareId: share.id, version: delivery.version.number, viewerId: user.id, userAgent: (await headers()).get("user-agent") });
   const [first = "", ...rest] = user.name.trim().split(/\s+/);
-  // The shell's record frame (den canon v9, 4.1): its crumbs, the head band with the page's title, who shared it and
-  // the version's line, then what was shared.
   return (
     <div className="lib-page lib-reading">
       <Crumbs items={[{ label: "Shared with me", href: "/shared" }, { label: delivery.page.title }]} />
@@ -55,9 +52,7 @@ export default async function SharedPage({ params }: Params) {
         <p className="lib-scope">{sharedVersionLine(delivery.version)}</p>
       </PageBand>
       <article className="lib-shared" aria-label={delivery.page.title}>
-        {/* The step between the screen's title and the page's own headings, which start a level below it. */}
         <h2 className="fx-sr-only">The page, as it was shared</h2>
-        {/* A doc reads in the page card, as it does on its own page. */}
         <div className={delivery.page.kind === "doc" ? "lib-content-card" : "lib-shared"}>
           <SharedBody
             page={delivery.page}

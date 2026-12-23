@@ -7,7 +7,6 @@
   animation: sheetIn 180ms var(--fx-ease) both; }
 @keyframes sheetIn { from { opacity: 0; transform: translateX(12px); } }
 @media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }
-:global([data-calm]) .sheet { animation: none; }
 
 .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .title { margin: 0; font: 600 20px/1.15 var(--brand-font-display), sans-serif; letter-spacing: var(--fx-track-title); }

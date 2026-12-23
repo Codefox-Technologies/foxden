@@ -1,15 +1,7 @@
 /**
- * Ending visits and keeping only what a room keeps (design §11.5, §16.7), on the delivery
- * lane's schedule (lib/outbox/handlers/rooms.ts).
- *
- * - **A visit is over** two minutes after its leaving beacon with nothing since (a navigation to the next
- *   page sends an open, which keeps it alive), or after ten minutes with no beat at all, as in the old
- *   room's sweeper. Its end is logged, its inbox entry is rewritten with its summary, and a visit that
- *   never passed the room's threshold is marked as one that went nowhere (`quiet`). A visit that did may have
- *   finished the room, so the brain's follow-up draft is queued for it (lib/brain/followup/trigger.ts).
- * - **Retention** is each room's own setting (`rooms.retention_days`; none is the life of the room): past
- *   it, a visit goes with its items, parts, log rows, questions and the inbox entries about them, and so do
- *   the log rows and questions of that room no visit holds (a download made outside one).
+ * Over two minutes after a leaving beacon with nothing since (the next page sends an open, which keeps the
+ * visit alive), or ten minutes with no beat. Past a room's `retention_days` a visit goes with everything
+ * about it, inbox entries included.
  */
 import { and, eq, inArray, isNotNull, isNull, lt, lte, or } from "drizzle-orm";
 import { visitSettings } from "@/lib/config/env";
@@ -21,7 +13,6 @@ import { queueFennecVisitById } from "@/lib/integrations/fennec/visits";
 import { tooShort, visitProgress } from "./alerts";
 import { IDLE_END_MS, LEAVE_GRACE_MS } from "./track";
 
-/** Ends every visit that is over; answers how many. */
 export async function endVisits(db: Db, now = new Date()): Promise<number> {
   const t = now.getTime();
   const over = await db
@@ -65,5 +56,4 @@ export async function pruneVisits(db: Db, now = new Date()): Promise<number> {
   return gone;
 }
 
-/** For the lane's log: nothing to do is the usual answer. */
 export const sweepNote = (ended: number, pruned: number) => (ended || pruned ? `[rooms] ${ended} visit(s) ended, ${pruned} past retention removed` : null);

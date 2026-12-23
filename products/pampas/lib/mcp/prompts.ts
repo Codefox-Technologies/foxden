@@ -1,5 +1,5 @@
 /**
- * The `prompts` capability behind /api/mcp — reusable workflows a user picks
+ * The `prompts` capability behind /api/suite/tools — reusable workflows a user picks
  * from their MCP client's prompt menu (in Claude, the slash-command list).
  *
  * Pure and stateless like the rest of `lib/mcp/`: a prompt is a template plus
@@ -12,7 +12,7 @@
 
 import type { McpPrompt } from "@codefox/shared/mcp/server.ts";
 
-export type { McpPrompt, McpPromptArgument, McpPromptDef } from "@codefox/shared/mcp/server.ts";
+export type { McpPrompt, McpPromptArgument } from "@codefox/shared/mcp/server.ts";
 
 /** `{name}` when the client supplied one, else a readable stand-in the model can resolve. */
 function arg(args: Record<string, string>, name: string, fallback: string): string {
@@ -60,17 +60,17 @@ export const pampasPrompts: McpPrompt[] = [
         "the publish preview so a human decides what goes live.",
       arguments: [
         { name: "goal", description: "What the form is for, and who fills it in", required: true },
-        { name: "template", description: "A template id from list_templates to start from" },
+        { name: "template", description: "A template to start from, by its file name in /pampas/templates" },
       ],
     },
     render: (args) =>
       `Build a Pampas form for: ${arg(args, "goal", "the goal the user describes")}.\n\n` +
-      "1. list_templates first; if one fits, start from it rather than writing a definition " +
-      `from scratch${args.template ? ` (the user asked for "${arg(args, "template", "")}")` : ""}.\n` +
-      "2. create_form with a clear name and, when you have one, templateId or an inline " +
-      "definition. Read back everything it reports in `stripped` and tell the user what was dropped.\n" +
-      "3. Refine with update_form_definition, echoing get_form's definitionRevision each time so a " +
-      "concurrent edit conflicts instead of being overwritten.\n" +
+      "1. In foxden_shell: cat /pampas/forms/README.md for the format, and head -2 /pampas/templates/*.yaml " +
+      `for the ready ones${args.template ? ` (the user asked for "${arg(args, "template", "")}")` : ""}. ` +
+      "If one fits, cp it to /pampas/forms/<key>.yaml rather than starting from nothing.\n" +
+      "2. Write or change /pampas/forms/<key>.yaml. Each save is a draft, and a mistake is answered with its line. " +
+      "Tell the user what a save says it left out.\n" +
+      "3. preview_form for a link that opens the draft.\n" +
       "4. get_publish_preview and present the diff, the drafts in flight and any warnings.\n" +
       "5. STOP there. publish_form makes the form live to real respondents and needs the user's word.",
   },

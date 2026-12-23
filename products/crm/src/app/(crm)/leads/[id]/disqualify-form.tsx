@@ -11,10 +11,8 @@ import { formValues } from "@/lib/form-values";
 import { disqualifyLeadAction, reopenLeadAction } from "../actions";
 
 /**
- * The lead page's Disqualify form: a reason and a note, and at Discovery booked
- * "Did the discovery happen?" (Bastian's PRD of 5 October, section 4). Yes asks
- * the day, and the meeting is recorded as Sat on it before the lead drops out,
- * so the company counts as sat. A refusal stays on the form with what was typed.
+ * "Did the discovery happen?" Yes asks the day, and the meeting is recorded as Sat on it before the lead
+ * drops out, so the company counts as sat.
  */
 export function DisqualifyLeadForm({
   leadId,
@@ -26,19 +24,17 @@ export function DisqualifyLeadForm({
 }: {
   leadId: string;
   reasons: Array<{ value: string; label: string }>;
-  /** An admin's "Edit list…" for the reasons (Anselm). */
   editReasons?: ReactNode;
-  /** The lead is at Discovery booked, so the form asks whether the discovery happened. */
   askDiscovery: boolean;
   /** The business day today, YYYY-MM-DD: the latest day it can have happened. */
   today: string;
-  /** The day offered first: the Sat meeting, else the one still waiting for its outcome, else today. */
+  /** The Sat meeting, else the one still waiting for its outcome, else today. */
   defaultDay: string;
 }) {
   const t = useTranslations("leads");
   const [happened, setHappened] = useState("");
-  // React 19 resets the form on every submit, a refused one too, so what was
-  // typed comes back through each field's defaultValue (see lib/form-values).
+  // React 19 resets the form on every submit, a refused one too, so what was typed comes back through
+  // defaultValue (see lib/form-values).
   const [v, setV] = useState<Record<string, string>>({});
   const save = async (prev: ActionState, form: FormData) => {
     const result = await disqualifyLeadAction(prev, form);
@@ -95,11 +91,7 @@ export function DisqualifyLeadForm({
   );
 }
 
-/**
- * Reopen a disqualified lead (K4): what changed, and the reach step it
- * goes back to. Offered only when its disqualify reason can reopen, the rule
- * `reopen_lead` holds to; a refusal stays on the form with what was typed.
- */
+/** Offered only when its disqualify reason can reopen, the rule `reopen_lead` holds to. */
 export function ReopenLeadForm({ leadId, stages }: { leadId: string; stages: Array<{ value: string; label: string }> }) {
   const t = useTranslations("leads");
   const [v, setV] = useState<Record<string, string>>({});

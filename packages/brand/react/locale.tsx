@@ -4,35 +4,20 @@ import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNod
 import { todayInZone } from './date-parse';
 import { DEFAULT_LOCALE, localeDirection, mergeMessages, viewerTimeZone, type LocaleDirection, type LocaleSettings, type MessageOverrides } from './locale-defaults';
 
-/** Locale, time zone, reading direction and the library's own words, given
- * once near the root of a product. Without a provider every component reads
- * DEFAULT_LOCALE, which reproduces the library as it rendered before this
- * existed. A server component cannot read context, so a den component that
- * formats on the server takes a locale prop (or its lang attribute) instead,
- * and a pure helper takes a locale argument. Import the defaults themselves
- * from locale-defaults, which is server-safe.
- *
- * The provider draws no element. Set lang and dir on <html> from the same
- * values (useLocale().direction, or localeDirection(locale) on the server):
- * the layout follows dir, and so do the arrow keys, which read the direction
- * an element is actually laid out in rather than trusting the provider.
- *
- * A server component may render the provider with strings, but a word that
- * is a function (a plural, a sentence with a date in it) cannot cross from
- * the server to the client: build that dictionary in a small client module
- * and render the provider there.
- *
- * Time zones and hydration: a "today" or a wall time depends on the viewer's
- * zone, which the server does not know. Either tell the server the viewer's
- * zone (a cookie or a profile setting passed as timeZone), or let the server
- * render a zone-independent form and correct it on the client without moving
- * anything. useToday does the second: with no zone given anywhere the server
- * renders today in UTC, and hydration moves only the today mark to the
- * viewer's own day.
+/**
+ * Locale, time zone, reading direction and the library's words, given once near the root of a product. Without a
+ * provider every component reads DEFAULT_LOCALE. A server component cannot read context, so one that formats on
+ * the server takes a locale prop (or its lang attribute) instead.
+ * Set lang and dir on <html> from the same values (useLocale().direction, or localeDirection(locale) on the
+ * server): the layout and the arrow keys follow dir, not the provider. A word that is a function cannot cross from
+ * the server to the client: build that dictionary in a small client module and render the provider there.
+ * "Today" and wall times depend on the viewer's zone, which the server does not know: tell it (a cookie or a
+ * profile setting passed as timeZone), or render a zone-independent form and correct it on the client, as useToday
+ * does.
  */
 const LocaleContext = createContext<LocaleSettings>(DEFAULT_LOCALE);
 
-export interface LocaleProviderProps {
+interface LocaleProviderProps {
   /** BCP 47 locale for dates, numbers and names; defaults to the enclosing provider's, else "en-GB". */
   locale?: string;
   /** IANA time zone for "today" and wall times; defaults to the enclosing provider's, else each component's own default. */
@@ -63,11 +48,11 @@ export function useLocale(): LocaleSettings {
 }
 
 const unchanging = () => () => {};
-/** Today as an ISO day, safe to hydrate. A supplied day always wins. With a
- * zone (the argument, else the provider's) the server and the client both
- * compute it there, so the server must be told the viewer's zone. With no
- * zone the server renders UTC and the client switches to the viewer's own
- * zone as it hydrates; a client-only render uses the viewer's zone at once. */
+/**
+ * Today as an ISO day, safe to hydrate. A supplied day always wins. With a zone (the argument, else the
+ * provider's) the server and the client both compute it there. With no zone the server renders UTC and the client
+ * switches to the viewer's own as it hydrates.
+ */
 export function useToday(today?: string, timeZone?: string): string {
   const context = useLocale();
   const zone = timeZone ?? context.timeZone;

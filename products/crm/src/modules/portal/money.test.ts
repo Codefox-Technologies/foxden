@@ -12,10 +12,8 @@ describe("portal percentage", () => {
   });
 
   it("never renders an unconfirmed deal as 0%", () => {
-    // `partner_pct` is NOT NULL DEFAULT '0', so the raw column on an unconfirmed
-    // deal reads as "you are getting nothing" — the worst possible false
-    // statement to put in front of a partner. Unconfirmed is a different state,
-    // not a number.
+    // `partner_pct` is NOT NULL DEFAULT '0', so the raw column on an unconfirmed deal would read as "you are
+    // getting nothing". Unconfirmed is a different state, not a number.
     const unconfirmed = portalPercentage({ partnerPct: "0", partnerPctConfirmedAt: null });
     expect(unconfirmed).toEqual({ agreed: false });
     expect(unconfirmed).not.toHaveProperty("pct");
@@ -40,8 +38,7 @@ describe("portal percentage", () => {
 
   it("never exposes the pool or the sales residual", () => {
     const shown = portalPercentage({ partnerPct: "5.00", partnerPctConfirmedAt: confirmed });
-    // The pool (set per instance) and the residual carved
-    // out of it are internal: a partner sees their own share and nobody else's.
+    // The pool and the residual are internal: a partner sees their own share and nobody else's.
     expect(shown).toEqual({ agreed: true, pct: "5.00" });
     expect(shown).not.toHaveProperty("poolPct");
     expect(shown).not.toHaveProperty("salesResidualPct");
@@ -65,9 +62,7 @@ describe("portal deal value", () => {
   });
 
   it("hides the value on a referral that ended", () => {
-    // A figure beside a dead referral is noise at best and a false promise at
-    // worst. Asserted because the guard is otherwise unexercised — deleting it
-    // would leave every other test green.
+    // A figure beside a dead referral is a false promise. No other test covers this guard.
     expect(portalDealValue(deal, { isLost: true })).toBeNull();
     // ...whatever role it was given.
     expect(portalDealValue(deal, { isLost: true, role: "proposal" })).toBeNull();
@@ -77,15 +72,13 @@ describe("portal deal value", () => {
 
   it("serialises money as a string of minor units, never a float", () => {
     const shown = portalDealValue({ valueCentimes: 9_007_199_254_740_993n, currency: "EUR" }, { isWon: true });
-    // Beyond Number.MAX_SAFE_INTEGER: a float would round this and quietly
-    // misstate a figure a partner may hold us to.
+    // Beyond Number.MAX_SAFE_INTEGER: a float would quietly misstate a figure a partner may hold us to.
     expect(shown?.amountCentimes).toBe("9007199254740993");
     expect(typeof shown?.amountCentimes).toBe("string");
   });
 
   it("is a single switch if Bastian's answer comes back no", () => {
-    // The answer is a setting now (`portal_show_deal_value`); this pins the
-    // other half — that saying no actually withholds the figure.
+    // The answer is a setting (`portal_show_deal_value`); this pins that saying no withholds the figure.
     expect(portalDealValue({ valueCentimes: 100n, currency: "USD" }, { isWon: true }, false)).toBeNull();
   });
 });

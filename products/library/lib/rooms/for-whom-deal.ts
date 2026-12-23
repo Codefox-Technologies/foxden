@@ -20,7 +20,7 @@ export async function openedDeal(organisationId: string, dealId: string): Promis
   if (!fennecPeer()) return { ...blank, unread: LOOKUP_WORDS.not_configured };
   const read = await readDeal(organisationId, dealId);
   if (!read.ok) return { ...blank, unread: LOOKUP_WORDS[read.why] };
-  if (!read.answer.found) return { ...blank, unread: "Fennec has no such deal." };
+  if (!read.answer.found) return { ...blank, unread: "There is no such deal in Customers." };
   const { deal } = read.answer;
   return { dealId, title: deal.title, companyId: deal.company?.id ?? null, companyName: deal.company?.name ?? null, unread: null };
 }

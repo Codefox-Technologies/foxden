@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { api, ApiError, errorMessage } from "@/lib/client/api";
+import { api, ApiError, errorMessage, write } from "@/lib/client/api";
 import { usePoll } from "@/lib/client/poll";
 import type {
   KnowledgeSource,
@@ -17,11 +17,12 @@ import { SourceEditor } from "./SourceEditor";
 import { SourceVersion } from "./SourceVersion";
 import { VersionTimeline } from "./VersionTimeline";
 import "./knowledge.css";
-import { toastError } from "@/packages/brand/react/Toaster";
+import { toast, toastError } from "@/packages/brand/react/Toaster";
 import { EmptyState, PageHeader } from "@/packages/brand/react/feedback";
 import { Button } from "@/packages/brand/react/controls";
 import { Icon } from "@/packages/brand/react/icons";
 import { Alert } from "@/packages/brand/react/Notice";
+import { FromApp } from "@/packages/brand/react/OtherApp";
 import { Loading, SkeletonCard } from "@/packages/brand/react/Skeleton";
 /** One way back from every pane of the detail, in PageHeader's own slot. */
 const BACK = { href: "/knowledge", label: "Back to sources" } as const;
@@ -113,12 +114,6 @@ function KnowledgeSession({ workspace }: { workspace: StaffWorkspace }) {
       { scroll: false },
     );
   }
-  /* One pane at every width: the register, or one source. It used to be a
-     310px column of sources beside the detail, which is why every width below
-     a desktop read badly — neither half had the room, and below 700px the
-     column was hidden anyway. The register is the suite's table now, which
-     cannot live in 310px, and the way back is the button below (which the
-     phone layout already had). */
   return (
     <AppShell workspace={workspace}>
       <div className="page-scroll">
@@ -148,29 +143,27 @@ function KnowledgeSession({ workspace }: { workspace: StaffWorkspace }) {
                   back={BACK}
                   eyebrow="Knowledge"
                   title="Add source"
-                  description="Import a text, Markdown or PDF file. You review the extracted text before any of it can support a reply."
+                  description="A page or a file. You review its text before any of it can support a reply."
                 />
                 <SourceEditor
                   workspace={workspace}
+                  page={query.get("page") ? { id: query.get("page")!, title: query.get("title") ?? "The page you wrote", inboxId: query.get("inbox") ?? undefined } : undefined}
                   saved={saved}
                   reload={async () => {}}
                   cancel={() => router.push("/knowledge", { scroll: false })}
                 />
                 </>
               ) : (
-                /* Not a failure, and it must not be dressed as one: for a
-                   member the new-source form is not at this address at all,
-                   which is `notFound` (a fox that hides), not `error` (a fox
-                   that tumbles). Culpeo already answers 401, 403 and 404 with
-                   one sentence wherever a row might not be yours, so absent
-                   and forbidden reading alike here is its existing grammar.
-                   The way out is the "Back to sources" button above. */
+                /*
+                 * For a member the new-source form is not at this address, so this is `notFound`, not
+                 * `error`: absent and forbidden read alike.
+                 */
                 <>
                   <PageHeader back={BACK} eyebrow="Knowledge" title="Add source" />
                   <div className="knowledge-message">
                     <EmptyState
                       moment="notFound"
-                      title="For people who can manage Culpeo"
+                      title="For people who can manage Support"
                       hint="Browse your sources from the register."
                     />
                   </div>
@@ -253,6 +246,7 @@ function SelectedSource({
   }>();
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [error, setError] = useState("");
+  const [reading, setReading] = useState(false);
   const live = useRef(true);
   useEffect(() => {
     live.current = true;
@@ -268,10 +262,6 @@ function SelectedSource({
       updated();
     }
   }
-  /* 401, 403 and 404 all mean "not yours, or not there any more"; anything
-     else is a genuine failure. Both used to arrive wearing the one sentence
-     below, so a 500 told an operator the source had been removed. One
-     predicate now picks the fox and the words together. */
   const gone =
     detail.error instanceof ApiError &&
     [401, 403, 404].includes(detail.error.status);
@@ -330,6 +320,18 @@ function SelectedSource({
       if (live.current) setLoadingOlder(false);
     }
   }
+  async function readAgain() {
+    if (reading || !source) return;
+    setReading(true);
+    try {
+      saved(await write<KnowledgeSource>("/knowledge/pages", { sourceId: source.id, expectedRevision: source.revision }, "POST", headers));
+      toast("The page is read again.", { tone: "success", description: "It is a draft until a manager publishes it." });
+    } catch (error) {
+      toastError("The page was not read", error);
+    } finally {
+      if (live.current) setReading(false);
+    }
+  }
   return (
     <>
       <PageHeader
@@ -349,9 +351,11 @@ function SelectedSource({
             icon: <Icon name="history" size={14} />,
             label: `${source.versions.length === 1 ? "1 version" : `${source.versions.length} versions`}`,
           },
+          ...(source.page ? [{ key: "page", label: <FromApp app="library" href={source.page.url}>From a page in Documents</FromApp> }] : []),
         ]}
         actions={
-          workspace.user.role === "admin" &&
+          // A page's next version is the page read again, never a file put in its place.
+          workspace.user.role === "admin" && !source.page &&
           versionId !== "new" && (
             <Button
               type="button"
@@ -366,7 +370,20 @@ function SelectedSource({
           )
         }
       />
-      {versionId === "new" && workspace.user.role === "admin" ? (
+      {source.page?.state === "changed" && (
+        <Alert
+          tone="warning"
+          action={workspace.user.role === "admin" ? <Button size="sm" loading={reading} loadingLabel="Reading the page…" onClick={readAgain}>Read it again</Button> : undefined}
+        >
+          The page has changed since its text was read. {source.publishedVersion ? "Replies still use the text before the change." : "This text is from before the change."}
+        </Alert>
+      )}
+      {source.page?.state === "gone" && (
+        <Alert tone="warning">
+          Documents does not give this page out any more: it was deleted, or marked as one that stays inside the company. {source.publishedVersion ? "Replies still use its text until a manager withdraws it." : "Its text is still here."}
+        </Alert>
+      )}
+      {versionId === "new" && workspace.user.role === "admin" && !source.page ? (
         <SourceEditor
           key="editor"
           workspace={workspace}

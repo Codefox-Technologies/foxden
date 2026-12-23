@@ -9,7 +9,6 @@ interface CallTargetLine {
   note: string | null;
 }
 
-/** The strip's words for a progress read, in the business's terms ("Outreach calls today 12 of 30"). */
 export function callTargetLines({ set, workingDay, day, week }: CallTargetProgress): { day: CallTargetLine; week: CallTargetLine } {
   const met = (p: { target: number | null; left: number | null }) => p.target !== null && p.left === 0;
   const status = (p: { target: number | null; left: number | null }, none: string) =>
@@ -32,20 +31,15 @@ export function callTargetLines({ set, workingDay, day, week }: CallTargetProgre
   };
 }
 
-/** The calling target beside the Overview's Outreach calls for its dates. */
 export interface DatesCallTarget {
   /** Calls to aim for over the dates; null with no target, or no working day in them. */
   total: number | null;
-  /** The target as set: "30 a day", or "150 a week" with no daily one. */
   rate: string;
 }
 
 /**
- * The calling target for the Overview's dates (Bastian: "Show the daily
- * targets next to the outreach numbers"): today's is the strip's daily one,
- * this week's the strip's weekly one, and any other dates take the daily
- * target on each of their working days (`workingDays`, the whole range's), or
- * a fifth of the weekly one with no daily one. Null with no target set.
+ * Today takes the daily target and this week the weekly one; any other dates take the daily target on each
+ * of their working days, or a fifth of the weekly one with no daily one. Null with no target set.
  */
 export function datesCallTarget({ set, day, week }: Pick<CallTargetProgress, "set" | "day" | "week">, range: string, workingDays: number): DatesCallTarget | null {
   if (set.day === null && set.week === null) return null;

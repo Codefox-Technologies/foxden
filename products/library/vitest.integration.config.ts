@@ -2,9 +2,8 @@ import { defineConfig } from "vitest/config";
 import { alias } from "./vitest.config";
 
 /**
- * Integration tests against a disposable Postgres (`npm run db:test`, or CI's). Its migrated `DATABASE_URL` is a
- * template: each worker runs on a copy of its own (lib/test/worker-db.ts), so files run side by side. Four workers,
- * the CI job's four CPUs; `--maxWorkers=<n>` for another count (1 runs one file at a time, still on a copy).
+ * DATABASE_URL is a template: each worker runs on a copy of its own (lib/test/worker-db.ts).
+ * `--maxWorkers=1` runs one file at a time.
  */
 export default defineConfig({
   test: {

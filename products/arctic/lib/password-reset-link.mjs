@@ -1,38 +1,20 @@
-// One-time password-reset links: the code both doors share.
-//
-// Plain ESM with no imports beyond node and `postgres`, because two very
-// different callers use it:
-//
-//  - the People page's "Reset link" button, through `createResetLink` in
-//    `lib/password-accounts.ts` (bundled by Next);
-//  - the operator's recovery CLI, `scripts/reset-link.mjs`, which runs as bare
-//    node inside the app container, where no TypeScript source ships
-//    (the Dockerfile copies this file next to the other standalone scripts).
-//
-// The env readers below mirror `lib/tenancy.ts` and `lib/deployment.ts`;
-// `lib/password-reset-link.test.ts` pins that they agree.
+// Plain ESM with only node and `postgres`, because `scripts/reset-link.mjs` runs it as bare node in the app
+// container, beside the People page's button. The env readers below mirror `lib/tenancy.ts` and
+// `lib/deployment.ts` and must agree with them.
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 
 export const RESET_TTL_HOURS = 24;
 
-/** Serializes first-account creation; the same key `bootstrapFirstAdmin` takes. */
 export const FIRST_ADMIN_LOCK_KEY = 874_233_917;
 
 function sha256Hex(input) {
   return createHash("sha256").update(input).digest("hex");
 }
 
-/** Digest of a raw link token, as stored in `password_resets.token_hash`. */
-export function resetTokenHash(token) {
-  return sha256Hex(token);
-}
-
 /**
- * Write a fresh reset link for `userId` and return its raw token, exactly once.
- * Only the digest is stored, and any earlier live link for the same person is
- * retired in the same transaction. The caller has already decided the person
- * may have one (exists, in the right org, not switched off).
+ * Returns the raw token exactly once: only the digest is stored. An earlier live link is retired in the same
+ * transaction. The caller has already decided the person may have one.
  *
  * @param {import("postgres").Sql} sql
  * @param {{ userId: string; createdBy: string | null; now?: Date }} input
@@ -96,24 +78,15 @@ export function passwordDoorOn(env) {
 
 /** `appBase()` from `lib/deployment.ts`. */
 function appBaseIn(env) {
-  // A copy, not an import: this file runs under plain node (scripts/reset-link.mjs), which cannot load the .ts module.
+  // A copy: plain node cannot load the .ts module.
   const url = [env.APP_URL, env.AUTH_URL, env.PUBLIC_BASE_URL].map((v) => v?.trim()).find(Boolean);
   return url ? url.replace(/\/+$/, "") : "";
 }
 
 /**
- * `scripts/reset-link.mjs <email>`: a reset link for a box nobody can sign in
- * to — SSO removed from under its users, or the only admin's password lost.
- *
- *  - The account exists and is not switched off → a link for it.
- *  - No account by that address, and the install has no accounts at all → the
- *    first admin is created (default org, no password yet) and the link lets
- *    them choose one. Serialized against the sign-in screen's own first-run
- *    form on the same advisory lock, so the two cannot both make an admin.
- *  - Otherwise refused, with what to do instead.
- *
- * Refused too when the password door is off: the link would land on a sign-in
- * screen that cannot use it.
+ * For a box nobody can sign in to. With no accounts at all it makes the first admin, under the lock the
+ * sign-in screen's form takes. Refused when the password door is off: the link would open a screen that cannot
+ * use it.
  *
  * @param {import("postgres").Sql} sql
  * @param {{ email: string; env?: Record<string, string | undefined>; now?: Date }} input
@@ -147,8 +120,7 @@ export async function resetLinkForEmail(sql, input) {
 
   const at = input.now ?? new Date();
   const found = await sql.begin(async (tx) => {
-    // The same lock the first-run form takes: the empty-install check and the
-    // insert below are one decision.
+    // The first-run form's lock: the empty check and the insert are one decision.
     await tx`select pg_advisory_xact_lock(${FIRST_ADMIN_LOCK_KEY})`;
     const [user] = await tx`select id, email, deactivated_at from users where lower(email) = ${email} limit 1`;
     if (user) return { user, created: false };

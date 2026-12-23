@@ -1,0 +1,18 @@
+{
+  "id": "02-post-french",
+  "kind": "blog_post",
+  "to": "fr",
+  "why": "the headline, standfirst, alt text and words in French; the cover and the link kept",
+  "answer": {
+    "document": {
+      "version": 1,
+      "head": { "headline": "Lire une table des marées", "standfirst": "Cinq minutes pour lire la mer.", "cover": { "src": "/api/public/images/0123456789abcdef0123456789abcde1.png", "alt": "Une carte sur une table", "caption": "" } },
+      "blocks": [
+        { "type": "text", "id": "ptext01", "align": "left", "content": { "type": "doc", "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "La pleine mer revient deux fois par jour." }] }] } },
+        { "type": "button", "id": "pbtn01", "label": "Voir les marées de la semaine", "href": "https://larkmoor.example/week", "align": "left" }
+      ],
+      "settings": {}
+    },
+    "notes": []
+  }
+}

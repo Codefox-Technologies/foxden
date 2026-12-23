@@ -2,7 +2,6 @@ import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, type DbOrTx, type Tx } from "@/lib/db/client";
 import { admissions, interactions, joinTokens, legs, mediaSessions, resources } from "@/lib/db/schema/engine";
 import { commands, operations } from "@/lib/db/schema/executor";
-import { observations } from "@/lib/db/schema/observations";
 import { callAdmissions, callbacks, outboundAttempts } from "@/lib/db/schema/outbound";
 import { agentSessions, numbers } from "@/lib/db/schema/scope";
 import { callerNumbers, worklistItems } from "@/lib/db/schema/never-stranded";
@@ -44,62 +43,40 @@ import { planRecording } from "./recording";
 import { recordCallerNumber } from "./voicemail";
 
 /**
- * Outbound calling, the walking skeleton (plan 03 P1; the model is §3, shared by every later phase).
- *
- * **The agent joins first, then the customer is dialled into her room** (`06` §9.1: the no-abandon topology for
- * manual and preview calls). Three engine decisions, each from parts the inbound path already proved:
- *
- *  1. **Dial** (`dialDecision`, behind `POST /api/agent/dial`): the lawful-call admission (`lib/outbound/admission.ts`)
- *     is evaluated and its row written; when it admits, the interaction (`direction = 'outbound'`, its line in
- *     `number_id`), the agent's room (`media_sessions.kind = 'outbound-prejoin'`), the attempt (`att_`, placement
- *     `pending`), the other party in `caller_numbers` (stage 2a's normaliser and key) and a join token for the agent's
- *     session. Nothing chargeable: the console connects with the token exactly as on an accept.
- *  2. **The agent confirmed in the room** (`onOutboundAgentJoined`, from `effectJoin`): admission runs again, and only
- *     then is the customer committed — a `customer` leg carrying the attempt, its pre-admission (we chose the
- *     callee), and ONE `participant.originate` (`purpose: 'outbound-customer'`, generative-chargeable: sent once,
- *     never repeated on an unknown outcome, ES-13) whose `policyRef` names that admission row. An agent whose join is
- *     not confirmed within `AGENT_JOIN_LIMIT_SECONDS` gets no call placed (`00` §5 safety rule 2).
- *  3. **Dispatch** (`lib/executor/cleanup.ts` `dispatchOriginations`, the external transfer's dispatcher): the fence
- *     runs admission a third time under lock (`lib/executor/submissions.ts`). A 4xx is never-executed and not counted;
- *     a lost answer is `unknown`, counted, and settled only by the ORIGINATE reconciler's reads.
- *
- * **Answer** is the call-status `answered` (or a final status carrying `AnsweredTime`), never the conference join:
- * with early media a join can precede the answer (§3.5, R2). On it the room is promoted to `main-customer` — so hold,
- * transfer, re-attach rescue and the 1 h hold cap apply unchanged — and profile B starts on the customer's own call,
- * so ringing is never recorded. One fallback, because the Funnel loses a few callbacks a day: a customer confirmed in
- * the room with no `answered` for `ANSWER_BY_JOIN_SECONDS` is taken as answered (`EarlyMedia=false` puts a participant
- * in the room only once answered) — so a lost callback can never get a live call cleaned up as unanswered.
- *
- * **Ending.** The customer leg's final status is the attempt's `result` (`lib/outbound/status.ts`). An unanswered
- * call's room is ended with it: the agent's admission withdrawn and her leg terminated. A room left with no agent
- * before the answer ends the customer leg (cancelled if unsent, terminated if sent — `releaseExternalLeg`'s rule), and
- * a room nobody answered is ended at ring timeout + 15 s (`sweepOutbound`).
+ * The agent joins first, then the customer is dialled into her room, so no answered call finds nobody. The
+ * lawful-call admission runs three times: at the dial, when the agent is confirmed in the room, and under lock at the
+ * fence. The customer's ONE `participant.originate` is sent once and never repeated on an unknown outcome: a 4xx is
+ * never-executed and not counted, a lost answer is `unknown`, counted, and settled only by reads. An answer is the
+ * call-status `answered`, never the conference join. As callbacks can be lost, a customer confirmed in the room for
+ * `ANSWER_BY_JOIN_SECONDS` counts as answered, or, on a driver that bridges the ringing leg
+ * (`outboundJoinsWhileRinging`), one still there past the ring timeout. On the answer the room is promoted to
+ * `main-customer` and recording starts, so ringing is never recorded.
  */
 export const OUTBOUND_RING_SECONDS = 25;
-/** `00` §5 safety rule 2: no call is placed for an agent not confirmed in her room this long after the dial. */
-export const AGENT_JOIN_LIMIT_SECONDS = 10;
-/** §3.7: an unanswered room is ended this long after the ring timeout. */
-export const RING_CLEANUP_SLACK_SECONDS = 15;
+/** No call is placed for an agent not confirmed in their room this long after the dial. */
+const AGENT_JOIN_LIMIT_SECONDS = 10;
+const RING_CLEANUP_SLACK_SECONDS = 15;
 /** No dispatch after this: an origination not sent by then is no longer wanted (the agent is waiting). */
-export const OUTBOUND_DISPATCH_SECONDS = 10;
-/** The origination's `member.joined` effect deadline: generous — the answer (or its absence) settles it first. */
-export const OUTBOUND_EFFECT_SECONDS = 90;
-/** The lost-`answered` fallback: a customer confirmed in the room this long with no answer reported is answered. */
-export const ANSWER_BY_JOIN_SECONDS = 5;
+const OUTBOUND_DISPATCH_SECONDS = 10;
+const OUTBOUND_EFFECT_SECONDS = 90;
+const ANSWER_BY_JOIN_SECONDS = 5;
 /**
- * Plan 03 P4 (RSV-5): the longest any charge of one outbound call can run — the agent's join limit, the dispatch, the
- * ring (a campaign's 15–40 s, else 25), the call's own time limit (0081: the tenant's longest call, Settings → Calling;
- * D11's fixed 2 h before it) and the clean-up slack. The agent's leg is up from her join to the room's end; the
- * customer's is shorter. Every term is priced for this long: a bound, not an estimate.
+ * Where the customer joins while their phone rings, the provider drops an unanswered leg at the ring timeout, so one
+ * still in the room this long after it was answered. Must stay under `RING_CLEANUP_SLACK_SECONDS`, or a live call
+ * whose `answered` was lost is cleaned up as unanswered.
+ */
+const ANSWER_BY_STAY_SLACK_SECONDS = 6;
+/**
+ * The longest any charge of one outbound call can run: the agent's join limit, the dispatch, the ring, the call's own
+ * time limit and the clean-up slack. A bound, not an estimate.
  */
 export const outboundExposureSeconds = (ringSeconds: number, maxSeconds: number) =>
   AGENT_JOIN_LIMIT_SECONDS + OUTBOUND_DISPATCH_SECONDS + ringSeconds + maxSeconds + RING_CLEANUP_SLACK_SECONDS;
 
 /**
- * Plan 03 P4: the bounded maximum of one outbound call (RSV-5) — the customer's leg (termination to their number, the
- * per-leg fee, their conference seat), its recording, and the agent's browser leg and seat — for a call of `maxSeconds`.
- * 0081: given the number and the line it is dialled from (`numbers`), the termination is that number's own price from
- * the provider's price list where there is one (`ratesFor`), not the dearest rate of its country.
+ * The bounded maximum of one outbound call: the customer's leg, its recording, and the agent's browser leg and seat.
+ * Given `numbers`, the termination is that number's own price where the price list has one, not the dearest rate of
+ * its country.
  */
 export async function outboundQuote(tx: DbOrTx, to: { country: string | null; kind: "mobile" | "landline" | "other" | "unknown" }, origin: Origin,
   ringSeconds: number, maxSeconds: number, numbers?: { to: string; from: string | null }): Promise<Quote> {
@@ -108,23 +85,26 @@ export async function outboundQuote(tx: DbOrTx, to: { country: string | null; ki
     { charge: "recording", count: 1, seconds: s }, { charge: "browser", count: 1, seconds: s }],
     await ratesFor(tx, driverConfig().id, to.country, to.kind, origin, numbers), { ...to, origin });
 }
-/** The dial's refusal for a reservation that does not fit: the day's budget, or a leg slot. */
-const boundsRefusal = (r: Refusal) => ({ status: "refused" as const, reason: "bounds" as const, detail: r.class === "spend" ? "budget" : "leg_slots" });
+/**
+ * The day's budget, or a leg slot. A call that sets aside more than the whole cap by itself is never "not enough is
+ * left": `budget_unpriced` when the number has no price, else `budget_over_cap`.
+ */
+const boundsRefusal = (r: Refusal, spend?: Quote) => ({ status: "refused" as const, reason: "bounds" as const,
+  detail: r.class !== "spend" ? "leg_slots" : r.amount <= r.cap + 1e-9 ? "budget"
+    : spend?.lines.some(l => l.source === "unrated-bound") ? "budget_unpriced" : "budget_over_cap" });
 
 let outbound: { on: boolean; selfDialE164: string | null; ownB2bSales: boolean; assumeDriver: boolean } = { on: false, selfDialE164: null, ownB2bSales: false,
   assumeDriver: false };
 /**
- * The worker's `CAPE_OUTBOUND=on` (unset = refused), the spike-only `CAPE_TEST_ONLY_SELF_DIAL_E164` and (plan 03 P3,
- * D9) `CAPE_OWN_B2B_SALES=allowed` — whether Settings → Calling's own-B2B-sales setting may be honoured here at all
- * (`lib/engine/main.ts`). Unset = never, whatever the setting's rows say.
+ * `CAPE_OUTBOUND` unset = refused. `CAPE_OWN_B2B_SALES` unset = the own-sales setting is never honoured, whatever its
+ * rows say.
  */
 export function configureOutbound(next: { on: boolean; selfDialE164: string | null; ownB2bSales?: boolean; assumeDriver?: boolean }) {
   outbound = { ...next, ownB2bSales: next.ownB2bSales ?? false, assumeDriver: next.assumeDriver ?? false };
 }
 /**
- * The worker's outbound switches from its environment (`lib/engine/main.ts`). Review 3a M3: the self-dial test seam
- * is refused outright in production — the worker will not start with it. (Checked here, in the only process that
- * reads it, rather than in the shared env schema: the spike's web tier runs `next start` as production on purpose.)
+ * The self-dial test seam is refused in production: the worker will not start with it. Checked here rather than in
+ * the shared env schema, because the test web tier runs `next start` as production on purpose.
  */
 export function outboundSwitches(e: { CAPE_OUTBOUND?: "on" | "1"; CAPE_TEST_ONLY_SELF_DIAL_E164?: string; CAPE_OWN_B2B_SALES?: "allowed";
   CAPE_TEST_ONLY_ASSUME_OUTBOUND?: "1" }, nodeEnv: string | undefined) {
@@ -133,19 +113,12 @@ export function outboundSwitches(e: { CAPE_OUTBOUND?: "on" | "1"; CAPE_TEST_ONLY
   return { on: e.CAPE_OUTBOUND === "on" || e.CAPE_OUTBOUND === "1", selfDialE164: e.CAPE_TEST_ONLY_SELF_DIAL_E164 ?? null, ownB2bSales: e.CAPE_OWN_B2B_SALES === "allowed",
     assumeDriver: e.CAPE_TEST_ONLY_ASSUME_OUTBOUND === "1" };
 }
-/**
- * PRODUCT.md rule 4: whether this line places outbound calls — the driver's evidence (`placesOutboundCalls`), or the
- * spike's test seam (`CAPE_TEST_ONLY_ASSUME_OUTBOUND`, Twilio parity: the first real Twilio outbound run needs it before
- * its evidence exists). Read at the dial, the agent's join, the fence and the console's token.
- */
 export function placesOutbound(): boolean { return getDriver().placesOutboundCalls || outbound.assumeDriver; }
-/** Review 3a M2: "unset = refused" holds at every step that could place a call — the dial, the agent's join and the fence. */
+/** "unset = refused" holds at every step that could place a call: the dial, the agent's join and the fence. */
 export function outboundEnabled(): boolean { return outbound.on; }
-/** 0081: the switches as this engine holds them, for Settings → Calling and Setup (the worker's `/outbound-status`). */
 export function outboundServerStatus(): { on: boolean; placesOutbound: boolean; ownB2bSales: boolean } {
   return { on: outbound.on, placesOutbound: placesOutbound(), ownB2bSales: outbound.ownB2bSales };
 }
-/** Plan 03 P6: the self-dial test number, for a list's scrub to judge numbers exactly as the admission does. */
 export function outboundSelfDial(): string | null { return outbound.selfDialE164; }
 
 type Scope = { tenantId: string; clientId: string; interactionId: string };
@@ -153,9 +126,8 @@ type Attempt = typeof outboundAttempts.$inferSelect;
 
 let salesClock: ((at: Date) => Date) | null = null;
 /**
- * TEST-ONLY (integration tests; nothing in the worker calls it): read the SA sales window at a chosen instant instead
- * of the database clock, so a test can stand at Wednesday 19:54 and then 19:55. Every other rule keeps the real clock.
- * Refused outright in production (review M5), like the self-dial seam.
+ * TEST-ONLY: read the SA sales window at a chosen instant. Every other rule keeps the real clock. Refused outright in
+ * production.
  */
 export function testOnlySalesClock(next: ((at: Date) => Date) | null) {
   if (next && process.env.NODE_ENV === "production") throw new Error("testOnlySalesClock is a test seam: never in production");
@@ -165,15 +137,13 @@ export function testOnlySalesClock(next: ((at: Date) => Date) | null) {
 /** The facts the admission decides on, read in the caller's transaction (`lib/outbound/admission.ts` says what each rule is). */
 export async function admissionFacts(tx: Tx, input: { tenantId: string; clientId: string; to: string | null; fromNumberId: string | null;
   campaignId?: string | null; exceptAttemptId: string | null; evidence?: AdmissionEvidence | null;
-  /** Plan 03 P7: a call from a campaign's list — its campaign and lead (rule 9). */
   campaign?: { campaignId: string; leadId: string } | null;
-  /** 8b-1 review fixes (I2): a call from a lead, on any list — its own hold is read (rule 9). */
   leadId?: string | null }
-  /** The dialler: her console session — or (plan 03 P6, the Preview card's read, which places nothing) the user herself. */
+  /** The dialler's console session, or, for the Preview card's read, which places nothing, the user. */
   & ({ agentSessionId: string } | { userId: string })): Promise<{ at: Date; facts: AdmissionFacts }> {
   const [clock] = await tx.execute<{ at: Date }>(sql`SELECT clock_timestamp() AS at`);
   const at = new Date(clock.at);
-  // Plan 03 P3: Settings → Calling's countries and the dialler's team's purposes (a consent request is enabled for nobody).
+  // A consent request is enabled for nobody.
   const settings = await readCallingSettings(tx, input.tenantId);
   const [dialler] = "agentSessionId" in input
     ? await tx.select({ role: users.role, teamLead: users.teamLead }).from(agentSessions).innerJoin(users, eq(users.id, agentSessions.userId))
@@ -191,8 +161,8 @@ export async function admissionFacts(tx: Tx, input: { tenantId: string; clientId
         OR (scope = 'campaign' AND scope_id = ${input.campaignId ?? input.campaign?.campaignId ?? null}))
     ORDER BY version`) : [];
   const [version] = await tx.execute<{ v: number }>(sql`SELECT COALESCE(max(version), 0)::float8 AS v FROM suppression_entries WHERE tenant_id = ${input.tenantId}`);
-  // Review F4 C1 (D24 for every dial): a client linked to Fennec — its switch on and this instance paired — and when Fennec
-  // last answered about this number for it. Read here, under the dial's lock, like the do-not-call entries the answer imports.
+  // When Fennec last answered about this number. Read under the dial's lock, like the do-not-call entries the answer
+  // imports.
   const [fennec] = fennecPeer() ? await tx.execute<{ answered_at: Date | null }>(sql`SELECT (SELECT m.fetched_at FROM contact_matches m
       WHERE m.client_id = ${input.clientId} AND m.e164 = ${input.to}) AS answered_at
     FROM fennec_links f WHERE f.client_id = ${input.clientId} AND f.enabled`) : [];
@@ -201,31 +171,36 @@ export async function admissionFacts(tx: Tx, input: { tenantId: string; clientId
     ${liveExternalLegsSql(input.clientId)} AS external,
     (SELECT count(*)::int FROM outbound_attempts a WHERE a.client_id = ${input.clientId} AND a.id IS DISTINCT FROM ${input.exceptAttemptId}
       AND a.placement <> 'never-executed' AND a.created_at > clock_timestamp() - interval '24 hours') AS recent`);
-  // 8b-1 review fixes (I1, R1 for every kind of call): this client's calls to this number with no final status yet, young
-  // enough to be live. The dial reads it under its advisory lock (`dialInDecision`), so an earlier decision's attempt is in it.
-  // Review F4 M7: a lead's call counts the calls of every lead of the client sharing a number with it too (one person).
+  // This client's calls to this number with no final status yet, young enough to be live. The dial reads it under its
+  // advisory lock, so an earlier decision's attempt is in it. A lead's call counts the calls of every lead sharing a
+  // number with it (one person).
   const linked = input.leadId ? sql` OR (a.source = 'list' AND a.source_ref IN (SELECT o.lead_id FROM lead_numbers mine JOIN lead_numbers o ON o.e164 = mine.e164
     WHERE mine.lead_id = ${input.leadId}))` : sql``;
   const [open] = input.to ? await tx.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM outbound_attempts a WHERE a.client_id = ${input.clientId}
     AND (a.to_e164 = ${input.to}${linked}) AND a.id IS DISTINCT FROM ${input.exceptAttemptId} AND a.placement <> 'never-executed' AND a.ended_at IS NULL
     AND ${attemptMayBeLiveSql("a", sql`${at.toISOString()}::timestamptz`, IN_PROGRESS_SLACK_SECONDS)}`) : [{ n: 0 }];
-  // (I2) A lead held for a person is held whatever list it is on now.
-  const [lead] = input.leadId ? await tx.select({ state: leads.state, verdict: leads.verdict }).from(leads).where(eq(leads.id, input.leadId)) : [];
+  // A lead held for a person is held whatever list it is on now.
+  const [lead] = input.leadId ? await tx.select({ state: leads.state, verdict: leads.verdict, fennecContactId: leads.fennecContactId,
+    growthActive: leads.growthActive,
+    growthAnsweredAt: leads.growthAnsweredAt,
+  }).from(leads).where(eq(leads.id, input.leadId)) : [];
   const windowAt = salesClock ? salesClock(at) : at;
   return { at, facts: { outboundCountries: settings.countries, homeCountry: settings.homeCountry, specialRateNumbers: settings.specialRateNumbers, enabledPurposes: team ? settings.purposes[team] : [], ...(team ? { team } : {}),
+    anyNumber: settings.anyNumber,
     ownNumbers: own.map(n => n.e164),
     selfDialE164: outbound.selfDialE164, instanceDriver: driverConfig().id,
     callerId: line ? { numberId: line.id, clientId: line.clientId, driver: line.driver } : null,
     suppression: { matched: matched.map(m => ({ id: m.id, version: Number(m.version), scope: m.scope })), version: Number(version.v) },
     ...(fennec ? { fennec: { linked: true, answeredAt: fennec.answered_at ? new Date(fennec.answered_at).toISOString() : null } } : {}),
+    // 0107: a row Growth's outreach fed: Growth's answer, asked just before the dial (`askGrowthBeforeDial`).
+    ...(lead?.fennecContactId ? { growth: { active: lead.growthActive, answeredAt: lead.growthAnsweredAt ? new Date(lead.growthAnsweredAt).toISOString() : null } } : {}),
     window: spec ? evaluateCalendar(spec, at) : null,
     salesWindow: await salesWindowAt(tx, input.tenantId, windowAt),
-    // Review F4 M5: a number abroad is timed in its own zone too.
+    // A number abroad is timed in its own zone too.
     calleeZones: calleeZones(input.to ? countryOf(input.to) : null, settings.homeCountry),
     sales,
     relationship: await relationshipFacts(tx, { ...input, at }),
-    // Review M1: a `requested-time` basis waives the sales window only for a callback the engine read, inside its slot
-    // (plan 03 P5: the callee's own requested time, `lib/engine/callbacks.ts`).
+    // A `requested-time` basis waives the sales window only for a callback the engine read, inside its slot.
     requestedTime: await requestedSlot(tx, { ...input, evidence: input.evidence ?? null }),
     bounds: { liveOutbound: bounds.live, liveOriginations: bounds.live + bounds.external, recent: bounds.recent, limits: await boundsLimits(tx, input) },
     openCalls: Number(open.n),
@@ -233,16 +208,12 @@ export async function admissionFacts(tx: Tx, input: { tenantId: string; clientId
     ...(input.campaign ? { campaign: await campaignFacts(tx, { ...input.campaign, clientId: input.clientId, to: input.to, exceptAttemptId: input.exceptAttemptId, at }) } : {}) } };
 }
 
-/** Review F4 I2: the client's limits as rule 10 reads them. */
 async function boundsLimits(tx: Tx, input: { tenantId: string; clientId: string }) {
   const l = await effectiveLimits(tx, input.tenantId, input.clientId);
   return { liveCalls: l.liveCalls, originations: l.originations, dialsPerDay: l.dialsPerDay };
 }
 
-/**
- * The SA sales window (`lib/outbound/window.ts`) at an instant, with the holidays and the line's declared closed days
- * (review I3) it depends on — for the admission, and for a callback booked for a later time (plan 03 P5).
- */
+/** With the holidays and the line's declared closed days it depends on. */
 export async function salesWindowAt(tx: Tx, tenantId: string, at: Date): Promise<SalesWindowVerdict> {
   const days = salesHolidayDates(at);
   const holidays = await tx.execute<{ date: string; name: string; known: boolean }>(sql`SELECT to_char(date, 'YYYY-MM-DD') AS date, name, TRUE AS known
@@ -256,15 +227,9 @@ export async function salesWindowAt(tx: Tx, tenantId: string, at: Date): Promise
 }
 
 /**
- * What a sales call's basis is read from (plan 03 P3, made to hold by the stage review):
- *  - D9's setting — only where this instance allows it, the latest row "on", not lapsed, and naming THIS call's
- *    client (I2: Codefox's own; another client's line on the same instance keeps the strict rule);
- *  - the latest VALID consent record for this number and client: said on a call, on that call's own recording
- *    (C1 — 0035 makes the database hold the same rule). A "no" is sticky on its own call: when the latest record's
- *    call holds any "no", that call's answer is "no", and the "no" is the record named. Only a later answered,
- *    recorded call can bring new consent;
- *  - the latest existing-customer record, and a registry clearance still running at `at`.
- * Read for every purpose, so every row says what it saw.
+ * What a sales call's basis is read from, for every purpose, so every row says what it saw. The own-sales setting
+ * counts only where this instance allows it, and only for the client it names. A consent record counts only on its
+ * call's own recording. A "no" is sticky on its own call: only a later answered, recorded call can bring new consent.
  */
 export async function salesFacts(tx: Tx, input: { tenantId: string; clientId: string; to: string | null }, at: Date): Promise<AdmissionFacts["sales"]> {
   const [own] = outbound.ownB2bSales ? await tx.execute<{ id: string; state: string; expires_at: Date | null; client_id: string | null }>(sql`SELECT id, state,
@@ -288,9 +253,8 @@ export async function salesFacts(tx: Tx, input: { tenantId: string; clientId: st
 }
 
 /**
- * Review I1: this client's relationship with the number — its latest call in from it (within the service limit, 90
- * days), and the inbound call the dial cites (a worklist Call back's `inbound-contact`), counted only when it IS an
- * inbound call of this client from this number.
+ * The client's latest call in from the number (within 90 days), and the inbound call the dial cites, counted only
+ * when it IS an inbound call of this client from this number.
  */
 export async function relationshipFacts(tx: Tx, input: { tenantId: string; clientId: string; to: string | null; at: Date; evidence?: AdmissionEvidence | null }):
   Promise<AdmissionFacts["relationship"]> {
@@ -308,9 +272,8 @@ export async function relationshipFacts(tx: Tx, input: { tenantId: string; clien
 }
 
 /**
- * Review I1: what the dial pad needs to choose its default purpose for a typed number, on the line it would use —
- * a call in within 30 days ("Returning a call" by default) and whether the number is a known customer of the client
- * (a customer record, or a call in within 90 days). Read-only; the dial decides again.
+ * What the dial pad needs to choose its default purpose: a call in within 30 days ("Returning a call"), and whether
+ * the number is a known customer. Read-only; the dial decides again.
  */
 export async function dialBasis(args: { tenantId: string; clientId: string; to: string }): Promise<{ recentContact: boolean; knownCustomer: boolean }> {
   const n = normaliseDialled(args.to, (await readCallingSettings(db, args.tenantId)).homeCountry);
@@ -327,30 +290,44 @@ export async function dialBasis(args: { tenantId: string; clientId: string; to: 
 }
 
 /**
- * The line a dial goes out on (line by destination). A line named for the call — the agent's choice, a
- * lead's, list's or campaign's caller ID, the line a call back's caller rang — is used as it is: the tenant's, on this
- * driver, or there is no line. With none named, `chooseLine` (`lib/outbound/line-choice.ts`) takes a line in the callee's
- * country, else the line whose STORED price to the number is lowest (`prefixRate`: the provider's price list as 0081
- * keeps it, the calling line's own entries first — never looked up here, and a line with no stored price takes no part),
- * else Settings → Calling's fallback line (`defaultNumberId`), else the oldest; always among the fallback line's client's
- * lines. `to` is the number as typed or stored.
- *
- * The dial decision prices the call from the line returned here (`dialInDecision`), and the attempt goes out on it, so
- * what it sets aside and the line it is placed from can't disagree. Read-only: the dial pad's read (`dial-basis`), the
- * Preview card and Settings → Calling's examples ask it too, and the dial decides again.
+ * A line named for the call is used as it is: the tenant's, on this driver, or there is no line. With none named: a
+ * line in the callee's country, else the lowest STORED price (never looked up here), else the fallback line, else the
+ * oldest, always among the fallback line's client's lines. With `clientId`, a chosen line of another client is no
+ * line: a call is never made on another client's number. The dial prices the call from the line returned here, so the
+ * two can't disagree. Read-only.
  */
-export async function dialLine(q: DbOrTx, tenantId: string, fromNumberId: string | null, to: string | null = null):
+export async function dialLine(q: DbOrTx, tenantId: string, fromNumberId: string | null, to: string | null = null, clientId: string | null = null):
   Promise<(typeof numbers.$inferSelect & { reason: LineReason }) | undefined> {
   const driver = driverConfig().id;
   const lines = await q.select().from(numbers).where(and(eq(numbers.tenantId, tenantId), eq(numbers.driver, driver),
-    ...(fromNumberId ? [eq(numbers.id, fromNumberId)] : []))).orderBy(numbers.createdAt, numbers.id);
+    ...(fromNumberId ? [eq(numbers.id, fromNumberId)] : []), ...(clientId ? [eq(numbers.clientId, clientId)] : []))).orderBy(numbers.createdAt, numbers.id);
   if (fromNumberId) return lines[0] && { ...lines[0], reason: "chosen" };
   const settings = await readCallingSettings(q, tenantId);
-  return chooseLine(lines, settings.defaultNumberId, to,
+  let candidates = lines;
+  // An idle fallback must never silently move a dial to another client.
+  if (!clientId && settings.defaultNumberId && !lines.some(n => n.id === settings.defaultNumberId)) {
+    const [old] = await q.select({ clientId: numbers.clientId }).from(numbers)
+      .where(and(eq(numbers.tenantId, tenantId), eq(numbers.id, settings.defaultNumberId)));
+    if (!old) return undefined;
+    candidates = lines.filter(n => n.clientId === old.clientId);
+  }
+  return chooseLine(candidates, settings.defaultNumberId, to,
     async (line, number) => (await prefixRate(q, driver, number.country, number.e164, line.e164))?.usdPerMin ?? null, settings.homeCountry);
 }
 
-/** One evaluation, one append-only row (SQL 0029). */
+/**
+ * Preview and actual list calls share the saved caller ID. After a provider change, a line is chosen by destination
+ * within that number's client. A missing ID stays refused, and a manual dial never substitutes another line.
+ */
+export async function listDialLine(q: DbOrTx, tenantId: string, fromNumberId: string | null, to: string | null) {
+  if (!fromNumberId) return dialLine(q, tenantId, null, to);
+  const [saved] = await q.select().from(numbers).where(and(eq(numbers.tenantId, tenantId), eq(numbers.id, fromNumberId)));
+  if (!saved) return undefined;
+  if (saved.driver === driverConfig().id) return { ...saved, reason: "chosen" as const };
+  return dialLine(q, tenantId, null, to, saved.clientId);
+}
+
+/** Append-only. */
 export async function recordAdmission(tx: Tx, input: AdmissionInput, verdict: AdmissionVerdict,
   links: { interactionId: string | null; attemptId: string | null }): Promise<string> {
   const id = newId("pol");
@@ -362,13 +339,12 @@ export async function recordAdmission(tx: Tx, input: AdmissionInput, verdict: Ad
 }
 
 /**
- * Plan 03 P2: why we may call this number, as the admission records it. A call back (`source: 'worklist'`) is a reply
- * to the caller's own contact — evidence `inbound-contact`, the call they made. Read from the attempt each time, so the
- * join and the fence record the same basis the dial did — and (review I4) only when the item is this client's and
- * its caller is the number dialled: never on the browser's word.
+ * Why we may call this number. Read from the attempt each time, so the join and the fence record the basis the dial
+ * did, and a call back counts only when the item is this client's and its caller is the number dialled: never on the
+ * browser's word.
  */
 export async function attemptEvidence(tx: Tx, attempt: Pick<Attempt, "source" | "sourceRef" | "tenantId" | "clientId" | "toE164">): Promise<AdmissionEvidence | null> {
-  // Plan 03 P6: a list call's evidence is its lead's (`lib/lists/source.ts`), read from the lead, never the browser.
+  // Read from the lead, never the browser.
   if (attempt.source === "list") {
     const s = attempt.sourceRef ? await listSource(tx, { leadId: attempt.sourceRef, tenantId: attempt.tenantId, clientId: attempt.clientId, to: attempt.toE164 }) : null;
     return s ? listBasis(s).evidence : null;
@@ -386,20 +362,20 @@ export async function attemptEvidence(tx: Tx, attempt: Pick<Attempt, "source" | 
   return item ? { kind: "inbound-contact", interactionId: item.interactionId } : null;
 }
 
-/**
- * Plan 03 P7: a campaign call's campaign — the ATTEMPT's own (the campaign it was dialled for, even if its list has moved
- * since) — and its lead, for every admission row after the dial's.
- */
+/** The ATTEMPT's own campaign, even if its list has moved since, and its lead. */
 export function attemptCampaign(attempt: Pick<Attempt, "campaignId" | "source" | "sourceRef">): AdmissionInput["campaign"] {
   return attempt.campaignId && attempt.source === "list" && attempt.sourceRef ? { campaignId: attempt.campaignId, leadId: attempt.sourceRef } : null;
 }
 
-/** 8b-1 review fixes (I2): a list call's lead, whose own hold rule 9 reads at every evaluation. */
+/** A call a person chose to make, one number at a time, is every call but a list's. */
+export function attemptManual(attempt: Pick<Attempt, "source">): boolean {
+  return attempt.source !== "list";
+}
+
 export function attemptLead(attempt: Pick<Attempt, "source" | "sourceRef">): string | null {
   return attempt.source === "list" ? attempt.sourceRef : null;
 }
 
-/** Plan 03 P6: a list call's list, lead and row, read from the lead again, for every admission row after the dial's. */
 export async function attemptList(tx: Tx, attempt: Pick<Attempt, "source" | "sourceRef" | "tenantId" | "clientId" | "toE164">): Promise<AdmissionInput["list"]> {
   if (attempt.source !== "list" || !attempt.sourceRef) return null;
   const s = await listSource(tx, { leadId: attempt.sourceRef, tenantId: attempt.tenantId, clientId: attempt.clientId, to: attempt.toE164 });
@@ -407,20 +383,18 @@ export async function attemptList(tx: Tx, attempt: Pick<Attempt, "source" | "sou
 }
 
 /**
- * Plan 03 P5: why a scheduled callback may be dialled, as the admission records it. A time the callee asked for is
- * `requested-time` evidence (the SA sales profile is waived inside its slot — `requestedSlot`); otherwise a callback
- * booked on a call they made to us cites that call (`inbound-contact`); otherwise the purpose's own basis decides.
+ * A time the callee asked for is `requested-time` evidence, which waives the SA sales hours inside its slot; else a
+ * callback booked on a call they made to us cites that call; else the purpose's own basis decides.
  */
-export async function callbackBasis(tx: Tx, cb: typeof callbacks.$inferSelect): Promise<AdmissionEvidence | null> {
+async function callbackBasis(tx: Tx, cb: typeof callbacks.$inferSelect): Promise<AdmissionEvidence | null> {
   if (cb.requested) return { kind: "requested-time", callbackId: cb.id };
   const [origin] = await tx.select({ direction: interactions.direction }).from(interactions).where(eq(interactions.id, cb.interactionId));
   return origin?.direction === "inbound" ? { kind: "inbound-contact", interactionId: cb.interactionId } : null;
 }
 
 /**
- * Review M1 + plan 03 P5: the slot a `requested-time` basis names — read from the callback itself, never the browser:
- * this client's, for this number, booked as the callee's own time. From `REQUESTED_SLOT_BEFORE_MINUTES` before the time
- * they asked for to `REQUESTED_SLOT_AFTER_MINUTES` after it (`lib/outbound/callbacks.ts`). Null otherwise.
+ * Read from the callback itself, never the browser: this client's, for this number, booked as the callee's own time.
+ * Null otherwise.
  */
 async function requestedSlot(tx: Tx, input: { tenantId: string; clientId: string; to: string | null; evidence: AdmissionEvidence | null }):
   Promise<AdmissionFacts["requestedTime"]> {
@@ -434,9 +408,8 @@ async function requestedSlot(tx: Tx, input: { tenantId: string; clientId: string
 }
 
 /**
- * Plan 03 P5: a scheduled callback's call ended without reaching anyone (busy, no answer, never placed, the agent lost):
- * the callback goes back to `due` for whoever may call it — the same owner, or the team. Its wrap-up settles an
- * answered one (`lib/engine/callbacks.ts` `settleCallbackByWrapUp`).
+ * Its call ended without reaching anyone, so the callback goes back to `due` for whoever may call it. Its wrap-up
+ * settles an answered one.
  */
 async function returnDialledCallback(d: Decision, scope: Scope, outcome: string): Promise<void> {
   const back = await d.tx.update(callbacks).set({ state: "due", takenBy: null, takenAt: null, updatedAt: sql`clock_timestamp()` })
@@ -446,43 +419,35 @@ async function returnDialledCallback(d: Decision, scope: Scope, outcome: string)
     { tenantId: cb.tenantId, clientId: cb.clientId, interactionId: cb.interactionId });
 }
 
-/** Evaluate the admission for an existing attempt, at `phase`, and record it. */
-export async function admitAttempt(tx: Tx, attempt: Attempt, phase: "decision" | "fence"): Promise<{ id: string; verdict: AdmissionVerdict; input: AdmissionInput }> {
+async function admitAttempt(tx: Tx, attempt: Attempt, phase: "decision" | "fence"): Promise<{ id: string; verdict: AdmissionVerdict; input: AdmissionInput }> {
   const evidence = await attemptEvidence(tx, attempt);
   const campaign = attemptCampaign(attempt);
   const { at, facts } = await admissionFacts(tx, { tenantId: attempt.tenantId, clientId: attempt.clientId, to: attempt.toE164,
     fromNumberId: attempt.fromNumberId, exceptAttemptId: attempt.id, agentSessionId: attempt.agentSessionId, evidence, campaign, leadId: attemptLead(attempt) });
   const list = await attemptList(tx, attempt);
   const input: AdmissionInput = { phase, at, tenantId: attempt.tenantId, clientId: attempt.clientId, purpose: attempt.purpose as Purpose,
-    to: attempt.toE164, fromNumberId: attempt.fromNumberId, evidence, ...(list ? { list } : {}), ...(campaign ? { campaign } : {}) };
+    to: attempt.toE164, fromNumberId: attempt.fromNumberId, evidence, manual: attemptManual(attempt), ...(list ? { list } : {}), ...(campaign ? { campaign } : {}) };
   const verdict = admitCall(input, facts);
   return { id: await recordAdmission(tx, input, verdict, { interactionId: attempt.interactionId, attemptId: attempt.id }), verdict, input };
 }
 
-export type DialRefusal = "stale_session" | "busy" | "outbound_unsupported" | "outbound_off" | "admission_refused" | "bounds"
-  // Plan 03 P2, a call back's own refusals (`lib/engine/worklist.ts` `callBack`).
+type DialRefusal = "stale_session" | "busy" | "outbound_unsupported" | "outbound_off" | "admission_refused" | "bounds"
   | "item_not_found" | "already_claimed" | "item_done" | "withheld"
-  // Review I4: a `worklist` source that is not this client's item from this number, open or hers.
   | "source_mismatch"
-  // Plan 03 P6: a list call (`lib/engine/leads.ts` `dialLead`) — the lead is no longer hers, its list isn't ready, or
-  // the number isn't one this list may call.
   | "lead_not_found" | "not_yours" | "list_not_ready" | "number_inactive";
-/** `line`: the line it is called from, for the console's head ("from Support · +1 412 …"). */
 export type DialResult =
   | { status: "dialling"; interactionId: string; attemptId: string; joinToken: string; joinTokenId: string; expiresAt: string; to: string;
     line: { label: string | null; e164: string } }
   | { status: "refused"; reason: DialRefusal; detail?: string;
-    /** Review I2: the destination country of an `unrated_destination` refusal, for `withDestinationRate`'s look-up. */
     country?: string };
 export type DialArgs = { userId: string; agentSessionId: string; generation: number; to: string;
   fromNumberId?: string | null; purpose: Purpose; source: "dialpad" | "worklist" | "callback" | "list" | "fennec"; sourceRef?: string | null;
-  /** Review F4 M6: take the number locks without waiting — one held by another decision refuses `in_progress` (a power step). */
+  /** Take the number locks without waiting: one held by another decision refuses `in_progress` (a power step). */
   noWait?: boolean };
 
-/** The switches that refuse a dial before anything is decided. */
 export function dialSwitches(): DialResult | null {
   if (!outbound.on) return { status: "refused", reason: "outbound_off" };
-  // PRODUCT.md rule 4: a driver with no evidence of outbound calls refuses them before anything is decided.
+  // A driver with no evidence of outbound calls refuses them before anything is decided.
   if (!placesOutbound()) return { status: "refused", reason: "outbound_unsupported" };
   return null;
 }
@@ -492,11 +457,9 @@ export async function dialDecision(owner: EngineLease, args: DialArgs): Promise<
 }
 
 /**
- * Review I2 / REVIEW-2 IA (tw-parity): on a driver whose unrated bound is no ceiling (Twilio), a dial to a
- * country with no termination rate is refused inside the decision (`unrated_destination`, after the lawful-call checks,
- * nothing dialled). Here, outside the decision, it is the dial's refusal `bounds: rate_unavailable` at once, and a
- * look-up of the country's rate starts in the background (`warmTerminationRate`) so the next press finds it. No
- * provider read ever runs inside the request. Every dial goes through it.
+ * On a driver whose unrated bound is no ceiling (Twilio), a dial to a country with no rate is refused, and a look-up
+ * starts in the background so the next press finds it. No provider read ever runs inside the request. Every dial goes
+ * through this.
  */
 export async function withDestinationRate<R extends { status: string }>(run: () => Promise<R>): Promise<R | DialResult> {
   const result = await run();
@@ -519,17 +482,16 @@ export async function dialInDecision(d: Decision, args: DialArgs): Promise<DialR
     // The line: the one chosen (the tenant's, on this instance's driver); else, by the number dialled, a line in the
     // callee's country, else the lowest stored price to it, else Settings → Calling's fallback line, else the oldest
     // (`dialLine`). The call is priced from this line below, and goes out on it (the attempt's `from_number_id`).
-    const line = await dialLine(tx, session.tenantId, args.fromNumberId ?? null, args.to);
+    const choose = args.source === "list" ? listDialLine : dialLine;
+    const line = await choose(tx, session.tenantId, args.fromNumberId ?? null, args.to);
     if (!line) return { status: "refused", reason: "admission_refused", detail: "no_line" } as const;
     const calling = await readCallingSettings(tx, session.tenantId);
-    // 0100: a number typed without its country code is read in the tenant's home country.
+    // A number typed without its country code is read in the tenant's home country.
     const dialled = normaliseDialled(args.to, calling.homeCountry);
     const to = dialled.ok ? dialled.e164 : null;
-    // Plan 03 P7 (R1): decisions dialling the same person for the same client take turns, so the caps and "another call in
-    // progress" are always read with every earlier decision's attempt in them.
-    // Review F4 M7: a lead's call takes the lock of every number of the lead (in one order, so two never wait on each other),
-    // so a second lead sharing any of them waits its turn and then sees this call. Review F4 M6: `noWait` (a power step)
-    // never waits — a number held by another decision is a person already being called: refused `in_progress` at once.
+    // Decisions dialling the same person for the same client take turns, so the caps are always read with every earlier
+    // attempt in them. A lead's call locks every number of the lead, in one order, so two never wait on each other.
+    // `noWait` (a power step): a number held by another decision is refused `in_progress` at once.
     const lockNumbers = to ? [...new Set([to, ...(args.source === "list" && args.sourceRef ? (await tx.execute<{ e164: string }>(sql`SELECT e164
       FROM lead_numbers WHERE lead_id = ${args.sourceRef}`)).map(r => r.e164) : [])])].sort() : [];
     for (const n of lockNumbers) {
@@ -538,11 +500,11 @@ export async function dialInDecision(d: Decision, args: DialArgs): Promise<DialR
       const [got] = await tx.execute<{ ok: boolean }>(sql`SELECT pg_try_advisory_xact_lock(hashtext(${key})) AS ok`);
       if (!got.ok) return { status: "refused", reason: "admission_refused", detail: "in_progress" } as const;
     }
-    // Review I4: a `worklist` source is the browser's claim, checked here — this client's item, its caller the number
-    // dialled, open or already hers — and only then is its call the basis ("they called us"). Anything else is refused
-    // before anything is decided. A call back (`callBack`) passes the same check.
+    // A `worklist` source is the browser's claim, checked here: this client's item, its caller the number dialled, open
+    // or already hers, and only then is its call the basis ("they called us"). Anything else is refused before anything
+    // is decided. A call back (`callBack`) passes the same check.
     let evidence: AdmissionEvidence | null = null, listed: AdmissionInput["list"] = null;
-    // Plan 03 P7: a lead on a campaign's list is a campaign call — its campaign's rules (rule 9), ring time and outcome set.
+    // A lead on a campaign's list is a campaign call: its campaign's rules (rule 9), ring time and outcome set.
     let campaign: typeof campaigns.$inferSelect | null = null;
     if (args.source === "worklist") {
       const [item] = args.sourceRef && to ? await tx.select({ interactionId: worklistItems.interactionId, state: worklistItems.state, claimedBy: worklistItems.claimedBy })
@@ -552,16 +514,16 @@ export async function dialInDecision(d: Decision, args: DialArgs): Promise<DialR
       if (!item || item.state === "done" || (item.claimedBy && item.claimedBy !== args.userId)) return { status: "refused", reason: "source_mismatch" } as const;
       evidence = { kind: "inbound-contact", interactionId: item.interactionId };
     } else if (args.source === "callback") {
-      // Plan 03 P5: a scheduled callback (`lib/engine/callbacks.ts` `dialCallback` holds its row locked and checked who
-      // may call it): this client's, for the number dialled, due — or this agent's own whose last call is over.
+      // A scheduled callback (`lib/engine/callbacks.ts` `dialCallback` holds its row locked and checked who may call it):
+      // this client's, for the number dialled, due: or this agent's own whose last call is over.
       const [cb] = args.sourceRef && to ? await tx.select().from(callbacks).where(and(eq(callbacks.id, args.sourceRef), eq(callbacks.tenantId, session.tenantId),
         eq(callbacks.clientId, line.clientId), eq(callbacks.e164, to))) : [];
       if (!cb || !(cb.state === "due" || (cb.state === "dialled" && cb.takenBy === args.userId))
         || (cb.ownerKind === "user" && cb.ownerUserId !== args.userId)) return { status: "refused", reason: "source_mismatch" } as const;
       evidence = await callbackBasis(tx, cb);
     } else if (args.source === "list") {
-      // Plan 03 P6: a lead this agent holds on a ready list, the number one of its active numbers; its list says the
-      // kind of call (`dialLead` passes it), and the row's existing-customer record is its evidence.
+      // A lead this agent holds on a ready list, the number one of its active numbers; its list says the kind of call
+      // (`dialLead` passes it), and the row's existing-customer record is its evidence.
       const s = args.sourceRef && to ? await listSource(tx, { leadId: args.sourceRef, tenantId: session.tenantId, clientId: line.clientId, to }) : null;
       if (!s) return { status: "refused", reason: "source_mismatch" } as const;
       if (s.lead.state !== "previewing" || s.lead.claimedBy !== args.userId) return { status: "refused", reason: "not_yours" } as const;
@@ -570,29 +532,27 @@ export async function dialInDecision(d: Decision, args: DialArgs): Promise<DialR
       ({ evidence, list: listed } = { evidence: listBasis(s).evidence, list: listBasis(s).list });
       if (s.list.campaignId) [campaign] = await tx.select().from(campaigns).where(eq(campaigns.id, s.list.campaignId));
     } else if (args.source === "fennec") {
-      // Stage 9 (plan 06 P4, D26): typed into the pad by Fennec's "Call with Cape", pressed by the agent — a dial-pad call
-      // in every rule (no basis is claimed); `sourceRef` is the Fennec contact it lands on, an id and never a person.
+      // Typed into the pad by Fennec's "Call with Cape", pressed by the agent: a dial-pad call in every rule (no basis is
+      // claimed); `sourceRef` is the Fennec contact it lands on, an id and never a person.
       if (args.sourceRef && !/^[A-Za-z0-9_.:-]{1,120}$/.test(args.sourceRef)) return { status: "refused", reason: "source_mismatch" } as const;
     } else if (args.source !== "dialpad") return { status: "refused", reason: "source_mismatch" } as const;
     const campaignRef = campaign && listed ? { campaignId: campaign.id, leadId: listed.leadId } : null;
     const { at, facts } = await admissionFacts(tx, { tenantId: session.tenantId, clientId: line.clientId, to, fromNumberId: line.id, exceptAttemptId: null,
       agentSessionId: session.id, evidence, campaign: campaignRef, leadId: listed?.leadId ?? null });
     const input: AdmissionInput = { phase: "decision", at, tenantId: session.tenantId, clientId: line.clientId, purpose: args.purpose, to, fromNumberId: line.id,
-      evidence, ...(listed ? { list: listed } : {}), ...(campaignRef ? { campaign: campaignRef } : {}) };
+      evidence, manual: attemptManual(args), ...(listed ? { list: listed } : {}), ...(campaignRef ? { campaign: campaignRef } : {}) };
     const verdict = admitCall(input, facts);
     const admissionId = await recordAdmission(tx, input, verdict, { interactionId: null, attemptId: null });
     if (verdict.verdict === "refused") {
       const first = verdict.reasons[0];
       return { status: "refused", reason: first === "concurrency" || first === "daily_limit" ? "bounds" : "admission_refused", detail: first } as const;
     }
-    // REVIEW-2 IA: no termination rate on a driver with no ceiling — refused after the lawful-call checks (the DNC list,
-    // the hours), so nothing is looked up for a call they refuse; `withDestinationRate` starts the look-up.
+    // No termination rate on a driver with no ceiling: refused after the lawful-call checks (the DNC list, the hours), so
+    // nothing is looked up for a call they refuse; `withDestinationRate` starts the look-up.
     if (dialled.ok && !unratedIsBounded(driverConfig().id) && !(await terminationRated(tx, driverConfig().id, dialled.country)))
       return { status: "refused", reason: "bounds", detail: "unrated_destination", country: dialled.country ?? undefined } as const;
-    // Plan 03 P4 (RSV-1/RSV-4): the call's leg and its bounded maximum must fit every scope — the client's day (Settings →
-    // Calling's budget), the provider account's cap, the live legs — or nothing is written. Held below, once its rows exist.
-    // 0046: from a line in the callee's own country the call is priced as local. 0081: for the tenant's longest call, at
-    // the dialled number's own price from this line.
+    // The call's leg and its bounded maximum must fit every scope (the client's day, the provider account's cap, the live
+    // legs), or nothing is written. Held below, once its rows exist.
     const ringSeconds = campaign?.ringSeconds ?? OUTBOUND_RING_SECONDS;
     const maxSeconds = calling.maxCallMinutes * 60;
     const spend = await outboundQuote(tx, dialled.ok ? dialled : { country: null, kind: "unknown" }, originOf(countryOf(line.e164), dialled.ok ? dialled.country : null),
@@ -601,7 +561,7 @@ export async function dialInDecision(d: Decision, args: DialArgs): Promise<DialR
     if (room) {
       await d.event("reservation.refused", { ...room, subjectClass: "outbound-customer", quote: spend, agentSessionId: session.id },
         { tenantId: session.tenantId, clientId: line.clientId });
-      return boundsRefusal(room);
+      return boundsRefusal(room, spend);
     }
     const interactionId = newId("int"), mediaSessionId = newId("med"), attemptId = newId("att");
     const scope = { tenantId: session.tenantId, clientId: line.clientId, interactionId };
@@ -609,16 +569,15 @@ export async function dialInDecision(d: Decision, args: DialArgs): Promise<DialR
     await tx.insert(resources).values({ id: interactionId, kind: "interaction", conflictClass: "ordinary" });
     await tx.insert(mediaSessions).values({ id: mediaSessionId, interactionId, kind: "outbound-prejoin" });
     await tx.insert(resources).values({ id: mediaSessionId, kind: "media_session", conflictClass: "ordinary" });
-    // Plan 03 P7: the outcome set the call's wrap-up takes is the campaign's, at the version it has now; 0092: outside a
-    // campaign, the one Settings → Calling names (unless archived since); else the built-in.
+    // At the version it has now. An archived set falls back to the built-in.
     const setId = campaign?.outcomeSetId ?? calling.outcomeSetId;
     const [set] = setId ? await tx.select({ id: outcomeSets.id, version: outcomeSets.version }).from(outcomeSets)
       .where(and(eq(outcomeSets.id, setId), ...(campaign ? [] : [isNull(outcomeSets.archivedAt)]))) : [];
     await tx.insert(outboundAttempts).values({ id: attemptId, ...scope, agentSessionId: session.id, toE164: to!, fromNumberId: line.id,
       purpose: args.purpose, source: args.source, sourceRef: args.sourceRef ?? null, admissionId, ringSeconds, maxSeconds,
       ...(campaign ? { campaignId: campaign.id } : {}), ...(set ? { outcomeSetId: set.id, outcomeSetVersion: set.version } : {}) });
-    // Roadmap ruling 3: the other party is `caller_numbers`' — written by the inbound path's own normaliser and key
-    // (stage 2a), so a call back and a call in find each other in caller history.
+    // Written by the inbound path's own normaliser and key, so a call back and a call in find each other in caller
+    // history.
     await recordCallerNumber(tx, interactionId, to);
     const held = await holdReservations(tx, { subjectClass: "outbound-customer", subjectRef: attemptId, tenantId: session.tenantId, clientId: line.clientId,
       interactionId, attemptId, spend, maxSeconds: outboundExposureSeconds(ringSeconds, maxSeconds) });
@@ -642,8 +601,8 @@ async function attemptOf(tx: Tx, interactionId: string): Promise<Attempt | undef
 const scopeOf = (a: Attempt): Scope => ({ tenantId: a.tenantId, clientId: a.clientId, interactionId: a.interactionId });
 
 /**
- * The agent's join was confirmed in her outbound room (`effectJoin`, for an agent admission): admission runs again,
- * and the customer is committed and dialled — or, refused, nothing is placed and her room is ended.
+ * Admission runs again, and the customer is committed and dialled, or, refused, nothing is placed and her room is
+ * ended.
  */
 export async function onOutboundAgentJoined(d: Decision, admission: typeof admissions.$inferSelect, causedByObservationId: string | null): Promise<void> {
   const { tx } = d;
@@ -663,26 +622,23 @@ export async function onOutboundAgentJoined(d: Decision, admission: typeof admis
   const legId = newId("leg"), customerAdmissionId = newId("adm"), operationId = newId("opr"), commandId = newId("cmd");
   await tx.insert(legs).values({ id: legId, interactionId: attempt.interactionId, tenantId: attempt.tenantId, role: "customer", state: "pending", attemptId: attempt.id });
   await tx.insert(resources).values({ id: legId, kind: "leg", conflictClass: "ordinary" });
-  // The conflict set is the new leg alone (FX-16), as for the external leg: an origination left uncertain must not
-  // fence the room the agent is already in.
+  // The conflict set is the new leg alone, as for the external leg: an origination left uncertain must not fence the
+  // room the agent is already in.
   const expectations = await d.revise([{ resourceId: legId, kind: "leg", observedRevision: 0, barrierSeq: 0 }]);
   await tx.insert(operations).values({ id: operationId, ...scope, kind: "originate-outbound-leg", effectObservation: "member.joined",
     effectDeadline: sql`clock_timestamp() + ${OUTBOUND_EFFECT_SECONDS} * interval '1 second'` });
-  // We chose the callee: pre-admitted, unmuted (AD-4 needs no mute where the path pre-admits).
   await tx.insert(admissions).values({ id: customerAdmissionId, mediaSessionId: room.id, interactionId: attempt.interactionId, legId, operationId,
     routingGeneration: admission.routingGeneration, role: "customer", state: "admitted", muteUntilAdmitted: "no", decidedAt: sql`clock_timestamp()` });
-  // Plan 03 P4: the reservations the dial held (RSV-3: the fence sends nothing unless they are still held or committed).
+  // The fence sends nothing unless they are still held or committed.
   const reservationRefs = await heldRefs(tx, attempt.id);
   await tx.insert(commands).values({ id: commandId, operationId, ...scope, resourceId: legId,
     affectedResources: expectations.map(r => r.resourceId), resourceExpectations: expectations, fenceClass: "epoch-only",
     leaderEpoch: d.leaderEpoch, decisionSeq: d.seq, decisionOrdinal: d.ordinal(), routingGeneration: admission.routingGeneration, agentSessionGeneration: null,
     campaignEpoch: null, claimId: null, reservationRefs, attemptId: attempt.id, deadlineTokenId: null,
-    // TR-3 / §3.2: the admission the call was committed under; the fence writes its own row beside it.
     policyRef: admissionRow, dependsOn: [],
     deadline: sql`clock_timestamp() + ${OUTBOUND_DISPATCH_SECONDS} * interval '1 second'`,
     desiredEffect: { kind: "participant.originate", legId, mediaSessionId: room.id, admissionId: customerAdmissionId, planRevision: 1,
       attemptId: attempt.id, to: attempt.toE164, from: line.e164, fromNumberId: attempt.fromNumberId,
-      // 0081: the limit the call was dialled with (its reservation priced exactly this long).
       ringTimeoutSeconds: attempt.ringSeconds, maxSeconds: attempt.maxSeconds ?? LEGACY_MAX_CALL_SECONDS, purpose: "outbound-customer" },
     effectClass: "generative-chargeable", conflictClass: "ordinary", priority: "normal", capabilityRefs: [] });
   await attachCommand(tx, attempt.id, commandId);
@@ -692,8 +648,8 @@ export async function onOutboundAgentJoined(d: Decision, admission: typeof admis
 }
 
 /**
- * Nothing was placed and nothing will be (no customer committed, or its origination provably never sent): the
- * attempt is `never-executed` (not counted, ES-25), the agent's room is ended and the call is over.
+ * No customer committed, or its origination provably never sent: the attempt is `never-executed` (not counted) and
+ * the call is over.
  */
 async function endUnplaced(d: Decision, attempt: Attempt, detail: string): Promise<void> {
   const { tx } = d;
@@ -703,7 +659,7 @@ async function endUnplaced(d: Decision, attempt: Attempt, detail: string): Promi
   // A join token still unspent joins nobody now.
   await tx.update(joinTokens).set({ usedAt: sql`clock_timestamp()` }).where(and(eq(joinTokens.interactionId, attempt.interactionId), isNull(joinTokens.usedAt)));
   if (attempt.legId) await releaseExternalLeg(d, scope, attempt.legId, `not-placed:${detail}`.slice(0, 200), "customer");
-  // Plan 03 P4 (RSV-8): nothing was placed — its leg and spend go back, on that proof alone.
+  // Nothing was placed: its leg and spend go back, on that proof alone.
   await releaseByProof(tx, { subjectRef: attempt.id }, `not-placed:${detail}`.slice(0, 200));
   await endAgentSide(d, scope);
   await d.event("outbound.not_placed", { attemptId: attempt.id, reason: detail }, scope);
@@ -742,12 +698,10 @@ async function recordOutcome(d: Decision, scope: Scope, previous: string | null,
   await d.tx.update(interactions).set({ outcome }).where(eq(interactions.id, scope.interactionId));
   await d.event(previous ? "interaction.outcome_amended" : "interaction.outcome_recorded", { outcome, previousOutcome: previous, direction: "outbound" },
     { ...scope, ...(causedByObservationId ? { causedByObservationId } : {}) });
-  // Plan 03 P7: a campaign call's attempt has ended (or its end was amended): when is its lead called again?
   const a = await attemptOf(d.tx, scope.interactionId);
   if (a?.campaignId) await planLeadAfterAttempt(d, a.id);
 }
 
-/** The customer's `ringing` (TX-4's alerting point, the outbound console's "Ringing"). */
 export async function onOutboundRinging(d: Decision, legId: string, causedByObservationId: string): Promise<boolean> {
   const [leg] = await d.tx.select().from(legs).where(eq(legs.id, legId)).for("update");
   if (!leg?.attemptId) return false;
@@ -759,10 +713,7 @@ export async function onOutboundRinging(d: Decision, legId: string, causedByObse
   return true;
 }
 
-/**
- * The customer answered: the call-status `answered` (or, the fallback, a confirmed join with no answer reported).
- * The origination is effected, the room becomes `main-customer`, and profile B starts — once.
- */
+/** The origination is effected, the room becomes `main-customer`, and recording starts, once. */
 export async function onOutboundAnswered(d: Decision, legId: string, evidence: "call-status" | "member.joined", causedByObservationId: string | null): Promise<boolean> {
   const { tx } = d;
   const [leg] = await tx.select().from(legs).where(eq(legs.id, legId)).for("update");
@@ -770,9 +721,9 @@ export async function onOutboundAnswered(d: Decision, legId: string, evidence: "
   const [a] = await tx.select().from(outboundAttempts).where(eq(outboundAttempts.id, leg.attemptId)).for("update");
   if (!a || a.answeredAt || a.endedAt || leg.state === "ended") return true;
   const scope = scopeOf(a);
-  // Review 3a I3: the answer is only connected if the agent is still in the room, joined. Without her the customer
-  // would answer into silence and be recorded with nobody to end the call: the answer is recorded as what it was, and
-  // the customer leg is ended at once (convergent) — never promoted, never recorded, no rescue to a queue they did not call.
+  // The answer is only connected if the agent is still in the room, joined. Without her the customer would answer into
+  // silence and be recorded with nobody to end the call: the answer is recorded as what it was, and the customer leg is
+  // ended at once (convergent): never promoted, never recorded, no rescue to a queue they did not call.
   const withAgent = await agentInRoom(tx, a.interactionId);
   await tx.update(outboundAttempts).set({ answeredAt: sql`clock_timestamp()`, placement: a.placement === "unknown" ? "placed" : a.placement,
     ...(withAgent ? {} : { resultDetail: "answered-without-agent" }) }).where(eq(outboundAttempts.id, a.id));
@@ -804,14 +755,14 @@ export async function onOutboundAnswered(d: Decision, legId: string, evidence: "
       { ...scope, ...(causedByObservationId ? { causedByObservationId } : {}) });
   }
   await d.event("outbound.answered", { attemptId: a.id, legId, evidence }, { ...scope, ...(causedByObservationId ? { causedByObservationId } : {}) });
-  // §3.5: profile B on the customer's own call, from the answer — ringing is never recorded.
+  // Profile B on the customer's own call, from the answer: ringing is never recorded.
   await planRecording(d, scope, legId, causedByObservationId);
   return true;
 }
 
 /**
- * The customer leg ended — its final call status, or our own termination of it (`endedByUs`), or a read
- * (`settledByRead`, the reconciler). The attempt's result; and for a call that never connected, the room with it.
+ * Its final call status, our own termination of it (`endedByUs`), or a read (`settledByRead`). For a call that never
+ * connected, the room ends with it.
  */
 export async function onOutboundLegEnded(d: Decision, legId: string, f: { callStatus: string; sipCause: string | null; answeredTime: string | null;
   endedByUs: boolean; causedByObservationId: string | null }): Promise<boolean> {
@@ -834,16 +785,15 @@ export async function onOutboundLegEnded(d: Decision, legId: string, f: { callSt
     .where(and(eq(operations.id, cmd.operationId), inArray(operations.state, ["planned", "in_flight"])));
   await d.event("outbound.ended", { attemptId: a.id, legId, result, callStatus: f.callStatus, sipCause: f.sipCause, answered },
     { ...scope, ...(f.causedByObservationId ? { causedByObservationId: f.causedByObservationId } : {}) });
-  // Never connected: nobody will join the agent's room — end it.
+  // Never connected: nobody will join the agent's room, so end it.
   if (!answered) await endAgentSide(d, scope);
   await closeOutbound(d, scope, !answered ? result : a.resultDetail === "answered-without-agent" ? "agent-lost" : "handled", "customer_leg_ended", f.causedByObservationId);
   return true;
 }
 
 /**
- * Review 3a I1: an answered outbound call's room ended (its customer left — the only member who ends it): the call is
- * over for the customer, so the attempt is settled answered even if their own final status never reaches us. A
- * status arriving later changes nothing (`onOutboundLegEnded` returns on an ended attempt).
+ * The customer is the only member who ends the room, so the attempt is settled answered even if their own final
+ * status never reaches us. A status arriving later changes nothing.
  */
 export async function onOutboundRoomEndedAfterAnswer(d: Decision, scope: Scope, causedByObservationId: string): Promise<void> {
   const a = await attemptOf(d.tx, scope.interactionId);
@@ -853,9 +803,8 @@ export async function onOutboundRoomEndedAfterAnswer(d: Decision, scope: Scope, 
 }
 
 /**
- * Review 3a I3: an outbound room left with no admitted agent before the answer (she hung up, dropped, reloaded, was
- * superseded): the customer leg is released at once — cancelled if not yet sent, ended if sent — and, if nothing was
- * placed, the call is over. Once per call; the sweep's `agent-gone` is the backstop for a leave nobody reported.
+ * The customer leg is released at once, and, if nothing was placed, the call is over. Once per call; the sweep's
+ * `agent-gone` is the backstop for a leave nobody reported.
  */
 export async function onOutboundAgentLeft(d: Decision, scope: Scope, causedByObservationId: string | null): Promise<void> {
   if (!(await ringingOutbound(d, scope.interactionId))) return;
@@ -873,7 +822,6 @@ export async function onOutboundAgentLeft(d: Decision, scope: Scope, causedByObs
   if (leg?.state === "ended" && leg.endCause === "not-originated") await endUnplaced(d, a, "agent-left");
 }
 
-/** An agent admitted in this call's room whose join is confirmed (her `admit-agent-leg` operation effected). */
 async function agentInRoom(tx: Tx, interactionId: string): Promise<boolean> {
   const [row] = await tx.execute(sql`SELECT 1 FROM admissions x JOIN operations o ON o.id = x.operation_id
     WHERE x.interaction_id = ${interactionId} AND x.role = 'agent' AND x.state = 'admitted' AND o.state = 'effected' LIMIT 1`);
@@ -881,9 +829,8 @@ async function agentInRoom(tx: Tx, interactionId: string): Promise<boolean> {
 }
 
 /**
- * The agent hangs up before the answer (`hangUp`): her admission is already withdrawn there; the customer leg is
- * released — an origination not yet sent is cancelled (never-executed), a sent one is terminated (convergent), and a
- * leg found only later is ended by the reconciler (`origination.late_leg_ended`). Returns true when it handled it.
+ * An origination not yet sent is cancelled (never-executed), a sent one is terminated, and a leg found only later is
+ * ended by the reconciler. Returns true when it handled it.
  */
 export async function hangUpBeforeAnswer(d: Decision, scope: Scope): Promise<boolean> {
   const [room] = await d.tx.select().from(mediaSessions).where(and(eq(mediaSessions.interactionId, scope.interactionId),
@@ -907,9 +854,8 @@ export async function ringingOutbound(d: Decision, interactionId: string): Promi
 }
 
 /**
- * The origination's dispatch is over (the executor's outcome, or a crash the sweep finds after the fact): what it
- * says about the attempt. Never-executed (the fence or a 4xx) ends it; accepted is `placed`; uncertain is `unknown`
- * — counted, and settled only by evidence.
+ * Never-executed (the fence or a 4xx) ends the attempt; accepted is `placed`; uncertain is `unknown`, counted, and
+ * settled only by evidence.
  */
 export async function settleOutboundDispatch(owner: EngineLease, commandId: string, fence?: { input: AdmissionInput; verdict: AdmissionVerdict }): Promise<void> {
   await decide(owner, async d => settleDispatch(d, commandId, fence));
@@ -933,25 +879,21 @@ async function settleDispatch(d: Decision, commandId: string, fence?: { input: A
     await tx.update(outboundAttempts).set({ placement, dispatchedAt: sql`COALESCE(dispatched_at, (SELECT min(COALESCE(s.dispatched_at, s.pre_send_at))
       FROM command_submissions s WHERE s.command_id = ${commandId}), clock_timestamp())` })
       .where(eq(outboundAttempts.id, a.id));
-    // Database review M4: an uncertain origination resolved after the call closed changed nothing on its log, so the
-    // reports kept it under "unknown placement". The event marks the call for the projector.
+    // An uncertain origination resolved after the call closed would change nothing on its log, and the reports would keep
+    // it under "unknown placement". The event marks the call for the projector.
     if (a.placement === "unknown") await d.event("outbound.placement_settled", { attemptId: a.id, commandId, from: a.placement, to: placement },
       { tenantId: a.tenantId, clientId: a.clientId, interactionId: a.interactionId });
   }
 }
 
-/**
- * The outbound sweep, every tick — each item in its own decision (`tickItem`), so one bad row never stops the rest:
- *  a. an attempt whose agent was not confirmed in her room within the limit: nothing placed, the room ended;
- *  b. a room left with no admitted agent before the answer (she hung up, dropped, reloaded or was superseded): the
- *     customer leg released, the call over;
- *  c. a dispatch whose outcome no decision has read yet (a crash between the send and that decision);
- *  d. a customer confirmed in the room with no `answered` for `ANSWER_BY_JOIN_SECONDS`: answered (lost callback);
- *  e. nobody answered by ring timeout + 15 s: the customer leg and the agent's leg ended.
- */
+/** Every tick, each item in its own decision (`tickItem`), so one bad row never stops the rest. */
 export async function sweepOutbound(owner: EngineLease): Promise<void> {
-  // Review 3a I2: only rows with something to do, and only of the last few hours — rows a lost callback left open (or
-  // any other row with nothing due) never fill the batch ahead of a new call. Nothing here is due past the live window.
+  const joinedLongEnough = getDriver().outboundJoinsWhileRinging
+    ? sql`m.state = 'open' AND NOT EXISTS (SELECT 1 FROM observations l WHERE l.leg_id = a.leg_id AND l.type = 'member.left')
+          AND COALESCE(a.dispatched_at, a.dial_committed_at) + (a.ring_seconds + ${ANSWER_BY_STAY_SLACK_SECONDS}) * interval '1 second' <= clock_timestamp()`
+    : sql`o.received_at + ${ANSWER_BY_JOIN_SECONDS} * interval '1 second' <= clock_timestamp()`;
+  // Only rows with something to do, and only of the last few hours: rows a lost callback left open (or any other row
+  // with nothing due) never fill the batch ahead of a new call. Nothing here is due past the live window.
   const open = await db.execute<{ id: string; why: string; command_id: string | null }>(sql`SELECT id, why, command_id FROM (
     SELECT a.id, a.created_at, CASE
         WHEN a.leg_id IS NULL AND a.placement = 'pending' AND a.created_at + ${AGENT_JOIN_LIMIT_SECONDS} * interval '1 second' <= clock_timestamp() THEN 'join-limit'
@@ -961,7 +903,7 @@ export async function sweepOutbound(owner: EngineLease): Promise<void> {
         WHEN c.id IS NOT NULL AND c.state <> 'pending' AND c.state <> 'submitted' AND ((a.placement = 'pending' AND (a.ended_at IS NULL
           OR c.state IN ('accepted', 'uncertain', 'unresolved'))) OR (a.placement = 'unknown' AND c.state = 'accepted')) THEN 'dispatch'
         WHEN m.kind = 'outbound-prejoin' AND a.answered_at IS NULL AND EXISTS (SELECT 1 FROM observations o WHERE o.leg_id = a.leg_id
-          AND o.type = 'member.joined' AND o.applied_at IS NOT NULL AND o.received_at + ${ANSWER_BY_JOIN_SECONDS} * interval '1 second' <= clock_timestamp())
+          AND o.type = 'member.joined' AND o.applied_at IS NOT NULL AND ${joinedLongEnough})
           -- Review 3a M1: never after the agent hung up — her hang-up has already ended the customer leg.
           AND NOT EXISTS (SELECT 1 FROM call_events e WHERE e.interaction_id = a.interaction_id AND e.type = 'call.ended_by_agent') THEN 'answer-by-join'
         WHEN m.kind = 'outbound-prejoin' AND a.answered_at IS NULL AND a.placement IN ('placed', 'unknown')
@@ -1012,24 +954,13 @@ export async function onOutboundRoomEnded(d: Decision, scope: Scope, causedByObs
   await closeOutbound(d, scope, "not-connected", "outbound_room_ended", causedByObservationId);
 }
 
-/**
- * The lines an agent may call from (review 3a M4): the tenant's numbers on this instance's driver, oldest first. The dial
- * pad offers the choice only when there is more than one, with Automatic first — the dial then chooses by the number
- * (`dialLine`).
- */
 export async function outboundLines(tenantId: string): Promise<{ id: string; label: string | null; e164: string }[]> {
   return db.select({ id: numbers.id, label: numbers.label, e164: numbers.e164 }).from(numbers)
     .where(and(eq(numbers.tenantId, tenantId), eq(numbers.driver, driverConfig().id))).orderBy(numbers.createdAt, numbers.id);
 }
 
-/** `endsAt`: when the call's time limit ends it (from the answer); `maxMinutes`: that limit, for the console's warning. */
 export type OutboundState = { interactionId: string; attemptId: string; state: "calling" | "ringing" | "connected" | "ended"; since: string;
   result: string | null; detail: string | null; to: string; endsAt: string | null; maxMinutes: number };
-/**
- * The console's view of this session's latest outbound call (`GET /api/agent/status` `outbound`): calling until the
- * provider took the request, ringing until the answer, connected, or ended with its result. Ended calls drop out
- * after a minute. Read-only.
- */
 export async function outboundState(agentSessionId: string): Promise<OutboundState | null> {
   const [row] = await db.execute<{ interaction_id: string; id: string; placement: string; result: string | null; result_detail: string | null; to_e164: string;
     created_at: Date; ring_started_at: Date | null; dispatched_at: Date | null; answered_at: Date | null; ended_at: Date | null; max_seconds: number | null }>(sql`

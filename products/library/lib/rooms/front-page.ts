@@ -47,7 +47,7 @@ const DECK_TYPES = new Set(["application/vnd.openxmlformats-officedocument.prese
 const DECK_NAME = /\.(pptx?|key|odp)$/i;
 
 /** The kind of what this reader is served; null for an item with nothing served (shut with no shorter version, withdrawn, not ready). */
-export function kindOf(view: ItemView): FrontKind | null {
+function kindOf(view: ItemView): FrontKind | null {
   if (view.state === "reference") return "document";
   if (view.state !== "open") return null;
   if (view.page.kind === "doc") return "page";
@@ -61,15 +61,15 @@ export function kindOf(view: ItemView): FrontKind | null {
 }
 
 /** Whether a gated item is shut for this reader: nothing of it, or only its shorter version, is served. */
-export const isShut = (view: ItemView): boolean => view.item.gated && (view.state === "locked" || (view.state === "open" && view.cut === "locked"));
+const isShut = (view: ItemView): boolean => view.item.gated && (view.state === "locked" || (view.state === "open" && view.cut === "locked"));
 
-export const EXCERPT_CHARS = 180;
+const EXCERPT_CHARS = 180;
 
 /** A version's opening words never change, so they are read once per version (as lib/rooms/visits/parts.ts keeps a doc's parts). */
 const openings = new Map<string, string>();
 
 /** The opening words of a doc's text as the room draws it: its first paragraphs, never a heading, links as their words. */
-export function openingOf(markdown: string): string {
+function openingOf(markdown: string): string {
   let out = "";
   for (const block of docBlocks(markdown)) {
     if (block.level > 0) continue;
@@ -83,7 +83,7 @@ export function openingOf(markdown: string): string {
 }
 
 /** Cut at a word, with an ellipsis, when it runs past the measure. */
-export function cutAtWord(text: string, chars = EXCERPT_CHARS): string {
+function cutAtWord(text: string, chars = EXCERPT_CHARS): string {
   if (text.length <= chars) return text;
   const head = text.slice(0, chars + 1);
   const at = head.lastIndexOf(" ");
@@ -95,7 +95,7 @@ export function cutAtWord(text: string, chars = EXCERPT_CHARS): string {
  * open cut. Anything else is null: a shut item (its body is not theirs yet, and its shorter version is not what the
  * item is), a file or an interactive page (no text of theirs to quote), and whatever is not served.
  */
-export function excerptOf(view: ItemView, fields: ReaderFields): string | null {
+function excerptOf(view: ItemView, fields: ReaderFields): string | null {
   if (view.state !== "open" || view.cut !== "open" || isShut(view) || view.page.kind !== "doc" || !view.version.markdown) return null;
   let opening = openings.get(view.version.id);
   if (opening === undefined) {
@@ -111,7 +111,7 @@ export type Change = "new" | "updated";
 
 export const CHANGE_WORDS: Record<Change, string> = { new: "New", updated: "Updated" };
 
-export interface FrontEntry {
+interface FrontEntry {
   view: ItemView;
   kind: FrontKind | null;
   /** The item's summary, else its opening words where it may give them; null for neither. */
@@ -152,9 +152,6 @@ export function frontPage(views: readonly ItemView[], opts: { fields: ReaderFiel
   }
   return [...sections.values()];
 }
-
-/** How many items the list holds. */
-export const countEntries = (sections: readonly FrontSection[]) => sections.reduce((n, s) => n + s.entries.length, 0);
 
 /**
  * What changed since this visitor was last here: an item added ("new") or published again ("updated") after their

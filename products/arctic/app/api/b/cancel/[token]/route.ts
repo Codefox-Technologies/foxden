@@ -5,9 +5,8 @@ import { bookingRateLimit } from "@/lib/booking-guard";
 export const dynamic = "force-dynamic";
 
 /**
- * Cancel the booking a cancel link names. Public: the token is the
- * entitlement, and a dead one 404s without saying whether it ever existed.
- * A POST, never a GET, so a mail scanner following the link cancels nothing.
+ * Public: the token is the entitlement, and a dead one 404s without saying whether it ever existed. A POST,
+ * never a GET, so a mail scanner following the link cancels nothing.
  */
 export async function POST(req: Request, { params }: { params: Promise<{ token: string }> }) {
   const limited = bookingRateLimit(req, "write");

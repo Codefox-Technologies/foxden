@@ -1,13 +1,9 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolServer as McpServer } from "../registry";
 import { z } from "zod/v3";
 
 /**
- * The lead stages over MCP (the configuration plan, Decision 1): the
- * ordered list the Leads stage strip shows, each stage with its role. The read
- * is every key's (an agent needs the stages to filter and move leads); the
- * write is an admin's, like the stage menu on the strip, registered only for
- * an admin's key and refused by the binding too. Bound in `runtime.ts`; faked
- * in the tests.
+ * The read is every key's; the write is an admin's, registered only for an admin's key and refused by the
+ * binding too.
  */
 export interface LeadStagesLayer {
   listLeadStages(): Promise<unknown>;

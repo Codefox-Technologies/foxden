@@ -118,5 +118,27 @@
       "grey": { "soft": "#f4eced", "ink": "#5f5557", "mark": "#7a6e70" },
       "series": ["#832d46", "#9b88bf", "#367d53", "#bd809c", "#4067aa"], "sequential": ["#d7b3b9", "#c6919b", "#b46f7e", "#a45366", "#832d46"]
     }
+  },
+  { "id": "growth",   "displayName": "Swift",   "family": "den", "species": "swift fox", "descriptor": "Growth",
+    "accent": { "light": "#067555", "dark": "#8AE4BF", "ink": "#067555", "fill": "#067555" },
+    "v9": {
+      "accent": "#067555", "fill": "#067555", "accentInk": "#067555", "accentSoft": "#ecf9f2", "accentSoft2": "#d3f0e2", "accentLine": "#6c9d89", "accentDeep": "#023424",
+      "wash": "#f2fbf6", "panel": "#e6f5ee",
+      "rail": "#113a2b", "railHover": "#1a4434", "railRaise": "#234c3c", "railLine": "#416656", "railInk": "#eff7f3", "railInk2": "#bbd7ca", "railMark": "#8ae4bf",
+      "ink": "#151c19", "ink2": "#313a36", "muted": "#4e5c56", "faint": "#5c6a64", "line": "#dee6e2", "lineSoft": "#ecf2ef", "lineStrong": "#cad5d0", "hover": "#f5fbf8", "controlLine": "#85928c",
+      "grey": { "soft": "#ecf1ef", "ink": "#555e5a", "mark": "#6e7873" },
+      "series": ["#067555", "#4067aa", "#bd809c", "#b3742a", "#9b88bf"], "sequential": ["#add8c5", "#7ec2a5", "#47aa85", "#088663", "#067555"]
+    }
+  },
+  { "id": "sechura", "displayName": "Sechura", "family": "den", "species": "sechura fox", "descriptor": "Work", "dormant": true,
+    "accent": { "light": "#7839A5", "dark": "#CC95FA", "ink": "#672F8F", "fill": "#7839A5" },
+    "v9": {
+      "accent": "#7839a5", "fill": "#7839a5", "accentInk": "#672f8f", "accentSoft": "#f6effc", "accentSoft2": "#ebdbf7", "accentLine": "#a578c3", "accentDeep": "#3d1857",
+      "wash": "#faf6fd", "panel": "#f3f1f8",
+      "rail": "#22123a", "railHover": "#2e1a4b", "railRaise": "#3d2a5c", "railLine": "#584576", "railInk": "#f4eefc", "railInk2": "#bfb0d9", "railMark": "#d2a3fb",
+      "ink": "#1c1530", "ink2": "#38304c", "muted": "#574f6c", "faint": "#6a6380", "line": "#dfdae9", "lineSoft": "#eae7f1", "lineStrong": "#c4bdd4", "hover": "#faf8fc", "controlLine": "#857d98",
+      "grey": { "soft": "#efedf4", "ink": "#574f6c", "mark": "#746d86" },
+      "series": ["#7839a5", "#067555", "#4067aa", "#bd809c", "#b3742a"], "sequential": ["#d9bce9", "#c79edb", "#af7acc", "#9259b8", "#7839a5"]
+    }
   }
 ]

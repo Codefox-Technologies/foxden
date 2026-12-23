@@ -5,7 +5,7 @@ import { CalendarRange, X } from "lucide-react";
 import { businessWallClock } from "@/common/business-days";
 import { FilterForm } from "@/components/filter-form";
 import { PeriodPicker } from "@/components/period-picker";
-import { Button, Input } from "@/components/ui";
+import { Button } from "@/components/ui";
 import { addDays } from "@/common/date-math";
 import type { Window } from "@/modules/dashboards/period";
 import { DASHBOARD_RANGES, DEFAULT_RANGE, type DashboardFilters } from "@/modules/dashboards/spec";
@@ -13,7 +13,7 @@ import { COUNTRIES, COUNTRY_NAMES, UNKNOWN, UNKNOWN_LABEL } from "@/common/count
 import { FiltersPopup } from "./filters-popup";
 import { datesLabel } from "./viz";
 
-/** A URL's query from values that may repeat (several reps, several lead sources, several countries). */
+/** Values may repeat (several reps, several lead sources). */
 type FilterQuery = Record<string, string | string[] | undefined>;
 
 export function filterHref(path: string, query: FilterQuery): string {
@@ -24,15 +24,9 @@ export function filterHref(path: string, query: FilterQuery): string {
 }
 
 /**
- * A dashboard's filters (Bastian: "filter by a specific rep or lead
- * source", "per rep and for the team or maybe even for a few reps in
- * isolation"): the period as a row of choices, then one chip for each filter
- * that narrows the page, each with its × to drop it, and the "Filters" popup
- * for the rest (the team, one rep or a few; lead sources; countries; campaign;
- * industry; pipeline; currency; the comparison). Every value is said out loud
- * (owner=anyone, `*`), because an empty one would fall back to the
- * dashboard's saved filter rather than clear it. Its parameter is `range`;
- * the built-in page keeps its own `?period=`.
+ * Every value is said out loud (owner=anyone, `*`), because an empty one falls back to the dashboard's
+ * saved filter rather than clearing it. Its parameter is `range`; the built-in page keeps its own
+ * `?period=`.
  */
 export async function DashboardFilterBar({
   path,
@@ -53,10 +47,8 @@ export async function DashboardFilterBar({
   filters: DashboardFilters;
   people: Array<{ id: string; name: string }>;
   leadSources: Array<{ value: string; label: string }>;
-  /** The calls' dialer campaigns and the industries in use; a facet shows only when there is a choice. */
   campaigns?: string[];
   industries?: string[];
-  /** Offered only when there is more than one to choose from. */
   pipelines: Array<{ slug: string; name: string }>;
   currencies: string[];
   /** The period the widgets count over, and the one before when comparing: business days, `to` the day after. */
@@ -86,14 +78,12 @@ export async function DashboardFilterBar({
   const rangeHref = (next: string) =>
     href({
       range: next,
-      // Any two dates opens on the dates on screen, which the reader then changes.
       from: next === "custom" ? window.from : undefined,
       to: next === "custom" ? lastDay : undefined,
     });
   const label = (w: Window) => datesLabel({ from: businessWallClock(w.from, "00:00"), to: businessWallClock(w.to, "00:00") }, now);
   const personName = (id: string) => (id === "me" ? t("filters.me") : (people.find((p) => p.id === id)?.name ?? t("onePerson")));
 
-  // One chip per value that narrows the page; its × drops that value only.
   const chips = [
     ...owners.map((o) => ({ key: `owner:${o}`, text: personName(o), off: href({ owner: owners.length > 1 ? owners.filter((x) => x !== o) : "anyone" }) })),
     ...sources.map((s) => ({
@@ -168,7 +158,6 @@ export async function DashboardFilterBar({
           </Button>
         </FilterForm>
       ) : null}
-      {/* The one row of chips above the cards: the dates, then what narrows them. */}
       <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
         <CalendarRange size={14} aria-hidden className="shrink-0" />
         <strong className="mr-1 font-medium text-foreground">{label(window)}</strong>

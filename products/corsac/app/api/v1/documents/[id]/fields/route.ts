@@ -7,7 +7,6 @@ import { db } from "@/lib/db/client";
 import { addField } from "@/lib/documents/fields";
 import { addFieldBodySchema } from "./schemas";
 
-/** POST /api/v1/documents/{id}/fields — place a field on a draft (spec §4/§8). */
 export async function POST(
   req: Request,
   ctx: { params: Promise<{ id: string }> },

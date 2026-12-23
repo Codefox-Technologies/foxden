@@ -12,18 +12,11 @@ import { GOOGLE_DIRECTORY_SCOPES } from "@codefox/shared/directory/google.ts";
 import { DirectoryReadError } from "@codefox/shared/directory/types.ts";
 
 /**
- * The Google half of connecting a Workspace directory: a Workspace admin
- * consents to the read-only Directory scopes on Admin's own OAuth client, and
- * Admin keeps the refresh token (sealed — see `service.ts`) to mint an access
- * token for each read.
- *
- * This is not sign-in (`@codefox/shared/auth/oidc.ts` asks for `openid email
- * profile` and deliberately never a refresh token); it is a second, separate
- * consent with its own redirect URI, so a declined directory never reads as a
- * failed login.
+ * A second, separate consent on the sign-in client with its own redirect URI: sign-in never asks for a refresh
+ * token. Admin keeps this one, sealed (`service.ts`), to read the directory later.
  */
 
-export interface GoogleDirectoryClient {
+interface GoogleDirectoryClient {
   clientId: string;
   clientSecret: string;
   /** `<APP_ORIGIN>/api/directory/google/callback`, byte for byte. */
@@ -38,9 +31,8 @@ export function googleDirectoryConsentUrl(client: GoogleDirectoryClient, state: 
     scopes: GOOGLE_DIRECTORY_SCOPES,
     state,
     extra: {
-      // A refresh token is the point: the directory is re-read on "Sync now",
-      // long after this access token has expired. `prompt=consent` makes Google
-      // issue one again on a reconnect, which it otherwise does only once.
+      // The directory is read again long after the access token has expired. `prompt=consent` makes Google issue a
+      // refresh token again on a reconnect, which it otherwise does only once.
       access_type: "offline",
       prompt: "consent",
       include_granted_scopes: "false",
@@ -59,11 +51,7 @@ function oauthClient(client: Omit<GoogleDirectoryClient, "redirectUri"> & { redi
   };
 }
 
-/**
- * Run a token request and turn a refusal into a `DirectoryReadError`. Google's token endpoint puts a code-shaped
- * `error` at the top; the description is free text and stays out of every log line, which is why the shared
- * error's body is not carried over.
- */
+/** Google's `error` is code-shaped; the description is free text and stays out of every log line. */
 async function guarded(what: string, run: () => Promise<TokenSet>): Promise<TokenSet> {
   try {
     return await run();
@@ -73,7 +61,7 @@ async function guarded(what: string, run: () => Promise<TokenSet>): Promise<Toke
   }
 }
 
-/** Exchange the consent code. Throws when Google issues no refresh token. */
+/** Throws when Google issues no refresh token. */
 export async function exchangeGoogleDirectoryCode(
   client: GoogleDirectoryClient,
   code: string,
@@ -86,7 +74,6 @@ export async function exchangeGoogleDirectoryCode(
   return { accessToken: tokens.accessToken, refreshToken: tokens.refreshToken };
 }
 
-/** A fresh access token from the stored refresh token. */
 export async function refreshGoogleAccessToken(
   client: Omit<GoogleDirectoryClient, "redirectUri">,
   refreshToken: string,

@@ -1,15 +1,15 @@
-import { Children, Fragment, cloneElement, isValidElement, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
+import { cloneElement, isValidElement, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
 import { cx } from './cx';
 import { EmptyState } from './feedback';
+import { flatChildren } from './flat-children';
 import { Skeleton } from './Skeleton';
 import { OpenRow, TableScroller } from './Selection';
 import { TABLE_MESSAGES, type TableMessages } from './messages/table';
 
-/** Native table markup over css/kit/table.css. Only the scroller and clickable
- * row enhancement need a client. Use an actual link in the name cell; href
- * extends that link's hit area without adding a second keyboard stop.
- * Direct THead/TBody/Tr children receive stack labels at server render time.
- * For rows wrapped in another component, supply Td label explicitly.
+/**
+ * Only the scroller and clickable rows need a client. Use an actual link in the name cell: `href` extends its hit
+ * area without a second keyboard stop. Direct THead/TBody/Tr children get stack labels at server render; for rows
+ * wrapped in another component, supply Td `label` yourself.
  */
 export interface TableProps extends ComponentProps<'table'> {
   /** The surrounding Card supplies the border and shadow. */
@@ -20,7 +20,8 @@ export interface TableProps extends ComponentProps<'table'> {
   captionVisible?: boolean;
   /** Table row spacing register; defaults to default. */
   density?: 'default' | 'compact';
-  /** Native CSS table-layout mode; defaults to auto. */
+  /** Native CSS table-layout mode; defaults to auto. A fixed table of six columns or more turns auto under 800px
+   *  of table, so its first column is never squeezed to nothing. */
   layout?: 'auto' | 'fixed';
   /**
    * Below 640px of table: `true` stacks each row as a labelled record, deriving direct cell labels from the headings;
@@ -41,24 +42,21 @@ export interface TableProps extends ComponentProps<'table'> {
   /** This family's words, for a render on the server, where LocaleProvider cannot reach; anything not named stays English. */
   words?: Partial<TableMessages>;
 }
-function nodes(children: ReactNode): ReactNode[] {
-  return Children.toArray(children).flatMap(child => isValidElement<{ children?: ReactNode }>(child) && child.type === Fragment ? nodes(child.props.children) : [child]);
-}
 function words(node: ReactNode): string {
   if (typeof node === 'string' || typeof node === 'number') return String(node);
   if (isValidElement<{ children?: ReactNode; 'aria-label'?: string }>(node)) return node.props['aria-label'] ?? words(node.props.children);
   return Array.isArray(node) ? node.map(words).join(' ') : '';
 }
 function labelledRows(children: ReactNode): ReactNode {
-  const parts = nodes(children);
+  const parts = flatChildren(children);
   const head = parts.find(child => isValidElement(child) && child.type === THead);
-  const headings = isValidElement<{ children?: ReactNode }>(head) ? nodes(head.props.children).flatMap(row => isValidElement<{ children?: ReactNode }>(row) ? nodes(row.props.children).map(cell => words(cell)) : []) : [];
+  const headings = isValidElement<{ children?: ReactNode }>(head) ? flatChildren(head.props.children).flatMap(row => isValidElement<{ children?: ReactNode }>(row) ? flatChildren(row.props.children).map(cell => words(cell)) : []) : [];
   return parts.map(part => {
     if (!isValidElement<{ children?: ReactNode }>(part) || part.type !== TBody) return part;
-    return cloneElement(part, {}, nodes(part.props.children).map(row => {
+    return cloneElement(part, {}, flatChildren(part.props.children).map(row => {
       if (!isValidElement<{ children?: ReactNode }>(row) || row.type !== Tr) return row;
       let column = 0;
-      return cloneElement(row, {}, nodes(row.props.children).map(cell => {
+      return cloneElement(row, {}, flatChildren(row.props.children).map(cell => {
         if (!isValidElement<TdProps>(cell)) return cell;
         const label = headings[column];
         column += cell.props.colSpan ?? 1;
@@ -73,7 +71,7 @@ export function Table({ embedded = false, caption, captionVisible, density = 'de
   return <div className="fx-table-frame" data-embedded={embedded || undefined}><div className="fx-table-wrap fx-table-kit-wrap">
     {toolbar}
     <TableScroller wide={wide === true ? 1 : wide || 0} maxHeight={maxHeight} label={typeof caption === 'string' ? caption : tableWords?.table ?? TABLE_MESSAGES.table}>
-      <table role="table" {...props} className={cx('fx-table', 'fx-table-kit', className)} data-row-size={density} data-stack={stack || undefined} data-narrow={narrow || undefined} data-wide={wide === true ? 1 : wide || undefined} style={{ tableLayout: layout, ...style }}>
+      <table role="table" {...props} className={cx('fx-table', 'fx-table-kit', className)} data-row-size={density} data-stack={stack || undefined} data-narrow={narrow || undefined} data-wide={wide === true ? 1 : wide || undefined} data-layout={layout === 'fixed' ? 'fixed' : undefined} style={layout === 'fixed' ? style : { tableLayout: layout, ...style }}>
         <caption className={captionVisible ? 'fx-table-caption' : 'fx-table-caption-hidden'}>{caption}</caption>
         {stack === true ? labelledRows(children) : children}
       </table>
@@ -118,8 +116,9 @@ export interface TdProps extends Omit<ComponentProps<'td'>, 'align'> {
   align?: Align;
   /** Uses tabular figures and defaults alignment to the end, which is right in a left-to-right page. */
   numeric?: boolean;
-  /** Column label displayed beside the value when table rows stack; with stack="line", before the value on the
-   *  second line, for a value that needs its column's name (two dates side by side). */
+  /** Column label displayed beside the value when table rows stack (an empty cell draws no row there: a label with
+   *  nothing beside it is never shown); with stack="line", before the value on the second line, for a value that
+   *  needs its column's name (two dates side by side). */
   label?: string;
   /** With stack="line": this cell, not the last, sits at the end of the row's line on a phone. */
   end?: boolean;
@@ -130,7 +129,7 @@ export interface TdProps extends Omit<ComponentProps<'td'>, 'align'> {
    *  row grows to fit. Pass the full text in `title` so nothing is lost. */
   clamp?: 2 | 3;
 }
-/** Renders a table data cell with optional numeric alignment and stacked-layout label. */
+/** Renders a table data cell with optional numeric alignment and stacked-layout label; a stacked row leaves out an empty cell, label and all. */
 export function Td({ align, numeric, label, end, clamp, className, style, ...props }: TdProps) {
   return <td role="cell" {...props} data-label={label} data-end={end || undefined} data-clamp={clamp} className={cx(numeric && 'fx-num', clamp && 'fx-cell-clamp', className)} style={{ textAlign: align ?? (numeric ? 'end' : undefined), ...style }} />;
 }
@@ -161,7 +160,7 @@ export interface IdentCellProps extends Omit<ComponentProps<'div'>, 'title'> {
 export function IdentCell({ lead, title, titleText, sub, mono = false, flags, mark, pick, className, ...props }: IdentCellProps) {
   return <div {...props} className={cx('fx-ident', className)}>
     {(lead != null || pick != null) && <span className="fx-ident-lead">{lead}{pick}</span>}
-    <div className="fx-ident-copy"><div className="fx-ident-title" title={titleText ?? words(title)}>{title}{mark != null && <span className="fx-ident-mark">{mark}</span>}</div>
+    <div className="fx-ident-copy"><div className="fx-ident-title" title={titleText ?? words(title)}>{mark != null && !isValidElement(title) ? <span>{title}</span> : title}{mark != null && <span className="fx-ident-mark">{mark}</span>}</div>
       {(sub != null || flags != null) && <div className="fx-ident-meta">{sub != null && <span className="fx-ident-sub" data-mono={mono || undefined}>{sub}</span>}{flags != null && <span className="fx-ident-flags">{flags}</span>}</div>}
     </div>
   </div>;

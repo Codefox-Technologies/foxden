@@ -1,16 +1,14 @@
 /**
- * What people read about AI sessions (design §6.4): one session as its page shows it
- * (who, which client, when, and every page it wrote that the reader can read), and a person's recent
- * sessions for Settings. A page the reader cannot read is never listed, named or counted
- * (§7.5), and a session none of whose pages they can read is not theirs to see unless it is their own.
+ * A page the reader cannot read is never listed, named or counted, and a session none of whose pages they
+ * can read is not theirs to see unless it is their own.
  */
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { spaceRightFor, spaceRightIncludes, type SpaceRight } from "@codefox/shared/access";
 import type { DbOrTx } from "@/lib/db/client";
-import { aiSessions, mcpKeys, pages, spaces, spaceTypes, users, versions, type PageKind } from "@/lib/db/schema";
+import { aiSessions, pages, spaces, spaceTypes, users, versions, type PageKind } from "@/lib/db/schema";
 import { memberRightOf, readableSpace, type Viewer } from "@/lib/spaces/access";
 import { rightWithType } from "@/lib/spaces/types";
-import { clientName, clientOfKeyLabel, GATEWAY_CLIENT } from "./register";
+import { clientName, GATEWAY_CLIENT } from "./register";
 import { legacySessions, parseSessionId, sessionVersions, type VersionInSession } from "./segment";
 
 export interface SessionFacts {
@@ -18,7 +16,7 @@ export interface SessionFacts {
   /** `named` and `idle` are recorded (0034); `legacy` is a credential's run from before it; `other` is an id a writer passed. */
   kind: "named" | "idle" | "legacy" | "other";
   person: { id: string; name: string } | null;
-  /** The OAuth client's name, the key's label or the gateway; null when nothing recorded it. */
+  /** The client that was recorded for it (the gateway's); null when nothing recorded it. */
   client: string | null;
   firstAt: Date;
   lastAt: Date;
@@ -50,10 +48,6 @@ export async function sessionFacts(db: DbOrTx, organisationId: string, id: strin
     if (parsed.ref.startsWith("codefox:")) {
       personId = parsed.ref.slice("codefox:".length);
       client = GATEWAY_CLIENT;
-    } else {
-      const [key] = await db.select({ userId: mcpKeys.userId, label: mcpKeys.label }).from(mcpKeys).where(and(eq(mcpKeys.organisationId, organisationId), eq(mcpKeys.id, parsed.ref)));
-      personId = key?.userId ?? null;
-      client = key ? clientOfKeyLabel(key.label) : null;
     }
   }
   const [person] = personId ? await db.select({ id: users.id, name: users.name }).from(users).where(and(eq(users.organisationId, organisationId), eq(users.id, personId))) : [];
@@ -66,9 +60,7 @@ export interface SessionPageRow {
   kind: PageKind;
   space: { name: string; slug: string };
   trashed: boolean;
-  /** Whether the reader may edit it, so a revert would reach it. */
   canEdit: boolean;
-  /** The versions the session wrote, by number, oldest first. */
   versions: number[];
 }
 
@@ -130,11 +122,9 @@ export interface RecentSession {
   client: string | null;
   firstAt: Date;
   lastAt: Date;
-  /** Pages it wrote that the person can still read. */
   pages: number;
 }
 
-/** The pages each set of versions wrote that the viewer can read, counted. */
 async function readablePageCount(db: DbOrTx, viewer: Viewer, where: ReturnType<typeof sql>): Promise<number> {
   const [row] = (await db.execute(sql`
     SELECT count(DISTINCT ${versions.pageId})::int AS n FROM ${versions}
@@ -144,7 +134,6 @@ async function readablePageCount(db: DbOrTx, viewer: Viewer, where: ReturnType<t
   return Number(row?.n ?? 0);
 }
 
-/** A person's own AI sessions that wrote something, newest first: Settings. */
 export async function recentSessions(db: DbOrTx, viewer: Viewer, idleMs: number, limit = 10): Promise<RecentSession[]> {
   const recorded = await db
     .select({
@@ -159,16 +148,14 @@ export async function recentSessions(db: DbOrTx, viewer: Viewer, idleMs: number,
     .groupBy(aiSessions.id, aiSessions.client)
     .orderBy(desc(sql`max(${versions.createdAt})`))
     .limit(limit);
-  const keys = await db.select({ id: mcpKeys.id, label: mcpKeys.label }).from(mcpKeys).where(and(eq(mcpKeys.organisationId, viewer.organisationId), eq(mcpKeys.userId, viewer.id)));
-  const labelOf = new Map(keys.map((k) => [k.id, k.label]));
-  const legacy = (await legacySessions(db, viewer.organisationId, [...keys.map((k) => k.id), `codefox:${viewer.id}`], idleMs))
+  const legacy = (await legacySessions(db, viewer.organisationId, [`codefox:${viewer.id}`], idleMs))
     .sort((a, b) => b.end.getTime() - a.end.getTime())
     .slice(0, limit);
   const all: Array<RecentSession & { where: ReturnType<typeof sql> }> = [
     ...recorded.map((r) => ({ id: r.id, client: clientName(r.client), firstAt: new Date(r.firstAt), lastAt: new Date(r.lastAt), pages: 0, where: sql`${versions.mcpSessionId} = ${r.id}` })),
     ...legacy.map((s) => ({
       id: s.id,
-      client: s.ref.startsWith("codefox:") ? GATEWAY_CLIENT : clientOfKeyLabel(labelOf.get(s.ref) ?? ""),
+      client: GATEWAY_CLIENT,
       firstAt: s.start,
       lastAt: s.end,
       pages: 0,

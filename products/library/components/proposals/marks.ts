@@ -1,11 +1,7 @@
 /**
- * A live doc's open suggestions drawn in it (design §6.7): each change's passage underlined as a decoration,
- * never as text, with a small card after it saying who suggests what (its short word diff) and the way to
- * its review. Placed by its base passage's fingerprints (lib/proposals/place.ts), as the page reads now, so a
- * passage that moved is still found; one that is gone, or found twice with nothing to tell them apart, is
- * not drawn, and is reported (`onUnplaced`) for the bar to list instead. The proposals are the provider's
- * (`snapshot.proposals`, which the collab service sends). Made once with the provider, as the editor's
- * extensions are.
+ * A live doc's open suggestions drawn as decorations, never as text. Each is placed by its base passage's
+ * fingerprints (lib/proposals/place.ts), so a passage that moved is still found; one that is gone, or
+ * found twice with nothing to tell them apart, is not drawn and goes to `onUnplaced`, for the bar to list.
  */
 import { Extension } from "@tiptap/core";
 import type { Node } from "@tiptap/pm/model";
@@ -16,7 +12,6 @@ import type { LiveChange, LiveProposal } from "@/lib/proposals/live";
 import { placeChange, printOf } from "@/lib/proposals/place";
 import styles from "./proposals.module.css";
 
-/** A change this copy of the doc cannot place, for the bar to list. */
 export interface Unplaced {
   proposalId: string;
   proposer: string;
@@ -25,7 +20,6 @@ export interface Unplaced {
 
 export interface MarkOptions {
   pageId: string;
-  /** Called when the set of changes that cannot be placed changes. */
   onUnplaced?: (unplaced: Unplaced[]) => void;
 }
 

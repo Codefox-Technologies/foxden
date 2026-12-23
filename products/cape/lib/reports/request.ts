@@ -1,22 +1,19 @@
 import { z } from "zod/v3";
 import type { User } from "@/lib/auth/bootstrap";
+import { canLead } from "@/lib/auth/roles";
 import { json, PATH_ID } from "@/lib/admin/http";
 import { reportingZone } from "./reporting-zone";
 import { reportClients, type ReportQuery } from "./read";
 import { outboundScope } from "./outbound-read";
-import { RangeInvalid, reportWindow, ZoneRefused } from "./zone";
+import { RangeInvalid, RANGES, reportWindow, ZoneRefused } from "./zone";
 
 /**
- * The query both report routes take: `range=today|week|custom` (default
- * today), `from`/`to` (YYYY-MM-DD, custom only, at most 400 days), `line`
- * (`numbers.id`) and `queue` (`queues.id`), both optional; stage 10 P2: `campaign` (`campaigns.id`) and `agent`
- * (`users.id`) narrow the outbound section only, and `section=outbound` picks the outbound CSV. Resolved to a window
- * in the centre's reporting zone and the viewer's clients, or the response to
- * return: 400 for a bad query, 404 for a line or queue outside the viewer's
- * clients, 409 when the zone cannot be a reporting zone on a day in range (BK-1).
+ * A person who is not a lead or a manager only ever gets their own figures: naming anyone else is 403
+ * `own_figures_only`. That is the whole scoping rule, here, so the screen and the MCP tool cannot disagree. A line or
+ * queue outside the viewer's clients is a 404.
  */
 const params = z.object({
-  range: z.enum(["today", "week", "custom"]).default("today"),
+  range: z.enum(RANGES as [typeof RANGES[number], ...typeof RANGES[number][]]).default("today"),
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   line: z.string().regex(PATH_ID).optional(),
@@ -24,15 +21,18 @@ const params = z.object({
   campaign: z.string().regex(PATH_ID).optional(),
   agent: z.string().regex(PATH_ID).optional(),
   section: z.enum(["outbound"]).optional(),
+  person: z.union([z.literal("me"), z.string().regex(PATH_ID)]).optional(),
 }).strict();
 
 export async function reportQuery(req: Request, user: User, scopeIds: (clients: string[]) => Promise<{ numbers: string[]; queues: string[] }>):
-  Promise<(ReportQuery & { section?: "outbound" }) | Response> {
+  Promise<(ReportQuery & { section?: "outbound"; personId?: string }) | Response> {
   const parsed = params.safeParse(Object.fromEntries(new URL(req.url).searchParams));
   if (!parsed.success) return json({ code: "invalid_request", issues: parsed.error.issues.map(i => ({ path: i.path.join("."), message: i.message })) }, 400);
   const p = parsed.data;
-  // Plan 02 P4: a lead sees today; the week, a custom range and the export are the admin's.
-  if (p.range !== "today" && user.role !== "admin") return json({ code: "forbidden", reason: "admin_only_range" }, 403);
+  // Every period is everyone's (the overhaul); what a non-lead may see is narrowed by person, never by period.
+  const personId = p.person === "me" ? user.id : p.person ?? (canLead(user) ? undefined : user.id);
+  if (!canLead(user) && (personId !== user.id || (p.agent !== undefined && p.agent !== user.id)))
+    return json({ code: "forbidden", reason: "own_figures_only" }, 403);
   const zone = await reportingZone();
   let window;
   try { window = reportWindow(p, Date.now(), zone); }
@@ -47,6 +47,6 @@ export async function reportQuery(req: Request, user: User, scopeIds: (clients: 
     if ((p.line !== undefined && !known.numbers.includes(p.line)) || (p.queue !== undefined && !known.queues.includes(p.queue)))
       return json({ code: "not_found" }, 404);
   }
-  if (!await outboundScope(clients, p.campaign, p.agent)) return json({ code: "not_found" }, 404);
-  return { clients, window, numberId: p.line, queueId: p.queue, campaignId: p.campaign, userId: p.agent, section: p.section };
+  if (!await outboundScope(clients, p.campaign, personId ?? p.agent)) return json({ code: "not_found" }, 404);
+  return { clients, window, numberId: p.line, queueId: p.queue, campaignId: p.campaign, userId: p.agent, section: p.section, personId };
 }

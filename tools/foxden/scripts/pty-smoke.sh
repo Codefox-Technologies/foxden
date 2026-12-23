@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# The pty smoke (plan §8): compile the binary for THIS machine and drive it
-# through a real pseudo-terminal: scripts/pty-smoke.py has the script and the
-# assertions. Every other gate runs the source under `bun test` against a fake
-# terminal; this is the only one that observes the compiled binary's bytes on
-# a terminal, so the alternate buffer being released and the exit codes are
-# proven on the two platforms operators actually type into (audit 20: before
-# this, only linux-x64 had ever been executed at all).
+# The pty smoke: compile the binary for THIS machine and drive it through a
+# real pseudo-terminal: scripts/pty-smoke.py has the script and the assertions.
+# Every other gate runs the source under `bun test` against a fake terminal;
+# this is the only one that observes the compiled binary's bytes on a
+# terminal, so the first questions, the cursor and the exit codes are proven on
+# the two platforms people actually type into.
 #
 # foxden-verify.yml runs exactly this in its `check` job (Linux) and `pty-smoke-macos`.
 set -euo pipefail

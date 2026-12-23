@@ -2,30 +2,17 @@ import postgres from "postgres";
 import { truncateAll } from "@codefox/shared/testing/truncate";
 import { sql } from "@/lib/db/client";
 
-/**
- * The suite can run as the runtime login `pampas_app` (DATABASE_URL), as production does. TRUNCATE is exactly what
- * that login may not do, so the reset between tests then goes through the owner's connection,
- * `PAMPAS_TEST_OWNER_DATABASE_URL` (Cape's arrangement). Unset, the reset uses the suite's own connection, as before.
- */
+/** The runtime login `pampas_app` may not TRUNCATE, so the reset between tests then uses the owner's connection. */
 const ownerUrl = process.env.PAMPAS_TEST_OWNER_DATABASE_URL;
 const resetSql = ownerUrl ? postgres(ownerUrl, { max: 1, onnotice: () => {} }) : sql;
 
-/**
- * Tables `resetDb` leaves alone: the migration ledger and the instance's
- * settings row (a migration seeds it). The MCP audit rail's six tables, which
- * the old hand-kept list had forgotten, are emptied like everything else now,
- * so their rows no longer leak from one test into the next.
- */
 const KEEP = ["schema_migrations", "instance_settings"];
 
 /** How long one reset waits for a table lock before it says who holds it, and how many times it tries. */
 const LOCK_WAIT = "4s";
 const ATTEMPTS = 3;
 
-/**
- * Who in this database holds a transaction open, other than the reset itself: the sessions a TRUNCATE waits behind.
- * Ids, user, state, transaction age and the start of the query; never a parameter.
- */
+/** Never a query's parameters. */
 async function lockHolders(): Promise<string> {
   const rows = (await resetSql.unsafe(
     `SELECT pid, usename, state, round(extract(epoch FROM now() - xact_start))::int AS xact_s, left(query, 160) AS query
@@ -38,12 +25,8 @@ async function lockHolders(): Promise<string> {
 }
 
 /**
- * Truncate every domain table between integration tests (everything in `public` but `KEEP`).
- *
- * On CI's `pampas_app` leg this reset has hung in a `beforeEach` past the hook timeout, in a different file each time,
- * and never locally: a TRUNCATE waiting on a lock another session holds. So a reset no longer waits blind: each try
- * waits at most `LOCK_WAIT`, says which sessions hold transactions open when it has to wait, and tries again; after
- * `ATTEMPTS` it fails naming them, instead of as a bare "Hook timed out".
+ * A TRUNCATE can wait on a lock another session holds, so each try waits at most `LOCK_WAIT`, and the last failure
+ * names the sessions instead of a bare "Hook timed out".
  */
 export async function resetDb(): Promise<void> {
   for (let attempt = 1; ; attempt += 1) {

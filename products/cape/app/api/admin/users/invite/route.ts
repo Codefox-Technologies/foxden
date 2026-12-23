@@ -4,11 +4,11 @@ import { invitePost, inviteUser } from "@/lib/admin/users";
 
 export const dynamic = "force-dynamic";
 
-/** The invite URL is returned once and stored only as a hash; M1 sends no email. */
+/** The invite URL is returned once and stored only as a hash. */
 export async function POST(req: Request) {
   const user = await requireRole(req, "admin", true);
   if (user instanceof Response) return user;
-  // PEOPLE_MANAGED_BY=admin: Codefox Admin manages people, so this door refuses, naming where to go.
+  // PEOPLE_MANAGED_BY=admin: Foxden Admin manages people, so this door refuses, naming where to go.
   const managed = peopleDoorRefusal();
   if (managed) return managed;
   const body = await readBody(req, invitePost);

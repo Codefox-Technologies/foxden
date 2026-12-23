@@ -1,18 +1,8 @@
 /**
- * `edit_page` (design §12, release 3): small edits to a doc (lib/doc/edits.ts), made into the whole doc under the page
- * lock and written through the write path exactly as `save_page` writes one (`writeOrPropose`, channel `mcp`, with
- * the call's session): a version where the caller's saves land, merged three ways into a live session while people
- * are editing (`merge.ts`), or a proposal where AI only proposes. Nothing here decides who may write.
- *
- * - **The base.** Edits apply to the version the caller read (`baseVersion`), and the write path refuses it as stale
- *   once the page has moved on. Edits that only add text (`addsOnly`) may name none: they apply to the latest version
- *   as the lock finds it, so an append lands whatever was saved since, as a live session's edits do.
- * - **Idempotency.** The write path keeps the receipt (or the proposal) under the call's key, hashed from what was
- *   asked rather than the doc it became (`WriteInput.requestHash`): a retry is answered from it before anything is
- *   applied again, even when the page has moved on since the first call (its own version among what moved it).
- * - **§16.4.** An agent identity never reads a credential-flagged version, so it may not edit one by matching its
- *   text or its headings (a miss would say what the text holds). Adding at its top or end reads nothing, and is let
- *   through.
+ * Edits that only add text may name no base and apply to the latest version under the lock; any other is
+ * refused as stale once the page has moved on. The receipt is hashed from what was asked (`requestHash`),
+ * so a retry is answered even when the page has moved. An agent may not edit a credential-flagged version
+ * by matching its text or headings: a miss would say what the text holds.
  */
 import { createHash } from "node:crypto";
 import { and, eq } from "drizzle-orm";
@@ -38,10 +28,8 @@ export interface EditInput {
   mcpSessionId?: string | null;
   note?: string | null;
   /**
-   * The doc the edits made, changed once more before it is written, under the page lock (`edit_page`'s
-   * `link_mentions`, H18): given the edited doc and the text the edits were applied to. Pure, and given everything it
-   * needs beforehand, so nothing waits on the lock for it. Never called for a retry answered from what the first call
-   * left.
+   * Under the page lock, so it must be pure and wait on nothing. Never called for a retry answered from the
+   * first call.
    */
   prepare?: (edited: string, base: string, baseFlagged: boolean) => string;
   /** `edit_page`'s `link_mentions`, as sent: part of the request (its hash) only where sent. */
@@ -53,8 +41,7 @@ export type EditRefused =
   | { ok: false; reason: "flagged"; message: string }
   | { ok: false; reason: "base-needed"; message: string };
 
-/** A written edit: the version or proposal, the version it was applied to, and what each edit did (null on a retry). */
-export type EditDone = (WriteApplied | WriteProposed) & { appliedTo: number | null; applied: Applied[] | null };
+type EditDone = (WriteApplied | WriteProposed) & { appliedTo: number | null; applied: Applied[] | null };
 
 export type EditResult = EditDone | WriteRefused | ProposeRefused | EditRefused;
 

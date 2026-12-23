@@ -6,10 +6,7 @@ import { requireActionUser } from "@/lib/auth/require";
 import { getDb } from "@/lib/db/client";
 import { releaseFileVersion } from "@/lib/files/release";
 
-/**
- * An admin releases one held version of a file, on its page, with a reason (§16.4, lib/files/release.ts,
- * which checks who is asking: an active admin, never an agent).
- */
+/** lib/files/release.ts checks who is asking: an active admin, never an agent. */
 export async function releaseFileAction(_prev: ActionState, form: FormData): Promise<ActionState> {
   const pageId = String(form.get("pageId") ?? "");
   const raw = String(form.get("version") ?? "");

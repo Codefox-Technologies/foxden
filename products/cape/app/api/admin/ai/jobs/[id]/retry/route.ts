@@ -4,11 +4,6 @@ import { retryAiJob } from "@/lib/ai/jobs";
 
 export const dynamic = "force-dynamic";
 
-/**
- * Plan 05 A1: Retry a failed or dead AI job — fresh attempts, a new ownership generation, after the call is judged
- * again (review 7b C1). Admin only.
- *   → { status: "queued" } | 404 | 409 { code: "not_retryable" } | 409 { code: "excluded", reason } (the call may no longer go, and now says why)
- */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await requireRole(req, "admin", true);
   if (user instanceof Response) return user;

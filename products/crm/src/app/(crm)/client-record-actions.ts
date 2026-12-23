@@ -9,14 +9,10 @@ import { recordDecision } from "@/modules/client-record/decisions";
 import { markDocumentSent, setDocumentStatus, updateDocument, type Actor } from "@/modules/client-record/documents";
 
 /**
- * The client record's cards, one server action each. Every rule
- * is the service's (`modules/client-record`), which the MCP tools call too, so
- * the cards and an agent cannot disagree; a refusal comes back as the form's
- * or the toast's error. A file goes up through `/api/client-documents`, since
- * a server action is no place for 25 MB.
+ * Every rule is the service's (`modules/client-record`), which the MCP tools call too. A file goes up
+ * through `/api/client-documents`: a server action is no place for 25 MB.
  */
 
-/** The company and deal pages draw these cards, so both are redrawn. */
 function redraw(): void {
   revalidatePath("/companies/[id]", "page");
   revalidatePath("/deals/[id]", "page");
@@ -39,12 +35,11 @@ const text = (form: FormData, name: string): string | undefined => {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
 };
 
-/** Approve a version (the latest unless named), mark one received, retire one, or put it back to draft. */
+/** The latest version unless one is named. */
 export async function setDocumentStatusAction(documentId: string, status: string, versionId?: string): Promise<ActionState> {
   return run((tx, actor) => setDocumentStatus(tx, actor, { documentId, status, versionId }), "Could not change that document.");
 }
 
-/** What a document is: its kind (one click on the card), audience, confidential mark or title. */
 export async function updateDocumentAction(
   documentId: string,
   change: { kind?: string; audience?: string; confidential?: boolean; title?: string },
@@ -52,15 +47,12 @@ export async function updateDocumentAction(
   return run((tx, actor) => updateDocument(tx, actor, { documentId, ...change }), "Could not change that document.");
 }
 
-/** The Rename dialog's form. */
 export async function renameDocumentAction(documentId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
   return run((tx, actor) => updateDocument(tx, actor, { documentId, title: String(formData.get("title") ?? "") }), "Could not rename that document.");
 }
 
 /**
- * The Mark sent dialog: a version went to a person on the record or an
- * address, by a channel, at a time. `sentAt` arrives as the browser's local
- * date and time with the offset it sent beside it, so the instant is the one
+ * `sentAt` is the browser's local date and time with the offset sent beside it, so the instant is the one
  * the person meant.
  */
 export async function markDocumentSentAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -86,10 +78,8 @@ export async function markDocumentSentAction(_prev: ActionState, formData: FormD
 }
 
 /**
- * The Add a decision dialog. Topics are optional (a decision nobody filed
- * lands on other, the service's default), and who decided is a person: the
- * signed-in member by default, any member by name, or somebody outside the
- * workspace by name.
+ * No topic lands on other, the service's default. Who decided is the signed-in member unless somebody else
+ * is named.
  */
 export async function recordDecisionAction(
   subject: { companyId?: string; dealId?: string },
@@ -98,8 +88,7 @@ export async function recordDecisionAction(
 ): Promise<ActionState> {
   const user = await requireUser();
   const topics = formData.getAll("topics").map(String).filter(Boolean);
-  // The form starts on the signed-in person's name; left as it is, that is them
-  // by id, so a namesake on the team can never be the one recorded.
+  // Left as the signed-in person's name, it is them by id, so a namesake on the team can never be recorded.
   const named = text(formData, "decidedBy");
   const decidedBy = !named || named === user.name ? user.id : named;
   return run(

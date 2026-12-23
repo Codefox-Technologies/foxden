@@ -1,40 +1,26 @@
-import { BATCH_TOOL_NAME, invokeScheduled, type CallRecord, type GatewayDeps } from "./gateway";
-import { pausesJob, summarizeResult } from "./schedule";
+import { CONTENT_TOOLS, CONTENT_WITHHELD_SUMMARY, pausesJob, summarizeResult } from "./schedule";
+import { invokeScheduled } from "./schedule-tools";
+import type { CallRecord, GatewayDeps } from "./types";
 
 /**
- * The scheduler's loop, pure: what one tick does and what one run does, over
- * ports (`scheduler.ts` wires them to the database). No db, no env, no timers.
- *
- * **Why an in-process loop and not a cron-hit route.** Admin has no worker
- * process and no cron on its box; a route a cron hits needs both a secret and
- * an operator to install the cron, and does nothing until they do. A loop
- * started once per server process (`instrumentation.ts`) needs neither, and
- * the claim makes it safe with any number of processes: due rows are taken
- * `FOR UPDATE SKIP LOCKED` and their next run is moved on in the same
- * transaction, before anything runs. Two processes never run one occurrence
- * twice; a restart loses nothing (a job missed while down is due, and runs
- * once); a process that dies mid-run leaves a run row to close, never a rerun.
+ * Pure, over ports that `scheduler.ts` wires. A loop in each server process, not a route a cron hits, which
+ * needs a secret and somebody to install it. Safe with any number of processes: due rows are claimed `FOR
+ * UPDATE SKIP LOCKED` and their next run moved on in that transaction, before anything runs. A process that
+ * dies mid-run leaves a run row to close, never a rerun.
  */
 
-/** How often a process looks for due jobs. A schedule's resolution is a minute; this is half of one. */
+/** A schedule's resolution is a minute; this is half of one. */
 export const SCHEDULER_TICK_MS = 30_000;
-/** The first look after a start, so a job that fell due while Admin was down runs soon. */
+/** So a job that fell due while Admin was down runs soon. */
 export const SCHEDULER_FIRST_TICK_MS = 5_000;
-/** Jobs claimed per tick, per process. A claimed job is committed to run, so this stays small. */
-export const SCHEDULER_BATCH = 10;
-/**
- * Runs in flight at once, per process. Each is one person's call (or a batch,
- * itself 5 wide), and the box is shared with every other product.
- */
-export const SCHEDULER_CONCURRENCY = 3;
-/**
- * A run still open after this was left by a process that died: longer than any
- * run can take (a batch's 90 s start deadline plus a 55 s call, or one 55 s
- * call; uploads cannot be scheduled).
- */
+/** A claimed job is committed to run, so this stays small. */
+const SCHEDULER_BATCH = 10;
+/** Per process: the box is shared with every other product. */
+const SCHEDULER_CONCURRENCY = 3;
+/** Longer than a full tick can take: ten claimed runs, three at a time, at a script's longest 140 s (560 s). */
 export const ABANDONED_RUN_MS = 10 * 60_000;
 
-export interface ClaimedRunLike {
+interface ClaimedRunLike {
   runId: string;
   scheduleId: string;
   identityId: string;
@@ -50,21 +36,20 @@ export interface RunResult {
   bytesIn: number;
   bytesOut: number;
   summary: string | null;
-  /** Set when the run found the access gone: the code the job pauses with. */
+  /** Set when the run found the access gone. */
   pauseCode: string | null;
 }
 
-export type CallerCheck<C> = { ok: true; caller: C } | { ok: false; code: string };
+type CallerCheck<C> = { ok: true; caller: C } | { ok: false; code: string };
 
 export interface RunnerPorts<C = unknown> {
-  /** The kill switch, read every tick. */
+  /** Read every tick. */
   disabled(): boolean;
   claim(now: Date, limit: number): Promise<ClaimedRunLike[]>;
-  /** The creator, read live by the job's key: key not revoked, identity and org active. */
+  /** Read live by the job's key: key not revoked, identity and org active. */
   resolveCaller(keyId: string, identityId: string): Promise<CallerCheck<C>>;
-  /** Gateway deps acting as `caller`, recording each call; `observe` sees every record. */
   depsFor(caller: C, run: ClaimedRunLike, observe: (record: CallRecord) => void): GatewayDeps;
-  /** The audit row for a run refused before any call was made. */
+  /** For a run refused before any call was made. */
   recordRefusal(run: ClaimedRunLike, code: string, at: Date): Promise<void>;
   finish(run: ClaimedRunLike, result: RunResult, finishedAt: Date): Promise<void>;
   closeAbandoned(olderThan: Date, now: Date): Promise<number>;
@@ -79,34 +64,27 @@ const CALLER_REFUSALS: Record<string, string> = {
 };
 
 /**
- * One run's outcome from what the gateway returned and the call records it
- * made. Every call succeeded: succeeded. Any control-plane refusal: refused.
- * Otherwise failed. The first refusal that means the access is gone
- * (`pausesJob`) pauses the job.
+ * A call the script handled (`|| true`) is not the job's failure. Of a script that failed, any control-plane
+ * refusal makes it refused. The first refusal that means the access is gone (`pausesJob`) pauses the job
+ * either way.
  */
-export function summarizeRun(tool: string, result: unknown, records: readonly CallRecord[]): RunResult {
-  const r = result as { isError?: unknown; structuredContent?: { failed?: unknown } } | null;
-  const resultFailed =
-    r?.isError === true || (tool === BATCH_TOOL_NAME && typeof r?.structuredContent?.failed === "number" && r.structuredContent.failed > 0);
-  const bad = records.filter((rec) => rec.outcome !== "succeeded");
-  const outcome: RunResult["outcome"] = bad.some((rec) => rec.outcome === "refused")
-    ? "refused"
-    : bad.length > 0 || resultFailed
-      ? "failed"
-      : "succeeded";
+function summarizeRun(result: unknown, records: readonly CallRecord[]): RunResult {
+  const failed = (result as { isError?: unknown } | null)?.isError === true;
+  const bad = failed ? records.filter((rec) => rec.outcome !== "succeeded") : [];
+  const outcome: RunResult["outcome"] = !failed ? "succeeded" : bad.some((rec) => rec.outcome === "refused") ? "refused" : "failed";
   const pausing = records.find((rec) => pausesJob(rec.outcome, rec.errorCode));
   return {
     outcome,
     errorCode: bad[0]?.errorCode ?? (outcome === "succeeded" ? null : "tool_error"),
     bytesIn: records.reduce((n, rec) => n + rec.bytesIn, 0),
     bytesOut: records.reduce((n, rec) => n + rec.bytesOut, 0),
-    summary: summarizeResult(result),
+    summary: records.some((rec) => CONTENT_TOOLS.has(rec.tool)) ? CONTENT_WITHHELD_SUMMARY : summarizeResult(result),
     pauseCode: pausing ? (pausing.errorCode ?? pausing.outcome) : null,
   };
 }
 
-/** One claimed run, start to finish, except storing the result (`tick` does). Never throws. */
-export async function runClaimed<C>(run: ClaimedRunLike, ports: RunnerPorts<C>): Promise<RunResult> {
+/** Never throws. `tick` stores the result. */
+async function runClaimed<C>(run: ClaimedRunLike, ports: RunnerPorts<C>): Promise<RunResult> {
   const startedAt = new Date(ports.now());
   let who: CallerCheck<C>;
   try {
@@ -130,7 +108,7 @@ export async function runClaimed<C>(run: ClaimedRunLike, ports: RunnerPorts<C>):
   try {
     const deps = ports.depsFor(who.caller, run, (record) => records.push(record));
     const result = await invokeScheduled(run.tool, run.arguments, deps);
-    return summarizeRun(run.tool, result, records);
+    return summarizeRun(result, records);
   } catch (error) {
     ports.log(`[suite-mcp] scheduled run=${run.runId} job=${run.scheduleId} threw: ${String(error).slice(0, 200)}`);
     return {
@@ -145,10 +123,8 @@ export async function runClaimed<C>(run: ClaimedRunLike, ports: RunnerPorts<C>):
 }
 
 /**
- * One tick: close abandoned runs, claim what is due, run it
- * `SCHEDULER_CONCURRENCY` at a time, store each result. Returns how many runs
- * it claimed. With the kill switch on it does nothing at all, so a job is
- * neither claimed nor advanced and runs once when the switch is lifted.
+ * With the kill switch on it does nothing at all, so a job is neither claimed nor advanced and runs once when
+ * the switch is lifted. Returns how many runs it claimed.
  */
 export async function tick<C>(ports: RunnerPorts<C>): Promise<number> {
   if (ports.disabled()) return 0;

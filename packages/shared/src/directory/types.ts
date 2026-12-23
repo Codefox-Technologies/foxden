@@ -1,23 +1,12 @@
 /**
- * A customer's directory, read once, in one provider-neutral shape.
- *
- * Both readers (`graph.ts` for Microsoft Entra ID, `google.ts` for Google
- * Workspace) produce exactly this, and the planner (`plan.ts`) reads nothing
- * else — so a consumer that syncs from either provider has one code path.
- *
- * A snapshot is self-consistent by construction: emails and domains are
- * normalised (trim + lowercase), and a group's `memberSubjects` names only
- * subjects that appear in `users`. Guests and people outside the directory are
- * dropped by the reader, never by the planner.
+ * A customer's directory in one provider-neutral shape. The reader normalises emails and domains, drops guests,
+ * and puts in `memberSubjects` only subjects that appear in `users`; the planner relies on it.
  */
 
 export type DirectoryProvider = "google" | "entra";
 
 export interface DirectoryUser {
-  /**
-   * The provider's immutable user id: Google's user id (the same value as the
-   * OIDC `sub`), Entra's object id (`oid`). Emails change; this does not.
-   */
+  /** The provider's immutable user id: Google's `sub`, Entra's `oid`. Emails change; this does not. */
   subject: string;
   /** Trimmed and lowercased. */
   email: string;
@@ -44,18 +33,22 @@ export interface DirectorySnapshot {
 }
 
 /**
- * A directory read that failed. Carries the HTTP status and, when the provider
- * sent one, its code-shaped error (`Authorization_RequestDenied`,
- * `invalid_client`, `PERMISSION_DENIED`) — never a response body, which can
- * echo directory content into a log line.
+ * Carries the HTTP status and a code-shaped error, never a response body, which can echo directory content into a
+ * log line.
  */
 export class DirectoryReadError extends Error {
+  readonly what: string;
+  readonly status: number;
+  readonly code: string | null;
   constructor(
-    readonly what: string,
-    readonly status: number,
-    readonly code: string | null,
+    what: string,
+    status: number,
+    code: string | null,
   ) {
     super(`${what} failed: HTTP ${status}${code ? ` (${code})` : ""}`);
+    this.what = what;
+    this.status = status;
+    this.code = code;
     this.name = "DirectoryReadError";
   }
 }

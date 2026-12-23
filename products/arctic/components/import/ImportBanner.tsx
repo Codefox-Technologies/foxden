@@ -8,11 +8,6 @@ import { useImportUploads } from "@/lib/import-uploads";
 import { IMPORT_ACTIVE_STATES, type Meeting } from "@/lib/types";
 import { importSourceLine, importStateWords, percentOf } from "./words";
 
-/**
- * What an imported meeting says about itself above its notes: where the import
- * is while it runs, why it stopped and a way to run it again, and, once done,
- * where the recording came from. Nothing for a meeting that was not imported.
- */
 export function ImportBanner({ meeting }: { meeting: Meeting }) {
   const imp = meeting.import;
   const uploads = useImportUploads();

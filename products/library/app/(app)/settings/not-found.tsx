@@ -1,11 +1,10 @@
 import Link from "next/link";
+import { SETTINGS_HOME } from "@/lib/settings/pages";
 import { EmptyState } from "@/packages/brand/react/feedback";
 
 /**
- * A Settings address that answers notFound(): a page for the people who manage Vulpes opened by someone who does not
- * (`requireAdminPageUser`), or a space type that is not there. One answer for both, so neither is told from the
- * other, in Settings' own words: the app's general answer speaks of pages moved, trashed or never shared, which is
- * not what happened here. The way on is Settings' first page, which lists everything this person has.
+ * Shown to someone who may not manage Vulpes, so it does not speak of pages moved or trashed, as the app's
+ * general answer does.
  */
 export default function SettingsNotFound() {
   return (
@@ -15,10 +14,10 @@ export default function SettingsNotFound() {
         moment="notFound"
         headingLevel={1}
         title="There is nothing for you at this address"
-        hint="Some pages of Settings are for the people who manage Vulpes, and some addresses lead nowhere. Everything that is yours to change is on Settings' first page."
+        hint="Some pages of Settings are for the people who manage Vulpes, and some addresses lead nowhere. Settings' menu lists everything that is yours to change."
         action={
           <div className="lib-not-found-ways">
-            <Link className="fx-btn fx-btn-primary" href="/settings">Go to Settings</Link>
+            <Link className="fx-btn fx-btn-primary" href={SETTINGS_HOME}>Go to Settings</Link>
             <Link className="fx-btn" href="/">Go home</Link>
           </div>
         }

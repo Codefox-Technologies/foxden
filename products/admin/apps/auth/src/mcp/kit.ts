@@ -1,11 +1,13 @@
 import { APP_ROLE_VOCABULARY } from "@codefox/shared/auth/grants.ts";
 import { appIdSchema, type AppId } from "@codefox/shared/contracts/events.ts";
+import { presentHere } from "@/lib/console-apps";
 import { AppLimitsRefused } from "@/modules/llm/limits";
 import { BrandRefused } from "@/modules/brand/service";
 import { DirectoryRefused } from "@/modules/directory/service";
 import { EvaluatedModelRefused } from "@/modules/llm/evaluated";
 import { GrantRefused } from "@/modules/grants/service";
-import { IdentityRefused } from "@/modules/identities/service";
+import { db } from "@/db/client";
+import { IdentityRefused, findByEmail } from "@/modules/identities/service";
 import { InvitationRefused } from "@/modules/invitations/service";
 import { McpKeyRefused } from "@/modules/mcp-keys/service";
 import { OrgRefused } from "@/modules/orgs/service";
@@ -17,32 +19,16 @@ import { SubscriptionRefused } from "@/modules/suite-events/service";
 import { DEMO_KEEPS_OFF, isDemoVisitor } from "@/modules/signin/demo-door";
 import { toolError, type McpTool } from "./protocol";
 
-/**
- * What every console tool is built from: the argument readers, the shared parameter descriptions, and the three
- * constructors that are the only place a tool's read/write nature is stated. Moved out of `tools.ts` (
- * MCP parity) so the console's tools can live in more than one file and still be cut the same way.
- */
+/** The constructors here are the only place a tool's read/write nature is stated. */
 
 /**
- * Why creating administrators is the one thing this channel will not do.
- *
- * An MCP client is a language model reading untrusted text: a meeting
- * transcript through Arctic's MCP, a CRM note through Fennec's, a web page. The
- * damage a poisoned instruction can do here is bounded by what these tools can
- * reach, and every other operation is recoverable by an administrator: a bad
- * grant is revoked, a suspended person is unsuspended, a wrong org is fixed.
- *
- * `management` is the one that is not, because it is the power to keep the
- * access it just took: a second administrator can re-grant themselves faster
- * than anyone reads the audit log. Minting one stays a deliberate act in the
- * console, behind a session cookie and a human at a keyboard.
- *
- * This is one condition in one place. Removing it is a one-line change and a
- * conversation, not a refactor.
+ * Why this channel never creates administrators. An MCP client is a model reading untrusted text, and every
+ * other damage it can do an administrator can undo. `management` is the power to keep the access it took, so
+ * minting one stays an act in the console, behind a session cookie and a person.
  */
 export const ELEVATION_REFUSAL =
   "management grants cannot be changed over MCP: creating or removing an Owner " +
-  "is a deliberate act on the console's Access page. Everything else " +
+  "is a deliberate act on the console's People page. Everything else " +
   "about this person can be changed here.";
 
 export class BadArgument extends Error {}
@@ -86,7 +72,15 @@ export function optionalNumber(args: Record<string, unknown>, key: string): numb
   return value;
 }
 
-/** File bytes handed over as base64 (the gateway turns a `foxden-file:<id>` argument into base64). */
+/** An identity id, from the id itself or the person's email address. */
+export async function identityOf(value: string): Promise<string> {
+  if (!value.includes("@")) return value;
+  const found = await findByEmail(db, value);
+  if (!found) throw new BadArgument(`Nobody here has the address ${value}. invite_person brings somebody new in; list_invitations shows who was invited and has not signed in.`);
+  return found.id;
+}
+
+/** The gateway turns a `foxden-file:<id>` argument into base64. */
 export function base64Arg(args: Record<string, unknown>, key: string): Uint8Array {
   const value = str(args, key).replace(/^data:[^,]*,/, "");
   if (!/^[A-Za-z0-9+/=\s_-]+$/.test(value)) throw new BadArgument(`${key} must be the file's bytes as base64.`);
@@ -103,15 +97,19 @@ export function limit(args: Record<string, unknown>, fallback: number, max: numb
   return Math.min(n, max);
 }
 
-/** An app id the products' own contract accepts, never a raw string. */
+/**
+ * An app an apex does not place and this server lacks (`presentHere`) is named in no tool and granted to
+ * nobody.
+ */
+const APPS_HERE: readonly AppId[] = appIdSchema.options.filter((id) => presentHere(id));
+const ROLES_HERE = Object.entries(APP_ROLE_VOCABULARY).filter(([a]) => (APPS_HERE as readonly string[]).includes(a));
+
 export function app(args: Record<string, unknown>, key = "app"): AppId {
   const parsed = appIdSchema.safeParse(str(args, key));
-  if (!parsed.success) {
+  if (!parsed.success || !APPS_HERE.includes(parsed.data)) {
     throw new BadArgument(
-      `${key} must be one of ${appIdSchema.options.join(", ")}. Roles differ per app: ` +
-        Object.entries(APP_ROLE_VOCABULARY)
-          .map(([a, roles]) => `${a} → ${roles.join("|")}`)
-          .join("; "),
+      `${key} must be one of ${APPS_HERE.join(", ")}. Roles differ per app: ` +
+        ROLES_HERE.map(([a, roles]) => `${a} → ${roles.join("|")}`).join("; "),
     );
   }
   return parsed.data;
@@ -122,27 +120,15 @@ export function refuseManagement(target: AppId): string | null {
   return target === "management" ? ELEVATION_REFUSAL : null;
 }
 
-/** The ids a bulk tool was handed, as strings; anything else is refused. */
-export function idList(args: Record<string, unknown>, key: string): string[] {
-  const value = args[key];
-  if (!Array.isArray(value) || value.length === 0 || !value.every((v) => typeof v === "string" && v.trim())) {
-    throw new BadArgument(`${key} is required and must be a non-empty array of ids.`);
-  }
-  return [...new Set((value as string[]).map((v) => v.trim()))];
-}
-
-/**
- * A refusal a service raises with a code (`GrantRefused`, `BrandRefused`, ...): every class a console service throws
- * for a business rule, so a tool answers it in words rather than crashing.
- */
+/** Every class a console service throws for a business rule, so a tool answers in words instead of crashing. */
 const CODED_REFUSALS = [
   IdentityRefused,
   GrantRefused,
   OrgRefused,
+  DirectoryRefused,
   InvitationRefused,
   SubscriptionRefused,
   BrandRefused,
-  DirectoryRefused,
   RoutingPolicyRefused,
   EvaluatedModelRefused,
   AppLimitsRefused,
@@ -151,13 +137,10 @@ const CODED_REFUSALS = [
 ];
 
 /**
- * A service refusal: a bad argument, an unknown id, a rule the console
- * enforces, is an answer for the model to read and act on, not a crash. Each
- * constructor wraps its handler so these come back as `isError` results with
- * the refusal's code, while anything else still throws (and is logged and
- * audited as `tool_threw`).
+ * A service refusal comes back as an `isError` result with its code, for the model to act on. Anything else
+ * still throws, and is logged and audited as `tool_threw`.
  */
-export const asAnswers =
+const asAnswers =
   (handler: McpTool["handler"]): McpTool["handler"] =>
   async (caller, args) => {
     try {
@@ -175,21 +158,15 @@ export const asAnswers =
   };
 
 /**
- * The refusal every write gives the playground's demo visitor unless it is marked `demoMayUse`: the same person
- * and the same words as the console's forms (`modules/signin/demo-door.ts`). Everyone else gets `null`.
+ * Refuses every write by the demo's visitor unless it is marked `demoMayUse`, in the console's own words
+ * (`modules/signin/demo-door.ts`).
  */
 const demoKeepsOff = (caller: { email: string }) =>
   isDemoVisitor(caller) ? { code: "demo_keeps_off", text: DEMO_KEEPS_OFF } : null;
 
-// The constructors below are the ONLY place a tool's read/write nature is
-// stated. `write` is the authorization flag (management:owner sees these);
-// `annotations` is the advisory hint a client uses to decide what to confirm.
-// Deriving both from one call means they cannot drift apart: the failure mode
-// where a tool is gated as a write but still advertises readOnlyHint: true.
-//
-// openWorldHint is false except where a tool reaches past this console's own
-// database: grant_app pushes an invitation into the target product
-// (`inviteIntoProduct`). invite_person mints a URL rather than sending mail.
+// The ONLY place a tool's read/write nature is stated: `write` is the authorization flag (management:owner),
+// `annotations` is a hint to the client, and both come from one call so they cannot drift. openWorldHint is
+// true only where a tool reaches past this database (grant_app, invite_person).
 
 export const read = (def: McpTool["def"], handler: McpTool["handler"]): McpTool => ({
   def: { ...def, annotations: { readOnlyHint: true, openWorldHint: false } },
@@ -198,9 +175,8 @@ export const read = (def: McpTool["def"], handler: McpTool["handler"]): McpTool 
 });
 
 /**
- * A read the console draws only for an Owner (Events, Assistants' controls, the server's settings and jobs): it
- * changes nothing, so it is not a write, and a `management:member` who calls it is answered with the refusal the
- * page gives them rather than the rows.
+ * A read the console draws only for an Owner: not a write, but a `management:member` who calls it gets the
+ * page's refusal and never the rows.
  */
 export const ownerRead = (def: McpTool["def"], handler: McpTool["handler"]): McpTool =>
   read(def, async (caller, args) =>
@@ -228,12 +204,9 @@ export const write = (
 });
 
 /**
- * A write that takes something away: a revocation, a suspension, an offboard.
- *
- * Every one declares a confirm gate: `arg` names what the caller echoes, and
- * `expect` (default: that argument's value) may return `null` for a call that
- * takes nothing away. The `confirm` property is added to the input schema
- * here, so no tool can declare the gate without advertising it.
+ * Always has a confirm gate: `arg` names what the caller echoes, and `expect` may return `null` for a call
+ * that takes nothing away. `confirm` is added to the input schema here, so no tool can have the gate without
+ * advertising it.
  */
 export const destructiveWrite = (
   def: McpTool["def"],
@@ -273,13 +246,11 @@ export const destructiveWrite = (
 
 export const NO_ARGS = { type: "object", properties: {}, additionalProperties: false } as const;
 
-// The parameters most tools share, described once so every schema says the
-// same thing about where an id comes from and which words an app accepts.
-export const IDENTITY_ID = { type: "string", description: "Identity id (idn_…), from list_people." } as const;
+export const IDENTITY_ID = { type: "string", description: "Their identity id (idn_…, from list_people) or their email address." } as const;
 export const ORG_ID = { type: "string", description: "Organization id (org_…), from list_organizations." } as const;
 export const APP_ID = {
   type: "string",
-  enum: [...appIdSchema.options],
+  enum: [...APPS_HERE],
   description:
     "The product's app id: recall is Arctic, communications is Culpeo, management is this console.",
 } as const;
@@ -287,9 +258,7 @@ export const ROLE = {
   type: "string",
   description:
     "The role in the target app's own vocabulary: " +
-    Object.entries(APP_ROLE_VOCABULARY)
-      .map(([a, roles]) => `${a}: ${roles.join("|")}`)
-      .join("; ") +
+    ROLES_HERE.map(([a, roles]) => `${a}: ${roles.join("|")}`).join("; ") +
     ".",
 } as const;
 export const LIMIT = { type: "integer", minimum: 1, maximum: 500, description: "Max rows (default 100, max 500)." } as const;

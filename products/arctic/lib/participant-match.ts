@@ -1,46 +1,23 @@
-import type { DetectedParticipant, InvitedAttendee, PresenceInterval } from "./types";
+import type { DetectedParticipant, InvitedAttendee, MeetingStatus, PresenceInterval } from "./types";
 
 /**
- * Reconcile names the bot scraped from a meeting's participant roster with the
- * calendar's invited-attendee list. Pure, deterministic, DB-free — the bot
- * sends UI-visible names; this file decides which ones are the same human as an
- * invitee, and at what confidence.
- *
- * Two match tiers, both computed off the same normalized form:
- *  - "high"   — normalized name matches exactly. Safe to auto-seed as a
- *               speaker rename because ambiguity is nil.
- *  - "medium" — token-set match ("Alice Chen" ↔ "Chen, Alice" ↔ "Alice A. Chen").
- *               Recorded on the detected list but NOT auto-seeded (still a
- *               guess when two invitees share a first name).
- *
- * The bot may report the same person on multiple scrapes; `mergeDetected` folds
- * incoming names into the existing list, preserving each person's first
- * sighting timestamp and updating the last-seen.
+ * "high": the normalized names are equal, safe to use as a speaker's name. "medium": the same words in another
+ * order or with extras, recorded but never used by itself, because two invitees can share a first name.
  */
 
-/**
- * Normalize a name for comparison — lowercase, collapse whitespace, drop
- * suffixes Meet appends ("Alice Chen (Guest)", "Bob (You)"), and strip
- * middle initials so "Alice A. Chen" and "Alice Chen" collide.
- */
+/** So "Alice A. Chen" and "Alice Chen (Guest)" are the same. */
 export function normalizeName(name: string): string {
   return name
     .toLowerCase()
-    // Meet decorates the roster with tags in parens: "(You)", "(Guest)",
-    // "(Meeting host)". Strip them before comparing.
+    // Meet adds "(You)", "(Guest)" and "(Meeting host)".
     .replace(/\([^)]*\)/g, " ")
-    // Comma-first form ("Chen, Alice") → space so tokenization still works;
-    // exact match on this normalized form is not what makes "Chen, Alice"
-    // match "Alice Chen" — that's the token-set path.
+    // "Chen, Alice": the token-set comparison then matches it.
     .replace(/[,]/g, " ")
-    // A single letter followed by a period is a middle initial ("Alice A. Chen").
-    // Drop it so it doesn't perturb the exact-match tier.
     .replace(/\b[a-z]\.\s+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
 
-/** Split a normalized name into a lowercase token set for order-insensitive comparison. */
 function tokenSet(normalized: string): Set<string> {
   return new Set(normalized.split(" ").filter(Boolean));
 }
@@ -51,19 +28,13 @@ function tokenSetsEqual(a: Set<string>, b: Set<string>): boolean {
   return true;
 }
 
-export interface MatchResult {
+interface MatchResult {
   attendee?: InvitedAttendee;
   confidence: "high" | "medium" | "none";
 }
 
-/**
- * Find the invitee this detected name most likely refers to. Prefers a
- * high-confidence (exact normalized) match; falls back to a token-set match
- * when no exact hit exists. Never returns a match when the confidence is
- * "none" — callers can then record the name on the detected list without an
- * `attendee` link.
- */
-export function matchDetectedName(
+/** An exact match wins over a token-set one. */
+function matchDetectedName(
   name: string,
   attendees: InvitedAttendee[] | undefined,
 ): MatchResult {
@@ -82,19 +53,14 @@ export function matchDetectedName(
       return { attendee: a, confidence: "high" };
     }
     if (!mediumHit && tokenSetsEqual(detectedTokens, tokenSet(normInvitee))) {
-      // Continue scanning so an exact hit later in the list still wins.
+      // Keep looking: an exact hit later in the list still wins.
       mediumHit = a;
     }
   }
   return mediumHit ? { attendee: mediumHit, confidence: "medium" } : { confidence: "none" };
 }
 
-/**
- * Enrich a raw scraped name into a DetectedParticipant record, resolving it
- * against the invitee list and stamping `firstSeenAt` / `lastSeenAt` to
- * `capturedAt`. New sightings only — mergeDetected owns the update path.
- */
-export function buildDetectedParticipant(
+function buildDetectedParticipant(
   name: string,
   capturedAt: string,
   attendees: InvitedAttendee[] | undefined,
@@ -110,83 +76,31 @@ export function buildDetectedParticipant(
     base.matchedEmail = match.attendee.email;
     if (match.attendee.displayName) base.matchedDisplayName = match.attendee.displayName;
     if (match.attendee.userId) base.matchedUserId = match.attendee.userId;
-    if (match.attendee.image) base.matchedImage = match.attendee.image;
   }
   return base;
 }
 
 /**
- * Fold a fresh scrape's names into the existing detected list. Preserves the
- * earliest `firstSeenAt` per person (the bot may see the same name across many
- * scrapes) and updates `lastSeenAt` to `capturedAt`. Re-runs match resolution
- * on incoming names so a match that was "none" on the first scrape can be
- * upgraded when the caller has since populated the attendee list.
- *
- * Dedup key is the trimmed name — the bot reports Meet's UI text, which is
- * the same string every scrape.
+ * Meet redraws its panel, so a name can blink out of one snapshot and back: a gap shorter than this is not
+ * leaving and coming back.
  */
-export function mergeDetected(
-  existing: DetectedParticipant[] | undefined,
-  incoming: string[],
-  capturedAt: string,
-  attendees: InvitedAttendee[] | undefined,
-): DetectedParticipant[] {
-  const byName = new Map<string, DetectedParticipant>();
-  for (const dp of existing ?? []) {
-    byName.set(dp.name.trim(), dp);
-  }
-
-  for (const raw of incoming) {
-    const trimmed = raw.trim();
-    if (!trimmed) continue;
-    const current = byName.get(trimmed);
-    if (current) {
-      byName.set(trimmed, { ...current, lastSeenAt: capturedAt });
-      continue;
-    }
-    byName.set(trimmed, buildDetectedParticipant(trimmed, capturedAt, attendees));
-  }
-  return Array.from(byName.values());
-}
-
-/**
- * Two roster snapshots less than this apart with the same person are treated as
- * one continuous presence — a real "left and came back" is minutes, not seconds.
- * Coalescing absorbs roster flicker (Meet virtualizes/re-renders the panel, so a
- * name can blink out of one scrape and back the next) so it isn't logged as a
- * spurious leave+rejoin.
- */
-export const PRESENCE_COALESCE_MS = 60_000;
+const PRESENCE_COALESCE_MS = 60_000;
 
 /** Last interval in the list, or undefined when there are none. */
 function lastInterval(intervals: PresenceInterval[]): PresenceInterval | undefined {
   return intervals.length > 0 ? intervals[intervals.length - 1] : intervals[0];
 }
 
-/**
- * Back-fill an `intervals` array for a record that predates presence tracking:
- * a single stretch from first to last sighting.
- */
+/** For a record from before intervals: one stretch from first to last sighting. */
 function intervalsOf(dp: DetectedParticipant): PresenceInterval[] {
   if (dp.intervals && dp.intervals.length > 0) return dp.intervals;
   return [{ joinedAt: dp.firstSeenAt, leftAt: dp.lastSeenAt }];
 }
 
 /**
- * Fold one roster SNAPSHOT (everyone currently visible) into the detected list,
- * maintaining each person's presence timeline. Unlike `mergeDetected` (which
- * only ever grows a union), this closes an interval for anyone who was present
- * and is now gone, and opens a fresh interval when they come back — so late
- * arrivals, early leaves, and rejoins are all captured.
- *
- * `present` is the full current roster at `capturedAt` (the bot sends it on every
- * change). Anyone in the existing list but absent from `present` has their open
- * interval closed at `capturedAt`. A reappearance within `PRESENCE_COALESCE_MS`
- * of leaving is coalesced back into the prior interval (flicker, not a rejoin).
- *
- * Pure and deterministic. Empty `present` is treated as a failed/blank scrape
- * and returns the list unchanged (the bot itself is always in a real roster, so
- * a truly empty snapshot means the read failed — never that everyone left).
+ * `present` is the full roster at `capturedAt`. Anyone missing from it has their interval closed; coming back
+ * within `PRESENCE_COALESCE_MS` reopens it. An empty `present` is a failed read, never "everyone left",
+ * because the bot itself is always there.
  */
 export function mergePresence(
   existing: DetectedParticipant[] | undefined,
@@ -202,12 +116,12 @@ export function mergePresence(
   const byName = new Map<string, DetectedParticipant>();
   for (const dp of existing ?? []) byName.set(dp.name.trim(), dp);
 
-  // Blank scrape — don't let it close everyone's interval. Leave list as-is.
+  // A blank read must not close everyone's interval.
   if (presentSet.size === 0) return Array.from(byName.values());
 
   const capturedMs = Date.parse(capturedAt);
 
-  // 1) Everyone currently present: ensure an open interval + refresh lastSeenAt.
+  // 1) Present now: an open interval, and lastSeenAt refreshed.
   for (const name of presentSet) {
     const current = byName.get(name);
     if (!current) {
@@ -219,16 +133,14 @@ export function mergePresence(
     const intervals = intervalsOf(current).map((iv) => ({ ...iv }));
     const last = lastInterval(intervals);
     if (last && last.leftAt === undefined) {
-      // Already present — nothing to open.
     } else if (last && Number.isFinite(capturedMs) && Number.isFinite(Date.parse(last.leftAt!)) &&
                capturedMs - Date.parse(last.leftAt!) <= PRESENCE_COALESCE_MS) {
-      // Reappeared within the flicker window — reopen the prior interval.
+      // Back within the flicker window: reopen the interval.
       delete last.leftAt;
     } else {
-      // Genuine rejoin — a new stretch.
       intervals.push({ joinedAt: capturedAt });
     }
-    // Re-resolve the match in case the attendee list was populated since.
+    // The attendee list may have been filled since.
     const rematched = buildDetectedParticipant(current.name, current.firstSeenAt, attendees);
     byName.set(name, {
       ...current,
@@ -236,17 +148,13 @@ export function mergePresence(
       matchedEmail: rematched.matchedEmail,
       matchedDisplayName: rematched.matchedDisplayName,
       matchedUserId: rematched.matchedUserId,
-      matchedImage: rematched.matchedImage,
       lastSeenAt: capturedAt,
       intervals,
     });
   }
 
-  // 2) Everyone known but absent now: close their open interval (they left).
-  // Always write back the materialized intervals so a legacy record (no
-  // `intervals` yet, back-filled as a single [firstSeen, lastSeen] span) is
-  // upgraded on the first snapshot that sees it gone — its departure stays at
-  // `lastSeenAt` (last positive evidence), not this scrape's time.
+  // 2) Known but gone now: close the interval. An old record is upgraded on the way, and its departure stays at
+  // `lastSeenAt`, the last evidence, not this snapshot's time.
   for (const [name, dp] of byName) {
     if (presentSet.has(name)) continue;
     const intervals = intervalsOf(dp).map((iv) => ({ ...iv }));
@@ -258,28 +166,22 @@ export function mergePresence(
   return Array.from(byName.values());
 }
 
-/** Presence status of one detected person, derived against the meeting window. */
 export interface AttendanceSummary {
-  /** ISO of their first arrival. */
+  /** ISO, the first arrival. */
   joinedAt: string;
-  /** ISO of their final departure, or null if still present at the end. */
+  /** ISO, the final departure; null if still there at the end. */
   leftAt: string | null;
-  /** Still in the call at the last observation. */
+  /** At the last observation. */
   present: boolean;
-  /** Left once and came back at least once. */
   rejoined: boolean;
-  /** Number of distinct presence stretches. */
   stints: number;
-  /** ms after meeting start that they first arrived (0 if at/before start). */
+  /** After the meeting's start; 0 if on time. */
   lateByMs: number;
-  /** ms before meeting end that they finally left, or null if present at end. */
+  /** Before the meeting's end; null if there at the end. */
   leftEarlyByMs: number | null;
 }
 
-/**
- * Summarize one participant's timeline against the meeting window
- * [startISO, endISO]. `endISO` omitted → "still present" left open.
- */
+/** Without `endISO`, "still present" stays open. */
 export function attendanceSummary(
   dp: DetectedParticipant,
   startISO: string,
@@ -319,10 +221,8 @@ export function attendanceSummary(
 }
 
 /**
- * Invitees who never showed: an invited attendee with no detected participant
- * matched to them (by email, or by normalized-name when unmatched). Declined
- * invitees are still reported (the UI can distinguish) — attendance is about
- * who was actually there, not who RSVP'd.
+ * Matched by email, or by normalized name. Declined invitees are included: this is who was there, not who said
+ * they would come.
  */
 export function absentInvitees(
   attendees: InvitedAttendee[] | undefined,
@@ -343,12 +243,18 @@ export function absentInvitees(
   });
 }
 
+/** Nobody until the meeting has been held and recorded to its end. */
+export function missedInvitees(
+  status: MeetingStatus,
+  attendees: InvitedAttendee[] | undefined,
+  detected: DetectedParticipant[] | undefined,
+): InvitedAttendee[] {
+  return status === "done" ? absentInvitees(attendees, detected) : [];
+}
+
 /**
- * Given the merged detected list, compute AI-seeded `speakerNames` entries for
- * high-confidence matches only. Keyed off the detected name (which is the
- * same string the bot's `activeSpeaker` reader emits into transcript segments),
- * so a rename maps a raw label directly to the invitee's display name.
- * Callers merge with `{ ...seeds, ...existing }` so user edits always win.
+ * High-confidence matches only, keyed by the detected name, which is the label the transcript carries. Callers
+ * merge `{ ...seeds, ...existing }`, so user edits win.
  */
 export function seedSpeakerNames(
   detected: DetectedParticipant[],
@@ -358,16 +264,8 @@ export function seedSpeakerNames(
     if (dp.matchConfidence !== "high") continue;
     const label = dp.matchedDisplayName ?? dp.matchedEmail;
     if (!label) continue;
-    // Skip the no-op. `high` confidence IS `normalizeName(detected) ===
-    // normalizeName(invitee)`, so a matched attendee whose detected name is
-    // already spelled the invitee's way seeded "Otis Allard" → "Otis Allard".
-    // Those entries rename nothing, yet they make `speakerNames` non-empty —
-    // which summoned the speaker-mapping UI, always expanded, above the
-    // transcript, listing each person as a mapping to themselves.
-    //
-    // Compared raw, NOT normalized: normalized equality holds for every high
-    // match by definition, so normalizing here would drop the seeds that do
-    // real work — "otis allard" → "Otis Allard" changes what's rendered.
+    // A name already spelled the invitee's way renames nothing. Compared raw, not normalized: every high match is
+    // equal when normalized, and "otis allard" to "Otis Allard" is a real change.
     if (label === dp.name) continue;
     out[dp.name] = label;
   }
@@ -375,12 +273,8 @@ export function seedSpeakerNames(
 }
 
 /**
- * Re-resolve every detected participant's match against the CURRENT invitee
- * list. Stored verdicts go stale: the roster may have been scraped before an
- * invitee's user record (and thus display name) existed, and a quiet meeting
- * produces no later roster event to trigger the upgrade path in mergePresence.
- * Timeline fields pass through untouched; match fields are recomputed fully —
- * including back to "none" when an invitee has since been pruned.
+ * Stored matches go stale when an invitee's record arrives later. The timeline stays; the match is computed
+ * again, back to "none" when the invitee is gone.
  */
 export function resolveDetected(
   detected: DetectedParticipant[] | undefined,
@@ -394,19 +288,11 @@ export function resolveDetected(
       matchedEmail: fresh.matchedEmail,
       matchedDisplayName: fresh.matchedDisplayName,
       matchedUserId: fresh.matchedUserId,
-      matchedImage: fresh.matchedImage,
     };
   });
 }
 
-/**
- * Google routinely leaves the ORGANIZER off an event's attendee list, so the
- * calendar owner's own meetings carried no invitee matching them — their
- * roster name rendered "(unmatched)" while their colleagues' matched. Append
- * the organizer as an implicit invitee when absent, enriched from the users
- * lookup the same way real attendees are. Organizers attend their own
- * meetings: responseStatus "accepted".
- */
+/** Google often leaves the organizer off the attendee list, and their name would stay unmatched. */
 export function withImplicitOrganizer(
   invited: InvitedAttendee[],
   organizer: { email: string; self: boolean } | undefined,
@@ -422,8 +308,7 @@ export function withImplicitOrganizer(
       email: organizer.email,
       displayName: u?.name ?? undefined,
       responseStatus: "accepted",
-      // Only org members exist in the users table — a solid proxy for the
-      // implicit entry (Google's own isOrgMember flag isn't available here).
+      // Only org members are in the users table.
       isOrgMember: !!u,
       userId: u?.id,
       image: u?.image ?? undefined,

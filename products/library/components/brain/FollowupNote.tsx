@@ -13,9 +13,8 @@ import { FollowupSources } from "./FollowupSources";
 import styles from "./followup.module.css";
 
 /**
- * A follow-up the brain drafted for a reader after their reading (B5): the text to change, where each point comes
- * from, and the person's own ways out. Vulpes never sends it: "Open in mail" starts a message in the person's own mail
- * app with the text as it stands, and "Mark sent" records that they sent it (marking the questions it answers).
+ * Vulpes never sends it: "Open in mail" starts a message in the person's own mail app, and "Mark sent"
+ * records that they sent it, marking the questions it answers.
  */
 export function FollowupNote({ roomId, manage, subject, draft }: { roomId: string; manage: boolean; subject: string; draft: { id: string; text: string; points: FollowupPoint[]; to: { name: string; email: string }; why: string } }) {
   const [busy, start] = useTransition();
@@ -67,7 +66,6 @@ export function FollowupNote({ roomId, manage, subject, draft }: { roomId: strin
   );
 }
 
-/** Asks the brain for a follow-up for one reader now (B5): anyone who sees the room may. */
 export function FollowupAsk({ roomId, readers }: { roomId: string; readers: Array<{ id: string; name: string }> }) {
   const [busy, start] = useTransition();
   const pick = useRef<HTMLSelectElement>(null);

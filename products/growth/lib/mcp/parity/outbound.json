@@ -1,0 +1,161 @@
+{
+  "action:app/(app)/outreach/actions.ts#addPeopleAction": "add_to_sequence",
+  "action:app/(app)/outreach/actions.ts#archiveSequenceAction": "archive_sequence",
+  "action:app/(app)/outreach/actions.ts#completeTaskAction": "complete_outreach_task",
+  "action:app/(app)/outreach/actions.ts#createSequenceAction": "create_sequence",
+  "action:app/(app)/outreach/actions.ts#discardSequenceDraftAction": "discard_sequence_draft",
+  "action:app/(app)/outreach/actions.ts#draftLinesAction": "draft_outreach_lines",
+  "action:app/(app)/outreach/actions.ts#duplicateSequenceAction": "duplicate_sequence",
+  "action:app/(app)/outreach/actions.ts#keepOnlyVersionAction": "update_sequence",
+  "action:app/(app)/outreach/actions.ts#pauseEnrolmentAction": "pause_enrolment",
+  "action:app/(app)/outreach/actions.ts#pauseSequenceAction": "pause_sequence",
+  "action:app/(app)/outreach/actions.ts#publishSequenceAction": "publish_sequence",
+  "action:app/(app)/outreach/actions.ts#recordOutcomeAction": "record_outcome",
+  "action:app/(app)/outreach/actions.ts#releasePeopleAction": {
+    "exempt": "human",
+    "why": "An oversight guard, the hold's whole promise: a person, never a tool call, lets in people an agent or an assistant asked to add, against each person's print as drawn. Their first messages go once they are in and cannot be called back; a tool asks through add_to_sequence and reads who waits through list_sequence_people."
+  },
+  "action:app/(app)/outreach/actions.ts#releaseWaitingSequenceAction": {
+    "exempt": "human",
+    "why": "An oversight guard, the hold's whole promise: a person, never a tool call, lets a sequence an agent or an assistant asked for start or change, against the version print they were shown. Its mail goes to the people let in and cannot be called back; a tool asks through start_sequence or publish_sequence and reads what waits through list_waiting."
+  },
+  "action:app/(app)/outreach/actions.ts#resumeEnrolmentAction": {
+    "exempt": "human",
+    "why": "Resuming a paused person starts mail to them again: a tool never resumes what was paused (DESIGN 9), so only a person on People's row does."
+  },
+  "action:app/(app)/outreach/actions.ts#resumeSequenceAction": "resume_sequence",
+  "action:app/(app)/outreach/actions.ts#saveSequenceAction": "update_sequence",
+  "action:app/(app)/outreach/actions.ts#sendBackPeopleAction": {
+    "exempt": "human",
+    "why": "A person's answer to a tool's ask, sending the people it asked to add back with the note the asker reads through list_sequence_people."
+  },
+  "action:app/(app)/outreach/actions.ts#sendBackSequenceAction": {
+    "exempt": "human",
+    "why": "A person's answer to a tool's ask, sending the start or the change back to a draft with the note the asker reads through get_sequence."
+  },
+  "action:app/(app)/outreach/actions.ts#sendInDoubtAgainAction": {
+    "exempt": "human",
+    "why": "A person's decision about an email the engine could not tell went: sending it again might give the reader a second copy, so only a person who looked at it decides, never a tool (release 1's rule for a message in doubt)."
+  },
+  "action:app/(app)/outreach/actions.ts#skipStepAction": "skip_outreach_task",
+  "action:app/(app)/outreach/actions.ts#startSequenceAction": "start_sequence",
+  "action:app/(app)/outreach/actions.ts#stopEnrolmentAction": "stop_enrolment",
+  "action:app/(app)/outreach/person-actions.ts#addReasonAction": "add_prospect_reason",
+  "action:app/(app)/outreach/person-actions.ts#checkAddressAction": "check_prospect_address",
+  "action:app/(app)/outreach/person-actions.ts#checkCompanyAction": "check_uk_company",
+  "action:app/(app)/outreach/person-actions.ts#leaveAloneAction": "mark_prospect",
+  "action:app/(app)/outreach/person-actions.ts#saidYesAction": {
+    "exempt": "human",
+    "why": "Said yes records that a person agreed to hear from the company, with what they said (DESIGN 6.5): a consent is evidence a tool must never invent, so only a member on this screen records one, and recordAgreement refuses a tool with a sentence. Withdrawing one is open to anyone."
+  },
+  "action:app/(app)/outreach/person-actions.ts#setFactsAction": "set_prospect_facts",
+  "action:app/(app)/outreach/reply-actions.ts#labelReplyAction": "label_outreach_reply",
+  "action:app/(app)/outreach/reply-actions.ts#leaveAloneAction": "leave_alone",
+  "action:app/(app)/outreach/reply-actions.ts#releaseReplyAction": {
+    "exempt": "human",
+    "why": "An oversight guard, the hold's whole promise: the mailbox's owner or a manager, never a tool call, lets an answer a tool or a member asked for go from that mailbox, against the reply print of the words they read. An answer cannot be called back; a tool asks through send_outreach_reply and reads what waits through get_outreach_reply."
+  },
+  "action:app/(app)/outreach/reply-actions.ts#replyStatusAction": "set_outreach_reply_status",
+  "action:app/(app)/outreach/reply-actions.ts#sendBackReplyAction": {
+    "exempt": "human",
+    "why": "A person's answer to an ask to send a reply, sending it back to a draft with the note the asker reads through get_outreach_reply."
+  },
+  "action:app/(app)/outreach/reply-actions.ts#sendReplyAction": "send_outreach_reply",
+  "action:app/(app)/outreach/reply-actions.ts#suggestReplyAction": "suggest_outreach_reply",
+  "action:app/(app)/settings/connections/companies-house-actions.ts#removeCompaniesHouseKeyAction": {
+    "exempt": "human",
+    "why": "The Companies House key is entered and removed on the screen only, by a person who can manage: a key never passes through a tool. check_uk_company says when no key is set."
+  },
+  "action:app/(app)/settings/connections/companies-house-actions.ts#setCompaniesHouseKeyAction": {
+    "exempt": "human",
+    "why": "The Companies House key is entered on the screen only, by a person who can manage, and kept sealed: a key never passes through a tool. check_uk_company says when no key is set."
+  },
+  "action:app/(app)/settings/outreach/actions.ts#addDomainAction": "add_outreach_domain",
+  "action:app/(app)/settings/outreach/actions.ts#checkDomainAction": "check_outreach_domain",
+  "action:app/(app)/settings/outreach/actions.ts#checkDomainSelectorAction": "check_outreach_domain",
+  "action:app/(app)/settings/outreach/actions.ts#removeDomainAction": "remove_outreach_domain",
+  "action:app/(app)/settings/outreach/actions.ts#setPaceAction": "set_outreach_settings",
+  "action:app/(app)/settings/outreach/mailboxes/[id]/actions.ts#changeConnectionAction": {
+    "exempt": "human",
+    "why": "It hands over another mail service's password, which no tool may carry, and names the servers a mailbox sends and reads through. get_outreach_mailbox says what is connected, and that a person changes the connection on the mailbox's page."
+  },
+  "action:app/(app)/settings/outreach/mailboxes/[id]/actions.ts#pauseMailboxAction": "pause_outreach_mailbox",
+  "action:app/(app)/settings/outreach/mailboxes/[id]/actions.ts#removeMailboxAction": "remove_outreach_mailbox",
+  "action:app/(app)/settings/outreach/mailboxes/[id]/actions.ts#resumeMailboxAction": "resume_outreach_mailbox",
+  "action:app/(app)/settings/outreach/mailboxes/[id]/actions.ts#setMailboxLimitsAction": "set_outreach_mailbox",
+  "action:app/(app)/settings/outreach/mailboxes/actions.ts#connectMailboxAction": {
+    "exempt": "human",
+    "why": "It hands over another mail service's password, which no tool may carry, and the connection is proved by a message to the member's own address that a person must see arrive. list_outreach_mailboxes says what is connected."
+  },
+  "action:app/(app)/settings/outreach/rules/actions.ts#applyPresetAction": "apply_outreach_preset",
+  "action:app/(app)/settings/outreach/rules/actions.ts#changeRuleAction": "change_outreach_rule",
+  "action:app/(app)/settings/outreach/rules/actions.ts#noteCheckedAction": "note_outreach_rule_checked",
+  "action:app/(app)/settings/outreach/rules/actions.ts#turnOffRuleAction": {
+    "exempt": "human",
+    "why": "Turning a region's outreach rule off is loosening a setting (the region follows the default again, so more messages may go), and every loosening in Growth is a person's on the screen: a tool that tried it is refused with the same sentence the store gives. Its versions stay as the record either way, and nothing is sent by it."
+  },
+  "page:/ask/[token]": {
+    "exempt": "visitor",
+    "why": "The one ask's page, read by a person a rule allows one message asking first (DESIGN 12.13): it carries a signed token naming the enrolment and the contact, opens with no session, and changes nothing until its own form is posted from the page. A person's answer is a consent, evidence a tool must never invent, so no tool can give it."
+  },
+  "page:/oc/[token]": {
+    "exempt": "visitor",
+    "why": "A person's own click on a link in an outreach email: the page a forged or changed click address opens, saying the link is no longer available. Opens and clicks are counted on the sequence's steps."
+  },
+  "page:/outreach": [
+    "list_sequences",
+    "list_waiting",
+    "list_outreach_tasks",
+    "list_sequence_starters"
+  ],
+  "page:/outreach/[id]": [
+    "get_sequence",
+    "list_sequence_people",
+    "get_enrolment",
+    "list_waiting"
+  ],
+  "page:/outreach/[id]/add": [
+    "preview_enrolment",
+    "add_to_sequence"
+  ],
+  "page:/outreach/[id]/edit": [
+    "get_sequence",
+    "update_sequence",
+    "check_sequence"
+  ],
+  "page:/settings/outreach": [
+    "list_outreach_mailboxes",
+    "list_outreach_rules"
+  ],
+  "page:/settings/outreach/mailboxes/[id]": "get_outreach_mailbox",
+  "page:/settings/outreach/rules/[region]": "get_outreach_rule",
+  "page:/stop/[token]": {
+    "exempt": "visitor",
+    "why": "The reader's own way out, from the link in an outreach email's foot: a person's own no, made by the person it names, never by a tool. A tool stops someone with stop_enrolment or leave_alone."
+  },
+  "route:GET /api/outbound/connect/[provider]/callback": {
+    "exempt": "browser",
+    "why": "Google's or Microsoft's own consent, signed in as the outreach mailbox: the browser goes to the provider's page and comes back with a state held to the person and a cookie, and the mailbox is kept once proved. list_outreach_mailboxes says what was connected."
+  },
+  "route:GET /api/public/outreach-click/[token]": {
+    "exempt": "visitor",
+    "why": "A person's own click on a tracked link in an outreach email, sent on to the address stored on the step with no session; it is counted on the sequence's steps."
+  },
+  "route:GET /oo/[token]": {
+    "exempt": "visitor",
+    "why": "A person's mail app fetching a tracked outreach email's picture, with no session; the opens it records are counted on the sequence's steps."
+  },
+  "route:GET /outreach/replies": "list_outreach_replies",
+  "route:POST /api/outbound/connect/[provider]": {
+    "exempt": "browser",
+    "why": "Google's or Microsoft's own consent, signed in as the outreach mailbox: the browser goes to the provider's page and comes back with a state held to the person and a cookie, and the mailbox is kept once proved. list_outreach_mailboxes says what was connected."
+  },
+  "route:POST /api/public/outreach-ask/[token]": {
+    "exempt": "visitor",
+    "why": "The answer behind the one ask's page: Yes records the agreement the person gave, No stops every enrolment of them and never asks again (DESIGN 12.13). Taken only from the page itself (Sec-Fetch-Site same-origin or none), one answer per token, and idempotent: a second changes nothing. Recording someone's agreement is a person's act, never a tool's."
+  },
+  "route:POST /api/public/outreach-stop/[token]": {
+    "exempt": "visitor",
+    "why": "A mail app's one-click stop (RFC 8058) and the stop page's button, made by the reader the link names, never by a tool. A tool stops someone with stop_enrolment or leave_alone."
+  }
+}

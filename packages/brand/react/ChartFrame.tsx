@@ -4,13 +4,12 @@ import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type
 import { cx } from "./cx";
 import { textOn } from "./chart-geometry";
 
-/** Measure the frame, never the plot. The server and hydration use defaultWidth.
- * Four pixels on each side keep the focus ring inside the scroll frame.
- * height reserves the plot's space; legends and the table may grow below it.
- * Use this render prop from a client component, or pass explicit chart sizes
- * from a server component. No chart geometry needs browser APIs.
+/**
+ * Measure the frame, never the plot. The server and hydration use defaultWidth. Four pixels on each side keep the
+ * focus ring inside the scroll frame. Use this render prop from a client component; from a server component pass
+ * explicit chart sizes.
  */
-export interface ChartFrameProps extends Omit<ComponentProps<"div">, "children"> {
+interface ChartFrameProps extends Omit<ComponentProps<"div">, "children"> {
   /** Minimum reserved plot height in CSS pixels; legends and tables may extend it. */
   height: number;
   /** Width supplied before measuring, in CSS pixels; defaults to 600. */
@@ -24,8 +23,7 @@ const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : us
 export function ChartFrame({ height, defaultWidth = 600, children, className, style, ref, ...props }: ChartFrameProps) {
   const node = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(defaultWidth);
-  // Measure before the first paint (a layout effect), so a chart never shows its default width and then jumps:
-  // the jump read as truncated labels and squeezed plots for a moment after load. The observer follows resizes.
+  // A layout effect, so a chart never shows its default width and then jumps.
   useIsomorphicLayoutEffect(() => {
     const element = node.current;
     if (!element) return;

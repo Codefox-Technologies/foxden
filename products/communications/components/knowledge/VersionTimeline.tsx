@@ -11,11 +11,6 @@ const short: Record<string, string> = {
   "Pending effective date": "Scheduled",
 };
 
-/* The dot beside a version number is the library's one marker for a tone, in
-   the library's own vocabulary — which has no "draft" or "withdrawn", so a
-   draft takes the neutral mark and a withdrawn version the urgent one. The
-   state's word is beside it either way, because identity never relies on
-   colour alone (canon §7.9). */
 const DOT: Record<VersionTone, DotTone> = {
   live: "success",
   staff: "info",
@@ -25,18 +20,6 @@ const DOT: Record<VersionTone, DotTone> = {
   past: "neutral",
 };
 
-/**
- * A source's versions as one strip, oldest on the left, each marked with its
- * state's tone and named by its state's word. The version you are reading
- * carries the den's one marker for "here" — the current tab's bar (canon §6,
- * v9.1) — because this strip is also how you move between versions.
- *
- * It is the library's `Tabs` now, which is what a row of items where exactly
- * one is current has always been: roving focus, Home and End, the overflow
- * scroll with its cut shadows, and the bar that glides to the chosen tab, none
- * of it written here. The "Older" loader sits in the strip's trailing slot,
- * which is the only slot `Tabs` has.
- */
 export function VersionTimeline({
   versions,
   selected,

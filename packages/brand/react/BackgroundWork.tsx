@@ -8,7 +8,7 @@ import { Icon } from "./icons";
 import { useLocale } from "./locale";
 import { WORK_MESSAGES, type WorkMessages } from "./messages/work";
 import { Popover, PopoverContent, PopoverTrigger } from "./Popover";
-export { dismissWork, failWork, finishWork, getWork, startWork, updateWork, workNotifications, workSummary, type WorkItem, type WorkState } from "./background-work";
+export { dismissWork, failWork, finishWork, getWork, startWork, workSummary, type WorkItem, type WorkState } from "./background-work";
 
 /** The live list of background work, for a product that draws it somewhere of its own. */
 export function useBackgroundWork(): readonly WorkItem[] {
@@ -21,8 +21,7 @@ export function useBackgroundWork(): readonly WorkItem[] {
  * runs, then one line in the sync state's register (a spinner and what is
  * running, with its progress), and a failure until it is cleared. Pressing it
  * opens the panel of every piece with its state, progress and next step. Put
- * it in `TopBar`'s `sync` slot; the bell hears each end through
- * `workNotifications`.
+ * it in `TopBar`'s `sync` slot.
  */
 export function BackgroundStatus({ work: supplied, onDismiss = dismissWork, words, className }: {
   /** The pieces to draw instead of the shared store's: a product that keeps its own list, or a fixed specimen. */
@@ -60,7 +59,7 @@ function WorkRow({ item, m, locale, onDismiss }: { item: WorkItem; m: WorkMessag
     <span className="fx-work-icon" aria-hidden="true">{item.state === "running" ? <span className="fx-kit-spinner" data-size="xs" /> : <Icon name={item.state === "done" ? "check" : "alert"} size={14} />}</span>
     <span className="fx-work-body">
       <span className="fx-work-label">{item.label}</span>
-      <span className="fx-work-meta">{[state, progress, item.detail].filter(Boolean).join(" · ")}</span>
+      <span className="fx-work-meta">{[state, progress, item.detail].filter(Boolean).join(", ")}</span>
     </span>
     <span className="fx-work-actions">
       {item.state === "failed" && item.retry && <button type="button" className="fx-btn fx-btn-sm" onClick={item.retry}>{m.retry}</button>}

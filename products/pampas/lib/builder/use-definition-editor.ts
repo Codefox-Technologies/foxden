@@ -31,12 +31,6 @@ function cssReportEntries(value: unknown): CssReportEntry[] {
   });
 }
 
-/**
- * Shared definition-editing machinery for the build and logic routes:
- * the builder store plus autosave (debounce, 409/422 handling, retry),
- * debounced validation, the beforeunload-while-dirty prompt, mod+z/mod+shift+z,
- * and the undo/redo label history behind the header tooltips.
- */
 export function useDefinitionEditor(
   formId: string,
   initial: { definition: FormDefinition; revision: number; keysLocked: boolean },

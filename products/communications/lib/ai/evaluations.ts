@@ -3,22 +3,13 @@ import { sql } from "drizzle-orm";
 import type { Database } from "@/lib/db/client";
 import type { AiEvaluationRecord } from "./types";
 
-// Bumped whenever a change to evals/assistance-cases.json alters what an
-// existing case measures; purely additive cases whose new behaviour is off by
-// default (e.g. the conversation-policy cases, version 2) do not bump it, so a
-// recorded evaluation stays valid for inboxes that leave the flags off. Cases
-// for behaviour that is on by default do bump it, since an older record never
-// measured what every inbox now does: version 3 adds the non-English cases,
-// whose query rewrite runs on every instance. The evaluation CLI refuses a
-// corpus at any other version, and only a record at this version gates.
+// Bump this whenever a change to evals/assistance-cases.json alters what an existing case measures, or adds cases for
+// behaviour that is on by default. Additive cases for behaviour that is off by default do not bump it, so a recorded
+// evaluation stays valid. The CLI refuses a corpus at any other version, and only a record at this version gates.
 export const ASSISTANCE_CORPUS_VERSION = 3;
 
-// The gate for auto mode is a recorded live evaluation on this instance. Only
-// the evaluation CLI writes here, and only in live mode; fixture runs never do.
-// `model` is the model that served the evaluation's reply calls, null when the
-// completions named none: the evidence an Admin owner marks that model evaluated
-// on (Admin → AI), since Admin's answer, not this row, decides which model
-// may reply to visitors.
+// The gate for auto mode. Only the evaluation CLI writes here, and only in live mode. Admin's answer, not this row,
+// decides which model may reply to visitors.
 export async function recordEvaluation(db: Database, input: { provider: "admin"; model?: string | null; cases: number; passed: number; providerCalls: number; corpusVersion: number; reportPath: string | null }): Promise<AiEvaluationRecord> {
   const id = randomUUID();
   const rows = await db.execute(sql`

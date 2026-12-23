@@ -1,4 +1,5 @@
-import { VISIBILITY_ORDER } from "@codefox/shared/access";
+import { newId } from "./ids";
+import { VISIBILITY_ORDER, type Role } from "@codefox/shared/access";
 import { getOrgSettings } from "./org-settings";
 import {
   claimUpcomingDispatch,
@@ -21,26 +22,22 @@ import type {
   TranscriptSegment,
 } from "./types";
 import { PLATFORM_META } from "./types";
+import { TAB_NO_BOT } from "./tab-capture/words";
 import { ORGANIZER_MUST_AGREE_NOTE, isInternalCall, organizerMustAgree } from "./auto-join";
 
 /**
- * Sending the notetaker into a call — the two doors that do it, shared by the
- * web routes (`POST /api/bots`, `POST /api/meetings/[id]/bot`) and the MCP
- * tools (`dispatch_meeting_bot`, `retry_meeting_bot`), so an agent dispatches
- * with exactly the validation, defaults and capacity handling the browser gets.
- *
- * Each returns a result rather than a Response: `status` is the HTTP status the
- * route answers with, and `reason` is a stable word a non-HTTP caller can turn
- * into its own next step without parsing the sentence.
+ * The web routes and the MCP tools both dispatch here, so validation, defaults and capacity are the same.
+ * `status` is the HTTP status; `reason` is a stable word a caller can act on.
  */
 
-export type DispatchFailureReason =
+type DispatchFailureReason =
   | "invalid_url"
   | "invalid_visibility"
   | "invalid_passcode"
   | "demo"
   | "not_organizer"
   | "imported"
+  | "tab"
   | "too_late"
   | "already_dispatching"
   | "knocking"
@@ -56,21 +53,18 @@ export type DispatchResult =
 interface Caller {
   userId: string;
   orgId: string;
+  /** With the role, decides whether the caller may be told which meeting's bot is knocking. */
+  email?: string;
+  role?: Role;
 }
 
-/** Run after the response; the route passes Next's `after`. */
 type Defer = (task: () => Promise<void>) => void;
 
 const fireAndForget: Defer = (task) => {
   void task().catch(() => {});
 };
 
-function newId(prefix: string): string {
-  return `${prefix}_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
-}
-
-// The suite ladder, not a local list: a rung added in @codefox/shared/access
-// must not need a second edit here to become dispatchable.
+// The suite's ladder, not a local list.
 const VISIBILITIES = new Set<MeetingVisibility>(VISIBILITY_ORDER);
 
 const RESPONSE_STATUSES = new Set<InvitedAttendee["responseStatus"]>([
@@ -80,26 +74,26 @@ const RESPONSE_STATUSES = new Set<InvitedAttendee["responseStatus"]>([
   "accepted",
 ]);
 
-/** Another meeting's bot is still knocking on this link (lib/knock-guard.ts). */
-function knockingElsewhere(title: string): DispatchResult {
+/**
+ * Named only when the caller may open that meeting; otherwise it is "a bot", so the refusal never gives away a
+ * private title.
+ */
+function knockingElsewhere(title: string | null): DispatchResult {
   return {
     ok: false,
     status: 409,
     reason: "knocking",
-    error:
-      `A bot is already on its way into this call ("${title}"). Admit it from the ` +
-      "meeting's waiting room instead of sending another.",
+    error: title
+      ? `A bot is already on its way into this call ("${title}"). Admit it from the ` +
+        "meeting's waiting room instead of sending another."
+      : "A bot is already on its way into this call, from a meeting you cannot open. Ask whoever sent it to admit it " +
+        "from the meeting's waiting room instead of sending another.",
   };
 }
 
-/** Longest Zoom passcode accepted on a retry. */
 export const PASSCODE_MAX = 64;
 
-/**
- * Best-effort validate + coerce the wire shape into `InvitedAttendee[]`.
- * Drops malformed items (never rejects the whole request) so a partial list
- * still lands on the meeting when the client sends one bad entry.
- */
+/** Drops malformed items instead of rejecting the whole request. */
 function sanitizeInvitedAttendees(raw: unknown): InvitedAttendee[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   const out: InvitedAttendee[] = [];
@@ -123,11 +117,7 @@ function sanitizeInvitedAttendees(raw: unknown): InvitedAttendee[] | undefined {
   return out;
 }
 
-/**
- * Fill in `userId` + `image` for any attendee the client didn't already hydrate
- * (defensive — the calendar popover ships them pre-hydrated). One batched query,
- * only when at least one entry is missing a userId.
- */
+/** For an attendee the client did not fill in. One query, and only when a userId is missing. */
 async function hydrateAttendees(list: InvitedAttendee[], orgId: string): Promise<InvitedAttendee[]> {
   const missing = list.filter((a) => !a.userId).map((a) => a.email);
   if (!missing.length) return list;
@@ -138,7 +128,7 @@ async function hydrateAttendees(list: InvitedAttendee[], orgId: string): Promise
     if (a.userId) return a;
     const u = byEmail.get(a.email.toLowerCase());
     if (!u) return a;
-    // Never overwrite a displayName that came from the client; only fill it.
+    // Never overwrite a displayName from the client; only fill it.
     return {
       ...a,
       userId: u.id,
@@ -148,7 +138,6 @@ async function hydrateAttendees(list: InvitedAttendee[], orgId: string): Promise
   });
 }
 
-/** Canned transcript used in simulated mode (no RECALL_API_KEY configured). */
 const SIM_SCRIPT: { speaker: string; text: string }[] = [
   {
     speaker: BOT_NAME,
@@ -167,31 +156,20 @@ export interface NewDispatch {
   visibility?: unknown;
   calendarEventId?: unknown;
   invitedAttendees?: unknown;
-  /** Calendar-popover path: whether the sender organizes the event. */
+  /** Whether the sender organizes the event, from the calendar popover. */
   organizerSelf?: unknown;
 }
 
 /**
- * Dispatch the bot to a meeting link, creating the meeting.
- *
- * `calendarEventId`/`invitedAttendees` land only from the calendar-popover
- * "Send bot" path; the legacy NewMeetingDialog omits them and the meeting is
- * created with `invitedAttendees` left undefined (matches legacy rows).
- *
- * `visibility` is the dialog's explicit access choice. Omitting it falls back to
- * the organization's default sharing level, which is `org` until an admin sets
- * it otherwise — so an old client that never sends the field behaves exactly as
- * it always has. With a bot service configured we send a real bot and wait for
- * webhooks; without it, we create a simulated meeting with a canned transcript
- * so the flow is demoable.
+ * Without `visibility` it takes the organization's default. Without a bot service it makes a simulated meeting
+ * with a canned transcript.
  */
 export async function dispatchNewMeeting(
   caller: Caller,
   payload: NewDispatch,
   defer: Defer = fireAndForget
 ): Promise<DispatchResult> {
-  // Accept whatever the user pasted — a full URL, a protocol-less link, a bare
-  // Google Meet code, or a raw Zoom ID — and normalize to a canonical join URL.
+  // A full URL, a bare Meet code or a raw Zoom ID, normalized to a join URL.
   const parsed = normalizeMeetingUrl(typeof payload.meetingUrl === "string" ? payload.meetingUrl : "");
   if (!parsed.url) {
     return {
@@ -201,9 +179,7 @@ export async function dispatchNewMeeting(
       error: parsed.error || "A valid meeting link is required",
     };
   }
-  // Closed-set validated: an unrecognized value is a
-  // client bug, and silently falling back to org-visible would be the failure
-  // mode that leaks a meeting the user meant to keep to themselves.
+  // An unknown value is refused: falling back to org-visible would leak a meeting meant to stay private.
   if (payload.visibility !== undefined && !VISIBILITIES.has(payload.visibility as MeetingVisibility)) {
     return {
       ok: false,
@@ -218,19 +194,15 @@ export async function dispatchNewMeeting(
   const meetingUrl = parsed.url;
   const platform = parsed.platform;
 
-  // One bot per call applies to hand-sent bots too. A second one on a link
-  // whose bot is still knocking is one more knock Meet weighs against both
-  // (lib/knock-guard.ts); one was sent this way while the
-  // meeting's own bot was being refused.
-  const knocking = await findKnockingBotOnLink(caller.orgId, meetingUrl, Date.now());
+  // One bot per call applies to hand-sent bots too: a second knock on the same link counts against both with
+  // Meet.
+  const knocking = await findKnockingBotOnLink(caller.orgId, meetingUrl, Date.now(), null, caller);
   if (knocking) return knockingElsewhere(knocking.title);
   const now = new Date().toISOString();
   const id = newId("m");
   const title = requestedTitle || `${PLATFORM_META[platform].label} meeting`;
 
-  // Calendar-popover path: stamp the event id (format `${eventId}:${startISO}`)
-  // and mark the meeting as `source: "calendar"` so listMeetings/dedupe treat it
-  // the same as an auto-joined one. Crude format check keeps mangled ids out.
+  // `${eventId}:${startISO}`; the format check keeps mangled ids out.
   const calendarEventId =
     typeof payload.calendarEventId === "string" && payload.calendarEventId.includes(":")
       ? payload.calendarEventId
@@ -238,9 +210,8 @@ export async function dispatchNewMeeting(
 
   const cleanedAttendees = sanitizeInvitedAttendees(payload.invitedAttendees);
 
-  // An internal calendar call is its organizer's to send the bot into
-  // (lib/auto-join.ts). A calendar event whose organizer we cannot show to be
-  // the sender is refused rather than assumed.
+  // Only its organizer may send a bot into an internal call. When we cannot show the sender is the organizer, it
+  // is refused.
   if (
     calendarEventId &&
     organizerMustAgree({
@@ -252,12 +223,7 @@ export async function dispatchNewMeeting(
   }
   const invitedAttendees = cleanedAttendees ? await hydrateAttendees(cleanedAttendees, caller.orgId) : undefined;
 
-  // What the dialog gets when it does not choose: the ORG's default, not the
-  // fold's. Leaving the field unset used to mean "org-visible" by way of
-  // `visibilityOf`, which was right while that was the only shared level and
-  // wrong the moment an admin could pick a different one — an organization that
-  // sets its default to admins-only would still have every manual dispatch land
-  // org-wide.
+  // Must be the org's own default: an unset field would read as org-visible, whatever an admin chose.
   const orgDefault = (await getOrgSettings(caller.orgId)).defaultSharing;
 
   const base: Meeting = {
@@ -265,11 +231,7 @@ export async function dispatchNewMeeting(
     orgId: caller.orgId,
     createdBy: caller.userId,
     visibility: visibility ?? orgDefault,
-    // A person picked this, on this dispatch — never the auto-share matrix.
-    // Falling back to the org default is still not a person's choice, so it is
-    // recorded as `auto`: the provenance field has to stay honest about who
-    // decided, or the meeting screen tells the owner they chose something they
-    // never saw.
+    // `manual` only when a person picked it on this dispatch; the org default is recorded as `auto`.
     visibilitySource: visibility ? "manual" : "auto",
     ...(calendarEventId ? { source: "calendar" as const, calendarEventId } : {}),
     title,
@@ -303,12 +265,11 @@ export async function dispatchNewMeeting(
       base.status = "scheduled";
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to dispatch bot";
-      // The playground's one notetaker per person (lib/playground-limits.ts):
-      // the person's own limit, not an outage, so it is said as one.
+      // The person's own limit on the playground, not an outage.
       if (err instanceof PlaygroundBotLimitError) {
         return { ok: false, status: 429, reason: "playground_limit", error: message };
       }
-      // 502 for both, as this route always answered; the reason tells them apart.
+      // 502 for both; the reason tells them apart.
       return {
         ok: false,
         status: 502,
@@ -317,7 +278,6 @@ export async function dispatchNewMeeting(
       };
     }
   } else {
-    // Simulated mode: pretend the bot joined and recorded a short call.
     base.botId = newId("sim");
     base.status = "recording";
     base.participants = ["Dorian", "Guest", BOT_NAME];
@@ -333,13 +293,9 @@ export async function dispatchNewMeeting(
   }
 
   await upsertMeeting(base);
-  // New row → nudge the org so other members' lists pick it up live (the
-  // creator already has it from this response). Payload-free: a private meeting
-  // stays owner-only through the authz'd list refetch.
+  // Carries no payload: a private meeting reaches only its owner, through the authorized refetch.
   publish(caller.orgId, { topic: "meetings" });
-  // Simulated meetings finish immediately with a transcript — name them after the
-  // response (real meetings get titled from the "done" webhook instead), then
-  // publish again so the generated title lands live.
+  // A simulated meeting gets its title after the response; a real one from the "done" webhook.
   if (simulated && base.botId) {
     const botId = base.botId;
     defer(async () => {
@@ -351,20 +307,20 @@ export async function dispatchNewMeeting(
 }
 
 /**
- * Send a fresh bot to an existing meeting's link. The old bot is stopped first
- * — a wedged one still holds a concurrency slot, and the box only has so many.
- * The caller has already resolved `meeting` through the visibility-scoped
- * `getMeeting`; anyone who can see a meeting may re-send its bot.
+ * The old bot is stopped first, because a wedged one still holds a slot. The caller already resolved `meeting`
+ * through `getMeeting`; anyone who can see a meeting may send its bot again.
  */
 export async function redispatchMeeting(
   caller: Caller,
   meeting: Meeting,
   passcode: unknown
 ): Promise<DispatchResult> {
-  // A meeting made from an imported recording has no call to join (lib/import/), for the route and the tool alike.
+  // No call to join.
   if (meeting.source === "import") {
     return { ok: false, status: 409, reason: "imported", error: "This meeting was imported from a recording." };
   }
+  // No call either: its words come from the person's own browser.
+  if (meeting.source === "tab") return { ok: false, status: 409, reason: "tab", error: TAB_NO_BOT };
   const typedPasscode = typeof passcode === "string" ? passcode.trim() : "";
   if (typedPasscode.length > PASSCODE_MAX) {
     return { ok: false, status: 400, reason: "invalid_passcode", error: "That passcode is too long." };
@@ -377,20 +333,16 @@ export async function redispatchMeeting(
       error: "No bot service is configured: this meeting is a demo.",
     };
   }
-  // A recently-done meeting may rejoin (told to leave, wanted back) — the
-  // handler below keeps the transcript and appends. Only a long-over call is
-  // refused (lib/rejoin-rules).
+  // A meeting done recently may be rejoined: the transcript is kept and appended to.
   const gate = canRejoin(meeting);
   if (!gate.ok) return { ok: false, status: 409, reason: "too_late", error: gate.error };
 
-  // Someone else's internal call is not ours to send the bot into by hand.
   if (meeting.source === "calendar" && organizerMustAgree({ internal: isInternalCall(meeting), organizerSelf: meeting.organizerSelf })) {
     return { ok: false, status: 403, reason: "not_organizer", error: ORGANIZER_MUST_AGREE_NOTE };
   }
 
-  // Re-sending withdraws a knock in progress, and Meet stops admitting a bot
-  // that keeps doing that (lib/knock-guard.ts). 429 on the cooldown so a client
-  // reads "later", 409 on the knock so it reads "not while that one stands".
+  // Sending again withdraws a knock in progress (lib/knock-guard.ts). 429 on the cooldown reads as "later", 409
+  // as "not while that one stands".
   const block = redispatchBlock(meeting, Date.now());
   if (block) {
     return {
@@ -401,13 +353,11 @@ export async function redispatchMeeting(
     };
   }
   const elsewhere = meeting.orgId
-    ? await findKnockingBotOnLink(meeting.orgId, meeting.meetingUrl, Date.now(), meeting.id)
+    ? await findKnockingBotOnLink(meeting.orgId, meeting.meetingUrl, Date.now(), meeting.id, caller)
     : null;
   if (elsewhere) return knockingElsewhere(elsewhere.title);
 
-  // "Send bot now" on an `upcoming` row races the auto-join sweep inside its
-  // T-2min window — take the sweep's own dispatch claim so exactly one bot
-  // goes, whichever side gets there first.
+  // Takes the auto-join sweep's own claim, so exactly one bot goes.
   const wasUpcoming = meeting.status === "upcoming";
   if (wasUpcoming && !(await claimUpcomingDispatch(meeting.id))) {
     return {
@@ -429,9 +379,7 @@ export async function redispatchMeeting(
       orgId: meeting.orgId ?? caller.orgId,
       passcode: meetingPasscode,
     });
-    // Keep the transcript: a rejoin after a mid-call drop should add to what was
-    // already captured, and segments carry stable ids so the bot's own retries
-    // dedup rather than double up.
+    // Segments have stable ids, so the bot's retries dedupe.
     const rejoined = await upsertMeeting({
       ...meeting,
       botId: bot.id,
@@ -439,16 +387,14 @@ export async function redispatchMeeting(
       botDispatchedAt: new Date().toISOString(),
       status: "scheduled",
       failureReason: null,
-      // Cleared with the prose it belongs to, so a meeting that then succeeds
-      // does not leave a stale cause behind in its document.
+      // Cleared with its text, so a meeting that then succeeds keeps no stale cause.
       failureCode: null,
       meetingPasscode,
     });
     publish(caller.orgId, { topic: "meeting", id: meeting.id });
     return { ok: true, meeting: rejoined, simulated: false };
   } catch (err) {
-    // Give the row back to the sweep — otherwise the sentinel wedges it until
-    // the reaper flips it to failed long after the meeting started.
+    // Otherwise the claim keeps the sweep away until the reaper fails the row.
     if (wasUpcoming) await releaseDispatchClaim(meeting.id).catch(() => {});
     const message = err instanceof Error ? err.message : "Failed to dispatch bot";
     if (err instanceof PlaygroundBotLimitError) {

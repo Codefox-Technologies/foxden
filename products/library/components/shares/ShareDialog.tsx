@@ -19,11 +19,7 @@ import type { ShareDialogView, ShareListItem } from "@/lib/shares/read";
 import { saveTyped } from "@/components/live/typed";
 import { colleagueAddressAction, createShareAction, revokeShareAction, type ShareState } from "./actions";
 
-/**
- * Share (design §8.4): this page, one version of it read only, with a colleague, with someone outside by
- * email, or by a link. The dialog reads the page's shares as it opens, lists who each reaches and who
- * opened it, and stops any of them. A link is shown once, as it is made: only its digest is kept.
- */
+/** A link is shown once, as it is made: only its digest is kept. */
 
 /** The dialog's view, read with a GET (app/api/pages/[id]/shares): opening Share writes nothing. Its times come back as dates. */
 async function readShares(pageId: string): Promise<ShareDialogView | { error: string }> {
@@ -31,7 +27,6 @@ async function readShares(pageId: string): Promise<ShareDialogView | { error: st
     const res = await fetch(`/api/pages/${encodeURIComponent(pageId)}/shares`, { cache: "no-store" });
     const text = await res.text();
     const view = JSON.parse(text, (key, value) => (typeof value === "string" && ["createdAt", "expiresAt", "stoppedAt", "at"].includes(key) ? new Date(value) : value));
-    // Only ever read because Share was pressed (or a share just made or stopped): its failure is the person's to hear.
     if ("error" in view) toastError("Could not read this page's shares", new Error(view.error));
     return view;
   } catch (error) {
@@ -48,14 +43,12 @@ const MODES = [
   { value: "link", label: "A link" },
 ] as const;
 
-/** The way this person shared last, so the dialog opens on it (most people share the same way each time). */
 const MODE_KEY = "library:share-mode";
 const isMode = (v: string): v is Mode => MODES.some((m) => m.value === v);
 
 const versionLabel = (v: { number: number; name: string | null }, latest: number) =>
   `Version ${v.number}${v.name ? `, ${v.name}` : ""}${v.number === latest ? " (the latest)" : ""}`;
 
-/** Named versions first, and the latest named one chosen (§6.4: a share pins a named version). */
 function VersionField({ view, allowLatest }: { view: ShareDialogView; allowLatest: boolean }) {
   const latest = view.latest ?? 0;
   return (
@@ -74,7 +67,6 @@ function ExpiryField({ view }: { view: ShareDialogView }) {
   return (
     <Field
       label="Expires after (days)"
-      // The box's own default (LIBRARY_SHARE_EXPIRY_DAYS) is filled in, so the hint says so.
       hint={`${view.defaultExpiryDays ? `${view.defaultExpiryDays} days unless you change it. ` : ""}Blank: it does not expire. You can stop it at any time.`}
     >
       <Input name="expiresInDays" type="number" inputMode="numeric" min={1} max={3650} defaultValue={view.defaultExpiryDays ?? ""} />
@@ -90,16 +82,15 @@ function NewShareForm({ pageId, view, mode, onMade }: { pageId: string; view: Sh
   const [link, setLink] = useState<string | null>(null);
   /** The address outside the organisation named after a first press of Send; the second press sends to it. */
   const [outsideTo, setOutsideTo] = useState<string | null>(null);
-  /** Why the address typed is not someone outside (a colleague's), said at the first press. */
   const [notOutside, setNotOutside] = useState<string | null>(null);
   const outsideBlocked = mode !== "member" && !view.outside.allowed ? (view.outside as { why: string }).why : null;
-  const noMail = mode === "email" && !view.mail ? "Sending to someone outside checks their address with a code by email, and this Vulpes is not set up to send email. A manager sets it up in Settings, under Email." : null;
+  const noMail = mode === "email" && !view.mail ? "Sending to someone outside checks their address with a code by email, and this server is not set up to send email. A manager sets it up in Settings, under Email." : null;
   const blocked = outsideBlocked ?? noMail;
   if (link) {
     return (
       <div className="lib-stack" aria-label="Your new link">
         <CopyField value={link} label="The link" action="Copy link" />
-        <p className="fx-hint">Copy it now: Vulpes keeps only a fingerprint of it, so it cannot show it again. Make a new link if this one is lost.</p>
+        <p className="fx-hint">Copy it now: only a fingerprint of it is kept, so it cannot be shown again. Make a new link if this one is lost.</p>
         <div>
           <button type="button" className="fx-btn fx-btn-sm" onClick={() => setLink(null)}>Make another link</button>
         </div>
@@ -112,7 +103,7 @@ function NewShareForm({ pageId, view, mode, onMade }: { pageId: string; view: Sh
       action={createShareAction.bind(null, pageId)}
       className="lib-stack lib-share-form"
       onSubmit={(event) => {
-        // Sending outside the organisation names who will read it first, and sends on the second press (den gate G6).
+        // Sending outside the organisation names who will read it first, and sends on the second press.
         if (mode !== "email") return;
         const to = String(new FormData(event.currentTarget).get("email") ?? "").trim();
         if (to === outsideTo) return;
@@ -121,7 +112,7 @@ function NewShareForm({ pageId, view, mode, onMade }: { pageId: string; view: Sh
         // A colleague's address is not called outside: the server knows who is in the organisation.
         void colleagueAddressAction(to).then((why) => (why ? setNotOutside(why) : setOutsideTo(to)), () => setOutsideTo(to));
       }}
-      // A refusal ("Jonah can already open this page in its space") is said once, in the form, where the focus goes (readiness L75).
+      // A refusal ("Jonah can already open this page in its space") is said once, in the form, where the focus goes.
       errorClassName="fx-form-error"
       onError={() => setOutsideTo(null)}
       onSuccess={(state) => {
@@ -133,8 +124,6 @@ function NewShareForm({ pageId, view, mode, onMade }: { pageId: string; view: Sh
             ok ? toast("Link made and copied", { tone: "success" }) : toastError("Link made, but not copied", new Error("Copy it from the field below.")),
           );
         }
-        // Anything else done is said once, in the form ("Shared. They will find it under Shared with me."), not in a
-        // toast over the dialog's title as well.
         onMade();
       }}
     >
@@ -149,7 +138,6 @@ function NewShareForm({ pageId, view, mode, onMade }: { pageId: string; view: Sh
             autoComplete="off"
             disabled={!!blocked}
             data-autofocus=""
-            // Another address is asked about afresh: the button and the notices were about the one before.
             onChange={(event) => {
               if (event.currentTarget.value.trim() === outsideTo) return;
               setOutsideTo(null);
@@ -178,13 +166,12 @@ function NewShareForm({ pageId, view, mode, onMade }: { pageId: string; view: Sh
             <input type="checkbox" name="verify" disabled={!!blocked || !view.mail} />
             <span className="lib-choice-text">
               <span className="lib-choice-label">Ask for their email address</span>
-              <span className="fx-hint">{view.mail ? "Whoever opens it is sent a code to check their address, and you see who opened it." : "Needs email, which this Vulpes is not set up to send."}</span>
+              <span className="fx-hint">{view.mail ? "Whoever opens it is sent a code to check their address, and you see who opened it." : "Needs email, which this server is not set up to send."}</span>
             </span>
           </label>
         </>
       )}
       <div>
-        {/* A link needs nothing typed, so the focus waits on its button: S, then Enter, makes it and copies it. */}
         <button type="submit" className="fx-btn fx-btn-primary" disabled={!!blocked} data-autofocus={mode === "link" ? "" : undefined}>
           {mode === "member" ? "Share" : mode === "email" ? (outsideTo ? `Send to ${outsideTo}` : "Send") : "Make link"}
         </button>
@@ -262,7 +249,7 @@ function ShareRowView({ pageId, share, onChange }: { pageId: string; share: Shar
   );
 }
 
-export function ShareDialog({ pageId, title, rooms = false }: { pageId: string; title: string; /** Rooms are on here: someone outside can be sent to a room instead, where reading is seen. */ rooms?: boolean }) {
+export function ShareDialog({ pageId, title, rooms = false }: { pageId: string; title: string; rooms?: boolean }) {
   const [view, setView] = useState<ShareDialogView | { error: string } | null>(null);
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<Mode>("member");
@@ -271,18 +258,19 @@ export function ShareDialog({ pageId, title, rooms = false }: { pageId: string; 
     writeChoice(MODE_KEY, next);
   };
   const router = useRouter();
+  const confirm = useConfirm();
   const [pending, start] = useTransition();
   const load = () => start(async () => setView(await readShares(pageId)));
-  // It opens once its shares are read, so it names who sees the page already from its first frame (den gate G6).
   const show = () =>
     start(async () => {
       setMode(readChoice(MODE_KEY, MODES.map((m) => m.value)) ?? "member");
       // A share pins a version: what was typed since the last one is made one first, so "the latest" it offers holds it.
-      if (await saveTyped()) router.refresh();
+      const saved = await saveTyped(confirm);
+      if (saved === null) return;
+      if (typeof saved === "number") router.refresh();
       setView(await readShares(pageId));
       setOpen(true);
     });
-  // The form's first field takes the focus as the dialog opens, and again when the way of sharing changes.
   const ready = open && view !== null && !("error" in view);
   useEffect(() => {
     if (ready) document.querySelector<HTMLElement>(".lib-share-form [data-autofocus]:not(:disabled)")?.focus();
@@ -318,7 +306,6 @@ export function ShareDialog({ pageId, title, rooms = false }: { pageId: string; 
         ) : (
           <div className="lib-stack">
             <Segmented label="Share with" options={MODES} value={mode} onValueChange={(v) => isMode(v) && pick(v)} />
-            {/* Both ways out stay, and each says when to use the other (readiness L04, owner). */}
             {mode !== "member" && rooms && (
               <p className="fx-hint">
                 A share is a quick read-only copy{mode === "link" ? ", with a password and an expiry if you want them" : ""}. To see who read what and answer their questions, put the page in a room.{" "}
@@ -328,7 +315,6 @@ export function ShareDialog({ pageId, title, rooms = false }: { pageId: string; 
                   onClick={() => {
                     setOpen(false);
                     setView(null);
-                    // The page's own "Add to a room", opened as its button would be.
                     requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-page-action="room"]')?.click());
                   }}
                 >
@@ -348,7 +334,7 @@ export function ShareDialog({ pageId, title, rooms = false }: { pageId: string; 
               ) : (
                 <EmptyState bare title="Not shared yet" hint="Whoever you share it with shows up here, with who has opened it." />
               )}
-              {/* What stopped stays on record, with who opened it, as the stop's confirm says (readiness L32). */}
+              {/* What stopped stays on record, with who opened it, as the stop's confirm says. */}
               {view.stopped.length > 0 && (
                 <Accordion
                   items={[

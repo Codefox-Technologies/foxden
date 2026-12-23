@@ -153,6 +153,8 @@ export const gcp: CloudProvider = {
       {
         env: "GOOGLE_PROJECT",
         label: "Project ID",
+        getUrl: "https://console.cloud.google.com/projectcreate",
+        getHint: "create a project, then copy the Project ID shown under its name",
         secret: false,
         shape: PROJECT_ID,
         shapeHint: "a Project ID is 6 to 30 lowercase letters, digits and hyphens, starting with a letter (like foxden-471512), not the project's name or number",
@@ -163,6 +165,8 @@ export const gcp: CloudProvider = {
         // Terraform's output, and when foxden supplies it the variables that would outrank it are blanked.
         env: "GOOGLE_APPLICATION_CREDENTIALS",
         label: "key file path",
+        getUrl: "https://console.cloud.google.com/iam-admin/serviceaccounts",
+        getHint: "pick your project, click the foxden account, Keys, Add key, Create new key, JSON",
         secret: true,
         ambientCovers: true,
         shape: KEY_FILE,

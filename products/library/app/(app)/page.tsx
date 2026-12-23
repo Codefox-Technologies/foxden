@@ -7,20 +7,17 @@ import { firstStepSpace, homeFigures, pageFacts, spaceSummaries, type PageFacts 
 import { changedPages, favouritePages, hasWritten, recentPages, type ChangedPage } from "@/lib/pages/queries";
 import { DECIDE_MAX } from "@/lib/waiting/decide";
 import { waitingFor } from "@/lib/waiting/read";
-import { countWords, waitingHref } from "@/lib/waiting/words";
 import { anothersPersonal, canEditPages, listSpaces } from "@/lib/spaces/access";
 import { accessRequestRows, pendingAccessRequests } from "@/lib/spaces/access-request";
 import { AccessRequests } from "@/components/spaces/AccessRequests";
 import { markOf } from "@/lib/spaces/look";
 import { listSpaceTypes } from "@/lib/spaces/types";
 import { shellTypeOf, WHAT_A_SPACE_IS } from "@/components/spaces/type-words";
-import { inSentence } from "@/components/shell/rail-sections";
 import { askOffered } from "@/lib/ask/limits";
 import { listPeople } from "@/lib/people/people";
 import { settingsInAdmin } from "@/lib/settings/in-admin";
 import { pageGlyph } from "@/components/kinds";
 import { PageRows } from "@/components/pages/PageRows";
-import { StarIcon } from "@/components/icons";
 import { NewSpaceDialog } from "@/components/shell/NewSpaceDialog";
 import { HomeWelcome, type WelcomeStep } from "@/components/shell/HomeWelcome";
 import { NewPageButton } from "@/components/shell/NewPageButton";
@@ -31,57 +28,46 @@ import { SearchInput } from "@/packages/brand/react/inputs";
 import { Button } from "@/packages/brand/react/controls";
 import { ExactTitle } from "@/components/LocalTime";
 import { PageHeader } from "@/packages/brand/react/feedback";
+import { ReaderTimeline } from "@/packages/brand/react/ReaderTimeline";
 import { Chip } from "@/packages/brand/react/controls";
-import { rowOf } from "@/components/waiting/WaitingView";
-import { WaitingList, type WaitingGroup } from "@/components/waiting/WaitingList";
-import { Constellation } from "@/components/graph/Constellation";
-import { env } from "@/lib/config/env";
+import { waitingGroups } from "@/components/waiting/groups";
+import { WaitingList } from "@/components/waiting/WaitingList";
 import { PageBand } from "@/components/shell/PageBand";
 
 export const metadata: Metadata = { title: "Home" };
 
 const glyphOf = (facts: Map<string, PageFacts>, id: string) => pageGlyph(facts.get(id) ?? { kind: "doc" });
 
-/** What changed lately: each page, who wrote it last (a person, or an AI, which is said), where it lives and when. */
 function ChangedRows({ pages, facts }: { pages: ChangedPage[]; facts: Map<string, PageFacts> }) {
   return (
-    <ul className="lib-rows lib-rows-ruled">
-      {pages.map((p) => (
-        <li key={p.id} className="lib-row-item">
-          <PageGlyphIcon glyph={glyphOf(facts, p.id)} />
-          <Link href={`/p/${p.id}`} className="lib-row-title">{p.title}</Link>
-          {p.isNew && <Chip tone="accent">New</Chip>}
-          {p.ai && <Chip tone="quiet">AI</Chip>}
-          <span className="lib-row-meta">
-            {p.by ? `${p.by} · ` : ""}
-            {p.spaceName}
-            {" · "}
-            <ExactTitle at={p.at}>{formatRelativeTime(p.at)}</ExactTitle>
+    <ReaderTimeline
+      aria-label="What happened this week"
+      order="descending"
+      groupBy="day"
+      events={pages.map((p) => ({
+        key: p.id,
+        at: p.at,
+        title: (
+          <span className="lib-change-name">
+            <PageGlyphIcon glyph={glyphOf(facts, p.id)} />
+            <Link href={`/p/${p.id}`} className="lib-row-title">{p.title}</Link>
+            {p.isNew && <Chip tone="accent">New</Chip>}
+            {p.ai && <Chip tone="quiet">AI</Chip>}
           </span>
-        </li>
-      ))}
-    </ul>
+        ),
+        by: p.by ?? undefined,
+        children: p.spaceName,
+      }))}
+    />
   );
 }
 
-/** How many of what waits, of what changed and of the spaces are drawn on Home; the rest are a link away. */
-const WAITING_ON_HOME = 5;
-const CHANGED_ON_HOME = 8;
+const CHANGED_ON_HOME = 20;
 const SPACES_ON_HOME = 8;
 
 const count = (n: number, one: string, many: string) => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
 
-/**
- * Home answers what a person came for, whatever the spaces are for (owner: Home counted pages and said
- * nothing a person came for): find something, what needs you, and what happened. Its head greets the person, says the
- * week in one sentence and holds the search, Ask beside it where Ask is offered, and New page and New space. Then what
- * waits for this person to accept or turn down, decided right here (the Inbox's Waiting for you, its first few), and
- * the pages that changed this week, newest first, with who wrote each and whether that was an AI (the whole list is /changes); beside them the
- * spaces they were last busy in, what they were reading and their favourites; under it all the graph of everything
- * they can open. A person's first visits get the welcome first, with the steps that are theirs (a manager in an empty
- * company: a space, a page, the team; someone invited: look around, a page, a favourite), and a company with nothing
- * written draws no empty shelves under it. All of it is already filtered by access.
- */
+/** Everything shown is already filtered by access. */
 export default async function HomePage() {
   const user = await requirePageUser();
   const viewer = viewerOf(user);
@@ -90,13 +76,11 @@ export default async function HomePage() {
     listSpaceTypes(getDb(), viewer.organisationId),
     spaceSummaries(getDb(), viewer),
     favouritePages(getDb(), viewer),
-    // Home keeps what the person was reading in an archived space, marked (it still opens); every other list leaves it out.
     recentPages(getDb(), viewer, undefined, { archived: "marked" }),
     changedPages(getDb(), viewer, { limit: CHANGED_ON_HOME }),
-    waitingFor(getDb(), viewer, { limit: WAITING_ON_HOME }),
+    waitingFor(getDb(), viewer),
     hasWritten(getDb(), viewer),
     askOffered(getDb(), viewer.organisationId),
-    // Requests to edit a space they manage wait for them too, counted as Waiting for you counts them.
     pendingAccessRequests(getDb(), viewer),
   ]);
   const waits = waiting.total + requests.length;
@@ -105,10 +89,7 @@ export default async function HomePage() {
     homeFigures(getDb(), viewer, spaces.map((s) => s.id)),
   ]);
   const anyPages = [...summaries.values()].some((x) => x.pages > 0);
-  const groups: WaitingGroup[] = waiting.spaces
-    .map((s) => ({ slug: s.slug, name: s.name, summary: `${countWords(s.counts)} waiting`, total: s.total, rows: waiting.items.filter((i) => i.space.id === s.id).map(rowOf) }))
-    .filter((g) => g.rows.length);
-  // The spaces last worked in first; one nothing was ever written in comes last.
+  const groups = waitingGroups(waiting);
   const ordered = spaces
     .map((space) => ({ space, ...(summaries.get(space.id) ?? { pages: 0, changedAt: null }) }))
     .sort((a, b) => (b.changedAt?.getTime() ?? 0) - (a.changedAt?.getTime() ?? 0));
@@ -118,7 +99,6 @@ export default async function HomePage() {
   const writable = [...ordered.filter((x) => x.space.kind === "personal"), ...ordered.filter((x) => x.space.kind !== "personal")]
     .filter((x) => x.space.kind !== "mirrored" && canEditPages(x.space) && !anothersPersonal(x.space, viewer))
     .map((x) => ({ id: x.space.id, name: x.space.name }));
-  // The first steps, while one is left: a space beyond the person's own, and a page they wrote.
   const step = firstStepSpace(ordered);
   const shared = step?.at;
   const hasSpace = !!shared;
@@ -126,7 +106,6 @@ export default async function HomePage() {
   const manages = user.role === "admin";
   const shellTypes = types.map(shellTypeOf);
   const newSpace = (primary = false) => <NewSpaceDialog types={shellTypes} mayMirror={manages} primary={primary} />;
-  // Whether anyone else is here yet: asked only of a manager on their first visits, the one person it is a step for.
   const alone = firstSteps && manages ? (await listPeople(getDb(), viewer)).length < 2 : false;
   const steps: WelcomeStep[] = !firstSteps
     ? []
@@ -168,6 +147,17 @@ export default async function HomePage() {
               text: "Star a page you come back to, and it waits for you here on Home.",
             },
       ];
+  // Keep the keyboard order alongside the visible order in both layouts.
+  const recentList = (compact: boolean) => {
+    if (!anyPages || !recents.length) return null;
+    const id = compact ? "home-resume" : "home-recent";
+    return (
+      <section className={compact ? "lib-section lib-home-resume" : "lib-section lib-home-recent"} aria-labelledby={id}>
+        <h2 id={id}>Recently opened</h2>
+        <PageRows pages={compact ? recents.slice(0, 3) : recents} facts={facts} when />
+      </section>
+    );
+  };
   const week = !anyPages
     ? hasSpace
       ? "Nothing is written here yet. The first page is one press away."
@@ -181,7 +171,6 @@ export default async function HomePage() {
           description={week}
           actions={
             <>
-              {/* While the welcome holds the first steps, its buttons are the ones to press. */}
               {!firstSteps && <NewPageButton spaces={writable} />}
               {(hasSpace || !firstSteps) && <span className="lib-home-newspace">{newSpace()}</span>}
             </>
@@ -208,21 +197,13 @@ export default async function HomePage() {
                 <h2 id="home-waiting">Waiting for you</h2>
                 {groups.length > 0 && <WaitingList groups={groups} max={DECIDE_MAX} />}
                 {requests.length > 0 && <AccessRequests requests={accessRequestRows(requests)} showSpace />}
-                {waiting.total > waiting.items.length && (
-                  <p className="lib-home-more">
-                    <Link className="lib-card-link" href={waitingHref()}>See all {waits} waiting</Link>
-                  </p>
-                )}
               </section>
             )}
+            {recentList(true)}
             <section className="lib-section" aria-labelledby="home-changed">
               <h2 id="home-changed">What happened this week</h2>
               {changed.length ? <ChangedRows pages={changed} facts={facts} /> : <p className="lib-note">Nothing changed this week. New and edited pages show up here.</p>}
-              {figures.changed > changed.length && (
-                <p className="lib-home-more">
-                  <Link className="lib-card-link" href="/changes">See all {figures.changed} that changed</Link>
-                </p>
-              )}
+              {figures.changed > changed.length && <p className="lib-note">These are the newest {changed.length} of {figures.changed}.</p>}
             </section>
           </div>
         )}
@@ -254,29 +235,13 @@ export default async function HomePage() {
               </ul>
               {spaces.length > busy.length && (
                 <p className="lib-home-more">
-                  {shellTypes.map((t) => (
-                    <Link key={t.key} className="lib-card-link" href={`/spaces/${t.key}`}>All {inSentence(t.plural)}</Link>
-                  ))}
+                  <Link className="lib-card-link" href="/spaces">All {spaces.length} spaces</Link>
                 </p>
               )}
             </section>
           )}
 
-          {anyPages && !recents.length && !favourites.length && (
-            <section className="lib-section lib-home-recent" aria-labelledby="home-recent">
-              <h2 id="home-recent">Pick up where you left off</h2>
-              <p className="lib-note">
-                <StarIcon size={14} /> The pages you open and star show up here.
-              </p>
-            </section>
-          )}
-
-          {anyPages && recents.length > 0 && (
-            <section className="lib-section lib-home-recent" aria-labelledby="home-recent">
-              <h2 id="home-recent">Recently opened</h2>
-              <PageRows pages={recents} facts={facts} when />
-            </section>
-          )}
+          {recentList(false)}
 
           {anyPages && favourites.length > 0 && (
             <section className="lib-section lib-home-favourites" aria-labelledby="home-favourites">
@@ -286,13 +251,6 @@ export default async function HomePage() {
           )}
         </div>
 
-        {/* The graph of everything this person can open, and where work is happening (§7.4). */}
-        {anyPages && (
-          <section className="lib-section lib-home-graph" aria-labelledby="home-graph">
-            <h2 id="home-graph">How it all connects</h2>
-            <Constellation label="Everything you can open, as a graph" clusterAt={env().LIBRARY_GRAPH_CLUSTER_AT} />
-          </section>
-        )}
       </div>
     </div>
   );

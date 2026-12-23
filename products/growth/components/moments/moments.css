@@ -1,0 +1,237 @@
+/* Growth's own moments (the design trial's A+ in the den): network marks, state marks, the calendar's month
+   card, ghost card, series strip and quiet-week note, and the dots that move through a journey. Layout and chassis
+   roles only. The two exceptions are named where they are: the networks' own colours come with their logos (the library's
+   ServiceMark), and an email's letter wears the COMPANY's colour and paper, passed in by the product. No type is
+   drawn under the chassis' smallest step (--fx-text-xs): what a small card cannot hold at it, it leaves out. */
+
+/* ---------- network marks ---------- */
+.growth-net { display: inline-flex; align-items: center; gap: var(--fx-space-1); flex: none; color: var(--fx-ink-2); line-height: 1; }
+.growth-net > svg { display: block; flex: none; }
+.growth-nets { display: inline-flex; align-items: center; gap: var(--fx-space-1); flex: none; }
+.growth-nets:has(> [data-size="lg"]) { flex-wrap: wrap; gap: var(--fx-space-3); }
+.growth-nets[data-ringed] { gap: 0; }
+.growth-nets[data-ringed] .growth-net {
+  padding: 1.5px; margin-inline-start: -3px; border-radius: 50%; background: var(--fx-surface); color: var(--fx-ink);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--fx-shadow-ink) 10%, transparent), var(--fx-shadow-sm);
+}
+.growth-nets[data-ringed] .growth-net:first-child { margin-inline-start: 0; }
+
+/* ---------- state marks: shape and colour, never colour alone ---------- */
+.growth-state { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fx-text-xs); color: var(--fx-ink-2); white-space: nowrap; }
+.growth-state-mark { inline-size: 10px; block-size: 10px; flex: none; color: var(--fx-grey-mark); }
+.growth-state-mark[data-state="scheduled"] { color: var(--fx-ink-2); }
+.growth-state-mark[data-state="waiting"] { color: var(--fx-accent); }
+.growth-state-mark[data-state="overdue"] { color: var(--fx-warn-solid); }
+.growth-state-mark:is([data-state="published"], [data-state="sent"]) { color: var(--fx-success-solid); }
+.growth-state-mark[data-state="partly"] { color: var(--fx-warn-solid); }
+.growth-state-mark[data-state="sending"] { color: var(--fx-accent); }
+.growth-state-mark[data-state="paused"] { color: var(--fx-ink-2); }
+.growth-state-mark[data-state="failed"] { color: var(--fx-danger-solid); }
+.growth-state-mark[data-state="live"] { color: var(--fx-success-solid); }
+.growth-state-mark:is([data-state="cancelled"], [data-state="archived"]) { color: var(--fx-grey-mark); }
+.growth-state-paper { fill: var(--fx-surface); }
+.growth-state-paper-line { stroke: var(--fx-surface); fill: none; }
+.growth-state-turn { transform-origin: 5px 5px; animation: growth-state-turn 1s linear infinite; }
+@keyframes growth-state-turn { to { transform: rotate(360deg); } }
+
+/* ---------- the month card ---------- */
+.growth-month-card {
+  --growth-month-card-h: clamp(58px, calc((100vh - 520px) / 5), 92px);
+  position: relative; isolation: isolate; display: block; inline-size: 100%; block-size: var(--growth-month-card-h); flex: none;
+  padding: 0; border: 0; border-radius: 9px; overflow: hidden; text-align: start; text-decoration: none; color: inherit; cursor: pointer;
+  font: inherit; background: var(--fx-surface-2);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--fx-shadow-ink) 7%, transparent);
+  transition: transform var(--fx-motion) var(--fx-ease), box-shadow var(--fx-motion) var(--fx-ease);
+}
+.growth-month-card:hover { transform: translateY(-2px); box-shadow: 0 0 0 1px color-mix(in srgb, var(--fx-shadow-ink) 7%, transparent), 0 14px 30px -12px color-mix(in srgb, var(--fx-shadow-ink) 22%, transparent); }
+.growth-month-card:focus-visible { outline: var(--fx-focus-width, 2px) solid var(--fx-focus); outline-offset: 2px; }
+.growth-month-card-img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; z-index: -2; transition: transform .6s var(--fx-ease); }
+.growth-month-card:hover .growth-month-card-img { transform: scale(1.05); }
+.growth-month-card[data-state="draft"] .growth-month-card-img { filter: saturate(.5) brightness(1.05); }
+.growth-month-card-top { position: absolute; inset-block-start: 5px; inset-inline: 5px; display: flex; justify-content: space-between; align-items: flex-start; gap: 4px; }
+.growth-month-card-pill {
+  display: inline-flex; align-items: center; gap: 4px; block-size: 18px; padding-inline: 4px 6px; border-radius: 9px;
+  background: color-mix(in srgb, var(--fx-surface) 94%, transparent); color: var(--fx-ink);
+  font-size: var(--fx-text-xs); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--fx-shadow-ink) 14%, transparent);
+}
+.growth-month-card-pill .growth-state-mark { inline-size: 9px; block-size: 9px; }
+.growth-month-card[data-state="waiting"] .growth-month-card-pill { background: var(--fx-accent-fill); color: var(--fx-accent-fill-ink); padding-inline-start: 7px; }
+.growth-month-card[data-state="waiting"] .growth-month-card-pill .growth-state-mark { display: none; }
+.growth-month-card[data-state="waiting"] {
+  box-shadow: 0 0 0 2px var(--fx-accent), 0 8px 18px -10px color-mix(in srgb, var(--fx-accent) 42%, transparent);
+}
+/* A picture's title sits on a flat dark band at its foot (the chassis' scrim, stronger), so its white words read at AA
+   over the lightest picture; no shade is laid over the picture itself. */
+.growth-month-card-foot { position: absolute; inset-inline: 0; inset-block-end: 0; display: flex; flex-direction: column; gap: 0; padding: var(--fx-space-1) var(--fx-space-2); color: var(--fx-surface); }
+.growth-month-card[data-kind="photo"] .growth-month-card-foot { background: color-mix(in srgb, var(--fx-shadow-ink) 74%, transparent); }
+.growth-month-card-series { font-size: var(--fx-text-xs); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A photo card is too short for a series line and two lines of title: the series is in its drawer and its name. */
+.growth-month-card[data-kind="photo"] .growth-month-card-series { display: none; }
+.growth-month-card-title {
+  font-size: var(--fx-text-xs); font-weight: 600; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+/* An email: a letter on the company's paper, its colour on the logo bar and the button. */
+.growth-month-card[data-kind="mail"] { background: var(--growth-mail-paper, var(--brand-den-ground-light)); }
+.growth-month-card-letter {
+  position: absolute; inset-inline: 6px; inset-block: 27px 0; z-index: -1; background: var(--fx-surface); border-radius: 4px 4px 0 0;
+  box-shadow: 0 0 0 .5px color-mix(in srgb, var(--fx-shadow-ink) 6%, transparent), 0 4px 12px -6px color-mix(in srgb, var(--fx-shadow-ink) 20%, transparent);
+}
+.growth-month-card-letter i { position: absolute; inset-inline-start: 7px; inset-block-start: 6px; inline-size: 26%; block-size: 3px; border-radius: 1px; background: var(--growth-mail-accent, var(--fx-accent)); }
+.growth-month-card-letter em { position: absolute; inset-inline-end: 7px; inset-block-start: 5px; inline-size: 16%; block-size: 5px; border-radius: 3px; background: var(--growth-mail-accent, var(--fx-accent)); opacity: .8; }
+.growth-month-card[data-kind="mail"] .growth-month-card-foot { inset-inline: var(--fx-space-2); padding-inline: var(--fx-space-2); color: var(--fx-ink); }
+.growth-month-card[data-kind="mail"] .growth-month-card-title { font-family: var(--fx-font-display); font-weight: 700; letter-spacing: -.01em; }
+/* A post of words: the grey frame with a large quote mark behind its title. */
+.growth-month-card-quote { position: absolute; inset-inline-end: 6px; inset-block-end: -22px; z-index: -1; font-family: var(--fx-font-display); font-size: var(--fx-text-display); line-height: 1; color: color-mix(in oklab, var(--fx-grey-mark) 24%, var(--fx-surface)); }
+.growth-month-card[data-kind="words"] .growth-month-card-foot { color: var(--fx-ink); }
+
+/* A series' empty week. */
+.growth-month-card-ghost {
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; inline-size: 100%;
+  block-size: var(--growth-month-card-h, 72px); padding: 8px 9px; border: 1px dashed var(--fx-control-line); border-radius: 9px;
+  background: none; font: inherit; color: inherit; text-align: start; text-decoration: none; cursor: pointer;
+  transition: background var(--fx-motion) var(--fx-ease), border-color var(--fx-motion) var(--fx-ease);
+}
+.growth-month-card-ghost:hover { background: var(--fx-accent-soft); border-color: var(--fx-accent-line); }
+.growth-month-card-ghost-series { font-size: var(--fx-text-xs); font-weight: 600; color: var(--fx-ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-inline-size: 100%; }
+.growth-month-card-ghost-line { font-size: var(--fx-text-xs); color: var(--fx-muted); }
+.growth-month-card-ghost-act, .growth-quiet-act { display: inline-flex; align-items: center; gap: 3px; margin-block-start: 2px; font-size: var(--fx-text-xs); font-weight: 600; color: var(--fx-accent-ink); }
+
+/* ---------- the quiet-week note ---------- */
+.growth-quiet {
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; inline-size: 100%;
+  /* Its padding and border inside the 100%: without it the note stood past its column (Home's week, empty, at 390). */
+  box-sizing: border-box;
+  block-size: var(--growth-month-card-h, 72px); padding: 8px 9px; border: 1px solid var(--fx-line); border-radius: 9px;
+  background: var(--fx-surface); box-shadow: var(--fx-shadow-sm); font: inherit; color: inherit; text-align: start; text-decoration: none; cursor: pointer;
+  transition: border-color var(--fx-motion) var(--fx-ease);
+}
+.growth-quiet:hover { border-color: var(--fx-accent-line); }
+.growth-quiet-title { display: flex; align-items: center; gap: 6px; font-size: var(--fx-text-xs); font-weight: 600; color: var(--fx-ink-2); }
+.growth-quiet-title::before { content: ""; inline-size: 6px; block-size: 6px; border-radius: 50%; background: var(--fx-warn-solid); }
+.growth-quiet-line { font-size: var(--fx-text-xs); color: var(--fx-muted); }
+
+/* ---------- the series strip ---------- */
+.growth-series { display: flex; align-items: center; gap: 10px; flex: none; }
+.growth-series-head { display: flex; flex-direction: column; line-height: 1.15; }
+.growth-series-head b { font-size: var(--fx-text-xs); font-weight: 600; color: var(--fx-ink); }
+.growth-series-head span { display: none; font-size: var(--fx-text-xs); color: var(--fx-muted); }
+.growth-series-slots { display: flex; gap: 4px; }
+.growth-series-slot {
+  position: relative; display: grid; place-items: center; inline-size: var(--fx-space-8); block-size: var(--fx-space-8); padding: 0; border: 0; border-radius: var(--fx-radius);
+  overflow: hidden; background: var(--fx-surface-2); color: var(--fx-accent-ink); cursor: pointer;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--fx-shadow-ink) 8%, transparent);
+  transition: transform var(--fx-motion) var(--fx-ease);
+}
+.growth-series-slot img { inline-size: 100%; block-size: 100%; object-fit: cover; }
+.growth-series-slot::after {
+  content: ""; position: absolute; inset-inline: 4px; inset-block-end: 3px; block-size: 3px; border-radius: 2px; background: var(--fx-surface);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--fx-shadow-ink) 10%, transparent);
+}
+.growth-series-slot:is([data-state="published"], [data-state="sent"])::after { background: var(--fx-success-solid); }
+.growth-series-slot[data-state="waiting"] { box-shadow: 0 0 0 2px var(--fx-accent); }
+.growth-series-slot[data-state="waiting"]::after { background: var(--fx-accent); }
+.growth-series-slot[data-state="gap"] { background: var(--fx-accent-soft); border: 1.5px dashed color-mix(in oklab, var(--fx-accent) 58%, var(--fx-surface)); box-shadow: none; }
+.growth-series-slot[data-state="gap"]::after { display: none; }
+.growth-series-slot:hover { transform: translateY(-2px); }
+/* A finger needs the whole target: the slot and its pill grow to the den's phone control height on a coarse pointer. */
+@media (pointer: coarse) { .growth-series-slot { inline-size: var(--fx-control-h); block-size: var(--fx-control-h); } .growth-series-pill { block-size: var(--fx-control-h); } }
+.growth-series-slot:focus-visible, .growth-series-pill:focus-visible { outline: var(--fx-focus-width, 2px) solid var(--fx-focus); outline-offset: 2px; }
+.growth-series-pill {
+  display: inline-flex; align-items: center; gap: var(--fx-space-2); block-size: var(--fx-space-8); padding-inline: var(--fx-space-3); border-radius: var(--fx-radius-pill);
+  background: var(--fx-accent-soft); border: 1px solid var(--fx-accent-line); color: var(--fx-accent-ink);
+  font: inherit; font-size: var(--fx-text-xs); font-weight: 600; white-space: nowrap; text-decoration: none; cursor: pointer;
+  transition: background var(--fx-motion) var(--fx-ease);
+}
+.growth-series-pill:hover { background: var(--fx-accent-soft-2); }
+
+/* ---------- the dots that travel down a journey's connector ---------- */
+.growth-flow-dots { position: absolute; inset: 0; pointer-events: none; }
+.growth-flow-dot {
+  position: absolute; inset-inline-start: calc(50% - 2.5px); inset-block-start: 0; inline-size: 5px; block-size: 5px; border-radius: 50%;
+  background: var(--fx-accent); opacity: 0;
+  animation: growth-flow-travel var(--growth-flow-time, 2.4s) linear infinite; animation-delay: var(--growth-flow-delay, 0s);
+}
+.growth-flow-dot[data-second] { animation-delay: calc(var(--growth-flow-delay, 0s) + var(--growth-flow-time, 2.4s) / 2); }
+@keyframes growth-flow-travel {
+  0% { transform: translateY(-2px); opacity: 0; }
+  15% { opacity: .85; }
+  85% { opacity: .85; }
+  100% { transform: translateY(var(--growth-flow-len, 20px)); opacity: 0; }
+}
+
+/* ---------- an email as a small picture of itself (MailThumb) ---------- */
+.growth-mail-thumb {
+  --growth-mail-w: 96px; --growth-mail-h: 72px;
+  position: relative; display: block; flex: none; inline-size: var(--growth-mail-w); block-size: var(--growth-mail-h); overflow: hidden;
+  border-radius: 9px; background: var(--growth-mail-paper, var(--brand-den-ground-light));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--fx-shadow-ink) 6%, transparent);
+}
+.growth-mail-thumb[data-size="sm"] { --growth-mail-w: 56px; --growth-mail-h: 56px; border-radius: 8px; }
+/* A contact's emails, calls and messages (polish review, Should 7): a date that never breaks from its year, and one
+   inset for every row of the contact's cards. */
+.growth-date-nowrap { white-space: nowrap; }
+.growth-score-card .fx-card-body .fx-list-frame,
+.growth-contact-cards .fx-card-body .fx-list-frame { margin-inline: -16px; inline-size: calc(100% + 32px); width: calc(100% + 32px); }
+.growth-contact-cards .fx-card-body .fx-settings-copy { padding-inline: 0; }
+.growth-mail-thumb[data-size="lg"] { --growth-mail-w: 100%; --growth-mail-h: 132px; border-radius: var(--fx-radius-lg) var(--fx-radius-lg) 0 0; box-shadow: none; }
+.growth-mail-thumb-letter {
+  position: absolute; inset-inline: 12%; inset-block: 14% 0; display: flex; flex-direction: column; gap: 5%; padding: 9% 9% 0;
+  background: var(--fx-surface); border-radius: 3px 3px 0 0;
+  box-shadow: 0 0 0 .5px color-mix(in srgb, var(--fx-shadow-ink) 6%, transparent), 0 3px 8px -3px color-mix(in srgb, var(--fx-shadow-ink) 14%, transparent);
+}
+.growth-mail-thumb-letter i { display: block; flex: none; inline-size: 28%; block-size: 3px; border-radius: 1px; background: var(--growth-mail-accent, var(--fx-accent)); }
+.growth-mail-thumb-letter img { display: block; flex: none; inline-size: 100%; block-size: 30%; object-fit: cover; border-radius: 2px; }
+.growth-mail-thumb-letter b {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; flex: none;
+  font-family: var(--fx-font-display); font-weight: 700; letter-spacing: -.01em; line-height: 1.15; color: var(--fx-ink);
+  font-size: var(--fx-text-xs);
+}
+/* A thumbnail's letter is a picture of one: its subject would be under the smallest step, so it is drawn as a line
+   (the subject is named beside it); only the large letter prints its words. */
+.growth-mail-thumb:not([data-size="lg"]) .growth-mail-thumb-letter b { block-size: 4px; border-radius: 1px; background: var(--fx-ink-2); color: transparent; font-size: var(--fx-text-xs); overflow: hidden; }
+.growth-mail-thumb[data-size="lg"] .growth-mail-thumb-letter { inset-inline: 16%; inset-block-start: 16%; gap: 7px; padding: 14px 16px 0; }
+.growth-mail-thumb[data-size="lg"] .growth-mail-thumb-letter b { font-size: var(--fx-text-sm); }
+.growth-mail-thumb-line { display: block; flex: none; block-size: 2px; border-radius: 1px; background: var(--fx-line); }
+.growth-mail-thumb-line[data-short] { inline-size: 64%; }
+.growth-mail-thumb-letter em { display: block; flex: none; inline-size: 36%; block-size: 6px; margin-block-start: 2px; border-radius: 2px; background: var(--growth-mail-accent, var(--fx-accent)); opacity: .85; }
+.growth-mail-thumb[data-size="lg"] .growth-mail-thumb-letter em { block-size: 10px; border-radius: 3px; }
+
+@media (max-width: 1300px) and (min-width: 900px) {
+  .growth-month-card-ghost-line, .growth-quiet-line { display: none; }
+}
+@media (max-width: 899px) { .growth-series { display: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .growth-flow-dots { display: none; }
+  .growth-state-turn { animation: none; }
+  .growth-month-card, .growth-month-card-img, .growth-series-slot { transition: none; }
+  .growth-month-card:hover, .growth-series-slot:hover { transform: none; }
+  .growth-month-card:hover .growth-month-card-img { transform: none; }
+}
+
+/* A contact's score and the 90 days behind it, above the individual awards. */
+.growth-contact-score {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: var(--fx-space-4); background: var(--fx-accent-deep); color: var(--fx-accent-fill-ink);
+  padding: var(--fx-space-5); border-radius: var(--fx-radius-lg); font-size: var(--fx-text-ui);
+  --fx-accent: var(--fx-accent-soft-2);
+}
+.growth-contact-score strong {
+  font: var(--fx-weight-label) var(--fx-text-title)/1.1 var(--fx-font-display);
+  color: inherit; letter-spacing: -.02em; font-variant-numeric: tabular-nums;
+}
+.growth-contact-score .growth-muted { color: inherit; opacity: .8; text-align: end; }
+
+.growth-person-identity { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--fx-space-1) var(--fx-space-4); overflow-wrap: anywhere; }
+.growth-person-identity b { color: var(--fx-ink); }
+.growth-person-identity a { font-size: var(--fx-text-ui); }
+.growth-person-overview { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: var(--fx-space-6); }
+.growth-person-overview > * { min-inline-size: 0; }
+.growth-person-overview .fx-card-heading-title { font: 600 var(--fx-text-lede)/1.3 var(--fx-font-display); }
+.growth-person-overview [data-channel="campaign"] .fx-timeline-dot { color: var(--fx-info); background: var(--fx-info-soft); }
+.growth-person-overview [data-channel="site"] .fx-timeline-dot { color: var(--fx-accent-ink); background: var(--fx-accent-soft); }
+.growth-person-overview [data-channel="sequence"] .fx-timeline-dot { color: var(--fx-accent-ink); background: var(--fx-accent-soft); }
+@media (min-width: 1190px) {
+  .growth-person-overview:has(> :nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .growth-person-head .growth-record-face .fx-avatar { inline-size: calc(2 * var(--fx-space-10)); block-size: calc(2 * var(--fx-space-10)); font-size: var(--fx-text-title); }
+}

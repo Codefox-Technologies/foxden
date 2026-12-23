@@ -89,11 +89,11 @@ The person's address is not on your company's domain. Invite them from
 
 The domain is yours, but **Let anyone on this domain join** is off. Invite them, or switch it on.
 
-### "This console is for Owners"
+### "That page is for Owners"
 
-The person's address is recognised, but they have no level in Admin, so the console does not let them in. That is normal for most people: they use the apps, not
-the console. Their own profile and assistant pages still work for them, and the page lists the apps on your server, so
-they can open one and sign in there.
+The person opened a page of Admin's console and has no level in Admin. That is normal for most people: they use the
+apps, not the console. The page names the Owners to ask and opens the person's own apps. Admin's bare address takes
+them to their own profile instead.
 
 ### "This console is not open to that address"
 

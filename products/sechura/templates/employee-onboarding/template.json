@@ -1,0 +1,186 @@
+{
+  "format": "workspace.config.v1",
+  "template": {
+    "key": "starters",
+    "name": "Employee onboarding",
+    "version": "1.0.0",
+    "description": "Give every new starter a good first day: each one has a start date, job title, manager and buddy, and a checklist of what must be ready (contract, laptop, accounts, welcome email) right in the table. Start dates sit on a calendar. A starter moves to First week on their start date by itself, the manager is told a week ahead if the laptop isn't ready, and reminded of the probation review.",
+    "summary": "Everyone joining, with their manager, buddy, start date and what's ready.",
+    "category": "people",
+    "icon": "users",
+    "colour": "moss"
+  },
+  "types": [
+    {
+      "key": "starter",
+      "name": "New starter",
+      "numberPrefix": "NS",
+      "fields": [
+        {
+          "key": "stage",
+          "name": "Stage",
+          "type": "status",
+          "stages": [
+            {"key": "accepted", "label": "Offer accepted", "category": "open", "colour": "grey", "position": 0},
+            {"key": "preboarding", "label": "Before day one", "category": "open", "colour": "sky", "position": 1},
+            {"key": "first_week", "label": "First week", "category": "open", "colour": "indigo", "position": 2},
+            {"key": "first_month", "label": "First month", "category": "open", "colour": "plum", "position": 3},
+            {"key": "settled", "label": "Settled in", "category": "done", "colour": "moss", "position": 4}
+          ],
+          "position": 0
+        },
+        {"key": "start_date", "name": "Start date", "type": "date", "position": 1},
+        {"key": "job_title", "name": "Job title", "type": "text", "position": 2},
+        {
+          "key": "department",
+          "name": "Department",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Engineering", "colour": "indigo"},
+              {"label": "Sales", "colour": "clay"},
+              {"label": "Marketing", "colour": "plum"},
+              {"label": "Operations", "colour": "teal"},
+              {"label": "Finance", "colour": "moss"},
+              {"label": "People", "colour": "rose"}
+            ]
+          },
+          "position": 3
+        },
+        {"key": "manager", "name": "Manager", "type": "person", "position": 4},
+        {"key": "buddy", "name": "Buddy", "type": "person", "position": 5},
+        {
+          "key": "location",
+          "name": "Where",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Office", "colour": "sky"},
+              {"label": "Hybrid", "colour": "teal"},
+              {"label": "Remote", "colour": "plum"}
+            ]
+          },
+          "position": 6
+        },
+        {"key": "contract_signed", "name": "Contract signed", "type": "checkbox", "position": 7},
+        {"key": "laptop_ready", "name": "Laptop ready", "type": "checkbox", "position": 8},
+        {"key": "accounts_ready", "name": "Accounts set up", "type": "checkbox", "position": 9},
+        {"key": "welcome_sent", "name": "Welcome email sent", "type": "checkbox", "position": 10},
+        {"key": "review_date", "name": "Probation review", "type": "date", "position": 11},
+        {"key": "email", "name": "Personal email", "type": "email", "position": 12},
+        {"key": "notes", "name": "Notes", "type": "long_text", "position": 13}
+      ]
+    }
+  ],
+  "boards": [
+    {
+      "key": "starters",
+      "name": "Employee onboarding",
+      "objectType": "starter",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Everyone joining, from offer accepted to settled in, and what's ready for them.",
+      "views": [
+        {
+          "key": "all",
+          "name": "All starters",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "start_date"}, "dir": "asc"}],
+            "groupBy": {"field": "stage"},
+            "columns": [
+              "title",
+              "stage",
+              "start_date",
+              "job_title",
+              "department",
+              "manager",
+              "buddy",
+              "contract_signed",
+              "laptop_ready",
+              "accounts_ready",
+              "welcome_sent"
+            ],
+            "summaries": {"laptop_ready": "distribution", "accounts_ready": "distribution", "start_date": "span"}
+          },
+          "position": 0
+        },
+        {
+          "key": "calendar",
+          "name": "Start dates",
+          "kind": "calendar",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "department"],
+            "calendar": {"startField": "start_date", "endField": null}
+          },
+          "position": 1
+        },
+        {
+          "key": "board",
+          "name": "Board",
+          "kind": "kanban",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "job_title", "start_date", "manager"],
+            "kanban": {"statusField": "stage"}
+          },
+          "position": 2
+        }
+      ]
+    }
+  ],
+  "automations": [
+    {
+      "key": "laptop",
+      "name": "Starts in a week, laptop not ready → manager told",
+      "objectType": "starter",
+      "boards": ["starters"],
+      "definition": {
+        "trigger": {"kind": "date.reached", "field": "start_date", "offset": "-7d"},
+        "conditions": {"op": "eq", "left": {"field": "laptop_ready"}, "right": false},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "manager"}],
+            "message": "{{record.title}} starts in a week and their laptop isn't ready"
+          }
+        ]
+      }
+    },
+    {
+      "key": "day_one",
+      "name": "Start date → First week",
+      "objectType": "starter",
+      "boards": ["starters"],
+      "definition": {
+        "trigger": {"kind": "date.reached", "field": "start_date"},
+        "conditions": {"op": "in", "left": {"field": "stage"}, "right": ["accepted", "preboarding"]},
+        "actions": [{"kind": "move_stage", "stage": "first_week"}]
+      }
+    },
+    {
+      "key": "review",
+      "name": "Probation review in a week → manager reminded",
+      "objectType": "starter",
+      "boards": ["starters"],
+      "definition": {
+        "trigger": {"kind": "date.reached", "field": "review_date", "offset": "-7d"},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "manager"}],
+            "message": "{{record.title}}'s probation review is in a week"
+          }
+        ]
+      }
+    }
+  ]
+}

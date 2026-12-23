@@ -13,21 +13,16 @@ import { completionNotice } from "./templates";
 import { getBranding } from "@/lib/branding";
 
 /**
- * `email.completion` job handler (spec §7): once a completed document is
- * sealed, mail every party — owner, signers, CCs — the final artifact and
- * its certificate of completion. When a trusted timestamp is expected
- * (`awaitTimestamp`), the job waits for the timestamped revision by
- * re-enqueueing itself every two minutes until `deadlineAt`; past the
- * deadline the sealed revision goes out (the timestamp lands in later
- * downloads regardless). Oversize artifacts fall back to the verify link.
+ * With `awaitTimestamp` the job re-enqueues itself every two minutes until the timestamped revision exists or
+ * `deadlineAt` passes, then sends the sealed one. An oversize artifact goes as the verify link.
  */
 
 export const MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024;
 const RECHECK_DELAY_MS = 2 * 60_000;
 
-export interface CompletionEmailPayload {
+interface CompletionEmailPayload {
   documentId: string;
-  /** Wait (until deadlineAt) for the timestamped revision before sending. */
+  /** Until deadlineAt. */
   awaitTimestamp: boolean;
   deadlineAt: string;
 }
@@ -52,12 +47,11 @@ export async function runCompletionEmail(
     .orderBy(artifactRevisions.revision);
   const sealed = revs.find((r) => r.kind === "sealed");
   const timestamped = revs.find((r) => r.kind === "timestamped");
-  // Seal must precede: the job fails and retries until revision 1 exists.
+  // The job fails and retries until revision 1 exists.
   if (!sealed) throw new Error(`document ${doc.id} has no sealed revision yet`);
 
-  // The timestamp wait: check back every two minutes until the deadline.
-  // No idempotency key on the re-enqueue — the per-party fan-out keys
-  // below make delivery idempotent regardless of how many rechecks ran.
+  // No idempotency key on the re-enqueue: the per-party keys below keep delivery idempotent however many
+  // rechecks ran.
   if (payload.awaitTimestamp && !timestamped && Date.now() < new Date(payload.deadlineAt).getTime()) {
     await enqueueJob(dbx, "email.completion", { ...payload }, {
       runAt: new Date(Date.now() + RECHECK_DELAY_MS),
@@ -71,11 +65,8 @@ export async function runCompletionEmail(
   }
 
   const artifact = await getObject(best.fileKey);
-  // Cross-check the bytes against the revision's recorded sha256 before mailing
-  // them out as the authoritative signed artifact — parity with the timestamp
-  // path, which never extends bytes it hasn't re-hashed. A mismatch (corruption
-  // or a substituted object) throws; the job retries and then alarms rather
-  // than sending a wrong document to every party.
+  // Check the bytes against the revision's recorded sha256 before mailing them as the signed artifact. A
+  // mismatch throws, so the job retries and alarms rather than send a wrong document.
   const artifactSha = createHash("sha256").update(artifact).digest("hex");
   if (artifactSha !== best.sha256) {
     throw new Error(
@@ -104,8 +95,7 @@ export async function runCompletionEmail(
   const parties = await dbx.select().from(recipients).where(eq(recipients.documentId, doc.id));
   const ownerEmail = await ownerEmailOf(dbx, doc.ownerId);
 
-  // One transaction for the whole fan-out; the per-party idempotency keys
-  // make a re-run (crash after commit, before job completion) a no-op.
+  // One transaction for the whole fan-out; the per-party idempotency keys make a re-run a no-op.
   await dbx.transaction(async (tx) => {
     if (ownerEmail) {
       await enqueueJob(
@@ -116,7 +106,7 @@ export async function runCompletionEmail(
       );
     }
     for (const r of parties) {
-      // A sender who also signed gets the owner's notice (it carries the document link too), not a second copy.
+      // A sender who also signed gets the owner's notice, not a second copy.
       if (ownerEmail && r.email.toLowerCase() === ownerEmail.toLowerCase()) continue;
       await enqueueJob(
         tx,

@@ -1,3 +1,4 @@
+import { setupEnv } from "@/lib/provider/account";
 import { json, requireRole } from "@/lib/admin/http";
 import { env, twilioCredentials } from "@/lib/config/env";
 import { accountSetupApi, providerHealth, type Health } from "@/lib/provider";
@@ -9,14 +10,10 @@ export const dynamic = "force-dynamic";
 const CACHE_MS = 60_000;
 let cache: { key: string; at: number; health: Health } | null = null;
 
-/**
- * Stage 6 B5: the phone provider's health checklist — read only, cached 60 s
- * (`?fresh=1` asks again, at most twice a minute per admin).
- */
 export async function GET(req: Request) {
   const user = await requireRole(req, "admin");
   if (user instanceof Response) return user;
-  const e = env();
+  const e = setupEnv(env(), req);
   // The checklist is Telnyx's. Another driver is not a fault to report as one (Setup reads this on every load): it is
   // configured by the environment, and the answer says whether its credentials are there at all.
   if (e.CAPE_VOICE_DRIVER !== "telnyx") return json({ health: null, driver: e.CAPE_VOICE_DRIVER, configured: twilioCredentials(e) !== null });

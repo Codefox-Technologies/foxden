@@ -4,18 +4,11 @@ import { randomId } from "./random.ts";
 export { randomId, URL_ALPHABET } from "./random.ts";
 
 /**
- * The suite's two id shapes, written once. Every product mints
- * `<prefix>_<tail>` ids; they differ only in the tail, and the tail of an
- * id already stored is a contract, so each shape here reproduces its
- * product's original byte for byte in alphabet, length and distribution.
- * The prefix vocabulary stays in each product, as its own `IdPrefix` type.
- *
- * - `time-sortable` (Admin, Fennec): 9 base-32 characters of `Date.now()`
- *   then 12 random characters of a crockford-ish alphabet with no i/l/o/u.
- *   256 is a multiple of 32, so `byte % 32` is uniform.
- * - `random` (Pampas, Corsac, Cape, Library): `length` characters drawn
- *   uniformly from `alphabet` by rejection sampling, the same distribution
- *   nanoid's `customAlphabet` gave, with no dependency (`random.ts`).
+ * The suite's two id shapes, `<prefix>_<tail>`. A stored tail is a contract: never change an alphabet, length or
+ * distribution.
+ * - `time-sortable`: 9 base-32 characters of `Date.now()` then 12 random ones with no i/l/o/u. 256 is a multiple
+ * of 32, so `byte % 32` is uniform.
+ * - `random`: `length` characters drawn uniformly from `alphabet` by rejection sampling.
  */
 
 /** Admin's and Fennec's tail alphabet: digits and lowercase, no i/l/o/u. */

@@ -1,10 +1,8 @@
 import type { ReactNode } from "react";
 
 /**
- * A built-in field's input while it is shown. Once an admin hides the field
- * (Corwin, `hidden_fields`), an edit form carries its stored value
- * through unseen, so saving keeps it; a create form passes no `keep` and sends
- * nothing.
+ * Once an admin hides the field (`hidden_fields`), an edit form carries its stored value through unseen,
+ * so saving keeps it; a create form passes no `keep` and sends nothing.
  */
 export function HideableField({
   shown,

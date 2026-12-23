@@ -16,6 +16,10 @@
      form — sit at the viewport's centre instead of hugging the top of an empty page */
   .pf-host{box-sizing:border-box;min-height:100vh;min-height:100dvh;overflow-x:clip;padding:32px 16px;display:flex;flex-direction:column;background-image:var(--pf-bg-image,none);background-position:center;background-size:cover;background-repeat:no-repeat}
   .pf-host>.pf-form{margin:auto;width:100%}
+  /* In a frame the page around sizes the frame to the form (it posts its height), so the host takes no minimum height that would keep the frame from shrinking. */
+  .pf-host[data-embed]{min-height:0}
+  .pf-embed-continue{text-align:center;margin-top:calc(var(--pf-space,12px) * 1.5)}
+  .pf-embed-continue .pf-button{display:inline-block;text-decoration:none}
   .pf-form--density-compact{--pf-space:8px}
   .pf-form--density-regular{--pf-space:12px}
   .pf-form--density-relaxed{--pf-space:18px}

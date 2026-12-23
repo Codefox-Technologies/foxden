@@ -10,12 +10,6 @@ import { toast, toastError } from "@/packages/brand/react/Toaster";
 import { isRedirect } from "@/packages/brand/react/toast-store";
 import { reasonWords } from "./response-words";
 
-/**
- * The notice on a suspected-spam response: why it was flagged, and the one
- * way out, accepting it, which sends the deliveries the flag held back
- * (spec §9), or rejecting it, which deletes it as the Delete button does
- * (restorable for 30 days). The region keeps its name; the e2e spec finds it by it.
- */
 export function SpamBanner({
   reasons,
   accept,

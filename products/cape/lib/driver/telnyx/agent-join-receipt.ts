@@ -2,43 +2,17 @@ import { JOIN_TOKEN, joinTokenHash } from "@/lib/tokens/join";
 import { telnyxIds } from "./fields";
 
 /**
- * What the receipt of a Telnyx agent-join instruction fetch may keep (slice 3;
- * rulings 27 and 28, exactly as `twilio/agent-join-receipt.ts` applies them).
- *
- * The browser's join token travels as a custom SIP header on its `newCall`
- * INVITE (`X-Cape-Join`), and Telnyx hands INVITE headers to the TeXML fetch as
- * `SipHeader_<name>` form fields — TX-E4 captured `SipHeader_P-Attestation-Indicator`
- * that way on the inbound fetch. That a *custom* `X-` header arrives the same
- * way on a parked credential-connection leg is TX-E1, unconfirmed until the
- * first real call; the name is matched case-insensitively for that reason, and
- * must still occur exactly once.
- *
- * Only these typed scalars survive, each once and schema-valid; everything
- * else, the token included, contributes to a count and a byte total. The token
- * leaves as a hash in memory only, and the route persists it only after it has
- * matched a minted `join_tokens` row.
- *
- * v2 (after the first real call): the caller-id fields are kept as
- * bounded printable text — `From`, `FromSipUri`, `CallerId`, `CallerName`,
- * `CallingPartyType`, `To`, `ToSipUri`. The second real call (inbox 479) ran a
- * `callerNumber: "cape-probe"` probe and it reached `From` and `FromSipUri`, so
- * they are evidence only and never authority; the join token is. None is a
- * secret: the page chose them or Telnyx did. And the NAMES of omitted fields are recorded (never their
- * values), so a receipt says what else arrived: v1 counted 8 omitted fields on
- * the real call and could not say which.
+ * What the receipt of an agent-join fetch may keep: only these typed scalars, each once and schema-valid. Everything else, the join token
+ * included, contributes to a count, a byte total and its field name. The token leaves as a hash in memory, persisted only after it has matched
+ * a minted `join_tokens` row. The caller-id fields are evidence only, never authority: the page chooses them.
  */
 export const JOIN_HEADER = "X-Cape-Join";
 /** Must equal the console's `JOIN_DESTINATION` (`app/console/softphone/telnyx.ts`; a unit test pins them together). */
 export const JOIN_DESTINATION = "cape-agent-join";
 
 /**
- * Review E1 B1: the parked leg is addressed to `JOIN_DESTINATION` at any host.
- * Every real WebRTC fetch (inbox 479, 486) had `ToSipUri` =
- * `cape-agent-join@sip.telnyx.eu`; `.com` is the other edge, so the host is not
- * pinned. A call INTO the credential connection from outside — to a gencred's
- * or the connection's SIP user, or a DID — is addressed to that user instead,
- * so this is the one field that separates our leg from it (the token alone is a
- * bearer the caller chooses to send).
+ * The parked leg is addressed to `JOIN_DESTINATION`; the host is not pinned (`sip.telnyx.eu` or `.com`, by edge). An outside call into the
+ * connection is addressed to its own user or number, so this is the one field that separates our leg from it.
  */
 export function isJoinDestination(uri: string | null | undefined): boolean {
   const m = /^(?:sips?:)?([^@:;]+)@[^@\s]+$/.exec(uri ?? "");
@@ -46,7 +20,7 @@ export function isJoinDestination(uri: string | null | undefined): boolean {
 }
 const JOIN_FIELD = `sipheader_${JOIN_HEADER.toLowerCase()}`;
 
-/** Printable ASCII, bounded: caller-id evidence, never parsed as authority by the receipt itself. */
+/** Caller-id evidence, never parsed as authority. */
 const EVIDENCE = /^[\x20-\x7e]{0,256}$/;
 const FIELD_NAME = /^[A-Za-z0-9_.-]{1,64}$/;
 const MAX_OMITTED_NAMES = 32;
@@ -64,7 +38,7 @@ function providerField(name: string, value: string): boolean {
   }
 }
 
-export interface TelnyxAgentJoinRedaction {
+interface TelnyxAgentJoinRedaction {
   tokenHashes: string[];
   bodyRedacted: true;
   fieldPolicy: { id: "telnyx-agent-join-v2"; omittedFields: "count-total-bytes-and-names"; omittedBody: { fieldCount: number; byteSize: number; names: string[] };

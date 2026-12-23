@@ -5,14 +5,12 @@ import { companies, contacts, siteContacts, sites } from "@/db/schema";
 import { writeAudit } from "@/modules/activities/service";
 import type { SiteInput, SiteUpdate } from "./validation";
 
-/** A person at a site. Enough to render the row and link to them. */
-export interface SiteContactRow {
+interface SiteContactRow {
   contactId: string;
   name: string;
   jobTitle: string | null;
 }
 
-/** A site with the people attached to it. */
 export interface SiteRow {
   id: string;
   companyId: string;
@@ -23,7 +21,6 @@ export interface SiteRow {
   contacts: SiteContactRow[];
 }
 
-/** A site a given contact is attached to, with the company it belongs to. */
 interface ContactSiteRow {
   siteId: string;
   siteName: string;
@@ -35,15 +32,7 @@ interface ContactSiteRow {
 
 const personName = (first: string, last: string | null) => `${first} ${last ?? ""}`.trim();
 
-/**
- * Sites, oldest first, each with the people attached to it. Unfiltered it is the
- * whole estate (for the MCP tool); with `companyId` it is one company's sites,
- * which is what the company detail page renders.
- *
- * Two queries rather than one join: the contacts fan out per site, and folding a
- * joined result back into a nested shape costs the same code as the second round
- * trip while making the empty-site case a special case.
- */
+/** Without `companyId`, every company's sites. Two queries, not one join: the contacts fan out per site. */
 export async function listSites(
   db: DbOrTx,
   filters: { companyId?: string; query?: string; limit?: number; offset?: number } = {},
@@ -109,7 +98,6 @@ export async function listSites(
   return rows.map((r) => ({ ...r, contacts: bySite.get(r.id) ?? [] }));
 }
 
-/** The sites a contact is attached to — the contact detail page's Sites card. */
 export async function listContactSites(db: DbOrTx, contactId: string): Promise<ContactSiteRow[]> {
   return db
     .select({
@@ -128,15 +116,11 @@ export async function listContactSites(db: DbOrTx, contactId: string): Promise<C
 }
 
 /**
- * A deliberate refusal, as opposed to a bug. `actionError` passes these through
- * to the form verbatim while it swallows driver errors behind a fallback.
- *
- * The MCP client sees only "Tool <name> failed" — the tool wrapper scrubs every
- * thrown message on purpose — so the sentence here is written for the browser.
+ * A deliberate refusal: `actionError` passes it to the form as written, while a driver error is hidden
+ * behind a fallback.
  */
 export class SiteError extends Error {}
 
-/** Add a site to a company. Attributed + audited. */
 export async function createSite(
   tx: DbOrTx,
   input: SiteInput & { companyId: string },
@@ -149,9 +133,7 @@ export async function createSite(
     .limit(1);
   if (!company) throw new SiteError("Company not found.");
 
-  // The zod schema guards the browser form; the MCP tool's own inputSchema is
-  // just `z.string()`, so this is where a blank name is actually refused. One
-  // guard for both callers, which is the point of it living in the service.
+  // The MCP tool's inputSchema is looser than the form's, so a blank name is refused here for both.
   const name = input.name.trim();
   if (!name) throw new SiteError("A site needs a name.");
   const id = newId("ste");
@@ -167,8 +149,8 @@ export async function createSite(
     .onConflictDoNothing({ target: [sites.companyId, sites.name] })
     .returning({ id: sites.id });
 
-  // The unique pair is the guard, so a double submit is a refusal rather than a
-  // second branch with the same name.
+  // The unique pair is the guard, so a double submit is a refusal rather than a second branch with the same
+  // name.
   if (inserted.length === 0) throw new SiteError(`${name} is already a site on this company.`);
 
   await writeAudit(tx, {
@@ -181,7 +163,6 @@ export async function createSite(
   return { siteId: id };
 }
 
-/** Patch a site's own fields. Absent keys leave the column unchanged. */
 export async function updateSite(
   tx: DbOrTx,
   siteId: string,
@@ -194,10 +175,7 @@ export async function updateSite(
   if (patch.name !== undefined) {
     const name = patch.name.trim();
     if (!name) throw new SiteError("A site needs a name.");
-    // Renaming into a name the company already uses hits the same unique pair
-    // `createSite` refuses on. Without this it reaches the driver instead, and
-    // the form shows "Update failed" while the inline editor keeps the value it
-    // could not save.
+    // The unique pair would refuse it too, but as a driver error the form can only show as "Update failed".
     if (name !== before.name) {
       const [clash] = await tx
         .select({ id: sites.id })
@@ -228,7 +206,7 @@ export async function updateSite(
   });
 }
 
-/** Delete a site. Its memberships cascade; the contacts themselves are untouched. */
+/** Its memberships cascade; the contacts themselves are untouched. */
 export async function deleteSite(
   tx: DbOrTx,
   siteId: string,
@@ -249,13 +227,8 @@ export async function deleteSite(
 }
 
 /**
- * Put a person at a site. Idempotent — attaching twice is a no-op, not an error,
- * which is what lets a re-run of an import or an MCP call be safe.
- *
- * The contact must already belong to the site's company. A site is a place that
- * company operates from, so a person filed under a different company standing in
- * it is a mis-click, and the alternative — silently re-homing the contact — is
- * the kind of helpful write nobody can undo.
+ * Idempotent, so an import or an MCP call can be re-run. The contact must already belong to the site's
+ * company: one who does not is refused, never silently re-homed.
  */
 export async function addSiteContact(
   tx: DbOrTx,
@@ -292,21 +265,9 @@ export async function addSiteContact(
 }
 
 /**
- * Drop a person's memberships on sites that `companyId` does not own.
- *
- * `addSiteContact` refuses to put a contact on a site belonging to another
- * company — the invariant is that a site's people work for that company. But
- * nothing was maintaining it after the fact: every write that re-points
- * `contacts.company_id` (an ordinary Company edit, and conversion with a chosen
- * company) left the old company's `site_contacts` rows behind. The result is a
- * pair the service itself would have refused to create, on the wrong company's
- * Sites panel, invisible from the person's own side once they are no longer in
- * that company's contact list — and reachable only by somebody noticing the
- * stale name and clicking the X.
- *
- * So it lives here, beside the rule it upholds, and it writes the same audit
- * row `removeSiteContact` writes: a person disappearing from a site is a thing
- * somebody may have to explain later, whoever or whatever removed them.
+ * Call after any write that re-points `contacts.company_id`: a site's people must work for its company,
+ * and `addSiteContact` only checks that when they are added. Writes the same audit row as
+ * `removeSiteContact`.
  */
 export async function pruneSiteContacts(
   tx: DbOrTx,
@@ -340,7 +301,6 @@ export async function pruneSiteContacts(
   return stale.length;
 }
 
-/** Take a person off a site. The contact and every other site keep going. */
 export async function removeSiteContact(
   tx: DbOrTx,
   input: { siteId: string; contactId: string; actorUserId: string },

@@ -11,14 +11,6 @@ import { toast } from "@brand/react/toast-store";
 
 const inputCls = "fx-input";
 
-/**
- * Set one target, in the Set a revenue target dialog. It closes once the
- * target is saved; the list under it reads the new one straight away.
- *
- * The rep picker is hidden until the scope is a rep, because the team target is
- * the one almost every workspace sets and asking "which rep?" first makes the
- * common case read like the exception.
- */
 export function TargetForm({
   reps,
   today,
@@ -27,19 +19,16 @@ export function TargetForm({
   help,
 }: {
   reps: Array<{ id: string; name: string | null; email: string }>;
-  /** The instance's configured currencies, loaded by the page. */
   currencies: string[];
   defaultCurrency: string;
   /** Server-rendered so the default period does not depend on the reader's clock. */
   today: string;
-  /** The rules, read above the fields. */
   help: string;
 }) {
   const [state, action, pending] = useActionState<TargetState, FormData>(setTargetAction, {});
   const [scope, setScope] = useState<"team" | "rep">("team");
   const formRef = useRef<HTMLFormElement>(null);
   useCloseDialogOnSuccess(formRef, pending, state.error, false);
-  // The dialog closes on a save, so the line that said so is a toast now.
   useEffect(() => {
     if (state.saved) toast(`Target ${state.saved}. The dashboard reads it straight away.`, { tone: "success" });
   }, [state]);
@@ -94,13 +83,11 @@ export function TargetForm({
   );
 }
 
-/** Set one calling target: calls a day or a week, for the team or a rep. */
 export function CallTargetForm({
   reps,
   help,
 }: {
   reps: Array<{ id: string; name: string | null; email: string }>;
-  /** The rules, read above the fields. */
   help: string;
 }) {
   const [state, action, pending] = useActionState<TargetState, FormData>(setCallTargetAction, {});

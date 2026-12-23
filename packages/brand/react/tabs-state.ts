@@ -1,7 +1,6 @@
 import { logicalKey, type LocaleDirection } from "./locale-defaults.ts";
 import { rove } from "./overlay.ts";
 
-/** The tab grammar, independent of React and the browser. */
 export type TabChoice = { value: string; disabled?: boolean };
 export type TabActivation = "auto" | "manual";
 
@@ -29,9 +28,10 @@ export function tabIds(prefix: string, value: string) {
   return { tab: `${prefix}-tab-${key}`, panel: `${prefix}-panel-${key}` };
 }
 
-/** Merge a tab target into the current record without losing filters or repeated
- * query keys. Kept local because brand has no shared-package runtime dependency.
- * Other records and origins keep their own query, as ordinary links do. */
+/**
+ * Merges a tab target into the current record without losing filters or repeated query keys. Other records and
+ * origins keep their own query, as ordinary links do.
+ */
 export function tabHref(current: string, target: string): string {
   const base = new URL(current, "https://den.invalid");
   const next = new URL(target, base);

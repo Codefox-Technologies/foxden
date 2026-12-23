@@ -16,7 +16,7 @@ import { ShutPrompt } from "@/components/rooms/gate/visitor/ShutPrompt";
 import { RoomTracker } from "@/components/rooms/RoomTracker";
 import { AskForm } from "@/components/rooms/AskForm";
 import { docSectionsOf } from "@/lib/rooms/visits/parts";
-import { VisitorMessage, VisitorShell } from "@/components/rooms/VisitorShell";
+import { PreviewEnded, VisitorMessage, VisitorShell } from "@/components/rooms/VisitorShell";
 import styles from "@/components/rooms/visitor.module.css";
 import { VerifyStep } from "@/components/shares/OutsideSteps";
 import { EmptyState } from "@/packages/brand/react/feedback";
@@ -30,17 +30,10 @@ import { downloadHref } from "@/components/rooms/RoomItemView";
 import custom from "@/components/rooms/custom/custom.module.css";
 
 /**
- * One item of a room (`/r/<t>/doc/<slug>`): the version the room published, through the
- * delivery boundary. A gated item while its gate is shut is its locked cut, or its title and summary
- * alone, so its body never reaches the browser. A reference (0041) asks its source at every view: allowed, it draws
- * the viewer (its bytes come through the file route, asked again); refused, one neutral line, and the owner is told
- * the code. An old address of the item was answered with 301 before this page (proxy.ts, lib/rooms/aliases.ts);
- * anything else that is not a live item here is a 404.
- *
- * Opened from a custom room, the item stays in the room: a slim band in the
- * room's colour carries the way back, the item's title, its place and its Download, in place of the bar and its
- * logo. A PDF, a picture, a video or an interactive page then stands edge to edge under the band, with no title
- * block and no card round it; a doc keeps its reading column, without Library's title block over it.
+ * One item of a room, through the delivery boundary. While its gate is shut only its locked cut, or its
+ * title and summary, is sent, so the body never reaches the browser. A reference asks its source at every
+ * view and again for its bytes; a refusal shows one neutral line. Anything that is not a live item here is
+ * a 404.
  */
 export const dynamic = "force-dynamic";
 
@@ -58,10 +51,10 @@ export default async function RoomItemPage({ params, searchParams }: Params) {
   const { token, slug } = await params;
   const query = (await searchParams) ?? {};
   const asked = query.asked;
-  // Sent back by the gate for their next step: the sheet opens by itself (0044).
   const sheet = query.sheet === "1";
   const v = await loadVisit(token);
   const base = roomPath(token);
+  if (v.step === "gone" && v.ended) return <PreviewEnded />;
   if (v.step === "gone" || v.step === "join") notFound();
   if (v.step === "closed") return <VisitorMessage door={await loadDoor(token, v.room, v.organisation)} title="This room has closed" hint={`Ask the person at ${v.organisation} who sent it to you if you still need what was in it.`} />;
   if (v.step === "verify")
@@ -75,10 +68,7 @@ export default async function RoomItemPage({ params, searchParams }: Params) {
   const db = getDb();
   const item = await itemBySlug(db, v.room, slug);
   const { look, contact, fields } = await loadChrome(v);
-  // An address that names nothing in this room: "not found" over HTTP, as the address grammar has it, and the
-  // room's not-found page says the page is not here with the way back to the front page (../../not-found.tsx).
   if (!item) notFound();
-  // Asked once (with any gap closed at the source): what the item shows, and what the gate asks of them.
   const gate = item.gated ? await gateView(db, v.room, v.invitee.id, gateOptionsFor(v)) : null;
   const view = await itemView(db, v.room, v.reader, item, await sourceSpaceIds(db, v.room), gate ?? undefined);
   // A preview asks no other product for a reference, and records nothing of what it would say (0044).
@@ -86,7 +76,6 @@ export default async function RoomItemPage({ params, searchParams }: Params) {
   if (source && !source.ok) await recordRefusal(db, { organisationId: v.room.organisationId, roomId: v.room.id, inviteeId: v.invitee.id, itemId: item.id }, source.code);
   const live = await liveItems(db, v.room);
   const order = live.filter((i) => !i.isHome && !i.withdrawnAt);
-  // The room is a custom room when its home is an interactive page this reader is served open (the front page's own rule).
   const homeItem = live.find((i) => i.isHome && !i.withdrawnAt);
   const homeGate = homeItem?.gated ? (gate ?? (await gateView(db, v.room, v.invitee.id, gateOptionsFor(v)))) : undefined;
   const inCustom = !!homeItem && homeItem.id !== item.id && !!customHome(await itemView(db, v.room, v.reader, homeItem, await sourceSpaceIds(db, v.room), homeGate));
@@ -96,7 +85,6 @@ export default async function RoomItemPage({ params, searchParams }: Params) {
   const updated = (await updatedSince(db, [item.id], v.invitee.lastSeenAt)).has(item.id);
   const shut = item.gated && (view.state === "locked" || (view.state === "open" && view.cut === "locked"));
   const steps = !!gate?.steps.length;
-  // A shut item with nothing to read while they wait asks again by itself, and mounts no tracker.
   const waiting = shut && gate?.current?.state.state === "waiting" && view.state === "locked";
   const wide = (view.state === "open" && view.page.kind !== "doc") || view.state === "reference";
   const owner = await ownerOf(db, v.room);
@@ -121,8 +109,6 @@ export default async function RoomItemPage({ params, searchParams }: Params) {
   );
   const tracker = !v.preview && !waiting && <RoomTracker token={token} item={item.id} sections={view.state === "open" && view.page.kind === "doc" ? docSectionsOf(view.version.markdown ?? "") : undefined} />;
   const frame = { mint: roomFrameAction.bind(null, token, item.id), report: roomReportFrameAction.bind(null, token) };
-  // Opened from a custom room, an item that is served is a part of the room: the band carries its title, its place and
-  // its Download, and nothing of Library's own (a title block, a card) stands between the band and the item.
   if (inCustom && view.state === "open") {
     const blob = view.version.blob;
     const canDownload = item.downloads && view.page.kind === "file" && !!blob;

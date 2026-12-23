@@ -1,13 +1,8 @@
 import type { CallTranscript } from "@/lib/ai/draft-types";
 
-/**
- * Call detail's transcript (plan 05 A4), pure: the two lanes merged into one time-ordered list, holds, paused
- * stretches and a lead's barge (5e M7) placed among the lines, the line under the playhead found by binary search
- * (cheap on a 4 GB laptop at every `timeupdate`), and find-in-transcript's matches. Utterance times are offsets into the stored file — the same
- * clock as the player's — so no anchor is needed.
- */
+/** Utterance times are offsets into the stored file, the same clock as the player's, so no anchor is needed. */
 export interface Line { index: number; lane: "customer" | "agent"; startMs: number; endMs: number; text: string;
-  /** 5e M7: an agent-lane line said while this lead could be heard — the mixed lane cannot tell which of them it was. */
+  /** The mixed lane cannot tell which of them it was. */
   sharedWith?: string }
 export type Span = { kind: "hold" | "paused"; fromMs: number; toMs: number | null } | { kind: "barge"; fromMs: number; toMs: number; lead: string };
 export type Row = { kind: "line"; line: Line } | Span;
@@ -21,7 +16,6 @@ export function mergeLanes(lanes: CallTranscript["transcript"]["lanes"], barges:
   });
 }
 
-/** The lines with each hold, paused stretch and lead's barge placed where it began (before any line starting at or after it). */
 export function rowsOf(lines: Line[], spans: Span[]): Row[] {
   const rows: Row[] = [], pending = [...spans].sort((a, b) => a.fromMs - b.fromMs);
   for (const line of lines) {
@@ -31,7 +25,6 @@ export function rowsOf(lines: Line[], spans: Span[]): Row[] {
   return [...rows, ...pending];
 }
 
-/** The line being heard at `ms`: the last that started at or before it; -1 before the first (or with none). */
 export function activeIndex(lines: Pick<Line, "startMs">[], ms: number | null): number {
   if (ms === null || !lines.length || ms < lines[0].startMs) return -1;
   let lo = 0, hi = lines.length - 1;
@@ -42,14 +35,12 @@ export function activeIndex(lines: Pick<Line, "startMs">[], ms: number | null): 
   return lo;
 }
 
-/** The indexes of the lines that hold `query` (case-insensitive, at least 2 characters). */
 export function findLines(lines: Pick<Line, "text">[], query: string): number[] {
   const q = query.trim().toLowerCase();
   if (q.length < 2) return [];
   return lines.flatMap((l, i) => (l.text.toLowerCase().includes(q) ? [i] : []));
 }
 
-/** A line's text in parts: what was said, `[number removed]` marks, and the find query's matches. */
 export function parts(text: string, query: string): { text: string; kind: "plain" | "removed" | "match" }[] {
   const q = query.trim();
   const out: { text: string; kind: "plain" | "removed" | "match" }[] = [];

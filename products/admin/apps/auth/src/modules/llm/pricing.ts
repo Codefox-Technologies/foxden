@@ -1,78 +1,35 @@
 /**
- * Per-model USD pricing for the LLM gateway's usage meter, and the one table
- * that says which vendor serves which model. Pure, zero I/O — no env, no
- * database, no network — so every rate and every rounding rule is
- * unit-testable on its own.
- *
- * **Everything is integer micro-USD (1,000,000 = $1), and all arithmetic is
- * BigInt.** A currency computation done in JS `number` is a float computation
- * whether or not anyone calls it one, and `0.1 * 3_000_000` really does not
- * equal `300000` in IEEE-754. Every rate below is stored as a whole number of
- * micro-USD per million tokens (Mtok), and every multiplication/division
- * happens in BigInt before the single, final conversion back to `number` — a
- * conversion safe here only because a real invoice-scale cost never
- * approaches `Number.MAX_SAFE_INTEGER` micro-USD (9 × 10^9 dollars).
- *
- * **This table is also the routing allowlist.** `policy.ts` refuses to save a
- * model that is not here, and the console's routing editor only offers these —
- * so adding a vendor's model is one entry, and an unpriced model can never be
- * configured by accident.
- *
- * **Rates are hand-maintained and there is no automated feed.** Whoever
- * changes a vendor's published pricing edits `MODELS` in the same change, and
- * `pricing.test.ts` pins the current numbers so a stale table fails CI the day
- * somebody forgets. Two consequences worth stating plainly:
- *
- *  - `claude-sonnet-5`'s $2/$10 launched as introductory pricing due to rise
- *    to $3/$15 on 2026-09-01, but Anthropic has since made $2/$10 the
- *    standard price and cancelled the increase (pricing page note
- *    "claude-sonnet-5-introductory-pricing", verified 2026-08-14) — the
- *    hand-edit previously documented for that date is no longer due.
- *  - `claude-sonnet-5-5` and `claude-haiku-5-5` were entered on 2026-10-21
- *    from platform.claude.com/docs/en/about-claude/pricing and each model's
- *    overview page, verified that day. Haiku 5.5 is the first model here
- *    priced by prompt length — see `longPrompt` on `ModelSpec`.
- *  - **The non-Anthropic rates were entered on 2026-08-14 from published list
- *    prices and have NOT been reconciled against an invoice.** They are good
- *    enough to rank models by cost and to drive the monthly ceiling roughly;
- *    verify a vendor's page before you trust a spend cap set against it. A
- *    model whose rate is genuinely unknown belongs here with `rate: null` —
- *    routable, and recorded as unpriced spend (the dashboard's "unpriced
- *    calls" stat exists for exactly that) rather than silently costed wrong.
+ * **Integer micro-USD (1,000,000 = $1), all arithmetic in BigInt**: a price in JS `number` is a float.
+ * **This table is also the routing allowlist**: `policy.ts` refuses a model that is not here, so an unpriced
+ * one is never configured by accident.
+ * **Rates are kept by hand, from published list prices.** The non-Anthropic ones have NOT been reconciled
+ * against an invoice: check a vendor's page before trusting a spend cap set against them. A model whose rate
+ * is unknown gets `rate: null`, routable and recorded as unpriced.
  */
 
+import { IMAGE_SIZES, type ImageSize } from "@codefox/shared/ai/core.ts";
+import type { ImageUsage } from "@codefox/shared/ai/image.ts";
 import { SPEECH_MODEL_VOICES } from "@codefox/shared/ai/speech-voices.ts";
 import type { ProviderId } from "./providers";
 
-/** A model unknown to this table prices as `null`, never `0` — see `priceUsage`. */
+/** A model unknown to this table prices as `null`, never `0`. */
 interface ModelRate {
   inputMicroUsdPerMtok: bigint;
   outputMicroUsdPerMtok: bigint;
 }
 
-/**
- * What a model costs and who serves it.
- *
- * `rate: null` means routable but unpriced — see the module doc. `provider`
- * is what `service.ts` dispatches on, so a model is never reachable without a
- * vendor to reach it at.
- */
-export interface ModelSpec {
+/** `rate: null` means routable but unpriced. `provider` is what `service.ts` dispatches on. */
+interface ModelSpec {
   provider: ProviderId;
   rate: ModelRate | null;
   /**
-   * A second, higher rate for a long prompt, as Anthropic prices Claude Haiku
-   * 5.5. A call whose prompt exceeds `overInputTokens` pays this rate for its
-   * input AND its output, with the same cache multipliers. The prompt counts
-   * uncached input plus cache reads plus cache writes, because that is how the
-   * vendor counts it. Read only when `rate` is set.
+   * A call whose prompt exceeds `overInputTokens` pays this rate for its input AND its output, with the same
+   * cache multipliers. The prompt counts uncached input plus cache reads and writes, as the vendor counts it.
    */
   longPrompt?: { overInputTokens: number; rate: ModelRate };
   /**
-   * Cache tokens are priced as multiples of the input rate. Anthropic
-   * publishes 1.25x write / 0.1x read; a vendor that reports no cache tokens
-   * at all makes these moot (0 tokens times any rate is 0), which is why the
-   * default is safe for every OpenAI-dialect vendor here.
+   * Multiples of the input rate. The default is Anthropic's 1.25x write and 0.1x read, harmless for a vendor
+   * that reports no cache tokens.
    */
   cacheWriteMultiplier?: readonly [bigint, bigint];
   cacheReadMultiplier?: readonly [bigint, bigint];
@@ -83,7 +40,7 @@ const MODELS: Record<string, ModelSpec> = {
     provider: "anthropic",
     rate: { inputMicroUsdPerMtok: 10_000_000n, outputMicroUsdPerMtok: 50_000_000n },
   },
-  // Cache reads are $0.20/Mtok on Opus 5.5 (0.05x input), not the 0.1x default.
+  // Cache reads are 0.05x input, not the 0.1x default.
   "claude-opus-5-5": {
     provider: "anthropic",
     rate: { inputMicroUsdPerMtok: 4_000_000n, outputMicroUsdPerMtok: 20_000_000n },
@@ -97,21 +54,18 @@ const MODELS: Record<string, ModelSpec> = {
     provider: "anthropic",
     rate: { inputMicroUsdPerMtok: 5_000_000n, outputMicroUsdPerMtok: 25_000_000n },
   },
-  // Cache reads are $0.10/Mtok on Sonnet 5.5 (0.05x input, as on Opus 5.5),
-  // not the 0.1x default. Same $2/$10 as Sonnet 5.
+  // Cache reads are 0.05x input, not the 0.1x default.
   "claude-sonnet-5-5": {
     provider: "anthropic",
     rate: { inputMicroUsdPerMtok: 2_000_000n, outputMicroUsdPerMtok: 10_000_000n },
     cacheReadMultiplier: [1n, 20n],
   },
-  // Launched as introductory pricing, since made standard — see the module doc.
   "claude-sonnet-5": {
     provider: "anthropic",
     rate: { inputMicroUsdPerMtok: 2_000_000n, outputMicroUsdPerMtok: 10_000_000n },
   },
-  // Priced by prompt length: $0.10/$0.50 up to 100,000 prompt tokens,
-  // $0.50/$2.50 over it. Cache writes are 1.25x and reads 0.1x input in both
-  // tiers, so the default multipliers hold.
+  // Priced by prompt length: $0.10/$0.50 up to 100,000 prompt tokens, $0.50/$2.50 over it. The default cache
+  // multipliers hold in both tiers.
   "claude-haiku-5-5": {
     provider: "anthropic",
     rate: { inputMicroUsdPerMtok: 100_000n, outputMicroUsdPerMtok: 500_000n },
@@ -143,10 +97,8 @@ const MODELS: Record<string, ModelSpec> = {
     rate: { inputMicroUsdPerMtok: 300_000n, outputMicroUsdPerMtok: 500_000n },
   },
 
-  // ── DeepSeek ──────────────────────────────────────────────────────────────
-  // DeepSeek prices a cache HIT far below a fresh input token and charges
-  // nothing extra to write one, which is a different shape from Anthropic's —
-  // hence the explicit multipliers rather than the inherited default.
+  // DeepSeek prices a cache HIT far below a fresh input token and charges nothing extra to write one, hence its
+  // own multipliers.
   "deepseek-chat": {
     provider: "deepseek",
     rate: { inputMicroUsdPerMtok: 270_000n, outputMicroUsdPerMtok: 1_100_000n },
@@ -165,17 +117,9 @@ const MODELS: Record<string, ModelSpec> = {
     rate: { inputMicroUsdPerMtok: 600_000n, outputMicroUsdPerMtok: 2_500_000n },
   },
 
-  // ── OpenRouter (aggregator) ───────────────────────────────────────────────
-  // `rate: null` on purpose, and the only models in this table without one.
-  // OpenRouter's prices are its upstreams', and they move without notice — a
-  // local copy would be wrong quietly. These meter from the cost OpenRouter
-  // reports on the response itself (`providers.ts`, `reportsCost`), which is
-  // the number that actually appears on the invoice.
-  //
-  // Model ids are `vendor/model` here, which is also what keeps them from
-  // colliding with the same model reached directly: `anthropic/claude-sonnet-4`
-  // through OpenRouter and `claude-sonnet-5` direct are two different rows,
-  // two different bills, and two different vendors on the usage page.
+  // `rate: null` on purpose: OpenRouter's prices are its upstreams' and move without notice, so these meter from
+  // the cost it reports on the response (`providers.ts`, `reportsCost`). The `vendor/model` ids keep them apart
+  // from the same model reached directly.
   "openrouter/auto": { provider: "openrouter", rate: null },
   "anthropic/claude-sonnet-4": { provider: "openrouter", rate: null },
   "openai/gpt-4o": { provider: "openrouter", rate: null },
@@ -190,20 +134,8 @@ const MODELS: Record<string, ModelSpec> = {
     provider: "groq",
     rate: { inputMicroUsdPerMtok: 1_000_000n, outputMicroUsdPerMtok: 3_000_000n },
   },
-
-  // ── TypeSafe (Jev, a System One classifier) ───────────────────────────────
-  // A classifier, not a chat model: only the `decide` tier may route here
-  // (`policy.ts`). Bills input only — $0.042/Mtok is 42,000 micro-USD, a whole
-  // number in this unit, and output is free (docs.typesafe.ai, entered
-  // 2026-09-29, not reconciled against an invoice). The id is pinned to a
-  // version: a new Jev is a new row, never a silent upgrade under the old one.
-  "jev-1.13.0": {
-    provider: "typesafe",
-    rate: { inputMicroUsdPerMtok: 42_000n, outputMicroUsdPerMtok: 0n },
-  },
 };
 
-/** One million tokens — the unit every rate above is quoted per. */
 const MTOK = 1_000_000n;
 
 export interface TokenUsage {
@@ -213,7 +145,7 @@ export interface TokenUsage {
   cacheReadTokens: number;
 }
 
-export interface PricedCost {
+interface PricedCost {
   costMicroUsd: number;
   inputRateMicroUsdPerMtok: number;
   outputRateMicroUsdPerMtok: number;
@@ -222,13 +154,8 @@ export interface PricedCost {
 }
 
 /**
- * Cache-write and cache-read rates are derived from the input rate, never
- * priced independently — the default multipliers match Anthropic's published
- * 1.25x write / 0.1x read, and a model whose vendor prices caching differently
- * overrides them in its own entry (see `deepseek-chat`).
- *
- * Every division rounds toward zero, which is the conservative direction for a
- * number the caller adds into a bill rather than subtracts from one.
+ * Cache rates are derived from the input rate; a vendor that prices caching differently overrides them in its
+ * own entry.
  */
 const DEFAULT_CACHE_WRITE: readonly [bigint, bigint] = [5n, 4n]; // 1.25x input
 const DEFAULT_CACHE_READ: readonly [bigint, bigint] = [1n, 10n]; // 0.1x input
@@ -243,14 +170,7 @@ function assertNonNegativeInteger(value: number, field: string): void {
   }
 }
 
-/**
- * Price one call's token usage against `model`'s current rate, or `null` when
- * the model is unknown to this table OR known but deliberately unpriced.
- *
- * `null`, never `0`: a model with no rate is a pricing gap, not a free call,
- * and the caller (`usage.ts`) stores `null` verbatim so the dashboard's
- * "unpriced calls" stat can surface it instead of a silently wrong total.
- */
+/** `null`, never `0`: a model with no rate is a pricing gap, not a free call, and is stored as such. */
 export function priceUsage(model: string, usage: TokenUsage): PricedCost | null {
   const spec = MODELS[model];
   if (!spec?.rate) return null;
@@ -260,8 +180,8 @@ export function priceUsage(model: string, usage: TokenUsage): PricedCost | null 
   assertNonNegativeInteger(usage.cacheWriteTokens, "cacheWriteTokens");
   assertNonNegativeInteger(usage.cacheReadTokens, "cacheReadTokens");
 
-  // `inputTokens` is the UNCACHED input only (service.ts), so the cache tokens
-  // are added back to get the prompt length the vendor's threshold counts.
+  // `inputTokens` is the UNCACHED input only (service.ts), so the cache tokens are added back for the vendor's
+  // threshold.
   const promptTokens = usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens;
   const rate =
     spec.longPrompt && promptTokens > spec.longPrompt.overInputTokens ? spec.longPrompt.rate : spec.rate;
@@ -275,9 +195,7 @@ export function priceUsage(model: string, usage: TokenUsage): PricedCost | null 
     BigInt(usage.cacheWriteTokens) * writeRate +
     BigInt(usage.cacheReadTokens) * readRate;
 
-  // Round to the nearest whole micro-USD (half up) rather than truncating —
-  // truncation would systematically undercount every single call, however
-  // slightly, across an entire estate's traffic.
+  // Half up: truncating would undercount every call.
   const costMicroUsd = (numerator + MTOK / 2n) / MTOK;
 
   return {
@@ -289,28 +207,18 @@ export function priceUsage(model: string, usage: TokenUsage): PricedCost | null 
   };
 }
 
-/** Whether `model` is in this table at all — used by `policy.ts` as the routing allowlist. */
 export function isKnownModel(model: string): boolean {
   return model in MODELS;
 }
 
 /**
- * Which vendor serves `model`, or `null` for a model this table never heard of.
- *
- * This is the *only* mapping from a model id to a provider in the estate. The
- * routing policy stores a model and nothing else, deliberately: an operator
- * choosing "gemini-2.5-flash" has already chosen Google, and a second column
- * naming the vendor would be a second answer that could disagree with the
- * first.
+ * The *only* mapping from a model to its provider. The routing policy stores a model and nothing else, because
+ * a vendor column could disagree with it.
  */
 export function providerForModel(model: string): ProviderId | null {
   return MODELS[model]?.provider ?? null;
 }
 
-/** Every model id this table knows, for the routing editor's `<Select>`. */
-export const KNOWN_MODELS: readonly string[] = Object.keys(MODELS);
-
-/** The same list grouped by vendor, so the editor can render `<optgroup>`s. */
 export function modelsByProvider(): Array<{ provider: ProviderId; models: string[] }> {
   const grouped = new Map<ProviderId, string[]>();
   for (const [model, spec] of Object.entries(MODELS)) {
@@ -322,14 +230,8 @@ export function modelsByProvider(): Array<{ provider: ProviderId; models: string
 }
 
 /**
- * Transcription models: billed per hour of audio, never per token, and kept out
- * of `MODELS` on purpose — that table is the chat/classify routing allowlist,
- * and a speech model offered there could be pinned to a chat tier. This table
- * is the `transcribe` tier's own routing allowlist instead (`audio-routing.ts`):
- * the console's audio routing offers only these, and a v1 request that still
- * names its model is refused unless it is here, so a caller cannot pick an
- * unbounded spend. It also says who serves it — the one model→vendor mapping
- * for audio, as `MODELS` is for text.
+ * Billed per hour of audio, and kept out of `MODELS`, the chat allowlist, so a speech model can never be
+ * pinned to a chat tier. This is the `transcribe` tier's own allowlist (`audio-routing.ts`).
  */
 interface TranscriptionModelSpec {
   provider: ProviderId;
@@ -339,15 +241,12 @@ interface TranscriptionModelSpec {
 }
 
 const TRANSCRIPTION_MODELS: Record<string, TranscriptionModelSpec> = {
-  // Groq's list price, $0.04 per hour of audio with a 10 s minimum per request
-  // (groq.com/pricing, entered 2026-10-19 — the figure Cape's own budget has
-  // used; not reconciled against an invoice).
+  // Groq's list price: $0.04 per hour of audio, 10 s minimum per request. Not reconciled against an invoice.
   "whisper-large-v3-turbo": { provider: "groq", microUsdPerHour: 40_000n, minBilledMs: 10_000 },
 };
 
 const MS_PER_HOUR = 3_600_000n;
 
-/** The vendor that serves a transcription model, or `null` — the transcribe route's allowlist. */
 export function transcriptionProviderFor(model: string): ProviderId | null {
   return transcriptionSpec(model)?.provider ?? null;
 }
@@ -357,19 +256,17 @@ function transcriptionSpec(model: string): TranscriptionModelSpec | undefined {
   return Object.hasOwn(TRANSCRIPTION_MODELS, model) ? TRANSCRIPTION_MODELS[model] : undefined;
 }
 
-/** Every transcription model and its vendor — what `/api/llm/status` tells a product `/transcribe` accepts. */
 export function transcriptionModels(): Array<{ model: string; provider: ProviderId }> {
   return Object.entries(TRANSCRIPTION_MODELS).map(([model, spec]) => ({ model, provider: spec.provider }));
 }
 
-export interface PricedAudio {
-  /** The length billed: what was heard, raised to the vendor's per-request floor. */
+interface PricedAudio {
   billedMs: number;
   costMicroUsd: number;
   rateMicroUsdPerHour: number;
 }
 
-/** Price one transcription of `audioMs`, or `null` for a model this table does not price. Rounds half up, like `priceUsage`. */
+/** `null` for a model this table does not price. Rounds half up. */
 export function priceAudio(model: string, audioMs: number): PricedAudio | null {
   const spec = transcriptionSpec(model);
   if (!spec) return null;
@@ -380,26 +277,19 @@ export function priceAudio(model: string, audioMs: number): PricedAudio | null {
 }
 
 /**
- * Speech models: billed per character of input, never per token, and kept out
- * of `MODELS` for the same reason as `TRANSCRIPTION_MODELS` — a chat tier must
- * never be offered one. This table is the `speak` tier's routing allowlist
- * (`audio-routing.ts`), and its voices are the only ones `/speak` accepts for
- * the model a request is routed to — and what `/speak/status` lists, so a
- * product shows Admin's voices rather than a list of its own.
+ * Billed per character of input, and kept out of `MODELS` so a chat tier is never offered one. The `speak`
+ * tier's allowlist; its voices are the only ones `/speak` accepts.
  */
 interface SpeechModelSpec {
   provider: ProviderId;
   microUsdPerMillionChars: bigint;
-  /** The vendor's voices for this model, with the words a person picks one by; a request naming any other is refused. */
+  /** A request naming any other is refused. */
   voices: readonly { id: string; label: string }[];
 }
 
 const SPEECH_MODELS: Record<string, SpeechModelSpec> = {
-  // Canopy Labs' Orpheus on Groq: $22.00 per million characters
-  // (console.groq.com/docs/model/canopylabs/orpheus-v1-english, read
-  // 2026-10-20; not reconciled against an invoice). Its voices are the suite's
-  // one list (`@codefox/shared/ai/speech-voices.ts`), which a product on its own
-  // speech key offers too.
+  // Groq's list price: $22.00 per million characters. Not reconciled against an invoice. The voices are the
+  // suite's one list (`@codefox/shared/ai/speech-voices.ts`).
   "canopylabs/orpheus-v1-english": {
     provider: "groq",
     microUsdPerMillionChars: 22_000_000n,
@@ -413,33 +303,29 @@ function speechSpec(model: string): SpeechModelSpec | undefined {
   return Object.hasOwn(SPEECH_MODELS, model) ? SPEECH_MODELS[model] : undefined;
 }
 
-/** The vendor that serves a speech model, or `null` — the speak route's allowlist. */
 export function speechProviderFor(model: string): ProviderId | null {
   return speechSpec(model)?.provider ?? null;
 }
 
-/** Whether `voice` is one of `model`'s voices. */
 export function isSpeechVoice(model: string, voice: string): boolean {
   return speechSpec(model)?.voices.some((v) => v.id === voice) ?? false;
 }
 
-/** `model`'s voices with their labels, in the order a picker shows them; empty for a model this table does not know. */
 export function speechVoices(model: string): Array<{ id: string; label: string }> {
   return (speechSpec(model)?.voices ?? []).map((v) => ({ ...v }));
 }
 
-/** Every speech model with its voice ids — what `/api/llm/speak/status` tells a v1 product it may ask for. */
 export function speechModels(): Array<{ model: string; provider: ProviderId; voices: string[] }> {
   return Object.entries(SPEECH_MODELS).map(([model, spec]) => ({ model, provider: spec.provider, voices: spec.voices.map((v) => v.id) }));
 }
 
-export interface PricedCharacters {
+interface PricedCharacters {
   characters: number;
   costMicroUsd: number;
   rateMicroUsdPerMillionChars: number;
 }
 
-/** Price one speech request of `characters`, or `null` for a model this table does not price. Rounds half up. */
+/** `null` for a model this table does not price. Rounds half up. */
 export function priceCharacters(model: string, characters: number): PricedCharacters | null {
   const spec = speechSpec(model);
   if (!spec) return null;
@@ -449,11 +335,8 @@ export function priceCharacters(model: string, characters: number): PricedCharac
 }
 
 /**
- * Embedding models: billed per input token only, and kept out of `MODELS` for
- * the reason the audio tables are: a chat tier must never be offered one. This
- * table is the `embed` tier's routing allowlist (`audio-routing.ts` routes it
- * beside the audio tiers), says who serves each, and whether the model shortens
- * its vectors when asked (`dimensions`), which `/embed` passes on only then.
+ * Billed per input token only, and kept out of `MODELS` so a chat tier is never offered one. The `embed`
+ * tier's allowlist. `/embed` passes `dimensions` on only where the model shortens.
  */
 interface EmbeddingModelSpec {
   provider: ProviderId;
@@ -463,9 +346,7 @@ interface EmbeddingModelSpec {
 }
 
 const EMBEDDING_MODELS: Record<string, EmbeddingModelSpec> = {
-  // List prices per million input tokens (openai.com/api/pricing and
-  // docs.voyageai.com/docs/pricing, entered 2026-11-06 from the published
-  // lists; not reconciled against an invoice).
+  // Published list prices per million input tokens. Not reconciled against an invoice.
   "text-embedding-3-small": { provider: "openai", inputMicroUsdPerMtok: 20_000n, shortens: true },
   "text-embedding-3-large": { provider: "openai", inputMicroUsdPerMtok: 130_000n, shortens: true },
   "voyage-3.5": { provider: "voyage", inputMicroUsdPerMtok: 60_000n, shortens: true },
@@ -476,22 +357,19 @@ function embeddingSpec(model: string): EmbeddingModelSpec | undefined {
   return Object.hasOwn(EMBEDDING_MODELS, model) ? EMBEDDING_MODELS[model] : undefined;
 }
 
-/** The vendor that serves an embedding model, or `null`: the embed route's allowlist. */
 export function embeddingProviderFor(model: string): ProviderId | null {
   return embeddingSpec(model)?.provider ?? null;
 }
 
-/** Whether the model shortens its vectors on request. */
 export function embeddingShortens(model: string): boolean {
   return embeddingSpec(model)?.shortens ?? false;
 }
 
-/** Every embedding model and its vendor, for the console's routing select. */
 export function embeddingModels(): Array<{ model: string; provider: ProviderId }> {
   return Object.entries(EMBEDDING_MODELS).map(([model, spec]) => ({ model, provider: spec.provider }));
 }
 
-/** Price one embed request's input tokens, or `null` for a model this table does not price. Rounds half up. */
+/** `null` for a model this table does not price. Rounds half up. */
 export function priceEmbedding(model: string, inputTokens: number): { costMicroUsd: number; inputRateMicroUsdPerMtok: number } | null {
   const spec = embeddingSpec(model);
   if (!spec) return null;
@@ -501,15 +379,105 @@ export function priceEmbedding(model: string, inputTokens: number): { costMicroU
 }
 
 /**
- * Who serves a model of any kind — chat, transcription or speech. The usage
- * dashboard's vendor split reads this, so audio spend lands under its vendor
- * rather than `unknown`.
+ * Kept out of `MODELS` so a chat tier is never offered one; the `image` tier's allowlist. Priced by the
+ * picture at its size, or by the tokens the vendor counts. A model its vendor shut down stays here `retired`,
+ * for the spend it already billed, and is never offered or routed.
  */
-export function anyProviderForModel(model: string): ProviderId | null {
-  return providerForModel(model) ?? transcriptionProviderFor(model) ?? speechProviderFor(model) ?? embeddingProviderFor(model);
+type ImageModelSpec = { provider: ProviderId; sizes: readonly ImageSize[]; retired?: true } & (
+  | { per: "image"; microUsdPerImage: Partial<Record<ImageSize, bigint>> }
+  | { per: "token"; textInputMicroUsdPerMtok: bigint; imageInputMicroUsdPerMtok: bigint; imageOutputMicroUsdPerMtok: bigint }
+);
+
+/**
+ * OpenAI takes any size with both edges multiples of 16, a ratio within 1:3 to 3:1 and 655,360 to 8,294,400
+ * pixels, which every size of the shared contract keeps.
+ */
+const GPT_IMAGE_2_SIZES = IMAGE_SIZES;
+
+const IMAGE_MODELS: Record<string, ImageModelSpec> = {
+  // Shut down by OpenAI: retired, never routed again. Its per-picture prices at medium quality, the quality the
+  // shared backend asks for; the prompt's own tokens are not added.
+  "gpt-image-1": {
+    provider: "openai",
+    // It drew only its three fixed sizes.
+    sizes: ["1024x1024", "1536x1024", "1024x1536"],
+    per: "image",
+    microUsdPerImage: { "1024x1024": 42_000n, "1536x1024": 63_000n, "1024x1536": 63_000n },
+    retired: true,
+  },
+  // Per-token list prices at the medium quality the shared backend asks for. Not reconciled against an invoice.
+  // Flare is the fast one, for a person who waits.
+  "gpt-image-2.6-flare": { provider: "openai", sizes: GPT_IMAGE_2_SIZES, per: "token", textInputMicroUsdPerMtok: 5_000_000n, imageInputMicroUsdPerMtok: 8_000_000n, imageOutputMicroUsdPerMtok: 30_000_000n },
+  "gpt-image-2.6-sunburst": { provider: "openai", sizes: GPT_IMAGE_2_SIZES, per: "token", textInputMicroUsdPerMtok: 5_000_000n, imageInputMicroUsdPerMtok: 8_000_000n, imageOutputMicroUsdPerMtok: 30_000_000n },
+};
+
+function imageSpec(model: string): ImageModelSpec | undefined {
+  return Object.hasOwn(IMAGE_MODELS, model) ? IMAGE_MODELS[model] : undefined;
 }
 
-/** Whether this table can put a price on `model` — false for a routable-but-unpriced one. */
-export function isPricedModel(model: string): boolean {
-  return Boolean(MODELS[model]?.rate);
+/** A retired model is never served. */
+export function imageProviderFor(model: string): ProviderId | null {
+  const spec = imageSpec(model);
+  return spec && !spec.retired ? spec.provider : null;
+}
+
+/** Kept for the spend it billed, never routed. */
+export function isRetiredImageModel(model: string): boolean {
+  return imageSpec(model)?.retired === true;
+}
+
+/** `[]` for a model this table does not know. `/image` refuses any other size and `/status` names these. */
+export function imageSizesFor(model: string): ImageSize[] {
+  const sizes = imageSpec(model)?.sizes ?? [];
+  return IMAGE_SIZES.filter((size) => sizes.includes(size));
+}
+
+export function imageModels(): Array<{ model: string; provider: ProviderId }> {
+  return Object.entries(IMAGE_MODELS)
+    .filter(([, spec]) => !spec.retired)
+    .map(([model, spec]) => ({ model, provider: spec.provider }));
+}
+
+/**
+ * `null` for a model this table does not price, or one sold by the token whose answer did not count them:
+ * never a guess.
+ */
+export function priceImages(model: string, size: ImageSize, images: number, usage?: ImageUsage): { costMicroUsd: number; rateMicroUsdPerImage?: number } | null {
+  const spec = imageSpec(model);
+  if (!spec) return null;
+  if (!Number.isInteger(images) || images < 0) throw new Error(`images must be a non-negative integer, got ${images}`);
+  if (spec.per === "token") {
+    if (!usage) return null;
+    for (const n of [usage.inputTextTokens, usage.inputImageTokens, usage.outputTokens]) assertNonNegativeInteger(n, "image tokens");
+    const micro =
+      BigInt(usage.inputTextTokens) * spec.textInputMicroUsdPerMtok +
+      BigInt(usage.inputImageTokens) * spec.imageInputMicroUsdPerMtok +
+      BigInt(usage.outputTokens) * spec.imageOutputMicroUsdPerMtok;
+    return { costMicroUsd: Number((micro + MTOK / 2n) / MTOK) };
+  }
+  const rate = spec.microUsdPerImage[size];
+  if (rate === undefined) return null;
+  return { costMicroUsd: Number(BigInt(images) * rate), rateMicroUsdPerImage: Number(rate) };
+}
+
+/** The vendor split reads this, so audio spend lands under its vendor and not `unknown`. */
+export function anyProviderForModel(model: string): ProviderId | null {
+  return (
+    providerForModel(model) ??
+    transcriptionProviderFor(model) ??
+    speechProviderFor(model) ??
+    embeddingProviderFor(model) ??
+    // A retired image model's vendor too, for the spend it billed.
+    imageSpec(model)?.provider ??
+    null
+  );
+}
+
+/**
+ * Our own rate when this table has one, the vendor's reported cost only for a model it does not price, and
+ * `null`, never `0`, when neither says. The gateway answers this number to the product, so the row and the
+ * answer cannot disagree.
+ */
+export function completionCostMicroUsd(model: string, usage: TokenUsage, providerCostMicroUsd?: number): number | null {
+  return priceUsage(model, usage)?.costMicroUsd ?? providerCostMicroUsd ?? null;
 }

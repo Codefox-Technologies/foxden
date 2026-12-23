@@ -1,7 +1,7 @@
 import type { CopyKey, LauncherCopyKey } from "./copy";
 
-export type EmailField = "optional" | "required" | "hidden";
-export type LauncherPosition = "right" | "left";
+type EmailField = "optional" | "required" | "hidden";
+type LauncherPosition = "right" | "left";
 
 // The row, with defaults applied when no row exists. null title/accent inherit.
 export type EmbedSettings = {
@@ -52,7 +52,6 @@ export type EmbedSettingsView = EmbedSettings & {
   companyBrand: { accent: string | null; markImage: string | null };
   instanceOrigin: string;
   snippet: string;
-  previewPath: string;
   contrastRatio: number;
   originsMax: number;
   embeddable: boolean;

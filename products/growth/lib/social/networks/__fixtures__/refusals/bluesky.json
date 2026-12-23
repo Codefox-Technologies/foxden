@@ -1,0 +1,35 @@
+{
+  "source": "docs https://atproto.com/specs/xrpc and https://github.com/bluesky-social/atproto (lexicons com/atproto/server/createSession.json, refreshSession.json; packages/xrpc/src/types.ts; packages/pds/src/auth-verifier.ts) read 2026-12-21 (the code as Bluesky's route keeps it, its body's `error`)",
+  "cases": [
+    {
+      "network": "bluesky",
+      "reason": "bluesky.takedown",
+      "detail": "AccountTakedown: Account has been taken down",
+      "code": "AccountTakedown"
+    },
+    {
+      "network": "bluesky",
+      "reason": "bluesky.deactivated",
+      "detail": "AccountDeactivated: Account is deactivated",
+      "code": "AccountDeactivated"
+    },
+    {
+      "network": "bluesky",
+      "reason": "bluesky.too_large",
+      "detail": "PayloadTooLarge: request entity too large",
+      "code": "PayloadTooLarge"
+    },
+    {
+      "network": "bluesky",
+      "reason": null,
+      "detail": "RateLimitExceeded: Rate Limit Exceeded",
+      "code": "RateLimitExceeded"
+    },
+    {
+      "network": "bluesky",
+      "reason": null,
+      "detail": "InvalidRequest: Invalid app.bsky.feed.post record",
+      "code": "InvalidRequest"
+    }
+  ]
+}

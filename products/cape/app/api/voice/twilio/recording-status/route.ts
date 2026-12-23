@@ -6,13 +6,7 @@ import { refuseBeforePersist } from "@/lib/voice/unverified";
 
 export const dynamic = "force-dynamic";
 
-/**
- * Twilio's recording status callback (E4): an asynchronous event, so it is
- * verified, made durable, and acknowledged — the leased worker applies it on
- * its tick (`applyPendingRecordingStatuses`). The occurrence key is the
- * recording and its status, so a redelivery collapses onto the first.
- * It carries no bearer: the receipt keeps the original bytes.
- */
+/** The occurrence key is the recording and its status, so a redelivery collapses onto the first. */
 export async function POST(req: NextRequest) {
   const v = await verifyWebhook(req);
   if (!v) return new NextResponse("webhook_body_too_large", { status: 413 });

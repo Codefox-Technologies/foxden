@@ -1,0 +1,188 @@
+# CI/CD deployment compose: mirrors compose.yaml but pulls the prebuilt image
+# (Pampas' shape: docker-compose.deploy.yml under /opt/sechura):
+#   TAG=<sha> docker compose -f docker-compose.deploy.yml up -d
+# The app binds 127.0.0.1 only; nginx on the host is the public entry
+# (deploy/nginx-work.example.test.conf). tools/foxden/manifests/sechura.yaml
+# describes this dedicated stack and its row in the shared box updater.
+#
+# The box updater mounts both fence volumes. Only it can write the signal.
+# The app and worker register in the acknowledgements volume, stop admitting
+# work while the signal exists and acknowledge after finishing active jobs.
+#
+# /opt/sechura/.env, besides the app's own keys (lib/config/env.ts), holds the
+# three database passwords this file reads (PRD §6.10, lib/db/roles.sql):
+#   POSTGRES_PASSWORD=   the image's superuser: `migrate` and the updater's snapshot only
+#   WL_APP_PASSWORD=     app and worker (wl_app: owns nothing, forced row-level security)
+#   WL_PORTAL_PASSWORD=  the client portal's pool (wl_portal: the portal projection only)
+# e.g. `openssl rand -hex 24` each. `migrate` sets the two role passwords on
+# every run, so changing one here and redeploying rotates it.
+# The first deploy that brings the roles also moves every table to wl_owner. If
+# that deploy rolls back, put the previous compose file back too: the restored
+# snapshot predates the roles, so only its superuser DATABASE_URL can read it.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+# Only these settings reach app and worker. Database owners, registry
+# credentials and backup keys stay out of both containers.
+x-env: &env
+  APP_SECRET:
+  BASE_URL:
+  ORG_NAME:
+  CODEFOX_AUTH_ISSUER:
+  CODEFOX_AUTH_ORIGIN:
+  CODEFOX_AUTH_FEED_SECRET:
+  LIBRARY_ORIGIN:
+  LIBRARY_FILES_SECRET:
+  SECHURA_FENNEC_SECRET:
+  PAMPAS_SECHURA_SECRET:
+  CULPEO_SECHURA_SECRET:
+  ARCTIC_SECHURA_SECRET:
+  CORSAC_API_KEY:
+  PEOPLE_MANAGED_BY:
+  ACCESS_ENFORCEMENT:
+  SEED_OWNER_EMAIL:
+  ALLOWED_EMAIL_DOMAINS:
+  GOOGLE_CLIENT_ID:
+  GOOGLE_CLIENT_SECRET:
+  CODEFOX_APEX:
+  CODEFOX_SUITE:
+  CODEFOX_SUITE_HOME:
+  SECHURA_ORIGIN:
+  ADMIN_ORIGIN:
+  RECALL_ORIGIN:
+  FENNEC_ORIGIN:
+  CORSAC_ORIGIN:
+  PAMPAS_ORIGIN:
+  PULSE_ORIGIN:
+  COMMUNICATIONS_ORIGIN:
+  CAPE_ORIGIN:
+  GROWTH_ORIGIN:
+  EMAIL_BACKEND:
+  SMTP_URL:
+  EMAIL_FROM:
+  EMAIL_INTAKE:
+  MAILGUN_WEBHOOK_SIGNING_KEY:
+  SECHURA_EGRESS_ALLOW:
+  SECHURA_EGRESS_DENY:
+  SECHURA_COMPUTE_CONCURRENCY:
+  SECHURA_AI_CONCURRENCY:
+  PORTAL_CNAME_TARGET:
+  PUSH_VAPID_PUBLIC_KEY:
+  PUSH_VAPID_PRIVATE_KEY:
+  PUSH_VAPID_SUBJECT:
+  DATABASE_URL: postgres://wl_app:${WL_APP_PASSWORD}@db:5432/sechura
+  PORTAL_DATABASE_URL: postgres://wl_portal:${WL_PORTAL_PASSWORD}@db:5432/sechura
+  STORAGE_DIR: /data
+  SECHURA_FENCE_DIR: /fence
+
+services:
+  db:
+    image: postgres@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
+    # JIT off (O-149): at 100k records per type a sorted list spent half its time compiling,
+    # and JIT returns as types grow (bench/list100k.sh). Changing this recreates the container.
+    command: ["postgres", "-c", "jit=off"]
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      PGDATA: /var/lib/postgresql/data
+      POSTGRES_USER: sechura
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in /opt/sechura/.env}
+      POSTGRES_DB: sechura
+    volumes:
+      - sechura-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sechura -d sechura"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Migrations reach the database ONLY through this runner; app and worker
+  # wait for it, so every rollout is migrated before either boots.
+  migrate:
+    image: ${SECHURA_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-sechura:${TAG:-latest}
+    command: ["npm", "run", "db:migrate"]
+    logging: *default-logging
+    # The superuser: it bootstraps the roles (lib/db/roles.sql) with these
+    # passwords, then runs the migrations as wl_owner (scripts/db-migrate.mjs).
+    environment:
+      DATABASE_URL: postgres://sechura:${POSTGRES_PASSWORD}@db:5432/sechura
+      WL_APP_PASSWORD: ${WL_APP_PASSWORD:?set in /opt/sechura/.env}
+      WL_PORTAL_PASSWORD: ${WL_PORTAL_PASSWORD:?set in /opt/sechura/.env}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  app:
+    image: ${SECHURA_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-sechura:${TAG:-latest}
+    restart: unless-stopped
+    logging: *default-logging
+    ports:
+      - "127.0.0.1:${SECHURA_PORT:-3443}:3000"
+    environment:
+      <<: *env
+      PULSE_BUG_INTAKE_SECRET:
+      UPDATER_SECRET: ${UPDATER_SECRET:-}
+      UPDATER_URL: http://updater:9010/cgi-bin
+    volumes:
+      - sechura-data:/data
+      - fence-signal:/fence/signal:ro
+      - fence-acks:/fence/acks
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  # The job worker: imports, exports, notification delivery, conversion
+  # history and the daily purge on the default loop; computed fields on
+  # SECHURA_COMPUTE_CONCURRENCY compute loops (default 2; set it in .env).
+  # Several replicas are safe (SKIP LOCKED leases); SIGTERM drains in-flight jobs.
+  worker:
+    image: ${SECHURA_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-sechura:${TAG:-latest}
+    restart: unless-stopped
+    logging: *default-logging
+    command: ["npm", "run", "worker"]
+    stop_grace_period: 60s
+    environment:
+      <<: *env
+      RENDERER_URL: http://renderer:3482
+    networks: [default, render]
+    volumes:
+      - sechura-data:/data
+      - fence-signal:/fence/signal:ro
+      - fence-acks:/fence/acks
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  # Only the worker joins the private rendering network.
+  renderer:
+    image: ${SECHURA_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-library-renderer:${TAG:-latest}
+    restart: unless-stopped
+    logging: *default-logging
+    networks: [render]
+    user: "10482:10482"
+    read_only: true
+    tmpfs: ["/tmp:rw,nosuid,nodev,size=256m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true", "seccomp=./renderer/seccomp.json"]
+    environment:
+      RENDERER_MAX_BODY_MB: 21
+    mem_limit: 768m
+    memswap_limit: 768m
+    pids_limit: 256
+
+volumes:
+  sechura-pg:
+  sechura-data:
+  fence-signal:
+  fence-acks:
+
+networks:
+  render: { internal: true }

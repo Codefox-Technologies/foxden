@@ -6,10 +6,6 @@ import type { Command } from "@/lib/builder/types";
 import { ActionsEditor } from "./ActionsEditor";
 import { ConditionGroupEditor } from "./ConditionGroupEditor";
 
-/**
- * Edits one rule as the §7 sentence — When [conditions] then [actions].
- * Every change commits the whole `when` or `then` subtree via updateRule.
- */
 export function RuleEditor({
   rule,
   def,

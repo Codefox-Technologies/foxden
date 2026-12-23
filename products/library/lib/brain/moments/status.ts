@@ -1,9 +1,3 @@
-/**
- * What an admin sees of each moment (H11): on Settings, Brain and in `describe_brain`. For each, what
- * it does, whether it is on, what it is waiting for (Admin not connected or not delivering, switched off, the other
- * product not linked, another part of the brain it needs, no agent to act as) and its last result, in words. Ids and codes only come from the inbox; the
- * words are here, once.
- */
 import { and, desc, eq, lt } from "drizzle-orm";
 import { adminConnected, adminPeer, env, fennecPeer, type Env } from "@/lib/config/env";
 import type { Db, DbOrTx } from "@/lib/db/client";
@@ -15,12 +9,12 @@ import { WITHDRAW_WORDS, waitingWithdrawals } from "./signed";
 import { SUBSCRIPTION_WORDS, subscription } from "./subscribe";
 
 /** How long a kept event stays: well past Admin's seven days and its day of retries, so a replay still finds it. */
-export const INBOX_DAYS = 30;
+const INBOX_DAYS = 30;
 
-/** `needs-part`: another part of the brain it acts through is off, or not set to show what it would (H12: client pages, the stage). */
-export type MomentWait = "not-paired" | "switched-off" | "not-linked" | "needs-part" | "not-delivered" | "identity";
+/** `needs-part`: another part of the brain it acts through is off, or not set to show what it would (client pages, the stage). */
+type MomentWait = "not-paired" | "switched-off" | "not-linked" | "needs-part" | "not-delivered" | "identity";
 
-export interface MomentLast {
+interface MomentLast {
   at: Date;
   status: string;
   result: string;
@@ -28,7 +22,7 @@ export interface MomentLast {
   detail: Record<string, unknown> | null;
 }
 
-export interface MomentView {
+interface MomentView {
   id: MomentId;
   name: string;
   what: string;
@@ -43,15 +37,13 @@ export interface MomentView {
   withdrawals: Array<{ reason: string; count: number; words: string }>;
 }
 
-/** What the deal-stage moment waits for while the overview pages cannot show a move (H12), as the Brain screen says it. */
 const PAGE_WAITS = {
   "page-off": (w: BrainWords) => `Waiting for ${partTitle("page", w)}: it is switched off, so there is no overview page to keep.`,
   "ai-off": (w: BrainWords) => `Waiting for ${partTitle("page", w)}, which needs AI: ${OFF_WORDS["ai-off"]}`,
   "stage-hidden": (w: BrainWords) => `Waiting for ${partTitle("page", w)} to show the deal's stage: until a manager turns that on there, the page says nothing of a deal's stage, so a move has nothing to show.`,
 } as const;
 
-/** A result's code, in words an admin reads. */
-export function resultWords(result: string, detail: Record<string, unknown> | null, words: BrainWords): string {
+function resultWords(result: string, detail: Record<string, unknown> | null, words: BrainWords): string {
   const said = (k: string) => (typeof detail?.[k] === "string" ? (detail[k] as string) : "");
   switch (result) {
     case "filed":
@@ -93,7 +85,6 @@ export function resultWords(result: string, detail: Record<string, unknown> | nu
       return "Call notes were switched off when it came: nothing of the call was kept.";
     case "withdrawn":
       return "Cape had deleted the call: nothing was filed.";
-    // The deal-stage moment (H12).
     case "page-queued":
       return detail?.won === true
         ? `A deal was won in Fennec: its ${words.space}'s overview page is being kept again, and its Delivery section starts or stays.`
@@ -154,7 +145,7 @@ export async function momentViews(db: Db, organisationId: string, words: BrainWo
     if (!part.on) wait("switched-off", OFF_WORDS["switched-off"]);
     else if (!options[id]) wait("switched-off", "Switched off: a manager switches it on here.");
     if (!m.needs.linked(e)) wait("not-linked", m.needs.words);
-    // The deal-stage moment acts through the overview pages, and only where they show a deal's stage (H12).
+    // The deal-stage moment acts through the overview pages, and only where they show a deal's stage.
     if (id === "fennec-stage") {
       const pageOff = await whyOff(db, organisationId, "page", null, e);
       if (pageOff) wait("needs-part", PAGE_WAITS[pageOff === "ai-off" ? "ai-off" : "page-off"](words));
@@ -163,10 +154,10 @@ export async function momentViews(db: Db, organisationId: string, words: BrainWo
     if (on && adminPeer(e)) {
       if (!held || !held.asked.includes(m.type)) wait("not-delivered", "Vulpes has not asked Foxden Admin for this event yet: it asks within minutes.");
       else if (held.status !== "subscribed") wait("not-delivered", SUBSCRIPTION_WORDS[held.status ?? "unreachable"]);
-      else if (held.enabled === false) wait("not-delivered", "An operator paused Vulpes' subscription on Foxden Admin's Agent events page.");
+      else if (held.enabled === false) wait("not-delivered", "An operator paused Vulpes' subscription on Foxden Admin's Assistants page.");
       else if (!held.types?.includes(m.type)) wait("not-delivered", "Foxden Admin does not deliver this event to Vulpes yet: Vulpes asks again within the hour.");
     }
-    // A phone call is filed as call notes are (H14): through Fennec, and only while call notes are on too.
+    // A phone call is filed as call notes are: through Fennec, and only while call notes are on too.
     if (id === "cape-calls" && !fennecPeer(e)) wait("not-linked", "Vulpes is not paired with Fennec (LIBRARY_FENNEC_SECRET and Fennec's origin), which says whose client a call is.");
     if (id === "cape-calls" && !(await orgSwitch(db, organisationId, "listen")).on) wait("switched-off", "Call notes are switched off: a phone call is filed as call notes are, so switch call notes on too.");
     if ((!identity || !identity.active) && adminConnected(e)) wait("identity", identity ? IDENTITY_WORDS.suspended : IDENTITY_WORDS.none);

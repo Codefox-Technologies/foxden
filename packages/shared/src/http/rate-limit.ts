@@ -1,14 +1,7 @@
 /**
- * In-memory token bucket rate limiter — the one Corsac and Pampas both
- * shipped. Per-process state suits a single-node deploy; a multi-node deploy
- * needs a shared store instead.
- *
- * Each (bucket, key) starts with `max` tokens and refills continuously at
- * max/windowMs — a full window after exhaustion the bucket is full again.
- * Entries are pruned once the map grows past MAX_ENTRIES, so an attacker
- * rotating keys can't grow memory without bound.
- *
- * The 429 error class stays in each product: routes map their own.
+ * In-memory token bucket, per process: a multi-node deploy needs a shared store. Each (bucket, key) starts with
+ * `max` tokens and refills continuously at max/windowMs. Pruned past MAX_ENTRIES, so rotating keys can't grow
+ * memory.
  */
 
 type Entry = { tokens: number; last: number; max: number; windowMs: number };
@@ -24,8 +17,7 @@ export interface RateLimitInfo {
   resetSeconds: number;
 }
 
-/** Same token-bucket state as `rateLimit`, plus the numbers the RateLimit-*
- * headers need. `ok` = allowed (a token was consumed). */
+/** `rateLimit` with the numbers the RateLimit-* headers need. `ok`: a token was consumed. */
 export function rateLimitInfo(
   bucket: string,
   key: string,
@@ -63,12 +55,30 @@ export function rateLimit(
   return rateLimitInfo(bucket, key, opts).ok;
 }
 
-/** Give one consumed token back — for a consumer whose limited action never
- * actually happened (a send that was refused downstream). Capped at the
- * bucket's max; a missing entry (never consumed, or pruned) is a no-op. */
+/**
+ * Give one token back when the limited action never happened. Capped at the bucket's max; a missing entry is a
+ * no-op.
+ */
 export function rateLimitRefund(bucket: string, key: string): void {
   const entry = entries.get(`${bucket}\u0000${key}`);
   if (entry) entry.tokens = Math.min(entry.max, entry.tokens + 1);
+}
+
+/** One `/api/v1` key's budget, the same in every product. */
+export const API_KEY_LIMIT = { max: 120, windowMs: 60_000 };
+
+/** The RateLimit-* headers for a decision: on a 429, and on what a keyed call answers. */
+export function rateLimitHeaders(info: RateLimitInfo): Record<string, string> {
+  return {
+    "ratelimit-limit": String(info.limit),
+    "ratelimit-remaining": String(info.remaining),
+    "ratelimit-reset": String(info.resetSeconds),
+  };
+}
+
+/** Seconds until an empty bucket holds one token again; the whole budget is back in `info.resetSeconds`. */
+export function nextCallSeconds(info: RateLimitInfo, opts: { max: number; windowMs: number }): number {
+  return Math.max(1, Math.ceil(info.resetSeconds - ((opts.max - 1) * opts.windowMs) / opts.max / 1000));
 }
 
 /** Drop every entry that has refilled to full — it carries no state. */

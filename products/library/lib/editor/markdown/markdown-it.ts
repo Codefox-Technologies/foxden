@@ -1,9 +1,6 @@
 /**
- * The markdown-it instance the codec parses with: CommonMark plus GFM's tables, strikethrough,
- * task items and autolinks, GitHub's alerts as callouts, `[[page links]]`, frontmatter, and raw
- * HTML. Its block rules are wrapped to note on each token how the source wrote it (a `*` bullet,
- * a `~~~` fence, a padded table row), which markdown-it's tokens do not carry, so the codec can
- * write an unchanged block back exactly as it was.
+ * The block rules are wrapped to note on each token how the source wrote it, which markdown-it's tokens do
+ * not carry, so an unchanged block can be written back exactly as it was.
  */
 import MarkdownIt, { type StateBlock, type StateCore, type StateInline, type Token } from "markdown-it";
 import { imageSizeAt } from "../image-size";
@@ -12,8 +9,7 @@ import { CALLOUT_KINDS } from "../extensions";
 type BlockRule = (state: StateBlock, startLine: number, endLine: number, silent: boolean) => boolean;
 interface RuleEntry { name: string; fn: BlockRule; alt: string[] }
 
-/** The text of `line` after its container prefixes and indentation. */
-export function lineText(state: StateBlock, line: number): string {
+function lineText(state: StateBlock, line: number): string {
   return state.src.slice(state.bMarks[line]! + state.tShift[line]!, state.eMarks[line]!);
 }
 
@@ -23,8 +19,8 @@ function sourceLine(state: StateBlock, line: number): string {
 }
 
 /**
- * Wraps every block rule (keeping its place and alternates) so the first token it pushes notes any
- * indentation beyond its container's, and `after[name]` can note the rest from the rule's state.
+ * The first token a rule pushes notes any indentation beyond its container's; `after[name]` can note the
+ * rest from the rule's state.
  */
 function wrapBlockRules(md: MarkdownIt, after: Record<string, (state: StateBlock, startLine: number, tokens: Token[]) => void>) {
   for (const entry of [...(md.block.ruler as unknown as { __rules__: RuleEntry[] }).__rules__]) {
@@ -79,9 +75,8 @@ function pageLink(state: StateInline, silent: boolean): boolean {
 }
 
 /**
- * `{width=small}` straight after an image (../image-size.ts): the image's size, said in the page's own Markdown. Read
- * only there, with nothing between, so braces anywhere else are text as they always were; an escaped `\{` is text
- * too, which is how the writer keeps a literal one after an image.
+ * `{width=small}` straight after an image (../image-size.ts). Read only there, so braces anywhere else are
+ * text; an escaped `\{` is text too, which is how the writer keeps a literal one after an image.
  */
 function imageWidth(state: StateInline, silent: boolean): boolean {
   // Text typed since the image waits in `pending` until the next token: with any there, the brace is not straight after it.
@@ -141,7 +136,7 @@ function calloutsAndTasks(state: StateCore) {
 
 function createMarkdownIt(): MarkdownIt {
   const md = new MarkdownIt("default", { html: true, linkify: true, typographer: false });
-  // GFM autolinks: a scheme or an email, never a bare `example.md`, and not `//host`.
+  // GFM autolinks: a scheme or an email, never a bare file name with a dot in it, and not `//host`.
   md.linkify.set({ fuzzyLink: false });
   md.linkify.add("//", null);
 

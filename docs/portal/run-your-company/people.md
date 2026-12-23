@@ -16,7 +16,7 @@ app, take access away, and keep at least one Owner in charge.
 ## Before you start
 
 - You are an Owner in Admin.
-- At least one way to sign in is set up (Google, Microsoft or the email link). Until one is, the Invitations page
+- At least one way to sign in is set up (Google, Microsoft or the email link). Until one is, People
   says **Nobody you invite can sign in yet**. See [Choose how people sign in](/run-your-company/sign-in).
 
 ## Levels
@@ -26,9 +26,10 @@ given.
 
 | Where | Levels | What they mean |
 |---|---|---|
-| Admin | **Owner**, **View only** | An Owner runs the suite and can change everything in Admin. View only opens Admin's pages, except the assistant rules and events, and changes nothing. |
+| Admin | **Owner**, **View only** | An Owner runs the suite and can change everything in Admin. View only opens Admin's pages, except what is held back from assistants and where events are sent, and changes nothing. |
 | Each app | **Can manage**, **Can use** | Can manage sets the app up for the team and sees the team's work. Can use does their own work in the app. |
 | Fennec and Cape | **Team lead** | A level between the two, for someone who leads a team in that app. |
+| Sechura | **Shared boards only** | For someone who reaches only the boards they are added to. |
 
 In the People table the cells shorten these to **Manage**, **Lead**, **Use** and **View**.
 
@@ -45,18 +46,17 @@ In the People table the cells shorten these to **Manage**, **Lead**, **Use** and
 
 Admin does not send invitation emails. It gives you a personal link, and you send it to the person yourself.
 
-1. On **People**, select **Invite someone**. The **Invitations** page opens.
+1. On **People**, select **Invite someone**.
 2. Type their **Email**, and their **Name** if you want your team to see it before they sign in.
-3. Open **Product access** and choose a level for Admin and each app they need. Everything starts at **No access**.
+3. Under **Access**, choose a level for Admin and each app they need. Everything starts at **No access**.
 4. Select **Create invitation**. Admin shows the link once.
-5. Copy the link and send it to them. It expires in 7 days.
+5. Copy the link and send it to them before you close the window. It expires in 7 days.
 
 When they open the link they see **You've been invited**, with the access it gives. They must sign in with the
 address the invitation names: the invitation only works for that address. Their levels apply when they accept.
 
-Above the form, under **Pending**, the Invitations page lists every invitation still waiting, with what it gives and
-when it expires.
-Expired invitations leave the list. To cancel one, open its actions and select **Withdraw**. The link stops working at
+While an invitation is waiting, People lists it under **Invited**, with what it gives and when it expires. Expired
+invitations leave the list. To cancel one, open its actions and select **Withdraw**. The link stops working at
 once.
 
 A second invitation to the same address replaces the first, and the earlier link stops working.
@@ -65,8 +65,7 @@ A second invitation to the same address replaces the first, and the earlier link
 
 A person's record holds one row per app and one **Save** for all of them. Nothing changes until you save.
 
-1. On **People**, select the person's row or name. Their record opens in a panel. The arrows at the top step to the
-   previous or next person in the table.
+1. On **People**, select the person's row or name. Their record opens.
 2. Under **Access**, choose a level for each app, or **No access** to take that app away.
 3. Select the save button. It counts your changes: **Save 1 change**, **Save 2 changes**.
 4. Confirm if Admin asks. It asks when you make someone an Owner, when an Owner steps down, and when you remove an
@@ -116,26 +115,27 @@ Suspending signs a person out of Admin and removes their access to every app. Th
 1. Open the person's record.
 2. Open **Suspend this person**, select **Suspend** and confirm.
 
-To suspend several people at once, tick their rows in the table and select **Suspend** above it.
-
 To let someone back in, open their record and select **Reinstate**. Reinstating does not give their access back: set
-each app's level afterwards and save. There is no bulk reinstate.
+each app's level afterwards and save.
 
-## Keep people in step with a company directory
+## Bring people in from Microsoft 365 or Google Workspace
 
-If your company uses Microsoft 365 or Google Workspace, its groups can give people their app access.
+If your company uses Microsoft 365 or Google Workspace, its groups can give people their apps, and People shows you who
+has left and still has access.
 
-1. On **People**, under **Joining**, open **Company directory**.
-2. Under **Connect a directory**, select **Connect** on the **Microsoft 365** or **Google Workspace** row. The person
-   who runs that directory for your company approves the request. Admin can only read people and groups, never change
-   them. If the provider is not set up yet, the row leads you to **Server** › **Connections** first.
-3. Under **Rules**, choose a **Group** (or **Everyone in the directory**) and a **Product and level**, then select
-   **Add rule**. The first matching rule wins.
-4. Select **Preview** to see what a sync would change, then **Apply**.
+1. At the bottom of **People**, open **Bring people in from Microsoft 365 or Google Workspace**.
+2. Select **Connect**. Whoever runs that directory for your company approves it. Admin can read people and groups, and
+   never changes them there. If the provider is not set up on this server yet, **Set up first** leads to
+   **Server** › **Connections**.
+3. Choose a **Group** (or **Everyone in the directory**) and what it **Gets**, then select **Add rule**.
+4. Look at the list of changes: who is new, who gets or loses an app, who is suspended. Then select **Apply**.
 
-A sync runs when you connect and when you select **Sync now**; there is no schedule. A person whose address is on a
-domain the directory has verified is suspended when the directory drops them. **Disconnect** stops syncing and keeps
-the people and access it made.
+Nothing changes until you apply, with one exception: removing the last rule takes away the access the rules gave, and
+Admin says so before you confirm. There is no schedule, so select **Check for changes** when people join or leave. If the
+directory changed after you looked, Admin applies nothing and shows the new list. The last Owner is never suspended.
+
+A person whose address is on a domain the directory has verified is suspended when the directory no longer lists them.
+**Disconnect** keeps the people and the access it gave.
 
 ## Agents
 

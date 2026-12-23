@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import type { StaffUser } from "@/lib/auth/types";
 import { config } from "@/lib/config";
 import { connectorEnabled, CONNECTOR_DISABLED_WORDS } from "@/lib/connectors";
@@ -7,16 +7,10 @@ import type { Database } from "@/lib/db/client";
 import { requireLiveActor } from "@/lib/domain/access";
 import { AppError } from "@/lib/errors";
 import type { WhatsAppBackend, WhatsAppOutcome, WhatsAppSender } from "./backend";
+import { whatsAppUndelivered } from "./record";
 import { openWhatsAppSecret, sealWhatsAppSecret, WHATSAPP_TOKEN_HINT } from "./secrets";
 
-// The WhatsApp sender connection: one Cloud API number per instance, the operator's own Meta app, its access token,
-// app secret and verify token — checked with Meta before anything is stored, and stored sealed.
-//
-// Shaped like `lib/slack/connection.ts` on purpose: an administrator pastes credentials, Culpeo proves they work,
-// and only then are they kept. The difference is that WhatsApp needs an inbox named at connect time, because a
-// number routes to exactly one inbox and an inbound message has nowhere to go without it.
-
-export type WhatsAppConnectionState = "active" | "token_revoked" | "unreadable" | "disconnected";
+type WhatsAppConnectionState = "active" | "token_revoked" | "unreadable" | "disconnected";
 
 export type WhatsAppConnectionView = {
   connected: boolean;
@@ -69,7 +63,7 @@ export async function liveWhatsAppConnection(db: Database): Promise<Row | null> 
 }
 
 /** The webhook address an operator gives Meta. Derived from BASE_URL, never from a request's Host. */
-export function whatsAppWebhookUrl(): string {
+function whatsAppWebhookUrl(): string {
   return `${config().BASE_URL.replace(/\/+$/, "")}/api/whatsapp/webhook`;
 }
 
@@ -78,7 +72,7 @@ function invalid(message: string): AppError {
 }
 
 /** Exported for `lib/whatsapp/outbox.ts`'s operator actions: one role check for the whole connector, not two. */
-export async function requireWhatsAppAdmin(db: Database, actor: StaffUser) {
+async function requireWhatsAppAdmin(db: Database, actor: StaffUser) {
   const live = await requireLiveActor(db, actor);
   if (live.role !== "admin") throw new AppError("auth.forbidden", 403, "Only managers can change WhatsApp.");
   return live;
@@ -140,7 +134,7 @@ export async function getWhatsAppConnection(db: Database, actor: StaffUser): Pro
   return view(db);
 }
 
-export type WhatsAppConnectionInput = {
+type WhatsAppConnectionInput = {
   expectedRevision: number;
   phoneNumberId: string;
   accessToken: string;
@@ -164,12 +158,9 @@ function senderRefusal(outcome: Exclude<WhatsAppOutcome<WhatsAppSender>, { kind:
 }
 
 /**
- * Store a connection, after proving the credentials work.
- *
- * Nothing is written until Meta has answered for this exact token and number: a stored credential that has never
- * been checked is how an operator ends up with a connected-looking page and no messages. The app secret and verify
- * token cannot be checked here — Meta only exercises them on its own webhook call — so the page tells the operator
- * that the handshake is the proof, and `verified_at` stays null until it happens.
+ * Nothing is written until Meta has answered for this exact token and number. The app secret and verify token
+ * cannot be checked here, since Meta only uses them on its own webhook call, so `verified_at` stays null
+ * until that handshake.
  */
 export async function connectWhatsApp(
   db: Database,
@@ -207,29 +198,24 @@ export async function connectWhatsApp(
       update whatsapp_connections set state = 'disconnected', disconnected_at = now(),
         access_token_box = null, app_secret_box = null, verify_token_box = null
       where state <> 'disconnected'`);
+    const id = randomUUID();
     await tx.execute(sql`
       insert into whatsapp_connections (id, phone_number_id, waba_id, display_number, verified_name,
         access_token_box, app_secret_box, verify_token_box, inbox_id, connected_by)
-      values (${randomUUID()}, ${phoneNumberId}, null, ${sender.value.displayNumber}, ${sender.value.verifiedName},
+      values (${id}, ${phoneNumberId}, null, ${sender.value.displayNumber}, ${sender.value.verifiedName},
         ${sealWhatsAppSecret(accessToken)}, ${sealWhatsAppSecret(appSecret)}, ${sealWhatsAppSecret(verifyToken)},
         ${input.inboxId}, ${live.id})`);
+    // What waited on the replaced credentials goes from here when it is the same number. From another one it cannot go
+    // at all: Meta lets a number write only to who wrote to it.
+    await tx.execute(sql`
+      update whatsapp_deliveries d set connection_id = ${id}, state = 'pending', next_attempt_at = now(), locked_at = null, locked_by = null
+      from whatsapp_connections k
+      where k.id = d.connection_id and k.id <> ${id} and k.phone_number_id = ${phoneNumberId} and d.state in ('pending', 'failed', 'held')`);
+    await abandonWhatsApp(tx, sql`connection_id <> ${id} and state in ('pending', 'failed', 'held')`, "not_connected");
   });
   return view(db);
 }
 
-/**
- * Point the connected number at a different inbox.
- *
- * The only part of a connection that is ordinary configuration rather than a credential, which is why it is the one
- * thing a tool may change (`lib/mcp/whatsapp-tools.ts`). Conversations already in the old inbox stay there — moving
- * a customer's history between inboxes is a different decision, and not one this makes silently. The next message
- * from that customer opens a conversation in the new inbox, because `applyMessage` reads the connection's inbox and
- * their identity is scoped to one.
- *
- * `expectedRevision` is the connection's, which counts rows rather than edits: it catches the case that matters —
- * the number was replaced since the caller read it — and not two inbox changes racing each other, which land in
- * either order with the same outcome.
- */
 export async function setWhatsAppInbox(
   db: Database,
   actor: StaffUser,
@@ -252,12 +238,6 @@ export async function setWhatsAppInbox(
   return view(db);
 }
 
-/**
- * Forget the credentials and stop accepting webhooks.
- *
- * Queued outbound messages are cancelled: the number they would go from is gone. Conversations and their messages
- * are kept — they are the customer's history, not Slack-style plumbing — and a later reconnection continues them.
- */
 export async function disconnectWhatsApp(db: Database, actor: StaffUser, input: { expectedRevision: number }): Promise<WhatsAppConnectionView> {
   const live = await requireWhatsAppAdmin(db, actor);
   const current = await revisionOf(db);
@@ -270,15 +250,24 @@ export async function disconnectWhatsApp(db: Database, actor: StaffUser, input: 
     if (!row) return;
     // Audited from here on, now that a tool can disconnect: "the number went away" has to name somebody.
     await audit(tx, live.id, "whatsapp_disconnected", { connectionId: row.id, phoneNumberId: row.phone_number_id });
-    await tx.execute(sql`
-      update whatsapp_deliveries set state = 'cancelled', last_error = 'disconnected'
-      where connection_id = ${row.id} and state in ('pending', 'failed', 'held')`);
+    await abandonWhatsApp(tx, sql`connection_id = ${row.id} and state in ('pending', 'failed', 'held')`, "disconnected");
     await tx.execute(sql`
       update whatsapp_connections set state = 'disconnected', disconnected_at = now(),
         access_token_box = null, app_secret_box = null, verify_token_box = null
       where id = ${row.id}`);
   });
   return view(db);
+}
+
+/** Cancel the queued messages this picks, and say so in the conversation of each reply among them. */
+export async function abandonWhatsApp(tx: Database, which: SQL, reason: string): Promise<void> {
+  const gone = await tx.execute(sql`
+    update whatsapp_deliveries set state = 'cancelled', last_error = ${reason} where ${which}
+    returning conversation_id, message_id, kind`);
+  for (const row of gone) {
+    if (row.kind !== "text" || !row.conversation_id) continue;
+    await whatsAppUndelivered(tx, { conversationId: String(row.conversation_id), messageId: row.message_id ? String(row.message_id) : null, reason });
+  }
 }
 
 /** The access token for sending, or null when there is none this server can open. */

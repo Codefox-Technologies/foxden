@@ -28,8 +28,6 @@ import { productMarkSrc } from "./product-marks";
  * Needs css/updates.css (the banner) and css/kit.css (the settings rows) in the product's stylesheet.
  */
 
-/* ------------------------------------------------------------------ the banner */
-
 /** The product's own logo mark (`product-marks.ts`), or the suite fox for a product that has none. Never a monogram. */
 export function UpdateMark({ app, size = 24 }: {
   /** The product's registry id (`recall`, `fennec`, `management` ...); a product with no mark gets the suite fox. */
@@ -47,7 +45,7 @@ export interface UpdateBannerProps {
   app?: string | null;
   /** The product's name, for the remembered-build key (`arctic-seen-version`, which is the key Arctic always used). */
   product: string;
-  /** Where the running build is read. `/api/health` on the product's own origin; Pulse web reads its API's. */
+  /** URL for reading the running build. Defaults to `/api/health` on the product's origin. */
   healthUrl?: string;
   /** Hold the check until the person is signed in. */
   enabled?: boolean;
@@ -78,17 +76,15 @@ export function UpdateBanner({ app, product, healthUrl = "/api/health", enabled 
         if (step === "record") safeLocal.set(key, found.version);
         else if (step === "show") setStamp(found);
       })
-      // Quiet on purpose: a background probe whose failure means only "no update known". The banner
-      // announces a build that already landed; a health check that did not answer has nothing to
-      // announce, and the page the person is on says its own failures.
+      // Quiet on purpose: a probe whose failure means only "no update known".
       .catch(() => {});
     return () => {
       cancelled = true;
     };
   }, [enabled, healthUrl, key]);
 
-  // It goes by itself after BANNER_MS, as a dismissal (seen for this build), but never while it is pointed at or has the
-  // focus: on a phone it lies over the top of the page, and it stayed there until closed (Library's soft-launch checks).
+  // It goes by itself after BANNER_MS, as a dismissal for this build, but never while pointed at or focused: on a
+  // phone it lies over the top of the page.
   const [held, setHeld] = useState(false);
   useEffect(() => {
     if (!stamp || held) return;
@@ -128,12 +124,10 @@ export function UpdateBanner({ app, product, healthUrl = "/api/health", enabled 
   );
 }
 
-/* ------------------------------------------------------------------ the settings section */
-
 type Journal = UpdaterJournal;
 type JournalState = UpdaterState;
 
-// A sequence is "running" for as long as the sidecar has work in flight: it keeps the panel polling.
+// A sequence is "running" for as long as the updater has work in flight: it keeps the panel polling.
 const NON_TERMINAL: JournalState[] = ["starting", "pulling", "snapshotting", "applying", "verifying", "rolling-back", "restoring-db"];
 // Nothing is running, but the outcome is still worth showing to whoever started it.
 const RECENTLY_TERMINAL: JournalState[] = ["succeeded", "rolled-back", "rollback-failed", "interrupted", "failed"];
@@ -143,8 +137,8 @@ const STEP_LABEL: Partial<Record<JournalState, string>> = Object.fromEntries(
 );
 
 /**
- * A finished sequence only describes this box while it still runs one of the two builds that sequence was about. Once
- * something else moved the install on (a CI deploy, `foxden update`, a hand-run `compose up`) the journal is history.
+ * A finished sequence describes this box only while it still runs one of that sequence's two builds. Once
+ * something else moved the install on, the journal is history.
  */
 function currentJournal(check: UpdateCheck, journal: Journal | null): Journal | null {
   if (!journal || !RECENTLY_TERMINAL.includes(journal.state)) return journal;
@@ -248,7 +242,7 @@ function AutoRow({
   restartWarning?: string;
   onToggle: () => void;
 }) {
-  // A person reads a state and who changes it, never a command to run (product owner).
+  // A person reads a state and who changes it, never a command to run.
   const hint = !configured
     ? "Not available on this server yet: the part that installs updates is not set up. Whoever looks after the server sets it up."
     : !editable
@@ -296,7 +290,7 @@ function InstallBody({
 }) {
   const confirm = useConfirm();
   if (!configured) {
-    // What is missing and who sets it up, never a command to copy (product owner).
+    // What is missing and who sets it up, never a command to copy.
     return (
       <SettingsRow
         label="Update from this page"
@@ -319,8 +313,8 @@ function InstallBody({
   if (journal?.state === "succeeded") {
     const runningSha = "running" in check ? check.running : null;
     const sha = journal.tag ?? runningSha;
-    // Name it by release only when the sequence landed on the build this process is running: a journal entry about
-    // some other SHA has no number of its own, and borrowing this one would be a lie.
+    // Named by release only when the sequence landed on the build this process runs: a journal entry about another SHA
+    // has no number of its own.
     const sentence = sha && sha === stamp.version ? builtSentence(stamp) : sha ? `build ${shortSha(sha)}` : null;
     return (
       <SettingsRow label={sentence ? `Updated to ${sentence}.` : "Updated."}>
@@ -343,7 +337,7 @@ function InstallBody({
       <>
         <SettingsRow
           label={JOURNAL_WORDS[journal.state].label}
-          hint={journal.error ?? "Something went wrong and the sidecar didn't say what. This needs a human on the box."}
+          hint={journal.error ?? "Something went wrong and the updater didn't say what. This needs a human on the box."}
         >
           <Chip tone={danger ? "danger" : "warning"}>{JOURNAL_WORDS[journal.state].chip}</Chip>
         </SettingsRow>
@@ -377,10 +371,10 @@ function InstallBody({
 
 /**
  * Settings > Updates: the version this install runs, whether a newer one is out, and the automatic-updates switch.
- * Two independent halves, same as the route they read: the check (is a newer build published) and the sidecar journal
+ * Two independent halves, same as the route they read: the check (is a newer build published) and the updater journal
  * (is an update running, how did the last one go). Either may be missing without taking the other down. A product with
- * no sidecar still shows its version and says the server has no updater yet; one with a sidecar shows the switch read-only
- * (the sidecar's `.env` owns it) unless the product keeps the switch itself, as Arctic does. A status that would not load
+ * no updater paired still shows its version and says the server has no updater yet; one with an updater shows the switch read-only
+ * (the product's `.env` owns it) unless the product keeps the switch itself, as Arctic does. A status that would not load
  * says why, with Try again; a refresh that fails keeps the last answer and says it stopped.
  */
 export function UpdatesPanel({ endpoint = "/api/settings/updates", app, restartWarning, checkOffVar }: UpdatesPanelProps) {
@@ -420,8 +414,8 @@ export function UpdatesPanel({ endpoint = "/api/settings/updates", app, restartW
           else if (!running) stopPolling();
         })
         .catch((error: unknown) => {
-          // A first read has nothing to fall back on; a later one keeps what it showed and says it has
-          // stopped refreshing. The poll keeps asking: mid-update the app restarts, and the next poll gets it.
+          // A first read has nothing to fall back on; a later one keeps what it showed and says it has stopped refreshing.
+          // The poll keeps asking: mid-update the app restarts.
           if (initial) setLoadError(errorMessage(error));
           else setStaleError(errorMessage(error));
         })
@@ -473,8 +467,7 @@ export function UpdatesPanel({ endpoint = "/api/settings/updates", app, restartW
     }
   }, [data, endpoint]);
 
-  // The wait wears the shape of what is coming (the group, its heading and its three rows), so the page under
-  // it does not jump when the answer lands.
+  // The wait wears the shape of what is coming, so the page under it does not jump.
   if (!loaded) {
     return (
       <Loading label="Loading update status">

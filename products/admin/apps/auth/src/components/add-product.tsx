@@ -12,11 +12,10 @@ import { Spinner } from "@brand/react/Spinner";
 import type { AppId } from "@codefox/shared/contracts/events.ts";
 import { formatDuration } from "@codefox/shared/format/index.ts";
 import { listInstallableAction } from "@/app/(console)/server-actions";
-import { AppMark } from "@/components/app-mark";
+import { SuiteHead } from "@brand/react/SuiteHead";
 import { useServerJob, type Run } from "@/components/server-op";
 import type { Installable } from "@/modules/server-control/readers";
 
-/** The seconds since a job started, counted on screen while it runs. */
 function useElapsed(since: number | null): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -29,9 +28,8 @@ function useElapsed(since: number | null): number {
 }
 
 /**
- * Where an install is, from the one thing the page can see: whether the console answers. Admin restarts in the
- * middle to pick the new product up, so the questions about the job go unanswered for a moment; that is the
- * second step, and what comes after it is the third. Nothing here is a guess at a percentage.
+ * Admin restarts in the middle to pick the new product up, so the job goes unanswered for a moment: that is
+ * the second step.
  */
 function installSteps(name: string, run: Extract<Run, { state: "running" }>) {
   const at = run.quiet ? 1 : run.restarted ? 2 : 0;
@@ -44,11 +42,8 @@ function installSteps(name: string, run: Extract<Run, { state: "running" }>) {
 }
 
 /**
- * One more product on this server, in one dialog from the list to the end. The list is what the server says it
- * does not have yet and whether each would fit; it is asked for when the dialog opens, because the server works
- * each answer out with a dry install, which takes a few seconds. Choosing one asks once, in the same dialog; while
- * it installs the dialog says which step it is on and for how long; and it ends with the product's name and the
- * way to see it on Products. A product that does not fit says why and has no button.
+ * The list is asked for when the dialog opens, because the server works each answer out with a dry install of
+ * a few seconds.
  */
 export function AddProduct() {
   const router = useRouter();
@@ -58,7 +53,6 @@ export function AddProduct() {
   const [chosen, setChosen] = useState<Installable | null>(null);
   const [installed, setInstalled] = useState<Installable | null>(null);
   const { run, start, reset } = useServerJob(chosen ? `${chosen.name} is installed.` : "The product is installed.", () => {
-    // It is on the server now: out of the list of what could be added, and named as done.
     setInstalled(chosen);
     setProducts((list) => (list && chosen ? list.filter((row) => row.product !== chosen.product) : list));
   });
@@ -126,7 +120,7 @@ export function AddProduct() {
           {products !== null && products.length === 0 && <p className="fx-hint mt-4">Every product is already on this server.</p>}
           {products !== null && products.length > 0 && <ul className="mt-4 grid gap-3" aria-label="Products you can add">
             {products.map((product) => <li key={product.product} className="flex items-center justify-between gap-3">
-              <span className="flex min-w-0 items-center gap-3"><AppMark appId={product.product as AppId} className="size-8" /><span className="grid min-w-0"><strong>{product.name}</strong>{!product.fits && <span className="fx-hint">{product.why ?? "This server does not have room for it."}</span>}</span></span>
+              <span className="flex min-w-0 items-center gap-3"><SuiteHead app={product.product as AppId} tile size={32} /><span className="grid min-w-0"><strong>{product.name}</strong>{!product.fits && <span className="fx-hint">{product.why ?? "This server does not have room for it."}</span>}</span></span>
               {product.fits && <Button type="button" variant="secondary" size="sm" onClick={() => { reset(); setChosen(product); }}>Add</Button>}
             </li>)}
           </ul>}

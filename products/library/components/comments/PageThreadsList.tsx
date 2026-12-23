@@ -1,9 +1,7 @@
 "use client";
 /**
- * The threads of a page drawn on the server (./PageThreads.tsx): the list, "Comment on this page", and a
- * fresh read after each write (`router.refresh()`), since no collab service speaks for such a page. A PDF's
- * threads on the version on screen (`?v=`, else the latest) are drawn on its pages instead
- * (./PdfThreads.tsx); this lists the ones on any other version.
+ * No collab service speaks for such a page, so each write is followed by `router.refresh()`. A PDF's
+ * threads on the version on screen are drawn on its pages instead (./PdfThreads.tsx).
  */
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -14,7 +12,6 @@ import { focusThread, said, ThreadCard, useAttemptKey } from "./ThreadCard";
 import { ThreadPanel } from "./ThreadPanel";
 import { useCommentViewer } from "./viewer";
 
-/** The thread an address names (`#thread-<id>`), now and as it changes. */
 export function useThreadInAddress(): string | null {
   const [id, setId] = useState<string | null>(null);
   useEffect(() => {

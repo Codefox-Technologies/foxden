@@ -7,28 +7,15 @@ import { mcpOAuth } from "@/modules/mcp-oauth/instance";
 import { agentOfClient, codeScope, issueOAuthSuiteKey } from "@/modules/mcp-oauth/service";
 
 /**
- * `POST /api/oauth/token` for authorization code + PKCE (RFC 6749 §4.1.3,
- * RFC 7636); the grant and the wire are `createTokenRoute`. A public client
- * (CIMD, DCR, or one made by hand without a secret) is identified by client_id
- * alone; a confidential one made on the MCP page must also present its secret,
- * by HTTP Basic or in the form (§2.3.1), and a missing or wrong one is a 401
- * before the code is touched.
- *
- * The access token is a `cfs_` key for the `foxden` gateway (`/api/suite/mcp`),
- * minted by `createSuiteKey` (whose gate is any live app grant) and labelled
- * `OAuth · <client>`. Long-lived, no refresh token: revoking it on the
- * console's MCP page is how a connection ends. The console's own `/api/mcp`
- * and its `cfa_` keys were retired; every code is a gateway code.
- *
- * `grant_type=client_credentials` (RFC 6749 §4.4) is the unattended sign-in,
- * for **agent identities only**. The client must be a confidential machine
- * client made for an agent on that agent's People record (`agent_identity_id`
- * set); it presents its secret by Basic or in the form, and gets a short-lived
- * `cfs_` key (`AGENT_TOKEN_TTL_SECONDS`) carrying the agent's own live grants.
- * A client with no agent (DCR, CIMD, hand-made, a person's) is
- * `unauthorized_client`; a suspended agent or organisation, or an agent with no
- * live grant, is `invalid_grant`. No refresh token: the agent presents its
- * secret again. The `scope` parameter is ignored; the token is always `suite`.
+ * Authorization code + PKCE (RFC 6749 §4.1.3, RFC 7636). A public client is identified by client_id alone; a
+ * confidential one must also present its secret, by Basic or in the form, and a wrong one is a 401 before the
+ * code is touched.
+ * The access token is a long-lived `cfs_` key for the gateway, with no refresh token: revoking it ends the
+ * connection.
+ * `grant_type=client_credentials` (§4.4) is for **agent identities only**: the client must have
+ * `agent_identity_id` set, and gets a short-lived `cfs_` key (`AGENT_TOKEN_TTL_SECONDS`) with the agent's own
+ * live grants. A client with no agent is `unauthorized_client`; a suspended agent or org, or no live grant, is
+ * `invalid_grant`. The `scope` parameter is ignored: always `suite`.
  */
 export const dynamic = "force-dynamic";
 
@@ -42,8 +29,8 @@ export const POST = createTokenRoute({
       const token = await issueOAuthSuiteKey(db, { identityId: userId, clientName: clientDisplayName(client) });
       return { accessToken: token, scope };
     } catch (e) {
-      // The gate went between Allow and exchange (every app grant for a suite
-      // key). The code is already burned, so nothing is left to retry with.
+      // The person lost every app grant between Allow and exchange. The code is already burned, so there is nothing
+      // to retry with.
       if (e instanceof McpKeyRefused) {
         throw new OAuthError(
           "invalid_grant",
@@ -69,8 +56,7 @@ export const POST = createTokenRoute({
         });
         return { accessToken: token, expiresIn: ttlSeconds, scope: "suite" };
       } catch (e) {
-        // Suspended agent or org, no live grant, or (should the binding ever
-        // point at a person) not an agent: no token, and no detail about which.
+        // Suspended agent or org, no live grant, or not an agent: no token, and no detail about which.
         if (e instanceof McpKeyRefused) throw new OAuthError("invalid_grant", "this client cannot be issued a token");
         throw e;
       }

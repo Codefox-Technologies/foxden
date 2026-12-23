@@ -1,25 +1,8 @@
 /**
- * The OAuth 2.1 authorization server every suite MCP server runs for itself —
- * authorization code + PKCE S256, public clients, and two ways for a client to
- * say who it is:
- *
- * - **Dynamic Client Registration** (RFC 7591): the client POSTs its metadata
- *   and gets an opaque `mcpc_…` id stored in the product's `oauth_clients`.
- * - **Client ID Metadata Document** (CIMD, the MCP spec's successor to DCR):
- *   the client_id IS an https URL, and we fetch the document it names. This is
- *   what claude.ai's "Add custom connector" dialog uses by default ("Use
- *   Claude's published identity"), and what Claude Code sends.
- *
- * Corsac and Fennec carried this logic verbatim (175 lines each) and had
- * already drifted on redemption; Pampas, Admin and Pulse gained it with this
- * file. The tables stay in each product and arrive as an `OAuthStore` port —
- * this package holds ports, never tables (see ../../AGENTS.md). Pulse's API
- * reaches it through its committed `apps/api/packages/shared` symlink, and
- * passes its own token and code-hash functions (`newToken`, `hashCode` below).
- *
- * The issued access token is not decided here either: each product mints its
- * own long-lived per-user API key at the token endpoint, so an OAuth
- * connection authenticates and is revoked exactly like a pasted key.
+ * The OAuth 2.1 authorization server: authorization code + PKCE S256, public clients. A client is known by Dynamic
+ * Client Registration (RFC 7591), or by a Client ID Metadata Document, whose client_id IS the https URL of its
+ * document; claude.ai and Claude Code use that. The tables arrive as an `OAuthStore` port, and the product decides
+ * what the access token is.
  */
 import { createHash, timingSafeEqual } from "node:crypto";
 import { newToken, sha256Hex } from "../auth/tokens.ts";
@@ -36,20 +19,20 @@ import { type LookupFn, pinnedGet, resolveOutboundAddresses } from "../net/outbo
 export const AUTH_CODE_TTL_MS = 5 * 60_000;
 
 /**
- * The `grant_type` of an unattended sign-in (RFC 6749 §4.4). It is offered
- * only to a confidential client a product has bound to a non-human principal
- * (Admin: an agent identity); this module authenticates the client and the
- * product decides who it stands for. A person's client never reaches it.
+ * RFC 6749 §4.4. Only for a confidential client bound to a non-human principal: this module authenticates the
+ * client, and the product decides who it stands for. A person's client never reaches it.
  */
 export const CLIENT_CREDENTIALS_GRANT = "client_credentials";
 
 /** OAuth error with a machine code (RFC 6749 §5.2 / §4.1.2.1) for the response. */
 export class OAuthError extends Error {
+  public readonly code: string;
   constructor(
-    public readonly code: string,
+    code: string,
     message?: string,
   ) {
     super(message ?? code);
+    this.code = code;
     this.name = "OAuthError";
   }
 }
@@ -59,16 +42,12 @@ export function pkceS256(verifier: string): string {
   return createHash("sha256").update(verifier).digest("base64url");
 }
 
-/**
- * The client credentials a token request carries: HTTP Basic
- * (client_secret_basic, both halves form-urlencoded per RFC 6749 §2.3.1) or
- * form fields (client_secret_post). Both at once is refused (§2.3).
- */
+/** HTTP Basic (both halves form-urlencoded, RFC 6749 §2.3.1) or form fields. Both at once is refused. */
 export function readTokenClientCredentials(
   authorization: string | null | undefined,
   form: { clientId?: string; clientSecret?: string },
 ): { clientId: string; clientSecret: string | undefined } {
-  const basic = /^Basic\s+(.+)$/i.exec(authorization ?? "");
+  const basic = /^Basic\s(.+)$/i.exec(authorization ?? "");
   if (basic) {
     if (form.clientSecret) {
       throw new OAuthError("invalid_request", "use one client authentication method");
@@ -106,9 +85,8 @@ export function pkceMatches(verifier: string, challenge: string): boolean {
 }
 
 /**
- * The `/oauth/authorize` path that reproduces this exact request — used to
- * bounce an unauthenticated user through sign-in and back. One builder so the
- * callers can never drift on which params survive the round trip.
+ * Bounces an unauthenticated user through sign-in and back. One builder, so callers cannot drift on which params
+ * survive.
  */
 export function authorizePath(p: {
   clientId: string;
@@ -135,16 +113,9 @@ const CIMD_MAX_BYTES = 16 * 1024;
 export const CIMD_CACHE_MS = 60 * 60_000;
 
 /**
- * True when a client_id is a CIMD URL: any https URL with a path (
- * "every client"; it was claude.ai and claude.com only, so VS Code, whose
- * document lives at vscode.dev, was told it was not registered).
- *
- * A document is self-asserted, so trusting its origin was never what kept a
- * code safe: every redirect URI it names must pass `isAllowedMcpRedirectUri`,
- * and the consent screen names the host that serves the document. What an
- * open list does decide is what the server fetches, so the fetch goes through
- * the suite's SSRF guard (`fetchCimdDocument`): public addresses only, the
- * vetted address dialled, no redirect followed.
+ * Any https URL with a path. A document is self-asserted, so its origin is never trusted: every redirect URI must
+ * pass `isAllowedMcpRedirectUri`, and the consent screen names the host. The fetch goes through the SSRF guard
+ * (`fetchCimdDocument`).
  */
 export function isCimdClientId(clientId: string): boolean {
   let u: URL;
@@ -153,8 +124,7 @@ export function isCimdClientId(clientId: string): boolean {
   } catch {
     return false;
   }
-  // The draft requires https, a path, and no fragment; we also refuse
-  // credentials and a query so the stored id is the one canonical spelling.
+  // We also refuse credentials and a query, so the stored id is the one canonical spelling.
   return (
     u.protocol === "https:" &&
     u.pathname.length > 1 &&
@@ -167,9 +137,8 @@ export function isCimdClientId(clientId: string): boolean {
 }
 
 /**
- * GET a client metadata document through the outbound guard: the host must
- * resolve only to public addresses, the socket dials the vetted one, a
- * redirect is refused rather than followed, and at most 16 KB is read.
+ * The host must resolve only to public addresses, the socket dials the vetted one, a redirect is refused, and at
+ * most 16 KB is read.
  */
 async function fetchCimdDocument(url: string, lookup?: LookupFn): Promise<string> {
   const subject = "client metadata";
@@ -200,18 +169,15 @@ export interface RegisteredClient {
   clientName: string;
   redirectUris: string[];
   /**
-   * sha256 of the client secret, for a client an operator created by hand as
-   * confidential (claude.ai's "Use your own OAuth client" with a secret).
-   * Absent or null: a public client, authenticated by PKCE alone. A store
-   * without the column simply never returns it.
+   * sha256 of the client secret, for a client an operator made by hand as confidential. Absent or null: a public
+   * client, authenticated by PKCE alone.
    */
   secretHash?: string | null;
 }
 
 /**
- * Fetch and validate a client metadata document. The document's own client_id
- * must equal the URL it was fetched from, and every redirect URI it declares
- * must be one we would accept from DCR. Throws OAuthError("invalid_client").
+ * The document's client_id must equal the URL it was fetched from, and every redirect URI must be one DCR would
+ * accept. Throws OAuthError("invalid_client").
  */
 export async function fetchCimdClient(
   clientId: string,
@@ -260,10 +226,7 @@ export async function fetchCimdClient(
   };
 }
 
-/**
- * The name a consent screen shows. For a CIMD client the document is
- * self-asserted, so the spec says to name the host that serves it.
- */
+/** A CIMD document is self-asserted, so a consent screen must name the host that serves it. */
 export function clientDisplayName(client: RegisteredClient): string {
   if (!isCimdClientId(client.clientId)) {
     // A dynamically registered client chose its own name: never show it alone.
@@ -278,10 +241,8 @@ export function clientDisplayName(client: RegisteredClient): string {
 }
 
 /**
- * OAuth 2.0 Authorization Server Metadata (RFC 8414). Claude uses CIMD only
- * when BOTH `client_id_metadata_document_supported` and "none" in
- * `token_endpoint_auth_methods_supported` are present; otherwise it falls back
- * to the registration endpoint.
+ * RFC 8414. Claude uses CIMD only when BOTH `client_id_metadata_document_supported` and "none" in
+ * `token_endpoint_auth_methods_supported` are present; otherwise it falls back to registration.
  */
 export function authorizationServerMetadata(
   issuer: string,
@@ -307,16 +268,15 @@ export function authorizationServerMetadata(
     response_types_supported: ["code"],
     grant_types_supported: grants,
     code_challenge_methods_supported: ["S256"],
-    // "none" is what Claude's CIMD and DCR clients use and must stay listed;
-    // the two secret methods serve a client created by hand as confidential.
+    // "none" is what Claude's CIMD and DCR clients use and must stay listed; the secret methods serve a hand-made
+    // confidential client.
     token_endpoint_auth_methods_supported: ["none", "client_secret_post", "client_secret_basic"],
     client_id_metadata_document_supported: true,
   };
 }
 
 /**
- * OAuth 2.0 Protected Resource Metadata (RFC 9728). `resource` must equal the
- * MCP URL exactly as a person pastes it; Claude uses only the first
+ * RFC 9728. `resource` must equal the MCP URL exactly as a person pastes it; Claude uses only the first
  * authorization server.
  */
 export function protectedResourceMetadata(
@@ -338,18 +298,8 @@ export function mcpBearerChallenge(resourceMetadataUrl: string, realm?: string):
 }
 
 /**
- * The `Response` a `/.well-known/oauth-protected-resource` route returns: the
- * document above, JSON-encoded, with the fields a product adds on top and the
- * cache header it ships. One call where nine routes each wrapped
- * `protectedResourceMetadata` in `Response.json`/`NextResponse.json` — or, in
- * Arctic's case, hand-rolled the body outright.
- *
- * Framework-free (no Request needed: every route but Arctic's answers from its
- * configured origin, and Arctic passes the issuer it derives). `cacheControl`
- * is opt-in because the suite deliberately ships more than one regime — an
- * hour for the static documents Culpeo, Pampas and Library serve, five
- * minutes on Admin, none on the others — so centralizing must not quietly
- * change what any deployment sends.
+ * What a `/.well-known/oauth-protected-resource` route returns. `cacheControl` is opt-in: products deliberately
+ * send different ones.
  */
 export function protectedResourceResponse(
   origin: string,
@@ -361,7 +311,7 @@ export function protectedResourceResponse(
     resourceName?: string;
     /** `resource_documentation`, typically the product's API docs URL. */
     resourceDocumentation?: string;
-    /** The `cache-control` value to send; omit for none, as before. */
+    /** Omit for none. */
     cacheControl?: string;
   } = {},
 ): Response {
@@ -383,19 +333,13 @@ export interface StoredAuthCode {
   redirectUri: string;
   codeChallenge: string;
   expiresAt: Date;
-  /**
-   * The scope the person consented to, when the store reads it back. Optional
-   * so a store that never selects it still satisfies the port; `consumeAuthCode`
-   * passes it on only when the store supplied it. Pulse mints a `read` or
-   * `write` key from it.
-   */
+  /** The scope the person consented to, when the store reads it back. */
   scope?: string | null;
 }
 
 /**
- * What a product's tables must do. `upsertClient` exists for CIMD: the fetched
- * document is written to `oauth_clients` so the auth code's foreign key holds,
- * and so a transient fetch failure can fall back to the last good copy.
+ * `upsertClient` is for CIMD: the fetched document is stored so the auth code's foreign key holds, and so a failed
+ * fetch can fall back to the last good copy.
  */
 export interface OAuthStore {
   insertClient(c: RegisteredClient): Promise<void>;
@@ -457,20 +401,16 @@ export function createOAuthService(store: OAuthStore, deps: OAuthServiceDeps) {
   }
 
   /**
-   * Create a client by hand — what an operator does in the product's settings
-   * so a person can pick claude.ai's "Use your own OAuth client". Same
-   * redirect rule as DCR. A confidential client gets a secret, returned ONCE
-   * and stored only as its sha256.
+   * For claude.ai's "Use your own OAuth client". Same redirect rule as DCR. A confidential client's secret is
+   * returned ONCE and stored only as its sha256.
    */
   async function createManualClient(input: {
     clientName: string;
     redirectUris: string[];
     confidential: boolean;
     /**
-     * Origins the operator trusts to receive a code at an exact https URI (a
-     * server-side relying party such as pmc). Honoured only with
-     * `confidential: true`, so a stolen code is useless without the secret.
-     * Default none: the DCR redirect rule.
+     * Origins the operator trusts to receive a code at an exact https URI. Honoured only with `confidential: true`, so
+     * a stolen code is useless without the secret. Default none.
      */
     trustedRedirectOrigins?: readonly string[];
   }): Promise<{ client: RegisteredClient; clientSecret: string | null }> {
@@ -488,10 +428,8 @@ export function createOAuthService(store: OAuthStore, deps: OAuthServiceDeps) {
   }
 
   /**
-   * The token endpoint's client check (RFC 6749 §2.3). A confidential client
-   * must present its secret; a public one (CIMD, DCR, hand-made without a
-   * secret) is identified by client_id and proven by PKCE. Throws
-   * OAuthError("invalid_client"), which the route answers with 401.
+   * RFC 6749 §2.3. A confidential client must present its secret; a public one is identified by client_id and proven
+   * by PKCE. Throws OAuthError("invalid_client"), a 401.
    */
   async function authenticateClient(
     clientId: string,
@@ -508,10 +446,8 @@ export function createOAuthService(store: OAuthStore, deps: OAuthServiceDeps) {
   }
 
   /**
-   * Create a client for a machine: confidential, no redirect URIs (so the
-   * authorization-code flow can never complete with it), and a secret returned
-   * ONCE and stored only as its sha256. What the client stands for is the
-   * product's to record; nothing here binds it to anybody.
+   * A machine's client: confidential, no redirect URIs (so the authorization-code flow can never complete with it),
+   * and a secret returned ONCE. Nothing here binds it to anybody: the product records that.
    */
   async function createMachineClient(input: {
     clientName: string;
@@ -528,12 +464,9 @@ export function createOAuthService(store: OAuthStore, deps: OAuthServiceDeps) {
   }
 
   /**
-   * The client check of a `client_credentials` request. Stricter than
-   * {@link authenticateClient}: the client must be confidential and must prove
-   * it, because for this grant the secret is the whole credential. A public
-   * client (CIMD, DCR, hand-made without a secret) is `unauthorized_client`,
-   * never admitted on its id alone. An unknown id or a wrong secret is
-   * `invalid_client`. Whether the client may be an agent is the caller's check.
+   * For `client_credentials` the secret is the whole credential, so a public client is `unauthorized_client`, never
+   * admitted on its id alone. An unknown id or wrong secret is `invalid_client`. Whether the client may be an agent
+   * is the caller's check.
    */
   async function authenticateConfidentialClient(
     clientId: string,
@@ -554,10 +487,8 @@ export function createOAuthService(store: OAuthStore, deps: OAuthServiceDeps) {
   }
 
   /**
-   * Look a client up by id. A CIMD id is fetched (at most once an hour per
-   * process) and written through to the store; if the fetch fails, the last
-   * stored copy is used, so a blip at the client's host does not break a token
-   * exchange that is already under way.
+   * A CIMD id is fetched at most once an hour per process and written through to the store. If the fetch fails the
+   * last stored copy is used, so a blip at the client's host does not break an exchange under way.
    */
   async function getClient(clientId: string): Promise<RegisteredClient | null> {
     if (!clientId) return null;
@@ -577,10 +508,7 @@ export function createOAuthService(store: OAuthStore, deps: OAuthServiceDeps) {
     }
   }
 
-  /**
-   * Mint an authorization code bound to (client, user, redirect_uri, PKCE
-   * challenge). Returns the RAW code — only its hash (`hashCode`) is stored.
-   */
+  /** Bound to (client, user, redirect_uri, PKCE challenge). Returns the RAW code; only its hash is stored. */
   async function issueAuthCode(input: {
     clientId: string;
     userId: string;
@@ -603,12 +531,8 @@ export function createOAuthService(store: OAuthStore, deps: OAuthServiceDeps) {
   }
 
   /**
-   * Exchange a code for the user it belongs to, enforcing the whole grant:
-   * the code exists, matches the client and redirect_uri, is unexpired, passes
-   * PKCE, and is unused. Single-use is the store's atomic claim, so a replayed
-   * code (or a race) fails with invalid_grant. `scope` is present only when
-   * the store read it back with the code, so a store that does not select it
-   * gets exactly `{ userId }`, as before.
+   * Enforces the whole grant: the code matches the client and redirect_uri, is unexpired, passes PKCE and is unused.
+   * Single use is the store's atomic claim, so a replay or a race fails with invalid_grant.
    */
   async function consumeAuthCode(input: {
     code: string;

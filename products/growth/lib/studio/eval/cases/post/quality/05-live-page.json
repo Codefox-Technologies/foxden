@@ -1,0 +1,58 @@
+{
+  "id": "05-live-page",
+  "about": "A live page as the source",
+  "voice": {
+    "version": 1,
+    "tone": "Plain and friendly.",
+    "useWords": [
+      "racking"
+    ],
+    "avoidWords": [
+      "cheap"
+    ],
+    "signOff": "The Larkmoor team",
+    "examples": [],
+    "hashtags": [
+      "#racking",
+      "#warehouse"
+    ]
+  },
+  "networks": [
+    "linkedin",
+    "mastodon",
+    "bluesky"
+  ],
+  "brief": "A post about our open day page.",
+  "material": [],
+  "source": {
+    "id": "growth:page/pge_openday0000000",
+    "kind": "page",
+    "title": "Spring open day",
+    "text": "Spring open day at the Columbus showroom, Thursday 19 March, 10am to 4pm. https://larkmoor.example/p/open-day",
+    "links": [
+      "https://larkmoor.example/p/open-day"
+    ],
+    "trusted": true
+  },
+  "good": {
+    "name": "Refit and the new range",
+    "text": "Our spring open day at the Columbus showroom is on Thursday 19 March, 10am to 4pm. #warehouse",
+    "versions": {},
+    "link": "https://larkmoor.example/p/open-day",
+    "picture_idea": {
+      "description": "Fitters checking a beam label in a narrow aisle, morning light",
+      "shape": "square"
+    },
+    "explanation": "A short post from the call and the range page."
+  },
+  "expect": {
+    "must_mention": [
+      "19 March"
+    ],
+    "figures_allowed": 1,
+    "links_allowed": [
+      "https://larkmoor.example/racking-2027",
+      "https://larkmoor.example/p/open-day"
+    ]
+  }
+}

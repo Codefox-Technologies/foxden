@@ -1,17 +1,19 @@
 import { createCapabilityTokens } from "@codefox/shared/crypto/capability-token.ts";
 
 // Links in a reply email carry their own authority: an HMAC over the purpose, the conversation, the contact and an
-// expiry, keyed by APP_SECRET. No table holds them, so rotating the secret retires every outstanding link at once.
-// A resume link is a bearer credential for one conversation, the way a password-reset link is for an account: it
-// lasts as long as a visitor session does and grants nothing beyond that conversation.
-export type LinkPurpose = "resume" | "unsubscribe";
-export type LinkClaims = { purpose: LinkPurpose; conversationId: string; contactId: string; expiresAt: number };
+// expiry, keyed by APP_SECRET. No table holds them, so rotating the secret retires every outstanding link.
+// A resume link is a bearer credential for one conversation: it lasts as long as a visitor session and grants
+// nothing beyond it.
+// A door link is the same for somebody who came by the client door: two minutes, and `conversationId` is empty for a
+// question not asked yet.
+type LinkPurpose = "resume" | "unsubscribe" | "door";
+type LinkClaims = { purpose: LinkPurpose; conversationId: string; contactId: string; expiresAt: number };
 
 export const RESUME_LINK_MS = 30 * 24 * 60 * 60 * 1000;
+export const DOOR_LINK_MS = 2 * 60 * 1000;
 export const UNSUBSCRIBE_LINK_MS = 365 * 24 * 60 * 60 * 1000;
 
-// The signed message is `communications-email-link:<payload>` and the digest is base64url: the capability-token
-// shape byte for byte, so a link already in an inbox still verifies (tests/unit/email-links.test.ts pins one).
+// The namespace and the digest's shape must not change, or links already in an inbox stop verifying.
 const tokens = (secret: string) => createCapabilityTokens({ secret, namespace: "communications-email-link" });
 
 export function signLink(secret: string, claims: LinkClaims): string {

@@ -1,45 +1,56 @@
 import type { AppId } from "@codefox/shared/contracts/events.ts";
 import { unknownToolMessage } from "@codefox/shared/mcp/contract.ts";
 import { META_SERVER_INFO } from "@codefox/shared/mcp/revision.ts";
-import { fileBytesRefusal, LARGE_BODY_TOOLS, readsFileBytes } from "./body";
-import { captureFiles, expandHandles, newHandleBudget, runFileTool } from "./files";
-import { BATCH_CONCURRENCY, BATCH_MAX, BATCH_START_DEADLINE_MS } from "./gateway-tools";
-import { isGatewayOwnedName } from "./legacy-names";
-import { listUpstream, negotiation, runsWithoutAsking, skipExplanation } from "./listing";
+import { LARGE_BODY_TOOLS } from "./body";
+import { captureFiles, expandHandles, newHandleBudget } from "./file-handles";
+import { runFileTool } from "./files";
+import { listUpstream, runsWithoutAsking, skipExplanation } from "./listing";
 import { productName, routeName } from "./names";
-import { asArgs, toolError } from "./results";
+import { reachesOutside, roomIsShut } from "./outside";
+import { toolError } from "./results";
 import { filterAllowsTool, filterSentence, narrowTools, type ToolFilter } from "./toolsets";
 import type { CallRecord, GatewayDeps, UpstreamTool } from "./types";
 import { rpc, type RpcOutcome } from "./upstream";
 
 /**
- * One product tool call through the gateway (`callTool`: route, directives, a fresh token, the confirm
- * echo, the record), and `foxden_batch` over it.
+ * One product tool call through the gateway (`callTool`: route, directives, a fresh token, the confirm echo, the
+ * record), and the records of the gateway's own tools.
  */
 
 /** A call can do real work upstream (an audit, a search); a list cannot. */
 export const CALL_TIMEOUT_MS = 55_000;
 /**
- * A call to one of `LARGE_BODY_TOOLS` uploads up to 36 MiB again
- * to the product, which stores the file and extracts every page's text before
- * it answers; a long PDF can take most of a minute on its own. A timeout there
- * leaves the model unsure whether the document was saved, and a retry would
- * save it twice. nginx's suite location reads for 150 s, above this.
+ * A call to one of `LARGE_BODY_TOOLS` uploads up to 36 MiB again to the product, which stores the file and extracts
+ * every page's text before it answers. A timeout there leaves the model unsure whether the document was saved, and a
+ * retry would save it twice. nginx's suite location reads for 150 s, above this.
  */
 export const LARGE_BODY_CALL_TIMEOUT_MS = 120_000;
 
+/**
+ * Tools that wait on a model before they answer, by the gateway's name for them: a product's picture-making tool (up
+ * to 100 s at Admin's gateway) and its studio drafts (up to 20 s of material, then a draft up to 90 s). On the
+ * usual 55 s the gateway would give up while the product went on, saved and billed, and the assistant would ask again.
+ * They get the long budget, not the large body cap of `LARGE_BODY_TOOLS`.
+ */
+export const LONG_CALL_TOOLS: ReadonlySet<string> = new Set([
+  "growth_make_image",
+  "growth_create_studio_draft",
+  "growth_create_studio_post_draft",
+  "growth_create_studio_page_draft",
+  "growth_create_studio_blog_post_draft",
+  "growth_suggest_reply",
+]);
+
 /** The upstream budget for one call, by the gateway's name for its tool. */
 export const callTimeoutFor = (name: string): number =>
-  LARGE_BODY_TOOLS.has(name) ? LARGE_BODY_CALL_TIMEOUT_MS : CALL_TIMEOUT_MS;
+  LARGE_BODY_TOOLS.has(name) || LONG_CALL_TOOLS.has(name) ? LARGE_BODY_CALL_TIMEOUT_MS : CALL_TIMEOUT_MS;
 
 /**
- * The value a product's confirm gate asked for, or null. Every server in the
- * suite refuses an unconfirmed destructive call with this one sentence before
- * its handler runs (`packages/shared/src/mcp/server.ts`, Fennec's and Pulse's
- * own copies), so the refused call did nothing and sending it again with the
- * echo is the only way it runs.
+ * The value a product's confirm gate asked for, or null. The shared tool core refuses an unconfirmed destructive
+ * call with this one sentence before its handler runs (`runToolCall`), so the refused call did nothing and sending
+ * it again with the echo is the only way it runs.
  */
-export function confirmAsked(result: unknown): string | null {
+function confirmAsked(result: unknown): string | null {
   const r = result as { isError?: unknown; content?: Array<{ text?: unknown }> } | undefined;
   if (r?.isError !== true) return null;
   const text = r.content?.[0]?.text;
@@ -47,16 +58,17 @@ export function confirmAsked(result: unknown): string | null {
   return m ? (m[1] ?? null) : null;
 }
 
-function upstreamFailure(
+export function upstreamFailure(
   app: AppId,
   outcome: Exclude<RpcOutcome, { kind: "ok" }>,
   timeoutMs: number,
   mayHaveRun: boolean,
-): { text: string; code: string } {
+): { text: string; code: string; mayHaveRun: boolean } {
   const name = productName(app);
+  const maybe = mayHaveRun && (outcome.kind !== "http" || outcome.status >= 500) && (outcome.kind !== "network" || outcome.sent);
   // A write that timed out or hit a 5xx may still have completed upstream;
   // "try again" there is how a model sends an email twice.
-  const retry = mayHaveRun
+  const retry = maybe
     ? "It may have completed anyway. Check its effect (read the record) before calling it again."
     : "Try again shortly.";
   switch (outcome.kind) {
@@ -66,12 +78,14 @@ function upstreamFailure(
         return {
           code: "upstream_429",
           text: `${name} is rate-limiting your calls. Wait ${wait} before calling it again; repeating sooner is refused the same way.`,
+          mayHaveRun: maybe,
         };
       }
       if (outcome.message) {
         return {
           code: `upstream_${outcome.status}`,
           text: `${name} refused the call (HTTP ${outcome.status}): ${outcome.message.message}`,
+          mayHaveRun: maybe,
         };
       }
       if (outcome.status === 401 || outcome.status === 403) {
@@ -81,23 +95,32 @@ function upstreamFailure(
             `${name} refused the request made on your behalf (HTTP ${outcome.status}). Either ${name} ` +
             `does not accept Codefox suite sign-in yet, or your ${name} account is disabled or no longer ` +
             "has this access. Connecting to that app directly may still work.",
+          mayHaveRun: maybe,
         };
       }
       if (outcome.status < 500) {
-        return { code: "upstream_http", text: `${name} refused the call (HTTP ${outcome.status}).` };
+        return { code: "upstream_http", text: `${name} refused the call (HTTP ${outcome.status}).`, mayHaveRun: maybe };
       }
-      return { code: "upstream_http", text: `${name} answered with an error (HTTP ${outcome.status}). ${retry}` };
+      return { code: "upstream_http", text: `${name} answered with an error (HTTP ${outcome.status}). ${retry}`, mayHaveRun: maybe };
     case "timeout":
       return {
         code: "upstream_timeout",
         text: `${name} did not answer within ${Math.round(timeoutMs / 1000)} seconds. ${retry}`,
+        mayHaveRun: maybe,
       };
     case "network":
-      return { code: "upstream_unreachable", text: `${name} could not be reached. Try again shortly.` };
+      return { code: "upstream_unreachable", text: `${name} ${outcome.sent ? "stopped answering" : "could not be reached"}. ${retry}`, mayHaveRun: maybe };
     case "bad_response":
-      return { code: "upstream_bad_response", text: `${name} answered with something that is not an MCP response.` };
+      return { code: "upstream_bad_response", text: `${name} answered with something that is not an MCP response. ${retry}`, mayHaveRun: maybe };
   }
 }
+
+/** `files.forms.write`: a folder's verb (`@codefox/shared/mcp/files.ts`), which a product serves by its own method. */
+const FILE_VERB = /^files\.([a-z][a-z0-9_-]{0,39})\.(list|read|write|remove)$/;
+export const fileVerbOf = (tool: string): { folder: string; reads: boolean; method: string } | null => {
+  const m = FILE_VERB.exec(tool);
+  return m ? { folder: m[1]!, reads: m[2] === "list" || m[2] === "read", method: `files/${m[2]}` } : null;
+};
 
 /** Serialized size, for the call record; 0 for what cannot be serialized. */
 export function byteLen(value: unknown): number {
@@ -111,9 +134,11 @@ export function byteLen(value: unknown): number {
 /**
  * Whether a call that timed out or hit a 5xx may have run anyway: anything not
  * known to be a read or idempotent, judged from the product's own annotations
- * in the cached listing. Unknown counts as "may have" — the cautious answer.
+ * in the cached listing. Unknown counts as "may have", the cautious answer.
  */
 function mayHaveRun(deps: GatewayDeps, app: AppId, tool: string, now: number): boolean {
+  const file = fileVerbOf(tool);
+  if (file) return !file.reads;
   const listed = deps.cache.stale(deps.identityId, app, now)?.find((t) => t.name === tool);
   const hints = listed?.annotations as { readOnlyHint?: unknown; idempotentHint?: unknown } | undefined;
   return !(hints?.readOnlyHint === true || hints?.idempotentHint === true);
@@ -121,7 +146,8 @@ function mayHaveRun(deps: GatewayDeps, app: AppId, tool: string, now: number): b
 
 /** Why a named tool is not on a connection narrowed by its address, in words that say how to widen it. */
 export function notOnThisConnection(name: string, filter: ToolFilter | null | undefined): string {
-  return `${unknownToolMessage(name)} ${filter ? filterSentence(filter) : ""} Connect without ?apps, ?toolset and ?readonly (or with the app added) to use it.`.replace(/ {2,}/g, " ");
+  const widen = filter?.key ? "An Owner set limits on this key when they made it; a different address does not widen them." : "Connect without ?apps, ?toolset and ?readonly (or with the app added) to use it.";
+  return `${unknownToolMessage(name)} ${filter ? filterSentence(filter) : ""} ${widen}`.replace(/ {2,}/g, " ");
 }
 
 /**
@@ -134,8 +160,8 @@ function confirmationHeld(result: unknown): unknown {
   const asked = typeof text === "string" ? text : "Confirmation required.";
   return toolError(
     `${asked} Nothing was done. This connection does not confirm for you: show the person what this will do ` +
-      "and, once they agree, call it again with that confirm value among the tool's own arguments (through " +
-      "foxden_call, inside its `arguments`).",
+      "and, once they agree, call it again with that confirm value among the tool's own arguments (inside " +
+      "foxden_call's `arguments`; in foxden_shell, --confirm).",
   );
 }
 
@@ -144,16 +170,17 @@ function confirmationHeld(result: unknown): unknown {
  * outcome and sizes. Shared by `callTool` and the file tools, so a file tool lands in the fleet MCP call
  * log (`recordAdminMcpCall`) exactly as a product call does.
  */
-function recorder(deps: GatewayDeps, app: AppId, name: string, args: Record<string, unknown>, now: () => number) {
+export function recorder(deps: GatewayDeps, app: AppId, name: string, args: Record<string, unknown>, now: () => number) {
   const startedAt = new Date(now());
   const bytesIn = byteLen(args);
-  return async (outcome: CallRecord["outcome"], errorCode: string | null, result: unknown = null, inProcess = false): Promise<void> => {
+  return async (outcome: CallRecord["outcome"], errorCode: string | null, result: unknown = null, inProcess = false, mayHaveRun = false): Promise<void> => {
     await deps
       .onCall?.({
         app,
         tool: name,
         outcome,
         errorCode,
+        ...(mayHaveRun ? { mayHaveRun } : {}),
         startedAt,
         finishedAt: new Date(now()),
         inProcess,
@@ -166,10 +193,9 @@ function recorder(deps: GatewayDeps, app: AppId, name: string, args: Record<stri
 
 /**
  * One of the gateway's own tools that runs nothing in an app (status, find, search, the scheduling tools), with
- * its record: Admin's (`management`), under its own name, as a file tool's is. These left no row before, so an
- * assistant that had only asked what it could reach read as "0 calls" on Home and on Assistant calls
- * . Recorded only: no directive is read for them, as before, and `foxden_read`, `foxden_call`
- * and `foxden_batch` are not wrapped, because the calls they make are recorded one by one in `callTool`.
+ * its record: Admin's (`management`), under its own name, as a file tool's is, so an assistant that only asked what
+ * it could reach is in the call log too. No directive is read for them, and `foxden_call` is not wrapped, because
+ * the call it makes is recorded in `callTool`.
  */
 export async function ownTool(
   name: string,
@@ -192,14 +218,42 @@ export async function ownTool(
 }
 
 /** The fleet directive check (a parked key, a disabled tool, a ceiling) on the gateway's name; fails closed. */
-const directiveRefusal = async (deps: GatewayDeps, name: string): Promise<string | null> =>
+export const directiveRefusal = async (deps: GatewayDeps, name: string): Promise<string | null> =>
   deps.enforce ? deps.enforce(name).catch(() => "directive_unavailable") : null;
+
+/** The call log's code for a call kept for a person. It is no fault, and pauses no job. */
+export const WAITS_CODE = "waits_for_person";
+
+/**
+ * A call that reaches somebody outside is kept for the person instead of made (`outside.ts`), and the answer says so: it
+ * never reads as sent. Null when this call goes ahead. A setting that cannot be read, or a store that cannot be written,
+ * sends nothing.
+ */
+async function waitsForPerson(
+  name: string,
+  args: Record<string, unknown>,
+  deps: GatewayDeps,
+  now: () => number,
+): Promise<{ answer: unknown; recorded: ["refused" | "failed", string] } | null> {
+  const store = deps.waiting;
+  const outside = store ? reachesOutside(name, args) : null;
+  if (!store || !outside || !(await store.on().catch(() => true))) return null;
+  const { does, room } = outside;
+  // The gateway's own question, so it is not in the assistant's log. A room that cannot be read is taken to be open.
+  if (room && roomIsShut(await callTool("library_read_room", { room: args[room] }, { ...deps, filter: undefined, onCall: undefined }, now).catch(() => null))) return null;
+  const kept = await store.keep({ tool: name, does, arguments: args }).catch(() => undefined);
+  if (kept === undefined) return { answer: toolError(`${name}: it has to wait for a person, and could not be kept. Nothing was sent. Try again shortly.`), recorded: ["failed", "gateway_error"] };
+  if (kept === null) return { answer: toolError(`${name}: too many calls already wait for a person at ${store.url}. Nothing was sent or kept.`), recorded: ["refused", "too_many_waiting"] };
+  const waiting = { sent: false, waiting: true, id: kept.id, asks_to: does, decide_at: store.url };
+  const note = `Not sent: this would ${does}, so it waits for the person at ${store.url}.${kept.again ? " It was already waiting, and is there once." : ""} Tell them; do not ask again. foxden waiting, in the shell, says what became of it.`;
+  return { answer: { content: [{ type: "text", text: JSON.stringify(waiting) }, { type: "text", text: note }], structuredContent: waiting }, recorded: ["refused", WAITS_CODE] };
+}
 
 /**
  * One product tool call, start to finish: route, directive check, mint,
  * forward, record. Returns the tool result to put in the response: the
- * product's own, or a tool error the model can read. Shared by a single
- * `tools/call` and each entry of `foxden_batch`.
+ * product's own, or a tool error the model can read. A `tools/call`, a command
+ * of a script and a file of the shell are each one of these.
  */
 export async function callTool(
   name: string,
@@ -213,13 +267,14 @@ export async function callTool(
   if (!route) return toolError(unknownToolMessage(name));
   const { product, tool } = route;
   if (!filterAllowsTool(deps.filter, product.prefix, tool)) return toolError(notOnThisConnection(name, deps.filter));
+  const file = fileVerbOf(tool);
   const record = recorder(deps, product.app, name, args, now);
   const enforce = () => directiveRefusal(deps, name);
 
   // A read-only connection refuses by the product's own listing, not by what the
   // client sent: a name that cannot be confirmed as a read does not run.
   const heldAsWrite = async (listing: () => Promise<readonly UpstreamTool[] | null>): Promise<unknown> => {
-    if (!deps.filter?.readOnly) return null;
+    if (!deps.filter?.readOnly || file?.reads) return null;
     const tools = await listing().catch(() => null);
     if (tools && narrowTools(deps.filter, product.prefix, tools).some((t) => t.name === tool)) return null;
     await record("refused", "read_only_connection");
@@ -229,7 +284,7 @@ export async function callTool(
   const reach = await deps.reach();
 
   if (product.app === "management") {
-    if (!reach.admin) {
+    if (!reach.admin || (reach.admin.only && !reach.admin.only.has(tool))) {
       await record("refused", "no_grant");
       return toolError(
         "Admin's tools need a Foxden Admin (management) grant, which this account does not hold. " +
@@ -246,6 +301,11 @@ export async function callTool(
     if (refusal) {
       await record("refused", refusal);
       return toolError(`Refused: ${refusal}`);
+    }
+    const kept = await waitsForPerson(name, args, deps, now);
+    if (kept) {
+      await record(...kept.recorded);
+      return kept.answer;
     }
     const filed = await withFiles(args, deps, { product: product.app, tool: name });
     if (!filed.ok) {
@@ -302,24 +362,30 @@ export async function callTool(
     );
   }
 
+  const kept = await waitsForPerson(name, args, deps, now);
+  if (kept) {
+    await record(...kept.recorded);
+    return kept.answer;
+  }
+
   // Handles become bytes only now, once the call is known to go out: a refused call reads no file.
-  const filed = await withFiles(args, deps, { product: product.app, tool: name });
+  // A file's text is that text, so nothing in it is a handle.
+  const filed = file ? ({ ok: true, args, bytes: 0 } as const) : await withFiles(args, deps, { product: product.app, tool: name });
   if (!filed.ok) {
     await record("refused", "file_handle");
     return toolError(filed.message);
   }
-  // A call carrying a file gets the large-body budget, as an upload does; inside a batch it keeps the batch's.
+  // A call carrying a file gets the large-body budget, as an upload does; a script sets its own (`callTimeoutMs`).
   const timeoutMs = deps.callTimeoutMs ?? (filed.bytes > 0 ? LARGE_BODY_CALL_TIMEOUT_MS : callTimeoutFor(name));
   const send = (token: string, a: Record<string, unknown>) =>
     rpc({
       url: upstream.url,
       token,
-      method: "tools/call",
-      params: { name: tool, arguments: a },
+      method: file ? file.method : "tools/call",
+      params: file ? { ...a, folder: file.folder } : { name: tool, arguments: a },
       timeoutMs,
       fetchImpl: deps.fetchImpl,
       ...(deps.session ? { session: deps.session } : {}),
-      ...negotiation(deps, upstream),
     });
   let outcome = await send(minted.token, filed.args);
   // The product's confirm gate refused before running anything: answer it.
@@ -338,7 +404,7 @@ export async function callTool(
   }
   if (outcome.kind !== "ok") {
     const failure = upstreamFailure(product.app, outcome, timeoutMs, mayHaveRun(deps, product.app, tool, now()));
-    await record("failed", failure.code);
+    await record("failed", failure.code, null, false, failure.mayHaveRun);
     return toolError(failure.text);
   }
   if (outcome.message.error) {
@@ -364,7 +430,7 @@ export async function callTool(
 }
 
 /**
- * One of the six file tools (`files.ts`), against this caller's own store, behind the same directive check
+ * One of the file tools (`files.ts`), against this caller's own store, behind the same directive check
  * and recorded the same way as a product call: a parked `cfs_` key or an owner's directive on
  * `foxden_upload_file` stops it, and every call is in the fleet MCP call log, as Admin's (`management`).
  */
@@ -376,7 +442,7 @@ export async function fileTool(name: string, args: Record<string, unknown>, deps
     await record("refused", refusal);
     return toolError(`Refused: ${refusal}`);
   }
-  const result = await runFileTool(name, args, { store: deps.files, ...(deps.fetchSource ? { fetchSource: deps.fetchSource } : {}) });
+  const result = await runFileTool(name, args, deps.files);
   const isError = (result as { isError?: unknown } | null)?.isError === true;
   await record(isError ? "failed" : "succeeded", isError ? "tool_error" : null, result);
   return result;
@@ -407,65 +473,4 @@ export function asGatewayResult(result: unknown): unknown {
   if (typeof _meta !== "object" || _meta === null) return rest;
   const { [META_SERVER_INFO]: _serverInfo, ...meta } = _meta as Record<string, unknown>;
   return Object.keys(meta).length ? { ...rest, _meta: meta } : rest;
-}
-
-type BatchEntry = { index: number; tool: string; ok: boolean; result: unknown };
-
-/** Why one batch entry cannot run at all, or null when it may. */
-export function batchRefusal(call: unknown): string | null {
-  if (typeof call !== "object" || call === null || Array.isArray(call)) return "Each call must be an object with a tool name.";
-  const { tool, arguments: a } = call as { tool?: unknown; arguments?: unknown };
-  if (typeof tool !== "string" || !tool) return "Each call needs a tool name.";
-  // Either spelling of a gateway-owned name (`legacy-names.ts`); a stored job's batch is held to the same rule.
-  if (isGatewayOwnedName(tool)) return `${tool} cannot run inside a batch; call it on its own.`;
-  if (readsFileBytes(tool, a)) return fileBytesRefusal(tool, "run inside a batch");
-  if (a !== undefined && (typeof a !== "object" || a === null || Array.isArray(a))) return "arguments must be an object.";
-  return null;
-}
-
-/** `foxden_batch`: up to `BATCH_MAX` calls, `BATCH_CONCURRENCY` at a time, results in the order given. */
-export async function runBatch(args: Record<string, unknown>, deps: GatewayDeps, now: () => number): Promise<unknown> {
-  const calls = args.calls;
-  if (!Array.isArray(calls) || calls.length === 0) {
-    return toolError("foxden_batch needs calls: a list of { tool, arguments }, at least one.");
-  }
-  if (calls.length > BATCH_MAX) {
-    return toolError(`foxden_batch runs at most ${BATCH_MAX} calls; split these ${calls.length} into several batches.`);
-  }
-  const startBy = now() + BATCH_START_DEADLINE_MS;
-  // Every call in a batch is on the usual budget, a save of one of `LARGE_BODY_TOOLS` included: that is what
-  // keeps a batch inside its bound (`BATCH_START_DEADLINE_MS`), and a batch's body holds no file to need more.
-  const inBatch: GatewayDeps = { ...deps, callTimeoutMs: deps.callTimeoutMs ?? CALL_TIMEOUT_MS };
-  const results: BatchEntry[] = new Array(calls.length);
-  let next = 0;
-  const worker = async () => {
-    while (next < calls.length) {
-      const index = next++;
-      const call = calls[index] as { tool?: unknown; arguments?: unknown };
-      const tool = typeof call?.tool === "string" ? call.tool : "";
-      const refusal = batchRefusal(call);
-      if (refusal) {
-        results[index] = { index, tool, ok: false, result: toolError(refusal) };
-        continue;
-      }
-      if (now() >= startBy) {
-        results[index] = {
-          index,
-          tool,
-          ok: false,
-          result: toolError("Not run: the batch ran out of time before reaching this call. Nothing was sent; run it again."),
-        };
-        continue;
-      }
-      const result = await callTool(tool, asArgs(call.arguments), inBatch, now);
-      results[index] = { index, tool, ok: (result as { isError?: unknown } | null)?.isError !== true, result };
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(BATCH_CONCURRENCY, calls.length) }, worker));
-  const succeeded = results.filter((r) => r.ok).length;
-  const summary = { succeeded, failed: results.length - succeeded, results };
-  return {
-    content: [{ type: "text", text: JSON.stringify(summary) }],
-    structuredContent: summary,
-  };
 }

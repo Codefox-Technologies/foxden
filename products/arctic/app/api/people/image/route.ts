@@ -6,20 +6,8 @@ import { resolveImageForEmail, storedPhoto } from "@/lib/people-images";
 export const dynamic = "force-dynamic";
 
 /**
- * Image proxy for teammate/attendee photos.
- *
- * The client renders `<img src="/api/people/image?email=…">`; we resolve the
- * cascade server-side (users → people_images → gravatar → 404) and 302 to the
- * actual URL. Two reasons for the proxy over embedding raw URLs in JSON:
- *
- *   1. Org isolation. Cache lookups filter by `ctx.orgId`, so a signed-in user
- *      can never surface a photo we stored under someone else's tenant.
- *   2. Cascade is server-only. Gravatar HEAD probes + DB lookups don't belong
- *      in the browser bundle.
- *
- * We never log the email verbatim — only ctx.orgId and the first 8 chars of
- * the md5 hash, which is enough to correlate a report without leaking the
- * address to log aggregators.
+ * A proxy, so that cache lookups are filtered by `ctx.orgId` and a photo stored under another tenant never
+ * shows. Never log the email: only the org id and the first 8 characters of its md5.
  */
 export async function GET(req: Request) {
   const ctx = await getSessionCtx();
@@ -45,19 +33,16 @@ export async function GET(req: Request) {
   }
 
   if (!resolved) {
-    // 404 — the client's <img onError> switches to initials. Cache the miss
-    // briefly so we don't hammer the resolver on every render.
-    // `private` is critical: the miss/hit depends on the caller's org, so
-    // shared caches (Cloudflare / Vercel edge / corporate proxy) MUST NOT
-    // reuse one org's response for another org's request.
+    // 204, not 404: the client's `onError` falls back to initials either way, without a failed request in the
+    // console. `private` because the answer depends on the caller's org: a shared cache must not reuse it for
+    // another org.
     return new NextResponse(null, {
-      status: 404,
+      status: 204,
       headers: { "Cache-Control": "private, max-age=300" },
     });
   }
 
-  // A Microsoft directory photo is stored, not linked (Graph hands over the
-  // bytes): served from here, decoded and re-checked, never redirected to.
+  // A Microsoft directory photo is stored bytes: served from here, decoded and re-checked, never redirected to.
   if (resolved.source === "microsoft_directory") {
     const photo = storedPhoto(resolved.url);
     if (!photo) return new NextResponse(null, { status: 404, headers: { "Cache-Control": "private, max-age=300" } });
@@ -66,7 +51,6 @@ export async function GET(req: Request) {
       headers: {
         "Content-Type": photo.type,
         "Content-Length": String(photo.bytes.length),
-        // `private`, as below: the photo is this org's cache row.
         "Cache-Control": "private, max-age=3600",
       },
     });
@@ -74,9 +58,8 @@ export async function GET(req: Request) {
 
   return NextResponse.redirect(resolved.url, {
     status: 302,
-    // `private` — the resolved URL is org-scoped (users.image and
-    // people_images are filtered by ctx.orgId). Public cache would leak org
-    // A's photo URL to org B's user requesting the same email.
-    headers: { "Cache-Control": "private, max-age=3600" },
+    // `private`: the URL is this org's, and a shared cache would leak it to another org. Admin's address changes
+    // with the photo, so it is kept for minutes only.
+    headers: { "Cache-Control": `private, max-age=${resolved.source === "admin" ? 300 : 3600}` },
   });
 }

@@ -1,16 +1,9 @@
-import { AI_STATUS_CONTRACT_VERSION, type AdminGatewayStatus, type ModelTier } from "./core.ts";
+import { AI_STATUS_CONTRACT_VERSION, type AdminGatewayStatus, type ImageTier, type ModelTier } from "./core.ts";
 
 /**
- * Whether Codefox Admin's gateway would serve a product's call right now (product owner: "no product
- * shows an AI control that 503s on a fresh install").
- *
- * "Admin connected" (`resolveAiMode(...).mode === "gateway"`) only says where AI would go. A fresh install is
- * connected with no vendor key in Admin, and then every call answers 503, so a button drawn on that alone fails when
- * clicked. Admin's `POST /api/llm/status` (signed `{ v }`, no usage row) says what `/complete` would do for the calling
- * app: its kill switch and limits, and for each tier the model it routes to and whether Admin holds that vendor's key.
- *
- * One probe for the suite, cached per app and origin for 30 seconds, never throwing. The signer is injected (as
- * `adminGatewayBackend`'s is), so this module stays free of `node:crypto` and safe to import from the shared AI index.
+ * Whether Admin's gateway would serve a product's call right now. "Admin connected" is not enough: a fresh install
+ * has no vendor key, so every call answers 503 and a button drawn on it fails.
+ * Cached per app and origin for 30 seconds. The signer is injected so this module stays free of `node:crypto`.
  */
 
 export const GATEWAY_STATUS_PATH = "/api/llm/status";
@@ -102,7 +95,7 @@ async function ask(origin: string, opts: GatewayStatusOptions): Promise<GatewayS
   return { reached: true, origin, status };
 }
 
-/** Why a call on a tier would not be served, said once for the suite. */
+/** Why a call on a tier would not be served. */
 export type GatewayNotReady =
   | "gateway_off"
   | "gateway_app_disabled"
@@ -111,11 +104,14 @@ export type GatewayNotReady =
   | "gateway_refused"
   | "gateway_unreachable";
 
+/** A tier `/status` reports in its `tiers` list: the chat tiers, and pictures (`/api/llm/image`). */
+export type GatewayStatusTier = ModelTier | ImageTier;
+
 /**
- * Why a chat call on `tier` would not be served given this state, or null when it would. `null` state is Admin not
- * connected (`gateway_off`). An Admin from before `/status` cannot say, so it counts as ready and the call decides.
+ * Null when it would be served. A null `state` is Admin not connected (`gateway_off`). An Admin without `/status`
+ * counts as ready and the call decides; one without an `image` tier answers `gateway_has_no_key` for it.
  */
-export function gatewayNotReady(state: GatewayState | null, tier: ModelTier): GatewayNotReady | null {
+export function gatewayNotReady(state: GatewayState | null, tier: GatewayStatusTier): GatewayNotReady | null {
   if (!state) return "gateway_off";
   if (!state.reached) return state.problem === "gateway_outdated" ? null : state.problem;
   const { limit, tiers } = state.status;
@@ -124,19 +120,18 @@ export function gatewayNotReady(state: GatewayState | null, tier: ModelTier): Ga
 }
 
 /**
- * The one readiness check every product's AI control is drawn on: Admin connected (pass the origin and the signer
- * only then, null otherwise) and its status saying it would serve `tier` now. Cached, never throws.
+ * Draw every AI control on this. Pass the origin and signer only when Admin is connected, null otherwise. Cached,
+ * never throws.
  */
 export async function gatewayReadiness(
-  opts: Omit<GatewayStatusOptions, "origin"> & { origin: string | null | undefined; tier: ModelTier },
+  opts: Omit<GatewayStatusOptions, "origin"> & { origin: string | null | undefined; tier: GatewayStatusTier },
 ): Promise<GatewayNotReady | null> {
   if (!opts.origin) return "gateway_off";
   return gatewayNotReady(await gatewayStatus({ ...opts, origin: opts.origin }), opts.tier);
 }
 
-/** `gatewayReadiness` as a yes or no. */
 export async function gatewayReady(
-  opts: Omit<GatewayStatusOptions, "origin"> & { origin: string | null | undefined; tier: ModelTier },
+  opts: Omit<GatewayStatusOptions, "origin"> & { origin: string | null | undefined; tier: GatewayStatusTier },
 ): Promise<boolean> {
   return (await gatewayReadiness(opts)) === null;
 }

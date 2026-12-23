@@ -1,10 +1,7 @@
 /**
- * Whether a page's text opens by saying its own title again. A page drawn under its title (the member's page, a
- * room's item, the preview panel) would then show the title twice, so where the page is only read its first heading
- * is hidden; the heading stays in the document, and whoever edits the page sees and edits it as written.
- *
- * The comparison is of words, not of marks: case, the spaces around and inside, and a closing full stop or colon
- * are not differences. A heading that says more than the title, or anything else first, is left alone.
+ * Where a page is only read, a first heading that repeats its title is hidden; the heading stays in the
+ * document. Case, spacing, and a closing full stop or colon are not differences. A heading that says more
+ * than the title is left alone.
  */
 const said = (text: string) => text.replace(/\s+/g, " ").trim().replace(/[.:]$/, "").trim().toLowerCase();
 

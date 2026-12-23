@@ -9,15 +9,13 @@ needs: AI in Foxden Admin, for written notes and Ask
 
 # Read a meeting
 
-This page shows you what Arctic keeps from a call and how to work with it: the notes, the summary and action items, the
-transcript, the recording, and answers to your own questions.
+This page shows you what Arctic keeps from a call and how to work with it: the summary, action items and notes,
+the transcript, the recording, and answers to your own questions.
 
 ## Find a meeting
 
-- **Schedule** lists your meetings by date, with **Now** at the point you are in. Filter it by **Owner**, **With**,
-  **Platform** or **Archive**.
-- **Calendar** shows the same meetings on a calendar.
-- **Contacts** lists everyone you have met, by company.
+- **Meetings** lists your meetings by date, with **Now** at the point you are in. Filter it by **Owner**, **With**,
+  **Platform** or **Archive**. **With** finds every meeting you had with a person or a company.
 - The search box finds meetings by title, summary, topics, notes, people and chat, and words in the transcript. Type `@`
   to look for a person and `#` for a meeting.
 
@@ -26,30 +24,37 @@ or when you were invited to it or added to it.
 
 Search finds fewer: meetings shared with your company, with the people who manage Arctic (if you are one of them), and
 your own. A meeting you can open only because you were invited or added does not show up in search: find it in
-**Schedule** or **Calendar**. Words in the transcript match only as whole words; other words match from their start.
+**Meetings**. Words in the transcript match only as whole words; other words match from their start.
+
+## Before a meeting with a client
+
+When your server links Arctic to Fennec, a meeting's header names the client: their company, the opportunity and its
+stage, and who owns it. Until the meeting is over, it also says what is worth knowing first: a quote or an agreement
+they have not answered, what is still to do for them, and what was last said. You see it while you may open Fennec
+yourself.
 
 ## Read an imported meeting
 
 A meeting made by [Import recordings](/apps/arctic/import-recordings) reads like any other, with these differences:
 
-- While it imports, a banner shows the step (**Uploading**, **Waiting to start**, **Downloading**, **Converting** or
-  **Transcribing**) and says the transcript and notes appear when it finishes.
+- While it imports, a banner shows the step (**Uploading**, **Waiting to start**, **Converting** or **Transcribing**) and says the transcript and notes appear when it finishes.
 - If it fails, the banner reads **Import failed** with the reason and a **Retry** button.
-- The header reads "Imported" and the source, such as "Imported · Google Drive". A quiet line under it, such as
-  "Imported from YouTube", says where the recording came from. For a Drive or link import it carries **Open original**.
-  An uploaded file has no link, and Arctic keeps no copy to play.
+- The header reads "Imported" and where it came from, such as "Imported · Uploaded file". Arctic keeps no copy to play.
 - The notetaker's controls, such as **Rejoin** and **Stop bot**, are not drawn: there was no call.
 - The transcript has one speaker, **Speaker**. Rename it as described below.
 
 ## Read the notes
 
-The **Notes** tab holds notes AI wrote from the transcript. They are marked **Machine generated**.
+The **Notes** tab holds what AI wrote from the transcript, marked **Machine generated**: the summary, the action items,
+the decisions, the notes, the topics and who attended.
 
 1. Wait for the meeting to read **Done**. Arctic writes the notes on its own once the call ends.
 2. To write them in another shape, open the menu beside **Enhance** and pick one under **Write the notes as**: **Standard notes**,
    **One-to-one**, **Stand-up**, **Project sync**, **Sales discovery**, **Client check-in**, **Project kickoff**,
    **Retrospective** or **Interview**. Only the notes are written again.
 3. If the notes are missing, select **Enhance now**.
+4. Tick an action item when it is done. Each has the name and date the AI found in the call, and ticks stay when the
+   notes are written again.
 
 Anyone who can see a meeting can write its first notes. Writing them again replaces them for everyone, so only the
 meeting's owner can do that.
@@ -57,12 +62,17 @@ meeting's owner can do that.
 During the call, anyone in it can add a line to the notes by typing `@arctic note` and the text in the call's chat (use
 the name the notetaker answers to). Arctic has no editor for typing notes on the meeting page.
 
-## Read the summary and tick action items
+### Put the action items on a board
 
-The **Summary** tab holds a short version of the call, the decisions, the action items and the topics.
+Where Sechura is connected, **Add to Work** beside **Action items** puts them on a board you can add records to.
 
-1. Read the action items. Each has the name and date the AI found in the call.
-2. Tick an item when it is done. Ticks stay when the notes are written again.
+1. Select **Add to Work**. Your side's open items are chosen; the ones the notes gave to a guest are not.
+2. Choose the **Board**. When the guests' company has a board of its own, that board is chosen for you.
+3. Select **Add items**.
+
+Each item keeps the person it was given to and its due date, where the board has a place for them. It then shows
+**In Work** here. Finish it on the board, and it is ticked off in the meeting too. Everybody on the board can read these
+items, also when the meeting is private; the meeting itself stays closed to them.
 
 ## Read the transcript
 
@@ -76,6 +86,25 @@ The **Transcript** tab lists what was said, line by line, with the speaker and t
 - Names and terms in your company's glossary are spelled the way the glossary says.
 
 The transcript text itself cannot be edited.
+
+## Get an Arabic transcript
+
+Arctic's usual transcription hears 25 languages, but not Arabic. When the people in a call spoke Arabic, the meeting's
+owner can have the transcript written again with Arctic's Arabic model:
+
+1. Open the meeting once the call has ended.
+2. Select **Arabic transcript**.
+3. Read what it replaces and select **Write in Arabic**.
+
+The transcript is replaced for everyone who can see the meeting, then the notes and summary are written again from it.
+An hour-long call takes about 20 minutes; the button reads **Writing in Arabic…** until it is done. English spoken in
+the same call stays English.
+
+The button appears only when someone who manages Arctic has turned on **Arabic transcripts** (see
+[Set up Arctic for your team](/apps/arctic/set-up-for-your-team#offer-arabic-transcripts)), and only for a day after
+the call: that is how long Arctic keeps a call's audio. An imported recording has no audio left after it is
+transcribed, so choose Arabic when you import it (see [Import recordings](/apps/arctic/import-recordings#choose-the-language)).
+If the Arabic transcript fails, the transcript and notes stay as they were.
 
 ## Watch the recording and read the chat
 
@@ -106,8 +135,8 @@ lines too.
 
 ## Get a recap by email
 
-Under **Settings**, **Recap email**, switch on **Email me a recap of meetings I own**, and if you want, **Also email it to
-the people I invite from this workspace**. The recap goes only to people in your company, never to outside guests. It
+Open the bell and choose **Notification settings**. Under Arctic, switch on **Recap by email**, and if you want, **Recap to
+the people you invite**. The recap goes only to people in your company, never to outside guests. It
 needs email to be set up on the server.
 
 ## Troubleshooting

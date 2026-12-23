@@ -1,11 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import type { Database } from "@/lib/db/client";
 import { knowledgeChunks, knowledgeVersions } from "@/lib/db/schema";
 import type { StaffUser } from "@/lib/auth/types";
 import { canAccessInbox, notFound, requireLiveActor } from "@/lib/domain/access";
 import { AppError } from "@/lib/errors";
 import { chunkKnowledge, extractKnowledge } from "./import";
+import { discardOriginal, readOriginal, storeOriginal } from "./originals";
 import type { ImportKnowledgeInput, KnowledgeChunk, KnowledgeSource, KnowledgeSourceSummary, KnowledgeVersion, KnowledgeVersionEvent } from "./types";
 
 const versionColumns = sql`v.id, v.source_id as "sourceId", v.number, v.title, v.audience, v.state,
@@ -18,6 +19,12 @@ type VersionRow = Omit<KnowledgeVersion, "createdAt" | "publishedAt" | "effectiv
 type SourceRow = Omit<KnowledgeSource, "versions" | "nextVersionBefore" | "publishedVersion">;
 const iso = (date: Date | string | null): string | null => date === null ? null : new Date(date).toISOString();
 const projectVersion = (v: VersionRow): KnowledgeVersion => ({ ...v, createdAt: iso(v.createdAt)!, publishedAt: iso(v.publishedAt), effectiveFrom: iso(v.effectiveFrom), effectiveUntil: iso(v.effectiveUntil) });
+// What the worker heard is said once it has held for ten minutes: a page still being written, or a file still being
+// scanned, is not news (lib/knowledge/pages.ts).
+export const HELD = sql`now() - interval '10 minutes'`;
+const pageColumn = (source: SQL) => sql`(select json_build_object('id', p.page_id, 'url', p.url,
+  'state', case when p.gone_at < ${HELD} then 'gone' when p.changed_at < ${HELD} then 'changed' else 'current' end)
+  from knowledge_pages p where p.source_id = ${source}) as page`;
 function invalid(message: string): AppError { return new AppError("invalid_knowledge", 400, message); }
 function changed(): AppError { return new AppError("knowledge_changed", 409, "Knowledge changed. Reload before trying again."); }
 function checkRevision(actual: number, expected: number | undefined): void { if (actual !== expected) throw changed(); }
@@ -35,7 +42,7 @@ export async function requireKnowledgeInbox(db: Database, actor: StaffUser, inbo
 }
 
 async function readSource(db: Database, sourceId: string, beforeVersion?: number): Promise<KnowledgeSource> {
-  const sources = await db.execute(sql`select id, inbox_id as "inboxId", revision, title from knowledge_sources where id = ${sourceId} limit 1`);
+  const sources = await db.execute(sql`select id, inbox_id as "inboxId", revision, title, ${pageColumn(sql`knowledge_sources.id`)} from knowledge_sources where id = ${sourceId} limit 1`);
   const source = sources[0] as SourceRow | undefined;
   if (!source) throw notFound();
   const rows = await db.execute(sql`select ${versionColumns} from knowledge_versions v
@@ -58,7 +65,7 @@ export async function listKnowledge(db: Database, actor: StaffUser, input: { inb
       ${input.cursor ? sql`and s.id > ${input.cursor}::uuid` : sql``}
       order by s.id limit 51
     )
-    select page.id, page."inboxId", page.revision, page.title,
+    select page.id, page."inboxId", page.revision, page.title, ${pageColumn(sql`page.id`)},
       row_to_json(latest) as "latestVersion", row_to_json(published) as "publishedVersion"
     from page
     left join lateral (select ${versionColumns} from knowledge_versions v
@@ -107,14 +114,16 @@ export async function getKnowledgeVersion(db: Database, actor: StaffUser, input:
 /** The stored original bytes of a version, scoped like getKnowledgeVersion: an admin, or a member granted the source's inbox. */
 export async function getKnowledgeVersionOriginal(db: Database, actor: StaffUser, versionId: string): Promise<{ original: Uint8Array; mediaType: string; filename: string }> {
   checkId(versionId);
-  return db.transaction(async (tx) => {
+  const row = await db.transaction(async (tx) => {
     const live = await requireLiveActor(tx, actor);
-    const rows = await tx.execute(sql`select v.original, v.media_type as "mediaType", v.filename, s.inbox_id from knowledge_versions v
+    const rows = await tx.execute(sql`select v.original, v.original_key as "originalKey", v.media_type as "mediaType", v.filename, s.inbox_id from knowledge_versions v
       join knowledge_sources s on s.id = v.source_id where v.id = ${versionId} limit 1`);
-    const row = rows[0] as { original: Uint8Array; mediaType: string; filename: string; inbox_id: string } | undefined;
+    const row = rows[0] as { original: Uint8Array | null; originalKey: string | null; mediaType: string; filename: string; inbox_id: string } | undefined;
     if (!row || !(await canAccessInbox(tx, live, row.inbox_id))) throw notFound();
-    return { original: row.original, mediaType: row.mediaType, filename: row.filename };
+    return row;
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
+  // Outside the snapshot: the store may be another service (lib/knowledge/originals.ts).
+  return { original: await readOriginal(row), mediaType: row.mediaType, filename: row.filename };
 }
 
 async function lockInbox(db: Database, inboxId: string): Promise<void> {
@@ -140,6 +149,10 @@ export async function importKnowledge(db: Database, actor: StaffUser, input: Imp
   const pages = await extractKnowledge({ ...request, bytes: original });
   const chunks = chunkKnowledge(pages);
   const sha256 = createHash("sha256").update(original).digest("hex");
+  // The original goes to the store first, under the version's own key, and is taken back if the version is not
+  // saved: never inside the transaction, which holds the inbox's row.
+  const versionId = randomUUID();
+  const originalKey = await storeOriginal(versionId, original);
   return db.transaction(async (tx) => {
     await lockInbox(tx, request.inboxId);
     const live = await requireKnowledgeInbox(tx, actor, request.inboxId, true);
@@ -155,13 +168,24 @@ export async function importKnowledge(db: Database, actor: StaffUser, input: Imp
     } else {
       await tx.execute(sql`insert into knowledge_sources (id, inbox_id, revision, title) values (${sourceId}, ${request.inboxId}, 1, ${title})`);
     }
-    const versionId = randomUUID();
     await tx.insert(knowledgeVersions).values({ id: versionId, sourceId, number, title, audience: request.audience,
-      filename: request.filename, mediaType: request.mediaType, byteLength: original.length, sha256, original,
+      filename: request.filename, mediaType: request.mediaType, byteLength: original.length, sha256, originalKey,
       extractedText: pages.map((page) => page.text).join("") });
+    // A file put in a page's place ends the link: the source no longer says what the page says.
+    if (!request.page) await tx.execute(sql`delete from knowledge_pages where source_id = ${sourceId}`);
+    else {
+      const [other] = await tx.execute(sql`select 1 from knowledge_pages p join knowledge_sources s on s.id = p.source_id
+        where p.page_id = ${request.page.id} and s.inbox_id = ${request.inboxId} and s.id <> ${sourceId} limit 1`);
+      if (other) throw new AppError("page_is_a_source", 409, "This page is a source for this inbox already.");
+      await tx.execute(sql`insert into knowledge_pages (source_id, page_id, url, read_at) values (${sourceId}, ${request.page.id}, ${request.page.url}, ${request.page.at})
+        on conflict (source_id) do update set page_id = excluded.page_id, url = excluded.url, read_at = excluded.read_at, changed_at = null, gone_at = null, told = null`);
+    }
     await tx.insert(knowledgeChunks).values(chunks.map((chunk) => ({ ...chunk, id: randomUUID(), versionId })));
     await audit(tx, sourceId, versionId, live.id);
     return readSource(tx, sourceId);
+  }).catch(async (error) => {
+    await discardOriginal(db, versionId);
+    throw error;
   });
 }
 
@@ -198,7 +222,7 @@ export async function publishKnowledge(db: Database, actor: StaffUser, input: { 
     await tx.execute(sql`update knowledge_versions set state = 'published', effective_from = ${start.toISOString()},
       effective_until = ${end?.toISOString() ?? null}, published_at = now() where id = ${input.versionId}`);
     await audit(tx, identity.source_id, input.versionId, live.id);
-    // Admin's Activity log reads audit_events (app/api/admin/activity); knowledge_events stays the version history.
+    // Admin's Activity log reads audit_events; knowledge_events stays the version history.
     await tx.execute(sql`insert into audit_events (id, inbox_id, actor_user_id, action, details)
       values (${randomUUID()}, ${identity.inbox_id}, ${live.id}, 'knowledge_published', ${JSON.stringify({ sourceId: identity.source_id, versionId: input.versionId, audience: versions[0].audience })}::jsonb)`);
     await tx.execute(sql`update knowledge_sources set revision = revision + 1 where id = ${identity.source_id}`);

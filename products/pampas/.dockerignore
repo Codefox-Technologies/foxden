@@ -1,5 +1,5 @@
 # Host node_modules must never reach the image: the host is glibc, the image
-# is musl — native bindings (@node-rs/argon2) differ. npm ci runs in-image.
+# is musl: native bindings (@node-rs/argon2) differ. pnpm installs in-image.
 # A bare "node_modules" pattern matches at every depth, so this also covers
 # packages/core/node_modules and packages/react/node_modules.
 node_modules
@@ -10,3 +10,6 @@ data
 .env.*
 test-results
 playwright-report
+
+# A local build of the document reader; the image builds its own.
+packages/doc-reader-rs/target

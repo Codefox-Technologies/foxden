@@ -1,16 +1,9 @@
 /**
- * A version published to a room linked to a Fennec deal, as Fennec records it:
- * while Fennec keeps its own client documents, the version goes onto the deal (`addDocumentVersion`) and is
- * marked sent on the `data_room` channel to each of the room's invitees (`markDocumentSent`); while Fennec
- * keeps them in Library, Library already has it and Fennec writes nothing. That is Fennec's to decide, so
- * Library always tells it.
- *
- * One `library.deliver.fennec.document-sent` job per room and version, in the transaction of the publication
- * (an item added, a new version published), so it runs once; Fennec takes the event's id once too, and an
- * unchanged content is the same version there. What it carries is what the delivery boundary would serve
- * an invitee of the open cut, built when the lane sends it: a doc's text inline, a file's bytes as a
- * reference Fennec fetches back from Library (`/api/suite/fennec/files/<versionId>`, signed with the pair's
- * secret, checked by hash). A version the boundary will not serve (withdrawn, flagged, internal) is not sent.
+ * A version published to a room linked to a deal, told to Fennec, which decides whether to record it. One
+ * job per room and version, queued in the publication's transaction. It carries what the delivery boundary
+ * would serve an invitee of the open cut, built when the lane sends it; a version the boundary will not
+ * serve (withdrawn, flagged, internal) is not sent. A file goes as a reference Fennec fetches back, signed
+ * and checked by hash.
  */
 import { buildLibraryEvent, LIBRARY_SENT_TEXT_MAX, type LibraryDocumentSent } from "@codefox/shared/contracts/library-fennec.ts";
 import { and, asc, eq, isNull } from "drizzle-orm";
@@ -24,7 +17,7 @@ import { isPreview } from "@/lib/rooms/visits/alerts";
 import { roomRef } from "./visits";
 
 /** On Library's origin: a published version's file, to Fennec alone. */
-export const fennecFilePath = (versionId: string) => `/api/suite/fennec/files/${encodeURIComponent(versionId)}`;
+const fennecFilePath = (versionId: string) => `/api/suite/fennec/files/${encodeURIComponent(versionId)}`;
 
 /** Queued in the publication's transaction, for a room linked to a deal while the pair is set. */
 export async function queueFennecSent(tx: DbOrTx, at: { room: Pick<RoomRow, "id" | "organisationId" | "fennecDealId">; itemId: string; versionId: string; /** Who published it; null for an item a view brought in by keeping up (lib/rooms/keeps-up.ts), which nobody published by hand. */ by: string | null }): Promise<void> {

@@ -27,9 +27,8 @@ import type {
 } from "./join/meetCsrcCapture.js";
 
 /**
- * A deliberately one-shot, local-only representation of the packet topology
- * seen by CsrcSpeaker. It retains relationships needed for deterministic replay
- * while omitting every original identifier and every human-readable value.
+ * A one-shot, local trace of packet relationships for replay. It leaves out every original id and every
+ * human-readable value.
  */
 
 export const CSRC_TRACE_DIRECTORY = "csrc-topology-trace";
@@ -50,11 +49,8 @@ const MIN_TRACE_BYTES = 16 * 1024;
 
 type ResolvedClassifierOptions = ResolvedCsrcSpeakerOptions;
 
-/**
- * This is the exact default constructor snapshot used by the live model in
- * real.ts. Persisting the numbers makes a trace replayable after defaults move.
- */
-export const CSRC_TRACE_CLASSIFIER_OPTIONS: ResolvedClassifierOptions = {
+/** The live model's exact options, so a trace replays the same after defaults change. */
+const CSRC_TRACE_CLASSIFIER_OPTIONS: ResolvedClassifierOptions = {
   ...CSRC_DEFAULT_OPTIONS,
 };
 
@@ -171,7 +167,7 @@ interface TraceFooter {
   k: "end";
   n: number;
   at: number;
-  /** Patched from 0 to 1 only after `.partial` has been renamed successfully. */
+  /** Set to 1 only after `.partial` has been renamed. */
   finalized: 0 | 1;
   complete: boolean;
   reason: TraceEndReason;
@@ -191,7 +187,7 @@ export interface CsrcTopologyTraceOptions {
   enabled: boolean;
   traceDir: string;
   now?: () => number;
-  /** Test/lower-bound overrides. Values can lower but never raise hard limits. */
+  /** These can lower the hard limits, never raise them. */
   maxDurationMs?: number;
   maxBytes?: number;
   maxEvents?: number;
@@ -204,7 +200,6 @@ export interface CsrcTopologyTraceRecorder {
   recordBatch(batch: MeetCsrcPacketBatch): void;
   recordDom(observation: CsrcDomObservation): void;
   recordQuery(startMs: number, endMs: number): void;
-  /** Idempotently seals `.partial` as `trace.jsonl`. */
   finish(nowMs: number, diagnostics?: unknown): void;
 }
 
@@ -216,7 +211,7 @@ export interface ParsedCsrcTopologyTrace {
   header: TraceHeader;
   events: TraceEvent[];
   footer: TraceFooter | null;
-  /** False for `.partial`, even if a footer was buffered before an I/O failure. */
+  /** False for `.partial`, even with a footer buffered. */
   finalized: boolean;
   complete: boolean;
 }
@@ -239,7 +234,7 @@ export type ReplayedCsrcTraceEvent =
       endMs: number;
     };
 
-export interface CsrcTopologyReplayQuery {
+interface CsrcTopologyReplayQuery {
   eventIndex: number;
   startMs: number;
   endMs: number;
@@ -515,8 +510,8 @@ class TopologyTraceRecorder implements CsrcTopologyTraceRecorder {
           closeSync(sealFd);
         }
       } catch {
-        // A rename failure leaves `.partial`; a seal failure leaves a final file
-        // whose footer still says finalized=0. Neither can be replayed as exact.
+        // A rename failure leaves `.partial`, and a seal failure a footer with finalized=0: neither can be replayed as
+        // exact.
       }
     }
     this.documents.clear();
@@ -743,7 +738,7 @@ export function createCsrcTopologyTrace(
     try {
       closeSync(fd);
     } catch {
-      /* retain the original setup error */
+      /* Keep the original setup error. */
     }
     throw error;
   }
@@ -1070,11 +1065,7 @@ const LEGACY_CLASSIFIER_KEYS = [
   "attributionMinShare",
 ] as const;
 
-/**
- * The one production topology trace predates the episode-warm-up correction.
- * Pin that v1 counterfactual to the first policy forever; new traces serialize
- * every policy value in the normal classifier snapshot.
- */
+/** Traces from before the warm-up rule are pinned to its first version for ever; new ones carry every value. */
 function normalizeLegacyTraceHeader(value: unknown): unknown {
   if (
     !isRecord(value) ||

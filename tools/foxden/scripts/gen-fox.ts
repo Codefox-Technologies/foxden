@@ -22,6 +22,7 @@
  * the tree modified (audit 07, 7.4).
  */
 import { inflateSync } from "node:zlib";
+import { MANIFEST_IDS, UNTIL_LAUNCH } from "../src/manifest/load.ts";
 import {
   downsampleByMode,
   strokeExposedInk,
@@ -226,7 +227,8 @@ function renderSpecies(tokens: ProductToken[]): string {
       : "null";
     const species = t.species === null ? "null" : `"${t.species}"`;
     const descriptor = t.descriptor === undefined ? "null" : `"${t.descriptor}"`;
-    return `  { id: "${t.id}", displayName: "${t.displayName}", family: "${t.family}", species: ${species}, descriptor: ${descriptor}, accent: ${accent} },`;
+    const mark = UNTIL_LAUNCH.includes(t.id) ? ` // until launch: ${t.id}` : "";
+    return `  { id: "${t.id}", displayName: "${t.displayName}", family: "${t.family}", species: ${species}, descriptor: ${descriptor}, accent: ${accent} },${mark}`;
   });
   return rows.join("\n");
 }
@@ -319,7 +321,10 @@ async function main(): Promise<void> {
 
   // Dormant rows stay out of the fox, as they stay out of the shared registry
   // (packages/brand/scripts/sync-registry.mjs filters `!p.dormant`).
-  const tokens = ((await Bun.file(TOKENS_PATH).json()) as ProductToken[]).filter((t) => !t.dormant);
+  // Private products have art only in builds that carry their manifests.
+  const tokens = ((await Bun.file(TOKENS_PATH).json()) as ProductToken[]).filter((t) =>
+    UNTIL_LAUNCH.includes(t.id) ? MANIFEST_IDS.includes(t.id) : !t.dormant,
+  );
   const rendered = renderModule(light, dark, microLight, microDark, tokens);
 
   if (check) {

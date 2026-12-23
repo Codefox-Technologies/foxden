@@ -1,19 +1,12 @@
 /**
- * Where bytes and rows meet (design §15.3). The store (`store.ts`) knows bytes; `blobs` and `blob_refs`
- * (0001, 0005) know who uses them. The order, which is the whole of rule 1 ("bytes before references"):
- *
- * 1. `storeBlob` stages the bytes (hashed, flushed, verified), then commits the `blobs` row on its own,
- *    unreferenced: a blob row with no reference is collectable, so a crash from here on leaves
- *    something the sweeper removes, never a reference without bytes. Committing the row also moves an
- *    old unreferenced blob's `unreferenced_since` to now, so the sweeper's re-check under the row lock
- *    no longer finds it past the retention period.
+ * Where bytes and rows meet: bytes before references.
+ * 1. `storeBlob` stages the bytes, then commits the `blobs` row unreferenced, so a crash leaves something
+ * the sweeper removes, never a reference without bytes. This also moves an old blob's `unreferenced_since`
+ * to now, so the sweeper no longer finds it past the retention period.
  * 2. Only then are the bytes placed in the store under their hash.
- * 3. The referrer's transaction calls `holdBlob` before it writes a reference: it locks the row and
- *    checks the bytes are there. While that transaction holds the row, the sweeper (which deletes bytes
- *    only under the same row's `FOR UPDATE`) cannot take them.
- *
- * Concurrent uploads of the same bytes each stage their own copy, share one row, and place over each
- * other: the store holds the bytes once.
+ * 3. The referrer's transaction calls `holdBlob` before it writes a reference, which locks the row against
+ * the sweeper and checks the bytes are there.
+ * Concurrent uploads of the same bytes share one row and place over each other.
  */
 import { open } from "node:fs/promises";
 import { isUtf8 } from "node:buffer";
@@ -30,7 +23,6 @@ export interface StoredBlob {
 
 export const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
-/** The bytes' type: what `file-type` recognises, else UTF-8 text, else opaque bytes. */
 async function sniff(file: string): Promise<string> {
   // Loaded on first use: the write path imports this module for `referenceFromVersion` alone.
   const { fileTypeFromFile } = await import("file-type");
@@ -55,8 +47,8 @@ export class BlobRefused extends Error {
 }
 
 /**
- * Steps 1 and 2: the bytes in the store and their row committed, unreferenced, ready for a referrer.
- * `accept` sees the sniffed type first: refused bytes are dropped before any row or placement.
+ * Steps 1 and 2. `accept` sees the sniffed type first: refused bytes are dropped before any row or
+ * placement.
  */
 export async function storeBlob(
   db: Db,
@@ -80,12 +72,9 @@ export async function storeBlob(
 }
 
 /**
- * Step 3, in the referrer's transaction before it writes the reference: the row held until commit, and
- * the bytes checked present and whole. Throws (rolling the referrer back) when they are not.
- *
- * Held `FOR NO KEY UPDATE`, not `FOR SHARE`: the reference's trigger updates this row when the blob was
- * unreferenced, and two referrers each holding a share would each wait for the other's to go. So two
- * referrers of one blob queue on it; the foreign key's own lock does not conflict with this one.
+ * Step 3. Throws, rolling the referrer back, when the bytes are not present and whole. `FOR NO KEY
+ * UPDATE`, not `FOR SHARE`: the reference's trigger may update this row, and two referrers each holding a
+ * share would each wait for the other.
  */
 export async function holdBlob(tx: Tx, store: BlobStore, blob: { hash: string; size: number }): Promise<void> {
   const rows = (await tx.execute(sql`SELECT size FROM blobs WHERE hash = ${blob.hash} FOR NO KEY UPDATE`)) as unknown as Array<{ size: string | number }>;

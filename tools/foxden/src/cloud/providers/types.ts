@@ -33,7 +33,7 @@ export interface Region {
  * Azure B, GCP e2-medium); `shared` is a whole vCPU on a host other tenants
  * also use (Hetzner CPX, DigitalOcean Basic); `dedicated` is reserved for you.
  */
-export type CpuClass = "burstable" | "shared" | "dedicated";
+type CpuClass = "burstable" | "shared" | "dedicated";
 
 export interface InstanceType {
   /** The provider's own name: `cx32`, `t3.large`, `e2-standard-4`. */
@@ -64,6 +64,11 @@ export interface AccountField {
   ambientCovers?: boolean;
   /** Optional altogether: the provider has a sensible default (a region-less project, the CLI's default). */
   optional?: boolean;
+  /** The most specific page where this credential is made (from the provider's own docs), opened or printed at
+   * the prompt. Where the page needs an id foxden cannot know, the closest page, and `getHint` the click left. */
+  getUrl?: string;
+  /** What is left to do on `getUrl`: "open foxden, Security, API tokens". */
+  getHint?: string;
   /** What a valid value looks like; a typo is refused before Terraform spends a minute finding out. */
   shape?: RegExp;
   shapeHint?: string;

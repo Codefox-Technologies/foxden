@@ -17,7 +17,7 @@ const USAGE = [
   '  foxden completion zsh  > "${fpath[1]}/_foxden"       then restart the shell',
   "  foxden completion fish > ~/.config/fish/completions/foxden.fish",
   "",
-  "Tab then completes commands, their verbs and flags, product ids, saved box",
+  "Tab then completes commands, their verbs and flags, app ids, saved server",
   "names (--box, connect use, connect forget) and file paths where a flag",
   "takes one.",
 ].join("\n");

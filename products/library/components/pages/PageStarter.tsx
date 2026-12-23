@@ -1,47 +1,44 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/packages/brand/react/controls";
 import { Input } from "@/packages/brand/react/inputs";
 import { Icon } from "@/packages/brand/react/icons";
 import { toast } from "@/packages/brand/react/toast-store";
-import { templateTextAction } from "@/components/templates/actions";
+import { pageStarterAction, templateTextAction } from "@/components/templates/actions";
 import type { DraftResult } from "@/lib/ask/draft";
 import { readAskStream } from "@/lib/ask/wire";
 import { outlinesBeside } from "./starter-outlines";
 import styles from "./PageStarter.module.css";
 
-export interface StarterTemplate {
-  id: string;
-  title: string;
-  /** Where it comes from, when not this page's own space. */
-  from: string | null;
-}
-
 const UNWRITTEN: Extract<DraftResult, { type: "refused" }> = { type: "refused", reason: "unavailable", message: "The draft could not be written just now. Try again in a minute." };
 
-/**
- * An empty page's ways to begin (owner: writing a document should be as easy as possible): say what the
- * page is for and have an AI draft it, where Ask is offered; start from one of the templates the space offers; or
- * take a plain outline. Each writes into the page as the person's own edit, to be changed like anything they typed,
- * and a first keystroke puts all of it away. Drawn by the editor under the page's first line (PageEditor's `starter`).
- */
-export function PageStarter({ pageId, templates, ai, apply }: { pageId: string; templates: StarterTemplate[]; ai: boolean; apply: (markdown: string) => void }) {
+/** Each choice writes into the page as the person's own edit, and a first keystroke puts all of it away. */
+export function PageStarter({ pageId, apply }: { pageId: string; apply: (markdown: string) => void }) {
+  const [choices, setChoices] = useState<Awaited<ReturnType<typeof pageStarterAction>>>(null);
+  const { templates, ai } = choices ?? { templates: [], ai: false };
   const [brief, setBrief] = useState("");
   const [busy, setBusy] = useState<"draft" | string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
+
+  useEffect(() => {
+    let current = true;
+    void pageStarterAction(pageId).then(
+      (result) => { if (current) setChoices(result); },
+      () => { if (current) setSaid("Could not load templates. You can still start with an outline."); },
+    );
+    return () => { current = false; };
+  }, [pageId]);
 
   const draft = async () => {
     if (!brief.trim() || busy) return;
     setBusy("draft");
     setSaid(null);
     try {
-      // Lines of JSON (lib/ask/wire.ts): a waiting line every 20 s while the model writes, then the draft or why not.
       const res = await fetch(`/api/pages/${pageId}/draft`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ brief }) });
       const answer = res.ok && res.body ? await readAskStream<DraftResult>(res.body, () => {}, UNWRITTEN) : (UNWRITTEN as DraftResult);
       if (answer.type === "draft") {
         apply(answer.markdown);
-        // What was written is in the page, under a note that says the same. A toast, since the page is no longer empty and this starter is put away.
         if (answer.cutOff) toast("The draft reached its length limit and stops short. What was written is in the page: finish it yourself, or start again with a narrower brief.", { tone: "info", duration: 15_000 });
       } else setSaid(answer.message);
     } catch {

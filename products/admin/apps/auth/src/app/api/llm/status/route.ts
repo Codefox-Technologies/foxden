@@ -7,23 +7,17 @@ import { loadStoredProviderKeys, type StoredProviderKeys } from "@/modules/llm/k
 import { evaluateLimits, resolveAppLimits } from "@/modules/llm/limits";
 import { audioModelProvider, resolveAudioRouting, type AudioTier } from "@/modules/llm/audio-routing";
 import { resolveRouting } from "@/modules/llm/policy";
-import { providerForModel, transcriptionModels } from "@/modules/llm/pricing";
-import { isChatProvider, providerSpec } from "@/modules/llm/providers";
+import { imageSizesFor, providerForModel, transcriptionModels } from "@/modules/llm/pricing";
+import { isChatProvider, isImageProvider, providerSpec } from "@/modules/llm/providers";
 import { usageEnforcementSnapshot } from "@/modules/llm/queries";
+import { offersImages } from "@/modules/llm/readiness";
 import { authenticateGatewayRequest } from "../gateway-auth";
 
 /**
- * `POST /api/llm/status` — what `/complete` and `/transcribe` would do for the
- * calling app right now, without a provider call or a usage row. Cape's
- * Admin → AI reads it to say plainly why AI would not run before anything is
- * sent: the app switched off here, a ceiling reached, no key here for the
- * vendor of the model a tier routes to, or no Groq key for transcription — and
- * which model each of its tiers routes to, since `/complete` takes a tier and
- * never a model. `transcribe` and `speak` (additive) say the same
- * of the two audio tiers, which since then name no model either.
- *
- * Signed like every gateway route (the body is `{ v }`), so an unauthenticated
- * caller learns nothing about this deployment's keys, limits or routing.
+ * What `/complete` and `/transcribe` would do for the calling app right now, without a provider call or a
+ * usage row. The `image` tier is configured only as `/image` would serve it: an app offered pictures, its
+ * pictures switch on, the vendor's key held.
+ * Signed, so an unauthenticated caller learns nothing about this deployment's keys, limits or routing.
  */
 export const dynamic = "force-dynamic";
 
@@ -31,13 +25,17 @@ const STATUS_PATH = "/api/llm/status";
 const PROVIDER_HEADERS = ["x-api-key", "authorization", "anthropic-version"] as const;
 const TIERS: readonly ModelTier[] = ["fast", "best", "realtime"];
 
-/** Whether this deployment holds the key for the vendor that serves a chat model. */
 function chatConfigured(model: string, stored: StoredProviderKeys): boolean {
   const spec = providerSpec(providerForModel(model) ?? "");
   return spec !== null && isChatProvider(spec) && providerCredentials(spec.id, stored) !== null;
 }
 
-/** An audio tier's route for this app, and whether this deployment holds its vendor's key (an OpenAI-dialect one). */
+async function imageRoute(app: Parameters<typeof resolveAudioRouting>[1], stored: StoredProviderKeys) {
+  const { model } = await resolveAudioRouting(db, app, "image");
+  const spec = providerSpec(audioModelProvider("image", model) ?? "");
+  return { tier: "image" as const, model, configured: spec !== null && isImageProvider(spec) && providerCredentials(spec.id, stored) !== null };
+}
+
 async function audioRoute(app: Parameters<typeof resolveAudioRouting>[1], tier: AudioTier, stored: StoredProviderKeys) {
   const { model } = await resolveAudioRouting(db, app, tier);
   const spec = providerSpec(audioModelProvider(tier, model) ?? "");
@@ -53,14 +51,17 @@ export async function POST(request: Request) {
   }
 
   const stored = await loadStoredProviderKeys(db);
-  const [limits, usage, routes, transcribe, speak] = await Promise.all([
+  const [limits, usage, routes, image, transcribe, speak] = await Promise.all([
     resolveAppLimits(db, app),
     usageEnforcementSnapshot(db, app),
     Promise.all(TIERS.map(async (tier) => ({ tier, model: (await resolveRouting(db, app, tier)).model }))),
+    imageRoute(app, stored),
     audioRoute(app, "transcribe", stored),
     audioRoute(app, "speak", stored),
   ]);
   const decision = evaluateLimits(limits, usage);
+  // Refused while not offered or switched off, whatever the key.
+  const imageServed = offersImages(app) && limits.imagesEnabled;
 
   const status: AdminGatewayStatus = {
     v: AI_STATUS_CONTRACT_VERSION,
@@ -73,14 +74,17 @@ export async function POST(request: Request) {
       monthlySpendUsd: usage.monthlySpendMicroUsd / 1_000_000,
       configured: limits.configured,
     },
-    tiers: routes.map(({ tier, model }) => ({ tier, model, configured: chatConfigured(model, stored) })),
+    tiers: [
+      ...routes.map(({ tier, model }) => ({ tier, model, configured: chatConfigured(model, stored) })),
+      { ...image, configured: image.configured && imageServed },
+    ],
     transcription: transcriptionModels().map(({ model, provider }) => ({
       model,
       configured: providerSpec(provider)?.kind === "openai" && providerCredentials(provider, stored) !== null,
     })),
-    // Additive (no version bump): what this app's audio tiers route to now.
     transcribe,
     speak,
+    imageSizes: imageSizesFor(image.model),
   };
   return NextResponse.json(status, { headers: { "cache-control": "no-store" } });
 }

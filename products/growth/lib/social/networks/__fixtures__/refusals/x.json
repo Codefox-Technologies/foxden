@@ -1,0 +1,50 @@
+{
+  "source": "docs https://docs.x.com/x-api/fundamentals/response-codes-and-errors, https://docs.x.com/x-api/posts/create-post.md read 2026-12-21 (X is reached only through a posting service: the problem's type and words as the service passes them on, a shape unconfirmed until a live key)",
+  "cases": [
+    {
+      "network": "x",
+      "detail": "Zernio says: Monthly usage cap exceeded (https://api.x.com/2/problems/usage-capped)",
+      "reason": "x.usage_cap"
+    },
+    {
+      "network": "x",
+      "detail": "Zernio says: Account credit balance is depleted (https://api.x.com/2/problems/credits-depleted)",
+      "reason": "x.credits"
+    },
+    {
+      "network": "x",
+      "detail": "Zernio says: https://api.x.com/2/problems/spend-cap-reached",
+      "reason": "x.credits"
+    },
+    {
+      "network": "x",
+      "detail": "Zernio says: https://api.x.com/2/problems/user-suspended",
+      "reason": "x.suspended"
+    },
+    {
+      "network": "x",
+      "detail": "Zernio says: https://api.x.com/2/problems/user-deactivated",
+      "reason": "x.suspended"
+    },
+    {
+      "network": "x",
+      "detail": "Zernio says: OAuth 2.0 user token is missing one or more required scopes (https://api.x.com/2/problems/missing-scopes)",
+      "reason": "x.scopes"
+    },
+    {
+      "network": "x",
+      "detail": "Zernio says: App not enrolled or lacks required access (https://api.x.com/2/problems/client-forbidden)",
+      "reason": "x.client_forbidden"
+    },
+    {
+      "network": "x",
+      "detail": "Zernio says: This user is not allowed to post a video longer than 20 minutes",
+      "reason": "x.video_too_long"
+    },
+    {
+      "network": "x",
+      "detail": "Zernio says: You are not allowed to create a Tweet with duplicate content.",
+      "reason": null
+    }
+  ]
+}

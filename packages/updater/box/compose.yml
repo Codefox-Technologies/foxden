@@ -1,0 +1,46 @@
+# The box's one updater (packages/updater), serving every suite product installed on this box.
+#
+# Run from /opt/foxden-updater, where `foxden` keeps this file, its .env (UPDATER_BOX_IMAGE), apps.compose.yml and
+# apps/ (one row per product). COMPOSE_FILE in .env names this file and apps.compose.yml. Never edited by hand:
+# `foxden init` and `foxden update` rewrite apps.compose.yml and apps/<appId>.env from the product's manifest each time
+# they touch a product, and recreate this container only while no product's update is running.
+#
+# Its own compose project on purpose: no product's `docker compose up -d` can name this container, so an update can
+# never recreate the updater running it (update.sh refuses an app row whose project is this one, too).
+name: foxden-updater
+
+services:
+  updater:
+    image: ${UPDATER_BOX_IMAGE:?written by foxden}
+    # A fixed name: `foxden` reaches the routes with `docker exec foxden-updater wget ...`, the way it reaches the
+    # box Postgres by its fixed name. No ports: the routes are reachable only from the networks below and from
+    # inside this container.
+    container_name: foxden-updater
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    environment:
+      # Box mode: one row per product in UPDATER_APPS_DIR, each run in its own environment (app-run.sh), each with
+      # its own journal and snapshots under UPDATER_STATE_DIR/apps/<appId>, one rollout at a time across the box.
+      UPDATER_BOX: "1"
+      UPDATER_APPS_DIR: /etc/foxden-updater/apps
+      UPDATER_STATE_DIR: /var/lib/updater
+    volumes:
+      # Root-equivalent access to the host's Docker daemon, what lets it pull and recreate every product's services.
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./apps:/etc/foxden-updater/apps:ro
+      - state:/var/lib/updater
+      # Each product's install directory is mounted at its own host path by apps.compose.yml, so compose resolves
+      # every relative bind mount, env_file and COMPOSE_FILE entry to the same path the daemon sees.
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9010/cgi-bin/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  state:
+    name: foxden-updater-state

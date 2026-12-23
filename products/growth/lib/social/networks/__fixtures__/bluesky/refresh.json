@@ -1,0 +1,37 @@
+{
+  "source": "docs https://docs.bsky.app/docs/api/com-atproto-server-create-session and the atproto lexicons (com.atproto.identity.resolveHandle, com.atproto.server.refreshSession, app.bsky.actor.getProfile), read 2026-12-02",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://morel.us-east.host.bsky.network/xrpc/com.atproto.server.refreshSession",
+        "headerIncludes": {
+          "authorization": "refresh-0123456789abcdef"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "did": "did:plc:abcdefghijklmnopqrstuvwx",
+          "handle": "larkmoor-supply.example",
+          "accessJwt": "access2-0123456789abcdef",
+          "refreshJwt": "refresh2-0123456789abcdef"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did:plc:abcdefghijklmnopqrstuvwx"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "did": "did:plc:abcdefghijklmnopqrstuvwx",
+          "handle": "larkmoor-supply.example",
+          "displayName": "Larkmoor Supply Co."
+        }
+      }
+    }
+  ]
+}

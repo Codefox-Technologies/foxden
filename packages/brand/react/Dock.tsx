@@ -1,13 +1,18 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { placeName, placeOf } from "../../shared/src/apps/places";
 import type { SuiteLink } from "../../shared/src/apps/registry";
 import { useSuiteLinks } from "./AppSwitcher";
 import { SUITE_HEADS } from "./suite-heads.data";
 import { recordOpen, useRankedApps } from "./suite-recents";
 
-/** The seven den species, in the order the products are used. The machine pair (Pulse, Admin) draw no fox. */
-const FOXES = ["recall", "fennec", "corsac", "pampas", "communications", "cape", "library"] as const;
+/** The apps with a fox, in the order they are used. The machine pair (Pulse, Admin) draw none. */
+const FOXES: readonly string[] = [
+  "recall", "fennec", "corsac", "pampas", "communications", "cape", "library",
+  "growth",
+  "sechura",
+];
 
 /** How far a pointer's pull reaches, in px, and how large the nearest icon grows (1 = rest). */
 const REACH = 110;
@@ -17,7 +22,7 @@ const RESPONSE = 0.22;
 const DAMPING = 1;
 
 /**
- * The suite's dock: the seven foxes as a row of icons that swell toward the
+ * The suite's dock: the apps' foxes as a row of icons that swell toward the
  * pointer like macOS's, each a link to its product. Navigation only: a tile is
  * never a grant, and a product this box does not run is absent, not dead.
  *
@@ -39,7 +44,7 @@ export function Dock({ app, links: given }: {
   const rows = useRankedApps(
     FOXES.flatMap((id) => {
       const link = links.find((l) => l.id === id);
-      return link ? [link] : [];
+      return link ? [{ ...link, name: placeName(id, link.name), tagline: placeOf(id)?.line ?? link.tagline }] : [];
     }),
   );
   const items = () => Array.from(list.current?.querySelectorAll<HTMLElement>(".fx-dock-item") ?? []);

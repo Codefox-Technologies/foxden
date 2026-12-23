@@ -14,11 +14,9 @@ import { ActionButton, Nominate } from "./CorsacSignForms";
 import { VerifyAddress } from "./VerifyAddress";
 
 /**
- * A "sign a document in Corsac" step as its visitor takes it (lib/integrations/corsac/visitor.ts): the
- * document and where it stands, read afresh. The signatory asks for their document (each person), checks
- * it is them with a code, then opens it in Corsac; everyone else is told whom it waits on, and may name
- * someone else to sign where the owner allows it. The link to sign is never on this page: the button asks
- * for it, and only the signatory's verified visit is sent there.
+ * The link to sign is never on this page: the button asks for it, and only the signatory's verified visit
+ * is sent there. Everyone else is told whom it waits on, and may name another signatory where the owner
+ * allows it.
  */
 export async function CorsacSign({ token, then, step, who, mail, contact }: { token: string; then: string | null; step: StepView; who: Taker; mail: boolean; contact: string | null }) {
   const view = await signingView(getDb(), who, step);

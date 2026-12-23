@@ -13,8 +13,7 @@ import { PageHeader } from "@brand/react/feedback";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Prospect (Lusha)" };
 
-/** Find net-new leads by ICP profile from Lusha. Gated on Lusha being configured
- * — same fail-closed gate as the one-click enrich button. */
+/** Fail-closed: only where Lusha is configured. */
 export default async function ProspectPage() {
   const user = await requireUser();
   if (!features.lusha()) notFound();

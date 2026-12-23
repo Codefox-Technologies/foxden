@@ -1,8 +1,4 @@
-/**
- * Posts Library's waiting suite events to Foxden Admin (`/api/events`, signed with Library's feed secret), from the
- * delivery lane (lib/outbox/handlers/suite-events.ts), and prunes what was posted a day ago. Inert without Admin, and
- * it never throws: Admin being down leaves the rows waiting, and they go on the next run.
- */
+/** Never throws: with Admin down the rows wait for the next run. */
 import { createSuiteEventProducer, type SuiteEventOutboxStore } from "@codefox/shared/contracts/suite-events-client.ts";
 import { and, asc, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import type { DbOrTx } from "@/lib/db/client";
@@ -10,10 +6,10 @@ import { suiteEventOutbox } from "@/lib/db/schema";
 import { suiteEventsConfig } from "./config";
 
 /** A posted row is kept this long, then removed. */
-export const POSTED_RETENTION_MS = 24 * 60 * 60 * 1000;
+const POSTED_RETENTION_MS = 24 * 60 * 60 * 1000;
 
 /** The outbox as the three queries the shared producer takes. */
-export function suiteEventStore(dbx: DbOrTx): SuiteEventOutboxStore {
+function suiteEventStore(dbx: DbOrTx): SuiteEventOutboxStore {
   return {
     async readPending(limit) {
       return dbx

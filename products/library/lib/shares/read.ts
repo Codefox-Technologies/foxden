@@ -1,8 +1,4 @@
-/**
- * What people read about shares (design §8.4): a page's shares as its editors see them in the share
- * dialog (who, which version, until when, who opened it), and the pages shared with a colleague, under
- * "Shared with me". A share is read only through a page the reader edits, or as the colleague it names.
- */
+/** A share is read only through a page the reader edits, or as the colleague it names. */
 import { and, desc, eq, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { email as mailConfig, shareSettings } from "@/lib/config/env";
 import type { DbOrTx } from "@/lib/db/client";
@@ -17,9 +13,7 @@ import { cannotShare, outsideSharingAllowed } from "./write";
 export interface ShareListItem {
   id: string;
   kind: ShareRow["kind"];
-  /** Who it reaches: a colleague's name, an address, or the link's own label. */
   who: string;
-  /** A colleague's address, for their face. */
   detail: string | null;
   version: number | null;
   followsLatest: boolean;
@@ -35,24 +29,21 @@ export interface ShareListItem {
 
 export interface ShareDialogView {
   title: string;
-  /** Every version for the choice of what to share: the named ones first (§6.4), each group newest first. */
+  /** Every version for the choice of what to share: the named ones first, each group newest first. */
   versions: Array<{ number: number; name: string | null; createdAt: Date }>;
   /** The version the choice starts on: the latest named one, else the latest. */
   preselect: number | null;
-  /** The page's newest version. */
   latest: number | null;
   shares: ShareListItem[];
-  /** The shares stopped by hand or ended at their expiry, newest first, with who opened them: what the stop's confirm promises stays on record (readiness L32). */
+  /** The shares stopped by hand or ended at their expiry, newest first, with who opened them: what the stop's confirm promises stays on record. */
   stopped: ShareListItem[];
   /** Whether an address or a link may be made here, and why not. */
   outside: { allowed: true } | { allowed: false; why: string };
-  /** Whether a code can be sent (email is set up). */
   mail: boolean;
   /** A new link's expiry unless the sharer changes it, in days; null for none. */
   defaultExpiryDays: number | null;
 }
 
-/** The share dialog's view of a page the viewer may share, or a refusal. */
 export async function shareDialog(db: DbOrTx, viewer: Viewer, pageId: string): Promise<ShareDialogView | { error: string }> {
   const page = await getPage(db, viewer, pageId);
   const denied = cannotShare(page);
@@ -106,7 +97,6 @@ export async function shareDialog(db: DbOrTx, viewer: Viewer, pageId: string): P
   };
 }
 
-/** How many stopped shares the dialog lists, newest first. */
 const STOPPED_SHOWN = 20;
 
 export interface SharedWithMe {
@@ -120,7 +110,6 @@ export interface SharedWithMe {
   sharedAt: Date;
 }
 
-/** The pages shared with this colleague, live shares only, newest first. */
 export async function sharedWithMe(db: DbOrTx, viewer: Viewer): Promise<SharedWithMe[]> {
   const rows = await db
     .select({ id: shares.id, kind: shares.kind, title: pages.title, pageKind: pages.kind, by: users.name, byEmail: users.email, version: versions.number, sharedAt: shares.createdAt })

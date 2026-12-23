@@ -9,14 +9,10 @@ import {
   type SuggestionStatus,
 } from "./glossary-learn";
 
-/**
- * The stored half of glossary learning (lib/schema.pg.sql: org_glossary_sightings,
- * org_glossary_suggestions, glossary_scans). With no DATABASE_URL, process
- * Maps stand in, like lib/glossary-store.ts.
- */
+/** Without DATABASE_URL, process Maps stand in. */
 
 export interface TermStats {
-  /** Distinct meetings the term (or a form of it) was said in. */
+  /** Distinct meetings. */
   meetings: number;
   hits: number;
   lastSeenAt: string | null;
@@ -46,7 +42,7 @@ const now = () => new Date().toISOString();
 const key = (s: string) => s.toLowerCase();
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 
-/** Replace one meeting's sightings for these term keys (a re-scan rewrites, never adds). */
+/** A second scan rewrites, never adds. */
 export async function recordSightings(
   orgId: string,
   meetingId: string,
@@ -68,19 +64,20 @@ export async function recordSightings(
     return;
   }
   if (!rows.length) return;
+  // The same statement checks that the meeting is not private, so one that became private a moment ago gets no
+  // sighting from a running scan. A meeting with no row is not private.
   await db`
-    insert into org_glossary_sightings ${db(
-      rows.map((r) => ({ org_id: orgId, term_key: r.termKey, meeting_id: meetingId, hits: r.hits, seen_at: seenAt })),
-    )}
+    insert into org_glossary_sightings (org_id, term_key, meeting_id, hits, seen_at)
+    select ${orgId}, u.k, ${meetingId}, u.h, ${seenAt}
+      from unnest(${rows.map((r) => r.termKey)}::text[], ${rows.map((r) => r.hits)}::int[]) as u(k, h)
+     where not exists (select 1 from meetings m where m.id = ${meetingId} and m.visibility = 'private')
     on conflict (org_id, term_key, meeting_id)
     do update set hits = excluded.hits, seen_at = excluded.seen_at`;
 }
 
 /**
- * Stats per name, keyed by the name a caller asked for. Each item names every
- * form it goes by (`names[0]` its key): an entry's sightings are the sum of
- * its term's and its forms', so two spellings merged into one entry keep the
- * history both had.
+ * Keyed by `names[0]`. An entry's count is the sum of its term's and its forms', so two merged spellings keep
+ * both histories.
  */
 export async function statsFor(
   orgId: string,
@@ -88,7 +85,6 @@ export async function statsFor(
 ): Promise<Map<string, TermStats>> {
   const nameKeys: string[] = [];
   const ownerKeys: string[] = [];
-  // One (name, owner) pair once: a variants suggestion shares its entry's key.
   const pairs = new Set<string>();
   for (const it of items) {
     for (const n of new Set([it.term, ...it.soundsLike].map(key))) {
@@ -126,39 +122,12 @@ export async function statsFor(
       join unnest(${nameKeys}::text[], ${ownerKeys}::text[]) as m(name_key, owner)
         on m.name_key = s.term_key
      where s.org_id = ${orgId}
+       and not exists (select 1 from meetings pm where pm.id = s.meeting_id and pm.visibility = 'private')
      group by m.owner`;
   for (const r of rows) out.set(r.owner, { meetings: r.meetings, hits: r.hits, lastSeenAt: r.last_seen });
   return out;
 }
 
-/** The meetings one term (any of its forms) was said in, newest first. */
-export async function sightingsFor(
-  orgId: string,
-  names: string[],
-  limit = 50,
-): Promise<Sighting[]> {
-  const keys = [...new Set(names.map(key))];
-  const db = getDb();
-  let rows: Sighting[];
-  if (!db) {
-    rows = [...mem.sightings.values()]
-      .filter((s) => s.orgId === orgId && keys.includes(s.termKey))
-      .map(({ meetingId, hits, seenAt }) => ({ meetingId, hits, seenAt }));
-  } else {
-    rows = (
-      await db<{ meeting_id: string; hits: number; seen_at: string }[]>`
-        select meeting_id, hits, seen_at from org_glossary_sightings
-         where org_id = ${orgId} and term_key = any(${keys}::text[])`
-    ).map((r) => ({ meetingId: r.meeting_id, hits: r.hits, seenAt: r.seen_at }));
-  }
-  // One meeting can hold sightings under two keys (before a merge): one line each.
-  const byMeeting = new Map<string, Sighting>();
-  for (const r of rows) {
-    const had = byMeeting.get(r.meetingId);
-    byMeeting.set(r.meetingId, had ? { ...had, hits: had.hits + r.hits } : r);
-  }
-  return [...byMeeting.values()].sort((a, b) => b.seenAt.localeCompare(a.seenAt)).slice(0, limit);
-}
 
 interface SuggestionRow {
   id: string;
@@ -188,7 +157,7 @@ function fromRow(r: SuggestionRow): GlossarySuggestion {
 
 const strip = ({ orgId: _o, ...s }: GlossarySuggestion & { orgId: string }): GlossarySuggestion => s;
 
-/** Every suggestion the org has (decided ones too), newest first. */
+/** Decided ones too, newest first. */
 export async function listSuggestions(orgId: string): Promise<GlossarySuggestion[]> {
   const db = getDb();
   if (!db) {
@@ -217,9 +186,8 @@ export async function getSuggestion(orgId: string, id: string): Promise<Glossary
 }
 
 /**
- * Apply a scan's queue changes. Returns the term keys the changes touched,
- * each with the hits the meeting had for it, so the caller records them as
- * sightings. A create that races another scan to the same term becomes a no-op.
+ * Returns the term keys it touched, with the meeting's hits for each. A create that races another scan does
+ * nothing.
  */
 export async function applyChanges(orgId: string, changes: SuggestionChange[]): Promise<Map<string, number>> {
   const touched = new Map<string, number>();
@@ -265,9 +233,8 @@ export async function applyChanges(orgId: string, changes: SuggestionChange[]): 
 }
 
 /**
- * Record a decision. A `variants` suggestion accepted is deleted rather than
- * kept, so a later meeting can still propose more forms for that entry; every
- * other decision stays, so the same term is never proposed twice.
+ * An accepted `variants` suggestion is deleted, so a later meeting can propose more forms; every other
+ * decision stays, so the same term is never proposed twice.
  */
 export async function decideSuggestion(
   orgId: string,
@@ -296,32 +263,30 @@ export async function decideSuggestion(
      where org_id = ${orgId} and id = ${s.id}`;
 }
 
-/**
- * Claim a meeting for scanning. True when this call queued it; false when it
- * is already queued, running or done (once per meeting). `force` re-queues a
- * finished or failed one.
- */
-export async function claimScan(meetingId: string, orgId: string, force = false): Promise<boolean> {
+/** False when it is already queued, running or done. */
+export async function claimScan(meetingId: string, orgId: string): Promise<boolean> {
   const db = getDb();
   if (!db) {
-    const had = mem.scans.get(meetingId);
-    if (had && !(force && (had.state === "done" || had.state === "failed"))) return false;
+    if (mem.scans.has(meetingId)) return false;
     mem.scans.set(meetingId, { orgId, state: "queued", ai: false, proposed: 0, error: null, updatedAt: now() });
     return true;
   }
-  const rows = force
-    ? await db`
-        insert into glossary_scans (meeting_id, org_id, state, updated_at)
-        values (${meetingId}, ${orgId}, 'queued', ${now()})
-        on conflict (meeting_id) do update set state = 'queued', error = null, updated_at = excluded.updated_at
-         where glossary_scans.state in ('done', 'failed')
-        returning meeting_id`
-    : await db`
-        insert into glossary_scans (meeting_id, org_id, state, updated_at)
-        values (${meetingId}, ${orgId}, 'queued', ${now()})
-        on conflict (meeting_id) do nothing
-        returning meeting_id`;
+  const rows = await db`
+    insert into glossary_scans (meeting_id, org_id, state, updated_at)
+    values (${meetingId}, ${orgId}, 'queued', ${now()})
+    on conflict (meeting_id) do nothing
+    returning meeting_id`;
   return rows.length > 0;
+}
+
+/** For a meeting that became private before its scan ran. */
+export async function dropScan(meetingId: string): Promise<void> {
+  const db = getDb();
+  if (!db) {
+    mem.scans.delete(meetingId);
+    return;
+  }
+  await db`delete from glossary_scans where meeting_id = ${meetingId}`;
 }
 
 export async function setScanState(
@@ -343,7 +308,6 @@ export async function setScanState(
      where meeting_id = ${meetingId}`;
 }
 
-/** Meetings a previous process left queued or running. */
 export async function pendingScanIds(): Promise<string[]> {
   const db = getDb();
   if (!db) return [...mem.scans].filter(([, s]) => s.state === "queued" || s.state === "running").map(([id]) => id);
@@ -352,17 +316,7 @@ export async function pendingScanIds(): Promise<string[]> {
   return rows.map((r) => r.meeting_id);
 }
 
-/** Which of these meetings were already scanned (any state). */
-export async function scannedAmong(meetingIds: string[]): Promise<Set<string>> {
-  if (!meetingIds.length) return new Set();
-  const db = getDb();
-  if (!db) return new Set(meetingIds.filter((id) => mem.scans.has(id)));
-  const rows = await db<{ meeting_id: string }[]>`
-    select meeting_id from glossary_scans where meeting_id = any(${meetingIds}::text[])`;
-  return new Set(rows.map((r) => r.meeting_id));
-}
-
-/** How many meetings are waiting for (or in) a scan, for the page's "Learning…" line. */
+/** Waiting for a scan, or in one. */
 export async function scansInFlight(orgId: string): Promise<number> {
   const db = getDb();
   if (!db) return [...mem.scans.values()].filter((s) => s.orgId === orgId && (s.state === "queued" || s.state === "running")).length;
@@ -371,9 +325,3 @@ export async function scansInFlight(orgId: string): Promise<number> {
   return row?.n ?? 0;
 }
 
-/** Test seam: the in-memory store, emptied. */
-export function __resetGlossaryLearnMem(): void {
-  mem.sightings.clear();
-  mem.suggestions.clear();
-  mem.scans.clear();
-}

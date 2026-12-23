@@ -1,0 +1,8 @@
+# This service installs from its own lockfile, and pnpm reads its settings from
+# the pnpm-workspace.yaml beside it only: products/arctic's does not reach here
+# (pnpm 11 then fails the install on esbuild's build script, which has no ruling).
+# esbuild (under tsx and vitest) gets its prebuilt binary as an optional package,
+# so it need not run. playwright has no install script: the image's browser is a
+# system package (Dockerfile), never a download.
+allowBuilds:
+  esbuild: false

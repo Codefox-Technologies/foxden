@@ -13,11 +13,7 @@ import type { DirectoryProvider } from "@codefox/shared/directory/types.ts";
 import { appId } from "./enums";
 import { identities, orgs } from "./identity";
 
-/**
- * An organization's Microsoft 365 / Google Workspace directory, and the rules
- * that turn its groups into product access. Migration 0024 carries the why of
- * each column; `src/modules/directory/service.ts` is the only writer.
- */
+/** `src/modules/directory/service.ts` is the only writer. */
 
 export const directoryConnections = pgTable(
   "directory_connections",
@@ -35,7 +31,7 @@ export const directoryConnections = pgTable(
     connectedBy: text("connected_by").references(() => identities.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
-    /** The last sync's report (`DirectorySyncReport`), or NULL before the first. */
+    /** NULL before the first. */
     lastSync: jsonb("last_sync").$type<Record<string, unknown>>(),
     disconnectedAt: timestamp("disconnected_at", { withTimezone: true }),
   },
@@ -61,7 +57,7 @@ export const directoryRules = pgTable(
     groupExternalId: text("group_external_id").notNull(),
     groupName: text("group_name").notNull(),
     app: appId("app").notNull(),
-    /** The app's own word — never mapped across apps. */
+    /** The app's own word, never mapped across apps. */
     role: text("role").notNull(),
     position: integer("position").notNull(),
     createdBy: text("created_by").references(() => identities.id, { onDelete: "set null" }),

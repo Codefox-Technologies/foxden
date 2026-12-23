@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import { formatDate } from "@codefox/shared/format";
 import { email as mailConfig } from "@/lib/config/env";
 import { getDb } from "@/lib/db/client";
+import { closingDayWords, closingZone } from "@/lib/rooms/closing";
 import { publishBlocked } from "@/lib/rooms/ready";
 import { openJoinsOf } from "@/lib/rooms/open-link-limit";
 import { accessOf, deletionSummary } from "@/lib/rooms/rooms";
@@ -16,12 +16,7 @@ import { preparedData } from "./prepared";
 import { loadRoom } from "./room";
 import { shareData } from "./share";
 
-/**
- * A room's screens under its one bar: the room itself, built where it is seen
- * (page.tsx), and its full activity report. The bar carries the room's name and state, Preview, and the one filled
- * action: Publish while it is a draft (an agent's held room is published by its own dialog), then who can open it
- * with Copy link or Add people. Someone who may only see the room gets the bar's name and state alone.
- */
+/** Someone who may only see the room gets its name and state alone. */
 export default async function RoomLayout({ params, children }: { params: Promise<{ id: string }>; children: ReactNode }) {
   const { id } = await params;
   const { room, viewer, manage, user } = await loadRoom(id);
@@ -52,7 +47,7 @@ export default async function RoomLayout({ params, children }: { params: Promise
           waiting={waiting}
           publish={publish}
           deletion={manage ? await deletionSummary(db, viewer, room.id) : null}
-          closes={room.expiresAt ? formatDate(room.expiresAt) : null}
+          closes={room.expiresAt ? closingDayWords(room.expiresAt, await closingZone(db, room.organisationId)) : null}
         />
         {prepared && (
           <div className={e.notice}>

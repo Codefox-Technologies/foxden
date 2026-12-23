@@ -1,15 +1,12 @@
 "use client";
 
 /**
- * The page view's two hooks over `CollabProvider`: one provider per open page, and its state for the
- * Saving / Saved / Offline / Updating line (`COLLAB_WORDS`), with the page's clashes, comment threads and
- * open proposals as the collab service last sent them. On `reset` the page reloads with a fresh
- * token and doc, telling the person `LOST_EDITS_WORDS` first when `lostEdits` is set.
+ * On `reset` the page reloads with a fresh token and doc, telling the person `LOST_EDITS_WORDS` first when
+ * `lostEdits` is set.
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CollabProvider, type CollabProviderOptions, type CollabSnapshot } from "./client";
 
-/** A provider for `options.pageId`, made after mount and destroyed with the component. */
 export function useCollabProvider(options: CollabProviderOptions): CollabProvider | null {
   const [provider, setProvider] = useState<CollabProvider | null>(null);
   const latest = useRef(options);

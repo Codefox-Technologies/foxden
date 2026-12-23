@@ -1,9 +1,8 @@
 import type { CrmWriteLayer } from "../server";
 import { jsonContent } from "../tool-kit";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolServer as McpServer } from "../registry";
 import { z } from "zod/v3";
 
-/** Activity and task writes. */
 export function registerActivityAndTaskWrites(server: McpServer, write: CrmWriteLayer, hidden: ReadonlySet<string>): void {
   server.registerTool(
     "add_note",
@@ -171,9 +170,6 @@ export function registerActivityAndTaskWrites(server: McpServer, write: CrmWrite
     async (args) => jsonContent(await write.setDealPaperSubject(args)),
   );
 
-  server.registerTool("dismiss_task",{title:"Dismiss a follow-up",annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false},description:"Remove an open follow-up from the working lists. Reversible with restore_task; its history and original deadline are kept.",inputSchema:{taskId:z.string().describe("Task id (tsk_…), from list_tasks")}},async(args)=>jsonContent(await write.dismissTask(args)));
-  server.registerTool("restore_task",{title:"Restore a dismissed follow-up",annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false},description:"Restore a follow-up dismissed with dismiss_task, keeping its original due date.",inputSchema:{taskId:z.string().describe("Task id (tsk_…), from list_tasks")}},async(args)=>jsonContent(await write.restoreTask(args)));
-
   server.registerTool(
     "complete_task",
     {
@@ -193,16 +189,23 @@ export function registerActivityAndTaskWrites(server: McpServer, write: CrmWrite
   );
 
   server.registerTool(
-    "reopen_task",
+    "set_task_status",
     {
-      title: "Reopen task",
+      title: "Reopen or dismiss a task",
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description:
-        "Put a completed task back on the open list, as unticking it does. ok is false when the task " +
-        "was not completed. Find the id with list_tasks (status done).",
-      inputSchema: { taskId: z.string().describe("Task id (tsk_…), from list_tasks") },
+        "open puts a done or dismissed task back on the lists with its original due date; dismissed takes an " +
+        "open one off the lists without doing it, its history kept. complete_task finishes one. ok is false when it was already in that state.",
+      inputSchema: {
+        taskId: z.string().describe("Task id (tsk_…), from list_tasks"),
+        status: z.enum(["open", "dismissed"]),
+      },
     },
-    async (args) => jsonContent(await write.reopenTask(args)),
+    async ({ taskId, status }) => {
+      if (status === "dismissed") return jsonContent(await write.dismissTask({ taskId }));
+      const reopened = await write.reopenTask({ taskId });
+      return jsonContent(reopened.ok ? reopened : await write.restoreTask({ taskId }));
+    },
   );
 
   server.registerTool(
@@ -231,6 +234,28 @@ export function registerActivityAndTaskWrites(server: McpServer, write: CrmWrite
       },
     },
     async (args) => jsonContent(await write.updateTask(args)),
+  );
+
+  server.registerTool(
+    "send_follow_up",
+    {
+      title: "Send the follow-up to a meeting",
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+      description:
+        "Email somebody what a meeting with them agreed, as Write the follow-up on the Agreed in meetings card does: the " +
+        "message is yours to write, and answers come to you. The mail is on the record's timeline and the meeting says it was " +
+        "followed up. Only somebody on the opportunity (dealId), else the person themselves, and only a meeting that agreed " +
+        "something. A second one for a meeting is refused unless again is true.",
+      inputSchema: {
+        meetingId: z.string().max(120).describe("Arctic's meeting id (recallMeetingId on the meeting's entry in get_deal or get_lead)"),
+        contactId: z.string().describe("Who gets it (cnt_…): the person who approves it reads their name"),
+        dealId: z.string().optional().describe("The opportunity the meeting is on; leave out for somebody still a lead"),
+        subject: z.string().max(200).optional().describe("A short standard one when left out"),
+        message: z.string().max(10_000).describe("The whole message, greeting and sign-off included. Leave out what is only for the team"),
+        again: z.boolean().optional().describe("Send although one was already sent"),
+      },
+    },
+    async (args) => jsonContent(await write.sendFollowUp(args)),
   );
 
   server.registerTool(
@@ -271,9 +296,8 @@ export function registerActivityAndTaskWrites(server: McpServer, write: CrmWrite
         "is empty) / invalid_number / no_agent (caller has no CloudTalk agent id) / " +
         "not_configured / agent_offline / agent_busy / rate_limited / error. Any other " +
         "argument is refused, so a misspelt one never rings the mobile instead.",
-      // Strict, unlike the other tools: the SDK strips an unknown key, and on this
-      // tool that meant a number passed as `phoneNumber` was dropped and the
-      // mobile rang (Bastian).
+      // Strict, unlike the other tools: an unknown key is otherwise stripped, and a number passed as
+      // `phoneNumber` would be dropped and the mobile rung.
       inputSchema: z
         .object(
           {
@@ -303,10 +327,9 @@ export function registerActivityAndTaskWrites(server: McpServer, write: CrmWrite
   );
 }
 
-/** The activity feed (per caller). */
 export function registerActivityFeedTools(server: McpServer, write: CrmWriteLayer): void {
-  // --- Activity feed (per-caller: `mine` always; `team` requires admin — the
-  //     binding coerces a non-admin's `team` request back to their own feed) ---
+  // Per caller: `mine` always; `team` requires admin, and the binding coerces a non-admin's back to their
+  // own feed.
   server.registerTool(
     "list_activity",
     {
@@ -337,8 +360,8 @@ export function registerActivityFeedTools(server: McpServer, write: CrmWriteLaye
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,
-        // Every call is its own proof row: a second call writes a second row,
-        // though the step still counts from its earliest date.
+        // Every call is its own proof row: a second call writes a second row, though the step still counts from
+        // its earliest date.
         idempotentHint: false,
         openWorldHint: false,
       },

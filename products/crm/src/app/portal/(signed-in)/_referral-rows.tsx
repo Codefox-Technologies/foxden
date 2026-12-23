@@ -9,16 +9,10 @@ import { MiniJourney, journeySteps, standing } from "./_parts";
 type Translate = (key: string, values?: Record<string, string | number>) => string;
 
 /**
- * Referrals as rows a partner reads on any screen size: who (the company's
- * initials, the company and the person), where it is (the four steps at row
- * size and the step in words), and who looks after it at our end. The whole row
- * opens the referral.
- *
- * Synchronous on purpose, with the translator handed in: Home and Referrals
- * both draw it, and the deny-list test renders both pages to static markup,
- * which cannot wait on an async child.
+ * Synchronous on purpose, with the translator handed in: the deny-list test renders pages to static
+ * markup, which cannot wait on an async child.
  */
-export function ReferralRows({ rows, words, t, stalledDays }: { rows: PortalReferral[]; words: RungWords; t: Translate; /** The team's `portal_stalled_days`. */ stalledDays: number }) {
+export function ReferralRows({ rows, words, t, stalledDays }: { rows: PortalReferral[]; words: RungWords; t: Translate; stalledDays: number }) {
   const phaseWord = (p: string) => t(`phases.${p}`);
   const rungWord = (s: string) => t(`rungs.${s}`);
   return (

@@ -2,14 +2,8 @@ import { INBOUND_OUTCOMES, OUTBOUND_OUTCOMES, OUTCOME_LABELS, OUTCOME_SET_NAMES,
 import type { BuiltinOutcomeSet, CallOutcomeSet, OutcomeDef, OutcomeDirection, OutcomeFlags, OutcomeGroupDef, OutcomeSetDefinition } from "./types";
 
 /**
- * Plan 03 P7: the two outcome sets Cape shipped fixed in code (`lib/outbound/outcomes.ts`: plan 03 P2's outbound set and
- * the provisional inbound one), as the configurable model's two **built-in** sets — value for value, so no call, report,
- * wrap-up or AI prompt reads differently after the move. SQL 0053 seeds exactly these rows (the integration suite checks
- * the two are equal); they are never edited. Client-safe.
- *
- * Their flags carry what code decided before: "Do not call" opts out (it writes the do-not-call list — Bastian's mapping,
- * now data); "Call back later" and "Follow up" open the callback picker. The descriptions are what the AI summary has
- * always told the model each outcome means (7c), so its prompt for a built-in set is byte for byte what it was.
+ * The two built-in outcome sets, never edited. A migration seeds exactly these rows, and the integration suite checks the two are
+ * equal. The descriptions are what the AI summary's prompt tells the model each outcome means. Client-safe.
  */
 export interface OutcomeSetRecord {
   id: string;
@@ -66,15 +60,13 @@ export const BUILTIN_INBOUND: OutcomeSetRecord = {
 };
 export const BUILTIN_SETS: readonly OutcomeSetRecord[] = [BUILTIN_OUTBOUND, BUILTIN_INBOUND];
 
-/** The set a call with no campaign takes: the built-in for its direction. */
 export function builtinFor(direction: OutcomeDirection): OutcomeSetRecord {
   return direction === "outbound" ? BUILTIN_OUTBOUND : BUILTIN_INBOUND;
 }
-/** A built-in by its log name (`wrapup.recorded.outcomeSet`), for history written before 0053. */
+/** For history written before sets were stored. */
 export function builtinByLogName(name: string): OutcomeSetRecord | null {
   return BUILTIN_SETS.find(s => s.logName === name) ?? null;
 }
-/** An outcome of a set, with its group — or null when the set has no such code. */
 export function findOutcome(definition: OutcomeSetDefinition, code: string): { group: OutcomeGroupDef; def: OutcomeDef } | null {
   for (const group of definition.groups) for (const d of group.outcomes) if (d.code === code) return { group, def: d };
   return null;
@@ -82,9 +74,7 @@ export function findOutcome(definition: OutcomeSetDefinition, code: string): { g
 export function outcomeCodes(definition: OutcomeSetDefinition): string[] {
   return definition.groups.flatMap(g => g.outcomes.map(o => o.code));
 }
-/** The log name of an admin's set at a version. */
 export const customLogName = (id: string, version: number) => `${id}@v${version}`;
-/** What a wrap-up screen is given (`GET /api/agent/outcome-set`). */
 export function callOutcomeSetOf(s: OutcomeSetRecord): CallOutcomeSet {
   return { id: s.id, version: s.version, name: s.name, builtin: s.key, direction: s.direction,
     groups: s.definition.groups.map(g => ({ code: g.code, label: g.label, outcomes: g.outcomes.map(o => ({ code: o.code, label: o.label, description: o.description,

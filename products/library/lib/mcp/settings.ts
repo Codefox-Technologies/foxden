@@ -2,8 +2,11 @@ import { eq } from "drizzle-orm";
 import { ensurePersonalSpace } from "@/lib/auth/provision";
 import { getDb } from "@/lib/db/client";
 import { spaces, users } from "@/lib/db/schema";
-import { AI_MENTIONS, allChoices, choicesFor, DIGEST_SCHEDULES, noticeSettingsOf, setNoticeSettings, setTopicChoices, type SettingsChange } from "@/lib/notifications/choices";
-import { EMAIL_WHENS, isTimeZone, WAITING_EVERY } from "@/lib/notifications/defaults";
+import { EMAIL_WHENS } from "@codefox/shared/notifications/email.ts";
+import { togetherSettings } from "@/lib/config/env";
+import { WAITING_EVERY } from "@/lib/notifications/defaults";
+import { connOf, inboxOn } from "@/lib/notifications/inbox";
+import { noticeSettingsOf, setNoticeSettings, type SettingsChange } from "@/lib/notifications/settings";
 import { TOPICS, type EmailWhen, type Topic } from "@/lib/notifications/topics";
 import { getPage } from "@/lib/pages/queries";
 import { COLLABORATION_FROM, isCollaborationFrom, isReviewAsks, REVIEW_ASKS, type SpaceCollaboration } from "@/lib/spaces/collaboration";
@@ -12,7 +15,7 @@ import { setOfferOrganisationTemplates } from "@/lib/templates/settings";
 import { isWatching, watchingSpace, watchState } from "@/lib/watches/read";
 import { setPageWatch, setSpaceWatch } from "@/lib/watches/watch";
 import type { McpCtx } from "./auth";
-import { findSpace, int, json, KEY_REFUSED, KEY_REUSED, keyDescription, keyOf, NOT_FOUND_PAGE, NOT_FOUND_SPACE, oncePerKey, refuse, refuseThrown, str, viewerOf, WRITE, type Tool } from "./answer";
+import { findSpace, json, KEY_REFUSED, KEY_REUSED, keyDescription, keyOf, NOT_FOUND_PAGE, NOT_FOUND_SPACE, oncePerKey, refuse, refuseThrown, str, viewerOf, WRITE, type Tool } from "./answer";
 
 /**
  * Phase 3's settings over MCP (design §9, §12), each as its
@@ -23,7 +26,7 @@ import { findSpace, int, json, KEY_REFUSED, KEY_REUSED, keyDescription, keyOf, N
  *   "AI writes directly" is read here and never switched (question 4): a setting that decides what AI may do
  *   is not one an AI sets.
  * - `watch`: a page (alone, or with everything inside it) or a space, or stop watching, as the person.
- * - `set_notification_choices`: the person's own choices, as on Settings, Notifications.
+ * - `set_notification_choices`: the person's own choices, as in the bell's settings.
  *
  * The last two are a person's: an agent identity is told nothing (it has no inbox), so it is refused.
  */
@@ -156,22 +159,27 @@ export const watchTool: Tool = {
 const isTopic = (v: unknown): v is Topic => (TOPICS as readonly unknown[]).includes(v);
 const isEmailWhen = (v: unknown): v is EmailWhen => (EMAIL_WHENS as readonly unknown[]).includes(v);
 
-/** The person's settings and every topic's choice, as Settings, Notifications shows them. */
+const AI_MENTIONS = ["mention", "digest"] as const;
+
+/** The person's settings and every topic's choice, as the bell's settings show them. */
 async function choicesNow(ctx: McpCtx) {
+  const db = getDb();
   const person = { id: ctx.user.id, organisationId: ctx.user.organisationId };
-  const s = await noticeSettingsOf(getDb(), person);
-  const choices = await allChoices(getDb(), person);
+  const s = await noticeSettingsOf(db, person);
+  const { topics } = await inboxOn(db).preferences(connOf(db), person.id);
+  const { digestHour, defaultTimeZone } = togetherSettings();
   return {
-    digest: s.digest,
-    digest_hour: s.digestHour,
-    time_zone: s.timeZone,
-    own_hour: s.ownHour,
-    own_zone: s.ownZone,
+    // One digest a day, at one hour for the whole install: nothing of it is a person's to set.
+    digest: "daily",
+    digest_hour: digestHour,
+    time_zone: defaultTimeZone,
+    own_hour: false,
+    own_zone: false,
     watch_on_edit: s.watchOwn,
-    topics: Object.fromEntries(TOPICS.map((t) => [t, { inbox: choices[t].inbox, email: choices[t].email, own: choices[t].own }])),
+    topics: Object.fromEntries(topics.map((t) => [t.id, { inbox: t.inbox ?? true, email: t.email, own: t.own }])),
     waiting_summary: s.waitingEvery,
     own_waiting_summary: s.ownWaiting,
-    ai_mentions: s.aiMentions,
+    ai_mentions: topics.find((t) => t.id === "mention-ai")?.email === "digest" ? "digest" : "mention",
   };
 }
 
@@ -180,10 +188,11 @@ export const setNotificationChoicesTool: Tool = {
     name: "set_notification_choices",
     title: "Set your notification choices",
     description:
-      `As the person you act for, as their Settings, Notifications: for one topic (${TOPICS.join(", ")}), whether it reaches the inbox and when it is emailed ` +
-      `(${EMAIL_WHENS.map((v) => `"${v}"`).join(", ")}: at once, in the daily digest, or never); their digest (${DIGEST_SCHEDULES.map((v) => `"${v}"`).join(", ")}), its hour (0 to 23) and time zone (IANA, such as Europe/London; ` +
-      "null for the organisation's); whether they watch the pages they create or edit (watch_on_edit); whether a mention an AI makes of them is told at once or in the digest (ai_mentions); and how often they are told what waits for them to review " +
-      `(waiting_summary: ${WAITING_EVERY.map((v) => `"${v}"`).join(", ")}, at their digest's hour, or null for the organisation's; it reaches them as the proposal topic does, and list_waiting reads it). ` +
+      `As the person you act for, as the bell's notification settings and Settings, Notifications: for one topic (${TOPICS.join(", ")}), whether it reaches the inbox and when it is emailed ` +
+      `(${EMAIL_WHENS.map((v) => `"${v}"`).join(", ")}: at once, in the daily digest, or never); whether they watch the pages they create or edit (watch_on_edit); ` +
+      "whether a mention an AI makes of them is told at once or in the digest (ai_mentions, the choices of the mention-ai topic); and how often they are told what waits for them to review " +
+      `(waiting_summary: ${WAITING_EVERY.map((v) => `"${v}"`).join(", ")}, at the digest's hour, or null for the organisation's; it reaches them as the proposal topic does, and list_waiting reads it). ` +
+      "The digest is one mail a day at one hour for the whole install, so digest, digest_hour and time_zone are no longer a person's to set: they are answered, and only their usual values (daily, null, null) are accepted. " +
       "Only what you send changes; with nothing, it answers their choices. An agent identity has none.",
     inputSchema: {
       type: "object",
@@ -191,12 +200,12 @@ export const setNotificationChoicesTool: Tool = {
         topic: { type: "string", enum: [...TOPICS], description: "The topic inbox and email are for." },
         inbox: { type: "boolean", description: "With topic: whether it reaches the inbox." },
         email: { type: "string", enum: [...EMAIL_WHENS], description: "With topic: emailed at once, in the digest, or not at all." },
-        digest: { type: "string", enum: [...DIGEST_SCHEDULES], description: "When the digest comes: every day, weekdays, or never." },
-        digest_hour: { type: ["integer", "null"], minimum: 0, maximum: 23, description: "The digest's hour, 0 to 23; null for the organisation's." },
-        time_zone: { type: ["string", "null"], description: "The digest's time zone (IANA); null for the organisation's." },
+        digest: { type: "string", enum: ["daily", "weekdays", "off"], description: 'No longer a person\'s choice: the digest is daily for everyone. Only "daily" is accepted.' },
+        digest_hour: { type: ["integer", "null"], minimum: 0, maximum: 23, description: "No longer a person's choice: the digest goes at the install's hour. Only null is accepted." },
+        time_zone: { type: ["string", "null"], description: "No longer a person's choice: the digest goes in the install's time zone. Only null is accepted." },
         watch_on_edit: { type: "boolean", description: "Whether they watch the pages they create or edit." },
         waiting_summary: { type: ["string", "null"], enum: [...WAITING_EVERY, null], description: "How often they are told what waits for them to review; null for the organisation's." },
-        ai_mentions: { type: "string", enum: [...AI_MENTIONS], description: 'A mention an AI makes of them: told at once like any mention ("mention"), or gathered into the digest ("digest").' },
+        ai_mentions: { type: "string", enum: [...AI_MENTIONS], description: 'A mention an AI makes of them: told like their mentions are now ("mention"), or gathered into the digest ("digest").' },
         idempotency_key: { type: "string", description: keyDescription },
       },
       required: ["idempotency_key"],
@@ -213,20 +222,10 @@ export const setNotificationChoicesTool: Tool = {
     if (args.inbox !== undefined && typeof args.inbox !== "boolean") return refuse("invalid-argument", "inbox is true or false.");
     if (args.email !== undefined && !isEmailWhen(args.email)) return refuse("invalid-argument", `email is ${EMAIL_WHENS.map((v) => `"${v}"`).join(", ")}.`);
     if ((args.inbox !== undefined || args.email !== undefined) !== (topic !== undefined)) return refuse("invalid-argument", "inbox and email are one topic's: send them with topic, and topic with at least one of them.");
+    // The digest is the install's now: what a person could set before is accepted only as what it already is.
+    if ((args.digest !== undefined && args.digest !== "daily") || (args.digest_hour !== undefined && args.digest_hour !== null) || (args.time_zone !== undefined && args.time_zone !== null))
+      return refuse("refused", "The digest is one mail a day at one hour for the whole install, so a person no longer sets its schedule, hour or time zone.", {}, { fix: "Whoever runs the server sets LIBRARY_DIGEST_HOUR and LIBRARY_DEFAULT_TIME_ZONE; a person chooses which topics reach the digest.", who: "operator" });
     const change: SettingsChange = {};
-    if (args.digest !== undefined) {
-      if (!(DIGEST_SCHEDULES as readonly unknown[]).includes(args.digest)) return refuse("invalid-argument", `digest is ${DIGEST_SCHEDULES.map((v) => `"${v}"`).join(", ")}.`);
-      change.digest = args.digest as SettingsChange["digest"];
-    }
-    if (args.digest_hour !== undefined) {
-      const hour = args.digest_hour === null ? null : int(args.digest_hour, "digest_hour", { min: 0 });
-      if (typeof hour === "string" || (typeof hour === "number" && hour > 23)) return refuse("invalid-argument", "digest_hour is an hour from 0 to 23, or null for the organisation's.");
-      change.digestHour = hour ?? null;
-    }
-    if (args.time_zone !== undefined) {
-      if (args.time_zone !== null && (typeof args.time_zone !== "string" || !isTimeZone(args.time_zone))) return refuse("invalid-argument", "time_zone is an IANA time zone, such as Europe/London, or null for the organisation's.");
-      change.timeZone = args.time_zone as string | null;
-    }
     if (args.watch_on_edit !== undefined) {
       if (typeof args.watch_on_edit !== "boolean") return refuse("invalid-argument", "watch_on_edit is true or false.");
       change.watchOwn = args.watch_on_edit;
@@ -235,22 +234,30 @@ export const setNotificationChoicesTool: Tool = {
       if (args.waiting_summary !== null && !(WAITING_EVERY as readonly unknown[]).includes(args.waiting_summary)) return refuse("invalid-argument", `waiting_summary is ${WAITING_EVERY.map((v) => `"${v}"`).join(", ")}, or null for the organisation's.`);
       change.waitingEvery = args.waiting_summary as SettingsChange["waitingEvery"];
     }
-    if (args.ai_mentions !== undefined) {
-      if (!(AI_MENTIONS as readonly unknown[]).includes(args.ai_mentions)) return refuse("invalid-argument", `ai_mentions is ${AI_MENTIONS.map((v) => `"${v}"`).join(" or ")}.`);
-      change.aiMentions = args.ai_mentions as SettingsChange["aiMentions"];
-    }
+    if (args.ai_mentions !== undefined && !(AI_MENTIONS as readonly unknown[]).includes(args.ai_mentions)) return refuse("invalid-argument", `ai_mentions is ${AI_MENTIONS.map((v) => `"${v}"`).join(" or ")}.`);
     const person = { id: ctx.user.id, organisationId: ctx.user.organisationId };
     let replayed = false;
-    if (topic !== undefined || Object.keys(change).length) {
+    if (topic !== undefined || args.ai_mentions !== undefined || Object.keys(change).length) {
       // A person's choices are in no space: their receipt is kept against their personal space, which every person has.
       const [me] = await getDb().select({ email: users.email }).from(users).where(eq(users.id, person.id));
       const personal = await ensurePersonalSpace(getDb(), { ...person, email: me!.email });
-      const asked = { topic: topic ?? null, inbox: args.inbox ?? null, email: args.email ?? null, ...change };
+      const asked = { topic: topic ?? null, inbox: args.inbox ?? null, email: args.email ?? null, ai_mentions: args.ai_mentions ?? null, ...change };
       const done = await oncePerKey(viewerOf(ctx), key, personal, ["set_notification_choices", asked], async (tx) => {
+        const inbox = inboxOn(tx);
+        const conn = connOf(tx);
+        const email: Record<string, EmailWhen> = {};
+        const inboxChoices: Record<string, boolean> = {};
         if (topic !== undefined) {
-          const now = await choicesFor(tx, person, topic);
-          await setTopicChoices(tx, person, topic, { inbox: (args.inbox as boolean | undefined) ?? now.inbox, email: (args.email as EmailWhen | undefined) ?? now.email });
+          if (args.email !== undefined) email[topic] = args.email as EmailWhen;
+          if (args.inbox !== undefined) inboxChoices[topic] = args.inbox as boolean;
         }
+        if (args.ai_mentions !== undefined) {
+          // A mention an AI makes is a topic of its own: "mention" is the person's choice for mentions now, "digest" keeps it for the digest.
+          const mention = (await inbox.preferences(conn, person.id)).topics.find((t) => t.id === "mention")!;
+          email["mention-ai"] = args.ai_mentions === "digest" ? "digest" : mention.email;
+          inboxChoices["mention-ai"] = mention.inbox ?? true;
+        }
+        if (Object.keys(email).length || Object.keys(inboxChoices).length) await inbox.applyPreferences(conn, person.id, { email, inbox: inboxChoices });
         if (Object.keys(change).length) await setNoticeSettings(tx, person, change);
       });
       if (!done.ok) return KEY_REUSED();

@@ -5,16 +5,13 @@ import { CHARTS_MESSAGES, type ChartsMessages } from "./messages/charts";
 import { NowLine } from "./Now";
 import { HeatSurface } from "./ChartFrame";
 import { ChartTip } from "./ChartTip";
-import { Icon } from "./icons";
-import { chartBands, rankedParts, donutTags, divergingRows, divergingStep, rankedRows, rankStep, type ChartAnswers, type ChartBand, type DistributionGroup, hbarLayout, hbarStackLayout, gaugeLayout, fitLabel, textWidth, plotLayout, heatLayout, type PlotLayout, countValue, donutShape, foldParts, funnelSteps, horizontalBars, labelPositions, lineShape, movingAverage, niceTicks, partsShape, sparkBars, type ChartPart, type ChartRow, type ChartSeries, type ChartSlot, type ChartTipPoint, type ChartTone, type PartTone } from "./chart-geometry";
+import { chartBands, rankedParts, divergingRows, divergingStep, type ChartAnswers, type ChartBand, type DistributionGroup, hbarLayout, hbarStackLayout, fitLabel, textWidth, plotLayout, heatLayout, type PlotLayout, countValue, foldParts, funnelSteps, horizontalBars, labelPositions, lineShape, movingAverage, niceTicks, partsShape, sparkBars, type ChartPart, type ChartRow, type ChartSeries, type ChartSlot, type ChartTipPoint, type ChartTone, type PartTone } from "./chart-geometry";
 
-/** Server-rendered count charts at explicit CSS pixel dimensions.
- * The data-table twin follows Pampas' Figure: its wrapper, never its table,
- * may be visually hidden. Full plots scroll inside their own frame on small
- * screens. ChartFrame measures a container without scaling any SVG text.
- * All counts are non-negative. Supply complete time buckets, including zeros.
- * Set interactive=false and tableView="hidden" inside a linked/filter Figure.
- * Give series explicit slots to keep their identity stable across filtering.
+/**
+ * Server-rendered at explicit CSS pixel sizes. The data table's wrapper, never the table, may be visually hidden.
+ * All counts are non-negative.
+ * Supply complete time buckets, zeros included. Set interactive=false and tableView="hidden" inside a linked or
+ * filter Figure. Give series explicit slots so filtering keeps their identity.
  */
 export type { ChartAnswers, ChartBand, DistributionGroup, ChartPart, ChartRow, ChartSeries, ChartSlot, ChartTone, PartTone } from "./chart-geometry";
 export type ValueFormat = (value: number) => string;
@@ -67,8 +64,7 @@ const tones = {
   "stage-1": "var(--fx-stage-1, var(--fx-accent))", "stage-2": "var(--fx-stage-2, var(--fx-accent))", "stage-3": "var(--fx-stage-3, var(--fx-accent))", "stage-4": "var(--fx-stage-4, var(--fx-accent))", "stage-5": "var(--fx-stage-5, var(--fx-accent))",
   "sequential-1": "var(--fx-sequential-1, var(--fx-accent-soft))", "sequential-2": "var(--fx-sequential-2, var(--fx-accent-soft))", "sequential-3": "var(--fx-sequential-3, var(--fx-accent))", "sequential-4": "var(--fx-sequential-4, var(--fx-accent))", "sequential-5": "var(--fx-sequential-5, var(--fx-accent))",
 } as Record<PartTone, string>;
-// The diverging pair: series 1 and series 2 at the poles, grey at the middle, and steps 2 and 4 a lighter cut of
-// their pole so a five-answer scale reads as five. Never the status tones.
+// The diverging pair: grey at the middle, steps 2 and 4 a lighter cut of their pole. Never the status tones.
 for (const step of [1, 2, 3, 4, 5] as const) {
   const pole = step < 3 ? "var(--fx-series-1, var(--fx-accent))" : "var(--fx-series-2, var(--fx-muted))";
   const fallback = step === 3 ? "var(--fx-grey-mark, var(--fx-muted))" : step === 2 || step === 4 ? `color-mix(in oklab, ${pole} 55%, var(--fx-surface))` : pole;
@@ -156,7 +152,7 @@ export function HBars({ rows, total, size = "default", ordered = false, width = 
   const summary = summaryOf(props.label, bars.map(r => r.value), format, m);
   const tips: ChartTipPoint[] = [];
   const tipFor = (row: typeof bars[number], i: number, y: number, h: number) => tips.push({ label: row.label, x: 65, y: y / h * 100, values: [{ label: m.current, value: format(row.value) }, ...(row.back == null ? [] : [{ label: m.previous, value: format(countValue(row.back)) }]), ...(row.weighted == null ? [] : [{ label: m.weighted, value: format(countValue(row.weighted)) }])], hit: { x: 0, y: i / bars.length * 100, width: 100, height: 100 / bars.length } });
-  // Under a 420px container the label and value take a line above a bar the full width wide (A4 issue 7).
+  // Under a 420px container the label and value take a line above a full-width bar.
   const narrow = width < 420;
   const stack = hbarStackLayout(bars.length, width, height, { size, weighted });
   const layout = narrow ? { width: stack.width, height: stack.height } : hbarLayout(bars.map(r => r.label), bars.map(r => r.weighted == null ? format(r.value) : [format(r.value), m.weightedAmount(format(countValue(r.weighted)))].sort((a, b) => textWidth(b, 13) - textWidth(a, 13))[0]!), width, height);
@@ -206,10 +202,10 @@ export function Funnel({ steps, details = false, compact = false, startLabel, dr
       const tone = style({ tone: row.tone ?? (end ? "diverging-5" : "accent") });
       if (drop) {
         const left = end ? 0 : row.dropNext ?? 0, peak = left > 0 && left === most;
-        const chip = end ? (row.initialPercent == null ? "" : percent(row.initialPercent)) : m.left(format(left));
+        const chip = end ? (row.initialPercent == null ? "" : m.ofFirst(percent(row.initialPercent))) : left > 0 ? m.left(format(left)) : "";
         const facts = end ? (row.initialPercent == null ? [] : [m.ofFirst(percent(row.initialPercent))]) : [m.left(format(left)), ...(peak ? [m.mostLeftSaid] : [])];
         return <li key={i} className="fx-chart-rung" data-end={end || undefined} data-peak={peak || undefined}>
-          <span className="fx-chart-step" aria-hidden="true">{end ? <Icon name="check" size={12} /> : i + 1}</span>
+          <span className="fx-chart-step" aria-hidden="true">{i + 1}</span>
           <span className="fx-chart-rung-label" title={row.label}>{row.label}</span>
           <span className="fx-chart-rung-track" role="img" aria-label={m.stepSaid(row.label, format(row.value), facts)}><span className="fx-chart-rung-bar" data-zero={row.value === 0 || undefined} style={{ width: `${(row.fraction - (end ? 0 : row.dropNextFraction)) * 100}%`, ...tone }}>{format(row.value)}</span>{left > 0 && <span className="fx-chart-rung-lost" style={{ width: `${row.dropNextFraction * 100}%`, ...tone }} />}</span>
           {/* Chip's own classes: Charts render on the server and stay clear of controls.tsx's client widgets. */}
@@ -217,7 +213,7 @@ export function Funnel({ steps, details = false, compact = false, startLabel, dr
         </li>;
       }
       return <li key={i} className="fx-chart-rung" data-end={end || undefined}>
-        <span className="fx-chart-step" aria-hidden="true">{end ? <Icon name="check" size={12} /> : i + 1}</span>
+        <span className="fx-chart-step" aria-hidden="true">{i + 1}</span>
         <span className="fx-chart-rung-label" title={row.label}>{row.label}</span>
         <span className="fx-chart-rung-track" role="img" aria-label={m.stepSaid(row.label, format(row.value), share ? [share] : [])}><span className="fx-chart-rung-bar" data-zero={row.value === 0 || undefined} style={{ width: `${row.fraction * 100}%`, ...tone }}>{format(row.value)}</span></span>
         <span className="fx-chart-rung-share">{share}</span>
@@ -281,30 +277,6 @@ export function DivergingBars({ categories, rows, net = true, width, format: giv
   </Frame>;
 }
 
-export interface RankedBarsProps extends ChartProps {
-  /** Rank names, first to last ("Ranked 1st", "2nd", "3rd", "4th"). */
-  ranks: readonly string[];
-  /** One row per option, how many put it at each rank; drawn by mean rank, most important first. */
-  rows: readonly ChartAnswers[];
-}
-/** Rankings as numbered rows of stacked rank shares on the sequential ramp, each with its mean rank. */
-export function RankedBars({ ranks, rows, width, format: given, interactive: _interactive, ...props }: RankedBarsProps) {
-  const format = given ?? numberIn(props.lang), m = wordsOf(props.words);
-  const ranked = rankedRows(rows, ranks.length);
-  // toFixed rounds exactly as before; the locale only writes the digits and the decimal sign.
-  const tenths = new Intl.NumberFormat(props.lang || HOUSE_LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-  const mean = (value: number | null) => value == null ? m.noRankings : tenths.format(Number(value.toFixed(1)));
-  const summary = m.rankedSummary(props.label, ranked.map((row, i) => ({ place: i + 1, label: row.label, mean: mean(row.mean) })));
-  return <Frame {...props} className={cx("fx-chart-fill", props.className)} summary={summary} columns={[...ranks, m.meanRank]} rows={ranked.map(row => ({ label: row.label, values: [...row.values.map(format), mean(row.mean)] }))} legend={<Legend lang={props.lang} words={props.words} items={ranks.map((label, i) => ({ label, tone: `sequential-${rankStep(i, ranks.length)}` as ChartTone }))} />}>
-    <ol className="fx-chart-ranked" style={width ? { width } : undefined}>{ranked.map((row, i) => <li key={row.label} className="fx-chart-ranked-row">
-      <span className="fx-chart-step" aria-hidden="true">{i + 1}</span>
-      <span className="fx-chart-ranked-label" title={row.label}>{row.label}</span>
-      <span className="fx-chart-ranked-track" role="img" aria-label={m.rankedRow(row.label, row.values.map((v, j) => ({ rank: ranks[j] ?? "", value: format(v) })))}>{row.shares.map((share, j) => share > 0 && <span key={j} className="fx-chart-ranked-part" title={m.reading(ranks[j] ?? "", format(row.values[j]!))} style={{ width: `${share * 100}%`, ...style({ tone: `sequential-${rankStep(j, ranks.length)}` as ChartTone }) }} />)}</span>
-      <span className="fx-chart-ranked-mean">{m.mean} <strong>{mean(row.mean)}</strong></span>
-    </li>)}</ol>
-  </Frame>;
-}
-
 function Grid({ layout, ticks, max, labels, positions, dense = false, compact }: { layout: PlotLayout; ticks: readonly number[]; max: number; labels: readonly string[]; positions?: readonly number[]; dense?: boolean; compact: ValueFormat }) {
   const { left, right, bottom, py, px, text } = layout;
   const slot = (right - left) / Math.max(1, labels.length);
@@ -320,6 +292,24 @@ function columnPath(x: number, y: number, width: number, height: number) { const
 
 function Bands({ bands, count, layout, positions }: { bands: readonly ChartBand[]; count: number; layout: PlotLayout; positions?: readonly number[] }) {
   return <>{chartBands(bands, count, positions).map((band, i) => <rect key={i} x={layout.px(band.start)} y={layout.top} width={layout.px(band.end) - layout.px(band.start)} height={layout.bottom - layout.top} className="fx-chart-band">{band.label && <title>{band.label}</title>}</rect>)}</>;
+}
+
+/** A labelled moment under a chart's axis: a note someone wrote, or something sent (a campaign, a post). */
+export interface ChartMark {
+  /** Where it falls, in the chart's own x units, as `now` is: 3.5 is the middle of a bar chart's fourth category. */
+  at: number;
+  /** What happened ("New price book live"); its reading and the data table name it. */
+  label: string;
+  /** A note (grey) or a send (the accent); defaults to note. */
+  kind?: "note" | "send";
+}
+
+/** The marks drawn as small ticks on the axis, each with its own reading; several on one spot each keep theirs. */
+function Marks({ marks, xs, bottom }: { marks: readonly ChartMark[]; xs: readonly (number | undefined)[]; bottom: number }) {
+  return <g className="fx-chart-marks">{marks.map((mark, i) => xs[i] == null ? null : <g key={i} className={cx("fx-chart-mark-at", mark.kind === "send" && "fx-chart-mark-send")}><title>{mark.label}</title><path d={`M${xs[i]} ${bottom - 10} V${bottom}`} className="fx-chart-mark-tick" /><path d={`M${xs[i]} ${bottom - 15} l4 4 l-4 4 l-4 -4 z`} className="fx-chart-mark-head" /></g>)}</g>;
+}
+function markTips(marks: readonly ChartMark[], xs: readonly (number | undefined)[], bottom: number, size: [number, number], m: ChartsMessages): ChartTipPoint[] {
+  return marks.flatMap((mark, i) => xs[i] == null ? [] : [{ label: mark.label, x: xs[i]! / size[0] * 100, y: (bottom - 11) / size[1] * 100, values: [{ label: mark.kind === "send" ? m.markSend : m.markNote, value: mark.label }], hit: { x: (xs[i]! - 6) / size[0] * 100, y: (bottom - 18) / size[1] * 100, width: 12 / size[0] * 100, height: 18 / size[1] * 100 } }]);
 }
 
 export interface BarChartProps extends ChartProps {
@@ -347,9 +337,11 @@ export interface BarChartProps extends ChartProps {
   /** Label for the present marker; defaults to "Now". */
   nowLabel?: string;
   /** Whole-number gridlines only, for values that are counts (no 0.5 conversation); defaults to false. */
-  integer?: boolean; }
+  integer?: boolean;
+  /** Labelled moments under the axis (notes, sends), in category units as `now` is; each has its reading and a column in the data table. */
+  marks?: readonly ChartMark[]; }
 /** Plots grouped or stacked count series with an optional moving average of totals. */
-export function BarChart({ width = 600, height = 280, series, categories, stacked = false, average = false, bands, groups, now, nowLabel, integer = false, format: given, interactive = true, ...props }: BarChartProps) {
+export function BarChart({ width = 600, height = 280, series, categories, stacked = false, average = false, bands, groups, now, nowLabel, integer = false, marks: axisMarks = [], format: given, interactive = true, ...props }: BarChartProps) {
   const format = given ?? numberIn(props.lang), compact = compactIn(props.lang), m = wordsOf(props.words);
   const clean = series.map(s => ({ ...s, values: categories.map((_, i) => countValue(s.values[i] ?? 0)) }));
   const totals = categories.map((_, i) => clean.reduce((sum, s) => sum + s.values[i]!, 0));
@@ -385,15 +377,20 @@ export function BarChart({ width = 600, height = 280, series, categories, stacke
       return <g key={`${i}-${j}`}><path d={columnPath(x, y + height - drawnHeight, Math.max(1, barWidth - (stacked ? 0 : 2)), drawnHeight)} className="fx-chart-mark" style={style(distribution.find(group => i >= group.from && i <= group.to) ?? s, j)} />{value > 0 && clean.length === 1 && (categories.length <= 12 || value === Math.max(...s.values)) && <text className="fx-chart-value fx-chart-direct-label" x={x + barWidth / 2} y={y - 6} textAnchor="middle">{format(value)}</text>}</g>;
     });
   });
-  const endLabels = labelPositions(ends.map(end => end.y), TOP + 12, BOTTOM - 8);
-  // With `now` short of the last column, that column has not happened yet: its values are not where the series ended.
-  // Nor does an empty last column (a closed evening) end anything: its labels would be a stack of zeros at the baseline.
+  // A series at nothing in the last column ends nowhere: no label, so the ones that do end are never crowded by zeros.
+  const shownEnds = ends.filter(end => end.value !== 0);
+  const endLabels = labelPositions(shownEnds.map(end => end.y), TOP + 12, BOTTOM - 8);
+  // A last column that has not happened yet, or that is empty, ends nothing: its labels would be zeros at the
+  // baseline.
   const lastHappened = (now == null || now >= categories.length - 1) && ends.some(end => end.value !== 0);
   const averagePoints = avg.map((value, i) => `${LEFT + slot * (i + 0.5)} ${BOTTOM - value / ceiling * (BOTTOM - TOP)}`).slice(averageStart);
-  // A line needs two points: with no more readings than the window there is no average to draw, label or key (A4 issue 10).
+  // A line needs two points: with no more readings than the window there is no average, label or key.
   const drawAverage = averagePoints.length >= 2;
-  return <Frame {...props} summary={summary} columns={[...series.map(s => s.label), ...(average ? [averageLabel] : []), ...(groups?.length ? [m.group, m.groupTotal] : []), ...(bands?.length ? [m.band] : [])]} rows={series.length ? categories.map((label, i) => ({ label, values: [...clean.map(s => format(s.values[i]!)), ...(average ? [i < averageStart ? m.notAvailable : format(avg[i]!)] : []), ...(groups?.length ? [distribution.find(group => i >= group.from && i <= group.to)?.label ?? "", distribution.some(group => i >= group.from && i <= group.to) ? format(distribution.find(group => i >= group.from && i <= group.to)!.value) : ""] : []), ...(bands?.length ? [chartBands(bands, categories.length).filter(band => i >= band.from && i <= band.to).map(band => band.label ?? m.shadedRange).join(", ")] : [])] })) : []} legend={(series.length > 1 || drawAverage) && <Legend lang={props.lang} words={props.words} items={[...series, ...(drawAverage ? [{ label: averageLabel, tone: "neutral" as const, line: true, dashed: true }] : [])]} />}>
-    <Plot layout={layout} summary={summary} tips={interactive ? tips : undefined} now={now != null && categories.length && now >= 0 && now <= categories.length ? { left: now / categories.length * 100, label: nowLabel ?? m.now } : undefined} m={m}>{bands && <Bands bands={bands} count={categories.length} layout={layout} />}<Grid layout={layout} ticks={actualTicks} max={ceiling} labels={categories} dense={!!groups?.length} compact={compact} />{marks}{distribution.map((group, i) => { const x1 = layout.px(group.start) + 2, x2 = layout.px(group.end) - 2; const value = group.value; return <g key={i} style={style(group)}><path d={`M${x1} ${BOTTOM + 30} v4 H${x2} v-4`} className="fx-chart-bracket" /><text x={(x1 + x2) / 2} y={BOTTOM + 49} textAnchor="middle" className="fx-chart-axis"><title>{group.label}</title>{fitLabel(group.label, x2 - x1)}</text><text x={(x1 + x2) / 2} y={BOTTOM + 65} textAnchor="middle" className="fx-chart-value">{format(value)}</text></g>; })}{drawAverage && <><path d={`M${averagePoints.join(" L")}`} className="fx-chart-line fx-chart-average" /><text x={RIGHT + 8} y={clean.length === 1 ? BOTTOM - avg.at(-1)! / ceiling * (BOTTOM - TOP) + 4 : TOP + 12} className="fx-chart-value fx-chart-direct-label"><title>{averageLabel}</title>{format(avg.at(-1)!)}</text></>}{clean.length > 1 && clean.length <= 4 && lastHappened && <g>{ends.map((end, j) => <g key={j}><path d={`M${end.x + 4} ${end.y} L${RIGHT + 14} ${endLabels[j]}`} className="fx-chart-leader" /><text className="fx-chart-value fx-chart-direct-label" x={RIGHT + 18} y={endLabels[j]! + 4}><title>{`${end.label}: ${format(end.value)}`}</title>{format(end.value)}</text></g>)}</g>}</Plot>
+  // Marks under the axis, in category units; one past the last category's end is drawn there and listed with the last.
+  const markXs = axisMarks.map(mark => mark.at >= 0 && mark.at <= categories.length ? LEFT + slot * mark.at : undefined);
+  const marksAt = (i: number) => axisMarks.filter(mark => mark.at >= 0 && mark.at <= categories.length && Math.min(categories.length - 1, Math.floor(mark.at)) === i).map(mark => mark.label).join(", ");
+  return <Frame {...props} summary={summary} columns={[...series.map(s => s.label), ...(average ? [averageLabel] : []), ...(groups?.length ? [m.group, m.groupTotal] : []), ...(bands?.length ? [m.band] : []), ...(axisMarks.length ? [m.marks] : [])]} rows={series.length ? categories.map((label, i) => ({ label, values: [...clean.map(s => format(s.values[i]!)), ...(average ? [i < averageStart ? m.notAvailable : format(avg[i]!)] : []), ...(groups?.length ? [distribution.find(group => i >= group.from && i <= group.to)?.label ?? "", distribution.some(group => i >= group.from && i <= group.to) ? format(distribution.find(group => i >= group.from && i <= group.to)!.value) : ""] : []), ...(bands?.length ? [chartBands(bands, categories.length).filter(band => i >= band.from && i <= band.to).map(band => band.label ?? m.shadedRange).join(", ")] : []), ...(axisMarks.length ? [marksAt(i)] : [])] })) : []} legend={(series.length > 1 || drawAverage) && <Legend lang={props.lang} words={props.words} items={[...series, ...(drawAverage ? [{ label: averageLabel, tone: "neutral" as const, line: true, dashed: true }] : [])]} />}>
+    <Plot layout={layout} summary={summary} tips={interactive ? [...tips, ...markTips(axisMarks, markXs, BOTTOM, [W, H], m)] : undefined} now={now != null && categories.length && now >= 0 && now <= categories.length ? { left: now / categories.length * 100, label: nowLabel ?? m.now } : undefined} m={m}>{bands && <Bands bands={bands} count={categories.length} layout={layout} />}<Grid layout={layout} ticks={actualTicks} max={ceiling} labels={categories} dense={!!groups?.length} compact={compact} />{marks}{axisMarks.length ? <Marks marks={axisMarks} xs={markXs} bottom={BOTTOM} /> : null}{distribution.map((group, i) => { const x1 = layout.px(group.start) + 2, x2 = layout.px(group.end) - 2; const value = group.value; return <g key={i} style={style(group)}><path d={`M${x1} ${BOTTOM + 30} v4 H${x2} v-4`} className="fx-chart-bracket" /><text x={(x1 + x2) / 2} y={BOTTOM + 49} textAnchor="middle" className="fx-chart-axis"><title>{group.label}</title>{fitLabel(group.label, x2 - x1)}</text><text x={(x1 + x2) / 2} y={BOTTOM + 65} textAnchor="middle" className="fx-chart-value">{format(value)}</text></g>; })}{drawAverage && <><path d={`M${averagePoints.join(" L")}`} className="fx-chart-line fx-chart-average" /><text x={RIGHT + 8} y={clean.length === 1 ? BOTTOM - avg.at(-1)! / ceiling * (BOTTOM - TOP) + 4 : TOP + 12} className="fx-chart-value fx-chart-direct-label"><title>{averageLabel}</title>{format(avg.at(-1)!)}</text></>}{clean.length > 1 && clean.length <= 4 && lastHappened && <g>{shownEnds.map((end, j) => <g key={j}><path d={`M${end.x + 4} ${end.y} L${RIGHT + 14} ${endLabels[j]}`} className="fx-chart-leader" /><text className="fx-chart-value fx-chart-direct-label" x={RIGHT + 18} y={endLabels[j]! + 4}><title>{`${end.label}: ${format(end.value)}`}</title>{format(end.value)}</text></g>)}</g>}</Plot>
   </Frame>;
 }
 
@@ -404,10 +401,14 @@ function SeriesTable({ series, categories, format: given, ...props }: ChartProps
 }
 
 export interface LineChartProps extends ChartProps {
+  /** Allow negative readings on a line. By default negative counts still read as zero. */
+  signed?: boolean;
   /** Count series aligned to x; more than five use a table. */
   series: readonly ChartSeries[];
   /** Ordered horizontal positions, as numeric coordinates or display labels. */
   x: readonly (string | number)[];
+  /** Numeric time span, including days before and after the readings. Missing observations stay blank. */
+  xDomain?: readonly [number, number];
   /** Position of the present marker in the numeric x domain. */
   now?: number;
   /** Label for the present marker; defaults to "Now". */
@@ -418,89 +419,78 @@ export interface LineChartProps extends ChartProps {
   bands?: readonly ChartBand[];
   /** Dashed moving average of totals, matching the column chart option. */
   average?: BarChartProps["average"];
+  /** Labelled moments under the axis (notes, sends): in the numeric x domain as `now` is, else a point's index. */
+  marks?: readonly ChartMark[];
 }
-function Trend({ width = 600, height = 280, series, x, now, nowLabel, xFormat = String, format: given, interactive = true, area = false, bands, average = false, ...props }: LineChartProps & { area?: boolean }) {
-  const format = given ?? numberIn(props.lang), compact = compactIn(props.lang), m = wordsOf(props.words);
+function Trend({ width = 600, height = 280, series: input, signed = false, x, xDomain, now, nowLabel, xFormat = String, format: given, interactive = true, bands, average = false, marks: axisMarks = [], ...props }: LineChartProps) {
+  // Translate a signed series into the count plot's coordinates. The axis, tips and accessible table read original units.
+  const minima = signed ? input.map(s => Math.min(0, ...s.values.filter(Number.isFinite))) : [];
+  const floor = average ? minima.reduce((sum, n) => sum + n, 0) : Math.min(0, ...minima);
+  const series = floor ? input.map(s => ({ ...s, values: x.map((_, i) => (Number.isFinite(s.values[i]) ? s.values[i]! : 0) - floor) })) : input;
+  const units = given ?? numberIn(props.lang), short = compactIn(props.lang), m = wordsOf(props.words);
+  const format = (v: number) => units(v + floor), compact = (v: number) => short(v + floor);
   const labels = x.map(xFormat);
   if (series.length > 5) return <SeriesTable {...props} series={series} categories={labels} format={format} />;
   const values = series.map(s => ({ ...s, values: x.map((_, i) => countValue(s.values[i] ?? 0)) }));
   const averageWindow = typeof average === "object" ? average.window : typeof average === "number" ? average : 7;
   const averageStart = typeof average === "object" && average.fullWindow ? Math.max(0, Math.floor(averageWindow) - 1) : 0;
   const averageLabel = typeof average === "object" && average.label ? average.label : m.movingAverage(averageWindow);
-  const avg = average ? movingAverage(x.map((_, i) => values.reduce((sum, s) => sum + s.values[i]!, 0)), averageWindow) : [];
+  const avg = average ? movingAverage(x.map((_, i) => values.reduce((sum, s) => sum + s.values[i]!, 0)), averageWindow).map(v => v + floor * (series.length - 1)) : [];
   const ticks = niceTicks(Math.max(0, ...values.flatMap(s => s.values), ...avg));
   const ceiling = ticks.at(-1)!;
   const time = x.every(v => typeof v === "number" && Number.isFinite(v)) ? x as readonly number[] : undefined;
+  const domain = time && xDomain && xDomain[0] <= (time[0] ?? 0) && xDomain[1] >= (time.at(-1) ?? 0) ? xDomain : undefined;
   const layout = plotLayout(width, height, values.map(s => format(s.values.at(-1) ?? 0)), ticks.map(compact));
-  const { width: W, height: H, right: RIGHT, top: TOP, bottom: BOTTOM, px, py } = layout;
-  const shapes = values.map(s => lineShape(s.values, ceiling, time));
+  const { width: W, right: RIGHT, top: TOP, bottom: BOTTOM, px, py } = layout;
+  const shapes = values.map(s => lineShape(s.values, ceiling, time, domain));
   const ends = labelPositions(shapes.map(s => py(s.points.at(-1)?.y ?? 100)), TOP + 8, BOTTOM - 8);
   const summary = m.trendSummary(props.label, series.map(s => summaryOf(s.label, s.values, format, m)));
   const tips = x.map((_, i) => ({ label: labels[i]!, x: px(shapes[0]?.points[i]?.x ?? 0) / W * 100, y: 50, values: [...values.map(s => ({ label: s.label, value: format(s.values[i]!) })), ...(average ? [{ label: averageLabel, value: i < averageStart ? m.notAvailable : format(avg[i]!) }] : [])] }));
-  const first = time?.[0], last = time?.at(-1);
+  const first = domain?.[0] ?? time?.[0], last = domain?.[1] ?? time?.at(-1);
   const nowPosition = now != null && first != null && last != null && now >= first && now <= last ? (last === first ? 50 : (now - first) / (last - first) * 100) : undefined;
-  return <Frame {...props} summary={summary} columns={[...series.map(s => s.label), ...(average ? [averageLabel] : []), ...(bands?.length ? [m.band] : [])]} rows={series.length ? labels.map((label, i) => ({ label, values: [...values.map(s => format(s.values[i]!)), ...(average ? [i < averageStart ? m.notAvailable : format(avg[i]!)] : []), ...(bands?.length ? [chartBands(bands, x.length).filter(band => i >= band.from && i <= band.to).map(band => band.label ?? m.shadedRange).join(", ")] : [])] })) : []} legend={series.length > 0 && <Legend lang={props.lang} words={props.words} items={[...series.map(s => ({ ...s, line: true })), ...(average ? [{ label: averageLabel, tone: "neutral" as const, line: true, dashed: true }] : [])]} />}>
-    <Plot layout={layout} summary={summary} tips={interactive ? tips : undefined} crosshair now={nowPosition == null ? undefined : { left: nowPosition, label: nowLabel ?? m.now }} m={m}>{bands && <Bands bands={bands} count={x.length} layout={layout} positions={shapes[0]?.points.map(p => p.x)} />}<Grid layout={layout} ticks={ticks} max={ceiling} labels={labels} positions={shapes[0]?.points.map(p => p.x)} compact={compact} />{shapes.map((shape, i) => {
+  // Mark rows use actual timestamps, including events on a day without a reading.
+  const table = new Map<number, TableRow>();
+  const extraColumns = (average ? 1 : 0) + (bands?.length ? 1 : 0);
+  labels.forEach((label, i) => table.set(time?.[i] ?? i, { label, values: [
+    ...values.map(s => format(s.values[i]!)),
+    ...(average ? [i < averageStart ? m.notAvailable : format(avg[i]!)] : []),
+    ...(bands?.length ? [chartBands(bands, x.length).filter(band => i >= band.from && i <= band.to).map(band => band.label ?? m.shadedRange).join(", ")] : []),
+  ] }));
+  const eventLabels = new Map<number, string[]>();
+  const markPoint = (at: number) => at >= 0 && at <= x.length - 1 ? Math.round(at) : undefined;
+  for (const mark of axisMarks) {
+    const key = time ? mark.at : markPoint(mark.at);
+    if (key == null || (first != null && key < first) || (last != null && key > last)) continue;
+    if (!table.has(key)) table.set(key, { label: xFormat(key), values: Array(series.length + extraColumns).fill(m.notAvailable) });
+    const words = eventLabels.get(key) ?? [];
+    words.push(mark.label);
+    eventLabels.set(key, words);
+  }
+  const rows = [...table].sort(([a], [b]) => a - b).map(([key, row]) =>
+    axisMarks.length ? { ...row, values: [...row.values, eventLabels.get(key)?.join(", ") ?? ""] } : row);
+  const markXs = axisMarks.map(mark => {
+    if (time && first != null && last != null) return mark.at >= first && mark.at <= last ? px(last === first ? 50 : (mark.at - first) / (last - first) * 100) : undefined;
+    const p = markPoint(mark.at);
+    return p == null ? undefined : px(shapes[0]?.points[p]?.x ?? 0);
+  });
+  return <Frame {...props} summary={summary} columns={[...series.map(s => s.label), ...(average ? [averageLabel] : []), ...(bands?.length ? [m.band] : []), ...(axisMarks.length ? [m.marks] : [])]} rows={series.length ? rows : []} legend={series.length > 0 && <Legend lang={props.lang} words={props.words} items={[...series.map(s => ({ ...s, line: true })), ...(average ? [{ label: averageLabel, tone: "neutral" as const, line: true, dashed: true }] : [])]} />}>
+    <Plot layout={layout} summary={summary} tips={interactive ? [...tips, ...markTips(axisMarks, markXs, BOTTOM, [W, layout.height], m)] : undefined} crosshair now={nowPosition == null ? undefined : { left: nowPosition, label: nowLabel ?? m.now }} m={m}>{axisMarks.length ? <Marks marks={axisMarks} xs={markXs} bottom={BOTTOM} /> : null}{bands && <Bands bands={bands} count={x.length} layout={layout} positions={shapes[0]?.points.map(p => p.x)} />}<Grid layout={layout} ticks={ticks} max={ceiling} labels={labels} positions={shapes[0]?.points.map(p => p.x)} compact={compact} />{shapes.map((shape, i) => {
       const path = shape.points.map((p, j) => `${j ? "L" : "M"}${px(p.x)} ${py(p.y)}`).join(" ");
       const end = shape.points.at(-1);
-      return <g key={i} style={style(series[i]!, i)}>{area && shape.points.length > 1 && end && <path d={`${path} L${px(end.x)} ${BOTTOM} L${px(shape.points[0]!.x)} ${BOTTOM} Z`} className="fx-chart-area" />}{shape.points.length > 1 && <path d={path} className="fx-chart-line" strokeDasharray={i === 0 ? undefined : `${8 - Math.min(i, 4)} ${3 + i}`} />}{end && <circle cx={px(end.x)} cy={py(end.y)} r={4} className="fx-chart-dot" />}{end && series.length <= 4 && <><path d={`M${px(end.x) + 6} ${py(end.y)} L${RIGHT + 14} ${ends[i]}`} className="fx-chart-leader" /><text x={RIGHT + 18} y={ends[i]! + 4} className="fx-chart-value fx-chart-direct-label"><title>{`${series[i]!.label}: ${format(end.value)}`}</title>{format(end.value)}</text></>}</g>;
-    })}{avg.length > averageStart && <path d={lineShape(avg, ceiling, time).points.slice(averageStart).map((p, i) => `${i ? "L" : "M"}${px(p.x)} ${py(p.y)}`).join(" ")} className="fx-chart-line fx-chart-average" />}</Plot>
+      return <g key={i} style={style(series[i]!, i)}>{shape.points.length > 1 && <path d={path} className="fx-chart-line" strokeDasharray={i === 0 ? undefined : `${8 - Math.min(i, 4)} ${3 + i}`} />}{end && <circle cx={px(end.x)} cy={py(end.y)} r={4} className="fx-chart-dot" />}{end && series.length <= 4 && <><path d={`M${px(end.x) + 6} ${py(end.y)} L${RIGHT + 14} ${ends[i]}`} className="fx-chart-leader" /><text x={RIGHT + 18} y={ends[i]! + 4} className="fx-chart-value fx-chart-direct-label"><title>{`${series[i]!.label}: ${format(end.value)}`}</title>{format(end.value)}</text></>}</g>;
+    })}{avg.length > averageStart && <path d={lineShape(avg, ceiling, time, domain).points.slice(averageStart).map((p, i) => `${i ? "L" : "M"}${px(p.x)} ${py(p.y)}`).join(" ")} className="fx-chart-line fx-chart-average" />}</Plot>
   </Frame>;
 }
 /** Plots count series as lines with optional present-time annotation and data-table fallback. */
 export function LineChart(props: LineChartProps) { return <Trend {...props} />; }
-/** Plots count series as filled areas with optional present-time annotation and data-table fallback. */
-export function AreaChart(props: LineChartProps) { return <Trend {...props} area />; }
-
-export interface DonutProps extends ChartProps {
-  /** Parts of the whole; excess parts are folded into Other. */
-  parts: readonly ChartPart[];
-  /** Name of the total displayed at the centre; defaults to "Total". */
-  totalLabel?: string;
-  /** Moves direct values outside the ring; omitted preserves legacy in-ring tags. */
-  valueTags?: "outside";
-}
-/** Shows parts of a whole around a labelled total with a shared legend and data table. */
-export function Donut({ width = 240, height = 240, parts, totalLabel: givenTotal, valueTags, format: given, interactive = true, ...props }: DonutProps) {
-  const format = given ?? numberIn(props.lang), compact = compactIn(props.lang), percent = percentIn(props.lang), m = wordsOf(props.words);
-  const totalLabel = givenTotal ?? m.total;
-  const tags = valueTags === "outside" ? donutTags(parts, width, height, format, m.other) : [];
-  const arcs = valueTags === "outside" ? tags : donutShape(parts, width, height, undefined, m.other);
-  const total = arcs.reduce((sum, a) => sum + a.value, 0);
-  const summary = m.donutSummary(props.label, totalLabel, format(total), arcs.map(a => ({ label: a.label, value: format(a.value), percent: percent(a.percent) })));
-  return <Frame {...props} summary={summary} columns={[m.value, m.share]} rows={arcs.map(a => ({ label: a.label, values: [format(a.value), percent(a.percent)] }))}>
-    <div className="fx-chart-donut-layout"><div className="fx-chart-plot fx-chart-donut" style={{ width, height }}><svg width={width} height={height} className="fx-chart-svg" role="img" aria-label={summary}><title>{summary}</title><circle cx={width / 2} cy={height / 2} r={valueTags === "outside" ? Math.max(4, (arcs[0]?.outer ?? Math.min(width, height) / 2 - 20) - 12) : Math.max(4, Math.min(width, height) / 2 - 32)} className="fx-chart-ring-track" />{arcs.map((arc, i) => <path key={i} d={arc.path} className="fx-chart-mark" style={style(arc, i)} />)}{valueTags === "outside" ? tags.filter(arc => arc.value > 0 && arc.showTag).map((arc, i) => <g key={i} className="fx-chart-direct-label"><path d={`M${arc.x} ${arc.y} L${arc.right ? arc.boxX : arc.boxX + arc.boxWidth} ${arc.boxY + 10}`} className="fx-chart-leader" /><rect x={arc.boxX} y={arc.boxY} width={arc.boxWidth} height={20} rx={3} className="fx-chart-cell-paper" /><text x={arc.boxX + arc.boxWidth / 2} y={arc.boxY + 14} textAnchor="middle" className="fx-chart-value fx-chart-direct-label"><title>{arc.label}</title>{format(arc.value)}</text></g>) : arcs.length <= 4 && arcs.filter(arc => arc.fraction >= 0.12).map((arc, i) => <g key={i} className="fx-chart-direct-label"><rect x={arc.x - textWidth(format(arc.value), 13) / 2 - 4} y={arc.y - 10} width={textWidth(format(arc.value), 13) + 8} height={20} rx={3} className="fx-chart-cell-paper" /><text x={arc.x} y={arc.y + 4} textAnchor="middle" className="fx-chart-value fx-chart-direct-label"><title>{arc.label}</title>{format(arc.value)}</text></g>)}</svg><span className="fx-chart-donut-total" aria-hidden="true"><strong title={format(total)}>{compact(total)}</strong><span>{totalLabel}</span></span>{interactive && <ChartTip label={props.label} viewBox={[width, height]} points={arcs.filter(a => a.value > 0).map(a => ({ label: a.label, x: a.x / width * 100, y: a.y / height * 100, path: a.path, values: [{ label: m.value, value: format(a.value) }, { label: m.share, value: percent(a.percent) }] }))} />}</div><Legend lang={props.lang} words={props.words} items={arcs} format={format} /></div>
-  </Frame>;
-}
-
-/** The census' gauge is one ratio, not a categorical series. */
-export interface GaugeProps extends ChartProps {
-  /** Non-negative measured amount; the filled arc is capped at max. */
-  value: number;
-  /** Upper limit in the same units as value; zero means no limit is set. */
-  max: number;
-  /** Suffix appended to the value and limit; defaults to an empty string. */
-  unit?: string;
-}
-/** Displays one amount against a limit as a capped arc, retaining the actual numeric reading. */
-export function Gauge({ width = 216, height = 140, value, max, unit = "", format: given, interactive = true, ...props }: GaugeProps) {
-  const format = given ?? numberIn(props.lang), percent = percentIn(props.lang), m = wordsOf(props.words);
-  const safe = countValue(value), limit = countValue(max);
-  const fraction = limit ? Math.min(1, safe / limit) : 0;
-  const summary = m.gaugeSummary(props.label, `${format(safe)}${unit}`, `${format(limit)}${unit}`, limit ? percent(Math.round(fraction * 100)) : undefined);
-  const { path, cx, baseline } = gaugeLayout(width, height);
-  return <Frame {...props} summary={summary} columns={[m.value, m.limit]} rows={[{ label: props.label, values: [format(safe), format(limit)] }]}>
-    <div className="fx-chart-plot fx-chart-gauge" style={{ width, height }}><svg width={width} height={height} className="fx-chart-svg" role="img" aria-label={summary}><title>{summary}</title><path d={path} className="fx-chart-gauge-track" /><path d={path} pathLength={100} strokeDasharray={`${fraction * 100} 100`} className="fx-chart-gauge-fill" /><text x={cx} y={baseline - 2} textAnchor="middle" className="fx-chart-gauge-value">{format(safe)}{unit}</text><text x={cx} y={baseline + 22} textAnchor="middle" className="fx-chart-value">{limit ? m.ofLimit(`${format(limit)}${unit}`) : m.noLimit}</text></svg>{interactive && <ChartTip label={props.label} viewBox={[width, height]} points={[{ label: props.label, x: 50, y: 30, values: [{ label: m.value, value: `${format(safe)}${unit}` }, { label: m.limit, value: `${format(limit)}${unit}` }], hit: { x: 0, y: 0, width: 100, height: 100 } }]} />}</div>
-  </Frame>;
-}
 
 export interface HeatGridProps extends ChartProps {
   /** Labelled rows of non-negative counts aligned to columns. */
   rows: readonly {
   /** Row name displayed beside the cells and in the data table. */
   label: string;
-  /** Cell counts in column order; missing entries become zero. */
-  values: readonly number[];
+  /** Cell counts in column order; missing entries become zero; null is a cell with no reading yet (an outline, "Not available" in the table). */
+  values: readonly (number | null)[];
 }[];
   /** Column labels in display order. */
   columns: readonly string[];
@@ -508,14 +498,17 @@ export interface HeatGridProps extends ChartProps {
 /** Displays a matrix of counts using a sequential intensity scale and accessible table. */
 export function HeatGrid({ rows, columns, width = 600, height = 32 + rows.length * 40, format: given, interactive = true, ...props }: HeatGridProps) {
   const format = given ?? numberIn(props.lang), m = wordsOf(props.words);
-  const max = Math.max(0, ...rows.flatMap(row => row.values.map(countValue)));
+  const max = Math.max(0, ...rows.flatMap(row => row.values.map(v => v === null ? 0 : countValue(v))));
   const layout = heatLayout(rows.map(row => row.label), columns.length, width, height);
   const { width: w, height: h, left, top, cellWidth, cellHeight } = layout;
   const summary = m.heatSummary(props.label, rows.length, columns.length, format(max));
   const tips: ChartTipPoint[] = [];
-  return <Frame {...props} summary={summary} columns={columns} rows={columns.length ? rows.map(row => ({ label: row.label, values: columns.map((_, i) => format(countValue(row.values[i] ?? 0))) })) : []}>
+  return <Frame {...props} summary={summary} columns={columns} rows={columns.length ? rows.map(row => ({ label: row.label, values: columns.map((_, i) => row.values[i] === null ? m.notAvailable : format(countValue(row.values[i] ?? 0))) })) : []}>
     <div className="fx-chart-scroll" tabIndex={0} role="region" aria-label={m.heatRegion}><HeatSurface className="fx-chart-plot" style={{ width: w, height: h }}><svg width={w} height={h} className="fx-chart-svg" role="img" aria-label={summary}><title>{summary}</title>{columns.map((column, j) => <text key={j} x={left + (j + 0.5) * cellWidth} y={18} textAnchor="middle" className="fx-chart-axis"><title>{column}</title>{fitLabel(column, cellWidth - 8)}</text>)}{rows.map((row, i) => <g key={i}><text x={left - 12} y={top + (i + 0.5) * cellHeight + 4} textAnchor="end" className="fx-chart-axis"><title>{row.label}</title>{fitLabel(row.label, left - 12)}</text>{columns.map((column, j) => {
-      const value = countValue(row.values[j] ?? 0), x = left + j * cellWidth, y = top + i * cellHeight;
+      const x = left + j * cellWidth, y = top + i * cellHeight;
+      // No reading yet: an outline only, and no readout.
+      if (row.values[j] === null) return <g key={j} data-heat-cell="" data-empty=""><title>{`${m.heatCell(row.label, column)}: ${m.notAvailable}`}</title><rect x={x} y={y} width={cellWidth - 2} height={cellHeight - 2} rx={4} className="fx-chart-heat-empty" /></g>;
+      const value = countValue(row.values[j] ?? 0);
       const step = Math.max(1, Math.ceil(value / (max || 1) * 5)) as ChartSlot;
       const tone: ChartTone = `sequential-${step}`;
       tips.push({ label: m.heatCell(row.label, column), x: (x + cellWidth / 2) / w * 100, y: (y + cellHeight / 2) / h * 100, values: [{ label: m.value, value: format(value) }], hit: { x: x / w * 100, y: y / h * 100, width: (cellWidth - 2) / w * 100, height: (cellHeight - 2) / h * 100 } });
@@ -523,15 +516,4 @@ export function HeatGrid({ rows, columns, width = 600, height = 32 + rows.length
     })}</g>)}</svg>{interactive && <ChartTip label={props.label} points={tips} viewBox={[w, h]} />}</HeatSurface></div>
     <Legend lang={props.lang} words={props.words} items={[{ label: m.heatLowest(format(0), format(max / 5)), tone: "sequential-1" }, { label: m.heatHighest(format(max * 4 / 5), format(max)), tone: "sequential-5" }]} />
   </Frame>;
-}
-
-/** Only the first load uses a skeleton. Pass loading to retain existing data on refetch. */
-export function ChartSkeleton({ label: given, words, className, ...props }: Omit<ComponentProps<"div">, "children"> & {
-  /** Loading announcement; defaults to "Loading chart". */
-  label?: string;
-  /** The chart family's words, for a render on the server, where LocaleProvider cannot reach; anything not named stays English. */
-  words?: Partial<ChartsMessages>;
-}) {
-  const label = given ?? wordsOf(words).loadingChart;
-  return <div {...props} className={cx("fx-chart-skeleton", className)} role="status" aria-label={label}><span>{label}</span><div aria-hidden="true" /></div>;
 }

@@ -6,26 +6,19 @@ import { BEAT_MS, HOME_KEY, IDLE_MS, RESUME_MS } from "@/lib/rooms/visits/track"
 import { ROOM_ACTIVE, ROOM_PDF_PAGE, ROOM_SECTION, type RoomActiveDetail, type RoomPdfPageDetail, type RoomSectionDetail } from "./events";
 
 /**
- * The visit tracker (design §11.5), the old data room's `room.js` ported: reading time on
- * the item, on each section of a doc, each page of a PDF (`library:room-pdf-page`, from RoomPdf) and each
- * section of an artifact (`library:room-section`, from RoomArtifact), and how far down it was read. Input inside
- * a frame (a custom room's page, an artifact) is heard as `library:room-active`.
- *
- * - **Nothing is tracked until a real input** (a scroll, a wheel, a pointer, a key, a touch), and never
- *   under automation (`navigator.webdriver`), so a link scanner, a chat app's preview or a detonation
- *   sandbox that loads the page and waits is not a visit. Fetching a page records nothing.
- * - **Time counts** only while the tab is visible and focused and the reader did something in the last
- *   45 s, and goes to the part across the reading line, a third of the way down the screen.
- * - **A heartbeat every 15 s** carries the seconds (one clock counts them and sends the beat, so each second lands in its own beat); a beacon carries the rest, marked final, when the
- *   page goes away (or the reader moves to another item of the room), so the visit can end in two minutes
- *   rather than ten. Every tab of one person is one visit: its id lives in this browser's storage.
- *
- * Draws nothing. The question form (./AskForm.tsx) reads the visit and the part most read from here.
+ * The visit tracker: reading time on the item and on each of its parts, and how far down it was read.
+ * - Nothing is tracked until a real input, and never under automation (`navigator.webdriver`), so a link
+ * scanner or a chat app's preview is not a visit.
+ * - Time counts only while the tab is visible and focused and the reader did something in the last 45 s,
+ * and goes to the part across the reading line, a third of the way down the screen.
+ * - One clock counts the seconds and sends the 15 s beat, so each second lands in its own beat. A beacon
+ * marked final carries the rest when the page goes away.
+ * Every tab of one person is one visit: its id lives in this browser's storage. AskForm.tsx reads the
+ * visit and the part most read from here.
  */
 
 export interface TrackedSection {
   id: string;
-  /** Where it starts among the doc's drawn blocks; -1 for the introduction. */
   at: number;
 }
 
@@ -34,10 +27,8 @@ const storageKey = (token: string) => `library:visit:${token}`;
 /** Visitors who have shown a real input in this tab: moving on to another item of the room is no scanner. */
 const begun = new Set<string>();
 
-/** Where the reader has been looking, one entry a second, for a question's part. */
 const dwell: Array<[number, string]> = [];
 
-/** The visit any tab of this person last used, if it is recent. */
 export function storedVisit(token: string): string | null {
   try {
     const v = JSON.parse(safeLocal.get(storageKey(token)) ?? "null") as { sid?: unknown; at?: unknown } | null;
@@ -51,7 +42,6 @@ function keepVisit(token: string, sid: string): void {
   safeLocal.set(storageKey(token), JSON.stringify({ sid, at: Date.now() }));
 }
 
-/** The part read longest in the minute before (a question's form takes it when first opened). */
 export function readMost(): string {
   const since = Date.now() - 60_000;
   const n = new Map<string, number>();
@@ -62,7 +52,6 @@ export function readMost(): string {
   return best;
 }
 
-/** A call to the room's API; a visit id it answers with is kept for every tab. */
 export async function roomApi(token: string, path: "open" | "beat" | "ask", payload: Record<string, unknown>, keepalive = false): Promise<Record<string, unknown> | null> {
   try {
     const res = await fetch(`/r/${token}/api/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload), keepalive });
@@ -90,8 +79,6 @@ export function RoomTracker({ token, item, sections }: { token: string; item: st
         return j;
       });
 
-    // ------------------------------------------------------------- activity
-    // The open: made on the first real input, so a page that is fetched and left is no visit.
     const start = () => {
       if (started || automated) return;
       started = true;
@@ -127,14 +114,12 @@ export function RoomTracker({ token, item, sections }: { token: string; item: st
       if ((e as CustomEvent<RoomActiveDetail>).detail.item === key) touch();
     };
     addEventListener(ROOM_ACTIVE, inFrame);
-    // Someone who already read another item of this room in this tab is reading this one too.
     if (begun.has(token) && !automated) {
       lastActive = Date.now();
       start();
     }
     const looking = () => document.visibilityState === "visible" && document.hasFocus();
 
-    // ---------------------------------------------------------------- parts
     const line = () => innerHeight / 3;
     const pdfPages = new Set<number>();
     const artifactSections = new Set<string>();
@@ -183,7 +168,6 @@ export function RoomTracker({ token, item, sections }: { token: string; item: st
       return null;
     };
 
-    // ---------------------------------------------------------------- depth
     let depth = 0;
     const measure = () => {
       const article = document.querySelector("article") ?? document.querySelector("main");
@@ -195,7 +179,6 @@ export function RoomTracker({ token, item, sections }: { token: string; item: st
     addEventListener("resize", measure, { passive: true });
     measure();
 
-    // ---------------------------------------------------------------- clock
     let pending = 0;
     const pendingParts = new Map<string, number>();
     let sentDepth = 0;

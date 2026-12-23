@@ -55,7 +55,7 @@ export function buttonClass({ variant = "secondary", size = "default", block, cl
 }
 
 export interface ButtonProps extends ComponentProps<"button">, ButtonLook {
-  /** Spinner + disabled, so a second click cannot fire the request twice. */
+  /** Spinner, and every press refused until it ends, so a second click cannot fire the request twice. It says `aria-disabled`, not `disabled`: a browser takes the focus off a disabled button and drops it on the page. */
   loading?: boolean;
   /** Replacement content shown while loading; otherwise keeps the existing children. */
   loadingLabel?: ReactNode;
@@ -67,7 +67,13 @@ export interface ButtonProps extends ComponentProps<"button">, ButtonLook {
   asChild?: boolean;
 }
 
-/** A shared native button with variant sizing, optional icon slots and a disabled loading state. */
+/** A busy button's press: no submit, no handler, nobody above it told. */
+const refuse = (event: { preventDefault(): void; stopPropagation(): void }) => {
+  event.preventDefault();
+  event.stopPropagation();
+};
+
+/** A shared native button with variant sizing, optional icon slots and a loading state that refuses a second press and keeps the focus. */
 export function Button({
   variant,
   size,
@@ -95,9 +101,10 @@ export function Button({
   return (
     <button
       className={buttonClass({ variant, size, block, className })}
-      disabled={disabled || loading}
+      disabled={disabled && !loading}
       aria-busy={loading || undefined}
       {...props}
+      {...(loading ? { "aria-disabled": true, onClick: refuse } : undefined)}
     >
       {spinner || leading}
       {loading && loadingLabel ? loadingLabel : children}

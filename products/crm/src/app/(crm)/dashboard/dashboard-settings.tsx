@@ -20,9 +20,8 @@ import {
   saveDashboardAction,
   type DashboardActionState,
 } from "./actions";
-import { useChooseDefault, type DefaultItem } from "./default-menu";
 
-/** "Copy": anyone who can see a dashboard makes a private one of their own from it, opened in edit mode. */
+/** Anyone who can see a dashboard may copy it; the copy is private. */
 export function CopyDashboardButton({ dashboardId }: { dashboardId: string }) {
   const t = useTranslations("dashboards");
   const [state, action, pending] = useActionState<DashboardActionState, FormData>(createDashboardAction, {});
@@ -41,12 +40,6 @@ export function CopyDashboardButton({ dashboardId }: { dashboardId: string }) {
   );
 }
 
-/**
- * Delete, as the ⋯ beside a report's name and a switcher row offer it: the
- * danger confirm (a template's says the reports made from it stay, since each
- * is a copy of its own), then a toast, and the open report goes to /dashboard,
- * which opens the person's default (Corwin).
- */
 export function useDeleteAction() {
   const t = useTranslations("dashboards");
   const router = useRouter();
@@ -63,17 +56,14 @@ export function useDeleteAction() {
       const result = await deleteDashboardAction(report.id);
       if (result.error) return result;
       toast(t("deleted", { name: report.name }), { tone: "success" });
-      if (open) router.push("/dashboard");
+      if (open) router.push("/reports");
       else router.refresh();
       return result;
     },
   });
 }
 
-/**
- * A name edited where it is shown (a report's title, a switcher row): Enter or
- * leaving the field saves, Escape puts it back. Resolves to the name shown.
- */
+/** Enter or leaving the field saves, Escape puts it back. Resolves to the name shown. */
 export function useRename(dashboardId: string, name: string) {
   const router = useRouter();
   const [renaming, setRenaming] = useState(false);
@@ -121,22 +111,14 @@ interface TitleValues {
   canDelete: boolean;
   /** An admin, who may publish beyond themselves. */
   canPublish: boolean;
-  defaults: readonly DefaultItem[];
-  /** In edit mode the ⋯ waits: the edit bar's saves are chained on one version. */
+  /** In edit mode the menu waits: the edit bar's saves are chained on one version. */
   editing: boolean;
 }
 
-/**
- * A report's name with its ⋯ beside it, in view mode, no Edit needed (Corwin,
- * "I cant delete a template created until I do edit and click
- * settings, simplify stuff"): Rename in place, Duplicate, Save as template,
- * the default, Who sees it, and Delete in red. Each only for whoever may.
- */
 export function DashboardTitle({ dashboardId, values, description, actions: headActions }: { dashboardId: string; values: TitleValues; description: ReactNode; actions: ReactNode }) {
   const t = useTranslations("dashboards");
   const router = useRouter();
   const rename = useRename(dashboardId, values.name);
-  const chooseDefault = useChooseDefault(dashboardId);
   const deleteAction = useDeleteAction();
   const [whoSees, setWhoSees] = useState(false);
   const actions: RowAction[] = [
@@ -144,7 +126,6 @@ export function DashboardTitle({ dashboardId, values, description, actions: head
     {
       label: t("duplicate"),
       hidden: !values.canEdit,
-      // Opens the copy in edit mode, as New report's "A copy of this report" does.
       run: () => {
         const form = new FormData();
         form.set("from", `copy:${dashboardId}`);
@@ -159,13 +140,11 @@ export function DashboardTitle({ dashboardId, values, description, actions: head
         const result = await saveAsTemplateAction(dashboardId);
         if (!result.error) {
           toast(t("savedAsTemplate"), { tone: "success" });
-          // The switcher and Start from list it now.
           router.refresh();
         }
         return result;
       },
     },
-    ...values.defaults.map((item) => ({ label: t(`defaultItems.${item}`), run: () => chooseDefault(item) })),
     { label: t("whoSeesItem"), hidden: !values.canEdit, run: () => setWhoSees(true) },
     { ...deleteAction({ id: dashboardId, name: rename.shown, template: values.template }, true), hidden: !values.canDelete },
   ];
@@ -184,7 +163,7 @@ export function DashboardTitle({ dashboardId, values, description, actions: head
   );
 }
 
-/** Who sees it: only an admin is offered admins or org; everyone else is told why. */
+/** Only an admin is offered admins or org; everyone else is told why. */
 function WhoSeesDialog({ dashboardId, values, open, onClose }: { dashboardId: string; values: TitleValues; open: boolean; onClose: () => void }) {
   const t = useTranslations("dashboards");
   const router = useRouter();

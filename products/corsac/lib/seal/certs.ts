@@ -14,14 +14,12 @@ import { newId } from "@/lib/ids";
 import "./pkijs-engine";
 
 /**
- * Instance seal certificate — the identity every sealed PDF is signed
- * with (spec §6). First boot generates a self-signed RSA-3072 cert; the
- * private key is stored secretboxed under APP_SECRET, never in plaintext.
- * The self-made one names the company, and is renewed when the company's name
- * changes (product owner); an imported P12 is never touched.
+ * First boot makes a self-signed RSA-3072 certificate; the private key is stored secretboxed under APP_SECRET,
+ * never in plaintext. The self-made one is renewed when the company's name changes; an imported P12 is never
+ * touched.
  */
 
-export type SealCert = {
+type SealCert = {
   id: string;
   certificatePem: string;
   fingerprintSha256: string;
@@ -32,12 +30,11 @@ export type SealCertRow = typeof sealCertificates.$inferSelect;
 
 const TEN_YEARS = 10;
 
-/** The subject a self-made seal certificate carries for the company's name. */
 const subjectFor = (orgName: string) => `${orgName} via Corsac Sign`;
 
 /**
- * Whether the active certificate is a self-made one whose name is no longer the company's. An imported P12 is the
- * customer's own identity and never renewed; an unknown name (Admin connected and not answered yet) renews nothing.
+ * Never for an imported P12, which is the customer's own identity. An unknown name (Admin connected but not
+ * answered yet) renews nothing.
  */
 function renameDue(row: SealCertRow, orgName: string | null): boolean {
   if (row.source !== "generated" || !orgName) return false;
@@ -96,7 +93,7 @@ function toSealCert(row: SealCertRow): SealCert {
   };
 }
 
-/** Earliest active row (activeTo null), or undefined. */
+/** activeTo null. */
 async function activeRow(db: DbOrTx): Promise<SealCertRow | undefined> {
   const rows = await db
     .select()
@@ -108,28 +105,17 @@ async function activeRow(db: DbOrTx): Promise<SealCertRow | undefined> {
 }
 
 /**
- * Return the active seal certificate, generating it on first boot.
- *
- * Concurrency: two concurrent first calls generate DIFFERENT keypairs, so
- * the unique fingerprint never collides and can't arbitrate the race.
- * Instead the insert runs inside a transaction holding
- * pg_advisory_xact_lock(hashtext('corsac_seal_cert')): the loser blocks on
- * the lock, re-checks after the winner commits, and returns the winner's
- * row — exactly one row survives a race. The pre-check outside the
- * transaction keeps every later call lock-free.
- *
- * Renewal is the same path: when the company's name (`settledOrgName`) is no
- * longer the one a self-made active certificate carries, a new one is made
- * with it and the old one retires in the same transaction, exactly as an
- * import rotates (closed where the new one opens, never deleted), so every
- * document sealed under it keeps verifying.
+ * Two concurrent first calls make different keypairs, so the unique fingerprint cannot settle the race. The
+ * insert holds pg_advisory_xact_lock: the loser blocks, re-checks and returns the winner's row. The pre-check
+ * outside keeps every later call lock-free.
+ * A renewal retires the old certificate in the same transaction and never deletes it, so documents sealed
+ * under it keep verifying.
  */
 export async function ensureSealCertificate(db: Db, orgName: string | null = settledOrgName()): Promise<SealCert> {
   const existing = await activeRow(db);
   if (existing && !renameDue(existing, orgName)) return toSealCert(existing);
 
-  // Keygen is slow (RSA-3072) — do it outside the lock; a losing racer
-  // simply discards its keypair.
+  // Keygen is slow, so it runs outside the lock; a losing racer discards its keypair.
   const generated = await generateSealCertificate(orgName ?? env().ORG_NAME);
 
   return db.transaction(async (tx) => {
@@ -157,19 +143,9 @@ export async function ensureSealCertificate(db: Db, orgName: string | null = set
 }
 
 /**
- * Round-trip proof that APP_SECRET is the secret this database was encrypted
- * under: open the active certificate's `encrypted_key_pem` and check a private
- * key really came back.
- *
- * This is a NAMED cause, not a new detection. `ensureSealCertificate` already
- * decrypts the row it returns (`toSealCert`), so a wrong APP_SECRET does throw
- * there and healthz already reports `sealCert: false` — indistinguishably from
- * missing migrations, an unreachable table, or a failed keygen. Those four
- * share one symptom and no fix. `secretOk: false` says which one it is, and it
- * is what the escrow procedure (runbook §6) and deploy/healthcheck.sh key on.
- *
- * False rather than throwing when the box will not open: a GCM auth failure IS
- * the answer this asks for, not an error.
+ * Proof that APP_SECRET is the secret this database was encrypted under. It names one cause of `sealCert:
+ * false`, which otherwise looks like missing migrations or a failed keygen; deploy/healthcheck.sh reads it.
+ * False, not a throw, when the box will not open: that is the answer.
  */
 export async function sealKeyDecrypts(db: DbOrTx): Promise<boolean> {
   const row = await activeRow(db);
@@ -181,18 +157,18 @@ export async function sealKeyDecrypts(db: DbOrTx): Promise<boolean> {
   }
 }
 
-/** All rows, oldest first — for verifying historical seals. */
+/** Oldest first, for verifying historical seals. */
 export async function listSealCertificates(db: DbOrTx): Promise<SealCertRow[]> {
   return db.select().from(sealCertificates).orderBy(asc(sealCertificates.activeFrom));
 }
 
-/** A P12 the instance refused to install — the message is admin-facing. */
+/** The message is safe to show an admin. */
 export class InvalidP12Error extends Error {}
 
-/** Spec §6: a seal identity must be allowed to sign, and say so on its face. */
+/** A seal identity must be allowed to sign. */
 const SIGNING_USAGES = x509.KeyUsageFlags.digitalSignature | x509.KeyUsageFlags.nonRepudiation;
 
-/** rsaEncryption. CadesSigner imports RSASSA-PKCS1-v1_5 keys and nothing else. */
+/** rsaEncryption: CadesSigner imports RSASSA-PKCS1-v1_5 keys and nothing else. */
 const OID_RSA_ENCRYPTION = "1.2.840.113549.1.1.1";
 
 /** pkijs declares the key-bag decryptor protected; it is still the way in. */
@@ -202,10 +178,8 @@ interface ShroudedKeyBag {
 }
 
 /**
- * Decrypt a PKCS#12 and return the first certificate + private key it
- * carries, as DER. Every failure here — malformed file, wrong passphrase,
- * unsupported bag encryption — is bad input; the caller maps them all to
- * one InvalidP12Error, which never echoes the passphrase.
+ * Every failure here is bad input. The caller maps them all to one InvalidP12Error, which never echoes the
+ * passphrase.
  */
 async function readP12(
   p12: Buffer,
@@ -242,13 +216,8 @@ async function readP12(
 }
 
 /**
- * Install a bring-your-own PKCS#12 as the seal identity (spec §13).
- *
- * Rotation is one transaction under the same advisory lock as first-boot
- * generation: the active row is closed at the instant the new row opens, so
- * exactly one certificate is ever active — and nothing is deleted, because
- * `listSealCertificates` is how already-sealed artifacts keep resolving
- * their signer after a rotation.
+ * One transaction under the same advisory lock as first-boot generation, so exactly one certificate is ever
+ * active. Nothing is deleted: `listSealCertificates` is how sealed artifacts keep resolving their signer.
  */
 export async function importSealCertificateP12(
   db: Db,
@@ -272,17 +241,15 @@ export async function importSealCertificateP12(
       "This certificate's KeyUsage does not permit signing: it needs digitalSignature or nonRepudiation",
     );
   }
-  // Refuse an expired or not-yet-valid cert at import: caught here, rotation is
-  // immediate; missed here, every seal after notAfter is signed with an expired
-  // cert and external validators (EU DSS, Adobe) flag every artifact.
+  // Refuse an expired or not-yet-valid certificate here: rotation is immediate, and external validators would
+  // flag every later seal.
   const now = new Date();
   if (cert.notBefore > now || cert.notAfter < now) {
     throw new InvalidP12Error(
       "This certificate is expired or not yet valid: its validity window does not include today",
     );
   }
-  // Caught here rather than at seal time: rotation is immediate, so a key the
-  // signer cannot import would take every later seal down with it.
+  // Caught here, not at seal time: a key the signer cannot import would take every later seal down.
   if (parsed.keyAlgorithmId !== OID_RSA_ENCRYPTION) {
     throw new InvalidP12Error(
       "This P12's private key is not RSA: the seal signer signs with RSA keys only",
@@ -310,8 +277,7 @@ export async function importSealCertificateP12(
       return inserted!;
     });
   } catch (e) {
-    // The unique fingerprint aborts the whole transaction, so the previous
-    // certificate is still active — re-uploading is a no-op, not an outage.
+    // The unique fingerprint aborts the whole transaction, so the previous certificate stays active.
     if (isUniqueViolation(e)) throw new InvalidP12Error("This certificate is already installed");
     throw e;
   }

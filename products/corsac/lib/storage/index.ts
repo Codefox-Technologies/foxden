@@ -5,9 +5,8 @@ import { env } from "@/lib/config/env";
 export { ObjectExistsError } from "@codefox/shared/storage/index.ts";
 
 /**
- * Every file Corsac keeps (originals, sealed artifacts, certificates, signature images, logos) lives in Library
- * whenever the box links the two (`LIBRARY_ORIGIN` + `LIBRARY_FILES_SECRET`), and on `STORAGE_DIR` only standalone.
- * Files written before the switch are still read from `STORAGE_DIR`.
+ * In Library whenever the box links the two (`LIBRARY_ORIGIN` and `LIBRARY_FILES_SECRET`), else on
+ * `STORAGE_DIR`. Older files are still read from `STORAGE_DIR`.
  */
 export const {
   putObject,
@@ -16,20 +15,16 @@ export const {
   objectExists,
 } = productObjectStore("corsac", { dir: () => env().STORAGE_DIR, env: () => process.env });
 
-/** How long one answer of {@link filesReachable} stands, so a health poll does not knock on Library every time. */
+/** So a health poll does not ask Library every time. */
 export const FILES_PROBE_MS = 60_000;
-/** The longest one probe waits: a Library that does not answer is unreachable, and the health check never hangs on it. */
+/** The health check must never hang on Library. */
 const FILES_PROBE_TIMEOUT_MS = 2_000;
 let probed: { at: number; ok: boolean } | null = null;
 let probing: Promise<boolean> | null = null;
 
 /**
- * Can Corsac reach its file store now? Asked for a key that is never written: an answer either way is reachable; a
- * refusal or no answer is not. With the store in Library, Library down means uploads fail and signers cannot see
- * what they sign, which the health check reports without counting it against Corsac's own readiness.
- *
- * Answers from memory and asks again behind the caller once the minute is up, one probe at a time, so a health poll
- * or Admin's mirror read never waits on Library; only the very first ask waits, and never past the probe's timeout.
+ * Asks for a key that is never written: any answer is reachable. Answers from memory and asks again behind the
+ * caller, one probe at a time; only the very first ask waits, never past the probe's timeout.
  */
 export async function filesReachable(now = Date.now()): Promise<boolean> {
   if (probed && now - probed.at < FILES_PROBE_MS) return probed.ok;
@@ -58,21 +53,17 @@ async function probe(now: number): Promise<boolean> {
   return ok;
 }
 
-/**
- * Library, by name, for the health check and Admin's Products page: `reachable` or `unreachable` while Corsac keeps
- * its files there, null while they are on its own disk (running alone). The same cached answer as {@link filesReachable}.
- */
+/** Null while the files are on Corsac's own disk. The same cached answer as {@link filesReachable}. */
 export async function libraryState(now = Date.now()): Promise<"reachable" | "unreachable" | null> {
   if (objectStoreTarget("corsac", process.env).kind !== "library") return null;
   return (await filesReachable(now)) ? "reachable" : "unreachable";
 }
 
-/** What a person reads when their action needed the file store and Library did not answer. */
 export const FILE_STORE_DOWN = "Corsac's file store, Vulpes Library, cannot be reached right now. Try again once it is back.";
 
 /**
- * True when `e` is the file store not answering: no connection, no answer in time, or a 5xx in Library's place (a
- * proxy answering for it). False while Corsac keeps its files on its own disk, where no such failure exists.
+ * No connection, no answer in time, or a 5xx in Library's place. False while the files are on Corsac's own
+ * disk.
  */
 export function fileStoreDown(e: unknown, env: Record<string, string | undefined> = process.env): boolean {
   if (objectStoreTarget("corsac", env).kind !== "library") return false;

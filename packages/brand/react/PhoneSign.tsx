@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type PointerEvent } from "react";
-// Relative and extensionless, for the reason BugReportDialog gives: it is the
-// one form every consumer's bundler and tsc agree on. `../../shared` resolves
-// both from the real path and through a product's committed symlinks.
+// Relative and extensionless, as BugReportDialog explains. `../../shared` resolves from the real path and through
+// a product's symlinks.
 import { createSignaturePad, pointIn, type SignaturePad } from "../../shared/src/signature/index";
 
 type Phase = "resolving" | "ready" | "sending" | "done" | "dead";
@@ -19,14 +18,9 @@ type PhoneSignSlot =
   | "btnPrimary";
 
 /**
- * The phone leg of a signing handoff, drawn identically by Corsac and Pampas.
- *
- * Unlike the other screens here it is NOT written against `fx-*` classes, and
- * that is deliberate: the page is a light, thumb-sized surface whose ground,
- * canvas and primary fill are literal in each product's `phone.module.css`.
- * Pampas imports `den-dark.css`, so chassis vars would flip the canvas to ink
- * under a dark stroke on a dark-mode phone. The product passes its module as
- * `classes`; what differs besides that is which routes the phone talks to.
+ * NOT written against `fx-*` classes, on purpose: the ground, canvas and primary fill are literal in each
+ * product's `phone.module.css`, or chassis vars would flip the canvas to ink under a dark stroke on a dark-mode
+ * phone.
  */
 export interface PhoneSignProps {
   /** Handoff code resolved to the desktop signing session. */
@@ -43,7 +37,7 @@ export interface PhoneSignProps {
  * Draw, then hand the image back. That is the entire capability.
  *
  * This screen never learns what is being signed, and the mark it uploads is a
- * PROPOSAL — the signer at the desktop looks at it and decides. Saying so here
+ * PROPOSAL, the signer at the desktop looks at it and decides. Saying so here
  * matters: someone drawing on a phone should not believe they have just signed
  * something.
  */
@@ -80,9 +74,7 @@ export function PhoneSign({ code, resolveUrl, deliverUrl, classes }: PhoneSignPr
     };
   }, [code, resolveUrl]);
 
-  // The shared pad, once the canvas exists. DPR capped at 2: the phone canvas
-  // fills most of the screen, so a full 3x backing store turns even a modest
-  // signature into a PNG that blows past the server's 200KB cap.
+  // DPR capped at 2: a full 3x backing store turns a modest signature into a PNG past the server's 200KB cap.
   useEffect(() => {
     if (phase !== "ready") return;
     const canvas = canvasRef.current;
@@ -198,11 +190,7 @@ export function PhoneSign({ code, resolveUrl, deliverUrl, classes }: PhoneSignPr
   );
 }
 
-/**
- * The route's own `error` string when it sent one, else the fallback. Corsac's
- * routes send human copy under `error`; Pampas' send a machine `code` and no
- * `error`, so Pampas lands on the fallback, as it always did.
- */
+/** The route's own `error` when it sent human copy there, else the fallback. A machine `code` is never shown. */
 async function serverError(res: Response, fallback: string): Promise<string> {
   const body = (await res.json().catch(() => ({}))) as { error?: unknown };
   return typeof body.error === "string" ? body.error : fallback;

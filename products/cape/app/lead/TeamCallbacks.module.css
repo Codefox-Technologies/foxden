@@ -13,3 +13,7 @@
 .number { font-family: var(--fx-font-mono, var(--brand-font-mono)), monospace; font-variant-numeric: tabular-nums; }
 .note { font-style: italic; }
 @media (max-width: 699px) { .pad { padding: 0 16px 12px; } }
+/* A callback on the timeline: how far off it is, whose and its state, the number's label and note, then its tick. */
+.event { display: grid; gap: var(--fx-space-1, 4px); }
+.line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2, 8px); }
+.sub { color: var(--fx-muted); font-size: var(--fx-text-sm); }

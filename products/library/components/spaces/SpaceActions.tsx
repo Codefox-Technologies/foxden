@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/packages/brand/react/Popover";
-import { ArtifactIcon, CheckCircleIcon, DownloadIcon, FolderPlusIcon, HistoryIcon, MoreIcon, PinIcon, SettingsIcon, ShelfIcon, TrashIcon, UploadIcon } from "@/components/icons";
+import { ArtifactIcon, DownloadIcon, FolderPlusIcon, MoreIcon, PinIcon, SettingsIcon, TrashIcon, UploadIcon } from "@/components/icons";
 import { Icon } from "@/packages/brand/react/icons";
 import { SpaceClosingDialog, type ClosingMode } from "./SpaceClosing";
 import { toast } from "@/packages/brand/react/toast-store";
@@ -13,19 +13,9 @@ import { pinSpaceAction } from "@/app/(app)/spaces/actions";
 import { useUpload } from "@/components/files/UploadFile";
 import { NewPageDialog } from "@/components/pages/NewPageForm";
 
-/** Where a space's download is served: a zip of its pages as Markdown files, which opens as an Obsidian vault (anyone who reads the space may take one: lib/export/vault.ts). */
-export const vaultHref = (spaceId: string) => `/api/export/vault?space=${encodeURIComponent(spaceId)}`;
+const vaultHref = (spaceId: string) => `/api/export/vault?space=${encodeURIComponent(spaceId)}`;
 
-/**
- * What a space's More menu calls each thing it leads to, named for what the person gets (owner: "Index,
- * log and checks" and "Download as an Obsidian vault" read as jargon). The download is a zip of the space's pages as
- * Markdown files; that it opens as an Obsidian vault is said where someone looks for it, not on the button.
- */
-export const MORE_WORDS = {
-  // Named as the page it opens is headed ("A summary of every page" opened "Page summaries").
-  summaries: "Page summaries",
-  history: "History of changes",
-  tidy: "Things to tidy",
+const MORE_WORDS = {
   trash: "Trash",
   download: "Download all pages",
   settings: "People and settings",
@@ -33,23 +23,14 @@ export const MORE_WORDS = {
   remove: "Delete this space",
 } as const;
 
-/**
- * A space's header controls (owner: eleven buttons, five of them unnamed icons, read as fiddly): the one
- * primary action, a new page, and one More menu holding the rest by name. The rarer ways to add (an upload, a folder,
- * an interactive page) come first in it for a person who may write here; then its pin to the sidebar (where its type
- * shows pins first), what the space keeps about itself, each named for what it gives (a summary of every page, the
- * history of changes, the things to tidy: "Index, log and checks" read as jargon), its trash, a download of
- * all its pages and its people and settings. Last, for its managers, archiving and deleting it (0094), each behind a
- * confirm that says what stays and what goes. A person who cannot write here gets the menu's second half only.
- */
-export function SpaceActions({ spaceId, slug, canEdit, pin, closing }: { spaceId: string; slug: string; canEdit: boolean; /** Whether it is pinned to this person's sidebar, where its type's section shows pins first (0043); left out where pins do nothing. */ pin?: { pinned: boolean }; /** For its managers: what its confirm names, whether it is archived already, and where they go once it is deleted. */ closing?: { name: string; typePlural: string | null; archived: boolean; afterDelete: string; trashDays: number } }) {
+/** A person who cannot write here gets only the actions that change no page. */
+export function SpaceActions({ spaceId, slug, canEdit, pin, closing }: { spaceId: string; slug: string; canEdit: boolean; pin?: { pinned: boolean }; closing?: { name: string; typePlural: string | null; archived: boolean; afterDelete: string; trashDays: number } }) {
   const router = useRouter();
   const [making, setMaking] = useState<"folder" | "artifact" | null>(null);
   const [pinned, setPinned] = useState(pin?.pinned ?? false);
   const [ending, setEnding] = useState<ClosingMode | null>(null);
   const setPin = async (next: boolean) => {
     setPinned(next);
-    // A throw (offline, a 500) is a refusal too: the pin goes back and says so.
     await orToast(next ? "Could not pin it." : "Could not unpin it.", async () => {
       const r = await pinSpaceAction(spaceId, next);
       if (r.error) throw new Error(r.error);
@@ -92,25 +73,7 @@ export function SpaceActions({ spaceId, slug, canEdit, pin, closing }: { spaceId
             </MenuItem>
           )}
           <MenuItem asChild>
-            <Link href={`/s/${slug}/contents`}>
-              {icon(<ShelfIcon />)}
-              {MORE_WORDS.summaries}
-            </Link>
-          </MenuItem>
-          <MenuItem asChild>
-            <Link href={`/s/${slug}/contents?view=log`}>
-              {icon(<HistoryIcon />)}
-              {MORE_WORDS.history}
-            </Link>
-          </MenuItem>
-          <MenuItem asChild>
-            <Link href={`/s/${slug}/contents?view=checks`}>
-              {icon(<CheckCircleIcon />)}
-              {MORE_WORDS.tidy}
-            </Link>
-          </MenuItem>
-          <MenuItem asChild>
-            <Link href={`/s/${slug}/trash`}>
+            <Link href={`/trash?space=${encodeURIComponent(slug)}`}>
               {icon(<TrashIcon />)}
               {MORE_WORDS.trash}
             </Link>
@@ -123,7 +86,7 @@ export function SpaceActions({ spaceId, slug, canEdit, pin, closing }: { spaceId
           </MenuItem>
           <MenuSeparator />
           <MenuItem asChild>
-            <Link href={`/s/${slug}/settings/people`}>
+            <Link href={`/s/${slug}/settings`}>
               {icon(<SettingsIcon />)}
               {MORE_WORDS.settings}
             </Link>

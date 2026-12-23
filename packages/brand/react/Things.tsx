@@ -9,16 +9,11 @@ import { capThings, type ThingOrder } from "./things-state";
 export { capThings, THINGS_CAP, type ThingOrder } from "./things-state";
 
 /**
- * A rail group of things (den canon v9, 4.2): one of an organisation's many
- * companies, people or spaces of a type, as opposed to the product's fixed
- * destinations. The group is the organisation's (its name and plural are
- * configuration, never assumed), capped to pinned then recent rows, the current
- * one always shown, then one All row to its collection page. No counts and no
- * dots on its rows, and no `g` letters: they change as people work.
- *
- * Returns the `RailGroup` for `Rail` and the palette `destinations` for
- * `SuiteKeys`: every thing, the hidden ones too, so Ctrl K reaches a row the
- * cap leaves out (G9). Server-safe; `words` translate the All row.
+ * A rail group of one of an organisation's many things (companies, people), not the product's fixed destinations.
+ * Its name and plural are configuration, never assumed. Capped to pinned then recent rows, the current one always
+ * shown. No counts, dots or `g` letters: the rows change as people work.
+ * Returns the `RailGroup` for `Rail` and every thing, the hidden ones too, as `destinations` for `SuiteKeys`, so
+ * Ctrl K reaches a row the cap leaves out. Server-safe.
  */
 export type Thing = {
   /** The thing's page. Also its identity for pins, recents and the current page. */
@@ -27,7 +22,7 @@ export type Thing = {
   label: string;
   /** A party draws its face; a kind of thing keeps `icon`. */
   party?: "company" | "person";
-  /** The hue stored on its record (canon 7.9). */
+  /** The hue stored on its record. */
   hue?: PersonHue;
   /** A stable id its default hue comes from (its record id). */
   hueKey?: string;
@@ -48,7 +43,7 @@ export type ThingsGroupOptions = ThingOrder & {
   plural: string;
   /** Every thing in the group, in the order its collection page lists them. */
   things: readonly Thing[];
-  /** The group's collection page (canon 7.5, a group's page). */
+  /** The group's collection page. */
   allHref: string;
   /** Whether the collection page is the page open now. */
   allActive?: boolean;

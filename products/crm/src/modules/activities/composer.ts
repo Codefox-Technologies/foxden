@@ -4,11 +4,6 @@ import type { DbOrTx } from "@/db/client";
 import { recordActivity } from "@/modules/activities/service";
 import { createTask } from "@/modules/tasks/service";
 
-/**
- * The timeline's activity composer: a note, a meeting or a call summary with participants, duration and outcome,
- * optionally spawning a linked follow-up task in the same transaction. The composer on every record page and
- * `add_note` (with its `kind` and the rest) both log through `logComposerEntry`.
- */
 export const composerSchema = z.object({
   kind: z.enum(["note", "meeting", "call"]),
   body: z.string().min(1).max(20_000),
@@ -22,13 +17,13 @@ export const composerSchema = z.object({
   followUpDays: z.coerce.number().int().min(0).max(90).optional(),
 });
 
-export type ComposerEntry = z.infer<typeof composerSchema>;
+type ComposerEntry = z.infer<typeof composerSchema>;
 
 const KIND_TITLES = { note: "Note", meeting: "Meeting", call: "Call" } as const;
 
 /**
- * Log one entry. Its subject is the opportunity when one is named, else the person; the company only when neither
- * is (the company page logs against the company itself). The caller has checked one of the three is there.
+ * The subject is the opportunity when one is named, else the person; the company only when neither is. The
+ * caller has checked one of the three is there.
  */
 export async function logComposerEntry(
   tx: DbOrTx,

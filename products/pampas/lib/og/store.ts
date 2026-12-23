@@ -4,16 +4,12 @@ import { publicFormTitle } from "@/lib/forms/public-payload";
 import { ObjectExistsError, deleteObject, putObject } from "@/lib/storage";
 import { renderOgImage } from "./render";
 
-/**
- * Where a form's share image is stored. The "v2" generation draws the public title and the operator, never the
- * admin name or "Pampas"; images stored before it (`og/<formId>.png`) are simply never read again, and the share
- * route draws a v2 one the first time it is asked, so no form has to be republished to lose the old look.
- */
+/** "v2" images never draw the admin name or "Pampas". Older ones (`og/<formId>.png`) are never read. */
 export function ogImageKey(formId: string): string {
   return `og/v2/${formId}.png`;
 }
 
-export async function renderFormOgImage(form: { name: string }, definition: FormDefinition): Promise<Buffer> {
+async function renderFormOgImage(form: { name: string }, definition: FormDefinition): Promise<Buffer> {
   return renderOgImage({
     title: publicFormTitle({ form, version: { definition } }),
     theme: definition.theme,
@@ -21,10 +17,7 @@ export async function renderFormOgImage(form: { name: string }, definition: Form
   });
 }
 
-/**
- * Draw and store a form's share image. Object storage is deliberately write-once, so a republish replaces it
- * explicitly (`replace`); a first draw that loses a race to another request keeps the winner's identical image.
- */
+/** Object storage is write-once, so a republish must replace explicitly (`replace`). */
 export async function storeFormOgImage(
   formId: string,
   form: { name: string },

@@ -1,8 +1,4 @@
-/**
- * Link cards in Slack: `library.deliver.slack.unfurl`, queued by `/api/slack/events` for a `link_shared` event
- * (lib/integrations/slack/events.ts). The rule, the card and the send are lib/integrations/slack/unfurl.ts; a job
- * that throws is tried again by the queue, a few times only, since a card is news only while the message is.
- */
+/** Tried only a few times, since a card is news only while the message is. */
 import { blobStore } from "@/lib/files/store";
 import { describePage, findPages, readJob, recordUnfurls, sendUnfurls } from "@/lib/integrations/slack/unfurl";
 import type { DeliveryHandlers, DeliveryJob } from "../jobs";

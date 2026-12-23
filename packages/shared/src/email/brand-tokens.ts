@@ -1,16 +1,10 @@
 /**
- * The colours a transactional email may wear, as literal hex: mail clients strip stylesheets and have no
- * `var()` or `color-mix()`, so a layout cannot read `packages/brand/dist/*.css`.
- *
- * Every value here is a documented copy of a token in `packages/brand/tokens/{core,products}.json` (or of
- * `css/den.css` where the chassis names a role no token does, the muted grey), and
- * `tests/email-shell.test.ts` fails the day a copy and its source disagree. Nothing here is invented; a
- * product that needs another colour passes it through `EmailBrand`, it does not add one here.
- *
- * Dependency-free (no Node import, no JSX) so Pulse's CommonJS build and a worker can take it.
+ * Literal hex, because mail clients strip stylesheets and have no `var()`. Every value must match a token in
+ * `packages/brand/tokens/{core,products}.json`, or `css/den.css` where no token exists. A product's own colour
+ * goes through `EmailBrand`, never here. Dependency-free: a CommonJS build and a worker take it.
  */
 
-/** `core.json` families.machine: the parent look the ink-wrapper products (Admin, Pulse, Corsac, Arctic) wear. */
+/** `core.json` families.machine. */
 export const MACHINE = {
   ink: "#050505",
   foreground: "#FAFAFA",
@@ -36,7 +30,9 @@ export const PRODUCT_ACCENTS = {
   pampas: { light: "#A4604E", dark: "#DA9580", ink: "#814839", fill: "#A4604E" },
   communications: { light: "#8F6295", dark: "#D0ACD5", ink: "#704576", fill: "#8F6295" },
   cape: { light: "#748D53", dark: "#A6BE8A", ink: "#60783F", fill: "#647D43" },
+  sechura: { light: "#7839A5", dark: "#CC95FA", ink: "#672F8F", fill: "#7839A5" },
   library: { light: "#2F7A6C", dark: "#7CC2B2", ink: "#245E53", fill: "#2F7A6C" },
+  growth: { light: "#067555", dark: "#8AE4BF", ink: "#067555", fill: "#067555" },
 } as const;
 
 export type AccentProduct = keyof typeof PRODUCT_ACCENTS;

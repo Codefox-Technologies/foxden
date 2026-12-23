@@ -20,7 +20,6 @@ function cssEscape(value: string): string {
   }
   return out;
 }
-// Guarded: budget.test.ts runs in the node environment, where no window exists.
 if (typeof window !== "undefined" && !window.CSS) (window as { CSS?: { escape(value: string): string } }).CSS = { escape: cssEscape };
 
 afterEach(() => { cleanup(); });

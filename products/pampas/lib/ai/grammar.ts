@@ -8,20 +8,11 @@ import { gatewayRefusal } from "@/lib/ai/words";
  * belt-and-braces clamp so a mis-set route limit can't hand the model a novel. */
 export const GRAMMAR_MAX_CHARS = 4_000;
 
-export type GrammarResult =
+type GrammarResult =
   | { status: "ready"; text: string }
   | { status: "unavailable"; reason: string };
 
-/**
- * One respondent answer in, the copy-edited answer out. Deliberately tiny: no
- * DB, no caching, no runs bookkeeping (unlike summarise) — the respondent is
- * waiting on this keystroke-adjacent, and the corrected text is throwaway once
- * it lands back in the field.
- *
- * The text rides through `dataBlock` exactly like every other public answer that
- * reaches a model (boundary.ts): quoted evidence inside the ANSWERS block, never
- * interpolated into the prompt.
- */
+/** The text goes through `dataBlock` like every other public answer, never interpolated into the prompt. */
 export async function fixGrammar(
   client: LlmClient,
   text: string,

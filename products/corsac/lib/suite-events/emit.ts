@@ -9,17 +9,9 @@ import { suiteEventsConfig } from "./config";
 type Entry<T extends SuiteEventType> = (typeof SUITE_EVENT_CATALOGUE)[T];
 
 /**
- * Write a suite event to the outbox, inside the caller's transaction, so it
- * commits or rolls back with the domain write it reports.
- *
- * - **A no-op unless Admin is connected** (`suiteEventsConfig`), so a box with
- *   no console never grows the table.
- * - **Never throws for a non-database reason.** A payload the catalogue refuses
- *   is a bug in the caller; it is logged (the type and the reason, never the
- *   payload) and the domain write goes on. A failed INSERT still throws: inside
- *   a transaction it has already aborted it.
- * - `orgId` is the instance's org: Corsac has no per-document tenancy column
- *   (see `instanceOrgId`).
+ * Inside the caller's transaction, so it commits or rolls back with the write it reports. A no-op unless Admin
+ * is connected. A payload the catalogue refuses is logged (the type and the reason, never the payload) and the
+ * write goes on; a failed INSERT still throws, because it has already aborted the transaction.
  */
 export async function emitSuiteEvent<T extends SuiteEventType>(
   tx: DbOrTx,
@@ -33,9 +25,8 @@ export async function emitSuiteEvent<T extends SuiteEventType>(
     {
       enabled: () => Boolean(suiteEventsConfig()),
       newEventId: () => newId("soe"),
-      // Loaded here, not at the top: `lib/suite/notify` pulls in the database
-      // client, which parses the environment on import, and `lib/ceremony/actions`
-      // (which calls this) is imported by unit tests that have no database.
+      // Loaded here, not at the top: `lib/suite/notify` pulls in the database client, and unit tests with no
+      // database import `lib/ceremony/actions`, which calls this.
       orgId: async () => (await import("@/lib/suite/notify")).instanceOrgId(),
       insert: async (event) => {
         await tx.insert(suiteEventOutbox).values({ id: event.id, event });

@@ -4,18 +4,9 @@ import { request as httpsRequest } from "node:https";
 import { BlockList, isIP } from "node:net";
 
 /**
- * The suite's outbound SSRF guard and address-pinned HTTP, written once.
- * Corsac's webhook delivery and Pampas' destinations had a copy each; the
- * differences between them (protocol/port strictness, hostname-shape
- * refusals, the multicast ranges, the error class and the wording of the
- * refusals) are POLICY and arrive here as arguments — this module reads no
- * environment and knows no product.
- *
- * The shape of the guard is the point: resolve ONCE, vet every returned
- * address, and hand the caller the vetted set so the socket dials exactly
- * those. fetch() cannot be address-pinned in this runtime, so its second,
- * independent DNS lookup would reopen the rebinding TOCTOU the guard
- * exists to close.
+ * The outbound SSRF guard and address-pinned HTTP. Resolve ONCE, vet every returned address, and dial exactly
+ * those: fetch() cannot be address-pinned here, so its second DNS lookup would reopen the rebinding window. What a
+ * product allows arrives as arguments; no environment is read.
  */
 
 /** Never buffer more than this from an endpoint's response, unless told otherwise. */
@@ -23,6 +14,12 @@ export const DEFAULT_RESPONSE_MAX_BYTES = 64 * 1024;
 
 /** Default error for a refused URL. Products subclass it to keep their own mapping. */
 export class OutboundBlockedError extends Error {}
+
+/**
+ * `unresolved`: the name did not resolve, a moment of DNS trouble rather than an internal host. Set on the refusal
+ * as `reason`.
+ */
+export type OutboundRefusalReason = "unresolved";
 
 export interface ResolvedAddress {
   address: string;
@@ -37,9 +34,8 @@ export type LookupFn = (
 export const defaultLookup: LookupFn = (hostname, opts) => dnsLookup(hostname, opts);
 
 /**
- * Address ranges an outbound request must never reach. BlockList matches
- * v4-mapped v6 addresses (::ffff:10.0.0.1) against the v4 rules, closing
- * that bypass.
+ * Ranges an outbound request must never reach. BlockList matches v4-mapped v6 addresses (::ffff:10.0.0.1) against
+ * the v4 rules, closing that bypass.
  */
 const RANGES: Array<[string, number, "ipv4" | "ipv6", string]> = [
   ["0.0.0.0", 8, "ipv4", '"this network" incl. the unspecified address'],
@@ -59,7 +55,7 @@ const RANGES: Array<[string, number, "ipv4" | "ipv6", string]> = [
   ["fe80::", 10, "ipv6", "link-local"],
 ];
 
-/** Multicast is an opt-in: Corsac's guard shipped without it, Pampas' with it. */
+/** Opt-in: not every product's policy blocks multicast. */
 const MULTICAST_RANGES: Array<[string, number, "ipv4" | "ipv6", string]> = [
   ["224.0.0.0", 4, "ipv4", "multicast"],
   ["ff00::", 8, "ipv6", "multicast"],
@@ -71,23 +67,30 @@ function blockListOf(ranges: Array<[string, number, "ipv4" | "ipv6", string]>): 
   return list;
 }
 
+/** Optional: IPv6 transition and special-use ranges. */
+const EMBEDDED_V4 = blockListOf([
+  ["::", 96, "ipv6", "IPv4-compatible"],
+  ["64:ff9b:1::", 48, "ipv6", "local-use NAT64"],
+  ["100::", 64, "ipv6", "discard-only"],
+  ["2001::", 32, "ipv6", "Teredo"],
+  ["2002::", 16, "ipv6", "6to4"],
+]);
+
 const PRIVATE_RANGES = blockListOf(RANGES);
 const PRIVATE_RANGES_WITH_MULTICAST = blockListOf([...RANGES, ...MULTICAST_RANGES]);
 
 /** True when `address` is unparseable or falls in a private/special range. */
-export function isBlocked(address: string, opts: { blockMulticast?: boolean } = {}): boolean {
+export function isBlocked(address: string, opts: Pick<OutboundPolicy, "blockMulticast" | "blockEmbeddedV4"> = {}): boolean {
   const family = isIP(address);
   if (family === 0) return true; // unparseable — never deliverable
+  if (family === 6 && opts.blockEmbeddedV4 && EMBEDDED_V4.check(address, "ipv6")) return true;
   const list = opts.blockMulticast ? PRIVATE_RANGES_WITH_MULTICAST : PRIVATE_RANGES;
   return list.check(address, family === 6 ? "ipv6" : "ipv4");
 }
 
 /**
- * What a product allows. `subject` is the noun every refusal message is
- * written with ("webhook" in Corsac, "outbound" in Pampas), and `newError`
- * is the class the product's error mapping keys on. Everything else is a
- * refusal one product makes and the other does not; env reads (an
- * allow-private test seam, NODE_ENV) belong to the caller.
+ * What a product allows. `subject` is the noun of every refusal message; `newError` the class the product's error
+ * mapping keys on. Env reads belong to the caller.
  */
 export interface OutboundPolicy {
   subject: string;
@@ -96,6 +99,8 @@ export interface OutboundPolicy {
   allowPrivate?: boolean;
   /** Add the multicast ranges to the block list. */
   blockMulticast?: boolean;
+  /** Refuse IPv6 transition addresses that could route to an embedded private IPv4 address. */
+  blockEmbeddedV4?: boolean;
   /** Refuse anything but https (instead of allowing http too). */
   requireHttps?: boolean;
   /** Refuse an explicit port. */
@@ -103,19 +108,16 @@ export interface OutboundPolicy {
   /** Refuse single-label hosts and the .internal/.local/.localhost family. */
   refuseNonPublicHostnames?: boolean;
   /**
-   * An operator's explicit exceptions to the private-range refusal (see {@link parsePrivateTargets}).
-   * Absent: no exception. Present: an address in the private ranges is let through only when the
-   * operator named it, and plain http is let through only to such an address. Never reaches the
-   * {@link NEVER_ALLOWED} ranges, whatever the list says.
+   * An operator's exceptions to the private-range refusal ({@link parsePrivateTargets}). An address in a private
+   * range passes only when named, and plain http only to such an address. Never reaches {@link NEVER_ALLOWED}.
    */
   privateTargets?: PrivateTargets;
   lookup?: LookupFn;
 }
 
 /**
- * Ranges no operator setting can open: link-local and cloud metadata (169.254.0.0/16, fe80::/10, AWS's IPv6
- * metadata block, Alibaba's 100.100.100.200), the unspecified and reserved blocks, multicast, and NAT64
- * (a private or metadata v4 address in a v6 suit).
+ * Ranges no operator setting can open: link-local and cloud metadata, the unspecified and reserved blocks,
+ * multicast, and NAT64 (a private or metadata v4 address in a v6 suit).
  */
 const NEVER_ALLOWED = blockListOf([
   ["0.0.0.0", 8, "ipv4", "this network"],
@@ -147,11 +149,9 @@ export interface PrivateTargets {
 const HOSTNAME = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/;
 
 /**
- * Reads an operator's list (comma or whitespace separated) of private hosts: an IP, a CIDR, or a host
- * name. Anything else, a range wider than a private block could be (IPv4 below /8, IPv6 below /7), or
- * an entry inside {@link NEVER_ALLOWED}, is a problem, never silently dropped: a list that quietly
- * allows less (or more) than the operator wrote is worse than a refused start. An empty list is no
- * targets (`targets: null`).
+ * An IP, a CIDR or a host name, comma or whitespace separated. Anything else, a range that is too wide (IPv4 below
+ * /8, IPv6 below /7) or one inside {@link NEVER_ALLOWED} is a problem, never silently dropped. An empty list is
+ * `targets: null`.
  */
 export function parsePrivateTargets(raw: string | undefined): { targets: PrivateTargets | null; problems: string[] } {
   const entries = (raw ?? "").split(/[\s,]+/).filter(Boolean);
@@ -197,9 +197,8 @@ export function parsePrivateTargets(raw: string | undefined): { targets: Private
 }
 
 /**
- * Whether the operator's list lets `host` (as written in the URL, lower-cased, no brackets) reach `address`.
- * A literal needs its address in a named range; a name needs to be named, or to resolve into a named range.
- * Never an address in {@link NEVER_ALLOWED}.
+ * A literal needs its address in a named range; a name needs to be named, or to resolve into one. Never an address
+ * in {@link NEVER_ALLOWED}.
  */
 function privateTargetAllows(targets: PrivateTargets, host: string, address: string): boolean {
   if (isNeverAllowed(address)) return false;
@@ -207,17 +206,14 @@ function privateTargetAllows(targets: PrivateTargets, host: string, address: str
   return targets.hosts.has(host) || targets.matches(address);
 }
 
-function blocked(policy: OutboundPolicy, message: string): Error {
-  return policy.newError ? policy.newError(message) : new OutboundBlockedError(message);
+function blocked(policy: OutboundPolicy, message: string, reason?: OutboundRefusalReason): Error {
+  const err = policy.newError ? policy.newError(message) : new OutboundBlockedError(message);
+  return reason ? Object.assign(err, { reason }) : err;
 }
 
 /**
- * Resolve `url` and vet every address it answers with: neither the host
- * literal nor ANY resolved A/AAAA address may fall in a private/special
- * range (one private address in a round-robin set rejects the lot).
- * IP-literal hosts never touch DNS. Returns the vetted addresses — the
- * caller MUST dial exactly these and never look the host up a second time.
- * The lookup is injectable so tests can pin resolution.
+ * Neither the host literal nor ANY resolved address may be private: one in a round-robin set rejects the lot. The
+ * caller MUST dial exactly the returned addresses and never look the host up again.
  */
 export async function resolveOutboundAddresses(
   url: string,
@@ -285,9 +281,9 @@ export async function resolveOutboundAddresses(
   try {
     addrs = await lookup(host, { all: true });
   } catch {
-    throw blocked(policy, `${subject} host did not resolve: ${host}`);
+    throw blocked(policy, `${subject} host did not resolve: ${host}`, "unresolved");
   }
-  if (addrs.length === 0) throw blocked(policy, `${subject} host did not resolve: ${host}`);
+  if (addrs.length === 0) throw blocked(policy, `${subject} host did not resolve: ${host}`, "unresolved");
   for (const a of addrs) {
     if (isBlocked(a.address, policy) && !named(a.address))
       throw blocked(policy, `${subject} host resolves to a non-routable address: ${host}`);
@@ -317,16 +313,9 @@ interface PinnedArgs {
 }
 
 /**
- * POST `body` to `url`, dialing ONLY the vetted `address` — request-level
- * dispatch so no independent DNS lookup can rebind the connection (undici
- * is not importable in these runtimes, so fetch can't be address-pinned).
- * The Host header and TLS SNI/verification still use the URL's hostname.
- * Redirects are never followed — there is no follower at this level; a
- * 3xx returns like any other status.
- *
- * The response body is capped at `maxBytes`: past the cap the connection is
- * destroyed and the attempt resolves with what was buffered. A hostile
- * endpoint streaming without end must never be able to grow the heap.
+ * Dials ONLY the vetted `address`; the Host header and TLS verification still use the URL's hostname. Redirects
+ * are never followed. Past `maxBytes` the connection is destroyed and the attempt resolves with what was buffered,
+ * so an endless answer cannot grow the heap.
  */
 export function pinnedPost(
   args: PinnedArgs & { body: string },
@@ -339,10 +328,8 @@ export function pinnedPost(
 }
 
 /**
- * GET `url`, dialing ONLY the vetted `address`. Same pinning and cap as
- * pinnedPost; when `refuseRedirects` is set a 3xx hangs up and rejects
- * rather than returning, so no destination can be reached that did not
- * itself pass the guard.
+ * Pinned and capped as pinnedPost. With `refuseRedirects` a 3xx rejects, so nothing is reached that did not itself
+ * pass the guard.
  */
 export function pinnedGet(
   args: PinnedArgs & { refuseRedirects?: () => Error },
@@ -412,8 +399,8 @@ function pinnedRequest(args: {
             buffered += c.length;
             return;
           }
-          // At the cap: keep the byte-exact prefix, hang up, and answer with
-          // it. Late req/res errors from the hangup land after this resolve.
+          // At the cap: keep the byte-exact prefix, hang up and answer with it. Late errors from the hangup land after this
+          // resolve.
           chunks.push(c.subarray(0, room));
           buffered = maxBytes;
           res.destroy();
@@ -423,8 +410,7 @@ function pinnedRequest(args: {
         res.on("end", settle);
       },
     );
-    // Overall deadline (matching AbortSignal.timeout semantics), covering
-    // connect, headers, and body — not just socket idleness.
+    // Overall deadline, covering connect, headers and body, not just socket idleness.
     const timer = setTimeout(
       () => req.destroy(new Error(`${timeoutLabel} timed out after ${timeoutMs} ms`)),
       timeoutMs,
@@ -445,11 +431,8 @@ function isInternalHostname(host: string): boolean {
 }
 
 /**
- * A cheap pre-check before a fetch is even attempted: false for an
- * internal-looking name, a blocked IP literal, a name that does not resolve,
- * or a name ANY of whose addresses is blocked. It is a pre-check only; the
- * connection itself must still dial through {@link outboundSafeLookup}, or
- * a rebinding name can answer differently at connect time.
+ * A pre-check only: the connection must still dial through {@link outboundSafeLookup}, or a rebinding name can
+ * answer differently at connect time.
  */
 export async function hostIsPublic(
   hostname: string,
@@ -473,15 +456,9 @@ type LookupCallback = (
 ) => void;
 
 /**
- * A `net.LookupFunction`-shaped resolver that refuses a host when ANY of
- * its addresses is blocked and otherwise hands the socket exactly the
- * addresses it vetted, so validation and connect share one resolution and
- * there is no rebinding window. Give it to an undici `Agent` as
- * `connect.lookup` (see {@link outboundAgentOptions}); this package does not
- * depend on undici itself.
- *
- * undici calls it with `{ all: true }` and reads an ARRAY back; a plain
- * `net` caller wants the single `(address, family)` form. Both are honoured.
+ * Refuses a host when ANY of its addresses is blocked, and hands the socket exactly the addresses it vetted. For
+ * an undici `Agent` as `connect.lookup`. undici calls it with `{ all: true }` and reads an ARRAY; a plain `net`
+ * caller wants `(address, family)`. Both are honoured.
  */
 export function outboundSafeLookup(
   opts: { lookup?: LookupFn; blockMulticast?: boolean } = {},
@@ -508,12 +485,8 @@ export function outboundSafeLookup(
 }
 
 /**
- * The options for an address-pinned undici `Agent`:
- * `new Agent(outboundAgentOptions({ maxResponseSize }))`. undici enforces
- * `maxResponseSize` inside its body parser, so a host streaming without end
- * is cut off before the caller buffers it. Node skips a custom lookup for an
- * IP-literal host, so redirects must be followed by hand (`redirect:
- * "manual"`) with {@link hostIsPublic} run on every hop.
+ * For `new Agent(...)`. undici enforces `maxResponseSize` in its body parser. Node skips a custom lookup for an
+ * IP-literal host, so follow redirects by hand (`redirect: "manual"`) and run {@link hostIsPublic} on every hop.
  */
 export function outboundAgentOptions(opts: {
   maxResponseSize: number;

@@ -1,23 +1,13 @@
 import { createHmac } from "node:crypto";
 
 /**
- * RFC 6238 time-based one-time passwords, for the bot's own two-factor.
- *
- * The notetaker signs in with accounts we control. When one has an
- * authenticator app as its second factor, the admin gives us the same setup key
- * the app would hold (the base32 secret, or the whole `otpauth://` URI), and we
- * compute the six-digit code ourselves instead of asking a person to read one
- * off a phone for every sign-in. Nothing here gets *past* a provider's check —
- * the provider wants a valid code, and this is how its own authenticator app
- * computes the identical one.
- *
- * Standard algorithm, standard parameters (SHA-1, 6 digits, 30-second step),
- * which is what Google, Microsoft and Zoom issue. A key that asks for anything
- * else is reported as unusable rather than silently producing a wrong code.
+ * RFC 6238 codes for the bot's own second factor, from the setup key its admin gave us. SHA-1, 6 digits and a
+ * 30-second step, which is what Google, Microsoft and Zoom issue; a key that asks for anything else is refused
+ * rather than producing a wrong code.
  */
 
 export interface TotpParams {
-  secret: string; // base32, no padding
+  secret: string; // Base32, no padding.
   digits: number;
   periodSec: number;
   algorithm: "SHA1" | "SHA256" | "SHA512";
@@ -25,7 +15,7 @@ export interface TotpParams {
 
 const B32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
-/** Decode an RFC 4648 base32 string (case-insensitive, spaces and padding ignored). Null if it isn't base32. */
+/** Spaces and padding are ignored. Null when it is not base32. */
 export function base32Decode(input: string): Buffer | null {
   const clean = input.replace(/[\s-]/g, "").replace(/=+$/, "").toUpperCase();
   if (clean.length === 0) return null;
@@ -46,10 +36,8 @@ export function base32Decode(input: string): Buffer | null {
 }
 
 /**
- * Read a setup key the admin pasted into whatever the TOTP params are. Accepts
- * the bare base32 secret or a full `otpauth://totp/...` URI (what a "can't scan
- * the QR code?" link copies). Null when it holds no usable base32 secret, or
- * asks for an algorithm or digit count we don't issue.
+ * The bare base32 secret or a full `otpauth://totp/...` URI. Null when it holds no usable secret, or asks for
+ * an algorithm or digit count we do not support.
  */
 export function parseTotpKey(raw: string): TotpParams | null {
   const trimmed = raw.trim();
@@ -92,22 +80,19 @@ export function parseTotpKey(raw: string): TotpParams | null {
   }
 
   const decoded = base32Decode(secretText);
-  // A real TOTP secret is at least 10 bytes (80 bits); shorter is almost
-  // certainly a password pasted into the wrong box, not a setup key.
+  // A real secret is at least 10 bytes; shorter is almost certainly a password pasted into the wrong box.
   if (!decoded || decoded.length < 10) return null;
   return { secret: secretText.replace(/[\s-]/g, "").replace(/=+$/, "").toUpperCase(), digits, periodSec, algorithm };
 }
 
-/** Whether a pasted value is a usable TOTP setup key. */
 export function isTotpKey(raw: string): boolean {
   return parseTotpKey(raw) !== null;
 }
 
-/** The code for a given counter (step number), zero-padded to `digits`. */
 function hotp(params: TotpParams, counter: number): string {
   const key = base32Decode(params.secret)!;
   const buf = Buffer.alloc(8);
-  // 53-bit-safe big-endian write: split into high and low 32-bit halves.
+  // A 53-bit-safe write, in two 32-bit halves.
   buf.writeUInt32BE(Math.floor(counter / 0x100000000), 0);
   buf.writeUInt32BE(counter >>> 0, 4);
   const hash = createHmac(params.algorithm.toLowerCase(), key).update(buf).digest();
@@ -120,19 +105,13 @@ function hotp(params: TotpParams, counter: number): string {
   return (binary % 10 ** params.digits).toString().padStart(params.digits, "0");
 }
 
-/**
- * The current TOTP code for a parsed key. `atMs` and `skewSteps` exist for
- * tests; callers pass a key string through `generateTotp`.
- */
+/** `atMs` and `skewSteps` exist for tests. */
 export function totpAt(params: TotpParams, atMs: number, skewSteps = 0): string {
   const counter = Math.floor(atMs / 1000 / params.periodSec) + skewSteps;
   return hotp(params, counter);
 }
 
-/**
- * The code to type now for a setup key, or null if the key is unusable. A
- * single string so callers never hold the decoded secret.
- */
+/** Null when the key is unusable. Takes and returns strings, so callers never hold the decoded secret. */
 export function generateTotp(rawKey: string, atMs: number = Date.now()): string | null {
   const params = parseTotpKey(rawKey);
   return params ? totpAt(params, atMs) : null;

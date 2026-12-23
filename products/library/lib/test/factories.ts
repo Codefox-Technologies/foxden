@@ -13,11 +13,7 @@ export interface Seeded {
   pageId: string;
 }
 
-/**
- * A fresh organisation with one admin, a team space they manage and a doc page in it: where most
- * integration tests start. Every id and domain is new, so tests never collide and nothing needs
- * resetting between them.
- */
+/** Every id and domain is new, so tests never collide and nothing needs resetting between them. */
 export async function seedDocPage(db: DbOrTx = getDb()): Promise<Seeded> {
   const domain = `${randomId(10).toLowerCase().replace(/[^a-z0-9]/g, "x")}.test`;
   const organisationId = orgIdForDomain(domain);

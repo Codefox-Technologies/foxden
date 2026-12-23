@@ -14,9 +14,9 @@ import type { ControlSize } from './vocabulary';
 export type { ComboboxOption } from './combobox-state';
 export type LoadOptions = (query: string, signal: AbortSignal) => Promise<readonly ComboboxOption[]>;
 
-/** A field-driven listbox, promoted from the suite record and mention pickers.
- * Values are stable ids; labels and details are presentation. Async work is
- * invalidated as soon as the query changes, including during the debounce gap.
+/**
+ * Values are stable ids; labels are presentation. Async work is invalidated as soon as the query changes, the
+ * debounce gap included.
  */
 export function useChoosingOptions(query: string, open: boolean, options: readonly ComboboxOption[], loadOptions?: LoadOptions, debounce = 250, allowCustom = false) {
   const settled = useDebounced(query, debounce);
@@ -86,8 +86,8 @@ export function ChoosingList({ id, label, labelledBy, anchor, options, active, s
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const m = useLocale().messages.pickers;
-  // The highlighted option is drawn as focus when the keys put it there and as hover when the
-  // pointer did, so a pointer resting on the list does not wear the keyboard's ring.
+  // Drawn as focus when the keys put it there and as hover when the pointer did, so a resting pointer does not wear
+  // the keyboard's ring.
   const [byPointer, setByPointer] = useState(false);
   useEffect(() => {
     const field = anchor.current;
@@ -127,8 +127,10 @@ export function ChoosingList({ id, label, labelledBy, anchor, options, active, s
   </div>;
 }
 
-/** What names a choosing field's list and clear button: its own label, or else
- * (inside a Field) the Field's label by reference, read after the word "Clear". */
+/**
+ * A choosing field's own label, or else (inside a Field) the Field's label by reference, read after the word
+ * "Clear".
+ */
 export function choosingName(label: string | undefined, ariaLabel: string | undefined, labelledBy: string | undefined, id: string, words: Pick<PickersMessages, 'clear' | 'clearValue'> = PICKERS_MESSAGES) {
   const text = label ?? ariaLabel;
   if (text !== undefined || !labelledBy) return { list: { label: text }, clear: { 'aria-label': text === undefined ? words.clear : words.clearValue(text) } };

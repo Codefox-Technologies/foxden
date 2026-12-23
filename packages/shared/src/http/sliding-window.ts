@@ -1,15 +1,6 @@
 /**
- * Small in-process sliding-window rate limiter: at most `limit` hits per key in
- * any `windowMs`. Per-process state is fine for a single-VPS deploy; a
- * horizontally scaled one needs a shared store instead.
- *
- * Fennec (inbound webhooks) and Pulse (an Express middleware over all of /api)
- * both use it; each keeps its own limits and wrapper. It was written twice, kept
- * in step by a mirror test, until Pulse's API took `@codefox/shared` through its
- * committed symlink.
- *
- * NOT the token bucket in `./rate-limit.ts`: that refills continuously and
- * namespaces buckets, so moving a caller from one to the other changes when it
+ * At most `limit` hits per key in any `windowMs`, per process: a scaled-out deploy needs a shared store. NOT the
+ * token bucket in `./rate-limit.ts`, which refills continuously: moving a caller between them changes when it
  * starts refusing.
  */
 

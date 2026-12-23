@@ -15,7 +15,7 @@ to an earlier build, and restart an app.
 
 Each app on the server runs one build, named by the commit it was built from (the `TAG` setting in its `.env`). People
 see it as a version such as `0.2.0.143` in the app's settings. Every update, by hand or automatic, follows the same
-steps, run by the app's own updater on the server:
+steps, run by the server's one updater, which updates one app at a time:
 
 1. Check that the server has enough free disk (4 GB by default, the `UPDATER_MIN_FREE_GB` setting).
 2. Download the new images, trying up to three times.
@@ -57,7 +57,7 @@ replaces files a release shipped, and never changes a value you set.
 
 ## Turn automatic updates on or off
 
-With automatic updates on, the app's updater checks once an hour and installs each newer build through the same steps,
+With automatic updates on for an app, the updater checks once an hour and installs each newer build through the same steps,
 with the same rollback. A new install starts with them on for every app except two:
 
 - **Arctic** keeps its own switch, **Install updates automatically** in Arctic's **Settings** › **Updates**, and
@@ -95,7 +95,7 @@ minute or two.
 or select the app's name and then **Restart to apply**. Admin asks the server to run the same restart as the CLI below.
 
 **With the CLI:** `foxden restart --product fennec`. It recreates the containers, then waits for the app to report
-healthy. `foxden restart --product fennec worker` restarts one service; `--dry-run` says what would be recreated. A
+healthy. `foxden restart --product fennec app` restarts one service; `--dry-run` says what would be recreated. A
 restart never runs while an update is in progress. Off a terminal, as in a script, it refuses without `--yes`:
 `foxden restart --product fennec --yes`.
 

@@ -11,12 +11,9 @@ import { unauthorized } from "@/lib/files/http";
 import { designFrontPage } from "@/lib/rooms/front-design";
 
 /**
- * POST /api/rooms/:id/front-design: "Design it with AI" (lib/rooms/front-design.ts `designFrontPage`, which asks that
- * the person manages the room before anything else), `{ brief }`, under the asker's own session. It was a server
- * action; it is a route so the answer can be lines of JSON, as Ask's is (lib/ask/wire.ts): `{ type: "waiting" }`
- * every 20 s while the model writes, then `{ type: "made", pageId, dropped, waiting }` or `{ type: "refused", error }`.
- * A page of HTML takes the model up to a few minutes, and the proxy in front of the app reads for 60 s: an action
- * would have been answered 504 while the page was still being written, and saved, behind it.
+ * `designFrontPage` asks that the person manages the room before anything else. A route, not a server
+ * action, so `{ type: "waiting" }` lines every 20 s keep the proxy, which reads for 60 s, from answering
+ * 504 while the page is written.
  */
 export const runtime = "nodejs";
 

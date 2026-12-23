@@ -6,9 +6,10 @@ import { timecode } from './transcript-state';
 import type { PersonHue } from './person-hues';
 import { TIME_MESSAGES, type TimeMessages } from './messages/time';
 
-/** A span is a recording interval in seconds. Hold is a texture in a second
- * identity hue, never a status stripe. Words and the accessible interval list
- * carry the same information as the marks. */
+/**
+ * A span is a recording interval in seconds. Hold is a texture in a second identity hue, never a status stripe.
+ * The accessible interval list carries the same information as the marks.
+ */
 export type LaneSpan = {
   /** Interval start in seconds from the beginning of the recording. */
   from: number;

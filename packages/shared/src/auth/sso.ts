@@ -18,8 +18,8 @@ export function evaluateSsoIdentity(
   // `hd` is Workspace-asserted, so authoritative; a bare address suffix is weaker.
   const domain = hd ?? emailDomain;
   if (!domain || !allowedDomains.includes(domain)) return { ok: false, reason: "domain_not_allowed" };
-  // A free-mail domain never admits by domain, even listed: `foxden init` once derived the list from the owner's own
-  // address, and an owner@gmail.com install then let in every Gmail account there is.
+  // A free-mail domain never admits by domain, even listed: an owner@gmail.com install would let in every Gmail
+  // account there is.
   if (isFreeMailDomain(domain)) return { ok: false, reason: "domain_not_allowed" };
   // `hd` disagreeing with the address: refuse rather than guess.
   if (hd && emailDomain && hd !== emailDomain) return { ok: false, reason: "domain_not_allowed" };

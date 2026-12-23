@@ -1,0 +1,6 @@
+# This package installs from its own lockfile, and pnpm reads its settings from
+# the pnpm-workspace.yaml beside it only: products/pampas's does not reach here
+# (pnpm 11 then fails the install on esbuild's build script, which has no ruling).
+# esbuild's prebuilt binary arrives as an optional package, so it need not run.
+allowBuilds:
+  esbuild: false

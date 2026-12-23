@@ -6,12 +6,7 @@ import { requireAdmin } from "@/lib/session";
 import { actionError, type ActionState } from "@codefox/shared/http/action";
 import { changeOptionListItem, type OptionChange, type OptionListName } from "@/modules/settings/option-lists";
 
-/**
- * "Edit list…" beside a call outcome or reason picker (Anselm): each
- * edit is one call into `changeOptionListItem`, the service
- * `set_picklist_option` calls too, so the screen and an agent get the same
- * refusals. Admins only.
- */
+/** The service `set_picklist_option` calls too, so both get the same refusals. Admins only. */
 async function run(input: OptionChange): Promise<ActionState> {
   const admin = await requireAdmin();
   try {
@@ -19,7 +14,6 @@ async function run(input: OptionChange): Promise<ActionState> {
   } catch (err) {
     return actionError(err, "Could not save that.");
   }
-  // Every page with a picker or a label from these lists.
   revalidatePath("/", "layout");
   return {};
 }
@@ -47,9 +41,7 @@ export async function updateOptionAction(
     ...(change.label !== undefined ? { label: change.label } : {}),
     ...(change.after !== undefined ? { after: change.after } : {}),
     ...(change.archived !== undefined ? { archived: change.archived } : {}),
-    // A decision topic's "All stand" switch.
     ...(change.role !== undefined ? { role: change.role } : {}),
-    // A call outcome's stages and words (PROC-07).
     ...(change.offeredAt !== undefined ? { offeredAt: change.offeredAt } : {}),
     ...(change.dialerWords !== undefined ? { dialerWords: change.dialerWords } : {}),
     ...(change.voicemailWords !== undefined ? { voicemailWords: change.voicemailWords } : {}),

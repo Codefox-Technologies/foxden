@@ -4,26 +4,10 @@ import { useCallback, useEffect, useState } from "react";
 import { desktopNoticesWanted, onDesktopNoticesChange, setDesktopNoticesWanted } from "./desktop-notice-pref.ts";
 
 /**
- * The suite's one desktop-notification voice (the browser's own Notification
- * API, which Chrome and Edge show as native toasts). Arctic wrote this first
- * for its bot alerts, always-on with no setting; it moved here so every
- * product's bell can speak the same way.
- *
- * What it is not: push. A notification is delivered by a tab of the product
- * that is already open (the bell's poll notices the change), so a browser
- * with no tab of the product open gets nothing. Web push, which reaches a
- * closed browser, is Fennec's own (`/api/push`), not this.
- *
- * Chrome grants permission only from a user gesture, so a product either asks
- * from its own trigger (`askForDesktopPermission` from the settings dialog's
- * switch) or on the viewer's first click or key press (`askOnFirstGesture`,
- * once, Arctic's pattern). A viewer who blocks it gets nothing and unblocks
- * it from the address bar; `useDesktopPermission` hears that (and a grant) and the
- * settings dialog's Desktop row redraws.
- *
- * Whether the person wants them from this product is their choice, kept per
- * browser beside the permission it governs (`useDesktopNoticePref`, read at
- * fire time by `desktopNoticesWanted`): on until they turn the row off.
+ * The browser's own Notification API. Not push: a notice is delivered by a tab of the product already open.
+ * Chrome grants permission only from a user gesture, so ask from a trigger (`askForDesktopPermission`) or on the
+ * first click or key press (`askOnFirstGesture`). Whether the person wants them is their choice per browser
+ * (`desktopNoticesWanted`, read at fire time): on until they turn it off.
  */
 
 /** The browser's three answers, plus "unsupported" where the API is absent. */
@@ -35,11 +19,7 @@ export function desktopPermission(): DesktopPermission {
   return Notification.permission;
 }
 
-/**
- * Ask for permission, once; resolves with the answer (which may be "denied"
- * forever after, or "unsupported"). Safe to call when already asked: the
- * browser ignores a repeat.
- */
+/** Resolves with the answer, which may be "unsupported". Safe to call again: the browser ignores a repeat. */
 export async function askForDesktopPermission(): Promise<DesktopPermission> {
   if (desktopPermission() === "unsupported") return "unsupported";
   try {
@@ -55,10 +35,7 @@ export async function askForDesktopPermission(): Promise<DesktopPermission> {
 /** Every mounted `useDesktopPermission` hears an answer to `askForDesktopPermission`, whichever hook's trigger asked. */
 const permissionListeners = new Set<(permission: DesktopPermission) => void>();
 
-/**
- * Ask on the viewer's first click or key press, once. Returns the listener
- * cleanup, so it drops straight into a useEffect.
- */
+/** Returns the listener cleanup, for a useEffect. */
 export function askOnFirstGesture(): () => void {
   if (desktopPermission() !== "default") return () => {};
   const events = ["pointerdown", "keydown"] as const;
@@ -72,9 +49,8 @@ export function askOnFirstGesture(): () => void {
 }
 
 /**
- * Show one notification, and say whether it went. The `tag` makes the browser
- * replace rather than stack repeats of the same thing; a click focuses the
- * tab and hands over to the product's own routing, then closes the toast.
+ * Says whether it went. The `tag` makes the browser replace repeats rather than stack them. A click focuses the
+ * tab, hands over to the product's routing and closes the toast.
  */
 export function fireDesktopNotice(notice: DesktopNotice, onOpen?: () => void): boolean {
   return openDesktopNotice(notice, onOpen) !== null;
@@ -83,10 +59,7 @@ export function fireDesktopNotice(notice: DesktopNotice, onOpen?: () => void): b
 /** What a notice says. `requireInteraction` holds it on screen until the person acts, where the system allows (a ringing call). */
 export type DesktopNotice = { title: string; body?: string; tag?: string; icon?: string; requireInteraction?: boolean };
 
-/**
- * `fireDesktopNotice` for a caller that must take the notice down itself (a call offer that was answered elsewhere):
- * the notice to `close()`, or null when none was shown.
- */
+/** For a caller that must take the notice down itself: the notice to `close()`, or null when none was shown. */
 export function openDesktopNotice(notice: DesktopNotice, onOpen?: () => void): Notification | null {
   if (desktopPermission() !== "granted") return null;
   try {
@@ -109,10 +82,8 @@ export function openDesktopNotice(notice: DesktopNotice, onOpen?: () => void): N
 }
 
 /**
- * The permission, re-read whenever the browser reports it changed (including from its own site menu): the
- * Permissions API's status `change` event (browsers never fire a "permissionchange" on document), and the answer
- * to `askForDesktopPermission` wherever it was asked. A browser without the Permissions API, or one that rejects
- * the query, still learns from the ask.
+ * Re-read on the Permissions API's status `change` event (browsers never fire "permissionchange" on document) and
+ * on any answer to `askForDesktopPermission`. A browser without that API learns only from the ask.
  */
 export function useDesktopPermission(): DesktopPermission {
   const [permission, setPermission] = useState<DesktopPermission>("default");

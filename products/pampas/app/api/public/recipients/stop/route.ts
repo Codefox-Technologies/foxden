@@ -6,11 +6,7 @@ import { readJson } from "@codefox/shared/http/body";
 import { rateLimitInfo } from "@codefox/shared/http/rate-limit";
 export const dynamic = "force-dynamic";
 
-// POST /api/public/recipients/stop — flip reminders_stopped for the
-// recipient a stop token names. ALWAYS 200 { stopped: true } whether the
-// token verified or not (ruling 9 + no-oracle: a stop probe learns
-// nothing). Origin: ours only (FORMS_ORIGIN/BASE_URL) — the hosted /stop
-// page is the only caller, so no form allowlist applies here.
+// Always 200 { stopped: true }, whether the token verified or not, so a probe learns nothing.
 
 export async function OPTIONS(req: Request) {
   const o = checkOrigin(req, []);

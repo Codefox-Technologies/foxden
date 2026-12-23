@@ -62,8 +62,8 @@ export function loginRefusal(
       failure,
       line: "the registry rejected the pull token",
       text:
-        `the registry rejected this box's pull token, so the updater's image cannot be pulled.${said}\n` +
-        `  → re-issue the token, \`foxden config set ${pair.tokenKey ?? "the pull token"}\`, then run this again`,
+        `the registry rejected this server's pull token, so the updater's image cannot be pulled.${said}\n` +
+        `  → re-issue the token, \`foxden settings set ${pair.tokenKey ?? "the pull token"}\`, then run this again`,
     };
   }
   if (failure === "unreachable") {
@@ -71,10 +71,10 @@ export function loginRefusal(
     const column = Math.max(probe.length, retry.length) + 3;
     return {
       failure,
-      line: "the box could not reach the registry",
+      line: "the server could not reach the registry",
       text:
-        `this box could not reach the registry at "${host}", so the updater's image cannot be pulled; the pull token was not the problem.${said}\n` +
-        `  → ${probe.padEnd(column)}from the box: any answer, even UNAUTHORIZED, means it can reach the registry\n` +
+        `this server could not reach the registry at "${host}", so the updater's image cannot be pulled; the pull token was not the problem.${said}\n` +
+        `  → ${probe.padEnd(column)}from the server: any answer, even UNAUTHORIZED, means it can reach the registry\n` +
         `  → ${retry.padEnd(column)}again once it can`,
     };
   }
@@ -85,4 +85,12 @@ export function loginRefusal(
       `signing in to the registry at "${host}" failed, so the updater's image cannot be pulled.${said}\n` +
       `  → ${retry}   again once what docker said above is dealt with`,
   };
+}
+
+/** Docker's reason, once: it repeats a failure for every image and layer, and says each twice. */
+export function dockerSaid(detail: string): string {
+  const text = stripEscapes(detail);
+  const missing = /([\w./-]+:[\w.-]+): not found/.exec(text);
+  if (missing) return `${missing[1]} is not published.`;
+  return text.split("\n").map((line) => line.trim().replace(/^Error response from daemon: /, "")).filter(Boolean).at(-1) ?? "";
 }

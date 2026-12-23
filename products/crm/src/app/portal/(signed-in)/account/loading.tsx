@@ -4,11 +4,6 @@ import { Field } from "@/components/ui";
 import { Section } from "../_parts";
 import { BandSkeleton, FaceSkeleton, Line } from "../_skeletons";
 
-/**
- * Account in outline: who they are, the agreement, the partnership, in the
- * page's own cards (Corwin). The header card had no face on its band and
- * came in 110px short on a phone.
- */
 export default async function PortalAccountLoading() {
   const t = await getTranslations("portal");
   return (
@@ -45,7 +40,6 @@ export default async function PortalAccountLoading() {
                 <Line className="text-sm font-medium" width={120} />
               </div>
             ))}
-            {/* What the partnership covers: every partnership has its line, most of them short. */}
             <div className="py-2.5">
               <dt className="text-xs text-muted-foreground">{t("partnershipNature")}</dt>
               <Line className="mt-1 text-sm" width="70%" />
@@ -54,8 +48,6 @@ export default async function PortalAccountLoading() {
           <p className="border-t border-border px-5 py-3 text-xs leading-relaxed text-muted-foreground">{t("termsReadOnly")}</p>
         </Section>
         <Section title={t("changePassword")}>
-          {/* The form's own fields with their words (the same for everybody), the
-              rule under the new password, and its button, touch-sized on a phone. */}
           <div className="max-w-md px-5 py-4">
             <div className="space-y-4">
               <Field label={t("currentPassword")}><Skeleton height="var(--fx-control-h)" /></Field>

@@ -1,35 +1,17 @@
 /**
- * The signed-document moment (H11): `corsac.document.completed` makes the signed copy a file page in
- * the client's space, noted with the day it was signed.
- *
- * - **Placed by Library's own record, never by a name.** The only link from a Corsac document to a client that exists
- *   is a document a room's gate made (`corsac_documents`): its room is in a space, and that space is a
- *   client's when its type is for one party. Any other document is `no-place`, `not-a-room-document`: Corsac's event
- *   names only the document, and Library's key reads only documents it made itself. The room's space is the page's
- *   space, so every reader of the page reads the space its source belongs to (`everyReaderReads`'s rule).
- * - **The event is a hint.** Corsac is asked again (`GET /documents/{id}`, with the key that made it): only a document
- *   Corsac says is completed now is filed, and only its sealed copy (`/documents/{id}/download`).
- * - **As the brain may.** Written as the brain's agent, on channel `mcp`, under the run's session, only where it may
- *   write a version (`brainFiling`, ./listen/may-file.ts): a file is not a suggestion, so where AI may only suggest it
- *   is `no-place` with what would let it. A space whose managers switched moments off is `skipped`.
- * - **Once.** One run per document (its slot), one page per document in the organisation (`import_key`
- *   `moment:corsac-signed:<id>`), so a replay, a second job and a retry after a crash file nothing twice.
- * - **Only a live room's live document.** The room not deleted, the gate step not removed, the document the step's
- *   current one (`sent`, never superseded): a document whose room or step is gone is no longer followed by the gate's
- *   webhook or reconciliation, so a copy filed from it could never be withdrawn.
- * - **Confidential.** The page is marked confidential (0059), so no room can show it: a signed copy is one invitee's
- *   agreement, never another invitee's reading.
- * - **Withdrawn when the document is.** A void, a decline, an expiry, or the document leaving Corsac, as Library's own
- *   gate learns it (Corsac's webhook, or its reconciliation), trashes the page the brain filed, found by that key,
- *   when only the brain wrote it ({@link withdrawSigned}). A page a person added a version to stays, and the run says
- *   so. A withdrawal that cannot be done yet (no agent to act as, the agent no longer able to edit there, a fault) is
- *   tried again until it is done, and the Brain screen says what would let it.
- * - **Only what is signed while it is on.** A document signed before the moment was switched on in its organisation,
- *   or in its space, is `skipped` (`before-on`): switching the moment on, or off and on again, never files the past.
- * - **Never twice.** A lasting record of each filing (`brain_moment_filings`, 0084) outlives the page, the inbox and the
- *   run log, so a copy a person put in the trash is never filed again, and a withdrawal knows the agent that filed it.
- * - **A lost event is caught.** The hourly sweep files a room's document Library's own gate knows is completed, within
- *   the days an event can still be lost in, and that no event brought ({@link reconcileSigned}), bounded per sweep.
+ * `corsac.document.completed` files the signed copy as a page in the client's space.
+ * - Placed by Library's own record (`corsac_documents`), never by a name: only a document a live room's
+ * gate made, on its current step, in a space for one party. A document the gate no longer follows could
+ * never be withdrawn.
+ * - The event is a hint: only a document Corsac says is completed now is filed.
+ * - Written as the brain's agent, only where it may write a version (`brainFiling`): a file cannot be a
+ * suggestion.
+ * - One run and one page per document (`moment:corsac-signed:<id>`), and `brain_moment_filings` outlives
+ * the page and the run log, so a copy a person trashed is never filed again.
+ * - Marked confidential, so no room can show it: a signed copy is one invitee's agreement.
+ * - Trashed when the document is voided, declined, expired or gone, if only the brain wrote it ({@link
+ * withdrawSigned}); tried again until it is done.
+ * - Only what is signed while the moment is on; a lost event is caught hourly ({@link reconcileSigned}).
  */
 import { formatDate } from "@codefox/shared/format";
 import { createHash } from "node:crypto";
@@ -60,12 +42,11 @@ export type SignedDeps = IdentityDeps;
 /** The page's address in the organisation, whatever a person later calls it or wherever they move it. */
 export const signedImportKey = (documentId: string) => `moment:corsac-signed:${documentId}`;
 const PREFIX = "moment:corsac-signed:";
-/** The filing run's slot, and the withdrawal's: one each per document. */
 const fileSlot = (documentId: string) => `corsac-signed:${documentId}`;
 const withdrawSlot = (documentId: string) => `corsac-signed:${documentId}:withdraw`;
 
 /** The folder signed copies go under in a space, by its key; titled as the suite's document home titles them. */
-export const SIGNED_FOLDER_KEY = "brain/signed";
+const SIGNED_FOLDER_KEY = "brain/signed";
 const FOLDER_TITLE = LIBRARY_FILING_KINDS.corsac.signed;
 
 const NOTE = "Filed by the brain when the document was signed in Corsac.";
@@ -73,8 +54,8 @@ const NOTE = "Filed by the brain when the document was signed in Corsac.";
 const noPlace = (result: string, detail?: Record<string, unknown>): MomentResult => ({ status: "no-place", result, detail });
 
 /**
- * Where a document a room made belongs: the room's space, when it is a client's. Only a live room's current document
- * on a step still in its gate: what the gate still follows, so what is filed from it can be withdrawn.
+ * Only a live room's current document on a step still in its gate, and the room's space only when it is a
+ * client's.
  */
 async function placeOf(db: Db, organisationId: string, documentId: string) {
   const [row] = await db
@@ -91,10 +72,10 @@ async function placeOf(db: Db, organisationId: string, documentId: string) {
 }
 
 /**
- * Since when the moment has been on for the organisation and, where its managers chose, the space: the later of the
- * two. Null while it is off in either.
+ * The later of the organisation's switch and, where its managers chose, the space's. Null while it is off
+ * in either.
  */
-export async function signedOnSince(db: Db, organisationId: string, spaceId: string): Promise<Date | null> {
+async function signedOnSince(db: Db, organisationId: string, spaceId: string): Promise<Date | null> {
   return momentOnSince(db, organisationId, "corsac-signed", spaceId);
 }
 
@@ -109,7 +90,6 @@ async function keyedPage(db: Db, organisationId: string, documentId: string): Pr
   return row ?? null;
 }
 
-/** The space's folder for signed copies: found by its key, or made. */
 async function folderIn(db: Db, run: Run, identity: Extract<Awaited<ReturnType<typeof brainIdentity>>, { ok: true }>, spaceId: string): Promise<string | null> {
   const find = async () => (await db.select({ id: pages.id }).from(pages).where(and(eq(pages.spaceId, spaceId), eq(pages.key, SIGNED_FOLDER_KEY), isNull(pages.trashedAt))))[0]?.id ?? null;
   const found = await find();
@@ -216,8 +196,8 @@ export async function fileSigned(db: Db, row: InboxRow, deps: SignedDeps = {}): 
 export const WITHDRAW_JOB = "library.deliver.brain.moment-withdraw" as const;
 
 /**
- * The gate learnt a document is no longer signed (voided, declined, expired, gone): withdraw what the brain filed of it.
- * `retry` keys the job by the hour (the sweep's), so a withdrawal whose earlier job gave up is queued again.
+ * `retry` keys the job by the hour (the sweep's), so a withdrawal whose earlier job gave up is queued
+ * again.
  */
 export async function signedUndone(db: Db, organisationId: string, documentId: string, why: string, opts: { retry?: Date } = {}): Promise<boolean> {
   if (!(await keyedPage(db, organisationId, documentId))) return false;
@@ -233,17 +213,11 @@ export const WITHDRAW_WORDS: Record<string, string> = {
 };
 
 /**
- * Trashes the page the brain filed for a document, found by its own record (the page's import key), when nothing but
- * the brain wrote it, whatever the switches say: a withdrawal is never switched off.
- *
- * - **The brain's own lines are the filing agent's**, as the lasting record of the filing names it
- *   (`brain_moment_filings`), whoever is named now and however long ago the run left the log. A version by anyone else,
- *   another agent included, makes the page a person's (`person-kept`), and that is final; so does a page the record does
- *   not name.
- * - **Tried again until it is done.** No agent to act as, an agent that can no longer edit there, or a fault finishes
- *   the run `failed` (the next attempt takes it over; the Brain screen counts it) and throws, so the lane retries; the
- *   hourly sweep queues it again after that. Only the access check is read as a refusal: anything else is a fault.
- * - **Gone already is done.** A page a person put in the trash, or one gone for good, ends a withdrawal that waited.
+ * Trashes the page the brain filed, found by its import key, whatever the switches say. The brain's own
+ * lines are the filing agent's, as `brain_moment_filings` names it, whoever is named now: a version by
+ * anyone else makes the page a person's (`person-kept`), and that is final.
+ * No agent, no right to edit there, or a fault finishes the run `failed` and throws, so the lane retries.
+ * A page already gone is done.
  */
 export async function withdrawSigned(db: Db, organisationId: string, documentId: string, _why: string): Promise<"trashed" | "person-kept" | "none"> {
   const page = await keyedPage(db, organisationId, documentId);
@@ -289,7 +263,6 @@ export async function withdrawSigned(db: Db, organisationId: string, documentId:
   return "trashed";
 }
 
-/** Withdrawals that wait, by reason, for the Brain screen: each a failed run the next attempt takes over. */
 export async function waitingWithdrawals(db: Db, organisationId: string): Promise<Array<{ reason: string; count: number }>> {
   const rows = await db
     .select({ reason: brainRuns.reason, count: sql<number>`count(*)::int` })
@@ -300,11 +273,8 @@ export async function waitingWithdrawals(db: Db, organisationId: string): Promis
 }
 
 /**
- * The hourly sweep's catch: a filed document whose gate state Library's own reconciliation has since found not done
- * (Corsac answered 404 for it, or a void the webhook never brought), queued for withdrawal, bounded: those never
- * tried first, oldest first, and those still waiting after, so a stuck one never crowds out a new one. Driven from the
- * gate's states (few) to the page by its import key (the unique index), never a scan of pages; a document whose
- * withdrawal finished (done, or a person kept the page) is not looked at again.
+ * Those never tried come first, so a stuck one never crowds out a new one. Driven from the gate's states
+ * (few) to the page by its import key, never a scan of pages.
  */
 export async function sweepSigned(db: Db, now = new Date(), limit = 50): Promise<number> {
   await closeGoneWithdrawals(db, now, limit);
@@ -328,19 +298,15 @@ export async function sweepSigned(db: Db, now = new Date(), limit = 50): Promise
 }
 
 /**
- * The hourly sweep's other catch (H11 review): a room's document Library's own gate knows was completed in Corsac
- * within the last {@link RECONCILE_DAYS} days and after the moment went on (in the organisation, and in the space where
- * its managers chose), never filed (the lasting record), with no filing run and no event kept for it, is handed to the
- * moment as if its event had come, oldest first, bounded. A delivery lost (Admin dead-lettered it during a secret
- * rotation, say) is filed within the hour; nothing from before the switch, or from while it was off, ever is. Each
- * document is reconciled once: what it becomes is its inbox row's.
+ * A room's document completed within {@link RECONCILE_DAYS} days and after the moment went on, never filed
+ * and with no run or event kept for it, is handed over as if its event had come. Nothing from before the
+ * switch, or from while it was off, ever is. Each document is reconciled once.
  */
 /**
- * The sweep's tidy-up (H11 third review): a withdrawal still waiting (`failed`) whose page a person has since trashed,
- * or that is gone for good, has nothing left to take out, and no job will come for it (the queue needs a live page), so
- * it is closed as done here, bounded, and the Brain screen stops counting it. Answers how many.
+ * A withdrawal still waiting whose page a person has since trashed has nothing left to take out, and no
+ * job will come for it, so it is closed as done here. Answers how many.
  */
-export async function closeGoneWithdrawals(db: Db, now = new Date(), limit = 50): Promise<number> {
+async function closeGoneWithdrawals(db: Db, now = new Date(), limit = 50): Promise<number> {
   const rows = (await db.execute(sql`
     UPDATE brain_runs SET status = 'done', reason = 'already-gone', finished_at = ${now.toISOString()}::timestamptz
      WHERE id IN (
@@ -354,11 +320,8 @@ export async function closeGoneWithdrawals(db: Db, now = new Date(), limit = 50)
   return rows.length;
 }
 
-/**
- * How far back the catch-up looks: Admin keeps an event seven days and retries it about a day, so an event older than
- * this was not lost in delivery. Filing older signed documents is a person's explicit act, not this sweep's.
- */
-export const RECONCILE_DAYS = 8;
+/** Admin keeps an event seven days and retries it about a day, so an older one was not lost in delivery. */
+const RECONCILE_DAYS = 8;
 
 export async function reconcileSigned(db: Db, limit = 20, now = new Date()): Promise<number> {
   const rows = (await db.execute(sql`

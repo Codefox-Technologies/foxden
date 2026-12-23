@@ -6,11 +6,8 @@ const body = z.string().trim().min(1).max(10_000);
 // A needs_review body is discarded below, so it may be empty or null; a draft's may not.
 const replySchema = z.object({
   decision: z.enum(["draft", "needs_review", "social", "clarify", "converse"]), body: z.string().trim().max(10_000).nullable(),
-  // Hard limits. The prompt asks for at most three citations, 300-character quotes
-  // and a 600-character body; the citation count is enforced, the quote and body
-  // caps here are ceilings and the prompt's figures are advisory. An absent
-  // evidence key means none: a draft still needs a citation below, so only
-  // needs_review is affected.
+  // The citation count is enforced; the quote and body caps are ceilings, and the prompt's smaller figures are
+  // advisory. An absent evidence key means none: a draft still needs a citation below.
   evidence: z.array(z.object({ chunkId: z.string().uuid(), quote: z.string().min(1).max(1_200) }).strict()).max(6).default([]),
   reason: z.enum(["missing_evidence", "conflicting_evidence", "unsafe_request", "person_requested"]).nullable(),
 }).strict();
@@ -46,11 +43,7 @@ function unsourcedNumber(body: string, sources: string[]): boolean {
   return values(body).some((value) => !known.has(value));
 }
 
-// Citation comparison ignores the typography a model reintroduces when it
-// condenses a source: NFKC and case, quote marks it adds around a title
-// ("Password Query" for Password Query), dash and ellipsis variants, and
-// whitespace including line breaks.
-export function normalizeCitationText(text: string): string {
+function normalizeCitationText(text: string): string {
   return text
     .normalize("NFKC")
     .toLowerCase()
@@ -68,12 +61,8 @@ function citationTokens(text: string): string[] {
   return (normalizeCitationText(text).match(/[\p{L}\p{N}]{2,}/gu) ?? []).filter((token) => !STOPWORDS.has(token));
 }
 
-// A quote matches its chunk exactly, or after normalisation, or — for a quote
-// the model genuinely condensed — when at least 80% of its content words
-// appear in the chunk (at least three of them) and every number it states
-// does too. The number rule keeps the check that caught a misquoted time: a
-// condensed timetable keeps its numbers, "08:00 to 20:00" for "08:00 to 16:30"
-// does not. Matching constrains attribution; it does not prove entailment.
+// Every number a quote states must appear in the chunk: that catches a misquoted time, "08:00 to 20:00" for "08:00 to
+// 16:30". Matching constrains attribution; it does not prove entailment.
 export function quoteMatchesChunk(quote: string, chunkText: string): boolean {
   if (!quote.trim()) return false;
   if (chunkText.includes(quote)) return true;
@@ -101,20 +90,14 @@ export function validateOutput(kind: AiKind, text: string, context: AiContext, p
       return { state: "ready", body: output.body, citations: [], messageIds: output.messageIds, reason: context.truncated ? "history_truncated" : null };
     }
     const output = replySchema.parse(json);
-    // The policy shapes. Both are accepted only while the policy allows them
-    // (clarify also only while the conversation's one clarification is unused);
-    // anything else — flags off, a malformed shape, a clarify that names a URL —
-    // degrades to the same needs_review / missing_evidence the run would have
-    // reached without the policy. The social line itself is never model text.
-    // With the conversational switch off, its shapes are as invalid as before it existed.
+    // Accepted only while the policy allows them. Anything else (flags off, a malformed shape, a clarify that names a
+    // URL) degrades to needs_review / missing_evidence. The social line itself is never model text.
     const conversational = policy?.conversational === true;
     if (!conversational && (output.decision === "converse" || output.reason === "person_requested" || output.evidence.length > 3)) throw new Error();
     const visitorText = context.messages.filter((m) => m.kind === "incoming").map((m) => m.body).join("\n");
-    // The conversational switch: a converse (or a clarify, which it replaces) is
-    // the model's own words, accepted while the conversation's run of them is
-    // under the limit and only without the obvious shapes of a sourced fact
-    // (digits, number, month, weekday and clock words the visitor did not use
-    // first; currency; addresses; links). Facts go out only in a cited draft.
+    // The model's own words, accepted while the conversation's run of them is under the limit and only without the
+    // shapes of a sourced fact (digits; number, month, weekday and clock words the visitor did not use first;
+    // currency; addresses; links). Facts go out only in a cited draft.
     if (output.decision === "converse" || (output.decision === "clarify" && conversational)) {
       const words = output.body ?? "";
       if (conversational && policy?.converseAllowed === true && words.length >= 1 && words.length <= 500 && !leaks(words) && !statesFact(words, visitorText))
@@ -138,13 +121,8 @@ export function validateOutput(kind: AiKind, text: string, context: AiContext, p
     // refused keeps its reason; the leak check only guards what may be sent.
     const body = output.decision === "draft" ? output.body ?? "" : "";
     if (leaks(body)) throw new Error();
-    // Every citation must quote an offered external chunk, but a quote the
-    // model re-laid-out is still that chunk's text: match tolerantly and keep
-    // the model's wording for staff to see. A citation that matches nothing —
-    // or names a chunk never offered — is dropped rather than fatal; a draft
-    // still needs one to survive. A chunk quoted several times (one document
-    // often lands in one chunk) is cited once, by its first excerpt, in order
-    // of first appearance.
+    // Matched tolerantly, keeping the model's wording for staff to see. A citation that matches nothing is dropped
+    // rather than fatal; a draft still needs one to survive.
     const citations: AiCitation[] = [];
     for (const reference of output.evidence) {
       const source = context.evidence.find((e) => e.id === reference.chunkId && e.audience === "external");
@@ -154,15 +132,9 @@ export function validateOutput(kind: AiKind, text: string, context: AiContext, p
     }
     if (output.decision === "draft" && (!body || !citations.length || output.reason !== null)) throw new Error();
     if (output.decision === "draft" && conversational && unsourcedNumber(body, [...context.evidence.filter((e) => e.audience === "external").map((e) => e.text), visitorText])) throw new Error();
-    // A draft offered a stale relative-day notice is never sent, whether or not
-    // it cites the notice. The prompt asks the model to date a notice from its
-    // effectiveFrom, and a model at low reasoning effort does not: on the live
-    // evaluation Sonnet 5 sent a three-week-old "this Friday" notice as current
-    // at low, low with the note, and medium — and the commoner failure is the
-    // quieter one, answering confidently from the ordinary value while a notice
-    // that may override it sits unread in the same evidence. Whether the notice
-    // still applies is the question a person must settle, so the offer decides
-    // it here, not the model or its effort.
+    // A draft offered a stale relative-day notice is never sent, whether or not it cites the notice. Models at low
+    // effort send a three-week-old "this Friday" as current, or answer from the ordinary value and ignore the notice.
+    // Whether it still applies is for a person to settle.
     if (output.decision === "draft" && context.evidence.some((source) => staleRelativeNote(source, new Date()) !== null))
       return { state: "needs_review", body: null, citations, messageIds: [], reason: "conflicting_evidence" };
     if (output.decision === "needs_review" && output.reason === null) throw new Error();

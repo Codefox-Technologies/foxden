@@ -11,10 +11,6 @@ export function normalizeOrigin(raw: string, allowHttp: boolean): string | null 
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1"]);
 
-/**
- * An allowed embed origin: https, except plain http for a site on this machine (localhost, 127.0.0.1),
- * where a developer tries the embed before it goes live. Used by the editor and its save alike.
- */
 export function normalizeEmbedOrigin(raw: string, allowHttp: boolean): string | null {
   let loopback = false;
   try {

@@ -1,9 +1,20 @@
 # Try Foxden locally: Fennec, Corsac, Pampas, Culpeo, Arctic, Library and Cape with demo data, on
-# localhost, behind Admin's `codefox` MCP gateway, so one agent connection reaches all seven.
+# this machine, behind Admin's `foxden` MCP gateway, so one agent connection reaches all seven.
 # Start it with ../scripts/demo.sh (which prepares the build contexts under .ctx/);
 # do not run this file by hand. Nothing here is for production: one throwaway
 # Postgres, a published demo password, gateway key and console sign-in link, no email,
 # no AI, no outbound integrations.
+#
+# Three containers run, and one more runs once:
+#   db         one Postgres, one database per product
+#   suite      Admin, Fennec, Corsac, Pampas, Culpeo, Library and Cape (packages/suite): each product's own image
+#              laid into one container, every process supervised on its own, each product as its own user with
+#              its own environment, data directory and heap ceiling. What each product runs, its seed included,
+#              is ./suite/programs.json, mounted over the image's production table.
+#   arctic     Arctic, whose image is Debian (ffmpeg, its recording tools), so it is not one of the suite's
+#   admin-seed Admin's migrations and demo data, from Admin's builder stage; it exits when it has finished
+# The products' own images are built first, as build steps (the `images` profile), never run: the suite image is
+# assembled from them.
 name: foxden-demo
 
 x-demo: &demo
@@ -19,53 +30,49 @@ x-demo: &demo
   EMAIL_BACKEND: none
   NEXT_TELEMETRY_DISABLED: "1"
 
-# Admin's origin, one address for the browser and the containers alike: a browser takes
-# admin.localhost to this machine, and on the compose network it is the admin service's alias,
-# where Admin listens on the port it is published on. Admin signs the gateway's per-call tokens
-# and its sign-in assertions as this issuer, and each product fetches its keys from here. So the
-# single-sign-on button on the products' login pages works once the demo person has signed in to
-# the console (scripts/demo.sh prints the link); the agent connects on localhost, the same server.
-x-issuer: &issuer http://admin.localhost:${DEMO_ADMIN_PORT:-3115}
+# Every product has a name of its own under foxden.localhost, one address for the browser and the containers alike: a
+# browser takes any *.localhost name to this machine by itself (no hosts file), and on the compose network the name is
+# an alias of the service that serves it, which listens on the port it is published on. They are names of one site, as a
+# real install's are, because each product's page reads its bell and its palette from Admin with the person's Admin
+# cookie, which a browser sends only between addresses of one site (`localhost` beside `admin.localhost` is two).
+# Admin signs the gateway's per-call tokens and its sign-in assertions as this issuer, and each product fetches its keys
+# from here. The agent connects on plain localhost, the same server.
+x-issuer: &issuer http://admin.foxden.localhost:${DEMO_ADMIN_PORT:-3115}
 
 # Each product is paired with Admin as `foxden init` pairs it: Admin's origin and the product's own
 # access-feed secret (Admin holds each as FEED_SECRET_<APP>). That is what lets Admin send a product
 # the signed member invitation that makes the demo's agent there, what each product reads people's
 # access from (in shadow: logged, never refused) and how each product's MCP calls reach Admin's
-# Agent activity. Published like the rest: they open this throwaway demo and nothing else.
-x-feed-fennec: &feed-fennec foxden-demo-feed-fennec-not-for-real-use
-x-feed-corsac: &feed-corsac foxden-demo-feed-corsac-not-for-real-use
-x-feed-pampas: &feed-pampas foxden-demo-feed-pampas-not-for-real-use
-x-feed-culpeo: &feed-culpeo foxden-demo-feed-culpeo-not-for-real-use
+# Agent activity. Published like the rest: they open this throwaway demo and nothing else. The suite's
+# products read theirs from ./suite/programs.json; Arctic and Admin's seed read them here.
 x-feed-arctic: &feed-arctic foxden-demo-feed-arctic-not-for-real-use
-x-feed-library: &feed-library foxden-demo-feed-library-not-for-real-use
-x-feed-cape: &feed-cape foxden-demo-feed-cape-not-for-real-use
 
-# Admin's environment, shared by its seed and its server. Each product origin is the address a
-# browser uses, so the console's links and the sign-in redirect Admin registers for each product
-# are right; the admin service forwards each of those ports to its product on the compose network
-# (loopback.mjs), so the gateway calls the same addresses. Fennec's is forwarded to its MCP process,
-# the one thing Admin calls there.
+# Admin's environment, as its seed reads it (the server's own is ./suite/programs.json, the same values). Each
+# product origin is the address a browser uses, so the console's links and the sign-in redirect Admin registers for
+# each product are right.
 x-admin-env: &admin-env
   <<: *demo
   DATABASE_URL: postgres://demo:demo@db:5432/admin
   APP_ORIGIN: *issuer
   PORT: ${DEMO_ADMIN_PORT:-3115}
-  HOME_ORG_ID: org_larkmoor
+  # Named from the demo person's domain, as `foxden init` names it and as Arctic and Library name theirs: under any
+  # other name those two refuse a person added in Admin.
+  HOME_ORG_ID: org_example_com
   STORAGE_DIR: /data
-  FENNEC_ORIGIN: http://localhost:${DEMO_FENNEC_PORT:-3110}
-  CORSAC_ORIGIN: http://localhost:${DEMO_CORSAC_PORT:-3111}
-  PAMPAS_ORIGIN: http://localhost:${DEMO_PAMPAS_PORT:-3112}
-  COMMUNICATIONS_ORIGIN: http://localhost:${DEMO_CULPEO_PORT:-3113}
-  RECALL_ORIGIN: http://localhost:${DEMO_ARCTIC_PORT:-3114}
-  LIBRARY_ORIGIN: http://localhost:${DEMO_LIBRARY_PORT:-3116}
-  CAPE_ORIGIN: http://localhost:${DEMO_CAPE_PORT:-3118}
-  FEED_SECRET_FENNEC: *feed-fennec
-  FEED_SECRET_CORSAC: *feed-corsac
-  FEED_SECRET_PAMPAS: *feed-pampas
-  FEED_SECRET_COMMUNICATIONS: *feed-culpeo
+  FENNEC_ORIGIN: http://crm.foxden.localhost:${DEMO_FENNEC_PORT:-3110}
+  CORSAC_ORIGIN: http://sign.foxden.localhost:${DEMO_CORSAC_PORT:-3111}
+  PAMPAS_ORIGIN: http://forms.foxden.localhost:${DEMO_PAMPAS_PORT:-3112}
+  COMMUNICATIONS_ORIGIN: http://support.foxden.localhost:${DEMO_CULPEO_PORT:-3113}
+  RECALL_ORIGIN: http://meet.foxden.localhost:${DEMO_ARCTIC_PORT:-3114}
+  LIBRARY_ORIGIN: http://library.foxden.localhost:${DEMO_LIBRARY_PORT:-3116}
+  CAPE_ORIGIN: http://calls.foxden.localhost:${DEMO_CAPE_PORT:-3118}
+  FEED_SECRET_FENNEC: foxden-demo-feed-fennec-not-for-real-use
+  FEED_SECRET_CORSAC: foxden-demo-feed-corsac-not-for-real-use
+  FEED_SECRET_PAMPAS: foxden-demo-feed-pampas-not-for-real-use
+  FEED_SECRET_COMMUNICATIONS: foxden-demo-feed-culpeo-not-for-real-use
   FEED_SECRET_RECALL: *feed-arctic
-  FEED_SECRET_LIBRARY: *feed-library
-  FEED_SECRET_CAPE: *feed-cape
+  FEED_SECRET_LIBRARY: foxden-demo-feed-library-not-for-real-use
+  FEED_SECRET_CAPE: foxden-demo-feed-cape-not-for-real-use
   # The mailed-link door, on so that the console redeems the sign-in link the seed arms. The key is
   # a placeholder Resend refuses, so a link asked for on the sign-in page never arrives.
   RESEND_API_KEY: re_foxden_demo_placeholder_sends_nothing
@@ -77,10 +84,15 @@ x-app: &app
     db:
       condition: service_healthy
 
+# A product's own image, built from its own Dockerfile and never run: the suite image is laid together from these.
+x-image: &image
+  profiles: [images]
+
 services:
   db:
-    image: postgres:17-alpine
+    image: postgres:19-alpine
     environment:
+      PGDATA: /var/lib/postgresql/data
       POSTGRES_USER: demo
       POSTGRES_PASSWORD: demo
       POSTGRES_DB: postgres
@@ -96,170 +108,125 @@ services:
       timeout: 5s
       retries: 60
 
-  fennec:
-    <<: *app
+  fennec-image:
+    <<: *image
     build:
       context: .ctx/crm
       args:
         SKIP_BUILD_TYPECHECK: "1"
-    environment:
-      <<: *demo
-      DATABASE_URL: postgres://demo:demo@db:5432/fennec
-      APP_ORIGIN: http://localhost:${DEMO_FENNEC_PORT:-3110}
-      SEED_ORG_NAME: *org
-      SEED_OWNER_EMAIL: demo@example.com
-      SEED_OWNER_NAME: ${DEMO_NAME:-Tamsin Reed}
-      CODEFOX_AUTH_ORIGIN: *issuer
-      CODEFOX_AUTH_FEED_SECRET: *feed-fennec
-      CODEFOX_AUTH_ISSUER: *issuer
-      # Fennec reads Admin's origin under this name for its suite events and MCP audit (filled from
-      # CODEFOX_AUTH_ORIGIN only under CODEFOX_APEX, which the demo does not set).
-      ADMIN_ORIGIN: *issuer
-      # Only the gateway calls Fennec's MCP process, at Fennec's own address (Admin forwards it here).
-      MCP_ALLOWED_HOSTS: localhost:${DEMO_FENNEC_PORT:-3110}
-      # Deal paper (an NDA per deal) drawn, sent and followed in Corsac, with the key Corsac's seed
-      # publishes. Corsac's origin is the browser's, so a document link opens; this container forwards
-      # that port to Corsac (loopback.mjs), so the API calls reach it too.
-      CORSAC_ORIGIN: http://localhost:${DEMO_CORSAC_PORT:-3111}
-      CORSAC_API_KEY: ${DEMO_CORSAC_API_KEY:?start the demo with scripts/demo.sh}
-      # Read by demo-larkmoor.ts only, to file Larkmoor's Arctic meetings and Cape's calls on Fennec's timeline
-      # as each product's link would.
-      DEMO_ARCTIC_DATABASE_URL: postgres://demo:demo@db:5432/arctic
-      DEMO_CAPE_DATABASE_URL: postgres://demo:demo@db:5432/cape
-      DEMO_ARCTIC_ORIGIN: http://localhost:${DEMO_ARCTIC_PORT:-3114}
-    volumes:
-      - ./loopback.mjs:/demo/loopback.mjs:ro
-      - ./seed/fennec-password.ts:/app/scripts/demo-password.ts:ro
-      - ./seed/fennec-demo.ts:/app/scripts/demo-larkmoor.ts:ro
-    # seed-demo refuses NODE_ENV=production, so it runs with its own NODE_ENV.
-    # The worker draws the deal paper an agent asks for (prepare_deal_paper is a job); it starts
-    # before demo-larkmoor.ts, which waits for it to evaluate the seed's own rules first.
-    command:
-      - sh
-      - -c
-      - |
-        set -e
-        node /demo/loopback.mjs ${DEMO_CORSAC_PORT:-3111}=corsac:3000 &
-        node scripts/db-migrate.mjs --bootstrap
-        NODE_ENV=development npx tsx scripts/seed-demo.ts
-        npx tsx scripts/demo-password.ts
-        npx tsx src/worker/index.ts &
-        npx tsx scripts/demo-larkmoor.ts
-        npx tsx src/mcp/http.ts &
-        exec node server.js
-    ports:
-      - "127.0.0.1:${DEMO_FENNEC_PORT:-3110}:3000"
-
-  corsac:
-    <<: *app
+  corsac-image:
+    <<: *image
     build:
       context: .ctx/corsac
-    environment:
-      <<: *demo
-      DATABASE_URL: postgres://demo:demo@db:5432/corsac
-      BASE_URL: http://localhost:${DEMO_CORSAC_PORT:-3111}
-      ALLOWED_EMAIL_DOMAINS: example.com
-      TSA_ENABLED: "false"
-      STORAGE_DIR: /data
-      CORSAC_SETUP_TOKEN: foxden-demo-setup-token
-      CODEFOX_AUTH_ORIGIN: *issuer
-      CODEFOX_AUTH_FEED_SECRET: *feed-corsac
-      CODEFOX_AUTH_ISSUER: *issuer
-      DEMO_CORSAC_API_KEY: ${DEMO_CORSAC_API_KEY:?start the demo with scripts/demo.sh}
-    volumes:
-      - corsac-data:/data
-      - ./seed/corsac-demo.ts:/app/scripts/demo-seed.ts:ro
-      - ./seed/signatures:/app/scripts/demo-signatures:ro
-    # The worker seals each document signed in the demo (and runs Corsac's other jobs), as the
-    # production stack's worker service does, from the same image and environment. It starts after
-    # the seed, which seals its own documents; the worker's copy of those jobs finds them sealed.
-    command:
-      - sh
-      - -c
-      - |
-        set -e
-        npm run db:migrate
-        npx tsx scripts/demo-seed.ts
-        npm run worker &
-        exec npm run start
-    ports:
-      - "127.0.0.1:${DEMO_CORSAC_PORT:-3111}:3000"
-
-  pampas:
-    <<: *app
+  pampas-image:
+    <<: *image
     build:
       context: .ctx/pampas
-    environment:
-      <<: *demo
-      DATABASE_URL: postgres://demo:demo@db:5432/pampas
-      BASE_URL: http://localhost:${DEMO_PAMPAS_PORT:-3112}
-      FORMS_ORIGIN: http://localhost:${DEMO_PAMPAS_PORT:-3112}
-      ALLOWED_EMAIL_DOMAINS: example.com
-      STORAGE_DIR: /data
-      PAMPAS_SETUP_TOKEN: foxden-demo-setup-token
-      CODEFOX_AUTH_ORIGIN: *issuer
-      CODEFOX_AUTH_FEED_SECRET: *feed-pampas
-      CODEFOX_AUTH_ISSUER: *issuer
-    volumes:
-      - pampas-data:/data
-      - ./seed/pampas-contact.json:/app/templates/contact.json:ro
-      - ./seed/pampas-demo.ts:/app/scripts/demo-seed.ts:ro
-    # The marker keeps a restart from importing the form twice; `demo.sh reset` removes the volume.
-    command:
-      - sh
-      - -c
-      - |
-        set -e
-        npm run db:migrate
-        if [ ! -f /data/.demo-seeded ]; then
-          npm run provision-password-admin -- "$$DEMO_EMAIL" "$$DEMO_PASSWORD" "$$DEMO_NAME"
-          npx tsx --tsconfig tsconfig.json scripts/demo-seed.ts templates/contact.json
-          touch /data/.demo-seeded
-        fi
-        exec npm run start
-    ports:
-      - "127.0.0.1:${DEMO_PAMPAS_PORT:-3112}:3000"
-
-  culpeo:
-    <<: *app
+  culpeo-image:
+    <<: *image
     build:
       context: ../
       dockerfile: products/communications/Dockerfile
+  library-image:
+    <<: *image
+    build:
+      context: .ctx/library
+      args:
+        SKIP_BUILD_TYPECHECK: "1"
+  cape-image:
+    <<: *image
+    build:
+      context: .ctx/cape
+      args:
+        SKIP_BUILD_TYPECHECK: "1"
+  admin-image:
+    <<: *image
+    build:
+      context: .ctx/admin
+      dockerfile: apps/auth/Dockerfile
+      args:
+        SKIP_BUILD_TYPECHECK: "1"
+
+  # Seven products in one container (packages/suite). Each listens inside it on its browser port and answers there to its
+  # browser name, so the products and Admin call each other at their browser addresses. Its memory is one
+  # ceiling over all seven; each process also has its own heap ceiling (SUITE_<PRODUCT>_HEAP_MB in the program
+  # table), so one product's leak restarts that product and never the others.
+  suite:
+    <<: *app
+    build:
+      context: ../packages/suite
+      additional_contexts:
+        doc-reader: ../packages/doc-reader-rs
+        admin-image: service:admin-image
+        fennec-image: service:fennec-image
+        corsac-image: service:corsac-image
+        pampas-image: service:pampas-image
+        culpeo-image: service:culpeo-image
+        cape-image: service:cape-image
+        library-image: service:library-image
+      args:
+        ADMIN_IMAGE: admin-image
+        FENNEC_IMAGE: fennec-image
+        CORSAC_IMAGE: corsac-image
+        PAMPAS_IMAGE: pampas-image
+        CULPEO_IMAGE: culpeo-image
+        CAPE_IMAGE: cape-image
+        LIBRARY_IMAGE: library-image
+    init: true
+    mem_limit: ${DEMO_SUITE_MEMORY:-3g}
+    stop_grace_period: 120s
+    # What ./suite/programs.json reads as ${...}: the ports and keys scripts/demo.sh chose.
     environment:
-      <<: *demo
-      DATABASE_URL: postgres://demo:demo@db:5432/culpeo
-      BASE_URL: http://localhost:${DEMO_CULPEO_PORT:-3113}
-      STORAGE_DIR: /data
-      COMMUNICATIONS_CONNECTORS: none
-      PROVISION_EMAIL: demo@example.com
-      PROVISION_NAME: ${DEMO_NAME:-Tamsin Reed}
-      PROVISION_PASSWORD: foxden-demo-2026
-      PROVISION_ROLE: admin
-      CODEFOX_AUTH_ORIGIN: *issuer
-      CODEFOX_AUTH_FEED_SECRET: *feed-culpeo
-      CODEFOX_AUTH_ISSUER: *issuer
+      DEMO_NAME: ${DEMO_NAME:-Tamsin Reed}
+      DEMO_FENNEC_PORT: ${DEMO_FENNEC_PORT:-3110}
+      DEMO_CORSAC_PORT: ${DEMO_CORSAC_PORT:-3111}
+      DEMO_PAMPAS_PORT: ${DEMO_PAMPAS_PORT:-3112}
+      DEMO_CULPEO_PORT: ${DEMO_CULPEO_PORT:-3113}
+      DEMO_ARCTIC_PORT: ${DEMO_ARCTIC_PORT:-3114}
+      DEMO_ADMIN_PORT: ${DEMO_ADMIN_PORT:-3115}
+      DEMO_LIBRARY_PORT: ${DEMO_LIBRARY_PORT:-3116}
+      DEMO_LIBRARY_COLLAB_PORT: ${DEMO_LIBRARY_COLLAB_PORT:-3117}
+      DEMO_CAPE_PORT: ${DEMO_CAPE_PORT:-3118}
+      DEMO_CORSAC_API_KEY: ${DEMO_CORSAC_API_KEY:?start the demo with scripts/demo.sh}
     volumes:
-      - culpeo-data:/data
-      - ./seed/culpeo-demo.ts:/app/scripts/demo-seed.ts:ro
-    command:
-      - sh
-      - -c
-      - |
-        set -e
-        npm run db:migrate
-        if [ ! -f /data/.demo-seeded ]; then
-          npm run provision-user
-          npm run create-inbox -- "Support" support
-          npx tsx scripts/demo-seed.ts support demo@example.com
-          touch /data/.demo-seeded
-        fi
-        # Your agent's account here is made by Admin's invitation once this server answers. A Culpeo
-        # admin then gives it the Support inbox (Settings, People; here the same service's command), so it
-        # reads and answers support as a member of staff does. Already granted, it answers unchanged.
-        (for i in $$(seq 1 240); do npm run -s inbox-access -- grant "$$DEMO_AGENT_EMAIL" support 2>/dev/null && break; sleep 5; done) &
-        exec npm start -- --hostname 0.0.0.0 --port 3000
+      - ./suite/programs.json:/etc/foxden-suite/programs.json:ro
+      - seed-state:/run/demo-seed:ro
+      - admin-data:/data/admin
+      - fennec-uploads:/app/uploads
+      - ./seed/fennec-password.ts:/app/scripts/demo-password.ts:ro
+      - ./seed/fennec-demo.ts:/app/scripts/demo-larkmoor.ts:ro
+      - corsac-data:/data/corsac
+      - ./seed/corsac-demo.ts:/srv/corsac/scripts/demo-seed.ts:ro
+      - ./seed/signatures:/srv/corsac/scripts/demo-signatures:ro
+      - pampas-data:/data/pampas
+      - ./seed/pampas-contact.json:/srv/pampas/templates/contact.json:ro
+      - ./seed/pampas-demo.ts:/srv/pampas/scripts/demo-seed.ts:ro
+      - culpeo-data:/data/culpeo
+      - ./seed/culpeo-demo.ts:/srv/culpeo/scripts/demo-seed.ts:ro
+      - library-files:/data/library/files
+      - ./seed/library-demo.ts:/srv/library/scripts/demo-seed.ts:ro
+      - ./seed/files:/srv/library/scripts/demo-files:ro
+      - cape-data:/data/cape
+      - ./seed/cape-demo.ts:/srv/cape/scripts/demo-seed.ts:ro
+    networks:
+      default:
+        aliases:
+          - admin.foxden.localhost
+          - crm.foxden.localhost
+          - sign.foxden.localhost
+          - forms.foxden.localhost
+          - support.foxden.localhost
+          - library.foxden.localhost
+          - calls.foxden.localhost
     ports:
-      - "127.0.0.1:${DEMO_CULPEO_PORT:-3113}:3000"
+      - "127.0.0.1:${DEMO_FENNEC_PORT:-3110}:${DEMO_FENNEC_PORT:-3110}"
+      - "127.0.0.1:${DEMO_CORSAC_PORT:-3111}:${DEMO_CORSAC_PORT:-3111}"
+      - "127.0.0.1:${DEMO_PAMPAS_PORT:-3112}:${DEMO_PAMPAS_PORT:-3112}"
+      - "127.0.0.1:${DEMO_CULPEO_PORT:-3113}:${DEMO_CULPEO_PORT:-3113}"
+      - "127.0.0.1:${DEMO_ADMIN_PORT:-3115}:${DEMO_ADMIN_PORT:-3115}"
+      - "127.0.0.1:${DEMO_LIBRARY_PORT:-3116}:${DEMO_LIBRARY_PORT:-3116}"
+      - "127.0.0.1:${DEMO_LIBRARY_COLLAB_PORT:-3117}:${DEMO_LIBRARY_COLLAB_PORT:-3117}"
+      - "127.0.0.1:${DEMO_CAPE_PORT:-3118}:${DEMO_CAPE_PORT:-3118}"
 
   # Arctic alone, without its bot or speech-to-text services: with no BOT_SERVICE_URL it runs
   # its built-in simulated notetaker, and the seeded meetings were recorded before the demo began.
@@ -275,8 +242,9 @@ services:
     environment:
       <<: *demo
       DATABASE_URL: postgres://demo:demo@db:5432/arctic
-      APP_URL: http://localhost:${DEMO_ARCTIC_PORT:-3114}
-      AUTH_URL: http://localhost:${DEMO_ARCTIC_PORT:-3114}
+      APP_URL: http://meet.foxden.localhost:${DEMO_ARCTIC_PORT:-3114}
+      PORT: ${DEMO_ARCTIC_PORT:-3114}
+      AUTH_URL: http://meet.foxden.localhost:${DEMO_ARCTIC_PORT:-3114}
       AUTH_SECRET: *secret
       ALLOWED_EMAIL_DOMAINS: example.com
       ARCTIC_PASSWORD_SIGNIN: "on"
@@ -289,8 +257,22 @@ services:
       CODEFOX_AUTH_ORIGIN: *issuer
       CODEFOX_AUTH_FEED_SECRET: *feed-arctic
       CODEFOX_AUTH_ISSUER: *issuer
+      # Its links, as ./suite/programs.json gives the others theirs: a meeting goes to its deal in Fennec, its notes to
+      # Library.
+      FENNEC_ORIGIN: http://crm.foxden.localhost:${DEMO_FENNEC_PORT:-3110}
+      CORSAC_ORIGIN: http://sign.foxden.localhost:${DEMO_CORSAC_PORT:-3111}
+      PAMPAS_ORIGIN: http://forms.foxden.localhost:${DEMO_PAMPAS_PORT:-3112}
+      COMMUNICATIONS_ORIGIN: http://support.foxden.localhost:${DEMO_CULPEO_PORT:-3113}
+      LIBRARY_ORIGIN: http://library.foxden.localhost:${DEMO_LIBRARY_PORT:-3116}
+      CAPE_ORIGIN: http://calls.foxden.localhost:${DEMO_CAPE_PORT:-3118}
+      CRM_WEBHOOK_URL: http://crm.foxden.localhost:${DEMO_FENNEC_PORT:-3110}/api/webhooks/arctic
+      CRM_WEBHOOK_SECRET: foxden-demo-link-arctic-fennec-not-for-real-use
+      LIBRARY_ARCTIC_SECRET: foxden-demo-link-arctic-library-not-for-real-use
     volumes:
       - ./seed/arctic-demo.mjs:/app/scripts/demo-seed.mjs:ro
+    networks:
+      default:
+        aliases: [meet.foxden.localhost]
     entrypoint:
       - sh
       - -c
@@ -300,90 +282,11 @@ services:
         node scripts/demo-seed.mjs
         exec ./docker-entrypoint.sh
     ports:
-      - "127.0.0.1:${DEMO_ARCTIC_PORT:-3114}:3000"
-
-  # Vulpes Library: the app and its collab service, one image run as two processes. The collab service
-  # is how a browser opens a page at all (every doc is live), and nothing proxies `/collab` here, so it
-  # has its own port and COLLAB_URL names it. No extractor (files and mirrors) and no renderer (PDF
-  # export): search is indexed as each version is written. /setup refuses while the issuer is set, so
-  # the seed makes the first admin itself. Its database is this compose's own, so the seed is told so
-  # (--i-know-this-is-not-production): people a reader adds never stop Library starting.
-  library:
-    <<: *app
-    build:
-      context: .ctx/library
-      args:
-        SKIP_BUILD_TYPECHECK: "1"
-    environment:
-      <<: *demo
-      DATABASE_URL: postgres://demo:demo@db:5432/library
-      BASE_URL: http://localhost:${DEMO_LIBRARY_PORT:-3116}
-      COLLAB_URL: ws://localhost:${DEMO_LIBRARY_COLLAB_PORT:-3117}/collab
-      COLLAB_PORT: "3481"
-      LIBRARY_FILES_DIR: /data/files
-      CODEFOX_AUTH_ORIGIN: *issuer
-      CODEFOX_AUTH_FEED_SECRET: *feed-library
-      CODEFOX_AUTH_ISSUER: *issuer
-    volumes:
-      - library-files:/data/files
-      - ./seed/library-demo.ts:/app/scripts/demo-seed.ts:ro
-      - ./seed/files:/app/scripts/demo-files:ro
-    command:
-      - sh
-      - -c
-      - |
-        set -e
-        npm run db:migrate
-        node --import tsx scripts/demo-seed.ts --i-know-this-is-not-production
-        node --import tsx collab/server.ts &
-        exec npm run start -- --hostname 0.0.0.0
-    ports:
-      - "127.0.0.1:${DEMO_LIBRARY_PORT:-3116}:3480"
-      - "127.0.0.1:${DEMO_LIBRARY_COLLAB_PORT:-3117}:3481"
-
-  # Cape: the app and its engine, one image run as two processes. With no phone account the engine
-  # starts idle and stays so, and it refuses a login that owns tables: the migrations (which make the
-  # cape_app login) and the seed run as the database's owner, the app and the engine as cape_app.
-  # The seed reads Fennec's contacts for the numbers it calls, as Fennec's lookup would answer.
-  cape:
-    <<: *app
-    build:
-      context: .ctx/cape
-      args:
-        SKIP_BUILD_TYPECHECK: "1"
-    environment:
-      <<: *demo
-      DATABASE_URL: postgres://cape_app:foxden-demo-cape-app@db:5432/cape
-      CAPE_DB_APP_PASSWORD: foxden-demo-cape-app
-      CAPE_ENGINE_SECRET: foxden-demo-engine-secret-not-for-real-use
-      BASE_URL: http://localhost:${DEMO_CAPE_PORT:-3118}
-      STORAGE_DIR: /data
-      # Cape calls Admin only over https or this box's own loopback, so it reaches Admin's origin as
-      # localhost, which the forwarder below passes to the admin service.
-      CODEFOX_AUTH_ORIGIN: http://localhost:${DEMO_ADMIN_PORT:-3115}
-      CODEFOX_AUTH_FEED_SECRET: *feed-cape
-      CODEFOX_AUTH_ISSUER: *issuer
-    volumes:
-      - cape-data:/data
-      - ./seed/cape-demo.ts:/app/scripts/demo-seed.ts:ro
-      - ./loopback.mjs:/demo/loopback.mjs:ro
-    command:
-      - sh
-      - -c
-      - |
-        set -e
-        node /demo/loopback.mjs ${DEMO_ADMIN_PORT:-3115}=admin:${DEMO_ADMIN_PORT:-3115} &
-        owner=postgres://demo:demo@db:5432/cape
-        DATABASE_URL=$$owner npm run db:migrate
-        DATABASE_URL=$$owner FENNEC_DATABASE_URL=postgres://demo:demo@db:5432/fennec \
-          FENNEC_LINK_ORIGIN=http://localhost:${DEMO_FENNEC_PORT:-3110} npx tsx scripts/demo-seed.ts
-        npm run engine &
-        exec npm run start -- --hostname 0.0.0.0
-    ports:
-      - "127.0.0.1:${DEMO_CAPE_PORT:-3118}:3000"
+      - "127.0.0.1:${DEMO_ARCTIC_PORT:-3114}:${DEMO_ARCTIC_PORT:-3114}"
 
   # Admin's migrations and its demo data, from the image's builder stage: the server image
-  # carries neither Admin's source nor its node_modules, which the seed's services need.
+  # carries neither Admin's source nor its node_modules, which the seed's services need. It says it has
+  # finished in the seed-state volume, which Admin's server in the suite waits for.
   admin-seed:
     build:
       context: .ctx/admin
@@ -404,62 +307,28 @@ services:
       CAPE_DATABASE_URL: postgres://demo:demo@db:5432/cape
     volumes:
       - ./seed/admin-demo.mjs:/repo/apps/auth/scripts/demo-seed.mjs:ro
-      - ./loopback.mjs:/demo/loopback.mjs:ro
-    # The seed sends each product the agent's member invitation at the product's own address, so the
-    # browser's ports are forwarded here too: to each app's web server (Fennec's, not its MCP process,
-    # since the invitation is a page route), which the seed waits for.
+      - seed-state:/run/demo-seed
     command:
       - sh
       - -c
       - |
         set -e
-        node /demo/loopback.mjs ${DEMO_FENNEC_PORT:-3110}=fennec:3000 ${DEMO_CORSAC_PORT:-3111}=corsac:3000 \
-          ${DEMO_PAMPAS_PORT:-3112}=pampas:3000 ${DEMO_CULPEO_PORT:-3113}=culpeo:3000 \
-          ${DEMO_ARCTIC_PORT:-3114}=arctic:3000 ${DEMO_LIBRARY_PORT:-3116}=library:3480 \
-          ${DEMO_CAPE_PORT:-3118}=cape:3000 &
+        rm -f /run/demo-seed/admin-seeded
         node scripts/db-migrate.mjs
-        node --experimental-transform-types --no-warnings scripts/demo-seed.mjs
+        node --no-warnings scripts/demo-seed.mjs
+        touch /run/demo-seed/admin-seeded
     depends_on:
       db:
         condition: service_healthy
     restart: "no"
 
-  # The console (signed in to with the link scripts/demo.sh prints) and the `codefox` gateway
-  # (POST /api/suite/mcp, which takes the demo key), with each product's port forwarded to it.
-  admin:
-    <<: *app
-    build:
-      context: .ctx/admin
-      dockerfile: apps/auth/Dockerfile
-      args:
-        SKIP_BUILD_TYPECHECK: "1"
-    environment: *admin-env
-    volumes:
-      - admin-data:/data
-      - ./loopback.mjs:/demo/loopback.mjs:ro
-    command:
-      - sh
-      - -c
-      - |
-        node /demo/loopback.mjs ${DEMO_FENNEC_PORT:-3110}=fennec:3100 ${DEMO_CORSAC_PORT:-3111}=corsac:3000 \
-          ${DEMO_PAMPAS_PORT:-3112}=pampas:3000 ${DEMO_CULPEO_PORT:-3113}=culpeo:3000 \
-          ${DEMO_ARCTIC_PORT:-3114}=arctic:3000 ${DEMO_LIBRARY_PORT:-3116}=library:3480 \
-          ${DEMO_CAPE_PORT:-3118}=cape:3000 &
-        exec node apps/auth/server.js
-    networks:
-      default:
-        aliases: [admin.localhost]
-    depends_on:
-      admin-seed:
-        condition: service_completed_successfully
-    ports:
-      - "127.0.0.1:${DEMO_ADMIN_PORT:-3115}:${DEMO_ADMIN_PORT:-3115}"
-
 volumes:
   db:
+  seed-state:
+  admin-data:
+  fennec-uploads:
   corsac-data:
   pampas-data:
   culpeo-data:
-  admin-data:
   library-files:
   cape-data:

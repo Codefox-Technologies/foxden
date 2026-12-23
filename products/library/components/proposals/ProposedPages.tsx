@@ -6,10 +6,6 @@ import { StateChip } from "@/components/StateChip";
 import { Person } from "@/packages/brand/react/Avatar";
 import styles from "./proposals.module.css";
 
-/**
- * A space's proposed pages (0060), under its pages: each new page an AI proposed here, waiting for a person to accept it
- * into the tree, with who proposed it, when, and where it would go. Each opens its review.
- */
 export function ProposedPages({ slug, proposals, canReview }: { slug: string; proposals: PageProposalView[]; canReview: boolean }) {
   return (
     <section className="lib-section" aria-labelledby="proposed-pages-heading" id="proposed-pages">

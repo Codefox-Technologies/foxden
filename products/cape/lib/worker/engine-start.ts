@@ -1,11 +1,6 @@
 /**
- * `npm run engine`: the engine, after the one check that belongs to the box rather than to the engine (review F2 I6).
- * In production, STORAGE_DIR must be the recordings volume (its sentinel present, writable by Cape's uid); an engine
- * that started on an unmounted mountpoint would import every recording onto the root disk, or fail to write them,
- * and say nothing. Refused here, the container restart-loops with the reason in its log, and the gate never passes.
- *
- * The environment is read first: a key.env got wrong is refused one line per key, with what to do,
- * rather than as zod's JSON inside an unhandled rejection's stack trace.
+ * In production STORAGE_DIR must be the mounted recordings volume: on an unmounted mountpoint every recording would
+ * go to the root disk, and say nothing. Refused here, the deploy gate never passes.
  */
 import { env } from "@/lib/config/env";
 import { envProblems, envRefusal } from "@/lib/config/env-problems";

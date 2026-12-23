@@ -1,27 +1,14 @@
 /**
- * Resend over its REST API with `fetch`: the suite's one Resend driver.
- *
- * Six products had written this POST by hand (Arctic, Admin, Communications, Library) or reached for the SDK
- * (Fennec, Corsac, Pampas, Pulse through its SMTP bridge) for what is one request. They agreed on the request
- * and disagreed on everything around it: one set a timeout and three did not, two sent an `Idempotency-Key`,
- * one kept 300 characters of the provider's answer and another kept the whole body. This file is those
- * decisions made once:
- *
- * - **A timeout, always** (15 s by default). A hung provider must not hold a request, or a worker, open.
- * - **`Idempotency-Key` when the caller has one.** Resend drops a second request with the same key for 24
- *   hours, so a send that went out before its process died is not sent twice when a job retries it.
- * - **The provider's words are kept short and kept out of the person's sight.** `ResendError` carries the
- *   status and at most `MAX_ERROR_TEXT` characters of the body, for a server log or a job's last error.
- *   A caller never renders it.
- * - **Attachments go as base64**, the API's spelling (the SDK did this conversion silently).
- * - **Every mail is finished first** (`finishMail`, `./envelope.ts`): a subject on one line, a text part, and
- *   the headers that say a machine sent it. No caller has to remember any of it.
- *
- * `resendFetchClient` wraps the same call in the `ResendClientLike` shape `createMailTransport` takes, so a
- * product on the transport needs no SDK either. No `process.env` here: the key and options are arguments.
+ * The suite's one Resend driver.
+ * - A timeout, always: a hung provider must not hold a request or a worker.
+ * - `Idempotency-Key` when the caller has one: Resend drops a second request with the same key for 24 hours.
+ * - The provider's words are cut to `MAX_ERROR_TEXT` and are for a log; a caller never renders them.
+ * - Every mail goes through `finishMail` here.
+ * `findResendDomain` needs a key that may read domains; for a key made to send only, `isSendOnlyKey` is true and
+ * the caller reads DNS itself.
  */
 
-import { finishMail } from "./envelope.ts";
+import { defaultReplyTo, finishMail } from "./envelope.ts";
 import type { ResendClientLike, ResendMailOptions } from "./transport.ts";
 
 export const RESEND_API = "https://api.resend.com";
@@ -95,8 +82,10 @@ export async function sendResendEmail(email: ResendEmail, opts: ResendSendOption
   const fetcher = opts.fetcher ?? fetch;
   const url = `${(opts.apiUrl ?? RESEND_API).replace(/\/+$/, "")}/emails`;
   const { attachments, ...rest } = finishMail(email, { byPerson: opts.byPerson });
+  const replyTo = rest.reply_to ?? defaultReplyTo(opts.byPerson);
   const body = {
     ...rest,
+    ...(replyTo ? { reply_to: replyTo } : {}),
     ...(attachments?.length
       ? { attachments: attachments.map((a) => ({ filename: a.filename, content: base64(a.content) })) }
       : {}),
@@ -125,8 +114,8 @@ export async function sendResendEmail(email: ResendEmail, opts: ResendSendOption
 }
 
 /**
- * `sendResendEmail` in the SDK's `{ data, error }` shape, for `createMailTransport`'s `resendFactory`.
- * A refusal resolves as `error` (as the SDK's does); only a programming error would throw.
+ * The SDK's `{ data, error }` shape, for `createMailTransport`. A refusal resolves as `error`; only a programming
+ * error throws.
  */
 export function resendFetchClient(
   apiKey: string,
@@ -134,10 +123,10 @@ export function resendFetchClient(
 ): ResendClientLike {
   return {
     emails: {
-      send: async (payload: ResendMailOptions) => {
+      send: async (payload: ResendMailOptions, options?: { idempotencyKey?: string }) => {
         try {
           const { byPerson, ...email } = payload;
-          const { id } = await sendResendEmail(email, { ...opts, apiKey, byPerson });
+          const { id } = await sendResendEmail(email, { ...opts, apiKey, byPerson, idempotencyKey: options?.idempotencyKey });
           return { data: { id }, error: null };
         } catch (error) {
           if (!(error instanceof ResendError)) throw error;
@@ -146,4 +135,89 @@ export function resendFetchClient(
       },
     },
   };
+}
+
+/** In the API's own fields. */
+interface ResendDomainRecord {
+  /** What the record is for: `SPF`, `DKIM`, `Tracking`, `Receiving`. */
+  record: string;
+  /** The host name, relative to the domain (`send`, `resend._domainkey`) or whole. */
+  name: string;
+  /** `TXT`, `MX`, `CNAME`. */
+  type: string;
+  value: string;
+  /** Resend's word for it: `not_started`, `pending`, `verified`, `failed`, `temporary_failure`. */
+  status: string;
+  priority?: number;
+}
+
+export interface ResendDomain {
+  id: string;
+  name: string;
+  /** `not_started`, `pending`, `verified`, `partially_verified`, `partially_failed`, `failed`, `temporary_failure`. */
+  status: string;
+  records: ResendDomainRecord[];
+}
+
+type ResendReadOptions = Omit<ResendSendOptions, "idempotencyKey" | "byPerson">;
+
+async function resendGet(path: string, opts: ResendReadOptions): Promise<unknown> {
+  const fetcher = opts.fetcher ?? fetch;
+  let response: Response;
+  try {
+    response = await fetcher(`${(opts.apiUrl ?? RESEND_API).replace(/\/+$/, "")}${path}`, {
+      method: "GET",
+      headers: { authorization: `Bearer ${opts.apiKey}` },
+      signal: AbortSignal.timeout(opts.timeoutMs ?? DEFAULT_RESEND_TIMEOUT_MS),
+    });
+  } catch (error) {
+    throw new ResendError(error instanceof Error ? error.message : String(error), undefined, "");
+  }
+  if (!response.ok) {
+    const text = (await response.text().catch(() => "")).slice(0, MAX_ERROR_TEXT);
+    throw new ResendError(`resend answered ${response.status}: ${text}`, response.status, text);
+  }
+  return response.json().catch(() => ({}));
+}
+
+/**
+ * Null when this account has no such domain. Throws `ResendError`: `isSendOnlyKey` tells a key that may only send
+ * from any other refusal.
+ */
+export async function findResendDomain(name: string, opts: ResendReadOptions): Promise<ResendDomain | null> {
+  const wanted = name.trim().toLowerCase();
+  const list = (await resendGet("/domains", opts)) as { data?: Array<{ id?: unknown; name?: unknown }> };
+  const hit = (list.data ?? []).find((d) => typeof d.name === "string" && d.name.toLowerCase() === wanted);
+  if (!hit || typeof hit.id !== "string") return null;
+  const one = (await resendGet(`/domains/${encodeURIComponent(hit.id)}`, opts)) as {
+    id?: unknown;
+    name?: unknown;
+    status?: unknown;
+    records?: unknown;
+  };
+  const text = (v: unknown) => (typeof v === "string" ? v : "");
+  const records = Array.isArray(one.records) ? one.records : [];
+  return {
+    id: hit.id,
+    name: text(one.name) || wanted,
+    status: text(one.status),
+    records: records.map((r: Record<string, unknown>) => ({
+      record: text(r.record),
+      name: text(r.name),
+      type: text(r.type),
+      value: text(r.value),
+      status: text(r.status),
+      ...(typeof r.priority === "number" ? { priority: r.priority } : {}),
+    })),
+  };
+}
+
+/** A refusal because the key may only send (Resend's `restricted_api_key`), not because anything is wrong. */
+export function isSendOnlyKey(error: unknown): boolean {
+  if (!(error instanceof ResendError) || (error.status !== 401 && error.status !== 403)) return false;
+  try {
+    return (JSON.parse(error.body) as { name?: unknown }).name === "restricted_api_key";
+  } catch {
+    return false;
+  }
 }

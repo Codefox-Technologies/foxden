@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
 import { accentStyle, type RoomLook } from "@/lib/rooms/look";
 import { roomPath } from "@/lib/outsiders/session";
+import { PREVIEW_MINUTES } from "@/lib/rooms/links";
 import { FrontBrand, FrontCredit } from "./front/Front";
 import { ChevronIcon } from "@/components/icons";
 import { DoorGround } from "./DoorGround";
@@ -9,22 +10,12 @@ import styles from "./visitor.module.css";
 import custom from "./custom/custom.module.css";
 
 /**
- * A room's frame as its visitors see it (design §11.7, §11.9): the room's logo and name, its accent
- * (gated for contrast), what the room records, and whom to write to. Phone first: one column, the
- * screen's width less a 16px gutter, the bar's logo and name on the column's own left edge. With printing off,
- * the print view shows a line saying so. A manager's preview says so under the bar, on every page.
- *
- * The logo is the room's own source's (`/r/<t>/logo`, its bytes kept in Library), or, for a room that follows the
- * company's brand where Library holds no logo of its own, the address Foxden Admin's workspace profile gave
- * (`look.logoUrl`, lib/rooms/look-sources/company.ts): never any other address, and asked with no referrer, as
- * every request from a room's page is.
- *
- * **In a custom room** the frame steps back. `custom="room"` is the room's own
- * page: nothing of Library's is drawn above or round it (the page's component draws the one strip under it), only a
- * manager's preview band. `custom="item"` is an item opened from it: one slim band in the room's colour, in place
- * of the bar and its logo, carrying the way back to the room, the item's title (the page's heading), its place among
- * the room's items and its Download; a file then stands edge to edge under it (`flush`), with no title block and no
- * card of Library's round it; and the same thin strip in place of the foot.
+ * The logo is the room's own (`/r/<t>/logo`), or the address Foxden Admin's workspace profile gave
+ * (`look.logoUrl`): never any other address, and asked with no referrer. A manager's preview says so on
+ * every page.
+ * `custom="room"` draws nothing of Library's above or round the page but a preview band. `custom="item"`
+ * is an item opened from it: one slim band with the way back in place of the bar, and a file edge to edge
+ * under it (`flush`).
  */
 export function VisitorShell({
   token,
@@ -43,17 +34,11 @@ export function VisitorShell({
   flush = false,
   children,
 }: {
-  /** On an item of a custom room: its title, which the band carries as the page's heading (the item draws no title block of its own). */
   itemTitle?: string | null;
-  /** On an item of a custom room: what the band offers at its end (the item's Download). */
   action?: ReactNode;
-  /** On an item of a custom room: the item stands edge to edge under the band (a PDF, a picture, an interactive page), and lays out the rest itself. */
   flush?: boolean;
-  /** The room is a custom room: this is its own page ("room"), or an item opened from it ("item"). */
   custom?: "room" | "item" | null;
-  /** On an item of a custom room: where it stands among the room's items ("2 of 6"). */
   place?: string | null;
-  /** The room's front page: its name is the page's own heading, so the bar says the company alone. */
   front?: boolean;
   token: string;
   organisation: string;
@@ -145,25 +130,24 @@ export function VisitorShell({
   );
 }
 
-/** What a step on the way in wears: the look of the room behind it (app/(outside)/r/[token]/load.ts `loadDoor`). */
 export interface Door {
-  /** The link's own path (`/r/<t>`): where this browser keeps the ground a custom room's page reported. */
   at: string;
   accent: Record<string, string>;
-  /** The name the logo stands for, where the look has one. */
   name: string | null;
   organisation: string;
   logo: { src: string; external: boolean } | null;
 }
 
 /**
- * A visitor's message page (an arrival, a closed room, a link that is not active): one card, and the credit under
- * it. Bare, it wears the page's own ink and says nothing about any room (a 404 names none). A step on the way into
- * a room passes its `door`: the room's own bar (its logo and the company's name) and its accent, so the way in looks
- * like the room behind it; for a custom room this browser has opened before, also the ground its page stands on
- * (./DoorGround.tsx). Appearance only: the words and the step are the caller's.
+ * Bare, it says nothing about any room: a 404 names none. A step on the way in passes its `door`, the
+ * room's bar and accent, for appearance only.
  */
-export function VisitorMessage({ title, hint, accent, eyebrow, door, children }: { title: string; hint: string; accent?: Record<string, string>; /** Who it is from, over the title, on an arrival. */ eyebrow?: string; door?: Door; children?: ReactNode }) {
+/** A preview link whose time is over (lib/rooms/visitor.ts, `ended`): what to do, nothing of the room. */
+export function PreviewEnded() {
+  return <VisitorMessage title="This preview has ended" hint={`A preview lasts ${PREVIEW_MINUTES} minutes and records nothing. Open a new one from the room in Library.`} />;
+}
+
+export function VisitorMessage({ title, hint, accent, eyebrow, door, children }: { title: string; hint: string; accent?: Record<string, string>; eyebrow?: string; door?: Door; children?: ReactNode }) {
   return (
     <div className={`${styles.page} ${styles.pageDoor}`} style={(door?.accent ?? accent) as CSSProperties | undefined} data-room-door={door ? "" : undefined}>
       {door && <DoorGround at={door.at} />}

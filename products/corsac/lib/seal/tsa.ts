@@ -8,17 +8,10 @@ import * as pkijs from "pkijs";
 import "./pkijs-engine";
 
 /**
- * RFC 3161 TSP client (spec §6 step 8). The client VERIFIES every TSA
- * response before returning — status granted, nonce echo, and the full
- * §12.2 token check list (TST signature, messageImprint, TSA cert EKU
- * id-kp-timeStamping, ESSCertID per RFC 5816) — never trust a TSA
- * blindly. `verifyTimestampToken` is also the upload-verify entry point.
- *
- * SPKI pinning (TSA_SPKI_PINS) applies to OUR OUTBOUND requests only —
- * `requestFromOne` passes the pins down, nothing else does. Pinning the
- * general verifier would make Corsac reject third-party PDFs carrying
- * perfectly good timestamps from authorities we simply do not use, which is
- * the opposite of what a verifier is for.
+ * Every TSA response is verified before it is returned: status, nonce, signature, messageImprint, the
+ * timeStamping EKU and ESSCertID.
+ * Pinning (TSA_SPKI_PINS) applies to our own outbound requests only. Pinning the general verifier would reject
+ * third-party PDFs with good timestamps from authorities we do not use.
  */
 
 const OID_SHA256 = "2.16.840.1.101.3.4.2.1";
@@ -30,7 +23,6 @@ const OID_SIGNING_CERTIFICATE_V2 = "1.2.840.113549.1.9.16.2.47";
 const OID_EXT_KEY_USAGE = "2.5.29.37";
 const OID_ID_KP_TIMESTAMPING = "1.3.6.1.5.5.7.3.8";
 
-/** ESSCertID(v2) hash OIDs we can recompute locally. */
 const HASH_OID_TO_NODE: Record<string, string> = {
   "1.3.14.3.2.26": "sha1",
   [OID_SHA256]: "sha256",
@@ -48,7 +40,7 @@ export class TsaError extends Error {
   }
 }
 
-/** Copy into an exactly-sized ArrayBuffer (asn1js wants ArrayBuffer). */
+/** Exact-sized: asn1js wants an ArrayBuffer. */
 function toArrayBuffer(bytes: Buffer): ArrayBuffer {
   return new Uint8Array(bytes).buffer;
 }
@@ -59,9 +51,8 @@ function errorMessage(e: unknown): string {
 }
 
 /**
- * Global throttle: ≥1s between outbound TSA calls, process-wide. The
- * seal worker is the only production caller and calls sequentially, so a
- * simple gate suffices.
+ * At least 1 s between outbound calls, process-wide. The seal worker is the only production caller and calls
+ * one at a time.
  */
 const MIN_CALL_INTERVAL_MS = 1_000;
 let lastCallAt = 0;
@@ -72,7 +63,6 @@ async function throttleGate(): Promise<void> {
   lastCallAt = Date.now();
 }
 
-/** Parsed token internals shared by the client and the verifier. */
 function parseToken(tst: Buffer): { signedData: pkijs.SignedData; tstInfo: pkijs.TSTInfo } {
   const contentInfo = pkijs.ContentInfo.fromBER(new Uint8Array(tst));
   if (contentInfo.contentType !== OID_ID_SIGNED_DATA) {
@@ -88,7 +78,6 @@ function parseToken(tst: Buffer): { signedData: pkijs.SignedData; tstInfo: pkijs
   return { signedData, tstInfo };
 }
 
-/** OCTET STRING contents (exact-sized copy), concatenating constructed segments if any. */
 function octetStringBytes(o: asn1js.OctetString): Uint8Array<ArrayBuffer> {
   if (o.valueBlock.isConstructed) {
     return new Uint8Array(
@@ -100,7 +89,7 @@ function octetStringBytes(o: asn1js.OctetString): Uint8Array<ArrayBuffer> {
   return new Uint8Array(o.valueBlock.valueHexView);
 }
 
-/** The signer's certificate from a CMS, matched by IssuerAndSerialNumber (also used by upload verify). */
+/** Matched by IssuerAndSerialNumber. */
 export function findSignerCert(signedData: pkijs.SignedData): pkijs.Certificate | undefined {
   const sid = signedData.signerInfos[0]?.sid;
   if (!(sid instanceof pkijs.IssuerAndSerialNumber)) return undefined;
@@ -117,27 +106,18 @@ export function findSignerCert(signedData: pkijs.SignedData): pkijs.Certificate 
 }
 
 /**
- * base64(SHA-256(SubjectPublicKeyInfo DER)) — the HPKP-style pin. The public
- * key rather than the whole certificate, so a TSA reissuing the same key with
- * new validity dates (routine) does not break pinning, while a different key
- * (the attack) does.
+ * base64(SHA-256(SubjectPublicKeyInfo DER)). The key, not the certificate: an authority reissuing the same key
+ * keeps its pin.
  */
-export function spkiPin(cert: pkijs.Certificate): string {
+function spkiPin(cert: pkijs.Certificate): string {
   const der = Buffer.from(cert.subjectPublicKeyInfo.toSchema().toBER(false));
   return createHash("sha256").update(der).digest("base64");
 }
 
 /**
- * Trust-anchor pin: SOME certificate in the token must have a pinned key.
- *
- * The whole chain, not just the signer, because a TSA is free to reissue its
- * leaf whenever it likes — pinning the issuer that outlives those reissues is
- * the configuration an operator can actually maintain. Either works; whichever
- * one is pinned has to be in the token.
- *
- * This closes the gap the EKU and ESSCertID checks cannot: both are satisfied
- * by a certificate an attacker minted themselves, so on an http TSA they prove
- * the token is well-formed, not that the authority issued it.
+ * Any certificate in the token may match, not just the signer's: a TSA reissues its leaf at will, so an
+ * operator can pin the issuer. The EKU and ESSCertID checks cannot do this job, because a certificate an
+ * attacker minted satisfies both.
  */
 function checkSpkiPin(
   signedData: pkijs.SignedData,
@@ -156,7 +136,7 @@ function checkSpkiPin(
   }
 }
 
-/** §12.2 check: EKU id-kp-timeStamping, critical (RFC 3161 §2.3). */
+/** id-kp-timeStamping, critical (RFC 3161 §2.3). */
 function checkEku(cert: pkijs.Certificate, failures: string[]): void {
   const ext = cert.extensions?.find((e) => e.extnID === OID_EXT_KEY_USAGE);
   if (!ext) {
@@ -176,7 +156,7 @@ function checkEku(cert: pkijs.Certificate, failures: string[]): void {
   }
 }
 
-/** §12.2 check: signing-certificate(-v2) present and certHash matches. */
+/** signing-certificate(-v2) must be present and its certHash must match. */
 function checkEssCertId(
   signedData: pkijs.SignedData,
   cert: pkijs.Certificate,
@@ -191,13 +171,11 @@ function checkEssCertId(
     return;
   }
   try {
-    // SigningCertificate(V2) → certs SEQUENCE OF ESSCertID(v2) → first.
     const signingCert = attr.values[0] as asn1js.Sequence;
     const certsSeq = signingCert.valueBlock.value[0] as asn1js.Sequence;
     const essCertId = certsSeq.valueBlock.value[0] as asn1js.Sequence;
     const elements = essCertId.valueBlock.value;
-    // ESSCertIDv2 may open with an explicit AlgorithmIdentifier; ESSCertID
-    // (v1) is always SHA-1; the v2 default (omitted) is SHA-256.
+    // ESSCertID (v1) is always SHA-1; the v2 default, when omitted, is SHA-256.
     let hashName = attr.type === OID_SIGNING_CERTIFICATE ? "sha1" : "sha256";
     let certHashElement = elements[0];
     if (elements[0] instanceof asn1js.Sequence) {
@@ -225,14 +203,8 @@ function checkEssCertId(
 }
 
 /**
- * Run the §12.2 token checks: TST signature, messageImprint equals
- * `expectedDigest` (SHA-256), TSA cert EKU id-kp-timeStamping, ESSCertID.
- * Never throws — malformed tokens come back as `ok: false` with granular
- * `failures` (and genTime pinned to epoch when unreadable).
- *
- * `opts.spkiPins`, when non-empty, additionally requires the token to carry a
- * certificate with a pinned public key. Callers verifying FOREIGN documents
- * must not pass it — see the note at the top of this file.
+ * Never throws: a malformed token is `ok: false` with `failures`, and genTime is the epoch when unreadable.
+ * `opts.spkiPins` also requires a pinned key; a caller verifying a foreign document must not pass it.
  */
 export async function verifyTimestampToken(
   tst: Buffer,
@@ -246,13 +218,9 @@ export async function verifyTimestampToken(
     genTime = tstInfo.genTime;
 
     try {
-      // pkijs's TSTInfo-aware verify insists on the timestamped PREIMAGE
-      // (it rehashes it against messageImprint) — this verifier holds only
-      // the digest, and the imprint comparison is done below. Pointing our
-      // parsed copy's eContentType at id-data routes pkijs onto its plain
-      // CMS path — exactly the RFC 3161 signature checks: message-digest
-      // attr over the TSTInfo eContent, signature over the signed attrs.
-      // (parseToken already asserted the real eContentType.)
+      // pkijs's TSTInfo-aware verify wants the timestamped preimage, and only the digest is held here. Pointing the
+      // parsed copy's eContentType at id-data takes its plain CMS path; the imprint is compared below, and
+      // parseToken already asserted the real eContentType.
       signedData.encapContentInfo.eContentType = OID_ID_DATA;
       const sigOk = await signedData.verify({ signer: 0 });
       if (!sigOk) failures.push("tst-signature: invalid");
@@ -277,15 +245,10 @@ export async function verifyTimestampToken(
     } else {
       checkEku(cert, failures);
       checkEssCertId(signedData, cert, failures);
-      // Trust anchor. Unpinned (the default) this is exactly the old
-      // behaviour, and the old caveat holds: EKU + ESSCertID are satisfied by
-      // an attacker-minted certificate, so on a MITM'd http TSA they prove the
-      // token is well-formed, not that the authority issued it, and the
-      // independent CAdES validation is the only backstop. With pins
-      // configured that hole is closed for our own outbound requests.
+      // Unpinned (the default), a valid token on an http TSA proves only that it is well-formed, not that the
+      // authority issued it.
       if (opts.spkiPins?.length) checkSpkiPin(signedData, cert, opts.spkiPins, failures);
-      // The stamped genTime must fall inside the signer cert's validity window
-      // — a token dated outside the cert that signed it is not trustworthy.
+      // A token dated outside its signer certificate's validity is not trustworthy.
       const notBefore = cert.notBefore.value;
       const notAfter = cert.notAfter.value;
       if (genTime < notBefore || genTime > notAfter) {
@@ -298,7 +261,7 @@ export async function verifyTimestampToken(
   return { ok: failures.length === 0, genTime, failures };
 }
 
-/** DER INTEGER contents compare, ignoring leading-zero padding. */
+/** Ignores leading-zero padding. */
 function integerEquals(a: Uint8Array, b: Uint8Array): boolean {
   const strip = (v: Uint8Array) => {
     let i = 0;
@@ -308,15 +271,13 @@ function integerEquals(a: Uint8Array, b: Uint8Array): boolean {
   return strip(a).equals(strip(b));
 }
 
-/** A timestamp response is a few KB (the token and its chain); anything near this is hostile. */
+/** A response is a few KB; anything near this is hostile. */
 const TSA_RESPONSE_MAX_BYTES = 1024 * 1024;
 
 /**
- * POST the query to a TSA, dialing only an address the shared SSRF guard vetted. A TSA URL is whatever a Corsac
- * admin typed, so bare fetch() would let it reach the box's own network (its second DNS lookup also reopens
- * rebinding). A redirect is never followed: a 3xx comes back as a non-2xx status and fails the attempt, so no
- * hop can land anywhere the guard did not see. The body is binary, which the shared pinnedPost (utf-8 string)
- * cannot carry, so the request is made here against the vetted address.
+ * Dials only an address the shared SSRF guard vetted: an admin typed the URL, and a bare fetch() would let it
+ * reach the box's own network and reopen DNS rebinding. A redirect fails the attempt. Not the shared
+ * pinnedPost, which cannot carry a binary body.
  */
 async function postToTsa(
   url: string,
@@ -326,8 +287,8 @@ async function postToTsa(
 ): Promise<{ status: number; body: Buffer }> {
   const addrs = await resolveOutboundAddresses(url, {
     subject: "TSA",
-    // Plain http stays allowed: DigiCert's own default endpoint is http (the token is signed, so the
-    // transport adds nothing a MITM could forge), but only to a publicly routable address.
+    // Plain http is allowed (some authorities' own endpoints are http and the token is signed), but only to a
+    // publicly routable address.
     allowPrivate: net?.allowPrivate ?? process.env.NODE_ENV === "test",
     lookup: net?.lookup,
   });
@@ -365,8 +326,7 @@ async function postToTsa(
   });
 }
 
-/** Test seams for the outbound guard; production passes nothing. */
-export interface TsaNetOptions {
+interface TsaNetOptions {
   allowPrivate?: boolean;
   lookup?: LookupFn;
 }
@@ -379,7 +339,7 @@ async function requestFromOne(
   net?: TsaNetOptions,
 ): Promise<{ tst: Buffer; genTime: Date }> {
   const nonce = randomBytes(16);
-  nonce[0] = (nonce[0]! & 0x7f) || 0x01; // positive, no leading-zero DER ambiguity
+  nonce[0] = (nonce[0]! & 0x7f) || 0x01; // positive, with no leading-zero DER ambiguity
   const req = new pkijs.TimeStampReq({
     version: 1,
     messageImprint: new pkijs.MessageImprint({
@@ -406,7 +366,7 @@ async function requestFromOne(
   }
   if (!resp.timeStampToken) throw new Error("granted response carries no timeStampToken");
 
-  // Take the token's exact wire bytes — never re-encode what the TSA signed.
+  // The token's exact wire bytes: never re-encode what the TSA signed.
   const tokenBlock = (asn1.result as asn1js.Sequence).valueBlock.value[1];
   if (!tokenBlock) throw new Error("granted response carries no timeStampToken");
   const tst = Buffer.from(tokenBlock.valueBeforeDecodeView);
@@ -423,19 +383,9 @@ async function requestFromOne(
 }
 
 /**
- * Request an RFC 3161 timestamp for `digestSha256`, trying `urls` in
- * order; the first TSA whose response VERIFIES wins. Throws `TsaError`
- * when every TSA fails (network, refusal, or verification).
- *
- * A pin failure joins the same `failures[]` as a refusal or a bad signature,
- * so a TSA that stops matching its pin is simply skipped and the next one is
- * tried — pinning degrades to failover rather than to an outage.
- *
- * `spkiPins` is supplied by the caller and defaults to none. It is NOT read
- * from the environment here: this module is verification logic that a unit
- * test can exercise without a configured instance, and the production pins
- * belong to the two outbound call sites in lib/seal/pipeline.ts — which is
- * also the precise scoping the pinning needs.
+ * The first TSA whose response verifies wins; throws `TsaError` when all fail. A pin mismatch counts as a
+ * failure, so the next one is tried. `spkiPins` comes from the caller, never from the environment here: only
+ * our outbound calls in lib/seal/pipeline.ts pin.
  */
 export async function requestTimestamp(
   digestSha256: Buffer,

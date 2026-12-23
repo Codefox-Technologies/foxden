@@ -9,18 +9,9 @@ import { ModalFooter, useInModal } from "@/components/modal";
 import type { AttributableEntity } from "@/modules/partners/attribution";
 
 /**
- * The picker's form, split out of `PartnerAttribution` so a refusal can be
- * shown.
- *
- * The action used to swallow every rejection on the reasoning that the picker
- * never offers a partner the write boundary will reject. Two things broke that:
- * the lead and deal pickers *did* offer such partners, and a refusal can now
- * depend on the deal's own state — a confirmed split, a recorded payout — which
- * no amount of filtering the options can predict. A Save that silently does
- * nothing is worse than either.
- *
- * The strings are passed in already translated: the parent is a server
- * component with the `next-intl` server API, and this one only has to render.
+ * Shows the action's refusal: it can depend on the deal's own state (a confirmed split, a recorded
+ * payout), which filtering the options cannot predict. The strings arrive translated from the server
+ * parent.
  */
 export function AttributionForm({
   entity,
@@ -37,7 +28,6 @@ export function AttributionForm({
   options: { id: string; name: string }[];
   noneLabel: string;
   saveLabel: string;
-  /** Opt-in: close the dialog the form sits in once the change is saved (the lead and opportunity pages). */
   closeDialogOnSuccess?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(
@@ -49,8 +39,6 @@ export function AttributionForm({
   const toastWords = useTranslations("common.toast");
   useCloseDialogOnSuccess(closeDialogOnSuccess ? formRef : noForm, pending, state.error, toastWords("attributionSaved"));
 
-  // In a dialog (the record pages' Credit a partner) the save is the footer's;
-  // inline (Settings) it stays the full-width button under the picker.
   const inModal = useInModal();
   return (
     <form ref={formRef} action={formAction} className={inModal ? "space-y-4" : "space-y-2"}>

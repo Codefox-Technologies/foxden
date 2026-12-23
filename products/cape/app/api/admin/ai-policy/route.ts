@@ -4,13 +4,6 @@ import { aiPolicyPut, aiPolicyView, putAiPolicy } from "@/lib/ai/policy";
 
 export const dynamic = "force-dynamic";
 
-/**
- * Plan 05 A1: Settings → AI's policy. Admin only.
- *   GET → AiPolicyView (no row: off; the models Codefox Admin uses for Cape and whether it can, Admin's limits, the backup gate)
- *   PUT { transcribe, redact, summarise?, confirmRedactOff? } → AiPolicyView | 409 { code, detail? } (a refusal, worded)
- * Only Cape's own switches: the models, keys, prices and limits are Codefox Admin's.
- * A save writes `admin.ai_policy.update` to the access log in its own transaction.
- */
 export async function GET(req: Request) {
   const user = await requireRole(req, "admin");
   if (user instanceof Response) return user;

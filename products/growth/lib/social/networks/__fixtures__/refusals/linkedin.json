@@ -1,0 +1,60 @@
+{
+  "source": "docs https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api, /linkedin/marketing/error-responses, /linkedin/shared/api-guide/concepts/error-handling read 2026-12-21",
+  "cases": [
+    {
+      "network": "linkedin",
+      "reason": "linkedin.too_long",
+      "via": "linkedin",
+      "response": {
+        "status": 400,
+        "body": {
+          "status": 400,
+          "code": "FIELD_LENGTH_TOO_LONG",
+          "message": "/commentary :: length 3123 exceeds 3000"
+        }
+      },
+      "kind": "refused"
+    },
+    {
+      "network": "linkedin",
+      "reason": "linkedin.access_denied",
+      "via": "linkedin",
+      "response": {
+        "status": 403,
+        "body": {
+          "status": 403,
+          "code": "ACCESS_DENIED",
+          "message": "Insufficient permissions to perform the requested action."
+        }
+      },
+      "kind": "forbidden"
+    },
+    {
+      "network": "linkedin",
+      "reason": null,
+      "via": "linkedin",
+      "response": {
+        "status": 429,
+        "body": {
+          "status": 429,
+          "message": "Resource level throttle limit for calls to this resource is reached."
+        }
+      },
+      "kind": "rate_limited"
+    },
+    {
+      "network": "linkedin",
+      "reason": null,
+      "via": "linkedin",
+      "response": {
+        "status": 422,
+        "body": {
+          "status": 422,
+          "code": "UNPROCESSABLE_ENTITY",
+          "message": "Content is a duplicate of a recent post"
+        }
+      },
+      "kind": "refused"
+    }
+  ]
+}

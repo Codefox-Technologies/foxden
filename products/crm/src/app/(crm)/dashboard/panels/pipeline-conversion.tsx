@@ -7,11 +7,6 @@ import type { FunnelStage } from "@/modules/reporting/service";
 import { EmptyState } from "@brand/react/feedback";
 import { Aside, OutLink, Panel, ValueBars } from "../viz";
 
-/**
- * One pipeline's stages in ladder order: what sits in each now, what it is
- * worth, and how many entered in the period (`funnelForPipeline`'s result).
- * Reports → Overview draws one per pipeline.
- */
 export async function PipelineConversionPanel({
   pipeline,
   stages,
@@ -24,8 +19,7 @@ export async function PipelineConversionPanel({
   clock?: ReactNode;
 }) {
   const t = await getTranslations("reports");
-  // A pipeline and a stage slug are typed by a person in settings, so
-  // they are encoded rather than pasted into the URL.
+  // The slugs are typed by a person in settings, so they are encoded.
   const board = `/deals?pipeline=${encodeURIComponent(pipeline.slug)}`;
   const stageSlug = new Map(pipeline.stages.map((s) => [s.id, s.slug]));
   const openTotal = stages.reduce((sum, s) => sum + s.openCount, 0);
@@ -46,14 +40,10 @@ export async function PipelineConversionPanel({
         </Aside>
       }
     >
-      {/* No rows would leave the heading and the note below it framing a hole. */}
       {stages.length === 0 ? (
         <EmptyState bare headingLevel={3} title={t("pipelineNoStages")} />
       ) : (
-        /* Ladder order, so these are bars rather than a ranking: a pipeline
-           read out of order is not a pipeline. The count and the money are
-           live snapshots and only "entered" follows the period, which the
-           card says rather than hiding in a hover tooltip. */
+        /* In ladder order, not ranked. The count and the money are live and only "entered" follows the period. */
         <ValueBars
           rows={stages.map((stage) => {
             const meta = [

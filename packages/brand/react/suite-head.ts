@@ -1,29 +1,22 @@
 /**
- * What a product says about itself before anyone has opened it: the browser tab, the home-screen icon,
- * the web manifest and the card a pasted link unfurls into (Slack, LinkedIn, iMessage, WhatsApp, mail).
- * One description for the suite, so a product never hand-types its own Open Graph block, title template
- * or manifest again. `ShareCard.tsx` draws the card; this half is plain data and strings, so Node's
- * tests and every bundler read it the same way.
- *
- * Colours come from `tokens/`, never a literal: a product names its id and gets its accent.
- *
- * A product's root layout spreads `suiteMetadata(...)`. The card it describes is the product's generic
- * one, and a page inherits it: Next copies `openGraph` and `twitter` down unless a page sets its own, and
- * nothing fills `og:title` from a page's `<title>`. So a page that holds something private says nothing
- * extra and stays generic; only a page whose content is public on purpose calls `shareCard(...)` with
- * its own title (Library's open link shares do).
+ * What a product says about itself before anyone has opened it: the browser tab, the home-screen icon, the web
+ * manifest and the card a pasted link unfurls into. A product's root layout spreads `suiteMetadata(...)`.
+ * A page inherits the product's generic card: Next copies `openGraph` and `twitter` down unless a page sets its
+ * own, and nothing fills `og:title` from a page's `<title>`. So a page that holds something private says nothing
+ * extra and stays generic; only a page whose content is public on purpose calls `shareCard(...)` with its own
+ * title.
  */
 import core from "../tokens/core.json" with { type: "json" };
 import products from "../tokens/products.json" with { type: "json" };
 
-/** 1200 x 627: the house size for LinkedIn feed and link-preview images (AGENTS.md), used for every card. */
+/** The house size for link-preview images. */
 export const SHARE_CARD_SIZE = { width: 1200, height: 627 } as const;
 
 export const DEN_GROUND = core.families.den.groundLight;
 export const DEN_INK = core.families.den.inkLight;
 export const DEN_BORDER = core.families.den.borderLight;
 /** The fleet's icon ground (`--brand-machine-tile`), dark enough that a mark reads on a light or a dark tab strip. */
-export const ICON_TILE = core.families.machine.tile;
+const ICON_TILE = core.families.machine.tile;
 
 /** The two accent roles a card and a manifest wear: the fill under white, and the ink for text on paper. */
 export interface Accent {
@@ -32,9 +25,9 @@ export interface Accent {
 }
 
 /**
- * A den product's accent from `tokens/products.json`: the shipped one (`--brand-accent*` in its
- * `product-<id>.css`), or the v9 canon's, which the v9 heads (`assets/den/v9/`) are painted in. A card
- * wears the canon its head comes from, so the mark and the colour beside it never disagree.
+ * A den product's accent from `tokens/products.json`: the shipped one, or the v9 canon's, which the v9 heads
+ * (`assets/den/v9/`) are painted in. A card wears the canon its head comes from, so the mark and the colour beside
+ * it never disagree.
  */
 export function accentOf(id: string, canon: "shipped" | "v9" = "shipped"): Accent {
   const product = products.find((p) => p.id === id);
@@ -44,9 +37,8 @@ export function accentOf(id: string, canon: "shipped" | "v9" = "shipped"): Accen
 }
 
 /**
- * The suite's tab icon: a mark centred on the fleet tile, the construction Admin's, Corsac's and Pampas'
- * `icon.svg` already use (512 box, 112 corner, 80 inset). `rounded: false` is for the home-screen icon,
- * which the phone rounds itself. `glyph` is SVG markup in the mark's own `viewBox`.
+ * The suite's tab icon: a mark centred on the fleet tile (512 box, 112 corner, 80 inset). `rounded: false` is for
+ * the home-screen icon, which the phone rounds itself. `glyph` is SVG markup in the mark's own `viewBox`.
  */
 export function tileSvg(mark: { viewBox: string; glyph: string }, { rounded = true } = {}): string {
   return (

@@ -33,6 +33,9 @@ This page explains the words you meet on Foxden's screens and in these docs, in 
 **Team lead**
 : A level in Fennec and in Cape for a person who leads a team there. Shown as **Lead** in the People table.
 
+**Shared boards only**
+: A level in Sechura for a person who reaches only the boards they are added to.
+
 **No access**
 : The person cannot open that app. Every app starts at **No access** on a new invitation.
 
@@ -109,7 +112,7 @@ This page explains the words you meet on Foxden's screens and in these docs, in 
 ## Meetings
 
 **Imported meeting**
-: A past meeting in Arctic made from a recording you already had, such as a file, a Google Drive file, a link or a
+: A past meeting in Arctic made from a recording you already had, such as a file or a
   voice note, with no call and no notetaker. It has a transcript, notes and a summary like any other meeting, and one
   speaker, **Speaker**. Not the same as a meeting Arctic brings in from your calendar.
 
@@ -135,6 +138,9 @@ This page explains the words you meet on Foxden's screens and in these docs, in 
 **Events**
 : Messages Admin sends to a web address you choose when something happens in an app, such as a lead created in
   Fennec or a document completed in Corsac. See [Events](/reference/events).
+
+**Hold**
+: In Swift, what an assistant asks to send, post or publish waits for a person's click. See [The hold: what waits for a person](/apps/swift/the-hold).
 
 ## The server
 

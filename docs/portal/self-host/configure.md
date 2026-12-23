@@ -24,7 +24,8 @@ inside a container image: an update replaces it.
 Each app's settings, what each one is for and whether the installer writes it, are listed in the settings reference:
 [Admin](/reference/settings/admin), [Fennec](/reference/settings/fennec), [Arctic](/reference/settings/arctic),
 [Corsac](/reference/settings/corsac), [Pampas](/reference/settings/pampas), [Culpeo](/reference/settings/culpeo),
-[Cape](/reference/settings/cape) and [Vulpes](/reference/settings/library).
+[Cape](/reference/settings/cape), [Vulpes](/reference/settings/library), [Swift](/reference/settings/swift) and
+[Sechura](/reference/settings/sechura).
 
 ## Change what every app shares
 
@@ -89,42 +90,9 @@ server. Admin shows them under **Kept by the server**. The off-site backup copy 
 
 ## Set up recording imports in Arctic
 
-Arctic imports existing recordings as past meetings: files people upload, audio they record in the browser, Google
-Drive files and folders, and links to YouTube, Vimeo and Loom videos or to a media file. Uploads and direct links
-need nothing from you. Three things depend on your server: the Google Drive connection, video links and the disk.
-You can also turn imports off. For how people import, see [Import recordings](/apps/arctic/import-recordings).
-
-### Allow Google Drive imports
-
-Drive is its own read-only consent, which a person gives the first time they import from Drive. It uses the Google
-client the server already has for sign-in and calendars, so there is no new redirect address to add: Drive returns
-through the same address as Arctic's calendar connection.
-
-1. Open the Google client in Google Cloud: the one you set under **Server** › **Connections** › **Google** in Admin,
-   or the `AUTH_GOOGLE_ID` client when Arctic runs on its own.
-2. In the same Google Cloud project, turn on the **Google Drive API** (under APIs and services). Until it is on, every
-   Drive import fails as access refused.
-3. Open the client's OAuth consent screen and add the scope `https://www.googleapis.com/auth/drive.readonly`.
-4. Save the consent screen.
-
-Google treats `drive.readonly` as a restricted scope. An **Internal** app, or a client you run yourself for your own
-company, is fine. A public **External** app needs Google's verification.
-
-Arctic keeps each person's Drive grant in its own database, encrypted like the calendar tokens and apart from the
-person's calendar connection.
-
-### Keep video links working
-
-The Arctic image carries `yt-dlp`, the program that reads YouTube, Vimeo and Loom links. Arctic runs it for those
-three sites only; a direct link to a media file never touches it.
-
-YouTube changes often enough to break an old `yt-dlp`. When YouTube imports fail with **This video could not be
-downloaded**, update Arctic to the latest image: see [Update and restart the apps](/self-host/update). If you build
-your own image, bump both pinned wheels in the Arctic `Dockerfile` (`yt-dlp` and `yt-dlp-ejs`), taking each one's
-address and sha256 from its page on pypi.org, and build again.
-
-Some video hosts refuse requests from server addresses. YouTube may answer that it wants this server to sign in, and
-Arctic then tells the person to upload the file instead. Nothing on your server changes that.
+Arctic imports existing recordings as past meetings: files people upload and audio they record in the browser. Nothing
+needs setting up. What to plan for is the disk, and you can turn imports off. For how people import, see
+[Import recordings](/apps/arctic/import-recordings).
 
 ### Leave room on the disk
 
@@ -137,15 +105,13 @@ that, and removes anything else left behind.
 
 Uploads go up in 8 MB pieces, so the proxy's 25 MB request body limit is enough and needs no change.
 
-Two optional settings change where this happens. Both are blank by default, which means the defaults above. Set one
-with `foxden config set IMPORT_DIR /data/imports --product arctic`, then apply it with
-`foxden restart --product arctic`; `foxden config unset` puts back the default. Both are listed in
+One optional setting changes where this happens. It is blank by default, which means the folder above. Set it with `foxden config set IMPORT_DIR /data/imports --product arctic`, then apply it with
+`foxden restart --product arctic`; `foxden config unset` puts back the default. It is listed in
 [Arctic settings](/reference/settings/arctic).
 
 | Setting | What it does |
 |---|---|
 | `IMPORT_DIR` | The scratch folder, as a path inside the Arctic container. A disk on the server reaches it only if you mount it into the container. |
-| `YT_DLP_PATH` | The path to a `yt-dlp` program, to run one of your own instead of the one in the image. |
 
 ### Turn imports off
 
@@ -200,5 +166,6 @@ who is in the app and at which level, and the app's own **People** page closes.
 
 The links between apps (Arctic, Corsac, Cape, Pampas and Culpeo to Fennec; Fennec, Arctic and Corsac to Vulpes;
 and others) are made from the box key.
-**Server** › **Products** lists them under **How your products work together**; **Connect the products** wires any
-that are off. With the CLI, `foxden link` shows them and `foxden link set` wires the missing ones.
+Swift's links to Fennec, Pampas, Cape, Culpeo, Arctic, Corsac and Vulpes are made the same way.
+Sechura's links to Fennec, Pampas and Vulpes are made the same way.
+**Server** › **Connections** lists them under **Your apps, together**; **Connect the apps** wires any that are off. With the CLI, `foxden link` shows them and `foxden link set` wires the missing ones.

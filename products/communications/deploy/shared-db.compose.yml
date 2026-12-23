@@ -1,0 +1,49 @@
+# Culpeo on the box's one Postgres (packages/postgres/box), instead of its own `db`. The switch, while the
+# base compose file still defines its own `db` (packages/postgres/box/README.md, "Rollout"); never by hand:
+# `box-postgres.sh adopt communications` moves the data, then adds this file to COMPOSE_FILE and sets BOX_POSTGRES in
+# /opt/communications/.env; `box-postgres.sh release communications` takes both out again. Without those two lines
+# this file is inert and Culpeo runs on its own `db`.
+#
+# It ships in deploy/ with every build, so the box always has the copy that matches its compose file.
+#
+#   COMPOSE_FILE=docker-compose.deploy.yml:deploy/shared-db.compose.yml
+#   BOX_POSTGRES=foxden-postgres
+#
+# What changes: `db` is behind a profile nobody turns on (its volume stays, which is the way back), migrate, app and
+# worker reach the box server on Culpeo's own network to it (foxden-postgres-communications: no other product's
+# containers are on it), and the box updater snapshots this one database on the box
+# server (while this file is in COMPOSE_FILE and BOX_POSTGRES is set). What does not: the logins (the owner
+# POSTGRES_USER with .env's POSTGRES_PASSWORD, the runtime login `communications_app` with PGPASSWORD), the migrate
+# one-shot, the box updater's rollback unit (this one database), and every other service. The names default as the base
+# file defaults them (`communications`), and follow POSTGRES_DB and POSTGRES_USER when .env sets them.
+services:
+  db:
+    profiles: ["own-db"]
+
+  migrate:
+    # Only `db` leaves; migrate waited for nothing else.
+    depends_on: !reset {}
+    networks: [default, box-postgres]
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-communications}@${BOX_POSTGRES:?set by box-postgres.sh adopt}:5432/${POSTGRES_DB:-communications}
+
+  app:
+    depends_on: !override
+      migrate:
+        condition: service_completed_successfully
+    networks: [default, box-postgres]
+    environment:
+      DATABASE_URL: postgres://communications_app@${BOX_POSTGRES:?set by box-postgres.sh adopt}:5432/${POSTGRES_DB:-communications}
+
+  worker:
+    depends_on: !override
+      migrate:
+        condition: service_completed_successfully
+    networks: [default, box-postgres]
+    environment:
+      DATABASE_URL: postgres://communications_app@${BOX_POSTGRES:?set by box-postgres.sh adopt}:5432/${POSTGRES_DB:-communications}
+
+networks:
+  box-postgres:
+    external: true
+    name: foxden-postgres-communications

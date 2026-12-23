@@ -7,16 +7,14 @@ import { moneyLine } from "./format";
 import { Aside, Metric, Panel, ValueBars } from "../viz";
 
 /**
- * What the outreach led to (Bastian): the Overview's touches and
- * meetings, then the opportunities created within the team's credit window
- * (`outreach_credit_days`, default 30) of a touch and what
- * they are worth, as figures, as a funnel, or as a table by rep or lead source.
+ * Opportunities created within the credit window (`outreach_credit_days`, default 30) of a touch, and what
+ * they are worth.
  */
 
 const pct = (rate: number | null) => (rate === null ? "—" : `${Math.round(rate * 100)}%`);
 const count = (n: number) => n.toLocaleString("en-GB");
 
-/** The one line every view carries, so nobody reads the opportunities as all of them. */
+/** Every view carries this line, so nobody reads the opportunities as all of them. */
 function Rule({ data }: { data: OutreachPipeline }) {
   return (
     <p className="text-xs text-muted-foreground">

@@ -24,7 +24,7 @@ import { askLimits, env, type Env } from "@/lib/config/env";
 import type { DbOrTx } from "@/lib/db/client";
 import { count } from "@/lib/ops/counters";
 import type { Viewer } from "@/lib/spaces/access";
-import type { ModelRequest } from "./context";
+import { attr, type ModelRequest } from "./context";
 import { ASK_FAILURE_WORDS, ASK_WORDS, askUnavailable } from "./limits";
 import { beginAsk, finishAsk } from "./log";
 import { finishDesign } from "./room-front-finish";
@@ -48,10 +48,8 @@ export interface DesignFacts {
   sections: Array<{ heading: string | null; items: Array<{ title: string; about: string | null; kind: string | null; shut: boolean }> }>;
 }
 
-const attr = (s: string) => s.replace(/[&"<>]/g, (c) => ({ "&": "&amp;", '"': "&quot;", "<": "&lt;", ">": "&gt;" })[c]!);
-
 /** How many items the room lists for someone arriving. */
-export const itemsIn = (facts: Pick<DesignFacts, "sections">) => facts.sections.reduce((n, s) => n + s.items.length, 0);
+const itemsIn = (facts: Pick<DesignFacts, "sections">) => facts.sections.reduce((n, s) => n + s.items.length, 0);
 
 /** Every word the room gave the model: what `finishDesign` reads a bracket against, so a title's own brackets are not taken for a blank. */
 export const givenWords = (facts: DesignFacts, brief: string) =>
@@ -97,7 +95,7 @@ export function designRequest(facts: DesignFacts, brief: string): Omit<ModelRequ
 }
 
 /** The page the model wrote, or null for none: from its doctype (or <html>) to its </html> where it has them, so a sentence the model put round it is no part of the page. */
-export function readDesign(reply: string): string | null {
+function readDesign(reply: string): string | null {
   const said = plainAnswer(reply, "html");
   const from = said.search(/<!doctype html|<html[\s>]/i);
   const end = /<\/html\s*>/i.exec(said);
@@ -106,7 +104,7 @@ export function readDesign(reply: string): string | null {
 }
 
 /** Said when the page was still being written at its length limit: Ask's own words for a cut-off speak of a question. */
-export const DESIGN_CUT_OFF = "The page was longer than the AI may write in one go, so it was not finished and nothing was saved. Ask for a shorter page (fewer parts, less styling) and try again.";
+const DESIGN_CUT_OFF = "The page was longer than the AI may write in one go, so it was not finished and nothing was saved. Ask for a shorter page (fewer parts, less styling) and try again.";
 
 export type RoomFrontDraft = { ok: true; html: string } | { ok: false; reason: "ai-off" | "switched-off" | "too-many" | "limited" | "unavailable" | "invalid"; message: string; failure?: AiFailure };
 

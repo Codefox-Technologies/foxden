@@ -1,6 +1,7 @@
-/** The chassis' motion tokens, read where a component animates from script (element.animate, or a
- * phase timed against a CSS transition). Reading them keeps one duration and one curve for the suite,
- * and follows reduced motion for free: den.css collapses every duration to 0.01ms there. */
+/**
+ * The chassis' motion tokens, for a component that animates from script. Reading them follows reduced motion for
+ * free: den.css collapses every duration to 0.01ms there.
+ */
 
 /** A CSS time ("180ms", "0.26s") in milliseconds; anything unreadable is 0, so the caller skips. */
 export function parseDuration(value: string): number {

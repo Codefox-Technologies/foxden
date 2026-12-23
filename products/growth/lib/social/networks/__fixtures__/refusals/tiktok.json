@@ -1,0 +1,71 @@
+{
+  "source": "docs https://developers.tiktok.com/doc/content-posting-api-reference-direct-post, /doc/content-posting-api-reference-upload-video, /doc/content-posting-api-reference-get-video-status read 2026-12-21 (TikTok is reached only through a posting service: its code as the service passes it on, a shape unconfirmed until a live key)",
+  "cases": [
+    {
+      "network": "tiktok",
+      "detail": "Zernio says: duration_check_failed",
+      "reason": "tiktok.duration"
+    },
+    {
+      "network": "tiktok",
+      "detail": "Zernio says: file_format_check_failed",
+      "reason": "tiktok.format"
+    },
+    {
+      "network": "tiktok",
+      "detail": "Zernio says: picture_size_check_failed",
+      "reason": "tiktok.picture_size"
+    },
+    {
+      "network": "tiktok",
+      "detail": "Zernio says: frame_rate_check_failed",
+      "reason": "tiktok.frame_rate"
+    },
+    {
+      "network": "tiktok",
+      "detail": "Zernio says: spam_risk_user_banned_from_posting: The user is banned from making new posts.",
+      "reason": "tiktok.banned"
+    },
+    {
+      "network": "tiktok",
+      "detail": "Zernio says: spam_risk_text",
+      "reason": "tiktok.spam_text"
+    },
+    {
+      "network": "tiktok",
+      "detail": "Zernio says: spam_risk",
+      "reason": "tiktok.spam"
+    },
+    {
+      "network": "tiktok",
+      "detail": "Zernio says: spam_risk_too_many_posts: The user has reached the daily cap for posts made through the API.",
+      "reason": "tiktok.post_cap"
+    },
+    {
+      "network": "tiktok",
+      "detail": "Zernio says: reached_active_user_cap",
+      "reason": "tiktok.user_cap"
+    },
+    {
+      "network": "tiktok",
+      "detail": "Zernio says: spam_risk_too_many_pending_share",
+      "reason": "tiktok.pending_cap"
+    },
+    {
+      "network": "tiktok",
+      "detail": "Zernio says: scope_not_authorized",
+      "reason": "tiktok.scope"
+    },
+    {
+      "network": "tiktok",
+      "detail": "Outstand says: The client can post only to private accounts.",
+      "code": "unaudited_client_can_only_post_to_private_accounts",
+      "reason": "tiktok.private_only"
+    },
+    {
+      "network": "tiktok",
+      "detail": "Zernio says: privacy_level_option_mismatch",
+      "reason": null
+    }
+  ]
+}

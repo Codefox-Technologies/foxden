@@ -1,17 +1,11 @@
 /**
- * Per-person shares and link sharing: view-only arms outside the ladder. Not a
- * fourth `Visibility` on purpose: that would fork the stored vocabulary.
- * Neither arm lets a bystanding admin into `private`.
+ * View-only arms outside the ladder. Not a fourth `Visibility`: that would fork the stored vocabulary. Neither arm
+ * lets a bystanding admin into `private`.
  */
 
 import { canView, includesEmail, type Shareable, type Viewer, type Visibility } from "./visibility.ts";
 
 export { includesEmail } from "./visibility.ts";
-
-/** A reader, never a counterparty; may be an outsider with no org role. */
-export interface ShareGrant {
-  email: string;
-}
 
 /** `expiresAt` is epoch ms, or null for never. */
 export interface LinkGrant {

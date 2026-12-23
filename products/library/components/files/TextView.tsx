@@ -8,10 +8,6 @@ import { CSV_ROWS, parseCsv, TEXT_CAP } from "@/lib/files/preview";
 
 type Text = { text: string; total: number; whole: boolean } | { failed: true } | null;
 
-/**
- * A text file's bytes, read in the browser: the first `TEXT_CAP` of them (one byte range), or all of
- * them once the reader asks. The same route serves the download, so it answers to the same check.
- */
 export function useFileText(src: string, size: number | undefined, all: boolean): Text {
   const [text, setText] = useState<Text>(null);
   useEffect(() => {
@@ -45,7 +41,6 @@ export function TextWait() {
 
 export const TextFailed = () => <p className="lib-muted">This file could not be read here. Download it to open it.</p>;
 
-/** Markdown drawn as a page, CSV as a table, JSON indented, anything else as it is, in the mono face. */
 export function TextView({ src, name, size, kind }: { src: string; name: string; size?: number; kind: "markdown" | "csv" | "json" | "text" }) {
   const [all, setAll] = useState(false);
   const file = useFileText(src, size, all);

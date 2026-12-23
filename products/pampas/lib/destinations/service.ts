@@ -8,24 +8,28 @@ import { encryptSecret } from "@/lib/crypto/secretbox";
 import { db, type DbOrTx } from "@/lib/db/client";
 import { deliveries, deliveryAttempts, type DestinationConfig, destinations, forms, formVersions } from "@/lib/db/schema";
 import type { AnswerLine } from "@/lib/email/templates";
+import { MAIL_OFF } from "@/lib/email/transport";
 import { newId } from "@/lib/ids";
 import { enqueueJob } from "@/lib/jobs/service";
 import { answerText } from "@/lib/responses/answer-text";
 import { isBareAddrSpec } from "./auto-reply";
 import { type DeliveryContext, DESTINATION_DISABLED, RECEIVER_GONE } from "./deliver";
 import { AUTO_REPLY_UNAVAILABLE, TEST_MODE_HELD } from "./enqueue";
-import { deliverFennec, FennecNoEmail } from "./fennec";
+import { deliverFennec, FennecNoContact } from "./fennec";
+import { PAMPAS_GROWTH_MAX_FIELDS } from "@codefox/shared/contracts/pampas-growth.ts";
+import { growthPeer } from "./growth";
+import { pairGrowthSurvey } from "./growth-survey";
+import { users } from "@/lib/db/schema";
+import { sechuraBoard, sechuraPeer } from "./sechura";
+import { autoMatch, matchProblem } from "./sechura-match";
 import { defaultFennecMapping, FENNEC_LEAD_FIELDS as FENNEC_LEAD_FIELD_LIST } from "./fennec-fields";
 import { assertOutboundUrl, OutboundBlockedError, type ResolvedAddress } from "./outbound";
 import { getPairing } from "./pairing";
 import { DeliveryHttpError, deliverWebhook } from "./webhook";
 
 /**
- * Destination CRUD (spec §8): validation against the CURRENT working
- * definition, once-shown webhook secrets, replay, synchronous send-test,
- * and the 24 h stat counts the destination cards show. Every mutation
- * audits ids/scalars only; no read path ever returns `secretEnc` decrypted
- * or a secret after its single reveal.
+ * Every mutation audits ids and scalars only; no read path returns `secretEnc` decrypted, or a secret after
+ * its single reveal.
  */
 
 export type Destination = typeof destinations.$inferSelect;
@@ -66,6 +70,30 @@ const inputSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("fennec"),
     mapping: z.record(z.string()),
+    onlyWhenAsked: z.boolean().optional(),
+  }).strict(),
+  z.object({
+    type: z.literal("growth"),
+    growthFormKey: z.string().regex(/^[a-z0-9]{6,20}$/),
+    emailFieldId: z.string(),
+    consentFieldId: z.string(),
+    // The names and company, and `attr:<key>` for a Growth attribute (the contract's own key shape).
+    mapping: z.record(z.string().regex(/^(first_name|last_name|company|attr:[a-z][a-z0-9_]{0,59})$/), z.string()).optional(),
+    // A multi_select that lets a person choose topics: option id to Growth's topic id.
+    topics: z.object({ fieldId: z.string(), map: z.record(z.string().min(1).max(64), z.string().regex(/^[A-Za-z0-9_.:-]{1,120}$/)) }).strict().optional(),
+  }).strict(),
+  // Growth's round B: this form as a longer Growth survey (`./growth-survey.ts`).
+  z.object({
+    type: z.literal("growth_survey"),
+    growthSurveyKey: z.string().regex(/^[a-z0-9]{6,20}$/),
+  }).strict(),
+  // A Sechura board (`./sechura.ts`). `connectedBy` and the board's name are never taken from input: the service fills
+  // them from the person saving and from Sechura's answer (`connectSechura`). No mapping at all means "match it for me".
+  z.object({
+    type: z.literal("sechura"),
+    boardId: z.string().regex(/^[A-Za-z0-9_.:-]{1,120}$/),
+    titleFieldKey: z.string().max(100).optional(),
+    mapping: z.record(z.string().regex(/^[a-z][a-z0-9_]{0,62}$/), z.string().max(100)).optional(),
   }).strict(),
 ]);
 
@@ -98,13 +126,78 @@ async function validateInput(definition: FormDefinition, input: unknown): Promis
         if (!FENNEC_LEAD_FIELDS.has(lead) || !fieldKeys.has(fieldKey)) return { error: "invalid" };
       }
       if (!(await getPairing("fennec"))) return { error: "pairing_required" };
-      // Fennec files a lead by its email: a mapping without one saves, then
-      // every delivery fails as fennec_no_email. Refuse it here instead.
-      if (!p.mapping.email) return { error: "fennec_email_required" };
+      // Fennec files a lead by its email or its phone number: a mapping with
+      // neither saves, then every delivery fails. Refuse it here instead.
+      if (!p.mapping.email && !p.mapping.phone) return { error: "fennec_email_required" };
       break;
     }
+    case "growth": {
+      // The agreement is a yes/no field (its label is the words agreed to); the address an email field; the rest
+      // fields of this form. Growth must be linked.
+      const byId = new Map(definition.fields.map((f) => [f.id, f]));
+      if (!emailFieldIds.has(p.emailFieldId)) return { error: "invalid" };
+      if (byId.get(p.consentFieldId)?.type !== "yes_no") return { error: "growth_consent_yes_no" };
+      for (const fieldId of Object.values(p.mapping ?? {})) if (fieldId && !byId.has(fieldId)) return { error: "invalid" };
+      // The contract takes at most eight fields beyond the address: names, company and attributes together.
+      if (Object.keys(p.mapping ?? {}).length > PAMPAS_GROWTH_MAX_FIELDS) return { error: "invalid" };
+      if (p.topics) {
+        const topicField = byId.get(p.topics.fieldId);
+        const optionIds = new Set((topicField?.options ?? []).map((o) => o.id));
+        if (topicField?.type !== "multi_select" || Object.keys(p.topics.map).some((optionId) => !optionIds.has(optionId))) return { error: "invalid" };
+      }
+      if (!growthPeer()) return { error: "growth_not_linked" };
+      break;
+    }
+    case "growth_survey":
+      if (!growthPeer()) return { error: "growth_not_linked" };
+      break;
+    case "sechura":
+      // The board, its fields and who may connect it are Sechura's to say: `connectSechura`, as the person saving.
+      if (!sechuraPeer()) return { error: "sechura_not_linked" };
+      break;
   }
   return { input: p };
+}
+
+/**
+ * Sechura is asked as the person saving, so a board they cannot add records to is refused exactly like one that is
+ * not there. Only a signed-in person can be `connectedBy`; a key or an agent names nobody.
+ */
+async function connectSechura(
+  actor: Actor,
+  definition: FormDefinition,
+  input: Extract<ParsedInput, { type: "sechura" }>,
+): Promise<{ config: Extract<DestinationConfig, { type: "sechura" }> } | { error: string }> {
+  if (actor.type !== "user" || !actor.id) return { error: "sechura_needs_person" };
+  const [person] = await db.select({ email: users.email, kind: users.kind }).from(users).where(eq(users.id, actor.id)).limit(1);
+  if (!person || person.kind !== "person") return { error: "sechura_needs_person" };
+  const board = await sechuraBoard(person.email, input.boardId);
+  if (!board) return { error: "sechura_not_linked" };
+  if (board.state !== "found")
+    return { error: board.state === "unreachable" ? "sechura_unavailable" : board.state === "no_access" ? "sechura_viewer_no_access" : "sechura_board_unavailable" };
+  if (board.blocked.length > 0) return { error: "sechura_board_blocked" };
+  const questions = definition.fields.map((f) => ({ key: f.key, label: f.label, type: f.type }));
+  const matches = input.mapping === undefined ? autoMatch(board.fields, questions) : { mapping: input.mapping, titleFieldKey: input.titleFieldKey };
+  const problem = matchProblem(board.fields, questions, matches);
+  if (problem) return { error: problem };
+  return {
+    config: {
+      type: "sechura",
+      boardId: board.board.id,
+      boardName: board.board.name,
+      connectedBy: person.email.trim().toLowerCase(),
+      ...(matches.titleFieldKey ? { titleFieldKey: matches.titleFieldKey } : {}),
+      mapping: matches.mapping,
+    },
+  };
+}
+
+async function pairOnSave(form: typeof forms.$inferSelect, config: Extract<DestinationConfig, { type: "growth_survey" }>): Promise<{ error: string } | null> {
+  if (!form.publishedVersionId) return null;
+  const [version] = await db.select().from(formVersions).where(eq(formVersions.id, form.publishedVersionId)).limit(1);
+  if (!version) return null;
+  const paired = await pairGrowthSurvey({ key: form.key, name: form.name }, { number: version.number, definition: version.definition }, config);
+  return paired.ok ? null : { error: paired.error };
 }
 
 async function destinationForForm(formId: string, destinationId: string): Promise<{ form: typeof forms.$inferSelect; destination: Destination } | null> {
@@ -117,8 +210,11 @@ async function destinationForForm(formId: string, destinationId: string): Promis
   return row ?? null;
 }
 
-/** §8's card counts: one grouped query over the last 24 h; failed counts `failed` + `dead`. */
-export async function listDestinationsWithStats(formId: string): Promise<Array<{ destination: Destination; delivered24h: number; failed24h: number }>> {
+/**
+ * `notSent` is what this server held back although the destination is on (no captcha, no mail service), so "all
+ * delivered" is never said of it.
+ */
+export async function listDestinationsWithStats(formId: string): Promise<Array<{ destination: Destination; delivered24h: number; failed24h: number; notSent24h: number }>> {
   const dests = await db.select().from(destinations).where(eq(destinations.formId, formId)).orderBy(asc(destinations.createdAt), asc(destinations.id));
   if (dests.length === 0) return [];
   const stats = await db
@@ -126,6 +222,7 @@ export async function listDestinationsWithStats(formId: string): Promise<Array<{
       destinationId: deliveries.destinationId,
       delivered: sql<number>`count(*) filter (where ${deliveries.status} = 'delivered')::int`,
       failed: sql<number>`count(*) filter (where ${deliveries.status} in ('failed', 'dead'))::int`,
+      notSent: sql<number>`count(*) filter (where ${deliveries.status} = 'cancelled' and ${deliveries.lastError} in (${AUTO_REPLY_UNAVAILABLE}, ${MAIL_OFF}))::int`,
     })
     .from(deliveries)
     .where(and(inArray(deliveries.destinationId, dests.map((d) => d.id)), sql`${deliveries.createdAt} > now() - interval '24 hours'`))
@@ -135,6 +232,7 @@ export async function listDestinationsWithStats(formId: string): Promise<Array<{
     destination,
     delivered24h: byId.get(destination.id)?.delivered ?? 0,
     failed24h: byId.get(destination.id)?.failed ?? 0,
+    notSent24h: byId.get(destination.id)?.notSent ?? 0,
   }));
 }
 
@@ -165,8 +263,16 @@ export async function createDestination(actor: Actor, formId: string, input: unk
     const { frequency: freq, ...rest } = parsed;
     config = rest;
     frequency = freq;
+  } else if (parsed.type === "sechura") {
+    const connected = await connectSechura(actor, form.workingDefinition, parsed);
+    if ("error" in connected) return connected;
+    config = connected.config;
   } else {
     config = parsed;
+  }
+  if (config.type === "growth_survey") {
+    const refused = await pairOnSave(form, config);
+    if (refused) return refused;
   }
   await db.transaction(async (tx) => {
     await tx.insert(destinations).values({ id, formId, type: parsed.type, config, frequency });
@@ -195,8 +301,20 @@ export async function updateDestination(actor: Actor, formId: string, destinatio
     const { frequency: freq, ...rest } = parsed;
     config = rest;
     frequency = freq;
+  } else if (parsed.type === "fennec" && existing.type === "fennec" && parsed.onlyWhenAsked === undefined) {
+    // An edit of the mapping alone must not start sending every response.
+    config = { ...parsed, ...(existing.onlyWhenAsked ? { onlyWhenAsked: true } : {}) };
+  } else if (parsed.type === "sechura") {
+    // Whoever saves it connects it: they must be able to add records to the board themselves.
+    const connected = await connectSechura(actor, found.form.workingDefinition, parsed);
+    if ("error" in connected) return connected;
+    config = connected.config;
   } else {
     config = parsed;
+  }
+  if (config.type === "growth_survey") {
+    const refused = await pairOnSave(found.form, config);
+    if (refused) return refused;
   }
   await db.transaction(async (tx) => {
     // Ruling 7: an edit resets the failure backoff — "until edited".
@@ -204,9 +322,58 @@ export async function updateDestination(actor: Actor, formId: string, destinatio
       .update(destinations)
       .set({ config, ...(frequency === undefined ? {} : { frequency }), consecutiveFailures: 0, disabledReason: null, updatedAt: new Date() })
       .where(eq(destinations.id, destinationId));
+    // The digest sweep reads digest destinations only, so what was waiting for the next digest goes out now, one email each.
+    if (frequency === "immediate" && found.destination.frequency !== "immediate") {
+      const waiting = await tx
+        .select({ id: deliveries.id })
+        .from(deliveries)
+        .where(and(eq(deliveries.destinationId, destinationId), inArray(deliveries.status, ["pending", "failed"])));
+      for (const { id } of waiting) {
+        await enqueueJob(tx, "delivery.run", { deliveryId: id }, { idempotencyKey: `delivery:${id}`, maxAttempts: 8 });
+      }
+    }
     await writeAudit(tx, { actor, action: "destination.update", targetType: "destination", targetId: destinationId, meta: { formId, destinationId } });
   });
   return { ok: true };
+}
+
+/** The form's row is locked, so two people pressing at once make one destination. */
+export async function setFennecLeads(actor: Actor, formId: string, when: "every" | "asked"): Promise<{ ok: true } | { error: string }> {
+  if (!(await getPairing("fennec"))) return { error: "pairing_required" };
+  return db.transaction(async (tx) => {
+    const [form] = await tx.select().from(forms).where(eq(forms.id, formId)).limit(1).for("update");
+    if (!form) return { error: "not_found" };
+    const existing = await fennecDestination(formId, tx);
+    if (!existing) {
+      const mapping = defaultFennecMapping(form.workingDefinition.fields);
+      if (!mapping.email && !mapping.phone) return { error: "fennec_email_required" };
+      const id = newId("dst");
+      const config: DestinationConfig = { type: "fennec", mapping, ...(when === "asked" ? { onlyWhenAsked: true } : {}) };
+      await tx.insert(destinations).values({ id, formId, type: "fennec", config });
+      await writeAudit(tx, { actor, action: "destination.create", targetType: "destination", targetId: id, meta: { formId, type: "fennec" } });
+      return { ok: true };
+    }
+    const alreadySo = existing.destination.enabled && (when === "asked" || !existing.config.onlyWhenAsked);
+    if (alreadySo) return { ok: true };
+    const { onlyWhenAsked: _was, ...rest } = existing.config;
+    await tx
+      .update(destinations)
+      .set({ config: { ...rest, ...(when === "asked" ? { onlyWhenAsked: true } : {}) }, enabled: true, consecutiveFailures: 0, disabledReason: null, updatedAt: new Date() })
+      .where(eq(destinations.id, existing.destination.id));
+    await writeAudit(tx, { actor, action: "destination.update", targetType: "destination", targetId: existing.destination.id, meta: { formId, destinationId: existing.destination.id } });
+    return { ok: true };
+  });
+}
+
+/** The form's Fennec destination, the oldest when somebody added two, or null. */
+export async function fennecDestination(formId: string, tx: DbOrTx = db): Promise<{ destination: Destination; config: Extract<DestinationConfig, { type: "fennec" }> } | null> {
+  const [destination] = await tx
+    .select()
+    .from(destinations)
+    .where(and(eq(destinations.formId, formId), eq(destinations.type, "fennec")))
+    .orderBy(asc(destinations.createdAt), asc(destinations.id))
+    .limit(1);
+  return destination?.config.type === "fennec" ? { destination, config: destination.config } : null;
 }
 
 export async function rotateWebhookSecret(user: User, formId: string, destinationId: string): Promise<{ secret: string } | { error: string }> {
@@ -245,13 +412,9 @@ export async function setDestinationEnabled(actor: Actor, formId: string, destin
 }
 
 /**
- * Turning a destination back on resends what it lost while it was off or
- * failing: deliveries that died out of retries, and those that failed because
- * it was off or its receiver said 410. Each goes out as a replay (same
- * envelope id, so a receiver that did get it dedupes), and only the newest of
- * a replay chain, so a second off and on never sends one twice. A failure that
- * was the response's (no address, no email, the hourly cap) is left alone: a
- * resend would fail the same way.
+ * Each goes as a replay with the same envelope id, so a receiver that did get it dedupes, and only the newest of a
+ * replay chain, so a second off and on never sends one twice. A failure that was the response's (no address, the
+ * hourly cap) is left alone.
  */
 async function resendWhileOff(tx: DbOrTx, destinationId: string): Promise<number> {
   const rows = await tx
@@ -311,15 +474,7 @@ export async function listDeliveryLog(formId: string, destinationId: string, lim
   return rows.map((delivery) => ({ delivery, attempts: byDelivery.get(delivery.id) ?? [] }));
 }
 
-/**
- * The FORM-scoped delivery log across all of a form's destinations — lifted
- * from the /api/v1 deliveries route so REST and MCP share one query
- * (`listDeliveryLog` above stays destination-scoped, as the dashboard uses
- * it). Keyset on (created_at, id) DESC at MILLISECOND precision (the forms
- * list's idiom: cursors round-trip through JS Dates while Postgres stores
- * microseconds — the id tiebreaks). Fetches `limit + 1` rows so the caller
- * decides truncation/nextCursor from the overflow row.
- */
+/** Keyset at millisecond precision, because cursors round-trip through JS Dates while Postgres stores microseconds. */
 export async function listFormDeliveryLog(
   formId: string,
   page: { limit: number; cursor: { k: string; id: string } | null; destinationId?: string },
@@ -368,11 +523,6 @@ export async function replayDelivery(actor: Actor, formId: string, deliveryId: s
   return { deliveryId: id };
 }
 
-/**
- * One synthetic answer per answerable field of the definition (statements
- * and sections carry no answers). Exported so tests can pin the envelope's
- * `answers` to exactly this shape.
- */
 export function sampleAnswersFor(definition: FormDefinition): AnswerLine[] {
   const lines: AnswerLine[] = [];
   for (const field of definition.fields) {
@@ -389,12 +539,6 @@ export function sampleAnswersFor(definition: FormDefinition): AnswerLine[] {
   return lines;
 }
 
-/**
- * Synchronous send-test (ruling 10): webhook/fennec only, a synthetic
- * in-memory context over the CURRENT working definition, NO delivery row.
- * The call rides the exact same guard + deliverer path as a real delivery;
- * `resolveUrl` is the deliverers' injectable resolver seam for tests.
- */
 export async function sendTestDestination(
   actor: Actor,
   formId: string,
@@ -435,7 +579,7 @@ export async function sendTestDestination(
     statusCode = result.detail.statusCode ?? 0;
   } catch (caught) {
     if (caught instanceof OutboundBlockedError) return { error: "webhook_url_blocked" };
-    if (caught instanceof FennecNoEmail) return { error: "fennec_no_email" };
+    if (caught instanceof FennecNoContact) return { error: "fennec_no_email" };
     if (caught instanceof DeliveryHttpError) statusCode = caught.detail.statusCode ?? 0;
     // ECONNREFUSED / timeout — the likeliest real outcome of a test button.
     // No status code exists, so (like the refusals above) no audit is written.

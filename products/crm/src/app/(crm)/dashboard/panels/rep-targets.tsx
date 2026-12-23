@@ -10,15 +10,9 @@ import { byAttainment, lastDayOf } from "../targets";
 import { Aside, Clock, Meter, Panel } from "../viz";
 import { pctLabel } from "./format";
 
-// Ten reps is a screenful; an instance with thirty of them used to render all
-// thirty inside a card that says nothing about which page you are on.
 const REP_PAGE_SIZE = 10;
 
-/**
- * Every rep target for the period, furthest behind first, ten to a page.
- * `page` is the `?repPage=` the reader asked for; a page past the end shows the
- * last one.
- */
+/** Furthest behind first. A `page` (`?repPage=`) past the end shows the last one. */
 export function RepTargetsPanel({
   targets,
   page,
@@ -27,7 +21,6 @@ export function RepTargetsPanel({
 }: {
   targets: TargetProgress;
   page: number;
-  /** The page the panel is drawn on, which Older and Newer stay on. */
   pagerPath: string;
   className?: string;
 }) {
@@ -49,9 +42,6 @@ export function RepTargetsPanel({
         </Aside>
       }
     >
-      {/* No targets: the message on its own. It used to sit in a colSpan
-          row under six empty headings, which on a phone was a table
-          header over a clipped sentence. */}
       {repRows.length === 0 ? (
         <EmptyState
           bare
@@ -93,8 +83,7 @@ export function RepTargetsPanel({
                   >
                     {pctLabel(r.attainmentPct, 1)}
                   </span>
-                  {/* The bar is capped at the rail; the number past it is not,
-                      so a rep at 140% reads 140% under a full bar. */}
+                  {/* The bar is capped at the rail; the number past it is not. */}
                   <span className="mt-1 block">
                     <Meter
                       pct={r.attainmentPct}

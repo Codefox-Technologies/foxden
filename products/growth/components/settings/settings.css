@@ -1,0 +1,115 @@
+/* Settings in the design's frame: one card level. A settings section is the card; what it lists (a
+   sending domain, a web address) is a block inside it, ruled from the next, never a card inside the card. Layout and
+   chassis roles only. */
+.growth-setting-items { display: grid; list-style: none; margin: 0; padding: 0; }
+.growth-setting-item { display: grid; gap: var(--fx-space-4); padding-block: var(--fx-space-5); border-block-start: 1px solid var(--fx-line); }
+.growth-setting-item:first-child { padding-block-start: 0; border-block-start: 0; }
+.growth-setting-item:last-child { padding-block-end: 0; }
+.growth-setting-item-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--fx-space-3); }
+.growth-setting-item-text { display: grid; gap: 2px; min-width: 0; flex: 1 1 240px; }
+.growth-setting-item-title { margin: 0; font-size: var(--fx-text-body); font-weight: 600; letter-spacing: -.01em; color: var(--fx-ink); overflow-wrap: anywhere; }
+.growth-setting-item-sub { font-size: var(--fx-text-sm); color: var(--fx-muted); }
+.growth-setting-item-end { display: flex; flex-wrap: wrap; align-items: center; min-block-size: 1lh; gap: var(--fx-space-2); }
+/* An address shown as it is printed, its lines kept. */
+.growth-address-lines { white-space: pre-line; }
+
+/* Settings' sections sit on the page ground (the redesign): a heading, its line and its rows, 40px from
+   the next, never a box. A box on a settings page is a thing you act on (a waiting item, a form you fill). The shape a
+   page is read in (PageLoading) draws the same sections, so nothing moves when it lands. */
+.growth-settings .fx-settings-layout-content { display: grid; gap: var(--fx-space-10); }
+.growth-settings .fx-settings-section { border: 0; border-radius: 0; background: none; }
+.growth-settings .fx-settings-section-head { padding: 0 0 var(--fx-space-3); border-block-end: 1px solid var(--fx-line); }
+.growth-settings .fx-settings-section-body { padding: var(--fx-space-4) 0 0; }
+/* A section whose title the page head already says: its line is the page's opening sentence, no rule under it. */
+.growth-settings .fx-settings-section-head:has(.fx-sr-only) { padding: 0; border: 0; }
+.growth-settings .fx-settings-section-head:has(.fx-sr-only) .fx-layout-description { margin: 0; font-size: var(--fx-text-body); color: var(--fx-ink-2); }
+.growth-settings .fx-settings-section-head:has(.fx-sr-only):not(:has(.fx-layout-description, .fx-layout-actions)) { display: none; }
+.growth-settings .fx-settings-section-head:has(.fx-sr-only) + .fx-settings-section-body { padding-block-start: var(--fx-space-4); }
+.growth-settings .fx-settings-section-head:has(.fx-sr-only):not(:has(.fx-layout-description, .fx-layout-actions)) + .fx-settings-section-body { padding-block-start: 0; }
+/* A long section description (components/settings/Section.tsx): a calm line held to the fields' measure, never hover-only. */
+.growth-settings-long .fx-settings-section-head .fx-layout-description { max-inline-size: var(--growth-field-max); text-wrap: pretty; }
+
+/* A service's logo before its name, on the name's first line. */
+.growth-service-name { display: inline-flex; align-items: center; gap: var(--fx-space-2); min-inline-size: 0; }
+.growth-service-name > :is(svg, img) { flex: none; }
+/* A line of services by their logos and names (the platforms a question names, the ones connected). */
+.growth-marks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2) var(--fx-space-4); min-inline-size: 0; }
+/* A form's Save ends where its fields end, not past them at the column's edge. */
+.growth-settings .fx-settings-section-body .fx-form-actions { max-inline-size: var(--growth-field-max); }
+.growth-settings .fx-settings-section-body .fx-form-grid-frame { max-inline-size: var(--growth-field-max); }
+/* A list in a section: its rows' words on the heading's left edge, their hover ground reaching past it. */
+.growth-settings .fx-settings-section-body > .fx-list-frame,
+.growth-settings .fx-settings-section-body > .growth-stack > .fx-list-frame { margin-inline: calc(-1 * var(--fx-space-4)); inline-size: auto; width: auto; }
+/* Running words on a settings page keep a reading measure. */
+.growth-measure { max-inline-size: 88ch; margin: 0; }
+/* A destination that fails: what went wrong, in the danger ink, and Try again beside it. */
+.growth-destination-problem { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2) var(--fx-space-4); }
+.growth-destination-problem > p { display: inline-flex; align-items: center; gap: var(--fx-space-2); margin: 0; color: var(--fx-danger); }
+.growth-destination-foot { padding-block-start: var(--fx-space-4); border-block-start: 1px solid var(--fx-line); }
+/* Running words inside a listed item keep no browser margin: the item's own gap spaces them. */
+.growth-setting-item p { margin: 0; }
+.growth-service-fallback { color: var(--fx-muted); }
+/* A note under a section's list or table: one step below it, never the browser's own margin. */
+.growth-after-list { margin-block-start: var(--fx-space-4); }
+.growth-num { font-variant-numeric: tabular-nums; }
+
+/* A title led by its product's mark, the mark centred on the first line. */
+.growth-titled {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fx-space-2);
+}
+
+/* Paragraphs in a section's stack take the stack's gap alone, not their own margins on top of it. */
+.growth-settings .fx-settings-section-body .growth-stack > p { margin: 0; }
+/* A value to copy sits on the section's left edge and ends where fields end. */
+.growth-settings .fx-settings-copy { padding-inline: 0; max-inline-size: var(--growth-field-max); }
+/* A form's fields as one column, as wide as a field. */
+.growth-field-column { max-inline-size: var(--growth-field-max); }
+/* Fields laid straight in a form keep the form's rhythm between them, as a stack would. */
+.growth-settings .fx-settings-section-body form > :where(.fx-form-field, fieldset, .fx-form-grid-frame) + :where(.fx-form-field, fieldset, .fx-form-grid-frame) { margin-block-start: var(--fx-space-5); }
+/* The settings column is 760px wide, under the shell's 800px line where fixed tables fall back to auto: here a fixed
+   table keeps its widths down to 600px, so a date column never wraps a word a line. */
+@container table (width >= 600px) { .growth-settings.growth-settings .fx-table-kit[data-layout="fixed"] { table-layout: fixed; } }
+/* A group of switches inside a settings form reads as part of the form, not a framed box. */
+.growth-settings .fx-settings-section-body fieldset.growth-stack-tight { border: 0; margin: 0; padding: 0; min-inline-size: 0; gap: var(--fx-space-3); }
+.growth-settings .fx-settings-section-body fieldset.growth-stack-tight > legend { padding: 0; margin-block-end: var(--fx-space-3); }
+/* On a touch screen an inline link in a settings row is a 44px target: the press area grows, the line does not move. */
+@media (pointer: coarse) {
+  :is(.growth-setting-item-title, .growth-setting-item-end, .growth-touch-links) a,
+  .growth-settings .fx-table-kit td a { display: inline-block; padding-block: var(--fx-space-3); margin-block: calc(-1 * var(--fx-space-3)); }
+}
+/* A row's state and its ⋯ sit on its name's line: a control taller than the line rises by half the difference. */
+.growth-setting-item-end:has(button, .fx-btn) { margin-block: calc((1lh - var(--fx-control-h)) / 2); }
+/* A section's heading hint (a long description kept as the heading's title) shows on hover. */
+.fx-settings-section-title > span[title] { cursor: help; }
+/* A record to add (a DMARC name and value) sits on the section's left edge, its two copy rows one under the other:
+   no rule beside it, which read as a third box level. */
+.growth-settings .growth-record-add { padding-inline-start: 0; border-inline-start: 0; }
+/* A language's footer words open with its name, and a line under it only when it borrows another's words. */
+.growth-language-head { display: grid; gap: var(--fx-space-1); margin: 0; }
+.growth-language-head > strong { color: var(--fx-ink); }
+/* A settings form laid out in two columns of fields: its Save ends where the right-hand column ends. */
+.growth-settings .fx-settings-section-body form:has(.growth-columns) .fx-form-actions { max-inline-size: none; }
+/* The languages on are ruled off from turning another one on below them. */
+.growth-settings [id="languages"] .growth-setting-items { padding-block-end: var(--fx-space-5); border-block-end: 1px solid var(--fx-line); }
+/* Read my website ends where the voice's fields end, not at the section's edge. */
+.growth-settings .growth-site-ask { max-inline-size: var(--growth-field-max); }
+
+/* A section's line keeps the same reading measure as the running words under it, so both end at one edge. */
+.growth-settings .fx-settings-section-head .fx-layout-description { max-inline-size: 88ch; text-wrap: pretty; }
+/* On a narrow column a fact's value goes under its label, so an address keeps its line instead of breaking at a hyphen. */
+@container fx-facts (max-width: 420px) {
+  .growth-settings .fx-fact { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+}
+/* A folded list in a section starts on the section's left edge, its chevron where the heading starts. */
+.growth-settings .fx-settings-section-body .fx-accordion[data-flush] > .fx-accordion-item > .fx-accordion-summary { padding-inline: 0; }
+.growth-settings .fx-settings-section-body .fx-accordion[data-flush] > .fx-accordion-item > .fx-accordion-content { padding-inline: calc(var(--fx-space-6) + 2px) 0; }
+/* A DNS record to add runs to the section's edge, like the verdict above it: a record is read whole, not as a field. */
+.growth-settings .growth-record-add .fx-settings-copy { max-inline-size: none; padding-block: 0; }
+/* Straight under a section's heading the heading's rule is the fold's top edge: no second rule 16px below it. */
+.growth-settings .fx-settings-section-body > .fx-accordion-frame:first-child > .fx-accordion[data-flush] { border-block-start: 0; }
+.growth-settings .fx-settings-section-body > .fx-accordion-frame:first-child > .fx-accordion[data-flush] > .fx-accordion-item:first-child > .fx-accordion-summary { padding-block-start: 0; }
+/* People's second line on a phone leads with a level chip: a comma after a pill reads as a stray mark, so the
+   line's parts are set apart by the row's own gap. */
+.growth-people-table { --fx-table-line-sep: ""; }

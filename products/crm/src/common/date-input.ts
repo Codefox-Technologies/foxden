@@ -3,16 +3,13 @@ import { addDays as addDaysOf } from "./date-math";
 import { daysIntoWeek, weekStartDay } from "./week-start";
 
 /**
- * What a date field shows and what it posts. The field reads in the instance's
- * `date_format` (DD/MM/YYYY unless an admin chose another) and posts the
- * calendar day as `YYYY-MM-DD`, the value a native date input posted, so every
- * server action reads it exactly as before. Client-safe and pure: the field
- * (`components/date-field.tsx`) and its test both call it.
+ * The field reads in the instance's `date_format` and posts the day as `YYYY-MM-DD`, what a native date
+ * input posts. Client-safe and pure.
  */
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
-/** A real calendar day as `YYYY-MM-DD`, or null (31/02 is not one). */
+/** Null for a day that does not exist (31/02). */
 function isoDay(year: number, month: number, day: number): string | null {
   if (!Number.isInteger(year) || year < 1000 || year > 9999 || month < 1 || month > 12 || day < 1) return null;
   const date = new Date(Date.UTC(year, month - 1, day));
@@ -28,7 +25,7 @@ export function splitIso(iso: string): { year: number; month: number; day: numbe
   return isoDay(year, month, day) ? { year, month, day } : null;
 }
 
-/** `2026-12-12` in the field's format: "12/12/2026", "12/12/2026", "2026-12-12" or "12 Dec 2026". */
+/** "12/12/2026", "2026-12-12" or "12 Dec 2026". */
 export function showDay(iso: string, format: DateFormat): string {
   const parts = splitIso(iso);
   if (!parts) return "";
@@ -42,10 +39,9 @@ export function showDay(iso: string, format: DateFormat): string {
 }
 
 /**
- * What somebody typed, read in the field's format: "12/12/2026", "12.12.26",
- * "12122026" (a phone's number pad has no slash), "2026-12-12" (always
- * accepted: it is what a paste from another system says) or "12 Dec 2026". A two-digit year is this century. "" for an empty field,
- * null for text that is not a day.
+ * "12/12/2026", "12.12.26", "12122026" (a phone's number pad has no slash), "2026-12-12" (always accepted)
+ * or "12 Dec 2026". A two-digit year is this century. "" for an empty field, null for text that is not a
+ * day.
  */
 export function readDay(text: string, format: DateFormat): string | null {
   const value = text.trim();
@@ -58,7 +54,7 @@ export function readDay(text: string, format: DateFormat): string | null {
     const month = MONTHS.indexOf(named[2]!.toLowerCase()) + 1;
     return month ? isoDay(year(named[3]!), month, Number(named[1])) : null;
   }
-  // Digits alone, as a phone's number pad types them: "12122026", "121226".
+  // Digits alone, as a phone's number pad types them.
   if (/^\d{6}$|^\d{8}$/.test(value)) {
     if (format === "YYYY-MM-DD") {
       const m = /^(\d{4})(\d{2})(\d{2})$/.exec(value);
@@ -70,11 +66,11 @@ export function readDay(text: string, format: DateFormat): string | null {
   const numeric = /^(\d{1,2})[/.\-\s](\d{1,2})[/.\-\s](\d{2}|\d{4})$/.exec(value);
   if (!numeric) return null;
   const [a, b] = [Number(numeric[1]), Number(numeric[2])];
-  // Only the US order puts the month first; every other format is day first.
+  // Only the US order puts the month first.
   return format === "MM/DD/YYYY" ? isoDay(year(numeric[3]!), a, b) : isoDay(year(numeric[3]!), b, a);
 }
 
-/** The days of a month's calendar page, from the week's first day (`business_week_start`), padded to whole weeks. */
+/** From the week's first day (`business_week_start`), padded to whole weeks. */
 export function monthGrid(year: number, month: number, start: number = weekStartDay()): Array<{ iso: string; inMonth: boolean }> {
   const first = new Date(Date.UTC(year, month - 1, 1));
   const lead = daysIntoWeek(first.getUTCDay(), start);
@@ -86,7 +82,7 @@ export function monthGrid(year: number, month: number, start: number = weekStart
   });
 }
 
-/** `iso` moved by `days` (a calendar step, so no zone can shift it). */
+/** A calendar step, so no zone can shift it. */
 export function addDays(iso: string, days: number): string {
   const p = splitIso(iso);
   if (!p) return iso;

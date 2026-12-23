@@ -7,12 +7,6 @@ import { Popup } from "@/components/popup";
 import { Badge } from "@/components/ui";
 import { RecordCard } from "./parts";
 
-/**
- * The referral partner card, the same on the lead, the person, the company and
- * the opportunity: who introduced the record, changed from a dialog. The opportunity adds its split,
- * referral period and payouts under it (`children`). Drawn only while the
- * partners module is on; the page decides.
- */
 export async function ReferralPartner({
   entity,
   entityId,
@@ -23,14 +17,13 @@ export async function ReferralPartner({
   entity: "lead" | "contact" | "company" | "deal";
   entityId: string;
   attribution: { current: { id: string; name: string } | null; options: { id: string; name: string }[] };
-  /** Who introduced it is in question. */
   conflict: boolean;
   children?: ReactNode;
 }) {
   const [ta, t] = await Promise.all([getTranslations("attribution"), getTranslations("record.partner")]);
   const { current } = attribution;
-  // The credited partner stays offered even when it has since ended, so the
-  // select never silently lands on another one.
+  // The credited partner stays offered even when it has since ended, so the select never silently lands on
+  // another one.
   const options = current && !attribution.options.some((o) => o.id === current.id) ? [current, ...attribution.options] : attribution.options;
   return (
     <RecordCard

@@ -1,22 +1,11 @@
 /**
- * A mention in a page's own text, told to the person mentioned (design §9): the delivery
- * lane hands this the write path's `library.version.created` event, after the watch fan-out
- * (lib/outbox/handlers/notices.ts), and it tells each person the version newly mentions, once, through
- * `notify()` (lib/notifications/notify.ts), which keeps §7.5 and each person's choices.
- *
- * - **Told on the version that adds the mention, never for one already there.** A person is told when the
- *   version mentions them more times than the version before it did. The mentions are read out of the doc
- *   (lib/editor/mention.ts), so one in code, or escaped, is none; one kept through an edit, moved, or cut and
- *   pasted back is not told again.
- * - **Only what people and their AI write:** an editor's session, an MCP write and an accepted suggestion. An
- *   import or a mirror's run, a rename's rewrite of links, and a restore (which puts back what an earlier
- *   version said, whose mentions were told when they were written) tell nobody.
- * - **Who is told** is resolved among the organisation's people by address, by a comment's rule
- *   (`resolveMentions`): never someone who cannot read the page, never an agent (no inbox), never someone
- *   switched off, never the version's only author. Every outcome is kept in the ledger (`text_mentions`,
- *   0038), once per version and person, so a retried event tells nobody twice; `notify()` checks the page
- *   and the person again at telling.
- * - A mention an AI wrote (an MCP write, or an agent's version) follows its person's "mentions made by an AI".
+ * A mention in a page's own text. A person is told when a version mentions them more times than the one
+ * before did, so a mention kept, moved, or cut and pasted back is not told again.
+ * Only for an editor's session, an MCP write and an accepted suggestion: an import, a mirror's run, a
+ * rename's rewrite and a restore tell nobody.
+ * Never someone who cannot read the page, an agent, someone switched off, or the version's only author.
+ * Every outcome is kept in `text_mentions`, once per version and person, so a retried event tells nobody
+ * twice.
  */
 import { and, desc, eq, inArray, lt } from "drizzle-orm";
 import { resolveMentions } from "@/lib/comments/people";
@@ -28,16 +17,15 @@ import { notify, type Notice } from "../notify";
 import { namesWords, writerWords } from "../words";
 
 /** The channels whose versions tell the people they newly mention. */
-export const TELLING_CHANNELS = ["editor", "mcp", "proposal"] as const;
+const TELLING_CHANNELS = ["editor", "mcp", "proposal"] as const;
 
-/** What a notice says in place of the passage when the version may hold a credential (§16.4). */
-export const WITHHELD_PASSAGE = "This version may hold a credential, so its text is not sent here. Open Vulpes to read it.";
+/** What a notice says in place of the passage when the version may hold a credential. */
+const WITHHELD_PASSAGE = "This version may hold a credential, so its text is not sent here. Open Vulpes to read it.";
 
-/** The most characters of the passage a notice quotes. */
 const PASSAGE_CHARS = 280;
 
 /** A person a version newly mentions: the address and name as written, and the passage that names them anew. */
-export interface AddedMention {
+interface AddedMention {
   name: string;
   email: string;
   passage: string;
@@ -46,7 +34,7 @@ export interface AddedMention {
 const mentions = (markdown: string) => (markdown.includes("mailto:") ? mentionsInDoc(markdownToDoc(markdown)) : new Map<string, never>());
 
 /** Each person `after` mentions more times than `before` did, by address ignoring case, first mentioned first. */
-export function addedMentions(before: string, after: string): AddedMention[] {
+function addedMentions(before: string, after: string): AddedMention[] {
   const was = mentions(before);
   const out: AddedMention[] = [];
   for (const [key, now] of mentions(after)) {
@@ -124,10 +112,7 @@ export async function fanOut(payload: Record<string, unknown>, ctx: DeliveryCont
           ...(soleAuthor ? { actorId: soleAuthor } : {}),
           actorName: others[0]?.name ?? null,
           byAi,
-          context: page.space,
           pageId,
-          dedupeKey: `page.mention:${versionId}:${r.userId}`,
-          at: made.at,
         };
       });
     await notify(tx, notices);

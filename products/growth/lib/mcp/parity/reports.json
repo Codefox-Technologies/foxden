@@ -1,0 +1,16 @@
+{
+  "action:components/reports/actions.ts#addReportAction": "add_report",
+  "action:components/reports/actions.ts#archiveReportAction": "archive_report",
+  "action:components/reports/actions.ts#previewReportAction": "run_report",
+  "action:components/reports/actions.ts#updateReportAction": "update_report",
+  "page:/results/reports": "list_reports",
+  "page:/results/reports/[id]": "get_report",
+  "route:GET /api/reports/[id]/export": {
+    "exempt": "human",
+    "why": "A file for a person to download: the same rows are in get_report and run_report (paged by next), as the contacts export's rows are in the contact tools."
+  },
+  "route:GET /r/csv/[token]": {
+    "exempt": "visitor",
+    "why": "A mail reader's CSV link, opened with its token and no session: the reader's surface, not the workspace's; the same rows are in get_report for the mail's period, and what a mail carries is get_results_report's report_ids."
+  }
+}

@@ -1,16 +1,13 @@
 import { Loading, Skeleton } from "@brand/react/Skeleton";
 import { ListFilterBarSkeleton, SettingsSectionSkeleton, StatCardSkeleton } from "@/components/skeletons";
-import { centralDirectoryConfig, features } from "@/config/env";
+import { centralDirectoryConfig } from "@/config/env";
 import { SettingsHeadSkeleton } from "../head-skeleton";
 
-// Automation opens on an enabled/paused pair of tiles, which the shared settings
-// skeleton leaves no room for, and its one section is a filter bar over a list
-// of rules rather than the stack of prose lines that skeleton promises.
 export default function SettingsRulesLoading() {
   return (
     <Loading>
       <div>
-        <SettingsHeadSkeleton titleWidth={112} partners={features.module("partners")} directory={Boolean(centralDirectoryConfig())} />
+        <SettingsHeadSkeleton titleWidth={112} directory={Boolean(centralDirectoryConfig())} />
 
         <div className="mb-5 grid grid-cols-2 gap-3">
           {[0, 1].map((i) => (

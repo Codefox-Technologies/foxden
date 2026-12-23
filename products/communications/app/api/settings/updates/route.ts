@@ -8,10 +8,6 @@ export const dynamic = "force-dynamic";
 
 const NO_STORE = { "cache-control": "no-store" };
 
-// Settings > Updates. The answers are the suite's (`@codefox/shared/updates/status.ts`); this file is
-// the part that is Culpeo's: who may ask. Administrators only, as the other instance-level routes are: this shows and
-// drives the install's own upgrade path. The body is the panel's own shape, not this product's `{ data }` envelope.
-// There is no PATCH: the automatic-updates switch is the sidecar's (`foxden update --auto on|off`).
 export async function GET(request: Request): Promise<Response> {
   return routeResponse(async () => {
     await requireStaffAdmin(request, getDatabase());

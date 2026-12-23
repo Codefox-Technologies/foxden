@@ -18,7 +18,7 @@ try {
   const user = await provisionUser(connection.db, { email, name, password, role });
   console.log(`User ready: ${user.id} (${user.email}, ${user.role})`);
   if (firstSetup && (await seedAutomaticDefaults(connection.db)).length) {
-    console.log("AI drafts are on for this installation's inboxes: a person reads and sends every reply (AI settings switches it off).");
+    console.log("AI drafts are on for this installation's inboxes: a person reads and sends every reply (each channel's page switches it off).");
   }
 } finally {
   await connection.close();

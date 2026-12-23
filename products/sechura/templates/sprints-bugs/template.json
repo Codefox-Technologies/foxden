@@ -1,0 +1,307 @@
+{
+  "format": "workspace.config.v1",
+  "template": {
+    "key": "sprints",
+    "name": "Sprints and bugs",
+    "version": "1.0.0",
+    "description": "For software teams: this sprint's stories on a kanban, the next sprint and the backlog in one table with their points, and a bug tracker with severity, environment and version, linked to the story each bug belongs to. Anyone can report a bug through its form; critical bugs reach their assignee at once, and the reporter hears when it's fixed.",
+    "summary": "A sprint board with story points, a backlog and a bug tracker that links to it.",
+    "category": "projects",
+    "icon": "bug",
+    "colour": "clay"
+  },
+  "types": [
+    {
+      "key": "story",
+      "name": "Story",
+      "numberPrefix": "STY",
+      "settings": { "plural": "Stories" },
+      "fields": [
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "stages": [
+            {"key": "todo", "label": "To do", "category": "open", "colour": "grey", "position": 0},
+            {"key": "in_progress", "label": "In progress", "category": "open", "colour": "sky", "position": 1},
+            {"key": "in_review", "label": "In review", "category": "open", "colour": "plum", "position": 2},
+            {"key": "blocked", "label": "Blocked", "category": "open", "colour": "rose", "position": 3},
+            {"key": "done", "label": "Done", "category": "done", "colour": "moss", "position": 4}
+          ],
+          "position": 0
+        },
+        {
+          "key": "sprint",
+          "name": "Sprint",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Current sprint", "colour": "moss"},
+              {"label": "Next sprint", "colour": "sky"},
+              {"label": "Backlog", "colour": "grey"}
+            ]
+          },
+          "position": 1
+        },
+        {"key": "assignee", "name": "Assignee", "type": "person", "position": 2},
+        {"key": "points", "name": "Story points", "type": "number", "position": 3},
+        {
+          "key": "story_type",
+          "name": "Type",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Feature", "colour": "indigo"},
+              {"label": "Improvement", "colour": "teal"},
+              {"label": "Chore", "colour": "grey"}
+            ]
+          },
+          "position": 4
+        },
+        {
+          "key": "priority",
+          "name": "Priority",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "High", "colour": "rose"},
+              {"label": "Medium", "colour": "sand"},
+              {"label": "Low", "colour": "sky"}
+            ]
+          },
+          "position": 5
+        },
+        {
+          "key": "bugs",
+          "name": "Bugs",
+          "type": "link",
+          "options": {"target": "bug", "inverseOf": "story"},
+          "position": 6
+        },
+        {
+          "key": "bug_count",
+          "name": "Bug count",
+          "type": "rollup",
+          "options": {"via": "bugs", "agg": "count", "sourceField": null},
+          "position": 7
+        },
+        {"key": "acceptance", "name": "Acceptance criteria", "type": "long_text", "position": 8}
+      ]
+    },
+    {
+      "key": "bug",
+      "name": "Bug",
+      "numberPrefix": "BUG",
+      "fields": [
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "stages": [
+            {"key": "new", "label": "New", "category": "open", "colour": "grey", "position": 0},
+            {"key": "triaged", "label": "Triaged", "category": "open", "colour": "sky", "position": 1},
+            {"key": "in_progress", "label": "In progress", "category": "open", "colour": "indigo", "position": 2},
+            {"key": "fixed", "label": "Fixed", "category": "open", "colour": "teal", "position": 3},
+            {"key": "closed", "label": "Closed", "category": "done", "colour": "moss", "position": 4},
+            {"key": "wont_fix", "label": "Won't fix", "category": "cancelled", "colour": "sand", "position": 5}
+          ],
+          "position": 0
+        },
+        {
+          "key": "severity",
+          "name": "Severity",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Critical", "colour": "rose"},
+              {"label": "Major", "colour": "clay"},
+              {"label": "Minor", "colour": "sand"},
+              {"label": "Trivial", "colour": "grey"}
+            ]
+          },
+          "position": 1
+        },
+        {"key": "assignee", "name": "Assignee", "type": "person", "position": 2},
+        {"key": "reporter", "name": "Reported by", "type": "person", "position": 3},
+        {
+          "key": "environment",
+          "name": "Where",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Production", "colour": "rose"},
+              {"label": "Staging", "colour": "sand"},
+              {"label": "Local", "colour": "grey"}
+            ]
+          },
+          "position": 4
+        },
+        {"key": "version", "name": "Version", "type": "text", "position": 5},
+        {"key": "story", "name": "Story", "type": "link", "options": {"target": "story"}, "position": 6},
+        {"key": "reported_on", "name": "Reported on", "type": "date", "position": 7},
+        {"key": "reporter_email", "name": "Reporter email", "type": "email", "position": 8},
+        {"key": "steps", "name": "Steps to reproduce", "type": "long_text", "position": 9}
+      ]
+    }
+  ],
+  "boards": [
+    {
+      "key": "stories",
+      "name": "Sprint board",
+      "objectType": "story",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "This sprint's stories, the next one and the backlog.",
+      "views": [
+        {
+          "key": "board",
+          "name": "Sprint",
+          "kind": "kanban",
+          "definition": {
+            "filter": {"op": "eq", "left": {"field": "sprint"}, "right": "Current sprint"},
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "assignee", "points", "story_type"],
+            "kanban": {"statusField": "status"}
+          },
+          "position": 0
+        },
+        {
+          "key": "all",
+          "name": "Backlog",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": {"field": "sprint"},
+            "columns": ["title", "status", "assignee", "points", "story_type", "priority", "bug_count"],
+            "summaries": {"points": "sum", "status": "distribution"}
+          },
+          "position": 1
+        },
+        {
+          "key": "points",
+          "name": "Points by status",
+          "kind": "chart",
+          "definition": {
+            "filter": {"op": "eq", "left": {"field": "sprint"}, "right": "Current sprint"},
+            "sort": [],
+            "groupBy": {"field": "status"},
+            "columns": [],
+            "chart": {"type": "bar", "measure": {"agg": "sum", "field": "points"}}
+          },
+          "position": 2
+        }
+      ]
+    },
+    {
+      "key": "bugs",
+      "name": "Bugs",
+      "objectType": "bug",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Every bug, from report to fix.",
+      "views": [
+        {
+          "key": "all",
+          "name": "All bugs",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "reported_on"}, "dir": "desc"}],
+            "groupBy": {"field": "severity"},
+            "columns": ["title", "status", "severity", "assignee", "environment", "version", "reported_on"],
+            "summaries": {"status": "distribution"}
+          },
+          "position": 0
+        },
+        {
+          "key": "board",
+          "name": "Board",
+          "kind": "kanban",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "severity", "assignee", "environment"],
+            "kanban": {"statusField": "status"}
+          },
+          "position": 1
+        },
+        {
+          "key": "report",
+          "name": "Report a bug",
+          "kind": "form",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": [],
+            "form": {
+              "fields": ["reporter_email", "environment", "version", "steps"],
+              "heading": "Report a bug",
+              "intro": "Tell us what happened and how to make it happen again.",
+              "titleLabel": "What went wrong?",
+              "submitLabel": "Report bug",
+              "thanks": "Thanks: the team will look at it shortly."
+            }
+          },
+          "position": 2
+        }
+      ]
+    }
+  ],
+  "automations": [
+    {
+      "key": "critical",
+      "name": "Critical bug → assignee told",
+      "objectType": "bug",
+      "boards": ["bugs"],
+      "definition": {
+        "trigger": {"kind": "record.field_matches", "where": {"op": "eq", "left": {"field": "severity"}, "right": "Critical"}},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "assignee"}],
+            "message": "Critical bug: {{record.title}}"
+          }
+        ]
+      }
+    },
+    {
+      "key": "fixed_tell",
+      "name": "Fixed → reporter told",
+      "objectType": "bug",
+      "boards": ["bugs"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "fixed"},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "reporter"}],
+            "message": "Fixed: {{record.title}}"
+          }
+        ]
+      }
+    },
+    {
+      "key": "blocked_tell",
+      "name": "Story blocked → assignee told",
+      "objectType": "story",
+      "boards": ["stories"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "blocked"},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "assignee"}],
+            "message": "{{record.title}} is blocked"
+          }
+        ]
+      }
+    }
+  ]
+}

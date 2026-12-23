@@ -30,6 +30,7 @@ import { emitJson, failJson, note } from "../term/json.ts";
 import { emitHelp, flagFailure, GLOBAL_FLAGS } from "../term/usage.ts";
 import { splitTarget } from "../target.ts";
 import { sleep as defaultSleep } from "../term/sleep.ts";
+import { sudoUser } from "../sudo.ts";
 
 /** The longest a dropped poll adds to the issuer's interval before the next try. */
 const MAX_TRANSIENT_BACKOFF_MS = 30_000;
@@ -46,7 +47,7 @@ const HELP = [
   "  --insecure-issuer       allow a plain-http issuer, for a local console",
   "                          you are developing against, never for a real one",
   "  --no-browser            print the address instead of opening it, which is",
-  "                          what a box with no desktop wants anyway",
+  "                          what a server with no desktop wants anyway",
   "  --json                  one JSON document on stdout, prose on stderr",
   "",
   "Examples",
@@ -59,7 +60,7 @@ const HELP = [
   "",
   "What it does",
   "  Signs this machine in against the Codefox console, so commands that need",
-  "  an identity (`foxden mcp`, `foxden self-update`) have one. It prints a",
+  "  an identity (`foxden assistant`, `foxden update foxden`) have one. It prints a",
   "  short code and an address; you open that address in a browser you are",
   "  already signed in to and approve the code. Nothing typed into this",
   "  terminal signs you in: this command never asks for a password, so there",
@@ -200,13 +201,13 @@ export async function run(args: string[], deps: LoginDeps = {}): Promise<number>
   if (splitTarget(args).host !== undefined) {
     return failJson(
       parsed.json,
-      "foxden login: --host operates a remote box, and signing in is about this machine; the token lives here.\n" +
+      "foxden login: --host operates a remote server, and signing in is about this machine; the token lives here.\n" +
         "  → foxden login   the same, without --host", { caps },
     );
   }
 
   // Under sudo $HOME is root's: refuse rather than hide a credential in /root.
-  if (typeof process.getuid === "function" && process.getuid() === 0 && env.SUDO_USER) {
+  if (sudoUser(env, process.getuid?.()) !== null) {
     return failJson(
       parsed.json,
       "foxden login: run this as yourself, not under sudo; the token belongs to your account,\n" +
@@ -319,7 +320,7 @@ export async function run(args: string[], deps: LoginDeps = {}): Promise<number>
         if (parsed.json) emitJson({ signedIn: true, email: outcome.email, issuer: parsed.issuer });
         else {
           note(`Signed in as ${paint(caps, outcome.email, "heading")}.`, undefined, caps);
-          note("  → foxden init   pick products, rent or name a server, install", undefined, caps);
+          note("  → foxden install   pick apps, rent or name a server, install", undefined, caps);
         }
         return 0;
       }

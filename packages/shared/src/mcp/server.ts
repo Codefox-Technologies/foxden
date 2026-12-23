@@ -1,59 +1,16 @@
 /**
- * MCP protocol core — the JSON-RPC surface behind a product's POST /api/mcp.
- *
- * Deliberately hand-rolled and STATELESS (the Arctic house pattern). A
- * tools-only MCP server over the Streamable HTTP transport needs exactly five
- * methods (server/discover, initialize, ping, tools/list, tools/call) plus
- * notification tolerance, and two more when a product injects prompts
- * (prompts/list, prompts/get). The official SDK's transport wants a Node req/res
- * pair and session plumbing we'd have to adapt around Next's fetch-shaped
- * handlers; stateless means any replica answers any request: nothing to GC.
- *
- * **Two eras, one core** (`revision.ts`). A request whose `_meta` names the
- * 2026-07-28 revision is served by it: no handshake, `server/discover`, a
- * `resultType` and the server's identity on every result, freshness hints on
- * lists, and the HTTP statuses and header checks it names. Every other request
- * is served exactly as before, `initialize` included, so a client on 2025-06-18
- * or older sees no change at all.
- *
- * **Why this is here and not written twice.** Corsac wrote it first and Pampas
- * forked it; the two copies differed only in the product's server info, the
- * shape of the identity, Pampas' key-scope gate and its prompts. Everything
- * that decides protocol behaviour — the envelope checks, the error codes, the
- * refusal-before-dispatch order, the model-facing failure text — is one copy
- * now, so a fix to the protocol lands in both products at once.
- *
- * Arctic (`lib/mcp-server.ts`) runs on it too, with three options only it
- * sets — `advertiseConfirm`, `exposeThrownMessage` and `maxByteCount`, which are exactly where its wire
- * behaviour predates this file, and every default below is Corsac's and
- * Pampas'. Admin (`apps/auth/src/mcp/protocol.ts`) runs on it as well, keeping
- * its own hook contract as a thin adapter; the two options only it sets are
- * `confirmValue` (its confirm gate may ask for nothing, or for "N people")
- * and `refusalText` (its refusals read `Refused: <code>`).
- *
- * Pure: no db, no fetch, no env, no third-party import. Identity arrives as an
- * opaque `Ctx` the product verified, tools arrive injected — which is what
- * keeps each product's server unit-testable and every data rule in its tools.
+ * The tool core and a product's internal tool endpoint (`POST /api/suite/tools`), which only the `foxden` gateway
+ * calls, with its 60-second token. A product speaks no MCP: one JSON request, `{ method, params }`, answered `{
+ * result }` or `{ error }`. Definitions and results keep MCP's shape, so the gateway passes them through.
+ * Pure: no db, fetch, env or third-party import. Identity arrives as an opaque `Ctx` the product verified.
  */
 
 import { unknownToolMessage } from "./contract.ts";
+import { FILE_VERBS, fileVerbName, folderTools, listFolders, type ToolFolder } from "./files.ts";
+import { carriesOver, queryName, type QueryEngine } from "../query/contract.ts";
+import { parseQuery, QueryError, typesOf, type Query } from "../query/parse.ts";
+import { errorResult } from "./tool-kit.ts";
 import { readJson } from "../http/body.ts";
-import {
-  discoverResult,
-  LEGACY_PROTOCOL_VERSIONS,
-  mcpHeaderRefusal,
-  mcpHttpStatus,
-  modernResult,
-  requestRevision,
-} from "./revision.ts";
-
-export { MODERN_PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS } from "./revision.ts";
-
-/**
- * The newest handshake revision: what `initialize` answers a version it does not know. The newest
- * revision of all is `MODERN_PROTOCOL_VERSION`, which has no `initialize` (`revision.ts`).
- */
-export const LATEST_PROTOCOL_VERSION = LEGACY_PROTOCOL_VERSIONS[0]!;
 
 export interface McpServerInfo {
   name: string;
@@ -64,32 +21,20 @@ export interface McpServerInfo {
 export interface McpToolDef {
   name: string;
   description: string;
-  /** Plain JSON Schema — the MCP wire format, not zod. */
+  /** Plain JSON Schema: the MCP wire format, not zod. */
   inputSchema: Record<string, unknown>;
   /** Optional human title (2025-06-18 spec addition). */
   title?: string;
   /**
-   * Behavioural hints (2025-03-26 spec). Advisory, never a security boundary —
-   * a client must not decide what it is ALLOWED to do from these. They exist so
-   * a client knows what to confirm with the user before calling, which matters
-   * a great deal when a tool emails real people.
-   *
-   * Set them explicitly on every tool, including the boring ones: the spec's
-   * defaults are hostile to omission. `destructiveHint` and `openWorldHint`
-   * both default to TRUE, so a harmless read that leaves them off is advertised
-   * as a world-touching destructive call. Each product's annotation contract
-   * test keeps this honest.
+   * Hints for a client, never a security boundary. Set them explicitly on every tool: `destructiveHint` and
+   * `openWorldHint` both default to TRUE, so a harmless read that leaves them off is advertised as a world-touching
+   * destructive call.
    */
   annotations?: McpToolAnnotations;
   /**
-   * Echo-back confirmation for an irreversible call. Honoured only when
-   * `annotations.destructiveHint` is true: tools/call refuses unless
-   * `args.confirm` equals `String(args[arg])`, so the caller has to name what
-   * it is destroying twice. The tool's inputSchema declares `confirm` itself
-   * ("Repeat the <arg> value to confirm this irreversible action.").
-   *
-   * Like the hints, this is not an authorization boundary — the handler's own
-   * guard is. It stops the one-call slip, not a determined caller.
+   * Echo-back confirmation, honoured only when `annotations.destructiveHint` is true: refused unless `args.confirm`
+   * equals `String(args[arg])`. The tool's inputSchema declares `confirm` itself. It stops the one-call slip; the
+   * handler's own guard is the authorization.
    */
   confirm?: { arg: string };
 }
@@ -119,15 +64,13 @@ export interface McpResourceContent {
 export interface McpToolResult {
   content: McpTextContent[];
   /**
-   * Files this result carries (`fileToolResult`). Kept apart from `content` so
-   * every reader of a result still finds only text there; `toWireResult` puts
-   * them after the text blocks when the answer is written to the client.
+   * Files this result carries. Apart from `content`, so a reader still finds only text there; `toWireResult` puts
+   * them after the text blocks.
    */
   attachments?: McpResourceContent[];
   /**
-   * The same payload as a real object (2025-06-18). Clients that understand it
-   * skip re-parsing the text block; the text block stays for the ones that
-   * don't, so the two are always the SAME data — never one without the other.
+   * The same payload as an object. The text block stays for clients that don't read it. A file verb's answer
+   * (`files.ts`) is data alone, for the gateway.
    */
   structuredContent?: Record<string, unknown>;
   isError?: boolean;
@@ -159,20 +102,11 @@ export interface McpPrompt {
   render: (args: Record<string, string>) => string;
 }
 
-// ---- Audit / control-plane hooks --------------------------------------------
-//
-// A product wires these to its audit rail (`createMcpDispatchHooks` in
-// `audit-rail.ts`). They stay OPTIONAL so this module remains pure — which is
-// what lets a product's server tests exercise `handleMcpMessage` without a
-// database or an admin console. With no hooks passed, dispatch behaves exactly
-// as it did before the audit rail existed, which is also the shape a
-// self-hoster with no console runs in.
+// Audit hooks (`createMcpDispatchHooks` in `audit-rail.ts`). Optional, so this module stays pure.
 
 export type McpCallStatus = "succeeded" | "failed" | "refused";
 
-/** Report a completed tool call to the outbox. Never allowed to throw on the
- *  request path — the wrapper below catches, because audit must not gate
- *  serving. */
+/** Never allowed to throw on the request path: audit must not gate serving. */
 export type McpAuditCall<Ctx> = (event: {
   ctx: Ctx;
   tool: string;
@@ -182,14 +116,20 @@ export type McpAuditCall<Ctx> = (event: {
   bytesOut: number;
   startedAt: Date;
   finishedAt: Date;
-}) => void;
+}) => void | Promise<void>;
 
-/** Consult local directive state BEFORE dispatch. Returns a snake_case refusal
- *  code when admin has parked this key / identity / tool, otherwise null. */
-export type McpRefusalCheck<Ctx> = (input: { ctx: Ctx; tool: string }) => Promise<string | null>;
+/**
+ * Read BEFORE dispatch. A snake_case refusal code when Admin has parked this key, identity or tool, otherwise
+ * null.
+ */
+export type McpRefusalCheck<Ctx> = (input: {
+  ctx: Ctx;
+  tool: string;
+  /** Set when nobody calls the tool: a query (`query.activity`) reads what it shows, so its switch-off holds there too. */
+  query?: string;
+}) => Promise<string | null>;
 
-/** Poll admin for directives. Awaited once per message; the implementation
- *  single-flights and rate-limits itself. */
+/** Awaited once per message; the implementation single-flights and rate-limits itself. */
 export type McpMaintenanceTrigger = () => Promise<void>;
 
 export interface McpDispatchHooks<Ctx> {
@@ -198,9 +138,7 @@ export interface McpDispatchHooks<Ctx> {
   maintenance?: McpMaintenanceTrigger;
 }
 
-/** Structural size of a payload, for the outbox. A measurement, never content
- *  — same rule as `llm_usage`. JSON length is a defensible approximation.
- *  Clamped to `max` when given (Arctic: the event schema's 10 MB ceiling). */
+/** A measurement, never content. Clamped to `max` when given. */
 function safeByteLen(value: unknown, max = Infinity): number {
   try {
     return Math.min(Buffer.byteLength(JSON.stringify(value) ?? "", "utf8"), max);
@@ -209,28 +147,28 @@ function safeByteLen(value: unknown, max = Infinity): number {
   }
 }
 
-function safeAudit<Ctx>(audit: McpAuditCall<Ctx> | undefined, event: Parameters<McpAuditCall<Ctx>>[0]): void {
+async function safeAudit<Ctx>(audit: McpAuditCall<Ctx> | undefined, event: Parameters<McpAuditCall<Ctx>>[0]): Promise<void> {
   if (!audit) return;
   try {
-    audit(event);
+    // A hook that must be counted before the next call hands back its promise; most do not.
+    await audit(event);
   } catch {
     /* audit must not gate serving */
   }
 }
 
-type RpcId = string | number | null;
-
-export interface McpRpcResponse {
-  jsonrpc: "2.0";
-  id: RpcId;
+/** What the endpoint answers: a result, or an error for a request it could not serve. */
+export interface ToolResponse {
   result?: unknown;
-  error?: { code: number; message: string; data?: unknown };
+  error?: { code: ToolErrorCode; message: string };
 }
 
+/** Why a request was not served; the gateway reads the code, a person reads the message. */
+export type ToolErrorCode = "bad_request" | "unknown_method" | "unknown_tool" | "unknown_prompt" | "unknown_folder";
+
 /**
- * Model-facing text for an unexpected handler throw. Never echoes Error.message
- * (it may leak internal detail); surfaces a snake_case `.code` only when the
- * error carries one, since that is a stable, safe signal the model can act on.
+ * Never echoes Error.message, which may leak internal detail. A snake_case `.code` is a safe signal the model can
+ * act on.
  */
 function safeToolFailure(name: string, e: unknown): string {
   const code =
@@ -240,18 +178,10 @@ function safeToolFailure(name: string, e: unknown): string {
   return code ? `Tool ${name} failed (${code}).` : `Tool ${name} failed.`;
 }
 
-const ok = (id: RpcId, result: unknown): McpRpcResponse => ({ jsonrpc: "2.0", id, result });
-const err = (id: RpcId, code: number, message: string): McpRpcResponse => ({
-  jsonrpc: "2.0",
-  id,
-  error: { code, message },
-});
-
-/** The methods whose modern result says how long it stays fresh (`revision.ts`). */
-const CACHEABLE = new Set(["tools/list", "prompts/list"]);
+const fail = (code: ToolErrorCode, message: string): ToolResponse => ({ error: { code, message } });
 
 const objectOrEmpty = (value: unknown): Record<string, unknown> =>
-  (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
+  (typeof value === "object" && value !== null && !Array.isArray(value) ? value : {}) as Record<string, unknown>;
 
 /** A product-side refusal of one call, decided before the refusal check. */
 export interface McpCallDenial {
@@ -263,337 +193,250 @@ export interface McpCallDenial {
 
 export interface McpServerOptions<Ctx, Def extends McpToolDef> {
   serverInfo: McpServerInfo;
-  /** The `initialize` and `server/discover` capabilities. Defaults to `{ tools: {} }`. */
-  capabilities?: Record<string, unknown>;
-  /** The `initialize` and `server/discover` `instructions` block; omitted when unset. */
+  /** The product's guide for agents (call order, where ids come from), answered by `guide`. */
   instructions?: string;
-  /**
-   * Injected prompts. When unset the server does not speak prompts/list or
-   * prompts/get at all (both answer Method not found); an empty array answers
-   * them with nothing.
-   */
+  /** Unset, the product has none. */
   prompts?: McpPrompt[];
+  /** The product's content as files (`files.ts`). Unset, it has none: `files/folders` answers an empty list. */
+  folders?: readonly ToolFolder<Ctx>[];
+  /**
+   * The product's records as a read-only `select` sees them. A query is checked and recorded as one read-only tool
+   * per record type, `query.<type>`, so a product whose `authorizeCall` looks its definition up by name must answer
+   * these names too.
+   */
+  query?: QueryEngine<Ctx>;
+  /** Tools that went, by name, each with what does its job now. A call to one is answered with that sentence. */
+  gone?: Readonly<Record<string, string>>;
   /** Which tools tools/list shows this caller. Defaults to all of them. */
   listFilter?: (def: Def, ctx: Ctx) => boolean;
   /**
-   * A product's own gate on a call (Pampas: key scope), run before the audit
-   * rail's refusal check. A denial is a tool RESULT, audited as `failed`, not
-   * `refused`: the rail's `refused` means "the admin console parked this call",
-   * and conflating the two would make the console's refusal count unreadable.
+   * Run before the audit rail's refusal check. A denial is audited as `failed`, not `refused`: `refused` means the
+   * admin console parked this call.
    */
   authorizeCall?: (def: Def, ctx: Ctx) => McpCallDenial | null;
   hooks?: McpDispatchHooks<Ctx>;
   /**
-   * tools/list strips each tool's `confirm` key and adds the `confirm`
-   * property to its advertised inputSchema, instead of sending the definition
-   * as written. Arctic's tools leave `confirm` out of their schemas and rely
-   * on this; Corsac and Pampas declare it themselves (default: off, the def
-   * goes out as-is). The listed definition is a copy — never mutated.
+   * For tools that leave `confirm` out of their schemas: tools/list adds it to a copy of the inputSchema and strips
+   * the `confirm` key. Default off.
    */
   advertiseConfirm?: boolean;
   /**
-   * A handler that throws answers `Tool <name> failed: <message>`, echoing the
-   * error's message to the model (Arctic's long-standing text). Default off:
-   * the generic `Tool <name> failed.` that never leaks internal detail.
+   * A handler that throws answers `Tool <name> failed: <message>`, echoing the error to the model. Default off: the
+   * generic text never leaks internal detail.
    */
   exposeThrownMessage?: boolean;
-  /** Clamp `bytesIn` / `bytesOut` for the audit event (Arctic: 10_000_000,
-   *  the event schema's ceiling). Default: unclamped. */
+  /** Clamps `bytesIn` / `bytesOut` for the audit event. Default: unclamped. */
   maxByteCount?: number;
   /**
-   * The confirm gate decided by the product rather than by `def.confirm`: the
-   * value `args.confirm` must equal, or null when this call needs no
-   * confirmation. When set it replaces the default rule (a destructive def
-   * with `confirm` echoes `String(args[arg])`) for every tool. Admin sets it:
-   * its gate lives beside the def, may compute the value ("3 people"), and
-   * asks for nothing when a call takes nothing away. Default: unset.
+   * The value `args.confirm` must equal, or null when this call needs no confirmation. When set it replaces the
+   * default rule for every tool.
    */
   confirmValue?: (def: Def, args: Record<string, unknown>) => string | null;
-  /**
-   * Model-facing text for a call the refusal check refused. Default:
-   * `Tool <name> refused: <code>. Contact your workspace admin.`; Admin's
-   * long-standing text is `Refused: <code>`.
-   */
+  /** Default: `Tool <name> refused: <code>. Contact your workspace admin.` */
   refusalText?: (name: string, code: string) => string;
 }
 
+export function listTools<Ctx, Def extends McpToolDef>(ctx: Ctx, tools: McpToolset<Ctx, Def>, options: McpServerOptions<Ctx, Def>) {
+  const visible = options.listFilter ? tools.filter((t) => options.listFilter!(t.def, ctx)) : tools;
+  return visible.map((t) => (options.advertiseConfirm ? advertisedDef(t.def) : t.def));
+}
+
 /**
- * Handle one decoded POST body. Returns the JSON-RPC response to send, or null
- * when the message was a notification (HTTP 202, empty body). Its HTTP status
- * is `mcpHttpStatus(body, response)`: 200 for every legacy answer, as always.
- *
- * Batches are rejected rather than half-supported: the 2025-06-18 revision
- * removed them and no Claude client sends them.
+ * The product's gate, the confirm echo, the audit rail's refusal check (fails closed), the handler, and one audit
+ * event whatever happened. Null only for a name the product does not have.
  */
-export async function handleMcpMessage<Ctx, Def extends McpToolDef>(
+export async function runToolCall<Ctx, Def extends McpToolDef>(
+  name: string,
+  rawArgs: unknown,
+  ctx: Ctx,
+  tools: McpToolset<Ctx, Def>,
+  options: McpServerOptions<Ctx, Def>,
+): Promise<ReturnType<typeof toWireResult> | null> {
+  const tool = tools.find((t) => t.def.name === name);
+  return tool ? runGuarded([tool.def], objectOrEmpty(rawArgs), ctx, (args) => tool.handler(ctx, args), options) : null;
+}
+
+/**
+ * One definition or, for a query, one per record type: every one must be let through before the handler runs, and
+ * each leaves its own audit event. Where one is refused the others are `failed` (`not_run`), since nobody refused
+ * them.
+ */
+async function runGuarded<Ctx, Def extends McpToolDef>(
+  defs: readonly Def[],
+  args: Record<string, unknown>,
+  ctx: Ctx,
+  handler: (args: Record<string, unknown>) => Promise<McpToolResult>,
+  options: McpServerOptions<Ctx, Def>,
+  /** For a query: the tools that show what a definition's record type does. */
+  shownBy: (def: Def) => readonly string[] = () => [],
+): Promise<ReturnType<typeof toWireResult>> {
+  const { hooks = {}, maxByteCount } = options;
+  const byteLen = (value: unknown) => safeByteLen(value, maxByteCount);
+  const bytesIn = byteLen(args);
+  const startedAt = new Date();
+  const answer = async (result: McpToolResult, status: McpCallStatus, errorCode: string | null, about: Def | null = null) => {
+    for (const def of defs) {
+      const own = about === null || about === def;
+      await safeAudit(hooks.audit, {
+        ctx, tool: def.name, status: own ? status : "failed", errorCode: own ? errorCode : "not_run",
+        bytesIn, bytesOut: byteLen(result), startedAt, finishedAt: new Date(),
+      });
+    }
+    return toWireResult(result);
+  };
+  const refusal = (text: string): McpToolResult => ({ content: [{ type: "text", text }], isError: true });
+
+  for (const def of defs) {
+    const denial = options.authorizeCall?.(def, ctx) ?? null;
+    if (denial) return answer(refusal(denial.text), "failed", denial.errorCode, def);
+
+    // Before the rail and the handler: a destructive tool does nothing until the caller repeats the id. Audited as
+    // `failed`: no admin refused anything.
+    const expected = options.confirmValue
+      ? options.confirmValue(def, args)
+      : def.confirm && def.annotations?.destructiveHint === true
+        ? String(args[def.confirm.arg] ?? "")
+        : null;
+    if (expected !== null && args.confirm !== expected) {
+      return answer(refusal(`Confirmation required: call again with confirm set to "${expected}".`), "failed", "confirmation_required", def);
+    }
+
+    // A directive read that throws fails CLOSED: the rail could not say this call is allowed, so it is not.
+    let refusalCode: string | null;
+    let through: string | undefined;
+    try {
+      refusalCode = (await hooks.checkRefusal?.({ ctx, tool: def.name })) ?? null;
+      for (const tool of refusalCode ? [] : shownBy(def)) {
+        const code = (await hooks.checkRefusal?.({ ctx, tool, query: def.name })) ?? null;
+        if (!carriesOver(code)) continue;
+        [refusalCode, through] = [code, tool];
+        break;
+      }
+    } catch (e) {
+      console.error(`Refusal check for ${def.name} threw:`, e);
+      refusalCode = "directive_unavailable";
+    }
+    if (refusalCode) {
+      const text = options.refusalText ? options.refusalText(def.name, refusalCode) : `Tool ${def.name} refused: ${refusalCode}. Contact your workspace admin.`;
+      return answer(refusal(through ? `${text} It reads what ${through} shows, and ${through} is switched off.` : text), "refused", refusalCode, def);
+    }
+  }
+
+  try {
+    const result = await handler(args);
+    // A handler-returned `isError` is a tool-side failure (`failed`), its errorCode a fixed token.
+    return answer(result, result.isError ? "failed" : "succeeded", result.isError ? "tool_error" : null);
+  } catch (e) {
+    // The raw message may carry internal detail, so it goes to stderr and the model gets the generic text.
+    const name = defs.map((d) => d.name).join(", ");
+    console.error(`Tool ${name} threw:`, e);
+    const text = options.exposeThrownMessage ? `Tool ${name} failed: ${e instanceof Error ? e.message : String(e)}` : safeToolFailure(name, e);
+    return answer(refusal(text), "failed", "handler_threw");
+  }
+}
+
+/** A query it will not run, as a result the agent reads; `code` tells the shell a mistake from a slow one. */
+const queryRefusal = (error: QueryError): McpToolResult => ({ ...errorResult(error.message), structuredContent: { code: error.code } });
+
+/**
+ * One that cannot be read names no record type for certain: nothing is read or recorded. The query's text is
+ * measured for the record and never kept.
+ */
+async function runQuery<Ctx, Def extends McpToolDef>(text: unknown, ctx: Ctx, engine: QueryEngine<Ctx>, options: McpServerOptions<Ctx, Def>) {
+  let query: Query;
+  try {
+    query = parseQuery(typeof text === "string" ? text : "");
+  } catch (e) {
+    if (e instanceof QueryError) return queryRefusal(e);
+    throw e;
+  }
+  const unknown = typesOf(query).find((name) => !engine.types.some((t) => t.name === name));
+  if (unknown !== undefined) return queryRefusal(new QueryError(`There is no record type ${unknown.slice(0, 64)}. There are ${engine.types.map((t) => t.name).join(", ")}.`));
+  // Plain definitions, as a folder's verbs are; `Def` adds only what a product's own gate reads of its own tools.
+  const defs = typesOf(query).map((name) => ({
+    name: queryName(name),
+    description: `Read ${name} records with a query`,
+    inputSchema: { type: "object" },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  })) as unknown as Def[];
+  return runGuarded(defs, { sql: text }, ctx, async () => {
+    try {
+      return { content: [], structuredContent: { ...(await engine.run(ctx, query)) } };
+    } catch (e) {
+      if (e instanceof QueryError) return queryRefusal(e);
+      throw e;
+    }
+  }, options, (def) => engine.types.find((t) => queryName(t.name) === def.name)?.tools ?? []);
+}
+
+/** Anything else on the object is ignored. */
+export async function handleToolRequest<Ctx, Def extends McpToolDef>(
   body: unknown,
   ctx: Ctx,
   tools: McpToolset<Ctx, Def>,
   options: McpServerOptions<Ctx, Def>,
-): Promise<McpRpcResponse | null> {
-  const { hooks = {}, prompts, maxByteCount } = options;
-  const byteLen = (value: unknown) => safeByteLen(value, maxByteCount);
-  // Piggyback the directive poll on every message, BEFORE anything dispatches.
-  // The trigger self-throttles to one call a minute and single-flights across
-  // concurrent requests; awaiting it before a tools/call is what turns "the
-  // product runs no worker" into "the product honours a key.disable inside a
-  // minute". Every other message (initialize, ping, tools/list, a
-  // notification) only starts it: none of them acts, and making a client's
-  // handshake wait on a feed poll — up to the feed's HTTP timeout once a
-  // minute — bought nothing. Errors are the trigger's own problem — it
-  // swallows them, and so do we.
+): Promise<ToolResponse> {
+  const { hooks = {}, prompts = [] } = options;
+  if (typeof body !== "object" || body === null || Array.isArray(body)) return fail("bad_request", "Expected one { method, params } object.");
+  const method = typeof (body as { method?: unknown }).method === "string" ? (body as { method: string }).method : "";
+  const params = objectOrEmpty((body as { params?: unknown }).params);
+  // A call waits for the directive poll: it is what makes a key.disable hold within a minute when no worker runs.
+  // Anything else only starts it.
   if (hooks.maintenance) {
-    const isCall =
-      typeof body === "object" && body !== null && (body as { method?: unknown }).method === "tools/call";
-    const poll = Promise.resolve()
-      .then(() => hooks.maintenance!())
-      .catch(() => {
-        /* audit rail must not gate serving */
-      });
-    if (isCall) await poll;
+    const poll = Promise.resolve().then(() => hooks.maintenance!()).catch(() => {});
+    if (method === "tools/call" || method === "query/run" || method.startsWith("files/")) await poll;
   }
-  if (Array.isArray(body) || typeof body !== "object" || body === null) {
-    return err(null, -32600, "Expected a single JSON-RPC request object");
-  }
-  const msg = body as {
-    jsonrpc?: unknown;
-    id?: RpcId;
-    method?: unknown;
-    params?: unknown;
-  };
-  const method = typeof msg.method === "string" ? msg.method : "";
-  const hasId = "id" in msg && msg.id !== undefined && msg.id !== null;
-
-  // Notifications: no id → never answered. Unknown notification methods are
-  // deliberately tolerated (initialized, cancelled, progress, ...).
-  if (!hasId) return null;
-  const id = msg.id as RpcId;
-
-  if (msg.jsonrpc !== "2.0" || !method) {
-    return err(id, -32600, "Not a JSON-RPC 2.0 request");
-  }
-  const params = objectOrEmpty(msg.params);
-  // Which era this request is on (`revision.ts`). A modern request that is
-  // malformed, or names a version we do not speak, is refused here with the
-  // versions we do; a legacy one is served below exactly as it always was.
-  const revision = requestRevision(params);
-  if (!revision.ok) return { jsonrpc: "2.0", id, error: revision.error };
-  // A modern request's every result carries `resultType` and our identity,
-  // and a list says how long it stays fresh. A legacy result is untouched.
-  const reply = (rid: RpcId, result: unknown): McpRpcResponse =>
-    ok(rid, revision.modern ? modernResult(result as Record<string, unknown>, options.serverInfo, CACHEABLE.has(method)) : result);
 
   switch (method) {
-    case "server/discover":
-      // The stateless revision's one required method; answered on any request,
-      // so a probe that sends no `_meta` still learns what we speak.
-      return ok(
-        id,
-        discoverResult({
-          serverInfo: options.serverInfo,
-          capabilities: options.capabilities ?? { tools: {} },
-          instructions: options.instructions,
-        }),
-      );
-
-    case "initialize": {
-      // Always the handshake era: a modern client never sends it.
-      const requested = typeof params.protocolVersion === "string" ? params.protocolVersion : "";
-      return ok(id, {
-        protocolVersion: LEGACY_PROTOCOL_VERSIONS.includes(requested)
-          ? requested
-          : LATEST_PROTOCOL_VERSION,
-        capabilities: options.capabilities ?? { tools: {} },
-        serverInfo: options.serverInfo,
-        ...(options.instructions !== undefined ? { instructions: options.instructions } : {}),
-      });
-    }
-
-    case "ping":
-      return reply(id, {});
-
-    case "tools/list": {
-      const { listFilter } = options;
-      const visible = listFilter ? tools.filter((t) => listFilter(t.def, ctx)) : tools;
-      return reply(id, {
-        tools: visible.map((t) => (options.advertiseConfirm ? advertisedDef(t.def) : t.def)),
-      });
-    }
-
+    case "guide":
+      return { result: { instructions: options.instructions ?? null } };
+    case "tools/list":
+      return { result: { tools: listTools(ctx, tools, options) } };
     case "prompts/list":
-      if (!prompts) break;
-      return reply(id, { prompts: prompts.map((p) => p.def) });
-
+      return { result: { prompts: prompts.map((p) => p.def) } };
     case "prompts/get": {
-      if (!prompts) break;
       const name = typeof params.name === "string" ? params.name : "";
       const prompt = prompts.find((p) => p.def.name === name);
-      if (!prompt) return err(id, -32602, `Unknown prompt: ${name.slice(0, 64)}`);
-      // Arguments are strings on the wire; anything else is dropped rather
-      // than stringified, so `[object Object]` can never land in a prompt.
+      if (!prompt) return fail("unknown_prompt", `Unknown prompt: ${name.slice(0, 64)}`);
+      // Arguments are strings; anything else is dropped rather than stringified, so `[object Object]` never lands in a prompt.
       const args = Object.fromEntries(
-        Object.entries(objectOrEmpty(params.arguments)).filter(
-          (entry): entry is [string, string] => typeof entry[1] === "string",
-        ),
+        Object.entries(objectOrEmpty(params.arguments)).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
       );
-      return reply(id, {
-        description: prompt.def.description,
-        messages: [{ role: "user", content: { type: "text", text: prompt.render(args) } }],
-      });
+      return { result: { description: prompt.def.description, messages: [{ role: "user", content: { type: "text", text: prompt.render(args) } }] } };
     }
-
     case "tools/call": {
       const name = typeof params.name === "string" ? params.name : "";
-      const tool = tools.find((t) => t.def.name === name);
-      if (!tool) return err(id, -32602, unknownToolMessage(name));
-      const args = objectOrEmpty(params.arguments);
-      const bytesIn = byteLen(args);
-      const startedAt = new Date();
-
-      const denial = options.authorizeCall?.(tool.def, ctx) ?? null;
-      if (denial) {
-        const result: McpToolResult = { content: [{ type: "text", text: denial.text }], isError: true };
-        safeAudit(hooks.audit, {
-          ctx,
-          tool: name,
-          status: "failed",
-          errorCode: denial.errorCode,
-          bytesIn,
-          bytesOut: byteLen(result),
-          startedAt,
-          finishedAt: new Date(),
-        });
-        return reply(id, result);
-      }
-
-      // Confirmation next, before the rail and before the handler: a
-      // destructive tool that declares `confirm` does nothing until the caller
-      // repeats the id. Audited as `failed` — no admin refused anything.
-      const expected = options.confirmValue
-        ? options.confirmValue(tool.def, args)
-        : tool.def.confirm && tool.def.annotations?.destructiveHint === true
-          ? String(args[tool.def.confirm.arg] ?? "")
-          : null;
-      if (expected !== null) {
-        if (args.confirm !== expected) {
-          const result: McpToolResult = {
-            content: [{ type: "text", text: `Confirmation required: call again with confirm set to "${expected}".` }],
-            isError: true,
-          };
-          safeAudit(hooks.audit, {
-            ctx,
-            tool: name,
-            status: "failed",
-            errorCode: "confirmation_required",
-            bytesIn,
-            bytesOut: byteLen(result),
-            startedAt,
-            finishedAt: new Date(),
-          });
-          return reply(id, result);
-        }
-      }
-
-      // Refusal next: admin's key.disable / identity.disable / tool.disable
-      // and the per-tool ceiling all resolve here, before dispatch. A refusal
-      // is a normal tool RESULT (isError, code in the text), not a JSON-RPC
-      // error — JSON-RPC errors are for protocol violations, and a
-      // policy-driven refusal is a per-call answer the model should read. The
-      // outbox status is `refused`, so the console can tell "an admin parked
-      // this" from "the tool crashed".
-      // A directive read that throws fails CLOSED: the call is refused rather
-      // than served or crashed out of the request — the rail could not say
-      // this call is allowed, so it is not.
-      let refusalCode: string | null;
-      try {
-        refusalCode = (await hooks.checkRefusal?.({ ctx, tool: name })) ?? null;
-      } catch (e) {
-        console.error(`MCP refusal check for ${name} threw:`, e);
-        refusalCode = "directive_unavailable";
-      }
-      if (refusalCode) {
-        const result: McpToolResult = {
-          content: [
-            {
-              type: "text",
-              text: options.refusalText
-                ? options.refusalText(name, refusalCode)
-                : `Tool ${name} refused: ${refusalCode}. Contact your workspace admin.`,
-            },
-          ],
-          isError: true,
-        };
-        safeAudit(hooks.audit, {
-          ctx,
-          tool: name,
-          status: "refused",
-          errorCode: refusalCode,
-          bytesIn,
-          bytesOut: byteLen(result),
-          startedAt,
-          finishedAt: new Date(),
-        });
-        return reply(id, result);
-      }
-
-      try {
-        const result = await tool.handler(ctx, args);
-        // A handler-returned `isError` is a tool-side failure (bad args,
-        // upstream refusal) — `failed`, distinct from `refused`. errorCode
-        // stays a fixed token: the handler's own message is prose, and the
-        // event schema forbids free text there.
-        safeAudit(hooks.audit, {
-          ctx,
-          tool: name,
-          status: result.isError ? "failed" : "succeeded",
-          errorCode: result.isError ? "tool_error" : null,
-          bytesIn,
-          bytesOut: byteLen(result),
-          startedAt,
-          finishedAt: new Date(),
-        });
-        return reply(id, toWireResult(result));
-      } catch (e) {
-        // A tool failure is a RESULT, not a protocol error — the model reads
-        // the text and can retry with different arguments. The raw message may
-        // carry internal detail (stack-adjacent strings, driver errors), so the
-        // model-facing text is generic; the full error goes to stderr for
-        // operators. Deliberately thrown, caller-shaped failures already return
-        // an errorResult from the handler and never reach here.
-        console.error(`MCP tool ${name} threw:`, e);
-        const result: McpToolResult = {
-          content: [
-            {
-              type: "text",
-              text: options.exposeThrownMessage
-                ? `Tool ${name} failed: ${e instanceof Error ? e.message : String(e)}`
-                : safeToolFailure(name, e),
-            },
-          ],
-          isError: true,
-        };
-        safeAudit(hooks.audit, {
-          ctx,
-          tool: name,
-          status: "failed",
-          errorCode: "handler_threw",
-          bytesIn,
-          bytesOut: byteLen(result),
-          startedAt,
-          finishedAt: new Date(),
-        });
-        return reply(id, result);
-      }
+      const result = await runToolCall(name, params.arguments, ctx, tools, options);
+      return result ? { result } : fail("unknown_tool", unknownToolMessage(name, options.gone));
     }
+    // What replaced a tool, asked by the shell without calling anything.
+    case "tools/gone": {
+      const name = typeof params.name === "string" ? params.name : "";
+      return { result: { message: options.gone && Object.hasOwn(options.gone, name) ? unknownToolMessage(name, options.gone) : null } };
+    }
+    case "files/folders":
+      return { result: { folders: listFolders(ctx, options.folders ?? []) } };
+    // Its record types, or one of them in full. A product with none answers an empty list, and runs no query.
+    case "query/describe": {
+      const type = typeof params.type === "string" ? await options.query?.describe(ctx, params.type) : null;
+      return { result: { types: options.query?.types ?? [], ...(type ? { type } : {}) } };
+    }
+    case "query/run":
+      if (options.query) return { result: await runQuery(params.sql, ctx, options.query, options) };
   }
-  return err(id, -32601, `Method not found: ${method.slice(0, 64)}`);
+  const verb = FILE_VERBS.find((v) => method === `files/${v}`);
+  if (verb) {
+    const { folder: path, ...args } = params;
+    const folder = options.folders?.find((f) => f.path === path && (f.visible?.(ctx) ?? true));
+    // The verbs are plain definitions; `Def` adds only what a product's own gate reads of its own tools.
+    const verbs = folder ? (folderTools(folder) as McpToolset<Ctx, Def>) : [];
+    const result = await runToolCall(fileVerbName(String(path), verb), args, ctx, verbs, options);
+    return result ? { result } : fail("unknown_folder", `No such folder, or it cannot ${verb}: ${String(path).slice(0, 64)}`);
+  }
+  return fail("unknown_method", `Unknown method: ${method.slice(0, 64)}`);
 }
 
-/**
- * A result as MCP puts it on the wire: text first, then any attachments as
- * embedded resources. The shared core calls it on every handler result; the
- * SDK servers (Fennec, Pulse) call it on a `fileToolResult` before returning.
- */
+/** Text first, then attachments as embedded resources. */
 export function toWireResult(result: McpToolResult): Omit<McpToolResult, "attachments" | "content"> & {
   content: Array<McpTextContent | McpResourceContent>;
 } {
@@ -601,8 +444,7 @@ export function toWireResult(result: McpToolResult): Omit<McpToolResult, "attach
   return attachments?.length ? { ...rest, content: [...rest.content, ...attachments] } : rest;
 }
 
-/** A definition as `advertiseConfirm` lists it: no `confirm` key, and a
- *  `confirm` property in the input schema when the tool is gated. */
+/** No `confirm` key, and a `confirm` property in the input schema when the tool is gated. */
 function advertisedDef<Def extends McpToolDef>(def: Def): Omit<Def, "confirm"> {
   const { confirm, ...rest } = def;
   if (!confirm) return rest;
@@ -622,54 +464,38 @@ function advertisedDef<Def extends McpToolDef>(def: Def): Omit<Def, "confirm"> {
   };
 }
 
-/** The most one JSON-RPC POST may carry. */
-export const MCP_MAX_BODY_BYTES = 4 * 1024 * 1024;
+/** The most one request may carry: a save of a long page with its file is the largest. */
+export const TOOL_REQUEST_MAX_BYTES = 4 * 1024 * 1024;
 
-export interface McpPostOptions<Auth> {
-  /** The product's own auth: the verified identity, or the refusal to send. */
+export { TOOL_ENDPOINT_PATH } from "./connect.ts";
+
+/** The header that carries the gateway client's session, for a product that keys state by it (Library). */
+export const TOOL_SESSION_HEADER = "x-foxden-session";
+
+export interface ToolEndpointOptions<Auth> {
+  /** The product's own auth of the gateway's token: the verified identity, or the refusal to send. */
   authenticate: (req: Request) => Promise<Auth | Response>;
-  dispatch: (body: unknown, auth: Auth) => Promise<McpRpcResponse | null>;
-  /** Headers for a 200 answer (Pampas: its rate-limit headers). */
+  dispatch: (body: unknown, auth: Auth, req: Request) => Promise<ToolResponse>;
+  /** Headers for an answer (Pampas: its rate-limit headers). */
   responseHeaders?: (auth: Auth) => Record<string, string>;
+  /** The body cap, when a product's uploads need more than `TOOL_REQUEST_MAX_BYTES` (Library). */
+  maxBytes?: number;
 }
 
 /**
- * POST /api/mcp — Streamable HTTP transport, stateless flavour: one JSON-RPC
- * message per POST, answered with a single JSON body. No SSE — there are no
- * server-initiated messages, so GET honestly answers 405 (`mcpGetResponse`)
- * and clients stay on plain request/response. A 2026-07-28 request must also
- * pass its header check (`mcpHeaderRefusal`) and gets that revision's
- * statuses (`mcpHttpStatus`); a legacy request is answered as it always was.
- * A route that does not use this function calls those two itself.
+ * The gateway's backend and nothing else. The product's auth first (a bare `Bearer` 401: there is no sign-in here
+ * to discover), then one bounded JSON body. 200 with `{ result }`, 400 with `{ error }`.
  */
-export async function serveMcpPost<Auth>(req: Request, options: McpPostOptions<Auth>): Promise<Response> {
+export async function serveToolEndpoint<Auth>(req: Request, options: ToolEndpointOptions<Auth>): Promise<Response> {
   const auth = await options.authenticate(req);
-  // A product's MCP is the codefox gateway's backend only: a refusal is the product's own,
-  // with a bare `Bearer` challenge and no discovery pointer, because there is no sign-in to discover.
-  if (auth instanceof Response) {
-    return auth;
-  }
-
-  // Bounded before any tool schema sees it: a byte cap and the structural
-  // limits (GHSA-mrhx-c7xc-m3w5). A refusal is the same Parse error as before.
-  const read = await readJson(req, MCP_MAX_BODY_BYTES, { anyContentType: true });
+  if (auth instanceof Response) return auth;
+  // Bounded before any tool schema sees it: a byte cap and the structural limits (GHSA-mrhx-c7xc-m3w5).
+  const read = await readJson(req, options.maxBytes ?? TOOL_REQUEST_MAX_BYTES, { anyContentType: true });
   if (!read.ok) {
-    return Response.json(
-      { jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } },
-      { status: read.error === "payload_too_large" ? 413 : 400 },
-    );
+    return Response.json(fail("bad_request", "The request is not one JSON object within the size limit."), {
+      status: read.error === "payload_too_large" ? 413 : 400,
+    });
   }
-  const body: unknown = read.value;
-  const refused = mcpHeaderRefusal(req.headers, body);
-  if (refused) return Response.json(refused, { status: 400, headers: options.responseHeaders?.(auth) });
-
-  const res = await options.dispatch(body, auth);
-  // Notifications get an empty 202 per the Streamable HTTP transport.
-  if (res === null) return new Response(null, { status: 202 });
-  return Response.json(res, { status: mcpHttpStatus(body, res), headers: options.responseHeaders?.(auth) });
-}
-
-/** GET /api/mcp: no server-initiated stream. 405 tells the client to stay on POST. */
-export function mcpGetResponse(): Response {
-  return new Response(null, { status: 405, headers: { Allow: "POST" } });
+  const res = await options.dispatch(read.value, auth, req);
+  return Response.json(res, { status: res.error ? 400 : 200, headers: options.responseHeaders?.(auth) });
 }

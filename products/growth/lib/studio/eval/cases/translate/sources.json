@@ -1,0 +1,83 @@
+{
+  "page": {
+    "kind": "page",
+    "name": "Spring launch",
+    "document": {
+      "version": 1,
+      "blocks": [
+        { "type": "heading", "id": "head01", "align": "left", "level": 1, "content": [{ "type": "text", "text": "Tide tables for every harbour" }] },
+        {
+          "type": "text",
+          "id": "text01",
+          "align": "left",
+          "content": {
+            "type": "doc",
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  { "type": "text", "text": "Read the " },
+                  { "type": "text", "text": "spring tides", "marks": [{ "type": "link", "attrs": { "href": "https://larkmoor.example/spring" } }] },
+                  { "type": "text", "text": " before you sail." }
+                ]
+              }
+            ]
+          }
+        },
+        { "type": "image", "id": "img01", "src": "/api/public/images/0123456789abcdef0123456789abcdef.png", "alt": "The harbour at dawn", "href": "", "width": 100, "align": "center" },
+        { "type": "button", "id": "btn01", "label": "Get the tables", "href": "https://larkmoor.example/tables", "align": "left" }
+      ],
+      "settings": {}
+    }
+  },
+  "blog_post": {
+    "kind": "blog_post",
+    "name": "Reading a tide table",
+    "document": {
+      "version": 1,
+      "head": { "headline": "Reading a tide table", "standfirst": "Five minutes to read the sea.", "cover": { "src": "/api/public/images/0123456789abcdef0123456789abcde1.png", "alt": "A chart on a table", "caption": "" } },
+      "blocks": [
+        { "type": "text", "id": "ptext01", "align": "left", "content": { "type": "doc", "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "High water comes twice a day." }] }] } },
+        { "type": "button", "id": "pbtn01", "label": "See this week's tides", "href": "https://larkmoor.example/week", "align": "left" }
+      ],
+      "settings": {}
+    }
+  },
+  "campaign": {
+    "kind": "campaign",
+    "name": "Spring launch email",
+    "subject": "The spring tables are here",
+    "document": {
+      "version": 1,
+      "blocks": [
+        {
+          "type": "text",
+          "id": "etext01",
+          "align": "left",
+          "content": {
+            "type": "doc",
+            "content": [
+              { "type": "paragraph", "content": [{ "type": "text", "text": "Hello " }, { "type": "mergeField", "attrs": { "field": "first_name", "fallback": "there" } }, { "type": "text", "text": ", the spring tables are ready." }] }
+            ]
+          }
+        },
+        { "type": "button", "id": "ebtn01", "label": "Download them", "href": "https://larkmoor.example/tables", "align": "left" },
+        {
+          "type": "text",
+          "id": "etext02",
+          "align": "left",
+          "show": { "when": "matches", "condition": "cvip" },
+          "content": {
+            "type": "doc",
+            "content": [
+              { "type": "paragraph", "content": [{ "type": "text", "text": "Your harbour pass: " }, { "type": "mergeField", "attrs": { "field": "attribute", "key": "pass", "fallback": "ask us" } }, { "type": "text", "text": ". Code VIP50 takes half off." }] }
+            ]
+          }
+        }
+      ],
+      "settings": {
+        "conditions": [{ "id": "cvip", "name": "Harbour pass holders", "when": { "kind": "rules", "rules": { "match": "all", "rules": [{ "field": "tag", "op": "has", "value": "pass" }] } } }]
+      }
+    }
+  }
+}

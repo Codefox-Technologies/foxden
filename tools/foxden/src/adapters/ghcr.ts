@@ -7,7 +7,7 @@
  * Three registry calls: token exchange (Basic auth, pull scope) -> `:latest`'s
  * digest -> walk the tag list for a 40-hex tag with the same digest. `fetch`
  * is injected so tests never hit the network.
- * `foxden init` runs the same resolution to seed `TAG` (compose interpolates
+ * `foxden install` runs the same resolution to seed `TAG` (compose interpolates
  * `image: repo:${TAG:-latest}`, a tag slot, so no digest may go there). Each
  * caller names itself in `command` so the instruction says which one failed.
  * When nothing shares `:latest`'s digest (the image was rebuilt under `:latest`
@@ -68,7 +68,7 @@ export interface ResolveLatestOptions {
    * read openly or with Basic auth). */
   registry?: string;
   /** When no 40-hex tag shares `:latest`'s digest, pin the newest 40-hex tag
-   * instead of failing. `foxden init` asks for this: an unpinned box is the
+   * instead of failing. `foxden install` asks for this: an unpinned box is the
    * one state `foxden update` cannot roll back from: while `foxden update`
    * does not: there, "which commit is :latest" is the whole question, and
    * moving production to a tag the operator did not ask for is not an answer. */
@@ -95,7 +95,7 @@ export interface PullPair {
 }
 
 /** The `.env` keys whose prompted rows answer `registryUsername` /
- * `registryToken`: the pull pair's names on THIS product's box. `foxden init`
+ * `registryToken`: the pull pair's names on THIS product's box. `foxden install`
  * reads the same two off the wizard's answers, where there is no `.env` yet. */
 export function registryKeys(manifest: Pick<Manifest, "env">): { userKey?: string; tokenKey?: string } {
   const keyFor = (answerKey: string) => manifest.env.find((r) => r.kind === "prompted" && r.answerKey === answerKey)?.key;
@@ -327,7 +327,7 @@ export async function resolveLatestSha(
   if (!latestDigest && !credKeys.pinNewestWhenNoDigestMatch) {
     return {
       ok: false,
-      error: `${command}: could not read the :latest manifest digest for ${org}/${repo}.`,
+      error: `${command}: ${host} did not say which version of ${repo} is the newest. It may be down for a moment, or this server may not reach it.`,
     };
   }
 

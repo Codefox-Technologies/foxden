@@ -1,27 +1,23 @@
 "use client";
-/**
- * One thread (design §6.8): its passage (or where it was, when it is no longer in the page), its comments
- * with their faces, a reply, and Resolve or Reopen. A comment's author edits or deletes it from its menu,
- * and a delete is asked first (`useConfirm`). Each write goes through the page's comment actions, which
- * decide the right again; a refusal is said in a toast, and so is a mention that told nobody.
- */
+/** Each write goes through the page's comment actions, which decide the right again. */
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { formatDateTime, formatRelativeTime } from "@codefox/shared/format";
 import { deleteCommentAction, editCommentAction, replyAction, setResolvedAction, type CommentState } from "@/app/(app)/p/[id]/comments/actions";
 import type { LiveThread } from "@/lib/comments/live";
 import { MoreIcon } from "@/components/icons";
+import { Icon } from "@/packages/brand/react/icons";
 import { Person } from "@/packages/brand/react/Avatar";
 import { useConfirm } from "@/packages/brand/react/Dialog";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/packages/brand/react/Popover";
 import { toast } from "@/packages/brand/react/Toaster";
 import { orToast } from "@/components/settings/saved";
 import { CommentBody } from "./CommentBody";
-import { Composer } from "./Composer";
+import { toDraft } from "./compose";
+import { Composer, useCommentDraft } from "./Composer";
 import { personHueMap } from "@/packages/brand/react/person-hues";
 import { newKey } from "@/components/new-key";
 
-/** Says how a write went: its refusal, or who a mention did not reach. True when it landed. */
 export function said(result: CommentState): boolean {
   if (!result.ok) {
     toast(result.error ?? "That did not work. Try again.", { tone: "danger" });
@@ -31,7 +27,6 @@ export function said(result: CommentState): boolean {
   return true;
 }
 
-/** Focus moves to a thread just made, once its card is drawn (a live list arrives a moment after the write). */
 export function focusThread(id: string, tries = 40): void {
   const card = document.getElementById(`thread-${id}`);
   if (card) card.focus();
@@ -52,33 +47,30 @@ export interface ThreadCardProps {
   pageId: string;
   me: { id: string } | null;
   canComment: boolean;
-  /** The edit right: resolve or reopen anyone's thread. */
   canModerate: boolean;
   active?: boolean;
   /** A live page could not find its passage in the page as it is now. */
   unplaced?: boolean;
   onActivate?: () => void;
-  /** A write landed: a page drawn on the server draws it again. */
+  onJump?: () => void;
   onChanged?: () => void;
-  /** Say which page of which version a PDF's thread is on (not when it is drawn under that page). */
   showPlace?: boolean;
 }
 
-/** A comment's opening words, for a confirm that names what it discards (den canon v9, 10). */
 const excerpt = (body: string) => {
   const flat = body.replace(/\s+/g, " ").trim();
   return flat.length > 80 ? `${flat.slice(0, 79)}…` : flat;
 };
 
-export function ThreadCard({ thread, pageId, me, canComment, canModerate, active, unplaced, onActivate, onChanged, showPlace = true }: ThreadCardProps) {
-  const [editing, setEditing] = useState<string | null>(null);
-  const [replying, setReplying] = useState(false);
+export function ThreadCard({ thread, pageId, me, canComment, canModerate, active, unplaced, onActivate, onJump, onChanged, showPlace = true }: ThreadCardProps) {
+  const edit = useCommentDraft(`edit:${thread.id}`);
+  const editing = edit.value?.commentId;
+  const reply = useCommentDraft(`reply:${thread.id}`);
+  const replying = reply.value;
   const confirm = useConfirm();
-  const attempt = useAttemptKey();
   const starter = thread.comments.find((c) => !c.deleted) ?? thread.comments[0];
   const mayResolve = !!me && (thread.createdBy.id === me.id || canModerate);
   const version = thread.anchoredVersion ?? thread.version;
-  // Each author in the thread one colour (den canon v9, 7.9), by their id, in the order they wrote.
   const hueOf = personHueMap(thread.comments.map((c) => ({ id: c.author.id })));
   const landed = (r: CommentState) => {
     const ok = said(r);
@@ -94,7 +86,16 @@ export function ThreadCard({ thread, pageId, me, canComment, canModerate, active
       data-resolved={thread.resolved ? "" : undefined}
       aria-label={`Thread started by ${thread.createdBy.name}`}
       tabIndex={-1}
-      onClick={onActivate}
+      data-jump={onJump ? "" : undefined}
+      onClick={(event) => {
+        onActivate?.();
+        // Replies, edits, links and menu items (including those in a portal) have their own actions.
+        if (!onJump || !(event.target instanceof Element) || !event.currentTarget.contains(event.target)) return;
+        if (event.target.closest("button, a, form")) return;
+        const selection = window.getSelection();
+        if (selection && !selection.isCollapsed && event.currentTarget.contains(selection.anchorNode)) return;
+        onJump();
+      }}
       onFocus={onActivate}
     >
       {thread.quote !== null && thread.kind === "text" && <blockquote className="lib-thread-quote">{thread.quote}</blockquote>}
@@ -126,7 +127,7 @@ export function ThreadCard({ thread, pageId, me, canComment, canModerate, active
                     <MoreIcon size={14} />
                   </MenuTrigger>
                   <MenuContent align="end">
-                    <MenuItem onSelect={() => setEditing(c.id)}>Edit</MenuItem>
+                    <MenuItem disabled={!!editing} onSelect={() => edit.set({ ...toDraft(c.body), key: c.id, commentId: c.id, busy: false })}>Edit</MenuItem>
                     <MenuItem
                       tone="danger"
                       onSelect={async () => {
@@ -148,13 +149,10 @@ export function ThreadCard({ thread, pageId, me, canComment, canModerate, active
                 label="Edit your comment"
                 submitLabel="Save"
                 initial={c.body}
-                autoFocus
-                onCancel={() => setEditing(null)}
-                onSubmit={async (body) => {
-                  const ok = landed(await editCommentAction(c.id, body));
-                  if (ok) setEditing(null);
-                  return ok;
-                }}
+                autoFocus={active || !onActivate}
+                draft={edit}
+                onCancel={() => edit.set()}
+                onSubmit={async (body) => landed(await editCommentAction(c.id, body))}
               />
             ) : (
               <CommentBody body={c.body} />
@@ -171,22 +169,21 @@ export function ThreadCard({ thread, pageId, me, canComment, canModerate, active
           label={`Reply to ${starter?.author.name ?? "this thread"}`}
           placeholder="Reply, or @ to mention someone"
           submitLabel="Reply"
-          autoFocus
-          onCancel={() => setReplying(false)}
-          onSubmit={async (body) => {
-            const ok = landed(await replyAction({ threadId: thread.id, body, idempotencyKey: attempt.key() }));
-            if (ok) {
-              attempt.done();
-              setReplying(false);
-            }
-            return ok;
-          }}
+          autoFocus={active || !onActivate}
+          draft={reply}
+          onCancel={() => reply.set()}
+          onSubmit={async (body) => landed(await replyAction({ threadId: thread.id, body, idempotencyKey: replying.key }))}
         />
       ) : null}
 
       <div className="lib-thread-actions">
+        {onJump && (
+          <button type="button" className="fx-btn fx-btn-ghost fx-btn-icon fx-btn-sm" aria-label="Go to passage" title="Go to passage" onClick={onJump}>
+            <Icon name="map-pin" />
+          </button>
+        )}
         {canComment && !thread.resolved && !replying && (
-          <button type="button" className="fx-btn fx-btn-ghost fx-btn-sm" onClick={() => setReplying(true)}>
+          <button type="button" className="fx-btn fx-btn-ghost fx-btn-sm" onClick={() => reply.set({ text: "", mentioned: [], key: newKey(), busy: false })}>
             Reply
           </button>
         )}

@@ -1,0 +1,12 @@
+-- Pampas, 0026: the outbox for the suite event feed.
+--
+-- A response that is submitted, or accepted after it was held as suspected spam, is told to the suite as
+-- `pampas.response.submitted`. The row is written here in the transaction that submits or accepts the response
+-- (lib/suite-events/responses.ts); the worker pushes unposted rows to Codefox Admin (`POST /api/events`, signed under
+-- Pampas' feed secret) and stamps `posted_at`. Rows are written only while Admin is connected, and posted rows are
+-- pruned after a day. Ids and a few facts only, never an answer: the contract refuses anything else at the producer.
+--
+-- Additive only: one new table, as the suite defines it once for every product
+-- (packages/shared/src/db/chassis.mjs). The runtime role's grants are re-asserted on every table after each migrate
+-- (runtime-role.mjs).
+\chassis suite_event_outbox@1

@@ -1,5 +1,5 @@
-/** OB-1 / 9L A7: bound allocation while retaining bytes before any decoding. */
-export const MAX_WEBHOOK_BYTES = 64 * 1024;
+/** Bound allocation while retaining bytes before any decoding. */
+const MAX_WEBHOOK_BYTES = 64 * 1024;
 
 export async function readWebhookBody(req: Request): Promise<Uint8Array | null> {
   if (!req.body) return new Uint8Array();

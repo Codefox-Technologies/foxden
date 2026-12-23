@@ -1,0 +1,8 @@
+/** The line is at most 100 characters; the guide at most 1,500, starting with the area's name and a colon. */
+export const PAGES_LINE = "web pages, sign-up pages and short links";
+export const PAGES_GUIDE =
+  "Pages: a draft is a file in foxden_shell, /swift/pages/<slug>.yaml (README.md there; list_page_blocks has more); render_page draws it and diff_page_versions compares versions; publish_page asks while the hold is on, and a live page's address is fixed. create_short_link makes /go/<code> for a page or address, waiting for a person likewise. Views count with nothing kept about a visitor. A link is shown on an address of yours (list_page_domains); get_qr_code makes its QR code. A link can end and carry a password. " +
+  "A/B tests: create_page_test copies the draft into B (update_page_test_variant changes it); start_page_test and promote_page_test_variant ask while the hold is on; get_page_test_results gives a finding with its 95% interval: report it as it is, never as a winner. " +
+  "A personalised block shows one slot to visitors a site remembers and another to everyone else; render_page draws the plain one unless as: remembered. set_site_menu drafts an address's menu and publish_site_menu asks. " +
+  "A sign-up form is a file, /swift/forms/<name>.yaml in foxden_shell, and its questions and words are Pampas's (/pampas/forms). It can ask a person it knows the next question (a question's ask, and new_at_once, under starts_as): known only by our own email's link or a remembered browser, and never shown what we know.";
+export const PAGES_TITLE = "web pages and short links";

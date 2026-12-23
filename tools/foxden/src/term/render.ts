@@ -3,7 +3,10 @@
 
 import type { Capabilities } from "./capabilities.ts";
 
-export type Role = "ok" | "warn" | "error" | "dim" | "accent" | "heading" | "url";
+/** The palette every command speaks in: `ok` what changed or is well, `warn` what deserves a look, `error` what failed,
+ * `action` what foxden is about to do, `target` where it acts (the box, the product, the container), `heading` a
+ * section, `dim` the detail around it, `url` a link or path to copy, `accent` the coat. */
+export type Role = "ok" | "warn" | "error" | "dim" | "accent" | "heading" | "url" | "action" | "target";
 
 const ROLE_CODES: Record<Role, string> = {
   ok: "32", // green
@@ -13,6 +16,8 @@ const ROLE_CODES: Record<Role, string> = {
   accent: "33;1", // bold yellow: the coat, mapped to a themeable slot
   heading: "1", // bold, default fg: section titles stay theme-neutral
   url: "36;4", // cyan underline: links and paths the operator will copy
+  action: "36;1", // bold cyan: the step about to run
+  target: "35;1", // bold magenta: the box, product or container a command acts on
 };
 
 export function paint(caps: Capabilities, text: string, role: Role): string {
@@ -151,12 +156,11 @@ export function truncate(text: string, width: number, tail = "…"): string {
  * the line is hard-broken. The terminal wraps anything we don't: but to column 0 and mid-word, which destroyed the
  * product page's numbering and the list cards' art gutter. */
 export function wrap(text: string, width: number, indent = 0): string[] {
-  // Leading whitespace is a gutter, not a word: keep it, or re-wrapping an indented line flattens it.
-  const lead = /^ */.exec(text)![0];
-  if (lead.length > 0) {
-    return wrap(text.slice(lead.length), width - lead.length, indent).map(
-      (line, i) => (i === 0 ? lead + line : " ".repeat(lead.length) + line),
-    );
+  // Leading whitespace is a gutter, not a word: keep it, or re-wrapping an indented line flattens it. It may sit
+  // inside a colour: `paint` opens its escape before the spaces, so a painted note once wrapped to column 0.
+  const [head, colour, lead] = /^((?:\x1b\[[0-9;]*m)*)( *)/.exec(text)!;
+  if (lead!.length > 0 && visibleWidth(text) > width) {
+    return wrap(colour + text.slice(head.length), width - lead!.length, indent).map((line) => lead + line);
   }
   const first = Math.max(8, width);
   const rest = Math.max(8, width - indent);
@@ -277,4 +281,16 @@ export function columns(
     }
     return out;
   });
+}
+
+/** Where a command acts, as one line it opens with: `▸ Fennec on deploy@203.0.113.7` (or `in the suite container`).
+ * The box and product wear the `target` colour so a wrong one is visible before anything runs. */
+export function whereLine(caps: Capabilities, where: { product?: string; box: string; container?: string }): string {
+  const mark = paint(caps, caps.unicode ? "▸" : ">", "action");
+  const parts = [
+    where.product ? paint(caps, where.product, "target") : null,
+    `on ${paint(caps, where.box, "target")}`,
+    where.container ? `in ${paint(caps, where.container, "target")}` : null,
+  ].filter((x) => x !== null);
+  return `${mark} ${parts.join(" ")}`;
 }

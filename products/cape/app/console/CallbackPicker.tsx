@@ -20,16 +20,12 @@ const DAY_MS = 86_400_000;
 const FIVE_MIN = 5 * 60_000;
 
 /**
- * Plan 03 P5: "Call back later" on the wrap-up — when, in the callee's own time, and who calls: **Me** or **Team**.
- * The zone is the callee's (their number's country; the line's where the country has several zones), read once from
- * `GET /api/agent/callback-zone` and said in words. "They asked for this time" is evidence the dial will carry, so it
- * is never ticked for her. The day is a month grid (Bastian: typing a date took too long), today and the
- * 28 days after it open, then a quick time or a typed one: two clicks for most callbacks, one for the shortcuts.
- * Loaded only when an outcome asks for it.
+ * The time is the callee's own (the line's where their country has several zones). "They asked for this time" is evidence the
+ * dial will carry, so it is never ticked for her.
  */
 export default function CallbackPicker({ interactionId, booking, disabled, onChange, loadZone }: {
   interactionId: string; booking: Booking; disabled: boolean;
-  /** Merged into the draft's current booking (a late zone read never undoes what she typed meanwhile). */
+  /** Merged, so a late zone read never undoes what she typed meanwhile. */
   onChange: (patch: Partial<Booking>) => void; loadZone: (interactionId: string) => Promise<CalleeZone>;
 }) {
   const [zoneFailed, setZoneFailed] = useState(false);

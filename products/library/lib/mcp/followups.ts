@@ -117,7 +117,7 @@ export const draftFollowupTool: Tool = {
         const words = out.why in OFF_WORDS ? OFF_WORDS[out.why as keyof typeof OFF_WORDS] : SKIP_WORDS[out.why as keyof typeof SKIP_WORDS];
         return refuse("refused", words, { reason: out.why }, { fix: null, who: WHO[out.why] ?? "you" });
       }
-      if (out.status === "stopped") return refuse("refused", `The draft stopped: ${out.reason}. brain_runs (a manager's) says more.`, { reason: out.reason, run_id: out.runId }, { fix: null, who: out.reason === "limited" ? "admins" : "you" });
+      if (out.status === "stopped") return refuse("refused", `The draft stopped: ${out.reason}.`, { reason: out.reason, run_id: out.runId }, { fix: null, who: out.reason === "limited" ? "admins" : "you" });
       return refuse("refused", "Nothing was drafted.", {}, { fix: null, who: "you" });
     } catch (e) {
       if (e instanceof NotFoundError) return refuse("not-found", "There is no room by that id that you may see: list_rooms lists them.");

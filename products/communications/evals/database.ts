@@ -6,20 +6,10 @@ export const EVALUATION_DATABASE_URL = process.env.COMMUNICATIONS_TEST_DATABASE_
   ?? "postgres://communications_test:communications_test@127.0.0.1:54426/communications_test";
 
 /**
- * This truncates every table, so it refuses anything that is not provably the disposable test
- * database: loopback only, the compose file's port, and a name that starts `communications_test`.
- *
- * The name is a prefix rather than an exact match, matching `tests/helpers/database.ts`. Two
- * people — or two agents — working on the product at once each need their own database
- * (`communications_test_slack`, `communications_test_wa`) or they truncate each other's rows
- * mid-run. When the sibling guard was relaxed and this one was not, every assistance-evaluation
- * test refused before product code ran, which read as twelve failures in a suite where nothing
- * was actually broken.
- *
- * Every safety property is unchanged: a name that cannot belong to a real deployment, on a host
- * that cannot be one.
+ * This truncates every table, so it refuses anything that is not provably the disposable test database. The name is a
+ * prefix, as in `tests/helpers/database.ts`, so two people working at once can each have their own.
  */
-export function assertEvaluationDatabase(url: string): void {
+function assertEvaluationDatabase(url: string): void {
   const parsed = new URL(url);
   if (
     parsed.protocol !== "postgres:"
@@ -34,14 +24,8 @@ export function assertEvaluationDatabase(url: string): void {
 /** As `tests/helpers/database.ts`'s: the owner, for the migrate and the TRUNCATE the runtime login may not run. */
 const EVALUATION_OWNER_DATABASE_URL = process.env.COMMUNICATIONS_TEST_OWNER_DATABASE_URL ?? EVALUATION_DATABASE_URL;
 
-/**
- * What the reset leaves alone: the migration ledger, and every table the hand-kept list never named
- * (the channel and OAuth tables, which the evaluation never writes). A table a later migration adds is
- * emptied unless it is named here.
- */
 const KEEP = [
   "schema_migrations", "message_attachments", "slack_user_links",
-  "oauth_auth_codes", "oauth_clients",
   "whatsapp_inbound", "whatsapp_deliveries", "whatsapp_connections",
   "slack_inbound", "slack_threads", "slack_deliveries", "slack_connections", "slack_pacing", "slack_inbox_settings",
 ];

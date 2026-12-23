@@ -27,7 +27,7 @@ export interface Strings {
   editAnswers: string; editSaved: string; newRightsLink: string; newRightsLinkHint: string;
   linkUsedTitle: string; recipientSubmitted: string;
   assistFix: string; assistBusy: string; assistUndo: string; assistFailed: string; emailSuggest: string;
-  phoneCountry: string; focusProgressPercent: string; uploadPending: string;
+  phoneCountry: string; focusProgressPercent: string; uploadPending: string; uploadExpired: string; signatureExpired: string;
   errors: Record<string, string>;
 }
 export const DEFAULT_STRINGS: Strings = {
@@ -88,6 +88,8 @@ export const DEFAULT_STRINGS: Strings = {
   phoneCountry: "Country calling code",
   focusProgressPercent: "{percent}% done",
   uploadPending: "A file hasn't finished uploading. Wait for it, retry it, or remove it.",
+  uploadExpired: "A file you added earlier has been deleted, because it is only kept for a few days before you submit. Add it again.",
+  signatureExpired: "Your earlier signature has been deleted, because it is only kept for a few days before you submit. Sign again.",
   errors: {
     required_missing: "This field is required.", hidden_field_answered: "This field isn't part of the form right now.", type_mismatch: "That doesn't look right.",
     too_short: "Too short.", too_long: "Too long.", pattern: "Doesn't match the expected format.", out_of_range: "Out of range.", date_range: "Date is outside the allowed range.",
@@ -158,10 +160,8 @@ function fmtDate(iso: string, locale: string): string {
 }
 
 /**
- * The respondent-facing message for one field's error code, stating the rule the answer
- * broke ("Enter a number from 1 to 10.") wherever the field carries one. An author's own
- * `validation.message` always wins; a host table missing a variant falls back to the
- * plain code's copy, so overriding `errors.out_of_range` alone still takes effect.
+ * A host table missing a variant falls back to the plain code's copy, so overriding `errors.out_of_range` alone
+ * still takes effect.
  */
 export function errorMessage(f: Field, code: string, s: Strings, locale = "en"): string {
   if (f.validation.message) return f.validation.message;

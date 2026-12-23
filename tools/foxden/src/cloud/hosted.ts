@@ -43,8 +43,8 @@ import { rentedSshArgv, type Progress } from "./create.ts";
 import { HOSTED_LABEL, RELEASE_SECRET, writeServer, type CloudServer, type HostedAddress } from "./workspace.ts";
 
 /** The challenge as it may reach a shell: a path under the one well-known prefix, a token of URL-safe base64. */
-export const CHALLENGE_PATH = /^\/\.well-known\/foxden-hosted\/[A-Za-z0-9_-]{16,128}$/;
-export const CHALLENGE_BODY = /^[A-Za-z0-9_-]{16,256}$/;
+const CHALLENGE_PATH = /^\/\.well-known\/foxden-hosted\/[A-Za-z0-9_-]{16,128}$/;
+const CHALLENGE_BODY = /^[A-Za-z0-9_-]{16,256}$/;
 
 /** Where the responder serves from: tmpfs, gone at the next boot whatever happens here. */
 export const RESPONDER_DIR = "/run/foxden-hosted";
@@ -60,12 +60,12 @@ const SELF_CHECK = "import sys, urllib.request as u; sys.exit(0 if u.urlopen(sys
 
 /** The renewer's files on the box: the header carrying the secret (root, 0600 in 0700), and the two units. */
 export const RENEWER_HEADER = "/etc/foxden/hosted-renew.header";
-export const RENEWER_UNIT = "foxden-hosted-renew";
+const RENEWER_UNIT = "foxden-hosted-renew";
 /** The issuer as it may sit in a unit file's ExecStart: an origin, nothing systemd or a shell would read as syntax. */
 const RENEWER_ISSUER = /^https?:\/\/[A-Za-z0-9.:[\]-]+$/;
 
 /** What goes before a command that needs root on a rented server: its login is `deploy`, with passwordless sudo. */
-export const RENTED_SUDO: readonly string[] = ["sudo", "-n"];
+const RENTED_SUDO: readonly string[] = ["sudo", "-n"];
 
 /** The start script's exits, besides 0 (serving) and ssh's own 255. */
 const PORT_BUSY = 10;

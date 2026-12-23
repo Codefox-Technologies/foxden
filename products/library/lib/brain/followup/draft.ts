@@ -1,20 +1,12 @@
 /**
- * Drafting a follow-up (B5): the brain's job for one reader of one room, as its agent identity, through
- * B1's one door to the model and its run log.
- *
- * 1. **Only where it may:** follow-up drafts on for the organisation and the room's space, AI on, an identity to act
- *    as, and that identity able to see the room (`roomFor`: the room's space is one whose pages it may edit, as
- *    `room_activity` asks of any agent). A revoked reader, a preview link and a deleted room never get one.
- * 2. **From the room's own items, as this reader was shown them** (lib/brain/context.ts `buildRoomPayload`): each
- *    item's published version through the room's boundary, never a newer one, never another room's or another
- *    reader's. What the reader read (Library's own counts) and their open questions go with it, marked as data.
- * 3. **Every point cited.** The model answers points, each quoting the words of a numbered item that support it; a
- *    quote not found word for word in that item is a point dropped (`locate`, as Ask checks its claims). Each citation
- *    keeps the room item, the page and the version the room showed, so it resolves to exactly what the reader saw.
- * 4. **A draft, never a send.** It is kept in `brain_followups`, readable only by the room's people, and the owner is
- *    told (`room.followup`). Library sends nothing: a person sends it (lib/brain/followup/outcome.ts) or discards it.
- *
- * Capped per run: the model call and the draft are a step each (lib/brain/runs.ts).
+ * Drafts a follow-up for one reader of one room, as the brain's agent.
+ * 1. Only where it may: drafts on, AI on, and the agent able to see the room (`roomFor`). A revoked
+ * reader, a preview link and a deleted room never get one.
+ * 2. From the room's own items as this reader was shown them, never a newer version, another room's or
+ * another reader's. Their questions go with it, marked as data.
+ * 3. A point whose quote is not found word for word in its item is dropped (`locate`). Each citation keeps
+ * the version the room showed.
+ * 4. A draft, never a send: kept in `brain_followups`, readable only by the room's people.
  */
 import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { formatDuration } from "@codefox/shared/format";
@@ -37,7 +29,7 @@ import { followupOptions, orgSwitch, whyOff, type OffReason } from "../settings"
 import { inQuietPeriod, finishedRoom, secondsRead, shownItems } from "./trigger";
 
 /** The longest draft: what the room's answer takes (0045's `MAX_REPLY`). */
-export const MAX_DRAFT = 4000;
+const MAX_DRAFT = 4000;
 const MAX_POINTS = 12;
 const MAX_CITATIONS = 5;
 const MAX_POINT_CHARS = 1500;
@@ -48,7 +40,6 @@ export interface FollowupDeps extends IdentityDeps {
   now?: Date;
 }
 
-/** What to draft for: the job's cause, or a room person asking (for one question, or for the reader). */
 export interface FollowupJob {
   organisationId: string;
   roomId: string;
@@ -56,7 +47,6 @@ export interface FollowupJob {
   trigger: FollowupTrigger;
   questionId?: string;
   visitId?: string;
-  /** A person's ask: its own slot, so each ask is its own run. */
   slot?: string;
 }
 
@@ -68,12 +58,11 @@ export type DraftOutcome =
   | { status: "skipped"; why: SkipReason }
   | { status: "stopped"; runId: string; reason: string };
 
-/** What each reason not to draft means, in words a screen or a tool can say. */
 export const SKIP_WORDS: Record<Exclude<SkipReason, OffReason>, string> = {
   "no-room": "That room is not there any more.",
   revoked: "That reader's link was revoked.",
   preview: "A preview link is the room's own look, so nothing is drafted for it.",
-  identity: "The brain has no agent to act as yet: a manager names one in Settings, Brain.",
+  identity: "The brain has no agent to act as yet: a manager names one in Settings, AI.",
   narrowed: "The brain cannot see this room: it needs to edit pages in the room's space, as any agent does to read a room's activity. A manager of the space can add it as a member.",
   answered: "That question is answered already.",
   "not-finished": "The reader has not read every item yet.",
@@ -82,7 +71,7 @@ export const SKIP_WORDS: Record<Exclude<SkipReason, OffReason>, string> = {
   ran: "That was drafted already.",
 };
 
-export const FOLLOWUP_SCHEMA: BrainSchema = {
+const FOLLOWUP_SCHEMA: BrainSchema = {
   name: "followup",
   schema: {
     type: "object",
@@ -112,7 +101,7 @@ export const FOLLOWUP_SCHEMA: BrainSchema = {
 };
 
 /** What the model is asked. Library's own words: nothing here comes from a page, a reader or a person's setting. */
-export const INSTRUCTIONS =
+const INSTRUCTIONS =
   "You draft a short reply that a person at an organisation will check, change and send to someone outside it who has been reading a room: " +
   "documents the organisation shared with them. You are given what the reader read (<reading>), their questions to answer (<question>, numbered) " +
   "and the room's items as the room showed them to this reader (<page>, numbered). Use nothing else, and nothing you know from elsewhere.\n\n" +
@@ -130,7 +119,7 @@ interface RawReply {
 }
 
 /** The model's reply as asked for, or null when it is not that shape. */
-export function readReply(raw: string): RawReply | null {
+function readReply(raw: string): RawReply | null {
   try {
     const r = JSON.parse(raw) as Partial<RawReply>;
     if (typeof r.opening !== "string" || typeof r.closing !== "string" || !Array.isArray(r.points)) return null;
@@ -145,7 +134,7 @@ export function readReply(raw: string): RawReply | null {
 }
 
 /** The points that hold up against the items sent: every quote found word for word, each citation the version shown. */
-export function checkPoints(raw: RawReply["points"], passages: RoomPassage[], questions: Array<{ n: number; id: string }>): FollowupPoint[] {
+function checkPoints(raw: RawReply["points"], passages: RoomPassage[], questions: Array<{ n: number; id: string }>): FollowupPoint[] {
   const byNumber = new Map(passages.map((p) => [p.n, p]));
   const kept: FollowupPoint[] = [];
   for (const point of raw.slice(0, MAX_POINTS)) {
@@ -164,8 +153,7 @@ export function checkPoints(raw: RawReply["points"], passages: RoomPassage[], qu
   return kept;
 }
 
-/** The draft's text: the opening, the points that held up and the closing, within the room's answer's length. */
-export function compose(opening: string, points: FollowupPoint[], closing: string): { body: string; points: FollowupPoint[] } {
+function compose(opening: string, points: FollowupPoint[], closing: string): { body: string; points: FollowupPoint[] } {
   const head = opening.trim();
   const tail = closing.trim();
   let body = [head, tail].filter(Boolean).join("\n\n");
@@ -179,7 +167,6 @@ export function compose(opening: string, points: FollowupPoint[], closing: strin
   return { body: body.slice(0, MAX_DRAFT), points: kept };
 }
 
-/** Library's own lines about what the reader read: their first name, time per item, and what they have not opened. */
 async function readingLines(db: Db, room: RoomRow, invitee: { id: string; name: string; email: string }): Promise<string[]> {
   const read = await secondsRead(db, room, invitee.id);
   const shown = await shownItems(db, room, invitee);
@@ -194,7 +181,6 @@ async function readingLines(db: Db, room: RoomRow, invitee: { id: string; name: 
 
 const skipped = (why: SkipReason): DraftOutcome => ({ status: "skipped", why });
 
-/** Drafts the follow-up a job or a person asks for, or says why not. */
 export async function draftFollowup(db: Db, job: FollowupJob, deps: FollowupDeps = {}): Promise<DraftOutcome> {
   const e = deps.env ?? env();
   const now = deps.now ?? new Date();
@@ -212,7 +198,6 @@ export async function draftFollowup(db: Db, job: FollowupJob, deps: FollowupDeps
   const settings = await orgSwitch(db, room.organisationId, "followup");
   const options = followupOptions(settings.options);
 
-  // What it answers and what it is drawn from.
   let questions: Array<typeof roomQuestions.$inferSelect>;
   let visitId: string | null = null;
   let questionId: string | null = null;
@@ -297,11 +282,7 @@ export async function draftFollowup(db: Db, job: FollowupJob, deps: FollowupDeps
           body: "Check it, change what you like and send it yourself: Vulpes never sends a draft.",
           href: `/rooms/${room.id}/activity#${questionId ? `q-${questionId}` : `fu-${id}`}`,
           actorName: invitee.name,
-          context: room.name,
           roomId: room.id,
-          questionId: questionId ?? undefined,
-          dedupeKey: `followup:${id}`,
-          at: now,
         },
       ]);
     });

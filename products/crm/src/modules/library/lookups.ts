@@ -15,7 +15,7 @@ import { normalizeEmail } from "@/common/normalize";
 import { env } from "@/config/env";
 import type { DbOrTx } from "@/db/client";
 import { activities, companies, contacts, deals, pipelineStages, users } from "@/db/schema";
-import { CALENDAR_SYNC_SOURCES } from "@/modules/activities/sources";
+import { PLANNED_MEETING_SOURCES } from "@/modules/activities/sources";
 import { listDealContacts, openDealForContact } from "@/modules/deals/contacts";
 import { dealSteps } from "@/modules/milestones/pipeline-steps";
 import { paperSteps } from "@/modules/milestones/steps";
@@ -24,10 +24,8 @@ import { dealDocumentState } from "@/modules/paper/read";
 import { decideOutsiderDelivery } from "./delivery";
 
 /**
- * What Fennec answers a Library room's lookups with (phase 2's deal rooms), on the shared contract: the
- * deal's facts, the state of its own document of one kind, its company's brand kit, and the signing
- * link's outsider-delivery decision. Each reads only what the room needs, and nothing confidential: a
- * room shows a deal's people as suggested invitees, never its money or its notes.
+ * Each answer reads only what the room needs, and nothing confidential: a deal's people as suggested
+ * invitees, never its money or its notes.
  */
 
 const fullName = (first: string | null, last: string | null) => [first, last].filter(Boolean).join(" ").trim();
@@ -93,9 +91,8 @@ function hex(value: unknown): string | null {
 }
 
 /**
- * The company's brand kit as a room wears it: the site's own colour, and a logo Fennec already holds as
- * an image (its checked mark, else the copy it kept). Never a logo service's link: those may be shown in
- * a browser, never fetched on a server.
+ * The logo is one Fennec already holds as an image, never a logo service's link: those may be shown in a
+ * browser, never fetched on a server.
  */
 async function answerBrandKit(db: DbOrTx, companyId: string): Promise<FennecBrandKitAnswer> {
   const [row] = await db.select({ id: companies.id, name: companies.name, kit: companies.brandKit }).from(companies).where(eq(companies.id, companyId)).limit(1);
@@ -111,13 +108,9 @@ async function answerBrandKit(db: DbOrTx, companyId: string): Promise<FennecBran
 }
 
 /**
- * Where a call belongs (Library's brain): for the outside people on a call Arctic shared with the organisation, the
- * companies Fennec files them under, each with the open deal a call with them goes on, by the rule Fennec's own
- * capture uses for a meeting (`openDealForContact`, the first matched contact's that has one). Matched by normalised
- * address, contacts with no company left out, and nothing about a contact sent back: who they are stays here.
- *
- * A phone call (H14) names its other party by the contact Cape holds them as, the id Fennec gave Cape: matched by id,
- * by the same rule, beside any addresses.
+ * The companies Fennec files these outside people under, each with the open deal a call with them goes on,
+ * by the rule Fennec's capture uses for a meeting (`openDealForContact`). Matched by normalised address,
+ * or by contact id for a phone call. Nothing about a contact is sent back: who they are stays here.
  */
 async function answerPlacement(db: DbOrTx, emails: string[], contactIds: string[] = []): Promise<FennecPlacementAnswer> {
   const wanted = [...new Set(emails.map((e) => normalizeEmail(e)).filter((e): e is string => !!e))];
@@ -147,15 +140,13 @@ async function answerPlacement(db: DbOrTx, emails: string[], contactIds: string[
   return { companies: out };
 }
 
-/** A synced invite's timeline title, without the "Meeting" the sync puts before its subject. */
+/** Without the "Meeting" the sync puts before its subject. */
 const inviteSubject = (title: string) => title.replace(/^Meeting\s*[\u2013\u2014-]\s*/, "").trim().slice(0, 300);
 
 /**
- * The meetings coming up with these companies' people (Library's brain, B4: a briefing before a meeting): the invites
- * Fennec's calendar sync keeps on its contacts' timelines (only invites with a known contact are kept, and internal
- * chatter never is), starting inside the window. One entry per invite and company, soonest first, with the addresses
- * of that company's people on it and nothing else about them. The id is the invite's own, hashed, so a moved invite
- * keeps it.
+ * Synced invites and Arctic bookings starting inside the window, soonest first, one entry per invite and
+ * company, with the addresses of that company's people on it and nothing else about them. A booking stands
+ * in its invite's place. The id is the invite's own, hashed, so a moved invite keeps it.
  */
 async function answerUpcoming(db: DbOrTx, companyIds: string[], from: Date, to: Date): Promise<FennecUpcomingAnswer> {
   const rows = await db
@@ -168,15 +159,16 @@ async function answerUpcoming(db: DbOrTx, companyIds: string[], from: Date, to: 
         gte(activities.occurredAt, from),
         lt(activities.occurredAt, to),
         inArray(contacts.companyId, companyIds),
-        inArray(sql<string>`${activities.payload}->>'source'`, [...CALENDAR_SYNC_SOURCES]),
+        inArray(sql<string>`${activities.payload}->>'source'`, [...PLANNED_MEETING_SOURCES]),
       ),
     )
     .orderBy(asc(activities.occurredAt), asc(activities.id));
   const out: FennecUpcomingAnswer["meetings"] = [];
   for (const r of rows) {
     if (!r.companyId) continue;
-    const p = (r.payload ?? {}) as { source?: unknown; eventId?: unknown; end?: unknown };
-    const event = typeof p.eventId === "string" && p.eventId ? `${String(p.source)}:${p.eventId}` : r.id;
+    const p = (r.payload ?? {}) as { source?: unknown; eventId?: unknown; bookingId?: unknown; end?: unknown };
+    const own = p.eventId ?? p.bookingId;
+    const event = typeof own === "string" && own ? `${String(p.source)}:${own}` : r.id;
     const id = `evt-${createHash("sha256").update(event).digest("hex").slice(0, 32)}`;
     let entry = out.find((m) => m.id === id && m.companyId === r.companyId);
     if (!entry) {
@@ -193,7 +185,6 @@ async function answerUpcoming(db: DbOrTx, companyIds: string[], from: Date, to: 
 
 type LookupAnswer = FennecDealAnswer | FennecDealDocumentAnswer | FennecBrandKitAnswer | OutsiderDeliveryAnswer | FennecPlacementAnswer | FennecUpcomingAnswer;
 
-/** One lookup, answered. */
 export async function answerLookup(db: DbOrTx, lookup: LibraryLookup): Promise<LookupAnswer> {
   switch (lookup.type) {
     case "library.deal.read":

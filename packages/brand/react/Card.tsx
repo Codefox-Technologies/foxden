@@ -1,8 +1,7 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { cx } from './cx';
 
-/** Opt-in card parts over kit/lists.css. The legacy Card is still unpadded.
- * Body owns reading space; a List may sit directly between header and footer. */
+/** Card itself is unpadded: CardBody owns reading space, and a List may sit directly between header and footer. */
 export interface CardHeaderProps extends Omit<ComponentProps<'header'>, 'title'> {
   /** Heading displayed above the content. */
   title?: ReactNode;

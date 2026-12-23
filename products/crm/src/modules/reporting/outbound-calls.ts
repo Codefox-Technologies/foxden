@@ -8,50 +8,27 @@ import { inCountries, ownedBy, type Owners } from "./owners";
 import { legacyDiscoverySql, stageSql } from "@/modules/leads/stage-sql";
 
 /**
- * Which side of the business a call, an email or a logged LinkedIn message
- * worked: OUTREACH or the PIPELINE (Bastian and Anselm: "Stages New,
- * Rung & Contacted are Outreach (cold calls). Stages from Discovery booked
- * onwards are Pipeline", and "each call counts under whichever side the lead
- * sits on when the call is made"). Decided for the person touched at the time
- * of the touch, never from where they stand today, so a call that booked a
- * meeting stays outreach after the lead is booked.
- *
- *   - pipeline: the person was on an opportunity then, open, won or lost (its
- *     primary contact, attached to it, converted into it, or the touch is
- *     filed on it), or one of their leads was at Discovery booked, Discovery
- *     sat or Converted, or had a meeting booked that its stage had not caught
- *     up with yet, or was a no-show after a booking.
- *   - outreach: the person had a lead then and none of that holds: New, Rung
- *     (outreach_attempted) or Contacted. Nurture and Disqualified count here
- *     too: calling somebody parked or turned down is re-engaging a person who
- *     is not in the pipeline.
- *   - unattributed: nobody known (an unmatched number), or a person with no
- *     lead and no opportunity yet. In the totals only.
- *
- * Calls, emails and LinkedIn all ask this one function, so the Overview,
- * Reports, the calling targets and the MCP tools cannot disagree on a side.
- * A test opportunity or lead is no side at all.
+ * The one rule for which side a call, email or LinkedIn message worked, decided for the person at the time
+ * of the touch, never from where they stand today. Pipeline: they were on an opportunity then (open, won
+ * or lost), or a lead of theirs was at Discovery booked, Discovery sat or Converted, had a meeting booked
+ * its stage had not caught up with, or was a no-show after a booking. Outreach: they had a lead and none
+ * of that holds, Nurture and Disqualified included. Unattributed: nobody known, or no lead and no
+ * opportunity yet; in the totals only. A test record is no side at all.
  */
 export type TouchSide = "outreach" | "pipeline" | "unattributed";
 
 /**
- * Lead statuses on the pipeline side: the stages flagged pipeline on the lead
- * stage list (PROC-04, migration 0144; "Pipeline starts here" on a stage's
- * menu). `discovery`, the one Discovery status before migration 0092 split it,
- * which old audit rows still name, goes with the meeting-booked stage.
+ * The stages flagged pipeline on the lead stage list. `discovery`, which old audit rows still name, goes
+ * with the meeting-booked stage.
  */
 const PIPELINE_STATUSES = sql`(SELECT side_ls.key FROM option_list_items side_ls WHERE side_ls.list = 'lead_stage' AND side_ls.pipeline
   UNION ALL SELECT ${legacyDiscoverySql} WHERE EXISTS (SELECT 1 FROM option_list_items side_ls WHERE side_ls.list = 'lead_stage'
     AND side_ls.role = 'meeting_booked' AND side_ls.pipeline))`;
 
 /**
- * A lead's status at `at`, read from its own history as `leadsInPeriod` reads
- * it: the last audited move at or before then, through `validAudit` (a move
- * later marked a mistake, and a slip undone within a minute, are no move; nor
- * is the correction itself), else New, which every lead is created at. A lead
- * with no audited move at all (written before the audit trail, or straight
- * into the table) stands where it is now from the date that status carries,
- * as `leadsInPeriod` dates it, and was New before that.
+ * The last audited move at or before then, through `validAudit`, else New. A lead with no audited move
+ * stands where it is now from the date that status carries, as `leadsInPeriod` dates it, and was New
+ * before that.
  */
 function leadStatusAt(lead: string, at: SQLWrapper): SQL {
   const l = sql.raw(lead);
@@ -69,11 +46,8 @@ function leadStatusAt(lead: string, at: SQLWrapper): SQL {
 }
 
 /**
- * The person (or, with nobody matched, the opportunity the touch is filed on)
- * was on an opportunity at `at`: it existed then, and they were its primary
- * contact, had been attached to it, or had a lead converted into it by then.
- * Open, won or lost alike: a lost opportunity's people are still the
- * pipeline's (Bastian). Not a test opportunity.
+ * The opportunity existed then, and they were its primary contact, attached to it, or had a lead converted
+ * into it by then. Open, won or lost alike. Not a test opportunity.
  */
 function onOpportunity(contactId: SQLWrapper, dealId: SQLWrapper, at: SQLWrapper): SQL {
   return sql`EXISTS (
@@ -89,12 +63,8 @@ function onOpportunity(contactId: SQLWrapper, dealId: SQLWrapper, at: SQLWrapper
 }
 
 /**
- * The side ({@link TouchSide}) of a touch on `contactId` (and filed on
- * `dealId`, either may be null) at `at`, as 'outreach', 'pipeline' or
- * 'unattributed'. A person with two leads is the pipeline's when either is.
- *
- * ponytail: a few correlated subqueries per touch, fine at thousands of
- * touches a month; a materialised stage history would be the next step.
+ * Either id may be null. A person with two leads is the pipeline's when either is. A few correlated
+ * subqueries per touch, fine at thousands of touches a month.
  */
 export function touchSide(contactId: SQLWrapper, dealId: SQLWrapper, at: SQLWrapper): SQL {
   const theirs = sql`side_l.contact_id = ${contactId} AND side_l.created_at <= ${at} AND NOT ${isTestLead(sql`side_l.id`)}`;
@@ -119,20 +89,16 @@ export function touchSide(contactId: SQLWrapper, dealId: SQLWrapper, at: SQLWrap
     ELSE 'unattributed' END`;
 }
 
-/** {@link touchSide} for a `calls` row read as `c`, which every call query here uses. */
+/** Every call query here reads its `calls` row as `c`. */
 export const callSide = () => touchSide(sql`c.contact_id`, sql`c.deal_id`, sql`c.started_at`);
 
 /**
- * A conversation, for a `calls` row read as `c`: `isConnectedCall`, the rule
- * that moves a lead to Contacted (`connectedCallSql`). Every connected count,
- * connect rate and talk time reads this, never `c.connected`.
+ * `isConnectedCall`, the rule that moves a lead to Contacted. Every connected count, connect rate and talk
+ * time must read this, never `c.connected`.
  */
 export const connectedCall = () => sql.raw(connectedCallSql("c"));
 
-/**
- * The outbound calls a period counts, read as `c`: in [from, to), none about a
- * test record, the rep's when one is named, in the countries when some are.
- */
+/** Read as `c`: in [from, to), none about a test record. */
 export function outboundCallsIn({ from, to, ownerId, country }: { from: Date; to: Date; ownerId?: Owners; country?: readonly string[] }): SQL {
   return sql`c.direction = 'outbound'
     AND c.started_at >= ${from.toISOString()}::timestamptz AND c.started_at < ${to.toISOString()}::timestamptz
@@ -142,16 +108,15 @@ export function outboundCallsIn({ from, to, ownerId, country }: { from: Date; to
 }
 
 export interface OutboundCalls {
-  /** Outreach dials: calls to a person on the outreach side when called. The calling targets count these. */
+  /** Calls to a person on the outreach side when called. The calling targets count these. */
   made: number;
-  /** Of those, answered, and their share. */
   connected: number;
   connectRate: number | null;
-  /** Talk on answered outreach calls: a no-answer's seconds are ringing or voicemail. */
+  /** On answered outreach calls: a no-answer's seconds are ringing or voicemail. */
   totalTalkSecs: number;
-  /** Per answered outreach call, as the Calls tab averages. */
+  /** Per answered outreach call. */
   avgTalkSecs: number;
-  /** Every outbound call, the number the Calls tab's log reports: made + toPipeline + unattributed. */
+  /** made + toPipeline + unattributed. */
   total: number;
   toPipeline: number;
   /** To nobody known, or to a person with no lead and no opportunity at the time. */
@@ -159,11 +124,8 @@ export interface OutboundCalls {
 }
 
 /**
- * Outbound calls over [from, to), for the team or one rep, split by
- * {@link touchSide}. Everything but `total`, `toPipeline` and `unattributed`
- * measures outreach, so it counts outreach calls only. Same window, owner and
- * test-record rules as `callActivity` with direction outbound, so `total` is
- * the Calls tab's figure for the same window.
+ * Everything but `total`, `toPipeline` and `unattributed` counts outreach calls only. Same window, owner
+ * and test-record rules as `callActivity` with direction outbound, so `total` matches the Calls tab.
  */
 export async function outboundCalls(
   db: DbOrTx,

@@ -9,8 +9,9 @@ import { useField } from './Form';
 import { onFormReset } from './form-reset';
 import { useLocale } from './locale';
 
-/** Tokens post one successful control per value. MultiSelect is the same field
- * with free entry off by default. The limit never prevents removing a token.
+/**
+ * Tokens post one successful control per value. MultiSelect is the same field with free entry off by default. The
+ * limit never prevents removing a token.
  */
 export interface TagInputProps extends Omit<ComboboxProps, 'value' | 'defaultValue' | 'onValueChange' | 'clearable' | 'max'> {
   /** Controlled selected token values. */

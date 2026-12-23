@@ -6,12 +6,6 @@ import { campaignLists } from "@/lib/campaigns/validate";
 
 export const dynamic = "force-dynamic";
 
-/**
- * `PUT /api/admin/campaigns/[id]/lists` (plan 03 P7): `CampaignListsPut` — the lists it holds, replaced: each this client's,
- * of this kind of call, not archived, in no other campaign.
- *   200 { campaign } · 400 · 404 · 409 { code: "list_unavailable" | "stale_version" | "archived" | "leads_in_flight" (with
- *   `inFlight`, the count, and `message`) }. A list leaves only while none of its leads is in flight. Access-logged.
- */
 export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const user = await requireRole(req, "admin", true);
   if (user instanceof Response) return user;

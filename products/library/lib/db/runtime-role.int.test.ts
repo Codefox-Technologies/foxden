@@ -5,13 +5,11 @@ import { ensureRuntimeRole } from "../../scripts/runtime-role.mjs";
 import { oneWorkerAtATime, RUNTIME_ROLE_LOCK } from "@/lib/test/worker-db";
 
 /**
- * The app, the collab service and the extractor connect as `library_app` (docker-compose.deploy.yml), a login that owns
- * nothing: it cannot switch the versions and audit triggers off, empty a table or change the schema. What Library does
- * beyond plain rows still works as it: LISTEN / NOTIFY, session advisory locks, the purge setting and the search
- * function 0011 pinned to `public`. `scripts/db-migrate.mjs` makes it as the owner after the migrations.
- *
- * The owner is LIBRARY_TEST_OWNER_DATABASE_URL when the suite itself runs as library_app (library-verify.yml's
- * integration-as-library-app), else the test database's own URL.
+ * The app, the collab service and the extractor connect as `library_app`, which owns nothing: it cannot
+ * switch the versions and audit triggers off, empty a table or change the schema. LISTEN / NOTIFY,
+ * advisory locks, the purge setting and the search function must still work as it. The owner is
+ * LIBRARY_TEST_OWNER_DATABASE_URL when the suite itself runs as library_app, else the test database's own
+ * URL.
  */
 const ownerUrl = process.env.LIBRARY_TEST_OWNER_DATABASE_URL ?? process.env.DATABASE_URL!;
 const password = process.env.LIBRARY_DB_APP_PASSWORD ?? "library-app-integration-test-password";

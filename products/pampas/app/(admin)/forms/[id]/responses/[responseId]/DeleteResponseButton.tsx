@@ -8,12 +8,6 @@ import { Icon } from "@/packages/brand/react/icons";
 import { toast, toastError } from "@/packages/brand/react/Toaster";
 import { isRedirect } from "@/packages/brand/react/toast-store";
 
-/**
- * The operator's delete, for an erasure request that arrives by email: the
- * same 30-day tombstone the rights page, the API and MCP already write, so
- * Restore on the Deleted tab undoes it until the purge, and so does the
- * toast's Undo, which is the same restore.
- */
 export function DeleteResponseButton({
   remove,
   restore,

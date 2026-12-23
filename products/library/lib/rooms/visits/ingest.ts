@@ -1,24 +1,13 @@
 /**
- * A room's tracking calls (design §11.5, §11.6): `/r/<t>/api/open`, `/beat` and `/ask`,
- * ported from the old data room's `apiOpen`, `apiBeat` and `apiAsk` (`tools/data-room/lib/app.mjs`) with
- * their rules unchanged:
- *
- * - **One visit per person.** The visit this browser names, else the person's latest one if it was heard
- *   from in the last 30 minutes (another tab, a phone waking up, a reader back from a break), else a new
- *   one. A visit the sweep already ended is reopened, so it keeps its one inbox entry.
- * - **The beat clamp** (./track.ts) runs against a watermark only beats move: an open or a question in
- *   between never shortens the next beat's allowance, and the slack one beat borrows is not lent again
- *   to the next, so two tabs of one visit cannot both claim the same seconds.
- * - **A leaving beacon** never starts a visit, and one from a page the reader has already left (it can
- *   land after the next page's open) neither ends the visit nor moves "reading now" back to it.
- * - **Fetching a page records nothing.** Only these calls do, and the browser makes its first only on a
- *   real input (components/rooms/RoomTracker.tsx).
- * - **Never an IP address**, and of the user agent only a coarse browser family.
- * - **A preview is never a visit** (0044, lib/rooms/links.ts): every call on one is refused.
- *
- * Each call is one transaction, serialised per invitee by an advisory lock, so two tabs racing never make
- * two visits. Bodies are capped at 8 KB; each link may make `LIBRARY_ROOM_CALLS_PER_MINUTE` calls a minute
- * and send `LIBRARY_ROOM_QUESTIONS_PER_HOUR` questions an hour.
+ * The tracking calls.
+ * - A visit the sweep already ended is reopened, so it keeps its one inbox entry.
+ * - The beat clamp runs against a watermark only beats move, so two tabs of one visit cannot both claim
+ * the same seconds.
+ * - A leaving beacon never starts a visit, and one from a page the reader has already left neither ends it
+ * nor moves "reading now" back.
+ * - Never an IP address, and of the user agent only a coarse browser family. Every call on a preview is
+ * refused.
+ * - Serialised per invitee by an advisory lock, so two tabs racing never make two visits.
  */
 import { and, count, desc, eq, gt, sql } from "drizzle-orm";
 import { visitSettings } from "@/lib/config/env";
@@ -120,7 +109,6 @@ async function resolveVisit(at: At, sid: unknown, { create }: { create: boolean 
   return { visit: made!, created: true };
 }
 
-/** The item's row for this visit: made on its first open, its version and cut (and a reference's hash) kept current. */
 async function touchItem(at: At, visitId: string, add: { seconds: number; depth: number }): Promise<void> {
   const { tx, room, served, now } = at;
   await tx

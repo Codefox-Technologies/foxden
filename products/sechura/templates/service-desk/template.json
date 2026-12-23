@@ -1,0 +1,1798 @@
+{
+  "format": "workspace.config.v1",
+  "template": {
+    "key": "desk",
+    "name": "Service desk",
+    "version": "1.0.0",
+    "description": "Tickets arrive from the portal, email, phone or chat; each gets an agent, a priority and an SLA on support hours (P1 round the clock), met by the first reply the requester can see and paused while you wait on them. VIPs start at High, P1s reach the desk leads at once, breaches escalate. Access requests wait for a lead's approval. A knowledge base with reviewed articles links answers to tickets (requesters read them in the portal); problems gather tickets with one cause, hand out the workaround and, once fixed, resolve them all and make a post-incident report. Requesters raise and follow their tickets and rate the fix in the portal.",
+    "summary": "A service desk: tickets with SLAs by priority, a requester portal, a knowledge base, problems and a service catalogue.",
+    "category": "operations",
+    "icon": "ticket",
+    "colour": "teal"
+  },
+  "types": [
+    {
+      "key": "ticket",
+      "name": "Ticket",
+      "numberPrefix": "TKT",
+      "fields": [
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "stages": [
+            {"key": "new", "label": "New", "category": "open", "colour": "sky", "position": 0},
+            {"key": "open", "label": "Open", "category": "open", "colour": "indigo", "position": 1},
+            {
+              "key": "waiting_requester",
+              "label": "Waiting on requester",
+              "category": "waiting",
+              "colour": "sand",
+              "position": 2
+            },
+            {
+              "key": "waiting_third_party",
+              "label": "Waiting on third party",
+              "category": "waiting",
+              "colour": "clay",
+              "position": 3
+            },
+            {"key": "resolved", "label": "Resolved", "category": "done", "colour": "moss", "position": 4},
+            {"key": "closed", "label": "Closed", "category": "done", "colour": "grey", "position": 5},
+            {"key": "cancelled", "label": "Cancelled", "category": "cancelled", "colour": "rose", "position": 6}
+          ],
+          "position": 0
+        },
+        {
+          "key": "priority",
+          "name": "Priority",
+          "type": "select",
+          "description": "P1: a service is down for many people. P2: one person can't work. P3: a problem with a workaround. P4: a question or a request.",
+          "options": {
+            "choices": [
+              {"label": "P1 Critical", "colour": "rose"},
+              {"label": "P2 High", "colour": "clay"},
+              {"label": "P3 Normal", "colour": "sky"},
+              {"label": "P4 Low", "colour": "grey"}
+            ]
+          },
+          "position": 1
+        },
+        {
+          "key": "category",
+          "name": "Category",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Access", "colour": "plum"},
+              {"label": "Hardware", "colour": "clay"},
+              {"label": "Software", "colour": "indigo"},
+              {"label": "Network", "colour": "teal"},
+              {"label": "Billing", "colour": "sand"},
+              {"label": "How-to", "colour": "sky"},
+              {"label": "Other", "colour": "grey"}
+            ]
+          },
+          "position": 2
+        },
+        {
+          "key": "channel",
+          "name": "Channel",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Portal", "colour": "indigo"},
+              {"label": "Email", "colour": "sky"},
+              {"label": "Phone", "colour": "teal"},
+              {"label": "Chat", "colour": "plum"},
+              {"label": "Walk-in", "colour": "grey"}
+            ]
+          },
+          "position": 3
+        },
+        {
+          "key": "requester",
+          "name": "Requester",
+          "type": "link",
+          "options": {"target": "contact", "many": false},
+          "position": 4
+        },
+        {
+          "key": "requester_name",
+          "name": "Requester name",
+          "type": "lookup",
+          "options": {"via": "requester", "sourceField": "title"},
+          "position": 5
+        },
+        {
+          "key": "organisation",
+          "name": "Organisation",
+          "type": "lookup",
+          "options": {"via": "requester", "sourceField": "organisation_name"},
+          "position": 6
+        },
+        {
+          "key": "vip",
+          "name": "VIP",
+          "type": "lookup",
+          "options": {"via": "requester", "sourceField": "vip"},
+          "position": 7
+        },
+        {
+          "key": "contact_email",
+          "name": "Reply to",
+          "type": "email",
+          "description": "Where updates are emailed (a portal requester sees them in the portal).",
+          "position": 8
+        },
+        {"key": "assignee", "name": "Assignee", "type": "person", "position": 9},
+        {
+          "key": "group",
+          "name": "Group",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Service desk", "colour": "indigo"},
+              {"label": "Applications", "colour": "plum"},
+              {"label": "Infrastructure", "colour": "teal"},
+              {"label": "Field", "colour": "clay"}
+            ]
+          },
+          "position": 10
+        },
+        {
+          "key": "service",
+          "name": "Service",
+          "type": "link",
+          "options": {"target": "service", "many": false},
+          "position": 11
+        },
+        {
+          "key": "service_name",
+          "name": "Service name",
+          "type": "lookup",
+          "options": {"via": "service", "sourceField": "title"},
+          "position": 12
+        },
+        {"key": "description", "name": "What's happening", "type": "long_text", "position": 13},
+        {"key": "attachments", "name": "Screenshots and files", "type": "file", "position": 14},
+        {"key": "opened_on", "name": "Opened", "type": "date", "position": 15},
+        {"key": "resolved_on", "name": "Resolved", "type": "date", "position": 16},
+        {"key": "resolution", "name": "Resolution", "type": "long_text", "position": 17},
+        {
+          "key": "kb_article",
+          "name": "Knowledge article",
+          "type": "link",
+          "description": "The article that solves it: the requester can read it.",
+          "options": {"target": "article", "many": false},
+          "position": 18
+        },
+        {
+          "key": "article_title",
+          "name": "Article",
+          "type": "lookup",
+          "options": {"via": "kb_article", "sourceField": "title"},
+          "position": 19
+        },
+        {
+          "key": "problem",
+          "name": "Problem",
+          "type": "link",
+          "description": "The underlying problem, when several tickets share one cause.",
+          "options": {"target": "problem", "many": false},
+          "position": 20
+        },
+        {
+          "key": "problem_name",
+          "name": "Problem name",
+          "type": "lookup",
+          "options": {"via": "problem", "sourceField": "title"},
+          "position": 21
+        },
+        {
+          "key": "workaround",
+          "name": "Workaround",
+          "type": "lookup",
+          "options": {"via": "problem", "sourceField": "workaround"},
+          "position": 22
+        },
+        {
+          "key": "satisfaction",
+          "name": "Satisfaction",
+          "type": "rating",
+          "description": "The requester's rating once it's resolved.",
+          "options": {"max": 5},
+          "position": 23
+        },
+        {"key": "csat_comment", "name": "Satisfaction comment", "type": "text", "position": 24},
+        {"key": "escalated", "name": "Escalated", "type": "checkbox", "position": 25},
+        {
+          "key": "internal_notes",
+          "name": "Internal notes",
+          "type": "long_text",
+          "description": "For the team: never shown to the requester.",
+          "position": 26
+        },
+        {
+          "key": "is_open",
+          "name": "Open (1/0)",
+          "type": "formula",
+          "options": {"formula": "IF(OR({status} = \"Resolved\", {status} = \"Closed\", {status} = \"Cancelled\"), 0, 1)"},
+          "position": 27
+        },
+        {
+          "key": "days_to_resolve",
+          "name": "Days to resolve",
+          "type": "formula",
+          "options": {"formula": "IF(ISBLANK({resolved_on}), BLANK(), DAYS({resolved_on}, {opened_on}))"},
+          "position": 28
+        }
+      ]
+    },
+    {
+      "key": "contact",
+      "name": "Requester",
+      "numberPrefix": "REQ",
+      "fields": [
+        {
+          "key": "organisation",
+          "name": "Organisation",
+          "type": "link",
+          "options": {"target": "organisation", "many": false},
+          "position": 0
+        },
+        {
+          "key": "organisation_name",
+          "name": "Organisation name",
+          "type": "lookup",
+          "options": {"via": "organisation", "sourceField": "title"},
+          "position": 1
+        },
+        {
+          "key": "plan",
+          "name": "Plan",
+          "type": "lookup",
+          "options": {"via": "organisation", "sourceField": "plan"},
+          "position": 2
+        },
+        {"key": "email", "name": "Email", "type": "email", "position": 3},
+        {"key": "phone", "name": "Phone", "type": "phone", "position": 4},
+        {"key": "job_title", "name": "Job title", "type": "text", "position": 5},
+        {
+          "key": "vip",
+          "name": "VIP",
+          "type": "checkbox",
+          "description": "Their tickets start at High at least.",
+          "position": 6
+        },
+        {
+          "key": "tickets",
+          "name": "Tickets",
+          "type": "link",
+          "options": {"target": "ticket", "inverseOf": "requester"},
+          "position": 7
+        },
+        {
+          "key": "ticket_count",
+          "name": "Tickets (count)",
+          "type": "rollup",
+          "options": {"via": "tickets", "agg": "count", "sourceField": null},
+          "position": 8
+        },
+        {
+          "key": "open_tickets",
+          "name": "Open tickets",
+          "type": "rollup",
+          "options": {"via": "tickets", "agg": "sum", "sourceField": "is_open"},
+          "position": 9
+        },
+        {
+          "key": "last_ticket",
+          "name": "Last ticket",
+          "type": "rollup",
+          "options": {"via": "tickets", "agg": "max", "sourceField": "opened_on"},
+          "position": 10
+        }
+      ]
+    },
+    {
+      "key": "organisation",
+      "name": "Organisation",
+      "numberPrefix": "ORG",
+      "fields": [
+        {
+          "key": "plan",
+          "name": "Support plan",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Standard", "colour": "sky"},
+              {"label": "Premium", "colour": "indigo"},
+              {"label": "Enterprise", "colour": "plum"}
+            ]
+          },
+          "position": 0
+        },
+        {"key": "domain", "name": "Email domain", "type": "text", "position": 1},
+        {"key": "account_manager", "name": "Account manager", "type": "person", "position": 2},
+        {
+          "key": "contacts",
+          "name": "Contacts",
+          "type": "link",
+          "options": {"target": "contact", "inverseOf": "organisation"},
+          "position": 3
+        },
+        {
+          "key": "contact_count",
+          "name": "Contacts (count)",
+          "type": "rollup",
+          "options": {"via": "contacts", "agg": "count", "sourceField": null},
+          "position": 4
+        },
+        {
+          "key": "open_tickets",
+          "name": "Open tickets",
+          "type": "rollup",
+          "options": {"via": "contacts", "agg": "sum", "sourceField": "open_tickets"},
+          "position": 5
+        },
+        {"key": "notes", "name": "Notes", "type": "long_text", "position": 6}
+      ]
+    },
+    {
+      "key": "article",
+      "name": "Article",
+      "numberPrefix": "KB",
+      "fields": [
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "stages": [
+            {"key": "draft", "label": "Draft", "category": "open", "colour": "grey", "position": 0},
+            {"key": "in_review", "label": "In review", "category": "open", "colour": "sand", "position": 1},
+            {"key": "published", "label": "Published", "category": "done", "colour": "moss", "position": 2},
+            {"key": "retired", "label": "Retired", "category": "cancelled", "colour": "rose", "position": 3}
+          ],
+          "position": 0
+        },
+        {
+          "key": "category",
+          "name": "Category",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Access", "colour": "plum"},
+              {"label": "Hardware", "colour": "clay"},
+              {"label": "Software", "colour": "indigo"},
+              {"label": "Network", "colour": "teal"},
+              {"label": "Billing", "colour": "sand"},
+              {"label": "How-to", "colour": "sky"},
+              {"label": "Other", "colour": "grey"}
+            ]
+          },
+          "position": 1
+        },
+        {
+          "key": "audience",
+          "name": "Audience",
+          "type": "select",
+          "description": "Requesters read it from a ticket that links it; team-only articles stay in here.",
+          "options": {"choices": [{"label": "Requesters", "colour": "moss"}, {"label": "Team only", "colour": "grey"}]},
+          "position": 2
+        },
+        {"key": "summary", "name": "Summary", "type": "text", "position": 3},
+        {"key": "body", "name": "Article", "type": "long_text", "position": 4},
+        {"key": "owner", "name": "Owner", "type": "person", "position": 5},
+        {"key": "published_on", "name": "Published", "type": "date", "position": 6},
+        {"key": "review_due", "name": "Review due", "type": "date", "position": 7},
+        {"key": "helpful", "name": "Found it helpful", "type": "number", "position": 8},
+        {
+          "key": "tickets",
+          "name": "Tickets solved",
+          "type": "link",
+          "options": {"target": "ticket", "inverseOf": "kb_article"},
+          "position": 9
+        },
+        {
+          "key": "times_used",
+          "name": "Times used",
+          "type": "rollup",
+          "options": {"via": "tickets", "agg": "count", "sourceField": null},
+          "position": 10
+        }
+      ]
+    },
+    {
+      "key": "problem",
+      "name": "Problem",
+      "numberPrefix": "PRB",
+      "fields": [
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "stages": [
+            {"key": "investigating", "label": "Investigating", "category": "open", "colour": "sand", "position": 0},
+            {"key": "known_error", "label": "Known error", "category": "open", "colour": "clay", "position": 1},
+            {"key": "fixed", "label": "Fixed", "category": "done", "colour": "moss", "position": 2},
+            {"key": "cancelled", "label": "Cancelled", "category": "cancelled", "colour": "grey", "position": 3}
+          ],
+          "position": 0
+        },
+        {"key": "owner", "name": "Owner", "type": "person", "position": 1},
+        {
+          "key": "impact",
+          "name": "Impact",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "High", "colour": "rose"},
+              {"label": "Medium", "colour": "sand"},
+              {"label": "Low", "colour": "grey"}
+            ]
+          },
+          "position": 2
+        },
+        {"key": "root_cause", "name": "Root cause", "type": "long_text", "position": 3},
+        {"key": "workaround", "name": "Workaround", "type": "long_text", "position": 4},
+        {"key": "fix", "name": "Fix", "type": "long_text", "position": 5},
+        {"key": "fixed_on", "name": "Fixed on", "type": "date", "position": 6},
+        {
+          "key": "incidents",
+          "name": "Tickets",
+          "type": "link",
+          "options": {"target": "ticket", "inverseOf": "problem"},
+          "position": 7
+        },
+        {
+          "key": "incident_count",
+          "name": "Tickets (count)",
+          "type": "rollup",
+          "options": {"via": "incidents", "agg": "count", "sourceField": null},
+          "position": 8
+        },
+        {
+          "key": "open_incidents",
+          "name": "Open tickets",
+          "type": "rollup",
+          "options": {"via": "incidents", "agg": "sum", "sourceField": "is_open"},
+          "position": 9
+        }
+      ]
+    },
+    {
+      "key": "service",
+      "name": "Service",
+      "numberPrefix": "SVC",
+      "fields": [
+        {"key": "description", "name": "What it covers", "type": "long_text", "position": 0},
+        {"key": "owner", "name": "Service owner", "type": "person", "position": 1},
+        {
+          "key": "group",
+          "name": "Group",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Service desk", "colour": "indigo"},
+              {"label": "Applications", "colour": "plum"},
+              {"label": "Infrastructure", "colour": "teal"},
+              {"label": "Field", "colour": "clay"}
+            ]
+          },
+          "position": 2
+        },
+        {
+          "key": "health",
+          "name": "Health",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Operational", "colour": "moss"},
+              {"label": "Degraded", "colour": "sand"},
+              {"label": "Down", "colour": "rose"}
+            ]
+          },
+          "position": 3
+        },
+        {
+          "key": "tickets",
+          "name": "Tickets",
+          "type": "link",
+          "options": {"target": "ticket", "inverseOf": "service"},
+          "position": 4
+        },
+        {
+          "key": "ticket_count",
+          "name": "Tickets (count)",
+          "type": "rollup",
+          "options": {"via": "tickets", "agg": "count", "sourceField": null},
+          "position": 5
+        },
+        {
+          "key": "open_tickets",
+          "name": "Open tickets",
+          "type": "rollup",
+          "options": {"via": "tickets", "agg": "sum", "sourceField": "is_open"},
+          "position": 6
+        }
+      ]
+    }
+  ],
+  "boards": [
+    {
+      "key": "tickets",
+      "name": "Tickets",
+      "objectType": "ticket",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Every request and incident, from New to Closed, with its SLA.",
+      "views": [
+        {
+          "key": "open",
+          "name": "All open",
+          "kind": "table",
+          "definition": {
+            "filter": {
+              "op": "in",
+              "left": {"field": "status"},
+              "right": ["new", "open", "waiting_requester", "waiting_third_party"]
+            },
+            "sort": [{"operand": {"field": "opened_on"}, "dir": "asc"}],
+            "groupBy": {"field": "priority"},
+            "columns": ["number", "title", "status", "priority", "category", "assignee", "group", "organisation", "opened_on"],
+            "summaries": {"category": "distribution"}
+          },
+          "position": 0
+        },
+        {
+          "key": "queue",
+          "name": "My queue",
+          "kind": "table",
+          "definition": {
+            "filter": {
+              "all": [
+                {"op": "eq", "left": {"field": "assignee"}, "right": {"binding": "me"}},
+                {"op": "eq", "left": {"field": "is_open"}, "right": 1}
+              ]
+            },
+            "sort": [{"operand": {"field": "priority"}, "dir": "asc"}, {"operand": {"field": "opened_on"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["number", "title", "priority", "status", "requester_name", "organisation", "opened_on"]
+          },
+          "position": 1
+        },
+        {
+          "key": "triage",
+          "name": "To triage",
+          "kind": "table",
+          "definition": {
+            "filter": {"op": "eq", "left": {"field": "status"}, "right": "new"},
+            "sort": [{"operand": {"field": "opened_on"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["number", "title", "channel", "category", "priority", "requester_name", "opened_on"]
+          },
+          "position": 2
+        },
+        {
+          "key": "board",
+          "name": "Board",
+          "kind": "kanban",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "priority", "assignee", "requester_name"],
+            "kanban": {"statusField": "status"}
+          },
+          "position": 3
+        },
+        {
+          "key": "escalated",
+          "name": "Escalated",
+          "kind": "table",
+          "definition": {
+            "filter": {
+              "all": [
+                {"op": "eq", "left": {"field": "escalated"}, "right": true},
+                {"op": "eq", "left": {"field": "is_open"}, "right": 1}
+              ]
+            },
+            "sort": [],
+            "groupBy": null,
+            "columns": ["number", "title", "priority", "assignee", "organisation", "opened_on"]
+          },
+          "position": 4
+        },
+        {
+          "key": "resolved",
+          "name": "Resolved",
+          "kind": "table",
+          "definition": {
+            "filter": {"op": "in", "left": {"field": "status"}, "right": ["resolved", "closed"]},
+            "sort": [{"operand": {"field": "resolved_on"}, "dir": "desc"}],
+            "groupBy": null,
+            "columns": [
+              "number",
+              "title",
+              "category",
+              "assignee",
+              "resolved_on",
+              "days_to_resolve",
+              "satisfaction",
+              "article_title"
+            ],
+            "summaries": {"days_to_resolve": "avg", "satisfaction": "avg"}
+          },
+          "position": 5
+        },
+        {
+          "key": "raise",
+          "name": "Raise a ticket",
+          "kind": "form",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": [],
+            "form": {
+              "fields": ["category", "description"],
+              "heading": "How can we help?",
+              "intro": "Tell us what's happening and what you've tried. Add screenshots on the ticket once it's sent; you'll see every update there.",
+              "titleLabel": "In a sentence, what's wrong?",
+              "submitLabel": "Send",
+              "thanks": "Thanks: your ticket is with the service desk."
+            }
+          },
+          "position": 6
+        }
+      ]
+    },
+    {
+      "key": "contacts",
+      "name": "Requesters",
+      "objectType": "contact",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "The people who raise tickets, and their organisations.",
+      "views": [
+        {
+          "key": "all",
+          "name": "Requesters",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"attr": "title"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "organisation_name", "plan", "email", "vip", "open_tickets", "ticket_count", "last_ticket"]
+          },
+          "position": 0
+        },
+        {
+          "key": "vip",
+          "name": "VIPs",
+          "kind": "table",
+          "definition": {
+            "filter": {"op": "eq", "left": {"field": "vip"}, "right": true},
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "organisation_name", "email", "open_tickets"]
+          },
+          "position": 1
+        }
+      ]
+    },
+    {
+      "key": "organisations",
+      "name": "Organisations",
+      "objectType": "organisation",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Customers and departments the desk supports, with their support plans.",
+      "views": [
+        {
+          "key": "all",
+          "name": "Organisations",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"attr": "title"}, "dir": "asc"}],
+            "groupBy": {"field": "plan"},
+            "columns": ["title", "plan", "domain", "account_manager", "contact_count", "open_tickets"],
+            "summaries": {"open_tickets": "sum"}
+          },
+          "position": 0
+        }
+      ]
+    },
+    {
+      "key": "articles",
+      "name": "Knowledge base",
+      "objectType": "article",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Answers the team writes once and links from tickets; requesters read the ones linked to theirs.",
+      "views": [
+        {
+          "key": "published",
+          "name": "Published",
+          "kind": "table",
+          "definition": {
+            "filter": {"op": "eq", "left": {"field": "status"}, "right": "published"},
+            "sort": [{"operand": {"attr": "title"}, "dir": "asc"}],
+            "groupBy": {"field": "category"},
+            "columns": ["title", "category", "audience", "summary", "times_used", "helpful", "review_due"]
+          },
+          "position": 0
+        },
+        {
+          "key": "pipeline",
+          "name": "Writing",
+          "kind": "kanban",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "category", "owner"],
+            "kanban": {"statusField": "status"}
+          },
+          "position": 1
+        },
+        {
+          "key": "review",
+          "name": "Review due",
+          "kind": "table",
+          "definition": {
+            "filter": {"op": "eq", "left": {"field": "status"}, "right": "published"},
+            "sort": [{"operand": {"field": "review_due"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "owner", "review_due", "times_used"]
+          },
+          "position": 2
+        }
+      ]
+    },
+    {
+      "key": "problems",
+      "name": "Problems",
+      "objectType": "problem",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Root causes behind repeated tickets: investigate, record the workaround, fix it once.",
+      "views": [
+        {
+          "key": "board",
+          "name": "Board",
+          "kind": "kanban",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "impact", "owner", "open_incidents"],
+            "kanban": {"statusField": "status"}
+          },
+          "position": 0
+        },
+        {
+          "key": "all",
+          "name": "All problems",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "incident_count"}, "dir": "desc"}],
+            "groupBy": null,
+            "columns": ["title", "status", "impact", "owner", "incident_count", "open_incidents", "fixed_on"]
+          },
+          "position": 1
+        }
+      ]
+    },
+    {
+      "key": "services",
+      "name": "Service catalogue",
+      "objectType": "service",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "What the desk supports, who owns it and how it's running.",
+      "views": [
+        {
+          "key": "all",
+          "name": "Services",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"attr": "title"}, "dir": "asc"}],
+            "groupBy": {"field": "group"},
+            "columns": ["title", "group", "owner", "health", "open_tickets", "ticket_count"]
+          },
+          "position": 0
+        }
+      ]
+    }
+  ],
+  "calendars": [
+    {
+      "key": "support_hours",
+      "name": "Support hours",
+      "definition": {
+        "timezone": "Europe/London",
+        "week": {
+          "mon": [["08:00", "18:00"]],
+          "tue": [["08:00", "18:00"]],
+          "wed": [["08:00", "18:00"]],
+          "thu": [["08:00", "18:00"]],
+          "fri": [["08:00", "18:00"]]
+        },
+        "regions": ["GB-EAW"]
+      }
+    }
+  ],
+  "approvalPolicies": [
+    {
+      "key": "access_approval",
+      "name": "Access approval",
+      "objectType": "ticket",
+      "definition": {
+        "steps": [{"key": "lead", "name": "Desk lead", "approvers": [{"by": "team", "team": "desk_leads"}]}],
+        "requesterField": "assignee",
+        "remindAfter": {"amount": 4, "unit": "hours"},
+        "escalateAfter": {"amount": 1, "unit": "days"},
+        "timeout": {"amount": 3, "unit": "days"},
+        "escalateTo": [{"by": "role", "role": "admin"}]
+      }
+    },
+    {
+      "key": "article_review",
+      "name": "Article review",
+      "objectType": "article",
+      "definition": {
+        "steps": [{"key": "lead", "name": "Desk lead", "approvers": [{"by": "team", "team": "desk_leads"}]}],
+        "requesterField": "owner",
+        "remindAfter": {"amount": 1, "unit": "days"},
+        "escalateAfter": {"amount": 3, "unit": "days"},
+        "timeout": {"amount": 7, "unit": "days"},
+        "escalateTo": [{"by": "role", "role": "admin"}]
+      }
+    }
+  ],
+  "slaPolicies": [
+    {
+      "key": "critical",
+      "name": "P1 Critical: reply in 1 hour, fix in 4 (round the clock)",
+      "objectType": "ticket",
+      "definition": {
+        "statusField": "status",
+        "match": {"boards": ["tickets"], "fields": [{"field": "priority", "anyOf": ["P1 Critical"]}]},
+        "response": {"target": {"hours": 1, "clock": "elapsed"}, "metBy": {"kind": "client_comment"}},
+        "resolution": {"target": {"hours": 4, "clock": "elapsed"}},
+        "warnAt": [0.5, 0.75]
+      },
+      "rank": 10
+    },
+    {
+      "key": "high",
+      "name": "P2 High: reply in 2 support hours, fix in 8",
+      "objectType": "ticket",
+      "definition": {
+        "statusField": "status",
+        "match": {"boards": ["tickets"], "fields": [{"field": "priority", "anyOf": ["P2 High"]}]},
+        "response": {"target": {"hours": 2, "clock": "business"}, "metBy": {"kind": "client_comment"}},
+        "resolution": {"target": {"hours": 8, "clock": "business"}},
+        "warnAt": [0.75],
+        "calendar": "support_hours"
+      },
+      "rank": 20
+    },
+    {
+      "key": "standard",
+      "name": "Standard: reply in 4 support hours, fix in 3 support days",
+      "objectType": "ticket",
+      "definition": {
+        "statusField": "status",
+        "match": {"boards": ["tickets"]},
+        "response": {"target": {"hours": 4, "clock": "business"}, "metBy": {"kind": "client_comment"}},
+        "resolution": {"target": {"hours": 30, "clock": "business"}},
+        "warnAt": [0.75],
+        "calendar": "support_hours"
+      },
+      "rank": 90
+    }
+  ],
+  "emailTemplates": [
+    {
+      "key": "resolved",
+      "name": "Resolved",
+      "subject": "Resolved: {{record.title}}",
+      "body": "Hello,\n\nWe've resolved {{record.display_id}} ({{record.title}}):\n\n{{record.resolution}}\n\nIf it isn't fixed, reply and we'll reopen it.\n\nThe service desk"
+    },
+    {
+      "key": "still_waiting",
+      "name": "Still waiting",
+      "subject": "We need a reply: {{record.title}}",
+      "body": "Hello,\n\nWe're waiting on you for {{record.display_id}} ({{record.title}}). Reply when you can, or we'll close it in a few days.\n\nThe service desk"
+    }
+  ],
+  "documentTemplates": [
+    {
+      "key": "post_incident",
+      "name": "Post-incident report",
+      "objectType": "problem",
+      "body": "<header><h1>Post-incident report {{record.display_id}}</h1><p class=\"sub\">{{record.title}}, {{workspace.name}}</p></header>\n<table class=\"facts\"><tr><th>Impact</th><td>{{record.fields.impact}}</td></tr><tr><th>Owner</th><td>{{record.fields.owner}}</td></tr><tr><th>Fixed on</th><td>{{record.fields.fixed_on}}</td></tr><tr><th>Tickets</th><td>{{record.fields.incident_count}}</td></tr></table>\n<h2>Root cause</h2><p>{{record.fields.root_cause}}</p><h2>Workaround</h2><p>{{record.fields.workaround}}</p><h2>Fix</h2><p>{{record.fields.fix}}</p>\n<h2>Tickets it caused</h2><table class=\"lines\"><tr><th>Ticket</th><th>Organisation</th><th>Opened</th></tr>{{#record.links.incidents}}<tr><td>{{display_id}} {{title}}</td><td>{{fields.organisation}}</td><td>{{fields.opened_on}}</td></tr>{{/record.links.incidents}}</table>\n<footer><p>Rendered {{rendered_on}}.</p></footer>",
+      "css": "body { font-family: sans-serif; font-size: 10pt; color: #1f1d24; } h1 { font-size: 18pt; margin: 0; } h2 { font-size: 11pt; margin: 16pt 0 4pt; } .sub { color: #5b5866; margin: 2pt 0 14pt; } table { border-collapse: collapse; width: 100%; } th, td { text-align: left; padding: 4pt 6pt; border-bottom: 0.5pt solid #d9d6df; vertical-align: top; } .facts th { width: 30%; color: #5b5866; font-weight: normal; } .lines th { color: #5b5866; font-weight: normal; } .num { text-align: right; } .total td { font-weight: bold; border-bottom: 0; } footer { margin-top: 24pt; color: #5b5866; font-size: 9pt; }"
+    }
+  ],
+  "automations": [
+    {
+      "key": "ticket_opened",
+      "name": "New → opened today",
+      "objectType": "ticket",
+      "boards": ["tickets"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "conditions": {"op": "is_empty", "left": {"field": "opened_on"}},
+        "actions": [{"kind": "set_field", "field": "opened_on", "value": "{{today}}"}]
+      }
+    },
+    {
+      "key": "ticket_assign",
+      "name": "New and unassigned → an agent",
+      "objectType": "ticket",
+      "boards": ["tickets"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "conditions": {"op": "is_empty", "left": {"field": "assignee"}},
+        "actions": [{"kind": "assign", "field": "assignee", "to": {"by": "role", "role": "agents"}}]
+      }
+    },
+    {
+      "key": "portal_ticket",
+      "name": "Raised in the portal → channel Portal, agents told",
+      "objectType": "ticket",
+      "boards": ["tickets"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "conditions": {"event": "actor_is", "kinds": ["client"]},
+        "actions": [
+          {"kind": "set_field", "field": "channel", "value": "Portal"},
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "role", "role": "agents"}],
+            "message": "New from the portal: {{record.title}}"
+          }
+        ]
+      }
+    },
+    {
+      "key": "vip_priority",
+      "name": "A VIP's new ticket → at least High",
+      "objectType": "ticket",
+      "boards": ["tickets"],
+      "definition": {
+        "trigger": {
+          "kind": "record.field_matches",
+          "where": {
+            "all": [
+              {"op": "eq", "left": {"field": "vip"}, "right": true},
+              {"op": "eq", "left": {"field": "status"}, "right": "new"},
+              {"not": {"op": "in", "left": {"field": "priority"}, "right": ["P1 Critical", "P2 High"]}}
+            ]
+          }
+        },
+        "actions": [{"kind": "set_field", "field": "priority", "value": "P2 High"}]
+      }
+    },
+    {
+      "key": "p1_raised",
+      "name": "P1 → desk leads told, in the app and by email",
+      "objectType": "ticket",
+      "boards": ["tickets"],
+      "definition": {
+        "trigger": {"kind": "record.field_matches", "where": {"op": "eq", "left": {"field": "priority"}, "right": "P1 Critical"}},
+        "conditions": {"op": "in", "left": {"field": "status"}, "right": ["new", "open", "waiting_requester", "waiting_third_party"]},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "role", "role": "desk_leads"}],
+            "message": "P1: {{record.title}} ({{record.organisation}})"
+          },
+          {
+            "kind": "notify",
+            "channel": "email",
+            "to": [{"by": "role", "role": "desk_leads"}],
+            "message": "P1 raised: {{record.title}} ({{record.organisation}})"
+          }
+        ]
+      }
+    },
+    {
+      "key": "clock_critical",
+      "name": "Now P1 → on the P1 clock",
+      "objectType": "ticket",
+      "boards": ["tickets"],
+      "definition": {
+        "trigger": {"kind": "record.updated", "fields": ["priority"]},
+        "conditions": {
+          "all": [
+            {"op": "eq", "left": {"field": "priority"}, "right": "P1 Critical"},
+            {
+              "op": "in",
+              "left": {"field": "status"},
+              "right": ["new", "open", "waiting_requester", "waiting_third_party"]
+            }
+          ]
+        },
+        "actions": [
+          {"kind": "stop_sla", "policy": "high"},
+          {"kind": "stop_sla", "policy": "standard"},
+          {"kind": "start_sla", "policy": "critical"}
+        ]
+      }
+    },
+    {
+      "key": "clock_high",
+      "name": "Now P2 → on the P2 clock",
+      "objectType": "ticket",
+      "boards": ["tickets"],
+      "definition": {
+        "trigger": {"kind": "record.updated", "fields": ["priority"]},
+        "conditions": {
+          "all": [
+            {"op": "eq", "left": {"field": "priority"}, "right": "P2 High"},
+            {
+              "op": "in",
+              "left": {"field": "status"},
+              "right": ["new", "open", "waiting_requester", "waiting_third_party"]
+            }
+          ]
+        },
+        "actions": [
+          {"kind": "stop_sla", "policy": "critical"},
+          {"kind": "stop_sla", "policy": "standard"},
+          {"kind": "start_sla", "policy": "high"}
+        ]
+      }
+    },
+    {
+      "key": "clock_standard",
+      "name": "Now P3 or P4 → on the standard clock",
+      "objectType": "ticket",
+      "boards": ["tickets"],
+      "definition": {
+        "trigger": {"kind": "record.updated", "fields": ["priority"]},
+        "conditions": {
+          "all": [
+            {"op": "in", "left": {"field": "priority"}, "right": ["P3 Normal", "P4 Low"]},
+            {
+              "op": "in",
+              "left": {"field": "status"},
+              "right": ["new", "open", "waiting_requester", "waiting_third_party"]
+            }
+          ]
+        },
+        "actions": [
+          {"kind": "stop_sla", "policy": "critical"},
+          {"kind": "stop_sla", "policy": "high"},
+          {"kind": "start_sla", "policy": "standard"}
+        ]
+      }
+    },
+    {
+      "key": "sla_warning",
+      "name": "SLA nearly due → assignee told",
+      "objectType": "ticket",
+      "boards": ["tickets"],
+      "definition": {
+        "trigger": {"kind": "sla.warning"},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "assignee"}],
+            "message": "SLA nearly due: {{record.title}}"
+          }
+        ]
+      }
+    },
+    {
+      "key": "sla_breach",
+      "name": "SLA breached → escalated, desk leads told",
+      "objectType": "ticket",
+      "boards": ["tickets"],
+      "definition": {
+        "trigger": {"kind": "sla.breached"},
+        "actions": [
+          {"kind": "set_field", "field": "escalated", "value": true},
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "role", "role": "desk_leads"}],
+            "message": "SLA breached: {{record.title}}"
+          }
+        ]
+      }
+    },
+    {
+      "key": "waiting_nudge",
+      "name": "Waiting on the requester 3 days → assignee told",
+      "objectType": "ticket",
+      "boards": ["tickets"],
+      "definition": {
+        "trigger": {"kind": "record.idle", "for": {"amount": 3, "unit": "business_days"}},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "waiting_requester"},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "assignee"}],
+            "message": "No reply in 3 days: {{record.title}}"
+          }
+        ]
+      }
+    },
+    {
+      "key": "waiting_email",
+      "name": "Waiting on the requester 3 days → reminder email",
+      "objectType": "ticket",
+      "boards": ["tickets"],
+      "definition": {
+        "trigger": {"kind": "record.idle", "for": {"amount": 3, "unit": "business_days"}},
+        "conditions": {
+          "all": [
+            {"op": "eq", "left": {"field": "status"}, "right": "waiting_requester"},
+            {"op": "is_not_empty", "left": {"field": "contact_email"}}
+          ]
+        },
+        "actions": [{"kind": "send_email", "template": "still_waiting", "to": "contact_email"}]
+      }
+    },
+    {
+      "key": "waiting_close",
+      "name": "Waiting on the requester 7 days → resolved",
+      "objectType": "ticket",
+      "boards": ["tickets"],
+      "definition": {
+        "trigger": {"kind": "record.idle", "for": {"amount": 7, "unit": "business_days"}},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "waiting_requester"},
+        "actions": [
+          {
+            "kind": "set_field",
+            "field": "resolution",
+            "value": "Resolved after 7 working days without a reply. Reply to reopen it."
+          },
+          {"kind": "move_stage", "stage": "resolved"}
+        ]
+      }
+    },
+    {
+      "key": "ticket_resolved",
+      "name": "Resolved → dated",
+      "objectType": "ticket",
+      "boards": ["tickets"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "resolved"},
+        "actions": [{"kind": "set_field", "field": "resolved_on", "value": "{{today}}"}]
+      }
+    },
+    {
+      "key": "resolved_email",
+      "name": "Resolved → the requester emailed",
+      "objectType": "ticket",
+      "boards": ["tickets"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "resolved"},
+        "conditions": {"op": "is_not_empty", "left": {"field": "contact_email"}},
+        "actions": [{"kind": "send_email", "template": "resolved", "to": "contact_email"}]
+      }
+    },
+    {
+      "key": "auto_close",
+      "name": "Resolved 5 days → closed",
+      "objectType": "ticket",
+      "boards": ["tickets"],
+      "definition": {
+        "trigger": {"kind": "record.idle", "for": {"amount": 5, "unit": "days"}},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "resolved"},
+        "actions": [{"kind": "move_stage", "stage": "closed"}]
+      }
+    },
+    {
+      "key": "low_csat",
+      "name": "Rated 1 or 2 → desk leads told",
+      "objectType": "ticket",
+      "boards": ["tickets"],
+      "definition": {
+        "trigger": {
+          "kind": "record.field_matches",
+          "where": {
+            "all": [
+              {"op": "gt", "left": {"field": "satisfaction"}, "right": 0},
+              {"op": "lte", "left": {"field": "satisfaction"}, "right": 2}
+            ]
+          }
+        },
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "role", "role": "desk_leads"}],
+            "message": "Low satisfaction ({{record.satisfaction}}): {{record.title}}"
+          }
+        ]
+      }
+    },
+    {
+      "key": "access_request",
+      "name": "Access ticket opened → a desk lead approves",
+      "objectType": "ticket",
+      "boards": ["tickets"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "open"},
+        "conditions": {"op": "eq", "left": {"field": "category"}, "right": "Access"},
+        "actions": [{"kind": "request_approval", "policy": "access_approval"}]
+      }
+    },
+    {
+      "key": "access_approved",
+      "name": "Access approved → assignee told to grant it",
+      "objectType": "ticket",
+      "boards": ["tickets"],
+      "definition": {
+        "trigger": {"kind": "approval.resolved", "outcome": "approved"},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "assignee"}],
+            "message": "Access approved: grant it for {{record.title}}"
+          }
+        ]
+      }
+    },
+    {
+      "key": "access_refused",
+      "name": "Access refused → resolved, the requester told why",
+      "objectType": "ticket",
+      "boards": ["tickets"],
+      "definition": {
+        "trigger": {"kind": "approval.resolved", "outcome": "rejected"},
+        "actions": [
+          {
+            "kind": "set_field",
+            "field": "resolution",
+            "value": "This access wasn't approved. Ask your manager to raise it with the desk if you still need it."
+          },
+          {"kind": "move_stage", "stage": "resolved"}
+        ]
+      }
+    },
+    {
+      "key": "problem_linked",
+      "name": "Linked to a problem → assignee gets its workaround",
+      "objectType": "ticket",
+      "boards": ["tickets"],
+      "definition": {
+        "trigger": {"kind": "record.field_matches", "where": {"op": "is_not_empty", "left": {"field": "problem_name"}}},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "assignee"}],
+            "message": "{{record.title}} is part of {{record.problem_name}}. Workaround: {{record.workaround}}"
+          }
+        ]
+      }
+    },
+    {
+      "key": "problem_known",
+      "name": "Root cause found → known error, owner told",
+      "objectType": "problem",
+      "boards": ["problems"],
+      "definition": {
+        "trigger": {"kind": "record.updated", "fields": ["workaround"]},
+        "conditions": {
+          "all": [
+            {"op": "eq", "left": {"field": "status"}, "right": "investigating"},
+            {"op": "is_not_empty", "left": {"field": "workaround"}}
+          ]
+        },
+        "actions": [
+          {"kind": "move_stage", "stage": "known_error"},
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "owner"}],
+            "message": "{{record.title}} is a known error: its tickets get the workaround"
+          }
+        ]
+      }
+    },
+    {
+      "key": "problem_fixed",
+      "name": "Problem fixed → its open tickets resolved, a post-incident report made",
+      "objectType": "problem",
+      "boards": ["problems"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "fixed"},
+        "actions": [
+          {"kind": "set_field", "field": "fixed_on", "value": "{{today}}"},
+          {
+            "kind": "for_each",
+            "over": {"link": "incidents", "board": "tickets"},
+            "do": [
+              {
+                "kind": "set_field",
+                "field": "resolution",
+                "value": "Fixed at the root ({{record.display_id}} {{record.title}}): {{record.fix}}",
+                "target": "linked"
+              },
+              {"kind": "move_stage", "stage": "resolved"}
+            ]
+          },
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "owner"}],
+            "message": "{{record.title}} is fixed: its open tickets are resolved and the post-incident report is on its card"
+          },
+          {"kind": "render_document", "template": "post_incident"}
+        ]
+      }
+    },
+    {
+      "key": "article_submit",
+      "name": "Article in review → a desk lead approves",
+      "objectType": "article",
+      "boards": ["articles"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "in_review"},
+        "actions": [{"kind": "request_approval", "policy": "article_review"}]
+      }
+    },
+    {
+      "key": "article_approved",
+      "name": "Approved → published, review due in six months",
+      "objectType": "article",
+      "boards": ["articles"],
+      "definition": {
+        "trigger": {"kind": "approval.resolved", "outcome": "approved"},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "in_review"},
+        "actions": [
+          {"kind": "move_stage", "stage": "published"},
+          {"kind": "set_field", "field": "published_on", "value": "{{today}}"},
+          {"kind": "set_field", "field": "review_due", "value": "{{today + 180d}}"}
+        ]
+      }
+    },
+    {
+      "key": "article_refused",
+      "name": "Not approved → back to draft, owner told",
+      "objectType": "article",
+      "boards": ["articles"],
+      "definition": {
+        "trigger": {"kind": "approval.resolved", "outcome": "rejected"},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "in_review"},
+        "actions": [
+          {"kind": "move_stage", "stage": "draft"},
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "owner"}],
+            "message": "{{record.title}} needs another pass before it's published"
+          }
+        ]
+      }
+    },
+    {
+      "key": "article_review_due",
+      "name": "Review date → owner told",
+      "objectType": "article",
+      "boards": ["articles"],
+      "definition": {
+        "trigger": {"kind": "date.reached", "field": "review_due"},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "published"},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "owner"}],
+            "message": "Time to review: {{record.title}}"
+          }
+        ]
+      }
+    },
+    {
+      "key": "ticket_account_on_create",
+      "name": "New → client account from its link",
+      "objectType": "ticket",
+      "boards": ["tickets"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "requester", "board": "contacts"},
+            "do": [{"kind": "set_field", "field": "client_account", "value": "{{item.client_account}}", "target": "trigger"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "ticket_account_on_link",
+      "name": "Linked → client account from its link",
+      "objectType": "ticket",
+      "boards": ["tickets"],
+      "definition": {
+        "trigger": {"kind": "record.updated", "fields": ["requester"]},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "requester", "board": "contacts"},
+            "do": [{"kind": "set_field", "field": "client_account", "value": "{{item.client_account}}", "target": "trigger"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "contact_account_on_create",
+      "name": "New → client account from its link",
+      "objectType": "contact",
+      "boards": ["contacts"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "organisation", "board": "organisations"},
+            "do": [{"kind": "set_field", "field": "client_account", "value": "{{item.client_account}}", "target": "trigger"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "contact_account_on_link",
+      "name": "Linked → client account from its link",
+      "objectType": "contact",
+      "boards": ["contacts"],
+      "definition": {
+        "trigger": {"kind": "record.updated", "fields": ["organisation"]},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "organisation", "board": "organisations"},
+            "do": [{"kind": "set_field", "field": "client_account", "value": "{{item.client_account}}", "target": "trigger"}]
+          }
+        ]
+      }
+    }
+  ],
+  "portal": [
+    {
+      "board": "tickets",
+      "enabled": true,
+      "exposure": {"op": "neq", "left": {"field": "status"}, "right": "cancelled"},
+      "fields": [
+        "status",
+        "priority",
+        "category",
+        "description",
+        "attachments",
+        "opened_on",
+        "resolution",
+        "kb_article",
+        "satisfaction",
+        "csat_comment"
+      ],
+      "actions": ["request", "comment", "upload", "follow"],
+      "requestForm": "raise"
+    },
+    {
+      "board": "articles",
+      "enabled": true,
+      "reference": true,
+      "exposure": {
+        "all": [
+          {"op": "eq", "left": {"field": "status"}, "right": "published"},
+          {"op": "eq", "left": {"field": "audience"}, "right": "Requesters"}
+        ]
+      },
+      "fields": ["category", "summary", "body"],
+      "actions": []
+    }
+  ],
+  "dashboards": [
+    {
+      "key": "desk",
+      "name": "Service desk",
+      "widgets": [
+        {
+          "kind": "number",
+          "title": "Open tickets",
+          "definition": {
+            "source": {"boards": ["tickets"], "filter": {"op": "eq", "left": {"field": "is_open"}, "right": 1}},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "P1 open",
+          "definition": {
+            "source": {
+              "boards": ["tickets"],
+              "filter": {
+                "all": [
+                  {"op": "eq", "left": {"field": "priority"}, "right": "P1 Critical"},
+                  {"op": "eq", "left": {"field": "is_open"}, "right": 1}
+                ]
+              }
+            },
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "Escalated",
+          "definition": {
+            "source": {
+              "boards": ["tickets"],
+              "filter": {
+                "all": [
+                  {"op": "eq", "left": {"field": "escalated"}, "right": true},
+                  {"op": "eq", "left": {"field": "is_open"}, "right": 1}
+                ]
+              }
+            },
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "Waiting on requesters",
+          "definition": {
+            "source": {"boards": ["tickets"], "filter": {"op": "eq", "left": {"field": "status"}, "right": "waiting_requester"}},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "Satisfaction (out of 5)",
+          "definition": {
+            "source": {"boards": ["tickets"], "filter": {"op": "gt", "left": {"field": "satisfaction"}, "right": 0}},
+            "metric": {"agg": "avg", "field": "satisfaction"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "Days to resolve (average)",
+          "definition": {
+            "source": {
+              "boards": ["tickets"],
+              "filter": {"op": "in", "left": {"field": "status"}, "right": ["resolved", "closed"]}
+            },
+            "metric": {"agg": "avg", "field": "days_to_resolve"}
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Open by priority",
+          "definition": {
+            "source": {"boards": ["tickets"], "filter": {"op": "eq", "left": {"field": "is_open"}, "right": 1}},
+            "chart": "bar",
+            "groupBy": {"field": "priority"},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Opened by week",
+          "definition": {
+            "source": {"boards": ["tickets"], "filter": null},
+            "chart": "line",
+            "groupBy": {"field": "opened_on"},
+            "metric": {"agg": "count"},
+            "bucket": "week"
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Resolved by week",
+          "definition": {
+            "source": {
+              "boards": ["tickets"],
+              "filter": {"op": "in", "left": {"field": "status"}, "right": ["resolved", "closed"]}
+            },
+            "chart": "bar",
+            "groupBy": {"field": "resolved_on"},
+            "metric": {"agg": "count"},
+            "bucket": "week"
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "By category",
+          "definition": {
+            "source": {"boards": ["tickets"], "filter": null},
+            "chart": "pie",
+            "groupBy": {"field": "category"},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Open by group",
+          "definition": {
+            "source": {"boards": ["tickets"], "filter": {"op": "eq", "left": {"field": "is_open"}, "right": 1}},
+            "chart": "bar",
+            "groupBy": {"field": "group"},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "table",
+          "title": "Escalated now",
+          "definition": {
+            "source": {
+              "boards": ["tickets"],
+              "filter": {
+                "all": [
+                  {"op": "eq", "left": {"field": "escalated"}, "right": true},
+                  {"op": "eq", "left": {"field": "is_open"}, "right": 1}
+                ]
+              }
+            },
+            "columns": ["priority", "assignee", "organisation", "opened_on"],
+            "sort": {"attr": "updated_at", "dir": "desc"},
+            "limit": 8
+          }
+        }
+      ]
+    },
+    {
+      "key": "my_queue",
+      "name": "My queue",
+      "widgets": [
+        {
+          "kind": "number",
+          "title": "My open tickets",
+          "definition": {
+            "source": {
+              "boards": ["tickets"],
+              "filter": {
+                "all": [
+                  {"op": "eq", "left": {"field": "assignee"}, "right": {"binding": "me"}},
+                  {"op": "eq", "left": {"field": "is_open"}, "right": 1}
+                ]
+              }
+            },
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "Mine waiting on requesters",
+          "definition": {
+            "source": {
+              "boards": ["tickets"],
+              "filter": {
+                "all": [
+                  {"op": "eq", "left": {"field": "assignee"}, "right": {"binding": "me"}},
+                  {"op": "eq", "left": {"field": "status"}, "right": "waiting_requester"}
+                ]
+              }
+            },
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "Mine resolved",
+          "definition": {
+            "source": {
+              "boards": ["tickets"],
+              "filter": {
+                "all": [
+                  {"op": "eq", "left": {"field": "assignee"}, "right": {"binding": "me"}},
+                  {"op": "in", "left": {"field": "status"}, "right": ["resolved", "closed"]}
+                ]
+              }
+            },
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "progress",
+          "title": "My tickets by status",
+          "definition": {
+            "source": {"boards": ["tickets"], "filter": {"op": "eq", "left": {"field": "assignee"}, "right": {"binding": "me"}}},
+            "statusField": "status"
+          }
+        },
+        {
+          "kind": "table",
+          "title": "My open tickets",
+          "definition": {
+            "source": {
+              "boards": ["tickets"],
+              "filter": {
+                "all": [
+                  {"op": "eq", "left": {"field": "assignee"}, "right": {"binding": "me"}},
+                  {"op": "eq", "left": {"field": "is_open"}, "right": 1}
+                ]
+              }
+            },
+            "columns": ["priority", "status", "requester_name", "opened_on"],
+            "sort": {"attr": "updated_at", "dir": "desc"},
+            "limit": 12
+          }
+        }
+      ]
+    },
+    {
+      "key": "knowledge",
+      "name": "Knowledge and problems",
+      "widgets": [
+        {
+          "kind": "number",
+          "title": "Published articles",
+          "definition": {
+            "source": {"boards": ["articles"], "filter": {"op": "eq", "left": {"field": "status"}, "right": "published"}},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "Articles in review",
+          "definition": {
+            "source": {"boards": ["articles"], "filter": {"op": "eq", "left": {"field": "status"}, "right": "in_review"}},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "Tickets solved by an article",
+          "definition": {
+            "source": {"boards": ["tickets"], "filter": {"op": "is_not_empty", "left": {"field": "kb_article"}}},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "Open problems",
+          "definition": {
+            "source": {
+              "boards": ["problems"],
+              "filter": {"op": "in", "left": {"field": "status"}, "right": ["investigating", "known_error"]}
+            },
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Articles by category",
+          "definition": {
+            "source": {"boards": ["articles"], "filter": {"op": "eq", "left": {"field": "status"}, "right": "published"}},
+            "chart": "bar",
+            "groupBy": {"field": "category"},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "progress",
+          "title": "Problems",
+          "definition": {"source": {"boards": ["problems"], "filter": null}, "statusField": "status"}
+        },
+        {
+          "kind": "table",
+          "title": "Known errors",
+          "definition": {
+            "source": {"boards": ["problems"], "filter": {"op": "eq", "left": {"field": "status"}, "right": "known_error"}},
+            "columns": ["impact", "owner", "open_incidents"],
+            "sort": {"attr": "updated_at", "dir": "desc"},
+            "limit": 8
+          }
+        }
+      ]
+    }
+  ]
+}

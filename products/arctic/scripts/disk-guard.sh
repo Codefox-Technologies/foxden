@@ -3,7 +3,7 @@
 #
 # The installer puts this in the deploy user's crontab (17 4 * * *) on every
 # Arctic install: the shared fleet box, Acme's ring 1 and every single-tenant
-# client box. The updater sidecar deliberately never prunes; this is the box-side
+# client box. The box updater deliberately never prunes; this is the box-side
 # pruner. A full root disk silently breaks bot recording (ffmpeg can't write
 # the MP4), so we act early.
 #
@@ -67,8 +67,8 @@ done
 
 # Mode 3: keep the newest $1 tags of each repository this compose project's
 # containers run, and every image a container (running or stopped) references.
-# The project is STACK_NAME, not the working directory: a container the updater
-# sidecar made before it ran compose at the host path carries /stack instead.
+# The project is STACK_NAME, not the working directory: a container an older per-stack updater
+# made before it ran compose at the host path carries /stack instead.
 scoped_retention() {
   local keep=$1 project inuse repo n ref id
   project=$(sed -n 's/^STACK_NAME=//p' "$INSTALL_DIR/.env" 2>/dev/null | tail -1 | tr -d '"'"'")

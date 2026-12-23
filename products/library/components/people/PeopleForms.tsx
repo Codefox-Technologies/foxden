@@ -21,8 +21,6 @@ import {
   type LinkState,
 } from "@/app/(app)/actions";
 
-/** Settings forms: your own account, and (for an admin) the organisation's people. Words from `@codefox/shared/access`. */
-
 export function NameForm({ name }: { name: string }) {
   return (
     <ActionForm action={renameSelfAction} className="lib-inline-form" onError={(s) => toastError("Your name was not saved", new Error(s.error))}>
@@ -80,11 +78,9 @@ export function RoleForm({ userId, name, role }: { userId: string; name: string;
 }
 
 /**
- * A person's rarer actions behind one row menu (den canon v9, 7.5): a set-your-password link while they are active,
- * then, after a rule, switching them off (asked first) or back on. A link made shows under the row, to copy. Never
- * drawn while Foxden Admin manages people (PEOPLE_MANAGED_BY=admin): all of it is Admin's then, and each action refuses.
- * On your own row (`self`) the confirm speaks to you, there is no link for yourself (your password is on Account), and
- * once you are switched off the browser goes to sign-in, which says why.
+ * Never drawn while Foxden Admin manages people (PEOPLE_MANAGED_BY=admin): each action refuses then. On
+ * your own row (`self`) there is no link for yourself, and once you are switched off the browser goes to
+ * sign-in, which says why.
  */
 export function PersonActions({ userId, name, active, agent = false, self = false }: { userId: string; name: string; active: boolean; agent?: boolean; self?: boolean }) {
   const [link, setLink] = useState<LinkState>({});
@@ -143,11 +139,7 @@ function LinkResult({ state }: { state: LinkState }) {
   );
 }
 
-/**
- * Adding a person, in its dialog (`AddPeople`). Once they are added the form gives way to what to do next: their
- * set-your-password link to copy, then Done, or another person.
- */
-export function AddPersonForm({ onDone }: { onDone: () => void }) {
+function AddPersonForm({ onDone }: { onDone: () => void }) {
   const [made, setMade] = useState<LinkState>({});
   if (made.link) {
     return (
@@ -188,8 +180,7 @@ export function AddPersonForm({ onDone }: { onDone: () => void }) {
   );
 }
 
-/** An agent identity of the organisation's own (lib/people/agents.ts): its name. */
-export function AddAgentForm() {
+function AddAgentForm() {
   return (
     <ActionForm<AgentState>
       action={addAgentAction}
@@ -207,11 +198,7 @@ export function AddAgentForm() {
   );
 }
 
-/**
- * Adding to the roster, asked for only when wanted (Settings, Organisation): two buttons in the list's band, each
- * opening its form in a dialog. A person's dialog stays open on the set-your-password link it made, to copy; the list
- * behind it has them already.
- */
+/** The dialog stays open on the set-your-password link it made, to copy. */
 export function AddPeople() {
   const [open, setOpen] = useState<"person" | "agent" | null>(null);
   return (
@@ -228,10 +215,9 @@ export function AddPeople() {
       <Dialog open={open === "agent"} onOpenChange={(next) => setOpen(next ? "agent" : null)}>
         <DialogContent closeLabel="Close">
           <DialogTitle>Add an agent</DialogTitle>
-          {/* What an agent does here on its own, and how it does more (owner's call: the button stays). */}
           <DialogDescription>
-            An agent is an AI with a name of its own. What it writes is signed with that name and marked as AI. Here it is chosen on{" "}
-            <a className="fx-link" href="/settings/brain">Brain</a>, as who the brain&apos;s work acts as and for the daily report. To work in pages itself, it
+            An agent is an AI with a name of its own. What it writes is signed with that name and marked as AI. Choose it on{" "}
+            <a className="fx-link" href="/settings/ai">AI</a> as who Vulpes&apos; own work is written as. To work in pages itself, it
             connects through Foxden Admin.
           </DialogDescription>
           <AddAgentForm />

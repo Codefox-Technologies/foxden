@@ -3,20 +3,20 @@
  * 2. `FOXDEN_PRODUCT`; 3. exactly one catalog product with an
  * `<installDir>/.env` (the box's recorded install dir, the manifest dir, or a
  * `legacyInstallDirs` entry: in that order);
- * 4. several → ask on a terminal (the launcher passes no flags, so refusing
- * there is a dead end), else refuse with the list; 5. none → "recall", not an
+ * 4. several → ask on a terminal, else refuse with the list; 5. none → "recall", not an
  * error (doctor and init must work on a bare box). Returns a result, never
  * throws: the caller renders it in its own output mode and exits 2.
  */
-import { canonicalProductId, catalog, displayWord, productWords, productWordsHint } from "../catalog.ts";
+import { noSuchApp } from "../app-words.ts";
+import { canonicalProductId, displayWord, fullName, plainName } from "../catalog.ts";
 import type { Env } from "../term/capabilities.ts";
 import { loadManifest, MANIFEST_IDS, NOT_INSTALLABLE } from "../manifest/load.ts";
-import { didYouMean } from "../term/usage.ts";
 import { cancelled, clackAsk, type Ask } from "../term/ask.ts";
 import type { AppId } from "@codefox/shared/contracts/events.ts";
 import { deepFreeze } from "../manifest/freeze.ts";
 import type { Manifest } from "../manifest/schema.ts";
 import type { FsPort } from "../ports/fs.ts";
+import { QUICK_TIMEOUT_MS, type CommandRunner } from "../ports/runner.ts";
 import { readInstallRecord, type InstallRecord } from "../install-record.ts";
 
 /** The auto-detect fallback when no product is named and none is installed. */
@@ -48,30 +48,67 @@ export function productFlag(args: readonly string[]): string | undefined {
   return found;
 }
 
+/** Running compose projects on a box: project name to the directory its compose
+ * file lives in (`com.docker.compose.project.working_dir`). */
+export type RunningProjects = ReadonlyMap<string, string>;
+
+/** The running stacks' own account of where they live, for an install put at a
+ * directory no manifest lists (say `/srv/meet`). Read off the containers' compose
+ * labels, so it needs Docker and nothing else. Never throws: no Docker, a stopped
+ * daemon or a dropped link is an empty answer, and the `.env` probes still stand. */
+export async function runningComposeProjects(runner: CommandRunner): Promise<RunningProjects> {
+  const out = new Map<string, string>();
+  try {
+    const res = await runner.run(
+      ["docker", "ps", "--format", '{{.Label "com.docker.compose.project"}}\t{{.Label "com.docker.compose.project.working_dir"}}'],
+      { timeoutMs: QUICK_TIMEOUT_MS },
+    );
+    if (res.code !== 0) return out;
+    for (const line of res.stdout.split("\n")) {
+      const [project, dir] = line.split("\t").map((t) => t.trim());
+      // Absolute only, as the install record: a relative dir names nothing.
+      if (project && dir?.startsWith("/") && !out.has(project)) out.set(project, dir.replace(/\/+$/, "") || "/");
+    }
+  } catch {
+    // Unreachable box or no docker: nothing running that we can name.
+  }
+  return out;
+}
+
 /** Where one product is installed: the first of the box's recorded dir (what
- * `foxden init --install-dir` landed on: install-record.ts), `installDir` and
- * `legacyInstallDirs` holding a `.env`, or null. Probed together: over SSH
- * each `exists` is a round-trip, and the launcher asks about them all. The
- * record is only a hint: a row whose `.env` is gone falls through, so an
- * uninstall never leaves a phantom. An explicit `--install-dir` never reaches
- * here: each command applies it first. */
-export async function locateInstall(id: string, fs: FsPort, record?: InstallRecord): Promise<string | null> {
+ * `foxden install --install-dir` landed on: install-record.ts), the working dir of
+ * its running compose project (`running`, when the caller read it), `installDir`
+ * and `legacyInstallDirs` holding a `.env`, or null. Probed together: over SSH
+ * each `exists` is a round-trip, and the first screen asks about them all. The
+ * record and the running project are only hints: a row whose `.env` is gone
+ * falls through, so an uninstall never leaves a phantom. An explicit
+ * `--install-dir` never reaches here: each command applies it first. */
+export async function locateInstall(
+  id: string,
+  fs: FsPort,
+  record?: InstallRecord,
+  running?: RunningProjects,
+): Promise<string | null> {
   const manifest = loadManifest(id);
   const recorded = (record ?? (await readInstallRecord(fs)))[id];
-  const dirs = [...(recorded === undefined ? [] : [recorded]), manifest.installDir, ...manifest.legacyInstallDirs].filter(
-    (dir, i, all) => all.indexOf(dir) === i,
-  );
+  const live = running?.get(manifest.stack.name);
+  const dirs = [
+    ...(recorded === undefined ? [] : [recorded]),
+    ...(live === undefined ? [] : [live]),
+    manifest.installDir,
+    ...manifest.legacyInstallDirs,
+  ].filter((dir, i, all) => all.indexOf(dir) === i);
   const present = await Promise.all(dirs.map((dir) => fs.exists(`${dir}/.env`)));
   const hit = present.indexOf(true);
   return hit === -1 ? null : dirs[hit]!;
 }
 
 /** Every catalog product installed on `fs`, in manifest order. */
-export async function installedProducts(fs: FsPort, record?: InstallRecord): Promise<string[]> {
+export async function installedProducts(fs: FsPort, record?: InstallRecord, running?: RunningProjects): Promise<string[]> {
   // Read once for the whole sweep, not once per product: over SSH that is six
   // round-trips for one file.
   const known = record ?? (await readInstallRecord(fs));
-  const located = await Promise.all(MANIFEST_IDS.map((id) => locateInstall(id, fs, known)));
+  const located = await Promise.all(MANIFEST_IDS.map((id) => locateInstall(id, fs, known, running)));
   return MANIFEST_IDS.filter((_, i) => located[i] !== null);
 }
 
@@ -108,54 +145,40 @@ export function manifestAt(manifest: Manifest, installDir: string): Manifest {
   });
 }
 
-/** The compiled manifest re-rooted at the directory the stack was actually
- * found in: the recorded dir, or the legacy directory a hand-deployed Arctic
- * lives in: so no command has to learn either. */
-export async function manifestOnBox(id: string, fs: FsPort, record?: InstallRecord): Promise<Manifest> {
+/** Where each of `ids` is, for a command that operates it: the known directories first, then, only for those none
+ * holds and with the box's `runner` to ask, the running compose project's own directory (an install put by hand at,
+ * say, `/srv/meet`). A box laid out where foxden expects is never asked. */
+export async function locateAll(
+  ids: readonly string[],
+  fs: FsPort,
+  record: InstallRecord,
+  runner?: CommandRunner,
+): Promise<Array<string | null>> {
+  const found = await Promise.all(ids.map((id) => locateInstall(id, fs, record)));
+  if (runner === undefined || !found.includes(null)) return found;
+  const running = await runningComposeProjects(runner);
+  if (running.size === 0) return found;
+  return Promise.all(ids.map(async (id, i) => found[i] ?? locateInstall(id, fs, record, running)));
+}
+
+/** `id`'s manifest rooted at where `locateAll` found it, else as compiled. */
+function foundAt(id: string, dir: string | null | undefined): Manifest {
   const manifest = loadManifest(id);
-  const dir = await locateInstall(id, fs, record);
-  return dir === null ? manifest : manifestAt(manifest, dir);
+  return dir ? manifestAt(manifest, dir) : manifest;
 }
 
-/** The one explanation for an unresolvable product word, shared by the three
- * resolvers. Every suite product has a compiled manifest (resolve-product.test.ts
- * pins it), so a word that did not resolve names nothing in the suite. Call
- * only for a word that did NOT resolve. */
-export function explainUnknownProduct(word: string, commandPrefix: string): string {
-  const near = didYouMean(word.trim().toLowerCase(), productWords());
-  return `${commandPrefix}: unknown product "${word}".` + (near ? ` Did you mean \`${near}\`?` : "");
-}
-
-/** The one refusal for an unoperable product word: the shared explanation plus
- * what this build can do. Both resolvers print exactly this, so it cannot drift. */
+/** The one refusal for a word that names no app here. */
 export function unknownProductRefusal(word: string): string {
-  return `${explainUnknownProduct(word, "foxden")}\n  → this build can operate: ${productWordsHint()}.`;
+  return `foxden: ${noSuchApp(word)}`;
 }
 
-/** The "not installed here" refusal, in one wording for every command that
- * needs an install to operate (`status`, `logs`, `restart`, `config`): the
- * product, the file that is missing, and a `→` affordance (audit 12 §H1,
- * rewrite #1). Four hand-written copies said it four ways: "at <dir>",
- * "(no .env)", one with no arrow at all. `alsoList` adds `foxden list` for
- * `status`, where a stranger lands first; the two arrow lines pad their second
- * column from the command length, as the copy standard requires. */
-export function notInstalledRefusal(
-  command: string,
-  manifest: Manifest,
-  installDir: string,
-  alsoList = false,
-): string {
-  const init = `foxden init --products ${displayWord(manifest.id)}`;
-  const first = `foxden ${command}: ${manifest.name} is not installed on this box; there is no ${installDir}/.env.`;
-  // operateOnly: init refuses it, so never offer it as the way out.
-  if (NOT_INSTALLABLE.includes(manifest.id)) return alsoList ? `${first}\n  → foxden list   see the other products` : first;
-  if (!alsoList) return `${first}\n  → ${init}   install it`;
-  const width = Math.max(init.length, "foxden list".length);
-  return (
-    `${first}\n` +
-    `  → ${init.padEnd(width)}   install it\n` +
-    `  → ${"foxden list".padEnd(width)}   see the other products`
-  );
+/** The "not installed here" refusal, in one wording for every command that works on an install. */
+export function notInstalledRefusal(command: string, manifest: Manifest, installDir: string, nothing = false): string {
+  // No app was named and none is here: the one it would have fallen back to is not what is missing.
+  if (nothing) return `foxden ${command}: nothing is installed on this server yet.\n  → foxden install`;
+  const first = `foxden ${command}: ${plainName(manifest.id)} is not installed on this server (there is no ${installDir}/.env).`;
+  // operateOnly: install refuses it, so never offer it as the way out.
+  return NOT_INSTALLABLE.includes(manifest.id) ? first : `${first}\n  → foxden install ${displayWord(manifest.id)}`;
 }
 
 /** The manifest id a product word names: id, brand alias or display name, the
@@ -174,6 +197,8 @@ export async function resolveProduct(
   /** The prompt seam, passed ONLY with a terminal to ask on; absent means never
    * prompt, so a script, `--json` or CI gets the flag refusal below. */
   ask?: Ask,
+  /** The box's runner: finds an install put by hand in a directory no manifest lists (`runningComposeProjects`). */
+  runner?: CommandRunner,
 ): Promise<ResolveProductResult> {
   // One read of the box's install record for the whole resolution.
   const record = await readInstallRecord(fs);
@@ -183,31 +208,33 @@ export async function resolveProduct(
     const id = operableProductId(explicit);
     // The same string productOrRefuse prints: one refusal, either check.
     if (id === null) return { ok: false, error: unknownProductRefusal(explicit) };
-    return { ok: true, manifest: await manifestOnBox(id, fs, record), defaulted: false };
+    return { ok: true, manifest: foundAt(id, (await locateAll([id], fs, record, runner))[0]), defaulted: false };
   }
 
-  const installed = await installedProducts(fs, record);
+  const dirs = await locateAll(MANIFEST_IDS, fs, record, runner);
+  const installed = MANIFEST_IDS.filter((_, i) => dirs[i] !== null);
+  const onBox = (id: string): Manifest => foundAt(id, dirs[MANIFEST_IDS.indexOf(id)]);
 
   if (installed.length > 1) {
     if (ask) {
       const picked = await ask.select({
-        message: "Which product?",
-        options: installed.map((id) => ({ value: id, label: productLabel(id), hint: displayWord(id) })),
+        message: "Which app?",
+        options: installed.map((id) => ({ value: id, label: fullName(id) })),
       });
       if (cancelled(picked)) return { ok: false, error: "cancelled", cancelled: true };
-      return { ok: true, manifest: await manifestOnBox(picked, fs, record), defaulted: false };
+      return { ok: true, manifest: onBox(picked), defaulted: false };
     }
     return {
       ok: false,
       error:
-        `foxden: several products are installed on this box (${installed.map(word).join(", ")}); ` +
-        "pass --product <id> (or set FOXDEN_PRODUCT) to say which one.",
+        `foxden: which app? This server has ${installed.map(displayWord).join(", ")}.\n` +
+        `  → name it after the command (${displayWord(installed[0]!)}), or set FOXDEN_PRODUCT`,
     };
   }
 
   const only = installed[0];
   return only !== undefined
-    ? { ok: true, manifest: await manifestOnBox(only, fs, record), defaulted: false }
+    ? { ok: true, manifest: onBox(only), defaulted: false }
     : { ok: true, manifest: loadManifest(DEFAULT_PRODUCT_ID), defaulted: true };
 }
 
@@ -222,29 +249,17 @@ export async function resolveProducts(
   args: readonly string[],
   fs: FsPort,
   env: Env,
+  runner?: CommandRunner,
 ): Promise<{ ok: true; manifests: Manifest[]; defaulted: boolean } | { ok: false; error: string }> {
   const record = await readInstallRecord(fs);
   const explicit = productFlag(args) ?? (env.FOXDEN_PRODUCT || undefined);
   if (explicit !== undefined) {
     const id = canonicalProductId(explicit);
     if (id === null || !MANIFEST_IDS.includes(id)) return { ok: false, error: unknownProductRefusal(explicit) };
-    return { ok: true, manifests: [await manifestOnBox(id, fs, record)], defaulted: false };
+    return { ok: true, manifests: [foundAt(id, (await locateAll([id], fs, record, runner))[0])], defaulted: false };
   }
-  const installed = await installedProducts(fs, record);
+  const dirs = await locateAll(MANIFEST_IDS, fs, record, runner);
+  const installed = MANIFEST_IDS.flatMap((id, i) => (dirs[i] ? [foundAt(id, dirs[i])] : []));
   if (installed.length === 0) return { ok: true, manifests: [loadManifest(DEFAULT_PRODUCT_ID)], defaulted: true };
-  return { ok: true, manifests: await Promise.all(installed.map((id) => manifestOnBox(id, fs, record))), defaulted: false };
-}
-
-/** One product as typed, with the manifest id where they differ: an error
- * saying only "management" names something the operator has never seen. */
-function word(id: string): string {
-  const shown = displayWord(id);
-  return shown === id ? id : `${shown} (${id})`;
-}
-
-/** The picker's row: brand name and descriptor, as `foxden list` prints them. */
-function productLabel(id: string): string {
-  const entry = catalog().find((e) => e.id === id);
-  if (!entry) return id;
-  return entry.descriptor ? `${entry.name}  ${entry.descriptor}` : entry.name;
+  return { ok: true, manifests: installed, defaulted: false };
 }

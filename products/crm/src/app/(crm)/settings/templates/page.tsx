@@ -50,10 +50,6 @@ export default async function TemplatesPage({
       .orderBy(asc(emailTemplates.language)),
   ]);
 
-  // No `.filter()` on the groups any more. A brand with no templates used to
-  // vanish, so a fresh workspace rendered the header, the variable hints and
-  // then blank space — which reads as broken rather than as empty, and never
-  // said WHICH brand was missing templates.
   const byBrand = brandRows.map((brand) => ({
     brand,
     templates: templates.filter((row) => row.brandId === brand.id),
@@ -87,7 +83,6 @@ export default async function TemplatesPage({
           ) : null
         }
       />
-      {/* The variables a subject or body can use, as a note over the list. */}
       <div className="mb-5 rounded-xl border border-border border-l-2 border-l-[var(--fx-accent)] bg-[var(--fx-surface)] px-4 py-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <Braces className="size-4 shrink-0 text-[var(--fx-accent-ink)]" aria-hidden="true" />

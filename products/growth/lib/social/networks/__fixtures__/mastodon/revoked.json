@@ -1,0 +1,17 @@
+{
+  "source": "docs https://docs.joinmastodon.org/methods/instance/, /methods/apps/, /methods/oauth/, /methods/accounts/ (verify_credentials), read 2026-12-02",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://social.larkmoor-supply.example/api/v1/accounts/verify_credentials"
+      },
+      "response": {
+        "status": 401,
+        "body": {
+          "error": "The access token is invalid"
+        }
+      }
+    }
+  ]
+}

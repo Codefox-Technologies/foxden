@@ -1,0 +1,149 @@
+{
+  "id": "02-product",
+  "about": "A product page from a Library page",
+  "brief": "A page for the 2027 racking range. Link: https://larkmoor.example/racking-2027",
+  "voice": {
+    "version": 1,
+    "tone": "Plain and friendly.",
+    "useWords": [
+      "racking"
+    ],
+    "avoidWords": [
+      "cheap"
+    ],
+    "signOff": "The Larkmoor team",
+    "examples": [],
+    "hashtags": [
+      "#racking",
+      "#warehouse"
+    ]
+  },
+  "form": false,
+  "quotes": [
+    {
+      "attribution": "Nina Hale, Velmora Logistics",
+      "words": "The racking went in over one weekend and has not moved since."
+    }
+  ],
+  "material": [
+    {
+      "id": "cape:call/int_nina0001",
+      "ref": "call/int_nina0001",
+      "kind": "call",
+      "title": "Call with Nina Hale",
+      "at": "2026-11-27T14:00:00.000Z",
+      "url": "https://cape.larkmoor.example/calls/int_nina0001",
+      "summary": [
+        "Nina's bay was back a day early; she wants clearer pallet labels."
+      ],
+      "speakers": [
+        {
+          "id": "s1",
+          "name": "Nina Hale",
+          "email": "nina@velmora.example",
+          "company": "Velmora Logistics",
+          "side": "outside"
+        },
+        {
+          "id": "s2",
+          "name": "Owen Price",
+          "side": "ours"
+        }
+      ],
+      "lines": [
+        {
+          "n": 1,
+          "speaker": "s2",
+          "t": 0,
+          "text": "Thanks for making time, Nina. How did the refit go?"
+        },
+        {
+          "n": 2,
+          "speaker": "s1",
+          "t": 30,
+          "text": "We planned to close the bay for a week."
+        },
+        {
+          "n": 3,
+          "speaker": "s1",
+          "t": 60,
+          "text": "Your fitters handed it back on the Wednesday, and we shipped from it on the Thursday."
+        },
+        {
+          "n": 4,
+          "speaker": "s2",
+          "t": 90,
+          "text": "That is good to hear. Anything we could do better?"
+        },
+        {
+          "n": 5,
+          "speaker": "s1",
+          "t": 120,
+          "text": "Honestly the pallet labels could be clearer, but the racking itself is solid."
+        }
+      ],
+      "outside_words": false,
+      "cut": false
+    },
+    {
+      "id": "library:page/pge_rack2027",
+      "ref": "page/pge_rack2027",
+      "kind": "page",
+      "title": "Racking range 2027",
+      "at": "2026-11-20T09:00:00.000Z",
+      "url": "https://library.larkmoor.example/p/pge_rack2027",
+      "summary": [],
+      "speakers": [],
+      "lines": [
+        {
+          "n": 1,
+          "text": "The 2027 racking range lands in January."
+        },
+        {
+          "n": 2,
+          "text": "Order at https://larkmoor.example/racking-2027"
+        },
+        {
+          "n": 3,
+          "text": "Bays from 2.4 m to 4.8 m high, fitted on site."
+        }
+      ],
+      "outside_words": false,
+      "cut": false
+    }
+  ],
+  "good": {
+    "name": "Spring open day",
+    "title": "The 2027 racking range",
+    "description": "Bays from 2.4 m to 4.8 m high, fitted on site, from January.",
+    "blocks": [
+      {
+        "type": "hero",
+        "heading": "The 2027 racking range",
+        "text": "Bays from 2.4 m to 4.8 m high, fitted on site.",
+        "button_label": "See the range",
+        "button_to": "https://larkmoor.example/racking-2027"
+      },
+      {
+        "type": "text",
+        "paragraphs": [
+          "It lands in January."
+        ]
+      },
+      {
+        "type": "divider"
+      }
+    ],
+    "explanation": "An event page with the form and a customer's words."
+  },
+  "expect": {
+    "must_mention": [
+      "2027"
+    ],
+    "figures_allowed": 1,
+    "blocks": [
+      3,
+      20
+    ]
+  }
+}

@@ -9,6 +9,12 @@
 #
 # Needs Docker with Compose v2. No keys, no domain, no Google OAuth. See "Try it" in README.md.
 #
+# Each app has a name of its own under foxden.localhost. A browser takes such a name to this computer by itself, so no
+# hosts file is changed. The apps are linked to each other, as `foxden init` links them on a server.
+#
+# A demo first started before that (its company was org_larkmoor in Admin) cannot be carried over: `up` says so and
+# changes nothing, and `reset` starts it afresh.
+#
 # A second demo beside the first: DEMO_PROJECT names its containers, volumes and images (default
 # foxden-demo), and DEMO_PORT_OFFSET moves all nine ports (3110 to 3118) up by that much, so
 #   DEMO_PROJECT=foxden-demo-2 DEMO_PORT_OFFSET=100 scripts/demo.sh up
@@ -33,7 +39,7 @@ export DEMO_LIBRARY_COLLAB_PORT="${DEMO_LIBRARY_COLLAB_PORT:-$(port 3117)}"
 export DEMO_CAPE_PORT="${DEMO_CAPE_PORT:-$(port 3118)}"
 # Published, like the demo password: the gateway key of this local throwaway den and nothing else.
 export DEMO_GATEWAY_KEY="cfs_foxden-demo-key-not-for-real-use"
-# The same for the Corsac API key Fennec drafts and sends each deal's NDA with.
+# The same for the demo person's Corsac API key, which the seed reads Larkmoor's paper with.
 export DEMO_CORSAC_API_KEY="csk_foxden-demo-key-not-for-real-use"
 # And for the console's sign-in link: single use, armed again on every start.
 export DEMO_CONSOLE_TOKEN="foxden-demo-console-link-not-for-real-use"
@@ -60,6 +66,16 @@ materialize() {
       --exclude=./node_modules --exclude=./.next --exclude='./packages/*/node_modules' \
       --exclude=./e2e --exclude=./.git -cf - . | tar -C "$CTX/$dir" -xf -
   done
+}
+
+# A demo from before the apps had names of their own keeps the old ones in its data, and its company under an id that
+# Arctic and Library do not know.
+refuse_old_demo() {
+  dc up -d --wait db >/dev/null
+  if [ "$(dc exec -T db psql -qtA -U demo -d admin -c "SELECT 1 FROM orgs WHERE id = 'org_larkmoor'" 2>/dev/null)" = 1 ]; then
+    echo "This demo was made by an earlier version and its data does not fit this one. Start it afresh (this deletes the demo data): scripts/demo.sh reset" >&2
+    exit 1
+  fi
 }
 
 # Keep the story dated relative to today: demo/reanchor.sql moves every date forward by the days since
@@ -95,17 +111,17 @@ banner() {
 Foxden demo is running. Sign in once, in Admin, by opening this link (single use; each start arms it
 again):
 
-    http://admin.localhost:${DEMO_ADMIN_PORT}/api/auth/email/callback?token=${DEMO_CONSOLE_TOKEN}
+    http://admin.foxden.localhost:${DEMO_ADMIN_PORT}/api/auth/email/callback?token=${DEMO_CONSOLE_TOKEN}
 
 Then open any app. Admin's sign-in carries you in, or its "Continue with Larkmoor Supply Co." button does:
 
-  Fennec  (CRM)         http://localhost:${DEMO_FENNEC_PORT}/login
-  Corsac  (signatures)  http://localhost:${DEMO_CORSAC_PORT}/login
-  Pampas  (forms)       http://localhost:${DEMO_PAMPAS_PORT}/login
-  Culpeo  (inbox)       http://localhost:${DEMO_CULPEO_PORT}/login
-  Arctic  (meetings)    http://localhost:${DEMO_ARCTIC_PORT}/signin
-  Library (docs)        http://localhost:${DEMO_LIBRARY_PORT}/login
-  Cape    (calls)       http://localhost:${DEMO_CAPE_PORT}/login
+  Fennec  (CRM)         http://crm.foxden.localhost:${DEMO_FENNEC_PORT}/login
+  Corsac  (signatures)  http://sign.foxden.localhost:${DEMO_CORSAC_PORT}/login
+  Pampas  (forms)       http://forms.foxden.localhost:${DEMO_PAMPAS_PORT}/login
+  Culpeo  (inbox)       http://support.foxden.localhost:${DEMO_CULPEO_PORT}/login
+  Arctic  (meetings)    http://meet.foxden.localhost:${DEMO_ARCTIC_PORT}/signin
+  Library (docs)        http://library.foxden.localhost:${DEMO_LIBRARY_PORT}/login
+  Cape    (calls)       http://calls.foxden.localhost:${DEMO_CAPE_PORT}/login
 
 An app that also offers a password (Fennec, and Culpeo under "Sign in with a password") takes:
 
@@ -130,18 +146,19 @@ cmd="${1:-}"
 case "$cmd" in
   up)
     need_docker
+    refuse_old_demo
     materialize
     reanchor
     dc up -d --build
     echo "Waiting for the apps (migrations and demo data run first)..."
-    wait_for Fennec "http://localhost:${DEMO_FENNEC_PORT}/api/health"
-    wait_for Corsac "http://localhost:${DEMO_CORSAC_PORT}/api/healthz"
-    wait_for Pampas "http://localhost:${DEMO_PAMPAS_PORT}/api/healthz"
-    wait_for Culpeo "http://localhost:${DEMO_CULPEO_PORT}/api/healthz"
-    wait_for Arctic "http://localhost:${DEMO_ARCTIC_PORT}/api/health"
-    wait_for Library "http://localhost:${DEMO_LIBRARY_PORT}/api/health"
-    wait_for Cape "http://localhost:${DEMO_CAPE_PORT}/api/healthz"
-    wait_for "Admin gateway" "http://localhost:${DEMO_ADMIN_PORT}/api/health" admin
+    wait_for Fennec "http://localhost:${DEMO_FENNEC_PORT}/api/health" suite
+    wait_for Corsac "http://localhost:${DEMO_CORSAC_PORT}/api/healthz" suite
+    wait_for Pampas "http://localhost:${DEMO_PAMPAS_PORT}/api/healthz" suite
+    wait_for Culpeo "http://localhost:${DEMO_CULPEO_PORT}/api/healthz" suite
+    wait_for Arctic "http://localhost:${DEMO_ARCTIC_PORT}/api/health" arctic
+    wait_for Library "http://localhost:${DEMO_LIBRARY_PORT}/api/health" suite
+    wait_for Cape "http://localhost:${DEMO_CAPE_PORT}/api/healthz" suite
+    wait_for "Admin gateway" "http://localhost:${DEMO_ADMIN_PORT}/api/health" suite
     banner
     ;;
   down)

@@ -37,8 +37,9 @@ const envDerived = z
     kind: z.literal("derived"),
     from: z.enum(["domain", "adminEmail", "template"]),
     /** Required unless `from: template` (manifest-level refine; zod v3 union
-     * members carry no refine). `org-id`: `org_` + the email domain slugged to
-     * [a-z0-9_], matching the auth app's ^org_[a-z0-9_]+$ boot validation. */
+     * members carry no refine). `email-domain` and `org-id` are the company's
+     * domain (`companyDomain` in init/steps.ts), the second as the id every
+     * app makes of it (`orgIdForDomain`). */
     shape: z
       .enum(["https-url", "domain", "email", "csv-emails", "email-domain", "org-id"])
       .optional(),
@@ -111,7 +112,7 @@ const envOptionalKind = z
   })
   .strict();
 
-export const envRowSchema = z.discriminatedUnion("kind", [
+const envRowSchema = z.discriminatedUnion("kind", [
   envGenerated,
   envDerived,
   envPrompted,
@@ -131,6 +132,27 @@ const overlaySchema = z
   })
   .strict();
 
+const boxPostgresSchema = z
+  .object({
+    /** The overlay's path under the install directory; it moves the product's services onto the box server. */
+    overlay: z.string().regex(/^(?!\/)(?!.*\.\.)[^\s]+$/, "a relative path inside the install directory"),
+    /** The name `box-postgres.sh` knows the product by (its `provision <tenant>`), and the name of its network.
+     * This and the next two default to the manifest's id where they equal it. */
+    tenant: z.string().regex(/^[a-z][a-z0-9_]*$/).optional(),
+    /** The product's database and its owner login on the server, as the overlay's UPDATER_SNAPSHOT names them. */
+    database: z.string().regex(/^[a-z_][a-z0-9_]{0,62}$/).optional(),
+    owner: z.string().regex(/^[a-z_][a-z0-9_]{0,62}$/).optional(),
+  })
+  .strict();
+
+/** `stack.boxPostgres` once loaded: every name filled in. */
+export interface BoxPostgres {
+  overlay: string;
+  tenant: string;
+  database: string;
+  owner: string;
+}
+
 const stackSchema = z
   .object({
     name: z.string().min(1),
@@ -143,15 +165,37 @@ const stackSchema = z
     files: z.array(z.string().regex(/^(?!\/)(?!.*\.\.)[^\s]+$/, "a relative path inside the install directory")).default([]),
     profiles: z.array(z.string().min(1)),
     overlays: z.array(overlaySchema),
+    /** Services a release took out of the compose files. `foxden update` removes their containers before the build is
+     * applied (the updater never removes orphans, and a moved host port would fail its `up -d`), and starts them
+     * again if the build rolls back (src/stack/retire.ts). */
+    retiredServices: z.array(z.string().regex(/^[a-z0-9][a-z0-9_.-]*$/)).default([]),
+    /** The product's place on the box's one Postgres (packages/postgres/box): present when it ships a
+     * `deploy/shared-db.compose.yml` overlay. `init` provisions the product there and puts the overlay last in
+     * `COMPOSE_FILE`, and the operate commands keep it in every compose call a box that names it runs. */
+    boxPostgres: boxPostgresSchema.optional(),
+  })
+  .strict();
+
+/** vCPU, RAM and free disk under /opt, in GB of 1024³ bytes. */
+export const resourcesSchema = z
+  .object({
+    vcpu: z.number().positive(),
+    ramGb: z.number().positive(),
+    diskGb: z.number().positive(),
   })
   .strict();
 
 const tierSchema = z
   .object({
     id: z.string().min(1),
+    /** The floor: the server this product runs on alone, the box's shared part (`manifests/_box.yaml`) included. */
     vcpu: z.number().positive(),
     ramGb: z.number().positive(),
     diskGb: z.number().positive(),
+    /** What the product adds to a server that already runs another Foxden product: its own containers and its
+     * database's working set, without the OS, Docker, the box's Postgres server, its updater, its ingress and the
+     * headroom every box carries once. The floor covers `_box.yaml`'s `shared` plus this (sizing.test.ts). */
+    adds: resourcesSchema,
   })
   .strict();
 
@@ -160,8 +204,12 @@ const sizingSchema = z
     tiers: z.array(tierSchema).min(1),
     /** Warn band above the tier floor, in GB. */
     headroomGb: z.number().nonnegative(),
-    /** Keeps its CPUs busy for hours (Arctic's meeting bots), so `foxden cloud` never rents it a burstable type. */
+    /** Keeps its CPUs busy for hours (Arctic's meeting bots), so `foxden server rent` never rents it a burstable type. */
     sustainedCpu: z.boolean().optional(),
+    /** Starts each unit of work above its smallest tier only when the box has the memory and CPU free at that moment
+     * (Arctic admits every meeting from the box's live load), so beside other products it reserves only its smallest
+     * tier's CPU and RAM, and a larger tier is a ceiling held to its floor against the whole box (`claimFor`). */
+    liveAdmission: z.boolean().optional(),
   })
   .strict();
 
@@ -220,7 +268,7 @@ const restoreSchema = z
      * they are regenerated: losing whatever the old value opened. Written after
      * restore.sh has started the stack, so never a key a running container reads
      * (the updater's secret, a runtime login's password): this box's own
-     * already, minted by `foxden init`, and a new one parts .env from what runs. */
+     * already, minted by `foxden install`, and a new one parts .env from what runs. */
     regenerateSecrets: z.array(envKey).default([]),
     /** Upstream credentials about the OLD host the operator must transfer by
      * hand; `key` is the env row when there is one (an OAuth redirect URI has
@@ -257,7 +305,7 @@ const ingressSchema = z.discriminatedUnion("mode", [
       subdomain: z.string().min(1),
       upstreamPort: z.number().int().positive(),
       /** Path-prefixed side routes proxied ahead of the default upstream
-       * (Fennec's `/mcp` -> 3011 beside the app on 3010). */
+       * (a side service's path -> its own loopback port, beside the app's). */
       routes: z
         .array(
           z
@@ -268,12 +316,25 @@ const ingressSchema = z.discriminatedUnion("mode", [
             .strict(),
         )
         .optional(),
+      /** A catch-all https site for hosts the box does not name (the addresses a product's own users point at it,
+       * such as pages on a company's own subdomain), its certificates fetched on demand after Caddy asks the product, at
+       * `ask` followed by a secret, whether the host is one it was given. The secret is written into the Caddyfile's ask
+       * address and into the product's `.env` as `keyEnv` (one of its `unmanaged` keys), the second only once Caddy has
+       * taken the first: without it the product's door answers nothing, and the product keeps the feature off. One
+       * product on a box at most. */
+      onDemand: z
+        .object({
+          ask: z.string().regex(/^\/[A-Za-z0-9_./-]+$/, "must be a path starting with /"),
+          keyEnv: envKey,
+        })
+        .strict()
+        .optional(),
     })
     .strict(),
 ]);
 
 /** The link that creates the first admin when the password is the only door (Arctic, `/signin?setup=<token>`). The
- * token is a generated row in `.env`; the hand-over screen is the one place it is shown. */
+ * token is a generated row in `.env`; the end of the install and `foxden admin` are where it is shown. */
 const setupLinkSchema = z
   .object({
     tokenKey: z.string().regex(/^[A-Z][A-Z0-9_]*$/),
@@ -286,24 +347,56 @@ const migrateSchema = z
   .object({
     service: z.string().min(1),
     /** The one-shot prints the first owner's one-time setup link in its log when nothing but the
-     * password signs people in (Fennec, FNC-508); the hand-over screen says where to read it. */
+     * password signs people in (Fennec, FNC-508). */
     printsSetupLink: z.boolean().optional(),
   })
   .strict();
 
+/** A value that lands in one of the box updater's rows (`apps/<appId>.env`): plain `KEY=value`, no quotes, one line. */
+const ROW_VALUE = /^[A-Za-z0-9_./:-]+$/;
+const rowValue = z.string().regex(ROW_VALUE, "a value in the updater's row takes only letters, digits and _ . / : -");
+const serviceList = z.array(z.string().regex(/^[A-Za-z0-9_-]+$/, "a compose service name")).min(1);
+
+/**
+ * This product's row in the box's one updater (packages/updater, `/opt/foxden-updater/apps/<appId>.env`). The
+ * constants that used to ride on the product's own `updater` compose service live here now, so the box updater
+ * is told them once by `foxden install` and `foxden update`, and no product compose file carries an updater.
+ */
 const updaterSchema = z
   .object({
-    container: z.string().min(1),
-    /** The env key the product's own app reads to reach its sidecar (Arctic's
+    /** The env key the product's own app reads to reach its updater (Arctic's
      * Settings -> Updates). Absent for a product with no in-app update screen;
      * the CLI never reads it. */
     urlEnv: envKey.optional(),
     secretEnv: envKey,
-    appId: z.string().min(1),
-    /** The product rolls only when someone runs `foxden update`: its compose names no UPDATER_IMAGE, so the sidecar's
-     * automatic loop never arms. Init leaves automatic updates off and says so (Cape: an unattended roll would cut
+    appId: z.string().min(1).pipe(rowValue),
+    /** The product rolls only when someone runs `foxden update`: its row names no `image`, so the updater's automatic
+     * loop never arms. Init leaves automatic updates off and says so (Cape: an unattended roll would cut
      * live calls). */
     manualOnly: z.boolean().optional(),
+    /** The own-database snapshot driver (`pg:<service>[:<database>:<user>]`), what the updater dumps before it applies. */
+    snapshot: rowValue,
+    /** The app's health URL inside the product's network, with the compose SERVICE name as its host. */
+    healthUrl: rowValue,
+    /** The repository `:latest` that automatic updates follow. Absent for a manual-only product and for Arctic, whose
+     * loop is in the app. */
+    image: rowValue.optional(),
+    /** The key in the product's `.env` that names its registry host. */
+    registryEnv: envKey,
+    /** The free-disk floor in GB when the product's `.env` sets none (blank: 4). */
+    minFreeGb: z.number().int().positive().optional(),
+    /** Services stopped for the snapshot, before anything migrates (Cape, Library). */
+    stopFirst: serviceList.optional(),
+    /** Drain the app and worker and run preflight and restore hooks on a dedicated stack. */
+    drain: z.literal(true).optional(),
+    /** Services that must report healthy besides the app (Library's collab, Culpeo's worker). */
+    healthyServices: serviceList.optional(),
+    /** The `.env` key naming the build this product runs, when it is not `TAG` (a suite sharing one compose project). */
+    tagVar: envKey.optional(),
+    /** How many health polls an update waits before it rolls back. */
+    rollbackPolls: z.number().int().positive().optional(),
+    /** The services an update recreates, when not every one the compose files name. */
+    services: serviceList.optional(),
   })
   .strict();
 
@@ -376,7 +469,7 @@ const serviceSchema = z
 export type ServiceRow = z.infer<typeof serviceSchema>;
 
 /** Every env key a service's modes name: its codefox keys, its operator-supplied
- * set and each alternative: so the contract check and `foxden services` read
+ * set and each alternative: so the contract check and `foxden settings` read
  * one list. */
 export function sovereigntyKeys(service: Pick<ServiceRow, "sovereignty">): string[] {
   const s = service.sovereignty;
@@ -410,21 +503,16 @@ const botIdentitySchema = z
 const emailSchema = z
   .object({
     used: z.boolean(),
-    /** The product CAN send mail but runs fine without it (Arctic: a write-up
-     * shared by email, invitations). While `resendApiKeyEnv` is blank the four
-     * email checks skip instead of warning about a domain nothing sends from;
-     * the moment the key is set they apply in full. Absent = mail is part of
-     * the product and an unconfigured box is a finding (Fennec, Corsac). */
-    optional: z.boolean().optional(),
     sendingDomainEnv: envKey.optional(),
+    /** While it is blank (and no SMTP server is named) the product sends nothing, and the email checks skip. */
     resendApiKeyEnv: envKey.optional(),
-    /** The key holding the address mail is sent FROM, where the product has one of its own: what `foxden email set
+    /** The key holding the address mail is sent FROM, where the product has one of its own: what `foxden settings email
      * --from` writes. Absent where the sending identity is someone's mailbox rather than a sender (Fennec's owner). */
     fromEnv: envKey.optional(),
-    /** A switch that must read `resend` before anything is sent (Corsac seeds `none`): `foxden email set` turns it. */
+    /** A switch that must read `resend` before anything is sent (Corsac seeds `none`): `foxden settings email` turns it. */
     backendEnv: envKey.optional(),
     /** The product refuses to boot holding the Resend key without the sender, or the sender without the key
-     * (Library), so `foxden suite sync` writes the two together or neither (`suite-record.ts` `waits`). */
+     * (Library), so `foxden settings sync` writes the two together or neither (`suite-record.ts` `waits`). */
     paired: z.boolean().optional(),
     /** Appended to the product's public origin (its derived https-url row's
      * `.env` value, `publicOriginKey` in manifest/keys.ts) for the expected
@@ -445,8 +533,8 @@ export const manifestSchema = z
     name: z.string().min(1),
     /** Compiled in for the operate commands (`update`, `status`, `backup`,
      * `restore`, `logs`, `doctor`, …) but never offered or accepted by
-     * `foxden init`. For a product whose install path has never been built
-     * (Pulse; Library was one until the build phase's release 6). Turning it off is that ruling, and nothing
+     * `foxden install`. For a product whose install path has never been built
+     * (Library was one until the build phase's release 6). Turning it off is that ruling, and nothing
      * else; `NOT_INSTALLABLE` (load.ts) is derived from it. */
     operateOnly: z.boolean().default(false),
     installDir: z.string().min(1),
@@ -472,7 +560,7 @@ export const manifestSchema = z
     images: imagesSchema,
     backup: backupSchema,
     restore: restoreSchema,
-    /** The packages/updater sidecar. Absent = `foxden update` refuses. */
+    /** The box updater (packages/updater). Absent = `foxden update` refuses. */
     updater: updaterSchema.optional(),
     migrate: migrateSchema.optional(),
     setupLink: setupLinkSchema.optional(),
@@ -542,6 +630,11 @@ export const manifestSchema = z
     },
   )
   .refine(
+    // The on-demand key is the CLI's to write, once Caddy carries it: never a value the operator types or init seeds.
+    (m) => m.ingress.mode !== "shared" || m.ingress.onDemand === undefined || m.unmanaged.includes(m.ingress.onDemand.keyEnv),
+    { message: "ingress.onDemand.keyEnv must be one of the manifest's unmanaged keys", path: ["ingress", "onDemand", "keyEnv"] },
+  )
+  .refine(
     (m) => {
       // Unique service ids, else doctor double-dispatches a service's checks.
       if (!m.services) return true;
@@ -560,9 +653,23 @@ export const manifestSchema = z
       message: "restore.regenerateSecrets must name env rows of kind=generated",
       path: ["restore", "regenerateSecrets"],
     },
-  );
+  )
+  .transform((m) => {
+    const box = m.stack.boxPostgres;
+    const { boxPostgres: _, ...rest } = m.stack;
+    const stack: typeof rest & { boxPostgres?: BoxPostgres } = rest;
+    if (box !== undefined) {
+      stack.boxPostgres = { overlay: box.overlay, tenant: box.tenant ?? m.id, database: box.database ?? m.id, owner: box.owner ?? m.id };
+    }
+    return { ...m, stack };
+  });
 
-export type Manifest = z.infer<typeof manifestSchema>;
+export type Manifest = z.infer<typeof manifestSchema> & {
+  /** The plain name every message uses (Customers); `name` is the product's own (Fennec). */
+  title: string;
+  /** The word for it in a command, as every hint prints it (customers). */
+  word: string;
+};
 
 /** The app's loopback origin (`health.url`'s), the one address a host-side job uses to call the product. Never the
  * public address: that one is behind the Basic-Auth gate (standalone Caddy or the shared edge) and answers 401. */

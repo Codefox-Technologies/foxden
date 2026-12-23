@@ -9,9 +9,12 @@ import { getDocument } from "@/lib/documents/service";
 import { CORSAC_FALLBACK, ladderVisibility } from "@/lib/documents/visibility";
 import { getWebhook, type WebhookRow } from "@/lib/webhooks/service";
 import { isFennecLinkAgent, isFennecLinkKey } from "./fennec-link";
+import { isGrowthLinkAgent, isGrowthLinkKey } from "./growth-link";
 import { isLibraryLinkAgent, isLibraryLinkKey } from "./library-link";
+import { isSechuraLinkAgent, isSechuraLinkKey } from "./sechura-link";
 import { type ApiKeyRow, type BearerFailure, verifyBearer } from "./keys";
 import { problem } from "@codefox/shared/http/problems";
+import { API_KEY_LIMIT, nextCallSeconds, type RateLimitInfo, rateLimitHeaders, rateLimitInfo } from "@codefox/shared/http/rate-limit.ts";
 
 type DocumentRow = NonNullable<Awaited<ReturnType<typeof getDocument>>>;
 
@@ -28,7 +31,7 @@ const UNAUTHORIZED_DETAIL: Record<BearerFailure | "missing", string> = {
   missing: "Provide an API key: Authorization: Bearer csk_…",
   malformed: "That is not a Corsac API key: a Corsac key starts with `csk_`",
   unknown: "This API key is not recognised: it may have been revoked",
-  expired: "This API key has expired: mint a replacement in Settings → API keys",
+  expired: "This API key has expired: mint a replacement in Settings → API and webhooks",
 };
 
 /**
@@ -48,9 +51,12 @@ const UNAUTHORIZED_DETAIL: Record<BearerFailure | "missing", string> = {
  * Fennec and Library link agents': Admin never made them, so they can hold no grant, and
  * the box's env is what vouches for them (`lib/api/fennec-link.ts`, `lib/api/library-link.ts`).
  *
+ * A key may ask `API_KEY_LIMIT` a minute, as a Pampas key may; past it the answer is a 429 with `Retry-After`.
+ * A box link's key is not counted: one key carries everything a whole product asks (Fennec's nightly read of its paper).
+ *
  * `credential` is the token already read off the request; /api/v1 leaves it to
- * the `Authorization: Bearer` default. /api/mcp never calls this: it accepts
- * only the codefox gateway's token (`lib/mcp/suite-auth.ts`).
+ * the `Authorization: Bearer` default. /api/suite/tools never calls this: it accepts
+ * only the foxden gateway's token (`lib/mcp/suite-auth.ts`).
  */
 export async function requireApiKey(
   req: Request,
@@ -65,6 +71,15 @@ export async function requireApiKey(
     .from(users)
     .where(eq(users.id, row.createdBy))
     .limit(1);
+  const boxLink =
+    isFennecLinkKey(row) || isLibraryLinkKey(row) ||
+    isGrowthLinkKey(row) ||
+    isSechuraLinkKey(row) ||
+    (!!creator && (
+      isFennecLinkAgent(creator) || isLibraryLinkAgent(creator)
+      || isGrowthLinkAgent(creator)
+      || isSechuraLinkAgent(creator)
+    ));
   const refused = await keyCreatorRefusal(
     row.createdBy,
     {
@@ -72,12 +87,13 @@ export async function requireApiKey(
       isSwitchedOff: (c) => Boolean(c.deactivatedAt),
       decideAccess,
     },
-    {
-      skipFeed:
-        isFennecLinkKey(row) || isLibraryLinkKey(row) || (!!creator && (isFennecLinkAgent(creator) || isLibraryLinkAgent(creator))),
-    },
+    { skipFeed: boxLink },
   );
   if (refused) return creatorRefused(refused);
+  if (!boxLink) {
+    const limit = rateLimitInfo("api", row.id, API_KEY_LIMIT);
+    if (!limit.ok) return tooManyCalls(limit);
+  }
   if (row.scope === "read" && !READ_METHODS.has(req.method.toUpperCase())) {
     return problem(403, "Forbidden", "This API key is read-only; use a full-scope key to make changes");
   }
@@ -88,6 +104,16 @@ function unauthorized(reason: keyof typeof UNAUTHORIZED_DETAIL): Response {
   const res = problem(401, "Unauthorized", UNAUTHORIZED_DETAIL[reason]);
   res.headers.set("WWW-Authenticate", "Bearer");
   return res;
+}
+
+function tooManyCalls(info: RateLimitInfo): Response {
+  return problem(
+    429,
+    "Too many requests",
+    `At most ${info.limit} requests a minute per API key. The next request is possible in ${nextCallSeconds(info, API_KEY_LIMIT)}s; the whole budget is back in ${info.resetSeconds}s.`,
+    { ...rateLimitHeaders(info), "retry-after": String(info.resetSeconds) },
+    { code: "rate_limited" },
+  );
 }
 
 function creatorRefused(refusal: CreatorRefusal): Response {
@@ -171,7 +197,7 @@ export async function requireUsableTemplate(key: ApiKeyRow, id: string): Promise
 /**
  * Load a webhook this key registered, or the 404 the route hands back. The
  * document rule again (0023): a key reaches what its creator registered, and
- * an ownerless (pre-0023) webhook is unreachable here — Settings → Webhooks
+ * an ownerless (pre-0023) webhook is unreachable here: Settings → API and webhooks
  * still manages it. 404, never 403, for the same non-disclosure reason.
  */
 export async function requireKeyWebhook(key: ApiKeyRow, id: string): Promise<WebhookRow | Response> {

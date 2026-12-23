@@ -1,52 +1,31 @@
-import { buildSuiteReadAnswer, parseSuiteReadRequest, type SuiteReadError } from "@codefox/shared/contracts/suite-graph.ts";
+import { answerSuiteRead, readerVerifierFor } from "@codefox/shared/contracts/suite-read-route.ts";
 import { codefoxAuthConfig } from "@/config/env";
 import { db } from "@/db/client";
 import { findRecords } from "@/modules/suite-read/find";
 import { maySee } from "@/modules/suite-read/may-see";
-import { resolveReader } from "@/modules/suite-read/person";
+import { readerOf } from "@/modules/suite-read/person";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * POST /api/suite/read: the suite graph's `find` and `may_see` (Library phase
- * 4, `@codefox/shared/contracts/suite-graph.ts`), answered for one person.
- *
- * The bearer is a reader-bound token Codefox Admin minted for that person,
- * this product and the body's operation (`@codefox/shared/auth/reader-token.ts`),
- * verified by `resolveReader`, which also finds the person strictly by
- * `app_user_id`, refuses one switched off here, and asks Admin's access
- * decision. In the Next app, not the MCP process, which is a separate server.
- *
- * Off (503) while central sign-in is not configured: there is no issuer to
- * trust. A body that does not parse, or names another product's records, is
- * `invalid_body`; any token or person refusal is `unauthorized`, never why.
- * The answer holds only what was asked, through the shared builder, so a
- * record left out is a no and Library never learns which kind.
+ * The suite graph's `find` and `may_see`, for one person. The bearer is a reader-bound token Codefox Admin
+ * minted for that person, this product and this operation; `readerOf` finds the person strictly by
+ * `app_user_id`, refuses one switched off here, and asks Admin's access decision. Off (503) while central
+ * sign-in is not configured. A token or person refusal is `unauthorized`, never why, and a record left out
+ * of the answer is a no, never which kind.
  */
 
-/** 500 refs of at most 140 characters, with room for the envelope. */
-const MAX_BODY_CHARS = 100_000;
+const verifierFor = readerVerifierFor("fennec");
 
-const refuse = (error: SuiteReadError, status: number) => Response.json({ error }, { status, headers: { "cache-control": "no-store" } });
-
-export async function POST(request: Request): Promise<Response> {
-  if (!codefoxAuthConfig()) return refuse("not_configured", 503);
-  const bearer = /^Bearer\s+(\S+)$/i.exec(request.headers.get("authorization")?.trim() ?? "")?.[1];
-  if (!bearer) return refuse("unauthorized", 401);
-  const raw = await request.text();
-  if (raw.length > MAX_BODY_CHARS) return refuse("invalid_body", 400);
-  let body: unknown;
-  try {
-    body = JSON.parse(raw);
-  } catch {
-    return refuse("invalid_body", 400);
-  }
-  const parsed = parseSuiteReadRequest(body, "fennec");
-  if (!parsed.ok) return refuse(parsed.error, 400);
-  const { request: ask } = parsed;
-  const reader = await resolveReader(bearer, ask.op);
-  if (!reader) return refuse("unauthorized", 401);
-  const records = ask.op === "find" ? await findRecords(db, reader, ask) : await maySee(db, reader, ask);
-  return Response.json(buildSuiteReadAnswer("fennec", ask, records), { headers: { "cache-control": "no-store" } });
+export function POST(request: Request): Promise<Response> {
+  return answerSuiteRead(request, {
+    app: "fennec",
+    verify: verifierFor(codefoxAuthConfig()?.issuer),
+    answer: async (claims, ask) => {
+      const reader = await readerOf(claims.app_user_id);
+      if (!reader) return null;
+      return ask.op === "find" ? findRecords(db, reader, ask) : maySee(db, reader, ask);
+    },
+  });
 }

@@ -1,11 +1,8 @@
 #!/usr/bin/env tsx
 // usage: DATABASE_URL=… tsx scripts/provision-partner-lead-form.ts --portal-origin https://crm.codefox.ai [--update-definition] [--apply]
-//
-// Stands up the partner referral form a Fennec portal embeds (Fennec Phase 3).
-// A dry run (the default) prints what it would do and changes nothing; the
-// steps, and why each is safe to repeat, are in lib/forms/partner-lead-provision.ts.
-// --update-definition also brings an EXISTING form, and its Fennec mapping, to
-// the code's definition and republishes it; the dry run lists each change first.
+// A dry run (the default) prints what it would do and changes nothing. --update-definition also brings an
+// existing form, and its Fennec mapping, to the code's definition and republishes it. Why each step is safe to
+// repeat is in lib/forms/partner-lead-provision.ts.
 import { sql } from "@/lib/db/client";
 import { PARTNER_LEAD_FORM_KEY } from "@/lib/forms/partner-lead";
 import { provisionPartnerLeadForm } from "@/lib/forms/partner-lead-provision";

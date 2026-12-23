@@ -9,11 +9,6 @@ import { answerAccessRequestAction } from "@/app/(app)/actions";
 import { orToast } from "@/components/settings/saved";
 import type { AccessRequestRow } from "@/lib/spaces/access-request";
 
-/**
- * Requests to edit a space, each answered where it is listed: Give edit, or Turn down ("Ask to edit"
- * reached the managers and led to the People tab, where nothing showed it, and Waiting for you never listed it).
- * `showSpace` names the space on each row (Waiting for you); a space's own People tab leaves it out.
- */
 export function AccessRequests({ requests, showSpace = false }: { requests: AccessRequestRow[]; showSpace?: boolean }) {
   return (
     <ul className="lib-people" aria-label="Asking to edit">

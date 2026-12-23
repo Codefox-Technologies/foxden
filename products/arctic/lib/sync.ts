@@ -1,10 +1,15 @@
 import "server-only";
+import { mapLimit } from "@codefox/shared/integrations/api";
+import { newId } from "./ids";
 import { BotCapacityError, createBot, detectPlatform } from "./bot";
 import { PlaygroundBotLimitError } from "./playground-limits";
 import { reconcileLostBots } from "./bot-reaper";
+import { reconcileLostTabCaptures } from "./tab-capture/handlers";
 import {
   claimUpcomingDispatch,
-  getPeopleImagesRefreshedAt,
+  getCalendarWatch,
+  markTeammatesReadDue,
+  saveCalendarWatch,
   getUsersByEmails,
   isUniqueViolation,
   listCalendarMeetingsForOwner,
@@ -15,13 +20,20 @@ import {
   orgCalendarMeetingExists,
   reapStaleDispatchClaims,
   releaseDispatchClaim,
+  releaseJoinSlots,
   setCalendarLastSyncedAt,
+  teammatesUpcomingStarts,
   upcomingOrgCalendarMeeting,
   upsertMeeting,
   type CalendarConnection,
 } from "./db";
-import { type CalendarEventAttendee, type UpcomingEvent } from "./calendar";
-import { getValidAccessToken, listUpcomingMeetEventsFor } from "./calendar-provider";
+import { type CalendarEvent, type CalendarEventAttendee, type UpcomingEvent } from "./calendar";
+import { findMeetEventFor, listUpcomingMeetEventsFor, withAccessToken } from "./calendar-provider";
+import { forgetCalendar } from "./booking";
+import { saveOwnEvents } from "./calendar-events";
+import { calendarChanges } from "./calendar-changes";
+import { tellFennecChanged } from "./calendar-with";
+import { ensurePush } from "./calendar-push";
 import { ensureOrgCalendarConnections } from "./calendar-org";
 import {
   DISPATCH_GRACE_MS,
@@ -34,14 +46,12 @@ import {
 } from "./auto-join";
 import { decideAutoShare } from "./auto-share";
 import { autoShareLevel, chosenSharing } from "./org-settings";
-import { deletedInOrg, planEventSync } from "./sync-plan";
-import { hasPhotoScope, refreshPeopleImagesForOrg } from "./people-images";
+import { bareEventId, deletedInOrg, FINISHED, inviteKey, planEventSync } from "./sync-plan";
 import { publish } from "./live";
-import { notifyBotStatus } from "./notifications";
-import { domainOf } from "./tenancy";
+import { notifyBotsLost, notifyBotStatus } from "./notifications";
 import { resolveDetected, withImplicitOrganizer } from "./participant-match";
 import type { Visibility } from "@codefox/shared/access";
-import type { InvitedAttendee, Meeting } from "./types";
+import { visibilityOf, type InvitedAttendee, type Meeting } from "./types";
 
 /**
  * Calendar sync engine — two deliberately separate halves, because importing a
@@ -75,10 +85,6 @@ import type { InvitedAttendee, Meeting } from "./types";
  * second sweep sees nothing to do.
  */
 
-function newId(prefix: string): string {
-  return `${prefix}_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
-}
-
 // Skip a tick if the previous run is still going (cron fires every minute).
 let running = false;
 
@@ -90,14 +96,9 @@ interface SyncResult {
   dispatched: number;
   /** Stuck meetings flipped to `failed` by the reconciliation sweep this tick. */
   reconciled: number;
-  /** People-image cache refreshes attempted this tick (stale-org sweep). */
-  photosRefreshed: number;
   errors: string[];
   skipped?: boolean;
 }
-
-/** People-image cache staleness threshold. Google directory changes are slow. */
-const PHOTO_STALE_MS = 7 * 24 * 60 * 60 * 1_000;
 
 /**
  * Import-ahead window. Passed to `listUpcomingMeetEventsFor` explicitly (rather
@@ -107,6 +108,14 @@ const PHOTO_STALE_MS = 7 * 24 * 60 * 60 * 1_000;
  */
 const LOOKAHEAD_DAYS = 7;
 const LOOKAHEAD_MS = LOOKAHEAD_DAYS * 24 * 60 * 60_000;
+/**
+ * How far the calendar is read: the person's own events are kept this far
+ * (lib/calendar-events.ts), as far as a booking link reaches. A meeting is made
+ * of one only within {@link LOOKAHEAD_DAYS}; one made already is followed
+ * anywhere in the read.
+ */
+const READ_AHEAD_DAYS = 60;
+const READ_AHEAD_MS = READ_AHEAD_DAYS * 24 * 60 * 60_000;
 
 /**
  * Import-behind window. Calls that already finished land as `not_recorded`
@@ -114,15 +123,19 @@ const LOOKAHEAD_MS = LOOKAHEAD_DAYS * 24 * 60 * 60_000;
  * groups hold what actually happened rather than only the calls a bot was sent
  * to. 90 days fills every one of those groups on a first sync; the fetch
  * paginates, so widening it further costs requests, not silently-dropped days.
- *
- * ponytail: the history half is re-fetched every tick even though past events
- * barely change — one extra Google list call per connection per minute, which
- * is nothing at our scale. If it ever shows up on the API bill, the upgrade is
- * a `history_synced_through` column on calendar_connections and a much shorter
- * window on ticks after the first.
  */
 const LOOKBEHIND_DAYS = 90;
 const LOOKBEHIND_MS = LOOKBEHIND_DAYS * 24 * 60 * 60_000;
+
+/** How long one calendar may take to answer, retries included, and how many are read at a time. */
+const READ_DEADLINE_MS = 25_000;
+const READS_AT_ONCE = 5;
+/** How often a meeting past the window is asked for by itself, and when each person's last were. */
+const FAR_EVERY_MS = 10 * 60_000;
+const farAskedAt = new Map<string, number>();
+/** How long a teammate's sync is given to move the row a call already has, and since when each call has waited. */
+const MOVE_WAIT_MS = 3 * 60_000;
+const waitingSince = new Map<string, number>();
 
 /**
  * Map calendar attendees onto our persisted shape, cross-referenced against a
@@ -255,6 +268,7 @@ function materializeMeeting(
     organizerEmail: ev.organizer?.email,
     organizerSelf: ev.organizer?.self,
     selfResponseStatus: selfResponseStatusOf(ev),
+    inviteKey: inviteKey(ev),
     participants: [],
     invitedAttendees: withImplicitOrganizer(
       toInvitedAttendees(ev.attendees, userByEmail),
@@ -269,7 +283,7 @@ function materializeMeeting(
 }
 
 /**
- * Refresh an existing row from its event (reschedule / rename / RSVP change /
+ * Refresh an existing row from its event (reschedule / rename / RSVP change / new link or guests /
  * restore-from-cancelled). Same row id — `upsertMeeting` recomputes the
  * join_slot from the new start, and because the id is unchanged the old slot
  * frees itself. The spread keeps everything the calendar doesn't own — most
@@ -298,6 +312,7 @@ function refreshMeeting(
     organizerEmail: ev.organizer?.email,
     organizerSelf: ev.organizer?.self,
     selfResponseStatus: selfResponseStatusOf(ev),
+    inviteKey: inviteKey(ev),
     invitedAttendees: invited,
     // Heal stale roster-match verdicts against the refreshed invitee list —
     // a quiet meeting never re-runs the match after its single join-time scrape.
@@ -305,6 +320,39 @@ function refreshMeeting(
       ? { detectedParticipants: resolveDetected(row.detectedParticipants, invited) }
       : {}),
   };
+}
+
+/**
+ * Whether a teammate's row may be handed to the organizer. Not a private one a
+ * person chose ("Only you", by hand or from the meeting itself): handing it over
+ * would give the organizer a meeting its owner kept to themselves, and the
+ * organizer's own rule can never undo that. A private level the share matrix
+ * chose (`auto`, or a row from before the field) is the invitee's unanswered
+ * default and is decided again on the organizer's rule.
+ */
+export function mayHandOver(row: Pick<Meeting, "visibility" | "visibilitySource">): boolean {
+  return !(visibilityOf(row) === "private" && (row.visibilitySource === "user" || row.visibilitySource === "manual"));
+}
+
+/**
+ * Whether the organizer's sync takes over the row a teammate's sync made for
+ * their call. Always on an internal call, which only the organizer may record
+ * ("HOG prep"). On a call with outside guests, only when the
+ * organizer's own settings send the notetaker: under a rule of "none" the
+ * teammate who imported it may still record it on theirs. Without that second
+ * half a call moved to a new time went to whichever sync saw the move first,
+ * and the organizer never saw their own recording.
+ */
+function organizerTakesOver(theirs: Meeting, ev: UpcomingEvent, conn: CalendarConnection): boolean {
+  if (theirs.createdBy === conn.userId || theirs.organizerSelf === true || !mayHandOver(theirs)) return false;
+  return (
+    isInternalCall(theirs) ||
+    decideAutoJoin({
+      rule: conn.autoJoinRule ?? "none",
+      organizerSelf: true,
+      selfResponseStatus: ev.attendees?.find((a) => a.self)?.responseStatus,
+    }).join
+  );
 }
 
 /**
@@ -360,6 +408,10 @@ export interface SingleConnectionSyncResult {
    * due-sweep skip rows this connection's own pass already handled this tick.
    */
   dispatchedIds: string[];
+  /** A meeting left its time: a teammate on the same call may have it now. */
+  madeRoom: boolean;
+  /** Something here waits for another sync (`teammateIsMovingIt`), so this calendar is read again soon. */
+  waiting: boolean;
   /** Per-step failure messages (never contains attendee emails or event titles). */
   errors: string[];
 }
@@ -434,6 +486,184 @@ async function tryDispatch(m: Meeting, errors: string[]): Promise<boolean> {
 export async function syncOneConnection(
   conn: CalendarConnection,
 ): Promise<SingleConnectionSyncResult> {
+  // Asked for by a person (or a test): everything is looked at again, far dates included.
+  farAskedAt.delete(conn.userId);
+  const read = await readConnection(conn);
+  return inTurn(() => applyRead(conn, read));
+}
+
+/** A calendar with nothing new is still read whole this often: time moves the window that is read. */
+const WHOLE_READ_EVERY_MS = 15 * 60_000;
+/** Graph's change link is for days counted from when it was made, so it is made again. */
+const TOKEN_LIFE_MS = 24 * 60 * 60_000;
+
+/**
+ * One connection's sync as the minute's loop and a push notice run it: ask whether anything changed, and read the
+ * calendar only then, or when it is due anyway. The new token is kept once the read is applied, so a sync that fails
+ * is told of the same change again. Null when there was nothing to do.
+ */
+async function syncIfChanged(conn: CalendarConnection): Promise<SingleConnectionSyncResult | null> {
+  const now = Date.now();
+  const watch = await getCalendarWatch(conn.userId);
+  const token = watch?.tokenMadeAt && now - watch.tokenMadeAt.getTime() < TOKEN_LIFE_MS ? watch.changeToken : null;
+  const signal = AbortSignal.timeout(READ_DEADLINE_MS);
+  const news = await withAccessToken(conn, (accessToken) => calendarChanges(conn, accessToken, token, signal));
+  const due = !watch || watch.readDue || !watch.readAt || now - watch.readAt.getTime() >= WHOLE_READ_EVERY_MS;
+  if (!news.changed && !due) {
+    if (news.token !== token) await saveCalendarWatch(conn.userId, { changeToken: news.token });
+    await setCalendarLastSyncedAt(conn.userId, new Date().toISOString());
+    return null;
+  }
+  // Before the read: a teammate's sync that makes room while it runs is not to be forgotten by it.
+  if (watch?.readDue !== false) await saveCalendarWatch(conn.userId, { readDue: false });
+  let settled = false;
+  try {
+    const read = await readConnection(conn);
+    const one = await inTurn(() => applyRead(conn, read));
+    if (news.changed) forgetCalendar(conn.userId);
+    if (one.madeRoom) await markTeammatesReadDue(conn.orgId, conn.userId);
+    settled = one.errors.length === 0 && !one.waiting;
+    await saveCalendarWatch(conn.userId, {
+      changeToken: news.token,
+      readAt: new Date(now),
+      ...(token ? {} : { tokenMadeAt: new Date(now) }),
+    });
+    return one;
+  } finally {
+    if (!settled) await saveCalendarWatch(conn.userId, { readDue: true }).catch(() => {});
+  }
+}
+
+/**
+ * Shared by every caller in this process, on globalThis because Next gives route handlers and instrumentation their own
+ * copy of this module: the queue calendars are applied in, whose sync is running, and the push notices waiting.
+ */
+interface SyncState {
+  turn: Promise<unknown>;
+  running: Set<string>;
+  kicked: Map<string, ReturnType<typeof setTimeout>>;
+  kicksRunning: number;
+}
+const globalForSync = globalThis as unknown as { __arcticSync?: SyncState };
+const sync = (): SyncState => (globalForSync.__arcticSync ??= { turn: Promise.resolve(), running: new Set(), kicked: new Map(), kicksRunning: 0 });
+
+/** One calendar is applied at a time, so two teammates' syncs never race for the same call. */
+function inTurn<T>(apply: () => Promise<T>): Promise<T> {
+  const s = sync();
+  const mine = s.turn.then(apply);
+  s.turn = mine.catch(() => {});
+  return mine;
+}
+
+/** Run `syncIfChanged` unless this person's is already running; false then. */
+async function exclusively(conn: CalendarConnection, done: (one: SingleConnectionSyncResult | null) => void): Promise<boolean> {
+  const { running } = sync();
+  if (running.has(conn.userId)) return false;
+  running.add(conn.userId);
+  try {
+    done(await syncIfChanged(conn));
+    return true;
+  } finally {
+    running.delete(conn.userId);
+  }
+}
+
+/** Long enough for a provider's burst about one change to arrive, short enough to be at once for a person. */
+const KICK_AFTER_MS = 700;
+
+/**
+ * A provider said this person's calendar changed: sync it in a moment, once for a burst, a few people at a time.
+ * Nothing is queued on disk. The change token still stands until a sync is applied, so what a restart loses here the
+ * next minute's loop finds.
+ */
+export function kickCalendar(userId: string, afterMs = KICK_AFTER_MS): void {
+  const s = sync();
+  if (s.kicked.has(userId)) return;
+  const timer = setTimeout(() => {
+    s.kicked.delete(userId);
+    if (s.running.has(userId) || s.kicksRunning >= READS_AT_ONCE) return kickCalendar(userId);
+    s.kicksRunning++;
+    void (async () => {
+      const [conn] = await listSyncConnections(userId);
+      if (!conn || conn.needsReconnectAt) return;
+      await exclusively(conn, (one) => {
+        for (const e of one?.errors ?? []) console.warn(`[calendar-push] ${e}`);
+      });
+    })()
+      .catch((err) => console.warn(`[calendar-push] conn ${userId}: ${err instanceof Error ? err.message : String(err)}`))
+      .finally(() => {
+        s.kicksRunning--;
+      });
+  }, afterMs);
+  timer.unref?.();
+  s.kicked.set(userId, timer);
+}
+
+/** What one read of a calendar answered. */
+interface CalendarRead {
+  events: UpcomingEvent[];
+  /** Everything on the person's own calendar, call or not. */
+  all: CalendarEvent[];
+  /** The past, or what is coming, had more than a read carries. */
+  truncatedPast: boolean;
+  truncated: boolean;
+  /** When it was read, ms: the window it speaks for is counted from here. */
+  readAt: number;
+}
+
+/** The provider's half of a sync: no database work, so several run at once and a slow one holds up nobody. */
+async function readConnection(conn: CalendarConnection): Promise<CalendarRead> {
+  // Taken immediately BEFORE the fetches so the window the rows are compared
+  // over matches the one the provider answers for ([fetchNow-90d, fetchNow+60d]
+  // with fetchNow >= readAt).
+  const readAt = Date.now();
+  // TWO fetches, not one widened window. Google caps a page at 250 events
+  // ordered by start time, so a single [now-90d, now+7d] request on a busy
+  // calendar truncates on the FUTURE side, silently starving dispatch of the
+  // meetings that still need a bot. Separate calls give the schedule and the
+  // history their own budget. The windows overlap on a call running right now
+  // (timeMin cuts on event END, timeMax on event START), so merge de-duped by
+  // event id.
+  const signal = AbortSignal.timeout(READ_DEADLINE_MS);
+  const [ahead, behind] = await withAccessToken(conn, (accessToken) =>
+    Promise.all([
+      listUpcomingMeetEventsFor(conn, accessToken, { lookaheadDays: READ_AHEAD_DAYS, signal }),
+      listUpcomingMeetEventsFor(conn, accessToken, { lookbehindDays: LOOKBEHIND_DAYS, lookaheadDays: 0, signal }),
+    ]),
+  );
+  return {
+    events: [...new Map([...ahead.events, ...behind.events].map((e) => [e.id, e])).values()],
+    all: [...new Map([...(ahead.all ?? []), ...(behind.all ?? [])].map((e) => [e.id, e])).values()],
+    truncated: ahead.truncated,
+    truncatedPast: behind.truncated,
+    readAt,
+  };
+}
+
+/**
+ * Whether this call looks new here only because a teammate's sync, which owns its row, has not seen the move yet: they
+ * have an upcoming row with this link at a time this calendar no longer has it at. A second row made now would hold the
+ * new time and leave theirs, with its notes and choices, at the old one. Never for long: the link may be a room that
+ * other meetings use.
+ */
+async function teammateIsMovingIt(conn: CalendarConnection, ev: UpcomingEvent, events: UpcomingEvent[], nowMs: number): Promise<boolean> {
+  const key = `${conn.userId}:${ev.id}:${ev.start}`;
+  const since = waitingSince.get(key) ?? nowMs;
+  const starts = events.filter((e) => e.status === "confirmed" && e.meetingUrl === ev.meetingUrl).map((e) => Date.parse(e.start));
+  const wait =
+    nowMs - since < MOVE_WAIT_MS &&
+    Date.parse(ev.start) - nowMs > 2 * MOVE_WAIT_MS &&
+    (await teammatesUpcomingStarts(conn.orgId, ev.meetingUrl, conn.userId, new Date(nowMs - 10 * 60_000).toISOString())).some(
+      (start) => !starts.some((s) => Math.abs(s - Date.parse(start)) <= 120_000),
+    );
+  if (waitingSince.size > 1_000) waitingSince.clear();
+  if (wait) waitingSince.set(key, since);
+  return wait;
+}
+
+/** The database's half: diff what was read against the owner's rows, apply it, and send the bots that are due. */
+async function applyRead(conn: CalendarConnection, read: CalendarRead): Promise<SingleConnectionSyncResult> {
+  const { events, all, truncated, truncatedPast, readAt: nowMs } = read;
   const errors: string[] = [];
   const dispatchedIds: string[] = [];
   let created = 0;
@@ -441,44 +671,14 @@ export async function syncOneConnection(
   let cancelled = 0;
   let dispatched = 0;
 
-  const accessToken = await getValidAccessToken(conn);
-
-  // Diff window for existing rows, taken immediately BEFORE the fetches so it
-  // matches the window Google actually answers for ([fetchNow-90d, fetchNow+7d]
-  // with fetchNow >= nowMs). The planner's disappearance-cancel ("row in
-  // window, absent from response") is only sound for rows the fetch could have
-  // returned — a row outside the fetched window must never be cancelled for
-  // not showing up in it. Google's timeMin cuts on event END time, so every
-  // row starting at/after `nowMs - 90d` still has its event in the response if
-  // it exists at all. Only `upcoming` rows are cancellable anyway, and nothing
-  // stays `upcoming` for long once its grace window closes — so the widened
-  // low edge adds no new cancel risk to the history it now covers.
-  const nowMs = Date.now();
+  // The planner's disappearance-cancel ("row in window, absent from response")
+  // is only sound for rows the fetch could have returned. Google's timeMin cuts
+  // on event END time, so every row starting at/after `nowMs - 90d` still has
+  // its event in the response if it exists at all.
   const windowFrom = new Date(nowMs - LOOKBEHIND_MS).toISOString();
-  const windowTo = new Date(nowMs + LOOKAHEAD_MS).toISOString();
+  const windowTo = new Date(nowMs + READ_AHEAD_MS).toISOString();
+  const importTo = new Date(nowMs + LOOKAHEAD_MS).toISOString();
 
-  // TWO fetches, not one widened window. Google caps a page at 250 events
-  // ordered by start time, so a single [now-90d, now+7d] request on a busy
-  // calendar truncates on the FUTURE side — silently starving dispatch of the
-  // meetings that still need a bot. Separate calls give the schedule and the
-  // history their own budget, and a history page that truncates costs only
-  // older rows. The windows overlap on a call running right now (timeMin cuts
-  // on event END, timeMax on event START), so merge de-duped by event id.
-  const [ahead, behind] = await Promise.all([
-    listUpcomingMeetEventsFor(conn, accessToken, {
-      lookaheadDays: LOOKAHEAD_DAYS,
-    }),
-    listUpcomingMeetEventsFor(conn, accessToken, {
-      lookbehindDays: LOOKBEHIND_DAYS,
-      lookaheadDays: 0,
-    }),
-  ]);
-  const events = [
-    ...new Map([...ahead.events, ...behind.events].map((e) => [e.id, e])).values(),
-  ];
-  // Either page truncating suppresses the planner's disappearance-cancel: a
-  // short page can't prove an event is gone, whichever half dropped it.
-  const truncated = ahead.truncated || behind.truncated;
   // `tombs`: calendar meetings deleted in this org, which the look-behind would
   // otherwise import again on this tick. The owner's own go to the planner
   // (rule 7); everyone's to the org-wide check in the creates loop.
@@ -498,8 +698,39 @@ export async function syncOneConnection(
     existing.filter(
       (m): m is Meeting & { calendarEventId: string } => typeof m.calendarEventId === "string",
     ),
-    { truncated, nowMs, deleted },
+    { truncated, truncatedPast, windowTo: nowMs + READ_AHEAD_MS, nowMs, deleted },
   );
+  plan.creates = plan.creates.filter((ev) => ev.start <= importTo);
+
+  // Rows whose event the read did not carry: deleted, or moved past the window.
+  // Only asking for the event tells, and a moved one takes its new date. Those
+  // already past the window are asked for again now and then.
+  const answered = new Set(events.flatMap((e) => (e.formerId ? [e.id, e.formerId] : [e.id])));
+  const unread = plan.cancels.filter((row) => !answered.has(bareEventId(row.calendarEventId)));
+  if (nowMs - (farAskedAt.get(conn.userId) ?? 0) >= FAR_EVERY_MS) {
+    farAskedAt.set(conn.userId, nowMs);
+    for (const m of existing) {
+      if (m.status !== "upcoming" || !m.calendarEventId || m.startedAt <= windowTo) continue;
+      if (!answered.has(bareEventId(m.calendarEventId))) unread.push({ ...m, calendarEventId: m.calendarEventId });
+    }
+  }
+  if (unread.length > 0) {
+    plan.cancels = plan.cancels.filter((row) => !unread.includes(row));
+    const signal = AbortSignal.timeout(READ_DEADLINE_MS);
+    try {
+      const found = await withAccessToken(conn, (accessToken) =>
+        mapLimit(unread, READS_AT_ONCE, (row) => findMeetEventFor(conn, accessToken, bareEventId(row.calendarEventId), signal)),
+      );
+      found.forEach((ev, i) => {
+        const row = unread[i]!;
+        if (ev?.status !== "confirmed" || ev.start <= windowTo) plan.cancels.push(row);
+        else plan.updates.push(...planEventSync([ev], [row], { truncated: true }).updates);
+      });
+    } catch (err) {
+      // Not answered is not deleted: they stay as they are, and are asked for again on the next tick.
+      errors.push(`unread events: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
 
   // Batch-hydrate `users` for every attendee across the WHOLE plan (creates +
   // updates) in one query — avoids an N+1 per event.
@@ -527,72 +758,81 @@ export async function syncOneConnection(
   const sharedLevel = await autoShareLevel(conn.orgId);
   const orgDefault = await chosenSharing(conn.orgId);
 
-  for (const ev of plan.creates) {
-    // The organizer owns the call. When a teammate's sync imported it first,
-    // the row went to them, and on an internal call nobody could then record
-    // it: the owner is not the organizer (`organizerMustAgree`) and the
-    // organizer is not the owner ("HOG prep"). The organizer's
-    // sync takes the row over while it is still `upcoming`. Only an internal
-    // call: on a call with outside guests the teammate who imported it may
-    // record it on their own rule, and handing it to an organizer whose rule
-    // is "none" would leave it unrecorded.
-    if (ev.organizer?.self === true) {
-      const theirs = await upcomingOrgCalendarMeeting(conn.orgId, ev.meetingUrl, ev.start);
-      if (
-        theirs &&
-        theirs.createdBy !== conn.userId &&
-        theirs.organizerSelf !== true &&
-        isInternalCall(theirs)
-      ) {
-        const next = handOverToOrganizer(theirs, ev, conn, userByEmail, sharedLevel, orgDefault);
-        try {
-          await upsertMeeting(next);
-        } catch (err) {
-          if (isUniqueViolation(err)) continue;
-          throw err;
-        }
-        updated++;
-        applied.push(next);
-        continue;
+  // One meeting that cannot be written must not keep the rest of the calendar
+  // from being applied, on this tick and every one after it.
+  const each = async <T>(items: readonly T[], apply: (item: T) => Promise<void>) => {
+    for (const item of items) {
+      try {
+        await apply(item);
+      } catch (err) {
+        errors.push(`event: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
-    // Org-wide dedupe: a teammate's sync may already own this call instance
-    // (one bot per call, org-wide). The planner can't see other users' rows,
-    // so this guard stays here; the join_slot unique index is the backstop
-    // when two syncs race past it.
-    if (await orgCalendarMeetingExists(conn.orgId, ev.meetingUrl, ev.start)) continue;
-    // The same rule for a delete: once the row's owner deleted the call, a
-    // teammate's sync must not import it again under their own name.
-    if (deletedInOrg(ev, conn.orgId, tombs)) continue;
-    const meeting = materializeMeeting(ev, conn, userByEmail, nowMs, sharedLevel, orgDefault);
-    try {
-      await upsertMeeting(meeting);
-    } catch (err) {
-      if (isUniqueViolation(err)) continue; // raced another writer — theirs stands
-      throw err;
-    }
-    created++;
-    applied.push(meeting);
-  }
+  };
 
-  for (const { row, ev } of plan.updates) {
+  // Cancels, then moves, then new ones: each lets go of the place the next may take.
+  await each(plan.cancels, async (row) => {
     const full = fullById.get(row.id);
-    if (!full) continue; // planner rows come from `existing`; defensive only
+    if (!full) return;
+    await upsertMeeting({ ...full, status: "cancelled" });
+    cancelled++;
+  });
+
+  // Moves and restores take a slot, and may be after one another's.
+  const moving = new Set(
+    plan.updates
+      .filter(({ row, ev }) => row.startedAt !== ev.start || row.meetingUrl !== ev.meetingUrl || row.status === "cancelled")
+      .map(({ row }) => row.id),
+  );
+  await releaseJoinSlots([...moving]);
+  // Moved while the notetaker is out for the old time: its new time gets a row once that one is over (rule 6), and
+  // nothing in the calendar will change to say when.
+  const startOf = new Map(events.filter((e) => e.status === "confirmed").map((e) => [e.id, e.start]));
+  let waiting = existing.some((m) => {
+    if (!m.calendarEventId || FINISHED.has(m.status) || m.status === "upcoming" || m.status === "cancelled") return false;
+    const start = startOf.get(bareEventId(m.calendarEventId));
+    return start !== undefined && start !== m.startedAt;
+  });
+  const madeRoom = moving.size > 0 || plan.cancels.length > 0;
+  await each(plan.updates, async ({ row, ev }) => {
+    const full = fullById.get(row.id);
+    if (!full) return; // planner rows come from `existing`; defensive only
     // No retro-promotion: `refreshMeeting` spreads the stored row first, so an
     // already-imported private meeting stays private even after the owner
     // answers the share rule or an org colleague is added to the invite. The
     // matrix is an import-time decision; this path deliberately never re-runs it.
     // A move onto a slot another row already holds (a teammate's row for the
-    // same call, or a later instance of the series that was recorded) is left
-    // undone: their row covers the call. Checked before the write, because the
-    // unique index would refuse it on every tick, forever, and Postgres logs
-    // each refusal as an ERROR (one a minute for a month).
-    if (
-      row.startedAt !== ev.start &&
-      (await orgCalendarMeetingExists(conn.orgId, ev.meetingUrl, ev.start, row.id))
-    ) {
-      continue;
+    // same call, or a later instance of the series that was recorded): their
+    // row covers the call, so this one is cancelled rather than left at a time
+    // the call is no longer at, and comes back once the slot is free. Checked
+    // before the write, because the unique index would refuse it on every
+    // tick, forever, and Postgres logs each refusal as an ERROR (
+    // one a minute for a month).
+    if (moving.has(row.id) && (await orgCalendarMeetingExists(conn.orgId, ev.meetingUrl, ev.start, [...moving]))) {
+      moving.delete(row.id);
+      if (row.status !== "cancelled") {
+        await upsertMeeting({ ...full, status: "cancelled" });
+        cancelled++;
+      }
+      // Unless this owner organizes the call and the row in the way is a
+      // teammate's import of the same move: the organizer takes that one, with
+      // their own record/don't-record choice.
+      const theirs =
+        ev.organizer?.self === true
+          ? await upcomingOrgCalendarMeeting(conn.orgId, ev.meetingUrl, ev.start)
+          : null;
+      if (theirs && organizerTakesOver(theirs, ev, conn)) {
+        const handed: Meeting = {
+          ...handOverToOrganizer(theirs, ev, conn, userByEmail, sharedLevel, orgDefault),
+          ...(full.autoJoinOverride ? { autoJoinOverride: full.autoJoinOverride } : {}),
+        };
+        await upsertMeeting(handed);
+        updated++;
+        applied.push(handed);
+      }
+      return;
     }
+    moving.delete(row.id);
     const next = refreshMeeting(full, ev, userByEmail);
     try {
       await upsertMeeting(next);
@@ -600,19 +840,53 @@ export async function syncOneConnection(
       // A reschedule can land on a join_slot another row already holds (e.g. a
       // teammate's row for the same call at the new time). Leave ours as-is —
       // their bot covers the call.
-      if (isUniqueViolation(err)) continue;
+      if (isUniqueViolation(err)) return;
       throw err;
     }
     updated++;
     applied.push(next);
-  }
+  });
 
-  for (const row of plan.cancels) {
-    const full = fullById.get(row.id);
-    if (!full) continue;
-    await upsertMeeting({ ...full, status: "cancelled" });
-    cancelled++;
-  }
+  await each(plan.creates, async (ev) => {
+    // The organizer owns the call: when a teammate's sync imported it first,
+    // the organizer's takes the row over while it is still `upcoming`.
+    if (ev.organizer?.self === true) {
+      const theirs = await upcomingOrgCalendarMeeting(conn.orgId, ev.meetingUrl, ev.start);
+      if (theirs && organizerTakesOver(theirs, ev, conn)) {
+        const next = handOverToOrganizer(theirs, ev, conn, userByEmail, sharedLevel, orgDefault);
+        try {
+          await upsertMeeting(next);
+        } catch (err) {
+          if (isUniqueViolation(err)) return;
+          throw err;
+        }
+        updated++;
+        applied.push(next);
+        return;
+      }
+    }
+    // Org-wide dedupe: a teammate's sync may already own this call instance
+    // (one bot per call, org-wide). The planner can't see other users' rows,
+    // so this guard stays here; the join_slot unique index is the backstop
+    // when two syncs race past it.
+    if (await orgCalendarMeetingExists(conn.orgId, ev.meetingUrl, ev.start)) return;
+    // The same rule for a delete: once the row's owner deleted the call, a
+    // teammate's sync must not import it again under their own name.
+    if (deletedInOrg(ev, conn.orgId, tombs)) return;
+    if (ev.organizer?.self !== true && (await teammateIsMovingIt(conn, ev, events, nowMs))) {
+      waiting = true;
+      return;
+    }
+    const meeting = materializeMeeting(ev, conn, userByEmail, nowMs, sharedLevel, orgDefault);
+    try {
+      await upsertMeeting(meeting);
+    } catch (err) {
+      if (isUniqueViolation(err)) return; // raced another writer: theirs stands
+      throw err;
+    }
+    created++;
+    applied.push(meeting);
+  });
 
   // What this tick created or moved — the only rows that may go late
   // (`joinableLate`): Google only just told us about them. Never on a first
@@ -630,7 +904,14 @@ export async function syncOneConnection(
     if (m.status === "upcoming" && !touched.has(m.id)) applied.push(m);
   }
 
+  let eventsChanged = false;
+  await each([all], async (events) => {
+    eventsChanged = await saveOwnEvents(conn.userId, { events, readAt: nowMs, from: nowMs - LOOKBEHIND_MS, truncated, truncatedPast });
+  });
+
   await setCalendarLastSyncedAt(conn.userId, new Date().toISOString());
+  // Not waited for: another app being slow holds up nobody's calendar here.
+  if (eventsChanged) void tellFennecChanged(conn.userId).catch((err) => console.warn(`[calendar] telling Fennec: ${err instanceof Error ? err.message : "failed"}`));
 
   // Dispatch pass, gated per-row by the shared predicate. `shouldDispatch`
   // rejects everything not `upcoming`+botless+due, and applies the owner's
@@ -654,7 +935,7 @@ export async function syncOneConnection(
     publish(conn.orgId, { topic: "meetings" });
   }
 
-  return { created, updated, cancelled, dispatched, dispatchedIds, errors };
+  return { created, updated, cancelled, dispatched, dispatchedIds, madeRoom, waiting, errors };
 }
 
 export async function runCalendarSync(): Promise<SyncResult> {
@@ -666,7 +947,6 @@ export async function runCalendarSync(): Promise<SyncResult> {
       cancelled: 0,
       dispatched: 0,
       reconciled: 0,
-      photosRefreshed: 0,
       errors: [],
       skipped: true,
     };
@@ -678,17 +958,17 @@ export async function runCalendarSync(): Promise<SyncResult> {
   let cancelled = 0;
   let dispatched = 0;
   let reconciled = 0;
-  let photosRefreshed = 0;
   // Orgs already refreshed this tick — a connection sweep visits users, but
   // photos are org-scoped, so we only need to touch each org once even when
   // several teammates in the same org have directory scope.
-  const photosRefreshedOrgs = new Set<string>();
 
   try {
     // Reconciliation sweep piggybacks on this per-minute tick (no new endpoint or
     // datastore): flip meetings orphaned by a bot-service restart to `failed`.
     try {
-      reconciled = await markStuckMeetingsFailed();
+      const lost = await markStuckMeetingsFailed();
+      reconciled = lost.length;
+      await notifyBotsLost(lost);
     } catch (err) {
       errors.push(`reconcile: ${err instanceof Error ? err.message : String(err)}`);
     }
@@ -698,6 +978,12 @@ export async function runCalendarSync(): Promise<SyncResult> {
       reconciled += await reconcileLostBots();
     } catch (err) {
       errors.push(`reaper: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    // And a meeting transcribed in a browser tab whose page has gone quiet for good (lib/tab-capture/).
+    try {
+      reconciled += await reconcileLostTabCaptures();
+    } catch (err) {
+      errors.push(`tab capture: ${err instanceof Error ? err.message : String(err)}`);
     }
 
     // The org calendar gives anyone who signed in since the last tick their
@@ -718,58 +1004,32 @@ export async function runCalendarSync(): Promise<SyncResult> {
     // explicit rather than an ordering accident.
     const dispatchedThisTick = new Set<string>();
 
-    for (const conn of connections) {
-      // The provider refused this token for good; only the user can fix it, and
-      // the app is already asking them to. Asking the provider again every tick
-      // would only add a failed refresh and an error line each time. Meetings
-      // it already imported still dispatch through the global due-sweep below.
-      if (conn.needsReconnectAt) continue;
+    // The provider refused some of these for good; only their people can fix
+    // it, and they have been asked to. Asking the provider again every tick
+    // would only add a failed refresh and an error line each time. Meetings
+    // already imported still dispatch through the global due-sweep below.
+    const healthy = connections.filter((c) => !c.needsReconnectAt);
+    // Calendars are read several at a time, so one that does not answer holds
+    // up nobody. The opt-in ones go first, as listSyncConnections orders them.
+    const syncOne = async (conn: CalendarConnection) => {
       try {
-        // Weekly people-image refresh piggybacks on this tick when the caller's
-        // connection has the directory scope. Guarded by (a) the directory
-        // granted (Google's `directory.readonly` or Microsoft's
-        // `User.ReadBasic.All`, each in its own vocabulary: `hasPhotoScope`),
-        // (b) org not already refreshed this tick, (c) the org's last refresh
-        // older than PHOTO_STALE_MS (or never refreshed). A refresh failure is
-        // logged but must not abort the calendar sweep.
-        const photoProvider = conn.provider === "microsoft" ? "microsoft" : "google";
-        if (
-          hasPhotoScope(conn) &&
-          !photosRefreshedOrgs.has(conn.orgId)
-        ) {
-          try {
-            const last = await getPeopleImagesRefreshedAt(conn.orgId);
-            const isStale = !last || Date.now() - last.getTime() > PHOTO_STALE_MS;
-            if (isStale) {
-              const accessToken = await getValidAccessToken(conn);
-              await refreshPeopleImagesForOrg(
-                conn.orgId,
-                accessToken,
-                domainOf(conn.googleEmail),
-                photoProvider,
-              );
-              photosRefreshedOrgs.add(conn.orgId);
-              photosRefreshed++;
-              publish(conn.orgId, { topic: "people" });
-            }
-          } catch (err) {
-            errors.push(
-              `photos ${conn.orgId}: ${err instanceof Error ? err.message : String(err)}`,
-            );
-          }
-        }
-
-        const one = await syncOneConnection(conn);
-        created += one.created;
-        updated += one.updated;
-        cancelled += one.cancelled;
-        dispatched += one.dispatched;
-        for (const id of one.dispatchedIds) dispatchedThisTick.add(id);
-        for (const e of one.errors) errors.push(e);
+        await exclusively(conn, (one) => {
+          if (!one) return;
+          created += one.created;
+          updated += one.updated;
+          cancelled += one.cancelled;
+          dispatched += one.dispatched;
+          for (const id of one.dispatchedIds) dispatchedThisTick.add(id);
+          for (const e of one.errors) errors.push(e);
+        });
       } catch (err) {
         errors.push(`conn ${conn.userId}: ${err instanceof Error ? err.message : String(err)}`);
       }
-    }
+      await ensurePush(conn);
+    };
+    const optedIn = (c: CalendarConnection) => (c.autoJoinRule ?? "none") !== "none";
+    await mapLimit(healthy.filter(optedIn), READS_AT_ONCE, syncOne);
+    await mapLimit(healthy.filter((c) => !optedIn(c)), READS_AT_ONCE, syncOne);
 
     // Global due-sweep — the ONLY path that promotes `upcoming` rows outside a
     // connection's own sync pass. `listDueUpcomingMeetings` returns exclusively
@@ -783,9 +1043,9 @@ export async function runCalendarSync(): Promise<SyncResult> {
     // listDueUpcomingMeetings and markStuckMeetingsFailed) — see the helper's
     // doc comment for the YAGNI ceiling.
     try {
-      reconciled += await reapStaleDispatchClaims(
-        new Date(Date.now() - DISPATCH_GRACE_MS).toISOString(),
-      );
+      const lost = await reapStaleDispatchClaims(new Date(Date.now() - DISPATCH_GRACE_MS).toISOString());
+      reconciled += lost.length;
+      await notifyBotsLost(lost);
     } catch (err) {
       errors.push(`reap-claims: ${err instanceof Error ? err.message : String(err)}`);
     }
@@ -856,7 +1116,6 @@ export async function runCalendarSync(): Promise<SyncResult> {
       cancelled,
       dispatched,
       reconciled,
-      photosRefreshed,
       errors,
     };
   } finally {

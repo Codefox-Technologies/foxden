@@ -8,8 +8,6 @@
   height: 100dvh; min-width: 0; overflow: hidden;
   border-left: 1px solid var(--fx-line); background: var(--fx-surface);
 }
-/* Its exit is drawn on the graph alone (graph.css); anywhere else a closed panel goes at once. */
-.fx-shell:not(:has(.lib-graph-screen)) > .lib-preview-panel[data-leaving] { display: none; }
 .lib-preview-panel:focus { outline: none; }
 .lib-preview-panel:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: -2px; }
 .lib-preview-panel-head { padding: var(--fx-space-3) var(--fx-space-4); border-bottom: 1px solid var(--fx-line-soft); }

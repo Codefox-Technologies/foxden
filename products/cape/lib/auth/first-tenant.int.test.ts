@@ -1,9 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * Production's first day had an admin and no tenant — nothing on the first-run path made one — so every
- * screen that asks `theTenant()` answered 409 `tenant_ambiguous`. A blank database and `/setup` must leave a whole
- * install; the engine's boot heals one that passed `/setup` before, and never makes a second tenant.
+ * A blank database and `/setup` must leave a whole install: without a tenant, every screen that asks `theTenant()` answers 409
+ * `tenant_ambiguous`. The engine's boot heals one that has none, and never makes a second tenant.
  */
 const auth = vi.hoisted(() => ({ token: undefined as string | undefined }));
 vi.mock("next/headers", () => ({
@@ -11,6 +10,10 @@ vi.mock("next/headers", () => ({
     set: (_name: string, value: string) => { auth.token = value; } }),
 }));
 
+const company = vi.hoisted(() => ({ profile: null as { country?: string } | null }));
+vi.mock("@/lib/config/org", async original => ({ ...(await original<typeof import("@/lib/config/org")>()), workspaceProfileNow: async () => company.profile }));
+
+process.env.SEED_OWNER_EMAIL = "founder@cape.test";
 const { env } = await import("@/lib/config/env");
 const { db, sql } = await import("@/lib/db/client");
 const { resetDb } = await import("@/lib/test/db");
@@ -41,7 +44,7 @@ const scope = async () => ({
 });
 const admin = () => sql`INSERT INTO users (id, email, name, role) VALUES ('usr_firsttenantadm1', 'founder@cape.test', 'Founder', 'admin')`;
 
-beforeEach(async () => { await resetDb(); auth.token = undefined; });
+beforeEach(async () => { await resetDb(); auth.token = undefined; company.profile = null; });
 
 describe("first boot", () => {
   it("a blank database and /setup leave one tenant, its client and queue, and every manager screen answers", async () => {
@@ -58,6 +61,40 @@ describe("first boot", () => {
       const answer = await route.GET(get(path));
       expect([path, answer.status]).toEqual([path, 200]);
     }
+  });
+});
+
+describe("first boot through Foxden Admin", () => {
+  it("keeps nobody Admin let in waiting for the owner: the whole install is made, with the owner to manage it", async () => {
+    const { findOrCreateSsoUser } = await import("./sso");
+    expect(await findOrCreateSsoUser(db, { email: "ruth@cape.test", name: "Ruth" })).toEqual({ refuse: "setup_required" });
+    expect((await scope()).tenants).toEqual([]);
+    expect(await findOrCreateSsoUser(db, { email: "ruth@cape.test", name: "Ruth", admitted: true })).toMatchObject({ name: "Ruth", role: "member" });
+    const { tenants, clients, queues } = await scope();
+    expect([tenants.length, clients.length, queues.length]).toEqual([1, 1, 1]);
+    const people = () => sql<{ email: string; name: string; role: string }[]>`SELECT email, name, role FROM users ORDER BY email`;
+    expect(await people()).toMatchObject([{ email: "founder@cape.test", name: "founder", role: "admin" }, { email: "ruth@cape.test", role: "member" }]);
+    await findOrCreateSsoUser(db, { email: "founder@cape.test", name: "Olive Hart", admitted: true });
+    expect(await people()).toMatchObject([{ name: "Olive Hart", role: "admin" }, { name: "Ruth" }]);
+  });
+});
+
+describe("the country calls start with", () => {
+  const firstManager = async () => {
+    const { findOrCreateSsoUser } = await import("./sso");
+    const { readCallingSettings } = await import("@/lib/admin/calling");
+    await findOrCreateSsoUser(db, { email: "founder@cape.test", name: "Olive", admitted: true });
+    const [{ id }] = (await scope()).tenants;
+    return { settings: await readCallingSettings(db, id), rows: (await sql`SELECT 1 FROM outbound_settings`).length };
+  };
+  it("is the company's, as Foxden Admin holds it, with every other rule as a new install has it", async () => {
+    const { DEFAULT_CALLING } = await import("@/lib/admin/calling");
+    company.profile = { country: "GB" };
+    expect(await firstManager()).toEqual({ settings: { ...DEFAULT_CALLING, countries: ["GB"], homeCountry: "GB" }, rows: 1 });
+  });
+  it("is left to be chosen where Admin holds none", async () => {
+    company.profile = {};
+    expect((await firstManager()).rows).toBe(0);
   });
 });
 

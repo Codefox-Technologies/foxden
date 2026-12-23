@@ -26,14 +26,10 @@ import { STAGE_KEY } from "./stage-roles";
 import { stageSql } from "./stage-sql";
 
 /**
- * The two one-off checks Part A of Bastian's PRD of 5 October asks for before
- * the outreach moves can be trusted on existing data. Each plans first (a list
- * a person reads) and writes only when the script is run with `--apply`, in one
- * transaction; a second run finds nothing left to do. The scripts are
- * `scripts/backfill-email-direction.ts` and `scripts/check-contacted-leads.ts`.
+ * Each check plans first and writes only with `--apply`, in one transaction; a second run finds nothing.
+ * Scripts: `scripts/backfill-email-direction.ts` and `scripts/check-contacted-leads.ts`.
  */
 
-/** One Gmail- or Outlook-synced note with no direction yet, and the direction it would get. */
 interface DirectionFill {
   activityId: string;
   title: string;
@@ -45,12 +41,8 @@ interface DirectionFill {
 }
 
 /**
- * Every Gmail or Outlook note (synced, or imported by hand) written before it stored
- * `direction`, with the direction `mailDirection` reads from its sender, the
- * mailbox it was synced from and the team's addresses (`teamSenders`), the
- * rule the sync now writes by: whatever anyone on the team sent is outbound.
- * Whether a past message was an automatic reply cannot be known: its headers
- * were never kept, so `autoReply` is not filled in.
+ * By the rule the sync writes by (`mailDirection`): whatever anyone on the team sent is outbound.
+ * `autoReply` is not filled in, because a past message's headers were never kept.
  */
 export async function planDirectionBackfill(tx: DbOrTx): Promise<DirectionFill[]> {
   const rows = await tx
@@ -59,8 +51,7 @@ export async function planDirectionBackfill(tx: DbOrTx): Promise<DirectionFill[]
       title: activities.title,
       occurredAt: activities.occurredAt,
       participants: activities.participants,
-      // The mailbox of the provider that wrote the note (an `outlook-*` source is
-      // Microsoft 365's), as Settings, Synced email reads it: one person may have both.
+      // Of the provider that wrote the note: one person may have both.
       mailbox: sql<string | null>`CASE WHEN ${activities.payload}->>'source' LIKE 'outlook-%'
         THEN ${microsoftConnections.accountEmail} ELSE ${googleConnections.accountEmail} END`,
     })
@@ -90,7 +81,6 @@ export async function planDirectionBackfill(tx: DbOrTx): Promise<DirectionFill[]
   });
 }
 
-/** Write the planned directions onto the notes still without one. Returns how many were written. */
 export async function applyDirectionBackfill(tx: DbOrTx, fills: readonly DirectionFill[]): Promise<number> {
   let written = 0;
   for (const way of ["inbound", "outbound"] as const) {
@@ -106,45 +96,40 @@ export async function applyDirectionBackfill(tx: DbOrTx, fills: readonly Directi
   return written;
 }
 
-/** What the check says about one lead at Contacted. */
 export type ContactedVerdict =
-  /** A connected call or a reply: it really is Contacted, and stays. */
+  /** A connected call or a reply: it stays. */
   | "keep"
   /** Outbound attempts only: it moves back to Outreach attempted once approved. */
   | "move"
   /**
-   * It stays until a person has read its records: it once reached Discovery
-   * booked or later, or a note may record a conversation the check cannot read
-   * (a LinkedIn note from before Log reply, with no direction; a WhatsApp note).
+   * A person has to read its records: it once reached Discovery booked or later, or a note may hold a
+   * conversation the check cannot read (a LinkedIn note with no direction, a WhatsApp note).
    */
   | "look"
-  /** Nothing found either way: it stays, and is listed for a person to look at. */
+  /** It stays, and is listed for a person to look at. */
   | "nothing_found";
 
 interface ContactedCheckRow {
   leadId: string;
   name: string;
   verdict: ContactedVerdict;
-  /** What decided it, in words, then the lead's evidence with its kind and date, for the list. */
+  /** In words, then the lead's evidence with its kind and date. */
   why: string;
   /** For `move`: the earliest attempt, which proves Outreach attempted in the milestone log. */
   firstAttempt: { proof: "call" | "email" | "manual"; ref: string; at: Date } | null;
   /**
-   * The call whose automatic move put the lead at Contacted, when its latest
-   * move into Contacted was one; null when a person, a message or nothing on
+   * Set when the lead's latest move into Contacted was a call's; null when a person, a message or nothing on
    * record put it there (`scripts/correct-call-contacted.ts` leaves those).
    */
   movedByCall: { callId: string; talkTimeSec: number | null } | null;
 }
 
-/** One call or message on the person's record, as the check reads it. */
 interface Evidence {
   label: string;
   at: Date;
   ref: string;
-  /** A conversation: a connected call, or a reply they wrote. */
+  /** A connected call, or a reply they wrote. */
   reply?: boolean;
-  /** An outbound attempt, and what proves it in the milestone log. */
   attempt?: "call" | "email" | "manual";
   /** May record a conversation the check cannot read: a person decides. */
   unclear?: boolean;
@@ -153,18 +138,10 @@ interface Evidence {
 const day = (d: Date) => d.toISOString().slice(0, 10);
 
 /**
- * Every lead at Contacted, checked against its person's calls and messages.
- * A connected call (`isConnectedCall`), an email from their own address,
- * synced or imported by hand, that was not an automatic reply, or a LinkedIn
- * reply keeps it. A lead that once reached Discovery booked or later (its
- * stage history or a milestone row says so), or whose person has a LinkedIn
- * note with no direction or a WhatsApp note, is listed for a person to look
- * at. Otherwise an outbound attempt (a call with any outcome but wrong_number,
- * an email Fennec sent or a rep logged, a synced or imported email out of a
- * rep's mailbox, a LinkedIn message) lists it to move back to Outreach
- * attempted. With neither it stays. Each row lists the evidence it read, so
- * Bastian can see why. Run the direction backfill first, so the emails recorded
- * before Gmail notes stored a direction count as attempts.
+ * A connected call, a reply from their own address that was not automatic, or a LinkedIn reply keeps the
+ * lead at Contacted. Otherwise an outbound attempt lists it to move back to Outreach attempted; with
+ * neither it stays. One that once went further, or has a note the check cannot read, is listed for a
+ * person. Run the direction backfill first, or older emails do not count as attempts.
  */
 export async function planContactedCheck(tx: DbOrTx, opts: { leadIds?: readonly string[] } = {}): Promise<ContactedCheckRow[]> {
   const [{ connectedCallSeconds }, roles] = await Promise.all([getSettings(tx), callOutcomeRoles(tx)]);
@@ -209,8 +186,8 @@ export async function planContactedCheck(tx: DbOrTx, opts: { leadIds?: readonly 
     })
     .from(activities)
     .where(and(inArray(activities.contactId, contactIds), inArray(activities.kind, ["email_sent", "note"])));
-  // Moved back from Discovery booked or later: its Contacted move may be all
-  // that is left of a real booking, so a person reads it before anything moves.
+  // Its Contacted move may be all that is left of a real booking, so a person reads it before anything
+  // moves.
   const furtherRows = await tx
     .select({ leadId: auditEvents.entityId })
     .from(auditEvents)
@@ -234,7 +211,7 @@ export async function planContactedCheck(tx: DbOrTx, opts: { leadIds?: readonly 
         ),
     );
   const wentFurther = new Set(furtherRows.map((r) => r.leadId));
-  // Each lead's latest move into Contacted, newest first so the first seen wins.
+  // Newest first, so the first seen wins.
   const moves = await tx
     .select({ leadId: auditEvents.entityId, after: auditEvents.after })
     .from(auditEvents)
@@ -296,7 +273,6 @@ export async function planContactedCheck(tx: DbOrTx, opts: { leadIds?: readonly 
   });
 }
 
-/** What one message or note on the person's record says, for the check. */
 function readMessage(
   m: { id: string; kind: string; payload: Record<string, unknown> | null; participants: string[] | null; occurredAt: Date },
   own: string | null,
@@ -321,28 +297,22 @@ function readMessage(
 }
 
 /**
- * Move the leads Bastian approved back to Outreach attempted. Only an approved
- * lead the check, run again now, still lists to move: one that has had a
- * conversation since, or is no longer at Contacted, is left alone and returned
- * in `skipped`, so the list he said yes to is the most that can change.
- *
- * The move asks nobody "was the earlier move a mistake?": that answer voids
- * every forward move it undoes, and the check is about Contacted alone. The
- * lead's own Contacted rows are voided instead, whatever proved them (a move,
- * a call, a message, an earlier backfill), with the rows they filled in, and
- * the earliest attempt is recorded as what proves Outreach attempted.
+ * Only an approved lead that the check, run again now, still lists to move; the rest are returned in
+ * `skipped`. The move does not answer "was the earlier move a mistake?", since a Yes voids every forward
+ * move it undoes. The lead's own Contacted rows are voided instead, with what they filled in, and the
+ * earliest attempt is recorded as proof.
  */
 export async function applyContactedCheck(
   tx: DbOrTx,
   rows: readonly ContactedCheckRow[],
   approved: ReadonlySet<string>,
   now = new Date(),
-  /** What the move back says and is audited as; the Contacted check's own words when left out. */
+  /** The Contacted check's own words when left out. */
   because?: (row: ContactedCheckRow, attemptedLabel: string) => { title: string; source: string; cause: string },
 ): Promise<{ moved: string[]; skipped: string[] }> {
   const { leadStageLabels } = await getSettings(tx);
   const moved: string[] = [];
-  // Outreach attempted archived (Corwin): there is nowhere to move them back to.
+  // Outreach attempted archived: there is nowhere to move them back to.
   const attempted = await isOfferedOption(tx, "lead_stage", STAGE_KEY.attempted);
   for (const row of rows) {
     if (!attempted) break;
@@ -388,31 +358,20 @@ export async function applyContactedCheck(
   return { moved, skipped: [...approved].filter((id) => !moved.includes(id)) };
 }
 
-/** One lead the call correction reads, for its list. */
 export interface CallContactedRow {
   leadId: string;
   name: string;
-  /** The stage it is at now. */
   status: string;
-  /** The call that moved it to Contacted, and its talk time. */
   callId: string;
   talkTimeSec: number | null;
   why: string;
 }
 
 /**
- * The correction after Bastian's call rule (`connected_call_seconds`,
- * a pickup judged by talk time, a person's outcome both ways): every lead at
- * Contacted whose latest move into Contacted was a call's, and that the
- * Contacted check (`planContactedCheck`, the same rule the live moves read)
- * now finds no conversation for, moves back to Outreach attempted, audited
- * with the source `call-rule` and the rule in words. Left alone and listed:
- * a lead at Contacted a person, a message or nothing on record put there
- * (`byHand`), one the check gives to a person to read (`look`: it was past
- * Contacted once, or a note may hold a conversation), and a lead past
- * Contacted, converted, disqualified or in nurture whose Contacted move rested
- * on such a call (`past`). Writes only with `apply`; a second run finds
- * nothing to move.
+ * Applies the talk-time rule to leads already at Contacted by a call's move: those the check now finds no
+ * conversation for move back, audited with the source `call-rule`. Left alone and listed: `byHand` (a
+ * person, a message or nothing on record put it there), `look` (a person has to read it) and `past` (moved
+ * on since). Writes only with `apply`.
  */
 export async function correctCallContacted(
   tx: DbOrTx,
@@ -433,7 +392,7 @@ export async function correctCallContacted(
   const byHand = rows.filter((r) => r.verdict === "move" && !r.movedByCall).map(as);
   const look = rows.filter((r) => r.verdict === "look" && r.movedByCall).map(as);
 
-  // Past Contacted: each lead's latest call move into Contacted, on a call that is no conversation now.
+  // Each lead's latest call move into Contacted, on a call that is no conversation now.
   const later = await tx.execute<{
     lead_id: string; status: string; first_name: string | null; last_name: string | null; email: string | null;
     call_id: string; outcome: string | null; talk_time_sec: number; outcome_by_hand: boolean;

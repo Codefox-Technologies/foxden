@@ -1,9 +1,6 @@
 /**
- * The sign-in decision, exercised through the real `createAuth` callback.
- *
- * NextAuth itself is mocked to a config recorder: the factory is the only way
- * to get at the callbacks, and none of what is under test here needs an HTTP
- * handler. The config passed to it is the config Auth.js would run.
+ * The sign-in decision through the real `createAuth` callback. NextAuth is mocked to a config recorder: the
+ * factory is the only way to get at the callbacks.
  */
 
 import { describe, expect, it, vi } from "vitest";
@@ -31,8 +28,8 @@ vi.mock("next-auth", () => ({
 }));
 
 const policy = (over: Partial<TenancyPolicy> = {}): TenancyPolicy => ({
-  // gmail.com is allowlisted on purpose: allowed to sign in, never
-  // auto-provisionable, which is the `onOrgUnresolved` branch.
+  // gmail.com is allowlisted on purpose: allowed to sign in, never auto-provisionable (the `onOrgUnresolved`
+  // branch).
   allowedDomains: ["codefox.ai", "gmail.com"],
   adminEmails: [],
   ...over,
@@ -49,8 +46,7 @@ interface SignInArgs {
 function signInOf(options: Omit<CreateAuthOptions, "env">) {
   recorder.config = null;
   createAuth({ ...options, env: {} as NodeJS.ProcessEnv });
-  // Cast past the narrowing from the reset above — the recorder is written by
-  // the mocked NextAuth inside that call, which TS cannot see.
+  // The recorder is written by the mocked NextAuth inside that call, which TS cannot see.
   const config = recorder.config as NextAuthConfig | null;
   const callback = config?.callbacks?.signIn;
   if (!callback) throw new Error("createAuth did not install a signIn callback");
@@ -59,12 +55,7 @@ function signInOf(options: Omit<CreateAuthOptions, "env">) {
 
 const googleAccount = (subject: string) => ({ provider: "google", providerAccountId: subject });
 
-// Stores
-
-/**
- * A store from before this change: `getUserByEmail` + `provision`, optionally
- * `isSsoLinked`. Never learns about subjects.
- */
+/** A store that never learns about subjects. */
 function legacyStore(existing: OrgUser | null, isSsoLinked?: boolean) {
   const provision = vi.fn(
     async (input: ProvisionInput): Promise<OrgUser> => ({
@@ -135,12 +126,10 @@ function subjectStore(seeds: Seed[] = []) {
   return { store, provision, linkSsoSubject, users, links };
 }
 
-// Named attacks
-
 describe("subject-authoritative sign-in", () => {
   it("IdP reassigns an email address to a new person -> old account is not granted", async () => {
-    // alice@codefox.ai left; the IdP handed her address to a new hire, who has
-    // a subject of their own. Nothing about the address proves they are her.
+    // alice@codefox.ai left; the IdP handed her address to a new hire with a subject of their own. Nothing about the
+    // address proves they are her.
     const alice: OrgUser = {
       id: "usr_alice",
       email: "alice@codefox.ai",
@@ -164,8 +153,8 @@ describe("subject-authoritative sign-in", () => {
   });
 
   it("same email, different provider subject -> sign-in refused, onLinkBlocked called", async () => {
-    // The Fennec case: a pre-existing password account with no subject bound.
-    // An email match is the only evidence, and it is not evidence.
+    // A pre-existing password account with no subject bound. An email match is the only evidence, and it is not
+    // evidence.
     const local: OrgUser = {
       id: "usr_local",
       email: "sam@codefox.ai",
@@ -282,8 +271,8 @@ describe("subject-authoritative sign-in", () => {
   });
 
   it("subject-aware store with an OIDC-less sign-in falls through to the email path", async () => {
-    // No `account` means no subject to look up; the store is still subject-aware,
-    // so an existing row it cannot vouch for is refused rather than linked.
+    // No `account` means no subject to look up, so an existing row the store cannot vouch for is refused rather than
+    // linked.
     const user: OrgUser = {
       id: "usr_1",
       email: "p@codefox.ai",
@@ -319,12 +308,9 @@ describe("subject-authoritative sign-in", () => {
   });
 });
 
-// Byte-identical behaviour for a store that implements neither new method
-
 /**
- * The sign-in callback exactly as it was before subjects existed, run against
- * the same fixture as the real one. Any divergence is a regression in a
- * deployed product (Arctic ships a store of precisely this shape).
+ * The callback as it was before subjects existed. Any divergence is a regression for a product with a store of
+ * this shape.
  */
 async function legacyOracle(
   args: SignInArgs,

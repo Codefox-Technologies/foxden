@@ -1,22 +1,22 @@
 "use client";
 import { createContext, useContext } from "react";
+import { usePathname } from "next/navigation";
 import { SessionProvider } from "next-auth/react";
 import { BASE_PATH } from "@codefox/shared/http/base-path";
 import { ConfirmProvider } from "@brand/react/Dialog";
 import { Toaster } from "@brand/react/Toaster";
+import { TabCaptureBar } from "@/components/tab-capture/TabCaptureBar";
+import { SecretCaptureBar } from "@/components/secret/SecretCaptureBar";
 import { UpdateBanner } from "@/components/UpdateBanner";
+import { isGuestPage } from "@/lib/guest-pages";
 import { DEFAULT_BRAND, type BrandIdentity } from "@/lib/brand";
 import type { AccountFace } from "@codefox/shared/contracts/people-profile.ts";
 import { SETTINGS_IN_PRODUCT, type SettingsInAdmin } from "@codefox/shared/access";
 
 const BrandContext = createContext<BrandIdentity>(DEFAULT_BRAND);
 
-/**
- * What the client is told about the Foxden playground (lib/playground.ts),
- * resolved by the root layout per request: null on every other box.
- */
+/** Null on every box that is not the playground. */
 export interface PlaygroundClient {
-  /** The shell's standing notice, with the retention in it. */
   notice: string;
   maxMeetingMinutes: number;
   /** Whether this viewer is one of the box's operators (`ADMIN_EMAILS`), who keep its install-wide controls. */
@@ -30,11 +30,7 @@ export function usePlayground(): PlaygroundClient | null {
   return useContext(PlaygroundContext);
 }
 
-/**
- * Whether this viewer may see the controls that reach past their own
- * workspace (Install, Updates, the setup check, Connect). Always true off the
- * playground, so every existing admin check reads as it did.
- */
+/** Whether this viewer may see controls that reach past their own workspace. Always true off the playground. */
 export function useInstallWide(): boolean {
   const playground = usePlayground();
   return !playground || playground.operator;
@@ -42,18 +38,14 @@ export function useInstallWide(): boolean {
 
 const AccountFaceContext = createContext<AccountFace | null>(null);
 
-/**
- * The signed-in person's name, photo and profile link as Codefox Admin holds them (lib/people-profile.ts),
- * resolved by the root layout per request. Null before sign-in.
- */
+/** As Codefox Admin holds it. Null before sign-in. */
 export function useAccountFace(): AccountFace | null {
   return useContext(AccountFaceContext);
 }
 
 /**
- * Where the settings Codefox Admin manages live (lib/in-admin.ts), resolved by the root layout per request:
- * `inAdmin` is People and Company's addresses in Admin (null while Arctic keeps its own), `serverUrl` Admin's page
- * for the whole server while Admin is connected. A running-alone Arctic gets `SETTINGS_IN_PRODUCT` and null.
+ * `inAdmin`: Admin's addresses for People and Company, null while Arctic keeps its own. `serverUrl`: Admin's
+ * server page, null while Admin is not connected.
  */
 export interface SettingsHomes {
   inAdmin: SettingsInAdmin;
@@ -63,21 +55,24 @@ export interface SettingsHomes {
 const ALONE: SettingsHomes = { inAdmin: SETTINGS_IN_PRODUCT, serverUrl: null };
 const SettingsHomesContext = createContext<SettingsHomes>(ALONE);
 
-/** Where the settings Admin manages live, for the menu (`settingsMenu`). */
 export function useSettingsHomes(): SettingsHomes {
   return useContext(SettingsHomesContext);
 }
 
 /**
- * The install's brand identity, resolved from server env by the root layout.
- * Client components read it from here rather than fetching, so a white-labelled
- * deployment never flashes the default name on first paint.
+ * Only for the suite's Owner, null for everyone else: a notice must not offer a door that is shut to its
+ * reader.
  */
+export function useServerSetup(): string | null {
+  const { serverUrl } = useSettingsHomes();
+  return useAccountFace()?.owner === true ? serverUrl : null;
+}
+
+/** Resolved on the server, so a renamed install never flashes the default name. */
 export function useBrand(): BrandIdentity {
   return useContext(BrandContext);
 }
 
-/** Client-side wrapper so components can read the auth session via useSession(). */
 export function Providers({
   children,
   brand = DEFAULT_BRAND,
@@ -91,15 +86,19 @@ export function Providers({
   accountFace?: AccountFace | null;
   settingsHomes?: SettingsHomes;
 }) {
+  // A guest has no session: asking for one answers 401 and logs an error in their browser.
+  const guest = isGuestPage(usePathname() ?? "/");
   return (
     <BrandContext.Provider value={brand}>
       <PlaygroundContext.Provider value={playground}>
         <AccountFaceContext.Provider value={accountFace}>
           <SettingsHomesContext.Provider value={settingsHomes}>
           {/* Under a base path next-auth/react must call /meet/api/auth (its own navigations, which no fetch shim reaches). */}
-          <SessionProvider {...(BASE_PATH ? { basePath: `${BASE_PATH}/api/auth` } : {})}>
+          <SessionProvider {...(guest ? { session: null, refetchOnWindowFocus: false } : {})} {...(BASE_PATH ? { basePath: `${BASE_PATH}/api/auth` } : {})}>
             <ConfirmProvider>
               {children}
+              <TabCaptureBar />
+              <SecretCaptureBar />
               <UpdateBanner />
               <Toaster />
             </ConfirmProvider>

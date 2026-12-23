@@ -7,14 +7,7 @@
 #
 # Codefox's own instance (/opt/communications, agent.codefox.ai) runs this file
 # too: communications-deploy.yml copies it there and rolls it through the
-# updater, as `foxden update` would for anyone else.
-#
-# NOT the Acme University demo stack. That one lives at /opt/acme-poc, its compose file and
-# release.json come from the clients repo, and communications-deploy.yml
-# only moves its image (see that workflow's header). This file is the
-# self-hosted shape the suite CLI installs, and the two are deliberately
-# separate: the PoC runs a portal and a research service beside Culpeo, which a
-# Culpeo install has no business starting.
+# box updater, as `foxden update` would for anyone else.
 #
 # The project name is pinned here rather than taken from the install
 # directory's basename: `foxden`'s manifest states the same constant, and a
@@ -48,6 +41,10 @@ x-culpeo-image: &culpeo-image
 # owner. A key added to .env.example must be added here, unless it is the
 # box's only.
 x-runtime-env: &runtime-env
+  # 1 = assistance, Slack and the sweeps run inside the app process (instrumentation.ts) and the `worker` service
+  # below stays off. 0 = they run apart: set WORKER_IN_APP=0 in .env AND add `worker` to COMPOSE_PROFILES (beside
+  # `updater`); never both, two Slack sockets answer every event twice.
+  WORKER_IN_APP: ${WORKER_IN_APP:-1}
   APP_SECRET:
   BASE_URL:
   ORG_NAME:
@@ -67,6 +64,9 @@ x-runtime-env: &runtime-env
   COMMUNICATIONS_KNOWLEDGE_LANGUAGE:
   COMMUNICATIONS_RESEND_API_KEY:
   COMMUNICATIONS_EMAIL_FROM:
+  # Email as a way in: the receiving domain and Mailgun's webhook signing key.
+  COMMUNICATIONS_INBOUND_EMAIL_DOMAIN:
+  COMMUNICATIONS_MAILGUN_SIGNING_KEY:
   PULSE_ORIGIN:
   PULSE_BUG_INTAKE_SECRET:
   # The suite's other origins (each fills from CODEFOX_APEX unless named), so
@@ -77,11 +77,17 @@ x-runtime-env: &runtime-env
   PAMPAS_ORIGIN:
   CAPE_ORIGIN:
   LIBRARY_ORIGIN:
+  GROWTH_ORIGIN:
+  SECHURA_ORIGIN:
   # With LIBRARY_ORIGIN, every file is stored in Library. Blank = the volume.
   LIBRARY_FILES_SECRET:
   # Fennec (FNC-550): who a visitor is there, and "Add as a lead". Fennec is FENNEC_ORIGIN above.
   CULPEO_FENNEC_SECRET:
-  # The updater sidecar's secret, for Settings > Updates (lib/updater.ts).
+  # Sechura: a conversation becomes work on a board, and says when it is finished. Sechura is SECHURA_ORIGIN.
+  CULPEO_SECHURA_SECRET:
+  # Growth's outreach: its WhatsApp templates from this number, and what came back told to it. Growth is GROWTH_ORIGIN.
+  GROWTH_CULPEO_SECRET:
+  # The box updater's secret, for Settings > Updates (lib/updater.ts).
   UPDATER_SECRET:
   # The tunables .env.example offers commented out, each with its default in
   # the app: an operator who uncomments one must still reach it.
@@ -104,14 +110,15 @@ x-runtime-env: &runtime-env
 
 services:
   db:
-    # postgres:17-alpine, pinned by digest: this file is staged onto customer
+    # postgres:19-alpine, pinned by digest: this file is staged onto customer
     # boxes, and a mutable tag is somebody else's upgrade decision taken on our
-    # behalf. Re-pin deliberately: every stack on 17 pins this one digest
-    # (17.11), held together by scripts/check-postgres-pin.sh.
-    image: postgres@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
+    # behalf. Re-pin deliberately: every stack on 19 pins this one digest
+    # (19.0), held together by scripts/check-postgres-pin.sh.
+    image: postgres@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
     restart: unless-stopped
     logging: *default-logging
     environment:
+      PGDATA: /var/lib/postgresql/data
       POSTGRES_DB: ${POSTGRES_DB:-communications}
       POSTGRES_USER: ${POSTGRES_USER:-communications}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in the install dir's .env}
@@ -154,25 +161,35 @@ services:
       - "127.0.0.1:${COMMUNICATIONS_PORT:-3024}:3000"
     environment:
       <<: *runtime-env
-      # Settings > Updates talks to the sidecar below (lib/updater.ts); its secret comes by
+      # Settings > Updates talks to the box updater (lib/updater.ts); its secret comes by
       # name from the allowlist above. With it blank the app makes no call and the panel
       # only shows commands.
       UPDATER_URL: http://updater:9010/cgi-bin
+      # The in-app loops touch this file after every assistance turn (lib/worker/loops.ts); the healthcheck below reads it.
+      COMMUNICATIONS_AI_WORKER_HEARTBEAT: /tmp/communications-ai-worker-heartbeat
     volumes:
       - culpeo-data:/data
+    # With WORKER_IN_APP=1 the app also holds an in-flight assistance reservation: give it the worker's time.
+    stop_grace_period: 55s
     depends_on:
       db:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/healthz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      # The app answers over HTTP AND, with WORKER_IN_APP on, its worker loop has finished a turn in the last 90
+      # seconds (the age at which an orphaned run is picked up again, so a long model call is not a dead worker).
+      test: ["CMD", "node", "-e", "const fs=require('node:fs');const hb=process.env.COMMUNICATIONS_AI_WORKER_HEARTBEAT;const live=()=>process.env.WORKER_IN_APP!=='1'||(()=>{try{return Date.now()-fs.statSync(hb).mtimeMs<=90000}catch{return false}})();fetch('http://127.0.0.1:3000/api/healthz').then(r=>process.exit(r.ok&&live()?0:1)).catch(()=>process.exit(1))"]
       interval: 5s
       timeout: 5s
       retries: 30
 
+  # Off by default: the app runs the worker itself (WORKER_IN_APP=1, above). To run it apart, set WORKER_IN_APP=0 in
+  # .env and add `worker` to COMPOSE_PROFILES; never both, two Slack sockets answer every event
+  # twice.
   worker:
     <<: *culpeo-image
+    profiles: ["worker"]
     restart: unless-stopped
     logging: *default-logging
     command: ["node", "--import", "tsx", "scripts/ai-worker.ts"]
@@ -195,65 +212,6 @@ services:
     # finish one rather than orphaning the row.
     stop_grace_period: 55s
 
-  # The suite's updater sidecar (packages/updater): pull, pg_dump, up -d, health
-  # gate, and on a failed gate the dump goes back and the previous build comes
-  # up. `foxden update` drives it with a signed /apply.
-  #
-  # Behind the `updater` profile, so a stack that never asked for it does not
-  # run a root-equivalent container: COMPOSE_PROFILES=updater in .env turns it
-  # on, and `foxden update` writes that (with UPDATER_SECRET) the first time.
-  # The image is the updater at this same TAG — every Culpeo build publishes
-  # one (.github/actions/build-updater).
-  #
-  # The product's constants are `environment:`, which env_file cannot override:
-  # which database, which health URL, which app id the /apply is signed for.
-  # What an operator sets — the secret, the pull pair, the disk floor — comes
-  # from .env. It keeps `env_file: .env` (and compose's interpolation of the
-  # owner's password when it recreates `db` and `migrate`): it holds
-  # docker.sock, which is every secret on the box anyway.
-  updater:
-    image: ${COMMUNICATIONS_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-updater:${TAG:-latest}
-    profiles: ["updater"]
-    restart: unless-stopped
-    logging: *default-logging
-    security_opt:
-      - no-new-privileges:true
-    env_file: .env
-    environment:
-      # The files this install runs. Without it the sidecar reads
-      # docker-compose.yml, which this install dir does not have; an
-      # operator's own COMPOSE_FILE in .env still wins through the
-      # interpolation.
-      COMPOSE_FILE: ${COMPOSE_FILE:-docker-compose.deploy.yml}
-      UPDATER_APP_ID: communications-updater
-      # POSTGRES_USER / POSTGRES_DB (both `communications` by default) are read
-      # inside the db container, so nothing is restated here. The writers it
-      # stops before a restore are app and worker, every updated service but
-      # db; its `up -d` then runs `migrate` (the owner) before either starts.
-      UPDATER_SNAPSHOT: pg:db
-      # In-network, straight to the app's own port.
-      UPDATER_HEALTH_URL: http://app:3000/api/healthz
-      # The worker serves no version, so the gate also waits on its own
-      # heartbeat healthcheck: a build that crash-loops it rolls back too.
-      UPDATER_HEALTHY_SERVICES: worker
-      UPDATER_REGISTRY: ${COMMUNICATIONS_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}
-      UPDATER_MIN_FREE_GB: ${UPDATER_MIN_FREE_GB:-4}
-      # Whose `:latest` automatic updates follow (UPDATER_AUTO_UPDATE=1 in .env).
-      UPDATER_IMAGE: codefox-culpeo
-    volumes:
-      # Root-equivalent access to the host's Docker daemon — what lets it pull
-      # and recreate its siblings. No ports: reachable only on this network.
-      - /var/run/docker.sock:/var/run/docker.sock
-      - .:/stack
-      - updater-state:/var/lib/updater
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9010/cgi-bin/health"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
-
 volumes:
   postgres-data:
   culpeo-data:
-  updater-state:

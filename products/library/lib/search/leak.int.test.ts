@@ -1,24 +1,15 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { db, page } from "@/lib/links/test-fixtures";
-import { backlinks, changeImpact, related, unresolvedLinks } from "@/lib/links/queries";
+import { backlinks, related } from "@/lib/links/queries";
 import type { Viewer } from "@/lib/spaces/access";
 import { seedFilePage, seedOrg, seedPerson, seedSpace } from "@/lib/test/shell-factories";
 import { search, searchPages } from "./query";
 
 /**
- * The permission rule (§7.5, §17) for every read the links and search work adds: a reader never
- * learns the title, path or existence of a page they cannot read, through search results or their
- * count, backlinks, `related`, unresolved links, the `[[` picker or change impact. The same three
- * people as the shell's leak test try (lib/pages/leak.int.test.ts): a member with no row in the
- * private space, the organisation's admin, and another organisation's admin, who must learn nothing
- * of the first organisation at all.
- *
- * The private space holds "Acquisition of Apex Rigging", whose text says "zanzibar" and links to two
- * pages in the open space; an open page links into the private space, to the page and to a title
- * that does not exist there. Everything the private space holds is marked so a leak shows.
- *
- * One page per document (H8): the open space holds a PDF marked a rendition of the private page (as if it was marked
- * there and moved since). A reader of the PDF alone finds the PDF, never the private page it is a rendition of.
+ * A reader never learns the title, path or existence of a page they cannot read through search, its count,
+ * backlinks, `related`, unresolved links, the `[[` picker or change impact. Everything the private space
+ * holds is marked so a leak shows. The open space holds a PDF marked a rendition of the private page: its
+ * reader finds the PDF, never that page.
  */
 
 const SECRET = "Acquisition of Apex Rigging";
@@ -56,8 +47,8 @@ beforeAll(async () => {
 });
 
 /**
- * Anything of the private space's own: its pages' ids, the word only its text holds, its name. (Its
- * page's title and "Unwritten board plan" are in Overview's own text, which these readers may read.)
+ * The private page's title and "Unwritten board plan" are not here: they are in Overview's own text, which
+ * these readers may read.
  */
 const leaks = (value: unknown) => {
   const s = JSON.stringify(value);
@@ -70,7 +61,6 @@ it("the owner, who reads the private space, sees all of it (the control)", async
   expect((await search(db(), owner, "kestrel")).hits.map((h) => [h.id, h.renditions?.map((r) => r.id)])).toEqual([[secretPage, [summaryPdf]]]);
   expect((await backlinks(db(), owner, budget))!.map((b) => b.from.id).sort()).toEqual([secretChild, secretPage].sort());
   expect((await related(db(), owner, overview, { depth: 2 }))!.pages.map((p) => p.id)).toContain(budget);
-  expect((await unresolvedLinks(db(), owner, open.id))!.map((u) => u.title)).toEqual(["Unwritten board plan"]);
   expect((await searchPages(db(), owner, "Apex")).map((p) => p.id)).toContain(secretPage);
 });
 
@@ -96,21 +86,15 @@ describe.each([0, 1, 2])("nothing of a space they cannot read reaches %#", (i) =
     expect((await search(db(), who(), "budget", { branchId: secretPage })).total).toBe(0);
   });
 
-  it("through backlinks and change impact", async () => {
+  it("through backlinks", async () => {
     for (const p of [budget, holidays]) {
       const links = await backlinks(db(), who(), p);
-      const impact = await changeImpact(db(), who(), p);
       expect(leaks(links)).toBe(false);
-      expect(leaks(impact)).toBe(false);
-      if (!sameOrg()) {
-        expect(links).toBeNull();
-        expect(impact).toBeNull();
-      }
+      if (!sameOrg()) expect(links).toBeNull();
     }
     if (sameOrg()) expect((await backlinks(db(), who(), holidays))!.map((b) => b.from.id)).toEqual([overview]);
     for (const p of [secretPage, secretChild]) {
       expect(await backlinks(db(), who(), p)).toBeNull();
-      expect(await changeImpact(db(), who(), p)).toBeNull();
     }
   });
 
@@ -123,13 +107,6 @@ describe.each([0, 1, 2])("nothing of a space they cannot read reaches %#", (i) =
       else expect(r).toBeNull();
     }
     for (const p of [secretPage, secretChild]) expect(await related(db(), who(), p, { depth: 2 })).toBeNull();
-  });
-
-  it("through unresolved links: a link into a space they cannot read is never listed, existing or not", async () => {
-    const list = await unresolvedLinks(db(), who(), open.id);
-    expect(leaks(list)).toBe(false);
-    expect(list).toEqual(sameOrg() ? [] : null);
-    expect(await unresolvedLinks(db(), who(), secret.id)).toBeNull();
   });
 
   it("through the [[ picker", async () => {
@@ -148,7 +125,5 @@ it("another organisation learns nothing of the first, not even its open pages", 
   for (const p of [budget, holidays, overview]) {
     expect(await backlinks(db(), foreign, p)).toBeNull();
     expect(await related(db(), foreign, p)).toBeNull();
-    expect(await changeImpact(db(), foreign, p)).toBeNull();
   }
-  expect(await unresolvedLinks(db(), foreign, open.id)).toBeNull();
 });

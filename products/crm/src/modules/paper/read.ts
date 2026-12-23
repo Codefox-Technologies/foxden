@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull, type SQL } from "drizzle-orm";
 import type { FennecDealDocument } from "@codefox/shared/contracts/library-fennec.ts";
+import { median as exactMedian } from "@codefox/shared/stats/median.ts";
 import type { DbOrTx } from "@/db/client";
 import { contacts, dealPapers, deals, pipelineMilestones, type PaperEvidence, type PaperKind, type PaperStatus, QUOTE_KIND } from "@/db/schema";
 import { dealSteps } from "@/modules/milestones/pipeline-steps";
@@ -8,13 +9,10 @@ import { dealPaperKinds } from "./kinds";
 import { recheckPaper } from "./send";
 import { corsacDocumentUrl } from "@/modules/integrations/corsac/client";
 import { getSettings } from "@/modules/settings/registry";
+import { quoteNoOf } from "./quote-kind";
 
-/**
- * A deal's paper as the card and the MCP tool read it — from Fennec's own
- * record, so a rep who never opens Corsac can still read the purpose line and
- * what it was drawn from, and the page never waits on another product.
- */
-export interface DealPaperRow {
+/** Read from Fennec's own record, so the page never waits on Corsac. */
+interface DealPaperRow {
   id: string;
   dealId: string;
   dealTitle: string;
@@ -28,7 +26,6 @@ export interface DealPaperRow {
   corsacUrl: string | null;
   proposalId: string | null;
   taskId: string | null;
-  /** Who the draft was bound to at preparation. */
   contactId: string | null;
   prefill: Record<string, string>;
   subject: string | null;
@@ -37,7 +34,6 @@ export interface DealPaperRow {
   subjectSources: string[];
   subjectVersion: string | null;
   sentSubject: string | null;
-  /** The line a rep wrote on the deal page, if any. */
   subjectOverride: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -91,9 +87,9 @@ async function select(db: DbOrTx, where: SQL | undefined, limit: number, offset 
   return rows.map((r) => toRow(r.paper, r.dealTitle));
 }
 
-/** In the order its pipeline lists the kinds (DEAL-01), then the quote shell: the order the deal meets them. */
+/** In the order its pipeline lists the kinds, then the quote shell. */
 export async function listDealPapers(db: DbOrTx, dealId: string): Promise<DealPaperRow[]> {
-  const [rows, kinds] = await Promise.all([select(db, eq(dealPapers.dealId, dealId), 10), dealPaperKinds(db, dealId)]);
+  const [rows, kinds] = await Promise.all([select(db, eq(dealPapers.dealId, dealId), 50), dealPaperKinds(db, dealId)]);
   // A kind taken off the list since sits after the listed ones, and the quote last.
   const order = (kind: string) => {
     const at = kinds.findIndex((k) => k.key === kind);
@@ -104,9 +100,11 @@ export async function listDealPapers(db: DbOrTx, dealId: string): Promise<DealPa
 
 interface PaperMeasures {
   byStatus: Partial<Record<PaperStatus, number>>;
-  /** Drafts older than the stale line (`paper_stale_days`, 14 by default) that nobody sent — the honest failure signal. */
   preparedNeverSent: number;
-  /** Of the papers sent with a drawn subject line, how many were edited first — the quality signal for the extraction. */
+  /**
+   * Of the papers sent with a drawn subject line, how many were edited first: the quality signal for the
+   * extraction.
+   */
   subjectEditedBeforeSend: { edited: number; of: number };
   /** Median days from the stage (the row) to Send, and to signature. */
   medianDaysToSend: number | null;
@@ -115,25 +113,19 @@ interface PaperMeasures {
 
 const DAY_MS = 24 * 60 * 60_000;
 
-/** A drawn draft nobody sent for `staleDays` (`paper_stale_days`, the configuration plan's Day 8): the card's Stale and the measure. */
+/** A drawn draft nobody sent for `staleDays` (`paper_stale_days`). */
 export function isStaleDraft(r: Pick<DealPaperRow, "kind" | "status" | "preparedAt">, staleDays: number, now = new Date()): boolean {
   return r.kind !== QUOTE_KIND && r.status === "draft" && r.preparedAt !== null && now.getTime() - r.preparedAt.getTime() > staleDays * DAY_MS;
 }
 
+/** To one decimal place. */
 function median(values: number[]): number | null {
-  if (values.length === 0) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  const value = sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
-  return Math.round(value * 10) / 10;
+  const value = exactMedian(values);
+  return value === null ? null : Math.round(value * 10) / 10;
 }
 
-/**
- * The play's four measures, computed from rows this feature already writes —
- * no analytics build, no new event. The clock starts at the row, which is
- * written when the deal enters the stage.
- */
-export function measurePapers(rows: DealPaperRow[], now = new Date(), staleDays = 14): PaperMeasures {
+/** The clock starts at the row, which is written when the deal enters the stage. */
+function measurePapers(rows: DealPaperRow[], now = new Date(), staleDays = 14): PaperMeasures {
   const byStatus: PaperMeasures["byStatus"] = {};
   for (const r of rows) byStatus[r.status] = (byStatus[r.status] ?? 0) + 1;
   const sentWithSubject = rows.filter((r) => r.sentAt && r.subject && r.sentSubject !== null);
@@ -145,17 +137,16 @@ export function measurePapers(rows: DealPaperRow[], now = new Date(), staleDays 
       of: sentWithSubject.length,
     },
     medianDaysToSend: median(
-      rows.filter((r) => r.kind !== "quote" && r.sentAt).map((r) => (r.sentAt!.getTime() - r.createdAt.getTime()) / DAY_MS),
+      rows.filter((r) => r.kind !== "quote" && quoteNoOf(r.kind) === null && r.sentAt).map((r) => (r.sentAt!.getTime() - r.createdAt.getTime()) / DAY_MS),
     ),
     medianDaysToSign: median(
       rows
-        .filter((r) => r.kind !== "quote" && r.completedAt)
+        .filter((r) => r.kind !== "quote" && quoteNoOf(r.kind) === null && r.completedAt)
         .map((r) => (r.completedAt!.getTime() - r.createdAt.getTime()) / DAY_MS),
     ),
   };
 }
 
-/** Every deal's paper, newest first, with the measures over what was returned. */
 export async function listPapers(
   db: DbOrTx,
   filter: { dealId?: string; kind?: PaperKind; status?: PaperStatus[]; limit?: number; offset?: number } = {},
@@ -171,15 +162,12 @@ export async function listPapers(
 }
 
 /**
- * A deal's own document of one kind, as a Library room's gate asks about it (phase 2's deal rooms): signed
- * however Fennec recorded it. Either a completed paper of that kind, or a live `<kind>_signed` milestone
- * where the deal's pipeline lists that step (a document signed on the client's paper and marked by hand).
- * A voided paper is not signed, and a milestone row its paper proved stops counting once that paper is no
- * longer completed; a voided milestone is not signed either. A pipeline that does not list the step falls
- * back to the paper's own state, and says so (`milestoneListed`).
- *
- * Fennec's own copy of a paper can be stale (a void Corsac sent that never arrived), so a paper a void can
- * still change is asked about in Corsac first (`recheckPaper`), and `checked` says whether Corsac answered.
+ * As a Library room's gate asks: signed is a completed paper of that kind, or a live `<kind>_signed`
+ * milestone where the pipeline lists that step (a document marked by hand). A voided paper or milestone is
+ * not signed, and a milestone its paper proved stops counting once that paper is no longer completed.
+ * Without the step it falls back to the paper's state (`milestoneListed`). Fennec's copy can be stale, so
+ * a paper a void can still change is asked about in Corsac first, and `checked` says whether Corsac
+ * answered.
  */
 export async function dealDocumentState(db: DbOrTx, dealId: string, kind: string, now = new Date()): Promise<FennecDealDocument | null> {
   const [deal] = await db.select({ id: deals.id }).from(deals).where(eq(deals.id, dealId)).limit(1);

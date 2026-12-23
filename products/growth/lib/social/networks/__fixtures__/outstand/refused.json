@@ -1,0 +1,21 @@
+{
+  "source": "docs https://www.outstand.so/docs/idempotency.mdx (409 idempotency_request_in_progress; a 202 with scheduled false, mended by PATCH scheduledAt), /docs/get-post-details.mdx (a failed account with its error) read 2026-12-06; unconfirmed until a live key",
+  "exchanges": [
+    {
+      "request": { "method": "POST", "url": "https://api.outstand.so/v1/posts" },
+      "response": { "status": 409, "headers": { "content-type": "application/json", "retry-after": "2" }, "body": { "success": false, "error": "A request with this Idempotency-Key is already in progress. Retry in a moment.", "code": "idempotency_request_in_progress" } }
+    },
+    {
+      "request": { "method": "POST", "url": "https://api.outstand.so/v1/posts" },
+      "response": { "status": 202, "body": { "success": false, "post": { "id": "Xk3p9m", "scheduledAt": "2026-12-11T09:00:00.000Z", "scheduled": false, "socialAccounts": [{ "id": "Kx7vQ", "nickname": "Larkmoor Supply Co.", "network": "linkedin", "username": "larkmoor-supply" }] }, "scheduled": false, "error": "Failed to schedule publishing task" } }
+    },
+    {
+      "request": { "method": "PATCH", "url": "https://api.outstand.so/v1/posts/Xk3p9m", "bodyIncludes": ["\"scheduledAt\""] },
+      "response": { "status": 200, "body": { "success": true, "post": { "id": "Xk3p9m", "scheduled": true } } }
+    },
+    {
+      "request": { "method": "GET", "url": "https://api.outstand.so/v1/posts/Xk3p9m" },
+      "response": { "status": 200, "body": { "success": true, "post": { "id": "Xk3p9m", "scheduled": true, "socialAccounts": [{ "id": "Kx7vQ", "nickname": "Larkmoor Supply Co.", "network": "linkedin", "username": "larkmoor-supply", "status": "failed", "error": "Content is a duplicate of a recent post.", "platformPostId": null, "platformPostUrl": null, "publishedAt": null }] } } }
+    }
+  ]
+}

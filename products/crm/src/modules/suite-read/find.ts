@@ -10,29 +10,16 @@ import type { Reader } from "./person";
 import { documentPins } from "./pin";
 
 /**
- * The suite graph's `find` (Library phase 4): a few Fennec records by a query,
- * for Library's link picker. It is the palette's search (`searchRecords`)
- * narrowed to companies, contacts and deals, plus documents by title under the
- * confidential rule, and only of the types asked for.
- *
- * What it found is described through `describeRecords`, the same reading
- * `may_see` answers with, so find never offers a record may-see would refuse.
- * The types take turns, so one busy type cannot crowd the others out of a
- * short answer.
- *
- * A document found carries its pin where it may go to a room (`./pin.ts`):
- * the latest version that may go outside, and its SHA-256. A query that is
- * exactly a document's id finds that document, which is how Library asks for
- * the pin of the one its picker offered.
+ * For Library's link picker. What it found is described through `describeRecords`, as `may_see` answers,
+ * so find never offers a record may-see would refuse. The types take turns, so one busy type cannot crowd
+ * the others out. A document that may go to a room carries its pin (`./pin.ts`); a query that is exactly a
+ * document's id finds it, which is how Library asks for that pin.
  */
 
 /** `%`, `_` and `\` are ILIKE wildcards; a query is text. */
 const like = (word: string) => `%${word.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
-/**
- * Documents whose title holds every word of the query, or whose id the query is, most recently changed first.
- * Retired ones are not offered.
- */
+/** The title holds every word of the query, or the query is its id. Retired ones are not offered. */
 async function findDocumentIds(db: DbOrTx, reader: Reader, q: string, limit: number): Promise<string[]> {
   const parsed = parseQuery(q);
   if (!parsed || !features.module("documents")) return [];

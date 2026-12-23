@@ -8,9 +8,8 @@ import { MIN_PORTAL_PASSWORD_LENGTH } from "@/modules/portal/password-policy";
 import { portalChangePasswordAction, type PortalChangePasswordState } from "../../actions";
 
 /**
- * The current password is asked for even though the person is already signed
- * in. A borrowed or unlocked laptop is the ordinary case, and without it,
- * walking past a screen is enough to lock its owner out of their own account.
+ * The current password is asked for though the person is signed in: a borrowed or unlocked laptop would
+ * otherwise be enough to lock its owner out.
  */
 export function ChangePasswordForm() {
   const t = useTranslations("portal");

@@ -1,9 +1,7 @@
 "use client";
 /**
- * A change's review threads (design §6.7: an editor "comments on it"): comments' own
- * threads (components/comments/ThreadCard.tsx), each with its replies, resolve and mentions as anywhere else,
- * and "Comment" to start one on this change. Every write decides its right again on the server; the review
- * is drawn on the server, so it is read again after each one.
+ * Every write decides its right again on the server. The review is drawn there too, so it is read again
+ * after each one.
  */
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -28,7 +26,6 @@ export function ReviewThreads({
   proposalId: string;
   /** The change's number, or null for the suggestion as a whole. */
   change: number | null;
-  /** What a new thread is on, for the field's name: "change 3". */
   label: string;
   threads: LiveThread[];
   canComment: boolean;

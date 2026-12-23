@@ -1,18 +1,6 @@
 import publicRelease from "./public-release.json";
 
 /**
- * Where foxden's own releases live.
- * One constant in one file, because three places must agree and a
- * disagreement is invisible until someone's update 404s: `self-update`
- * resolves releases here, `init`'s plan fetches raw content from the same
- * repository, and `install.sh` (served by the auth app) hard-codes the
- * identical slug. The shell script cannot import this, so that pairing is a
- * convention the self-update tests pin rather than a type.
- */
-export const REPO = "Codefox-Technologies/foxden";
-
-
-/**
  * The public release (FL-39, FL-40): the repository whose GitHub releases a
  * machine with no Codefox sign-in installs and updates from, and the workflow
  * identity that signs them. Codefox's own releases stay on `REPO`, served

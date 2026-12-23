@@ -32,9 +32,6 @@ export interface RailMessages {
   suite: string;
   switchApp: string;
   youAreHere: string;
-  /** Rail search's name and placeholder, unless the product names it. */
-  search: string;
-  openPalette: string;
   /** A capped group of things' last row (canon 4.2), given the organisation's plural and the total, already formatted. */
   allThings: (plural: string, count: string) => string;
   /** ThemeMenu: its button, given the current choice's name, its menu, and the three choices. */
@@ -45,7 +42,6 @@ export interface RailMessages {
   themeDark: string;
 }
 
-/** The English words, exactly as the library wrote them before they moved here. */
 export const RAIL_MESSAGES: RailMessages = {
   pinned: 'Pinned',
   pinTop: 'the top',
@@ -68,9 +64,7 @@ export const RAIL_MESSAGES: RailMessages = {
   suite: 'Suite',
   switchApp: 'Switch app',
   youAreHere: 'You’re here',
-  search: 'Search',
-  openPalette: 'Open command palette',
-  allThings: (plural, count) => `All ${plural} · ${count}`,
+  allThings: (plural, count) => `All ${plural} (${count})`,
   theme: choice => `Theme: ${choice}`,
   appearance: 'Appearance',
   themeSystem: 'System',

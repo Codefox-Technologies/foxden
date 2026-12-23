@@ -1,16 +1,9 @@
 import type { Frame, Page } from "playwright";
 
 /**
- * Read-only Teams WebRTC/topology diagnostic.
- *
- * Privacy contract: snapshots contain numbers, booleans, arrays, and objects
- * composed only of those values. Raw URLs, participant names, signaling
- * payloads, SDP, ICE, caption text, audio samples, SSRCs and CSRCs never cross
- * the page boundary. Receiver/source identifiers are per-document aliases.
- *
- * Keep the page function self-contained. It is serialized into Chromium by
- * `teamsTopologyProbeInitScript`; module references compile but are undefined
- * in the page realm.
+ * Read-only. Snapshots hold only numbers, booleans and lists of them: URLs, names, signaling, SDP, ICE,
+ * captions, audio, SSRCs and CSRCs never leave the page, and ids are per-document aliases. The page function
+ * is serialized into Chromium, so keep it self-contained.
  */
 
 export interface TeamsTopologyProbePageOptions {
@@ -22,10 +15,9 @@ export interface TeamsTopologyProbePageOptions {
   rmsThreshold: number;
 }
 
-export interface TeamsTopologyProbeSourceSnapshot {
-  /** Session-local alias, never the raw CSRC. */
+interface TeamsTopologyProbeSourceSnapshot {
+  /** An alias, never the raw CSRC. */
   source: number;
-  /** Session-local receiver aliases. */
   receiverIds: number[];
   observations: number;
   firstSeenAtMs: number;
@@ -36,8 +28,7 @@ export interface TeamsTopologyProbeSourceSnapshot {
   lastAudioLevel: number;
 }
 
-export interface TeamsTopologyProbeRmsReceiverSnapshot {
-  /** Session-local receiver alias. */
+interface TeamsTopologyProbeRmsReceiverSnapshot {
   receiver: number;
   framesSeen: number;
   speechFrames: number;
@@ -134,7 +125,6 @@ interface RmsAccumulator {
   speechFrames: number;
 }
 
-/** Runs in a Teams-owned frame. See the module comment for the privacy boundary. */
 export function setupTeamsTopologyProbe(
   opts: TeamsTopologyProbePageOptions,
 ): void {
@@ -522,9 +512,7 @@ export function setupTeamsTopologyProbe(
                   maxAudioChannels = Math.max(maxAudioChannels, channelCount);
                   if (channelCount > 1) audioMultichannelFrames += 1;
 
-                  // AudioData planes are channels, while numberOfFrames is the
-                  // number of samples in EACH channel. Inspect every plane:
-                  // Teams may place live audio in a channel other than zero.
+                  // One plane per channel, and Teams may put live audio in any of them, so read them all.
                   let copiedChannels = 0;
                   let frameRms = 0;
                   for (let channel = 0; channel < channelCount; channel += 1) {
@@ -599,11 +587,8 @@ export function setupTeamsTopologyProbe(
 
     const startRmsWindow = (): boolean => {
       if (stopped) return false;
-      // Host calls are individually timed out but cannot cancel an evaluation
-      // already queued in Chromium. A late first call may therefore start this
-      // window after the host has given up waiting. A retry must acknowledge
-      // that same-document side effect so the host can stamp its generation;
-      // the host-side generation guard still prevents ordinary duplicate starts.
+      // The host's call can time out yet still run here later. A retry must be told the window has started, so the
+      // host can stamp its generation.
       if (rmsStartedAtMs > 0) return true;
       rmsStartedAtMs = Date.now();
       rmsTimer = setTimeout(() => finishRmsWindow(true), opts.rmsWindowMs);
@@ -700,7 +685,7 @@ export function setupTeamsTopologyProbe(
           try {
             return JSON.parse(new TextDecoder().decode(bytes.subarray(i)));
           } catch {
-            /* binary prefixes may contain JSON-looking bytes */
+            /* A binary prefix may look like JSON. */
           }
         }
       } catch {
@@ -758,7 +743,7 @@ export function setupTeamsTopologyProbe(
         rememberRosterIds(JSON.parse(body));
         return;
       } catch {
-        /* Teams commonly base64+gzip encodes roster bodies. */
+        /* Teams usually sends rosters as base64 of gzip. */
       }
       try {
         const compressed = Uint8Array.from(atob(body), (char) =>
@@ -800,7 +785,6 @@ export function setupTeamsTopologyProbe(
           try {
             inspectMainPayload(JSON.parse(event.body));
           } catch {
-            /* dsh/captions normally arrive on main-channel, not this socket */
           }
         }
       } catch {
@@ -1005,7 +989,7 @@ export function setupTeamsTopologyProbe(
         root[name] = ProxyConstructor;
         hookInstalled = true;
       } catch {
-        /* the other Chromium constructor name may still be writable */
+        /* The other constructor name may still be writable. */
       }
     }
 
@@ -1023,7 +1007,7 @@ export function setupTeamsTopologyProbe(
           },
         });
       } catch {
-        /* receiver/SDP evidence remains useful without socket evidence */
+        /* The other evidence is still useful. */
       }
     }
 
@@ -1033,9 +1017,7 @@ export function setupTeamsTopologyProbe(
         if (pollTimer) clearInterval(pollTimer);
         pollTimer = null;
         finishRmsWindow(false, false);
-        // pagehide destroys the light-client document immediately after this
-        // synchronous callback returns. Bypass an in-flight periodic emit so
-        // the host always receives the document's final count-only state.
+        // pagehide destroys the document as soon as this returns, so send now even if an emit is in flight.
         deliver(snapshot(), true);
       }
       return snapshot();
@@ -1051,7 +1033,7 @@ export function setupTeamsTopologyProbe(
     addEventListener("pagehide", stop, { once: true });
     setTimeout(emit, 0);
   } catch {
-    // A diagnostic must never change the meeting's failure mode.
+    // A diagnostic must never change how a meeting fails.
   }
 }
 
@@ -1081,16 +1063,14 @@ export interface InstallTeamsTopologyProbeOptions {
 
 export interface TeamsTopologyProbeHandle {
   latest(): TeamsTopologyProbeSnapshot | null;
-  /** Latest validated snapshot from every currently attached Teams frame. */
   snapshots(): TeamsTopologyProbeSnapshot[];
-  /** Increments after each new main-frame document reaches DOMContentLoaded. */
   documentGeneration(): number;
   startRmsWindow(): Promise<boolean>;
   markCaptionAction(): Promise<boolean>;
   stop(): Promise<TeamsTopologyProbeSnapshot | null>;
 }
 
-/** Register before the first Teams navigation. All callbacks are validated. */
+/** Before the first Teams navigation. */
 export async function installTeamsTopologyProbe(
   page: Page,
   opts: InstallTeamsTopologyProbeOptions = {},
@@ -1099,9 +1079,7 @@ export async function installTeamsTopologyProbe(
   let accepting = true;
   let latest: TeamsTopologyProbeSnapshot | null = null;
   let latestScore = -1;
-  // Retain a bounded latest snapshot for each frame/document seen during the
-  // whole run. Teams may destroy its light-client document immediately after
-  // admission; its signaling evidence must survive that hop.
+  // Teams may destroy its first document right after admission, and that document's evidence must survive.
   const retainedSnapshots = new Map<string, TeamsTopologyProbeSnapshot>();
   const frameIds = new WeakMap<Frame, number>();
   let nextFrameId = 1;
@@ -1201,8 +1179,7 @@ export async function installTeamsTopologyProbe(
             .then(finish, () => finish(null));
         }),
     );
-    // A destroyed/wedged Teams subframe must not defeat the rig's hard run
-    // deadline or teardown. Preserve results from every frame that did settle.
+    // A wedged subframe must not hold up the deadline: keep every frame that settled.
     const values = await Promise.all(reads);
     for (const { frame, value } of values) {
       const parsed = parseTeamsTopologyProbeSnapshot(value);
@@ -1317,7 +1294,7 @@ const SNAPSHOT_BOOLEAN_KEYS = [
   "captionsAfterProbeAction",
 ] as const;
 
-/** Drop every unrecognised page-supplied value before it reaches logs/disk. */
+/** Drops every value from the page it does not know, before logs or disk. */
 export function parseTeamsTopologyProbeSnapshot(
   payload: unknown,
 ): TeamsTopologyProbeSnapshot | null {
@@ -1408,7 +1385,6 @@ export function parseTeamsTopologyProbeSnapshot(
   return clean as unknown as TeamsTopologyProbeSnapshot;
 }
 
-/** Used by the dry-run and tests to enforce the output-value contract. */
 export function hasOnlyNumericBooleanValues(value: unknown): boolean {
   if (typeof value === "number") return Number.isFinite(value);
   if (typeof value === "boolean") return true;

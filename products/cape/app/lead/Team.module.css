@@ -1,7 +1,7 @@
 /* Team (den canon v9, a collection): the head band and its figures, then the agents as library cards. What is left
    here is the board's own layout and its two motions — a card a poll changed flashes once, and a ringing agent's
    mark pulses on the South African ring cadence. Every colour is a chassis role; the state is always a word too. */
-.body { box-sizing: border-box; width: 100%; max-width: 1180px; margin: 0 auto; padding: var(--fx-page-py) var(--fx-page-px) 56px; }
+.body { box-sizing: border-box; width: 100%; max-width: var(--cape-page-max); margin: 0 auto; padding: var(--fx-page-py) var(--fx-page-px) 56px; }
 .live { display: inline-flex; vertical-align: middle; margin-inline-start: 6px; }
 
 /* Stage 5b: the Waiting strip and the Alerts list, side by side where there is room. */
@@ -38,8 +38,7 @@
 .agent[data-state="ringing"] .state svg { animation: sa-ring 3s linear infinite; }
 @keyframes sa-ring { 0%, 13.3% { transform: scale(1.25); } 13.4%, 19.9% { transform: none; } 20%, 33.3% { transform: scale(1.25); } 33.4%, 100% { transform: none; } }
 
-/* Calm display and reduced motion: nothing pulses or flashes. */
-.team[data-calm] .agent[data-flash], .team[data-calm] .agent[data-state] .state svg { animation: none; }
+/* Reduced motion: nothing pulses or flashes. */
 @media (prefers-reduced-motion: reduce) { .team .agent[data-flash], .team .agent[data-state] .state svg { animation: none; } }
 
 @media (max-width: 699px) {

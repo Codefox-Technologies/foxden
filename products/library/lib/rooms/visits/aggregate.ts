@@ -1,12 +1,9 @@
 /**
- * Folding a room's raw visit rows into totals (design §11.5), ported unchanged from the
- * old data room's `aggregate()` and `readerState()` (`tools/data-room/lib/track.mjs`), so its numbers and
- * Library's compare. The owner's heat views are drawn from this and nothing else
- * (./activity.ts), so what they show is exactly what the rows hold.
+ * The owner's heat views are drawn from this and nothing else. The rules are the old data room's, so its
+ * numbers and Library's compare.
  */
 import { REACHED_SECONDS } from "./track";
 
-/** One visit's time on one item: `visit_items` joined to its visit's invitee. */
 export interface ItemRow {
   invitee_id: string;
   item: string;
@@ -15,7 +12,6 @@ export interface ItemRow {
   last_at: number;
 }
 
-/** One visit's time on one part of an item: `visit_pages` joined to its visit's invitee. */
 export interface PartRow {
   invitee_id: string;
   item: string;
@@ -32,7 +28,6 @@ export interface Totals {
   reached: number;
 }
 
-/** Visits summed into per-person, per-item and per-part totals. */
 export function aggregate(rows: readonly ItemRow[], partRows: readonly PartRow[]): Map<string, Map<string, Totals>> {
   const out = new Map<string, Map<string, Totals>>();
   const cell = (inv: string, item: string): Totals => {
@@ -59,7 +54,7 @@ export function aggregate(rows: readonly ItemRow[], partRows: readonly PartRow[]
 }
 
 /** Words a minute, the old room's estimate of how long a doc takes to read. */
-export const WPM = 220;
+const WPM = 220;
 export const readMinutes = (words: number) => Math.max(1, Math.round(words / WPM));
 
 export type ReaderState = { state: "new" } | { state: "read" } | { state: "continued"; depth: number };

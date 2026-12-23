@@ -13,18 +13,12 @@ export type MentionCandidate = {
 
 // The "@word" the caret is sitting at the end of, if any: an @ at the start of
 // the text or after whitespace, then no whitespace up to the caret.
-export function mentionAt(text: string, caret: number): { start: number; query: string } | null {
+function mentionAt(text: string, caret: number): { start: number; query: string } | null {
   const match = /(^|\s)@([^\s@]*)$/.exec(text.slice(0, caret));
   if (!match) return null;
   return { start: caret - match[2]!.length - 1, query: match[2]! };
 }
 
-/**
- * @-mentions for a textarea. Typing "@" opens a list of the people who can be
- * tagged here, fuzzy-matched as you type; ↑/↓ move, Enter or Tab insert
- * "@Name ", Esc closes. The tag is text in the message; in an internal note it
- * also puts the conversation in that teammate's bell (lib/domain/notifications.ts).
- */
 export function useMentions({
   field,
   value,

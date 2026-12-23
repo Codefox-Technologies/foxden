@@ -69,7 +69,7 @@ async function itemIn(db: Db, room: RoomRow, itemId: string): Promise<RoomItemRo
 const opensWords = (opens: OpensChoice, added: string | null) =>
   opens === "now" ? "opens to everyone who can open the room" : `opens after ${opens === "nda" ? "the NDA" : opens === "approval" ? "a person lets them in" : "that step"}${added ? " (the step was added to the room's gate)" : ""}`;
 
-export const addRoomItemsTool: Tool = {
+const addRoomItemsTool: Tool = {
   def: {
     name: "add_room_items",
     title: "Add pages to a room",
@@ -157,7 +157,7 @@ export const addRoomItemsTool: Tool = {
   },
 };
 
-export const removeRoomItemTool: Tool = {
+const removeRoomItemTool: Tool = {
   def: {
     name: "remove_room_item",
     title: "Take an item out of a room",
@@ -186,7 +186,7 @@ export const removeRoomItemTool: Tool = {
 const BOOL = ["downloads", "stamp", "print", "latest"] as const;
 const TEXT = ["title", "summary", "address", "download_address", "download_name", "shown_while_locked"] as const;
 
-export const setRoomItemTool: Tool = {
+const setRoomItemTool: Tool = {
   def: {
     name: "set_room_item",
     title: "Change one item of a room",
@@ -313,7 +313,7 @@ export const setRoomItemTool: Tool = {
   },
 };
 
-export const setRoomMessageTool: Tool = {
+const setRoomMessageTool: Tool = {
   def: {
     name: "set_room_message",
     title: "Write a room's welcome message",
@@ -342,7 +342,7 @@ export const setRoomMessageTool: Tool = {
   },
 };
 
-export const setRoomSettingsTool: Tool = {
+const setRoomSettingsTool: Tool = {
   def: {
     name: "set_room_settings",
     title: "Change a room's closing day, greeting and contact",
@@ -357,7 +357,7 @@ export const setRoomSettingsTool: Tool = {
       type: "object",
       properties: {
         room: ROOM_ARG,
-        closes_on: { type: "string", description: "The last day the room is open, as yyyy-mm-dd: it is open all of that day (UTC). Empty for no closing day." },
+        closes_on: { type: "string", description: "The last day the room is open, as yyyy-mm-dd: it is open all of that day in the organisation's time zone. Empty for no closing day." },
         prepared_for: { type: "string", description: "Who it is for, as its pages say, at most 120 characters. Empty greets nobody." },
         contact_email: { type: "string", description: "The address visitors write to. Empty for the room's owner's." },
         check_address_every_visit: { type: "boolean", description: "Whether each visit checks the visitor's address with a code, not only the first." },
@@ -404,7 +404,7 @@ export const setRoomSettingsTool: Tool = {
 
 const LOOKS = ["org", "manual", "fennec", "none"] as const;
 
-export const setRoomLookTool: Tool = {
+const setRoomLookTool: Tool = {
   def: {
     name: "set_room_look",
     title: "Choose where a room's look comes from",

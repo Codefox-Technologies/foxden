@@ -8,24 +8,11 @@ import { attemptMayBeLiveSql } from "@/lib/outbound/sql";
 import { ABANDON_LOCKOUT_HOURS, type WindowProfile } from "./types";
 
 /**
- * Plan 03 P7: what the lawful-call admission reads about a campaign call (rule 9, `lib/outbound/admission.ts`), in the
- * caller's transaction — at the dial, at the agent's join and at the executor's fence, so the campaign's state, its caps
- * and the lead's next-eligible time are read again at the moment of dialling. The campaign row is read FOR SHARE: an
- * admin's pause waits for a decision in flight, and one that lands first is what the decision reads.
- *
- * The counts follow `06` ES-25 — an attempt counts unless it is proven never-executed (placed, unknown and still pending
- * all count) — and EXCLUDE the attempt being evaluated:
- *  - `lifetime`: the person's attempts — this lead's, and (review F4 M7) any other lead of the client sharing one of its
- *    numbers (the same person on two lists does not get two allowances);
- *  - `daily` / `rolling24h`: every call this client made to any of the lead's numbers (any source: the dial pad, a call
- *    back, another list) since the callee's local midnight, and in the last 24 hours — a person, not a row, is what the
- *    caps protect;
- *  - `inProgress`: those calls with no final status yet that are young enough to be live (each its own provider time
- *    limit — 0081: the tenant's longest call when it was dialled — plus the clean-up): a second call to someone who may still be ringing is refused (R1). Every outbound call reads the same
- *    rule for its own number (`lib/engine/outbound.ts` `admissionFacts`, review fixes I1); a campaign's counts all of the
- *    lead's numbers;
- *  - `recentAbandons` (review fixes, M5): answers that found no agent on any of those numbers in the last 72 hours (`01`
- *    §1.4 item 5) — per number for the client, so another lead with the same number waits too.
+ * What the admission reads about a campaign call, again at the dial, the join and the fence. The campaign row is read FOR SHARE: an
+ * admin's pause waits for a decision in flight. An attempt counts unless it is proven never executed, and the one being evaluated is
+ * excluded. The caps protect a person, not a row, so `daily`, `rolling24h` and `lifetime` count across every lead of the client that
+ * shares one of the numbers. `inProgress`: calls that may still be ringing. `recentAbandons`: answers that found no agent in the last
+ * 72 hours.
  */
 /** The ring and the clean-up beyond an attempt's own time limit, rounded up: an attempt older than its limit and this, with no
  * final status, can't be live (`attemptMayBeLiveSql`). */
@@ -67,10 +54,8 @@ export async function campaignFacts(tx: Tx, input: { campaignId: string; leadId:
 }
 
 /**
- * The caller ID of a call from a lead (`01` §2.7): the lead's own, else its list's, else its campaign's — each a number of
- * the client, by foreign key — else null, and the dial chooses by the number (`dialLine`: a line in its country, else the
- * cheapest stored price, else Settings → Calling's fallback line). The first
- * link that is set is used as it is: an unusable one is refused by admission rule 4, never skipped for the next.
+ * The lead's own number, else its list's, else its campaign's, else null, and the dial chooses. If the chosen number's provider is
+ * idle, listDialLine picks a live line for that client without changing the saved choice.
  */
 export function callerIdChain(lead: { callerNumberId: string | null }, list: { numberId: string | null }, campaign: { numberId: string | null } | null): string | null {
   return lead.callerNumberId ?? list.numberId ?? campaign?.numberId ?? null;

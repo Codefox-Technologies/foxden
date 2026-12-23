@@ -1,13 +1,7 @@
 /**
- * Parse a rig-account credential file (~/.config/codefox-rig/<account>.env).
- *
- * Mirrors tier2-signin.sh's reader exactly — parse, do NOT source: a password
- * is arbitrary bytes, and sourcing let a literal '<' become a shell redirect
- * (real failure, 2026-07-31), while '`' or '$(' would have EXECUTED. Split on
- * the first '=' only, strip at most one layer of matching quotes, no eval.
- *
- * Values never reach argv or logs — callers hand them to docker via a bare
- * `-e NAME` with the value in the CLI's environment.
+ * Parse, never source: a password is arbitrary bytes, and a shell would run '`' or '$(' in it. Split on the
+ * first '=' only and strip at most one layer of quotes. Values never reach argv or logs: callers hand them to
+ * docker as a bare `-e NAME`.
  */
 export function rigPasswordFromEnv(content: string, account: string): string {
   const specificKey = `${account.toUpperCase().replace(/-/g, "_")}_PASSWORD`;

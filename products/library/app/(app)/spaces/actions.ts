@@ -11,41 +11,37 @@ import { bulkState, type BulkState } from "@/lib/bulk";
 import { pinSpace, pinSpaces } from "@/lib/spaces/pins";
 import { eq } from "drizzle-orm";
 import { pages } from "@/lib/db/schema";
-import { COLLECTION_COLUMNS, defineSpaceType, deleteSpaceType, setSpaceType, spaceTypeBy, type SpaceTypeInput } from "@/lib/spaces/types";
+import { defineSpaceType, deleteSpaceType, setSpaceType, spaceTypeBy, type SpaceTypeInput } from "@/lib/spaces/types";
 import { setSpaceRecord } from "@/lib/spaces/link";
 import { typeSavedNotice } from "@/lib/spaces/type-saved";
 import { moveSpacesAndDeleteType } from "@/lib/spaces/type-delete";
-import { changeSpaceSlug, setSpaceLook } from "@/lib/spaces/write";
+import { setSpaceLook } from "@/lib/spaces/write";
 import { archiveSpace, deleteSpace, restoreDeletedSpace, spaceHoldings, unarchiveSpace, type SpaceHoldings } from "@/lib/spaces/lifecycle";
 import { TRASH_DAYS } from "@/lib/pages/queries";
-import { fillSpacesOfType } from "@/lib/templates/starting";
 
-/**
- * The space types' screens' actions (0043): a person's pins, an admin's types and a space's type, a manager's look
- * for a space. Each asks for its person itself, and the functions it calls check the right (`requireAdmin`,
- * `requireSpaceRight`); a refusal written for a person reaches the form.
- */
+/** Each action asks for its person itself, and the functions it calls check the right. */
 
 const text = (form: FormData, key: string) => String(form.get(key) ?? "");
 
 const flag = (form: FormData, key: string) => form.get(key) === "on";
 const field = (form: FormData, key: string) => String(form.get(key) ?? "").trim();
 
-/** The type editor's form as `defineSpaceType` reads it: every field it shows, so an unticked box is false. */
+const NEW_TYPE_RAIL_CAP = 8;
+
+/**
+ * Every field the form shows is read, so an unticked box is false. What the form does not show (its place,
+ * its instructions for agents) is not sent, so it is kept.
+ */
 function readTypeForm(form: FormData): SpaceTypeInput {
   const look = field(form, "look") as SpaceTypeInput["look"];
   const link = field(form, "link");
   const [app, recordType] = link.split(":");
-  const sidebar = field(form, "sidebar");
-  const cap = Number(field(form, "railCap"));
-  const position = field(form, "position");
+  const key = field(form, "key") || undefined;
   return {
-    key: field(form, "key") || undefined,
+    key,
     singular: field(form, "singular"),
     plural: field(form, "plural"),
-    position: position === "" ? undefined : Number(position),
-    railCap: sidebar === "all" ? null : Number.isFinite(cap) ? cap : NaN,
-    goLetters: flag(form, "goLetters"),
+    railCap: key ? undefined : NEW_TYPE_RAIL_CAP,
     look,
     icon: look === "icon" ? field(form, "icon") : undefined,
     emoji: look === "emoji" ? field(form, "emoji") : undefined,
@@ -54,17 +50,11 @@ function readTypeForm(form: FormData): SpaceTypeInput {
     outsideSharing: flag(form, "outsideSharing"),
     forOneParty: flag(form, "forOneParty"),
     defaultVisibility: field(form, "defaultVisibility"),
-    graphSlot: Number(field(form, "graphSlot") || "0"),
-    columns: form.getAll("columns").map(String).filter((c) => (COLLECTION_COLUMNS as readonly string[]).includes(c)),
     agents: field(form, "agents") || undefined,
-    startingTemplateId: form.has("startingTemplateId") ? field(form, "startingTemplateId") || null : undefined,
-    staleAfterDays: form.has("staleAfterDays") ? Number(field(form, "staleAfterDays")) : undefined,
-    instructionsTemplateId: form.has("instructionsTemplateId") ? field(form, "instructionsTemplateId") || null : undefined,
-    linkMentions: field(form, "linkMentions") || undefined,
+    startingTemplateId: field(form, "startingTemplateId") || null,
   };
 }
 
-/** Pins a space to this person's sidebar, or unpins it: a capped type's section shows its pins first. */
 export async function pinSpaceAction(spaceId: string, pinned: boolean): Promise<ActionState> {
   try {
     const user = await requireActionUser();
@@ -76,7 +66,6 @@ export async function pinSpaceAction(spaceId: string, pinned: boolean): Promise<
   }
 }
 
-/** A collection's picked spaces pinned or unpinned at once (its bulk bar), each as `pinSpaceAction` does one. */
 export async function pinSpacesAction(spaceIds: string[], pinned: boolean): Promise<BulkState> {
   try {
     const user = await requireActionUser();
@@ -88,7 +77,6 @@ export async function pinSpacesAction(spaceIds: string[], pinned: boolean): Prom
   }
 }
 
-/** An admin defines a space type, or changes one (`key` names it). A new one opens its own page. */
 export async function defineSpaceTypeAction(_prev: ActionState, form: FormData): Promise<ActionState> {
   let made: string | null = null;
   try {
@@ -99,20 +87,18 @@ export async function defineSpaceTypeAction(_prev: ActionState, form: FormData):
     revalidatePath("/", "layout");
     if (created || !before) made = type.key;
     else {
-      // What changed, said back (the founder: a save that said nothing); the editor shows it beside Save and as a toast.
       const [starting] = type.startingTemplateId ? await getDb().select({ title: pages.title }).from(pages).where(eq(pages.id, type.startingTemplateId)) : [];
-      const [instructions] = type.instructionsTemplateId ? await getDb().select({ title: pages.title }).from(pages).where(eq(pages.id, type.instructionsTemplateId)) : [];
-      return { ok: true, notice: typeSavedNotice(before, type, starting?.title ?? null, instructions?.title ?? null) };
+      return { ok: true, notice: typeSavedNotice(before, type, starting?.title ?? null) };
     }
   } catch (err) {
     return actionError(err, "Could not save the space type.");
   }
-  redirect(`/settings/space-types/${made}?made=1`);
+  redirect(`/settings/space-types?made=${encodeURIComponent(made)}`);
 }
 
 /**
- * An admin deletes a type: at once while it holds no space, else after moving every one of its spaces to the type
- * named in `moveTo` (`moveSpacesAndDeleteType`: a link the new type cannot hold ends, as the confirm said).
+ * At once while it holds no space, else after moving its spaces to the type named in `moveTo`. A link the
+ * new type cannot hold ends.
  */
 export async function deleteSpaceTypeAction(_prev: ActionState, form: FormData): Promise<ActionState> {
   try {
@@ -129,7 +115,6 @@ export async function deleteSpaceTypeAction(_prev: ActionState, form: FormData):
   redirect("/settings/space-types?deleted=1");
 }
 
-/** An admin moves a space to another of the organisation's types. */
 export async function setSpaceTypeAction(_prev: ActionState, form: FormData): Promise<ActionState> {
   try {
     const user = await requireActionUser();
@@ -141,7 +126,6 @@ export async function setSpaceTypeAction(_prev: ActionState, form: FormData): Pr
   }
 }
 
-/** An admin links a space to the record its type links to, or (blank) unlinks it (lib/spaces/link.ts). */
 export async function setSpaceRecordAction(_prev: ActionState, form: FormData): Promise<ActionState> {
   try {
     const user = await requireActionUser();
@@ -155,10 +139,7 @@ export async function setSpaceRecordAction(_prev: ActionState, form: FormData): 
   }
 }
 
-/**
- * A manager's look for a space: as its type, one of the house icons, one emoji, or an uploaded logo; and its hue. A
- * new logo replaces the last; choosing anything else removes an uploaded one.
- */
+/** A new logo replaces the last; choosing anything else removes an uploaded one. */
 export async function setSpaceLookAction(_prev: ActionState, form: FormData): Promise<ActionState> {
   try {
     const user = await requireActionUser();
@@ -189,37 +170,8 @@ export async function setSpaceLookAction(_prev: ActionState, form: FormData): Pr
   }
 }
 
-/**
- * Settings, Space types: an admin adds what the type's starting template has and its spaces lack (0062), by key, to each
- * of its spaces they may edit, moving and renaming nothing (`fillSpacesOfType`).
- */
-export async function fillSpacesOfTypeAction(_prev: ActionState, form: FormData): Promise<ActionState> {
-  try {
-    const user = await requireActionUser();
-    const done = await fillSpacesOfType(getDb(), viewerOf(user), field(form, "key"));
-    if (!done.template) return { ok: true, notice: "This type starts its spaces from no template, so there is nothing to add." };
-    revalidatePath("/", "layout");
-    const made = done.filled.reduce((n, f) => n + f.made.length, 0);
-    const into = done.filled.filter((f) => f.made.length).length;
-    const refused = done.filled.filter((f) => f.refused);
-    const parts = [
-      made ? `Added ${made} ${made === 1 ? "page" : "pages"} from ${done.template.title} to ${into} ${into === 1 ? "space" : "spaces"}.` : `Every space you can edit has all of ${done.template.title} already.`,
-      ...(refused.length ? [`${refused.map((f) => f.name).join(", ")}: ${refused[0]!.refused}`] : []),
-      ...(done.skipped ? [`${done.skipped} ${done.skipped === 1 ? "space" : "spaces"} you cannot edit ${done.skipped === 1 ? "was" : "were"} left as ${done.skipped === 1 ? "it is" : "they are"}.`] : []),
-    ];
-    return { ok: true, notice: parts.join(" ") };
-  } catch (err) {
-    return actionError(err, "Could not add the starting template's pages.");
-  }
-}
+/** Each function called checks the right under the space's lock. */
 
-/**
- * Archiving, restoring and deleting a space (0094, lib/spaces/lifecycle.ts). Each is pressed from a menu or a dialog,
- * not posted by a form, and each function it calls checks the right under the space's lock: its managers, by the right
- * they hold. A refusal reaches the person in its own words.
- */
-
-/** What the space holds, for the confirm in front of archiving or deleting it. Its managers only. */
 export async function spaceHoldingsAction(spaceId: string): Promise<ActionState & { holdings?: SpaceHoldings }> {
   try {
     const user = await requireActionUser();
@@ -251,13 +203,12 @@ export async function unarchiveSpaceAction(spaceId: string): Promise<ActionState
   }
 }
 
-/** Deletes a space. `confirmName` is its name as the person typed it, asked for when it holds anything. */
 export async function deleteSpaceAction(spaceId: string, confirmName: string): Promise<ActionState> {
   try {
     const user = await requireActionUser();
     const { name } = await deleteSpace(getDb(), viewerOf(user), spaceId, confirmName);
     revalidatePath("/", "layout");
-    return { ok: true, notice: `${name} is deleted. It can be restored for ${TRASH_DAYS} days, from Deleted spaces.` };
+    return { ok: true, notice: `${name} is deleted. It can be restored for ${TRASH_DAYS} days, from Trash.` };
   } catch (err) {
     return actionError(err, "Could not delete the space.");
   }
@@ -272,19 +223,4 @@ export async function restoreDeletedSpaceAction(spaceId: string): Promise<Action
   } catch (err) {
     return actionError(err, "Could not restore the space.");
   }
-}
-
-/** A space's address, its managers' to change: their words, then a random tail. The one it had still opens it, and the settings page moves to the new one. */
-export async function changeSpaceSlugAction(_prev: ActionState, form: FormData): Promise<ActionState> {
-  let slug: string;
-  try {
-    const user = await requireActionUser();
-    const done = await changeSpaceSlug(getDb(), viewerOf(user), text(form, "spaceId"), text(form, "slug"));
-    if (!done.changed) return { ok: true, notice: "Its address already says that." };
-    slug = done.slug;
-    revalidatePath("/", "layout");
-  } catch (err) {
-    return actionError(err, "Could not change the address.");
-  }
-  redirect(`/s/${slug}/settings/look?moved=1`);
 }

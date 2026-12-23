@@ -30,7 +30,7 @@ import { proposedAnswer } from "./propose";
  * exactly where `save_page` would, as one version of one AI session.
  */
 
-export const MAX_EDITS = 50;
+const MAX_EDITS = 50;
 
 type Args = Record<string, unknown>;
 
@@ -44,7 +44,7 @@ const FIELDS: Record<Edit["op"], string[]> = {
 };
 
 /** The edits as sent, checked one by one, or the sentence saying which is wrong and how. */
-export function readEdits(raw: unknown): Edit[] | string {
+function readEdits(raw: unknown): Edit[] | string {
   if (!Array.isArray(raw) || raw.length === 0) return "edits is a list of 1 to 50 edits, each an object with an op.";
   if (raw.length > MAX_EDITS) return `At most ${MAX_EDITS} edits a call: send the rest in another.`;
   const out: Edit[] = [];

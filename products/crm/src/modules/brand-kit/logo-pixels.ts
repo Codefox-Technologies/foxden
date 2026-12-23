@@ -1,4 +1,4 @@
-/** Display-only crop of stored logo artwork. Does not change the brand kit. */
+/** For display only: the brand kit is not changed. */
 export function logoPixels(pixels: Uint8ClampedArray, width: number, height: number) {
   let transparent = false;
   for (let i = 3; i < pixels.length; i += 4) {

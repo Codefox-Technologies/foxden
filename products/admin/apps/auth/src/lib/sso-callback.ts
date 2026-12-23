@@ -2,6 +2,7 @@ import { clientIp } from "@codefox/shared/http/client-ip.ts";
 import { after, NextResponse } from "next/server";
 import { db } from "@/db/client";
 import { appUrl } from "@/lib/app-url";
+import { consoleTurnsAway } from "@/lib/asked-for";
 import { setSessionCookie } from "@/lib/session";
 import { isIdentitySignInNext } from "@/lib/signin-next";
 import { invitationMismatchPath, wrongAccountForInvitation } from "@/modules/signin/invitation-address";
@@ -57,7 +58,7 @@ export async function finishSsoSignIn(
     // floor would refuse it for want of a grant only the bootstrap mints. Same
     // three conditions as the console path, so it is still once-only.
     await bootstrapIfFirstRun(db, resolved.identity);
-    await startSession(request, resolved.identity.id);
+    await startSession(request, resolved.identity.id, identity.provider);
     keepPicture(resolved.identity.id, identity.picture);
     return back(next);
   }
@@ -74,13 +75,14 @@ export async function finishSsoSignIn(
     // sign-in through here would give them (4a), and the refusal page names them, opens their own products and
     // offers a sign-out. The console itself still refuses them on every request (`validateSession`).
     if (result.refusal === "no_console_access" && result.identity) {
-      await startSession(request, result.identity.id);
+      await startSession(request, result.identity.id, identity.provider);
       keepPicture(result.identity.id, identity.picture);
+      return back(consoleTurnsAway(next, true));
     }
     return back(`/signin?refused=${result.refusal}`);
   }
 
-  await startSession(request, result.identity.id);
+  await startSession(request, result.identity.id, identity.provider);
   keepPicture(result.identity.id, identity.picture);
   return back(result.bootstrapped ? "/" : (next ?? "/"));
 }
@@ -97,10 +99,12 @@ function keepPicture(identityId: string, picture: string | null): void {
 // The session's recorded address is the first hop, as it always was here and in the email routes. This
 // vhost APPENDS (`$proxy_add_x_forwarded_for`), so that is the address the client claimed: metadata
 // only, never a rate-limit key (the device flow's limiter reads the last hop). Moving it is its own change.
-async function startSession(request: Request, identityId: string): Promise<void> {
+// The Foxden portal never asks for the credential, so its session is never a fresh sign-in (`validateAuthSession`).
+async function startSession(request: Request, identityId: string, provider: SsoIdentity["provider"]): Promise<void> {
   const token = await createSession(db, identityId, {
     ip: clientIp(request, { hop: "first" }) ?? null,
     userAgent: request.headers.get("user-agent"),
+    freshCredential: provider !== "foxden",
   });
   await setSessionCookie(token);
 }

@@ -14,17 +14,6 @@ import { JourneyTrack, movedTo, StageControls, type TrackStep } from "@/componen
 import { advancePartnerLeadStatusAction, disqualifyPartnerLeadAction } from "../actions";
 
 
-/**
- * A partnership lead's stages as one journey, drawn as the lead and
- * opportunity pages draw theirs (`JourneyTrack`, `StageControls`): its
- * working statuses (New and Contacted out of the box, and any an admin adds),
- * then the Partner it becomes, each with the day it got there and how long it
- * stayed. Before the last working status the next move is one button; at the
- * last the lead is ready and the move is Convert, the page's one primary
- * action, so it sits in the header. Change stage holds the other stage, Convert and
- * Disqualify, each in a dialog. A move shows at once and puts the old stage
- * back with a message if it fails.
- */
 export function PartnerLeadJourney({
   partnerLeadId,
   steps,
@@ -32,11 +21,8 @@ export function PartnerLeadJourney({
   convert,
 }: {
   partnerLeadId: string;
-  /** The working statuses and Partner, as `JourneyTrack` draws them; each key is the status it moves to. */
   steps: TrackStep[];
-  /** A new or contacted lead moves; a converted or disqualified one only reads. */
   interactive: boolean;
-  /** The Convert to Partner form, for a working lead. */
   convert?: ReactNode;
 }) {
   const t = useTranslations("partnerLeads");

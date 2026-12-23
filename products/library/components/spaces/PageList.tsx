@@ -16,33 +16,23 @@ import type { SpaceTreeNode } from "./SpaceTree";
 const KINDS = { folder: "Folders", doc: "Docs", file: "Files", artifact: "Interactive pages" } as const;
 type Kind = keyof typeof KINDS;
 const kindOf = (glyph: PageGlyph): Kind => (glyph === "folder" || glyph === "doc" || glyph === "artifact" ? glyph : "file");
-/** When it last changed, in search's own words (app/(app)/search/page.tsx). */
 const SINCE = { week: ["In the past week", 7], month: ["In the past month", 30], year: ["In the past year", 365] } as const;
 type Since = keyof typeof SINCE;
 
 const pages = (n: number) => `${n.toLocaleString("en-GB")} ${n === 1 ? "page" : "pages"}`;
 
 /**
- * A space's or a folder's pages, one card (den canon v9, 7.4; ruling C): the toolbar band (a search named for the
- * place, one Filter by kind and by when it changed, how many on the right), then the dense table. The search narrows
- * the table as you type (owner): a page whose title holds the words shows, with the folders above it unfolded
- * to it; a matching folder with no match inside it still unfolds to all it holds. Its last row, and Enter, search the
- * whole space's text.
- *
- * The address holds what it is narrowed to (`?q=`, `?kind=`, `?since=`), read on arrival and written once the words
- * hold still, replacing the entry (H3): a list narrowed one way is a link, and Back from a page lands on the list as
- * it was left. Every other parameter (an open preview's) stays as it is.
+ * A page whose title holds the words shows with the folders above it unfolded; a matching folder with no
+ * match inside it unfolds to all it holds. The address holds what the list is narrowed to (`?q=`,
+ * `?kind=`, `?since=`), written once the words hold still and replacing the entry, so Back lands on the
+ * list as it was left. Every other parameter stays.
  */
 export function PageList({ label, place, space, nodes, storageKey, bulk }: {
-  /** The table's name ("Pages in Sales"). */
   label: string;
-  /** What the search is named for: the space, or the folder. */
   place: string;
   space: { name: string; slug: string };
-  /** Every page under the list's root, at any depth. */
   nodes: readonly SpaceTreeNode[];
   storageKey: string;
-  /** Bulk select and its actions, where the person may change the pages (PagesBulk). */
   bulk?: PagesBulkOptions;
 }) {
   const params = useSearchParams();

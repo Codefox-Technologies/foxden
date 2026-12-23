@@ -18,7 +18,7 @@ export const themeSchema = z.object({
   quote: z.string().max(600).optional(),
 });
 
-export const artifactSchema = z.object({
+const artifactSchema = z.object({
   themes: z.array(themeSchema).max(12).default([]),
   outliers: z.array(themeSchema).max(6).default([]),
   perQuestion: z.array(z.object({
@@ -31,7 +31,7 @@ export type SummaryArtifact = z.infer<typeof artifactSchema>;
 
 const EMPTY_ARTIFACT: SummaryArtifact = { themes: [], outliers: [], perQuestion: [] };
 
-export interface ParsedSummary {
+interface ParsedSummary {
   artifact: SummaryArtifact;
   dropped: number;
   malformed: boolean;
@@ -45,7 +45,7 @@ export type SummariseResult =
   | ({ status: "ready"; cached: boolean; empty?: true } & StoredSummary)
   | { status: "unavailable"; reason: string };
 
-export interface SummariseOptions {
+interface SummariseOptions {
   client?: LlmClient;
   force?: boolean;
   /** The Pampas user the call is for, whom Codefox Admin meters it on. Nothing else about them leaves. */

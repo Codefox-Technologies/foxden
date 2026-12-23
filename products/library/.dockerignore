@@ -1,4 +1,4 @@
-# Host node_modules must never reach the image: the host is glibc, the image is musl. npm ci runs
+# Host node_modules must never reach the image: the host is glibc, the image is musl. pnpm installs
 # in-image. The materialized packages/shared and packages/brand carry their own, never wanted: at run
 # time the shared source resolves the app's copies.
 node_modules
@@ -30,7 +30,6 @@ lib/suite/fake.ts
 lib/ask/eval.ts
 vitest*.config.ts
 playwright.config.ts
-packages/brand/testing
 scripts/maps
 scripts/mirrors
 scripts/acceptance-*.sh
@@ -41,3 +40,6 @@ scripts/ask-eval.ts
 scripts/search-load.ts
 scripts/load-test.ts
 scripts/test-*.sh
+
+# A local build of the document reader; the image builds its own.
+packages/doc-reader-rs/target

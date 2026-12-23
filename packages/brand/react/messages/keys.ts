@@ -22,7 +22,6 @@ export interface KeysMessages {
   rightArrowName: string;
 }
 
-/** The English words, exactly as the library wrote them before they moved here. */
 export const KEYS_MESSAGES: KeysMessages = {
   ctrl: 'Ctrl',
   shift: 'Shift',

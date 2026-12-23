@@ -1,6 +1,6 @@
 /**
- * The access-feed runtime: poller, cache and decision, shared so the rule lives once.
- * Nothing here reads `process.env` (rule 3): a product passes its config, mode and store.
+ * The access feed's poller, cache and decision. Nothing here reads `process.env`: a product passes its config,
+ * mode and store.
  */
 
 import {
@@ -18,7 +18,10 @@ import {
 } from "./revocations.ts";
 import { signBody, signedBodyPayload, SIGNATURE_HEADER } from "./hmac.ts";
 import { evaluateAccess, type AccessDecision, type EnforcementMode } from "../auth/grants.ts";
-import type { AppId } from "./events.ts";
+import type { AppId, RevocationReason } from "./events.ts";
+import type { AccessFoldMemory } from "./access-fold.ts";
+import { personLink } from "../suite/to-admin-messages.ts";
+import { tellAdmin } from "../suite/to-admin.ts";
 
 /** Worst-case revocation latency. Urgent revocations go through console suspension + webhook. */
 export const ACCESS_REFRESH_INTERVAL_MS = 60_000;
@@ -37,6 +40,8 @@ export interface AccessRuntimeOptions {
   mode: () => EnforcementMode;
   /** Defaults to a per-process store; both projections read through it. */
   store?: AccessFeedStore;
+  /** Keeps the last fold across a restart, read only until this process has one of its own (`access-fold.ts`). */
+  memory?: AccessFoldMemory;
   /** Pins the cache to `globalThis` so dev hot reload doesn't re-read the feed. */
   globalKey?: string;
   refreshIntervalMs?: number;
@@ -49,6 +54,20 @@ interface RuntimeCache {
   state: AccessChangeState;
   polledAt: number;
   inFlight: Promise<void> | null;
+  /** What `memory` held when this process first asked, until a poll answers. */
+  remembered: AccessChangeState | null;
+  /** Which fold `memory` holds, so a poll that folded nothing writes nothing. */
+  kept: string | null;
+  /**
+   * The fold was begun from nothing and has not reached the feed's end. Until then, whoever it does not name may
+   * simply come later, so it counts as no facts.
+   */
+  partial: boolean;
+  /** How many polls Admin has answered, and whether the last of them reached the feed's end (`removals`). */
+  reads: number;
+  whole: boolean;
+  /** The last answer's `switchOffAfter`: null until Admin has sent one, and again when an answer has none. */
+  switchOffAfter: string | null;
 }
 
 export interface AccessRuntime {
@@ -58,29 +77,49 @@ export interface AccessRuntime {
   /** Poll if stale, single-flight. */
   refreshIfStale(): Promise<void>;
   /**
-   * Poll now, whatever the clock says: for a caller that has just changed what the feed holds. After a link report
-   * Admin has re-emitted the person's grant against their new user id, and until it is folded their first requests
-   * are refused `no_grant`. Never satisfied by a poll sent before the call, which could predate the change.
-   * Never throws: a failure only logs and leaves the fold as it was, as a failed poll always has.
+   * Poll now, for a caller that has just changed what the feed holds: until a re-emitted grant is folded, a person's
+   * first requests are refused `no_grant`. Never satisfied by a poll sent before the call. Never throws: a failure
+   * logs and leaves the fold as it was.
    */
   refreshNow(): Promise<void>;
   decideAccess(externalUserId: string): Promise<AccessDecision>;
   /**
-   * Console roles for LIVE grants — display only, never authorization; each product enforces its own `users.role`.
-   * Revoked/expired grants are absent. Empty when unwired or `off`.
+   * Console roles for LIVE grants. Display only, never authorization: each product enforces its own `users.role`.
+   * Empty when unwired or `off`.
    */
   grantedRoles(): Promise<Map<string, string>>;
   /** As `grantedRoles`, with when each live grant was given. */
   liveGrants(): Promise<Map<string, { role: string; grantedAt: string }>>;
+  /**
+   * The people Admin removed from this product by an act on that person (`REMOVAL_REASONS`), keyed by this product's
+   * user id. Only while the LAST thing the feed says of them is that removal.
+   * Null unless read from Admin just now, to the feed's end, under `enforce`: a failed poll, a half-read history and
+   * the fold kept across a restart (which may be older than a grant given back) all answer null. Null changes
+   * nobody.
+   * Only a removal written after Admin's `switchOffAfter` mark counts; an Admin that sends no mark answers null.
+   */
+  removals(): Promise<Map<string, AccessRemoval> | null>;
   /** This process's fold position (reads the cache, not an injected store). */
   cursor(): string;
+  /** Time of this process's last successful poll, including an empty page. Never starts a poll. */
+  lastSuccessfulPoll(): Date | null;
   /**
-   * Best-effort: a console outage must never block sign-in; failures only log. An accepted report is followed by
-   * `refreshNow`, so the decision after it sees the grant Admin re-emitted for this user. `provider` is the identity
-   * provider that authenticated `subject` (Google's `sub`, or Entra's `oid` as `entra`); Google when left out.
+   * Best-effort: a console outage must never block sign-in. An accepted report is followed by `refreshNow`.
+   * `provider` is who authenticated `subject` (Google's `sub`, or Entra's `oid` as `entra`); Google when left out.
    */
   reportIdentityLink(subject: string, externalUserId: string, provider?: LinkProvider): Promise<void>;
 }
+
+export interface AccessRemoval {
+  reason: RevocationReason;
+  revokedAt: string;
+}
+
+/**
+ * An Owner's (or the directory's) act on one person. The others end access at the door but deactivate nobody: a
+ * product switched off for the company, or an organisation that left.
+ */
+export const REMOVAL_REASONS: readonly RevocationReason[] = ["identity_suspended", "identity_deleted", "grant_revoked"];
 
 /** Which provider's subject a link report carries: Admin keys its identities by (provider, subject). */
 export type LinkProvider = "google" | "entra";
@@ -93,6 +132,7 @@ export function createAccessRuntime(options: AccessRuntimeOptions): AccessRuntim
     config,
     mode,
     store: providedStore,
+    memory,
     globalKey,
     refreshIntervalMs = ACCESS_REFRESH_INTERVAL_MS,
     logger = console,
@@ -135,7 +175,8 @@ export function createAccessRuntime(options: AccessRuntimeOptions): AccessRuntim
   async function refreshIfStale(): Promise<void> {
     const cfg = config();
     if (!cfg) return;
-    if (now() - cache.polledAt < refreshIntervalMs) return;
+    // A history half read is read on at once, not a minute later.
+    if (!cache.partial && now() - cache.polledAt < refreshIntervalMs) return;
     if (cache.inFlight) return cache.inFlight;
     return poll(cfg);
   }
@@ -145,8 +186,8 @@ export function createAccessRuntime(options: AccessRuntimeOptions): AccessRuntim
       const cfg = config();
       // `off` never reads the fold, and promises no network.
       if (!cfg || mode() === "off") return;
-      // One in flight may have been sent before the change: let it land, then ask again. One started after this
-      // call began (by anybody) will see the change, so it is joined rather than doubled.
+      // One in flight may have been sent before the change: let it land, then ask again. One started after this call
+      // began will see the change, so it is joined.
       if (cache.inFlight) await cache.inFlight.catch(() => {});
       await (cache.inFlight ?? poll(cfg));
     } catch (error) {
@@ -157,6 +198,7 @@ export function createAccessRuntime(options: AccessRuntimeOptions): AccessRuntim
   /** Single-flight: callers check `cache.inFlight` first. */
   function poll(cfg: AccessFeedConfig): Promise<void> {
     cache.inFlight = (async () => {
+      const fromNothing = (await folded()).cursor === REVOCATION_CURSOR_START;
       const result = await createAccessFeedClient({
         baseUrl: cfg.origin,
         secret: cfg.secret,
@@ -168,9 +210,14 @@ export function createAccessRuntime(options: AccessRuntimeOptions): AccessRuntim
       if (result.ok) {
         // Only a successful poll advances the clock, or failures suppress retries for an interval.
         cache.polledAt = now();
+        cache.reads = (cache.reads ?? 0) + 1;
+        cache.whole = result.caughtUp;
+        cache.switchOffAfter = result.switchOffAfter;
+        cache.partial = !result.caughtUp && (cache.partial || fromNothing);
         if (result.applied > 0) {
           logger.info(`[access] folded ${result.applied} change(s), cursor ${result.state.cursor}`);
         }
+        if (result.caughtUp) await keep(cfg.origin, result.state);
       } else {
         logger.warn(`[access] feed poll failed: ${result.error}`);
       }
@@ -179,6 +226,40 @@ export function createAccessRuntime(options: AccessRuntimeOptions): AccessRuntim
     });
 
     return cache.inFlight;
+  }
+
+  /** Best effort: a fold that cannot be written down is still this process's fold, and the next poll tries again. */
+  async function keep(origin: string, state: AccessChangeState): Promise<void> {
+    const which = `${origin} ${state.cursor} ${state.entries.length}`;
+    if (!memory || cache.kept === which || state.cursor === REVOCATION_CURSOR_START) return;
+    try {
+      await memory.save(origin, state);
+      cache.kept = which;
+      cache.remembered = null;
+    } catch (error) {
+      logger.warn(`[access] could not keep the fold: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  /**
+   * Before this process has the whole feed: whether what is kept says this person was removed. Only a removal
+   * counts; someone it does not name is allowed, as with no facts.
+   */
+  async function removedBefore(externalUserId: string): Promise<AccessDecision | null> {
+    const origin = config()?.origin;
+    if (!origin) return null;
+    try {
+      cache.remembered ??= (await memory?.load(origin)) ?? null;
+    } catch (error) {
+      logger.warn(`[access] could not read the kept fold: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    const decision = evaluateAccess({
+      grant: grantFromAccess(appAccess(cache.remembered ?? (await folded())).get(externalUserId), app),
+      mode: enforcementMode(),
+      now: new Date(now()),
+      app,
+    });
+    return decision.reason === "grant_revoked" || decision.reason === "grant_expired" ? decision : null;
   }
 
   async function decideAccess(externalUserId: string): Promise<AccessDecision> {
@@ -191,7 +272,12 @@ export function createAccessRuntime(options: AccessRuntimeOptions): AccessRuntim
     const state = await folded();
 
     // Read off the durable cursor, not a process flag: a flag would free-pass revoked users after every deploy.
-    const haveFacts = state.cursor !== REVOCATION_CURSOR_START;
+    const haveFacts = state.cursor !== REVOCATION_CURSOR_START && !cache.partial;
+
+    if (!haveFacts) {
+      const removed = await removedBefore(externalUserId);
+      if (removed) return removed;
+    }
 
     if (!haveFacts && active === "enforce") {
       logger.warn(
@@ -223,6 +309,33 @@ export function createAccessRuntime(options: AccessRuntimeOptions): AccessRuntim
     return out;
   }
 
+  async function removals(): Promise<Map<string, AccessRemoval> | null> {
+    const cfg = config();
+    if (!cfg || enforcementMode() !== "enforce") return null;
+    const before = cache.reads;
+    // As `refreshNow`: a poll sent before this call may predate a grant given back.
+    if (cache.inFlight) await cache.inFlight.catch(() => {});
+    try {
+      await (cache.inFlight ?? poll(cfg));
+    } catch (error) {
+      logger.warn(`[access] refresh failed: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
+    }
+    if (cache.reads === before || !cache.whole || cache.partial) return null;
+    const after = cache.switchOffAfter;
+    if (!after) return null;
+    const state = await folded();
+    if (state.cursor === REVOCATION_CURSOR_START) return null;
+
+    const out = new Map<string, AccessRemoval>();
+    for (const [externalUserId, access] of appAccess(state)) {
+      if (access.status !== "revoked" || !access.reason || !access.revokedAt || !REMOVAL_REASONS.includes(access.reason)) continue;
+      if (!(access.cursor > after)) continue;
+      out.set(externalUserId, { reason: access.reason, revokedAt: access.revokedAt });
+    }
+    return out;
+  }
+
   async function grantedRoles(): Promise<Map<string, string>> {
     return new Map([...(await liveGrants())].map(([id, grant]) => [id, grant.role]));
   }
@@ -236,7 +349,10 @@ export function createAccessRuntime(options: AccessRuntimeOptions): AccessRuntim
     const doFetch = fetchImpl ?? fetch;
 
     try {
-      const response = await doFetch(`${cfg.origin.replace(/\/+$/, "")}/api/apps/link`, {
+      // Short: this is on the login path.
+      const signal = AbortSignal.timeout(2000);
+      const call = { app, origin: cfg.origin, secret: cfg.secret, signal, now: () => new Date(now()), fetchImpl: doFetch };
+      const response = await tellAdmin(personLink, { provider, subject, externalUserId }, call, () => doFetch(`${cfg.origin.replace(/\/+$/, "")}/api/apps/link`, {
         method: "POST",
         headers: {
           "content-type": "application/json",
@@ -246,9 +362,8 @@ export function createAccessRuntime(options: AccessRuntimeOptions): AccessRuntim
         },
         body,
         cache: "no-store",
-        // Short: this is on the login path.
-        signal: AbortSignal.timeout(2000),
-      });
+        signal,
+      }));
 
       // 404 = `unknown_subject`, expected and not worth a warning.
       if (!response.ok && response.status !== 404) {
@@ -273,7 +388,9 @@ export function createAccessRuntime(options: AccessRuntimeOptions): AccessRuntim
     decideAccess,
     grantedRoles,
     liveGrants,
+    removals,
     cursor: () => cache.state.cursor,
+    lastSuccessfulPoll: () => cache.polledAt ? new Date(cache.polledAt) : null,
     reportIdentityLink,
   };
 }
@@ -284,6 +401,12 @@ function resolveCache(globalKey: string | undefined): RuntimeCache {
     state: emptyAccessChangeState(),
     polledAt: 0,
     inFlight: null,
+    remembered: null,
+    kept: null,
+    partial: false,
+    reads: 0,
+    whole: false,
+    switchOffAfter: null,
   });
   if (!globalKey) return fresh();
 
@@ -294,7 +417,7 @@ function resolveCache(globalKey: string | undefined): RuntimeCache {
 
 export { memoryFeedStore, type AccessFeedStore, type AccessDecision, type EnforcementMode };
 
-/** The three variables every product reads for the feed (`accessFeedShape` in `../env/index.ts`). */
+/** The feed's variables (`accessFeedShape` in `../env/index.ts`). */
 export interface ProductFeedEnv {
   CODEFOX_AUTH_ORIGIN?: string | undefined;
   CODEFOX_AUTH_FEED_SECRET?: string | undefined;
@@ -302,11 +425,9 @@ export interface ProductFeedEnv {
 }
 
 /**
- * A product's whole consumer of the access feed, from its env reader: what each product's `feed.ts` used to spell
- * out by hand, with the same names its callers import. Both halves of the console integration, or the feature is
- * simply not on. Anything but the exact words `off` and `enforce` is `shadow`, never `enforce`: a misspelt or
- * half-written value must not start denying people. Roll to `enforce` only once shadow logs show zero `no_grant`
- * lines for active users (Fennec's 2026-08-03 whole-team lockout).
+ * Off unless both halves of the console integration are set. Anything but the exact words `off` and `enforce` is
+ * `shadow`: a misspelt value must not start denying people. Roll to `enforce` only once shadow logs show zero
+ * `no_grant` lines for active users.
  */
 export function productAccessFeed(
   app: AppId,
@@ -336,6 +457,7 @@ export function productAccessFeed(
     refreshAccessNow: () => runtime.refreshNow(),
     grantedRoles: () => runtime.grantedRoles(),
     liveGrants: () => runtime.liveGrants(),
+    removals: () => runtime.removals(),
     reportLink: (subject: string, externalUserId: string, provider?: LinkProvider) =>
       runtime.reportIdentityLink(subject, externalUserId, provider),
   };

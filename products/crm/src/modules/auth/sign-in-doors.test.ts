@@ -17,12 +17,9 @@ import { PasswordForm } from "@/app/(auth)/login/password-form";
 import { SetPasswordRow } from "@/app/(crm)/settings/password-form";
 
 /**
- * The suite's door rule as Fennec serves it (`signInDoors`). With Codefox Admin
- * configured, "Continue with Codefox" is the one federated door: Fennec's own
- * Google and Microsoft doors are dark — no button, a refusing start route, a
- * refusing Entra callback — so nobody gets in past the grant Admin checks.
- * Standalone, each configured provider is a door. The words around the doors
- * name the one drawn. Only the environment is faked here, never the rule.
+ * With Codefox Admin configured, Fennec's own Google and Microsoft doors are dark, so nobody gets in past
+ * the grant Admin checks. Standalone, each configured provider is a door. Only the environment is faked
+ * here, never the rule.
  */
 
 const ORIGIN = "https://crm.test";
@@ -53,8 +50,8 @@ vi.mock("@/config/env", () => ({
 vi.mock("@/modules/integrations/google/oauth", () => ({
   authorizeUrl: () => "https://accounts.google.com/o/oauth2/v2/auth?client_id=google-client",
 }));
-// Microsoft is never called: the stub fails, so a callback that gets past the
-// door lands on ?error=failed and signs nobody in.
+// Microsoft is never called: the stub fails, so a callback that gets past the door lands on ?error=failed
+// and signs nobody in.
 const exchangeEntraCode = vi.hoisted(() => vi.fn(async () => ({ ok: false, failure: "code_rejected", detail: "stub" })));
 vi.mock("@codefox/shared/auth/entra.ts", async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
@@ -80,10 +77,8 @@ vi.mock("next-intl/server", async () => {
   return { getTranslations: async (namespace: string) => createTranslator({ locale: "en", messages, namespace }) };
 });
 vi.mock("@brand/react/Fox", () => ({ Fox: () => null }));
-// A static render never submits, so the two forms' actions never run. What a
-// submit answered is `form.state`, handed back by `useActionState` per case.
+// What a submit answered is `form.state`, handed back by `useActionState` per case.
 vi.mock("@/app/(auth)/actions", () => ({ loginAction: async () => ({}) }));
-// The company running the instance, which the "Continue with …" door names.
 const brand = vi.hoisted(() => ({ name: "Codefox" }));
 vi.mock("@/lib/portal-brand", () => ({ signInName: async () => brand.name }));
 vi.mock("@/app/(crm)/settings/actions", () => ({ setPasswordAction: async () => ({}) }));
@@ -123,9 +118,8 @@ describe("the Google and Microsoft start routes", () => {
 });
 
 /**
- * The Entra state cookie is plain JSON, so anyone can write one matching the
- * state they put in the URL and finish a Microsoft sign-in by hand. Only the
- * door decides whether that code is redeemed.
+ * The Entra state cookie is plain JSON, so anyone can write one matching the state in the URL and finish a
+ * Microsoft sign-in by hand. Only the door decides whether that code is redeemed.
  */
 describe("the Microsoft callback", () => {
   const land = () =>
@@ -147,9 +141,8 @@ describe("the Microsoft callback", () => {
   });
 });
 
-/** The login page's buttons, words and door, read off the tree it returns:
- *  the buttons are async server components a static render cannot run. */
-/** The page as a person reads it. `signed_out` by default: the page drawn rather than the start of a sign-in. */
+/** Read off the tree the page returns: the buttons are async server components a static render cannot run. */
+/** `signed_out` by default: the page drawn rather than the start of a sign-in. */
 async function loginPage(params: Record<string, string> = { signed_out: "1" }) {
   const drawn = new Set<unknown>();
   const words: string[] = [];
@@ -178,7 +171,7 @@ async function loginPage(params: Record<string, string> = { signed_out: "1" }) {
 }
 
 describe("the login page", () => {
-  // Signed in once, signed in everywhere: a bare /login goes straight to Admin, but only while Admin answers.
+  // A bare /login goes straight to Admin, but only while Admin answers.
   describe("the auto-start through Admin", () => {
     const health = (status: number | "refused") =>
       vi.fn(async (_input?: unknown) => {
@@ -231,7 +224,6 @@ describe("the login page", () => {
       subtitle: "Continue with your Google or Microsoft account, or your password.",
     },
     {
-      // Today's words: a standalone Google install reads exactly as before.
       instance: "Google alone",
       env: { codefox: false, google: true, entra: false },
       buttons: { codefox: false, google: true, entra: false },
@@ -272,9 +264,8 @@ describe("the login page", () => {
     }
   });
 
-  // Off the listed domains Google still lets in the members and the people
-  // invited (`findOrCreateSsoUser`'s known-only path), and the caption under
-  // the button told them it was not for them.
+  // Off the listed domains Google still lets in members and invited people (`findOrCreateSsoUser`'s
+  // known-only path).
   it("says Google sign-in is also for the members and the people invited", async () => {
     Object.assign(box, { codefox: false, google: true, entra: false });
     expect((await loginPage()).words).toContain(
@@ -282,8 +273,7 @@ describe("the login page", () => {
     );
   });
 
-  // Microsoft admits on the same terms, so with both buttons drawn the caption
-  // speaks for both, not for Google alone.
+  // Microsoft admits on the same terms, so the caption speaks for both.
   it("speaks for Google and Microsoft when both buttons are drawn", async () => {
     Object.assign(box, { codefox: false, google: true, entra: true });
     expect((await loginPage()).words).toContain(
@@ -292,13 +282,11 @@ describe("the login page", () => {
   });
 });
 
-/** Client markup as the app renders it: inside the provider the root layout mounts. */
 const render = (element: ReactElement) =>
   renderToStaticMarkup(createElement(NextIntlClientProvider, { locale: "en", timeZone: "UTC", messages: en, children: element }));
 
 describe("the password form", () => {
-  // Every staff account starts with no password, so this is what anybody who
-  // tries the form first reads. It pointed at a Google button on every instance.
+  // Every staff account starts with no password, so this is what anybody who tries the form first reads.
   it.each<[SignInDoor, string]>([
     ["codefox", "No password is set for this account. Use “Continue with Codefox” above."],
     ["google", "This account signs in with Google, so no password is set. Use “Continue with Google” above."],
@@ -310,8 +298,8 @@ describe("the password form", () => {
     expect(render(createElement(PasswordForm, { door, name: "Codefox" }))).toContain(hint);
   });
 
-  // The most common sign-in error. With no door drawn there is no work
-  // account to use, so it points at someone who can manage Fennec instead.
+  // With no door drawn there is no work account to use, so it points at someone who can manage Fennec
+  // instead.
   it.each<[SignInDoor, string]>([
     ["codefox", "That email and password don&#x27;t match an account. Check your details, or use your work account."],
     ["google", "That email and password don&#x27;t match an account. Check your details, or use your work account."],
@@ -330,13 +318,12 @@ describe("the password form", () => {
 describe("Settings' password row", () => {
   it("names the door the login page draws", () => {
     const row = (door: SignInDoor, hasPassword: boolean) => render(createElement(SetPasswordRow, { door, hasPassword }));
-    // Connected to Codefox, sign-in is Admin's: the Account page draws the row only for somebody who already has a
-    // password, and it says the password is the way in while Admin cannot be reached, not a second door.
+    // Connected, the Account page draws the row only for somebody who already has a password, as the way in
+    // while Admin cannot be reached.
     expect(row("codefox", true)).toContain(
       "You sign in through Foxden Admin. Your password opens Fennec only while Foxden Admin cannot be reached.",
     );
     expect(row("codefox", false)).not.toContain("Google");
-    // A standalone Google install reads exactly as before.
     expect(row("google", false)).toContain(
       "Set a password so you can sign in without Google. Google keeps working either way.",
     );

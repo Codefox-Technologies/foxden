@@ -1,20 +1,14 @@
 import { fileToolResult } from "@codefox/shared/mcp/file-result.ts";
 import { toWireResult } from "@codefox/shared/mcp/server.ts";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolServer as McpServer } from "../registry";
 import { z } from "zod/v3";
 import { ToolInputError } from "../errors";
 import { withUntrustedNote } from "../untrusted";
 
 /**
- * The client record over MCP: documents with their versions and sends, and decisions. Every
- * key's, like the cards on the company and deal pages; the confidential
- * setting is enforced by the service the binding calls, never here. Hidden
- * with the documents module (`MODULE_TOOLS` in server.ts). Bound in
- * `runtime.ts`; faked in the tests.
- *
- * The names and parameters are a contract with agents already coded against
- * them (`packages/shared/src/mcp/contract.ts`): add optional parameters, never
- * rename or drop one.
+ * Every key's; the confidential setting is enforced by the service, never here. Hidden with the documents
+ * module (`MODULE_TOOLS` in server.ts). The names and parameters are a contract with connected agents
+ * (`packages/shared/src/mcp/contract.ts`): add optional parameters, never rename or drop one.
  */
 
 const AUDIENCES = ["internal", "client"] as const;
@@ -24,14 +18,12 @@ const SCOPES = ["deal", "company", "global"] as const;
 
 /** A 25 MB file as base64: four characters for every three bytes. */
 export const MAX_FILE_BASE64_CHARS = Math.ceil((25 * 1024 * 1024) / 3) * 4;
-/** Text given inline: 25 MB of it at most, the same as a file. */
+/** 25 MB of it at most, the same as a file. */
 const MAX_TEXT_CHARS = 25 * 1024 * 1024;
 
 /**
- * A file sent as base64 inside a tool call, as bytes. A data URL
- * prefix and line breaks are forgiven, and base64url's two letters read as
- * base64's; anything else that is not base64 is refused rather than decoded
- * into whatever Buffer makes of it. Used by the binding in `runtime.ts`.
+ * A data URL prefix, line breaks and base64url's two letters are forgiven; anything else that is not
+ * base64 is refused rather than decoded into whatever Buffer makes of it.
  */
 export function decodeFileBase64(fileBase64: string | undefined): Buffer | undefined {
   if (fileBase64 === undefined) return undefined;
@@ -56,7 +48,7 @@ export interface ClientRecordLayer {
     offset?: number;
   }): Promise<unknown>;
   getDocument(input: { id: string; version?: number; versionId?: string; offset?: number; limit?: number }): Promise<unknown>;
-  /** One version's file, as the signed-in download serves it; the bytes only when they fit inline. */
+  /** As the signed-in download serves it; the bytes only when they fit inline. */
   downloadDocument(input: { versionId: string }): Promise<{ fileName: string; contentType: string; bytes?: Buffer; size: number; url: string }>;
   addDocument(input: {
     companyId: string;
@@ -119,7 +111,7 @@ export interface ClientRecordLayer {
     limit?: number;
     offset?: number;
   }): Promise<unknown>;
-  /** An admin's: queue the documents that may move into Library's client spaces, and say where the move stands. */
+  /** An admin's: queue the documents that may move, and say where the move stands. */
   moveDocumentsToLibrary(): Promise<unknown>;
 }
 
@@ -399,7 +391,7 @@ export function registerClientRecordTools(server: McpServer, layer: ClientRecord
     async (args) => json(await layer.listDecisions(args)),
   );
 
-  // An admin's, like the button beside the setting on Settings (phase 2).
+  // An admin's, like the button on Settings.
   if (!opts.admin) return;
   server.registerTool(
     "move_documents_to_library",
@@ -408,7 +400,7 @@ export function registerClientRecordTools(server: McpServer, layer: ClientRecord
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
       description:
         "Move every document that may leave Fennec into its company's client space in Vulpes Library, each with all its versions, " +
-        "oldest first, keeping their times and authors. Managers only, while client_documents_in is library (list_settings). " +
+        "oldest first, keeping their times and authors. Managers only, while Vulpes Library is connected (list_settings says clientDocumentsIn library). " +
         "A confidential document moves too, marked confidential there; while confidential_documents_visible_to is managers, " +
         "Vulpes takes it only into a client space nobody but its managers reads, and refuses it (space_too_wide) until a " +
         "manager narrows the space. Kept here: documents a version of which held what looks like a credential, and retired " +

@@ -1,17 +1,8 @@
 /**
- * The modal `<dialog>`s open right now, newest last, so the toast stack can be drawn above them.
- *
- * `showModal()` puts a dialog in the browser's top layer and makes everything outside it inert.
- * No z-index reaches past the top layer, and a popover shown above the dialog from outside it is
- * still inert (measured in Chromium): a toast raised while a dialog or the
- * palette was open sat under the backdrop, and its Undo could not be pressed. So while a modal is
- * open the page's `Toaster` steps aside and the topmost `DialogContent` draws the same stack
- * inside itself (`useModalToasts`), as a manual popover: in the top layer above that dialog, and
- * pressable because it is the dialog's own. Not a portal, because `react-dom`'s types are not in
- * every product. `DialogContent` reports here; a product that opens a `<dialog>` with
- * `showModal()` itself should too.
- *
- * Headless, so tests/toaster-modal.test.mjs runs it in Node.
+ * The modal `<dialog>`s open right now, newest last. `showModal()` makes everything outside the dialog inert, even
+ * a popover shown above it, so a toast drawn by the page could not be pressed. While a modal is open the page's
+ * `Toaster` steps aside and the topmost `DialogContent` draws the same stack inside itself (`useModalToasts`).
+ * `DialogContent` reports here; a product that calls `showModal()` itself should too.
  */
 
 let open: readonly HTMLDialogElement[] = [];
@@ -44,7 +35,7 @@ export function noModal(): null {
 }
 
 /** How the page's `Toaster` draws its stack, for a dialog to draw it the same way; null with no Toaster mounted. */
-export type ToasterSettings = { placement: "bottom" | "top"; drawCheck: boolean };
+export type ToasterSettings = { placement: "corner" | "top"; drawCheck: boolean };
 let toaster: ToasterSettings | null = null;
 
 /** Called by a mounted `Toaster`; the returned function unmounts it. */

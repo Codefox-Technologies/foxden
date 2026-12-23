@@ -47,8 +47,8 @@ const READY_STATUS = {
   transcription: [],
 };
 
-export const FAKE_ADMIN_ORIGIN = "http://admin.ask.test";
-export const FAKE_FEED_SECRET = "ask-test-feed-secret-of-at-least-32-characters";
+const FAKE_ADMIN_ORIGIN = "http://admin.ask.test";
+const FAKE_FEED_SECRET = "ask-test-feed-secret-of-at-least-32-characters";
 
 /** The passages a payload carries, as lib/ask/context.ts writes them. */
 export function passagesIn(user: string): SentPassage[] {

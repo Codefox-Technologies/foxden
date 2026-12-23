@@ -4,14 +4,7 @@ import type { DbOrTx } from "@/lib/db/client";
 import { sessions, users } from "@/lib/db/schema";
 import type { User } from "./bootstrap";
 
-/**
- * The session statements are `@codefox/shared/auth/db-session-store` (30 days,
- * renewed when under 15 are left). Cape used to re-derive the token, digest and
- * TTL by hand; the shared ones are the same
- * bytes (`ses_` + `newToken()`, its bare SHA-256 as the row id), so no live
- * session moved. A deactivated user (0014) resolves to nobody, whatever
- * sessions survive.
- */
+/** A deactivated user resolves to nobody, whatever sessions survive. */
 const store = createDbSessionStore({ sessions, users, live: [isNull(users.deactivatedAt), ne(users.kind, "agent")] });
 
 export const createSession: (db: DbOrTx, userId: string, meta: { ip?: string; userAgent?: string }) => Promise<{ token: string; expiresAt: Date }> =

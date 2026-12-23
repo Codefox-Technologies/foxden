@@ -26,14 +26,7 @@ function responseFilterFrom(url: URL): ResponseFilter {
   return { filter: query.filter, verified: query.verified, recipientId: query.recipient_id };
 }
 
-/**
- * GET /api/v1/forms/{id}/responses — keyset-paginated list, (submitted_at, id)
- * DESC (plan 9 ruling 6). Does NOT filter testMode — parity with the dashboard
- * list (plan 8 ruling 5's split; the summary is the side that filters).
- * `q` present → ruling 7's bounded search instead, under the same `filter`,
- * `verified` and `recipient_id`: capped at 50, no cursor (`nextCursor` is
- * always null on that path).
- */
+/** Does not filter testMode, as the dashboard list does not; the summary does. */
 export async function GET(req: Request, ctx: Ctx): Promise<Response> {
   const gate = await apiGate(req, "read");
   if (gate instanceof Response) return gate;

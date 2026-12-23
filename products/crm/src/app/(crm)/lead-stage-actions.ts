@@ -6,12 +6,7 @@ import { requireAdmin } from "@/lib/session";
 import { actionError, type ActionState } from "@codefox/shared/http/action";
 import { changeOptionListItem, setStageConverts, setStageOnBoard, startPipelineAt } from "@/modules/settings/option-lists";
 
-/**
- * A lead stage's ⋯ on the Leads board and "Edit list…" beside the stage strip
- * (the configuration plan): rename, move and archive one stage, by
- * the service `set_lead_stage` calls, so the screen and an agent get the same
- * refusals. Admins only.
- */
+/** The service `set_lead_stage` calls too, so both get the same refusals. Admins only. */
 export async function setLeadStageAction(
   key: string,
   change: { label?: string; after?: string | null; archived?: boolean; moveTo?: string },
@@ -25,19 +20,18 @@ export async function setLeadStageAction(
         ...(change.label !== undefined ? { label: change.label } : {}),
         ...(change.after !== undefined ? { after: change.after } : {}),
         ...(change.archived !== undefined ? { archived: change.archived } : {}),
-        // Archiving a stage that holds leads moves them here first (Corwin).
+        // Archiving a stage that holds leads moves them here first.
         ...(change.moveTo ? { moveTo: change.moveTo } : {}),
       }),
     );
   } catch (err) {
     return actionError(err, "Could not save that.");
   }
-  // Every page that names a lead stage: the strip, the lead's stage bar, the reports.
   revalidatePath("/", "layout");
   return {};
 }
 
-/** "Pipeline starts here" on a lead stage's ⋯ (PROC-04): where outreach ends. Admins only. */
+/** Where outreach ends. Admins only. */
 export async function startPipelineAction(key: string): Promise<ActionState> {
   const admin = await requireAdmin();
   try {
@@ -45,12 +39,11 @@ export async function startPipelineAction(key: string): Promise<ActionState> {
   } catch (err) {
     return actionError(err, "Could not save that.");
   }
-  // The Overview, Reports and every number split into outreach and pipeline.
   revalidatePath("/", "layout");
   return {};
 }
 
-/** "Can convert from here" on a lead stage's ⋯ (PROC-02): whether a lead at it converts. Admins only. */
+/** Whether a lead at this stage converts. Admins only. */
 export async function setStageConvertsAction(key: string, converts: boolean): Promise<ActionState> {
   const admin = await requireAdmin();
   try {
@@ -62,7 +55,7 @@ export async function setStageConvertsAction(key: string, converts: boolean): Pr
   return {};
 }
 
-/** "Worked on the Opportunities board" on a lead stage's ⋯ (PROC-14): the board's lead columns. Admins only. */
+/** The Opportunities board's lead columns. Admins only. */
 export async function setStageOnBoardAction(key: string, onBoard: boolean): Promise<ActionState> {
   const admin = await requireAdmin();
   try {
@@ -74,7 +67,7 @@ export async function setStageOnBoardAction(key: string, onBoard: boolean): Prom
   return {};
 }
 
-/** "Add" in the lead stage list's "Edit list…" (Decision 3): a stage of the admin's own, with no role. Admins only. */
+/** A stage of the admin's own, with no role. Admins only. */
 export async function addLeadStageAction(option: { label: string; value: string; after?: string }): Promise<ActionState> {
   const admin = await requireAdmin();
   try {

@@ -1,23 +1,10 @@
 #!/usr/bin/env tsx
 /**
- * Provision (or promote) an administrator on this instance.
+ * Provision (or promote) an administrator on this instance: `/setup` closes the moment a user exists.
+ * The account carries no password hash. Its holder signs in with Codefox, Google or Microsoft, and
+ * `findOrCreateSsoUser` returns this row untouched, so the admin role survives the first sign-in. Idempotent.
  *
- * **Why this exists.** Pampas has one path to its first admin — `/setup`, which
- * closes the moment a user exists — and no people-management UI after that. So
- * once SSO landed there was no way to make a second person an admin without
- * hand-editing the database, which the house rule forbids for good reason: a
- * hand-applied change is invisible to review and unreproducible in the next
- * environment. This script is the reviewable, repeatable version of that act.
- *
- * The account it creates carries **no password hash** — it is an SSO account.
- * Its holder signs in with Codefox, Google or Microsoft, `findOrCreateSsoUser` finds this row by
- * (case-insensitive) address and returns it untouched, so the admin role
- * survives the first sign-in rather than being reset to `member`.
- *
- * Idempotent: run it twice and the second run reports "already an admin".
- *
- *   DATABASE_URL=postgres://... npx tsx scripts/provision-admin.ts \
- *     me@codefox.ai "My Name"
+ *   DATABASE_URL=postgres://... npx tsx scripts/provision-admin.ts me@codefox.ai "My Name"
  */
 import { sql as drizzleSql } from "drizzle-orm";
 import { db, sql } from "@/lib/db/client";

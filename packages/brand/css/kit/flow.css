@@ -1,0 +1,164 @@
+/* A flow of steps (FlowPath.tsx): cards on a line, a split into two lanes that join again below it, insert points between
+   steps. Only chassis roles. The path's line runs behind the cards at their marks; lanes sit side by side once the frame
+   (or, for a split inside a lane, that lane) is at least 720px wide, and stack, each under its heading, below that. The
+   chosen step wears the accent's selection; the focus ring stays the focus recipe. */
+@layer components {
+  .fx-flow { --fx-flow-mark: 28px; --fx-flow-gap: var(--fx-space-4); container-type: inline-size; display: grid; gap: 0; min-width: 0; }
+  .fx-flow-list { position: relative; display: grid; gap: var(--fx-flow-gap); margin: 0; padding: 0; list-style: none; min-width: 0; }
+  /* The line: behind the cards, through their marks. */
+  .fx-flow-list::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: calc(var(--fx-space-3) + var(--fx-flow-mark) / 2 - 1px); width: 2px; background: var(--fx-line); }
+  .fx-flow-item { position: relative; display: grid; gap: var(--fx-flow-gap); min-width: 0; }
+
+  .fx-flow-node { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2) var(--fx-space-4); min-width: 0; }
+  .fx-flow-card { display: flex; flex: 1 1 240px; align-items: center; gap: var(--fx-space-3); min-width: 0; padding: var(--fx-space-3); border: 1px solid var(--fx-line);
+    border-radius: var(--fx-radius); background: var(--fx-surface); color: var(--fx-ink); font: inherit; text-align: start; text-decoration: none;
+    transition: border-color var(--fx-motion) var(--fx-ease), background-color var(--fx-motion) var(--fx-ease); }
+  :is(a, button).fx-flow-card { cursor: pointer; }
+  :is(a, button).fx-flow-card:hover { border-color: var(--fx-line-strong); }
+  .fx-flow-card:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+  .fx-flow-node[data-selected] > .fx-flow-card { border-color: var(--fx-accent); background: var(--fx-accent-soft); box-shadow: inset 0 0 0 1px var(--fx-accent); }
+  .fx-flow-node[data-tone="warning"] > .fx-flow-card { border-color: var(--fx-attention-edge); }
+  .fx-flow-node[data-tone="danger"] > .fx-flow-card { border-color: var(--fx-danger); }
+  .fx-flow-mark { display: inline-flex; flex: none; align-items: center; justify-content: center; width: var(--fx-flow-mark); height: var(--fx-flow-mark); border-radius: var(--fx-radius-pill);
+    background: var(--fx-surface-2); color: var(--fx-ink-2); }
+  .fx-flow-node[data-selected] .fx-flow-mark { background: var(--fx-surface); color: var(--fx-accent-ink); }
+  .fx-flow-words { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+  .fx-flow-title { font-size: var(--fx-text-ui); font-weight: 600; line-height: var(--fx-leading-title); }
+  .fx-flow-detail { color: var(--fx-muted); font-size: var(--fx-text-sm); line-height: var(--fx-leading-body); }
+  /* The figures keep one column's width beside every card, so the cards of a path end on one line. */
+  .fx-flow-aside { box-sizing: border-box; display: flex; flex: 0 0 clamp(180px, 34%, 320px); flex-wrap: wrap; align-items: center; gap: var(--fx-space-2) var(--fx-space-3); min-width: 0; color: var(--fx-muted); font-size: var(--fx-text-sm); }
+
+  /* An editable step's controls: on the card's inline end, while it is pointed at, holds the keyboard or is chosen. */
+  .fx-flow-tools { position: absolute; inset-block-start: var(--fx-space-2); inset-inline-end: var(--fx-space-2); display: none; gap: 2px; }
+  .fx-flow-node:is(:hover, :focus-within, [data-selected]) > .fx-flow-tools { display: inline-flex; }
+  /* Room at an editable card's end for its three controls, so a long title never runs under them. */
+  .fx-flow[data-editable] .fx-flow-card { padding-inline-end: calc(var(--fx-control-h-sm) * 3 + 4px + var(--fx-space-2)); }
+  .fx-flow-tool { display: inline-flex; align-items: center; justify-content: center; width: var(--fx-control-h-sm); height: var(--fx-control-h-sm); padding: 0; border: 0;
+    border-radius: var(--fx-radius-sm); background: transparent; color: var(--fx-muted); cursor: pointer; }
+  .fx-flow-tool:hover:not(:disabled) { background: var(--fx-surface-2); color: var(--fx-ink); }
+  .fx-flow-tool[data-tone="danger"]:hover:not(:disabled) { background: var(--fx-danger-soft); color: var(--fx-danger-ink); }
+  .fx-flow-tool:disabled { color: var(--fx-muted-soft); cursor: not-allowed; }
+  @media (pointer: coarse) { .fx-flow-tools { display: inline-flex; } }
+
+  /* A split: its two lanes, each a panel under its heading, joined to the line above and below. */
+  .fx-flow-lanes { position: relative; display: grid; gap: var(--fx-space-3); margin-inline-start: calc(var(--fx-space-3) + var(--fx-flow-mark) / 2 + var(--fx-space-3)); min-width: 0; }
+  .fx-flow-lane { container-type: inline-size; display: grid; gap: var(--fx-space-2); align-content: start; min-width: 0; padding: var(--fx-space-3); border: 1px dashed var(--fx-line-strong);
+    border-radius: var(--fx-radius); background: var(--fx-surface-2); }
+  .fx-flow-lane-label { margin: 0; color: var(--fx-ink-2); font-size: var(--fx-text-sm); font-weight: 600; }
+  .fx-flow-lane-empty { margin: 0; color: var(--fx-muted); font-size: var(--fx-text-sm); }
+  @container (min-width: 720px) { .fx-flow-lanes { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+  /* Narrow: the figures go under their card, clear of the line, beside the card's words. */
+  @container (max-width: 559px) { .fx-flow-aside { flex-basis: 100%; padding-inline-start: calc(var(--fx-space-3) * 2 + var(--fx-flow-mark)); } }
+
+  /* Between two steps: a button to add one, on the line. */
+  .fx-flow-insert { position: relative; display: flex; padding-inline-start: calc(var(--fx-space-3) + var(--fx-flow-mark) / 2 - 12px); }
+  .fx-flow-insert-button { display: inline-flex; align-items: center; gap: var(--fx-space-1); min-height: 24px; padding: 0 var(--fx-space-2) 0 3px; border: 1px solid var(--fx-accent-line);
+    border-radius: var(--fx-radius-pill); background: var(--fx-surface); color: var(--fx-accent-ink); cursor: pointer; font: inherit; font-size: var(--fx-text-xs); font-weight: 600; }
+  .fx-flow-insert-button:hover { background: var(--fx-accent-soft); }
+  .fx-flow-insert-button:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+
+  .fx-flow-cap { position: relative; z-index: 1; min-width: 0; }
+  .fx-flow-cap[data-at="start"] { margin-block-end: var(--fx-flow-gap); }
+  .fx-flow-cap[data-at="finish"] { margin-block-start: var(--fx-flow-gap); }
+
+  /* A thumbnail: small cards, no figures, no controls. */
+  .fx-flow[data-compact] { --fx-flow-mark: 20px; --fx-flow-gap: var(--fx-space-2); }
+  .fx-flow[data-compact] .fx-flow-card { flex-basis: auto; gap: var(--fx-space-2); padding: var(--fx-space-1) var(--fx-space-2); }
+  .fx-flow[data-compact] .fx-flow-title { font-size: var(--fx-text-xs); font-weight: 500; }
+  .fx-flow[data-compact] .fx-flow-list::before { inset-inline-start: calc(var(--fx-space-2) + var(--fx-flow-mark) / 2 - 1px); }
+  .fx-flow[data-compact] .fx-flow-lanes { gap: var(--fx-space-2); margin-inline-start: var(--fx-space-6); }
+  .fx-flow[data-compact] .fx-flow-lane { padding: var(--fx-space-2); }
+  .fx-flow[data-compact] .fx-flow-lane-label, .fx-flow[data-compact] .fx-flow-lane-empty { font-size: var(--fx-text-xs); }
+
+
+  /* The canvas look (look="canvas"): the steps centred on a canvas the product draws behind them, as wide as they
+     need (the product scrolls it): cards and pills joined by arrows, a split's lanes side by side under their tags,
+     joined again below by a rule when the path goes on. The lines are the strong line; the chosen card wears the
+     accent's edge and its soft ring. */
+  .fx-flow[data-look="canvas"] { --fx-flow-card-w: 296px; --fx-flow-mark: 24px; --fx-flow-lane-gap: 64px; --fx-flow-rule: var(--fx-control-line);
+    container-type: normal; justify-items: center; inline-size: max-content; min-inline-size: 100%; }
+  .fx-flow[data-look="canvas"] .fx-flow-list { display: flex; flex-direction: column; align-items: center; gap: 0; flex: 1 1 auto; }
+  .fx-flow[data-look="canvas"] .fx-flow-list::before { content: none; }
+  .fx-flow[data-look="canvas"] .fx-flow-item { display: flex; flex-direction: column; align-items: center; gap: 0; }
+  .fx-flow[data-look="canvas"] .fx-flow-node { flex-direction: column; flex-wrap: nowrap; gap: var(--fx-space-2); }
+  .fx-flow[data-look="canvas"] .fx-flow-cap { display: flex; justify-content: center; }
+  .fx-flow[data-look="canvas"] .fx-flow-cap[data-at] { margin: 0; }
+  .fx-flow[data-look="canvas"] .fx-flow-cap[data-loose] { margin-block-start: var(--fx-space-8); }
+
+  .fx-flow[data-look="canvas"] .fx-flow-card { position: relative; flex: none; box-sizing: border-box; border-color: var(--fx-line-strong); background: var(--fx-surface); box-shadow: var(--fx-shadow-sm);
+    transition: border-color var(--fx-motion) var(--fx-ease), box-shadow var(--fx-motion) var(--fx-ease); }
+  .fx-flow[data-look="canvas"] :is(a, button).fx-flow-card:hover { border-color: var(--fx-control-line); box-shadow: var(--fx-shadow-md); }
+  .fx-flow[data-look="canvas"] .fx-flow-node[data-selected] > .fx-flow-card { border-color: var(--fx-accent); background: var(--fx-surface); box-shadow: 0 0 0 4px var(--fx-accent-soft-2), var(--fx-shadow-md); }
+  /* A card: its mark, small word and figure on top, its title under them, then what the product adds. */
+  .fx-flow[data-look="canvas"] .fx-flow-node[data-shape="card"] > .fx-flow-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "mark title badge" "detail detail detail" "body body body";
+    align-items: center; gap: var(--fx-space-1) var(--fx-space-2); inline-size: var(--fx-flow-card-w); padding: var(--fx-space-3) var(--fx-space-3) var(--fx-space-3); border-radius: var(--fx-radius-lg); }
+  .fx-flow[data-look="canvas"] .fx-flow-node[data-shape="card"] > .fx-flow-card:has(> .fx-flow-kicker) { grid-template-areas: "mark kicker badge" "title title title" "detail detail detail" "body body body"; }
+  .fx-flow[data-look="canvas"] .fx-flow-node[data-shape="card"] .fx-flow-mark { grid-area: mark; }
+  .fx-flow[data-look="canvas"] .fx-flow-kicker { grid-area: kicker; min-width: 0; color: var(--fx-ink-2); font-size: var(--fx-text-xs); font-weight: 600; }
+  .fx-flow[data-look="canvas"] .fx-flow-node[data-shape="card"] .fx-flow-title { grid-area: title; font-size: var(--fx-text-ui); }
+  .fx-flow[data-look="canvas"] .fx-flow-badge { grid-area: badge; justify-self: end; color: var(--fx-muted); font-size: var(--fx-text-xs); white-space: nowrap; }
+  .fx-flow[data-look="canvas"] .fx-flow-node[data-shape="card"] .fx-flow-detail { grid-area: detail; }
+  .fx-flow[data-look="canvas"] .fx-flow-body { grid-area: body; display: grid; gap: var(--fx-space-2); min-width: 0; margin-block-start: var(--fx-space-1); color: var(--fx-muted); font-size: var(--fx-text-xs); }
+  /* A pill: a short rounded step (a wait, a split, an end), its mark, its words and its figure on one line. */
+  .fx-flow[data-look="canvas"] .fx-flow-node[data-shape="pill"] > .fx-flow-card { display: inline-flex; align-items: center; gap: var(--fx-space-2); min-block-size: 38px; max-inline-size: var(--fx-flow-card-w);
+    padding: var(--fx-space-1) var(--fx-space-2) var(--fx-space-1) var(--fx-space-3); border-radius: var(--fx-radius-pill); color: var(--fx-ink-2); }
+  .fx-flow[data-look="canvas"] .fx-flow-node[data-shape="pill"] .fx-flow-title { font-weight: 500; font-size: var(--fx-text-sm); }
+  .fx-flow[data-look="canvas"] .fx-flow-node[data-shape="pill"] .fx-flow-mark { background: transparent; inline-size: auto; block-size: auto; color: var(--fx-muted); }
+  .fx-flow[data-look="canvas"] .fx-flow-node[data-shape="pill"] .fx-flow-detail { display: none; }
+  .fx-flow[data-look="canvas"] .fx-flow-node[data-shape="pill"] .fx-flow-badge { margin-inline-start: var(--fx-space-1); }
+  .fx-flow[data-look="canvas"] .fx-flow-mark { border-radius: var(--fx-radius-sm); }
+  .fx-flow[data-look="canvas"] .fx-flow-mark[data-tone="accent"] { background: var(--fx-accent-soft); color: var(--fx-accent-ink); }
+  .fx-flow[data-look="canvas"] .fx-flow-mark[data-tone="ink"] { background: var(--fx-ink); color: var(--fx-surface); }
+  .fx-flow[data-look="canvas"] .fx-flow-node[data-selected] .fx-flow-mark:not([data-tone]) { background: var(--fx-surface-2); }
+  .fx-flow[data-look="canvas"] .fx-flow-node[data-tone="warning"] > .fx-flow-card { border-color: var(--fx-attention-edge); }
+  .fx-flow[data-look="canvas"] .fx-flow-node[data-tone="danger"] > .fx-flow-card { border-color: var(--fx-danger); }
+  .fx-flow[data-look="canvas"] .fx-flow-aside { flex: none; justify-content: center; }
+
+  /* An editable step's controls float at its top corner; a pill's beside it. */
+  .fx-flow[data-look="canvas"][data-editable] .fx-flow-card { padding-inline-end: var(--fx-space-3); }
+  .fx-flow[data-look="canvas"] .fx-flow-tools { z-index: 2; inset-block-start: calc(var(--fx-space-3) * -1); inset-inline-end: var(--fx-space-3); padding: 2px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius);
+    background: var(--fx-surface); box-shadow: var(--fx-shadow-md); }
+  .fx-flow[data-look="canvas"] .fx-flow-node[data-shape="pill"] > .fx-flow-tools { inset-block-start: 50%; inset-inline-start: calc(100% + var(--fx-space-2)); inset-inline-end: auto; transform: translateY(-50%); }
+
+  /* An arrow between two steps; the product draws along it. Editable, its insert point shows while it is pointed at. */
+  .fx-flow-link { position: relative; flex: none; inline-size: 40px; block-size: 30px; }
+  .fx-flow-link::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: calc(50% - 0.5px); inline-size: 1px; background: var(--fx-flow-rule, var(--fx-control-line)); }
+  .fx-flow-link::after { content: ""; position: absolute; inset-block-end: 1px; inset-inline-start: calc(50% - 3px); inline-size: 5px; block-size: 5px;
+    border-inline-end: 1px solid var(--fx-flow-rule, var(--fx-control-line)); border-block-end: 1px solid var(--fx-flow-rule, var(--fx-control-line)); transform: rotate(45deg); }
+  .fx-flow-link[data-tail] { flex: 1 1 auto; min-block-size: 30px; }
+  .fx-flow-link[data-tail]::after { content: none; }
+  .fx-flow[data-look="canvas"] .fx-flow-link > .fx-flow-insert-button { position: absolute; inset-block-start: 50%; inset-inline-start: 50%; z-index: 1; justify-content: center; inline-size: 22px; min-height: 22px; block-size: 22px; padding: 0;
+    border-color: var(--fx-line-strong); border-radius: var(--fx-radius-pill); color: var(--fx-ink-2); opacity: 0; transform: translate(-50%, -50%) scale(.6);
+    transition: opacity var(--fx-motion) var(--fx-ease), transform var(--fx-motion) var(--fx-ease); }
+  .fx-flow-link:hover > .fx-flow-insert-button, .fx-flow-link > .fx-flow-insert-button:focus-visible { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  /* A finger: the add button always shown, and it and the pills each a 44px target (the button's reach past its ring). */
+  @media (pointer: coarse) {
+    .fx-flow[data-look="canvas"] .fx-flow-link > .fx-flow-insert-button { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    .fx-flow[data-look="canvas"] .fx-flow-link > .fx-flow-insert-button::after { content: ""; position: absolute; inset: -11px; border-radius: inherit; }
+    .fx-flow[data-look="canvas"] .fx-flow-node[data-shape="pill"] > .fx-flow-card { min-block-size: 44px; }
+    /* On a canvas a step's move and remove bar is the chosen step's only, not one over every step. */
+    .fx-flow[data-look="canvas"] .fx-flow-node:not([data-selected]) > .fx-flow-tools { display: none; }
+  }
+  /* A phone has no room beside a pill: its bar sits under it, centred, over the arrow that follows. */
+  @media (max-width: 639px) {
+    .fx-flow[data-look="canvas"] .fx-flow-node[data-shape="pill"] > .fx-flow-tools { inset-block-start: calc(100% + var(--fx-space-1)); inset-inline-start: 50%; transform: translateX(-50%); }
+  }
+  .fx-flow-insert-words { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  /* A split's lanes: a rule down from the split and across to each lane, each lane under its tag; when the path goes
+     on, a rule across their feet joins them again. Equal columns, so the rules meet the lanes' middles. */
+  .fx-flow[data-look="canvas"] .fx-flow-lanes { position: relative; display: grid; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(var(--fx-flow-card-w), 1fr);
+    column-gap: var(--fx-flow-lane-gap); gap: 0 var(--fx-flow-lane-gap); inline-size: max-content; margin: 0; padding-block-start: 36px; }
+  .fx-flow[data-look="canvas"] .fx-flow-lanes::before { content: ""; position: absolute; inset-block-start: 0; inset-inline-start: calc(50% - 0.5px); inline-size: 1px; block-size: 18px; background: var(--fx-flow-rule); }
+  .fx-flow[data-look="canvas"] .fx-flow-lanes::after { content: ""; position: absolute; inset-block-start: 18px; inset-inline: calc(25% - var(--fx-flow-lane-gap) / 4); block-size: 1px; background: var(--fx-flow-rule); }
+  .fx-flow-join { position: absolute; inset-block-end: 0; inset-inline: calc(25% - var(--fx-flow-lane-gap, 64px) / 4); block-size: 1px; background: var(--fx-flow-rule, var(--fx-control-line)); }
+  .fx-flow[data-look="canvas"] .fx-flow-lane { container-type: normal; position: relative; display: flex; flex-direction: column; align-items: center; gap: 0; padding: 0; border: 0; border-radius: 0; background: none; }
+  .fx-flow[data-look="canvas"] .fx-flow-lane::before { content: ""; position: absolute; inset-block-start: -18px; inset-inline-start: calc(50% - 0.5px); inline-size: 1px; block-size: 18px; background: var(--fx-flow-rule); }
+  .fx-flow[data-look="canvas"] .fx-flow-lane-label { position: relative; display: inline-flex; align-items: center; gap: var(--fx-space-1); min-block-size: 24px; padding: 0 var(--fx-space-2);
+    border: 1px solid var(--fx-line-strong); border-radius: var(--fx-radius-pill); background: var(--fx-surface); color: var(--fx-ink-2); font-size: var(--fx-text-xs); font-weight: 500; }
+  .fx-flow[data-look="canvas"] .fx-flow-lane-empty { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .fx-flow[data-look="canvas"] .fx-flow-lanes:not([data-joins]) .fx-flow-lane > .fx-flow-list { flex: none; }
+  .fx-flow-foot { display: flex; justify-content: center; }
+
+  @media (prefers-reduced-motion: reduce) { .fx-flow-card, .fx-flow-link > .fx-flow-insert-button { transition: none; } }
+}

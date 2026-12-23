@@ -13,25 +13,10 @@ import { PortalNav, type PortalNavItem } from "./portal-nav";
 import { Toaster } from "@brand/react/Toaster";
 
 /**
- * Everything a signed-in partner sees, and the only guard that lets them see it
- * (PRD P-1, P-6).
- *
- * `requirePartner()` runs here rather than in each page: a screen added to this
- * group next month is guarded by existing, and a screen that forgets is not
- * something that can be written. `/portal/login` sits OUTSIDE this group, which
- * is why the group exists at all.
- *
- * The header carries the client running this instance (whom the partner
- * actually deals with) and the partner themselves, never the vendor. It carries
- * no route into `/deals`, `/leads` or `/partners`: a link into the CRM would
- * 302 to the staff sign-in and tell a partner there is another building next
- * door.
- *
- * Four places, in the order a partner asks their questions: how is it going
- * (Home), which ones (Referrals), what have I earned (Earnings), and the
- * paperwork (Account). Upload a lead is the one action, and appears only on an
- * instance that has configured a partner referral form, because a link to a 404
- * is worse than no link.
+ * `requirePartner()` runs here rather than in each page, so a screen added to this group is guarded by
+ * existing; `/portal/login` sits outside it. The header names the client running this instance, never the
+ * vendor, and carries no route into the CRM. Upload a lead appears only where a partner referral form is
+ * configured.
  */
 export default async function PortalSignedInLayout({
   children,
@@ -97,13 +82,11 @@ export default async function PortalSignedInLayout({
           </div>
         </div>
       </header>
-      {/* Fixed to the bottom of a phone; hidden from 640px, where the pills are. */}
       <PortalNav shape="tabs" label={t("partnerPortal")} items={items} upload={upload} />
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 sm:px-6 sm:pt-8">{children}</main>
       <footer className="mx-auto mt-12 w-full max-w-6xl border-t border-border px-4 py-5 text-xs text-muted-foreground sm:px-6">
         {t("footerNote")}
       </footer>
-      {/* A partner's saves answer here (the account's password); top, clear of the phone's tab bar. */}
       <Toaster placement="top" />
     </div>
   );

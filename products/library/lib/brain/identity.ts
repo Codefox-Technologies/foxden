@@ -1,6 +1,5 @@
 /**
- * Who the brain acts as (B1). Library-wide work, the listener and the
- * gardener, acts as one agent identity (`users.kind = 'agent'`), never as a person and never as the system:
+ * Who the brain acts as (B1). Library-wide work acts as one agent identity (`users.kind = 'agent'`), never as a person and never as the system:
  *
  * - **With Foxden Admin connected**, the identity is an agent Admin provisioned (an admin adds it in Admin, grants it
  *   Vulpes, and Library receives it through the signed member invitation, lib/auth/members.ts), named by an admin
@@ -24,17 +23,19 @@ import type { DbOrTx } from "@/lib/db/client";
 import { audit, brainOrgSettings, organisations, users } from "@/lib/db/schema";
 import { newId } from "@/lib/ids";
 import type { Viewer } from "@/lib/spaces/access";
-import { isBrainRun } from "@/lib/waiting/garden";
 import type { Actor } from "@/lib/write/access";
 
 /** What the brain's own agent is called where Library makes it (an install without Admin). */
-export const LOCAL_BRAIN_NAME = "Brain";
+const LOCAL_BRAIN_NAME = "Brain";
+
+/** Whether a session id is a brain run's (./runs.ts mints them; nothing a caller sends is one). */
+const isBrainRun = (session: string | null | undefined): boolean => !!session && session.startsWith("brn_");
 
 export type IdentityRefusal = "none" | "suspended" | "no-owner";
 
 export const IDENTITY_WORDS: Record<IdentityRefusal, string> = {
-  none: "The brain acts as an agent, and none is named yet: add an agent in Foxden Admin, grant it Vulpes, then name it in Settings, Brain.",
-  suspended: "The agent the brain acts as is switched off, so the brain does nothing. A manager switches it back on, or names another in Settings, Brain.",
+  none: "The brain acts as an agent, and none is named yet: add an agent in Foxden Admin, grant it Vulpes, then name it in Settings, AI.",
+  suspended: "The agent the brain acts as is switched off, so the brain does nothing. A manager switches it back on, or names another in Settings, AI.",
   "no-owner": "The brain's agent needs an active manager to answer for it, and there is none.",
 };
 

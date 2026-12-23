@@ -2,6 +2,7 @@ import { cacheProfilePhoto } from "@/modules/contact-photos/capture";
 import { db } from "@/db/client";
 import { violatedConstraint } from "@codefox/shared/http/action";
 import { defaultPipeline } from "@/modules/pipelines/service";
+import { flagAllowed, keepFlag } from "@/modules/calls/blocked-numbers";
 import { createInboundLead } from "@/modules/leads/service";
 import { intakeLeadSource } from "@/modules/settings/registry";
 import { findContactByLinkedin } from "@/modules/contacts/repository";
@@ -11,27 +12,21 @@ import { enrichContact } from "./service";
 import { cap, type CapturedProfile } from "./capture-util";
 import { canonicalLinkedin, isLinkedinProfileUrl } from "./linkedin-url";
 
-export { isLinkedinProfileUrl } from "./linkedin-url";
 
 type CaptureInput = CapturedProfile & { actorUserId: string };
 
 const blank = (v: string | null | undefined) => !v || v.trim() === "";
 
 /**
- * Which scraped identifier a unique-index violation is about. postgres.js carries
- * the index name on the error (`errtableconstraint` fills it in even for a bare
- * unique index), and asking is the only honest answer: a fixed email-then-phone
- * ladder drops the good email whenever it is the PHONE that collided, and then
- * tells the rep the email is the one already on another contact. Any other index
- * is not something dropping an identifier would fix — it maps to undefined and
- * the error rethrows.
+ * By the index the violation names. A fixed email-then-phone order would drop a good email when the phone
+ * collided. Any other index maps to undefined and the error is rethrown.
  */
 const COLLIDING_FIELD: Record<string, "email" | "phone"> = {
   contacts_normalized_email_uq: "email",
   contacts_normalized_phone_uq: "phone",
 };
 
-/** About + headline (+ scraped personal website) → a single notes blob (capped). */
+/** About, headline and scraped personal website, capped. */
 function composeNotes(input: CaptureInput): string | undefined {
   const web = cap(input.website, 300);
   return cap(
@@ -48,7 +43,7 @@ type CaptureResult =
       alreadyExisted: true;
       contactId: string;
       filled: string[];
-      /** Scraped identifiers another contact already holds, so they were NOT saved. */
+      /** Identifiers another contact already holds, so they were not saved. */
       conflicted?: string[];
       doNotCall?: boolean;
     }
@@ -70,27 +65,23 @@ async function capturePhoto(input: CaptureInput, contactId: string): Promise<boo
   try {
     return await cacheProfilePhoto({ contactId, photoUrl: input.photoUrl, profileUrl: input.url, source: input.photoSource === "apollo" ? "apollo" : "linkedin", actorUserId: input.actorUserId });
   } catch {
-    // A missing or expired photo must not lose a successfully captured lead.
+    // A missing or expired photo must not lose a captured lead.
     return false;
   }
 }
 
 /**
- * Capture a LinkedIn profile into the CRM. The extension scrapes the visited
- * profile and sends the fields here (all untrusted — capped on the way in). We
- * first dedup by the canonical LinkedIn URL: if the person is already a contact,
- * we stop (no duplicate, no credit spent) and hand back their id. Otherwise we
- * create a fresh, owned outbound lead PRE-FILLED with the scraped title / company /
- * location / About, then run Lusha enrichment by the linkedinUrl — which is
- * fill-blanks, so it adds email/phone without clobbering the scraped fields.
+ * Every field is untrusted and capped. Dedups by the canonical LinkedIn URL first: a person already here
+ * spends no credit. Otherwise a new owned lead, filled from the scrape, then enriched by Lusha, which only
+ * fills blanks.
  */
 export async function captureFromLinkedin(input: CaptureInput): Promise<CaptureResult> {
   if (!isLinkedinProfileUrl(input.url)) return { ok: false, reason: "invalid_url" };
   const linkedinUrl = canonicalLinkedin(input.url);
+  // The providers the panel asked, as a person reads them.
+  const provider = input.providers?.join(", ") || "Lusha";
 
-  // Dedup: already in the CRM? Don't create a duplicate or spend a credit — but DO
-  // fill any BLANK fields on the existing contact from this fresh scrape (never
-  // overwriting what a human already entered, per the standing fill-blanks rule).
+  // Already here: no duplicate and no credit, but blank fields are filled. Never overwrites a value.
   const existing = await findContactByLinkedin(db, linkedinUrl);
   if (existing) {
     const patch: Partial<ContactInput> = {};
@@ -135,16 +126,14 @@ export async function captureFromLinkedin(input: CaptureInput): Promise<CaptureR
       patch.hqPhone = hqPhone;
       filled.push("HQ phone");
     }
-    // Set-only, mirroring Lusha enrichment: a provider-flagged DNC raises the hard
-    // flag; nothing ever clears one a rep already set.
-    if (input.doNotCall === true && !existing.doNotCall) patch.doNotCall = true;
-    // The only unique indexes this patch can trip are contacts_normalized_email_uq
-    // and contacts_normalized_phone_uq. Drop the one the error NAMES, one at a
-    // time: dropping the pair threw a perfectly good mobile away whenever only the
-    // email clashed, and click-to-call plus CloudTalk inbound attribution both key
-    // off contacts.phone — so the person stayed uncallable with nothing said
-    // anywhere.
+    // Set-only: nothing here clears a flag a rep set. A flag a manager allowed calls past is raised no more;
+    // any other is kept, on a person marked already too.
+    const flags = input.doNotCall === true && !(await flagAllowed(db, input.phone, existing.id));
+    if (flags && !existing.doNotCall) patch.doNotCall = true;
+    // Only the email and phone unique indexes can trip here. Drop the one the error names, one at a time:
+    // dropping both would lose a good mobile, which click-to-call and call attribution need.
     const conflicted: string[] = [];
+    if (flags) await db.transaction((tx) => keepFlag(tx, { provider, number: input.phone, contactId: existing.id, actorUserId: input.actorUserId }));
     if (filled.length > 0 || patch.doNotCall) {
       for (;;) {
         try {
@@ -153,27 +142,20 @@ export async function captureFromLinkedin(input: CaptureInput): Promise<CaptureR
           );
           break;
         } catch (err) {
-          // Only a unique violation on an identifier this patch still carries is a
-          // collision to work around. A dropped connection, an index we never
-          // anticipated, or one already dropped is a real failure and must not come
-          // back as `{ ok: true }`.
-          // `violatedConstraint` walks `.cause`: drizzle wraps the driver
-          // error, so the index name is never on the object this catch is
-          // handed. Reading it directly made this whole ladder dead code —
-          // every real 23505 fell to the rethrow below and the capture failed
-          // outright, losing the job title and location it could have saved.
+          // Only a unique violation on an identifier this patch still carries can be worked around; any other
+          // failure must not come back as `{ ok: true }`. `violatedConstraint` walks `.cause`, because drizzle wraps
+          // the driver error and the index name is not on the object caught here.
           const field = COLLIDING_FIELD[violatedConstraint(err) ?? ""];
           if (field === undefined || patch[field] === undefined) throw err;
           delete patch[field];
           const at = filled.indexOf(field);
           if (at >= 0) filled.splice(at, 1);
           conflicted.push(field);
-          // Nothing lands on a contact for a dropped identifier, so the log line
-          // is the only trace this happened at all.
+          // The only trace that an identifier was dropped.
           console.warn(
             `[linkedin-capture] contact ${existing.id}: scraped ${field} belongs to another contact: not saved`,
           );
-          // Nothing left worth writing: don't burn an update + audit row on it.
+          // Nothing left worth writing: no update or audit row.
           if (filled.length === 0 && !patch.doNotCall) break;
         }
       }
@@ -192,7 +174,7 @@ export async function captureFromLinkedin(input: CaptureInput): Promise<CaptureR
   const pipeline = await defaultPipeline(db);
   if (!pipeline) return { ok: false, reason: "no_pipeline", detail: "run npm run db:bootstrap" };
 
-  // Prefer the scraped first/last; fall back to splitting the display name.
+  // The scraped first and last names, else the display name split.
   const nameParts = (input.name ?? "").trim().split(/\s+/).filter(Boolean);
   const firstName = cap(input.firstName, 120) ?? nameParts[0] ?? "LinkedIn";
   const lastName =
@@ -202,8 +184,9 @@ export async function captureFromLinkedin(input: CaptureInput): Promise<CaptureR
   // "linkedin" while it is one of the workspace's lead sources; otherwise none.
   const leadSource = await intakeLeadSource(db, "linkedin");
 
-  const { contactId, leadId } = await db.transaction((tx) =>
-    createInboundLead(tx, {
+  const flags = input.doNotCall === true && !(await flagAllowed(db, input.phone));
+  const { contactId, leadId } = await db.transaction(async (tx) => {
+    const made = await createInboundLead(tx, {
       firstName,
       lastName,
       linkedinUrl,
@@ -211,7 +194,7 @@ export async function captureFromLinkedin(input: CaptureInput): Promise<CaptureR
       phone: cap(input.phone, 60) ?? null,
       directPhone: cap(input.directPhone, 60) ?? null,
       hqPhone: cap(input.hqPhone, 60) ?? null,
-      doNotCall: input.doNotCall === true || undefined,
+      doNotCall: flags || undefined,
       jobTitle: cap(input.jobTitle, 120) ?? null,
       companyName: cap(input.company, 200) ?? null,
       location: cap(input.location, 200) ?? null,
@@ -222,18 +205,18 @@ export async function captureFromLinkedin(input: CaptureInput): Promise<CaptureR
       leadSource,
       actorUserId: input.actorUserId,
       ownerId: input.actorUserId,
-      // Capturing someone we may have already called: link prior calls + mail.
+      // Link prior calls and mail: we may have already called them.
       attributeHistory: true,
       skipFold: true,
       createSlaTask: false,
-    }),
-  );
+    });
+    if (flags) await keepFlag(tx, { provider, number: input.phone, contactId: made.contactId, actorUserId: input.actorUserId });
+    return made;
+  });
 
   const photoFields = await capturePhoto(input, contactId) ? ["profile photo"] : [];
 
-  // If the extension already asked Lusha itself (its own key, same account), a
-  // server-side re-ask would answer the same and charge again — skip it. The lead
-  // was created above already carrying everything the panel found.
+  // The extension already asked Lusha on the same account: asking again would charge again.
   if (input.providers?.includes("lusha")) {
     return {
       ok: true,
@@ -243,14 +226,12 @@ export async function captureFromLinkedin(input: CaptureInput): Promise<CaptureR
       enriched: false,
       filled: photoFields,
       creditsCharged: 0,
-      doNotCall: input.doNotCall === true,
+      doNotCall: flags,
       enrichNote: "extension",
     };
   }
 
-  // Enrich by the LinkedIn URL. Degrade gracefully: a Lusha miss or a unique-index
-  // clash (the revealed email already lives on another contact) leaves the named,
-  // pre-filled lead intact rather than failing the whole capture.
+  // A Lusha miss or a unique-index clash leaves the lead intact rather than failing the capture.
   try {
     const enriched = await enrichContact({
       contactId,
@@ -266,9 +247,8 @@ export async function captureFromLinkedin(input: CaptureInput): Promise<CaptureR
         enriched: true,
         filled: [...photoFields, ...enriched.filled],
         creditsCharged: enriched.creditsCharged,
-        // The response must reflect what's ON the contact: the extension's flag
-        // was persisted at create time, so a Lusha miss can't un-flag them.
-        doNotCall: input.doNotCall === true || enriched.doNotCall,
+        // What is on the contact: a Lusha miss cannot un-flag them.
+        doNotCall: flags || enriched.doNotCall,
       };
     }
     return {
@@ -279,7 +259,7 @@ export async function captureFromLinkedin(input: CaptureInput): Promise<CaptureR
       enriched: false,
       filled: photoFields,
       creditsCharged: 0,
-      doNotCall: input.doNotCall === true,
+      doNotCall: flags,
       enrichNote: enriched.reason,
     };
   } catch (e) {
@@ -291,7 +271,7 @@ export async function captureFromLinkedin(input: CaptureInput): Promise<CaptureR
       enriched: false,
       filled: photoFields,
       creditsCharged: 0,
-      doNotCall: input.doNotCall === true,
+      doNotCall: flags,
       enrichNote: e instanceof Error ? e.message : "enrich failed",
     };
   }

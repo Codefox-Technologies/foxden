@@ -6,14 +6,17 @@ import { forms, formVersions, instanceSettings, recipients } from "@/lib/db/sche
 import { closedState, submittedResponseCount } from "@/lib/forms/closing";
 import { renderReminderEmail, sendRespondentEmail } from "@/lib/email/respondent";
 import { enqueueChainOnBoot, enqueueNextRun } from "@/lib/jobs/service";
-import { recipientLinkFor, sendInvite } from "./service";
+import { notifyForm } from "@/lib/notifications/service";
+import { recentSendFailures, recipientLinkFor, recordSendFailed, SEND_FAILURES_KEPT_MS, SEND_FAILURES_STOP, sendInvite } from "./service";
 import { deriveRecipientToken, stopToken, verifyStopToken } from "./tokens";
 import { orgName } from "@/lib/config/org";
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
 /** Row cap per run — the hourly cadence absorbs any backlog. */
-export const REMINDER_BATCH = 200;
+const REMINDER_BATCH = 200;
+/** After this many failed emails within SEND_FAILURES_KEPT_MS a recipient gets no more reminders by themselves. */
+const GIVE_UP_AFTER = 5;
 
 /**
  * Boot-enqueue guard (the `maintenance.retention` pattern): one live
@@ -42,7 +45,10 @@ export async function enqueueRemindersOnBoot(
  * would starve every due recipient behind it. A send bumps
  * reminder_count and last_reminded_at but NEVER updated_at — the
  * recipient retention clock reads updated_at honestly. `email_limited`
- * stops the whole run (the daily ceiling holds all day). One
+ * stops the whole run (the daily ceiling holds all day). A reminder that
+ * cannot be sent is recorded (`recipient.send_failed`) and the run goes on
+ * to the next person: that recipient waits a day before the next try, and
+ * after GIVE_UP_AFTER failures gets no more. One
  * `system.reminder_sweep` audit when anything was sent; the +1h
  * successor is enqueued before the sweep starts, so a failing run cannot
  * end the chain.
@@ -59,6 +65,7 @@ export async function runReminderSweep(
     .limit(1);
   const instanceCadence = instance?.cadence ?? 3;
   const instanceCap = instance?.cap ?? 3;
+  const failuresSince = new Date(now.getTime() - SEND_FAILURES_KEPT_MS);
 
   const rows = await db
     .select({
@@ -75,6 +82,7 @@ export async function runReminderSweep(
       formName: forms.name,
       settings: forms.settings,
       allowedOrigins: forms.allowedOrigins,
+      failures: recentSendFailures(failuresSince),
     })
     .from(recipients)
     .innerJoin(forms, eq(forms.id, recipients.formId))
@@ -100,6 +108,9 @@ export async function runReminderSweep(
       dsql`coalesce((${forms.settings} -> 'reminders' ->> 'cadenceDays')::int, ${instanceCadence}) > 0`,
       dsql`${recipients.reminderCount} < coalesce((${forms.settings} -> 'reminders' ->> 'cap')::int, ${instanceCap})`,
       // Due: last reminder (or, never reminded, the last status change) at least one cadence ago.
+      // An address that failed waits a day, and one that keeps failing gets no more: neither may hold a LIMIT place.
+      dsql`${recentSendFailures(new Date(now.getTime() - DAY_MS))} = 0`,
+      dsql`${recentSendFailures(failuresSince)} < ${GIVE_UP_AFTER}`,
       dsql`coalesce(${recipients.lastRemindedAt}, ${recipients.updatedAt}) <= ${now.toISOString()}::timestamptz - make_interval(days => coalesce((${forms.settings} -> 'reminders' ->> 'cadenceDays')::int, ${instanceCadence}))`,
     ))
     .orderBy(dsql`${recipients.lastRemindedAt} asc nulls first`)
@@ -118,6 +129,7 @@ export async function runReminderSweep(
   };
 
   let sent = 0;
+  let failedInARow = 0;
   for (const r of rows) {
     if (r.status !== "started" && await closedForNew(r)) continue;
     const override = r.settings.reminders;
@@ -135,8 +147,19 @@ export async function runReminderSweep(
       link: recipientLinkFor(r, deriveRecipientToken(r.id)),
       stopUrl: `${env().FORMS_ORIGIN}/stop/${stopToken(r.id)}`,
     });
-    const result = await sendRespondentEmail({ to: r.email, emailType: "reminder", ...rendered }, now);
+    let result: Awaited<ReturnType<typeof sendRespondentEmail>>;
+    try {
+      result = await sendRespondentEmail({ to: r.email, emailType: "reminder", ...rendered }, now);
+    } catch (err) {
+      await recordSendFailed({ type: "system" }, r.formId, r.id, "reminder", err);
+      // Told once per person, not on every daily try.
+      if (r.failures === 0) await notifyForm(db, { event: "reminder.failed", formId: r.formId });
+      failedInARow += 1;
+      if (failedInARow >= SEND_FAILURES_STOP) break;
+      continue;
+    }
     if (!result.ok) break; // email_limited — the ceiling holds all day, stop the run
+    failedInARow = 0;
 
     await db
       .update(recipients)
@@ -161,6 +184,9 @@ export async function runReminderSweep(
  * escape hatch for forms whose automatic reminders are off. `skipped`
  * counts examined-but-excluded recipients; `email_limited` stops the whole
  * run (the daily ceiling holds all day) without counting the untried rest.
+ * `failed` counts the ones the mail service did not take: the run goes on to
+ * the next person, SEND_FAILURES_STOP in a row end that half of it, and the
+ * people who failed before are tried last.
  * Batch cap REMINDER_BATCH across both loops. One `recipient.remind_now`
  * audit with the counts, under the PASSED actor.
  */
@@ -168,14 +194,16 @@ export async function sendRemindersNow(
   formId: string,
   actor: Actor,
   now: Date = new Date(),
-): Promise<{ invited: number; reminded: number; skipped: number }> {
+): Promise<{ invited: number; reminded: number; skipped: number; failed: number }> {
   const [instance] = await db
     .select({ cap: instanceSettings.reminderCap })
     .from(instanceSettings)
     .limit(1);
   const instanceCap = instance?.cap ?? 3;
 
-  let invited = 0, reminded = 0, skipped = 0;
+  let invited = 0, reminded = 0, skipped = 0, failed = 0;
+  let failedInARow = 0;
+  const failuresLast = asc(recentSendFailures(new Date(now.getTime() - SEND_FAILURES_KEPT_MS)));
   let limited = false;
 
   // Both candidate sets snapshot BEFORE any send: the invite loop advances
@@ -185,7 +213,7 @@ export async function sendRemindersNow(
     .select({ id: recipients.id, expiresAt: recipients.expiresAt })
     .from(recipients)
     .where(and(eq(recipients.formId, formId), eq(recipients.status, "created"), isNull(recipients.deletedAt)))
-    .orderBy(asc(recipients.createdAt))
+    .orderBy(failuresLast, asc(recipients.createdAt))
     .limit(REMINDER_BATCH);
   const candidates = await db
     .select({
@@ -201,18 +229,26 @@ export async function sendRemindersNow(
     .from(recipients)
     .innerJoin(forms, eq(forms.id, recipients.formId))
     .where(and(eq(recipients.formId, formId), isNull(recipients.deletedAt), inArray(recipients.status, ["sent", "opened", "started"])))
-    .orderBy(dsql`${recipients.lastRemindedAt} asc nulls first`)
+    .orderBy(failuresLast, dsql`${recipients.lastRemindedAt} asc nulls first`)
     .limit(REMINDER_BATCH - created.length);
 
   for (const r of created) {
     if (r.expiresAt !== null && r.expiresAt.getTime() <= now.getTime()) { skipped += 1; continue; }
     const result = await sendInvite(formId, actor, r.id, now);
     if (!result.ok && (result.code === "email_limited" || result.code === "mail_off")) { limited = true; break; } // neither lifts within this run
+    if (!result.ok && result.code === "send_failed") {
+      failed += 1;
+      failedInARow += 1;
+      if (failedInARow >= SEND_FAILURES_STOP) break;
+      continue;
+    }
     if (!result.ok) { skipped += 1; continue; } // recipient_not_found: email nulled by hard delete, or the row raced away
     invited += 1;
+    failedInARow = 0;
   }
 
   if (!limited) {
+    failedInARow = 0;
     for (const r of candidates) {
       const cap = r.settings.reminders?.cap ?? instanceCap;
       if (r.remindersStopped || r.reminderCount >= cap || !r.email
@@ -226,8 +262,18 @@ export async function sendRemindersNow(
         link: recipientLinkFor(r, deriveRecipientToken(r.id)),
         stopUrl: `${env().FORMS_ORIGIN}/stop/${stopToken(r.id)}`,
       });
-      const result = await sendRespondentEmail({ to: r.email, emailType: "reminder", ...rendered }, now);
+      let result: Awaited<ReturnType<typeof sendRespondentEmail>>;
+      try {
+        result = await sendRespondentEmail({ to: r.email, emailType: "reminder", ...rendered }, now);
+      } catch (err) {
+        await recordSendFailed(actor, formId, r.id, "reminder", err);
+        failed += 1;
+        failedInARow += 1;
+        if (failedInARow >= SEND_FAILURES_STOP) break;
+        continue;
+      }
       if (!result.ok) break; // email_limited — the ceiling holds all day, stop the run
+      failedInARow = 0;
       await db
         .update(recipients)
         .set({ reminderCount: dsql`${recipients.reminderCount} + 1`, lastRemindedAt: now })
@@ -241,9 +287,9 @@ export async function sendRemindersNow(
     action: "recipient.remind_now",
     targetType: "form",
     targetId: formId,
-    meta: { formId, invited, reminded, skipped },
+    meta: { formId, invited, reminded, skipped, failed },
   });
-  return { invited, reminded, skipped };
+  return { invited, reminded, skipped, failed };
 }
 
 /**

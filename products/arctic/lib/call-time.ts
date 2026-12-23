@@ -1,9 +1,8 @@
 import type { Meeting, MeetingStatus } from "./types";
 
 /**
- * Stamp how long the notetaker was really in the call: `inCallAt` on its first move into the call,
- * `callSec` when it reports done (also onto a row Stop already settled, where the bot's own "done"
- * lands). `durationSec` stays the calendar slot, which the schedule and rejoin rules read.
+ * `inCallAt` on the first move into the call, `callSec` on done, also onto a row Stop already settled.
+ * `durationSec` stays the calendar slot, which the schedule and rejoin rules read.
  */
 export function timeInCall(m: Meeting, status: MeetingStatus, now: Date): Meeting {
   if ((status === "in_call" || status === "recording") && !m.inCallAt) {

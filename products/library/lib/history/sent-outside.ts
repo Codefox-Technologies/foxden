@@ -9,24 +9,20 @@ import { pageAccess } from "@/lib/write/access";
 import type { Person } from "./history";
 
 /**
- * A version sent outside Library (0073; design §6.4, "Sent means signed off"). A room add or publish and a pinned share
- * record themselves; a deck sent from someone's own mail, handed over in a meeting or sent before Library existed does
- * not, so a person says so: "Record as sent" on History, or `record_sent` over MCP. It then counts as sent everywhere
- * the others do (`sentRecord`, `sentVersions`), so it is signed off too.
- *
- * - **A person's act:** an agent identity is refused, as it is every other sign-off. A person's own Claude records as
- *   the person, and `how` says it came over MCP.
- * - **The page's editors:** recording needs the edit right in the page's space, as naming a version does. It changes
- *   nothing on the page, so a mirrored space's page may be recorded too.
- * - **Never an address:** the note says how it went in a few words, and one holding an address is refused.
- * - **One a day:** the same version recorded for the same day again answers the first record.
- * - **Withdrawn, never deleted:** a mistaken record is withdrawn, and History and every read stop counting it.
+ * A version sent outside Library another way (by mail, in a meeting), which a person records. It then
+ * counts as sent, and so signed off.
+ * - An agent identity is refused, as for every sign-off; a person's own Claude records as the person, and
+ * `how` says it came over MCP.
+ * - It needs the edit right. It changes nothing on the page, so a mirrored page may be recorded too.
+ * - A note holding an address is refused.
+ * - The same version for the same day answers the first record.
+ * - Withdrawn, never deleted.
  */
 
 export const MAX_SENT_NOTE = 140;
 
 /** Why only a person records a send. */
-export const PERSONS_ACT = "Sent means signed off, so recording a send is a person's act: an agent identity cannot record one. Ask a person to record it on the version's row in History.";
+const PERSONS_ACT = "Sent means signed off, so recording a send is a person's act: an agent identity cannot record one. Ask a person to record it on the version's row in History.";
 
 export class PersonsActError extends Error {
   constructor() {
@@ -37,7 +33,7 @@ export class PersonsActError extends Error {
 const ADDRESS = /[^\s@]+@[^\s@]+\.[^\s@]+/;
 
 /** The day it went as YYYY-MM-DD, or why not: a real date, not before 2000, and not after today (a day's grace for time zones). */
-export function sentOnProblem(raw: string, now = new Date()): string | null {
+function sentOnProblem(raw: string, now = new Date()): string | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
   const day = m ? new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) : null;
   if (!day || day.toISOString().slice(0, 10) !== raw) return "The day it was sent is a date like 2026-10-09.";
@@ -47,7 +43,7 @@ export function sentOnProblem(raw: string, now = new Date()): string | null {
 }
 
 /** The note as kept (spaces folded, empty as none), or why not. */
-export function sentNote(raw: string | null | undefined): { note: string | null } | { problem: string } {
+function sentNote(raw: string | null | undefined): { note: string | null } | { problem: string } {
   const note = (raw ?? "").replace(/\s+/g, " ").trim();
   if (note.length > MAX_SENT_NOTE) return { problem: `Say how it went in at most ${MAX_SENT_NOTE} characters.` };
   if (ADDRESS.test(note)) return { problem: "Leave addresses out of the note: say how it went, such as \"By email, from Bastian\"." };

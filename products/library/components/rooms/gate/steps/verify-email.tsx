@@ -6,8 +6,8 @@ import { Wording, type StepFieldsProps } from "./common";
 const lines = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === "string").join("\n") : "");
 
 /**
- * Verify an email address (lib/rooms/gate/steps/verify-email.ts): with both lists empty, the address each
- * person was invited at; otherwise any address the lists cover. The room's blocked domains always win.
+ * With both lists empty, the address each person was invited at; otherwise any address the lists cover.
+ * The room's blocked domains always win.
  */
 export function VerifyEmailFields(props: StepFieldsProps) {
   const { config } = props;

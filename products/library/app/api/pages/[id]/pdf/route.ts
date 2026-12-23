@@ -5,11 +5,8 @@ import { crossOrigin, unauthorized } from "@/lib/files/http";
 import { requestRender, rendersOf, type RenderRequest } from "@/lib/render/jobs";
 
 /**
- * A page's PDFs (design §10; lib/render/jobs.ts).
- *   POST /api/pages/<id>/pdf[?version=<n>]  asks for one: 202 with the render (200 when that version's is
- *                                          already waiting), or `{ error, message }`
- *   GET  /api/pages/<id>/pdf               the page's renders, newest first, each with its PDF where the
- *                                          viewer can open it; [] for a page they cannot read
+ * POST answers 202 with the render, or 200 when that version's is already waiting. GET answers [] for a
+ * page the person cannot read.
  */
 export const runtime = "nodejs";
 
@@ -37,8 +34,9 @@ export async function POST(request: Request, { params }: Params): Promise<Respon
   return Response.json({ render: asked.render }, { status: asked.again ? 200 : 202 });
 }
 
-export async function GET(_request: Request, { params }: Params): Promise<Response> {
+export async function GET(request: Request, { params }: Params): Promise<Response> {
   const user = await routeUser();
   if (!user) return unauthorized();
-  return Response.json({ renders: await rendersOf(getDb(), viewerOf(user), (await params).id) }, { headers: { "Cache-Control": "no-store" } });
+  const id = new URL(request.url).searchParams.get("id");
+  return Response.json({ renders: await rendersOf(getDb(), viewerOf(user), (await params).id, id ? { ids: [id] } : {}) }, { headers: { "Cache-Control": "no-store" } });
 }

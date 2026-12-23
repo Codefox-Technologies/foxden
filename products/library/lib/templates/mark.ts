@@ -1,19 +1,14 @@
-/**
- * Making a page a template (design §7.2, 0035). Any page can be one, with the pages
- * inside it: a template for its own space, which its editors mark, or for the whole organisation, which
- * an admin marks (the design's "company" is the organisation, PHASE3-PLAN §5.16). A mirrored page is
- * never one: it is git's (§5.7). Every change is audited on the page as `page.template`.
- */
+/** A space's editors mark one for their space, an admin for the organisation. A mirrored page is never one: it is git's. */
 import { and, eq } from "drizzle-orm";
 import type { DbOrTx } from "@/lib/db/client";
 import { audit, pages, spaces, type TemplateScope } from "@/lib/db/schema";
 import { newId } from "@/lib/ids";
 import { NotFoundError, readableSpace, requireSpaceRight, type Viewer } from "@/lib/spaces/access";
 
-export const TEMPLATE_SCOPES = ["space", "organisation"] as const satisfies readonly TemplateScope[];
-export const isTemplateScope = (v: unknown): v is TemplateScope => (TEMPLATE_SCOPES as readonly unknown[]).includes(v);
+const TEMPLATE_SCOPES = ["space", "organisation"] as const satisfies readonly TemplateScope[];
+const isTemplateScope = (v: unknown): v is TemplateScope => (TEMPLATE_SCOPES as readonly unknown[]).includes(v);
 
-/** Whom a page is a template for, null for an ordinary page; null too for one the viewer cannot read (§7.5). */
+/** Whom a page is a template for, null for an ordinary page; null too for one the viewer cannot read. */
 export async function templateScopeOf(db: DbOrTx, viewer: Viewer, pageId: string): Promise<TemplateScope | null> {
   const [row] = await db
     .select({ scope: pages.templateScope })
@@ -26,11 +21,7 @@ export async function templateScopeOf(db: DbOrTx, viewer: Viewer, pageId: string
 export const MIRRORED_TEMPLATE = "A mirrored page cannot be a template: it is edited in git, and its space takes no new pages here.";
 export const ORGANISATION_IS_ADMINS = "Only a manager makes a template for the whole organisation, or changes one.";
 
-/**
- * Marks the page a template for `scope`, or (null) makes it an ordinary page again. Needs the edit right
- * on a page not in the trash; making one for the organisation, or changing one that is, needs an admin
- * as well. Answers what it was and what it is now; an unchanged mark writes nothing.
- */
+/** Making one for the organisation, or changing one that is, needs an admin as well as the edit right. */
 export async function setTemplateScope(db: DbOrTx, viewer: Viewer, pageId: string, scope: TemplateScope | null): Promise<{ from: TemplateScope | null; to: TemplateScope | null }> {
   if (scope !== null && !isTemplateScope(scope)) throw new Error("A template is for its space or for the organisation.");
   return db.transaction(async (tx) => {

@@ -1,39 +1,17 @@
 /**
- * The old data room moved in (WS13): its links, visits, reads, downloads, questions
- * and outbox, read from a copy of its SQLite (tools/data-room/lib/db.mjs's schema) into the rooms a person
- * has already made and published here, so every link it ever sent still opens and every number it
- * counted is still counted.
- *
- * - **Into rooms that are published.** A room that is a draft, or one an agent holds, is refused with "publish it
- *   first": its links would answer nowhere (0096), and an import whose report says five links are in while none of
- *   them opens is worse than one that refuses.
- * - **Into rooms that exist.** The importer makes no room and publishes nothing (publishing is a person's
- *   deliberate act). Each old room with links is named a room here when it is run
- *   (`--room apex=<room id>`), and that room is checked against the import map first: an item at each of
- *   the old room's addresses, its home, the old addresses (`moved`) on the items they now lead to, the
- *   NDA's items gated, the download at its address with its file name. Anything missing refuses the whole
- *   import, saying what to set; nothing is written.
- * - **Links stay links.** Each invitee keeps their 22-character token, stored as its SHA-256 only
- *   (`legacy_token`), with their name, address, role, Fennec contact, when invited, first and last seen,
- *   alerted and revoked. The token is never kept, logged or reported.
- * - **Numbers stay numbers.** A visit keeps its id (`s_...`), its times, where it began and ended, its
- *   browser family and its seconds; its reads and sections become `visit_items` and `visit_pages`. An old
- *   slug counts towards the item its address now leads to (the alias table: `moved`, or the item's own
- *   slug), so two old slugs read in one visit are one item's row, summed; the old name is kept in the
- *   ledger beside each row it came from, so nothing is dropped. A key with no item (the privacy page's
- *   `_privacy`) keeps its old name. The log's rows keep their kinds (a visit, a view, a download, an end,
- *   a question) and times.
- * - **Already handled.** Everything the old room did outward stays done: nothing here is sent to Fennec,
- *   Slack, mail or an inbox, and an imported visit carries `quiet` saying so, so a sweep never treats it
- *   as news. Its Fennec state, and the id of the note the old room wrote, go in the ledger. A message still
- *   waiting in the old outbox is recorded as "not sent, room moved".
- * - **Once.** Every old row read is in the ledger (0028), and a rerun skips what it finds there, so it
- *   imports nothing twice (a visit past a room's retention is not brought back). A rerun does carry what
- *   only moves one way: an invitee's last seen later, first seen earlier, alerted or revoked since. A visit
- *   still open in the old room is left for a later run, and one changed since it was imported is counted
- *   and left as it was.
- * - **A dry run** reads and checks everything and writes nothing. Only an admin imports, into rooms they
- *   manage.
+ * Moves the old data room's links, visits, reads, downloads and questions into rooms here, from a copy of
+ * its SQLite.
+ * - Only into rooms a person has already made and published: a draft or a held room is refused, since its
+ * links would answer nowhere. Each room is checked first, and anything missing refuses the whole import.
+ * - Each invitee keeps their token, stored as its SHA-256 only (`legacy_token`): never kept, logged or
+ * reported.
+ * - An old slug counts towards the item its address now leads to; the old name is kept in the ledger, so
+ * nothing is dropped.
+ * - Nothing here is sent anywhere, and an imported visit carries `quiet`, so a sweep never treats it as
+ * news.
+ * - Every old row read is in the ledger, so a rerun imports nothing twice. It does carry what only moves
+ * one way: last seen, first seen, alerted or revoked.
+ * - A dry run writes nothing. Only an admin imports, into rooms they manage.
  */
 import { existsSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -50,14 +28,11 @@ import { HOME_KEY } from "@/lib/rooms/visits/track";
 import type { Viewer } from "@/lib/spaces/access";
 import { adminImporter } from "./operator";
 
-// ---------------------------------------------------------------------- the map
-
 const Slug = z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/);
 
 export const DataRoomMap = z.object({
   format: z.literal("library-data-room-map"),
   version: z.literal(1),
-  /** The old service's name here (`data_room_imports.source`). */
   source: z.string().regex(/^[a-z0-9][a-z0-9-]{0,59}$/),
   about: z.string().optional(),
   /** The old room's MOVED: an old address and the address it leads to now ("" is the room's home). */
@@ -67,7 +42,6 @@ export const DataRoomMap = z.object({
     z.object({
       /** The old room's live addresses, each an item here at the same address. */
       items: z.array(Slug),
-      /** The addresses behind the old room's NDA: gated items here. */
       gated: z.array(Slug).default([]),
       /** A download the old room counted under a key of its own (`_deck`): where it is and what it is saved as. */
       downloads: z.record(z.string().regex(/^_[a-z]+$/), z.object({ address: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/), fileName: z.string().min(1).max(120), gated: z.boolean().default(false) })).default({}),
@@ -80,9 +54,7 @@ export async function readDataRoomMap(path: string): Promise<DataRoomMap> {
   return DataRoomMap.parse(JSON.parse(await readFile(path, "utf8")));
 }
 
-// ------------------------------------------------------------ the old database
-
-export interface OldInvitee {
+interface OldInvitee {
   id: number;
   token: string;
   room: string;
@@ -97,7 +69,7 @@ export interface OldInvitee {
   last_seen_at: number | null;
   alerted_at: number | null;
 }
-export interface OldSession {
+interface OldSession {
   id: string;
   invitee_id: number;
   started_at: number;
@@ -114,7 +86,7 @@ export interface OldSession {
   fennec_error: string | null;
   fennec_attempts: number;
 }
-export interface OldDocRead {
+interface OldDocRead {
   session_id: string;
   doc: string;
   seconds: number;
@@ -122,13 +94,13 @@ export interface OldDocRead {
   first_at: number;
   last_at: number;
 }
-export interface OldSectionRead {
+interface OldSectionRead {
   session_id: string;
   doc: string;
   section: string;
   seconds: number;
 }
-export interface OldEvent {
+interface OldEvent {
   id: number;
   invitee_id: number;
   session_id: string | null;
@@ -137,7 +109,7 @@ export interface OldEvent {
   at: number;
   data: string | null;
 }
-export interface OldQuestion {
+interface OldQuestion {
   id: number;
   invitee_id: number;
   session_id: string | null;
@@ -146,7 +118,7 @@ export interface OldQuestion {
   body: string;
   created_at: number;
 }
-export interface OldOutbox {
+interface OldOutbox {
   id: number;
   kind: string;
   payload: string;
@@ -155,7 +127,7 @@ export interface OldOutbox {
   created_at: number;
   done_at: number | null;
 }
-export interface OldRoomState {
+interface OldRoomState {
   room: string;
   nda_unlocked: number;
   nda_signed_on: string | null;
@@ -186,10 +158,8 @@ const COLUMNS: Record<string, string[]> = {
 };
 
 /**
- * The old room's rows, read from a copy of its database (taken with SQLite's backup),
- * with node:sqlite, as the old room reads it. The copy is opened read-only and immutable, so it can sit in
- * a read-only mount and nothing is made beside it. A file with a non-empty `-wal` beside it is a live
- * database, whose latest rows an immutable read would miss: it is refused.
+ * Opened read-only and immutable, so it can sit in a read-only mount. A file with a non-empty `-wal`
+ * beside it is a live database, whose latest rows an immutable read would miss: it is refused.
  */
 export function readOldDatabase(path: string): OldDatabase {
   if (existsSync(`${path}-wal`) && statSync(`${path}-wal`).size > 0) throw new Error(`${path} has a write-ahead log beside it: it is a live database, not a copy. Take a copy with SQLite's backup and import that.`);
@@ -216,8 +186,6 @@ export function readOldDatabase(path: string): OldDatabase {
   }
 }
 
-// ------------------------------------------------------------------ the report
-
 const COUNTED = ["invitees", "visits", "visitItems", "visitPages", "events", "questions", "outbox"] as const;
 type Counted = (typeof COUNTED)[number];
 
@@ -228,9 +196,7 @@ export interface DataRoomReport {
   /** What stops the import, each saying what to set. Nothing is written while there are any. */
   problems: string[];
   rooms: Array<{ old: string; roomId: string; name: string; links: number }>;
-  /** Rows written by this run. */
   imported: Record<Counted, number>;
-  /** Rows a run before this one imported (the ledger's), left as they are. */
   already: Record<Counted, number>;
   /** Invitees imported before whose one-way facts (seen, alerted, revoked) moved since. */
   updated: number;
@@ -240,7 +206,6 @@ export interface DataRoomReport {
   kept: Record<string, number>;
   /** The old outbox: messages it sent, and those it never did ("not sent, room moved"). */
   outbox: { sent: number; notSent: number };
-  /** Whether the old admin page now leads to the rooms list. */
   adminLink: boolean;
 }
 
@@ -337,7 +302,6 @@ export interface DataRoomImport {
   importer: Viewer & { email: string };
   map: DataRoomMap;
   old: OldDatabase;
-  /** Each old room with links, and the room here it becomes. */
   rooms: Record<string, string>;
   /** The old service's ADMIN_TOKEN, when its admin page should lead to the rooms list; only its SHA-256 is kept. */
   adminToken?: string | null;
@@ -400,7 +364,6 @@ export async function importDataRoom(db: Db, input: DataRoomImport): Promise<Dat
         await ledger("room", o, t.room, { table: "rooms", key: t.room.id }, state ? { ndaUnlocked: !!state.nda_unlocked, ndaSignedOn: state.nda_signed_on, updatedAt: at(state.updated_at)?.toISOString() } : null);
       }
 
-      // ------------------------------------------------------------- invitees
       const inviteeOf = new Map<number, { id: string; target: Target }>();
       for (const inv of old.invitees) {
         const target = targets.get(inv.room)!;
@@ -467,7 +430,6 @@ export async function importDataRoom(db: Db, input: DataRoomImport): Promise<Dat
         report.imported.invitees++;
       }
 
-      // --------------------------------------------------------------- visits
       const visitIn = new Set<string>(ledgerRows.filter((r) => r.oldTable === "session").map((r) => r.oldKey));
       const readsOf = Map.groupBy(old.docReads, (r) => r.session_id);
       const sectionsOf = Map.groupBy(old.sectionReads, (r) => r.session_id);
@@ -545,7 +507,6 @@ export async function importDataRoom(db: Db, input: DataRoomImport): Promise<Dat
         report.imported.visitPages += parts.size;
       }
 
-      // ------------------------------------------------------------ questions
       const questionOf = new Map<number, string>(ledgerRows.filter((r) => r.oldTable === "question").map((r) => [Number(r.oldKey), r.newKey!]));
       for (const q of old.questions) {
         if (seen.has(`question:${q.id}`)) {
@@ -574,7 +535,6 @@ export async function importDataRoom(db: Db, input: DataRoomImport): Promise<Dat
         report.imported.questions++;
       }
 
-      // ------------------------------------------------------------- the log
       const secondsOf = new Map(old.sessions.map((s) => [s.id, (readsOf.get(s.id) ?? []).reduce((n, r) => n + Number(r.seconds), 0)]));
       for (const e of old.events) {
         if (seen.has(`event:${e.id}`)) {
@@ -606,7 +566,6 @@ export async function importDataRoom(db: Db, input: DataRoomImport): Promise<Dat
         report.imported.events++;
       }
 
-      // ----------------------------------------------------------- the outbox
       for (const m of old.outbox) {
         if (seen.has(`outbox:${m.id}`)) {
           report.already.outbox++;

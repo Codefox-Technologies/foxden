@@ -6,12 +6,7 @@ import { findPartnerByContact } from "./repository";
 import { createPartner } from "./service";
 import { optionList } from "@/modules/settings/option-lists";
 
-/**
- * First header index matching `re` (lowercased/trimmed), or -1.
- *
- * `skip` excludes columns another field has already claimed. That is how the
- * one real collision is resolved — see `partnerColumns`.
- */
+/** -1 when none matches. `skip` excludes columns another field has already claimed. */
 function colIdx(headers: string[], re: RegExp, skip: readonly number[] = []): number {
   return headers.findIndex((h, i) => !skip.includes(i) && re.test(h.trim().toLowerCase()));
 }
@@ -28,27 +23,9 @@ interface PartnerColumns {
 }
 
 /**
- * Which column holds which partnership field, by header name.
- *
- * Exported and pure so the mapping has a runnable check against the CSV this
- * app actually ships (`public/partners-example.csv`) — which it did not survive.
- * `nature` matched `/nature|partnership|description/` and `colIdx` takes the
- * FIRST match, so on the shipped header row it resolved to column 0,
- * "Partnership name", before ever reaching "Nature" at column 8. Importing the
- * example file stored the partnership's name as its nature, duplicated, and
- * dropped the real description — and the dedup rule made it stick, because a
- * corrected re-import is counted as `deduped` and skipped.
- *
- * Fixed by resolving the collision, not by narrowing the pattern. `name` is
- * matched first and its column excluded from the `nature` search, so every
- * spelling a real spreadsheet uses — "Nature of partnership", "Partnership
- * nature", "Description" — still lands. Anchoring `nature` to an exact list
- * would have fixed our example file by breaking every customer file that words
- * the header differently, which is the failure this import exists to avoid.
- *
- * Every pattern stays deliberately loose for the same reason: these match
- * spreadsheets people wrote, where "Commission", "Commission %" and
- * "commission_pct" all mean one column.
+ * `name` is matched first and its column kept out of the `nature` search, because "Partnership name"
+ * matches both. Keep the patterns loose: these match spreadsheets people wrote, where "Commission",
+ * "Commission %" and "commission_pct" all mean one column.
  */
 export function partnerColumns(headers: string[]): PartnerColumns {
   const name = colIdx(headers, /partnership[_ ]?name|partner[_ ]?name/);
@@ -56,8 +33,7 @@ export function partnerColumns(headers: string[]): PartnerColumns {
     name,
     kind: colIdx(headers, /kind|partner[_ ]?type/),
     commission: colIdx(headers, /commission/),
-    // `partnership` stays in the pattern — "Partnership nature" is a real
-    // header — and the name column is excluded instead.
+    // "Partnership nature" is a real header, so `partnership` stays and the name column is excluded instead.
     nature: colIdx(headers, /nature|partnership|description/, name >= 0 ? [name] : []),
     region: colIdx(headers, /region|location|country/),
     startDate: colIdx(headers, /start[_ ]?date/),
@@ -67,15 +43,8 @@ export function partnerColumns(headers: string[]): PartnerColumns {
 }
 
 /**
- * Mass-import Partners from a CSV. The contact columns auto-map like every other
- * import (Name / Email / Company / Job title / LinkedIn); the partnership columns
- * — Commission %, Nature, Region, and an optional Partnership name — are detected
- * by header name. Each row creates/merges the contact then a Partner (agreement +
- * dates are set later on the detail page).
- *
- * Dedup: one contact keeps one Partner per brand. Re-importing the same list
- * skips rows whose contact already has a Partner (counted as `deduped`), so a
- * re-run is idempotent per person rather than piling up duplicate Partners.
+ * One contact keeps one Partner per brand, so re-importing a list skips people who already have one
+ * (counted as `deduped`).
  */
 export async function commitPartnersImport(
   tx: DbOrTx,
@@ -120,7 +89,7 @@ export async function commitPartnersImport(
           : null;
 
       const kindRaw = kindCol >= 0 ? (row[kindCol] ?? "").trim().toLowerCase() : "";
-      // A kind on the list, by its key or its name; anything else is the default kind.
+      // By its key or its name; anything else is the default kind.
       const kind = kinds.get(kindRaw);
 
       await createPartner(tx, {
@@ -142,11 +111,7 @@ export async function commitPartnersImport(
   });
 }
 
-/**
- * A CSV's text imported as the Import partners screen imports an upload (and
- * `import_partners` over MCP, FNC-529): into the default pipeline's
- * brand, its person's columns mapped by heading or as `mapping` says.
- */
+/** Into the default pipeline's brand. */
 export async function importPartnersCsv(
   tx: DbOrTx,
   text: string,

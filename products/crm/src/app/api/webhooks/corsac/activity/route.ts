@@ -10,17 +10,10 @@ import { handleSignedWebhook } from "../../signed-webhook";
 export const runtime = "nodejs";
 
 /**
- * Corsac's public webhooks — `recipient.viewed`, the moment a signer first
- * opens a document (play 15), and `recipient.signed`, each signature as it
- * lands (FNC-116).
- *
- * The second Corsac receiver, and it cannot be the first one with a flag: that
- * route verifies the pair secret and keys on `payload.id`, while this system
- * signs with a secret Corsac minted for this endpoint and names the document
- * `documentId`. Same shell otherwise — feature gate, IP rate limit, constant-
- * time check over the raw body, body-derived idempotency key — and it
- * acknowledges before any matching happens, so Corsac's delivery never waits
- * on Fennec's work.
+ * Corsac's public webhooks: `recipient.viewed` and `recipient.signed`. Not the first receiver with a flag:
+ * that one verifies the pair secret and keys on `payload.id`, this one signs with a secret Corsac minted
+ * for this endpoint and names the document `documentId`. It acknowledges before any matching, so Corsac
+ * never waits on Fennec.
  */
 export async function POST(req: NextRequest): Promise<NextResponse> {
   const secret = env().CORSAC_ACTIVITY_WEBHOOK_SECRET;

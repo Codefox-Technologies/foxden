@@ -5,7 +5,7 @@ import { hostname } from "node:os";
 import postgres from "postgres";
 import { env } from "@/lib/config/env";
 
-/** Review F2 C1: a witness identity (every engine since) or a kernel one (lease rows written before it). */
+/** A witness identity (every engine since) or a kernel one (lease rows written before it). */
 type Identity = { witness: string; pid: number; host?: string; nonce?: string } | { machine: string; boot: string; pid: number; start: string };
 export function parseInstanceIdentity(serialized: string): Identity {
   const value = JSON.parse(serialized) as Record<string, unknown>;
@@ -21,33 +21,18 @@ export function parseInstanceIdentity(serialized: string): Identity {
 }
 
 /**
- * Review F2 C1: FX-3's witness is a database session. Each engine holds a session-level advisory lock, on a connection
- * of its own, for its whole life; the lock is free only once that session has ended. The engine no longer needs the
- * host's PID namespace (`pid: host` let it read every other product's environment on the shared box) or its machine id.
- *
- * What the lock alone proves is that the SESSION ended, not the process (review RV2). Postgres ends it when the process
- * exits or is killed, but also when the session is ended under a process that is still alive: `pg_terminate_backend`, a
- * database restart, a server-side timeout. A running engine is told (onclose, and the watch below, whose every probe
- * has a 5 s deadline, so a half-open connection is noticed too) and exits. A FROZEN engine (`docker pause`, SIGSTOP)
- * is told nothing until it thaws. So the proof is two facts together (`processInstanceTerminated`): the lock is free,
- * AND the engine's last executor heartbeat is older than STOP_PROOF_QUIET_MS (the executor lease plus the longest send
- * budget). Every send is fenced against that lease in the database, so by then nothing it was allowed to start is
- * still within its budget, and a thawed engine's next fence finds its lease taken.
- *
- * What remains: an engine frozen for longer than STOP_PROOF_QUIET_MS whose session is ended while it is frozen, and
- * that froze between a send's fence and the request itself, sends that one request late when it thaws (then exits:
- * its watch finds the lock gone, its next fence its lease). The runbook says never to end a `cape-engine-witness`
- * session or restart `db` while an engine is paused. The witness turns off `idle_session_timeout` for its own session,
- * so no role- or cluster-level setting ends it.
- *
- * The witness needs a real session: behind PgBouncer in transaction (or statement) pooling a session advisory lock is
- * held by whichever server connection ran it, which this process does not keep. `instanceIdentity` asks, right after
- * taking the lock, whether its own backend holds it, and refuses (`engine_witness_not_session`) if not.
- * The lock's two keys live apart from the one-key advisory locks the leases take (`objsubid` 2, not 1).
+ * Each engine holds a session-level advisory lock on a connection of its own for its whole life. A free lock proves
+ * only that the SESSION ended, not the process: a frozen engine is told nothing until it thaws. So the stop proof is
+ * two facts: the lock is free AND the last heartbeat is older than STOP_PROOF_QUIET_MS. Never end a
+ * `cape-engine-witness` session or restart `db` while an engine is paused. It needs a real session: behind
+ * transaction pooling the lock is not this process's, so `instanceIdentity` refuses (`engine_witness_not_session`).
+ * The two-key lock lives apart from the one-key locks the leases take.
  */
 const WITNESS_CLASS = 0x43415045; // "CAPE"
-/** EXECUTOR_LEASE_MS (10 s) plus the longest send budget of any driver (Telnyx setRecordingPaused, 7.5 s); pinned by
- * instance.int.test.ts against both, so a longer budget fails a test rather than shortening the proof. */
+/**
+ * EXECUTOR_LEASE_MS plus the longest send budget of any driver; an integration test pins it, so a longer budget fails
+ * a test rather than shortening the proof.
+ */
 export const STOP_PROOF_QUIET_MS = 10_000 + 7_500;
 const WATCH_EVERY_MS = 2000, WATCH_DEADLINE_MS = 5000;
 export async function instanceIdentity(opts: { databaseUrl?: string; onLost?: (why: string) => void } = {}): Promise<string> {
@@ -58,10 +43,8 @@ export async function instanceIdentity(opts: { databaseUrl?: string; onLost?: (w
   let told = false, ready = false;
   let watch: NodeJS.Timeout | undefined;
   const lose = (why: string) => { if (ready && !told) { told = true; clearInterval(watch); onLost(why); } };
-  // One connection, never idled out or recycled (postgres.js recycles after 30-60 min by default; a role's or the
-  // cluster's idle_session_timeout would end it on the server): ending it frees the lock.
-  // Its socket is unref'd once the lock is held: the witness must never be what keeps a process alive (an engine refused
-  // after taking it — `engine_lease_held` — would otherwise never exit, and its supervisor never try again).
+  // Never idled out or recycled: ending this connection frees the lock. Its socket is unref'd once the lock is held, or
+  // an engine refused after taking it would never exit and its supervisor never try again.
   let held: Socket | undefined;
   const witness = postgres(opts.databaseUrl ?? env().DATABASE_URL, { max: 1, idle_timeout: 0, max_lifetime: 0, connect_timeout: 10,
     onnotice: () => {}, onclose: () => lose("session_closed"),
@@ -98,8 +81,10 @@ export async function instanceIdentity(opts: { databaseUrl?: string; onLost?: (w
   return JSON.stringify({ witness: `${WITNESS_CLASS}:${key}`, pid: process.pid, host: hostname(), nonce: randomBytes(16).toString("hex") });
 }
 
-/** FX-3 proof 2 for a witness identity: its lock is free AND its last heartbeat (the database's clock) is older than
- * STOP_PROOF_QUIET_MS. Without the heartbeat, never. */
+/**
+ * Its lock is free AND its last heartbeat (the database's clock) is older than STOP_PROOF_QUIET_MS. Without the
+ * heartbeat, never.
+ */
 async function witnessReleased(witness: string, lastHeartbeat: Date | undefined): Promise<boolean> {
   if (!lastHeartbeat) return false;
   const [classId, key] = witness.split(":").map(Number);
@@ -123,23 +108,14 @@ async function processStart(pid: number): Promise<string> {
   return stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19];
 }
 /**
- * Stage 11 P1b: true for the host's own PID namespace, whose inode the kernel fixes (PROC_PID_INIT_INO, 0xEFFFFFFC).
- * In any other (a container), /proc holds that container's processes only: an engine running in another container is
- * simply absent, and the kernel proof below would call it stopped. So it is never made, or trusted, there.
+ * True for the host's own PID namespace, whose inode the kernel fixes. In a container /proc holds that container's
+ * processes only, so another container's engine would look stopped: the kernel proof is never made or trusted there.
  */
 export function hostPidNamespace(link: string): boolean {
   return link === "pid:[4026531836]";
 }
-/** The kernel identity every engine made before the witness. Kept so a lease row written by one can still be proven. */
-export async function pidIdentity(): Promise<string> {
-  if (!hostPidNamespace(await readlink("/proc/self/ns/pid").catch(() => ""))) throw new Error("engine_pid_namespace_not_host");
-  return JSON.stringify({ ...await host(), pid: process.pid, start: await processStart(process.pid) });
-}
 
-/** FX-3 proof 2: the witness's session has ended and the engine has been quiet past every send it could have started
- * (`lastHeartbeat`: its executor lease's `heartbeat_at`), or (an older identity) the local kernel says the process is
- * gone. Unknown hosts/permissions/malformed identities refuse; heartbeat age alone is no proof.
- */
+/** Unknown hosts, permissions and malformed identities refuse; heartbeat age alone is no proof. */
 export async function processInstanceTerminated(serialized: string, lastHeartbeat?: Date): Promise<boolean> {
   try {
     const old = parseInstanceIdentity(serialized);

@@ -5,14 +5,8 @@ import { buttonClass } from "@brand/react/controls";
 import { ASSISTANT_DRAFT_MAX, assistantHandoffUrl } from "@/lib/assistant";
 
 /**
- * The meeting's Ask when the install hands questions to another chat
- * (`ASSISTANT_CHAT_URL`, lib/assistant.ts). Nothing is asked or answered here:
- * the person can write a first message, and the button opens the chat in a new
- * tab with this meeting attached and that message in its composer. The chat
- * sends nothing for them.
- *
- * The link is an ordinary anchor, so it opens in a new tab with the modifier
- * keys, and `noopener` keeps the chat from reaching back into this page.
+ * An ordinary anchor, so modifier keys work, and `noopener` keeps the chat from reaching back into this page.
+ * The chat never sends the draft by itself.
  */
 export function AskHandoffPane({
   meetingId,
@@ -21,13 +15,11 @@ export function AskHandoffPane({
 }: {
   meetingId: string;
   chatUrl: string;
-  /** The assistant's name, when the install gave one. */
   name?: string;
 }) {
   const [draft, setDraft] = useState("");
   const target = name ?? "the assistant";
-  // Throws on a meeting id the chat would refuse: a bug in the caller, not
-  // something to render around.
+  // Throws on a meeting id the chat would refuse: a bug in the caller.
   const href = assistantHandoffUrl(chatUrl, meetingId, draft);
 
   return (

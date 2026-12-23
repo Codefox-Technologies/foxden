@@ -18,7 +18,7 @@ files too, its PDF renderer, and how its backup proves itself.
 | Folder | `/opt/library` |
 | Address | `library.<your-domain>`, with live editing at `/collab` on the same address |
 | On the server | `127.0.0.1:3480` (the app) and `127.0.0.1:3481` (live editing) |
-| Services | `app`, `collab` (live editing), `extractor` (reads the text out of files), `renderer` (makes PDFs), `db`, `migrate`, `updater` |
+| Services | `app` (with live editing and the extractor, which reads the text out of files, inside it), `renderer` (makes PDFs), `db`, `migrate`; `extractor` runs the extractor in its own container when `WORKER_IN_APP=0` and `COMPOSE_PROFILES` has `extractor` |
 | Settings | [Vulpes settings](/reference/settings/library) |
 
 In `foxden` commands Vulpes is `library`: `--product library` names it in every command.
@@ -26,7 +26,7 @@ In `foxden` commands Vulpes is `library`: `--product library` names it in every 
 ## The file store
 
 Vulpes keeps every file in its file store. On a server with other apps, it is their file store too: once Fennec,
-Corsac, Pampas, Culpeo and Admin are linked to Vulpes, the files they store go to Vulpes. See
+Corsac, Pampas, Culpeo, Swift, Sechura and Admin are linked to Vulpes, the files they store go to Vulpes. See
 [The file store](/how-it-works/file-store).
 
 - By default the store is a folder on the server (the `library-files` volume). Its size on

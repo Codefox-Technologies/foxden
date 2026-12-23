@@ -8,10 +8,8 @@ export const metadata: Metadata = genericOgMetadata("Add your signature");
 export const dynamic = "force-dynamic";
 
 /**
- * The phone leg of a signature handoff. Renders nothing about the form — not
- * its name, not its questions. A scanned QR is a capability to hand back one
- * image, and a page that showed the form would turn a photograph of
- * somebody's screen into a disclosure of what they are answering.
+ * The phone leg of a signature handoff. Shows nothing about the form, not its name, not its questions: a
+ * photograph of somebody's screen would otherwise disclose what they are answering.
  */
 export default async function HandoffPage({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;

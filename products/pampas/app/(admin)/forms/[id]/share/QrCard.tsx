@@ -1,17 +1,12 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { buttonClass } from "@/packages/brand/react/controls";
-import { Switch } from "@/packages/brand/react/Choice";
-import { SettingsRow } from "@/packages/brand/react/Frame";
 import { Icon } from "@/packages/brand/react/icons";
-import { toast, toastError } from "@/packages/brand/react/Toaster";
-import { isRedirect } from "@/packages/brand/react/toast-store";
+import { toast } from "@/packages/brand/react/Toaster";
 
-type SetOgImage = (enabled: boolean) => Promise<{ error?: string }>;
-
-/** The link's QR code and its PNG download: a settings row's control on Share, the body of a recipient's QR dialog. */
+/** The link's QR code and its PNG download: a settings row's control on Share. */
 export function QrCard({ url, downloadName }: { url: string; downloadName: string }) {
   const [svg, setSvg] = useState<string>();
   const [png, setPng] = useState<string>();
@@ -62,39 +57,5 @@ export function QrCard({ url, downloadName }: { url: string; downloadName: strin
         </a>
       ) : null}
     </div>
-  );
-}
-
-/** Whether a shared public link unfurls with the form's title and theme. Applies at once. */
-export function SocialPreviewRow({ initialEnabled, setOgImage }: { initialEnabled: boolean; setOgImage: SetOgImage }) {
-  const [enabled, setEnabled] = useState(initialEnabled);
-  const [pending, startTransition] = useTransition();
-
-  function change(next: boolean): void {
-    setEnabled(next);
-    startTransition(async () => {
-      try {
-        const result = await setOgImage(next);
-        if (!result.error) {
-          toast(next ? "Social preview on" : "Social preview off", { tone: "success" });
-          return;
-        }
-        setEnabled(!next);
-        toastError("Social preview not saved. It is back as it was.", result.error);
-      } catch (err) {
-        if (isRedirect(err)) throw err;
-        setEnabled(!next);
-        toastError("Social preview not saved. It is back as it was.", err);
-      }
-    });
-  }
-
-  return (
-    <SettingsRow
-      id="share-og-image"
-      label="Social preview image"
-      hint="Show the form title and theme when its public link is shared."
-      control={<Switch checked={enabled} disabled={pending} onCheckedChange={change} />}
-    />
   );
 }

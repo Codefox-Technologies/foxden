@@ -1,28 +1,22 @@
+import { setupEnv } from "@/lib/provider/account";
 import { z } from "zod/v3";
 import { json, readBody, requireRole, theTenant } from "@/lib/admin/http";
-import { logAccess } from "@/lib/admin/access-log";
-import { upsertProviderNumber } from "@/lib/admin/provider-number";
+import { connectLine, copyFromId } from "@/lib/admin/attach-line";
 import { env } from "@/lib/config/env";
-import { db, sql } from "@/lib/db/client";
-import { AttachNotApplied, capeWebhooks, clientFor, fallbackOf, numberTargets, pointTwilioNumber, readTwilioFallback, readTwilioNumber, setupUnsupported, twilioRefusal, twilioSetupClient } from "@/lib/provider";
+import { AttachNotApplied, capeWebhooks, fallbackOf, pointTwilioNumber, readTwilioFallback, readTwilioNumber, setupUnsupported, twilioRefusal, twilioSetupClient } from "@/lib/provider";
 
 export const dynamic = "force-dynamic";
 
-const body = z.object({ sid: z.string().trim().regex(/^PN[0-9a-fA-F]{32}$/), move: z.boolean().optional(), clientId: z.string().trim().max(64).optional() }).strict();
+const body = z.object({ sid: z.string().trim().regex(/^PN[0-9a-fA-F]{32}$/), move: z.boolean().optional(), copyFromId, clientId: z.string().trim().max(64).optional() }).strict();
 
 /**
- * Point a Twilio account number at this Cape — read back before it counts — and
- * give it its `numbers` row (the Twilio twin of `../../../numbers/attach`). A
- * number already pointed here is left alone; one pointed elsewhere (another
- * voice URL, a TwiML App, a SIP trunk) moves only with `move: true` (the
- * screen's "Move it"). Its voice fallback becomes the saved outage Bin, when
- * Settings → Provider has one (`lib/provider/twilio/fallback.ts`). Access-logged. The client a
- * new row routes to is settled before anything is sent to Twilio.
+ * Point a Twilio number at this Cape, read back before it counts. One pointed elsewhere (another voice URL, a TwiML App, a
+ * SIP trunk) moves only with `move: true`. The client a new row routes to is settled before anything is sent to Twilio.
  */
 export async function POST(req: Request) {
   const user = await requireRole(req, "admin", true);
   if (user instanceof Response) return user;
-  const e = env();
+  const e = setupEnv(env(), req);
   const unsupported = setupUnsupported(e, "twilio");
   if (unsupported) return unsupported;
   const input = await readBody(req, body);
@@ -34,18 +28,14 @@ export async function POST(req: Request) {
   try {
     const number = await readTwilioNumber(setup.client, input.sid);
     if (!number) return json({ code: "not_found" }, 404);
-    const known = (await numberTargets(tenantId)).capeNumbers.has(number.e164);
-    const client = known ? null : await clientFor(tenantId, input.clientId);
-    if (client && "code" in client) return json({ code: client.code, field: "clientId" }, 422);
-    const want = { ...capeWebhooks(e.BASE_URL), fallbackUrl: await readTwilioFallback() };
-    const result = await pointTwilioNumber(setup.client, number, want, input.move === true);
-    if (result.status === "refused") return json({ code: result.code, voiceUrl: result.voiceUrl, voiceApplicationSid: result.voiceApplicationSid, trunkSid: result.trunkSid }, 409);
-    const upserted = await upsertProviderNumber(sql, { e164: result.number.e164, driver: "twilio", clientId: client?.clientId });
-    if (!("row" in upserted)) throw new Error(`provider_number_upsert_${upserted.status}`);
-    const from = result.from.kind === "elsewhere" ? result.from.voiceApplicationSid ?? result.from.trunkSid ?? result.from.voiceUrl : null;
-    await logAccess(db, { userId: user.id, action: "admin.provider.number_attach", subject: `number:${upserted.row.id}`, req,
-      detail: { driver: "twilio", sid: number.sid, e164: result.number.e164, status: result.status, from, to: want.voiceUrl, row: upserted.status } });
-    return json({ status: result.status, e164: result.number.e164, numberId: upserted.row.id, created: upserted.status === "created", fallback: fallbackOf(result.number) });
+    return await connectLine({ tenantId, userId: user.id, req, driver: "twilio", e164: number.e164,
+      clientId: input.clientId, copyFromId: input.copyFromId }, async () => {
+      const want = { ...capeWebhooks(e.BASE_URL), fallbackUrl: await readTwilioFallback() };
+      const result = await pointTwilioNumber(setup.client, number, want, input.move === true);
+      if (result.status === "refused") return json({ code: result.code, voiceUrl: result.voiceUrl, voiceApplicationSid: result.voiceApplicationSid, trunkSid: result.trunkSid }, 409);
+      const from = result.from.kind === "elsewhere" ? result.from.voiceApplicationSid ?? result.from.trunkSid ?? result.from.voiceUrl : null;
+      return { status: result.status, detail: { driver: "twilio", sid: number.sid, from, to: want.voiceUrl }, extra: { fallback: fallbackOf(result.number) } };
+    });
   } catch (error) {
     if (error instanceof AttachNotApplied) return error.response("Twilio");
     const refused = twilioRefusal(error); if (refused) return refused; throw error;

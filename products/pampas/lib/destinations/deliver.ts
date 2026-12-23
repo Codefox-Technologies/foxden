@@ -7,7 +7,11 @@ import { writeAudit } from "@/lib/audit/write";
 import { notifyForm } from "@/lib/notifications/service";
 import { deliverAutoReply } from "./auto-reply";
 import { deliverEmailNotify } from "./email-notify";
-import { deliverFennec, FennecNoEmail } from "./fennec";
+import { deliverFennec, FennecNoContact } from "./fennec";
+import { deliverGrowth, GrowthRefused } from "./growth";
+import { deliverGrowthSurvey } from "./growth-survey";
+import { deliverSechura, SECHURA_NOTHING_TO_NOTE, SechuraRefused } from "./sechura";
+import { responseFor } from "@/lib/responses/hidden";
 import { type AttemptDetail, DeliveryHttpError, deliverWebhook } from "./webhook";
 import type { AnswerLine } from "@/lib/email/templates";
 import { MAIL_OFF } from "@/lib/email/transport";
@@ -23,11 +27,6 @@ export interface DeliveryContext {
   answers: AnswerLine[];
 }
 
-/**
- * The two failures that were the destination's, not the response's: it was off
- * when the job ran, or its receiver said 410. Re-enabling resends both
- * (setDestinationEnabled), along with the dead ones.
- */
 export const DESTINATION_DISABLED = "destination disabled";
 export const RECEIVER_GONE = "receiver gone (410)";
 
@@ -39,14 +38,7 @@ export interface RecipientDeliveryContext {
   recipient: typeof recipients.$inferSelect;
 }
 
-/**
- * Runs one `deliveries` row to completion for its destination, recording a
- * `delivery_attempts` row for every try (success or failure). On failure
- * it rethrows so the worker's `failJob` schedules Corsac's backoff retry
- * (2^attempts minutes, dead at maxAttempts) — this function never retries
- * on its own. `finalAttempt` marks the delivery `dead` (with one
- * `delivery.dead` audit, ruling 6) when this try is the job's last.
- */
+/** On failure it rethrows so the worker's `failJob` schedules the retry; this never retries on its own. */
 export async function runDelivery(deliveryId: string, opts: { finalAttempt?: boolean } = {}): Promise<void> {
   const [delivery] = await db.select().from(deliveries).where(eq(deliveries.id, deliveryId)).limit(1);
   // The recipient FK cascade can erase a delivery while its job is still
@@ -64,17 +56,16 @@ export async function runDelivery(deliveryId: string, opts: { finalAttempt?: boo
   if (delivery.responseId !== null) {
     const [response] = await db.select().from(responses).where(eq(responses.id, delivery.responseId)).limit(1);
     if (!response || (response.deletedAt !== null && delivery.event !== "response.deleted")) {
-      // §10: the tombstone removes the response from every destination's view —
-      // terminally skip (no attempt, no rethrow) instead of calling the
-      // destination. `response.deleted` deliveries are exempt: the erasure
-      // signal only ever exists FOR a tombstoned response.
+      // `response.deleted` deliveries are exempt: that signal only exists for a deleted response.
       await db.update(deliveries).set({ status: "cancelled", lastError: "response deleted", updatedAt: new Date() }).where(eq(deliveries.id, deliveryId));
       return;
     }
     const [form] = await db.select().from(forms).where(eq(forms.id, destination.formId)).limit(1);
     const [version] = await db.select().from(formVersions).where(eq(formVersions.id, response.versionId)).limit(1);
     const rows = await db.select().from(answersTable).where(eq(answersTable.responseId, response.id));
-    ctx = { delivery, destination, form, definition: version.definition, version: { id: version.id, number: version.number }, response, answers: rows.map((r) => ({ fieldId: r.fieldId, fieldKey: r.fieldKey, value: r.value, text: r.text })) };
+    // A destination's handle rides only to the delivery it is for; every other destination goes without.
+    const seen = responseFor(destination.config.type, response);
+    ctx = { delivery, destination, form, definition: version.definition, version: { id: version.id, number: version.number }, response: seen, answers: rows.map((r) => ({ fieldId: r.fieldId, fieldKey: r.fieldKey, value: r.value, text: r.text })) };
   } else {
     const [recipient] = await db.select().from(recipients).where(eq(recipients.id, String(delivery.recipientId))).limit(1);
     if (!recipient) return; // hard-deleted under the queued job — the FK cascade erases the delivery too; quiet, like delivery-not-found
@@ -115,11 +106,6 @@ export async function runDelivery(deliveryId: string, opts: { finalAttempt?: boo
           const ar = await deliverAutoReply(ctx, config);
           if (ar.outcome === "mail_off") return await recordMailOff(delivery, destination, started);
           if (ar.outcome === "skipped") {
-            // Ruling 16: no usable address / per-address hourly cap are
-            // TERMINAL — record the attempt, fail the delivery, and let the
-            // job complete (no retry could change either). email_limited
-            // THROWS out of deliverAutoReply instead and rides the normal
-            // failure path below (retry on backoff).
             await db.transaction(async (tx) => {
               await tx.insert(deliveryAttempts).values({ id: newId("att"), deliveryId, durationMs: Date.now() - started, error: ar.reason });
               await tx.update(deliveries).set({ status: "failed", attempts: delivery.attempts + 1, lastError: ar.reason, updatedAt: new Date() }).where(eq(deliveries.id, deliveryId));
@@ -131,10 +117,8 @@ export async function runDelivery(deliveryId: string, opts: { finalAttempt?: boo
           break;
         }
         case "fennec": {
-          // Fennec folds a deletion note onto an open lead and creates a lead
-          // when there is none. A response that never reached Fennec has
-          // nothing there to annotate, so the note must not go: a lead made
-          // of an erasure notice is the opposite of erasing.
+          // Fennec folds a deletion note onto an open lead and creates a lead when there is none. So a response that
+          // never reached Fennec must not send the note: it would make a lead out of an erasure notice.
           if (delivery.event === "response.deleted" && !(await reachedFennec(delivery.responseId as string, destination.formId))) {
             return await recordCancelled(delivery, destination, started, FENNEC_NOTHING_TO_ANNOTATE, FENNEC_NOTHING_TO_ANNOTATE);
           }
@@ -142,10 +126,10 @@ export async function runDelivery(deliveryId: string, opts: { finalAttempt?: boo
           try {
             fx = await deliverFennec(ctx, config);
           } catch (err) {
-            if (err instanceof FennecNoEmail) {
-              // Ruling 11: no usable respondent email is TERMINAL — record
+            if (err instanceof FennecNoContact) {
+              // Ruling 11: no usable email or phone number is TERMINAL: record
               // the attempt, fail the delivery, and let the job complete
-              // (no retry can conjure an address).
+              // (no retry can conjure one).
               await db.transaction(async (tx) => {
                 await tx.insert(deliveryAttempts).values({ id: newId("att"), deliveryId, durationMs: Date.now() - started, error: "fennec_no_email" });
                 await tx.update(deliveries).set({ status: "failed", attempts: delivery.attempts + 1, lastError: "fennec_no_email", updatedAt: new Date() }).where(eq(deliveries.id, deliveryId));
@@ -159,6 +143,77 @@ export async function runDelivery(deliveryId: string, opts: { finalAttempt?: boo
           // instance-level), so the outcome maps like a delivered webhook.
           detail = fx.detail;
           result = { statusCode: fx.detail.statusCode ?? 200 };
+          break;
+        }
+        case "growth": {
+          // Growth's door takes a submitted response only (enqueue's filter); one it refuses for good (unknown form,
+          // archived form, not agreed) or with no address to sign up is dead at once, with the reason: no retry changes it.
+          let gx;
+          try {
+            gx = await deliverGrowth(ctx, config);
+          } catch (err) {
+            if (err instanceof GrowthRefused) {
+              const reason = err.reason;
+              await db.transaction(async (tx) => {
+                await tx.insert(deliveryAttempts).values({ id: newId("att"), deliveryId, statusCode: err.detail?.statusCode, durationMs: Date.now() - started, requestHeaders: err.detail?.requestHeaders, responseHeaders: err.detail?.responseHeaders, responseBody: err.detail?.responseBody, error: reason });
+                await tx.update(deliveries).set({ status: "dead", attempts: delivery.attempts + 1, lastStatusCode: err.detail?.statusCode, lastError: reason, updatedAt: new Date() }).where(eq(deliveries.id, deliveryId));
+                await writeAudit(tx, { actor: { type: "system" }, action: "delivery.dead", targetType: "delivery", targetId: deliveryId, meta: { destinationId: destination.id, event: delivery.event } });
+              });
+              await notifyDeliveryFailed(destination, delivery);
+              return;
+            }
+            throw err;
+          }
+          detail = gx.detail;
+          result = { statusCode: gx.detail.statusCode ?? 200 };
+          break;
+        }
+        case "growth_survey": {
+          // Growth's round B: the response as an answer to a longer Growth survey. Growth's 404, 410 and 422 (an unknown
+          // or archived survey, another Pampas form paired, a malformed body) end it for good, as for a sign-up.
+          let gx;
+          try {
+            gx = await deliverGrowthSurvey(ctx, config);
+          } catch (err) {
+            if (err instanceof GrowthRefused) {
+              const reason = err.reason;
+              await db.transaction(async (tx) => {
+                await tx.insert(deliveryAttempts).values({ id: newId("att"), deliveryId, statusCode: err.detail?.statusCode, durationMs: Date.now() - started, requestHeaders: err.detail?.requestHeaders, responseHeaders: err.detail?.responseHeaders, responseBody: err.detail?.responseBody, error: reason });
+                await tx.update(deliveries).set({ status: "dead", attempts: delivery.attempts + 1, lastStatusCode: err.detail?.statusCode, lastError: reason, updatedAt: new Date() }).where(eq(deliveries.id, deliveryId));
+                await writeAudit(tx, { actor: { type: "system" }, action: "delivery.dead", targetType: "delivery", targetId: deliveryId, meta: { destinationId: destination.id, event: delivery.event } });
+              });
+              await notifyDeliveryFailed(destination, delivery);
+              return;
+            }
+            throw err;
+          }
+          detail = gx.detail;
+          result = { statusCode: gx.detail.statusCode ?? 200 };
+          break;
+        }
+        case "sechura": {
+          // A record on a Sechura board. What Sechura refuses for good (the person who connected the board has no
+          // access, the board is gone or closed to them, a required field has no answer) is dead at once, with the reason.
+          let sx;
+          try {
+            sx = await deliverSechura(ctx, config);
+          } catch (err) {
+            if (err instanceof SechuraRefused) {
+              const reason = err.reason;
+              await db.transaction(async (tx) => {
+                await tx.insert(deliveryAttempts).values({ id: newId("att"), deliveryId, statusCode: err.detail?.statusCode, durationMs: Date.now() - started, error: reason });
+                await tx.update(deliveries).set({ status: "dead", attempts: delivery.attempts + 1, lastStatusCode: err.detail?.statusCode, lastError: reason, updatedAt: new Date() }).where(eq(deliveries.id, deliveryId));
+                await writeAudit(tx, { actor: { type: "system" }, action: "delivery.dead", targetType: "delivery", targetId: deliveryId, meta: { destinationId: destination.id, event: delivery.event } });
+              });
+              await notifyDeliveryFailed(destination, delivery);
+              return;
+            }
+            throw err;
+          }
+          // An edit or a deletion of a response that never became a record: nothing there to note.
+          if (sx.outcome === "nothing") return await recordCancelled(delivery, destination, started, SECHURA_NOTHING_TO_NOTE, SECHURA_NOTHING_TO_NOTE);
+          detail = sx.detail;
+          result = { statusCode: sx.detail.statusCode ?? 200 };
           break;
         }
         default:
@@ -193,13 +248,7 @@ export async function runDelivery(deliveryId: string, opts: { finalAttempt?: boo
   }
 }
 
-/**
- * The reaper deaded a `delivery.run` job whose worker died during its final
- * attempt, so runDelivery's final-failure branch never ran. Settle the
- * delivery as that branch does: `dead`, one `delivery.dead` audit, the bell.
- * A delivery that already settled (delivered, cancelled, dead) or is gone is
- * left alone.
- */
+/** The worker died during a `delivery.run` job's final attempt, so runDelivery's final-failure branch never ran. */
 export async function settleReapedDelivery(deliveryId: string): Promise<void> {
   const [delivery] = await db.select().from(deliveries).where(eq(deliveries.id, deliveryId)).limit(1);
   if (!delivery || !["pending", "failed"].includes(delivery.status)) return;
@@ -219,7 +268,7 @@ export async function settleReapedDelivery(deliveryId: string): Promise<void> {
 }
 
 /** A deletion note for a response no Fennec destination of the form ever delivered: there is no lead to note. */
-const FENNEC_NOTHING_TO_ANNOTATE = "fennec_nothing_to_annotate";
+export const FENNEC_NOTHING_TO_ANNOTATE = "fennec_nothing_to_annotate";
 
 /** Whether any Fennec destination of the form delivered this response's submission (the pairing is one per instance). */
 async function reachedFennec(responseId: string, formId: string): Promise<boolean> {
@@ -238,11 +287,7 @@ async function reachedFennec(responseId: string, formId: string): Promise<boolea
   return row !== undefined;
 }
 
-/**
- * An email destination on a server with no mail service: nothing went out. The attempt says why
- * (MAIL_OFF, which the delivery log shows) and the delivery is cancelled, not failed: nothing failed and
- * no retry could send it. Once mail is set up, Replay sends it.
- */
+/** Cancelled, not failed: no retry could send it. Once mail is set up, Replay sends it. */
 function recordMailOff(
   delivery: typeof deliveries.$inferSelect,
   destination: typeof destinations.$inferSelect,
@@ -266,11 +311,7 @@ async function recordCancelled(
   });
 }
 
-/**
- * Activity for a delivery that settled: sent, or failed for good (a retryable failure is not news until
- * `delivery.dead`). Ids, the event and a reason code only, never a body: the receiver's answer stays in
- * `delivery_attempts`, where the delivery log shows it.
- */
+/** Ids, the event and a reason code only, never a body: the receiver's answer stays in `delivery_attempts`. */
 function auditDelivery(
   tx: DbOrTx,
   action: "delivery.sent" | "delivery.failed",

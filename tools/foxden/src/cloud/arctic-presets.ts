@@ -11,4 +11,4 @@ export type ArcticPreset = typeof ARCTIC_PRESETS[number];
 export function arcticPreset(id: string): ArcticPreset | undefined {
   return ARCTIC_PRESETS.find((p) => p.id === id);
 }
-export const ARCTIC_CAPACITY_NOTE = "Arctic only, x86-64. Meeting counts are configuration targets, not measured guarantees. Shared CPU can slow under contention; eight concurrent meetings need load validation. Suite products need separate sizing.";
+export const ARCTIC_CAPACITY_NOTE = "Arctic only, x86-64. Meeting counts are configuration targets, not measured guarantees. Shared CPU can slow under contention; eight concurrent meetings need load validation. Suite apps need separate sizing.";

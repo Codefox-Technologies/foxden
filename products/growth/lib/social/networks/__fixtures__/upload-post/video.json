@@ -1,0 +1,50 @@
+{
+  "source": "docs https://docs.upload-post.com/api/upload-video.md, /api/upload-status.md, /api/upload-history.md read 2026-12-06 (POST /api/upload with the video as the multipart file `video`, an Instagram reel with its cover file and frame time; the async answer, then its history row; shaped as those pages print them, unconfirmed until a live key)",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.upload-post.com/api/upload",
+        "bodyIncludes": [
+          "name=\"user\"\r\n\r\nlarkmoor",
+          "name=\"platform[]\"\r\n\r\ninstagram",
+          "name=\"media_type\"\r\n\r\nREELS",
+          "name=\"share_to_feed\"\r\n\r\ntrue",
+          "name=\"thumb_offset\"\r\n\r\n3000",
+          "name=\"cover_image\"; filename=\"cover.jpg\"",
+          "name=\"video\"; filename=\"video.mp4\"\r\nContent-Type: video/mp4"
+        ],
+        "headerIncludes": { "authorization": "Apikey up-0123456789abcdef", "idempotency-key": "pst_v:sac_ig:0123456789abcdef" }
+      },
+      "response": {
+        "status": 200,
+        "body": { "success": true, "message": "Upload initiated successfully in background.", "request_id": "pst_v:sac_ig:0123456789abcdef", "total_platforms": 1 }
+      }
+    },
+    {
+      "request": { "method": "GET", "url": "https://api.upload-post.com/api/uploadposts/history?request_id=pst_v%3Asac_ig%3A0123456789abcdef&limit=10" },
+      "response": {
+        "status": 200,
+        "body": {
+          "history": [
+            {
+              "profile_username": "larkmoor",
+              "platform": "instagram",
+              "media_type": "video",
+              "upload_timestamp": "2026-12-11T09:03:10.000Z",
+              "success": true,
+              "platform_post_id": "18000000000000001",
+              "post_url": "https://www.instagram.com/reel/C0123456789/",
+              "is_async": true,
+              "request_id": "pst_v:sac_ig:0123456789abcdef",
+              "request_total_platforms": 1
+            }
+          ],
+          "total": 1,
+          "page": 1,
+          "limit": 10
+        }
+      }
+    }
+  ]
+}

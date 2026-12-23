@@ -10,48 +10,28 @@ import { isKnownModel, providerForModel } from "./pricing";
 import { isChatProvider, providerSpec } from "./providers";
 
 /**
- * Which models have been evaluated for an (app, tier), and the one question
- * the gateway asks of it: was the model it just routed to one of them.
- *
- * Product owner: Admin chooses the model, so Admin also holds the
- * guard that an unevaluated model never answers a product's customers
- * unreviewed. The split is deliberate:
- *
- *  - **Admin records and reports.** An owner marks a model evaluated for an
- *    (app, tier) on the Usage page (who and when, audited);
- *    `/api/llm/complete` answers `evaluated: true|false` for the model it
- *    routed to. Admin never refuses a completion over it — the same tier also
- *    serves things a person reviews (Culpeo's staff drafts), and those must
- *    keep working on whatever model is routed.
- *  - **The product withholds.** Culpeo sends a visitor reply only when the
- *    completion says `evaluated: true`, so a lookup that fails, an Admin that
- *    predates the field, or a routing change nobody evaluated all fail closed.
- *  - **The routing editor warns before** re-routing an
- *    {@link EVALUATION_REQUIRED} pair to a model not marked here, and saves
- *    only with an explicit "Route anyway" — re-routing then costs the
- *    product's unreviewed answers (people take over), never their safety.
+ * Which models an owner marked evaluated for an (app, tier).
+ * - **Admin records and reports**: `/api/llm/complete` answers `evaluated: true|false` and never refuses over
+ * it, because the same tier serves things a person reviews.
+ * - **The product withholds**: Culpeo sends a visitor reply only on `evaluated: true`, so a failed lookup or
+ * an unevaluated route fails closed.
+ * - **The routing editor warns** before moving an {@link EVALUATION_REQUIRED} pair to an unmarked model, and
+ * saves only with "Route anyway".
  */
 
-/** The chat tiers a model can be marked for: the ones `/api/llm/complete` serves and reports on. */
 export const EVALUABLE_TIERS: readonly ModelTier[] = ["fast", "best", "realtime"];
 
 export interface EvaluationRequirement {
   app: AppId;
   tier: ModelTier;
-  /** What the tier answers, in the editor's words. */
   answers: string;
-  /** What the product does with an answer from a model not marked here. */
   withholds: string;
 }
 
 /**
- * The (app, tier) pairs whose answers reach a product's customers with nobody
- * reviewing them, so the product withholds any answer this table does not
- * vouch for. A flag in code rather than a column: whether a tier is
- * customer-facing is a fact about the product's code (the product has to
- * withhold on it for the flag to mean anything), so a pair joins this list in
- * the same change that makes its product withhold, and no switch in the
- * console can quietly remove the warning while the product still withholds.
+ * The (app, tier) pairs whose answers reach customers with nobody reviewing them. In code, not a column: a
+ * pair joins this list in the same change that makes its product withhold, and no switch in the console can
+ * remove the warning.
  */
 export const EVALUATION_REQUIRED: readonly EvaluationRequirement[] = [
   {
@@ -60,6 +40,13 @@ export const EVALUATION_REQUIRED: readonly EvaluationRequirement[] = [
     answers: "the agent's replies to website visitors",
     withholds: "withholds every visitor reply and hands the conversation to people",
   },
+  // Sechura's lib/ai/columns/read.ts and lib/ai/step/leave.ts guard both selectable tiers.
+  ...(["fast", "best"] as const).map((tier): EvaluationRequirement => ({
+    app: "sechura",
+    tier,
+    answers: "column values and automation text",
+    withholds: "hides those values from clients and blocks unreviewed external sends",
+  })),
 ];
 
 export function evaluationRequirement(app: AppId, tier: string): EvaluationRequirement | null {
@@ -68,11 +55,7 @@ export function evaluationRequirement(app: AppId, tier: string): EvaluationRequi
 
 const appName = (app: AppId) => SUITE_APPS.find((a) => a.id === app)?.name ?? app;
 
-/**
- * Whether `model` is marked evaluated for `(app, tier)`. The gateway's read,
- * once per completion, keyed on the model it actually routed to — never on
- * anything the caller sent.
- */
+/** Keyed on the model the gateway routed to, never on anything the caller sent. */
 export async function isModelEvaluated(
   db: DbOrTx,
   app: AppId,
@@ -103,7 +86,6 @@ export interface EvaluatedModelRow {
   markedByName: string | null;
 }
 
-/** Every mark, with who made it, for the Usage page. */
 export async function listEvaluatedModels(db: DbOrTx): Promise<EvaluatedModelRow[]> {
   const rows = await db
     .select({
@@ -122,16 +104,18 @@ export async function listEvaluatedModels(db: DbOrTx): Promise<EvaluatedModelRow
 }
 
 export class EvaluatedModelRefused extends Error {
+  readonly code: "invalid_model" | "invalid_tier";
   constructor(
-    readonly code: "invalid_model" | "invalid_tier",
+    code: "invalid_model" | "invalid_tier",
     message: string,
   ) {
     super(message);
+    this.code = code;
     this.name = "EvaluatedModelRefused";
   }
 }
 
-export interface EvaluatedModelInput {
+interface EvaluatedModelInput {
   app: AppId;
   tier: string;
   model: string;
@@ -139,11 +123,8 @@ export interface EvaluatedModelInput {
 }
 
 /**
- * Mark a model evaluated for an (app, tier), with its audit row in the same
- * transaction (`writeAudit` rule 1). Only a chat model `pricing.ts` knows can
- * be marked — the same set the routing editor can route to, so a typo cannot
- * vouch for a model nothing will ever answer with. Returns false when it was
- * already marked (nothing written).
+ * Audited in the same transaction. Only a chat model `pricing.ts` knows, so a typo cannot vouch for a model
+ * nothing answers with. False when it was already marked.
  */
 export async function markModelEvaluated(db: Db, input: EvaluatedModelInput): Promise<boolean> {
   const { tier, model } = validated(input);
@@ -166,7 +147,6 @@ export async function markModelEvaluated(db: Db, input: EvaluatedModelInput): Pr
   });
 }
 
-/** Take a mark back, audited the same way. Returns false when there was none. */
 export async function unmarkModelEvaluated(db: Db, input: EvaluatedModelInput): Promise<boolean> {
   const { tier, model } = validated(input, { knownModelOnly: false });
   return db.transaction(async (tx) => {
@@ -213,12 +193,7 @@ function isChatModel(model: string): boolean {
   return isKnownModel(model) && spec !== null && isChatProvider(spec);
 }
 
-/**
- * The routing editor's warning before it re-routes an
- * {@link EVALUATION_REQUIRED} pair to a model not marked evaluated for it, or
- * null when there is nothing to warn about. The editor saves past it only with
- * an explicit "Route anyway".
- */
+/** Null when there is nothing to warn about. The editor saves past it only with an explicit "Route anyway". */
 export async function routingEvaluationWarning(
   db: DbOrTx,
   input: { app: AppId; tier: string; model: string },

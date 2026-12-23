@@ -21,14 +21,11 @@ import { caught } from "./failed";
 import styles from "./editor/editor.module.css";
 
 /**
- * Who has the room (the Share dialog and the room's People): each person's face and address, on the page
- * where they stand at the gate ("Hasn't accepted yet"), where their link stands (not sent, sent, copied, opened
- * and when last seen), Copy link, and a menu with Preview as them,
- * Send (after naming them and what they will open, G6) and Remove. A link made before Vulpes saved links says so
- * once, beside Make a new link, which asks first and says the old one stops: never made unasked.
+ * A link made before Vulpes saved links cannot be copied: it says so beside Make a new link, which asks
+ * first, since the old one stops. A new one is never made unasked. Send names the person and what they
+ * will open first.
  */
 
-/** Where each person stands at the gate, and what they did there: People's own (Access lists no people). */
 export interface PeopleGate {
   steps: StepCard[];
   progress: Record<string, { open: boolean; states: Array<{ stepId: string; state: StepState }> }>;
@@ -43,11 +40,9 @@ export interface PeopleContext {
   organisation: string;
   manage: boolean;
   mail: boolean;
-  /** "5 items; 2 open after you accept the NDA": what each person will open. */
   contents: string;
 }
 
-/** Where a person's link stands: a word, and the day it happened. */
 function standing(p: InviteeListItem): { words: string; at: Date | null; tone: "success" | "info" | "quiet"; lead?: string } {
   if (p.lastSeenAt) return { words: "Opened", at: p.lastSeenAt, tone: "success", lead: "last seen" };
   if (p.sentAt) return { words: "Sent", at: p.sentAt, tone: "info" };
@@ -75,7 +70,13 @@ function PersonRow({ person, ctx, hue, gate }: { person: InviteeListItem; ctx: P
       const got = await caught("The link was not copied", copyLinkAction(roomId, person.id));
       if (!got) return;
       if (!got.ok) return void toastError("The link was not copied", new Error(got.error));
-      if (await copyText(got.link)) toast(`${person.name}'s link is copied. Opening it yourself counts as their visit: use Preview as ${first(person.name)} to look.`, { tone: "success" });
+      if (await copyText(got.link)) toast(
+          // The link asks for a code on a new browser (lib/rooms/visitor.ts `asksCode`), except where nothing can be mailed or nobody checked the address.
+          mail && !person.unverified
+            ? `${person.name}'s link is copied. Send it to them only: a browser that has not opened it before is asked for a code sent to ${first(person.name)}'s email. Use Preview as ${first(person.name)} to look yourself.`
+            : `${person.name}'s link is copied. Whoever opens it is counted as ${first(person.name)}, so send it to them only. Use Preview as ${first(person.name)} to look yourself.`,
+          { tone: "success" },
+        );
       else toast(`Your browser did not let it be copied. ${person.name}'s link: ${got.link}`);
     });
 
@@ -136,7 +137,6 @@ function PersonRow({ person, ctx, hue, gate }: { person: InviteeListItem; ctx: P
           </span>
         )}
         {person.unverified && <span>Address not checked</span>}
-        {/* What many have still to do is said once over the list; a row says what is this person's own. */}
         {stands && !stands.todo && <span data-tone={stands.tone}>{stands.words}</span>}
         {person.blocked && <StateChip state="danger">Blocked domain</StateChip>}
       </span>
@@ -157,9 +157,8 @@ function PersonRow({ person, ctx, hue, gate }: { person: InviteeListItem; ctx: P
       )}
       {kept && gate && <Records roomId={roomId} name={person.name} records={kept} steps={gate.steps} decides={(approverId) => gate.manage || approverId === gate.viewerId} open={records} onOpenChange={setRecords} />}
       {manage && !person.copyable && (
-        // Said once, on a line of its own across the row, beside what fixes it.
         <span className={styles.renew}>
-          <span className={styles.meta}>This link was made before Vulpes saved links, so it can&apos;t be shown again.</span>
+          <span className={styles.meta}>This link was made before links were saved, so it can&apos;t be shown again.</span>
           <button type="button" className="fx-btn fx-btn-sm" disabled={busy} onClick={renew}>
             Make a new link<span className="fx-sr-only"> for {person.name}</span>
           </button>
@@ -169,7 +168,6 @@ function PersonRow({ person, ctx, hue, gate }: { person: InviteeListItem; ctx: P
   );
 }
 
-/** The live people, in the order they were added, each in a hue no one else on the list wears (den canon v9, 7.9). */
 export function PeopleList({ people, label, gate, ...ctx }: PeopleContext & { people: InviteeListItem[]; label: string; gate?: PeopleGate }) {
   const hues = new Map(resolvePersonHues(people.map((p) => ({ id: p.id }))).map((r) => [r.id, r.hue]));
   const still = gate ? standingSummary(people.map((p) => gateStanding(gate.steps, gate.progress[p.id]))) : [];

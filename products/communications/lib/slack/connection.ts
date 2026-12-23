@@ -5,18 +5,18 @@ import { config } from "@/lib/config";
 import type { Database } from "@/lib/db/client";
 import { requireLiveActor } from "@/lib/domain/access";
 import { AppError } from "@/lib/errors";
-import type { SlackBackend, SlackIdentity, SlackMember, SlackUserGroup, WebApiOutcome } from "./backend";
+import type { SlackBackend, SlackIdentity, WebApiOutcome } from "./backend";
 import { holdConnection, releaseConnection, releaseSlackInbound } from "./outbox";
-import { appManifestRefusal, manifestFor } from "./manifest";
+import { createSlackAppUrl } from "./manifest";
 import { openSlackSecret, sealSlackSecret } from "./secrets";
 
 // The Slack app connection (spec §3.2, §4, §5.2, §7): one workspace per instance, the operator's own app, its bot
-// token and signing secret pasted in Settings › Slack. Culpeo checks the token with Slack (auth.test) before storing
+// token and signing secret pasted on the Channels page. Culpeo checks the token with Slack (auth.test) before storing
 // anything, stores both as AES-256-GCM boxes, and never returns, logs or audits either: the API answers `set: true`.
 
-export type SlackConnectionState = "not_connected" | "active" | "token_revoked" | "unreadable";
+type SlackConnectionState = "not_connected" | "active" | "token_revoked" | "unreadable";
 
-export type SlackTransport = "http" | "socket";
+type SlackTransport = "http" | "socket";
 
 export type SlackConnectionView = {
   /** 0 until a connection exists; every write sends the revision it last read. */
@@ -27,6 +27,8 @@ export type SlackConnectionView = {
   /** Slack sends events only to an https:// address: on an http:// instance HTTPS transport cannot be chosen. */
   httpsAvailable: boolean;
   requestUrls: { events: string; interactivity: string };
+  /** Slack's create page with this instance's app filled in, per transport; `http` is null where Slack could not call it. */
+  createAppUrls: { http: string | null; socket: string };
   appToken: { set: boolean };
   /** When the worker last held a socket open; null on HTTPS, and read by §7's degraded line. */
   socketSeenAt: string | null;
@@ -53,9 +55,9 @@ export type SlackConnectionView = {
   lastError: string | null;
 };
 
-export const SLOW_AFTER_SECONDS = 120;
-export const SILENCE_WINDOW_MINUTES = 10;
-export const SILENCE_POSTS = 3;
+const SLOW_AFTER_SECONDS = 120;
+const SILENCE_WINDOW_MINUTES = 10;
+const SILENCE_POSTS = 3;
 
 type ConnectionRow = {
   id: string;
@@ -86,11 +88,11 @@ export async function liveConnection(db: Database, lock = false): Promise<Connec
   return (rows[0] as ConnectionRow | undefined) ?? null;
 }
 
-export function httpsAvailable(): boolean {
+function httpsAvailable(): boolean {
   return new URL(config().BASE_URL).protocol === "https:";
 }
 
-export function requestUrls(): { events: string; interactivity: string } {
+function requestUrls(): { events: string; interactivity: string } {
   const base = config().BASE_URL.replace(/\/+$/, "");
   return { events: `${base}/api/slack/events`, interactivity: `${base}/api/slack/interactivity` };
 }
@@ -101,25 +103,14 @@ async function requireSlackAdmin(db: Database, actor: StaffUser): Promise<StaffU
   return live;
 }
 
-/**
- * The generated app manifest and Slack's create link for it (spec §8), for whoever is setting Slack up.
- *
- * Extracted from the route when the same thing was wanted over MCP: the administrator check and the HTTPS refusal
- * are the interesting part, and two copies of a refusal is one copy that goes stale. Socket Mode needs no
- * reachable address — which is what it is for — so only the HTTPS app is refused on an http:// origin.
- */
-export async function slackManifestFor(db: Database, actor: StaffUser, query: { variant: "app" | "socket" | "notifications"; name?: string }) {
-  await requireSlackAdmin(db, actor);
-  if (query.variant === "app") {
-    const refusal = appManifestRefusal(config().BASE_URL);
-    if (refusal) throw new AppError("slack_https_required", 409, refusal);
-  }
-  return manifestFor(query.variant, { origin: config().BASE_URL, name: query.name });
-}
-
 async function view(db: Database): Promise<SlackConnectionView> {
   const row = await liveConnection(db);
-  const base = { httpsAvailable: httpsAvailable(), requestUrls: requestUrls() };
+  const origin = config().BASE_URL;
+  const https = httpsAvailable();
+  const base = {
+    httpsAvailable: https, requestUrls: requestUrls(),
+    createAppUrls: { http: https ? createSlackAppUrl("http", origin) : null, socket: createSlackAppUrl("socket", origin) },
+  };
   if (!row) {
     return {
       // Not connected yet: HTTPS where Slack can reach this instance, Socket Mode on an http:// one, where it is
@@ -183,7 +174,7 @@ export async function getSlackConnection(db: Database, actor: StaffUser): Promis
   return view(db);
 }
 
-export type SlackConnectionInput = {
+type SlackConnectionInput = {
   expectedRevision: number;
   transport?: SlackTransport;
   botToken: string;
@@ -219,12 +210,6 @@ function whoAmIRefusal(outcome: Exclude<WebApiOutcome<SlackIdentity>, { kind: "o
   return new AppError("slack_unavailable", 503, "Culpeo couldn't check the token with Slack just now. Try again in a minute.");
 }
 
-/**
- * Connect, or replace the credentials of, the instance's Slack app. The token is checked with Slack first; a token
- * from another workspace than the connected one needs `confirmWorkspaceChange`, and then the old workspace's thread
- * mappings and queued deliveries are deleted. Reconnecting the same workspace reuses its connection row, so its
- * threads continue.
- */
 export async function connectSlack(db: Database, backend: SlackBackend, actor: StaffUser, input: SlackConnectionInput): Promise<SlackConnectionView> {
   await requireSlackAdmin(db, actor);
   if (!Number.isInteger(input.expectedRevision) || input.expectedRevision < 0) throw invalid("Supply the revision you last read.");
@@ -271,10 +256,9 @@ export async function connectSlack(db: Database, backend: SlackBackend, actor: S
           source = 'settings', revision = revision + 1
         where id = ${current.id}`);
       await audit(tx, live.id, "slack_credentials_replaced", { transport, source: "settings", workspace: who.teamId });
-      // Unconditionally, unlike the delivery release below: a token can stop working without the row ever leaving
-      // `active` (a credential box this server cannot open after a restore is read per call, not recorded here), so
-      // replying from Slack can be broken while the connection still reads active. Pasting credentials is the fix
-      // for both, and this is where a reply that waited for them re-enters the queue.
+      // Unconditionally, unlike the delivery release below: a token can stop working while the row still reads
+      // `active` (a sealed credential this server cannot open after a restore). This is where a reply that waited for
+      // new credentials re-enters the queue.
       await releaseSlackInbound(tx, current.id);
       if (current.state !== "active") {
         await releaseConnection(tx, current.id);
@@ -336,9 +320,8 @@ async function audit(tx: Database, actorId: string | null, action: string, detai
 }
 
 /**
- * `source` is which door the operator came through, and it is required rather than defaulted: it lands in the
- * audit row, and a default would quietly label a third door "settings" the way this row labelled MCP's until
- * when disconnecting became a tool.
+ * `source` is which door the operator came through. Required rather than defaulted: it lands in the audit row, and a
+ * default would mislabel the next door.
  */
 export async function disconnectSlack(db: Database, actor: StaffUser, expectedRevision: number, source: "settings" | "mcp"): Promise<SlackConnectionView> {
   await db.transaction(async (transaction) => {
@@ -365,38 +348,4 @@ export async function connectionToken(db: Database): Promise<{ connection: Conne
     throw new AppError("slack_credentials_unreadable", 409, "This server can't read the stored Slack credentials. Paste them again.");
   }
   return { connection, token };
-}
-
-/** The mention picker (spec §4): the workspace's user groups, or `missingScope` when the optional scope was declined. */
-/**
- * The people in the connected workspace, for the mention picker.
- *
- * This exists because of what a walk measured: Slack answers `ok` to a mention of a user group
- * that does not exist and notifies nobody, so a pasted group ID fails silently. A person can be listed and chosen,
- * which is the difference between a mention that works and one that looks like it does.
- */
-export async function listSlackMembers(db: Database, backend: SlackBackend, actor: StaffUser): Promise<{ members: SlackMember[]; missingScope: boolean }> {
-  await requireSlackAdmin(db, actor);
-  const { connection, token } = await connectionToken(db);
-  const outcome = await backend.listMembers(token);
-  if (outcome.kind === "ok") return { members: outcome.value.sort((a, b) => a.name.localeCompare(b.name)), missingScope: false };
-  if (outcome.kind === "refused" && (outcome.code === "missing_scope" || outcome.code === "plan_upgrade_required")) return { members: [], missingScope: true };
-  if (outcome.kind === "token") {
-    await db.transaction(async (tx) => holdConnection(tx as unknown as Database, connection.id, "token_revoked", outcome.code));
-    throw new AppError("slack_token_revoked", 409, "Slack no longer accepts this app's token. Paste a new one first.");
-  }
-  throw new AppError("slack_unavailable", 503, "Culpeo couldn't reach Slack just now. Try again in a minute.");
-}
-
-export async function listSlackUserGroups(db: Database, backend: SlackBackend, actor: StaffUser): Promise<{ groups: SlackUserGroup[]; missingScope: boolean }> {
-  await requireSlackAdmin(db, actor);
-  const { connection, token } = await connectionToken(db);
-  const outcome = await backend.listUserGroups(token);
-  if (outcome.kind === "ok") return { groups: outcome.value.sort((a, b) => a.name.localeCompare(b.name)), missingScope: false };
-  if (outcome.kind === "refused" && (outcome.code === "missing_scope" || outcome.code === "plan_upgrade_required")) return { groups: [], missingScope: true };
-  if (outcome.kind === "token") {
-    await db.transaction(async (tx) => holdConnection(tx as unknown as Database, connection.id, "token_revoked", outcome.code));
-    throw new AppError("slack_token_revoked", 409, "Slack no longer accepts this app's token. Paste a new one first.");
-  }
-  throw new AppError("slack_unavailable", 503, "Culpeo couldn't reach Slack just now. Try again in a minute.");
 }

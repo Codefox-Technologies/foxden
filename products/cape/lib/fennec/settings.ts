@@ -11,7 +11,7 @@ import { fennecLinks } from "@/lib/db/schema/fennec";
  *
  * Two keys, both required, both off by default (AGENTS.md: an apex must never silently enable a feature): the pair
  * secret `CAPE_FENNEC_SECRET` with Fennec's origin (`FENNEC_ORIGIN`, else `crm.<CODEFOX_APEX>`), and the client's own
- * switch in Settings → Fennec. With the secret unset nothing is sent, looked up or served, whatever a row says.
+ * switch in Settings → Recording and AI. With the secret unset nothing is sent, looked up or served, whatever a row says.
  *
  * "Off by default" is what a client with no row reads, and stays so. A NEW install whose server is already linked is
  * set up with its first client's switch on, as that client's own row (`lib/auth/automatic.ts`).
@@ -53,6 +53,12 @@ export async function activeLink(q: DbOrTx, clientId: string, e: Env = env()): P
 export interface ClientLinkView {
   id: string; name: string; enabled: boolean; orgId: string; enabledAt: string | null; updatedAt: string | null;
   test: { ok: boolean; detail: string | null; at: string } | null;
+}
+
+/** Whether any client is linked to Fennec: the people are Fennec's then, and Cape's own contact list steps aside. */
+export async function anyFennecLink(e: Env = env()): Promise<boolean> {
+  if (!fennecPeer(e)) return false;
+  return (await db.select({ id: fennecLinks.clientId }).from(fennecLinks).where(eq(fennecLinks.enabled, true)).limit(1)).length > 0;
 }
 
 /** Every client of the tenant with its link (no row: off, the prefilled org id). */

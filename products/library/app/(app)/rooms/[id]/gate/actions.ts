@@ -9,9 +9,8 @@ import { addStep, decideApproval, moveStep, publishTerms, removeStep, updateStep
 import type { FormValues } from "@/lib/rooms/gate/steps/step";
 
 /**
- * A room's Gate tab's actions (design §11.4). Each asks for its person itself; lib/rooms/gate/manage.ts
- * decides what they may do (the room's owner and its space's managers change the gate; the person an
- * approval names, and the managers, decide it), and each step's kind checks its own settings.
+ * Each action asks for its person itself; lib/rooms/gate/manage.ts decides what they may do. The owner and
+ * the space's managers change the gate; the person an approval names, or a manager, decides it.
  */
 
 const values = (form: FormData): FormValues => {

@@ -39,8 +39,8 @@ Changing the company moves the person to that company, and creates the company w
 Type phone numbers in full, starting with `+`, when you can. A local number is read as your team's dialling region,
 and a number read in the wrong region does not match the same person later.
 
-To stop working with someone without deleting them, open the record's menu and select **Archive contact**. Their active
-sequences stop. **Unarchive contact** brings them back.
+To stop working with someone without deleting them, open the record's menu and select **Archive contact**.
+**Unarchive contact** brings them back.
 
 ## Work with companies
 
@@ -58,6 +58,23 @@ them as a lead at that company.
 
 When Fennec reads a website from a person's work email address, the company shows it marked **from email**. Edit the
 company if that is not its website.
+
+## Let a client's people sign in
+
+Once a company has a won opportunity, its people can sign in to one page with what waits on them, such as a document to
+sign or a form to fill in, the copies they signed, the rooms and meeting notes you share with them, and their questions
+to support. They use their own email address and a code sent to it;
+there is no password. This needs Library, with email set up there.
+You can do it when you own the company or are a Team lead.
+
+1. Open the company and find **Client sign-in**.
+2. Select **Let somebody in**, then the person. Only people with an email address are listed.
+3. Select **Let in and email them**. They get the address to sign in at, and stay signed in on that browser for 14
+   days.
+
+To end it, select **Shut out** beside their name. They are signed out at once, and every room and page shared with
+their own address stops opening for them. A document already sent to them can still be signed from its own email: void it
+in Corsac to stop that. If you let them in again, share each room or page with them again.
 
 ## Clean up duplicate companies
 
@@ -91,8 +108,8 @@ The first sync pulls in mail with your existing contacts, then keeps up in the b
 contacts outside your company get no photo.
 
 To stop, select **Disconnect**. "Fennec stops reading your mail and calendar until you connect again. What it already
-synced stays on the timelines." A person who can manage Fennec can take synced mail back off timelines on
-**Synced email**.
+synced stays on the timelines." A person who can manage Fennec can delete a synced
+message from the timeline it is on.
 
 ## Troubleshooting
 

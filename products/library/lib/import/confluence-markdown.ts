@@ -1,22 +1,10 @@
 /**
- * Confluence's pages as markdown (design §18 phase 5): the HTML export's rendered pages, and the XML
- * export's storage format (XHTML with Confluence's `ac:` and `ri:` elements), read with parse5, the HTML
- * standard's own parser. Only markdown comes out: nothing in a page is run, fetched or followed, and the
- * text is data, never an instruction.
- *
- * - **What markdown holds is kept as itself:** headings, paragraphs, bold, italic, struck and code text,
- *   links, images, nested lists, task lists, tables (each cell's blocks joined on one line, as a table
- *   cell holds only one), code blocks with their language, quotes and rules.
- * - **Panels become callouts** (`> [!NOTE]`, which the editor draws as one): info is a note, tip a tip,
- *   note a warning, warning a caution, and a plain panel a note, each with its title first in bold. An
- *   expand is its title in bold and then what it holds; a status is its text in bold; an emoticon is its
- *   emoji (or its name); a mention is the person's name after `@`.
- * - **A macro Library cannot draw is never dropped** (a table of contents, a list of children, a page
- *   included from elsewhere, a diagram, any macro this does not know): a note in a callout names it, and
- *   whatever text it had follows inside the callout. A macro whose body is code (an HTML or a markdown
- *   macro) keeps that body as a code block, never as markup. Each one kept so is counted by name.
- * - **Links between pages are paths** the importer resolves (`lib/import/tree.ts`): the HTML export's own
- *   file names, and in storage format whatever the caller's `pageLink` and `attachment` answer.
+ * Confluence's rendered HTML and its storage format (XHTML with `ac:` and `ri:` elements) as markdown.
+ * Only markdown comes out: nothing in a page is run, fetched or followed, and the text is data, never an
+ * instruction.
+ * A macro Library cannot draw is never dropped: a callout names it and holds whatever text it had, and
+ * each is counted by name. One whose body is code keeps it as a code block, never as markup. Links between
+ * pages are paths the importer resolves (tree.ts).
  */
 import { parseFragment, type DefaultTreeAdapterTypes as T } from "parse5";
 
@@ -32,9 +20,7 @@ export interface MarkdownContext {
   user?: (ref: { accountId: string | null; userKey: string | null; username: string | null }) => string | null;
   /** The HTML export: the path an `href` (or an image's `src`) is written as, or null to keep it as it is. */
   href?: (href: string) => string | null;
-  /** Macros kept as text, counted by name. */
   macros: Record<string, number>;
-  /** Every image source written, as written. */
   images?: Set<string>;
 }
 
@@ -44,9 +30,6 @@ interface Run {
   cell: boolean;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Reading the tree
-
 const isEl = (n: Node): n is Element => "tagName" in n;
 const isText = (n: Node): n is T.TextNode => n.nodeName === "#text";
 const attr = (el: Element, name: string): string | null => el.attrs.find((a) => a.name === name)?.value ?? null;
@@ -55,7 +38,6 @@ const hasClass = (el: Element, c: string) => classes(el).includes(c);
 const kids = (el: Element) => el.childNodes.filter(isEl);
 const child = (el: Element, tag: string) => kids(el).find((c) => c.tagName === tag) ?? null;
 
-/** Every element under `el` (itself included) that `test` accepts, in document order. */
 export function findAll(root: Node, test: (el: Element) => boolean): Element[] {
   const out: Element[] = [];
   const visit = (n: Node) => {
@@ -69,35 +51,28 @@ export function findAll(root: Node, test: (el: Element) => boolean): Element[] {
   return out;
 }
 
-/** An element's text as written (no whitespace folded), its descendants' in order. */
-export function rawText(n: Node): string {
+function rawText(n: Node): string {
   if (isText(n)) return n.value;
   if (n.nodeName === "#comment") return "";
   return "childNodes" in n ? (n as T.ParentNode).childNodes.map(rawText).join("") : "";
 }
 
-/** An element's text with runs of white space read as one space, trimmed. */
 export const plainText = (n: Node) => rawText(n).replace(/\s+/g, " ").trim();
 
 const VOID = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
 
 /**
- * Storage format made HTML a parser reads as Confluence meant it: a CDATA section's text escaped (HTML
- * reads CDATA as a comment), and an element written self-closing (`<ri:page …/>`, `<ac:emoticon …/>`,
- * `<time …/>`), which HTML only allows for its void elements, given its end tag.
+ * HTML reads CDATA as a comment, so its text is escaped, and allows a self-closed element only for its
+ * void elements, so each gets its end tag.
  */
-export function prepareStorage(xhtml: string): string {
+function prepareStorage(xhtml: string): string {
   const escaped = xhtml.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_, body: string) => body.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"));
   return escaped.replace(/<([A-Za-z][\w:.-]*)((?:\s+[^\s/>=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*)\s*\/>/g, (whole, tag: string, attrs: string) =>
     VOID.has(tag.toLowerCase()) ? whole : `<${tag}${attrs}></${tag}>`,
   );
 }
 
-// ---------------------------------------------------------------------------------------------
-// Writing markdown
-
-/** Text as markdown shows it literally: the characters that would start markup escaped. */
-export function escapeText(s: string): string {
+function escapeText(s: string): string {
   let out = s.replace(/[\\`*[\]<|~]/g, "\\$&").replace(/&(?=#?[A-Za-z0-9]+;)/g, "\\&");
   // An underscore inside a word starts nothing (CommonMark); one at a word's edge might.
   out = out.replace(/_/g, (m, at: number) => (/[\p{L}\p{N}]/u.test(out[at - 1] ?? "") && /[\p{L}\p{N}]/u.test(out[at + 1] ?? "") ? m : "\\_"));
@@ -105,7 +80,7 @@ export function escapeText(s: string): string {
 }
 
 /** A block's opening that would read as markup (a heading, a quote, a list, a rule) escaped. */
-export function escapeLeading(s: string): string {
+function escapeLeading(s: string): string {
   if (/^#{1,6}(\s|$)/.test(s) || /^>/.test(s) || /^[-+](\s|$)/.test(s) || /^=+\s*$/.test(s)) return `\\${s}`;
   const n = /^(\d{1,9})([.)])(\s|$)/.exec(s);
   return n ? `${n[1]}\\${s.slice(n[1]!.length)}` : s;
@@ -114,7 +89,6 @@ export function escapeLeading(s: string): string {
 /** A link destination markdown reads whole: spaces and brackets percent-encoded. */
 const destination = (href: string) => href.replace(/[ ()<>|]/g, (c) => encodeURIComponent(c));
 
-/** Code as an inline span: fenced by more backticks than it holds. */
 function codeSpan(text: string): string {
   const t = text.replace(/\s+/g, " ");
   if (!t.trim()) return "";
@@ -125,7 +99,7 @@ function codeSpan(text: string): string {
 }
 
 /** A fenced code block, its fence longer than any run of backticks in it. */
-export function codeBlock(code: string, language: string | null): string {
+function codeBlock(code: string, language: string | null): string {
   const body = code.replace(/\r\n/g, "\n").replace(/\n+$/, "");
   const longest = Math.max(0, ...[...body.matchAll(/^`+/gm)].map((m) => m[0].length));
   const fence = "`".repeat(Math.max(3, longest + 1));
@@ -136,7 +110,7 @@ export function codeBlock(code: string, language: string | null): string {
 const quote = (text: string) => text.split("\n").map((l) => (l ? `> ${l}` : ">")).join("\n");
 
 /** A callout the editor reads (`> [!NOTE]`), with a bold title first when there is one. */
-export function callout(kind: "note" | "tip" | "important" | "warning" | "caution", title: string | null, body: string[]): string {
+function callout(kind: "note" | "tip" | "important" | "warning" | "caution", title: string | null, body: string[]): string {
   const blocks = [...(title?.trim() ? [`**${escapeText(title.trim())}**`] : []), ...body.filter((b) => b.trim())];
   return quote([`[!${kind.toUpperCase()}]`, ...(blocks.length ? ["", blocks.join("\n\n")] : ["", "\u00a0"])].join("\n"));
 }
@@ -159,9 +133,6 @@ const PANELS: Record<string, "note" | "tip" | "warning" | "caution"> = { info: "
 
 /** Macros whose body is ordinary content: drawn as what they hold. */
 const CONTAINERS = new Set(["excerpt", "section", "column", "details", "div", "span", "center", "layout"]);
-
-// ---------------------------------------------------------------------------------------------
-// Blocks
 
 const BLOCK_TAGS = new Set([
   "p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "table", "thead", "tbody", "tfoot", "tr", "pre", "blockquote", "hr",
@@ -198,10 +169,14 @@ function blocks(nodes: Node[], r: Run): string[] {
 
 /** A paragraph's inline markdown, without the breaks and spaces at its ends. */
 function paragraphText(nodes: Node[], r: Run): string {
-  return inline(nodes, r)
-    .replace(/^(?:\s|\\\n)+/, "")
-    .replace(/(?:\s|\\\n|\\)+$/, "")
-    .trim();
+  return trimEndBreaks(inline(nodes, r).replace(/^(?:\s|\\\n)+/, "")).trim();
+}
+
+/** Drops trailing spaces, line breaks and backslashes (a hard break's `\`) by walking back from the end; a regex here backtracks on a long run of them. */
+function trimEndBreaks(s: string): string {
+  let end = s.length;
+  while (end > 0 && (s[end - 1] === "\\" || /\s/.test(s[end - 1]!))) end--;
+  return s.slice(0, end);
 }
 
 function block(el: Element, r: Run): string[] {
@@ -299,7 +274,6 @@ function insideMacro(el: Element): boolean {
   return false;
 }
 
-/** A storage-format macro by its name and parameters. */
 function storageMacro(el: Element, r: Run): string[] {
   const name = (attr(el, "ac:name") ?? "unknown").toLowerCase();
   const params = new Map(kids(el).filter((c) => c.tagName === "ac:parameter").map((p) => [(attr(p, "ac:name") ?? "").toLowerCase(), plainText(p)]));
@@ -333,9 +307,6 @@ function inlineMacro(el: Element, name: string, params: Map<string, string>, r: 
   void el;
   return "";
 }
-
-// ---------------------------------------------------------------------------------------------
-// Lists and tables
 
 const indent = (text: string, by: string) => text.split("\n").map((l) => (l ? by + l : l)).join("\n");
 
@@ -397,9 +368,6 @@ function closestTable(tr: Element, table: Element): boolean {
   }
   return false;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Inline
 
 function inline(nodes: Node[], r: Run): string {
   return nodes.map((n) => inlineNode(n, r)).join("");
@@ -563,21 +531,16 @@ function storageImage(el: Element, r: Run): string {
   return `![${escapeText(alt)}](${destination(src)})`;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Entry points
-
 const finish = (out: string[]) => {
   const md = out.join("\n\n").trim();
   return md ? `${md}\n` : "";
 };
 
-/** A storage-format body (the XML export's) as markdown. */
 export function storageToMarkdown(xhtml: string, ctx: MarkdownContext): string {
   const frag = parseFragment(prepareStorage(xhtml));
   return finish(blocks(frag.childNodes, { ctx, cell: false }));
 }
 
-/** A rendered page's content (the HTML export's `#main-content`) as markdown. */
 export function htmlToMarkdown(content: Element | string, ctx: MarkdownContext): string {
   const nodes = typeof content === "string" ? parseFragment(content).childNodes : content.childNodes;
   return finish(blocks(nodes, { ctx, cell: false }));

@@ -1,20 +1,17 @@
-import { Loading, Skeleton, SkeletonRows, SkeletonText } from "@/packages/brand/react/Skeleton";
+import { DetailLayout } from "@/packages/brand/react/Layouts";
+import { Loading, Skeleton, SkeletonCard, SkeletonRows, SkeletonText } from "@/packages/brand/react/Skeleton";
+import styles from "./Calls.module.css";
 
-/** While a call read is in the network: the shape of what it brings (the brand's bars), and the wait said once. The
- *  calls list waits inside its own table (`TableSkeleton`), under the filters it can draw at once. */
-
-/** Call detail: the recording card, the transcript's lines. */
 export function CallSkeleton() {
-  return <Loading label="Loading call">
-    <Skeleton height={220} />
-    <div style={{ marginTop: 16 }}><SkeletonText lines={4} /></div>
+  return <Loading label="Loading the call">
+    <DetailLayout asideTitle="Details" asideTitleHidden
+      main={<div className={styles.stack}><Skeleton height={220} /><SkeletonText lines={4} /><SkeletonCard /></div>}
+      aside={<><SkeletonCard /><SkeletonCard /></>} />
   </Loading>;
 }
 
-/** The caller page: the tape, every call. */
 export function CallerSkeleton() {
-  return <Loading label="Loading caller history">
-    <Skeleton height={140} />
-    <div style={{ marginTop: 16 }}><SkeletonRows rows={3} /></div>
+  return <Loading label="Loading calls with this number">
+    <SkeletonRows rows={5} />
   </Loading>;
 }

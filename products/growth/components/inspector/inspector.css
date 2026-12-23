@@ -1,0 +1,35 @@
+/* The inspector beside an editor's canvas (components/inspector/parts.tsx): the paper column, its head under a rule,
+   ruled sections each under a small label, big figures. Layout on chassis roles only. */
+.growth-inspector { box-sizing: border-box; font-size: var(--fx-text-sm); min-block-size: 0; overflow: auto; padding: var(--fx-space-4) var(--fx-space-5) var(--fx-space-8); border-inline-start: 1px solid var(--fx-line); background: var(--fx-surface); }
+.growth-inspector-back { margin-block-end: var(--fx-space-2); margin-inline-start: calc(var(--fx-space-2) * -1); }
+.growth-inspector-sheet { border: 0; padding: 0 var(--fx-space-4) var(--fx-space-6); overflow: visible; }
+.growth-inspector-inline { border: 0; border-block-start: 1px solid var(--fx-line); overflow: visible; padding-inline: var(--fx-space-4); }
+.growth-ins-head { display: flex; align-items: center; gap: var(--fx-space-3); padding-block-end: var(--fx-space-4); border-block-end: 1px solid var(--fx-line); }
+.growth-ins-mark { display: inline-grid; flex: none; place-items: center; inline-size: 28px; block-size: 28px; border-radius: var(--fx-radius-sm); background: var(--fx-surface-2); color: var(--fx-ink-2); }
+.growth-ins-mark[data-tone="accent"] { background: var(--fx-accent-soft); color: var(--fx-accent-ink); }
+.growth-ins-mark[data-tone="ink"] { background: var(--fx-ink); color: var(--fx-surface); }
+.growth-ins-words { display: grid; min-width: 0; line-height: var(--fx-leading-title); }
+.growth-ins-words b { overflow-wrap: anywhere; font-size: var(--fx-text-ui); font-weight: var(--fx-weight-label, 600); }
+.growth-ins-kicker { color: var(--fx-muted); font-size: var(--fx-text-xs); font-weight: var(--fx-weight-label, 600); }
+.growth-ins-aside { margin-inline-start: auto; }
+.growth-ins-sec { display: grid; gap: var(--fx-space-3); min-width: 0; padding-block: var(--fx-space-4); border-block-end: 1px solid var(--fx-line); }
+.growth-ins-sec:last-child { border-block-end: 0; }
+.growth-ins-sec > .fx-btn, .growth-ins-sec > a.fx-btn { justify-self: start; }
+.growth-ins-row { display: flex; align-items: center; justify-content: space-between; gap: var(--fx-space-3); }
+.growth-ins-label { margin: 0; color: var(--fx-ink-2); font-size: var(--fx-text-xs); font-weight: var(--fx-weight-label, 600); }
+.growth-ins-p { margin: 0; color: var(--fx-ink-2); font-size: var(--fx-text-sm); line-height: var(--fx-leading-body); }
+.growth-ins-p b { color: var(--fx-ink); font-weight: var(--fx-weight-label, 600); }
+.growth-ins-list { display: grid; gap: var(--fx-space-1); margin: 0; padding-inline-start: var(--fx-space-4); color: var(--fx-ink-2); font-size: var(--fx-text-sm); line-height: var(--fx-leading-body); }
+.growth-ins-figs { display: grid; grid-template-columns: repeat(var(--growth-ins-cols, 3), minmax(0, 1fr)); gap: var(--fx-space-2); margin: 0; }
+.growth-ins-figs[data-columns="2"] { --growth-ins-cols: 2; }
+.growth-ins-figs[data-columns="1"] { --growth-ins-cols: 1; }
+.growth-ins-figs > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; min-width: 0; }
+.growth-ins-figs dd { margin: 0; font-family: var(--fx-font-display); font-size: var(--fx-text-title); font-weight: 600; letter-spacing: -0.03em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.growth-ins-figs dd a { color: inherit; text-decoration: none; }
+.growth-ins-figs dd a:hover { color: var(--fx-accent-ink); }
+.growth-ins-figs dt { color: var(--fx-muted); font-size: var(--fx-text-xs); line-height: var(--fx-leading-body); }
+.growth-ins-mail { overflow: hidden; border-radius: var(--fx-radius-lg); }
+.growth-ins-split { display: grid; grid-template-columns: 1fr 1fr; gap: var(--fx-space-2); }
+.growth-ins-split > div { display: grid; gap: var(--fx-space-1); justify-items: start; padding: var(--fx-space-2) var(--fx-space-3); border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); }
+.growth-ins-split b { font-family: var(--fx-font-display); font-size: var(--fx-text-title); font-weight: 600; letter-spacing: -0.03em; }
+.growth-ins-tag { display: inline-flex; align-items: center; gap: var(--fx-space-1); min-block-size: 24px; padding: 0 var(--fx-space-2); border: 1px solid var(--fx-line-strong); border-radius: var(--fx-radius-pill); color: var(--fx-ink-2); font-size: var(--fx-text-xs); font-weight: 500; }

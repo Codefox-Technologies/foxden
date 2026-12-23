@@ -3,16 +3,8 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 /**
- * Inspector text that reaches the definition while the person types.
- *
- * The draft is local (so a save landing mid-word never moves the caret) and is
- * committed a moment after the last keystroke, at once on blur, and on unmount.
- * Each commit is one editor command, so the canvas, outline and autosave follow
- * along. `accept` keeps a draft local while it is not valid yet (a half-typed
- * key or pattern), so an invalid value never reaches the save.
- *
- * Until a draft is committed the toolbar must not say "Saved": `usePendingEdits`
- * is true while any draft is waiting.
+ * The draft is local, so a save landing mid-word never moves the caret. Until it is committed the toolbar must not
+ * say "Saved": `usePendingEdits` is true while any draft is waiting.
  */
 const COMMIT_DELAY_MS = 300;
 

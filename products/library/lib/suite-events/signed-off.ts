@@ -1,9 +1,6 @@
 /**
- * `library.version.signed_off`: a version put in front of someone outside, or named on screen by a person, as
- * `page_history` reads "sent means signed off" (lib/history/sent.ts). Called beside each write that makes one: a
- * room's open cut published (lib/rooms/items.ts, publish.ts, keeps-up.ts, beside `queueFennecSent`), a share pinned to
- * the version (lib/shares/write.ts), a send recorded as made another way (lib/history/sent-outside.ts) and a person's
- * name for the version (lib/write/versions.ts). The space is the page's own, which a room drawing on it may not share.
+ * Must be called beside every write that puts a version in front of someone outside, or by which a person
+ * names one. The space is the page's own, which a room drawing on it may not share.
  */
 import { and, eq } from "drizzle-orm";
 import type { DbOrTx } from "@/lib/db/client";

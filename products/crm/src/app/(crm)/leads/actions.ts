@@ -26,7 +26,6 @@ import {
   createInboundLead,
   deleteLead,
   disqualifyLead,
-  LEAD_WORKING_STAGES,
   qualifyLead,
   reopenLead,
   updateLead,
@@ -48,19 +47,14 @@ import { formValues } from "@/lib/form-values";
 import { enforceRequired, RequiredFieldsError, type MissingField } from "@/modules/data-model/required";
 
 export type LeadActionState = ActionState<{
-  /** Set when the manual create hit a duplicate — the form offers "create anyway". */
   duplicate?: { contactId: string; name: string; reason: string };
   /**
-   * What was submitted, echoed back on a refusal only. React 19 resets the form
-   * on every submit, so this is what the fields' `defaultValue` restores from —
-   * see `lib/form-values`.
+   * Echoed back on a refusal only: React 19 resets the form on every submit, and the fields' `defaultValue`
+   * restores from this (`lib/form-values`).
    */
   values?: Record<string, string>;
 }>;
 
-/** Log a communication on a lead, on any channel on the outreach channel list
- * (PROC-13): `logLeadComm`, the service `log_outreach` shares. LinkedIn says
- * which way it went with Log outreach or Log reply as `direction`. */
 export async function logLeadCommAction(
   _previous: LeadActionState,
   formData: FormData,
@@ -68,7 +62,7 @@ export async function logLeadCommAction(
   const user = await requireUser();
   const leadId = String(formData.get("leadId") || "");
   if (!leadId) return { error: "Write something first." };
-  // The follow-up the activity composer offers elsewhere, here too: the next touch, on a working day.
+  // The next touch falls on a working day.
   const followUpTitle = String(formData.get("followUpTitle") || "").trim().slice(0, 300);
   const followUpDays = Math.min(90, Math.max(0, Math.trunc(Number(formData.get("followUpDays") || 1)) || 0));
   try {
@@ -99,9 +93,7 @@ export async function logLeadCommAction(
   return {};
 }
 
-/** Queue a Lusha enrichment for each selected lead's contact — fanned out to the
- * worker, staggered so a big batch respects Lusha's rate limit without blocking
- * this request. Non-blocking: the leads fill in over the next few minutes. */
+/** Fanned out to the worker, staggered so a big batch respects Lusha's rate limit. */
 export async function bulkEnrichLeadsAction(formData: FormData): Promise<{ message: string }> {
   const user = await requireUser();
   const leadIds = formData.getAll("leadId").map(String).filter(Boolean);
@@ -119,17 +111,17 @@ export async function bulkEnrichLeadsAction(formData: FormData): Promise<{ messa
   return { message: `${parts.join(" · ")}; they'll fill in over the next few minutes.` };
 }
 
-/** Advance a lead between working stages — the detail stepper. Silently no-ops
- * on a lost race or a terminal lead; a stage that needs a blank required field
- * (Corwin) comes back with the sentence and the fields to fill in. */
+/**
+ * Silently no-ops on a lost race or a terminal lead; a stage that needs a blank required field comes back
+ * with the fields to fill in.
+ */
 export async function advanceLeadStatusAction(formData: FormData): Promise<RequiredRefusal> {
   const user = await requireUser();
   const leadId = String(formData.get("leadId") || "");
   const to = String(formData.get("to") || "");
   // The service holds `to` to the lead stage list (an admin's own stages are working stages too).
   if (!leadId || !to) return {};
-  // The stage bar's "Was the earlier move a mistake?" on a move back; anything
-  // else (a forward move, a form posted without script) is no answer.
+  // Anything but the stage bar's answer (a forward move, a form posted without script) is no answer.
   const answer = formData.get("earlierMoveWasMistake");
   const earlierMoveWasMistake = answer === "true" ? true : answer === "false" ? false : null;
   try {
@@ -139,7 +131,7 @@ export async function advanceLeadStatusAction(formData: FormData): Promise<Requi
     });
   } catch (err) {
     if (err instanceof RequiredFieldsError) return { error: err.message, missing: err.missing };
-    // terminal lead or lost race — fall through and revalidate.
+    // Terminal lead or lost race: fall through and revalidate.
   }
   revalidatePath("/leads");
   revalidatePath(`/leads/${leadId}`);
@@ -148,16 +140,11 @@ export async function advanceLeadStatusAction(formData: FormData): Promise<Requi
   return {};
 }
 
-/** A move refused for blank required fields: the sentence, and the fields a popup can ask for. */
 type RequiredRefusal = { error?: string; missing?: MissingField[] };
 
 /**
- * Discovery sat on the stage bar, with the day the meeting happened: it writes
- * the Sat meeting and moves the lead (`recordDiscoveryHappened`), since a
- * company counts as sat only through a Sat meeting. A refusal (a meeting later
- * today that has not started yet, a lead a teammate just disqualified) is shown
- * in the dialog. Posted without script, the bar moves the lead with no day and
- * no Sat meeting written.
+ * Writes the Sat meeting and moves the lead (`recordDiscoveryHappened`): a company counts as sat only
+ * through a Sat meeting. Posted without script, the bar moves the lead with no day and no Sat meeting.
  */
 export async function discoverySatAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await requireUser();
@@ -178,18 +165,17 @@ export async function discoverySatAction(_prev: ActionState, formData: FormData)
   return { ok: true };
 }
 
-/** Assign a lead to a rep from the lead page's owner field (empty value =
- * unassign, back to the shared inbox). A refusal comes back to the field. */
+/** An empty value unassigns, back to the shared inbox. */
 export async function assignLeadAction(leadId: string, ownerId: string): Promise<{ error?: string }> {
   return assignOwnerAction("/leads", leadId, ownerId, (tx, owner, actorUserId) =>
     assignLead(tx, { leadId, ownerId: owner, actorUserId }),
   );
 }
 
-/** Save the lead detail's Edit modal. Person fields (name/email/phone/…) go to the
- * CONTACT; the lead-qualification fields the page displays — Lead Source / Vertical /
- * Company Size — go to the LEAD (its own columns are what the detail page, export and
- * MCP read, so editing only the contact's copy never showed). One transaction. */
+/**
+ * Person fields go to the CONTACT; Lead Source / Vertical / Company Size go to the LEAD, whose own columns
+ * the page, the export and MCP read. One transaction.
+ */
 export async function updateLeadContactAction(
   contactId: string,
   leadId: string,
@@ -201,14 +187,11 @@ export async function updateLeadContactAction(
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
-  // Which half of this patch belongs to which record is the whole bug, so it
-  // lives in one tested place rather than in a destructure here.
   const { contactPatch, leadPatch, companyName } = splitLeadContactPatch(parsed.data);
   try {
     await db.transaction(async (tx) => {
       await updateContact(tx, contactId, contactPatch, user.id, { attributeHistory: true });
-      // Blank detaches; a name that is new to us becomes a company, the same rule
-      // `updateContact` applies to its own `companyName`.
+      // Blank detaches; a new name becomes a company, as in `updateContact`.
       const companyId =
         companyName === undefined
           ? undefined
@@ -217,7 +200,7 @@ export async function updateLeadContactAction(
             : null;
       const patch = { ...leadPatch, ...(companyId !== undefined ? { companyId } : {}) };
       await updateLead(tx, leadId, patch, user.id);
-      // The Edit form sends every field it shows, so each is checked (Corwin).
+      // The Edit form sends every field it shows, so each is checked.
       await enforceRequired(tx, "contact", contactId, contactPatch);
       await enforceRequired(tx, "lead", leadId, patch);
     });
@@ -230,17 +213,14 @@ export async function updateLeadContactAction(
   return {};
 }
 
-/** Fields the inline (double-click) editor may patch on the lead itself. Lead
- * Source / Vertical / Company Size live on the lead (they diverge from the
- * contact's own copy — see updateLeadContactAction) and are shown from lead.*. */
+/** These live on the lead and diverge from the contact's own copy (see updateLeadContactAction). */
 const LEAD_INLINE_FIELDS = ["leadSource", "vertical", "companySize", "location"] as const;
 type LeadInlineField = (typeof LEAD_INLINE_FIELDS)[number];
 
-/** Length checks only. Lead Source and Company Size are checked against the
- * instance's configured lists in the action below rather than by a `z.enum`
- * here: the offered set moved into `app_settings`, and this schema was still
- * closing it on the compiled-in fallback — so the cell's dropdown offered
- * exactly the values its own Save refused. */
+/**
+ * Length checks only. Lead Source and Company Size are checked against the instance's lists in the action
+ * below: a `z.enum` here would refuse options the dropdown offers.
+ */
 const leadFieldSchema = z.object({
   leadSource: z.string().max(40).optional(),
   companySize: z.string().max(40).optional(),
@@ -248,7 +228,6 @@ const leadFieldSchema = z.object({
   location: z.string().max(200).optional(),
 });
 
-/** Save a single lead-scoped field from the inline editor (bound to leadId). */
 export async function patchLeadFieldAction(
   leadId: string,
   field: LeadInlineField,
@@ -256,8 +235,8 @@ export async function patchLeadFieldAction(
 ): Promise<{ error?: string }> {
   const user = await requireUser();
   if (!LEAD_INLINE_FIELDS.includes(field)) return { error: "Invalid field" };
-  // "" clears (updateLead maps "" → null); any non-blank value must pass the same
-  // enum/length checks the contact & company inline patches apply.
+  // "" clears (updateLead maps it to null); any other value must pass the same checks as the contact and
+  // company patches.
   if (value !== "") {
     const parsed = leadFieldSchema.safeParse({ [field]: value.trim() });
     if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
@@ -267,9 +246,7 @@ export async function patchLeadFieldAction(
         field === "leadSource"
           ? offeredOption(settings.leadSources, value.trim())
           : offeredOption(settings.companySizes, value.trim());
-      // Reachable when Settings changed under an open page, so the sentence
-      // says which list (the lead source's names it, as every other path
-      // refusing one does) and that reloading will show it.
+      // Reachable when Settings changed under an open page, so the sentence names the list and says to reload.
       if (!offered) {
         return {
           error:
@@ -295,10 +272,8 @@ export async function patchLeadFieldAction(
 }
 
 /**
- * The fill-in popup of a stage move refused for blank required fields (Corwin):
- * the company by name (found or made, as the inline cell does), the
- * vertical and region, and the lead's own fields, in one transaction and
- * checked as an edit of those fields. The popup then makes the move again.
+ * The company by name (found or made), the vertical and region, and the lead's own fields, in one
+ * transaction, checked as an edit of those fields. The popup then makes the move again.
  */
 export async function fillLeadFieldsAction(leadId: string, formData: FormData): Promise<{ error?: string }> {
   const user = await requireUser();
@@ -324,7 +299,6 @@ export async function fillLeadFieldsAction(leadId: string, formData: FormData): 
   return {};
 }
 
-/** Mass-import leads from an uploaded CSV (auto-maps columns via guessMapping). */
 type ImportLeadsState = LeadActionState & {
   created?: number;
   merged?: number;
@@ -339,26 +313,24 @@ export async function importLeadsAction(
 ): Promise<ImportLeadsState> {
   const user = await requireUser();
   return importCsvIntoBrand(formData, "/leads", async (tx, csv) => {
-    // A column headed with a lead field's label or key fills that field (Corwin).
     const fields = await activeCustomFields(tx, "lead");
-    // "When someone is already here" on the upload card (PLAT-17): skip them, or fill their blanks.
+    // "When someone is already here": skip them, or fill their blanks.
     const onDuplicate = formData.get("onDuplicate") === "fill_blanks" ? "fill_blanks" : "skip";
     return commitLeadsImport(tx, csv.rows, mapCustomHeaders(csv.headers, csv.mapping, fields), csv.brandId, user.id, fields, onDuplicate);
   });
 }
 
-/** Qualify a lead into a deal. The contact always comes from the lead itself
- * (qualifyLead re-derives it under lock), so a tampered hidden field can't
- * retarget the deal. `target` is an open opportunity's id to join, or "new";
- * each `bring` is another lead from the same meeting to put on the same one.
- * Redirects to the opportunity. */
+/**
+ * The contact comes from the lead itself (qualifyLead re-derives it under lock), so a tampered hidden
+ * field can't retarget the deal. `target` is an open opportunity's id to join, or "new"; each `bring` is
+ * another lead to put on the same one.
+ */
 export async function qualifyLeadAction(
   _previous: LeadActionState,
   formData: FormData,
 ): Promise<LeadActionState> {
   const user = await requireUser();
-  // Same as the manual create: a refusal returns, so it has to bring the deal
-  // value and expected close back with it.
+  // A refusal returns, so it has to bring the form's values back with it.
   const values = formValues(formData);
   const leadId = String(formData.get("leadId") || "");
   if (!leadId) return { error: renameLead("Missing lead", (await getSettings(db)).leadNoun), values };
@@ -384,9 +356,7 @@ export async function qualifyLeadAction(
     stageId: formData.get("stageId") || undefined,
     contactId: formData.get("contactId"),
     value: formData.get("value") || undefined,
-    // Blank means "the instance's default" — createDeal resolves it. Naming USD
-    // here would hard-code Codefox's own billing currency back into the path
-    // this PR just took it out of.
+    // Blank means the instance's default, which createDeal resolves. Never name a currency here.
     currency: formData.get("currency") || undefined,
     ownerId: formData.get("ownerId") || undefined,
     expectedClose: formData.get("expectedClose") || "",
@@ -399,7 +369,7 @@ export async function qualifyLeadAction(
   try {
     dealId = await db.transaction(async (tx) => {
       const id = await qualifyLead(tx, { leadId, deal: parsed.data, companyName, newOpportunity: true, bringLeadIds, actorUserId: user.id });
-      // A conversion is checked as the lead at Converted and the opportunity it makes (Corwin).
+      // A conversion is checked as the lead at Converted and the opportunity it makes.
       await enforceRequired(tx, "lead", leadId);
       await enforceRequired(tx, "deal", id);
       return id;
@@ -412,10 +382,8 @@ export async function qualifyLeadAction(
 }
 
 /**
- * The lead page's Disqualify form: a reason, a note, and at Discovery booked
- * "Did the discovery happen?". A Yes with its day writes a Sat meeting before
- * the lead drops out, so the company counts as sat (`dropOutLead`). A refusal
- * is shown on the form; a lead a teammate just converted is one.
+ * A Yes with its day writes a Sat meeting before the lead drops out, so the company counts as sat
+ * (`dropOutLead`).
  */
 export async function disqualifyLeadAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await requireUser();
@@ -450,10 +418,8 @@ export async function disqualifyLeadAction(_prev: ActionState, formData: FormDat
 }
 
 /**
- * Reopen a disqualified lead from its page (K4): the service the MCP
- * `reopen_lead` calls, refused the same way (its reason must be one that can
- * reopen; a do-not-call contact stays closed), and the stage's required
- * fields hold as on any move.
+ * The service `reopen_lead` calls: its reason must be one that can reopen, a do-not-call contact stays
+ * closed, and the stage's required fields hold.
  */
 export async function reopenLeadAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await requireUser();
@@ -472,9 +438,7 @@ export async function reopenLeadAction(_prev: ActionState, formData: FormData): 
   return { ok: true };
 }
 
-/** Disqualify several working leads at once (clear spam / triage in one go).
- * Each is disqualified under its own guard, so a converted lead in the set is
- * skipped rather than failing the batch. */
+/** Each under its own guard, so a converted lead is skipped rather than failing the batch. */
 export async function bulkDisqualifyLeadsAction(formData: FormData): Promise<void> {
   const user = await requireUser();
   const leadIds = formData.getAll("leadId").map(String).filter(Boolean);
@@ -489,14 +453,14 @@ export async function bulkDisqualifyLeadsAction(formData: FormData): Promise<voi
       try {
         await disqualifyLead(tx, { leadId, reasonCode, actorUserId: user.id });
       } catch {
-        // Converted or vanished lead in the selection — skip it, keep the batch going.
+        // Converted or vanished lead: skip it, keep the batch going.
       }
     }
   });
   revalidatePath("/leads");
 }
 
-/** Assign to… on the bulk bar: each lead through `assignLead`, as the Owner cell (empty = back to the shared inbox). */
+/** Each through `assignLead` (empty = back to the shared inbox). */
 export async function bulkAssignLeadsAction(leadIds: string[], ownerId: string): Promise<BulkResult | { error: string }> {
   const user = await requireUser();
   try {
@@ -508,7 +472,7 @@ export async function bulkAssignLeadsAction(leadIds: string[], ownerId: string):
   }
 }
 
-/** Move to stage… on the bulk bar: each lead through the stepper's move and the stage's required fields. */
+/** Each lead through the stepper's move and the stage's required fields. */
 export async function bulkMoveLeadsAction(leadIds: string[], to: string): Promise<BulkResult | { error: string }> {
   const user = await requireUser();
   try {
@@ -521,9 +485,7 @@ export async function bulkMoveLeadsAction(leadIds: string[], to: string): Promis
   }
 }
 
-/** Delete several leads at once (Bastian: "some are just taking up
- * space"). Each goes through `deleteLead` on its own, so a converted lead in
- * the set is skipped rather than failing the batch. */
+/** Each through `deleteLead`, so a converted lead is skipped rather than failing the batch. */
 export async function bulkDeleteLeadsAction(formData: FormData): Promise<void> {
   const user = await requireUser();
   const leadIds = formData.getAll("leadId").map(String).filter(Boolean);
@@ -533,7 +495,7 @@ export async function bulkDeleteLeadsAction(formData: FormData): Promise<void> {
       try {
         await tx.transaction((sp) => deleteLead(sp, { leadId, actorUserId: user.id }));
       } catch {
-        // Converted or vanished lead in the selection: skip it, keep the batch going.
+        // Converted or vanished lead: skip it, keep the batch going.
       }
     }
   });
@@ -541,15 +503,13 @@ export async function bulkDeleteLeadsAction(formData: FormData): Promise<void> {
   revalidatePath("/contacts");
 }
 
-/** Manually log an inbound lead (phone-in / referral). */
 export async function createLeadAction(
   _previous: LeadActionState,
   formData: FormData,
 ): Promise<LeadActionState> {
   const user = await requireUser();
-  // Every exit below this line is a refusal — the good path redirects — and each
-  // one has to carry the submission back, or React's form reset leaves the rep
-  // reading the error over twelve empty fields.
+  // Every exit below this line is a refusal and has to carry the submission back, or React's form reset
+  // empties the fields.
   const values = formValues(formData);
   // Read before the first refusal, which names the record in this instance's word.
   const options = await getSettings(db);
@@ -574,18 +534,15 @@ export async function createLeadAction(
     return {
       error:
         code === "need_email_or_phone"
-          ? "Add a name and at least an email, a mobile or the HQ / switchboard number."
+          ? "Add a name and at least an email, a mobile, the HQ / switchboard number, or the company."
           : renameLead("Please check the lead details.", options.leadNoun),
       values,
     };
   }
 
-  // The two dropdown fields are closed on the list the dropdown was drawn
-  // from, even before an admin has saved one: here the form is the only
-  // source, so anything it did not offer was hand-crafted or drawn from an
-  // older list. The set is per-instance, so the check sits where the settings
-  // are readable: the same move `resolveCurrency` made for currencies.
-  // `createInboundLead` checks the lead source again, on the saved list.
+  // Closed on the list the dropdown was drawn from, even before an admin has saved one: anything else was
+  // hand-crafted or drawn from an older list. `createInboundLead` checks the lead source again, on the saved
+  // list.
   if (!offeredOption(options.leadSources, parsed.data.leadSource)) {
     return { error: leadSourceRefusal(parsed.data.leadSource ?? "", options.leadSources, options.leadNoun), values };
   }
@@ -601,8 +558,7 @@ export async function createLeadAction(
   const lastName = parts.slice(1).join(" ");
   const createAnyway = formData.get("createAnyway") === "on";
 
-  // The leads' own fields the form asked for, saved in the lead's transaction
-  // so a refused value saves nothing (Corwin).
+  // Saved in the lead's transaction, so a refused value saves nothing.
   const custom = customFormValues(formData, await activeCustomFields(db, "lead"));
 
   try {
@@ -626,9 +582,8 @@ export async function createLeadAction(
         sourceDetail: "manual-entry",
         message: parsed.data.message ?? null,
         actorUserId: user.id,
-        // A rep who adds a lead by hand owns it (Bastian) — not the shared inbox.
+        // A rep who adds a lead by hand owns it, not the shared inbox.
         ownerId: user.id,
-        // Manual add: pull in prior calls to this number + backfill their mail.
         attributeHistory: true,
         // Refuse a person we already hold, unless the rep ticked "create anyway".
         onDuplicate: "reject",
@@ -644,8 +599,7 @@ export async function createLeadAction(
   } catch (error) {
     if (error instanceof DuplicateContactError) {
       return {
-        // The form's one live region, so the reason is said in words: the box
-        // under it never says why a person-at-a-company match was made.
+        // The form's one live region, so the reason is said in words.
         error: `${error.match.name} already exists (${REASON_LABEL[error.match.reason]}).`,
         duplicate: {
           contactId: error.match.contactId,
@@ -658,8 +612,7 @@ export async function createLeadAction(
     return { ...actionError(error, renameLead("Could not create lead", options.leadNoun)), values };
   }
   revalidatePath("/leads");
-  // The company page's Add person goes back to the company; nothing else may
-  // name a destination.
+  // The company page's Add person goes back to the company; nothing else may name a destination.
   const next = String(formData.get("next") ?? "");
   if (/^\/companies\/[\w-]+$/.test(next)) {
     revalidatePath(next);
@@ -668,16 +621,16 @@ export async function createLeadAction(
   redirect("/leads");
 }
 
-/** Flag an existing sales lead as a Potential Partnership Lead — reuses the lead's
- * own contact + company (so no duplicate contact is created), and the acting rep
- * owns the new partner lead. Redirects to it. */
+/**
+ * Reuses the lead's own contact and company, so no duplicate contact is made. The acting rep owns the new
+ * partner lead.
+ */
 export async function addLeadAsPartnerLeadAction(
   leadId: string,
   formData: FormData,
 ): Promise<void> {
-  // The card that calls this is not drawn with the module off, but a server
-  // action is addressable by its id — and this one writes a row whose only home
-  // is `/partner-leads`, which the proxy then refuses.
+  // A server action is addressable by its id even with the module off, and this one writes a row whose only
+  // home is `/partner-leads`.
   if (!features.module("partners")) return;
   const user = await requireUser();
   if (!leadId) return;
@@ -697,9 +650,8 @@ export async function addLeadAsPartnerLeadAction(
 }
 
 /**
- * Delete a lead — for a bad capture or a test record. Removes the contact too when
- * this lead was the only thing holding it (never when they have a deal or partner
- * record); calls keep their history either way. Refuses a converted lead. Audited.
+ * Removes the contact too when this lead was the only thing holding it (never when they have a deal or
+ * partner record); calls keep their history. Refuses a converted lead. Audited.
  */
 export async function deleteLeadAction(leadId: string): Promise<{ error?: string }> {
   const user = await requireUser();
@@ -714,18 +666,16 @@ export async function deleteLeadAction(leadId: string): Promise<{ error?: string
 }
 
 export type AgentFeedbackState = ActionState<{
-  /** The post in Slack, for the toast's Open in Slack; null when Slack would not give one. */
+  /** The post in Slack; null when Slack would not give one. */
   permalink?: string | null;
   /** The same text went a moment ago, so nothing new was posted. */
   alreadySent?: boolean;
-  /** What was typed, echoed back on a refusal so the dialog keeps it (`lib/form-values`). */
+  /** Echoed back on a refusal so the dialog keeps it (`lib/form-values`). */
   values?: Record<string, string>;
 }>;
 
 /**
- * Feedback to the outbound agents from the lead page: posted to their Slack
- * channel under the person's name and noted on the lead's timeline
- * (`sendAgentFeedback`, the service `send_agent_feedback` shares). Anyone who
+ * Posted to the agents' Slack channel under the person's name and noted on the lead's timeline. Anyone who
  * can edit the lead may send it.
  */
 export async function sendAgentFeedbackAction(
@@ -744,7 +694,7 @@ export async function sendAgentFeedbackAction(
   } catch (err) {
     return { ...actionError(err, "The feedback could not be sent. Try again."), values: formValues(formData) };
   } finally {
-    // A refusal too: a post Slack did not confirm leaves its note on the timeline, which the error says to look at.
+    // A refusal too: a post Slack did not confirm leaves its note on the timeline.
     revalidatePath(`/leads/${leadId}`);
   }
 }

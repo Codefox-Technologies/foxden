@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
   isGrantable,
   isRoleValid,
@@ -16,26 +16,27 @@ import { estateClients } from "@/modules/oidc/clients";
 import { MANAGES, OWNER_MANAGES_ALL, ownerIsBehind, ownerManages } from "./owner-rule";
 
 /**
- * Grants: who may use which product, at which role.
- *
- * This module is where invariant 4 is actually enforced. The console UI hides
- * ungrantable apps, but a UI check is a suggestion — the refusals here are the
- * enforcement, and they run whether the caller is a form action, a seed script
- * or a future importer.
- *
- * Every write does three things in one transaction:
- *
- *   1. mutate `app_grants`,
- *   2. append to `access_events` — the feed consumers poll,
- *   3. write an `audit_log` row.
- *
- * Splitting them would let a grant exist that no app ever hears about (2 lost)
- * or a change nobody can attribute (3 lost). Both have happened to somebody.
+ * These refusals are the enforcement of who may hold which product; the console only hides what is not
+ * grantable. Every write does three things in one transaction: change `app_grants`, append to `access_events`
+ * (or no app hears of it) and write `audit_log` (or nobody can attribute it).
  */
 
 export class GrantRefused extends Error {
+  readonly code: | "identity_not_found"
+      | "org_not_found"
+      | "app_not_grantable_to_org"
+      | "role_not_in_app_vocabulary"
+      | "identity_suspended"
+      | "org_not_active"
+      | "already_granted"
+      | "grant_not_found"
+      | "last_management_owner"
+      | "agent_member_only"
+      | "agent_no_management"
+      | "agent_link_unconfirmed"
+      | "owner_manages_every_product";
   constructor(
-    readonly code:
+    code:
       | "identity_not_found"
       | "org_not_found"
       | "app_not_grantable_to_org"
@@ -52,11 +53,12 @@ export class GrantRefused extends Error {
     message: string,
   ) {
     super(message);
+    this.code = code;
     this.name = "GrantRefused";
   }
 }
 
-/** Serialize changes that can remove Admin's final active human owner. */
+/** Serializes changes that could remove Admin's final active human owner. */
 export async function lockManagementOwners(tx: DbOrTx): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext('codefox-admin:management-owners'))`);
 }
@@ -76,7 +78,6 @@ async function assertOwnerRemains(tx: DbOrTx, identityId: string): Promise<void>
   }
 }
 
-/** Is there an active person in the home organization who is an Owner? */
 export async function activeOwnerExists(db: DbOrTx): Promise<boolean> {
   const [owner] = await db.select({ id: identities.id }).from(appGrants)
     .innerJoin(identities, eq(identities.id, appGrants.identityId))
@@ -91,9 +92,8 @@ export async function activeOwnerExists(db: DbOrTx): Promise<boolean> {
 }
 
 /**
- * Make `input.identityId` the console's first Owner, only if there is still none. The check and the grant share the
- * management lock, so identities signing in at the same moment cannot each see "no Owner" and all become one.
- * Returns null when an Owner already exists.
+ * The check and the grant share the management lock, so people signing in at the same moment cannot each see
+ * "no Owner" and all become one. Null when an Owner already exists.
  */
 export async function grantFirstOwner(db: Db, input: GrantInput): Promise<GrantRow | null> {
   return db.transaction(async (tx) => {
@@ -104,25 +104,14 @@ export async function grantFirstOwner(db: Db, input: GrantInput): Promise<GrantR
 }
 
 /**
- * The `external_user_id` written to a feed row for an identity with no account
- * in the target app yet.
- *
- * `access_events.external_user_id` is NOT NULL because a consumer must be able
- * to find its own row without a join — but a *first* grant necessarily precedes
- * the account it grants access to, since the account is created by the first
- * SSO login. So the row carries a sentinel that no product user id can collide
- * with, and consumers simply never match it.
- *
- * Nothing is lost by that: `linkAppIdentity` re-emits the grant with the real
- * id the moment the product reports one, so the feed converges on a matchable
- * row rather than requiring one up front. The colon is permitted by
- * `codeShapedId`, so the sentinel is a legal value on the wire.
+ * A first grant comes before the product account it gives access to, and `access_events.external_user_id` is
+ * NOT NULL, so the row carries a sentinel no product user id can equal. `linkAppIdentity` emits the grant
+ * again with the real id. The colon is legal in `codeShapedId`.
  */
-export function unlinkedExternalId(identityId: string): string {
+function unlinkedExternalId(identityId: string): string {
   return `unlinked:${identityId}`;
 }
 
-/** The audit trail's note that a directory rule, not a hand, made the grant. */
 function ruleSource(input: GrantInput): { directoryRuleId?: string } {
   return input.directoryRuleId ? { directoryRuleId: input.directoryRuleId } : {};
 }
@@ -140,21 +129,17 @@ async function resolveExternalUserId(
   return rows[0]?.externalUserId ?? unlinkedExternalId(identityId);
 }
 
-export interface GrantInput {
+interface GrantInput {
   identityId: string;
   app: AppId;
-  /** The target app's own word. Never translated — see invariant 2. */
+  /** The target app's own word. Never translated. */
   role: string;
   actorIdentityId: string | null;
-  /**
-   * The directory rule this grant comes from (`modules/directory`), or absent
-   * for a grant made by hand. Only a rule-sourced grant is ever revoked or
-   * re-roled by a directory sync.
-   */
+  /** Absent for a grant made by hand. Only a rule-sourced grant is ever revoked or re-roled by a directory sync. */
   directoryRuleId?: string | null;
 }
 
-export interface GrantRow {
+interface GrantRow {
   id: string;
   identityId: string;
   app: AppId;
@@ -163,62 +148,17 @@ export interface GrantRow {
   revokedAt: Date | null;
 }
 
-/**
- * Grant an app to an identity.
- *
- * The order of the checks below is the order of blast radius, largest first:
- * whether this org may hold this app at all, then whether the word means
- * anything to that app, then whether the parties are in a state that can hold a
- * grant. A caller reading the refusal code learns the most important reason,
- * not the first one a shorter list happened to hit.
- */
+/** The checks run in order of blast radius, largest first, so the refusal code names the most important reason. */
 export async function grantApp(db: DbOrTx, input: GrantInput): Promise<GrantRow> {
   return db.transaction(async (tx) => {
     if (input.app === "management") await lockManagementOwners(tx);
     const subject = await loadIdentityWithOrg(tx, input.identityId);
-
-    // Invariant 4, at the write point. Fennec has no tenancy columns, so a
-    // `fennec` grant to a client-org identity is not "access to their CRM" —
-    // it is access to ours, including every other client's records.
-    if (!isGrantable(input.app, subject.orgKind)) {
-      throw new GrantRefused(
-        "app_not_grantable_to_org",
-        `${input.app} may only be granted inside the home organization; ` +
-          `${subject.orgId} is a ${subject.orgKind} org.`,
-      );
-    }
-
-    // Invariant 2. A word outside the target app's vocabulary is refused rather
-    // than mapped onto the nearest one — the nearest one is how `member`
-    // becomes `owner`.
-    if (!isRoleValid(input.app, input.role)) {
-      throw new GrantRefused(
-        "role_not_in_app_vocabulary",
-        `"${input.role}" is not a role ${input.app} understands.`,
-      );
-    }
-    assertAgentRole(subject, input.app, input.role);
-
-    if (subject.status !== "active") {
-      throw new GrantRefused(
-        "identity_suspended",
-        "a suspended identity cannot be granted access; reinstate it first.",
-      );
-    }
-    if (subject.orgStatus !== "active") {
-      throw new GrantRefused(
-        "org_not_active",
-        `organization ${subject.orgId} is ${subject.orgStatus}.`,
-      );
-    }
+    assertMayHold(subject, input.app, input.role);
 
     const externalUserId = await resolveExternalUserId(tx, input.identityId, input.app);
     const id = newId("grt");
 
-    // The partial unique index (`app_grants_live_uq`, on revoked_at IS NULL) is
-    // what makes a double-clicked button idempotent rather than two rows the
-    // revoke path would have to find both of. Catching its violation here turns
-    // that database fact into a readable refusal.
+    // `app_grants_live_uq` makes a double click idempotent; its violation becomes a readable refusal here.
     let inserted: { id: string; grantedAt: Date }[];
     try {
       inserted = await tx
@@ -250,8 +190,7 @@ export async function grantApp(db: DbOrTx, input: GrantInput): Promise<GrantRow>
       identityId: input.identityId,
       app: input.app,
       externalUserId,
-      // NULL for a grant, and the DB check constraint enforces that pairing —
-      // a grant carrying a revocation reason would fail a consumer's schema.
+      // The DB check enforces NULL for a grant; a reason here would fail a consumer's schema.
       reason: null,
     });
 
@@ -275,31 +214,10 @@ export async function grantApp(db: DbOrTx, input: GrantInput): Promise<GrantRow>
 }
 
 /**
- * Set the role an identity holds in an app, whatever they hold now.
- *
- * The operation the console's grant controls actually perform. `grantApp`
- * refuses when a live grant exists ("revoke it first to change the role"),
- * which is correct as a primitive and unusable as a UI: promoting somebody from
- * `member` to `owner` meant revoking their access and re-granting it, which
- * emits a revocation the products act on — Arctic drops their session — for a
- * change that was never meant to take anything away.
- *
- * Three outcomes, and the caller is told which:
- *
- *  - **No live grant** → a plain grant. Identical to `grantApp`.
- *  - **Live grant, same role** → nothing. Idempotent on purpose: a double-
- *    submitted form must not produce a revoke/grant pair in the feed.
- *  - **Live grant, different role** → the old row is revoked and a new one
- *    inserted, in ONE transaction.
- *
- * That last case is a revoke plus a grant rather than an `UPDATE ... SET role`
- * because `app_grants` is the audit trail and the feed replays from it. Editing
- * the role in place would rewrite history — "held owner since March" when they
- * held member until today — and would emit no event at all, leaving every
- * product still enforcing the old role until something unrelated resynced them.
- * The feed has no `role_changed` kind, and adding one would be a breaking change
- * to two deployed consumers; a revoked/granted pair on the same cursor run is
- * already exactly what a consumer needs to converge.
+ * No live grant: a plain grant. Same role: nothing, so a double submit never puts a revoke and grant pair in
+ * the feed. Different role: the old row is revoked and a new one inserted, in ONE transaction.
+ * Never `UPDATE ... SET role`: that rewrites the audit trail and emits no event, so products would keep the
+ * old role. The feed has no `role_changed` kind, and adding one would break the consumers.
  */
 export async function setAppRole(
   db: Db,
@@ -308,35 +226,8 @@ export async function setAppRole(
   return db.transaction(async (tx) => {
     if (input.app === "management") await lockManagementOwners(tx);
     const subject = await loadIdentityWithOrg(tx, input.identityId);
-
-    // The same three validations as `grantApp`, in the same order, because a
-    // role change is a grant and must not be a way around them.
-    if (!isGrantable(input.app, subject.orgKind)) {
-      throw new GrantRefused(
-        "app_not_grantable_to_org",
-        `${input.app} may only be granted inside the home organization; ` +
-          `${subject.orgId} is a ${subject.orgKind} org.`,
-      );
-    }
-    if (!isRoleValid(input.app, input.role)) {
-      throw new GrantRefused(
-        "role_not_in_app_vocabulary",
-        `"${input.role}" is not a role ${input.app} understands.`,
-      );
-    }
-    assertAgentRole(subject, input.app, input.role);
-    if (subject.status !== "active") {
-      throw new GrantRefused(
-        "identity_suspended",
-        "a suspended identity cannot be granted access; reinstate it first.",
-      );
-    }
-    if (subject.orgStatus !== "active") {
-      throw new GrantRefused(
-        "org_not_active",
-        `organization ${subject.orgId} is ${subject.orgStatus}.`,
-      );
-    }
+    // A role change is a grant and must not be a way around its checks.
+    assertMayHold(subject, input.app, input.role);
 
     const live = await tx
       .select({ id: appGrants.id, role: appGrants.role })
@@ -373,9 +264,8 @@ export async function setAppRole(
         identityId: input.identityId,
         app: input.app,
         externalUserId,
-        // `grant_revoked`, not a bespoke "role changed" reason: the revocation
-        // reasons are a frozen shared contract, and a consumer that does not
-        // know a new value would reject the whole feed page.
+        // Not a new "role changed" reason: the reasons are a shared contract, and a consumer that does not know a
+        // value rejects the whole feed page.
         reason: "grant_revoked",
       });
     }
@@ -415,7 +305,7 @@ export async function setAppRole(
   });
 }
 
-export interface RevokeInput {
+interface RevokeInput {
   identityId: string;
   app: AppId;
   reason: RevocationReason;
@@ -423,12 +313,8 @@ export interface RevokeInput {
 }
 
 /**
- * Withdraw an app from an identity.
- *
- * `revoked_at`, never DELETE: the row is the audit trail, the feed replays from
- * it, and "never had access" must stay distinguishable from "had it until
- * Tuesday". Revoking also frees the partial unique index, so the same person
- * can be re-granted later without the record of the loss being erased.
+ * `revoked_at`, never DELETE: the row is the audit trail and the feed replays from it. Revoking frees the
+ * partial unique index, so the person can be granted again.
  */
 export async function revokeApp(db: Db, input: RevokeInput): Promise<void> {
   await db.transaction(async (tx) => {
@@ -484,11 +370,8 @@ export async function revokeApp(db: Db, input: RevokeInput): Promise<void> {
 }
 
 /**
- * Revoke every live grant an identity holds, in one transaction.
- *
- * The operation behind "suspend this person": one feed row per app, all on the
- * same cursor run, so no consumer sees a half-suspended user. Returns the apps
- * it acted on — an empty array is a no-op, not a failure.
+ * One feed row per app in one transaction, so no consumer sees a half-suspended person. An empty array is a
+ * no-op, not a failure.
  */
 export async function revokeAllForIdentity(
   db: DbOrTx,
@@ -508,10 +391,11 @@ export async function revokeAllForIdentity(
       await assertOwnerRemains(tx, identityId);
     }
 
+    // Exactly the grants read above, so every one revoked here has its feed row and audit entry.
     await tx
       .update(appGrants)
       .set({ revokedAt: sql`now()` })
-      .where(and(eq(appGrants.identityId, identityId), isNull(appGrants.revokedAt)));
+      .where(and(inArray(appGrants.id, live.map((grant) => grant.id)), isNull(appGrants.revokedAt)));
 
     for (const grant of live) {
       const externalUserId = await resolveExternalUserId(tx, identityId, grant.app);
@@ -538,14 +422,8 @@ export async function revokeAllForIdentity(
 }
 
 /**
- * Record that `identityId` is user `externalUserId` in `app`, and re-emit any
- * live grant so the feed carries a row the product can actually match.
- *
- * Called by a product the first time an SSO identity signs in and it creates
- * (or finds) its own account. Until then the grant's feed row carries
- * {@link unlinkedExternalId}, which no product user id collides with — so
- * without this re-emission a first grant would be invisible to its consumer
- * forever, and the console's core action would silently do nothing.
+ * Emits any live grant again with the product's own user id: until then the feed row carries {@link
+ * unlinkedExternalId}, which no product matches, so a first grant would never reach it.
  */
 export async function linkAppIdentity(
   db: Db,
@@ -555,11 +433,8 @@ export async function linkAppIdentity(
     externalUserId: string;
     actorIdentityId?: string | null;
     /**
-     * The member-invitation answer this link comes from, when it comes from
-     * one (`modules/provision`). An agent is linked only on `created` or
-     * `exists`: never from a product's sign-in report (`/api/link`,
-     * `/api/apps/link`, which an agent never makes), an import, or any other
-     * answer — a user id from anywhere else may be a human's.
+     * An agent is linked only on `created` or `exists` from a member invitation, never from a product's sign-in
+     * report or an import: a user id from anywhere else may be a human's.
      */
     provisionResult?: string;
   },
@@ -584,11 +459,8 @@ export async function linkAppIdentity(
       .limit(1);
 
     if (existing[0]) {
-      // Already linked. Re-pointing an identity at a different product account
-      // is not an update — it is either a product that re-issued a user id
-      // (which it must not) or an attempt to inherit someone else's rows. The
-      // `(app, external_user_id)` unique would refuse the second case anyway;
-      // refusing here makes the reason legible.
+      // Re-pointing an identity at another product account is never an update: it would inherit somebody else's
+      // rows.
       if (existing[0].externalUserId !== input.externalUserId) {
         throw new GrantRefused(
           "already_granted",
@@ -640,45 +512,45 @@ export async function linkAppIdentity(
   });
 }
 
-export interface GrantWithIdentity extends GrantRow {
-  email: string;
-  name: string | null;
-  orgId: string;
-  orgName: string;
-}
-
-export async function listGrants(
+/**
+ * So a reinstatement gives back exactly those. Matched by the time of the suspension (its audit row and
+ * revocations share one transaction's clock), so a grant taken away by hand earlier is not among them.
+ */
+export async function takenBySuspension(
   db: DbOrTx,
-  options: { app?: AppId; orgId?: string; liveOnly?: boolean; limit?: number } = {},
-): Promise<GrantWithIdentity[]> {
-  const conditions = [];
-  if (options.app) conditions.push(eq(appGrants.app, options.app));
-  if (options.orgId) conditions.push(eq(identities.orgId, options.orgId));
-  if (options.liveOnly !== false) conditions.push(isNull(appGrants.revokedAt));
-
-  const query = db
-    .select({
-      id: appGrants.id,
-      identityId: appGrants.identityId,
-      app: appGrants.app,
-      role: appGrants.role,
-      grantedAt: appGrants.grantedAt,
-      revokedAt: appGrants.revokedAt,
-      email: identities.email,
-      name: identities.name,
-      orgId: identities.orgId,
-      orgName: orgs.name,
-    })
+  identityId: string,
+): Promise<Array<{ app: AppId; role: string; directoryRuleId: string | null }>> {
+  return db
+    .select({ app: appGrants.app, role: appGrants.role, directoryRuleId: appGrants.directoryRuleId })
     .from(appGrants)
-    .innerJoin(identities, eq(appGrants.identityId, identities.id))
-    .innerJoin(orgs, eq(identities.orgId, orgs.id))
-    .orderBy(desc(appGrants.grantedAt))
-    .limit(Math.min(options.limit ?? 200, 500));
-
-  return conditions.length ? query.where(sql.join(conditions, sql` and `)) : query;
+    .where(
+      and(
+        eq(appGrants.identityId, identityId),
+        sql`${appGrants.revokedAt} = (select max(a.created_at) from audit_log a where a.action = 'identity.suspended' and a.entity_type = 'identity' and a.entity_id = ${identityId})`,
+      ),
+    )
+    .orderBy(appGrants.app);
 }
 
-/** Live grants for one identity, in the shape the console's row renders. */
+/**
+ * The product's own rule keeps its last manager switched on (`people-master.ts`, `kept`), so the Owner is told
+ * before suspending. Admin's reading of its own grants; the product's rule is the authority.
+ */
+export async function onlyManagerOf(db: DbOrTx, identityId: string): Promise<AppId[]> {
+  const rows = await db.execute<{ app: AppId }>(sql`
+    select g.app from app_grants g
+    where g.identity_id = ${identityId} and g.revoked_at is null and g.role = ${MANAGES} and g.app <> 'management'
+      and exists (select 1 from app_identities mine where mine.identity_id = g.identity_id and mine.app = g.app)
+      and not exists (
+        select 1 from app_grants o
+        join identities i on i.id = o.identity_id and i.status = 'active' and i.kind = 'person'
+        join app_identities link on link.identity_id = o.identity_id and link.app = o.app
+        where o.app = g.app and o.role = ${MANAGES} and o.revoked_at is null and o.identity_id <> g.identity_id
+      )
+    order by g.app`);
+  return [...rows].map((row) => row.app);
+}
+
 export async function grantsForIdentity(
   db: DbOrTx,
   identityId: string,
@@ -691,13 +563,8 @@ export async function grantsForIdentity(
 }
 
 /**
- * Does this identity hold a live grant for `app` right now?
- *
- * The console's own door check — it asks this about `management` on every
- * request, against its own database. That is not a violation of invariant 1:
- * the rule forbids *products* asking this service during a request, and this
- * service reading its own tables is the thing the rule tells products to
- * delegate to.
+ * The console's own door check, asked about `management` on every request. Products must never ask this
+ * service during a request; reading its own tables is fine.
  */
 export async function hasLiveGrant(
   db: DbOrTx,
@@ -718,20 +585,14 @@ export async function hasLiveGrant(
   return rows[0] ?? null;
 }
 
-/** The connected products an Owner manages (`./owner-rule.ts`): every product this deployment registers, bar the ones the rule leaves alone. */
 export function ownerProducts(clients: ReadonlyArray<{ app: AppId }> = estateClients()): AppId[] {
   return clients.map((client) => client.app).filter((app) => ownerManages(app) && isRoleValid(app, MANAGES));
 }
 
 /**
- * Give an Owner every connected product at "can manage", and say which ones that changed.
- *
- * Nothing for anybody who is not a live Owner. Each product goes through `setAppRole`, so the feed, the audit log
- * and invariants 2 to 4 hold exactly as for a hand-made grant, and a second call changes nothing. A refusal (the
- * person or their organization is not active) is skipped: the rule never makes a grant the service would not.
- * Called where somebody becomes an Owner (the console's level control, an invitation, the first Owner), and from
- * People for the Owners `ownersBehind` names. Never at a deploy or a sign-in by itself: an Owner from before the rule
- * keeps exactly the access they had until an Owner applies it.
+ * Says which products changed; nothing for anybody who is not a live Owner. Each goes through `setAppRole`, so
+ * every rule holds and a second call changes nothing. A refusal is skipped. Never called by a deploy or a
+ * sign-in: an Owner from before the rule keeps their access until an Owner applies it.
  */
 export async function ownerManagesProducts(
   db: Db,
@@ -751,7 +612,17 @@ export async function ownerManagesProducts(
   return changed;
 }
 
-/** The active Owners who do not manage every connected product yet, with what each is missing. */
+/** Whom a person asks for what only an Owner gives. */
+export async function activeOwners(db: DbOrTx): Promise<Array<{ id: string; name: string | null; email: string }>> {
+  return db.selectDistinct({ id: identities.id, name: identities.name, email: identities.email }).from(appGrants)
+    .innerJoin(identities, eq(identities.id, appGrants.identityId))
+    .where(and(
+      eq(appGrants.app, "management"), eq(appGrants.role, "owner"), isNull(appGrants.revokedAt),
+      eq(identities.status, "active"), eq(identities.kind, "person"),
+    ))
+    .orderBy(identities.email);
+}
+
 export async function ownersBehind(db: DbOrTx): Promise<Array<{ identityId: string; missing: AppId[] }>> {
   const owners = await db.select({ id: identities.id }).from(appGrants)
     .innerJoin(identities, eq(identities.id, appGrants.identityId))
@@ -771,10 +642,8 @@ export async function ownersBehind(db: DbOrTx): Promise<Array<{ identityId: stri
 }
 
 /**
- * An Owner's product is not lowered or taken away while they are an Owner: the console would say "can manage every
- * product" over a record that says otherwise. Lower their level for Admin
- * first; from then on each product is theirs to change like anybody's. A product this deployment no longer
- * registers is left revocable, as it is for everyone.
+ * Lower their level for Admin first: otherwise the console would say "can manage every product" over a record
+ * that says otherwise. A product this deployment no longer registers stays revocable.
  */
 async function assertNotOwnersProduct(tx: DbOrTx, identityId: string, app: AppId): Promise<void> {
   if (!ownerProducts().includes(app)) return;
@@ -783,23 +652,43 @@ async function assertNotOwnersProduct(tx: DbOrTx, identityId: string, app: AppId
 }
 
 /**
- * The one role an agent may hold in any app: `member`, the least powerful word
- * in every vocabulary. An `admin` agent would count toward a product's
- * last-admin guard and reach its admin-only tools, and `management:owner`
- * would let a model reading untrusted text change who can reach production.
+ * The one role an agent may hold in any app. An `admin` agent would count toward a product's last-admin guard
+ * and reach its admin-only tools, and `management:owner` would let a model reading untrusted text change who
+ * can reach production.
  */
 export const AGENT_ROLE = "member";
 
-/** The refusal for an agent given more than `AGENT_ROLE`, in level words and the product's name, never stored roles. */
+/** In level words, never stored roles. */
 export function agentLevelRefusal(app: AppId, role: string): string {
   const product = SUITE_APPS.find((entry) => entry.id === app)?.name ?? app;
   return `An agent can only be given ${levelLabel(app, AGENT_ROLE)} in ${product}. ${levelLabel(app, role)} is for a person.`;
 }
 
+/** Checked in order of blast radius, largest first, for a grant and a role change alike. */
+function assertMayHold(subject: IdentityWithOrg, app: AppId, role: string): void {
+  // Fennec has no tenancy columns, so a `fennec` grant to a client-org identity would be access to every record
+  // there.
+  if (!isGrantable(app, subject.orgKind)) {
+    throw new GrantRefused(
+      "app_not_grantable_to_org",
+      `${app} may only be granted inside the home organization; ${subject.orgId} is a ${subject.orgKind} org.`,
+    );
+  }
+  // Refused, never mapped onto the nearest word: that is how `member` becomes `owner`.
+  if (!isRoleValid(app, role)) {
+    throw new GrantRefused("role_not_in_app_vocabulary", `"${role}" is not a role ${app} understands.`);
+  }
+  assertAgentRole(subject, app, role);
+  if (subject.status !== "active") {
+    throw new GrantRefused("identity_suspended", "a suspended identity cannot be granted access; reinstate it first.");
+  }
+  if (subject.orgStatus !== "active") {
+    throw new GrantRefused("org_not_active", `organization ${subject.orgId} is ${subject.orgStatus}.`);
+  }
+}
+
 function assertAgentRole(subject: IdentityWithOrg, app: AppId, role: string): void {
-  // Not even `management:member`: through the codefox gateway it serves the
-  // console's read tools, which is every person's address in every org, to a
-  // model that also reads untrusted text.
+  // Not even `management:member`: it serves every person's address to a model that also reads untrusted text.
   if (subject.kind === "agent" && app === "management") {
     throw new GrantRefused("agent_no_management", "An agent cannot be given access to Admin: Admin is for people only.");
   }
@@ -830,7 +719,10 @@ async function loadIdentityWithOrg(db: DbOrTx, identityId: string): Promise<Iden
     .from(identities)
     .innerJoin(orgs, eq(identities.orgId, orgs.id))
     .where(eq(identities.id, identityId))
-    .limit(1);
+    .limit(1)
+    // Held until the grant commits. A suspension updates that row, so either it waits and then revokes this grant,
+    // or this read waits and sees it.
+    .for("share");
 
   const row = rows[0];
   if (!row) {

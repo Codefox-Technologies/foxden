@@ -1,22 +1,10 @@
 /**
- * Placing text threads (design §6.8): where a thread on a doc's passage is, decided on the server under the
- * page lock, by one rule (`findAnchor`, ./quote.ts) the browser shares. It never guesses: a thread keeps its
- * live positions while the text between them still equals its quote; otherwise its quote is found again,
- * and a quote found once is anchored there, while one found twice or gone is detached (shown at the end of
- * the doc, with a link to the last version it was found in).
- *
- * - **At every doc version** (`reanchorThreads`, called by the write path's `anchorVersion` seam in
- *   `insertVersion`'s transaction): a session's cut is the live doc itself, so positions are checked
- *   against it. A write from outside on a live page is merged into the session just after this
- *   (lib/write/write.ts), so its threads are found in the text the live doc is about to hold (the same
- *   block merge, run here first), and their positions are left as hints a browser checks for itself. On an
- *   idle page the version is the text.
- * - **A thread just made** (`placeNewThread`): in the live doc (the browser's positions if they still hold
- *   its quote, else the quote found once), or in the version named, or in the latest version.
- * - **After a purge, or a thread reopened** (`placeOnCurrent`): found again in what the page holds now.
- *
- * Only open threads are placed (`LIBRARY_THREADS_PER_PAGE` bounds them); a resolved one is placed again
- * when it is reopened. A change is announced to live clients (`notifyThreads`).
+ * Where a thread on a doc's passage is, decided on the server under the page lock by the rule the browser
+ * shares (`findAnchor`, ./quote.ts). It never guesses: live positions hold while the text between them
+ * equals the quote; otherwise the quote is found again, and one found twice or gone is detached.
+ * A write from outside on a live page is merged into the session just after `reanchorThreads`, so its
+ * threads are found in the text the live doc is about to hold. Only open threads are placed; a resolved
+ * one is placed again when it is reopened.
  */
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { togetherSettings } from "@/lib/config/env";
@@ -34,13 +22,11 @@ import { findAnchor, plainText, quoteAt, type Found } from "./quote";
 type Row = typeof commentThreads.$inferSelect;
 type Placement = Pick<Row, "state" | "anchoredVersion" | "anchorStart" | "anchorEnd" | "anchorEpoch" | "quoteBefore" | "quoteAfter">;
 
-/** The text threads are placed in. */
 interface Where {
   text: string;
   /** The live doc, when `text` is its text: positions are checked and made in it. */
   live: LiveText | null;
   epoch: number;
-  /** The version `text` is, if it is one. */
   version: number | null;
   /** A version to credit when `text` is not one (a write about to be merged into a session). */
   also?: { number: number; text: string } | null;
@@ -48,7 +34,6 @@ interface Where {
 
 const textOf = (markdown: string) => plainText(markdownToDoc(markdown)).text;
 
-/** Where one thread is in `at`. */
 function place(t: Row, at: Where): Placement {
   const quote = t.quote!;
   const anchored = (r: { start: number; end: number }, positions: { start: string; end: string } | null): Placement => {
@@ -75,10 +60,7 @@ function place(t: Row, at: Where): Placement {
   return anchored(f, at.live ? positionsFor(at.live, f.start, f.end) : current);
 }
 
-/**
- * Places each thread and writes what changed in one statement (a page may hold `LIBRARY_THREADS_PER_PAGE`
- * of them, and this runs under its lock); tells live clients when anything did.
- */
+/** One statement: a page may hold `LIBRARY_THREADS_PER_PAGE` threads, and this runs under its lock. */
 async function placeAll(tx: Tx, pageId: string, threads: Row[], at: Where): Promise<void> {
   const changed = threads.flatMap((t) => {
     const next = place(t, at);
@@ -95,7 +77,6 @@ async function placeAll(tx: Tx, pageId: string, threads: Row[], at: Where): Prom
   await notifyThreads(tx, pageId);
 }
 
-/** The page's open text threads, oldest first, as many as a page may hold. */
 async function openTextThreads(tx: Tx, pageId: string, ids?: string[]): Promise<Row[]> {
   return tx
     .select()

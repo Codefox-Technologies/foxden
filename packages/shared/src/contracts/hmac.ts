@@ -1,7 +1,6 @@
 /**
- * Signing and idempotency for cross-product webhooks.
- * Verify over the raw body (re-serializing breaks the signature), and derive the
- * idempotency key from the signed body, never an unsigned header (replay/swallow).
+ * Verify over the raw body (re-serializing breaks the signature), and derive the idempotency key from the signed
+ * body, never an unsigned header (replay/swallow).
  */
 
 import { createHmac, timingSafeEqual } from "node:crypto";
@@ -10,8 +9,8 @@ export const SIGNATURE_HEADER = "x-codefox-signature";
 export const IDEMPOTENCY_HEADER = "x-idempotency-key";
 
 /**
- * `sha256=<hex>` over the exact bytes that will be sent. A string is hashed as UTF-8; raw bytes (a receiver's
- * `rawBody`) are hashed as they are, so a body that is not valid UTF-8 is never rewritten before it is checked.
+ * `sha256=<hex>` over the exact bytes sent. Raw bytes are hashed as they are, so a body that is not valid UTF-8 is
+ * never rewritten before it is checked.
  */
 export function signBody(body: string | Uint8Array, secret: string): string {
   return "sha256=" + hmacHex(secret, body);
@@ -23,8 +22,7 @@ export function signedBodyPayload(timestamp: string, body: string): string {
 }
 
 /**
- * `${timestamp}.${app}.${path}.${body}` for the admin LLM gateway. Binding app and
- * path stops a captured signature replaying against another route sharing the secret.
+ * Binding app and path stops a captured signature replaying against another route sharing the secret.
  * `signedBodyPayload` must stay unchanged: `/api/apps/link` signs it live.
  */
 export function signedGatewayPayload(
@@ -69,16 +67,15 @@ export interface VerifyHmacHexOptions {
   /** Accept the hex with or without `prefix` (Fennec's inbound webhooks). Default false. */
   prefixOptional?: boolean;
   /**
-   * Bind the signature to a time: the signed message is `${timestamp}.${body}` (see {@link signedBodyPayload})
-   * and a timestamp outside `seconds` (default 300) of `now` is refused. Epoch seconds, digits only.
-   * The body must then be a string.
+   * The signed message is then `${timestamp}.${body}`, and a timestamp outside `seconds` (default 300) of `now` is
+   * refused. Epoch seconds, digits only. The body must be a string.
    */
   timestampWindow?: { timestamp: string | null | undefined; seconds?: number; now?: Date };
 }
 
 /**
- * Constant-time check of a hex HMAC-SHA256 header. False (never throws) on a missing header, a wrong
- * prefix, a wrong length, a bad key, or a stale timestamp, so none of them can be told apart.
+ * Constant-time. False (never throws) on a missing header, wrong prefix, wrong length, bad key or stale timestamp,
+ * so none can be told apart.
  */
 export function verifyHmacHex(opts: VerifyHmacHexOptions): boolean {
   const { secret, body, header, prefix = "", prefixOptional = false, timestampWindow } = opts;
@@ -94,8 +91,8 @@ export function verifyHmacHex(opts: VerifyHmacHexOptions): boolean {
     if (!Number.isSafeInteger(at) || Math.abs(now.getTime() - at) > seconds * 1000) return false;
     signed = signedBodyPayload(timestamp, body);
   }
-  // No import of crypto/purpose-keys.ts's safeEqual: the assertions subpath reaches this file and is held to
-  // `jose` and node:crypto only (tests/assertion-client.test.ts).
+  // Not crypto/purpose-keys.ts's safeEqual: the assertions subpath reaches this file and may import only `jose` and
+  // node:crypto.
   const a = Buffer.from(hmacHex(secret, signed));
   const b = Buffer.from(hex);
   return a.length === b.length && timingSafeEqual(a, b);

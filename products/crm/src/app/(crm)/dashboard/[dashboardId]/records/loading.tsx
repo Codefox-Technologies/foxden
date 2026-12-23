@@ -1,12 +1,6 @@
 import { Loading, Skeleton } from "@brand/react/Skeleton";
 import { PageHeadSkeleton, TableSkeleton } from "@/components/list-skeleton";
 
-/**
- * The records behind a number: its name, the dashboard and dates beside it and
- * the way back, the count, then the table. It had no skeleton of its own, so a
- * click on a number left the dashboard on screen until the list arrived
- * (Corwin).
- */
 export default function DashboardRecordsLoading() {
   return (
     <Loading>

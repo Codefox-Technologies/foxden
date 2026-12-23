@@ -17,7 +17,6 @@ import { skeletonFor } from "./widget-skeleton";
 import { ChartTips } from "./viz";
 import { galleryOptions } from "./gallery-options";
 
-/** What the builder offers, from the server: the record types and fields reports can use, and the gallery. */
 export interface BuilderCatalog {
   objects: Array<{
     key: string;
@@ -30,16 +29,12 @@ export interface BuilderCatalog {
       /** How many different values it holds can be counted. */
       distinct?: boolean;
       date?: boolean;
-      /** A yes/no or fixed-list field's values: what a custom rate's condition can match. */
       options?: Array<{ value: string; label: string }>;
     }>;
   }>;
-  /** The pipelines, for a card that reads one (a card's Configure panel). */
   pipelines?: Array<{ slug: string; name: string }>;
-  /** The rates the builder names (Bastian); a custom rate is built from a field's options. */
   rates?: readonly RatePreset[];
   presets: Array<{ key: string; title: string; description: string; w: number; config: Record<string, unknown> }>;
-  /** A Sales cycle builtin also says its group, its kind, how it can be drawn and its numbers. */
   builtins: Array<{
     id: string;
     title: string;
@@ -49,19 +44,12 @@ export interface BuilderCatalog {
     kind?: string;
     viz?: readonly string[];
     numbers?: readonly string[];
-    /** The words of the pipelines' own milestone steps among `numbers`, which are data. */
     labels?: Readonly<Record<string, string>>;
   }>;
 }
 
 export type Draft = Record<string, unknown> & { title: string; w: number };
 
-/**
- * "Add a widget": a gallery of ready-made ones (the Sales cycle numbers, then
- * today's panels and the templates' reports), or one built from a record type,
- * a measure, a grouping and a chart. Whatever is chosen is drawn live beside the choices, run by the
- * server exactly as the grid will run it, before it is added.
- */
 export function WidgetBuilder({
   dashboardId,
   catalog,
@@ -78,13 +66,10 @@ export function WidgetBuilder({
   catalog: BuilderCatalog;
   filters: Record<string, unknown>;
   full: boolean;
-  /** With the preview's body, which a page can show until it draws the card itself. */
   onAdd: (draft: Draft, body?: ReactNode) => void;
-  /** Opened from somewhere else (the Overview's Change and Add a card menus, Corwin): no button of its own. */
   shown?: boolean;
   onShownChange?: (open: boolean) => void;
   title?: string;
-  /** The page's own cards, offered first (the Overview's). */
   cards?: PageCard[];
 }) {
   const t = useTranslations("dashboards");
@@ -95,34 +80,22 @@ export function WidgetBuilder({
   const [picked, setPicked] = useState<Draft | null>(null);
   const [built, setBuilt] = useState<Draft | null>(null);
   const draft = tab === "gallery" ? picked : built;
-  // The preview on screen and the choice it was drawn for.
   const [preview, setPreview] = useState<{ key: string; body?: ReactNode; error?: string } | null>(null);
-  // Each choice is drawn once: picking it again shows it at once (Corwin: the gallery "loads previews lazily, one at a time, and caches them").
   const drawn = useRef(new Map<string, { body?: ReactNode; error?: string }>());
   const [order] = useState(requestOrder);
   const want = draft ? JSON.stringify([draft, filters]) : null;
-  // A choice whose preview has not landed yet: the last one stays, dimmed, under a spinner.
   const loading = !!draft && !isPageCardDraft(draft) && preview?.key !== want;
 
-  // Every change of choice redraws the preview, a moment after the last one,
-  // and only the last answer is shown (Corwin: changing the selects made
-  // the dialog grow, vanish and come back).
   useEffect(() => {
     const id = order.begin();
     if (!open || !draft || !want) return setPreview(null);
-    // A page card is drawn by the page itself, from its own numbers.
     if (isPageCardDraft(draft)) return setPreview({ key: want, body: <p className="text-sm text-muted-foreground">This card is drawn on the page with its own numbers once it is added.</p> });
     const known = drawn.current.get(want);
     if (known) return setPreview({ key: want, ...known });
     const timer = setTimeout(() => {
-      // Neither the request nor its answer is a transition: after a
-      // quick second change the newest answer, set as a transition, was never
-      // drawn, the preview stuck on "Counting…" though the server had answered;
-      // a transition started as a server action settles can wait on the
-      // router's own for that action. Set plainly, a body still loading its code
-      // waits in the preview's own Suspense boundary below, never above the
-      // dialog. A request that fails says so instead of waiting for ever, and is
-      // not kept, so the same choice asks again.
+      // Neither the request nor its answer is a transition: one started as a server action settles can wait on
+      // the router's own for that action, and the preview was never drawn. A request that fails is not kept, so
+      // the same choice asks again.
       previewWidgetAction(dashboardId, { id: "wdg_0", ...draft }, filters)
         .then(
           (result) => {
@@ -159,8 +132,7 @@ export function WidgetBuilder({
               setOpen(false);
             }}
           >
-            {/* One size side by side whatever is chosen (Corwin): fields that appear, a Sales
-                cycle number's options or a taller preview scroll inside, so the dialog never jumps. */}
+            {/* One size whatever is chosen: the extra fields scroll inside, so the dialog never jumps. */}
             <div className="grid grid-cols-1 gap-6 lg:h-[36rem] lg:grid-cols-2">
               <div className="min-w-0 space-y-4 lg:-ml-1 lg:overflow-y-auto lg:pr-2 lg:pb-1 lg:pl-1">
                 <div role="group" aria-label={t("addWidget")} className="inline-flex gap-1 rounded-xl bg-secondary p-1">
@@ -183,8 +155,7 @@ export function WidgetBuilder({
                 )}
               </div>
               <FormSection title={t("preview")} className="min-w-0">
-                {/* Drawn by the server exactly as the grid will draw it, the hover included.
-                    One height whatever it holds, so the dialog keeps its size and the form never moves. */}
+                {/* One height whatever it holds, so the form never moves. */}
                 <ChartTips>
                   <div
                     data-builder-preview=""
@@ -226,7 +197,6 @@ export function WidgetBuilder({
   );
 }
 
-/** A card's shape while its first preview is drawn: the card the grid's skeleton draws for its kind (Corwin). */
 function PreviewSkeleton({ label, draft }: { label: string; draft: Draft | null }) {
   return (
     <div role="status" aria-busy="true">
@@ -239,16 +209,9 @@ function PreviewSkeleton({ label, draft }: { label: string; draft: Draft | null 
 import type { PageCard } from "./gallery-options";
 export type { PageCard };
 
-/** What a picked page card hands back: no widget, the page draws it itself. */
 export const isPageCardDraft = (draft: Record<string, unknown> | null): draft is Draft & { kind: "card"; config: { card: string } } => draft?.kind === "card";
 
 
-/**
- * The ready-made cards, by category with a search (Corwin: Add a card
- * opens "a gallery with search and categories"): the page's own cards when it
- * has some, the Sales cycle numbers, today's panels, then the templates'
- * reports by the shape they draw.
- */
 function Gallery({ catalog, cards = [], picked, onPick }: { catalog: BuilderCatalog; cards?: PageCard[]; picked: Draft | null; onPick: (d: Draft) => void }) {
   const t = useTranslations("dashboards");
   const [query, setQuery] = useState("");
@@ -315,10 +278,8 @@ function Gallery({ catalog, cards = [], picked, onPick }: { catalog: BuilderCata
 }
 
 /**
- * A Sales cycle number's choices: how it is drawn, which number a single
- * number or a line shows (the widget is named after it), the period, the
- * dashboard's unless it keeps one of its own, and for a Funnel number the step
- * its group starts at. A Now number has no period.
+ * The widget is named after its number. The period is the dashboard's unless it keeps its own, and a Now
+ * number has none.
  */
 export function SalesOptions({
   entry,
@@ -404,11 +365,6 @@ export function SalesOptions({
   );
 }
 
-/**
- * Which charts a query of this shape can be drawn as: a single number (or the
- * records themselves), groups, or a series over time. A pie shares out a
- * count or a sum; a second grouping is stacked columns or a table.
- */
 function vizFor(shape: "metric" | "groups" | "series", fn: string, split: boolean): Viz[] {
   // A rate is a share of each group: no list of records, no pie, no funnel.
   if (fn === "rate") return shape === "metric" ? ["number", "table"] : shape === "series" ? ["line", "column", "table"] : ["bar", "column", "table"];
@@ -420,9 +376,8 @@ function vizFor(shape: "metric" | "groups" | "series", fn: string, split: boolea
 
 type Filter = { field: string; op: string; value?: unknown };
 /**
- * A report widget read back into the builder's choices, for a card's
- * Configure panel (Corwin): what the choices cannot show (a filter of
- * another kind, an owner, a pipeline, an order) is kept as it was.
+ * A report widget read back into the builder's choices. What the choices cannot show (a filter of another
+ * kind, an owner, a pipeline, an order) is kept as it was.
  */
 function seedFrom(initial: Draft | undefined, catalog: BuilderCatalog) {
   const config = initial?.kind === "report" ? (initial.config as { query: Record<string, any>; viz: Viz; ownPeriod?: boolean; orderBy?: string }) : undefined;
@@ -474,12 +429,10 @@ export function Build({ catalog, onChange, initial }: { catalog: BuilderCatalog;
   const [viz, setViz] = useState<Viz>(seed?.viz ?? "number");
   const [title, setTitle] = useState(seed?.title ?? "");
   const [size, setSize] = useState<Size>(seed?.size ?? "medium");
-  // A rate: one the builder names, or a custom one matching a field's value.
   const rates = catalog.rates ?? [];
   const [rateKey, setRateKey] = useState(seed?.rateKey ?? rates[0]?.key ?? "custom");
   const [matchField, setMatchField] = useState(seed?.matchField ?? "");
   const [matchValue, setMatchValue] = useState(seed?.matchValue ?? "");
-  // Only the records whose field is a value (Corwin: build the standup's numbers on screen, as the presets do).
   const [filterRows, setFilterRows] = useState<Array<{ field: string; value: string }>>(seed?.filterRows ?? []);
   // What the choices cannot show, kept while the record type stays the same.
   const [kept, setKept] = useState<{ query: Record<string, unknown>; filters: Filter[] }>({ query: seed?.kept ?? {}, filters: seed?.keptFilters ?? [] });
@@ -491,7 +444,7 @@ export function Build({ catalog, onChange, initial }: { catalog: BuilderCatalog;
   const groupable = fields.filter((f) => f.group || f.date);
   const isDate = fields.find((f) => f.key === groupField)?.date ?? false;
   const shape = !groupField ? "metric" : isDate ? "series" : "groups";
-  // A second grouping adds up to its group, so it splits a count or a sum of groups by a field.
+  // A second grouping adds up to its group, so it splits a count or a sum by a field.
   const canSplit = shape === "groups" && (fn === "count" || fn === "sum");
   const split = canSplit && splitField && splitField !== groupField ? splitField : "";
   const allowed = vizFor(shape, fn, Boolean(split));
@@ -513,7 +466,6 @@ export function Build({ catalog, onChange, initial }: { catalog: BuilderCatalog;
     const query = {
       ...kept.query,
       object,
-      // A list shows records, so it counts them.
       measure:
         fn === "rate"
           ? { fn: "rate", match: named ? named.match : [custom] }
@@ -541,7 +493,6 @@ export function Build({ catalog, onChange, initial }: { catalog: BuilderCatalog;
     });
   }, [object, fn, measureField, groupField, split, list, rows, orderBy, bucket, dateField, period, shownViz, title, size, isDate, catalog, onChange, named, matchField, matchValue, filterRows, kept]);
 
-  /** A named rate counts its own records, dated its own way; the reader still groups and charts it. */
   const pickRate = (key: string) => {
     setRateKey(key);
     const rate = rates.find((r) => r.key === key);
@@ -559,7 +510,6 @@ export function Build({ catalog, onChange, initial }: { catalog: BuilderCatalog;
           value={object}
           onChange={(event) => {
             setObject(event.target.value);
-            // A named rate is of its own record type: another type makes it a custom one.
             if (named) setRateKey("custom");
             setMatchField("");
             setMeasureField("");
@@ -583,7 +533,6 @@ export function Build({ catalog, onChange, initial }: { catalog: BuilderCatalog;
           value={fn}
           onChange={(event) => {
             setFn(event.target.value);
-            // Distinct counts other fields than a sum does.
             setMeasureField("");
             if (event.target.value === "rate") pickRate(rateKey);
           }}

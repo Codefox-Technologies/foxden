@@ -5,10 +5,8 @@ import { useTranslations } from "next-intl";
 import { buttonClass } from "@brand/react/controls";
 
 /**
- * Silent web-push wiring: registers the service worker and, if the
- * user has already granted notification permission, keeps the push
- * subscription fresh. Permission is requested from Settings (never as
- * an unprompted popup). Degrades silently when push is unconfigured.
+ * Registers the service worker and, if permission was already granted, keeps the push subscription fresh.
+ * Permission is requested from Settings, never as an unprompted popup.
  */
 export function PushSetup() {
   useEffect(() => {
@@ -36,11 +34,8 @@ export function PushSetup() {
           headers: { "content-type": "application/json" },
           body: JSON.stringify(subscription.toJSON()),
         });
-        // `fetch` resolves on 401 and 500 alike, so an unchecked POST made a
-        // subscription the server never stored look exactly like a working one:
-        // the browser holds a live subscription, `push_subscriptions` has no
-        // row, and every reminder for this person is silently dropped. Most
-        // often after a session expiry, which is when nobody is watching.
+        // `fetch` resolves on 401 and 500 alike: an unchecked POST makes a subscription the server never stored
+        // look like a working one, and every reminder is silently dropped.
         if (!saved.ok) {
           console.warn(`[push] the server refused the subscription (${saved.status})`);
         }
@@ -55,17 +50,8 @@ export function PushSetup() {
 }
 
 /**
- * Button used in Settings to request permission explicitly.
- *
- * It used to act only on `granted`. Dismissing the browser's bubble left the
- * page unchanged, and — because Chrome then resolves `requestPermission()` to
- * `denied` instantly and without a prompt — every later click was inert with no
- * feedback at all. A rep could press it daily, believe notifications were on,
- * and receive none of the morning digest or the 1h/15m/due-now reminders.
- *
- * So it reports the outcome. `denied` is the one that needs words rather than a
- * state change: the page cannot re-ask, only the browser's own site settings
- * can undo it.
+ * Reports the outcome. `denied` needs words: Chrome then answers `requestPermission()` at once without a
+ * prompt, and only the browser's own site settings can undo it.
  */
 export function EnablePushButton() {
   const t = useTranslations("settings.workspace");

@@ -1,0 +1,105 @@
+/* A page's shape while it is read (PageLoading): the library's skeletons laid out as the page will be, on the page's
+   ground (sections, not cards), with the page's own widths, so nothing jumps when the page lands. */
+.growth-loading-inline { display: inline-block; max-inline-size: 100%; vertical-align: middle; }
+.growth-loading-inline .fx-skel { max-inline-size: 100%; }
+.growth-loading-inline[data-phone] { display: none; }
+@media (max-width: 600px) { .growth-loading-inline[data-phone] { display: block; margin-block-start: var(--fx-space-2); } }
+.growth-loading-actions { display: inline-flex; gap: var(--fx-space-2); }
+.growth-loading-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--fx-space-4); min-inline-size: 0; }
+/* The body's one column never grows past the page column for a skeleton's own width. */
+.growth-body:has(> .fx-skel, > [class^="growth-loading"]) { grid-template-columns: minmax(0, 1fr); }
+.growth-loading-name { display: grid; gap: var(--fx-space-2); }
+/* A list's first cell: its pick box where it has one, the record's face, then its name over its detail. */
+.growth-loading-picked { display: flex; align-items: center; gap: var(--fx-space-3); }
+.growth-loading-waiting { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--fx-space-4); }
+/* An overview's figures: the lead figure wider than the three beside it, as Results draws them. */
+.growth-loading-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: var(--fx-space-4); }
+.growth-loading-tiles[data-count="4"] { grid-template-columns: 2fr repeat(3, minmax(0, 1fr)); }
+/* A page of headed sections: 40px between them, the quotes' grid as Reviews lays its testimonials out. */
+.growth-loading-sections { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--fx-space-10); min-inline-size: 0; }
+.growth-loading-quotes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--fx-space-4); align-items: start; }
+.growth-loading-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--fx-space-4); }
+.growth-loading-form { display: grid; gap: var(--fx-space-5); max-inline-size: var(--growth-field-max, 720px); }
+.growth-loading-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: var(--fx-space-10); }
+.growth-loading-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 372px); gap: var(--fx-space-8); align-items: start; }
+.growth-loading-editor { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--fx-space-6); padding: var(--fx-space-4); }
+
+/* Settings: the menu's 220px and the column's 760px, as SettingsFrame lays them out. */
+.growth-loading-settings { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: var(--fx-space-8); align-items: start; }
+.growth-loading-menu { display: grid; gap: var(--fx-space-4); padding-block-start: var(--fx-space-2); }
+.growth-loading-picker { display: none; }
+@container settings (max-width: 960px) {
+  .growth-loading-settings { grid-template-columns: minmax(0, 760px); gap: var(--fx-space-6); }
+  .growth-loading-menu { display: none; }
+  .growth-loading-picker { display: block; }
+}
+.growth-loading-column { display: grid; gap: var(--fx-space-10); min-inline-size: 0; }
+
+/* A month: the weekdays' row, then six weeks of days, one grid of hairlines. */
+.growth-loading-month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; overflow: hidden; border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); background: var(--fx-line); }
+.growth-loading-month > span { display: grid; align-content: start; gap: var(--fx-space-2); min-block-size: 112px; padding: var(--fx-space-2); background: var(--fx-surface); }
+.growth-loading-month > .growth-loading-weekday { min-block-size: 0; background: var(--fx-surface-2); }
+
+/* A timeline page: the facts in four columns, then each thing a dot beside its title, detail and pictures. */
+.growth-loading-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--fx-space-8); padding-block-start: var(--fx-space-3); border-block-start: 1px solid var(--fx-line-soft); }
+.growth-loading-timeline { display: grid; gap: var(--fx-space-6); }
+.growth-loading-event { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--fx-space-3); }
+@media (max-width: 640px) { .growth-loading-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Home: three blocks in a row, standing as rows on a phone. */
+.growth-loading-next { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--fx-space-5); }
+.growth-loading-next[data-three] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+@media (max-width: 760px) {
+  .growth-loading-next, .growth-loading-next[data-three] { grid-template-columns: minmax(0, 1fr); row-gap: var(--fx-space-8); }
+}
+@media (max-width: 899px) {
+  .growth-loading-split, .growth-loading-editor { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+  /* Three buttons or more fold behind More on a phone (headActions): More and the primary. */
+  .growth-loading-actions > :not(:nth-last-child(-n + 2)) { display: none; }
+}
+@media (max-width: 640px) {
+  .growth-loading-waiting { grid-template-columns: minmax(0, 1fr); }
+  .growth-loading-waiting > :nth-child(n + 2) { display: none; }
+  /* A labelled record a row, as the lists stack: no pick box, the name and the first few values. */
+  .growth-loading-table .growth-loading-picked > .fx-skel:first-child:has(+ .fx-skel) { display: none; }
+  .growth-loading-table tbody tr > :nth-child(n + 6) { display: none; }
+  .growth-loading-tiles[data-count] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .growth-loading-month { grid-template-columns: minmax(0, 1fr); }
+  .growth-loading-month > span { min-block-size: 64px; }
+  .growth-loading-month > span:is(.growth-loading-weekday, :nth-child(n + 15)) { display: none; }
+}
+/* The head rises with the shape; the page's own head, landing in its place just after (`landedHead`), does not rise
+   a second time. A page opened without a shape (the first load) rises as the library has it. */
+.growth-main .growth-band.growth-band-landed > * { animation: none; }
+
+/* A description that runs to two lines: each bar centred in its own line of the description's text. */
+.growth-loading-desc { display: grid; row-gap: calc(1lh - 14px); padding-block: calc((1lh - 14px) / 2); }
+/* What a head draws under its description: a goal meter (plans.css), or a line of words with its chip. */
+.growth-loading-meter { display: block; max-inline-size: 100%; }
+.growth-loading-meter > .fx-skel { max-inline-size: 100%; }
+.growth-loading-extra { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); min-block-size: 1lh; font-size: var(--fx-text-sm); }
+.growth-loading-extra > .fx-skel { max-inline-size: 100%; }
+/* The words beside the chip give way in its line, and run on to a second on a phone. */
+.growth-loading-extra > .fx-skel + .fx-skel { flex: 1 1 0; min-inline-size: 0; max-inline-size: 300px; }
+.growth-loading-extra > [data-phone] { flex-basis: 100%; margin-block-start: 0; }
+/* A section's head: its title, and a view switch at its end where it has one. */
+.growth-loading-section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--fx-space-3); min-block-size: 1lh; }
+/* A framed table sits further under its head, and a sentence before a section is the body's own gap from it. */
+.growth-loading-section[data-framed] { gap: var(--fx-space-6); }
+.growth-loading-line + .growth-loading-section { margin-block-start: calc(var(--fx-space-6) - var(--fx-space-10)); }
+/* A sentence on the ground under no heading, at the size of the page's own line (emails.css's feed line). */
+.growth-loading-line { margin: 0; max-inline-size: 90ch; }
+/* Ruled rows (audience.css draws them): each bar in its own line of the row's text. */
+.growth-loading-rows .growth-row-title { min-block-size: 1lh; }
+.growth-loading-rows .growth-row-line { display: block; }
+.growth-loading-rows .growth-topic-share .fx-skel { max-inline-size: 100%; }
+/* New journey's choices: one column of the library's radio cards, each its mark and name over its line. */
+.growth-loading-choices { display: grid; gap: 12px; }
+.growth-loading-choice { display: grid; gap: var(--fx-space-3); }
+.growth-loading-choice > .fx-skel { max-inline-size: 100%; }
+.growth-loading-choice > .growth-loading-picked > :last-child { margin-inline-start: auto; }
+/* The Studio's desk (studio.css): its parts' bars never wider than the card. */
+.growth-desk .fx-skel { max-inline-size: 100%; }
+.growth-desk .growth-loading-picked > .growth-loading-name { flex: 1; min-inline-size: 0; }

@@ -28,7 +28,7 @@ const HELP = [
   "",
   "  The local file is always cleared, even with no network; the revocation is",
   "  attempted so a token that has left this machine is dead, not merely deleted.",
-  "  To point foxden at a different box instead, see `foxden connect forget`.",
+  "  To point foxden at a different server instead, see `foxden server forget`.",
 ].join("\n");
 
 export interface LogoutDeps {
@@ -53,7 +53,7 @@ export async function run(args: string[], deps: LogoutDeps = {}): Promise<number
   if (splitTarget(args).host !== undefined) {
     return failJson(
       json,
-      "foxden logout: --host operates a remote box, and the token being revoked lives on this machine.\n" +
+      "foxden logout: --host operates a remote server, and the token being revoked lives on this machine.\n" +
         "  → foxden logout   the same, without --host", { caps },
     );
   }

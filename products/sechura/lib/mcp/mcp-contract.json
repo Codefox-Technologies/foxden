@@ -1,0 +1,351 @@
+{
+  "apply_proposal": {
+    "params": [
+      "proposalId",
+      "version"
+    ],
+    "required": [
+      "proposalId",
+      "version"
+    ]
+  },
+  "archive_record": {
+    "params": [
+      "record"
+    ],
+    "required": [
+      "record"
+    ]
+  },
+  "cancel_reminder": {
+    "params": [
+      "id"
+    ],
+    "required": [
+      "id"
+    ]
+  },
+  "comment_on_record": {
+    "params": [
+      "body",
+      "record",
+      "visibility"
+    ],
+    "required": [
+      "body",
+      "record"
+    ]
+  },
+  "create_record": {
+    "params": [
+      "board",
+      "parent",
+      "title",
+      "values"
+    ],
+    "required": [
+      "board",
+      "title"
+    ]
+  },
+  "decide_approval": {
+    "params": [
+      "approval",
+      "comment",
+      "decision",
+      "generation"
+    ],
+    "required": [
+      "approval",
+      "decision",
+      "generation"
+    ]
+  },
+  "describe_workspace": {
+    "params": [],
+    "required": []
+  },
+  "find_records": {
+    "params": [
+      "board",
+      "cursor",
+      "include_archived",
+      "limit",
+      "object_type",
+      "search",
+      "sort",
+      "where"
+    ],
+    "required": []
+  },
+  "get_ai_status": {
+    "params": [],
+    "required": []
+  },
+  "get_automation_run": {
+    "params": [
+      "run"
+    ],
+    "required": [
+      "run"
+    ]
+  },
+  "get_preferences": {
+    "params": [],
+    "required": []
+  },
+  "get_proposal": {
+    "params": [
+      "proposalId"
+    ],
+    "required": [
+      "proposalId"
+    ]
+  },
+  "get_record": {
+    "params": [
+      "record"
+    ],
+    "required": [
+      "record"
+    ]
+  },
+  "link_records": {
+    "params": [
+      "field",
+      "record",
+      "target"
+    ],
+    "required": [
+      "field",
+      "record",
+      "target"
+    ]
+  },
+  "list_access_rules": {
+    "params": [],
+    "required": []
+  },
+  "list_approvals": {
+    "params": [
+      "approval",
+      "limit"
+    ],
+    "required": []
+  },
+  "list_audit_events": {
+    "params": [
+      "actor",
+      "channel",
+      "cursor",
+      "limit",
+      "since",
+      "source",
+      "until"
+    ],
+    "required": []
+  },
+  "list_automation_runs": {
+    "params": [
+      "automation",
+      "limit",
+      "record"
+    ],
+    "required": []
+  },
+  "list_client_accounts": {
+    "params": [
+      "include_archived"
+    ],
+    "required": []
+  },
+  "list_dashboards": {
+    "params": [],
+    "required": []
+  },
+  "list_held_emails": {
+    "params": [
+      "record"
+    ],
+    "required": [
+      "record"
+    ]
+  },
+  "list_my_security_events": {
+    "params": [
+      "cursor",
+      "limit"
+    ],
+    "required": []
+  },
+  "list_proposals": {
+    "params": [
+      "limit",
+      "status"
+    ],
+    "required": []
+  },
+  "list_reminders": {
+    "params": [
+      "recordId"
+    ],
+    "required": []
+  },
+  "list_revisions": {
+    "params": [
+      "limit"
+    ],
+    "required": []
+  },
+  "list_teams": {
+    "params": [
+      "cursor",
+      "limit",
+      "search",
+      "status"
+    ],
+    "required": []
+  },
+  "list_templates": {
+    "params": [
+      "category"
+    ],
+    "required": []
+  },
+  "list_views": {
+    "params": [
+      "board"
+    ],
+    "required": [
+      "board"
+    ]
+  },
+  "move_record_board": {
+    "params": [
+      "board",
+      "expected_version",
+      "record"
+    ],
+    "required": [
+      "board",
+      "record"
+    ]
+  },
+  "move_record_stage": {
+    "params": [
+      "expected_version",
+      "record",
+      "stage",
+      "status_field"
+    ],
+    "required": [
+      "record",
+      "stage"
+    ]
+  },
+  "my_assignments": {
+    "params": [
+      "due_by",
+      "include_done",
+      "limit"
+    ],
+    "required": []
+  },
+  "place_record": {
+    "params": [
+      "after",
+      "before",
+      "position",
+      "record"
+    ],
+    "required": [
+      "record"
+    ]
+  },
+  "propose_changes": {
+    "params": [
+      "changeSet"
+    ],
+    "required": [
+      "changeSet"
+    ]
+  },
+  "propose_rollback": {
+    "params": [
+      "toRevision"
+    ],
+    "required": [
+      "toRevision"
+    ]
+  },
+  "query_records": {
+    "params": [
+      "board",
+      "cursor",
+      "group_by",
+      "include_archived",
+      "limit",
+      "object_type",
+      "search",
+      "sort",
+      "where"
+    ],
+    "required": []
+  },
+  "search": {
+    "params": [
+      "board",
+      "limit",
+      "q"
+    ],
+    "required": [
+      "q"
+    ]
+  },
+  "set_preference": {
+    "params": [
+      "key",
+      "value"
+    ],
+    "required": [
+      "key",
+      "value"
+    ]
+  },
+  "set_reminder": {
+    "params": [
+      "at",
+      "id",
+      "note",
+      "recordId"
+    ],
+    "required": [
+      "at",
+      "recordId"
+    ]
+  },
+  "unlink_records": {
+    "params": [
+      "field",
+      "record",
+      "target"
+    ],
+    "required": [
+      "field",
+      "record",
+      "target"
+    ]
+  },
+  "update_record": {
+    "params": [
+      "clear",
+      "expected_version",
+      "record",
+      "title",
+      "values"
+    ],
+    "required": [
+      "record"
+    ]
+  }
+}

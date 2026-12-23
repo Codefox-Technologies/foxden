@@ -1,9 +1,6 @@
 /**
- * What a server action hands back to its form, suite-wide. `error` is the
- * refusal (announced assertively and focused by `ActionForm`); `notice` speaks
- * about a write that DID land, politely, so nobody clicks again and duplicates
- * it; `ok` is success with nothing to say. Extras ride in `Extra`, a closed set
- * of error codes in `Code`.
+ * What a server action hands back to its form. `error` is the refusal; `notice` speaks about a write that DID
+ * land, so nobody repeats it; `ok` is success with nothing to say. Extras ride in `Extra`, error codes in `Code`.
  */
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type -- `{}` is the identity for `&`
 export type ActionState<Extra extends object = {}, Code extends string = string> = {
@@ -13,14 +10,12 @@ export type ActionState<Extra extends object = {}, Code extends string = string>
 } & Extra;
 
 /**
- * **actionError.** Services throw deliberate, written-for-a-person refusals and
- * those should reach the form; a postgres.js driver error (constraint, SQL,
- * host) must not. So it discriminates by the driver's shape, not an allow-list
- * of strings. drizzle wraps driver errors in a plain `Error` with the shape on
- * `.cause` (and the SQL plus bound params in its message), so the chain is walked.
+ * A service's own refusal should reach the form; a driver error (constraint, SQL, host) must not. It is told apart
+ * by the driver's shape. drizzle puts it on `.cause`, with the SQL and bound params in its own message, so the
+ * chain is walked.
  */
 
-/** How far down `.cause` to look. Deep enough for a wrapper of a wrapper, shallow enough that a cyclic chain cannot spin. */
+/** Shallow enough that a cyclic chain cannot spin. */
 const MAX_CAUSE_DEPTH = 4;
 
 interface DriverErrorShape {
@@ -42,9 +37,8 @@ function looksLikeDriverError(err: unknown): boolean {
 }
 
 /**
- * The driver error inside whatever was thrown, unwrapping drizzle's wrapper.
- * `null` when there is no driver error in the chain — i.e. a service's own
- * deliberate refusal, which callers are meant to show.
+ * Unwraps drizzle's wrapper. `null` when there is no driver error in the chain: a service's own refusal, which
+ * callers are meant to show.
  */
 export function driverErrorOf(err: unknown): DriverErrorShape | null {
   let cur = err;
@@ -61,29 +55,23 @@ export function isDriverError(err: unknown): boolean {
   return driverErrorOf(err) !== null;
 }
 
-/**
- * A unique-index violation (SQLSTATE 23505) — the one driver error a caller
- * routinely wants to HANDLE rather than hide, because it means "somebody else
- * already has that value" and only the caller knows how to say so.
- */
+/** SQLSTATE 23505. For the caller to HANDLE: only it knows how to say "somebody else already has that value". */
 export function isUniqueViolation(err: unknown): boolean {
   return driverErrorOf(err)?.code === "23505";
 }
 
 /**
- * A foreign-key violation (SQLSTATE 23503): the row a write points at is not
- * there (deleted, or never was) or is still pointed at. Like a unique
- * violation, it is the caller's to answer ("that file is gone"), and it walks
- * drizzle's `.cause` the same way, so a wrapped one is never missed.
+ * The row a write points at is gone, or is still pointed at. Postgres 18 and newer give an ON DELETE RESTRICT
+ * refusal its own code, 23001, where 17 said 23503, so both are one.
  */
 export function isForeignKeyViolation(err: unknown): boolean {
-  return driverErrorOf(err)?.code === "23503";
+  const code = driverErrorOf(err)?.code;
+  return code === "23503" || code === "23001";
 }
 
 /**
- * The index a 23505 names, or null. Postgres fills `constraint_name` in even
- * for a bare unique index, so this is how a caller tells WHICH identifier
- * clashed instead of guessing at an order.
+ * The index a 23505 names, or null. Postgres fills it in even for a bare unique index, so it tells WHICH
+ * identifier clashed.
  */
 export function violatedConstraint(err: unknown): string | null {
   const d = driverErrorOf(err);

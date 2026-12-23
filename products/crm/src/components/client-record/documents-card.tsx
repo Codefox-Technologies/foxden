@@ -16,6 +16,7 @@ import { toast, toastError } from "@brand/react/toast-store";
 import { ModalContent, ModalFooter } from "@/components/modal";
 import { Popup } from "@/components/popup";
 import { RecordCard } from "@/components/record/parts";
+import { ReaderTimeline } from "@brand/react/ReaderTimeline";
 import { Badge, cx, formatDate, type BadgeTone } from "@/components/ui";
 import {
   markDocumentSentAction,
@@ -25,18 +26,6 @@ import {
 } from "@/app/(crm)/client-record-actions";
 import { findingsLine, type DocumentItem, type Option } from "./data";
 import { DropZone, PasteText, useRecordUpload } from "./upload";
-
-/**
- * The Documents card on a company or an opportunity: what was made for the
- * client, what they gave us and what was sent, each with its kind, audience,
- * status, versions and sends.
- *
- * Saving one is one gesture (founder): drop a file anywhere on
- * the card, paste one while it has focus, or pick one; it is saved at once,
- * its kind guessed, and the guess is a chip that changes with one click. A
- * version holding credential-shaped text says so where the confidential mark
- * is. Every rule is the service's; the card only asks.
- */
 
 const STATUS: Record<DocumentItem["status"], { label: string; tone: BadgeTone }> = {
   draft: { label: "Draft", tone: "neutral" },
@@ -64,7 +53,6 @@ interface RecordPerson {
   email: string | null;
 }
 
-/** What the arrival read found in a version, in a few words. */
 function readWords(version: DocumentItem["versions"][number]): string {
   if (version.extraction === "none") return "no text read";
   return `${version.textChars.toLocaleString("en-GB")} characters of text`;
@@ -84,13 +72,10 @@ export function DocumentsCard({
   dealId?: string;
   items: DocumentItem[];
   kinds: Option[];
-  /** An admin's "Edit list…" for the kinds, beside the line that says how a kind changes. */
   editKinds?: ReactNode;
   people: RecordPerson[];
-  /** On a company: which of its opportunities a document is about, by id. */
   dealTitles?: Record<string, string>;
 }) {
-  // The record words are the workspace's (the catalogue is renamed per request).
   const tr = useTranslations("clientRecord");
   const labelOf = (kind: string) => kinds.find((k) => k.value === kind)?.label ?? kind;
   const { busy, save } = useRecordUpload({ companyId: companyId ?? "", dealId }, labelOf);
@@ -172,7 +157,6 @@ export function DocumentsCard({
   );
 }
 
-/** The kind as a chip that is its own menu: one click on another kind changes it. */
 function KindPicker({ doc, kinds }: { doc: DocumentItem; kinds: Option[] }) {
   const [pending, start] = useTransition();
   const choose = (kind: string) =>
@@ -288,30 +272,39 @@ function DocumentRow({
                 History: {doc.versions.length} {doc.versions.length === 1 ? "version" : "versions"}
                 {doc.sends.length ? `, ${doc.sends.length} ${doc.sends.length === 1 ? "send" : "sends"}` : ""}
               </summary>
-              <ul className="mt-2 space-y-1.5 text-xs">
-                {doc.versions.map((v) => (
-                  <li key={v.id} className="flex flex-wrap items-baseline gap-x-2">
-                    <a href={fileHref(v.id)} className="inline-flex items-center gap-1 font-medium hover:text-accent-700">
-                      <Download size={11} aria-hidden />
-                      Version {v.version}
-                    </a>
-                    <span className="text-muted-foreground">
-                      {formatDate(v.createdAt)}
-                      {v.createdByName ? `, ${v.createdByName}${v.createdByAgent ? " (agent)" : ""}` : ""} · {formatBytes(v.sizeBytes)} · {readWords(v)}
-                      {doc.approvedVersionId === v.id ? " · approved" : ""}
-                    </span>
-                    {v.note ? <span className="basis-full text-muted-foreground">{v.note}</span> : null}
-                    {findingsLine(v.findings) ? <span className="basis-full text-danger-700">{findingsLine(v.findings)}</span> : null}
-                  </li>
-                ))}
-                {doc.sends.map((s) => (
-                  <li key={s.id} className="text-muted-foreground">
-                    Version {s.version} sent to {s.recipient}
-                    {CHANNEL_WORDS[s.channel] ? ` ${CHANNEL_WORDS[s.channel]}` : ""}, {formatDate(s.sentAt)}
-                    {s.sentByName ? `, by ${s.sentByName}` : ""}
-                  </li>
-                ))}
-              </ul>
+              <ReaderTimeline
+                className="mt-2"
+                order="descending"
+                groupBy="day"
+                events={[
+                  ...doc.versions.map((v) => ({
+                    key: `v${v.id}`,
+                    at: v.createdAt,
+                    title: (
+                      <a href={fileHref(v.id)} className="inline-flex items-center gap-1 font-medium hover:text-accent-700">
+                        <Download size={11} aria-hidden />
+                        Version {v.version}
+                      </a>
+                    ),
+                    by: v.createdByName ?? undefined,
+                    machine: v.createdByName ? v.createdByAgent : undefined,
+                    children: (
+                      <span className="text-xs text-muted-foreground">
+                        {formatBytes(v.sizeBytes)} · {readWords(v)}
+                        {doc.approvedVersionId === v.id ? " · approved" : ""}
+                        {v.note ? <span className="block">{v.note}</span> : null}
+                        {findingsLine(v.findings) ? <span className="block text-danger-700">{findingsLine(v.findings)}</span> : null}
+                      </span>
+                    ),
+                  })),
+                  ...doc.sends.map((s) => ({
+                    key: `s${s.id}`,
+                    at: s.sentAt,
+                    title: `Version ${s.version} sent to ${s.recipient}${CHANNEL_WORDS[s.channel] ? ` ${CHANNEL_WORDS[s.channel]}` : ""}`,
+                    by: s.sentByName ?? undefined,
+                  })),
+                ].sort((x, y) => Date.parse(y.at) - Date.parse(x.at))}
+              />
             </details>
           ) : null}
         </div>
@@ -417,9 +410,8 @@ function RenameForm({ doc }: { doc: DocumentItem }) {
 }
 
 /**
- * Who a version went to, how and when. A person on the record or an address
- * (an address one contact has names them); blank time is now. The browser's
- * offset rides along so the time typed is the one meant.
+ * A person on the record or an address (an address one contact has names them); blank time is now. The
+ * browser's offset rides along so the time typed is the one meant.
  */
 function MarkSentForm({ doc, people }: { doc: DocumentItem; people: RecordPerson[] }) {
   const [state, action, pending] = useActionState(markDocumentSentAction, {});

@@ -179,13 +179,6 @@
   margin: 0;
 }
 
-.suggested {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
 .sendFoot {
   display: flex;
   justify-content: flex-end;

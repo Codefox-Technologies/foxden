@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Timeline, TimelineEvent } from '@brand/react/Timeline';
+import { ReaderTimeline } from '@brand/react/ReaderTimeline';
 import { Transcript, Utterance, type Speaker } from '@brand/react/Transcript';
 import { SpanLanes, type SpanLane } from '@brand/react/SpanLanes';
 import { Waveform } from '@brand/react/AudioPlayer';
@@ -11,6 +12,7 @@ import { SearchInput } from '@brand/react/inputs';
 import { Button, Card, CardHeader, CardBody, Chip, IconButton } from '@brand/react/controls';
 import { Icon } from '@brand/react/icons';
 import { Force, InUse, Page, Section, Specimen } from '../kit';
+import { JobStates } from './home-demos';
 
 const now = Date.parse('2026-11-02T11:43:00Z');
 const priya: Speaker = { name: 'Priya Shah', hue: 'bronze', role: 'Agent' };
@@ -77,7 +79,7 @@ export function TimeKitPage() {
     <InUse>
       <Section title="A support call" lede="Seek from a transcript timecode. The current utterance, recording lanes and event timeline follow the same playhead."><Specimen caption="Cape call, composed from library parts" wide><CallRecord /></Specimen></Section>
     </InUse>
-    <Section title="Timeline" lede="What happened to a record, newest or oldest first, grouped by day. The audit version adds who did it, the exact time and a short hash.">
+    <Section title="Timeline" lede="What happened to a record, newest or oldest first, grouped by day; a plan runs oldest first with now marked, grouped by week or month. The audit version adds who did it, the exact time and a short hash.">
       <div className="sr-grid">
         <Specimen caption="Newest first, six-character hashes and outcome filters"><Audit /></Specimen>
         <Specimen caption="Compact audit with full times and short hashes"><Timeline variant="audit" order="descending" timeZone="Europe/London" aria-label="Signature events" now={{ at: now, label: 'now 11:43', detail: 'last event 11:42:56' }}>
@@ -92,6 +94,18 @@ export function TimeKitPage() {
           <TimelineEvent at="2026-11-02T11:00:00Z" title="Redline received">The supplier has returned the revised liability clause.</TimelineEvent>
           <TimelineEvent at="2026-11-02T14:00:00Z" title="Legal review" ahead>Tom will check the revised wording.</TimelineEvent>
         </Timeline></Specimen>
+        <Specimen caption="A plan: oldest first by month, spans, now, and a step with no date yet"><Timeline groupBy="month" timeFormat="date" now={{ at: '2026-12-15T12:00:00Z', label: 'Today' }} aria-label="Spring launch">
+          <TimelineEvent at="2026-11-02" until="2026-11-20" title="Brief agreed" tone="success" by={{ name: 'Dana Whitfield', hue: 'green' }}>Goal: 400 sign-ups.</TimelineEvent>
+          <TimelineEvent at="2026-12-01" title="Teaser email" tone="danger">Missed: still a draft.</TimelineEvent>
+          <TimelineEvent at="2026-12-14" until="2027-01-10" title="Landing page live">Running now.</TimelineEvent>
+          <TimelineEvent at="2027-01-12" title="Launch email" />
+          <TimelineEvent at={null} undated="Not yet" title="Webinar" />
+        </Timeline></Specimen>
+        <Specimen caption="A record's history in the reader's zone, events as data"><ReaderTimeline order="descending" groupBy="day" events={[
+          { key: 3, at: '2026-11-02T11:42:00Z', title: 'Published version 3', by: { name: 'Priya Raman', hue: 'bronze' }, fold: true, foldLabel: 'Details', children: 'Rewrote the refund section.' },
+          { key: 2, at: '2026-11-01T16:30:00Z', title: 'Saved a draft', machine: true, by: 'Autosave' },
+          { key: 1, at: '2026-10-30T10:00:00Z', title: 'Created the page', by: { name: 'Dana Whitfield', hue: 'green' } },
+        ]} /></Specimen>
         <Specimen caption="Relative time, exact on hover"><Timeline timeFormat="relative"><TimelineEvent at={now} title="Shared with the delivery team">The handover is ready for review.</TimelineEvent></Timeline></Specimen>
         <Specimen caption="Empty and loading"><Timeline /><Timeline aria-busy="true" empty="Loading the document history…" /></Specimen>
         <Specimen caption="Long text in a narrow feed"><div style={{ width: '100%', maxWidth: 260 }}><Timeline><TimelineEvent at={now} title="Master Services Agreement, Northwind Robotics and Halcyon Health" by={{ name: 'Alexandra Montgomery-Williams', hue: 'jade' }} code="abcdef123456" actions={[{ label: 'Download certificate', href: '#/time-kit' }]} actionsLabel="Actions for the agreement">All parties have received a copy of the signed agreement.</TimelineEvent></Timeline></div></Specimen>
@@ -109,6 +123,9 @@ export function TimeKitPage() {
         <Specimen caption="Narrow, long speaker name and long recording"><div style={{ width: '100%', maxWidth: 260 }}><Transcript defaultCurrent={3661}><Utterance at={3661} speaker={{ name: 'Alexandra Montgomery-Williams', hue: 'azure', role: 'External reviewer' }}>The schedule needs to cover each clinic, including the sites that join after the first review.</Utterance></Transcript></div></Specimen>
         <Specimen caption="Empty transcript"><Transcript /></Specimen>
       </div>
+    </Section>
+    <Section title="Jobs on one axis" lede="One row a job: the bar is its time, the fill the work done, one line marks today through every row, and a late job shows the gap with the word in it.">
+      <JobStates />
     </Section>
     <Section title="Span lanes" lede="Who was on a call and when, as bars along its length with a playhead. Time on hold has its own colour and label.">
       <Specimen caption="Caller, what they heard and who was on the line" wide><SpanLanes label="Call channels" duration={374} now={112} lanes={lanes} /></Specimen>

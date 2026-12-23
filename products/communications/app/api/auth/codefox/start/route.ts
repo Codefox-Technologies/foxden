@@ -6,12 +6,9 @@ import { codefoxAuthConfig } from "@/lib/config";
 import { secureCookies } from "@/lib/http/auth";
 
 /**
- * Start "Sign in with Codefox": send the browser to Codefox Admin's `/api/authorize` with a fresh PKCE challenge,
- * keeping the verifier in an httpOnly cookie this origin reads back at the callback. A GET because it is reached
- * from a link and changes nothing server-side; the CSRF protection is the `state` compared on return.
- *
- * `?next=` is where the person was headed. Only a same-origin relative path is kept, in its own cookie; any other
- * value — and none — clears it, so an abandoned attempt's destination cannot surface in a later sign-in.
+ * A GET because it is reached from a link; the CSRF protection is the `state` compared on return.
+ * Anything but a same-origin relative `?next=` clears the cookie, or an abandoned attempt's destination would surface
+ * in a later sign-in.
  */
 export const dynamic = "force-dynamic";
 

@@ -12,10 +12,8 @@ import { textareaCount } from './textarea-count';
 import type { ControlSize } from './vocabulary';
 
 /**
- * Opt-in form inputs over css/kit/forms.css. Field supplies the label, hint,
- * error and shared state. Values stay strings so numeric drafts remain editable.
- * Native nodes carry names and refs; their form owns uncontrolled resets.
- * className styles the outer frame, with a separate native control class prop.
+ * Field supplies the label, hint, error and shared state. Values stay strings so numeric drafts remain editable.
+ * `className` styles the outer frame; the native control has its own class prop.
  */
 type TextNode = HTMLInputElement | HTMLTextAreaElement;
 
@@ -51,8 +49,7 @@ function useTextValue<T extends TextNode>({ value, defaultValue = '', onValueCha
   const setValue = (next: string) => {
     const control = node.current;
     if (!control || control.value === next) return;
-    // The native setter bypasses React's value tracker so one input event runs
-    // the same change handler as typing, including the caller's native onChange.
+    // The native setter bypasses React's value tracker, so one input event runs the same change handler as typing.
     const prototype = control instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
     Object.getOwnPropertyDescriptor(prototype, 'value')?.set?.call(control, next);
     control.dispatchEvent(new Event('input', { bubbles: true }));
@@ -109,8 +106,8 @@ function InputCore({ kind = 'input', loading, numeric = {}, unit, size = 'defaul
   const currentNumber = number ? parseNumber(text) : null;
   const currentOptions = useRef(numeric);
   currentOptions.current = numeric;
-  // Run after every render, including a controlled parent declining a change.
-  // The input event below validates synchronously before an immediate submit.
+  // After every render, including a controlled parent declining a change. The input event below validates
+  // synchronously before an immediate submit.
   useEffect(() => {
     if (number) node.current?.setCustomValidity(numberValidity(text, numeric, m));
     else if (email) node.current?.setCustomValidity(emailValidity(node.current.value, m));
@@ -131,8 +128,8 @@ function InputCore({ kind = 'input', loading, numeric = {}, unit, size = 'defaul
         if (number) event.currentTarget.setCustomValidity(numberValidity(event.currentTarget.value, numeric, m));
         change(event);
         if (number) queueMicrotask(() => {
-          // A controlled parent can reject the same draft twice without another
-          // render. Validate the value React actually restored, after the event.
+          // A controlled parent can reject the same draft twice without another render, so validate the value React actually
+          // restored.
           const control = node.current;
           if (control) control.setCustomValidity(numberValidity(control.value, currentOptions.current, m));
         });
@@ -216,13 +213,17 @@ export interface TextareaProps extends Omit<ComponentProps<'textarea'>, 'value' 
   showCount?: boolean;
   /** Let typing pass maxLength, using it as a warning threshold instead. */
   softLimit?: boolean;
+  /** Counts the text the way its destination does (a social network's graphemes); defaults to UTF-16 length. With it, maxLength is a warning threshold, as softLimit makes it, since the native limit counts otherwise. */
+  measure?: (text: string) => number;
   /** Additional classes on the native textarea; className styles the wrapper. */
   textareaClassName?: string;
+  /** Sets the text in the suite's mono face, for source a person pastes or writes (HTML, Markdown); defaults to false. */
+  mono?: boolean;
 }
 
 /** A field-aware textarea with optional content growth, character count and a soft length limit. */
-export function Textarea({ value, defaultValue, onValueChange, onChange, ref, className, textareaClassName, size = 'default', autoGrow = false,
-  rows = 3, maxRows, showCount = false, softLimit, maxLength, disabled, required, readOnly, id,
+export function Textarea({ value, defaultValue, onValueChange, onChange, ref, className, textareaClassName, mono = false, size = 'default', autoGrow = false,
+  rows = 3, maxRows, showCount = false, softLimit, measure, maxLength, disabled, required, readOnly, id,
   'aria-describedby': describedBy, 'aria-invalid': invalid, style, ...props }: TextareaProps) {
   const field = useField();
   const m = useLocale().messages.forms;
@@ -230,7 +231,7 @@ export function Textarea({ value, defaultValue, onValueChange, onChange, ref, cl
   const { node, text, change } = useTextValue<HTMLTextAreaElement>({ value, defaultValue, onValueChange, onChange, ref });
   const isDisabled = disabled ?? field.disabled;
   const isInvalid = invalid ?? field.invalid;
-  const count = textareaCount(text, maxLength, softLimit, m);
+  const count = textareaCount(text, maxLength, softLimit || !!measure, m, measure);
   const minimumRows = Math.max(1, rows);
   const maximumRows = maxRows === undefined ? undefined : Math.max(minimumRows, maxRows);
 
@@ -260,8 +261,8 @@ export function Textarea({ value, defaultValue, onValueChange, onChange, ref, cl
   }, [autoGrow, text, minimumRows, maximumRows, node]);
 
   return <div className={cx('fx-textarea-wrap', className)} data-size={size} data-disabled={isDisabled || undefined} data-readonly={readOnly || undefined} data-invalid={isInvalid === true || isInvalid === 'true' || undefined}>
-    <textarea {...props} ref={node} id={id ?? field.id} className={cx('fx-textarea-control', textareaClassName)} data-autogrow={autoGrow || undefined}
-      value={value} defaultValue={defaultValue} onChange={change} rows={minimumRows} maxLength={softLimit ? undefined : maxLength}
+    <textarea {...props} ref={node} id={id ?? field.id} className={cx('fx-textarea-control', textareaClassName)} data-autogrow={autoGrow || undefined} data-mono={mono || undefined}
+      value={value} defaultValue={defaultValue} onChange={change} rows={minimumRows} maxLength={softLimit || measure ? undefined : maxLength}
       disabled={isDisabled} readOnly={readOnly} required={required ?? field.required} aria-invalid={isInvalid || undefined}
       aria-describedby={descriptions(describedBy, field.hintId, field.errorId, showCount ? countId : undefined)}
       style={{ '--fx-textarea-rows': minimumRows, '--fx-textarea-max-rows': maximumRows, ...style } as CSSProperties} />

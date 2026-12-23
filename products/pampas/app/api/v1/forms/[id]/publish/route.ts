@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { apiGate } from "@/lib/api/gate";
+import { keyedPost } from "@/lib/api/idempotency";
 import { problem, zodProblem } from "@codefox/shared/http/problems";
 import { db } from "@/lib/db/client";
 import { forms } from "@/lib/db/schema";
@@ -11,9 +11,7 @@ import { publishFormBodySchema } from "../../schemas";
 type Ctx = { params: Promise<{ id: string }> };
 
 /** POST /api/v1/forms/{id}/publish — snapshot a version; retention must be explicit (§7). */
-export async function POST(req: Request, ctx: Ctx): Promise<Response> {
-  const gate = await apiGate(req, "readwrite");
-  if (gate instanceof Response) return gate;
+export const POST = keyedPost<Ctx>("readwrite", async (req, gate, ctx) => {
   const { id } = await ctx.params;
   // The body is optional ({ retention? }): no body at all reads as {}.
   const text = await req.text();
@@ -61,4 +59,4 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
     }
     throw e;
   }
-}
+});

@@ -9,7 +9,7 @@ const QUEUE_LIMIT = 20;
 
 export type EmbedAsk = { text: string; n: number };
 
-export type EmbedLink = {
+type EmbedLink = {
   parentOrigin: string | null;
   open: boolean;
   opened: number; // how many times the panel has opened; 0 = never, so nothing has been requested yet

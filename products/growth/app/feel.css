@@ -1,0 +1,65 @@
+/* Swift's feel (the overhaul): what makes the product read as calm and pressable. Swift only, layered
+   over the chassis with the product's own root, so no other product changes. Tokens only; no gradients. */
+
+/* ---------- buttons: every action reads as a button ---------- */
+/* An outlined action is a white key with an edge you can see (about 3:1 on white and on the wash) and a crisp lip,
+   not a hairline on paper. The label is set like a control, never like body text. */
+:root[data-product="growth"] .fx-btn:not(.fx-btn-primary, .fx-btn-ghost, .fx-btn-dashed, .fx-btn-danger) {
+  border-color: color-mix(in oklab, var(--fx-control-line) 62%, var(--fx-line-strong));
+  background: var(--fx-surface);
+  box-shadow: 0 1px 0 color-mix(in oklab, var(--fx-control-line) 40%, transparent);
+}
+:root[data-product="growth"] .fx-btn { font-weight: 600; }
+:root[data-product="growth"] .fx-btn:not(.fx-btn-primary, .fx-btn-ghost, .fx-btn-danger):not(:disabled):hover {
+  border-color: var(--fx-control-line);
+  background: var(--fx-hover);
+}
+/* The primary: a solid fill with a crisp darker lip, no halo. */
+:root[data-product="growth"] .fx-btn-primary {
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--fx-accent-fill-ink) 14%, transparent), 0 1px 0 var(--fx-accent-deep);
+}
+/* A ghost is a quiet action, still set in ink so it reads as something to press. */
+:root[data-product="growth"] .fx-btn-ghost { color: var(--fx-ink); }
+/* Every button gives under the finger at once. */
+:root[data-product="growth"] .fx-btn {
+  transition: transform 120ms var(--fx-ease), background-color 120ms var(--fx-ease), border-color 120ms var(--fx-ease), box-shadow 120ms var(--fx-ease);
+}
+:root[data-product="growth"] .fx-btn:not(:disabled):not([aria-disabled="true"]):active { transform: scale(.97); }
+
+/* ---------- segmented controls: a track and a raised key ---------- */
+:root[data-product="growth"] .fx-seg:not(.fx-seg-line) {
+  border-color: var(--fx-line-strong);
+  background: var(--fx-surface-2);
+}
+:root[data-product="growth"] .fx-seg:not(.fx-seg-line) .fx-seg-thumb {
+  background: var(--fx-surface);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--fx-shadow-ink) 14%, transparent), 0 0 0 1px var(--fx-line-strong);
+}
+:root[data-product="growth"] .fx-seg-item { font-size: var(--fx-text-ui); color: var(--fx-muted); }
+:root[data-product="growth"] .fx-seg-sm .fx-seg-item { font-size: var(--fx-text-sm); }
+:root[data-product="growth"] .fx-seg-item:is([aria-current="page"], [aria-current="true"], [aria-checked="true"]) {
+  color: var(--fx-ink); font-weight: 600;
+}
+/* A page's section tabs: a plain row, the current one in ink over the accent rule. */
+:root[data-product="growth"] .fx-seg-line .fx-seg-item { font-size: var(--fx-text-ui); font-weight: 500; }
+:root[data-product="growth"] .fx-seg-line .fx-seg-item:hover { background: var(--fx-hover); }
+:root[data-product="growth"] .fx-seg-line .fx-seg-item:is([aria-current="page"], [aria-current="true"]) { font-weight: 600; }
+
+/* ---------- surfaces: flat fills, no glows ---------- */
+:root[data-product="growth"] .fx-story { box-shadow: none; border-radius: var(--fx-radius-lg); }
+:root[data-product="growth"] .fx-story::before { display: none; }
+
+/* ---------- lists: a row you can open shows it under the pointer ---------- */
+:root[data-product="growth"] .fx-table tbody tr:is([data-href], :has(.fx-row-link)):hover { background: var(--fx-hover); }
+
+/* ---------- arrival: the page settles in rather than snapping ---------- */
+@keyframes growth-arrive { from { opacity: 0; transform: translateY(4px); } }
+:root[data-product="growth"] .growth-body { animation: growth-arrive 180ms var(--fx-ease) both; }
+@media (prefers-reduced-motion: reduce) {
+  @keyframes growth-arrive { from { opacity: 0; } }
+  :root[data-product="growth"] .fx-btn:active { transform: none; }
+}
+
+/* The next-out card: the species' deep, flat, without its shade or halo. A card over a picture keeps its shade, which carries the words over it. */
+:root[data-product="growth"] .fx-next-plain .fx-next-shade { display: none; }
+:root[data-product="growth"] .fx-next { box-shadow: none; }

@@ -3,11 +3,9 @@ import { diffComm } from "@/lib/doc/diff";
 import { isImageSize } from "@/lib/editor/image-size";
 
 /**
- * What changed between two versions of a doc, for the reading view (design §6.4): both docs as the
- * codec parses them (`markdownToDoc`), compared block by block, then word by word inside a block that
- * changed. A block is a leaf of the tree (a paragraph, heading, code block, rule or image, wherever it
- * sits: in a list, a quote, a table cell), so one item edited in a long list marks that item, not the
- * list. Pure, so it runs the same in the browser (render.ts) and in a test.
+ * Compared block by block, then word by word inside a block that changed. A block is a leaf of the tree,
+ * so one item edited in a long list marks that item, not the list. Pure, so it runs in the browser
+ * (render.ts).
  */
 
 export type BlockOp =
@@ -18,8 +16,7 @@ export type BlockOp =
 
 export type WordOp = { op: "same" | "added" | "removed"; text: string };
 
-/** The doc's leaf blocks in reading order: every textblock, and every block with no content of its own. */
-export function blocksIn(doc: Node): Node[] {
+function blocksIn(doc: Node): Node[] {
   const out: Node[] = [];
   doc.descendants((node) => {
     if (!node.isTextblock && !(node.isBlock && node.isLeaf)) return true;
@@ -30,11 +27,9 @@ export function blocksIn(doc: Node): Node[] {
 }
 
 /**
- * The later doc's blocks, each the same, added or changed, with the earlier doc's dropped blocks
- * (`removed`) in the place they stood. In a run of blocks that differ, a removed block and an added one
- * are one block changed when they are the same kind of textblock and share a word, taken in order;
- * every other block in the run is a removal or an addition. Two docs too different for the bounded
- * diff are every block removed, then every block added.
+ * In a run of blocks that differ, a removed and an added block are one block changed when they are the
+ * same kind of textblock and share a word, taken in order. Two docs too different for the bounded diff are
+ * every block removed, then every block added.
  */
 export function diffBlocks(before: Node, after: Node): BlockOp[] {
   const a = blocksIn(before);
@@ -86,7 +81,6 @@ function alike(r: Node, n: Node): boolean {
 /** Words and the white space between them, both kept, so the tokens join back into the text. */
 const tokens = (text: string) => text.split(/(\s+)/).filter(Boolean);
 
-/** Two texts word by word: what stayed, what was added and what was removed, in the later text's order (all of each, when too different to diff). */
 export function diffWords(before: string, after: string): WordOp[] {
   const out: WordOp[] = [];
   const push = (op: WordOp["op"], parts: string[]) => {

@@ -17,24 +17,36 @@ import {
   DialogTitle,
 } from "@/packages/brand/react/Dialog";
 import { defaultFennecMapping, FENNEC_LEAD_FIELDS } from "@/lib/destinations/fennec-fields";
+import { SechuraFields, type SechuraValue } from "./SechuraFields";
 import {
   SubmitChordHint,
   SUBMIT_CHORD_ARIA,
   useChordFormSubmit,
 } from "@/packages/brand/react/submit-chord";
 
-export type DestinationType = "email_notify" | "auto_reply" | "webhook" | "fennec";
+export type DestinationType =
+  | "email_notify"
+  | "auto_reply"
+  | "webhook"
+  | "fennec"
+  | "growth"
+  | "growth_survey"
+  | "sechura"
+  ;
 
-/**
- * Per-destination props shaped by the server page. Webhook config carries NO
- * `secretEnc` — the encrypted secret never crosses the RSC boundary; the
- * plaintext is shown exactly once through SecretReveal and is gone.
- */
+/** Webhook config carries no `secretEnc`: the encrypted secret never crosses the RSC boundary. */
 export type DestinationConfigView =
   | { type: "email_notify"; to: string[]; subject?: string; replyToFieldId?: string }
   | { type: "auto_reply"; emailFieldId: string; includeAnswers: boolean; includeRightsLink: boolean }
   | { type: "webhook"; url: string; events: string[]; profile: "den" | "standard" }
-  | { type: "fennec"; mapping: Record<string, string> };
+  | { type: "fennec"; mapping: Record<string, string>; onlyWhenAsked?: boolean }
+  | { type: "growth"; growthFormKey: string; emailFieldId: string; consentFieldId: string; mapping?: GrowthMapping }
+  | { type: "growth_survey"; growthSurveyKey: string }
+  | { type: "sechura"; boardId: string; boardName: string; titleFieldKey?: string; mapping: Record<string, string> }
+  ;
+
+/** Which of the form's fields a Growth sign-up's first name, last name and company come from, by field id. */
+export type GrowthMapping = { first_name?: string; last_name?: string; company?: string };
 
 export type DestinationView = {
   id: string;
@@ -45,6 +57,10 @@ export type DestinationView = {
   frequency: "immediate" | "hourly" | "daily";
   delivered24h: number;
   failed24h: number;
+  /** Held back by this server although the destination is on. */
+  notSent24h: number;
+  /** Why nothing it is given goes out now although it is on, in words. */
+  blocked?: string;
   config: DestinationConfigView;
 };
 
@@ -53,7 +69,17 @@ export type DestinationInput =
   | { type: "email_notify"; to: string[]; subject?: string; replyToFieldId?: string; frequency: "immediate" | "hourly" | "daily" }
   | { type: "auto_reply"; emailFieldId: string; includeAnswers: boolean; includeRightsLink: boolean }
   | { type: "webhook"; url: string; events: string[]; profile: "den" | "standard" }
-  | { type: "fennec"; mapping: Record<string, string> };
+  | { type: "fennec"; mapping: Record<string, string> }
+  | { type: "growth"; growthFormKey: string; emailFieldId: string; consentFieldId: string; mapping?: GrowthMapping }
+  | { type: "growth_survey"; growthSurveyKey: string }
+  | { type: "sechura"; boardId: string; titleFieldKey?: string; mapping: Record<string, string> }
+  ;
+
+/** A Growth form a destination may name (Growth's forms of kind pampas), and the form's fields by id. */
+export type GrowthFormOption = { key: string; name: string; topics: string[] };
+/** A Growth survey a destination may name (Growth's surveys of kind pampas), and the Pampas form it is paired with. */
+export type GrowthSurveyOption = { key: string; name: string; paired_with: string | null };
+export type FieldOption = { id: string; label: string; type: string };
 
 export type EmailFieldOption = { id: string; label: string };
 export type MappableField = { key: string; label: string; type?: string };
@@ -62,21 +88,30 @@ export const TYPE_LABELS: Record<DestinationType, string> = {
   email_notify: "Email notification",
   auto_reply: "Auto-reply",
   webhook: "Webhook",
-  fennec: "Fennec",
+  fennec: "Customers",
+  growth: "Marketing",
+  growth_survey: "Marketing survey",
+  sechura: "Work",
 };
 
 const DIALOG_NOUN: Record<DestinationType, string> = {
   email_notify: "email notification",
   auto_reply: "auto-reply",
   webhook: "webhook",
-  fennec: "Fennec destination",
+  fennec: "destination in Customers",
+  growth: "destination in Marketing",
+  growth_survey: "Marketing survey destination",
+  sechura: "destination in Work",
 };
 
 const DIALOG_HINT: Record<DestinationType, string> = {
   email_notify: "Send each response, or a digest, to your team.",
   auto_reply: "Email the respondent a confirmation at the address they entered.",
-  webhook: "Pampas sends each response to this address, signed so you can check it came from us.",
-  fennec: "Create a lead in Fennec from each response.",
+  webhook: "Each response is sent to this address, signed so you can check it came from us.",
+  fennec: "Create a lead in Customers from each response.",
+  growth: "Sign each person who ticks the agreement up in Marketing, with the words they agreed to. The address is confirmed by email first.",
+  growth_survey: "Make this form a longer survey in Marketing: each response becomes an answer there, joined to a person only by Marketing's own email link or an address proven by a code. Files and signatures stay here.",
+  sechura: "Make a record on a board in Work from each response, with its files and a link back to the response.",
 };
 
 /** §8's warning, verbatim. */
@@ -107,12 +142,6 @@ const FENNEC_LEAD_LABELS: Record<string, string> = {
   location: "Country/region",
 };
 
-/** Admin error codes → human copy (shared by the dialog, cards, and log). */
-/**
- * True for an address on this machine or a private network (localhost, 10.x, 192.168.x, a .local name).
- * The server refuses to deliver there unless it is set up to allow it (OUTBOUND_ALLOW_PRIVATE), so the
- * dialog says so before the destination is saved rather than after the first delivery fails.
- */
 export function privateAddress(url: string): boolean {
   let host: string;
   try {
@@ -126,40 +155,6 @@ export function privateAddress(url: string): boolean {
     || host === "::1" || /^f[cd][0-9a-f]{2}:/.test(host) || /^fe80:/.test(host);
 }
 
-export function humanError(code: string): string {
-  switch (code) {
-    case "webhook_url_blocked":
-      return "Private and local addresses are blocked on this server.";
-    case "pairing_required":
-      return "Pair Fennec in Settings first.";
-    case "not_found":
-      return "This destination no longer exists. Reload the page.";
-    case "not_testable":
-      return "Only webhook and Fennec destinations can be tested.";
-    case "unreachable":
-      return "The endpoint could not be reached.";
-    case "fennec_no_email":
-      return "The test lead has no email. Map an email field first.";
-    case "fennec_email_required":
-      return "Map a form field to Email. Fennec files each lead by its email address.";
-    case "not_replayable":
-      return "This delivery can no longer be replayed.";
-    case "auto_reply_unavailable":
-      return "Not sent: auto-replies go out only when the form has a captcha or the answer is email-verified.";
-    case "test_mode":
-      return "Not sent: a test-mode answer never creates a Fennec lead or emails the respondent.";
-    case "invalid":
-      return "Some settings are invalid. Check the fields and try again.";
-    default:
-      return code;
-  }
-}
-
-/**
- * One dialog for create AND edit across all four types. Parents mount it
- * conditionally so each open starts from a fresh seed; edit mode never shows
- * secret fields (there are none — webhook secrets are minted server-side).
- */
 export function DestinationDialog({
   open,
   onOpenChange,
@@ -167,6 +162,9 @@ export function DestinationDialog({
   initial,
   emailFields,
   mappableFields,
+  growthForms = [],
+  growthSurveys = [],
+  fields = [],
   submit,
 }: {
   open: boolean;
@@ -176,6 +174,12 @@ export function DestinationDialog({
   initial?: DestinationView;
   emailFields: EmailFieldOption[];
   mappableFields: MappableField[];
+  /** The Growth forms the destination may name (asked of Growth while the link is on). */
+  growthForms?: GrowthFormOption[];
+  /** The Growth surveys a growth_survey destination may name (asked of Growth while the link is on). */
+  growthSurveys?: GrowthSurveyOption[];
+  /** The form's answer fields, by id: the agreement and the mapped names. */
+  fields?: FieldOption[];
   submit: (input: DestinationInput) => Promise<{ error?: string }>;
 }) {
   const cfg = initial?.config;
@@ -193,10 +197,25 @@ export function DestinationDialog({
   // webhook
   const [url, setUrl] = useState(cfg?.type === "webhook" ? cfg.url : "");
   const [events, setEvents] = useState<string[]>(cfg?.type === "webhook" ? cfg.events : ["response.submitted"]);
-  const [profile, setProfile] = useState<"den" | "standard">(cfg?.type === "webhook" ? cfg.profile : "standard");
+  // A webhook made before one way of signing was settled on keeps its own: its receiver checks for it.
+  const profile = cfg?.type === "webhook" ? cfg.profile : "standard";
   // fennec
   // A new destination starts from the form's own fields (email, name, company, phone...), which the person can change.
   const [mapping, setMapping] = useState<Record<string, string>>(cfg?.type === "fennec" ? cfg.mapping : () => defaultFennecMapping(mappableFields));
+
+  // growth
+  const yesNo = fields.filter((f) => f.type === "yes_no");
+  const [growthFormKey, setGrowthFormKey] = useState(cfg?.type === "growth" ? cfg.growthFormKey : (growthForms[0]?.key ?? ""));
+  const [growthEmail, setGrowthEmail] = useState(cfg?.type === "growth" ? cfg.emailFieldId : (emailFields[0]?.id ?? ""));
+  const [consentFieldId, setConsentFieldId] = useState(cfg?.type === "growth" ? cfg.consentFieldId : (yesNo[0]?.id ?? ""));
+  const [growthMapping, setGrowthMapping] = useState<GrowthMapping>(cfg?.type === "growth" ? (cfg.mapping ?? {}) : {});
+  // growth_survey
+  const [growthSurveyKey, setGrowthSurveyKey] = useState(cfg?.type === "growth_survey" ? cfg.growthSurveyKey : (growthSurveys.find((s) => !s.paired_with)?.key ?? growthSurveys[0]?.key ?? ""));
+
+  // sechura: the board is asked of Sechura by the part itself, as the person at the screen (./SechuraFields.tsx).
+  const [sechura, setSechura] = useState<SechuraValue>(cfg?.type === "sechura"
+    ? { boardId: cfg.boardId, titleFieldKey: cfg.titleFieldKey, mapping: cfg.mapping }
+    : { boardId: "", mapping: {}, problem: "Choose a board." });
 
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
@@ -235,6 +254,19 @@ export function DestinationDialog({
         return { type, url: url.trim(), events, profile };
       case "fennec":
         return { type, mapping };
+      case "growth": {
+        if (growthFormKey === "") return { clientError: "Choose the form in Marketing." };
+        if (growthEmail === "") return { clientError: "Choose an email field." };
+        if (consentFieldId === "") return { clientError: "Choose the agreement: a yes or no field." };
+        const named = Object.fromEntries(Object.entries(growthMapping).filter(([, v]) => v)) as GrowthMapping;
+        return { type, growthFormKey, emailFieldId: growthEmail, consentFieldId, ...(Object.keys(named).length ? { mapping: named } : {}) };
+      }
+      case "growth_survey":
+        if (growthSurveyKey === "") return { clientError: "Choose the survey in Marketing." };
+        return { type, growthSurveyKey };
+      case "sechura":
+        if (sechura.problem) return { clientError: sechura.problem };
+        return { type, boardId: sechura.boardId, ...(sechura.titleFieldKey ? { titleFieldKey: sechura.titleFieldKey } : {}), mapping: sechura.mapping };
     }
   }
 
@@ -353,7 +385,7 @@ export function DestinationDialog({
               <Field
                 label="URL"
                 hint={privateAddress(url)
-                  ? "This address is on your own machine or a private network. Pampas only delivers to public addresses, so deliveries and tests to it are refused unless your server is set up to allow private addresses."
+                  ? "This address is on your own machine or a private network. Responses are only delivered to public addresses, so deliveries and tests to it are refused unless your server is set up to allow private addresses."
                   : undefined}
               >
                 <Input
@@ -376,15 +408,6 @@ export function DestinationDialog({
                 }}
                 options={WEBHOOK_EVENTS.map(([event, words]) => ({ value: event, label: words, description: <code className="fx-code">{event}</code> }))}
               />
-              <Field
-                label="How requests are signed"
-                hint="Your receiver checks the signature with the secret shown once after saving. Keep the recommended choice unless your receiver signs the body alone."
-              >
-                <Select value={profile} onChange={(event) => setProfile(event.target.value as "den" | "standard")}>
-                  <option value="standard">Timestamp and body (recommended)</option>
-                  <option value="den">Body only</option>
-                </Select>
-              </Field>
             </>
           ) : null}
 
@@ -404,6 +427,68 @@ export function DestinationDialog({
                 ))}
               </div>
             </div>
+          ) : null}
+
+          {type === "growth" ? (
+            <div className="grid gap-3">
+              <Field label="Form in Marketing" hint={growthForms.length === 0 ? "Marketing has no connected form yet: connect one there, under Forms." : "Its topics are what each person signs up to."}>
+                <Select value={growthFormKey} onChange={(event) => setGrowthFormKey(event.target.value)}>
+                  {growthForms.map((f) => (
+                    <option key={f.key} value={f.key}>{f.topics.length ? `${f.name} (${f.topics.join(", ")})` : f.name}</option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Email field" hint={emailFields.length === 0 ? "Add an email field to the form first." : undefined}>
+                <Select value={growthEmail} onChange={(event) => setGrowthEmail(event.target.value)}>
+                  {emailFields.map((field) => (
+                    <option key={field.id} value={field.id}>{field.label}</option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Agreement" hint={yesNo.length === 0 ? "Add a yes or no field to the form first: its words are what the person agrees to." : "A yes or no field. Only a yes signs the person up; its words are kept as what they agreed to."}>
+                <Select value={consentFieldId} onChange={(event) => setConsentFieldId(event.target.value)}>
+                  {yesNo.map((field) => (
+                    <option key={field.id} value={field.id}>{field.label}</option>
+                  ))}
+                </Select>
+              </Field>
+              <div className="grid gap-3 sm:grid-cols-3">
+                {(["first_name", "last_name", "company"] as const).map((name) => (
+                  <Field key={name} label={name === "first_name" ? "First name" : name === "last_name" ? "Surname" : "Company"} optional>
+                    <Select value={growthMapping[name] ?? ""} onChange={(event) => setGrowthMapping((m) => ({ ...m, [name]: event.target.value || undefined }))}>
+                      <option value="">Not mapped</option>
+                      {fields.filter((f) => f.type !== "yes_no").map((field) => (
+                        <option key={field.id} value={field.id}>{field.label}</option>
+                      ))}
+                    </Select>
+                  </Field>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          {type === "growth_survey" ? (
+            <div className="grid gap-3">
+              <Field label="Survey in Marketing" hint={growthSurveys.length === 0 ? "Marketing has no survey of this kind yet: make a longer survey there, under Surveys." : "Each response becomes an answer to it, with this form's questions."}>
+                <Select value={growthSurveyKey} onChange={(event) => setGrowthSurveyKey(event.target.value)}>
+                  {growthSurveys.map((s) => (
+                    <option key={s.key} value={s.key}>{s.paired_with ? `${s.name} (another form)` : s.name}</option>
+                  ))}
+                </Select>
+              </Field>
+              <p className="fx-settings-hint">File uploads and signatures are never sent to Marketing.</p>
+            </div>
+          ) : null}
+          {type === "sechura" ? (
+            <SechuraFields
+              value={sechura}
+              onChange={(next) => {
+                setSechura(next);
+                setError(undefined);
+              }}
+              questions={mappableFields}
+              saved={cfg?.type === "sechura" ? { boardId: cfg.boardId, boardName: cfg.boardName } : undefined}
+            />
           ) : null}
 
           {error ? <Alert tone="danger" size="sm" live="assertive">{error}</Alert> : null}

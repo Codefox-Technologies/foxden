@@ -8,18 +8,16 @@ import { toast } from "@/packages/brand/react/Toaster";
 import { orToast } from "@/components/settings/saved";
 
 /**
- * One setting that is on or off, saved the moment it is flipped (Settings, Ask and Search): the suite's `Switch` with
- * its sentence beside it, the action's own notice as a toast, and the switch put back where the server refuses.
- * `ask` is what turning it ON asks first, for a switch whose on has a consequence a person should read (what Search
- * sends); turning off never asks. The action reads `on` as a checkbox would post it.
+ * Saved the moment it is flipped, and put back where the server refuses. `ask` is what turning it on asks
+ * first, `askOff` turning it off. The action reads `on` as a checkbox would post it.
  */
-export function SettingSwitch({ action, on, label, description, ask, failed }: {
+export function SettingSwitch({ action, on, label, description, ask, askOff, failed }: {
   action: (prev: ActionState, form: FormData) => Promise<ActionState>;
   on: boolean;
   label: ReactNode;
   description?: ReactNode;
   ask?: { title: string; message: string; confirmLabel: string };
-  /** The toast's title when the save is refused or throws ("Could not change whether people can ask."). */
+  askOff?: { title: string; message: string; confirmLabel: string; tone: "primary" | "danger" };
   failed: string;
 }) {
   const confirm = useConfirm();
@@ -36,11 +34,11 @@ export function SettingSwitch({ action, on, label, description, ask, failed }: {
       aria-busy={pending || undefined}
       onCheckedChange={async (next) => {
         if (next && ask && !(await confirm({ ...ask, tone: "primary" }))) return;
+        if (!next && askOff && !(await confirm(askOff))) return;
         setValue(next);
         start(async () => {
           const form = new FormData();
           if (next) form.set("on", "on");
-          // A refusal and a throw (offline, a 500) both put the switch back and say what failed.
           await orToast(failed, async () => {
             const result = await action({}, form);
             if (result.error) throw new Error(result.error);

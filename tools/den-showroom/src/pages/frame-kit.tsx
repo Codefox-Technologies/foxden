@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { TopBar, Breadcrumbs, SyncState, HeadBand, ScopeLine, SectionHead, KeyFacts, Facts, SettingsGroup, SettingsRow, CopyRow, SuiteManagedRow } from "@brand/react/Frame";
 import { PageHeader } from "@brand/react/feedback";
+import { HeadActions } from "@brand/react/HeadActions";
 import { Button, Chip, Select } from "@brand/react/controls";
 import { Switch } from "@brand/react/Choice";
 import { Icon } from "@brand/react/icons";
@@ -78,6 +79,10 @@ export function FrameKitPage() {
     <Section title="PageHeader" lede="A page's title, description, status and main actions. Keep the larger overview size for a product's home page.">
       <Specimen wide caption="Overview title and meeting metadata"><PageHeader size="overview" title="Northwind product review" description="Decisions and commitments from yesterday's meeting." state={<Chip tone="success" icon={<Icon name="check" />}>Ready</Chip>} meta={[{ icon: <Icon name="calendar" />, label: "14 October 2026" }, { icon: <Icon name="clock" />, label: "42 minutes" }, { label: <Person name="Priya Raman" size="xs" /> }]} actions={<Button>Open transcript</Button>} /></Specimen>
       <Specimen caption="Narrow: title gives room to its chip"><div style={{ width: "100%", maxWidth: 320 }}><PageHeader title="Customer experience survey Q3, Northwind Outdoor" description="Responses from the autumn customer research programme." state={<Chip tone="success">Published</Chip>} /></div></Specimen>
+    </Section>
+    <Section title="HeadActions" lede="A page head's actions: the primary always in sight and last; under a 600px head the secondaries fold behind one More button into a panel, each drawn once, so a form keeps its state and a dialog's trigger its dialog.">
+      <Specimen wide caption="Wide: every action inline"><PageHeader title="New site openings" description="Cold: an email, a call, a LinkedIn note and a last email." actions={<HeadActions primary={<Button variant="primary">Add people</Button>}><Button>Pause</Button><Button>Share</Button><Button>Edit</Button></HeadActions>} /></Specimen>
+      <Specimen caption="Under 600px: the primary and More"><div style={{ width: "100%", maxWidth: 360 }}><PageHeader title="New site openings" description="Cold outreach." actions={<HeadActions primary={<Button variant="primary">Add people</Button>}><Button>Pause</Button><Button>Share</Button><Button>Edit</Button></HeadActions>} /></div></Specimen>
     </Section>
     <Section title="UpdateMark" lede="The product's own logo mark, resolved by registry id (packages/brand/react/product-marks.ts), for the update banner and the Version row. A product with no mark of its own draws the resting suite fox, never a letter."><Specimen caption="A product with a mark"><Preview of="Updates/UpdateMark" /></Specimen><Specimen caption="A product with none (the suite fox)"><UpdateMark app="library" /></Specimen></Section>
     <Section title="UpdateBanner" lede="The notice a signed-in person sees once after the install moves to a new build: Updated to version 0.2.0.139, released today at 11:45 AM. It reads the product's health route, remembers the build per person, and only the first visit records without speaking, so nothing shows here until a build has changed."><Specimen caption="Mounted once in the signed-in shell (held back in the showroom)"><Preview of="Updates/UpdateBanner" /></Specimen></Section>

@@ -1,9 +1,9 @@
 /**
  * `foxden backup`: run, schedule-report, or verify the nightly backup
  * (plan T13).
- * Flags: see USAGE below (no flag on a terminal: pick one; in a pipe = --schedule).
+ * No flag on a terminal: pick one; in a pipe = --schedule.
  * Owns no backup logic: `products/arctic/deploy/backup.sh` and
- * `deploy/restore-verify.sh` are the fleet's one backup design; `foxden init`
+ * `deploy/restore-verify.sh` are the fleet's one backup design; `foxden install`
  * stages both and installs the 01:35 root cron (T9 gap fix).
  * **Documented CommandRunner exception**: `--now`/`--verify` must INHERIT stdio
  * so the script's progress reaches the operator live (a backup silent for four
@@ -20,7 +20,7 @@ import { askIf, productFlag, resolveProduct, resolveProducts, rootedAt } from ".
 import type { Manifest } from "../manifest/schema.ts";
 import { processCapabilities, type Capabilities, type Env } from "../term/capabilities.ts";
 import { emitJson, note, refuseThrough, type EmitJson } from "../term/json.ts";
-import { emitHelp, flagFailure } from "../term/usage.ts";
+import { flagFailure, GLOBAL_FLAGS } from "../term/usage.ts";
 import { stripEscapes } from "../term/untrusted.ts";
 import { progressBar } from "../term/bar.ts";
 import { motion } from "../term/motion.ts";
@@ -32,16 +32,8 @@ import { busyMessage, envValuesAt, updateInFlight } from "./update-busy.ts";
 import type { OperateDeps } from "./deps.ts";
 import { OFFSITE_COPY_FILE, parseCopyState, readDestination, type OffsiteCopy } from "../offsite.ts";
 
-const USAGE = [
-  "foxden backup: usage: foxden backup [--schedule | --now | --verify] [--product <id>] [--json] [--install-dir <dir>]",
-  "  foxden backup             on a terminal: pick; in a pipe: the schedule",
-  "  foxden backup --now       run one now, streaming the script's output",
-  "  foxden backup --verify    prove the newest artifact restores",
-  "  foxden backup offsite     where a copy of every backup goes; `backup offsite set` sets it (its own --help)",
-].join("\n");
-
 /** Flags whose next word is their value, so it is never read as the verb. */
-const VALUED_BEFORE_VERB = new Set(["--host", "--identity", "--product", "--install-dir", "--box"]);
+const VALUED_BEFORE_VERB = new Set([...GLOBAL_FLAGS.valued, "--install-dir"]);
 
 /** Where `offsite` stands as the first bare word of `args`, or -1: `backup offsite …` is that verb's own command. */
 export function offsiteVerbAt(args: readonly string[]): number {
@@ -155,15 +147,13 @@ interface ParsedArgs {
   explicit: boolean;
   json: boolean;
   installDir?: string;
-  help: boolean;
 }
 
 function parseArgs(args: readonly string[]): ParsedArgs {
-  const parsed: ParsedArgs = { mode: "schedule", explicit: false, json: false, help: false };
+  const parsed: ParsedArgs = { mode: "schedule", explicit: false, json: false };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === "--help" || arg === "-h") parsed.help = true;
-    else if (arg === "--now") (parsed.mode = "now"), (parsed.explicit = true);
+    if (arg === "--now") (parsed.mode = "now"), (parsed.explicit = true);
     else if (arg === "--verify") (parsed.mode = "verify"), (parsed.explicit = true);
     else if (arg === "--schedule") (parsed.mode = "schedule"), (parsed.explicit = true);
     else if (arg === "--json") parsed.json = true;
@@ -449,7 +439,7 @@ export function shrinkWarning(after: Artifact, before: Artifact | null): string 
   const pct = Math.round((after.bytes / before.bytes) * 100);
   return (
     `${formatBytes(after.bytes)} is ${pct}% of the previous artifact (${formatBytes(before.bytes)}): ` +
-    "a backup that shrank this much is unproven; run `foxden backup --verify` before trusting it"
+    "a backup that shrank this much is unproven; run `foxden backup check` before trusting it"
   );
 }
 
@@ -513,7 +503,7 @@ async function printReceipt(
   if (!offsiteRemote) {
     console.log(`  ${paint(caps, symbol(caps, "warn"), "warn")} kept on this server only (no off-site copy)`);
   }
-  console.log(paint(caps, "  → foxden backup --verify   prove it restores", "dim"));
+  console.log(paint(caps, "  → foxden backup check   prove it restores", "dim"));
 }
 
 /** Why `--now` did not end in a backup that can be trusted, as one sentence with no path, code or command in it. */
@@ -543,9 +533,6 @@ async function runBackup(args: string[], deps: BackupDeps): Promise<number> {
   // The one predicate (term/motion.ts): `caps` alone cannot see `--no-anim`.
   const allowMotion = motion(caps, args, runEnv);
   const termDeps = deps.write ? { write: deps.write } : {};
-  if (parsed.help) {
-    return emitHelp(args, "backup", USAGE, resolvedCaps);
-  }
   // Before the platform refusal: `backup --frob` on a Mac answered "this is a
   // Mac" without mentioning the flag (audit 13 F10 edge 3).
   const badFlag = flagFailure("foxden backup", args, resolvedCaps, {
@@ -556,7 +543,6 @@ async function runBackup(args: string[], deps: BackupDeps): Promise<number> {
   if (badFlag !== null) return badFlag;
   const refused = refuseOnLaptop({
     command: "foxden backup",
-    verb: "backs up",
     target: product.target,
     injectedRunner: deps.runner !== undefined,
     json: parsed.json,
@@ -586,12 +572,12 @@ async function runBackup(args: string[], deps: BackupDeps): Promise<number> {
   // The schedule of a server with several products and none named: each product's in turn, not a refusal (
   //  launch test). `--now` and `--verify` still name one product.
   if (parsed.mode === "schedule" && parsed.installDir === undefined && productFlag(args) === undefined && !runEnv.FOXDEN_PRODUCT) {
-    const every = await resolveProducts(args, fs, runEnv);
+    const every = await resolveProducts(args, fs, runEnv, runner);
     if (every.ok && !every.defaulted && every.manifests.length > 1) {
       const docs: unknown[] = [];
       let worst = 0;
       for (const [i, m] of every.manifests.entries()) {
-        if (!parsed.json) console.log(`${i > 0 ? "\n" : ""}${paint(caps, m.name, "heading")}`);
+        if (!parsed.json) console.log(`${i > 0 ? "\n" : ""}${paint(caps, m.title, "heading")}`);
         const one = await runBackup([...args, "--schedule", "--product", m.id], { ...deps, ...(parsed.json ? { emit: (doc) => void docs.push(doc) } : {}) });
         worst = Math.max(worst, one);
       }
@@ -599,7 +585,7 @@ async function runBackup(args: string[], deps: BackupDeps): Promise<number> {
       return worst;
     }
   }
-  const resolved = await resolveProduct(args, fs, runEnv, askIf(interactive, deps.ask));
+  const resolved = await resolveProduct(args, fs, runEnv, askIf(interactive, deps.ask), runner);
   if (!resolved.ok) {
     if (resolved.cancelled) return 130;
     return refuse(resolved.error);
@@ -618,8 +604,7 @@ async function runBackup(args: string[], deps: BackupDeps): Promise<number> {
   if (!(await fs.exists(backupScript))) {
     return refuse(
       `foxden backup: ${backupScript} is not installed.\n` +
-        "  → run `foxden init` (it stages deploy/backup.sh + deploy/restore-verify.sh and installs the " +
-        `${manifest.backup.cron} cron), or \`foxden init --resume\` if an earlier run stopped part-way.`,
+        `  → foxden install ${manifest.word} --reapply   puts it back and schedules it, and keeps everything else`,
       { extra: { installed: false, script: backupScript }, code: 3 },
     );
   }
@@ -645,7 +630,7 @@ async function runBackup(args: string[], deps: BackupDeps): Promise<number> {
     if (passphraseFile === "") {
       return refuse(
         `foxden backup: BACKUP_PASSPHRASE_FILE is not set in ${installDir}/.env; refusing to run an unencrypted backup.\n` +
-          "  → set BACKUP_PASSPHRASE_FILE to a root-only 0600 file holding the passphrase (`foxden init` generates one), then re-run.",
+          "  → set BACKUP_PASSPHRASE_FILE to a root-only 0600 file holding the passphrase (`foxden install` generates one), then re-run.",
         { extra: { reason: "BACKUP_PASSPHRASE_FILE unset" }, code: 3 },
       );
     }
@@ -685,7 +670,7 @@ async function runBackup(args: string[], deps: BackupDeps): Promise<number> {
       framing?.stop();
       return refuse(
         `foxden backup: ${formatBytes(avail)} free on ${installDir}; this run needs about ${formatBytes(need)} (${why}).\n` +
-          "  → free space first (`foxden doctor` shows the headroom; old artifacts live in " +
+          "  → free space first (`foxden status --full` shows the headroom; old artifacts live in " +
           `${installDir}/${BACKUPS_DIR}). A backup that fills the disk takes the database it is protecting down with it.`,
         { extra: { reason: "insufficient disk", availBytes: avail, requiredBytes: need }, code: 3 },
       );
@@ -747,7 +732,7 @@ async function runBackup(args: string[], deps: BackupDeps): Promise<number> {
       framing?.stop();
       return refuse(
         `foxden backup: ${verifyScript} is not installed.\n` +
-          "  → run `foxden init --resume` (it stages restore-verify.sh alongside backup.sh).",
+          `  → foxden install ${manifest.word} --reapply   puts it back, and keeps everything else`,
         { extra: { installed: false, script: verifyScript }, code: 3 },
       );
     }
@@ -814,14 +799,14 @@ async function runBackup(args: string[], deps: BackupDeps): Promise<number> {
     console.log(
       paint(caps, `${symbol(caps, "warn")} not scheduled: no crontab line runs ${manifest.backup.script}`, "warn"),
     );
-    console.log(paint(caps, `  → run \`foxden init --resume\` to install the ${manifest.backup.cron} cron`, "dim"));
+    console.log(paint(caps, `  → foxden install ${manifest.word} --reapply   schedules it, and keeps everything else`, "dim"));
   }
 
   if (latest) {
     console.log(`${symbol(caps, "ok")} newest artifact: ${latest.name} (${ageOf(latest.mtimeMs, now)})`);
   } else {
     console.log(paint(caps, `${symbol(caps, "warn")} no artifact yet in ${installDir}/${BACKUPS_DIR}`, "warn"));
-    console.log(paint(caps, "  → run `foxden backup --now` to take one, then `foxden backup --verify`", "dim"));
+    console.log(paint(caps, "  → run `foxden backup now` to take one, then `foxden backup check`", "dim"));
   }
 
   console.log(
@@ -838,8 +823,8 @@ async function runBackup(args: string[], deps: BackupDeps): Promise<number> {
     console.log(paint(caps, `${symbol(caps, "warn")} the newest backup is not there: its copy failed (${copy.reason})`, "warn"));
   }
   if (leftOut) {
-    const said = leftOut.runs === undefined ? "are not copied off this server" : "are not backed up";
-    console.log(paint(caps, `${symbol(caps, "warn")} ${leftOut.what} ${said}: they stay only on this box`, "warn"));
+    const said = leftOut.runs === undefined ? "are not copied off this server" : "are not backed up: they stay only on this server";
+    console.log(paint(caps, `${symbol(caps, "warn")} ${leftOut.what} ${said}`, "warn"));
     console.log(paint(caps, `  → ${leftOut.fix}`, "dim"));
   }
 

@@ -9,16 +9,16 @@ order: 10
 
 This page is generated from the code. To change it, change the code it is read from.
 
-These are the settings in Vulpes's `.env` file on your server, 144 in all: the ones `foxden init` asks for or creates, and the ones you set yourself. Read one with `foxden config get <KEY>` (add `--reveal` for a secret). Change one you set with `foxden config set <KEY> <value>`, or for a secret `foxden config set <KEY> --stdin`. `foxden config list --json` says, key by key, whether it is yours to set.
+These are the settings in Vulpes's `.env` file on your server: the ones `foxden init` asks for or creates, and the ones you set yourself. Read one with `foxden config get <KEY>` (add `--reveal` for a secret). Change one you set with `foxden config set <KEY> <value>`, or for a secret `foxden config set <KEY> --stdin`. `foxden config list --json` says, key by key, whether it is yours to set.
 
 ## You answer at install
 
 The installer asks for these. Change one later with `foxden config set` (a secret with `--stdin`).
 
-| Setting | Secret | What the installer asks | What it is for |
-| --- | --- | --- | --- |
-| `UPDATER_REGISTRY_USERNAME` |  | Registry username (from Codefox) | The username for pulling the product's images from a private registry; blank pulls public images without signing in. |
-| `UPDATER_REGISTRY_TOKEN` | Yes | Registry pull token | The token for pulling the product's images from a private registry, with UPDATER_REGISTRY_USERNAME; blank pulls without signing in. |
+| Setting | Secret | What the installer asks | What it is for | Where to get it |
+| --- | --- | --- | --- | --- |
+| `UPDATER_REGISTRY_USERNAME` |  | Registry username, only for private images (blank = public) | The username for pulling the product's images from a private registry; blank pulls public images without signing in. | Only for private images. Foxden's images are public.. Blank: Pulls without signing in, which is all public images need. |
+| `UPDATER_REGISTRY_TOKEN` | Yes | Registry pull token, only for private images (blank = public) | The token for pulling the product's images from a private registry, with UPDATER_REGISTRY_USERNAME; blank pulls without signing in. | Only for private images. Foxden's images are public.. Blank: Pulls without signing in. |
 
 ## Created at install
 
@@ -29,7 +29,7 @@ Random secrets the installer creates. Keep a copy: restoring a backup needs the 
 | `APP_SECRET` | Yes | The root secret every encryption and signing key in the product is derived from; at least 32 characters, and back it up with the database. |
 | `POSTGRES_PASSWORD` | Yes | The password of the database owner in the product's own Postgres container, used by migrations and backups; hex only, since it is placed in a connection URL. |
 | `LIBRARY_DB_APP_PASSWORD` | Yes | The password of `library_app`, the database login the app, the collab service and the extractor connect as, which owns nothing; `migrate` sets it on every run, so it can be regenerated, and it is in no backup. |
-| `UPDATER_SECRET` | Yes | The secret that signs requests to the updater sidecar, which installs updates and restarts the product; `foxden init` generates it. |
+| `UPDATER_SECRET` | Yes | The secret that signs requests to the box updater, which installs updates and restarts the product; `foxden init` generates it. |
 | `LIBRARY_SETUP_TOKEN` | Yes | The password, at least 16 characters, that opens the first-boot `/setup` page to create the first administrator with a password; unset, `/setup` stays shut in production, and once an administrator exists it opens nothing. |
 
 ## Worked out at install
@@ -50,6 +50,7 @@ The app works without these. A new install starts each one as it is in the examp
 | --- | --- | --- | --- |
 | `TAG` |  | The image tag every service of this product runs, a commit SHA or `latest`; `foxden update` moves it and `foxden config set TAG` pins it. | `latest` |
 | `COMPOSE_FILE` |  | The Compose files this install runs, separated by `:`, written by `foxden init` so the scripts and a plain `docker compose` run the same stack. | `docker-compose.deploy.yml` |
+| `BOX_POSTGRES` |  | The box's one Postgres server the product's database lives on (foxden-postgres); blank means the product's own db service. | Unset |
 | `LIBRARY_REGISTRY` |  | The registry and namespace every Vulpes image is pulled from, as `<registry>/codefox-library:<TAG>`; set it to the name you tagged your own builds with. | `ghcr.io/codefox-technologies/foxden-suite` |
 | `LIBRARY_PORT` |  | The loopback port the app listens on for your reverse proxy. | `3480` |
 | `LIBRARY_COLLAB_PORT` |  | The loopback port the live-editing (collab) service listens on, which your reverse proxy sends `/collab` to. | `3481` |
@@ -69,7 +70,6 @@ The app works without these. A new install starts each one as it is in the examp
 | `LIBRARY_MEDIA_TOKEN_HOURS` | Yes | How many hours an artifact's media links keep working for a reader who keeps it open; each request still checks the reader's access. | `12` |
 | `LIBRARY_OUTBOX_RETENTION_DAYS` |  | How many days the job queue keeps write events and finished jobs before the extractor's sweep deletes them. | `30` |
 | `LIBRARY_MIRROR_DELIVERY_RETENTION_DAYS` |  | How many days a mirrored space's webhook delivery IDs are kept to refuse a replay; a push older than this is refused too. | `30` |
-| `LIBRARY_GRAPH_CLUSTER_AT` |  | The number of pages in view past which the graph folds branches of the page tree into clusters, each opened with a click. | `5000` |
 | `LIBRARY_SUITE_GUIDE` |  | `on` gives each organisation a read-only Suite guide space with the handbook page and MCP doc of every product this server has, updated with each release; unset or `off` gives none (the template sets `on` for a new install). | `on` |
 | `BACKUP_KEEP_DAYS` |  | How many days the nightly backup keeps its encrypted dumps, and the file copies they refer to, on this server; copies already on the remote are not pruned, and LIBRARY_BLOB_RETENTION_DAYS must stay above it. | `14` |
 | `MONITOR_BACKUP_MAX_AGE_HOURS` |  | How many hours may pass without a new backup before `deploy/monitor.sh` alerts. | `26` |
@@ -87,7 +87,7 @@ The app works without these. A new install starts each one as it is in the examp
 | `LIBRARY_RENDER_TIMEOUT_SECONDS` |  | A PDF render's deadline in seconds, at most `900`; a render past it is stopped and the PDF refused. | `60` |
 | `LIBRARY_RENDER_MAX_PAGES` |  | The most pages one PDF may have; a longer document is refused. | `500` |
 | `LIBRARY_RENDER_MAX_MB` |  | The most a page sent to the renderer may weigh, in MB with its images included; the renderer service takes the same limit. | `50` |
-| `LIBRARY_BRAND_LOGO_KB` |  | The largest logo, in KB, an organisation's brand may carry (Settings, Brand). | `512` |
+| `LIBRARY_BRAND_LOGO_KB` |  | The largest logo, in KB, an organisation's brand may carry (Settings, Company). | `512` |
 | `LIBRARY_ALERT_RENDER_FAILURES` |  | The number of PDFs asked for and not made in 24 hours above which the monitor alerts. | `5` |
 | `LIBRARY_RENDERER_MEMORY` |  | The renderer container's memory limit in Docker's format, such as `1g`; a render that needs more is stopped, and a change needs `docker compose up -d renderer`. | `1g` |
 | `LIBRARY_RENDERER_CPUS` |  | How many CPUs the renderer container may use. | `1` |
@@ -140,7 +140,7 @@ The same on every install. Do not change these.
 
 | Setting | Secret | What it is for | Default |
 | --- | --- | --- | --- |
-| `COMPOSE_PROFILES` |  | Extra Compose profiles to run, comma separated: `updater` adds the updater sidecar that `foxden update` and Admin's update and restart buttons use, and `foxden init` sets it; unset runs only the database, migrations, app, collab service, extractor and renderer. | Unset |
+| `COMPOSE_PROFILES` |  | Extra Compose profiles to run, comma separated: `extractor` runs the extractor in its own container (with `WORKER_IN_APP=0`); none are needed for updates, which the box updater does. | Unset |
 
 ## Set by you
 
@@ -148,6 +148,7 @@ The installer does not manage these. It writes some of them itself: the links to
 
 | Setting | Secret | What it is for | Default |
 | --- | --- | --- | --- |
+| `WORKER_IN_APP` |  | Whether the extractor (reading files, the sweeper, mirrors and outgoing mail and alerts) runs inside the app container (`1`, the default, one container less) or in a separate service (`0`, which also needs `extractor` added to COMPOSE_PROFILES). | `1` |
 | `LIBRARY_PUBLIC_LINKS` |  | Set to `off` to stop anyone making a new share link, outside address or room join link for people outside the organisation, for a server open to the public; links and rooms that already exist keep working. Unset, sharing outside is on. | Unset |
 | `GOOGLE_CLIENT_ID` |  | The client ID of your own Google OAuth app, for signing in with Google and, in a product that connects Google accounts, for that connection; set it with GOOGLE_CLIENT_SECRET. | Unset |
 | `GOOGLE_CLIENT_SECRET` | Yes | The client secret of your own Google OAuth app, the other half of GOOGLE_CLIENT_ID. | Unset |
@@ -184,6 +185,8 @@ The installer does not manage these. It writes some of them itself: the links to
 | `PAMPAS_ORIGIN` |  | The address of Pampas, the forms app, for the app switcher and links to it; filled from CODEFOX_APEX when unset. | Unset |
 | `COMMUNICATIONS_ORIGIN` |  | The address of Culpeo, the support inbox, for the app switcher and links to it; filled from CODEFOX_APEX when unset. | Unset |
 | `CAPE_ORIGIN` |  | The address of Cape, where Vulpes reads a finished call's notes, and for the app switcher; filled from CODEFOX_APEX when unset, and no call is read until LIBRARY_CAPE_SECRET is set. | Unset |
+| `GROWTH_ORIGIN` |  | The address of Swift, the marketing app (campaigns, sign-up forms and their audience), for the app switcher; CODEFOX_APEX never fills it. | Unset |
+| `SECHURA_ORIGIN` |  | The work management app address for the app switcher. Leave blank to hide its tile. | Unset |
 | `SLACK_BOT_TOKEN` | Yes | A Slack bot token with `chat:write` for room alerts, sent to the channel a room's owner names in its settings; unset, nothing is sent to Slack. | Unset |
 | `SLACK_SIGNING_SECRET` | Yes | The signing secret of your Slack app (Basic Information), which verifies Slack's link events; with it and SLACK_BOT_TOKEN (which also needs `links:read` and `links:write`), a link to a page everyone in the company can read unfurls into a card in Slack. Unset, link cards are off and Slack shows its own preview. | Unset |
 | `RECALL_ORIGIN` |  | The address of Arctic, for links to its meetings and for the call notes Vulpes loads from it; filled from CODEFOX_APEX when unset, and it switches nothing on by itself. | Unset |
@@ -196,3 +199,5 @@ The installer does not manage these. It writes some of them itself: the links to
 | `FILES_SECRET_COMMUNICATIONS` | Yes | The secret Culpeo signs its file requests to Vulpes with, so Culpeo keeps its file bytes in Vulpes; the same value as Culpeo's LIBRARY_FILES_SECRET (`foxden link set` writes both), and unset, Culpeo keeps its files on its own volume. | Unset |
 | `FILES_SECRET_FENNEC` | Yes | The secret Fennec signs its file requests to Vulpes with, so Fennec keeps its file bytes in Vulpes; the same value as Fennec's LIBRARY_FILES_SECRET (`foxden link set` writes both), and unset, Fennec keeps its files on its own volume. | Unset |
 | `FILES_SECRET_MANAGEMENT` | Yes | The secret Foxden Admin signs its file requests to Vulpes with, for the files people and agents hand the codefox MCP gateway; the same value as Admin's LIBRARY_FILES_SECRET (`foxden link set` writes both), and unset, Admin keeps them on its own volume. | Unset |
+| `FILES_SECRET_GROWTH` | Yes | The secret Swift signs its file requests to Vulpes with, so Swift keeps its file bytes in Vulpes; the same value as Swift's LIBRARY_FILES_SECRET, and unset, Swift keeps its files on its own volume. | Unset |
+| `FILES_SECRET_SECHURA` | Yes | Shared with Sechura as LIBRARY_FILES_SECRET when this Library stores its files. Leave blank for a standalone installation. | Unset |

@@ -3,12 +3,9 @@
  * one document home: whatever a person uploads or a product generates is filed there as a page with versions,
  * with a link back to the record it came from. The product keeps its own record; Library keeps the filed copy.
  *
- * - **One door on Library's origin,** {@link LIBRARY_DOCUMENTS_PATH}, for every product. The product names itself
- *   in {@link SOURCE_HEADER} so Library can pick the pair's secret, the signature proves it, and the parsed body's
- *   `source` must say the same. Each product signs with **its own pair's secret** (`LIBRARY_CORSAC_SECRET`,
+ * - **One message,** `document.file`, through the suite door (`../suite/door.ts`); the parsed body's `source` must be the
+ *   app that signed. Each product signs with **its own pair's secret** (`LIBRARY_CORSAC_SECRET`,
  *   `LIBRARY_FENNEC_SECRET`, …), never a suite-wide one: one product's credential cannot file as another.
- * - **Signed as every Library pair is:** a POST signed over `${timestamp}.${body}`, inside the suite's 300 s window,
- *   verified over the raw body before anything is parsed.
  * - **Idempotent on (source, document, version).** `id` is {@link filingId} of the three, the same on every retry,
  *   and Library answers a version it already filed with the page it became. A retry after a lost answer files
  *   nothing twice.
@@ -28,15 +25,10 @@
 import { z } from "zod/v4";
 import { boundedArray } from "../validation/bounded-array-v4.ts";
 import { codeShapedId, fileRefSchema } from "./events.ts";
-import { signFennecToLibrary, verifyFennecToLibrary, type VerifyFennecToLibraryResult } from "./library-fennec.ts";
+import { documentFile } from "../suite/app-messages.ts";
+import { askPeer } from "../suite/call.ts";
 
 export const LIBRARY_FILING_VERSION = 1 as const;
-
-/** On Library's origin: every product's filings. */
-export const LIBRARY_DOCUMENTS_PATH = "/api/suite/documents";
-
-/** Which product is filing. Unsigned, it only picks the secret the signature is checked with. */
-export const SOURCE_HEADER = "x-codefox-source";
 
 /**
  * What each product files, as kind → the folder it lands in. Adding a product is a row here, its pair's peer in
@@ -162,22 +154,6 @@ export function buildLibraryFiling(input: Unstamped): LibraryFiling {
   });
 }
 
-/** The headers for one POST of exactly `body`, from `source`, to {@link LIBRARY_DOCUMENTS_PATH}. */
-export function signLibraryFiling(body: string, source: FilingSource, secret: string, now: () => Date = () => new Date()): Record<string, string> {
-  return { ...signFennecToLibrary(body, secret, now), [SOURCE_HEADER]: source };
-}
-
-/** Over the RAW body, before it is parsed. Never throws. */
-export function verifyLibraryFiling(input: { rawBody: string; headers: { get(name: string): string | null }; secret: string; now?: () => Date }): VerifyFennecToLibraryResult {
-  return verifyFennecToLibrary(input);
-}
-
-/** The source named in the request, if it is one that files; still to be proved by the signature. */
-export function claimedFilingSource(headers: { get(name: string): string | null }): FilingSource | null {
-  const claimed = headers.get(SOURCE_HEADER);
-  return claimed && (FILING_SOURCES as string[]).includes(claimed) ? (claimed as FilingSource) : null;
-}
-
 export type FilingResult =
   /** Library has it: record the page on the source's row. */
   | { status: "filed"; pageId: string; url: string; version: number }
@@ -199,25 +175,15 @@ export async function fileToLibrary(input: {
   timeoutMs?: number;
   now?: () => Date;
 }): Promise<FilingResult> {
-  const { filing, origin, secret, fetchImpl = fetch, timeoutMs = 60_000, now } = input;
-  const body = JSON.stringify(filing);
-  let res: Response;
-  try {
-    res = await fetchImpl(new URL(LIBRARY_DOCUMENTS_PATH, origin), {
-      method: "POST",
-      headers: signLibraryFiling(body, filing.source, secret, now),
-      body,
-      redirect: "error",
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-  } catch (err) {
-    return { status: "retry", reason: err instanceof Error ? err.name : "transport_error" };
+  const { filing, origin, secret, fetchImpl, timeoutMs = 60_000, now } = input;
+  const said = await askPeer(documentFile, filing, {
+    from: filing.source, to: "library", peer: { origin, secret }, timeoutMs, now, fetchImpl,
+  });
+  if (!said.ok) {
+    if (said.why !== "status") return { status: "retry", reason: said.why === "unreadable" ? "unreadable_answer" : said.why };
+    const error = (said.body as { error?: unknown } | null | undefined)?.error;
+    return { status: "retry", reason: typeof error === "string" && (LIBRARY_FILING_ERRORS as readonly string[]).includes(error) ? error : `http_${said.status}` };
   }
-  if (!res.ok) {
-    const error = await res.json().then((b: { error?: unknown }) => b?.error, () => null);
-    return { status: "retry", reason: typeof error === "string" && (LIBRARY_FILING_ERRORS as readonly string[]).includes(error) ? error : `http_${res.status}` };
-  }
-  const answer = libraryFilingAnswerSchema.safeParse(await res.json().catch(() => null));
-  if (!answer.success) return { status: "retry", reason: "unreadable_answer" };
-  return answer.data;
+  const answer = libraryFilingAnswerSchema.safeParse(said.data);
+  return answer.success ? answer.data : { status: "retry", reason: "unreadable_answer" };
 }

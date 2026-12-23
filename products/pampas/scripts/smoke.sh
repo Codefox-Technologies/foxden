@@ -25,7 +25,7 @@ compose() { docker compose -p pampas-smoke "$@"; }
 # performs on the box on deploy — and put the links back on the way out. A
 # bare `docker compose -f compose.yaml up --build` in this directory needs the
 # same treatment. EVERY symlink under packages/ belongs in the loop below:
-# brand was added without one and took the smoke test red on main.
+# brand and doc-reader-rs were each added without one and took the smoke test red on main.
 MATERIALIZED=""
 restore_links() {
   local name
@@ -36,7 +36,7 @@ restore_links() {
   MATERIALIZED=""
 }
 trap restore_links EXIT
-for name in shared brand; do
+for name in shared brand doc-reader-rs; do
   if [ -L "packages/$name" ]; then
     rm "packages/$name"
     mkdir -p "packages/$name"

@@ -50,6 +50,7 @@ function ChoiceStates({ kind }: { kind: "checkbox" | "radio" | "switch" }) {
     <Specimen caption="Checked and focused"><Force state="focus"><Control label="Email notifications" defaultChecked /></Force></Specimen>
     <Specimen caption="Checked, pressed"><Force state="pressed"><Control label="Email notifications" defaultChecked /></Force></Specimen>
     {kind === "checkbox" && <Specimen caption="Indeterminate"><Checkbox label="All workspaces" indeterminate /></Specimen>}
+    {kind === "checkbox" && <Specimen caption="Round, to mark something done"><Checkbox round label="Send the quote" /><Checkbox round label="Book the room" defaultChecked /></Specimen>}
     <Specimen caption="Disabled"><Control label="Email notifications" disabled /><Control label="Weekly digest" defaultChecked disabled /></Specimen>
     <Specimen caption="Read-only"><Control label="Managed by your organisation" defaultChecked readOnly /></Specimen>
     <Specimen caption="Invalid, with error"><Field label="Consent" error="Confirm before continuing."><Control label="I have permission to invite these people" /></Field></Specimen>
@@ -153,6 +154,7 @@ export function FormsPage() {
         <Specimen caption="At 90 percent"><Field label="Short description"><Textarea showCount maxLength={100} defaultValue="A quarterly survey of Northwind customers about delivery times, returns and the help desk." /></Field></Specimen>
         <Specimen caption="Soft limit exceeded"><Field label="Summary"><Textarea showCount maxLength={100} softLimit defaultValue="Customers rated delivery highly but asked for faster refunds, clearer labels and weekend phone support, too." /></Field></Specimen>
         <Specimen caption="Long label"><Field label="A short description of the work your team does and who this workspace is for"><Textarea autoGrow rows={2} maxRows={4} showCount maxLength={500} defaultValue="This field grows as you write, then scrolls after four rows." /></Field></Specimen>
+        <Specimen caption="Mono: pasted source"><Field label="Your HTML"><Textarea mono rows={4} spellCheck={false} defaultValue={'<table role="presentation">\n  <tr><td><strong>Opening hours</strong></td></tr>\n</table>'} /></Field></Specimen>
         {sizes.map(size => <Specimen key={size} caption={`Size: ${size}`}><Field label="Notes"><Textarea size={size} rows={2} placeholder="Add a note" /></Field></Specimen>)}
       </Grid>
     </Section>
@@ -202,8 +204,9 @@ export function FormsPage() {
     <Section title="FormGrid" lede="Related fields share label, hint, control and error tracks. The container stacks them on a phone without blank spacer text.">
       <Specimen wide caption="Aligned controls with unequal guidance"><FormGrid><Field label="Company name"><Input defaultValue="Northwind studio" /></Field><Field label="Email domain" hint="Leave blank when people should join by invitation only."><Input defaultValue="northwind.example" /></Field></FormGrid></Specimen>
     </Section>
-    <Section title="FormSection" lede="FormSection puts its title and description beside its fields from 900px, and stacks them below that width.">
+    <Section title="FormSection" lede="FormSection puts its title and description beside its fields from 900px, and stacks them below that width. With stacked, the title stays above the fields at every width: for a form in a page's column or beside a preview.">
       <Specimen wide caption="A section, with no enclosing card"><FormSection title="Your workspace" description="A recognisable name helps people find the right place."><Field label="Workspace name"><Input defaultValue="Northwind studio" /></Field></FormSection></Specimen>
+      <Specimen wide caption="Stacked: the title above the fields at every width"><FormSection stacked title="Your workspace" description="A recognisable name helps people find the right place."><Field label="Workspace name"><Input defaultValue="Northwind studio" /></Field></FormSection></Specimen>
     </Section>
     <Section title="FormActions" lede="The row of buttons that ends a form, with the primary action last. On a long form it can stay pinned to the bottom of the screen."><Specimen wide caption="Secondary, then primary"><FormActions><Button type="button">Cancel</Button><Button type="button" variant="primary">Save changes</Button></FormActions></Specimen></Section>
     <Section title="Kbd" lede="A key or a shortcut drawn as keycaps, for hints and help. The modifier reads Command on a Mac and Control everywhere else."><Grid><Specimen caption="Platform modifier"><Kbd keys={["mod", "K"]} /></Specimen><Specimen caption="A sequence"><Kbd keys={["shift", "enter"]} /></Specimen><Specimen caption="A single key"><Kbd keys={["/"]} /></Specimen></Grid></Section>

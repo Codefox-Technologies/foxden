@@ -1,0 +1,5565 @@
+{
+  "people": {
+    "rosa": {"name": "Rosa Bianchi", "team": "people_team"},
+    "kemi": {"name": "Kemi Osei", "team": "recruiters"},
+    "jonah": {"name": "Jonah Price", "team": "recruiters"},
+    "hugo": {"name": "Hugo Martin"},
+    "isla": {"name": "Isla Campbell"},
+    "wes": {"name": "Wes Ahmed"}
+  },
+  "accounts": [
+    {"key": "sample_amelia", "name": "Amelia Grant"},
+    {"key": "sample_daniel", "name": "Daniel Okoro"},
+    {"key": "sample_sofia", "name": "Sofia Lin"}
+  ],
+  "records": [
+    {
+      "ref": "job0",
+      "board": "jobs",
+      "title": "Senior backend engineer",
+      "values": {
+        "status": "open",
+        "department": "Engineering",
+        "location": "Leeds or remote",
+        "employment": "Full time",
+        "hiring_manager": {"$who": "hugo"},
+        "recruiter": {"$who": "jonah"},
+        "headcount": 2,
+        "salary_min": 6500000,
+        "salary_max": 8000000,
+        "target_date": {"$date": 35},
+        "description": "We're hiring a senior backend engineer to join our engineering team in Leeds or remote.",
+        "posted_on": {"$date": -40}
+      }
+    },
+    {
+      "ref": "job1",
+      "board": "jobs",
+      "title": "Product designer",
+      "values": {
+        "status": "open",
+        "department": "Engineering",
+        "location": "Leeds",
+        "employment": "Full time",
+        "hiring_manager": {"$who": "isla"},
+        "recruiter": {"$who": "kemi"},
+        "headcount": 1,
+        "salary_min": 5000000,
+        "salary_max": 6000000,
+        "target_date": {"$date": 50},
+        "description": "We're hiring a product designer to join our engineering team in Leeds.",
+        "posted_on": {"$date": -25}
+      }
+    },
+    {
+      "ref": "job2",
+      "board": "jobs",
+      "title": "Account executive",
+      "values": {
+        "status": "open",
+        "department": "Sales",
+        "location": "London",
+        "employment": "Full time",
+        "hiring_manager": {"$who": "wes"},
+        "recruiter": {"$who": "jonah"},
+        "headcount": 3,
+        "salary_min": 4500000,
+        "salary_max": 5500000,
+        "target_date": {"$date": 25},
+        "description": "We're hiring a account executive to join our sales team in London.",
+        "posted_on": {"$date": -50}
+      }
+    },
+    {
+      "ref": "job3",
+      "board": "jobs",
+      "title": "Customer success manager",
+      "values": {
+        "status": "filled",
+        "department": "Sales",
+        "location": "Manchester",
+        "employment": "Full time",
+        "hiring_manager": {"$who": "hugo"},
+        "recruiter": {"$who": "jonah"},
+        "headcount": 1,
+        "salary_min": 4000000,
+        "salary_max": 4800000,
+        "target_date": {"$date": -5},
+        "description": "We're hiring a customer success manager to join our sales team in Manchester.",
+        "posted_on": {"$date": -80},
+        "filled_on": {"$date": -28}
+      }
+    },
+    {
+      "ref": "job4",
+      "board": "jobs",
+      "title": "Operations coordinator",
+      "values": {
+        "status": "open",
+        "department": "Operations",
+        "location": "Leeds",
+        "employment": "Full time",
+        "hiring_manager": {"$who": "isla"},
+        "recruiter": {"$who": "kemi"},
+        "headcount": 1,
+        "salary_min": 2800000,
+        "salary_max": 3200000,
+        "target_date": {"$date": 57},
+        "description": "We're hiring a operations coordinator to join our operations team in Leeds.",
+        "posted_on": {"$date": -18}
+      }
+    },
+    {
+      "ref": "job5",
+      "board": "jobs",
+      "title": "Finance business partner",
+      "values": {
+        "status": "approval",
+        "department": "Finance",
+        "location": "Leeds",
+        "employment": "Full time",
+        "hiring_manager": {"$who": "wes"},
+        "recruiter": {"$who": "kemi"},
+        "headcount": 1,
+        "salary_min": 5500000,
+        "salary_max": 6500000,
+        "target_date": {"$date": 60},
+        "description": "We're hiring a finance business partner to join our finance team in Leeds."
+      }
+    },
+    {
+      "ref": "job6",
+      "board": "jobs",
+      "title": "People advisor",
+      "values": {
+        "status": "filled",
+        "department": "People",
+        "location": "Leeds",
+        "employment": "Full time",
+        "hiring_manager": {"$who": "hugo"},
+        "recruiter": {"$who": "kemi"},
+        "headcount": 1,
+        "salary_min": 3200000,
+        "salary_max": 3800000,
+        "target_date": {"$date": 5},
+        "description": "We're hiring a people advisor to join our people team in Leeds.",
+        "posted_on": {"$date": -70},
+        "filled_on": {"$date": -34}
+      }
+    },
+    {
+      "ref": "job7",
+      "board": "jobs",
+      "title": "Content marketer",
+      "values": {
+        "status": "on_hold",
+        "department": "Marketing",
+        "location": "Remote",
+        "employment": "Full time",
+        "hiring_manager": {"$who": "isla"},
+        "recruiter": {"$who": "jonah"},
+        "headcount": 1,
+        "salary_min": 3500000,
+        "salary_max": 4200000,
+        "target_date": {"$date": 40},
+        "description": "We're hiring a content marketer to join our marketing team in Remote.",
+        "posted_on": {"$date": -35}
+      }
+    },
+    {
+      "ref": "job8",
+      "board": "jobs",
+      "title": "Data analyst",
+      "values": {
+        "status": "open",
+        "department": "Operations",
+        "location": "Manchester",
+        "employment": "Full time",
+        "hiring_manager": {"$who": "wes"},
+        "recruiter": {"$who": "jonah"},
+        "headcount": 1,
+        "salary_min": 4200000,
+        "salary_max": 5000000,
+        "target_date": {"$date": 63},
+        "description": "We're hiring a data analyst to join our operations team in Manchester.",
+        "posted_on": {"$date": -12}
+      }
+    },
+    {
+      "ref": "job9",
+      "board": "jobs",
+      "title": "Graduate engineer",
+      "values": {
+        "status": "draft",
+        "department": "Engineering",
+        "location": "Leeds",
+        "employment": "Full time",
+        "hiring_manager": {"$who": "hugo"},
+        "recruiter": {"$who": "kemi"},
+        "headcount": 2,
+        "salary_min": 2900000,
+        "salary_max": 3100000,
+        "target_date": {"$date": 60},
+        "description": "We're hiring a graduate engineer to join our engineering team in Leeds."
+      }
+    },
+    {
+      "ref": "cand0",
+      "board": "candidates",
+      "title": "Amelia Grant",
+      "values": {
+        "email": "amelia.grant@mail.example",
+        "phone": "07181 635139",
+        "location": "Remote",
+        "source": "Careers page",
+        "skills": ["Sales", "Leadership", "Data"],
+        "consent": true,
+        "keep_until": {"$date": 243}
+      },
+      "account": "sample_amelia"
+    },
+    {
+      "ref": "cand1",
+      "board": "candidates",
+      "title": "Daniel Okoro",
+      "values": {
+        "email": "daniel.okoro@mail.example",
+        "phone": "07286 870108",
+        "location": "York",
+        "source": "Careers page",
+        "skills": ["Design", "Sales"],
+        "consent": true,
+        "keep_until": {"$date": 42}
+      },
+      "account": "sample_daniel"
+    },
+    {
+      "ref": "cand2",
+      "board": "candidates",
+      "title": "Sofia Lin",
+      "values": {
+        "email": "sofia.lin@mail.example",
+        "phone": "07696 433050",
+        "location": "Sheffield",
+        "source": "Job board",
+        "skills": ["Operations", "Leadership", "Sales"],
+        "consent": true,
+        "keep_until": {"$date": 90}
+      },
+      "account": "sample_sofia"
+    },
+    {
+      "ref": "cand3",
+      "board": "candidates",
+      "title": "Femi Shah",
+      "values": {
+        "email": "femi.shah@mail.example",
+        "phone": "07704 352595",
+        "location": "Remote",
+        "source": "Careers page",
+        "skills": ["Data"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand4",
+      "board": "candidates",
+      "title": "Kofi Adams",
+      "values": {
+        "email": "kofi.adams@mail.example",
+        "phone": "07773 734015",
+        "location": "Sheffield",
+        "source": "Careers page",
+        "skills": ["Data", "Finance"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand5",
+      "board": "candidates",
+      "title": "Vikram Shaw",
+      "values": {
+        "email": "vikram.shaw@mail.example",
+        "phone": "07176 501004",
+        "location": "Leeds",
+        "source": "LinkedIn",
+        "skills": ["Operations", "Design"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand6",
+      "board": "candidates",
+      "title": "Zac Shaw",
+      "values": {
+        "email": "zac.shaw@mail.example",
+        "phone": "07633 237790",
+        "location": "Manchester",
+        "source": "Job board",
+        "skills": ["Design", "Operations"],
+        "consent": true,
+        "keep_until": {"$date": 287}
+      }
+    },
+    {
+      "ref": "cand7",
+      "board": "candidates",
+      "title": "Ewan Patel",
+      "values": {
+        "email": "ewan.patel@mail.example",
+        "phone": "07857 697648",
+        "location": "Remote",
+        "source": "Referral",
+        "skills": ["Design", "Finance", "Engineering"],
+        "consent": true,
+        "keep_until": {"$date": 182}
+      }
+    },
+    {
+      "ref": "cand8",
+      "board": "candidates",
+      "title": "Hana Mehta",
+      "values": {
+        "email": "hana.mehta@mail.example",
+        "phone": "07713 716425",
+        "location": "London",
+        "source": "Job board",
+        "skills": ["Finance"],
+        "consent": true,
+        "keep_until": {"$date": 201}
+      }
+    },
+    {
+      "ref": "cand9",
+      "board": "candidates",
+      "title": "Owen Ellis",
+      "values": {
+        "email": "owen.ellis@mail.example",
+        "phone": "07335 322796",
+        "location": "Manchester",
+        "source": "Job board",
+        "skills": ["Data"],
+        "consent": true,
+        "keep_until": {"$date": 29}
+      }
+    },
+    {
+      "ref": "cand10",
+      "board": "candidates",
+      "title": "Tara Chen",
+      "values": {
+        "email": "tara.chen@mail.example",
+        "phone": "07276 512737",
+        "location": "Sheffield",
+        "source": "Job board",
+        "skills": ["Finance", "Data"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand11",
+      "board": "candidates",
+      "title": "Zac Rossi",
+      "values": {
+        "email": "zac.rossi@mail.example",
+        "phone": "07882 974723",
+        "location": "Manchester",
+        "source": "Agency",
+        "skills": ["Data", "Engineering", "Sales"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand12",
+      "board": "candidates",
+      "title": "Nikhil Fischer",
+      "values": {
+        "email": "nikhil.fischer@mail.example",
+        "phone": "07323 799075",
+        "location": "London",
+        "source": "Referral",
+        "skills": ["Data", "Sales"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand13",
+      "board": "candidates",
+      "title": "Ursula Wright",
+      "values": {
+        "email": "ursula.wright@mail.example",
+        "phone": "07566 847416",
+        "location": "Remote",
+        "source": "Job board",
+        "skills": ["Finance", "Design", "Engineering"],
+        "consent": true,
+        "keep_until": {"$date": 124}
+      }
+    },
+    {
+      "ref": "cand14",
+      "board": "candidates",
+      "title": "Olivia Okoro",
+      "values": {
+        "email": "olivia.okoro@mail.example",
+        "phone": "07155 575537",
+        "location": "York",
+        "source": "Referral",
+        "skills": ["Engineering"],
+        "consent": true,
+        "keep_until": {"$date": 122}
+      }
+    },
+    {
+      "ref": "cand15",
+      "board": "candidates",
+      "title": "Chloe Kumar",
+      "values": {
+        "email": "chloe.kumar@mail.example",
+        "phone": "07872 606960",
+        "location": "Leeds",
+        "source": "Job board",
+        "skills": ["Operations", "Sales"],
+        "consent": true,
+        "keep_until": {"$date": 325}
+      }
+    },
+    {
+      "ref": "cand16",
+      "board": "candidates",
+      "title": "Lucy Park",
+      "values": {
+        "email": "lucy.park@mail.example",
+        "phone": "07538 827587",
+        "location": "Leeds",
+        "source": "Job board",
+        "skills": ["Leadership"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand17",
+      "board": "candidates",
+      "title": "Vikram Lin",
+      "values": {
+        "email": "vikram.lin@mail.example",
+        "phone": "07188 728872",
+        "location": "York",
+        "source": "LinkedIn",
+        "skills": ["Engineering", "Data", "Operations"],
+        "consent": true,
+        "keep_until": {"$date": 266}
+      }
+    },
+    {
+      "ref": "cand18",
+      "board": "candidates",
+      "title": "Sana Wright",
+      "values": {
+        "email": "sana.wright@mail.example",
+        "phone": "07729 494457",
+        "location": "Manchester",
+        "source": "Referral",
+        "skills": ["Engineering", "Design", "Finance"],
+        "consent": true,
+        "keep_until": {"$date": 350}
+      }
+    },
+    {
+      "ref": "cand19",
+      "board": "candidates",
+      "title": "Ella Osei",
+      "values": {
+        "email": "ella.osei@mail.example",
+        "phone": "07179 268119",
+        "location": "Remote",
+        "source": "Careers page",
+        "skills": ["Engineering", "Data"],
+        "consent": true,
+        "keep_until": {"$date": 117}
+      }
+    },
+    {
+      "ref": "cand20",
+      "board": "candidates",
+      "title": "Rosa Murphy",
+      "values": {
+        "email": "rosa.murphy@mail.example",
+        "phone": "07157 465495",
+        "location": "London",
+        "source": "Referral",
+        "skills": ["Engineering", "Design", "Leadership"],
+        "consent": true,
+        "keep_until": {"$date": 271}
+      }
+    },
+    {
+      "ref": "cand21",
+      "board": "candidates",
+      "title": "Sana Patel",
+      "values": {
+        "email": "sana.patel@mail.example",
+        "phone": "07800 847703",
+        "location": "London",
+        "source": "Agency",
+        "skills": ["Sales", "Design"],
+        "consent": true,
+        "keep_until": {"$date": 182}
+      }
+    },
+    {
+      "ref": "cand22",
+      "board": "candidates",
+      "title": "Amira Osei",
+      "values": {
+        "email": "amira.osei@mail.example",
+        "phone": "07124 689130",
+        "location": "Sheffield",
+        "source": "Job board",
+        "skills": ["Design", "Finance"],
+        "consent": true,
+        "keep_until": {"$date": 13}
+      }
+    },
+    {
+      "ref": "cand23",
+      "board": "candidates",
+      "title": "Zac Kumar",
+      "values": {
+        "email": "zac.kumar@mail.example",
+        "phone": "07330 633787",
+        "location": "Remote",
+        "source": "LinkedIn",
+        "skills": ["Leadership", "Engineering", "Sales"],
+        "consent": true,
+        "keep_until": {"$date": -15}
+      }
+    },
+    {
+      "ref": "cand24",
+      "board": "candidates",
+      "title": "Amira Adams",
+      "values": {
+        "email": "amira.adams@mail.example",
+        "phone": "07234 709392",
+        "location": "Leeds",
+        "source": "Referral",
+        "skills": ["Finance", "Operations"],
+        "consent": true,
+        "keep_until": {"$date": 126}
+      }
+    },
+    {
+      "ref": "cand25",
+      "board": "candidates",
+      "title": "Nikhil Kowalski",
+      "values": {
+        "email": "nikhil.kowalski@mail.example",
+        "phone": "07587 476034",
+        "location": "Leeds",
+        "source": "Careers page",
+        "skills": ["Data", "Finance"],
+        "consent": true,
+        "keep_until": {"$date": 304}
+      }
+    },
+    {
+      "ref": "cand26",
+      "board": "candidates",
+      "title": "Rosa Bradley",
+      "values": {
+        "email": "rosa.bradley@mail.example",
+        "phone": "07991 246196",
+        "location": "Leeds",
+        "source": "Referral",
+        "skills": ["Leadership", "Sales", "Engineering"],
+        "consent": true,
+        "keep_until": {"$date": 268}
+      }
+    },
+    {
+      "ref": "cand27",
+      "board": "candidates",
+      "title": "Petra Doyle",
+      "values": {
+        "email": "petra.doyle@mail.example",
+        "phone": "07787 120994",
+        "location": "York",
+        "source": "Referral",
+        "skills": ["Sales"],
+        "consent": true,
+        "keep_until": {"$date": 1}
+      }
+    },
+    {
+      "ref": "cand28",
+      "board": "candidates",
+      "title": "Kemi Okafor",
+      "values": {
+        "email": "kemi.okafor@mail.example",
+        "phone": "07779 238739",
+        "location": "Sheffield",
+        "source": "LinkedIn",
+        "skills": ["Sales", "Leadership", "Engineering"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand29",
+      "board": "candidates",
+      "title": "Amira Shaw",
+      "values": {
+        "email": "amira.shaw@mail.example",
+        "phone": "07384 654383",
+        "location": "Remote",
+        "source": "Job board",
+        "skills": ["Leadership"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand30",
+      "board": "candidates",
+      "title": "Chloe Price",
+      "values": {
+        "email": "chloe.price@mail.example",
+        "phone": "07426 395159",
+        "location": "Remote",
+        "source": "Careers page",
+        "skills": ["Data", "Engineering", "Operations"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand31",
+      "board": "candidates",
+      "title": "Priya Shaw",
+      "values": {
+        "email": "priya.shaw@mail.example",
+        "phone": "07454 331755",
+        "location": "York",
+        "source": "Referral",
+        "skills": ["Data"],
+        "consent": true,
+        "keep_until": {"$date": 286}
+      }
+    },
+    {
+      "ref": "cand32",
+      "board": "candidates",
+      "title": "Femi Adeyemi",
+      "values": {
+        "email": "femi.adeyemi@mail.example",
+        "phone": "07307 742957",
+        "location": "Manchester",
+        "source": "Agency",
+        "skills": ["Engineering", "Design"],
+        "consent": true,
+        "keep_until": {"$date": 129}
+      }
+    },
+    {
+      "ref": "cand33",
+      "board": "candidates",
+      "title": "Quinn Lee",
+      "values": {
+        "email": "quinn.lee@mail.example",
+        "phone": "07717 337806",
+        "location": "London",
+        "source": "LinkedIn",
+        "skills": ["Sales", "Operations"],
+        "consent": true,
+        "keep_until": {"$date": 232}
+      }
+    },
+    {
+      "ref": "cand34",
+      "board": "candidates",
+      "title": "Xander Hassan",
+      "values": {
+        "email": "xander.hassan@mail.example",
+        "phone": "07523 517443",
+        "location": "Remote",
+        "source": "Careers page",
+        "skills": ["Operations", "Leadership", "Design"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand35",
+      "board": "candidates",
+      "title": "Rhys Okafor",
+      "values": {
+        "email": "rhys.okafor@mail.example",
+        "phone": "07160 434819",
+        "location": "Sheffield",
+        "source": "Job board",
+        "skills": ["Engineering"],
+        "consent": true,
+        "keep_until": {"$date": 308}
+      }
+    },
+    {
+      "ref": "cand36",
+      "board": "candidates",
+      "title": "Vera Morgan",
+      "values": {
+        "email": "vera.morgan@mail.example",
+        "phone": "07854 574411",
+        "location": "Remote",
+        "source": "Referral",
+        "skills": ["Data"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand37",
+      "board": "candidates",
+      "title": "Rosa Wright",
+      "values": {
+        "email": "rosa.wright@mail.example",
+        "phone": "07301 977434",
+        "location": "London",
+        "source": "Careers page",
+        "skills": ["Operations", "Design", "Finance"],
+        "consent": true,
+        "keep_until": {"$date": 260}
+      }
+    },
+    {
+      "ref": "cand38",
+      "board": "candidates",
+      "title": "Darcy Thompson",
+      "values": {
+        "email": "darcy.thompson@mail.example",
+        "phone": "07294 503048",
+        "location": "Manchester",
+        "source": "LinkedIn",
+        "skills": ["Finance", "Engineering", "Operations"],
+        "consent": true,
+        "keep_until": {"$date": 100}
+      }
+    },
+    {
+      "ref": "cand39",
+      "board": "candidates",
+      "title": "Jess Adams",
+      "values": {
+        "email": "jess.adams@mail.example",
+        "phone": "07615 214530",
+        "location": "Manchester",
+        "source": "Careers page",
+        "skills": ["Leadership"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand40",
+      "board": "candidates",
+      "title": "Lucy Hughes",
+      "values": {
+        "email": "lucy.hughes@mail.example",
+        "phone": "07760 396732",
+        "location": "Leeds",
+        "source": "Careers page",
+        "skills": ["Design"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand41",
+      "board": "candidates",
+      "title": "Gethin Okoro",
+      "values": {
+        "email": "gethin.okoro@mail.example",
+        "phone": "07718 719168",
+        "location": "Sheffield",
+        "source": "Careers page",
+        "skills": ["Operations", "Finance"],
+        "consent": true,
+        "keep_until": {"$date": 359}
+      }
+    },
+    {
+      "ref": "cand42",
+      "board": "candidates",
+      "title": "Chloe Murphy",
+      "values": {
+        "email": "chloe.murphy@mail.example",
+        "phone": "07347 769308",
+        "location": "London",
+        "source": "LinkedIn",
+        "skills": ["Design", "Finance", "Engineering"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand43",
+      "board": "candidates",
+      "title": "Femi Evans",
+      "values": {
+        "email": "femi.evans@mail.example",
+        "phone": "07215 587516",
+        "location": "Remote",
+        "source": "LinkedIn",
+        "skills": ["Sales", "Operations", "Design"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand44",
+      "board": "candidates",
+      "title": "Tara Okoro",
+      "values": {
+        "email": "tara.okoro@mail.example",
+        "phone": "07890 866219",
+        "location": "Leeds",
+        "source": "LinkedIn",
+        "skills": ["Sales", "Data"],
+        "consent": true,
+        "keep_until": {"$date": 163}
+      }
+    },
+    {
+      "ref": "cand45",
+      "board": "candidates",
+      "title": "Sami Shah",
+      "values": {
+        "email": "sami.shah@mail.example",
+        "phone": "07140 846011",
+        "location": "Remote",
+        "source": "LinkedIn",
+        "skills": ["Design", "Data", "Finance"],
+        "consent": true,
+        "keep_until": {"$date": 328}
+      }
+    },
+    {
+      "ref": "cand46",
+      "board": "candidates",
+      "title": "Jess Mehta",
+      "values": {
+        "email": "jess.mehta@mail.example",
+        "phone": "07715 848592",
+        "location": "London",
+        "source": "Agency",
+        "skills": ["Operations", "Leadership"],
+        "consent": true,
+        "keep_until": {"$date": -8}
+      }
+    },
+    {
+      "ref": "cand47",
+      "board": "candidates",
+      "title": "Yara Kumar",
+      "values": {
+        "email": "yara.kumar@mail.example",
+        "phone": "07613 830684",
+        "location": "Sheffield",
+        "source": "Careers page",
+        "skills": ["Finance"],
+        "consent": true,
+        "keep_until": {"$date": 189}
+      }
+    },
+    {
+      "ref": "cand48",
+      "board": "candidates",
+      "title": "Owen Campbell",
+      "values": {
+        "email": "owen.campbell@mail.example",
+        "phone": "07928 174660",
+        "location": "York",
+        "source": "Careers page",
+        "skills": ["Leadership", "Design"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand49",
+      "board": "candidates",
+      "title": "Chloe Adeyemi",
+      "values": {
+        "email": "chloe.adeyemi@mail.example",
+        "phone": "07212 721751",
+        "location": "Remote",
+        "source": "LinkedIn",
+        "skills": ["Operations"],
+        "consent": true,
+        "keep_until": {"$date": 360}
+      }
+    },
+    {
+      "ref": "cand50",
+      "board": "candidates",
+      "title": "Grace Kumar",
+      "values": {
+        "email": "grace.kumar@mail.example",
+        "phone": "07810 130768",
+        "location": "Leeds",
+        "source": "Referral",
+        "skills": ["Leadership", "Sales"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand51",
+      "board": "candidates",
+      "title": "Jess Morgan",
+      "values": {
+        "email": "jess.morgan@mail.example",
+        "phone": "07995 287092",
+        "location": "London",
+        "source": "Job board",
+        "skills": ["Engineering"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand52",
+      "board": "candidates",
+      "title": "Darcy Hart",
+      "values": {
+        "email": "darcy.hart@mail.example",
+        "phone": "07400 494862",
+        "location": "Sheffield",
+        "source": "Careers page",
+        "skills": ["Data", "Design"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand53",
+      "board": "candidates",
+      "title": "Zoe Shah",
+      "values": {
+        "email": "zoe.shah@mail.example",
+        "phone": "07723 404175",
+        "location": "London",
+        "source": "Referral",
+        "skills": ["Engineering", "Finance", "Leadership"],
+        "consent": true,
+        "keep_until": {"$date": 58}
+      }
+    },
+    {
+      "ref": "cand54",
+      "board": "candidates",
+      "title": "Chloe Rossi",
+      "values": {
+        "email": "chloe.rossi@mail.example",
+        "phone": "07467 806876",
+        "location": "Manchester",
+        "source": "Job board",
+        "skills": ["Operations", "Finance"],
+        "consent": true,
+        "keep_until": {"$date": 154}
+      }
+    },
+    {
+      "ref": "cand55",
+      "board": "candidates",
+      "title": "Aisha Wright",
+      "values": {
+        "email": "aisha.wright@mail.example",
+        "phone": "07947 824787",
+        "location": "London",
+        "source": "Careers page",
+        "skills": ["Data", "Finance"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand56",
+      "board": "candidates",
+      "title": "Ben Ahmed",
+      "values": {
+        "email": "ben.ahmed@mail.example",
+        "phone": "07949 586095",
+        "location": "Sheffield",
+        "source": "Job board",
+        "skills": ["Design"],
+        "consent": true,
+        "keep_until": {"$date": 322}
+      }
+    },
+    {
+      "ref": "cand57",
+      "board": "candidates",
+      "title": "Jonah Hughes",
+      "values": {
+        "email": "jonah.hughes@mail.example",
+        "phone": "07852 590724",
+        "location": "Manchester",
+        "source": "LinkedIn",
+        "skills": ["Operations"],
+        "consent": true,
+        "keep_until": {"$date": 275}
+      }
+    },
+    {
+      "ref": "cand58",
+      "board": "candidates",
+      "title": "Maya Grant",
+      "values": {
+        "email": "maya.grant@mail.example",
+        "phone": "07665 573990",
+        "location": "York",
+        "source": "Careers page",
+        "skills": ["Engineering"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand59",
+      "board": "candidates",
+      "title": "Sana Kumar",
+      "values": {
+        "email": "sana.kumar@mail.example",
+        "phone": "07317 649576",
+        "location": "Remote",
+        "source": "Job board",
+        "skills": ["Sales", "Operations", "Data"],
+        "consent": true,
+        "keep_until": {"$date": 160}
+      }
+    },
+    {
+      "ref": "cand60",
+      "board": "candidates",
+      "title": "Nikhil Kumar",
+      "values": {
+        "email": "nikhil.kumar@mail.example",
+        "phone": "07613 789693",
+        "location": "Remote",
+        "source": "Referral",
+        "skills": ["Operations"],
+        "consent": true,
+        "keep_until": {"$date": 21}
+      }
+    },
+    {
+      "ref": "cand61",
+      "board": "candidates",
+      "title": "Grace Bradley",
+      "values": {
+        "email": "grace.bradley@mail.example",
+        "phone": "07324 627963",
+        "location": "Sheffield",
+        "source": "Job board",
+        "skills": ["Engineering"],
+        "consent": true,
+        "keep_until": {"$date": 212}
+      }
+    },
+    {
+      "ref": "cand62",
+      "board": "candidates",
+      "title": "Kofi Haddad",
+      "values": {
+        "email": "kofi.haddad@mail.example",
+        "phone": "07753 380549",
+        "location": "York",
+        "source": "Careers page",
+        "skills": ["Sales", "Operations", "Engineering"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand63",
+      "board": "candidates",
+      "title": "Maya Campbell",
+      "values": {
+        "email": "maya.campbell@mail.example",
+        "phone": "07690 929205",
+        "location": "York",
+        "source": "Referral",
+        "skills": ["Finance", "Operations", "Leadership"],
+        "consent": true,
+        "keep_until": {"$date": 315}
+      }
+    },
+    {
+      "ref": "cand64",
+      "board": "candidates",
+      "title": "Rhys Campbell",
+      "values": {
+        "email": "rhys.campbell@mail.example",
+        "phone": "07997 190617",
+        "location": "London",
+        "source": "Referral",
+        "skills": ["Operations", "Engineering", "Sales"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand65",
+      "board": "candidates",
+      "title": "Owen Shah",
+      "values": {
+        "email": "owen.shah@mail.example",
+        "phone": "07386 234631",
+        "location": "Remote",
+        "source": "Careers page",
+        "skills": ["Engineering", "Leadership", "Finance"],
+        "consent": true,
+        "keep_until": {"$date": 17}
+      }
+    },
+    {
+      "ref": "cand66",
+      "board": "candidates",
+      "title": "Xander Doyle",
+      "values": {
+        "email": "xander.doyle@mail.example",
+        "phone": "07180 324867",
+        "location": "Remote",
+        "source": "Agency",
+        "skills": ["Operations", "Sales", "Data"],
+        "consent": true,
+        "keep_until": {"$date": 35}
+      }
+    },
+    {
+      "ref": "cand67",
+      "board": "candidates",
+      "title": "Jonah Patel",
+      "values": {
+        "email": "jonah.patel@mail.example",
+        "phone": "07877 837117",
+        "location": "York",
+        "source": "Agency",
+        "skills": ["Data", "Leadership", "Design"],
+        "consent": true,
+        "keep_until": {"$date": 111}
+      }
+    },
+    {
+      "ref": "cand68",
+      "board": "candidates",
+      "title": "Sami Rossi",
+      "values": {
+        "email": "sami.rossi@mail.example",
+        "phone": "07611 643246",
+        "location": "Manchester",
+        "source": "Referral",
+        "skills": ["Engineering", "Sales", "Finance"],
+        "consent": true,
+        "keep_until": {"$date": 74}
+      }
+    },
+    {
+      "ref": "cand69",
+      "board": "candidates",
+      "title": "Aisha Martin",
+      "values": {
+        "email": "aisha.martin@mail.example",
+        "phone": "07296 328661",
+        "location": "London",
+        "source": "Careers page",
+        "skills": ["Finance"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand70",
+      "board": "candidates",
+      "title": "Rosa Okoro",
+      "values": {
+        "email": "rosa.okoro@mail.example",
+        "phone": "07138 930825",
+        "location": "Sheffield",
+        "source": "Careers page",
+        "skills": ["Finance", "Operations", "Sales"],
+        "consent": true,
+        "keep_until": {"$date": 102}
+      }
+    },
+    {
+      "ref": "cand71",
+      "board": "candidates",
+      "title": "Niamh Evans",
+      "values": {
+        "email": "niamh.evans@mail.example",
+        "phone": "07178 418630",
+        "location": "Leeds",
+        "source": "Referral",
+        "skills": ["Engineering", "Sales"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand72",
+      "board": "candidates",
+      "title": "Dev Adams",
+      "values": {
+        "email": "dev.adams@mail.example",
+        "phone": "07375 985279",
+        "location": "Sheffield",
+        "source": "LinkedIn",
+        "skills": ["Data"],
+        "consent": true,
+        "keep_until": {"$date": 175}
+      }
+    },
+    {
+      "ref": "cand73",
+      "board": "candidates",
+      "title": "Hana Evans",
+      "values": {
+        "email": "hana.evans@mail.example",
+        "phone": "07120 578270",
+        "location": "Sheffield",
+        "source": "Careers page",
+        "skills": ["Design"],
+        "consent": true,
+        "keep_until": {"$date": -3}
+      }
+    },
+    {
+      "ref": "cand74",
+      "board": "candidates",
+      "title": "Femi Wilson",
+      "values": {
+        "email": "femi.wilson@mail.example",
+        "phone": "07823 784073",
+        "location": "Leeds",
+        "source": "Job board",
+        "skills": ["Leadership"],
+        "consent": true,
+        "keep_until": {"$date": 8}
+      }
+    },
+    {
+      "ref": "cand75",
+      "board": "candidates",
+      "title": "Maya Park",
+      "values": {
+        "email": "maya.park@mail.example",
+        "phone": "07316 800563",
+        "location": "Leeds",
+        "source": "Careers page",
+        "skills": ["Leadership"],
+        "consent": true,
+        "keep_until": {"$date": 280}
+      }
+    },
+    {
+      "ref": "cand76",
+      "board": "candidates",
+      "title": "Umar Adams",
+      "values": {
+        "email": "umar.adams@mail.example",
+        "phone": "07421 273088",
+        "location": "York",
+        "source": "Careers page",
+        "skills": ["Leadership", "Design"],
+        "consent": true,
+        "keep_until": {"$date": 209}
+      }
+    },
+    {
+      "ref": "cand77",
+      "board": "candidates",
+      "title": "Ewan Adams",
+      "values": {
+        "email": "ewan.adams@mail.example",
+        "phone": "07339 802831",
+        "location": "York",
+        "source": "Careers page",
+        "skills": ["Operations", "Leadership"],
+        "consent": true,
+        "keep_until": {"$date": -12}
+      }
+    },
+    {
+      "ref": "cand78",
+      "board": "candidates",
+      "title": "Ewan Bianchi",
+      "values": {
+        "email": "ewan.bianchi@mail.example",
+        "phone": "07813 177200",
+        "location": "Leeds",
+        "source": "Agency",
+        "skills": ["Sales", "Operations"],
+        "consent": true,
+        "keep_until": {"$date": 302}
+      }
+    },
+    {
+      "ref": "cand79",
+      "board": "candidates",
+      "title": "Ursula Osei",
+      "values": {
+        "email": "ursula.osei@mail.example",
+        "phone": "07855 644173",
+        "location": "Sheffield",
+        "source": "Careers page",
+        "skills": ["Engineering"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand80",
+      "board": "candidates",
+      "title": "Priya Hart",
+      "values": {
+        "email": "priya.hart@mail.example",
+        "phone": "07715 419228",
+        "location": "London",
+        "source": "LinkedIn",
+        "skills": ["Sales", "Design"],
+        "consent": true,
+        "keep_until": {"$date": 121}
+      }
+    },
+    {
+      "ref": "cand81",
+      "board": "candidates",
+      "title": "Umar Robinson",
+      "values": {
+        "email": "umar.robinson@mail.example",
+        "phone": "07274 661651",
+        "location": "Sheffield",
+        "source": "Job board",
+        "skills": ["Operations", "Leadership"],
+        "consent": true,
+        "keep_until": {"$date": 196}
+      }
+    },
+    {
+      "ref": "cand82",
+      "board": "candidates",
+      "title": "Owen Begum",
+      "values": {
+        "email": "owen.begum@mail.example",
+        "phone": "07431 910470",
+        "location": "London",
+        "source": "Agency",
+        "skills": ["Engineering"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand83",
+      "board": "candidates",
+      "title": "Quinn Begum",
+      "values": {
+        "email": "quinn.begum@mail.example",
+        "phone": "07578 116774",
+        "location": "Manchester",
+        "source": "Careers page",
+        "skills": ["Finance", "Engineering"],
+        "consent": true,
+        "keep_until": {"$date": 13}
+      }
+    },
+    {
+      "ref": "cand84",
+      "board": "candidates",
+      "title": "Lucy Lin",
+      "values": {
+        "email": "lucy.lin@mail.example",
+        "phone": "07263 692835",
+        "location": "York",
+        "source": "LinkedIn",
+        "skills": ["Operations", "Leadership", "Engineering"],
+        "consent": true,
+        "keep_until": {"$date": 251}
+      }
+    },
+    {
+      "ref": "cand85",
+      "board": "candidates",
+      "title": "Vera Rossi",
+      "values": {
+        "email": "vera.rossi@mail.example",
+        "phone": "07739 514720",
+        "location": "York",
+        "source": "LinkedIn",
+        "skills": ["Operations", "Sales", "Design"],
+        "consent": true,
+        "keep_until": {"$date": 130}
+      }
+    },
+    {
+      "ref": "cand86",
+      "board": "candidates",
+      "title": "Yara Morgan",
+      "values": {
+        "email": "yara.morgan@mail.example",
+        "phone": "07796 503441",
+        "location": "Remote",
+        "source": "LinkedIn",
+        "skills": ["Engineering", "Leadership"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand87",
+      "board": "candidates",
+      "title": "Kemi Kumar",
+      "values": {
+        "email": "kemi.kumar@mail.example",
+        "phone": "07157 745554",
+        "location": "York",
+        "source": "LinkedIn",
+        "skills": ["Sales"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand88",
+      "board": "candidates",
+      "title": "Ben Wilson",
+      "values": {
+        "email": "ben.wilson@mail.example",
+        "phone": "07849 797875",
+        "location": "Remote",
+        "source": "LinkedIn",
+        "skills": ["Data"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand89",
+      "board": "candidates",
+      "title": "Zoe Lee",
+      "values": {
+        "email": "zoe.lee@mail.example",
+        "phone": "07972 738426",
+        "location": "Manchester",
+        "source": "Careers page",
+        "skills": ["Data", "Sales"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand90",
+      "board": "candidates",
+      "title": "Vera Lee",
+      "values": {
+        "email": "vera.lee@mail.example",
+        "phone": "07847 441511",
+        "location": "Manchester",
+        "source": "Job board",
+        "skills": ["Engineering", "Leadership"],
+        "consent": true,
+        "keep_until": {"$date": 154}
+      }
+    },
+    {
+      "ref": "cand91",
+      "board": "candidates",
+      "title": "Lucy Adeyemi",
+      "values": {
+        "email": "lucy.adeyemi@mail.example",
+        "phone": "07220 576084",
+        "location": "York",
+        "source": "Job board",
+        "skills": ["Finance"],
+        "consent": true,
+        "keep_until": {"$date": 28}
+      }
+    },
+    {
+      "ref": "cand92",
+      "board": "candidates",
+      "title": "Marek Martin",
+      "values": {
+        "email": "marek.martin@mail.example",
+        "phone": "07992 189917",
+        "location": "Manchester",
+        "source": "Referral",
+        "skills": ["Data"],
+        "consent": true,
+        "keep_until": {"$date": 301}
+      }
+    },
+    {
+      "ref": "cand93",
+      "board": "candidates",
+      "title": "Tara Wilson",
+      "values": {
+        "email": "tara.wilson@mail.example",
+        "phone": "07276 281087",
+        "location": "Manchester",
+        "source": "Referral",
+        "skills": ["Sales", "Leadership", "Finance"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand94",
+      "board": "candidates",
+      "title": "Maya Patel",
+      "values": {
+        "email": "maya.patel@mail.example",
+        "phone": "07924 328467",
+        "location": "Leeds",
+        "source": "LinkedIn",
+        "skills": ["Operations"],
+        "consent": true,
+        "keep_until": {"$date": 16}
+      }
+    },
+    {
+      "ref": "cand95",
+      "board": "candidates",
+      "title": "Maya Hughes",
+      "values": {
+        "email": "maya.hughes@mail.example",
+        "phone": "07989 544044",
+        "location": "Sheffield",
+        "source": "LinkedIn",
+        "skills": ["Finance"],
+        "consent": true,
+        "keep_until": {"$date": 160}
+      }
+    },
+    {
+      "ref": "cand96",
+      "board": "candidates",
+      "title": "Zoe Bradley",
+      "values": {
+        "email": "zoe.bradley@mail.example",
+        "phone": "07522 234156",
+        "location": "Leeds",
+        "source": "Referral",
+        "skills": ["Leadership", "Sales", "Operations"],
+        "consent": true,
+        "keep_until": {"$date": 238}
+      }
+    },
+    {
+      "ref": "cand97",
+      "board": "candidates",
+      "title": "Lucy Bradley",
+      "values": {
+        "email": "lucy.bradley@mail.example",
+        "phone": "07137 318353",
+        "location": "Manchester",
+        "source": "Careers page",
+        "skills": ["Leadership", "Design", "Sales"],
+        "consent": true,
+        "keep_until": {"$date": 310}
+      }
+    },
+    {
+      "ref": "cand98",
+      "board": "candidates",
+      "title": "Farah Ellis",
+      "values": {
+        "email": "farah.ellis@mail.example",
+        "phone": "07325 115832",
+        "location": "Sheffield",
+        "source": "Careers page",
+        "skills": ["Engineering", "Design"],
+        "consent": true,
+        "keep_until": {"$date": 108}
+      }
+    },
+    {
+      "ref": "cand99",
+      "board": "candidates",
+      "title": "Gethin Adams",
+      "values": {
+        "email": "gethin.adams@mail.example",
+        "phone": "07187 220991",
+        "location": "Sheffield",
+        "source": "Careers page",
+        "skills": ["Leadership", "Finance"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand100",
+      "board": "candidates",
+      "title": "Niamh Lee",
+      "values": {
+        "email": "niamh.lee@mail.example",
+        "phone": "07522 111390",
+        "location": "Manchester",
+        "source": "LinkedIn",
+        "skills": ["Leadership", "Design", "Operations"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand101",
+      "board": "candidates",
+      "title": "Vikram Evans",
+      "values": {
+        "email": "vikram.evans@mail.example",
+        "phone": "07238 826412",
+        "location": "London",
+        "source": "Careers page",
+        "skills": ["Finance", "Engineering"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand102",
+      "board": "candidates",
+      "title": "Ella Grant",
+      "values": {
+        "email": "ella.grant@mail.example",
+        "phone": "07579 903647",
+        "location": "Manchester",
+        "source": "Referral",
+        "skills": ["Finance", "Leadership", "Operations"],
+        "consent": true,
+        "keep_until": {"$date": 76}
+      }
+    },
+    {
+      "ref": "cand103",
+      "board": "candidates",
+      "title": "Grace Okoro",
+      "values": {
+        "email": "grace.okoro@mail.example",
+        "phone": "07202 242965",
+        "location": "Remote",
+        "source": "LinkedIn",
+        "skills": ["Leadership", "Data"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand104",
+      "board": "candidates",
+      "title": "Rhys Morgan",
+      "values": {
+        "email": "rhys.morgan@mail.example",
+        "phone": "07433 332495",
+        "location": "Sheffield",
+        "source": "Referral",
+        "skills": ["Finance", "Operations"],
+        "consent": true,
+        "keep_until": {"$date": 321}
+      }
+    },
+    {
+      "ref": "cand105",
+      "board": "candidates",
+      "title": "Priya Kowalski",
+      "values": {
+        "email": "priya.kowalski@mail.example",
+        "phone": "07887 520216",
+        "location": "London",
+        "source": "LinkedIn",
+        "skills": ["Sales", "Data"],
+        "consent": true,
+        "keep_until": {"$date": 354}
+      }
+    },
+    {
+      "ref": "cand106",
+      "board": "candidates",
+      "title": "Owen Hughes",
+      "values": {
+        "email": "owen.hughes@mail.example",
+        "phone": "07705 342016",
+        "location": "Sheffield",
+        "source": "Careers page",
+        "skills": ["Leadership"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand107",
+      "board": "candidates",
+      "title": "Willow Robinson",
+      "values": {
+        "email": "willow.robinson@mail.example",
+        "phone": "07885 960188",
+        "location": "Sheffield",
+        "source": "Job board",
+        "skills": ["Operations", "Finance"],
+        "consent": true,
+        "keep_until": {"$date": 259}
+      }
+    },
+    {
+      "ref": "cand108",
+      "board": "candidates",
+      "title": "Leo Carter",
+      "values": {
+        "email": "leo.carter@mail.example",
+        "phone": "07675 248673",
+        "location": "Manchester",
+        "source": "Careers page",
+        "skills": ["Leadership", "Engineering", "Data"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand109",
+      "board": "candidates",
+      "title": "Priya Park",
+      "values": {
+        "email": "priya.park@mail.example",
+        "phone": "07540 303297",
+        "location": "Sheffield",
+        "source": "Careers page",
+        "skills": ["Finance", "Design"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand110",
+      "board": "candidates",
+      "title": "Sana Nair",
+      "values": {
+        "email": "sana.nair@mail.example",
+        "phone": "07214 143687",
+        "location": "Leeds",
+        "source": "Careers page",
+        "skills": ["Finance", "Sales", "Leadership"],
+        "consent": true,
+        "keep_until": {"$date": 202}
+      }
+    },
+    {
+      "ref": "cand111",
+      "board": "candidates",
+      "title": "Owen Bradley",
+      "values": {
+        "email": "owen.bradley@mail.example",
+        "phone": "07667 886782",
+        "location": "York",
+        "source": "Careers page",
+        "skills": ["Design", "Finance"],
+        "consent": true,
+        "keep_until": {"$date": 37}
+      }
+    },
+    {
+      "ref": "cand112",
+      "board": "candidates",
+      "title": "Hana Murphy",
+      "values": {
+        "email": "hana.murphy@mail.example",
+        "phone": "07587 258145",
+        "location": "York",
+        "source": "LinkedIn",
+        "skills": ["Finance"],
+        "consent": true,
+        "keep_until": {"$date": 342}
+      }
+    },
+    {
+      "ref": "cand113",
+      "board": "candidates",
+      "title": "Isla Okoro",
+      "values": {
+        "email": "isla.okoro@mail.example",
+        "phone": "07618 770501",
+        "location": "Remote",
+        "source": "LinkedIn",
+        "skills": ["Operations", "Engineering"],
+        "consent": true,
+        "keep_until": {"$date": -7}
+      }
+    },
+    {
+      "ref": "cand114",
+      "board": "candidates",
+      "title": "Gethin Wilson",
+      "values": {
+        "email": "gethin.wilson@mail.example",
+        "phone": "07614 380228",
+        "location": "York",
+        "source": "Careers page",
+        "skills": ["Finance", "Operations"],
+        "consent": true,
+        "keep_until": {"$date": 110}
+      }
+    },
+    {
+      "ref": "cand115",
+      "board": "candidates",
+      "title": "Hugo Morgan",
+      "values": {
+        "email": "hugo.morgan@mail.example",
+        "phone": "07845 193298",
+        "location": "Sheffield",
+        "source": "Agency",
+        "skills": ["Leadership", "Design"],
+        "consent": true,
+        "keep_until": {"$date": 285}
+      }
+    },
+    {
+      "ref": "cand116",
+      "board": "candidates",
+      "title": "Imran Ellis",
+      "values": {
+        "email": "imran.ellis@mail.example",
+        "phone": "07540 833973",
+        "location": "London",
+        "source": "Job board",
+        "skills": ["Engineering", "Finance", "Operations"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand117",
+      "board": "candidates",
+      "title": "Darcy Osei",
+      "values": {
+        "email": "darcy.osei@mail.example",
+        "phone": "07289 863116",
+        "location": "Remote",
+        "source": "LinkedIn",
+        "skills": ["Design"],
+        "consent": true,
+        "keep_until": {"$date": -14}
+      }
+    },
+    {
+      "ref": "cand118",
+      "board": "candidates",
+      "title": "Maya Osei",
+      "values": {
+        "email": "maya.osei@mail.example",
+        "phone": "07909 751871",
+        "location": "Remote",
+        "source": "Careers page",
+        "skills": ["Engineering", "Leadership"],
+        "consent": true,
+        "keep_until": {"$date": -12}
+      }
+    },
+    {
+      "ref": "cand119",
+      "board": "candidates",
+      "title": "Jess Okafor",
+      "values": {
+        "email": "jess.okafor@mail.example",
+        "phone": "07241 393019",
+        "location": "York",
+        "source": "Careers page",
+        "skills": ["Sales", "Design"],
+        "consent": true,
+        "keep_until": {"$date": 280}
+      }
+    },
+    {
+      "ref": "cand120",
+      "board": "candidates",
+      "title": "Zoe Murphy",
+      "values": {
+        "email": "zoe.murphy@mail.example",
+        "phone": "07486 501337",
+        "location": "London",
+        "source": "Job board",
+        "skills": ["Leadership", "Finance"],
+        "consent": true,
+        "keep_until": {"$date": 359}
+      }
+    },
+    {
+      "ref": "cand121",
+      "board": "candidates",
+      "title": "Kofi Doyle",
+      "values": {
+        "email": "kofi.doyle@mail.example",
+        "phone": "07963 874022",
+        "location": "Sheffield",
+        "source": "Careers page",
+        "skills": ["Engineering", "Leadership", "Sales"],
+        "consent": true,
+        "keep_until": {"$date": 211}
+      }
+    },
+    {
+      "ref": "cand122",
+      "board": "candidates",
+      "title": "Ben Murphy",
+      "values": {
+        "email": "ben.murphy@mail.example",
+        "phone": "07786 454394",
+        "location": "London",
+        "source": "LinkedIn",
+        "skills": ["Data"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand123",
+      "board": "candidates",
+      "title": "Hana Hughes",
+      "values": {
+        "email": "hana.hughes@mail.example",
+        "phone": "07270 829331",
+        "location": "Remote",
+        "source": "Agency",
+        "skills": ["Operations"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand124",
+      "board": "candidates",
+      "title": "Sami Hart",
+      "values": {
+        "email": "sami.hart@mail.example",
+        "phone": "07223 275023",
+        "location": "Remote",
+        "source": "Careers page",
+        "skills": ["Operations", "Design", "Data"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand125",
+      "board": "candidates",
+      "title": "Quinn Lin",
+      "values": {
+        "email": "quinn.lin@mail.example",
+        "phone": "07967 335125",
+        "location": "Manchester",
+        "source": "Job board",
+        "skills": ["Engineering", "Data", "Finance"],
+        "consent": true,
+        "keep_until": {"$date": 216}
+      }
+    },
+    {
+      "ref": "cand126",
+      "board": "candidates",
+      "title": "Femi Hassan",
+      "values": {
+        "email": "femi.hassan@mail.example",
+        "phone": "07782 638996",
+        "location": "Manchester",
+        "source": "Job board",
+        "skills": ["Sales", "Leadership", "Data"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand127",
+      "board": "candidates",
+      "title": "Owen Mehta",
+      "values": {
+        "email": "owen.mehta@mail.example",
+        "phone": "07107 588784",
+        "location": "London",
+        "source": "Careers page",
+        "skills": ["Data"],
+        "consent": true,
+        "keep_until": {"$date": 255}
+      }
+    },
+    {
+      "ref": "cand128",
+      "board": "candidates",
+      "title": "Hugo Evans",
+      "values": {
+        "email": "hugo.evans@mail.example",
+        "phone": "07401 719155",
+        "location": "London",
+        "source": "Agency",
+        "skills": ["Design"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "cand129",
+      "board": "candidates",
+      "title": "Lucy Wright",
+      "values": {
+        "email": "lucy.wright@mail.example",
+        "phone": "07270 225345",
+        "location": "York",
+        "source": "Careers page",
+        "skills": ["Data", "Engineering"],
+        "consent": false
+      }
+    },
+    {
+      "ref": "app0",
+      "board": "applications",
+      "title": "Amelia Grant for Senior backend engineer",
+      "values": {
+        "stage": "offer",
+        "candidate": [{"$ref": "cand0"}],
+        "job": [{"$ref": "job0"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -40}
+      },
+      "account": "sample_amelia"
+    },
+    {
+      "ref": "app1",
+      "board": "applications",
+      "title": "Daniel Okoro for Product designer",
+      "values": {
+        "stage": "offer",
+        "candidate": [{"$ref": "cand1"}],
+        "job": [{"$ref": "job1"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -19}
+      },
+      "account": "sample_daniel"
+    },
+    {
+      "ref": "app2",
+      "board": "applications",
+      "title": "Sofia Lin for Account executive",
+      "values": {
+        "stage": "offer",
+        "candidate": [{"$ref": "cand2"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -6}
+      },
+      "account": "sample_sofia"
+    },
+    {
+      "ref": "app3",
+      "board": "applications",
+      "title": "Femi Shah for Customer success manager",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand3"}],
+        "job": [{"$ref": "job3"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -30},
+        "rejection_reason": "Skills",
+        "decided_on": {"$date": -16}
+      }
+    },
+    {
+      "ref": "app4",
+      "board": "applications",
+      "title": "Kofi Adams for Senior backend engineer",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand4"}],
+        "job": [{"$ref": "job0"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -4},
+        "rejection_reason": "Location",
+        "decided_on": {"$date": 0}
+      }
+    },
+    {
+      "ref": "app5",
+      "board": "applications",
+      "title": "Vikram Shaw for Account executive",
+      "values": {
+        "stage": "assessment",
+        "candidate": [{"$ref": "cand5"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -18}
+      }
+    },
+    {
+      "ref": "app6",
+      "board": "applications",
+      "title": "Zac Shaw for Operations coordinator",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand6"}],
+        "job": [{"$ref": "job4"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -5},
+        "rejection_reason": "Salary",
+        "decided_on": {"$date": -2}
+      }
+    },
+    {
+      "ref": "app7",
+      "board": "applications",
+      "title": "Ewan Patel for Senior backend engineer",
+      "values": {
+        "stage": "screening",
+        "candidate": [{"$ref": "cand7"}],
+        "job": [{"$ref": "job0"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -36}
+      }
+    },
+    {
+      "ref": "app8",
+      "board": "applications",
+      "title": "Hana Mehta for Data analyst",
+      "values": {
+        "stage": "screening",
+        "candidate": [{"$ref": "cand8"}],
+        "job": [{"$ref": "job8"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -3}
+      }
+    },
+    {
+      "ref": "app9",
+      "board": "applications",
+      "title": "Owen Ellis for Data analyst",
+      "values": {
+        "stage": "applied",
+        "candidate": [{"$ref": "cand9"}],
+        "job": [{"$ref": "job8"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -7}
+      }
+    },
+    {
+      "ref": "app10",
+      "board": "applications",
+      "title": "Tara Chen for Senior backend engineer",
+      "values": {
+        "stage": "withdrawn",
+        "candidate": [{"$ref": "cand10"}],
+        "job": [{"$ref": "job0"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -1}
+      }
+    },
+    {
+      "ref": "app11",
+      "board": "applications",
+      "title": "Zac Rossi for Data analyst",
+      "values": {
+        "stage": "screening",
+        "candidate": [{"$ref": "cand11"}],
+        "job": [{"$ref": "job8"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -5}
+      }
+    },
+    {
+      "ref": "app12",
+      "board": "applications",
+      "title": "Nikhil Fischer for People advisor",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand12"}],
+        "job": [{"$ref": "job6"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -48},
+        "rejection_reason": "Experience",
+        "decided_on": {"$date": -34}
+      }
+    },
+    {
+      "ref": "app13",
+      "board": "applications",
+      "title": "Ursula Wright for Senior backend engineer",
+      "values": {
+        "stage": "interview",
+        "candidate": [{"$ref": "cand13"}],
+        "job": [{"$ref": "job0"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -5}
+      }
+    },
+    {
+      "ref": "app14",
+      "board": "applications",
+      "title": "Olivia Okoro for Product designer",
+      "values": {
+        "stage": "interview",
+        "candidate": [{"$ref": "cand14"}],
+        "job": [{"$ref": "job1"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -7}
+      }
+    },
+    {
+      "ref": "app15",
+      "board": "applications",
+      "title": "Chloe Kumar for Senior backend engineer",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand15"}],
+        "job": [{"$ref": "job0"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -30},
+        "rejection_reason": "Skills",
+        "decided_on": {"$date": -21}
+      }
+    },
+    {
+      "ref": "app16",
+      "board": "applications",
+      "title": "Lucy Park for Account executive",
+      "values": {
+        "stage": "interview",
+        "candidate": [{"$ref": "cand16"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": 0}
+      }
+    },
+    {
+      "ref": "app17",
+      "board": "applications",
+      "title": "Vikram Lin for Account executive",
+      "values": {
+        "stage": "screening",
+        "candidate": [{"$ref": "cand17"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -19}
+      }
+    },
+    {
+      "ref": "app18",
+      "board": "applications",
+      "title": "Sana Wright for Account executive",
+      "values": {
+        "stage": "withdrawn",
+        "candidate": [{"$ref": "cand18"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -36}
+      }
+    },
+    {
+      "ref": "app19",
+      "board": "applications",
+      "title": "Ella Osei for Senior backend engineer",
+      "values": {
+        "stage": "withdrawn",
+        "candidate": [{"$ref": "cand19"}],
+        "job": [{"$ref": "job0"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -36}
+      }
+    },
+    {
+      "ref": "app20",
+      "board": "applications",
+      "title": "Rosa Murphy for Operations coordinator",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand20"}],
+        "job": [{"$ref": "job4"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -14},
+        "rejection_reason": "Skills",
+        "decided_on": {"$date": 0}
+      }
+    },
+    {
+      "ref": "app21",
+      "board": "applications",
+      "title": "Sana Patel for Senior backend engineer",
+      "values": {
+        "stage": "applied",
+        "candidate": [{"$ref": "cand21"}],
+        "job": [{"$ref": "job0"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -14}
+      }
+    },
+    {
+      "ref": "app22",
+      "board": "applications",
+      "title": "Amira Osei for Account executive",
+      "values": {
+        "stage": "interview",
+        "candidate": [{"$ref": "cand22"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -13}
+      }
+    },
+    {
+      "ref": "app23",
+      "board": "applications",
+      "title": "Zac Kumar for Operations coordinator",
+      "values": {
+        "stage": "screening",
+        "candidate": [{"$ref": "cand23"}],
+        "job": [{"$ref": "job4"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -11}
+      }
+    },
+    {
+      "ref": "app24",
+      "board": "applications",
+      "title": "Amira Adams for Account executive",
+      "values": {
+        "stage": "interview",
+        "candidate": [{"$ref": "cand24"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -31}
+      }
+    },
+    {
+      "ref": "app25",
+      "board": "applications",
+      "title": "Nikhil Kowalski for Account executive",
+      "values": {
+        "stage": "applied",
+        "candidate": [{"$ref": "cand25"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -31}
+      }
+    },
+    {
+      "ref": "app26",
+      "board": "applications",
+      "title": "Rosa Bradley for Operations coordinator",
+      "values": {
+        "stage": "assessment",
+        "candidate": [{"$ref": "cand26"}],
+        "job": [{"$ref": "job4"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -10}
+      }
+    },
+    {
+      "ref": "app27",
+      "board": "applications",
+      "title": "Petra Doyle for Account executive",
+      "values": {
+        "stage": "screening",
+        "candidate": [{"$ref": "cand27"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -19}
+      }
+    },
+    {
+      "ref": "app28",
+      "board": "applications",
+      "title": "Kemi Okafor for Senior backend engineer",
+      "values": {
+        "stage": "interview",
+        "candidate": [{"$ref": "cand28"}],
+        "job": [{"$ref": "job0"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -26}
+      }
+    },
+    {
+      "ref": "app29",
+      "board": "applications",
+      "title": "Amira Shaw for Account executive",
+      "values": {
+        "stage": "applied",
+        "candidate": [{"$ref": "cand29"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -22}
+      }
+    },
+    {
+      "ref": "app30",
+      "board": "applications",
+      "title": "Chloe Price for Data analyst",
+      "values": {
+        "stage": "screening",
+        "candidate": [{"$ref": "cand30"}],
+        "job": [{"$ref": "job8"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -6}
+      }
+    },
+    {
+      "ref": "app31",
+      "board": "applications",
+      "title": "Priya Shaw for Product designer",
+      "values": {
+        "stage": "applied",
+        "candidate": [{"$ref": "cand31"}],
+        "job": [{"$ref": "job1"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -23}
+      }
+    },
+    {
+      "ref": "app32",
+      "board": "applications",
+      "title": "Femi Adeyemi for Content marketer",
+      "values": {
+        "stage": "screening",
+        "candidate": [{"$ref": "cand32"}],
+        "job": [{"$ref": "job7"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -6}
+      }
+    },
+    {
+      "ref": "app33",
+      "board": "applications",
+      "title": "Quinn Lee for Customer success manager",
+      "values": {
+        "stage": "withdrawn",
+        "candidate": [{"$ref": "cand33"}],
+        "job": [{"$ref": "job3"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -66}
+      }
+    },
+    {
+      "ref": "app34",
+      "board": "applications",
+      "title": "Xander Hassan for Account executive",
+      "values": {
+        "stage": "interview",
+        "candidate": [{"$ref": "cand34"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -19}
+      }
+    },
+    {
+      "ref": "app35",
+      "board": "applications",
+      "title": "Rhys Okafor for Product designer",
+      "values": {
+        "stage": "withdrawn",
+        "candidate": [{"$ref": "cand35"}],
+        "job": [{"$ref": "job1"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -15}
+      }
+    },
+    {
+      "ref": "app36",
+      "board": "applications",
+      "title": "Vera Morgan for People advisor",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand36"}],
+        "job": [{"$ref": "job6"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -49},
+        "rejection_reason": "Location",
+        "decided_on": {"$date": -35}
+      }
+    },
+    {
+      "ref": "app37",
+      "board": "applications",
+      "title": "Rosa Wright for Senior backend engineer",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand37"}],
+        "job": [{"$ref": "job0"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -29},
+        "rejection_reason": "Skills",
+        "decided_on": {"$date": -27}
+      }
+    },
+    {
+      "ref": "app38",
+      "board": "applications",
+      "title": "Darcy Thompson for Senior backend engineer",
+      "values": {
+        "stage": "applied",
+        "candidate": [{"$ref": "cand38"}],
+        "job": [{"$ref": "job0"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -9}
+      }
+    },
+    {
+      "ref": "app39",
+      "board": "applications",
+      "title": "Jess Adams for Account executive",
+      "values": {
+        "stage": "screening",
+        "candidate": [{"$ref": "cand39"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -18}
+      }
+    },
+    {
+      "ref": "app40",
+      "board": "applications",
+      "title": "Lucy Hughes for Data analyst",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand40"}],
+        "job": [{"$ref": "job8"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -1},
+        "rejection_reason": "Another candidate",
+        "decided_on": {"$date": 0}
+      }
+    },
+    {
+      "ref": "app41",
+      "board": "applications",
+      "title": "Gethin Okoro for Operations coordinator",
+      "values": {
+        "stage": "interview",
+        "candidate": [{"$ref": "cand41"}],
+        "job": [{"$ref": "job4"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -16}
+      }
+    },
+    {
+      "ref": "app42",
+      "board": "applications",
+      "title": "Chloe Murphy for Senior backend engineer",
+      "values": {
+        "stage": "applied",
+        "candidate": [{"$ref": "cand42"}],
+        "job": [{"$ref": "job0"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -19}
+      }
+    },
+    {
+      "ref": "app43",
+      "board": "applications",
+      "title": "Femi Evans for Operations coordinator",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand43"}],
+        "job": [{"$ref": "job4"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -13},
+        "rejection_reason": "Another candidate",
+        "decided_on": {"$date": 0}
+      }
+    },
+    {
+      "ref": "app44",
+      "board": "applications",
+      "title": "Tara Okoro for Operations coordinator",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand44"}],
+        "job": [{"$ref": "job4"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -3},
+        "rejection_reason": "Skills",
+        "decided_on": {"$date": 0}
+      }
+    },
+    {
+      "ref": "app45",
+      "board": "applications",
+      "title": "Sami Shah for Customer success manager",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand45"}],
+        "job": [{"$ref": "job3"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -12},
+        "rejection_reason": "Skills",
+        "decided_on": {"$date": -4}
+      }
+    },
+    {
+      "ref": "app46",
+      "board": "applications",
+      "title": "Jess Mehta for Product designer",
+      "values": {
+        "stage": "assessment",
+        "candidate": [{"$ref": "cand46"}],
+        "job": [{"$ref": "job1"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -25}
+      }
+    },
+    {
+      "ref": "app47",
+      "board": "applications",
+      "title": "Yara Kumar for Operations coordinator",
+      "values": {
+        "stage": "screening",
+        "candidate": [{"$ref": "cand47"}],
+        "job": [{"$ref": "job4"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -17}
+      }
+    },
+    {
+      "ref": "app48",
+      "board": "applications",
+      "title": "Owen Campbell for Senior backend engineer",
+      "values": {
+        "stage": "applied",
+        "candidate": [{"$ref": "cand48"}],
+        "job": [{"$ref": "job0"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -16}
+      }
+    },
+    {
+      "ref": "app49",
+      "board": "applications",
+      "title": "Chloe Adeyemi for Senior backend engineer",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand49"}],
+        "job": [{"$ref": "job0"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -31},
+        "rejection_reason": "Skills",
+        "decided_on": {"$date": -14}
+      }
+    },
+    {
+      "ref": "app50",
+      "board": "applications",
+      "title": "Grace Kumar for Account executive",
+      "values": {
+        "stage": "interview",
+        "candidate": [{"$ref": "cand50"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -45}
+      }
+    },
+    {
+      "ref": "app51",
+      "board": "applications",
+      "title": "Jess Morgan for Product designer",
+      "values": {
+        "stage": "screening",
+        "candidate": [{"$ref": "cand51"}],
+        "job": [{"$ref": "job1"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -5}
+      }
+    },
+    {
+      "ref": "app52",
+      "board": "applications",
+      "title": "Darcy Hart for Product designer",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand52"}],
+        "job": [{"$ref": "job1"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -3},
+        "rejection_reason": "Another candidate",
+        "decided_on": {"$date": 0}
+      }
+    },
+    {
+      "ref": "app53",
+      "board": "applications",
+      "title": "Zoe Shah for People advisor",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand53"}],
+        "job": [{"$ref": "job6"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -51},
+        "rejection_reason": "Skills",
+        "decided_on": {"$date": -33}
+      }
+    },
+    {
+      "ref": "app54",
+      "board": "applications",
+      "title": "Chloe Rossi for Senior backend engineer",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand54"}],
+        "job": [{"$ref": "job0"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -38},
+        "rejection_reason": "Experience",
+        "decided_on": {"$date": -33}
+      }
+    },
+    {
+      "ref": "app55",
+      "board": "applications",
+      "title": "Aisha Wright for People advisor",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand55"}],
+        "job": [{"$ref": "job6"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -8},
+        "rejection_reason": "Another candidate",
+        "decided_on": {"$date": 0}
+      }
+    },
+    {
+      "ref": "app56",
+      "board": "applications",
+      "title": "Ben Ahmed for Product designer",
+      "values": {
+        "stage": "interview",
+        "candidate": [{"$ref": "cand56"}],
+        "job": [{"$ref": "job1"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -18}
+      }
+    },
+    {
+      "ref": "app57",
+      "board": "applications",
+      "title": "Jonah Hughes for Product designer",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand57"}],
+        "job": [{"$ref": "job1"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -25},
+        "rejection_reason": "Salary",
+        "decided_on": {"$date": -18}
+      }
+    },
+    {
+      "ref": "app58",
+      "board": "applications",
+      "title": "Maya Grant for Customer success manager",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand58"}],
+        "job": [{"$ref": "job3"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -65},
+        "rejection_reason": "Location",
+        "decided_on": {"$date": -52}
+      }
+    },
+    {
+      "ref": "app59",
+      "board": "applications",
+      "title": "Sana Kumar for Senior backend engineer",
+      "values": {
+        "stage": "interview",
+        "candidate": [{"$ref": "cand59"}],
+        "job": [{"$ref": "job0"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -6}
+      }
+    },
+    {
+      "ref": "app60",
+      "board": "applications",
+      "title": "Nikhil Kumar for Senior backend engineer",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand60"}],
+        "job": [{"$ref": "job0"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -14},
+        "rejection_reason": "Experience",
+        "decided_on": {"$date": 0}
+      }
+    },
+    {
+      "ref": "app61",
+      "board": "applications",
+      "title": "Grace Bradley for Account executive",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand61"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -24},
+        "rejection_reason": "Skills",
+        "decided_on": {"$date": -5}
+      }
+    },
+    {
+      "ref": "app62",
+      "board": "applications",
+      "title": "Kofi Haddad for Senior backend engineer",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand62"}],
+        "job": [{"$ref": "job0"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -33},
+        "rejection_reason": "Salary",
+        "decided_on": {"$date": -21}
+      }
+    },
+    {
+      "ref": "app63",
+      "board": "applications",
+      "title": "Maya Campbell for Account executive",
+      "values": {
+        "stage": "applied",
+        "candidate": [{"$ref": "cand63"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -20}
+      }
+    },
+    {
+      "ref": "app64",
+      "board": "applications",
+      "title": "Rhys Campbell for Account executive",
+      "values": {
+        "stage": "applied",
+        "candidate": [{"$ref": "cand64"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -16}
+      }
+    },
+    {
+      "ref": "app65",
+      "board": "applications",
+      "title": "Owen Shah for Account executive",
+      "values": {
+        "stage": "screening",
+        "candidate": [{"$ref": "cand65"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -37}
+      }
+    },
+    {
+      "ref": "app66",
+      "board": "applications",
+      "title": "Xander Doyle for Data analyst",
+      "values": {
+        "stage": "applied",
+        "candidate": [{"$ref": "cand66"}],
+        "job": [{"$ref": "job8"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -12}
+      }
+    },
+    {
+      "ref": "app67",
+      "board": "applications",
+      "title": "Jonah Patel for Account executive",
+      "values": {
+        "stage": "withdrawn",
+        "candidate": [{"$ref": "cand67"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -2}
+      }
+    },
+    {
+      "ref": "app68",
+      "board": "applications",
+      "title": "Sami Rossi for Account executive",
+      "values": {
+        "stage": "interview",
+        "candidate": [{"$ref": "cand68"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -23}
+      }
+    },
+    {
+      "ref": "app69",
+      "board": "applications",
+      "title": "Aisha Martin for Data analyst",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand69"}],
+        "job": [{"$ref": "job8"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": 0},
+        "rejection_reason": "Another candidate",
+        "decided_on": {"$date": 0}
+      }
+    },
+    {
+      "ref": "app70",
+      "board": "applications",
+      "title": "Rosa Okoro for Account executive",
+      "values": {
+        "stage": "interview",
+        "candidate": [{"$ref": "cand70"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -15}
+      }
+    },
+    {
+      "ref": "app71",
+      "board": "applications",
+      "title": "Niamh Evans for People advisor",
+      "values": {
+        "stage": "withdrawn",
+        "candidate": [{"$ref": "cand71"}],
+        "job": [{"$ref": "job6"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -28}
+      }
+    },
+    {
+      "ref": "app72",
+      "board": "applications",
+      "title": "Dev Adams for Operations coordinator",
+      "values": {
+        "stage": "interview",
+        "candidate": [{"$ref": "cand72"}],
+        "job": [{"$ref": "job4"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -1}
+      }
+    },
+    {
+      "ref": "app73",
+      "board": "applications",
+      "title": "Hana Evans for Account executive",
+      "values": {
+        "stage": "applied",
+        "candidate": [{"$ref": "cand73"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -41}
+      }
+    },
+    {
+      "ref": "app74",
+      "board": "applications",
+      "title": "Femi Wilson for Customer success manager",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand74"}],
+        "job": [{"$ref": "job3"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -23},
+        "rejection_reason": "Another candidate",
+        "decided_on": {"$date": -12}
+      }
+    },
+    {
+      "ref": "app75",
+      "board": "applications",
+      "title": "Maya Park for Operations coordinator",
+      "values": {
+        "stage": "assessment",
+        "candidate": [{"$ref": "cand75"}],
+        "job": [{"$ref": "job4"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -6}
+      }
+    },
+    {
+      "ref": "app76",
+      "board": "applications",
+      "title": "Umar Adams for Operations coordinator",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand76"}],
+        "job": [{"$ref": "job4"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -2},
+        "rejection_reason": "No reply",
+        "decided_on": {"$date": 0}
+      }
+    },
+    {
+      "ref": "app77",
+      "board": "applications",
+      "title": "Ewan Adams for Data analyst",
+      "values": {
+        "stage": "interview",
+        "candidate": [{"$ref": "cand77"}],
+        "job": [{"$ref": "job8"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -10}
+      }
+    },
+    {
+      "ref": "app78",
+      "board": "applications",
+      "title": "Ewan Bianchi for Account executive",
+      "values": {
+        "stage": "screening",
+        "candidate": [{"$ref": "cand78"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -45}
+      }
+    },
+    {
+      "ref": "app79",
+      "board": "applications",
+      "title": "Ursula Osei for Data analyst",
+      "values": {
+        "stage": "withdrawn",
+        "candidate": [{"$ref": "cand79"}],
+        "job": [{"$ref": "job8"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -12}
+      }
+    },
+    {
+      "ref": "app80",
+      "board": "applications",
+      "title": "Priya Hart for People advisor",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand80"}],
+        "job": [{"$ref": "job6"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -48},
+        "rejection_reason": "Experience",
+        "decided_on": {"$date": -45}
+      }
+    },
+    {
+      "ref": "app81",
+      "board": "applications",
+      "title": "Umar Robinson for Content marketer",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand81"}],
+        "job": [{"$ref": "job7"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -33},
+        "rejection_reason": "Another candidate",
+        "decided_on": {"$date": -13}
+      }
+    },
+    {
+      "ref": "app82",
+      "board": "applications",
+      "title": "Owen Begum for Customer success manager",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand82"}],
+        "job": [{"$ref": "job3"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -72},
+        "rejection_reason": "Skills",
+        "decided_on": {"$date": -68}
+      }
+    },
+    {
+      "ref": "app83",
+      "board": "applications",
+      "title": "Quinn Begum for Account executive",
+      "values": {
+        "stage": "interview",
+        "candidate": [{"$ref": "cand83"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -45}
+      }
+    },
+    {
+      "ref": "app84",
+      "board": "applications",
+      "title": "Lucy Lin for Operations coordinator",
+      "values": {
+        "stage": "assessment",
+        "candidate": [{"$ref": "cand84"}],
+        "job": [{"$ref": "job4"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -14}
+      }
+    },
+    {
+      "ref": "app85",
+      "board": "applications",
+      "title": "Vera Rossi for Content marketer",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand85"}],
+        "job": [{"$ref": "job7"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -10},
+        "rejection_reason": "Another candidate",
+        "decided_on": {"$date": 0}
+      }
+    },
+    {
+      "ref": "app86",
+      "board": "applications",
+      "title": "Yara Morgan for Product designer",
+      "values": {
+        "stage": "applied",
+        "candidate": [{"$ref": "cand86"}],
+        "job": [{"$ref": "job1"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -12}
+      }
+    },
+    {
+      "ref": "app87",
+      "board": "applications",
+      "title": "Kemi Kumar for Account executive",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand87"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -42},
+        "rejection_reason": "Skills",
+        "decided_on": {"$date": -34}
+      }
+    },
+    {
+      "ref": "app88",
+      "board": "applications",
+      "title": "Ben Wilson for People advisor",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand88"}],
+        "job": [{"$ref": "job6"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -56},
+        "rejection_reason": "Experience",
+        "decided_on": {"$date": -44}
+      }
+    },
+    {
+      "ref": "app89",
+      "board": "applications",
+      "title": "Zoe Lee for Customer success manager",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand89"}],
+        "job": [{"$ref": "job3"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -5},
+        "rejection_reason": "Experience",
+        "decided_on": {"$date": 0}
+      }
+    },
+    {
+      "ref": "app90",
+      "board": "applications",
+      "title": "Vera Lee for Operations coordinator",
+      "values": {
+        "stage": "screening",
+        "candidate": [{"$ref": "cand90"}],
+        "job": [{"$ref": "job4"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -12}
+      }
+    },
+    {
+      "ref": "app91",
+      "board": "applications",
+      "title": "Lucy Adeyemi for Customer success manager",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand91"}],
+        "job": [{"$ref": "job3"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -24},
+        "rejection_reason": "Skills",
+        "decided_on": {"$date": -6}
+      }
+    },
+    {
+      "ref": "app92",
+      "board": "applications",
+      "title": "Marek Martin for Data analyst",
+      "values": {
+        "stage": "withdrawn",
+        "candidate": [{"$ref": "cand92"}],
+        "job": [{"$ref": "job8"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -2}
+      }
+    },
+    {
+      "ref": "app93",
+      "board": "applications",
+      "title": "Tara Wilson for Customer success manager",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand93"}],
+        "job": [{"$ref": "job3"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -13},
+        "rejection_reason": "Salary",
+        "decided_on": {"$date": -4}
+      }
+    },
+    {
+      "ref": "app94",
+      "board": "applications",
+      "title": "Maya Patel for Account executive",
+      "values": {
+        "stage": "interview",
+        "candidate": [{"$ref": "cand94"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -17}
+      }
+    },
+    {
+      "ref": "app95",
+      "board": "applications",
+      "title": "Maya Hughes for Account executive",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand95"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -5},
+        "rejection_reason": "No reply",
+        "decided_on": {"$date": 0}
+      }
+    },
+    {
+      "ref": "app96",
+      "board": "applications",
+      "title": "Zoe Bradley for Content marketer",
+      "values": {
+        "stage": "screening",
+        "candidate": [{"$ref": "cand96"}],
+        "job": [{"$ref": "job7"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -31}
+      }
+    },
+    {
+      "ref": "app97",
+      "board": "applications",
+      "title": "Lucy Bradley for Senior backend engineer",
+      "values": {
+        "stage": "screening",
+        "candidate": [{"$ref": "cand97"}],
+        "job": [{"$ref": "job0"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -26}
+      }
+    },
+    {
+      "ref": "app98",
+      "board": "applications",
+      "title": "Farah Ellis for Account executive",
+      "values": {
+        "stage": "screening",
+        "candidate": [{"$ref": "cand98"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -23}
+      }
+    },
+    {
+      "ref": "app99",
+      "board": "applications",
+      "title": "Gethin Adams for Account executive",
+      "values": {
+        "stage": "applied",
+        "candidate": [{"$ref": "cand99"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -35}
+      }
+    },
+    {
+      "ref": "app100",
+      "board": "applications",
+      "title": "Niamh Lee for Content marketer",
+      "values": {
+        "stage": "interview",
+        "candidate": [{"$ref": "cand100"}],
+        "job": [{"$ref": "job7"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -21}
+      }
+    },
+    {
+      "ref": "app101",
+      "board": "applications",
+      "title": "Vikram Evans for Account executive",
+      "values": {
+        "stage": "screening",
+        "candidate": [{"$ref": "cand101"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -17}
+      }
+    },
+    {
+      "ref": "app102",
+      "board": "applications",
+      "title": "Ella Grant for Data analyst",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand102"}],
+        "job": [{"$ref": "job8"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -8},
+        "rejection_reason": "Another candidate",
+        "decided_on": {"$date": 0}
+      }
+    },
+    {
+      "ref": "app103",
+      "board": "applications",
+      "title": "Grace Okoro for Operations coordinator",
+      "values": {
+        "stage": "screening",
+        "candidate": [{"$ref": "cand103"}],
+        "job": [{"$ref": "job4"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -16}
+      }
+    },
+    {
+      "ref": "app104",
+      "board": "applications",
+      "title": "Rhys Morgan for Account executive",
+      "values": {
+        "stage": "applied",
+        "candidate": [{"$ref": "cand104"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -41}
+      }
+    },
+    {
+      "ref": "app105",
+      "board": "applications",
+      "title": "Priya Kowalski for Content marketer",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand105"}],
+        "job": [{"$ref": "job7"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -9},
+        "rejection_reason": "Location",
+        "decided_on": {"$date": 0}
+      }
+    },
+    {
+      "ref": "app106",
+      "board": "applications",
+      "title": "Owen Hughes for Operations coordinator",
+      "values": {
+        "stage": "screening",
+        "candidate": [{"$ref": "cand106"}],
+        "job": [{"$ref": "job4"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -4}
+      }
+    },
+    {
+      "ref": "app107",
+      "board": "applications",
+      "title": "Willow Robinson for Data analyst",
+      "values": {
+        "stage": "interview",
+        "candidate": [{"$ref": "cand107"}],
+        "job": [{"$ref": "job8"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -7}
+      }
+    },
+    {
+      "ref": "app108",
+      "board": "applications",
+      "title": "Leo Carter for Content marketer",
+      "values": {
+        "stage": "interview",
+        "candidate": [{"$ref": "cand108"}],
+        "job": [{"$ref": "job7"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -8}
+      }
+    },
+    {
+      "ref": "app109",
+      "board": "applications",
+      "title": "Priya Park for Product designer",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand109"}],
+        "job": [{"$ref": "job1"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -19},
+        "rejection_reason": "Experience",
+        "decided_on": {"$date": -1}
+      }
+    },
+    {
+      "ref": "app110",
+      "board": "applications",
+      "title": "Sana Nair for Operations coordinator",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand110"}],
+        "job": [{"$ref": "job4"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -11},
+        "rejection_reason": "Skills",
+        "decided_on": {"$date": 0}
+      }
+    },
+    {
+      "ref": "app111",
+      "board": "applications",
+      "title": "Owen Bradley for Product designer",
+      "values": {
+        "stage": "withdrawn",
+        "candidate": [{"$ref": "cand111"}],
+        "job": [{"$ref": "job1"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -25}
+      }
+    },
+    {
+      "ref": "app112",
+      "board": "applications",
+      "title": "Hana Murphy for Operations coordinator",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand112"}],
+        "job": [{"$ref": "job4"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -2},
+        "rejection_reason": "Another candidate",
+        "decided_on": {"$date": 0}
+      }
+    },
+    {
+      "ref": "app113",
+      "board": "applications",
+      "title": "Isla Okoro for Senior backend engineer",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand113"}],
+        "job": [{"$ref": "job0"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -6},
+        "rejection_reason": "Location",
+        "decided_on": {"$date": 0}
+      }
+    },
+    {
+      "ref": "app114",
+      "board": "applications",
+      "title": "Gethin Wilson for Product designer",
+      "values": {
+        "stage": "screening",
+        "candidate": [{"$ref": "cand114"}],
+        "job": [{"$ref": "job1"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -9}
+      }
+    },
+    {
+      "ref": "app115",
+      "board": "applications",
+      "title": "Hugo Morgan for Senior backend engineer",
+      "values": {
+        "stage": "withdrawn",
+        "candidate": [{"$ref": "cand115"}],
+        "job": [{"$ref": "job0"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -7}
+      }
+    },
+    {
+      "ref": "app116",
+      "board": "applications",
+      "title": "Imran Ellis for Product designer",
+      "values": {
+        "stage": "applied",
+        "candidate": [{"$ref": "cand116"}],
+        "job": [{"$ref": "job1"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -16}
+      }
+    },
+    {
+      "ref": "app117",
+      "board": "applications",
+      "title": "Darcy Osei for Senior backend engineer",
+      "values": {
+        "stage": "assessment",
+        "candidate": [{"$ref": "cand117"}],
+        "job": [{"$ref": "job0"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -9}
+      }
+    },
+    {
+      "ref": "app118",
+      "board": "applications",
+      "title": "Maya Osei for Senior backend engineer",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand118"}],
+        "job": [{"$ref": "job0"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -20},
+        "rejection_reason": "Skills",
+        "decided_on": {"$date": -16}
+      }
+    },
+    {
+      "ref": "app119",
+      "board": "applications",
+      "title": "Jess Okafor for Data analyst",
+      "values": {
+        "stage": "screening",
+        "candidate": [{"$ref": "cand119"}],
+        "job": [{"$ref": "job8"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -9}
+      }
+    },
+    {
+      "ref": "app120",
+      "board": "applications",
+      "title": "Zoe Murphy for People advisor",
+      "values": {
+        "stage": "withdrawn",
+        "candidate": [{"$ref": "cand120"}],
+        "job": [{"$ref": "job6"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -3}
+      }
+    },
+    {
+      "ref": "app121",
+      "board": "applications",
+      "title": "Kofi Doyle for Operations coordinator",
+      "values": {
+        "stage": "applied",
+        "candidate": [{"$ref": "cand121"}],
+        "job": [{"$ref": "job4"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -14}
+      }
+    },
+    {
+      "ref": "app122",
+      "board": "applications",
+      "title": "Ben Murphy for Product designer",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand122"}],
+        "job": [{"$ref": "job1"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -11},
+        "rejection_reason": "Skills",
+        "decided_on": {"$date": 0}
+      }
+    },
+    {
+      "ref": "app123",
+      "board": "applications",
+      "title": "Hana Hughes for Content marketer",
+      "values": {
+        "stage": "screening",
+        "candidate": [{"$ref": "cand123"}],
+        "job": [{"$ref": "job7"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -16}
+      }
+    },
+    {
+      "ref": "app124",
+      "board": "applications",
+      "title": "Sami Hart for Operations coordinator",
+      "values": {
+        "stage": "screening",
+        "candidate": [{"$ref": "cand124"}],
+        "job": [{"$ref": "job4"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -14}
+      }
+    },
+    {
+      "ref": "app125",
+      "board": "applications",
+      "title": "Quinn Lin for Account executive",
+      "values": {
+        "stage": "interview",
+        "candidate": [{"$ref": "cand125"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -4}
+      }
+    },
+    {
+      "ref": "app126",
+      "board": "applications",
+      "title": "Femi Hassan for Account executive",
+      "values": {
+        "stage": "interview",
+        "candidate": [{"$ref": "cand126"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -38}
+      }
+    },
+    {
+      "ref": "app127",
+      "board": "applications",
+      "title": "Owen Mehta for Account executive",
+      "values": {
+        "stage": "interview",
+        "candidate": [{"$ref": "cand127"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -18}
+      }
+    },
+    {
+      "ref": "app128",
+      "board": "applications",
+      "title": "Hugo Evans for Account executive",
+      "values": {
+        "stage": "interview",
+        "candidate": [{"$ref": "cand128"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -45}
+      }
+    },
+    {
+      "ref": "app129",
+      "board": "applications",
+      "title": "Lucy Wright for Account executive",
+      "values": {
+        "stage": "screening",
+        "candidate": [{"$ref": "cand129"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -31}
+      }
+    },
+    {
+      "ref": "app130",
+      "board": "applications",
+      "title": "Hana Mehta for Content marketer",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand8"}],
+        "job": [{"$ref": "job7"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -7},
+        "rejection_reason": "Skills",
+        "decided_on": {"$date": 0}
+      }
+    },
+    {
+      "ref": "app131",
+      "board": "applications",
+      "title": "Owen Mehta for Product designer",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand127"}],
+        "job": [{"$ref": "job1"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -13},
+        "rejection_reason": "No reply",
+        "decided_on": {"$date": 0}
+      }
+    },
+    {
+      "ref": "app132",
+      "board": "applications",
+      "title": "Zoe Lee for Data analyst",
+      "values": {
+        "stage": "withdrawn",
+        "candidate": [{"$ref": "cand89"}],
+        "job": [{"$ref": "job8"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": 0}
+      }
+    },
+    {
+      "ref": "app133",
+      "board": "applications",
+      "title": "Kemi Okafor for People advisor",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand28"}],
+        "job": [{"$ref": "job6"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -40},
+        "rejection_reason": "No reply",
+        "decided_on": {"$date": -27}
+      }
+    },
+    {
+      "ref": "app134",
+      "board": "applications",
+      "title": "Sami Hart for People advisor",
+      "values": {
+        "stage": "withdrawn",
+        "candidate": [{"$ref": "cand124"}],
+        "job": [{"$ref": "job6"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -6}
+      }
+    },
+    {
+      "ref": "app135",
+      "board": "applications",
+      "title": "Quinn Begum for Account executive",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand83"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -37},
+        "rejection_reason": "Skills",
+        "decided_on": {"$date": -31}
+      }
+    },
+    {
+      "ref": "app136",
+      "board": "applications",
+      "title": "Rosa Okoro for Customer success manager",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand70"}],
+        "job": [{"$ref": "job3"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -44},
+        "rejection_reason": "Skills",
+        "decided_on": {"$date": -31}
+      }
+    },
+    {
+      "ref": "app137",
+      "board": "applications",
+      "title": "Ewan Bianchi for Product designer",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand78"}],
+        "job": [{"$ref": "job1"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -3},
+        "rejection_reason": "Another candidate",
+        "decided_on": {"$date": 0}
+      }
+    },
+    {
+      "ref": "app138",
+      "board": "applications",
+      "title": "Sana Wright for Account executive",
+      "values": {
+        "stage": "applied",
+        "candidate": [{"$ref": "cand18"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -3}
+      }
+    },
+    {
+      "ref": "app139",
+      "board": "applications",
+      "title": "Aisha Wright for Operations coordinator",
+      "values": {
+        "stage": "interview",
+        "candidate": [{"$ref": "cand55"}],
+        "job": [{"$ref": "job4"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -17}
+      }
+    },
+    {
+      "ref": "app140",
+      "board": "applications",
+      "title": "Willow Robinson for Data analyst",
+      "values": {
+        "stage": "screening",
+        "candidate": [{"$ref": "cand107"}],
+        "job": [{"$ref": "job8"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -2}
+      }
+    },
+    {
+      "ref": "app141",
+      "board": "applications",
+      "title": "Hana Evans for Account executive",
+      "values": {
+        "stage": "interview",
+        "candidate": [{"$ref": "cand73"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -24}
+      }
+    },
+    {
+      "ref": "app142",
+      "board": "applications",
+      "title": "Chloe Murphy for Operations coordinator",
+      "values": {
+        "stage": "screening",
+        "candidate": [{"$ref": "cand42"}],
+        "job": [{"$ref": "job4"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -4}
+      }
+    },
+    {
+      "ref": "app143",
+      "board": "applications",
+      "title": "Rhys Campbell for Senior backend engineer",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand64"}],
+        "job": [{"$ref": "job0"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -14},
+        "rejection_reason": "Experience",
+        "decided_on": {"$date": -4}
+      }
+    },
+    {
+      "ref": "app144",
+      "board": "applications",
+      "title": "Tara Chen for Senior backend engineer",
+      "values": {
+        "stage": "applied",
+        "candidate": [{"$ref": "cand10"}],
+        "job": [{"$ref": "job0"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -30}
+      }
+    },
+    {
+      "ref": "app145",
+      "board": "applications",
+      "title": "Darcy Osei for Data analyst",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand117"}],
+        "job": [{"$ref": "job8"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -11},
+        "rejection_reason": "Another candidate",
+        "decided_on": {"$date": -7}
+      }
+    },
+    {
+      "ref": "app146",
+      "board": "applications",
+      "title": "Rhys Okafor for Account executive",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand35"}],
+        "job": [{"$ref": "job2"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -11},
+        "rejection_reason": "No reply",
+        "decided_on": {"$date": 0}
+      }
+    },
+    {
+      "ref": "app147",
+      "board": "applications",
+      "title": "Farah Ellis for Senior backend engineer",
+      "values": {
+        "stage": "interview",
+        "candidate": [{"$ref": "cand98"}],
+        "job": [{"$ref": "job0"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -5}
+      }
+    },
+    {
+      "ref": "app148",
+      "board": "applications",
+      "title": "Kemi Kumar for Senior backend engineer",
+      "values": {
+        "stage": "rejected",
+        "candidate": [{"$ref": "cand87"}],
+        "job": [{"$ref": "job0"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -31},
+        "rejection_reason": "Experience",
+        "decided_on": {"$date": -20}
+      }
+    },
+    {
+      "ref": "app149",
+      "board": "applications",
+      "title": "Gethin Wilson for Product designer",
+      "values": {
+        "stage": "screening",
+        "candidate": [{"$ref": "cand114"}],
+        "job": [{"$ref": "job1"}],
+        "owner": {"$who": "jonah"},
+        "applied_on": {"$date": -14}
+      }
+    },
+    {
+      "ref": "apph0",
+      "board": "applications",
+      "title": "Femi Shah for Customer success manager",
+      "values": {
+        "stage": "hired",
+        "candidate": [{"$ref": "cand3"}],
+        "job": [{"$ref": "job3"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -75},
+        "decided_on": {"$date": -40}
+      }
+    },
+    {
+      "ref": "apph1",
+      "board": "applications",
+      "title": "Kofi Adams for People advisor",
+      "values": {
+        "stage": "hired",
+        "candidate": [{"$ref": "cand4"}],
+        "job": [{"$ref": "job6"}],
+        "owner": {"$who": "kemi"},
+        "applied_on": {"$date": -65},
+        "decided_on": {"$date": -30}
+      }
+    },
+    {
+      "ref": "int0",
+      "board": "interviews",
+      "title": "Phone screen: Amelia Grant",
+      "values": {
+        "application": [{"$ref": "app0"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "kemi"},
+        "scheduled": {"$at": [-30, "11:00"]},
+        "status": "completed",
+        "score": 5,
+        "recommendation": "Strong yes",
+        "feedback": "Solid examples, would work well with the team."
+      },
+      "account": "sample_amelia"
+    },
+    {
+      "ref": "int1",
+      "board": "interviews",
+      "title": "Technical: Amelia Grant",
+      "values": {
+        "application": [{"$ref": "app0"}],
+        "kind": "Technical",
+        "interviewer": {"$who": "jonah"},
+        "scheduled": {"$at": [-27, "14:00"]},
+        "status": "completed",
+        "score": 5,
+        "recommendation": "Strong yes",
+        "feedback": "Solid examples, would work well with the team."
+      },
+      "account": "sample_amelia"
+    },
+    {
+      "ref": "int2",
+      "board": "interviews",
+      "title": "Final: Amelia Grant",
+      "values": {
+        "application": [{"$ref": "app0"}],
+        "kind": "Final",
+        "interviewer": {"$who": "kemi"},
+        "scheduled": {"$at": [-31, "16:00"]},
+        "status": "completed",
+        "score": 5,
+        "recommendation": "Strong yes",
+        "feedback": "Clear thinker, asked good questions."
+      },
+      "account": "sample_amelia"
+    },
+    {
+      "ref": "int3",
+      "board": "interviews",
+      "title": "Phone screen: Daniel Okoro",
+      "values": {
+        "application": [{"$ref": "app1"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "jonah"},
+        "scheduled": {"$at": [-12, "11:00"]},
+        "status": "completed",
+        "score": 4,
+        "recommendation": "Yes",
+        "feedback": "Strong on the technical side, less on stakeholders."
+      },
+      "account": "sample_daniel"
+    },
+    {
+      "ref": "int4",
+      "board": "interviews",
+      "title": "Technical: Daniel Okoro",
+      "values": {
+        "application": [{"$ref": "app1"}],
+        "kind": "Technical",
+        "interviewer": {"$who": "jonah"},
+        "scheduled": {"$at": [-3, "09:30"]},
+        "status": "completed",
+        "score": 5,
+        "recommendation": "Strong yes",
+        "feedback": "Great energy; light on experience."
+      },
+      "account": "sample_daniel"
+    },
+    {
+      "ref": "int5",
+      "board": "interviews",
+      "title": "Final: Daniel Okoro",
+      "values": {
+        "application": [{"$ref": "app1"}],
+        "kind": "Final",
+        "interviewer": {"$who": "wes"},
+        "scheduled": {"$at": [-4, "09:30"]},
+        "status": "completed",
+        "score": 4,
+        "recommendation": "Yes",
+        "feedback": "Solid examples, would work well with the team."
+      },
+      "account": "sample_daniel"
+    },
+    {
+      "ref": "int6",
+      "board": "interviews",
+      "title": "Phone screen: Sofia Lin",
+      "values": {
+        "application": [{"$ref": "app2"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "kemi"},
+        "scheduled": {"$at": [0, "16:00"]},
+        "status": "scheduled"
+      },
+      "account": "sample_sofia"
+    },
+    {
+      "ref": "int7",
+      "board": "interviews",
+      "title": "Technical: Sofia Lin",
+      "values": {
+        "application": [{"$ref": "app2"}],
+        "kind": "Technical",
+        "interviewer": {"$who": "jonah"},
+        "scheduled": {"$at": [9, "11:00"]},
+        "status": "scheduled"
+      },
+      "account": "sample_sofia"
+    },
+    {
+      "ref": "int8",
+      "board": "interviews",
+      "title": "Final: Sofia Lin",
+      "values": {
+        "application": [{"$ref": "app2"}],
+        "kind": "Final",
+        "interviewer": {"$who": "isla"},
+        "scheduled": {"$at": [12, "09:30"]},
+        "status": "scheduled"
+      },
+      "account": "sample_sofia"
+    },
+    {
+      "ref": "int9",
+      "board": "interviews",
+      "title": "Phone screen: Kofi Adams",
+      "values": {
+        "application": [{"$ref": "app4"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "wes"},
+        "scheduled": {"$at": [2, "11:00"]},
+        "status": "scheduled"
+      }
+    },
+    {
+      "ref": "int10",
+      "board": "interviews",
+      "title": "Phone screen: Vikram Shaw",
+      "values": {
+        "application": [{"$ref": "app5"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "wes"},
+        "scheduled": {"$at": [-3, "14:00"]},
+        "status": "completed",
+        "score": 1,
+        "recommendation": "Strong no",
+        "feedback": "Solid examples, would work well with the team."
+      }
+    },
+    {
+      "ref": "int11",
+      "board": "interviews",
+      "title": "Technical: Vikram Shaw",
+      "values": {
+        "application": [{"$ref": "app5"}],
+        "kind": "Technical",
+        "interviewer": {"$who": "isla"},
+        "scheduled": {"$at": [2, "11:00"]},
+        "status": "scheduled"
+      }
+    },
+    {
+      "ref": "int12",
+      "board": "interviews",
+      "title": "Final: Vikram Shaw",
+      "values": {
+        "application": [{"$ref": "app5"}],
+        "kind": "Final",
+        "interviewer": {"$who": "kemi"},
+        "scheduled": {"$at": [-14, "16:00"]},
+        "status": "completed",
+        "score": 4,
+        "recommendation": "Yes",
+        "feedback": "Clear thinker, asked good questions."
+      }
+    },
+    {
+      "ref": "int13",
+      "board": "interviews",
+      "title": "Phone screen: Zac Shaw",
+      "values": {
+        "application": [{"$ref": "app6"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "wes"},
+        "scheduled": {"$at": [6, "09:30"]},
+        "status": "scheduled"
+      }
+    },
+    {
+      "ref": "int14",
+      "board": "interviews",
+      "title": "Panel: Zac Shaw",
+      "values": {
+        "application": [{"$ref": "app6"}],
+        "kind": "Panel",
+        "interviewer": {"$who": "kemi"},
+        "scheduled": {"$at": [6, "09:30"]},
+        "status": "scheduled"
+      }
+    },
+    {
+      "ref": "int15",
+      "board": "interviews",
+      "title": "Phone screen: Ursula Wright",
+      "values": {
+        "application": [{"$ref": "app13"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "isla"},
+        "scheduled": {"$at": [8, "16:00"]},
+        "status": "scheduled"
+      }
+    },
+    {
+      "ref": "int16",
+      "board": "interviews",
+      "title": "Panel: Ursula Wright",
+      "values": {
+        "application": [{"$ref": "app13"}],
+        "kind": "Panel",
+        "interviewer": {"$who": "hugo"},
+        "scheduled": {"$at": [0, "11:00"]},
+        "status": "scheduled"
+      }
+    },
+    {
+      "ref": "int17",
+      "board": "interviews",
+      "title": "Phone screen: Olivia Okoro",
+      "values": {
+        "application": [{"$ref": "app14"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "wes"},
+        "scheduled": {"$at": [12, "09:30"]},
+        "status": "scheduled"
+      }
+    },
+    {
+      "ref": "int18",
+      "board": "interviews",
+      "title": "Panel: Olivia Okoro",
+      "values": {
+        "application": [{"$ref": "app14"}],
+        "kind": "Panel",
+        "interviewer": {"$who": "isla"},
+        "scheduled": {"$at": [-1, "14:00"]},
+        "status": "completed",
+        "score": 3,
+        "recommendation": "Yes",
+        "feedback": "Great energy; light on experience."
+      }
+    },
+    {
+      "ref": "int19",
+      "board": "interviews",
+      "title": "Phone screen: Lucy Park",
+      "values": {
+        "application": [{"$ref": "app16"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "jonah"},
+        "scheduled": {"$at": [11, "09:30"]},
+        "status": "scheduled"
+      }
+    },
+    {
+      "ref": "int20",
+      "board": "interviews",
+      "title": "Panel: Lucy Park",
+      "values": {
+        "application": [{"$ref": "app16"}],
+        "kind": "Panel",
+        "interviewer": {"$who": "wes"},
+        "scheduled": {"$at": [6, "14:00"]},
+        "status": "scheduled"
+      }
+    },
+    {
+      "ref": "int21",
+      "board": "interviews",
+      "title": "Phone screen: Amira Osei",
+      "values": {
+        "application": [{"$ref": "app22"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "hugo"},
+        "scheduled": {"$at": [-4, "09:30"]},
+        "status": "completed",
+        "score": 2,
+        "recommendation": "No",
+        "feedback": "Great energy; light on experience."
+      }
+    },
+    {
+      "ref": "int22",
+      "board": "interviews",
+      "title": "Panel: Amira Osei",
+      "values": {
+        "application": [{"$ref": "app22"}],
+        "kind": "Panel",
+        "interviewer": {"$who": "kemi"},
+        "scheduled": {"$at": [3, "09:30"]},
+        "status": "scheduled"
+      }
+    },
+    {
+      "ref": "int23",
+      "board": "interviews",
+      "title": "Phone screen: Amira Adams",
+      "values": {
+        "application": [{"$ref": "app24"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "wes"},
+        "scheduled": {"$at": [-22, "16:00"]},
+        "status": "completed",
+        "score": 3,
+        "recommendation": "Yes",
+        "feedback": "Strong on the technical side, less on stakeholders."
+      }
+    },
+    {
+      "ref": "int24",
+      "board": "interviews",
+      "title": "Panel: Amira Adams",
+      "values": {
+        "application": [{"$ref": "app24"}],
+        "kind": "Panel",
+        "interviewer": {"$who": "jonah"},
+        "scheduled": {"$at": [-16, "14:00"]},
+        "status": "completed",
+        "score": 4,
+        "recommendation": "Yes",
+        "feedback": "Not the level we need yet."
+      }
+    },
+    {
+      "ref": "int25",
+      "board": "interviews",
+      "title": "Phone screen: Rosa Bradley",
+      "values": {
+        "application": [{"$ref": "app26"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "wes"},
+        "scheduled": {"$at": [-2, "11:00"]},
+        "status": "completed",
+        "score": 4,
+        "recommendation": "Yes",
+        "feedback": "Clear thinker, asked good questions."
+      }
+    },
+    {
+      "ref": "int26",
+      "board": "interviews",
+      "title": "Technical: Rosa Bradley",
+      "values": {
+        "application": [{"$ref": "app26"}],
+        "kind": "Technical",
+        "interviewer": {"$who": "wes"},
+        "scheduled": {"$at": [0, "09:30"]},
+        "status": "scheduled"
+      }
+    },
+    {
+      "ref": "int27",
+      "board": "interviews",
+      "title": "Final: Rosa Bradley",
+      "values": {
+        "application": [{"$ref": "app26"}],
+        "kind": "Final",
+        "interviewer": {"$who": "kemi"},
+        "scheduled": {"$at": [-7, "16:00"]},
+        "status": "completed",
+        "score": 2,
+        "recommendation": "No",
+        "feedback": "Solid examples, would work well with the team."
+      }
+    },
+    {
+      "ref": "int28",
+      "board": "interviews",
+      "title": "Phone screen: Kemi Okafor",
+      "values": {
+        "application": [{"$ref": "app28"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "hugo"},
+        "scheduled": {"$at": [-13, "16:00"]},
+        "status": "completed",
+        "score": 4,
+        "recommendation": "Yes",
+        "feedback": "Solid examples, would work well with the team."
+      }
+    },
+    {
+      "ref": "int29",
+      "board": "interviews",
+      "title": "Phone screen: Xander Hassan",
+      "values": {
+        "application": [{"$ref": "app34"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "isla"},
+        "scheduled": {"$at": [-13, "11:00"]},
+        "status": "completed",
+        "score": 5,
+        "recommendation": "Strong yes",
+        "feedback": "Great energy; light on experience."
+      }
+    },
+    {
+      "ref": "int30",
+      "board": "interviews",
+      "title": "Panel: Xander Hassan",
+      "values": {
+        "application": [{"$ref": "app34"}],
+        "kind": "Panel",
+        "interviewer": {"$who": "jonah"},
+        "scheduled": {"$at": [-14, "09:30"]},
+        "status": "completed",
+        "score": 3,
+        "recommendation": "Yes",
+        "feedback": "Clear thinker, asked good questions."
+      }
+    },
+    {
+      "ref": "int31",
+      "board": "interviews",
+      "title": "Phone screen: Gethin Okoro",
+      "values": {
+        "application": [{"$ref": "app41"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "kemi"},
+        "scheduled": {"$at": [-4, "14:00"]},
+        "status": "completed",
+        "score": 2,
+        "recommendation": "No",
+        "feedback": "Solid examples, would work well with the team."
+      }
+    },
+    {
+      "ref": "int32",
+      "board": "interviews",
+      "title": "Phone screen: Jess Mehta",
+      "values": {
+        "application": [{"$ref": "app46"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "kemi"},
+        "scheduled": {"$at": [-8, "11:00"]},
+        "status": "completed",
+        "score": 3,
+        "recommendation": "Yes",
+        "feedback": "Solid examples, would work well with the team."
+      }
+    },
+    {
+      "ref": "int33",
+      "board": "interviews",
+      "title": "Technical: Jess Mehta",
+      "values": {
+        "application": [{"$ref": "app46"}],
+        "kind": "Technical",
+        "interviewer": {"$who": "isla"},
+        "scheduled": {"$at": [-20, "09:30"]},
+        "status": "completed",
+        "score": 2,
+        "recommendation": "No",
+        "feedback": "Strong on the technical side, less on stakeholders."
+      }
+    },
+    {
+      "ref": "int34",
+      "board": "interviews",
+      "title": "Final: Jess Mehta",
+      "values": {
+        "application": [{"$ref": "app46"}],
+        "kind": "Final",
+        "interviewer": {"$who": "kemi"},
+        "scheduled": {"$at": [-19, "11:00"]},
+        "status": "completed",
+        "score": 2,
+        "recommendation": "No",
+        "feedback": "Solid examples, would work well with the team."
+      }
+    },
+    {
+      "ref": "int35",
+      "board": "interviews",
+      "title": "Phone screen: Chloe Adeyemi",
+      "values": {
+        "application": [{"$ref": "app49"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "hugo"},
+        "scheduled": {"$at": [-27, "16:00"]},
+        "status": "completed",
+        "score": 2,
+        "recommendation": "No",
+        "feedback": "Not the level we need yet."
+      }
+    },
+    {
+      "ref": "int36",
+      "board": "interviews",
+      "title": "Panel: Chloe Adeyemi",
+      "values": {
+        "application": [{"$ref": "app49"}],
+        "kind": "Panel",
+        "interviewer": {"$who": "kemi"},
+        "scheduled": {"$at": [-11, "11:00"]},
+        "status": "completed",
+        "score": 4,
+        "recommendation": "Yes",
+        "feedback": "Solid examples, would work well with the team."
+      }
+    },
+    {
+      "ref": "int37",
+      "board": "interviews",
+      "title": "Phone screen: Grace Kumar",
+      "values": {
+        "application": [{"$ref": "app50"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "wes"},
+        "scheduled": {"$at": [-42, "11:00"]},
+        "status": "completed",
+        "score": 5,
+        "recommendation": "Strong yes",
+        "feedback": "Great energy; light on experience."
+      }
+    },
+    {
+      "ref": "int38",
+      "board": "interviews",
+      "title": "Phone screen: Chloe Rossi",
+      "values": {
+        "application": [{"$ref": "app54"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "jonah"},
+        "scheduled": {"$at": [-30, "16:00"]},
+        "status": "completed",
+        "score": 5,
+        "recommendation": "Strong yes",
+        "feedback": "Not the level we need yet."
+      }
+    },
+    {
+      "ref": "int39",
+      "board": "interviews",
+      "title": "Panel: Chloe Rossi",
+      "values": {
+        "application": [{"$ref": "app54"}],
+        "kind": "Panel",
+        "interviewer": {"$who": "kemi"},
+        "scheduled": {"$at": [-22, "09:30"]},
+        "status": "completed",
+        "score": 4,
+        "recommendation": "Yes",
+        "feedback": "Not the level we need yet."
+      }
+    },
+    {
+      "ref": "int40",
+      "board": "interviews",
+      "title": "Phone screen: Aisha Wright",
+      "values": {
+        "application": [{"$ref": "app55"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "wes"},
+        "scheduled": {"$at": [1, "16:00"]},
+        "status": "scheduled"
+      }
+    },
+    {
+      "ref": "int41",
+      "board": "interviews",
+      "title": "Phone screen: Ben Ahmed",
+      "values": {
+        "application": [{"$ref": "app56"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "isla"},
+        "scheduled": {"$at": [-2, "11:00"]},
+        "status": "completed",
+        "score": 5,
+        "recommendation": "Strong yes",
+        "feedback": "Strong on the technical side, less on stakeholders."
+      }
+    },
+    {
+      "ref": "int42",
+      "board": "interviews",
+      "title": "Panel: Ben Ahmed",
+      "values": {
+        "application": [{"$ref": "app56"}],
+        "kind": "Panel",
+        "interviewer": {"$who": "kemi"},
+        "scheduled": {"$at": [-15, "11:00"]},
+        "status": "completed",
+        "score": 4,
+        "recommendation": "Yes",
+        "feedback": "Great energy; light on experience."
+      }
+    },
+    {
+      "ref": "int43",
+      "board": "interviews",
+      "title": "Phone screen: Sana Kumar",
+      "values": {
+        "application": [{"$ref": "app59"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "hugo"},
+        "scheduled": {"$at": [10, "11:00"]},
+        "status": "scheduled"
+      }
+    },
+    {
+      "ref": "int44",
+      "board": "interviews",
+      "title": "Panel: Sana Kumar",
+      "values": {
+        "application": [{"$ref": "app59"}],
+        "kind": "Panel",
+        "interviewer": {"$who": "isla"},
+        "scheduled": {"$at": [3, "16:00"]},
+        "status": "scheduled"
+      }
+    },
+    {
+      "ref": "int45",
+      "board": "interviews",
+      "title": "Phone screen: Nikhil Kumar",
+      "values": {
+        "application": [{"$ref": "app60"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "jonah"},
+        "scheduled": {"$at": [5, "11:00"]},
+        "status": "scheduled"
+      }
+    },
+    {
+      "ref": "int46",
+      "board": "interviews",
+      "title": "Panel: Nikhil Kumar",
+      "values": {
+        "application": [{"$ref": "app60"}],
+        "kind": "Panel",
+        "interviewer": {"$who": "jonah"},
+        "scheduled": {"$at": [-8, "14:00"]},
+        "status": "completed",
+        "score": 3,
+        "recommendation": "Yes",
+        "feedback": "Clear thinker, asked good questions."
+      }
+    },
+    {
+      "ref": "int47",
+      "board": "interviews",
+      "title": "Phone screen: Kofi Haddad",
+      "values": {
+        "application": [{"$ref": "app62"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "hugo"},
+        "scheduled": {"$at": [-13, "16:00"]},
+        "status": "completed",
+        "score": 3,
+        "recommendation": "Yes",
+        "feedback": "Clear thinker, asked good questions."
+      }
+    },
+    {
+      "ref": "int48",
+      "board": "interviews",
+      "title": "Phone screen: Sami Rossi",
+      "values": {
+        "application": [{"$ref": "app68"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "isla"},
+        "scheduled": {"$at": [-18, "09:30"]},
+        "status": "completed",
+        "score": 5,
+        "recommendation": "Strong yes",
+        "feedback": "Clear thinker, asked good questions."
+      }
+    },
+    {
+      "ref": "int49",
+      "board": "interviews",
+      "title": "Phone screen: Rosa Okoro",
+      "values": {
+        "application": [{"$ref": "app70"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "wes"},
+        "scheduled": {"$at": [-7, "09:30"]},
+        "status": "completed",
+        "score": 2,
+        "recommendation": "No",
+        "feedback": "Great energy; light on experience."
+      }
+    },
+    {
+      "ref": "int50",
+      "board": "interviews",
+      "title": "Panel: Rosa Okoro",
+      "values": {
+        "application": [{"$ref": "app70"}],
+        "kind": "Panel",
+        "interviewer": {"$who": "wes"},
+        "scheduled": {"$at": [-5, "11:00"]},
+        "status": "completed",
+        "score": 2,
+        "recommendation": "No",
+        "feedback": "Solid examples, would work well with the team."
+      }
+    },
+    {
+      "ref": "int51",
+      "board": "interviews",
+      "title": "Phone screen: Dev Adams",
+      "values": {
+        "application": [{"$ref": "app72"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "wes"},
+        "scheduled": {"$at": [12, "14:00"]},
+        "status": "scheduled"
+      }
+    },
+    {
+      "ref": "int52",
+      "board": "interviews",
+      "title": "Phone screen: Maya Park",
+      "values": {
+        "application": [{"$ref": "app75"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "wes"},
+        "scheduled": {"$at": [2, "14:00"]},
+        "status": "scheduled"
+      }
+    },
+    {
+      "ref": "int53",
+      "board": "interviews",
+      "title": "Technical: Maya Park",
+      "values": {
+        "application": [{"$ref": "app75"}],
+        "kind": "Technical",
+        "interviewer": {"$who": "wes"},
+        "scheduled": {"$at": [12, "16:00"]},
+        "status": "scheduled"
+      }
+    },
+    {
+      "ref": "int54",
+      "board": "interviews",
+      "title": "Final: Maya Park",
+      "values": {
+        "application": [{"$ref": "app75"}],
+        "kind": "Final",
+        "interviewer": {"$who": "wes"},
+        "scheduled": {"$at": [2, "14:00"]},
+        "status": "scheduled"
+      }
+    },
+    {
+      "ref": "int55",
+      "board": "interviews",
+      "title": "Phone screen: Umar Adams",
+      "values": {
+        "application": [{"$ref": "app76"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "kemi"},
+        "scheduled": {"$at": [12, "09:30"]},
+        "status": "scheduled"
+      }
+    },
+    {
+      "ref": "int56",
+      "board": "interviews",
+      "title": "Phone screen: Ewan Adams",
+      "values": {
+        "application": [{"$ref": "app77"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "hugo"},
+        "scheduled": {"$at": [2, "14:00"]},
+        "status": "scheduled"
+      }
+    },
+    {
+      "ref": "int57",
+      "board": "interviews",
+      "title": "Phone screen: Quinn Begum",
+      "values": {
+        "application": [{"$ref": "app83"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "wes"},
+        "scheduled": {"$at": [-34, "14:00"]},
+        "status": "completed",
+        "score": 2,
+        "recommendation": "No",
+        "feedback": "Not the level we need yet."
+      }
+    },
+    {
+      "ref": "int58",
+      "board": "interviews",
+      "title": "Phone screen: Lucy Lin",
+      "values": {
+        "application": [{"$ref": "app84"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "hugo"},
+        "scheduled": {"$at": [-1, "16:00"]},
+        "status": "completed",
+        "score": 2,
+        "recommendation": "No",
+        "feedback": "Solid examples, would work well with the team."
+      }
+    },
+    {
+      "ref": "int59",
+      "board": "interviews",
+      "title": "Technical: Lucy Lin",
+      "values": {
+        "application": [{"$ref": "app84"}],
+        "kind": "Technical",
+        "interviewer": {"$who": "jonah"},
+        "scheduled": {"$at": [4, "14:00"]},
+        "status": "scheduled"
+      }
+    },
+    {
+      "ref": "int60",
+      "board": "interviews",
+      "title": "Final: Lucy Lin",
+      "values": {
+        "application": [{"$ref": "app84"}],
+        "kind": "Final",
+        "interviewer": {"$who": "hugo"},
+        "scheduled": {"$at": [-10, "16:00"]},
+        "status": "completed",
+        "score": 1,
+        "recommendation": "Strong no",
+        "feedback": "Solid examples, would work well with the team."
+      }
+    },
+    {
+      "ref": "int61",
+      "board": "interviews",
+      "title": "Phone screen: Vera Rossi",
+      "values": {
+        "application": [{"$ref": "app85"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "isla"},
+        "scheduled": {"$at": [-7, "14:00"]},
+        "status": "completed",
+        "score": 3,
+        "recommendation": "Yes",
+        "feedback": "Not the level we need yet."
+      }
+    },
+    {
+      "ref": "int62",
+      "board": "interviews",
+      "title": "Phone screen: Ben Wilson",
+      "values": {
+        "application": [{"$ref": "app88"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "hugo"},
+        "scheduled": {"$at": [-53, "11:00"]},
+        "status": "completed",
+        "score": 3,
+        "recommendation": "Yes",
+        "feedback": "Great energy; light on experience."
+      }
+    },
+    {
+      "ref": "int63",
+      "board": "interviews",
+      "title": "Panel: Ben Wilson",
+      "values": {
+        "application": [{"$ref": "app88"}],
+        "kind": "Panel",
+        "interviewer": {"$who": "kemi"},
+        "scheduled": {"$at": [-49, "09:30"]},
+        "status": "completed",
+        "score": 3,
+        "recommendation": "Yes",
+        "feedback": "Solid examples, would work well with the team."
+      }
+    },
+    {
+      "ref": "int64",
+      "board": "interviews",
+      "title": "Phone screen: Maya Patel",
+      "values": {
+        "application": [{"$ref": "app94"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "wes"},
+        "scheduled": {"$at": [3, "16:00"]},
+        "status": "scheduled"
+      }
+    },
+    {
+      "ref": "int65",
+      "board": "interviews",
+      "title": "Panel: Maya Patel",
+      "values": {
+        "application": [{"$ref": "app94"}],
+        "kind": "Panel",
+        "interviewer": {"$who": "hugo"},
+        "scheduled": {"$at": [-7, "14:00"]},
+        "status": "completed",
+        "score": 4,
+        "recommendation": "Yes",
+        "feedback": "Strong on the technical side, less on stakeholders."
+      }
+    },
+    {
+      "ref": "int66",
+      "board": "interviews",
+      "title": "Phone screen: Maya Hughes",
+      "values": {
+        "application": [{"$ref": "app95"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "hugo"},
+        "scheduled": {"$at": [5, "11:00"]},
+        "status": "scheduled"
+      }
+    },
+    {
+      "ref": "int67",
+      "board": "interviews",
+      "title": "Phone screen: Niamh Lee",
+      "values": {
+        "application": [{"$ref": "app100"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "hugo"},
+        "scheduled": {"$at": [-16, "16:00"]},
+        "status": "completed",
+        "score": 2,
+        "recommendation": "No",
+        "feedback": "Great energy; light on experience."
+      }
+    },
+    {
+      "ref": "int68",
+      "board": "interviews",
+      "title": "Phone screen: Ella Grant",
+      "values": {
+        "application": [{"$ref": "app102"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "kemi"},
+        "scheduled": {"$at": [2, "09:30"]},
+        "status": "scheduled"
+      }
+    },
+    {
+      "ref": "int69",
+      "board": "interviews",
+      "title": "Panel: Ella Grant",
+      "values": {
+        "application": [{"$ref": "app102"}],
+        "kind": "Panel",
+        "interviewer": {"$who": "isla"},
+        "scheduled": {"$at": [-4, "14:00"]},
+        "status": "completed",
+        "score": 3,
+        "recommendation": "Yes",
+        "feedback": "Clear thinker, asked good questions."
+      }
+    },
+    {
+      "ref": "int70",
+      "board": "interviews",
+      "title": "Phone screen: Willow Robinson",
+      "values": {
+        "application": [{"$ref": "app107"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "wes"},
+        "scheduled": {"$at": [4, "16:00"]},
+        "status": "scheduled"
+      }
+    },
+    {
+      "ref": "int71",
+      "board": "interviews",
+      "title": "Phone screen: Leo Carter",
+      "values": {
+        "application": [{"$ref": "app108"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "hugo"},
+        "scheduled": {"$at": [-1, "14:00"]},
+        "status": "completed",
+        "score": 2,
+        "recommendation": "No",
+        "feedback": "Not the level we need yet."
+      }
+    },
+    {
+      "ref": "int72",
+      "board": "interviews",
+      "title": "Phone screen: Priya Park",
+      "values": {
+        "application": [{"$ref": "app109"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "isla"},
+        "scheduled": {"$at": [-2, "16:00"]},
+        "status": "completed",
+        "score": 5,
+        "recommendation": "Strong yes",
+        "feedback": "Clear thinker, asked good questions."
+      }
+    },
+    {
+      "ref": "int73",
+      "board": "interviews",
+      "title": "Phone screen: Darcy Osei",
+      "values": {
+        "application": [{"$ref": "app117"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "jonah"},
+        "scheduled": {"$at": [-6, "14:00"]},
+        "status": "completed",
+        "score": 2,
+        "recommendation": "No",
+        "feedback": "Strong on the technical side, less on stakeholders."
+      }
+    },
+    {
+      "ref": "int74",
+      "board": "interviews",
+      "title": "Technical: Darcy Osei",
+      "values": {
+        "application": [{"$ref": "app117"}],
+        "kind": "Technical",
+        "interviewer": {"$who": "kemi"},
+        "scheduled": {"$at": [-3, "16:00"]},
+        "status": "completed",
+        "score": 1,
+        "recommendation": "Strong no",
+        "feedback": "Not the level we need yet."
+      }
+    },
+    {
+      "ref": "int75",
+      "board": "interviews",
+      "title": "Final: Darcy Osei",
+      "values": {
+        "application": [{"$ref": "app117"}],
+        "kind": "Final",
+        "interviewer": {"$who": "hugo"},
+        "scheduled": {"$at": [0, "16:00"]},
+        "status": "scheduled"
+      }
+    },
+    {
+      "ref": "int76",
+      "board": "interviews",
+      "title": "Phone screen: Maya Osei",
+      "values": {
+        "application": [{"$ref": "app118"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "wes"},
+        "scheduled": {"$at": [-16, "16:00"]},
+        "status": "completed",
+        "score": 3,
+        "recommendation": "Yes",
+        "feedback": "Clear thinker, asked good questions."
+      }
+    },
+    {
+      "ref": "int77",
+      "board": "interviews",
+      "title": "Phone screen: Ben Murphy",
+      "values": {
+        "application": [{"$ref": "app122"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "kemi"},
+        "scheduled": {"$at": [2, "11:00"]},
+        "status": "scheduled"
+      }
+    },
+    {
+      "ref": "int78",
+      "board": "interviews",
+      "title": "Phone screen: Quinn Lin",
+      "values": {
+        "application": [{"$ref": "app125"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "isla"},
+        "scheduled": {"$at": [2, "14:00"]},
+        "status": "scheduled"
+      }
+    },
+    {
+      "ref": "int79",
+      "board": "interviews",
+      "title": "Phone screen: Femi Hassan",
+      "values": {
+        "application": [{"$ref": "app126"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "jonah"},
+        "scheduled": {"$at": [-27, "11:00"]},
+        "status": "completed",
+        "score": 4,
+        "recommendation": "Yes",
+        "feedback": "Not the level we need yet."
+      }
+    },
+    {
+      "ref": "int80",
+      "board": "interviews",
+      "title": "Panel: Femi Hassan",
+      "values": {
+        "application": [{"$ref": "app126"}],
+        "kind": "Panel",
+        "interviewer": {"$who": "kemi"},
+        "scheduled": {"$at": [-27, "14:00"]},
+        "status": "completed",
+        "score": 4,
+        "recommendation": "Yes",
+        "feedback": "Not the level we need yet."
+      }
+    },
+    {
+      "ref": "int81",
+      "board": "interviews",
+      "title": "Phone screen: Owen Mehta",
+      "values": {
+        "application": [{"$ref": "app127"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "isla"},
+        "scheduled": {"$at": [-2, "09:30"]},
+        "status": "completed",
+        "score": 4,
+        "recommendation": "Yes",
+        "feedback": "Great energy; light on experience."
+      }
+    },
+    {
+      "ref": "int82",
+      "board": "interviews",
+      "title": "Phone screen: Hugo Evans",
+      "values": {
+        "application": [{"$ref": "app128"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "jonah"},
+        "scheduled": {"$at": [-40, "11:00"]},
+        "status": "completed",
+        "score": 3,
+        "recommendation": "Yes",
+        "feedback": "Great energy; light on experience."
+      }
+    },
+    {
+      "ref": "int83",
+      "board": "interviews",
+      "title": "Phone screen: Hana Mehta",
+      "values": {
+        "application": [{"$ref": "app130"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "jonah"},
+        "scheduled": {"$at": [6, "16:00"]},
+        "status": "scheduled"
+      }
+    },
+    {
+      "ref": "int84",
+      "board": "interviews",
+      "title": "Phone screen: Owen Mehta",
+      "values": {
+        "application": [{"$ref": "app131"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "jonah"},
+        "scheduled": {"$at": [-3, "16:00"]},
+        "status": "completed",
+        "score": 3,
+        "recommendation": "Yes",
+        "feedback": "Not the level we need yet."
+      }
+    },
+    {
+      "ref": "int85",
+      "board": "interviews",
+      "title": "Panel: Owen Mehta",
+      "values": {
+        "application": [{"$ref": "app131"}],
+        "kind": "Panel",
+        "interviewer": {"$who": "kemi"},
+        "scheduled": {"$at": [-1, "14:00"]},
+        "status": "completed",
+        "score": 2,
+        "recommendation": "No",
+        "feedback": "Strong on the technical side, less on stakeholders."
+      }
+    },
+    {
+      "ref": "int86",
+      "board": "interviews",
+      "title": "Phone screen: Rosa Okoro",
+      "values": {
+        "application": [{"$ref": "app136"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "wes"},
+        "scheduled": {"$at": [-40, "09:30"]},
+        "status": "completed",
+        "score": 4,
+        "recommendation": "Yes",
+        "feedback": "Strong on the technical side, less on stakeholders."
+      }
+    },
+    {
+      "ref": "int87",
+      "board": "interviews",
+      "title": "Panel: Rosa Okoro",
+      "values": {
+        "application": [{"$ref": "app136"}],
+        "kind": "Panel",
+        "interviewer": {"$who": "jonah"},
+        "scheduled": {"$at": [-34, "16:00"]},
+        "status": "completed",
+        "score": 5,
+        "recommendation": "Strong yes",
+        "feedback": "Clear thinker, asked good questions."
+      }
+    },
+    {
+      "ref": "int88",
+      "board": "interviews",
+      "title": "Phone screen: Aisha Wright",
+      "values": {
+        "application": [{"$ref": "app139"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "jonah"},
+        "scheduled": {"$at": [3, "16:00"]},
+        "status": "scheduled"
+      }
+    },
+    {
+      "ref": "int89",
+      "board": "interviews",
+      "title": "Panel: Aisha Wright",
+      "values": {
+        "application": [{"$ref": "app139"}],
+        "kind": "Panel",
+        "interviewer": {"$who": "wes"},
+        "scheduled": {"$at": [-2, "16:00"]},
+        "status": "completed",
+        "score": 4,
+        "recommendation": "Yes",
+        "feedback": "Clear thinker, asked good questions."
+      }
+    },
+    {
+      "ref": "int90",
+      "board": "interviews",
+      "title": "Phone screen: Hana Evans",
+      "values": {
+        "application": [{"$ref": "app141"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "wes"},
+        "scheduled": {"$at": [-9, "16:00"]},
+        "status": "completed",
+        "score": 3,
+        "recommendation": "Yes",
+        "feedback": "Clear thinker, asked good questions."
+      }
+    },
+    {
+      "ref": "int91",
+      "board": "interviews",
+      "title": "Phone screen: Rhys Campbell",
+      "values": {
+        "application": [{"$ref": "app143"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "wes"},
+        "scheduled": {"$at": [-4, "09:30"]},
+        "status": "completed",
+        "score": 5,
+        "recommendation": "Strong yes",
+        "feedback": "Clear thinker, asked good questions."
+      }
+    },
+    {
+      "ref": "int92",
+      "board": "interviews",
+      "title": "Phone screen: Farah Ellis",
+      "values": {
+        "application": [{"$ref": "app147"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "jonah"},
+        "scheduled": {"$at": [10, "14:00"]},
+        "status": "scheduled"
+      }
+    },
+    {
+      "ref": "int93",
+      "board": "interviews",
+      "title": "Panel: Farah Ellis",
+      "values": {
+        "application": [{"$ref": "app147"}],
+        "kind": "Panel",
+        "interviewer": {"$who": "jonah"},
+        "scheduled": {"$at": [-1, "16:00"]},
+        "status": "completed",
+        "score": 4,
+        "recommendation": "Yes",
+        "feedback": "Clear thinker, asked good questions."
+      }
+    },
+    {
+      "ref": "int94",
+      "board": "interviews",
+      "title": "Phone screen: Kemi Kumar",
+      "values": {
+        "application": [{"$ref": "app148"}],
+        "kind": "Phone screen",
+        "interviewer": {"$who": "isla"},
+        "scheduled": {"$at": [-19, "11:00"]},
+        "status": "completed",
+        "score": 2,
+        "recommendation": "No",
+        "feedback": "Strong on the technical side, less on stakeholders."
+      }
+    },
+    {
+      "ref": "off0",
+      "board": "offers",
+      "title": "Offer: Amelia Grant",
+      "values": {
+        "status": "approved",
+        "application": [{"$ref": "app0"}],
+        "hiring_manager": {"$who": "hugo"},
+        "salary": 7200000,
+        "start_date": {"$date": 21},
+        "terms": "Permanent, 37.5 hours a week, 25 days' holiday plus bank holidays, 6% employer pension. Three months' probation."
+      },
+      "account": "sample_amelia"
+    },
+    {
+      "ref": "off1",
+      "board": "offers",
+      "title": "Offer: Daniel Okoro",
+      "values": {
+        "status": "approved",
+        "application": [{"$ref": "app1"}],
+        "hiring_manager": {"$who": "isla"},
+        "salary": 5400000,
+        "start_date": {"$date": 30},
+        "terms": "Permanent, 37.5 hours a week, 25 days' holiday plus bank holidays, 6% employer pension. Three months' probation."
+      },
+      "account": "sample_daniel"
+    },
+    {
+      "ref": "off2",
+      "board": "offers",
+      "title": "Offer: Sofia Lin",
+      "values": {
+        "status": "draft",
+        "application": [{"$ref": "app2"}],
+        "hiring_manager": {"$who": "wes"},
+        "salary": 5000000,
+        "start_date": {"$date": 35},
+        "terms": "Permanent, 37.5 hours a week, 25 days' holiday plus bank holidays, 6% employer pension. Three months' probation."
+      },
+      "account": "sample_sofia"
+    },
+    {
+      "ref": "offh0",
+      "board": "offers",
+      "title": "Offer: Femi Shah",
+      "values": {
+        "status": "accepted",
+        "application": [{"$ref": "apph0"}],
+        "hiring_manager": {"$who": "hugo"},
+        "salary": 4400000,
+        "start_date": {"$date": -20}
+      }
+    },
+    {
+      "ref": "offh1",
+      "board": "offers",
+      "title": "Offer: Kofi Adams",
+      "values": {
+        "status": "accepted",
+        "application": [{"$ref": "apph1"}],
+        "hiring_manager": {"$who": "isla"},
+        "salary": 3500000,
+        "start_date": {"$date": 9}
+      }
+    },
+    {
+      "ref": "st0",
+      "board": "starters",
+      "title": "Femi Shah",
+      "values": {
+        "status": "settling",
+        "offer": [{"$ref": "offh0"}],
+        "job_title": "Customer success manager",
+        "start_date": {"$date": -20},
+        "manager": {"$who": "hugo"},
+        "buddy": {"$who": "wes"}
+      }
+    },
+    {
+      "ref": "st0t0",
+      "board": "onboarding_tasks",
+      "title": "Send your right-to-work documents",
+      "values": {
+        "starter": [{"$ref": "st0"}],
+        "owner_type": "New starter",
+        "due": {"$date": -34},
+        "details": "A passport or share code: upload it here.",
+        "status": "done"
+      }
+    },
+    {
+      "ref": "st0t1",
+      "board": "onboarding_tasks",
+      "title": "Sign your contract",
+      "values": {
+        "starter": [{"$ref": "st0"}],
+        "owner_type": "New starter",
+        "due": {"$date": -34},
+        "details": "Read, sign and upload it, or ask us anything in a comment.",
+        "status": "done"
+      }
+    },
+    {
+      "ref": "st0t2",
+      "board": "onboarding_tasks",
+      "title": "Bank and tax details",
+      "values": {
+        "starter": [{"$ref": "st0"}],
+        "owner_type": "New starter",
+        "due": {"$date": -27},
+        "details": "So your first pay arrives on time.",
+        "status": "done"
+      }
+    },
+    {
+      "ref": "st0t3",
+      "board": "onboarding_tasks",
+      "title": "Order the laptop and accounts",
+      "values": {
+        "starter": [{"$ref": "st0"}],
+        "owner_type": "IT",
+        "due": {"$date": -27},
+        "details": "Laptop, email, the tools the role needs.",
+        "status": "done",
+        "assignee": {"$who": "rosa"}
+      }
+    },
+    {
+      "ref": "st0t4",
+      "board": "onboarding_tasks",
+      "title": "Plan the first week",
+      "values": {
+        "starter": [{"$ref": "st0"}],
+        "owner_type": "Manager",
+        "due": {"$date": -24},
+        "details": "Who they meet, what they read, a first small win.",
+        "status": "done",
+        "assignee": {"$who": "hugo"}
+      }
+    },
+    {
+      "ref": "st0t5",
+      "board": "onboarding_tasks",
+      "title": "Welcome and team lunch",
+      "values": {
+        "starter": [{"$ref": "st0"}],
+        "owner_type": "Manager",
+        "due": {"$date": -20},
+        "details": "Day one.",
+        "status": "done",
+        "assignee": {"$who": "hugo"}
+      }
+    },
+    {
+      "ref": "st0t6",
+      "board": "onboarding_tasks",
+      "title": "Policies and mandatory training",
+      "values": {
+        "starter": [{"$ref": "st0"}],
+        "owner_type": "New starter",
+        "due": {"$date": -13},
+        "details": "Security, data protection, health and safety.",
+        "status": "done"
+      }
+    },
+    {
+      "ref": "st0t7",
+      "board": "onboarding_tasks",
+      "title": "30-day check-in",
+      "values": {
+        "starter": [{"$ref": "st0"}],
+        "owner_type": "Manager",
+        "due": {"$date": 10},
+        "details": "How it's going, what's unclear, what to change.",
+        "status": "todo",
+        "assignee": {"$who": "hugo"}
+      }
+    },
+    {
+      "ref": "st0t8",
+      "board": "onboarding_tasks",
+      "title": "Probation review",
+      "values": {
+        "starter": [{"$ref": "st0"}],
+        "owner_type": "People team",
+        "due": {"$date": 70},
+        "details": "Confirm the role or agree a plan.",
+        "status": "todo",
+        "assignee": {"$who": "rosa"}
+      }
+    },
+    {
+      "ref": "st1",
+      "board": "starters",
+      "title": "Kofi Adams",
+      "values": {
+        "status": "preboarding",
+        "offer": [{"$ref": "offh1"}],
+        "job_title": "People advisor",
+        "start_date": {"$date": 9},
+        "manager": {"$who": "isla"},
+        "buddy": {"$who": "jonah"}
+      }
+    },
+    {
+      "ref": "st1t0",
+      "board": "onboarding_tasks",
+      "title": "Send your right-to-work documents",
+      "values": {
+        "starter": [{"$ref": "st1"}],
+        "owner_type": "New starter",
+        "due": {"$date": -5},
+        "details": "A passport or share code: upload it here.",
+        "status": "done"
+      }
+    },
+    {
+      "ref": "st1t1",
+      "board": "onboarding_tasks",
+      "title": "Sign your contract",
+      "values": {
+        "starter": [{"$ref": "st1"}],
+        "owner_type": "New starter",
+        "due": {"$date": -5},
+        "details": "Read, sign and upload it, or ask us anything in a comment.",
+        "status": "done"
+      }
+    },
+    {
+      "ref": "st1t2",
+      "board": "onboarding_tasks",
+      "title": "Bank and tax details",
+      "values": {
+        "starter": [{"$ref": "st1"}],
+        "owner_type": "New starter",
+        "due": {"$date": 2},
+        "details": "So your first pay arrives on time.",
+        "status": "todo"
+      }
+    },
+    {
+      "ref": "st1t3",
+      "board": "onboarding_tasks",
+      "title": "Order the laptop and accounts",
+      "values": {
+        "starter": [{"$ref": "st1"}],
+        "owner_type": "IT",
+        "due": {"$date": 2},
+        "details": "Laptop, email, the tools the role needs.",
+        "status": "todo",
+        "assignee": {"$who": "rosa"}
+      }
+    },
+    {
+      "ref": "st1t4",
+      "board": "onboarding_tasks",
+      "title": "Plan the first week",
+      "values": {
+        "starter": [{"$ref": "st1"}],
+        "owner_type": "Manager",
+        "due": {"$date": 5},
+        "details": "Who they meet, what they read, a first small win.",
+        "status": "todo",
+        "assignee": {"$who": "isla"}
+      }
+    },
+    {
+      "ref": "st1t5",
+      "board": "onboarding_tasks",
+      "title": "Welcome and team lunch",
+      "values": {
+        "starter": [{"$ref": "st1"}],
+        "owner_type": "Manager",
+        "due": {"$date": 9},
+        "details": "Day one.",
+        "status": "todo",
+        "assignee": {"$who": "isla"}
+      }
+    },
+    {
+      "ref": "st1t6",
+      "board": "onboarding_tasks",
+      "title": "Policies and mandatory training",
+      "values": {
+        "starter": [{"$ref": "st1"}],
+        "owner_type": "New starter",
+        "due": {"$date": 16},
+        "details": "Security, data protection, health and safety.",
+        "status": "todo"
+      }
+    },
+    {
+      "ref": "st1t7",
+      "board": "onboarding_tasks",
+      "title": "30-day check-in",
+      "values": {
+        "starter": [{"$ref": "st1"}],
+        "owner_type": "Manager",
+        "due": {"$date": 39},
+        "details": "How it's going, what's unclear, what to change.",
+        "status": "todo",
+        "assignee": {"$who": "isla"}
+      }
+    },
+    {
+      "ref": "st1t8",
+      "board": "onboarding_tasks",
+      "title": "Probation review",
+      "values": {
+        "starter": [{"$ref": "st1"}],
+        "owner_type": "People team",
+        "due": {"$date": 99},
+        "details": "Confirm the role or agree a plan.",
+        "status": "todo",
+        "assignee": {"$who": "rosa"}
+      }
+    }
+  ]
+}

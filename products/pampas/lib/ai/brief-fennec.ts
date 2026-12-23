@@ -8,12 +8,6 @@ import { defaultFennecMapping } from "@/lib/destinations/fennec-fields";
 
 export type AttachBriefResult = { ok: true } | { ok: false; reason: string };
 
-/**
- * A response's Brief, attached to Fennec as a note on the lead it filed: the brief (cached, or one AI call), the
- * form's enabled Fennec destination's mapping (or the default one), one post to Fennec, one `ai.brief.attach` row.
- * The response page's "Attach to Fennec" and MCP's attach_brief_to_fennec go through this one function. Every
- * failure is a reason, never a throw.
- */
 export async function attachBriefToFennec(
   formId: string,
   responseId: string,

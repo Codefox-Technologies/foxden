@@ -5,27 +5,14 @@ import type { SayLanguage } from "@/lib/prompts/say-language";
 import { PROMPT_MAX_CHARS, planPrompt, promptBoundSeconds, promptSchema, type PromptAudio } from "./voicemail";
 
 /**
- * M1 menu templates (`00` §5 M1 admin: "IVR templates (straight to queue,
- * open/closed, 1–5 menu)"), as data on the number (SQL 0013):
- *
- *  - `straight-to-queue` — today's path, and the default: closed hours
- *    (CH-1) and nobody logged in (MW-2) still decide first, then the queue;
- *  - `open-closed` — the same decision, plus an optional spoken greeting
- *    while open (`openMessage`), as a bounded `<Say>` before the join;
- *  - `menu` — when the line is open and staffed, a spoken prompt and one
- *    DTMF digit, 1–5, each option going to the queue or to voicemail.
- *
- * The worker decides and the route renders only the committed plan (ruling
- * 26). The menu document is statically enumerated and every verb is bounded
- * (9N §4.3): `<Gather>` carries its timeout, and BOTH its no-input and its
- * invalid-input paths lead to the queue — `actionOnEmptyResult` posts an
- * empty choice to the action, and a trailing `<Redirect>` to the same action
+ * Closed hours and nobody logged in decide first, in every template. In `menu`, both a missing and an invalid choice
+ * lead to the queue: `actionOnEmptyResult` posts an empty choice, and a trailing `<Redirect>` to the same action
  * covers a Gather that falls through regardless.
  */
 export const MENU_TEMPLATES = ["straight-to-queue", "open-closed", "menu"] as const;
 export type MenuTemplate = typeof MENU_TEMPLATES[number];
-export const MENU_DIGITS = ["1", "2", "3", "4", "5"] as const;
-export const DEFAULT_MENU_TIMEOUT_SECONDS = 5;
+const MENU_DIGITS = ["1", "2", "3", "4", "5"] as const;
+const DEFAULT_MENU_TIMEOUT_SECONDS = 5;
 
 const target = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("queue"), queueId: z.string().regex(/^que_[A-Za-z0-9]{16}$/).optional() }).strict(),
@@ -58,7 +45,6 @@ export function parseNumberRouting(template: string, settings: unknown): NumberR
   }
   return null;
 }
-/** For a seed or a future admin form: throws with the reason. */
 export function validateNumberRouting(template: MenuTemplate, settings: unknown): void {
   if (template === "open-closed") openClosedSettings.parse(settings ?? {});
   if (template === "menu") menuSettings.parse(settings);
@@ -79,22 +65,17 @@ export type MenuDocumentPlan = z.infer<typeof schema>;
 
 export function buildMenuPlan(input: { interactionId: string; legId: string; operationId: string; commandId: string; planRevision: number;
   baseUrl: string; routing: Extract<NumberRouting, { template: "menu" }>;
-  /** Whose menu route the Gather posts to; the instance driver unless given (golden tests). Twilio's is still `/api/voice/menu`. */
   driver?: DriverId;
-  /** 0078: the menu slot's prompt from the library — its words replace the settings' `prompt`, and its audio plays when there is some. */
   spoken?: { text: string; audio?: PromptAudio } | null;
-  /** The language of the tenant's home country (`sayLanguageFor`); absent reads in the default voice. */
   language?: SayLanguage }): MenuDocumentPlan {
   const prompt = planPrompt(input.spoken?.text.slice(0, PROMPT_MAX_CHARS) ?? input.routing.prompt, input.spoken?.audio, input.language);
   const gather = { timeout: input.routing.timeoutSeconds, numDigits: 1 as const, action: voiceUrl(input.baseUrl, "menu", input.driver) };
-  // OB-8: the engine renders it with the instance driver inside the same decision.
   return schema.parse({ version: 1, kind: "menu", planRevision: input.planRevision, interactionId: input.interactionId, legId: input.legId,
     operationId: input.operationId, commandId: input.commandId, prompt, gather,
     options: input.routing.options.map(o => ({ digit: o.digit, target: o.target })), boundSeconds: prompt.boundSeconds + gather.timeout });
 }
 export function parseMenuPlan(value: unknown): MenuDocumentPlan { return schema.parse(value); }
 
-/** The caller's choice → where they go. No input and an invalid digit both go to the queue. */
 export function routeChoice(plan: MenuDocumentPlan, digits: string | null): { result: "chosen" | "no-input" | "invalid"; digit: string | null; target: MenuTarget } {
   if (!digits) return { result: "no-input", digit: null, target: { kind: "queue" } };
   const hit = plan.options.find(o => o.digit === digits);

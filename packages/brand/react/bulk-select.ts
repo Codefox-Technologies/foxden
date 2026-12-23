@@ -1,5 +1,6 @@
-/** Immutable selection over the visible, eligible ids, in their displayed order.
- * A range adopts the clicked box's new state, and never resurrects hidden rows.
+/**
+ * Selection over the visible, eligible ids. A range adopts the clicked box's new state, and never resurrects
+ * hidden rows.
  */
 import type { ConfirmOptions } from './overlay';
 

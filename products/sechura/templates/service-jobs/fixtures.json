@@ -1,0 +1,767 @@
+{
+  "people": {
+    "dee": {"name": "Dee Naidoo", "team": "dispatcher"},
+    "eli": {"name": "Eli Mokoena"},
+    "noor": {"name": "Noor Pillay"},
+    "max": {"name": "Max Fairbairn", "team": "managers"},
+    "ola": {"name": "Ola Adeyemi"}
+  },
+  "accounts": [
+    {"key": "sample_riverside", "name": "Riverside Pathology Labs"},
+    {"key": "sample_kestrel", "name": "Kestrel Dairy Co-op"},
+    {"key": "sample_northgate", "name": "Northgate College"}
+  ],
+  "records": [
+    {
+      "ref": "riverside",
+      "board": "customers",
+      "title": "Riverside Pathology Labs",
+      "account": "sample_riverside",
+      "values": {
+        "account_no": "RPL-0042",
+        "industry": "Laboratory",
+        "billing_type": "Account",
+        "labour_rate": 9500,
+        "discount_pct": 5,
+        "phone": "+44 113 496 0142",
+        "email": "accounts@riverside-labs.example"
+      }
+    },
+    {
+      "ref": "kestrel",
+      "board": "customers",
+      "title": "Kestrel Dairy Co-op",
+      "account": "sample_kestrel",
+      "values": {
+        "account_no": "KDC-0107",
+        "industry": "Food & beverage",
+        "billing_type": "COD",
+        "labour_rate": 9000,
+        "phone": "+44 1423 496 018",
+        "email": "office@kestrel-dairy.example"
+      }
+    },
+    {
+      "ref": "northgate",
+      "board": "customers",
+      "title": "Northgate College",
+      "account": "sample_northgate",
+      "values": {
+        "account_no": "NGC-0009",
+        "industry": "Education",
+        "billing_type": "Account",
+        "labour_rate": 8500,
+        "discount_pct": 10,
+        "email": "facilities@northgate-college.example"
+      }
+    },
+    {
+      "ref": "s_riverside",
+      "board": "sites",
+      "title": "Riverside main lab",
+      "values": {
+        "customer": [{"$ref": "riverside"}],
+        "address": "12 Wharf Street, Leeds LS2 7EQ",
+        "location": {"lat": 53.7946, "lng": -1.5341, "address": "12 Wharf Street, Leeds"},
+        "branch": "North",
+        "territory": "West Yorkshire",
+        "travel_distance_km": 6
+      }
+    },
+    {
+      "ref": "s_kestrel",
+      "board": "sites",
+      "title": "Kestrel creamery",
+      "values": {
+        "customer": [{"$ref": "kestrel"}],
+        "address": "Bilton Lane, Harrogate HG1 4DW",
+        "location": {"lat": 54.0061, "lng": -1.5232, "address": "Bilton Lane, Harrogate"},
+        "branch": "North",
+        "territory": "North Yorkshire",
+        "travel_distance_km": 24
+      }
+    },
+    {
+      "ref": "s_northgate",
+      "board": "sites",
+      "title": "Northgate science block",
+      "values": {
+        "customer": [{"$ref": "northgate"}],
+        "address": "Clifton Road, York YO30 6AH",
+        "location": {"lat": 53.9727, "lng": -1.0975, "address": "Clifton Road, York"},
+        "branch": "East",
+        "territory": "North Yorkshire",
+        "travel_distance_km": 41
+      }
+    },
+    {
+      "ref": "c_amira",
+      "board": "contacts",
+      "title": "Amira Shah",
+      "values": {
+        "customer": [{"$ref": "riverside"}],
+        "site": [{"$ref": "s_riverside"}],
+        "role": "Lab manager",
+        "language": "English",
+        "decision_maker": true,
+        "email": "amira.shah@riverside-labs.example",
+        "phone": "+44 113 496 0150"
+      }
+    },
+    {
+      "ref": "c_tom",
+      "board": "contacts",
+      "title": "Tom Whitaker",
+      "values": {
+        "customer": [{"$ref": "kestrel"}],
+        "site": [{"$ref": "s_kestrel"}],
+        "role": "Technician",
+        "language": "English",
+        "email": "tom.whitaker@kestrel-dairy.example"
+      }
+    },
+    {
+      "ref": "c_grace",
+      "board": "contacts",
+      "title": "Grace Lindqvist",
+      "values": {
+        "customer": [{"$ref": "northgate"}],
+        "site": [{"$ref": "s_northgate"}],
+        "role": "Procurement",
+        "language": "English",
+        "decision_maker": true,
+        "email": "g.lindqvist@northgate-college.example"
+      }
+    },
+    {
+      "ref": "a_lx200",
+      "board": "assets",
+      "title": "Luminometer LX-200",
+      "account": "sample_riverside",
+      "values": {
+        "serial": "LX200-0042",
+        "category": "Luminometer",
+        "manufacturer": "Halden Instruments",
+        "model": "LX-200",
+        "site": [{"$ref": "s_riverside"}],
+        "customer": [{"$ref": "riverside"}],
+        "supplied_by_us": true,
+        "original_sale": "Q-2023-118",
+        "install_date": {"$date": -620},
+        "firmware": "4.2.1",
+        "warranty_end": {"$date": -255},
+        "service_frequency": "Six-monthly",
+        "next_service_due": {"$date": 10},
+        "last_service": {"$date": -172}
+      }
+    },
+    {
+      "ref": "a_spec",
+      "board": "assets",
+      "title": "Spectrophotometer UV-9",
+      "account": "sample_kestrel",
+      "values": {
+        "serial": "UV9-11873",
+        "category": "Spectrophotometer",
+        "manufacturer": "Corvel",
+        "model": "UV-9",
+        "site": [{"$ref": "s_kestrel"}],
+        "customer": [{"$ref": "kestrel"}],
+        "supplied_by_us": false,
+        "install_date": {"$date": -1400},
+        "service_frequency": "Annual",
+        "next_service_due": {"$date": 26},
+        "last_service": {"$date": -339}
+      }
+    },
+    {
+      "ref": "a_incub",
+      "board": "assets",
+      "title": "Incubator CI-150",
+      "account": "sample_riverside",
+      "values": {
+        "serial": "CI150-2210",
+        "category": "Incubator",
+        "manufacturer": "Halden Instruments",
+        "model": "CI-150",
+        "site": [{"$ref": "s_riverside"}],
+        "customer": [{"$ref": "riverside"}],
+        "supplied_by_us": true,
+        "install_date": {"$date": -900},
+        "service_frequency": "Six-monthly",
+        "next_service_due": {"$date": 41},
+        "last_service": {"$date": -141}
+      }
+    },
+    {
+      "ref": "a_autoclave",
+      "board": "assets",
+      "title": "Autoclave SB-40",
+      "account": "sample_riverside",
+      "values": {
+        "serial": "SB40-0631",
+        "category": "Autoclave",
+        "manufacturer": "Steribrook",
+        "model": "SB-40",
+        "site": [{"$ref": "s_riverside"}],
+        "customer": [{"$ref": "riverside"}],
+        "supplied_by_us": true,
+        "install_date": {"$date": -2100},
+        "service_frequency": "Quarterly",
+        "next_service_due": {"$date": 4},
+        "last_service": {"$date": -86},
+        "lifecycle": "in_workshop"
+      }
+    },
+    {
+      "ref": "a_balance",
+      "board": "assets",
+      "title": "Analytical balance AB-220",
+      "account": "sample_kestrel",
+      "values": {
+        "serial": "AB220-5517",
+        "category": "Balance",
+        "manufacturer": "Merrow",
+        "model": "AB-220",
+        "site": [{"$ref": "s_kestrel"}],
+        "customer": [{"$ref": "kestrel"}],
+        "supplied_by_us": true,
+        "install_date": {"$date": -480},
+        "service_frequency": "Annual",
+        "next_service_due": {"$date": 72},
+        "last_service": {"$date": -293}
+      }
+    },
+    {
+      "ref": "a_fume",
+      "board": "assets",
+      "title": "Fume cupboard FC-1800",
+      "account": "sample_northgate",
+      "values": {
+        "serial": "FC1800-0088",
+        "category": "Fume cupboard",
+        "manufacturer": "Airwell",
+        "model": "FC-1800",
+        "site": [{"$ref": "s_northgate"}],
+        "customer": [{"$ref": "northgate"}],
+        "supplied_by_us": false,
+        "install_date": {"$date": -3000},
+        "service_frequency": "Annual",
+        "next_service_due": {"$date": 118},
+        "last_service": {"$date": -247}
+      }
+    },
+    {
+      "ref": "cmp_pmt",
+      "board": "components",
+      "title": "Photomultiplier tube",
+      "parent": "a_lx200",
+      "values": {"part_no": "PMT-9107", "fitted": {"$date": -200}, "notes": "Replaced under warranty after low counts."}
+    },
+    {
+      "ref": "cmp_reader",
+      "board": "components",
+      "title": "Sample drawer assembly",
+      "parent": "a_lx200",
+      "values": {"part_no": "LX-SD-02", "fitted": {"$date": -620}}
+    },
+    {
+      "ref": "agr_riverside",
+      "board": "agreements",
+      "title": "Riverside annual service plan",
+      "values": {
+        "customer": "Riverside Pathology Labs",
+        "customer_record": [{"$ref": "riverside"}],
+        "period": {"$range": [-200, 165]},
+        "frequency": "Six-monthly",
+        "service_level": "Major and minor",
+        "covered_assets": [{"$ref": "a_lx200"}, {"$ref": "a_incub"}, {"$ref": "a_autoclave"}],
+        "labour_rate": 8800,
+        "state": "active"
+      }
+    },
+    {
+      "ref": "agr_kestrel",
+      "board": "agreements",
+      "title": "Kestrel inspection plan",
+      "values": {
+        "customer": "Kestrel Dairy Co-op",
+        "customer_record": [{"$ref": "kestrel"}],
+        "period": {"$range": [-30, 335]},
+        "frequency": "Annual",
+        "service_level": "Inspection",
+        "covered_assets": [{"$ref": "a_spec"}, {"$ref": "a_balance"}],
+        "state": "active"
+      }
+    },
+    {
+      "ref": "crt_gas",
+      "board": "certificates",
+      "title": "Gas CoC: Northgate science block",
+      "account": "sample_northgate",
+      "values": {"kind": "Gas CoC", "issued": {"$date": -320}, "expires": {"$date": 45}, "issuer_reg_no": "GS-559120", "asset": [{"$ref": "a_fume"}]}
+    },
+    {
+      "ref": "crt_eicr",
+      "board": "certificates",
+      "title": "EICR: Riverside main lab",
+      "account": "sample_riverside",
+      "values": {
+        "kind": "EICR",
+        "issued": {"$date": -700},
+        "expires": {"$date": 1125},
+        "issuer_reg_no": "NIC-30418",
+        "asset": [{"$ref": "a_autoclave"}]
+      }
+    },
+    {
+      "ref": "t_ga1",
+      "board": "tools",
+      "title": "Gas analyser GA-1",
+      "values": {"serial": "GA1-7781", "model": "Flue 340", "calibration_expiry": {"$date": 21}, "tool_status": "available"}
+    },
+    {
+      "ref": "t_weights",
+      "board": "tools",
+      "title": "Calibration weights set E2",
+      "values": {"serial": "WTS-E2-014", "model": "OIML E2 1 mg–200 g", "calibration_expiry": {"$date": 95}, "tool_status": "checked_out"}
+    },
+    {
+      "ref": "t_torque",
+      "board": "tools",
+      "title": "Torque wrench 20–100 Nm",
+      "values": {"serial": "TW-100-302", "model": "TW-100", "calibration_expiry": {"$date": 290}, "tool_status": "available"}
+    },
+    {
+      "ref": "j_autoclave",
+      "board": "jobs",
+      "title": "Autoclave won't reach temperature",
+      "account": "sample_riverside",
+      "values": {
+        "job_type": "Repair",
+        "priority": "Urgent",
+        "source": "Phone",
+        "customer": [{"$ref": "riverside"}],
+        "site": [{"$ref": "s_riverside"}],
+        "contact": [{"$ref": "c_amira"}],
+        "contact_email": "amira.shah@riverside-labs.example",
+        "asset": [{"$ref": "a_autoclave"}],
+        "coverage": "Under contract",
+        "agreement": [{"$ref": "agr_riverside"}],
+        "fault": "Cycle aborts at 118 °C with a heater fault. Lab is sending sterilisation to a partner site.",
+        "engineer": {"$who": "eli"},
+        "planned_date": {"$date": 0},
+        "estimate_hours": 3,
+        "required_tools": [{"$ref": "t_ga1"}],
+        "location": {"lat": 53.7946, "lng": -1.5341, "address": "12 Wharf Street, Leeds"},
+        "billing_type": "Account",
+        "billable": true,
+        "work": "in_progress"
+      }
+    },
+    {
+      "ref": "j_lx200",
+      "board": "jobs",
+      "title": "Six-monthly service: Luminometer LX-200",
+      "account": "sample_riverside",
+      "values": {
+        "job_type": "Service & calibration",
+        "priority": "Normal",
+        "source": "Agreement",
+        "customer": [{"$ref": "riverside"}],
+        "site": [{"$ref": "s_riverside"}],
+        "asset": [{"$ref": "a_lx200"}],
+        "agreement": [{"$ref": "agr_riverside"}],
+        "coverage": "Under contract",
+        "engineer": {"$who": "eli"},
+        "planned_date": {"$date": 1},
+        "estimate_hours": 2,
+        "required_tools": [{"$ref": "t_ga1"}],
+        "location": {"lat": 53.7946, "lng": -1.5341, "address": "12 Wharf Street, Leeds"},
+        "billing_type": "Account",
+        "work": "scheduled"
+      }
+    },
+    {
+      "ref": "j_boiler",
+      "board": "jobs",
+      "title": "Boiler flue check: Northgate science block",
+      "account": "sample_northgate",
+      "values": {
+        "job_type": "Service & calibration",
+        "priority": "High",
+        "source": "Renewal",
+        "customer": [{"$ref": "northgate"}],
+        "site": [{"$ref": "s_northgate"}],
+        "certificate": [{"$ref": "crt_gas"}],
+        "engineer": {"$who": "noor"},
+        "planned_date": {"$date": 1},
+        "estimate_hours": 3,
+        "required_tools": [{"$ref": "t_ga1"}],
+        "location": {"lat": 53.9727, "lng": -1.0975, "address": "Clifton Road, York"},
+        "billing_type": "Account",
+        "billable": true,
+        "work": "scheduled"
+      }
+    },
+    {
+      "ref": "j_incub",
+      "board": "jobs",
+      "title": "Incubator alarm sounds overnight",
+      "account": "sample_riverside",
+      "values": {
+        "job_type": "Complaint",
+        "priority": "High",
+        "source": "Phone",
+        "customer": [{"$ref": "riverside"}],
+        "site": [{"$ref": "s_riverside"}],
+        "asset": [{"$ref": "a_incub"}],
+        "coverage": "Under warranty",
+        "fault": "High-temperature alarm a few nights a week; the logger shows no excursion.",
+        "estimate_hours": 2,
+        "billing_type": "Warranty",
+        "escalated": true,
+        "work": "awaiting_parts"
+      }
+    },
+    {
+      "ref": "j_fume",
+      "board": "jobs",
+      "title": "Install extract for fume cupboard FC-1800",
+      "account": "sample_northgate",
+      "values": {
+        "job_type": "Installation",
+        "priority": "Normal",
+        "source": "Phone",
+        "customer": [{"$ref": "northgate"}],
+        "site": [{"$ref": "s_northgate"}],
+        "asset": [{"$ref": "a_fume"}],
+        "engineer": {"$who": "noor"},
+        "planned_date": {"$date": 3},
+        "estimate_hours": 6,
+        "required_tools": [{"$ref": "t_torque"}],
+        "location": {"lat": 53.9727, "lng": -1.0975, "address": "Clifton Road, York"},
+        "customer_po": "NGC-PO-77120",
+        "billing_type": "Account",
+        "billable": true,
+        "work": "scheduled"
+      }
+    },
+    {
+      "ref": "j_balance",
+      "board": "jobs",
+      "title": "Balance reads 0.3 mg high",
+      "account": "sample_kestrel",
+      "values": {
+        "job_type": "Repair",
+        "priority": "Normal",
+        "source": "Phone",
+        "customer": [{"$ref": "kestrel"}],
+        "site": [{"$ref": "s_kestrel"}],
+        "contact": [{"$ref": "c_tom"}],
+        "contact_email": "tom.whitaker@kestrel-dairy.example",
+        "asset": [{"$ref": "a_balance"}],
+        "engineer": {"$who": "noor"},
+        "planned_date": {"$date": 0},
+        "estimate_hours": 2,
+        "required_tools": [{"$ref": "t_weights"}],
+        "location": {"lat": 54.0061, "lng": -1.5232, "address": "Bilton Lane, Harrogate"},
+        "billing_type": "COD",
+        "billable": true,
+        "work": "in_progress"
+      }
+    },
+    {
+      "ref": "j_spec",
+      "board": "jobs",
+      "title": "Validate spectrophotometer after move",
+      "account": "sample_kestrel",
+      "values": {
+        "job_type": "Validation",
+        "priority": "Normal",
+        "source": "Phone",
+        "customer": [{"$ref": "kestrel"}],
+        "site": [{"$ref": "s_kestrel"}],
+        "asset": [{"$ref": "a_spec"}],
+        "quote_ref": "Q-2026-311",
+        "estimate_hours": 4,
+        "billing_type": "COD",
+        "billable": true,
+        "work": "awaiting_po"
+      }
+    },
+    {
+      "ref": "j_software",
+      "board": "jobs",
+      "title": "Remote firmware update: LX-200",
+      "account": "sample_riverside",
+      "values": {
+        "job_type": "Software support",
+        "priority": "Low",
+        "source": "Phone",
+        "customer": [{"$ref": "riverside"}],
+        "asset": [{"$ref": "a_lx200"}],
+        "engineer": {"$who": "eli"},
+        "planned_date": {"$date": -2},
+        "estimate_hours": 1,
+        "billing_type": "Account",
+        "billable": true,
+        "labour_rate": 9500,
+        "discount_pct": 5,
+        "outcome": "Completed",
+        "work": "tech_complete",
+        "commercial": "released",
+        "erp_order_no": "SYS-48812"
+      }
+    },
+    {
+      "ref": "j_centrifuge",
+      "board": "jobs",
+      "title": "Centrifuge rotor inspection",
+      "account": "sample_riverside",
+      "values": {
+        "job_type": "Service agreement",
+        "priority": "Normal",
+        "source": "Agreement",
+        "customer": [{"$ref": "riverside"}],
+        "agreement": [{"$ref": "agr_riverside"}],
+        "estimate_hours": 1,
+        "work": "new"
+      }
+    },
+    {
+      "ref": "j_logger",
+      "board": "jobs",
+      "title": "Fridge temperature logger replaced",
+      "account": "sample_kestrel",
+      "values": {
+        "job_type": "Repair",
+        "priority": "Normal",
+        "source": "Phone",
+        "customer": [{"$ref": "kestrel"}],
+        "site": [{"$ref": "s_kestrel"}],
+        "engineer": {"$who": "eli"},
+        "planned_date": {"$date": -9},
+        "estimate_hours": 2,
+        "billing_type": "COD",
+        "billable": true,
+        "paid": true,
+        "outcome": "Completed",
+        "next_service_due": {"$date": 175},
+        "work": "closed",
+        "commercial": "released"
+      }
+    },
+    {
+      "ref": "j_training",
+      "board": "jobs",
+      "title": "Training: new lab technicians",
+      "account": "sample_northgate",
+      "values": {
+        "job_type": "Training",
+        "priority": "Normal",
+        "source": "Phone",
+        "customer": [{"$ref": "northgate"}],
+        "site": [{"$ref": "s_northgate"}],
+        "engineer": {"$who": "eli"},
+        "planned_date": {"$date": 5},
+        "estimate_hours": 4,
+        "location": {"lat": 53.9727, "lng": -1.0975, "address": "Clifton Road, York"},
+        "billing_type": "Account",
+        "billable": true,
+        "work": "scheduled"
+      }
+    },
+    {
+      "ref": "v1",
+      "board": "visits",
+      "title": "Autoclave: first visit",
+      "values": {
+        "job": [{"$ref": "j_autoclave"}],
+        "engineer": {"$who": "eli"},
+        "scheduled_start": {"$at": [0, "09:00"]},
+        "duration": 150,
+        "travel_minutes": 30,
+        "location": {"lat": 53.7946, "lng": -1.5341, "address": "12 Wharf Street, Leeds"},
+        "on_my_way_sent": true,
+        "checked_in": {"$at": [0, "09:05"]},
+        "visit_status": "on_site"
+      }
+    },
+    {
+      "ref": "v2",
+      "board": "visits",
+      "title": "Balance: recalibration",
+      "values": {
+        "job": [{"$ref": "j_balance"}],
+        "engineer": {"$who": "noor"},
+        "scheduled_start": {"$at": [0, "11:30"]},
+        "duration": 120,
+        "travel_minutes": 50,
+        "location": {"lat": 54.0061, "lng": -1.5232, "address": "Bilton Lane, Harrogate"},
+        "on_my_way_sent": true,
+        "visit_status": "en_route"
+      }
+    },
+    {
+      "ref": "v3",
+      "board": "visits",
+      "title": "LX-200 service",
+      "values": {
+        "job": [{"$ref": "j_lx200"}],
+        "engineer": {"$who": "eli"},
+        "scheduled_start": {"$at": [1, "10:00"]},
+        "duration": 120,
+        "travel_minutes": 30,
+        "location": {"lat": 53.7946, "lng": -1.5341, "address": "12 Wharf Street, Leeds"},
+        "visit_status": "scheduled"
+      }
+    },
+    {
+      "ref": "v4",
+      "board": "visits",
+      "title": "Boiler flue check",
+      "values": {
+        "job": [{"$ref": "j_boiler"}],
+        "engineer": {"$who": "noor"},
+        "scheduled_start": {"$at": [1, "09:00"]},
+        "duration": 180,
+        "travel_minutes": 80,
+        "location": {"lat": 53.9727, "lng": -1.0975, "address": "Clifton Road, York"},
+        "visit_status": "scheduled"
+      }
+    },
+    {
+      "ref": "v5",
+      "board": "visits",
+      "title": "Extract install, day one",
+      "values": {
+        "job": [{"$ref": "j_fume"}],
+        "engineer": {"$who": "noor"},
+        "scheduled_start": {"$at": [3, "08:30"]},
+        "duration": 360,
+        "travel_minutes": 80,
+        "location": {"lat": 53.9727, "lng": -1.0975, "address": "Clifton Road, York"},
+        "visit_status": "scheduled"
+      }
+    },
+    {
+      "ref": "v6",
+      "board": "visits",
+      "title": "Logger swap",
+      "values": {
+        "job": [{"$ref": "j_logger"}],
+        "engineer": {"$who": "eli"},
+        "scheduled_start": {"$at": [-9, "13:00"]},
+        "duration": 90,
+        "travel_minutes": 50,
+        "location": {"lat": 54.0061, "lng": -1.5232, "address": "Bilton Lane, Harrogate"},
+        "checked_in": {"$at": [-9, "13:10"]},
+        "checked_out": {"$at": [-9, "14:35"]},
+        "visit_status": "complete"
+      }
+    },
+    {
+      "ref": "ch1",
+      "board": "charges",
+      "title": "Labour 1.5 h",
+      "values": {"job": [{"$ref": "j_software"}], "kind": "Labour", "hours": 1.5, "qty": 1, "rate": 9500, "billing": "Charge"}
+    },
+    {
+      "ref": "ch2",
+      "board": "charges",
+      "title": "Labour 2 h",
+      "values": {"job": [{"$ref": "j_logger"}], "kind": "Labour", "hours": 2, "qty": 1, "rate": 9000, "billing": "Charge"}
+    },
+    {
+      "ref": "ch3",
+      "board": "charges",
+      "title": "Travel 50 km",
+      "values": {"job": [{"$ref": "j_logger"}], "kind": "Travel", "qty": 1, "rate": 4500, "billing": "Charge"}
+    },
+    {
+      "ref": "ch4",
+      "board": "charges",
+      "title": "Temperature logger TL-4",
+      "values": {"job": [{"$ref": "j_logger"}], "kind": "Parts", "qty": 1, "rate": 12900, "billing": "Charge"}
+    },
+    {
+      "ref": "o1",
+      "board": "orders",
+      "title": "Order for remote firmware update",
+      "values": {"erp_order_no": "SYS-48812", "order_state": "invoiced"}
+    },
+    {
+      "ref": "o2",
+      "board": "orders",
+      "title": "Order for logger replacement",
+      "values": {"erp_order_no": "SYS-48690", "order_state": "closed"}
+    },
+    {
+      "ref": "rem1",
+      "board": "reminders",
+      "title": "Service due: Luminometer LX-200",
+      "values": {"asset": [{"$ref": "a_lx200"}], "due": {"$date": -4}, "reminder_state": "booked"}
+    },
+    {
+      "ref": "rem2",
+      "board": "reminders",
+      "title": "Service due: Spectrophotometer UV-9",
+      "values": {"asset": [{"$ref": "a_spec"}], "due": {"$date": 12}, "reminder_state": "open"}
+    }
+  ],
+  "time": [
+    {
+      "record": "j_autoclave",
+      "field": "time",
+      "person": "eli",
+      "day": 0,
+      "at": "09:05",
+      "hours": 1.5,
+      "note": "Heater element tested: open circuit"
+    },
+    {
+      "record": "j_balance",
+      "field": "time",
+      "person": "noor",
+      "day": -1,
+      "at": "15:00",
+      "hours": 0.5,
+      "billable": false,
+      "note": "Remote diagnosis call"
+    },
+    {
+      "record": "j_software",
+      "field": "time",
+      "person": "eli",
+      "day": -2,
+      "at": "10:00",
+      "hours": 1.5,
+      "note": "Firmware 4.2.1 to 4.3.0, self-test passed"
+    },
+    {"record": "j_logger", "field": "time", "person": "eli", "day": -9, "at": "13:10", "hours": 2, "note": "Logger replaced and validated"}
+  ],
+  "bookings": [
+    {"record": "j_autoclave", "tool": "t_ga1", "start": [0, "09:00"], "hours": 3, "note": "Flue gas check after the repair"},
+    {"record": "j_boiler", "tool": "t_ga1", "start": [1, "09:00"], "hours": 3},
+    {"record": "j_lx200", "tool": "t_ga1", "start": [1, "10:00"], "hours": 2, "note": "Clashes with the boiler check"},
+    {"record": "j_fume", "tool": "t_torque", "start": [3, "08:30"], "hours": 6}
+  ],
+  "recurrence": [
+    {
+      "source": "agr_riverside",
+      "board": "agreements",
+      "name": "Six-monthly service",
+      "rrule": "FREQ=MONTHLY;INTERVAL=6",
+      "start": [30, "09:00"],
+      "lead": {"amount": 14, "unit": "days"},
+      "create": {
+        "board": "jobs",
+        "title": "Planned service: {source} ({date})",
+        "values": {"source": "Agreement", "job_type": "Service agreement"},
+        "dueField": "planned_date",
+        "linkField": "agreement"
+      }
+    }
+  ]
+}

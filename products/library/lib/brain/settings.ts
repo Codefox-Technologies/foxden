@@ -30,7 +30,6 @@ import { newId } from "@/lib/ids";
 import { getSpace, requireSpaceRight, type Viewer } from "@/lib/spaces/access";
 import { companyType } from "@/lib/spaces/types";
 import { inSentence } from "@/components/shell/rail-sections";
-import { checkGardenOptions } from "./garden/options";
 import { namedIdentity } from "./identity";
 import { brainFiling, brainFilingWords, brainViewer } from "./listen/may-file";
 import { checkMomentOptions } from "./moments/registry";
@@ -76,7 +75,6 @@ export const CAPABILITIES: Record<BrainCapability, CapabilityInfo> = {
   listen: { name: "Call notes", what: (w) => `A call shared with the organisation in Arctic becomes a page in its ${w.space}, linked to the deal.`, ai: "none", defaultCap: 20 },
   followup: { name: "Follow-up drafts", what: () => "When a reader finishes a room or asks a question in it, a reply is drafted for the room's owner, never sent.", ai: "required", defaultCap: 10 },
   brief: { name: "Briefings", what: (w) => `Before a meeting, or on demand: a page in the ${w.space} with the last calls and what changed, and what was sent, read and asked for the people who may see its rooms.`, ai: "optional", defaultCap: 5 },
-  garden: { name: "Gardener", what: () => "Finds stale, duplicate, unlinked and contradicting pages and suggests fixes, with a short health note.", ai: "optional", defaultCap: 20 },
   page: {
     name: "Overview pages",
     title: (w) => (w.party ? `${w.party} pages` : "Overview pages"),
@@ -122,8 +120,8 @@ export interface ListenOptions {
   makeSpaces: boolean;
 }
 
-export const LISTEN_DEFAULTS: ListenOptions = { folder: "Calls", waitingDays: 14, calls: "shared", unmatchedSpaceId: null, makeSpaces: false };
-export const MAX_WAITING_DAYS = 90;
+const LISTEN_DEFAULTS: ListenOptions = { folder: "Calls", waitingDays: 14, calls: "shared", unmatchedSpaceId: null, makeSpaces: false };
+const MAX_WAITING_DAYS = 90;
 
 const isCallChoice = (v: unknown): v is LibraryCallChoice => typeof v === "string" && (LIBRARY_CALL_CHOICES as readonly string[]).includes(v);
 
@@ -161,8 +159,8 @@ export interface FollowupOptions {
   quietHours: number;
 }
 
-export const FOLLOWUP_DEFAULTS: FollowupOptions = { onQuestion: true, onFinished: true, quietHours: 24 };
-export const MAX_QUIET_HOURS = 168;
+const FOLLOWUP_DEFAULTS: FollowupOptions = { onQuestion: true, onFinished: true, quietHours: 24 };
+const MAX_QUIET_HOURS = 168;
 
 export function followupOptions(raw: Record<string, unknown> | null | undefined): FollowupOptions {
   const hours = raw?.quietHours;
@@ -197,9 +195,9 @@ export interface BriefOptions {
   leadMinutes: number;
 }
 
-export const BRIEF_DEFAULTS: BriefOptions = { folder: "Briefings", leadMinutes: 60 };
-export const MIN_LEAD_MINUTES = 15;
-export const MAX_LEAD_MINUTES = 24 * 60;
+const BRIEF_DEFAULTS: BriefOptions = { folder: "Briefings", leadMinutes: 60 };
+const MIN_LEAD_MINUTES = 15;
+const MAX_LEAD_MINUTES = 24 * 60;
 
 export function briefOptions(raw: Record<string, unknown> | null | undefined): BriefOptions {
   const folder = typeof raw?.folder === "string" && raw.folder.trim() ? raw.folder.trim().slice(0, 200) : BRIEF_DEFAULTS.folder;
@@ -239,10 +237,10 @@ export interface PageOptions {
   showStage: boolean;
 }
 
-export const PAGE_DEFAULTS: PageOptions = { onCall: true, onSent: true, daily: true, showStage: false };
+const PAGE_DEFAULTS: PageOptions = { onCall: true, onSent: true, daily: true, showStage: false };
 const PAGE_KEYS = ["onCall", "onSent", "daily", "showStage"] as const;
 
-/** What `showStage` does, as Settings, Brain and `describe_brain` say it: never less than what happens. */
+/** What `showStage` does, as Settings, AI and `describe_brain` say it: never less than what happens. */
 export const STAGE_WORDS = (w: BrainWords): string =>
   `Writes the deal's stage in Fennec, and whether it was won or lost, on the overview page of each ${w.party ? `${inSentence(w.party)} space` : "space for one outside party"}, which every reader of that space reads, including people Fennec would not show the deal to; with the moment "Deal stage changes" on, also each won deal and the day it was won, under Delivery. Off, the page links the deal and says nothing of it.`;
 
@@ -268,11 +266,10 @@ function checkPageOptions(raw: Record<string, unknown>): Record<string, unknown>
  * The options a change may set, checked: the keys each capability reads, nothing else. A later capability adds its
  * own case here, with its keys; until then it takes none.
  */
-export function checkOptions(capability: BrainCapability, raw: Record<string, unknown>): Record<string, unknown> | string {
+function checkOptions(capability: BrainCapability, raw: Record<string, unknown>): Record<string, unknown> | string {
   const keys = Object.keys(raw);
   if (capability === "followup") return checkFollowupOptions(raw);
   if (capability === "brief") return checkBriefOptions(raw);
-  if (capability === "garden") return checkGardenOptions(raw);
   if (capability === "page") return checkPageOptions(raw);
   if (capability === "moments") return checkMomentOptions(raw);
   const extra = keys.filter((k) => k !== "folder" && k !== "waitingDays" && k !== "calls" && k !== "unmatchedSpaceId" && k !== "makeSpaces");
@@ -330,7 +327,7 @@ async function checkMakeSpaces(db: DbOrTx, admin: Viewer): Promise<void> {
   if (refused) throw new BrainSettingRefused(`A space cannot be made for a company with none: ${refused.why} ${refused.fix}`, refused.fix, refused.who);
 }
 
-export interface OrgSwitch {
+interface OrgSwitch {
   capability: BrainCapability;
   on: boolean;
   cap: number;
@@ -361,7 +358,7 @@ export async function orgSwitch(db: DbOrTx, organisationId: string, capability: 
 }
 
 /** A space's own choices, by capability; a capability it has not chosen for is absent (it follows the organisation). */
-export async function spaceChoices(db: DbOrTx, spaceId: string): Promise<Partial<Record<BrainCapability, boolean>>> {
+async function spaceChoices(db: DbOrTx, spaceId: string): Promise<Partial<Record<BrainCapability, boolean>>> {
   const rows = await db.select({ capability: brainSpaceSettings.capability, enabled: brainSpaceSettings.enabled }).from(brainSpaceSettings).where(eq(brainSpaceSettings.spaceId, spaceId));
   return Object.fromEntries(rows.map((r) => [r.capability, r.enabled]));
 }
@@ -370,7 +367,7 @@ export async function spaceChoices(db: DbOrTx, spaceId: string): Promise<Partial
 export type OffReason = "switched-off" | "space-off" | "ai-off";
 
 export const OFF_WORDS: Record<OffReason, string> = {
-  "switched-off": "Switched off for the organisation. A manager can switch it on in Settings, Brain.",
+  "switched-off": "Switched off for the organisation. A manager can switch it on in Settings, AI.",
   "space-off": "Switched off in this space by its managers.",
   "ai-off": `${AI_OFF} Connected without an AI key in Foxden Admin, it waits until one is added there.`,
 };
@@ -404,7 +401,7 @@ async function personKind(db: DbOrTx, viewer: Viewer): Promise<"person" | "agent
   return (row?.kind as "person" | "agent" | undefined) ?? null;
 }
 
-export interface OrgChange {
+interface OrgChange {
   on?: boolean;
   /** null: back to the capability's default. */
   cap?: number | null;
@@ -430,7 +427,7 @@ export async function setOrgBrain(db: DbOrTx, admin: Viewer, capability: BrainCa
     const next = { enabled: change.on ?? was.enabled, runCap: change.cap === undefined ? was.runCap : change.cap, options: { ...was.options, ...options } };
     // Call notes' two checks (H3, H3b) ask only of what this change makes the part do once on: a space for calls with no
     // company, or a space for a company with none, newly chosen while it is on, or chosen already as it is switched on.
-    // Never of a change that leaves the part off, nor of the same choice saved again (Settings, Brain posts both with every
+    // Never of a change that leaves the part off, nor of the same choice saved again (Settings, AI posts both with every
     // save), so a type or a space narrowed since never stops an admin switching call notes off (H7 review).
     if (capability === "listen" && next.enabled) {
       const [before, after] = [listenOptions(was.options), listenOptions(next.options)];

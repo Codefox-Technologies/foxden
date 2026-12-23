@@ -5,7 +5,6 @@ import type { Database } from "@/lib/db/client";
 import type { SlackMessage } from "./block-kit";
 import type { AppKind, AppRef } from "./plan";
 import { latenessWords } from "./reply";
-import { slackSummaryFor } from "./summary";
 import {
   renderCard,
   renderHandoff,
@@ -16,20 +15,16 @@ import {
   renderTranscript,
   TRANSCRIPT_LINES,
   type CardHolder,
-  type CardSummaryState,
   type MirrorLayout,
   type SlackContent,
   type SlackMention,
   type TranscriptLine,
 } from "./render";
 
-// Loads what a thread delivery says from the rows as they stand when it is sent, under the inbox's content level at
-// that moment (spec §5.3). At metadata the visitor's name and words are never selected, so no later change to a
-// layout can leak them; the planner never queues a mirror at metadata, and one queued at full before an inbox
-// switched is cancelled rather than sent.
+// At metadata the visitor's name and words are never selected, so no change to a layout can leak them.
 
 export type ThreadRow = { channel_id: string; thread_ts: string | null; opened_reason: string; opened_message_id: string | null; connection_id: string };
-export type InboxApp = { inbox_name: string; content: SlackContent; mention: SlackMention["kind"]; mention_group_id: string | null; mention_user_id: string | null };
+export type InboxApp = { inbox_name: string; content: SlackContent; mention: SlackMention };
 
 type Conversation = {
   status: "open" | "waiting" | "resolved";
@@ -45,8 +40,7 @@ export function isMirror(kind: AppKind): boolean {
   return MIRRORS.has(kind);
 }
 
-// `withName` is `content !== 'metadata'`, not `content === 'full'`: at the summary level the card names who is
-// waiting. At metadata the name is not even selected, so no layout can leak it.
+// At metadata the name is not even selected (`withName`), so no layout can leak it.
 async function conversation(db: Database, conversationId: string, withName: boolean): Promise<Conversation> {
   const rows = await db.execute(sql`
     select c.status, c.handled_by, u.name as assignee_name, c.waiting_since, ${withName ? sql`ct.name` : sql`null`} as contact_name
@@ -66,7 +60,7 @@ async function actorName(db: Database, auditId: string | undefined): Promise<{ n
 /** The card (§6.1), for a first post (`initial`, with the mention when people are needed) or an update. */
 export async function cardMessage(db: Database, input: { deliveryId: string; conversationId: string; inboxId: string; inbox: InboxApp; thread: ThreadRow; initial: boolean; mention: boolean }): Promise<SlackMessage> {
   const full = input.inbox.content === "full";
-  const c = await conversation(db, input.conversationId, input.inbox.content !== "metadata");
+  const c = await conversation(db, input.conversationId, full);
   let holder: CardHolder;
   if (c.status === "resolved") {
     const resolved = await db.execute(sql`
@@ -87,18 +81,11 @@ export async function cardMessage(db: Database, input: { deliveryId: string; con
     ? ((await db.execute(sql`select details ->> 'reason' as reason from audit_events where conversation_id = ${input.conversationId} and action = 'agent_handoff' order by created_at desc, id desc limit 1`))[0]?.reason as string | null | undefined) ?? null
     : null;
   let quote: string | null = null;
-  let summary: CardSummaryState | null = null;
   if (full) {
     const quoted = input.thread.opened_message_id
       ? await db.execute(sql`select body from messages where id = ${input.thread.opened_message_id}::uuid and conversation_id = ${input.conversationId}`)
       : await db.execute(sql`select body from messages where conversation_id = ${input.conversationId} and kind = 'incoming' order by created_at desc, id desc limit 1`);
     quote = (quoted[0]?.body as string | undefined) ?? null;
-  } else if (input.inbox.content === "summary") {
-    // The agent's words, not the visitor's: the one thing this level shows that metadata does not. A summary that
-    // is not ready yet, or whose run failed, leaves the card as the metadata shape and says so (or says nothing).
-    const found = await slackSummaryFor(db, input.conversationId);
-    summary = found.state === "ready" ? { state: "ready", at: found.at, newer: found.newer } : found;
-    quote = found.state === "ready" ? found.body : null;
   }
   let activity: { messages: number; lastVisitorAt: Date | null } | null = null;
   if (!full) {
@@ -110,6 +97,7 @@ export async function cardMessage(db: Database, input: { deliveryId: string; con
   }
   // The headline says why the thread exists, so the first post's notification is right however late it is sent; the
   // status line under it says who has the conversation now.
+  // (Threads opened for every conversation, a choice that is gone, still say so.)
   const needsPeople = input.thread.opened_reason !== "every_conversation";
   // Return to agent is only drawn where it can work: the inbox in auto mode with its gate active. Read per card
   // rather than cached, because a suspended gate is exactly the moment a card must stop offering it.
@@ -117,7 +105,7 @@ export async function cardMessage(db: Database, input: { deliveryId: string; con
   return renderCard({
     deliveryId: input.deliveryId,
     content: input.inbox.content,
-    mention: input.initial && input.mention ? { kind: input.inbox.mention, groupId: input.inbox.mention_group_id, userId: input.inbox.mention_user_id } : null,
+    mention: input.initial && input.mention ? input.inbox.mention : null,
     inboxName: input.inbox.inbox_name,
     visitorName: c.contact_name,
     quote,
@@ -125,7 +113,6 @@ export async function cardMessage(db: Database, input: { deliveryId: string; con
     holder,
     reason,
     activity,
-    summary,
     agentHolds: c.handled_by === "agent",
     canReturnToAgent: autoAvailable,
     conversationId: input.conversationId,
@@ -138,8 +125,6 @@ export async function threadMessage(db: Database, input: { deliveryId: string; c
   const { deliveryId, conversationId, ref, inbox } = input;
   const baseUrl = config().BASE_URL;
   const full = inbox.content === "full";
-  const withName = inbox.content !== "metadata";
-  const mention: SlackMention = { kind: inbox.mention, groupId: inbox.mention_group_id, userId: inbox.mention_user_id };
   if (input.kind === "transcript") {
     const through = ref.throughMessageId
       ? await db.execute(sql`select created_at, id from messages where id = ${ref.throughMessageId}::uuid and conversation_id = ${conversationId}`)
@@ -169,7 +154,7 @@ export async function threadMessage(db: Database, input: { deliveryId: string; c
     const at = new Date(m.created_at as string);
     let layout: MirrorLayout;
     if (ref.stillWaiting) {
-      const c = await conversation(db, conversationId, withName);
+      const c = await conversation(db, conversationId, full);
       layout = { role: "still_waiting", agentName: String(m.author_name), visitorName: c.contact_name, reason: ref.reason ?? null, at };
     } else if (m.kind === "incoming") {
       layout = { role: "visitor", authorName: String(m.author_name), body: String(m.body), at, attachments: Number(m.attachments ?? 0) };
@@ -205,11 +190,11 @@ export async function threadMessage(db: Database, input: { deliveryId: string; c
       baseUrl,
     });
   }
-  const c = await conversation(db, conversationId, withName);
+  const c = await conversation(db, conversationId, full);
   if (input.kind === "handoff") {
     const policy = await policyRow(db, input.inboxId);
     return renderHandoff({
-      deliveryId, content: inbox.content, mention: ref.mention ? mention : { kind: "none", groupId: null, userId: null }, visitorName: c.contact_name, reason: ref.reason ?? null,
+      deliveryId, content: inbox.content, mention: ref.mention ? inbox.mention : null, visitorName: c.contact_name, reason: ref.reason ?? null,
       toldLine: full ? policy.handoff_message : null, keepsAnswering: policy.mode === "auto" && policy.answer_after_handoff,
     });
   }
@@ -217,5 +202,5 @@ export async function threadMessage(db: Database, input: { deliveryId: string; c
     const actor = await actorName(db, ref.auditId);
     return renderResolved({ deliveryId, content: inbox.content, visitorName: c.contact_name, by: actor.name, at: actor.at });
   }
-  return renderReopened({ deliveryId, content: inbox.content, mention: ref.mention ? mention : null, visitorName: c.contact_name });
+  return renderReopened({ deliveryId, content: inbox.content, mention: ref.mention ? inbox.mention : null, visitorName: c.contact_name });
 }

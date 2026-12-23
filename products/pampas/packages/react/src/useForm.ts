@@ -47,11 +47,8 @@ export interface UseFormOptions {
   // additive controller options `<Form>` forwards (documented, may grow):
   prefill?: Record<string, string>; preview?: string; initialPageId?: string;
   onSessionChange?: (token: string | null) => void; onTestModeChange?: (testMode: boolean) => void;
-  // Authoring surface (the builder canvas): the definition is being EDITED, so answers are
-  // scratch. Page navigation and the synthetic submit must never be gated on them — an
-  // author clicking Next to look at page 2 is not a respondent skipping a required field.
-  // Distinct from mode "preview", which is also the offline test surface and keeps its
-  // validation honest.
+  // The builder canvas: answers are scratch, so page navigation and the synthetic submit must never be gated on them.
+  // Distinct from mode "preview", which keeps its validation honest.
   authoring?: boolean;
 }
 
@@ -165,6 +162,8 @@ export function useForm(o: UseFormOptions): UseFormReturn {
   pageIndexRef.current = pageIndex;
   const [focusVisited, setFocusVisited] = useState<string[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  // Questions whose file the server has deleted since: each says so until it is answered again, whatever page it is on.
+  const [filesRemoved, setFilesRemoved] = useState<string[]>([]);
   const [hp, setHp] = useState(""); // honeypot value — humans never touch it; rides the submit body as `hp`
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<SubmitResult | null>(null);
@@ -275,18 +274,15 @@ export function useForm(o: UseFormOptions): UseFormReturn {
     rssRef.current = null;
     client?.setRespondentSession(null);
     setRssStored(null);
-    // Storage is cleared here as well as by the persist effect below. A 401 that answers
-    // before React has rendered the adopted session batches it straight back to null, so
-    // the effect never sees one held and the dead session stayed stored. A callback, not
-    // render, so still SSR-safe.
+    // Cleared here as well as by the persist effect below: a 401 that answers before React has rendered the adopted
+    // session batches it back to null, so the effect never sees one held and the dead session would stay stored.
     if (o.recipientToken) clearStoredSession();
     o.onSessionChange?.(null);
   }, [client, o.onSessionChange, o.recipientToken]);
 
-  // Load the addressed payload (recipient mode). The stored session (sessionStorage
-  // "pampas:rss") is adopted once and tried first; a respondent_session_expired answer —
-  // or an unverified otp arm despite our bearer — drops it, and the (retried) resolve
-  // lands on the gate. The gate IS a ready surface (the password-gate precedent).
+  // Load the addressed payload (recipient mode). The stored session is adopted once and tried first;
+  // respondent_session_expired, or an unverified otp answer despite our bearer, drops it, and the retried resolve
+  // lands on the gate.
   useEffect(() => {
     if (!client || !o.recipientToken || isResume) return; // resume mode loads via getDraft below — the recipient token only powers the gate
     const c = client;
@@ -321,12 +317,9 @@ export function useForm(o: UseFormOptions): UseFormReturn {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, o.recipientToken, rssTick]);
 
-  // §13 resume mode: read the draft and continue against the SAME token — never create.
-  // The stored session is adopted first (an OTP recipient's draft demands one); a
-  // respondent_session_expired lands on the gate via the shell-provided recipientToken —
-  // the 401 itself carries no masked email, so a bare getRecipient resolves it. Plain /e
-  // drafts (anonymous or link-recipient) never 401, so without a recipient token the
-  // mapped error card is the out-of-contract fallback.
+  // Resume mode: read the draft and continue against the same token, never create. The stored session is adopted
+  // first. A respondent_session_expired lands on the gate via the shell's recipientToken; the 401 carries no masked
+  // email, so a bare getRecipient resolves it.
   useEffect(() => {
     if (!client || !o.resumeToken) return;
     const c = client;
@@ -346,7 +339,11 @@ export function useForm(o: UseFormOptions): UseFormReturn {
       setRemote({ key: d.formKey, versionNumber: d.versionNumber, definition: d.definition, disclosure: d.disclosure, closed: false });
       setAnswers(d.answers);
       if (d.hidden) setServerHidden(d.hidden);
-      const i = d.currentPageId ? d.definition.pages.findIndex((x) => x.id === d.currentPageId) : -1;
+      const lost = d.filesRemoved ?? [];
+      setFilesRemoved(lost);
+      const saved = d.currentPageId ? d.definition.pages.findIndex((x) => x.id === d.currentPageId) : -1;
+      // Back to the first question that lost its file, when it is behind the page they left on.
+      const i = Math.min(saved, ...lost.map((id) => d.definition.pages.findIndex((x) => x.id === d.definition.fields.find((f) => f.id === id)?.pageId)));
       if (i >= 0) setPageIndex(i);
       fireReady();
     }).catch((e: unknown) => {
@@ -378,10 +375,8 @@ export function useForm(o: UseFormOptions): UseFormReturn {
   // captcha_required rejection from submit.
   useEffect(() => { if (remote?.captcha?.mode === "always") setCaptchaNeeded(true); }, [remote]);
 
-  // Page-advance focus (Plan 3 carry): keyboard/AT users land at the top of the new page.
-  // Armed only after the first run so mount never steals focus. The contains() guard keeps
-  // a deliberately focused element inside the new page (the cross-page-error field focus)
-  // from being stomped.
+  // Armed only after the first run so mount never steals focus. The contains() guard keeps an element deliberately
+  // focused inside the new page (the cross-page error field).
   useEffect(() => {
     if (!pageFocusArmed.current) { pageFocusArmed.current = true; return; }
     const el = pageRef.current;
@@ -409,16 +404,25 @@ export function useForm(o: UseFormOptions): UseFormReturn {
   useEffect(() => {
     if (isRecipient || !o.formKey || !def || o.preview) return; // no local mirror in addressed mode — the server draft is the resume surface
     const local = readLocal(o.formKey);
+    let cancelled = false;
+    // This browser's own copy still names the files the server may have deleted since: ask, and take those out.
+    if (client && local?.resumeToken && def.fields.some((f) => (f.type === "file_upload" || f.type === "signature") && !isEmpty((local.answers as Answers)[f.id]))) {
+      client.getDraft(local.resumeToken).then((d) => {
+        if (cancelled || d.status !== "draft" || !d.filesRemoved?.length) return;
+        const lost = d.filesRemoved;
+        setAnswers((prev) => { const next = { ...prev }; for (const id of lost) { if (id in d.answers) next[id] = d.answers[id]; else delete next[id]; } return next; });
+        setFilesRemoved(lost);
+        setPageIndex((at) => Math.min(at, ...lost.map((id) => def.pages.findIndex((x) => x.id === def.fields.find((f) => f.id === id)?.pageId)).filter((i) => i >= 0)));
+      }).catch(() => { /* submit still says what is missing */ });
+    }
     if (local) { setWelcomeRestoredOrStarted(true); resumeToken.current = local.resumeToken || null; if (resumeToken.current) setHasDraft(true); setAnswers(local.answers as Answers); const i = def.pages.findIndex((x) => x.id === local.currentPageId); if (i >= 0) setPageIndex(i); }
+    return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [o.formKey, !!def, o.preview]);
 
-  // URL prefill — applied ONCE, when the definition first resolves, and only to fields
-  // flagged prefillable. Declared AFTER the mirror-restore effect on purpose: both fire in
-  // the same commit, so the functional merge below runs over the freshly restored mirror
-  // answers and a mirror-restored (or initialAnswers) answer always wins. Ids seeded HERE
-  // — and only these — are recorded in urlSeeded, marking exactly the values a recipient
-  // draft's server prefill may later overwrite (§5: recipient prefill > URL params).
+  // Declared after the mirror-restore effect on purpose: both fire in the same commit, so a restored (or
+  // initialAnswers) answer always wins. urlSeeded records exactly the values a recipient draft's server prefill may
+  // later overwrite.
   const prefillDone = useRef(false);
   useEffect(() => {
     if (!def || prefillDone.current) return;
@@ -461,10 +465,10 @@ export function useForm(o: UseFormOptions): UseFormReturn {
   // so the eval context stays referentially honest (a re-render at midnight can't silently
   // flip date logic mid-fill; a remount re-samples).
   const [today] = useState(() => todayISO());
-  // `o.hidden` is commonly a fresh object literal from the host every render; key on its
-  // serialized content rather than identity so ctx/evalResult don't recompute needlessly.
-  // Once the server has said which hidden values a draft holds (a resumed draft, a recipient's
-  // draft with its server-set prefill), logic runs on those: they are what submit evaluates with.
+  // `o.hidden` is commonly a fresh object literal every render, so key on its serialized content
+  // rather than identity.
+  // Once the server has said which hidden values a draft holds, logic runs on those: they are what
+  // submit evaluates with.
   const hidden = serverHidden ?? o.hidden ?? {};
   const hiddenKey = JSON.stringify(hidden);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -487,12 +491,9 @@ export function useForm(o: UseFormOptions): UseFormReturn {
     });
   }, [def, evalResult, pageIndex]);
 
-  // `schedule` is the only writer of the mirror's *answers* — but a token doesn't exist yet
-  // at the moment of the FIRST write (before any draft is minted), so the mirror's
-  // resumeToken starts out "". This is the one other permitted writer: a read-modify-write
-  // that patches only the resumeToken field once a real one exists, leaving answers/page/
-  // updatedAt exactly as `schedule` last left them. Without this, a reload before any second
-  // edit restores an empty token, forcing a second draft and orphaning the first on the server.
+  // `schedule` is the only writer of the mirror's answers, but no token exists at the first write, so the mirror's
+  // resumeToken starts as "". This patches only that field once a real one exists. Without it, a reload before a
+  // second edit restores an empty token, forces a second draft and orphans the first.
   const persistToken = useCallback((tok: string) => {
     if (!o.formKey || mode === "preview" || o.preview) return;
     const local = readLocal(o.formKey);
@@ -500,10 +501,9 @@ export function useForm(o: UseFormOptions): UseFormReturn {
     if (latest.current) writeLocal(o.formKey, { resumeToken: tok, answers: latest.current.answers, currentPageId: latest.current.pageId, updatedAt: new Date().toISOString() });
   }, [o.formKey, mode, o.preview]);
 
-  // Re-entrant: concurrent callers (autosave's debounced flush racing a Submit click) await
-  // the SAME in-flight createDraft rather than each minting their own draft. Addressed mode
-  // mints via /r/{token}/drafts (create-or-return) — the server delivers prefill here and
-  // ONLY here, and it skips the password gate (ruling 16: the link is the credential).
+  // Concurrent callers (autosave racing a Submit click) await the same in-flight createDraft rather than each minting
+  // a draft. Addressed mode mints via /r/{token}/drafts: the server delivers prefill here and only here, and it skips
+  // the password gate, because the link is the credential.
   const ensureDraft = useCallback((): Promise<string | null> => {
     if (!client || (!o.formKey && !o.recipientToken && !o.resumeToken)) return Promise.resolve(null);
     if (resumeToken.current) return Promise.resolve(resumeToken.current);
@@ -554,10 +554,9 @@ export function useForm(o: UseFormOptions): UseFormReturn {
     setOtpOverlay(true);
   }, [clearSession, setSaveState]);
 
-  // Wraps every network call in addressed mode (save, upload, submit): a
-  // respondent_session_expired rejection stashes the thunk (continuation included), gates
-  // inline, and still rethrows so the caller can stand down its own bookkeeping; the
-  // re-verify handler replays the stashed thunk exactly once.
+  // Wraps every network call in addressed mode: a respondent_session_expired rejection stashes the thunk,
+  // gates inline, and still rethrows so the caller can stand down. The re-verify handler replays the stashed
+  // thunk exactly once.
   const withSession = useCallback(<T,>(thunk: () => Promise<T>): Promise<T> => {
     if (!o.recipientToken) return thunk();
     return thunk().catch((e: unknown) => {
@@ -605,11 +604,7 @@ export function useForm(o: UseFormOptions): UseFormReturn {
     freezeRecipientDead(code);
   }, [o.formKey, o.preview, freezeRecipientDead]);
 
-  // Upload capability for the file_upload widget (null in preview — the widget goes inert).
-  // createUpload -> sequential parts -> complete. Two bounded retries, both mandated by §10:
-  // upload_too_early (a fast respondent on a prefilled page beats the 3s draft age check)
-  // waits 1600ms between up to three create retries; a failed part retries ONCE in place. Everything
-  // else propagates as ApiError for the widget to map through strings.errors.
+  // upload_too_early: a fast respondent beats the server's 3 s draft age check, so the create is retried.
   const uploadPendingText = strings.uploadPending;
   const uploadHandle = useMemo<UploadHandle | null>(() => {
     if (!client) return null;
@@ -679,14 +674,7 @@ export function useForm(o: UseFormOptions): UseFormReturn {
     };
   }, [client, ensureDraft, withSession]);
 
-  // AI grammar help for text fields. Null unless a live client exists AND the
-  // loaded form reports AI on (`remote.ai`, gated server-side by aiEnabled + a
-  // configured provider) — so preview forms and AI-off forms show no button. The
-  // key comes off the loaded payload, so it works for hosted and addressed forms
-  // alike without threading formKey through.
-  // A 404 `ai_unavailable` means AI is not set up on the server (the payload's
-  // `ai` was read before Admin refused): stop offering the button rather than
-  // inviting a retry that cannot succeed. A 503 stays retryable.
+  // A 404 `ai_unavailable` means AI is not set up: stop offering the button. A 503 stays retryable.
   const [assistGone, setAssistGone] = useState(false);
   const assistHandle = useMemo<AssistHandle | null>(() => {
     if (!client || !remote?.ai || assistGone) return null;
@@ -723,11 +711,9 @@ export function useForm(o: UseFormOptions): UseFormReturn {
     setClosedNow(true);
   }, [o.formKey, o.preview, setSaveState]);
 
-  // password_required can only come from createDraft here (an expired proof mid-fill —
-  // saveDraft/submit stay ungated once a draft exists). Unlike the freezes this is
-  // recoverable: kill the timers so nothing retries while gated, drop the dead proof, and
-  // show the gate again. Answers state and the local mirror are deliberately KEPT — the §9
-  // OTP-expiry philosophy: re-auth inline, never lose work.
+  // password_required can only come from createDraft here (an expired proof mid-fill). Kill the timers so nothing
+  // retries while gated, drop the dead proof, and show the gate again. The answers and the local mirror are
+  // deliberately kept.
   const regatePassword = useCallback(() => {
     if (pending.current) { clearTimeout(pending.current); pending.current = null; }
     if (backoffTimer.current) { clearTimeout(backoffTimer.current); backoffTimer.current = null; }
@@ -739,10 +725,8 @@ export function useForm(o: UseFormOptions): UseFormReturn {
     setNeedsPassword(true);
   }, [clearPwProof, setSaveState]);
 
-  // `flush` always reads `latest.current` — never a value captured at schedule time — so a
-  // retry after failure (or a re-run because newer edits arrived mid-flight) always sends
-  // the current answers, never a stale snapshot. `schedule` is the only writer of the local
-  // mirror; this function only ever reads `latest.current` for the PUT body.
+  // Always reads `latest.current`, never a value captured at schedule time, so a retry or a re-run sends the
+  // current answers.
   const flush = useCallback((): Promise<void> => {
     if (frozen.current) return Promise.resolve();
     const c = client;
@@ -779,10 +763,9 @@ export function useForm(o: UseFormOptions): UseFormReturn {
             if (e instanceof ApiError && (e.code === "version_withdrawn" || e.code === "version_changed")) { freezeVersionGone(e.code); return; }
             if (!triedTokenReset && e instanceof ApiError && e.code === "draft_not_found") {
               triedTokenReset = true;
-              // The re-mint itself can fail (rate-limited, network down, ...) — that must
-              // NOT escape this catch (it would reject `run` unhandled and leave saveState
-              // stuck on "saving" forever). Swallow it here and fall through to the normal
-              // backoff path below, using the ORIGINAL error for the saveState verdict.
+              // The re-mint itself can fail. That must not escape this catch, or `run` rejects unhandled and
+              // saveState stays "saving" forever. Swallow it and take the normal backoff path below, with
+              // the original error.
               let redrafted = false;
               try { await resetTokenAndRedraft(); redrafted = true; } catch { redrafted = false; }
               if (frozen.current || !mounted.current) return;
@@ -834,6 +817,7 @@ export function useForm(o: UseFormOptions): UseFormReturn {
     const v = value as AnswerValue; // §6 signature takes unknown; the widgets always hand AnswerValue
     urlSeeded.current.delete(fieldId); // a typed answer is the user's — recipient prefill may no longer overwrite it
     const next = { ...answersRef.current, [fieldId]: v }; setAnswers(next);
+    setFilesRemoved((prev) => prev.includes(fieldId) ? prev.filter((id) => id !== fieldId) : prev);
     setErrors((prev) => { if (!(fieldId in prev)) return prev; const { [fieldId]: _x, ...rest } = prev; return rest; });
     if (def) schedule(next, def.pages[pageIndexRef.current].id);
   };
@@ -918,10 +902,9 @@ export function useForm(o: UseFormOptions): UseFormReturn {
   const focusVisibleHistory = evalResult ? focusHistory.filter((id, index) => evalResult.visible.has(id) && focusHistory.indexOf(id) === index) : [];
   const focusActiveId = focusVisibleHistory.at(-1) ?? null;
 
-  // Returns the answers to carry on with (null = blocked). A REQUIRED ranking the respondent saw
-  // and left in its shown order is answered with that order HERE, at Next / Submit, never on
-  // render, so a visitor who only looks starts no draft and skews no "started" count. An
-  // optional ranking nobody touched stays unanswered: its default order is no one's opinion.
+  // Returns the answers to carry on with (null = blocked). A required ranking left in its shown order is answered
+  // with that order here, never on render, so a visitor who only looks starts no draft. An optional ranking nobody
+  // touched stays unanswered.
   const validateFields = (candidates: Field[]): Answers | null => {
     if (!evalResult || o.authoring) return answersRef.current;
     const latestAnswers = answersRef.current;
@@ -994,13 +977,10 @@ export function useForm(o: UseFormOptions): UseFormReturn {
     if (targetPage >= 0 && targetPage !== pageIndex) goTo(targetPage, current);
   };
 
-  // Mints/reuses the draft AND submits inside ONE try/catch — a createDraft failure (e.g. a
-  // 429 from ensureDraft) is just as much a submit failure as client.submit() rejecting, and
-  // must be caught here rather than escaping to become an unhandled rejection with no visible
-  // error. On a dead token (draft_not_found) mints a fresh draft and retries exactly once; a
-  // version that is gone (version_withdrawn/version_changed) freezes and asks for a reload; on already_submitted, freezes autosave and surfaces the message instead of
-  // retrying. Unmapped ApiError codes never leak their raw snake_case into the UI — they fall
-  // back to strings.unavailable.
+  // Mints or reuses the draft and submits inside one try/catch: a createDraft failure is a submit failure too, and
+  // must not become an unhandled rejection. A dead token (draft_not_found) mints a fresh draft and retries exactly
+  // once; a version that is gone freezes and asks for a reload; already_submitted freezes autosave. Unmapped ApiError
+  // codes never reach the UI raw; they fall back to strings.unavailable.
   const doSubmit = async (visibleAnswers: Answers, retried = false): Promise<void> => {
     if (!client) return;
     const c = client;
@@ -1056,11 +1036,9 @@ export function useForm(o: UseFormOptions): UseFormReturn {
     if (submitting.current) return;
     const current = validatePage();
     if (!current) return;
-    // Validate and submit over VISIBLE answers only: a field a logic rule has hidden again
-    // (e.g. the user answered it, then flipped the branch back) never blocks submission and
-    // never travels to the server — its answer stays in local state in case the branch flips
-    // back. If a still-required field on ANOTHER page is missing, surface that on this page
-    // and navigate there instead of failing silently.
+    // Validate and submit over visible answers only: a field a rule has hidden again never blocks submission and
+    // never travels to the server; its answer stays in local state in case the branch flips back. If a required field
+    // on another page is missing, navigate there instead of failing silently.
     const lastCtx = { ...ctx, currentPageId: def.pages[def.pages.length - 1].id };
     const r = evaluate(def, current, lastCtx);
     const visibleAnswers: Answers = {};
@@ -1131,7 +1109,7 @@ export function useForm(o: UseFormOptions): UseFormReturn {
     setAnswer,
     visible: evalResult?.visible ?? new Set<string>(),
     required: evalResult?.required ?? new Set<string>(),
-    errors,
+    errors: filesRemoved.length ? { ...Object.fromEntries(filesRemoved.map((id) => [id, def?.fields.find((f) => f.id === id)?.type === "signature" ? strings.signatureExpired : strings.uploadExpired])), ...errors } : errors,
     saveState,
     submit: onSubmit,
     status,

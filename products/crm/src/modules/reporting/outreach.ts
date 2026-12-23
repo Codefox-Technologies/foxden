@@ -14,43 +14,31 @@ import { touchCountry } from "@/modules/data-model/geo";
 import { inCountries, leadInCountries, ownedBy, sourcedFrom, type Owners } from "./owners";
 import { legacyDiscoverySql, stageSql } from "@/modules/leads/stage-sql";
 
-/**
- * Outreach across channels (Bastian and Anselm: "Outreach = outbound.
- * Outbound by definition has to show new contacts and how we contacted them").
- * Every outbound call, sent email and logged LinkedIn message is split into
- * outreach, pipeline and unattributed by `touchSide`, the one rule the calls
- * already follow, and the outreach ones are what the outreach numbers count.
- */
-export { OUTREACH_CHANNELS, type OutreachChannel };
+/** Every outbound touch is split by `touchSide`, and the outreach ones are what the outreach numbers count. */
+export type { OutreachChannel };
 
 export interface Touch {
   channel: OutreachChannel;
-  /** The call, the email (the same id for each person it went to) or the logged message. */
+  /** An email has the same id for each person it went to. */
   id: string;
   contactId: string | null;
-  /** The person's latest lead, for a link. */
   leadId: string | null;
   name: string;
   at: Date;
   side: TouchSide;
   connected: boolean;
   talkSecs: number;
-  /** A call's outcome, an email's subject, a message's title. */
   detail: string | null;
-  /** Which of the person's numbers a call reached (`matchCallNumber`), when known. */
+  /** When known (`matchCallNumber`). */
   via: CallLine | null;
-  /** The person had an outbound touch on any channel, by anybody, before the period. */
+  /** On any channel, by anybody. */
   touchedBefore: boolean;
 }
 
-/** The dates, and the rep or reps and the countries (ISO codes, or unknown) when named. */
+/** Countries are ISO codes, or unknown. */
 interface Window { from: Date; to: Date; ownerId?: Owners; country?: readonly string[] }
 
-/**
- * Every outbound touch in [from, to): calls by their rep, emails by their
- * sender, LinkedIn messages by whoever logged them, none about a test record.
- * An email comes once per person it is filed against.
- */
+/** In [from, to), none about a test record. An email comes once per person it is filed against. */
 export async function outboundTouches(db: DbOrTx, { from, to, ownerId, country }: Window): Promise<Touch[]> {
   const fromIso = from.toISOString(), toIso = to.toISOString();
   const owner = (column: SQL) => ownedBy(column, ownerId);
@@ -96,10 +84,7 @@ export async function outboundTouches(db: DbOrTx, { from, to, ownerId, country }
 
 const RANK: Record<TouchSide, number> = { unattributed: 0, outreach: 1, pipeline: 2 };
 
-/**
- * One per call, email or message. An email to several people is the
- * pipeline's when any of them is, else outreach when any of them is.
- */
+/** An email to several people is the pipeline's when any of them is, else outreach when any of them is. */
 export function touchUnits(touches: readonly Touch[]): Touch[] {
   const units = new Map<string, Touch>();
   for (const t of touches) {
@@ -113,9 +98,9 @@ interface PersonApproached {
   contactId: string;
   leadId: string | null;
   name: string;
-  /** Their latest outreach or pipeline touch in the period. */
+  /** Outreach or pipeline, in the period. */
   at: Date;
-  /** The side of that touch: where the person stood when they were last touched in the period. */
+  /** Where the person stood when they were last touched in the period. */
   side: Exclude<TouchSide, "unattributed">;
   /** Their first outbound touch ever is in the period; else it is a follow-up. */
   firstContact: boolean;
@@ -123,19 +108,15 @@ interface PersonApproached {
 }
 
 /**
- * The people touched in the period on one of `channels`, each once (Bastian,
- * "split this between outreach and pipeline with the same concept as
- * we used in the phone calls"): on the side of their latest touch there
- * (`touchSide`, at the time of the touch), so outreach and pipeline add up to
- * the total. A touch on nobody known, or on a person with no lead yet
- * (unattributed), does not count.
+ * Each person once, on the side of their latest touch on `channels`, so outreach and pipeline add up to
+ * the total. A touch on nobody known, or on a person with no lead yet, does not count.
  */
 export function peopleApproached(touches: readonly Touch[], channels: readonly OutreachChannel[]): PersonApproached[] {
   const people = new Map<string, PersonApproached>();
   for (const t of touches) {
     if (t.side === "unattributed" || !t.contactId || !channels.includes(t.channel)) continue;
     const p = people.get(t.contactId) ?? { contactId: t.contactId, leadId: t.leadId, name: t.name, at: t.at, side: t.side, firstContact: !t.touchedBefore, channels: [] };
-    // The latest touch decides; at the same instant, the pipeline's.
+    // At the same instant, the pipeline's.
     if (t.at > p.at || (t.at.getTime() === p.at.getTime() && RANK[t.side] > RANK[p.side])) Object.assign(p, { at: t.at, side: t.side });
     if (!p.channels.includes(t.channel)) p.channels.push(t.channel);
     people.set(t.contactId, p);
@@ -153,39 +134,35 @@ interface Split {
 type PerChannel<T> = Record<OutreachChannel, T>;
 
 interface OutreachActivity {
-  /** Which channels outreach attempts, people approached and the per-day picture count (the outreach_channels setting). */
   counted: OutreachChannel[];
-  /** Outreach touches on those channels. In sales_overview; off the Overview by default (Bastian). */
+  /** On the counted channels. */
   attempts: number;
-  /** Every channel split by side, whatever `counted` says. */
+  /** Whatever `counted` says. */
   channels: PerChannel<Split>;
-  /** People touched on the counted channels, each once: by side (outreach + pipeline = approached), and by first contact or follow-up. */
+  /** On the counted channels, each once: outreach + pipeline = approached. */
   people: { approached: number; outreach: number; pipeline: number; firstContact: number; followUp: number };
   /**
-   * Outreach touches per working day in the period up to today (days off the
-   * working week and public holidays left out, Bastian: "there is no outreach
-   * being done on Sat/Sun", unless something was sent on one), and per week from
-   * the team's first day (`business_week_start`), every touch of the week counted.
+   * Up to today. Days off the week and holidays are left out unless something was sent on one. A week starts
+   * on `business_week_start` and counts every touch in it.
    */
   days: Array<{ date: string } & PerChannel<number>>;
   weeks: Array<{ week: string } & PerChannel<number>>;
-  /** Working days (of `business_week`, not a holiday) in the period up to today, and outreach per one and per a week's worth of them. */
+  /** Of `business_week`, not a holiday, up to today. */
   workingDays: number;
   perDay: PerChannel<number | null>;
   perWeek: PerChannel<number | null>;
-  /** Meetings booked from outreach in the period, by the day each was booked, whenever it sits: `bookings.outreach`, what the booking rates count. */
+  /** By the day each was booked, whenever it sits: `bookings.outreach`, what the booking rates count. */
   booked: number;
-  /** Every meeting booked in the period, by the day each was booked, split by side as the calls are (`meetingBookings`, Bastian). */
+  /** By the day each was booked, split by side (`meetingBookings`). */
   bookings: Split;
-  /** Net-new leads processed: leads first touched in the period, on the outreach side (`netNewLeads`, Bastian). */
+  /** Leads first touched in the period, on the outreach side (`netNewLeads`). */
   netNewLeads: number;
 }
 
 const perChannel = <T>(value: (channel: OutreachChannel) => T) =>
   Object.fromEntries(OUTREACH_CHANNELS.map((channel) => [channel, value(channel)])) as PerChannel<T>;
 
-/** Fold the period's touches into the outreach numbers. */
-export function outreachOf(
+function outreachOf(
   touches: readonly Touch[],
   { counted, dates, bookings, netNewLeads }: { counted: readonly OutreachChannel[]; dates: readonly string[]; bookings: Split; netNewLeads: number },
 ): OutreachActivity {
@@ -225,7 +202,7 @@ export function outreachOf(
     weeks: [...weeks.values()],
     workingDays,
     perDay: perChannel((channel) => (workingDays ? channels[channel].outreach / workingDays : null)),
-    // A week is as many days as the business works (Corwin).
+    // A week is as many days as the business works.
     perWeek: perChannel((channel) => (workingDays ? (channels[channel].outreach * businessWeek().length) / workingDays : null)),
     booked: bookings.outreach,
     bookings,
@@ -233,29 +210,14 @@ export function outreachOf(
   };
 }
 
-/** A net-new lead processed: the lead, and the first touch that processed it. */
 interface NetNewLead { leadId: string; name: string; at: Date; channel: OutreachChannel }
 
 /**
- * Net-new leads processed in [from, to) (Bastian: "how many net-new
- * leads were processed that day (first touch). This is the number Anselm wants
- * to see every day"): the people whose first outbound touch since they became
- * a lead falls in the dates and was outreach (`touchSide`). A touch is one on a
- * channel outreach_channels counts (default calls and emails), by anybody: an
- * outbound call, an email sent from Fennec or synced from Gmail as sent, or a
- * logged LinkedIn message. So, while LinkedIn is not counted, a person sent a
- * LinkedIn invite last week is net-new when first called today (Bastian:
- * a lead invited, "contacted for the first time today"),
- * and a person first dialled yesterday is not, whatever the call's outcome
- * ("net new regardless of outcome"). A touch before they had
- * a lead (on a contact with no lead yet, unattributed) is not lead processing;
- * a person first touched in the pipeline (booked before anybody reached out)
- * is never net-new. Each person once, as the lead they had at that touch; with
- * `ownerId`, the ones whose first touch was that rep's (a call's rep, an
- * email's sender, a message's logger). Test records are left out.
- *
- * ponytail: reads every outbound touch up to `to` to find each person's first;
- * thousands of rows today, a first-touch column on the lead if it grows.
+ * People whose first outbound touch since they became a lead falls in [from, to) and was outreach. Only a
+ * touch on a channel outreach_channels counts, by anybody, whatever its outcome. A touch before they had a
+ * lead does not count, and a person first touched in the pipeline is never net-new. Each once, as the lead
+ * they had at that touch; with `ownerId`, the ones whose first touch was that rep's. Test records are left
+ * out. Reads every outbound touch up to `to`; add a first-touch column if that grows.
  */
 export async function netNewLeads(db: DbOrTx, { from, to, ownerId, country }: Window): Promise<NetNewLead[]> {
   const toIso = to.toISOString();
@@ -299,20 +261,13 @@ export async function netNewLeads(db: DbOrTx, { from, to, ownerId, country }: Wi
   return rows.map((r) => ({ leadId: String(r.lead_id), name: String(r.name), at: new Date(r.at as string), channel: r.channel as OutreachChannel }));
 }
 
-/** One meeting booked: its first lead, every person in it, when it was booked, when it sits (null: no meeting added), and its side. */
+/** Its first lead, everyone in it, when it was booked, when it sits (null: no meeting added), and its side. */
 interface MeetingBooking { leadId: string; name: string; at: Date; sitsAt: Date | null; side: TouchSide }
 /**
- * The side of a meeting booked at `at` for the person of lead `l` (Bastian and
- * Corwin). Unattributed: they had no lead yet (an inbound booking, as a
- * call to them then would be). Pipeline: they were on an open opportunity or
- * had a lead converted (the Orchid Brokers case), or had another meeting
- * in the Meetings box still due then: booked before it, starting after it,
- * and not decided by then. Otherwise outreach, so a lead whose stage still
- * says Discovery booked from a booking that fell through, with nothing still
- * due, books from outreach again (the example: booked in August,
- * declined in September, never moved back). Read from what was live when the
- * meeting was booked, never from the stage, which calls still go by
- * (`touchSide`).
+ * For the person of lead `l`, from what was live at `at`, never from the stage. Unattributed: they had no
+ * lead yet. Pipeline: they were on an open opportunity, had a lead converted, or had another meeting still
+ * due then. Otherwise outreach, so a lead whose stage still says Discovery booked from a booking that fell
+ * through books from outreach again.
  */
 function bookingSide(meetingId: SQL, at: SQL): SQL {
   return sql`CASE
@@ -335,26 +290,12 @@ function bookingSide(meetingId: SQL, at: SQL): SQL {
 }
 
 /**
- * Meetings booked in [from, to), each on its side (Bastian:
- * "meetings booked in the period regardless of the date they sit ... split
- * these into outreach and pipeline too"): every meeting booked then, sided by
- * `bookingSide`, and leads moved into Discovery booked (or straight to
- * Discovery sat) then from a working stage with no meeting, sided by
- * `touchSide` just before (the Orchid Brokers case, on an opportunity, is the
- * pipeline's). Each booking counts, so a rebook after a meeting fell through
- * is a booking of its own; a reschedule is the meeting it moved, never a new
- * booking; a meeting known only from having happened (booked when it started:
- * a recording, or a person saying it happened) has no booking day and is
- * none; and a move counts only for a lead with no meeting booked in the dates
- * and none booked by then still to come (the move that records a meeting is
- * that meeting's booking). By the lead's
- * owner. A meeting counts once however many of its people were booked
- * (`meetingKey`, Bastian), at its first booking, naming them all, and
- * is the pipeline's when any of them was, as an email to several people is; a
- * lead booked with no meeting added is a meeting of its own. Dated the day it
- * was booked, never the day it sits (Bastian): booked today for three
- * months ahead counts today, and in the Meetings section only once its own
- * date comes (`datedMeetings`).
+ * In [from, to), dated the day it was booked, never the day it sits. A rebook after a meeting fell through
+ * is a booking of its own; a reschedule never is; a meeting known only from having happened has no booking
+ * day and is none. A lead moved into Discovery booked with no meeting counts too, sided by `touchSide`
+ * just before, unless the lead has a meeting booked in the dates or still to come. By the lead's owner.
+ * Each meeting once however many people it has (`meetingKey`), at its first booking, and the pipeline's
+ * when any of them was.
  */
 export async function meetingBookings(
   db: DbOrTx,
@@ -393,7 +334,7 @@ export async function meetingBookings(
   const meetings = new Map<string, MeetingBooking & { leads: Set<string> }>();
   for (const r of rows) {
     const at = new Date(r.at as string), name = String(r.name), lead = String(r.id), side = r.side as TouchSide;
-    // Each meeting once however many of its people were booked; a lead's first move with no meeting, once.
+    // A lead's first move with no meeting, once.
     const key = r.meeting_id
       ? meetingKey({ id: String(r.meeting_id), googleEventId: (r.google_event_id as string | null) ?? null, companyId: (r.company_id as string | null) ?? null, scheduledAt: new Date(r.scheduled_at as string) })
       : `lead:${lead}`;
@@ -408,18 +349,17 @@ export async function meetingBookings(
   return [...meetings.values()].map(({ leads: _leads, ...booking }) => booking);
 }
 
-/** The meetings booked from outreach in the dates (`meetingBookings`): what the booking rates count. */
+/** What the booking rates count. */
 export async function outreachBookings(db: DbOrTx, window: Window): Promise<MeetingBooking[]> {
   return (await meetingBookings(db, window)).filter((b) => b.side === "outreach");
 }
 
-/** Meetings booked in the dates by side: `total` = outreach + toPipeline + unattributed, as the calls split. */
+/** `total` = outreach + toPipeline + unattributed, as the calls split. */
 export function bookingSplit(bookings: readonly MeetingBooking[]): Split {
   const count = (side: TouchSide) => bookings.filter((b) => b.side === side).length;
   return { total: bookings.length, outreach: count("outreach"), toPipeline: count("pipeline"), unattributed: count("unattributed") };
 }
 
-/** The outreach numbers for the period, for the team or one rep. */
 export async function outreachActivity(db: DbOrTx, input: Window, now = new Date()): Promise<OutreachActivity> {
   const [touches, bookings, settings, netNew] = await Promise.all([outboundTouches(db, input), meetingBookings(db, input), getSettings(db), netNewLeads(db, input)]);
   return outreachOf(touches, { counted: settings.outreachChannels, dates: datesIn(input, now).filter((date) => isWorkingDate(date)), bookings: bookingSplit(bookings), netNewLeads: netNew.length });

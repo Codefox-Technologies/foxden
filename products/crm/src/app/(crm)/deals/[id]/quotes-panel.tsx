@@ -1,11 +1,13 @@
 "use client";
 
-import { useRef } from "react";
+import { type ComponentProps, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { ChevronRight, ExternalLink, Paperclip, Plus } from "lucide-react";
+import { ChevronRight, ExternalLink, Paperclip, Plus, Send } from "lucide-react";
 import { formatCentimes } from "@/common/money";
 import { InlineEdit } from "@/components/inline-edit";
 import { Badge, type BadgeTone, cx, formatDate } from "@/components/ui";
+import type { QuoteValueQuestion } from "@/modules/proposals/deal-value";
+import type { QuoteRecipient } from "@/modules/proposals/quote-mail";
 import type { QuoteRow } from "@/modules/proposals/quotes";
 import {
   addBundleToQuoteAction,
@@ -15,15 +17,20 @@ import {
   patchQuoteLineFieldAction,
   removeProposalAction,
   removeQuoteLineAction,
+  sendQuoteAction,
+  takeQuoteValueAction,
 } from "../quote-actions";
+import { AppAction } from "@brand/react/OtherApp";
 import { useActionState, useCloseDialogOnSuccess } from "@/components/toasts";
-import { Select } from "@brand/react/controls";
+import { buttonClass, Select } from "@brand/react/controls";
 import { confirmOptions } from "@brand/react/overlay";
 import { RowActions } from "@brand/react/RowActions";
 import { Popup } from "@/components/popup";
-import { DateField } from "@/components/fields";
+import { Choices, DateField } from "@/components/fields";
 import { ModalFooter } from "@/components/modal";
 import { RecordCard } from "@/components/record/parts";
+import type { PaperStatus } from "@/db/schema/paper";
+import { SigningLink } from "./paper-panel";
 import { ProposalForm } from "./proposal-form";
 
 interface QuotePriceListOption {
@@ -47,23 +54,12 @@ interface QuoteBundleOption {
 
 const STATUS_TONE: Record<string, BadgeTone> = { draft: "outline", sent: "accent", accepted: "good", rejected: "serious" };
 
-/** Centimes back to the decimal string the inline editor and the action speak. */
 function centimesToAmount(centimes: string): string {
   const negative = centimes.startsWith("-");
   const digits = (negative ? centimes.slice(1) : centimes).padStart(3, "0");
   return `${negative ? "-" : ""}${digits.slice(0, -2)}.${digits.slice(-2)}`;
 }
 
-/**
- * Quotes on an opportunity: "the deal page shows quote one and quote two with
- * their statuses". Each quote is one row with its number, name, status, date
- * and total; it opens to its lines, which edit in place. A new quote, a line, a
- * bundle and an attached document each open in a dialog.
- *
- * Uploaded documents (a proposal with no lines) are listed under the quotes.
- * They are the same table; a number and a set of lines is what makes one a
- * quote.
- */
 export function QuotesPanel({
   dealId,
   quotes,
@@ -75,27 +71,31 @@ export function QuotesPanel({
   taxLabel,
   dealCurrency,
   today,
+  send,
+  signing,
+  otherValue,
 }: {
   dealId: string;
   /** The deal's own currency: a new quote starts on a price list billed in it. */
   dealCurrency: string;
   quotes: QuoteRow[];
-  /** What this instance calls the tax — settings, read live. */
   taxLabel: string;
   priceLists: QuotePriceListOption[];
   productsByList: Record<string, QuoteProductOption[]>;
   bundles: QuoteBundleOption[];
   statuses: string[];
-  /** The page's locale, so an uploaded document's date reads as it always did. */
   locale: string;
-  /** The business day today, the attached document's default date. */
+  /** The business day today. */
   today: string;
+  send: SendQuote;
+  /** The quotes sent to be signed, by the quote's id. */
+  signing: Record<string, QuoteSigning>;
+  otherValue: QuoteValueQuestion | null;
 }) {
   const t = useTranslations("proposals");
   const tq = useTranslations("deals.page.quotes");
   const built = quotes.filter((q) => q.quoteNo !== null);
   const uploaded = quotes.filter((q) => q.quoteNo === null);
-  // The newest quote opens; the others stay one line each until asked for.
   const newest = built.reduce<QuoteRow | null>((a, q) => (a && (a.quoteNo ?? 0) > (q.quoteNo ?? 0) ? a : q), null);
 
   return (
@@ -140,6 +140,9 @@ export function QuotesPanel({
                 statuses={statuses}
                 taxLabel={taxLabel}
                 locale={locale}
+                send={send}
+                signing={signing[quote.id] ?? null}
+                otherValue={otherValue?.quoteId === quote.id ? otherValue : null}
               />
             </li>
           ))}
@@ -149,11 +152,10 @@ export function QuotesPanel({
       {uploaded.length > 0 ? (
         <div className="border-t border-border/60 px-5 py-4">
           <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{tq("documents")}</h3>
-          {/* The delete rule differs here and the difference matters, so it is
-              said where the × is rather than only in the service. A built quote
-              can only go while it is a draft; an uploaded document has no status
-              machine and no other way off the deal, so it goes regardless. Once its
-              status says it went out it counts in Proposals Sent, as the note says. */}
+          {/*
+           * A built quote can only go while it is a draft; an uploaded document goes regardless, though once sent it
+           * counts in Proposals Sent.
+           */}
           <p className="mt-1 text-xs text-muted-foreground">{t("card.uploadedRemovable")}</p>
           <ul className="mt-2 divide-y divide-border/60">
             {uploaded.map((doc) => (
@@ -175,9 +177,10 @@ export function QuotesPanel({
                       {t("card.download")}
                     </a>
                   ) : null}
-                  {/* An uploaded document has no status machine and no edit form
-                      — removing it is the only correction there is, so it is
-                      offered whatever its status says. */}
+                  {/*
+                   * An uploaded document has no status machine and no edit form: removing it is the only correction,
+                   * whatever its status.
+                   */}
                   <RemoveProposalMenu
                     dealId={dealId}
                     proposalId={doc.id}
@@ -195,7 +198,133 @@ export function QuotesPanel({
   );
 }
 
-/** Start a quote: the price list fixes its currency for good. */
+interface SendQuote {
+  to: QuoteRecipient[];
+  /** Why no mail can go out from here, or null. */
+  off: string | null;
+  pdf: boolean;
+  sign: boolean;
+  replyTo: string;
+  sender: string;
+  seller: string;
+}
+
+export interface QuoteSigning {
+  /** Its kind among the deal's papers, which its signing link is asked by. */
+  kind: string;
+  status: PaperStatus;
+  name: string | null;
+  sentAt: string | null;
+  completedAt: string | null;
+  url: string | null;
+  labels: ComponentProps<typeof SigningLink>["labels"];
+}
+
+function Signing({ dealId, signing, locale }: { dealId: string; signing: QuoteSigning; locale: string }) {
+  const tq = useTranslations("deals.page.quotes");
+  const name = signing.name ?? "";
+  const said =
+    signing.status === "sent"
+      ? tq("outToSign", { name, date: formatDate(signing.sentAt, locale) })
+      : signing.status === "completed"
+        ? tq("signedOn", { name, date: formatDate(signing.completedAt, locale) })
+        : signing.status === "declined"
+          ? tq("signDeclined", { name })
+          : signing.status === "expired"
+            ? tq("signExpired")
+            : signing.status === "voided"
+              ? tq("signVoided")
+              : null;
+  if (!said) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs" data-quote-signing={signing.status}>
+      <span className="font-medium">{said}</span>
+      {signing.url ? (
+        <AppAction app="corsac" size="sm" href={signing.url}>
+          {tq("openInSignatures")}
+        </AppAction>
+      ) : null}
+      {signing.status === "sent" ? <SigningLink dealId={dealId} kind={signing.kind} labels={signing.labels} /> : null}
+    </div>
+  );
+}
+
+function SendQuoteForm({ dealId, quoteId, send }: { dealId: string; quoteId: string; send: SendQuote }) {
+  const tq = useTranslations("deals.page.quotes");
+  const td = useTranslations("quoteDocument");
+  const formRef = useRef<HTMLFormElement>(null);
+  // Signing is offered first: an answer given there comes back by itself.
+  const [how, setHow] = useState<"sign" | "read">(send.sign ? "sign" : "read");
+  const words = (p?: QuoteRecipient, as = how) => td(as === "sign" ? "sign.message" : "mail.message", { name: p?.firstName ?? "", sender: send.sender, seller: send.seller });
+  const first = send.to.find((p) => !p.unsubscribed) ?? send.to[0];
+  const [message, setMessage] = useState(() => words(first));
+  const [state, action, pending] = useActionState<{ error?: string; notice?: string }, FormData>(sendQuoteAction.bind(null, dealId, quoteId), {});
+  useCloseDialogOnSuccess(formRef, pending, state.error, state.notice);
+  const why = (send.sign ? null : send.off) ?? (!first ? td("mail.nobody") : first.unsubscribed ? td("mail.unsubscribed", { name: first.name }) : null);
+  if (why) return <p className="text-sm text-muted-foreground">{why}</p>;
+  return (
+    <form ref={formRef} action={action} className="space-y-3">
+      {send.sign && !send.off ? (
+        <Choices
+          name="how"
+          label={tq("sendHow")}
+          value={how}
+          onChange={(next) => {
+            const now = send.to.find((p) => words(p) === message);
+            if (now) setMessage(words(now, next));
+            setHow(next);
+          }}
+          options={[{ value: "sign", label: tq("sendHowSign") }, { value: "read", label: tq("sendHowRead") }]}
+        />
+      ) : (
+        <input type="hidden" name="how" value={how} />
+      )}
+      <label className="block">
+        <span className="mb-1 block text-xs font-medium text-muted-foreground">{tq("sendTo")}</span>
+        <Select
+          name="contactId"
+          defaultValue={first?.contactId}
+          onChange={(e) => {
+            const next = send.to.find((p) => p.contactId === e.target.value);
+            if (next && send.to.some((p) => words(p) === message)) setMessage(words(next));
+          }}
+        >
+          {send.to.map((p) => (
+            <option key={p.contactId} value={p.contactId} disabled={p.unsubscribed}>
+              {p.unsubscribed ? tq("sendToUnsubscribed", { name: p.name }) : `${p.name} (${p.email})`}
+            </option>
+          ))}
+        </Select>
+      </label>
+      <label className="block">
+        <span className="mb-1 block text-xs font-medium text-muted-foreground">{tq("sendMessage")}</span>
+        <textarea name="message" className="fx-textarea w-full" rows={7} maxLength={5000} required value={message} onChange={(e) => setMessage(e.target.value)} />
+      </label>
+      <p className="text-xs text-muted-foreground">{how === "sign" ? tq("sendHoldsSign") : tq(send.pdf ? "sendHoldsPdf" : "sendHolds", { email: send.replyTo })}</p>
+      <ModalFooter label={tq("send")} error={state.error} />
+    </form>
+  );
+}
+
+function OtherValue({ dealId, question }: { dealId: string; question: QuoteValueQuestion }) {
+  const tq = useTranslations("deals.page.quotes");
+  const [state, action, pending] = useActionState(() => takeQuoteValueAction(dealId), {} as { error?: string });
+  const total = formatCentimes(question.totalCentimes, question.currency);
+  return (
+    <form action={action} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-secondary/30 px-3 py-2 text-xs">
+      <span>
+        {question.valueCentimes
+          ? tq("otherValue", { total, value: formatCentimes(question.valueCentimes, question.valueCurrency) })
+          : tq("otherValueUnset", { total })}
+        {state.error ? <span className="block text-danger-700" role="alert">{state.error}</span> : null}
+      </span>
+      <button type="submit" disabled={pending} className={buttonClass({ size: "sm" })}>
+        {tq("useTotal", { total })}
+      </button>
+    </form>
+  );
+}
+
 function NewQuoteForm({
   dealId,
   dealCurrency,
@@ -219,10 +348,7 @@ function NewQuoteForm({
         <span className="mb-1 block text-xs font-medium text-muted-foreground">{t("card.form.priceList")}</span>
         <Select
           name="priceListId"
-          // A list fixes the quote's currency for good, so the preselection is
-          // one billed in the deal's own currency (the default list if it is),
-          // else none. The workspace default alone put a GBP list on a EUR
-          // deal; the automated quote shell already refuses to do that.
+          // Preselect a list billed in the deal's own currency (the default list if it is), else none.
           defaultValue={
             (priceLists.find((l) => l.isDefault && l.currency === dealCurrency) ?? priceLists.find((l) => l.currency === dealCurrency))
               ?.id ?? ""
@@ -260,8 +386,14 @@ function QuoteItem({
   statuses,
   taxLabel,
   locale,
+  send,
+  signing,
+  otherValue,
 }: {
   dealId: string;
+  send: SendQuote;
+  signing: QuoteSigning | null;
+  otherValue: QuoteValueQuestion | null;
   quote: QuoteRow;
   open: boolean;
   taxLabel: string;
@@ -292,7 +424,8 @@ function QuoteItem({
       </summary>
 
       <div className="space-y-3 px-5 pb-5">
-        {/* The quote's own facts, each edited in place. */}
+        {otherValue ? <OtherValue dealId={dealId} question={otherValue} /> : null}
+        {signing ? <Signing dealId={dealId} signing={signing} locale={locale} /> : null}
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg bg-secondary/30 px-3 py-2 text-xs">
           <span className="inline-flex min-w-0 items-center gap-1.5">
             <span className="text-muted-foreground">{t("card.form.name")}</span>
@@ -323,9 +456,10 @@ function QuoteItem({
               {t("card.openDocument")}
               <ExternalLink className="size-3" aria-hidden />
             </a>
-            {/* Drafts only, and the service refuses the rest anyway. A quote that
-                has been sent keeps its number and its place in the history — the
-                way to take it off the table is the `rejected` status. */}
+            {/*
+             * Drafts only, and the service refuses the rest. A sent quote keeps its number: the way to take it off the
+             * table is the `rejected` status.
+             */}
             {quote.status === "draft" ? (
               <RemoveProposalMenu
                 dealId={dealId}
@@ -339,8 +473,6 @@ function QuoteItem({
         </div>
 
         {quote.lines.length > 0 ? (
-          // The suite's data table, bare: numbers right-aligned in tabular
-          // figures; the text column takes the width and the rest fit.
           <div className="overflow-x-auto">
             <table className="fx-table text-xs [--fx-cell-px:var(--fx-space-2)] max-sm:min-w-[540px]">
               <thead>
@@ -368,16 +500,17 @@ function QuoteItem({
                         <InlineEdit value={line.quantity} action={lf("quantity")} label={t("card.form.quantity")} />
                       </td>
                       <td className="fx-num">
-                        {/* Editable, not just displayed: a bundle member the price
-                            list had no price for lands here at zero on purpose, and
-                            the rep has to be able to put the number in. */}
+                        {/*
+                         * Editable: a bundle member the price list had no price for lands here at zero on purpose, for the rep to
+                         * fill in.
+                         */}
                         <InlineEdit value={centimesToAmount(line.unitPriceCentimes)} action={lf("unitPrice")} label={t("card.form.unitPrice")} />
                       </td>
                       <td className="fx-num">
                         <InlineEdit value={line.discountPct} action={lf("discountPct")} label={t("card.form.lineDiscountLabel")} />
                       </td>
                       <td className="fx-num">
-                        {/* The line's own rate, else the quote's, shown greyed (DEAL-13); emptied, it follows the quote's again. */}
+                        {/* The line's own rate, else the quote's, shown greyed; emptied, it follows the quote's again. */}
                         <InlineEdit
                           value={line.taxPct ?? quote.taxPct}
                           action={lf("taxPct")}
@@ -387,8 +520,7 @@ function QuoteItem({
                       </td>
                       <td className="fx-num font-medium">{formatCentimes(line.lineTotalCentimes, quote.currency)}</td>
                       <td className="fx-num">
-                        {/* A removed line cannot be got back, and the quote total
-                            moves under the rep's feet, so the menu asks first. */}
+                        {/* A removed line cannot be got back, so the menu asks first. */}
                         <RowActions
                           size="xs"
                           label={t("card.actions.actionsFor", { name: line.description })}
@@ -415,6 +547,16 @@ function QuoteItem({
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/50 pt-3">
           <div className="flex flex-wrap gap-2">
+            {quote.lines.length > 0 && quote.status !== "accepted" && quote.status !== "rejected" && signing?.status !== "sent" ? (
+              <Popup
+                label={tq(quote.status === "sent" ? "sendAgain" : "sendToCustomer")}
+                icon={<Send className="size-3.5" aria-hidden />}
+                title={tq("sendTitle", { no: `${quote.quotePrefix}${quote.quoteNo}` })}
+                dialogSize="lg"
+              >
+                <SendQuoteForm dealId={dealId} quoteId={quote.id} send={send} />
+              </Popup>
+            ) : null}
             <Popup
               label={t("card.form.addLine")}
               icon={<Plus className="size-3.5" aria-hidden />}
@@ -447,8 +589,7 @@ function QuoteItem({
           </div>
         </div>
 
-        {/* The number the rep reads out is tax-inclusive, so the steps to it are
-            spelled out rather than left to be worked out. */}
+        {/* The total is tax-inclusive, so the steps to it are spelled out. */}
         <dl className="ml-auto w-full max-w-xs space-y-1 text-xs">
           {quote.discountCentimes !== "0" ? (
             <div className="flex justify-between gap-4 text-muted-foreground">
@@ -464,7 +605,6 @@ function QuoteItem({
               </dd>
             </div>
           ) : (
-            // Lines at several rates (DEAL-13): what each rate adds.
             quote.taxes.map((tax) => (
               <div key={tax.pct} className="flex justify-between gap-4 text-muted-foreground">
                 <dt>{taxLabel} {tax.pct}%</dt>
@@ -482,7 +622,6 @@ function QuoteItem({
   );
 }
 
-/** A line from the catalogue, or typed. */
 function AddLineForm({ dealId, quoteId, products, quoteTaxPct }: { dealId: string; quoteId: string; products: QuoteProductOption[]; quoteTaxPct: string }) {
   const t = useTranslations("proposals");
   const formRef = useRef<HTMLFormElement>(null);
@@ -519,7 +658,7 @@ function AddLineForm({ dealId, quoteId, products, quoteTaxPct }: { dealId: strin
           <input name="unitPrice" type="number" step="0.01" min="0" placeholder={t("card.form.pricePlaceholder")} className="fx-input" />
         </label>
       </div>
-      {/* Its own rate, or blank for the quote's (DEAL-13). */}
+      {/* Its own rate, or blank for the quote's. */}
       <label className="block">
         <span className="mb-1 block text-xs font-medium text-muted-foreground">{t("card.form.lineTaxLabel")}</span>
         <input name="taxPct" type="number" step="0.01" min="0" max="100" placeholder={t("card.form.lineTaxPlaceholder", { pct: quoteTaxPct })} className="fx-input" />
@@ -529,12 +668,11 @@ function AddLineForm({ dealId, quoteId, products, quoteTaxPct }: { dealId: strin
   );
 }
 
-/** A bundle, priced against the quote's list. A member without a price stays open here to say so. */
+/** A member without a price stays open here to say so. */
 function AddBundleForm({ dealId, quoteId, bundles }: { dealId: string; quoteId: string; bundles: QuoteBundleOption[] }) {
   const t = useTranslations("proposals");
   const formRef = useRef<HTMLFormElement>(null);
   const [state, action, pending] = useActionState(addBundleToQuoteAction.bind(null, dealId, quoteId), {});
-  // A notice is a bundle that went on with a gap in it: the dialog stays to say so.
   const toastWords = useTranslations("common.toast");
   useCloseDialogOnSuccess(formRef, pending, state.error ?? state.notice, toastWords("bundleAdded"));
   return (
@@ -549,8 +687,7 @@ function AddBundleForm({ dealId, quoteId, bundles }: { dealId: string; quoteId: 
           ))}
         </Select>
       </label>
-      {/* `status`, not `alert`: the bundle went on. Announcing a successful add
-          as a failure is how a rep re-submits and ends up with it twice. */}
+      {/* `status`, not `alert`: the bundle went on, and announcing a failure is how a rep adds it twice. */}
       {state.notice ? (
         <p className="text-xs text-muted-foreground" role="status">
           {state.notice}
@@ -561,13 +698,7 @@ function AddBundleForm({ dealId, quoteId, bundles }: { dealId: string; quoteId: 
   );
 }
 
-/**
- * The ⋯ menu that takes a whole quote, or an uploaded document, off the deal.
- *
- * Same confirm-then-run shape as the per-line menu: the row cannot be got back
- * and the deal's value moves, so it asks first. A refusal (a quote that left
- * draft in another tab) comes back as the menu's error toast.
- */
+/** The row cannot be got back and the deal's value moves, so it asks first. */
 function RemoveProposalMenu({
   dealId,
   proposalId,

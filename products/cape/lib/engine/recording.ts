@@ -16,26 +16,14 @@ import { getDriver } from "@/lib/driver";
 import { driverConfig } from "@/lib/driver/config";
 
 /**
- * Conversation recording under profile B (`05` v3 §5, RP-1–RP-8; gate G4) — a two-channel recording of the
- * CUSTOMER'S OWN call leg: the customer on channel 1, everything they hear on channel 2.
- *
- * A call is recorded iff the recording policy says so (`lib/recording/capture.ts`): the tenant's policy, the number's
- * own switch, and the instance driver's profile proven for the call's direction (RP-1). Earlier this was
- * gated on the M0 experiment switch `CAPE_M0_RECORDING_EXPERIMENT=b`, which production may never set — so no
- * production call was ever recorded, whatever Admin said. 0079 recorded G4's evidence on both profiles and the switch
- * went.
- *
- * The plan exists before any audio (§5): when the provider confirms the customer in the room (inbound) or the customer
- * answers (outbound), the engine writes the recording, its one segment with the declared channel map (RP-7: 1 =
- * customer, 2 = everything the customer hears), and a single `recording.start` command. Recording is
- * `irreversible-external` (RP-5): the start is dispatched once and an unknown outcome is never repeated — a duplicate
- * would capture a person twice. An inbound caller is told first: the notice is spoken in the committed queue join
- * (`commitQueueJoin`), and a call whose join did not carry the notice the policy asks for is not recorded.
+ * A two-channel recording of the CUSTOMER'S OWN leg: the customer on channel 1, everything they hear on channel 2.
+ * The plan exists before any audio. The start is dispatched once and an unknown outcome is never repeated: a
+ * duplicate would capture a person twice. A call whose join did not carry the notice the policy asks for is not
+ * recorded.
  */
-export { PROFILE_B, TELNYX_PROFILE_B, profileB } from "@/lib/recording/capture";
+export { TELNYX_PROFILE_B } from "@/lib/recording/capture";
 
-/** The instance driver's profile B with its evidence, as 0079 declares it. The migration is what a real database
- * holds; this is for a database a test has just emptied. */
+/** For a database a test has just emptied: a real one gets this row from the migration. */
 export async function ensureProfileB(): Promise<void> {
   await db.insert(recordingProfiles).values(PROFILE_B_DECLARATIONS[driverConfig().id]).onConflictDoNothing();
 }
@@ -46,9 +34,8 @@ export async function planRecording(d: Decision, scope: Scope, customerLegId: st
   const { tx } = d;
   const existing = await tx.select({ id: recordings.id }).from(recordings).where(eq(recordings.interactionId, scope.interactionId)).limit(1);
   if (existing.length) return;
-  // 0014 / `03` §3.9: the tenant's policy and the dialled number must both record. Plan 03 P1: an outbound call's
-  // number is its line (`interactions.number_id`; it has no inbound plan). 0079: the notice the caller's queue join
-  // spoke (`recordingNotice`, null when none) — from the last join committed for the call.
+  // The tenant's policy and the dialled number must both record. The notice is read from the last join committed for
+  // the call.
   const [call] = await tx.execute<{ direction: string; number_id: string | null; told: string | null }>(sql`SELECT i.direction,
     COALESCE((SELECT payload->>'numberId' FROM call_events WHERE interaction_id = i.id AND type = 'inbound.plan_committed' ORDER BY log_position LIMIT 1),
       CASE WHEN i.direction = 'outbound' THEN i.number_id END) AS number_id,
@@ -62,8 +49,7 @@ export async function planRecording(d: Decision, scope: Scope, customerLegId: st
     await d.event("recording.not_planned", { reason: decision.reason, profileId, topology }, { ...scope, causedByObservationId });
     return;
   }
-  // The caller is told before capture, or not recorded: the policy asks for the notice and this caller's join did not
-  // carry it (recording or the notice switched on after it was committed, or a join committed before 0079).
+  // The caller is told before capture, or not recorded.
   const told = call?.told ?? null;
   if (decision.notice !== null && told === null) {
     await d.event("recording.not_planned", { reason: "notice_not_given", profileId, topology }, { ...scope, causedByObservationId });
@@ -72,8 +58,6 @@ export async function planRecording(d: Decision, scope: Scope, customerLegId: st
   const recordingId = newId("rec"), segmentId = newId("rsg"), operationId = newId("opr"), commandId = newId("cmd");
   await tx.insert(recordings).values({ id: recordingId, interactionId: scope.interactionId, profileId, mode: "auto",
     policyVersion: "recording-policy-0079", retentionClass: "recording-policy",
-    // What the caller was told, and how (`05` §5's plan before any audio): spoken before the join, none because the
-    // admin switched the notice off, or none on an outbound call (the founder's ruling).
     noticeRequirement: topology === "outbound-main-customer" ? "none-outbound" : told !== null ? "spoken-before-join" : "off-by-policy",
     noticeEvidence: told !== null ? [{ kind: "spoken-before-join", text: told }] : [],
     capturePaths: ["customer-leg"], renditions: [{ kind: "provider-wav", channels: 2 }], state: "planned" });
@@ -84,7 +68,7 @@ export async function planRecording(d: Decision, scope: Scope, customerLegId: st
     { ...scope, causedByObservationId });
 }
 
-/** The one `recording.start` of a planned recording's segment, with its operation (RP-5: dispatched once). */
+/** Dispatched once. */
 async function commitRecordingStart(d: Decision, scope: Scope, customerLegId: string, recordingId: string, segmentId: string,
   operationId = newId("opr"), commandId = newId("cmd")): Promise<string> {
   const { tx } = d;
@@ -103,15 +87,11 @@ async function commitRecordingStart(d: Decision, scope: Scope, customerLegId: st
 }
 
 /**
- * Orchestrator ruling (the Reliability A follow-up): a recording start the provider refused with a 429
- * never reached it — Telnyx answers a rate limit at its gateway, before the service (`EC-build/reliability-a`) — so
- * the start is `never-executed` (ES-4's provider-rejection proof, recorded by the dispatcher), and RP-5's "never
- * repeated" does not apply: nothing was started to capture anyone twice. The same recording is planned again — a new
- * start for the same segment, the next tick's to send — while the call is live, at most `RECORDING_START_REPLANS`
- * times; past that the recording fails, said once (`alert.raised` `recording_not_started`). Only the 429: any other
- * failure leaves the start `uncertain`, settled by evidence as before.
+ * A start refused with a 429 never reached the service, so it is `never-executed`, and only then is the same
+ * recording planned again, while the call is live. Any other failure leaves the start `uncertain`, settled by
+ * evidence.
  */
-export const RECORDING_START_REPLANS = 3;
+const RECORDING_START_REPLANS = 3;
 export async function replanRejectedRecordingStart(owner: EngineLease, commandId: string, reason: string): Promise<void> {
   await decide(owner, async d => {
     const { tx } = d;
@@ -144,17 +124,16 @@ export async function replanRejectedRecordingStart(owner: EngineLease, commandId
 
 
 /**
- * A verified recording-status callback, applied. The recording SID is bound to
- * our segment by the executor from the start command's response; an unbound
- * SID is quarantined, never guessed.
+ * The recording SID was bound to our segment by the executor from the start command's response; an unbound SID is
+ * quarantined, never guessed.
  */
-export async function applyRecordingStatus(owner: EngineLease, inboxId: bigint): Promise<void> {
+async function applyRecordingStatus(owner: EngineLease, inboxId: bigint): Promise<void> {
   await decide(owner, async d => {
     const { tx } = d;
     const [receipt] = await tx.select().from(observationInbox).where(eq(observationInbox.id, inboxId)).for("update");
     if (!receipt || receipt.state !== "pending" || receipt.signatureVerified !== "yes" || receipt.eventType !== "recording-status") return;
     const [raw] = await tx.select().from(rawPayloads).where(eq(rawPayloads.id, receipt.rawPayloadRef));
-    // DT C4: another driver's receipt is not ours to read — it stays pending for that driver.
+    // Another driver's receipt is not ours to read: it stays pending for that driver.
     if (raw && raw.driver !== driverConfig().id) return;
     const fact = getDriver().readRecordingStatus(typeof raw?.body?.bytes === "string" ? Buffer.from(raw.body.bytes, "base64").toString("utf8") : "");
     const dispose = async (state: "applied" | "quarantined", reason: string) => {
@@ -165,11 +144,10 @@ export async function applyRecordingStatus(owner: EngineLease, inboxId: bigint):
     const { scope: account, recordingId: sidValue, status } = fact;
     let [binding] = await tx.select().from(adapterBindings).where(and(eq(adapterBindings.driver, driverConfig().id), eq(adapterBindings.providerScope, account),
       eq(adapterBindings.providerId, sidValue), eq(adapterBindings.ourKind, "recording_segment")));
-    // Our own `<Record>` names its segment in the callback URL (profile V).
     if (!binding) binding = (await bindVoicemailRecording(tx, raw?.body, fact))!;
     if (!binding) {
-      // EX-17: a lost start response leaves the command uncertain and the SID
-      // unbound; the CallSid names the one start that can have produced it.
+      // A lost start response leaves the command uncertain and the SID unbound; the CallSid names the one start that can
+      // have produced it.
       const correlated = status === "absent" ? { outcome: "none" as const } : await correlateRecordingStart(tx, account, fact.callId, sidValue);
       if (correlated.outcome === "bound") {
         binding = correlated.binding;
@@ -205,12 +183,10 @@ export async function applyRecordingStatus(owner: EngineLease, inboxId: bigint):
       await d.event("recording.capturing", { recordingId: recording.id, segmentId: segment.id }, scope);
     } else if (status === "completed") {
       const seconds = Number(fact.durationSeconds);
-      // Reliability B: where the callback says when capture began and ended (Telnyx), that is the provider's length to
-      // the millisecond — its v2 `duration_millis` — and the import's bound; `RecordingDuration` is whole seconds that
-      // land up to ~0.9 s either side of it (17 for 17 920 ms, 19 for 18 140 ms), so a full file read as 1.1 s "too long".
+      // Telnyx says when capture began and ended, which is its length to the millisecond. `RecordingDuration` is whole
+      // seconds, up to about 0.9 s either side, so a full file could read as "too long".
       const spanMs = fact.endedAt && startedAt ? new Date(fact.endedAt).getTime() - startedAt.getTime() : NaN;
       const durationMs = Number.isFinite(spanMs) && spanMs >= 0 ? spanMs : Number.isFinite(seconds) ? seconds * 1000 : null;
-      // Stage 5d: a recording that ends paused (the call ended during a sensitive-details pause) stops too.
       await tx.update(recordings).set({ state: "stopped" }).where(and(eq(recordings.id, recording.id), inArray(recordings.state, ["planned", "capturing", "paused"])));
       await tx.update(recordingSegments).set({ durationMs,
         captureStopBoundary: "call-ended", ...(startedAt && Number.isFinite(startedAt.getTime()) ? { captureStartedAt: startedAt } : {}) })
@@ -228,14 +204,13 @@ export async function applyRecordingStatus(owner: EngineLease, inboxId: bigint):
   });
 }
 
-/** DV C6: how long another driver's recording-status receipt is left pending before it is refused. */
 export const FOREIGN_RECORDING_STATUS_TTL_SECONDS = 3600;
 
 export async function applyPendingRecordingStatuses(owner: EngineLease): Promise<void> {
   const rows = await db.select({ id: observationInbox.id, body: rawPayloads.body }).from(observationInbox)
     .innerJoin(rawPayloads, eq(rawPayloads.id, observationInbox.rawPayloadRef)).where(and(eq(observationInbox.state, "pending"),
       eq(observationInbox.eventType, "recording-status"), eq(rawPayloads.driver, driverConfig().id))).orderBy(observationInbox.id).limit(25);
-  // Review EB B1: one recording's statuses apply in order — a failed one holds back the rest of that recording's, never another's.
+  // One recording's statuses apply in order: a failed one holds back the rest of that recording's, never another's.
   const held = new Set<string>();
   for (const row of rows) {
     let stream: string | null = null;
@@ -248,11 +223,8 @@ export async function applyPendingRecordingStatuses(owner: EngineLease): Promise
 }
 
 /**
- * DV C6: a verified recording-status from another driver's route (a Twilio
- * instance with Telnyx intake configured, or the reverse) is never read here
- * (DT C4), and nothing else ever disposes of it — so it would stay pending for
- * good, one row per callback. Past an hour it is refused, with the reason on
- * its receipt; the bytes stay as evidence. Bounded to 100 a pass.
+ * A verified recording status from another driver's route is never read here, and nothing else disposes of it, so
+ * past an hour it is refused with the reason on its receipt. The bytes stay as evidence. Bounded to 100 a pass.
  */
 async function refuseForeignRecordingStatuses(): Promise<void> {
   const reason = JSON.stringify({ disposition: { state: "refused", reason: "recording_status_not_instance_driver" } });

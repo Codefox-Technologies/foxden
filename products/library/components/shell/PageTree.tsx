@@ -13,25 +13,12 @@ import type { SpaceMark as Mark } from "@/lib/spaces/look";
 import { pinnedBottom, pinnedTop, RAIL_SCROLLER } from "./rail-scroll";
 
 /**
- * The rail's page tree: spaces, and each space's pages, as an ARIA tree (the APG navigation treeview).
- * One item takes the tab stop and the arrow keys walk the visible items: Up and Down, Right to open or
- * step in, Left to close or step out, Home and End. A page moves by drag (onto a page to go inside it,
- * onto its top or bottom edge to go before or after it) or from the keyboard, Ctrl (⌘ on a Mac) with
- * Shift and an arrow: Up and Down among its siblings, Right into the page above it, Left out to its
- * parent's level. Moves stay in the page's own space (another space is the write path's, §8.1), and
- * each one is announced.
- *
- * In den canon v9 the spaces are the rail's rows (4.2), drawn as the shared rail draws its rows (`fx-rail-link`: one
- * inset, one height, the fill and the side marker on the one you are in): each with its mark (its type's look or its
- * own, `markOf`), its name and, for a type whose spaces take them, its g letter (ruling D). Only the way to the
- * screen you are on unfolds (owner): the space you are in, folded to its first level on its own screen, and each folder down to the page on screen, which
- * is scrolled into view by whole rows; the space's row stays pinned above its pages as they scroll, so you always see
- * which space you are in, and its pages sit a step in from it. A space's pages fold out under it when you open it (its
- * icon turns into the fold's chevron under the pointer), which is this tree's other job: it is where pages are
- * rearranged, by drag or by key. What a person opens or closes by hand holds until they go to another screen.
- *
- * It holds only the pages of the spaces it has (`pages`): the shell hands it the trees it fetched (rail-trees.ts), and a
- * space that opens without its pages asks for them (`load`), its row folding open on `hasPages` until they come.
+ * The rail's page tree, an ARIA treeview with one tab stop. A page moves by drag, or with Ctrl (⌘) Shift
+ * and an arrow: Up and Down among its siblings, Right into the page above it, Left out to its parent's
+ * level. Moves stay in the page's own space, and each is announced.
+ * Only the way to the screen you are on unfolds; what a person opens or closes by hand holds until they go
+ * to another screen. It holds only the pages the shell fetched (rail-trees.ts): a space opened without its
+ * pages asks for them (`load`), folding open on `hasPages` until they come.
  */
 
 export interface TreeSpace {
@@ -39,9 +26,7 @@ export interface TreeSpace {
   slug: string;
   name: string;
   canEdit: boolean;
-  /** What its row draws (`markOf`): its logo, emoji, icon or initials. */
   mark?: Mark;
-  /** Its `g` letter, as `SuiteKeys` has it. */
   letter?: string;
   /** Whether it holds any live page, so its row folds open before its pages are fetched. */
   hasPages?: boolean;
@@ -60,7 +45,6 @@ interface Node {
   kind: "space" | "page";
   id: string;
   spaceId: string;
-  /** The node key of its parent: the space's for a top-level page. */
   parentKey: string | null;
   label: string;
   href: string;
@@ -70,10 +54,7 @@ interface Node {
 const spaceKey = (id: string) => `space:${id}`;
 const leadOf = (space: TreeSpace | undefined): ReactNode => (space?.mark ? <SpaceMark mark={space.mark} name={space.name} slug={space.slug} size="rail" /> : <ShelfIcon />);
 
-/**
- * Settles a rail's scroll on a row's edge: the first row that shows below what is pinned at the top (the rail's fixed
- * rows, the section's heading, and the space row over its pages) starts right under it, never cut by it.
- */
+/** The first row that shows below what is pinned at the top starts right under it, never cut by it. */
 function wholeRows(scroller: HTMLElement) {
   const pinned = pinnedBottom(scroller);
   const rows = [...scroller.querySelectorAll<HTMLElement>(".lib-tree-item:not(.lib-tree-space)")];
@@ -84,7 +65,7 @@ function wholeRows(scroller: HTMLElement) {
   if (cut) scroller.scrollTop += cut.getBoundingClientRect().bottom - pinned;
 }
 
-export function PageTree({ label, spaces, pages, load }: { label: string; spaces: TreeSpace[]; pages: TreeNodePage[]; /** Asks for an open space's pages (the shell's store, a no-op for pages it holds). */ load?: (spaceId: string) => void }) {
+export function PageTree({ label, spaces, pages, load }: { label: string; spaces: TreeSpace[]; pages: TreeNodePage[]; load?: (spaceId: string) => void }) {
   const pathname = usePathname();
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const [focusKey, setFocusKey] = useState<string | null>(null);
@@ -94,7 +75,6 @@ export function PageTree({ label, spaces, pages, load }: { label: string; spaces
   const treeRef = useRef<HTMLUListElement>(null);
   const refocus = useRef<string | null>(null);
 
-  // Children by parent node key, in the order the server sent (sibling order).
   const children = useMemo(() => {
     const map = new Map<string, TreeNodePage[]>();
     for (const page of pages) {
@@ -111,7 +91,6 @@ export function PageTree({ label, spaces, pages, load }: { label: string; spaces
 
   // What was opened or closed by hand holds on this screen only: going elsewhere unfolds the way there alone.
   useEffect(() => setToggled({}), [pathname]);
-  // The way to the screen you are on: the page's space and each page above it, or the space whose own screen it is.
   const path = useMemo(() => {
     const keys = new Set<string>();
     let page = currentPage ? byId.get(currentPage) : undefined;
@@ -151,7 +130,6 @@ export function PageTree({ label, spaces, pages, load }: { label: string; spaces
     wholeRows(scroller);
   }, [currentPage, currentSpace, open]);
 
-  // The visible items, in reading order: what the arrow keys walk.
   const visible: Node[] = [];
   const walk = (parentKey: string, spaceId: string, depth: number) => {
     if (!open.has(parentKey)) return;
@@ -166,10 +144,8 @@ export function PageTree({ label, spaces, pages, load }: { label: string; spaces
   }
   const isCurrent = (node: Node) =>
     node.kind === "page" ? node.id === currentPage : spaces.find((s) => s.id === node.id)?.slug === currentSpace;
-  // The space the page on screen is in: an open ancestor, named in the rail's weight; the fill and the marker are the page's.
   const inSpace = currentPage ? byId.get(currentPage)?.spaceId : undefined;
   const space = (node: Node) => (node.kind === "space" ? spaces.find((s) => s.id === node.id) : undefined);
-  // What folds: a page with pages inside it, and a space with any page, its pages fetched or not.
   const folds = (node: Node) => (node.kind === "space" ? !!space(node)?.hasPages : (children.get(node.key)?.length ?? 0) > 0);
   const tabStop = visible.find((n) => n.key === focusKey)?.key ?? visible.find(isCurrent)?.key ?? visible[0]?.key;
 
@@ -202,7 +178,6 @@ export function PageTree({ label, spaces, pages, load }: { label: string; spaces
     }
   }
 
-  /** Ctrl/⌘ + Shift + an arrow: the keyboard's way to do what a drag does. */
   function keyboardMove(page: TreeNodePage, key: string): boolean {
     if (!canEdit.get(page.spaceId)) {
       setAnnouncement("You can read this space but not edit it.");
@@ -333,7 +308,6 @@ export function PageTree({ label, spaces, pages, load }: { label: string; spaces
           {space(node)?.letter && <kbd className="fx-rail-key lib-tree-key" data-key={space(node)!.letter!.toUpperCase()} aria-hidden="true" />}
         </Link>
         {expanded && (
-          // Empty for the moment a space's pages are on their way.
           <ul role="group" aria-busy={kids.length === 0 || undefined}>
             {kids.map((page) => item(visible.find((n) => n.key === page.id)!))}
           </ul>

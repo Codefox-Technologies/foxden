@@ -1,57 +1,42 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import type { AppId } from "@codefox/shared/contracts/events.ts";
-import { Person } from "@brand/react/Avatar";
-import { CardHeader, SubHead } from "@brand/react/Card";
-import { Checkbox } from "@brand/react/Choice";
-import { Chip, IconButton } from "@brand/react/controls";
-import { Drawer, DrawerHeader } from "@brand/react/Dialog";
+import { Avatar } from "@brand/react/Avatar";
+import { CardHeader } from "@brand/react/Card";
+import { Chip } from "@brand/react/controls";
 import { EmptyState } from "@brand/react/feedback";
 import { FilterMenu } from "@brand/react/Filter";
-import { Icon } from "@brand/react/icons";
 import { SearchInput } from "@brand/react/inputs";
 import { LocalTime } from "@brand/react/LocalTime";
-import { Table, TBody, Td, Th, THead, Tr } from "@brand/react/Table";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@brand/react/Dialog";
+import { BulkBar, BulkSelectionProvider, PickAll, PickBox, useBulkSelect } from "@brand/react/Selection";
+import { IdentCell, Table, TBody, Td, Th, THead, Tr } from "@brand/react/Table";
 import { ToolbarBand } from "@brand/react/ToolbarBand";
-import { setIdentityStatusAction, suspendIdentitiesAction } from "@/app/(console)/actions";
-import { ActionForm } from "@/components/action-form";
-import { AppMark, appDisplayName } from "@/components/app-mark";
-import { PersonAccess } from "@/components/person-access";
-import { Disclosure } from "@/components/ui";
+import { savePeopleAccessAction } from "@/app/(console)/actions";
+import { AccessLevels, type LevelModel } from "@/components/access-levels";
+import { ActionForm, savedThenClose } from "@/components/action-form";
+import { SuiteHead } from "@brand/react/SuiteHead";
+import { appDisplayName } from "@/components/app-mark";
 import { NO_ACCESS, levelLabel, levelShort, levelTone } from "@/lib/access-words";
 import { inSuite } from "@/lib/console-apps";
 import { headcount, headcountLine } from "@/lib/headcount";
 import { productName } from "@/lib/workspace-products";
 
-/**
- * People and their access, as one table: a row is a person, a column is a product, and a cell is the level that
- * person has in it. "Who is here", "what can this person do" and "who can use this product" are the same page read
- * across or down, which is why there is no separate access page.
- *
- * The table is for reading. A row opens the person's record in a drawer (`PersonRecord`), where every level is
- * changed and saved together; the drawer steps through the rows as they are filtered, so checking three people and
- * changing one never goes back to the table. The name is a real link to `/people/<id>`, the same record on a page
- * of its own, which is how the console stays usable with scripts off.
- *
- * The bar above the table is a search and one Filter: status (drawn only once somebody is suspended, since until
- * then it has nothing to narrow) and the product somebody has access to. Filtering, selection and which row is open
- * are the only state here. Everything that changes anything is a server action on a real form.
- */
+/** Only active people can be ticked: a suspended person holds nothing and can be given nothing. */
 
 export interface PersonListRow {
   id: string;
   email: string;
   name: string | null;
   status: "active" | "suspended";
-  /** An `agent` never signs in; it is drawn with a chip and its owner. */
+  /** An `agent` never signs in. */
   kind: "person" | "agent";
   /** An agent's owner, by name; null for a person. */
   ownerName: string | null;
   lastLoginAt: Date | string | null;
   apps: Array<{ app: AppId; role: string }>;
-  /** The connected directory that knows them (`listIdentities`), if any. */
-  directorySource?: "google" | "entra" | null;
 }
 
 export function PeopleTable({
@@ -59,22 +44,17 @@ export function PeopleTable({
   initialQuery,
   canWrite,
   availableApps,
-  viewerId,
+  models = [],
 }: {
   people: PersonListRow[];
-  /** Seeds the text filter, so `?q=` from the palette lands on the person searched for. */
+  models?: readonly LevelModel[];
   initialQuery: string;
   canWrite: boolean;
-  /** The products this server has, Admin first: the table's columns. */
   availableApps: readonly AppId[];
-  /** Who is looking: nobody is offered to suspend themselves (the server refuses it). */
-  viewerId: string | null;
 }) {
   const [query, setQuery] = useState(initialQuery);
   const [status, setStatus] = useState("");
   const [product, setProduct] = useState("");
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const [openId, setOpenId] = useState<string | null>(null);
 
   const rows = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -87,24 +67,28 @@ export function PeopleTable({
     });
   }, [people, query, status, product]);
 
-  // Selection is kept as ids, so a row that leaves the filter is not silently still selected when the bulk action
-  // fires. What is submitted is the intersection.
-  const selectedRows = rows.filter((person) => selected.has(person.id));
-  // What a selection can hold: everyone shown but the viewer, since the one bulk action is Suspend.
-  const selectable = rows.filter((person) => person.id !== viewerId);
-  const openIndex = rows.findIndex((person) => person.id === openId);
-  const open = openIndex >= 0 ? rows[openIndex]! : null;
-  // The same words as Home and the People badge: active people, agents apart, the suspended apart again.
+  // What can be ticked is what is shown: a filter never leaves an unseen person in a change. A suspended person
+  // is not picked.
+  const pickable = (person: { status: string }) => canWrite && person.status === "active";
+  const selection = useBulkSelect(rows.filter(pickable).map((person) => person.id));
+  const [changing, setChanging] = useState(false);
+  const [asked, setAsked] = useState<Partial<Record<AppId, string>>>({});
+  const picked = rows.filter((person) => selection.has(person.id));
+  const whom = picked.length === 1 ? "1 person" : `${picked.length} people`;
+  const save = useMemo(
+    () =>
+      savedThenClose(savePeopleAccessAction, () => {
+        setChanging(false);
+        selection.clear();
+      }),
+    // `selection` is a new object each render; its `clear` reads the latest state itself.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
+  // The same words as Home and the People badge.
   const count = headcountLine(headcount(rows));
   const anySuspended = people.some((person) => person.status === "suspended");
-
-  function toggle(id: string) {
-    setSelected((current) => {
-      const next = new Set(current);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
-  }
 
   return (
     <>
@@ -139,45 +123,23 @@ export function PeopleTable({
         />
       </ToolbarBand>
 
+      <BulkSelectionProvider selection={selection}>
       <div className="fx-card">
+        <BulkBar
+          count={selection.count}
+          total={selection.total}
+          onClear={selection.clear}
+          actions={[{ label: "Change access", onAction: () => { setAsked({}); setChanging(true); } }]}
+        />
         <CardHeader
           ruled
           title={
-            <span className="admin-people-count">
-              {canWrite && selectable.length > 0 && (
-                <Checkbox
-                  aria-label="Select everyone shown"
-                  checked={selectedRows.length === selectable.length}
-                  indeterminate={selectedRows.length > 0 && selectedRows.length < selectable.length}
-                  onChange={(event) => setSelected(event.target.checked ? new Set(selectable.map((person) => person.id)) : new Set())}
-                />
-              )}
-              <span>
-                {count}
-                {rows.length !== people.length && <span className="fx-hint">, of {people.length} in all</span>}
-              </span>
-            </span>
+            <>
+              {count}
+              {rows.length !== people.length && <span className="fx-hint">, of {people.length} in all</span>}
+            </>
           }
           subtitle={canWrite ? undefined : "Only an Owner can change access."}
-          actions={
-            canWrite && selectedRows.length > 0 ? (
-              <span className="admin-inline-actions">
-                <span className="fx-hint">{selectedRows.length} selected</span>
-                <ActionForm
-                  action={suspendIdentitiesAction}
-                  submitLabel="Suspend"
-                  tone="danger"
-                  size="sm"
-                  inline
-                  confirm={`Suspend ${selectedRows.length} ${selectedRows.length === 1 ? "person" : "people"}?\n\nEach of them loses access to every product and is signed out of Admin. Reinstating does not give the access back.\n\n${selectedRows.map((person) => person.email).join("\n")}`}
-                >
-                  {selectedRows.map((person) => (
-                    <input key={person.id} type="hidden" name="identityId" value={person.id} />
-                  ))}
-                </ActionForm>
-              </span>
-            ) : undefined
-          }
         />
 
         {rows.length === 0 ? (
@@ -190,11 +152,11 @@ export function PeopleTable({
           <Table embedded caption="People and their level in each product" stack="line" wide className="console-table admin-people-table">
             <THead>
               <Tr>
-                <Th>Person</Th>
+                <Th>{canWrite && <PickAll aria-label="Select everyone shown" />} Person</Th>
                 {availableApps.map((app) => (
                   <Th key={app} align="center" className="admin-level-col">
                     <span className="admin-level-head">
-                      <AppMark appId={app} className="size-6" />
+                      <SuiteHead app={app} tile size={24} />
                       <span>{appDisplayName(app)}</span>
                     </span>
                   </Th>
@@ -206,40 +168,21 @@ export function PeopleTable({
               {rows.map((person) => {
                 const held = person.apps.filter((grant) => inSuite(grant.app));
                 return (
-                  <Tr
-                    key={person.id}
-                    // The whole row opens the record under a pointer; the name stays the keyboard's way in. A press
-                    // on the checkbox is the checkbox's.
-                    onClick={(event) => {
-                      if ((event.target as HTMLElement).closest("input, button, a, form")) return;
-                      setOpenId(person.id);
-                    }}
-                    className={person.id === openId ? "row-open row-current" : "row-open"}
-                  >
+                  <Tr key={person.id} href={`/people/${encodeURIComponent(person.id)}`} picked={selection.has(person.id)}>
                     <Td className="fx-cell-primary">
-                      <span className="admin-person-cell">
-                        {/* Your own row has no box: the one thing a selection does is Suspend, and you cannot suspend
-                            yourself. It stays drawn, disabled, so the names keep one column. */}
-                        {canWrite && (person.id === viewerId ? (
-                          <Checkbox aria-label="You cannot select yourself" title="You cannot suspend yourself" checked={false} disabled onChange={() => {}} />
-                        ) : (
-                          <Checkbox aria-label={`Select ${person.email}`} checked={selected.has(person.id)} onChange={() => toggle(person.id)} />
-                        ))}
-                        <a
-                          href={personHref(person.id)}
-                          onClick={(event) => {
-                            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                            event.preventDefault();
-                            setOpenId(person.id);
-                          }}
-                          className="person-link"
-                        >
-                          <Person name={person.name ?? person.email} detail={person.name ? person.email : undefined} />
-                        </a>
-                        {/* Active is the resting state and is not drawn; only the exception is. */}
-                        {person.status !== "active" && <Chip tone="danger">Suspended</Chip>}
-                        {person.kind === "agent" && <Chip tone="accent" title={person.ownerName ? `Owned by ${person.ownerName}` : undefined}>Agent</Chip>}
-                      </span>
+                      <IdentCell
+                        lead={<Avatar name={person.name ?? person.email} />}
+                        pick={pickable(person) ? <PickBox id={person.id} aria-label={`Select ${person.name ?? person.email}`} /> : undefined}
+                        title={<Link href={`/people/${encodeURIComponent(person.id)}`} className="person-link">{person.name ?? person.email}</Link>}
+                        titleText={person.name ?? person.email}
+                        sub={person.name ? person.email : undefined}
+                        flags={person.status !== "active" || person.kind === "agent" ? (
+                          <>
+                            {person.status !== "active" && <Chip tone="danger">Suspended</Chip>}
+                            {person.kind === "agent" && <Chip tone="accent" title={person.ownerName ? `Owned by ${person.ownerName}` : undefined}>Agent</Chip>}
+                          </>
+                        ) : undefined}
+                      />
                     </Td>
                     {availableApps.map((app) => {
                       const role = held.find((grant) => grant.app === app)?.role;
@@ -266,121 +209,39 @@ export function PeopleTable({
             </TBody>
           </Table>
         )}
-      </div>
-
-      <Drawer open={open !== null} onClose={() => setOpenId(null)} aria-label={open ? `${open.name ?? open.email}: access` : ""}>
-        {open && (
-          <>
-            <DrawerHeader
-              title={<Person name={open.name ?? open.email} detail={open.name ? open.email : undefined} size="md" />}
-              actions={
-                <>
-                  <IconButton type="button" aria-label="Previous person" title="Previous person" onClick={() => setOpenId(rows[openIndex - 1]!.id)} disabled={openIndex <= 0}>
-                    <Icon name="chevron-left" />
-                  </IconButton>
-                  <IconButton type="button" aria-label="Next person" title="Next person" onClick={() => setOpenId(rows[openIndex + 1]!.id)} disabled={openIndex >= rows.length - 1}>
-                    <Icon name="chevron-right" />
-                  </IconButton>
-                </>
-              }
+      {/* A direct child of the page is laid out as a section of it, a dialog too. */}
+      <Dialog open={changing} onOpenChange={setChanging}>
+        <DialogContent size="lg" closeLabel="Close">
+          <DialogTitle>Change access for {whom}</DialogTitle>
+          <DialogDescription>
+            {picked.map((person) => person.name ?? person.email).join(", ")}. A product you leave alone stays as each of them has it.
+          </DialogDescription>
+          <ActionForm
+            action={save}
+            submitLabel={`Save for ${whom}`}
+            tone="primary"
+            className="mt-4"
+            // Always asked: every row that is set is set for all of them, whatever each held before.
+            confirm={!availableApps.some((app) => (asked[app] ?? "") !== "") ? undefined : `Change access for ${whom}?\n\n${availableApps
+              .filter((app) => (asked[app] ?? "") !== "")
+              .map((app) => `${productName(app)}: ${asked[app] === "none" ? NO_ACCESS : levelLabel(app, asked[app]!)}`)
+              .join("\n")}\n\nAnyone who holds a different level there is changed to this one. A product taken away is lost within a minute.`}
+          >
+            {picked.map((person) => (
+              <input key={person.id} type="hidden" name="identityId" value={person.id} />
+            ))}
+            <AccessLevels
+              apps={availableApps.filter((app) => app !== "management")}
+              models={models}
+              several
+              idPrefix="bulk-level"
+              onLevels={setAsked}
             />
-            {/* The key resets every draft inside: a level left half changed on one person must not carry to the next. */}
-            <PersonRecord key={open.id} person={open} canWrite={canWrite} availableApps={availableApps} viewerId={viewerId} inDrawer className="admin-person-drawer" />
-          </>
-        )}
-      </Drawer>
-    </>
-  );
-}
-
-/** Where a person's record lives without the drawer: the page a link opens in a new tab, and scripts-off navigation. */
-export function personHref(id: string): string {
-  return `/people/${encodeURIComponent(id)}`;
-}
-
-/**
- * A person's record: who they are, their level in each product, and, folded away, the one thing done to the person
- * rather than to their access (suspend). A suspended person shows the way back in instead, since that is what is
- * wrong. Drawn in the drawer, and on its own at `/people/[id]`.
- */
-export function PersonRecord({
-  person,
-  canWrite,
-  availableApps,
-  inDrawer = false,
-  className = "",
-  viewerId = null,
-}: {
-  person: PersonListRow;
-  canWrite: boolean;
-  availableApps: readonly AppId[];
-  /** Who is looking: their own record offers no Suspend (the server refuses it). */
-  viewerId?: string | null;
-  /** In the drawer an agent's keys are a link to its page; on its page they are drawn right below the record. */
-  inDrawer?: boolean;
-  className?: string;
-}) {
-  const suspended = person.status !== "active";
-  const agent = person.kind === "agent";
-  const statusForm = (
-    <ActionForm
-      action={setIdentityStatusAction}
-      submitLabel={suspended ? "Reinstate" : "Suspend"}
-      tone={suspended ? "default" : "danger"}
-      size="sm"
-      confirm={suspended ? undefined : `Suspend ${person.email}?\n\nThey lose access to every product and are signed out of Admin. Reinstating does not give the access back.`}
-    >
-      <input type="hidden" name="identityId" value={person.id} />
-      <input type="hidden" name="status" value={suspended ? "active" : "suspended"} />
-    </ActionForm>
-  );
-
-  return (
-    <div className={`admin-person-record ${className}`}>
-      {/* Active is the resting state and is not drawn here either; only the exceptions are. */}
-      <div className="admin-person-meta">
-        {suspended && <Chip tone="danger">Suspended</Chip>}
-        {agent && <Chip tone="accent">Agent</Chip>}
-        {person.directorySource && <Chip tone="neutral">{person.directorySource === "entra" ? "From Microsoft 365" : "From Google Workspace"}</Chip>}
-        <span className="fx-hint">
-          {agent
-            ? person.ownerName ? `Owned by ${person.ownerName}` : "An assistant, not a person"
-            : person.lastLoginAt ? <>Last signed in <LocalTime at={person.lastLoginAt} format="relative" /></> : "Has not signed in yet"}
-        </span>
+          </ActionForm>
+        </DialogContent>
+      </Dialog>
       </div>
-
-      <section className="admin-person-section" aria-label="Access">
-        <SubHead>Access</SubHead>
-        <PersonAccess
-          identityId={person.id}
-          email={person.email}
-          agent={agent}
-          suspended={suspended}
-          grants={person.apps}
-          canWrite={canWrite}
-          availableApps={availableApps}
-        />
-      </section>
-
-      {agent && inDrawer && (
-        <p className="fx-hint">
-          <a className="admin-text-link" href={personHref(person.id)}>Manage keys</a>
-        </p>
-      )}
-
-      {canWrite && suspended && (
-        <section className="admin-person-section" aria-label="Reinstate">
-          <SubHead>Reinstate</SubHead>
-          <p className="fx-hint">Lets them sign in again. Their access is not given back: set it above afterwards.</p>
-          {statusForm}
-        </section>
-      )}
-      {canWrite && !suspended && person.id !== viewerId && (
-        <Disclosure summary={agent ? "Suspend this agent" : "Suspend this person"}>
-          <p className="fx-hint">Signs them out and removes their access to every product. Reinstating does not give the access back: it has to be set again. Their work stays where it is.</p>
-          {statusForm}
-        </Disclosure>
-      )}
-    </div>
+      </BulkSelectionProvider>
+    </>
   );
 }

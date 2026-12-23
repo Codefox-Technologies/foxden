@@ -9,11 +9,9 @@ import { clientIp, jsonError, rateLimitedResponse } from "@/lib/http";
 import { rateLimitInfo } from "@codefox/shared/http/rate-limit";
 export const dynamic = "force-dynamic";
 
-// GET /api/public/r/{token} — resolve a recipient link. Records NOTHING
-// (§6: no status flip, no audit — only the drafts POST flips to opened).
-// No-oracle: unknown tokens answer a uniform 404; an otp recipient
-// without a live session gets EXACTLY { authMode, maskedEmail } — no
-// definition, no status, and never any prefill on a GET.
+// Resolve a recipient link. Records nothing: only the drafts POST marks it opened.
+// No oracle: unknown tokens answer a uniform 404, and an otp recipient without a live session gets exactly {
+// authMode, maskedEmail }: no definition, no status, and never any prefill on a GET.
 
 export async function OPTIONS(req: Request, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;

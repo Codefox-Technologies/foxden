@@ -1,0 +1,31 @@
+{
+  "source": "docs https://blog.gdeltproject.org/gdelt-doc-2-0-api-debuts/ read 2026-12-04 (mode=artlist, format=json: url, title, seendate, domain, language, sourcecountry); every outlet and address is made up",
+  "exchanges": [
+    {
+      "request": { "method": "GET", "url": "https://api.gdeltproject.org/api/v2/doc/doc?mode=artlist&format=json&sort=DateDesc" },
+      "response": {
+        "status": 200,
+        "headers": { "content-type": "application/json; charset=utf-8" },
+        "body": {
+          "articles": [
+            { "url": "https://warehouse-weekly.example/2026/12/larkmoor-columbus", "url_mobile": "", "title": "Larkmoor opens its Columbus showroom", "seendate": "20261204T081500Z", "socialimage": "", "domain": "warehouse-weekly.example", "language": "English", "sourcecountry": "United States" },
+            { "url": "https://fitout-notes.example/larkmoor-hotel-refit", "url_mobile": "", "title": "The Larkmoor Hotel's lobby refit", "seendate": "20261204T070000Z", "socialimage": "", "domain": "fitout-notes.example", "language": "English", "sourcecountry": "United Kingdom" },
+            { "url": "https://lagerwelt.example/larkmoor-regale", "url_mobile": "", "title": "Larkmoor liefert Regale nach Hamburg", "seendate": "20261203T160000Z", "socialimage": "", "domain": "lagerwelt.example", "language": "German", "sourcecountry": "Germany" }
+          ]
+        }
+      }
+    },
+    {
+      "request": { "method": "GET", "url": "https://api.gdeltproject.org/api/v2/doc/doc?mode=artlist&format=json&sort=DateDesc" },
+      "response": {
+        "status": 200,
+        "headers": { "content-type": "application/json; charset=utf-8" },
+        "body": {
+          "articles": [
+            { "url": "https://storage-trade.example/northbay-recall", "title": "Northbay Storage recalls a run of shelving uprights", "seendate": "20261204T060000Z", "domain": "storage-trade.example", "language": "English", "sourcecountry": "United States" }
+          ]
+        }
+      }
+    }
+  ]
+}

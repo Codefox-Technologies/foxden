@@ -22,94 +22,45 @@ import type { TranscriptMerger } from "./merge.js";
 export type { SegmentAttribution } from "./attribution.js";
 
 /**
- * Transcription loop. Watches the capture directory, where ffmpeg writes fixed
- * quanta on the clock, and feeds them to the silence-driven chunker
- * (./chunker.ts), which builds UNITS of 26 to 29 s cut at a pause (hard cap
- * 29 s, 1.5 s of head overlap). Each finished unit (its sidecar manifest is
- * the completeness signal) goes to the STT backend and comes back as
- * speaker-attributed runs: at word resolution when the backend times words,
- * at phrase resolution when it times segments, and as one whole-unit line
- * otherwise. A unit of digital silence (./silence.ts) never reaches STT, and
- * each unit is deleted once handled.
- *
- * The overlap is resolved at emission: words (or phrase pieces) that end
- * inside a unit's head overlap were already sent with the previous unit,
- * which owns that window, so they are dropped here rather than duplicated;
- * a word that straddles the cut survives in both and is kept from this unit,
- * where the cut left it whole.
- *
- * Runs are emitted directly, or handed to the overlap merger (./merge.ts) when
- * the participant-audio lane is running — the merger replaces the mixed words
- * inside each lane utterance's span with the lane's per-person line.
- *
- * The backend sits behind ./stt (the stack's `stt` service) — this loop never
- * changes.
+ * Units from ./chunker.ts go to STT and come back as lines with a speaker, by word, phrase or whole unit,
+ * whichever the backend can time. A unit's manifest is what says it is complete.
+ * Words that end inside a unit's head overlap went out with the previous unit and are dropped; a word that
+ * straddles the cut is kept from this one, where it is whole.
  */
 export interface TranscribeOptions {
   chunkDir: string;
-  /** The capture quanta's nominal length (audio.quantumSeconds); the chunker
-   * anchors the absolute timeline on it. Units themselves have no fixed
-   * length: their real windows arrive in each unit's manifest. */
+  /** For the chunker's timeline only: units have no fixed length. */
   quantumSeconds: number;
   signal: AbortSignal;
-  /**
-   * Wall-clock ms when audio capture began (audio.captureStartMs). It anchors
-   * the chunker's timeline; a unit's manifest then carries its real window,
-   * which is what `attributionBetween` gets asked with. Omit (with
-   * `dominantBetween`) to fall back to a single `getSpeaker` sample.
-   */
+  /** Wall-clock ms, audio.captureStartMs. */
   captureStartMs?: number;
-  /**
-   * Best speaker attribution over a wall-clock window. Phase 1 supplies both the
-   * stable opaque id and its late-bound display label when the CSRC lane is
-   * healthy, or a name-only DOM attribution when it is not.
-   */
+  /** An id and a name when the CSRC lane is healthy, otherwise a name from the DOM. */
   attributionBetween?: (
     startMs: number,
     endMs: number
   ) => SegmentAttribution | null;
-  /** Most-covered speaker over a wall-clock window — the speaker tracker's read.
-   * Name-only compatibility seam; `attributionBetween` is preferred. */
   dominantBetween?: (startMs: number, endMs: number) => string | null;
-  /** Legacy single-sample reader, used when no tracker window is available
-   * (e.g. the mock worker). Optional. */
   getSpeaker?: () => Promise<string | null>;
-  /**
-   * Overlap merge (Meet with the participant-audio lane). When present, every
-   * chunk's runs go through the merger, which holds them until the lane
-   * utterances touching that window have settled and then emits ONE
-   * transcript: lane utterances replace the mixed words inside their spans,
-   * the rest of the chunk stands. Without it runs emit directly — the
-   * behaviour on every platform without per-participant audio.
-   */
+  /** For Meet's participant-audio lane. Without it runs are sent directly. */
   merger?: TranscriptMerger;
   /**
-   * Awaited once, between the watch loop ending and the final flush. The
-   * participant-audio lane settles here (flush + STT drain, caller-bounded)
-   * so the last chunks are merged against FINAL lane results instead of
-   * expiring their claims. Advisory: a rejection is swallowed.
+   * Awaited between the watch loop and the final flush, so the last chunks merge with settled lane results. A
+   * rejection is swallowed.
    */
   beforeFinalFlush?: () => Promise<void>;
   /**
-   * When the transcript has to be finished by (epoch ms), or 0 while the call
-   * has no end in sight. A chunk whose STT request failed retryably is sent
-   * again only while the wait before it ends ahead of this. Read on each
-   * retry; the abort signal is no bound, since the final flush runs after it
-   * and its chunks get their retries too.
+   * Epoch ms, or 0 while the call has no end in sight. A failed chunk is retried only if the wait ends before
+   * this. The abort signal is no bound: the final flush runs after it, and its chunks get retries too.
    */
   drainDeadline?: () => number;
   /**
-   * Called once per chunk with what it came to: `lost` when its STT request
-   * failed for good, `silence` when it was digital silence skipped before STT,
-   * `no_speech` when STT answered with nothing left after filtering, `speech`
-   * when it produced transcript.
+   * `lost`: the request failed for good. `silence`: digital silence, skipped before STT. `no_speech`: nothing
+   * left after filtering.
    */
   onChunkOutcome?: (outcome: ChunkOutcome) => void;
   /**
-   * Meet's captions first: asked once per unit before it goes to STT. True
-   * means the platform's own captions already carry this unit's speech, so
-   * speech to text is not run on it at all (the captions are its transcript).
-   * Advisory: a throw or a false sends the unit to STT as usual.
+   * Asked once per unit. True: the captions are its transcript and STT is not run. A throw or a false sends it
+   * to STT.
    */
   captionsCover?: (startMs: number, endMs: number, wavPath: string) => Promise<boolean>;
   onSegment: (seg: TranscriptSegment) => Promise<void>;
@@ -123,11 +74,8 @@ type AttributionOptions = Pick<
 >;
 
 /**
- * Resolve one unit's attribution without inventing an identity. The unit's
- * real window is what the speaker timeline is read against; `window` is null
- * when no capture anchor exists, which skips the windowed lane and leaves a
- * current live DOM read as the final cold-start fallback. A speakerId is
- * emitted exclusively when the windowed attribution lane supplied it.
+ * Never invents an identity: a speakerId comes only from the windowed lane. A null `window` (no capture
+ * anchor) leaves only a live DOM read.
  */
 export async function resolveSegmentAttribution(
   opts: AttributionOptions,
@@ -139,8 +87,7 @@ export async function resolveSegmentAttribution(
       try {
         attribution = opts.attributionBetween(window.startMs, window.endMs);
       } catch {
-        // Attribution is advisory. A classifier bug must degrade to the live
-        // DOM reader, never tear down transcription for the whole meeting.
+        // A classifier bug must never tear down transcription.
       }
       if (attribution?.speaker) return attribution;
     } else if (opts.dominantBetween) {
@@ -148,7 +95,7 @@ export async function resolveSegmentAttribution(
       try {
         speaker = opts.dominantBetween(window.startMs, window.endMs);
       } catch {
-        // Same resilience for the legacy window seam.
+        // As above.
       }
       if (speaker) return { speaker };
     }
@@ -160,8 +107,6 @@ export async function resolveSegmentAttribution(
   return null;
 }
 
-/** The one timeline reader the split paths use: the id-carrying lane when
- * present, else the name-only seam wrapped to the same shape. */
 function timelineOf(
   opts: Pick<TranscribeOptions, "attributionBetween" | "dominantBetween">
 ): ((startMs: number, endMs: number) => SegmentAttribution | null) | null {
@@ -177,33 +122,22 @@ function timelineOf(
 }
 
 export interface ChunkSplitOptions {
-  idx: number;
-  /** The unit's real start on the capture timeline (from its manifest).
-   * Pieces are seconds from here, not from a cadence grid. */
   windowStartMs: number;
-  /** Capture start: what the emitted segment t/tEnd are measured against. */
-  captureStartMs: number;
-  /** Timed pieces of this unit's transcript, seconds from the unit start. */
+  /** Seconds from the unit start. */
   sttSegments: SttSegment[];
   attributionBetween?: (
     startMs: number,
     endMs: number
   ) => SegmentAttribution | null;
   dominantBetween?: (startMs: number, endMs: number) => string | null;
-  /** Whole-unit attribution, the default for pieces whose own window misses. */
+  /** For pieces whose own window has no sample. */
   chunkAttribution: SegmentAttribution | null;
 }
 
 /**
- * Pure: turn one unit's timed STT pieces into speaker-attributed runs,
- * splitting where the speaker timeline changes. Each piece is attributed over
- * its own wall-clock window; a window too small or too quiet to contain a
- * timeline sample inherits the previous piece's speaker (mid-turn continuity)
- * rather than re-querying the live DOM, falling back to the whole-unit
- * attribution before any piece has resolved. Consecutive pieces with the same
- * identity merge, so ordinary single-speaker units still yield exactly one
- * run. This is the phrase-resolution path; word-timed backends go through
- * attributeWords instead.
+ * Each piece is attributed over its own window; one without a sample takes the previous piece's speaker, or
+ * the whole unit's before any resolved. Neighbours with one identity merge. For backends that time phrases;
+ * word times go through attributeWords.
  */
 export function splitChunkRuns(opts: ChunkSplitOptions): AttributedRun[] {
   const chunkBaseMs = opts.windowStartMs;
@@ -221,7 +155,7 @@ export function splitChunkRuns(opts: ChunkSplitOptions): AttributedRun[] {
       try {
         attribution = timeline(startMs, endMs);
       } catch {
-        // Attribution is advisory (same contract as the whole-chunk path).
+        // Attribution is advisory.
       }
     }
     if (!attribution?.speaker) attribution = previous ?? opts.chunkAttribution;
@@ -238,13 +172,10 @@ export function splitChunkRuns(opts: ChunkSplitOptions): AttributedRun[] {
   return runs;
 }
 
-/** Tenth-of-a-second precision: enough to order splits inside a chunk,
- * stable against float noise from the seconds arithmetic. */
+/** Enough to order splits, and stable against float noise. */
 const round1 = (n: number): number => Math.round(n * 10) / 10;
 
-/** Runs → the segments the app receives. Ids are stable per (chunk, run
- * index), so a segment that reaches the app twice dedups there instead of
- * duplicating. */
+/** Ids are stable per (chunk, run), so a segment sent twice is dropped by the app. */
 function segmentsOf(
   runs: readonly AttributedRun[],
   idx: number,
@@ -261,17 +192,7 @@ function segmentsOf(
   }));
 }
 
-/** Pure: the phrase-resolution split, as attributed transcript segments. */
-export function splitChunkSegments(opts: ChunkSplitOptions): TranscriptSegment[] {
-  return segmentsOf(splitChunkRuns(opts), opts.idx, opts.captureStartMs);
-}
-
-/**
- * Pure: the backend's words as wall-clock timed words, grouped into phrases.
- * A phrase is one STT segment (by containment of the word's midpoint), split
- * further wherever the backend's own diarization label changes — those are
- * the boundaries the timeline is re-read at (see attribution.ts).
- */
+/** A phrase is one STT segment, split wherever the backend's own speaker label changes. */
 export function timedWordsOf(result: SttResult, chunkStartMs: number): TimedWord[] {
   const segments = result.segments ?? [];
   const out: TimedWord[] = [];
@@ -299,33 +220,21 @@ export function timedWordsOf(result: SttResult, chunkStartMs: number): TimedWord
 }
 
 /**
- * Consecutive empty audio before we warn that transcription may be broken.
- * 5 min of an active call producing zero transcript is well past any real
- * conversational pause: the usual cause is the capture sink receiving digital
- * silence (Chromium's audio routed to the wrong PulseAudio sink), which every
- * layer below otherwise swallows: such a unit is skipped before STT (or STT
- * returns "") and we emit nothing, so the meeting shows a green status with a
- * blank transcript and no error. This is the one log line that makes that
- * failure visible.
+ * Five minutes without any text usually means the capture records silence (the wrong PulseAudio sink), which
+ * every layer below swallows. This warning is the only sign of it.
  */
 const WARN_EMPTY_SILENCE_MS = 5 * 60_000;
 
-/** Times a unit is sent again after a retryable STT failure. Each wait is
- * the server's Retry-After (capped) or 1 s, 2 s, 4 s, whichever is longer, so
- * a busy server can hold a unit about 45 s before it is lost. */
+/** Each wait is Retry-After (capped) or 1, 2, 4 s, whichever is longer: about 45 s before a unit is lost. */
 const STT_RETRIES = 3;
 const RETRY_BASE_MS = 1000;
 const RETRY_AFTER_CAP_MS = 15_000;
 
-/** Pure: the words of a unit's head overlap. The previous unit owns that
- * window and already emitted its words, so this unit drops them; a word that
- * straddles the cut (its end inside the fresh audio) stays, since the cut
- * truncated it in the previous unit. */
+/** The previous unit already sent them. A word that ends in the fresh audio stays: the cut truncated it there. */
 const dropOverlapWords = (words: TimedWord[], overlapHeadEndMs: number): TimedWord[] =>
   words.filter((w) => w.endMs > overlapHeadEndMs);
 
-/** Pure: same rule for the phrase-resolution path's pieces (seconds relative
- * to the unit start). */
+/** The same for phrases, in seconds from the unit start. */
 const dropOverlapPieces = (
   pieces: SttSegment[],
   chunkStartMs: number,
@@ -344,22 +253,15 @@ export async function runTranscriptionLoop(opts: TranscribeOptions): Promise<voi
     log: (message) => console.log(`[stt] ${message}`),
   });
   let consecutiveSilent = 0;
-  // Wall-clock span of that empty run (units have no fixed length, so the
-  // warning is measured in audio, not in counts).
+  // In audio, not in counts: units have no fixed length.
   let silentMs = 0;
-  // How many of those were digital silence, skipped before STT. All of them
-  // is the wrong-sink signature, so the warning says so.
+  // All of them being digital silence is the sign of the wrong sink.
   let consecutiveDigital = 0;
-  // Health signal: how many chunks we've decoded and whether ANY produced text.
-  // If a long run of chunks is all-empty, warn once so a silent-capture failure
-  // surfaces in the logs instead of masquerading as a quiet meeting.
   let emittedAny = false;
   let emptyWarned = false;
 
-  /** The unit's runs at the finest resolution the backend and the timeline
-   * allow. Null when only a whole-unit line is possible. */
+  /** Null when only a whole-unit line is possible. */
   const timedRuns = (
-    idx: number,
     result: SttResult,
     attribution: SegmentAttribution | null,
     chunkStartMs: number,
@@ -370,8 +272,7 @@ export async function runTranscriptionLoop(opts: TranscribeOptions): Promise<voi
     if (result.words?.length) {
       const words = dropOverlapWords(timedWordsOf(result, chunkStartMs), overlapHeadEndMs);
       if (!words.length) return [];
-      // Each run is hallucination-filtered on its own: silence BETWEEN turns
-      // inside a unit is where whisper invents stock captions.
+      // Each run is filtered by itself: invented text appears in the silence between turns.
       return attributeWords({ words, attributionBetween: timeline, fallback: attribution })
         .map((run) => ({ ...run, text: cleanTranscript(run.text) }))
         .filter((run) => run.text);
@@ -386,9 +287,7 @@ export async function runTranscriptionLoop(opts: TranscribeOptions): Promise<voi
         overlapHeadEndMs
       );
       return splitChunkRuns({
-        idx,
         windowStartMs: chunkStartMs,
-        captureStartMs: opts.captureStartMs,
         sttSegments: pieces,
         attributionBetween: opts.attributionBetween,
         dominantBetween: opts.dominantBetween,
@@ -398,8 +297,7 @@ export async function runTranscriptionLoop(opts: TranscribeOptions): Promise<voi
     return null;
   };
 
-  /** One unit through STT, sent again in place while it fails retryably,
-   * so the units behind it wait and the transcript stays in order. */
+  /** Retried in place, so the units behind it wait and the transcript stays in order. */
   const transcribeChunk = async (
     idx: number,
     wavPath: string,
@@ -423,14 +321,11 @@ export async function runTranscriptionLoop(opts: TranscribeOptions): Promise<voi
     return { result, attempts };
   };
 
-  /** One more unit with no speech in it, digital silence or not. */
   const countEmpty = (digital: boolean, windowMs: number): void => {
     consecutiveSilent += 1;
     silentMs += windowMs;
     consecutiveDigital = digital ? consecutiveDigital + 1 : 0;
-    // Nothing has EVER transcribed and we're well past any real pause: the
-    // capture is almost certainly silent (wrong sink, no meeting audio), not
-    // a quiet call. Warn once: this is the failure that was invisible before.
+    // Nothing has ever been transcribed: the capture is almost certainly silent, not the call.
     if (!emittedAny && !emptyWarned && silentMs >= WARN_EMPTY_SILENCE_MS) {
       emptyWarned = true;
       const minutes = Math.round(silentMs / 60_000);
@@ -447,32 +342,24 @@ export async function runTranscriptionLoop(opts: TranscribeOptions): Promise<voi
     if (processed.has(file)) return;
     processed.add(file);
     const idx = manifest.idx;
-    // The unit's real window, from its manifest: attribution windows, merger
-    // spans and segment timestamps all read from it, never from a cadence grid.
+    // From the manifest, never from a fixed grid.
     const chunkStartMs = manifest.startMs;
     const chunkEndMs = manifest.endMs;
     const anchor = opts.captureStartMs ?? 0;
-    // The head overlap repeats the previous unit's tail; the previous unit
-    // owns that window, so words wholly inside it are dropped at emission.
     const overlapHeadEndMs = chunkStartMs + manifest.overlapMs;
-    // A unit with nothing of its own to say still closes its window in the
-    // merger, so lane lines spoken inside it (a mixed unit that decoded to
-    // nothing can still hold a clean per-person line) go out now, not at the
-    // end of the call.
+    // A unit with nothing to say still closes its window in the merger, so lane lines inside it go out now, not at
+    // the end of the call.
     const passEmpty = (): void =>
       opts.merger?.pushChunk({ idx, startMs: chunkStartMs, endMs: chunkEndMs, runs: [] });
     const wavPath = join(unitsDir, file);
-    // Nothing played into the sink (the lobby before admission, everyone
-    // muted), so there is nothing to transcribe. Skipping it also keeps the
-    // lobby's audio from reaching STT as one burst ahead of the first live line.
+    // Also keeps the lobby's audio from reaching STT in one burst ahead of the first line.
     if (await isDigitalSilence(wavPath)) {
       countEmpty(true, chunkEndMs - chunkStartMs);
       opts.onChunkOutcome?.("silence");
       return passEmpty();
     }
     if (opts.captionsCover && (await opts.captionsCover(chunkStartMs, chunkEndMs, wavPath).catch(() => false))) {
-      // The captions are this unit's transcript: no STT work, and it counts
-      // as speech (so a captions-only call never trips the empty-capture warning).
+      // Counts as speech, so a call on captions alone never triggers the empty-capture warning.
       consecutiveSilent = 0;
       consecutiveDigital = 0;
       emittedAny = true;
@@ -481,18 +368,13 @@ export async function runTranscriptionLoop(opts: TranscribeOptions): Promise<voi
     }
     const { result, attempts } = await transcribeChunk(idx, wavPath);
     if (result.failed) {
-      // Nothing came back, which says nothing about the audio: the silence
-      // counters and the empty-capture warning stay where they were.
+      // Says nothing about the audio, so the silence counters stay as they are.
       opts.onChunkOutcome?.("lost");
       console.error(
         `[stt] unit ${idx} lost after ${attempts} attempt${attempts === 1 ? "" : "s"} (${result.failure ?? "failed"})`,
       );
       return passEmpty();
     }
-    // A meeting is mostly silence — between turns, before the host arrives —
-    // and Whisper answers silence by inventing speech, so most units need
-    // this. Filtered here rather than in a backend: the flaw is Whisper's and
-    // reaches us through every one of them.
     const text = cleanTranscript(result.text);
     if (!text) {
       countEmpty(false, chunkEndMs - chunkStartMs);
@@ -508,12 +390,9 @@ export async function runTranscriptionLoop(opts: TranscribeOptions): Promise<voi
       opts.captureStartMs != null ? { startMs: chunkStartMs, endMs: chunkEndMs } : null
     );
 
-    // Timed words or pieces + a windowed speaker lane → split the unit at
-    // speaker changes so an A → B → A conversation becomes three lines, not one.
-    const timed = timedRuns(idx, result, attribution, chunkStartMs, overlapHeadEndMs);
+    const timed = timedRuns(result, attribution, chunkStartMs, overlapHeadEndMs);
     if (timed && timed.length === 0) {
-      // Every timed word or piece was a filtered hallucination. The timing is
-      // the finer read of the same audio, so the whole-unit text gives way.
+      // The timing is the finer read of the same audio, so the whole-unit text gives way.
       opts.onChunkOutcome?.("no_speech");
       return passEmpty();
     }
@@ -528,12 +407,10 @@ export async function runTranscriptionLoop(opts: TranscribeOptions): Promise<voi
       return;
     }
     if (untimed) {
-      // Stable id = the unit index, so a line that reaches the app twice
-      // dedups there instead of duplicating.
+      // The unit index, so a line sent twice is dropped by the app.
       await opts.onSegment({
         id: `c${idx}`,
         t: round1((chunkStartMs - anchor) / 1000),
-        // The unit's real end: units are cut on pauses, so this bounds the speech.
         tEnd: round1((chunkEndMs - anchor) / 1000),
         ...(attribution?.speakerId ? { speakerId: attribution.speakerId } : {}),
         speaker: attribution?.speaker || "Speaker",
@@ -545,10 +422,10 @@ export async function runTranscriptionLoop(opts: TranscribeOptions): Promise<voi
     for (const seg of segmentsOf(runs, idx, anchor)) await opts.onSegment(seg);
   };
 
-  /** A handled unit is deleted (WAV + manifest): STT has read it and nothing
-   * else does, and a 4 h call would otherwise leave gigabytes of WAVs in the
-   * bot's tmpdir. The chunker deletes the quanta it has consumed; whatever
-   * remains of the capture directory at the very end belongs to audio.stop(). */
+  /**
+   * Otherwise a 4 h call leaves gigabytes of WAVs. The chunker deletes quanta; what is left belongs to
+   * audio.stop().
+   */
   const dropUnit = async (file: string): Promise<void> => {
     const json = `${basename(file, ".wav")}.json`;
     for (const name of [file, json, `${json}.tmp`, `${file}.tmp`]) {
@@ -556,8 +433,7 @@ export async function runTranscriptionLoop(opts: TranscribeOptions): Promise<voi
     }
   };
 
-  /** The manifest is renamed into place after its WAV, so a manifest present
-   * means a complete, readable unit; a corrupt one is skipped with a warning. */
+  /** The manifest is renamed into place after its WAV, so its presence means a complete unit. */
   const readManifest = async (path: string): Promise<UnitManifest | null> => {
     try {
       return JSON.parse(await readFile(path, "utf8")) as UnitManifest;
@@ -576,8 +452,7 @@ export async function runTranscriptionLoop(opts: TranscribeOptions): Promise<voi
   while (!opts.signal.aborted) {
     const files = await readdir(opts.chunkDir).catch(() => []);
     const quanta = files.filter(isQuantum).sort();
-    // All but the newest quantum (still being written by ffmpeg) feed the
-    // chunker, which may cut units at pauses and drop consumed quanta.
+    // ffmpeg is still writing the newest.
     if (quanta.length > 1) {
       await chunker.absorb(quanta.slice(0, -1).map((f) => join(opts.chunkDir, f))).catch((err) => {
         console.error(
@@ -597,17 +472,13 @@ export async function runTranscriptionLoop(opts: TranscribeOptions): Promise<voi
     await sleep(1000, opts.signal);
   }
 
-  // Let the participant-audio lane settle first so the last units merge
-  // against completed lane work, not in-flight jobs (see beforeFinalFlush).
-  // The recorder was finalized above, so the newest quantum is now closed and
+  // So the last units merge with completed lane work. The recorder was finalized above, so the newest quantum is
   // readable too.
   if (opts.beforeFinalFlush) {
     await opts.beforeFinalFlush().catch(() => {});
   }
 
-  // Flush whatever's left after stop: every remaining quantum (including the
-  // one ffmpeg was last writing) goes through the chunker, its tail becomes a
-  // final unit, and every unit is handled in order.
+  // Every remaining quantum goes through the chunker, and its tail becomes the last unit.
   const remaining = (await readdir(opts.chunkDir).catch(() => [])).filter(isQuantum).sort();
   await chunker.absorb(remaining.map((f) => join(opts.chunkDir, f))).catch((err) => {
     console.error(
@@ -629,7 +500,6 @@ export async function runTranscriptionLoop(opts: TranscribeOptions): Promise<voi
     await dropUnit(manifest.file);
   }
 
-  // Everything the merger is still holding goes out now, in order.
   if (opts.merger) await opts.merger.flush().catch(() => {});
 }
 

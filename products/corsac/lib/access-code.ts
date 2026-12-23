@@ -10,18 +10,10 @@ import { newId } from "@/lib/ids";
 import { OtpLockedError } from "@/lib/otp";
 import { ACCESS_CODE_MAX_LENGTH, ACCESS_CODE_MIN_LENGTH } from "./access-code-rule";
 
-export { ACCESS_CODE_MAX_LENGTH, ACCESS_CODE_MIN_LENGTH };
-
 /**
- * Access code: a shared secret the sender gives the signer out of band (phone,
- * chat), so possession of the inbox alone does not open the document. SMS
- * delivery of a code is out of scope (it needs a provider); the sender
- * carries the code themselves.
- *
- * Only a keyed hash is stored (recipient_access_codes, 0029). Failed-attempt
- * counting, lockout and the browser-bound verified session reuse otp_codes
- * under the subject `ac:<signing token>`, so the OTP machinery's semantics
- * (5 failures, 15-minute lockout, ceremony-cookie binding) carry over.
+ * A secret the sender gives the signer out of band, so the inbox alone does not open the document. Only a
+ * keyed hash is stored. Failure counting, lockout and the browser-bound session reuse otp_codes under the
+ * subject `ac:<signing token>`: 5 failures, 15-minute lockout, ceremony-cookie binding.
  */
 
 const LOCKOUT_MS = 15 * 60 * 1000;
@@ -29,14 +21,9 @@ const MAX_ATTEMPTS = 5;
 
 export const ACCESS_CODE_RULE = `The access code must be ${ACCESS_CODE_MIN_LENGTH} to ${ACCESS_CODE_MAX_LENGTH} characters`;
 
-/** The otp_codes subject this recipient's attempts and verified session live under. */
 export const accessCodeSubject = (signingToken: string): string => `ac:${signingToken}`;
 
-/**
- * Surrounding whitespace is dropped (a code read down a phone line or pasted
- * from chat picks it up); the rest is compared exactly, case included.
- * Returns the normalised code, or a refusal message.
- */
+/** Surrounding whitespace is dropped; the rest is compared exactly, case included. */
 export function parseAccessCode(raw: unknown): { ok: true; code: string } | { ok: false; error: string } {
   if (typeof raw !== "string") return { ok: false, error: ACCESS_CODE_RULE };
   const code = raw.trim();
@@ -49,10 +36,8 @@ export function parseAccessCode(raw: unknown): { ok: true; code: string } | { ok
 }
 
 /**
- * hmac-sha256(APP_SECRET, "access-code" + recipient id + code), hex. The
- * purpose label and the recipient id keep a hash from being replayed against
- * another recipient or reused as any other digest the instance computes with
- * the same secret (saved-signature subjects, for one).
+ * The purpose label and the recipient id keep a hash from being replayed against another recipient or reused
+ * as any other digest made with the same secret.
  */
 export function hashAccessCode(recipientId: string, code: string): string {
   return hmacHex(env().APP_SECRET, `access-code\n${recipientId}\n${code}`);
@@ -62,7 +47,7 @@ function hashesEqual(a: string, b: string): boolean {
   return safeEqual(Buffer.from(a, "hex"), Buffer.from(b, "hex"));
 }
 
-/** Store (or replace) a recipient's code and mark them 'email_link_code'. Callers own the guards. */
+/** Callers own the guards. */
 export async function storeAccessCode(
   dbx: DbOrTx,
   recipient: { id: string; signingToken: string | null },
@@ -77,18 +62,15 @@ export async function storeAccessCode(
       set: { codeHash, setAt: new Date() },
     });
   await dbx.update(recipients).set({ authMethod: "email_link_code" }).where(eq(recipients.id, recipient.id));
-  // A new code starts from nothing: no inherited failures or lockout, and no
-  // browser keeps the proof of the old one.
+  // A new code inherits no failures or lockout, and no browser keeps the proof of the old one.
   if (recipient.signingToken)
     await dbx.delete(otpCodes).where(eq(otpCodes.subject, accessCodeSubject(recipient.signingToken)));
 }
 
 /**
- * Check a code for the ceremony's recipient. A locked recipient accepts
- * nothing, the right code included (throws OtpLockedError). Success inserts a
- * consumed otp_codes row bound to the browser's ceremony cookie, which
- * `isOtpVerified(subject)` then reads; the 5th failure locks for 15 minutes and
- * appends ONE `access_code_failed`. The code is never logged.
+ * A locked recipient accepts nothing, the right code included (throws OtpLockedError). Success inserts a
+ * consumed otp_codes row bound to the browser's ceremony cookie, which `isOtpVerified(subject)` reads. The 5th
+ * failure locks and appends one `access_code_failed`. The code is never logged.
  */
 export async function verifyAccessCode(
   dbx: DbOrTx,
@@ -133,7 +115,6 @@ export async function verifyAccessCode(
     return true;
   }
 
-  // One live failure row per recipient, created on the first miss.
   const [live] = await dbx
     .select({ id: otpCodes.id })
     .from(otpCodes)

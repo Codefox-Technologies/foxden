@@ -1,29 +1,12 @@
 /**
- * The message Admin sends a product to invite one person, and the product's answer.
- *
- * Admin is where a customer's people are imported (Microsoft 365, Google Workspace);
- * each product still owns its own `users` table, so Admin never writes a row there —
- * it asks. The product creates the invitation (or reports the person already exists)
- * and answers with its own user id, which Admin records in `app_identities`.
- *
- * Signed with the per-app secret the access feed already uses, over
- * `signedGatewayPayload(timestamp, app, MEMBER_INVITATION_PATH, body)`: that secret
- * also signs `/api/apps/link` and the LLM gateway, and binding app and path is what
- * stops a signature captured on one of those routes replaying against this one.
- *
- * One person per email: the address is trimmed and lowercased by the schema, so a
- * receiver that looks it up case-insensitively can never create a second row for
- * `Ada@Example.com`.
+ * Admin asks a product to invite one person; each product owns its `users` table, so Admin never writes a row
+ * there.
+ * The schema trims and lower-cases the address, so no second row for `Ada@Example.com`.
  */
 
 import { z } from "zod/v4";
 import { isRoleValid } from "../auth/grants.ts";
-import { appIdSchema, appRoleSchema, codeShapedId, type AppId } from "./events.ts";
-import { DEFAULT_MAX_SKEW_SECONDS, TIMESTAMP_HEADER } from "./feed-client.ts";
-import { SIGNATURE_HEADER, signBody, signedGatewayPayload, verifySignature } from "./hmac.ts";
-
-/** Where every product receives the invitation. Bound into the signature. */
-export const MEMBER_INVITATION_PATH = "/api/admin/members";
+import { appIdSchema, appRoleSchema, codeShapedId } from "./events.ts";
 
 export const memberInvitationSchema = z
   .object({
@@ -36,17 +19,13 @@ export const memberInvitationSchema = z
     /** In the target app's own vocabulary (`APP_ROLE_VOCABULARY`), never mapped. */
     role: appRoleSchema,
     /**
-     * What kind of principal this is. A `person` is invited and claims the
-     * invitation on first sign-in, as always. An `agent` never signs in, so the
-     * product creates its user directly, named for the agent, and answers
-     * `created`. Absent on the wire from older Admins: a person.
+     * A `person` is invited and claims it at first sign-in. An `agent` never signs in, so the product creates its user
+     * directly and answers `created`. Absent from older Admins: a person.
      */
     kind: z.enum(["person", "agent"]).default("person"),
     /**
-     * An agent's accountable person (the owner Admin records), as the
-     * receiving product knows them: their user id there, which Admin holds in `app_identities`. The
-     * product resolves it by that id, never by an address. Sent only for an agent whose owner is
-     * linked in the receiving product; absent from older Admins, and stripped by older receivers.
+     * An agent's accountable person, by their user id in the receiving product, never by an address. Only when that
+     * owner is linked there.
      */
     ownerAppUserId: codeShapedId(200).optional(),
   })
@@ -63,11 +42,9 @@ export type MemberInvitation = z.infer<typeof memberInvitationSchema>;
 
 export const memberInvitationResultSchema = z.object({
   /**
-   * `exists`: a user with this email was already there; nothing was created.
-   * For an agent invitation, only ever answered when that user is itself an agent.
-   * `created`: the product made the user row itself (agents only) and gives its id.
-   * `conflict`: an agent invitation hit an existing person at that address;
-   * nothing was created or linked. Always `externalUserId: null`.
+   * `exists`: already there; for an agent, only when that user is itself an agent. `created`: the product made the
+   * row (agents only). `conflict`: an agent invitation hit a person at that address; nothing was created or linked,
+   * and `externalUserId` is always null.
    */
   status: z.enum(["invited", "exists", "created", "conflict"]),
   /** The product's own user id, when it has one to give. */
@@ -82,48 +59,12 @@ export const memberInvitationResultSchema = z.object({
 
 export type MemberInvitationResult = z.infer<typeof memberInvitationResultSchema>;
 
-export interface SignedMemberInvitation {
-  /** Send exactly these bytes: the signature covers them, not a re-serialisation. */
-  body: string;
-  headers: Record<string, string>;
-}
-
-/**
- * Parse (the schema is the clamp — a mixed-case email leaves normalised), serialise, sign.
- * Takes the schema's input, so a sender that omits `kind` sends a person.
- */
-export function signMemberInvitation(
-  body: z.input<typeof memberInvitationSchema>,
-  secret: string,
-  nowSec: number,
-): SignedMemberInvitation {
-  const invitation = memberInvitationSchema.parse(body);
-  const raw = JSON.stringify(invitation);
-  const timestamp = String(Math.floor(nowSec));
-  return {
-    body: raw,
-    headers: {
-      "content-type": "application/json",
-      [TIMESTAMP_HEADER]: timestamp,
-      [SIGNATURE_HEADER]: signBody(
-        signedGatewayPayload(timestamp, invitation.app, MEMBER_INVITATION_PATH, raw),
-        secret,
-      ),
-    },
-  };
-}
-
 /** Closed set: these reach the sender's logs and the product's response body. */
 export const MEMBER_INVITATION_ERRORS = [
   "bad_body",
-  "bad_timestamp",
-  "stale_request",
-  "bad_signature",
-  "wrong_app",
   /**
-   * An agent invitation the product cannot place without its owner, who is absent or not one of its
-   * people (Library files an agent in its owner's organisation). Nothing was created; once the owner
-   * has an account there, sending it again works.
+   * An agent's owner is absent or not one of the product's people. Nothing was created; send it again once the owner
+   * has an account there.
    */
   "owner_unknown",
 ] as const;
@@ -131,57 +72,20 @@ export const MEMBER_INVITATION_ERRORS = [
 export type MemberInvitationError = (typeof MEMBER_INVITATION_ERRORS)[number];
 
 /** The HTTP status every receiving product answers each refusal with. */
-export const MEMBER_INVITATION_ERROR_STATUS: Record<MemberInvitationError, 400 | 401 | 403 | 409> = {
+export const MEMBER_INVITATION_ERROR_STATUS: Record<MemberInvitationError, 400 | 409> = {
   bad_body: 400,
-  bad_timestamp: 401,
-  stale_request: 401,
-  bad_signature: 401,
-  wrong_app: 403,
   owner_unknown: 409,
 };
 
-export interface VerifyMemberInvitationInput {
-  /** The request body exactly as it arrived. */
-  raw: string;
-  headers: { get(name: string): string | null };
-  secret: string;
-  /** The receiving product: an invitation addressed to another app is refused. */
-  app: AppId;
-  nowSec: number;
-}
+/** What a product's receiver answers: the result, a refusal from the contract's closed list, or a response of its own. */
+export type MemberInvitationReply = MemberInvitationResult | { error: MemberInvitationError } | Response;
 
-export type VerifyMemberInvitationResult =
-  | { ok: true; invitation: MemberInvitation }
-  | { ok: false; error: MemberInvitationError };
+/** The product's own step, once the invitation is authentic and addressed to it. */
+export type ReceiveMemberInvitation = (invitation: MemberInvitation) => Promise<MemberInvitationReply>;
 
-/**
- * Authenticate, then parse. The signature is checked over the raw bytes and the
- * receiver's own app id before the body is trusted for anything, so a body
- * claiming another app fails the signature rather than reaching `wrong_app`
- * unless it really was signed for that app with this secret.
- */
-export function verifyMemberInvitation(input: VerifyMemberInvitationInput): VerifyMemberInvitationResult {
-  const { raw, headers, secret, app, nowSec } = input;
-
-  const timestamp = headers.get(TIMESTAMP_HEADER);
-  if (!timestamp || !/^\d+$/.test(timestamp)) return { ok: false, error: "bad_timestamp" };
-  if (Math.abs(Math.floor(nowSec) - Number(timestamp)) > DEFAULT_MAX_SKEW_SECONDS) {
-    return { ok: false, error: "stale_request" };
-  }
-
-  const signature = headers.get(SIGNATURE_HEADER);
-  if (!verifySignature(signedGatewayPayload(timestamp, app, MEMBER_INVITATION_PATH, raw), secret, signature)) {
-    return { ok: false, error: "bad_signature" };
-  }
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return { ok: false, error: "bad_body" };
-  }
-  const result = memberInvitationSchema.safeParse(parsed);
-  if (!result.success) return { ok: false, error: "bad_body" };
-  if (result.data.app !== app) return { ok: false, error: "wrong_app" };
-  return { ok: true, invitation: result.data };
+/** A product's reply to an invitation as it goes out: the contract's status for a refusal, its own response untouched. */
+export function memberInvitationResponse(reply: MemberInvitationReply): Response {
+  if (reply instanceof Response) return reply;
+  const status = "error" in reply ? MEMBER_INVITATION_ERROR_STATUS[reply.error] : 200;
+  return Response.json(reply, { status, headers: { "cache-control": "no-store" } });
 }

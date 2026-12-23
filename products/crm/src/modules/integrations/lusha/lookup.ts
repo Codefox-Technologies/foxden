@@ -36,14 +36,14 @@ type LushaLookupResult =
       created: boolean;
       leadId?: string;
       contactId?: string;
-      /** Why `importIfReady` did not create: the readiness reason, no_pipeline, error, or already_a_lead (then `leadId` is their lead). */
+      /** The readiness reason, no_pipeline, error, or already_a_lead (then `leadId` is their lead). */
       notCreatedReason?: string;
     }
   | { ok: true; found: false; creditsCharged: 0 }
   | { ok: false; reason: "no_identity" | LushaFailReason; detail?: string };
 
-/** The lookup key Lusha's search-and-enrich needs: LinkedIn > email > name + domain > name + company. */
-export function lookupQuery(input: Omit<LushaLookupInput, "actorUserId">): LushaPersonQuery | null {
+/** LinkedIn, then email, then name and domain, then name and company. */
+function lookupQuery(input: Omit<LushaLookupInput, "actorUserId">): LushaPersonQuery | null {
   if (input.linkedinUrl?.trim()) return { linkedinUrl: input.linkedinUrl.trim() };
   if (input.email?.trim()) return { email: input.email.trim() };
   let first = input.firstName?.trim() ?? "";
@@ -63,13 +63,9 @@ export function lookupQuery(input: Omit<LushaLookupInput, "actorUserId">): Lusha
 }
 
 /**
- * Reveal one named person from Lusha and return what came back, without writing
- * anything to the CRM (a named decider from the SDR's people feed
- * who is not in Lusha's prospect search had no route that did not create a
- * record first, and Bastian's rule is that nothing goes into Fennec without a
- * mobile). Spends Lusha credits on a match, Data Waterfall included. With
- * `importIfReady`, the contact and lead are created in the same call, and only
- * when the person is ready under the workspace's `prospect_ready_when` (INT-09).
+ * Writes nothing to the CRM. Spends Lusha credits on a match, Data Waterfall included. With
+ * `importIfReady`, the contact and lead are created in the same call, only when the person is ready under
+ * the workspace's `prospect_ready_when`.
  */
 export async function lushaPersonLookup(input: LushaLookupInput): Promise<LushaLookupResult> {
   const query = lookupQuery(input);
@@ -119,7 +115,7 @@ export async function lushaPersonLookup(input: LushaLookupInput): Promise<LushaL
   try {
     const leadSource = await intakeLeadSource(db, "lusha");
     const made = await createLeadFromLusha(
-      // A person Lusha returned without a company name keeps the one the caller named.
+      // With no company name from Lusha, keep the one the caller named.
       { ...c, company: c.company ?? (input.companyName ? { name: input.companyName } : null) },
       { pipeline, leadSource, sourceDetail: "lusha-lookup", sources, fallbackJobTitle: input.jobTitle, actorUserId: input.actorUserId },
     );

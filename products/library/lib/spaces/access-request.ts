@@ -1,35 +1,32 @@
-import { and, eq, isNull, like, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { SPACE_RIGHTS, spaceRightIncludes } from "@codefox/shared/access";
 import { formatRelativeTime } from "@codefox/shared/format";
 import type { Db, DbOrTx } from "@/lib/db/client";
-import { audit, notifications, users } from "@/lib/db/schema";
+import { audit, users } from "@/lib/db/schema";
 import { newId } from "@/lib/ids";
+import { readByGroupKey } from "@/lib/notifications/inbox";
 import { notify } from "@/lib/notifications/notify";
 import { canEditPages, getSpace, listSpaces, NotFoundError, requireSpaceRight, type Viewer } from "./access";
 import { listMembers, setMemberRight } from "./write";
 
 /**
- * Asking for edit access to a space the person can read but not edit: each active person managing it
- * is told in their inbox, with the way to the space's settings, where they give the right like any
- * other (`setMemberRight`). Nothing is granted here and no request is stored: the inbox entry is the
- * request, and the audit row says who asked. A person asks once a day per space (`dedupeKey`).
- *
- * A space the person cannot read is not found, as everywhere (§7.5): asking must not confirm that a
- * private space exists. A mirrored space is edited in git, so there is nothing to ask for here.
+ * Nothing is granted here and no request is stored: the inbox entry is the request, and the audit row says
+ * who asked. A space the person cannot read is not found, since asking must not confirm that a private
+ * space exists.
  */
 
-export const ACCESS_REQUEST_KIND = "space.access-requested";
+const ACCESS_REQUEST_KIND = "space.access-requested";
+const requestKey = (spaceId: string, userId: string) => `${ACCESS_REQUEST_KIND}:${spaceId}:${userId}`;
 
-export const NO_MANAGER_TO_ASK = "Nobody is managing this space right now, so there is nobody to ask.";
+const NO_MANAGER_TO_ASK = "Nobody is managing this space right now, so there is nobody to ask.";
 
-export async function askForSpaceAccess(db: Db, viewer: Viewer & { name: string }, spaceId: string, now = new Date()): Promise<{ told: number }> {
+export async function askForSpaceAccess(db: Db, viewer: Viewer & { name: string }, spaceId: string): Promise<{ told: number }> {
   const space = await getSpace(db, viewer, { id: spaceId });
   if (!space) throw new NotFoundError("space");
   if (space.kind === "mirrored") throw new Error("This space mirrors docs from git and is edited there, not here.");
   if (canEditPages(space)) throw new Error("You can already edit this space.");
   const managers = ((await listMembers(db, viewer, space.id)) ?? []).filter((m) => m.right === "manage" && m.status === "active" && !m.agent && m.id !== viewer.id);
   if (!managers.length) throw new Error(NO_MANAGER_TO_ASK);
-  const day = now.toISOString().slice(0, 10);
   const told = await db.transaction(async (tx) => {
     const written = await notify(
       tx,
@@ -38,13 +35,11 @@ export async function askForSpaceAccess(db: Db, viewer: Viewer & { name: string 
         userId: m.id,
         kind: ACCESS_REQUEST_KIND,
         title: `${viewer.name} asked to edit ${space.name}`,
-        body: "They can read it now. Give them edit or turn it down from Waiting for you, or from the space's People tab.",
-        href: `/s/${space.slug}/settings/people`,
+        body: "They can read it now. Give them edit or turn it down from Waiting for you, or from the space's settings.",
+        href: `/s/${space.slug}/settings`,
         actorId: viewer.id,
         actorName: viewer.name,
-        context: space.name,
-        dedupeKey: `${ACCESS_REQUEST_KIND}:${space.id}:${viewer.id}:${day}`,
-        at: now,
+        groupKey: requestKey(space.id, viewer.id),
       })),
     );
     await tx.insert(audit).values({ id: newId("aud"), organisationId: viewer.organisationId, actorId: viewer.id, action: ACCESS_REQUEST_KIND, subjectKind: "space", subjectId: space.id, detail: { managers: managers.length } });
@@ -54,23 +49,20 @@ export async function askForSpaceAccess(db: Db, viewer: Viewer & { name: string 
 }
 
 /** A manager's no to a request, kept beside the request's own audit row, so the request stops waiting on everyone. */
-export const ACCESS_DECLINED_KIND = "space.access-declined";
+const ACCESS_DECLINED_KIND = "space.access-declined";
 
 /** How long a request waits on its managers: as long as the inbox keeps the entry that carried it. */
-export const ACCESS_REQUEST_DAYS = 30;
+const ACCESS_REQUEST_DAYS = 30;
 
 export interface AccessRequest {
   space: { id: string; slug: string; name: string };
   person: { id: string; name: string; email: string };
-  /** When they last asked. */
   at: Date;
 }
 
 /**
- * The requests that wait on this person, for Waiting for you and a space's People tab (a request reached
- * its managers and linked to People, where nothing showed it): asked in the last `ACCESS_REQUEST_DAYS` days in a space
- * they manage, by someone active who still cannot edit there, and not turned down since. No request is stored, so it is
- * read from the audit rows `askForSpaceAccess` writes; a right given since answers it, as a no does (`answerAccessRequest`).
+ * Read from the audit rows `askForSpaceAccess` writes. A right given since answers a request, as a no
+ * does.
  */
 export async function pendingAccessRequests(db: DbOrTx, viewer: Viewer, opts: { spaceId?: string } = {}): Promise<AccessRequest[]> {
   const managed = (await listSpaces(db, viewer)).filter((s) => s.right === "manage" && s.kind === "shared" && (!opts.spaceId || s.id === opts.spaceId));
@@ -99,7 +91,6 @@ export async function pendingAccessRequests(db: DbOrTx, viewer: Viewer, opts: { 
   });
 }
 
-/** One request as `AccessRequests` (components/spaces) draws it: who asked, where, and how long ago, in words made here. */
 export interface AccessRequestRow {
   spaceId: string;
   spaceName: string;
@@ -112,20 +103,13 @@ export interface AccessRequestRow {
 export const accessRequestRows = (requests: readonly AccessRequest[]): AccessRequestRow[] =>
   requests.map((r) => ({ spaceId: r.space.id, spaceName: r.space.name, userId: r.person.id, name: r.person.name, email: r.person.email, ago: formatRelativeTime(r.at, { dateAfterDays: 7 }) }));
 
-/**
- * A manager's answer to a request: the edit right (`setMemberRight`, which tells the person as any change does), or a
- * no, kept in the audit. Either way the request's inbox entries are read for every manager it reached, since it no
- * longer waits on any of them.
- */
+/** The request's notices are read for every manager it reached, since it no longer waits on any of them. */
 export async function answerAccessRequest(db: Db, viewer: Viewer, spaceId: string, userId: string, answer: "give" | "decline"): Promise<{ name: string; space: string }> {
   const space = await requireSpaceRight(db, viewer, spaceId, "manage");
   const [person] = await db.select({ name: users.name }).from(users).where(and(eq(users.organisationId, viewer.organisationId), eq(users.id, userId)));
   if (!person) throw new Error("Nobody in your organisation matches that.");
   if (answer === "give") await setMemberRight(db, viewer, spaceId, userId, "edit");
   else await db.insert(audit).values({ id: newId("aud"), organisationId: viewer.organisationId, actorId: viewer.id, action: ACCESS_DECLINED_KIND, subjectKind: "space", subjectId: spaceId, detail: { userId } });
-  await db
-    .update(notifications)
-    .set({ readAt: sql`now()` })
-    .where(and(eq(notifications.organisationId, viewer.organisationId), eq(notifications.kind, ACCESS_REQUEST_KIND), like(notifications.dedupeKey, `${ACCESS_REQUEST_KIND}:${spaceId}:${userId}:%`), isNull(notifications.readAt)));
+  await readByGroupKey(db, [requestKey(spaceId, userId)]);
   return { name: person.name, space: space.name };
 }

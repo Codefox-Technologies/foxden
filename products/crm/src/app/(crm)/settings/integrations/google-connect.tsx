@@ -27,7 +27,6 @@ export function GoogleConnectCard({
   const tt = useTranslations("common.toast");
   const fail = useToastError();
 
-  // Disconnecting stops the Gmail and calendar sync for you, so it asks first.
   const disconnect = async () => {
     if (
       !(await confirm({

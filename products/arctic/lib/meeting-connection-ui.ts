@@ -1,13 +1,9 @@
 import type { Platform } from "./types";
 
 /**
- * Whether Google Meet turned the bot away at the door. Matches the HEAD of the
- * worker's refusal message ("wouldn't let the bot in") as well as the older
- * "anonymous join is blocked" / "Connect bot account" markers: the worker clamps
- * a failure reason to 300 characters, and the refusal message is longer than
- * that, so anything keyed on its tail silently stops matching in production.
- * A bad-link failure ("Google Meet rejected the link") is deliberately NOT a
- * refusal — it must not send the user to re-connect the account.
+ * Matches the head of the worker's message, because a reason is cut at 300 characters and its tail never
+ * arrives. The older markers still count. A bad link ("Google Meet rejected the link") is not a refusal: it
+ * must not send the user to reconnect the account.
  */
 export function isMeetRefusal(
   platform: Platform,
@@ -21,7 +17,6 @@ export function isMeetRefusal(
   );
 }
 
-/** Whether a failed meeting should offer the Google bot-account sign-in CTA. */
 export function needsGoogleBotConnection(
   platform: Platform,
   failureReason: string | null | undefined,
@@ -30,16 +25,9 @@ export function needsGoogleBotConnection(
 }
 
 /**
- * The human-readable explanation of a Meet refusal. Meet shows one string for an
- * ended call, an un-admitted knock and a signed-out bot on a domain-locked
- * meeting, so the page can't tell which it was — but the app knows whether the
- * bot account is signed in, and that is the one cause the user can fix from
- * here. Lead with it when it applies; don't mention it when it can't.
- *
- * When the worker itself saw the bot signed out (Meet asked it for a guest
- * name; bot-service join/meet.ts meetBlockedMessage), that outranks the
- * account's state now: the session can be reconnected since, or still read as
- * connected from cookies Google has already revoked.
+ * Meet shows one text for an ended call, an unanswered knock and a signed-out bot. The app knows whether the
+ * bot is signed in, so it leads with that only when it applies. When the worker itself saw the bot signed out,
+ * that outranks the account's state now, which can still read as connected on revoked cookies.
  */
 export function meetRefusalMessage(
   botConnected: boolean | null,
@@ -75,7 +63,6 @@ export function meetRefusalMessage(
   );
 }
 
-/** Whether a failure is the actionable Teams lobby timeout rather than a generic join error. */
 export function isTeamsLobbyTimeout(
   platform: Platform,
   failureReason: string | null | undefined,
@@ -86,7 +73,6 @@ export function isTeamsLobbyTimeout(
   );
 }
 
-/** Whether a failure is the actionable Zoom waiting-room timeout. */
 export function isZoomWaitingRoomTimeout(
   platform: Platform,
   failureReason: string | null | undefined,
@@ -98,9 +84,8 @@ export function isZoomWaitingRoomTimeout(
 }
 
 /**
- * Whether nobody admitted the bot from the Meet waiting room: the worker's own
- * deadline, or Meet withdrawing a knock nobody answered. Both open with this
- * head (bot-service join/meet.ts, pinned by its meetAdmission test).
+ * The worker's own deadline, or Meet withdrawing a knock nobody answered. Must match how both messages open
+ * (bot-service join/meet.ts).
  */
 export function isMeetWaitingRoomTimeout(
   platform: Platform,
@@ -113,10 +98,8 @@ export function isMeetWaitingRoomTimeout(
 }
 
 /**
- * Whether Zoom stopped the join on its passcode — missing or wrong. The one
- * Zoom failure the user can fix from this page, by typing the passcode in.
- * Keyed on the openings of ZOOM_PASSCODE_CAUSE / ZOOM_PASSCODE_WRONG_CAUSE
- * (bot-service zoom.ts), which its contract test pins.
+ * Missing or wrong. Must match how ZOOM_PASSCODE_CAUSE and ZOOM_PASSCODE_WRONG_CAUSE open (bot-service
+ * zoom.ts).
  */
 export function isZoomPasscodeFailure(
   platform: Platform,
@@ -128,7 +111,7 @@ export function isZoomPasscodeFailure(
   );
 }
 
-/** Whether the host's Zoom account only admits signed-in users from a browser. */
+/** The host's Zoom account does not admit guests from a browser. */
 export function isZoomSignInRequired(
   platform: Platform,
   failureReason: string | null | undefined,
@@ -139,10 +122,8 @@ export function isZoomSignInRequired(
 }
 
 /**
- * Whether Teams stopped the join on Microsoft's sign-in: a meeting that only
- * admits signed-in participants (guest join), or a connected Microsoft account
- * whose session expired. Keyed on the openings of TEAMS_SIGNIN_CAUSE /
- * TEAMS_SESSION_EXPIRED_CAUSE (bot-service teams.ts), which its test pins.
+ * A meeting for signed-in people only, or an expired Microsoft session. Must match how TEAMS_SIGNIN_CAUSE and
+ * TEAMS_SESSION_EXPIRED_CAUSE open (bot-service teams.ts).
  */
 export function isTeamsSignInRequired(
   platform: Platform,
@@ -156,11 +137,7 @@ export function isTeamsSignInRequired(
   );
 }
 
-/**
- * What a member reads where an admin gets the sign-in button. Signing the bot
- * in is admin-only (`POST /api/connect` 403s anyone else), so the button would
- * be a dead end — the member's real moves are the host and an admin.
- */
+/** Signing the bot in is admin-only, so a member is told who can help instead of getting a button that refuses. */
 export function botSignInMemberHint(platform: Platform): string {
   if (platform === "zoom") {
     return "Only a manager can sign the bot into Zoom. Ask one to, or ask the host to let guests join.";
@@ -171,11 +148,7 @@ export function botSignInMemberHint(platform: Platform): string {
   return "Only a manager can sign the bot's Google account in. Ask one to, then try again.";
 }
 
-/**
- * Whether nobody admitted the bot — the one failure that is the HOST's to fix
- * rather than the user's. It reads as a warning with a "try again", not as the
- * red "couldn't join" every other failure gets.
- */
+/** The one failure that is the host's to fix, so it reads as a warning with a "try again". */
 export function isHostAdmissionTimeout(
   platform: Platform,
   failureReason: string | null | undefined,
@@ -187,7 +160,6 @@ export function isHostAdmissionTimeout(
   );
 }
 
-/** Whether the manual-meeting dialog should warn about a disconnected Google bot account. */
 export function showDisconnectedGoogleBotWarning(
   platform: Platform,
   botConnected: boolean | null,

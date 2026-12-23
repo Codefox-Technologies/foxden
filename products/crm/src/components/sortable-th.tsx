@@ -6,10 +6,8 @@ import type { CSSProperties, ReactNode } from "react";
 import { Th } from "@/components/ui";
 
 /**
- * A sortable table heading: a link that toggles asc/desc for its column while
- * preserving every other query param (filters, q, …). URL-driven so the list
- * stays server-rendered and shareable. The active column shows ▲/▼; the server
- * whitelists `sortKey` (see resolveSort), so an unknown key just falls back.
+ * Keeps every other query param. The server whitelists `sortKey` (see resolveSort), so an unknown key just
+ * falls back.
  */
 export function SortableTh({
   sortKey,
@@ -23,25 +21,18 @@ export function SortableTh({
   sortKey: string;
   children: ReactNode;
   className?: string;
-  /** The width the person dragged the column to (components/list-columns.tsx). */
   style?: CSSProperties;
-  /** The heading's ⋯ (components/list-columns.tsx). */
   menu?: ReactNode;
   defaultSort?: string;
-  /**
-   * The direction an unsorted URL means, matching the repository's own
-   * fallback. Most lists are newest-first, but a few (sales targets by period,
-   * a name column) are naturally ascending, and those were drawing the arrow
-   * upside down before the reader had clicked anything.
-   */
+  /** The direction an unsorted URL means: it must match the repository's own fallback. */
   defaultDir?: "asc" | "desc";
 }) {
   const pathname = usePathname();
   const params = useSearchParams();
 
   const activeSort = params.get("sort") ?? defaultSort;
-  // Match the repository fallback: a missing/invalid dir resolves to the
-  // column's own default, which is desc unless the caller says otherwise.
+  // Match the repository fallback: a missing or invalid dir is the column's own default, desc unless the
+  // caller says otherwise.
   const raw = params.get("dir");
   const activeDir: "asc" | "desc" = raw === "asc" ? "asc" : raw === "desc" ? "desc" : defaultDir;
   const isActive = activeSort === sortKey;
@@ -50,7 +41,7 @@ export function SortableTh({
   const next = new URLSearchParams(params.toString());
   next.set("sort", sortKey);
   next.set("dir", nextDir);
-  next.delete("page"); // re-sorting returns to the first page
+  next.delete("page");
 
   return (
     <Th className={className} style={style} menu={menu} aria-sort={isActive ? (activeDir === "asc" ? "ascending" : "descending") : "none"}>
@@ -67,7 +58,6 @@ export function SortableTh({
     </Th>
   );
 }
-/** A sortable field inside a heading that groups related information. */
 export function SortLink({ sortKey, children, defaultSort = "createdAt", defaultDir = "desc" }: {
   sortKey: string;
   children: ReactNode;
@@ -78,8 +68,8 @@ export function SortLink({ sortKey, children, defaultSort = "createdAt", default
   const params = useSearchParams();
 
   const activeSort = params.get("sort") ?? defaultSort;
-  // Match the repository fallback: a missing/invalid dir resolves to the
-  // column's own default, which is desc unless the caller says otherwise.
+  // Match the repository fallback: a missing or invalid dir is the column's own default, desc unless the
+  // caller says otherwise.
   const raw = params.get("dir");
   const activeDir: "asc" | "desc" = raw === "asc" ? "asc" : raw === "desc" ? "desc" : defaultDir;
   const isActive = activeSort === sortKey;
@@ -88,7 +78,7 @@ export function SortLink({ sortKey, children, defaultSort = "createdAt", default
   const next = new URLSearchParams(params.toString());
   next.set("sort", sortKey);
   next.set("dir", nextDir);
-  next.delete("page"); // re-sorting returns to the first page
+  next.delete("page");
 
   return (
       <Link

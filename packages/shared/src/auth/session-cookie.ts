@@ -1,17 +1,8 @@
-/**
- * The session cookie's attributes and browser horizon — the sibling of
- * `oauth-state-cookie.ts`, for the long-lived cookie rather than the
- * ten-minute one. Corsac and Pampas had the same four attributes and the same
- * horizon written twice; the NAME of the cookie and the `secure` decision stay
- * in the product, because one is per product and the other is per deployment.
- *
- * No Next import: a caller passes the result to whatever sets cookies.
- */
+/** The cookie's name and `secure` stay in the product. No Next import. */
 
 /**
- * The cookie outlives the session on purpose: rolling renewal moves the DB
- * expiry, so the DB is the sole validity authority. 400 days is the browser
- * ceiling (Chrome caps cookie lifetimes there).
+ * Outlives the session on purpose: renewal moves the DB expiry, and the DB is the sole validity authority. 400
+ * days is Chrome's ceiling.
  */
 export const SESSION_COOKIE_HORIZON_MS = 400 * 24 * 60 * 60 * 1000;
 
@@ -23,15 +14,14 @@ export function sessionCookieOptions(secure: boolean): {
 } {
   return {
     httpOnly: true,
-    // `lax`, not `strict`: the cookie must ride the top-level GET a user
-    // arrives on from a link or an OAuth callback.
+    // `lax`, not `strict`: the cookie must ride the top-level GET from a link or an OAuth callback.
     sameSite: "lax",
     secure,
     path: "/",
   };
 }
 
-/** What `serializeCookie` writes: the option objects this package returns, plus the two ways a cookie ends. */
+/** This package's option objects, plus the two ways a cookie ends. */
 export type CookieAttributes = {
   httpOnly?: boolean;
   sameSite?: "lax";
@@ -42,14 +32,8 @@ export type CookieAttributes = {
 };
 
 /**
- * A `Set-Cookie` value from the option objects the shared auth kit returns
- * (they carry no Next import). The kit's own routes hand those objects to
- * Next's `cookies()` jar; a product that answers with raw `set-cookie`
- * headers serializes through here, so the attributes' spelling and order
- * (`HttpOnly; Path; SameSite=Lax; Expires; Max-Age; Secure`) exist once.
- * Culpeo carried this builder by hand earlier; the byte-for-byte
- * output is its old one, because a changed attribute order is still a
- * changed cookie header to anything that parses them.
+ * For a product that answers with raw `set-cookie` headers. Keep the attributes' spelling and order: a changed
+ * order is a changed header to anything that parses it.
  */
 export function serializeCookie(name: string, value: string, options: CookieAttributes): string {
   const parts = [`${name}=${encodeURIComponent(value)}`];

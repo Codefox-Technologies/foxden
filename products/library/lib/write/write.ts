@@ -1,23 +1,8 @@
 /**
- * The write path (design §6.5): the one way in for every write that does not come from the editor
- * (MCP, import, sync, restore, an accepted proposal). Each write:
- *
- * 1. is decided from the shared space rights, inside the organisation; a page the actor cannot read
- *    is answered exactly as a missing one (§7.5), a mirrored page (§5.7) is refused with where it
- *    lives, and an MCP write lands directly only where §8.3 lets it (`aiWritesDirectlyIn`): elsewhere
- *    it is refused, or, through `writeOrPropose` (the founder's ruling for `save_page`),
- *    filed as a proposal for a person to review (lib/proposals/write.ts), which is an existing doc's
- *    only (a new page, a file or an artifact stays refused);
- * 2. carries an idempotency key, so a retry replays the first answer and never applies twice (§12),
- *    and at most 2 MB of markdown (§15.4);
- * 3. names its base version, and is refused with the current one when that is not it (§6.5 point 2);
- * 4. is applied by the page state machine (§6.6): idle, a new version; live, a new version merged
- *    three ways into the live doc (`merge.ts`), clean or as clashes (`clash.ts`); in clash, refused
- *    as retryable; and an MCP write of exactly the latest version's text makes no version at all
- *    (`unchanged`);
- * 5. runs in ONE transaction under the page lock (`withPageLock`, taken first): the version, the Yjs
- *    update into the live doc, the new base, the clashes, the index seam, the credential flag, the
- *    outbox events and the receipt are all committed together or not at all.
+ * The one way in for every write that does not come from the editor. A page the actor cannot read is
+ * answered exactly as a missing one, and a mirrored page is refused. The version, the update into the live
+ * doc, the clashes, the index, the outbox events and the receipt commit together, under the page lock,
+ * which is taken first.
  */
 import { createHash } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
@@ -35,7 +20,7 @@ import { insertVersion, latestVersion, versionText } from "./versions";
 import { proposeLocked, type Proposed, type ProposeRefused } from "@/lib/proposals/write";
 
 /** Every channel but the editor's, whose edits reach a page through the live session. */
-export type OutsideChannel = Exclude<VersionChannel, "editor">;
+type OutsideChannel = Exclude<VersionChannel, "editor">;
 
 export interface WriteInput {
   actor: Actor;
@@ -47,34 +32,33 @@ export interface WriteInput {
   channel: OutsideChannel;
   /** 1 to 200 characters, unique per actor: a retry sends the same one. */
   idempotencyKey: string;
-  /** An MCP write's session (§6.4); a write that carries one is an AI write, whatever its channel. */
+  /** An MCP write's session; a write that carries one is an AI write, whatever its channel. */
   mcpSessionId?: string | null;
   note?: string | null;
-  /** The git commit the text was built from (provenance, §10), when the writer says (MCP's `source_commit`). */
+  /** The git commit the text was built from (provenance), when the writer says (MCP's `source_commit`). */
   sourceCommit?: string | null;
-  /** People beside the actor whose words the version carries: an accepted proposal's proposer (§6.7). */
+  /** People beside the actor whose words the version carries: an accepted proposal's proposer. */
   coAuthorIds?: string[];
   /**
-   * What the request asked, hashed, for a caller that derives `markdown` from the page under the write
-   * (`edit_page`, lib/write/edit.ts): a retry that finds the page moved on is still the same request.
+   * For a caller that derives `markdown` from the page under the write: a retry that finds the page moved on
+   * is still the same request.
    */
   requestHash?: string;
-  /** What the caller sent, where `markdown` is not it (`save_page`'s `link_mentions`, H18): what the request hash reads. */
+  /** What the caller sent, where `markdown` is not it (`save_page`'s `link_mentions`): what the request hash reads. */
   asked?: Asked;
 }
 
 export interface WriteApplied {
   ok: true;
   pageId: string;
-  /** The version the write became. */
   version: number;
   /**
-   * `version`: the page was idle. `merged`: merged cleanly into the live doc. `clash`: see `clashIds`. `unchanged`: an
-   * MCP write of exactly the latest version's text, which makes no version (`version` is that one).
+   * `unchanged`: an MCP write of exactly the latest version's text, which makes no version (`version` is
+   * that one).
    */
   outcome: "version" | "merged" | "clash" | "unchanged";
   clashIds: string[];
-  /** §16.4: saved and flagged; it cannot leave Library until the value is removed or released. */
+  /** Saved and flagged; it cannot leave Library until the value is removed or released. */
   credentialFlagged: boolean;
   /** True when this answer is the receipt of an earlier call with the same idempotency key. */
   replayed: boolean;
@@ -94,10 +78,7 @@ export type WriteRefused =
 
 export type WriteResult = WriteApplied | WriteRefused;
 
-/**
- * An AI write that became a proposal (question 3): the doc is unchanged, and `proposalId` waits for a page's
- * editor to review it at `reviewPath`. `replayed` when the idempotency key had filed it already.
- */
+/** `replayed` when the idempotency key had filed it already. */
 export interface WriteProposed extends Omit<Proposed, "ok"> {
   ok: true;
   outcome: "proposed";
@@ -129,13 +110,7 @@ export function writePage(input: WriteInput, db: DbOrTx = getDb()): Promise<Writ
   return write(input, db, false) as Promise<WriteResult>;
 }
 
-/**
- * `writePage`, except that an AI write into a space where AI only proposes (§8.3), or a write by someone who
- * reads the page but may not edit it, is filed as a proposal on the doc's version it read (where the space
- * lets them suggest) and answered `outcome: "proposed"`, rather than refused `proposals-only` or `forbidden`
- * (question 3's ruling, for MCP's `save_page`). A page with no version yet is still refused: a proposal
- * changes an existing doc.
- */
+/** A page with no version yet is still refused: a proposal changes an existing doc. */
 export function writeOrPropose(input: WriteInput, db: DbOrTx = getDb()): Promise<WriteResult | WriteProposed | ProposeRefused> {
   return write(input, db, true);
 }
@@ -146,7 +121,7 @@ async function write(input: WriteInput, db: DbOrTx, propose: boolean): Promise<W
   // Before the lock, so a missing page takes none (taking it would make the page's doc_state row).
   const access = await pageAccess(db, input);
   if (!access) return NOT_FOUND;
-  // Edited in git (§5.7); its mirror writes through `insertVersion`, never here. A space's kind never changes.
+  // Edited in git; its mirror writes through `insertVersion`, never here. A space's kind never changes.
   if (access.mirror) return { ok: false, reason: "mirrored", message: mirroredRefusal(access.mirror) };
   try {
     return await withPageLock(db, input.pageId, (tx, state) => apply(tx, state, input, propose));
@@ -156,11 +131,7 @@ async function write(input: WriteInput, db: DbOrTx, propose: boolean): Promise<W
   }
 }
 
-/**
- * The write, for a caller already holding the page lock (`withPageLock`): an accepted proposal
- * (lib/proposals/accept.ts) decides what to write from the page as the lock finds it, and records its
- * decisions in the same transaction. Everything `writePage` checks is checked again here.
- */
+/** The caller already holds the page lock. Everything `writePage` checks is checked again here. */
 export async function applyWrite(tx: Tx, state: DocState, input: WriteInput): Promise<WriteResult> {
   return malformed(input) ?? ((await apply(tx, state, input, false)) as WriteResult);
 }
@@ -314,10 +285,6 @@ async function keepReceipt(tx: Tx, input: WriteInput, hash: string, result: Writ
   if (stored.length === 0) throw new KeyTaken();
 }
 
-/**
- * Restore (§6.4): a new version holding an old version's text, through the write path like any
- * outside write (channel `restore`), so a live session merges it and a clash is a clash.
- */
 export async function restoreVersion(
   input: { actor: Actor; organisationId: string; pageId: string; version: number; baseVersion: number | null; idempotencyKey: string; mcpSessionId?: string | null },
   db: Db = getDb(),

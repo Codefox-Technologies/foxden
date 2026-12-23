@@ -4,15 +4,8 @@ import { db } from "@/lib/db/client";
 import { jobOutbox } from "@/lib/db/schema";
 
 /**
- * Dev-only window into the suppressed-send mailbox (E2E_BACKSTAGE=1 with
- * EMAIL_BACKEND=none).
- * The e2e suite reads invite links here. A completed `email.send` job's
- * payload IS the MailMessage, so the mailbox reads done jobs from the
- * shared outbox — the worker runs in its own process, and an in-memory
- * array would only ever show this process's sends. Messages therefore
- * appear only after the worker drains email.send jobs — sending is
- * asynchronous. DELETE clears the mailbox by removing the done rows
- * (dev backend only; pending/failed jobs are untouched).
+ * Reads done `email.send` jobs from the outbox, not memory: the worker may run in its own process. Messages
+ * appear only after the worker drains them. DELETE removes the done rows only.
  */
 
 export const dynamic = "force-dynamic";

@@ -9,26 +9,10 @@ import { Tooltip } from "./Popover";
 import { useLocale } from "./locale";
 
 /**
- * A person, drawn as a face rather than a name in a column.
- *
- * Four products wrote this primitive (Fennec, Culpeo, Pulse, the site) and
- * each picked its own palette: Fennec borrowed the chart ramp, Culpeo mixed
- * semantic tokens (so a person could come out danger-red), Pulse used
- * Tailwind's orange-500s. This is the one version, and its six tones are the
- * product's own accent rotated round the OKLCH hue wheel at a fixed lightness
- *, so an Arctic avatar looks like Arctic and a Corsac one like Corsac, no
- * tone is ever a status colour, and not one hex is typed to get there. The
- * lightness pair is `--fx-avatar-*` in den.css (and den-dark.css), measured
- * at ≥ 5.7:1 initials-on-wash over the whole hue wheel.
- *
- * The tone is a hash of the name, so the same person is the same colour on
- * every screen of every product. `image` is tried first and falls back to the
- * monogram when it fails, so an expired link never paints a broken-image glyph.
- *
- * Decorative by default (`aria-hidden`): the name beside it is what a screen
- * reader reads. Where the avatar stands ALONE, a stack, an assignee cell with
- * no text, pass `label` (usually the name) and it becomes an `img` with a
- * hover tooltip.
+ * The six tones are the product's accent rotated round the OKLCH hue wheel, so no tone is ever a status colour;
+ * the lightness pair is `--fx-avatar-*` in den.css, measured at ≥ 5.7:1. The tone is a hash of the name, so a
+ * person is the same colour on every screen.
+ * Decorative by default (`aria-hidden`): where the avatar stands ALONE, pass `label`.
  */
 
 const TONES = 6;

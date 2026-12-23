@@ -1,13 +1,6 @@
 /**
- * The integration suite's global setup (vitest.integration.config.ts): a copy of the test database for each worker
- * (`worker-db.ts`), made fresh at the start of every run, so a run never starts on what another left.
- *
- * `CREATE DATABASE ... TEMPLATE` copies everything inside the database (tables, rows, functions, every grant on them)
- * in a fraction of a second. Not the database's own ACL, which lives in the cluster's catalogue: so where the runtime
- * login exists (CI's migrate step makes it), its database half (`ensureGrants`, what that step ran on the template) is
- * run again on each copy, and `communications_app` reaches a copy exactly as it reaches the template.
- *
- * The copies are left when the run ends, for a failure to be looked at; the next run drops and makes them again.
+ * `CREATE DATABASE ... TEMPLATE` copies everything but the database's own ACL, so where the runtime login exists,
+ * `ensureGrants` is run again on each copy.
  */
 import postgres from "postgres";
 import type { TestProject } from "vitest/node";

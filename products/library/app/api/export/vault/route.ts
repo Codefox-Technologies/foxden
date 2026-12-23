@@ -5,9 +5,8 @@ import { startVault } from "@/lib/export/vault";
 import { unauthorized } from "@/lib/files/http";
 
 /**
- * GET /api/export/vault?space=<spaceId>: that space as an Obsidian vault, a zip of the latest version of
- * each page the person can open (lib/export/vault.ts). Anyone who may read the space may take it; a space
- * they cannot read is a 404 like a missing one (§7.5).
+ * GET /api/export/vault?space=<spaceId>: anyone who may read the space may take the pages they can open. A
+ * space they cannot read is a 404 like a missing one.
  */
 export const runtime = "nodejs";
 

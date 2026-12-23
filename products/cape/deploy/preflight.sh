@@ -104,15 +104,7 @@ elif ! have CAPE_SETUP_TOKEN; then
 fi
 
 # ── the image and the stack ─────────────────────────────────────────────────
-profiles=$(val COMPOSE_PROFILES)
-case ",$profiles," in
-  *,updater,*)
-    need UPDATER_SECRET "COMPOSE_PROFILES includes updater, and \`foxden update\` signs its requests with it (\`openssl rand -hex 32\`)"
-    need UPDATER_REGISTRY_USERNAME "The updater pulls with its own docker client; \`foxden update\` refuses while it is blank"
-    need UPDATER_REGISTRY_TOKEN "The updater pulls with its own docker client; \`foxden update\` refuses while it is blank" ;;
-  *)
-    have CAPE_REGISTRY || echo "::warning::CAPE_REGISTRY is unset: the image is pulled from ghcr.io/codefox-technologies/foxden-suite, which needs Codefox's pull token (docker login ghcr.io). A self-built image (scripts/build-image.sh) sets CAPE_REGISTRY and TAG" ;;
-esac
+have CAPE_REGISTRY || echo "::warning::CAPE_REGISTRY is unset: the image is pulled from ghcr.io/codefox-technologies/foxden-suite, which needs Codefox's pull token (docker login ghcr.io). A self-built image (scripts/build-image.sh) sets CAPE_REGISTRY and TAG"
 warn TAG "Compose runs the :latest tag. Set it to the tag you built or were given"
 for k in CAPE_PORT UPDATER_MIN_FREE_GB; do
   ! have "$k" || [[ "$(val "$k")" =~ ^[0-9]+$ ]] || err "$k is '$(val "$k")'. A whole number, or blank"
@@ -180,39 +172,39 @@ else
 fi
 
 # ── AI ──────────────────────────────────────────────────────────────────────
-# All of Cape's AI runs through Codefox Admin's gateway (Admin's models, keys,
-# prices and limits) whenever Codefox Admin is connected (the access feed's
+# All of Cape's AI runs through Foxden Admin's gateway (Admin's models, keys,
+# prices and limits) whenever Foxden Admin is connected (the access feed's
 # origin, or CODEFOX_APEX's, and its secret: as in Fennec), and sends nothing
 # until an admin switches AI on in Settings → AI. While Admin isn't connected, AI is
 # off: there is no own-key path (10 Nov 2026, below).
 if have CODEFOX_AUTH_FEED_SECRET && { have CODEFOX_AUTH_ORIGIN || have CODEFOX_APEX; }; then
-  note "AI: through Codefox Admin's gateway, which chooses the models and sets Cape's limits (Admin → Usage). Off until a manager switches it on in Settings → AI"
+  note "AI: through Foxden Admin's gateway, which chooses the models and sets Cape's limits (Admin → Usage). Off until a manager switches it on in Settings → AI"
   [ "$(val CAPE_PROVIDER_RECORDING_DELETE)" = off ] || echo "::warning::Settings → AI cannot be switched on while CAPE_PROVIDER_RECORDING_DELETE deletes the carrier's copy of each recording: set it to off"
 else
-  note "AI: off. AI runs through Codefox Admin: set CODEFOX_AUTH_ORIGIN and CODEFOX_AUTH_FEED_SECRET; then Settings → AI"
+  note "AI: off. AI runs through Foxden Admin: set CODEFOX_AUTH_ORIGIN and CODEFOX_AUTH_FEED_SECRET; then Settings → AI"
 fi
 # Retired 21 Oct 2026: Cape no longer calls these vendors itself, so a key left in .env is read by nothing.
 for k in GROQ_API_KEY ELEVENLABS_API_KEY; do
-  have "$k" && echo "::warning::$k is set, but Cape no longer reads it: its AI runs through Codefox Admin's gateway, on Admin's keys. Remove the line"
+  have "$k" && echo "::warning::$k is set, but Cape no longer reads it: its AI runs through Foxden Admin's gateway, on Admin's keys. Remove the line"
 done
-# Retired 21 Oct 2026: connecting Codefox Admin is the whole switch, as in Fennec. Named, never refused: a box that
+# Retired 21 Oct 2026: connecting Foxden Admin is the whole switch, as in Fennec. Named, never refused: a box that
 # still has the line keeps deploying.
 if have CAPE_LLM_GATEWAY; then
-  echo "::warning::CAPE_LLM_GATEWAY is set, but Cape no longer reads it: AI goes through Codefox Admin whenever Admin is connected (CODEFOX_AUTH_ORIGIN and CODEFOX_AUTH_FEED_SECRET), and stays off until an admin switches it on in Settings → AI. Remove the line"
+  echo "::warning::CAPE_LLM_GATEWAY is set, but Cape no longer reads it: AI goes through Foxden Admin whenever Admin is connected (CODEFOX_AUTH_ORIGIN and CODEFOX_AUTH_FEED_SECRET), and stays off until an admin switches it on in Settings → AI. Remove the line"
 fi
-# Retired 10 Nov 2026 ("one LLM gateway only", lib/ai/mode.ts): Cape's AI goes through Codefox Admin's gateway or is
+# Retired 10 Nov 2026 ("one LLM gateway only", lib/ai/mode.ts): Cape's AI goes through Foxden Admin's gateway or is
 # off, so the standalone AI keys are read by nothing, connected or not. Named, never refused: a leftover line never
 # stops a deploy.
 own_ai=""
 for k in AI_API_KEY ANTHROPIC_API_KEY AI_PROVIDER AI_BASE_URL AI_MODEL_FAST AI_MODEL_BEST AI_MODEL_REALTIME AI_TRANSCRIBE_API_KEY \
   AI_TRANSCRIBE_API_URL AI_TRANSCRIBE_MODEL AI_SPEAK_API_KEY AI_SPEAK_API_URL AI_SPEAK_MODEL AI_EMBED_PROVIDER AI_EMBED_API_KEY \
   AI_EMBED_BASE_URL AI_EMBED_MODEL; do have "$k" && own_ai="$own_ai${own_ai:+, }$k"; done
-[ -z "$own_ai" ] || echo "::warning::AI goes only through Codefox Admin's gateway: $own_ai no longer read. Remove the line(s)"
+[ -z "$own_ai" ] || echo "::warning::AI goes only through Foxden Admin's gateway: $own_ai no longer read. Remove the line(s)"
 
 # ── the Codefox suite: pairs that boot together or not at all ───────────────
 # CODEFOX_APEX fills each suite origin left blank (originFor, as Cape's env does), so with an apex each pair's origin
 # is set: only Admin's secret is still needed, and the check below asks for it.
-have CODEFOX_APEX || all_or_none "Codefox Admin" CODEFOX_AUTH_ORIGIN CODEFOX_AUTH_FEED_SECRET || true
+have CODEFOX_APEX || all_or_none "Foxden Admin" CODEFOX_AUTH_ORIGIN CODEFOX_AUTH_FEED_SECRET || true
 have CODEFOX_APEX || all_or_none "Fennec" FENNEC_ORIGIN CAPE_FENNEC_SECRET || true
 if have CODEFOX_APEX && ! have CODEFOX_AUTH_FEED_SECRET; then
   err "CODEFOX_APEX fills CODEFOX_AUTH_ORIGIN, and Cape then needs CODEFOX_AUTH_FEED_SECRET. Set the secret first, or Cape refuses to start"

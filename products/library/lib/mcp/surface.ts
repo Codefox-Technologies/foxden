@@ -10,7 +10,7 @@ import { OUTPUT_SCHEMAS } from "./output-schemas";
  * own module.
  *
  * - **The core set leads.** A fresh agent's tools/list starts with the core tools, in `CORE_TOOLS`' order
- *   (`describe_library` first, as the instructions say), then `graph`, then everything else in the order tools.ts
+ *   (`describe_library` first, as the instructions say), then everything else in the order tools.ts
  *   registers it. describe_library names the core set too (`core_tools`), and the server's instructions are written
  *   around it.
  * - **The list follows the caller's rights.** A tool the caller can only be refused is not listed: an admin's tools to
@@ -23,7 +23,7 @@ import { OUTPUT_SCHEMAS } from "./output-schemas";
  */
 
 /** The tools a fresh agent is pointed at, in the order tools/list gives them. */
-export const CORE_TOOLS = [
+const CORE_TOOLS = [
   "describe_library",
   "list_spaces",
   "list_pages",
@@ -38,62 +38,39 @@ export const CORE_TOOLS = [
   "comment",
 ] as const;
 
-/** Right after the core: the link graph's reads in one tool. */
-export const NEXT_TOOLS = ["graph"] as const;
-
 /** An admin's tools: each refuses anyone else, so only an admin is shown them. */
-export const ADMIN_TOOLS: ReadonlySet<string> = new Set([
+const ADMIN_TOOLS: ReadonlySet<string> = new Set([
   "set_space_quota",
   "set_suite_links",
   "define_space_type",
   "set_space_type",
   "link_space_to_record",
   "set_hybrid_search",
-  "export_configuration",
-  "apply_configuration",
   "add_starter_templates",
-  // Release 7: the brain's run log (set_brain is a space's managers' too, so it stays listed).
-  "brain_runs",
-  // 0102: choosing which agent reads the brain's daily report.
-  "grant_brain_report",
   // H3: loading past calls from Arctic.
   "load_past_calls",
-  // H9: asking the gardener to tend a space now.
-  "tend_space",
   // 0098: the company's room types (list_room_types is anyone's read).
   "set_room_type",
   "delete_room_type",
   // Settings' manager pages.
   "delete_space_type",
-  "fill_spaces_of_type",
-  "order_space_types",
-  "add_person",
-  "add_agent",
-  "set_person",
   "set_brand",
-  "set_company_name",
   "describe_connections",
   "set_fennec_manager",
   "make_company_spaces",
   "set_notification_defaults",
-  "send_test_email",
-  "describe_updates",
-  "apply_update",
 ]);
 
 /**
  * A person's tools, each refusing an agent identity: it is told nothing (no inbox or mail), it never signs off
  * (record_sent), and it never reviews, so nothing waits for it (list_waiting).
  */
-export const PERSON_TOOLS: ReadonlySet<string> = new Set([
+const PERSON_TOOLS: ReadonlySet<string> = new Set([
   "watch",
   "set_notification_choices",
   "record_sent",
   "list_waiting",
   // A person's inbox, what colleagues shared with them, asking to edit, and turning down what waits.
-  "list_notifications",
-  "mark_notifications_read",
-  "clear_notifications",
   "shared_with_me",
   "open_shared",
   "request_space_access",
@@ -116,23 +93,16 @@ export const PERSON_TOOLS: ReadonlySet<string> = new Set([
   "send_room_document",
 ]);
 
-/**
- * A manager's reads that a manager may also give an agent (0102: the brain's daily report): shown to a manager and to
- * every agent, since which agent was chosen is asked at the call, and never to a person who is not a manager.
- */
-export const MANAGER_OR_AGENT_TOOLS: ReadonlySet<string> = new Set(["brain_report"]);
-
 /** Whether tools/list shows this caller the tool: none it could only be refused. */
 export function listedFor(def: McpToolDef, ctx: McpCtx): boolean {
   if (ADMIN_TOOLS.has(def.name) && ctx.user.role !== "admin") return false;
-  if (MANAGER_OR_AGENT_TOOLS.has(def.name) && ctx.user.role !== "admin" && ctx.user.kind !== "agent") return false;
   if (PERSON_TOOLS.has(def.name) && ctx.user.kind === "agent") return false;
   return true;
 }
 
-const FIRST: readonly string[] = [...CORE_TOOLS, ...NEXT_TOOLS];
+const FIRST: readonly string[] = CORE_TOOLS;
 
-/** The surface's order: the core, then graph, then the rest as registered. */
+/** The surface's order: the core, then the rest as registered. */
 function inSurfaceOrder(tools: Tool[]): Tool[] {
   const key = (t: Tool, i: number): [number, number] => (FIRST.includes(t.def.name) ? [0, FIRST.indexOf(t.def.name)] : [1, i]);
   return tools

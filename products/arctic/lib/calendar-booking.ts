@@ -1,43 +1,31 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { ProviderApiError } from "@codefox/shared/integrations/errors";
-import { googleDeleteEvent, googleInsertEvent } from "@codefox/shared/integrations/google-api";
-import { graphCancelEvent, graphCreateEvent } from "@codefox/shared/integrations/graph-api";
+import { googleDeleteEvent, googleGetEvent, googleInsertEvent, googlePatchEvent } from "@codefox/shared/integrations/google-api";
+import { graphCancelEvent, graphCreateEvent, graphGetEvent, graphUpdateEvent } from "@codefox/shared/integrations/graph-api";
 import { grantedFeatures } from "@codefox/shared/integrations/scopes";
 import { configuredProviders, isOrgCalendar } from "./calendar-provider";
+import { graphUtcIso } from "./calendar-microsoft";
+import { toUtcIso } from "./calendar-shared";
 import type { CalendarConnection } from "./db";
 
 /**
- * The only place Arctic writes to somebody's calendar: adding the meeting a
- * guest booked through a booking link, and taking it away when it is cancelled
- * (lib/booking.ts). Everything else about a calendar connection is read-only.
- *
- * Writing needs the `calendarBooking` scope, which a person grants in a
- * consent of its own when they turn booking links on. A calendar connected by
- * its iCal address has nothing to write to, and the org calendar's app-only
- * grant is read-only, so neither can book.
+ * The only code that writes to somebody's calendar; everything else is read-only. It needs the
+ * `calendarBooking` scope, granted in a consent of its own. A calendar connected by an iCal address, and the
+ * org calendar's app-only grant, cannot book.
  */
 
-/**
- * Whether this server can take a booking at all: it has a Google or Microsoft
- * connection set up, so someone can connect a calendar Arctic may write to. A
- * server with neither (a standalone install, where iCal is the only calendar)
- * never can. The one check every surface reads: the Booking page draws no "New
- * link" without it, and the API refuses to make one.
- */
+/** False on a server with neither Google nor Microsoft set up. The Booking page and the API both ask this. */
 export function bookingLinksOffered(): boolean {
   return Object.values(configuredProviders()).some(Boolean);
 }
 
-/** Why a server cannot take bookings, in the words every surface shows. */
 export const BOOKING_NOT_OFFERED =
   "Booking links need a Google or Microsoft calendar, and this server has neither connected.";
 
 /**
- * Whether the person granted the write scope, whatever else is true of the
- * connection. This is what a reconnect asks about: a connection that has
- * lapsed must be asked for the scope again, or reconnecting it would quietly
- * switch the person's links off.
+ * Whatever else is true of the connection: a lapsed one must be asked for this scope again, or reconnecting
+ * would quietly switch the person's links off.
  */
 export function hasBookingScope(conn: Pick<CalendarConnection, "provider" | "grantedScopes"> | null): boolean {
   if (!conn) return false;
@@ -49,12 +37,11 @@ export function hasBookingScope(conn: Pick<CalendarConnection, "provider" | "gra
   return features.includes("calendarBooking");
 }
 
-/** The calendar a connection writes into, as a booking records it. */
 export function calendarAccount(conn: Pick<CalendarConnection, "provider" | "googleEmail">): string {
   return `${conn.provider ?? "google"}:${conn.googleEmail.trim().toLowerCase()}`;
 }
 
-/** Why this connection cannot take bookings, or null when it can. */
+/** Null when it can. */
 export function bookingBlocker(
   conn: Pick<CalendarConnection, "provider" | "grantedScopes" | "needsReconnectAt"> | null,
 ): "no_calendar" | "ics" | "org_calendar" | "needs_reconnect" | "needs_consent" | null {
@@ -66,32 +53,30 @@ export function bookingBlocker(
   return hasBookingScope(conn) ? null : "needs_consent";
 }
 
-export function canBook(conn: Pick<CalendarConnection, "provider" | "grantedScopes" | "needsReconnectAt"> | null): boolean {
-  return bookingBlocker(conn) === null;
-}
-
 /**
- * The Google event id a booking is written under. Chosen by us (Google takes
- * any id in base32hex, which hex is), so the insert is idempotent and a write
- * whose answer never arrived can still be found and taken back.
+ * Chosen by us (Google takes any base32hex id), so the insert is idempotent and a write whose answer never
+ * arrived can be found and taken back.
  */
-export function googleEventId(bookingId: string): string {
+function googleEventId(bookingId: string): string {
   return createHash("sha256").update(bookingId).digest("hex").slice(0, 40);
 }
 
-/** Google draws a description as HTML; a guest's words are text. */
+/** Google draws a description as HTML. */
 function asText(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
 export interface BookedEventInput {
-  /** The booking's id: what makes the write idempotent on both providers. */
+  /** Makes the write idempotent on both providers. */
   bookingId: string;
   title: string;
   description: string;
   startISO: string;
   endISO: string;
-  guest: { name: string; email: string };
+  guests: { name?: string; email: string }[];
+  location?: string;
+  /** Default true. */
+  video?: boolean;
 }
 
 export interface BookedEvent {
@@ -99,11 +84,7 @@ export interface BookedEvent {
   meetingUrl: string | null;
 }
 
-/**
- * Put the booked meeting in the host's calendar with the guest invited and a
- * fresh video link (Meet on Google, Teams on Microsoft). The provider sends the
- * guest the invitation, so Arctic sends no mail of its own.
- */
+/** The provider sends the guest the invitation; Arctic sends no mail. */
 export async function createBookedEvent(
   conn: CalendarConnection,
   accessToken: string,
@@ -120,18 +101,18 @@ export async function createBookedEvent(
         description: asText(input.description),
         start: { dateTime: input.startISO },
         end: { dateTime: input.endISO },
-        attendees: [{ email: input.guest.email, displayName: input.guest.name }],
-        conferenceData: {
-          createRequest: { requestId: input.bookingId, conferenceSolutionKey: { type: "hangoutsMeet" } },
-        },
+        attendees: input.guests.map((g) => ({ email: g.email, displayName: g.name })),
+        ...(input.location ? { location: input.location } : {}),
+        ...(input.video === false
+          ? {}
+          : { conferenceData: { createRequest: { requestId: input.bookingId, conferenceSolutionKey: { type: "hangoutsMeet" } } } }),
         reminders: { useDefault: true },
         guestsCanModify: false,
       },
       { conferenceDataVersion: 1, sendUpdates: "all" },
     ).catch(async (err) => {
-      // An answer that never arrived (a timeout, a dropped connection) may be an event that was
-      // made and an invitation that was sent. The caller is about to tell the guest it failed, so
-      // take the event back; a refusal with an answer made nothing and needs no clean-up.
+      // An answer that never arrived can still be an event that was made: take it back, because the guest is about
+      // to be told it failed. A refusal with an answer made nothing.
       if (!(err instanceof ProviderApiError) || err.status === 0 || err.kind === "transient") {
         await googleDeleteEvent(accessToken, "primary", id, { sendUpdates: "all" }).catch(() => {});
       }
@@ -148,8 +129,10 @@ export async function createBookedEvent(
     body: { contentType: "text", content: input.description },
     start: { dateTime: input.startISO.replace(/Z$/, ""), timeZone: "UTC" },
     end: { dateTime: input.endISO.replace(/Z$/, ""), timeZone: "UTC" },
-    attendees: [{ emailAddress: { address: input.guest.email, name: input.guest.name }, type: "required" }],
+    attendees: input.guests.map((g) => ({ emailAddress: { address: g.email, name: g.name ?? g.email }, type: "required" })),
+    ...(input.location ? { location: { displayName: input.location } } : {}),
   };
+  if (input.video === false) return { eventId: (await graphCreateEvent(accessToken, body)).id, meetingUrl: null };
   try {
     const event = await graphCreateEvent(accessToken, {
       ...body,
@@ -158,19 +141,15 @@ export async function createBookedEvent(
     });
     return { eventId: event.id, meetingUrl: event.onlineMeeting?.joinUrl ?? null };
   } catch (err) {
-    // A mailbox with no Teams (a personal Outlook account) refuses the online
-    // meeting, not the event. Nothing was created, so asking again without it
-    // books once, and the meeting simply has no link.
+    // A mailbox with no Teams refuses the online meeting, not the event. Nothing was created, so asking again
+    // without it books once.
     if (!(err instanceof ProviderApiError) || err.kind !== "invalid") throw err;
     const event = await graphCreateEvent(accessToken, body);
     return { eventId: event.id, meetingUrl: null };
   }
 }
 
-/**
- * Take a booked meeting out of the host's calendar and tell the guest. An
- * event that is already gone counts as done: the host deleted it themselves.
- */
+/** The provider tells the guest. An event already gone counts as done. */
 export async function cancelBookedEvent(
   conn: CalendarConnection,
   accessToken: string,
@@ -187,4 +166,55 @@ export async function cancelBookedEvent(
     if (err instanceof ProviderApiError && err.kind === "not_found") return;
     throw err;
   }
+}
+
+export interface OwnedEvent {
+  title: string;
+  startISO: string;
+  endISO: string;
+  isAllDay: boolean;
+  /** The person made it; anybody else's copy is not theirs to move or cancel. */
+  theirs: boolean;
+}
+
+/** Read from the calendar itself, never from what the sync kept; null when gone or cancelled. */
+export async function readOwnedEvent(conn: CalendarConnection, accessToken: string, eventId: string): Promise<OwnedEvent | null> {
+  try {
+    if ((conn.provider ?? "google") === "google") {
+      const e = await googleGetEvent(accessToken, "primary", eventId);
+      if (e.status === "cancelled") return null;
+      const start = e.start?.dateTime ?? e.start?.date ?? "";
+      const end = e.end?.dateTime ?? e.end?.date ?? "";
+      const organizer = e.organizer as { self?: boolean } | undefined;
+      // Google names no organizer on an event with nobody else on it.
+      return { title: e.summary ?? "", startISO: toUtcIso(start), endISO: toUtcIso(end), isAllDay: !e.start?.dateTime, theirs: !organizer || organizer.self === true };
+    }
+    const e = await graphGetEvent(accessToken, eventId);
+    if (e.isCancelled || !e.start || !e.end) return null;
+    return { title: e.subject ?? "", startISO: graphUtcIso(e.start), endISO: graphUtcIso(e.end), isAllDay: e.isAllDay === true, theirs: e.isOrganizer === true };
+  } catch (err) {
+    if (err instanceof ProviderApiError && (err.kind === "not_found" || err.kind === "invalid")) return null;
+    throw err;
+  }
+}
+
+/** The provider tells its guests. Of a series, only this one. */
+export async function changeOwnedEvent(
+  conn: CalendarConnection,
+  accessToken: string,
+  eventId: string,
+  change: { title?: string; startISO?: string; endISO?: string; location?: string },
+): Promise<void> {
+  const time = (iso: string) => (conn.provider === "microsoft" ? { dateTime: iso.replace(/Z$/, ""), timeZone: "UTC" } : { dateTime: iso });
+  const when = change.startISO && change.endISO ? { start: time(change.startISO), end: time(change.endISO) } : {};
+  if (conn.provider === "microsoft") {
+    await graphUpdateEvent(accessToken, eventId, {
+      ...when,
+      ...(change.title !== undefined ? { subject: change.title } : {}),
+      ...(change.location !== undefined ? { location: { displayName: change.location } } : {}),
+    });
+    return;
+  }
+  const body = { ...when, ...(change.title !== undefined ? { summary: change.title } : {}), ...(change.location !== undefined ? { location: change.location } : {}) };
+  await googlePatchEvent(accessToken, "primary", eventId, body, { sendUpdates: "all" });
 }

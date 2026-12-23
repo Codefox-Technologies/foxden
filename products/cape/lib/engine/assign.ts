@@ -16,35 +16,14 @@ import { assignedElsewhereSql } from "@/lib/agent/session";
 import { ASSIGN_DELIVERED_SECONDS, ASSIGN_UNDELIVERED_SECONDS, classifyMiss, isPriority, type DirectedKind } from "./assign-rules";
 
 /**
- * The lead's queue control and missed-offer → away (plan 04 Phase 1; `02` MS-1 … MS-6).
- *
- * **Assign / Take call** (`assignWaiting`, `pullWaiting`): one decision each. A waiting caller — a live call with a
- * waiting queue visit inside max wait, its customer confirmed in the room, no agent in it or joining, no transfer open —
- * is offered to one named agent (`assign`) or to the lead's own console (`pull`, which the console takes at once, as a
- * returned transfer is). The target must be `available` as the transfer picker reads it (`agentStateSql`): signed in,
- * polling, on no call, joining none, in no wrap-up and holding no other directed offer — so an agent whose phone line
- * dropped (the watchdog clears the heartbeat) or who is on an outbound call is refused, as is one who is Away. A new
- * assignment of the same call replaces the open one. Each writes `offer_group.opened` and its access-log row.
- *
- * While open, the call is offered to its target only (`listOffers`), and the target's offers poll stamps
- * `delivered_at`. `sweepAssignments` lapses it 10 s after it was made if never delivered, 15 s after delivery
- * otherwise, and the caller goes back to everyone; it is cancelled outright when the caller leaves the queue (answered,
- * max wait, hung up) or the target's session ends. Max wait is untouched: it still times an assigned caller out.
- *
- * **Misses** (`countMiss`): only MS-2 family 8 counts — a directed offer delivered and not taken (an assignment's
- * lapse here; a direct transfer's alerting timeout in `transfer.ts`). Undelivered (family 7), declined, cancelled and
- * every broadcast offer never do (MS-3, MS-6). At the tenant's limit (MS-4, default 2) the session is Away (missed
- * calls): `agent.miss_counted`, `agent.status_changed{to: away}` and `alert.raised{kind: missed_offers, audience:
- * lead}`, and it is offered nothing new until it comes back.
- *
- * **Resets** (MS-5): a confirmed join to a caller (`resetMissesOnConnect`), the agent's "I'm back" or a lead's reset
- * (`clearAway`), or a fresh session — a Go available, not a reload, which carries the counter over (`claimSession`).
- *
- * **Priority** (`setPriority`): Normal 0, High 50, Urgent 100 on the waiting visit; offers order by it, then by the
- * age the visit keeps.
+ * A lead offers a waiting caller to one agent (`assign`) or takes them herself (`pull`). While open, the call is
+ * offered to its target only; it lapses 10 s after it was made if never delivered, 15 s after delivery otherwise, and
+ * the caller goes back to everyone. Max wait is untouched: it still times an assigned caller out. Only a directed
+ * offer delivered and not taken is a miss. At the tenant's limit the session is Away and is offered nothing new until
+ * it comes back. A reload carries the miss counter over; a fresh Go available resets it.
  */
 
-export type AssignRefusal = "not_found" | "not_waiting" | "past_max_wait" | "target_offline" | "target_busy" | "target_away";
+type AssignRefusal = "not_found" | "not_waiting" | "past_max_wait" | "target_offline" | "target_busy" | "target_away";
 export type AssignResult = { status: "assigned"; assignmentId: string } | { status: "refused"; reason: AssignRefusal };
 export type PriorityResult = { status: "set"; priority: number } | { status: "refused"; reason: "not_found" | "not_waiting" | "invalid_priority" };
 type Meta = RequestMeta;
@@ -64,9 +43,8 @@ async function notAssignable(d: Decision, visitId: string): Promise<{ reason: As
 }
 
 /**
- * A live call whose caller is in the room waiting for an agent: the customer confirmed (`effected`), no agent admitted
- * at the current routing generation nor still leaving, nobody joining on an unspent token, no external party, no
- * transfer or return open. The same facts `listOffers` offers a call on.
+ * The same facts `listOffers` offers a call on: the customer confirmed, no agent admitted, leaving or joining, no
+ * external party, no transfer or return open.
  */
 export const waitingForAnAgentSql = (interactionId: unknown, routingGeneration: unknown) => sql`EXISTS (SELECT 1 FROM media_sessions m
     JOIN legs l ON l.interaction_id = m.interaction_id AND l.role = 'customer' AND l.state <> 'ended'
@@ -80,7 +58,6 @@ export const waitingForAnAgentSql = (interactionId: unknown, routingGeneration: 
   AND NOT EXISTS (SELECT 1 FROM transfers t WHERE t.interaction_id = ${interactionId}
     AND (t.state IN ('offered', 'accepted') OR t.return_state IN ('offered', 'accepted')))`;
 
-/** The target's current session, if they may be handed a caller now; otherwise why not. */
 async function targetSession(d: Decision, userId: string, tenantId: string): Promise<{ reason: AssignRefusal } | { session: typeof agentSessions.$inferSelect }> {
   const [session] = await d.tx.execute<{ id: string }>(sql`SELECT s.id FROM agent_sessions s JOIN users u ON u.id = s.user_id
     WHERE s.user_id = ${userId} AND s.state = 'active' AND s.tenant_id = ${tenantId} AND u.deactivated_at IS NULL`);
@@ -124,16 +101,13 @@ async function direct(owner: EngineLease, kind: "assign" | "pull", args: { visit
   });
 }
 
-/** Assign…: offer this waiting caller to one named agent. */
 export async function assignWaiting(owner: EngineLease, args: { visitId: string; userId: string; byUserId: string } & Meta): Promise<AssignResult> {
   return direct(owner, "assign", { visitId: args.visitId, targetUserId: args.userId, byUserId: args.byUserId, ip: args.ip, userAgent: args.userAgent });
 }
-/** Take call: offer this waiting caller to the lead's own console, which takes it at once. */
 export async function pullWaiting(owner: EngineLease, args: { visitId: string; byUserId: string } & Meta): Promise<AssignResult> {
   return direct(owner, "pull", { visitId: args.visitId, targetUserId: args.byUserId, byUserId: args.byUserId, ip: args.ip, userAgent: args.userAgent });
 }
 
-/** Priority: Normal 0, High 50 or Urgent 100 on a waiting caller's visit. */
 export async function setPriority(owner: EngineLease, args: { visitId: string; priority: number; byUserId: string } & Meta): Promise<PriorityResult> {
   if (!isPriority(args.priority)) return { status: "refused", reason: "invalid_priority" };
   return decide(owner, async d => {
@@ -160,9 +134,8 @@ async function close(d: Decision, a: Assignment, state: Close, detail: { reason?
 }
 
 /**
- * Called from the accept decision: may THIS user take this call, given a lead's assignment of it? Only its target
- * may; their accept closes it `accepted`, and while their browser is joining nobody else may either. No assignment:
- * anyone the offer list shows it to.
+ * Only the assignment's target may take this call; their accept closes it, and while their browser is joining nobody
+ * else may either. No assignment: anyone the offer list shows it to.
  */
 export async function assignmentAdmitsAccept(d: Decision, interactionId: string, userId: string): Promise<boolean> {
   const open = await openAssignment(d, interactionId);
@@ -176,7 +149,7 @@ export async function assignmentAdmitsAccept(d: Decision, interactionId: string,
   return true;
 }
 
-/** The target declined it: not a miss (MS-3), and the caller goes back to everyone. */
+/** A decline is not a miss, and the caller goes back to everyone. */
 export async function declineAssignment(d: Decision, interactionId: string, userId: string): Promise<boolean> {
   const open = await openAssignment(d, interactionId);
   if (!open || open.targetUserId !== userId) return false;
@@ -188,7 +161,6 @@ const dueSql = sql`(i.state <> 'live' OR v.state <> 'waiting' OR s.state IS DIST
   OR (a.delivered_at IS NULL AND a.created_at + ${ASSIGN_UNDELIVERED_SECONDS} * interval '1 second' <= clock_timestamp())
   OR a.delivered_at + ${ASSIGN_DELIVERED_SECONDS} * interval '1 second' <= clock_timestamp())`;
 
-/** The engine tick: every open assignment that lapsed, whose caller left the queue, or whose target's session ended. */
 export async function sweepAssignments(owner: EngineLease): Promise<void> {
   const due = await db.execute<{ id: string }>(sql`SELECT a.id FROM offer_assignments a JOIN interactions i ON i.id = a.interaction_id
     JOIN queue_visits v ON v.id = a.visit_id LEFT JOIN agent_sessions s ON s.id = a.target_session_id
@@ -213,8 +185,8 @@ async function resolveDue(d: Decision, assignmentId: string): Promise<void> {
 }
 
 /**
- * MS-2 family 8 for this session: one more genuine miss, and Away (missed calls) at the tenant's limit (MS-4) with the
- * lead's alert. A session no longer current, or already Away, is not counted.
+ * One more genuine miss, and Away at the tenant's limit with the lead's alert. A session no longer current, or
+ * already Away, is not counted.
  */
 export async function countMiss(d: Decision, agentSessionId: string, cause: { interactionId: string; assignmentId?: string; transferId?: string; consultId?: string }): Promise<void> {
   const [s] = await d.tx.select().from(agentSessions).where(eq(agentSessions.id, agentSessionId)).for("update");
@@ -234,7 +206,7 @@ export async function countMiss(d: Decision, agentSessionId: string, cause: { in
   await d.event("alert.raised", { kind: "missed_offers", audience: "lead", userId: s.userId, agentSessionId: s.id, misses }, scope);
 }
 
-/** MS-5 (1): a confirmed join to a caller resets this session's counter. Away stays until the agent or a lead clears it. */
+/** A confirmed join to a caller resets this session's counter. Away stays until the agent or a lead clears it. */
 export async function resetMissesOnConnect(d: Decision, agentSessionId: string | null, scope: { clientId: string; interactionId: string }): Promise<void> {
   if (!agentSessionId) return;
   const [s] = await d.tx.select().from(agentSessions).where(eq(agentSessions.id, agentSessionId)).for("update");
@@ -244,10 +216,6 @@ export async function resetMissesOnConnect(d: Decision, agentSessionId: string |
     { tenantId: s.tenantId, ...scope, agentSessionGeneration: s.generation });
 }
 
-/**
- * MS-5 (2) and (4): the agent's one key, "I'm back", from their current session — or a lead's reset of the agent's
- * current session. Either clears Away (missed calls) and the counter. Idempotent: nothing to clear is still `back`.
- */
 export type BackResult = { status: "back"; wasAway: boolean } | { status: "refused"; reason: "stale_session" | "not_signed_in" };
 export async function clearAway(owner: EngineLease, args: { by: "agent"; userId: string; agentSessionId: string; generation: number }
   | ({ by: "lead"; userId: string; byUserId: string } & Meta)): Promise<BackResult> {
@@ -270,10 +238,6 @@ export async function clearAway(owner: EngineLease, args: { by: "agent"; userId:
   });
 }
 
-/**
- * A lead acknowledges an alert (`alert.raised`, any audience): `alert.acknowledged` and an access-log row, in one
- * decision. Idempotent: an alert already acknowledged is answered with who did it, and nothing is written again.
- */
 export type AckResult = { status: "acknowledged"; already: boolean } | { status: "refused"; reason: "not_found" };
 export async function acknowledgeAlert(owner: EngineLease, args: { eventId: string; byUserId: string } & Meta): Promise<AckResult> {
   return decide(owner, async d => {

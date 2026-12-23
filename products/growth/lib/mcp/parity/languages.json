@@ -1,0 +1,6 @@
+{
+  "action:app/(app)/settings/studio/language-actions.ts#saveFooterWordsAction": "set_footer_words",
+  "action:app/(app)/settings/studio/language-actions.ts#setDefaultLanguageAction": "set_languages",
+  "action:app/(app)/settings/studio/language-actions.ts#turnOffLanguageAction": "set_languages",
+  "action:app/(app)/settings/studio/language-actions.ts#turnOnLanguageAction": "set_languages"
+}

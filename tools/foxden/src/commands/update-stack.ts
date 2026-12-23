@@ -1,7 +1,7 @@
 /**
  * What `foxden update` brings a box besides the new images: this binary's compose files, and the `.env` keys the
- * manifest has gained since the box was installed. Only `foxden init` wrote either before, so a box upgraded by the
- * sidecar alone ran a new build on the last release's compose file and missed every service and key added since
+ * manifest has gained since the box was installed. Only `foxden install` wrote either before, so a box upgraded by the
+ * updater alone ran a new build on the last release's compose file and missed every service and key added since
  * (Fennec's `FENNEC_DB_APP_PASSWORD`, which its compose file refuses to start without, was the first).
  *
  * Two rules keep it safe to run on a box somebody has operated:
@@ -31,7 +31,7 @@ import type { Manifest } from "../manifest/schema.ts";
 import type { FsPort } from "../ports/fs.ts";
 import { ComposeTopologyError, presentComposeFiles } from "../stack/compose.ts";
 import { hasStackFile, stackFile } from "../stack/files.ts";
-import { composeServiceImage, DB_SERVICE, imageMajor, stagedDbImage } from "../stack/postgres.ts";
+import { beforeMajorUpgrade, composeServiceImage, DB_SERVICE, imageMajor, stagedDbImage } from "../stack/postgres.ts";
 import { classifyCopy, sha256Hex } from "../stack/shipped.ts";
 import { pgUpgradeFix } from "./doctor/checks.ts";
 import { CALENDAR_SYNC_CONF, calendarSyncUrl, isUnset, seedOpsFor as initSeedOpsFor } from "./init/plan.ts";
@@ -39,7 +39,7 @@ import { CALENDAR_SYNC_CONF, calendarSyncUrl, isUnset, seedOpsFor as initSeedOps
 /** The mode `init` stages compose files at. */
 const STAGED_MODE = 0o640;
 
-export interface StackFileAction {
+interface StackFileAction {
   /** Relative to the install directory. */
   path: string;
   /** `write`: missing, or an older copy foxden shipped. `unchanged`: already this binary's. `kept`: a copy no release carried. */
@@ -52,7 +52,7 @@ export interface StackSyncPlan {
   files: StackFileAction[];
   /** The `.env` keys that would be added, by name only. */
   addedKeys: string[];
-  /** Keys the box needs and foxden cannot make: a person sets them (`foxden config set`). */
+  /** Keys the box needs and foxden cannot make: a person sets them (`foxden settings set`). */
   needValue: string[];
   /** Why the compose files stayed put while the `.env` keys were added, or null. */
   filesHeld: string | null;
@@ -72,10 +72,10 @@ export function describeSync(plan: StackSyncPlan): string[] {
   const kept = plan.files.filter((f) => f.action === "kept").map((f) => f.path);
   if (written.length > 0) lines.push(`write this foxden's copy of ${written.join(", ")}`);
   if (plan.addedKeys.length > 0) lines.push(`add ${plan.addedKeys.join(", ")} to .env (what you set stays as it is)`);
-  if (kept.length > 0) lines.push(`leave ${kept.join(", ")} alone: no foxden release shipped that copy, so it was edited on the box or deployed from elsewhere`);
+  if (kept.length > 0) lines.push(`leave ${kept.join(", ")} alone: no foxden release shipped that copy, so it was edited on the server or deployed from elsewhere`);
   if (plan.filesHeld !== null) lines.push(plan.filesHeld);
   if (plan.cronRepair) lines.push("point the calendar-sync cron at the app's loopback address: the public one is behind the password gate");
-  if (plan.needValue.length > 0) lines.push(`needs a value from you: ${plan.needValue.join(", ")} (foxden config set <KEY> <value>)`);
+  if (plan.needValue.length > 0) lines.push(`needs a value from you: ${plan.needValue.join(", ")} (foxden settings set <KEY> <value>)`);
   return lines;
 }
 
@@ -104,6 +104,10 @@ async function targetFiles(fs: FsPort, manifest: Manifest, installDir: string, p
   for (const overlay of manifest.stack.overlays) {
     if (present.includes(overlay.file) || (await fs.exists(`${installDir}/${overlay.file}`))) wanted.push(overlay.file);
   }
+  // The box Postgres overlay, on a box that carries it: a newer overlay must reach it, or the product keeps wiring
+  // its services to the server the way an older build did.
+  const box = manifest.stack.boxPostgres?.overlay;
+  if (box !== undefined && (present.includes(box) || (await fs.exists(`${installDir}/${box}`)))) wanted.push(box);
   wanted.push(...manifest.stack.files, path.basename(manifest.envExample));
   if (manifest.id === "recall") wanted.push("infra/caddy/Caddyfile");
   return [...new Set(wanted)].filter((file) => hasStackFile(manifest.id, file));
@@ -209,7 +213,7 @@ export async function planStackSync(input: PlanInput): Promise<StackSyncPlan> {
   let present: readonly string[];
   try {
     const files = await presentComposeFiles(fs, installDir, manifest);
-    if (!files.installed) return skipped(`${manifest.name}'s compose file is not in ${installDir}: not a layout foxden staged`);
+    if (!files.installed) return skipped(`${manifest.title}'s compose file is not in ${installDir}: not a layout foxden staged`);
     present = files.present;
   } catch (error) {
     if (error instanceof ComposeTopologyError) return skipped("the saved stack names a compose file that is missing");
@@ -223,7 +227,7 @@ export async function planStackSync(input: PlanInput): Promise<StackSyncPlan> {
   let filesHeld: string | null = null;
   if (differ !== null) {
     filesHeld =
-      `leave the compose files alone: this box's database runs Postgres ${differ.box} and this foxden's compose file runs ${differ.staged}, ` +
+      `leave the compose files alone: this server's database runs Postgres ${differ.box} and this foxden's compose file runs ${differ.staged}, ` +
       `which cannot read its data (${pgUpgradeFix(manifest, differ.box, differ.staged)})`;
   } else {
     for (const file of await targetFiles(fs, manifest, installDir, present)) {
@@ -241,8 +245,10 @@ export async function planStackSync(input: PlanInput): Promise<StackSyncPlan> {
       }
       // The env example is reference text `init` reads back for its placeholder check, and no release fingerprints it:
       // it is refreshed whenever it differs, where a compose file no release shipped is the operator's.
-      const copy = file === path.basename(manifest.envExample) ? { state: "older" as const } : classifyCopy(manifest.id, file, sha256Hex(onBox));
-      if (copy.state === "unknown") {
+      // A copy whose only edit is the one `foxden update --database` made is still a release's.
+      const copies = [onBox, ...beforeMajorUpgrade(onBox)].map((text) => classifyCopy(manifest.id, file, sha256Hex(text)).state);
+      const copy = file === path.basename(manifest.envExample) || copies.some((state) => state !== "unknown") ? "older" : "unknown";
+      if (copy === "unknown") {
         files.push({ path: file, action: "kept" });
         continue;
       }

@@ -36,7 +36,7 @@ async function oomKills() {
 }
 
 /** Half the container's memory limit, for V8's heap, so a script that hoards memory dies in V8 before the box notices. */
-export async function heapLimitMb() {
+async function heapLimitMb() {
   try {
     const max = (await readFile("/sys/fs/cgroup/memory.max", "utf8")).trim();
     return max === "max" ? null : Math.max(64, Math.floor(Number(max) / 1024 / 1024 / 2));
@@ -46,7 +46,7 @@ export async function heapLimitMb() {
 }
 
 /** The pages in a PDF Chromium printed: each page object is `/Type /Page` (Skia writes no object streams). */
-export function countPages(pdf) {
+function countPages(pdf) {
   return pdf.toString("latin1").match(/\/Type\s*\/Page(?![A-Za-z])/g)?.length ?? 0;
 }
 
@@ -62,7 +62,7 @@ const MM_PER_INCH = 25.4;
 const SIZES = { A4: [210, 297], Letter: [215.9, 279.4] };
 
 /** The page options Library sends, as Chromium's printToPDF takes them. */
-export function printOptions(page = {}) {
+function printOptions(page = {}) {
   const [w, h] = SIZES[page.size ?? "A4"];
   const m = page.margin ?? {};
   return {

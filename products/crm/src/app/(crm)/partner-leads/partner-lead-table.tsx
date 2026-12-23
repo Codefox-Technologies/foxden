@@ -19,7 +19,6 @@ export interface PartnerLeadRowView {
   id: string;
   name: string;
   company: string | null;
-  /** The company's logo when it has one, else the person's face or initials. */
   logo: string | null;
   face: string | null;
   location: string | null;
@@ -27,7 +26,6 @@ export interface PartnerLeadRowView {
   status: PartnerLead["status"];
   owner: { name: string; image: string | null } | null;
   lastTouchAt: string | null;
-  /** The earliest open task: its title, its due day as the server reads it, and whether it has passed. */
   nextTask: { id: string; title: string; due: string | null; overdue: boolean } | null;
   needsNextStep: boolean;
   partner: { id: string; name: string } | null;
@@ -35,15 +33,9 @@ export interface PartnerLeadRowView {
   createdAt: string;
 }
 
-/** Added only from 1400px: at 1280 the name, the next step and the owner take the room. */
 const WIDE = "max-[1399px]:hidden";
 
-/**
- * The partnership leads table, in the Partners list's shape. Every row is one
- * height: the name's second line (company and region) is an `fx-cell-sub`,
- * gone when empty, and every other cell is one line. The row opens the
- * record; the next step's task and the partner it became are their own links.
- */
+/** Every row is one height: the name's second line is an `fx-cell-sub`, gone when empty. */
 export function PartnerLeadTable({
   rows,
   hiddenColumns = [],
@@ -54,16 +46,11 @@ export function PartnerLeadTable({
   custom,
 }: {
   rows: PartnerLeadRowView[];
-  /** The person's column order and dragged widths (column-choice.ts, Corwin); `hiddenColumns` holds the ones they hid. */
   order?: readonly string[];
   widths?: Readonly<Record<string, number>>;
-  /** Prop-drilled: this is a client component and the setting is server-read. */
   hiddenColumns?: readonly string[];
-  /** The list's pager, drawn at the card's foot. */
   footer?: ReactNode;
-  /** Each status's and kind's word, from the instance's lists. */
   words: { status: Record<string, string>; kind: Record<string, string> };
-  /** An admin's own fields as columns (PART-09), as on the Partners list. */
   custom?: CustomColumns;
 }) {
   const t = useTranslations("partnerLeads");
@@ -111,7 +98,7 @@ export function PartnerLeadTable({
                       </Link>
                       {r.testRecord ? <TestBadge className="shrink-0" /> : null}
                     </span>
-                    {/* Empty, it takes no room and the name sits on the row's centre line. */}
+                    {/* Empty, it takes no room. */}
                     {place ? (
                       <span className="fx-cell-sub max-sm:hidden">
                         {[shows("company") ? r.company : null, shows("location") ? r.location : null].filter(Boolean).join(" · ")}

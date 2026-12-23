@@ -26,30 +26,21 @@ import { BOARD_FIELDS_PARAM, parseBoardFields, pickFacts } from "@/modules/board
 import type { TotalResult } from "@/modules/totals/calc";
 import own from "./record-board.module.css";
 
-/** Cards a column shows at first, and grows by: the Opportunities board's step. */
 const STEP = 12;
 /** The records with no value are the column "", which is not an id a column may have. */
 const idOf = (key: string) => key || "-";
 const keyOf = (id: string) => (id === "-" ? "" : id);
 
 interface RecordBoardCard extends RecordCardItem {
-  /** The column it sits in: its value of the grouped field, or "" for none. */
   group: string;
 }
 
-/** A card as the brand board holds it: the board's own shape, with the list's card beside it for the face it draws. */
 type Item = BoardRecord & { card: RecordBoardCard };
 
 /**
- * A list as a board (Corwin): Leads, Contacts or Companies in a column
- * per value of one field, each column with its count. It is the suite's
- * `Board` (drag, a keyboard move, the Move menu on a touch screen, the narrow
- * column tabs), with what is Fennec's here: dropping a card on another column
- * sets the field through its record page's own action, after the earlier-stage
- * question or a required-field popup where the stage has one; a refusal puts
- * the card back and says why. The grouping is the URL's `group`, so a saved
- * view keeps it. The columns are sorted by the data, so a card cannot be put
- * elsewhere in its own column (`reorder` is off).
+ * Dropping a card on another column sets the field through its record page's own action, after the
+ * earlier-stage question or a required-field popup; a refusal puts the card back. The columns are sorted
+ * by the data, so `reorder` is off.
  */
 export function RecordBoard({
   list,
@@ -63,18 +54,11 @@ export function RecordBoard({
 }: {
   list: BoardList;
   field: BoardField;
-  /** What the Group by menu offers. */
   fields: { key: string; label: string }[];
   columns: BoardColumn[];
   cards: RecordBoardCard[];
-  /** How many cards each column loaded; Show more past them asks for more. */
   cap: number;
-  /** The lead stages, on an admin's stage board: each column gets its stage's ⋯. */
   stages?: readonly LeadStage[];
-  /**
-   * The columns the board can add up (Corwin), and the one it adds up
-   * under each column now, by the column's value (`boardTotals`).
-   */
   totals?: { options: { key: string; label: string }[]; column?: string; label?: string; byColumn?: Record<string, TotalResult> };
 }) {
   const search = useSearchParams();
@@ -83,7 +67,6 @@ export function RecordBoard({
   const [fillDialog, askFill] = useRequiredFill("lead");
   const [pending, start] = useTransition();
   const [shown, setShown] = useState<Record<string, number>>({});
-  // Where a dropped card sits until the page answers; the answer redraws the board.
   const [moved, setMoved] = useState<Record<string, string>>({});
   useEffect(() => setMoved({}), [cards]);
 
@@ -98,11 +81,10 @@ export function RecordBoard({
     }
     return out;
   }, [columns, cards, moved]);
-  // On the stage board only a lead still on the ladder moves; anything else moves from any column.
+  // On the stage board only a lead still on the ladder moves.
   const movable = (c: RecordBoardCard) => !field.ladder || field.ladder.includes(groupOf(c));
   const label = (key: string) => columns.find((c) => c.key === key)?.label ?? key;
 
-  // A drop, or a pick from a card's Move menu where there is no drag (a touch screen).
   const moveTo = async (card: RecordBoardCard, to: string) => {
     if (groupOf(card) === to) return;
     const from = groupOf(card);
@@ -113,7 +95,6 @@ export function RecordBoard({
     }
     send(card, to, answer);
   };
-  // The move itself; also what a filled-in popup sends again.
   const send = (card: RecordBoardCard, to: string, answer: boolean | null) => {
     setMoved((prev) => ({ ...prev, [card.id]: to }));
     start(async () => {
@@ -124,7 +105,7 @@ export function RecordBoard({
           delete next[card.id];
           return next;
         });
-        // A lead stage that needs a blank required field (Corwin): fill it in, then the move again.
+        // A lead stage that needs a blank required field: fill it in, then the move again.
         if (result.missing?.length) {
           void askFill({
             sentence: result.error,
@@ -146,10 +127,8 @@ export function RecordBoard({
     return `${path}?${next.toString()}`;
   };
   const groupHref = (key: string) => here({ group: key, cards: null });
-  // What the cards show (Corwin): the fields picked in Edit, else the list's first four.
   const fieldsShown = parseBoardFields(search.get(BOARD_FIELDS_PARAM));
   const fieldOptions = [...new Map(cards.flatMap((c) => c.facts ?? []).flatMap((f) => (f.key ? [[f.key, { key: f.key, label: f.label }] as const] : []))).values()];
-  // A column in the words its card uses, where a card shows it.
   const wordFor = (key: string, fallback: string) => fieldOptions.find((f) => f.key === key)?.label ?? fallback;
   const totalOptions = totals?.options.map((o) => ({ key: o.key, label: wordFor(o.key, o.label) }));
   const totalLabel = totals?.column && totals.label ? wordFor(totals.column, totals.label) : undefined;
@@ -162,7 +141,7 @@ export function RecordBoard({
     const title = (
       <>
         <span title={col.label} className={cx("min-w-0 truncate", col.key === "" && "text-muted-foreground")}>
-          {/* The chip ellipsises its own word: an inline chip in a truncating span was cut mid-word ("Outreach attem") in a narrow column. */}
+          {/* The chip ellipsises its own word: an inline chip in a truncating span is cut mid-word. */}
           {col.tone ? <Badge tone={col.tone} className="fx-chip-dot max-w-full"><span className="min-w-0 truncate">{col.label}</span></Badge> : col.label}
         </span>
       </>
@@ -174,7 +153,7 @@ export function RecordBoard({
       count,
       noDrop: !col.droppable,
       heading: stage ? <LeadStageHead stage={stage} stages={stages!}>{title}</LeadStageHead> : title,
-      // The column's total (Corwin): over every card it holds, one line per currency.
+      // Over every card it holds, one line per currency.
       total: totalLabel ? (
         <span title={totalLabel} data-column-total="">
           {totals?.byColumn?.[col.key] ? totalText(totals.byColumn[col.key]!).join(" · ") : "—"} <span className="font-normal">{totalLabel.toLowerCase()}</span>
@@ -191,7 +170,6 @@ export function RecordBoard({
             Show {Math.min(STEP, rows.length - visible)} more
           </button>
         ) : count > rows.length ? (
-          // Every card loaded is showing and the column holds more: load more per column.
           <Link
             href={moreHref}
             scroll={false}
@@ -255,9 +233,7 @@ export function RecordBoard({
   );
 }
 
-/** A list's card in the board's shape: who, under them the line the list shows, its chips and its first facts. */
 function RecordCard({ card, fields }: { card: RecordBoardCard; fields: string[] | null }) {
-  // The picked fields, else the first four, so a column reads down; the rest are a click away on the record.
   const facts = pickFacts(card.facts ?? [], fields);
   return (
     <BoardCard href={card.href} title={card.title} lead={card.mark ?? <Avatar name={card.title} image={card.image} size="sm" />} meta={card.subtitle} chips={card.badges}>

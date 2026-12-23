@@ -1,0 +1,53 @@
+{
+  "id": "01-hero",
+  "about": "A hero rewrite keeps its id, layout, band, picture and button target",
+  "brief": "Three shorter parts, add the free stool trial.",
+  "voice": {
+    "version": 1,
+    "tone": "Plain and friendly.",
+    "useWords": [
+      "racking"
+    ],
+    "avoidWords": [
+      "cheap"
+    ],
+    "signOff": "The Larkmoor team",
+    "examples": [],
+    "hashtags": [
+      "#racking",
+      "#warehouse"
+    ]
+  },
+  "current": {
+    "type": "hero",
+    "id": "herocur01",
+    "heading": "Spring open day",
+    "text": "Come and see us.",
+    "image": {
+      "src": "/api/public/images/0123456789abcdef0123456789abcdef.png",
+      "alt": "The showroom"
+    },
+    "layout": "behind",
+    "band": "tint",
+    "button": {
+      "label": "Save your place",
+      "href": "#formcur01"
+    }
+  },
+  "page_words": "Spring open day. Thursday 19 March, 10am to 4pm. Free stool trial on the day.",
+  "material": [],
+  "good": {
+    "name": "Hero",
+    "block": {
+      "type": "hero",
+      "heading": "Spring open day at Columbus",
+      "text": "Thursday 19 March, 10am to 4pm: demonstrations and coffee.",
+      "button_label": "Book a place"
+    },
+    "explanation": "Shorter."
+  },
+  "expect": {
+    "must_mention": [],
+    "figures_allowed": 1
+  }
+}

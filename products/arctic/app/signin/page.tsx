@@ -24,27 +24,16 @@ import {
 } from "./PasswordScreens";
 import { withBasePath } from "@codefox/shared/http/base-path";
 import { GoogleMark, MicrosoftMark } from "@brand/react/icons";
-import type { SsoEntry } from "@brand/react/SignInScreen";
+import { noAccessEntry } from "@brand/react/messages/signIn";
+import { SignInScreen, type SsoEntry } from "@brand/react/SignInScreen";
+import { adminHome } from "@codefox/shared/access/directory";
+import { ArcticLockup, Byline } from "@/components/Logo";
 
 export const metadata: Metadata = { title: "Sign in" };
 
 /**
- * Server shell for the sign-in screen: the page decides which buttons exist and
- * whose directory they reach, because only the server can see `AUTH_GOOGLE_ID` /
- * `AUTH_OIDC_ID` / `AUTH_OIDC_ISSUER`. The form itself stays a client
- * component (it needs `useSearchParams` and `signIn`).
- *
- * Read per request, not per build: the root layout is `force-dynamic`, which is
- * what lets a prebuilt image pick up an operator's env at boot — the same
- * reason `brand()` is runtime env rather than `NEXT_PUBLIC_*`. Per request also
- * means an admin's change in Settings lands on the next load rather than the
- * next deploy, which is the point of resolving through the settings store.
- *
- * It also sends an already-signed-in visitor straight back out — this page is
- * excluded from the middleware matcher, so it is the one route that renders
- * with no session check of its own. There is no revoked-but-valid session to
- * strand here the way there is in the den products: `jwt` returns null for a
- * denied user, so a session that exists at all is one that may proceed.
+ * A server shell, because only the server sees which providers are configured; per request, so a change in
+ * Settings lands on the next load. The proxy does not cover this page, so it checks the session itself.
  */
 export default async function SignIn({
   searchParams,
@@ -52,38 +41,27 @@ export default async function SignIn({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   if (await auth()) {
-    // Where the sign-in would have landed them: a plain `/`, or the MCP
-    // authorization request that parked here while they signed in. Never back
-    // to this page — `callbackUrl` is caller-supplied, and `/signin` is the one
-    // same-origin value that would loop for ever.
+    // Never back to this page: `callbackUrl` is the caller's, and `/signin` would loop for ever.
     const target = signInReturnPath(new URLSearchParams(flatten(await searchParams)), appBase() || undefined);
     redirect(target === "/signin" || target.startsWith("/signin?") ? "/" : target);
   }
   const providers = signInProviders();
   const params = Object.fromEntries(flatten(await searchParams));
-  // Not on a box with Arctic's password door on: that door is the default screen there (break-glass).
-  // Signed in once, signed in everywhere (the suite rule, `shouldAutoStartCodefox`, as Corsac's page asks it):
-  // with Codefox on, go straight to Admin, which sends a person it already knows back signed in. The page is
-  // drawn for a refusal (`error`), a sign-out just done (`signed_out`), the password door (`?local=1`, the way in
-  // while Admin is down), and for the links a person must read: an invitation, a reset, the first-run setup
-  // link and the note that a password was set. Only while Admin answers (`codefoxAdminAnswering`, a short look
-  // remembered for a few seconds): with Admin down the page draws itself, as before, rather than strand the visitor.
+  // With Codefox on, go straight to Admin. The page is drawn for a refusal, a sign-out just done, `?local=1`
+  // (the way in while Admin is down) and the links a person must read. Not on a box with the password door, and
+  // not while Admin is down.
   const link = params.invite || params.reset || params.setup || params.notice;
   const issuer = codefoxIssuer();
   if (!link && !providers.password && issuer && shouldAutoStartCodefox(providers.codefox, params) && (await codefoxAdminAnswering(issuer))) {
     redirect(`/api/auth/codefox/start?callbackUrl=${encodeURIComponent(signInReturnPath(new URLSearchParams(params), appBase() || undefined))}`);
   }
+  const noAccess = providers.codefox && params.error === "AccessDenied" ? noAccessEntry("refused", adminHome(process.env), "recall") : null;
+  if (noAccess) return <SignInScreen brand={<><ArcticLockup height={36} /><Byline /></>} noAccess={noAccess} />;
   const operator = signInOperator((await orgBrand()).orgName);
-  // The password door's screens (`PasswordScreens.tsx`), when it is on.
-  // `?method=sso` is the way from them to the SSO buttons on a box that has
-  // both; a box with no password door renders exactly what it always did.
   if (providers.password && params.method !== "sso") {
     const error = passwordError(params.error);
-    // What a refused form typed that is not a secret, so it is not lost
-    // (lib/password-routes.ts `refuse`). Only read beside an error.
-    // The path each form refuses back to, so a value kept for one form is
-    // never read into another (the invite route's `back`, the setup route's).
-    // The setup route refuses back to its own link, so the first-run form keeps what was typed.
+    // What a refused form typed that is not a secret. Kept only for the form that was refused, never read into
+    // another.
     const back = params.invite
       ? `/signin?invite=${encodeURIComponent(params.invite)}`
       : params.setup
@@ -113,8 +91,8 @@ export default async function SignIn({
       );
     }
     if (!(await hasAnyUser())) {
-      // First run opens only with the setup link (`/signin?setup=<token>`, ARCTIC_SETUP_TOKEN): whoever reaches a fresh
-      // box first must not become its admin. A wrong token is not echoed and not kept.
+      // First run opens only with the setup link: whoever reaches a fresh box first must not become its admin. A
+      // wrong token is not echoed and not kept.
       if (!arcticSetupTokenOk(params.setup)) {
         return <SetupClosedScreen missing={arcticSetupTokenMissing()} wrong={params.error === "setup_token"} />;
       }
@@ -145,18 +123,14 @@ export default async function SignIn({
       sso={ssoIdentityFromSettings()}
       inviteOnly={admissionMode() === "members"}
       oidcProviderId={oidcProviderId()}
-      // The OIDC door's version of the Codefox rule above: the same pages are
-      // still drawn (a refusal, `signed_out`, `?local=1`, a link to read).
       autoStart={!link && !providers.password && !providers.codefox && providers.oidc && oidcAutoStart() && shouldAutoStartCodefox(true, params)}
     />
   );
 }
 
 /**
- * The SSO entries above the password form, on a box with both. Codefox Auth's
- * and Microsoft's start routes are plain links; Google and OIDC are Auth.js
- * providers that need a CSRF-bearing POST, so their entry is the existing SSO
- * screen. Google and Microsoft carry their marks (`provider`).
+ * Codefox Auth and Microsoft are plain links; Google and OIDC need a CSRF-bearing POST, so their entry is the
+ * SSO screen.
  */
 function ssoEntry(
   providers: ReturnType<typeof signInProviders>,
@@ -185,7 +159,6 @@ function ssoEntry(
   return doors.length ? doors : null;
 }
 
-/** Auth.js's params are single-valued; a repeated key keeps its first value. */
 function flatten(params: Record<string, string | string[] | undefined>): [string, string][] {
   return Object.entries(params).flatMap(([key, value]) => {
     const first = Array.isArray(value) ? value[0] : value;

@@ -1,8 +1,8 @@
 import { GET as pdfjsData } from "@/app/api/pdfjs/[version]/[dir]/[file]/route";
 
 /**
- * PDF.js' own data for a room's PDFs, on the rooms' origin, which serves nothing under /api/
- * (lib/outside/host.ts): the same public files app/api/pdfjs serves, under the room link's own path.
+ * PDF.js' public files under the room link's own path, because the rooms' origin serves nothing under
+ * /api/.
  */
 export const runtime = "nodejs";
 

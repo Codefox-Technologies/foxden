@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { apiGate } from "@/lib/api/gate";
+import { keyedPost } from "@/lib/api/idempotency";
 import { problem, zodProblem } from "@codefox/shared/http/problems";
 import { db } from "@/lib/db/client";
 import { forms } from "@/lib/db/schema";
@@ -41,9 +42,7 @@ export async function GET(req: Request, ctx: Ctx): Promise<Response> {
  * 422 for the batch (dashboard parity). Audits `recipient.add` under the
  * apiKey actor — ids and counts only, never emails.
  */
-export async function POST(req: Request, ctx: Ctx): Promise<Response> {
-  const gate = await apiGate(req, "readwrite");
-  if (gate instanceof Response) return gate;
+export const POST = keyedPost<Ctx>("readwrite", async (req, gate, ctx) => {
   const { id } = await ctx.params;
   let json: unknown;
   try {
@@ -71,4 +70,4 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
     prefill,
   });
   return Response.json(result, { headers: gate.headers });
-}
+});

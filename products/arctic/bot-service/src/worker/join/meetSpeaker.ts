@@ -1,58 +1,40 @@
 /**
- * Google Meet speaker attribution — reading who is talking off the live-caption
- * strip. Split out of meet.ts so the DOM parsing (the part that silently breaks
- * when Meet reshuffles its markup, and the reason every transcript line read
- * "Speaker") is unit-tested against jsdom fixtures instead of only ever running
- * blind inside a real browser on the VPS.
- *
- * `readActiveSpeaker` is deliberately SELF-CONTAINED: it takes its selectors as a
- * plain-data argument and references nothing from module scope. Production wraps
- * its serialized source with `meetSpeakerEvaluationSource`; tests can also call
- * it directly against jsdom fixtures. Keep its body closure-free — imports or
- * module references compile fine but throw once evaluated inside the page.
+ * `readActiveSpeaker` runs inside the page, so keep it self-contained: it takes its selectors as data, and a
+ * reference to module scope compiles fine and throws there.
  */
 
 import { serializedPageCall } from "./pageEvaluate.js";
 
 export interface SpeakerSelectors {
   /**
-   * Google's caption speaker-name badge. These are obfuscated classes Meet
-   * churns every few months (see RUNBOOK §5). The badge path is the PRIMARY,
-   * roster-independent signal — Google's own diarization label — and the
-   * roster-name fallback below covers a churn until the class is refreshed here.
-   * Sourced from recall.ai's production Google Meet bot.
+   * The caption badge with the speaker's name: an obfuscated class that Meet changes every few months. It needs
+   * no roster; the roster fallback below covers a change until this is updated.
    */
   badgeSel: string;
-  /** Container(s) that hold the live-caption lines. Tried in order. */
+  /** Tried in order. */
   regionSelectors: string[];
 }
 
-/** Current known-good selectors. Update `badgeSel` here (one place) when Meet
- *  renames the caption badge — everything else keys off the roster fallback. */
+/** When Meet renames the badge, change `badgeSel` here. */
 export const SPEAKER_SELECTORS: SpeakerSelectors = {
   badgeSel: ".NWpY1d, .xoMHSc",
   regionSelectors: ['[role="region"][aria-label*="caption" i]', ".a4cQT"],
 };
 
-/**
- * Exact source evaluated in Chromium. Do not pass `readActiveSpeaker` directly
- * to Playwright: tsx may leave module-scope `__name` calls in its serialized
- * body. `serializedPageCall` supplies that helper inside the page realm.
- */
+/** Never pass `readActiveSpeaker` straight to Playwright: tsx can leave `__name` calls in it. */
 export function meetSpeakerEvaluationSource(
   cfg: SpeakerSelectors
 ): string {
   return serializedPageCall(readActiveSpeaker, cfg);
 }
 
-export type SpeakerStrategy = "badge" | "roster-caption" | "speaking-tile" | "none";
+type SpeakerStrategy = "badge" | "roster-caption" | "speaking-tile" | "none";
 
 export interface SpeakerRead {
   /** Who is speaking now, or null when no signal resolved (→ "Speaker" fallback). */
   speaker: string | null;
-  /** Which path produced it — surfaced in the stuck-attribution diagnostic. */
   strategy: SpeakerStrategy;
-  /** Diagnostics: COUNTS ONLY (never names) for the stuck-attribution log. */
+  /** Counts only, never names. */
   regionFound: boolean;
   badgeCount: number;
   tileCount: number;
@@ -60,24 +42,12 @@ export interface SpeakerRead {
 }
 
 /**
- * Read the active speaker from the Meet DOM. Runs in the PAGE context (or jsdom).
- * Strategy ladder, most reliable first:
- *   1. badge          — the LAST caption speaker badge = Google's own diarization
- *                       label. Roster-independent; immune to everything except a
- *                       badge-class rename. This is what was missing: the old code
- *                       refused to look at captions at all unless it could first
- *                       enumerate the tile roster, so a stale tile selector took
- *                       the caption path down with it.
- *   2. roster-caption — last leaf inside the caption region whose exact text is a
- *                       known participant name. Class-agnostic; covers a badge
- *                       rename as long as the tile roster still reads.
- *   3. speaking-tile  — the highlighted tile, for the window before captions are up.
+ * Runs in the page. Most reliable first: the last caption badge (needs no roster), then the last caption text
+ * that is a known name (survives a badge rename), then the highlighted tile (before captions are up).
  */
 export function readActiveSpeaker(cfg: SpeakerSelectors): SpeakerRead {
-  // Meet stashes a tile's name in different places across builds: as the value of
-  // a marker attribute, in a hover tooltip, or as the text of a name span whose
-  // class is obfuscated (e.g. `.zWGUib`, which `[class*="name"]` does NOT match).
-  // Read attribute-or-text for each candidate so a class churn doesn't blind us.
+  // Meet puts a tile's name in an attribute, a tooltip or a span with an obfuscated class, depending on the
+  // build.
   const nameOfTile = (tile: Element): string | null => {
     const fromEl = (el: Element | null): string | null => {
       if (!el) return null;
@@ -106,8 +76,7 @@ export function readActiveSpeaker(cfg: SpeakerSelectors): SpeakerRead {
     if (n) rosterNames.add(n);
   }
 
-  // The caption strip is aria-live in every build, so the fallbacks below survive
-  // an aria-label rename or a non-English locale (where "Captions" is localized).
+  // The strip is aria-live in every build, so this survives a renamed or translated label.
   const regionByRosterText = (lives: Element[]): Element | null => {
     if (rosterNames.size === 0) return null;
     for (const el of lives) {
@@ -148,7 +117,6 @@ export function readActiveSpeaker(cfg: SpeakerSelectors): SpeakerRead {
   };
 
   if (region) {
-    // 1) Last speaker badge = current speaker.
     const badges = Array.from(region.querySelectorAll(cfg.badgeSel));
     result.badgeCount = badges.length;
     for (let i = badges.length - 1; i >= 0; i--) {
@@ -159,14 +127,13 @@ export function readActiveSpeaker(cfg: SpeakerSelectors): SpeakerRead {
         return result;
       }
     }
-    // 2) Class-agnostic: last leaf in the region whose exact text is a roster name.
     if (rosterNames.size > 0) {
       const leaves = Array.from(region.querySelectorAll("span, div"));
       let match: string | null = null;
       for (const el of leaves) {
         if (el.children.length !== 0) continue;
         const t = (el.textContent || "").trim();
-        if (t && rosterNames.has(t)) match = t; // DOM order → last wins = current
+        if (t && rosterNames.has(t)) match = t; // In DOM order, so the last wins.
       }
       if (match) {
         result.speaker = match;
@@ -176,8 +143,7 @@ export function readActiveSpeaker(cfg: SpeakerSelectors): SpeakerRead {
     }
   }
 
-  // 3) Highlighted speaking tile (before captions are up). "speaking" only, NOT
-  //    "presenting" — a screen-share marks the presenter's tile for the whole share.
+  // "speaking" only, never "presenting": a screen share marks the presenter's tile the whole time.
   for (const tile of tiles) {
     if (tile.querySelector('[class*="speaking" i], [aria-label*="speaking" i]')) {
       const n = nameOfTile(tile);

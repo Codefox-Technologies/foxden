@@ -1,23 +1,15 @@
 /**
- * What an artifact's frame is served (design §10): its stored HTML, rewritten for the
- * sandbox on every request, never stored. The stored version is the same for every reader; reader fields
- * are filled in the browser by the runtime, from the page's message.
- *
- * - Its own files are written in: stylesheets and scripts as `<style>` and `<script>`, fonts always and
- *   images up to the inline limit as `data:` URLs. Larger images, and video and audio always, are named
- *   by their hash on this frame's media path (`/_m/<token>/<hash>`), streamed and never inlined.
- * - Anything that names another origin, or a file the artifact does not have, is dropped (the author was
- *   told at save time). Hyperlinks stay: the runtime asks the page to open one, and the page asks the
- *   reader. With scripts off they are dropped too, since nothing could ask.
- * - What could load or navigate on its own is taken out: `<base>`, `<meta http-equiv>` (a refresh),
- *   every `<link>` (WebKit preconnects whatever the policy says), frames, objects and embeds, and form
- *   targets and pings.
- * - The runtime goes in first, before a line of the artifact runs.
- * - Every script the served page holds (the runtime, the page's own, its files written in, an SVG's) is given
- *   the answer's nonce, which the frame's second policy asks of a script element (csp.ts).
- *
- * The result is parsed again and refused if anything taken out came back (markup that reads one way to
- * a parser and another once serialised).
+ * An artifact's stored HTML, rewritten for the sandbox on every request, never stored.
+ * - Its own files are written in; larger images, and video and audio always, are named by hash on the
+ * frame's media path.
+ * - Anything that names another origin, or a file the artifact does not have, is dropped. Hyperlinks stay
+ * with scripts on: the runtime asks the page, and the page asks the reader.
+ * - What could load or navigate on its own is taken out: `<base>`, `<meta http-equiv>`, every `<link>`
+ * (WebKit preconnects whatever the policy says), frames, objects, embeds, form targets and pings.
+ * - The runtime goes in first, before a line of the artifact runs, and every script gets the answer's
+ * nonce (csp.ts).
+ * The result is parsed again and refused if anything taken out came back: markup can read one way to a
+ * parser and another once serialised.
  */
 import { defaultTreeAdapter, serialize } from "parse5";
 import type { FrameMode } from "@/lib/db/schema";
@@ -25,7 +17,6 @@ import {
   attr,
   cssRefs,
   HTML_NS,
-  isElement,
   parseDocument,
   rawText,
   removeAttr,
@@ -50,13 +41,10 @@ export interface ServedAsset {
 export interface RenderInput {
   html: string;
   assets: ReadonlyMap<string, ServedAsset>;
-  /** An asset's bytes (only ever one the page writes in). */
   read: (hash: string) => Promise<Buffer>;
-  /** Where a streamed asset is served for this frame. */
   mediaUrl: (hash: string) => string;
   inlineMaxBytes: number;
   mode: FrameMode;
-  /** The runtime's source, for a frame with scripts on. */
   runtime: string | null;
   /** This answer's nonce, for a frame with scripts on: every script served carries it (csp.ts `scriptNoncePolicy`). */
   nonce?: string | null;
@@ -107,7 +95,6 @@ export async function renderFrame(input: RenderInput): Promise<string> {
     return null;
   };
 
-  /** A stylesheet's text with what it names written in, from the file at `from`. */
   const css = async (sheet: string, from: string, depth: number, seen: Set<string>): Promise<string> => {
     const urls = new Map<string, string | null>();
     const imports = new Map<string, string>();
@@ -210,8 +197,8 @@ export async function renderFrame(input: RenderInput): Promise<string> {
 }
 
 /**
- * The served page, parsed as the browser will: nothing that loads or navigates on its own may be in it, and where
- * the answer has a nonce, no script without it.
+ * Parsed as the browser will: nothing that loads or navigates on its own may be in it, and where the
+ * answer has a nonce, no script without it.
  */
 export function assertClean(html: string, scripting: boolean, nonce: string | null = null): void {
   const found: string[] = [];
@@ -221,5 +208,3 @@ export function assertClean(html: string, scripting: boolean, nonce: string | nu
   });
   if (found.length) throw new Error(`an artifact's served page still holds ${[...new Set(found)].join(", ")}`);
 }
-
-export { isElement };

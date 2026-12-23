@@ -5,9 +5,8 @@ import { deals } from "./crm";
 import { leads } from "./leads";
 
 /**
- * The milestone log (migration 0093): one row per proof that a company reached
- * a step of the sales cycle. Never deleted; a mistake is voided. The rules that
- * write and read it live in `modules/milestones`.
+ * One row per proof that a company reached a step of the sales cycle (migration 0093). Never deleted; a
+ * mistake is voided. The rules live in `modules/milestones`.
  */
 export const pipelineMilestones = pgTable(
   "pipeline_milestones",

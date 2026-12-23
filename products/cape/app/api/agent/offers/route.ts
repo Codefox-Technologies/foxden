@@ -16,9 +16,9 @@ export async function GET(req: Request) {
   await touchAgentSession(session.id);
   const offers = await listOffers(session.tenantId, user.id);
   await noteTransferAlerting(user.id, offers.filter(o => o.transfer).map(o => o.interactionId));
-  // Stage 5c: a colleague's consult ask, handed over by this poll as the card shown (the first offer), starts its 20 s to answer (TX-4).
+  // A colleague's consult ask, handed over by this poll as the card shown (the first offer), starts its 20 s to answer.
   await noteConsultAlerting(user.id, offers[0]?.consult ? [offers[0].interactionId] : []);
-  // Plan 04 Phase 1: a lead's assignment is delivered when this poll hands it over; Away (missed calls) rides the poll.
+  // A lead's assignment is delivered when this poll hands it over; Away (missed calls) rides the poll.
   await noteAssignmentDelivery(session.id, offers.filter(o => o.assignment).map(o => o.interactionId));
   return Response.json({ offers: offers.map(o => ({ ...o, waitingSince: o.waitingSince.toISOString() })), pendingOffline: await pendingOffline(user.id),
     away: await agentAway(session.id),

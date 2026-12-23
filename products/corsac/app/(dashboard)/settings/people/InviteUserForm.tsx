@@ -10,7 +10,6 @@ import { inviteUserAction } from "../actions";
 import { formMessage } from "../form-message";
 import s from "../settings.module.css";
 
-/** Email an invite link. Refusals (duplicate address, bad input) are said above the button. */
 export default function InviteUserForm() {
   return (
     <ActionForm
@@ -29,8 +28,6 @@ export default function InviteUserForm() {
       <Field className={s.field} label={MEMBERSHIP_COPY.inviteEmailLabel} required>
         <Input name="email" type="email" autoComplete="off" />
       </Field>
-      {/* The role is decided here, one act instead of two (invite, wait,
-          promote), which is what Arctic and Fennec both do. */}
       <Field className={s.short} label={MEMBERSHIP_COPY.inviteRoleLabel}>
         <Select name="role" defaultValue="member">
           {ROLES.map((r) => (

@@ -3,7 +3,7 @@ import type { FormDefinition } from "@codefoxai/pampas-core";
 import { db } from "@/lib/db/client";
 import { forms, formVersions, responses } from "@/lib/db/schema";
 
-export interface FormListItem {
+interface FormListItem {
   id: string;
   key: string;
   name: string;
@@ -14,7 +14,7 @@ export interface FormListItem {
   publishedVersionNumber: number | null;
 }
 
-export interface BuilderSnapshot {
+interface BuilderSnapshot {
   definition: FormDefinition;
   revision: number;
   status: string;
@@ -23,11 +23,7 @@ export interface BuilderSnapshot {
   retention: { responseDays: number | null; fileDays?: number | null } | null;
 }
 
-/**
- * A form's field keys are locked once it has a live (non-test) response: exports,
- * webhooks and integrations name answers by key. The builder disables the key
- * input and a save that changes an existing field's key is refused.
- */
+/** Exports, webhooks and integrations name answers by key. */
 export async function formKeysLocked(formId: string, executor: Pick<typeof db, "select"> = db): Promise<boolean> {
   const rows = await executor
     .select({ id: responses.id })
@@ -72,7 +68,7 @@ export async function getBuilderFormName(formId: string): Promise<string | null>
   return form?.name ?? null;
 }
 
-export interface FormDetail {
+interface FormDetail {
   id: string;
   key: string;
   name: string;
@@ -84,12 +80,7 @@ export interface FormDetail {
   definitionRevision: number;
 }
 
-/**
- * One form for the keyed surfaces (GET /api/v1/forms/{id} and MCP's
- * `get_form`): the list summary columns plus the CURRENT working definition
- * and its revision — never the whole row (forms carries passwordHash and
- * other server-side columns). Null when the id is unknown.
- */
+/** Never the whole row: forms carries passwordHash. */
 export async function getFormDetail(formId: string): Promise<FormDetail | null> {
   const [row] = await db
     .select({

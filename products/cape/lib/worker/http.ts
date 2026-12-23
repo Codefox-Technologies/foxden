@@ -3,11 +3,11 @@ import { connect } from "node:net";
 import { chmod, unlink } from "node:fs/promises";
 import { env } from "@/lib/config/env";
 import { z } from "zod/v3";
-import { constantTimeEquals } from "@/lib/constant-time";
+import { safeEqual } from "@codefox/shared/crypto/purpose-keys.ts";
 import { markPossiblyDelivered } from "@/lib/executor/submissions";
 import type { ExecutorGate } from "@/lib/executor/lease";
 import { wrapUpAi } from "@/lib/ai/draft-types";
-import type { acceptService, agentJoinService, agentStatusService, callbackService, claimService, consultService, decisionService, deviceTokenService, dialService, hangUpService, holdService, leadCallService, leadService, lineService, releaseService, transferService, declineService, menuService, worklistService, wrapUpService } from "./service";
+import type { acceptService, agentJoinService, agentStatusService, callbackService, claimService, consultService, decisionService, deviceTokenService, dialService, hangUpService, holdService, leadCallService, leadService, lineService, releaseService, transferService, declineService, menuService, worklistService, skipWrapUpService, wrapUpService } from "./service";
 import type { previewService, recordingPauseService } from "./service";
 import type { superviseService } from "./service";
 import type { powerService } from "./service";
@@ -18,91 +18,70 @@ import { DEVICE_TOKEN_RPC_TIMEOUT_MS, PREVIEW_RPC_TIMEOUT_MS } from "@/lib/voice
 /** G7a: a decision RPC that has said nothing for this long is cut. */
 const RPC_IDLE_MS = 2000;
 
-/** Why a device token was not issued, for the engine log: an error's name and
- * message, and a provider API error's path with ids elided — never a token or key. */
+/** Never a token or key. */
 function mintFailure(error: unknown): string {
   if (!(error instanceof Error)) return "unknown";
   const path = (error as { path?: unknown }).path;
   return `${error.name}: ${error.message}${typeof path === "string" ? ` on ${path.replace(/\/[0-9a-f-]{20,}/gi, "/:id")}` : ""}`.slice(0, 200);
 }
 
-/** Thin, authenticated loopback (or Unix socket) relay; no policy or decision logic lives here. */
+/** No policy or decision logic lives here. */
 export async function listenForDecisions(args: {
   port: number; secret: string | undefined; gate: ExecutorGate;
-  /** Review F2 I1: a Unix socket path to listen on instead of 127.0.0.1:port (default: `CAPE_ENGINE_SOCKET`). */
   socket?: string;
-  /** Stage 11 P1d: the commit this engine runs (`GIT_SHA`), for `/health` — what `/api/healthz/deploy` compares. */
   version?: string | null;
-  /** Review F2 I7 (a): an engine started with no phone account (`lib/engine/unconfigured.ts`): `/health` says so. */
   providerUnconfigured?: boolean;
   /**
-   * Driver parity: a line with no join app (Twilio: TWILIO_TWIML_APP_SID unset) serves inbound but no agent
-   * leg, so none of the console's services below is given. Every console request it cannot serve is then refused by name,
-   * `softphone_unconfigured` (503) — not a bare 404 the console read as "Cape isn't answering", for ever.
+   * A line with no join app serves inbound but no agent leg. Console requests are then refused by name, not with a bare
+   * 404 the console reads as "Cape isn't answering".
    */
   softphoneUnconfigured?: boolean;
   plan: ReturnType<typeof decisionService>;
-  /** The agent leg (OR-2). Optional so a worker without a TwiML App still serves inbound. */
   agentJoin?: ReturnType<typeof agentJoinService>;
   accept?: ReturnType<typeof acceptService>;
   claim?: ReturnType<typeof claimService>;
   hangUp?: ReturnType<typeof hangUpService>;
   wrapUp?: ReturnType<typeof wrapUpService>;
+  skipWrapUp?: ReturnType<typeof skipWrapUpService>;
   deviceToken?: ReturnType<typeof deviceTokenService>;
   worklist?: ReturnType<typeof worklistService>;
   hold?: ReturnType<typeof holdService>;
   transfer?: ReturnType<typeof transferService>;
   decline?: ReturnType<typeof declineService>;
-  /** Stage 5c: consult a colleague, its three keys, and Leave call. */
   consult?: ReturnType<typeof consultService>;
-  /** Stage 5d: Pause recording / Resume recording. */
   recordingPause?: ReturnType<typeof recordingPauseService>;
-  /** EC console watchdog. */
   release?: ReturnType<typeof releaseService>;
   line?: ReturnType<typeof lineService>;
-  /** Plan 03 P1: an outbound call from the dial pad. */
   dial?: ReturnType<typeof dialService>;
   menu?: ReturnType<typeof menuService>;
-  /** M1 slice 4a: forced offline (lead) and deactivation (admin). */
   agentStatus?: ReturnType<typeof agentStatusService>;
-  /** Plan 04 Phase 1: the lead's queue control and alerts, and the agent's "I'm back". */
   lead?: ReturnType<typeof leadService>;
-  /** Plan 03 P5: a callback's Call now and Mark done, and a lead's bulk reassign. */
   callbacks?: ReturnType<typeof callbackService>;
-  /** Plan 03 P6: Call on the Preview card. */
   leadCall?: ReturnType<typeof leadCallService>;
-  /** The Preview card's read (its lead and each number's verdict), where the outbound switches are. */
   preview?: ReturnType<typeof previewService>;
-  /** Stage 5e: a lead's Listen / Whisper / Barge, its mode keys and Stop listening. */
   supervise?: ReturnType<typeof superviseService>;
-  /** Plan 07 P3: a power run's Start / Pause / Resume / Stop, and its next call. */
   power?: ReturnType<typeof powerService>;
-  /** 0081: the engine's own outbound switches (`CAPE_OUTBOUND`, the line's evidence, D9's install switch), for Settings →
-   * Calling and Setup — the true state, not the web process's reading of its own environment. */
+  /** The true state, not the web process's reading of its own environment. */
   outboundStatus?: () => { on: boolean; placesOutbound: boolean; ownB2bSales: boolean; countries?: Record<string, CountryPermission> };
 }): Promise<Server> {
   if (!args.secret) throw new Error("engine_rpc_secret_missing");
   const secret = args.secret;
   const socket = args.socket ?? env().CAPE_ENGINE_SOCKET;
-  // The console's call-scoped requests: the route authenticated the user, the
-  // worker re-reads the session and refuses anything not current for THAT user.
+  // The route authenticated the user; the worker re-reads the session and refuses anything not current for THAT user.
   const agentCall = { userId: z.string().regex(/^usr_[A-Za-z0-9]{16}$/), agentSessionId: z.string().regex(/^ses_[A-Za-z0-9]{16}$/),
     generation: z.number().int().positive(), interactionId: z.string().regex(/^int_[A-Za-z0-9]{16}$/) };
   const server = createServer(async (req, res) => {
     res.setHeader("cache-control", "no-store");
     // On a Unix socket the file's mode (0600, Cape's uid) is the transport boundary that loopback is on TCP.
-    if ((!socket && req.socket.remoteAddress !== "127.0.0.1") || !constantTimeEquals(req.headers.authorization ?? "", `Bearer ${secret}`)) {
+    if ((!socket && req.socket.remoteAddress !== "127.0.0.1") || !safeEqual(req.headers.authorization ?? "", `Bearer ${secret}`)) {
       res.writeHead(403).end(); return;
     }
     if (req.method !== "POST") { res.writeHead(405).end(); return; }
-    // Flake: a Telnyx mint is several API round trips, plus a sweep of
-    // expired credentials when it creates one (~0.12 s per credential). The
-    // relay waits DEVICE_TOKEN_RPC_TIMEOUT_MS for it; the socket must wait as
-    // long, or the 2 s cut answers the console 503 for a mint that succeeded.
-    // Stage 5e: a supervision's start mints the lead's browser credential too.
+    // Minting a Telnyx credential is several API round trips. The socket must wait as long as the relay, or its 2 s cut
+    // answers 503 for a mint that succeeded.
     const deviceToken = req.url === "/device-token" || req.url === "/supervise", started = performance.now();
-    // REVIEW-2 m7: the Preview card's read (an admission read per number) gets the 5 s its relay waits, not the 2 s cut.
-    // Review F4 C1: a power step asks Fennec about up to `FENNEC_ROUNDS` leads (800 ms each at most) between its decisions.
+    // The Preview card's read gets the 5 s its relay waits, not the 2 s cut; a power step asks Fennec about several leads
+    // between its decisions.
     const previewRead = req.url === "/preview" || req.url === "/power-next";
     if (deviceToken) req.socket.setTimeout(DEVICE_TOKEN_RPC_TIMEOUT_MS);
     else if (previewRead) req.socket.setTimeout(PREVIEW_RPC_TIMEOUT_MS);
@@ -118,10 +97,9 @@ export async function listenForDecisions(args: {
         const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
         let reply: unknown;
         if (req.url === "/health") {
-          // Stage 11 P1d: the deploy health gate's question — which commit, and is dispatch open (FX-7 recovery done)?
           z.object({}).strict().parse(body);
-          // Review F2 I2: and which executor lease is this engine's, so the gate can read how long it has been up and
-          // whether its tick still renews it — from the database, which a dead engine cannot answer for.
+          // And which executor lease is this engine's, so the gate can read how long it has been up and whether its
+          // tick still renews it: from the database, which a dead engine cannot answer for.
           reply = { version: args.version ?? null, dispatchOpen: args.gate.dispatchOpen, executorEpoch: args.gate.owner.executorEpoch,
             ...(args.providerUnconfigured ? { provider: "unconfigured" } : {}) };
         } else if (req.url === "/outbound-status") {
@@ -142,8 +120,6 @@ export async function listenForDecisions(args: {
             resume: z.boolean().optional() }).strict().parse(body);
           reply = await args.claim(input);
         } else if ((req.url === "/accept" && args.accept) || (req.url === "/device-token" && args.deviceToken)) {
-          // The route authenticated the user; the worker re-reads the session
-          // and refuses anything not current for THAT user.
           const agent = { userId: z.string().regex(/^usr_[A-Za-z0-9]{16}$/), agentSessionId: z.string().regex(/^ses_[A-Za-z0-9]{16}$/),
             generation: z.number().int().positive() };
           if (req.url === "/accept") {
@@ -156,7 +132,9 @@ export async function listenForDecisions(args: {
             note: z.string().max(500).nullable(), markDone: z.boolean().optional(),
             callback: z.object({ dueAt: z.string().datetime({ offset: true }), owner: z.enum(["me", "team"]), requested: z.boolean() }).strict().optional(),
             ai: wrapUpAi.optional(), outcomeSetId: z.string().min(1).max(64).optional(), outcomeSetVersion: z.number().int().min(1).optional(),
-            optOut: z.boolean().optional() }).strict().parse(body)); // review F4 M4
+            optOut: z.boolean().optional() }).strict().parse(body));
+        } else if (req.url === "/wrapup-skip" && args.skipWrapUp) {
+          reply = await args.skipWrapUp(z.object(agentCall).strict().parse(body));
         } else if (req.url === "/hangup" && args.hangUp) {
           reply = await args.hangUp(z.object({ userId: z.string().regex(/^usr_[A-Za-z0-9]{16}$/), agentSessionId: z.string().regex(/^ses_[A-Za-z0-9]{16}$/),
             generation: z.number().int().positive(), interactionId: z.string().regex(/^int_[A-Za-z0-9]{16}$/) }).strict().parse(body));
@@ -189,7 +167,7 @@ export async function listenForDecisions(args: {
           reply = await args.dial(z.object({ userId: agentCall.userId, agentSessionId: agentCall.agentSessionId, generation: agentCall.generation,
             to: z.string().min(1).max(40), fromNumberId: z.string().regex(/^num_[A-Za-z0-9_]{1,40}$/).nullable().optional(),
             purpose: z.enum(["reply", "service", "sales"]), source: z.enum(["dialpad", "worklist", "callback", "list", "fennec"]),
-            // Stage 9: a `fennec` dial's ref is the Fennec contact id (up to 120); the others' are Cape's own ids.
+            // A `fennec` dial's ref is the Fennec contact id (up to 120); the others' are Cape's own ids.
             sourceRef: z.string().max(120).nullable().optional() }).strict().parse(body));
         } else if (req.url === "/call-back" && args.dial) {
           reply = await args.dial(z.object({ userId: agentCall.userId, agentSessionId: agentCall.agentSessionId, generation: agentCall.generation,
@@ -214,6 +192,9 @@ export async function listenForDecisions(args: {
             leadId: z.string().regex(/^led_[A-Za-z0-9]{16}$/), numberId: z.string().regex(/^lnm_[A-Za-z0-9]{16}$/) }).strict().parse(body));
         } else if (req.url === "/callback-done" && args.callbacks) {
           reply = await args.callbacks.done(z.object({ userId: agentCall.userId, callbackId: z.string().regex(/^cbk_[A-Za-z0-9]{16}$/) }).strict().parse(body));
+        } else if (req.url === "/callback-reschedule" && args.callbacks) {
+          reply = await args.callbacks.reschedule(z.object({ userId: agentCall.userId, callbackId: z.string().regex(/^cbk_[A-Za-z0-9]{16}$/),
+            dueAt: z.string().datetime(), requested: z.boolean() }).strict().parse(body));
         } else if (req.url === "/callback-reassign" && args.callbacks) {
           reply = await args.callbacks.reassign(z.object({ byUserId: agentCall.userId, ids: z.array(z.string().regex(/^cbk_[A-Za-z0-9]{16}$/)).min(1).max(200),
             to: z.discriminatedUnion("kind", [z.object({ kind: z.literal("team") }).strict(), z.object({ kind: z.literal("user"), userId: agentCall.userId }).strict()]),
@@ -238,14 +219,12 @@ export async function listenForDecisions(args: {
             z.object({ action: z.literal("reset-away"), userId: agentCall.userId, ...by }).strict(),
             z.object({ action: z.literal("ack"), eventId: z.string().regex(/^evt_[A-Za-z0-9]{16}$/), ...by }).strict()]).parse(body));
         } else if ((req.url === "/supervise" || req.url === "/supervise-mode" || req.url === "/supervise-end") && args.supervise) {
-          // Stage 5e: the route authenticated a lead; the engine re-reads her role, account and scope in its decision.
           const lead = { leadUserId: z.string().regex(/^usr_[A-Za-z0-9]{16}$/), ip: z.string().max(64).nullable(), userAgent: z.string().max(256).nullable() };
           const mode = z.enum(["listen", "whisper", "barge"]), supervisionId = z.string().regex(/^spv_[A-Za-z0-9]{16}$/);
           reply = req.url === "/supervise" ? await args.supervise.start(z.object({ ...lead, interactionId: agentCall.interactionId, mode }).strict().parse(body))
             : req.url === "/supervise-mode" ? await args.supervise.mode(z.object({ ...lead, supervisionId, mode }).strict().parse(body))
             : await args.supervise.end(z.object({ ...lead, supervisionId }).strict().parse(body));
         } else if (req.url === "/supervise-availability" && args.supervise) {
-          // Stage 5e: what each mode can do on this line, for the web's Team board and strip (they cannot see this process's seam).
           z.object({}).strict().parse(body);
           reply = args.supervise.availability();
         } else if (req.url === "/back" && args.lead) {
@@ -256,8 +235,7 @@ export async function listenForDecisions(args: {
           reply = { ok: true };
         } else if (args.softphoneUnconfigured && req.url !== "/agent-join") throw new Error("softphone_unconfigured");
         else { res.writeHead(404).end(); return; }
-        // Draining includes handing the plan to the relay. A previously sent
-        // plan may execute later: FX-4 leaves that downstream effect unknown.
+        // Draining includes handing the plan to the relay.
         await new Promise<void>((resolve, reject) => {
           // The caller gave up, or the socket was cut, before the reply: there
           // is nothing left to hand over. Waiting for a "close" that already
@@ -269,32 +247,28 @@ export async function listenForDecisions(args: {
           res.end(JSON.stringify(reply), resolve);
         });
       };
-      // FX-7 fences new effects during recovery, not incoming evidence about
-      // handoffs that already happened. Keep accepting their delivery markers.
-      // `/health` too: it reports whether dispatch is open, so it must answer while it is not.
-      // 0081: `/outbound-status` reads switches and decides nothing, so it answers while dispatch is closed too.
+      // Recovery fences new effects, not incoming evidence about handoffs that already happened. `/health` must answer
+      // while dispatch is closed, and `/outbound-status` decides nothing.
       if (req.url === "/delivered" || req.url === "/health" || req.url === "/outbound-status") await handle();
-      // Full review m5: a wrap-up is a decision with no provider request, so a console is not shut out of it while a
-      // takeover's inventory runs (up to 30 s an attempt; indefinitely while the provider's API is down).
-      else if (req.url === "/wrapup" && args.gate.owner.recoveryRequired) await handle();
+      // A wrap-up is a decision with no provider request, so a console is not shut out of it while a takeover's inventory
+      // runs (up to 30 s an attempt; indefinitely while the provider's API is down).
+      else if ((req.url === "/wrapup" || req.url === "/wrapup-skip") && args.gate.owner.recoveryRequired) await handle();
       else await args.gate.run(handle);
     } catch (error) {
       // Neither plaintext plans nor auth material go to process logs/errors.
       // A device token's failure carries neither, and is named: otherwise the
       // console's 503 agent_leg_unavailable has no cause anywhere.
       if (deviceToken) console.error(`[cape] device token not issued after ${Math.round(performance.now() - started)} ms: ${mintFailure(error)}`);
-      // Full review m5: refused only because the takeover inventory has not finished — said, so the console can say so.
-      // Review F5: an engine idle for want of a phone provider is "recovering" for ever, so it says which it is.
+      // Refused only because the takeover inventory has not finished: said, so the console can say so. An engine idle for
+      // want of a phone provider would be "recovering" for ever, so it says which it is.
       const reconnecting = error instanceof Error && error.message === "executor_inventory_required";
-      // Driver parity: a Twilio line with no softphone app, and a Telnyx credential connection not safe for this server
-      // (`assertConnectionSafe`), are the server's settings — named, so the console says so instead of "Cape is down".
       const said = args.providerUnconfigured ? "provider_unconfigured" : reconnecting ? "phone_system_reconnecting"
         : error instanceof Error && error.message === "softphone_unconfigured" ? "softphone_unconfigured"
         : error instanceof Error && error.message.startsWith("telnyx_connection_unsafe") ? "agent_connection_unsafe" : "engine_unavailable";
       if (!res.headersSent) res.writeHead(503).end(JSON.stringify({ error: said }));
       else res.destroy();
     } finally {
-      if (deviceToken || previewRead) req.socket.setTimeout(RPC_IDLE_MS); // a kept-alive socket's next RPC is a decision again
+      if (deviceToken || previewRead) req.socket.setTimeout(RPC_IDLE_MS); // A kept-alive socket's next RPC is a decision again.
     }
   });
   server.requestTimeout = RPC_IDLE_MS;
@@ -304,10 +278,8 @@ export async function listenForDecisions(args: {
     await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(args.port, "127.0.0.1", resolve); });
     return server;
   }
-  // A socket file that answers belongs to a live engine (the stop proof should have refused this one first): never
-  // take it. One that does not is what a killed engine leaves behind (a clean close removes it), and is replaced.
-  // Review RV2 M3: only "nobody listens" (ECONNREFUSED) or "nothing there" (ENOENT) is a dead engine's leftover; any
-  // other answer (EACCES: a file we may not use) is refused, never unlinked.
+  // A socket file that answers belongs to a live engine: never take it. Only ECONNREFUSED or ENOENT is a dead engine's
+  // leftover; any other answer (EACCES) is refused, never unlinked.
   const probed = await new Promise<"live" | "dead" | string>(resolve => {
     const probe = connect(socket, () => { probe.destroy(); resolve("live"); });
     probe.on("error", (error: NodeJS.ErrnoException) => resolve(error.code === "ECONNREFUSED" || error.code === "ENOENT" ? "dead" : error.code ?? "unknown"));

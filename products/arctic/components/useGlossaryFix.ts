@@ -3,15 +3,8 @@ import { useEffect, useMemo, useState } from "react";
 import { glossaryMatcher, type GlossaryEntry } from "@/lib/glossary";
 
 /**
- * The org glossary's spelling pass for the transcript on screen
- * (lib/glossary.ts). The stored transcript keeps what was heard; this is the
- * view of it. One fetch per page load, shared by every pane that asks; a
- * failed fetch (or a signed-out share view) is no glossary, the text as heard.
- *
- * With a meeting id the fetch asks for that meeting's derived terms too
- * (`?meetingId=`, lib/meeting-terms.ts), so the pass knows the people on THIS
- * meeting; caches are keyed by it, so a page for meeting A never spells with
- * meeting B's roster.
+ * Changes only the view: the stored transcript keeps what was heard. A failed fetch means no glossary. Caches
+ * are keyed by meeting, so meeting A is never spelled with meeting B's people.
  */
 
 const pending = new Map<string, Promise<GlossaryEntry[]>>();
@@ -29,7 +22,7 @@ function loadGlossary(meetingId: string | undefined): Promise<GlossaryEntry[]> {
   return p;
 }
 
-/** Forget the cached lists, so the next page that asks sees an edit made in Settings. */
+/** The next page that asks sees an edit made in Settings. */
 export function invalidateGlossary(): void {
   pending.clear();
 }

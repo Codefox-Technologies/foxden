@@ -78,7 +78,7 @@ export const setSuiteLinksTool: Tool = {
     name: "set_suite_links",
     title: "Switch links into another product on or off",
     description:
-      `For a manager, as Settings, Links to other products: switch on (or off) the links from pages into one product (app: ${PRODUCT_NAMES}) for the whole organisation, audited. ` +
+      `For a manager, as Settings, Connections: switch on (or off) the links from pages into one product (app: ${PRODUCT_NAMES}) for the whole organisation, audited. ` +
       "While a product's links are on and live, a page's [[fennec:deal/<id>|Name]] shows the record to each reader that product lets see it, and related follows it; " +
       "off, or for a reader it does not answer yes for, the link is the author's words alone. Answers the product's state now. " +
       SUITE_SAID,
@@ -103,6 +103,8 @@ export const setSuiteLinksTool: Tool = {
     const app = appForPrefix(args.app);
     const on = args.on;
     const viewer = viewerOf(ctx);
+    // A product describe_settings does not list is not on this server: nothing to switch.
+    if (!(await suiteProducts(getDb(), viewer.organisationId)).some((p) => p.app === app)) return refuse("invalid-argument", "That product is not on this server. describe_settings lists the ones that are.");
     try {
       // An organisation's switch is in no space: the receipt is kept against the admin's personal space, as a
       // person's notification choices are (set_notification_choices), so no receipts table of its own is needed.

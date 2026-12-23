@@ -4,30 +4,19 @@ import { companies, deals, leads, partnerLeads } from "@/db/schema";
 import { writeAudit } from "@/modules/activities/service";
 
 /**
- * Test records (Bastian's PRD of 5 October, section 5 rule 7).
- *
- * An admin flags a company, a lead or an opportunity as a test, and every
- * number leaves it out: a test deal that was the only loss made the win rate
- * read 0%. A flagged company makes everything under it test: its leads,
- * its opportunities and its people. That is decided here, when a report reads,
- * and never copied onto the rows, so unflagging the company puts everything
- * under it back. Lists still show test records, with a badge, so they can be
- * found and unflagged.
- *
- * These are the only definitions; every report asks them rather than spelling
- * the rule out again. Each takes the id of the row a query is looking at,
- * qualified with its table or alias (`d.id`, `analytics_events.contact_id`):
- * a bare `contact_id` would bind to a table inside the subquery instead, and
- * so would an outer alias spelt like one of the `test_*` ones below. A null id
- * is never a test, so an event whose deal was deleted still counts.
+ * These are the only definitions of a test record: every report asks them, and every number leaves a test
+ * record out. A flagged company makes its leads, opportunities and people test, decided at read time and
+ * never copied down, so unflagging restores them. Pass the row's id qualified with its table or alias
+ * (`d.id`, `analytics_events.contact_id`): a bare `contact_id`, or an outer alias spelt like a `test_*`
+ * one below, would bind inside the subquery. A null id is never a test, so an event whose deal was deleted
+ * still counts.
  */
 
-/** The company is flagged. */
 export function isTestCompany(companyId: SQLWrapper): SQL {
   return sql`EXISTS (SELECT 1 FROM companies test_co WHERE test_co.id = ${companyId} AND test_co.is_test)`;
 }
 
-/** The lead is flagged, or its company is: its own, else its person's. */
+/** The lead's company is its own, else its person's. */
 export function isTestLead(leadId: SQLWrapper): SQL {
   return sql`EXISTS (
     SELECT 1 FROM leads test_l
@@ -47,12 +36,8 @@ export function isTestDeal(dealId: SQLWrapper): SQL {
 }
 
 /**
- * The person is under a test record: their company is flagged, or they have
- * leads and every one of them is a test (flagged, or filed under a flagged
- * company). People carry no flag of their own; this decides whether a call to
- * them, a meeting with them or a document they opened counts. Every lead, not
- * any: a real person with two leads, one of them flagged, is still real, and
- * their calls still count.
+ * Their company is flagged, or they have leads and every one is a test. Every lead, not any: a real person
+ * with two leads, one of them flagged, still counts.
  */
 export function isTestContact(contactId: SQLWrapper): SQL {
   return sql`EXISTS (
@@ -70,10 +55,7 @@ export function isTestContact(contactId: SQLWrapper): SQL {
   )`;
 }
 
-/**
- * The partnership lead is flagged, or its company is: its own, else its
- * person's. The Partnership Leads list badges it and its figures leave it out.
- */
+/** The partnership lead's company is its own, else its person's. */
 export function isTestPartnerLead(partnerLeadId: SQLWrapper): SQL {
   return sql`EXISTS (
     SELECT 1 FROM partner_leads test_pl
@@ -84,12 +66,8 @@ export function isTestPartnerLead(partnerLeadId: SQLWrapper): SQL {
 }
 
 /**
- * The partner is a test: the partnership lead it was converted from is one
- * (`isTestPartnerLead`), or its own company is flagged. Partners carry no flag
- * of their own (Bastian: the "CodeFox — partnership" test partnership
- * stays, his portal login belongs to it, but "not count against the partner
- * total numbers"). Listed with the badge, left out of the partner figures; its
- * portal works as before.
+ * The partnership lead it was converted from is a test, or its own company is flagged. Left out of the
+ * partner figures; its portal still works.
  */
 export function isTestPartner(partnerId: SQLWrapper): SQL {
   return sql`EXISTS (
@@ -107,20 +85,14 @@ export function touchesTestRecord(contactId: SQLWrapper, dealId: SQLWrapper): SQ
 export const TEST_RECORD_KINDS = ["company", "lead", "deal", "partner_lead"] as const;
 export type TestRecordKind = (typeof TEST_RECORD_KINDS)[number];
 
-/** A refusal written for whoever flagged the record; the form and the agent read it as it is. */
 export class TestRecordError extends Error {}
 
 const TABLES = { company: companies, lead: leads, deal: deals, partner_lead: partnerLeads } as const;
 const NOUNS: Record<TestRecordKind, string> = { company: "company", lead: "lead", deal: "opportunity", partner_lead: "partnership lead" };
 
 /**
- * Flag one record as a test, or clear the flag. Admins only: the screen action
- * and the MCP tool both check. Audited with the flag before and after; setting
- * the value it already has writes nothing.
- *
- * `updated_at` is left alone on purpose. The flag says how a record is counted,
- * not what it says, and the board keeps a closed deal on screen for 30 days
- * after its `updated_at`, so flagging an old lost test deal would bring it back.
+ * Admins only: the screen action and the MCP tool both check. `updated_at` is left alone on purpose: the
+ * board keeps a closed deal for 30 days after it, so flagging an old lost test deal would bring it back.
  * No actor is the milestone log's build applying a flag a person approved.
  */
 export async function setTestRecord(

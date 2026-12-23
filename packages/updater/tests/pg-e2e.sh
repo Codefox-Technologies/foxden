@@ -7,13 +7,13 @@
 # afterwards — which is the whole reason a rollback restores the database.
 # This does, on a throwaway stack:
 #
-#   registry:2 on localhost   the sidecar pulls, so the images must be pullable
+#   registry:2 on localhost   the updater pulls, so the images must be pullable
 #   db                        postgres:$PG_MAJOR-alpine (16 by default; Culpeo
 #                             runs 17: PG_MAJOR=17), named volume
 #   app                       migrates on boot (creates migrated_<sha>) and
 #                             reports a version on /api/health; mounts
 #                             ./marker, a relative bind, which must still be
-#                             the host's directory once the sidecar has
+#                             the host's directory once the updater has
 #                             recreated it (Arctic's ./brand, ./bot-debug)
 #   worker                    the same image, no version to report: only its
 #                             heartbeat healthcheck says it is working, and
@@ -26,23 +26,32 @@
 #   updater                   this directory's image, driven by signed /apply
 #
 # The project is named with -p on the host and deliberately NOT in .env, so
-# the sidecar has to find it from its own container label: get that wrong and
+# the updater has to find it from its own container label: get that wrong and
 # the update rolls a second stack called `stack` and every check below fails.
 #
-# Six builds: A (the starting point), B (reports the wrong version, so its
+# Six builds before the fence: A (the starting point), B (reports the wrong version, so its
 # health gate fails and the updater must roll back and restore), C (good), D
 # (the app is fine, the worker never beats: the same rollback, back to C), E
 # (good, applied with UPDATER_STOP_FIRST), F (its one-shot migration commits a
-# table and then fails, so `up -d` fails with the writers already stopped: with
-# UPDATER_STOP_FIRST that must roll back to E, not leave the stack down).
+# table and then fails, so `up -d` fails with the previous containers already
+# removed: that must roll back, not leave the stack down. Applied twice, to C
+# as every product runs and to E with UPDATER_STOP_FIRST, as Cape does).
 #
 # `writer` keeps writing until compose replaces it. Without UPDATER_STOP_FIRST
 # it is still writing after the snapshot is taken, so what it writes in that
 # window is in no snapshot (lost if the update rolls back), and whether it is
 # gone before the new build migrates is up to compose's own recreate order
-# (compose v5 happens to stop dependents first; nothing in the sidecar
+# (compose v5 happens to stop dependents first; nothing in the updater
 # promised it). C shows the window is real; E, with the setting, shows both
 # closed.
+#
+# Then the maintenance fence (fence.sh), switched on in .env on top of E's
+# UPDATER_STOP_FIRST: app and worker speak the drain protocol from a shell
+# loop on the two fence volumes, and the hooks are real `compose run` /
+# `compose exec` calls. G and H report the wrong version (rollback, restore
+# hook), I is good: a refused pre-deploy check, a drain that times out, a
+# rollback whose hook fails (the fence stays up and refuses the next update
+# until `fence.sh lower`), then I goes in.
 #
 # Needs docker with compose. Run from anywhere: packages/updater/tests/pg-e2e.sh
 # shellcheck disable=SC2016 # each check is a string eval'd later, on purpose.
@@ -61,6 +70,9 @@ TAG_C=cccccccccccccccccccccccccccccccccccccccc
 TAG_D=dddddddddddddddddddddddddddddddddddddddd
 TAG_E=eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
 TAG_F=ffffffffffffffffffffffffffffffffffffffff
+TAG_G=1111111111111111111111111111111111111111
+TAG_H=2222222222222222222222222222222222222222
+TAG_I=3333333333333333333333333333333333333333
 PG_MAJOR=${PG_MAJOR:-16}
 
 PASS=0
@@ -70,16 +82,18 @@ bad() { FAIL=$((FAIL + 1)); echo "FAIL: $1"; }
 check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 
 cleanup() {
-  ( cd "$WORK/stack" 2>/dev/null && docker compose -p "$PROJECT" --profile updater down -v --remove-orphans >/dev/null 2>&1 ) || true
-  docker rm -f "$PROJECT-registry" >/dev/null 2>&1 || true
-  for t in $TAG_A $TAG_B $TAG_C $TAG_D $TAG_E $TAG_F; do docker rmi "$REG/e2e-app:$t" >/dev/null 2>&1 || true; done
-  docker rmi "$REG/e2e-updater:test" >/dev/null 2>&1 || true
+  ( cd "$WORK/stack" 2>/dev/null && docker compose -p "$PROJECT" --profile updater down -v ) || true
+  docker rm -fv "$PROJECT-registry" || true
+  for t in $TAG_A $TAG_B $TAG_C $TAG_D $TAG_E $TAG_F $TAG_G $TAG_H $TAG_I; do docker image rm "$REG/e2e-app:$t" || true; done
+  docker image rm "$REG/e2e-updater:test" || true
   rm -rf "$WORK"
 }
 trap cleanup EXIT
+trap 'exit 130' INT TERM
 
 echo "== registry"
-docker run -d --name "$PROJECT-registry" -p "$REGISTRY_PORT:5000" registry:2 >/dev/null
+# Loopback only: a box with a public address must not serve a registry to it.
+docker run -d --name "$PROJECT-registry" -p "127.0.0.1:$REGISTRY_PORT:5000" registry:2 >/dev/null
 
 echo "== images"
 mkdir -p "$WORK/app" "$WORK/stack"
@@ -91,7 +105,7 @@ ARG REPORTED
 ARG WORKER_BEATS=1
 ARG MIGRATE_FAILS=0
 ENV GIT_SHA=\$GIT_SHA REPORTED=\$REPORTED WORKER_BEATS=\$WORKER_BEATS MIGRATE_FAILS=\$MIGRATE_FAILS
-COPY run.sh hb-check.sh /
+COPY run.sh hb-check.sh restored.sh predeploy.sh /
 ENTRYPOINT ["sh", "/run.sh"]
 EOF
 # The worker's healthcheck, the shape of Culpeo's: a heartbeat file touched
@@ -99,9 +113,40 @@ EOF
 cat > "$WORK/app/hb-check.sh" <<'EOF'
 [ -f /tmp/hb ] && [ $(( $(date +%s) - $(stat -c %Y /tmp/hb) )) -lt 10 ]
 EOF
+# The fence hooks. Their switches are files on the acks volume the test touches.
+cat > "$WORK/app/restored.sh" <<'EOF'
+[ -f /fence/acks/failhook ] && { echo "rotate failed: no database"; exit 1; }
+PGPASSWORD=pw psql -h db -U app -d appdb -qc "create table if not exists restore_hook_ran (x int)"
+EOF
+cat > "$WORK/app/predeploy.sh" <<'EOF'
+[ -f /fence/acks/refuse ] && { echo "refused: 2 waiting runs need interpreter 1"; exit 1; }
+echo ok
+EOF
 cat > "$WORK/app/run.sh" <<'EOF'
 # shellcheck disable=SC2016 # each check is a string eval'd later, on purpose.
 set -eu
+# The drain protocol (packages/shared/src/jobs/drain.ts), in shell: register,
+# heartbeat, acknowledge a raised fence, unless /fence/acks/hold says this
+# process is stuck mid-handler.
+# A hook (`compose run … app sh /predeploy.sh`) is a command, not the app.
+[ "${1:-}" = sh ] && exec "$@"
+if [ -n "${FENCE_DIR:-}" ]; then
+  role=app
+  [ "${1:-}" = worker ] && role=worker
+  name="$role.$(head -c 8 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+  (
+    while :; do
+      printf '%s\n' "$role" > "$FENCE_DIR/acks/member.$name"
+      if [ -f "$FENCE_DIR/signal/fence" ] && [ ! -f "$FENCE_DIR/acks/hold" ]; then
+        id=$(head -n 1 "$FENCE_DIR/signal/fence" 2>/dev/null || true)
+        if [ -n "$id" ] && [ "$(cat "$FENCE_DIR/acks/ack.$name" 2>/dev/null)" != "$id" ]; then
+          printf '%s\n' "$id" > "$FENCE_DIR/acks/ack.$name"
+        fi
+      fi
+      sleep 1
+    done
+  ) &
+fi
 if [ "${1:-}" = worker ]; then
   # WORKER_BEATS=0 is a worker that starts and never does its job: up, and
   # never healthy.
@@ -147,32 +192,45 @@ build_app $TAG_C $TAG_C
 build_app $TAG_D $TAG_D 0
 build_app $TAG_E $TAG_E
 build_app $TAG_F $TAG_F 1 1
+build_app $TAG_G deadbeefdeadbeefdeadbeefdeadbeefdeadbeef
+build_app $TAG_H deadbeefdeadbeefdeadbeefdeadbeefdeadbeef
+build_app $TAG_I $TAG_I
 docker build -q -t "$REG/e2e-updater:test" "$UPDATER_DIR" >/dev/null
 
 echo "== stack at $TAG_A"
 cat > "$WORK/stack/docker-compose.yml" <<EOF
 services:
+  # init: true on the services that run sh as PID 1 (run.sh): a shell as PID 1 ignores SIGTERM, so every stop waited
+  # out the 10 s grace and ended in SIGKILL, the path where the daemon sometimes reports "tried to kill container,
+  # but did not receive an exit event". With an init the stop is a clean exit.
   db:
     image: postgres:$PG_MAJOR-alpine
     environment: { POSTGRES_USER: app, POSTGRES_PASSWORD: pw, POSTGRES_DB: appdb }
     volumes: [ "pgdata:/var/lib/postgresql/data" ]
     healthcheck: { test: ["CMD", "pg_isready", "-U", "app"], interval: 2s, retries: 30 }
   migrate:
+    init: true
     image: $REG/e2e-app:\${TAG:-latest}
     environment: { ROLE: migrate }
     depends_on: { db: { condition: service_healthy } }
   app:
+    init: true
     image: $REG/e2e-app:\${TAG:-latest}
+    environment: { FENCE_DIR: "\${FENCE_DIR:-}" }
     depends_on: { db: { condition: service_healthy }, migrate: { condition: service_completed_successfully } }
-    volumes: [ "./marker:/marker:ro" ]
+    volumes: [ "./marker:/marker:ro", "fence-signal:/fence/signal:ro", "fence-acks:/fence/acks" ]
     healthcheck: { test: ["CMD", "test", "-f", "/www/cgi-bin/health"], interval: 1s, retries: 60 }
   writer:
+    init: true
     image: $REG/e2e-app:\${TAG:-latest}
     environment: { ROLE: writer }
     depends_on: { app: { condition: service_healthy } }
   worker:
+    init: true
     image: $REG/e2e-app:\${TAG:-latest}
     command: ["worker"]
+    environment: { FENCE_DIR: "\${FENCE_DIR:-}" }
+    volumes: [ "fence-signal:/fence/signal:ro", "fence-acks:/fence/acks" ]
     depends_on: { db: { condition: service_healthy } }
     healthcheck: { test: ["CMD", "sh", "/hb-check.sh"], interval: 2s, retries: 3 }
   updater:
@@ -183,7 +241,9 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - .:/stack
       - updater-state:/var/lib/updater
-volumes: { pgdata: {}, updater-state: {} }
+      - fence-signal:/fence/signal
+      - fence-acks:/fence/acks
+volumes: { pgdata: {}, updater-state: {}, fence-signal: {}, fence-acks: {} }
 EOF
 cat > "$WORK/stack/.env" <<EOF
 TAG=$TAG_A
@@ -203,7 +263,7 @@ psql_q() { docker compose -p "$PROJECT" exec -T db psql -U app -d appdb -tAc "$1
 i=0; until [ "$(psql_q "select to_regclass('migrated_$TAG_A') is not null" 2>/dev/null)" = t ] || [ $i -ge 60 ]; do i=$((i+1)); sleep 1; done
 psql_q "create table customers (name text); insert into customers values ('kept across the rollback')" >/dev/null
 
-apply() { # <tag> [restart] — signs and posts /apply from inside the sidecar, then waits for a terminal state
+apply() { # <tag> [restart]: signs and posts /apply from inside the updater, then waits for a terminal state
   docker compose -p "$PROJECT" exec -T -e TAG="$1" -e RESTART="${2:-}" -e SECRET="$SECRET" -e APP_ID="$APP_ID" updater sh -c '
     body="{\"tag\":\"$TAG\"}"
     [ -z "$RESTART" ] || body="{\"tag\":\"$TAG\",\"restart\":true}"
@@ -273,6 +333,17 @@ check "D: the worker is back on C, and healthy" '[ "$(worker_health)" = healthy 
 check "D: the failed build's migration is gone" '[ "$(psql_q "select to_regclass('"'"'migrated_$TAG_D'"'"') is null")" = t ]'
 check "D: data still there" '[ "$(psql_q "select name from customers")" = "kept across the rollback" ]'
 check "D: .env still pins C" '[ "$(env_tag)" = "$TAG_C" ]'
+check "D: no fence in a journal that never asked for one" 'case "$out" in *fence*) false ;; *) true ;; esac'
+
+echo "== apply $TAG_F (its migration fails after committing one table: must roll back to C)"
+out=$(apply $TAG_F)
+echo "$out"
+check "F on C: journal ends rolled-back" 'case "$out" in *"\"state\":\"rolled-back\""*) true ;; *) false ;; esac'
+check "F on C: the journal says it failed to start" 'case "$out" in *"failed to start"*) true ;; *) false ;; esac'
+check "F on C: C serves again" 'case "$(served)" in *"$TAG_C"*) true ;; *) false ;; esac'
+check "F on C: the table F's migration committed is gone" '[ "$(psql_q "select to_regclass('"'"'oneshot_$TAG_F'"'"') is null")" = t ]'
+check "F on C: data still there" '[ "$(psql_q "select name from customers")" = "kept across the rollback" ]'
+check "F on C: .env still pins C" '[ "$(env_tag)" = "$TAG_C" ]'
 
 echo "== apply $TAG_E with UPDATER_STOP_FIRST=writer app"
 echo "UPDATER_STOP_FIRST=writer app" >> .env
@@ -321,6 +392,77 @@ apply "$TAG_C" restart >/dev/null 2>&1
 if [ "$(app_container)" = "$after_restart" ]; then ok "G: a restart naming another build starts nothing"; else bad "G: a restart naming another build starts nothing"; fi
 check "G: E still serves after the refusal" 'case "$(served)" in *"$TAG_E"*) true ;; *) false ;; esac'
 check "G: .env still pins E after the refusal" '[ "$(env_tag)" = "$TAG_E" ]'
+
+echo "== the maintenance fence on"
+cat >> .env <<EOF
+FENCE_DIR=/fence
+UPDATER_FENCE_DIR=/fence
+UPDATER_FENCE_EXPECT=app worker
+UPDATER_FENCE_DRAIN_SEC=10
+UPDATER_FENCE_MEMBER_TTL_SEC=5
+UPDATER_PREDEPLOY_HOOK=app sh /predeploy.sh
+UPDATER_RESTORE_HOOK=app sh /restored.sh
+EOF
+docker compose -p "$PROJECT" up -d >/dev/null 2>&1
+in_app() { docker compose -p "$PROJECT" exec -T app "$@"; }
+fence_up() { docker compose -p "$PROJECT" exec -T updater test -f /fence/signal/fence; }
+members() { in_app sh -c 'ls /fence/acks | grep -c "^member\."' 2>/dev/null || echo 0; }
+i=0; until [ "$(members)" -ge 2 ] || [ $i -ge 30 ]; do i=$((i+1)); sleep 1; done
+check "fence: app and worker registered on the acks volume" '[ "$(members)" -ge 2 ]'
+check "fence: the app cannot write the signal volume" '! in_app sh -c "echo x > /fence/signal/fence" 2>/dev/null'
+
+echo "== apply $TAG_G with the fence (bad: rollback, restore hook, then lower)"
+out=$(apply $TAG_G)
+echo "$out"
+check "G: journal ends rolled-back" 'case "$out" in *"\"state\":\"rolled-back\""*) true ;; *) false ;; esac'
+check "G: the journal says the fence came down" 'case "$out" in *"\"fence\":\"lowered\""*) true ;; *) false ;; esac'
+check "G: the fence is down" '! fence_up'
+check "G: the restore hook ran on the restored database" '[ "$(psql_q "select to_regclass('"'"'restore_hook_ran'"'"') is not null")" = t ]'
+check "G: the failed build's migration is gone" '[ "$(psql_q "select to_regclass('"'"'migrated_$TAG_G'"'"') is null")" = t ]'
+check "G: E serves again" 'case "$(served)" in *"$TAG_E"*) true ;; *) false ;; esac'
+
+echo "== apply $TAG_I, the pre-deploy check refuses"
+in_app touch /fence/acks/refuse
+out=$(apply $TAG_I)
+echo "$out"
+in_app rm -f /fence/acks/refuse
+check "I refused: journal ends failed, nothing changed" 'case "$out" in *"\"state\":\"failed\""*"\"changed\":false"*) true ;; *) false ;; esac'
+check "I refused: the check's answer is the error" 'case "$out" in *"2 waiting runs need interpreter 1"*) true ;; *) false ;; esac'
+check "I refused: never migrated" '[ "$(psql_q "select to_regclass('"'"'migrated_$TAG_I'"'"') is null")" = t ]'
+check "I refused: the fence is down" '! fence_up'
+
+echo "== apply $TAG_I, a handler outlives the drain bound"
+in_app touch /fence/acks/hold
+out=$(apply $TAG_I)
+echo "$out"
+in_app rm -f /fence/acks/hold
+check "I drain: journal ends failed, nothing changed" 'case "$out" in *"\"state\":\"failed\""*"\"changed\":false"*) true ;; *) false ;; esac'
+check "I drain: says who is still draining" 'case "$out" in *"still draining"*) true ;; *) false ;; esac'
+check "I drain: never migrated" '[ "$(psql_q "select to_regclass('"'"'migrated_$TAG_I'"'"') is null")" = t ]'
+check "I drain: the fence is down" '! fence_up'
+check "I drain: E still serves" 'case "$(served)" in *"$TAG_E"*) true ;; *) false ;; esac'
+
+echo "== apply $TAG_H, its rollback's restore hook fails: the fence stays up"
+in_app touch /fence/acks/failhook
+out=$(apply $TAG_H)
+echo "$out"
+in_app rm -f /fence/acks/failhook
+check "H: journal ends rollback-failed" 'case "$out" in *"\"state\":\"rollback-failed\""*) true ;; *) false ;; esac'
+check "H: the fence is still up" 'fence_up'
+check "H: the journal says so" 'case "$out" in *"\"fence\":\"up\""*) true ;; *) false ;; esac'
+out=$(apply $TAG_I)
+check "H: the next update is refused while it is up" 'case "$out" in *"still up from an earlier update"*) true ;; *) false ;; esac'
+check "H: ...and changed nothing" '[ "$(psql_q "select to_regclass('"'"'migrated_$TAG_I'"'"') is null")" = t ]'
+docker compose -p "$PROJECT" exec -T updater /app/fence.sh lower
+check "H: fence.sh lower takes it down" '! fence_up'
+
+echo "== apply $TAG_I with the fence (good)"
+out=$(apply $TAG_I)
+echo "$out"
+check "I: journal ends succeeded" 'case "$out" in *"\"state\":\"succeeded\""*) true ;; *) false ;; esac'
+check "I: the fence is down" '! fence_up'
+check "I: I serves" 'case "$(served)" in *"$TAG_I"*) true ;; *) false ;; esac'
+check "I: data still there" '[ "$(psql_q "select name from customers")" = "kept across the rollback" ]'
 
 echo
 echo "== $PASS passed, $FAIL failed =="

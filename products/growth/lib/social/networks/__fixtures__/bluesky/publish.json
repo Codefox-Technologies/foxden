@@ -1,0 +1,52 @@
+{
+  "source": "docs https://docs.bsky.app/docs/api/com-atproto-repo-upload-blob, /com-atproto-repo-create-record, /com-atproto-repo-get-record, read 2026-12-02 (the duplicate-key refusal's words are unconfirmed until a live run, step 7)",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://morel.us-east.host.bsky.network/xrpc/com.atproto.repo.uploadBlob",
+        "headerIncludes": {
+          "content-type": "image/jpeg",
+          "authorization": "Bearer access-0123456789abcdef"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "blob": {
+            "$type": "blob",
+            "ref": {
+              "$link": "bafkreiabcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnop"
+            },
+            "mimeType": "image/jpeg",
+            "size": 48213
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://morel.us-east.host.bsky.network/xrpc/com.atproto.repo.createRecord",
+        "bodyIncludes": [
+          "\"rkey\":\"3lbqtid0abcde\"",
+          "\"app.bsky.embed.images\"",
+          "\"alt\":\"A pine stool\"",
+          "\"facets\""
+        ]
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "uri": "at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbqtid0abcde",
+          "cid": "bafyreiabcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmn",
+          "commit": {
+            "cid": "bafyreib",
+            "rev": "3lbqrev"
+          },
+          "validationStatus": "valid"
+        }
+      }
+    }
+  ]
+}

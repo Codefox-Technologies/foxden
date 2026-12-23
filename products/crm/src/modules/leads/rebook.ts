@@ -8,29 +8,15 @@ import { openWorkingLead } from "./service";
 import { STAGE_KEY } from "./stage-roles";
 
 /**
- * "Somebody needs to act on this discovery" as a task, never as a stage move.
- *
- * Declines and cancellations are facts about an invite, not about a lead. The
- * lead is still genuinely at Discovery booked until somebody knows better;
- * what changed is that a human has to do something. Writing the reason into
- * the status would lose that distinction and corrupt the funnel with it.
- *
- * Silence has to be bounded: one task per lead per meeting, never a daily nag.
- * A rebook task that regenerates every hour trains everyone to ignore the task
- * list, and a task list nobody reads breaks four other plays that depend on it.
- * The marker is `activities.follow_up_task_id` on the meeting's own row, which
- * survives the rep closing the task — "no OPEN rebook task" would raise a fresh
- * one the moment they cleared it.
- *
- * Only for an invite the Meetings box has no meeting for: one it has gets
- * Cancelled suggested there (`modules/meetings`), and the next step a person
- * chooses raises the task. A meeting nobody recorded is the box's too.
+ * A decline is a fact about an invite, not the lead, so it raises a task and never moves the stage. One
+ * task per lead per meeting: the marker is `activities.follow_up_task_id` on the meeting's row, which
+ * survives the rep closing the task, where "no open rebook task" would raise a new one at once. Only for
+ * an invite the Meetings box has no meeting for.
  */
 
 /**
- * The template the rebook task's one-click message is sent from. It lives here
- * rather than beside the action because a `"use server"` file may export
- * nothing but async functions — a const there is a build error, not a lint one.
+ * Here rather than beside the action, because a `"use server"` file may export nothing but async
+ * functions.
  */
 export const REBOOK_TEMPLATE_SLUG = "discovery-rebook";
 
@@ -48,44 +34,31 @@ function sentence(reason: RebookReason, person: string, title: string, when: str
 interface RebookInput {
   contactId: string;
   person: string;
-  /** The meeting's own title, so the task is actionable without opening three tabs. */
   meetingTitle: string;
   at: Date;
   reason: RebookReason;
   /**
-   * How this stays one task per meeting — required, because a caller that has
-   * neither is a task storm.
-   *
-   * `mark` is the meeting's timeline row, claimed with a guarded update. It is
-   * the normal case, and it survives the rep closing the task.
-   *
-   * `deleting` is the cancellation path alone, whose once-only guarantee is
-   * that it removes the ledger row and the activity in the same transaction as
-   * this call — so the next tick finds nothing left to iterate. Nothing else
-   * may claim it: a `mark` that came back null is a caller whose marker was
-   * taken away, and raising anyway is how one decline becomes a hundred and
-   * forty-four tasks a day.
+   * How this stays one task per meeting. `mark` is the meeting's timeline row, claimed with a guarded
+   * update. `deleting` is for the cancellation path only, which removes the ledger row and the activity in
+   * this same transaction. A caller with neither, or a `mark` that came back null, must not raise: the sync
+   * would raise a task every tick.
    */
   once: { mark: string | null } | { deleting: true };
   now?: Date;
 }
 
-/** The task's id, or null when there was nothing to raise one against. */
+/** null when there was nothing to raise one against. */
 export async function raiseRebookTask(tx: DbOrTx, input: RebookInput): Promise<string | null> {
-  // A rebook belongs to a lead somebody is still working. A converted or
-  // disqualified lead has had its decision made, a lead in Nurture was parked
-  // on purpose, and a contact with no lead at all is not in the funnel this
-  // play is about.
+  // A converted, disqualified or Nurture lead has had its decision made, and a contact with no lead is not
+  // in this funnel.
   const lead = await openWorkingLead(tx, input.contactId);
   if (!lead || lead.status === STAGE_KEY.parked) return null;
 
   const mark = "mark" in input.once ? input.once.mark : null;
   if ("mark" in input.once) {
     if (!mark) return null;
-    // Claim the marker first, and only act if the claim landed: two workers on
-    // the same meeting must not both raise a task. `follow_up_task_id` is set
-    // to a placeholder we immediately correct, because the real id does not
-    // exist until the insert below.
+    // Claim the marker first, and act only if the claim landed: two workers must not both raise a task. A
+    // placeholder stands in until the insert below gives the real id.
     const claimed = await tx
       .update(activities)
       .set({ followUpTaskId: PENDING })
@@ -99,12 +72,9 @@ export async function raiseRebookTask(tx: DbOrTx, input: RebookInput): Promise<s
     title: `Rebook: ${input.meetingTitle}`.slice(0, 300),
     body: sentence(input.reason, input.person, input.meetingTitle, when),
     contactId: input.contactId,
-    // Marks the row as this feature's, durably — the title is copy and the kind
-    // is shared with every other email task. It is what puts the prepared
-    // message on the task and nowhere else.
+    // Marks the row as this feature's: it is what puts the prepared message on the task.
     slaKind: "rebook",
-    // The lead's owner, or the shared queue when it has none — the same place
-    // an inbound lead's first-response task goes.
+    // The lead's owner, or the shared queue.
     ownerId: lead.ownerId ?? null,
     kind: "email",
     dueAt: closeOfBusinessIn(1, input.now ?? new Date()),

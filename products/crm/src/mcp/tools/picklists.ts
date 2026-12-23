@@ -1,22 +1,14 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolServer as McpServer } from "../registry";
 import { z } from "zod/v3";
 import { TONES } from "@/common/tones";
 import { OPTION_ROLE_VALUES } from "@/modules/settings/option-roles";
 import { ToolInputError } from "../errors";
 
 /**
- * Settings → Picklists over MCP (Corwin): the lead sources and company
- * sizes as rows. The read is every key's, as `list_settings` and `list_fields`
- * are: a rep's agent needs the options and their names to write a lead. The two
- * writes are admin-only like the screen, registered only for an admin's key and
- * refused by the binding too. Bound in `runtime.ts`; faked in the tests.
+ * The read is every key's: a rep's agent needs the options and their names to write a lead. The two writes
+ * are registered only for an admin's key and refused by the binding too.
  */
-/**
- * The settings-backed picklists, then the ordered option lists
- * (Anselm), the client record's two, and the partners' two (
- * migration 0175): one tool for every list, as the plan's Day 4 PR 3 asked.
- */
-export const PICKLIST_LISTS = [
+const PICKLIST_LISTS = [
   "lead_source",
   "company_size",
   "call_outcome",
@@ -26,7 +18,6 @@ export const PICKLIST_LISTS = [
   "decision_topic",
   "partner_lead_status",
   "partner_kind",
-  "acquisition_disposition",
   "outreach_channel",
   "region",
   "language",
@@ -57,15 +48,13 @@ const json = (value: unknown) => ({ content: [{ type: "text" as const, text: JSO
 const LIST = z.enum(PICKLIST_LISTS).describe(PICKLIST_LISTS.join(", "));
 
 /*
- * What the version deployed before migration 0142 took, which a connected
- * client may still send from its cached tools/list: it stays accepted
+ * A connected client may still send this from its cached tools/list: it stays accepted
  * (packages/shared/src/mcp/contract.ts) and is answered below.
  */
 
 /**
- * set_picklist_option's `cumulative` is the older spelling of `role`: true is
- * role cumulative, false is role null. On a list without roles it is refused
- * exactly as role is, because it arrives as role.
+ * `cumulative` is the older spelling of `role`: true is role cumulative, false is role null. On a list
+ * without roles it is refused exactly as role is.
  */
 function roleOf(role: (typeof OPTION_ROLE_VALUES)[number] | null | undefined, cumulative: boolean | undefined) {
   if (cumulative === undefined) return role;
@@ -77,7 +66,10 @@ function roleOf(role: (typeof OPTION_ROLE_VALUES)[number] | null | undefined, cu
   }
   return spelled;
 }
-/** merge_picklist_option took the client record's two lists while they were picklists; an option list's option is archived, not merged. */
+/**
+ * merge_picklist_option once took the client record's two lists; an option list's option is archived, not
+ * merged.
+ */
 const MERGED_ONCE = ["document_kind", "decision_topic"] as const;
 
 export function registerPicklistTools(server: McpServer, layer: PicklistsLayer, isAdmin: boolean): void {
@@ -110,7 +102,6 @@ export function registerPicklistTools(server: McpServer, layer: PicklistsLayer, 
         "moves through (partner_lead_status; new, converted and disqualified say system and carry their role: start, " +
         "converted, disqualified) and the kinds a partner is (partner_kind; role earns or null: only a kind that earns " +
         "introduces business, gets referral credit, payouts and a portal). " +
-        "Where the acquisition module is on, acquisition_disposition: why a prospect is dismissed. " +
         "outreach_channel: the channels Log activity and log_outreach take; role outreach (counted as outreach on " +
         "the Overview: list_settings outreach_channels is the same thing) or null, on call, email and linkedin only. " +
         "region: the regions the region picker offers on every record's form; a region's key is its words as records " +
@@ -130,7 +121,7 @@ export function registerPicklistTools(server: McpServer, layer: PicklistsLayer, 
       title: "Change a picklist option",
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       description:
-        "Change one lead source or company size option (managers only), as Settings → Picklists does: add it (add true; " +
+        "Change one lead source or company size option (managers only), as Settings → Fields and lists does: add it (add true; " +
         "value is slugged, so \"Trade Show\" becomes trade_show), rename it (label), colour it (tone), move it (after: " +
         "the value it goes after, or null for first), make it the default or not (isDefault), archive it (archived " +
         "true: off the dropdowns, kept on records) or restore it (archived false). Records keep their value whatever " +
@@ -138,7 +129,7 @@ export function registerPicklistTools(server: McpServer, layer: PicklistsLayer, 
         "A company size also takes minHeadcount, where the band starts, as the Edit list beside the company size picker does. " +
         "A value the list has never had is refused unless add is true. Returns the list as list_picklists shows it. " +
         "On call_outcome, disqualify_reason, lost_reason, document_kind, decision_topic, partner_lead_status, " +
-        "partner_kind, acquisition_disposition and outreach_channel: add, label, after and archived only (no tone or default), and the role on a list with roles: " +
+        "partner_kind and outreach_channel: add, label, after and archived only (no tone or default), and the role on a list with roles: " +
         "decision_topic's cumulative, disqualify_reason's reopens, partner_kind's earns, call_outcome's connected, meeting, no_contact, wrong_number " +
         "or do_not_contact (null for none: an outcome with no role does nothing automatic), outreach_channel's outreach (call, email and linkedin " +
         "only; one stays counted). A call_outcome also takes offeredAt, dialerWords and (on a no_contact outcome) voicemailWords. document_kind's profile and " +
@@ -153,7 +144,7 @@ export function registerPicklistTools(server: McpServer, layer: PicklistsLayer, 
         after: z.string().max(60).nullable().optional().describe("Move it just after this value; null moves it first. With add or a restore, where it lands (default: the end)"),
         archived: z.boolean().optional().describe("true archives it, false restores it"),
         isDefault: z.boolean().optional().describe("true makes it the one the New Lead form starts on; false clears that"),
-        // PLAT-16: where a company size band starts, which Lusha and LinkedIn capture map a headcount by.
+        // Where a company size band starts, which Lusha and LinkedIn capture map a headcount by.
         minHeadcount: z
           .number()
           .int()
@@ -173,7 +164,6 @@ export function registerPicklistTools(server: McpServer, layer: PicklistsLayer, 
           .boolean()
           .optional()
           .describe("The older spelling of role, still taken: true is role cumulative, false is role null. Send role instead; both, disagreeing, is refused"),
-        // A call outcome's stages and words, as its row in Edit list… shows them.
         offeredAt: z
           .enum(["before_meeting", "discovery"])
           .nullable()

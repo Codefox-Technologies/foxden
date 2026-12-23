@@ -1,7 +1,7 @@
 import "server-only";
 import { spawn } from "node:child_process";
 
-/** A failure whose message is for the person who imported the file. */
+/** The message is for the person who imported the file. */
 export class MediaError extends Error {
   constructor(message: string) {
     super(message);
@@ -9,7 +9,7 @@ export class MediaError extends Error {
   }
 }
 
-/** Probing is quick; converting a five-hour recording is not, so only the signal bounds it. */
+/** A probe is quick; converting a five-hour recording is not, so only the signal bounds that. */
 const PROBE_TIMEOUT_MS = 60_000;
 const STDERR_TAIL_BYTES = 2000;
 
@@ -19,7 +19,7 @@ interface Ran {
   stderrTail: string;
 }
 
-/** argv array, never a shell; killed on the signal or the timeout. A missing binary is a thrown ENOENT. */
+/** An argv array, never a shell; killed on the signal or the timeout. */
 function run(bin: string, args: string[], opts: { signal?: AbortSignal; timeoutMs?: number; stdoutMax?: number }): Promise<Ran> {
   return new Promise((resolve, reject) => {
     if (opts.signal?.aborted) return reject(abortError(opts.signal));
@@ -63,7 +63,7 @@ function abortError(signal: AbortSignal): Error {
   return signal.reason instanceof Error ? signal.reason : new DOMException("Aborted", "AbortError");
 }
 
-/** The tool is missing or would not start: not the person's file, so say so plainly. */
+/** The tool is missing or would not start: not the person's file. */
 function toolError(bin: string, err: unknown): Error {
   if (err instanceof MediaError || (err instanceof Error && err.name === "AbortError")) return err as Error;
   console.error(`[import] ${bin} could not run:`, err instanceof Error ? err.message : err);
@@ -72,7 +72,7 @@ function toolError(bin: string, err: unknown): Error {
     : (err as Error);
 }
 
-/** Duration in seconds (0 when the container does not say) and whether any audio stream exists. */
+/** 0 seconds when the container does not say. */
 export async function probeMedia(path: string, opts: { signal?: AbortSignal } = {}): Promise<{ durationSec: number; hasAudio: boolean }> {
   let ran: Ran;
   try {
@@ -101,11 +101,7 @@ export async function probeMedia(path: string, opts: { signal?: AbortSignal } = 
   };
 }
 
-/**
- * First audio stream to 16 kHz mono s16 FLAC: the shape of the bot's own
- * whole-call capture. The stt server decodes with libsndfile, which cannot
- * read mp4, m4a or webm, so everything is converted before it is sent.
- */
+/** 16 kHz mono s16 FLAC, the bot's own capture shape. The stt server cannot read mp4, m4a or webm. */
 export async function convertForTranscription(input: string, output: string, opts: { signal?: AbortSignal } = {}): Promise<void> {
   let ran: Ran;
   try {

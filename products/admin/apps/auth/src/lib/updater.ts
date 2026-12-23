@@ -1,8 +1,8 @@
 /**
- * Admin's binding of the suite's updater client (`@codefox/shared/updates/updater-client`): the sidecar's app id,
+ * Admin's binding of the suite's updater client (`@codefox/shared/updates/updater-client`): the box updater's app id,
  * said once for the route and anything else that asks. The `admin-updater` service is in docker-compose.deploy.yml.
  * The installer never gives Admin's app `UPDATER_SECRET` (`src/config/deploy-env.test.ts`): the sign-in service
- * does not hold the key that orders a root-level update. Without it the app makes no call to its sidecar, and the
+ * does not hold the key that orders a root-level update. Without it the app makes no call to the box updater, and the
  * server updates Admin as it updates every other product.
  */
 

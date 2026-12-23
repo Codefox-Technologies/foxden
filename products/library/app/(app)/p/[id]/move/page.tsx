@@ -16,15 +16,9 @@ import { Crumbs, pageCrumbs } from "@/components/shell/Crumbs";
 
 export const metadata: Metadata = { title: "Move to another space" };
 
-/** One share the move ends, said for a person: who, or which room, stops seeing the page. */
 const shareWords = (share: { kind: string; label: string }) => (share.kind === "room" ? share.label.replace(" (withdrawn from it)", "") : share.label);
 
-/**
- * Moving a page to another space (§8.1), as one calm confirm before it happens: what moves, what stops
- * being shared (the shares and share links the move revokes), where to, and one choice about its history. A page in clash says why
- * it cannot move; a page open in the editor (the mover's own tab, a moment ago) says the move waits
- * for it. Without the edit right it is a 404, like a missing page.
- */
+/** Says what stops being shared before the move. Without the edit right it is a 404, like a missing page. */
 export default async function MovePage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requirePageUser();
   const viewer = viewerOf(user);
@@ -32,7 +26,6 @@ export default async function MovePage({ params }: { params: Promise<{ id: strin
   if (!page || page.trashedAt) notFound();
   const plan = await planMove({ ...viewer, kind: user.kind }, page.id);
   if (!plan) notFound();
-  // Grouped by type in the sidebar's order, the person's own space last; a client's space says first who can open it there (den gate G6).
   const spaces = (await moveTargets(getDb(), viewer, page.spaceId)).map(({ space: s, audience }) => ({ id: s.id, name: s.name, group: spaceGroupWords(s), audience }));
   const others = plan.pages.length - 1;
   const keyed = plan.pages.filter((p): p is typeof p & { key: string } => !!p.key);
@@ -65,7 +58,6 @@ export default async function MovePage({ params }: { params: Promise<{ id: strin
             ))}
           </ul>
         )}
-        {/* A key, a fixed name on screen, is its space's name for a page (0047): it stays behind, and an app or agent saving by it starts afresh there. */}
         {keyed.length > 0 && (
             <p className="fx-hint" data-keys-stay>
               {keyed.length === 1 && keyed[0]!.id === page.id

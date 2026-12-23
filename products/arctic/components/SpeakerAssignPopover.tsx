@@ -8,28 +8,18 @@ import { AttendeeAvatar } from "@/components/ui/AttendeeAvatar";
 import { cn } from "@/lib/utils";
 
 export interface SpeakerAssignPopoverProps {
-  /** The raw speaker label from the transcript segment. */
   rawLabel: string;
-  /** Meeting's invited attendees. Empty on legacy meetings. */
+  /** Empty on old meetings. */
   attendees: InvitedAttendee[];
-  /** Current display name for this raw label (i.e. speakerNames[rawLabel] ?? rawLabel). */
+  /** speakerNames[rawLabel] ?? rawLabel. */
   currentDisplayName: string;
   anchorRef: RefObject<HTMLElement | null>;
   open: boolean;
   onClose: () => void;
-  /** Assign a display name. Empty string clears the mapping (falls back to the raw label). */
+  /** An empty string clears the mapping. */
   onAssign: (displayName: string) => void;
 }
 
-/**
- * Click a speaker label in the transcript → this popover offers:
- *   1. One click on any invited attendee → the raw label maps to that attendee's name
- *   2. A free-text input for someone not in the invite list (guest, mis-invited, etc.)
- *   3. "Reset to raw label" — clears the mapping
- *
- * Persistence is via the parent's `onAssign` handler, which writes back to
- * `meeting.speakerNames`. The popover itself owns no persistent state.
- */
 export function SpeakerAssignPopover({
   rawLabel,
   attendees,
@@ -147,13 +137,8 @@ export function SpeakerAssignPopover({
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
-                // preventDefault matters: submitDraft closes the popover, which
-                // restores focus to the anchor — and the anchor is a <button>, so
-                // the trailing half of this very Enter press activated it and
-                // reopened the popover on the spot. Assigning with Enter looked
-                // like it had done nothing. Mouse paths (Save, an attendee row)
-                // never hit it, which is why it survived: the popover closed
-                // everywhere except the one route a keyboard user takes.
+                // preventDefault matters: submitDraft closes the popover and focus returns to the anchor button, so the rest
+                // of this Enter press would open it again.
                 if (e.key === "Enter") {
                   e.preventDefault();
                   submitDraft();

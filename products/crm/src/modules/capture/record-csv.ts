@@ -9,13 +9,11 @@ import { renameRecords, type RecordNouns } from "@/modules/leads/noun";
 import { assertRowCap, CsvImportError, type RefusedRow } from "./csv";
 
 /**
- * What the record imports share (opportunities, notes and tasks;
- * FNC-527, FNC-528): a CSV's history brought in as the records it names,
- * each row checked before anything is written and refused with the reason
- * when it cannot be, never guessed at.
+ * Each row is checked before anything is written and refused with the reason when it cannot be, never
+ * guessed at.
  */
 
-/** A cell by its field, trimmed and at most `max` characters; "" when nothing maps to it. Line breaks are kept (a note's body). */
+/** "" when nothing maps to it. Line breaks are kept (a note's body). */
 export function cellOf(row: readonly string[], columns: readonly string[], field: string, max = 500): string {
   const at = columns.indexOf(field);
   return at >= 0 ? (row[at] ?? "").trim().slice(0, max) : "";
@@ -23,7 +21,7 @@ export function cellOf(row: readonly string[], columns: readonly string[], field
 
 const DAY_FIRST = /^(\d{1,2})[/.](\d{1,2})[/.](\d{4})(?:[ T](\d{1,2}:\d{2}))?$/;
 
-/** "02/10/2026" (day first, as Fennec writes a date) as "2026-10-02", with its time when it has one; anything else as typed. */
+/** "02/10/2026" is read day first, as "2026-10-02", with its time when it has one; anything else as typed. */
 function isoOf(text: string): string {
   const said = text.trim();
   const dmy = DAY_FIRST.exec(said);
@@ -34,15 +32,14 @@ function isoOf(text: string): string {
 }
 
 /**
- * A moment a cell names: "2026-10-02", "02/10/2026", either with a time, or an
- * export's timestamp with its offset. Without an offset it is business time,
- * and a bare day is its `bound` (`parseBusinessInstant`). Null for anything else.
+ * Without an offset it is business time, and a bare day is its `bound` (`parseBusinessInstant`). Null for
+ * anything that is not a date.
  */
 export function csvInstant(text: string, bound: "start" | "end" | "close"): Date | null {
   return parseBusinessInstant(isoOf(text), bound) ?? null;
 }
 
-/** The business day a cell names, as YYYY-MM-DD, or null when it is not a date. */
+/** YYYY-MM-DD, or null when it is not a date. */
 export function csvDay(text: string): string | null {
   const iso = isoOf(text);
   if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return parseBusinessInstant(iso, "start") ? iso : null;
@@ -50,15 +47,12 @@ export function csvDay(text: string): string | null {
   return at ? businessDateString(at) : null;
 }
 
-/** The words a date cell takes, for a refusal. */
 export const DATE_SHAPE = "write YYYY-MM-DD or DD/MM/YYYY";
 
 /**
- * An import's columns: the guess from its headings, with each heading the
- * caller named in `mapping` (by heading, in any case) set to what they said:
- * one of `allowed` (a field, or skip), `cf:<key>`, or a custom field's label.
- * A list is the screen's own mapping, one entry a column, taken as it is: a
- * value the import does not know is ignored like skip.
+ * The guess from the headings, with each heading in `mapping` set to what the caller said: one of
+ * `allowed`, `cf:<key>`, or a custom field's label. A list is the screen's own mapping, one entry a
+ * column, taken as it is: a value the import does not know is ignored like skip.
  */
 export function importColumns<F extends string>(
   headers: readonly string[],
@@ -97,7 +91,7 @@ export async function importUsers(db: DbOrTx): Promise<ImportUser[]> {
   return db.select({ id: users.id, name: users.name, email: users.email, disabledAt: users.disabledAt }).from(users);
 }
 
-/** The person a cell names by email or name, in any case, or why not. `active`: only someone who can still sign in. */
+/** By email or name in any case, or why not. `active`: only someone who can still sign in. */
 export function userNamed(people: readonly ImportUser[], said: string, active: boolean): { id: string } | { error: string } {
   const text = said.trim().toLowerCase();
   const offered = people.filter((u) => !active || !u.disabledAt);
@@ -111,7 +105,7 @@ export function userNamed(people: readonly ImportUser[], said: string, active: b
 
 type Found<T> = T | { error: string } | null;
 
-/** The contact a row names, by email first, else by full name (one of them only). Null when the row names none. */
+/** By email first, else by full name, which must match one only. Null when the row names none. */
 async function contactNamed(db: DbOrTx, said: { email?: string; name?: string }): Promise<Found<{ id: string; companyId: string | null }>> {
   const email = said.email?.trim();
   if (email) {
@@ -137,7 +131,7 @@ async function contactNamed(db: DbOrTx, said: { email?: string; name?: string })
     : { error: `No contact is called “${name}”.` };
 }
 
-/** The company a row names, by its name or one of its aliases, as every import matches one. Null when the row names none. */
+/** By name or alias, as every import matches one. Null when the row names none. */
 async function companyNamed(db: DbOrTx, name: string): Promise<Found<{ id: string }>> {
   const said = name.trim();
   if (!said) return null;
@@ -147,9 +141,8 @@ async function companyNamed(db: DbOrTx, name: string): Promise<Found<{ id: strin
 }
 
 /**
- * The opportunity a row names by its title, in any case, narrowed by the
- * contact or company the row also names. Two of that name is a refusal that
- * says how to tell them apart. Null when the row names none.
+ * By title in any case, narrowed by the contact or company the row also names. Two of that name is a
+ * refusal that says how to tell them apart. Null when the row names none.
  */
 async function dealNamed(
   db: DbOrTx,
@@ -175,24 +168,20 @@ async function dealNamed(
     : { error: `No opportunity is called “${said}”${within.contactId || within.companyId ? " for that contact or company" : ""}.` };
 }
 
-/** What a record import did with the file, the screen's result and the MCP tool's answer alike. */
 export interface RecordImportTally {
   created: number;
-  /** Rows already here (the same record, imported before), left as they are. */
+  /** The same record, imported before; left as it is. */
   duplicates: RefusedRow[];
   /** Rows refused, each with why. */
   refused: RefusedRow[];
 }
 
-/** One row checked before any write: what to write, or why it cannot be. `name` is how the result names the row. */
+/** What to write, or why it cannot be. `name` is how the result names the row. */
 type RowPlan<P> = { plan: P; name: string } | { problem: string; name: string };
 
 /**
- * The import loop: check each row, write it in a savepoint of its own so a
- * refused row leaves nothing behind, and report what happened to every row.
- * `refusal` reads an error a write threw as words for the person (a required
- * field left blank, a service's own refusal), or null to fail the import.
- * Every reason is in this instance's words for its records.
+ * Each row is written in a savepoint of its own, so a refused row leaves nothing behind. `refusal` reads
+ * an error a write threw as words for the person, or null to fail the import.
  */
 export async function importRecordRows<P>(
   tx: DbOrTx,
@@ -224,10 +213,9 @@ export async function importRecordRows<P>(
   return tally;
 }
 
-/** The columns that say what a note or a task is on. */
 export const TARGET_FIELDS = ["contactEmail", "contactName", "companyName", "dealTitle"] as const;
 
-/** What a row is on: an opportunity, else a contact, else a company. */
+/** An opportunity, else a contact, else a company. */
 interface RowTarget {
   dealId: string | null;
   contactId: string | null;
@@ -235,11 +223,9 @@ interface RowTarget {
 }
 
 /**
- * The record a note's or a task's row is on (FNC-528), by the columns it
- * maps: an opportunity's title (the contact or company beside it telling two
- * of that name apart), else the contact (email, else full name), else the
- * company. Null when the row names nothing; a name that finds nothing, or two
- * of them, is the row's refusal.
+ * An opportunity's title (the contact or company beside it telling two of that name apart), else the
+ * contact, else the company. Null when the row names nothing; a name that finds nothing, or two of them,
+ * is the row's refusal.
  */
 export async function targetNamed(db: DbOrTx, row: readonly string[], columns: readonly string[]): Promise<RowTarget | { error: string } | null> {
   const get = (field: (typeof TARGET_FIELDS)[number]) => cellOf(row, columns, field, 300);
@@ -255,7 +241,6 @@ export async function targetNamed(db: DbOrTx, row: readonly string[], columns: r
   return null;
 }
 
-/** What a row is on, as a review shows it. */
 export function targetText(row: readonly string[], columns: readonly string[]): string {
   const get = (field: (typeof TARGET_FIELDS)[number]) => cellOf(row, columns, field, 120);
   return get("dealTitle") || get("contactName") || get("contactEmail") || get("companyName");

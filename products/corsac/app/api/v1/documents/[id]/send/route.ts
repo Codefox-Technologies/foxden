@@ -3,14 +3,14 @@ import { apiActor, requireApiKey, requireKeyDocument } from "@/lib/api/auth";
 import { apiError } from "@/lib/api/errors";
 import { withIdempotency } from "@/lib/api/idempotency";
 import { problem, zodProblem } from "@codefox/shared/http/problems";
-import { toApiDocument } from "@/lib/api/serialize";
+import { toApiDocument, toApiRecipient } from "@/lib/api/serialize";
 import { mailIsOff } from "@/lib/config/env";
 import { db } from "@/lib/db/client";
+import { emailBlocks } from "@/lib/email/blocked";
 import { getDocumentDetail } from "@/lib/documents/queries";
 import { sendDocument, updateSendSettings, type SendSettings } from "@/lib/documents/service";
 import { sendDocumentBodySchema } from "./schemas";
 
-/** POST /api/v1/documents/{id}/send — draft → pending, invites enqueued (spec §8). */
 export async function POST(
   req: Request,
   ctx: { params: Promise<{ id: string }> },
@@ -42,8 +42,7 @@ export async function POST(
           : {}),
       };
     }
-    // Templates are never sendable — sending would stamp lifecycle
-    // timestamps on a template (spec §4: templates edit/delete freely).
+    // Templates are never sendable: sending would stamp lifecycle timestamps on one.
     const doc = await requireKeyDocument(key, id, "document");
     if (doc instanceof Response) return doc;
     try {
@@ -53,10 +52,17 @@ export async function POST(
       return apiError(e);
     }
     const detail = (await getDocumentDetail(db, id))!;
-    // `emailed`: whether the invitations leave by mail. On a box with no mail
-    // backend they stop at the transport, so a caller must not say they went.
+    // With no mail backend the invitations stop at the transport, and a blocked address gets nothing, so a caller
+    // must not say they went.
+    const blocks = await emailBlocks(db, detail.recipients.map((r) => r.email));
+    const blockOf = (r: { email: string }) => blocks.get(r.email.toLowerCase());
+    const document = toApiDocument(detail.doc, detail.recipients, detail.fields);
     return Response.json(
-      { ...toApiDocument(detail.doc, detail.recipients, detail.fields), emailed: !mailIsOff() },
+      {
+        ...document,
+        recipients: detail.recipients.map((r) => ({ ...toApiRecipient(r), emailBlocked: blockOf(r) })),
+        emailed: !mailIsOff() && detail.recipients.some((r) => r.sentAt && !blockOf(r)),
+      },
       { status: 202 },
     );
   });

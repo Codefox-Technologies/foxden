@@ -1,15 +1,11 @@
 import type { Metadata } from "next";
 import { env } from "@/lib/config/env";
 
-export function genericOgImageUrl(): string {
+function genericOgImageUrl(): string {
   return `${env().FORMS_ORIGIN}/api/public/og/_generic`;
 }
 
-/**
- * A respondent page's head. The root layout describes Pampas itself (marketing description, "Pampas Forms"
- * card and app name); a respondent is on someone else's form, so every one of those is replaced here, not
- * merged: a segment's `openGraph`/`twitter` replace the parent's whole.
- */
+/** A respondent is on someone else's form, so everything the root layout says about Pampas is replaced here. */
 export function respondentMetadata(page: { title: string; description?: string | null; image?: string; icon?: string }): Metadata {
   const description = page.description?.trim() || null;
   const images = [page.image ?? genericOgImageUrl()];

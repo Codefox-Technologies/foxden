@@ -6,7 +6,7 @@ import { enqueueJob } from "@/lib/jobs/service";
 import { formHasCaptcha } from "@/lib/anti-spam/captcha";
 import { DAY_MS } from "@/lib/retention/sweep";
 
-export type ResponseEvent = "response.submitted" | "response.edited" | "response.deleted";
+type ResponseEvent = "response.submitted" | "response.edited" | "response.deleted";
 export type RecipientEvent = "recipient.opened" | "recipient.started";
 
 /** §8's per-type event filter. `captchaOn`/`verified` gate auto_reply only. */
@@ -21,8 +21,17 @@ function wantsEvent(config: DestinationConfig, event: ResponseEvent, captchaOn: 
     case "webhook":
       return config.events.includes(event);
     case "fennec":
-      // Ruling 12: the deleted event posts Fennec's deletion note.
-      return event === "response.submitted" || event === "response.deleted";
+      // Ruling 12: the deleted event posts Fennec's deletion note, for a lead a person asked for too.
+      return (event === "response.submitted" && !config.onlyWhenAsked) || event === "response.deleted";
+    case "growth":
+      // A sign-up is made once, from the response as submitted; an erasure is Growth's own, by the person.
+      return event === "response.submitted";
+    case "growth_survey":
+      // An answer to a longer Growth survey, once, from the response as submitted.
+      return event === "response.submitted";
+    case "sechura":
+      // The record is made once, from the response as submitted. An edit or a deletion afterwards is a note on it.
+      return true;
     default:
       return false;
   }
@@ -30,25 +39,22 @@ function wantsEvent(config: DestinationConfig, event: ResponseEvent, captchaOn: 
 
 type DestRow = typeof destinations.$inferSelect;
 
-/**
- * Why an auto-reply was held back by §8's gate (no effective captcha, response
- * not OTP-verified). Recorded on a cancelled delivery so the operator sees it
- * in the delivery log; replayDelivery refuses it, since a replay would send
- * exactly the mail the gate exists to stop.
- */
+/** replayDelivery refuses it, since a replay would send exactly the mail the gate exists to stop. */
 export const AUTO_REPLY_UNAVAILABLE = "auto_reply_unavailable";
 
 /**
- * Why a test-mode answer did not go to a destination that reaches past the
- * form's owner: a Fennec lead lands in the company's CRM and an auto-reply
- * mails the respondent, so a test would make real records and real mail.
- * Email notifications and webhooks still go, marked as tests, so the owner
- * can try them. Recorded on a cancelled delivery; never replayed.
+ * A test-mode answer must not go to Fennec or an auto-reply: it would make real records and real
+ * mail. Never replayed.
  */
 export const TEST_MODE_HELD = "test_mode";
 
 /** Destination types a test-mode answer never reaches (see TEST_MODE_HELD). */
-const HELD_IN_TEST_MODE = new Set<DestinationConfig["type"]>(["fennec", "auto_reply"]);
+const HELD_IN_TEST_MODE = new Set<DestinationConfig["type"]>([
+  "fennec",
+  "auto_reply",
+  "growth",
+  "sechura",
+]);
 
 async function recordHeld(tx: DbOrTx, destinationId: string, event: ResponseEvent, responseId: string, reason: string): Promise<void> {
   const deliveryId = newId("dlv");
@@ -66,15 +72,9 @@ async function enqueueRunJob(tx: DbOrTx, deliveryId: string, dest: DestRow): Pro
 }
 
 /**
- * Insert a `deliveries` row + `delivery.run` outbox job for every enabled
- * destination of the form that wants `event` — in the SAME transaction as
- * the domain write, so a crash can never lose or double-run a delivery.
- * Returns how many deliveries were queued (an auto-reply the §8 gate held
- * back, or a test-mode answer kept from Fennec and auto-replies, gets a
- * cancelled row, not counted). Digest-frequency email_notify
- * destinations get the delivery WITHOUT a job (ruling 8 — the digest sweep
- * folds open deliveries). Callers withhold this entirely for spam-flagged
- * responses (spec §8/§9: excluded from destinations until accepted).
+ * In the same transaction as the domain write, so a crash can never lose or double-run a delivery. Digest
+ * destinations get the delivery without a job: the digest sweep folds them.
+ * Callers must not call this for a spam-flagged response until it is accepted.
  */
 export async function enqueueResponseDeliveries(
   tx: DbOrTx,
@@ -109,11 +109,6 @@ export async function enqueueResponseDeliveries(
   return created;
 }
 
-/**
- * Recipient-subject fan-out (§8): webhook destinations subscribed to the
- * event, delivery rows carrying `recipientId` (the CHECK's other arm).
- * Same transactional and backoff rules as the response fan-out.
- */
 export async function enqueueRecipientDeliveries(
   tx: DbOrTx,
   formId: string,

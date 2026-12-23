@@ -1,0 +1,5890 @@
+{
+  "people": {
+    "lena": {"name": "Lena Fischer", "team": "desk_leads"},
+    "omar": {"name": "Omar Hassan", "team": "agents"},
+    "priya": {"name": "Priya Nair", "team": "agents"},
+    "sam": {"name": "Sam Collins", "team": "agents"},
+    "tess": {"name": "Tess Walsh", "team": "agents"}
+  },
+  "accounts": [
+    {"key": "sample_harbour", "name": "Harbour Architects"},
+    {"key": "sample_greystone", "name": "Greystone Legal"},
+    {"key": "sample_lumen", "name": "Lumen Clinics"}
+  ],
+  "records": [
+    {
+      "ref": "svc0",
+      "board": "services",
+      "title": "Email and calendar",
+      "values": {
+        "group": "Applications",
+        "health": "Operational",
+        "owner": {"$who": "omar"},
+        "description": "Everything about email and calendar: requests, faults and questions."
+      }
+    },
+    {
+      "ref": "svc1",
+      "board": "services",
+      "title": "Laptops and desktops",
+      "values": {
+        "group": "Field",
+        "health": "Operational",
+        "owner": {"$who": "tess"},
+        "description": "Everything about laptops and desktops: requests, faults and questions."
+      }
+    },
+    {
+      "ref": "svc2",
+      "board": "services",
+      "title": "Wi-Fi and network",
+      "values": {
+        "group": "Infrastructure",
+        "health": "Degraded",
+        "owner": {"$who": "omar"},
+        "description": "Everything about wi-fi and network: requests, faults and questions."
+      }
+    },
+    {
+      "ref": "svc3",
+      "board": "services",
+      "title": "VPN and remote access",
+      "values": {
+        "group": "Infrastructure",
+        "health": "Operational",
+        "owner": {"$who": "tess"},
+        "description": "Everything about vpn and remote access: requests, faults and questions."
+      }
+    },
+    {
+      "ref": "svc4",
+      "board": "services",
+      "title": "Accounts and sign-in",
+      "values": {
+        "group": "Service desk",
+        "health": "Operational",
+        "owner": {"$who": "sam"},
+        "description": "Everything about accounts and sign-in: requests, faults and questions."
+      }
+    },
+    {
+      "ref": "svc5",
+      "board": "services",
+      "title": "Finance system",
+      "values": {
+        "group": "Applications",
+        "health": "Operational",
+        "owner": {"$who": "sam"},
+        "description": "Everything about finance system: requests, faults and questions."
+      }
+    },
+    {
+      "ref": "svc6",
+      "board": "services",
+      "title": "Printers",
+      "values": {
+        "group": "Field",
+        "health": "Operational",
+        "owner": {"$who": "tess"},
+        "description": "Everything about printers: requests, faults and questions."
+      }
+    },
+    {
+      "ref": "svc7",
+      "board": "services",
+      "title": "Phones and video calls",
+      "values": {
+        "group": "Applications",
+        "health": "Operational",
+        "owner": {"$who": "tess"},
+        "description": "Everything about phones and video calls: requests, faults and questions."
+      }
+    },
+    {
+      "ref": "svc8",
+      "board": "services",
+      "title": "File storage",
+      "values": {
+        "group": "Infrastructure",
+        "health": "Operational",
+        "owner": {"$who": "sam"},
+        "description": "Everything about file storage: requests, faults and questions."
+      }
+    },
+    {
+      "ref": "svc9",
+      "board": "services",
+      "title": "Billing and invoices",
+      "values": {
+        "group": "Service desk",
+        "health": "Operational",
+        "owner": {"$who": "priya"},
+        "description": "Everything about billing and invoices: requests, faults and questions."
+      }
+    },
+    {
+      "ref": "org0",
+      "board": "organisations",
+      "title": "Harbour Architects",
+      "values": {"plan": "Premium", "domain": "harbourarchitects.example", "account_manager": {"$who": "lena"}},
+      "account": "sample_harbour"
+    },
+    {
+      "ref": "org1",
+      "board": "organisations",
+      "title": "Greystone Legal",
+      "values": {"plan": "Enterprise", "domain": "greystonelegal.example", "account_manager": {"$who": "lena"}},
+      "account": "sample_greystone"
+    },
+    {
+      "ref": "org2",
+      "board": "organisations",
+      "title": "Lumen Clinics",
+      "values": {"plan": "Standard", "domain": "lumenclinics.example", "account_manager": {"$who": "lena"}},
+      "account": "sample_lumen"
+    },
+    {
+      "ref": "org3",
+      "board": "organisations",
+      "title": "Highfield Physio",
+      "values": {"plan": "Standard", "domain": "highfieldphysio.example", "account_manager": {"$who": "lena"}}
+    },
+    {
+      "ref": "org4",
+      "board": "organisations",
+      "title": "Silverline Legal",
+      "values": {"plan": "Standard", "domain": "silverlinelegal.example", "account_manager": {"$who": "lena"}}
+    },
+    {
+      "ref": "org5",
+      "board": "organisations",
+      "title": "Saltmarsh Vets",
+      "values": {"plan": "Premium", "domain": "saltmarshvets.example", "account_manager": {"$who": "lena"}}
+    },
+    {
+      "ref": "org6",
+      "board": "organisations",
+      "title": "Bluebell Labs",
+      "values": {"plan": "Premium", "domain": "bluebelllabs.example", "account_manager": {"$who": "lena"}}
+    },
+    {
+      "ref": "org7",
+      "board": "organisations",
+      "title": "Saltmarsh Legal",
+      "values": {"plan": "Standard", "domain": "saltmarshlegal.example", "account_manager": {"$who": "lena"}}
+    },
+    {
+      "ref": "org8",
+      "board": "organisations",
+      "title": "Millbrook Retail",
+      "values": {"plan": "Standard", "domain": "millbrookretail.example", "account_manager": {"$who": "lena"}}
+    },
+    {
+      "ref": "org9",
+      "board": "organisations",
+      "title": "Seven Hills Engineering",
+      "values": {"plan": "Premium", "domain": "sevenhillsengineering.example", "account_manager": {"$who": "lena"}}
+    },
+    {
+      "ref": "org10",
+      "board": "organisations",
+      "title": "Silverline Labs",
+      "values": {"plan": "Premium", "domain": "silverlinelabs.example", "account_manager": {"$who": "lena"}}
+    },
+    {
+      "ref": "org11",
+      "board": "organisations",
+      "title": "Copperleaf Architects",
+      "values": {"plan": "Standard", "domain": "copperleafarchitects.example", "account_manager": {"$who": "lena"}}
+    },
+    {
+      "ref": "org12",
+      "board": "organisations",
+      "title": "Northwind Dental",
+      "values": {"plan": "Premium", "domain": "northwinddental.example", "account_manager": {"$who": "lena"}}
+    },
+    {
+      "ref": "org13",
+      "board": "organisations",
+      "title": "Kestrel Group",
+      "values": {"plan": "Standard", "domain": "kestrelgroup.example", "account_manager": {"$who": "lena"}}
+    },
+    {
+      "ref": "c0",
+      "board": "contacts",
+      "title": "Owen Murphy",
+      "values": {
+        "organisation": [{"$ref": "org0"}],
+        "email": "owen.murphy@harbourarchitects.example",
+        "phone": "07980 287246",
+        "job_title": "Finance lead",
+        "vip": true
+      },
+      "account": "sample_harbour"
+    },
+    {
+      "ref": "c1",
+      "board": "contacts",
+      "title": "Quinn Adams",
+      "values": {
+        "organisation": [{"$ref": "org1"}],
+        "email": "quinn.adams@greystonelegal.example",
+        "phone": "07995 856447",
+        "job_title": "Designer",
+        "vip": true
+      },
+      "account": "sample_greystone"
+    },
+    {
+      "ref": "c2",
+      "board": "contacts",
+      "title": "Wes Evans",
+      "values": {
+        "organisation": [{"$ref": "org2"}],
+        "email": "wes.evans@lumenclinics.example",
+        "phone": "07431 191769",
+        "job_title": "Director",
+        "vip": false
+      },
+      "account": "sample_lumen"
+    },
+    {
+      "ref": "c3",
+      "board": "contacts",
+      "title": "Sami Bradley",
+      "values": {
+        "organisation": [{"$ref": "org3"}],
+        "email": "sami.bradley@highfieldphysio.example",
+        "phone": "07417 340421",
+        "job_title": "Practice manager",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c4",
+      "board": "contacts",
+      "title": "Aisha Thompson",
+      "values": {
+        "organisation": [{"$ref": "org4"}],
+        "email": "aisha.thompson@silverlinelegal.example",
+        "phone": "07285 611936",
+        "job_title": "Finance lead",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c5",
+      "board": "contacts",
+      "title": "Hana Mehta",
+      "values": {
+        "organisation": [{"$ref": "org5"}],
+        "email": "hana.mehta@saltmarshvets.example",
+        "phone": "07876 323235",
+        "job_title": "Finance lead",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c6",
+      "board": "contacts",
+      "title": "Yara Osei",
+      "values": {
+        "organisation": [{"$ref": "org6"}],
+        "email": "yara.osei@bluebelllabs.example",
+        "phone": "07874 641213",
+        "job_title": "Analyst",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c7",
+      "board": "contacts",
+      "title": "Grace Nair",
+      "values": {
+        "organisation": [{"$ref": "org7"}],
+        "email": "grace.nair@saltmarshlegal.example",
+        "phone": "07667 726279",
+        "job_title": "Practice manager",
+        "vip": true
+      }
+    },
+    {
+      "ref": "c8",
+      "board": "contacts",
+      "title": "Dev Adams",
+      "values": {
+        "organisation": [{"$ref": "org8"}],
+        "email": "dev.adams@millbrookretail.example",
+        "phone": "07355 349984",
+        "job_title": "Engineer",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c9",
+      "board": "contacts",
+      "title": "Ben Martin",
+      "values": {
+        "organisation": [{"$ref": "org9"}],
+        "email": "ben.martin@sevenhillsengineering.example",
+        "phone": "07572 205963",
+        "job_title": "Engineer",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c10",
+      "board": "contacts",
+      "title": "Yara Martin",
+      "values": {
+        "organisation": [{"$ref": "org10"}],
+        "email": "yara.martin@silverlinelabs.example",
+        "phone": "07828 481814",
+        "job_title": "Office manager",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c11",
+      "board": "contacts",
+      "title": "Xander Collins",
+      "values": {
+        "organisation": [{"$ref": "org11"}],
+        "email": "xander.collins@copperleafarchitects.example",
+        "phone": "07931 367689",
+        "job_title": "Analyst",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c12",
+      "board": "contacts",
+      "title": "Yara Begum",
+      "values": {
+        "organisation": [{"$ref": "org12"}],
+        "email": "yara.begum@northwinddental.example",
+        "phone": "07151 617364",
+        "job_title": "Designer",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c13",
+      "board": "contacts",
+      "title": "Ewan Fischer",
+      "values": {
+        "organisation": [{"$ref": "org13"}],
+        "email": "ewan.fischer@kestrelgroup.example",
+        "phone": "07663 289132",
+        "job_title": "Director",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c14",
+      "board": "contacts",
+      "title": "Dev Kumar",
+      "values": {
+        "organisation": [{"$ref": "org0"}],
+        "email": "dev.kumar@harbourarchitects.example",
+        "phone": "07672 967428",
+        "job_title": "Partner",
+        "vip": false
+      },
+      "account": "sample_harbour"
+    },
+    {
+      "ref": "c15",
+      "board": "contacts",
+      "title": "Owen Thompson",
+      "values": {
+        "organisation": [{"$ref": "org1"}],
+        "email": "owen.thompson@greystonelegal.example",
+        "phone": "07801 359291",
+        "job_title": "Analyst",
+        "vip": false
+      },
+      "account": "sample_greystone"
+    },
+    {
+      "ref": "c16",
+      "board": "contacts",
+      "title": "Ella Park",
+      "values": {
+        "organisation": [{"$ref": "org2"}],
+        "email": "ella.park@lumenclinics.example",
+        "phone": "07939 317305",
+        "job_title": "Partner",
+        "vip": false
+      },
+      "account": "sample_lumen"
+    },
+    {
+      "ref": "c17",
+      "board": "contacts",
+      "title": "Chloe Lin",
+      "values": {
+        "organisation": [{"$ref": "org3"}],
+        "email": "chloe.lin@highfieldphysio.example",
+        "phone": "07143 813341",
+        "job_title": "Designer",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c18",
+      "board": "contacts",
+      "title": "Isla Hart",
+      "values": {
+        "organisation": [{"$ref": "org4"}],
+        "email": "isla.hart@silverlinelegal.example",
+        "phone": "07160 932789",
+        "job_title": "Office manager",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c19",
+      "board": "contacts",
+      "title": "Rhys Morgan",
+      "values": {
+        "organisation": [{"$ref": "org5"}],
+        "email": "rhys.morgan@saltmarshvets.example",
+        "phone": "07232 375003",
+        "job_title": "Practice manager",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c20",
+      "board": "contacts",
+      "title": "Hugo Lin",
+      "values": {
+        "organisation": [{"$ref": "org6"}],
+        "email": "hugo.lin@bluebelllabs.example",
+        "phone": "07226 978865",
+        "job_title": "Finance lead",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c21",
+      "board": "contacts",
+      "title": "Willow Bianchi",
+      "values": {
+        "organisation": [{"$ref": "org7"}],
+        "email": "willow.bianchi@saltmarshlegal.example",
+        "phone": "07932 745611",
+        "job_title": "Nurse",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c22",
+      "board": "contacts",
+      "title": "Vikram Bianchi",
+      "values": {
+        "organisation": [{"$ref": "org8"}],
+        "email": "vikram.bianchi@millbrookretail.example",
+        "phone": "07920 412278",
+        "job_title": "Partner",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c23",
+      "board": "contacts",
+      "title": "Maya Adeyemi",
+      "values": {
+        "organisation": [{"$ref": "org9"}],
+        "email": "maya.adeyemi@sevenhillsengineering.example",
+        "phone": "07128 446030",
+        "job_title": "Office manager",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c24",
+      "board": "contacts",
+      "title": "Jonah Shah",
+      "values": {
+        "organisation": [{"$ref": "org10"}],
+        "email": "jonah.shah@silverlinelabs.example",
+        "phone": "07534 544751",
+        "job_title": "Director",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c25",
+      "board": "contacts",
+      "title": "Hana Park",
+      "values": {
+        "organisation": [{"$ref": "org11"}],
+        "email": "hana.park@copperleafarchitects.example",
+        "phone": "07482 241571",
+        "job_title": "Director",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c26",
+      "board": "contacts",
+      "title": "Vera Kowalski",
+      "values": {
+        "organisation": [{"$ref": "org12"}],
+        "email": "vera.kowalski@northwinddental.example",
+        "phone": "07275 807381",
+        "job_title": "Designer",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c27",
+      "board": "contacts",
+      "title": "Theo Ahmed",
+      "values": {
+        "organisation": [{"$ref": "org13"}],
+        "email": "theo.ahmed@kestrelgroup.example",
+        "phone": "07891 180259",
+        "job_title": "Finance lead",
+        "vip": true
+      }
+    },
+    {
+      "ref": "c28",
+      "board": "contacts",
+      "title": "Callum Walsh",
+      "values": {
+        "organisation": [{"$ref": "org0"}],
+        "email": "callum.walsh@harbourarchitects.example",
+        "phone": "07388 164279",
+        "job_title": "Engineer",
+        "vip": false
+      },
+      "account": "sample_harbour"
+    },
+    {
+      "ref": "c29",
+      "board": "contacts",
+      "title": "Nikhil Doyle",
+      "values": {
+        "organisation": [{"$ref": "org1"}],
+        "email": "nikhil.doyle@greystonelegal.example",
+        "phone": "07997 438044",
+        "job_title": "Office manager",
+        "vip": false
+      },
+      "account": "sample_greystone"
+    },
+    {
+      "ref": "c30",
+      "board": "contacts",
+      "title": "Maya Hughes",
+      "values": {
+        "organisation": [{"$ref": "org2"}],
+        "email": "maya.hughes@lumenclinics.example",
+        "phone": "07845 792093",
+        "job_title": "Partner",
+        "vip": false
+      },
+      "account": "sample_lumen"
+    },
+    {
+      "ref": "c31",
+      "board": "contacts",
+      "title": "Hana Walsh",
+      "values": {
+        "organisation": [{"$ref": "org3"}],
+        "email": "hana.walsh@highfieldphysio.example",
+        "phone": "07841 156589",
+        "job_title": "Receptionist",
+        "vip": true
+      }
+    },
+    {
+      "ref": "c32",
+      "board": "contacts",
+      "title": "Amira Fischer",
+      "values": {
+        "organisation": [{"$ref": "org4"}],
+        "email": "amira.fischer@silverlinelegal.example",
+        "phone": "07891 219280",
+        "job_title": "Designer",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c33",
+      "board": "contacts",
+      "title": "Tara Bianchi",
+      "values": {
+        "organisation": [{"$ref": "org5"}],
+        "email": "tara.bianchi@saltmarshvets.example",
+        "phone": "07540 956499",
+        "job_title": "Office manager",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c34",
+      "board": "contacts",
+      "title": "Vikram Doyle",
+      "values": {
+        "organisation": [{"$ref": "org6"}],
+        "email": "vikram.doyle@bluebelllabs.example",
+        "phone": "07991 208562",
+        "job_title": "Practice manager",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c35",
+      "board": "contacts",
+      "title": "Umar Begum",
+      "values": {
+        "organisation": [{"$ref": "org7"}],
+        "email": "umar.begum@saltmarshlegal.example",
+        "phone": "07993 734757",
+        "job_title": "Analyst",
+        "vip": true
+      }
+    },
+    {
+      "ref": "c36",
+      "board": "contacts",
+      "title": "Lucy Kumar",
+      "values": {
+        "organisation": [{"$ref": "org8"}],
+        "email": "lucy.kumar@millbrookretail.example",
+        "phone": "07251 994952",
+        "job_title": "Receptionist",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c37",
+      "board": "contacts",
+      "title": "Kemi Adams",
+      "values": {
+        "organisation": [{"$ref": "org9"}],
+        "email": "kemi.adams@sevenhillsengineering.example",
+        "phone": "07620 503854",
+        "job_title": "Designer",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c38",
+      "board": "contacts",
+      "title": "Rhys Fischer",
+      "values": {
+        "organisation": [{"$ref": "org10"}],
+        "email": "rhys.fischer@silverlinelabs.example",
+        "phone": "07281 141337",
+        "job_title": "Director",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c39",
+      "board": "contacts",
+      "title": "Imran Rossi",
+      "values": {
+        "organisation": [{"$ref": "org11"}],
+        "email": "imran.rossi@copperleafarchitects.example",
+        "phone": "07954 592670",
+        "job_title": "Designer",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c40",
+      "board": "contacts",
+      "title": "Isla Rossi",
+      "values": {
+        "organisation": [{"$ref": "org12"}],
+        "email": "isla.rossi@northwinddental.example",
+        "phone": "07330 573278",
+        "job_title": "Receptionist",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c41",
+      "board": "contacts",
+      "title": "Femi Evans",
+      "values": {
+        "organisation": [{"$ref": "org13"}],
+        "email": "femi.evans@kestrelgroup.example",
+        "phone": "07532 398274",
+        "job_title": "Receptionist",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c42",
+      "board": "contacts",
+      "title": "Isla Evans",
+      "values": {
+        "organisation": [{"$ref": "org6"}],
+        "email": "isla.evans@bluebelllabs.example",
+        "phone": "07319 321216",
+        "job_title": "Finance lead",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c43",
+      "board": "contacts",
+      "title": "Olivia Bianchi",
+      "values": {
+        "organisation": [{"$ref": "org0"}],
+        "email": "olivia.bianchi@harbourarchitects.example",
+        "phone": "07519 715448",
+        "job_title": "Analyst",
+        "vip": false
+      },
+      "account": "sample_harbour"
+    },
+    {
+      "ref": "c44",
+      "board": "contacts",
+      "title": "Kofi Campbell",
+      "values": {
+        "organisation": [{"$ref": "org7"}],
+        "email": "kofi.campbell@saltmarshlegal.example",
+        "phone": "07694 448304",
+        "job_title": "Nurse",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c45",
+      "board": "contacts",
+      "title": "Femi Park",
+      "values": {
+        "organisation": [{"$ref": "org7"}],
+        "email": "femi.park@saltmarshlegal.example",
+        "phone": "07520 199200",
+        "job_title": "Nurse",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c46",
+      "board": "contacts",
+      "title": "Isla Mehta",
+      "values": {
+        "organisation": [{"$ref": "org12"}],
+        "email": "isla.mehta@northwinddental.example",
+        "phone": "07218 563414",
+        "job_title": "Practice manager",
+        "vip": true
+      }
+    },
+    {
+      "ref": "c47",
+      "board": "contacts",
+      "title": "Ursula Grant",
+      "values": {
+        "organisation": [{"$ref": "org8"}],
+        "email": "ursula.grant@millbrookretail.example",
+        "phone": "07865 382659",
+        "job_title": "Office manager",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c48",
+      "board": "contacts",
+      "title": "Sana Lee",
+      "values": {
+        "organisation": [{"$ref": "org11"}],
+        "email": "sana.lee@copperleafarchitects.example",
+        "phone": "07365 659037",
+        "job_title": "Finance lead",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c49",
+      "board": "contacts",
+      "title": "Olivia Lin",
+      "values": {
+        "organisation": [{"$ref": "org9"}],
+        "email": "olivia.lin@sevenhillsengineering.example",
+        "phone": "07363 144165",
+        "job_title": "Finance lead",
+        "vip": true
+      }
+    },
+    {
+      "ref": "c50",
+      "board": "contacts",
+      "title": "Maya Kowalski",
+      "values": {
+        "organisation": [{"$ref": "org2"}],
+        "email": "maya.kowalski@lumenclinics.example",
+        "phone": "07878 579879",
+        "job_title": "Analyst",
+        "vip": false
+      },
+      "account": "sample_lumen"
+    },
+    {
+      "ref": "c51",
+      "board": "contacts",
+      "title": "Isla Ahmed",
+      "values": {
+        "organisation": [{"$ref": "org12"}],
+        "email": "isla.ahmed@northwinddental.example",
+        "phone": "07114 925402",
+        "job_title": "Designer",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c52",
+      "board": "contacts",
+      "title": "Rhys Walsh",
+      "values": {
+        "organisation": [{"$ref": "org6"}],
+        "email": "rhys.walsh@bluebelllabs.example",
+        "phone": "07172 234799",
+        "job_title": "Office manager",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c53",
+      "board": "contacts",
+      "title": "Dev Okafor",
+      "values": {
+        "organisation": [{"$ref": "org6"}],
+        "email": "dev.okafor@bluebelllabs.example",
+        "phone": "07610 736822",
+        "job_title": "Finance lead",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c54",
+      "board": "contacts",
+      "title": "Grace Kowalski",
+      "values": {
+        "organisation": [{"$ref": "org7"}],
+        "email": "grace.kowalski@saltmarshlegal.example",
+        "phone": "07717 145146",
+        "job_title": "Receptionist",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c55",
+      "board": "contacts",
+      "title": "Amira Thompson",
+      "values": {
+        "organisation": [{"$ref": "org9"}],
+        "email": "amira.thompson@sevenhillsengineering.example",
+        "phone": "07610 627817",
+        "job_title": "Director",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c56",
+      "board": "contacts",
+      "title": "Kemi Park",
+      "values": {
+        "organisation": [{"$ref": "org12"}],
+        "email": "kemi.park@northwinddental.example",
+        "phone": "07990 116036",
+        "job_title": "Analyst",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c57",
+      "board": "contacts",
+      "title": "Ursula Walsh",
+      "values": {
+        "organisation": [{"$ref": "org10"}],
+        "email": "ursula.walsh@silverlinelabs.example",
+        "phone": "07614 597594",
+        "job_title": "Director",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c58",
+      "board": "contacts",
+      "title": "Ella Doyle",
+      "values": {
+        "organisation": [{"$ref": "org13"}],
+        "email": "ella.doyle@kestrelgroup.example",
+        "phone": "07703 406879",
+        "job_title": "Office manager",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c59",
+      "board": "contacts",
+      "title": "Owen Hughes",
+      "values": {
+        "organisation": [{"$ref": "org9"}],
+        "email": "owen.hughes@sevenhillsengineering.example",
+        "phone": "07202 879910",
+        "job_title": "Finance lead",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c60",
+      "board": "contacts",
+      "title": "Gethin Shaw",
+      "values": {
+        "organisation": [{"$ref": "org12"}],
+        "email": "gethin.shaw@northwinddental.example",
+        "phone": "07701 460449",
+        "job_title": "Analyst",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c61",
+      "board": "contacts",
+      "title": "Jess Ellis",
+      "values": {
+        "organisation": [{"$ref": "org3"}],
+        "email": "jess.ellis@highfieldphysio.example",
+        "phone": "07502 967530",
+        "job_title": "Partner",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c62",
+      "board": "contacts",
+      "title": "Callum Carter",
+      "values": {
+        "organisation": [{"$ref": "org11"}],
+        "email": "callum.carter@copperleafarchitects.example",
+        "phone": "07490 201101",
+        "job_title": "Finance lead",
+        "vip": false
+      }
+    },
+    {
+      "ref": "c63",
+      "board": "contacts",
+      "title": "Wes Novak",
+      "values": {
+        "organisation": [{"$ref": "org7"}],
+        "email": "wes.novak@saltmarshlegal.example",
+        "phone": "07287 136110",
+        "job_title": "Partner",
+        "vip": false
+      }
+    },
+    {
+      "ref": "kb0",
+      "board": "articles",
+      "title": "Reset a forgotten sign-in",
+      "values": {
+        "status": "published",
+        "category": "Access",
+        "audience": "Team only",
+        "summary": "Use the self-service page: it takes two minutes and works from your phone.",
+        "body": "Use the self-service page: it takes two minutes and works from your phone.\n\nIf this doesn't help, raise a ticket and link this article so we know what you tried.",
+        "owner": {"$who": "lena"},
+        "published_on": {"$date": -152},
+        "review_due": {"$date": 31},
+        "helpful": 2
+      }
+    },
+    {
+      "ref": "kb1",
+      "board": "articles",
+      "title": "Set up multi-factor sign-in",
+      "values": {
+        "status": "published",
+        "category": "Access",
+        "audience": "Requesters",
+        "summary": "Install the authenticator app, scan the code, keep the backup codes somewhere safe.",
+        "body": "Install the authenticator app, scan the code, keep the backup codes somewhere safe.\n\nIf this doesn't help, raise a ticket and link this article so we know what you tried.",
+        "owner": {"$who": "sam"},
+        "published_on": {"$date": -85},
+        "review_due": {"$date": 26},
+        "helpful": 23
+      }
+    },
+    {
+      "ref": "kb2",
+      "board": "articles",
+      "title": "Connect to the VPN from home",
+      "values": {
+        "status": "published",
+        "category": "Network",
+        "audience": "Requesters",
+        "summary": "Open the VPN app, choose your region, sign in with your work account.",
+        "body": "Open the VPN app, choose your region, sign in with your work account.\n\nIf this doesn't help, raise a ticket and link this article so we know what you tried.",
+        "owner": {"$who": "priya"},
+        "published_on": {"$date": -198},
+        "review_due": {"$date": 33},
+        "helpful": 50
+      }
+    },
+    {
+      "ref": "kb3",
+      "board": "articles",
+      "title": "Wi-Fi drops in meeting rooms",
+      "values": {
+        "status": "published",
+        "category": "Network",
+        "audience": "Requesters",
+        "summary": "Forget the network and rejoin; if it still drops, tell us the room.",
+        "body": "Forget the network and rejoin; if it still drops, tell us the room.\n\nIf this doesn't help, raise a ticket and link this article so we know what you tried.",
+        "owner": {"$who": "priya"},
+        "published_on": {"$date": -73},
+        "review_due": {"$date": 119},
+        "helpful": 37
+      }
+    },
+    {
+      "ref": "kb4",
+      "board": "articles",
+      "title": "Share a calendar with a colleague",
+      "values": {
+        "status": "published",
+        "category": "How-to",
+        "audience": "Requesters",
+        "summary": "In the calendar, open sharing and add their name with view or edit rights.",
+        "body": "In the calendar, open sharing and add their name with view or edit rights.\n\nIf this doesn't help, raise a ticket and link this article so we know what you tried.",
+        "owner": {"$who": "omar"},
+        "published_on": {"$date": -123},
+        "review_due": {"$date": 42},
+        "helpful": 24
+      }
+    },
+    {
+      "ref": "kb5",
+      "board": "articles",
+      "title": "Recover a deleted file",
+      "values": {
+        "status": "published",
+        "category": "How-to",
+        "audience": "Requesters",
+        "summary": "Deleted files stay in the bin for 30 days: restore from there, or ask us for older versions.",
+        "body": "Deleted files stay in the bin for 30 days: restore from there, or ask us for older versions.\n\nIf this doesn't help, raise a ticket and link this article so we know what you tried.",
+        "owner": {"$who": "priya"},
+        "published_on": {"$date": -263},
+        "review_due": {"$date": 88},
+        "helpful": 33
+      }
+    },
+    {
+      "ref": "kb6",
+      "board": "articles",
+      "title": "Printer shows offline",
+      "values": {
+        "status": "published",
+        "category": "Hardware",
+        "audience": "Team only",
+        "summary": "Turn it off and on, check the network light; if it's red, raise a ticket with the printer's tag.",
+        "body": "Turn it off and on, check the network light; if it's red, raise a ticket with the printer's tag.\n\nIf this doesn't help, raise a ticket and link this article so we know what you tried.",
+        "owner": {"$who": "priya"},
+        "published_on": {"$date": -298},
+        "review_due": {"$date": 70},
+        "helpful": 32
+      }
+    },
+    {
+      "ref": "kb7",
+      "board": "articles",
+      "title": "Laptop won't charge",
+      "values": {
+        "status": "published",
+        "category": "Hardware",
+        "audience": "Requesters",
+        "summary": "Try another socket and the other USB-C port; a slow amber light means the charger is failing.",
+        "body": "Try another socket and the other USB-C port; a slow amber light means the charger is failing.\n\nIf this doesn't help, raise a ticket and link this article so we know what you tried.",
+        "owner": {"$who": "omar"},
+        "published_on": {"$date": -38},
+        "review_due": {"$date": 110},
+        "helpful": 25
+      }
+    },
+    {
+      "ref": "kb8",
+      "board": "articles",
+      "title": "Out-of-office replies",
+      "values": {
+        "status": "published",
+        "category": "How-to",
+        "audience": "Requesters",
+        "summary": "Set it in mail settings; add a start and end date so it switches itself off.",
+        "body": "Set it in mail settings; add a start and end date so it switches itself off.\n\nIf this doesn't help, raise a ticket and link this article so we know what you tried.",
+        "owner": {"$who": "lena"},
+        "published_on": {"$date": -99},
+        "review_due": {"$date": 37},
+        "helpful": 2
+      }
+    },
+    {
+      "ref": "kb9",
+      "board": "articles",
+      "title": "Request a new starter's accounts",
+      "values": {
+        "status": "published",
+        "category": "Access",
+        "audience": "Requesters",
+        "summary": "Raise a ticket a week before they start with their name, role and manager.",
+        "body": "Raise a ticket a week before they start with their name, role and manager.\n\nIf this doesn't help, raise a ticket and link this article so we know what you tried.",
+        "owner": {"$who": "priya"},
+        "published_on": {"$date": -145},
+        "review_due": {"$date": 154},
+        "helpful": 23
+      }
+    },
+    {
+      "ref": "kb10",
+      "board": "articles",
+      "title": "Mailbox is full",
+      "values": {
+        "status": "published",
+        "category": "Software",
+        "audience": "Requesters",
+        "summary": "Archive old folders or empty deleted items; shared mailboxes have their own limit.",
+        "body": "Archive old folders or empty deleted items; shared mailboxes have their own limit.\n\nIf this doesn't help, raise a ticket and link this article so we know what you tried.",
+        "owner": {"$who": "tess"},
+        "published_on": {"$date": -369},
+        "review_due": {"$date": 3},
+        "helpful": 49
+      }
+    },
+    {
+      "ref": "kb11",
+      "board": "articles",
+      "title": "Video calls freeze",
+      "values": {
+        "status": "published",
+        "category": "Network",
+        "audience": "Requesters",
+        "summary": "Close other uploads, move closer to the router, or switch to a cable.",
+        "body": "Close other uploads, move closer to the router, or switch to a cable.\n\nIf this doesn't help, raise a ticket and link this article so we know what you tried.",
+        "owner": {"$who": "omar"},
+        "published_on": {"$date": -361},
+        "review_due": {"$date": 115},
+        "helpful": 38
+      }
+    },
+    {
+      "ref": "kb12",
+      "board": "articles",
+      "title": "Install approved software",
+      "values": {
+        "status": "published",
+        "category": "Software",
+        "audience": "Team only",
+        "summary": "Use the software centre: anything listed there installs without a ticket.",
+        "body": "Use the software centre: anything listed there installs without a ticket.\n\nIf this doesn't help, raise a ticket and link this article so we know what you tried.",
+        "owner": {"$who": "sam"},
+        "published_on": {"$date": -120},
+        "review_due": {"$date": 151},
+        "helpful": 10
+      }
+    },
+    {
+      "ref": "kb13",
+      "board": "articles",
+      "title": "Understand your invoice",
+      "values": {
+        "status": "published",
+        "category": "Billing",
+        "audience": "Requesters",
+        "summary": "Each line is a service on your plan; extra visits are listed separately with the ticket number.",
+        "body": "Each line is a service on your plan; extra visits are listed separately with the ticket number.\n\nIf this doesn't help, raise a ticket and link this article so we know what you tried.",
+        "owner": {"$who": "omar"},
+        "published_on": {"$date": -322},
+        "review_due": {"$date": 120},
+        "helpful": 26
+      }
+    },
+    {
+      "ref": "kb14",
+      "board": "articles",
+      "title": "Update billing contact",
+      "values": {
+        "status": "published",
+        "category": "Billing",
+        "audience": "Requesters",
+        "summary": "Raise a ticket with the new contact's name and email; we change it the same day.",
+        "body": "Raise a ticket with the new contact's name and email; we change it the same day.\n\nIf this doesn't help, raise a ticket and link this article so we know what you tried.",
+        "owner": {"$who": "tess"},
+        "published_on": {"$date": -202},
+        "review_due": {"$date": 98},
+        "helpful": 37
+      }
+    },
+    {
+      "ref": "kb15",
+      "board": "articles",
+      "title": "Phone voicemail PIN",
+      "values": {
+        "status": "published",
+        "category": "How-to",
+        "audience": "Requesters",
+        "summary": "Dial voicemail, choose settings, then PIN; the default is your extension.",
+        "body": "Dial voicemail, choose settings, then PIN; the default is your extension.\n\nIf this doesn't help, raise a ticket and link this article so we know what you tried.",
+        "owner": {"$who": "tess"},
+        "published_on": {"$date": -266},
+        "review_due": {"$date": 132},
+        "helpful": 23
+      }
+    },
+    {
+      "ref": "kb16",
+      "board": "articles",
+      "title": "Map a shared drive",
+      "values": {
+        "status": "published",
+        "category": "How-to",
+        "audience": "Requesters",
+        "summary": "Open file storage, choose the team folder and select 'Add shortcut'.",
+        "body": "Open file storage, choose the team folder and select 'Add shortcut'.\n\nIf this doesn't help, raise a ticket and link this article so we know what you tried.",
+        "owner": {"$who": "lena"},
+        "published_on": {"$date": -102},
+        "review_due": {"$date": 67},
+        "helpful": 42
+      }
+    },
+    {
+      "ref": "kb17",
+      "board": "articles",
+      "title": "Report a phishing email",
+      "values": {
+        "status": "published",
+        "category": "Other",
+        "audience": "Requesters",
+        "summary": "Use the Report button in your mail; don't click links or reply.",
+        "body": "Use the Report button in your mail; don't click links or reply.\n\nIf this doesn't help, raise a ticket and link this article so we know what you tried.",
+        "owner": {"$who": "sam"},
+        "published_on": {"$date": -381},
+        "review_due": {"$date": 87},
+        "helpful": 46
+      }
+    },
+    {
+      "ref": "kb18",
+      "board": "articles",
+      "title": "Book a desk visit",
+      "values": {
+        "status": "published",
+        "category": "Hardware",
+        "audience": "Team only",
+        "summary": "Raise a ticket and pick a time: field visits are Tuesday and Thursday.",
+        "body": "Raise a ticket and pick a time: field visits are Tuesday and Thursday.\n\nIf this doesn't help, raise a ticket and link this article so we know what you tried.",
+        "owner": {"$who": "priya"},
+        "published_on": {"$date": -236},
+        "review_due": {"$date": 106},
+        "helpful": 22
+      }
+    },
+    {
+      "ref": "kb19",
+      "board": "articles",
+      "title": "Finance system timeouts",
+      "values": {
+        "status": "published",
+        "category": "Software",
+        "audience": "Requesters",
+        "summary": "Known issue after 6 pm while backups run; save often and retry after 7 pm.",
+        "body": "Known issue after 6 pm while backups run; save often and retry after 7 pm.\n\nIf this doesn't help, raise a ticket and link this article so we know what you tried.",
+        "owner": {"$who": "sam"},
+        "published_on": {"$date": -150},
+        "review_due": {"$date": 27},
+        "helpful": 56
+      }
+    },
+    {
+      "ref": "kb20",
+      "board": "articles",
+      "title": "Move to a new laptop",
+      "values": {
+        "status": "published",
+        "category": "Hardware",
+        "audience": "Requesters",
+        "summary": "We copy your files and set it up; bring the old one to the desk when it's ready.",
+        "body": "We copy your files and set it up; bring the old one to the desk when it's ready.\n\nIf this doesn't help, raise a ticket and link this article so we know what you tried.",
+        "owner": {"$who": "lena"},
+        "published_on": {"$date": -254},
+        "review_due": {"$date": 21},
+        "helpful": 48
+      }
+    },
+    {
+      "ref": "kb21",
+      "board": "articles",
+      "title": "Access a shared mailbox",
+      "values": {
+        "status": "published",
+        "category": "Access",
+        "audience": "Requesters",
+        "summary": "Ask its owner to approve it in a ticket; it appears in your mail within an hour.",
+        "body": "Ask its owner to approve it in a ticket; it appears in your mail within an hour.\n\nIf this doesn't help, raise a ticket and link this article so we know what you tried.",
+        "owner": {"$who": "lena"},
+        "published_on": {"$date": -321},
+        "review_due": {"$date": 17},
+        "helpful": 26
+      }
+    },
+    {
+      "ref": "kb22",
+      "board": "articles",
+      "title": "Second screen not detected",
+      "values": {
+        "status": "draft",
+        "category": "Hardware",
+        "audience": "Requesters",
+        "summary": "Unplug and replug the dock, then press Windows+P and choose Extend.",
+        "body": "Unplug and replug the dock, then press Windows+P and choose Extend.\n\nIf this doesn't help, raise a ticket and link this article so we know what you tried.",
+        "owner": {"$who": "omar"}
+      }
+    },
+    {
+      "ref": "kb23",
+      "board": "articles",
+      "title": "Change your display name",
+      "values": {
+        "status": "in_review",
+        "category": "Access",
+        "audience": "Requesters",
+        "summary": "Names follow the HR record: ask HR first, then we update it overnight.",
+        "body": "Names follow the HR record: ask HR first, then we update it overnight.\n\nIf this doesn't help, raise a ticket and link this article so we know what you tried.",
+        "owner": {"$who": "sam"}
+      }
+    },
+    {
+      "ref": "kb24",
+      "board": "articles",
+      "title": "Keyboard shortcuts for mail",
+      "values": {
+        "status": "draft",
+        "category": "How-to",
+        "audience": "Team only",
+        "summary": "Press ? in mail to see them all.",
+        "body": "Press ? in mail to see them all.\n\nIf this doesn't help, raise a ticket and link this article so we know what you tried.",
+        "owner": {"$who": "priya"}
+      }
+    },
+    {
+      "ref": "kb25",
+      "board": "articles",
+      "title": "Network drive is slow",
+      "values": {
+        "status": "in_review",
+        "category": "Network",
+        "audience": "Requesters",
+        "summary": "Large folders sync slowly over VPN: work from the cloud copy when you can.",
+        "body": "Large folders sync slowly over VPN: work from the cloud copy when you can.\n\nIf this doesn't help, raise a ticket and link this article so we know what you tried.",
+        "owner": {"$who": "omar"}
+      }
+    },
+    {
+      "ref": "kb26",
+      "board": "articles",
+      "title": "Two-factor on a new phone",
+      "values": {
+        "status": "draft",
+        "category": "Access",
+        "audience": "Requesters",
+        "summary": "Move the authenticator before you wipe the old phone, or ask us to reset it.",
+        "body": "Move the authenticator before you wipe the old phone, or ask us to reset it.\n\nIf this doesn't help, raise a ticket and link this article so we know what you tried.",
+        "owner": {"$who": "omar"}
+      }
+    },
+    {
+      "ref": "kb27",
+      "board": "articles",
+      "title": "Return equipment when leaving",
+      "values": {
+        "status": "draft",
+        "category": "Other",
+        "audience": "Requesters",
+        "summary": "Book a return slot: we wipe and re-use everything we can.",
+        "body": "Book a return slot: we wipe and re-use everything we can.\n\nIf this doesn't help, raise a ticket and link this article so we know what you tried.",
+        "owner": {"$who": "tess"}
+      }
+    },
+    {
+      "ref": "prb0",
+      "board": "problems",
+      "title": "Wi-Fi drops on the second floor",
+      "values": {
+        "status": "known_error",
+        "impact": "High",
+        "owner": {"$who": "omar"},
+        "root_cause": "Access point firmware leaks memory after 3 days.",
+        "workaround": "Reboot the access point from the console; it recovers for 3 days."
+      }
+    },
+    {
+      "ref": "prb1",
+      "board": "problems",
+      "title": "Finance system slow after 6 pm",
+      "values": {
+        "status": "known_error",
+        "impact": "Medium",
+        "owner": {"$who": "priya"},
+        "root_cause": "Backups run against the live database.",
+        "workaround": "Work before 6 pm or after 7 pm."
+      }
+    },
+    {
+      "ref": "prb2",
+      "board": "problems",
+      "title": "Printers drop off the network",
+      "values": {"status": "investigating", "impact": "Medium", "owner": {"$who": "sam"}}
+    },
+    {
+      "ref": "prb3",
+      "board": "problems",
+      "title": "VPN rejects new phones",
+      "values": {
+        "status": "fixed",
+        "impact": "High",
+        "owner": {"$who": "tess"},
+        "root_cause": "A certificate expired on the VPN gateway.",
+        "workaround": "Use the web VPN.",
+        "fix": "Certificate renewed and alerting added before expiry.",
+        "fixed_on": {"$date": -33}
+      }
+    },
+    {
+      "ref": "prb4",
+      "board": "problems",
+      "title": "Calendar invites arrive late",
+      "values": {
+        "status": "fixed",
+        "impact": "Low",
+        "owner": {"$who": "omar"},
+        "root_cause": "A mail rule queued invites behind attachments.",
+        "fix": "Rule changed to send invites first.",
+        "fixed_on": {"$date": -25}
+      }
+    },
+    {
+      "ref": "prb5",
+      "board": "problems",
+      "title": "Laptop batteries swelling",
+      "values": {
+        "status": "investigating",
+        "impact": "High",
+        "owner": {"$who": "priya"},
+        "workaround": "Stop using the laptop and book a swap."
+      }
+    },
+    {
+      "ref": "t0",
+      "board": "tickets",
+      "title": "New starter needs accounts",
+      "values": {
+        "status": "new",
+        "priority": "P3 Normal",
+        "category": "Access",
+        "channel": "Chat",
+        "requester": [{"$ref": "c0"}],
+        "opened_on": {"$date": -1},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Happens every few hours."
+      },
+      "account": "sample_harbour"
+    },
+    {
+      "ref": "t1",
+      "board": "tickets",
+      "title": "Recover a deleted folder",
+      "values": {
+        "status": "open",
+        "priority": "P4 Low",
+        "category": "How-to",
+        "channel": "Phone",
+        "requester": [{"$ref": "c1"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -2},
+        "group": "Service desk",
+        "service": [{"$ref": "svc0"}],
+        "description": "Started this morning."
+      },
+      "account": "sample_greystone"
+    },
+    {
+      "ref": "t2",
+      "board": "tickets",
+      "title": "How do I share my calendar?",
+      "values": {
+        "status": "waiting_requester",
+        "priority": "P2 High",
+        "category": "How-to",
+        "channel": "Chat",
+        "requester": [{"$ref": "c2"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -1},
+        "group": "Service desk",
+        "service": [{"$ref": "svc0"}],
+        "description": "Tried restarting, no change."
+      },
+      "account": "sample_lumen"
+    },
+    {
+      "ref": "t3",
+      "board": "tickets",
+      "title": "Docking station flickers",
+      "values": {
+        "status": "waiting_requester",
+        "priority": "P3 Normal",
+        "category": "Hardware",
+        "channel": "Portal",
+        "requester": [{"$ref": "c0"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -1},
+        "group": "Field",
+        "service": [{"$ref": "svc6"}],
+        "description": "Started this morning."
+      },
+      "account": "sample_harbour"
+    },
+    {
+      "ref": "t4",
+      "board": "tickets",
+      "title": "Mail keeps asking me to sign in",
+      "values": {
+        "status": "open",
+        "priority": "P2 High",
+        "category": "Software",
+        "channel": "Email",
+        "requester": [{"$ref": "c1"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -1},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Tried restarting, no change."
+      },
+      "account": "sample_greystone"
+    },
+    {
+      "ref": "t5",
+      "board": "tickets",
+      "title": "Reset the sign-in for the reception PC",
+      "values": {
+        "status": "new",
+        "priority": "P2 High",
+        "category": "Access",
+        "channel": "Portal",
+        "requester": [{"$ref": "c2"}],
+        "opened_on": {"$date": 0},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Tried restarting, no change."
+      },
+      "account": "sample_lumen"
+    },
+    {
+      "ref": "t6",
+      "board": "tickets",
+      "title": "Teams calls drop audio",
+      "values": {
+        "status": "open",
+        "priority": "P3 Normal",
+        "category": "Software",
+        "channel": "Chat",
+        "requester": [{"$ref": "c59"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -1},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Tried restarting, no change."
+      }
+    },
+    {
+      "ref": "t7",
+      "board": "tickets",
+      "title": "Wi-Fi drops in the meeting room",
+      "values": {
+        "status": "open",
+        "priority": "P3 Normal",
+        "category": "Network",
+        "channel": "Walk-in",
+        "requester": [{"$ref": "c62"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": 0},
+        "group": "Infrastructure",
+        "service": [{"$ref": "svc2"}],
+        "description": "Only on my laptop, colleagues are fine.",
+        "problem": [{"$ref": "prb0"}]
+      }
+    },
+    {
+      "ref": "t8",
+      "board": "tickets",
+      "title": "Question about last month's invoice",
+      "values": {
+        "status": "waiting_requester",
+        "priority": "P4 Low",
+        "category": "Billing",
+        "channel": "Walk-in",
+        "requester": [{"$ref": "c41"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -1},
+        "group": "Service desk",
+        "service": [{"$ref": "svc9"}],
+        "description": "Happens every few hours."
+      }
+    },
+    {
+      "ref": "t9",
+      "board": "tickets",
+      "title": "Slow file transfers to the drive",
+      "values": {
+        "status": "waiting_third_party",
+        "priority": "P3 Normal",
+        "category": "Network",
+        "channel": "Email",
+        "requester": [{"$ref": "c63"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -2},
+        "group": "Infrastructure",
+        "service": [{"$ref": "svc2"}],
+        "description": "Started this morning."
+      }
+    },
+    {
+      "ref": "t10",
+      "board": "tickets",
+      "title": "Can't install the design app",
+      "values": {
+        "status": "new",
+        "priority": "P3 Normal",
+        "category": "Software",
+        "channel": "Portal",
+        "requester": [{"$ref": "c56"}],
+        "opened_on": {"$date": -2},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Urgent: client meeting at 2 pm."
+      }
+    },
+    {
+      "ref": "t11",
+      "board": "tickets",
+      "title": "No internet on desk 14",
+      "values": {
+        "status": "new",
+        "priority": "P1 Critical",
+        "category": "Network",
+        "channel": "Chat",
+        "requester": [{"$ref": "c47"}],
+        "opened_on": {"$date": -1},
+        "group": "Infrastructure",
+        "service": [{"$ref": "svc2"}],
+        "description": "Started this morning.",
+        "problem": [{"$ref": "prb0"}]
+      }
+    },
+    {
+      "ref": "t12",
+      "board": "tickets",
+      "title": "VPN won't connect from home",
+      "values": {
+        "status": "waiting_requester",
+        "priority": "P2 High",
+        "category": "Network",
+        "channel": "Chat",
+        "requester": [{"$ref": "c49"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -1},
+        "group": "Infrastructure",
+        "service": [{"$ref": "svc2"}],
+        "description": "Only on my laptop, colleagues are fine."
+      }
+    },
+    {
+      "ref": "t13",
+      "board": "tickets",
+      "title": "Equipment for a leaver",
+      "values": {
+        "status": "waiting_requester",
+        "priority": "P2 High",
+        "category": "Other",
+        "channel": "Email",
+        "requester": [{"$ref": "c60"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -2},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Happens every few hours."
+      }
+    },
+    {
+      "ref": "t14",
+      "board": "tickets",
+      "title": "How do I share my calendar?",
+      "values": {
+        "status": "open",
+        "priority": "P3 Normal",
+        "category": "How-to",
+        "channel": "Phone",
+        "requester": [{"$ref": "c56"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -2},
+        "group": "Service desk",
+        "service": [{"$ref": "svc0"}],
+        "description": "Only on my laptop, colleagues are fine."
+      }
+    },
+    {
+      "ref": "t15",
+      "board": "tickets",
+      "title": "Slow file transfers to the drive",
+      "values": {
+        "status": "open",
+        "priority": "P4 Low",
+        "category": "Network",
+        "channel": "Phone",
+        "requester": [{"$ref": "c19"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -1},
+        "group": "Infrastructure",
+        "service": [{"$ref": "svc2"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "problem": [{"$ref": "prb0"}]
+      }
+    },
+    {
+      "ref": "t16",
+      "board": "tickets",
+      "title": "New starter needs accounts",
+      "values": {
+        "status": "open",
+        "priority": "P3 Normal",
+        "category": "Access",
+        "channel": "Email",
+        "requester": [{"$ref": "c54"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": 0},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Tried restarting, no change."
+      }
+    },
+    {
+      "ref": "t17",
+      "board": "tickets",
+      "title": "Recover a deleted folder",
+      "values": {
+        "status": "waiting_requester",
+        "priority": "P3 Normal",
+        "category": "How-to",
+        "channel": "Phone",
+        "requester": [{"$ref": "c1"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": 0},
+        "group": "Service desk",
+        "service": [{"$ref": "svc0"}],
+        "description": "Started this morning."
+      },
+      "account": "sample_greystone"
+    },
+    {
+      "ref": "t18",
+      "board": "tickets",
+      "title": "Docking station flickers",
+      "values": {
+        "status": "open",
+        "priority": "P3 Normal",
+        "category": "Hardware",
+        "channel": "Phone",
+        "requester": [{"$ref": "c46"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -1},
+        "group": "Field",
+        "service": [{"$ref": "svc6"}],
+        "description": "Tried restarting, no change."
+      }
+    },
+    {
+      "ref": "t19",
+      "board": "tickets",
+      "title": "New starter needs accounts",
+      "values": {
+        "status": "open",
+        "priority": "P1 Critical",
+        "category": "Access",
+        "channel": "Portal",
+        "requester": [{"$ref": "c10"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -1},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Happens every few hours."
+      }
+    },
+    {
+      "ref": "t20",
+      "board": "tickets",
+      "title": "New starter needs accounts",
+      "values": {
+        "status": "closed",
+        "priority": "P4 Low",
+        "category": "Access",
+        "channel": "Portal",
+        "requester": [{"$ref": "c50"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -57},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Tried restarting, no change.",
+        "resolved_on": {"$date": -49},
+        "resolution": "Replaced the faulty part.",
+        "satisfaction": 5,
+        "kb_article": [{"$ref": "kb9"}]
+      },
+      "account": "sample_lumen"
+    },
+    {
+      "ref": "t21",
+      "board": "tickets",
+      "title": "Suspicious email received",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Other",
+        "channel": "Portal",
+        "requester": [{"$ref": "c29"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -7},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Affects the whole team.",
+        "resolved_on": {"$date": -5},
+        "resolution": "Fixed by the vendor's update.",
+        "satisfaction": 4
+      },
+      "account": "sample_greystone"
+    },
+    {
+      "ref": "t22",
+      "board": "tickets",
+      "title": "Keyboard keys sticking",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Hardware",
+        "channel": "Email",
+        "requester": [{"$ref": "c23"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -22},
+        "group": "Field",
+        "service": [{"$ref": "svc6"}],
+        "description": "Happens every few hours.",
+        "resolved_on": {"$date": -14},
+        "resolution": "Granted access after approval.",
+        "satisfaction": 4,
+        "kb_article": [{"$ref": "kb18"}]
+      }
+    },
+    {
+      "ref": "t23",
+      "board": "tickets",
+      "title": "Laptop battery bulging",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Hardware",
+        "channel": "Portal",
+        "requester": [{"$ref": "c27"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -16},
+        "group": "Field",
+        "service": [{"$ref": "svc1"}],
+        "description": "Happens every few hours.",
+        "resolved_on": {"$date": -16},
+        "resolution": "Reset and confirmed working with the requester."
+      }
+    },
+    {
+      "ref": "t24",
+      "board": "tickets",
+      "title": "New starter needs accounts",
+      "values": {
+        "status": "closed",
+        "priority": "P4 Low",
+        "category": "Access",
+        "channel": "Walk-in",
+        "requester": [{"$ref": "c42"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -37},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Only on my laptop, colleagues are fine.",
+        "resolved_on": {"$date": -35},
+        "resolution": "Fixed by the vendor's update.",
+        "satisfaction": 4
+      }
+    },
+    {
+      "ref": "t25",
+      "board": "tickets",
+      "title": "VPN won't connect from home",
+      "values": {
+        "status": "resolved",
+        "priority": "P2 High",
+        "category": "Network",
+        "channel": "Portal",
+        "requester": [{"$ref": "c13"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -31},
+        "group": "Infrastructure",
+        "service": [{"$ref": "svc2"}],
+        "description": "Started this morning.",
+        "resolved_on": {"$date": -26},
+        "resolution": "Granted access after approval."
+      }
+    },
+    {
+      "ref": "t26",
+      "board": "tickets",
+      "title": "Equipment for a leaver",
+      "values": {
+        "status": "open",
+        "priority": "P4 Low",
+        "category": "Other",
+        "channel": "Email",
+        "requester": [{"$ref": "c42"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -35},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Affects the whole team.",
+        "escalated": true
+      }
+    },
+    {
+      "ref": "t27",
+      "board": "tickets",
+      "title": "Can't install the design app",
+      "values": {
+        "status": "new",
+        "priority": "P2 High",
+        "category": "Software",
+        "channel": "Email",
+        "requester": [{"$ref": "c52"}],
+        "opened_on": {"$date": -2},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Affects the whole team."
+      }
+    },
+    {
+      "ref": "t28",
+      "board": "tickets",
+      "title": "Teams calls drop audio",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Software",
+        "channel": "Email",
+        "requester": [{"$ref": "c6"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -13},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Tried restarting, no change.",
+        "resolved_on": {"$date": -11},
+        "resolution": "Granted access after approval.",
+        "satisfaction": 5,
+        "kb_article": [{"$ref": "kb10"}]
+      }
+    },
+    {
+      "ref": "t29",
+      "board": "tickets",
+      "title": "Question about last month's invoice",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Billing",
+        "channel": "Email",
+        "requester": [{"$ref": "c50"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -7},
+        "group": "Service desk",
+        "service": [{"$ref": "svc9"}],
+        "description": "Tried restarting, no change.",
+        "resolved_on": {"$date": -6},
+        "resolution": "Replaced the faulty part.",
+        "kb_article": [{"$ref": "kb13"}]
+      },
+      "account": "sample_lumen"
+    },
+    {
+      "ref": "t30",
+      "board": "tickets",
+      "title": "Locked out after changing my sign-in",
+      "values": {
+        "status": "new",
+        "priority": "P3 Normal",
+        "category": "Access",
+        "channel": "Portal",
+        "requester": [{"$ref": "c30"}],
+        "opened_on": {"$date": -3},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Happens every few hours."
+      },
+      "account": "sample_lumen"
+    },
+    {
+      "ref": "t31",
+      "board": "tickets",
+      "title": "Recover a deleted folder",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "How-to",
+        "channel": "Portal",
+        "requester": [{"$ref": "c44"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -26},
+        "group": "Service desk",
+        "service": [{"$ref": "svc0"}],
+        "description": "Tried restarting, no change.",
+        "resolved_on": {"$date": -21},
+        "resolution": "Walked them through it; linked the article.",
+        "satisfaction": 2,
+        "csat_comment": "Had to explain it twice.",
+        "kb_article": [{"$ref": "kb5"}]
+      }
+    },
+    {
+      "ref": "t32",
+      "board": "tickets",
+      "title": "Printer on floor 2 jammed",
+      "values": {
+        "status": "closed",
+        "priority": "P2 High",
+        "category": "Hardware",
+        "channel": "Phone",
+        "requester": [{"$ref": "c54"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -52},
+        "group": "Field",
+        "service": [{"$ref": "svc1"}],
+        "description": "Happens every few hours.",
+        "resolved_on": {"$date": -51},
+        "resolution": "Reset and confirmed working with the requester.",
+        "satisfaction": 5
+      }
+    },
+    {
+      "ref": "t33",
+      "board": "tickets",
+      "title": "MFA codes not arriving",
+      "values": {
+        "status": "closed",
+        "priority": "P4 Low",
+        "category": "Access",
+        "channel": "Portal",
+        "requester": [{"$ref": "c49"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -12},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Tried restarting, no change.",
+        "resolved_on": {"$date": -10},
+        "resolution": "Reset and confirmed working with the requester.",
+        "satisfaction": 5
+      }
+    },
+    {
+      "ref": "t34",
+      "board": "tickets",
+      "title": "Set up out-of-office",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "How-to",
+        "channel": "Portal",
+        "requester": [{"$ref": "c50"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -43},
+        "group": "Service desk",
+        "service": [{"$ref": "svc0"}],
+        "description": "Happens every few hours.",
+        "resolved_on": {"$date": -41},
+        "resolution": "Walked them through it; linked the article.",
+        "kb_article": [{"$ref": "kb5"}]
+      },
+      "account": "sample_lumen"
+    },
+    {
+      "ref": "t35",
+      "board": "tickets",
+      "title": "Mail keeps asking me to sign in",
+      "values": {
+        "status": "closed",
+        "priority": "P4 Low",
+        "category": "Software",
+        "channel": "Portal",
+        "requester": [{"$ref": "c42"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -43},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Tried restarting, no change.",
+        "resolved_on": {"$date": -40},
+        "resolution": "Walked them through it; linked the article.",
+        "satisfaction": 4,
+        "kb_article": [{"$ref": "kb19"}]
+      }
+    },
+    {
+      "ref": "t36",
+      "board": "tickets",
+      "title": "Mail keeps asking me to sign in",
+      "values": {
+        "status": "resolved",
+        "priority": "P3 Normal",
+        "category": "Software",
+        "channel": "Email",
+        "requester": [{"$ref": "c10"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -10},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Started this morning.",
+        "resolved_on": {"$date": -8},
+        "resolution": "Reset and confirmed working with the requester."
+      }
+    },
+    {
+      "ref": "t37",
+      "board": "tickets",
+      "title": "Reset the sign-in for the reception PC",
+      "values": {
+        "status": "resolved",
+        "priority": "P4 Low",
+        "category": "Access",
+        "channel": "Email",
+        "requester": [{"$ref": "c45"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -7},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "resolved_on": {"$date": -6},
+        "resolution": "Walked them through it; linked the article.",
+        "kb_article": [{"$ref": "kb21"}]
+      }
+    },
+    {
+      "ref": "t38",
+      "board": "tickets",
+      "title": "Printer on floor 2 jammed",
+      "values": {
+        "status": "resolved",
+        "priority": "P4 Low",
+        "category": "Hardware",
+        "channel": "Portal",
+        "requester": [{"$ref": "c10"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -18},
+        "group": "Field",
+        "service": [{"$ref": "svc1"}],
+        "description": "Happens every few hours.",
+        "resolved_on": {"$date": -17},
+        "resolution": "Walked them through it; linked the article.",
+        "satisfaction": 5
+      }
+    },
+    {
+      "ref": "t39",
+      "board": "tickets",
+      "title": "Keyboard keys sticking",
+      "values": {
+        "status": "open",
+        "priority": "P3 Normal",
+        "category": "Hardware",
+        "channel": "Email",
+        "requester": [{"$ref": "c31"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -8},
+        "group": "Field",
+        "service": [{"$ref": "svc6"}],
+        "description": "Only on my laptop, colleagues are fine.",
+        "escalated": true
+      }
+    },
+    {
+      "ref": "t40",
+      "board": "tickets",
+      "title": "Mail keeps asking me to sign in",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Software",
+        "channel": "Email",
+        "requester": [{"$ref": "c24"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -16},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Affects the whole team.",
+        "resolved_on": {"$date": -14},
+        "resolution": "Reset and confirmed working with the requester.",
+        "satisfaction": 3
+      }
+    },
+    {
+      "ref": "t41",
+      "board": "tickets",
+      "title": "Recover a deleted folder",
+      "values": {
+        "status": "closed",
+        "priority": "P1 Critical",
+        "category": "How-to",
+        "channel": "Phone",
+        "requester": [{"$ref": "c4"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -24},
+        "group": "Service desk",
+        "service": [{"$ref": "svc0"}],
+        "description": "Happens every few hours.",
+        "resolved_on": {"$date": -21},
+        "resolution": "Reset and confirmed working with the requester."
+      }
+    },
+    {
+      "ref": "t42",
+      "board": "tickets",
+      "title": "Second monitor not detected",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Hardware",
+        "channel": "Walk-in",
+        "requester": [{"$ref": "c62"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -59},
+        "group": "Field",
+        "service": [{"$ref": "svc1"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "resolved_on": {"$date": -59},
+        "resolution": "Granted access after approval.",
+        "satisfaction": 5,
+        "kb_article": [{"$ref": "kb7"}],
+        "problem": [{"$ref": "prb2"}]
+      }
+    },
+    {
+      "ref": "t43",
+      "board": "tickets",
+      "title": "Can't install the design app",
+      "values": {
+        "status": "cancelled",
+        "priority": "P3 Normal",
+        "category": "Software",
+        "channel": "Email",
+        "requester": [{"$ref": "c57"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -10},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Only on my laptop, colleagues are fine."
+      }
+    },
+    {
+      "ref": "t44",
+      "board": "tickets",
+      "title": "Can't open the shared mailbox",
+      "values": {
+        "status": "closed",
+        "priority": "P4 Low",
+        "category": "Access",
+        "channel": "Email",
+        "requester": [{"$ref": "c12"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -57},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Affects the whole team.",
+        "resolved_on": {"$date": -56},
+        "resolution": "Replaced the faulty part.",
+        "satisfaction": 5
+      }
+    },
+    {
+      "ref": "t45",
+      "board": "tickets",
+      "title": "How do I share my calendar?",
+      "values": {
+        "status": "closed",
+        "priority": "P1 Critical",
+        "category": "How-to",
+        "channel": "Portal",
+        "requester": [{"$ref": "c3"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -14},
+        "group": "Service desk",
+        "service": [{"$ref": "svc0"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "resolved_on": {"$date": -11},
+        "resolution": "Reset and confirmed working with the requester.",
+        "kb_article": [{"$ref": "kb16"}]
+      }
+    },
+    {
+      "ref": "t46",
+      "board": "tickets",
+      "title": "Laptop won't charge",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Hardware",
+        "channel": "Chat",
+        "requester": [{"$ref": "c21"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -43},
+        "group": "Field",
+        "service": [{"$ref": "svc6"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "resolved_on": {"$date": -42},
+        "resolution": "Replaced the faulty part."
+      }
+    },
+    {
+      "ref": "t47",
+      "board": "tickets",
+      "title": "Locked out after changing my sign-in",
+      "values": {
+        "status": "resolved",
+        "priority": "P3 Normal",
+        "category": "Access",
+        "channel": "Phone",
+        "requester": [{"$ref": "c1"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -10},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "resolved_on": {"$date": -8},
+        "resolution": "Granted access after approval."
+      },
+      "account": "sample_greystone"
+    },
+    {
+      "ref": "t48",
+      "board": "tickets",
+      "title": "Can't install the design app",
+      "values": {
+        "status": "closed",
+        "priority": "P4 Low",
+        "category": "Software",
+        "channel": "Phone",
+        "requester": [{"$ref": "c25"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -41},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "resolved_on": {"$date": -38},
+        "resolution": "Fixed by the vendor's update."
+      }
+    },
+    {
+      "ref": "t49",
+      "board": "tickets",
+      "title": "Finance system times out",
+      "values": {
+        "status": "closed",
+        "priority": "P4 Low",
+        "category": "Software",
+        "channel": "Email",
+        "requester": [{"$ref": "c55"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -4},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Tried restarting, no change.",
+        "resolved_on": {"$date": -2},
+        "resolution": "Granted access after approval.",
+        "satisfaction": 4
+      }
+    },
+    {
+      "ref": "t50",
+      "board": "tickets",
+      "title": "How do I share my calendar?",
+      "values": {
+        "status": "closed",
+        "priority": "P2 High",
+        "category": "How-to",
+        "channel": "Walk-in",
+        "requester": [{"$ref": "c58"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -29},
+        "group": "Service desk",
+        "service": [{"$ref": "svc0"}],
+        "description": "Affects the whole team.",
+        "resolved_on": {"$date": -27},
+        "resolution": "Walked them through it; linked the article.",
+        "kb_article": [{"$ref": "kb16"}]
+      }
+    },
+    {
+      "ref": "t51",
+      "board": "tickets",
+      "title": "Teams calls drop audio",
+      "values": {
+        "status": "closed",
+        "priority": "P1 Critical",
+        "category": "Software",
+        "channel": "Email",
+        "requester": [{"$ref": "c61"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -8},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Started this morning.",
+        "resolved_on": {"$date": -7},
+        "resolution": "Fixed by the vendor's update.",
+        "satisfaction": 4,
+        "kb_article": [{"$ref": "kb10"}]
+      }
+    },
+    {
+      "ref": "t52",
+      "board": "tickets",
+      "title": "Laptop won't charge",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Hardware",
+        "channel": "Portal",
+        "requester": [{"$ref": "c38"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -24},
+        "group": "Field",
+        "service": [{"$ref": "svc1"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "resolved_on": {"$date": -23},
+        "resolution": "Walked them through it; linked the article.",
+        "satisfaction": 5,
+        "problem": [{"$ref": "prb2"}]
+      }
+    },
+    {
+      "ref": "t53",
+      "board": "tickets",
+      "title": "Mail keeps asking me to sign in",
+      "values": {
+        "status": "open",
+        "priority": "P3 Normal",
+        "category": "Software",
+        "channel": "Portal",
+        "requester": [{"$ref": "c40"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -3},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Only on my laptop, colleagues are fine.",
+        "problem": [{"$ref": "prb1"}]
+      }
+    },
+    {
+      "ref": "t54",
+      "board": "tickets",
+      "title": "Recover a deleted folder",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "How-to",
+        "channel": "Email",
+        "requester": [{"$ref": "c16"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -52},
+        "group": "Service desk",
+        "service": [{"$ref": "svc0"}],
+        "description": "Started this morning.",
+        "resolved_on": {"$date": -50},
+        "resolution": "Walked them through it; linked the article.",
+        "satisfaction": 5,
+        "kb_article": [{"$ref": "kb5"}]
+      },
+      "account": "sample_lumen"
+    },
+    {
+      "ref": "t55",
+      "board": "tickets",
+      "title": "Recover a deleted folder",
+      "values": {
+        "status": "resolved",
+        "priority": "P2 High",
+        "category": "How-to",
+        "channel": "Phone",
+        "requester": [{"$ref": "c17"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -26},
+        "group": "Service desk",
+        "service": [{"$ref": "svc0"}],
+        "description": "Happens every few hours.",
+        "resolved_on": {"$date": -25},
+        "resolution": "Reset and confirmed working with the requester."
+      }
+    },
+    {
+      "ref": "t56",
+      "board": "tickets",
+      "title": "Recover a deleted folder",
+      "values": {
+        "status": "open",
+        "priority": "P3 Normal",
+        "category": "How-to",
+        "channel": "Portal",
+        "requester": [{"$ref": "c27"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -2},
+        "group": "Service desk",
+        "service": [{"$ref": "svc0"}],
+        "description": "Only on my laptop, colleagues are fine."
+      }
+    },
+    {
+      "ref": "t57",
+      "board": "tickets",
+      "title": "Locked out after changing my sign-in",
+      "values": {
+        "status": "open",
+        "priority": "P4 Low",
+        "category": "Access",
+        "channel": "Chat",
+        "requester": [{"$ref": "c62"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -20},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Affects the whole team."
+      }
+    },
+    {
+      "ref": "t58",
+      "board": "tickets",
+      "title": "Can't install the design app",
+      "values": {
+        "status": "open",
+        "priority": "P3 Normal",
+        "category": "Software",
+        "channel": "Email",
+        "requester": [{"$ref": "c46"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -3},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Affects the whole team.",
+        "problem": [{"$ref": "prb1"}]
+      }
+    },
+    {
+      "ref": "t59",
+      "board": "tickets",
+      "title": "Reset the sign-in for the reception PC",
+      "values": {
+        "status": "resolved",
+        "priority": "P2 High",
+        "category": "Access",
+        "channel": "Email",
+        "requester": [{"$ref": "c27"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -34},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Affects the whole team.",
+        "resolved_on": {"$date": -31},
+        "resolution": "Granted access after approval.",
+        "satisfaction": 5,
+        "kb_article": [{"$ref": "kb21"}]
+      }
+    },
+    {
+      "ref": "t60",
+      "board": "tickets",
+      "title": "Spreadsheet macro broken after update",
+      "values": {
+        "status": "closed",
+        "priority": "P1 Critical",
+        "category": "Software",
+        "channel": "Portal",
+        "requester": [{"$ref": "c13"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -14},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Started this morning.",
+        "resolved_on": {"$date": -11},
+        "resolution": "Walked them through it; linked the article.",
+        "kb_article": [{"$ref": "kb10"}]
+      }
+    },
+    {
+      "ref": "t61",
+      "board": "tickets",
+      "title": "How do I share my calendar?",
+      "values": {
+        "status": "resolved",
+        "priority": "P4 Low",
+        "category": "How-to",
+        "channel": "Portal",
+        "requester": [{"$ref": "c52"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -17},
+        "group": "Service desk",
+        "service": [{"$ref": "svc0"}],
+        "description": "Only on my laptop, colleagues are fine.",
+        "resolved_on": {"$date": -16},
+        "resolution": "Replaced the faulty part.",
+        "kb_article": [{"$ref": "kb8"}]
+      }
+    },
+    {
+      "ref": "t62",
+      "board": "tickets",
+      "title": "Question about last month's invoice",
+      "values": {
+        "status": "resolved",
+        "priority": "P2 High",
+        "category": "Billing",
+        "channel": "Portal",
+        "requester": [{"$ref": "c48"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -42},
+        "group": "Service desk",
+        "service": [{"$ref": "svc9"}],
+        "description": "Happens every few hours.",
+        "resolved_on": {"$date": -42},
+        "resolution": "Replaced the faulty part.",
+        "satisfaction": 5,
+        "kb_article": [{"$ref": "kb13"}]
+      }
+    },
+    {
+      "ref": "t63",
+      "board": "tickets",
+      "title": "Wi-Fi drops in the meeting room",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Network",
+        "channel": "Phone",
+        "requester": [{"$ref": "c35"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -42},
+        "group": "Infrastructure",
+        "service": [{"$ref": "svc2"}],
+        "description": "Affects the whole team.",
+        "resolved_on": {"$date": -40},
+        "resolution": "Granted access after approval."
+      }
+    },
+    {
+      "ref": "t64",
+      "board": "tickets",
+      "title": "Add a signature to email",
+      "values": {
+        "status": "waiting_requester",
+        "priority": "P2 High",
+        "category": "How-to",
+        "channel": "Email",
+        "requester": [{"$ref": "c56"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -2},
+        "group": "Service desk",
+        "service": [{"$ref": "svc0"}],
+        "description": "Urgent: client meeting at 2 pm."
+      }
+    },
+    {
+      "ref": "t65",
+      "board": "tickets",
+      "title": "Mail keeps asking me to sign in",
+      "values": {
+        "status": "closed",
+        "priority": "P4 Low",
+        "category": "Software",
+        "channel": "Chat",
+        "requester": [{"$ref": "c39"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -33},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Happens every few hours.",
+        "resolved_on": {"$date": -30},
+        "resolution": "Replaced the faulty part.",
+        "satisfaction": 5,
+        "kb_article": [{"$ref": "kb12"}]
+      }
+    },
+    {
+      "ref": "t66",
+      "board": "tickets",
+      "title": "No internet on desk 14",
+      "values": {
+        "status": "waiting_requester",
+        "priority": "P2 High",
+        "category": "Network",
+        "channel": "Email",
+        "requester": [{"$ref": "c46"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -20},
+        "group": "Infrastructure",
+        "service": [{"$ref": "svc2"}],
+        "description": "Only on my laptop, colleagues are fine."
+      }
+    },
+    {
+      "ref": "t67",
+      "board": "tickets",
+      "title": "VPN won't connect from home",
+      "values": {
+        "status": "cancelled",
+        "priority": "P2 High",
+        "category": "Network",
+        "channel": "Portal",
+        "requester": [{"$ref": "c2"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -46},
+        "group": "Infrastructure",
+        "service": [{"$ref": "svc2"}],
+        "description": "Only on my laptop, colleagues are fine."
+      },
+      "account": "sample_lumen"
+    },
+    {
+      "ref": "t68",
+      "board": "tickets",
+      "title": "How do I share my calendar?",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "How-to",
+        "channel": "Chat",
+        "requester": [{"$ref": "c25"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -19},
+        "group": "Service desk",
+        "service": [{"$ref": "svc0"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "resolved_on": {"$date": -18},
+        "resolution": "Replaced the faulty part.",
+        "satisfaction": 4
+      }
+    },
+    {
+      "ref": "t69",
+      "board": "tickets",
+      "title": "Printer on floor 2 jammed",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Hardware",
+        "channel": "Email",
+        "requester": [{"$ref": "c35"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -56},
+        "group": "Field",
+        "service": [{"$ref": "svc6"}],
+        "description": "Only on my laptop, colleagues are fine.",
+        "resolved_on": {"$date": -56},
+        "resolution": "Fixed by the vendor's update.",
+        "satisfaction": 5,
+        "kb_article": [{"$ref": "kb20"}]
+      }
+    },
+    {
+      "ref": "t70",
+      "board": "tickets",
+      "title": "VPN won't connect from home",
+      "values": {
+        "status": "open",
+        "priority": "P3 Normal",
+        "category": "Network",
+        "channel": "Portal",
+        "requester": [{"$ref": "c52"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -31},
+        "group": "Infrastructure",
+        "service": [{"$ref": "svc2"}],
+        "description": "Tried restarting, no change.",
+        "escalated": true
+      }
+    },
+    {
+      "ref": "t71",
+      "board": "tickets",
+      "title": "Locked out after changing my sign-in",
+      "values": {
+        "status": "open",
+        "priority": "P4 Low",
+        "category": "Access",
+        "channel": "Chat",
+        "requester": [{"$ref": "c30"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -2},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Affects the whole team."
+      },
+      "account": "sample_lumen"
+    },
+    {
+      "ref": "t72",
+      "board": "tickets",
+      "title": "Locked out after changing my sign-in",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Access",
+        "channel": "Email",
+        "requester": [{"$ref": "c59"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -19},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "resolved_on": {"$date": -16},
+        "resolution": "Replaced the faulty part.",
+        "satisfaction": 5
+      }
+    },
+    {
+      "ref": "t73",
+      "board": "tickets",
+      "title": "Question about last month's invoice",
+      "values": {
+        "status": "closed",
+        "priority": "P4 Low",
+        "category": "Billing",
+        "channel": "Email",
+        "requester": [{"$ref": "c27"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -4},
+        "group": "Service desk",
+        "service": [{"$ref": "svc9"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "resolved_on": {"$date": -2},
+        "resolution": "Reset and confirmed working with the requester.",
+        "kb_article": [{"$ref": "kb13"}]
+      }
+    },
+    {
+      "ref": "t74",
+      "board": "tickets",
+      "title": "VPN won't connect from home",
+      "values": {
+        "status": "waiting_requester",
+        "priority": "P3 Normal",
+        "category": "Network",
+        "channel": "Phone",
+        "requester": [{"$ref": "c3"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -3},
+        "group": "Infrastructure",
+        "service": [{"$ref": "svc2"}],
+        "description": "Affects the whole team."
+      }
+    },
+    {
+      "ref": "t75",
+      "board": "tickets",
+      "title": "Reset the sign-in for the reception PC",
+      "values": {
+        "status": "cancelled",
+        "priority": "P4 Low",
+        "category": "Access",
+        "channel": "Email",
+        "requester": [{"$ref": "c0"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -12},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Affects the whole team."
+      },
+      "account": "sample_harbour"
+    },
+    {
+      "ref": "t76",
+      "board": "tickets",
+      "title": "Add a signature to email",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "How-to",
+        "channel": "Email",
+        "requester": [{"$ref": "c44"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -10},
+        "group": "Service desk",
+        "service": [{"$ref": "svc0"}],
+        "description": "Happens every few hours.",
+        "resolved_on": {"$date": -7},
+        "resolution": "Fixed by the vendor's update.",
+        "satisfaction": 5,
+        "kb_article": [{"$ref": "kb16"}]
+      }
+    },
+    {
+      "ref": "t77",
+      "board": "tickets",
+      "title": "Wi-Fi drops in the meeting room",
+      "values": {
+        "status": "resolved",
+        "priority": "P3 Normal",
+        "category": "Network",
+        "channel": "Phone",
+        "requester": [{"$ref": "c9"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -14},
+        "group": "Infrastructure",
+        "service": [{"$ref": "svc2"}],
+        "description": "Tried restarting, no change.",
+        "resolved_on": {"$date": -14},
+        "resolution": "Fixed by the vendor's update.",
+        "satisfaction": 5,
+        "problem": [{"$ref": "prb0"}]
+      }
+    },
+    {
+      "ref": "t78",
+      "board": "tickets",
+      "title": "Set up out-of-office",
+      "values": {
+        "status": "waiting_requester",
+        "priority": "P2 High",
+        "category": "How-to",
+        "channel": "Chat",
+        "requester": [{"$ref": "c34"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -50},
+        "group": "Service desk",
+        "service": [{"$ref": "svc0"}],
+        "description": "Started this morning.",
+        "escalated": true
+      }
+    },
+    {
+      "ref": "t79",
+      "board": "tickets",
+      "title": "Docking station flickers",
+      "values": {
+        "status": "closed",
+        "priority": "P2 High",
+        "category": "Hardware",
+        "channel": "Email",
+        "requester": [{"$ref": "c9"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -35},
+        "group": "Field",
+        "service": [{"$ref": "svc1"}],
+        "description": "Only on my laptop, colleagues are fine.",
+        "resolved_on": {"$date": -30},
+        "resolution": "Reset and confirmed working with the requester.",
+        "kb_article": [{"$ref": "kb20"}]
+      }
+    },
+    {
+      "ref": "t80",
+      "board": "tickets",
+      "title": "Reset the sign-in for the reception PC",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Access",
+        "channel": "Chat",
+        "requester": [{"$ref": "c57"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -49},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "resolved_on": {"$date": -49},
+        "resolution": "Granted access after approval.",
+        "satisfaction": 2,
+        "csat_comment": "Took three days to hear back.",
+        "kb_article": [{"$ref": "kb1"}]
+      }
+    },
+    {
+      "ref": "t81",
+      "board": "tickets",
+      "title": "Reset the sign-in for the reception PC",
+      "values": {
+        "status": "open",
+        "priority": "P2 High",
+        "category": "Access",
+        "channel": "Email",
+        "requester": [{"$ref": "c33"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -7},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Started this morning."
+      }
+    },
+    {
+      "ref": "t82",
+      "board": "tickets",
+      "title": "Finance system times out",
+      "values": {
+        "status": "waiting_requester",
+        "priority": "P3 Normal",
+        "category": "Software",
+        "channel": "Email",
+        "requester": [{"$ref": "c29"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -43},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Only on my laptop, colleagues are fine.",
+        "problem": [{"$ref": "prb1"}]
+      },
+      "account": "sample_greystone"
+    },
+    {
+      "ref": "t83",
+      "board": "tickets",
+      "title": "Spreadsheet macro broken after update",
+      "values": {
+        "status": "closed",
+        "priority": "P4 Low",
+        "category": "Software",
+        "channel": "Email",
+        "requester": [{"$ref": "c24"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -8},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Happens every few hours.",
+        "resolved_on": {"$date": -6},
+        "resolution": "Replaced the faulty part.",
+        "satisfaction": 4
+      }
+    },
+    {
+      "ref": "t84",
+      "board": "tickets",
+      "title": "Spreadsheet macro broken after update",
+      "values": {
+        "status": "closed",
+        "priority": "P2 High",
+        "category": "Software",
+        "channel": "Email",
+        "requester": [{"$ref": "c43"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -21},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Started this morning.",
+        "resolved_on": {"$date": -13},
+        "resolution": "Replaced the faulty part."
+      },
+      "account": "sample_harbour"
+    },
+    {
+      "ref": "t85",
+      "board": "tickets",
+      "title": "Second monitor not detected",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Hardware",
+        "channel": "Email",
+        "requester": [{"$ref": "c17"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -27},
+        "group": "Field",
+        "service": [{"$ref": "svc1"}],
+        "description": "Started this morning.",
+        "resolved_on": {"$date": -26},
+        "resolution": "Reset and confirmed working with the requester.",
+        "satisfaction": 5
+      }
+    },
+    {
+      "ref": "t86",
+      "board": "tickets",
+      "title": "Finance system times out",
+      "values": {
+        "status": "closed",
+        "priority": "P2 High",
+        "category": "Software",
+        "channel": "Portal",
+        "requester": [{"$ref": "c47"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -54},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "resolved_on": {"$date": -46},
+        "resolution": "Granted access after approval.",
+        "satisfaction": 3
+      }
+    },
+    {
+      "ref": "t87",
+      "board": "tickets",
+      "title": "Laptop won't charge",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Hardware",
+        "channel": "Email",
+        "requester": [{"$ref": "c51"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -8},
+        "group": "Field",
+        "service": [{"$ref": "svc1"}],
+        "description": "Happens every few hours.",
+        "resolved_on": {"$date": -7},
+        "resolution": "Walked them through it; linked the article."
+      }
+    },
+    {
+      "ref": "t88",
+      "board": "tickets",
+      "title": "New starter needs accounts",
+      "values": {
+        "status": "waiting_requester",
+        "priority": "P2 High",
+        "category": "Access",
+        "channel": "Portal",
+        "requester": [{"$ref": "c28"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -26},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Only on my laptop, colleagues are fine."
+      },
+      "account": "sample_harbour"
+    },
+    {
+      "ref": "t89",
+      "board": "tickets",
+      "title": "Can't open the shared mailbox",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Access",
+        "channel": "Email",
+        "requester": [{"$ref": "c50"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -49},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Started this morning.",
+        "resolved_on": {"$date": -44},
+        "resolution": "Granted access after approval."
+      },
+      "account": "sample_lumen"
+    },
+    {
+      "ref": "t90",
+      "board": "tickets",
+      "title": "Can't install the design app",
+      "values": {
+        "status": "resolved",
+        "priority": "P3 Normal",
+        "category": "Software",
+        "channel": "Walk-in",
+        "requester": [{"$ref": "c39"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -42},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Started this morning.",
+        "resolved_on": {"$date": -42},
+        "resolution": "Granted access after approval.",
+        "satisfaction": 5,
+        "kb_article": [{"$ref": "kb12"}]
+      }
+    },
+    {
+      "ref": "t91",
+      "board": "tickets",
+      "title": "Locked out after changing my sign-in",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Access",
+        "channel": "Email",
+        "requester": [{"$ref": "c30"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -59},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Affects the whole team.",
+        "resolved_on": {"$date": -58},
+        "resolution": "Walked them through it; linked the article.",
+        "satisfaction": 4
+      },
+      "account": "sample_lumen"
+    },
+    {
+      "ref": "t92",
+      "board": "tickets",
+      "title": "VPN won't connect from home",
+      "values": {
+        "status": "closed",
+        "priority": "P4 Low",
+        "category": "Network",
+        "channel": "Phone",
+        "requester": [{"$ref": "c15"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -12},
+        "group": "Infrastructure",
+        "service": [{"$ref": "svc2"}],
+        "description": "Tried restarting, no change.",
+        "resolved_on": {"$date": -10},
+        "resolution": "Walked them through it; linked the article.",
+        "kb_article": [{"$ref": "kb11"}],
+        "problem": [{"$ref": "prb0"}]
+      },
+      "account": "sample_greystone"
+    },
+    {
+      "ref": "t93",
+      "board": "tickets",
+      "title": "Docking station flickers",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Hardware",
+        "channel": "Portal",
+        "requester": [{"$ref": "c57"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -22},
+        "group": "Field",
+        "service": [{"$ref": "svc1"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "resolved_on": {"$date": -19},
+        "resolution": "Walked them through it; linked the article.",
+        "satisfaction": 5,
+        "kb_article": [{"$ref": "kb6"}]
+      }
+    },
+    {
+      "ref": "t94",
+      "board": "tickets",
+      "title": "Desk move next week",
+      "values": {
+        "status": "cancelled",
+        "priority": "P3 Normal",
+        "category": "Other",
+        "channel": "Chat",
+        "requester": [{"$ref": "c49"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -10},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Happens every few hours."
+      }
+    },
+    {
+      "ref": "t95",
+      "board": "tickets",
+      "title": "Mail keeps asking me to sign in",
+      "values": {
+        "status": "closed",
+        "priority": "P2 High",
+        "category": "Software",
+        "channel": "Portal",
+        "requester": [{"$ref": "c27"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -23},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Started this morning.",
+        "resolved_on": {"$date": -22},
+        "resolution": "Granted access after approval.",
+        "satisfaction": 5
+      }
+    },
+    {
+      "ref": "t96",
+      "board": "tickets",
+      "title": "Can't install the design app",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Software",
+        "channel": "Phone",
+        "requester": [{"$ref": "c58"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -32},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "resolved_on": {"$date": -29},
+        "resolution": "Reset and confirmed working with the requester.",
+        "satisfaction": 5,
+        "kb_article": [{"$ref": "kb10"}],
+        "problem": [{"$ref": "prb1"}]
+      }
+    },
+    {
+      "ref": "t97",
+      "board": "tickets",
+      "title": "Finance system times out",
+      "values": {
+        "status": "cancelled",
+        "priority": "P3 Normal",
+        "category": "Software",
+        "channel": "Walk-in",
+        "requester": [{"$ref": "c0"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -7},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Happens every few hours."
+      },
+      "account": "sample_harbour"
+    },
+    {
+      "ref": "t98",
+      "board": "tickets",
+      "title": "Teams calls drop audio",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Software",
+        "channel": "Chat",
+        "requester": [{"$ref": "c41"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -49},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Affects the whole team.",
+        "resolved_on": {"$date": -47},
+        "resolution": "Walked them through it; linked the article.",
+        "kb_article": [{"$ref": "kb19"}],
+        "problem": [{"$ref": "prb1"}]
+      }
+    },
+    {
+      "ref": "t99",
+      "board": "tickets",
+      "title": "MFA codes not arriving",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Access",
+        "channel": "Email",
+        "requester": [{"$ref": "c27"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -51},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Only on my laptop, colleagues are fine.",
+        "resolved_on": {"$date": -49},
+        "resolution": "Replaced the faulty part.",
+        "satisfaction": 3
+      }
+    },
+    {
+      "ref": "t100",
+      "board": "tickets",
+      "title": "MFA codes not arriving",
+      "values": {
+        "status": "open",
+        "priority": "P4 Low",
+        "category": "Access",
+        "channel": "Phone",
+        "requester": [{"$ref": "c26"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -1},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Urgent: client meeting at 2 pm."
+      }
+    },
+    {
+      "ref": "t101",
+      "board": "tickets",
+      "title": "Printer on floor 2 jammed",
+      "values": {
+        "status": "closed",
+        "priority": "P2 High",
+        "category": "Hardware",
+        "channel": "Walk-in",
+        "requester": [{"$ref": "c33"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -20},
+        "group": "Field",
+        "service": [{"$ref": "svc6"}],
+        "description": "Only on my laptop, colleagues are fine.",
+        "resolved_on": {"$date": -20},
+        "resolution": "Walked them through it; linked the article."
+      }
+    },
+    {
+      "ref": "t102",
+      "board": "tickets",
+      "title": "Laptop battery bulging",
+      "values": {
+        "status": "resolved",
+        "priority": "P3 Normal",
+        "category": "Hardware",
+        "channel": "Phone",
+        "requester": [{"$ref": "c51"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -38},
+        "group": "Field",
+        "service": [{"$ref": "svc1"}],
+        "description": "Tried restarting, no change.",
+        "resolved_on": {"$date": -36},
+        "resolution": "Granted access after approval.",
+        "satisfaction": 5,
+        "problem": [{"$ref": "prb2"}]
+      }
+    },
+    {
+      "ref": "t103",
+      "board": "tickets",
+      "title": "Wi-Fi drops in the meeting room",
+      "values": {
+        "status": "closed",
+        "priority": "P4 Low",
+        "category": "Network",
+        "channel": "Phone",
+        "requester": [{"$ref": "c19"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -32},
+        "group": "Infrastructure",
+        "service": [{"$ref": "svc2"}],
+        "description": "Only on my laptop, colleagues are fine.",
+        "resolved_on": {"$date": -32},
+        "resolution": "Granted access after approval.",
+        "satisfaction": 5,
+        "problem": [{"$ref": "prb0"}]
+      }
+    },
+    {
+      "ref": "t104",
+      "board": "tickets",
+      "title": "Suspicious email received",
+      "values": {
+        "status": "waiting_requester",
+        "priority": "P4 Low",
+        "category": "Other",
+        "channel": "Email",
+        "requester": [{"$ref": "c63"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -32},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Affects the whole team."
+      }
+    },
+    {
+      "ref": "t105",
+      "board": "tickets",
+      "title": "Set up out-of-office",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "How-to",
+        "channel": "Email",
+        "requester": [{"$ref": "c53"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -41},
+        "group": "Service desk",
+        "service": [{"$ref": "svc0"}],
+        "description": "Happens every few hours.",
+        "resolved_on": {"$date": -33},
+        "resolution": "Walked them through it; linked the article.",
+        "satisfaction": 4
+      }
+    },
+    {
+      "ref": "t106",
+      "board": "tickets",
+      "title": "Laptop won't charge",
+      "values": {
+        "status": "closed",
+        "priority": "P2 High",
+        "category": "Hardware",
+        "channel": "Portal",
+        "requester": [{"$ref": "c27"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -8},
+        "group": "Field",
+        "service": [{"$ref": "svc1"}],
+        "description": "Started this morning.",
+        "resolved_on": {"$date": -7},
+        "resolution": "Walked them through it; linked the article.",
+        "satisfaction": 5
+      }
+    },
+    {
+      "ref": "t107",
+      "board": "tickets",
+      "title": "Slow file transfers to the drive",
+      "values": {
+        "status": "closed",
+        "priority": "P2 High",
+        "category": "Network",
+        "channel": "Portal",
+        "requester": [{"$ref": "c48"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -48},
+        "group": "Infrastructure",
+        "service": [{"$ref": "svc2"}],
+        "description": "Started this morning.",
+        "resolved_on": {"$date": -45},
+        "resolution": "Granted access after approval.",
+        "satisfaction": 4,
+        "problem": [{"$ref": "prb3"}]
+      }
+    },
+    {
+      "ref": "t108",
+      "board": "tickets",
+      "title": "Teams calls drop audio",
+      "values": {
+        "status": "open",
+        "priority": "P4 Low",
+        "category": "Software",
+        "channel": "Phone",
+        "requester": [{"$ref": "c38"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -28},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Affects the whole team."
+      }
+    },
+    {
+      "ref": "t109",
+      "board": "tickets",
+      "title": "Slow file transfers to the drive",
+      "values": {
+        "status": "closed",
+        "priority": "P4 Low",
+        "category": "Network",
+        "channel": "Portal",
+        "requester": [{"$ref": "c57"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -52},
+        "group": "Infrastructure",
+        "service": [{"$ref": "svc2"}],
+        "description": "Affects the whole team.",
+        "resolved_on": {"$date": -51},
+        "resolution": "Fixed by the vendor's update.",
+        "problem": [{"$ref": "prb3"}]
+      }
+    },
+    {
+      "ref": "t110",
+      "board": "tickets",
+      "title": "Add a signature to email",
+      "values": {
+        "status": "resolved",
+        "priority": "P3 Normal",
+        "category": "How-to",
+        "channel": "Phone",
+        "requester": [{"$ref": "c33"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -5},
+        "group": "Service desk",
+        "service": [{"$ref": "svc0"}],
+        "description": "Tried restarting, no change.",
+        "resolved_on": {"$date": -5},
+        "resolution": "Fixed by the vendor's update.",
+        "satisfaction": 5
+      }
+    },
+    {
+      "ref": "t111",
+      "board": "tickets",
+      "title": "How do I share my calendar?",
+      "values": {
+        "status": "closed",
+        "priority": "P4 Low",
+        "category": "How-to",
+        "channel": "Portal",
+        "requester": [{"$ref": "c31"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -49},
+        "group": "Service desk",
+        "service": [{"$ref": "svc0"}],
+        "description": "Tried restarting, no change.",
+        "resolved_on": {"$date": -48},
+        "resolution": "Fixed by the vendor's update."
+      }
+    },
+    {
+      "ref": "t112",
+      "board": "tickets",
+      "title": "Printer on floor 2 jammed",
+      "values": {
+        "status": "closed",
+        "priority": "P2 High",
+        "category": "Hardware",
+        "channel": "Email",
+        "requester": [{"$ref": "c7"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -15},
+        "group": "Field",
+        "service": [{"$ref": "svc6"}],
+        "description": "Happens every few hours.",
+        "resolved_on": {"$date": -14},
+        "resolution": "Walked them through it; linked the article.",
+        "satisfaction": 1,
+        "csat_comment": "Took three days to hear back."
+      }
+    },
+    {
+      "ref": "t113",
+      "board": "tickets",
+      "title": "Laptop won't charge",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Hardware",
+        "channel": "Chat",
+        "requester": [{"$ref": "c24"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -49},
+        "group": "Field",
+        "service": [{"$ref": "svc6"}],
+        "description": "Only on my laptop, colleagues are fine.",
+        "resolved_on": {"$date": -48},
+        "resolution": "Fixed by the vendor's update."
+      }
+    },
+    {
+      "ref": "t114",
+      "board": "tickets",
+      "title": "Slow file transfers to the drive",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Network",
+        "channel": "Phone",
+        "requester": [{"$ref": "c62"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -39},
+        "group": "Infrastructure",
+        "service": [{"$ref": "svc2"}],
+        "description": "Affects the whole team.",
+        "resolved_on": {"$date": -34},
+        "resolution": "Granted access after approval.",
+        "problem": [{"$ref": "prb0"}]
+      }
+    },
+    {
+      "ref": "t115",
+      "board": "tickets",
+      "title": "Desk move next week",
+      "values": {
+        "status": "waiting_third_party",
+        "priority": "P4 Low",
+        "category": "Other",
+        "channel": "Email",
+        "requester": [{"$ref": "c35"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -1},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Only on my laptop, colleagues are fine."
+      }
+    },
+    {
+      "ref": "t116",
+      "board": "tickets",
+      "title": "Finance system times out",
+      "values": {
+        "status": "closed",
+        "priority": "P2 High",
+        "category": "Software",
+        "channel": "Portal",
+        "requester": [{"$ref": "c31"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -17},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Tried restarting, no change.",
+        "resolved_on": {"$date": -14},
+        "resolution": "Granted access after approval.",
+        "satisfaction": 4,
+        "problem": [{"$ref": "prb1"}]
+      }
+    },
+    {
+      "ref": "t117",
+      "board": "tickets",
+      "title": "Slow file transfers to the drive",
+      "values": {
+        "status": "resolved",
+        "priority": "P4 Low",
+        "category": "Network",
+        "channel": "Email",
+        "requester": [{"$ref": "c16"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -19},
+        "group": "Infrastructure",
+        "service": [{"$ref": "svc2"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "resolved_on": {"$date": -16},
+        "resolution": "Fixed by the vendor's update.",
+        "satisfaction": 5,
+        "problem": [{"$ref": "prb3"}]
+      },
+      "account": "sample_lumen"
+    },
+    {
+      "ref": "t118",
+      "board": "tickets",
+      "title": "Add a signature to email",
+      "values": {
+        "status": "closed",
+        "priority": "P2 High",
+        "category": "How-to",
+        "channel": "Chat",
+        "requester": [{"$ref": "c34"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -24},
+        "group": "Service desk",
+        "service": [{"$ref": "svc0"}],
+        "description": "Affects the whole team.",
+        "resolved_on": {"$date": -22},
+        "resolution": "Fixed by the vendor's update.",
+        "satisfaction": 4
+      }
+    },
+    {
+      "ref": "t119",
+      "board": "tickets",
+      "title": "Mail keeps asking me to sign in",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Software",
+        "channel": "Phone",
+        "requester": [{"$ref": "c24"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -38},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Only on my laptop, colleagues are fine.",
+        "resolved_on": {"$date": -38},
+        "resolution": "Replaced the faulty part.",
+        "problem": [{"$ref": "prb1"}]
+      }
+    },
+    {
+      "ref": "t120",
+      "board": "tickets",
+      "title": "Wi-Fi drops in the meeting room",
+      "values": {
+        "status": "closed",
+        "priority": "P4 Low",
+        "category": "Network",
+        "channel": "Phone",
+        "requester": [{"$ref": "c62"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -19},
+        "group": "Infrastructure",
+        "service": [{"$ref": "svc2"}],
+        "description": "Tried restarting, no change.",
+        "resolved_on": {"$date": -14},
+        "resolution": "Reset and confirmed working with the requester.",
+        "satisfaction": 3,
+        "problem": [{"$ref": "prb0"}]
+      }
+    },
+    {
+      "ref": "t121",
+      "board": "tickets",
+      "title": "Slow file transfers to the drive",
+      "values": {
+        "status": "resolved",
+        "priority": "P4 Low",
+        "category": "Network",
+        "channel": "Portal",
+        "requester": [{"$ref": "c28"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -13},
+        "group": "Infrastructure",
+        "service": [{"$ref": "svc2"}],
+        "description": "Affects the whole team.",
+        "resolved_on": {"$date": -13},
+        "resolution": "Walked them through it; linked the article.",
+        "satisfaction": 5,
+        "problem": [{"$ref": "prb3"}]
+      },
+      "account": "sample_harbour"
+    },
+    {
+      "ref": "t122",
+      "board": "tickets",
+      "title": "Charged for a cancelled visit",
+      "values": {
+        "status": "resolved",
+        "priority": "P4 Low",
+        "category": "Billing",
+        "channel": "Chat",
+        "requester": [{"$ref": "c29"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -10},
+        "group": "Service desk",
+        "service": [{"$ref": "svc9"}],
+        "description": "Happens every few hours.",
+        "resolved_on": {"$date": -10},
+        "resolution": "Walked them through it; linked the article.",
+        "satisfaction": 3,
+        "kb_article": [{"$ref": "kb14"}]
+      },
+      "account": "sample_greystone"
+    },
+    {
+      "ref": "t123",
+      "board": "tickets",
+      "title": "Locked out after changing my sign-in",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Access",
+        "channel": "Email",
+        "requester": [{"$ref": "c17"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -22},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Affects the whole team.",
+        "resolved_on": {"$date": -21},
+        "resolution": "Granted access after approval.",
+        "satisfaction": 4
+      }
+    },
+    {
+      "ref": "t124",
+      "board": "tickets",
+      "title": "Locked out after changing my sign-in",
+      "values": {
+        "status": "open",
+        "priority": "P3 Normal",
+        "category": "Access",
+        "channel": "Chat",
+        "requester": [{"$ref": "c48"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -26},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Tried restarting, no change."
+      }
+    },
+    {
+      "ref": "t125",
+      "board": "tickets",
+      "title": "Can't open the shared mailbox",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Access",
+        "channel": "Phone",
+        "requester": [{"$ref": "c14"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -21},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Started this morning.",
+        "resolved_on": {"$date": -20},
+        "resolution": "Replaced the faulty part."
+      },
+      "account": "sample_harbour"
+    },
+    {
+      "ref": "t126",
+      "board": "tickets",
+      "title": "Locked out after changing my sign-in",
+      "values": {
+        "status": "open",
+        "priority": "P4 Low",
+        "category": "Access",
+        "channel": "Email",
+        "requester": [{"$ref": "c39"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -36},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Started this morning."
+      }
+    },
+    {
+      "ref": "t127",
+      "board": "tickets",
+      "title": "Need access to the finance shared drive",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Access",
+        "channel": "Portal",
+        "requester": [{"$ref": "c18"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -26},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Happens every few hours.",
+        "resolved_on": {"$date": -24},
+        "resolution": "Walked them through it; linked the article."
+      }
+    },
+    {
+      "ref": "t128",
+      "board": "tickets",
+      "title": "Set up out-of-office",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "How-to",
+        "channel": "Walk-in",
+        "requester": [{"$ref": "c35"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -33},
+        "group": "Service desk",
+        "service": [{"$ref": "svc0"}],
+        "description": "Happens every few hours.",
+        "resolved_on": {"$date": -25},
+        "resolution": "Reset and confirmed working with the requester.",
+        "satisfaction": 3
+      }
+    },
+    {
+      "ref": "t129",
+      "board": "tickets",
+      "title": "Charged for a cancelled visit",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Billing",
+        "channel": "Portal",
+        "requester": [{"$ref": "c10"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -59},
+        "group": "Service desk",
+        "service": [{"$ref": "svc9"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "resolved_on": {"$date": -56},
+        "resolution": "Fixed by the vendor's update."
+      }
+    },
+    {
+      "ref": "t130",
+      "board": "tickets",
+      "title": "Laptop won't charge",
+      "values": {
+        "status": "resolved",
+        "priority": "P2 High",
+        "category": "Hardware",
+        "channel": "Portal",
+        "requester": [{"$ref": "c19"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -28},
+        "group": "Field",
+        "service": [{"$ref": "svc6"}],
+        "description": "Affects the whole team.",
+        "resolved_on": {"$date": -28},
+        "resolution": "Reset and confirmed working with the requester.",
+        "kb_article": [{"$ref": "kb6"}],
+        "problem": [{"$ref": "prb2"}]
+      }
+    },
+    {
+      "ref": "t131",
+      "board": "tickets",
+      "title": "Charged for a cancelled visit",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Billing",
+        "channel": "Email",
+        "requester": [{"$ref": "c59"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -12},
+        "group": "Service desk",
+        "service": [{"$ref": "svc9"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "resolved_on": {"$date": -11},
+        "resolution": "Replaced the faulty part.",
+        "satisfaction": 5,
+        "kb_article": [{"$ref": "kb13"}]
+      }
+    },
+    {
+      "ref": "t132",
+      "board": "tickets",
+      "title": "Can't install the design app",
+      "values": {
+        "status": "waiting_requester",
+        "priority": "P4 Low",
+        "category": "Software",
+        "channel": "Email",
+        "requester": [{"$ref": "c16"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -24},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "escalated": true,
+        "problem": [{"$ref": "prb1"}]
+      },
+      "account": "sample_lumen"
+    },
+    {
+      "ref": "t133",
+      "board": "tickets",
+      "title": "Laptop battery bulging",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Hardware",
+        "channel": "Portal",
+        "requester": [{"$ref": "c4"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -15},
+        "group": "Field",
+        "service": [{"$ref": "svc1"}],
+        "description": "Happens every few hours.",
+        "resolved_on": {"$date": -7},
+        "resolution": "Fixed by the vendor's update.",
+        "satisfaction": 4,
+        "problem": [{"$ref": "prb2"}]
+      }
+    },
+    {
+      "ref": "t134",
+      "board": "tickets",
+      "title": "Mail keeps asking me to sign in",
+      "values": {
+        "status": "resolved",
+        "priority": "P2 High",
+        "category": "Software",
+        "channel": "Phone",
+        "requester": [{"$ref": "c29"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -46},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Only on my laptop, colleagues are fine.",
+        "resolved_on": {"$date": -44},
+        "resolution": "Granted access after approval."
+      },
+      "account": "sample_greystone"
+    },
+    {
+      "ref": "t135",
+      "board": "tickets",
+      "title": "Recover a deleted folder",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "How-to",
+        "channel": "Portal",
+        "requester": [{"$ref": "c4"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -20},
+        "group": "Service desk",
+        "service": [{"$ref": "svc0"}],
+        "description": "Tried restarting, no change.",
+        "resolved_on": {"$date": -19},
+        "resolution": "Replaced the faulty part."
+      }
+    },
+    {
+      "ref": "t136",
+      "board": "tickets",
+      "title": "Can't install the design app",
+      "values": {
+        "status": "resolved",
+        "priority": "P3 Normal",
+        "category": "Software",
+        "channel": "Phone",
+        "requester": [{"$ref": "c10"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -33},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Only on my laptop, colleagues are fine.",
+        "resolved_on": {"$date": -31},
+        "resolution": "Fixed by the vendor's update.",
+        "satisfaction": 5
+      }
+    },
+    {
+      "ref": "t137",
+      "board": "tickets",
+      "title": "Update our billing contact",
+      "values": {
+        "status": "closed",
+        "priority": "P2 High",
+        "category": "Billing",
+        "channel": "Portal",
+        "requester": [{"$ref": "c54"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -11},
+        "group": "Service desk",
+        "service": [{"$ref": "svc9"}],
+        "description": "Affects the whole team.",
+        "resolved_on": {"$date": -11},
+        "resolution": "Reset and confirmed working with the requester.",
+        "satisfaction": 5,
+        "kb_article": [{"$ref": "kb13"}]
+      }
+    },
+    {
+      "ref": "t138",
+      "board": "tickets",
+      "title": "Second monitor not detected",
+      "values": {
+        "status": "closed",
+        "priority": "P4 Low",
+        "category": "Hardware",
+        "channel": "Portal",
+        "requester": [{"$ref": "c2"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -37},
+        "group": "Field",
+        "service": [{"$ref": "svc6"}],
+        "description": "Happens every few hours.",
+        "resolved_on": {"$date": -36},
+        "resolution": "Reset and confirmed working with the requester.",
+        "satisfaction": 5,
+        "problem": [{"$ref": "prb2"}]
+      },
+      "account": "sample_lumen"
+    },
+    {
+      "ref": "t139",
+      "board": "tickets",
+      "title": "New starter needs accounts",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Access",
+        "channel": "Chat",
+        "requester": [{"$ref": "c60"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -32},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "resolved_on": {"$date": -32},
+        "resolution": "Walked them through it; linked the article.",
+        "satisfaction": 5,
+        "kb_article": [{"$ref": "kb1"}]
+      }
+    },
+    {
+      "ref": "t140",
+      "board": "tickets",
+      "title": "Mail keeps asking me to sign in",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Software",
+        "channel": "Email",
+        "requester": [{"$ref": "c31"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -58},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Only on my laptop, colleagues are fine.",
+        "resolved_on": {"$date": -56},
+        "resolution": "Replaced the faulty part.",
+        "kb_article": [{"$ref": "kb12"}]
+      }
+    },
+    {
+      "ref": "t141",
+      "board": "tickets",
+      "title": "Wi-Fi drops in the meeting room",
+      "values": {
+        "status": "open",
+        "priority": "P3 Normal",
+        "category": "Network",
+        "channel": "Email",
+        "requester": [{"$ref": "c58"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -9},
+        "group": "Infrastructure",
+        "service": [{"$ref": "svc2"}],
+        "description": "Affects the whole team.",
+        "escalated": true
+      }
+    },
+    {
+      "ref": "t142",
+      "board": "tickets",
+      "title": "Printer on floor 2 jammed",
+      "values": {
+        "status": "resolved",
+        "priority": "P4 Low",
+        "category": "Hardware",
+        "channel": "Phone",
+        "requester": [{"$ref": "c0"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -16},
+        "group": "Field",
+        "service": [{"$ref": "svc1"}],
+        "description": "Affects the whole team.",
+        "resolved_on": {"$date": -15},
+        "resolution": "Granted access after approval.",
+        "satisfaction": 1,
+        "csat_comment": "Had to explain it twice.",
+        "kb_article": [{"$ref": "kb18"}]
+      },
+      "account": "sample_harbour"
+    },
+    {
+      "ref": "t143",
+      "board": "tickets",
+      "title": "Finance system times out",
+      "values": {
+        "status": "resolved",
+        "priority": "P3 Normal",
+        "category": "Software",
+        "channel": "Chat",
+        "requester": [{"$ref": "c1"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -25},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Affects the whole team.",
+        "resolved_on": {"$date": -24},
+        "resolution": "Reset and confirmed working with the requester.",
+        "satisfaction": 3,
+        "kb_article": [{"$ref": "kb19"}]
+      },
+      "account": "sample_greystone"
+    },
+    {
+      "ref": "t144",
+      "board": "tickets",
+      "title": "Slow file transfers to the drive",
+      "values": {
+        "status": "closed",
+        "priority": "P2 High",
+        "category": "Network",
+        "channel": "Email",
+        "requester": [{"$ref": "c3"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -16},
+        "group": "Infrastructure",
+        "service": [{"$ref": "svc2"}],
+        "description": "Tried restarting, no change.",
+        "resolved_on": {"$date": -16},
+        "resolution": "Walked them through it; linked the article.",
+        "satisfaction": 5,
+        "kb_article": [{"$ref": "kb11"}],
+        "problem": [{"$ref": "prb3"}]
+      }
+    },
+    {
+      "ref": "t145",
+      "board": "tickets",
+      "title": "Spreadsheet macro broken after update",
+      "values": {
+        "status": "closed",
+        "priority": "P2 High",
+        "category": "Software",
+        "channel": "Walk-in",
+        "requester": [{"$ref": "c59"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -58},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "resolved_on": {"$date": -50},
+        "resolution": "Granted access after approval."
+      }
+    },
+    {
+      "ref": "t146",
+      "board": "tickets",
+      "title": "Need access to the finance shared drive",
+      "values": {
+        "status": "resolved",
+        "priority": "P4 Low",
+        "category": "Access",
+        "channel": "Email",
+        "requester": [{"$ref": "c61"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -55},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Started this morning.",
+        "resolved_on": {"$date": -52},
+        "resolution": "Reset and confirmed working with the requester.",
+        "satisfaction": 5,
+        "kb_article": [{"$ref": "kb0"}]
+      }
+    },
+    {
+      "ref": "t147",
+      "board": "tickets",
+      "title": "Set up out-of-office",
+      "values": {
+        "status": "closed",
+        "priority": "P2 High",
+        "category": "How-to",
+        "channel": "Chat",
+        "requester": [{"$ref": "c2"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -9},
+        "group": "Service desk",
+        "service": [{"$ref": "svc0"}],
+        "description": "Tried restarting, no change.",
+        "resolved_on": {"$date": -4},
+        "resolution": "Replaced the faulty part."
+      },
+      "account": "sample_lumen"
+    },
+    {
+      "ref": "t148",
+      "board": "tickets",
+      "title": "Wi-Fi drops in the meeting room",
+      "values": {
+        "status": "open",
+        "priority": "P2 High",
+        "category": "Network",
+        "channel": "Chat",
+        "requester": [{"$ref": "c9"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -17},
+        "group": "Infrastructure",
+        "service": [{"$ref": "svc2"}],
+        "description": "Started this morning.",
+        "problem": [{"$ref": "prb0"}]
+      }
+    },
+    {
+      "ref": "t149",
+      "board": "tickets",
+      "title": "Printer on floor 2 jammed",
+      "values": {
+        "status": "cancelled",
+        "priority": "P4 Low",
+        "category": "Hardware",
+        "channel": "Email",
+        "requester": [{"$ref": "c57"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -53},
+        "group": "Field",
+        "service": [{"$ref": "svc6"}],
+        "description": "Only on my laptop, colleagues are fine.",
+        "problem": [{"$ref": "prb2"}]
+      }
+    },
+    {
+      "ref": "t150",
+      "board": "tickets",
+      "title": "Can't install the design app",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Software",
+        "channel": "Portal",
+        "requester": [{"$ref": "c26"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -55},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Started this morning.",
+        "resolved_on": {"$date": -55},
+        "resolution": "Reset and confirmed working with the requester.",
+        "satisfaction": 4,
+        "problem": [{"$ref": "prb1"}]
+      }
+    },
+    {
+      "ref": "t151",
+      "board": "tickets",
+      "title": "Update our billing contact",
+      "values": {
+        "status": "resolved",
+        "priority": "P2 High",
+        "category": "Billing",
+        "channel": "Walk-in",
+        "requester": [{"$ref": "c62"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -15},
+        "group": "Service desk",
+        "service": [{"$ref": "svc9"}],
+        "description": "Only on my laptop, colleagues are fine.",
+        "resolved_on": {"$date": -15},
+        "resolution": "Replaced the faulty part.",
+        "kb_article": [{"$ref": "kb14"}]
+      }
+    },
+    {
+      "ref": "t152",
+      "board": "tickets",
+      "title": "Question about last month's invoice",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Billing",
+        "channel": "Portal",
+        "requester": [{"$ref": "c49"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -37},
+        "group": "Service desk",
+        "service": [{"$ref": "svc9"}],
+        "description": "Started this morning.",
+        "resolved_on": {"$date": -36},
+        "resolution": "Replaced the faulty part.",
+        "satisfaction": 4
+      }
+    },
+    {
+      "ref": "t153",
+      "board": "tickets",
+      "title": "Spreadsheet macro broken after update",
+      "values": {
+        "status": "closed",
+        "priority": "P2 High",
+        "category": "Software",
+        "channel": "Chat",
+        "requester": [{"$ref": "c12"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -19},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Tried restarting, no change.",
+        "resolved_on": {"$date": -11},
+        "resolution": "Walked them through it; linked the article.",
+        "satisfaction": 3
+      }
+    },
+    {
+      "ref": "t154",
+      "board": "tickets",
+      "title": "Charged for a cancelled visit",
+      "values": {
+        "status": "closed",
+        "priority": "P2 High",
+        "category": "Billing",
+        "channel": "Phone",
+        "requester": [{"$ref": "c48"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -41},
+        "group": "Service desk",
+        "service": [{"$ref": "svc9"}],
+        "description": "Only on my laptop, colleagues are fine.",
+        "resolved_on": {"$date": -39},
+        "resolution": "Granted access after approval."
+      }
+    },
+    {
+      "ref": "t155",
+      "board": "tickets",
+      "title": "VPN won't connect from home",
+      "values": {
+        "status": "resolved",
+        "priority": "P4 Low",
+        "category": "Network",
+        "channel": "Chat",
+        "requester": [{"$ref": "c23"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -47},
+        "group": "Infrastructure",
+        "service": [{"$ref": "svc2"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "resolved_on": {"$date": -42},
+        "resolution": "Walked them through it; linked the article.",
+        "problem": [{"$ref": "prb3"}]
+      }
+    },
+    {
+      "ref": "t156",
+      "board": "tickets",
+      "title": "Set up out-of-office",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "How-to",
+        "channel": "Chat",
+        "requester": [{"$ref": "c0"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -48},
+        "group": "Service desk",
+        "service": [{"$ref": "svc0"}],
+        "description": "Tried restarting, no change.",
+        "resolved_on": {"$date": -48},
+        "resolution": "Reset and confirmed working with the requester."
+      },
+      "account": "sample_harbour"
+    },
+    {
+      "ref": "t157",
+      "board": "tickets",
+      "title": "Can't install the design app",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Software",
+        "channel": "Email",
+        "requester": [{"$ref": "c23"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -22},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Affects the whole team.",
+        "resolved_on": {"$date": -19},
+        "resolution": "Fixed by the vendor's update.",
+        "satisfaction": 4
+      }
+    },
+    {
+      "ref": "t158",
+      "board": "tickets",
+      "title": "Recover a deleted folder",
+      "values": {
+        "status": "closed",
+        "priority": "P2 High",
+        "category": "How-to",
+        "channel": "Portal",
+        "requester": [{"$ref": "c26"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -49},
+        "group": "Service desk",
+        "service": [{"$ref": "svc0"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "resolved_on": {"$date": -49},
+        "resolution": "Fixed by the vendor's update.",
+        "satisfaction": 5
+      }
+    },
+    {
+      "ref": "t159",
+      "board": "tickets",
+      "title": "Slow file transfers to the drive",
+      "values": {
+        "status": "closed",
+        "priority": "P4 Low",
+        "category": "Network",
+        "channel": "Portal",
+        "requester": [{"$ref": "c53"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -18},
+        "group": "Infrastructure",
+        "service": [{"$ref": "svc2"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "resolved_on": {"$date": -17},
+        "resolution": "Walked them through it; linked the article.",
+        "problem": [{"$ref": "prb3"}]
+      }
+    },
+    {
+      "ref": "t160",
+      "board": "tickets",
+      "title": "How do I share my calendar?",
+      "values": {
+        "status": "resolved",
+        "priority": "P4 Low",
+        "category": "How-to",
+        "channel": "Email",
+        "requester": [{"$ref": "c39"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -20},
+        "group": "Service desk",
+        "service": [{"$ref": "svc0"}],
+        "description": "Happens every few hours.",
+        "resolved_on": {"$date": -19},
+        "resolution": "Replaced the faulty part.",
+        "kb_article": [{"$ref": "kb8"}]
+      }
+    },
+    {
+      "ref": "t161",
+      "board": "tickets",
+      "title": "Printer on floor 2 jammed",
+      "values": {
+        "status": "closed",
+        "priority": "P1 Critical",
+        "category": "Hardware",
+        "channel": "Email",
+        "requester": [{"$ref": "c50"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -56},
+        "group": "Field",
+        "service": [{"$ref": "svc1"}],
+        "description": "Happens every few hours.",
+        "resolved_on": {"$date": -54},
+        "resolution": "Fixed by the vendor's update.",
+        "satisfaction": 4
+      },
+      "account": "sample_lumen"
+    },
+    {
+      "ref": "t162",
+      "board": "tickets",
+      "title": "Equipment for a leaver",
+      "values": {
+        "status": "closed",
+        "priority": "P2 High",
+        "category": "Other",
+        "channel": "Chat",
+        "requester": [{"$ref": "c22"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -56},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "resolved_on": {"$date": -56},
+        "resolution": "Fixed by the vendor's update.",
+        "kb_article": [{"$ref": "kb17"}]
+      }
+    },
+    {
+      "ref": "t163",
+      "board": "tickets",
+      "title": "Charged for a cancelled visit",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Billing",
+        "channel": "Phone",
+        "requester": [{"$ref": "c10"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -44},
+        "group": "Service desk",
+        "service": [{"$ref": "svc9"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "resolved_on": {"$date": -39},
+        "resolution": "Granted access after approval."
+      }
+    },
+    {
+      "ref": "t164",
+      "board": "tickets",
+      "title": "Docking station flickers",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Hardware",
+        "channel": "Email",
+        "requester": [{"$ref": "c53"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -22},
+        "group": "Field",
+        "service": [{"$ref": "svc1"}],
+        "description": "Started this morning.",
+        "resolved_on": {"$date": -21},
+        "resolution": "Granted access after approval.",
+        "satisfaction": 4
+      }
+    },
+    {
+      "ref": "t165",
+      "board": "tickets",
+      "title": "Laptop battery bulging",
+      "values": {
+        "status": "closed",
+        "priority": "P2 High",
+        "category": "Hardware",
+        "channel": "Walk-in",
+        "requester": [{"$ref": "c13"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -44},
+        "group": "Field",
+        "service": [{"$ref": "svc6"}],
+        "description": "Only on my laptop, colleagues are fine.",
+        "resolved_on": {"$date": -43},
+        "resolution": "Fixed by the vendor's update.",
+        "satisfaction": 5
+      }
+    },
+    {
+      "ref": "t166",
+      "board": "tickets",
+      "title": "Laptop battery bulging",
+      "values": {
+        "status": "resolved",
+        "priority": "P1 Critical",
+        "category": "Hardware",
+        "channel": "Email",
+        "requester": [{"$ref": "c62"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -51},
+        "group": "Field",
+        "service": [{"$ref": "svc6"}],
+        "description": "Happens every few hours.",
+        "resolved_on": {"$date": -49},
+        "resolution": "Granted access after approval.",
+        "satisfaction": 5,
+        "kb_article": [{"$ref": "kb20"}]
+      }
+    },
+    {
+      "ref": "t167",
+      "board": "tickets",
+      "title": "Can't open the shared mailbox",
+      "values": {
+        "status": "closed",
+        "priority": "P2 High",
+        "category": "Access",
+        "channel": "Walk-in",
+        "requester": [{"$ref": "c39"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -47},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Started this morning.",
+        "resolved_on": {"$date": -47},
+        "resolution": "Reset and confirmed working with the requester."
+      }
+    },
+    {
+      "ref": "t168",
+      "board": "tickets",
+      "title": "Slow file transfers to the drive",
+      "values": {
+        "status": "closed",
+        "priority": "P2 High",
+        "category": "Network",
+        "channel": "Email",
+        "requester": [{"$ref": "c59"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -31},
+        "group": "Infrastructure",
+        "service": [{"$ref": "svc2"}],
+        "description": "Affects the whole team.",
+        "resolved_on": {"$date": -30},
+        "resolution": "Replaced the faulty part.",
+        "satisfaction": 4,
+        "problem": [{"$ref": "prb0"}]
+      }
+    },
+    {
+      "ref": "t169",
+      "board": "tickets",
+      "title": "Equipment for a leaver",
+      "values": {
+        "status": "cancelled",
+        "priority": "P3 Normal",
+        "category": "Other",
+        "channel": "Email",
+        "requester": [{"$ref": "c1"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -41},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Started this morning."
+      },
+      "account": "sample_greystone"
+    },
+    {
+      "ref": "t170",
+      "board": "tickets",
+      "title": "Can't open the shared mailbox",
+      "values": {
+        "status": "cancelled",
+        "priority": "P3 Normal",
+        "category": "Access",
+        "channel": "Email",
+        "requester": [{"$ref": "c33"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -56},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Affects the whole team."
+      }
+    },
+    {
+      "ref": "t171",
+      "board": "tickets",
+      "title": "Spreadsheet macro broken after update",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Software",
+        "channel": "Email",
+        "requester": [{"$ref": "c25"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -43},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Happens every few hours.",
+        "resolved_on": {"$date": -42},
+        "resolution": "Fixed by the vendor's update.",
+        "satisfaction": 4
+      }
+    },
+    {
+      "ref": "t172",
+      "board": "tickets",
+      "title": "Keyboard keys sticking",
+      "values": {
+        "status": "cancelled",
+        "priority": "P1 Critical",
+        "category": "Hardware",
+        "channel": "Email",
+        "requester": [{"$ref": "c12"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -49},
+        "group": "Field",
+        "service": [{"$ref": "svc6"}],
+        "description": "Only on my laptop, colleagues are fine."
+      }
+    },
+    {
+      "ref": "t173",
+      "board": "tickets",
+      "title": "Mail keeps asking me to sign in",
+      "values": {
+        "status": "waiting_requester",
+        "priority": "P4 Low",
+        "category": "Software",
+        "channel": "Phone",
+        "requester": [{"$ref": "c52"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -17},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Affects the whole team."
+      }
+    },
+    {
+      "ref": "t174",
+      "board": "tickets",
+      "title": "How do I share my calendar?",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "How-to",
+        "channel": "Phone",
+        "requester": [{"$ref": "c12"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -33},
+        "group": "Service desk",
+        "service": [{"$ref": "svc0"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "resolved_on": {"$date": -33},
+        "resolution": "Reset and confirmed working with the requester."
+      }
+    },
+    {
+      "ref": "t175",
+      "board": "tickets",
+      "title": "Need access to the finance shared drive",
+      "values": {
+        "status": "resolved",
+        "priority": "P3 Normal",
+        "category": "Access",
+        "channel": "Phone",
+        "requester": [{"$ref": "c22"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -50},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Happens every few hours.",
+        "resolved_on": {"$date": -48},
+        "resolution": "Reset and confirmed working with the requester."
+      }
+    },
+    {
+      "ref": "t176",
+      "board": "tickets",
+      "title": "Printer on floor 2 jammed",
+      "values": {
+        "status": "closed",
+        "priority": "P4 Low",
+        "category": "Hardware",
+        "channel": "Email",
+        "requester": [{"$ref": "c53"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -34},
+        "group": "Field",
+        "service": [{"$ref": "svc6"}],
+        "description": "Affects the whole team.",
+        "resolved_on": {"$date": -31},
+        "resolution": "Reset and confirmed working with the requester.",
+        "satisfaction": 2,
+        "csat_comment": "Took three days to hear back.",
+        "kb_article": [{"$ref": "kb7"}]
+      }
+    },
+    {
+      "ref": "t177",
+      "board": "tickets",
+      "title": "Laptop battery bulging",
+      "values": {
+        "status": "resolved",
+        "priority": "P3 Normal",
+        "category": "Hardware",
+        "channel": "Phone",
+        "requester": [{"$ref": "c29"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -49},
+        "group": "Field",
+        "service": [{"$ref": "svc6"}],
+        "description": "Happens every few hours.",
+        "resolved_on": {"$date": -48},
+        "resolution": "Granted access after approval.",
+        "satisfaction": 5,
+        "kb_article": [{"$ref": "kb6"}]
+      },
+      "account": "sample_greystone"
+    },
+    {
+      "ref": "t178",
+      "board": "tickets",
+      "title": "Desk move next week",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Other",
+        "channel": "Phone",
+        "requester": [{"$ref": "c36"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -59},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Only on my laptop, colleagues are fine.",
+        "resolved_on": {"$date": -59},
+        "resolution": "Walked them through it; linked the article.",
+        "kb_article": [{"$ref": "kb17"}]
+      }
+    },
+    {
+      "ref": "t179",
+      "board": "tickets",
+      "title": "Reset the sign-in for the reception PC",
+      "values": {
+        "status": "closed",
+        "priority": "P1 Critical",
+        "category": "Access",
+        "channel": "Phone",
+        "requester": [{"$ref": "c60"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -59},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "resolved_on": {"$date": -58},
+        "resolution": "Replaced the faulty part."
+      }
+    },
+    {
+      "ref": "t180",
+      "board": "tickets",
+      "title": "Slow file transfers to the drive",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Network",
+        "channel": "Portal",
+        "requester": [{"$ref": "c20"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -7},
+        "group": "Infrastructure",
+        "service": [{"$ref": "svc2"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "resolved_on": {"$date": -6},
+        "resolution": "Reset and confirmed working with the requester.",
+        "kb_article": [{"$ref": "kb3"}],
+        "problem": [{"$ref": "prb0"}]
+      }
+    },
+    {
+      "ref": "t181",
+      "board": "tickets",
+      "title": "Need access to the finance shared drive",
+      "values": {
+        "status": "closed",
+        "priority": "P4 Low",
+        "category": "Access",
+        "channel": "Chat",
+        "requester": [{"$ref": "c13"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -47},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Only on my laptop, colleagues are fine.",
+        "resolved_on": {"$date": -46},
+        "resolution": "Walked them through it; linked the article."
+      }
+    },
+    {
+      "ref": "t182",
+      "board": "tickets",
+      "title": "Update our billing contact",
+      "values": {
+        "status": "closed",
+        "priority": "P2 High",
+        "category": "Billing",
+        "channel": "Email",
+        "requester": [{"$ref": "c0"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -17},
+        "group": "Service desk",
+        "service": [{"$ref": "svc9"}],
+        "description": "Tried restarting, no change.",
+        "resolved_on": {"$date": -12},
+        "resolution": "Fixed by the vendor's update.",
+        "satisfaction": 5
+      },
+      "account": "sample_harbour"
+    },
+    {
+      "ref": "t183",
+      "board": "tickets",
+      "title": "Desk move next week",
+      "values": {
+        "status": "open",
+        "priority": "P2 High",
+        "category": "Other",
+        "channel": "Phone",
+        "requester": [{"$ref": "c17"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -1},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Started this morning."
+      }
+    },
+    {
+      "ref": "t184",
+      "board": "tickets",
+      "title": "Locked out after changing my sign-in",
+      "values": {
+        "status": "closed",
+        "priority": "P2 High",
+        "category": "Access",
+        "channel": "Email",
+        "requester": [{"$ref": "c1"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -41},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "resolved_on": {"$date": -40},
+        "resolution": "Reset and confirmed working with the requester.",
+        "satisfaction": 4
+      },
+      "account": "sample_greystone"
+    },
+    {
+      "ref": "t185",
+      "board": "tickets",
+      "title": "Add a signature to email",
+      "values": {
+        "status": "resolved",
+        "priority": "P4 Low",
+        "category": "How-to",
+        "channel": "Portal",
+        "requester": [{"$ref": "c44"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -39},
+        "group": "Service desk",
+        "service": [{"$ref": "svc0"}],
+        "description": "Happens every few hours.",
+        "resolved_on": {"$date": -36},
+        "resolution": "Replaced the faulty part.",
+        "satisfaction": 3,
+        "kb_article": [{"$ref": "kb5"}]
+      }
+    },
+    {
+      "ref": "t186",
+      "board": "tickets",
+      "title": "Can't open the shared mailbox",
+      "values": {
+        "status": "cancelled",
+        "priority": "P2 High",
+        "category": "Access",
+        "channel": "Portal",
+        "requester": [{"$ref": "c2"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -40},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Urgent: client meeting at 2 pm."
+      },
+      "account": "sample_lumen"
+    },
+    {
+      "ref": "t187",
+      "board": "tickets",
+      "title": "Laptop battery bulging",
+      "values": {
+        "status": "closed",
+        "priority": "P2 High",
+        "category": "Hardware",
+        "channel": "Chat",
+        "requester": [{"$ref": "c15"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -5},
+        "group": "Field",
+        "service": [{"$ref": "svc1"}],
+        "description": "Started this morning.",
+        "resolved_on": {"$date": -3},
+        "resolution": "Fixed by the vendor's update.",
+        "satisfaction": 2,
+        "csat_comment": "Had to explain it twice.",
+        "problem": [{"$ref": "prb2"}]
+      },
+      "account": "sample_greystone"
+    },
+    {
+      "ref": "t188",
+      "board": "tickets",
+      "title": "No internet on desk 14",
+      "values": {
+        "status": "resolved",
+        "priority": "P2 High",
+        "category": "Network",
+        "channel": "Portal",
+        "requester": [{"$ref": "c36"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -43},
+        "group": "Infrastructure",
+        "service": [{"$ref": "svc2"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "resolved_on": {"$date": -40},
+        "resolution": "Replaced the faulty part.",
+        "kb_article": [{"$ref": "kb11"}]
+      }
+    },
+    {
+      "ref": "t189",
+      "board": "tickets",
+      "title": "New starter needs accounts",
+      "values": {
+        "status": "waiting_requester",
+        "priority": "P2 High",
+        "category": "Access",
+        "channel": "Phone",
+        "requester": [{"$ref": "c24"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": 0},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Happens every few hours."
+      }
+    },
+    {
+      "ref": "t190",
+      "board": "tickets",
+      "title": "Spreadsheet macro broken after update",
+      "values": {
+        "status": "closed",
+        "priority": "P4 Low",
+        "category": "Software",
+        "channel": "Chat",
+        "requester": [{"$ref": "c6"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -27},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "resolved_on": {"$date": -24},
+        "resolution": "Fixed by the vendor's update."
+      }
+    },
+    {
+      "ref": "t191",
+      "board": "tickets",
+      "title": "Can't install the design app",
+      "values": {
+        "status": "closed",
+        "priority": "P4 Low",
+        "category": "Software",
+        "channel": "Portal",
+        "requester": [{"$ref": "c61"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -6},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Only on my laptop, colleagues are fine.",
+        "resolved_on": {"$date": -5},
+        "resolution": "Reset and confirmed working with the requester.",
+        "satisfaction": 4
+      }
+    },
+    {
+      "ref": "t192",
+      "board": "tickets",
+      "title": "Charged for a cancelled visit",
+      "values": {
+        "status": "open",
+        "priority": "P1 Critical",
+        "category": "Billing",
+        "channel": "Email",
+        "requester": [{"$ref": "c50"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -49},
+        "group": "Service desk",
+        "service": [{"$ref": "svc9"}],
+        "description": "Happens every few hours."
+      },
+      "account": "sample_lumen"
+    },
+    {
+      "ref": "t193",
+      "board": "tickets",
+      "title": "Mail keeps asking me to sign in",
+      "values": {
+        "status": "cancelled",
+        "priority": "P4 Low",
+        "category": "Software",
+        "channel": "Walk-in",
+        "requester": [{"$ref": "c53"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -37},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "problem": [{"$ref": "prb1"}]
+      }
+    },
+    {
+      "ref": "t194",
+      "board": "tickets",
+      "title": "No internet on desk 14",
+      "values": {
+        "status": "open",
+        "priority": "P1 Critical",
+        "category": "Network",
+        "channel": "Email",
+        "requester": [{"$ref": "c29"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -48},
+        "group": "Infrastructure",
+        "service": [{"$ref": "svc2"}],
+        "description": "Affects the whole team.",
+        "escalated": true,
+        "problem": [{"$ref": "prb0"}]
+      },
+      "account": "sample_greystone"
+    },
+    {
+      "ref": "t195",
+      "board": "tickets",
+      "title": "Add a signature to email",
+      "values": {
+        "status": "resolved",
+        "priority": "P3 Normal",
+        "category": "How-to",
+        "channel": "Portal",
+        "requester": [{"$ref": "c8"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -17},
+        "group": "Service desk",
+        "service": [{"$ref": "svc0"}],
+        "description": "Affects the whole team.",
+        "resolved_on": {"$date": -16},
+        "resolution": "Granted access after approval.",
+        "satisfaction": 5
+      }
+    },
+    {
+      "ref": "t196",
+      "board": "tickets",
+      "title": "Wi-Fi drops in the meeting room",
+      "values": {
+        "status": "open",
+        "priority": "P3 Normal",
+        "category": "Network",
+        "channel": "Phone",
+        "requester": [{"$ref": "c5"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -58},
+        "group": "Infrastructure",
+        "service": [{"$ref": "svc2"}],
+        "description": "Tried restarting, no change.",
+        "escalated": true
+      }
+    },
+    {
+      "ref": "t197",
+      "board": "tickets",
+      "title": "Reset the sign-in for the reception PC",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Access",
+        "channel": "Phone",
+        "requester": [{"$ref": "c37"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -11},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Tried restarting, no change.",
+        "resolved_on": {"$date": -10},
+        "resolution": "Reset and confirmed working with the requester.",
+        "satisfaction": 5,
+        "kb_article": [{"$ref": "kb9"}]
+      }
+    },
+    {
+      "ref": "t198",
+      "board": "tickets",
+      "title": "Finance system times out",
+      "values": {
+        "status": "cancelled",
+        "priority": "P3 Normal",
+        "category": "Software",
+        "channel": "Walk-in",
+        "requester": [{"$ref": "c26"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -6},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Only on my laptop, colleagues are fine."
+      }
+    },
+    {
+      "ref": "t199",
+      "board": "tickets",
+      "title": "Mail keeps asking me to sign in",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Software",
+        "channel": "Email",
+        "requester": [{"$ref": "c32"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -57},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Only on my laptop, colleagues are fine.",
+        "resolved_on": {"$date": -54},
+        "resolution": "Walked them through it; linked the article.",
+        "kb_article": [{"$ref": "kb12"}]
+      }
+    },
+    {
+      "ref": "t200",
+      "board": "tickets",
+      "title": "Add a signature to email",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "How-to",
+        "channel": "Phone",
+        "requester": [{"$ref": "c38"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -29},
+        "group": "Service desk",
+        "service": [{"$ref": "svc0"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "resolved_on": {"$date": -21},
+        "resolution": "Fixed by the vendor's update."
+      }
+    },
+    {
+      "ref": "t201",
+      "board": "tickets",
+      "title": "Keyboard keys sticking",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Hardware",
+        "channel": "Email",
+        "requester": [{"$ref": "c18"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -13},
+        "group": "Field",
+        "service": [{"$ref": "svc1"}],
+        "description": "Affects the whole team.",
+        "resolved_on": {"$date": -12},
+        "resolution": "Replaced the faulty part.",
+        "satisfaction": 5,
+        "problem": [{"$ref": "prb2"}]
+      }
+    },
+    {
+      "ref": "t202",
+      "board": "tickets",
+      "title": "Locked out after changing my sign-in",
+      "values": {
+        "status": "open",
+        "priority": "P1 Critical",
+        "category": "Access",
+        "channel": "Phone",
+        "requester": [{"$ref": "c24"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": 0},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Started this morning."
+      }
+    },
+    {
+      "ref": "t203",
+      "board": "tickets",
+      "title": "Laptop won't charge",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Hardware",
+        "channel": "Email",
+        "requester": [{"$ref": "c30"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -50},
+        "group": "Field",
+        "service": [{"$ref": "svc1"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "resolved_on": {"$date": -48},
+        "resolution": "Fixed by the vendor's update.",
+        "satisfaction": 2,
+        "csat_comment": "Had to explain it twice."
+      },
+      "account": "sample_lumen"
+    },
+    {
+      "ref": "t204",
+      "board": "tickets",
+      "title": "Question about last month's invoice",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Billing",
+        "channel": "Portal",
+        "requester": [{"$ref": "c6"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -25},
+        "group": "Service desk",
+        "service": [{"$ref": "svc9"}],
+        "description": "Happens every few hours.",
+        "resolved_on": {"$date": -20},
+        "resolution": "Reset and confirmed working with the requester.",
+        "satisfaction": 3
+      }
+    },
+    {
+      "ref": "t205",
+      "board": "tickets",
+      "title": "Update our billing contact",
+      "values": {
+        "status": "waiting_requester",
+        "priority": "P4 Low",
+        "category": "Billing",
+        "channel": "Portal",
+        "requester": [{"$ref": "c32"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -58},
+        "group": "Service desk",
+        "service": [{"$ref": "svc9"}],
+        "description": "Urgent: client meeting at 2 pm."
+      }
+    },
+    {
+      "ref": "t206",
+      "board": "tickets",
+      "title": "Locked out after changing my sign-in",
+      "values": {
+        "status": "closed",
+        "priority": "P2 High",
+        "category": "Access",
+        "channel": "Phone",
+        "requester": [{"$ref": "c57"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -43},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "resolved_on": {"$date": -42},
+        "resolution": "Fixed by the vendor's update.",
+        "satisfaction": 1,
+        "csat_comment": "Took three days to hear back."
+      }
+    },
+    {
+      "ref": "t207",
+      "board": "tickets",
+      "title": "Set up out-of-office",
+      "values": {
+        "status": "waiting_requester",
+        "priority": "P4 Low",
+        "category": "How-to",
+        "channel": "Email",
+        "requester": [{"$ref": "c59"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -54},
+        "group": "Service desk",
+        "service": [{"$ref": "svc0"}],
+        "description": "Urgent: client meeting at 2 pm."
+      }
+    },
+    {
+      "ref": "t208",
+      "board": "tickets",
+      "title": "VPN won't connect from home",
+      "values": {
+        "status": "waiting_requester",
+        "priority": "P1 Critical",
+        "category": "Network",
+        "channel": "Phone",
+        "requester": [{"$ref": "c61"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -49},
+        "group": "Infrastructure",
+        "service": [{"$ref": "svc2"}],
+        "description": "Started this morning."
+      }
+    },
+    {
+      "ref": "t209",
+      "board": "tickets",
+      "title": "No internet on desk 14",
+      "values": {
+        "status": "closed",
+        "priority": "P4 Low",
+        "category": "Network",
+        "channel": "Email",
+        "requester": [{"$ref": "c14"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -55},
+        "group": "Infrastructure",
+        "service": [{"$ref": "svc2"}],
+        "description": "Happens every few hours.",
+        "resolved_on": {"$date": -52},
+        "resolution": "Reset and confirmed working with the requester."
+      },
+      "account": "sample_harbour"
+    },
+    {
+      "ref": "t210",
+      "board": "tickets",
+      "title": "Teams calls drop audio",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Software",
+        "channel": "Email",
+        "requester": [{"$ref": "c23"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -8},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Happens every few hours.",
+        "resolved_on": {"$date": -8},
+        "resolution": "Walked them through it; linked the article.",
+        "satisfaction": 4,
+        "kb_article": [{"$ref": "kb19"}],
+        "problem": [{"$ref": "prb1"}]
+      }
+    },
+    {
+      "ref": "t211",
+      "board": "tickets",
+      "title": "Add a signature to email",
+      "values": {
+        "status": "closed",
+        "priority": "P4 Low",
+        "category": "How-to",
+        "channel": "Email",
+        "requester": [{"$ref": "c26"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -5},
+        "group": "Service desk",
+        "service": [{"$ref": "svc0"}],
+        "description": "Tried restarting, no change.",
+        "resolved_on": {"$date": -2},
+        "resolution": "Fixed by the vendor's update.",
+        "satisfaction": 5,
+        "kb_article": [{"$ref": "kb4"}]
+      }
+    },
+    {
+      "ref": "t212",
+      "board": "tickets",
+      "title": "Recover a deleted folder",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "How-to",
+        "channel": "Phone",
+        "requester": [{"$ref": "c63"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -46},
+        "group": "Service desk",
+        "service": [{"$ref": "svc0"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "resolved_on": {"$date": -45},
+        "resolution": "Replaced the faulty part.",
+        "satisfaction": 1,
+        "csat_comment": "Took three days to hear back.",
+        "kb_article": [{"$ref": "kb5"}]
+      }
+    },
+    {
+      "ref": "t213",
+      "board": "tickets",
+      "title": "Second monitor not detected",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Hardware",
+        "channel": "Email",
+        "requester": [{"$ref": "c30"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -35},
+        "group": "Field",
+        "service": [{"$ref": "svc6"}],
+        "description": "Happens every few hours.",
+        "resolved_on": {"$date": -27},
+        "resolution": "Fixed by the vendor's update.",
+        "kb_article": [{"$ref": "kb20"}]
+      },
+      "account": "sample_lumen"
+    },
+    {
+      "ref": "t214",
+      "board": "tickets",
+      "title": "Printer on floor 2 jammed",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Hardware",
+        "channel": "Phone",
+        "requester": [{"$ref": "c13"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -26},
+        "group": "Field",
+        "service": [{"$ref": "svc1"}],
+        "description": "Started this morning.",
+        "resolved_on": {"$date": -24},
+        "resolution": "Reset and confirmed working with the requester."
+      }
+    },
+    {
+      "ref": "t215",
+      "board": "tickets",
+      "title": "Locked out after changing my sign-in",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Access",
+        "channel": "Email",
+        "requester": [{"$ref": "c49"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -5},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Only on my laptop, colleagues are fine.",
+        "resolved_on": {"$date": -3},
+        "resolution": "Granted access after approval."
+      }
+    },
+    {
+      "ref": "t216",
+      "board": "tickets",
+      "title": "Printer on floor 2 jammed",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Hardware",
+        "channel": "Chat",
+        "requester": [{"$ref": "c16"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -23},
+        "group": "Field",
+        "service": [{"$ref": "svc6"}],
+        "description": "Happens every few hours.",
+        "resolved_on": {"$date": -21},
+        "resolution": "Reset and confirmed working with the requester.",
+        "satisfaction": 2,
+        "csat_comment": "Took three days to hear back."
+      },
+      "account": "sample_lumen"
+    },
+    {
+      "ref": "t217",
+      "board": "tickets",
+      "title": "Mail keeps asking me to sign in",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Software",
+        "channel": "Walk-in",
+        "requester": [{"$ref": "c4"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -25},
+        "group": "Applications",
+        "service": [{"$ref": "svc0"}],
+        "description": "Happens every few hours.",
+        "resolved_on": {"$date": -22},
+        "resolution": "Replaced the faulty part.",
+        "satisfaction": 5
+      }
+    },
+    {
+      "ref": "t218",
+      "board": "tickets",
+      "title": "Keyboard keys sticking",
+      "values": {
+        "status": "waiting_requester",
+        "priority": "P3 Normal",
+        "category": "Hardware",
+        "channel": "Email",
+        "requester": [{"$ref": "c38"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -3},
+        "group": "Field",
+        "service": [{"$ref": "svc1"}],
+        "description": "Only on my laptop, colleagues are fine."
+      }
+    },
+    {
+      "ref": "t219",
+      "board": "tickets",
+      "title": "Set up out-of-office",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "How-to",
+        "channel": "Chat",
+        "requester": [{"$ref": "c20"}],
+        "assignee": {"$who": "tess"},
+        "opened_on": {"$date": -54},
+        "group": "Service desk",
+        "service": [{"$ref": "svc0"}],
+        "description": "Urgent: client meeting at 2 pm.",
+        "resolved_on": {"$date": -53},
+        "resolution": "Walked them through it; linked the article.",
+        "satisfaction": 4,
+        "kb_article": [{"$ref": "kb16"}]
+      }
+    },
+    {
+      "ref": "t220",
+      "board": "tickets",
+      "title": "Laptop battery bulging",
+      "values": {
+        "status": "closed",
+        "priority": "P3 Normal",
+        "category": "Hardware",
+        "channel": "Walk-in",
+        "requester": [{"$ref": "c14"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -42},
+        "group": "Field",
+        "service": [{"$ref": "svc1"}],
+        "description": "Tried restarting, no change.",
+        "resolved_on": {"$date": -39},
+        "resolution": "Granted access after approval.",
+        "satisfaction": 4
+      },
+      "account": "sample_harbour"
+    },
+    {
+      "ref": "t221",
+      "board": "tickets",
+      "title": "Locked out after changing my sign-in",
+      "values": {
+        "status": "open",
+        "priority": "P3 Normal",
+        "category": "Access",
+        "channel": "Portal",
+        "requester": [{"$ref": "c43"}],
+        "assignee": {"$who": "priya"},
+        "opened_on": {"$date": -22},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Tried restarting, no change."
+      },
+      "account": "sample_harbour"
+    },
+    {
+      "ref": "t222",
+      "board": "tickets",
+      "title": "Wi-Fi drops in the meeting room",
+      "values": {
+        "status": "closed",
+        "priority": "P2 High",
+        "category": "Network",
+        "channel": "Email",
+        "requester": [{"$ref": "c19"}],
+        "assignee": {"$who": "omar"},
+        "opened_on": {"$date": -45},
+        "group": "Infrastructure",
+        "service": [{"$ref": "svc2"}],
+        "description": "Happens every few hours.",
+        "resolved_on": {"$date": -40},
+        "resolution": "Walked them through it; linked the article.",
+        "satisfaction": 5,
+        "problem": [{"$ref": "prb0"}]
+      }
+    },
+    {
+      "ref": "t223",
+      "board": "tickets",
+      "title": "MFA codes not arriving",
+      "values": {
+        "status": "new",
+        "priority": "P3 Normal",
+        "category": "Access",
+        "channel": "Portal",
+        "requester": [{"$ref": "c62"}],
+        "opened_on": {"$date": 0},
+        "group": "Service desk",
+        "service": [{"$ref": "svc4"}],
+        "description": "Started this morning."
+      }
+    },
+    {
+      "ref": "tp0",
+      "board": "tickets",
+      "title": "Printer by reception drops off the network",
+      "values": {
+        "status": "open",
+        "priority": "P3 Normal",
+        "category": "Hardware",
+        "channel": "Portal",
+        "requester": [{"$ref": "c0"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -2},
+        "group": "Field",
+        "service": [{"$ref": "svc6"}],
+        "problem": [{"$ref": "prb2"}],
+        "description": "Comes back after a restart, then drops again within the hour."
+      },
+      "account": "sample_harbour"
+    },
+    {
+      "ref": "tp1",
+      "board": "tickets",
+      "title": "Plotter offline again",
+      "values": {
+        "status": "open",
+        "priority": "P3 Normal",
+        "category": "Hardware",
+        "channel": "Portal",
+        "requester": [{"$ref": "c14"}],
+        "assignee": {"$who": "sam"},
+        "opened_on": {"$date": -3},
+        "group": "Field",
+        "service": [{"$ref": "svc6"}],
+        "problem": [{"$ref": "prb2"}],
+        "description": "Comes back after a restart, then drops again within the hour."
+      },
+      "account": "sample_harbour"
+    }
+  ]
+}

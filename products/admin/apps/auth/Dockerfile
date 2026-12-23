@@ -10,37 +10,36 @@
 # a checkout. This app value-imports from shared (the app_id and
 # revocation_reason enums come from the contract), so that resolution is not
 # optional the way it is for a type-only importer.
-FROM node:22-alpine@sha256:fe4f6d74e20370acb04ad889077d14d0f64a9c8ea6a42bc60cddf1e844699914 AS deps
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS deps
 WORKDIR /repo/apps/auth
-COPY apps/auth/package.json apps/auth/package-lock.json ./
-RUN npm ci
+COPY apps/auth/package.json ./
+# pnpm from the one pin, package.json's packageManager, installed with npm: no
+# corepack, which Node 25 and later no longer ship.
+RUN npm install -g "$(node -p "require('./package.json').packageManager")"
+COPY apps/auth/pnpm-lock.yaml apps/auth/pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
 
 # packages/shared is in this app's tsconfig `include`, so `next build`
 # typechecks it — which needs the shared package's own dev deps, next-auth and
 # zod. Build-stage only: never copied into the runner, so the runtime image
 # keeps a single copy of every dependency.
-COPY packages/shared/package.json packages/shared/package-lock.json /repo/packages/shared/
-RUN npm ci --prefix /repo/packages/shared
+COPY packages/shared/package.json packages/shared/pnpm-lock.yaml packages/shared/pnpm-workspace.yaml /repo/packages/shared/
+RUN pnpm --dir /repo/packages/shared install --frozen-lockfile
 
-# The gateway's document reader (`src/suite-mcp/file-content.ts`, over
-# `@codefox/shared/files/read-document`) parses a PDF or office file in a child
-# process that runs `packages/shared/src/files/read-document.worker.ts` from
-# source, and that file imports file-type, unpdf and mammoth from
-# packages/shared, where the runner has no node_modules. Next does not trace a
-# forked worker. So those three, and everything they import, are copied out of
-# this app's own locked install (the versions the app is tested with): about
-# 12 MB, rather than shared's whole tree. Without them every document read
-# answers "could not be read".
-FROM deps AS reader-deps
-RUN node -e 'const fs=require("fs"),path=require("path");const from="/repo/apps/auth/node_modules",to="/reader/node_modules",seen=new Set();\
-const find=(n,dir)=>{for(let d=dir;;d=path.dirname(d)){const c=path.join(d,"node_modules",n);if(fs.existsSync(path.join(c,"package.json")))return c;if(d===path.dirname(d))return null;}};\
-const visit=(dir)=>{if(seen.has(dir))return;seen.add(dir);const p=JSON.parse(fs.readFileSync(path.join(dir,"package.json"),"utf8"));\
-for(const n of Object.keys({...p.dependencies,...p.optionalDependencies,...p.peerDependencies})){const c=find(n,dir);if(c)visit(c);}};\
-for(const n of ["file-type","unpdf","mammoth"])visit(path.join(from,n));\
-for(const dir of seen){const rel=path.relative(from,dir);if(!rel.includes("node_modules"))fs.cpSync(dir,path.join(to,rel),{recursive:true});}'
+FROM deps AS migrate-deps
+COPY packages/shared/src/build/runtime-image.mjs /tmp/runtime-image.mjs
+# The migration one-shot's `postgres` (the runner's comment says why), laid out
+# by the suite's one recipe (packages/shared/src/build/runtime-image.mjs)
+# at the top of a node_modules of its own.
+RUN node /tmp/runtime-image.mjs --app /repo/apps/auth --modules-only \
+      --package postgres --out /migrate
 
-FROM node:22-alpine@sha256:fe4f6d74e20370acb04ad889077d14d0f64a9c8ea6a42bc60cddf1e844699914 AS builder
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS builder
 WORKDIR /repo/apps/auth
+# The build runs through pnpm too, from the same pin. The runner copies files
+# out of the build stages, never /usr/local, so pnpm does not reach it.
+COPY apps/auth/package.json ./
+RUN npm install -g "$(node -p "require('./package.json').packageManager")"
 COPY --from=deps /repo/apps/auth/node_modules ./node_modules
 COPY --from=deps /repo/packages/shared/node_modules /repo/packages/shared/node_modules
 COPY packages/shared /repo/packages/shared
@@ -62,9 +61,17 @@ ENV DATABASE_URL=postgres://build:build@localhost:5432/build \
     HOME_ORG_ID=org_build
 # 1 skips next build's own type check (the deploy passes it; next.config).
 ARG SKIP_BUILD_TYPECHECK=0
-RUN npm run build
+RUN pnpm run build
 
-FROM node:22-alpine@sha256:fe4f6d74e20370acb04ad889077d14d0f64a9c8ea6a42bc60cddf1e844699914 AS runner
+# The document reader (packages/doc-reader-rs), for this image's own architecture: Alpine's Rust links it static
+# against musl. The toolchain is the suite image's pin.
+FROM rust:1-alpine@sha256:68c96a48cf7f805dc474b7f73379b03b79753d9894bf35d2fbdfa5c59b06e8b0 AS reader
+WORKDIR /crate
+COPY packages/doc-reader-rs/Cargo.toml packages/doc-reader-rs/Cargo.lock ./
+COPY packages/doc-reader-rs/src ./src
+RUN cargo build --release --locked
+
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS runner
 # WORKDIR is the repo root, not the app dir. next.config.mjs pins
 # `outputFileTracingRoot`/`turbopack.root` to the repo (it must, or Turbopack
 # refuses to compile through the @codefox/shared alias), which moves the
@@ -84,13 +91,19 @@ RUN addgroup -S auth && adduser -S auth -G auth \
     && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
       /usr/local/bin/pnpm /usr/local/bin/pnpx /usr/local/bin/yarn /usr/local/bin/yarnpkg
 
+# The document reader, where packages/shared/src/files/read-document.ts looks for it: root's file, run by the app's
+# user. It has to answer a job here, or the build stops.
+COPY --from=reader /crate/target/release/foxden-doc-reader /usr/local/bin/foxden-doc-reader
+RUN echo '{"text":"Hello","maxInputBytes":1024,"maxChars":100,"keepFileText":true}' \
+    | /usr/local/bin/foxden-doc-reader --max-memory-mb 512 --max-cpu-seconds 60 | grep -q '"text":"Hello"'
+
 # Next standalone server (contains its own traced node_modules under /repo).
 COPY --from=builder --chown=auth:auth /repo/apps/auth/.next/standalone/ ./
 COPY --from=builder --chown=auth:auth /repo/apps/auth/.next/static ./apps/auth/.next/static
 # `output: "standalone"` traces server code only — it copies NEITHER .next/static
 # NOR public/, both of which the standalone server expects to find relative to
 # its own directory. Omitting this one made every product mark in the console a
-# 404 (`/logos/recall.png`, `/logos/fennec.png`) in production while rendering
+# 404 in production while rendering
 # fine in `next dev`, which serves public/ off the filesystem. Any future asset
 # added to public/ has the same failure mode, so this copies the directory, not
 # the two files.
@@ -100,38 +113,36 @@ COPY --from=builder --chown=auth:auth /repo/apps/auth/public ./apps/auth/public
 # docker-compose.deploy.yml) runs from source, so the runner needs the script
 # and the SQL files it reads.
 #
-# It also needs `postgres` — and gets it from the standalone bundle above:
-# `serverExternalPackages: ["postgres"]` makes Next trace the real package into
-# `.next/standalone/apps/auth/node_modules/` rather than bundling it, which is
-# exactly where Node's resolution from `apps/auth/scripts/` finds it. So the
-# app's full node_modules is deliberately NOT copied: it is ~960 MB, and it
-# would put vitest, typescript and every @types package inside the production
-# identity service. (apps/crm copies its whole tree because its worker runs
+# It also needs `postgres`, at `apps/auth/node_modules/postgres`, where Node's
+# resolution from `apps/auth/scripts/` looks. `serverExternalPackages:
+# ["postgres"]` makes Next trace the real package into the standalone tree, but
+# under pnpm's layout only into `node_modules/.pnpm/`, linked from
+# `.next/node_modules/` for the server and not from `node_modules/postgres`, so
+# the one-shot failed with "Cannot find package 'postgres'". The migrate-deps
+# stage lays out that link and the package (/migrate), copied over the
+# standalone tree below. So the app's full node_modules is deliberately NOT
+# copied: it is ~960 MB, and it would put vitest, typescript and every @types
+# package inside the production identity service. (apps/crm copies its whole tree because its worker runs
 # from source through tsx and imports far more than one module; this app has no
 # worker.) Disk is the constraint on the box — see the plan amendments.
 #
-# YAGNI: if a future script here imports something Next has no reason to trace,
-# the fix is a prod-only install in the deps stage
-# (`npm ci --omit=dev --prefix /prod`) copied to ./apps/auth/node_modules —
-# not a copy of the full tree.
+# YAGNI: if a future script here imports another package, name it with one
+# more `--package` on that /migrate line, not a copy of the full tree.
 COPY --from=builder --chown=auth:auth /repo/apps/auth/scripts ./apps/auth/scripts
+COPY --from=migrate-deps --chown=auth:auth /migrate/node_modules ./apps/auth/node_modules
 COPY --from=builder --chown=auth:auth /repo/apps/auth/src/db/migrations ./apps/auth/src/db/migrations
 
 # @codefox/shared ships as source (it has no build step — every consumer reads
 # it through a tsconfig path), at the relative depth tsconfig expects.
-# YAGNI: shared's own runtime deps are not installed here; the document
-# reader's three parsers are the one exception (below). Next bundles the shared
+# YAGNI: shared's own runtime deps are not installed here; Next bundles the shared
 # code it uses into the standalone server, and the migration entrypoint
 # (db-migrate.mjs) imports just `src/db/migrate.mjs`, which has no bare imports:
 # the script passes in its own `postgres` client. Note that
-# `npm ci --omit=dev --prefix /repo/packages/shared` installs nothing useful:
+# `pnpm --dir /repo/packages/shared install --prod` installs nothing useful:
 # shared's runtime packages are optional peers, so a package shared code run
-# from source needs is copied from the app's install, as reader-deps does.
+# from source needs is copied from the app's install, as migrate-deps does.
 COPY --from=builder --chown=auth:auth /repo/packages/shared/src ./packages/shared/src
 COPY --from=builder --chown=auth:auth /repo/packages/shared/package.json ./packages/shared/package.json
-# The document reader's three parsers and their dependencies (the reader-deps
-# stage above), where the worker run from packages/shared/src resolves them.
-COPY --from=reader-deps --chown=auth:auth /reader/node_modules ./packages/shared/node_modules
 
 # The gateway's files when standalone (STORAGE_DIR=/data, the `files` volume): a named volume
 # takes this directory's owner when it is first created.

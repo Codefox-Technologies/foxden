@@ -1,0 +1,17 @@
+{
+  "id": "04-fit-facebook",
+  "about": "A long post fitted to facebook",
+  "kind": "fit",
+  "network": "facebook",
+  "goal": "fit",
+  "text": "Velmora's bay was back in use a day early after our refit, and their team shipped from it on the Thursday. Our 2027 racking range lands in January, with bays from 2.4 m to 4.8 m high, fitted on site by our own fitters. Come and see it at the Columbus showroom. #racking",
+  "link": "https://larkmoor.example/racking-2027",
+  "good": {
+    "text": "Velmora's bay was back a day early after our refit. The 2027 racking range lands in January, bays from 2.4 m to 4.8 m. #racking"
+  },
+  "expect": {
+    "must_keep": [
+      "2027"
+    ]
+  }
+}

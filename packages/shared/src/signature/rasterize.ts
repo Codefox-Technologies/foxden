@@ -1,6 +1,6 @@
 /**
- * Typed signature → the same trimmed transparent PNG the pad and photo paths make.
- * The font-family is passed in (hashed next/font names), read via `fontFamilyOf`.
+ * A typed signature as the same trimmed transparent PNG the pad and photo paths make. The font-family is passed in
+ * (next/font names are hashed), read via `fontFamilyOf`.
  */
 
 import { trimCanvasToInk } from "./ink-trim.ts";

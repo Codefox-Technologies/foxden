@@ -14,15 +14,8 @@ import { refuseBeforePersist } from "@/lib/voice/unverified";
 export const dynamic = "force-dynamic";
 
 /**
- * The TwiML App's voice URL (`05` v3 OR-2): Twilio asking what to do with a
- * browser call the agent console placed with `Device.connect({ joinToken })`.
- *
- * The same order as the inbound voice URL — verify, persist, ask the leased
- * worker, render only its committed plan — with one difference: the bearer
- * (the join token) is in the body, so the receipt is the ruling 27/28
- * derivative and keeps the token's hash only once it matches a minted row.
- * No fallback URL is needed: a refusal fails the agent's browser call, and the
- * caller, already in the conference, keeps hearing hold music.
+ * Verify, persist, then render only the worker's committed plan. The bearer (the join token) is in the body, so the
+ * receipt keeps its hash only, once it matches a minted row.
  */
 export async function POST(req: NextRequest) {
   const v = await verifyWebhook(req);
@@ -50,7 +43,6 @@ export async function POST(req: NextRequest) {
   catch { return new NextResponse("engine_unavailable", { status: 503 }); }
   if (result.status === "refused") return new NextResponse(result.reason, { status: 409 });
   if (Date.now() >= Date.parse(result.deadline)) return new NextResponse("dispatch_deadline_expired", { status: 503 });
-  // Stage 5e (Twilio parity): a lead's monitor token is answered with the supervisor's muted join (listen).
   const body = result.document === "supervisor" ? renderSupervisorDocument(result.plan) : renderAgentDocument(result.plan);
   after(async () => {
     try { await reportInboundDelivery(result.submissionId); }

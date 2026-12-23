@@ -7,26 +7,36 @@
  * the user just did, so it calls `celebrate()` and the fox flips; the bus
  * rate-limits, so a burst of them is one flip.
  *
- * A toast with an action (Undo) has no clock unless the caller gives it one: an
- * action that leaves on its own after five seconds is out of reach for anyone who
- * reads slowly or travels by keyboard (F8 reaches the stack). It leaves when it is
- * dismissed, or when newer toasts push it off the stack, where nobody can press it.
+ * A toast with an action (Undo, Open) stays 20 seconds unless the caller says otherwise: long enough to read, reach
+ * with F8 and press, and the clock stops while the stack is hovered or holds the focus. It used to stay until it was
+ * dismissed, and sat over the page for the rest of the visit. An error with an action has no clock: what failed is
+ * still true, so it leaves when it is dismissed or when newer toasts push it off the stack.
+ *
+ * A toast posted with `keep` belongs to a caller that times its own window (an Undo that runs the action when the
+ * window ends): it has no clock here and is never dropped for being out of sight, so the caller can wait while it
+ * cannot be pressed. Pausing and resuming are heard by every subscriber, and `toastsPaused()` says which it is.
  */
 
+import type { ReactNode } from "react";
 import { celebrate } from "./fox-celebrate.ts";
 import { ERRORS_MESSAGES, type ErrorsMessages } from "./messages/errors.ts";
 import type { StatusTone } from "./vocabulary.ts";
 
 export type ToastTone = Exclude<StatusTone, "warning">;
 
-export type ToastAction = { label: string; onClick: () => void };
+/** A press on the toast; with `href` it is a link, opened in `target` (a new tab by default). */
+type ToastAction = { label: ReactNode; onClick: () => void; href?: undefined } | { label: ReactNode; href: string; target?: string; onClick?: undefined };
 
 export type ToastOptions = {
   tone?: ToastTone;
   description?: string;
   action?: ToastAction;
-  /** Milliseconds on screen. `Infinity` keeps it until dismissed, the default for a toast with an action. */
+  /** Drawn in place of the tone's glyph: the logo of the app something was made in (`made-in-app.tsx`). */
+  lead?: ReactNode;
+  /** Milliseconds on screen. `Infinity` keeps it until dismissed, the default for an error with an action. */
   duration?: number;
+  /** Its caller ends it: no clock, and never dropped when newer toasts push it out of sight. */
+  keep?: boolean;
   id?: string;
 };
 
@@ -37,10 +47,14 @@ export type ToastItem = {
   tone: "info" | "success" | "error";
   description?: string;
   action?: ToastAction;
+  lead?: ReactNode;
   duration: number;
+  /** Posted with `keep`: its caller ends it. */
+  keep?: boolean;
 };
 
 const DEFAULT_DURATION: Record<ToastItem["tone"], number> = { info: 5_000, success: 5_000, error: 7_000 };
+const ACTION_DURATION: Record<ToastItem["tone"], number> = { info: 20_000, success: 20_000, error: Infinity };
 
 /** How many toasts the stack draws; older ones keep their clocks out of sight. */
 export const TOAST_LIMIT = 4;
@@ -79,15 +93,17 @@ export function toast(message: string, options: ToastOptions = {}): string {
     tone,
     description: options.description,
     action: options.action,
-    duration: options.duration ?? (options.action ? Infinity : DEFAULT_DURATION[tone]),
+    ...(options.lead ? { lead: options.lead } : {}),
+    duration: options.keep ? Infinity : options.duration ?? (options.action ? ACTION_DURATION : DEFAULT_DURATION)[tone],
+    ...(options.keep ? { keep: true } : {}),
   };
   disarm(id);
   const at = items.findIndex((existing) => existing.id === id);
   const wasSuccess = at !== -1 && items[at]!.tone === "success";
   items = at === -1 ? [...items, item] : items.map((existing, i) => (i === at ? item : existing));
   // An action pushed off the drawn stack can no longer be pressed, and with no clock it
-  // would wait there for ever.
-  const unreachable = new Set(items.slice(0, -TOAST_LIMIT).filter((t) => t.action && !Number.isFinite(t.duration)).map((t) => t.id));
+  // would wait there for ever. A kept one's caller is waiting for it to be drawn again.
+  const unreachable = new Set(items.slice(0, -TOAST_LIMIT).filter((t) => t.action && !t.keep && !Number.isFinite(t.duration)).map((t) => t.id));
   if (unreachable.size) items = items.filter((t) => !unreachable.has(t.id));
   arm(id, item.duration);
   emit();
@@ -113,6 +129,7 @@ export function pauseToasts(): void {
     timer.handle = null;
     timer.remaining = Math.max(0, timer.remaining - (now - timer.startedAt));
   }
+  emit();
 }
 
 export function resumeToasts(): void {
@@ -122,6 +139,12 @@ export function resumeToasts(): void {
     timer.startedAt = Date.now();
     timer.handle = setTimeout(() => dismissToast(id), timer.remaining);
   }
+  emit();
+}
+
+/** Whether the stack is paused now (hovered, or holding the focus): a caller timing a kept toast waits while it is. */
+export function toastsPaused(): boolean {
+  return paused;
 }
 
 export function subscribeToasts(listener: () => void): () => void {
@@ -157,14 +180,6 @@ export function withLeaving(drawn: RenderedToast[], shown: ToastItem[]): Rendere
   const seen = new Set(drawn.map((entry) => entry.item.id));
   for (const item of shown) if (!seen.has(item.id)) next.push({ item, leaving: false });
   return next;
-}
-
-/** Tests only: drop every toast and timer. */
-export function resetToasts(): void {
-  for (const id of [...timers.keys()]) disarm(id);
-  items = [];
-  paused = false;
-  emit();
 }
 
 /** HTTP's default reason phrases: technically the status, humanly nothing. */
@@ -279,7 +294,7 @@ export function errorMessage(error: unknown, words: Partial<ErrorsMessages> = ER
  *  `words` (messages.errors) when given: `{ words: useLocale().messages.errors }`. */
 export function toastError(title: string, error: unknown, options: Omit<ToastOptions, "tone" | "description"> & { words?: Partial<ErrorsMessages> } = {}): string {
   const { words, ...rest } = options;
-  // A stale tab reloads into the new build rather than reporting a failure that is only its age.
-  if (reloadForStaleBuild(error)) return "";
-  return toast(title, { ...rest, tone: "danger", description: errorMessage(error, words) });
+  // A stale tab says so and offers the reload: a page that reloads by itself answers a press with nothing.
+  const action = isStaleBuild(error) ? { label: words?.reload ?? ERRORS_MESSAGES.reload, onClick: () => window.location.reload() } : undefined;
+  return toast(title, { ...(action ? { action } : {}), ...rest, tone: "danger", description: errorMessage(error, words) });
 }

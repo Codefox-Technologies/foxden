@@ -7,12 +7,8 @@ import { instanceSettings } from "@/lib/db/schema";
 export type CaptchaProvider = "turnstile" | "hcaptcha";
 export const CAPTCHA_PROVIDERS: readonly CaptchaProvider[] = ["turnstile", "hcaptcha"];
 
-/**
- * Where the keys in use came from: `server` is the box's .env (Codefox Admin's console or `foxden config`),
- * `pampas` is Pampas' own settings row. The server's keys win wherever all three are set.
- */
-export type CaptchaSource = "server" | "pampas";
-export interface CaptchaKeys { provider: CaptchaProvider; siteKey: string; secret: string; source: CaptchaSource }
+type CaptchaSource = "server" | "pampas";
+interface CaptchaKeys { provider: CaptchaProvider; siteKey: string; secret: string; source: CaptchaSource }
 
 /** How long the saved row is answered from memory. A save here forgets it at once; the worker sees it within this. */
 const STORED_TTL_MS = 15_000;
@@ -66,15 +62,12 @@ export function captchaVerifyUrl(provider: CaptchaProvider): string {
   return VERIFY_URL[provider];
 }
 
-export type CaptchaKeyCheck = { status: "ok" } | { status: "secret_refused" } | { status: "mismatch" } | { status: "unchecked" };
+type CaptchaKeyCheck = { status: "ok" } | { status: "secret_refused" } | { status: "mismatch" } | { status: "unchecked" };
 
 /**
- * Ask the provider whether a secret is real, before it is saved: siteverify with a token that cannot be valid. A
- * real secret is answered "bad token" (`invalid-input-response`); a made-up one `invalid-input-secret`. hCaptcha also
- * takes the site key and says when the two belong to different accounts. Turnstile cannot check a site key from the
- * server: a wrong one shows as a widget that will not load on the form.
- *
- * Refuses only what the provider refuses. No answer, or one nobody expected, is `unchecked` and the save goes ahead:
+ * A token that cannot be valid tells a real secret (`invalid-input-response`) from a made-up
+ * one (`invalid-input-secret`).
+ * Refuses only what the provider refuses. No answer, or an unexpected one, is `unchecked` and the save goes ahead:
  * this must never be why working keys cannot be saved.
  */
 export async function checkCaptchaKeys(

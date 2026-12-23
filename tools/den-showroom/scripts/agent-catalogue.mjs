@@ -50,14 +50,14 @@ export function catalogue() {
   const intro = [
     '# The den library',
     '',
-    '> The component library every den product (Fennec, Corsac, Pampas, Arctic, Culpeo, Cape, Vulpes and the Admin console) builds its screens from: React modules in `packages/brand/react` written against `fx-*` classes, the kit stylesheets in `packages/brand/css/kit/` (opted into with `css/kit.css` and `data-den="v9"` on the root element), and headless `*-state.ts` modules that hold the behaviour. Generated from the showroom (`tools/den-showroom`) by `npm run props`; do not edit by hand.',
+    '> The component library every den product (Fennec, Corsac, Pampas, Arctic, Culpeo, Cape, Vulpes and the Admin console) builds its screens from: React modules in `packages/brand/react` written against `fx-*` classes, the kit stylesheets in `packages/brand/css/kit/` (opted into with `css/kit.css` and `data-den="v9"` on the root element), and headless `*-state.ts` modules that hold the behaviour. Generated from the showroom (`tools/den-showroom`) by `pnpm run props`; do not edit by hand.',
     '',
     'Rules before components: a screen is built from the library, and a piece the library lacks is built into the library, never as one-off product UI. Each React file imports no React default and carries its own JSX dialect; a product reaches it through its committed `packages/brand` symlink (`@/packages/brand/react/*` in the products, `@brand/react/*` in the showroom).',
     '',
     '## Read first',
     '',
     '- [Full reference](llms-full.txt): every component\'s props, keyboard and a typed example.',
-    '- The showroom: `cd tools/den-showroom && npm run dev`, then `http://localhost:3031/?product=<id>#<route>`; each component\'s API is at the route and section given below.',
+    '- The showroom: `cd tools/den-showroom && pnpm dev`, then `http://localhost:3031/?product=<id>#<route>`; each component\'s API is at the route and section given below.',
     '',
   ];
 

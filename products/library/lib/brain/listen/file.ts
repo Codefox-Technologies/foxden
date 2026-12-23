@@ -1,45 +1,19 @@
 /**
- * Filing a call (B2): the listener's job, run for each new push Arctic sends.
- *
- * 1. **Runs only where it may:** call notes switched on for the organisation and the space, and an identity to act as
- *    (lib/brain/identity.ts). Without one the call waits, and is filed once there is one, within its days.
- *    **A phone call from Cape** (H14, `cape:<id>`, ./cape.ts) is read from Cape first, every time, whatever the
- *    switches say (Cape is the state; its `cape.call.ended` was only a hint): one Cape no longer has for the
- *    organisation is withdrawn and forgotten as a deletion is; one whose notes Cape is still writing waits for them;
- *    otherwise what Cape answers now is what is filed, so what Cape took back leaves the page (step 4). It is held as
- *    not shared with the organisation (Cape has no such notion), so it never goes to the space for calls with no
- *    company, and it is filed only while the "Phone calls filed" moment is on as well, and not in a space whose
- *    managers switched moments off. Its other party is placed by the Fennec contact Cape holds them as.
- * 2. **Placed by Fennec.** The outside people on the call are asked of Fennec (`library.contacts.place`): the
- *    companies it files them under, each with its open deal. Each company's client space (the space type linked to
- *    Fennec companies, by `linked_record_id`) gets the call, if the identity can open it and its managers have not
- *    switched call notes off there. Without Fennec, or with no company, the call waits.
- *    **With no company** (nobody from outside on it, or nobody Fennec files under a company with a space here), a call
- *    shared with the organisation goes to the space an admin named for such calls (`unmatchedSpaceId`, H3), on the
- *    same terms; with none named it waits, as before. A call not shared with the organisation never goes there, and
- *    leaves it if it was filed there while it was shared. What a waiting call waits on (a company with no space, a
- *    space the brain may not file in) is kept with it (`waiting_on`), for the Brain screen to say.
- *    **A company with no space** (H3b), only where an admin switched `makeSpaces` on (off, everything here is as it
- *    was before H3b): it is given one first (./company-space.ts: once, ever, as Fennec's own are made, never over a
- *    person's unlink, only where the brain can file in it), and the call is filed there. Where none can be, the call
- *    waits saying why; where none ever will be (`LASTING_REFUSALS`), a call shared with the organisation goes to the
- *    space for calls with no company as it would with the option off. Companies still without a space stay in
- *    `waiting_on` on a placed call too, so a space linked to one later (./awaiting.ts) files the call there within
- *    the hour. **Moved, not copied**, by `moveFromNoCompany`'s rule; otherwise the original stays and the call gets a
- *    page of its own in its company's space.
- * 3. **One page per call and space,** keyed (`calls/arctic-…`, 0047), so a later push updates it and never makes a
- *    second, under the space's "Calls" folder (keyed too, so a person may rename it). It is written as the identity,
- *    on channel `mcp`, under the run's session, through the functions MCP's own tools call: a version where AI
- *    writes there and the identity can edit, a proposed page (0060) or a proposal where it may only suggest, nothing
- *    where it may do neither (./may-file.ts, the rule describe_library's `new_pages` says). Every version is marked as outside text (`untrusted_source: transcript`, 0050).
- * 4. **A later push keeps what Arctic keeps.** First, whatever the switches say, a line the brain last filed that the
- *    new push does not carry (an Arctic owner redacted it, or the notes were written again) is purged from every
- *    version, proposal and index entry (./scrub.ts); then what changed between the brain's own last text for the page
- *    (`filed_markdown`, 0100) and its new one is applied to the page as it stands (`refile`), so the brain's parts
- *    update and everything a person wrote stays where it is. Where a person changed the very passage Arctic changed,
- *    theirs stays and the brain's new text for it is a suggestion on the page.
- *
- * Capped per run: each page written is a step (lib/brain/runs.ts).
+ * Files a call, for each new push.
+ * 1. Only where call notes are on and the brain has an identity; else the call waits, within its days. A
+ * phone call is read from Cape first, every time, since Cape is the state and its event only a hint; it
+ * never goes to the space for calls with no company.
+ * 2. Placed by Fennec: each company the outside people are filed under has its client space get the call,
+ * if the identity can open it. With no company, a call shared with the organisation goes to
+ * `unmatchedSpaceId`; one that is not shared never does, and leaves it if it was filed there. What a
+ * waiting call waits on is kept in `waiting_on`. With `makeSpaces` on, a company with no space is given
+ * one first (./company-space.ts), and an earlier copy is moved by `moveFromNoCompany`'s rule.
+ * 3. One page per call and space, keyed, written as the identity through the functions MCP's own tools
+ * call. Every version is marked as outside text.
+ * 4. A later push first purges, whatever the switches say, every line the brain filed that the push no
+ * longer carries (./scrub.ts). Then only what changed since the brain's own last text (`filed_markdown`)
+ * is applied to the page, so a person's lines stay; where both changed a passage, theirs stays and the new
+ * text is a suggestion.
  */
 import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
@@ -81,9 +55,7 @@ import { acceptedPage, scrubFiled } from "./scrub";
 
 export interface ListenDeps extends IdentityDeps {
   env?: Env;
-  /** Fennec's answer to where a call belongs (a phone call's other party by Fennec contact, H14); a test passes its own. */
   place?: (organisationId: string, emails: string[], opts?: { contactIds?: string[] }) => Promise<Looked<FennecPlacementAnswer>>;
-  /** How Cape is reached for a phone call (H14); a test passes its own fetch. */
   capeFetch?: typeof fetch;
   now?: Date;
   /** A test's seam: runs after the move's first check of a call page and before the move itself (`moveFromNoCompany`). */
@@ -95,16 +67,15 @@ export type FileOutcome =
   | { status: "waiting"; waitingFor: string }
   | { status: "skipped"; why: string };
 
-/** How long a call waits to be asked about again: Fennec unreachable, and Fennec knowing nobody on it yet. */
+/** How long a call waits to be asked about again: Fennec unreachable, and Fennec knowing nobody on it yet or no agent to act as (one switched back on asks nothing itself). */
 const RETRY_UNREACHABLE_MS = 60 * 60_000;
 const RETRY_NO_CLIENT_MS = 6 * 60 * 60_000;
-/** A phone call whose notes Cape is still writing (H14) is asked about again by the next hourly sweep after this. */
+/** A phone call whose notes Cape is still writing is asked about again by the next hourly sweep after this. */
 const RETRY_WRITING_MS = 15 * 60_000;
 /**
- * A phone call with nothing written (H14: an unanswered dial, a missed call, one emptied for now) is asked about again
- * once a day within its days: most never gain a word, and each ask is a read of Cape and a row in its access log. What
- * Library hears cannot tell a call that never connected from one a voicemail's summary may still reach (the event's
- * length counts the ringing, and the read's outcome is the agent's wrap-up), so every such call is asked daily.
+ * A phone call with nothing written is asked about again only once a day: most never gain a word, and each
+ * ask is a read of Cape and a row in its access log. Nothing Library hears tells a call that never
+ * connected from one a voicemail's summary may still reach.
  */
 const RETRY_EMPTY_MS = 24 * 60 * 60_000;
 
@@ -120,16 +91,16 @@ async function wait(db: Db, organisationId: string, meetingId: string, waitingFo
   const placeAfter = retryMs === null ? null : new Date(now.getTime() + retryMs);
   const theCall = and(eq(brainCalls.organisationId, organisationId), eq(brainCalls.meetingId, meetingId));
   await db.update(brainCalls).set({ waitingFor, waitingOn, placeAfter }).where(and(theCall, eq(brainCalls.status, "waiting")));
-  // A placed call asked about again for its company's space (H3b) that Fennec did not answer keeps its next try.
+  // A placed call asked about again for its company's space that Fennec did not answer keeps its next try.
   if (placedRetry && placeAfter) await db.update(brainCalls).set({ placeAfter }).where(and(theCall, eq(brainCalls.status, "placed")));
   // A placed call left on no page (taken out of the space for calls with no company, and nowhere else to go) waits
-  // again, asked about and forgotten after its days like any waiting call (H3): never `placed` with nothing.
+  // again, asked about and forgotten after its days like any waiting call: never `placed` with nothing.
   const [back] = await db
     .update(brainCalls)
     .set({ status: "waiting", waitingFor, waitingOn, placeAfter, forgetAt: new Date(now.getTime() + waitingDays * 86_400_000) })
     .where(and(theCall, eq(brainCalls.status, "placed"), sql`NOT EXISTS (SELECT 1 FROM ${brainCallPages} WHERE ${brainCallPages.organisationId} = ${organisationId} AND ${brainCallPages.meetingId} = ${meetingId})`))
     .returning({ payload: brainCalls.payload });
-  // A phone call on no page holds its facts again, never its words (H14, ./cape.ts `capeFacts`).
+  // A phone call on no page holds its facts again, never its words (./cape.ts `capeFacts`).
   if (back?.payload && isCapeCall(meetingId)) {
     const facts = capeFacts(back.payload);
     await db.update(brainCalls).set({ payload: facts, contentHash: hashOf(facts) }).where(and(theCall, eq(brainCalls.status, "waiting")));
@@ -155,7 +126,7 @@ async function fileLocked(db: Db, organisationId: string, meetingId: string, dep
   const listen = await orgSwitch(db, organisationId, "listen");
   const options = listenOptions(listen.options);
   const waitHere = (why: string, retryMs: number | null, on: BrainCallWaitingOn | null = null) => wait(db, organisationId, meetingId, why, retryMs, now, options.waitingDays, on);
-  // A phone call (H14) is read from Cape before anything else, whatever the switches say: Cape is the state.
+  // A phone call is read from Cape before anything else, whatever the switches say: Cape is the state.
   const phone = isCapeCall(meetingId);
   // The content the row holds now: a phone call not filed yet holds only its facts, whatever was read (below).
   let held = call.contentHash;
@@ -167,7 +138,7 @@ async function fileLocked(db: Db, organisationId: string, meetingId: string, dep
   }
   if (!call.payload) return { status: "skipped", why: "no-call" };
   // A call not shared with the organisation that the admin no longer asks for (a push that crossed their switching back
-  // to shared calls only): withdrawn and forgotten here, never filed (H3). A phone call is never shared, and is asked
+  // to shared calls only): withdrawn and forgotten here, never filed. A phone call is never shared, and is asked
   // for by its own moment instead (below).
   if (!call.shared && !phone && options.calls !== "matched") {
     await db
@@ -187,7 +158,7 @@ async function fileLocked(db: Db, organisationId: string, meetingId: string, dep
   if (!phone && !arcticSaysAnything(call.payload)) return call.status === "placed" ? { status: "skipped", why: "arctic-empty" } : waitHere("arctic-empty", RETRY_EMPTY_MS);
   if (phone && !(await momentOn(db, organisationId, "cape-calls"))) return waitHere("moment-off", RETRY_NO_CLIENT_MS);
   const identity = await brainIdentity(db, organisationId, { env: e, decide: deps.decide });
-  if (!identity.ok) return waitHere("identity", null);
+  if (!identity.ok) return waitHere("identity", RETRY_NO_CLIENT_MS);
   // Where a call with no company goes: only one shared with the organisation, and only where an admin named a space.
   const unmatched = call.shared ? options.unmatchedSpaceId : null;
 
@@ -195,7 +166,7 @@ async function fileLocked(db: Db, organisationId: string, meetingId: string, dep
   const targets: Target[] = [];
   /** Companies Fennec named that have no space here: what would place the call. */
   const noSpace: Array<{ id: string; name: string }> = [];
-  /** Companies the brain could not give a space (H3b), and why, and whether a later try could (`lasting`: never). */
+  /** Companies the brain could not give a space, and why, and whether a later try could (`lasting`: never). */
   const refused: Array<{ company: { id: string; name: string }; why: string; spaceId?: string; lasting: boolean }> = [];
   const viewer = identity.viewer;
   const aim = async (spaceId: string, place: Placement) => {
@@ -205,10 +176,8 @@ async function fileLocked(db: Db, organisationId: string, meetingId: string, dep
     else if (phone && (await endedBeforeOn(spaceId))) notFiled.push({ spaceId, why: "ended-before-on" });
     else targets.push({ spaceId, place });
   };
-  // A phone call is filed in a space only when it ended (its event's time, `emitted_at`) after the moment was last
-  // switched on there, by the organisation or the space's managers (`momentOnSince`), as the other two moments are: a
-  // call that ended while a space had moments off is not filed there once they are back on. A call already on a page
-  // there is kept current whatever the switch did since.
+  // A phone call is filed in a space only when it ended after the moment was last switched on there
+  // (`momentOnSince`). A call already on a page there is kept current whatever the switch did since.
   let filedIn: Set<string> | null = null;
   const endedBeforeOn = async (spaceId: string) => {
     filedIn ??= new Set((await callPages(db, organisationId, meetingId)).map((r) => r.spaceId));
@@ -216,10 +185,9 @@ async function fileLocked(db: Db, organisationId: string, meetingId: string, dep
     const since = await momentOnSince(db, organisationId, "cape-calls", spaceId);
     return !since || call.emittedAt <= since;
   };
-  // A phone call whose other party Fennec, answering, now files elsewhere (H14 review): its pages in spaces Fennec no
-  // longer places it in are forgotten as a deletion forgets them (./forget.ts: the brain's lines purged from every
-  // version, a briefing and the client page; a page only the brain wrote trashed; a proposed page withdrawn), and it is
-  // filed where Fennec says now. Never on Fennec not answering. An Arctic call is not moved here.
+  // A phone call Fennec, answering, now files elsewhere: its pages in the spaces it left are forgotten as a
+  // deletion forgets them, and it is filed where Fennec says. Never on Fennec not answering. An Arctic call
+  // is not moved here.
   let movedAt: string | null = null;
   const leaveOthers = async (keep: string[]) => {
     if (!phone) return;
@@ -229,7 +197,7 @@ async function fileLocked(db: Db, organisationId: string, meetingId: string, dep
     await forgetCall(db, organisationId, meetingId, movedAt, { spaces: gone, locked: true });
   };
   const outside = [...new Set(call.payload.attendees.filter((a) => a.external).map((a) => a.email))].slice(0, 100);
-  // A phone call's other party is the Fennec contact Cape holds them as (H14): never a guess between two, never a number.
+  // A phone call's other party is the Fennec contact Cape holds them as: never a guess between two, never a number.
   const contactIds = call.payload.phone?.contactId ? [call.payload.phone.contactId] : [];
   if (outside.length || contactIds.length) {
     const place = deps.place ?? placeContacts;
@@ -267,7 +235,7 @@ async function fileLocked(db: Db, organisationId: string, meetingId: string, dep
   }
   // No company it could be filed with at all: the space for calls with no company, on the same terms as any other. A
   // company the brain was to give a space and could not yet is not "no company": the call waits, saying why; one that
-  // will never be given one (`lasting`) is, as with `makeSpaces` off, so the call is not forgotten for it (H3b).
+  // will never be given one (`lasting`) is, as with `makeSpaces` off, so the call is not forgotten for it.
   if (!targets.length && !notFiled.length && refused.every((r) => r.lasting) && unmatched) await aim(unmatched, { company: null, deal: null });
   const unspaced = [...noSpace, ...refused.map((r) => r.company)];
   // Read when it waits: the run below adds the spaces it could not file in.
@@ -276,23 +244,17 @@ async function fileLocked(db: Db, organisationId: string, meetingId: string, dep
     return unspaced.length || blocked.length ? { ...(unspaced.length ? { companies: unspaced.slice(0, 20) } : {}), ...(blocked.length ? { spaces: [...new Set(blocked)] } : {}) } : null;
   };
   const why = () => notFiled[0]?.why ?? refused[0]?.why ?? "no-client-space";
-  // A phone call that ended before the moment was on in every space it would go to can be filed only once Fennec places
-  // it elsewhere: asked again once a day, as a call with nothing to say is (`RETRY_EMPTY_MS`), never every six hours.
-  // Not while it also waits for a company with no space: with `makeSpaces` off a space linked later asks nothing
-  // (./awaiting.ts), so the six-hour retry is what files it there.
+  // A phone call that ended before the moment was on everywhere it would go can be filed only once Fennec
+  // places it elsewhere, so it is asked about daily, not every six hours. Not while it also waits for a
+  // company with no space: with `makeSpaces` off, only the six-hour retry files it there.
   const endedBefore = notFiled.length > 0 && !refused.length && !noSpace.length && notFiled.every((n) => n.why === "ended-before-on");
   if (!targets.length) return waitHere(why(), endedBefore ? RETRY_EMPTY_MS : RETRY_NO_CLIENT_MS, waitingOn());
 
   const slot = `${meetingId}:${callSlot(call.contentHash!, call.shared)}`;
   const runFor = (s: string) => beginRun(db, { organisationId, capability: "listen", slot: s, actorId: identity.userId, spaceId: targets.length === 1 ? targets[0]!.spaceId : null, cap: listen.cap });
-  // A placed call asked about again with the same notes, where a space it is not yet on with them takes it (its
-  // company was given a space since, H3b; a phone call's other party filed under another client, above): a run of its
-  // own, keyed by the spaces it goes to (and the move, so a call moved back and forth is filed each time), so each set
-  // runs once.
-  // A phone call back to waiting after it was filed (its pages forgotten: Fennec named no client for a while, its
-  // space unlinked, a move to a space it could not file in yet, Cape's notes empty for a while) has a finished run for
-  // these very notes: the episode it waits in (its forget date, set when it went back) keys a run of its own, so it is
-  // filed again.
+  // The same notes need a run of their own where a new space takes the call (keyed by the spaces and the
+  // move), and where a phone call went back to waiting after it was filed (keyed by its forget date), or the
+  // finished run would stop it being filed again.
   const again = phone && call.status === "waiting" ? `:again:${(call.forgetAt ?? now).toISOString()}` : "";
   let run = await runFor(slot);
   if (!run && (call.status === "placed" || again) && (options.makeSpaces || phone)) {
@@ -319,10 +281,10 @@ async function fileLocked(db: Db, organisationId: string, meetingId: string, dep
   }
   // Placed once it is on any page, so a later push or a deletion finds those pages (a waiting call is forgotten).
   if (filed.length) {
-    // The companies still without a space stay with it while `makeSpaces` is on (H3b): a space linked to one later
+    // The companies still without a space stay with it while `makeSpaces` is on: a space linked to one later
     // files the call there too. Off, nothing is kept, as before.
     const still = options.makeSpaces && unspaced.length ? { companies: unspaced.slice(0, 20) } : null;
-    // A phone call keeps its words from here on, the ones it was filed with (H14): never before it is placed.
+    // A phone call keeps its words from here on, the ones it was filed with: never before it is placed.
     const words = phone ? { payload: call.payload, contentHash: call.contentHash, emittedAt: call.emittedAt, receivedAt: call.receivedAt } : {};
     await db
       .update(brainCalls)
@@ -332,7 +294,6 @@ async function fileLocked(db: Db, organisationId: string, meetingId: string, dep
     // H6: each space the call is now on refreshes its overview page, where that part runs (a job, never this run).
     for (const spaceId of filed) await queuePage(db, organisationId, spaceId, "call", { now, env: e });
   } else {
-    // Filed nowhere (every space lets AI only read, say): it waits, and the next attempt takes this run over.
     await waitHere(why(), RETRY_NO_CLIENT_MS, waitingOn());
     await finishRun(db, run, stopped ? "stopped" : "failed", stopped?.reason ?? "nothing-filed");
   }
@@ -342,25 +303,14 @@ async function fileLocked(db: Db, organisationId: string, meetingId: string, dep
 type CallRow = typeof brainCalls.$inferSelect;
 
 /**
- * A phone call read from Cape before it is filed (H14; ./cape.ts), whatever the switches say: what Cape answers now is
- * what the page is made of, and the row is brought to it (a new content hash is a new filing, and what Cape took back
- * leaves the page, `scrubFiled`).
- *
- * - **Gone from Cape** for the organisation (deleted, or no longer its): withdrawn, and forgotten by its job exactly as
- *   a deletion is (./forget.ts). Never filed, never back. A filed call Cape has **emptied** (its note, summary and
- *   follow-up all gone: a retried transcript whose summary is still coming, a wrap-up saved again without its note) is
- *   not gone: its pages are forgotten and it waits with its facts, filed again when words return (retention's emptying
- *   comes as `cape.call.deleted`).
- * - **Notes still being written** (the wrap-up, the recording or its summary): a call not filed yet waits for them,
- *   asked again by the hourly sweep; one already filed is left as it is until they are.
- * - **Nothing to say** (settled with no note, summary or follow-up: an outbound dial nobody answered, a missed call):
- *   never filed, as its page would say nothing and refresh its client's page for it, and a filed one leaves its pages
- *   (above). It waits, asked again within its days, so a note written later files it then.
- * - **Cape not answering**, or not paired: a call not filed yet waits saying so; one already filed is left as it is.
- *
- * Answers the call as it now reads, and the content the row holds (`held`), or the outcome when it is not to be filed
- * now. Only a filed call's row takes what Cape answers here (what Cape took back leaves it with the page); one not
- * filed yet keeps the event's facts, and takes the words only when it is placed (fileLocked).
+ * A phone call read from Cape before it is filed, whatever the switches say.
+ * - Gone from Cape: withdrawn and forgotten as a deletion is, never back. One Cape has emptied is not
+ * gone: its pages are forgotten and it waits with its facts.
+ * - Notes still being written, or Cape not answering: a call not filed yet waits, and a filed one is left
+ * as it is.
+ * - Nothing to say: never filed; asked again within its days.
+ * Only a filed call's row takes Cape's words here; one not filed yet keeps the event's facts and takes the
+ * words when it is placed (fileLocked).
  */
 async function readFromCape(
   db: Db,
@@ -401,9 +351,8 @@ async function readFromCape(
 const saysAnything = (c: CapeCall) => !!c.note || c.summary.length > 0 || !!c.followUp;
 
 /**
- * Whether a meeting from Arctic has anything for a page to say beyond its facts: a summary line, a decision, an action
- * item, a topic or written notes. With AI off in Arctic its call arrives with none of them, and a page of facts alone
- * would be an empty page that still refreshes its client's overview.
+ * With AI off in Arctic a call arrives with facts alone, and a page of those would be empty yet still
+ * refresh its client's overview.
  */
 export const arcticSaysAnything = (c: Pick<BrainCallPayload, "summary" | "notes">): boolean =>
   !!c.notes?.trim() || (!!c.summary && (!!c.summary.tldr.trim() || c.summary.decisions.length > 0 || c.summary.actionItems.length > 0 || c.summary.topics.length > 0));
@@ -416,7 +365,6 @@ async function keyed(db: Db, spaceId: string, key: string): Promise<{ id: string
   return row ?? null;
 }
 
-/** The space's calls folder: found by its key, or made where AI writes; null where AI only suggests and there is none. */
 async function folderIn(db: Db, run: Run, identity: Identity, spaceId: string, title: string, mayWrite: boolean, text: string, note = NOTE): Promise<string | null> {
   const found = await keyed(db, spaceId, CALLS_FOLDER_KEY);
   if (found || !mayWrite) return found?.id ?? null;
@@ -444,7 +392,7 @@ async function fileOne(db: Db, run: Run, identity: Identity, meetingId: string, 
   // As the agent may (./may-file.ts): a version only where it can edit, else a proposed page where it may suggest.
   const how = await brainFiling(db, identity.viewer, spaceId);
   if (how !== "version" && how !== "proposal") return how;
-  // Its page in the space for calls with no company comes here, where the brain may write (H3b, `makeSpaces` on only).
+  // Its page in the space for calls with no company comes here, where the brain may write (`makeSpaces` on only).
   // One that could not be moved (the agent only reads there) and is nothing but the brain's own goes to that space's
   // trash once the call is filed here (`retireCopy`); one a person changed stays, and this page links to it.
   let copy: Copy | null = null;
@@ -461,7 +409,6 @@ async function fileOne(db: Db, run: Run, identity: Identity, meetingId: string, 
   return why;
 }
 
-/** The filing itself, once it is known how the agent may file there and what the page says of an earlier copy. */
 async function fileAs(db: Db, run: Run, identity: Identity, meetingId: string, call: BrainCallPayload, hash: string, target: Target, folderTitle: string, how: "version" | "proposal", noteMore: string): Promise<string | null> {
   const { organisationId } = run;
   const { spaceId } = target;
@@ -556,7 +503,6 @@ async function fileAs(db: Db, run: Run, identity: Identity, meetingId: string, c
 
 type Waiting = { id: string; baseVersion: number; markdown: string };
 
-/** The brain's newest suggestion still waiting on the page, with its text. */
 async function waitingSuggestion(db: Db, pageId: string, agentId: string): Promise<Waiting | null> {
   const [row] = await db
     .select({ id: proposals.id, baseVersion: proposals.baseVersion, markdown: proposals.markdown })
@@ -581,10 +527,7 @@ async function withdrawOlder(db: Db, identity: Identity, organisationId: string,
 
 type Copy = { spaceId: string; pageId: string; own: boolean };
 
-/**
- * The call's page still in the space for calls with no company after the move was tried (the agent may not move it,
- * or it is not the brain's alone), and whether it is nothing but the brain's own (`onlyTheBrains`, the move's rule).
- */
+/** Also says whether it is nothing but the brain's own (`onlyTheBrains`, the move's rule). */
 async function earlierCopy(db: Db, organisationId: string, meetingId: string, targetSpaceId: string, agentId: string): Promise<Copy | null> {
   const [row] = await db
     .select()
@@ -598,9 +541,8 @@ async function earlierCopy(db: Db, organisationId: string, meetingId: string, ta
 }
 
 /**
- * Whether the brain may trash the page as its own: the move's rule (`onlyTheBrains`), and never shared or put in a room
- * at all, even where that has since ended (a purge withdraws a share pinned to a version it rewrites, and a person who
- * shared a page once did something with it).
+ * The move's rule (`onlyTheBrains`), and never shared or put in a room, even where that has since ended: a
+ * person who shared a page once did something with it.
  */
 async function brainsToTrash(db: DbOrTx, organisationId: string, page: Parameters<typeof onlyTheBrains>[2], brain: Brain): Promise<boolean> {
   if (!(await onlyTheBrains(db, organisationId, page, brain))) return false;
@@ -612,21 +554,12 @@ async function brainsToTrash(db: DbOrTx, organisationId: string, page: Parameter
 const COPY_COLUMNS = { id: pages.id, spaceId: pages.spaceId, trashedAt: pages.trashedAt, aliases: pages.aliases, audience: pages.audience, confidential: pages.confidential, templateScope: pages.templateScope, renditionOf: pages.renditionOf };
 
 /**
- * The brain takes its own earlier copy of a call out of the space for calls with no company, once the call is filed in
- * its company's space (product owner): so a call is one page, where its client's readers look for it.
- *
- * - **Only a page that is nothing but the brain's own** (`onlyTheBrains`, asked again here under the page's lock with
- *   its row held): every version the brain's (its agent's alone, or its proposal a person accepted unchanged), no
- *   comment, no proposal of anyone else's, no share or room item now or ever (`brainsToTrash`), nothing a person did
- *   to it or put under it. Not one open in an editor. Any other page stays exactly as it is, and the company's page links to it (./render.ts).
- * - **To the trash, never deleted:** a person restores it for 30 days, and a restored page is a person's from then on.
- * - **A system act of the brain's own lane, by this rule alone,** as its purges and its withdrawn proposals are: the
- *   agent is given no right in that space and made no member of it, and nothing else is trashed this way. Signed in
- *   the changes feed as the agent, under the run's session, and audited (`brain.call_copy_trashed`) with the reason
- *   and the page the call is filed as instead.
- * - **Its row stays,** so a later redaction or deletion still reaches the copy in the trash (./scrub.ts, ./forget.ts).
- * - **Not undone by undoing the run:** `revert_ai_session` with the run's id takes back the page the run wrote and
- *   leaves this where it is, as it leaves a page moved; a person restores it from the trash.
+ * Takes the brain's earlier copy out of the space for calls with no company once the call is filed in its
+ * company's space. Only a page that is nothing but the brain's own (`brainsToTrash`, asked again under the
+ * page's lock) and not open in an editor. To the trash, never deleted.
+ * A system act by this rule alone: the agent is given no right in that space. Its `brain_call_pages` row
+ * stays, so a later redaction or deletion still reaches the copy in the trash. `revert_ai_session` does
+ * not undo it.
  */
 async function retireCopy(db: Db, run: Run, identity: Identity, copy: Copy, filed: { meetingId: string; spaceId: string; pageId: string }): Promise<void> {
   const { organisationId } = run;
@@ -653,24 +586,13 @@ async function retireCopy(db: Db, run: Run, identity: Identity, copy: Copy, file
 }
 
 /**
- * The call's page in the space for calls with no company, moved to its company's space (H3b, `makeSpaces` on), by one
- * rule: only a page that holds nothing but the brain's own notes of the call, so the move shows the company space's
- * readers nothing a copy filed there would not (the source space's readers may be fewer than the target's: an admins'
- * space for internal meetings, an organisation-wide client space). That is: its `brain_call_pages` row with no company
- * (the page the brain filed, or the one a person accepted from its proposed page); every version the brain's own
- * (lib/brain/whose.ts: its agent's alone, or its proposal a person accepted as it was, which is not a person's edit);
- * no comment thread (a move with its history keeps every thread on the page); no open proposal from anyone else (one
- * is kept too); no share, share link or room pin (a move revokes each); nothing a person did to the page itself (no
- * rename, move, trash or restore in the changes feed by anyone else, and none of the page's own marks: an old title
- * kept as an alias, an audience, confidential, a template, a rendition); nothing a person put under it; not open in
- * an editor (the move waits for nobody); and the company's space has no page for the call yet. It moves with its
- * history (all of it the brain's), keeps its address, takes the call's key and goes under the space's calls folder;
- * its row follows it, so the filing that called this brings it up to date as it does any filed page. Anything else is
- * left exactly as it is, and the call gets its own page. The move is the agent's own (`moveToSpace`): where it cannot
- * edit in the space the page is in, the page stays there too.
- *
- * A page only proposed there that nobody has accepted yet is not moved: the brain withdraws its proposal, so the call
- * is one page, in its company's space.
+ * Moves the call's page to its company's space, only when it holds nothing but the brain's own notes, so
+ * the move shows the new space's readers nothing a copy filed there would not. That is: every version the
+ * brain's own; no comment thread; no open proposal from anyone else; no share, share link or room pin (a
+ * move revokes each); nothing a person did to the page or put under it; not open in an editor; and no page
+ * for the call in the target yet. Anything else is left as it is, and the call gets its own page.
+ * The move is the agent's own (`moveToSpace`), so it needs its right in the source space. A page only
+ * proposed there is not moved: the proposal is withdrawn.
  */
 async function moveFromNoCompany(db: Db, run: Run, identity: Identity, meetingId: string, target: Target, folderTitle: string, beforeMove?: (pageId: string) => Promise<void>): Promise<void> {
   const { organisationId } = run;
@@ -767,8 +689,7 @@ async function onlyTheBrains(
   return touched.every((t) => (t.change === "created" || t.change === "edited") && t.version !== null && from.asProposed.has(t.version));
 }
 
-/** The pages a call was filed on, for the forgetting job. */
-export async function callPages(db: Db, organisationId: string, meetingId: string) {
+async function callPages(db: Db, organisationId: string, meetingId: string) {
   return db.select().from(brainCallPages).where(and(eq(brainCallPages.organisationId, organisationId), eq(brainCallPages.meetingId, meetingId)));
 }
 

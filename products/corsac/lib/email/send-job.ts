@@ -1,34 +1,21 @@
 import { eq, sql } from "drizzle-orm";
 import { appendEvent } from "@/lib/audit/log";
 import { db } from "@/lib/db/client";
-import { documents, emailBounces, users } from "@/lib/db/schema";
+import { documents, users } from "@/lib/db/schema";
 import { registerHandler } from "@/lib/jobs/handlers";
 import { isGuestAddress } from "@/lib/playground";
 import { getObject } from "@/lib/storage";
+import { emailBlockFor } from "./blocked";
 import { type MailMessage, sendMail } from "./transport";
 
 /**
- * `email.send` job handler. Registered explicitly by the worker at boot
- * (never at import time — unit isolation). A throw here fails the job and
- * the outbox retries with backoff.
- *
- * Delivery guards, in order (spec §8/§9):
- * 1. Bounce gate — an email_bounces row (always lowercased) suppresses
- *    every future send to that address.
- * 2. Test-mode gate — a test-mode document's mail delivers only to
- *    instance users' addresses (case-insensitive); anything else is
- *    suppressed. The "dashboard preview" is the §9 jobs view showing the
- *    completed job's payload — no extra storage.
- * A suppressed send completes the job WITHOUT calling sendMail and appends
- * `email_suppressed` when the message carries a documentId (pre-creation
- * OTP mail has no chain to append to — the gate still holds, silently).
- *
- * Audit: `email_accepted` is appended only for the smtp path (`accepted` =
- * next-hop 250) and only when the message carries documentId + recipientId.
- * The resend path's delivery events arrive via /api/hooks/email. Backend
- * `none` stops the message at the transport: `email_suppressed` (`mail_off`)
- * records that, so a request that never left still reads as unsent after the
- * operator turns mail on.
+ * Registered by the worker at boot, never at import. A throw fails the job and the outbox retries.
+ * Guards, in order: an address that bounced for good or complained gets nothing (./blocked.ts); a test-mode
+ * document's mail goes only to instance users' addresses. A suppressed send completes the job without sending
+ * and appends `email_suppressed` when the message carries a documentId.
+ * `email_accepted` is appended only on the smtp path (next-hop 250); resend's delivery events arrive through
+ * /api/hooks/email. With backend `none`, `email_suppressed` (`mail_off`) keeps the request reading as unsent
+ * after mail is turned on.
  */
 export function registerEmailHandlers(): void {
   registerHandler("email.send", async (payload, _job) => {
@@ -43,11 +30,11 @@ export function registerEmailHandlers(): void {
           payload: { recipientId: msg.recipientId, emailType: msg.emailType, reason },
         });
       }
-      return; // job completes; the payload stays visible as the preview
+      return; // job completes; the payload stays as the preview
     }
 
     if (msg.attachmentKeys) {
-      // Jsonb payloads carry object refs, never bytes — resolve them here.
+      // The payload carries object refs, never bytes.
       msg.attachments = await Promise.all(
         msg.attachmentKeys.map(async (a) => ({
           filename: a.filename,
@@ -63,9 +50,8 @@ export function registerEmailHandlers(): void {
         payload: { recipientId: msg.recipientId, emailType: msg.emailType, reason: "mail_off" },
       });
     }
-    // The send is an irreversible external side effect. Once SMTP has accepted,
-    // a failure recording the audit event must NOT fail the job — a retry would
-    // resend the same invite/OTP/artifact. Record best-effort; log if it fails.
+    // The send cannot be undone: once SMTP has accepted, a failure to record the audit event must not fail the
+    // job, or a retry would send the same mail again. Record best effort, and log.
     if (result.outcome === "accepted" && msg.documentId && msg.recipientId) {
       try {
         await appendEvent(db, {
@@ -83,18 +69,14 @@ export function registerEmailHandlers(): void {
   });
 }
 
-async function suppressionReason(msg: MailMessage): Promise<"bounced" | "test_mode" | "guest_no_email" | null> {
+async function suppressionReason(msg: MailMessage): Promise<"bounced" | "complaint" | "test_mode" | "guest_no_email" | null> {
   const to = msg.to.toLowerCase();
 
-  // A playground guest has no mailbox (lib/playground.ts): nothing is ever sent to the placeholder.
+  // A playground guest has no mailbox: nothing is ever sent to the placeholder.
   if (isGuestAddress(to)) return "guest_no_email";
 
-  const [bounce] = await db
-    .select({ email: emailBounces.email })
-    .from(emailBounces)
-    .where(eq(emailBounces.email, to))
-    .limit(1);
-  if (bounce) return "bounced";
+  const block = await emailBlockFor(db, to);
+  if (block) return block;
 
   if (msg.documentId) {
     const [doc] = await db

@@ -11,15 +11,6 @@ import { formatSender } from "@codefox/shared/email/envelope.ts";
 import { env } from "@/lib/config/env";
 import { orgName } from "@/lib/config/org";
 
-/**
- * Email transport seam — the switch, the outcomes and the injectable
- * factories live in `@codefox/shared/email/transport`; this file is
- * Pampas' configuration of it (env reads, From, correlation tags, the
- * EMAIL_FILE_DIR seam, Resend fan-out) and the nodemailer SMTP driver,
- * which stays in the product so the shared package needs no peer dep.
- * Resend goes through the shared REST driver.
- */
-
 export interface MailMessage extends SharedMailMessage {
   /** §8: a validated bare addr-spec (never a display name) — callers validate before setting. */
   replyTo?: string;
@@ -70,17 +61,11 @@ const transport = createMailTransport<MailMessage>({
 /** backend `none`: every suppressed message, newest last. */
 export const sentMailbox = transport.sentMailbox;
 export const clearSentMailbox = transport.clearSentMailbox;
-export const setSmtpFactoryForTests = transport.setSmtpFactoryForTests;
-export const setResendFactoryForTests = transport.setResendFactoryForTests;
 
 /** What a delivery, an invite or a resume request records when no mail service is set up: the suite's one sentence. */
 export const MAIL_OFF = MAIL_OFF_COPY;
 
-/**
- * Whether a message handed to sendMail reaches anyone (the shared `mailConfigured`): a real backend, or the file
- * mailbox the test suites read. A fresh install's `none` backend sends nothing, so every caller that would
- * otherwise say "sent" asks this first and says so instead.
- */
+/** A fresh install's `none` backend sends nothing, so every caller that would otherwise say "sent" asks this first. */
 export function mailConfigured(): boolean {
   return transport.configured();
 }

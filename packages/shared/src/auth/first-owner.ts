@@ -1,33 +1,12 @@
 /**
- * First boot through a sign-in door: an install's first admin is whoever signs
- * in — through a door that proves the address (Codefox Admin, Google) — as the
- * address the operator named in `SEED_OWNER_EMAIL` (`env/index.ts`'s
- * `firstOwnerShape`). Fennec's rule since FNC-95, and Cape's,
- * Corsac's and Pampas' too ("I never even wanted a separate password").
- *
- * **Why this is shared.** Without it, Corsac and Pampas made whoever signed in
- * first a `member`, which closed `/setup` (their "set up" is "any user") and
- * left the install with no admin at all; Cape refused every sign-in until a
- * password `/setup` had run. The one rule here:
- *
- *  - the owner's sign-in, before the install is set up, makes the first admin
- *    (`first_admin`), serialized on a transaction-scoped advisory lock so two
- *    first sign-ins at once make one admin (`first-admin.ts` says why the lock
- *    has to come before the check);
- *  - anybody else's, before then, must not end first boot (`not_owner`). A
- *    product whose "set up" a member account would satisfy refuses it with
- *    `SETUP_REQUIRED`; Fennec, whose "set up" is an active admin, admits it as
- *    it always has, because a member there closes nothing;
- *  - once the install is set up nothing here changes anything (`ordinary`): the
- *    product's own rule decides, exactly as before.
- *
- * **The table stays in the product** (`AGENTS.md`: ports, never tables). What
- * "set up" means and how the owner's row is made arrive as callbacks: `isSetUp`
- * is "any user" where `/setup` closes on the first row and "an active admin" in
- * Fennec; `claim` is a plain insert, plus Cape's first tenant, or Fennec's
- * create-or-promote. The password `/setup` (`insertFirstAdmin`) takes the same
- * lock key by default, so a password first boot and a sign-in first boot cannot
- * both win either.
+ * An install's first admin is whoever signs in, through a door that proves the address, as `SEED_OWNER_EMAIL`.
+ * - The owner, before set-up, makes the first admin under an advisory lock, so two first sign-ins make one admin.
+ * - Anybody else must not end first boot (`not_owner`): a `member` would close `/setup` and leave no admin. Refuse
+ * them with `SETUP_REQUIRED` unless a member closes nothing in the product.
+ * - `admitted` (Foxden Admin's signed assertion): the owner's account is made first by the same `claim`, and the
+ * person is then `ordinary`.
+ * - Once set up, the product's own rule decides.
+ * The password `/setup` (`insertFirstAdmin`) takes the same lock key, so the two first boots cannot both win.
  */
 
 import { sql } from "drizzle-orm";
@@ -35,10 +14,7 @@ import type { ProvisionRefusal } from "./codefox-callback.ts";
 import { FIRST_ADMIN_LOCK_KEY, type AnyDb, type AnyTx } from "./first-admin.ts";
 import type { SignInMethods } from "./sign-in-methods.ts";
 
-/**
- * Whether a verified address is the owner's. Both sides are trimmed and
- * lower-cased; no owner named means nobody is.
- */
+/** Both sides are trimmed and lower-cased; with no owner named, nobody is. */
 export function isFirstOwner(email: string, ownerEmail: string | undefined): boolean {
   const owner = ownerEmail?.trim().toLowerCase();
   return Boolean(owner) && email.trim().toLowerCase() === owner;
@@ -58,58 +34,53 @@ export interface FirstSignInInput<U> {
   /** `env().SEED_OWNER_EMAIL`. Unset, nobody is the owner and first boot waits. */
   ownerEmail: string | undefined;
   /**
-   * The product's "past first boot", read on the connection it is handed (the
-   * locked transaction, for the owner). Method syntax so a product's narrower
-   * `(db: DbOrTx) => …` is assignable.
+   * Read on the connection it is handed (the locked transaction, for the owner). Method syntax so a product's
+   * narrower type is assignable.
    */
   isSetUp(q: unknown): Promise<boolean>;
-  /** Make the owner the admin, inside the locked transaction. */
-  claim(tx: unknown): Promise<U>;
+  /**
+   * Make the owner the admin, inside the locked transaction. When somebody `admitted` came first, `owner` is
+   * `ownerEmail` with no name.
+   */
+  claim(tx: unknown, owner: { email: string; name: string | null }): Promise<U>;
+  /** The name the door gave, handed to `claim`. */
+  name?: string | null;
+  /** The door is Foxden Admin's: its signed assertion says an Owner gave this person the product. Never set for Google or Microsoft. */
+  admitted?: boolean;
   /** Defaults to `FIRST_ADMIN_LOCK_KEY`, the one `insertFirstAdmin` takes. */
   lockKey?: number;
 }
 
 /**
- * Decides a sign-in against first boot. Call it before the product's ordinary
- * find-or-create, with the address the door verified.
- *
- * Only the owner takes the lock: nobody else can end first boot, so a stale
- * "not set up" read can only refuse somebody a moment early, never admit them.
+ * Call it before the product's find-or-create, with the verified address. Only the owner and somebody `admitted`
+ * take the lock: a stale "not set up" read can refuse somebody a moment early, never admit them.
  */
 export async function firstSignIn<U>(db: AnyDb, input: FirstSignInInput<U>): Promise<FirstSignIn<U>> {
-  if (!isFirstOwner(input.email, input.ownerEmail)) {
-    return (await input.isSetUp(db)) ? { kind: "ordinary" } : { kind: "not_owner" };
+  const isOwner = isFirstOwner(input.email, input.ownerEmail);
+  if (!isOwner) {
+    if (await input.isSetUp(db)) return { kind: "ordinary" };
+    if (!input.admitted || !input.ownerEmail?.trim()) return { kind: "not_owner" };
   }
+  const owner = isOwner ? { email: input.email, name: input.name ?? null } : { email: input.ownerEmail!.trim().toLowerCase(), name: null };
   const lockKey = input.lockKey ?? FIRST_ADMIN_LOCK_KEY;
   return db.transaction(async (tx: AnyTx) => {
     // Before the check, not after: the loser blocks here and then sees the winner's admin.
     await tx.execute(sql`select pg_advisory_xact_lock(${lockKey})`);
     if (await input.isSetUp(tx)) return { kind: "ordinary" } as const;
-    return { kind: "first_admin", user: await input.claim(tx) } as const;
+    const user = await input.claim(tx, owner);
+    return isOwner ? ({ kind: "first_admin", user } as const) : ({ kind: "ordinary" } as const);
   });
 }
 
-/**
- * What a product's provisioning returns for `not_owner`, and what its sign-in
- * legs refuse with (`?error=setup_required`). `completeCodefoxSignIn` reads it
- * as a refusal with this reason rather than as a switched-off account.
- */
+/** What provisioning returns for `not_owner`; refused as `?error=setup_required`, not as a switched-off account. */
 export type SetupRequired = ProvisionRefusal<"setup_required">;
 export const SETUP_REQUIRED: SetupRequired = Object.freeze({ refuse: "setup_required" });
 
 /**
- * How `/setup` makes this install's first admin, from the doors it draws and the
- * owner it names:
- *
- *  - `sign_in`: a door that proves the address, and an owner. No password is
- *    asked for; `/setup` says "sign in with Codefox (or Google, or Microsoft) as <owner>".
- *  - `no_owner`: such a door, but nobody named. Nobody can be the first admin
- *    until the operator sets `SEED_OWNER_EMAIL`, and `/setup` says so.
- *  - `password`: no such door at all (no Codefox issuer, no Google or Microsoft
- *    client), so the password is the only way in and `/setup`'s form makes the
- *    admin: the one case a first boot still asks for a password.
- *
- * The door is Codefox where configured, else Google, else Microsoft (`entra`).
+ * How `/setup` makes the first admin:
+ * - `sign_in`: a door that proves the address, and an owner. No password is asked for.
+ * - `no_owner`: such a door, but nobody named. Nobody can be first until the operator sets `SEED_OWNER_EMAIL`.
+ * - `password`: no such door, so `/setup`'s form makes the admin.
  */
 export type FirstBootProvider = "codefox" | "google" | "entra";
 
@@ -123,4 +94,25 @@ export function firstBootDoor(doors: SignInMethods, ownerEmail: string | undefin
   if (!door) return { by: "password" };
   const owner = ownerEmail?.trim().toLowerCase();
   return owner ? { by: "sign_in", door, owner } : { by: "no_owner", door };
+}
+
+/**
+ * Not where Foxden Admin signs people in and the owner is named: the first sign-in, whoever's it is, sets the
+ * install up.
+ */
+export const setupComesFirst = (door: FirstBootDoor): boolean => door.by !== "sign_in" || door.door !== "codefox";
+
+/**
+ * The owner's name on their own first visit, or null. An account made while somebody else came first carries only
+ * a `placeholder` (what stands before the `@`). A name anybody typed stays.
+ */
+export function ownerNameToTake(
+  account: { name: string | null },
+  identity: { email: string; name: string | null },
+  ownerEmail: string | undefined,
+  placeholder: string = identity.email.trim().split("@")[0]!,
+): string | null {
+  const given = identity.name?.trim();
+  if (!given || !isFirstOwner(identity.email, ownerEmail)) return null;
+  return account.name?.trim().toLowerCase() === placeholder.toLowerCase() && given !== account.name ? given : null;
 }

@@ -5,34 +5,24 @@ import { aiDailyUsage } from "@/lib/db/schema";
 import { playground, PlaygroundRefusalError } from "@/lib/playground";
 
 /**
- * The playground's AI allowance: `PLAYGROUND_AI_DAILY_LIMIT` calls per person
- * per UTC day (lib/playground.ts). Every other install has no allowance and
- * nothing here touches its database.
- *
- * A call is counted when it is about to go out, never before: a document with
- * one signer, which never asks the model anything, costs nothing. The count
- * and the check are one statement (the conditional upsert below), so two calls
- * at once cannot both take the last one.
+ * Playground only: `PLAYGROUND_AI_DAILY_LIMIT` calls per person per UTC day. A call is counted when it is
+ * about to go out. The count and the check are one statement (the conditional upsert below), so two calls at
+ * once cannot both take the last one.
  */
 
 export class AiDailyLimitError extends PlaygroundRefusalError {}
 
-/** The UTC calendar day of `now`, as Postgres writes a `date`. */
 export function utcDay(now: Date): string {
   return now.toISOString().slice(0, 10);
 }
 
-export function aiLimitMessage(limit: number): string {
+function aiLimitMessage(limit: number): string {
   if (limit === 0) return "AI suggestions are turned off on the playground. Everything else still works.";
   const calls = limit === 1 ? "1 AI call" : `${limit} AI calls`;
   return `You have used today's ${calls} on the playground. They come back at midnight UTC; everything else still works.`;
 }
 
-/**
- * Take one call from this person's allowance for today, or throw
- * `AiDailyLimitError` when there is none left. A no-op off the playground.
- * A call made for nobody (an ownerless document) has no allowance to take from.
- */
+/** A no-op off the playground, and for a call made for nobody (an ownerless document). */
 export async function consumeAiCall(
   dbx: DbOrTx,
   userId: string | null,
@@ -54,11 +44,8 @@ export async function consumeAiCall(
 }
 
 /**
- * This person's client: the same one, with each call naming them to Codefox
- * Admin's gateway (`externalUserId`, their Corsac user id and nothing else, so
- * Admin meters it on them) and, on the playground, taken from their allowance
- * first (`consumeAiCall`). When no backend is configured (nothing would go
- * out), or the call is for nobody off the playground, it is the client unchanged.
+ * Each call names the person to Admin by their Corsac user id and nothing else (`externalUserId`), so Admin
+ * meters it on them. On the playground their allowance is taken first.
  */
 export function meteredLlmClient(client: LlmClient, userId: string | null, dbx: DbOrTx): LlmClient {
   const metered = playground() !== null;
@@ -78,7 +65,7 @@ export function meteredLlmClient(client: LlmClient, userId: string | null, dbx: 
   };
 }
 
-/** Forget the days that can no longer refuse anything: everything before yesterday (UTC). */
+/** Everything before yesterday (UTC) can no longer refuse anything. */
 export async function purgeOldAiUsage(dbx: DbOrTx, now: Date = new Date()): Promise<number> {
   const yesterday = utcDay(new Date(now.getTime() - 86400e3));
   const gone = await dbx

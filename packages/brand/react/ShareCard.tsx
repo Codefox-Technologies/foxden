@@ -4,13 +4,9 @@ import type { ReactElement } from "react";
 import { DEN_BORDER, DEN_GROUND, DEN_INK, SHARE_CARD_SIZE, accentOf, markOf, isIconFile, ICON_FILES, markSvg, SQUARE_ICONS, svgDataUri, tileSvg } from "./suite-head.ts";
 
 /**
- * The card a product's links unfurl into (`app/opengraph-image.tsx`), drawn for `next/og`'s
- * `ImageResponse`, which lays out flexbox only: every box with more than one child says so. Den paper and
- * ink, the product's head, its accent as the rule, and the den's byline.
- *
- * The product passes `ImageResponse` in rather than this file importing `next/og`: a module reached
- * through the `packages/brand` symlink resolves its imports from its real path, where no `next` is
- * installed (AGENTS.md, "the suite look", traps).
+ * The card a product's links unfurl into. `ImageResponse` lays out flexbox only: every box with more than one
+ * child must say so. The product passes `ImageResponse` in: a module reached through the `packages/brand` symlink
+ * resolves imports from its real path, where no `next` is installed.
  */
 export function ShareCard({ id, canon, name, line, mark }: {
   /** The product's id in the suite registry; picks its accent for the rule and the line. */
@@ -37,25 +33,21 @@ export function ShareCard({ id, canon, name, line, mark }: {
   );
 }
 
-/**
- * A den head as the card and the icon route draw it, read once at build from `assets/den/` (the shipped
- * heads) or `assets/den/v9/` (the v9 canon's, the only one Vulpes has), through the product's own
- * `packages/brand` symlink. The same file a product's UI imports, so the mark has one source.
- */
+/** Read once at build from `assets/den/`, or `assets/den/v9/`, through the product's own `packages/brand` symlink. */
 export function denHead(fox: string, canon: "shipped" | "v9" = "shipped") {
   return markOf(readFileSync(join(process.cwd(), "packages/brand/assets/den", canon === "v9" ? "v9" : "", `${fox}.svg`), "utf8"));
 }
 
 type ImageResponseLike = new (element: ReactElement, init: { width: number; height: number }) => Response;
 
-/** `app/opengraph-image.tsx`'s default export, whole. */
+/** The default export of `app/opengraph-image.tsx`. */
 export function shareCardImage(ImageResponse: ImageResponseLike, card: Parameters<typeof ShareCard>[0]): Response {
   return new ImageResponse(<ShareCard {...card} />, SHARE_CARD_SIZE);
 }
 
 /**
- * `app/icons/[file]/route.ts`'s answer: the tile as SVG, or drawn to PNG at the size the file names.
- * A name it does not serve is a 404, never a guess.
+ * For `app/icons/[file]/route.ts`: the tile as SVG, or PNG at the size the file names. A name it does not serve is
+ * a 404, never a guess.
  */
 export function iconResponse(ImageResponse: ImageResponseLike, file: string, mark: { viewBox: string; glyph: string }): Response {
   if (!isIconFile(file)) return new Response("Not found", { status: 404 });

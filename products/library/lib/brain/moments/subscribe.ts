@@ -1,20 +1,10 @@
 /**
- * Library's subscription to the suite's events (H11), on
- * `@codefox/shared/contracts/suite-event-subscribers.ts`: Library asks Foxden Admin for exactly the event types of the
- * moments switched on in any organisation here, and Admin keeps one subscription for it, delivered to
- * `/api/suite/events` like any other.
- *
- * - **Asked when a switch changes**, by a job (`library.deliver.brain.suite-events`) the change enqueues in its own
- *   transaction, retried like every delivery while Admin does not answer.
- * - **Asked again every hour while anything is on**, once a sweep, so a row an operator deleted, a feed secret rotated
- *   on either side, or a message that never arrived is mended within the hour; and **at every worker start** (the
- *   sweep runs first at start, under a key this boot alone holds), so a restart after a rotation mends it at once; and
- *   **when the door refuses a delivery's signature** (at most once in five minutes), which is how a rotation shows.
- *   Never for a box where nothing was ever switched on: an upgrade asks Admin nothing.
- * - **Admin's answer is kept** (`suite_event_subscription`), so the Brain screen says whether Admin delivers, and why
- *   not: not connected, an Admin older than this, refused, no origin for Library on Admin, paused by an operator.
+ * Library asks Foxden Admin for exactly the event types of the moments switched on here. Asked by a job
+ * when a switch changes; hourly while anything is on and at every worker start, which mends a deleted row
+ * or a rotated secret; and when the door refuses a delivery's signature. Never for a box where nothing was
+ * ever switched on. Admin's answer is kept in `suite_event_subscription`.
  */
-import { askSuiteSubscription, type SuiteSubscriptionFailure } from "@codefox/shared/contracts/suite-event-subscribers.ts";
+import { askSuiteSubscription, type SuiteSubscriptionFailure } from "@codefox/shared/contracts/suite-events-client.ts";
 import type { SuiteEventType } from "@codefox/shared/contracts/suite-events.ts";
 import { randomBytes } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
@@ -32,7 +22,6 @@ const BOOT = randomBytes(6).toString("hex");
 
 export type SubscriptionState = "not_configured" | SuiteSubscriptionFailure | "subscribed";
 
-/** What each state means to an admin reading the Brain screen. */
 export const SUBSCRIPTION_WORDS: Record<SubscriptionState, string> = {
   not_configured: "Vulpes is not connected to Foxden Admin, which carries the suite's events. Whoever looks after the server connects the two.",
   not_offered: "Foxden Admin does not take Vulpes' subscription yet: it is older than this Vulpes. Update Admin.",
@@ -44,11 +33,10 @@ export const SUBSCRIPTION_WORDS: Record<SubscriptionState, string> = {
 };
 
 /**
- * The event types of the moments switched on in any organisation here: what Library asks Admin for. And the event that
- * withdraws what a moment filed (`withdrawnBy`, H14's `cape.call.deleted`) while that moment is on, or while anything
- * it filed is still held after it was switched off: a deletion is never switched off.
+ * Includes the event that withdraws what a moment filed (`withdrawnBy`) while the moment is on or anything
+ * it filed is still held: a deletion is never switched off.
  */
-export async function wantedTypes(db: DbOrTx): Promise<SuiteEventType[]> {
+async function wantedTypes(db: DbOrTx): Promise<SuiteEventType[]> {
   const rows = await db.select({ enabled: brainSettings.enabled, options: brainSettings.options }).from(brainSettings).where(eq(brainSettings.capability, "moments"));
   const on = new Set<SuiteEventType>();
   for (const r of rows) {
@@ -68,9 +56,8 @@ export async function wantedTypes(db: DbOrTx): Promise<SuiteEventType[]> {
 type MomentsState = { on: boolean; options: Record<string, unknown> };
 
 /**
- * A switch changed, in the change's transaction: each moment that went on is marked on from now (`brain_moment_on`,
- * so it acts only on what happens after: nothing signed before, nothing signed while it was off), each that went off
- * loses its mark, and Admin is told by a job.
+ * In the change's transaction: each moment that went on is marked from now (`brain_moment_on`), so it acts
+ * only on what happens after; each that went off loses its mark.
  */
 export async function momentsChanged(tx: DbOrTx, organisationId: string, was: MomentsState, next: MomentsState, at: Date): Promise<void> {
   const before = momentOptions(was.options);
@@ -113,9 +100,8 @@ export async function subscription(db: DbOrTx) {
 }
 
 /**
- * The hourly brain sweep's ask: while anything is switched on, or Admin was last told something it may still hold,
- * Admin is asked again, one try (the next hour's sweep is its retry), and never while an ask is still queued.
- * Answers whether it queued one.
+ * One try, since the next hour's sweep is its retry, and never while an ask is still queued. Answers
+ * whether it queued one.
  */
 export async function sweepSubscription(db: Db, now = new Date(), e: Env = env()): Promise<boolean> {
   if (!adminPeer(e)) return false;
@@ -129,8 +115,8 @@ export async function sweepSubscription(db: Db, now = new Date(), e: Env = env()
 }
 
 /**
- * The door refused a delivery's signature: the likeliest cause is a feed secret rotated on one side, which Admin learns
- * only from an ask. Queued at most once in any five minutes, whoever sent the delivery, so a forger cannot pile asks up.
+ * The likeliest cause is a feed secret rotated on one side, which Admin learns only from an ask. At most
+ * once in five minutes, whoever sent the delivery, so a forger cannot pile asks up.
  */
 export async function reaskAfterRefusal(db: Db, now = new Date(), e: Env = env()): Promise<boolean> {
   if (!adminPeer(e)) return false;

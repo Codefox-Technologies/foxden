@@ -6,25 +6,13 @@ import { COUNT_MODES } from "@/modules/reporting/overview-progress";
 import { previousWindow } from "@/modules/reporting/period-views";
 import { businessDay, RANGES, rangeName } from "./reports/params";
 
-/** Keeps the Overview's dates and counting between visits ("pick a range once and keep it"). */
 export const OVERVIEW_PERIOD_COOKIE = "crm_overview_period";
 
 /**
- * The Overview's period and how it counts. A link that names its dates or its
- * counting wins; otherwise `remembered` (the cookie's query string) does.
- * `query` is what every link out of the Overview carries and what the cookie
- * keeps: a valid period only, so a mistyped date is not remembered.
- * `previous` is the same working days before, as Reports compares it: this
- * month so far against as many working days of last month, a custom range
- * against as many working days just before it (`previousWindow`).
- *
- * `meetings` is the whole range for the Meetings section, which counts every
- * meeting dated in it (Bastian), the ones still to come included:
- * today, this week Monday to Monday, this month to the first of the next,
- * where `window` runs to now. The periods are every menu's (REP-14);
- * quarters and years follow `fiscalYearStartMonth`. Its `previous` is as many working days just
- * before, whole: what the meetings to sit are set against (their outcomes
- * take `previous`, up to the same point as now).
+ * A link that names its dates or its counting wins over `remembered` (the cookie's query string). `query`
+ * holds a valid period only, so a mistyped date is not remembered. `previous` is the same working days
+ * before, up to the same point. `meetings` is the whole range, the ones still to come included, and its
+ * `previous` is as many working days just before, whole.
  */
 export function overviewWindow(params: Record<string, string | string[] | undefined>, now: Date, remembered?: string, fiscalYearStartMonth = 1) {
   const kept = Object.fromEntries(new URLSearchParams(remembered ?? ""));
@@ -51,11 +39,8 @@ export function overviewWindow(params: Record<string, string | string[] | undefi
   };
 }
 
-// Here, not in reports/params.ts, which the browser loads: the engine reads the database.
-// A period's bounds are business-day midnights, not the server's UTC day:
-// the report engine's own (`periodWindow`), so Reports, the Overview and a
-// dashboard mean the same days by the same name, and the SLA and the nightly
-// jobs mean them too.
+// Here, not in reports/params.ts, which the browser loads. Bounds are business-day midnights, not UTC, so
+// Reports, the Overview, the SLA and the nightly jobs mean the same days.
 
 /** A period's whole [from, to), in the instance's business calendar. */
 export function businessPresetWhole(range: PeriodPreset, now: Date, fiscalYearStartMonth = 1): { from: Date; to: Date } {

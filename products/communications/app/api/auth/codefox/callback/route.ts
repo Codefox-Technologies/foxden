@@ -3,18 +3,13 @@ import { clearedCodefoxCookieOptions, unpackCodefoxState } from "@codefox/shared
 import { clearedReturnCookieOptions, safeReturnPath } from "@codefox/shared/auth/return-path.ts";
 import { serializeCookie } from "@codefox/shared/auth/session-cookie.ts";
 import { readCookie } from "@codefox/shared/http/cookies.ts";
-import { refreshAccessNow } from "@/lib/access/feed";
+import { liveGrants, refreshAccessNow, removals } from "@/lib/access/feed";
 import { CODEFOX_OAUTH_COOKIE, CODEFOX_RETURN_COOKIE, codefoxAuthClient } from "@/lib/auth/codefox";
-import { createSession, provisionCodefoxUser } from "@/lib/auth/service";
+import { createSession, provisionCodefoxUser, syncStaffRolesFromAdmin } from "@/lib/auth/service";
 import { config } from "@/lib/config";
 import { getDatabase } from "@/lib/db/client";
 import { secureCookies, staffSessionCookie } from "@/lib/http/auth";
 
-/**
- * Where Codefox Admin sends the browser back. Verifying, provisioning and the link report are the suite's
- * (`completeCodefoxSignIn`); the session minted afterwards is this product's own, so Admin is never on the
- * per-request path.
- */
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request): Promise<Response> {
@@ -43,6 +38,7 @@ export async function GET(request: Request): Promise<Response> {
     // Without it the operator who just signed in reads as `no_grant` until the next refresh,
     // because the grant was written before this account existed to carry it.
     refreshAccess: refreshAccessNow,
+    syncPeople: () => syncStaffRolesFromAdmin(getDatabase(), liveGrants, removals),
   });
   if (!result.ok) return back(result.redirect);
 

@@ -1,34 +1,19 @@
 /**
- * The suite's one list of what it asks Google and Microsoft for, by feature.
- *
- * A product names the features it is turning on and gets the scopes back; it
- * never types a scope URL. That is what lets a consent screen ask once, and
- * lets a product add a feature later (the Meet transcript path, the directory
- * photos) without anyone widening a list by hand in the wrong product.
- *
- * Rules this file keeps:
- *
- * - **A feature's scopes never change.** An existing connection carries the
- *   scopes it consented to; widening a feature forces every user of it to
- *   reconnect. A new need is a new feature.
- * - **Order is the caller's.** `scopesFor` returns the identity scopes first,
- *   then each feature in the order asked, deduplicated, so the authorize URL a
- *   product built before this file is byte for byte the one it builds now.
- * - **Read-only, except where a feature says otherwise.** One does:
- *   `calendarBooking` writes events, and is asked only by a person who turns
- *   booking links on, in a consent of its own.
- *
- * `describeFeature` is what the Setup page and the docs print: what the feature
- * is for and what is off while the provider is unset.
- *
+ * The suite's one list of scopes, by feature. A product never types a scope URL.
+ * - A feature's scopes never change: widening one forces every user of it to reconnect. A new need is a new
+ * feature.
+ * - Identity scopes come first, then each feature in the order asked, so an authorize URL stays byte for byte the
+ * same.
+ * - Read-only, except `calendarBooking` and `outreachMailbox`, each asked in a consent of its own, only of the
+ * person who turns it on.
  * Dependency-free.
  */
 import type { ProviderName } from "./errors.ts";
 
 const G = "https://www.googleapis.com/auth";
 
-export type GoogleFeature = "calendar" | "calendarBooking" | "meet" | "gmail" | "directory" | "workspaceDirectory" | "driveImport";
-export type MicrosoftFeature = "calendar" | "calendarBooking" | "mail" | "directory" | "profilePhoto";
+export type GoogleFeature = "calendar" | "calendarBooking" | "meet" | "gmail" | "directory" | "workspaceDirectory" | "outreachMailbox";
+export type MicrosoftFeature = "calendar" | "calendarBooking" | "mail" | "directory" | "profilePhoto" | "outreachMailbox";
 
 export interface FeatureSpec {
   /** One line for a person: what turning this on lets the product do. */
@@ -49,8 +34,8 @@ export const GOOGLE_FEATURES: Record<GoogleFeature, FeatureSpec> = {
     scopes: [`${G}/calendar.events.readonly`],
     turnsOff: "Calendar sync and meeting detection",
   },
-  // The suite's one write scope. A feature of its own, never a widening of `calendar`: only a person who
-  // turns booking links on is asked for it, and a connection without it still syncs.
+  // A write scope of its own, never a widening of `calendar`: only a person who turns booking links on is asked for
+  // it, and a connection without it still syncs.
   calendarBooking: {
     label: "Add and cancel the meetings people book",
     scopes: [`${G}/calendar.events`],
@@ -71,8 +56,8 @@ export const GOOGLE_FEATURES: Record<GoogleFeature, FeatureSpec> = {
     scopes: [`${G}/directory.readonly`, `${G}/contacts.readonly`],
     turnsOff: "Profile photos from the directory",
   },
-  // Admin's directory sync: a Workspace administrator consents to these on Admin's own client, and a service
-  // account is allowed the same list by domain-wide delegation. Asked alone (no `openid email`): it is not a sign-in.
+  // A Workspace administrator consents to these on Admin's own client, or allows a service account the same list.
+  // Asked alone (no `openid email`): it is not a sign-in.
   workspaceDirectory: {
     label: "Read Workspace users, groups and domains (administrator)",
     scopes: [
@@ -82,12 +67,12 @@ export const GOOGLE_FEATURES: Record<GoogleFeature, FeatureSpec> = {
     ],
     turnsOff: "Directory sync into Admin",
   },
-  // Arctic's recording import: read-only, asked in a consent of its own by a person who imports from Drive. The
-  // whole Drive scope because the files are ones the person pastes a link to, which no narrower scope can open.
-  driveImport: {
-    label: "Read the Google Drive files you import",
-    scopes: [`${G}/drive.readonly`],
-    turnsOff: "Importing recordings from Google Drive",
+  // A write scope of its own, never a widening of `gmail`, which is read-only: only the member connecting a mailbox
+  // to outreach is asked for it.
+  outreachMailbox: {
+    label: "Send and read outreach mail",
+    scopes: [`${G}/gmail.send`, `${G}/gmail.readonly`],
+    turnsOff: "Outreach from this mailbox",
   },
 };
 
@@ -99,9 +84,11 @@ export const MICROSOFT_FEATURES: Record<MicrosoftFeature, FeatureSpec> = {
   calendarBooking: { label: "Add and cancel the meetings people book", scopes: ["Calendars.ReadWrite"], turnsOff: "Booking links" },
   mail: { label: "Read Outlook mail", scopes: ["Mail.Read"], turnsOff: "Mail sync into the CRM" },
   directory: { label: "Read basic profiles in the directory", scopes: ["User.ReadBasic.All"], turnsOff: "Profile photos from the directory" },
-  // Admin's profile page: a person imports their own Microsoft photo, once, in a consent of its own. The token is
-  // used at once and never stored.
+  // A person imports their own Microsoft photo, once, in a consent of its own. The token is used at once and never
+  // stored.
   profilePhoto: { label: "Read your own profile photo", scopes: ["User.Read"], turnsOff: "Importing your Microsoft photo" },
+  // The outreach mailbox (see Google's): sends as written (MIME, so its own headers are kept) and reads replies.
+  outreachMailbox: { label: "Send and read outreach mail", scopes: ["Mail.Send", "Mail.Read"], turnsOff: "Outreach from this mailbox" },
 };
 
 function union(base: readonly string[], features: ReadonlyArray<FeatureSpec>): string[] {
@@ -127,10 +114,8 @@ export function microsoftScopesFor(features: readonly MicrosoftFeature[]): strin
 }
 
 /**
- * Which features a granted-scope list covers. Google echoes full URLs and Entra
- * short names, so each provider is matched in its own vocabulary: a Graph scope
- * can never satisfy a Google gate, which is the property the old
- * `grantedScopes.includes(DIRECTORY_SCOPE)` checks leaned on.
+ * Each provider is matched in its own vocabulary (Google echoes full URLs, Entra short names), so a Graph scope
+ * can never satisfy a Google gate.
  */
 export function grantedFeatures(provider: "google", granted: readonly string[]): GoogleFeature[];
 export function grantedFeatures(provider: "microsoft", granted: readonly string[]): MicrosoftFeature[];
@@ -150,9 +135,4 @@ export function featureScopes(provider: ProviderName, feature: string): readonly
   const spec = table[feature];
   if (!spec) throw new Error(`unknown ${provider} feature: ${feature}`);
   return spec.scopes;
-}
-
-export function describeFeature(provider: ProviderName, feature: string): FeatureSpec | null {
-  const table: Record<string, FeatureSpec> = provider === "google" ? GOOGLE_FEATURES : MICROSOFT_FEATURES;
-  return table[feature] ?? null;
 }

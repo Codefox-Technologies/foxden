@@ -30,22 +30,11 @@ import { isTotpKey } from "./totp.js";
 import type { Outcome } from "./sessionKeeper.js";
 
 /**
- * Connect flow — sign the bot's Google account in from the browser, no SSH.
- *
- * Brings up a headful Chromium on a virtual display (Xvfb) pointed at Google's
- * sign-in, then streams that display over VNC (x11vnc) + websockify/noVNC so an
- * admin can complete the login (incl. 2FA) inside the app's Connect page. The
- * sign-in lands in the SAME persistent profile the meeting worker uses, so once
- * connected the bot joins authenticated. Auto-stops after an idle timeout.
- *
- * Only one Chromium may hold the profile at a time, so the orchestrator refuses
- * to start a meeting while a Connect session is live, and vice-versa.
- *
- * The same flow signs in the bot's Zoom account, for hosts that only admit
- * signed-in Zoom users. That goes to its own profile (config.zoomProfileDir),
- * on Chrome — the browser Zoom joins run on, so the profile they copy is one
- * that browser wrote — and nothing of the Google account is involved. The bot's
- * Microsoft 365 account for Teams (config.teamsProfileDir) works the same way.
+ * Signs the bot's accounts in from the browser: a headful Chromium on Xvfb, streamed over noVNC. Google's
+ * lands in the profile the meeting worker uses, and only one Chromium may hold a profile, so a Connect session
+ * and a meeting refuse each other.
+ * Zoom and Teams have profiles of their own, opened in Chrome because that is the browser whose joins copy
+ * them.
  */
 
 const ACCOUNT_LABEL: Record<BotAccount, string> = { google: "Google", zoom: "Zoom", teams: "Microsoft" };
@@ -55,14 +44,13 @@ interface Session {
   startedAt: number;
   context: BrowserContext;
   xvfb: ChildProcess;
-  // Null in an unattended session (the keeper's re-auth): nobody is watching, so
-  // there is no VNC to stream.
+  // Null in the keeper's unattended session: nobody is watching.
   x11vnc: ChildProcess | null;
   novnc: ChildProcess | null;
   idleTimer: NodeJS.Timeout;
   sessionPoll: NodeJS.Timeout;
   driver: SignInDriver;
-  /** No person will act on a `browser`/`error` step; the keeper ends the session instead. */
+  /** Nobody will act on a `browser` or `error` step, so the keeper ends the session. */
   unattended: boolean;
   /** This session took the account's cross-replica lease (sharedAccountLock.ts) and gives it back at stop. */
   sharedLease: boolean;
@@ -71,7 +59,6 @@ interface Session {
   remember?: { password: string; totpSecret?: string };
 }
 
-/** How the last Connect session ended, so the app can say so after the browser is gone. */
 interface LastResult {
   account: BotAccount;
   startedAt: number;
@@ -91,19 +78,17 @@ function writeConnectedEmail(account: BotAccount, email: string): void {
 }
 
 /**
- * Whether the live tab is still on the provider's sign-in pages. Cookies from
- * an earlier session survive a "Verify it's you" wall, so while this is true
- * they prove nothing, and the marker must not be set from them.
+ * Cookies from an earlier session survive a "Verify it's you" wall, so while the tab is on a sign-in page they
+ * prove nothing and the marker must not be set from them.
  */
 function stillSigningIn(context: BrowserContext, account: BotAccount): boolean {
   const url = context.pages()[0]?.url() ?? "";
-  // A Zoom account that signs in with Microsoft is mid-sign-in on Microsoft's pages too.
+  // A Zoom account that signs in with Microsoft is still signing in on Microsoft's pages.
   return account === "zoom"
     ? classifyZoomSignInStep(url) === "signin" || isMicrosoftLoginUrl(url)
     : mayTypeOn(account, url);
 }
 
-/** The cookie check, but never while the tab is still on a sign-in page. */
 async function syncMarker(context: BrowserContext, account: BotAccount): Promise<void> {
   if (stillSigningIn(context, account)) return;
   await syncSignedInMarker(context, account);
@@ -118,8 +103,8 @@ function confirmSession(context: BrowserContext, account: BotAccount): Promise<b
 }
 
 export function connectActive(): boolean {
-  // A session being torn down still has its Chrome on the profile until
-  // stopConnect's close resolves, so it counts as active until then.
+  // A session being torn down still has its Chrome on the profile until stopConnect's close resolves, so it
+  // counts as active.
   return session !== null || starting || stopping !== null;
 }
 
@@ -130,11 +115,10 @@ export function connectStatus(): {
   connected: boolean;
   zoomConnected: boolean;
   teamsConnected: boolean;
-  /** Where the live sign-in stands. The profile flags above say nothing about it. */
   sign: DriverState | null;
   last: LastResult | null;
   emails: Record<BotAccount, string | null>;
-  /** Whether a 2FA key is already saved per account (never the key itself), so the form can say "leave blank to keep it". */
+  /** Whether a 2FA key is saved, never the key itself. */
   totpSaved: Record<BotAccount, boolean>;
 } {
   return {
@@ -156,43 +140,33 @@ export function connectStatus(): {
 }
 
 export interface StartOptions extends Credentials {
-  /** Keep the password (and 2FA key) for the bot's own use after a successful sign-in (Google's re-verification, Zoom's wall, future sign-ins). */
+  /** Keep the password and 2FA key for the bot's own later sign-ins. */
   remember?: boolean;
-  /** No person is watching (the session keeper): skip the VNC stream and drive to a conclusion. */
+  /** Nobody is watching (the session keeper): no VNC stream. */
   unattended?: boolean;
 }
 
-/** The 2FA key already stored for an account, so a reconnect needn't re-enter it. */
 function configuredTotp(account: BotAccount): string {
   if (account === "zoom") return config.zoomTotpSecret;
   if (account === "teams") return config.teamsTotpSecret;
   return config.googleTotpSecret;
 }
 
-/**
- * The credentials a start opens the driver with. The 2FA key falls back to the
- * one already saved for this account, so an admin reconnecting (e.g. after the
- * session expired) does not have to paste it again for the bot to answer 2FA.
- */
+/** The 2FA key falls back to the saved one, so reconnecting does not need it pasted again. */
 export function credsOf(opts: StartOptions, account: BotAccount): Credentials {
   return {
     email: opts.email,
     password: opts.password,
     totpSecret: opts.totpSecret || configuredTotp(account) || undefined,
-    // A Zoom account that signs in with Microsoft answers Microsoft's pages
-    // with the Microsoft account's own stored credentials, never Zoom's, and
-    // only in an unattended re-auth (storedCredentials). A Connect someone is
-    // watching never types a stored secret into a browser they can inspect:
-    // Microsoft's password page goes to them, as in Teams' own Connect.
+    // A stored secret is never typed into a browser somebody can watch, so Microsoft's stored credentials are used
+    // only in an unattended re-auth.
     microsoft: opts.unattended ? opts.microsoft : undefined,
   };
 }
 
 /**
- * What to keep after a successful sign-in. The password is kept only when the
- * admin opted in ("keep the password"). A 2FA key is kept whenever one was
- * entered this sign-in: typing it is itself the intent to have the bot answer
- * 2FA from now on, and Teams has no password toggle to gate it behind.
+ * The password is kept only when the admin opted in. A 2FA key is kept whenever one was typed: typing it is
+ * the intent, and Teams has no password switch to gate it.
  */
 function rememberOf(opts: StartOptions): Session["remember"] {
   const password = opts.remember && opts.password ? opts.password : undefined;
@@ -201,25 +175,22 @@ function rememberOf(opts: StartOptions): Session["remember"] {
   return { password: password ?? "", totpSecret };
 }
 
-/** Type a one-time code into the live sign-in. False when it is not waiting for one. */
 export function submitConnectCode(code: string): boolean {
   return session?.driver.submitCode(code) ?? false;
 }
 
-/** Bring up the login session. Idempotent: returns the running one if present. */
+/** Idempotent. */
 export async function startConnect(
   account: BotAccount = "google",
   opts: StartOptions = {},
 ): Promise<{ startedAt: number }> {
-  // A teardown in flight still holds the display and the profile; wait for it.
-  // A teardown that failed is that session's problem, not this one's.
+  // A teardown in flight still holds the display and the profile. One that failed is that session's problem.
   while (stopping) await stopping.catch(() => {});
   if (session) {
     if (session.account !== account) {
       throw new Error(`The ${ACCOUNT_LABEL[session.account]} sign-in is still open: finish it first.`);
     }
-    // Same account again: a new attempt (after a wrong password, or switching
-    // to the live browser) in the browser that is already up.
+    // Same account again: a new attempt in the browser that is already up.
     session.email = opts.email;
     session.remember = rememberOf(opts);
     await session.driver.start(credsOf(opts, account));
@@ -227,16 +198,11 @@ export async function startConnect(
   }
   if (starting) throw new Error("Connect session is already starting");
   starting = true;
-  // A person's Connect of an account on the shared volume holds its
-  // cross-replica lease for the whole session, so another replica's keeper
-  // can't open the same profile under it. The keeper's own unattended run
-  // already holds it (server.ts reserve).
+  // Holds the cross-replica lease for the whole session, so another replica's keeper cannot open the same
+  // profile. The keeper's own run already holds it (server.ts reserve).
   let sharedLease = false;
-  // Nothing is reachable by stopConnect until `session` is assigned at the very
-  // end, so a throw before that would strand whatever is already up — and a
-  // stranded Xvfb is not a slow leak here: it still holds :99, so the next
-  // startConnect hits a *live* owner and refuses the display for good (see
-  // display.ts's reapStaleDisplay). Unwind acquisitions in reverse instead.
+  // stopConnect reaches nothing until `session` is assigned at the end, so a throw before that must unwind here:
+  // a stranded Xvfb keeps :99 and every later Connect is refused.
   const teardown: Array<() => void | Promise<void>> = [];
   const unwind = async () => {
     while (teardown.length) {
@@ -270,30 +236,22 @@ export async function startConnect(
       display,
       viewport: null,
       profileDir: account === "google" ? undefined : accountProfileDir(account),
-      // The browser the meetings join in (worker/real.ts browserChannelFor), so
-      // the signed-in profile is written by the same Chrome that reads it.
+      // The browser the meetings join in (worker/real.ts browserChannelFor), so the profile is written by the Chrome
+      // that reads it.
       channel: "chrome",
       extraArgs: ["--start-maximized", `--window-size=${screen.split("x").slice(0, 2).join(",")}`],
     });
     teardown.push(() => context.close().catch(() => {}));
     const page = context.pages()[0] ?? (await context.newPage());
 
-    // A Google Connect starts from a clean slate. The profile is the bot's ONE
-    // identity, but Google keeps every login it has ever seen side by side and
-    // Meet opens the first. A leftover login made
-    // ServiceLogin land straight on myaccount.google.com as that account, so
-    // the driver saw "signed in", recorded the address the admin typed, and the
-    // bot kept joining as the stale one. With the cookies gone the sign-in has
-    // to happen, and what is stored is the account that was typed.
+    // Google keeps every login it has seen and Meet opens the first, so a leftover one would keep the bot joining
+    // as the wrong account. Without cookies, what is stored is the account that was typed.
     if (account === "google") await context.clearCookies();
 
-    // A Zoom account that signs in with Microsoft: lend the browser the Teams
-    // account's lasting Microsoft sign-in first (same address only), so the
-    // Microsoft hop answers itself instead of waiting on a person.
+    // Lends the browser the Teams account's Microsoft sign-in first (same address only), so the Microsoft step
+    // answers itself.
     if (account === "zoom") await seedMicrosoftSession(context, opts.email || connectedEmail("zoom") || config.zoomEmail);
 
-    // An unattended re-auth (the session keeper) has no one watching, so it
-    // runs the same headful browser on Xvfb but streams nothing.
     let x11vnc: ChildProcess | null = null;
     let novnc: ChildProcess | null = null;
     if (!opts.unattended) {
@@ -311,26 +269,20 @@ export async function startConnect(
       );
       const web = novnc;
       teardown.push(() => kill(web));
-      // Don't report the session up until the page's iframe can actually load.
+      // Do not report the session up until the page's iframe can load.
       await waitForPort(noVncPort);
     }
 
-    // Unattended runs end themselves (reconnectUnattended watches the driver),
-    // but keep a shorter idle guard than the interactive one as a backstop.
-    // The unattended guard fires after reconnectUnattended's own deadline, so
-    // the deadline (which waits for the teardown) always ends the run first.
+    // Longer than reconnectUnattended's own deadline, so that deadline, which waits for the teardown, always ends
+    // the run first.
     const idleMs = opts.unattended ? UNATTENDED_IDLE_MS : config.connect.idleTimeoutSec * 1000;
     const idleTimer = setTimeout(() => void stopConnect(), idleMs);
     idleTimer.unref?.();
 
-    // While the admin works through the login, keep the sign-in marker current
-    // from the live browser's cookies — so the app's Connect page flips to
-    // "connected" as soon as the sign-in actually lands, not just at stop.
     const sessionPoll = setInterval(() => void syncMarker(context, account), 15_000);
     sessionPoll.unref?.();
 
-    // Ownership passes to stopConnect from here — drop the stack so the catch
-    // below can't tear down a session that is now live and being handed back.
+    // From here stopConnect owns these: empty the stack so the catch below cannot tear down a live session.
     const driver = new SignInDriver(page, account, credsOf(opts, account), {
       confirm: () => confirmSession(context, account),
       onDone: () => void finishSignedIn(),
@@ -352,9 +304,8 @@ export async function startConnect(
     };
     last = null;
     teardown.length = 0;
-    // The lease (this Connect's, or the keeper's from server.ts reserve) was
-    // stamped before setup, which can take minutes on a loaded host; re-stamp
-    // it so the hold outlasts the idle timer armed above plus the teardown.
+    // Setup can take minutes on a loaded host, so stamp the lease again: it must outlast the idle timer plus the
+    // teardown.
     if (isSharedAccount(account) && !renewSharedAccount(account, idleMs + LEASE_MARGIN_MS)) {
       console.warn(`[connect] ${account} sign-in lease could not be renewed; another replica may now take it`);
     }
@@ -374,18 +325,12 @@ export async function startConnect(
   }
 }
 
-/**
- * The driver saw a confirmed session: keep what the admin asked to keep, then
- * close the browser exactly as Done would. Nobody has to click anything.
- */
 async function finishSignedIn(): Promise<void> {
   const s = session;
   if (!s) return;
   if (s.email) writeConnectedEmail(s.account, s.email);
-  // This instance uses the remembered credentials from now on; the app saves
-  // them to Settings → Install, which the rest of the fleet reads at its next
-  // start. The 2FA key, when given, lets a later unattended sign-in answer the
-  // authenticator challenge by itself.
+  // This instance uses the credentials from now on; the app saves them to Settings, which the rest of the fleet
+  // reads at its next start.
   if (s.remember && s.account === "google") {
     if (s.remember.password) config.googlePassword = s.remember.password;
     if (s.remember.totpSecret) config.googleTotpSecret = s.remember.totpSecret;
@@ -402,19 +347,14 @@ async function finishSignedIn(): Promise<void> {
   await stopConnect("signed_in");
 }
 
-/**
- * The teardown in flight, if any. `session` is cleared the moment a stop
- * begins, but the browser is only off the profile once this resolves.
- */
+/** `session` is cleared the moment a stop begins, but the browser is off the profile only once this resolves. */
 let stopping: Promise<void> | null = null;
 
 /**
- * How long each teardown step may take. A wedged Chrome must not hold
- * `stopping` (and with it the keeper, meeting dispatch and Connect on this
- * replica) for good; past this the teardown carries on and releases the lease.
+ * A wedged Chrome must not hold `stopping`, and with it the keeper, dispatch and Connect: past this the
+ * teardown carries on and releases the lease.
  */
 const TEARDOWN_STEP_MS = 30_000;
-/** A lease's hold beyond the idle timer: two teardown steps and some slack. */
 const LEASE_MARGIN_MS = 2 * TEARDOWN_STEP_MS + 30_000;
 
 async function bounded(what: string, work: Promise<unknown>): Promise<void> {
@@ -433,11 +373,7 @@ async function bounded(what: string, work: Promise<unknown>): Promise<void> {
   }
 }
 
-/**
- * Tear the login session down, flushing the profile (so the sign-in persists).
- * With no session open it returns the teardown already in flight, so awaiting
- * it always means the browser has closed.
- */
+/** With no session open it returns the teardown in flight, so awaiting it always means the browser has closed. */
 export function stopConnect(outcome: LastResult["outcome"] = "closed"): Promise<void> {
   const s = session;
   session = null;
@@ -455,18 +391,12 @@ async function tearDown(s: Session, outcome: LastResult["outcome"]): Promise<voi
   last = { account: s.account, startedAt: s.startedAt, outcome };
   clearTimeout(s.idleTimer);
   clearInterval(s.sessionPoll);
-  // Final ground-truth check against the live browser: did the sign-in actually
-  // happen? Persists the verdict as the profile's marker (see profile.ts).
+  // The last look at the live browser, kept as the profile's marker (profile.ts).
   await bounded(`${s.account} sign-in check`, syncMarker(s.context, s.account));
-  // A confirmed sign-in is also stamped where the host can stat it — the
-  // last-auth file `foxden doctor` ages against the session wall. That wall is
-  // Google's; a Zoom or Teams sign-in says nothing about it.
-  await bounded(`${s.account} browser close`, s.context.close()); // closing Chromium writes the profile to disk
-  // The live check above reads the open browser. What the fleet uses is the
-  // profile on disk, and a browser can drop the session as it closes (Debian's
-  // Chromium did: Connect said connected, every Meet join
-  // went in as a guest). Ask Google again from the saved profile; only a
-  // session that survived the close counts as connected or gets published.
+  // `foxden doctor` ages this file against Google's session wall; a Zoom or Teams sign-in says nothing about it.
+  await bounded(`${s.account} browser close`, s.context.close()); // Closing Chromium writes the profile to disk.
+  // A browser can drop the session as it closes, and the fleet uses the profile on disk: ask Google again from
+  // the saved profile. Only a session that survived the close counts as connected or is published.
   if (s.account === "google" && profileHasSession()) {
     const survived = await probeAccountSession("google");
     if (survived === false) {
@@ -475,22 +405,18 @@ async function tearDown(s: Session, outcome: LastResult["outcome"]): Promise<voi
     }
   }
   if (s.account === "google") recordLastAuth(profileHasSession());
-  // Only now, with the profile written and the browser gone, may another
-  // replica open it.
+  // Only now, with the profile written and the browser gone, may another replica open it.
   if (s.sharedLease && isSharedAccount(s.account)) unlockSharedAccount(s.account);
   kill(s.novnc);
   kill(s.x11vnc);
   kill(s.xvfb);
   console.log(`[connect] ${s.account} login session stopped (connected=${profileHasSession(s.account)})`);
-  // The Zoom and Teams profiles already sit on the shared master volume —
-  // nothing to publish.
+  // The Zoom and Teams profiles already sit on the shared volume.
   if (s.account !== "google") return;
-  // Publish a fresh sign-in to the shared master so the rest of the fleet picks
-  // it up automatically before their next meeting — no manual re-seeding.
   await exportProfileToMaster();
 }
 
-/** What an unattended sign-in stopped on, for the log. Never a credential. */
+/** Never a credential. */
 function describeWait(state: DriverState): string {
   switch (state.phase) {
     case "browser":
@@ -514,11 +440,7 @@ function kill(p: ChildProcess | null | undefined): void {
   }
 }
 
-/**
- * The credentials stored for an account, for an unattended sign-in. The email
- * comes from the last successful connect (the profile's `.account-email`), or
- * from config for Zoom; the password and 2FA key from config. Never logged.
- */
+/** For an unattended sign-in. Never logged. */
 export function storedCredentials(account: BotAccount): Credentials {
   if (account === "zoom") {
     const email = config.zoomEmail || connectedEmail("zoom") || undefined;
@@ -534,7 +456,7 @@ export function storedCredentials(account: BotAccount): Credentials {
     const password = config.teamsPassword || undefined;
     return {
       email,
-      // A password Microsoft already refused is not typed again until it changes.
+      // A password Microsoft refused is not typed again until it changes.
       password: password && !(email && microsoftPasswordRefused(email, password)) ? password : undefined,
       totpSecret: config.teamsTotpSecret || undefined,
     };
@@ -547,11 +469,8 @@ export function storedCredentials(account: BotAccount): Credentials {
 }
 
 /**
- * Whether an account can be signed back in without a person: a stored password
- * and the email to type it against. (A 2FA key alone is not enough: it answers
- * the second factor, not the first.) A Zoom account that signs in with
- * Microsoft needs no password of its own when the Teams account is the same
- * address: the re-auth borrows Teams' Microsoft sign-in (microsoftSession.ts).
+ * A 2FA key alone is not enough: it answers the second factor. A Zoom account that signs in with Microsoft
+ * needs no password of its own when the Teams account has the same address (microsoftSession.ts).
  */
 export function hasStoredCredentials(account: BotAccount): boolean {
   const c = storedCredentials(account);
@@ -560,42 +479,29 @@ export function hasStoredCredentials(account: BotAccount): boolean {
   return account === "zoom" && sameMicrosoftIdentity(c.email);
 }
 
-/**
- * The accounts worth maintaining on this box: any that holds a confirmed
- * session, or has stored credentials to restore one. An account nobody has
- * connected and left no credentials for is left alone.
- */
+/** Any account with a confirmed session, or with stored credentials to restore one. */
 export function keeperAccounts(): BotAccount[] {
   const all: BotAccount[] = ["google", "zoom", "teams"];
   return all.filter((a) => profileHasSession(a) || hasStoredCredentials(a));
 }
 
-/** Validate a stored 2FA key once, so a broken one is a warning, not silent failures. */
+/** Checked once, so a broken key is a warning rather than silent failures. */
 export function configuredTotpUsable(account: BotAccount): boolean {
   const secret = storedCredentials(account).totpSecret;
   return !secret || isTotpKey(secret);
 }
 
-/** One unattended sign-in gets this long to conclude before we give up and tear it down. */
 const UNATTENDED_DEADLINE_MS = 150_000;
-/** The unattended idle backstop: past the deadline, so the deadline always ends the run. */
+/** Past the deadline, so the deadline always ends the run. */
 const UNATTENDED_IDLE_MS = UNATTENDED_DEADLINE_MS + 30_000;
 
-/**
- * How long the keeper holds a shared account's cross-replica lease for one
- * check: the probe, an unattended sign-in up to its deadline, and teardown.
- */
+/** Covers the probe, an unattended sign-in up to its deadline, and the teardown. */
 export const KEEPER_LEASE_MS = UNATTENDED_DEADLINE_MS + 150_000;
 
 /**
- * Sign an account back in with its stored credentials, no person involved.
- * Reuses the Connect driver (headful on Xvfb, no VNC); a confirmed sign-in
- * publishes to the fleet master exactly as an interactive Connect does. Returns
- * what happened so the keeper can schedule the next look.
- *
- * `busy` when the profile is held (the caller usually checks first, but a
- * meeting can start in between); `needs_person` when the sign-in wants a human
- * (captcha, SSO, a page we don't drive) or no credentials are stored.
+ * A confirmed sign-in publishes to the fleet as an interactive one does. `busy` when the profile is held: a
+ * meeting can start after the caller's check. `needs_person` when the sign-in wants a human or nothing is
+ * stored.
  */
 export async function reconnectUnattended(account: BotAccount): Promise<Outcome> {
   if (connectActive()) return "busy";
@@ -612,19 +518,14 @@ export async function reconnectUnattended(account: BotAccount): Promise<Outcome>
     while (Date.now() < deadline) {
       const s = session;
       if (!s) {
-        // The driver confirmed a session and finishSignedIn is tearing it
-        // down. Wait for the browser to close (it writes the marker and the
-        // cookies) before reading the verdict or letting the caller release
-        // the lease.
+        // finishSignedIn is tearing the session down: wait for the browser to close, which writes the marker and
+        // cookies, before reading the verdict or releasing the lease.
         await stopConnect().catch(() => {});
         return profileHasSession(account) ? "reauthed" : "needs_person";
       }
       const state = s.driver.state;
       if (state.phase === "signed_in") {
-        // onDone is about to stop it; let the next tick observe the teardown.
       } else if (waitsOnPerson(state)) {
-        // A person would be needed (a page to finish, a phone to approve on,
-        // a code to read off one), and there is none.
         console.warn(`[connect] ${account} unattended re-auth needs a person: ${describeWait(state)}`);
         return "needs_person";
       }
@@ -632,8 +533,7 @@ export async function reconnectUnattended(account: BotAccount): Promise<Outcome>
     }
     return "error"; // timed out
   } finally {
-    // Tear down whatever is still open, or wait out the teardown already in
-    // flight: the caller releases the lease as soon as this returns.
+    // Wait out any teardown: the caller releases the lease as soon as this returns.
     await stopConnect().catch(() => {});
   }
 }

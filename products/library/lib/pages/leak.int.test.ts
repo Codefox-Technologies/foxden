@@ -10,11 +10,8 @@ import { favouritePages, getPage, pageHistory, readablePages, recentPages, space
 import { createPage, movePage, renamePage, restorePage, trashPage } from "./write";
 
 /**
- * The permission rule (§7.5) for every query and write the shell has: a reader never learns the
- * title, path or existence of a page in a space they cannot read. Three people try: a member of the
- * same organisation with no row in the space, that organisation's admin (a private space is its
- * members' alone, admins included), and an admin of another organisation, who must not even see the
- * first organisation's `org` spaces. A client space narrowed to private is held to the same rule.
+ * A reader never learns the title, path or existence of a page in a space they cannot read. A private
+ * space is its members' alone, admins included.
  */
 
 const db = () => getDb();

@@ -1,0 +1,72 @@
+{
+  "source": "docs https://docs.joinmastodon.org/methods/media/ (v2 answers 202 while processing; GET v1 answers 206 then 200) and /methods/statuses/ (Idempotency-Key), read 2026-12-02",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://social.larkmoor-supply.example/api/v2/media",
+        "bodyIncludes": [
+          "name=\"description\"",
+          "A pine stool"
+        ]
+      },
+      "response": {
+        "status": 202,
+        "body": {
+          "id": "113575000000000001",
+          "type": "image",
+          "url": null,
+          "description": "A pine stool"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://social.larkmoor-supply.example/api/v1/media/113575000000000001"
+      },
+      "response": {
+        "status": 206,
+        "body": {
+          "id": "113575000000000001",
+          "url": null
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://social.larkmoor-supply.example/api/v1/media/113575000000000001"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "113575000000000001",
+          "url": "https://social.larkmoor-supply.example/media/1.jpg"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://social.larkmoor-supply.example/api/v1/statuses",
+        "headerIncludes": {
+          "idempotency-key": "pst_1:sac_1:key"
+        },
+        "bodyIncludes": [
+          "\"media_ids\":[\"113575000000000001\"]",
+          "\"visibility\":\"public\""
+        ]
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "113575000000000099",
+          "url": "https://social.larkmoor-supply.example/@larkmoor/113575000000000099",
+          "created_at": "2026-12-11T09:00:04.000Z",
+          "favourites_count": 0
+        }
+      }
+    }
+  ]
+}

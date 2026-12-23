@@ -1,26 +1,11 @@
 /**
- * Where a recording pause sits in the stored file (plan 04 Phase 3, stage 5d; §5 risk 2). The import FINDS each
- * pause's gap in the audio, or the segment is quarantined — card or ID details may be in it, so this never fails open.
- *
- * Telnyx documents no `PauseBehavior`: whether a paused stretch becomes silence in the file or is cut out of it is the
- * spike's answer (plan 04 Phase 0 item 2). Both are handled, told apart by the file's own length:
- *  - **Silence inserted** (the file is as long as the call): for each pause, a run of near-zero audio on BOTH channels
- *    (`SILENT_FLOOR`, −60 dBFS, in 100 ms windows) inside the window our clock gives it — from 3 s before the pause was
- *    sent to 3 s after its Resume was read back (or the end) — that covers the stretch it was surely paused (from the
- *    read that proved it, or its sending, to its Resume's sending, ±3 s) and is no more than 1 s shorter than it. Its
- *    file offsets are stored (`found`).
- *  - **The gap cut out** (file length + the pauses ≈ the call's length, beyond the ±(2 s + 1 s a pause) tolerance in
- *    which no cut could be told from none): each pause's splice point, where it took effect less the pauses before it
- *    (`estimated`).
- *  - Review 5d: every found run must agree on ONE clock offset for the file (I3); `confirmedMs` is the pause's FIRST
- *    confirmation (C1: a later Pause again's read never shortens what must be silent); a pause the provider undid is
- *    never placed at all — the import holds its segment for review before it gets here.
- *  - Neither: `not-found`, naming the pauses missing.
- * Every time is milliseconds from the start of capture on our clock (`capture_started_at`).
+ * The import finds each pause's gap in the audio, or the segment is quarantined: card or ID details may be in it, so
+ * this never fails open. A gap may be silence in the file or cut out of it, told apart by the file's length. Every
+ * silent run must agree on ONE clock offset. `confirmedMs` is the pause's FIRST confirmation: a later Pause again
+ * never shortens what must be silent.
  */
 export interface PauseClock {
   id: string;
-  /** When its pause command was first sent. */
   sentMs: number;
   /** When a read first showed it paused; null: never proven. */
   confirmedMs: number | null;
@@ -30,10 +15,9 @@ export interface PauseClock {
 }
 export interface GapInput {
   windowMs: number;
-  /** Per window of the file: both channels under `SILENT_FLOOR`. */
   silent: boolean[];
   fileMs: number;
-  /** The call's length on our clock (capture start → the caller's leg ended); null when it is not known. */
+  /** Null when it is not known. */
   wallMs: number | null;
   pauses: PauseClock[];
 }
@@ -44,11 +28,10 @@ export type GapResult = { kind: "none" } | { kind: "silence"; spans: PlacedPause
 /** −60 dBFS: a paused stretch's silence is digital (decoded MP3 zeros), line noise and comfort noise sit well above it. */
 export const SILENT_FLOOR = 1e-3;
 /** Our clock against the provider's file: how far off a gap may sit. */
-export const PLACE_TOLERANCE_MS = 3000;
+const PLACE_TOLERANCE_MS = 3000;
 /** A run may be this much shorter than the stretch it surely covered (window edges, the encoder's overlap). */
-export const SHORT_BY_MS = 1000;
+const SHORT_BY_MS = 1000;
 
-/** Both channels under `floor` in each `windowMs` window. */
 export function silentWindows(channels: Float32Array[], sampleRate: number, windowMs = 100, floor = SILENT_FLOOR): boolean[] {
   const size = Math.max(1, Math.round((sampleRate * windowMs) / 1000)), frames = channels[0]?.length ?? 0, out: boolean[] = [];
   for (let at = 0; at < frames; at += size) {
@@ -75,15 +58,13 @@ function runs(silent: boolean[], windowMs: number, fileMs: number): Array<{ from
 }
 
 /**
- * When a pause took effect on our clock: between the send of the command that took (no earlier than `CONFIRM_LAG_MS`
- * before the read that proved it — an earlier send that never took, before a Pause again, is not when it paused; review
- * M7) and that read; the midpoint. A Resume's: between its send and its read-back. Unconfirmed: its send.
+ * The midpoint between the send of the command that took and the read that proved it. A send that never took, before
+ * a Pause again, is not when it paused.
  */
-export const CONFIRM_LAG_MS = 1000;
+const CONFIRM_LAG_MS = 1000;
 const mid = (a: number, b: number | null) => (a + (b ?? a)) / 2;
 const effectStart = (p: PauseClock) => p.confirmedMs === null ? p.sentMs : mid(Math.max(p.sentMs, p.confirmedMs - CONFIRM_LAG_MS), p.confirmedMs);
 const effectEnd = (p: PauseClock, end: number) => p.resumeSentMs === null ? end : mid(p.resumeSentMs, p.resumeConfirmedMs);
-/** How long a pause lasted on our clock (its Resume's effect, or `end`, less its own effect). */
 export const pauseLengthMs = (p: PauseClock, end: number) => Math.max(0, effectEnd(p, end) - effectStart(p));
 
 export function findPauseGaps(input: GapInput): GapResult {
@@ -93,12 +74,12 @@ export function findPauseGaps(input: GapInput): GapResult {
   const end = wallMs ?? fileMs;
   const silences = runs(silent, windowMs, fileMs);
   const found: PlacedPause[] = [], missing: string[] = [];
-  // Review I3: one clock offset explains every pause in a file. Each found run bounds it — the gap lies inside the run,
-  // give or take `SHORT_BY_MS` — and the bounds must meet within ±`PLACE_TOLERANCE_MS`, or one of the runs let real
-  // audio into a stretch that was paused.
+  // One clock offset explains every pause in a file. Each found run bounds it: the gap lies inside the run, give or
+  // take `SHORT_BY_MS`, and the bounds must meet within ±`PLACE_TOLERANCE_MS`, or one of the runs let real audio into a
+  // stretch that was paused.
   let offsetLo = -PLACE_TOLERANCE_MS, offsetHi = PLACE_TOLERANCE_MS;
   for (const p of pauses) {
-    // Review M6: a pause still open when the recording stopped need only be silent to the file's end.
+    // A pause still open when the recording stopped need only be silent to the file's end.
     const sureFrom = p.confirmedMs ?? p.sentMs, sureTo = p.resumeSentMs ?? fileMs;
     const windowFrom = Math.max(0, p.sentMs - PLACE_TOLERANCE_MS), windowTo = Math.min(fileMs, (p.resumeConfirmedMs ?? p.resumeSentMs ?? fileMs) + PLACE_TOLERANCE_MS);
     const needed = Math.max(0, sureTo - sureFrom - SHORT_BY_MS);
@@ -130,11 +111,7 @@ export function findPauseGaps(input: GapInput): GapResult {
   return { kind: "not-found", missing };
 }
 
-/**
- * Review I3: what is cut from AI for one placed pause, in file ms — conservatively, on both channels: from its first
- * confirmation − 3 s to its Resume's confirmation + 3 s (or the file's end), never less than the run found; for a gap the
- * provider cut out, 3 s either side of the splice. Clamped to the file.
- */
+/** Conservative, and on both channels: never less than the run found, with 3 s either side. */
 export function aiCutSpan(p: PauseClock, placed: PlacedPause, fileMs: number): { fromMs: number; toMs: number } {
   const clamp = (ms: number) => Math.round(Math.min(fileMs, Math.max(0, ms)));
   if (placed.position === "estimated") return { fromMs: clamp(placed.fromMs - PLACE_TOLERANCE_MS), toMs: clamp(placed.toMs + PLACE_TOLERANCE_MS) };

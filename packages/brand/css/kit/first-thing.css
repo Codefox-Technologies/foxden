@@ -1,0 +1,68 @@
+/* The first thing on a home (react/FirstThing.tsx). It has no box of its own: the size of its title and the one filled
+   button say it comes first. With pictures and the room for it, the words and actions stand beside them, so the main
+   action is on the first screen. */
+@layer components {
+  .fx-first { container: fx-first / inline-size; min-width: 0; font-family: var(--fx-font-body, inherit); color: var(--fx-ink); }
+  .fx-first-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--fx-space-4); min-block-size: var(--fx-control-h-sm); margin-block-end: var(--fx-space-4); }
+  .fx-first-heading { margin: 0; color: var(--fx-muted); font: 600 var(--fx-text-ui)/1.5 var(--fx-font-body, inherit); letter-spacing: 0; }
+  .fx-first-done { display: flex; align-items: center; gap: var(--fx-space-1); min-width: 0; font-size: var(--fx-text-ui); }
+  .fx-first-done > p { display: flex; align-items: flex-start; gap: 6px; margin: 0; }
+  .fx-first-done svg { flex: none; margin-block-start: 2px; color: var(--fx-success); }
+
+  .fx-first-item { display: grid; gap: var(--fx-space-5); min-width: 0; animation: fx-first-in var(--fx-motion-slow) var(--fx-ease); }
+  @keyframes fx-first-in { from { opacity: 0; } }
+  .fx-first-what { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--fx-space-4); }
+  .fx-first-words { display: grid; align-content: start; justify-items: start; gap: var(--fx-space-2); min-width: 0; grid-column: -2 / -1; }
+  .fx-first-title { margin: 0; max-inline-size: 32ch; scroll-margin-block: calc(var(--fx-topbar-h, 56px) + var(--fx-space-12)) var(--fx-space-6); font: 600 var(--fx-text-title)/1.2 var(--fx-font-display, inherit); letter-spacing: -.02em; overflow-wrap: anywhere; text-wrap: balance; border-radius: var(--fx-radius-sm, 4px); }
+  .fx-first-title:focus { outline: none; }
+  .fx-first-title:focus-visible, .fx-first-more:focus-visible { outline: var(--fx-focus-width, 2px) solid var(--fx-focus); outline-offset: 3px; }
+  .fx-first-text { max-inline-size: 62ch; font-size: var(--fx-text-body); line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+  .fx-first-text:not([data-open]) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; line-clamp: 6; overflow: hidden; }
+  .fx-first-more { min-block-size: 24px; margin: 0; padding: 0; border: 0; border-radius: var(--fx-radius-sm, 4px); background: none; color: var(--fx-accent-ink); font: 600 var(--fx-text-ui)/1.5 var(--fx-font-body, inherit); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .fx-first-meta { margin: 0; color: var(--fx-muted); font-size: var(--fx-text-ui); line-height: 1.5; }
+  .fx-first-meta > b { font-weight: 600; }
+
+  .fx-first-pictures { min-width: 0; }
+  /* One preview is there to be recognised, not read: it stays small enough for the words to lead. */
+  .fx-first-pictures > .fx-first-picture { max-inline-size: 360px; }
+  .fx-first-pictures .fx-choice-items { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: var(--fx-space-4); }
+  .fx-first-picture { display: block; box-sizing: border-box; aspect-ratio: 4 / 3; overflow: hidden; border: 1px solid var(--fx-line-strong); border-radius: min(var(--fx-radius), 6px); background: var(--fx-surface-2); }
+  .fx-first-picture > * { display: block; inline-size: 100%; block-size: 100%; }
+  .fx-first-picture > img { object-fit: cover; object-position: top; }
+  /* The radio and its name sit under the picture; the picture is part of the label, so a press on it chooses. */
+  .fx-first-choice { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; }
+  .fx-first-choice :is(.fx-choice-content, .fx-choice-label) { display: contents; }
+  .fx-first-choice .fx-first-picture { grid-column: 1 / -1; grid-row: 1; }
+  .fx-first-choice > input { grid-row: 2; margin: 0; }
+  .fx-first-choice-name { grid-row: 2; font-size: var(--fx-text-ui); font-weight: 600; line-height: 1.4; }
+  .fx-first-choice:hover .fx-first-picture { border-color: var(--fx-control-line, var(--fx-muted-soft)); }
+  .fx-first-choice:has(input:checked) .fx-first-picture { outline: 2px solid var(--fx-accent); outline-offset: 2px; }
+
+  .fx-first-error > p { display: flex; align-items: flex-start; gap: var(--fx-space-2); max-inline-size: 62ch; margin: 0 0 var(--fx-space-3); color: var(--fx-danger); font-size: var(--fx-text-ui); font-weight: 600; line-height: 1.45; }
+  .fx-first-error svg { flex: none; margin-block-start: 2px; }
+  .fx-first-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); }
+
+  .fx-first-empty { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--fx-space-4); }
+  .fx-first-empty-mark { display: grid; place-items: center; inline-size: 40px; block-size: 40px; border-radius: 50%; background: var(--fx-success-soft, var(--fx-surface-2)); color: var(--fx-success); }
+
+  @container fx-first (width >= 820px) {
+    .fx-first-item[data-pictures] { grid-template: "what pictures" auto "foot pictures" 1fr / minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--fx-space-8); }
+    .fx-first-item[data-pictures] > .fx-first-what { grid-area: what; }
+    .fx-first-item[data-pictures] > .fx-first-pictures { grid-area: pictures; }
+    .fx-first-item[data-pictures] > .fx-first-foot { grid-area: foot; }
+    /* The actions start under the words, past the face. */
+    .fx-first-item:has(.fx-avatar, .fx-skel-pill) > .fx-first-foot { padding-inline-start: calc(40px + var(--fx-space-4)); }
+  }
+  /* A phone: the main action the width of the screen, the quiet ones sharing the line under it. */
+  @container fx-first (width < 480px) {
+    /* The face keeps the title company; everything under it takes the whole width. */
+    :is(.fx-first-what, .fx-first-empty) { gap: var(--fx-space-2) var(--fx-space-3); align-items: center; }
+    .fx-first-words { display: contents; }
+    .fx-first-words > * { grid-column: 1 / -1; justify-self: start; }
+    .fx-first-words > :first-child { grid-column: -2 / -1; }
+    .fx-first-actions > * { flex: 1 1 auto; justify-content: center; }
+    .fx-first-actions > .fx-btn-primary { flex-basis: 100%; }
+  }
+  @media (prefers-reduced-motion: reduce) { .fx-first-item { animation: none; } }
+  @media (forced-colors: active) { .fx-first-choice:has(input:checked) .fx-first-picture { outline-color: Highlight; } }
+}

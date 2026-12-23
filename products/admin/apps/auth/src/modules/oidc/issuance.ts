@@ -17,17 +17,11 @@ import {
 } from "./validation";
 
 /**
- * The issuer's engine: the fail-closed floor, code minting, and code → assertion
- * redemption. Every rule here is the frozen assertion contract as code.
- *
- * The floor is evaluated on **both** `/api/authorize` (before a code is minted)
- * and `/api/token` (before the code becomes an assertion), from the database,
- * never from a session — an assertion is a proof that this person may use this
- * app *right now*, and "right now" is re-read at each step so a revocation
- * between the two is honoured.
+ * The floor is checked on **both** `/api/authorize` and `/api/token`, from the database, never from a session,
+ * so a revocation between the two is honoured.
  */
 
-/** EdDSA and "JWT", frozen by the contract. Pinned, never negotiated. */
+/** Pinned, never negotiated. */
 const ASSERTION_ALG = "EdDSA" as const;
 const ASSERTION_TYP = "JWT" as const;
 
@@ -41,14 +35,9 @@ interface FloorOk {
 type FloorResult = FloorOk | { ok: false; code: RefusalCode };
 
 /**
- * May this identity be issued an assertion for `app` this instant?
- *
- * The order is the contract's, largest blast radius first: a suspended identity
- * or org is refused before the grant is even read, and `cross_org_app` is
- * checked **after** the grant so a grant row that should not exist (written by a
- * bug, the importer, or manual SQL) is still refused at use — the CRM has no
- * tenancy columns, so a `fennec` grant to a client-org identity is total access
- * to Codefox's own data.
+ * Largest blast radius first: a suspended identity or org is refused before the grant is read. `cross_org_app`
+ * is checked **after** the grant, so a grant row that should not exist is still refused at use: the CRM has no
+ * tenancy columns.
  */
 export async function assertIssuanceFloor(
   db: DbOrTx,
@@ -70,8 +59,7 @@ export async function assertIssuanceFloor(
     .limit(1);
 
   const row = rows[0];
-  // No identity is not a distinct public code — it collapses to no_grant, which
-  // is what an attacker probing identity ids should be told either way.
+  // No identity collapses to no_grant, so somebody probing identity ids learns nothing.
   if (!row) return { ok: false, code: "no_grant" };
   if (row.status !== "active") return { ok: false, code: "identity_suspended" };
   if (row.orgStatus !== "active") return { ok: false, code: "org_suspended" };
@@ -83,26 +71,21 @@ export async function assertIssuanceFloor(
   return { ok: true, role: grant.role, email: row.email, name: row.name, orgId: row.orgId };
 }
 
-export interface MintCodeInput {
+interface MintCodeInput {
   clientId: string;
   app: AppId;
   identityId: string;
   redirectUri: string;
   codeChallenge: string;
-  /** The browser that asked (its suite id), so a sign-out in that browser reaches this product too. */
+  /** So a sign-out in that browser reaches this product too. */
   sid?: string | null;
-  /** When the person last actually signed in to Admin, the assertion's `auth_time` (amendment S4). */
   authTime?: Date | null;
 }
 
 /**
- * Mint a 60-second, single-use authorization code bound to
- * `(code_challenge, client_id, identity, app, redirect_uri)`.
- *
- * Only `hashToken(code, 'code')` is stored — the raw code travels in a redirect
- * URL (browser history, `Referer`, proxy logs), so the database must hold
- * nothing a leaked log could be replayed against, and the `code` purpose key
- * means a database read alone cannot forge one either.
+ * 60 seconds, single-use, bound to `(code_challenge, client_id, identity, app, redirect_uri)`. Only
+ * `hashToken(code, 'code')` is stored: the raw code travels in a redirect URL, and a keyed hash means a
+ * database read cannot forge one.
  */
 export async function mintAuthCode(db: Db, input: MintCodeInput, now: Date = new Date()): Promise<string> {
   const code = generateToken(); // 32 bytes → 43 base64url chars, matches the wire regex
@@ -122,18 +105,18 @@ export async function mintAuthCode(db: Db, input: MintCodeInput, now: Date = new
   return code;
 }
 
-/** `BASE64URL(SHA256(ASCII(verifier)))` — the S256 transform, computed the one
- *  way the contract permits. */
 function s256(verifier: string): string {
   return createHash("sha256").update(verifier, "ascii").digest("base64url");
 }
 
-export interface RedeemInput {
+interface RedeemInput {
   code: string;
   codeVerifier: string;
   clientId: string;
-  /** Optional `audience` from the request; refused if it is not the client's app. */
+  /** Refused if it is not the client's app. */
   audience?: AppId;
+  /** Refused unless it is the one the code was issued for. */
+  redirectUri?: string;
 }
 
 export type RedeemResult =
@@ -141,14 +124,9 @@ export type RedeemResult =
   | { ok: false; code: RefusalCode };
 
 /**
- * Redeem a code for an assertion (the server-to-server half of `/api/token`).
- *
- * The order is the security: verify the verifier *before* burning (a wrong
- * verifier must not consume the legit client's code — that would be a
- * one-request DoS on every login), burn atomically, then re-check the floor and
- * sign. A **replay** — a code already consumed — is not merely refused: it
- * revokes the assertion the code originally produced, because an observed replay
- * means the code leaked.
+ * The order is the security: check the verifier *before* burning (or a wrong one would burn the real client's
+ * code), burn atomically, then check the floor again and sign. A **replay** also revokes the assertion the
+ * code produced, because it means the code leaked.
  */
 export async function redeemCode(db: Db, input: RedeemInput, now: Date = new Date()): Promise<RedeemResult> {
   const rows = await db
@@ -159,14 +137,14 @@ export async function redeemCode(db: Db, input: RedeemInput, now: Date = new Dat
 
   const row = rows[0];
   if (!row) return { ok: false, code: "code_unknown" };
-  // A code presented by a client other than the one it was issued to is not
-  // this client's code. Reported as unknown, not as a distinct leak of "exists
-  // but not yours".
+  // A code issued to another client is reported as unknown, never as "exists but not yours".
   if (row.clientId !== input.clientId) return { ok: false, code: "code_unknown" };
   if (input.audience && input.audience !== row.app) return { ok: false, code: "aud_mismatch" };
+  if (input.redirectUri !== undefined && input.redirectUri !== row.redirectUri) {
+    return { ok: false, code: "redirect_uri_mismatch" };
+  }
 
-  // Replay: the code was already consumed. Withdraw the assertion it produced,
-  // in the same statement that refuses the replay.
+  // Withdraw the assertion it produced, in the statement that refuses the replay.
   if (row.consumedAt) {
     if (row.assertionJti && !row.assertionRevokedAt) {
       await db
@@ -179,29 +157,34 @@ export async function redeemCode(db: Db, input: RedeemInput, now: Date = new Dat
 
   if (row.expiresAt <= now) return { ok: false, code: "code_expired" };
 
-  // PKCE, before the burn. Constant-time — both sides are 43-char base64url.
+  // PKCE, before the burn, in constant time.
   if (!safeEqual(s256(input.codeVerifier), row.codeChallenge)) {
     return { ok: false, code: "pkce_verifier_mismatch" };
   }
 
-  // Burn atomically: only the update that flips a NULL consumed_at wins. A
-  // concurrent second redemption updates zero rows and is treated as the replay
-  // it is.
-  const burned = await db
-    .update(authCodes)
-    .set({ consumedAt: now })
-    .where(and(eq(authCodes.id, row.id), isNull(authCodes.consumedAt)))
-    .returning({ id: authCodes.id });
-  if (burned.length === 0) return { ok: false, code: "code_replayed" };
-
-  // Re-check the floor at token time — a grant revoked in the 60s since the
-  // code was minted must deny here, from the database.
-  const floor = await assertIssuanceFloor(db, row.identityId, row.app);
-  if (!floor.ok) return { ok: false, code: floor.code };
-
+  // Burn atomically: only the update that flips a NULL consumed_at wins, and a second redemption is treated as a
+  // replay. The jti is written with the burn, so a replay that lands while the assertion is being signed finds
+  // one to revoke.
   const jti = newId("asr");
   const iat = Math.floor(now.getTime() / 1000);
   const exp = iat + ASSERTION_TTL_SECONDS;
+  const burned = await db
+    .update(authCodes)
+    .set({ consumedAt: now, assertionJti: jti, assertionExpiresAt: new Date(exp * 1000) })
+    .where(and(eq(authCodes.id, row.id), isNull(authCodes.consumedAt)))
+    .returning({ id: authCodes.id });
+  if (burned.length === 0) {
+    // The winner wrote its jti with the burn, so this replay withdraws that assertion too.
+    await db
+      .update(authCodes)
+      .set({ assertionRevokedAt: now })
+      .where(and(eq(authCodes.id, row.id), isNull(authCodes.assertionRevokedAt)));
+    return { ok: false, code: "code_replayed" };
+  }
+
+  // Again, from the database: a grant revoked since the code was minted must deny here.
+  const floor = await assertIssuanceFloor(db, row.identityId, row.app);
+  if (!floor.ok) return { ok: false, code: floor.code };
 
   const appUserId = await resolveAppUserId(db, row.identityId, row.app);
   const grants = (await grantsForIdentity(db, row.identityId)).map((g) => ({ app: g.app, role: g.role }));
@@ -222,13 +205,6 @@ export async function redeemCode(db: Db, input: RedeemInput, now: Date = new Dat
     ...(row.authTime ? { auth_time: Math.floor(row.authTime.getTime() / 1000) } : {}),
   });
 
-  // Record the jti (UNIQUE — the issuer can never emit it twice) and the expiry
-  // on the code, so a later replay has an assertion to revoke.
-  await db
-    .update(authCodes)
-    .set({ assertionJti: jti, assertionExpiresAt: new Date(exp * 1000) })
-    .where(eq(authCodes.id, row.id));
-
   return { ok: true, assertion, expiresIn: ASSERTION_TTL_SECONDS };
 }
 
@@ -241,11 +217,7 @@ export async function resolveAppUserId(db: DbOrTx, identityId: string, app: AppI
   return rows[0]?.externalUserId ?? null;
 }
 
-/**
- * {@link resolveAppUserId}'s inverse: the identity a product's own user id is
- * linked to, or null. Read strictly by `(app, external_user_id)`, which is
- * unique (`app_identities_app_external_uq`), never by an address.
- */
+/** Read strictly by `(app, external_user_id)`, which is unique, never by an address. */
 export async function identityForAppUser(db: DbOrTx, app: AppId, externalUserId: string): Promise<string | null> {
   const rows = await db
     .select({ identityId: appIdentities.identityId })
@@ -268,27 +240,22 @@ export interface AssertionClaims {
   app_role: string;
   grants: Array<{ app: string; role: string }>;
   /**
-   * The suite session this sign-in belongs to (OpenID Connect `sid`): the product keeps it on the session it
-   * mints, and a sign-out anywhere names it in the logout token (`modules/oidc/logout.ts`). Absent on a token
-   * that is not a sign-in.
+   * The suite session (OpenID Connect `sid`): the product keeps it, and a sign-out anywhere names it
+   * (`modules/oidc/logout.ts`). Absent on a token that is not a sign-in.
    */
   sid?: string;
   /**
-   * When the person last actually signed in to Admin, in seconds (OpenID Connect `auth_time`), so a product can
-   * accept a step-up only after a fresh sign-in (amendment S4). Absent when unknown: never guessed.
+   * In seconds: when the person last actually signed in to Admin, so a product can demand a fresh sign-in.
+   * Absent when unknown: never guessed.
    */
   auth_time?: number;
 }
 
 /**
- * Sign the compact JWS with the active Ed25519 key. `iss` is the service origin
- * verbatim (`APP_ORIGIN`), which is the exact string a verifier's `iss` check
- * compares against. The keyring is ensured first so a first-ever issuance on a
- * fresh database mints the key rather than throwing on an empty ring.
- *
- * `typ` is the token class. Sign-in assertions are `JWT`; the suite MCP
- * gateway's per-call token passes `foxden-mcp+jwt` — same keys, same issuer,
- * a header each verifier pins, so neither is ever accepted as the other.
+ * `iss` is `APP_ORIGIN` verbatim, the exact string a verifier compares. The keyring is ensured first, so a
+ * first issuance on a fresh database works.
+ * `typ` is the token class: `JWT` for sign-in, `foxden-mcp+jwt` for the gateway's per-call token. Same keys,
+ * but each verifier pins the header, so neither is ever accepted as the other.
  */
 export async function signAssertion(
   db: Db,
@@ -300,12 +267,7 @@ export async function signAssertion(
   return signClaims(key, env().APP_ORIGIN.replace(/\/+$/, ""), claims, typ);
 }
 
-/**
- * The signing itself, pure: key in, compact JWS out. {@link signAssertion} is the db half.
- *
- * `extra` carries a token class's own claims (the reader-bound token's `azp`
- * and `op`); it is written first, so it can never replace a person claim.
- */
+/** `extra` is written first, so it can never replace a person claim. */
 export async function signClaims(
   key: { kid: string; privateKey: KeyObject | CryptoKey },
   issuer: string,

@@ -1,10 +1,7 @@
 import { z } from "zod/v3";
 
-// Isomorphic on purpose: the composer (client) enforces the same cap before it
-// ever reads a paste, and the server (lib/domain/attachments.ts) enforces it
-// again on the way in. No node:* imports here, so this is safe in a browser
-// bundle. Matches the suite's bug-report screenshot policy
-// (packages/shared/src/contracts/events.ts): 4 MiB per image, 3 per message.
+// The composer and the server (lib/domain/attachments.ts) both enforce these, so no node:* imports here. Matches the
+// suite's bug-report screenshot policy (packages/shared/src/contracts/events.ts).
 export const ATTACHMENT_MAX_BYTES = 4 * 1024 * 1024;
 export const ATTACHMENTS_MAX_PER_MESSAGE = 3;
 // The JSON body a message with attachments may reach: they travel inline as base64, so the reader must admit the

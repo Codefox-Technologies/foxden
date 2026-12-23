@@ -11,19 +11,20 @@ import styles from "./ceremony.module.css";
 import TestModeBanner from "./TestModeBanner";
 
 /**
- * Stands in front of the document when the sender gave this signer an access
- * code (0029). Nothing of the document is drawn, and the server serves none of
- * it, until the code is accepted; the verified state binds to this browser's
- * ceremony cookie, so a reload brings the document in.
+ * Nothing of the document is drawn, and the server serves none of it, until the code is accepted. The verified
+ * state is bound to this browser's ceremony cookie.
  */
 export default function AccessCodeGate({
   token,
   docTitle,
   testMode,
+  embedded,
 }: {
   token: string;
   docTitle: string;
   testMode: boolean;
+  /** In a host app's frame, the proof needs the cookie flavour a frame sends back (`ceremonyCookie`). */
+  embedded?: boolean;
 }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -36,7 +37,7 @@ export default function AccessCodeGate({
     setMessage(null);
     try {
       const { verified } = await signApi<{ verified: boolean }>(token, "/access-code", {
-        body: { code: code.trim() },
+        body: { code: code.trim(), ...(embedded ? { embedded: true } : {}) },
       });
       if (verified) {
         window.location.reload();
@@ -44,7 +45,6 @@ export default function AccessCodeGate({
       }
       setMessage("That access code isn’t right. Check it with the sender and try again.");
     } catch (err) {
-      // 429 carries the lockout; every other refusal speaks for itself.
       setMessage(
         err instanceof ApiError && err.status === 429
           ? "Too many attempts. Try again in 15 minutes, or ask the sender to reset your code."
@@ -54,8 +54,7 @@ export default function AccessCodeGate({
       );
     } finally {
       setBusy(false);
-      // The button went busy under the signer's focus: hand it back to the code, selected to retype,
-      // so the refusal (the field's description) is read and nobody has to find the field again.
+      // The button went busy under the signer's focus: hand it back to the code, so the refusal is read out.
       requestAnimationFrame(() => input.current?.select());
     }
   }

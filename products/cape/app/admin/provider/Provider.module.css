@@ -25,22 +25,6 @@
 .whereText { font-size: 12.5px; color: var(--fx-muted); line-height: var(--fx-leading-body); }
 .connect { margin: 0; }
 
-/* What Telnyx said, then the two choices. */
-.checked { margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--fx-line-soft); display: grid; gap: 18px; animation: provider-in 360ms var(--fx-ease) both; }
-.checks { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.checks li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 14px; }
-.checks b { font: 400 13px var(--brand-font-mono), monospace; color: var(--fx-ink); }
-.checks small { font-size: 12px; color: var(--fx-muted); }
-.picker { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; max-width: 760px; }
-.picker legend { margin-bottom: 8px; font-weight: 600; font-size: 14px; }
-.pick { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius); background: var(--fx-surface); cursor: pointer; }
-.pick[data-checked] { border-color: var(--fx-accent-ink); box-shadow: inset 0 0 0 1px var(--fx-accent-ink); background: color-mix(in srgb, var(--fx-accent-soft) 55%, var(--fx-surface)); }
-.pick input { width: 16px; height: 16px; margin: 0; accent-color: var(--fx-accent-fill); }
-.pick:has(input:focus-visible) { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
-.pickText { display: grid; gap: 3px; min-width: 0; }
-.pickText strong { font-size: 14px; }
-.pickText small { font-size: 12px; color: var(--fx-muted); overflow-wrap: anywhere; }
-
 /* Numbers: one line each, its LED and its one action. */
 .count { font: 13px/1 var(--brand-font-mono), monospace; color: var(--fx-muted); white-space: nowrap; padding-top: 4px; }
 .count b { font-weight: 400; font-size: 22px; letter-spacing: -0.03em; color: var(--fx-ink); }
@@ -79,18 +63,16 @@
 .requirements li { margin: 3px 0; }
 
 @keyframes provider-in { from { opacity: 0; transform: translateY(4px); } }
-@media (prefers-reduced-motion: reduce) { .checked, .confirm { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .confirm { animation: none; } }
 @media (max-width: 699px) {
   .facts { grid-template-columns: minmax(0, 1fr); }
   .number { grid-template-columns: 9px minmax(0, 1fr); }
   .numberActions { grid-column: 2; justify-content: flex-start; }
   .offers li { grid-template-columns: minmax(0, 1fr); }
   .offers li > button { justify-self: start; }
-  .pick { grid-template-columns: 18px minmax(0, 1fr); }
-  .pick > :last-child:not(.pickText) { grid-column: 2; justify-self: start; }
 }
 
-/* Stage 6 B5: the health checklist — an LED, the row, why, the fix, and the state as a word in a chip. */
+/* Stage 6 B5: the health checklist, an LED, the row, why, the fix, and the state as a word in a chip. */
 .health { display: grid; margin: 0 0 14px; padding: 0; list-style: none; border: 1px solid var(--fx-line); border-radius: var(--fx-radius); overflow: hidden; }
 .health li { display: grid; grid-template-columns: 9px minmax(0, 1fr) auto; align-items: start; gap: 14px; padding: 12px 16px; border-top: 1px solid var(--fx-line-soft); background: var(--fx-surface); }
 .health li:first-child { border-top: 0; }
@@ -116,3 +98,32 @@
   .resource { grid-template-columns: 9px minmax(0, 1fr); }
   .resource .numberActions { grid-column: 2; justify-content: flex-start; }
 }
+
+.providers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--fx-space-4); }
+.provider { display: flex; flex-direction: column; min-width: 0; }
+.provider[data-live] { border-color: var(--fx-accent); }
+.provider[data-live] > header { background: var(--fx-accent-soft); border-radius: var(--fx-radius-lg) var(--fx-radius-lg) 0 0; }
+.providerName { font-size: var(--fx-text-lede); }
+.providerBody { padding: var(--fx-space-5); display: grid; gap: var(--fx-space-4); grid-template-rows: 1fr auto auto; flex: 1; }
+.lines { display: grid; align-content: start; gap: var(--fx-space-4); }
+.line, .receipt, .checkRow, .actions { display: flex; align-items: center; gap: var(--fx-space-3); }
+.line, .receipt, .checkRow { color: var(--fx-muted); font-size: var(--fx-text-ui); }
+.line > div, .checkRow > div { flex: 1; }
+.line strong, .checkRow strong { color: var(--fx-ink); font-weight: var(--fx-weight-label); }
+.line strong { font-size: var(--fx-text-body); font-variant-numeric: tabular-nums; }
+.receipt { padding-top: var(--fx-space-4); border-top: 1px solid var(--fx-line-soft); }
+.actions { flex-wrap: wrap; gap: var(--fx-space-2); }
+.actions:empty { display: none; }
+.checkRow + .checkRow { border-top: 1px solid var(--fx-line-soft); padding-top: var(--fx-space-4); margin-top: var(--fx-space-4); }
+@media (max-width: 580px) {
+  .providerBody { padding: var(--fx-space-4); }
+  .line, .checkRow { display: grid; grid-template-columns: auto 1fr; gap: var(--fx-space-2); }
+  .line > :last-child:not(div), .checkRow > :last-child:not(div) { grid-column: 2; justify-self: start; }
+}
+
+.details { display: grid; gap: var(--fx-space-4); min-width: 0; scroll-margin-top: var(--fx-space-6); }
+.details > .actions { justify-content: space-between; }
+.checks { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.checks li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 14px; }
+.checks b { font: 400 13px var(--brand-font-mono), monospace; color: var(--fx-ink); }
+.checks small { font-size: 12px; color: var(--fx-muted); }

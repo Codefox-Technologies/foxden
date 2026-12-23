@@ -1,19 +1,9 @@
 /**
- * How a page draws its links into Fennec, Arctic and Corsac (phase 4, design §7.6), decided on the server for one
- * reader, so the browser never reads the link form itself (the contract's module signs with `node:crypto`):
- *
- * - **A record the product lets this reader see** is a chip: its own title, its one-line detail, its address and its
- *   state, in the product's words (`show: "record"`).
- * - **A no, or no answer**, where the product's links are live, is the author's shown text, plain: no chip, no title
- *   from the product, no link (`show: "text"`). The browser draws the label the author wrote, nothing else.
- * - **Links not live** (no Admin, or the organisation's switch for the product off) are an ordinary link to the
- *   record's page on the product's origin, when that origin is known (`show: "link"`), with no graph edge; else the
- *   author's text.
- * - **A name typed by hand** (`[[fennec:Apex Rigging]]`) names no record: where the product's links are live it is
- *   `show: "name"`, and editors are offered "Choose the record"; it stays the link it was written as.
- *
- * And `find` for the `[[` picker: the records a writer may see, as the link the picker writes.
+ * Decided on the server for one reader. A no, or no answer, is the author's words alone: no chip, no title
+ * from the product, no link. Links not live are an ordinary link with no graph edge. The browser cannot do
+ * this itself: the contract's module signs with `node:crypto`.
  */
+import { placeName } from "@codefox/shared/apps/places.ts";
 import { SUITE_APPS } from "@codefox/shared/apps/registry.ts";
 import {
   isSuitePrefix,
@@ -31,6 +21,7 @@ import {
 } from "@codefox/shared/contracts/suite-graph.ts";
 import { env, suiteLimits } from "@/lib/config/env";
 import { getDb, type DbOrTx } from "@/lib/db/client";
+import { closedTargets } from "@/lib/links/closed";
 import type { Viewer } from "@/lib/spaces/access";
 import { find, maySee, type SuiteClientOptions } from "./client";
 import { recordKey } from "./refs";
@@ -47,8 +38,6 @@ export interface SuiteProductView {
   /** What a link to it is written with: `fennec:`, `arctic:`, `corsac:`. */
   prefix: SuitePrefix;
   name: string;
-  /** The registry's two letters. */
-  mark: string;
   /** Whether its links are live for this organisation now: chips, the picker and "Choose the record". */
   live: boolean;
 }
@@ -59,6 +48,8 @@ export interface SuiteLinksAnswer {
   links: Record<string, SuiteLinkView>;
   /** Products asked that did not answer: their links are drawn as text. */
   unanswered: SuiteGraphApp[];
+  /** The targets that lead to a page of Library's own this reader may not open (lib/links/closed.ts). */
+  closed: string[];
 }
 
 /** A record the picker offers: the target and label of the link it writes, and what the menu shows. */
@@ -75,18 +66,19 @@ export interface PickableRecord {
 const product = (app: SuiteGraphApp) => SUITE_APPS.find((a) => a.id === app)!;
 
 /** The types a page may link to in this product (a Fennec document is the room picker's alone). */
-export const linkableTypes = (app: SuiteGraphApp): string[] =>
+const linkableTypes = (app: SuiteGraphApp): string[] =>
   Object.entries(SUITE_RECORD_TYPES[app] as Record<string, { linkable: boolean }>).filter(([, s]) => s.linkable).map(([t]) => t);
 
 /** How each of these link targets is drawn for this reader, now. At most the per-view cap times the products is read. */
 export async function suiteLinks(db: DbOrTx, viewer: Viewer, targets: readonly string[], opts: SuiteClientOptions = {}): Promise<SuiteLinksAnswer> {
   const e = opts.env ?? env();
   const states = await suiteProducts(db, viewer.organisationId, e);
-  const products = states.map((s): SuiteProductView => ({ app: s.app, prefix: prefixForApp(s.app), name: product(s.app).name, mark: product(s.app).mark, live: s.live }));
+  const products = states.map((s): SuiteProductView => ({ app: s.app, prefix: prefixForApp(s.app), name: placeName(s.app, product(s.app).name), live: s.live }));
   const live = new Set(states.filter((s) => s.live).map((s) => s.app));
   const origin = new Map(states.map((s) => [s.app, s.origin]));
 
-  const unique = [...new Set(targets)].slice(0, suiteLimits(e).refsPerView * SUITE_GRAPH_APPS.length);
+  const closed = await closedTargets(db, viewer, targets);
+  const unique = [...new Set(targets)].filter((t) => t.includes(":")).slice(0, suiteLimits(e).refsPerView * SUITE_GRAPH_APPS.length);
   const records = new Map<string, SuiteRecordRef>();
   const links: Record<string, SuiteLinkView> = {};
   for (const target of unique) {
@@ -106,7 +98,7 @@ export async function suiteLinks(db: DbOrTx, viewer: Viewer, targets: readonly s
     if (live.has(ref.app)) links[target] = seen ? { show: "record", app: ref.app, type: ref.type, title: seen.title, detail: seen.detail, url: seen.url, ...(seen.state ? { state: seen.state } : {}) } : { show: "text", app: ref.app };
     else links[target] = home && path ? { show: "link", app: ref.app, href: `${home}${path}` } : { show: "text", app: ref.app };
   }
-  return { products, links, unanswered: sight.unanswered };
+  return { products, links, unanswered: sight.unanswered, closed };
 }
 
 /** The label the picker writes for a record: its title, kept to what a link can hold (`suiteLink`'s rule). */
@@ -116,7 +108,6 @@ function labelFor(ref: SuiteRecordRef, title: string): string | null {
   return link.startsWith(head) ? link.slice(head.length, -2) : null;
 }
 
-/** What the `[[` picker offers for `q` in one product: the writer's own matches, of the types a page may link to. */
 export async function pickableRecords(viewer: Viewer, app: SuiteGraphApp, q: string, opts: SuiteClientOptions = {}): Promise<{ records: PickableRecord[]; unanswered: boolean }> {
   const found = await find(viewer, app, q, linkableTypes(app), { ...opts, db: opts.db ?? getDb() });
   return {

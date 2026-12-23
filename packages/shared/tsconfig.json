@@ -8,6 +8,10 @@
     "noUncheckedIndexedAccess": true,
     "esModuleInterop": true,
     "isolatedModules": true,
+    // Node 26 strips types and no longer transforms them (no --experimental-transform-types), and the
+    // demo seed and provision-oauth-client load this source with plain node: no enums, namespaces or
+    // constructor parameter properties.
+    "erasableSyntaxOnly": true,
     "skipLibCheck": true,
     "noEmit": true,
     // This package ships TypeScript source and is compiled by its consumers, so

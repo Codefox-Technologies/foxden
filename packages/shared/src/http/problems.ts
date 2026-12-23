@@ -1,17 +1,8 @@
 import type { z } from "zod/v3";
 
 /**
- * RFC 9457 problem responses — the error shape for keyed endpoints (/api/v1
- * and /api/mcp transport errors). Plain `Response` so route handlers can
- * return it directly.
- *
- * Written twice before this (Corsac and Pampas, the Pampas copy headed "Ported
- * from Corsac"); Pampas' superset is what lands here — `headers` for
- * WWW-Authenticate, and `extensions` for RFC 9457 extension members (a stable
- * machine `code` such as `revision_conflict`, or `issues` carrying validation
- * paths).
- *
- * zod is a type-only import here, so this module stays usable without it.
+ * RFC 9457 problem responses, for keyed endpoints. `headers` for WWW-Authenticate, `extensions` for members such
+ * as a stable machine `code`. zod is a type-only import, so this module works without it.
  */
 export function problem(
   status: number,

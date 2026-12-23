@@ -6,22 +6,15 @@ import { emitRoom, ROOM_PDF_PAGE, type RoomPdfPageDetail } from "./events";
 import styles from "./visitor.module.css";
 
 /**
- * A PDF in a room (design §11.5, §11.9): drawn page by page with PDF.js, fit to the width of the screen,
- * each page painted as it nears the screen (a phone does not hold every page at once), and each page's
- * visibility told to the page as it comes into view and leaves it (`library:room-pdf-page`, ./events.ts),
- * so phase 2's visits work counts reading time per page without editing this file.
- *
- * As the file preview does (components/files/PdfPages.tsx): the legacy build (pdfjs 6's modern build
- * draws blank pages where a browser lacks ES2026 methods), PDF.js' own data from Library (here under the
- * room link's own path, `pdfjs`), range requests so the first page shows before the rest arrives. It
- * draws no toolbar: no print and no download of its own; the room's controls decide those. A file it cannot
- * load says so in the words its item passes (a reference's neutral line), or that it cannot be shown here.
+ * Each page is painted as it nears the screen, since a phone cannot hold them all, and its visibility told
+ * to the page (./events.ts). The legacy build and Library's own PDF.js data are used for the reasons in
+ * components/files/PdfPages.tsx. It draws no print or download of its own; the room's controls decide
+ * those.
  */
 const MAX_WIDTH = 900;
-/** In a custom room a document stands as a part of the room, as wide as the window lets a page that is wider than tall be. */
 const FILL_WIDTH = 1280;
 
-export function RoomPdf({ src, title, data: dataBase, item, unavailable, fill = false }: { src: string; title: string; data: string; item: string; unavailable?: string; /** Fill the width it is given: a page wider than tall up to 1280 px, an upright one still at a reading width. */ fill?: boolean }) {
+export function RoomPdf({ src, title, data: dataBase, item, unavailable, fill = false }: { src: string; title: string; data: string; item: string; unavailable?: string; fill?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const pdf = useRef<PDFDocumentProxy | null>(null);
   const canvases = useRef(new Map<number, HTMLCanvasElement>());
@@ -76,7 +69,6 @@ export function RoomPdf({ src, title, data: dataBase, item, unavailable, fill = 
     return () => ro.disconnect();
   }, [fill, bases]);
 
-  // Painting: each page as it nears the screen, again when the width changes (a phone turned).
   useEffect(() => {
     if (!bases.length || !width || !box.current) return;
     tasks.current.forEach((t) => t.cancel());
@@ -97,7 +89,6 @@ export function RoomPdf({ src, title, data: dataBase, item, unavailable, fill = 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bases, width]);
 
-  // Visibility: a page counts as on screen while a third of it shows, and says so when that changes.
   useEffect(() => {
     if (!bases.length || !width || !box.current) return;
     const seen = new Set<number>();

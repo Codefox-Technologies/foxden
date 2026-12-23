@@ -1,0 +1,65 @@
+/* The reader's pages (ReaderFrame, the hosted sign-up form, the archive): what the company card's own rules in
+   globals.css leave open. The card stands in the middle of the page's ground on a screen with room, its heading
+   breaks where the words do, every row a person presses is a full target on a phone, and the card's parts keep one
+   left edge. Scoped to `.growth-reader-page` so the measures pinned in globals.css (`reader-card.test.ts`) stay as
+   they are. */
+.growth-reader-page:not([data-embed]) { place-items: center; padding-block: var(--fx-space-12) var(--fx-space-12); }
+@media (max-width: 480px) { .growth-reader-page:not([data-embed]) { place-items: start center; padding-block: var(--fx-space-4); } }
+.growth-reader-page .growth-signup-title { text-wrap: pretty; }
+.growth-reader-page .growth-signup-foot { padding-block-start: var(--fx-space-2); }
+/* The card's primary action is as wide as the card, on every reader page; a pair (Yes and No) shares its width. */
+.growth-reader-page .growth-reader-submit { inline-size: 100%; }
+.growth-reader-page .growth-reader-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--fx-space-3); }
+.growth-reader-page .growth-reader-pair > .fx-btn { margin: 0; }
+
+/* A quiet link under the card's action (Choose what you get instead, Withdraw your words): a full row to press on a phone. */
+.growth-reader-link { display: inline-flex; align-items: center; }
+@media (pointer: coarse) {
+  .growth-reader-link { min-block-size: var(--fx-control-h); }
+  .growth-reader-page .fx-choice { min-block-size: var(--fx-control-h); align-items: center; }
+}
+
+/* The preferences page: three parts under one kind of heading (Emails, Ads, Other choices), one Save after the first
+   two, then the other choices as plain rows. Every line of words on it is the interface's size. */
+.growth-reader-page .growth-reader-choices { display: grid; gap: var(--fx-space-6); }
+.growth-reader-section { display: grid; gap: var(--fx-space-3); min-inline-size: 0; }
+.growth-reader-ads-words { margin: 0; color: var(--fx-ink); font-size: var(--fx-text-ui); line-height: var(--fx-leading-body); text-wrap: pretty; }
+.growth-reader-ads-words .growth-reader-net { display: inline-flex; align-items: center; gap: var(--fx-space-1); white-space: nowrap; vertical-align: bottom; }
+.growth-reader-ads-words .growth-reader-net > :first-child { flex: none; }
+.growth-reader-section.growth-reader-others { gap: 0; padding-block-start: var(--fx-space-1); border-block-start: 1px solid var(--fx-line-soft); }
+.growth-reader-more { display: grid; margin: 0; padding: 0; list-style: none; }
+.growth-reader-row { display: grid; justify-items: start; gap: var(--fx-space-1); padding-block: var(--fx-space-4); border-block-end: 1px solid var(--fx-line-soft); }
+.growth-reader-row:last-child { border-block-end: 0; padding-block-end: 0; }
+.growth-reader-page .growth-reader-row-name, .growth-reader-page .growth-reader-part-title { margin: 0; color: var(--fx-ink); font-size: var(--fx-text-ui); font-weight: var(--fx-weight-label); line-height: var(--fx-leading-title); }
+.growth-reader-row-text { margin: 0; color: var(--fx-muted); font-size: var(--fx-text-sm); text-wrap: pretty; }
+.growth-reader-row > form { margin: var(--fx-space-2) 0 0; }
+.growth-reader-row > .fx-alert { justify-self: stretch; }
+
+/* The public archive: each email a row to open, its date first, its first picture beside it where it has one. */
+.growth-reader-issues { display: grid; margin: 0; padding: 0; list-style: none; border-block-start: 1px solid var(--fx-line-soft); }
+.growth-reader-issue { border-block-end: 1px solid var(--fx-line-soft); }
+.growth-reader-issue > a { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--fx-space-1) var(--fx-space-4); padding-block: var(--fx-space-4); color: inherit; text-decoration: none; border-radius: var(--fx-radius); transition: transform var(--fx-motion) var(--fx-ease); }
+.growth-reader-issue > a:hover .growth-reader-issue-subject { text-decoration: underline; text-decoration-color: var(--fx-accent); text-underline-offset: 3px; }
+.growth-reader-issue > a:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+.growth-reader-issue > a:active { transform: scale(var(--fx-press-scale)); }
+.growth-reader-issue-day { grid-column: 1; margin: 0; color: var(--fx-muted); font-size: var(--fx-text-sm); font-variant-numeric: tabular-nums; }
+.growth-reader-issue-subject { grid-column: 1; margin: 0; color: var(--fx-ink); font-weight: var(--fx-weight-label); overflow-wrap: anywhere; text-wrap: pretty; }
+.growth-reader-issue-preview { grid-column: 1; margin: 0; color: var(--fx-muted); font-size: var(--fx-text-sm); text-wrap: pretty; }
+.growth-reader-issue-picture { grid-column: 2; grid-row: 1 / span 3; inline-size: calc(var(--fx-space-12) * 2); aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--fx-radius); background: var(--fx-surface-2); }
+.growth-reader-pages { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--fx-space-4); margin: 0; font-size: var(--fx-text-sm); }
+.growth-reader-pages:empty { display: none; }
+/* On a phone the preview takes the row's whole width under the day, subject and picture, so it is read whole. */
+@media (max-width: 600px) { .growth-reader-issue-picture { grid-row: 1 / span 2; } .growth-reader-issue-preview { grid-column: 1 / -1; } }
+@media (prefers-reduced-motion: reduce) { .growth-reader-issue > a { transition: none; } }
+.growth-reader-page .fx-screen-submit { inline-size: 100%; }
+
+/* A shared results page: its sections on the page's ground, each under a hairline, not boxed; its figures said in one
+   sentence; a path's steps and its count kept apart on a phone; its period choice and a chart's table full targets. */
+.growth-share.growth-share-page { gap: var(--fx-space-8); }
+.growth-share-lede { margin: 0; max-inline-size: 60ch; color: var(--fx-ink-2); font-size: var(--fx-text-body); line-height: var(--fx-leading-body); text-wrap: pretty; }
+.growth-share-lede strong { color: var(--fx-ink); font-weight: var(--fx-weight-label); font-variant-numeric: tabular-nums; }
+@media (pointer: coarse) { .growth-share-period .fx-seg-item { min-block-size: var(--fx-control-h); } }
+.growth-share-part { display: grid; gap: var(--fx-space-4); min-width: 0; padding-block-start: var(--fx-space-6); border-block-start: 1px solid var(--fx-line-soft); }
+.growth-share-part .fx-section-head { margin: 0; }
+/* A legend keeps the browser's own inline padding: the sign-up's "Choose what you get" sits on the fields' edge. */
+.growth-reader-page legend { padding-inline: 0; }

@@ -8,19 +8,16 @@ import { GoogleNotConnected } from "./types";
 interface TokenCache {
   refreshToken: string;
   accessToken: string;
-  /** epoch ms when accessToken expires (with 60s safety margin). */
+  /** Epoch ms, with a 60s safety margin. */
   expiresAt: number;
 }
 
 export interface GoogleConnectionInfo {
   connected: boolean;
   accountEmail: string | null;
-  /** Background auto-sync bookkeeping. Nothing rendered these until now, which
-   * is how a backfill that never advanced past its first chunk stayed invisible. */
   autoSyncAt: Date | null;
   autoSyncNote: string | null;
-  /** Index of the next contact chunk a first-run backfill will pull; null when
-   * no backfill is in flight. */
+  /** The next contact chunk of a first-run backfill; null when none is in flight. */
   backfillCursor: number | null;
 }
 
@@ -49,8 +46,7 @@ export async function saveConnection(
   const existing = (
     await tx.select().from(googleConnections).where(eq(googleConnections.userId, userId)).limit(1)
   )[0];
-  // Google only returns refresh_token on first consent — keep the old one
-  // when a re-connect omits it.
+  // Google returns refresh_token only on first consent: keep the old one when a re-connect omits it.
   let refreshToken = tokens.refresh_token ?? null;
   if (!refreshToken && existing) {
     const prior = JSON.parse(decryptSecret(existing.tokenCache, "google-token")) as TokenCache;
@@ -81,11 +77,7 @@ export async function deleteConnection(tx: DbOrTx, userId: string): Promise<void
   await tx.delete(googleConnections).where(eq(googleConnections.userId, userId));
 }
 
-/**
- * Valid access token for the user, refreshing (and re-persisting)
- * silently when expired. Throws GoogleNotConnected when there is no
- * stored connection.
- */
+/** Refreshed and saved when expired. Throws GoogleNotConnected when there is no stored connection. */
 export async function getAccessToken(
   tx: DbOrTx,
   userId: string,
@@ -113,4 +105,12 @@ export async function getAccessToken(
     })
     .where(eq(googleConnections.userId, userId));
   return { accessToken: next.accessToken, accountEmail: row.accountEmail };
+}
+
+/** The stored key and what it was granted, once it is known to work still: what a copy of the connection needs. */
+export async function connectionKey(tx: DbOrTx, userId: string): Promise<{ refreshToken: string; scopes: string[] }> {
+  await getAccessToken(tx, userId);
+  const [row] = await tx.select().from(googleConnections).where(eq(googleConnections.userId, userId)).limit(1);
+  const cache = JSON.parse(decryptSecret(row!.tokenCache, "google-token")) as TokenCache;
+  return { refreshToken: cache.refreshToken, scopes: row!.scopes.split(/\s+/).filter(Boolean) };
 }

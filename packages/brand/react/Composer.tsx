@@ -51,6 +51,10 @@ export interface ComposerProps extends Omit<ComponentProps<'form'>, 'onSubmit' |
   readOnly?: boolean;
   /** Native character limit in UTF-16 code units; omitted has no limit. */
   maxLength?: number;
+  /** Counts the text the way its destination does (a social network's graphemes, an address as a fixed length); with `max`, the count it draws and the limit Send keeps to. Omitted counts UTF-16 units. */
+  measure?: (text: string) => number;
+  /** The destination's limit, in `measure`'s units: typing may pass it (the count turns red, as a soft limit does) but Send is off past it. Use it in place of maxLength. */
+  max?: number;
   /** People offered after @; defaults to no suggestions. */
   people?: readonly MentionPerson[];
   /** Shows the Reply and Internal note audience switch; defaults to false. */
@@ -75,7 +79,7 @@ export function Composer(props: ComposerProps) {
   return <ComposerForm key={props.draftKey ?? ''} {...props} />;
 }
 function ComposerForm({ name, onSubmit, draftKey, placeholder, label: suppliedLabel, showLabel = false, replyingAs, value, defaultValue = '', onValueChange,
-  disabled, readOnly, maxLength, people = [], allowNotes, mode: controlledMode, defaultMode = 'reply', onModeChange, attachments = true, fileRules, audience, textareaProps,
+  disabled, readOnly, maxLength, measure, max, people = [], allowNotes, mode: controlledMode, defaultMode = 'reply', onModeChange, attachments = true, fileRules, audience, textareaProps,
   className, onKeyDown, onDrop, onPaste, onDragOver, onReset, children, ...props }: ComposerProps) {
   const m = useLocale().messages.conversation, label = suppliedLabel ?? m.messageLabel;
   const [ownMode, setMode] = useState<ComposerMode>(defaultMode), mode = controlledMode ?? ownMode;
@@ -88,7 +92,9 @@ function ComposerForm({ name, onSubmit, draftKey, placeholder, label: suppliedLa
   const sending = useRef(false), mounted = useRef(false), picker = useRef<HTMLDivElement>(null), field = useRef<HTMLTextAreaElement>(null);
   const auto = useId(), errorId = `${auto}-error`, inputId = textareaProps?.id ?? `${auto}-input`, text = value ?? texts[mode];
   const blocked = disabled || readOnly || busy || !ready;
-  const sendable = canSend(text, files[mode].length, !!blocked, maxLength);
+  const measured = max !== undefined ? { measure: measure ?? ((t: string) => t.length), max } : undefined;
+  const sendable = canSend(text, files[mode].length, !!blocked, maxLength, measured);
+  const limit = max ?? maxLength, used = measured ? measured.measure(text) : text.length;
   const chord = useChordFormSubmit(sendable);
   const keyFor = (audience: ComposerMode) => draftKey ? draftStorageKey(draftKey, audience) : undefined;
   useEffect(() => {
@@ -111,8 +117,7 @@ function ComposerForm({ name, onSubmit, draftKey, placeholder, label: suppliedLa
     const key = keyFor(mode); if (key) writeDraft(safeSession, key, next);
     setError('');
   }
-  // Forward files into FileDrop's existing selection and validation path. This
-  // also lets a paste inside the textarea attach files instead of inserting them.
+  // Through FileDrop's own selection and validation. This also lets a paste in the textarea attach files.
   function transferFiles(incoming: File[]) {
     if (blocked || !attachments || !incoming.length) return;
     const transfer = new DataTransfer();
@@ -153,7 +158,7 @@ function ComposerForm({ name, onSubmit, draftKey, placeholder, label: suppliedLa
     {(allowNotes || replyingAs) && <div className="fx-composer-head">{allowNotes ? <fieldset className="fx-composer-modes" disabled={!!blocked}><legend className="fx-visually-hidden">{m.audience}</legend><Segmented label={m.audience} size="sm" value={mode} options={[{ value: 'reply', label: m.reply }, { value: 'note', label: m.note, icon: <Icon name="lock" size={14} /> }]} onValueChange={next => { if (blocked) return; const audience = next as ComposerMode; setTexts(previous => ({ ...previous, [mode]: text })); setMode(audience); onModeChange?.(audience); onValueChange?.(texts[audience]); setError(''); }} /></fieldset> : null}{replyingAs && <span className="fx-composer-sender">{m.replyingAs(replyingAs)}</span>}</div>}
     <input type="hidden" name={`${name}Mode`} value={mode} />
     {!!files[mode].length && <div className="fx-message-attachments">{files[mode].map((file, index) => <Attachment key={`${file.name}-${index}`} name={file.name} size={file.size} type={file.type} disabled={!!blocked} onRemove={() => { setFiles(previous => ({ ...previous, [mode]: previous[mode].filter((_, i) => i !== index) })); setFileRevision(revision => revision + 1); }} />)}</div>}
-    <MentionsTextarea {...textareaProps} ref={node => { field.current = node; if (typeof textareaProps?.ref === 'function') return textareaProps.ref(node); if (textareaProps?.ref) textareaProps.ref.current = node; }} className={cx('fx-composer-input', textareaProps?.className)} people={people} name={name} id={inputId} label={undefined} value={text} onValueChange={change} placeholder={placeholder ?? m.placeholder} autoGrow rows={textareaProps?.rows ?? 3} maxRows={textareaProps?.maxRows ?? 8} maxLength={maxLength} showCount={maxLength !== undefined && text.length >= Math.max(0, maxLength - Math.min(100, Math.ceil(maxLength * .1)))} disabled={disabled || !ready} readOnly={readOnly || busy} aria-invalid={!!error || textareaProps?.['aria-invalid']} aria-describedby={[textareaProps?.['aria-describedby'], error && errorId].filter(Boolean).join(' ') || undefined} />
+    <MentionsTextarea {...textareaProps} ref={node => { field.current = node; if (typeof textareaProps?.ref === 'function') return textareaProps.ref(node); if (textareaProps?.ref) textareaProps.ref.current = node; }} className={cx('fx-composer-input', textareaProps?.className)} people={people} name={name} id={inputId} label={undefined} value={text} onValueChange={change} placeholder={placeholder ?? m.placeholder} autoGrow rows={textareaProps?.rows ?? 3} maxRows={textareaProps?.maxRows ?? 8} maxLength={limit} measure={measured?.measure} showCount={limit !== undefined && used >= Math.max(0, limit - Math.min(100, Math.ceil(limit * .1)))} disabled={disabled || !ready} readOnly={readOnly || busy} aria-invalid={!!error || textareaProps?.['aria-invalid']} aria-describedby={[textareaProps?.['aria-describedby'], error && errorId].filter(Boolean).join(' ') || undefined} />
     {error && <p className="fx-composer-error" id={errorId} role="alert"><Icon name="alert" size={14} />{error}</p>}
     {children}
     {attachments && <FileDrop {...fileRules} key={`${mode}-${fileRevision}`} ref={picker} className="fx-composer-attach" tabIndex={-1} name={`${name}Files`} multiple label={m.attachFiles} disabled={!!blocked} onReject={() => { picker.current?.querySelector<HTMLInputElement>('input[type="file"]')?.setCustomValidity(''); }} onFiles={incoming => setFiles(previous => ({ ...previous, [mode]: [...previous[mode], ...incoming] }))} />}

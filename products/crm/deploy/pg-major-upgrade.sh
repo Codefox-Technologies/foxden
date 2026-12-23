@@ -1,0 +1,1 @@
+../../../scripts/pg-major-upgrade.sh

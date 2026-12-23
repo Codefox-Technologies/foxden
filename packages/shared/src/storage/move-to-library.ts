@@ -1,18 +1,10 @@
 /**
- * Moving a product's old local files into Library, so nothing is left on
- * the product's own volume and the volume can be retired.
- *
- * Three modes, each safe to run again:
- *
- * - `copy` puts every file under the directory into Library under the same key, then checks Library's hash of it
- *   against the local file's. A key Library already holds with the same bytes counts as done.
- * - `verify` changes nothing: it says which files are in Library whole, which are missing and which differ.
- * - `delete` copies first, then removes each local file **only** once Library has proved, by its own hash, that it
- *   holds exactly those bytes. A file that differs, cannot be read or is not a store key is never deleted: it is
- *   reported, and the run exits non-zero, so "nothing left behind" is something the run says, not something hoped.
- *
- * A torn write the local store left (`<key>.tmp-<hex>`, never named by anything) is reported, and removed by
- * `delete`. Empty directories are removed by `delete` after the files.
+ * Moves a product's old local files into Library. Each mode is safe to run again.
+ * - `copy` puts every file under the same key, then checks Library's hash against the local file's.
+ * - `verify` changes nothing.
+ * - `delete` copies, then removes each local file ONLY once Library has proved by its own hash that it holds those
+ * bytes. A file that differs, cannot be read or is not a store key is never deleted: it is reported, and the run
+ * exits non-zero. Torn writes (`<key>.tmp-<hex>`) and then empty directories go too.
  */
 
 import { createHash } from "node:crypto";
@@ -159,10 +151,9 @@ export function leftBehind(report: MoveReport): string[] {
 }
 
 /**
- * The one command every moved product runs (its `scripts/move-files-to-library.ts` is a shim over this):
- * `--verify` reads only, `--delete` copies then removes what Library proved it holds, neither flag copies.
- * Exit 0 only when every file is in Library whole (and, with `--delete`, gone from the volume); 1 when anything is
- * left behind; 2 when the product is not linked to Library, so there is nowhere to move to.
+ * Every moved product's script is a shim over this. `--verify` reads only, `--delete` copies then removes, neither
+ * copies. Exit 0: every file is in Library whole (and, with `--delete`, gone locally); 1: something is left
+ * behind; 2: the product is not linked to Library.
  */
 export async function runMoveToLibraryCli(options: {
   app: LibraryObjectApp;

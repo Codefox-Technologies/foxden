@@ -6,15 +6,9 @@ import type { DbOrTx } from "@/lib/db/client";
 import { users } from "@/lib/db/schema";
 
 /**
- * The person a reader-bound token names, as Corsac's own dashboard knows them:
- * the whole user row, so the ladder sees their role and the share arm their
- * address. Resolved strictly by `app_user_id`, never by email, and refused
- * (null, which reads as "sees nothing") when they are switched off here or
- * Codefox Admin's access feed denies them. An agent is resolved exactly as a
- * person is.
- *
- * The suite MCP token's path (`lib/mcp/suite-auth.ts`) loads neither role nor
- * email and skips `decideAccess`; this one does neither.
+ * Resolved strictly by `app_user_id`, never by email. Null, which reads as "sees nothing", when they are
+ * switched off here or Admin's access feed denies them. The whole row, because the ladder needs the role and
+ * the share arm the address.
  */
 export async function suiteReader(
   dbx: DbOrTx,

@@ -4,18 +4,12 @@ import { activities, deals, users } from "@/db/schema";
 import { touchesTestRecord } from "@/modules/test-records/service";
 import { getSettings } from "@/modules/settings/registry";
 
-/**
- * "They opened it" (play 15): every time a signer first opened a Corsac
- * document Fennec could put on a deal — read back off the timeline, which is
- * where the evidence lives.
- */
+/** Read back off the timeline, which is the only place views are kept. */
 export interface DocumentView {
   activityId: string;
-  /** When they opened it — Corsac's own timestamp, never the delivery's. */
+  /** Corsac's own timestamp, never the delivery's. */
   viewedAt: Date;
-  /** The timeline sentence: "Matthew Adams opened Mutual NDA — Acme". */
   title: string;
-  /** The document's own title, as Corsac sent it. */
   documentTitle: string;
   who: string | null;
   corsacDocumentId: string;
@@ -30,10 +24,9 @@ export interface DocumentView {
 
 const VIEW_EVENT = "recipient.viewed";
 
-/** The most views one read returns — the measure's whole window, not a page of it. */
+/** The measure's whole window, not a page of it. */
 export const VIEWS_CEILING = 10_000;
 
-/** The rows that are views: a `system` activity Corsac's view wrote. */
 function isViewRow() {
   return and(
     eq(activities.kind, "system"),
@@ -42,7 +35,7 @@ function isViewRow() {
   );
 }
 
-/** A Library room's visit on the deal's timeline (phase 2's deal rooms): the one note per visit. */
+/** A Library room's visit on the deal's timeline: one note per visit. */
 export const ROOM_VISIT_EVENT = "room.visit";
 
 export function isRoomVisitRow() {
@@ -54,16 +47,16 @@ export function isRoomVisitRow() {
 }
 
 /**
- * The rows play 15 may ring the deal's owner about: a document's first open, and a room's visit. The
- * list and the measure stay on documents (`isViewRow`): a visit has no signature to wait for.
+ * A document's first open, and a room's visit. The list and the measure stay on documents (`isViewRow`): a
+ * visit has no signature to wait for.
  */
 export function isRingingRow() {
   return or(isViewRow(), isRoomVisitRow())!;
 }
 
 /**
- * What play 15's once-ever key is made of: a document and its recipient, or a room and its invitee, so a
- * room rings once per invitee, ever, as a document rings once per signer.
+ * The once-ever key: a document and its recipient, or a room and its invitee, so a room rings once per
+ * invitee.
  */
 export function roomViewKeys(roomId: string, inviteeId: string): { documentId: string; recipientId: string } {
   return { documentId: `room:${roomId}`, recipientId: `invitee:${inviteeId}` };
@@ -80,11 +73,8 @@ export function viewKeysOf(payload: unknown): { documentId: string; recipientId:
 }
 
 /**
- * Views in the last `days`, newest first, optionally on one deal.
- *
- * ponytail: no index on the payload keys — the time window (and the deal
- * index, when given) is the filter. A table big enough for that to hurt wants
- * an expression index on `payload->>'event'`, not a second table.
+ * No index on the payload keys: the time window (and the deal index, when given) is the filter. If that
+ * gets slow, add an expression index on `payload->>'event'`, not a second table.
  */
 export async function listDocumentViews(
   db: DbOrTx,
@@ -99,7 +89,7 @@ export async function listDocumentViews(
   } = {},
 ): Promise<DocumentView[]> {
   const now = opts.now ?? new Date();
-  // The team's window when none is asked for (`document_view_windows`, Day 8).
+  // The team's window when none is asked for (`document_view_windows`).
   const days = opts.days ?? (await getSettings(db)).documentViewWindows.days;
   const since = new Date(now.getTime() - days * 86_400_000);
   const rows = await db

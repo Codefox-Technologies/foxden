@@ -1,0 +1,12 @@
+/* A shared Results page (analytics DESIGN 11.2): the company's page, no app chrome; layout only, chassis tokens only. */
+.growth-share { box-sizing: border-box; display: grid; gap: var(--fx-space-4); width: min(100%, 1080px); margin: 0 auto; padding: var(--fx-space-8) var(--fx-space-4) var(--fx-space-12); }
+.growth-share[data-embed] { padding: var(--fx-space-2); }
+html:has(.growth-share) body { background: var(--fx-ground); }
+/* In a frame on the company's own site, the page behind is that site's. */
+html:has(.growth-share[data-embed]), html:has(.growth-share[data-embed]) body { background: transparent; }
+.growth-share-head { display: grid; gap: var(--fx-space-2); padding-block-end: var(--fx-space-2); border-block-end: 2px solid var(--fx-accent); }
+.growth-share-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-3); }
+.growth-share-title h1 { margin: 0; color: var(--fx-ink); font: 700 var(--fx-text-title)/1.15 var(--brand-font-display), sans-serif; letter-spacing: -0.015em; text-wrap: balance; }
+.growth-share-period { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-3); color: var(--fx-muted); font-size: var(--fx-text-sm); }
+.growth-share-period strong { color: var(--fx-ink); }
+.growth-share-foot { margin: 0; color: var(--fx-muted); font-size: var(--fx-text-xs); text-align: center; }

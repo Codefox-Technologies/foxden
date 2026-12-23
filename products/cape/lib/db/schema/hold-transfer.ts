@@ -1,13 +1,15 @@
 import { boolean, index, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
-/** A hold of the customer's leg (`03` §1.5) — SQL 0011 is normative. */
 export const holdSpans = pgTable("hold_spans", {
   id: text("id").primaryKey(), // hsp_
   tenantId: text("tenant_id").notNull(),
   clientId: text("client_id").notNull(),
   interactionId: text("interaction_id").notNull(),
   legId: text("leg_id").notNull(),
-  cause: text("cause").notNull(), // 'agent' | 'reattach' | 'transfer' | 'consult' (0041)
+  cause: text("cause").notNull(), // 'agent' 
+  //  'reattach' 
+  //  'transfer' 
+  //  'consult'
   requestedBySessionId: text("requested_by_session_id"),
   holdOperationId: text("hold_operation_id").notNull(),
   unholdOperationId: text("unhold_operation_id"),
@@ -21,24 +23,20 @@ export const holdSpans = pgTable("hold_spans", {
   closeReason: text("close_reason"), // 'unheld' | 'call-ended'
 }, t => [index("hold_spans_interaction_idx").on(t.interactionId, t.requestedAt)]);
 
-/** The one M1 queue per client (`02` §3.2) — SQL 0012 is normative. */
 export const queues = pgTable("queues", {
   id: text("id").primaryKey(), // que_
   tenantId: text("tenant_id").notNull(),
   clientId: text("client_id").notNull(),
   name: text("name").notNull(),
   isDefault: boolean("is_default").notNull().default(false),
-  /** 0014: MW-1's max wait for visits to this queue, 30–600 s. */
   maxWaitSeconds: integer("max_wait_seconds").notNull().default(120),
-  /** 0023: §4.7's Service group — T (SL met = answered within it; 5–600 s, D5: 20) and S (short abandon; 0–60 s, 5). */
+  /** T: the service level is met when answered within it. S: a shorter wait is a short abandon. */
   slThresholdSeconds: integer("sl_threshold_seconds").notNull().default(20),
   shortAbandonSeconds: integer("short_abandon_seconds").notNull().default(5),
-  /** 0040 (plan 05 A1): send calls that visited this queue to AI, when the tenant's policy does too. */
   aiEnabled: boolean("ai_enabled").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-/** A blind transfer (`02` §4.12 TX-3 … TX-7) — SQL 0012 is normative. */
 export const transfers = pgTable("transfers", {
   id: text("id").primaryKey(), // trf_
   tenantId: text("tenant_id").notNull(),
@@ -68,7 +66,6 @@ export const transfers = pgTable("transfers", {
   returnResolvedAt: timestamp("return_resolved_at", { withTimezone: true }),
   returnFailureCause: text("return_failure_cause"),
   returnVisitId: text("return_visit_id"),
-  /** 0018: an anchored external transfer — the allowlisted destination, the leg we originated and its command, its cap. */
   destinationId: text("destination_id"),
   externalLegId: text("external_leg_id"),
   originateCommandId: text("originate_command_id"),
@@ -76,11 +73,10 @@ export const transfers = pgTable("transfers", {
   externalEndedAt: timestamp("external_ended_at", { withTimezone: true }),
   cappedAt: timestamp("capped_at", { withTimezone: true }),
   rescueVisitId: text("rescue_visit_id"),
-  /** 0061 (stage 5f): the outside consult this hand-over came from — its leg, dialled by the consult, not by this transfer. */
+  /** The outside consult this hand-over came from: its leg, dialled by the consult, not by this transfer. */
   consultId: text("consult_id"),
 });
 
-/** The admin-managed allowlist of external transfer destinations (0018). */
 export const transferDestinations = pgTable("transfer_destinations", {
   id: text("id").primaryKey(), // xtd_
   tenantId: text("tenant_id").notNull(),
@@ -95,9 +91,8 @@ export const transferDestinations = pgTable("transfer_destinations", {
 });
 
 /**
- * A lead's directed offer of one waiting caller (0037; plan 04 Phase 1) — SQL 0037 is normative. `assign` offers it to
- * a named agent, `pull` to the lead's own console. One open (`offered`) row per call; it lapses 10 s after it was made
- * if never delivered, 15 s after delivery otherwise, and the caller goes back to everyone.
+ * A lead's directed offer of one waiting caller. One open row per call; it lapses 10 s after it was made if never delivered, 15 s after delivery
+ * otherwise, and the caller goes back to everyone.
  */
 export const offerAssignments = pgTable("offer_assignments", {
   id: text("id").primaryKey(), // oas_
@@ -113,13 +108,10 @@ export const offerAssignments = pgTable("offer_assignments", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   deliveredAt: timestamp("delivered_at", { withTimezone: true }),
   resolvedAt: timestamp("resolved_at", { withTimezone: true }),
-  missFamily: integer("miss_family"), // MS-2: 8 = delivered, not taken (a miss); 7 = never delivered (not one)
+  missFamily: integer("miss_family"), // 8 = delivered, not taken (a miss); 7 = never delivered (not one)
 });
 
-/**
- * A consult of a colleague (plan 04 Phase 2, stage 5c; `02` TX-9 … TX-12) — SQL 0041 is normative. Same room (D1):
- * the colleague joins the caller's conference while the caller is on hold.
- */
+/** A consult of a colleague, who joins the caller's own conference while the caller is on hold. */
 export const consults = pgTable("consults", {
   id: text("id").primaryKey(), // csl_
   tenantId: text("tenant_id").notNull(),
@@ -128,7 +120,8 @@ export const consults = pgTable("consults", {
   fromUserId: text("from_user_id").notNull(),
   fromAgentSessionId: text("from_agent_session_id").notNull(),
   fromLegId: text("from_leg_id").notNull(),
-  targetKind: text("target_kind").notNull().default("agent"), // 'agent' | 'external' (stage 5f, 0061)
+  targetKind: text("target_kind").notNull().default("agent"), // 'agent' 
+  //  'external'
   targetUserId: text("target_user_id"),
   targetAgentSessionId: text("target_agent_session_id"),
   targetLegId: text("target_leg_id"),
@@ -148,7 +141,7 @@ export const consults = pgTable("consults", {
   connectedAt: timestamp("connected_at", { withTimezone: true }),
   conferencedAt: timestamp("conferenced_at", { withTimezone: true }),
   ownerLostAt: timestamp("owner_lost_at", { withTimezone: true }),
-  /** Ruling I2: when the caller became the colleague's; null = she only consulted. */
+  /** When the caller became the colleague's; null = she only consulted. */
   targetTookAt: timestamp("target_took_at", { withTimezone: true }),
   resolvedAt: timestamp("resolved_at", { withTimezone: true }),
 });

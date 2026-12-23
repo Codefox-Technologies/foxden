@@ -80,6 +80,18 @@ While the agent holds a conversation, its owner button reads **Agent**.
   and its menu says "You're handling this; the agent is paused."
 - To give it back, choose **Return to agent** in the owner menu.
 
+## Turn a conversation into work
+
+Where Sechura is connected, **Add to Work** above the reply box puts what the customer asked for on a board.
+
+1. Select **Add to Work**. The title and the customer's last message are filled in; change them as you like.
+2. Choose the **Board**. When the customer is a contact of a client with a board of its own, that board is chosen for you.
+3. Select **Add to Work**.
+
+The item shows above the reply box with its stage, its due date and who has it, for everyone who may see it in Sechura.
+When it is finished, whoever holds the conversation gets a notice, and the conversation offers **Write to** the customer
+with a reply to check and send. Nothing is sent to the customer by itself.
+
 ## Delete a visitor's data
 
 When a visitor asks for their data to be deleted, someone who can manage Culpeo can do it from the conversation.
@@ -88,8 +100,8 @@ When a visitor asks for their data to be deleted, someone who can manage Culpeo 
 2. Select **Delete this visitor's data**, and confirm with **Delete their data**.
 
 Culpeo deletes the visitor's contact details and every conversation they had, in every inbox, with each message, image,
-note and tag. This cannot be undone. Emails already sent and Slack threads already posted are not reached. Culpeo keeps
-one line in its activity history saying who did it and how many conversations went, with nothing about the visitor.
+note and tag. This cannot be undone. Emails already sent, Slack threads already posted and pages written up
+in Documents are not reached. Culpeo keeps one line in its activity history saying who did it and how many conversations went, with nothing about the visitor.
 
 ## Work faster with the keyboard
 
@@ -104,11 +116,30 @@ one line in its activity history saying who did it and how many conversations we
 
 Ctrl K (⌘K on a Mac) opens the command menu.
 
+## Answer an email
+
+When your server [receives email](/self-host/running-culpeo#receive-email), a message to a channel's email address opens a
+conversation marked **Email**, with its files. Your reply goes back as an email in the same thread, and the customer's
+answer returns to the same conversation.
+
+- A person sends every reply. The agent can write you a draft, and never answers an email itself.
+- An automatic email, such as an out-of-office message, is kept without a notice and can't be answered.
+- The customer card shows only when the sender's domain signed the email. Without that, anyone could have written the
+  address, so Culpeo says so and keeps the email apart from that customer's conversations.
+- If a reply can't be delivered, a note in the conversation says so and it waits for an answer again.
+
 ## Choose your notifications
 
-The bell has five topics: **New conversations**, **Assigned to you**, **Handoffs from the agent**, **Replies on yours**
-and **Mentions in notes**. For each, choose whether it shows in the bell and whether it is emailed to you. Email is offered
+The bell has six topics: **New conversations**, **Your clients**, **Assigned to you**, **Handoffs from the agent**,
+**Replies on yours** and **Mentions in notes**. For each, choose whether it shows in the bell and whether it is emailed to you. Email is offered
 only when your server can send it.
+
+One conversation is one notice while its customer waits. A handoff, or the customer writing again, takes the place of
+the notice you have, instead of adding another; a notice about one of your clients stays until you read it. An assignment and a mention are notices of their own.
+
+**Your clients** needs Fennec. When somebody starts a conversation with the email of a person whose open opportunity or
+lead you own, in an inbox you can see, the notice says whose email it is. You get it once for each conversation, in place
+of the general one. Nobody checks that the email is really theirs, and the notice says so.
 
 ## Troubleshooting
 
@@ -128,7 +159,7 @@ Reply, assign it or change its status to take it over first.
 ### There is no Draft reply button
 
 Drafts are off for this inbox, so **Draft reply** and **Summarize conversation** are not shown. Ask someone who can
-manage Culpeo to choose **Drafts for human review** in its AI settings. An assistant or the API asking for a draft in
+manage Culpeo to choose **Drafts replies for people** on the channel's **Agent** card. An assistant or the API asking for a draft in
 that inbox gets "A manager must switch on draft assistance for this inbox." **Draft reply** is also hidden while the
 conversation is assigned to someone else.
 

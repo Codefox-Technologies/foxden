@@ -1,0 +1,227 @@
+{
+  "format": "workspace.config.v1",
+  "template": {
+    "key": "tracker",
+    "name": "Project tracker",
+    "version": "1.0.0",
+    "description": "The simple project board: tasks grouped by phase, each with an owner, a status you change in one click, a priority, dates and an estimate. See it as a table, a kanban, a timeline or a calendar. When a task gets stuck its owner hears about it, and everyone is reminded the day before something is due.",
+    "summary": "A project, phase by phase: owners, dates, priorities and what's stuck.",
+    "category": "projects",
+    "icon": "folder",
+    "colour": "sky"
+  },
+  "types": [
+    {
+      "key": "task",
+      "name": "Task",
+      "numberPrefix": "TSK",
+      "fields": [
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "stages": [
+            {"key": "not_started", "label": "Not started", "category": "open", "colour": "grey", "position": 0},
+            {"key": "working", "label": "Working on it", "category": "open", "colour": "clay", "position": 1},
+            {"key": "stuck", "label": "Stuck", "category": "open", "colour": "rose", "position": 2},
+            {"key": "done", "label": "Done", "category": "done", "colour": "moss", "position": 3}
+          ],
+          "position": 0
+        },
+        {"key": "owner", "name": "Owner", "type": "person", "position": 1},
+        {
+          "key": "phase",
+          "name": "Phase",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Plan", "colour": "sky"},
+              {"label": "Design", "colour": "plum"},
+              {"label": "Build", "colour": "indigo"},
+              {"label": "Test", "colour": "sand"},
+              {"label": "Launch", "colour": "moss"}
+            ]
+          },
+          "position": 2
+        },
+        {
+          "key": "priority",
+          "name": "Priority",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "High", "colour": "rose"},
+              {"label": "Medium", "colour": "sand"},
+              {"label": "Low", "colour": "sky"}
+            ]
+          },
+          "position": 3
+        },
+        {"key": "timeline", "name": "Timeline", "type": "date_range", "position": 4},
+        {"key": "due", "name": "Due date", "type": "date", "position": 5},
+        {"key": "estimate", "name": "Estimate (hours)", "type": "number", "position": 6},
+        {"key": "completed_on", "name": "Completed on", "type": "date", "position": 7},
+        {"key": "notes", "name": "Notes", "type": "long_text", "position": 8},
+        {"key": "files", "name": "Files", "type": "file", "position": 9}
+      ]
+    }
+  ],
+  "boards": [
+    {
+      "key": "tasks",
+      "name": "Project tracker",
+      "objectType": "task",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "One project, phase by phase: who does what, by when, and what's stuck.",
+      "views": [
+        {
+          "key": "all",
+          "name": "Main table",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "due"}, "dir": "asc"}],
+            "groupBy": {"field": "phase"},
+            "columns": ["title", "owner", "status", "priority", "timeline", "due", "estimate"],
+            "summaries": {"status": "distribution", "priority": "distribution", "estimate": "sum", "due": "span"}
+          },
+          "position": 0
+        },
+        {
+          "key": "board",
+          "name": "Kanban",
+          "kind": "kanban",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "owner", "priority", "due"],
+            "kanban": {"statusField": "status"}
+          },
+          "position": 1
+        },
+        {
+          "key": "gantt",
+          "name": "Timeline",
+          "kind": "timeline",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": {"field": "phase"},
+            "columns": ["title", "owner", "status"],
+            "timeline": {"startField": "timeline", "endField": null, "dependencyField": null}
+          },
+          "position": 2
+        },
+        {
+          "key": "calendar",
+          "name": "Calendar",
+          "kind": "calendar",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "owner"],
+            "calendar": {"startField": "due", "endField": null}
+          },
+          "position": 3
+        }
+      ]
+    }
+  ],
+  "automations": [
+    {
+      "key": "stuck_tell",
+      "name": "Stuck → owner told",
+      "objectType": "task",
+      "boards": ["tasks"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "stuck"},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "owner"}],
+            "message": "{{record.title}} is stuck: can you unblock it?"
+          }
+        ]
+      }
+    },
+    {
+      "key": "done_date",
+      "name": "Done → completion date",
+      "objectType": "task",
+      "boards": ["tasks"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "done"},
+        "conditions": {"op": "is_empty", "left": {"field": "completed_on"}},
+        "actions": [{"kind": "set_field", "field": "completed_on", "value": "{{today}}"}]
+      }
+    },
+    {
+      "key": "due_soon",
+      "name": "Due tomorrow → owner reminded",
+      "objectType": "task",
+      "boards": ["tasks"],
+      "definition": {
+        "trigger": {"kind": "date.reached", "field": "due", "offset": "-1d"},
+        "conditions": {"op": "neq", "left": {"field": "status"}, "right": "done"},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "owner"}],
+            "message": "{{record.title}} is due tomorrow"
+          }
+        ]
+      }
+    }
+  ],
+  "dashboards": [
+    {
+      "key": "status",
+      "name": "Project status",
+      "widgets": [
+        {
+          "kind": "progress",
+          "title": "Tasks done",
+          "definition": {"source": {"boards": ["tasks"], "filter": null}, "statusField": "status"}
+        },
+        {
+          "kind": "number",
+          "title": "Stuck",
+          "definition": {
+            "source": {"boards": ["tasks"], "filter": {"op": "eq", "left": {"field": "status"}, "right": "stuck"}},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "Hours planned",
+          "definition": {"source": {"boards": ["tasks"], "filter": null}, "metric": {"agg": "sum", "field": "estimate"}}
+        },
+        {
+          "kind": "chart",
+          "title": "Tasks by phase",
+          "definition": {
+            "source": {"boards": ["tasks"], "filter": null},
+            "chart": "bar",
+            "groupBy": {"field": "phase"},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Tasks by status",
+          "definition": {
+            "source": {"boards": ["tasks"], "filter": null},
+            "chart": "pie",
+            "groupBy": {"field": "status"},
+            "metric": {"agg": "count"}
+          }
+        }
+      ]
+    }
+  ]
+}

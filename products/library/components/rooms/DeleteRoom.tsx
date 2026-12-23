@@ -11,8 +11,8 @@ import { caught } from "./failed";
 const names = (people: readonly string[]) => (people.length <= 1 ? (people[0] ?? "") : `${people.slice(0, -1).join(", ")} and ${people.at(-1)}`);
 
 /**
- * Delete room (rooms redesign §8): softly. The confirm names what stops (every link answers as an unknown one)
- * and what stays (its visits, its history), and the toast that follows offers Undo (G1). There is no hard delete.
+ * A soft delete: every link answers as an unknown one, and the visits and history stay. The confirm names
+ * both, and the toast offers Undo. There is no hard delete.
  */
 export function useDeleteRoom({ roomId, roomName, people, visits }: { roomId: string; roomName: string; people: string[]; visits: number }) {
   const confirm = useConfirm();
@@ -48,7 +48,6 @@ export function useDeleteRoom({ roomId, roomName, people, visits }: { roomId: st
   return { remove, busy };
 }
 
-/** Delete room as a button, in the room's settings; the bar's menu asks the same way. */
 export function DeleteRoom(props: { roomId: string; roomName: string; people: string[]; visits: number }) {
   const { remove, busy } = useDeleteRoom(props);
   return (

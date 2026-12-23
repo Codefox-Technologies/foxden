@@ -1,8 +1,6 @@
 /**
- * The image that is selected in a page being edited, and where. Chosen with the pointer it is a node selection;
- * chosen with the keyboard (Shift and an arrow over it) it is a range that holds the image and nothing else. Both
- * count, so the image's tools (its width and its alt text, components/editor/PageEditor.tsx) come up for either, and
- * the tools for selected text stay away from a selection that is only an image.
+ * Chosen with the pointer it is a node selection; with the keyboard, a range that holds the image and
+ * nothing else. Both count, so the image's tools come up for either and the text tools for neither.
  */
 import { NodeSelection, type EditorState } from "@tiptap/pm/state";
 

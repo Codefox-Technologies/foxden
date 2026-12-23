@@ -1,0 +1,56 @@
+# Growth on the box's one Postgres (packages/postgres/box), instead of its own `db`. `foxden init` puts a new install
+# there; on a box that runs its own `db`, the switch is `box-postgres.sh adopt growth --install-dir /opt/growth`, never
+# by hand: it moves the data, then adds this file to COMPOSE_FILE and sets BOX_POSTGRES in /opt/growth/.env, and
+# `box-postgres.sh release growth` takes both out again. Without those two lines this file is inert and Growth runs on
+# its own `db`. Growth's row for box-postgres.sh is deploy/box-facts.env beside this file, as Pulse's is.
+#
+# It ships in deploy/ with every build, so the box always has the copy that matches its compose file.
+#
+#   COMPOSE_FILE=docker-compose.deploy.yml:deploy/shared-db.compose.yml
+#   BOX_POSTGRES=foxden-postgres
+#
+# What changes: `db` is behind a profile nobody turns on (its volume stays, which is the way back), migrate, app,
+# worker and sender reach the box server on Growth's own network to it (foxden-postgres-growth: no other product's
+# containers are on it), and the box updater snapshots this one database on the box server (while this file is in
+# COMPOSE_FILE and BOX_POSTGRES is set). What does not: the logins (the owner `growth` with .env's POSTGRES_PASSWORD,
+# the runtime login `growth_app`), the migrate one-shot, the box updater's rollback unit (this one database), and every
+# other service.
+services:
+  db:
+    profiles: ["own-db"]
+
+  migrate:
+    # Only `db` leaves; migrate waited for nothing else.
+    depends_on: !reset {}
+    networks: [default, box-postgres]
+    environment:
+      DATABASE_URL: postgres://growth:${POSTGRES_PASSWORD}@${BOX_POSTGRES:?set by box-postgres.sh adopt}:5432/growth
+
+  app:
+    depends_on: !override
+      migrate:
+        condition: service_completed_successfully
+    networks: [default, box-postgres]
+    environment:
+      DATABASE_URL: postgres://growth_app:${GROWTH_DB_APP_PASSWORD:?set in /opt/growth/.env}@${BOX_POSTGRES:?set by box-postgres.sh adopt}:5432/growth
+
+  worker:
+    depends_on: !override
+      migrate:
+        condition: service_completed_successfully
+    networks: [default, box-postgres]
+    environment:
+      DATABASE_URL: postgres://growth_app:${GROWTH_DB_APP_PASSWORD:?set in /opt/growth/.env}@${BOX_POSTGRES:?set by box-postgres.sh adopt}:5432/growth
+
+  sender:
+    depends_on: !override
+      migrate:
+        condition: service_completed_successfully
+    networks: [default, box-postgres]
+    environment:
+      DATABASE_URL: postgres://growth_app:${GROWTH_DB_APP_PASSWORD:?set in /opt/growth/.env}@${BOX_POSTGRES:?set by box-postgres.sh adopt}:5432/growth
+
+networks:
+  box-postgres:
+    external: true
+    name: foxden-postgres-growth

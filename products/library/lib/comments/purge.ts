@@ -1,9 +1,8 @@
 /**
- * A purge (design §5.3) and comments: called by the write path's `purgeComments` seam (lib/write/seams.ts)
- * in the purge's transaction, after the versions and the live doc's log are rewritten. Every quote, its
- * context and every comment body on the page holding the purged text has it replaced (resolved threads and
- * deleted comments too), and each credential flag is worked out again from what is left. The purge's new
- * epoch drops every live position, so each open thread's quote is found again in what the page now holds.
+ * In the purge's transaction, after the versions and the log are rewritten. Every quote, its context and
+ * every comment body holding the purged text has it replaced (resolved threads and deleted comments too),
+ * and each credential flag is worked out again. The new epoch drops every live position, so each open
+ * thread's quote is found again.
  */
 import { and, eq, inArray, or, sql, type SQLWrapper } from "drizzle-orm";
 import type { Tx } from "@/lib/db/client";

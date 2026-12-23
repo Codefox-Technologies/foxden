@@ -49,7 +49,7 @@ button:is(.fx-btn, .fx-seg-item, .fx-menu-item, .fx-filter-trigger, .fx-filter-o
 @media (max-width: 639px) {
   .lib-wide-only { display: none; }
   .lib-narrow-only { display: inline-flex; }
-  .lib-phone-fold > button, .lib-phone-fold > .lib-export > button { display: none; }
+  .lib-phone-fold > button { display: none; }
 }
 
 /* ---------- under the page: a new page inside, the last edit and history, and what links here ---------- */
@@ -57,10 +57,6 @@ button:is(.fx-btn, .fx-seg-item, .fx-menu-item, .fx-filter-trigger, .fx-filter-o
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--fx-space-2) var(--fx-space-4);
   margin-top: var(--fx-space-8); padding-top: var(--fx-space-3); border-top: 1px solid var(--fx-line-soft);
 }
-.lib-doc-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; margin: 0 0 0 auto; color: var(--fx-muted); font-size: var(--fx-text-sm); }
-.lib-doc-meta > * + *::before { content: "·" / ""; display: inline-block; margin-right: 6px; color: var(--fx-muted-soft); }
-.lib-doc-meta a { color: var(--fx-muted); }
-.lib-doc-meta a:hover { color: var(--fx-ink); }
 .lib-quiet-btn { gap: 6px; margin-left: -8px; color: var(--fx-muted); }
 .lib-quiet-btn:hover { color: var(--fx-ink); }
 .lib-new-inside { display: flex; flex: 1 1 100%; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); }
@@ -117,15 +113,15 @@ div.lib-doc table { display: block; width: max-content; max-width: 100%; overflo
 /* ---------- history and compare ---------- */
 .lib-compare-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2) var(--fx-space-3); color: var(--fx-muted); font-size: var(--fx-text-sm); }
 .lib-compare-form .fx-select { width: auto; min-width: 4.5rem; }
-.lib-versions td { vertical-align: top; }
 .lib-version-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.lib-version-menu { margin-left: auto; }
 /* A version's number reads that version beside the list (the side panel): the ink of the row, its line on hover. */
-.lib-version-tags a { color: var(--fx-ink); text-decoration: none; border-radius: 3px; }
-.lib-version-tags a:hover { text-decoration: underline; }
-.lib-version-tags a:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 2px; }
+.lib-version-tags > a { color: var(--fx-ink); text-decoration: none; border-radius: 3px; }
+.lib-version-tags > a:hover { text-decoration: underline; }
+.lib-version-tags > a:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 2px; }
 /* Under a thumb the number is a 44px target, its box spilling into the row's padding rather than moving the row. */
 @media (pointer: coarse), (max-width: 639px) {
-  .lib-version-tags a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; margin: -12px 0 -12px -12px; padding-left: 12px; box-sizing: border-box; }
+  .lib-version-tags > a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; margin: -12px 0 -12px -12px; padding-left: 12px; box-sizing: border-box; }
 }
 .lib-version-note { margin: 0; color: var(--fx-ink); }
 .lib-version-how { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 0; color: var(--fx-muted); font-size: var(--fx-text-sm); }

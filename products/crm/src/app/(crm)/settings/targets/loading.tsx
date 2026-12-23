@@ -4,7 +4,6 @@ import { SettingsSectionSkeleton } from "@/components/skeletons";
 import { SettingsPageHeader, SettingsStack } from "../components";
 import { SETTINGS_HEADS } from "../heads";
 
-/** Sales targets' own head, its line on three rows and its two buttons, over its two cards (Corwin). */
 export default function TargetsLoading() {
   return (
     <Loading>

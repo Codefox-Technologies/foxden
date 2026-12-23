@@ -963,7 +963,7 @@ body {
   text-overflow: ellipsis;
 }
 /* A chip of words alone ends in an ellipsis rather than a clean cut when its
-   column is narrow (the Copilot open beside a list): a flex box cuts, a line
+   column is narrow: a flex box cuts, a line
    box ellipsises. A chip with an icon keeps its flex layout and its gap. */
 .fx-table td .fx-chip:not(:has(svg)) {
   display: inline-block;
@@ -1209,7 +1209,7 @@ textarea {
    a company with a vertical under its name was a taller row than one
    without), and a name without its second line on the row's centre line like
    every other cell (the empty line used to keep its space, which drew
-   "Roar Africa" at the top of its row beside a centred logo). A cell's second
+   a company's name at the top of its row beside a centred logo). A cell's second
    line is `fx-cell-sub`: one line cut with an ellipsis, and none at all when
    it is empty. The row height is the cell's, not its content's: once any row
    has a second line, every row is the two-line height, and a lone name is
@@ -1718,15 +1718,6 @@ html[data-navigating] body {
   z-index: 3;
 }
 
-/* The CRM Copilot open beside the page (copilot.tsx sets the attribute): on a
-   wide screen the main column gives the panel its 440px instead of sitting
-   under it. Narrower screens keep the panel over the page. */
-@media (min-width: 1280px) {
-  html[data-copilot="open"] .fx-shell-main {
-    margin-right: 440px;
-  }
-}
-
 /* The class-based theme maps every shared surface to Fennec's dark palette. */
 .dark {
   color-scheme: dark;
@@ -1951,13 +1942,6 @@ html[data-navigating] body {
 :root:not([data-den="v9"]) .fx-rail-link:hover .fx-rail-icon {
   color: var(--fx-accent-ink);
 }
-/* "More" holds what nobody uses: grey marks, not the accent, until pointed at. */
-:root:not([data-den="v9"]) .fx-rail-link .rail-quiet {
-  color: var(--fx-muted-soft);
-}
-.fx-rail-link:is(:hover, .fx-rail-link-active) .rail-quiet {
-  color: inherit;
-}
 /* A pinned saved view, under its list (Corwin): indented past the
    list's icon and a step smaller, and left out of the icon column, where it
    would be one more star nobody can tell apart. */
@@ -1991,7 +1975,7 @@ html[data-navigating] body {
   padding-right: 12px;
 }
 /* Fennec's own tools in the suite's foot (ProductRail puts them after Report a
-   bug and Help): the Copilot across, then the alerts, the sidebar's own
+   bug and Help): the assistant's button across, then the alerts, the sidebar's own
    layout and Appearance as icons beside each other. The foot and the account
    block are the suite's, unchanged. Stacked in the 72px icon column. */
 .rail-tools {
@@ -2001,14 +1985,14 @@ html[data-navigating] body {
   gap: 6px;
   margin-top: 6px;
 }
-.rail-tools > :first-child:has([data-copilot-launcher]) {
+.rail-tools > :first-child:has(.fx-ask-trigger) {
   flex-basis: 100%;
 }
 .fx-rail-collapsed .rail-tools {
   flex-direction: column;
   flex-wrap: nowrap;
 }
-.fx-rail-collapsed .rail-tools > :first-child:has([data-copilot-launcher]) {
+.fx-rail-collapsed .rail-tools > :first-child:has(.fx-ask-trigger) {
   flex-basis: auto;
   align-self: stretch;
 }

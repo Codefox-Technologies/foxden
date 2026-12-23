@@ -1,33 +1,14 @@
 /**
- * Note templates: the structure a meeting's AI notes are written in.
- *
- * A template is a list of sections (a heading, what goes under it, and whether
- * that is a paragraph or bullets) appended to the notes prompt, never put in
- * its place: the Granola-style rewrite of the user's own notes, the fence and
- * the no-invention rule all still run. The recap call (TL;DR, decisions,
- * action items) never sees a template, so the summary, its ticks and the CRM
- * event keep one shape whatever the notes look like.
- *
- * Built-ins only, in code: there is no table and nothing to seed or migrate.
- * The section shape follows Meetily's templates (MIT); every section's text is
- * our own. "standard" is the explicit choice of no structure: it is stored on
- * a meeting like any other id, so a series that switched back to plain notes
- * is not pulled into an earlier template, and it composes to the base prompt
- * byte for byte.
- *
- * No server-only imports: the meeting page reads this list for its picker.
- * That is also why the strict zod schema every built-in is held to lives in
- * note-templates.test.ts rather than here: it would put zod in the meeting
- * page's bundle to check constants. It moves here when a template can come
- * from anywhere but this file.
+ * A template's sections are added to the notes prompt, never put in its place, and the recap never sees them,
+ * so the summary keeps one shape. "standard" is a stored choice: it keeps a series that went back to plain
+ * notes from picking up an older template. No server-only imports, and no zod: the meeting page reads this
+ * list.
  */
 
-export type NoteSectionFormat = "paragraph" | "list";
+type NoteSectionFormat = "paragraph" | "list";
 
-export interface NoteSection {
-  /** Rendered as the `## ` heading, in the order given. */
+interface NoteSection {
   title: string;
-  /** What belongs under the heading, addressed to the model. */
   instruction: string;
   format: NoteSectionFormat;
 }
@@ -35,7 +16,6 @@ export interface NoteSection {
 export interface NoteTemplate {
   id: string;
   title: string;
-  /** One line for the picker and for `list_note_templates`. */
   description: string;
   sections: readonly NoteSection[];
 }
@@ -252,15 +232,12 @@ export const NOTE_TEMPLATES: readonly NoteTemplate[] = [
 
 const BY_ID = new Map(NOTE_TEMPLATES.map((t) => [t.id, t]));
 
-/** Whether `id` names a template a meeting may be written in, "standard" included. */
+/** "standard" included. */
 export function isNoteTemplateId(id: unknown): id is string {
   return typeof id === "string" && BY_ID.has(id);
 }
 
-/**
- * The template behind an id. Null for no id and for an id that is not a
- * template (one stored by an older build, say): those are the standard notes.
- */
+/** Null for no id or an unknown one: the standard notes. */
 export function noteTemplate(id: string | null | undefined): NoteTemplate | null {
   return (id && BY_ID.get(id)) || null;
 }
@@ -270,11 +247,7 @@ const FORMAT_HINT: Record<NoteSectionFormat, string> = {
   list: "bullets",
 };
 
-/**
- * The notes system prompt for a template: `base` itself when there is no
- * template or it has no sections (the standard notes, unchanged byte for
- * byte), otherwise `base` with the sections and their rules after it.
- */
+/** `base` unchanged when there is no template or it has no sections. */
 export function composeNotesSystemPrompt(base: string, template: NoteTemplate | null): string {
   if (!template || template.sections.length === 0) return base;
   return [

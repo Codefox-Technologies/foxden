@@ -6,7 +6,7 @@ import { exports as exportsTable, forms } from "@/lib/db/schema";
 import { exportFileName } from "@/lib/exports/csv";
 import { verifyExportSig } from "@/lib/exports/sign";
 import { getExportStatus } from "@/lib/exports/status";
-import { contentDispositionFor } from "@/lib/files/signed-url";
+import { contentDisposition } from "@codefox/shared/files/serve.ts";
 import { getObjectStream } from "@/lib/storage";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -15,16 +15,8 @@ type Ctx = { params: Promise<{ id: string }> };
 const EXPORT_NOT_FOUND = "There is no export with that id";
 
 /**
- * GET /api/v1/exports/{id} — two modes on one path (Task 7's route inventory
- * counts this file once):
- *
- * - `?exp&sig` present: the signed download. The sig IS the authorization
- *   (the /api/public/files capability-URL rule — no bearer, no Origin check),
- *   uniform 404 for every failure. It expires when the CSV's 7-day retention
- *   does, so a URL can never outlive its file.
- * - otherwise: bearer-authed status JSON. The export id is not form-scoped at
- *   the wire — any read key sees any export, exactly as any dashboard
- *   operator would (single-operator instance, no per-form ACL).
+ * With `?exp&sig` the sig is the authorization (no bearer, no Origin check), with a uniform 404 for every failure.
+ * Otherwise bearer: any read key sees any export, as any dashboard operator would.
  */
 export async function GET(req: Request, ctx: Ctx): Promise<Response> {
   const { id } = await ctx.params;
@@ -42,7 +34,7 @@ export async function GET(req: Request, ctx: Ctx): Promise<Response> {
     return new Response(getObjectStream(row.storageKey), {
       headers: {
         "content-type": "text/csv; charset=utf-8",
-        "content-disposition": contentDispositionFor(exportFileName(row.formKey, row.createdAt), false),
+        "content-disposition": contentDisposition(exportFileName(row.formKey, row.createdAt)),
         "x-content-type-options": "nosniff",
         "cache-control": "private, no-store",
       },

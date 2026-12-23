@@ -1,71 +1,53 @@
 import { sql, type SQL } from "drizzle-orm";
 import type { DbOrTx } from "@/db/client";
-import { companyLogo } from "@/modules/brand-kit/logo";
 import { validAudit } from "@/modules/leads/progression-sql";
 import { stageLabel } from "@/modules/leads/stage-labels";
 import { listPipelinesWithStages } from "@/modules/pipelines/service";
 import { getSettings } from "@/modules/settings/registry";
-import { isTestDeal } from "@/modules/test-records/service";
 import { LEGACY_DISCOVERY_KEY, STAGE_KEY } from "@/modules/leads/stage-roles";
 
 /**
- * The sales cycle in days (Bastian: "a time tracker that tracks the
- * amount of time spent in each stage and the total time from discovery booked
- * to closed", won and lost apart).
- *
- * The clock starts when the lead behind an opportunity entered Discovery
- * booked (else Discovery sat, else the opportunity's opening, which is where
- * one with no lead or no discovery behind it starts) and stops when the
- * opportunity closed. In between, each step holds the time the record spent
- * in it, every visit added up: the lead's Discovery booked and Discovery sat,
- * then each open stage of the opportunity's pipeline. Time spent anywhere
- * else (back at Contacted after a no-show, say) is in the total and in no
- * step, so the steps need not add up to it.
- *
- * Where it has been is the audit trail the reports trust: `lead.stage_changed`
- * (and the converted and disqualified moves) and `deal.stage_changed`, without
- * the moves `validAudit` drops (undone within a minute, or marked a mistake).
- * Days are calendar days, 24 hours each.
+ * The clock starts when the lead behind an opportunity entered Discovery booked (else Discovery sat, else
+ * the opportunity's opening) and stops when it closed. Each step adds up every visit. Time spent anywhere
+ * else is in the total and in no step, so the steps need not add up to it. Read from the audit trail
+ * through `validAudit`, which drops undone and mistaken moves. Days are 24 hours each.
  */
 
 const DAY_MS = 86_400_000;
 
-/** A lead status as the step it is; `discovery` is Discovery booked's name before migration 0016. */
+/** `discovery` is an older name for Discovery booked. */
 const LEAD_STEP: Record<string, string> = {
   [LEGACY_DISCOVERY_KEY]: "discovery_booked",
   [STAGE_KEY.meeting_booked]: "discovery_booked",
   [STAGE_KEY.meeting_held]: "discovery_sat",
 };
-/** The lead's two steps, in order, by the status each is held in. */
+/** In order, by the status each is held in. */
 const DISCOVERY_STEPS = [
   { key: "discovery_booked", status: STAGE_KEY.meeting_booked },
   { key: "discovery_sat", status: STAGE_KEY.meeting_held },
 ] as const;
 
-/** Where a cycle's clock started. */
 export type CycleStart = "discovery_booked" | "discovery_sat" | "opened";
 
-/** One stage move from the audit trail, oldest first, with `validAudit`'s verdict. */
-export interface Move {
+/** Oldest first, with `validAudit`'s verdict. */
+interface Move {
   at: Date;
   from: string | null;
   to: string | null;
   valid: boolean;
 }
 
-/** The record entered `key` at `at`. */
 interface Visit {
   key: string;
   at: Date;
 }
 
 /**
- * Where a record has been, oldest first: where it was created (the first
- * move's `from`, read off every move, since an undone first move still left
- * from there), then every move that stands. When the trail does not end where
- * the record is, the record is right and it got there at `currentSince`.
+ * Oldest first: where it was created (the first move's `from`, read off every move, since an undone first
+ * move still left from there), then every move that stands. When the trail does not end where the record
+ * is, the record is right and it got there at `currentSince`.
  */
-export function visitsOf(input: { createdAt: Date; moves: readonly Move[]; current: string; currentSince?: Date | null }): Visit[] {
+function visitsOf(input: { createdAt: Date; moves: readonly Move[]; current: string; currentSince?: Date | null }): Visit[] {
   const visits: Visit[] = [{ key: input.moves[0]?.from ?? input.current, at: input.createdAt }];
   for (const move of input.moves) if (move.valid && move.to) visits.push({ key: move.to, at: move.at });
   const last = visits[visits.length - 1]!;
@@ -78,27 +60,24 @@ export function visitsOf(input: { createdAt: Date; moves: readonly Move[]; curre
 interface Cycle {
   start: CycleStart;
   startedAt: Date;
-  /** When it closed (or the lead was decided); null while it runs. */
+  /** Or when the lead was decided; null while it runs. */
   endedAt: Date | null;
   totalMs: number;
-  /** Every step reached since the start, and the time spent in it over every visit. */
+  /** Only steps reached since the start. */
   stepMs: Map<string, number>;
-  /** The step it sits in now and since when; null once ended or while it sits outside the steps. */
+  /** null once ended or while it sits outside the steps. */
   current: { key: string; since: Date } | null;
 }
 
 /**
- * One record's cycle: the lead's visits up to the opportunity's opening, then
- * the opportunity's. Null for a lead that has not reached a step yet, and for
- * an opportunity that closed no later than it opened: history brought in with
- * no day it opened (`importDealsCsv`), whose cycle is unknown, not zero.
+ * Null for a lead that has not reached a step yet, and for an opportunity that closed no later than it
+ * opened: history with no opening day (`importDealsCsv`), whose cycle is unknown, not zero.
  */
-export function cycleOf(input: {
+function cycleOf(input: {
   /** By lead status. */
   lead?: readonly Visit[];
   /** By stage id. */
   deal?: { visits: readonly Visit[]; openedAt: Date };
-  /** Whether a stage id is a step: the pipeline's open stages. */
   isStage: (key: string) => boolean;
   endedAt?: Date | null;
   now: Date;
@@ -137,25 +116,11 @@ export function cycleOf(input: {
   };
 }
 
-/** Days to one decimal. */
-export const toDays = (ms: number): number => Math.round((ms / DAY_MS) * 10) / 10;
+/** To one decimal. */
+const toDays = (ms: number): number => Math.round((ms / DAY_MS) * 10) / 10;
 
-/** As the screens show days: one decimal under 10, whole from there. */
+/** One decimal under 10, whole from there. */
 export const formatDays = (days: number): string => (days < 10 ? days.toFixed(1) : String(Math.round(days)));
-
-export interface DayStats {
-  count: number;
-  avgDays: number | null;
-  medianDays: number | null;
-}
-
-export function dayStats(ms: readonly number[]): DayStats {
-  if (ms.length === 0) return { count: 0, avgDays: null, medianDays: null };
-  const sorted = [...ms].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  const median = sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
-  return { count: ms.length, avgDays: toDays(ms.reduce((a, b) => a + b, 0) / ms.length), medianDays: toDays(median) };
-}
 
 interface DealRow {
   id: string;
@@ -208,7 +173,7 @@ async function dealRows(db: DbOrTx, where: SQL): Promise<DealRow[]> {
   }));
 }
 
-/** The lead each opportunity was converted from: the one its From-lead card names (`getLeadByQualifiedDeal`). */
+/** The one its From-lead card names (`getLeadByQualifiedDeal`). */
 async function originLeads(db: DbOrTx, dealIds: readonly string[]): Promise<LeadRow[]> {
   if (dealIds.length === 0) return [];
   const rows = await db.execute(sql`
@@ -222,7 +187,6 @@ async function originLeads(db: DbOrTx, dealIds: readonly string[]): Promise<Lead
 
 const leadOf = (r: Raw): LeadRow => ({ id: String(r.id), dealId: str(r.qualified_deal_id), status: String(r.status), createdAt: date(r.created_at)! });
 
-/** Every stage move of these records, oldest first, keyed by record id. */
 async function movesOf(db: DbOrTx, dealIds: readonly string[], leadIds: readonly string[]): Promise<Map<string, Move[]>> {
   const out = new Map<string, Move[]>();
   if (dealIds.length + leadIds.length === 0) return out;
@@ -254,7 +218,6 @@ async function movesOf(db: DbOrTx, dealIds: readonly string[], leadIds: readonly
 
 type Pipelines = Awaited<ReturnType<typeof listPipelinesWithStages>>;
 
-/** A deal (with the lead behind it, if any) or a lead alone, as its cycle. */
 function cycleFor(input: { deal?: DealRow; lead?: LeadRow; moves: Map<string, Move[]>; openStages: Set<string>; now: Date }): Cycle | null {
   const { deal, lead, moves, now } = input;
   const leadVisits = lead && visitsOf({ createdAt: lead.createdAt, moves: moves.get(lead.id) ?? [], current: lead.status });
@@ -276,7 +239,7 @@ function cycleFor(input: { deal?: DealRow; lead?: LeadRow; moves: Map<string, Mo
 const openStagesOf = (pipelines: Pipelines) =>
   new Set(pipelines.flatMap((p) => p.stages.filter((s) => !s.isWon && !s.isLost).map((s) => s.id)));
 
-/** The words for the lead's two steps: the instance's own, else the defaults. */
+/** The instance's own words, else the defaults. */
 async function discoveryLabels(db: DbOrTx): Promise<Record<string, string>> {
   const { leadStageLabels } = await getSettings(db);
   return Object.fromEntries(DISCOVERY_STEPS.map((s) => [s.key, stageLabel(leadStageLabels, s.status)]));
@@ -288,14 +251,13 @@ export interface RecordCycle {
   endedAt: Date | null;
   outcome: "won" | "lost" | null;
   totalDays: number;
-  /** Each step reached, in journey order, with the days spent in it; the current one counts up to now. */
+  /** In journey order; the current one counts up to now. */
   steps: Array<{ key: string; label: string; days: number; current: boolean }>;
 }
 
 /**
- * An opportunity's cycle (from the lead it was converted from), or a lead's:
- * its own steps, then its opportunity's once converted. Null for a lead that
- * has not reached Discovery booked or sat and has no opportunity.
+ * A lead's own steps, then its opportunity's once converted. Null for a lead that has not reached
+ * Discovery booked or sat and has no opportunity.
  */
 export async function recordCycleTimes(
   db: DbOrTx,
@@ -332,148 +294,5 @@ export async function recordCycleTimes(
     steps: order
       .filter((step) => cycle.stepMs.has(step.key))
       .map((step) => ({ ...step, days: toDays(cycle.stepMs.get(step.key)!), current: cycle.current?.key === step.key })),
-  };
-}
-
-export interface CycleStep {
-  /** `discovery_booked`, `discovery_sat`, or a stage id. */
-  key: string;
-  label: string;
-  /** The pipeline a stage belongs to; null for the lead's two steps. */
-  pipeline: string | null;
-  won: DayStats;
-  lost: DayStats;
-}
-
-export interface ClosedCycle {
-  dealId: string;
-  title: string;
-  companyName: string | null;
-  companyLogo: string | null;
-  ownerName: string | null;
-  outcome: "won" | "lost";
-  closedAt: Date;
-  start: CycleStart;
-  startedAt: Date;
-  totalDays: number;
-  /** Days in each step it reached, by step key. */
-  steps: Record<string, number>;
-}
-
-export interface OpenCycle {
-  dealId: string;
-  title: string;
-  companyName: string | null;
-  companyLogo: string | null;
-  ownerName: string | null;
-  stageId: string;
-  stage: string;
-  pipeline: string;
-  /** Days since it entered the stage it is in. */
-  inStageDays: number;
-  /** The median days opportunities closed in the dates spent in that stage; null when none of them reached it. */
-  usualDays: number | null;
-  start: CycleStart;
-  /** Days from its start to now. */
-  cycleDays: number;
-}
-
-export interface SalesCycleTimes {
-  from: Date;
-  to: Date;
-  /** Start to close, over the opportunities closed in the dates. `fromOpening` of them had no discovery behind them. */
-  won: DayStats & { fromOpening: number };
-  lost: DayStats & { fromOpening: number };
-  /** The lead's two steps, then each pipeline's open stages in order. */
-  steps: CycleStep[];
-  /** Closed in the dates, latest first. */
-  closed: ClosedCycle[];
-  /** Open now, the longest in its stage first. */
-  open: OpenCycle[];
-}
-
-/** Opportunities closed in [from, to), won and lost apart, and every open one now. Test records are left out. */
-export async function salesCycleTimes(db: DbOrTx, window: { from: Date; to: Date }, now: Date = new Date()): Promise<SalesCycleTimes> {
-  const from = sql`${window.from.toISOString()}::timestamptz`;
-  const to = sql`${window.to.toISOString()}::timestamptz`;
-  const deals = await dealRows(
-    db,
-    sql`NOT ${isTestDeal(sql`d.id`)} AND (d.status = 'open'
-      OR (d.status = 'won' AND d.won_at >= ${from} AND d.won_at < ${to})
-      OR (d.status = 'lost' AND d.lost_at >= ${from} AND d.lost_at < ${to}))`,
-  );
-  const leads = await originLeads(db, deals.map((d) => d.id));
-  const [moves, pipelines, labels] = await Promise.all([
-    movesOf(db, deals.map((d) => d.id), leads.map((l) => l.id)),
-    listPipelinesWithStages(db),
-    discoveryLabels(db),
-  ]);
-  const openStages = openStagesOf(pipelines);
-  const leadOfDeal = new Map(leads.map((l) => [l.dealId, l]));
-  const stageOf = new Map(pipelines.flatMap((p) => p.stages.map((s) => [s.id, { name: s.name, pipeline: p.name }] as const)));
-  const cycles = deals.flatMap((deal) => {
-    const cycle = cycleFor({ deal, lead: leadOfDeal.get(deal.id), moves, openStages, now });
-    return cycle ? [{ deal, cycle }] : [];
-  });
-  const face = (deal: DealRow) => ({
-    dealId: deal.id,
-    title: deal.title,
-    companyName: deal.companyName,
-    companyLogo: companyLogo(deal.brandKit),
-    ownerName: deal.ownerName,
-  });
-
-  const closed = cycles.filter(({ deal }) => deal.status !== "open");
-  const of = (outcome: "won" | "lost") => closed.filter(({ deal }) => deal.status === outcome).map(({ cycle }) => cycle);
-  const total = (outcome: "won" | "lost") => ({
-    ...dayStats(of(outcome).map((c) => c.totalMs)),
-    fromOpening: of(outcome).filter((c) => c.start === "opened").length,
-  });
-  const inStep = (outcome: "won" | "lost", key: string) => dayStats(of(outcome).flatMap((c) => (c.stepMs.has(key) ? [c.stepMs.get(key)!] : [])));
-  const usual = (key: string) => dayStats(closed.flatMap(({ cycle }) => (cycle.stepMs.has(key) ? [cycle.stepMs.get(key)!] : []))).medianDays;
-
-  // A pipeline's stages are rows only where it has an opportunity here.
-  const used = new Set(cycles.map(({ deal }) => deal.pipelineId));
-  const steps: CycleStep[] = [
-    ...DISCOVERY_STEPS.map((s) => ({ key: s.key, label: labels[s.key]!, pipeline: null })),
-    ...pipelines
-      .filter((p) => used.has(p.id))
-      .flatMap((p) => p.stages.filter((s) => openStages.has(s.id)).map((s) => ({ key: s.id, label: s.name, pipeline: p.name }))),
-  ].map((step) => ({ ...step, won: inStep("won", step.key), lost: inStep("lost", step.key) }));
-
-  return {
-    from: window.from,
-    to: window.to,
-    won: total("won"),
-    lost: total("lost"),
-    steps,
-    closed: closed
-      .map(({ deal, cycle }) => ({
-        ...face(deal),
-        outcome: deal.status as "won" | "lost",
-        closedAt: cycle.endedAt!,
-        start: cycle.start,
-        startedAt: cycle.startedAt,
-        totalDays: toDays(cycle.totalMs),
-        steps: Object.fromEntries([...cycle.stepMs].map(([key, ms]) => [key, toDays(ms)])),
-      }))
-      .sort((a, b) => b.closedAt.getTime() - a.closedAt.getTime()),
-    open: cycles
-      .filter(({ deal }) => deal.status === "open")
-      .map(({ deal, cycle }) => {
-        const since = cycle.current?.key === deal.stageId ? cycle.current.since : deal.stageEnteredAt;
-        return {
-          ...face(deal),
-          stageId: deal.stageId,
-          stage: stageOf.get(deal.stageId)?.name ?? deal.stageId,
-          pipeline: stageOf.get(deal.stageId)?.pipeline ?? "",
-          inStageMs: now.getTime() - since.getTime(),
-          usualDays: usual(deal.stageId),
-          start: cycle.start,
-          cycleDays: toDays(cycle.totalMs),
-        };
-      })
-      .sort((a, b) => b.inStageMs - a.inStageMs)
-      .map(({ inStageMs, ...row }) => ({ ...row, inStageDays: toDays(Math.max(0, inStageMs)) })),
   };
 }

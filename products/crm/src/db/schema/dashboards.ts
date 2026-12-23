@@ -2,17 +2,16 @@ import { boolean, integer, jsonb, pgTable, primaryKey, text, timestamp } from "d
 import { users } from "./auth";
 
 /**
- * A dashboard somebody built (migration 0100). `widgets` and `filters` are
- * checked by `modules/dashboards/spec.ts` when read, a widget at a time, so the
- * column types stay `unknown` here: a stored widget may no longer parse.
+ * `widgets` and `filters` are checked by `modules/dashboards/spec.ts` when read, a widget at a time, so
+ * the column types stay `unknown`: a stored widget may no longer parse.
  */
 export const dashboards = pgTable("dashboards", {
   id: text("id").primaryKey(),
-  /** A team's template (migration 0166): New dashboard's "Start from" offers it, through the copy path. */
+  /** A team's template (migration 0166), offered by New dashboard. */
   isTemplate: boolean("is_template").notNull().default(false),
   name: text("name").notNull(),
   ownerId: text("owner_id").references(() => users.id, { onDelete: "set null" }),
-  /** The suite's ladder: "org" | "admins" | "private" (CHECK in SQL). */
+  /** "org" | "admins" | "private" (CHECK in SQL). */
   visibility: text("visibility").notNull().default("private"),
   filters: jsonb("filters").$type<Record<string, unknown>>().notNull().default({}),
   widgets: jsonb("widgets").$type<unknown[]>().notNull().default([]),
@@ -26,10 +25,7 @@ export const dashboards = pgTable("dashboards", {
 
 export type DashboardRow = typeof dashboards.$inferSelect;
 
-/**
- * A saved view of a list (migration 0117; Corwin): a name for the list's
- * own URL query (`modules/saved-views`). Visibility is "private" or "org".
- */
+/** A name for the list's own URL query (`modules/saved-views`). Visibility is "private" or "org". */
 export const savedViews = pgTable("saved_views", {
   id: text("id").primaryKey(),
   list: text("list").notNull(),
@@ -45,7 +41,7 @@ export const savedViews = pgTable("saved_views", {
 
 export type SavedViewRow = typeof savedViews.$inferSelect;
 
-/** One person's favourite views, shown under their list in the sidebar. */
+/** One person's, shown under their list in the sidebar. */
 export const savedViewPins = pgTable(
   "saved_view_pins",
   {
@@ -56,16 +52,13 @@ export const savedViewPins = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.viewId] })],
 );
 
-/**
- * One person's starred records (migration 0129; Corwin), at the top of
- * their sidebar. `recordId`'s prefix names the record type (modules/favourites).
- */
+/** One person's starred records. `recordId`'s prefix names the record type (modules/favourites). */
 export const favourites = pgTable(
   "favourites",
   {
     userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     recordId: text("record_id").notNull(),
-    /** Their order, 1 first. */
+    /** 1 first. */
     position: integer("position").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },

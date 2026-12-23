@@ -1,9 +1,4 @@
-/**
- * The suite's display formatters, written once. Defaults: Pampas' relative
- * ladder (both directions, every locale), Fennec's en-GB 24-hour dates, Pulse's
- * day labels. Plain `Intl`, no date library, no DOM: Pulse's web app imports it
- * through its `packages/shared` symlink, and Arctic's bot-service is plain Node.
- */
+/** Plain `Intl`, no date library, no DOM: a Vite web app and a plain Node service import it. */
 
 export type DateInput = Date | string | number;
 
@@ -15,8 +10,6 @@ function toDate(input: DateInput | null | undefined): Date | null {
   const d = input instanceof Date ? input : new Date(input);
   return Number.isNaN(d.getTime()) ? null : d;
 }
-
-/* ---------------------------------------------------------- relative time -- */
 
 export type RelativeTimeOptions = {
   /** The instant "now" means; tests and live tickers pass one. */
@@ -37,10 +30,7 @@ const LADDER: [Intl.RelativeTimeFormatUnit, number][] = [
   ["minute", 60],
 ];
 
-/**
- * "just now", "5 minutes ago", "in 3 days". Under a minute is "just now" behind
- * and "now" ahead, so a clock a few seconds out never prints "in 3 seconds".
- */
+/** Under a minute is "just now" behind and "now" ahead, so a clock a few seconds out never prints "in 3 seconds". */
 export function formatRelativeTime(
   input: DateInput | null | undefined,
   { now = Date.now(), locale = "en", style = "long", dateAfterDays }: RelativeTimeOptions = {},
@@ -58,17 +48,14 @@ export function formatRelativeTime(
   return seconds <= 0 && locale.startsWith("en") ? "just now" : rtf.format(0, "second");
 }
 
-/* ------------------------------------------------------------------ dates -- */
-
 export type DateOptions = {
   /** Defaults to "en-GB": "10 Sept 2026", 24-hour clock — the house format. */
   locale?: string;
   /** The zone to render in; the runtime's own when unset. */
   timeZone?: string;
   /**
-   * Name the zone after the time of day: "10 Sept 2026, 14:05 Europe/London". An absolute time a person reads
-   * carries its zone, so a page painted in UTC on the server and one repainted in the reader's zone can never be
-   * mistaken for each other. Read only by the formatters that print a time (`formatDateTime`, `clockTime`).
+   * Name the zone after the time of day: "10 Sept 2026, 14:05 Europe/London", so a page painted in UTC on the server
+   * is never mistaken for one in the reader's zone. Read only by `formatDateTime` and `clockTime`.
    */
   zone?: boolean;
 };
@@ -91,10 +78,8 @@ export function formatDate(input: DateInput | null | undefined, opts: DateOption
 }
 
 /**
- * "10 Sept 2026, 14:05": always with the year, since histories run for years. The suite's one absolute date and
- * time; with `zone: true`, "10 Sept 2026, 14:05 UTC". A product never hand-rolls `toLocaleString` or an
- * `Intl.DateTimeFormat` to show one; in React, brand's `LocalTime` draws it
- * in the reader's zone.
+ * Always with the year. A product never hand-rolls `toLocaleString` or `Intl.DateTimeFormat`; in React, brand's
+ * `LocalTime` draws it in the reader's zone.
  */
 export function formatDateTime(input: DateInput | null | undefined, opts: DateOptions = {}): string {
   return format(input, opts, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -109,7 +94,9 @@ export function clockTime(input: DateInput | null | undefined, opts: DateOptions
 export function shortDate(input: DateInput | null | undefined, opts: DateOptions & { now?: DateInput } = {}): string {
   const d = toDate(input);
   if (!d) return EMPTY;
-  const sameYear = d.getFullYear() === (toDate(opts.now ?? Date.now()) ?? new Date()).getFullYear();
+  // In the zone it is printed in: 1 January, midnight UTC, is still last year on a clock west of Greenwich.
+  const year = (x: Date) => format(x, { timeZone: opts.timeZone }, { year: "numeric" });
+  const sameYear = year(d) === year(toDate(opts.now ?? Date.now()) ?? new Date());
   return format(d, opts, { day: "numeric", month: "short", year: sameYear ? undefined : "numeric" });
 }
 
@@ -132,8 +119,6 @@ export function dayLabel(input: DateInput | null | undefined, opts: DateOptions 
     ? format(d, opts, { weekday: "long", day: "numeric", month: "short" })
     : formatDate(d, opts);
 }
-
-/* ---------------------------------------------------------- sizes, spans -- */
 
 /** "512 B", "1.5 KB", "340.2 MB" — binary steps, one decimal at most. */
 export function formatBytes(bytes: number): string {
@@ -171,13 +156,9 @@ export function formatDuration(seconds: number, { style = "short", minutes = fal
   return minutes ? "0m" : `${s}s`;
 }
 
-/* --------------------------------------------------------------- initials -- */
-
 /**
- * "Ada Lovelace" → "AL", "ada.lovelace@x" → "AL". A signature passes
- * `max: Infinity` to keep every word ("J R R Tolkien" → "JRRT"); "?" when empty.
- * A bracketed aside is not part of the name ("Fennec Agent (MCP)" → "FA", not
- * "F("), and a word's leading punctuation is skipped ("'Ada" → "A").
+ * "Ada Lovelace" → "AL", "ada.lovelace@x" → "AL"; "?" when empty. A signature passes `max: Infinity`. A bracketed
+ * aside is not part of the name ("Fennec Agent (MCP)" → "FA"), and a word's leading punctuation is skipped.
  */
 export function initialsOf(source: string, max = 2): string {
   const trimmed = source.trim();

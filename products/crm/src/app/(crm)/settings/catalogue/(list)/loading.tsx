@@ -4,7 +4,6 @@ import { SettingsSectionSkeleton } from "@/components/skeletons";
 import { SettingsPageHeader, SettingsStack } from "../../components";
 import { SETTINGS_HEADS } from "../../heads";
 
-/** The catalogue's own head, its line on two rows and its import button, over its three cards (Corwin). */
 export default function CatalogueLoading() {
   return (
     <Loading>

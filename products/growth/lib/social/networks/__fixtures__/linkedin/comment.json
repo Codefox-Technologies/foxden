@@ -1,0 +1,32 @@
+{
+  "source": "docs https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/comments-api (Create a Comment: message.text is the comment's text, its mentions as attributes by character index; the response header x-restli-id and the body's commentUrn; Get Comments on Shares: elements with actor, message.text, created.time), read 2026-12-05",
+  "exchanges": [
+    {
+      "request": { "method": "POST", "url": "https://api.linkedin.com/rest/socialActions/urn%3Ali%3Ashare%3A7400000000000000001/comments", "bodyIncludes": ["\"actor\":\"urn:li:organization:10000001\"", "\"object\":\"urn:li:share:7400000000000000001\"", "\"message\":{\"text\":\"Sizes and prices (link in bio): https://larkmoor-supply.example/winter_stool\"}"] },
+      "response": {
+        "status": 201,
+        "headers": { "x-restli-id": "7400000000000000099" },
+        "body": {
+          "actor": "urn:li:organization:10000001",
+          "commentUrn": "urn:li:comment:(urn:li:activity:7400000000000000001,7400000000000000099)",
+          "created": { "actor": "urn:li:organization:10000001", "time": 1796979607000 },
+          "id": "7400000000000000099",
+          "message": { "attributes": [], "text": "Sizes and prices (link in bio): https://larkmoor-supply.example/winter_stool" },
+          "object": "urn:li:activity:7400000000000000001"
+        }
+      }
+    },
+    {
+      "request": { "method": "GET", "url": "https://api.linkedin.com/rest/socialActions/urn%3Ali%3Ashare%3A7400000000000000001/comments" },
+      "response": {
+        "status": 200,
+        "body": {
+          "elements": [
+            { "commentUrn": "urn:li:comment:(urn:li:activity:7400000000000000001,7400000000000000099)", "id": "7400000000000000099", "actor": "urn:li:organization:10000001", "message": { "attributes": [], "text": "Sizes and prices (link in bio): https://larkmoor-supply.example/winter_stool" }, "created": { "actor": "urn:li:organization:10000001", "time": 1796979607000 } },
+            { "commentUrn": "urn:li:comment:(urn:li:activity:7400000000000000001,7400000000000000098)", "id": "7400000000000000098", "actor": "urn:li:person:abcdef0123", "message": { "attributes": [], "text": "Sizes and prices (link in bio): https://larkmoor-supply.example/winter_stool" }, "created": { "actor": "urn:li:person:abcdef0123", "time": 1796979607000 } }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 import { z } from "zod/v3";
 import { businessDateString, businessWallClock } from "@/common/business-days";
-import { hmacSignature } from "@/common/crypto";
+import { signBody } from "@codefox/shared/contracts/hmac.ts";
 
 const ownerSchema = z.object({
   fennecUserId: z.string().min(1),
@@ -18,9 +18,8 @@ const qualifiedDataSchema = z.object({
   qualifiedAt: z.string().datetime(),
 });
 /**
- * Play 18: the win, as Pulse's `signedDataSchema` takes it. Both dates are
- * required ISO instants here — Pulse coerces its dates, so a `null` sent from
- * this side would arrive as 1970 rather than be refused.
+ * Pulse coerces its dates, so a `null` sent from here would arrive as 1970 rather than be refused. Both
+ * are required ISO instants.
  */
 const signedDataSchema = z.object({
   fennecCompanyId: z.string().min(1),
@@ -30,10 +29,9 @@ const signedDataSchema = z.object({
   opportunityUrl: z.string().url(),
 });
 
-// Key order is wire format: zod emits keys in declaration order, the bytes are
-// what is signed, and Pulse refuses a retried eventId whose bytes differ — so a
-// qualified job retried across a deploy that reordered these would 409 for ever.
-// Both envelopes keep the order the qualified one has always had.
+// Key order is wire format: zod emits keys in declaration order, the bytes are what is signed, and Pulse
+// refuses a retried eventId whose bytes differ. Reordering these would make a job retried across the
+// deploy answer 409 for ever.
 const qualifiedEnvelopeSchema = z.object({
   eventId: z.string().min(1),
   eventType: z.literal("opportunity.qualified"),
@@ -50,12 +48,7 @@ const signedEnvelopeSchema = z.object({
   data: signedDataSchema,
 });
 
-/**
- * The opportunity was deleted here (`deleteDeal`: a duplicate, a test). Pulse
- * removes the folder it opened for it when nothing was put in it, and marks it
- * otherwise. Only the identity and the time: a deletion has no company to
- * check, the deal row being gone.
- */
+/** Only the identity and the time: the deal row is gone, so there is no company to check. */
 const deletedEnvelopeSchema = z.object({
   eventId: z.string().min(1),
   eventType: z.literal("opportunity.deleted"),
@@ -68,19 +61,14 @@ const deletedEnvelopeSchema = z.object({
 });
 
 /**
- * The agreed start as Pulse is sent it: 09:00 business time on its business
- * day. Pulse turns the instant into the engagement's start date by its UTC
- * calendar day, so a start stored as local midnight in a zone east of UTC
- * would otherwise begin the day before.
- *
- * ponytail: right for business zones from UTC−15 to UTC+9; further east wants
- * noon here, or Pulse reading the date in the business zone.
+ * Pulse takes the start date from the instant's UTC calendar day, so local midnight in a zone east of UTC
+ * would begin the day before; 09:00 business time does not. Right for business zones from UTC-15 to UTC+9
+ * only.
  */
 export function pulseStartAt(at: Date): string {
   return businessWallClock(businessDateString(at), "09:00").toISOString();
 }
 
-/** The control-plane events Fennec sends. Evidence stays in its source systems. */
 export const pulseEnvelopeSchema = z.discriminatedUnion("eventType", [
   qualifiedEnvelopeSchema,
   signedEnvelopeSchema,
@@ -93,8 +81,7 @@ type QualifiedEnvelope = z.infer<typeof qualifiedEnvelopeSchema>;
 export const pulseResultSchema = z
   .union([
     z.object({ companyId: z.string().min(1), discoveryChannelId: z.string().min(1) }),
-    // Rolling-deploy compatibility: old Pulse returns the same UUID as a
-    // workstream. The Pulse migration re-homes that UUID as a channel.
+    // Rolling-deploy compatibility: an old Pulse returns the same UUID as a workstream.
     z.object({ companyId: z.string().min(1), workstreamId: z.string().min(1) }),
   ])
   .transform((result) => ({
@@ -116,6 +103,7 @@ export function pulseResultUpdate(
   };
 }
 
+/** `sha256=<hex>` over the exact bytes sent. */
 export function handoffSignature(secret: string, rawBody: string): string {
-  return `sha256=${hmacSignature(secret, rawBody)}`;
+  return signBody(rawBody, secret);
 }

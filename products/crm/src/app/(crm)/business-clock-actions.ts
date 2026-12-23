@@ -6,13 +6,7 @@ import { requireAdmin } from "@/lib/session";
 import { actionError, type ActionState } from "@codefox/shared/http/action";
 import { setSetting } from "@/modules/settings/registry";
 
-/**
- * The business time zone and dialling region, chosen on screen where the box
- * does not set them (Anselm: a fresh install is asked, never silently
- * Dubai), the working week, hours and holidays (Corwin) and the day the
- * week starts on. The same
- * write as set_setting; a field the box pins is not posted.
- */
+/** The same write as set_setting; a field the box pins is not posted. */
 export async function setBusinessClockAction(_prev: ActionState, form: FormData): Promise<ActionState> {
   const admin = await requireAdmin();
   try {

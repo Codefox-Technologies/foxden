@@ -1,4 +1,5 @@
 import { resolve4 } from "node:dns/promises";
+import { MAILBOX_KEYS } from "@codefox/shared/contracts/config-state.ts";
 import type { AppId } from "@codefox/shared/contracts/events.ts";
 import { env } from "@/config/env";
 import type { DbOrTx } from "@/db/client";
@@ -9,20 +10,16 @@ import { buildOp, OpRefused } from "./ops";
 import { installableView, type Installable } from "./readers";
 import { checkCaptchaSet } from "./verify-captcha";
 import { checkEmailSet } from "./verify-mail";
+import { checkMailboxDomain } from "./verify-mailbox";
 
 /**
- * What an Owner asks of the server, shared by the console's server actions, the job route and Admin's MCP tools, so
- * every path checks the same fields, asks the same service and writes the same activity log. How a job ends is
- * `job.ts`'s. `name` says a product's
- * name for the sentence the person reads.
+ * Shared by the console's actions, the job route and Admin's MCP tools, so every path checks the same fields
+ * and writes the same activity log.
  */
 
 export type ServerOpStarted = { ok: true; job: string; doing: string } | { ok: false; error: string };
 
-/**
- * One operation, from the form that names it and its fields (`buildOp`): checked, started as a job on the server and
- * recorded under the job's id. The job runs on the server and may restart Admin itself, so the answer is the job's id.
- */
+/** The job may restart Admin itself, so the answer is the job's id. */
 export async function startServerOp(
   db: DbOrTx,
   form: FormData,
@@ -33,18 +30,24 @@ export async function startServerOp(
     const info = await controlInfo();
     const built = buildOp(form, info.products, name);
     if (!info.ops.includes(built.op)) return { ok: false, error: "The server does not offer that yet. Update foxden on the server." };
-    // A mail key is asked about before it is saved (`verify-mail.ts`): a key Resend refuses or a sender on a domain
-    // it has not verified stops here; when Resend cannot be asked, the save goes ahead and says it was not checked.
+    // A key Resend refuses or a sender on an unverified domain stops here; when Resend cannot be asked, the save
+    // goes ahead and says it was not checked (`verify-mail.ts`).
     const mail = built.op === "email-set" ? await checkEmailSet(built.params) : null;
     if (mail?.refused) return { ok: false, error: mail.refused };
     if (mail?.note) built.doing += mail.note;
-    // Captcha keys likewise (`verify-captcha.ts`): a secret the provider refuses would wall every respondent.
+    // A secret the provider refuses would wall every respondent (`verify-captcha.ts`).
     const captcha = built.op === "captcha-set" ? await checkCaptchaSet(built.params) : null;
     if (captcha?.refused) return { ok: false, error: captcha.refused };
     if (captcha?.note) built.doing += captcha.note;
+    // Never a domain whose mail already goes elsewhere (`verify-mailbox.ts`).
+    if (built.op === "config-set" && built.params.key === MAILBOX_KEYS[0]) {
+      const mailbox = await checkMailboxDomain(String(built.params.value));
+      if (mailbox.refused) return { ok: false, error: mailbox.refused };
+      built.params.value = mailbox.domain;
+      built.doing = `Saving ${mailbox.domain}.${mailbox.note ?? ""}`;
+    }
     const job = await controlStart(built.op, built.params);
-    // The asking, under the job's id: the entry for how it ended is written when the job is first seen finished
-    // (`followServerJob`).
+    // How it ended is written when the job is first seen finished (`followServerJob`).
     await logAsked(db, job, {
       actorIdentityId,
       action: built.action,
@@ -59,10 +62,7 @@ export async function startServerOp(
   }
 }
 
-/**
- * Before moving to a domain: whether the one wildcard record is in place and each product's new name points at this
- * server. Lookups only; nothing on the server changes.
- */
+/** Lookups only; nothing on the server changes. */
 export async function checkDomainFor(domain: string): Promise<{ ok: true; check: DomainCheck } | { ok: false; error: string }> {
   const name = domain.trim().toLowerCase();
   if (!/^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(name)) return { ok: false, error: "That does not look like a domain. Use one such as company.com." };
@@ -76,7 +76,6 @@ export async function checkDomainFor(domain: string): Promise<{ ok: true; check:
   }
 }
 
-/** What could be added to this server, and whether each would fit. */
 export async function listInstallable(): Promise<{ ok: true; products: Installable[] } | { ok: false; error: string }> {
   try {
     return { ok: true, products: installableView(await controlRead("installable")) };

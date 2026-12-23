@@ -1,0 +1,46 @@
+{
+  "action:app/(app)/links/actions.ts#removeLinkPasswordAction": "update_short_link",
+  "action:app/(app)/pages/menu/actions.ts#publishMenuAction": "publish_site_menu",
+  "action:app/(app)/pages/menu/actions.ts#releaseMenuAskAction": {
+    "exempt": "human",
+    "why": "An oversight guard, the hold's promise for a site's menu: a person, never an agent or a tool, publishes a menu a tool asked to publish, exactly the list asked for. Asking is publish_site_menu; the outcome is read with get_site_menu."
+  },
+  "action:app/(app)/pages/menu/actions.ts#saveMenuAction": "set_site_menu",
+  "action:app/(app)/pages/menu/actions.ts#sendBackMenuAskAction": {
+    "exempt": "human",
+    "why": "A person's answer to a tool's ask to publish a site's menu, sending it back with the reason the asker reads. Deciding on an ask is the person's part of the hold, so it has no tool on purpose."
+  },
+  "action:app/(app)/pages/menu/actions.ts#takeMenuOffAction": "unpublish_site_menu",
+  "action:app/(app)/pages/test-actions.ts#addVariantAction": "update_page_test_variant",
+  "action:app/(app)/pages/test-actions.ts#createPageTestAction": "create_page_test",
+  "action:app/(app)/pages/test-actions.ts#endPageTestAction": "end_page_test",
+  "action:app/(app)/pages/test-actions.ts#promoteVariantAction": "promote_page_test_variant",
+  "action:app/(app)/pages/test-actions.ts#releaseTestAskAction": {
+    "exempt": "human",
+    "why": "An oversight guard, the hold's promise for a page's test: a person, never an agent or a tool, starts a test or makes a variant the page that a tool asked for, exactly the versions asked for. Asking is start_page_test and promote_page_test_variant; the outcome is read with get_page_test."
+  },
+  "action:app/(app)/pages/test-actions.ts#removeVariantAction": "update_page_test_variant",
+  "action:app/(app)/pages/test-actions.ts#saveVariantAction": "update_page_test_variant",
+  "action:app/(app)/pages/test-actions.ts#sendBackTestAskAction": {
+    "exempt": "human",
+    "why": "A person's answer to a tool's ask on a page's test, sending it back with the reason the asker reads through get_page_test. Deciding on an ask is the person's part of the hold, so it has no tool on purpose."
+  },
+  "action:app/(app)/pages/test-actions.ts#startPageTestAction": "start_page_test",
+  "action:app/(app)/pages/test-actions.ts#undoPromotionAction": "undo_page_test_promotion",
+  "action:app/(app)/pages/test-actions.ts#updatePageTestAction": "update_page_test",
+  "action:app/(app)/pages/translation-actions.ts#translatePageAction": [
+    "create_page_translation",
+    "draft_translation"
+  ],
+  "action:app/(app)/settings/tracking/domain-actions.ts#setFrontDoorAction": "update_page_domain",
+  "route:GET /api/forms/[id]/qr": "get_qr_code",
+  "route:GET /api/links/[id]/qr": "get_qr_code",
+  "route:GET /api/public/forms/[key]/show": {
+    "exempt": "visitor",
+    "why": "A visitor opening a sign-up form from a page, a post, a website's script or a referral link: it checks where the form is shown and sends them on to the form on Pampas, signed. It changes only a showing's row, which a sign-up reads for a day. How the form is made is its file (files.forms.read)."
+  },
+  "route:POST /api/public/go/[code]": {
+    "exempt": "visitor",
+    "why": "A visitor's password for a short link, posted by its password card with no session, guarded by origin and limits; the link is get_short_link."
+  }
+}

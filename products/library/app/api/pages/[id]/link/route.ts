@@ -3,9 +3,8 @@ import { getDb } from "@/lib/db/client";
 import { followLink } from "@/lib/links/follow";
 
 /**
- * GET /api/pages/<id>/link?to=<target>: where a `[[link]]` in page <id> goes, as data, so the side panel
- * can open it in place (components/preview). The same `followLink` as /p/<id>/link, so it answers the same:
- * the page it names when the person can read it, else the title to search for (§7.5).
+ * The page a `[[link]]` names when the person can read it, else the title to search for, whether it is
+ * missing or unreadable.
  */
 export const runtime = "nodejs";
 

@@ -27,7 +27,7 @@ lose access, the connection loses it.
 1. In any Foxden app, press **Ctrl K** (on a Mac, **⌘ K**) to open the command menu.
 2. Type `mcp` and choose **Connect your assistant**. The page opens in Foxden Admin.
 
-You can also open your profile in Admin and choose the **Connections** tab: it is the same page.
+You can also open your profile in Admin and select **Your assistant connections**: it is the same page.
 
 The page shows a button for each assistant it knows, and under them a **Connection address** that ends in
 `/api/suite/mcp`. Once you are signed in, it also lists the apps your assistant will reach.
@@ -107,22 +107,21 @@ account**. Only allow a connection you started yourself, a moment ago.
 Ask in plain words, for example "What did we agree in yesterday's meeting with Acme?" or "Which deals close this
 month?". The assistant finds the right app and tool by itself.
 
-An assistant can also import recordings into Arctic as past meetings: it hands over links or a small file, uploads
-a file from your computer (up to 5 GB, when it can run commands there, as Claude Code can), and follows the import
-until it finishes. Its tools are `arctic_import_recordings`, `arctic_upload_recording`, `arctic_list_recording_imports`,
-`arctic_preview_recording_import` and `arctic_retry_recording_import`; [Agent tools](/reference/agent-tools/) lists them
-with their parameters. Drive links work once you have connected Google Drive in Arctic, as described in
-[Import recordings](/apps/arctic/import-recordings).
+An assistant can also import recordings into Arctic as past meetings: it hands over a small file, or uploads a file from
+your computer (up to 5 GB, when it can run commands there, as Claude Code can), and follows the import until it
+finishes. Its tools are `arctic_upload_recording`, `arctic_list_recording_imports` and `arctic_retry_recording_import`;
+[Agent tools](/reference/agent-tools/) lists them with their parameters.
 
 What happens when it wants to change something (delete a record, send a document, start a call) depends on a setting
-your Owner chooses: by default it goes ahead without asking you. See
+your Owner chooses: by default it goes ahead without asking you, except for what it would send outside your company,
+which waits for your OK. See
 [Choose whether assistants ask before acting](/connect/ask-before-acting).
 
 Every call your assistant makes is recorded by the app it reaches and in Admin's log of assistant calls.
 
 ## Disconnect an assistant
 
-1. Open the connection page (your profile's **Connections** tab).
+1. Open the connection page (**Your assistant connections** on your profile).
 2. Under **Connected**, find the connection. Its name starts with `OAuth ·` and the assistant's name.
 3. Select **Disconnect**. The assistant is refused from its next call.
 

@@ -1,19 +1,21 @@
 import { NextResponse } from "next/server";
+import { arabicEnabled } from "./arabic";
 import { isVisibility } from "@codefox/shared/access";
-import { originFor } from "@codefox/shared/apps/registry.ts";
+import { withBasePath } from "@codefox/shared/http/base-path";
+import { inboxSourceFromEnv } from "@codefox/shared/notifications/inbox-http.ts";
 import { answerApply, answerAutoSwitch, readUpdatesStatus, releaseNotesUrl } from "@codefox/shared/updates/status";
 import { readBuildStamp } from "@codefox/shared/updates/build-stamp";
-import { enabledServerFeatureIds } from "../features/registry.server";
 import type { SessionCtx } from "./auth";
 import { recordActivity } from "./activity";
 import { adminGatewayConfigured, aiReady } from "./admin-llm";
-import { adminSetupUrl, adminUsageUrl } from "./ai-error-messages";
+import { adminUsageUrl } from "./ai-error-messages";
 import { activeAiProvider, aiConfigured } from "./anthropic";
 import { autoUpdateEnabled, setAutoUpdate } from "./auto-update";
 import { activeProvider } from "./bot";
 import { bugReportConfigured } from "./bug-report";
-import { crmDestination, scopedExportEnabled } from "./crm-notify";
-import { dbConfigured, getMeeting, listRecentFailures } from "./db";
+import { crmPostsToFennec, libraryDestination, scopedExportEnabled } from "./crm-notify";
+import { fennecPeoplePeer } from "./fennec-people";
+import { dbConfigured, getMeeting } from "./db";
 import {
   GLOSSARY_MAX_ENTRIES,
   GLOSSARY_NOTE_MAX,
@@ -37,7 +39,6 @@ import {
   setRecapPreference,
 } from "./recap-email";
 import { domainOf, getOrgRecord, ORG_NAME_MAX, setOrgName } from "./tenancy";
-import type { MeetingFailureCode } from "./types";
 import { checkForUpdate } from "./updates";
 import { requestUpdate, updaterConfigured, updaterStatus } from "./updater-client";
 import { companyAdminUrl, companyNameNow, companyRenameRefusal } from "./workspace-profile";
@@ -115,18 +116,6 @@ export async function organizationView(ctx: SessionCtx) {
   };
 }
 
-/** Fennec's origin when the CRM webhook's own origin is Fennec's; null for any other receiver, or none. */
-function crmPostsToFennec(): string | null {
-  const fennec = originFor("fennec", process.env);
-  const crm = crmDestination();
-  if (!fennec || !crm) return null;
-  try {
-    return new URL(crm.url).origin === new URL(fennec).origin ? fennec : null;
-  } catch {
-    return null;
-  }
-}
-
 /** Which integrations are wired up, so the UI can guide setup (GET /api/config). */
 export async function integrationsView(orgId: string | undefined) {
   const provider = activeProvider();
@@ -143,12 +132,14 @@ export async function integrationsView(orgId: string | undefined) {
     aiProvider: activeAiProvider(),
     adminGatewayConfigured: adminGatewayConfigured(),
     adminUsageUrl: adminGatewayConfigured() ? adminUsageUrl(process.env) : null,
-    adminSetupUrl: adminGatewayConfigured() ? adminSetupUrl(process.env) : null,
     db: dbConfigured(),
     bugReports: bugReportConfigured(),
+    inboxSource: inboxSourceFromEnv(process.env, withBasePath("/api/notifications")),
     fennecOrigin: crmPostsToFennec(),
     crmScoped: scopedExportEnabled(),
-    features: enabledServerFeatureIds(),
+    fennecPeople: fennecPeoplePeer() !== null,
+    libraryFiling: libraryDestination() !== null,
+    arabic: arabicEnabled(),
   };
 }
 
@@ -287,40 +278,6 @@ export async function setGlossaryRoute(ctx: SessionCtx, req: Request): Promise<R
   await recordActivity({ orgId: ctx.orgId, actorId: ctx.userId, action: "glossary.changed", subjectType: "organization", subjectId: ctx.orgId });
   publish(ctx.orgId, { topic: "glossary" });
   return NextResponse.json({ ...(await glossaryView(ctx.orgId, true)), canEdit: true, limits });
-}
-
-/**
- * The failure report: the org's most recent failed meetings, and how many of
- * each cause they were.
- *
- * This exists so that "one meeting in six fails" can be decomposed
- * without shell access to the box. The same numbers are available to a human
- * with the database through a query; this is the same
- * read for a human without one.
- *
- * Admin-only and org-scoped, for the reason the fleet endpoint next door gives:
- * it is the install's operational state, not a member's concern.
- */
-export async function failuresRoute(ctx: SessionCtx, req: Request): Promise<Response> {
-  if (ctx.role !== "admin") {
-    return NextResponse.json({ error: "Managers only" }, { status: 403 });
-  }
-  const requested = Number(new URL(req.url).searchParams.get("limit"));
-  const failures = await listRecentFailures(
-    ctx.orgId,
-    Number.isFinite(requested) && requested > 0 ? requested : 50,
-  );
-  // Counted over exactly the rows returned — the question is "what were the
-  // last N failures", not "what has ever gone wrong". `null` is the pre-
-  // taxonomy bucket and is reported under its own key rather than folded into
-  // "unknown", which means something different (the bot failed and could not
-  // say why).
-  const byCode: Record<string, number> = {};
-  for (const f of failures) {
-    const key: MeetingFailureCode | "unrecorded" = f.code ?? "unrecorded";
-    byCode[key] = (byCode[key] ?? 0) + 1;
-  }
-  return NextResponse.json({ total: failures.length, byCode, failures });
 }
 
 export async function patchOrganizationRoute(ctx: SessionCtx, req: Request): Promise<Response> {

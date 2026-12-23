@@ -22,7 +22,7 @@ function numberParts(locale: string): { decimal: string; group: string } {
   };
 }
 
-export function parseLocaleNumber(raw: string, locale: string): number | null | undefined {
+function parseLocaleNumber(raw: string, locale: string): number | null | undefined {
   if (raw.trim() === "") return null;
   const { decimal, group } = numberParts(locale);
   // One "group" separator NOT followed by exactly three digits can't be grouping: it is a
@@ -79,10 +79,7 @@ function phoneValue(national: string, iso: string, dial: string): Record<string,
   return { e164: `+${dial}${trimmed}`, country: iso };
 }
 
-// The one component for the string-valued field types (short_text, long_text,
-// email, phone, url). Split out from the dispatcher so it can hold hooks — the
-// grammar-assist state, the email typo suggestion, and the phone parser — without
-// the number early-return sitting in front of them (rules-of-hooks).
+// Split from the dispatcher so its hooks do not sit behind the number early-return (rules of hooks).
 function StringField({ field, value, onChange, error, required, id, strings, locale = "en" }: FieldProps) {
   const long = field.type === "long_text";
   const meta = INPUT[field.type] ?? INPUT.short_text;
@@ -100,18 +97,13 @@ function StringField({ field, value, onChange, error, required, id, strings, loc
 
   const [suggestion, setSuggestion] = useState<string | null>(null); // email typo
 
-  // Phone is two controls over ONE value: the picker holds the region, the input holds the
-  // national part, and the answer stays the §5 { e164, country } record. The region is
-  // derived from the stored answer where the answer knows it (a resumed draft, a prefill),
-  // and only falls back to a local override or the form locale — so it never fights the value.
   const [regionOverride, setRegionOverride] = useState<string | null>(null);
   // The browser's region is read after mount (never during render), so server and client
   // render the same markup; a form locale with a region ("en-GB") wins over it.
   const [browserRegion, setBrowserRegion] = useState<string | undefined>(undefined);
-  // The named country list is Intl-derived (Intl.DisplayNames + Collator), and a server's ICU
-  // can name and sort it differently from the browser's — or not at all. So the first paint
-  // (server HTML and hydration alike) carries only the selected option, built from the ISO
-  // table alone; the full list arrives after mount. Same markup on both sides, no #418.
+  // The country list comes from Intl, and a server's ICU can name and sort it differently from the browser's.
+  // So the first paint carries only the selected option, from the ISO table; the full list arrives after
+  // mount, and hydration matches.
   const [mounted, setMounted] = useState(false);
   useEffect(() => {
     if (field.type !== "phone") return;
@@ -170,11 +162,6 @@ function StringField({ field, value, onChange, error, required, id, strings, loc
     : field.type === "phone"
       ? (
         <div className="pf-phone">
-          {/* The country picker is a real <select> laid transparently over the flag + dial
-              code: the respondent gets the native dropdown (and its keyboard and
-              screen-reader behaviour) while the closed state stays two glyphs wide instead
-              of "Algeria +213". Picking a country types the number's region, so a national
-              format can be entered without knowing the + code. */}
           <span className="pf-phone-picker">
             <span className="pf-phone-flag" aria-hidden="true">{flagEmoji(region)}</span>
             <span className="pf-phone-dial" aria-hidden="true">{dial ? `+${dial}` : "+"}</span>

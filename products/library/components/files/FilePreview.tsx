@@ -12,13 +12,7 @@ import { TextView } from "./TextView";
 
 const PdfPages = dynamic(() => import("./PdfPages").then((m) => m.PdfPages), { ssr: false });
 
-/**
- * A file version shown in place (design §5.4), drawn by what it is (`fileView`, lib/files/types.ts): a PDF
- * page by page, an image or an SVG as an image (an `<img>` never runs an SVG's script), video and sound
- * with the browser's own controls, HTML in a sandboxed frame with its source a click away, and Markdown,
- * CSV, JSON and other text read as text. Anything else is the file's card with its download. On a phone
- * each fills the screen's width (reading.css), and a video plays in the page (`playsInline`).
- */
+/** An SVG is drawn as an `<img>`, which never runs its script, and HTML in a sandboxed frame. */
 export function FilePreview({ src, contentType, name, size, pdfData }: { src: string; contentType: string; name: string; size?: number; pdfData?: string }) {
   const view = fileView(contentType, name);
   switch (view) {
@@ -48,7 +42,6 @@ export function FilePreview({ src, contentType, name, size, pdfData }: { src: st
   }
 }
 
-/** An image fitted to the column; a click shows it at its own size, scrolling inside its box, and back. */
 function ImageView({ src, name }: { src: string; name: string }) {
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   const [zoomed, setZoomed] = useState(false);
@@ -70,7 +63,6 @@ function ImageView({ src, name }: { src: string; name: string }) {
 
 const ICONS: Record<string, typeof DocIcon> = { doc: WordIcon, docx: WordIcon, odt: WordIcon, rtf: WordIcon, pdf: PdfIcon, heic: ImageIcon, tif: ImageIcon, tiff: ImageIcon, psd: ImageIcon };
 
-/** A file with no viewer: what it is, how big, and its download. */
 function FileCard({ src, name, size, contentType }: { src: string; name: string; size?: number; contentType: string }) {
   const ext = /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? "";
   const Icon = ICONS[ext] ?? DocIcon;

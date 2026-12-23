@@ -2,8 +2,8 @@ import { z } from "zod/v3";
 import { AppError } from "@/lib/errors";
 import type { ImportKnowledgeInput } from "@/lib/knowledge/types";
 
-export const MAX_MULTIPART_BYTES = 6 * 1024 * 1024;
-export const MAX_KNOWLEDGE_FILE_BYTES = 5 * 1024 * 1024;
+const MAX_MULTIPART_BYTES = 6 * 1024 * 1024;
+const MAX_KNOWLEDGE_FILE_BYTES = 5 * 1024 * 1024;
 
 const id = z.string().uuid();
 const integer = (minimum: number) => z.preprocess(
@@ -59,13 +59,8 @@ export const knowledgePublishToolInputSchema = publishKnowledgeInputSchema.exten
 export const knowledgeWithdrawToolInputSchema = withdrawKnowledgeInputSchema.extend({ id });
 
 /**
- * Importing a source over MCP: the multipart upload's fields, with the file as base64 `content` instead of a part.
- *
- * `expectedRevision` is optional here for the same reason it is optional in the upload — a first version has no
- * revision to state — and it is *not* defaulted: `importKnowledge` compares what arrives against the source's
- * actual revision, so a `sourceId` sent without one is refused with `knowledge_changed` rather than clobbering a
- * version somebody else added. The `max` is the service's own 5 MiB ceiling expressed in base64 characters; in
- * practice the MCP transport's 64 KiB body cap bites first, which keeps a PDF import a Settings action.
+ * `expectedRevision` is not defaulted: a `sourceId` sent without one is refused with `knowledge_changed` rather than
+ * clobbering a version somebody else added.
  */
 export const knowledgeImportToolInputSchema = z.object({
   inboxId: id,

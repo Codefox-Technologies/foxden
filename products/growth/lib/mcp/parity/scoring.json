@@ -1,0 +1,15 @@
+{
+  "action:app/(app)/scores/actions.ts#answerScoreAskAction": {
+    "exempt": "human",
+    "why": "An oversight guard: a person's answer to score rules a tool asked to publish while the hold is on. A version changes who reaches each threshold, and so who a live journey on the score starts for, so deciding is a screen act of a person who can manage Growth and has no tool on purpose; a tool asks through publish_score_rules and reads what waits through list_waiting (kind score_rules) and get_scoring's draft."
+  },
+  "action:app/(app)/scores/actions.ts#discardScoreDraftAction": "discard_score_rules_draft",
+  "action:app/(app)/scores/actions.ts#previewScoreRulesAction": "check_score_rules",
+  "action:app/(app)/scores/actions.ts#publishScoreRulesAction": "publish_score_rules",
+  "action:app/(app)/scores/actions.ts#startScoringAction": "update_score_rules",
+  "action:app/(app)/scores/actions.ts#turnScoringOffAction": "turn_scoring_off",
+  "action:app/(app)/scores/actions.ts#updateScoreRulesAction": "update_score_rules",
+  "action:components/scoring/actions.ts#addScorePointsAction": "add_score_points",
+  "action:components/scoring/actions.ts#stopScoringAction": "stop_scoring_contact",
+  "page:/scores": "list_scored_contacts"
+}

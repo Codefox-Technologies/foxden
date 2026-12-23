@@ -4,9 +4,8 @@ import { serveFolderFile } from "@/lib/artifacts/folder";
 import { serveFrame } from "@/lib/artifacts/serve";
 
 /**
- * GET /_f/<token>/index.html: a member's artifact frame, as its folder's page (lib/artifacts/serve.ts), and
- * GET /_f/<token>/<path>: a picture, video or audio file of that folder, by name (lib/artifacts/folder.ts).
- * The folder is `%5Ff` because the App Router keeps a folder named `_f` private.
+ * GET /_f/<token>/...: a member's artifact folder. The directory is `%5Ff` because the App Router keeps a
+ * folder named `_f` private.
  */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

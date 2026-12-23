@@ -1,20 +1,16 @@
 /**
- * Decides, per transcript window, whether the participant-audio lane provably
- * covered it — the predicate behind transcribe.ts's chunk skip. Deliberately
- * conservative: any doubt (no frames ever, a heartbeat hole, an unroutable
- * speech frame) fails the window back to the mixed-audio chunk path, which is
- * today's proven behavior. Prune by COUNT, not age, like every tracker here —
- * a chunk queried late on a saturated box must still find its evidence.
+ * Whether the participant lane provably covered a window, which lets transcribe.ts skip its chunk. Any doubt
+ * fails the window back to the mixed audio. Pruned by count, not age: a chunk queried late on a busy box must
+ * still find its evidence.
  */
-const MAX_MARKS = 21_600; // 6h at one heartbeat/second
+const MAX_MARKS = 21_600; // 6h at one heartbeat a second
 
 export interface LaneHealth {
   noteHeartbeat(wallMs: number): void;
   noteFrame(wallMs: number): void;
-  /** Speech frame (csrc != 0) whose CSRC the identity lane could not resolve. */
+  /** A speech frame whose CSRC could not be resolved. */
   noteUnroutable(wallMs: number): void;
-  /** Poison a whole span — used when an utterance's STT or delivery failed, so
-   * the chunks covering it fall back instead of silently losing those words. */
+  /** For an utterance whose STT or delivery failed, so the mixed path recovers its words. */
   noteUnroutableRange(startMs: number, endMs: number): void;
   covered(startMs: number, endMs: number): boolean;
   diagnostics(): { heartbeats: number; frameSeconds: number; unroutableSeconds: number };
@@ -22,8 +18,8 @@ export interface LaneHealth {
 
 export function createLaneHealth(opts: { maxGapMs?: number } = {}): LaneHealth {
   const maxGapMs = opts.maxGapMs ?? 3_000;
-  const heartbeats: number[] = []; // ascending; out-of-order arrivals dropped
-  const unroutableSeconds: number[] = []; // ascending, deduped whole seconds
+  const heartbeats: number[] = []; // Ascending; out-of-order arrivals are dropped.
+  const unroutableSeconds: number[] = []; // Ascending whole seconds, no duplicates.
   let framesEver = 0;
   let heartbeatsSeen = 0;
   let frameSecondsSeen = 0;
@@ -34,8 +30,7 @@ export function createLaneHealth(opts: { maxGapMs?: number } = {}): LaneHealth {
     if (overflow > 0) list.splice(0, overflow);
   };
 
-  // Poisoned seconds arrive out of order when a failed utterance back-fills a
-  // span, so insert sorted (the list stays tiny — failures are rare).
+  // A failed utterance back-fills a span, so these arrive out of order.
   const markUnroutableSecond = (second: number): void => {
     let at = unroutableSeconds.length;
     while (at > 0 && unroutableSeconds[at - 1] > second) at -= 1;
@@ -73,7 +68,6 @@ export function createLaneHealth(opts: { maxGapMs?: number } = {}): LaneHealth {
 
     covered(startMs, endMs) {
       if (framesEver === 0) return false;
-      // Heartbeat continuity across [startMs, endMs].
       let previous: number | null = null;
       let first: number | null = null;
       let last: number | null = null;
@@ -90,7 +84,6 @@ export function createLaneHealth(opts: { maxGapMs?: number } = {}): LaneHealth {
       if (first === null || last === null) return false;
       if (first > startMs + maxGapMs) return false;
       if (last < endMs - maxGapMs) return false;
-      // No unresolved speech inside the window.
       const startSecond = Math.floor(startMs / 1000);
       const endSecond = Math.ceil(endMs / 1000);
       for (const second of unroutableSeconds) {

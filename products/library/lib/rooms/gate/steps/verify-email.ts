@@ -1,9 +1,6 @@
 /**
- * Verify an email address (design §11.3, §11.4): a six-digit code to an address, through the same
- * outsider verification shares and rooms use (lib/outsiders/verify.ts, its limits and its mail). With no
- * list, the address is the one the person was invited at; with a list of addresses or domains, any address
- * it covers (their work address, say). A blocked domain of the room always wins, and the lists are read
- * again at every view, so narrowing them asks again of anyone they no longer cover. One person's, once.
+ * A blocked domain of the room always wins. The lists are read again at every view, so narrowing them asks
+ * again of anyone they no longer cover.
  */
 import { z } from "zod/v3";
 import { email as mailConfig } from "@/lib/config/env";
@@ -22,11 +19,10 @@ const schema = z.object({
 export type VerifyEmailConfig = z.infer<typeof schema>;
 
 /** The house reason a choice that sends mail is not offered while none can be sent. */
-export const NEEDS_EMAIL = "Needs email, which is not set up here.";
+const NEEDS_EMAIL = "Needs email, which is not set up here.";
 
 const covers = (listed: string, domain: string) => domain === listed || domain.endsWith(`.${listed}`);
 
-/** Whether this step accepts a code to `address` from this invitee. */
 export function mayVerify(room: Pick<RoomRow, "allowedDomains" | "blockedDomains">, config: VerifyEmailConfig, invitee: { email: string }, address: string): boolean {
   if (isBlocked(room, address)) return false;
   if (!config.addresses.length && !config.domains.length) return address === invitee.email;
@@ -43,7 +39,7 @@ export const verifyEmail: GateStepKind<VerifyEmailConfig, null> = {
   title: "Check your email address",
   opensFor: { default: "each_person", choices: ["each_person"] },
   connected: () => true,
-  // The code goes by email: with none set up nobody can pass it (readiness L02), as with a room for one company.
+  // The code goes by email: with none set up nobody can pass it, as with a room for one company.
   blocked: () => (mailConfig() ? null : NEEDS_EMAIL),
   source: null,
   schema,

@@ -2,57 +2,39 @@ import type { MeetCsrcPacketBatch } from "./join/meetCsrcCapture.js";
 import type { MeetProtoIdentitySnapshot } from "./join/meetProtoIdentity.js";
 
 /**
- * Phase 4 attribution core: resolve "who spoke in this window" from Meet's own
- * announcements instead of statistical inference.
- *
- * The protobuf lane (join/meetProtoIdentity.ts) says which stream ids are real
- * participants' audio (streamId == CSRC in decimal) and which device each
- * belongs to. Packets from the existing CSRC capture are then just looked up:
- * an announced contributor is a speech sample for its device; an unannounced
- * contributor is infrastructure — Meet's shared "bridge" source — and is
- * counted but never competes. This is the deterministic replacement for the
- * shared-source classifier.
- *
- * Identity is the device, not the display name, so two same-named devices stay
- * two speakers and a late-arriving roster name rebinds the same opaque id.
- *
- * Audio level is measured but never decides a window: the level counters in
- * diagnostics() are shadow evidence for whether level weighting would change
- * who a line is given to, and attributionBetween's answer does not read them.
+ * Who spoke, from Meet's own announcements: which stream ids (the CSRC in decimal) are participants, and which
+ * device each belongs to. An unannounced contributor is Meet's bridge: counted, never competing. Identity is
+ * the device, not the name, so two people with one name stay two speakers. Audio level is only measured and
+ * never decides a window.
  */
 
 export interface ProtoSpeakerAttribution {
-  /** Opaque within-call identity: meet:<documentEpoch>:device:<deviceId>. */
+  /** Opaque: meet:<documentEpoch>:device:<deviceId>. */
   speakerId: string;
-  /** Late-bound display label; "Speaker" until the roster names the device. */
+  /** "Speaker" until the roster names the device. */
   speaker: string;
   lane: "proto";
-  /** Winning device's share of announced samples in the window, in (0, 1]. */
+  /** The winner's share of announced samples, in (0, 1]. */
   confidence: number;
 }
 
-export interface ProtoSpeakerDiagnostics {
+interface ProtoSpeakerDiagnostics {
   announcedStreams: number;
   namedDevices: number;
   samplesRetained: number;
-  /** Distinct CSRCs seen in packets but never announced — the bridge lane. */
+  /** CSRCs never announced: the bridge. */
   unannouncedSources: number;
   attributedWindows: number;
   unresolvedWindows: number;
-  /** Page-side counters from the latest snapshot — which stage is alive. */
   pageHealth: MeetProtoIdentitySnapshot["health"] | null;
-  // Shadow level counters, counts only. The first four tick only on an
-  // attributed window, so each divided by attributedWindows is a share.
-  /** The winner held under LOW_SHARE of the window's announced samples. */
+  // Counts only, not used for attribution. The first four tick only on an attributed window, so divide by
+  // attributedWindows for a share.
   lowShareWindows: number;
-  /** The winner's loudest sample in the window was under SPEECH_LEVEL. */
   quietWinnerWindows: number;
   /** Summing speech-level audio per device would have picked another one. */
   levelOverrides: number;
-  /** The bridge's mean speech level was over BRIDGE_LOUDER times the
-   * winner's (taken as 0 when the winner had no speech-level sample). */
+  /** The winner counts as 0 when it had no speech-level sample. */
   bridgeLouderWindows: number;
-  /** Contributor samples, announced or not, that arrived with no level. */
   nullLevelSamples: number;
 }
 
@@ -61,83 +43,63 @@ export interface ProtoSpeaker {
   observeBatch(batch: MeetCsrcPacketBatch): void;
   attributionBetween(startMs: number, endMs: number): ProtoSpeakerAttribution | null;
   diagnostics(): ProtoSpeakerDiagnostics;
-  /** Announced-stream lookup for the participant-audio lane (Phase 3).
-   * Null = unannounced (bridge/infrastructure) or no snapshot yet — the
-   * caller must DROP that audio, never transcribe it (it duplicates a
-   * participant's stream). */
+  /**
+   * Null: unannounced, or no snapshot yet. The caller must drop that audio, never transcribe it: it duplicates a
+   * participant's stream.
+   */
   identityForSource(source: number): { deviceId: string } | null;
   /**
-   * True when an UNRESOLVED contributing source cannot be a participant we
-   * are failing to hear, and is therefore Meet's own bridge/infrastructure
-   * mix. The test is "is everyone accounted for": every named device in the
-   * roster except one has an announced audio stream. The exception is the bot
-   * itself, which is always in the roster and never sends us inbound audio.
-   *
-   * This matters because the bridge is a single source that carries a copy of
-   * the whole call (measured: 953 frames from one CSRC in a 130s call, 596 of
-   * them loud). Treating it as "might be someone we can't hear" keeps the
-   * lane's coverage unprovable forever, so the chunk loop never yields and
-   * every second is transcribed twice. Treating a genuine unannounced
-   * PARTICIPANT that way would instead lose their words — hence the roster
-   * test, which goes conservative the moment anyone is unaccounted for.
+   * True when an unresolved source can only be Meet's bridge: every named device but one, the bot itself, has an
+   * announced stream. Wrong for a real participant this would lose their words, so it is false as soon as anyone
+   * else is unaccounted for.
    */
   unresolvedIsInfrastructure(source: number): boolean;
-  /** Same id shape attributionBetween emits, so both lanes key one speaker. */
+  /** The same shape attributionBetween gives, so both lanes agree on a speaker. */
   speakerIdForDevice(deviceId: string): string | null;
-  /** Late-bound display label; "Speaker" until the roster names the device. */
+  /** "Speaker" until the roster names the device. */
   labelForDevice(deviceId: string): string;
-  /** True once ≥1 announced stream exists in the current document epoch. */
   isBound(): boolean;
 }
 
 interface SpeechSample {
-  /** Epoch ms of the packet (capture's packetAtMs — same clock as windows). */
+  /** Epoch ms, the capture's packetAtMs. */
   t: number;
   deviceId: string;
-  /** Chrome's audioLevel, 0..1 with 1 = 0 dBov; null when none was sent. */
+  /** 0 to 1, where 1 is 0 dBov; null when none was sent. */
   level: number | null;
 }
 
-/** A speech-level packet from a source Meet never announced (the bridge). */
 interface BridgeSample {
   t: number;
   source: number;
   level: number;
 }
 
-/** Per device in one window, from its samples that carried a level. */
 interface WindowLevels {
   max: number;
   loudSum: number;
   loudCount: number;
 }
 
-/** Same bound and rationale as the DOM tracker: prune by COUNT, not age, so a
- * late-queried window still finds its samples while memory stays bounded. */
+/** By count, not age, so a window queried late still finds its samples. */
 const MAX_SAMPLES = 40_000;
 
-/** -40 dBov in audioLevel's linear scale: a conventional floor under which a
- * packet is not counted as speech. Read by the shadow counters only. */
+/** -40 dBov: below it a packet is not counted as speech. Diagnostics only. */
 const SPEECH_LEVEL = 0.01;
 
-/** A winner with less than this share of its window's announced samples. */
 const LOW_SHARE = 0.6;
 
-/** How many times the winner's mean level the bridge's must reach (6 dB) to
- * count as louder. Two copies of one voice land within a few dB of each other;
- * this margin keeps that from reading as a different talker. */
+/** 6 dB. Two copies of one voice land within a few dB, which must not read as another talker. */
 const BRIDGE_LOUDER = 2;
 
 export function createProtoSpeaker(): ProtoSpeaker {
-  // Identity scope: one Meet document. A new documentEpoch (page navigation)
-  // resets everything — stream ids do not survive a reconnect.
+  // A new documentEpoch resets everything: stream ids do not survive a reconnect.
   let documentEpoch: string | null = null;
   const streamToDevice = new Map<string, string>();
   const deviceToName = new Map<string, string>();
   const unannounced = new Set<number>();
   const samples: SpeechSample[] = [];
-  // Its own array under its own cap, so bridge traffic never shortens the
-  // announced history attribution reads.
+  // Its own array and cap, so bridge traffic never shortens the announced history.
   const bridgeSamples: BridgeSample[] = [];
   let pageHealth: MeetProtoIdentitySnapshot["health"] | null = null;
   let attributedWindows = 0;
@@ -157,9 +119,7 @@ export function createProtoSpeaker(): ProtoSpeaker {
     bridgeSamples.length = 0;
   };
 
-  // Shadow measurement for an attributed window. Counts only; nothing here
-  // reaches the attribution. A winner whose every level was null is unknown,
-  // not quiet, so it moves neither the quiet nor the bridge counter.
+  // Counts only; nothing here reaches the attribution. A winner with no levels is unknown, not quiet.
   const countLevels = (
     winner: string,
     share: number,
@@ -180,13 +140,12 @@ export function createProtoSpeaker(): ProtoSpeaker {
     const own = levels.get(winner);
     if (!own) return;
     if (own.max < SPEECH_LEVEL) quietWinnerWindows += 1;
-    // Means, not sums: the bridge rides on nearly every packet, so a sum
-    // would call it louder whenever it simply outnumbers the winner.
+    // Means, not sums: the bridge is on nearly every packet.
     let bridgeSum = 0;
     let bridgeCount = 0;
     for (const sample of bridgeSamples) {
       if (sample.t < startMs || sample.t >= endMs) continue;
-      // Announced since it was stored: a participant, not the bridge.
+      // Announced since: a participant after all.
       if (streamToDevice.has(String(sample.source))) continue;
       bridgeSum += sample.level;
       bridgeCount += 1;
@@ -209,10 +168,7 @@ export function createProtoSpeaker(): ProtoSpeaker {
     },
 
     observeBatch(batch) {
-      // The capture hook and the identity hook are separate init scripts, each
-      // minting its own random documentEpoch — they never match, so stream ids
-      // are the only valid join key. A stale batch's CSRCs simply miss the
-      // announced map; announcements reset on a new identity epoch anyway.
+      // The two hooks each make their own random documentEpoch, so they never match: join on stream ids only.
       for (const group of batch.packets) {
         for (const contributor of group.contributors) {
           const level = contributor.audioLevel;
@@ -274,12 +230,9 @@ export function createProtoSpeaker(): ProtoSpeaker {
     },
 
     unresolvedIsInfrastructure(source) {
-      if (streamToDevice.has(String(source))) return false; // it resolves; not our case
+      if (streamToDevice.has(String(source))) return false;
       const announcedDevices = new Set(streamToDevice.values());
-      // Need a real roster and at least one announced stream before this
-      // judgement means anything — early in a join both are empty.
       if (announcedDevices.size === 0 || deviceToName.size < 2) return false;
-      // At most one named device may lack a stream: the bot itself.
       return deviceToName.size - announcedDevices.size <= 1;
     },
 

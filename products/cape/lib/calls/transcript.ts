@@ -8,10 +8,8 @@ import { outcomeSetByLogName } from "@/lib/campaigns/outcome-sets";
 import { visibleSql, type Viewer } from "./query";
 
 /**
- * A call's transcript and its AI summary (plan 05 A4), under call detail's own scope (`visibleSql`: an admin or lead
- * any call, anyone else a call they had an agent leg on). The shown segment is call detail's (the newest), its latest
- * live transcript revision, and the analysis of exactly that revision — a summary of an older revision is never put
- * over a newer transcript. Null when there is none to show (no transcript, or retention took it with the audio, D18).
+ * Under call detail's own scope (`visibleSql`). The analysis is of exactly the shown transcript revision: a summary of an older one is
+ * never put over a newer transcript. Null when there is none to show.
  */
 export const lanesOf = (channels: TranscriptChannel[]): CallTranscript["transcript"]["lanes"] =>
   [...channels].sort((a, b) => a.channel - b.channel).map(c => ({ channel: c.channel, role: c.role,
@@ -31,9 +29,7 @@ export async function transcriptFor(viewer: Viewer, interactionId: string): Prom
     LEFT JOIN call_analyses a ON a.transcript_id = t.id AND a.deleted_at IS NULL
     WHERE i.id = ${interactionId} AND g.deleted_at IS NULL AND ${visibleSql(viewer)}`);
   if (!r) return null;
-  // The set the analysis was asked in (a campaign call's own), as the wrap-up draft resolves it (review 7c M-4).
   const set = (r.outcome_set ? await outcomeSetByLogName(db, r.outcome_set) : null) ?? (r.direction === "outbound" ? "outbound" : "inbound");
-  // 5e review M7: when a lead could be heard on the agent's lane, named — call detail is staff, under the call's scope.
   const spans = r.duration_ms ? await bargeSpansFor(interactionId, r.segment_id, r.duration_ms) : [];
   const names = spans.length ? await db.execute<{ id: string; name: string | null }>(sql`SELECT id, COALESCE(NULLIF(name, ''), email) AS name FROM users
     WHERE id IN (${sql.join([...new Set(spans.map(b => b.leadUserId))].map(id => sql`${id}`), sql`, `)})`) : [];
@@ -49,12 +45,7 @@ export async function transcriptFor(viewer: Viewer, interactionId: string): Prom
   };
 }
 
-/**
- * 5e review M7: the stretches of a segment when a lead could be heard (`bargeSpansInFile`), from the call's supervision
- * rows, their events and their legs, on the file's clock as the transcript's lines are: the segment's own
- * `recording.capturing`, and any gap the provider cut out of it (as `transcribe.ts` places holds). Read by call detail
- * and by the summary job.
- */
+/** The stretches of a segment when a lead could be heard, on the file's clock as the transcript's lines are. */
 export async function bargeSpansFor(interactionId: string, segmentId: string, durationMs: number): Promise<BargeSpan[]> {
   const trails = await db.execute<{ id: string; lead_user_id: string; leg_ended_at: Date | null; events: { type: string; at: string; payload: Record<string, unknown> }[] }>(sql`
     SELECT s.id, s.lead_user_id, l.ended_at AS leg_ended_at,

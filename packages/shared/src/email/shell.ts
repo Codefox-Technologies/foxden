@@ -1,26 +1,11 @@
 /**
- * The one branded layout every transactional email wears. Sending is `email/resend.ts`, escaping is
- * `email/html.ts`; this is the HTML around the words: outer table, header (mark, name, descriptor), a card with the
- * heading, the body slot and at most one primary button, then the footer and an optional hidden preheader.
- *
- * Mail-client rules, which is why it looks like 2009: tables for structure, every style inline, no CSS
- * variables, no external CSS (the one `<style>` block is a progressive mobile tweak, and a client that drops it
- * still renders the inline layout), no web fonts, no SVG (Gmail strips it).
- *
- * Whose brand a mail wears follows the print rule (`render/brand.ts`, AGENTS.md): the organisation's own fields
- * where a product has them (`resolveEmailBrand`), else the product's look (`productEmailBrand`). The Codefox
- * house brand is never a fallback on a customer's mail; a machine-family product (Admin, Pulse) wears the
- * parent look because that is the product's own.
- *
- * The attribution is one device, `byline`: "Sent with Corsac Sign, by Codefox", the word Codefox in the parent
- * orange, the only place that orange appears on a product's mail. A mail that speaks for a customer to their
- * own customers (a partner invitation, a white-labelled install) leaves it out.
- *
- * Plain TypeScript string building, dependency-free. Text passed as `title`, `footer` and button labels is
- * escaped here; `bodyHtml` and `footerHtml` are trusted markup the caller built with `escapeHtml`.
- * A product never writes its own outer email table. A mail made of
- * paragraphs, a code, a list and a button is `composeEmail` (`email/compose.ts`), which returns the text part
- * with the HTML so the two cannot disagree; reach for `emailShell` only for a body with its own markup.
+ * The branded layout every transactional email wears. For mail clients: tables for structure, every style inline,
+ * no CSS variables, no web fonts, no SVG (Gmail strips it), and a layout that still works when the one `<style>`
+ * block is dropped.
+ * The Codefox house brand is never a fallback on a customer's mail. `byline` is left out of a mail that speaks for
+ * a customer to their own customers.
+ * `title`, `footer` and button labels are escaped here; `bodyHtml` and `footerHtml` are trusted markup built with
+ * `escapeHtml`. Use `composeEmail` unless the body has its own markup. Dependency-free.
  */
 import { escapeHtml } from "./html.ts";
 import { DEN, MACHINE, PRODUCT_ACCENTS, type AccentProduct } from "./brand-tokens.ts";
@@ -29,7 +14,7 @@ export const FONT_BODY = "'Source Sans 3',-apple-system,BlinkMacSystemFont,'Sego
 export const FONT_DISPLAY = "Sora,-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
 export const FONT_MONO = "'Fragment Mono',ui-monospace,Menlo,Consolas,monospace";
 
-/** Everything the shell paints, already resolved: no lookup left to do while rendering. */
+/** Already resolved: no lookup left to do while rendering. */
 export interface EmailBrand {
   /** The name in the header, as the organisation or product speaks it. Escaped. */
   name: string;
@@ -106,8 +91,8 @@ const CARD_GREYS = {
 const PAPER_PRODUCTS: ReadonlySet<string> = new Set(["library", "pampas", "communications"]);
 
 /**
- * A product's own look. `look: "ink"` is the fleet card (an ink wrapper, mono-caps header in the accent's dark
- * cut, a white card); `"paper"` puts the same card on den paper. `machine` is the parent look Admin and Pulse wear.
+ * `look: "ink"` is an ink wrapper around a white card; `"paper"` puts the same card on den paper. `machine` is the
+ * parent look Admin and Pulse wear.
  */
 export function productEmailBrand(
   product: AccentProduct | "machine",
@@ -222,11 +207,9 @@ export function emailCode(brand: EmailBrand, value: string): string {
 }
 
 /**
- * The primary button. `compact` is the smaller one a body uses beside its own heading.
- *
- * Its size comes from the link's border, not its padding: Outlook's Word engine drops padding on a link and
- * keeps a border, so the button is the same size and the whole of it is the link in every client. The cell's
- * `bgcolor` is the fill for a client that drops the link's background.
+ * `compact` is for a button beside a heading in the body. The size comes from the link's border, not its padding:
+ * Outlook's Word engine drops padding on a link and keeps a border. The cell's `bgcolor` is the fill for a client
+ * that drops the link's background.
  */
 export function emailButton(brand: EmailBrand, a: { url: string; label: string }, opts: { compact?: boolean } = {}): string {
   const border = opts.compact ? "8px 16px" : "11px 20px";
@@ -243,12 +226,15 @@ export function emailQuote(brand: EmailBrand, value: string): string {
   return `<div style="margin:0 0 12px;padding:12px 16px;background:${DEN.ground};border-left:3px solid ${brand.border};border-radius:0 8px 8px 0;font-size:14px;line-height:1.55;color:${brand.muted};white-space:pre-wrap;word-break:break-word">${escapeHtml(value)}</div>`;
 }
 
-/** Label and value pairs, one to a line. A value is plain text, or a link when the row has an address. */
-export function emailRows(brand: EmailBrand, rows: ReadonlyArray<readonly [label: string, value: string, href?: string]>): string {
+/**
+ * A value is plain text, or a link when the row has an address. `wrap`: long labels beside short figures, so the
+ * label breaks and the figure stays whole.
+ */
+export function emailRows(brand: EmailBrand, rows: ReadonlyArray<readonly [label: string, value: string, href?: string]>, wrap = false): string {
   const body = rows
     .map(
       ([label, value, href]) =>
-        `<tr><td style="padding:7px 16px 7px 0;font-size:12px;line-height:1.5;color:${brand.muted};white-space:nowrap;vertical-align:top;border-bottom:1px solid ${brand.border}">${escapeHtml(label)}</td><td style="padding:7px 0;font-size:14px;line-height:1.5;color:${brand.ink};word-break:break-word;border-bottom:1px solid ${brand.border}">${href ? emailLink(brand, href, escapeHtml(value)) : escapeHtml(value)}</td></tr>`,
+        `<tr><td style="padding:7px 16px 7px 0;font-size:12px;line-height:1.5;color:${brand.muted};${wrap ? "word-break:break-word" : "white-space:nowrap"};vertical-align:top;border-bottom:1px solid ${brand.border}">${escapeHtml(label)}</td><td style="padding:7px 0;font-size:14px;line-height:1.5;color:${brand.ink};${wrap ? "white-space:nowrap;text-align:right;vertical-align:top" : "word-break:break-word"};border-bottom:1px solid ${brand.border}">${href ? emailLink(brand, href, escapeHtml(value)) : escapeHtml(value)}</td></tr>`,
     )
     .join("");
   return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 12px">${body}</table>`;
@@ -275,8 +261,8 @@ export function bylineText(product: string): string {
 }
 
 /**
- * The attribution line. "Codefox" is the parent orange on an ink ground and its darker cut on paper, where
- * the orange itself is too light to read.
+ * "Codefox" is the parent orange on an ink ground and its darker cut on paper, where the orange is too light to
+ * read.
  */
 function bylineHtml(brand: EmailBrand, product: string): string {
   const orange = luminance(brand.ground) < 0.2 ? MACHINE.accent : MACHINE.accentInk;
@@ -295,12 +281,10 @@ function header(brand: EmailBrand): string {
   return chip + mark + name;
 }
 
-/** The whole document. */
 export function emailShell(i: EmailShellInput): string {
   const { brand } = i;
   const width = i.width ?? 560;
-  // The inbox preview line. Hidden, and nothing else: no run of invisible characters after it to push the
-  // body out of the preview, because a filter reads those as text being hidden from it.
+  // No run of invisible characters after it: a filter reads those as text being hidden from it.
   const preheader = i.preheader?.trim()
     ? `<div style="display:none;max-height:0;overflow:hidden;mso-hide:all">${escapeHtml(i.preheader.trim())}</div>\n  `
     : "";

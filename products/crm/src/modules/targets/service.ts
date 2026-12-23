@@ -3,7 +3,7 @@ import { z } from "zod/v3";
 import { businessDateString, businessDayBounds, businessWeekStart, isBusinessDay } from "@/common/business-days";
 import { newId } from "@/common/ids";
 import type { DbOrTx } from "@/db/client";
-import { callTargets, salesTargets } from "@/db/schema";
+import { salesTargets } from "@/db/schema";
 import { OBJECTS, type ObjectKey } from "@/modules/data-model/catalog";
 import { PRESETS, RATE_WIDGETS, presetByKey, type Preset } from "@/modules/dashboards/presets";
 import { checkReport, reportFields, runReport } from "@/modules/reporting/aggregate";
@@ -12,17 +12,13 @@ import { parseReportQuery, type ReportQuery } from "@/modules/reporting/report-q
 import { getSettings, resolveCurrency } from "@/modules/settings/registry";
 
 /**
- * Sales targets (brief §21-23). Team target = null ownerId; rep target = set
- * ownerId. One target per (owner-or-team, period, periodStart, currency) — the
- * DB unique index (NULLS NOT DISTINCT, migration 0089) makes `setTarget` an
- * upsert. Money is bigint cents, carried as a string at the boundary (house rule).
+ * Team target = null ownerId. The DB unique index (NULLS NOT DISTINCT, migration 0089) on owner, period,
+ * start and currency makes `setTarget` an upsert. Money is bigint cents, a string at the boundary.
  */
 
 /**
- * A day somebody typed into a period — `set_target`, `target_progress` or the
- * form — that the calendar actually has. The snap below is month arithmetic, so
- * "2026-13-01" would land and "2026-00-15"
- * and be stored there without a word.
+ * A day the calendar has. The snap below is month arithmetic, so "2026-13-01" would be stored as January
+ * 2027 without a word.
  */
 export const periodDate = z
   .string()
@@ -33,30 +29,25 @@ export const periodDate = z
     return day.getUTCFullYear() === y && day.getUTCMonth() === m - 1 && day.getUTCDate() === d;
   }, "periodStart is not a date on the calendar");
 
-export const setTargetSchema = z
+const setTargetSchema = z
   .object({
     // Omit / null = the team-level target.
     ownerId: z.string().min(1).nullable().optional(),
     // Day and week for a measure target only: revenue is a month, quarter or year.
     period: z.enum(["day", "week", "month", "quarter", "year"]),
-    // Any date in the window; normalized to the period's first day before storing.
-    // A measure target without one stands for every period.
+    // Normalized to the period's first day before storing. A measure target without one stands for every
+    // period.
     periodStart: periodDate.optional(),
     targetValueCentimes: z
       .string()
       .regex(/^\d+$/, "targetValueCentimes must be a non-negative integer string (cents)")
       .optional(),
-    // Shape only. Attainment measures a target against deals in the SAME currency
-    // (see `targetProgress`), so a target in a currency the instance does not bill
-    // in is unattainable by construction — it would read 0% forever with no deal
-    // able to count towards it. That list is a setting now rather than a literal
-    // union, so a `z.enum` cannot express it; `resolveCurrency` below is the guard,
-    // which is also the one the deal writer runs through.
+    // Shape only: the currencies are a setting, so `resolveCurrency` below is the guard. A target counts only
+    // deals in its own currency, so one the instance does not bill in could never be met.
     currency: z.string().max(3).optional(),
     /**
-     * Any number the report engine counts (configuration plan, Day 3, REP-06):
-     * a report preset's key ("outreach_calls") or a report query whose dateRange
-     * names the date that puts a record in the period.
+     * A report preset's key ("outreach_calls"), or a report query whose dateRange names the date that puts a
+     * record in the period.
      */
     measure: z.union([z.string().trim().min(1).max(64), z.record(z.unknown())]).optional(),
     /** The number to reach, in the measure's units (major units of its currency for money). 0 retires it. */
@@ -79,14 +70,9 @@ type SetTargetInput = z.input<typeof setTargetSchema>;
 type RevenuePeriod = "month" | "quarter" | "year";
 
 /**
- * First day of the period `date` (YYYY-MM-DD) falls in.
- *
- * A year runs twelve months from the month the financial year starts in
- * (setting `fiscal_year_start_month`; 1 = January, which is the calendar year)
- * and a quarter is a three-month block counted from that same month, so with 3
- * the quarters start in March, June, September and December. A month is a
- * month whatever the financial year. Counting in months since year 0 makes it
- * one sum for all three, with the year boundary falling out of the division.
+ * A year runs twelve months from setting `fiscal_year_start_month` (1 = the calendar year), and quarters
+ * are three-month blocks counted from that same month: with 3 they start in March, June, September and
+ * December.
  */
 export function normalizePeriodStart(
   period: "month" | "quarter" | "year",
@@ -102,12 +88,10 @@ export function normalizePeriodStart(
 }
 
 /**
- * First day of the period `now` falls in, on the business calendar — the one
- * `targetProgress` counts attainment between. Picked on the UTC clock, the
- * dashboard showed the month that had just ended until 04:00 on the 1st in
- * Dubai, and the next one for the last hours of every month in Los Angeles.
+ * On the business calendar, never the UTC clock, which names the wrong month for the first or last hours
+ * of one.
  */
-export function currentPeriodStart(
+function currentPeriodStart(
   period: "month" | "quarter" | "year",
   now: Date = new Date(),
   fiscalYearStartMonth = 1,
@@ -122,8 +106,7 @@ export async function setTarget(
   const data = setTargetSchema.parse(input);
   if (data.measure !== undefined) return setMeasureTarget(tx, data);
   const period = data.period as RevenuePeriod;
-  // Stored under the window the workspace's financial year puts the date in,
-  // which is the window `targetProgress` looks it up by.
+  // Stored under the financial-year window, which is the one `targetProgress` looks it up by.
   const { fiscalYearStartMonth } = await getSettings(tx);
   const periodStart = normalizePeriodStart(period, data.periodStart!, fiscalYearStartMonth);
   const value = BigInt(data.targetValueCentimes!);
@@ -140,10 +123,8 @@ export async function setTarget(
       currency,
     })
     .onConflictDoUpdate({
-      // Currency is part of the key, not the payload. With it in the SET, a
-      // team selling in USD and AED saved its AED target over the USD one and
-      // re-denominated it; now that is a second target, and re-saving the same
-      // currency still updates in place.
+      // Currency is part of the key, not the SET: otherwise saving an AED target would overwrite the USD one and
+      // re-denominate it.
       target: [salesTargets.ownerId, salesTargets.period, salesTargets.periodStart, salesTargets.currency, salesTargets.measureKey],
       set: { targetValueCentimes: value, updatedAt: dsql`now()` },
     })
@@ -183,8 +164,8 @@ export async function listTargets(
     .select()
     .from(salesTargets)
     .where(and(...conds))
-    // A period can hold a target per currency, so the start alone left those
-    // in no fixed order — and the settings page pages through the groups.
+    // A period can hold a target per currency, so the start alone is no fixed order, and the settings page
+    // pages through the groups.
     .orderBy(salesTargets.periodStart, salesTargets.period, salesTargets.currency);
   return rows.map((r) => ({
     id: r.id,
@@ -197,11 +178,9 @@ export async function listTargets(
 }
 
 /**
- * A measure target's query as it is stored: parsed (so one measure has one
- * form, and one `measure_key`), without an owner (the target's owner is whose
- * records count), and dated by its own field over all time, since the period
- * the target is set for is the window it is counted in. A preset's key reads
- * as its query. Refused when it is not one number in one currency.
+ * Parsed, so one measure has one form and one `measure_key`. Without an owner (the target's owner is whose
+ * records count) and dated over all time, since the target's period is the window. Refused when it is not
+ * one number in one currency.
  */
 async function targetMeasure(db: DbOrTx, input: string | Record<string, unknown>): Promise<ReportQuery> {
   let raw: unknown = input;
@@ -219,22 +198,19 @@ async function targetMeasure(db: DbOrTx, input: string | Record<string, unknown>
   }
   const { owner: _owner, limit: _limit, sort: _sort, ...rest } = query;
   const stored = { ...rest, dateRange: { field: query.dateRange.field, preset: "all_time" as const } };
-  // Calls before the first call is made (a fresh instance's calling target) are a target still.
+  // A calling target is allowed before the first call is made.
   await checkReport(db, stored).catch((err) => {
     if (!(err instanceof ReportError && err.unavailable === "call")) throw err;
   });
   return stored;
 }
 
-/** A target that cannot be saved as sent: the message names what to change. */
 export class TargetError extends Error {}
 
-/** Each period's window as the report engine names it: the current day, week, month, quarter or year. */
 const PERIOD_PRESET = { day: "today", week: "this_week", month: "this_month", quarter: "this_quarter", year: "this_year" } as const;
 type TargetPeriod = keyof typeof PERIOD_PRESET;
 
-/** The measure the calling targets count: the "Outreach calls" report preset, stored as a measure target stores it. */
-export function outreachCalls(): Record<string, unknown> {
+function outreachCalls(): Record<string, unknown> {
   const query = presetByKey("outreach_calls")!.config.query;
   return { ...query, measure: { fn: "count" }, dateRange: { field: query.dateRange!.field, preset: "all_time" } };
 }
@@ -256,10 +232,6 @@ async function setMeasureTarget(
       set: { targetValue: value, updatedAt: dsql`now()` },
     })
     .returning({ id: salesTargets.id });
-  // The calling targets' old table, kept in step for one release (migration 0165).
-  if (!periodStart && (data.period === "day" || data.period === "week") && isOutreachCalls(measure)) {
-    await writeCallTarget(tx, data.ownerId ?? null, data.period, Math.round(data.targetValue!));
-  }
   return { targetId: row!.id, created: row!.id === id };
 }
 
@@ -270,7 +242,6 @@ function sorted(value: unknown): unknown {
   return value;
 }
 
-/** A measure target as list_targets and the targets card read it. */
 interface MeasureTargetRow {
   id: string;
   ownerId: string | null;
@@ -278,11 +249,10 @@ interface MeasureTargetRow {
   /** Null: it stands for every period. */
   periodStart: string | null;
   measure: Record<string, unknown>;
-  /** What the measure is called: its preset's title, else what it counts. */
   label: string;
   /** The report preset it counts, when it is one: the card's "Add a target" picks by it. */
   preset: string | null;
-  /** One of the calling targets (outreach calls a day or a week), which the card shows on their own. */
+  /** One of the calling targets, which the card shows on their own. */
   callTarget: boolean;
   targetValue: number;
 }
@@ -299,7 +269,6 @@ function presetOf(measure: Record<string, unknown>): Preset | undefined {
   });
 }
 
-/** What a measure is called on the card: its report preset's title (and currency), else what it counts. */
 function measureLabel(measure: Record<string, unknown>): string {
   const m = measure.measure as { fn: string; field?: string; currency?: string } | undefined;
   const currency = m?.currency ? ` (${m.currency})` : "";
@@ -309,7 +278,6 @@ function measureLabel(measure: Record<string, unknown>): string {
   return m && m.fn !== "count" ? `${object}: ${m.fn} of ${m.field ?? "a rate"}${currency}` : object;
 }
 
-/** The report presets a target can count on the card: one number with a date of its own; money ones say so. */
 export function targetPresetOptions(presets: ReadonlyArray<{ key: string; title: string; config: { query: unknown } }>): Array<{ key: string; title: string; money: boolean }> {
   return presets.flatMap((p) => {
     const query = parseReportQuery(p.config.query);
@@ -319,7 +287,7 @@ export function targetPresetOptions(presets: ReadonlyArray<{ key: string; title:
   });
 }
 
-/** Every measure target in force (0 is retired), the team's first, for one owner when named. */
+/** 0 is retired. The team's come first. */
 export async function listMeasureTargets(db: DbOrTx, filters: { ownerId?: string | null } = {}): Promise<MeasureTargetRow[]> {
   const rows = await db
     .select()
@@ -342,7 +310,6 @@ export async function listMeasureTargets(db: DbOrTx, filters: { ownerId?: string
   }));
 }
 
-/** One measure target's progress in the period `now` falls in. */
 interface MeasureTargetProgress extends MeasureTargetRow {
   actual: number;
   left: number;
@@ -352,10 +319,8 @@ interface MeasureTargetProgress extends MeasureTargetRow {
 }
 
 /**
- * Each measure target of the team (`ownerId` null) or one rep against the
- * period it is set for, counted by the report engine (`runReport`), so the
- * number is the one a report widget on the same measure shows. A target set
- * for one dated period applies in that period, over a standing one.
+ * `ownerId` null is the team. Counted by the report engine, so the number is the one a report widget
+ * shows. A target set for one dated period wins in that period over a standing one.
  */
 export async function measureTargetProgress(
   db: DbOrTx,
@@ -374,13 +339,13 @@ export async function measureTargetProgress(
 
 const sameMeasure = (a: unknown, b: unknown) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
 
-/** The engine's one number for a stored measure over `window`, for `ownerId` or anyone. */
+/** For `ownerId`, or anyone when null. */
 async function measureValue(db: DbOrTx, measure: Record<string, unknown>, ownerId: string | null, window: { preset: string }, now: Date): Promise<number> {
   const result = await report(db, { ...measure, dateRange: { field: (measure.dateRange as { field: string }).field, ...window, toNow: true }, ...(ownerId ? { owner: ownerId } : {}) }, now);
   return result?.kind === "metric" ? (result.value ?? 0) : 0;
 }
 
-/** `runReport` on the caller's connection, null where the instance has nothing of the kind yet (no calls): nothing counted. */
+/** Null where the instance has no calls yet: nothing counted. */
 async function report(db: DbOrTx, query: Record<string, unknown>, now: Date) {
   return runReport(db, query, { now }, db).catch((err) => {
     if (err instanceof ReportError && err.unavailable === "call") return null;
@@ -388,13 +353,7 @@ async function report(db: DbOrTx, query: Record<string, unknown>, now: Date) {
   });
 }
 
-/**
- * Calling targets (Bastian's review): outreach calls a day and a
- * week, for the team (no owner) or a rep. One standing number per scope and
- * period, so saving again replaces it; 0 retires it. Since migration 0165 a
- * measure target on the Outreach calls preset; `call_targets` is written
- * beside it for one release.
- */
+/** One standing number per scope and period, so saving again replaces it; 0 retires it. */
 const setCallTargetSchema = z.object({
   ownerId: z.string().min(1).nullable().optional(),
   period: z.enum(["day", "week"]),
@@ -408,13 +367,6 @@ export async function setCallTarget(
 ): Promise<{ targetId: string; created: boolean }> {
   const data = setCallTargetSchema.parse(input);
   return setMeasureTarget(tx, { ownerId: data.ownerId, period: data.period, measure: outreachCalls(), targetValue: data.calls });
-}
-
-async function writeCallTarget(tx: DbOrTx, ownerId: string | null, period: "day" | "week", calls: number): Promise<void> {
-  await tx
-    .insert(callTargets)
-    .values({ id: newId("ctgt"), ownerId, period, calls })
-    .onConflictDoUpdate({ target: [callTargets.ownerId, callTargets.period], set: { calls, updatedAt: dsql`now()` } });
 }
 
 interface CallTargetRow {
@@ -467,9 +419,9 @@ export interface CallTargetProgress {
 }
 
 /** The seven days of the business week `now` falls in, Monday first, each [start, end) and whether it is worked. */
-export function businessWeekDays(now: Date): Array<{ start: Date; end: Date; working: boolean }> {
+function businessWeekDays(now: Date): Array<{ start: Date; end: Date; working: boolean }> {
   const days: Array<{ start: Date; end: Date; working: boolean }> = [];
-  // Each day starts where the last ended, so a daylight-saving day is 23 or 25 hours, not 24.
+  // Each day starts where the last ended: a daylight-saving day is 23 or 25 hours, not 24.
   for (let at = businessWeekStart(now); days.length < 7; at = days.at(-1)!.end) {
     const { start, end } = businessDayBounds(at);
     days.push({ start, end, working: isBusinessDay(start) });
@@ -478,15 +430,9 @@ export function businessWeekDays(now: Date): Array<{ start: Date; end: Date; wor
 }
 
 /**
- * Today's and this week's outreach calls against the calling targets of the
- * team (`ownerId` null) or one rep, counted live by `outboundCalls`, so each
- * actual is the Overview's Calls figure for the same range. Days and weeks are
- * the business calendar's, the week from Monday. Always returns the actuals:
- * the Overview shows them before anybody sets a target. Without a weekly
- * target the week's is the daily one on every working day of it.
- *
- * ponytail: days met reads today's daily target back over the whole week, as
- * targets keep no history; a target changed mid-week re-grades Monday.
+ * Always returns the actuals: the Overview shows them before anybody sets a target. Without a weekly
+ * target the week's is the daily one on every working day of it. Targets keep no history, so changing one
+ * mid-week re-grades Monday.
  */
 export async function callTargetProgress(
   db: DbOrTx,
@@ -500,8 +446,7 @@ export async function callTargetProgress(
   const soFar = working.filter((d) => d.start <= now);
   const today = businessDayBounds(now);
   const workingDay = isBusinessDay(now);
-  // Counted by the report engine, as the Outreach calls preset counts, up to
-  // now: today, the week, and the week day by day for days met.
+  // Counted as the Outreach calls preset counts: today, the week, and the week day by day for days met.
   const measure = outreachCalls();
   const field = (measure.dateRange as { field: string }).field;
   const [todayCalls, weekCalls, series] = await Promise.all([

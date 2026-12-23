@@ -30,7 +30,7 @@ const NOT_TYPED = new Set(["button", "checkbox", "color", "file", "radio", "rang
 // Where focus lands when a question becomes active (Start, Enter, auto-advance): the
 // question's first typing control when it has one, so the first keystroke is never lost;
 // otherwise the stage itself, where the choice hotkeys listen.
-export function focusTargetIn(stage: HTMLElement): HTMLElement {
+function focusTargetIn(stage: HTMLElement): HTMLElement {
   const first = stage.querySelector<HTMLInputElement | HTMLTextAreaElement>("input:not([type=hidden]), textarea");
   if (!first || first.disabled) return stage;
   return first.tagName === "TEXTAREA" || !NOT_TYPED.has((first as HTMLInputElement).type) ? first : stage;

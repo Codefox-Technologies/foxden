@@ -8,9 +8,7 @@ import type { SignInDoor } from "@/modules/auth/sign-in-doors";
 import { setPasswordAction, type SetPasswordState } from "./actions";
 import { SettingsRow } from "./components";
 
-/** The row's two sentences for each door the login page draws (`signInDoor`). */
 const DOOR_COPY: Record<SignInDoor, { set: string; unset: string }> = {
-  // Only drawn for somebody who already has one (the Account page): sign-in is Admin's.
   codefox: {
     set: "You sign in through Foxden Admin. Your password opens Fennec only while Foxden Admin cannot be reached.",
     unset: "You sign in through Foxden Admin.",
@@ -33,13 +31,7 @@ const DOOR_COPY: Record<SignInDoor, { set: string; unset: string }> = {
   },
 };
 
-/**
- * "Set a password" — the way an account gets the second sign-in option
- * alongside the door the login page draws. There is no
- * invite/reset-someone-else's-password flow (see the comment in actions.ts);
- * this only ever touches the caller's own account, because being signed in
- * already is the proof of who they are.
- */
+/** Only ever the caller's own account: being signed in already is the proof of who they are. */
 export function SetPasswordRow({ hasPassword, door }: { hasPassword: boolean; door: SignInDoor }) {
   const tt = useTranslations("common.toast");
   const [state, action, pending] = useActionState<SetPasswordState, FormData>(

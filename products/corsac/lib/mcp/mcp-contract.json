@@ -15,14 +15,14 @@
       "name"
     ]
   },
-  "apply_update": {
+  "allow_recipient_address": {
     "params": [
-      "confirm",
-      "tag"
+      "document_id",
+      "recipient_id"
     ],
     "required": [
-      "confirm",
-      "tag"
+      "document_id",
+      "recipient_id"
     ]
   },
   "archive_document": {
@@ -43,17 +43,6 @@
       "confirm",
       "rows",
       "template_id"
-    ]
-  },
-  "clear_notifications": {
-    "params": [
-      "confirm",
-      "ids",
-      "scope"
-    ],
-    "required": [
-      "confirm",
-      "scope"
     ]
   },
   "create_document": {
@@ -132,16 +121,6 @@
       "document_id"
     ]
   },
-  "delete_template": {
-    "params": [
-      "confirm",
-      "template_id"
-    ],
-    "required": [
-      "confirm",
-      "template_id"
-    ]
-  },
   "delete_webhook": {
     "params": [
       "confirm",
@@ -198,10 +177,6 @@
       "batch_id"
     ]
   },
-  "get_company_settings": {
-    "params": [],
-    "required": []
-  },
   "get_document": {
     "params": [
       "document_id"
@@ -210,27 +185,7 @@
       "document_id"
     ]
   },
-  "get_document_links": {
-    "params": [
-      "document_id"
-    ],
-    "required": [
-      "document_id"
-    ]
-  },
-  "get_me": {
-    "params": [],
-    "required": []
-  },
-  "get_notification_preferences": {
-    "params": [],
-    "required": []
-  },
   "get_settings": {
-    "params": [],
-    "required": []
-  },
-  "get_sharing_settings": {
     "params": [],
     "required": []
   },
@@ -242,37 +197,7 @@
       "template_id"
     ]
   },
-  "get_update_status": {
-    "params": [],
-    "required": []
-  },
-  "get_webhook": {
-    "params": [
-      "cursor",
-      "limit",
-      "webhook_id"
-    ],
-    "required": [
-      "webhook_id"
-    ]
-  },
-  "invite_user": {
-    "params": [
-      "email",
-      "role"
-    ],
-    "required": [
-      "email"
-    ]
-  },
   "list_api_keys": {
-    "params": [
-      "limit",
-      "offset"
-    ],
-    "required": []
-  },
-  "list_archived": {
     "params": [
       "limit",
       "offset"
@@ -285,28 +210,9 @@
     ],
     "required": []
   },
-  "list_invites": {
-    "params": [
-      "limit",
-      "offset"
-    ],
-    "required": []
-  },
-  "list_jobs": {
-    "params": [
-      "limit",
-      "status"
-    ],
-    "required": []
-  },
-  "list_notifications": {
-    "params": [
-      "limit"
-    ],
-    "required": []
-  },
   "list_templates": {
     "params": [
+      "archived",
       "limit",
       "offset"
     ],
@@ -323,12 +229,6 @@
     "params": [
       "limit",
       "offset"
-    ],
-    "required": []
-  },
-  "mark_notifications_read": {
-    "params": [
-      "ids"
     ],
     "required": []
   },
@@ -365,16 +265,6 @@
       "w",
       "x",
       "y"
-    ]
-  },
-  "preview_bulk_send": {
-    "params": [
-      "csv",
-      "csv_base64",
-      "template_id"
-    ],
-    "required": [
-      "template_id"
     ]
   },
   "redetect_fields": {
@@ -417,20 +307,6 @@
       "recipient_id"
     ]
   },
-  "report_bug": {
-    "params": [
-      "description",
-      "kind",
-      "page_url",
-      "screenshot_base64",
-      "severity"
-    ],
-    "required": [
-      "description",
-      "kind",
-      "severity"
-    ]
-  },
   "restore_document": {
     "params": [
       "document_id"
@@ -439,12 +315,12 @@
       "document_id"
     ]
   },
-  "retry_job": {
+  "retry_document_work": {
     "params": [
-      "job_id"
+      "document_id"
     ],
     "required": [
-      "job_id"
+      "document_id"
     ]
   },
   "revoke_api_key": {
@@ -465,16 +341,6 @@
     "required": [
       "confirm",
       "document_id"
-    ]
-  },
-  "revoke_invite": {
-    "params": [
-      "confirm",
-      "invite_id"
-    ],
-    "required": [
-      "confirm",
-      "invite_id"
     ]
   },
   "revoke_template_direct_link": {
@@ -498,14 +364,14 @@
   },
   "search_documents": {
     "params": [
+      "archived",
       "bulk_batch_id",
       "cursor",
       "include_test",
       "limit",
       "owner_id",
       "query",
-      "status",
-      "visibility"
+      "status"
     ],
     "required": []
   },
@@ -529,23 +395,6 @@
       "visibility"
     ]
   },
-  "set_library_filing": {
-    "params": [
-      "from",
-      "kinds"
-    ],
-    "required": [
-      "kinds"
-    ]
-  },
-  "set_library_room_delivery": {
-    "params": [
-      "delivery"
-    ],
-    "required": [
-      "delivery"
-    ]
-  },
   "set_template_role": {
     "params": [
       "email",
@@ -557,28 +406,6 @@
     ],
     "required": [
       "template_id"
-    ]
-  },
-  "set_user_active": {
-    "params": [
-      "active",
-      "confirm",
-      "user_id"
-    ],
-    "required": [
-      "active",
-      "confirm",
-      "user_id"
-    ]
-  },
-  "set_user_role": {
-    "params": [
-      "role",
-      "user_id"
-    ],
-    "required": [
-      "role",
-      "user_id"
     ]
   },
   "set_webhook_enabled": {
@@ -603,14 +430,6 @@
       "email"
     ]
   },
-  "suggest_invite": {
-    "params": [
-      "document_id"
-    ],
-    "required": [
-      "document_id"
-    ]
-  },
   "unshare_document": {
     "params": [
       "document_id",
@@ -620,17 +439,6 @@
       "document_id",
       "email"
     ]
-  },
-  "update_branding": {
-    "params": [
-      "accent",
-      "footer",
-      "logo_base64",
-      "name",
-      "remove_logo",
-      "support_email"
-    ],
-    "required": []
   },
   "update_field": {
     "params": [
@@ -651,13 +459,6 @@
     "required": [
       "field_id"
     ]
-  },
-  "update_notification_preferences": {
-    "params": [
-      "choices",
-      "inbox"
-    ],
-    "required": []
   },
   "update_recipient": {
     "params": [
@@ -689,11 +490,18 @@
   },
   "update_settings": {
     "params": [
+      "brand_accent",
+      "brand_footer",
+      "brand_name",
+      "brand_support_email",
       "default_sharing",
       "embed_origins",
+      "library_filing",
+      "library_room_delivery",
+      "logo_base64",
       "reminder_cadence_days",
       "reminder_cap",
-      "retention_years",
+      "remove_logo",
       "tsa_urls"
     ],
     "required": []

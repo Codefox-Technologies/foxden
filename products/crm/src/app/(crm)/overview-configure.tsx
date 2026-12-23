@@ -26,16 +26,6 @@ import { useTranslations } from "next-intl";
 
 const SIZE_NAMES: Record<Size, string> = { small: "Small", medium: "Medium", large: "Large", full: "Full width" };
 
-/**
- * A card's Configure panel (Corwin: "properly configurable", "a side
- * panel, not a full-page form"): beside the page, which stays in view, so
- * the card itself shows each change as it is made. What it offers is what the
- * card has, and nothing it does not: one of the Overview's own cards its
- * title, its period, its parts to show and order, and its rows; a report card
- * the builder's measure, field, filters, grouping, chart and period; a ready-made
- * card its own settings (pipeline, target period, rows, how a Sales cycle number
- * is drawn). Nothing is saved until Done on the edit bar.
- */
 export function OverviewConfigure({
   slot,
   name,
@@ -56,14 +46,13 @@ export function OverviewConfigure({
   onClose: () => void;
   onReset: () => void;
   canReset: boolean;
-  /** How many times Reset was pressed, which seeds the builder again. */
   resets: number;
   onDuplicate?: () => void;
 }) {
   const titleId = useId();
   const box = useRef<HTMLElement>(null);
   useEffect(() => box.current?.focus(), [slot]);
-  // Escape closes the panel, not edit mode, wherever focus is (the edit bar stands down while it is open).
+  // Escape closes the panel, not edit mode (the edit bar stands down while it is open).
   useKeydown((event) => {
     if (event.key !== "Escape" || event.defaultPrevented || (event.target as HTMLElement | null)?.closest("select")) return;
     if (document.querySelector(".fx-popover:not([data-leaving])")) return;
@@ -71,7 +60,6 @@ export function OverviewConfigure({
     onClose();
   });
   const widget = layout.widgets.find((w) => w.id === slot);
-  // A new layout with this widget as `next`; the builder hands a whole draft back on every change.
   const setWidget = useCallback(
     (next: Partial<Widget>) => onChange({ ...layout, widgets: layout.widgets.map((w) => (w.id === slot ? ({ ...w, ...next } as Widget) : w)) }),
     [layout, slot, onChange],
@@ -85,7 +73,7 @@ export function OverviewConfigure({
     [setWidget, widget],
   );
 
-  // On the body: the page's own wrapper is transformed (its entrance), which would pin a fixed panel to it.
+  // On the body: the page's own wrapper is transformed, which would pin a fixed panel to it.
   return createPortal(
     <aside
       ref={box}
@@ -112,7 +100,6 @@ export function OverviewConfigure({
           <OwnCard card={slot} layout={layout} onChange={onChange} />
         ) : !widget ? null : widget.kind === "report" ? (
           catalog ? (
-            // Keyed by the card and its resets, so Reset seeds the builder again.
             <Build key={`${slot}-${resets}`} catalog={catalog} initial={widget as unknown as Draft} onChange={fromBuilder} />
           ) : (
             <p className="text-sm text-muted-foreground">Loading the fields…</p>
@@ -169,7 +156,6 @@ function TitleAndSize({ title, w, onChange }: { title: string; w: Width; onChang
   );
 }
 
-/** A ready-made card's own settings: how a Sales cycle number is drawn and its period, and the pipeline, target period or rows it reads. */
 function BuiltinOptions({ widget, catalog, onChange }: { widget: Extract<Widget, { kind: "builtin" }>; catalog: BuilderCatalog | null; onChange: (config: Extract<Widget, { kind: "builtin" }>["config"]) => void }) {
   const { builtin, params = {} } = widget.config;
   const reads = BUILTIN_PARAMS[builtin as BuiltinId] ?? [];
@@ -180,7 +166,6 @@ function BuiltinOptions({ widget, catalog, onChange }: { widget: Extract<Widget,
   };
   const rows: ReactNode[] = [];
   if (entry?.group) {
-    // The gallery's own choices; the card keeps its title and size.
     rows.push(<SalesOptions key="sales" entry={entry} draft={{ kind: "builtin", title: widget.title, w: widget.w, config: widget.config }} onChange={(d) => onChange(d.config as typeof widget.config)} />);
   }
   if (reads.includes("pipeline")) {
@@ -218,17 +203,14 @@ function BuiltinOptions({ widget, catalog, onChange }: { widget: Extract<Widget,
   return rows.length ? <div className="space-y-3">{rows}</div> : <p className="text-sm text-muted-foreground">This card has no settings of its own beyond its title and size. It counts over the Overview's dates and person.</p>;
 }
 
-/** The parts in the panel's order: those somebody ordered, then the rest as the card has them. */
 function partOrder(options: OverviewPart[], config: OverviewCardConfig | undefined): string[] {
   const ids = options.map((p) => p.id);
   return [...new Set([...(config?.parts ?? []).filter((id) => ids.includes(id)), ...ids])];
 }
 
-/** One of the Overview's own cards: its title, period, rows and parts, each only where the card has it. */
 function OwnCard({ card, layout, onChange }: { card: OverviewWidgetKey; layout: OverviewLayout; onChange: (next: OverviewLayout) => void }) {
   const options = OVERVIEW_CARD_OPTIONS[card];
   const config = layout.cards?.[card] ?? {};
-  // Its title and parts in the instance's words for a lead and an opportunity (Corwin).
   const words = useRecordWords();
   const tr = useTranslations("dashboards");
   const set = (patch: Partial<OverviewCardConfig>) => {
@@ -248,7 +230,6 @@ function OwnCard({ card, layout, onChange }: { card: OverviewWidgetKey; layout: 
       set({ hidden: on ? config.hidden?.filter((id) => id !== part.id) : [...(config.hidden ?? []), part.id] });
     }
   };
-  /** A step up or down among the parts of its own group; the nested ones go with the part they sit in. */
   const move = (id: string, by: -1 | 1) => {
     const part = parts.find((p) => p.id === id)!;
     const peers = order.filter((other) => {

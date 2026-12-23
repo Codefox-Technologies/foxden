@@ -1,0 +1,222 @@
+id: sechura
+name: Sechura
+installDir: /opt/sechura
+productPath: products/sechura
+envExample: products/sechura/.env.prod.example
+
+stack:
+  name: sechura
+  nameSource: manifest
+  composeFiles:
+    - docker-compose.deploy.yml
+  files: [renderer/seccomp.json]
+  profiles: []
+  overlays: []
+
+sizing:
+  tiers:
+    - id: baseline
+      vcpu: 2
+      ramGb: 5
+      diskGb: 30
+      # Estimated alongside other products, including the dedicated database and renderer.
+      adds: { vcpu: 1, ramGb: 2.5, diskGb: 12 }
+  headroomGb: 1.0
+
+ports: []
+
+ingress:
+  mode: shared
+  subdomain: work
+  upstreamPort: 3443
+
+health:
+  url: http://127.0.0.1:3443/api/healthz
+  versionField: version
+
+images:
+  registryEnv: SECHURA_REGISTRY
+  default: ghcr.io/codefox-technologies/foxden-suite
+  repos:
+    - codefox-sechura
+    - codefox-library-renderer
+    - codefox-updater
+
+backup:
+  script: deploy/backup.sh
+  cron: "5 2 * * *"
+
+restore:
+  script: deploy/restore.sh
+  regenerateSecrets: []
+  providerHandoff:
+    - name: "Codefox Admin sign-in client"
+      note: "only if CODEFOX_AUTH_ISSUER is set: point Admin's SECHURA_ORIGIN at https://work.<new-domain>: Admin registers Sechura's sign-in callback from that origin, and refuses every sign-in until it moves."
+    - name: "Inbound webhooks and email"
+      note: "senders posting to /api/inbound/webhooks/<id> and Mailgun's routes must be pointed at https://work.<new-domain>; IMAP mailboxes reconnect on their own."
+    - name: "GHCR pull token"
+      key: UPDATER_REGISTRY_TOKEN
+      note: "the pull token from Codefox; re-issue if the old host was shared or is being decommissioned."
+
+migrate:
+  service: migrate
+
+updater:
+  registryEnv: SECHURA_REGISTRY
+  healthUrl: http://app:3000/api/healthz
+  snapshot: pg:db
+  image: codefox-sechura
+  drain: true
+  secretEnv: UPDATER_SECRET
+  appId: sechura-updater
+
+email:
+  used: false
+
+env:
+  - key: APP_SECRET
+    kind: generated
+    gen: hex32
+    secret: true
+  - key: POSTGRES_PASSWORD
+    kind: generated
+    gen: hex32
+    secret: true
+  - key: WL_APP_PASSWORD
+    kind: generated
+    gen: hex32
+    secret: true
+  - key: WL_PORTAL_PASSWORD
+    kind: generated
+    gen: hex32
+    secret: true
+  - shared: updater-secret
+
+  - key: BASE_URL
+    kind: derived
+    from: domain
+    shape: https-url
+
+  - key: ORG_NAME
+    kind: prompted
+    prompt: "Organisation name (shown in the app)"
+    answerKey: orgName
+  - shared: updater-pull
+
+  - shared: tag-pin
+  - shared: compose-file
+  - shared: updater-knobs
+  - shared: apex
+  - key: SECHURA_REGISTRY
+    kind: optional
+  - key: SECHURA_PORT
+    kind: optional
+  - key: SEED_OWNER_EMAIL
+    kind: derived
+    from: adminEmail
+    shape: email
+    initialOnly: true
+  - key: ACCESS_ENFORCEMENT
+    kind: optional
+  # Who manages Sechura's people: `admin` (Codefox Admin) or `sechura` (its own
+  # People page; blank means this). `admin` without the pairing keys and
+  # ACCESS_ENFORCEMENT=enforce is a Sechura that refuses to boot, which doctor warns of.
+  - key: PEOPLE_MANAGED_BY
+    kind: optional
+    shape: admin-or-sechura
+  - key: SECHURA_COMPUTE_CONCURRENCY
+    kind: optional
+    shape: whole-number
+  - key: SECHURA_AI_CONCURRENCY
+    kind: optional
+    shape: whole-number
+
+unmanaged:
+  - CODEFOX_SUITE
+  - CODEFOX_SUITE_HOME
+  - SECHURA_ORIGIN
+  - PULSE_BUG_INTAKE_SECRET
+  - ADMIN_ORIGIN
+  - RECALL_ORIGIN
+  - FENNEC_ORIGIN
+  - CORSAC_ORIGIN
+  - PAMPAS_ORIGIN
+  - PULSE_ORIGIN
+  - COMMUNICATIONS_ORIGIN
+  - CAPE_ORIGIN
+  - GROWTH_ORIGIN
+  - PUSH_VAPID_PUBLIC_KEY
+  - PUSH_VAPID_PRIVATE_KEY
+  - PUSH_VAPID_SUBJECT
+  - CODEFOX_AUTH_ISSUER
+  - CODEFOX_AUTH_ORIGIN
+  - CODEFOX_AUTH_FEED_SECRET
+  - ALLOWED_EMAIL_DOMAINS
+  - GOOGLE_CLIENT_ID
+  - GOOGLE_CLIENT_SECRET
+  - EMAIL_BACKEND
+  - SMTP_URL
+  - EMAIL_FROM
+  - EMAIL_INTAKE
+  - MAILGUN_WEBHOOK_SIGNING_KEY
+  - SECHURA_EGRESS_ALLOW
+  - SECHURA_EGRESS_DENY
+  - PORTAL_CNAME_TARGET
+  - LIBRARY_ORIGIN
+  - LIBRARY_FILES_SECRET
+  - SECHURA_FENNEC_SECRET
+  - PAMPAS_SECHURA_SECRET
+  - CULPEO_SECHURA_SECRET
+  - ARCTIC_SECHURA_SECRET
+  # Written with Corsac's SECHURA_SERVICE_KEY by `foxden init` / `foxden link set` (sechura->corsac).
+  - CORSAC_API_KEY
+  - BACKUP_PASSPHRASE_FILE
+  - BACKUP_RCLONE_REMOTE
+  - BACKUP_KEEP_DAYS
+  - BACKUP_ALERT_CMD
+  - BACKUP_HEARTBEAT_CMD
+
+services:
+  - id: ai
+    label: AI (the assistant, AI columns, AI steps in automations)
+    doctorChecks: []
+    sovereignty:
+      codefoxOperated:
+        available: true
+        when: Codefox Admin's AI gateway, which chooses the model for each tier and holds the keys, limits and prices
+        envKeys: [CODEFOX_AUTH_FEED_SECRET]
+      none:
+        available: true
+        degrade: AI is off and says so; boards, automations and the portal work without it
+    dataLeavesBox:
+      codefoxOperated: once a manager switches AI on, the records a feature reads reach the model through your own Admin install, and from there the vendor Admin routes to
+      none: nothing leaves the box
+  - id: sso
+    label: Sign-in
+    wizardStep: 5
+    doctorChecks: []
+    sovereignty:
+      codefoxOperated:
+        available: true
+        when: "Codefox Admin sign-in: grant `sechura` in the console first, or every sign-in is refused"
+        envKeys: [CODEFOX_AUTH_ISSUER]
+      operatorSupplied:
+        available: true
+        envKeys: [GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET]
+      none:
+        available: true
+        degrade: the emailed sign-in link (with outbound email), Microsoft Entra or OIDC providers set up in the app, and recovery passwords for managers
+    dataLeavesBox:
+      codefoxOperated: sign-in flows go through your own Admin install; nothing leaves the box
+      operatorSupplied: sign-in goes through Google, on your own client
+      none: nothing leaves the box
+  - id: email
+    label: Outbound email
+    wizardStep: 7
+    doctorChecks: []
+    sovereignty:
+      none:
+        available: true
+        degrade: "EMAIL_BACKEND unset is `none`: notifications, digests and sign-in links are not sent; everything is still in the app"
+    dataLeavesBox:
+      none: nothing leaves the box

@@ -1,24 +1,21 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolServer as McpServer } from "../registry";
 import { z } from "zod/v3";
 import { VIEW_LISTS, VIEW_LIST_KEYS, type ViewList } from "@/modules/saved-views/query";
 import { columnsOf, hideable, LIST_NAMES, type ListName } from "@/modules/settings/columns";
 
 /**
- * Saved views, and favourites, over MCP (Corwin): every key's, acting as its owner, so an
- * agent can open "my overdue website leads" by name. Sharing a view with
- * everyone, and deleting someone else's shared one, is an admin's, as on the
- * lists' Views menu; the service refuses the rest. Bound in `runtime.ts`;
- * faked in the tests.
+ * Every key's, acting as its owner. Sharing a view with everyone, and deleting someone else's shared one,
+ * is an admin's; the service refuses the rest.
  */
 export interface SavedViewsLayer {
   listSavedViews(input: { list?: ViewList }): Promise<unknown>;
   saveView(input: { viewId?: string; list?: string; name?: string; query?: string; visibility?: string; position?: number; board?: { group?: string; fields?: string[]; total?: string | null } }): Promise<unknown>;
   deleteView(input: { viewId: string }): Promise<unknown>;
   pinView(input: { viewId: string; pinned?: boolean }): Promise<unknown>;
-  /** The key owner's starred records (Corwin): the sidebar's Favourites. */
+  /** The key owner's starred records. */
   listFavourites(): Promise<unknown>;
   setFavourite(input: { recordId: string; favourite?: boolean; position?: number }): Promise<unknown>;
-  /** The key owner's own columns per list (Corwin): what each list's Options menu saves. */
+  /** The key owner's own columns per list. */
   listColumns(): Promise<unknown>;
   setListColumns(input: { list: ListName; order?: string[]; off?: string[]; widths?: Record<string, number>; reset?: boolean }): Promise<unknown>;
 }

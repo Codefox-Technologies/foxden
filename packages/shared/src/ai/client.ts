@@ -1,7 +1,4 @@
-/**
- * The one seam every Codefox model call goes through: picks a backend and
- * normalizes JSON-schema output. Prompts stay in the products.
- */
+/** The one seam every model call goes through. Prompts stay in the products. */
 
 import {
   extractJsonObject,

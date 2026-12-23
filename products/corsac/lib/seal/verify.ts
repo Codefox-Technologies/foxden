@@ -17,27 +17,20 @@ import { deriveStatus, type DocumentStatus } from "@/lib/lifecycle";
 import { rateLimit } from "@codefox/shared/http/rate-limit";
 import { listSealCertificates, type SealCertRow } from "./certs";
 
-/**
- * The public verify surface (spec §6/§10): the vtoken page's data loader,
- * the machine-verifiable chain export, and the access_log trail every
- * page load and download leaves behind.
- */
-
-export interface AccessMeta {
+interface AccessMeta {
   ip?: string;
   userAgent?: string;
 }
 
 /**
- * One per-IP budget across the whole public vtoken surface — the page and
- * its three download routes share the bucket (spec §11). Callers check it
- * BEFORE resolving the token, so a grinder never reaches the database.
+ * The page and its download routes share one bucket. Check it before resolving the token, so a grinder never
+ * reaches the database.
  */
 export function vtokenRateLimited(ip: string | undefined): boolean {
   return !rateLimit("vtoken-ip", ip ?? "unknown", { max: 30, windowMs: 60_000 });
 }
 
-/** Every verify-surface page load and download leaves an access_log row. */
+/** Call it on every verify-surface page load and download. */
 export async function recordAccess(
   dbx: DbOrTx,
   documentId: string,
@@ -53,7 +46,6 @@ export async function recordAccess(
   });
 }
 
-/** Highest-numbered artifact revision — what a verifier should download. */
 export async function latestRevision(
   dbx: DbOrTx,
   documentId: string,
@@ -71,7 +63,7 @@ export interface VerifyView {
   documentId: string;
   title: string;
   status: DocumentStatus;
-  outcomeReason: string | null; // decline/void reason
+  outcomeReason: string | null;
   testMode: boolean;
   revisions: ArtifactRevisionRow[];
   seal: { commonName: string; fingerprintSha256: string } | null;
@@ -91,11 +83,7 @@ function commonNameOf(pem: string): string {
   }
 }
 
-/**
- * The certificate a seal at `sealedAt` was signed with: the row whose
- * active window covers the seal time (rows come oldest-first). Falls back
- * to the active row so the page never goes blank over bookkeeping drift.
- */
+/** The row whose active window covers the seal time (rows come oldest first), else the active one. */
 function certAtSeal(rows: SealCertRow[], sealedAt: Date | null): SealCertRow | null {
   if (rows.length === 0) return null;
   const active = rows.find((r) => r.activeTo === null) ?? rows[rows.length - 1];
@@ -107,10 +95,8 @@ function certAtSeal(rows: SealCertRow[], sealedAt: Date | null): SealCertRow | n
 }
 
 /**
- * Everything the public verify page shows for a vtoken, or null (→ 404).
- * Records the `verified` access_log row — one page load, one row. The
- * view carries actor identity but never IP/UA (spec: the full bytes live
- * in the chain export, which the entitled holder can download).
+ * Null is a 404. Records one `verified` access_log row a load. The view shows who acted but never IP or user
+ * agent: those are in the chain export.
  */
 export async function loadVerifyView(
   dbx: DbOrTx,
@@ -169,8 +155,8 @@ export async function loadVerifyView(
 export interface ChainExport {
   documentId: string;
   genesisHash: string;
-  sourceSha256: string | null; // source PDF digest — the first half of every presented-state hash
-  digestRecipe: string; // how a third party recomputes each anchor's TST imprint
+  sourceSha256: string | null; // source PDF digest: the first half of every presented-state hash
+  digestRecipe: string; // how a third party recomputes each anchor's imprint
   chainOk: boolean;
   presentedStateOk: boolean;
   events: {
@@ -179,7 +165,7 @@ export interface ChainExport {
     ts: string;
     actorName: string | null;
     actorEmail: string | null;
-    canonicalBytes: string; // base64 — the exact hashed bytes
+    canonicalBytes: string; // base64: the exact hashed bytes
     prevHash: string;
     eventHash: string;
   }[];
@@ -187,14 +173,9 @@ export interface ChainExport {
 }
 
 /**
- * The machine-verifiable evidence export (spec §7): every event's exact
- * canonical bytes (base64) plus the hash chain, so a third party can
- * recompute eventHash = sha256(prevHash bytes || canonicalBytes) with no
- * access to this system. Anchors carry their full RFC 3161 tokens.
- *
- * `sourceSha256` rides along because presentedStateHash (spec §12.4) is
- * sha256("<sourceSha256>:<canonicalized values>") — without it a third party
- * can only echo `presentedStateOk` instead of re-deriving it.
+ * Exact canonical bytes, so a third party can recompute eventHash = sha256(prevHash bytes || canonicalBytes)
+ * without this system. `sourceSha256` is there because presentedStateHash is
+ * sha256("<sourceSha256>:<canonicalized values>").
  */
 export async function buildChainExport(dbx: DbOrTx, documentId: string): Promise<ChainExport> {
   const events = await dbx
@@ -240,29 +221,3 @@ export async function buildChainExport(dbx: DbOrTx, documentId: string): Promise
   };
 }
 
-/**
- * A complete content-disposition value for a free-text filename. Node's
- * fetch Response rejects header values with code points > 0xFF, so the
- * quoted `filename` is ASCII-folded (non-ASCII and control chars → "_",
- * quotes/backslashes stripped) and the real name rides in an RFC 5987
- * `filename*=UTF-8''…` parameter every modern client prefers.
- */
-function contentDisposition(type: "attachment" | "inline", filename: string): string {
-  const ascii = filename.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "");
-  // RFC 5987 value-chars: encodeURIComponent, then also escape ' ( ) *
-  // (legal in URIs but not attr-chars; ' delimits the production itself).
-  const utf8 = encodeURIComponent(filename).replace(
-    /['()*]/g,
-    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
-  );
-  return `${type}; filename="${ascii}"; filename*=UTF-8''${utf8}`;
-}
-
-export function attachmentDisposition(filename: string): string {
-  return contentDisposition("attachment", filename);
-}
-
-/** Same header-safe encoding with `inline` — for in-browser preview routes. */
-export function inlineDisposition(filename: string): string {
-  return contentDisposition("inline", filename);
-}

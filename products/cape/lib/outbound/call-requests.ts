@@ -3,25 +3,20 @@ import { db } from "@/lib/db/client";
 import { newId } from "@/lib/ids";
 
 /**
- * Bastian, (0096): a call an assistant asks the agent's own console to place. The server never dials on its
- * own — the audio is the console's — so a request waits here until her open console takes it on its offers poll and
- * dials it through `POST /api/agent/dial`, which settles it: the call it made, or why it was refused. Nobody took it in
- * `CALL_REQUEST_TTL_SECONDS`: expired.
+ * The server never dials on its own: the audio is the console's, so a request waits here until her open console takes
+ * it.
  */
-export const CALL_REQUEST_TTL_SECONDS = 60;
+const CALL_REQUEST_TTL_SECONDS = 60;
 
 export type CallRequestPurpose = "reply" | "service" | "sales";
-export type CallRequestState = "pending" | "dialling" | "refused" | "expired";
-/** What the console needs to dial it. */
+type CallRequestState = "pending" | "dialling" | "refused" | "expired";
 export type PendingCallRequest = { id: string; to: string; purpose: CallRequestPurpose; fromNumberId: string | null; fennecContactId: string | null };
-/** What the assistant reads back: the request, and once dialled, where the call is. */
 export type CallRequestView = {
   requestId: string; state: CallRequestState; to: string; reason: string | null; interactionId: string | null;
   call: { state: "calling" | "ringing" | "connected" | "ended"; result: string | null; answeredAt: string | null; endedAt: string | null } | null;
   createdAt: string; expiresAt: string;
 };
 
-/** Settles her pending requests that nobody took in time. */
 async function expireStale(userId: string) {
   await db.execute(sql`UPDATE call_requests SET state = 'expired', settled_at = clock_timestamp()
     WHERE user_id = ${userId} AND state = 'pending' AND expires_at <= clock_timestamp()`);
@@ -32,7 +27,7 @@ export async function createCallRequest(args: { tenantId: string; userId: string
   fromNumberId: string | null; fennecContactId: string | null; requestedBy: string }): Promise<{ id: string } | { refused: "request_pending"; id: string }> {
   await expireStale(args.userId);
   const id = newId("clr");
-  // One pending request per person (0096's unique index), so two at once cannot both wait.
+  // A unique index allows one pending request per person, so two at once cannot both wait.
   const [made] = await db.execute<{ id: string }>(sql`
     INSERT INTO call_requests (id, tenant_id, user_id, agent_session_id, to_number, purpose, from_number_id, fennec_contact_id, requested_by, expires_at)
     VALUES (${id}, ${args.tenantId}, ${args.userId}, ${args.agentSessionId}, ${args.to}, ${args.purpose}, ${args.fromNumberId}, ${args.fennecContactId},
@@ -43,7 +38,6 @@ export async function createCallRequest(args: { tenantId: string; userId: string
   return { refused: "request_pending", id: waiting?.id ?? "" };
 }
 
-/** The oldest request still waiting for this console session, for its offers poll. */
 export async function pendingCallRequest(userId: string, agentSessionId: string): Promise<PendingCallRequest | null> {
   const [row] = await db.execute<{ id: string; to_number: string; purpose: CallRequestPurpose; from_number_id: string | null; fennec_contact_id: string | null }>(sql`
     SELECT id, to_number, purpose, from_number_id, fennec_contact_id FROM call_requests
@@ -60,7 +54,6 @@ export async function claimCallRequest(id: string, userId: string): Promise<Pend
   return row ? { id: row.id, to: row.to_number, purpose: row.purpose, fromNumberId: row.from_number_id, fennecContactId: row.fennec_contact_id } : null;
 }
 
-/** The dial's answer on a taken request: the call it made, or why not. */
 export async function settleCallRequest(id: string, outcome: { interactionId: string } | { reason: string }) {
   await db.execute("interactionId" in outcome
     ? sql`UPDATE call_requests SET interaction_id = ${outcome.interactionId}, settled_at = clock_timestamp() WHERE id = ${id} AND state = 'dialling'`

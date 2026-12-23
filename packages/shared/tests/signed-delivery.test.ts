@@ -5,9 +5,8 @@ import { signEventDelivery } from "../src/contracts/suite-events.ts";
 import { judgeStatus, signedHeaders } from "../src/net/signature-profile.ts";
 
 /**
- * The three signers (Corsac's webhooks, Pampas' destinations, Admin's event router) now share one header builder.
- * Every existing subscriber verifies these exact bytes, so each format is pinned here against the HMAC written out by
- * hand, the way each product did it before.
+ * Every existing subscriber verifies these exact bytes, so each format is pinned against the HMAC written out by
+ * hand.
  */
 const BODY = '{"hello":"world"}';
 const SECRET = "whsec_test";

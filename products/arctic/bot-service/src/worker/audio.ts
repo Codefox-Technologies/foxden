@@ -11,56 +11,39 @@ import { audioFilterArgs } from "./audioFilters.js";
 const pexec = promisify(execFile);
 
 /**
- * Per-worker audio capture. Creates a dedicated PulseAudio null-sink that the
- * worker's Chromium outputs to (via PULSE_SINK), then records the sink's monitor
- * — i.e. the mixed audio of everyone else in the call — into rolling WAV chunks
- * for transcription. Isolating a sink per worker lets multiple bots run on one box.
+ * A PulseAudio null-sink per worker, so several bots can run on one box. Chromium plays into it (PULSE_SINK)
+ * and its monitor is recorded.
  */
 export interface AudioCapture {
   sinkName: string;
   chunkDir: string;
-  /** The capture quanta's length in seconds. Quanta are a recording grid
-   * only; the transcription loop groups them into pause-cut units with real
-   * windows (./chunker.ts), so nothing downstream assumes a segment length. */
+  /** A recording grid only: ./chunker.ts groups quanta into units, so nothing may assume a segment length. */
   quantumSeconds: number;
   /**
-   * Wall-clock ms (Date.now()) when recording started. Quantum `idx` covers
-   * [captureStartMs + idx*quantumSeconds*1000, +quantumSeconds*1000), which
-   * anchors the chunker's absolute timeline for every unit's real window.
+   * Date.now() when recording started. Quantum `idx` covers [captureStartMs + idx*quantumSeconds*1000,
+   * +quantumSeconds*1000).
    */
   captureStartMs: number;
   /**
-   * Wall-clock ms when ffmpeg stopped without being asked (it exited, or never
-   * started), or null while it runs and after a requested stop. From that
-   * moment the call records nothing, and a quiet transcript cannot say why.
+   * When ffmpeg stopped by itself; null while it runs and after a requested stop. Nothing is recorded after it,
+   * and a quiet transcript cannot say why.
    */
   readonly stoppedUnexpectedlyAt: number | null;
   /**
-   * Close the in-progress chunk and leave it on disk. Memoized + idempotent.
-   *
-   * Exists because the LAST chunk is otherwise read while ffmpeg is still
-   * writing it: the segment muxer patches a wav's RIFF/data sizes only when
-   * it closes the file, so a half-written chunk reaches STT with placeholder
-   * lengths and comes back "Invalid data found when processing input" — the
-   * final seconds of the meeting, silently missing from the transcript. Call
-   * this BEFORE the transcription loop's final flush; `stop()` afterwards
-   * still releases the sink and chunk dir.
+   * Closes the last chunk and leaves it on disk. Call it before the transcription loop's final flush: a wav's
+   * sizes are written only when the file is closed, so a half-written chunk fails in STT and the last seconds
+   * are lost. Idempotent.
    */
   finalize: () => Promise<void>;
   /**
-   * Finalize (above) and then release: unload the sink module and remove the
-   * chunk dir. Memoized + idempotent; later calls await the same teardown.
-   * Never rejects. Do not call before the final flush — it deletes the chunks.
+   * Finalizes, then releases the sink and deletes the chunks, so never call it before the final flush.
+   * Idempotent; never rejects.
    */
   stop: () => Promise<void>;
 }
 
 export async function startAudioCapture(botId: string): Promise<AudioCapture> {
   const sinkName = `recall_${botId}`.replace(/[^a-zA-Z0-9_]/g, "_");
-  // 5 s quanta: a fine recording grid for the silence-driven chunker
-  // (./chunker.ts), which groups them into units of roughly 26 to 29 s cut at
-  // a pause, hard-capped under the STT server's 30 s STT_VAD_OVER_SEC so one
-  // unit stays one pass. The quanta themselves are never transcribed.
   const quantumSeconds = QUANTUM_SECONDS;
 
   const { stdout } = await pexec("pactl", [
@@ -71,26 +54,20 @@ export async function startAudioCapture(botId: string): Promise<AudioCapture> {
   ]);
   const moduleId = stdout.trim();
 
-  // Past this point the module is loaded but the caller doesn't hold moduleId yet
-  // — it only learns it via the returned handle. A throw here would strand the
-  // sink for the life of the box, so unwind before letting the error out.
+  // The caller does not hold moduleId yet, so a throw here must unload the sink or it stays for the life of the
+  // box.
   let chunkDir: string | undefined;
   let ff: ChildProcess;
-  // Stamp the start just before ffmpeg begins writing chunk-00000; segment N's
-  // wall-clock window is measured from here.
+  // Just before ffmpeg writes chunk-00000: every segment's window is measured from here.
   const captureStartMs = Date.now();
   try {
     chunkDir = await mkdtemp(join(tmpdir(), `recall-${sinkName}-`));
 
-    // Capture the sink monitor → 16 kHz mono → fixed-length WAV quanta. The
-    // chunker reads each finished quantum; quantum index × length anchors its
-    // timeline until the WAV's own sample count refines it.
     ff = spawn(
       "ffmpeg",
       [
         "-loglevel", "error",
         "-f", "pulse", "-i", `${sinkName}.monitor`,
-        // STT conditioning (ARC-164), off-able from Settings; see audioFilters.ts.
         ...audioFilterArgs(config.audioCleanup),
         "-ac", "1", "-ar", "16000",
         "-f", "segment", "-segment_time", String(quantumSeconds),
@@ -109,14 +86,8 @@ export async function startAudioCapture(botId: string): Promise<AudioCapture> {
   let stopRequested = false;
   let stoppedUnexpectedlyAt: number | null = null;
 
-  // How late the quantum clock starts against captureStartMs (ffmpeg's
-  // start-up, the PulseAudio connection, its read buffer). Every unit's
-  // window is anchored on captureStartMs, so this offset shifts each mixed
-  // line against the wall-clock speaker timelines. Logged once to size it
-  // before anything corrects it: quantum 0's last write is its close, one
-  // quantum after its first sample, and quantum 1 appearing means it has
-  // closed. No line if the chunker deleted quantum 0 first (a join under
-  // 2 × QUANTUM_SECONDS).
+  // How late the quantum clock starts against captureStartMs, which shifts every mixed line against the speaker
+  // timelines. Logged once, to measure it; no line when the chunker deleted quantum 0 first.
   let skewDone = false;
   const skewTimer = setInterval(() => {
     stat(join(chunkDir, "chunk-00001.wav"))
@@ -135,8 +106,7 @@ export async function startAudioCapture(botId: string): Promise<AudioCapture> {
     clearInterval(skewTimer);
   }
 
-  // spawn() reports a failed exec asynchronously, so an unusable ffmpeg surfaces
-  // here rather than as a throw above.
+  // spawn() reports a failed exec asynchronously, not as a throw above.
   ff.on("error", (err) => {
     if (!stopRequested) stoppedUnexpectedlyAt ??= Date.now();
     console.error(`[${botId}] audio capture ffmpeg (${sinkName}) failed:`, err instanceof Error ? err.message : err);
@@ -144,9 +114,8 @@ export async function startAudioCapture(botId: string): Promise<AudioCapture> {
   ff.on("exit", (code, signal) => {
     exited = true;
     stopSkew();
-    // An exit we asked for is the normal teardown path. An exit we didn't means
-    // the rest of the call records silence, and transcribe.ts can't tell that
-    // apart from a quiet meeting — so it's only visible if it's logged here.
+    // After an exit we did not ask for, the call records silence, which transcribe.ts cannot tell from a quiet
+    // meeting: this log is the only sign.
     if (stopRequested) return;
     stoppedUnexpectedlyAt ??= Date.now();
     console.error(
@@ -173,15 +142,15 @@ export async function startAudioCapture(botId: string): Promise<AudioCapture> {
         settled = true;
         resolve();
       };
-      // ffmpeg may already have died on its own — no exit event is coming.
+      // ffmpeg may have died already, and then no exit event comes.
       if (exited) return finish();
       ff.once("exit", finish);
       try {
-        ff.kill("SIGINT"); // graceful: ffmpeg closes the in-progress chunk
+        ff.kill("SIGINT"); // SIGINT lets ffmpeg close the chunk in progress.
       } catch {
         finish();
       }
-      // Backstop: a stuck ffmpeg must never hold the sink and chunk dir open.
+      // A stuck ffmpeg must never hold the sink and chunk dir open.
       const t = setTimeout(() => {
         try {
           ff.kill("SIGKILL");
@@ -206,8 +175,7 @@ export async function startAudioCapture(botId: string): Promise<AudioCapture> {
     finalize,
     stop() {
       if (stopping) return stopping;
-      // Finalize first so the last chunk is closed and readable, THEN release
-      // — releaseSink deletes the chunk dir, so the order is load-bearing.
+      // Finalize first: releaseSink deletes the chunk dir.
       stopping = finalize().then(releaseSink);
       return stopping;
     },

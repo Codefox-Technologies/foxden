@@ -1,4 +1,5 @@
 import { type FormDefinition, type Field } from "@codefoxai/pampas-core";
+import { performance } from "node:perf_hooks";
 import { csvCell as sharedCsvCell } from "@codefox/shared/files/csv.ts";
 import { ADDRESS_PARTS, answerText } from "@/lib/responses/answer-text";
 
@@ -16,11 +17,9 @@ export interface ExportRow {
 }
 
 /**
- * Quotes every cell, and strips NUL and CR first (a CR can't smuggle a second
- * "row" of formula content past the quoting). The formula guard is the suite's
- * (`@codefox/shared/files/csv.ts`): a cell opening with `=`, `+`, `-`, `@` or
- * a tab gets a leading `'`, except a plain number such as an E.164 phone,
- * which holds no letter and so cannot call or reference anything.
+ * Quotes every cell, and strips NUL and CR first (a CR cannot smuggle a second row of formula content past
+ * the quoting). A cell opening with `=`, `+`, `-`, `@` or a tab gets a leading `'`, except a plain number
+ * such as an E.164 phone.
  */
 export function csvCell(v: unknown): string {
   const s = v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
@@ -44,10 +43,7 @@ function columnsFor(f: Field): string[] {
 // Core's piping token (packages/core/src/piping.ts), matched here to blank it rather than resolve it.
 const PIPE_TOKEN = /@\{(?:field|var|hidden)\.[a-z][a-z0-9_]*(?:\|[^}]*)?\}/g;
 
-/**
- * A question label as a column header (the CSV's and the Responses list's): a piped token reads "…",
- * never its fallback word, since a column holds every respondent's answer and the fallback only some.
- */
+/** A piped token reads "…", never its fallback word, since a column holds every respondent's answer. */
 export function headerLabel(f: Pick<Field, "label" | "key">): string {
   return f.label.replace(PIPE_TOKEN, "…").trim() || f.key;
 }
@@ -103,19 +99,12 @@ function valuesFor(f: Field, v: unknown): unknown[] {
   }
 }
 
-/**
- * Headers are the question labels (`csvHeaders`), in
- * `definition.fields`' current key order (spec §8: exports use the
- * current key order, not whatever order a response's own version had), and
- * `ExportRow.answers` is keyed by field id — matched by id, not key, so a
- * renamed label doesn't move a column. A since-removed field has a column
- * only when the caller passes it (run.ts appends those still holding answers).
- */
-export function buildCsv(definition: Pick<FormDefinition, "fields">, rows: ExportRow[]): string {
+/** Answers are matched by field id, not key, so a rename does not move a column. */
+function* csvRowLines(definition: Pick<FormDefinition, "fields">, rows: ExportRow[]): Generator<string> {
   const fields = definition.fields as Field[];
-  const header = [...csvHeaders(fields), ...META].map(csvCell).join(",");
-  const lines = rows.map((r) =>
-    [
+  yield [...csvHeaders(fields), ...META].map(csvCell).join(",");
+  for (const r of rows) {
+    yield [
       ...fields.flatMap((f) => valuesFor(f, r.answers[f.id])),
       r.submittedAt ?? "",
       STATUS_WORDS[r.status] ?? r.status,
@@ -130,12 +119,44 @@ export function buildCsv(definition: Pick<FormDefinition, "fields">, rows: Expor
       yesNo(r.suspectedSpam),
       yesNo(r.testMode),
       r.responseId,
-    ].map(csvCell).join(","),
-  );
-  return "\uFEFF" + [header, ...lines].join("\r\n") + "\r\n";
+    ].map(csvCell).join(",");
+  }
 }
 
-/** "contact-responses-2026-11-13.csv": the name every download of an export carries (UTC day of the request). */
+/** Work between two turns of the event loop, in ms; a 100,000 x 30 export then never holds the app's loop for long. */
+const SLICE_MS = 10;
+/** Lines between clock reads (a read per line would cost more than the line). */
+const CLOCK_EVERY = 32;
+
+/**
+ * For a worker that shares a process with the app: without a turn of the event loop every `SLICE_MS`, a large export
+ * blocks requests for about a second.
+ */
+export async function buildCsvBuffer(definition: Pick<FormDefinition, "fields">, rows: ExportRow[]): Promise<Buffer> {
+  const parts: Buffer[] = [];
+  let pending: string[] = ["\uFEFF"];
+  let pendingChars = 1;
+  let sliceStart = performance.now();
+  let n = 0;
+  const flush = () => {
+    if (pending.length === 0) return;
+    parts.push(Buffer.from(pending.join(""), "utf8"));
+    pending = [];
+    pendingChars = 0;
+  };
+  for (const line of csvRowLines(definition, rows)) {
+    pending.push(line, "\r\n");
+    pendingChars += line.length + 2;
+    if (pendingChars >= 1 << 20) flush();
+    if (++n % CLOCK_EVERY === 0 && performance.now() - sliceStart >= SLICE_MS) {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      sliceStart = performance.now();
+    }
+  }
+  flush();
+  return Buffer.concat(parts);
+}
+
 export function exportFileName(formKey: string, requestedAt: Date): string {
   return `${formKey}-responses-${requestedAt.toISOString().slice(0, 10)}.csv`;
 }

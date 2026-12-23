@@ -1,7 +1,4 @@
-// The inbox list's view, filters, sort and grouping as pure functions over the
-// URL, so a link reproduces what the operator was looking at and the rules are
-// tested without a DOM. The option lists are hardcoded here: the domain module
-// that owns the server-side enums imports server code.
+// The option lists are hardcoded: the domain module that owns the enums imports server code.
 import type {
   ConversationSort,
   ConversationStatus,
@@ -12,7 +9,7 @@ import type {
 } from "@/lib/client/types";
 
 export type ListGroup = "" | "status" | "inbox" | "owner" | "mode";
-export type WaitedOver = "" | "1h" | "4h" | "24h";
+type WaitedOver = "" | "1h" | "4h" | "24h";
 
 export type ListView = {
   view: "all" | "me";
@@ -32,7 +29,7 @@ export type ListView = {
   group: ListGroup;
 };
 
-export type FilterKey = "assigned" | "status" | "inbox" | "handled" | "arrived" | "updated" | "waited" | "tag";
+type FilterKey = "assigned" | "status" | "inbox" | "handled" | "arrived" | "updated" | "waited" | "tag";
 
 export const CLEARED: Record<FilterKey, ""> = {
   assigned: "",
@@ -82,9 +79,10 @@ export const UPDATED = [
 // How the visitor reached us, which is NOT the inbox: "Channel" is this
 // product's word for an inbox (see GROUPS above), so the medium gets its own
 // one. The Overview says the same thing as "where it arrives from".
-export const ARRIVED = [
+const ARRIVED = [
   { value: "web", label: "Arrived by web chat" },
   { value: "whatsapp", label: "Arrived by WhatsApp" },
+  { value: "email", label: "Arrived by email" },
 ] as const;
 export const WAITED = [
   { value: "1h", label: "Waiting over 1 hour" },
@@ -238,16 +236,6 @@ export function groupRows(
   return [...groups.values()].sort((a, b) => rank(a.key) - rank(b.key));
 }
 
-/**
- * The classes a status is drawn as, from the suite's chip layer (`.fx-chip*`
- * in packages/brand/css/ui.css). Three screens draw it — the row, the thread
- * head and the search menu — and each reached for five `.status-*` rules
- * Culpeo carried of its own. Here because this is already where the client
- * side's status vocabulary lives (`STATUSES`, above).
- *
- * `open` takes no tone deliberately: it is the queue's resting state, and the
- * chip the row draws for it is the accent one every other row would wear too.
- */
 export function statusChip(status: ConversationStatus): string {
   const tone = status === "waiting" ? " fx-chip-warn" : status === "resolved" ? " fx-chip-good" : "";
   return `fx-chip fx-chip-dot capitalize${tone}`;

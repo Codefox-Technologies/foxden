@@ -1,3 +1,4 @@
+import { APP_IDS, type AppId } from "@codefox/shared/contracts/events.ts";
 import { and, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { generateToken, hashToken } from "@/common/crypto";
 import { newId } from "@/common/ids";
@@ -6,7 +7,6 @@ import { env } from "@/config/env";
 import { appGrants, identities, mcpApiKeys, orgs } from "@/db/schema";
 import { writeAudit } from "@/modules/audit/service";
 import { noteAgentCredential } from "@/modules/notifications/writers";
-import { hasLiveGrant } from "@/modules/grants/service";
 
 /**
  * Personal keys for the `foxden` gateway (`/api/suite/mcp`), the suite's one MCP server.
@@ -16,12 +16,11 @@ import { hasLiveGrant } from "@/modules/grants/service";
  * each other. **Authentication resolves powers live, every request** ({@link authenticateSuiteKey}):
  * the key says who you are; live grants, identity status and org status say what you may do.
  *
- * Earlier this table also held `cfa_` keys for the console's own `/api/mcp`. That door is
- * closed (one MCP for the suite); old `admin` rows stay listable and revocable, and nothing
- * authenticates them.
+ * Old `cfa_` rows (`resource = 'admin'`, the retired console `/api/mcp`) stay listable and
+ * revocable, and nothing authenticates them.
  */
 
-/** `cfa_` (codefox admin) + 8 characters. A prefix is not a credential. */
+/** `cfs_` + 8 characters. A prefix is not a credential. */
 const PREFIX_LEN = 12;
 const MAX_LABEL = 64;
 
@@ -29,11 +28,22 @@ const MAX_LABEL = 64;
  * Which endpoint a key opens. `suite` is the `foxden` gateway at `/api/suite/mcp` (`cfs_`).
  * `admin` (`cfa_`) is the retired console `/api/mcp`: rows remain, nothing accepts them.
  */
-export type McpKeyResource = "admin" | "suite";
+type McpKeyResource = "admin" | "suite";
 
 export const MCP_KEY_PREFIX: Record<McpKeyResource, string> = { admin: "cfa_", suite: "cfs_" };
 
-export interface McpKeyRow {
+/** What an Owner set on one agent's key when they made it (migration 0072). A person's key, and a machine client's token, has none. */
+export interface KeyLimits {
+  /** Null is every app the agent holds. A limit grants nothing: what the agent does not hold stays shut. */
+  onlyApps: AppId[] | null;
+  readOnly: boolean;
+  /** What reaches somebody outside the company goes at once, instead of waiting for a person. */
+  sendsAlone: boolean;
+}
+const NO_LIMITS: KeyLimits = { onlyApps: null, readOnly: false, sendsAlone: false };
+const LIMIT_COLUMNS = { onlyApps: mcpApiKeys.onlyApps, readOnly: mcpApiKeys.readOnly, sendsAlone: mcpApiKeys.sendsAlone };
+
+interface McpKeyRow extends KeyLimits {
   id: string;
   label: string;
   prefix: string;
@@ -56,17 +66,26 @@ export interface McpCaller {
 }
 
 export class McpKeyRefused extends Error {
+  readonly reason: | "label_required"
+      | "label_too_long"
+      | "not_an_admin"
+      | "no_app_access"
+      | "not_an_agent"
+      | "unknown_app"
+      | "bad_expiry";
   constructor(
-    readonly reason:
+    reason:
       | "label_required"
       | "label_too_long"
       | "not_an_admin"
       | "no_app_access"
       | "not_an_agent"
+      | "unknown_app"
       | "bad_expiry",
     message: string,
   ) {
     super(message);
+    this.reason = reason;
     this.name = "McpKeyRefused";
   }
 }
@@ -83,7 +102,7 @@ export function keyExpired(expiresAt: Date | null | undefined, now: Date = new D
  * `AGENT_KEY_TTL_DAYS` from now (a setting, default 90), or null when the
  * setting is 0. An explicit `expiresAt` (a date, or null for none) always wins.
  */
-export function defaultAgentKeyExpiry(now: Date = new Date()): Date | null {
+function defaultAgentKeyExpiry(now: Date = new Date()): Date | null {
   const days = env().AGENT_KEY_TTL_DAYS;
   return days > 0 ? new Date(now.getTime() + days * DAY_MS) : null;
 }
@@ -97,7 +116,7 @@ function checkExpiry(expiresAt: Date | null | undefined): Date | null {
 }
 
 /**
- * Mint a `cfs_` key for the `codefox` suite gateway. Returns the RAW key once.
+ * Mint a `cfs_` key for the `foxden` gateway. Returns the RAW key once.
  *
  * The gate is wider than {@link createMcpKey}'s on purpose: anybody active, in
  * an active org, with at least one live app grant may connect — the gateway
@@ -139,6 +158,7 @@ export async function createAgentSuiteKey(
     actorIdentityId: string;
     /** A date; null for a key that never expires; omitted for `AGENT_KEY_TTL_DAYS` from now. */
     expiresAt?: Date | null;
+    limits?: KeyLimits;
   },
 ): Promise<{ token: string; row: McpKeyRow }> {
   const label = checkLabel(input.label);
@@ -159,8 +179,12 @@ export async function createAgentSuiteKey(
       "grant the agent at least one app first: a suite key for an identity with no live grant opens nothing.",
     );
   }
+  const limits = input.limits ?? NO_LIMITS;
+  if (limits.onlyApps && (limits.onlyApps.length === 0 || limits.onlyApps.some((app) => !APP_IDS.includes(app)))) {
+    throw new McpKeyRefused("unknown_app", "a key can be limited only to apps this suite has.");
+  }
   const expiresAt = input.expiresAt === undefined ? defaultAgentKeyExpiry() : checkExpiry(input.expiresAt);
-  const made = await insertKey(db, { ...input, label, resource: "suite", expiresAt });
+  const made = await insertKey(db, { ...input, label, resource: "suite", expiresAt, limits });
   // The console's bell, after the key is committed: the label, never the key.
   await noteAgentCredential(db, { agentId: input.identityId, actorId: input.actorIdentityId, what: "key" });
   return made;
@@ -248,9 +272,10 @@ async function insertKey(
     actorIdentityId: string;
     resource: McpKeyResource;
     expiresAt?: Date | null;
+    limits?: KeyLimits;
   },
 ): Promise<{ token: string; row: McpKeyRow }> {
-  const { label, resource } = input;
+  const { label, resource, limits = NO_LIMITS } = input;
   const expiresAt = input.expiresAt ?? null;
   const token = `${MCP_KEY_PREFIX[resource]}${generateToken()}`;
   const id = newId("mck");
@@ -265,6 +290,7 @@ async function insertKey(
       prefix: token.slice(0, PREFIX_LEN),
       resource,
       expiresAt,
+      ...limits,
       createdAt: now,
     });
     await writeAudit(tx, {
@@ -280,6 +306,7 @@ async function insertKey(
         prefix: token.slice(0, PREFIX_LEN),
         resource,
         expiresAt: expiresAt?.toISOString() ?? null,
+        ...limits,
       },
     });
   });
@@ -295,6 +322,7 @@ async function insertKey(
       expiresAt,
       revokedAt: null,
       createdAt: now,
+      ...limits,
     },
   };
 }
@@ -311,13 +339,14 @@ export async function listMcpKeys(db: DbOrTx, identityId: string): Promise<McpKe
       expiresAt: mcpApiKeys.expiresAt,
       revokedAt: mcpApiKeys.revokedAt,
       createdAt: mcpApiKeys.createdAt,
+      ...LIMIT_COLUMNS,
     })
     .from(mcpApiKeys)
     .where(eq(mcpApiKeys.identityId, identityId))
     .orderBy(desc(mcpApiKeys.createdAt));
 }
 
-export interface McpKeyWithOwner extends McpKeyRow {
+interface McpKeyWithOwner extends McpKeyRow {
   identityId: string;
   email: string;
   name: string | null;
@@ -344,6 +373,7 @@ export async function listAllMcpKeys(db: DbOrTx): Promise<McpKeyWithOwner[]> {
       expiresAt: mcpApiKeys.expiresAt,
       revokedAt: mcpApiKeys.revokedAt,
       createdAt: mcpApiKeys.createdAt,
+      ...LIMIT_COLUMNS,
       identityId: identities.id,
       email: identities.email,
       name: identities.name,
@@ -396,12 +426,13 @@ export async function revokeMcpKey(
 }
 
 /** A `cfs_` key resolved to the person the suite gateway acts as. */
-export interface SuiteCaller {
+export interface SuiteCaller extends KeyLimits {
   keyId: string;
   identityId: string;
   email: string;
   name: string | null;
   orgId: string;
+  kind: "person" | "agent";
 }
 
 /**
@@ -421,9 +452,11 @@ export async function authenticateSuiteKey(db: DbOrTx, token: string): Promise<S
       identityId: identities.id,
       email: identities.email,
       name: identities.name,
+      kind: identities.kind,
       status: identities.status,
       orgId: identities.orgId,
       orgStatus: orgs.status,
+      ...LIMIT_COLUMNS,
     })
     .from(mcpApiKeys)
     .innerJoin(identities, eq(mcpApiKeys.identityId, identities.id))
@@ -449,11 +482,20 @@ export async function authenticateSuiteKey(db: DbOrTx, token: string): Promise<S
     email: row.email,
     name: row.name,
     orgId: row.orgId,
+    kind: row.kind,
+    ...limitsOf(row),
   };
 }
 
+/** The key's own limits, and the mark only where it can be: never on a person's key, whatever its row says. */
+const limitsOf = (row: KeyLimits & { kind: "person" | "agent" }): KeyLimits => ({
+  onlyApps: row.onlyApps,
+  readOnly: row.readOnly,
+  sendsAlone: row.kind === "agent" && row.sendsAlone,
+});
+
 /** Why a scheduled run may not act as its creator, from {@link suiteCallerByKeyId}. */
-export type SuiteKeyRefusal = "key_revoked" | "identity_suspended" | "org_suspended";
+type SuiteKeyRefusal = "key_revoked" | "identity_suspended" | "org_suspended";
 
 /**
  * The caller a scheduled gateway run acts as, read live by key id: the same
@@ -483,9 +525,11 @@ export async function suiteCallerByKeyId(
       identityId: identities.id,
       email: identities.email,
       name: identities.name,
+      kind: identities.kind,
       status: identities.status,
       orgId: identities.orgId,
       orgStatus: orgs.status,
+      ...LIMIT_COLUMNS,
     })
     .from(mcpApiKeys)
     .innerJoin(identities, eq(mcpApiKeys.identityId, identities.id))
@@ -498,6 +542,6 @@ export async function suiteCallerByKeyId(
   if (row.orgStatus !== "active") return { ok: false, code: "org_suspended" };
   return {
     ok: true,
-    caller: { keyId: row.keyId, identityId: row.identityId, email: row.email, name: row.name, orgId: row.orgId },
+    caller: { keyId: row.keyId, identityId: row.identityId, email: row.email, name: row.name, orgId: row.orgId, kind: row.kind, ...limitsOf(row) },
   };
 }

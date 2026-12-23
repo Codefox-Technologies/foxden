@@ -6,26 +6,28 @@ import { Transform, type Readable } from "node:stream";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { transcribeWholeFileHttp, type WholeFileTranscribe } from "./worker/stt/http.js";
 
-/** A capture above this size is refused rather than read (one decode at a
- * time holds real memory): 16 kHz mono FLAC runs about 40-70 MB per hour of
- * call, so this covers the longest meeting a bot stays in several times over.
- * The app's own old bound, moved here with the pass. */
+/**
+ * One decode at a time holds real memory. FLAC runs about 40 to 70 MB an hour, so this covers the longest
+ * meeting several times over.
+ */
 export const TRANSCRIBE_MAX_BYTES = 400 * 1024 * 1024;
-/** What a busy stt server tells the app to wait when its own answer carried
- * no Retry-After (a refused connection, a timeout): admission.py's default. */
+/** What to tell the app when a busy stt server sent no Retry-After: admission.py's default. */
 const TRANSCRIBE_RETRY_AFTER_SEC = 15;
-/** An imported recording can run to 5 hours of audio, well past a call, and
- * waits in the same deferred stt queue first. The app's import pass gives the
- * request longer than this from its side, so this must not cut in first. */
+/**
+ * An import can be 5 hours of audio and waits in the same queue first. The app allows longer than this, so
+ * this must not cut in first.
+ */
 const TRANSCRIBE_UPLOAD_TIMEOUT_MS = 120 * 60_000;
-/** Leftovers older than this are from a process that died mid-request; younger
- * ones may belong to a replica sharing the volume, so they stay. */
+/** Younger ones may belong to a replica sharing the volume, so they stay. */
 const STALE_UPLOAD_MS = 6 * 60 * 60_000;
 
+export function languageOf(query: unknown): "ar" | undefined {
+  return (query as { language?: unknown } | null)?.language === "ar" ? "ar" : undefined;
+}
+
 /**
- * The answer both transcribe routes give, so the app's retry logic reads one
- * shape: a busy stt server's 503 + Retry-After passes through, any other
- * failure is a 502.
+ * One shape for the app's retry logic: a busy stt server's 503 and Retry-After pass through, any other failure
+ * is a 502.
  */
 export function answerTranscription(reply: FastifyReply, result: WholeFileTranscribe) {
   if (result.ok) return { text: result.text, duration: result.durationSec, segments: result.segments };
@@ -40,8 +42,7 @@ export function answerTranscription(reply: FastifyReply, result: WholeFileTransc
 
 class UploadTooLarge extends Error {}
 
-/** Stops the stream the moment it passes `limit`, so a lying or endless sender
- * never fills the disk (bodyLimit does not apply to a pass-through parser). */
+/** Stops an endless sender filling the disk: bodyLimit does not apply to a pass-through parser. */
 function byteLimit(limit: number): Transform {
   let seen = 0;
   return new Transform({
@@ -54,10 +55,8 @@ function byteLimit(limit: number): Transform {
 }
 
 /**
- * Writes `source` to `path`, failing on a cap breach, a source error or a
- * source that closes before its end (client gone). Hand-wired instead of
- * `pipeline` so a failure settles at once even if the source never reports
- * its own close; resolves once the file is flushed and closed.
+ * Wired by hand instead of `pipeline`, so a failure settles at once even if the source never reports its own
+ * close.
  */
 function saveCapped(source: Readable, path: string, limit: number): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -86,16 +85,13 @@ function saveCapped(source: Readable, path: string, limit: number): Promise<void
 }
 
 /**
- * Uploads land in a hidden subdirectory of the recordings dir: that is the
- * volume with room (the container's tmp may not have it for a 400 MB file),
- * and the orphan sweep (`listRecordings`) only lists `.mp4`/`.flac` names
- * directly inside the dir, so it never sees this folder.
+ * In the recordings dir because that volume has room for a 400 MB file. The orphan sweep (`listRecordings`)
+ * lists only `.mp4` and `.flac` directly inside the dir, so it never sees this folder.
  */
 export function uploadDir(recordingsDir: string): string {
   return join(recordingsDir, ".transcribe-uploads");
 }
 
-/** Removes files a dead process left behind; called once at startup. */
 export async function clearStaleUploads(recordingsDir: string, now = Date.now()): Promise<void> {
   const dir = uploadDir(recordingsDir);
   let names: string[];
@@ -114,23 +110,20 @@ export async function clearStaleUploads(recordingsDir: string, now = Date.now())
 }
 
 /**
- * POST /transcribe: the app's recording import sends its converted 16 kHz mono
- * FLAC here, because the bot-service is the suite's one stt client. The body is
- * streamed to disk (never held in memory) and answered like
- * /recordings/:botId/transcribe.
+ * For the app's recording imports, because the bot-service is the one stt client. The body is streamed to
+ * disk, never held in memory.
  */
 export function registerTranscribeUpload(
   app: FastifyInstance,
   opts: { authed: (secret: string | undefined) => boolean; recordingsDir: string },
 ): void {
-  // Hand the raw stream through; the handler counts and caps it.
   app.addContentTypeParser("audio/flac", (_req, payload, done) => done(null, payload));
 
   app.post("/transcribe", async (req, reply) => {
     if (!opts.authed(req.headers["x-bot-secret"] as string | undefined)) {
       return reply.code(401).send({ error: "Unauthorized" });
     }
-    // Refusals before reading: close the connection rather than drain a body we turned away.
+    // Close the connection rather than drain a body we turned away.
     const refuse = (code: number, error: string) => reply.code(code).header("Connection", "close").send({ error });
     const raw = req.headers["content-length"];
     if (raw === undefined) return refuse(411, "Content-Length required");
@@ -149,7 +142,6 @@ export function registerTranscribeUpload(
       } catch (err) {
         await rm(path, { force: true });
         if (err instanceof UploadTooLarge) return refuse(413, "Upload is larger than declared");
-        // The client went away mid-upload; nobody is left to answer.
         req.log.warn({ err }, "transcribe upload aborted");
         return reply.code(400).header("Connection", "close").send({ error: "Upload interrupted" });
       }
@@ -157,11 +149,11 @@ export function registerTranscribeUpload(
         await rm(path, { force: true });
         return refuse(400, "Upload shorter than declared");
       }
-      result = await transcribeWholeFileHttp(path, TRANSCRIBE_UPLOAD_TIMEOUT_MS);
+      result = await transcribeWholeFileHttp(path, TRANSCRIBE_UPLOAD_TIMEOUT_MS, languageOf(req.query));
     } finally {
       await rm(path, { force: true });
     }
-    // Answered only after the file is gone, so a reply never outruns the cleanup.
+    // Only after the file is gone, so a reply never outruns the cleanup.
     return answerTranscription(reply, result);
   });
 }

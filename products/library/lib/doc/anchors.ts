@@ -1,18 +1,10 @@
 /**
- * Section anchors (design §12, release 3): the id a doc's heading goes by, so an agent can cite, link and edit one
- * section of a page (`read_page`'s outline, its `section` mode, `edit_page`, `[[Page#anchor]]`).
- *
- * Derived from the heading's words, never stored: lower case, every run of anything but letters and digits one
- * hyphen, as GitHub and most markdown tools spell them. So an id survives every edit elsewhere in the page and reads
- * as what it names. A heading whose id an earlier heading already has takes `-2`, `-3` and so on, in the doc's order.
- * Renaming a heading changes its id: the old one then finds nothing, and the answer gives the page's outline, so
- * whoever followed it finds the section again in one call. A link written with the heading's own words
- * (`[[Page#Risks and costs]]`) and one with its id (`[[Page#risks-and-costs]]`) name the same section.
- *
- * No imports: the reading view (components/pages/ReadingAside.tsx) spells ids the same way in the browser.
+ * The id a doc's heading goes by, derived from its words and never stored, so it survives every edit
+ * elsewhere in the page. A repeated heading takes `-2`, `-3` in the doc's order. Renaming a heading
+ * changes its id. No imports: the browser (components/pages/ReadingAside.tsx) spells ids the same way.
  */
 
-/** A heading's words as an anchor: `"Risks & costs (2026)"` is `risks-costs-2026`. */
+/** `"Risks & costs (2026)"` is `risks-costs-2026`. */
 export function anchorSlug(text: string): string {
   const slug = text
     .normalize("NFKD")

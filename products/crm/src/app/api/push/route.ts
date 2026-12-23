@@ -13,7 +13,6 @@ const subscriptionSchema = z.object({
   keys: z.object({ p256dh: z.string().min(1), auth: z.string().min(1) }),
 });
 
-/** Expose the VAPID public key so the client can subscribe. */
 export async function GET(): Promise<NextResponse> {
   if (!features.push()) return NextResponse.json({ enabled: false });
   return NextResponse.json({ enabled: true, publicKey: env().VAPID_PUBLIC_KEY });
@@ -27,12 +26,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   if (!parsed.success) {
     return NextResponse.json({ error: "invalid subscription" }, { status: 400 });
   }
-  // The endpoint is a fetch target the client chooses and we store for the push
-  // worker to POST to later. webpush issues an https request with certificate
-  // verification whatever we save, so this is not a plaintext-internal-POST
-  // primitive — but `z.string().url()` alone would still let a signed-in user
-  // park an arbitrary internal host in the table. Same host guard the call
-  // pipeline uses, at save time.
+  // The client chooses this address and the push worker POSTs to it later, so an internal host is refused at
+  // save time, with the call pipeline's host guard.
   const endpoint = new URL(parsed.data.endpoint);
   if (endpoint.protocol !== "https:" || !(await hostIsSafe(endpoint.hostname))) {
     return NextResponse.json({ error: "invalid subscription" }, { status: 400 });

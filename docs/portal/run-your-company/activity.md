@@ -31,7 +31,7 @@ An app's entry says who, what and when, never what a record said. A meeting's no
 app; open the app's own activity log for the detail.
 
 Admin reads each app's log about once a minute, so an app's latest entries can take a minute to appear. Arctic,
-Fennec, Corsac, Pampas, Culpeo, Cape and Vulpes all keep a log Admin reads.
+Fennec, Corsac, Pampas, Culpeo, Cape, Vulpes, Swift and Sechura all keep a log Admin reads.
 
 ## Filter the log
 
@@ -45,11 +45,6 @@ or newer entries.
 
 With a person chosen, **Their assistant calls** opens the calls their AI assistant made. See
 [Manage assistants](/run-your-company/assistants).
-
-## What each person sees
-
-Every person can see the part of the log about their own account (access given or taken away, and the changes they
-made in Admin) on their profile's **Activity** tab. See [Edit your profile](/run-your-company/your-profile).
 
 ## Troubleshooting
 

@@ -1,8 +1,4 @@
-/**
- * Where a mirrored page lives (§5.7): the words every refusal of a write to it uses, and the source
- * line its page shows, with a link that opens it there when the repository is on GitHub. Pure, so the
- * write path builds a refusal from what `pageAccess` already read.
- */
+/** Pure, so the write path builds a refusal from what `pageAccess` already read. */
 import { and, desc, eq, isNotNull } from "drizzle-orm";
 import type { DbOrTx } from "@/lib/db/client";
 import { mirrorFiles, mirrors, pages, versions } from "@/lib/db/schema";
@@ -43,7 +39,6 @@ export function githubLinks(repository: string, branch: string, path: string | n
   };
 }
 
-/** The refusal of any write to a mirrored page or space: it is edited in git, and where. */
 export function mirroredRefusal(at: MirrorPlace): string {
   if (!at.repository || !at.branch) return "This space mirrors a git repository: its pages are edited there, never in Vulpes.";
   const where = `${repoLabel(at.repository)} (${at.branch})`;
@@ -64,7 +59,6 @@ export interface PageSource {
   branch: string;
   /** The file it is now; null for a folder's page, or a file deleted from git (its page is in the trash). */
   path: string | null;
-  /** The commit its latest version came from. */
   commit: string | null;
   links: { file: string | null; commit: string | null };
 }

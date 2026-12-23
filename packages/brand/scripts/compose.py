@@ -157,6 +157,8 @@ DEN = [
     ('pampas', 'PAMPAS', 'FORMS', '#814839', '#DA9580', (177.71, 59.42, 846.63, 960.71)),
     ('culpeo', 'CULPEO', 'AGENT', '#704576', '#D0ACD5', (128.16, 60.78, 922.49, 924.77)),
     ('cape',   'CAPE',   'CALLS', '#60783F', '#A6BE8A', (79.55, 19.95, 944.53, 995.76)),
+    # Swift's accent ink and dark accent are its v9 accent ink and rail mark too, so these two cuts are its v9 ones.
+    ('swift',  'SWIFT',  'GROWTH', '#067555', '#8AE4BF', (67, 53, 982, 943)),
 ]
 INK_L, INK_D = '#221F1A', '#F3EEE2'
 

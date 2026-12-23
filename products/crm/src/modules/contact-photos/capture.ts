@@ -7,7 +7,6 @@ import { canonicalLinkedin, isLinkedinProfileUrl } from "@/modules/integrations/
 import { httpUrl } from "./parse";
 import { portraitData } from "./scrape";
 
-/** Cache a photo from an explicitly captured or provider-matched profile. */
 export async function cacheProfilePhoto(input: {
   contactId: string;
   photoUrl: string;

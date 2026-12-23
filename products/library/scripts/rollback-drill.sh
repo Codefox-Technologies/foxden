@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # The update drill (design §15.2, phase 0's acceptance) with the real thing: Library's image built
-# from this tree, its docker-compose.deploy.yml as a box runs it, and the suite's updater sidecar
+# from this tree, its docker-compose.deploy.yml as a box runs it, and the suite's box updater
 # (packages/updater) driven by signed /apply, as packages/updater/tests/pg-e2e.sh drives it.
 #
-#   registry:2 on localhost   the sidecar pulls, so every build must be pullable
+#   registry:2 on localhost   the box updater pulls, so every build must be pullable
 #   OLD                       this tree, GIT_SHA = HEAD
 #   NEW_F                     OLD plus a migration that commits damage to the doc log and one that
 #                             then fails: `up -d` fails with collab and app already stopped (F in
@@ -19,7 +19,7 @@
 #
 # Everything it makes is named library-drill-* (containers, volumes, the registry) or tagged under
 # its own registry, and removed by name at the end. Needs docker with compose, and network for the
-# image's npm ci. Run from anywhere: products/library/scripts/rollback-drill.sh
+# image's installs. Run from anywhere: products/library/scripts/rollback-drill.sh
 set -euo pipefail
 
 LIB=$(cd "$(dirname "$0")/.." && pwd)
@@ -113,7 +113,7 @@ EOF
 compose up -d
 i=0
 until curl -fsS "http://127.0.0.1:$COLLAB_PORT/health" 2>/dev/null | grep -q "\"version\":\"$OLD\""; do
-  i=$((i + 1)); [ "$i" -lt 120 ] || { compose ps; compose logs --tail 50 app collab migrate; exit 1; }; sleep 1
+  i=$((i + 1)); [ "$i" -lt 120 ] || { compose ps; compose logs --tail 50 app migrate; exit 1; }; sleep 1
 done
 i=0
 until compose exec -T updater wget -qO- http://127.0.0.1:9010/cgi-bin/health >/dev/null 2>&1; do

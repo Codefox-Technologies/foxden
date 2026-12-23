@@ -6,13 +6,9 @@ import { fetchCollabAck, readOpsMetrics } from "@/lib/ops/metrics";
 export const dynamic = "force-dynamic";
 
 /**
- * What is measured (design §15.5) and the thresholds it crosses: JSON with the metrics, the thresholds
- * and the alerts, or with `?format=text` the alerts alone, one `<key>: <message>` line each and nothing
- * when all is well, which is what `deploy/monitor.sh` reads every minute from 127.0.0.1.
- *
- * NOT for the public edge: no session is read, and the counts are the whole install's. The vhost
- * (deploy/nginx-library.conf) answers `/api/ops/` only to the box, and the
- * deploy's edge probe proves it; an install behind another proxy keeps it there too.
+ * NOT for the public edge: no session is read, and the counts are the whole install's.
+ * deploy/nginx-library.conf answers `/api/ops/` only to the box; an install behind another proxy must do
+ * the same. `?format=text` gives one `<key>: <message>` line per alert, which deploy/monitor.sh reads.
  */
 export async function GET(request: Request): Promise<Response> {
   const e = env();

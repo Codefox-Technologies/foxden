@@ -8,7 +8,7 @@ import { tickItem } from "./tick-item";
 // Twice the provider's 15s instruction-request ceiling, not a retry allowance.
 // Skip locked decision/outcome commits. A stalled token spend may outlive this
 // grace; its later outcome commit must refuse the disposed receipt.
-export const INSTRUCTION_RECEIPT_GRACE_MS = 30_000;
+const INSTRUCTION_RECEIPT_GRACE_MS = 30_000;
 export async function sweepInstructionReceipts(owner: EngineLease) {
   const stale = sql`${observationInbox.receivedAt} + ${INSTRUCTION_RECEIPT_GRACE_MS} * interval '1 millisecond' < clock_timestamp()`;
   const orphan = sql`NOT EXISTS (SELECT 1 FROM observations WHERE inbox_id = ${observationInbox.id})`;

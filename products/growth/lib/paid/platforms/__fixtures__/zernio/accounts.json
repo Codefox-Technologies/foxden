@@ -1,0 +1,43 @@
+{
+  "source": "docs https://docs.zernio.com/accounts/list-accounts.md and https://docs.zernio.com/ad-accounts/list-ad-accounts.md read 2026-12-06 (the pages print field names and no example bodies: each body here is built from them, unconfirmed until the owner's key re-records it, scripts/paid-live-zernio.ts)",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://zernio.com/api/v1/accounts?category=ads&limit=100&page=1",
+        "headerIncludes": { "authorization": "Bearer zk-0123456789abcdef" }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "accounts": [
+            { "_id": "0123456789abcdef00000001", "platform": "googleads", "profileId": "0123456789abcdef000000a1", "isActive": true, "needsReconnection": false, "displayName": "Larkmoor Google Ads" },
+            { "_id": "0123456789abcdef00000002", "platform": "metaads", "profileId": "0123456789abcdef000000a1", "isActive": true, "needsReconnection": false, "displayName": "Larkmoor Meta ads" },
+            { "_id": "0123456789abcdef00000003", "platform": "linkedinads", "profileId": "0123456789abcdef000000a1", "isActive": true, "needsReconnection": false, "displayName": "Larkmoor LinkedIn ads" },
+            { "_id": "0123456789abcdef00000004", "platform": "microsoftads", "profileId": "0123456789abcdef000000a1", "isActive": true, "needsReconnection": false, "displayName": "Larkmoor Microsoft Advertising" },
+            { "_id": "0123456789abcdef00000005", "platform": "tiktokads", "profileId": "0123456789abcdef000000a1", "isActive": true, "needsReconnection": false, "displayName": "Larkmoor TikTok ads" },
+            { "_id": "0123456789abcdef00000006", "platform": "metaads", "profileId": "0123456789abcdef000000a1", "isActive": true, "needsReconnection": true, "displayName": "An old Meta login" }
+          ],
+          "hasAnalyticsAccess": true,
+          "pagination": { "page": 1, "limit": 100, "total": 6, "pages": 1 }
+        }
+      }
+    },
+    {
+      "request": { "method": "GET", "url": "https://zernio.com/api/v1/ads/accounts?accountId=0123456789abcdef00000001&inScopeOnly=true" },
+      "response": { "status": 200, "body": { "accounts": [{ "id": "1234567890", "name": "Larkmoor Supply", "currency": "GBP", "accountStatus": "ENABLED", "selected": true }], "cachedAt": "2026-12-06T08:00:00.000Z", "stale": false } }
+    },
+    {
+      "request": { "method": "GET", "url": "https://zernio.com/api/v1/ads/accounts?accountId=0123456789abcdef00000002&inScopeOnly=true" },
+      "response": { "status": 200, "body": { "accounts": [{ "id": "act_0123456789", "name": "Larkmoor ads", "currency": "GBP", "timezoneName": "Europe/London", "timezoneOffsetHoursUtc": 0, "accountStatus": 1, "selectable": true, "unusableReason": null, "billingStatus": "ok", "selected": true }] } }
+    },
+    {
+      "request": { "method": "GET", "url": "https://zernio.com/api/v1/ads/accounts?accountId=0123456789abcdef00000003&inScopeOnly=true" },
+      "response": { "status": 200, "body": { "accounts": [{ "id": "508877321", "name": "Larkmoor Supply Co.", "currency": "GBP", "status": "ACTIVE", "selected": true }] } }
+    },
+    {
+      "request": { "method": "GET", "url": "https://zernio.com/api/v1/ads/accounts?accountId=0123456789abcdef00000004&inScopeOnly=true" },
+      "response": { "status": 200, "body": { "accounts": [{ "id": "1500123456", "name": "Larkmoor Supply (Bing)", "currency": "GBP", "selected": true }] } }
+    }
+  ]
+}

@@ -1,32 +1,17 @@
 /**
- * What every mail carries besides its words: a clean subject, a sender a mail server will not misread, a text
- * part, and the headers that tell a mailbox this is a machine's mail and how to stop it.
- *
- * `finishMail` applies all of it, and both wire drivers call it (`email/resend.ts` for Resend, and each SMTP
- * send), so no product decides any of this for itself. Eight senders once did, and they disagreed: three
- * cleaned a subject and five did not, two quoted a sender's name and three did not, one could send HTML with
- * no text part, and none said the mail was automatic.
- *
- * What it does, and why a mailbox provider cares:
- *
- * - **A text part, always.** A mail with only an HTML part scores as bulk (SpamAssassin's `MIME_HTML_ONLY`)
- *   and is unreadable in a text client. A mail that arrives without one gets the HTML's words (`htmlToText`).
- * - **A subject on one line.** A line break in a subject ends the header, and what follows becomes a header
- *   of its own: that is how a name typed into a public form turns into a `Bcc`.
- * - **`Auto-Submitted: auto-generated`** (RFC 3834) and `X-Auto-Response-Suppress`, so an out-of-office
- *   reply or another machine does not answer, and two machines never mail each other in a loop. A mail a
- *   person wrote and sent (`byPerson`) does not carry them: its sender wants the out-of-office reply.
- * - **`List-Unsubscribe`** on mail a person can turn off (`unsubscribeHeaders`), with the one-click pair
- *   (RFC 8058) where the address takes a POST. A person who cannot find the way out presses Spam instead,
- *   and that costs the sending domain far more than the header does.
- *
- * What it cannot do: SPF, DKIM and DMARC are DNS records on the sending domain, and a domain's reputation is
- * earned by what it sends. `foxden doctor` checks the records.
- *
- * Dependency-free (no Node import), so Pulse's CommonJS build and a worker can take it.
+ * What every mail carries besides its words. Both wire drivers call `finishMail`; a product decides none of this.
+ * - A text part, always: an HTML-only mail scores as bulk.
+ * - A subject on one line: a line break ends the header, so a name typed into a public form could become a `Bcc`.
+ * - `Auto-Submitted` (RFC 3834) and `X-Auto-Response-Suppress`, so two machines never mail each other in a loop.
+ * Not on a mail a person wrote (`byPerson`): its sender wants the out-of-office reply.
+ * - `List-Unsubscribe` on mail a person can turn off, with the one-click pair (RFC 8058) only where the address
+ * takes a POST.
+ * Dependency-free: a CommonJS build and a worker take it.
  */
 
-/** The longest subject a mail leaves with. Mail clients show about 60 characters; this is only the hard stop. */
+import { isEmailAddress } from "./address.ts";
+
+/** Mail clients show about 60 characters; this is only the hard stop. */
 export const MAX_SUBJECT = 200;
 
 /** One printable line for a mail header: line breaks become a space, other control characters go. */
@@ -44,9 +29,8 @@ export function subjectLine(value: string, max: number = MAX_SUBJECT): string {
 const NEEDS_QUOTES = /[()[\]:;@,.]/;
 
 /**
- * `Name <address>` for a From or Reply-To, safe whatever the name is: a quote, a backslash, an angle bracket
- * or a line break in a name a person typed cannot close the name early or start another header. A name with
- * a comma or a full stop is quoted, as the grammar asks. A blank name gives the bare address.
+ * Safe whatever the name is: a quote, an angle bracket or a line break in it cannot close the name early or start
+ * another header. A blank name gives the bare address.
  */
 export function formatSender(name: string | null | undefined, address: string): string {
   const clean = subjectLine(name ?? "", 120).replace(/["\\<>]/g, "").trim();
@@ -55,10 +39,8 @@ export function formatSender(name: string | null | undefined, address: string): 
 }
 
 /**
- * The headers that put an Unsubscribe link beside the sender's name in Gmail, Apple Mail and Outlook.
- * `oneClick` adds RFC 8058's `List-Unsubscribe-Post`, which is a promise that `url` takes a POST with no
- * sign-in and no further question: mail providers send it from their own servers. Leave it off for an
- * address that opens a settings page.
+ * `oneClick` promises that `url` takes a POST with no sign-in and no further question: mail providers send it from
+ * their own servers. Leave it off for an address that opens a settings page.
  */
 export function unsubscribeHeaders(url: string, opts: { oneClick?: boolean } = {}): Record<string, string> {
   return {
@@ -96,10 +78,8 @@ function decodeEntities(value: string): string {
 }
 
 /**
- * The words of an HTML mail as plain text: the fallback text part for a mail that arrives with none (a
- * template somebody wrote as HTML only). A link becomes its label and its address, a list item a dash, a
- * block a line. Hidden parts (the preheader, `<style>`, `<head>`) are left out. A product that builds its
- * mail with `composeEmail` never needs this: it gets both parts from the same description.
+ * The fallback text part for a mail that arrives with none. Hidden parts (the preheader, `<style>`, `<head>`) are
+ * left out. `composeEmail` never needs this.
  */
 export function htmlToText(html: string): string {
   const text = String(html)
@@ -143,10 +123,24 @@ interface Unfinished {
   headers?: Record<string, string>;
 }
 
+/** A header the caller named wins, in any letter case. Safe to call twice. */
 /**
- * A mail as it leaves: subject on one line, a text part, and the standing headers under whatever the caller
- * set (a header the caller named wins, in any letter case). Safe to call twice.
+ * Where a reply goes when a mail names nowhere itself: `EMAIL_REPLY_TO`, when it is a plain address. Foxden's automatic
+ * mail comes from an address with no mailbox behind it (hello@foxden.codefox.ai), so without this a reply bounces. A
+ * hosted Foxden sets it to its owner, so replies to mail sent to a customer's contacts stay inside that company; the
+ * portal sets its support address. Never on a mail a person wrote: its sender is the one to answer.
+ * ponytail: read from the process here, the one place both wire drivers pass through, rather than threaded through
+ * every product's config; a product that wants another default sets `replyTo` on the message.
  */
+export function defaultReplyTo(
+  byPerson?: boolean,
+  env: Record<string, string | undefined> | undefined = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env,
+): string | undefined {
+  if (byPerson) return undefined;
+  const value = env?.EMAIL_REPLY_TO?.trim();
+  return value && isEmailAddress(value) ? value : undefined;
+}
+
 export function finishMail<M extends Unfinished>(mail: M, opts: FinishOptions = {}): M & { text: string; headers: Record<string, string> } {
   const own = mail.headers ?? {};
   const named = new Set(Object.keys(own).map((k) => k.toLowerCase()));

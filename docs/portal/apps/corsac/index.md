@@ -54,8 +54,8 @@ verdict, download the signed PDF, the certificate and the evidence chain, and ch
 ## Limits
 
 - It is not a qualified or advanced electronic signature service. Every certificate of completion says so: the
-  seal is cryptographic tamper evidence, not an eIDAS advanced or qualified signature. Corsac's own
-  `/limitations` page on your server lists what it is not, in full.
+  seal is cryptographic tamper evidence, not an eIDAS advanced or qualified signature. The
+  `/trust` page on your server says the same to the people you send documents to.
 - The seal certificate is self-signed unless you import your own. Nothing outside your server vouches for it, so a
   PDF reader may warn about it, and the EU DSS validator reports `INDETERMINATE / NO_CERTIFICATE_CHAIN_FOUND`. That
   means "not qualified", not "not valid". To have the seal chain to a certificate authority, import a certificate from
@@ -84,3 +84,7 @@ verdict, download the signed PDF, the certificate and the evidence chain, and ch
 
 Corsac in the sales path, from a website form to a signed agreement filed in Vulpes, is on
 [From enquiry to signed agreement](/apps/across-the-apps/enquiry-to-signed-agreement).
+
+Swift sends a customer's permission to use their words or picture for signature in Corsac, on your company's own template.
+
+A document that everyone has signed can start an automation in Sechura.

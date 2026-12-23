@@ -8,14 +8,8 @@ import { RecordCard } from "@/components/record/parts";
 import { VoidMilestoneForm } from "./void-milestone-form";
 
 /**
- * The company page's Sales cycle box (Bastian's PRD of 5 October, section 5):
- * every step the company has reached, when and what proved it, so a person can
- * see why the numbers count it. One line per cycle and step: its earliest row
- * that counts (a step walked through stage by stage is proved several times),
- * with "+N" for the rest; a step whose rows are all voided shows as voided.
- * Admins get a Void action on a line that still counts, which voids every row
- * that counts for it, and every row through `list_milestones`. Drawn as a card
- * of the record pages (components/record).
+ * One line per cycle and step: its earliest row that counts, with "+N" for the rest; a step whose rows are
+ * all voided shows as voided. An admin's Void takes every row that counts for the line.
  */
 export async function SalesCycleCard({
   rows,
@@ -24,10 +18,9 @@ export async function SalesCycleCard({
 }: {
   rows: Array<Milestone & { voided: boolean }>;
   isAdmin: boolean;
-  /** The page to refresh after a void. */
   path: string;
 }) {
-  // A pipeline's own steps are data, and so are their words (PROC-08).
+  // A pipeline's own steps are data, and so are their words.
   const [t, locale, words] = await Promise.all([getTranslations("milestones"), getLocale(), stepLabels(db)]);
   const cycles = new Set(rows.map((r) => r.cycle)).size;
   return (

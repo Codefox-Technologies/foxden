@@ -1,0 +1,392 @@
+/* Sechura's surfaces (design lane DS, pass 3): the panel and row grammar Home
+ * set in pass 2, made the one way a list is drawn, and the screens pass 3
+ * restyles on it: approvals, the SLA queue, My Work, the automation screens,
+ * configuration, settings, sign-in, and the loading and error states. Like
+ * the passes before it, nothing here defines a colour: every value is a
+ * chassis role, a --sx-* token or one of the nine palette keys. */
+
+/* ── Panel and rows ────────────────────────────────────────────────────── *
+ * A panel is Home's: a surface card with a head (title, count, tools) and a
+ * list of rows separated by hairlines. A row is a grid: an optional lead
+ * column (a date, an icon), the title over a muted meta line, then the side
+ * (pills, a due, an action). A link row is the whole row. */
+.sx-pane {
+  min-width: 0; border: 1px solid var(--fx-line); border-radius: var(--sx-r-panel); background: var(--fx-surface);
+  box-shadow: var(--sx-elev-1); overflow: hidden;
+}
+.sx-pane-head { display: flex; align-items: center; gap: var(--sx-space-2); flex-wrap: wrap; min-height: var(--sx-space-10); padding: var(--sx-space-2) var(--sx-space-4); box-sizing: border-box; }
+.sx-pane-title { margin: 0; font-family: var(--sx-font-ui); font-size: var(--sx-text-lg); line-height: var(--sx-lh-lg); font-weight: var(--sx-weight-strong); color: var(--fx-ink); }
+.sx-pane-subtitle { margin: 0; font-size: var(--sx-text-md); line-height: var(--sx-lh-md); font-weight: var(--sx-weight-strong); color: var(--fx-ink); }
+.sx-pane-count { font-size: var(--sx-text-sm); color: var(--fx-muted); font-variant-numeric: tabular-nums; }
+.sx-pane-note { margin: 0; padding: 0 var(--sx-space-4) var(--sx-space-3); font-size: var(--sx-text-sm); line-height: var(--sx-lh-sm); color: var(--fx-muted); max-width: 78ch; }
+.sx-pane-form { padding: var(--sx-space-4); border-top: 1px solid var(--fx-line-soft); width: auto; box-sizing: border-box; }
+.sx-pane > .fx-empty { margin: 0 var(--sx-space-4) var(--sx-space-3); }
+/* A pane that is itself a form (Connect an AI assistant): its own inset, the pane's width (lane DR). */
+.sx-pane.wl-form { width: auto; box-sizing: border-box; padding: var(--sx-space-4); gap: var(--sx-space-3); }
+.sx-pane.wl-form > p { margin: 0; }
+/* A band names what a whole panel holds: breached work, things that need a person. */
+.sx-pane[data-band="breached"] { box-shadow: var(--sx-elev-1), inset 3px 0 0 var(--wl-colour-rose); }
+.sx-pane[data-band="breached"] .sx-pane-title { color: var(--wl-colour-rose-ink); }
+.sx-pane[data-band="soon"] { box-shadow: var(--sx-elev-1), inset 3px 0 0 var(--fx-warn); }
+
+.sx-rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--fx-line-soft); }
+.sx-rows > li + li { border-top: 1px solid var(--fx-line-soft); }
+.sx-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--sx-space-3);
+  min-height: var(--sx-control-touch); padding: var(--sx-space-1h) var(--sx-space-4); box-sizing: border-box; color: inherit; text-decoration: none;
+  transition: background-color var(--sx-dur-quick) var(--sx-ease-standard), box-shadow var(--sx-dur-quick) var(--sx-ease-standard);
+}
+.sx-row[data-lead] { grid-template-columns: 92px minmax(0, 1fr) auto; }
+a.sx-row:hover { background: var(--sx-hover); }
+a.sx-row:hover .sx-row-title { color: var(--fx-accent-ink); }
+.sx-row:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: -2px; }
+.sx-row[aria-current="true"] { background: var(--sx-selected); box-shadow: inset 3px 0 0 var(--fx-accent); }
+.sx-row-icon {
+  display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--sx-r-control);
+  background: var(--fx-accent-soft); color: var(--fx-accent-ink);
+}
+.sx-row[data-lead]:has(> .sx-row-icon) { grid-template-columns: 32px minmax(0, 1fr) auto; }
+.sx-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sx-row-title {
+  font-size: var(--sx-text-md); line-height: var(--sx-lh-md); font-weight: var(--sx-weight-medium); color: var(--fx-ink);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color var(--sx-dur-quick) var(--sx-ease-standard);
+}
+a.sx-row-title, .sx-row-link { text-decoration: none; }
+a.sx-row-title:hover, .sx-row-link:hover { color: var(--fx-accent-ink); text-decoration: underline; text-underline-offset: 3px; }
+.sx-row-meta { font-size: var(--sx-text-xs); line-height: var(--sx-lh-xs); color: var(--fx-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sx-row-meta .wl-mono, .sx-row-meta code { font-family: var(--sx-font-mono); font-size: var(--sx-text-xs); }
+.sx-row-side { display: flex; align-items: center; justify-content: flex-end; gap: var(--sx-space-2); flex-wrap: wrap; min-width: 0; }
+
+/* A due (or deadline) in words, coloured by how near it is: today accent, soon the chassis warning, late rose. */
+.sx-due { font-size: var(--sx-text-sm); font-weight: var(--sx-weight-medium); color: var(--fx-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sx-due[data-tone="today"] { color: var(--fx-accent-ink); }
+.sx-due[data-tone="soon"] { color: var(--fx-warn); }
+.sx-due[data-tone="late"] { color: var(--wl-colour-rose-ink); }
+
+/* A filter bar above a list, and a tally of what the list holds (Home's tally, in one place). */
+.sx-filterbar-form { display: flex; align-items: center; gap: var(--sx-space-2); }
+.sx-filterbar-form .fx-select-trigger { min-width: 200px; }
+
+/* Key and value, as a ruled two-column list. */
+.sx-kv { display: grid; grid-template-columns: minmax(120px, 34%) minmax(0, 1fr); margin: 0; border: 1px solid var(--fx-line-soft); border-radius: var(--sx-r-card); overflow: hidden; }
+.sx-kv > div { display: contents; }
+.sx-kv dd { margin: 0; padding: 8px 12px; border-top: 1px solid var(--fx-line-soft); font-size: var(--sx-text-md); line-height: var(--sx-lh-md); min-width: 0; color: var(--fx-ink); overflow-wrap: anywhere; }
+.sx-kv dt { margin: 0; padding: 8px 12px; border-top: 1px solid var(--fx-line-soft); font-size: var(--sx-text-md); line-height: var(--sx-lh-md); min-width: 0; color: var(--fx-muted); background: color-mix(in srgb, var(--fx-surface-2) 45%, var(--fx-surface));
+}
+.sx-kv > div:first-child > dt, .sx-kv > div:first-child > dd { border-top: 0; }
+
+/* A vertical stepper: a node per step on a rail, filled once the step is done. */
+.sx-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.sx-step { position: relative; display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 12px; padding-bottom: 16px; }
+.sx-step:last-child { padding-bottom: 0; }
+.sx-step::before { content: ""; position: absolute; left: 10px; top: 26px; bottom: 4px; width: 2px; border-radius: var(--sx-r-mark); background: var(--fx-line); }
+.sx-step:last-child::before { display: none; }
+.sx-step-node {
+  display: grid; place-items: center; width: 22px; height: 22px; margin-top: 1px; box-sizing: border-box; border-radius: var(--sx-r-pill);
+  border: 2px solid var(--fx-line-strong); background: var(--fx-surface); color: var(--fx-surface);
+}
+.sx-step[data-state="active"] .sx-step-node { border-color: var(--wl-colour-sky); box-shadow: 0 0 0 4px var(--wl-colour-sky-tint); }
+.sx-step[data-state="approved"] .sx-step-node { border-color: var(--wl-colour-moss); background: var(--wl-colour-moss); }
+.sx-step[data-state="declined"] .sx-step-node { border-color: var(--wl-colour-rose); background: var(--wl-colour-rose); }
+.sx-step[data-state="approved"]::before { background: var(--wl-colour-moss-line); }
+.sx-step-main { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.sx-step-head { display: flex; align-items: center; gap: var(--sx-space-2); flex-wrap: wrap; min-height: 24px; }
+.sx-step-head strong { font-size: var(--sx-text-md); font-weight: var(--sx-weight-strong); }
+.sx-step-rule { font-size: var(--sx-text-xs); }
+.sx-step-people { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.sx-step-people .fx-person-detail { font-size: var(--sx-text-xs); }
+.sx-step-people li[data-vote="approve"] .fx-person-detail { color: var(--wl-colour-moss-ink); }
+.sx-step-people li[data-vote="reject"] .fx-person-detail { color: var(--wl-colour-rose-ink); }
+
+/* A wrapped table on the panel's look: the cell link reads as the row's name. */
+.sx-table .fx-table td { vertical-align: middle; }
+.sx-cell-link { color: var(--fx-ink); font-weight: var(--sx-weight-medium); text-decoration: none; }
+@media (pointer: coarse) { .sx-cell-link { display: inline-flex; align-items: center; min-height: 40px; } }
+.sx-cell-link:hover { color: var(--fx-accent-ink); text-decoration: underline; text-underline-offset: 3px; }
+.sx-cell-muted { color: var(--fx-muted); }
+/* Let the selected approval or the review prompt lead. Empty queues only need their text. */
+.sx-appr-card { display: flex; flex-direction: column; }
+.sx-appr-head { display: flex; align-items: flex-start; gap: var(--sx-space-3); padding: var(--sx-space-3) var(--sx-space-4); border-bottom: 1px solid var(--fx-line-soft); }
+.sx-appr-head-text { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+.sx-appr-title { margin: 0; font-family: var(--sx-font-title); font-size: var(--sx-text-xl); line-height: var(--sx-lh-xl); font-weight: var(--sx-weight-strong); letter-spacing: var(--fx-track-title); }
+.sx-appr-title .wl-mono { margin-right: 4px; font-family: var(--sx-font-mono); font-size: var(--sx-text-md); font-weight: var(--sx-weight-regular); color: var(--fx-muted); letter-spacing: 0; }
+.sx-appr-facts { display: flex; align-items: center; gap: var(--sx-space-3); flex-wrap: wrap; margin: 4px 0 0; font-size: var(--sx-text-sm); }
+.sx-appr-body { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: var(--sx-space-4); padding: var(--sx-space-4); }
+.sx-appr-section { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.sx-appr-section:last-child:nth-child(3) { grid-column: 1 / -1; }
+.sx-appr-sub { margin: 0; font-size: var(--sx-text-sm); line-height: var(--sx-lh-sm); font-weight: var(--sx-weight-strong); color: var(--fx-muted); }
+/* O-145 (lane UX): a snapshot value as the reader reads it: people as faces, labels as chips. */
+.sx-appr-people { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.sx-appr-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
+}
+.sx-appr-long { white-space: pre-wrap; }
+.sx-appr-votes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.sx-appr-vote { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 10px; align-items: start; }
+.sx-appr-vote[data-void] { opacity: 0.6; }
+.sx-appr-vote-line { margin: 2px 0 0; font-size: var(--sx-text-md); }
+.sx-appr-vote[data-vote="approve"] .sx-appr-vote-line strong + * { color: var(--wl-colour-moss-ink); }
+.sx-appr-vote-quote { margin: 6px 0 0; padding: 8px 12px; border-radius: var(--sx-r-control); background: color-mix(in srgb, var(--fx-surface-2) 60%, var(--fx-surface)); font-size: var(--sx-text-md); white-space: pre-wrap; overflow-wrap: anywhere; }
+.sx-appr-decide {
+  position: sticky; bottom: 0; display: flex; flex-direction: column; gap: var(--sx-space-2); padding: var(--sx-space-3) var(--sx-space-4);
+  border-top: 1px solid var(--fx-line); background: var(--fx-material-thick); backdrop-filter: blur(10px);
+}
+.sx-appr-decide .fx-textarea { width: 100%; min-height: 0; resize: vertical; box-sizing: border-box; }
+.sx-appr-decide-row { display: flex; align-items: center; gap: var(--sx-space-2); flex-wrap: wrap; }
+.sx-appr-decide-hint { flex: 1 1 260px; font-size: var(--sx-text-xs); }
+.sx-appr-decide .fx-btn svg { margin-right: 4px; }
+/* Reject is a decision, not a danger to the page: the rose ink on the button, filled only on hover. */
+.sx-btn-reject { color: var(--wl-colour-rose-ink); border-color: var(--wl-colour-rose-line); }
+.sx-btn-reject:hover:not(:disabled) { background: var(--wl-colour-rose-tint); border-color: var(--wl-colour-rose); color: var(--wl-colour-rose-ink); }
+
+/* ── My Work: Home's rows, a panel per bucket ──────────────────────────── */
+.sx-mywork { gap: var(--sx-space-4); }
+.sx-mywork .sx-pane[data-group="overdue"] .sx-pane-title { color: var(--wl-colour-rose-ink); }
+
+/* ── Automations ───────────────────────────────────────────────────────── */
+.sx-autos { gap: var(--sx-space-4); }
+.sx-auto-name { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.sx-auto-icon { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: var(--sx-r-control); background: var(--fx-accent-soft); color: var(--fx-accent-ink); }
+.sx-auto-icon[data-state="archived"] { background: var(--fx-surface-2); color: var(--fx-muted); }
+.sx-runs { display: inline-flex; align-items: center; gap: 12px; font-size: var(--sx-text-sm); color: var(--fx-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sx-runs-part { display: inline-flex; align-items: center; gap: 6px; }
+.sx-runs-part::before { content: ""; width: 7px; height: 7px; border-radius: var(--sx-r-pill); background: var(--wl-colour-grey); }
+.sx-runs-part[data-tone="good"]::before { background: var(--wl-colour-moss); }
+.sx-runs-part[data-tone="bad"] { color: var(--wl-colour-rose-ink); font-weight: var(--sx-weight-medium); }
+.sx-runs-part[data-tone="bad"]::before { background: var(--wl-colour-rose); }
+.sx-runs-part[data-tone="wait"]::before { background: var(--wl-colour-sky); }
+
+/* A card's own list sits flush in it: no frame inside a frame. */
+.fx-shell .wl-auto-card .wl-list { border: 0; border-radius: 0; box-shadow: none; background: none; margin: 0 calc(-1 * var(--sx-space-4)) calc(-1 * var(--sx-space-4)); border-top: 1px solid var(--fx-line-soft); }
+.fx-shell .wl-auto-card .wl-list-item { padding: var(--sx-space-2) var(--sx-space-4); border-top-color: var(--fx-line-soft); font-size: var(--sx-text-md); }
+.fx-shell .wl-auto-card .wl-list-item a { color: var(--fx-ink); font-weight: var(--sx-weight-medium); text-decoration: none; }
+.fx-shell .wl-auto-card .wl-list-item a:hover { color: var(--fx-accent-ink); text-decoration: underline; text-underline-offset: 3px; }
+.fx-shell .wl-auto-card > p { margin: 0; font-size: var(--sx-text-md); line-height: var(--sx-lh-md); }
+
+/* Steps of a run or a plan as a timeline: each number sits on a rail, in the colour of how it ended. */
+.fx-shell .wl-auto-steps { position: relative; border: 0; background: none; border-radius: 0; gap: 0; }
+.fx-shell .wl-auto-step + .wl-auto-step { border-top: 1px solid var(--fx-line-soft); }
+.fx-shell .wl-auto-step::before { content: ""; position: absolute; left: 13px; top: 0; bottom: 0; width: 2px; background: var(--fx-line-soft); z-index: 0; }
+.fx-shell .wl-auto-step:first-child::before { top: 50%; }
+.fx-shell .wl-auto-step:last-child::before { bottom: 50%; }
+.fx-shell .wl-auto-step:only-child::before { display: none; }
+.fx-shell .wl-auto-step-n { background: var(--fx-accent-soft); color: var(--fx-accent-ink); position: relative; z-index: 1; box-shadow: 0 0 0 3px var(--fx-surface); }
+.fx-shell .wl-auto-step[data-tone="success"] .wl-auto-step-n { background: var(--wl-colour-moss-tint); color: var(--wl-colour-moss-ink); box-shadow: 0 0 0 3px var(--fx-surface), inset 0 0 0 1px var(--wl-colour-moss-line); }
+.fx-shell .wl-auto-step[data-tone="danger"] .wl-auto-step-n { background: var(--wl-colour-rose-tint); color: var(--wl-colour-rose-ink); box-shadow: 0 0 0 3px var(--fx-surface), inset 0 0 0 1px var(--wl-colour-rose-line); }
+/* Warning is the chassis' one warning colour, drawn as .fx-chip-warn is (DS4): a warn chip and a warn step on one page match. */
+.fx-shell .wl-auto-step[data-tone="warning"] .wl-auto-step-n { background: color-mix(in srgb, var(--fx-warn) 12%, var(--fx-surface)); color: var(--fx-warn); box-shadow: 0 0 0 3px var(--fx-surface), inset 0 0 0 1px color-mix(in srgb, var(--fx-warn) 35%, var(--fx-surface)); }
+.fx-shell .wl-auto-step[data-tone="neutral"] .wl-auto-step-n, .fx-shell .wl-auto-step[data-tone="quiet"] .wl-auto-step-n { background: var(--fx-surface-2); color: var(--fx-muted); }
+.fx-shell .wl-auto-step-line { color: var(--fx-ink); }
+.fx-shell .wl-auto-step-line a { color: var(--fx-accent-ink); }
+/* Example runs in a replay: each under its own quiet line. */
+.fx-shell .wl-auto-card section[aria-label="Example run"] { display: flex; flex-direction: column; gap: 4px; padding-top: 4px; }
+.fx-shell .wl-auto-card section[aria-label="Example run"] > p { margin: 0; font-size: var(--sx-text-sm); }
+
+/* The review: one proposal can carry several automations, each a section with its key as a tag. */
+.sx-review-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 8px 0 0; font-family: var(--sx-font-title); font-size: var(--sx-text-xl); line-height: var(--sx-lh-xl); font-weight: var(--sx-weight-strong); letter-spacing: var(--fx-track-title); }
+.sx-review-head .sx-review-op { font-family: var(--sx-font-ui); font-size: var(--sx-text-sm); font-weight: var(--sx-weight-strong); color: var(--fx-accent-ink); letter-spacing: 0; }
+.sx-review-head .wl-mono { font-family: var(--sx-font-mono); font-size: var(--sx-text-sm); font-weight: var(--sx-weight-regular); color: var(--fx-muted); letter-spacing: 0; }
+
+/* ── Configuration: one saved thing per item panel ─────────────────────── */
+.sx-cfg-item {
+  display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--fx-line); border-radius: var(--sx-r-panel);
+  background: var(--fx-surface); box-shadow: var(--sx-elev-1); transition: border-color var(--sx-dur-quick) var(--sx-ease-standard);
+}
+.sx-cfg-item:has(> details[open]) { border-color: var(--fx-line-strong); }
+.sx-cfg-item-head { display: flex; align-items: flex-start; gap: var(--sx-space-2h); padding: var(--sx-space-3) var(--sx-space-4); }
+.sx-cfg-item-icon { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: var(--sx-r-control); background: var(--fx-accent-soft); color: var(--fx-accent-ink); }
+.sx-cfg-item-text { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+.fx-shell .sx-cfg .sx-cfg-item-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0; font-family: var(--sx-font-ui); font-size: var(--sx-text-lg); line-height: var(--sx-lh-lg); font-weight: var(--sx-weight-strong); }
+.sx-cfg-item-tags { display: inline-flex; gap: 4px; flex-wrap: wrap; margin: 0; }
+.sx-cfg-item-summary { margin: 0; font-size: var(--sx-text-md); line-height: var(--sx-lh-md); color: var(--fx-muted); overflow-wrap: anywhere; }
+.sx-cfg-item-actions { display: flex; align-items: center; gap: 4px; flex: none; }
+.sx-cfg-item-actions form { display: inline-flex; }
+.sx-cfg-item-body { display: flex; flex-direction: column; gap: var(--sx-space-2); padding: 0 var(--sx-space-4) var(--sx-space-3); }
+.sx-cfg-item-body > p { margin: 0; font-size: var(--sx-text-sm); color: var(--fx-muted); }
+.fx-shell .sx-cfg .sx-cfg-item-edit { margin: 0; border-top: 1px solid var(--fx-line-soft); }
+.fx-shell .sx-cfg .sx-cfg-item-edit > summary { margin: 4px 12px; }
+/* Lane LO-B: border-box, or a full-width form plus this padding ran 40 px past its card (an SLA's edit form ran a phone's page to 413 px). */
+.fx-shell .sx-cfg .sx-cfg-item-edit[open] > :not(summary) { box-sizing: border-box; margin: 0; padding: var(--sx-space-4); }
+.fx-shell .sx-cfg .sx-cfg-item-edit[open] > .wl-form { border-top: 1px solid var(--fx-line-soft); }
+.fx-shell .sx-cfg .sx-cfg-item-edit .sx-cfg-list { margin: 0 var(--sx-space-4) var(--sx-space-3); }
+/* A page section: its head, a line of what it is for, then its items. */
+.sx-cfg-section { display: flex; flex-direction: column; gap: var(--sx-space-3); }
+.fx-shell .sx-cfg .sx-cfg-section > h2 { margin: var(--sx-space-2) 0 0; }
+.sx-cfg-section > .sx-section-note { margin: -6px 0 0; font-size: var(--sx-text-md); color: var(--fx-muted); max-width: 78ch; }
+/* Archived things: a quiet list with Restore beside each. */
+
+/* The configuration home's proposals: a review card per change set. */
+.sx-proposal { display: flex; flex-direction: column; gap: var(--sx-space-2); padding: var(--sx-space-3) var(--sx-space-4); overflow-wrap: anywhere; border: 1px solid var(--fx-line); border-radius: var(--sx-r-panel); background: var(--fx-surface); box-shadow: var(--sx-elev-1); scroll-margin-top: 24px; }
+.sx-proposal-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fx-shell .sx-cfg .sx-proposal-head h3 { margin: 0; flex: 1 1 auto; font-size: var(--sx-text-md); }
+.sx-proposal ul { margin: 0; padding-left: var(--sx-space-4); font-size: var(--sx-text-sm); line-height: var(--sx-lh-sm); }
+.sx-proposal p { margin: 0; font-size: var(--sx-text-md); line-height: var(--sx-lh-md); }
+.sx-proposal-needs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: var(--sx-text-sm); color: var(--fx-muted); }
+.sx-proposal-actions { display: flex; align-items: center; gap: var(--sx-space-2); flex-wrap: wrap; padding-top: 10px; border-top: 1px solid var(--fx-line-soft); }
+.sx-proposal-actions form { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sx-proposal-actions label { display: inline-flex; align-items: center; gap: 6px; font-size: var(--sx-text-sm); }
+/* Lane AA: a proposal the assistant drafted (O-22) says so, and lists the records it read. */
+.sx-proposal:target { border-color: var(--fx-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--fx-accent) 18%, transparent), var(--sx-elev-2); }
+.sx-proposal[data-origin="assistant"] { background: linear-gradient(180deg, color-mix(in srgb, var(--fx-accent) 4%, var(--fx-surface)), var(--fx-surface) 120px); }
+.sx-drafted {
+  display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: var(--sx-r-cell);
+  background: var(--fx-accent-soft); color: var(--fx-accent-ink); font-size: var(--sx-text-xs); font-weight: var(--sx-weight-medium); white-space: nowrap;
+}
+.sx-drafted-from { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: var(--sx-r-card); background: var(--fx-surface-2); }
+.sx-proposal .sx-drafted-note { display: flex; align-items: flex-start; gap: 8px; font-size: var(--sx-text-sm); line-height: var(--sx-lh-sm); color: var(--fx-muted); }
+.sx-drafted-note svg { flex: none; margin-top: 2px; color: var(--fx-accent-ink); }
+.sx-proposal ul.sx-drafted-reads { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.sx-proposal .sx-drafted-reads a {
+  display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px 0 8px; border: 1px solid var(--fx-line); border-radius: var(--sx-r-pill);
+  background: var(--fx-surface); color: var(--fx-ink); text-decoration: none; font-size: var(--sx-text-sm);
+  transition: border-color var(--sx-dur-quick) var(--sx-ease-standard);
+}
+.sx-proposal .sx-drafted-reads a:hover { border-color: color-mix(in srgb, var(--fx-accent) 45%, var(--fx-line)); }
+.sx-drafted-reads a:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 1px; }
+.sx-drafted-id { font-family: var(--sx-font-mono); font-size: var(--sx-text-xs); color: var(--fx-accent-ink); }
+.sx-drafted-title { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sx-drafted-more { display: inline-flex; align-items: center; height: 26px; font-size: var(--sx-text-xs); color: var(--fx-muted); }
+/* AA review AA-1: a draft held for its proposer until they send it for review. */
+.sx-drafted-held { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: var(--sx-text-sm); color: var(--fx-ink); }
+.sx-drafted-held p { margin: 0; flex: 1 1 240px; }
+.sx-revisions .sx-row-side form { display: inline-flex; }
+/* Lane PC: a revision's client portal changes, in words, under its line. */
+.sx-revisions .sx-row-lines { display: flex; flex-direction: column; gap: 2px; font-size: var(--sx-text-sm); line-height: var(--sx-lh-sm); color: var(--fx-ink); }
+
+/* The document template editor: the source on the left, the preview beside it. */
+.sx-doc-editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sx-space-4); align-items: start; }
+.sx-doc-editor > form { padding: 16px 20px 20px; border: 1px solid var(--fx-line); border-radius: var(--sx-r-panel); background: var(--fx-surface); box-shadow: var(--sx-elev-1); box-sizing: border-box; min-width: 0; }
+.sx-doc-editor > form[aria-label="Preview"] { position: sticky; top: 16px; }
+.sx-doc-editor textarea { width: 100%; box-sizing: border-box; font-family: var(--sx-font-mono); font-size: var(--sx-text-sm); line-height: 1.55; resize: vertical; }
+.sx-doc-help { margin: 0; font-size: var(--sx-text-sm); line-height: var(--sx-lh-sm); color: var(--fx-muted); }
+.sx-doc-help code { font-family: var(--sx-font-mono); font-size: var(--sx-text-xs); }
+.sx-doc-frame { width: 100%; min-height: 560px; border: 1px solid var(--fx-line); border-radius: var(--sx-r-control); background: var(--sx-print-paper); box-shadow: var(--sx-elev-2); }
+.sx-doc-empty { display: grid; place-items: center; min-height: 320px; padding: var(--sx-space-10) var(--sx-space-6); border: 1px dashed var(--fx-line-strong); border-radius: var(--sx-r-panel); color: var(--fx-muted); font-size: var(--sx-text-sm); text-align: center; }
+
+/* The record card's documents: a file row per PDF, the render button under them. */
+.sx-docs { display: flex; flex-direction: column; gap: 10px; }
+.sx-docs-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.sx-doc { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--fx-line-soft); border-radius: var(--sx-r-card); background: var(--fx-surface); transition: border-color var(--sx-dur-quick) var(--sx-ease-standard), background-color var(--sx-dur-quick) var(--sx-ease-standard); }
+.sx-doc:hover { border-color: var(--fx-line-strong); background: var(--sx-hover); }
+.sx-doc-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--sx-r-control); background: var(--wl-colour-rose-tint); color: var(--wl-colour-rose-ink); }
+.sx-doc-main { display: flex; flex-direction: column; gap: 0px; min-width: 0; }
+.sx-doc-main a { color: var(--fx-ink); font-weight: var(--sx-weight-medium); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sx-doc-main a:hover { color: var(--fx-accent-ink); text-decoration: underline; text-underline-offset: 3px; }
+.sx-doc-meta { font-size: var(--sx-text-xs); color: var(--fx-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sx-docs-render { display: flex; align-items: center; gap: var(--sx-space-2); flex-wrap: wrap; }
+.sx-docs-none { margin: 0; font-size: var(--sx-text-sm); color: var(--fx-muted); }
+/* The record card's pages: the documents' rows, with a remove button and two lines of the page's text. */
+.sx-page { grid-template-columns: minmax(0, 1fr); }
+.sx-sign-form { display: flex; flex-direction: column; gap: var(--sx-space-4); }
+.sx-sign-known { grid-column: 1 / -1; }
+.sx-sign-person { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: var(--sx-space-3); margin: 0; padding: 0; border: 0; min-width: 0; }
+.sx-sign-person legend { padding: 0; margin-bottom: var(--sx-space-2); font-size: var(--sx-text-sm); font-weight: var(--sx-weight-medium); color: var(--fx-ink); }
+.sx-page-preview { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+
+/* ── Settings ──────────────────────────────────────────────────────────── */
+.sx-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+.sx-form-grid .wl-form-q { margin: 0; }
+.sx-settings .wl-form-q .fx-input, .sx-settings .wl-form-q .fx-select-trigger { width: 100%; box-sizing: border-box; }
+.sx-settings .sx-hint code, .sx-settings .sx-row-meta code { font-family: var(--sx-font-mono); font-size: var(--sx-text-xs); overflow-wrap: anywhere; }
+.sx-check-line { display: inline-flex; align-items: center; gap: 8px; font-size: var(--sx-text-md); }
+.sx-bg-forms { display: flex; align-items: flex-end; gap: var(--sx-space-2); flex-wrap: wrap; }
+.sx-bg-forms > .wl-form { flex: 1 1 320px; max-width: 420px; }
+/* Lane CFG-WORKSPACE: Settings > Workspace, a pane per subject, each
+ * row saying what it changes on the left and holding its control on the right (a column under it on a phone). */
+.sx-ws-panes { display: flex; flex-direction: column; gap: var(--sx-space-4); }
+.sx-ws-row { grid-template-columns: minmax(0, 1fr) minmax(0, 320px); }
+.sx-ws-row .sx-row-meta { white-space: normal; }
+.sx-ws-control { justify-content: flex-end; flex-wrap: nowrap; }
+.sx-ws-control > .fx-input:not([type="time"]):not(.sx-ws-days), .sx-ws-control > .fx-select, .sx-ws-control > .fx-select-trigger { flex: 1 1 auto; min-width: 0; }
+.sx-ws-unit { display: inline-flex; align-items: center; gap: var(--sx-space-2); }
+.sx-ws-days { width: 96px; }
+@media (max-width: 640px) {
+  .sx-ws-row { grid-template-columns: minmax(0, 1fr); }
+  .sx-ws-control { justify-content: flex-start; flex-wrap: wrap; }
+}
+
+/* ── Sign-in: the standing card on a twilight wash, the fox perched on it ── */
+.fx-screen:has(.wl-auth) {
+  background:
+    radial-gradient(1200px 520px at 50% -10%, color-mix(in srgb, var(--fx-accent) 22%, transparent), transparent 70%),
+    var(--fx-ground);
+}
+.wl-auth.fx-screen-card { border-radius: var(--sx-r-modal); box-shadow: var(--sx-elev-3); padding: 40px 32px 32px; }
+.wl-auth .fx-screen-title { font-size: var(--sx-text-2xl); line-height: var(--sx-lh-2xl); text-wrap: balance; }
+.wl-auth .fx-screen-foot summary { color: var(--fx-muted); font-size: var(--sx-text-sm); }
+.wl-auth .fx-screen-foot summary:hover { color: var(--fx-ink); }
+.wl-auth .fx-screen-foot summary:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 2px; border-radius: var(--sx-r-cell); }
+/* The app's disclosure chevron (sechura-screens.css), not the engine's triangle (lane DR). */
+.wl-auth-details > summary { min-height: var(--sx-control-touch); display: flex; align-items: center; justify-content: center; gap: 6px; list-style: none; }
+.wl-auth-details > summary::-webkit-details-marker { display: none; }
+.wl-auth-details > summary::before { content: ""; width: 5px; height: 5px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform var(--sx-dur-base) var(--sx-ease-enter); }
+.wl-auth-details[open] > summary::before { transform: rotate(45deg); }
+
+/* ── Loading and error states ──────────────────────────────────────────── */
+.sx-loading { display: flex; flex-direction: column; gap: var(--sx-space-4); }
+.sx-loading > [role="status"], .sx-set [role="status"][aria-busy] { display: flex; flex-direction: column; gap: var(--sx-space-4); min-width: 0; }
+.sx-loading .fx-page-head { margin: 0; }
+.sx-loading-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: var(--sx-space-3); }
+.sx-loading-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--sx-space-2); }
+.sx-vtabs.sx-loading-tabs { gap: var(--sx-space-6); padding-block: var(--sx-space-3); }
+.sx-loading-tools { gap: var(--sx-space-5); padding-block: var(--sx-space-2); }
+.sx-loading-record { display: flex; flex-direction: column; gap: var(--sx-space-3); padding: var(--sx-space-5); }
+.sx-loading-split { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: var(--sx-space-8); }
+.sx-loading-split > div { display: flex; flex-direction: column; gap: var(--sx-space-4); }
+
+/* ── Narrow screens ────────────────────────────────────────────────────── */
+@media (max-width: 1100px) {
+  .sx-doc-editor { grid-template-columns: minmax(0, 1fr); }
+  .sx-doc-editor > form[aria-label="Preview"] { position: static; }
+}
+@media (max-width: 720px) {
+  .sx-row, .sx-row[data-lead] { grid-template-columns: minmax(0, 1fr); gap: var(--sx-space-1); padding: var(--sx-space-2) var(--sx-space-3); }
+  .sx-row[data-lead] > .sx-due { order: -1; }
+  .sx-row[data-lead]:has(> .sx-row-icon) { grid-template-columns: 32px minmax(0, 1fr); }
+  .sx-row[data-lead]:has(> .sx-row-icon) > .sx-row-side { grid-column: 2; }
+  .sx-row-side { justify-content: flex-start; }
+  .sx-pane-head, .sx-pane-note, .sx-pane-form, .sx-proposal { padding-inline: var(--sx-space-3); }
+  .sx-pane > .fx-empty { margin-inline: var(--sx-space-3); }
+  .sx-cfg-item-head { flex-wrap: wrap; padding-inline: var(--sx-space-3); }
+  .fx-shell .sx-cfg .sx-proposal-head h3 { flex-basis: 100%; }
+  .sx-appr-body { grid-template-columns: minmax(0, 1fr); }
+  .sx-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .sx-cfg-item-actions { width: 100%; }
+  .fx-shell .wl-auto-step { grid-template-columns: 28px minmax(0, 1fr); }
+  .wl-auth.fx-screen-card { padding: 32px 20px 24px; }
+}
+
+/* A "New …" form under a section's items: the dashed panel pass 2 gave the page-level ones. */
+.sx-cfg .sx-cfg-new {
+  display: flex; flex-direction: column; gap: var(--sx-space-3); padding: var(--sx-space-4); border: 1px dashed var(--fx-line-strong);
+  border-radius: var(--sx-r-panel); background: color-mix(in srgb, var(--fx-surface) 60%, transparent);
+}
+.fx-shell .sx-cfg .sx-cfg-new > h3 { margin: 0; font-size: var(--sx-text-lg); }
+.sx-cfg-pre { margin: 0; white-space: pre-wrap; font-family: var(--sx-font-mono); font-size: var(--sx-text-sm); line-height: 1.55; }
+.fx-shell .sx-cfg .sx-cfg-item-more > summary { margin: 0; }
+.sx-cfg-item-more[open] .sx-cfg-list { margin-top: 8px; }
+.fx-shell .sx-cfg .sx-pane-title { margin: 0; font-size: var(--sx-text-lg); line-height: var(--sx-lh-lg); }
+
+
+/* Consistency: a table head reads in the UI face like every other label (the chassis sets it in mono). */
+
+/* A record of facts under a page title (a run): label over value, in a row that wraps. */
+.sx-facts { display: flex; flex-wrap: wrap; gap: 10px 24px; margin: 10px 0 0; }
+.sx-facts > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sx-facts dt { font-size: var(--sx-text-xs); font-weight: var(--sx-weight-medium); color: var(--fx-muted); }
+.sx-facts dd { margin: 0; min-height: 22px; display: flex; align-items: center; font-size: var(--sx-text-md); color: var(--fx-ink); }
+.sx-facts dd a { color: var(--fx-accent-ink); font-weight: var(--sx-weight-medium); }
+.sx-cfg > .sx-pane, .sx-cfg > section.sx-pane { gap: 0; }
+.fx-shell .sx-cfg .sx-doc-editor h2.sx-pane-subtitle { margin: 0; font-family: var(--sx-font-title); font-size: var(--sx-text-lg); line-height: var(--sx-lh-lg); }
+.fx-shell .sx-cfg .sx-doc-editor .wl-form-set > .wl-row { flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+.fx-shell .sx-cfg .sx-doc-editor .wl-form-set .wl-row > label { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; }
+.fx-shell .sx-cfg .sx-doc-editor .wl-form-set .wl-row > label > .fx-input { width: 96px; }
+/* A pane's form fills the pane (the form view's 560px measure is for public forms). */
+.sx-pane > form.wl-form { width: auto; box-sizing: border-box; }
+.sx-pane-form > .wl-form { width: min(560px, 100%); }
+.sx-settings .sx-form-grid { max-width: 760px; }
+
+/* Consistency: the restyled pages share one vertical rhythm (16px between blocks; Home keeps its 24). */
+.fx-shell .wl-page:is(.sx-appr, .wl-inbox, .wl-search-page, .sx-dash, .sx-dashes) { gap: var(--sx-space-4); }
+/* Not found and the error page (lane DR): a whole page's state, in the middle of the page with a
+   page-sized title and a bigger fox, not a list's dashed empty box pinned to the top. */
+.sx-route-state { min-height: min(70dvh, 640px); justify-content: center; }

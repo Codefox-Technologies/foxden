@@ -1,15 +1,10 @@
 import { boolean, integer, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
 
-/**
- * Comments (design §6.8, 0031_comments): threads on a page, their comments and the people
- * each comment mentions. Mirrors 0031's columns (lib/db/schema.int.test.ts holds the two together); its
- * constraints live there only.
- */
+/** Mirrors 0031's columns; the constraints live in the SQL. */
 
-/** Where a thread sits: a passage of a doc, one page of a PDF's version, the page as a whole, or a suggested change (WS3). */
+/** Where a thread sits: a passage of a doc, one page of a PDF's version, the page as a whole, or a suggested change. */
 export type AnchorKind = "text" | "pdf-page" | "page" | "proposal";
 export type ThreadState = "anchored" | "detached";
-/** What became of a person a comment names. */
 export type MentionOutcome = "told" | "cannot-read" | "switched-off" | "agent" | "self";
 
 export const commentThreads = pgTable("comment_threads", {
@@ -29,7 +24,6 @@ export const commentThreads = pgTable("comment_threads", {
   anchorEnd: text("anchor_end"),
   anchorEpoch: integer("anchor_epoch"),
   state: text("state").notNull().default("anchored").$type<ThreadState>(),
-  /** The last version its quote was found in. */
   anchoredVersion: integer("anchored_version"),
   credentialFlagged: boolean("credential_flagged").notNull().default(false),
   resolvedBy: text("resolved_by"),

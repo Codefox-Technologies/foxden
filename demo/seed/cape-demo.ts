@@ -14,7 +14,7 @@
 // the calls list and call detail read (inbound.plan_committed or outbound.dial_committed, wrapup.recorded
 // and the timeline's steps), the note kept beside the log, and the worklist item of a missed call. Each
 // number Fennec knows carries Fennec's answer (contact_matches), read from Fennec's database here because
-// the demo does not pair the two. Fennec seeds its people one by one as it starts, so the read waits until every
+// these calls ended before the link between the two did anything. Fennec seeds its people one by one as it starts, so the read waits until every
 // number that is a Fennec person's has answered, not just the first. (demo/seed/fennec-demo.ts then files these
 // calls on Fennec's timelines, as Cape's link to Fennec would.) Around those, a month of other calls (MORE below):
 // Tamsin, Ruth and Jonah each take and place calls, Larkmoor has a third line (installs and service), some callers
@@ -218,23 +218,33 @@ late.forEach((c, i) => (c.when = new Date(now - (late.length - i) * 35 * MINUTE)
 /** The one caller here who is nobody in Fennec: a wrong number. Every other number is a Fennec person's. */
 const STRANGERS = new Set(["+13125550188", "+13035550177"]);
 
+interface FennecPerson { contactId: string; name: string; company: string | null; ownerEmail: string | null }
+
 /**
  * Fennec's people on these numbers, as its lookup would answer (lib/fennec/lookup.ts). Fennec makes them one by one as
  * it seeds, so this waits until every number that should be a Fennec person's is (up to four minutes); what it has by
- * then is what it returns.
+ * then is what it returns. The owner is who the lookup names (standingOf, products/crm/src/modules/contacts/standing.ts):
+ * the open deal's, else that of the newest lead still being worked, else nobody.
  */
-async function fennecContacts(phones: string[]): Promise<Map<string, { contactId: string; name: string; company: string | null }>> {
-  const found = new Map<string, { contactId: string; name: string; company: string | null }>();
+async function fennecContacts(phones: string[]): Promise<Map<string, FennecPerson>> {
+  const found = new Map<string, FennecPerson>();
   if (!fennecUrl) return found;
   const expected = phones.filter((p) => !STRANGERS.has(p)).length;
   const fennec = postgres(fennecUrl, { max: 1, onnotice: () => {} });
   try {
     for (let attempt = 0; attempt < 80 && found.size < expected; attempt += 1) {
-      const rows = await fennec<{ phone: string; id: string; name: string; company: string | null }[]>`
-        select c.normalized_phone as phone, c.id, trim(c.first_name || ' ' || coalesce(c.last_name, '')) as name, co.name as company
+      const rows = await fennec<{ phone: string; id: string; name: string; company: string | null; owner_email: string | null }[]>`
+        select c.normalized_phone as phone, c.id, trim(c.first_name || ' ' || coalesce(c.last_name, '')) as name, co.name as company,
+          u.email as owner_email
         from contacts c left join companies co on co.id = c.company_id
+        left join lateral (select d.id, d.owner_id from deals d where d.status = 'open'
+          and (d.contact_id = c.id or d.id in (select dc.deal_id from deal_contacts dc where dc.contact_id = c.id))
+          order by (d.contact_id = c.id) desc, d.created_at limit 1) deal on true
+        left join lateral (select l.owner_id from leads l where l.contact_id = c.id and l.status not in ('converted', 'nurture', 'disqualified')
+          order by l.created_at desc, l.id desc limit 1) lead on deal.id is null
+        left join users u on u.id = coalesce(deal.owner_id, lead.owner_id)
         where c.normalized_phone = any(${phones})`.catch(() => []);
-      for (const r of rows) found.set(r.phone, { contactId: r.id, name: r.name, company: r.company });
+      for (const r of rows) found.set(r.phone, { contactId: r.id, name: r.name, company: r.company, ownerEmail: r.owner_email });
       if (found.size < expected) {
         if (attempt === 0) console.log(`  waiting for Fennec's contacts (${found.size} of ${expected})...`);
         await new Promise((resolve) => setTimeout(resolve, 3000));
@@ -530,23 +540,29 @@ async function main(): Promise<void> {
     // What Fennec answered for each number it knows, as the list shows it beside the call.
     for (const [e164, contact] of contacts) {
       const match = { contactId: contact.contactId, name: contact.name, company: contact.company,
-        url: fennecLink ? `${fennecLink}/contacts/${contact.contactId}` : "", ownerEmail: null, doNotCall: false };
+        url: fennecLink ? `${fennecLink}/contacts/${contact.contactId}` : "", ownerEmail: contact.ownerEmail, doNotCall: false };
       await tx`insert into contact_matches (tenant_id, client_id, e164, matches, fetched_at, checked_at)
         values (${tenantId}, ${clientId}, ${e164}, ${JSON.stringify([match])}::text::jsonb, now(), now())
         on conflict (client_id, e164) do update set matches = excluded.matches`;
     }
 
     // The bell: what is waiting on the worklist for everyone (counted as the engine counts it), and two earlier ones already read.
+    // Written as Cape's notifier writes them (lib/notifications/notify.ts): rendered words, group key `kind:subject`.
     const [open] = await tx<{ voicemail: number; missed: number }[]>`
       select count(*) filter (where kind = 'voicemail')::int as voicemail, count(*) filter (where kind = 'missed')::int as missed
       from worklist_items where tenant_id = ${tenantId} and state <> 'done'`;
+    const plural = (n: number, one: string, more: string) => (n === 1 ? one : more.replace("#", String(n)));
+    const worklistTitle = (kind: "voicemail" | "missed", n: number) => kind === "voicemail"
+      ? plural(n, "A new voicemail is on the worklist", "# new voicemails are on the worklist")
+      : plural(n, "A missed call is on the worklist", "# missed calls are on the worklist");
     for (const person of Object.values(people)) {
       for (const [kind, count] of [["voicemail", open!.voicemail], ["missed", open!.missed]] as const) {
-        if (count > 0) await tx`insert into notifications (id, user_id, kind, subject, count, created_at) values (${id("ntf")}, ${person}, ${kind}, '', ${count}, ${iso(new Date(now - 20 * MINUTE))})
+        if (count > 0) await tx`insert into inbox_notices (id, user_id, topic, title, body, href, tone, group_key, count, created_at)
+          values (${id("ntf")}, ${person}, 'worklist', ${worklistTitle(kind, count)}, null, '/worklist', 'accent', ${`${kind}:`}, ${count}, ${iso(new Date(now - 20 * MINUTE))})
           on conflict do nothing`;
       }
-      await tx`insert into notifications (id, user_id, kind, subject, count, read_at, created_at)
-        values (${id("ntf")}, ${person}, 'missed', '', 2, ${iso(new Date(now - 2 * DAY))}, ${iso(new Date(now - 3 * DAY))})`;
+      await tx`insert into inbox_notices (id, user_id, topic, title, body, href, tone, group_key, count, read_at, created_at)
+        values (${id("ntf")}, ${person}, 'worklist', ${worklistTitle("missed", 2)}, null, '/worklist', 'accent', 'missed:', 2, ${iso(new Date(now - 2 * DAY))}, ${iso(new Date(now - 3 * DAY))})`;
     }
   });
   // Reports are the engine's projector's fold of the log, which an idle engine never runs: one pass now, Cape's own.

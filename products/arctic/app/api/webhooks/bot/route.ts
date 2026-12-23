@@ -1,5 +1,4 @@
 import { NextResponse, after } from "next/server";
-import { onMeetingFinished, onTranscriptPersisted } from "@/features/server";
 import { verifyBotCallback } from "@/lib/bot";
 import {
   appendFullAudio,
@@ -39,12 +38,7 @@ import {
 
 export const dynamic = "force-dynamic";
 
-/**
- * Nudge every client in the meeting's org to refetch it. Resolves botId →
- * { id, orgId } with a cheap promoted-column lookup (no JSON/segment load).
- * Best-effort: a realtime miss is covered by the client's reconciliation poll,
- * so a failed lookup must never fail the webhook.
- */
+/** Best effort: a failed lookup must never fail the webhook, since the client's poll covers a miss. */
 async function publishMeetingChange(botId: string): Promise<void> {
   try {
     const ref = await getMeetingRefByBotId(botId);
@@ -55,14 +49,9 @@ async function publishMeetingChange(botId: string): Promise<void> {
 }
 
 /**
- * Announce transcript growth.
- *
- * Separate from `publishMeetingChange` because the two want opposite handling:
- * a `meeting` signal tells clients to refetch the row, which is right for a
- * status flip and ruinous for an utterance — it made every line the bot heard
- * re-read the entire transcript-so-far AND reload the org's meeting list, for
- * every connected viewer. This one just says "there's more"; each client then
- * reads forward from its own cursor through the authz'd route.
+ * Separate from `publishMeetingChange`: a `meeting` signal makes every client refetch the row and the list,
+ * which is ruinous once per utterance. This one says "there is more" and each client reads on from its own
+ * cursor.
  */
 async function publishTranscriptChange(botId: string): Promise<void> {
   try {
@@ -74,33 +63,11 @@ async function publishTranscriptChange(botId: string): Promise<void> {
 }
 
 /**
- * Callback receiver for our self-hosted bot-service. Workers POST normalized
- * events, signed with BOT_SERVICE_SECRET in the `x-bot-signature` header:
- *   { type: "status",       botId, status }
- *   { type: "transcript",   botId, segment: { t, speaker, text } }
- *   { type: "chat",         botId, message: { id, sender?, text, at } } — one
- *     captured in-call chat message, persisted to the meeting record (#502)
- *   { type: "chat_command", botId, command, arg }  — a live Arctic chat
- *     command; unlike the others this one replies synchronously with the text
- *     to post back into the meeting chat (see lib/webhook-handlers.ts).
- *   { type: "notice",       botId, delivered }  — whether the recording notice
- *     reached the meeting chat (ARC-75); the meeting page warns when it did not.
- *   { type: "usage",        botId, usage }: what the meeting cost the bot's
- *     box (bot-service worker/usage.ts), once, after the terminal status.
- *   { type: "recording",    botId, recording: { ..., kind: "fullAudio" } }:
- *     the whole call's audio (ARC-165), published once when the call ends,
- *     queued for the post-meeting re-transcribe pass. A recording without a
- *     kind is a playable video segment and lands in `recordings[]` as before.
- *
- * A terminal status ("done" or "failed") may also carry `endReason` and
- * `meetDevice`: why the call ended, and Meet's answer to the bot's device
- * registration. Both are telemetry, validated and stored in the meeting's data.
- *
- * Every event but chat_command comes through the bot's outbox (bot-service
- * outbox.ts): in order, retried until answered, so possibly more than once.
- * Each branch must be safe to apply twice. The answer is the bot's
- * instruction: 2xx done, any other 4xx than 408/429 dropped for good, a 5xx
- * retried up to eight times.
+ * Callbacks from the bot-service, signed with BOT_SERVICE_SECRET in `x-bot-signature`. `chat_command` is the
+ * one event answered with text to post back.
+ * Every other event comes through the bot's outbox: in order, retried until answered, so each branch must be
+ * safe to apply twice. 2xx is done, any 4xx but 408/429 is dropped for good, a 5xx is retried up to eight
+ * times.
  */
 export async function POST(req: Request) {
   const rawBody = await req.text();
@@ -134,14 +101,8 @@ export async function POST(req: Request) {
     if (seg.text) {
       const promoted = await appendTranscript(evt.botId, seg);
       await publishTranscriptChange(evt.botId);
-      // The first segment also flips the meeting to "in_call". That's a row
-      // change, not transcript growth, so it needs the `meeting` signal too —
-      // once per call, not once per utterance.
+      // The first segment also moves the meeting to "in_call", a row change, so it needs the `meeting` signal too.
       if (promoted) await publishMeetingChange(evt.botId);
-      // Persist/respond first, then notify optional distribution extensions.
-      // The generic dispatcher is a no-op when none are enabled; no feature
-      // runtime or model work is imported on Arctic's hot webhook path.
-      after(() => onTranscriptPersisted({ botId: evt.botId }));
     }
     return NextResponse.json({ ok: true });
   }
@@ -149,12 +110,9 @@ export async function POST(req: Request) {
   if (evt.type === "chat" && evt.message) {
     const text = evt.message.text?.trim() || "";
     if (text) {
-      // Same boundary rule as speaker ids: a sender is a display name that
-      // becomes durable data — bounded, no control characters, else dropped.
+      // A sender is a display name that becomes durable data: bounded, no control characters, else dropped.
       const sender = normalizeSpeakerId(evt.message.sender);
-      // The bot's dedup id is already short (hashed bot-side); anything
-      // oversized or missing gets a fresh id — the message lands, dedup for it
-      // is lost.
+      // An oversized or missing id gets a fresh one: the message lands, and only its dedup is lost.
       const rawId = typeof evt.message.id === "string" ? evt.message.id.trim() : "";
       await appendChatMessage(evt.botId, {
         id: rawId && rawId.length <= 256 ? rawId : newChatMessageId(),
@@ -162,73 +120,49 @@ export async function POST(req: Request) {
         ...(sender ? { sender } : {}),
         text,
       });
-      // Chat is low-volume (unlike per-utterance transcript growth), so the
-      // full `meeting` refetch signal is fine — an open meeting page shows the
-      // message and any links it carried without waiting for the call to end.
       await publishMeetingChange(evt.botId);
     }
     return NextResponse.json({ ok: true });
   }
 
   if (evt.type === "status" && evt.status && VALID_STATUS.has(evt.status)) {
-    // The code is the bot's classification of its own failure. Validated
-    // against the app's union rather than trusted: this body arrives over the
-    // network, and an unrecognised value would land in the meetings table as a
-    // category nothing can read.
+    // Checked against the app's union: an unknown value would land in the table as a category nothing can read.
     const code =
       typeof evt.code === "string" && (MEETING_FAILURE_CODES as readonly string[]).includes(evt.code)
         ? (evt.code as MeetingFailureCode)
         : undefined;
-    // Same rule for the telemetry: a value the app does not know is dropped,
-    // never stored, and never a reason to refuse the status it rode in on.
+    // An unknown value is dropped, and is never a reason to refuse the status it came with.
     await applyStatus(evt.botId, evt.status, evt.reason, code, {
       endReason: normalizeEndReason(evt.endReason),
       meetDevice: normalizeMeetDevice(evt.meetDevice),
       transcriptHealth: normalizeTranscriptHealth(evt.transcriptHealth),
     });
     await publishMeetingChange(evt.botId);
-    // On completion, name the meeting + seed a recap after the response is sent,
-    // then publish AGAIN so the generated title/recap reaches open clients (the
-    // first publish fired before autoTitle ran — a client that refetched on the
-    // "done" nudge would otherwise see the pre-rename title until the next poll).
-    // Once per bot, not once per "done": the bot retries a callback it never
-    // saw answered, so the same "done" can arrive twice, and the old bot's
-    // "done" after a rejoin finds no meeting at all. Not keyed on the status
-    // moving either: Stop settles the row to "done" before the bot drains and
-    // reports, and that report must still produce the notes.
+    // Publish again after the title is made, or a client that refetched on "done" shows the old one until the next
+    // poll.
+    // Once per bot, not per "done": the bot retries an unanswered callback, and the old bot's "done" after a
+    // rejoin finds no meeting. Not keyed on the status moving: Stop settles the row before the bot reports, and
+    // that report must still produce the notes.
     if (evt.status === "done" && (await claimFinishByBotId(evt.botId)))
       after(async () => {
-        // Let optional extensions consume their final, possibly-short delta
-        // before other enrichment. A title failure must not strand the event.
-        await onMeetingFinished({ botId: evt.botId });
-        await autoTitleByBotId(evt.botId);
+        // A title failure must not cost the meeting its notes.
+        await autoTitleByBotId(evt.botId).catch((err) =>
+          console.warn(`[bot] title failed for bot=${evt.botId}: ${err instanceof Error ? err.message : String(err)}`),
+        );
         await publishMeetingChange(evt.botId);
-        // Auto-enhance, behind the full-recording pass (ARC-165): when the bot
-        // published a full-call capture, the transcript is re-done from it
-        // first and the notes run on the final version; without one, this is
-        // enqueueEnhance directly, exactly as before. Either way the notes are
-        // on their way when this resolves truthy, and it publishes its own
-        // state change and skips transcript-less meetings itself.
+        // The re-transcribe pass runs first when there is a full recording, so the notes are written from the final
+        // transcript.
         const finished = await getMeetingByBotId(evt.botId);
-        // The meeting-ended event waits for the notes; with none coming it
-        // is announced here (lib/suite-events.ts announceMeetingEnded), and
-        // the retranscribe job's settle path announces the same way when its
-        // own enhance run has nothing to work with.
+        // The meeting-ended event waits for the notes; with none coming it is announced here.
         if (finished && !(await enqueueRetranscribe(finished.id))) await announceMeetingEnded(finished.id);
       });
     return NextResponse.json({ ok: true });
   }
 
   if (evt.type === "chat_command" && evt.command) {
-    // Resolve the ref BEFORE handling: `rejoin` swaps the row's bot_id to the
-    // new bot, so publishing by evt.botId afterward would find no row. The
-    // meeting id is stable across a rejoin, so capture it now and publish by id.
+    // Before handling: `rejoin` changes the row's bot_id, so a lookup by evt.botId afterwards finds nothing.
     const ref = await getMeetingRefByBotId(evt.botId);
     const { reply, action } = await handleChatCommand(evt.botId, evt.command, evt.arg || "");
-    // `note` appends to rawNotes and `rejoin` swaps the botId — both mutate the
-    // meeting, so push so the open panel reflects a chat command instantly (the
-    // panel<->chat sync). `ask`-style commands don't mutate; an extra nudge is
-    // harmless (the client debounces + refetches the same unchanged row).
     if (ref) publish(ref.orgId, { topic: "meeting", id: ref.id });
     return NextResponse.json({ ok: true, reply, ...(action ? { action } : {}) });
   }
@@ -240,8 +174,7 @@ export async function POST(req: Request) {
     typeof evt.recording.recordingId === "string" &&
     evt.recording.recordingId
   ) {
-    // The whole call's audio (ARC-165) files separately from the playable
-    // videos: it is the re-transcribe pass's raw material, never a <video>.
+    // The whole call's audio is the re-transcribe pass's raw material, never a playable video.
     if (evt.recording.kind === "fullAudio") {
       await appendFullAudio(evt.botId, {
         id: evt.recording.recordingId,
@@ -270,18 +203,13 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true });
   }
 
-  // `present` is the current roster snapshot (new bots); `names` is the legacy
-  // field name for the same payload — accept either so an in-flight deploy skew
-  // can't drop roster updates.
+  // `names` is an older bot's name for `present`.
   const roster = Array.isArray(evt.present) ? evt.present : evt.names;
   if (evt.type === "participants" && Array.isArray(roster)) {
     const capturedAt =
       typeof evt.capturedAt === "string" && evt.capturedAt
         ? evt.capturedAt
         : new Date().toISOString();
-    // Trim + drop empties defensively; the sender does the same but the
-    // handler is atomic under redelivery so a stray "" here would waste a
-    // read-modify-write for no gain.
     const present = roster
       .filter((n): n is string => typeof n === "string")
       .map((n) => n.trim())
@@ -294,8 +222,8 @@ export async function POST(req: Request) {
   }
 
   if (evt.type === "usage") {
-    // Numbers only, each bounded. A malformed report is refused rather than
-    // stored in part; the 400 tells the bot's outbox to drop it, not retry.
+    // A malformed report is refused rather than stored in part; the 400 tells the bot's outbox to drop it, not
+    // retry.
     const usage = normalizeBotUsage(evt.usage);
     if (!usage) return NextResponse.json({ error: "Invalid usage report" }, { status: 400 });
     // Keyed by the bot, so a redelivered report is a no-op.
@@ -325,47 +253,34 @@ const VALID_STATUS = new Set<MeetingStatus>([
 
 interface BotEvent {
   type: "status" | "transcript" | "recording" | "chat" | "chat_command" | "participants" | "notice" | "usage";
-  /** For `notice`: whether the recording notice reached the meeting chat. */
   delivered?: unknown;
   botId: string;
   status?: MeetingStatus;
-  /** Human-readable reason, sent with a `failed` status. */
   reason?: string;
-  /** Machine-readable failure code, sent alongside `reason` (bot-service
-   * worker/failureCode.ts). Validated against MEETING_FAILURE_CODES before it
-   * is stored; an older bot sends none and the meeting records "unknown". */
+  /** Checked against MEETING_FAILURE_CODES; an older bot sends none and the meeting records "unknown". */
   code?: string;
-  /** With a terminal status: why the call ended (MEETING_END_REASONS). */
   endReason?: unknown;
-  /** With a terminal status, on Meet: `{ httpStatus, flag }` (normalizeMeetDevice). */
   meetDevice?: unknown;
-  /** With a terminal status: what the bot's audio chunks came to (normalizeTranscriptHealth). */
   transcriptHealth?: unknown;
-  /** For `usage`: the bot's resource summary (normalizeBotUsage). */
   usage?: unknown;
   segment?: { id?: string; t?: number; tEnd?: unknown; speakerId?: unknown; source?: unknown; speaker?: string; text?: string };
-  /** For `chat`: one captured in-call chat message (#502). `at` is the bot's
-   * read-time ISO; `sender` is absent when the bot couldn't attribute it. */
+  /** `chat`: `at` is the bot's read-time ISO; `sender` is absent when the bot could not tell who wrote it. */
   message?: { id?: string; sender?: unknown; text?: string; at?: string };
   recording?: {
     recordingId?: string;
     startedAt?: string;
     durationSec?: number;
     sizeBytes?: number;
-    /** "fullAudio" marks the whole call's FLAC (ARC-165); absent is a video segment. */
+    /** "fullAudio" is the whole call's FLAC; absent is a video segment. */
     kind?: string;
     /** fullAudio only: ms later than the live transcript's timeline the file starts. */
     captureSkewMs?: number;
   };
-  /** For `chat_command`: the parsed Arctic command from the meeting chat. */
   command?: string;
   arg?: string;
   /**
-   * For `participants`: the CURRENT meeting roster at `capturedAt` (everyone
-   * visible right now). Sent by the bot-service whenever the roster changes —
-   * a join OR a leave — plus a final scrape at end-of-call, so the app can
-   * reconstruct each person's join/leave/rejoin timeline. `names` is the legacy
-   * field name for the same payload (older bots).
+   * `participants`: everybody visible at `capturedAt`, sent on every join or leave and once at the end. `names`
+   * is an older bot's name for it.
    */
   present?: string[];
   names?: string[];

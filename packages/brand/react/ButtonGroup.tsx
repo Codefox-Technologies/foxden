@@ -5,9 +5,7 @@ import type { ControlSize } from "./vocabulary";
 import { Menu, MenuButton, MenuContent } from "./Popover";
 import { NAVIGATION_MESSAGES, type NavigationMessages } from "./messages/navigation";
 
-/** Attached actions, with one shared edge. Children are Button or buttonClass links.
- * The group stays together when its containing action row wraps.
- */
+/** Children are Button or buttonClass links. */
 export interface ButtonGroupProps extends ComponentProps<"div"> {
   /** Accessible name for the related actions. */
   label: string;
@@ -42,7 +40,7 @@ export function SplitButton({ label, menu, words, menuLabel = (words?.moreOption
   return <ButtonGroup label={label} size={size} className={cx("fx-split-button", className)} data-variant={variant} data-disabled={disabled || (actionDisabled && menuDisabled) || undefined} aria-busy={loading || undefined}>
     <Button type="button" {...props} variant={variant} size={size} disabled={disabled || actionDisabled} aria-disabled={disabled || actionDisabled || loading || props["aria-disabled"]} loading={loading}>{label}</Button>
     <Menu {...menuProps}>
-      <MenuButton label={<span className="fx-controls-sr">{menuLabel}</span>} aria-label={menuLabel} title={menuLabel} size={size} disabled={disabled || menuDisabled || loading} aria-disabled={disabled || menuDisabled || loading || undefined} className={buttonClass({ variant, className: "fx-split-trigger" })} />
+      <MenuButton label={<span className="fx-controls-sr">{menuLabel}</span>} aria-label={menuLabel} title={menuLabel} size={size} disabled={disabled || menuDisabled} aria-disabled={disabled || menuDisabled || loading || undefined} className={buttonClass({ variant, className: "fx-split-trigger" })} />
       <MenuContent aria-label={menuLabel} align="end">{menu}</MenuContent>
     </Menu>
   </ButtonGroup>;

@@ -1,14 +1,6 @@
 /**
- * One value out of a request's `Cookie` header: the reading half of the
- * cookie glue whose writing half is `auth/session-cookie.ts` (`sessionCookieOptions`
- * and its `serializeCookie`). Culpeo, whose routes read the staff, visitor and
- * probe cookies straight off the header, carried this parse by hand; it lives
- * here so the next product that cannot use Next's `cookies()` jar (a route
- * answering with raw headers) does not re-derive it.
- *
- * Semantics kept from Culpeo's copy: the first match wins, the value is
- * URI-decoded (a value that does not decode reads as absent), and a header
- * with no such cookie reads as `null`.
+ * One value out of a `Cookie` header, for a route that cannot use Next's jar. The first match wins, the value is
+ * URI-decoded, and one that does not decode reads as absent (`null`).
  */
 import type { HeaderBag } from "./client-ip.ts";
 

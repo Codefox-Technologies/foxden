@@ -105,7 +105,7 @@ load_env() {
   while IFS='=' read -r k v || [ -n "$k" ]; do
     k="${k#"${k%%[![:space:]]*}"}"; k="${k%"${k##*[![:space:]]}"}"
     case "$k" in
-      BACKUP_PASSPHRASE_FILE|BACKUP_PASSPHRASE|BACKUP_ALERT_CMD|CAPE_RECORDINGS_REMOTE|CAPE_DATA_DIR|COMPOSE_FILE|MIN_MIGRATIONS)
+      BACKUP_PASSPHRASE_FILE|BACKUP_PASSPHRASE|BACKUP_ALERT_CMD|CAPE_RECORDINGS_REMOTE|CAPE_DATA_DIR|COMPOSE_FILE|MIN_MIGRATIONS|BOX_POSTGRES)
         [ -n "${!k:-}" ] && continue
         v=${v%%$'\r'}
         v="${v#"${v%%[![:space:]]*}"}"; v="${v%"${v##*[![:space:]]}"}"
@@ -129,9 +129,25 @@ MIN_MIGRATIONS=${MIN_MIGRATIONS:-70}   # restore-verify.sh's floor
 # Seams, unquoted on purpose so the words split into argv (backup.sh's
 # BACKUP_DB_EXEC shape), so a test can point them at a throwaway container.
 COMPOSE=${RESTORE_COMPOSE:-docker compose$compose_flags}
-DB_EXEC=${RESTORE_DB_EXEC:-$COMPOSE exec -T $DB_SERVICE}
+if [ -n "${BOX_POSTGRES:-}" ]; then
+  DB_EXEC=${RESTORE_DB_EXEC:-docker exec -i $BOX_POSTGRES}
+else
+  DB_EXEC=${RESTORE_DB_EXEC:-$COMPOSE exec -T $DB_SERVICE}
+fi
+# The login that may drop and create this database: on its own server the owner (that server's superuser); on the box
+# server its superuser, over the container's socket, since an owner there has no CREATEDB and no CONNECT on postgres.
+admin_psql() {
+  # shellcheck disable=SC2086,SC2016
+  if [ -n "${BOX_POSTGRES:-}" ]; then $DB_EXEC sh -c 'exec psql -U "$POSTGRES_USER" "$@"' sh "$@"
+  else $DB_EXEC psql -U "$PGUSER" "$@"; fi
+}
 
 # ── 0. the argument, and every refusal that needs no docker ─────────────────
+# A product the suite container runs (packages/suite/box/adopt.sh parks its updater row) has no app container to
+# stop: the suite would keep writing while the database is replaced, and `up -d` would start a second copy beside it.
+if grep -qsxF "UPDATER_STACK_DIR=$COMPOSE_DIR" "${SUITE_DIR:-/opt/foxden-suite}"/parked-updater-rows/*.env; then
+  refuse "this product runs in the suite container, which this script cannot stop: run ${SUITE_DIR:-/opt/foxden-suite}/adopt.sh back (every product leaves it), restore, then adopt.sh env and adopt.sh move <image>"
+fi
 src=""; dry_run=no
 for arg in "$@"; do
   case "$arg" in
@@ -182,7 +198,11 @@ pre_db="$BACKUP_DIR/cape.pre-restore-$STAMP.dump.gpg"
 if [ "$dry_run" = yes ]; then
   log "dry-run: plan for restoring $base into $COMPOSE_DIR (nothing will be run)"
   log "  archive        $src"
-  log "  database       $PGDATABASE (user $PGUSER, service $DB_SERVICE, $COMPOSE_FILE)"
+  if [ -n "${BOX_POSTGRES:-}" ]; then
+    log "  database       $PGDATABASE (owner $PGUSER, on the box server $BOX_POSTGRES, $COMPOSE_FILE)"
+  else
+    log "  database       $PGDATABASE (user $PGUSER, service $DB_SERVICE, $COMPOSE_FILE)"
+  fi
   log "  1. decrypt into a private workdir and check the header"
   log "  2. stop: $APP_SERVICES"
   log "  3. copy the live database aside: $pre_db"
@@ -217,11 +237,13 @@ log "stopping $APP_SERVICES"
 # shellcheck disable=SC2086
 $COMPOSE stop $APP_SERVICES || fail "could not stop $APP_SERVICES"
 stopped=yes
-$COMPOSE up -d "$DB_SERVICE" || fail "could not start the $DB_SERVICE service"
+if [ -z "${BOX_POSTGRES:-}" ]; then
+  $COMPOSE up -d "$DB_SERVICE" || fail "could not start the $DB_SERVICE service"
+fi
 ready=""
 for _ in $(seq 1 60); do
   # `postgres`, not cape: on a fresh box the target may not exist yet.
-  if $DB_EXEC psql -U "$PGUSER" -d postgres -tAc 'select 1' >/dev/null 2>&1; then ready=1; break; fi
+  if admin_psql -d postgres -tAc 'select 1' >/dev/null 2>&1; then ready=1; break; fi
   sleep 1
 done
 [ -n "$ready" ] || fail "the $DB_SERVICE service never became ready"
@@ -246,13 +268,33 @@ fi
 # ── 4. the database ─────────────────────────────────────────────────────────
 touched=yes
 log "dropping and recreating $PGDATABASE"
-$DB_EXEC psql -U "$PGUSER" -d postgres -v ON_ERROR_STOP=1 \
+box_exts=""
+if [ -n "${BOX_POSTGRES:-}" ]; then
+  box_exts=$(admin_psql -d "$PGDATABASE" -tAc "SELECT quote_ident(extname) FROM pg_extension WHERE extname <> 'plpgsql'" 2>/dev/null || true)
+fi
+admin_psql -d postgres -v ON_ERROR_STOP=1 \
   -c "DROP DATABASE IF EXISTS \"$PGDATABASE\" WITH (FORCE);" \
   -c "CREATE DATABASE \"$PGDATABASE\" OWNER \"$PGUSER\";" >/dev/null \
   || fail "drop/recreate of $PGDATABASE failed"
+if [ -n "${BOX_POSTGRES:-}" ]; then
+  # Shut to the other tenants again, and the extensions it had put back by the superuser (pgvector is untrusted).
+  admin_psql -d postgres -v ON_ERROR_STOP=1 -c "REVOKE CONNECT, TEMPORARY ON DATABASE \"$PGDATABASE\" FROM PUBLIC;" -c "GRANT CONNECT ON DATABASE \"$PGDATABASE\" TO \"$PGUSER\";" >/dev/null \
+    || fail "could not shut $PGDATABASE to PUBLIC"
+  for e in $box_exts; do
+    admin_psql -d "$PGDATABASE" -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS $e;" >/dev/null || fail "could not recreate extension $e"
+  done
+fi
 log "pg_restore $base"
-if ! $DB_EXEC pg_restore -U "$PGUSER" -d "$PGDATABASE" \
-      --no-owner --no-privileges --exit-on-error < "$dump" 2>"$work/restore.err"; then
+if [ -n "${BOX_POSTGRES:-}" ]; then
+  # The extension entries are the superuser's (made just above); the owner restores the rest.
+  # shellcheck disable=SC2016
+  restore_cmd() { $DB_EXEC sh -c 'f=$(mktemp) && l=$(mktemp) || exit 1; trap "rm -f \"$f\" \"$l\"" EXIT; cat > "$f" &&
+    pg_restore -l "$f" | grep -Ev "^[0-9]+; [0-9]+ [0-9]+ (EXTENSION|COMMENT - EXTENSION) " > "$l" &&
+    exec pg_restore -U "$1" -d "$2" --no-owner --no-privileges --exit-on-error -L "$l" "$f"' sh "$PGUSER" "$PGDATABASE"; }
+else
+  restore_cmd() { $DB_EXEC pg_restore -U "$PGUSER" -d "$PGDATABASE" --no-owner --no-privileges --exit-on-error; }
+fi
+if ! restore_cmd < "$dump" 2>"$work/restore.err"; then
   log "pg_restore errors:"; sed 's/^/    /' "$work/restore.err" | head -20
   fail "pg_restore did not complete — the database is partially restored"
 fi

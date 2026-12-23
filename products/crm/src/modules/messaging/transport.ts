@@ -6,12 +6,8 @@ import { mailsOnlyVisitor, offOnPlayground } from "@/config/playground";
 import { smtpSend, type SmtpMail } from "./smtp";
 
 /**
- * The mail port (configuration plan, Later, INT-04): every mail Fennec sends
- * (the outbox's template mail, the portal's credential mails, the alerts)
- * leaves through `sendMail`, over whichever transport the box names. Resend
- * when `RESEND_API_KEY` is set, exactly as before; else SMTP when `SMTP_URL`
- * is; else nothing, and the callers stay closed (`features.email()` is false).
- * Who is mailed is not decided here.
+ * Every mail Fennec sends leaves through `sendMail`. Resend when `RESEND_API_KEY` is set, else SMTP when
+ * `SMTP_URL` is, else nothing and `features.email()` is false. Who is mailed is not decided here.
  */
 type OutgoingMail = SmtpMail;
 
@@ -22,33 +18,27 @@ interface MailConfig {
 
 const boxConfig = (): MailConfig => ({ RESEND_API_KEY: env().RESEND_API_KEY, SMTP_URL: env().SMTP_URL });
 
-/**
- * Which transport the box names, Resend first; null is no outbound mail. The suite's one reading
- * (`inferEmailBackend`); Fennec has no `EMAIL_BACKEND` key, so the credential that is set decides.
- */
+/** Null is no outbound mail. Fennec has no `EMAIL_BACKEND` key: the credential that is set decides. */
 export function mailTransport(config: MailConfig = boxConfig()): "resend" | "smtp" | null {
   const backend = inferEmailBackend({ RESEND_API_KEY: config.RESEND_API_KEY, SMTP_URL: config.SMTP_URL });
   return backend === "none" ? null : backend;
 }
 
 /**
- * Send one mail. Resolves with the provider's id where it gives one (Resend's,
- * which its delivery webhook reports against) and throws when the transport
- * refuses it or none is set.
+ * Resolves with the provider's id where it gives one (Resend's, which its delivery webhook reports
+ * against). Throws when the transport refuses it or none is set.
  */
 export async function sendMail(mail: OutgoingMail, config: MailConfig = boxConfig()): Promise<{ id: string | null }> {
-  // On the playground mail goes to the visitor's own address and nobody else's, whatever asked for it
-  // (config/playground.ts): nothing here may mail a stranger from our domain.
+  // On the playground mail goes to the visitor's own address only, whatever asked for it: nothing may mail a
+  // stranger from our domain.
   const e = env();
   if (e.PLAYGROUND_MODE === "on" && !mailsOnlyVisitor(e.PLAYGROUND_VISITOR_EMAIL ?? "", mail.to)) {
     throw new Error(offOnPlayground("Mail to anyone but you"));
   }
-  // The suite's finish (`finishMail`): a subject on one line, a text part whatever the template had, and
-  // the headers that say a machine sent it. The Resend driver applies it itself; SMTP gets it here.
+  // The Resend driver applies `finishMail` itself; SMTP gets it here.
   const { byPerson, ...finished } = finishMail(mail, { byPerson: mail.byPerson });
   switch (mailTransport(config)) {
     case "resend": {
-      // The suite's Resend driver (`@codefox/shared/email/resend`): one `fetch`, a timeout, no SDK.
       try {
         const { id } = await sendResendEmail(
           {
@@ -58,6 +48,8 @@ export async function sendMail(mail: OutgoingMail, config: MailConfig = boxConfi
             html: finished.html,
             text: finished.text,
             headers: finished.headers,
+            ...(mail.replyTo ? { reply_to: mail.replyTo } : {}),
+            ...(mail.attachments?.length ? { attachments: mail.attachments.map(({ filename, content }) => ({ filename, content })) } : {}),
           },
           { apiKey: config.RESEND_API_KEY!, byPerson },
         );

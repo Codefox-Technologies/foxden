@@ -3,7 +3,7 @@ import { monitoringPut, putMonitoring } from "@/lib/admin/monitoring";
 
 export const dynamic = "force-dynamic";
 
-/** Stage 5e (D3): tell agents when a lead listens (the default), or silent listening on the admin's written confirmation. */
+/** Silent listening needs the admin's written confirmation. */
 export async function PUT(req: Request, ctx: { params: Promise<{ clientId: string }> }) {
   const user = await requireRole(req, "admin", true);
   if (user instanceof Response) return user;

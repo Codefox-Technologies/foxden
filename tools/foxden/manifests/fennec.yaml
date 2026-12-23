@@ -20,13 +20,28 @@ stack:
   nameSource: manifest
   composeFiles:
     - docker-compose.deploy.yml
-  # The updater sidecar (packages/updater) — what `foxden update` drives.
-  profiles:
-    - updater
+  # No updater profile: the box has one updater (/opt/foxden-updater), not one per stack.
+  profiles: []
+  # Removed by `foxden update` before the build is applied (src/stack/retire.ts): the old `mcp` and `worker` containers of
+  # earlier releases. The app container now runs the job worker as a second process (WORKER_IN_APP=1), `worker` is behind
+  # the `worker` profile, and nothing listens on 127.0.0.1:3011 any more. A box that turned the profile on gets the worker
+  # back from the updater's `up -d`. acquisition-worker stays a service of its own: its tls-client library is built for
+  # glibc and does not load in the Alpine app image.
+  retiredServices:
+    - mcp
+    - worker
   overlays: []
+  # The box's one Postgres (packages/postgres/box): `init` gives the product a database there and puts this overlay
+  # last in COMPOSE_FILE with BOX_POSTGRES=foxden-postgres. The names are the overlay's UPDATER_SNAPSHOT's.
+  boxPostgres:
+    overlay: deploy/shared-db.compose.yml
+    tenant: crm
+    database: codefox_crm
+    owner: crm
 
 sizing:
-  # Five services (postgres, app, worker, mcp, acquisition-worker) but no
+  # Two always-on services (postgres, and app, which also runs the worker as a second process;
+  # worker apart and acquisition-worker only behind their profiles) but no
   # meeting-bot fleet: one tier covers it. The opt-in renderer (the compose
   # file's `renderer` profile, quote PDFs) adds its 1 GB limit while it prints
   # [ESTIMATE]; it is off on a foxden install, so the floor leaves it out.
@@ -34,25 +49,20 @@ sizing:
     - id: baseline
       vcpu: 2
       ramGb: 4
-      diskGb: 40
+      diskGb: 30
+      # Beside another product [ESTIMATE]: the app and the worker (the old MCP server measured 280 MiB as its own
+      # container, 2 Dec 2026), a lead run's Python (114 MiB) while it runs, an image about 200 MB larger for it, and
+      # a 677 MB database with its dumps.
+      adds: { vcpu: 0.5, ramGb: 1.0, diskGb: 10 }
   headroomGb: 1.0
 
-# Loopback-only publishes (127.0.0.1:3010 app, 127.0.0.1:3011 mcp) — no host
-# ports of its own; the foxden shared ingress owns 80/443.
+# Loopback-only publish (127.0.0.1:3010, the app), no host ports of its own; the foxden shared ingress owns 80/443.
 ports: []
 
 ingress:
   mode: shared
   subdomain: crm
   upstreamPort: 3010
-  # The MCP server is a SEPARATE compose service published on 127.0.0.1:3011
-  # (docker-compose.deploy.yml — its own comment says a `location /mcp` proxy
-  # block is required to expose it). `foxden mcp` builds the client endpoint
-  # as APP_ORIGIN + /mcp, so without this route every suite install's Fennec
-  # MCP entry 404s against the Next app on 3010.
-  routes:
-    - pathPrefix: /mcp
-      upstreamPort: 3011
 
 health:
   # app publishes 127.0.0.1:3010 -> 3000; route.ts surfaces GIT_SHA as
@@ -64,14 +74,14 @@ images:
   # The deploy compose file reads `${CRM_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}`
   # on every image, so CRM_REGISTRY is the mirror override the CLI exposes and
   # the compose file honours. Pull credentials are the UPDATER_REGISTRY_*
-  # rows (answerKeys registryUsername/registryToken): the updater sidecar signs
+  # rows (answerKeys registryUsername/registryToken): the box updater signs
   # itself in with them, and init's host-side `docker login` reads the same.
   registryEnv: CRM_REGISTRY
   default: ghcr.io/codefox-technologies/foxden-suite
   repos:
     - codefox-crm
     - codefox-crm-acquisition-worker
-    # The suite's updater sidecar, published at the same commit.
+    # The suite's box updater, published at the same commit.
     - codefox-updater
     # The suite's PDF renderer (packages/renderer), published by crm-deploy at
     # the same commit too. Behind the compose file's `renderer` profile, which
@@ -136,12 +146,14 @@ restore:
       key: PULSE_HANDOFF_URL
       note: "if set, update the shared secret on the Pulse side to accept the new origin."
 
-# The suite's updater sidecar (packages/updater; the `updater` service in
-# docker-compose.deploy.yml). No urlEnv: Fennec has no in-app update screen.
+# This product's row in the box's one updater (packages/updater; /opt/foxden-updater/apps/<appId>.env). No urlEnv: Fennec has no in-app update screen.
 updater:
-  container: updater
   secretEnv: UPDATER_SECRET
   appId: fennec-updater
+  snapshot: pg:db
+  healthUrl: http://app:3000/api/health
+  image: codefox-crm
+  registryEnv: CRM_REGISTRY
 
 migrate:
   service: migrate
@@ -183,7 +195,7 @@ env:
     gen: hex32
     secret: true
   # The runtime login fennec_app's password (suite database plan §7.1): the
-  # app, the worker and the MCP server connect as it, never as the owner, and
+  # app and the worker connect as it, never as the owner, and
   # the migrate one-shot makes the role with it. Random per box, never derived
   # from CODEFOX_BOX_KEY. On a box installed before it existed, re-running
   # `foxden init` backfills it (a blank generated key is filled; nothing set is
@@ -205,15 +217,11 @@ env:
   # the suite box, `crm.<apex>` — the same host the shared ingress serves).
   # DATABASE_URL uses the template form: the owner's, as the compose file's
   # migrate one-shot builds it, for an operator's own `psql`. No container is
-  # handed it from .env: app, worker and mcp get fennec_app's URL from compose.
+  # handed it from .env: app and worker get fennec_app's URL from compose.
   - key: APP_ORIGIN
     kind: derived
     from: domain
     shape: https-url
-  - key: MCP_ALLOWED_HOSTS
-    kind: derived
-    from: domain
-    shape: domain
   - key: DATABASE_URL
     kind: derived
     from: template
@@ -292,17 +300,18 @@ env:
     kind: fixed
     value: google
 
-  # --- the version pin (audit 16 blocker 2) and the updater sidecar
-  # (packages/updater). COMPOSE_PROFILES turns the sidecar on and is this
+  # --- the version pin (audit 16 blocker 2) and the box updater
+  # (packages/updater). COMPOSE_PROFILES is this
   # stack's own; every other row is the suite's, spelled out once in _shared.yaml.
   - shared: tag-pin
   - shared: updater-secret
   - shared: updater-pull
   - key: COMPOSE_PROFILES
     kind: fixed
-    value: "updater"
+    value: ""
   - shared: updater-knobs
   - shared: compose-file
+  - shared: box-postgres
   - shared: apex
   # Who manages Fennec's people: `admin` (Codefox Admin) or `fennec` (its own
   # Settings → People; blank means this). `init` writes it when Admin is in the
@@ -323,6 +332,8 @@ env:
 # Every remaining KEY= in .env.example — the CLI reads none and writes none;
 # optional features fail closed when unset. Grouped in the file's own order.
 unmanaged:
+  # Where the job worker runs (compose default 1: in the app container; 0 plus `worker` in COMPOSE_PROFILES runs them apart).
+  - WORKER_IN_APP
   # Microsoft 365 mail and calendar: microsoft | mock | off; blank infers it from ENTRA_*.
   - MICROSOFT_PROVIDER
   # The Engagement rollup reads ENGAGEMENT_MAILBOXES as the app: true, or blank for
@@ -362,6 +373,8 @@ unmanaged:
   # written from the box key by `foxden init` / `foxden link set` (src/links.ts); a
   # value set here by hand is kept.
   - ARCTIC_WEBHOOK_SECRET
+  # Whether Arctic reads people's calendars for Fennec too (off, compare, on). Blank is off.
+  - ARCTIC_CALENDARS
   - RECALL_WEBHOOK_SECRET
   # CloudTalk call auto-log + API
   - CLOUDTALK_WEBHOOK_TOKEN
@@ -402,10 +415,9 @@ unmanaged:
   # for the same deadlines, sends and pop-ups. They do not recur, so the
   # operator rolls the list forward each year.
   - BUSINESS_HOLIDAYS
-  # Optional modules this instance switches off. Blank means everything is on.
-  # Off is more than hidden: the module's background jobs stop, and switching
-  # `sequences` off ends in-flight enrolments for good rather than pausing
-  # them. A wizard step could own this one day; today it is the operator's list.
+  # Optional modules a new install starts with switched off. Blank means
+  # everything is on. Only the starting value: a manager switches modules on
+  # Fennec's Settings, Workspace, and once that is saved this is ignored.
   - DISABLED_MODULES
   # backups (read on the box by deploy/backup.sh + restore-verify.sh —
   # staged and cron'd by foxden, values operator-set)
@@ -448,10 +460,22 @@ unmanaged:
   # Library's origin, which no apex fills.
   - LIBRARY_FENNEC_SECRET
   - LIBRARY_ORIGIN
+  # Growth's origin (growth.<apex>, or what `init` writes when they share a box): the app switcher's tile.
+  - GROWTH_ORIGIN
+  - SECHURA_ORIGIN
   # Culpeo (FNC-550): the pair secret, derived from the box key into Culpeo and
   # Fennec alike (`foxden init` / `foxden link set`, communications->fennec).
-  # Fennec only answers, so it needs no Culpeo origin.
+  # Fennec asks Culpeo too (a person's support conversations, for the Support
+  # card), and finds it by COMMUNICATIONS_ORIGIN below.
   - CULPEO_FENNEC_SECRET
+  # Growth: the pair secret, derived from the box key into Growth and Fennec
+  # alike (growth->fennec). Growth reads Fennec's contacts, writes unsubscribes
+  # back and puts sent and clicked on the timeline; Fennec only answers.
+  - GROWTH_FENNEC_SECRET
+  # Sechura: the pair secret, derived from the box key into Sechura and Fennec
+  # alike (sechura->fennec). Sechura looks up a company to link a client
+  # account to; with SECHURA_ORIGIN, Fennec reads that client's open work.
+  - SECHURA_FENNEC_SECRET
   # Library keeps this product's files: with
   # LIBRARY_ORIGIN, every file is stored there. Written by `foxden link set`.
   - LIBRARY_FILES_SECRET
@@ -514,12 +538,12 @@ services:
     dataLeavesBox:
       codefoxOperated: call audio reaches the model through your own Admin install, and from there the provider it routes Fennec's transcribe tier to
       none: nothing leaves the box
-  # Chat models: predictions, narratives, the copilot, AI call notes and paper
+  # Chat models: predictions, narratives, AI call notes and paper
   # subjects. The suite's one AI rule (@codefox/shared/ai/mode.ts): the feed
   # secret connects Admin, and then AI goes through Admin's gateway; without
   # it, AI is off.
   - id: ai-models
-    label: AI models (insights, forecasts, copilot)
+    label: AI models (insights, forecasts)
     doctorChecks: []
     sovereignty:
       codefoxOperated:
@@ -528,9 +552,9 @@ services:
         envKeys: [CODEFOX_AUTH_FEED_SECRET]
       none:
         available: true
-        degrade: AI is off (no predictions, forecasts, narratives, copilot, AI call notes or drafted agreement subjects); the CRM itself is unchanged
+        degrade: AI is off (no predictions, forecasts, narratives, AI call notes or drafted agreement subjects); the CRM itself is unchanged
     dataLeavesBox:
-      codefoxOperated: deal context, call transcripts and copilot questions reach the model through your own Admin install, and from there the vendor it routes to
+      codefoxOperated: deal context and call transcripts reach the model through your own Admin install, and from there the vendor it routes to
       none: nothing leaves the box
   - id: email
     label: Outbound email (Resend)

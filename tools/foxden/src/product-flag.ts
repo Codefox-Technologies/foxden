@@ -5,8 +5,7 @@
  * EVERY invocation: including `--help` and every refusal, to find the first
  * positional. `product.ts` reaches `resolve-product.ts`, and through it
  * `@clack/prompts`, `zod` and the YAML manifest loader: ~90 ms of module
- * evaluation to split a string that needs none of them. `product.ts` re-exports
- * what is here, so callers that want the whole thing are unaffected.
+ * evaluation to split a string that needs none of them.
  */
 
 export const DEFAULT_PRODUCT = "recall";

@@ -11,12 +11,6 @@ export const users = pgTable("users", {
   // read of this column can be handed to the shared access predicates without
   // re-narrowing at every call site. The column stays plain text.
   role: text("role").notNull().default("member").$type<Role>(),
-  /**
-   * `person`, or `agent` (migration 0016): a
-   * non-human principal made by Codefox Admin's member invitation. An agent has
-   * no password, never signs in, is always a member, and is reached only
-   * through the suite MCP gateway.
-   */
   kind: text("kind").notNull().default("person").$type<"person" | "agent">(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

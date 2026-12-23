@@ -1,0 +1,163 @@
+{
+  "format": "workspace.config.v1",
+  "template": {
+    "key": "roadmap",
+    "name": "Product roadmap",
+    "version": "1.0.0",
+    "description": "A roadmap the whole company can read: features grouped into Now, Next and Later, each with its theme, impact, effort, owner and how many customers asked for it. Switch to the timeline to see when things land, or to the kanban to see what's in development and in beta.",
+    "summary": "Now, next and later: features by theme, impact and effort, on a timeline.",
+    "category": "projects",
+    "icon": "map",
+    "colour": "indigo"
+  },
+  "types": [
+    {
+      "key": "feature",
+      "name": "Feature",
+      "numberPrefix": "FEAT",
+      "fields": [
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "stages": [
+            {"key": "idea", "label": "Idea", "category": "open", "colour": "grey", "position": 0},
+            {"key": "planned", "label": "Planned", "category": "open", "colour": "sky", "position": 1},
+            {"key": "in_development", "label": "In development", "category": "open", "colour": "indigo", "position": 2},
+            {"key": "beta", "label": "Beta", "category": "open", "colour": "plum", "position": 3},
+            {"key": "released", "label": "Released", "category": "done", "colour": "moss", "position": 4},
+            {"key": "parked", "label": "Parked", "category": "cancelled", "colour": "sand", "position": 5}
+          ],
+          "position": 0
+        },
+        {
+          "key": "horizon",
+          "name": "When",
+          "type": "select",
+          "description": "Now is this quarter, Next the one after, Later is everything else.",
+          "options": {
+            "choices": [
+              {"label": "Now", "colour": "moss"},
+              {"label": "Next", "colour": "sky"},
+              {"label": "Later", "colour": "grey"}
+            ]
+          },
+          "position": 1
+        },
+        {
+          "key": "theme",
+          "name": "Theme",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Growth", "colour": "clay"},
+              {"label": "Retention", "colour": "teal"},
+              {"label": "Platform", "colour": "indigo"},
+              {"label": "Mobile", "colour": "plum"},
+              {"label": "Quality", "colour": "sand"}
+            ]
+          },
+          "position": 2
+        },
+        {"key": "owner", "name": "Product owner", "type": "person", "position": 3},
+        {"key": "impact", "name": "Impact", "type": "rating", "options": {"max": 5}, "position": 4},
+        {
+          "key": "effort",
+          "name": "Effort",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Small", "colour": "moss"},
+              {"label": "Medium", "colour": "sand"},
+              {"label": "Large", "colour": "clay"},
+              {"label": "Extra large", "colour": "rose"}
+            ]
+          },
+          "position": 5
+        },
+        {"key": "timeline", "name": "Timeline", "type": "date_range", "position": 6},
+        {"key": "requests", "name": "Customer requests", "type": "number", "position": 7},
+        {"key": "released_on", "name": "Released on", "type": "date", "position": 8},
+        {"key": "spec", "name": "Spec", "type": "url", "position": 9},
+        {"key": "details", "name": "Details", "type": "long_text", "position": 10}
+      ]
+    }
+  ],
+  "boards": [
+    {
+      "key": "roadmap",
+      "name": "Product roadmap",
+      "objectType": "feature",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "What you're building now, next and later, and why.",
+      "views": [
+        {
+          "key": "all",
+          "name": "Roadmap",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "impact"}, "dir": "desc"}],
+            "groupBy": {"field": "horizon"},
+            "columns": ["title", "status", "theme", "owner", "impact", "effort", "requests", "timeline"],
+            "summaries": {"requests": "sum", "status": "distribution"}
+          },
+          "position": 0
+        },
+        {
+          "key": "timeline",
+          "name": "Timeline",
+          "kind": "timeline",
+          "definition": {
+            "filter": {"op": "not_in", "left": {"field": "status"}, "right": ["parked"]},
+            "sort": [],
+            "groupBy": {"field": "theme"},
+            "columns": ["title", "owner", "status"],
+            "timeline": {"startField": "timeline", "endField": null, "dependencyField": null}
+          },
+          "position": 1
+        },
+        {
+          "key": "board",
+          "name": "By status",
+          "kind": "kanban",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "theme", "impact", "owner"],
+            "kanban": {"statusField": "status"}
+          },
+          "position": 2
+        },
+        {
+          "key": "themes",
+          "name": "By theme",
+          "kind": "chart",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": {"field": "theme"},
+            "columns": [],
+            "chart": {"type": "bar", "measure": {"agg": "sum", "field": "requests"}}
+          },
+          "position": 3
+        }
+      ]
+    }
+  ],
+  "automations": [
+    {
+      "key": "released_date",
+      "name": "Released → release date",
+      "objectType": "feature",
+      "boards": ["roadmap"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "released"},
+        "conditions": {"op": "is_empty", "left": {"field": "released_on"}},
+        "actions": [{"kind": "set_field", "field": "released_on", "value": "{{today}}"}]
+      }
+    }
+  ]
+}

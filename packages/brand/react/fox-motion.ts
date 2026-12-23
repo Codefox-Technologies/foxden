@@ -1,13 +1,9 @@
-// The fox's motion math, copied unchanged from codefox.ai's
-// products/web/components/fox-easter-egg-motion.ts, which owns it. The site
-// does not reach packages/brand, so a new gesture is added there first and
-// copied here; tests/fox-motion.test.mjs checks that every gesture settles.
+// The fox's motion math, copied unchanged from codefox.ai's own, which owns it: add a new gesture there first.
 
 export type FoxAction = 'walk' | 'peek' | 'tap' | 'stretch' | 'hop' | 'look-back' | 'wave' | 'sniff' | 'listen' | 'prowl' | 'curl' | 'blink' | 'ear' | 'search' | 'flip' | 'hide' | 'tumble' | 'star' | 'hero';
 
 export const FOX_DURATION = 4900;
-/** The backflip: where in its flight it tops out (see 'flip'), and the
- *  moment, in ms, its feet touch down. */
+/** Where in its flight it tops out, and the moment, in ms, its feet touch down. */
 export const FLIP_APEX = .6;
 export const FLIP_LANDS_AT = 1700;
 export const ease = (value: number) => {
@@ -15,9 +11,10 @@ export const ease = (value: number) => {
   return p * p * (3 - 2 * p);
 };
 
-/** A number as the fox writes it: to 0.01, a hundredth of a unit on a
- *  drawing 60px wide, far below a device pixel. A pose that has not visibly
- *  moved then produces the same string, and the renderer skips the write. */
+/**
+ * To 0.01, far below a device pixel: a pose that has not visibly moved produces the same string, and the renderer
+ * skips the write.
+ */
 export const r = (n: number) => Math.round(n * 100) / 100 || 0;
 
 /** A template for an SVG attribute, with every number rounded by `r`. */
@@ -69,8 +66,6 @@ export function foxPose(action: FoxAction, ms: number) {
       break;
     }
     case 'walk': {
-      // Eased, so the fox sets off and pulls up rather than moving at one speed
-      // while the stride fades in and out under it.
       const walk = ease(t / 2.7);
       pose.x = -56 * (1 - walk);
       pose.phase = walk * Math.PI * 8;
@@ -145,18 +140,12 @@ export function foxPose(action: FoxAction, ms: number) {
       pose.tilt = -6 * beat(t, 2.6, .2, .25);
       break;
     case 'flip': {
-      // A standing backflip. It loads (sinks into its legs, tail down, head
-      // dipped), launches, tucks and turns over at the top of a real
-      // ballistic arc, opens out to land, takes the landing in its legs, and
-      // only then looks round at you, pleased with itself.
       const load = beat(t, .3, .38, .06, .08);
       const air = Math.min(1, Math.max(0, (t - .8) / .9));
       const tuck = Math.sin(air * Math.PI) ** 1.5;
       const land = beat(t, 1.7, .06, .05, .38);
       const settle = beat(t, 1.7, .04, .3, .5) * Math.sin((t - 1.7) * Math.PI * 3);
-      // Game-feel gravity: it falls 2.25 times harder than it rises, so the
-      // same 30px arc spends 60% of its flight going up and 40% coming down.
-      // A symmetric parabola reads as floating.
+      // It falls 2.25 times harder than it rises: a symmetric parabola reads as floating.
       const rise = Math.min(1, air / FLIP_APEX), fall = Math.max(0, (air - FLIP_APEX) / (1 - FLIP_APEX));
       const height = air < FLIP_APEX ? 1 - (1 - rise) ** 2 : 1 - fall ** 2;
       pose.y = 3 * load - 30 * height + 2.5 * land;
@@ -170,8 +159,6 @@ export function foxPose(action: FoxAction, ms: number) {
       break;
     }
     case 'hide':
-      // Behind an edge: two ears and a pair of eyes come up, look both ways,
-      // duck at something, and creep back up to ears only, where they stay.
       pose.turn = 1 - .45 * beat(t, 1.15, .25, .2) + .45 * beat(t, 1.85, .25, .2);
       pose.y = 34 - 22 * ease((t - .3) / .6) + 22 * ease((t - 2.6) / .18) - 17 * ease((t - 3.4) / .9);
       pose.blink = beat(t, 1, .1, .1);
@@ -185,8 +172,6 @@ export function foxPose(action: FoxAction, ms: number) {
       pose.phase = walk * Math.PI * 5;
       pose.stride = Math.sin(walk * Math.PI) ** .3;
       pose.tilt = 16 * beat(t, 1.35, .15, .1, .1) + 10 * Math.sin((t - 2.55) * Math.PI * 4) * beat(t, 2.55, .05, .6, .5);
-      // Tucked through the roll, so it reads as a body going over rather than
-      // a picture spinning.
       pose.spin = 360 * ease(roll);
       pose.y = -5 * Math.sin(roll * Math.PI);
       pose.curl = Math.max(.6 * Math.sin(roll * Math.PI), .5 * ease((t - 2.4) / .3));
@@ -200,9 +185,7 @@ export function foxPose(action: FoxAction, ms: number) {
 
 export type FoxPose = ReturnType<typeof foxPose>;
 
-/** The head's facets, drawn as a profile facing right and as a face turned
- *  to the viewer, vertex for vertex, so one can morph into the other. The
- *  fills are the Codefox mark's own (brand.md §3): the fox is the logo moving. */
+/** Profile and face drawn vertex for vertex, so one can morph into the other. The fills are the Codefox mark's own. */
 export const FOX_HEAD_FACETS = [
   { fill: '#D66638', profile: [66,24,65,8,76,18,80,10,84,23,91,30,85,36,72,35,65,29], facing: [65,24,64,8,77,18,91,8,90,24,94,29,78,39,62,29,66,22] },
   { fill: '#F7A255', profile: [65,8,68,23,76,18], facing: [64,8,66,22,76,18] },
@@ -215,17 +198,9 @@ export const FOX_HEAD_FACETS = [
 ];
 
 /**
- * The head for `turn`: 0 is profile facing right, 1 is the face turned to
- * you, 2 is looking back over its shoulder. `ear` swings the ear tips (back
- * is negative); `closed` shuts the eyes. Returns each facet's path, the near
- * eye, and the far eye with how visible it is.
- *
- * From 1 to 2 it is the same profile-to-face morph run backwards and
- * mirrored about the head's centre line, so every step on the way round is a
- * real three-quarter head. (Morphing the face straight into the mirrored
- * profile slid both ears through the middle, where they merged into one
- * spike: fine for a head passing through, broken for one following a
- * pointer.)
+ * 0 is profile facing right, 1 the face turned to you, 2 looking back over its shoulder. `ear` swings the ear tips
+ * (back is negative); `closed` shuts the eyes. From 1 to 2 it is the 0 to 1 morph run backwards and mirrored:
+ * morphing the face straight into the mirrored profile merges both ears into one spike.
  */
 export function foxHead(turn: number, ear: number, closed: boolean) {
   const mirrored = turn > 1;
@@ -246,14 +221,11 @@ export function foxHead(turn: number, ear: number, closed: boolean) {
   return { facets, eye, farEye, farEyeOpacity: r(u) };
 }
 
-// The gait is a trot: diagonal legs move together, and each leg spends this
-// much of its cycle on the ground. A planted foot travels back at one speed
-// (the body's), then swings forward through an arc; the sinusoid it replaced
-// had every foot sliding at every speed but that one.
+// Each leg spends this much of its cycle on the ground. A planted foot travels back at one speed, or the feet
+// slide.
 const STANCE = .58;
 
-/** One leg's outline for this instant. Legs are far-hind, far-fore, near-hind,
- *  near-fore; the far-hind and near-fore pair share a phase. */
+/** Legs are far-hind, far-fore, near-hind, near-fore; the far-hind and near-fore pair share a phase. */
 export function foxLeg(index: number, phase: number, pose: Pick<FoxPose, 'stride' | 'curl' | 'stretch' | 'paw'>) {
   const { stride, curl, stretch, paw } = pose;
   const front = index % 2 === 1;
@@ -273,16 +245,16 @@ export function foxLeg(index: number, phase: number, pose: Pick<FoxPose, 'stride
   return svg`M${hip - 3} ${top} L${hip + 3} ${top} L${knee + 2} ${kneeY} L${foot + 1} ${y - 2} L${foot + 4} ${y - 1} L${foot + 4} ${y} L${foot - 2} ${y} L${knee - 2} ${kneeY} Z`;
 }
 
-/** How the body answers the legs: it vaults highest over each planted pair
- *  (`bob`), pitches with the push (`sway`), and the head and tail follow a
- *  beat behind (`lag`). All zero when the fox is not striding. */
+/**
+ * `bob` is highest over each planted pair, `sway` the pitch, `lag` the head and tail a beat behind. All zero when
+ * the fox is not striding.
+ */
 export function foxGait(phase: number, stride: number) {
   const beat = 2 * (phase - Math.PI * STANCE);
   return { bob: Math.cos(beat) * stride, sway: Math.sin(beat) * stride, lag: Math.cos(beat - .9) * stride };
 }
 
-/** Part way from one pose to another, so a gesture that starts mid-motion
- *  never snaps the fox from where it was into where the gesture begins. */
+/** So a gesture that starts mid-motion never snaps. */
 export function blendPose(from: FoxPose, to: FoxPose, k: number): FoxPose {
   const out = { ...to };
   for (const key of Object.keys(to) as (keyof FoxPose)[]) out[key] = from[key] + (to[key] - from[key]) * k;

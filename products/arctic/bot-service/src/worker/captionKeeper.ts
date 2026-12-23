@@ -1,19 +1,13 @@
 /**
- * Keep the platform's live captions on for the whole call.
- *
- * The bot turns captions on once at join and once more when speaker attribution
- * is stuck at 25 s. A call where both miss (Meet slow to mount the strip, the
- * button moved, a toggle pressed twice) ran to the end on speech to text alone.
- * This wraps the caption lane's reader: while no caption region is on the page
- * for `missMs`, it asks the join module to turn captions on again, at most once
- * per `retryMs`, for as long as the call lasts. A read that failed (null) says
- * nothing either way and is ignored.
+ * Captions can fail to turn on at the join (a slow strip, a moved button, a toggle pressed twice), so while no
+ * caption region shows for `missMs`, ask again, at most once per `retryMs`. A failed read (null) says nothing
+ * and is ignored.
  */
 
 import type { CaptionRead } from "./join/meetCaptions.js";
 
-export const CAPTION_KEEP_MISS_MS = 20_000;
-export const CAPTION_KEEP_RETRY_MS = 30_000;
+const CAPTION_KEEP_MISS_MS = 20_000;
+const CAPTION_KEEP_RETRY_MS = 30_000;
 
 export interface CaptionKeeperOptions {
   enable: () => Promise<void>;

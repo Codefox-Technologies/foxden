@@ -9,9 +9,8 @@ import { PasswordLockout } from "../src/auth/password-lockout.ts";
 import { createProductAuth, type CookieJar } from "../src/auth/product-auth.ts";
 
 /**
- * The per-product auth kit against a fake Postgres: drizzle's own query
- * builder (pg-proxy), with the few statements the kit issues answered here, so
- * what is pinned is the SQL a real product runs.
+ * Against drizzle's own query builder (pg-proxy), with the kit's statements answered here, so what is pinned is
+ * the SQL a real product runs.
  */
 
 const users = pgTable("users", {
@@ -194,8 +193,8 @@ describe("the password door", () => {
     expect(elsewhere.headers.get("location")).toBe(`${BASE}/home`);
   });
 
-  // Argon2 takes long enough that guesses fired together are all in the password check at once: the caps have to count them
-  // as they begin, or every one of them passes the lock before any failure is written.
+  // Argon2 is slow enough that guesses fired together are all in the check at once: the caps must count them as they
+  // begin.
   async function errorsOf(responses: Promise<Response>[]): Promise<string[]> {
     return (await Promise.all(responses)).map((r) => new URL(r.headers.get("location")!).searchParams.get("error") ?? "none");
   }
@@ -273,6 +272,18 @@ describe("sessions and guards", () => {
     world.users[0]!.deactivated_at = new Date();
     expect(await auth.currentUser()).toBeNull();
     expect(world.statements.some((s) => /"deactivated_at" is null/.test(s))).toBe(true);
+  });
+
+  it("the session route answers 200 while the cookie holds and 401 with the signed-out page once it does not", async () => {
+    const { auth } = kit();
+    const out = await auth.sessionState();
+    expect(out.status).toBe(401);
+    expect(out.headers.get("cache-control")).toBe("no-store");
+    expect(await out.json()).toEqual({ signedIn: false, signIn: "/login?signed_out=1" });
+    await auth.login(loginRequest({ email: "foo@x.com", password: PW }));
+    const held = await auth.sessionState();
+    expect(held.status).toBe(200);
+    expect(await held.json()).toEqual({ signedIn: true });
   });
 
   it("the API guard answers the suite's codes", async () => {

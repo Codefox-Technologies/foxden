@@ -6,11 +6,9 @@ import { useTranslations } from "next-intl";
 import { toast } from "@brand/react/toast-store";
 
 /**
- * Closes the dialog a plain `<form action={serverAction}>` sits in once its
- * submission settles, as `closeDialogOnSuccess` does for an `ActionForm`. A
- * form whose action throws never gets here: the settings error page replaces
- * it, as it did when the form sat on the page. Closing says the save landed
- * (FNC-537): `saved` names it, "Saved" by default.
+ * Closes the dialog a plain `<form action={serverAction}>` sits in once it settles, as
+ * `closeDialogOnSuccess` does for an `ActionForm`. A form whose action throws never gets here. Closing
+ * says the save landed: `saved` names it, "Saved" by default.
  */
 export function CloseOnSave({ saved }: { saved?: string }) {
   const { pending } = useFormStatus();

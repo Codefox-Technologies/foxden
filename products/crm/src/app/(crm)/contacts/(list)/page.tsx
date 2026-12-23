@@ -310,8 +310,7 @@ async function ContactsList({
           actions={
             <div className="flex flex-wrap items-center gap-2">
               <LinkButton href={exportHref} variant="ghost" className="fx-desktop-only" prefetch={false}>{t("exportCsv")}</LinkButton>
-              <LinkButton href="/contacts/import" variant="secondary" className="fx-desktop-only">{t("importCsv")}</LinkButton>
-              <LinkButton href="/notes/import?from=contacts" variant="ghost" className="fx-desktop-only">{t("importNotes")}</LinkButton>
+              <LinkButton href="/import?type=contacts" variant="secondary" className="fx-desktop-only">{t("importCsv")}</LinkButton>
               {newLead}
             </div>
           }
@@ -328,7 +327,7 @@ async function ContactsList({
               list="contacts"
               columns={cols.columns}
               admin={admin}
-              customize="/settings/customize/contacts"
+              customize="/settings/customize?object=contacts"
               path="/contacts"
               modes={CONTACT_MODES}
               view={view}
@@ -361,10 +360,7 @@ async function ContactsList({
           { value: "archived", title: t("tabs.archived"), count: stats.archived },
         ].map((item) => ({ value: item.value, label: <span className="inline-flex items-center gap-2">{item.title}<span className="text-xs font-normal tabular-nums text-muted-foreground">{item.count.toLocaleString("en-GB")}</span></span> }))}
       />
-      <div className="flex flex-wrap items-center justify-between gap-2 py-3 text-xs text-muted-foreground">
-        <p><strong className="font-medium text-foreground">{t("count", { count: total })}</strong>{` · ${region ?? tc("allRegions")}`}</p>
-        <span>{t("selectHint")}</span>
-      </div>
+      <div className="h-3" />
 
       {calendar ? (
         <RecordCalendar

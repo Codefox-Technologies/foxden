@@ -1,0 +1,77 @@
+{
+  "source": "docs https://endpoints.bsky.app/ (app.bsky.notification.listNotifications, app.bsky.feed.getPosts) read 2026-12-04",
+  "exchanges": [
+    {
+      "request": { "method": "GET", "url": "https://pds.larkmoor-supply.example/xrpc/app.bsky.notification.listNotifications?limit=50&reasons=reply" },
+      "response": {
+        "status": 200,
+        "body": {
+          "notifications": [
+            {
+              "uri": "at://did:plc:maria0123456789abcdef/app.bsky.feed.post/3lbay1",
+              "cid": "bafyreimaria0123456789abcdef",
+              "author": { "did": "did:plc:maria0123456789abcdef", "handle": "maria-santos.example", "displayName": "Maria Santos" },
+              "reason": "reply",
+              "record": {
+                "text": "What are your lead times on long-span shelving? Need it for larkmoor-supply.example style counters.",
+                "createdAt": "2026-12-04T08:10:00.000Z",
+                "langs": ["en"],
+                "reply": {
+                  "root": { "uri": "at://did:plc:larkmoor0123456789abcdef/app.bsky.feed.post/3lpost1", "cid": "bafyreiroot0123456789abcdef" },
+                  "parent": { "uri": "at://did:plc:dev0123456789abcdef/app.bsky.feed.post/3lbay0", "cid": "bafyreiparent0123456789abcdef" }
+                }
+              },
+              "isRead": false,
+              "indexedAt": "2026-12-04T08:10:02.000Z"
+            },
+            {
+              "uri": "at://did:plc:builder0123456789abcdef/app.bsky.feed.post/3lmen1",
+              "cid": "bafyreibuilder0123456789abcdef",
+              "author": { "did": "did:plc:builder0123456789abcdef", "handle": "builder.example", "displayName": "" },
+              "reason": "mention",
+              "record": {
+                "text": "Thanks @larkmoor-supply.example, the racking went in on Tuesday.",
+                "createdAt": "2026-12-04T08:20:00.000Z",
+                "facets": [{ "index": { "byteStart": 7, "byteEnd": 31 }, "features": [{ "$type": "app.bsky.richtext.facet#mention", "did": "did:plc:larkmoor0123456789abcdef" }] }]
+              },
+              "isRead": false,
+              "indexedAt": "2026-12-04T08:20:01.000Z"
+            },
+            {
+              "uri": "at://did:plc:larkmoor0123456789abcdef/app.bsky.feed.post/3lown1",
+              "cid": "bafyreiown0123456789abcdef",
+              "author": { "did": "did:plc:larkmoor0123456789abcdef", "handle": "larkmoor-supply.example", "displayName": "Larkmoor Supply Co." },
+              "reason": "reply",
+              "record": {
+                "text": "About three weeks at the moment.",
+                "createdAt": "2026-12-04T08:30:00.000Z",
+                "reply": {
+                  "root": { "uri": "at://did:plc:larkmoor0123456789abcdef/app.bsky.feed.post/3lpost1", "cid": "bafyreiroot0123456789abcdef" },
+                  "parent": { "uri": "at://did:plc:maria0123456789abcdef/app.bsky.feed.post/3lbay1", "cid": "bafyreimaria0123456789abcdef" }
+                }
+              },
+              "isRead": false,
+              "indexedAt": "2026-12-04T08:30:01.000Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": { "method": "GET", "url": "https://pds.larkmoor-supply.example/xrpc/app.bsky.feed.getPosts" },
+      "response": {
+        "status": 200,
+        "body": {
+          "posts": [
+            {
+              "uri": "at://did:plc:dev0123456789abcdef/app.bsky.feed.post/3lbay0",
+              "cid": "bafyreiparent0123456789abcdef",
+              "author": { "did": "did:plc:dev0123456789abcdef", "handle": "dev-okafor.example", "displayName": "Dev Okafor" },
+              "record": { "text": "Great aisle.", "createdAt": "2026-12-04T07:50:00.000Z" }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

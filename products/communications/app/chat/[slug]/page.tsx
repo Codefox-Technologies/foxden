@@ -33,16 +33,8 @@ export default async function Chat({ params, searchParams }: Props) {
   const { link } = await searchParams;
   const embed = await embedFor(slug);
   const channel = await channelFor(slug);
-  // A channel the operator has closed. A person arriving at the address for the first time is told so in a
-  // sentence, in the operator's own branding, rather than being handed a start form that fails on submit —
-  // `startVisitorSession` refuses a retired channel, which is what actually enforces this.
-  //
-  // Someone who already has a conversation here still gets it: the chat renders whenever this browser carries a
-  // visitor credential, which is what the reply-email link sets on its way through `/chat/<slug>/resume`.
-  // Retiring a channel must not cut off the people the team is mid-conversation with.
-  // ponytail: the cookie is not checked against this slug — a visitor holding one for a different channel sees
-  // the start form and is refused on submit with the same sentence, which is a fair second-best for one request.
-  // An address no inbox answers to: said plainly, instead of a start form that can only fail on submit.
+  // A browser with a visitor credential still gets the chat: closing a channel must not cut off people the
+  // team is mid-conversation with. `startVisitorSession` is what refuses new ones.
   if (!channel) {
     return (
       <main className="visitor-page">
@@ -69,6 +61,6 @@ export default async function Chat({ params, searchParams }: Props) {
     );
   }
   return (
-    <VisitorChat key={slug} slug={slug} appearance={embed?.appearance ?? defaultAppearance()} captchaSiteKey={captchaSiteKey()} emailUpdates={emailAvailable()} linkExpired={link === "expired"} />
+    <VisitorChat key={slug} slug={slug} appearance={embed?.appearance ?? defaultAppearance()} captchaSiteKey={captchaSiteKey()} emailUpdates={emailAvailable()} linkExpired={link === "expired"} linkOpened={link === "opened"} />
   );
 }

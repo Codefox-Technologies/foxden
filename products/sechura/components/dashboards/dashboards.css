@@ -1,0 +1,197 @@
+/* Dashboards (C12), on Sechura's tokens (DS pass 2). A chart grouped by a
+ * stage or choice wears its palette colour; any other series is the accent. */
+/* A new dashboard starts from the first card of "Yours": a dashed tile with its name field. */
+.db-card.db-new { gap: 10px; border-style: dashed; border-color: var(--fx-line-strong); background: color-mix(in srgb, var(--fx-surface) 60%, transparent); box-shadow: none; }
+.db-card.db-new:hover { transform: none; box-shadow: none; }
+.db-card.db-new:focus-within { border-style: solid; border-color: var(--fx-accent); background: var(--fx-surface); }
+.db-new-title { display: inline-flex; align-items: center; gap: 6px; font-size: var(--sx-text-md); font-weight: var(--sx-weight-strong); color: var(--fx-accent-ink); }
+.db-new .fx-input { width: 100%; box-sizing: border-box; }
+.db-new .fx-btn { align-self: flex-start; }
+.db-card-icon { display: grid; place-items: center; width: 32px; height: 32px; margin-bottom: 4px; border-radius: var(--sx-r-control); background: var(--fx-accent-soft); color: var(--fx-accent-ink); }
+.db-section .sx-pane-count { margin-left: 6px; font-weight: var(--sx-weight-regular); }
+.db-check { display: inline-flex; align-items: center; gap: 8px; font-size: var(--sx-text-md); }
+.db-check input { flex: none; width: 16px; height: 16px; accent-color: var(--fx-accent-fill); }
+/* Lane PL-VW: a board's name and its type stay on one line, cut with an ellipsis (the label's title has it whole). */
+.db-boards .db-check { min-width: 0; }
+.db-check-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* the list page: one card per dashboard */
+.db-lists { display: flex; flex-direction: column; gap: var(--sx-space-6); }
+.db-section { margin: 0 0 var(--sx-space-2); font-size: var(--sx-text-md); font-weight: var(--sx-weight-strong); color: var(--fx-ink); }
+.db-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--sx-space-3); }
+.db-card {
+  display: flex; flex-direction: column; gap: 6px; min-height: 92px; padding: 16px 16px; box-sizing: border-box;
+  border: 1px solid var(--fx-line); border-radius: var(--sx-r-card); background: var(--fx-surface); box-shadow: var(--sx-elev-1);
+  color: inherit; text-decoration: none;
+  transition: box-shadow var(--sx-dur-base) var(--sx-ease-standard), border-color var(--sx-dur-base) var(--sx-ease-standard), transform var(--sx-dur-base) var(--sx-ease-standard);
+}
+.db-card:hover { box-shadow: var(--sx-elev-2); border-color: var(--fx-line-strong); transform: translateY(-1px); }
+.db-card:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 2px; }
+.db-card-name { font-size: var(--sx-text-lg); font-weight: var(--sx-weight-strong); color: var(--fx-ink); }
+.db-card-meta { margin-top: auto; display: flex; align-items: center; gap: 6px; font-size: var(--sx-text-sm); color: var(--fx-muted); }
+
+/* one dashboard (lane RD-KV: bright, legible widgets; a number is the widget; charts wear the board's colours) */
+.sx-dash-titles { flex: 1 1 420px; min-width: 0; }
+.sx-dash-sub { margin: 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: var(--sx-text-sm); color: var(--fx-muted); }
+.sx-dash-actions { display: flex; align-items: center; gap: var(--sx-space-2); }
+.db-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); grid-auto-flow: row dense; gap: 20px; align-items: stretch; }
+.db-widget {
+  container: widget / inline-size; min-width: 0; display: flex; flex-direction: column; gap: 12px; padding: 16px 20px 20px; box-sizing: border-box;
+  border: 1px solid var(--fx-line); border-radius: var(--sx-r-panel); background: var(--fx-surface); box-shadow: var(--sx-elev-1);
+  transition: box-shadow var(--sx-dur-base) var(--sx-ease-standard), border-color var(--sx-dur-base) var(--sx-ease-standard), opacity var(--sx-dur-quick) var(--sx-ease-standard), transform var(--sx-dur-base) var(--sx-ease-standard);
+}
+.db-widget:hover { box-shadow: var(--sx-elev-2); }
+/* Lane PL-VW: a table takes the whole row (as monday's does): at two columns its last column was cut off.
+   CFG-VIEWS (D5): every widget says its width (its kind's own unless its owner chose another). */
+.db-widget[data-width="wide"] { grid-column: span 2; }
+.db-widget[data-width="full"] { grid-column: 1 / -1; }
+/* Only where two columns fit beside the rail (2 × 340 + the gap): in one, a span of two made a second, uneven column. */
+.sx-dash { container: dash / inline-size; }
+@container dash (max-width: 699px) { .db-widget[data-width] { grid-column: auto; } }
+.db-filter-row { display: flex; align-items: center; gap: var(--sx-space-2); flex-wrap: wrap; }
+.sx-dash[data-mode="edit"] .db-widget:not(.db-widget-add) { border-style: dashed; border-color: var(--fx-line-strong); }
+.db-widget-head { display: flex; align-items: center; gap: 10px; min-height: 30px; }
+.db-widget-head h2 { margin: 0; flex: 1; min-width: 0; font-family: var(--sx-font-title); font-size: var(--sx-text-lg); line-height: var(--sx-lh-lg); font-weight: var(--sx-weight-strong); color: var(--fx-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Each kind wears one colour of the palette on its icon tile, so a page of widgets is easy to scan. */
+.db-widget-icon, .db-kind-icon { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--sx-r-control); background: var(--db-kind-fill); color: var(--db-kind-on); }
+[data-kind="number"] { --db-kind-fill: var(--wl-colour-sky-fill); --db-kind-on: var(--wl-colour-sky-on); }
+[data-kind="chart"] { --db-kind-fill: var(--wl-colour-plum-fill); --db-kind-on: var(--wl-colour-plum-on); }
+[data-kind="progress"] { --db-kind-fill: var(--wl-colour-moss-fill); --db-kind-on: var(--wl-colour-moss-on); }
+[data-kind="table"] { --db-kind-fill: var(--wl-colour-indigo-fill); --db-kind-on: var(--wl-colour-indigo-on); }
+[data-kind="timeline"] { --db-kind-fill: var(--wl-colour-clay-fill); --db-kind-on: var(--wl-colour-clay-on); }
+[data-kind="workload"] { --db-kind-fill: var(--wl-colour-teal-fill); --db-kind-on: var(--wl-colour-teal-on); }
+.db-grip { display: inline-grid; place-items: center; width: 18px; height: var(--sx-control-xs); margin-left: -8px; padding: 0; border: 0; border-radius: var(--sx-r-cell); background: transparent; color: var(--fx-muted); cursor: grab; }
+.db-grip:hover { background: var(--sx-hover-strong); color: var(--fx-ink); }
+/* Being arranged, a widget keeps its name: in a narrow one the tools go under it (it was cut to a letter or two). */
+.sx-dash[data-mode="edit"] .db-widget-head { flex-wrap: wrap; }
+.sx-dash[data-mode="edit"] .db-widget-head h2 { flex-basis: 140px; }
+.db-widget-tools { display: flex; gap: 2px; margin-left: auto; animation: sx-pop var(--sx-dur-base) var(--sx-ease-enter); }
+.db-widget-tools .sx-icon-btn:disabled { opacity: 0.35; cursor: default; }
+.db-widget-add {
+  align-items: center; justify-content: center; flex-direction: column; gap: 10px; min-height: 180px;
+  border: 1.5px dashed var(--fx-line-strong); background: transparent; box-shadow: none; color: var(--fx-muted);
+  font: inherit; font-size: var(--sx-text-md); font-weight: var(--sx-weight-medium); cursor: pointer;
+}
+.db-widget-add-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--sx-r-pill); background: var(--fx-accent-soft); color: var(--fx-accent-ink); transition: transform var(--sx-dur-base) var(--sx-ease-emphasis); }
+.db-widget-add:hover { color: var(--fx-accent-ink); border-color: var(--fx-accent); background: var(--sx-hover); box-shadow: none; }
+.db-widget-add:hover .db-widget-add-icon { transform: scale(1.1) rotate(90deg); }
+.db-widget-add:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 2px; }
+
+/* The first widget: a small dashboard drawn in the palette, one line, one button. */
+.db-first { display: grid; justify-items: center; gap: var(--sx-space-2); padding: var(--sx-space-10) var(--sx-space-6); text-align: center; border: 1px dashed var(--fx-line-strong); border-radius: var(--sx-r-panel); background: var(--fx-surface); }
+.db-first h2 { margin: 8px 0 0; font-family: var(--sx-font-title); font-size: var(--sx-text-xl); line-height: var(--sx-lh-xl); font-weight: var(--sx-weight-strong); color: var(--fx-ink); }
+.db-first p { margin: 0 0 8px; max-width: 460px; color: var(--fx-muted); font-size: var(--sx-text-md); }
+.db-first-art { display: grid; grid-template-columns: 120px 120px; grid-template-rows: 64px 40px; gap: 10px; padding: 14px; border-radius: var(--sx-r-panel); background: var(--fx-surface-2); box-shadow: var(--sx-elev-2); }
+.db-first-tile { display: flex; align-items: flex-end; gap: 6px; padding: 10px; box-sizing: border-box; border-radius: var(--sx-r-card); background: var(--fx-surface); box-shadow: var(--sx-elev-1); }
+.db-first-big { align-items: center; justify-content: center; font-family: var(--sx-font-title); font-size: var(--sx-text-xl); font-weight: var(--sx-weight-strong); color: var(--fx-ink); }
+.db-first-cols { grid-row: span 2; justify-content: space-around; }
+.db-first-cols i { width: 14px; border-radius: var(--sx-r-cell) var(--sx-r-cell) 0 0; background: var(--wl-fill); }
+.db-first-cols i:nth-child(1) { height: 40%; } .db-first-cols i:nth-child(2) { height: 75%; } .db-first-cols i:nth-child(3) { height: 55%; } .db-first-cols i:nth-child(4) { height: 90%; }
+.db-first-batt { align-items: center; gap: 2px; padding: 12px 10px; }
+.db-first-batt i { height: 14px; background: var(--wl-fill); }
+.db-first-batt i:nth-child(1) { flex: 5; border-radius: var(--sx-r-cell) 0 0 var(--sx-r-cell); } .db-first-batt i:nth-child(2) { flex: 3; } .db-first-batt i:nth-child(3) { flex: 2; border-radius: 0 var(--sx-r-cell) var(--sx-r-cell) 0; }
+
+/* figures: the number is the widget */
+.db-progress { display: flex; flex-direction: column; justify-content: center; flex: 1; text-align: center; } /* centred like the number widget (lane PL-VW); the battery keeps the width */
+.db-number { container-type: inline-size; display: flex; flex-direction: column; justify-content: center; flex: 1; align-items: center; text-align: center; padding: 6px 0 4px; }
+.db-number-value { margin: 0; font-family: var(--sx-font-title); font-size: var(--sx-text-figure); line-height: var(--sx-lh-figure); font-weight: var(--sx-weight-strong); letter-spacing: -0.02em; color: var(--fx-ink); font-variant-numeric: tabular-nums; }
+.db-number-value[data-long] { font-size: min(var(--sx-text-3xl), 8.5cqi); line-height: var(--sx-lh-3xl); }
+.db-number p, .db-progress p { margin: 0; }
+.db-number-sub { font-size: var(--sx-text-sm); color: var(--fx-muted); }
+.db-progress .db-number-value { font-size: var(--sx-text-figure); line-height: var(--sx-lh-figure); }
+
+/* the status battery: one bar split by colour, and a legend of figures */
+.db-battery { display: flex; gap: 2px; height: 26px; border-radius: var(--sx-r-card); overflow: hidden; background: var(--fx-surface-2); }
+.db-battery-part { flex-basis: 0; min-width: 4px; background: var(--wl-fill, var(--fx-accent)); transition: flex-grow var(--sx-dur-slow) var(--sx-ease-enter), filter var(--sx-dur-quick) var(--sx-ease-standard); }
+.db-battery-part:hover { filter: brightness(0.92); }
+.db-battery-rest { background: var(--fx-surface-2); }
+.db-meter { height: 14px; margin: 12px 0 8px; }
+.db-battery-wrap { display: flex; flex-direction: column; gap: 12px; }
+.db-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: var(--sx-text-sm); }
+.db-legend li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto 44px; align-items: center; gap: 10px; }
+.db-legend-dot { width: 12px; height: 12px; border-radius: var(--sx-r-pill); background: var(--wl-fill, var(--fx-accent)); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--wl-colour, var(--fx-accent)) 60%, transparent); }
+.db-legend-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fx-ink); }
+.db-legend-value { color: var(--fx-ink); font-weight: var(--sx-weight-strong); font-variant-numeric: tabular-nums; }
+.db-legend-pct { text-align: right; color: var(--fx-muted); font-variant-numeric: tabular-nums; }
+
+/* columns: a few groups stand up, each its figure on top */
+.db-columns { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(var(--db-cols, 4), minmax(0, 1fr)); gap: 12px; height: 220px; }
+.db-columns li { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.db-column-track { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 6px; min-height: 0; border-bottom: 1px solid var(--fx-line-strong); }
+.db-column-value { font-size: var(--sx-text-md); font-weight: var(--sx-weight-strong); color: var(--fx-ink); font-variant-numeric: tabular-nums; }
+.db-column { width: min(64px, 80%); height: calc(100% * var(--db-share)); border-radius: var(--sx-r-control) var(--sx-r-control) 0 0; background: var(--wl-fill, var(--fx-accent)); transition: height var(--sx-dur-slow) var(--sx-ease-enter), filter var(--sx-dur-quick) var(--sx-ease-standard); }
+.db-columns li:hover .db-column { filter: brightness(0.92); }
+.db-column-label { text-align: center; font-size: var(--sx-text-sm); color: var(--fx-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Many groups in a narrow widget lie down as rows: standing, their figures touched and their names were a letter or two. */
+@container widget (max-width: 639px) {
+  .db-columns[data-many] { height: auto; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .db-columns[data-many] li { display: grid; grid-template-columns: minmax(80px, 38%) minmax(0, 1fr); align-items: center; gap: 12px; }
+  .db-columns[data-many] .db-column-label { order: -1; text-align: left; }
+  .db-columns[data-many] .db-column-track { flex-direction: row-reverse; justify-content: flex-end; gap: 8px; border: 0; }
+  .db-columns[data-many] .db-column-value { font-size: var(--sx-text-sm); }
+  .db-columns[data-many] .db-column { flex: none; width: calc((100% - 64px) * var(--db-share)); height: 12px; border-radius: var(--sx-r-inner); }
+}
+
+/* bars: stage-coloured when the group has a colour */
+.db-bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.db-timeline { list-style: none; margin: 0; display: flex; flex-direction: column; gap: 10px; max-height: 340px; overflow-y: auto; padding: 6px 4px 6px 0; scrollbar-width: thin; }
+.db-bars li, .db-timeline li { display: grid; grid-template-columns: minmax(80px, 34%) 1fr 72px; gap: 12px; align-items: center; font-size: var(--sx-text-sm); }
+.db-bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fx-ink); }
+a.db-bar-label { text-decoration: none; }
+a.db-bar-label:hover { color: var(--fx-accent-ink); text-decoration: underline; text-underline-offset: 3px; }
+.db-bar-track { position: relative; height: 12px; display: flex; border-radius: var(--sx-r-inner); background: color-mix(in srgb, var(--fx-surface-2) 70%, transparent); }
+.db-bar { display: block; height: 100%; background: var(--fx-accent); border-radius: var(--sx-r-inner); transition: width var(--sx-dur-slow) var(--sx-ease-enter); }
+.db-bar[data-colour] { background: var(--wl-fill); }
+.db-bar-cap { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: var(--sx-r-mark); background: var(--fx-ink); opacity: 0.55; }
+.db-bar-value { text-align: right; color: var(--fx-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.db-bar-value[data-over] { color: var(--wl-colour-rose-ink); font-weight: var(--sx-weight-strong); }
+.db-timeline[data-today] .db-bar-track::after { content: ""; position: absolute; top: -5px; bottom: -5px; left: var(--db-today); width: 2px; margin-left: -1px; background: var(--fx-accent); }
+.db-line svg { width: 100%; height: auto; }
+.db-axis { stroke: var(--fx-line); stroke-width: 1; }
+.db-line-area { fill: color-mix(in oklch, var(--fx-accent) 14%, transparent); }
+.db-line-path { fill: none; stroke: var(--fx-accent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.db-line-dot { fill: var(--fx-accent); stroke: var(--fx-surface); stroke-width: 2; }
+
+/* table */
+/* Lane LO-A: the frame runs to the widget's edges and holds the scroller and its sideways bar (TableFrame.tsx). */
+.db-table-frame { margin: 0 -20px -20px; border-top: 1px solid var(--fx-line); }
+.db-table-wrap { overflow: auto; max-height: 380px; }
+/* Lane LO-A: people as faces and names, as on the board. */
+.db-faces { display: inline-flex; align-items: center; gap: var(--sx-space-2); }
+.db-table-frame .sx-hbar { border-radius: 0 0 var(--sx-r-card) var(--sx-r-card); }
+.db-table { width: 100%; border-collapse: collapse; font-size: var(--sx-text-sm); }
+.db-table th { text-align: left; color: var(--fx-muted); font-size: var(--sx-text-xs); font-weight: var(--sx-weight-strong); border-bottom: 1px solid var(--fx-line); padding: 8px 12px; position: sticky; top: 0; background: var(--fx-surface); z-index: 1; }
+.db-table td { height: 38px; padding: 0 12px; border-bottom: 1px solid var(--fx-line-soft); white-space: nowrap; }
+.db-table tr:hover td { background: var(--sx-hover); }
+.db-table td:first-child { max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+.db-table td:first-child a { color: var(--fx-ink); font-weight: var(--sx-weight-medium); text-decoration: none; }
+.db-table td:first-child a:hover { color: var(--fx-accent-ink); text-decoration: underline; text-underline-offset: 3px; }
+.db-cell-id { font-family: var(--sx-font-mono); font-size: var(--sx-text-xs); color: var(--fx-muted); }
+.db-error { margin: 0; color: var(--fx-muted); font-size: var(--sx-text-sm); }
+
+/* the add-a-widget panel: each kind a tile to press, then its few questions */
+.db-panel { padding: 4px 24px 24px; }
+.db-builder { display: flex; flex-direction: column; gap: 16px; }
+.db-kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.db-kind {
+  position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+  padding: 12px; border: 1px solid var(--fx-line-strong); border-radius: var(--sx-r-card); background: var(--fx-surface); cursor: pointer;
+  transition: border-color var(--sx-dur-quick) var(--sx-ease-standard), background-color var(--sx-dur-quick) var(--sx-ease-standard), box-shadow var(--sx-dur-quick) var(--sx-ease-standard), transform var(--sx-dur-instant) var(--sx-ease-standard);
+}
+.db-kind:hover { background: var(--sx-hover); }
+.db-kind:active { transform: scale(var(--sx-press-scale)); }
+.db-kind input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.db-kind .db-kind-icon { width: 34px; height: 34px; margin-bottom: 4px; }
+.db-kind-name { font-weight: var(--sx-weight-strong); color: var(--fx-ink); font-size: var(--sx-text-md); }
+.db-kind-hint { font-size: var(--sx-text-xs); color: var(--fx-muted); line-height: 1.3; }
+.db-kind:has(input:checked) { border-color: var(--fx-accent); background: var(--fx-accent-soft); box-shadow: inset 0 0 0 1px var(--fx-accent); }
+.db-kind:has(input:focus-visible) { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 2px; }
+.db-builder-row { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: flex-end; }
+.db-builder-row > * { flex: 1 1 180px; }
+.db-builder-foot { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding-top: 4px; }
+.db-builder-why { font-size: var(--sx-text-sm); color: var(--fx-muted); }
+.db-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.db-field .fx-select-trigger, .db-field .fx-input { width: 100%; }
+.db-boards { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; }
+.db-boards legend { margin-bottom: 8px; }
+@media (max-width: 560px) { .db-kinds { grid-template-columns: repeat(2, minmax(0, 1fr)); } .db-boards { grid-template-columns: minmax(0, 1fr); } }

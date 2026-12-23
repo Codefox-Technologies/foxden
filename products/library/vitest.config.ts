@@ -2,10 +2,7 @@ import path from "node:path";
 import { defineConfig } from "vitest/config";
 import { symlinkAliases } from "./packages/shared/src/testing/vitest-aliases";
 
-// The suite's symlink-alias preset (packages/shared/src/testing/
-// vitest-aliases.ts): `@codefox/shared` through this app's symlink, and every
-// package the symlinked files import pinned to this app's copies. The drill
-// and integration configs import this record unchanged.
+// The drill and integration configs import this record unchanged.
 export const alias = symlinkAliases({ dir: path.resolve(__dirname) });
 
 export default defineConfig({

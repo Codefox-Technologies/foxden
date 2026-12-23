@@ -1,11 +1,6 @@
 import type { TranscriptHealth } from "./types";
 
-/**
- * Why a finished meeting has no transcript, from what its bot's audio chunks
- * came to (TranscriptHealth). Null when the bot sent no counts (an older bot,
- * or one that never started transcribing) or when some chunk did produce
- * speech: then the empty transcript is not one of these failures.
- */
+/** Null when the bot sent no counts, or when some audio did become speech. */
 export function emptyTranscriptCause(
   health: TranscriptHealth | undefined,
   botName: string,

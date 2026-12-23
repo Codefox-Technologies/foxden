@@ -20,15 +20,14 @@ version respondents can answer.
 
 1. Open **Forms** and select **New form**.
 2. Pick how to start:
-   - **Create**: a blank form. Type a **Name** and a **Key**, then select **Create form**.
-   - **Templates**: a ready form such as **Contact**, **Client intake**, **Event RSVP**, **Net Promoter Score**,
-     **Job application** or **Order form**. Select **Create from template**.
-   - **Import**: type a **Name** and a **Key**, paste a form definition in JSON under **JSON definition**, then select
-     **Import form**.
-   - **Prompt**: type a **Name** and a **Key**, and describe the form under **Describe the form**. You can add a
-     **Reference document (optional)** (plain text, Markdown, JSON, PDF or Word, up to 8 MB) and pick a template
-     under **In the style of (optional)**. Select **Generate form**. Pampas drafts the form for you to review.
-3. The builder opens on an unpublished draft.
+   - **Blank**: an empty form.
+   - **Template**: a ready form such as **Contact**, **Client intake**, **Event RSVP**, **Net Promoter Score**,
+     **Job application** or **Order form**.
+   - **Prompt**: describe the form under **Describe the form**. You can add a **Reference document (optional)**
+     (plain text, Markdown, JSON, PDF or Word, up to 8 MB). Pampas drafts the form for you to review.
+3. Type a **Name**. Pampas fills in the **Key** from it; change the key if you want another address.
+4. Select **Create form**, **Create from template** or **Generate form**.
+5. The builder opens on an unpublished draft.
 
 The key must start with a letter and use only lowercase letters, numbers and underscores. It becomes the public
 address `/f/<key>`, so pick it with care.
@@ -70,12 +69,12 @@ Type `@{field.key}` in a label, hint or message to show an earlier answer there,
 
 ## Add logic
 
-1. Open **Logic**.
+1. In the builder, select **Logic** above the questions.
 2. Select **Add rule**. Pampas adds a rule that shows another question once the first is answered; change it in the
    next steps.
 3. Set **When**: the question, variable or hidden field, the condition and the value.
 4. Set **then**: one or more actions: **show**, **hide**, **require**, **jump to** or **calculate**.
-5. Select **Test logic** and try answers. Nothing you enter there is saved.
+5. Select **Preview** and try answers. Nothing you enter there is saved.
 
 If you delete a choice option, the logic conditions that compare with it are deleted too. A rule cannot make a statement or a section required.
 
@@ -102,12 +101,14 @@ In the builder, select **Form** in the inspector:
 ## Add a theme and screens
 
 1. Select **Theme** in the inspector. Pick a **Preset** (Den, Editorial, Dark, Minimal, Signal, Grove or Contrast),
-   then change colours, **Radius**, **Density**, the font, a **Logo**, a background image, **Button style** and
-   **Progress style**. To reuse the look on other forms, select **Save as preset…**, type a **Preset name** and
+   then change colours, **Radius**, **Density**, the **Font**, a **Logo**, a background image, **Button style** and
+   **Progress style**. Someone who can manage Pampas can also pick a font under **Download to this server**: Pampas
+   downloads it once and serves it from your own server, and everyone can choose it from then on. To reuse the look on other forms, select **Save as preset…**, type a **Preset name** and
    select **Save preset**.
 2. Select **Welcome** and then **Add welcome screen** if you want a first screen before the questions.
 3. Select **Thank you** to write the thank-you screen. A **Redirect URL** sends respondents to another page after
-   they submit, and **Forward answers** adds chosen answers to that address.
+   they submit, and **Forward answers** adds chosen answers to that address. If you have a booking link in Arctic, and
+   Pampas, Fennec and Arctic are connected, **After they answer** offers it, so the form ends on picking a time with you.
 
 A redirect takes respondents away before they can open the private link to their answers on the thank-you screen.
 If you redirect, consider an auto-reply that carries that link (see
@@ -125,13 +126,10 @@ If you redirect, consider an auto-reply that carries that link (see
 If the form asks for personal details such as an email address or phone number and has no privacy policy link,
 Pampas warns you before you publish.
 
-## Manage versions
+## Go back to an earlier version
 
-Open **Versions** to see every published version and which one is live.
-
-- **Restore into working copy** copies a version back into the builder. Respondents see no change until you publish.
-- **Withdraw** stops a version taking answers at once, even from someone part-way through it. If it is the live
-  version, the form shows as closed until you publish again.
+Select **History** in the builder to see every published version and which one is live. **Restore into working copy**
+copies a version back into the builder. Respondents see no change until you publish.
 
 ## Close, reopen or delete a form
 

@@ -1,23 +1,14 @@
 /**
- * The thresholds on what is measured (design §15.5), and the alert line each one raises when crossed.
- * `deploy/monitor.sh` reads the lines from `/api/ops/metrics?format=text` every minute and sends them
- * down the suite's alert path (`MONITOR_ALERT_CMD`), with the box's own checks.
- *
- * Every threshold is an operator setting in `.env` with the default below,
- * and every one is crossed by being ABOVE it: a threshold of 0 alerts on the first one. Two things are
- * measured without a setting: a backup that finds a file missing (`deploy/monitor.sh` reads the last
- * proof: one missing file is always an alert) and the backup's age (`MONITOR_BACKUP_MAX_AGE_HOURS`,
- * the shared monitor's own key).
- *
- * A line is `<key>: <message>`. The key stays the same while the numbers in the message move, which is
- * how the monitor tells a problem that persists from a new one.
+ * A threshold is crossed by being ABOVE it, so 0 alerts on the first one. A line is `<key>: <message>`:
+ * the key must stay the same while the numbers move, which is how deploy/monitor.sh tells a problem that
+ * persists from a new one.
  */
 import { z } from "zod/v3";
 import type { DeliveryBacklog, OpsMetrics } from "./metrics";
 
 /** Spread into lib/config/env.ts's schema: blank or unset is the default. */
 export const alertThresholdsShape = {
-  /** §15.4: 95% of edits acknowledged under 150 ms. */
+  /** 95% of edits acknowledged under 150 ms. */
   LIBRARY_ALERT_ACK_P95_MS: z.coerce.number().positive().default(150),
   /** The update log on disk (`doc_updates`, with its index and the space compaction has not yet given back). */
   LIBRARY_ALERT_UPDATE_LOG_MB: z.coerce.number().int().nonnegative().default(1024),
@@ -31,30 +22,26 @@ export const alertThresholdsShape = {
   LIBRARY_ALERT_EXTRACT_FAILURES: z.coerce.number().int().nonnegative().default(5),
   /** Files that could not be scanned in the last 24 hours (too large, no text layer, an unreadable type, failed). */
   LIBRARY_ALERT_NOT_SCANNED: z.coerce.number().int().nonnegative().default(50),
-  /** Versions saved with a credential-shaped value in the last 24 hours (§16.4). */
+  /** Versions saved with a credential-shaped value in the last 24 hours. */
   LIBRARY_ALERT_CREDENTIAL_FLAGS: z.coerce.number().int().nonnegative().default(0),
   /** The longest an outbox delivery has waited, in minutes. */
   LIBRARY_ALERT_OUTBOX_WAIT_MINUTES: z.coerce.number().positive().default(15),
   /** Outbox deliveries given up on after their last attempt, until someone retries them. */
   LIBRARY_ALERT_OUTBOX_FAILED: z.coerce.number().int().nonnegative().default(0),
-  /** PDFs asked for and not made in the last 24 hours (§10), whatever the reason: a page the renderer refused, or a renderer that never answered. */
+  /** PDFs asked for and not made in the last 24 hours, whatever the reason: a page the renderer refused, or a renderer that never answered. */
   LIBRARY_ALERT_RENDER_FAILURES: z.coerce.number().int().nonnegative().default(5),
-  /** Gate states a source outside Library holds that went unconfirmed for two reconciliation intervals (§11.4): their gated items stay locked. */
+  /** Gate states a source outside Library holds that went unconfirmed for two reconciliation intervals: their gated items stay locked. */
   LIBRARY_ALERT_GATE_GAPS: z.coerce.number().int().nonnegative().default(0),
 };
 
 export type AlertThresholds = { [K in keyof typeof alertThresholdsShape]: number };
 
-/** The defaults, as an operator who sets nothing gets them. */
-export const DEFAULT_THRESHOLDS: AlertThresholds = z.object(alertThresholdsShape).parse({});
-
-/** The thresholds out of a parsed environment. */
 export function alertThresholds(e: AlertThresholds): AlertThresholds {
   return Object.fromEntries(Object.keys(alertThresholdsShape).map((k) => [k, e[k as keyof AlertThresholds]])) as AlertThresholds;
 }
 
 /** Fewer acknowledgements than this since the collab service started say nothing about its p95. */
-export const MIN_ACK_SAMPLES = 20;
+const MIN_ACK_SAMPLES = 20;
 
 export interface OpsAlert {
   key: string;
@@ -97,7 +84,6 @@ export function opsAlerts(m: OpsMetrics, t: AlertThresholds): OpsAlert[] {
     add("credential-flags", `${n(m.credentials.flagged24h)} version(s) saved with a credential-shaped value in the last 24 h, over ${n(t.LIBRARY_ALERT_CREDENTIAL_FLAGS)}: they cannot leave Vulpes until the value is removed or released`);
 
   const o = m.outbox;
-  // Which destinations it is (§15.5: Fennec, Corsac, email, the renderer), where any is.
   const where = (count: (d: DeliveryBacklog) => number) => {
     const parts = Object.entries(o.destinations).filter(([, d]) => count(d) > 0).map(([name, d]) => `${name} ${n(count(d))}`);
     return parts.length ? ` (${parts.join(", ")})` : "";

@@ -95,6 +95,70 @@
   @container fx-page-head (max-width: 639px) {
     .fx-page-head .fx-page-actions { flex-basis: 100%; }
   }
+  /* HeadActions: the primary always in sight; a wide head draws three secondaries beside it and the rest behind More;
+     under a 600px head every secondary folds behind More, into a panel. */
+  .fx-head-actions { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+  /* Beside the title while the words keep 16rem (a long lede wraps rather than push the actions under it); when the
+     head is too narrow for both, the actions' row sits right, under the words, as it does beside them. */
+  .fx-page-head:has(.fx-head-actions) .fx-page-head-text { flex: 1 1 16rem; }
+  .fx-page-head .fx-page-actions:has(> .fx-head-actions) { margin-inline-start: auto; }
+  .fx-head-actions-rest { display: contents; }
+  .fx-head-actions-lead { display: contents; }
+  .fx-head-actions-over { display: none; }
+  .fx-head-actions .fx-head-more { display: none; }
+  .fx-head-actions[data-over] .fx-head-more { display: inline-flex; }
+  .fx-head-actions[data-open] .fx-head-actions-over {
+    position: absolute; inset-block-start: calc(100% + 4px); inset-inline-end: 0; z-index: 20;
+    display: grid; gap: 4px; min-inline-size: 200px; padding: 4px; box-sizing: border-box;
+    border: 1px solid var(--fx-line); border-radius: var(--fx-radius); background: var(--fx-surface); box-shadow: var(--fx-shadow-md);
+  }
+  .fx-head-actions[data-open] .fx-head-actions-over > .fx-btn,
+  .fx-head-actions[data-open] .fx-head-actions-over > :not(dialog) > .fx-btn { inline-size: 100%; justify-content: flex-start; }
+  @container fx-page-head (max-width: 599px) {
+    .fx-head-actions .fx-head-more { display: inline-flex; }
+    .fx-head-actions > .fx-head-actions-rest { display: none; }
+    .fx-head-actions[data-open] > .fx-head-actions-rest {
+      position: absolute; inset-block-start: calc(100% + 4px); inset-inline-start: 0; z-index: 20;
+      display: grid; gap: 4px; min-inline-size: 200px; padding: 4px; box-sizing: border-box;
+      border: 1px solid var(--fx-line); border-radius: var(--fx-radius); background: var(--fx-surface); box-shadow: var(--fx-shadow-md);
+    }
+    .fx-head-actions[data-open] .fx-head-actions-over { display: contents; }
+    .fx-head-actions[data-open] :is(.fx-head-actions-lead, .fx-head-actions-over) > .fx-btn,
+    .fx-head-actions[data-open] :is(.fx-head-actions-lead, .fx-head-actions-over) > :not(dialog) > .fx-btn { inline-size: 100%; justify-content: flex-start; }
+  }
+  /* The open panel is a menu, so its presses read as a menu's rows (ui.css' .fx-menu-item), not as a stack of
+     bordered buttons in a box: no edge, no lift, the neutral hover, a destructive one in its own colour. The panel is
+     the overflow in a wide head and every secondary in a narrow one. The ground, edge, lift and weight are important
+     because a product's own button skin (a feel.css of its own) is unlayered and would otherwise draw them back. A
+     dialog one of them opens is inside the panel too, and keeps its own buttons. */
+  .fx-head-actions[data-open] .fx-head-actions-over { gap: 0; }
+  :root .fx-head-actions[data-open] .fx-head-actions-over .fx-btn:not(dialog *) {
+    min-height: 36px; padding-inline: 10px; border-color: transparent !important; border-radius: calc(var(--fx-radius) - 2px);
+    background: transparent !important; box-shadow: none !important; font-weight: 400 !important; text-align: start;
+  }
+  :root .fx-head-actions[data-open] .fx-head-actions-over .fx-btn:not(dialog *):not(.fx-btn-danger) { color: var(--fx-ink); }
+  :root .fx-head-actions[data-open] .fx-head-actions-over .fx-btn:not(dialog *):not(:disabled):is(:hover, :focus-visible) { background: var(--fx-hover, var(--fx-ground)) !important; }
+  :root .fx-head-actions[data-open] .fx-head-actions-over .fx-btn-danger:not(dialog *):not(:disabled):is(:hover, :focus-visible) { background: var(--fx-danger-soft) !important; }
+  :root .fx-head-actions[data-open] .fx-head-actions-over .fx-btn:not(dialog *):focus-visible { outline-offset: calc(-1 * var(--fx-focus-width)); }
+  @container fx-page-head (max-width: 599px) {
+    .fx-head-actions[data-open] > .fx-head-actions-rest { gap: 0; }
+    :root .fx-head-actions[data-open] > .fx-head-actions-rest .fx-btn:not(dialog *) {
+      min-height: 36px; padding-inline: 10px; border-color: transparent !important; border-radius: calc(var(--fx-radius) - 2px);
+      background: transparent !important; box-shadow: none !important; font-weight: 400 !important; text-align: start;
+    }
+    :root .fx-head-actions[data-open] > .fx-head-actions-rest .fx-btn:not(dialog *):not(.fx-btn-danger) { color: var(--fx-ink); }
+    :root .fx-head-actions[data-open] > .fx-head-actions-rest .fx-btn:not(dialog *):not(:disabled):is(:hover, :focus-visible) { background: var(--fx-hover, var(--fx-ground)) !important; }
+    :root .fx-head-actions[data-open] > .fx-head-actions-rest .fx-btn-danger:not(dialog *):not(:disabled):is(:hover, :focus-visible) { background: var(--fx-danger-soft) !important; }
+    :root .fx-head-actions[data-open] > .fx-head-actions-rest .fx-btn:not(dialog *):focus-visible { outline-offset: calc(-1 * var(--fx-focus-width)); }
+  }
+  @media (pointer: coarse) {
+    :root .fx-head-actions[data-open] .fx-head-actions-over .fx-btn:not(dialog *) { min-height: 44px; }
+  }
+  @container fx-page-head (max-width: 599px) {
+    @media (pointer: coarse) {
+      :root .fx-head-actions[data-open] > .fx-head-actions-rest .fx-btn:not(dialog *) { min-height: 44px; }
+    }
+  }
   .fx-page-title-state { display: inline-flex; flex: none; }
   .fx-page-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 8px; color: var(--fx-muted); font: 400 13px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); }
   .fx-page-meta > span { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
@@ -133,9 +197,14 @@
   .fx-fact:last-child { border-bottom: 0; }
   .fx-fact dt { color: var(--fx-muted); font: 600 12px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); }
   .fx-fact dd { margin: 0; font: 400 14px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); color: var(--fx-ink); overflow-wrap: anywhere; min-width: 0; }
+  /* A value that leads with a mark (a state's dot, a service's logo, a face) sits on the label's baseline: its words
+     carry the baseline, where the mark alone would have given its bottom edge and dropped the label below the words. */
+  .fx-fact dd > :has(> :is(svg, img, .fx-avatar, .fx-icon):first-child) > :not(svg, img, .fx-avatar, .fx-icon) { align-self: baseline; }
   @container fx-facts (min-width: 640px) {
     .fx-facts[data-columns="2"] > .fx-fact { flex-basis: 50%; padding-inline-end: 20px; }
     .fx-facts[data-columns="2"] > .fx-fact:nth-child(2n) { padding-inline: 20px 0; }
+    /* The last row draws no rule under either half, so each rule above it runs the full width. */
+    .fx-facts[data-columns="2"] > .fx-fact:nth-child(odd):nth-last-child(-n + 2) { border-bottom: 0; }
   }
   @container fx-key-facts (max-width: 559px) {
     .fx-key-fact { flex-basis: 50%; min-width: 0; }
@@ -176,6 +245,10 @@
     .fx-settings-row:not([href]):not([data-compact]) { flex-wrap: wrap; }
     .fx-settings-row:not([href]):not([data-compact]) > .fx-settings-text { flex-basis: calc(100% - 40px); }
     .fx-settings-row:not([href]):not([data-compact]) > .fx-settings-control { flex-basis: 100%; }
+    /* A lone switch or status chip is as small as an arrow: it stays by its label too. */
+    .fx-settings-row:not([href]):not([data-compact]):has(> .fx-settings-control > .fx-chip:only-child, > .fx-settings-control > .fx-choice:only-child > .fx-switch) { flex-wrap: nowrap; }
+    .fx-settings-row:not([href]):not([data-compact]):has(> .fx-settings-control > .fx-chip:only-child, > .fx-settings-control > .fx-choice:only-child > .fx-switch) > .fx-settings-control { flex: none; }
+    .fx-settings-row:not([href]):not([data-compact]):has(> .fx-settings-control > .fx-chip:only-child, > .fx-settings-control > .fx-choice:only-child > .fx-switch) > .fx-settings-text { flex-basis: 0; }
   }
 
   :is(.fx-crumb-link, .fx-crumb-more, .fx-pagebar-back, .fx-fact-link, .fx-settings-row[href], .fx-sync-action a):focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
@@ -204,7 +277,7 @@
   @keyframes fx-frame-rise { from { opacity: 0; translate: 0 10px; } }
   @media (prefers-reduced-motion: no-preference) {
     .fx-head-band > :not(.fx-tiles),
-    .fx-shell-main > * > :is(.fx-card, .fx-detail-frame, .fx-split-frame, .fx-reading-frame, .fx-board-frame, .fx-insight-frame, .fx-table-frame, .fx-list-frame) { animation: fx-frame-rise calc(var(--fx-motion-slow) * 2) var(--fx-ease) backwards; }
+    .fx-shell-main > * > :is(.fx-card, .fx-detail-frame, .fx-board-frame, .fx-insight-frame, .fx-table-frame, .fx-list-frame) { animation: fx-frame-rise calc(var(--fx-motion-slow) * 2) var(--fx-ease) backwards; }
     :is(.fx-head-band, .fx-shell-main > *) > :nth-child(2) { animation-delay: calc(var(--fx-motion-slow) * 1 / 4); }
     :is(.fx-head-band, .fx-shell-main > *) > :nth-child(3) { animation-delay: calc(var(--fx-motion-slow) * 2 / 4); }
     :is(.fx-head-band, .fx-shell-main > *) > :nth-child(4) { animation-delay: calc(var(--fx-motion-slow) * 3 / 4); }

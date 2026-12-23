@@ -1,12 +1,8 @@
 /**
- * A text thread's live positions (design §6.8: "while a doc is live, the anchor is a Yjs relative position
- * and moves with the text"): its start and end as Yjs relative positions on the `default` fragment, base64
- * encoded, made and read through the same binding the editor uses (@tiptap/y-tiptap), so the server and
- * the browser agree on them. The browser's mapping is its editor binding's; the server's is
- * `initProseMirrorDoc`'s. No database, no DOM.
- *
- * Positions are a hint, never the truth: a reader keeps them only while the text between them still
- * equals the thread's quote (`passageAt`), and otherwise finds the quote again (./quote.ts).
+ * A thread's start and end as Yjs relative positions on the `default` fragment, read through the same
+ * binding the editor uses (@tiptap/y-tiptap), so the server and the browser agree. No database, no DOM.
+ * Positions are a hint, never the truth: kept only while the text between them still equals the quote
+ * (`passageAt`).
  */
 import type { Node } from "@tiptap/pm/model";
 import { absolutePositionToRelativePosition, initProseMirrorDoc, relativePositionToAbsolutePosition, type ProsemirrorMapping } from "@tiptap/y-tiptap";
@@ -21,7 +17,6 @@ const toBase64 = (bytes: Uint8Array) => {
 };
 const fromBase64 = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 
-/** A live doc as threads are placed in it: its fragment, its ProseMirror reading and the binding's mapping, and its plain text. */
 export interface LiveText {
   ydoc: Y.Doc;
   fragment: Y.XmlFragment;
@@ -53,9 +48,9 @@ export function isPosition(b64: unknown): b64 is string {
 }
 
 /**
- * The positions of the characters [start, end) of `live`'s plain text. The end keeps to the passage's last
- * character, so typing just after it stays outside; the start keeps to its first, so typing just before it
- * does too (the binding's own position keeps to the character before, which would take that typing in).
+ * The end keeps to the passage's last character and the start to its first, so typing just outside either
+ * stays outside. The binding's own position keeps to the character before, which would take that typing
+ * in.
  */
 export function positionsFor(live: Pick<LiveText, "fragment" | "mapping" | "plain">, start: number, end: number): { start: string; end: string } {
   const { from, to } = rangeOf(live.plain, start, end);
@@ -68,19 +63,15 @@ export function positionsFor(live: Pick<LiveText, "fragment" | "mapping" | "plai
   return { start: enc(first), end: enc(rel(to)) };
 }
 
-/**
- * The characters [start, end) a thread's positions hold in `live` now, when the text between them is
- * still exactly its quote; null otherwise (a position that no longer resolves, a passage typed over).
- */
+/** Null when the text between them is no longer exactly the quote, or a position no longer resolves. */
 export function passageAt(live: LiveText, positions: { start: string; end: string }, quote: string): { start: number; end: number } | null {
   const range = heldBy(live, positions);
   return range && live.plain.text.slice(range.start, range.end) === quote ? range : null;
 }
 
 /**
- * The characters [start, end) between a thread's positions in `live` now, whatever they say, or null when
- * the positions no longer resolve or hold nothing. A live page draws a thread here as people type in it,
- * as a clash's passage is drawn; the version cut decides whether it still holds its quote.
+ * Whatever they say, or null when they no longer resolve or hold nothing. A live page draws a thread here
+ * as people type in it; the version cut decides whether it still holds its quote.
  */
 export function heldBy(live: LiveText, positions: { start: string; end: string }): { start: number; end: number } | null {
   try {

@@ -5,6 +5,8 @@ import { EmptyState } from "@brand/react/feedback";
 import { SettingsGroup, SettingsRow } from "@brand/react/Frame";
 import { Icon } from "@brand/react/icons";
 import { Accordion } from "@brand/react/Navigation";
+import { originFor } from "@codefox/shared/apps/registry.ts";
+import { MAILBOX_KEYS, STEP_FACTS } from "@codefox/shared/contracts/config-state.ts";
 import type { AppId } from "@codefox/shared/contracts/events.ts";
 import { appDisplayName } from "@/components/app-mark";
 import { ServerOpButton, ServerOpDialog, ServerOpFailures, ServerOpSwitch } from "@/components/server-op";
@@ -15,36 +17,35 @@ import { loadWorkspace } from "@/lib/workspace";
 import { controlState, tryControlRead } from "@/modules/server-control/client";
 import { clearsToOn, configGroups, configView, type ConfigKey } from "@/modules/server-control/readers";
 import { CAPTCHA_KEYS, CaptchaSection, hasCaptcha } from "./captcha-section";
+import { MailboxSection, hasMailbox } from "./mailbox-section";
 
 export const metadata = { title: "Product settings" };
 export const dynamic = "force-dynamic";
 
-/** A setting's name as a person reads it: `TWILIO_AUTH_TOKEN` is "Twilio auth token". The name itself stays beside it. */
 const words = (key: string) => { const text = key.toLowerCase().replace(/_+/g, " ").trim(); return text.charAt(0).toUpperCase() + text.slice(1); };
 
 /**
- * One product's own settings on the server (`foxden config`, through the control service), in the order a person
- * uses them (`configGroups`): what is missing first; then what can be changed and says what it is for; and, folded
- * away, the settings with no description and the ones the server keeps to itself, which are shown by name and
- * state and never changed here. A setting that is simply on or off draws a switch: on sets the key, off clears it.
- * The server never sends a value, so a form starts empty and says so. What every product shares (the email sender,
- * Google, Microsoft) is set once on Connections and is not listed here at all. A change takes effect when the
- * product restarts, which the button in the heading does. Admin's own settings are a product's like any other.
+ * The server never sends a value, so a form starts empty. What every product shares is set on Connections and
+ * is not listed here. A change takes effect when the product restarts.
  */
 export default async function ProductSettingsPage({ params }: { params: Promise<{ app: string }> }) {
   const [admin, { app }, workspace, control] = await Promise.all([requireAdmin(), params, loadWorkspace(), controlState()]);
   const own = app === "management" && control.state === "on" && control.info.products.includes("management");
   const product = own ? { id: "management" as AppId, name: appDisplayName("management") } : workspace.products.find((row) => row.id === app);
   if (!product) notFound();
-  // The playground's shared demo shows a product's settings and changes none (`maySetUp`).
+  // The demo shows a product's settings and changes none.
   const owner = maySetUp(admin);
   const canAsk = control.state === "on" && control.info.reads.includes("config");
   const keys = canAsk ? configView(await tryControlRead("config", product.id as AppId)) : null;
   const offers = (op: string) => owner && control.state === "on" && control.info.ops.includes(op);
-  // A product with a captcha gets it as one setting (CaptchaSection), not as three rows to set one at a time.
+  // One setting, not three rows: the keys work only together.
   const captcha = keys !== null && hasCaptcha(keys);
-  const groups = configGroups((keys ?? []).filter((row) => !captcha || !(CAPTCHA_KEYS as readonly string[]).includes(row.key)));
-  const shown = (captcha ? 1 : 0) + groups.needed.length + groups.main.length + groups.more.length + groups.kept.length;
+  // Likewise: two values that work only together.
+  const mailbox = keys !== null && hasMailbox(keys);
+  const together: readonly string[] = [...(captcha ? CAPTCHA_KEYS : []), ...(mailbox ? MAILBOX_KEYS : [])];
+  const groups = configGroups((keys ?? []).filter((row) => !together.includes(row.key)));
+  const mirror = own ? null : workspace.products.find((row) => row.id === app)?.mirror ?? null;
+  const shown = (captcha ? 1 : 0) + (mailbox ? 1 : 0) + groups.needed.length + groups.main.length + groups.more.length + groups.kept.length;
 
   const row = (setting: ConfigKey) => (
     <SettingsRow key={setting.key} icon={<Icon name={setting.secret ? "key-round" : "sliders-horizontal"} />} label={words(setting.key)} hint={<>{setting.about && <>{setting.about} </>}<code className="fx-code">{setting.key}</code></>}>
@@ -64,7 +65,6 @@ export default async function ProductSettingsPage({ params }: { params: Promise<
     </SettingsRow>
   );
 
-  // Folded away, closed until asked for: most of a product's file is these, and none of it is where a person starts.
   const folded = [
     ...(groups.more.length > 0 ? [{ value: "more", title: "More settings", meta: <Chip tone="neutral">{groups.more.length}</Chip>, content: <>
       <p className="fx-hint">The product does not describe these, so they go by name.</p>
@@ -81,7 +81,6 @@ export default async function ProductSettingsPage({ params }: { params: Promise<
       <WorkspaceHeader title={product.name} description="Its own settings on the server." back={{ href: "/products", label: "Products" }}
         actions={offers("restart") && <ServerOpButton op="restart" fields={{ product: product.id }} label="Restart to apply" icon="refresh" size="default" done={`${product.name} is back, with its settings as they are now.`}
           confirm={own ? `Restart ${product.name}?\n\nThis console is away for a minute or two, and this page carries on by itself.` : `Restart ${product.name}?\n\nPeople using it are interrupted for a minute or two.`} />} />
-      {/* What a button on this page could not do, with the server's reason, until it is dismissed. */}
       <ServerOpFailures />
 
       {keys === null && <Card><EmptyState title="Nothing to show for this product" hint={control.state === "unreachable" ? "The server did not answer just now. Try again in a moment." : "Its settings are kept on the server, and Admin does not read them on this server."} /></Card>}
@@ -89,10 +88,13 @@ export default async function ProductSettingsPage({ params }: { params: Promise<
       {keys !== null && <div className="admin-settings">
         {groups.needed.length > 0 && <SettingsGroup title={`Needed (${groups.needed.length})`}>{groups.needed.map(row)}</SettingsGroup>}
         {captcha && <CaptchaSection product={product} keys={keys} canSet={offers("captcha-set")} canClear={offers("captcha-clear")} />}
+        {mailbox && <MailboxSection product={product} origin={originFor(product.id as AppId, process.env)} keys={keys}
+          arrived={mirror?.config?.links?.some((end) => end.id === STEP_FACTS.culpeoMailArrived && end.ready) ?? false}
+          canSend={mirror?.config?.items.some((item) => item.id === "email" && item.status === "ready") ?? false}
+          canSet={offers("config-set") && offers("restart")} />}
         {groups.main.length > 0 && <SettingsGroup title="Settings" description="A change takes effect when the product restarts.">{groups.main.map(row)}</SettingsGroup>}
         {folded.length > 0 && <Card><Accordion flush type="multiple" aria-label="The rest of this product's settings" items={folded} /></Card>}
         {shown === 0 && <Card><EmptyState title="Nothing of its own to set" hint="What it needs is shared with the others, on Connections." /></Card>}
-        {/* Said once: where the settings every product shares are. */}
         <p className="fx-hint">Email, Google and Microsoft are shared by every product: set them once on <Link className="admin-text-link" href="/server/connections">Connections</Link>.</p>
       </div>}
     </div>

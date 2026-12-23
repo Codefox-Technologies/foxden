@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { api, ApiError, errorMessage } from "@/lib/client/api";
+import { api, ApiError, errorMessage, write } from "@/lib/client/api";
 import type {
   KnowledgeAudience,
   KnowledgeSource,
@@ -10,8 +10,11 @@ import type {
 import { Button, Card, Select } from "@/packages/brand/react/controls";
 import { Field, FormActions } from "@/packages/brand/react/Form";
 import { Input } from "@/packages/brand/react/inputs";
+import { Combobox } from "@/packages/brand/react/Combobox";
+import { Segmented } from "@/packages/brand/react/Filter";
 import { FileDrop, FileList } from "@/packages/brand/react/FileDrop";
 import { Alert } from "@/packages/brand/react/Notice";
+import type { PageChoice } from "@codefox/shared/suite/library-pages.ts";
 import { toast, toastError } from "@/packages/brand/react/Toaster";
 
 export function SourceEditor({
@@ -21,20 +24,52 @@ export function SourceEditor({
   saved,
   reload,
   cancel,
+  page: begun,
 }: {
   workspace: StaffWorkspace;
+  /** A page in Documents to start with: one written up from an answer. */
+  page?: { id: string; title: string; inboxId?: string };
   source?: KnowledgeSource;
   initialVersion?: KnowledgeVersion;
   saved: (source: KnowledgeSource) => void;
   reload: () => Promise<void>;
   cancel: () => void;
 }) {
-  const key = `communications:staff:${workspace.user.id}:knowledge:${source?.id ?? "new"}:upload`;
+  const key = `communications:staff:${workspace.user.id}:knowledge:${source?.id ?? begun?.id ?? "new"}:upload`;
   const [draft, setDraft] = useState({
     title: initialVersion?.title ?? "",
-    audience: initialVersion?.audience ?? ("external" as KnowledgeAudience),
-    inboxId: source?.inboxId ?? workspace.inboxes[0]?.id ?? "",
+    audience: initialVersion?.audience ?? (null as KnowledgeAudience | null),
+    inboxId: source?.inboxId ?? workspace.inboxes.find((inbox) => inbox.id === begun?.inboxId)?.id ?? workspace.inboxes[0]?.id ?? "",
   });
+  const headers = { "X-Communications-User": workspace.user.id };
+  // Where Documents is connected a new source is a page in it, which can be read again when it changes; a file is the
+  // other way. A source that is a file stays one.
+  const [linked, setLinked] = useState(!!begun);
+  const [from, setFrom] = useState<"page" | "file">(source ? "file" : "page");
+  const [page, setPage] = useState(begun?.id ?? "");
+  const fromPage = linked && from === "page";
+  // Many pages are about one client, so a page starts as the team's own and answering customers from it is chosen. One
+  // written up from a reply was a customer's answer already.
+  const audience = draft.audience ?? (fromPage && !begun ? "internal" : "external");
+  useEffect(() => {
+    if (source) return;
+    let live = true;
+    // Refused with a pages_ code, it is connected and only this ask failed: the field says so when it is opened.
+    api<{ linked: boolean }>("/knowledge/pages", { headers }).then((answer) => live && setLinked(answer.linked), (failure) => live && setLinked(failure instanceof ApiError && !!failure.code?.startsWith("pages_")));
+    return () => { live = false; };
+    // `headers` is rebuilt every render; this is asked once for each time the form opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [source]);
+  async function choosePage(query: string, signal: AbortSignal) {
+    try {
+      const { pages } = await api<{ pages: PageChoice[] }>(`/knowledge/pages?q=${encodeURIComponent(query)}`, { headers, signal });
+      setError("");
+      return pages.map((p) => ({ value: p.ref.replace(/^page\//, ""), label: p.title, detail: p.detail ?? undefined }));
+    } catch (failure) {
+      if (!signal.aborted) setError(errorMessage(failure));
+      throw failure;
+    }
+  }
   const [ready, setReady] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
@@ -65,12 +100,12 @@ export function SourceEditor({
   }, [draft, key, ready]);
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!file || busy) return;
-    if (
+    if (busy || (fromPage ? !page : !file)) return;
+    if (!fromPage && file && (
       !file.size ||
       file.size > 5 * 1024 * 1024 ||
       !/\.(txt|md|pdf)$/i.test(file.name)
-    ) {
+    )) {
       setError(
         "Choose a non-empty text, Markdown or PDF file of at most 5 MB.",
       );
@@ -81,19 +116,17 @@ export function SourceEditor({
     setConflict(false);
     const form = new FormData();
     form.set("title", draft.title);
-    form.set("audience", draft.audience);
+    form.set("audience", audience);
     form.set("inboxId", draft.inboxId);
-    form.set("file", file);
+    if (file) form.set("file", file);
     if (source) {
       form.set("sourceId", source.id);
       form.set("expectedRevision", String(source.revision));
     }
     try {
-      const result = await api<KnowledgeSource>("/knowledge", {
-        method: "POST",
-        body: form,
-        headers: { "X-Communications-User": workspace.user.id },
-      });
+      const result = fromPage
+        ? await write<KnowledgeSource>("/knowledge/pages", { inboxId: draft.inboxId, audience, pageId: page }, "POST", headers)
+        : await api<KnowledgeSource>("/knowledge", { method: "POST", body: form, headers });
       // Account cookies can change before workspace polling catches up.
       const current = await api<StaffWorkspace>("/workspace");
       if (!mounted.current || current.user.id !== workspace.user.id) return;
@@ -119,13 +152,6 @@ export function SourceEditor({
       if (mounted.current) setBusy(false);
     }
   }
-  /* The four fields are the library's `Field` around the library's controls.
-     They were bare `<label>`s wrapping the control because `controls.tsx`'s
-     deprecated Field cloned its child to carry the id, and for a Select that id
-     landed on the native element behind the trigger — which moved what the
-     label pointed at. `Form.tsx`'s Field passes its id, label, hint and error
-     through context instead, which `Select`, `Input` and `FileDrop` all read,
-     so the labelling is right without a clone. */
   /* A new source already has the screen's own head saying what this is
      (KnowledgeWorkspace), so the card carries a title only where it is one
      card among several — the new version of a source that already exists. */
@@ -140,6 +166,28 @@ export function SourceEditor({
       }
     >
       <form className="knowledge-form" onSubmit={submit}>
+        {linked && !source && (
+          <Segmented
+            label="Where the text is"
+            value={from}
+            onValueChange={(value) => { setFrom(value as "page" | "file"); setError(""); }}
+            options={[{ value: "page", label: "A page in Documents" }, { value: "file", label: "A file" }]}
+          />
+        )}
+        {fromPage ? (
+          <Field label="Page" required hint="You hear when the page changes, and read it again with one press. A page marked internal or confidential is not listed.">
+            <Combobox
+              required
+              disabled={busy}
+              value={page}
+              onValueChange={setPage}
+              options={begun ? [{ value: begun.id, label: begun.title }] : undefined}
+              loadOptions={choosePage}
+              placeholder="Find a page by its title"
+              emptyText="No page of yours has that title."
+            />
+          </Field>
+        ) : (
         <Field label="Title" required>
           <Input
             required
@@ -149,6 +197,7 @@ export function SourceEditor({
             onValueChange={(title) => setDraft({ ...draft, title })}
           />
         </Field>
+        )}
         <Field
           label="Inbox"
           required
@@ -172,14 +221,14 @@ export function SourceEditor({
         <Field
           label="Audience"
           hint={
-            draft.audience === "external"
+            audience === "external"
               ? "External: approved evidence for visitor replies during its effective period. This does not publish a document on the web."
               : "Internal: staff only. This source will never be evidence for a visitor reply."
           }
         >
           <Select
             disabled={busy}
-            value={draft.audience}
+            value={audience}
             onChange={(event: ChangeEvent<HTMLSelectElement>) =>
               setDraft({ ...draft, audience: event.target.value as KnowledgeAudience })
             }
@@ -188,6 +237,7 @@ export function SourceEditor({
             <option value="internal">Internal</option>
           </Select>
         </Field>
+        {!fromPage && (
         <Field
           label="File"
           required
@@ -205,7 +255,8 @@ export function SourceEditor({
             }}
           />
         </Field>
-        {file && (
+        )}
+        {!fromPage && file && (
           <FileList
             files={[{ id: file.name, name: file.name, size: file.size, type: file.type, status: busy ? "uploading" : "queued" }]}
             disabled={busy}
@@ -246,7 +297,7 @@ export function SourceEditor({
             type="submit"
             variant="primary"
             loading={busy}
-            loadingLabel="Extracting text…"
+            loadingLabel={fromPage ? "Reading the page…" : "Extracting text…"}
             disabled={!ready || !workspace.inboxes.length}
           >
             Save draft
@@ -257,7 +308,7 @@ export function SourceEditor({
         </FormActions>
         {busy && (
           <p role="status" className="fx-hint">
-            Reading the file and preparing its text preview…
+            Reading the {fromPage ? "page" : "file"} and preparing its text preview…
           </p>
         )}
       </form>

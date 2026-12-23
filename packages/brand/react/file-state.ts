@@ -1,7 +1,4 @@
-/** Files and editable string lists, without browser or transport dependencies.
- * Limits are bytes. Status belongs to the caller that performs the upload.
- * The words are messages.files, passed in as the last argument.
- */
+/** Limits are bytes. Status belongs to the caller that performs the upload. */
 import { FILES_MESSAGES, type FilesMessages } from './messages/files.ts';
 
 /** The words the file rules speak. */
@@ -54,18 +51,6 @@ export function selectFiles<T extends FileLike>(files: readonly T[], rules: File
     if (reason) rejected.push({ file, reason }); else accepted.push(file);
   }
   return { accepted, rejected };
-}
-
-export type FileEvent = { type: 'start' } | { type: 'progress'; value: number } | { type: 'done' } | { type: 'fail'; error: string } | { type: 'retry' };
-/** Late progress cannot overwrite completion; only failed files can be retried. */
-export function transitionFile<T extends FileItem>(file: T, event: FileEvent): T {
-  if (event.type === 'start' && file.status === 'queued') return { ...file, status: 'uploading', error: undefined, progress: undefined };
-  if (event.type === 'retry' && file.status === 'failed') return { ...file, status: 'queued', error: undefined, progress: undefined };
-  if (file.status !== 'uploading') return file;
-  if (event.type === 'progress' && Number.isFinite(event.value)) return { ...file, progress: Math.max(file.progress ?? 0, Math.min(100, Math.max(0, event.value))) };
-  if (event.type === 'done') return { ...file, status: 'done', progress: 100, error: undefined };
-  if (event.type === 'fail') return { ...file, status: 'failed', error: event.error, progress: undefined };
-  return file;
 }
 
 export type ListValidator = (value: string, index: number, values: readonly string[]) => string | undefined | null;

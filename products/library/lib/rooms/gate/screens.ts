@@ -1,9 +1,4 @@
-/**
- * What a room's Gate tab draws (design §11.4): its steps in order with what each is set to,
- * the kinds the owner may add, who may decide an approval, the docs that can hold terms, every invitee's
- * progress through the gate (evaluated from one load, asking no source), the asks waiting on a decision,
- * and what each invitee did at each step. Reads only; ./manage.ts decides every change.
- */
+/** Asks no source. */
 import { and, asc, count, eq, isNull } from "drizzle-orm";
 import type { FennecDeal } from "@codefox/shared/contracts/library-fennec.ts";
 import { fennecPeer } from "@/lib/config/env";
@@ -42,13 +37,11 @@ export interface KindChoice {
 export interface StepCard {
   id: string;
   kind: string;
-  /** The kind's name, or "Unknown" for one this build does not know. */
   label: string;
   title: string;
   opensFor: OpensFor;
   opensForChoices: OpensFor[];
   config: Record<string, unknown>;
-  /** What it is set to, in a line. */
   summary: string;
   /** Why it keeps everyone out whatever they do, if it does. */
   warning: string | null;
@@ -58,7 +51,7 @@ export interface StepCard {
   resendable: boolean;
 }
 
-export interface PersonProgress {
+interface PersonProgress {
   id: string;
   name: string;
   email: string;
@@ -83,7 +76,6 @@ export interface GateScreen {
   gatedItems: number;
   docs: Candidate[];
   people: Array<{ id: string; name: string; email: string }>;
-  /** The room's invitees, for a step that names one (Corsac's signatory). */
   invitees: Array<{ id: string; name: string; email: string }>;
   owner: { id: string; name: string };
   dealLinked: boolean;
@@ -98,20 +90,19 @@ export interface GateScreen {
 export type GateDeal = { title: string; documents: FennecDeal["documents"] } | { error: string };
 
 /** The room's deal, read once for the tab (within the source budget); null with no deal or no Fennec. */
-export async function gateDeal(room: Pick<RoomRow, "organisationId" | "fennecDealId">): Promise<GateDeal | null> {
+async function gateDeal(room: Pick<RoomRow, "organisationId" | "fennecDealId">): Promise<GateDeal | null> {
   if (!room.fennecDealId || !fennecPeer()) return null;
   const got = await readDeal(room.organisationId, room.fennecDealId);
   if (!got.ok) return { error: LOOKUP_WORDS[got.why] };
-  if (!got.answer.found) return { error: "Fennec has no such deal any more." };
+  if (!got.answer.found) return { error: "The deal is no longer in Customers." };
   return { title: got.answer.deal.title, documents: got.answer.deal.documents };
 }
 
-/** The kinds the owner is offered, in order. */
-export const kindChoices = (kinds: readonly AnyKind[] = STEPS): KindChoice[] =>
+const kindChoices = (kinds: readonly AnyKind[] = STEPS): KindChoice[] =>
   kinds.map((k) => ({ kind: k.kind, label: k.label, describe: k.describe, title: k.title, opensFor: { default: k.opensFor.default, choices: [...k.opensFor.choices] }, connected: k.connected(), blocked: k.blocked?.() ?? null }));
 
 /** The people who can decide an approval: active people who can see the room. */
-export async function approverChoices(db: DbOrTx, room: RoomRow): Promise<Array<{ id: string; name: string; email: string }>> {
+async function approverChoices(db: DbOrTx, room: RoomRow): Promise<Array<{ id: string; name: string; email: string }>> {
   const all = await db
     .select({ id: users.id, name: users.name, email: users.email, role: users.role })
     .from(users)
@@ -124,7 +115,7 @@ export async function approverChoices(db: DbOrTx, room: RoomRow): Promise<Array<
 }
 
 function summarise(v: Prepared, people: Map<string, string>, deal: GateDeal | null = null): { summary: string; warning: string | null; resendable?: boolean } {
-  if (!v.kind) return { summary: `A kind this Vulpes does not know (${v.step.kind}).`, warning: "While it is in the gate, gated items stay locked for everyone. Remove it." };
+  if (!v.kind) return { summary: `A kind this server does not know (${v.step.kind}).`, warning: "While it is in the gate, gated items stay locked for everyone. Remove it." };
   if (v.config === null) return { summary: v.kind.describe, warning: "Its settings do not hold any more. Edit it, or remove it: until then gated items stay locked for everyone." };
   switch (v.kind.kind) {
     case "accept-terms": {
@@ -133,10 +124,10 @@ function summarise(v: Prepared, people: Map<string, string>, deal: GateDeal | nu
       return {
         summary: `${p.ok ? p.title : "Terms"}, version ${c.version}. ${c.askAgain ? "A newer version you publish is accepted again." : "One acceptance stands whatever you publish later."}`,
         warning: !p.ok
-          ? "The terms cannot be shown: their doc is in the trash, has left the room's sources, or that version may not leave Vulpes. Until it can, nobody gets past this step."
+          ? "The terms cannot be shown: their doc is in the trash, has left the room's sources, or that version may not leave Documents. Until it can, nobody gets past this step."
           : p.markdown.trim() === STARTER_TERMS.trim()
             ? // Ready-written legal terms go to a client only once someone here has read them (readiness L23).
-              "These are the starter terms Vulpes wrote, and nobody here has changed them yet. Read them, and change what you need, before people accept them."
+              "These are the starter terms, and nobody here has changed them yet. Read them, and change what you need, before people accept them."
             : null,
       };
     }
@@ -166,7 +157,7 @@ function summarise(v: Prepared, people: Map<string, string>, deal: GateDeal | nu
       const c = v.config as DealDocumentConfig;
       const p = v.prepared as PreparedDealDocument | null;
       if (!v.kind.connected()) return { summary: v.kind.describe, warning: NOT_CONNECTED_NOTICE };
-      if (!p?.dealId) return { summary: v.kind.describe, warning: "This room is not linked to a Fennec deal, so nobody gets past this step. Make the room from the deal's Rooms card in Fennec." };
+      if (!p?.dealId) return { summary: v.kind.describe, warning: "This room is not linked to a deal in Customers, so nobody gets past this step. Make the room from the deal's Rooms card in Customers." };
       if (!c.kind) return { summary: v.kind.describe, warning: "Choose which of the deal's documents it follows: until then nobody gets past this step." };
       // What the gate last read of it, else the deal as this tab read it (before anyone has visited).
       const listed = deal && "documents" in deal ? deal.documents.find((d) => d.kind === c.kind) : undefined;
@@ -175,9 +166,9 @@ function summarise(v: Prepared, people: Map<string, string>, deal: GateDeal | nu
       const who = p.doc?.signatoryName ? ` ${p.doc.signatoryName} signs it.` : "";
       return {
         summary: kind && !kind.milestoneListed
-          ? `The deal's ${label}, as its paper stands in Fennec: the deal's pipeline has no ${kind.signedStep} step, so a milestone marked by hand does not count.${who}`
-          : `The deal's ${label}, signed however Fennec recorded it: its paper signed, or its signed step marked on the deal.${who}`,
-        warning: (kind && !kind.label) || (deal && "documents" in deal && !listed) ? `The deal's pipeline no longer lists "${c.kind}" in Fennec.` : null,
+          ? `The deal's ${label}, as its paper stands in Customers: the deal's pipeline has no ${kind.signedStep} step, so a milestone marked by hand does not count.${who}`
+          : `The deal's ${label}, signed however that was recorded in Customers: its paper signed, or its signed step marked on the deal.${who}`,
+        warning: (kind && !kind.label) || (deal && "documents" in deal && !listed) ? `The deal's pipeline no longer lists "${c.kind}" in Customers.` : null,
       };
     }
     default:

@@ -13,14 +13,12 @@ import { formValues } from "@/lib/form-values";
 import { isMiss, latestAgreedDay, MOVED_BY, SETTABLE_OUTCOMES, type NextStep } from "@/modules/meetings/rules";
 
 /**
- * "Add meeting", in a dialog the lead page opens: when it starts, and the day
- * it was agreed (today unless changed). A meeting that already happened can't have been agreed after its
- * start, so its own day caps the agreed date and replaces a later default.
+ * A meeting that already happened can't have been agreed after its start, so its own day caps the agreed
+ * date and replaces a later default.
  */
 export function AddMeetingForm({ leadId, today }: { leadId: string; today: string }) {
   const t = useTranslations("meetingsBox");
-  // Both fields are controlled: React keeps a controlled field's value through
-  // the reset React 19 runs on every submit, so a refusal keeps what was typed.
+  // Controlled: React 19 resets the form on every submit, so a refusal keeps what was typed.
   const [start, setStart] = useState("");
   const [agreed, setAgreed] = useState(today);
   const latest = latestAgreedDay(start, today);
@@ -57,11 +55,9 @@ export function AddMeetingForm({ leadId, today }: { leadId: string; today: strin
 }
 
 /**
- * "Set outcome" on one meeting, or the Confirm of Fennec's suggestion
- * (`confirm`), in a dialog the lead page opens, which fixes the outcome to the suggested one. A
- * no-show or a cancellation asks for the next step and cannot be saved without
- * one; the lead's second miss offers Nurture first, and the prospect's second
- * reschedule is such a miss. Sat and No-show wait until the meeting started.
+ * `confirm` fixes the outcome to the suggested one. A no-show or a cancellation cannot be saved without a
+ * next step; the lead's second miss offers Nurture first, and the prospect's second reschedule is such a
+ * miss. Sat and No-show wait until the meeting started.
  */
 export function MeetingOutcomeForm({
   meetingId,
@@ -83,19 +79,18 @@ export function MeetingOutcomeForm({
   leadId: string;
   defaultOutcome: string;
   nextStepDefault: NextStep;
-  /** The next steps on offer: Nurture only while its stage is active (Corwin). */
+  /** Nurture only while its stage is active. */
   nextSteps: readonly NextStep[];
   /** A miss recorded here would be the lead's second. */
   secondMiss: boolean;
-  /** The next step as stored: a decided meeting reopens on it, not on the default. */
+  /** As stored: a decided meeting reopens on it, not on the default. */
   nextStep: string | null;
   /** A reschedule needs the new date unless the calendar already made the new meeting. */
   needsNewDate: boolean;
-  /** The meeting's start has passed, so it can be marked Sat or No-show. */
   started: boolean;
   /** A converted or disqualified lead: no next step. */
   decided: boolean;
-  /** Who moved it, as stored (the calendar may have set it): the choice starts there. */
+  /** As stored (the calendar may have set it): the choice starts there. */
   movedBy: string | null;
   reasons: Array<{ value: string; label: string }>;
   today: string;
@@ -105,8 +100,8 @@ export function MeetingOutcomeForm({
   const [outcome, setOutcome] = useState(defaultOutcome);
   const [nextStep, setNextStep] = useState<NextStep>((storedNextStep as NextStep | null) ?? nextStepDefault);
   const [movedBy, setMovedBy] = useState(storedMovedBy ?? "");
-  // React 19 resets the form on every submit, a refused one too, so what was
-  // typed comes back through each field's defaultValue (see lib/form-values).
+  // React 19 resets the form on every submit, a refused one too, so what was typed comes back through
+  // defaultValue (see lib/form-values).
   const [v, setV] = useState<Record<string, string>>({});
   const save = async (prev: ActionState, form: FormData) => {
     const result = await setMeetingOutcomeAction(meetingId, leadId, prev, form);
@@ -114,8 +109,8 @@ export function MeetingOutcomeForm({
     return result;
   };
   const rescheduled = outcome === "rescheduled";
-  // "One deliberate rebook": the prospect moving it again is a second miss,
-  // also when the calendar already booked the new date.
+  // "One deliberate rebook": the prospect moving it again is a second miss, also when the calendar already
+  // booked the new date.
   const secondReschedule = rescheduled && movedBy === "prospect" && secondMiss;
   const asksNextStep = !decided && (isMiss(outcome) || secondReschedule);
   return (
@@ -195,7 +190,6 @@ export function MeetingOutcomeForm({
       ) : null}
       {rescheduled ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {/* Nurture or Drop out after a reschedule books no new meeting. */}
           {!needsNewDate || (secondReschedule && nextStep !== "rebook") ? null : (
             <>
               <Field label={t("newStartsAt")} className="sm:col-span-2">
@@ -223,7 +217,6 @@ export function MeetingOutcomeForm({
   );
 }
 
-/** "Remove" on an Upcoming meeting added by mistake, behind the house confirm. */
 export function RemoveMeetingButton({ meetingId, leadId, when }: { meetingId: string; leadId: string; when: string }) {
   const t = useTranslations("meetingsBox");
   return (

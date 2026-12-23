@@ -39,23 +39,17 @@ import { useRoomSide } from "./RoomWork";
 import e from "./editor.module.css";
 
 /**
- * A room, built where it is seen (owner). This is the visitor's
- * front page itself, drawn with the parts the visitor's page draws (components/rooms/front/Front.tsx) from what
- * someone who has just arrived is served (lib/rooms/front-data.ts `arrivingFront`), with the editing on it: the
- * name and the welcome message are written in place, pages are added where the list is and dragged into order, a
- * section is named in place, and each item has one quiet menu for the rare things. Someone who may only see the
- * room gets the same page with nothing to press.
+ * Drawn with the visitor's own parts (components/rooms/front/Front.tsx) from what someone who has just
+ * arrived is served (`arrivingFront`), with the editing on it. Someone who may only see the room gets
+ * nothing to press.
  */
 
 export interface RoomEditorProps {
   roomId: string;
   roomName: string;
   manage: boolean;
-  /** The room wears this: its accent as CSS variables, and its logo. */
   accent: Record<string, string>;
-  /** A brand colour is set for the room (its own, Library's or the company's): what "Design it with AI" may promise. */
   brandColour?: boolean;
-  /** The room's space by name: where a page made for the room is saved, said before it is made. */
   spaceName?: string | null;
   logo: { src: string; external: boolean } | null;
   lookName: string | null;
@@ -68,24 +62,18 @@ export interface RoomEditorProps {
   steps: OpensStepRef[];
   sources: ReferenceSource[];
   spaces: PickerSpace[];
-  /** Just made: the way to add pages is ready under the cursor. */
   fresh?: boolean;
-  /** Just made to be a page of its own design: it opens on designing it. */
   design?: boolean;
-  /** The page's `frame-src` guard, for an interactive front page drawn here (lib/artifacts/csp.ts). */
   frameGuard: string;
   /** A custom front page made on this published room and not yet used (lib/rooms/front-design.ts): visitors do not get it. */
   frontDraft?: { pageId: string; title: string } | null;
-  /** A custom room (its home is an interactive page a newcomer is served): what its page leaves for the room to draw. Null for any other room. */
-  leftOut?: { items: boolean; ask: boolean; /** Whether the page places the room's name, the sender's card and the welcome message. */ name: boolean; sender: boolean; note: boolean; /** What its links name that the room does not hold. */ missing: string[] } | null;
-  /** Null when AI can draft a front page here; else why not. */
+  leftOut?: { items: boolean; ask: boolean; name: boolean; sender: boolean; note: boolean; missing: string[] } | null;
   aiOff: string | null;
 }
 
 const pagesWord = (n: number) => (n === 1 ? "1 page" : `${n} pages`);
 const keyOf = (section: string | null) => section?.trim().toLowerCase() || "";
 
-/** The room's name, written where it is read: Enter or leaving the field saves, Escape puts it back. */
 function TitleField({ roomId, name }: { roomId: string; name: string }) {
   const [value, setValue] = useState(name);
   const [, start] = useTransition();
@@ -104,7 +92,6 @@ function TitleField({ roomId, name }: { roomId: string; name: string }) {
       }
     });
   };
-  // As tall as the name is long: it wraps as the heading a visitor reads does.
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     const el = field.current;
@@ -137,14 +124,12 @@ function TitleField({ roomId, name }: { roomId: string; name: string }) {
   );
 }
 
-/** The welcome message, written on the card people arrive at: saved when the field is left. */
 function NoteField({ roomId, note }: { roomId: string; note: string | null }) {
   const saved = note ?? "";
   const [value, setValue] = useState(saved);
   const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => setValue(note ?? ""), [note]);
-  // The field is as tall as its words, as the paragraph a visitor reads is.
   useEffect(() => {
     const el = field.current;
     if (!el) return;
@@ -185,7 +170,6 @@ function NoteField({ roomId, note }: { roomId: string; note: string | null }) {
   );
 }
 
-/** A section's heading, named in place. Blank takes the heading off. */
 function HeadingField({ heading, placeholder, onSave, autoFocus }: { heading: string; placeholder: string; onSave: (next: string) => void; autoFocus?: boolean }) {
   const [value, setValue] = useState(heading);
   useEffect(() => setValue(heading), [heading]);
@@ -212,7 +196,6 @@ function HeadingField({ heading, placeholder, onSave, autoFocus }: { heading: st
   );
 }
 
-/** Asks one name: a new section's heading. */
 function NameDialog({ ask, onClose }: { ask: { title: string; hint: string; done: (name: string) => void } | null; onClose: () => void }) {
   const [name, setName] = useState("");
   useEffect(() => setName(""), [ask]);
@@ -241,12 +224,11 @@ function NameDialog({ ask, onClose }: { ask: { title: string; hint: string; done
 }
 
 /**
- * The list as the editor holds it: one flat run of rows, a heading and then the pages under it, so a page dragged
- * (or moved with Alt and the arrows) past a heading has changed section, and a heading moved takes the line between
- * two sections with it. What is saved is read back off the run: its order, and for each page the heading above it.
+ * One flat run of rows, a heading and then the pages under it, so a page moved past a heading has changed
+ * section. What is saved is read back off the run: its order, and for each page the heading above it.
  */
 type Line =
-  | { kind: "head"; id: string; label: string; /** The owner's heading; null for "Also in this room", the pages given none under a headed section. */ section: string | null; heading: string }
+  | { kind: "head"; id: string; label: string; section: string | null; heading: string }
   | { kind: "item"; id: string; label: string; item: FrontItemData; locked: boolean };
 
 const headId = (section: string | null) => `head:${keyOf(section) || "__rest"}`;
@@ -263,7 +245,6 @@ export function RoomEditor({ roomId, roomName, manage, accent, brandColour = fal
     return !!came && living.has(came.id);
   };
 
-  /** The served sections as rows, then the headings named here that hold nothing yet. */
   const linesOf = (sections: readonly FrontSectionData[], empty: readonly string[]): Line[] => {
     const out: Line[] = [];
     for (const s of sections) {
@@ -275,7 +256,6 @@ export function RoomEditor({ roomId, roomName, manage, accent, brandColour = fal
     return out;
   };
   const [lines, setLines] = useState<Line[]>(() => linesOf(front.sections, []));
-  // What the server now serves, keeping the headings named here that still hold nothing.
   useEffect(() => {
     setLines((was) => linesOf(front.sections, emptyHeads(was)));
     // The served list is the one thing that redraws it.
@@ -291,7 +271,6 @@ export function RoomEditor({ roomId, roomName, manage, accent, brandColour = fal
   const [help, setHelp] = useState(false);
   const addButton = useRef<HTMLButtonElement>(null);
   const newSection = () => setNaming({ title: "New section", hint: "A heading to group pages under. Drag pages under it, or add pages to it.", done: addSection });
-  // The rare things, asked for from Settings (RoomMore): a section, a signed document, a page of its own design, or the list again.
   const asked = useRoomSide()?.option ?? null;
   const answered = useRef(asked?.n ?? 0);
   useEffect(() => {
@@ -317,7 +296,6 @@ export function RoomEditor({ roomId, roomName, manage, accent, brandColour = fal
     return n;
   };
   const withdrawn = rows.filter((r) => r.item.withdrawnAt);
-  /** Some pages are ordered by hand and some follow their space: each that follows says so in its row. */
   const mixedOrder = lines.some((l) => l.kind === "item" && l.locked) && lines.some((l) => l.kind === "item" && !l.locked);
 
   /** Whether `call` did it: a refusal and a throw (offline, a 500) are both said in a toast titled `title`. */
@@ -328,8 +306,8 @@ export function RoomEditor({ roomId, roomName, manage, accent, brandColour = fal
   };
 
   /**
-   * Saves what the list now shows: its order (item by item, or, where whole spaces and folders keep up, they and the
-   * pages added alone) and each page's heading where that changed. A refusal puts the list back.
+   * Where whole spaces and folders keep up, they and the pages added alone are ordered, not each item. A
+   * refusal puts the list back.
    */
   const persist = (given: Line[], said?: string) => {
     const was = lines;
@@ -362,7 +340,6 @@ export function RoomEditor({ roomId, roomName, manage, accent, brandColour = fal
     });
   };
 
-  /** What a reorder by hand did, said when a page changed section. */
   const reordered = (next: Line[]) => {
     const before = sectionsOf(lines);
     const after = sectionsOf(next);
@@ -371,7 +348,6 @@ export function RoomEditor({ roomId, roomName, manage, accent, brandColour = fal
     persist(next, one ? (after.get(one.id) ? `${one.label} is under ${after.get(one.id)} now.` : `${one.label} is under no heading now.`) : undefined);
   };
 
-  /** One step up or down, over a heading (into the section beyond it) and over a whole space's pages at once. */
   const moveItem = (id: string, by: -1 | 1) => {
     const at = lines.findIndex((l) => l.id === id);
     let to = at + by;
@@ -388,7 +364,6 @@ export function RoomEditor({ roomId, roomName, manage, accent, brandColour = fal
     while (lines[to]?.kind === "item" && (lines[to] as Extract<Line, { kind: "item" }>).locked) to += by;
     return to >= 0 && to < lines.length;
   };
-  /** A section and its pages, as one block. */
   const blockOf = (list: Line[], id: string) => {
     const from = list.findIndex((l) => l.id === id);
     let to = from + 1;
@@ -399,7 +374,6 @@ export function RoomEditor({ roomId, roomName, manage, accent, brandColour = fal
     const { from, to } = blockOf(lines, id);
     const block = lines.slice(from, to);
     const rest = [...lines.slice(0, from), ...lines.slice(to)];
-    // Up: before the section above (or the pages at the top). Down: after the section below.
     let at = from;
     if (by < 0) {
       at = from - 1;
@@ -487,7 +461,6 @@ export function RoomEditor({ roomId, roomName, manage, accent, brandColour = fal
     });
   };
 
-  /** The room already uses what a room for a few documents hides (sections, or steps people take before something opens): then each row's menu shows it all, as before. */
   const inUse = headings.length > 0 || steps.length > 0 || rows.some((r) => r.item.gated);
   const itemMenu = (item: FrontItemData, index: number) => {
     const row = rowOf.get(item.id);
@@ -495,7 +468,6 @@ export function RoomEditor({ roomId, roomName, manage, accent, brandColour = fal
     const o = row ? opensChoices(row.item, steps) : null;
     const mine = sectionAt.get(item.id) ?? null;
     const others = headings.filter((h) => keyOf(h) !== keyOf(mine));
-    // A room for a few documents: move it, open it, take it out. The rest waits behind More options, until the room uses it.
     if (!inUse)
       return (
         <Menu>
@@ -584,7 +556,6 @@ export function RoomEditor({ roomId, roomName, manage, accent, brandColour = fal
               </MenuSubContent>
             </MenuSub>
           ) : (
-            // No section to move to yet: the one choice there is, in the words the simpler menu uses (readiness L29).
             <MenuItem onSelect={() => setNaming({ title: "New section", hint: `${item.title} moves into it.`, done: (name) => moveTo(item.id, name) })}>Put it under a heading…</MenuItem>
           )}
           {index > 0 && lines[index - 1]?.kind === "item" && <MenuItem onSelect={() => setNaming({ title: "Start a section here", hint: `${item.title} and what follows it go under the new heading.`, done: (name) => startSection(item.id, name) })}>Start a section here…</MenuItem>}
@@ -616,16 +587,13 @@ export function RoomEditor({ roomId, roomName, manage, accent, brandColour = fal
   const itemRow = (item: FrontItemData, index: number) => {
     const row = rowOf.get(item.id);
     const came = entryOf(item.id);
-    // A document another product keeps: where it comes from, and the last time its source refused a visitor it, are the owner's to know.
-    const source = row?.reference ? `${row.reference.app === "corsac" ? "A signed document from Corsac" : "A document Fennec keeps"}, shown by reference${row.refusal ? `. Last refused${row.refusal.for ? ` to ${row.refusal.for}` : ""} ${formatRelativeTime(row.refusal.at)}: ${row.refusal.words}` : ""}` : null;
+    const source = row?.reference ? `${row.reference.app === "corsac" ? "A signed document" : "A document kept in Customers"}, shown by reference${row.refusal ? `. Last refused${row.refusal.for ? ` to ${row.refusal.for}` : ""} ${formatRelativeTime(row.refusal.at)}: ${row.refusal.words}` : ""}` : null;
     return (
       <>
         <div className={`${visitor.item} ${e.row}`} data-room-item={item.id}>
           <FrontItem
             item={item}
             mark={
-              // Why this page has no handle, said where the handle would be reached for.
-              // Where every page follows its space, the line over the list has said it once.
               manage && came && follows(item.id) && mixedOrder ? (
                 <span className={e.followsNote} title={`${came.name} is in this room whole and keeps up, so its pages stay in the order they have there. Move a page in ${came.name} to move it here.`}>
                   <Icon name="refresh" />
@@ -731,7 +699,6 @@ export function RoomEditor({ roomId, roomName, manage, accent, brandColour = fal
     </ul>
   );
 
-  // What keeps up and what was added whole, said once above the list, with the way to take it out.
   const wholes = content.entries.map((w) => {
     const menu = manage && (
       <Menu>
@@ -774,7 +741,6 @@ export function RoomEditor({ roomId, roomName, manage, accent, brandColour = fal
     );
   });
 
-  // What the room withholds: while it keeps up, each page not shown or shown in an older version; pinned, each item it will not serve.
   const held = content.held;
   // Pages held back in spaces this person cannot read: counted and explained, never named.
   const unnamed = content.heldUnnamed;
@@ -782,7 +748,6 @@ export function RoomEditor({ roomId, roomName, manage, accent, brandColour = fal
   const home = front.home;
   const homeRow = home ? rowOf.get(home.id) : null;
   const framed = !!home && manage && home.kind === "artifact";
-  // A custom room: the page is the whole room for a visitor, so nothing of the standard page is drawn round it here either.
   const whole = !!home?.served;
   const elements = useMemo(
     () => ({ name: roomName, sender: owner ? { name: owner, organisation } : null, note: note ? fillNote(note, front.fields) : null, items: elementItems(front.sections), ask: { on: false, to: owner?.split(/\s+/)[0] ?? null, note: "People ask you here. Nothing is sent from this screen." } }),
@@ -825,7 +790,6 @@ export function RoomEditor({ roomId, roomName, manage, accent, brandColour = fal
         )}
       </div>
       {framed ? (
-        // The page itself, as someone arriving gets it: the same sandboxed frame, with nobody's name filled in.
         <div className={e.homeStage}>
           <ArtifactFrame
             key={`${home.id}:${homeRow?.shown ?? ""}:${homeRow?.latest ?? ""}`}
@@ -843,7 +807,6 @@ export function RoomEditor({ roomId, roomName, manage, accent, brandColour = fal
         </div>
       ) : (
         <p className={e.homeNote}>
-          {/* Preview is the bar's, for the people who manage the room: nobody else is pointed at it. */}
           {!manage
             ? home.kind === "doc"
               ? "A page of your library opens the room, drawn in the room's own look."
@@ -877,7 +840,6 @@ export function RoomEditor({ roomId, roomName, manage, accent, brandColour = fal
   return (
     <div className={e.canvas}>
       <div className={`${visitor.page} ${e.paper}`} style={accent as CSSProperties} data-room-canvas="">
-        {/* A custom room is its page: no bar, greeting or sender's card is drawn round it for a visitor, so none is here. */}
         {whole ? (
           homeSection
         ) : (
@@ -895,7 +857,7 @@ export function RoomEditor({ roomId, roomName, manage, accent, brandColour = fal
               <h2 id="room-holds" className={visitor.eyebrow}>
                 Behind the page
               </h2>
-              <p className="fx-hint">Vulpes draws none of this round your page. Each is yours to place in it, and says here whether your page does.</p>
+              <p className="fx-hint">None of this is drawn round your page. Each is yours to place in it, and says here whether your page does.</p>
               <div className={e.holdsField} data-room-part="name">
                 <span className="fx-label">The room's name</span>
                 {manage ? <TitleField roomId={roomId} name={roomName} /> : <span>{roomName}</span>}
@@ -980,7 +942,6 @@ export function RoomEditor({ roomId, roomName, manage, accent, brandColour = fal
                 <PlusIcon />
                 <span>Add documents</span>
               </button>
-              {/* A room that already has sections keeps the way to another in reach; one without finds it under Settings. */}
               {headings.length > 0 && (
                 <button type="button" className="fx-btn fx-btn-ghost" onClick={newSection}>
                   Add a section
@@ -1029,7 +990,6 @@ export function RoomEditor({ roomId, roomName, manage, accent, brandColour = fal
               />
             </div>
           )}
-          {/* The question box people get under the list, as it will stand: nothing is sent from here. */}
           {(total > 0 || home) && !whole && (
             <div className={e.askGhost} aria-label="What people see under the list">
               <AskForm token="" item={null} asked={null} contact={null} to={owner} home preview offNote={manage ? "People ask you here. Each question reaches you in Activity and your inbox, and your answer shows to them alone." : "People ask their questions here."} />
@@ -1038,7 +998,6 @@ export function RoomEditor({ roomId, roomName, manage, accent, brandColour = fal
         </div>
         <div className={visitor.foot}>
           <span>
-            {/* A name that ends in its own full stop ("Larkmoor Supply Co.") is not given a second one. */}
             A room from {organisation}
             {organisation.endsWith(".") ? "" : "."} <FrontCredit />
           </span>
@@ -1091,7 +1050,6 @@ export function RoomEditor({ roomId, roomName, manage, accent, brandColour = fal
   );
 }
 
-/** The heading each page stands under, read off the run: the last heading above it, or none. */
 function sectionsOf(lines: readonly Line[]): Map<string, string | null> {
   const out = new Map<string, string | null>();
   let section: string | null = null;
@@ -1102,12 +1060,10 @@ function sectionsOf(lines: readonly Line[]): Map<string, string | null> {
   return out;
 }
 
-/** The headings named on this screen that hold nothing yet (a heading lives in the room once a page is under it). */
 function emptyHeads(lines: readonly Line[]): string[] {
   return lines.flatMap((l, i) => (l.kind === "head" && l.section && lines[i + 1]?.kind !== "item" ? [l.section] : []));
 }
 
-/** An "Opens" choice in the menu's own words: no talk of other screens. */
 function opensLabel(c: { value: string; label: string }): ReactNode {
   if (c.value === "now") return "Straight away";
   if (c.value === "nda") return "After they accept an NDA";

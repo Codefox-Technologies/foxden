@@ -1,16 +1,9 @@
 /**
- * Captcha keys are asked about before they are saved, as a mail key is (`verify-mail.ts`): a made-up secret would
- * wall every respondent of every form that asks for a captcha, and nobody would hear of it until a form stopped
- * receiving answers.
- *
- * One siteverify call with a token that cannot be valid answers it: a real secret is told "bad token"
- * (`invalid-input-response`), a made-up one `invalid-input-secret`. hCaptcha also takes the site key and says when the
- * two belong to different accounts. Turnstile cannot check a site key from a server; a wrong one shows as a widget
- * that does not load on the form.
- *
- * It refuses only what the provider refuses. No answer, or one nobody expected (a test key that passes everything),
- * goes ahead with a note: this must never be why working keys cannot be saved. Pampas runs the same check on its
- * own settings page (products/pampas/lib/anti-spam/captcha-keys.ts, `checkCaptchaKeys`).
+ * A made-up secret would wall every respondent, so it is asked about before it is saved, with a token that
+ * cannot be valid: a real secret answers `invalid-input-response`, a made-up one `invalid-input-secret`.
+ * hCaptcha also checks the site key; Turnstile cannot from a server.
+ * Refuses only what the provider refuses: no answer, or an unexpected one, goes ahead with a note. Pampas runs
+ * the same check (products/pampas/lib/anti-spam/captcha-keys.ts).
  */
 
 const VERIFY_URL = {
@@ -18,7 +11,7 @@ const VERIFY_URL = {
   hcaptcha: "https://api.hcaptcha.com/siteverify",
 } as const;
 
-export type CaptchaSetVerdict = { refused: string | null; note: string };
+type CaptchaSetVerdict = { refused: string | null; note: string };
 
 export async function checkCaptchaSet(
   params: { provider?: unknown; siteKey?: unknown; secret?: unknown },

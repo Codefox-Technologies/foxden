@@ -11,11 +11,6 @@ import { resolveTarget, type Target } from "./target.ts";
 import type { Capabilities, Env } from "./term/capabilities.ts";
 import { failJson } from "./term/json.ts";
 
-// The flag parser itself is a leaf module (main.ts loads it on every invocation
-// and must not drag this file's imports along); re-exported so callers of
-// product.ts still find it here.
-export { DEFAULT_PRODUCT, splitProduct, type ProductArgs } from "./product-flag.ts";
-
 /** Box (`--host`) and product flag together, either refusal printed on stderr
  * rather than thrown: the shape every `run` wants. `rest` has both flags
  * removed. A mistyped `--product` is refused here, before any connection; WHICH

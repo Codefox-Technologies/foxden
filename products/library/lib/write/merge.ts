@@ -1,30 +1,18 @@
 /**
- * The three-way merge of an outside write into a live doc (design §6.5 point 4), block by block.
- *
- * The three texts (the session's base version, the live doc as markdown, the incoming write) are
- * each read through the codec into top-level blocks, and diff3 (lib/doc/diff.ts) merges the three block lists.
- * A block equals another when it says the same thing the same way (`blockKey`): its ProseMirror
- * JSON, less the attributes that only say where it sits. An empty paragraph is no block at all:
- * markdown cannot hold one, so the codec neither writes one nor reads one back, and a live doc's
- * empty paragraphs (Enter pressed twice) never shift a block or make a clean merge clash.
- *
- * Its rules are GNU diff3's, as git's are for lines: a change on one side merges; the same change on
- * both merges once; changes on both sides to the same blocks, or to blocks next to each other, or
- * two insertions at one point, clash. Each clash keeps the live side in the merged doc and records
- * all three sides, so nothing anyone typed is dropped and nothing is applied blind. Three docs too
- * different to diff in bounded time (the diff's budget) are one clash, the whole doc: the merge runs
- * under the page lock, so it must never take long.
+ * Changes on both sides to the same blocks, or to blocks next to each other, clash, as in GNU diff3. An
+ * empty paragraph is no block: markdown cannot hold one, so counting it would shift blocks and make a
+ * clean merge clash. A clash keeps the live side and records all three. Past the diff's budget the whole
+ * doc is one clash, since the merge runs under the page lock.
  */
 import { diff3Merge } from "@/lib/doc/diff";
 import type { Node } from "@tiptap/pm/model";
 import { blockKey, docToMarkdown, markdownToDoc, schema } from "@/lib/doc/codec";
 
 /** A paragraph with nothing in it: what the codec skips when it writes markdown. */
-export function isEmptyParagraph(node: Node): boolean {
+function isEmptyParagraph(node: Node): boolean {
   return node.type.name === "paragraph" && node.childCount === 0;
 }
 
-/** A doc's top-level blocks, empty paragraphs left out. An empty doc has none. */
 export function blocksOf(md: string): Node[] {
   const blocks: Node[] = [];
   markdownToDoc(md).forEach((n) => {
@@ -33,7 +21,6 @@ export function blocksOf(md: string): Node[] {
   return blocks;
 }
 
-/** Whether two block lists say the same thing, block for block. */
 export function sameBlocks(a: readonly Node[], b: readonly Node[]): boolean {
   return a.length === b.length && a.every((n, i) => blockKey(n) === blockKey(b[i]!));
 }

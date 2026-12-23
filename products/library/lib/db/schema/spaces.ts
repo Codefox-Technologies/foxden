@@ -3,22 +3,21 @@ import type { PersonHue } from "@/packages/brand/react/person-hues";
 import { boolean, integer, jsonb, pgTable, primaryKey, smallint, text, timestamp } from "drizzle-orm/pg-core";
 
 /**
- * The mechanism a space runs on (0043): made at sign-in (`personal`), made by people (`shared`), or its pages come
- * from git (`mirrored`). What kind of space it is to the organisation (a team's, a client's, a matter's) is its
- * type (`space_types`), which every shared and mirrored space has.
+ * How a space came to be: made at sign-in (`personal`), made by people (`shared`), or its pages come from
+ * git (`mirrored`). What it is to the organisation is its type (`space_types`).
  */
 export type SpaceKind = "personal" | "shared" | "mirrored";
 /**
- * The door a space came in through (0002); `fennec` for a space Fennec's events make (0022), `suite` for a
- * product's own space its first filing makes (0042).
+ * The door a space came in through; `fennec` for one Fennec's events make, `suite` for a product's own,
+ * made by its first filing.
  */
 export type SpaceChannel = "editor" | "mcp" | "import" | "fennec" | "suite";
 export type PageKind = "doc" | "artifact" | "file";
-/** Who may comment on a space's pages, and who may suggest changes to them (0030, §6.7, §6.8). */
+/** Who may comment on a space's pages, and who may suggest changes to them (0030). */
 export type CollaborationFrom = "readers" | "editors";
 /** Who is asked to review a suggestion (0030): the page's editors who watch it (else the managers), every editor, or the managers. */
 export type ReviewAsks = "watchers" | "editors" | "managers";
-/** Whom a template is for (0035, §7.2): its own space (its editors mark it), or the whole organisation (an admin marks it). */
+/** Whom a template is for (0035): its own space (its editors mark it), or the whole organisation (an admin marks it). */
 export type TemplateScope = "space" | "organisation";
 
 export const spaces = pgTable("spaces", {
@@ -34,7 +33,7 @@ export const spaces = pgTable("spaces", {
   createdBy: text("created_by"),
   /** No default: every insert says which door it came through. */
   createdChannel: text("created_channel").notNull().$type<SpaceChannel>(),
-  /** §8.3: MCP writes land as versions rather than proposals. Library sets it for a space made through MCP. */
+  /** MCP writes land as versions rather than proposals. Library sets it for a space made through MCP. */
   aiWritesDirectly: boolean("ai_writes_directly").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   /** Its type (0043); NULL only for a personal space. */
@@ -48,7 +47,7 @@ export const spaces = pgTable("spaces", {
   hue: text("hue").$type<PersonHue>(),
   /** The space's own upload quota in MB, an admin's; NULL is the operator's default, 0 none (0015). */
   uploadQuotaMb: integer("upload_quota_mb"),
-  /** §8.4: its editors may share its pages outside the organisation (by email, by link). Only managers switch it on (0021). */
+  /** Its editors may share its pages outside the organisation (by email, by link). Only managers switch it on (0021). */
   allowOutsideSharing: boolean("allow_outside_sharing").notNull().default(false),
   /** The space's colour in the graph, a manager's: 1 to 3 the graph palette's slots, 0 none, NULL by its type (0018, 0043). */
   graphColour: smallint("graph_colour"),
@@ -97,6 +96,8 @@ export const spaceMembers = pgTable(
     // One of the suite's space rights (`SPACE_RIGHTS`, packages/shared/src/access/), held to them
     // by a CHECK in 0001; never spelled here.
     spaceRight: text("space_right").notNull().$type<SpaceRight>(),
+    /** NULL: a person gave it. `fennec`: it follows who owns the client or a deal with it in Fennec (0109, lib/integrations/fennec/accounts.ts). */
+    via: text("via").$type<"fennec">(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.spaceId, t.userId] })],
@@ -120,7 +121,7 @@ export const pages = pgTable("pages", {
   clientMeta: jsonb("client_meta").$type<ClientMeta>(),
   /** Made to hold pages (New folder, an importer's folder): a folder while it has no text, even holding nothing (0017). `isFolder` decides. */
   madeAsFolder: boolean("made_as_folder").notNull().default(false),
-  /** A template, and for whom (0035, §7.2); NULL for an ordinary page. Its pages inside come with it when it is copied. */
+  /** A template, and for whom (0035); NULL for an ordinary page. Its pages inside come with it when it is copied. */
   templateScope: text("template_scope").$type<TemplateScope>(),
   /** A caller's stable address for the page in its space (0047, lib/pages/keys.ts): unique among live pages, or NULL. */
   key: text("key"),
@@ -135,7 +136,7 @@ export const pages = pgTable("pages", {
 /** Who a page is for, as its editors mark it (0059). */
 export type PageAudience = "internal" | "client";
 
-/** A client space's material, as the plan described it (0010, §8.6). */
+/** A client space's material, as the plan described it (0010). */
 export interface ClientMeta {
   fennecDealId?: string | null;
   kind?: string | null;

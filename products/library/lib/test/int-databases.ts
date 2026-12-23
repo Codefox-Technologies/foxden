@@ -1,13 +1,6 @@
 /**
- * The integration suite's global setup (vitest.integration.config.ts): a copy of the migrated test database for each
- * worker (`worker-db.ts`), made fresh at the start of every run, so a run never starts on what another left.
- *
- * `CREATE DATABASE ... TEMPLATE` copies everything inside the database (tables, rows, functions, the vector extension,
- * every grant on them) in a fraction of a second. Not the database's own ACL, which lives in the cluster's catalogue:
- * so where the runtime login exists, its database half (`ensureGrants`, what the migrate step ran on the template) is
- * run again on each copy, and `library_app` reaches it exactly as it reaches the template.
- *
- * The copies are left when the run ends, for a failure to be looked at; the next run drops and makes them again.
+ * A fresh copy of the migrated database per worker. `CREATE DATABASE ... TEMPLATE` does not copy the
+ * database's own ACL, so the runtime login's grants (`ensureGrants`) are run again on each copy.
  */
 import { assertIntegrationDatabase } from "@codefox/shared/testing/db-guard.ts";
 import { ensureGrants, quoteIdent } from "@codefox/shared/db/roles.mjs";

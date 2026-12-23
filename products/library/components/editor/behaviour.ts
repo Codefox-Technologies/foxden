@@ -1,30 +1,21 @@
-/**
- * The editor's behaviour beyond the schema (lib/editor/extensions.ts): the `/` menu, the `[[`
- * page picker and the `@` people picker (TipTap suggestions, drawn in React by PageEditor), moving blocks from the
- * keyboard, the to-do shortcuts, keys in a table cell, which holds one line, the page's own
- * shortcuts (`PageKeys`: what a page hands its editor, such as a comment's Cmd/Ctrl+Shift+M), and how a `[[link]]`
- * into Fennec, Arctic or Corsac is drawn (`SuiteLinkViews`).
- */
 import { Extension, type Editor, type Range } from "@tiptap/core";
-import { DOMSerializer, type Node as PMNode } from "@tiptap/pm/model";
+import { DOMSerializer, type Mark, type Node as PMNode } from "@tiptap/pm/model";
 import { TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { addRowAfter, cellAround, TableMap } from "@tiptap/pm/tables";
 import { Suggestion, type SuggestionKeyDownProps, type SuggestionProps } from "@tiptap/suggestion";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
-import type { NodeView } from "@tiptap/pm/view";
-import { mayNameRecord, paintSuiteLink, type RecordView, type SuiteLinks } from "@/components/suite/SuiteLink";
+import { Decoration, DecorationSet, type NodeView } from "@tiptap/pm/view";
+import { pageAddress } from "@/lib/links/href";
+import { closedLink, mayNameRecord, paintSuiteLink, type RecordView, type SuiteLinks } from "@/components/suite/SuiteLink";
 
-/** What a suggestion menu shows; PageEditor draws it. */
 export interface MenuState<T> {
   items: T[];
-  /** What was typed after the trigger. */
   query: string;
   selected: number;
   rect: DOMRect | null;
   choose: (index: number) => void;
 }
 
-/** A `char`-triggered menu whose items come from `items` and whose state goes to `onChange`. */
 export function suggestionMenu<T>(name: string, options: {
   char: string;
   allowSpaces?: boolean;
@@ -80,7 +71,7 @@ export function suggestionMenu<T>(name: string, options: {
 const ITEMS = new Set(["listItem", "taskItem"]);
 
 /** Moves the block at the cursor (the innermost list item, else the top-level block) past its neighbour. */
-export function moveBlock(state: EditorState, dir: -1 | 1, dispatch?: (tr: Transaction) => void): boolean {
+function moveBlock(state: EditorState, dir: -1 | 1, dispatch?: (tr: Transaction) => void): boolean {
   const { $from, from } = state.selection;
   let depth = 1;
   for (let d = $from.depth; d > 1; d--) if (ITEMS.has($from.node(d).type.name)) { depth = d; break; }
@@ -124,17 +115,13 @@ function cellBelow(editor: Editor): boolean {
   return true;
 }
 
-/** The task item at the cursor, if any. */
 function taskAt(state: EditorState): { pos: number; node: PMNode } | null {
   const { $from } = state.selection;
   for (let d = $from.depth; d > 0; d--) if ($from.node(d).type.name === "taskItem") return { pos: $from.before(d), node: $from.node(d) };
   return null;
 }
 
-/**
- * Whether Ctrl K (⌘ K) is the editor's: words are selected to link, or the cursor is in a link to change. Otherwise
- * it is left to the suite's palette, which it opens on every other screen (search, Help, the docs say so).
- */
+/** Only with words selected or the cursor in a link. Otherwise Ctrl K is left to the suite's palette. */
 export function linkKeyTakes(state: EditorState): boolean {
   if (!state.selection.empty) return true;
   const link = state.schema.marks.link;
@@ -155,7 +142,6 @@ export const BlockKeys = Extension.create<{ onLink: () => void }>({
         this.options.onLink();
         return true;
       },
-      // Notion's way to tick a to-do from the keyboard.
       "Mod-Enter": () => {
         if (inCell()) return true;
         const task = taskAt(this.editor.state);
@@ -170,10 +156,9 @@ export const BlockKeys = Extension.create<{ onLink: () => void }>({
 });
 
 /**
- * Reads a click's selection into the editor at once. The browser tells ProseMirror about a new
- * selection a task after the mouseup, and a transaction in between (others' carets redraw as soon
- * as this person's focus is published) would write the old selection back over the click: the
- * caret would jump to where it was before. Clicking into a doc others are editing did exactly that.
+ * Reads a click's selection into the editor at once. The browser tells ProseMirror about it a task after
+ * the mouseup, and a transaction in between (others' carets redrawing) would write the old selection back
+ * over the click.
  */
 export const ClickSelection = Extension.create({
   name: "clickSelection",
@@ -202,9 +187,8 @@ export const ClickSelection = Extension.create({
 });
 
 /**
- * The doc's properties (its frontmatter), drawn by the schema's own rule (lib/editor/extensions.ts) as
- * a panel that opens and closes on its summary. The summary's clicks and keys are its own, never the
- * editor's: Enter there opens the panel rather than splitting a block, and a click does not select it.
+ * The summary's clicks and keys are its own, never the editor's: Enter there opens the panel rather than
+ * splitting a block.
  */
 export const PropertiesPanel = Extension.create({
   name: "propertiesPanel",
@@ -227,9 +211,8 @@ export const PropertiesPanel = Extension.create({
 });
 
 /**
- * A page's own shortcuts, by TipTap's key names (`Mod-Shift-m`), each answering whether it handled the key
- * (PageEditor's `keys`). The names are read as the editor is made; each handler is asked through `run`, so
- * it is always the page's current one.
+ * By TipTap's key names (`Mod-Shift-m`), each answering whether it handled the key. The names are read as
+ * the editor is made; the handler is always the page's current one.
  */
 export type EditorKeys = Record<string, (editor: Editor) => boolean>;
 
@@ -244,11 +227,8 @@ export const PageKeys = Extension.create<{ names: string[]; run: (name: string, 
 });
 
 /**
- * A `[[link]]` that may name a record in Fennec, Arctic or Corsac, drawn as the page's suite links say
- * (components/suite/SuiteLink.tsx `paintSuiteLink`): a chip, the author's text, an ordinary link, or the page link it
- * always was. A node view on the existing `pageLink` node, so the schema and the markdown are untouched; a link with
- * no prefix gets no view at all and is drawn exactly as before. The chip's and the button's own clicks are theirs,
- * never the editor's. An editor (not a reader) sees "Choose the record" on a name typed by hand.
+ * A node view on the existing `pageLink` node, so the schema and the markdown are untouched. A link with
+ * no prefix gets no view at all.
  */
 export const SuiteLinkViews = Extension.create<{
   links: SuiteLinks | null;
@@ -297,6 +277,43 @@ export const SuiteLinkViews = Extension.create<{
           },
         },
       },
+    })];
+  },
+});
+
+/**
+ * The words of a link to a page this person may not open are not drawn: `closedLink` stands in their
+ * place. The doc keeps them.
+ */
+export const ClosedAddresses = Extension.create<{ links: SuiteLinks | null }>({
+  name: "closedAddresses",
+  addOptions: () => ({ links: null }),
+  addProseMirrorPlugins() {
+    const { links } = this.options;
+    if (!links) return [];
+    const drawn = (doc: PMNode): DecorationSet => {
+      if (!links.anyClosed) return DecorationSet.empty;
+      const out: Decoration[] = [];
+      let last: { mark: Mark; to: number } | null = null;
+      doc.descendants((node, pos) => {
+        const mark = node.marks.find((m) => m.type.name === "link");
+        const address = mark && pageAddress(String(mark.attrs.href));
+        if (!mark || !address || !links.isClosed(address)) return;
+        // A link over words of two styles is two runs of text and one link: said once.
+        if (last?.to !== pos || !last.mark.eq(mark)) {
+          out.push(Decoration.widget(pos, closedLink, { side: -1, marks: [], key: `closed-${address}` }));
+        }
+        out.push(Decoration.inline(pos, pos + node.nodeSize, { style: "display: none", "data-closed-link": "" }));
+        last = { mark, to: pos + node.nodeSize };
+      });
+      return DecorationSet.create(doc, out);
+    };
+    const key = new PluginKey<DecorationSet>("closedAddresses");
+    return [new Plugin({
+      key,
+      state: { init: (_config, state) => drawn(state.doc), apply: (tr, was) => (tr.docChanged || tr.getMeta(key) ? drawn(tr.doc) : was) },
+      props: { decorations: (state) => key.getState(state) },
+      view: (view) => ({ destroy: links.subscribe(() => view.dispatch(view.state.tr.setMeta(key, true))) }),
     })];
   },
 });

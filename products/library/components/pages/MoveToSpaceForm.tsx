@@ -11,17 +11,13 @@ import { toast } from "@/packages/brand/react/Toaster";
 import { moveToSpaceAction } from "@/app/(app)/p/[id]/move/actions";
 
 /**
- * The move screen's form (§8.1): where to, and one choice about the history (all of it, which is what the form starts
- * on, or the latest version only, which deletes the earlier ones for good and so asks first: a move left
- * on its first choice deleted three versions with no question). Where to is the suite's
- * select (type to filter, the arrows and Enter), grouped by the spaces' types in the sidebar's order, and starts unchosen:
- * a move to another space is never one keystroke away. The screen around it has already shown what
- * moves and what the move revokes; the action re-checks both rights.
+ * "The latest version only" deletes the earlier ones for good, so it asks first. The space starts
+ * unchosen, so a move is never one keystroke away. The action re-checks both rights.
  */
 export function MoveToSpaceForm({ pageId, title, spaces, earlierVersions }: { pageId: string; title: string; spaces: Array<{ id: string; name: string; group: string; audience: string | null }>; earlierVersions: number }) {
   const confirm = useConfirm();
   const router = useRouter();
-  // Into another party's space (a client's), the move asks first and names who can open it there (den gate G6). A move
+  // Into another party's space (a client's), the move asks first and names who can open it there. A move
   // that leaves the earlier versions behind asks too, since they are deleted for good.
   const move = (event: MouseEvent<HTMLButtonElement>) => {
     const button = event.currentTarget;
@@ -41,7 +37,6 @@ export function MoveToSpaceForm({ pageId, title, spaces, earlierVersions }: { pa
     <ActionForm
       action={moveToSpaceAction}
       onError={toastRefusal("Could not move it.")}
-      // A move that left links behind says so, then opens the page; one that left none has already gone there.
       onSuccess={(state) => {
         if (state.notice) toast(state.notice, { tone: "success", duration: 12_000 });
         if (state.href) router.push(state.href);

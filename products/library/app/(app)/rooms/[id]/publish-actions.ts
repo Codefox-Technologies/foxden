@@ -11,8 +11,8 @@ import { openJoinsSaid } from "@/lib/rooms/open-link-limit";
 import { makeJoinLink, publishRoom, ROOM_ACCESS, roomById, roomLinkAgain, RoomRefusal, setOpenJoinsHourly, setRoomAccess, unpublishRoom, type RoomAccessMode } from "@/lib/rooms/rooms";
 
 /**
- * A prepared room's two actions on its page (release 7, item 6; lib/rooms/prepare.ts): a person publishes it, the one
- * door out, or takes someone off the people it was prepared for before then. Each asks for its person itself.
+ * A person publishes a prepared room: there is no other way out for it. Each action asks for its person
+ * itself.
  */
 
 const refresh = (roomId: string) => {
@@ -45,8 +45,7 @@ export async function removePlannedPersonAction(roomId: string, personId: string
   }
 }
 
-/** The answer of an action that sets who can open the room: its link to copy, or null when only named people may. */
-export type AccessAnswer = { ok: true; link: string | null; notice?: string } | { ok: false; error: string; /** The room has a link that cannot be shown again: `newRoomLinkAction` makes another. */ unreadable?: boolean };
+export type AccessAnswer = { ok: true; link: string | null; notice?: string } | { ok: false; error: string; unreadable?: boolean };
 
 const refusal = (err: unknown, fallback: string): { ok: false; error: string } => ({ ok: false, error: actionError(err, fallback).error ?? fallback });
 const modeOf = (access: string): RoomAccessMode => {
@@ -55,8 +54,8 @@ const modeOf = (access: string): RoomAccessMode => {
 };
 
 /**
- * Publishes a room a person made (lib/rooms/rooms.ts `publishRoom`), with who can open it. `domain` is the company's
- * email domain typed in the dialog, saved first when that way in is chosen and the room names none yet.
+ * `domain` is the company's email domain typed in the dialog, saved first when that way in is chosen and
+ * the room names none yet.
  */
 export async function publishRoomAction(roomId: string, access: string, domain: string): Promise<AccessAnswer> {
   try {
@@ -74,7 +73,6 @@ export async function publishRoomAction(roomId: string, access: string, domain: 
   }
 }
 
-/** Changes who can open a published room. */
 export async function setAccessAction(roomId: string, access: string, domain: string): Promise<AccessAnswer> {
   try {
     const db = getDb();
@@ -88,7 +86,6 @@ export async function setAccessAction(roomId: string, access: string, domain: st
   }
 }
 
-/** How many new people the room's open link lets in each hour (0099): the number as sent, checked and saved by `setOpenJoinsHourly`. */
 export async function setOpenJoinsAction(roomId: string, value: string | number): Promise<ActionState & { hourly?: number }> {
   try {
     const hourly = await setOpenJoinsHourly(getDb(), viewerOf(await requireActionUser()), roomId, value);
@@ -99,7 +96,6 @@ export async function setOpenJoinsAction(roomId: string, value: string | number)
   }
 }
 
-/** The room's link, to copy again. */
 export async function roomLinkAgainAction(roomId: string): Promise<AccessAnswer> {
   try {
     const link = await roomLinkAgain(getDb(), viewerOf(await requireActionUser()), roomId);
@@ -110,7 +106,7 @@ export async function roomLinkAgainAction(roomId: string): Promise<AccessAnswer>
   }
 }
 
-/** A new link for the room, made on purpose: the one before stops for everyone holding it (lib/rooms/rooms.ts `makeJoinLink`). */
+/** The link before stops for everyone holding it. */
 export async function newRoomLinkAction(roomId: string): Promise<AccessAnswer> {
   try {
     const link = await makeJoinLink(getDb(), viewerOf(await requireActionUser()), roomId);

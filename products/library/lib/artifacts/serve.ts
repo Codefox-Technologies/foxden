@@ -1,14 +1,8 @@
 /**
- * An artifact's frame (`/_f/<token>/index.html`, and `/r/_f/<token>/index.html` for outsiders; design §10).
- * It reads no session: the token is the whole of what the request may have.
- *
- * - Only a frame asks for it: a request without `Sec-Fetch-Dest: iframe` (a person opening the link in a
- *   tab, a script fetching it) is answered 404, as is a token unknown, spent, expired or of the other
- *   origin, and one whose audience may no longer read the page.
- * - The page is the stored version (or an editor's draft) rewritten for the sandbox (inline.ts), with a
- *   media token of its own for what it streams, under the frame's headers (csp.ts): `frameResponse`, the
- *   half that asks nothing of the database, which the preview serves a folder with too
- *   (scripts/page-preview/server.ts).
+ * An artifact's frame (`/_f/<token>/index.html`, `/r/_f/...` for outsiders). It reads no session: the
+ * token is the whole of what the request may have. A request without `Sec-Fetch-Dest: iframe` is a 404, as
+ * is a token unknown, spent, expired or of the other origin, and an audience that may no longer read the
+ * page. `frameResponse` asks nothing of the database, so scripts/page-preview/server.ts uses it too.
  */
 import { randomBytes } from "node:crypto";
 import { artifactOrigins, artifactSettings } from "@/lib/config/env";
@@ -32,7 +26,6 @@ export interface FrameSource {
   html: string;
   assets: ReadonlyMap<string, ServedAsset>;
   read: (hash: string) => Promise<Buffer>;
-  /** Where a streamed asset is served for this frame. */
   mediaUrl: (hash: string) => string;
   inlineMaxBytes: number;
   mode: FrameMode;
@@ -40,7 +33,6 @@ export interface FrameSource {
   folder?: string | null;
 }
 
-/** The frame's answer: the page rewritten for the sandbox, with the runtime and this answer's nonce, under its headers. */
 export async function frameResponse(source: FrameSource, origins: FrameOrigins, base: FrameBase): Promise<Response> {
   const scripts = source.mode === "scripts";
   const nonce = scripts ? randomBytes(16).toString("base64url") : null;
@@ -50,8 +42,8 @@ export async function frameResponse(source: FrameSource, origins: FrameOrigins, 
 }
 
 /**
- * `inFolder`: the frame was asked for as its folder's `index.html`, so its own pictures, video and audio answer by
- * name beside it (folder.ts). The older address, the token alone, is served as it always was.
+ * `inFolder`: asked for as its folder's `index.html`, so its own media answer by name beside it
+ * (folder.ts).
  */
 export async function serveFrame(db: Db, store: BlobStore, token: string, base: FrameBase, request: Request, now = new Date(), inFolder = false): Promise<Response> {
   if (request.headers.get("sec-fetch-dest") !== "iframe") return frameNotFound();

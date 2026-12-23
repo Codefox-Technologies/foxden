@@ -1,22 +1,11 @@
 /**
- * The collab service's process (design §15.1): `node --import tsx collab/server.ts`, the `collab` container's
- * command. It reads, beside the app's own environment (DATABASE_URL, APP_SECRET, GIT_SHA):
- *
- * - `COLLAB_PORT`: where it listens (default 3481);
- * - `COLLAB_APP_HEALTH_URL`: the app's health endpoint. When set, editors are served only once it
- *   reports this build's commit, so nothing is acknowledged before the new build is healthy (§15.2):
- *   a build the updater is about to roll back never tells an editor "Saved".
- *
- * With Foxden Admin's access feed set (`CODEFOX_AUTH_ORIGIN`, `CODEFOX_AUTH_FEED_SECRET`,
- * `ACCESS_ENFORCEMENT`), Admin's decision is made here as the app makes it (lib/access/feed.ts, the
- * fold the app and this service share in the database), as each connection joins and whenever the
- * fold changes. This process folds the feed too, on the runtime's interval, so a revocation reaches
- * open sockets even with nobody using the app. That tick also decides again for every connection, in
- * every enforcement mode: a grant that expires is seen without a change to the feed, and so is a change
- * to the page's own access whose notice was missed (a space archived or deleted, 0095).
- *
- * SIGTERM (what `docker compose stop` sends, and the updater's stop-first) drains: see
- * `CollabService.drain`.
+ * The `collab` container's command: `node --import tsx collab/server.ts`.
+ * - `COLLAB_PORT`: default 3481.
+ * - `COLLAB_APP_HEALTH_URL`: when set, editors are served only once the app reports this build's commit,
+ * so a build about to be rolled back never tells an editor "Saved".
+ * This process folds Admin's access feed too, so a revocation reaches open sockets even with nobody using
+ * the app. Its tick also decides again for every connection, which catches an expired grant and a missed
+ * notice.
  */
 import { z } from "zod/v3";
 import { logAccessDecision } from "@codefox/shared/auth/grants.ts";
@@ -36,12 +25,8 @@ const own = z
 const { APP_SECRET, GIT_SHA } = env();
 if (own.COLLAB_APP_HEALTH_URL && !GIT_SHA) throw new Error("COLLAB_APP_HEALTH_URL needs GIT_SHA: the commit the app must report");
 
-// The write path's hooks (lib/write/session.ts): sessions move the page state machine (§6.6), a
-// session's end cuts a version, and every client edit is appended through `appendEdit`.
 const hooks = createSessionHooks(getDb());
 
-// The sweep (sweep.ts) runs at start and every minute: a page a killed process left live is ended
-// once nobody has written to it for the idle period.
 const service = createCollabService({
   db: getDb(),
   listener: pgClient(),

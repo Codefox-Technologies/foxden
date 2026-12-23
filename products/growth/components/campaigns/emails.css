@@ -1,0 +1,203 @@
+/* Emails: the campaigns and templates lists, a campaign's stages and its record (the design trial's system carried to
+   the screens it does not draw). Layout on chassis roles only; an email's own colours come from the email. */
+
+/* The Campaigns page: what waits beside what goes next, then every campaign. */
+.growth-emails-top { display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 35%, 400px); gap: var(--fx-space-6); align-items: stretch; }
+.growth-emails-top > :only-child { grid-column: 1 / -1; }
+.growth-emails-top:has(> .growth-emails-next:only-child) { grid-template-columns: minmax(0, 1fr); justify-items: end; }
+.growth-emails-next { display: grid; gap: var(--fx-space-2); inline-size: 100%; align-content: stretch; }
+.growth-emails-sec { display: grid; gap: var(--fx-space-3); min-width: 0; }
+@media (max-width: 1100px) { .growth-emails-top { grid-template-columns: minmax(0, 1fr); } .growth-emails-top:has(> .growth-emails-next:only-child) { justify-items: stretch; } }
+
+/* Emails as cards (templates, starters, a past campaign to start from): the email on the company's paper as a letter,
+   then its name and line; the card lifts under the pointer. */
+.growth-email-cards { gap: var(--fx-space-5); }
+.growth-email-cards .growth-template-card { gap: 0; padding: 0; overflow: hidden; border-radius: var(--fx-radius-lg); transition: transform var(--fx-motion) var(--fx-ease), box-shadow var(--fx-motion) var(--fx-ease); }
+.growth-email-cards .growth-template-card:hover { transform: translateY(-2px); box-shadow: var(--fx-shadow-md); }
+.growth-email-cards .growth-template-open, .growth-email-cards .growth-template-card > .growth-template-thumb, .growth-email-cards .growth-template-blank { display: block; padding: var(--fx-space-4) var(--fx-space-5) 0; background: var(--brand-den-ground-light, var(--fx-surface-2)); border: 0; border-radius: 0; }
+.growth-email-cards .growth-template-thumb { border: 0; border-radius: var(--fx-radius-sm) var(--fx-radius-sm) 0 0; box-shadow: 0 0 0 1px color-mix(in srgb, var(--fx-shadow-ink) 6%, transparent), 0 10px 24px -14px color-mix(in srgb, var(--fx-shadow-ink) 30%, transparent); overflow: hidden; }
+.growth-email-cards .growth-template-blank { display: grid; place-items: center; block-size: calc(var(--fx-space-10) * 6); box-sizing: border-box; padding: 0; color: var(--fx-muted); background: var(--fx-surface-2); }
+.growth-email-cards .growth-template-words { padding: var(--fx-space-3) var(--fx-space-4) var(--fx-space-2); }
+.growth-email-cards .growth-template-card > .fx-btn, .growth-email-cards .growth-template-card > form > .fx-btn { margin: var(--fx-space-1) var(--fx-space-4) var(--fx-space-4); }
+.growth-email-cards .growth-template-name { font-size: var(--fx-text-ui); }
+/* The card's menu sits on the name's line, centred on it. */
+.growth-email-cards .growth-template-head { align-items: center; margin-block: calc(var(--fx-space-1) * -1); }
+@media (prefers-reduced-motion: reduce) { .growth-email-cards .growth-template-card:hover { transform: none; } }
+.growth-emails-next .fx-local-time { color: inherit; }
+.growth-email-cards .growth-template-words { font-size: var(--fx-text-sm); line-height: var(--fx-leading-body); }
+/* An email drawn small (MailThumb, the shared moment) in a table's lead cell. */
+.fx-table .growth-mail-thumb { --growth-mail-w: 72px; --growth-mail-h: 54px; }
+/* A row's email with a picture: the picture itself fills the tile. */
+.growth-mail-photo img { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; }
+/* A sending row's bar under its state carries its figures ("5 of 78 sent") as its label, small and quiet. */
+.growth-row-progress .fx-measure-label { font-size: var(--fx-text-sm); font-weight: inherit; color: var(--fx-muted); font-variant-numeric: tabular-nums; }
+/* A row's time is one fact on one line ("Finished 3 days ago"). */
+.growth-when, .growth-when * { white-space: nowrap; }
+.growth-when { color: var(--fx-muted); }
+.growth-when .fx-local-time { color: var(--fx-ink); }
+/* Under 800px of table the browser lays the columns out: the state and time keep to their words, the name takes the
+   rest and the audience may wrap once. */
+.growth-campaign-table td:nth-child(2) .growth-state-mark { white-space: nowrap; }
+.growth-campaign-table td:nth-child(3) { min-inline-size: calc(var(--fx-space-10) * 3); }
+.growth-campaign-table td:nth-child(2) .growth-muted { font-size: var(--fx-text-sm); }
+@container table (640px <= width < 800px) {
+  /* The name column takes what the others leave, and its words end in an ellipsis rather than push them off. */
+  .growth-campaign-table :is(th, td):first-child, .growth-recipients-table :is(th, td):first-child { inline-size: 100%; max-inline-size: 0; }
+}
+/* Where a table stacks into lines, the second line's parts are parted by commas, never a dot. */
+@container table (width < 640px) {
+  .growth-commas.fx-table-kit[data-stack="line"] tbody tr:has(> td[data-end]) > td:not(:first-child):not([data-end]):not(:empty):has(~ td:not([data-end]):not(:empty))::after,
+  .growth-commas.fx-table-kit[data-stack="line"] tbody tr:not(:has(> td[data-end])) > td:not(:first-child):not(:last-child):not(:empty):has(~ td:not(:last-child):not(:empty))::after { content: "," / ""; margin-inline-start: 0; }
+  /* A campaign's state and its figures read on the one line: "Sending, 5 of 78 sent" with its bar after. */
+  .growth-campaign-table td .growth-stack-tight { display: inline-flex; flex-wrap: wrap; align-items: center; column-gap: var(--fx-space-1); }
+  .growth-campaign-table .growth-row-progress { display: inline-flex; align-items: center; gap: var(--fx-space-2); }
+  .growth-campaign-table .growth-row-progress .fx-progress-track { display: none; }
+  /* The end of the name's line holds the time alone, so the name keeps its room. */
+  .growth-campaign-table .growth-when-label { display: none; }
+}
+/* Where the table stacks into lines its lead is a small square, as the posts list's is, so the second line clears it. */
+@container table (width < 640px) { .fx-table .growth-mail-thumb { --growth-mail-w: 40px; --growth-mail-h: 40px; border-radius: 7px; } }
+
+/* Who will get it and who will not: the number who will, big, a bar of every group, then each group's row. */
+.growth-audience-split { display: grid; gap: var(--fx-space-4); }
+.growth-audience-lead { display: flex; align-items: baseline; gap: var(--fx-space-2); margin: 0; color: var(--fx-ink-2); }
+.growth-audience-lead b { color: var(--fx-ink); font-family: var(--fx-font-display); font-size: var(--fx-text-title); font-weight: 600; letter-spacing: -0.035em; line-height: 1; font-variant-numeric: tabular-nums; }
+
+.growth-audience-lead b a, .growth-audience-lead b .fx-link { font: inherit; letter-spacing: inherit; }
+
+/* A campaign's page: the email on the company's paper; what waits beside the email; going and scheduled bands. */
+/* One object, the sheet; its label sits on the page ground above it, never a tinted box round a box. */
+.growth-email-paper { display: grid; gap: var(--fx-space-3); min-width: 0; align-self: start; }
+.growth-email-paper-sheet { overflow: hidden; border: 1px solid var(--fx-line-soft); border-radius: var(--fx-radius-lg); }
+.growth-campaign-decide { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: var(--fx-space-6); align-items: start; }
+/* The release card is first in the page (a phone reads it first) and sits right of the email on a wide screen. */
+@media (min-width: 1101px) { .growth-campaign-decide > .growth-release-card { order: 2; } }
+/* Sending: the bar and its one line, on the page ground (the figures are the bar's label). */
+.growth-campaign-going { display: grid; gap: var(--fx-space-3); max-inline-size: 88ch; }
+.growth-campaign-going p { margin: 0; }
+/* Scheduled further off than a day: when it goes, in one line. */
+.growth-campaign-when { display: flex; align-items: flex-start; gap: var(--fx-space-2); margin: 0; max-inline-size: 88ch; color: var(--fx-ink-2); }
+.growth-campaign-when > .fx-icon, .growth-campaign-when > svg { flex: none; margin-block-start: calc(var(--fx-space-1) * 0.75); color: var(--fx-muted); }
+.growth-campaign-when b { color: var(--fx-ink); font-weight: 600; }
+.growth-campaign-when .fx-local-time { color: inherit; font-size: inherit; }
+/* Which services carried it, each with its logo. */
+.growth-through { display: grid; gap: var(--fx-space-1); }
+.growth-through > span { display: inline-flex; align-items: center; gap: var(--fx-space-2); }
+.growth-campaign-trouble { margin: 0; color: var(--fx-ink-2); }
+.growth-campaign-scheduled { display: grid; grid-template-columns: 420px minmax(0, 1fr); gap: var(--fx-space-6); align-items: center; }
+.growth-campaign-scheduled > p { margin: 0; color: var(--fx-ink-2); max-inline-size: 52ch; }
+.growth-campaign-scheduled .fx-local-time { color: inherit; }
+@media (max-width: 1100px) { .growth-campaign-decide, .growth-campaign-scheduled { grid-template-columns: minmax(0, 1fr); } }
+
+/* Send's suggested time: a quiet line with its reason and a way to use it. */
+.growth-suggest { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--fx-space-2) var(--fx-space-3); padding-block-start: var(--fx-space-4); border-block-start: 1px solid var(--fx-line-soft); }
+.growth-suggest-words { display: grid; flex: 1 1 240px; gap: var(--fx-space-1); margin: 0; font-size: var(--fx-text-sm); color: var(--fx-ink-2); }
+.growth-suggest-words b { color: var(--fx-ink); font-weight: 600; }
+.growth-suggest-words .fx-local-time { font-size: inherit; color: inherit; }
+.growth-send-it { display: grid; gap: var(--fx-space-4); }
+
+/* Give the countdown room for its envelope while the table stays in reach. */
+.growth-emails-next .fx-next { min-block-size: calc(var(--fx-space-10) * 5); block-size: 100%; }
+.growth-emails-next .fx-next-marks { align-self: start; }
+.growth-emails-next .fx-next-top { align-items: flex-start; }
+
+.growth-campaign-head .growth-state { font-size: var(--fx-text-ui); font-weight: 600; }
+.growth-campaign-head .growth-state:has([data-state="waiting"]), .growth-campaign-head .growth-state-mark[data-state="waiting"],
+.growth-campaign-decide .fx-card-header .growth-state-mark { color: var(--fx-warn); }
+.growth-campaign-head .growth-state:has([data-state="sent"]) { color: var(--fx-success); }
+.growth-campaign-decide .fx-card-heading-title { font: 600 var(--fx-text-lede)/1.25 var(--fx-font-display); }
+.growth-campaign-decide .fx-card-header { background: var(--fx-warn-soft); color: var(--fx-warn); }
+.growth-campaign-decide .growth-review-kicker, .growth-campaign-decide .growth-release-says { font-size: var(--fx-text-ui); }
+.growth-campaign-decide .growth-release-card-body > .growth-muted { margin: 0; font-size: var(--fx-text-ui); }
+/* The email and the release card stand on the same two columns as the audience and the facts below them. */
+@media (min-width: 1101px) {
+  .growth-campaign-decide { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Check: the sender, a test, the limit and the advice on the page ground; the spam check and the email's other checks
+   (objects of their own) beside them. */
+.growth-check-side { display: grid; gap: var(--fx-space-6); min-width: 0; }
+
+/* Send: what goes with it on the left, the release itself beside it and in view while the left is read. */
+/* A draft's email in its own row: drawn small, its subject and preview line beside it. */
+.growth-draft-email { display: flex; align-items: center; gap: var(--fx-space-4); min-width: 0; }
+.growth-send { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(320px, 1fr); gap: var(--fx-space-8); align-items: start; }
+.growth-send-main { display: grid; gap: var(--fx-space-10); min-width: 0; }
+.growth-send-side { position: sticky; inset-block-start: var(--fx-space-6); min-width: 0; }
+@media (max-width: 1100px) { .growth-send { grid-template-columns: minmax(0, 1fr); } .growth-send-side { position: static; } }
+
+/* New campaign: each starting point is pressed as a whole (its button reaches over the card); groups sit 40px apart. */
+.growth-start { display: grid; gap: var(--fx-space-10); }
+.growth-start-card { position: relative; display: flex; flex-direction: column; cursor: pointer; }
+/* Cards in a row are one height; the words take the slack, so every button sits on one line. */
+.growth-start-card > .growth-template-words { flex: 1 1 auto; }
+.growth-start-card > .fx-btn { position: static; align-self: start; }
+.growth-start-card > .fx-btn::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.growth-start-card:active { transform: scale(.99); }
+.growth-email-cards .growth-post-cover { display: block; inline-size: 100%; block-size: calc(var(--fx-space-10) * 6); object-fit: cover; }
+@media (prefers-reduced-motion: reduce) { .growth-start-card:active { transform: none; } }
+/* A line under a switch that says what the switch means: small, close to it. */
+.growth-sec-note { margin: 0; font-size: var(--fx-text-sm); }
+
+/* A campaign's facts: every value in the column's one size, and the archive's address whole, wrapping where it must. */
+.growth-campaign-facts { max-inline-size: 88ch; }
+.growth-campaign-facts .fx-local-time { font-size: inherit; color: inherit; }
+.growth-campaign-facts .growth-archive-address { align-items: flex-start; }
+.growth-campaign-facts .growth-archive-url { white-space: normal; overflow-wrap: anywhere; }
+/* A design card is one button: the picture and the name, edge to edge, a ring under the pointer. */
+.growth-template-pick { display: grid; gap: 0; inline-size: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.growth-template-pick:focus-visible { outline: 2px solid var(--fx-accent); outline-offset: -2px; }
+.growth-email-cards .growth-template-card:hover, .growth-email-cards .growth-template-card:focus-within { box-shadow: 0 0 0 2px var(--fx-accent); }
+.growth-email-cards .growth-template-card-blank .growth-template-blank { background: var(--fx-accent-soft); color: var(--fx-accent-ink); }
+.growth-email-cards .growth-template-card-blank .growth-template-blank > svg { inline-size: var(--fx-space-10); block-size: var(--fx-space-10); }
+.growth-email-cards .growth-template-pick > .growth-template-blank { display: grid; }
+.growth-email-cards .growth-template-words strong { font-size: var(--fx-text-ui); }
+.growth-email-cards .growth-template-use { margin: var(--fx-space-1) var(--fx-space-4) var(--fx-space-4); justify-self: start; pointer-events: none; }
+/* A group's row keys the bar above it with the bar's own swatch. */
+.growth-split-key { display: inline-flex; align-items: center; gap: var(--fx-space-2); }
+.growth-audience-lead .fx-fchart-swatch { align-self: center; }
+/* A recipient's detail (a bounce's whole answer can be long) keeps to two lines and a readable width where the browser
+   lays the columns out; the whole of it is its title. */
+.growth-detail { display: -webkit-box; min-inline-size: 14ch; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* "No permission on record", the commonest detail, on one line where the table has room for it. */
+@container table (width >= 640px) { .growth-recipients-table .growth-detail { min-inline-size: 24ch; } }
+/* A segment's topic under its name keeps to one line. */
+.growth-nowrap-cut { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A view switch in a section head takes its own width, as the library gives it in a toolbar band (instruments.css);
+   left as a container it measures 0 wide there and spills past the column. */
+.growth-body .fx-section-actions > .fx-view-frame { flex: none; inline-size: auto; width: auto; container-type: normal; }
+
+/* Campaigns: the next to go, one line above the list. */
+.growth-campaigns-next { display: flex; align-items: baseline; gap: var(--fx-space-2); margin: 0; color: var(--fx-ink-2); font-size: var(--fx-text-ui); }
+.growth-campaigns-next > svg { flex: none; align-self: center; color: var(--fx-muted); }
+/* The head's counts end on two words, never one. */
+.growth-tallies { text-wrap: pretty; }
+/* Aligned to the line top, so a head of counts is as tall as a head of words and its tab row does not shift. */
+.fx-page-desc > .growth-tallies { vertical-align: top; }
+/* One campaign waiting: its email beside its words, not floating in a band as wide as the page. */
+@media (min-width: 900px) {
+  .growth-emails-top .fx-review-cards:has(> li:only-child) > .fx-review-item { flex-direction: row; }
+  .growth-emails-top .fx-review-cards:has(> li:only-child) .fx-review-preview { flex: 0 0 44%; inline-size: auto; aspect-ratio: auto; max-block-size: none; min-block-size: calc(var(--fx-space-12) * 4); }
+}
+/* The Emails tabs on a phone: each tab's one action sits at its title's end, so the tab row stands where its
+   siblings' does whether a tab has an action (Campaigns, Templates, Feeds) or not (Archive). */
+@media (360px <= width <= 600px) {
+  .growth-band:has(nav[aria-label="Emails"]) .fx-page-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(var(--fx-control-h, 44px), auto) auto; align-items: center; gap: 0 var(--fx-space-3); }
+  .growth-band:has(nav[aria-label="Emails"]) .fx-page-head-text { display: contents; }
+  .growth-band:has(nav[aria-label="Emails"]) .fx-page-title { grid-area: 1 / 1; }
+  .growth-band:has(nav[aria-label="Emails"]) .fx-page-desc { grid-area: 2 / 1 / 3 / 3; margin-block-start: var(--fx-space-1); min-block-size: 2lh; }
+  .growth-band:has(nav[aria-label="Emails"]) .fx-page-actions { grid-area: 1 / 2; margin: 0; }
+}
+.fx-timeline-filters > .growth-campaigns-band { flex: 1 1 100%; }
+/* Filter and the view switch share one row on a phone. */
+.growth-campaigns-band > .fx-toolbar-grow { flex-basis: 0; }
+/* A thumb's target on a phone: the inline links of a feed's head, the trouble line, and the audience's counts. */
+@media (pointer: coarse) {
+  .growth-campaign-trouble a { padding-block: var(--fx-space-3); margin-block: calc(var(--fx-space-3) * -1); }
+  .growth-split-row > a, .growth-audience-lead a { display: inline-flex; align-items: center; justify-content: flex-end; min-inline-size: 44px; min-block-size: 44px; margin-block: calc((44px - 1lh) / -2); }
+}
+/* Who will and will not: the groups the library's tones do not part, each from the series. */
+.growth-audience-split { --fx-chart-split-archived: var(--fx-series-3); --fx-chart-split-no-address: var(--fx-series-4); --fx-chart-split-capped: var(--fx-series-5); }
+.growth-check-line { margin: 0; color: var(--fx-ink-2); font-size: var(--fx-text-ui); }
+.growth-release-when { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--fx-space-2) var(--fx-space-3); font-size: var(--fx-text-ui); font-weight: 600; color: var(--fx-ink); }
+/* The asker's note is their words in a quote on the card's own ground, not a filled box inside the card. */

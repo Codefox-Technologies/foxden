@@ -13,11 +13,8 @@ import { Field, Input } from "@/components/ui";
 type Run = () => Promise<ActionState | void>;
 
 /**
- * A field's ⋯ on a record's Fields card, for an admin (Corwin:
- * Twenty puts the data model on the record): rename one of the team's own
- * fields, move it, hide a field for everyone, or open it in Settings. Each
- * entry is a server action the card bound, the same ones Settings → Customize
- * uses, so the rules and the audit row are the same.
+ * For an admin. Each entry is the server action Settings, Customize uses, so the rules and the audit row
+ * are the same.
  */
 export function FieldMenu({
   label,
@@ -28,12 +25,15 @@ export function FieldMenu({
   hide,
 }: {
   label: string;
-  /** Settings → Customize for the record type; none for one that has no page there. */
+  /** None for a record type that has no Customize page. */
   settings?: string;
   rename?: (label: string) => Promise<ActionState>;
   up?: Run;
   down?: Run;
-  /** Off every record page, form and list for the team (a built-in field), or archived (one of the team's own). */
+  /**
+   * Off every record page, form and list for the team (a built-in field), or archived (one of the team's
+   * own).
+   */
   hide?: { run: Run; message: string };
 }) {
   const confirm = useConfirm();

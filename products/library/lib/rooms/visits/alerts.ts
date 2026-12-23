@@ -1,26 +1,12 @@
 /**
- * What a room tells its owner (design §9, §11.5, §11.6), in the transaction of the call
- * that causes it:
- *
- * - **A first open:** the first visit of an invitee ever to pass the room's threshold
- *   (`LIBRARY_ROOM_ALERT_AFTER_SECONDS` of reading), once, guarded by `invitees.alerted_at` as the old room
- *   guarded it. A link scanner that loads the page and leaves is not a reader, so nothing goes out before.
- * - **Reading now:** every later visit, once, when it passes the same threshold.
- * - **A question:** a human act, so it goes out however little was read.
- *
- * Each goes to the owner's inbox and by mail at once (lib/notifications/notify.ts, under their choices),
- * and to the room's Slack channel while the operator has a bot token and the room names a channel. The room
- * chooses which kinds it sends (`rooms.alert_kinds`). A preview link (an invitee whose role is "preview",
- * the owner's own look, as in the old room) is counted and never alerted. The visit's inbox entry is then
- * kept current with its progress (`visitProgress`), at most every `LIBRARY_ROOM_PROGRESS_MINUTES`, and
- * summarised when the visit ends. A room linked to a Fennec deal sends the visit to the deal's timeline at
- * the same moments, and each question as a task there (lib/integrations/fennec/visits.ts, questions.ts). A question
- * also queues the brain's draft of its answer, where follow-up drafts run (lib/brain/followup/trigger.ts).
+ * A first open is told once, guarded by `invitees.alerted_at`, and only past the threshold: a link scanner
+ * that loads the page and leaves is not a reader. A question goes out however little was read. A preview
+ * link is counted and never alerted.
  */
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { env, slack, visitSettings } from "@/lib/config/env";
 import type { DbOrTx } from "@/lib/db/client";
-import { invitees, notifications, visits, type AlertKind } from "@/lib/db/schema";
+import { inboxNotices, invitees, visits, type AlertKind } from "@/lib/db/schema";
 import { notify } from "@/lib/notifications/notify";
 import { afterQuestion } from "@/lib/brain/followup/trigger";
 import { queueFennecQuestion } from "@/lib/integrations/fennec/questions";
@@ -34,13 +20,12 @@ import { itemTitles, visitSummary, where } from "./words";
 
 type VisitRow = typeof visits.$inferSelect;
 
-export const PREVIEW = "a preview link: never alerted";
+const PREVIEW = "a preview link: never alerted";
 export const tooShort = (seconds: number) => `under ${seconds} s of reading: no alert`;
 
 /** The old room's preview link: an invitee whose role is "preview" is counted and never alerted. */
 export const isPreview = (invitee: Pick<InviteeRow, "role">) => (invitee.role ?? "").trim().toLowerCase() === "preview";
 
-/** Slack's mrkdwn treats these three as markup. */
 const slackSafe = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 const activityHref = (room: Pick<RoomRow, "id">, anchor = "") => `/rooms/${room.id}/activity${anchor}`;
@@ -50,7 +35,7 @@ const who = (invitee: Pick<InviteeRow, "name" | "company">, room: Pick<RoomRow, 
 };
 
 /** One alert: the owner's inbox and mail, and the room's Slack channel when both halves of Slack are set. */
-async function alert(tx: DbOrTx, room: RoomRow, kind: AlertKind, a: { title: string; body: string; slack: string; href: string; actorName: string; visitId?: string; questionId?: string; dedupeKey: string; at: Date }): Promise<void> {
+async function alert(tx: DbOrTx, room: RoomRow, kind: AlertKind, a: { title: string; body: string; slack: string; href: string; actorName: string; groupKey?: string; dedupeKey: string; at: Date }): Promise<void> {
   if (!room.alertKinds.includes(kind)) return;
   await notify(tx, [
     {
@@ -61,12 +46,8 @@ async function alert(tx: DbOrTx, room: RoomRow, kind: AlertKind, a: { title: str
       body: a.body,
       href: a.href,
       actorName: a.actorName,
-      context: room.name,
       roomId: room.id,
-      visitId: a.visitId,
-      questionId: a.questionId,
-      dedupeKey: a.dedupeKey,
-      at: a.at,
+      groupKey: a.groupKey,
     },
   ]);
   if (slack() && room.slackChannel) {
@@ -95,7 +76,7 @@ export async function visitOpened(tx: DbOrTx, at: { room: RoomRow; invitee: Invi
     slack: kind === "opened" ? `${who(invitee, room)} opened *${slackSafe(room.name)}* for the first time, starting on *${slackSafe(start)}*.` : `${who(invitee, room)} is reading *${slackSafe(room.name)}* now, starting on *${slackSafe(start)}*.`,
     href: activityHref(room),
     actorName: invitee.name,
-    visitId: visit.id,
+    groupKey: `visit:${visit.id}`,
     dedupeKey: `visit:${visit.id}`,
     at: now,
   });
@@ -110,22 +91,17 @@ export async function questionAsked(tx: DbOrTx, at: { room: RoomRow; invitee: In
   const on = where(at.item, at.part);
   await alert(tx, room, "question", {
     title: `${invitee.name} asked a question in ${room.name}`,
-    // No time in the words: the bell says when, through the suite's formatter, and the mail is dated (rooms redesign §1).
+    // No time in the words: the bell says when, through the suite's formatter, and the mail is dated.
     body: `"${at.text}"\n\nAsked on ${on}. Reply to ${invitee.email}.`,
     slack: `${who(invitee, room)} asked on *${slackSafe(on)}*:\n>${slackSafe(at.text).replace(/\n/g, "\n>")}\nReply to ${slackSafe(invitee.email)}.`,
     href: activityHref(room, `#q-${at.questionId}`),
     actorName: invitee.name,
-    questionId: at.questionId,
     dedupeKey: `question:${at.questionId}`,
     at: now,
   });
 }
 
-/**
- * The visit's inbox entry rewritten with where it stands: "reading now" while it runs, its summary once it
- * ends. Answers how many entries were rewritten (none when its owner cleared it: a cleared entry stays
- * cleared, and that is no error).
- */
+/** None when its owner cleared it: a cleared notice stays cleared. */
 export async function visitProgress(tx: DbOrTx, visitId: string, now: Date): Promise<number> {
   await tx.update(visits).set({ progressAt: now }).where(eq(visits.id, visitId));
   await queueFennecVisitById(tx, visitId, now);
@@ -133,12 +109,15 @@ export async function visitProgress(tx: DbOrTx, visitId: string, now: Date): Pro
   if (!summary) return 0;
   const [visit] = await tx.select({ endedAt: visits.endedAt }).from(visits).where(eq(visits.id, visitId));
   const body = summary.lines.join("\n").slice(0, 2000);
+  // The notice carries the visit as its group key (a notice cleared by its owner stays cleared, and that is no error).
   const rows = await tx
-    .update(notifications)
-    .set({ body, updatedAt: now })
-    .where(and(eq(notifications.visitId, visitId), inArray(notifications.kind, ["room.opened", "room.reading"])))
-    .returning({ id: notifications.id, kind: notifications.kind, title: notifications.title });
-  // "Is reading" stops being true when the visit ends; a first open stays the news it was.
-  if (visit?.endedAt) for (const r of rows) if (r.kind === "room.reading") await tx.update(notifications).set({ title: r.title.replace(/ is reading /, " read ") }).where(eq(notifications.id, r.id));
+    .update(inboxNotices)
+    .set({
+      body,
+      // "Is reading" stops being true when the visit ends; a first open stays the news it was.
+      ...(visit?.endedAt ? { title: sql`replace(${inboxNotices.title}, ' is reading ', ' read ')` } : {}),
+    })
+    .where(eq(inboxNotices.groupKey, `visit:${visitId}`))
+    .returning({ id: inboxNotices.id });
   return rows.length;
 }

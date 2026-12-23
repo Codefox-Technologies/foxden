@@ -4,19 +4,9 @@ import { corsacFileForActivity } from "@/modules/documents/corsac-file";
 import { attachmentDisposition } from "@/app/api/client-documents/shape";
 
 /**
- * `GET /api/documents/[activityId]` — the signed PDF behind a "Signed — …"
- * activity, streamed from Corsac.
- *
- * **Keyed on the ACTIVITY, not on the file.** The ref that names the object
- * lives on the activity row, and the activity is the thing this app has already
- * decided a signed-in user may see. Accepting an object id from the URL instead
- * would let anyone with a session ask Corsac for any object Fennec's credential
- * can reach — the credential is Fennec's, so the only thing standing between a
- * session and another org's contract would be a string nobody checked.
- *
- * Fennec's half of the decision is the one every page makes — signed in here,
- * and not refused by the access feed; Corsac's half is "may Fennec have this
- * file at all". Neither product is asked to enforce the other's rules.
+ * The signed PDF, streamed from Corsac. Keyed on the ACTIVITY, not on the file: an object id from the URL
+ * would let anyone with a session ask Corsac for any object Fennec's credential can reach. Fennec checks
+ * the session and the access feed; Corsac checks whether Fennec may have the file.
  */
 export const dynamic = "force-dynamic";
 

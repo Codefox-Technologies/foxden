@@ -1,15 +1,14 @@
 /**
- * One page per document over MCP (H8; lib/pages/renditions.ts): `suggest_renditions` reads which files of a space look
- * like another format of one of its docs, by the rule the importers pair by, and writes nothing; `mark_rendition` marks
+ * One page per document over MCP (H8; lib/pages/renditions.ts): `mark_rendition` marks
  * one file as a rendition of one doc (or takes the mark off), with the edit right where AI changes land, as `move_page`
  * changes a page (`changesRefused`). Each mark is audited with the call's AI session, so `revert_ai_session` takes it
  * off again. `read_page` and `search` answer what a page is: a doc's `renditions`, a file's `rendition_of`.
  */
 import { getDb } from "@/lib/db/client";
 import { getPage } from "@/lib/pages/queries";
-import { documentOf, isFolderPage, renditionIssue, renditionsOf, setRendition, suggestRenditions } from "@/lib/pages/renditions";
+import { documentOf, isFolderPage, renditionIssue, renditionsOf, setRendition } from "@/lib/pages/renditions";
 import type { McpCtx } from "./auth";
-import { findSpace, int, json, KEY_REFUSED, KEY_REUSED, keyDescription, keyOf, NOT_FOUND_PAGE, NOT_FOUND_SPACE, oncePerKey, refuse, str, viewerOf, WRITE, type Tool } from "./answer";
+import { json, KEY_REFUSED, KEY_REUSED, keyDescription, keyOf, NOT_FOUND_PAGE, oncePerKey, refuse, str, viewerOf, WRITE, type Tool } from "./answer";
 import { changesRefused } from "./reorganise";
 
 /** What `read_page` says of a page's renditions: a doc's (`renditions`), or the doc a file is one of (`rendition_of`), as far as the caller reads them. */
@@ -32,9 +31,9 @@ export const markRenditionTool: Tool = {
     name: "mark_rendition",
     title: "Mark a file as another format of a doc",
     description:
-      "Mark a file page (page_id) as a rendition of a doc (rendition_of): the same document as a PDF or a Word copy. The doc is then the page: search answers it once with its renditions, " +
-      "and lint and the graph no longer count the file as an orphan or a duplicate name. rendition_of null takes the mark off. Both pages must be live and in one space (so whoever reads one reads the other), " +
-      "and you need the edit right there, where AI changes land, as for move_page. suggest_renditions lists the pairs a space's import rule finds. Undone with revert_ai_session.",
+      "Mark a file page (page_id) as a rendition of a doc (rendition_of): the same document as a PDF or a Word copy. The doc is then the page: search answers it once with its renditions. " +
+      "rendition_of null takes the mark off. Both pages must be live and in one space (so whoever reads one reads the other), " +
+      "and you need the edit right there, where AI changes land, as for move_page. Undone with revert_ai_session.",
     inputSchema: {
       type: "object",
       properties: {
@@ -76,56 +75,6 @@ export const markRenditionTool: Tool = {
       replayed: done.replayed,
       session_id: ctx.sessionId,
       message: doc ? `${file.title} is a rendition of ${doc.title}.` : `${file.title} is a page of its own.`,
-    });
-  },
-};
-
-const SUGGEST_LIMIT = 50;
-const SUGGEST_MAX = 200;
-
-export const suggestRenditionsTool: Tool = {
-  def: {
-    name: "suggest_renditions",
-    title: "Files that look like another format of a doc",
-    description:
-      "The file pages in a space that look like renditions of one of its docs and are not marked yet, by the rule the importers pair by: a PDF, Word, OpenDocument or rich text file " +
-      "with the same name as a doc (any case, words only, extension gone), in the same folder, inside the doc, or in a folder named for its format (PDF, Word, Markdown) beside it; " +
-      'and each pair a client import said is one document in two formats (rule "client-import"). unsure lists files two docs answer to. Read only: it changes nothing. ' +
-      "Review each, then mark it with mark_rendition.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        space: { type: "string", description: "The space's id or slug (list_spaces)." },
-        limit: { type: "integer", minimum: 1, maximum: SUGGEST_MAX, description: `How many to list (default ${SUGGEST_LIMIT}).` },
-      },
-      required: ["space"],
-      additionalProperties: false,
-    },
-    annotations: { readOnlyHint: true, openWorldHint: false },
-  },
-  handler: async (ctx, args) => {
-    const space = await findSpace(ctx, str(args.space));
-    if (!space) return NOT_FOUND_SPACE();
-    const limit = int(args.limit, "limit", { min: 1, max: SUGGEST_MAX, fallback: SUGGEST_LIMIT });
-    if (typeof limit === "string") return refuse("invalid-argument", limit);
-    const found = await suggestRenditions(getDb(), viewerOf(ctx), space.id);
-    if (!found) return NOT_FOUND_SPACE();
-    return json({
-      space: { id: space.id, slug: space.slug, name: space.name },
-      total: found.suggestions.length,
-      suggestions: found.suggestions.slice(0, limit as number).map((s) => ({
-        page_id: s.file.id,
-        title: s.file.title,
-        format: s.file.format,
-        rendition_of: { page_id: s.doc.id, title: s.doc.title },
-        rule: s.rule,
-        place: s.place,
-      })),
-      unsure: found.unsure.slice(0, limit as number).map((u) => ({ page_id: u.file.id, title: u.file.title, format: u.file.format, docs: u.docs.map((d) => ({ page_id: d.id, title: d.title })) })),
-      marked: found.marked,
-      message: found.suggestions.length
-        ? `${found.suggestions.length} file${found.suggestions.length === 1 ? "" : "s"} in ${space.name} look like another format of a doc. Mark each you agree with using mark_rendition.`
-        : `No unmarked file in ${space.name} looks like another format of one of its docs.`,
     });
   },
 };

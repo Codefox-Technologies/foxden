@@ -1,15 +1,6 @@
 /**
- * `related` with the suite (phase 4, design §7.4 and §7.6): Library's neighbourhood of a page (lib/links/queries.ts)
- * plus the records its pages link to. A record is a node and a page links to it; at depth 2, two readable pages
- * linking the same visible record are joined through it; a record the reader may not see joins nothing.
- *
- * - **Depth 1:** the records the page links to. **Depth 2:** also the records its depth-1 pages link to, and the
- *   readable pages that link to one of its depth-1 records (joined through that record), within `limit` as
- *   Library's own pages are: the best connected first, `truncated` when some were left out.
- * - **One may-see for the whole neighbourhood**, as the reader, through ./client.ts: a record it does not answer
- *   yes for is not returned, draws no edge and joins no page. A product that did not answer is named in
- *   `suiteUnanswered`, its records left out.
- * - Every page named is one the reader can read and that is not in the trash, as in `related`.
+ * A record the reader may not see draws no edge and joins no pages. A product that did not answer is named
+ * in `suiteUnanswered`.
  */
 import { sql } from "drizzle-orm";
 import type { SuiteGraphApp, SuiteRecordRef } from "@codefox/shared/contracts/suite-graph.ts";
@@ -20,17 +11,13 @@ import type { Viewer } from "@/lib/spaces/access";
 import { maySee, type SuiteClientOptions, type VisibleRecord } from "./client";
 import { recordKey, recordsLinkedFrom, type RecordLink } from "./refs";
 
-export interface RelatedRecord extends VisibleRecord {
-  /** `recordKey` (./refs.ts). */
+interface RelatedRecord extends VisibleRecord {
   key: string;
-  /** Steps from the page asked about. */
   depth: 1 | 2;
 }
 
-export interface RelatedRecordEdge extends LinkContext {
-  /** The page the link is written in. */
+interface RelatedRecordEdge extends LinkContext {
   from: string;
-  /** The record's key. */
   to: string;
 }
 

@@ -1,0 +1,48 @@
+{
+  "id": "10-event",
+  "about": "an event invitation",
+  "brief": "Invite trade customers to the racking demo at our Columbus showroom, Thursday 19 March, 10:00 to 16:00. Book at https://larkmoor.example/demo",
+  "voice": null,
+  "start": null,
+  "material": [],
+  "expect": {
+    "must_mention": [],
+    "figures_allowed": 0,
+    "placeholders": [
+      0,
+      4
+    ],
+    "links_allowed": [
+      "https://larkmoor.example/demo"
+    ],
+    "sign_off": false
+  },
+  "good": {
+    "name": "December newsletter",
+    "subjects": [
+      {
+        "subject": "A racking demo on 19 March",
+        "preview": "Book your place"
+      }
+    ],
+    "blocks": [
+      {
+        "type": "heading",
+        "level": 1,
+        "text": "See the racking up close"
+      },
+      {
+        "type": "text",
+        "paragraphs": [
+          "Hello {first_name}, join us at the Columbus showroom on Thursday 19 March, 10:00 to 16:00."
+        ]
+      },
+      {
+        "type": "button",
+        "label": "Book your place",
+        "href": "https://larkmoor.example/demo"
+      }
+    ],
+    "explanation": "A short newsletter about the refit and the new range."
+  }
+}

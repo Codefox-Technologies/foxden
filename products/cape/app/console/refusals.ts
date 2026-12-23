@@ -6,30 +6,33 @@
  */
 import { blockedCountryOf, countryName } from "@/lib/outbound/rule-words";
 
-/** The tab is "Provider" (it said "Phone provider"); a refusal naming it gets a link for an admin. */
-export const PROVIDER_PLACE = "Settings → Provider";
-const DOWN = "Cape isn’t answering right now. A call you’re on carries on. Try again in a moment.";
+/** The Settings screen a manager fixes the phone provider on (its menu row's name); a refusal naming it gets a link for an admin. */
+export const PROVIDER_PLACE = "Settings → Phone provider";
+const DOWN = "The server isn’t answering right now. A call you’re on carries on. Try again in a moment.";
 /** Driver parity: a Twilio line with no TwiML App for the softphone (`lib/worker/http.ts` `softphoneUnconfigured`). The lead's strip says it too. */
-export const SOFTPHONE_UNCONFIGURED = "Cape can’t put anyone on a call yet: this server has no softphone app. A manager finds what’s missing in Settings → Provider.";
+export const SOFTPHONE_UNCONFIGURED = `Nobody can be put on a call yet: the phone provider isn’t fully set up. A manager can finish it in ${PROVIDER_PLACE}.`;
 /** Driver parity: a Telnyx credential connection not safe for this server (`lib/driver/telnyx/device.ts`). */
-export const AGENT_CONNECTION_UNSAFE = "Cape won’t sign phones in: its Telnyx connection for agents isn’t set up for this server. A manager checks “Agents’ connection” in Settings → Provider (or runs scripts/telnyx-setup.ts --apply).";
+export const AGENT_CONNECTION_UNSAFE = `Your phone can’t be connected: the phone provider isn’t set up for agents yet. A manager can check it in ${PROVIDER_PLACE}.`;
 const WORDS: Record<string, string> = {
   softphone_unconfigured: SOFTPHONE_UNCONFIGURED,
   agent_connection_unsafe: AGENT_CONNECTION_UNSAFE,
   // Driver parity: a Twilio line with no headset-check app can mint no pre-flight token, and the console checks before
   // every Go available — so nobody can go available. It is the server's setting, not her headset.
-  preflight_unavailable: "Cape’s headset check isn’t set up on this server, so you can’t go available yet. A manager finds what’s missing in Settings → Provider.",
+  preflight_unavailable: `The headset check isn’t set up yet, so you can’t go available. A manager can finish the phone provider in ${PROVIDER_PLACE}.`,
   offer_gone: "This caller is no longer waiting. Choose another call.",
   // Full review m5: after a deploy the engine refuses calls' actions until it has checked every call with the provider.
   phone_system_reconnecting: "Reconnecting to the phone system. Try again in a few seconds.",
   // F1b I7: the engine runs idle until a phone account is saved.
-  provider_unconfigured: "No phone provider is connected yet, so Cape can’t take or make calls. A manager connects one in Settings → Provider.",
+  provider_unconfigured: `No phone provider is connected yet, so calls can’t be taken or made. A manager can connect one in ${PROVIDER_PLACE}.`,
   // A decline or a wrap-up on a call taken from her (a transfer's return, the hold cap) — the words controlError uses.
   not_your_call: "This call is no longer assigned to you.",
   unauthorized: "You’ve been signed out. Sign in again to take calls.",
-  forbidden: "Your account doesn’t have access to the console any more. Ask a manager.",
+  forbidden: "Your account can’t take calls any more. Ask your manager.",
   agent_leg_unavailable: DOWN,
   engine_unavailable: DOWN,
+  // A contact's or a past call's Call (`POST /api/agent/dial` with its client): only that client's numbers call it.
+  not_clients_line: "Not called: the number you chose to call from is another client’s. Choose Automatic, or one of this client’s numbers.",
+  no_client_line: "Not called: this client has no number to call from. Ask a manager to add one in Settings → Numbers.",
 };
 
 /**
@@ -38,8 +41,8 @@ const WORDS: Record<string, string> = {
  */
 export const OUTSIDE_WORDS: Record<string, string> = {
   outside_no_caller_id: "An outside number can only take a call that came in: this call has no number of ours the customer dialled to show them.",
-  outside_budget: "Today’s budget for outside calls has no room for this one. A manager can raise it in Settings → Calling.",
-  outside_limit: "Cape’s limit on outside calls is reached: as many as are allowed at once, or 50 in the last 24 hours.",
+  outside_budget: "Today’s budget for outside calls has no room for this one. Your manager can raise it in Settings → Calling rules.",
+  outside_limit: "The limit on outside calls is reached: as many as are allowed at once, or 50 in the last 24 hours.",
 };
 
 /**

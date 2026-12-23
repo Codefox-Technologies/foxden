@@ -1,0 +1,47 @@
+{
+  "id": "02-past-campaign",
+  "about": "brief and a past campaign (the structure followed)",
+  "brief": "The December newsletter, following November's shape: news, then what is next.",
+  "voice": null,
+  "start": {
+    "subject": "November notes from Larkmoor",
+    "text": "November notes from Larkmoor\nHello {first_name}, November was busy on site.\nWhat is next: the open day on 3 December."
+  },
+  "material": [],
+  "expect": {
+    "must_mention": [
+      "December"
+    ],
+    "figures_allowed": 0,
+    "placeholders": [
+      0,
+      4
+    ],
+    "links_allowed": [],
+    "sign_off": false
+  },
+  "good": {
+    "name": "December newsletter",
+    "subjects": [
+      {
+        "subject": "December notes from Larkmoor",
+        "preview": "What was busy, and what is next"
+      }
+    ],
+    "blocks": [
+      {
+        "type": "heading",
+        "level": 1,
+        "text": "December notes from Larkmoor"
+      },
+      {
+        "type": "text",
+        "paragraphs": [
+          "Hello {first_name}, December was busy on site.",
+          "What is next: [the next date]."
+        ]
+      }
+    ],
+    "explanation": "A short newsletter about the refit and the new range."
+  }
+}

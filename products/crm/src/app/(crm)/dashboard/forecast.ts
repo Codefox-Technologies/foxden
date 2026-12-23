@@ -1,16 +1,8 @@
 import type { ForecastMonth } from "@/modules/reporting/service";
 
 /**
- * The one currency the forecast chart, and the Closed revenue spark drawn from
- * it, are in, and every currency the reader could pick instead. Shared by the
- * two panels and the filter bar, so the facet always names the chart's currency.
- *
- * One currency in the chart: three months of ZAR beside three of USD is a bar
- * length that means nothing. Which one was `forecast[0].currency` — whichever
- * sorted first inside the earliest month — so a workspace that bills in USD
- * and takes one AED deal charted AED and labelled itself correctly while
- * being the wrong chart. The default is now the currency carrying the most
- * money across the window, and the reader can say otherwise.
+ * The one currency the forecast chart is in, and every one the reader could pick. Never two in one chart.
+ * The default is the currency with the most money across the window, not whichever sorts first.
  */
 export function chartCurrency(
   forecast: readonly ForecastMonth[],
@@ -35,18 +27,9 @@ export function chartCurrency(
 }
 
 /**
- * The forecast chart's series: every month of the window, in one currency. Its
- * own module so it is testable without rendering the page, the same reason as
- * targets.ts.
- *
- * `forecastByMonth` returns one row per (month, currency), and gives a month
- * with no deals at all one zero row in the default currency. Filtered to the
- * chart's currency, a month whose only deals were in another one had no row,
- * so the axis ran Nov 26, Jan 27 above a table that listed December. Every
- * month of the window has a row in `forecast`, so its months are the spine,
- * and a month with nothing in `currency` is drawn as zeros: a time axis that
- * skips its quiet months lies about its own spacing. The rows are left as they
- * are, since forecast_by_month and the snapshots read them raw.
+ * Every month of the window, in one currency, zeros included: `forecastByMonth` returns a row per (month,
+ * currency), so filtering alone would skip months. The rows themselves stay raw, since forecast_by_month
+ * and the snapshots read them.
  */
 export function heroMonths(forecast: readonly ForecastMonth[], currency: string | null): ForecastMonth[] {
   if (!currency) return [];

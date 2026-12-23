@@ -1,20 +1,8 @@
 /**
- * Embeddings as values, the same way chat backends are (`./backend.ts`): a backend is handed a key or a signer and
- * never owns one. Four wire dialects cover every provider in `./providers.ts` that lists `embed`:
- *
- *  - OpenAI's `POST <root>/embeddings`: OpenAI, Mistral and any OpenAI-compatible server (a local model keeps text on
- *    the box);
- *  - Voyage's `POST <root>/embeddings`, with its `input_type` and `output_dimension`;
- *  - Cohere's `POST <root>/embed` (v2), with its `input_type` and `embedding_types`;
- *  - Admin's gateway, `POST /api/llm/embed`, signed, with no model sent.
- *
- * One contract for all of them, held by `tests/ai-backend-conformance.test.ts`: one vector per input, in the input's
- * order, every one the same length and finite; usage as input tokens; the model that answered; and failures as the
- * same {@link AiError} kinds every chat backend throws, with code-shaped messages that never carry the key or a
- * vendor's words. A backend sends `dimensions` only where the provider shortens vectors on request, and returns
- * whatever length came back: storing it is the product's business.
- *
- * Dependency-free, like the rest of `./ai`: a worker and Next import it alike.
+ * Every backend keeps one contract: one vector per input, in the input's order, all the same length and finite;
+ * failures as the same {@link AiError} kinds as chat, never carrying the key or a vendor's words. The length that
+ * comes back may differ from `dimensions`.
+ * Keep this dependency-free: a worker and Next import it alike.
  */
 
 import { postJson } from "./backend.ts";
@@ -54,9 +42,8 @@ const DEFAULT_TIMEOUT_MS = 60_000;
 const root = (baseUrl: string) => baseUrl.replace(/\/+$/, "");
 
 /**
- * The contract's one ending: one finite vector per input, all of one length. Anything else is the provider's fault
- * (`<name>_bad_vectors`), refused rather than stored, since a short or reordered answer would file text under
- * another text's meaning.
+ * One finite vector per input, all of one length. Anything else is refused rather than stored: a short or
+ * reordered answer would file text under another text's meaning.
  */
 function finishVectors(name: string, count: number, vectors: unknown): number[][] {
   const ok =
@@ -87,7 +74,7 @@ export interface OpenAiEmbedBackendOptions {
   retry?: AiRetryPolicy;
 }
 
-/** OpenAI's `/embeddings`: OpenAI, Mistral, and any server that speaks it. */
+/** OpenAI, Mistral, and any server that speaks `/embeddings`. */
 export function openAiEmbedBackend(options: OpenAiEmbedBackendOptions): EmbedBackend {
   const { name, apiKey, model, baseUrl, dimensionsParam = null, apiKeyHeader = false, timeoutMs = DEFAULT_TIMEOUT_MS, fetchImpl = fetch, retry } = options;
   return {
@@ -124,7 +111,6 @@ export interface KeyedEmbedBackendOptions {
   retry?: AiRetryPolicy;
 }
 
-/** Voyage's `/embeddings`: OpenAI's shape with `input_type` and `output_dimension`. */
 export function voyageEmbedBackend(options: KeyedEmbedBackendOptions): EmbedBackend {
   const { apiKey, model, baseUrl, timeoutMs = DEFAULT_TIMEOUT_MS, fetchImpl = fetch, retry } = options;
   const name = "voyage";
@@ -148,7 +134,6 @@ export function voyageEmbedBackend(options: KeyedEmbedBackendOptions): EmbedBack
   };
 }
 
-/** Cohere's v2 `/embed`: `texts`, a search input type, float vectors under `embeddings.float`. */
 export function cohereEmbedBackend(options: KeyedEmbedBackendOptions): EmbedBackend {
   const { apiKey, model, baseUrl, timeoutMs = DEFAULT_TIMEOUT_MS, fetchImpl = fetch, retry } = options;
   const name = "cohere";
@@ -229,10 +214,7 @@ export function adminGatewayEmbedBackend(options: AdminGatewayEmbedBackendOption
   };
 }
 
-/**
- * The embedding backend for one provider, the one place a provider id turns into a dialect: what Admin's gateway calls
- * upstream (a product reaches embeddings only through the gateway). Throws for a provider that lists no `embed`.
- */
+/** Throws for a provider that lists no `embed`. */
 export function embedBackendFor(
   provider: AiProviderId,
   opts: { apiKey: string; model: string; baseUrl: string; timeoutMs?: number; fetchImpl?: FetchLike; retry?: AiRetryPolicy },

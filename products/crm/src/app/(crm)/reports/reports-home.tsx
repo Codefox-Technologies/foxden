@@ -1,44 +1,29 @@
 import Link from "next/link";
 import { formatDate } from "@/components/ui";
 import { getTranslations } from "next-intl/server";
-import { ArrowUpRight, FileBarChart, Hourglass, Activity, Inbox, LayoutDashboard, Phone, Video, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, FileBarChart, Phone } from "lucide-react";
 import { db } from "@/db/client";
 import { getSettings } from "@/modules/settings/registry";
-import { aiOn } from "@/modules/dashboards/builtins";
 import { SALES_CYCLE } from "@/modules/dashboards/sales-cycle";
 import { listDashboards, type ListedDashboard, type Viewer } from "@/modules/dashboards/service";
 import { templates } from "@/modules/dashboards/templates";
 import { NewReportButton, TemplateCard } from "./new-report";
-import { shownReportTabs, type ReportTab } from "@/modules/settings/report-tabs";
-import { ReportTabsSetting } from "../card-setting";
 import { HeadBand } from "@brand/react/Frame";
 import { PageHeader } from "@brand/react/feedback";
 
 /** The templates a sales lead starts from first (Bastian's answers); the rest follow under "More templates". */
 const FIRST = ["sales_activity", "outreach_effectiveness", "pipeline", "lead_sources", "rep_performance"];
 
-/** Reports' tabs, kept as "Detailed lists" (the draft); the ones the team shows (report_tabs_off, REP-11). */
-const LIST_ICONS: Record<ReportTab, LucideIcon> = {
-  overview: LayoutDashboard,
-  leads: Inbox,
-  calls: Phone,
-  cycle: Hourglass,
-  meetings: Video,
-  engagement: Activity,
-};
-
 /**
  * Reports' home (Bastian: "I would prefer to configure the report for
  * the weekly standup, or any other occasion myself on Fennec"; Dorian:
  * "a page to configure or generate reports"). A report is a dashboard, one
  * model: this lists the viewer's own and the ones shared with the team, starts
- * a new one blank or from a template, and keeps the detailed lists one click
- * away. Nothing is counted here, so it opens at once.
+ * a new one blank or from a template, and leads to the call log. Nothing is counted here, so it opens at once.
  */
 export async function ReportsHome({ viewer }: { viewer: Viewer }) {
   const [t, list, settings] = await Promise.all([getTranslations("reports.home"), listDashboards(db, viewer), getSettings(db)]);
-  const lists = shownReportTabs(settings.reportTabsOff);
-  const all = templates(aiOn(), settings).filter((template) => template.key !== SALES_CYCLE);
+  const all = templates(settings).filter((template) => template.key !== SALES_CYCLE);
   const first = FIRST.map((key) => all.find((template) => template.key === key)!).filter(Boolean);
   const more = all.filter((template) => !FIRST.includes(template.key));
   const mine = list.filter((d) => d.mine);
@@ -50,7 +35,7 @@ export async function ReportsHome({ viewer }: { viewer: Viewer }) {
         <span className="min-w-0">
           <span className="block truncate text-sm font-medium [overflow-wrap:anywhere]">{d.name}</span>
           <span className="block text-xs text-muted-foreground">
-            {[d.mine ? t(`visibility.${d.visibility}`) : t("sharedBy", { name: d.ownerName ?? t("someone") }), t("updated", { date: formatDate(d.updatedAt) }), d.isMyDefault ? t("default") : null]
+            {[d.mine ? t(`visibility.${d.visibility}`) : t("sharedBy", { name: d.ownerName ?? t("someone") }), t("updated", { date: formatDate(d.updatedAt) })]
               .filter(Boolean)
               .join(" · ")}
           </span>
@@ -66,9 +51,7 @@ export async function ReportsHome({ viewer }: { viewer: Viewer }) {
         <PageHeader
           title={t("title")}
           description={t("subtitle")}
-          actions={
-            <NewReportButton templates={all.map(({ key, name }) => ({ key, name }))} />
-          }
+          actions={<NewReportButton />}
         />
       </HeadBand>
 
@@ -114,21 +97,13 @@ export async function ReportsHome({ viewer }: { viewer: Viewer }) {
         ) : null}
       </section>
 
-      <section aria-labelledby="lists">
-        <h2 id="lists" className="flex items-center gap-1 text-base font-semibold">{t("lists")}<ReportTabsSetting off={settings.reportTabsOff} /></h2>
-        <p className="mb-3 text-xs text-muted-foreground">{lists.length ? t("listsHint") : t("noLists")}</p>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          {lists.map((key) => { const Icon = LIST_ICONS[key]; return (
-            <Link key={key} href={`/reports?tab=${key}`} className="flex items-start gap-3 rounded-xl border border-border bg-card p-4 hover:bg-[var(--fx-hover,var(--fx-accent-soft))]">
-              <Icon size={18} aria-hidden className="mt-0.5 shrink-0 text-[var(--viz-focus)]" />
-              <span className="min-w-0">
-                <span className="block text-sm font-semibold">{t(`list.${key}`)}</span>
-                <span className="block text-xs text-muted-foreground">{t(`listLine.${key}`)}</span>
-              </span>
-            </Link>
-          ); })}
-        </div>
-      </section>
+      <Link href="/reports?tab=calls" className="flex items-start gap-3 rounded-xl border border-border bg-card p-4 hover:bg-[var(--fx-hover,var(--fx-accent-soft))] sm:max-w-sm">
+        <Phone size={18} aria-hidden className="mt-0.5 shrink-0 text-[var(--viz-focus)]" />
+        <span className="min-w-0">
+          <span className="block text-sm font-semibold">{t("list.calls")}</span>
+          <span className="block text-xs text-muted-foreground">{t("listLine.calls")}</span>
+        </span>
+      </Link>
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <FileBarChart size={14} aria-hidden />
         {t("footnote")}

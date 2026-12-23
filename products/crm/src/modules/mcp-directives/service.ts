@@ -2,6 +2,7 @@ import { and, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { newId } from "@/common/ids";
 import type { DbOrTx } from "@/db/client";
 import {
+  auditEvents,
   mcpApiKeys,
   mcpCallOut,
   mcpDirectiveCursor,
@@ -21,69 +22,47 @@ import { directiveExhaustive } from "@codefox/shared/contracts/mcp-events";
 import { keyRefSpellings } from "@codefox/shared/mcp/gateway-key";
 
 /**
- * The Fennec side of the fleet-wide MCP audit rail. Two directions:
- *
- * - Outbox writes (`enqueueMcpCall`) — one row per MCP tool dispatch,
- *   transactional with the call. `readOutboxPending` / `markOutboxPosted` /
- *   `recordOutboxFailure` are what the shared `createMcpEventProducer` calls
- *   from the worker; the shapes here are dictated by that contract's
- *   `OutboxStore` port so this module is a plain adapter.
- *
- * - Directive apply (`applyDirective`, `loadCursor`, `saveCursor`) — the
- *   worker polls admin, hands each directive to `applyDirective`, then
- *   advances the cursor. Every apply is idempotent: a `key.disable` for an
- *   already-disabled key is a no-op, a `tool.enable` for a tool that was
- *   never disabled is a no-op. That is what lets the applier re-drive a
- *   page after a crash without divergence.
- *
- * - Request-path read (`readDirectiveState`) — the MCP request handler
- *   passes the result of one SELECT to `shouldRefuseMcpCall`. Kept to a
- *   single call so the audit rail costs one RTT on the hot path, not four.
+ * Every directive apply is idempotent, which is what lets the applier re-drive a page after a crash. The
+ * request path reads its state in one SELECT.
  */
 
 /**
- * Default per-tool daily ceilings — safety floors an admin can raise or override
- * via the `app.limit.set` limit directive, counted per (keyRef, tool) per rolling
- * 24h. They apply ONLY to the money/telephony tools (Lusha credits + CloudTalk
- * dials) and the destructive lifecycle tools, and ONLY when no admin limit row exists — a present row always wins, so
- * the branch in `readDirectiveState` is on ROW PRESENCE, not the nullable value.
- * (In this product an `app.limit.set` with a null ceiling deletes the row, so
- * "uncap a money tool" means setting an explicit high number, not clearing it
- * back to this floor.) Denial-of-wallet guard: without these, an uninstructed key
- * could burn the credit balance or the phone bill unbounded before an admin ever
- * publishes a limit.
+ * Default daily ceilings per (keyRef, tool) over a rolling 24h, so an uninstructed key cannot burn the
+ * credit balance or the phone bill before an admin publishes a limit. Only the money, telephony and
+ * destructive tools have one, and only while no admin limit row exists: `readDirectiveState` branches on
+ * row presence. An `app.limit.set` with a null ceiling deletes the row, so uncapping a money tool means
+ * setting a high number.
  */
+/**
+ * The door that wrote these rows is gone, but they still count toward the `prospect_import` tool's ceiling
+ * for the day they were made in.
+ */
+export const GROWTH_IMPORT_ACTION = "prospect.imported_for_growth";
+
 export const DEFAULT_TOOL_LIMITS: Record<string, number> = {
   enrich_contact: 200,
-  bulk_enrich_contacts: 50,
   prospect_import: 100,
   lusha_person_lookup: 200,
   prospect_search: 200,
   capture_from_linkedin: 200,
   capture_company_from_linkedin: 200,
   enrich_company: 200,
-  refresh_company_brand_kit: 100,
   start_call: 100,
-  // Destructive lifecycle tools: a floor on how much an
-  // uninstructed key can archive, revoke or delete in a day.
+  // Destructive lifecycle tools: a limit on how much an uninstructed key can archive, revoke or delete in a
+  // day.
   set_user_disabled: 50,
   revoke_invite: 50,
-  revoke_mcp_key: 50,
   archive_contact: 50,
-  archive_campaign: 50,
-  delete_campaign: 50,
   disqualify_partner_lead: 50,
   remove_partner_agreement_file: 50,
   set_portal_account_disabled: 50,
-  disconnect_google: 50,
+  disconnect_mailbox: 50,
+  revoke_mcp_key: 50,
+  refresh_company_brand_kit: 100,
+  bulk_enrich_contacts: 50,
 };
 
-/**
- * Append one MCP call event to the outbox. Runs inside whatever tx the
- * caller passes (the MCP dispatch wrapper opens its own so a failed insert
- * never becomes a silent drop). Idempotency is on `(app, requestId)` at the
- * receiver — we just generate the row here.
- */
+/** Runs inside the caller's transaction. Idempotency is on `(app, requestId)` at the receiver. */
 export async function enqueueMcpCall(
   db: DbOrTx,
   event: McpCallEvent,
@@ -93,9 +72,6 @@ export async function enqueueMcpCall(
   return { id };
 }
 
-/** FIFO over pending rows. Retried rows come back with an incremented
- *  `attempts` because `recordOutboxFailure` bumps the counter — the shared
- *  producer contract uses that to bound how noisy a failing outbox gets. */
 export async function readOutboxPending(
   db: DbOrTx,
   limit: number,
@@ -113,9 +89,7 @@ export async function readOutboxPending(
   }));
 }
 
-/** Stamps `posted_at`. The rows are kept, not deleted — a small window of
- *  observability lets the "did the batch land?" question be answered from
- *  the local DB without pulling admin. Ops can vacuum on their own schedule. */
+/** The rows are kept, not deleted, so "did the batch land?" can be answered here. */
 export async function markOutboxPosted(db: DbOrTx, ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   await db
@@ -158,11 +132,8 @@ export async function saveCursor(db: DbOrTx, cursor: string): Promise<void> {
 }
 
 /**
- * Reconcile one directive into local state. Idempotent by construction —
- * every kind is either an upsert or a delete on a unique key. Missing a
- * directive is not a leak because the next poll re-asserts the whole page
- * from `since`, and the shared applier only advances the cursor when this
- * function returns without throwing.
+ * Idempotent: every kind is an upsert or a delete on a unique key. Throw on failure: the shared applier
+ * only advances the cursor when this returns.
  */
 export async function applyDirective(
   db: DbOrTx,
@@ -182,9 +153,8 @@ export async function applyDirective(
           target: mcpDisabledKeys.keyRef,
           set: { reason: directive.reason ?? null, appliedAt: now },
         });
-      // Also stamp the local key row so the auth path can refuse quickly if the
-      // request-path check ever races the state read. The join keeps this a
-      // no-op for a keyRef that belongs to a different product's outbox.
+      // Also stamp the local key row, so auth refuses even if the request-path check races the state read. The
+      // join keeps this a no-op for a keyRef that belongs to a different product.
       await db
         .update(mcpApiKeys)
         .set({ disabledAt: now })
@@ -239,9 +209,8 @@ export async function applyDirective(
       return;
     }
     case "app.limit.set": {
-      // A `null` callsPerDay means "unset" — clear the row rather than store
-      // a null-limit sentinel, so the presence of a row is itself the fact
-      // "a ceiling exists for this tool".
+      // A `null` callsPerDay means unset: clear the row, so a row's presence is itself the fact that a ceiling
+      // exists.
       if (directive.callsPerDay === null) {
         await db.delete(mcpToolCallLimits).where(eq(mcpToolCallLimits.tool, directive.tool));
         return;
@@ -271,15 +240,8 @@ interface DirectiveStateInput {
 }
 
 /**
- * The one SELECT the request handler runs before dispatching a tool. Returns
- * the shape `shouldRefuseMcpCall` expects — the boolean arithmetic lives in
- * the shared module so a `refused` event and the same event's reason string
- * are answered by the same code across every producer.
- *
- * `toolCallsToday` counts this identity's calls to this tool in the last 24h,
- * from the outbox itself (`created_at >= now - 1d`, statuses other than
- * `refused` — refused calls do not consume the ceiling). Same "count from
- * your own local truth" pattern the shared contract's comment names.
+ * The refusal decision itself lives in the shared `shouldRefuseMcpCall`. `toolCallsToday` counts this
+ * identity's calls to this tool in the last 24h from the outbox; refused calls do not consume the ceiling.
  */
 export async function readDirectiveState(
   db: DbOrTx,
@@ -317,17 +279,27 @@ export async function readDirectiveState(
       .where(
         and(
           gte(mcpCallOut.createdAt, new Date(Date.now() - 24 * 60 * 60 * 1000)),
-          // JSONB path predicates — mcpCallOut.payload is the raw McpCallEvent.
           sql`${mcpCallOut.payload} ->> 'tool' = ${input.tool}`,
           sql`${mcpCallOut.payload} ->> 'identityRef' = ${input.identityRef}`,
           sql`${mcpCallOut.payload} ->> 'status' <> 'refused'`,
+          // A query that did not run, because another record type in it was refused.
+          sql`${mcpCallOut.payload} ->> 'errorCode' IS DISTINCT FROM 'not_run'`,
         ),
       )
       .then((r) => r[0] ?? { n: 0 }),
   ]);
+  // Imports the same person made through Growth's door count against the tool's ceiling as well (one ceiling, both ways).
+  const throughGrowth =
+    input.tool === "prospect_import"
+      ? ((
+          await db
+            .select({ n: sql<number>`count(*)::int` })
+            .from(auditEvents)
+            .where(and(eq(auditEvents.action, GROWTH_IMPORT_ACTION), eq(auditEvents.actorUserId, input.identityRef), gte(auditEvents.createdAt, new Date(Date.now() - 24 * 60 * 60 * 1000))))
+        )[0]?.n ?? 0)
+      : 0;
 
-  // Admin row wins on presence; only when there is no row does the built-in
-  // default floor apply (null = uncapped, for tools with no default).
+  // An admin row wins on presence; the built-in default applies only when there is none (null = uncapped).
   const toolCallLimit = limitRow ? limitRow.callsPerDay : (DEFAULT_TOOL_LIMITS[input.tool] ?? null);
 
   return {
@@ -335,6 +307,7 @@ export async function readDirectiveState(
     identityDisabled: idRow !== null,
     toolDisabled: toolRow !== null,
     toolCallLimit,
-    toolCallsToday: countRow.n,
+    toolCallsToday: countRow.n
+      + throughGrowth,
   };
 }

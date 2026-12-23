@@ -10,12 +10,12 @@ const NONE = "frame-ancestors 'none'";
 
 export { policyCache };
 
-export function embedSlugFromPath(pathname: string): { slug: string; kind: "frame" | "status" | "preview" | "chat" } | null {
+export function embedSlugFromPath(pathname: string): { slug: string; kind: "frame" | "status" | "chat" } | null {
   const chat = /^\/chat\/([^/]+)\/?$/.exec(pathname);
   if (chat) return { slug: chat[1]!, kind: "chat" };
-  const embed = /^\/embed\/([^/]+)(?:\/(status|preview))?\/?$/.exec(pathname);
+  const embed = /^\/embed\/([^/]+)(?:\/(status))?\/?$/.exec(pathname);
   if (!embed) return null;
-  return { slug: embed[1]!, kind: (embed[2] as "status" | "preview" | undefined) ?? "frame" };
+  return { slug: embed[1]!, kind: (embed[2] as "status" | undefined) ?? "frame" };
 }
 
 async function loadPolicy(slug: string): Promise<string> {
@@ -27,7 +27,7 @@ async function loadPolicy(slug: string): Promise<string> {
 export async function frameAncestorsForPath(pathname: string, now = Date.now(), load: (slug: string) => Promise<string> = loadPolicy, ttlMs = embedPolicyTtlMs()): Promise<string | null> {
   const match = embedSlugFromPath(pathname);
   if (!match) return null;
-  if (match.kind === "chat" || match.kind === "preview") return NONE;
+  if (match.kind === "chat") return NONE;
   const cached = policyCache.get(match.slug);
   if (cached && cached.expiresAt > now) return cached.value;
   const generation = policyGeneration();

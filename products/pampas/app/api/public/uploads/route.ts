@@ -9,10 +9,8 @@ import { rateLimitInfo } from "@codefox/shared/http/rate-limit";
 export const dynamic = "force-dynamic";
 
 export async function OPTIONS(req: Request) {
-  // A preflight never carries the x-pampas-upload-token header (browsers strip
-  // custom headers from preflights), so the form's allowedOrigins can't be
-  // looked up here. Reflect the origin — the actual POST has the token and
-  // enforces the allowlist; a preflight response grants nothing by itself.
+  // Browsers strip custom headers from preflights, so the upload token, and with it the form's allowedOrigins, is not
+  // here. Reflect the origin: the POST enforces the allowlist, and a preflight response grants nothing by itself.
   const origin = req.headers.get("origin");
   return new Response(null, { status: 204, headers: origin ? corsHeaders(origin) : {} });
 }

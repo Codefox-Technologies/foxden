@@ -5,11 +5,8 @@ import { sessions, users } from "@/lib/db/schema";
 import type { User } from "./bootstrap";
 
 /**
- * The session statements are `@codefox/shared/auth/db-session-store` (token
- * shape, digest and the 30-day rolling policy are `db-session`); the tables and
- * the live predicate are this product's. A deactivated account resolves to
- * nothing (0010): this is the single cookie-to-user seam, so the flag kills
- * every already-open browser session, not just the next sign-in.
+ * A deactivated account resolves to nothing. This is the one place a cookie becomes a user, so the flag kills
+ * every open browser session too.
  */
 const store = createDbSessionStore({ sessions, users, live: [isNull(users.deactivatedAt)] });
 

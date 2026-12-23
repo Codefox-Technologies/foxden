@@ -10,12 +10,9 @@ import { createSuiteEventProducer } from "@codefox/shared/contracts/suite-events
 import { sleep } from "./sleep";
 
 /**
- * The producer half of the suite event feed: a 60s loop that flushes the
- * `suite_event_outbox` to Admin's `/api/events` and prunes what was posted
- * more than a day ago. Idle without `ADMIN_ORIGIN` + `CODEFOX_AUTH_FEED_SECRET`
- * (the same gate as the MCP audit rail, whose loop this follows). Started by
- * `worker/index.ts` in its own loop, so a slow Admin cannot back the job
- * dispatcher up.
+ * Flushes `suite_event_outbox` to Admin's `/api/events` and prunes what was posted more than a day ago.
+ * Idle without `ADMIN_ORIGIN` and `CODEFOX_AUTH_FEED_SECRET`. Its own loop, so a slow Admin cannot back
+ * the job dispatcher up.
  */
 
 const TICK_MS = 60_000;

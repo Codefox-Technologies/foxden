@@ -9,7 +9,9 @@
     "esModuleInterop": true,
     "skipLibCheck": true,
     "resolveJsonModule": true,
-    "isolatedModules": true
+    "isolatedModules": true,
+    // TypeScript 7 no longer loads every @types package by default; the tests read node:zlib and node:url.
+    "types": ["node"]
   },
   "include": ["src", "test"]
 }

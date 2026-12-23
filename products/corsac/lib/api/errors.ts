@@ -5,10 +5,8 @@ import { SsrfError } from "@/lib/webhooks/service";
 import { problem } from "@codefox/shared/http/problems";
 
 /**
- * Service error → problem+json mapping shared by every /api/v1 route.
- * State conflicts (the "Document is …" family) are 409; other invalid-state
- * and validation failures are 422; unknown errors rethrow — the resulting
- * 500 is honest about a bug instead of dressing it as a client error.
+ * State conflicts (the "Document is …" family) are 409; other invalid states and validation failures are 422.
+ * Unknown errors rethrow: a bug is a 500, never dressed as a client error.
  */
 export function apiError(e: unknown): Response {
   if (e instanceof InvalidPdfError) return problem(422, "Invalid PDF", e.message);
@@ -17,7 +15,7 @@ export function apiError(e: unknown): Response {
       return problem(404, "Not found", e.message);
     const conflict =
       e.message.startsWith("Document is ") ||
-      e.message.startsWith("This recipient has viewed") || // §5: void and reissue
+      e.message.startsWith("This recipient has viewed") ||
       e.message === "only draft documents can be deleted";
     return conflict
       ? problem(409, "Conflict", e.message)

@@ -1,0 +1,595 @@
+/* Lane RD-TB: the board table, the product's heart. Its cells, header, groups as coloured
+ * sections (bar, title, add row, summary foot), sub-items, the pills and fills a board is read
+ * by, and the pickers and floating editors a cell opens. Imported last (app/globals.css), so it
+ * sits over the configure layer's grid rules without editing them. Tokens only: the chassis'
+ * --fx-* roles, Sechura's --sx-* and the palette in ./colours.css (fill and on for blocks,
+ * solid for bars and marks, tint and ink for washes). */
+
+/* ── pills and fills ───────────────────────────────────────────────────── */
+/* A stage or choice as a filled pill (ColourChip) and as a full cell (ColourFill): the vivid
+   fill with its own text colour (app/colours.css), so a board reads by colour at a glance. */
+.sx-pill {
+  display: inline-flex; align-items: center; max-width: 100%;
+  background: var(--wl-fill); color: var(--wl-on); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.sx-fill {
+  display: flex; align-items: center; justify-content: center; width: 100%; box-sizing: border-box;
+  background: var(--wl-fill); color: var(--wl-on); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  transition: background-color var(--sx-dur-quick) var(--sx-ease-standard), filter var(--sx-dur-quick) var(--sx-ease-standard);
+}
+/* A label too long for its mark starts at its first letter and ends in an ellipsis; centred in a flex box it was cut at both ends. */
+:is(.sx-pill, .sx-fill, .sx-stage) > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Several in a row keep their words, and the row is cut at its end. */
+.wl-chips > .sx-pill:not(:only-child) { flex: none; }
+/* monday's blank label: an empty status is still a block you can press. */
+.sx-fill[data-empty] { background: color-mix(in oklch, var(--fx-ink) 7%, var(--fx-surface)); }
+
+/* ── the grid ──────────────────────────────────────────────────────────── */
+/* Grouped, the sections are the boxes: no frame round the whole board. */
+.wl-grid[data-grouped] { border-color: transparent; border-radius: 0; background: var(--fx-surface); }
+/* The grid keeps focus and points at its active cell, whose ring is the focus mark; a second ring
+   round the whole board after every edit was noise. Without an active cell, the grid's own shows. */
+.wl-grid[aria-activedescendant]:focus-visible { outline: none; }
+.wl-grid[data-grouped] .wl-grid-head { padding-left: 6px; border-top: 1px solid var(--fx-line); }
+.sx-head-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+/* A clean header, as monday's: the name alone (the kind shows in the column's menu and settings). */
+.sx-head-cell .sx-head-kind { display: none; }
+/* Labels, people and dates are centred under a centred name; numbers sit right under a right name. */
+.sx-head-cell[data-align="center"] .sx-head-label { text-align: center; }
+.sx-head-cell[data-align="end"] .sx-head-label { text-align: right; }
+.sx-head-cell[data-align="center"] .sx-head-rename, .sx-head-cell[data-align="end"] .sx-head-rename { margin-left: 0; }
+/* The menu floats at the end of the header, so a centred name centres on the whole column. */
+.sx-head-cell .sx-head-menu { position: absolute; right: 6px; top: 50%; translate: 0 -50%; background: var(--sx-head-bg); box-shadow: -6px 0 6px var(--sx-head-bg); }
+.sx-head-cell[data-align="end"]:hover .sx-head-label { padding-right: 24px; }
+.sx-head-menu {
+  display: inline-grid; place-items: center; flex: none; border: 0;
+  background: transparent; color: var(--fx-muted); cursor: pointer; opacity: 0;
+  transition: opacity var(--sx-dur-quick) var(--sx-ease-standard), background-color var(--sx-dur-quick) var(--sx-ease-standard);
+}
+.sx-head-cell:hover .sx-head-menu, .sx-head-menu[aria-expanded="true"] { opacity: 1; }
+.sx-head-menu:hover { background: var(--sx-hover-strong); color: var(--fx-ink); }
+.sx-head-menu:focus-visible { opacity: 1; outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 0; }
+@media (hover: none) and (pointer: coarse) { .sx-head-menu { opacity: 1; } }
+.sx-head-cell:hover { background: color-mix(in srgb, var(--fx-ink) 2.5%, var(--sx-head-bg)); }
+
+/* The "+" after the last column: monday's add-a-column, a quiet plus that wakes in the accent. */
+
+/* border-box: the rule sits inside each row's slot. Content-box rows were 1px taller than the
+   virtualizer's step, so every row painted over the rule of the one above and the table had no
+   visible row lines at all. */
+.wl-grid-row { display: grid; grid-template-columns: var(--wl-cols); align-items: center;
+  box-sizing: border-box;
+  height: var(--sx-row-h); border-bottom: 1px solid var(--sx-grid-line); background: var(--fx-surface);
+  font-size: var(--sx-text-sm); transition: background-color var(--sx-dur-quick) var(--sx-ease-standard);
+}
+.wl-grid-row:hover { background: color-mix(in srgb, var(--fx-ink) 3.5%, var(--fx-surface)); --sx-open-under: color-mix(in srgb, var(--fx-ink) 3.5%, var(--fx-surface)); }
+.wl-grid-row[data-active="true"] { background: color-mix(in srgb, var(--fx-accent) 7%, var(--fx-surface)); --sx-open-under: color-mix(in srgb, var(--fx-accent) 7%, var(--fx-surface)); }
+.wl-grid[data-scrolling] [role="rowgroup"] { pointer-events: none; }
+/* The active row is the keyboard's place: tinted, with its grip and marks, only while the grid is in
+   use, so a board that has just opened shows no row picked out (as DR did for the cell's ring). */
+/* Lane PL-BD: a name typed in a group's, a column's or an add row's box is not the grid in use either. */
+:is(.wl-grid:not(:focus-within), .wl-grid:has(:is(.sx-group-input, .sx-head-input, .sx-add-input):focus)) .wl-grid-row[data-active="true"]:not(:hover):not([data-picked]) { background: var(--fx-surface); }
+@media (hover: hover) {
+  :is(.wl-grid:not(:focus-within), .wl-grid:has(:is(.sx-group-input, .sx-head-input, .sx-add-input):focus)) .wl-grid-row[data-active="true"]:not(:hover) :is(.sx-row-grip, .sx-expand-ghost, .sx-select-box:not([aria-checked="true"])) { opacity: 0; }
+}
+.wl-cell[data-align="center"] { justify-content: center; }
+.wl-cell[data-align="end"] { justify-content: flex-end; font-variant-numeric: tabular-nums; }
+/* The active cell is the keyboard's place, so its ring shows while the grid has focus, not on a
+   board that has only just opened (lane DR: JOB-1 wore a focus ring on every first paint). */
+:is(.wl-grid:not(:focus-within), .wl-grid:has(:is(.sx-group-input, .sx-head-input, .sx-add-input):focus)) .wl-cell[aria-selected="true"] { box-shadow: none; }
+.wl-cell[data-editing] { overflow: visible; position: relative; }
+/* Lane PL-BD: a refusal's note hangs under the cell, header or group being edited, over the rows below it. */
+.wl-grid-row:has(> .wl-cell[data-editing]), .wl-grid-row:has(.sx-inline-error) { z-index: 2; }
+.wl-cell:has(.sx-inline-error) { overflow: visible; }
+/* In a cell the note is the cell's width (a narrow column by the screen's edge must not push it off screen). */
+.wl-cell .sx-inline-error { right: 0; width: auto; min-width: 120px; }
+.wl-cell[data-align="end"] .sx-inline-error { left: auto; width: max-content; max-width: 240px; } /* a number's note grows leftwards, into the table */
+/* Every cell you can change says so under the pointer: a hairline box, as monday's cells do. */
+.wl-cell[data-editable]:not([data-editing]):not(.sx-cell-fill):not(.wl-cell-title):hover { box-shadow: inset 0 0 0 1px var(--fx-line-strong); cursor: pointer; }
+.wl-cell[data-editable]:not([data-editing])[aria-selected="true"]:hover { box-shadow: inset 0 0 0 2px var(--fx-focus); }
+/* The ID: quiet and narrow (monday shows none; the title is what a row is read by). muted-soft is 5:1 on the surface. */
+.wl-cell-id { color: var(--fx-muted-soft); font-family: var(--sx-font-mono); font-size: var(--sx-text-2xs); letter-spacing: -0.01em; }
+.wl-cell.wl-cell-id { padding: 0 8px; }
+.sx-head-cell[data-col="number"] { padding: 0 8px; }
+.sx-head-cell[data-col="number"] .sx-head-label { font-size: var(--sx-text-xs); color: var(--fx-muted-soft); }
+/* Lane RD-PX: an empty cell is blank, as monday's (it keeps its "Empty" name; person and date cells draw their marks below). */
+.wl-cell .wl-muted[aria-label="Empty"] { color: var(--fx-line-strong); font-size: 0; }
+
+/* Saved: the cell flashes; a fill pops. Not saved: a rose outline and a retry mark. */
+.wl-cell[data-flash] { animation: sx-flash 900ms var(--sx-ease-standard); }
+@keyframes sx-flash { 0% { background-color: color-mix(in srgb, var(--fx-accent) 26%, transparent); } 100% { background-color: transparent; } }
+.wl-cell[data-flash] .sx-fill, .wl-cell[data-flash] .sx-tick, .wl-cell[data-flash] .sx-stars { animation: sx-pop 380ms var(--sx-ease-emphasis); }
+@keyframes sx-pop { 0% { transform: scale(0.92); } 60% { transform: scale(1.03); } 100% { transform: none; } }
+.sx-retry {
+  flex: none; width: 22px; height: 22px; margin-left: auto; padding: 0; border: 0; border-radius: var(--sx-r-pill); cursor: pointer;
+  background: var(--wl-colour-rose-fill) center / 13px no-repeat; color: var(--wl-colour-rose-on);
+  -webkit-mask: none; position: relative;
+}
+.sx-retry::before {
+  content: ""; position: absolute; inset: 4px; background: currentColor;
+  -webkit-mask: var(--sx-icon-retry) center / contain no-repeat; mask: var(--sx-icon-retry) center / contain no-repeat;
+}
+.sx-cell-fill .sx-retry { position: absolute; right: 4px; top: 50%; translate: 0 -50%; box-shadow: 0 0 0 2px var(--fx-surface); }
+
+/* ── cells by kind ─────────────────────────────────────────────────────── */
+/* Full-cell fills sit edge to edge with a hairline of the surface between them; under the
+   pointer the corner folds over, monday's "press me" mark. */
+.sx-cell-fill { position: relative; padding: 0; border-right-color: var(--fx-surface); }
+/* monday's hairline between every two coloured cells: the fill reaches over its row's bottom rule and
+   draws a line of the surface there, so a column of one status reads as cells, not one slab (both
+   themes: the line is the surface's own colour). The vertical one is the cell's surface-coloured edge. */
+.wl-grid-row .sx-cell-fill { align-self: start; height: calc(100% + 1px); }
+.sx-cell-fill .sx-fill { box-shadow: inset 0 -1px 0 var(--fx-surface); }
+.sx-cell-fill[aria-selected="true"] { padding: 0; }
+.sx-cell-fill[data-editable] { cursor: pointer; }
+.sx-cell-fill[data-editable]:hover .sx-fill { filter: brightness(0.94); }
+.sx-cell-fill[data-editable]::after {
+  content: ""; position: absolute; top: 0; right: 0; width: 0; height: 0; border-style: solid; border-width: 0 10px 10px 0;
+  border-color: transparent var(--fx-surface) transparent transparent; opacity: 0; transition: opacity var(--sx-dur-quick) var(--sx-ease-standard);
+  filter: drop-shadow(-1px 1px 0 color-mix(in srgb, var(--fx-shadow-ink, #000) 22%, transparent));
+}
+.sx-cell-fill[data-editable]:hover::after, .sx-cell-fill[data-editing]::after { opacity: 1; }
+/* A colour rule on a fill cell would vanish under the fill: it rings the fill in its colour instead
+   (its name stays in the cell's description and hover text, so colour is never the only signal). */
+.sx-cell-fill[data-cell-tint] .sx-fill { box-shadow: inset 0 0 0 3px var(--sx-tint-solid), inset 0 0 0 4px var(--fx-surface); }
+.sx-cell-fill[aria-selected="true"] .sx-fill { box-shadow: inset 0 0 0 2px var(--fx-surface), inset 0 -1px 0 var(--fx-surface); }
+.wl-grid:not(:focus-within) .sx-cell-fill[aria-selected="true"] .sx-fill { box-shadow: inset 0 -1px 0 var(--fx-surface); }
+
+/* The title: the name, then (on hover, or on the active row) the open mark that opens the card. */
+.sx-title-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: text; }
+.wl-cell-title:not([data-editable]) .sx-title-text { cursor: pointer; }
+.wl-cell-title:not([data-editable]):hover .sx-title-text { color: var(--fx-accent-ink); text-decoration: underline; text-underline-offset: 3px; }
+/* Over the end of the name (it reserves no width, so names use the whole column until hovered). */
+.wl-grid[data-hscroll] .wl-cell-title[data-pin] { position: sticky; }
+.sx-open {
+  position: absolute; right: 8px; top: 50%; translate: 0 -50%;
+  box-shadow: -10px 0 8px -2px var(--sx-open-under, var(--fx-surface));
+  display: inline-flex; align-items: center; gap: var(--sx-space-1h); flex: none; height: var(--sx-control-xs); padding: 0 var(--sx-space-2); box-sizing: border-box;
+  border: 1px solid var(--fx-line-strong); border-radius: var(--sx-r-inner); background: var(--fx-surface); color: var(--fx-muted);
+  font: inherit; font-size: var(--sx-text-xs); font-weight: var(--sx-weight-medium); cursor: pointer; opacity: 0;
+  transition: opacity var(--sx-dur-quick) var(--sx-ease-standard), color var(--sx-dur-quick) var(--sx-ease-standard), border-color var(--sx-dur-quick) var(--sx-ease-standard);
+}
+.sx-open::before {
+  content: ""; width: var(--sx-icon-sm); height: var(--sx-icon-sm); background: currentColor;
+  -webkit-mask: var(--sx-icon-open) center / contain no-repeat; mask: var(--sx-icon-open) center / contain no-repeat;
+}
+.sx-open::after { content: "Open"; }
+.wl-grid-row:hover .sx-open, .wl-grid:focus-within:not(:has(:is(.sx-group-input, .sx-head-input, .sx-add-input):focus)) .wl-grid-row[data-active="true"] .sx-open, .sx-child-row:hover .sx-open { opacity: 1; }
+.sx-open:hover { color: var(--fx-accent-ink); border-color: var(--fx-accent); }
+/* Lane RD-PX: on touch a tap on the name opens the item, so the mark would only cover the name. */
+@media (hover: none) and (pointer: coarse) { .sx-open { display: none; } }
+.wl-cell-title[data-editing] .fx-input { font-weight: var(--sx-weight-medium); }
+/* A text or title box sits over the words it edits: out by its own inset, so the words barely move. */
+.wl-cell > .fx-input { margin-inline: calc(var(--sx-space-1) * -1); width: calc(100% + 2 * var(--sx-space-1)); }
+
+/* A checkbox: a box that ticks under the press (moss with its own white). */
+.sx-tick {
+  position: relative; display: inline-block; flex: none; width: 18px; height: 18px; box-sizing: border-box;
+  border: 1.5px solid var(--fx-muted-soft); border-radius: var(--sx-r-cell); background: var(--fx-surface);
+  transition: background-color var(--sx-dur-quick) var(--sx-ease-standard), border-color var(--sx-dur-quick) var(--sx-ease-standard);
+}
+.sx-tick[data-on] { border-color: var(--wl-colour-moss-fill); background: var(--wl-colour-moss-fill); }
+.sx-tick[data-on]::after {
+  content: ""; position: absolute; left: 5px; top: 1.5px; width: 4px; height: 9px; border: solid var(--wl-colour-moss-on); border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+.wl-cell[data-editable]:hover .sx-tick:not([data-on]) { border-color: var(--wl-colour-moss); }
+
+/* Stars: each one a press target; the gold is the sand solid (3:1 on the surfaces). */
+.sx-stars { display: inline-flex; gap: 0px; font-size: var(--sx-text-lg); line-height: 1; }
+.sx-star { color: var(--fx-line-strong); transition: color var(--sx-dur-instant) var(--sx-ease-standard), transform var(--sx-dur-instant) var(--sx-ease-standard); }
+.sx-star[data-on] { color: var(--wl-colour-sand); }
+.wl-cell[data-editable] .sx-star { cursor: pointer; }
+.wl-cell[data-editable] .sx-stars:hover .sx-star { color: var(--wl-colour-sand); }
+.wl-cell[data-editable] .sx-stars .sx-star:hover ~ .sx-star { color: var(--fx-line-strong); }
+.wl-cell[data-editable] .sx-star:hover { transform: scale(1.15); }
+
+/* People: a face and a name, or a stack of faces; each face's remove mark shows on hover. */
+.sx-people { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; }
+.sx-people[data-one] { gap: 6px; }
+.sx-person-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sx-face { position: relative; display: inline-flex; flex: none; border-radius: var(--sx-r-pill); }
+.sx-people:not([data-one]) .sx-face + .sx-face, .sx-people:not([data-one]) .sx-face-more { margin-left: -6px; }
+.sx-people:not([data-one]) .fx-avatar { box-shadow: 0 0 0 2px var(--fx-surface); }
+.sx-face-more { flex: none; background: var(--fx-surface-2); color: var(--fx-muted); font-weight: var(--sx-weight-strong); box-shadow: 0 0 0 2px var(--fx-surface); }
+.sx-face-x {
+  position: absolute; top: -4px; right: -4px; width: 14px; height: 14px; border-radius: var(--sx-r-pill); cursor: pointer;
+  background: var(--fx-ink); box-shadow: 0 0 0 1.5px var(--fx-surface); opacity: 0; transform: scale(0.6);
+  transition: opacity var(--sx-dur-quick) var(--sx-ease-standard), transform var(--sx-dur-quick) var(--sx-ease-emphasis);
+}
+.sx-face-x::before { content: ""; position: absolute; left: 3.5px; top: 6.25px; width: 7px; height: 1.5px; border-radius: var(--sx-r-mark); background: var(--fx-surface); transform: rotate(45deg); }
+.sx-face-x::after { content: ""; position: absolute; left: 3.5px; top: 6.25px; width: 7px; height: 1.5px; border-radius: var(--sx-r-mark); background: var(--fx-surface); transform: rotate(-45deg);
+}
+.wl-cell[data-editable]:hover .sx-face:hover .sx-face-x, .wl-cell[data-editable]:hover .sx-people[data-one] .sx-face-x { opacity: 1; transform: none; }
+.sx-face-x:hover { background: var(--wl-colour-rose-fill); }
+/* An empty person cell: a faint outline face, so it reads as "assign someone". */
+.wl-cell:is([data-kind="person"], [data-kind="people"]) .wl-muted[aria-label="Empty"] {
+  display: inline-block; width: 22px; height: 22px; font-size: 0; background: var(--fx-line-strong);
+  -webkit-mask: var(--sx-icon-person) center / contain no-repeat; mask: var(--sx-icon-person) center / contain no-repeat;
+}
+.wl-cell:is([data-kind="person"], [data-kind="people"])[data-editable]:hover .wl-muted[aria-label="Empty"] { background: var(--fx-muted); }
+/* An empty date shows a calendar under the pointer. */
+.wl-cell:is([data-kind="date"], [data-kind="datetime"], [data-kind="date_range"])[data-editable]:hover .wl-muted[aria-label="Empty"] {
+  display: inline-block; width: 16px; height: 16px; font-size: 0; background: var(--fx-muted);
+  -webkit-mask: var(--sx-icon-calendar) center / contain no-repeat; mask: var(--sx-icon-calendar) center / contain no-repeat;
+}
+.sx-day { font-variant-numeric: tabular-nums; }
+.sx-late { margin-inline-start: var(--sx-space-2); background: var(--wl-colour-rose-fill); color: var(--wl-colour-rose-on); }
+.sx-span-pill {
+  display: inline-flex; align-items: center; height: 22px; padding: 0 var(--sx-space-2); border-radius: var(--sx-r-pill);
+  background: var(--fx-accent-fill); color: var(--fx-accent-fill-ink); font-size: var(--sx-text-xs); font-weight: var(--sx-weight-medium); white-space: nowrap;
+}
+
+/* Email, phone, web address: the text edits; the small icon beside it mails, calls or opens. */
+.sx-contact { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+.sx-contact-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sx-contact-go {
+  display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: var(--sx-r-cell);
+  color: var(--fx-accent-ink); opacity: 0; transition: opacity var(--sx-dur-quick) var(--sx-ease-standard), background-color var(--sx-dur-quick) var(--sx-ease-standard);
+}
+.wl-grid-row:hover .sx-contact-go, .sx-contact-go:focus-visible { opacity: 1; }
+.sx-contact-go:hover { background: var(--sx-selected); }
+@media (hover: none) and (pointer: coarse) { .sx-contact-go { opacity: 1; } }
+
+/* ── sub-items ─────────────────────────────────────────────────────────── */
+.sx-expand {
+  display: inline-flex; align-items: center; gap: 2px; flex: none; height: 22px; min-width: 22px; padding: 0 4px 0 2px; box-sizing: border-box;
+  border: 0; border-radius: var(--sx-r-pill); background: transparent; color: var(--fx-muted); font: inherit; font-size: var(--sx-text-xs); cursor: pointer;
+  transition: background-color var(--sx-dur-quick) var(--sx-ease-standard), color var(--sx-dur-quick) var(--sx-ease-standard);
+}
+.sx-expand[data-count] { background: var(--fx-surface-2); color: var(--fx-ink); }
+.sx-expand:hover { background: var(--sx-hover-strong); color: var(--fx-ink); }
+.sx-expand[data-open] { background: var(--fx-accent-fill); color: var(--fx-accent-fill-ink); }
+.sx-expand .sx-chevron, .sx-group-fold .sx-chevron { transition: transform var(--sx-dur-base) var(--sx-ease-enter); }
+.sx-expand[data-open] .sx-chevron, .sx-group-fold[aria-expanded="true"] .sx-chevron { transform: rotate(90deg); }
+.sx-expand[data-count]::after { content: attr(data-count); font-weight: var(--sx-weight-strong); font-variant-numeric: tabular-nums; }
+/* The "+" is drawn, not an icon element: it sits on every row, and a node per row is paint time. */
+.sx-expand-ghost { opacity: 0; width: 22px; background: linear-gradient(currentColor, currentColor) center / 10px 1.5px no-repeat, linear-gradient(currentColor, currentColor) center / 1.5px 10px no-repeat; }
+.wl-grid-row:hover .sx-expand-ghost, .wl-grid-row[data-active="true"] .sx-expand-ghost { opacity: 1; }
+@media (hover: none) and (pointer: coarse) { .sx-expand-ghost { opacity: 1; } }
+/* Lane PL-BD: on a phone a "+" before every name read as noise (and took stray taps): only the row in use
+   shows it, as a pointer's hover does; the record's card adds sub-items too. */
+@media (max-width: 600px) { .wl-grid-row:not([data-active="true"]) .sx-expand-ghost { visibility: hidden; } }
+.sx-expand-pad { flex: none; width: 22px; }
+/* Sub-items are an indented mini-table of their own: a header naming their columns, rows on a
+   faint wash, a hairline down the left joining them to their parent, and "+ Add sub-item". */
+.sx-child-row, .sx-child-line { background: color-mix(in srgb, var(--fx-surface-2) 38%, var(--fx-surface)); }
+.sx-child-row:hover { background: color-mix(in srgb, var(--fx-surface-2) 70%, var(--fx-surface)); }
+.sx-child-head .sx-child-head-title { padding-left: 40px; font-weight: var(--sx-weight-regular); position: relative; }
+.sx-child-row .wl-cell-title { padding-left: 40px; font-weight: var(--sx-weight-regular); position: relative;
+}
+.sx-child-row .wl-cell-title::before, .sx-child-head .sx-child-head-title::before {
+  content: ""; position: absolute; left: 24px; top: 0; bottom: 0; width: 2px; background: var(--fx-accent); opacity: 0.45;
+}
+.sx-child-line .sx-add-row::before {
+  content: ""; position: absolute; left: 24px; top: 0; bottom: 50%; width: 2px; background: var(--fx-accent); opacity: 0.45;
+}
+/* It starts where the title does and sticks where the title does: on a phone the title slides over the ID first. */
+.wl-grid .wl-grid-row.sx-child-line > .sx-add-row {
+  position: sticky; left: var(--sx-title-pin, auto); grid-row: 1; margin-left: var(--sx-title-x, 0px); padding-left: 34px;
+  max-width: calc(var(--sx-view-w, 100%) - var(--sx-title-x, 0px));
+}
+.sx-child-head { background: color-mix(in srgb, var(--fx-surface-2) 38%, var(--fx-surface)); height: 30px; border-bottom: 1px solid var(--sx-grid-line); }
+.sx-child-head .wl-cell { font-size: var(--sx-text-xs); font-weight: var(--sx-weight-medium); color: var(--fx-muted); }
+.sx-child-mark { color: var(--fx-muted-soft); flex: none; }
+.sx-child-note { color: var(--fx-muted); font-size: var(--sx-text-sm); }
+
+/* ── groups as board sections ──────────────────────────────────────────── */
+/* A 6 px bar in the group's colour runs down every line of it; the title wears the colour too
+   (the solid where it clears 4.5:1 on the surface, else a step towards its ink; both themes). */
+[data-group] { --sx-group-title: var(--sx-group); }
+[data-group="grey"] { --sx-group: var(--wl-colour-grey); --sx-group-ink: var(--wl-colour-grey-ink); }
+[data-group="clay"] { --sx-group: var(--wl-colour-clay); --sx-group-ink: var(--wl-colour-clay-ink); --sx-group-title: color-mix(in oklch, var(--sx-group) 45%, var(--sx-group-ink)); }
+[data-group="sand"] { --sx-group: var(--wl-colour-sand); --sx-group-ink: var(--wl-colour-sand-ink); --sx-group-title: color-mix(in oklch, var(--sx-group) 45%, var(--sx-group-ink)); }
+[data-group="moss"] { --sx-group: var(--wl-colour-moss); --sx-group-ink: var(--wl-colour-moss-ink); }
+[data-group="teal"] { --sx-group: var(--wl-colour-teal); --sx-group-ink: var(--wl-colour-teal-ink); }
+[data-group="sky"] { --sx-group: var(--wl-colour-sky); --sx-group-ink: var(--wl-colour-sky-ink); }
+[data-group="indigo"] { --sx-group: var(--wl-colour-indigo); --sx-group-ink: var(--wl-colour-indigo-ink); }
+[data-group="plum"] { --sx-group: var(--wl-colour-plum); --sx-group-ink: var(--wl-colour-plum-ink); }
+[data-group="rose"] { --sx-group: var(--wl-colour-rose); --sx-group-ink: var(--wl-colour-rose-ink); }
+[data-group="accent"] { --sx-group: var(--fx-accent); --sx-group-ink: var(--fx-accent-ink); --sx-group-title: var(--fx-accent-ink); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) [data-group] { --sx-group-title: color-mix(in oklch, var(--sx-group) 60%, var(--sx-group-ink)); }
+}
+:root.dark [data-group] { --sx-group-title: color-mix(in oklch, var(--sx-group) 60%, var(--sx-group-ink)); }
+.wl-grid-row[data-group] { padding-left: 6px; box-shadow: inset 6px 0 0 var(--sx-group); }
+.wl-grid-row[data-group][data-first] { border-top: 1px solid var(--sx-grid-line); border-top-left-radius: var(--sx-r-inner); }
+.wl-grid-row[data-group][data-last] { border-bottom-left-radius: var(--sx-r-inner); border-bottom-color: var(--fx-line); }
+.wl-grid-row[data-group] .sx-select-cell { left: 6px; }
+
+.sx-group-row { display: flex; align-items: center; background: var(--fx-surface); }
+.sx-group-head { max-width: var(--sx-view-w, 100%); box-sizing: border-box; display: flex; align-items: center; gap: 4px; width: 100%; padding: 0 12px 0 0; }
+.sx-group-fold {
+  border: 0; background: none; display: inline-grid; place-items: center; flex: none; cursor: pointer;
+  color: var(--sx-group-title); transition: background-color var(--sx-dur-quick) var(--sx-ease-standard);
+}
+.sx-group-fold:hover { background: var(--sx-hover); }
+.sx-group-fold:focus-visible, .sx-group-name:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 1px; }
+/* The older one-button header (a grouped table drawn without the configure layer). */
+.sx-group-name {
+  all: unset; display: inline-block; max-width: 48ch; padding: var(--sx-space-1) var(--sx-space-1h); border-radius: var(--sx-r-control); cursor: text;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-shadow: inset 0 0 0 1px transparent;
+  transition: box-shadow var(--sx-dur-quick) var(--sx-ease-standard), background-color var(--sx-dur-quick) var(--sx-ease-standard);
+}
+.sx-group-name[data-renames]:hover { box-shadow: inset 0 0 0 1px var(--fx-line-strong); }
+/* Lane PL-BD: a group, column or view renamed in place flashes where it stands, as a saved cell does. */
+.sx-group-name[data-flash], .sx-head-rename[data-flash], .sx-vtab .wl-tab[data-flash] { animation: sx-flash 900ms var(--sx-ease-standard); }
+.sx-group-name:not([data-renames]) { cursor: pointer; }
+.sx-group-title { font-family: var(--sx-font-title); font-size: var(--sx-text-lg); line-height: var(--sx-lh-lg); font-weight: var(--sx-weight-strong); letter-spacing: var(--sx-track-title); color: var(--sx-group-title); }
+.sx-group-count { margin-left: 4px; font-size: var(--sx-text-xs); color: var(--fx-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sx-group-input {
+  height: 32px; min-width: 240px; padding: 0 8px; border: 1px solid var(--fx-focus); border-radius: var(--sx-r-control); background: var(--fx-surface);
+  color: var(--sx-group-title); font: inherit; font-family: var(--sx-font-title); font-size: var(--sx-text-lg); font-weight: var(--sx-weight-strong); outline: 0;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--fx-focus) 18%, transparent);
+}
+.sx-group-head .sx-group-menu { order: -1; margin-left: -2px; }
+.sx-group-row[data-collapsed] { align-items: center; padding: 0; }
+.sx-group-row[data-collapsed] .sx-group-head {
+  height: 44px; border: 1px solid var(--fx-line); border-left: 0; border-radius: var(--sx-r-inner); background: var(--fx-surface);
+  box-shadow: inset 6px 0 0 var(--sx-group); padding-left: 10px;
+}
+.sx-group-row[data-collapsed] .sx-dist[data-compact] { margin-left: auto; }
+
+/* The summary foot: a box under the columns (not the title), monday's status split as a bar of
+   fills, sums in bold with a quiet "sum" under them, date spans as a pill. */
+.sx-summary-row { height: 40px; background: var(--fx-surface); border-bottom: 0; }
+.sx-summary-row:hover { background: var(--fx-surface); }
+.sx-summary-row[data-group] { box-shadow: none; }
+.sx-summary-cell { gap: 6px; font-size: var(--sx-text-sm); color: var(--fx-ink); border-right: 1px solid var(--sx-grid-line); border-bottom: 1px solid var(--sx-grid-line); }
+.sx-summary-cell[data-kind] { justify-content: center; }
+.sx-summary-row .wl-cell:is(.sx-summary-cell[aria-colindex="1"], .sx-summary-cell[data-pin]) { border-right-color: transparent; border-bottom-color: transparent; }
+.sx-summary-cell[data-kind="sum"], .sx-summary-cell[data-kind="avg"], .sx-summary-cell[data-kind="min"], .sx-summary-cell[data-kind="max"], .sx-summary-cell[data-kind="count"] {
+  flex-direction: column; align-items: center; justify-content: center; gap: 0; line-height: 1.15; font-weight: var(--sx-weight-strong);
+}
+.sx-summary-cell[data-kind] .sx-summary-label { order: 2; font-size: var(--sx-text-2xs); font-weight: var(--sx-weight-regular); color: var(--fx-muted); }
+.sx-summary-cell[data-kind="span"] .sx-span-pill { font-size: var(--sx-text-xs); }
+.sx-summary-cell[data-kind="dist"] { padding: 0 8px; }
+.sx-summary-label { font-size: var(--sx-text-xs); font-weight: var(--sx-weight-regular); color: var(--fx-muted-soft); }
+.sx-dist { display: flex; gap: 0; width: 100%; height: 24px; border-radius: var(--sx-r-cell); overflow: hidden; }
+.sx-dist[data-compact] { width: 180px; height: 10px; border-radius: var(--sx-r-cell); }
+.sx-dist-part { flex-basis: 0; min-width: 4px; background: var(--wl-fill); transition: filter var(--sx-dur-quick) var(--sx-ease-standard); }
+.sx-dist-part:hover { filter: brightness(0.9); }
+
+/* Lane RD-HS: a grouped table scrolled sideways keeps its left edge. Each line keeps a 6 px strip for its
+   group's colour bar (its padding, painted by its own inset shadow), and that strip scrolls away with the
+   line, so the columns passing under it showed through: a dropdown's fill read as the group's bar, its
+   letters clipped beside it, and a group's column names ran into the select slot. Once scrolled, the first
+   pinned cell of each line reaches back over the strip and paints it: the group's colour on its lines, the
+   cell's own ground on the header and the summary foot. Add, "show more" and note lines stop beside it. */
+.wl-grid[data-hscroll][data-grouped] :is(.wl-grid-head, .wl-grid-row[data-group]) > div.wl-cell[data-pin]:first-of-type { left: 0 !important; margin-left: -6px; border-left: 6px solid transparent; }
+.wl-grid[data-hscroll][data-grouped] .wl-grid-row[data-group]:not(.sx-summary-row) > div.wl-cell[data-pin]:first-of-type { border-left-color: var(--sx-group); }
+.wl-grid[data-hscroll][data-grouped] .wl-grid-row[data-group]:not(.sx-child-line) > .sx-add-row { left: 6px; box-shadow: -6px 0 0 var(--sx-group); }
+.wl-grid[data-hscroll][data-grouped] .sx-child-line[data-group]::before { content: ""; position: sticky; left: 0; grid-area: 1 / 1; width: 6px; height: 100%; margin-left: -6px; background: var(--sx-group); }
+
+/* Lane RD-HS: a wide view's sideways bar (components/views/HScrollBar.tsx), under the table's grid, the
+   kanban and its lanes, the workload and the dispatch board: a track you can see, a thumb you can grab, in
+   the field edge's grey (3:1 or more on the track, in light and dark modes), darker under the pointer.
+   It sits over the view's bottom edge and sticks to the window's foot; the view keeps that much room below
+   its last line so nothing hides under it. */
+.sx-hbar { position: sticky; bottom: 0; z-index: 3; box-sizing: border-box; height: 16px; padding: 4px; background: color-mix(in srgb, var(--fx-ink) 4%, var(--fx-surface)); box-shadow: inset 0 1px 0 var(--fx-line); cursor: default; touch-action: none; }
+.wl-grid + .sx-hbar { border-radius: 0 0 var(--sx-r-control) var(--sx-r-control); }
+.wl-grid[data-grouped] + .sx-hbar { border-radius: 0; }
+.wl-rv-scroll + .sx-hbar { border-radius: 0 0 var(--sx-r-card) var(--sx-r-card); }
+:is(.wl-kanban, .sx-lanes) + .sx-hbar { border-radius: var(--sx-r-pill); box-shadow: none; }
+.sx-hbar-thumb { height: 100%; border-radius: var(--sx-r-pill); background: var(--sx-edge); transition: background-color var(--sx-dur-quick) var(--sx-ease-standard); }
+.sx-hbar:hover .sx-hbar-thumb, .sx-hbar[data-dragging] .sx-hbar-thumb { background: var(--fx-muted); }
+.wl-grid[data-hbar] > .wl-grid-inner { padding-bottom: var(--sx-space-4); }
+/* (The kanban needs none: its columns stop short of its foot, and more room there ran the page past the window.) */
+.sx-lanes[data-hbar] { padding-bottom: var(--sx-space-5); }
+.wl-rv-scroll[data-hbar] { padding-bottom: var(--sx-space-4); }
+/* The view's own sideways bar gives way to this one; its vertical bar stays, in the same marks. Chromium and
+   Safari draw a bar to these rules only while scrollbar-width and scrollbar-color are left at auto. */
+:is(.wl-grid, .wl-kanban, .sx-lanes, .wl-rv-scroll, .db-table-wrap)[data-hbar] { scrollbar-width: auto; scrollbar-color: auto; }
+:is(.wl-grid, .wl-kanban, .sx-lanes, .wl-rv-scroll, .db-table-wrap)[data-hbar]::-webkit-scrollbar { width: 12px; height: 0; }
+:is(.wl-grid, .wl-kanban, .sx-lanes, .wl-rv-scroll, .db-table-wrap)[data-hbar]::-webkit-scrollbar-track, :is(.wl-grid, .wl-kanban, .sx-lanes, .wl-rv-scroll, .db-table-wrap)[data-hbar]::-webkit-scrollbar-corner { background: transparent; }
+:is(.wl-grid, .wl-kanban, .sx-lanes, .wl-rv-scroll, .db-table-wrap)[data-hbar]::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: var(--sx-r-pill); background: var(--sx-edge) padding-box; }
+:is(.wl-grid, .wl-kanban, .sx-lanes, .wl-rv-scroll, .db-table-wrap)[data-hbar]::-webkit-scrollbar-thumb:hover { background-color: var(--fx-muted); }
+/* Firefox has no such rules: its own thin bars stay, in the same grey (the sideways one under this bar). */
+@supports not selector(::-webkit-scrollbar) {
+  :is(.wl-grid, .wl-kanban, .sx-lanes, .wl-rv-scroll, .db-table-wrap)[data-hbar] { scrollbar-width: thin; scrollbar-color: var(--sx-edge) transparent; }
+}
+
+/* "+ Add job" at the foot of a section: a row you type into, as monday's. The add button is one shape
+   wherever it appears (a section's foot, a lane's foot, the ghost lane at the end of a board): 14/500 in
+   the muted ink, a 14 px plus, 6 then 10 a side; only its height follows the place (32 in a row, 36 at a
+   lane's foot, 44 as the ghost lane's head). */
+.sx-add-row { max-width: var(--sx-view-w, 100%); box-sizing: border-box; grid-column: 1 / -1; display: flex; align-items: center; height: 100%; padding: 0 12px 0 40px; }
+.sx-add-btn {
+  all: unset; display: inline-flex; align-items: center; gap: var(--sx-space-1h); height: var(--fx-control-h-sm); padding: 0 var(--sx-space-2h) 0 var(--sx-space-1h); border-radius: var(--sx-r-control);
+  color: var(--fx-muted); font-size: var(--sx-text-md); font-weight: var(--sx-weight-medium); cursor: pointer;
+  transition: background-color var(--sx-dur-quick) var(--sx-ease-standard), color var(--sx-dur-quick) var(--sx-ease-standard);
+}
+.sx-add-btn:hover { background: var(--sx-hover); color: var(--fx-accent-ink); }
+.sx-add-btn:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 1px; }
+.sx-add-input {
+  width: min(420px, 100%); height: 28px; padding: 0 8px; box-sizing: border-box; border: 1px solid var(--fx-accent); border-radius: var(--sx-r-control);
+  background: var(--fx-surface); color: var(--fx-ink); font: inherit; font-size: var(--sx-text-md); outline: 0;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--fx-accent) 18%, transparent);
+}
+.sx-add-line:hover, .sx-more-line:hover { background: var(--fx-surface); }
+.sx-child-line:hover { background: color-mix(in srgb, var(--fx-surface-2) 38%, var(--fx-surface));
+}
+.sx-add-line { cursor: text; }
+
+/* ── floating editors and pickers ──────────────────────────────────────── */
+.sx-float {
+  padding: 0; min-width: 240px; border-radius: var(--sx-r-panel); box-shadow: var(--sx-elev-3); overflow: hidden auto;
+  background: var(--fx-surface); -webkit-backdrop-filter: none; backdrop-filter: none; border: 1px solid var(--fx-line);
+  animation: sx-float-in var(--sx-dur-base) var(--sx-ease-enter);
+}
+@keyframes sx-float-in { from { opacity: 0; transform: translateY(-4px) scale(0.985); } to { opacity: 1; transform: none; } }
+.sx-picker { display: flex; flex-direction: column; width: 272px; max-height: min(400px, calc(100dvh - 18px)); }
+/* Only the list gives way when the picker is capped: the search, chips and foot keep their height. */
+.sx-picker > * { flex: none; }
+.sx-picker > .sx-picker-list { flex: 1 1 auto; min-height: 0; }
+.sx-picker-search {
+  height: var(--fx-control-h); margin: 8px 8px 4px; padding: 0 10px; box-sizing: border-box; border: 1px solid var(--fx-line-strong); border-radius: var(--sx-r-control); outline: 0;
+  background: var(--fx-surface); color: var(--fx-ink); font: inherit; font-size: var(--sx-text-md);
+  transition: border-color var(--sx-dur-quick) var(--sx-ease-standard), box-shadow var(--sx-dur-quick) var(--sx-ease-standard);
+}
+.sx-picker-search:focus { border-color: var(--fx-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--fx-accent) 16%, transparent); }
+.sx-picker-heading { margin: 6px 12px 0; font-size: var(--sx-text-xs); font-weight: var(--sx-weight-strong); color: var(--fx-muted); }
+.sx-picker-list { list-style: none; margin: 0; padding: 4px 6px 6px; overflow-y: auto; outline: 0; }
+.sx-picker-option {
+  display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 8px; border-radius: var(--sx-r-control);
+  font-size: var(--sx-text-md); cursor: pointer; user-select: none;
+}
+.sx-picker-option[data-active] { background: var(--sx-hover-strong); }
+.sx-picker-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sx-picker-hint { color: var(--fx-muted); font-size: var(--sx-text-xs); }
+.sx-picker-check { color: var(--fx-accent-ink); flex: none; }
+.sx-picker-none { padding: 10px 8px; color: var(--fx-muted); font-size: var(--sx-text-sm); }
+.sx-picker-create { color: var(--fx-accent-ink); font-weight: var(--sx-weight-medium); }
+.sx-picker[data-people] .fx-avatar { width: 26px; height: 26px; font-size: var(--sx-text-2xs); }
+/* Who is on it already: chips with their faces, each with a remove. */
+.sx-picker-chosen { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 10px 10px 2px; list-style: none; }
+.sx-picker-chip {
+  display: inline-flex; align-items: center; max-width: 100%; background: var(--sx-selected); color: var(--fx-ink);
+}
+.sx-picker-chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sx-picker-chip-x {
+  display: inline-grid; place-items: center; border: 0;
+  background: transparent; color: var(--fx-muted); cursor: pointer;
+}
+.sx-picker-chip-x:hover { background: var(--sx-hover-strong); color: var(--fx-ink); }
+.sx-picker-chip-x:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); }
+
+/* The label picker: a grid of solid fills (monday's status picker), "Edit labels" centred below. */
+.sx-picker[data-layout="grid"] { width: min(336px, calc(100vw - 32px)); }
+/* The label grid leads with its tiles: the search (and add-by-typing) is a quiet line above them. */
+.sx-picker[data-layout="grid"] .sx-picker-search { margin: 0; height: var(--fx-control-h); padding: 0 12px; border: 0; border-bottom: 1px solid var(--fx-line); border-radius: 0; }
+.sx-picker[data-layout="grid"] .sx-picker-search:focus { box-shadow: none; border-bottom-color: var(--fx-line-strong); }
+.sx-picker[data-layout="grid"] .sx-picker-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 12px 12px 12px; }
+.sx-picker[data-layout="grid"] .sx-picker-option {
+  position: relative; justify-content: center; min-height: 38px; padding: 0 12px; border-radius: var(--sx-r-cell);
+  background: var(--wl-fill); color: var(--wl-on); font-weight: var(--sx-weight-medium); font-size: var(--sx-text-md);
+  transition: box-shadow var(--sx-dur-quick) var(--sx-ease-standard), transform var(--sx-dur-instant) var(--sx-ease-standard), filter var(--sx-dur-quick) var(--sx-ease-standard);
+}
+.sx-picker[data-layout="grid"] .sx-picker-option .sx-picker-label { flex: 0 1 auto; padding-block: var(--sx-space-1); white-space: normal; overflow-wrap: anywhere; text-align: center; }
+.sx-picker[data-layout="grid"] .sx-picker-option[data-active] { filter: brightness(0.95); box-shadow: 0 2px 6px -1px color-mix(in srgb, var(--fx-shadow-ink, #000) 30%, transparent); transform: translateY(-1px); }
+.sx-picker[data-layout="grid"] .sx-picker-option[aria-selected="true"] { box-shadow: 0 0 0 2px var(--fx-surface), 0 0 0 4px var(--wl-colour); }
+.sx-picker[data-layout="grid"] .sx-picker-option:active { transform: scale(var(--sx-press-scale)); }
+.sx-picker[data-layout="grid"] .sx-picker-check { position: absolute; right: 8px; color: var(--wl-on); }
+.sx-picker[data-layout="grid"] .sx-picker-create { grid-column: 1 / -1; background: transparent; color: var(--fx-accent-ink); box-shadow: inset 0 0 0 1px dashed var(--fx-line-strong); border: 1px dashed var(--fx-line-strong); }
+.sx-picker[data-layout="grid"] .sx-picker-none { grid-column: 1 / -1; }
+.sx-picker-list:focus-visible .sx-picker-option[data-active] { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: -2px; }
+.sx-picker-foot { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-top: 1px solid var(--fx-line); }
+.sx-picker-foot[data-labels] { justify-content: center; }
+.sx-picker-foot .sx-edit-labels { gap: 6px; color: var(--fx-ink); }
+.sx-picker-count { font-size: var(--sx-text-xs); color: var(--fx-muted); }
+
+/* O-72: a linked record in a cell or on a card. A quiet chip (paper, hairline, ink), its target's
+   stage dot when its type has a status; "+N" counts the readable rest. Chassis roles only. */
+.sx-link-chips { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; overflow: hidden; vertical-align: middle; }
+.sx-link-chip {
+  display: inline-flex; align-items: center; flex: 0 1 auto; min-width: 0; max-width: 18ch;
+  border: 0; background: var(--fx-surface-2); box-shadow: none;
+  color: var(--fx-ink);
+  text-decoration: none; white-space: nowrap; cursor: pointer;
+  transition: box-shadow var(--sx-dur-quick) var(--sx-ease-standard), color var(--sx-dur-quick) var(--sx-ease-standard), background-color var(--sx-dur-quick) var(--sx-ease-standard);
+}
+.sx-link-chip > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* The first chip keeps its name longest: the ones after it give way first. */
+.sx-link-chips .sx-link-chip + .sx-link-chip { flex-shrink: 4; }
+.sx-link-chip:hover { color: var(--fx-accent-ink); background: var(--sx-selected); }
+.sx-link-chip:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 1px; }
+.sx-link-chip:disabled { cursor: default; }
+.sx-link-more { flex: none; padding: 0 2px; color: var(--fx-muted); font-size: var(--sx-text-xs); font-weight: var(--sx-weight-medium); font-variant-numeric: tabular-nums; }
+.sx-link-picker { width: 320px; }
+.sx-link-picker-linked { display: flex; flex-wrap: wrap; gap: 6px; max-height: 120px; overflow-y: auto; margin: 0; padding: 10px 10px 8px; list-style: none; border-bottom: 1px solid var(--fx-line); }
+.sx-link-picker-linked li { display: inline-flex; align-items: center; gap: 2px; min-width: 0; max-width: 100%; }
+.sx-link-picker-linked .sx-link-chip { max-width: 22ch; }
+.sx-link-picker-linked .sx-icon-btn { margin-left: -2px; }
+.sx-link-choice { display: inline-flex; align-items: center; gap: 2px; min-width: 0; }
+/* In the flow of the rule, not floating: the filter panel is a popover that clips what overflows it. */
+.sx-link-choose { display: inline-flex; flex-direction: column; gap: 4px; min-width: 0; }
+.sx-rule:has(.sx-link-choose) { align-items: start; }
+.sx-link-choose-list { max-height: 200px; background: var(--fx-surface); border: 1px solid var(--fx-line-strong); border-radius: var(--sx-r-control); }
+
+/* The calendar a date cell opens: typed box, month grid, then the quick picks. */
+.sx-date { display: flex; flex-direction: column; width: 296px; }
+.sx-date-typed {
+  height: 36px; margin: 8px 8px 0; padding: 0 10px; box-sizing: border-box; border: 1px solid var(--fx-line-strong); border-radius: var(--sx-r-control); outline: 0;
+  background: var(--fx-surface); color: var(--fx-ink); font: inherit; font-size: var(--sx-text-md);
+}
+.sx-date-typed:focus { border-color: var(--fx-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--fx-accent) 16%, transparent); }
+.sx-date-typed[aria-invalid] { color: var(--fx-danger); border-color: var(--fx-danger); }
+.sx-date-error { margin: 6px 12px 0; font-size: var(--sx-text-xs); color: var(--fx-danger); }
+.sx-date-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 2px; }
+.sx-date-month { font-weight: var(--sx-weight-strong); font-size: var(--sx-text-md); }
+.sx-date-grid { display: flex; flex-direction: column; gap: 2px; padding: 4px 8px 8px; outline: 0; }
+.sx-date-row { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.sx-date-dow { display: grid; place-items: center; height: 24px; font-size: var(--sx-text-xs); color: var(--fx-muted-soft); }
+.sx-date-day {
+  position: relative; display: grid; place-items: center; height: 34px; border-radius: var(--sx-r-pill);
+  font-size: var(--sx-text-sm); font-variant-numeric: tabular-nums; cursor: pointer; user-select: none;
+  transition: background-color var(--sx-dur-instant) var(--sx-ease-standard);
+}
+.sx-date-day:hover { background: var(--sx-hover-strong); }
+.sx-date-day[data-outside] { color: var(--fx-muted-soft); }
+.sx-date-day[data-today] { color: var(--fx-accent-ink); font-weight: var(--sx-weight-strong); box-shadow: inset 0 0 0 1.5px var(--fx-accent); }
+.sx-date-day[data-between] { background: var(--fx-accent-soft); border-radius: 0; }
+.sx-date-day[aria-selected="true"] { background: var(--fx-accent-fill); color: var(--fx-accent-fill-ink); font-weight: var(--sx-weight-strong); box-shadow: none; }
+.sx-date-grid:focus-visible .sx-date-day[data-focus] { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: -2px; }
+.sx-date-time { display: flex; align-items: center; gap: 8px; padding: 0 12px 8px; font-size: var(--sx-text-sm); color: var(--fx-muted); }
+.sx-date-time .sx-date-typed { height: 30px; margin: 0; width: 90px; }
+.sx-date-quick { flex-wrap: wrap; gap: 4px; }
+.sx-quick {
+  all: unset; display: inline-flex; align-items: center; height: var(--sx-control-xs); padding: 0 var(--sx-space-2); border-radius: var(--sx-r-pill);
+  background: var(--fx-surface-2); color: var(--fx-ink); font-size: var(--sx-text-xs); font-weight: var(--sx-weight-medium); cursor: pointer;
+  transition: background-color var(--sx-dur-quick) var(--sx-ease-standard), color var(--sx-dur-quick) var(--sx-ease-standard);
+}
+.sx-quick:hover { background: var(--fx-accent-fill); color: var(--fx-accent-fill-ink); }
+.sx-quick:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 1px; }
+
+.sx-num-editor { position: relative; display: flex; align-items: center; width: 100%; }
+.sx-num-editor .fx-input { width: 100%; padding-right: 40px; font-variant-numeric: tabular-nums; }
+.sx-num-unit { position: absolute; right: 8px; font-size: var(--sx-text-xs); color: var(--fx-muted-soft); pointer-events: none; }
+.wl-cell[data-align="end"] .sx-num-editor .sx-num-unit { right: auto; left: 8px; }
+.wl-cell[data-align="end"] .sx-num-editor .fx-input { text-align: right; padding-right: 8px; padding-left: 40px; }
+.sx-num-editor[data-invalid] .fx-input { border-color: var(--fx-danger); box-shadow: 0 0 0 3px color-mix(in srgb, var(--fx-danger) 18%, transparent); }
+.sx-long-editor { padding: 10px; width: min(400px, calc(100vw - 32px)); box-sizing: border-box; }
+.sx-long-editor .fx-textarea { width: 100%; min-height: 120px; box-sizing: border-box; resize: vertical; }
+.sx-location { display: flex; flex-direction: column; gap: 8px; padding: 10px 10px 0; width: 340px; }
+.sx-location .sx-picker-foot { margin: 2px -10px 0; }
+.sx-field-label { display: flex; flex-direction: column; gap: 4px; font-size: var(--sx-text-xs); color: var(--fx-muted); flex: 1; }
+.sx-check { width: 16px; height: 16px; accent-color: var(--fx-accent-fill); }
+
+/* Icons drawn by CSS (a mask), so a mark that sits on every row costs no element (first paint). */
+:root {
+  --sx-icon-open: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 3h6v6'/%3E%3Cpath d='M9 21H3v-6'/%3E%3Cpath d='M21 3l-7 7'/%3E%3Cpath d='M3 21l7-7'/%3E%3C/svg%3E");
+  --sx-icon-retry: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 1 1-3-6.7L21 8'/%3E%3Cpath d='M21 3v5h-5'/%3E%3C/svg%3E");
+  --sx-icon-person: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6'%3E%3Ccircle cx='12' cy='12' r='10.2'/%3E%3Ccircle cx='12' cy='10' r='3.4'/%3E%3Cpath d='M5.6 18.6c1.4-2.3 3.7-3.6 6.4-3.6s5 1.3 6.4 3.6'/%3E%3C/svg%3E");
+  --sx-icon-calendar: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Crect x='3' y='4.5' width='18' height='16.5' rx='2.5'/%3E%3Cpath d='M3 10h18M8 2.5v4M16 2.5v4'/%3E%3C/svg%3E");
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wl-cell[data-flash] .sx-fill, .wl-cell[data-flash] .sx-tick, .wl-cell[data-flash] .sx-stars, .sx-float { animation: none; }
+}
+
+/* ── configured in place: the label editor and the column center ─────── */
+/* Edit labels: each label's name sits in its own fill, as monday's do, so a rename is seen in colour. */
+.sx-labels .sx-label-row[data-colour] .sx-label-input { background: var(--wl-fill); color: var(--wl-on); border-color: transparent; text-align: center; }
+.sx-labels .sx-label-row[data-colour] .sx-label-input:focus { box-shadow: 0 0 0 2px var(--fx-surface), 0 0 0 4px var(--fx-focus); }
+.sx-labels .sx-label-row[data-archived] .sx-label-input { background: var(--fx-surface-2); color: var(--fx-muted); }
+.sx-labels .sx-label-row .sx-swatch { border-radius: var(--sx-r-pill); }
+
+/* The column center: two columns of kinds, each with its own coloured mark (monday's add-column grid). */
+.fx-popover.sx-col-panel { max-width: min(500px, calc(100vw - 16px)); }
+/* The center loads when opened, so its panel is placed before its list has a width: give it one. */
+.fx-popover.sx-col-panel:is([aria-label="Add a column"], [aria-label^="Change "]) { width: min(480px, calc(100vw - 16px)); min-height: 120px; }
+.sx-col-panel .sx-kinds { width: 480px; max-width: 100%; max-height: 480px; }
+.sx-kinds > * { flex: none; }
+.sx-kinds > .sx-kinds-list { flex: 1 1 auto; min-height: 0; }
+.sx-kinds-list { list-style: none; margin: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 2px 6px; align-content: start; padding: 4px 8px 10px; }
+.sx-kind-hint { font-size: var(--sx-text-xs); color: var(--fx-muted); overflow-wrap: anywhere; }
+.sx-kinds-list .sx-picker-none { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.sx-kind:is([data-kind="status"], [data-kind="checkbox"]) .sx-kind-icon { background: var(--wl-colour-moss-fill); color: var(--wl-colour-moss-on); }
+.sx-kind:is([data-kind="select"], [data-kind="multi_select"], [data-kind="tags"]) .sx-kind-icon { background: var(--wl-colour-teal-fill); color: var(--wl-colour-teal-on); }
+.sx-kind:is([data-kind="text"], [data-kind="long_text"]) .sx-kind-icon { background: var(--wl-colour-sand-fill); color: var(--wl-colour-sand-on); }
+.sx-kind:is([data-kind="email"], [data-kind="phone"], [data-kind="url"]) .sx-kind-icon { background: var(--wl-colour-clay-fill); color: var(--wl-colour-clay-on); }
+.sx-kind:is([data-kind="location"]) .sx-kind-icon { background: var(--wl-colour-rose-fill); color: var(--wl-colour-rose-on); }
+.sx-kind:is([data-kind="person"], [data-kind="people"], [data-kind="team"]) .sx-kind-icon { background: var(--wl-colour-sky-fill); color: var(--wl-colour-sky-on); }
+.sx-kind:is([data-kind="date"], [data-kind="datetime"], [data-kind="date_range"], [data-kind="time_tracking"]) .sx-kind-icon { background: var(--wl-colour-plum-fill); color: var(--wl-colour-plum-on); }
+.sx-kind:is([data-kind="number"], [data-kind="currency"], [data-kind="percent"], [data-kind="duration"], [data-kind="rating"]) .sx-kind-icon { background: var(--wl-colour-indigo-fill); color: var(--wl-colour-indigo-on); }
+.sx-kind[data-kind^="ai:"] .sx-kind-icon { background: var(--fx-accent-fill); color: var(--fx-accent-fill-ink); }
+.sx-kind[data-active] .sx-kind-icon { transform: scale(1.06); }

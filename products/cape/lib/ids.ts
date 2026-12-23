@@ -1,6 +1,6 @@
 import { ALPHANUMERIC_ALPHABET, createIdFactory } from "@codefox/shared/ids/index.ts";
 
-export const alphabet = ALPHANUMERIC_ALPHABET;
+const alphabet = ALPHANUMERIC_ALPHABET;
 
 /**
  * Every id Cape Calls mints, with the three-letter prefix the boundary
@@ -90,8 +90,6 @@ export type IdPrefix =
   | "cal" | "cdy" | "wli"
   // Store-local 0048 (plan 03 P6): a list, one of its leads, a lead's number, and a saved column mapping.
   | "lst" | "led" | "lnm" | "ltp"
-  // Store-local 0090 (CC-31): one row of a person's notification feed.
-  | "ntf"
   // Store-local: a reconciler lookup (RN-8) and a takeover inventory (FX-6).
   | "rlk" | "inv"
   // Store-local M1 slice 3 rows: a hold span, a transfer, and a queue (the
@@ -121,15 +119,16 @@ export type IdPrefix =
   | "pwr"
   // Store-local 0078: a caller prompt in the tenant's library, and one stored audio file a prompt plays (AI or upload).
   | "prm" | "pau"
-  // Store-local CC-25: one MCP call event waiting for Codefox Admin's audit rail (`mcp_call_out`), and one MCP OAuth
-  // authorization code (`oauth_auth_codes`; the client ids are the shared core's own `mcpc_…`).
-  | "mco" | "oac"
+  // Store-local CC-25: one MCP call event waiting for Foxden Admin's audit rail (`mcp_call_out`).
+  | "mco"
   // Store-local 0096: a call an assistant asked the agent's console to place (`call_requests`).
   | "clr"
   // Store-local 0097 (CC-44): what an agent's browser measured of a call's sound (`call_audio_reports`).
   | "aur"
   // Store-local 0103: the agent's rating of how a call sounded (`call_ratings`).
-  | "crt";
+  | "crt"
+  // Store-local 0105: a saved contact (`contacts`).
+  | "ctc";
 
 export const newId: (prefix: IdPrefix) => string = createIdFactory<IdPrefix>({ kind: "random", alphabet, length: 16 });
 

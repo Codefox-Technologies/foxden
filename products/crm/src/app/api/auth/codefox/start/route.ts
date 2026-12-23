@@ -7,20 +7,13 @@ import { CODEFOX_OAUTH_COOKIE, codefoxCookieOptions } from "@/modules/auth/codef
 export const runtime = "nodejs";
 
 /**
- * Central sign-in entry point: bounce to Codefox Admin's `/api/authorize` with
- * a fresh PKCE challenge, keeping the verifier in an httpOnly cookie this
- * origin reads back at the callback. The CSRF protection is the `state` in
- * that cookie, compared on return.
- *
- * `?next=` is where the person was headed: the page `requireUser` bounced them
- * from, or the MCP OAuth consent screen. Only a same-origin relative path is
- * kept (`safeReturnPath` — no open redirect); any other value, and no value,
- * clears the cookie so an abandoned attempt's destination cannot surface later.
+ * The PKCE verifier and the `state` compared on return stay in an httpOnly cookie. Only a same-origin
+ * relative `?next=` is kept (`safeReturnPath`); any other value, and none, clears the cookie so an
+ * abandoned attempt's destination cannot surface later.
  */
 export async function GET(req: NextRequest): Promise<NextResponse> {
   const config = codefoxAuthConfig();
-  // Fail closed and legibly rather than building an authorize URL with an
-  // undefined issuer.
+  // Fail closed rather than building an authorize URL with an undefined issuer.
   if (!config) return NextResponse.redirect(`${env().APP_ORIGIN}/login?error=sso_unavailable`);
 
   const { state, verifier, challenge } = newPkce();

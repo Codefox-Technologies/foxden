@@ -1,7 +1,4 @@
-/**
- * Photo of a handwritten signature → trimmed transparent ink PNG, in the browser.
- * A pure pixel function plus logic-free canvas wrappers.
- */
+/** A photo of a handwritten signature to a trimmed transparent ink PNG, in the browser. */
 
 import { trimCanvasToInk } from "./ink-trim.ts";
 
@@ -11,7 +8,7 @@ export const ACCEPTED_IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"] as
 /** Mirrors MAX_UPLOAD_BYTES in Corsac's lib/documents/service.ts. */
 export const MAX_IMAGE_UPLOAD_BYTES = 25 * 1024 * 1024;
 
-/** Mirrors Corsac's MAX_SIGNATURE_BYTES (copied to keep postgres out of the bundle); photo-ink.test.ts asserts they agree. */
+/** Must equal Corsac's MAX_SIGNATURE_BYTES, copied to keep postgres out of the bundle. */
 export const MAX_ADOPTION_PNG_BYTES = 200 * 1024;
 
 /** Byte-identical to INK in pad.ts — an uploaded mark must sit beside a drawn one. */
@@ -72,8 +69,8 @@ export function inkifyPixels(
     }
   }
   const paper = percentile(edge, edgeCount, 0.5);
-  // Darkest pixels at half the smallest share of ink we accept: a signature
-  // often covers under 5% of a photo, and a 5th percentile there is paper.
+  // Half the smallest share of ink we accept: a signature often covers under 5% of a photo, and a 5th percentile
+  // there is paper.
   const inkLevel = percentile(hist, n, MIN_INK_RATIO / 2);
 
   if (paper - inkLevel < 40) return { ok: false, reason: "no-ink" };

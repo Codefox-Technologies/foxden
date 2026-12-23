@@ -1,21 +1,16 @@
 /**
- * A briefing's facts (B4): for one client space, what we sent, what they read and for how long, their
- * open questions, the last calls' decisions and actions, what changed here since, and, for a meeting, who is coming.
- * No AI: every line is read from Library's own records, each one citing the page and version it comes from.
- *
- * - **Read as one viewer,** at the moment it is assembled: the caller for the live view and MCP's `client_briefing`,
- *   the brain's identity for the page it writes. A space they cannot read is null. A room is the client space's own
- *   (its rooms, not another space's that draws on it), seen only where the viewer may see its activity (`roomFor`:
- *   its owner, or someone who may edit the space); what was shared outside, only by someone who may edit the space
- *   (the sent record's rule, lib/history/sent.ts).
- * - **The page is every reader's** (`everyReader`): it is in the space, so it holds only what everyone who reads the
- *   space may already open there, the call pages and what changed. No room, reader, question or share is read for it,
- *   and the invite is counted, never named: those stay in the live view, for the people who may see them.
- * - **A citation links a page only in this space,** which everyone who reads the briefing reads; a room item from
- *   another space is named by the title its readers saw, with its version, and no link.
- * - **A call page whose version may not go out** (flagged for a credential, purged) gives no lines: it is counted in
- *   `heldBack`, so no text from it is copied into the briefing.
- * - Never an address: people are named as the room's invitees were, and anyone else coming is counted.
+ * A briefing's facts, read without AI from Library's own records as one viewer, each citing the page and
+ * version it comes from.
+ * - A space they cannot read is null. A room is seen only where the viewer may see its activity, and what
+ * was shared outside only by someone who may edit the space.
+ * - The page is every reader's (`everyReader`): it sits in the space, so it holds only what everyone who
+ * reads the space may open there. No room, reader, question or share is read for it, and the invite is
+ * counted, never named.
+ * - A citation links a page only in this space; another space's is named by the title its readers saw,
+ * with no link.
+ * - A call page whose version may not go out (flagged for a credential, purged) gives no lines and is
+ * counted in `heldBack`.
+ * - Never an address.
  */
 import { and, desc, eq, gt, inArray, isNull, like, notLike, or } from "drizzle-orm";
 import type { DbOrTx } from "@/lib/db/client";
@@ -44,11 +39,11 @@ export interface BriefMeeting {
   title: string;
   start: Date;
   end: Date | null;
-  /** The addresses of the client's people invited; never written out, only matched to the rooms' readers. */
+  /** The addresses of the client's people invited: never written out, only matched to the rooms' readers. */
   people: string[];
 }
 
-export interface SentLine {
+interface SentLine {
   title: string;
   cite: Cite | null;
   via: "room" | "share";
@@ -58,7 +53,7 @@ export interface SentLine {
   at: Date;
 }
 
-export interface ReadLine {
+interface ReadLine {
   room: string;
   person: string;
   visits: number;
@@ -68,7 +63,7 @@ export interface ReadLine {
   unopened: string[];
 }
 
-export interface QuestionLine {
+interface QuestionLine {
   room: string;
   person: string;
   on: string;
@@ -78,7 +73,7 @@ export interface QuestionLine {
   cite: Cite | null;
 }
 
-export interface CallLine {
+interface CallLine {
   cite: Cite;
   at: Date | null;
   decisions: string[];
@@ -97,7 +92,6 @@ export interface Briefing {
   read: ReadLine[];
   questions: QuestionLine[];
   calls: CallLine[];
-  /** Pages changed here since the last call (or `since`, without one). */
   changed: Array<{ cite: Cite; at: Date }>;
   since: Date;
   /** Call pages whose latest version may not go out, so no line was taken from them. */
@@ -105,7 +99,7 @@ export interface Briefing {
 }
 
 /** How many of each a briefing carries, newest first: it is a page to read before a meeting, not a report. */
-export const BRIEF_LIMITS = { rooms: 10, sent: 15, readers: 15, questions: 15, calls: 3, changed: 10, sinceDays: 14 } as const;
+const BRIEF_LIMITS = { rooms: 10, sent: 15, readers: 15, questions: 15, calls: 3, changed: 10, sinceDays: 14 } as const;
 
 /** Pages of the brain's own (its briefings, call pages and their folders) are never what changed. */
 const OWN_KEYS = ["briefings/%", "calls/%", "brain/%"];
@@ -243,7 +237,6 @@ export async function assembleBriefing(db: DbOrTx, viewer: Viewer, spaceId: stri
         read.push(line);
       } else mergeRead(before, line);
     }
-    // Their open questions: not replied to here, nor marked answered.
     for (const q of activity.questions) {
       if (q.answeredAt) continue;
       const [raw] = await db.select({ itemKey: roomQuestions.itemKey }).from(roomQuestions).where(eq(roomQuestions.id, q.id));
@@ -275,7 +268,6 @@ export async function assembleBriefing(db: DbOrTx, viewer: Viewer, spaceId: stri
   }
   calls.sort((a, b) => (b.at?.getTime() ?? 0) - (a.at?.getTime() ?? 0));
 
-  // What changed here since the last call, or the last fortnight.
   const since = calls[0]?.at ?? new Date(now.getTime() - BRIEF_LIMITS.sinceDays * 86_400_000);
   const recent = await db
     .select({ pageId: versions.pageId, number: versions.number, at: versions.createdAt })
@@ -329,7 +321,7 @@ async function versionNumber(db: DbOrTx, versionId: string): Promise<number | nu
 }
 
 /** A call page's decisions and action items, as its page says them now (lib/brain/listen/render.ts's headings). */
-export function callSections(markdown: string): { decisions: string[]; actions: string[] } {
+function callSections(markdown: string): { decisions: string[]; actions: string[] } {
   const out = { decisions: [] as string[], actions: [] as string[] };
   let section: "decisions" | "actions" | null = null;
   for (const raw of markdown.replace(/^---\n[\s\S]*?\n---\n/, "").split("\n")) {

@@ -6,4 +6,3 @@ export const SESSION_COOKIE = auth.cookieNames.session;
 /** The signed-in user for the current request. */
 export const currentUser = auth.currentUser;
 export const setSessionCookie = auth.setSessionCookie;
-export const clearSessionCookie = auth.clearSessionCookie;

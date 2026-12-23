@@ -13,6 +13,7 @@ import {
   resolveSession,
   revokeSession,
 } from "@/lib/auth/service";
+import { receiveMemberInvitation } from "@/lib/auth/invite";
 import {
   deactivateTestUser,
   expireTestSessions,
@@ -173,6 +174,41 @@ describe("staff identity persistence", () => {
       await expect(login(db, { email: "person@example.test", password: "a-long-test-password" }))
         .rejects.toMatchObject({ code: "auth.invalid_credentials", status: 401 });
       await expect(provisionCodefoxUser(db, claims({}))).resolves.toMatchObject({ id: user!.id });
+    });
+
+    describe("the inbox a new person starts with", () => {
+      const inboxesOf = async (id: string) => (await db.execute(sql`select i.slug from inbox_grants g join inboxes i on i.id = g.inbox_id where g.user_id = ${id}`)).map((r) => String(r.slug));
+      const addInbox = (retired = false) => db.execute(sql`insert into inboxes (id, name, slug, retired_at) values (${randomUUID()}, 'Sales', 'sales', ${retired ? sql`now()` : null})`);
+      const arrives = async (over: Partial<AssertionClaims> = {}) => (await provisionCodefoxUser(db, claims(over)) as StaffUser).id;
+
+      it("is the only one there is, from Admin or added here, and the log says why", async () => {
+        await addInbox(true); // closed: not a second one to choose between
+        const id = await arrives();
+        expect(await inboxesOf(id)).toEqual(["general"]);
+        const added = await provisionUser(db, { email: "added@example.test", name: "Added", password: "a-long-test-password", role: "member" });
+        expect(await inboxesOf(added.id)).toEqual(["general"]);
+        const log = await db.execute(sql`select actor_user_id, details from audit_events where action = 'inbox_access_granted' and details->>'targetId' = ${id}`);
+        expect(log).toMatchObject([{ actor_user_id: null, details: { targetId: id, source: "only-inbox" } }]);
+      });
+
+      it("is left to a manager once there are two", async () => {
+        await addInbox();
+        expect(await inboxesOf(await arrives())).toEqual([]);
+      });
+
+      it("is not given back to somebody it was taken from, nor to anybody already here", async () => {
+        const id = await arrives();
+        await db.execute(sql`delete from inbox_grants where user_id = ${id}`);
+        await arrives();
+        await arrives({ app_user_id: id });
+        expect(await inboxesOf(id)).toEqual([]);
+      });
+
+      it("is no row for a manager, who sees every inbox, nor for an agent", async () => {
+        const manager = await provisionUser(db, { email: "manager@example.test", name: "Manager", password: "a-long-test-password", role: "admin" });
+        const { externalUserId } = await receiveMemberInvitation(db, { email: "robot@example.test", role: "member", kind: "agent" });
+        expect([await inboxesOf(manager.id), await inboxesOf(externalUserId!)]).toEqual([[], []]);
+      });
     });
 
     it("counts as a password account only an active person who holds one, never someone Admin added", async () => {

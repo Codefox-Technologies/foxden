@@ -4,12 +4,11 @@
  * SECURITY: `CheckResult.fix` is prose quoting the box, so splitting it into
  * argv would be the banned shell-line composition: it is only ever text to
  * show. What runs is `fixCommand.argv`, a literal array, dispatched through
- * the launcher's command map; `dispatchFix` refuses a non-command `argv[0]`,
- * anything that could smuggle a second line, and `--host`/`--identity`.
+ * `main.ts`'s command map; `dispatchFix` refuses a non-command `argv[0]`,
+ * anything that could smuggle a second line, and every flag that names a server.
  * Pinned by check 7 of scripts/security-check.sh. Pure: no runner, fs or
- * `process`: so the launcher is the only caller with a side effect.
+ * `process`: so `status` is the only caller with a side effect.
  */
-import type { Capabilities } from "../term/capabilities.ts";
 import type { CheckResult } from "./doctor/checks.ts";
 
 export interface RunnableFix {
@@ -34,7 +33,7 @@ export function runnableFixes(results: readonly CheckResult[]): RunnableFix[] {
 
 export type Dispatch = { ok: true; code: number } | { ok: false; why: string };
 
-/** Run one fix through the launcher's own dispatcher. Refuses rather than
+/** Run one fix as if it had been typed. Refuses rather than
  * guesses: an unknown first word, an empty argv, an element carrying NUL or a
  * line break (the bytes that make a second command downstream), or one naming
  * a target: a fix runs against the box doctor read, never another. */
@@ -48,20 +47,10 @@ export async function dispatchFix(
   for (const word of argv) {
     if (typeof word !== "string") return { ok: false, why: "the argv carries a non-string" };
     if (/[\0\r\n]/.test(word)) return { ok: false, why: "the argv carries a NUL or a line break" };
-    if (word.startsWith("--host") || word.startsWith("--identity")) return { ok: false, why: `the argv would retarget the box (\`${word}\`)` };
+    if (/^--(host|identity|jump|box|server)(=|$)/.test(word)) return { ok: false, why: `the argv would retarget the server (\`${word}\`)` };
   }
   const name = argv[0]!;
   if (!commandNames.has(name)) return { ok: false, why: `\`${name}\` is not a foxden command` };
   return { ok: true, code: await run(name, argv.slice(1)) };
 }
 
-/** Why the loop must not arm this run, or null (plan §5): `--json` is a
- * document, `--yes` answers confirmations and a fix is a value, a pipe has
- * nobody to press `f`, an unconnected laptop has nothing to fix. */
-export function fixGuards(caps: Capabilities, ctx: { yes: boolean; connected: boolean }): string | null {
-  if (caps.json) return "the fix-it loop does not run under --json";
-  if (ctx.yes) return "the fix-it loop does not run under --yes: a fix is a value, not a confirmation";
-  if (!caps.interactive) return "the fix-it loop needs a terminal";
-  if (!ctx.connected) return "not connected to a box; `foxden connect` first";
-  return null;
-}

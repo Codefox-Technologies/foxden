@@ -34,9 +34,10 @@ export interface CompletionFacts {
   subcommands: (command: string) => readonly string[];
   /** The command's own flags, read off its help. Asked only once a command is typed. */
   flagsFor: (command: string) => Promise<readonly string[]>;
+  /** Whether the command's first word may be an app (`logs customers`). */
+  takesApp: (command: string) => boolean;
   products: readonly string[];
   boxes: readonly string[];
-  hosts: readonly string[];
   providers: readonly string[];
 }
 
@@ -44,12 +45,12 @@ export interface CompletionFacts {
 function valuesFor(flag: string, facts: CompletionFacts): readonly string[] | typeof FILES | null {
   if (PATH_FLAGS.has(flag)) return FILES;
   switch (flag) {
+    case "--app":
     case "--product":
       return facts.products;
+    case "--server":
     case "--box":
       return facts.boxes;
-    case "--host":
-      return facts.hosts;
     case "--provider":
       return facts.providers;
     case "--auto":
@@ -99,22 +100,18 @@ export async function complete(words: readonly string[], facts: CompletionFacts)
     return [...new Set([...own, ...facts.globalFlags])].filter((f) => f.startsWith(current)).sort();
   }
   const verbs = facts.subcommands(command);
-  if (verbs.length > 0 && positionals.length === 1) return verbs.filter((v) => v.startsWith(current));
-  // Positionals a command takes by name.
-  // `connect use <box>` / `connect forget <box>`: the aliases `use` and `disconnect` are not offered as commands at all.
-  if (positionals.length === 2 && command === "connect" && (positionals[1] === "use" || positionals[1] === "forget")) {
-    return facts.boxes.filter((b) => b.startsWith(current));
-  }
-  if (positionals.length === 1 && command === "list") return facts.products.filter((p) => p.startsWith(current));
-  if (command === "completion" && positionals.length === 1) return SHELLS.filter((s) => s.startsWith(current));
-  return [];
+  const apps = facts.takesApp(command) ? facts.products : [];
+  if (positionals.length === 1) return [...verbs, ...apps].filter((v) => v.startsWith(current));
+  // `foxden server use <name>`, and an app after a verb: `foxden settings list <app>`.
+  if (command === "server" && ["use", "forget"].includes(positionals[1]!)) return facts.boxes.filter((b) => b.startsWith(current));
+  return apps.filter((a) => a.startsWith(current));
 }
 
 /** The flags a command's usage text names: `--watch`, `-J`, on the lines about that command. */
 export function flagsInUsage(command: string, usage: string): string[] {
   const found = new Set<string>();
   for (const line of usage.split("\n")) {
-    // A line that shows another command (`foxden self-update --check` in version's) is a pointer, not a flag of this one.
+    // A line that shows another command is a pointer, not a flag of this one.
     const shown = [...line.matchAll(/foxden ([a-z][a-z-]*)/g)].map((m) => m[1]);
     if (shown.length > 0 && !shown.includes(command)) continue;
     for (const m of line.matchAll(/(?<![\w-])(--[a-z][a-z0-9-]*|-[a-zA-Z])(?![\w-])/g)) found.add(m[1]!);

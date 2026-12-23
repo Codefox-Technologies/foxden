@@ -1,9 +1,8 @@
 import { isRedirect, toastError } from "@/packages/brand/react/toast-store";
 
 /**
- * A room action that threw (the network down, a 500, a server action that crashed) said in the shared toast titled
- * `failed`, never left to the error boundary or an unhandled rejection: what `call` answered, or null once said. A
- * refusal (`{ error }`) is an answer, and stays the caller's to say. A redirect is a navigation and passes through.
+ * A room action that threw is said in a toast titled `failed`, never left to the error boundary. Null once
+ * said. A refusal (`{ error }`) stays the caller's to say, and a redirect passes through.
  */
 export async function caught<T>(failed: string, call: Promise<T>, options: { id?: string } = {}): Promise<T | null> {
   try {
@@ -15,5 +14,4 @@ export async function caught<T>(failed: string, call: Promise<T>, options: { id?
   }
 }
 
-/** `ActionForm`'s `onError`, shared with settings and every other form (components/settings/saved.ts). */
 export { toastRefusal } from "@/components/settings/saved";

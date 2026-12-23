@@ -19,7 +19,9 @@
 #   GATE          no    yes = exit 1 when a rollout must be refused
 #
 # Refused (GATE=yes), because a rollout would fail or do harm:
-#   - CAPE_DATA_DIR unset, not on a mounted volume (it is on the root disk),
+#   - CAPE_DATA_DIR unset, not on a mounted volume (it is on the root disk;
+#     a warning instead where a running container mounts /data/cape, i.e.
+#     Cape is served from the suite and records there),
 #     missing its `.cape-volume` sentinel, or not owned by uid 10420: the
 #     engine refuses to start (storage_volume_not_mounted), or recordings fill
 #     the 38 GB root disk that six other stacks share;
@@ -117,7 +119,12 @@ else
   fact "CAPE_DATA_DIR" "$data_dir"
   fact "its mount" "$(findmnt -n -o SOURCE,FSTYPE,SIZE,AVAIL,TARGET --target "$data_dir" 2>/dev/null || echo unknown)"
   if [ -z "$target" ] || [ "$target" = "$root_target" ]; then
-    refuse "CAPE_DATA_DIR=$data_dir is on the root filesystem, not a mounted volume: recordings would fill the disk six stacks share"
+    # 21 Dec 2026: since the fleet moved box (18 Dec), Cape runs inside the suite container, which keeps recordings in
+    # its own volume (/data/cape); this stack's CAPE_DATA_DIR is then not where recordings go, and the refusal below
+    # stopped every Cape release. The free margin above still guards the disk.
+    suite_cape=$(docker ps -q 2>/dev/null | xargs -r docker inspect -f '{{range .Mounts}}{{if eq .Destination "/data/cape"}}{{$.Name}}{{end}}{{end}}' 2>/dev/null | grep -m1 . || true)
+    if [ -n "$suite_cape" ]; then warn "CAPE_DATA_DIR=$data_dir is on the root filesystem; not refused because Cape's recordings live in ${suite_cape#/}'s /data/cape volume on this box"
+    else refuse "CAPE_DATA_DIR=$data_dir is on the root filesystem, not a mounted volume: recordings would fill the disk six stacks share"; fi
   fi
   if [ -f "$data_dir/.cape-volume" ]; then fact "sentinel .cape-volume" "present"
   else refuse "$data_dir/.cape-volume is missing: the engine refuses to start without it (touch it once, on the mounted volume)"; fi

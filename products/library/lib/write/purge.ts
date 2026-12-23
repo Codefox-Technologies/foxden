@@ -1,35 +1,11 @@
 /**
- * Purge of a doc's text (design §5.3, §6.6's "Purge" row, §16.4): how something that must not exist
- * (a leaked credential, a legal deletion request) is removed from every copy Library holds of it.
- * Only an active admin purges, with a reason, recorded in `audit`, and in every state of the page.
- *
- * The text is taken as given and, when it holds markdown's backslash escapes (copied from a version's
- * markdown), as it reads with them read: both spellings go. In one transaction under the page lock:
- * - each chosen version has every occurrence replaced by `PURGED`, inside
- *   `SET LOCAL library.purge = 'on'` (the versions trigger refuses a content change otherwise), and
- *   its credential flag is recomputed from what is left. A version is matched on its markdown and on
- *   what it reads as: the codec escapes markdown's punctuation (`_`, `*`, `[`...), so a value a person
- *   sees as `pass_word*1` is stored as `pass\_word\*1`, and a version holding it that way is rewritten
- *   through the live doc's own replacement (below) and written out again;
- * - the brain's remembered text of a call page (`brain_call_pages.filed_markdown`, 0100) and of a briefing
- *   (`brain_filed_texts`) is a copy of the page's own text, and is rewritten the same way, whichever versions were
- *   chosen;
- * - the live doc has the text replaced, wherever it is (in text, a mark's attributes or a block's),
- *   and its whole log is rewritten as one snapshot encoded with Yjs garbage collection on, so the
- *   text is in no row of `doc_updates` or `doc_state`; the epoch moves on and the collab service is
- *   told, so every client discards its copy and reloads (`rewriteLog`);
- * - clash rows holding the text are dropped, and a page left with no open clash is live again;
- * - the seams are called: for proposals, comments and previews, the index, the inbox entries and notice
- *   mails waiting to go that quote it (`purgeNotices`), and the shares and room items pinned to a purged
- *   version (`withdrawPurged`, which withdraws them).
- *
- * If a chosen version or the live doc still holds the text afterwards, nothing is purged and the
- * answer says so (`not-removed`).
- *
- * What it cannot reach, the dialog says: exports already downloaded, folders already synced, notice
- * emails already sent, backups until they age out, and the database's dead row versions and WAL until
- * vacuum and checkpoint.
- * Nothing here records the text itself: the audit row says which versions, never what.
+ * Only an active admin purges, with a reason. The text goes as given and as it reads with markdown's
+ * escapes read, since `pass_word*1` is stored as `pass\_word\*1`. Everything is one transaction under the
+ * page lock inside `SET LOCAL library.purge = 'on'`.
+ * The live doc's log is rewritten as one snapshot with garbage collection on, and the epoch moves so every
+ * client discards its copy. The brain's copies (`filed_markdown`, `brain_filed_texts`) are rewritten too:
+ * a new place that copies page text must be added here. If the text is still there afterwards nothing is
+ * purged (`not-removed`). The audit row never records the text.
  */
 import { and, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import { findCredentials } from "@codefox/shared/files/credentials.ts";
@@ -50,7 +26,6 @@ export interface PurgeInput {
   actorId: string;
   organisationId: string;
   pageId: string;
-  /** The exact text to remove. */
   text: string;
   /** Which versions to rewrite: the admin's choice, typically the one that holds it and every later one that still does. */
   versions: number[];
@@ -91,15 +66,10 @@ export async function purgeDocText(input: PurgeInput, db: Db = getDb()): Promise
 }
 
 /** Why a purge happened that no person asked for: the source of the text took it away (B2, the brain's listener). */
-export const SYSTEM_PURGE_REASONS = ["source-redacted", "source-deleted"] as const;
+const SYSTEM_PURGE_REASONS = ["source-redacted", "source-deleted"] as const;
 export type SystemPurgeReason = (typeof SYSTEM_PURGE_REASONS)[number];
 
-/**
- * A purge no person asked for (B1, for B2): text another product told Library to forget, a line its owner redacted
- * in Arctic, or a call deleted there, removed from every version, proposal, comment and index entry exactly as an
- * admin's purge removes it. The actor is the identity that filed the text (the brain's agent), the reason one of
- * {@link SYSTEM_PURGE_REASONS}, and the audit row says so; it never records the text.
- */
+/** For text another product told Library to forget. The audit row never records the text. */
 export async function purgeAsSystem(input: Omit<PurgeInput, "reason"> & { reason: SystemPurgeReason }, db: Db = getDb()): Promise<PurgeResult> {
   if (!SYSTEM_PURGE_REASONS.includes(input.reason)) return { ok: false, reason: "no-reason" };
   if (!input.text) return { ok: false, reason: "no-text" };
@@ -206,10 +176,7 @@ async function purgedSnapshot(tx: Tx, pageId: string, forms: string[]): Promise<
 /** `s` with each `PURGED` blanked out, so a text that is part of the marker is not found in it. */
 const masked = (s: string) => s.replaceAll(PURGED, "\u0000");
 
-/**
- * A version's markdown with every spelling replaced: as written, then (if it still reads as holding
- * one) through a Yjs doc of it, as the live doc is purged, and written out again.
- */
+/** As written, then through a Yjs doc of it, as the live doc is purged, if it still reads as holding one. */
 function purgeMarkdown(md: string, forms: string[]): string {
   const replaced = forms.reduce((m, f) => m.replaceAll(f, PURGED), md);
   if (!forms.some((f) => markdownHolds(replaced, f))) return replaced;

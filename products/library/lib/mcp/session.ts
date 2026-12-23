@@ -6,20 +6,19 @@ import { appUrl, json, KEY_REFUSED, keyDescription, keyOf, refuse, type Tool } f
 
 /**
  * The explicit AI session handle (design §6.4). An AI session is what
- * `revert_ai_session` undoes as one. A client on the MCP revision of 2026-07-28 has no `initialize` and no
- * `Mcp-Session-Id`, so without this all its writes on one key fall into the key's idle run, and two tasks
- * running at once on it would revert together. That revision's answer is a handle the server mints and
- * the agent passes as an ordinary argument: `start_ai_session` mints one, and each write that records a
- * session takes it as `session_id`. Leaving it out keeps today's behaviour (the `Mcp-Session-Id` an older
- * client got at `initialize`, else the idle run).
+ * `revert_ai_session` undoes as one. A client the gateway relays with no session of its own (or two tasks running at
+ * once on one session) would have all its writes fall into one run, and revert together. The answer is a handle the
+ * server mints and the agent passes as an ordinary argument: `start_ai_session` mints one, and each write that
+ * records a session takes it as `session_id`. Leaving it out keeps the connection's session: the conversation the
+ * gateway relays in `x-foxden-session`, else the idle run (lib/ai-sessions/register.ts).
  *
- * A handle is honoured only from the credential it belongs to, as `Mcp-Session-Id` is (`ownSession`). It is
+ * A handle is honoured only from the credential it belongs to, as a relayed session is (`ownSession`). It is
  * derived from the credential and the call's idempotency key, so a retry, or an agent that lost the id,
  * gets the same session back by sending the same key.
  */
 
 /** The writes that record their AI session, and so take `session_id`. A new one of those is added here. */
-export const SESSION_WRITES = ["save_page", "edit_page", "move_page", "merge_pages", "propose_edit", "comment", "link_pages", "unlink_pages", "create_space", "prepare_room", "mark_rendition"] as const;
+const SESSION_WRITES = ["save_page", "edit_page", "move_page", "merge_pages", "propose_edit", "comment", "link_pages", "unlink_pages", "create_space", "prepare_room", "mark_rendition"] as const;
 
 const SESSION_ARG = {
   type: "string",

@@ -24,8 +24,6 @@
 .hint :global(.fx-btn-sm) { min-height: 26px; padding-top: 0; padding-bottom: 0; }
 .hintWords { margin: 0; color: var(--fx-muted); }
 .hintWords b { color: var(--fx-ink); font-weight: 650; }
-.confidence { font-size: 12px; color: var(--fx-muted); font-variant-numeric: tabular-nums; }
-.prefilled { font-size: 12px; font-weight: 600; color: var(--fx-ink); }
 .summary { margin: 5px 0 0; padding: 0 0 0 17px; display: grid; gap: 1px; color: var(--fx-ink); line-height: 1.35; }
 .summary li::marker { color: var(--fx-muted); }
 .followUp { display: flex; align-items: baseline; gap: 8px; margin: 4px 0 0; color: var(--fx-ink); min-width: 0; }

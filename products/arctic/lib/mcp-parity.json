@@ -2,8 +2,6 @@
   "page:/": [
     "list_meetings",
     "get_meeting",
-    "list_calendar_events",
-    "find_person",
     "list_booking_links"
   ],
   "page:/b/[slug]": {
@@ -14,15 +12,17 @@
     "exempt": "visitor",
     "why": "The guest's own cancel page, reached by the link in their booking confirmation; the host cancels with cancel_booking."
   },
-  "page:/connect": [
-    "get_notetaker_accounts",
-    "sign_in_notetaker_account"
-  ],
+  "page:/encrypted": {
+    "exempt": "human",
+    "why": "Encrypted meetings are sealed in the owner's browser with a key only their passkey or recovery code opens; the server holds ciphertext, so no tool could read or write one, and none may (AGENTS.md, Encrypted meetings)."
+  },
   "page:/m/[slug]": [
     "get_meeting"
   ],
   "page:/onboarding": [
-    "get_setup_checklist"
+    "get_settings",
+    "get_notetaker_accounts",
+    "get_fleet_health"
   ],
   "page:/s/[token]": {
     "exempt": "visitor",
@@ -33,13 +33,9 @@
   ],
   "page:/settings/[section]": [
     "get_settings",
-    "list_notifications",
     "get_glossary",
-    "list_members",
-    "get_activity_log",
-    "get_updates_status",
-    "get_fleet_health",
-    "get_setup_checklist"
+    "get_notetaker_accounts",
+    "get_fleet_health"
   ],
   "page:/signin": {
     "exempt": "browser",
@@ -49,16 +45,17 @@
   "route:DELETE /api/meetings/[id]": "delete_meeting",
   "route:DELETE /api/meetings/[id]/bot": "stop_meeting_bot",
   "route:DELETE /api/meetings/[id]/link": "revoke_meeting_link",
-  "route:DELETE /api/meetings/import/drive": "disconnect_google_drive",
-  "route:DELETE /api/notifications": "clear_notifications",
-  "route:DELETE /api/settings/invites/[id]": "revoke_invitation",
-  "route:GET /api/admin/activity": {
-    "exempt": "machine",
-    "why": "Codefox Admin's activity-log feed, signed with the feed secret; a person reads the log with get_activity_log."
+  "route:DELETE /api/notifications": {
+    "exempt": "browser",
+    "why": "Agents reach Arctic only through Admin's gateway, where Admin's own tools do this for every product: clear_my_notifications."
   },
-  "route:GET /api/admin/mirror": {
-    "exempt": "machine",
-    "why": "Codefox Admin's access mirror for its Suite panel, signed with the feed secret."
+  "route:DELETE /api/secret/meetings/[id]": {
+    "exempt": "human",
+    "why": "Encrypted meetings are sealed in the owner's browser with a key only their passkey or recovery code opens; the server holds ciphertext, so no tool could read or write one, and none may (AGENTS.md, Encrypted meetings)."
+  },
+  "route:DELETE /api/settings/invites/[id]": {
+    "exempt": "browser",
+    "why": "Agents reach Arctic only through Admin's gateway, where Admin's own tools do this for every product: revoke_invitation."
   },
   "route:GET /api/admin/update": {
     "exempt": "machine",
@@ -102,6 +99,7 @@
     "why": "The bot-service container pulls its settings at startup with BOT_SERVICE_SECRET; no person calls it."
   },
   "route:GET /api/calendar": "get_settings",
+  "route:GET /api/calendar/events": "list_my_events",
   "route:GET /api/calendar/callback": {
     "exempt": "browser",
     "why": "The calendar provider's OAuth redirect back to Arctic; connect_calendar returns the address that starts it."
@@ -110,7 +108,6 @@
     "exempt": "browser",
     "why": "Redirects the person's browser to Google's or Microsoft's consent screen; connect_calendar returns this address for the person to open."
   },
-  "route:GET /api/calendar/events": "list_calendar_events",
   "route:GET /api/config": "get_settings",
   "route:GET /api/connect": "get_notetaker_accounts",
   "route:GET /api/connect/authz": {
@@ -137,50 +134,64 @@
     "exempt": "machine",
     "why": "The health and version check the updater sidecar and monitors poll."
   },
-  "route:GET /api/mcp": {
-    "exempt": "machine",
-    "why": "The gateway's own MCP backend."
-  },
   "route:GET /api/meetings": "list_meetings",
   "route:GET /api/meetings/[id]": "get_meeting",
-  "route:GET /api/meetings/[id]/agent-assist": "get_agent_assist",
-  "route:GET /api/meetings/[id]/brand-moment": "get_brand_moment",
-  "route:GET /api/meetings/[id]/brand-moment/preview": "download_brand_moment_preview",
   "route:GET /api/meetings/[id]/corrections": "get_transcript_corrections",
+  "route:GET /api/meetings/[id]/library": "get_meeting",
   "route:GET /api/meetings/[id]/link": "get_meeting",
   "route:GET /api/meetings/[id]/recording": "download_recording",
-  "route:GET /api/meetings/[id]/sidecar": "get_sidecar",
   "route:GET /api/meetings/[id]/transcript": "get_meeting",
   "route:GET /api/meetings/[id]/transcript/protection": "get_meeting",
   "route:GET /api/meetings/import": "list_recording_imports",
-  "route:GET /api/meetings/import/drive/connect": {
+  "route:GET /api/notifications": {
     "exempt": "browser",
-    "why": "Redirects the person's browser to Google's consent screen for Drive, which is the person's own to grant; list_recording_imports shows whether Drive is connected and import_recordings says to connect it in the web app."
+    "why": "Agents reach Arctic only through Admin's gateway, where Admin's own tools do this for every product: list_my_notifications."
   },
-  "route:GET /api/notifications": "list_notifications",
-  "route:GET /api/notifications/preferences": "get_settings",
   "route:GET /api/org-members": "list_colleagues",
   "route:GET /api/people": "find_person",
-  "route:GET /api/people/[email]": "find_person",
-  "route:GET /api/people/image": "get_person_photo",
+  "route:GET /api/people/image": {
+    "exempt": "browser",
+    "why": "The picture bytes behind an <img> on the page; it says nothing the names and addresses in get_meeting do not."
+  },
   "route:GET /api/s/[token]/recording": {
     "exempt": "visitor",
     "why": "The recording behind a public share link, opened by whoever holds the link; a workspace person uses download_recording."
   },
   "route:GET /api/search": "search_meetings",
-  "route:GET /api/settings/activity": "get_activity_log",
+  "route:GET /api/secret/meetings": {
+    "exempt": "human",
+    "why": "Encrypted meetings are sealed in the owner's browser with a key only their passkey or recovery code opens; the server holds ciphertext, so no tool could read or write one, and none may (AGENTS.md, Encrypted meetings)."
+  },
+  "route:GET /api/secret/meetings/[id]": {
+    "exempt": "human",
+    "why": "Encrypted meetings are sealed in the owner's browser with a key only their passkey or recovery code opens; the server holds ciphertext, so no tool could read or write one, and none may (AGENTS.md, Encrypted meetings)."
+  },
+  "route:GET /api/secret/vault": {
+    "exempt": "human",
+    "why": "Encrypted meetings are sealed in the owner's browser with a key only their passkey or recovery code opens; the server holds ciphertext, so no tool could read or write one, and none may (AGENTS.md, Encrypted meetings)."
+  },
+  "route:GET /api/settings/activity": {
+    "exempt": "browser",
+    "why": "Agents reach Arctic only through Admin's gateway, where Admin's own tools do this for every product: read_activity_log."
+  },
   "route:GET /api/settings/branding": "get_settings",
   "route:GET /api/settings/config": "get_settings",
-  "route:GET /api/settings/failures": "get_meeting_failures",
   "route:GET /api/settings/fleet": "get_fleet_health",
   "route:GET /api/settings/glossary": "get_glossary",
-  "route:GET /api/settings/glossary/sources": "get_glossary",
-  "route:GET /api/settings/members": "list_members",
+  "route:GET /api/settings/members": {
+    "exempt": "browser",
+    "why": "Agents reach Arctic only through Admin's gateway, where Admin's own tools do this for every product: list_people and get_person."
+  },
   "route:GET /api/settings/notetaker": "get_settings",
-  "route:GET /api/settings/onboarding": "get_setup_checklist",
+  "route:GET /api/settings/onboarding": [
+    "get_settings",
+    "get_notetaker_accounts"
+  ],
   "route:GET /api/settings/organization": "get_settings",
-  "route:GET /api/settings/recap-email": "get_settings",
-  "route:GET /api/settings/updates": "get_updates_status",
+  "route:GET /api/settings/updates": {
+    "exempt": "browser",
+    "why": "Agents reach Arctic only through Admin's gateway, where Admin's own tools do this for every product: list_products."
+  },
   "route:GET /api/suite-links": {
     "exempt": "browser",
     "why": "The app picker's links to the other Codefox products; an agent already reaches every product through the gateway, whose foxden_status lists them."
@@ -188,27 +199,27 @@
   "route:PATCH /api/calendar": "set_my_calendar_rules",
   "route:PATCH /api/meetings/[id]": [
     "update_meeting",
-    "set_meeting_archived",
     "set_action_item_done"
   ],
   "route:PATCH /api/meetings/[id]/bot": "set_meeting_recording",
   "route:PATCH /api/meetings/[id]/link": "create_meeting_link",
-  "route:PATCH /api/notifications/preferences": "set_notification_preferences",
-  "route:PATCH /api/settings/branding": "set_workspace_branding",
+  "route:PATCH /api/notifications": "set_notification_preferences",
+  "route:PATCH /api/settings/branding": {
+    "exempt": "browser",
+    "why": "Agents reach Arctic only through Admin's gateway, where Admin's own tools do this for every product: save_company_brand."
+  },
   "route:PATCH /api/settings/config": "set_install_config",
-  "route:PATCH /api/settings/members/[id]": [
-    "set_member_role",
-    "set_member_active"
-  ],
+  "route:PATCH /api/settings/members/[id]": {
+    "exempt": "browser",
+    "why": "Agents reach Arctic only through Admin's gateway, where Admin's own tools do this for every product: save_person_access."
+  },
   "route:PATCH /api/settings/notetaker": "set_notetaker",
   "route:PATCH /api/settings/organization": [
-    "set_sharing_default",
-    "rename_company"
+    "set_sharing_default"
   ],
-  "route:PATCH /api/settings/updates": "set_auto_update",
-  "route:POST /api/admin/members": {
-    "exempt": "machine",
-    "why": "Codefox Admin's signed member invitation (provision contract), not a person's request."
+  "route:PATCH /api/settings/updates": {
+    "exempt": "browser",
+    "why": "Agents reach Arctic only through Admin's gateway, where Admin's own tools do this for every product: update_product; the automatic switch is the server's own setting."
   },
   "route:POST /api/admin/update": {
     "exempt": "machine",
@@ -253,13 +264,15 @@
   "route:POST /api/booking/bookings/[id]/cancel": "cancel_booking",
   "route:POST /api/booking/types": "create_booking_link",
   "route:POST /api/bots": "dispatch_meeting_bot",
-  "route:POST /api/bug-report": "report_bug",
+  "route:POST /api/bug-report": {
+    "exempt": "browser",
+    "why": "Agents reach Arctic only through Admin's gateway, where Admin's own tools do this for every product: report_bug."
+  },
   "route:POST /api/calendar/connect-link": {
     "exempt": "human",
-    "why": "Its whole point is to take a calendar's private iCal address, a secret no tool may accept (packages/shared/src/mcp/AGENTS.md); the person pastes it on Settings \u2192 Calendar connection, and connect_calendar answers with that page."
+    "why": "Its whole point is to take a calendar's private iCal address, a secret no tool may accept (packages/shared/src/mcp/AGENTS.md); the person pastes it on Settings → Calendar connection, and connect_calendar answers with that page."
   },
   "route:POST /api/calendar/disconnect": "disconnect_calendar",
-  "route:POST /api/calendar/import-photos": "import_teammate_photos",
   "route:POST /api/calendar/sync-now": "sync_calendar_now",
   "route:POST /api/connect": "sign_in_notetaker_account",
   "route:POST /api/cron/calendar-sync": {
@@ -274,51 +287,71 @@
     "exempt": "machine",
     "why": "The fleet health check's cron tick, gated by CRON_SECRET; a person reads it with get_fleet_health."
   },
-  "route:POST /api/mcp": {
-    "exempt": "machine",
-    "why": "The gateway's own MCP backend."
-  },
-  "route:POST /api/meetings/[id]/agent-assist": "operate_agent_assist",
+  "route:POST /api/meetings/[id]/arabic": "transcribe_meeting_in_arabic",
   "route:POST /api/meetings/[id]/ask": "ask_meeting",
   "route:POST /api/meetings/[id]/bot": "retry_meeting_bot",
-  "route:POST /api/meetings/[id]/brand-moment": "operate_brand_moment",
   "route:POST /api/meetings/[id]/corrections": "undo_transcript_correction",
-  "route:POST /api/meetings/[id]/email": "email_meeting_notes",
   "route:POST /api/meetings/[id]/enhance": "enhance_meeting",
   "route:POST /api/meetings/[id]/link": "create_meeting_link",
   "route:POST /api/meetings/[id]/redact": "remove_meeting_part",
-  "route:POST /api/meetings/[id]/sidecar": "operate_sidecar",
-  "route:POST /api/meetings/import": "import_recordings",
+  "route:POST /api/meetings/[id]/tab": {
+    "exempt": "browser",
+    "why": "The capturing page's heartbeat and its end, from the person's own browser; the page reads their meeting tab and microphone, which no tool can reach."
+  },
+  "route:POST /api/meetings/[id]/tab/audio": {
+    "exempt": "browser",
+    "why": "What the capturing page hears, sent to be transcribed, from the person's own browser; the page reads their meeting tab and microphone, which no tool can reach."
+  },
+  "route:POST /api/meetings/import": "upload_recording",
   "route:POST /api/meetings/import/[id]/retry": "retry_recording_import",
-  "route:POST /api/meetings/import/resolve": "preview_recording_import",
-  "route:POST /api/notifications/read": "mark_notifications_read",
-  "route:POST /api/settings/glossary/scan": "scan_meetings_for_glossary",
-  "route:POST /api/settings/glossary/suggestions/[id]": [
-    "accept_glossary_suggestion",
-    "dismiss_glossary_suggestion",
-    "restore_glossary_suggestion"
-  ],
-  "route:POST /api/settings/members": "invite_member",
+  "route:POST /api/meetings/tab": {
+    "exempt": "browser",
+    "why": "Starts transcribing a meeting tab from the person's own browser, which needs their tab's sound and microphone; no tool can reach either."
+  },
+  "route:POST /api/notifications": {
+    "exempt": "browser",
+    "why": "Agents reach Arctic only through Admin's gateway, where Admin's own tools do this for every product: mark_my_notifications_read."
+  },
+  "route:POST /api/people/fennec": "find_person",
+  "route:POST /api/settings/glossary/suggestions/[id]": "review_glossary_suggestion",
+  "route:POST /api/settings/members": {
+    "exempt": "browser",
+    "why": "Agents reach Arctic only through Admin's gateway, where Admin's own tools do this for every product: invite_person."
+  },
   "route:POST /api/settings/members/[id]/reset-link": {
     "exempt": "human",
-    "why": "Its whole point is to hand a manager a one-time password-reset link, a credential no tool may return (packages/shared/src/mcp/AGENTS.md); a manager makes and copies it on Settings \u2192 People."
+    "why": "Its whole point is to hand a manager a one-time password-reset link, a credential no tool may return (packages/shared/src/mcp/AGENTS.md); a manager makes and copies it on Settings → People."
   },
-  "route:POST /api/settings/updates": "apply_update",
+  "route:POST /api/settings/updates": {
+    "exempt": "browser",
+    "why": "Agents reach Arctic only through Admin's gateway, where Admin's own tools do this for every product: update_product."
+  },
   "route:POST /api/suite/read": {
     "exempt": "machine",
     "why": "Library's suite-graph read, with a reader-bound token Codefox Admin minted; another product's call."
+  },
+  "route:POST /api/suite/call": {
+    "exempt": "machine",
+    "why": "The other apps' one signed door (packages/shared/src/suite/door.ts): no person and no agent holds its credential."
+  },
+  "route:POST /api/suite/tools": {
+    "exempt": "machine",
+    "why": "The gateway's own tool backend."
   },
   "route:POST /api/webhooks/bot": {
     "exempt": "machine",
     "why": "The bot service's signed webhook (transcript, status, roster)."
   },
-  "route:POST /api/webhooks/library": {
-    "exempt": "machine",
-    "why": "Library's signed webhook while the two are paired."
-  },
   "route:PUT /api/booking/types/[id]": "update_booking_link",
-  "route:PUT /api/meetings/import/[id]/upload": ["import_recordings", "upload_recording"],
+  "route:PUT /api/meetings/import/[id]/upload": "upload_recording",
   "route:PUT /api/meetings/import/upload/[token]": "upload_recording",
-  "route:PUT /api/settings/glossary": "set_glossary",
-  "route:PUT /api/settings/recap-email": "set_recap_email"
+  "route:PUT /api/secret/meetings/[id]": {
+    "exempt": "human",
+    "why": "Encrypted meetings are sealed in the owner's browser with a key only their passkey or recovery code opens; the server holds ciphertext, so no tool could read or write one, and none may (AGENTS.md, Encrypted meetings)."
+  },
+  "route:PUT /api/secret/vault": {
+    "exempt": "human",
+    "why": "Encrypted meetings are sealed in the owner's browser with a key only their passkey or recovery code opens; the server holds ciphertext, so no tool could read or write one, and none may (AGENTS.md, Encrypted meetings)."
+  },
+  "route:PUT /api/settings/glossary": "set_glossary"
 }

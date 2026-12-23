@@ -1,9 +1,6 @@
 /**
- * Which of the person's numbers a call reached: their own (`mobile`, the
- * `phone` column and their identity; `direct`, their own line), the
- * switchboard on their record (`hq`), or their company's number (`company`).
- * Stored on the call's timeline entry as `via`, so the call can say "via HQ
- * line" wherever its person is shown.
+ * `mobile` is the `phone` column and the person's identity, `direct` their own line, `hq` the switchboard
+ * on their record, `company` their company's number. Stored on the call's timeline entry as `via`.
  */
 export const CALL_LINES = ["mobile", "direct", "hq", "company"] as const;
 export type CallLine = (typeof CALL_LINES)[number];

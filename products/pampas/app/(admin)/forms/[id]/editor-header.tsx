@@ -10,12 +10,6 @@ import type { useDefinitionEditor } from "@/lib/builder/use-definition-editor";
 
 type EditorStore = ReturnType<typeof useDefinitionEditor>;
 
-/*
- * The workspace toolbar the builder and the logic editor share. The top bar
- * already carries the trail and the form's status, so this band is the save
- * state, undo/redo and the screen's own actions. The form's name stays the
- * page's h1 for a screen reader; the trail shows it to everyone else.
- */
 export function EditorToolbar({
   title,
   label,

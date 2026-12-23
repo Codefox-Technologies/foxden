@@ -9,11 +9,8 @@ import { env } from "@/lib/config/env";
 import { orgName } from "@/lib/config/org";
 
 /**
- * Email transport seam — the switch, the outcomes and the injectable
- * factories live in `@codefox/shared/email/transport`; this file is
- * Corsac's configuration of it (env reads, From, correlation tags) and
- * the nodemailer SMTP driver, which stays in the product so the shared
- * package needs no peer dep. Resend goes through the shared REST driver.
+ * The nodemailer SMTP driver stays here so the shared package needs no peer dependency; Resend goes through
+ * the shared REST driver.
  */
 
 export interface MailMessage extends SharedMailMessage {
@@ -40,7 +37,7 @@ const transport = createMailTransport<MailMessage>({
   smtpFactory: (smtpUrl) => nodemailer.createTransport(smtpUrl),
 });
 
-/** backend `none`: every suppressed message, newest last. */
+/** Backend `none` only, newest last. */
 export const sentMailbox = transport.sentMailbox;
 export const clearSentMailbox = transport.clearSentMailbox;
 export const setSmtpFactoryForTests = transport.setSmtpFactoryForTests;

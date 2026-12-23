@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { and, eq, sql as dsql } from "drizzle-orm";
 import { validateDefinition, type FormDefinition } from "@codefoxai/pampas-core";
-import { db } from "@/lib/db/client";
+import { db, type Tx } from "@/lib/db/client";
 import { forms, formVersions, responses, type FormSettings } from "@/lib/db/schema";
 import { newId } from "@/lib/ids";
 import { writeAudit, type Actor } from "@/lib/audit/write";
@@ -12,7 +12,7 @@ import { env } from "@/lib/config/env";
 import { sanitizeCss } from "@/lib/sanitize/css";
 import { storeFormOgImage } from "@/lib/og/store";
 
-export type PublishPreview = {
+type PublishPreview = {
   /** False only when a published, not withdrawn, version exists and the working definition equals it exactly. */
   changed: boolean;
   diff: DefinitionDiff;
@@ -21,14 +21,10 @@ export type PublishPreview = {
   draftsInFlight: number;
   nextVersion: number;
   warnings: PublishWarning[];
-  /**
-   * The draft's `definition_revision` this preview reviewed. Send it back with the
-   * publish and the publish is refused (`DraftChanged`) if the draft moved on since.
-   */
   revision: number;
 };
 
-export type PublishWarning = "privacy_url_missing";
+type PublishWarning = "privacy_url_missing";
 
 const PII_FIELD_TYPES = new Set(["email", "phone", "address", "signature", "file_upload"]);
 
@@ -115,41 +111,56 @@ export async function getPublishPreview(formId: string): Promise<PublishPreview 
   };
 }
 
+export async function publishWithin(
+  tx: Tx,
+  formId: string,
+  actor: Actor,
+  opts?: { retention?: RetentionChoice; revision?: number },
+) {
+  assertPublicFormsAllowed(actor);
+  const [form] = await tx.select().from(forms).where(eq(forms.id, formId)).for("update");
+  if (!form) throw new Error("form not found");
+  // Checked under the row lock that publishes: a save cannot slip in between this and the snapshot.
+  if (opts?.revision !== undefined && opts.revision !== form.definitionRevision) throw new DraftChanged();
+  const definition = validateWorkingDefinition(form.workingDefinition);
+  // §7: publish validates an explicit retention choice. A supplied choice
+  // merges into settings before the version snapshot; an already-stored
+  // choice satisfies a republish without re-sending one (ruling 5).
+  const settings: FormSettings = opts?.retention !== undefined
+    ? { ...form.settings, retention: validateRetention(opts.retention) }
+    : form.settings;
+  if (settings.retention === undefined) throw new RetentionRequired("publishing requires an explicit retention choice");
+  const [previousVersion] = form.publishedVersionId
+    ? await tx.select().from(formVersions).where(eq(formVersions.id, form.publishedVersionId)).limit(1)
+    : [];
+  const [{ max }] = await tx.select({ max: dsql<number>`coalesce(max(${formVersions.number}), 0)::int` }).from(formVersions).where(eq(formVersions.formId, formId));
+  const number = max + 1, versionId = newId("ver");
+  const publishedAt = new Date();
+  await tx.insert(formVersions).values({ id: versionId, formId, number, definition, publishedAt });
+  if (previousVersion && uploadsTightened(previousVersion.definition, definition)) {
+    await tx.update(formVersions)
+      .set({ uploadsClosedAt: publishedAt })
+      .where(eq(formVersions.id, previousVersion.id));
+  }
+  await tx.update(forms).set({ publishedVersionId: versionId, status: "published", settings, updatedAt: publishedAt }).where(eq(forms.id, formId));
+  await writeAudit(tx, { actor, action: "form.publish", targetType: "form", targetId: formId, meta: { version: number, fields: definition.fields.length } });
+  return { versionId, number, name: form.name, key: form.key, theme: definition.theme, definition };
+}
+
 export async function publishForm(
   formId: string,
   actor: Actor,
   opts?: { retention?: RetentionChoice; revision?: number },
 ): Promise<{ versionId: string; number: number }> {
-  assertPublicFormsAllowed(actor);
-  const published = await db.transaction(async (tx) => {
-    const [form] = await tx.select().from(forms).where(eq(forms.id, formId)).for("update");
-    if (!form) throw new Error("form not found");
-    // Checked under the row lock that publishes: a save cannot slip in between this and the snapshot.
-    if (opts?.revision !== undefined && opts.revision !== form.definitionRevision) throw new DraftChanged();
-    const definition = validateWorkingDefinition(form.workingDefinition);
-    // §7: publish validates an explicit retention choice. A supplied choice
-    // merges into settings before the version snapshot; an already-stored
-    // choice satisfies a republish without re-sending one (ruling 5).
-    const settings: FormSettings = opts?.retention !== undefined
-      ? { ...form.settings, retention: validateRetention(opts.retention) }
-      : form.settings;
-    if (settings.retention === undefined) throw new RetentionRequired("publishing requires an explicit retention choice");
-    const [previousVersion] = form.publishedVersionId
-      ? await tx.select().from(formVersions).where(eq(formVersions.id, form.publishedVersionId)).limit(1)
-      : [];
-    const [{ max }] = await tx.select({ max: dsql<number>`coalesce(max(${formVersions.number}), 0)::int` }).from(formVersions).where(eq(formVersions.formId, formId));
-    const number = max + 1, versionId = newId("ver");
-    const publishedAt = new Date();
-    await tx.insert(formVersions).values({ id: versionId, formId, number, definition, publishedAt });
-    if (previousVersion && uploadsTightened(previousVersion.definition, definition)) {
-      await tx.update(formVersions)
-        .set({ uploadsClosedAt: publishedAt })
-        .where(eq(formVersions.id, previousVersion.id));
-    }
-    await tx.update(forms).set({ publishedVersionId: versionId, status: "published", settings, updatedAt: publishedAt }).where(eq(forms.id, formId));
-    await writeAudit(tx, { actor, action: "form.publish", targetType: "form", targetId: formId, meta: { version: number, fields: definition.fields.length } });
-    return { versionId, number, name: form.name, theme: definition.theme, definition };
-  });
+  const published = await db.transaction((tx) => publishWithin(tx, formId, actor, opts));
+
+  try {
+    // Growth's round B: a form that is a longer Growth survey sends Growth the new version's questions.
+    const { pairGrowthSurveysOf } = await import("@/lib/destinations/growth-survey");
+    await pairGrowthSurveysOf({ id: formId, key: published.key, name: published.name }, { number: published.number, definition: published.definition });
+  } catch (error) {
+    console.error("Pairing a Growth survey failed after publish", { formId, error: error instanceof Error ? error.message : "unknown error" });
+  }
 
   try {
     // The respondent sees the public title and the operator, never the admin name or "Pampas".
@@ -166,11 +177,7 @@ export async function publishForm(
   return { versionId: published.versionId, number: published.number };
 }
 
-/**
- * Close the form to new responses (status → 'closed') WITHOUT unpinning the
- * published version — existing drafts still submit. Lifted verbatim from the
- * page action; the audit carries the CALLER's actor.
- */
+/** Does not unpin the published version: existing drafts still submit. */
 export async function unpublishForm(
   formId: string,
   actor: Actor,
@@ -194,11 +201,6 @@ export async function unpublishForm(
   });
 }
 
-/**
- * The forms list's Reopen: a closed form takes responses again on the version
- * it was closed on. Unlike publishing, no unpublished edits go live with it.
- * Only a closed form whose live version was not withdrawn qualifies.
- */
 export async function reopenForm(
   formId: string,
   actor: Actor,

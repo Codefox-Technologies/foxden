@@ -1,11 +1,8 @@
 /**
- * The changes feed's cursor: a place in an organisation's `page_changes` (its `pos`, 0056), sealed with a key derived
- * from the app's secret (AES-256-GCM, the suite's purpose keys) so that it is opaque in fact, not only by name.
- *
- * Sealed for two reasons. A cursor moves past changes the caller cannot read (or it would scan them again on every
- * call), so a readable number would count what happens in spaces they cannot open; and a cursor nobody can forge
- * cannot ask for the whole history from the start. It holds nothing but the place and the organisation, so it
- * outlives restarts and deploys; a new app secret makes old cursors unreadable, and the caller starts again from now.
+ * A place in an organisation's `page_changes`, sealed with a key derived from the app's secret. A cursor
+ * moves past changes the caller cannot read, so a readable number would count what happens in spaces they
+ * cannot open; and one nobody can forge cannot ask for the whole history. A new app secret makes old
+ * cursors unreadable, and the caller starts again from now.
  */
 import { createPurposeKeys } from "@codefox/shared/crypto/purpose-keys.ts";
 import { env } from "@/lib/config/env";

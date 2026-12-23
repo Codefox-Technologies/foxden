@@ -3,20 +3,11 @@ import type { ListMapping } from "./types";
 import type { TableRow } from "./parse";
 
 /**
- * Plan 03 P6: one file row read through its list's mapping — who, and the numbers as the dial pad would read them
- * (`normaliseDialled`: a national number is the tenant's home country's, 0100; anything else needs its country code). Pure: the worker's scrub
- * (`scrub.ts`) then judges each number against the admission's rules.
- *
- * Two things spreadsheets do to phone numbers, said rather than guessed past:
- *  - **Excel drops a leading 0.** With South Africa as the home country, a cell Excel stored as a number with exactly
- *    nine digits not starting with 0 is a South African number that lost its trunk 0 (`821234567` was `082 123 4567`):
- *    the 0 is put back and the row says so. (Another home country's numbering plan reads a national number without its
- *    trunk 0 as it is.) A text cell is never changed.
- *  - **Excel shortens long numbers** to `2.78E+10` in a CSV it saved. The digits are gone; the number is refused as
- *    such, and the words say why.
+ * Excel drops a leading 0: with South Africa as the home country, a numeric cell of nine digits not starting with 0
+ * gets it back, and the row says so. A text cell is never changed. A number Excel shortened to `2.78E+10` has lost
+ * its digits and is refused.
  */
 export interface RowNumber {
-  /** The cell as uploaded, the column's label for the agent, and its 1-based order on the lead. */
   raw: string; label: string | null; position: number;
   dialled: { e164: string; country: string | null; kind: "mobile" | "landline" | "other" | "unknown"; display: string } | null;
   problem: "invalid" | "scientific" | null;
@@ -54,7 +45,6 @@ export function mapRow(r: TableRow, m: ListMapping, headers: string[], home = "Z
     }
     const n = normaliseDialled(raw, home);
     if (!n.ok) { numbers.push({ raw, label, position: i + 1, dialled: null, problem: "invalid" }); return; }
-    // The same number twice on one row is one number.
     if (seen.has(n.e164)) return;
     seen.add(n.e164);
     numbers.push({ raw, label, position: i + 1, dialled: { e164: n.e164, country: n.country, kind: n.kind, display: n.display }, problem: null });
@@ -65,26 +55,22 @@ export function mapRow(r: TableRow, m: ListMapping, headers: string[], home = "Z
     fields, numbers, warnings };
 }
 
-/** A 0-based column index as a spreadsheet names it: 0 → A, 27 → AB. */
-export function columnName(i: number): string {
+function columnName(i: number): string {
   let s = "", n = i + 1;
   while (n > 0) { const k = (n - 1) % 26; s = String.fromCharCode(65 + k) + s; n = Math.floor((n - 1) / 26); }
   return s;
 }
 
-/** The header row as the mapping shows it: trimmed, and a blank header named by its column. */
 export function headerNames(cells: string[]): string[] {
   return cells.map((h, i) => clip(h.trim(), 80) || `Column ${columnName(i)}`);
 }
 
-/** Two header rows are the same file layout when their names match, case and spacing aside. */
 export function sameHeaders(a: string[], b: string[]): boolean {
   const norm = (h: string[]) => h.map(x => x.trim().toLowerCase().replace(/\s+/g, " "));
   const x = norm(a), y = norm(b);
   return x.length === y.length && x.every((h, i) => h === y[i]);
 }
 
-/** A first guess at the mapping from the header names (the admin confirms or changes it). */
 export function suggestMapping(headers: string[]): ListMapping {
   const find = (re: RegExp, taken: Set<number>) => headers.findIndex((h, i) => !taken.has(i) && re.test(h.trim()));
   const taken = new Set<number>();

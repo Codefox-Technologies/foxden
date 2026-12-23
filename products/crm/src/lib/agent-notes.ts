@@ -1,23 +1,12 @@
 /**
- * The two note shapes an SDR agent writes over MCP, read back for display.
- *
- * The contract: a Signal read
- * is a header line and labelled one-sentence lines, a pre-sit note is a URL
- * line and two or three sentences. The URL line names a page
- * (`Pre-sit page: <url>`, the page itself) or a room (`Pre-sit room: <url>`,
- * a room in Vulpes Library that opens onto the page, sent once a person
- * publishes it there). Stored as plain text, both read as a wall of words on
- * the timeline, so the timeline draws them as cards.
- *
- * Pure and forgiving: a missing line, a stray full stop, another tier or door
- * word still parses, anything else is an ordinary note (null), and nothing
- * here throws. The header is the phrase alone or followed by its kicker
- * separator, so a rep's "Signal read failed on unit 4" stays a note. Only
- * http(s) URLs come back, so a note can never put a `javascript:` href on the
- * page.
+ * The two note shapes an SDR agent writes over MCP: a Signal read is a header line and labelled
+ * one-sentence lines, a pre-sit note is a URL line (`Pre-sit page: <url>` or `Pre-sit room: <url>`) and
+ * two or three sentences. Anything else is an ordinary note (null), and nothing here throws. The header is
+ * the phrase alone or followed by its separator, so a rep's "Signal read failed on unit 4" stays a note.
+ * Only http(s) URLs come back, so a note can never put a `javascript:` href on the page.
  */
 
-export interface SignalSource {
+interface SignalSource {
   board: string;
   date: string;
   url: string | null;
@@ -27,9 +16,9 @@ export interface SignalRead {
   kind: "signal-read";
   tier: number | null;
   door: string | null;
-  /** The labelled lines in the order written, label without its colon. */
+  /** In the order written, label without its colon. */
   fields: { label: string; value: string }[];
-  /** The verbatim quote inside the Pain line, without its quote marks. */
+  /** From the Pain line, without its quote marks. */
   quote?: string;
   source: SignalSource | null;
 }
@@ -70,8 +59,8 @@ function httpUrl(raw: string | undefined): string | null {
   }
 }
 
-/** `Example Jobs ad, 28 Sep 2026 · https://…` → board, date, url. */
-export function parseSource(value: string): SignalSource {
+/** "Example Jobs ad, 28 Sep · https://..." gives board, date, url. */
+function parseSource(value: string): SignalSource {
   const url = httpUrl(value.match(URL_RE)?.[0]);
   const cut = value.lastIndexOf(" · ");
   const lead = trimStop(cut >= 0 ? value.slice(0, cut) : value.replace(URL_RE, ""));
@@ -133,10 +122,6 @@ export function parseAgentNote(body: string | null | undefined): AgentNote | nul
   }
 }
 
-/**
- * Where a page shows one line of a note (the lead's message), a Signal read
- * shows its kicker, not the whole block. Anything else comes back unchanged.
- */
 export function agentNoteSummary(body: string): string {
   const note = parseAgentNote(body);
   return note?.kind === "signal-read" ? lines(body)[0]! : body;
@@ -144,10 +129,6 @@ export function agentNoteSummary(body: string): string {
 
 const PHONE = /\+\d[\d ()-]{6,}\d/g;
 
-/**
- * A line cut into text and international phone numbers (`+44 20 7946 0123`),
- * each number with its `tel:` target, so every one of them dials.
- */
 export function splitPhones(value: string): ({ text: string } | { text: string; tel: string })[] {
   const out: ({ text: string } | { text: string; tel: string })[] = [];
   let at = 0;

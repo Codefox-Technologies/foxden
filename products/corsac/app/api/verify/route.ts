@@ -5,21 +5,15 @@ import { recordAccess } from "@/lib/seal/verify";
 import { verifyUpload } from "@/lib/seal/verify-upload";
 
 /**
- * Public upload verification (spec §6/§10). Deliberately unauthenticated:
- * anyone holding a file may ask what this instance can attest about it.
- * Guarded instead by a per-IP rate limit, a 25 MB size cap (declared AND
- * actual), and a 15 s time-box.
+ * Deliberately unauthenticated: anyone holding a file may ask what this instance can attest about it. Guarded
+ * by a per-IP rate limit, a 25 MB cap (declared and actual) and a 15 s time-box.
  */
 
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 const TIME_BOX_MS = 15_000;
 const TIMED_OUT = Symbol("verify-timed-out");
 
-/**
- * Read the body in chunks with a running total: null once the total
- * passes `cap` (the reader is cancelled — at most cap + one chunk ever
- * held). Read errors propagate to the caller's 400.
- */
+/** Null once the total passes `cap`: at most cap + one chunk is ever held. */
 async function readBodyCapped(req: Request, cap: number): Promise<Buffer | null> {
   if (!req.body) return Buffer.alloc(0);
   const reader = req.body.getReader();
@@ -55,9 +49,7 @@ export async function POST(req: Request): Promise<Response> {
       { status: 413 },
     );
   }
-  // The declared length can lie (or be absent), so the body is STREAMED
-  // against the cap — reading stops at the first over-cap chunk, never
-  // buffering an arbitrarily large payload.
+  // The declared length can lie or be absent, so the body is streamed against the cap, never buffered whole.
   let bytes: Buffer | null;
   try {
     bytes = await readBodyCapped(req, MAX_UPLOAD_BYTES);

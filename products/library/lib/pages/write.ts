@@ -13,17 +13,11 @@ import { keyHolder, KeyTakenError, pageKeyProblem } from "./keys";
 import { getPage, TRASH_DAYS, trashCutoff, type PageView } from "./queries";
 
 /**
- * What the shell's screens change in the page tree: create, rename, move within a space, trash and
- * restore. Each checks the viewer's right itself, so a caller cannot forget to, and checks it again
- * inside the transaction that makes the change (`editableLocked`).
- *
- * SEAM for the write path (W3): the one place a screen creates content is `firstVersion` below, a
- * direct insert of an empty version 1. At integration it becomes a call to `writePage`; nothing else
- * here writes a version, the doc log or a link. A rename does not rewrite links yet (§7.3: the old
- * title is kept as an alias, so `[[Old title]]` still resolves).
+ * Each checks the viewer's right itself, and again inside the transaction that makes the change
+ * (`editableLocked`).
  */
 
-export const MAX_TITLE = 200;
+const MAX_TITLE = 200;
 
 export function cleanTitle(raw: string): string {
   const title = raw.replace(/\s+/g, " ").trim().slice(0, MAX_TITLE);
@@ -43,21 +37,17 @@ async function editablePage(db: DbOrTx, viewer: Viewer, pageId: string): Promise
 const TREE_LOCK = 874_233_910;
 
 /**
- * Tree changes in one space queue behind each other, so two moves cannot make a cycle. On an advisory
- * lock, not the space's row: the row is the rights lock (settings take it `FOR UPDATE`, the write path
- * `FOR SHARE` after its page locks), and a tree change neither changes rights nor takes page locks,
- * so it stays out of that order altogether.
+ * Tree changes in one space queue behind each other, so two moves cannot make a cycle. An advisory lock,
+ * not the space's row: the row is the rights lock, and a tree change stays out of that order.
  */
 export async function lockSpace(tx: Tx, spaceId: string): Promise<void> {
   await tx.execute(sql`SELECT pg_advisory_xact_lock(${TREE_LOCK}, hashtext(${spaceId}))`);
 }
 
 /**
- * The page again, inside the transaction that changes it: the right that `editablePage` found before the transaction
- * is read once more under the locks, as `moveToSpace` reads it (lib/write/move.ts), so a member removed, a space made
- * private, archived or deleted, or a page moved away between the check and the change stops the change. The space's
- * row is held `FOR SHARE` (the rights lock: a change to its rights or its state waits for this, or this finds it
- * made), then the tree lock, the order `moveToSpace` takes them in. Answers the page as it is now.
+ * The right is read once more under the locks, so a member removed, a space closed, or a page moved since
+ * the check stops the change. The space's row is held `FOR SHARE`, then the tree lock, the order
+ * `moveToSpace` takes them in (lib/write/move.ts).
  */
 async function editableLocked(tx: Tx, viewer: Viewer, page: Pick<PageView, "id" | "spaceId">): Promise<PageView> {
   await tx.select({ id: spaces.id }).from(spaces).where(eq(spaces.id, page.spaceId)).for("share");
@@ -81,18 +71,14 @@ async function firstVersion(tx: Tx, page: { id: string; organisationId: string; 
   await tx.insert(versions).values({ id: newId("ver"), organisationId: page.organisationId, pageId: page.id, number: 1, markdown: "", authorIds: [page.authorId], channel: "editor" });
 }
 
-/**
- * A new doc page at the end of its parent's children (or the space's top level), with an empty first
- * version. `folder` makes it to hold pages (New folder): it opens as a folder until it has text.
- */
 export async function createPage(db: DbOrTx, viewer: Viewer, input: { spaceId: string; parentId?: string | null; title: string; folder?: boolean; artifact?: boolean }): Promise<{ id: string }> {
   const place = await newPagePlace(db, viewer, input);
   return db.transaction(async (tx) => {
-    // An artifact (§10) has no version until its first save: its page opens on the source editor.
+    // An artifact has no version until its first save: its page opens on the source editor.
     if (input.artifact) return { id: await insertPage(tx, { organisationId: viewer.organisationId, ...place, kind: "artifact" }) };
     const id = await insertPage(tx, { organisationId: viewer.organisationId, ...place, kind: "doc", madeAsFolder: input.folder });
     await firstVersion(tx, { id, organisationId: viewer.organisationId, authorId: viewer.id });
-    // You watch what you create (§9; lib/watches/auto.ts): this first version is no write event, so it is said here.
+    // You watch what you create (lib/watches/auto.ts): this first version is no write event, so it is said here.
     await watchWhatTheyWrote(tx, { organisationId: viewer.organisationId, pageId: id, authorIds: [viewer.id], channel: "editor" });
     return { id };
   });
@@ -115,11 +101,8 @@ export async function checkParent(db: DbOrTx, viewer: Viewer, spaceId: string, p
 }
 
 /**
- * A new page's row, at the end of its parent's children, under the space's tree lock, in the caller's
- * transaction; the caller has checked the right and the parent, and writes its first version. The MCP
- * `save_page` writes that version through the write path in the same transaction, so a refused write
- * leaves no page behind (`lib/mcp/save.ts`). An importer may give the id it minted already, so the links
- * its plan wrote name the page before it is made (`lib/import/tree.ts`).
+ * Under the space's tree lock, in the caller's transaction, so a refused first version leaves no page
+ * behind. The caller has checked the right and the parent.
  */
 export async function insertPage(
   tx: Tx,
@@ -138,9 +121,8 @@ export async function insertPage(
 }
 
 /**
- * Gives a live page its key in its space, or with null takes it away (0047), under the space's tree lock so a restore
- * or a new keyed page cannot take the same key meanwhile. The caller has decided who may; a key another live page
- * here has is refused with that page.
+ * Under the space's tree lock, so a restore or a new keyed page cannot take the same key meanwhile. The
+ * caller has decided who may.
  */
 export async function writePageKey(db: DbOrTx, page: { id: string; spaceId: string }, key: string | null): Promise<{ ok: true } | { ok: false; holder: { id: string; title: string } }> {
   try {
@@ -160,10 +142,6 @@ export async function writePageKey(db: DbOrTx, page: { id: string; spaceId: stri
   }
 }
 
-/**
- * Page info's key (0047): set, changed or (blank) taken away by the page's editors. A mirrored page has none. Its
- * screen calls it the page's fixed name, a person's word for what apps and agents save to, so its refusals do too.
- */
 export async function setPageKey(db: DbOrTx, viewer: Viewer, pageId: string, raw: string): Promise<string | null> {
   const page = await editablePage(db, viewer, pageId);
   if (page.space.kind === "mirrored") throw new Error("A page from git has no fixed name: its path in the repository is its address.");
@@ -179,7 +157,7 @@ export async function setPageKey(db: DbOrTx, viewer: Viewer, pageId: string, raw
   return key;
 }
 
-/** A new title; the old one is kept as an alias so links written to it still resolve (§7.3). */
+/** A new title; the old one is kept as an alias so links written to it still resolve. */
 export async function renamePage(db: DbOrTx, viewer: Viewer, pageId: string, rawTitle: string): Promise<void> {
   const title = cleanTitle(rawTitle);
   const found = await editablePage(db, viewer, pageId);
@@ -206,11 +184,6 @@ export interface MoveTarget {
   afterId?: string | null;
 }
 
-/**
- * Moves a page, and with it its children (§7.1), to another place in its own space. Moving to
- * another space is not here: by default it takes only the latest version and revokes every share
- * (§8.1), which belongs to the write path and the shares that do not exist yet.
- */
 export async function movePage(db: DbOrTx, viewer: Viewer, pageId: string, target: MoveTarget): Promise<void> {
   const found = await editablePage(db, viewer, pageId);
   if (found.trashedAt) throw new Error("Restore the page before moving it.");
@@ -273,10 +246,6 @@ export async function trashPage(db: DbOrTx, viewer: Viewer, pageId: string): Pro
   });
 }
 
-/**
- * Restores a trashed page and what was trashed with it, within the window (§7.1). If its parent is
- * still in the trash, it comes back at the end of the space's top level instead.
- */
 export async function restorePage(db: DbOrTx, viewer: Viewer, pageId: string): Promise<{ keysLeftOff: Array<{ pageId: string; title: string; key: string }> }> {
   const found = await editablePage(db, viewer, pageId);
   if (!found.trashedAt) return { keysLeftOff: [] };
@@ -318,10 +287,7 @@ export async function restorePage(db: DbOrTx, viewer: Viewer, pageId: string): P
   });
 }
 
-/**
- * A list's picked pages to the trash (den canon v9, 7.5), each as `trashPage` takes one: its own edit check, and
- * what is inside it goes with it. A page that went with one picked before it is already there, and counts as done.
- */
+/** A page that went with one picked before it counts as done. */
 export function trashPages(db: DbOrTx, viewer: Viewer, pageIds: readonly string[]): Promise<BulkOutcome> {
   return eachOf(pageIds, (id) => trashPage(db, viewer, id));
 }

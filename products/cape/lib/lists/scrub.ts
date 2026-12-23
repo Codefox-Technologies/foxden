@@ -14,23 +14,9 @@ import { notHomeWords, ROW_REASON_WORDS, type ListPurpose, type RowReason, type 
 import type { MappedRow, RowNumber } from "./rows";
 
 /**
- * Plan 03 P6: the scrub at load — **the lawful-call admission's own rules about the number and the relationship, run
- * on every number of every row, without the clock** (`admitCall`, `lib/outbound/admission.ts`, on facts read the way
- * `admissionFacts` reads them). What it judges:
- *  - the number: valid, its country on Settings → Calling's list (and, for sales, the home country: 0100), not our own;
- *  - a duplicate: within the file (the first row keeps it), and in `client` mode against this client's open leads on
- *    its other ready lists;
- *  - do not call, at the tenant's and the client's scope;
- *  - the basis the list's kind of call needs: "Returning a call" a call in within 30 days; "Service" a customer record
- *    or a call in within 90 days; "Sales" a recorded "no" refuses it, and then — as the list declares — the evidence
- *    ledger (consent on a call; an existing customer the registry cleared) or D9, Codefox's own setting.
- * What it leaves to the call: the hours (the line's, the SA sales window), who may make the kind of call, the caller
- * ID, the bounds — they depend on the moment and the agent, and the admission judges them at every dial.
- *
- * A number that fails stays on its lead as inactive (with why); a row with no active number is rejected with the
- * furthest any of its numbers got. Facts are read in bulk: only numbers the client has any history with (a consent
- * or customer record, a call in within 90 days, a registry answer) are read one by one, through the admission's own
- * readers (`salesFacts`, `relationshipFacts`), so the scrub cannot drift from the admission.
+ * The admission's own rules about the number and the relationship, without the clock, read through its own readers
+ * (`salesFacts`, `relationshipFacts`) so the scrub cannot drift from it. The hours, the caller ID and the limits
+ * depend on the moment, and are judged at every dial.
  */
 export interface ScrubList {
   id: string; name: string; tenantId: string; clientId: string; purpose: ListPurpose; salesBasis: SalesBasis | null; dedupe: "list" | "client";
@@ -39,19 +25,15 @@ export interface ScrubList {
 export interface ScrubContext {
   list: ScrubList;
   countries: string[];
-  /** 0100: the tenant's home country: where a national number is read, and the only one a sales list may call. */
   homeCountry: string;
-  /** 0081: whether special-rate numbers may be called (Settings → Calling). */
   specialRateNumbers?: boolean;
   ownNumbers: Set<string>;
   selfDial: string | null;
   lineZone: string;
-  /** Numbers seen earlier in this file, and the row that kept each. */
   seen: Map<string, number>;
-  /** Numbers this list has recorded a customer for already. */
   imported: Map<string, string>;
 }
-export interface ScrubbedNumber extends RowNumber { active: boolean; reason: RowReason | null; words: string | null; zone: string; zoneSource: "number" | "line" }
+interface ScrubbedNumber extends RowNumber { active: boolean; reason: RowReason | null; words: string | null; zone: string; zoneSource: "number" | "line" }
 export interface ScrubbedRow {
   row: MappedRow;
   accepted: boolean;
@@ -69,10 +51,8 @@ export async function scrubContext(tx: Tx, list: ScrubList): Promise<ScrubContex
     lineZone: await tenantZone(list.tenantId, tx), seen: new Map(), imported: new Map() };
 }
 
-/** How far a number got (a row's reason is its furthest number's). */
 const RANK: Record<RowReason, number> = { empty: 0, missing_name: 0, invalid_number: 1, country_not_allowed: 2, not_za: 2, own_number: 2, duplicate: 3, suppressed: 4, no_basis: 5 };
 const BASIS_REASONS: AdmissionReason[] = ["no_recent_contact", "not_a_customer", "consent_refused", "no_consent", "registry_not_cleared"];
-// 0081's rate rules: a number Cape never dials is a number it can't dial, said with the rule's own words.
 const NUMBER_REASONS: Partial<Record<AdmissionReason, RowReason>> = { invalid_number: "invalid_number", country_not_allowed: "country_not_allowed",
   sales_not_home: "not_za", own_number: "own_number", premium_rate: "invalid_number", special_rate: "invalid_number" };
 
@@ -121,7 +101,7 @@ export async function scrubRows(tx: Tx, ctx: ScrubContext, rows: MappedRow[]): P
       const { e164, country } = n.dialled;
       const zone = calleeZone(country, ctx.lineZone);
       const h = history.get(e164) ?? noHistory;
-      // A sales list that rests on the evidence ledger is judged on the ledger alone, never on D9.
+      // A sales list that rests on the evidence ledger is judged on the ledger alone, never on the own-B2B setting.
       const sales = list.purpose === "sales" && list.salesBasis === "evidence" ? { ...h.sales, ownB2b: null } : h.sales;
       const facts: AdmissionFacts = { outboundCountries: ctx.countries, homeCountry: ctx.homeCountry, specialRateNumbers: ctx.specialRateNumbers, enabledPurposes: [list.purpose], ownNumbers: ctx.ownNumbers.has(e164) ? [e164] : [],
         selfDialE164: ctx.selfDial, instanceDriver: driverConfig().id, callerId: { numberId: "scrub", clientId: list.clientId, driver: driverConfig().id },
@@ -155,12 +135,7 @@ export async function scrubRows(tx: Tx, ctx: ScrubContext, rows: MappedRow[]): P
   });
 }
 
-/**
- * The one kind of evidence a file can carry: each row's customer reference, recorded as an existing customer of the
- * list's client (`consent_records`, `source = 'import'`, the list named, by the admin who mapped it) — only for rows
- * with a name, a reference and a number we can dial, and never twice for one number (a record already in the ledger
- * is used as it is). Consent is never recorded from a file.
- */
+/** Never twice for one number. Consent is never recorded from a file. */
 async function recordCustomers(tx: Tx, ctx: ScrubContext, rows: MappedRow[]): Promise<Map<number, { id: string; created: number }>> {
   const { list } = ctx;
   const wanted = rows.filter(r => r.reference && r.numbers.some(n => n.dialled));

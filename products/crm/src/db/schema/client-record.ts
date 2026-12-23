@@ -3,12 +3,7 @@ import { boolean, index, integer, jsonb, pgTable, text, timestamp, unique, uniqu
 import { users } from "./auth";
 import { activities, companies, contacts, deals } from "./crm";
 
-/**
- * The client's record beyond its people and deals (migration 0141;):
- * documents with versions and
- * sends, and the decisions people made. See the migration for why each
- * constraint exists; `modules/client-record` is the only writer.
- */
+/** Migration 0141 says why each constraint exists; `modules/client-record` is the only writer. */
 
 export const DOCUMENT_AUDIENCES = ["internal", "client"] as const;
 export type DocumentAudience = (typeof DOCUMENT_AUDIENCES)[number];
@@ -26,7 +21,7 @@ export type DecisionScope = (typeof DECISION_SCOPES)[number];
 export const EXTRACTIONS = ["given", "pdf", "docx", "text", "none"] as const;
 export type Extraction = (typeof EXTRACTIONS)[number];
 
-/** What the arrival scan found: the kind of secret and its 1-based line, never the secret. */
+/** The kind of secret and its 1-based line, never the secret. */
 export interface CredentialFinding {
   kind: string;
   line: number;
@@ -54,7 +49,7 @@ export const documents = pgTable(
     createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-    /** Moved into the company's client space in Library (0216): its page, written with the time. */
+    /** Its page in the company's client space in Library, once moved (0216), written with the time. */
     libraryPageId: text("library_page_id"),
     libraryPageUrl: text("library_page_url"),
     libraryMovedAt: timestamp("library_moved_at", { withTimezone: true }),

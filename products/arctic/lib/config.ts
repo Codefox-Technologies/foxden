@@ -10,28 +10,19 @@ import { freeMailDomainIssue } from "@codefox/shared/tenancy";
 import { sharedEnvIssues } from "./env-shared";
 import { PLAYGROUND_MODE_KEY, playgroundIssues } from "./playground";
 
-/**
- * Boot-time configuration validation. The app's biggest failure mode is silent
- * misconfiguration — a missing env var that degrades the system while everything
- * still looks green. This surfaces those at startup.
- *
- * Rollout: WARN by default (a first deploy logs exactly what's missing without an
- * outage). Set CONFIG_STRICT=error to fail-closed once the logs are clean.
- */
+/** Names missing or wrong settings at startup. A warning by default; CONFIG_STRICT=error refuses to boot. */
 
-export interface ConfigIssue {
+interface ConfigIssue {
   key: string;
   message: string;
   /**
-   * Named at boot but never fatal, even under CONFIG_STRICT=error: the suite's
-   * shared rules (lib/env-shared.ts) arrived after boxes were deployed, and a
-   * box that booted strict yesterday must boot strict today.
+   * Never fatal, even under CONFIG_STRICT=error: a box that booted strict before the shared rules arrived must
+   * still boot.
    */
   advisory?: true;
 }
 
-/** Problems with the CURRENTLY ACTIVE configuration (empty ⇒ all good). */
-export function collectConfigIssues(env: NodeJS.ProcessEnv = process.env): ConfigIssue[] {
+function collectConfigIssues(env: NodeJS.ProcessEnv = process.env): ConfigIssue[] {
   const issues: ConfigIssue[] = [];
   const provider = activeProvider();
 
@@ -41,17 +32,13 @@ export function collectConfigIssues(env: NodeJS.ProcessEnv = process.env): Confi
       message: "unset: needed for sessions, calendar-token and transcript encryption (transcripts are stored in plaintext without it). Generate with `openssl rand -hex 32`.",
     });
   }
-  // The suite's rules for the keys Arctic shares with it (the secret floor,
-  // the sign-in domains, the access feed): named, never fatal.
+  // The suite's rules for shared keys: named, never fatal.
   for (const issue of sharedEnvIssues(env)) issues.push({ ...issue, advisory: true });
-  // A free-mail domain in the allowlist admitted every account at the provider as a member of one org. The sign-in
-  // check (`isDomainAllowed`) now refuses it; this says why, naming the variable. Fatal under CONFIG_STRICT=error.
+  // `isDomainAllowed` refuses a free-mail domain, which would admit every account at the provider; this says
+  // why.
   const freeMail = freeMailDomainIssue("ALLOWED_EMAIL_DOMAINS", env.ALLOWED_EMAIL_DOMAINS);
   if (freeMail) issues.push({ key: "ALLOWED_EMAIL_DOMAINS", message: freeMail });
-  // A managed deployment has no nginx Basic-Auth in front of it, so SSO is the
-  // only thing between the internet and every meeting recording. auth.config.ts
-  // already fails such a request closed; this makes the box say WHY at boot
-  // rather than serve a sign-in wall nobody can get past.
+  // A managed deployment has no Basic-Auth, so auth.config.ts fails closed without SSO; this says why at boot.
   if (deploymentMode(env) === "managed" && !signInConfigured(env)) {
     issues.push({
       key: "ARCTIC_DEPLOYMENT",
@@ -59,8 +46,7 @@ export function collectConfigIssues(env: NodeJS.ProcessEnv = process.env): Confi
         "is `managed` but no sign-in is configured: set AUTH_GOOGLE_ID, AUTH_MICROSOFT_ID and AUTH_MICROSOFT_SECRET, or AUTH_OIDC_ID, or ARCTIC_PASSWORD_SIGNIN=on (needs DATABASE_URL and AUTH_SECRET), or ARCTIC_DEPLOYMENT=selfhost if an external gate (nginx Basic-Auth) fronts this box.",
     });
   }
-  // The switch says on, but the door cannot open without its two
-  // prerequisites (`passwordConfigured`) — say so rather than draw nothing.
+  // The switch is on, but the door needs both prerequisites (`passwordConfigured`).
   if (passwordSignInSetting(env) === "on" && (!(env.AUTH_SECRET || env.NEXTAUTH_SECRET) || !env.DATABASE_URL)) {
     issues.push({
       key: "ARCTIC_PASSWORD_SIGNIN",
@@ -68,8 +54,7 @@ export function collectConfigIssues(env: NodeJS.ProcessEnv = process.env): Confi
     });
   }
 
-  // The OIDC door half-configured: the button is drawn (the client id is the
-  // switch) but sign-in fails at the provider's discovery or token step.
+  // The button is drawn (the client id is the switch) but sign-in would fail.
   if (env.AUTH_OIDC_ID?.trim()) {
     const missing = ["AUTH_OIDC_ISSUER", "AUTH_OIDC_SECRET"].filter((k) => !env[k]?.trim());
     if (missing.length) {
@@ -80,30 +65,24 @@ export function collectConfigIssues(env: NodeJS.ProcessEnv = process.env): Confi
     }
   }
 
-  // Keys the suite retired (packages/shared/src/env/retired.ts), named so an
-  // old .env line is noticed rather than silently ignored. A box that still
-  // carries a retired sign-in key and nothing else has no way in at all.
+  // Named so an old .env line is noticed. A box with only a retired sign-in key has no way in.
   for (const warning of applyRetiredKeys(env, "recall").warnings) {
     issues.push({ key: warning.split(" ")[0], message: warning.slice(warning.indexOf(" ") + 1) });
   }
 
-  // External-directory mode is one URL; a value that is not one would draw a
-  // People page whose only remaining lever is a link nobody can follow.
+  // A value that is no URL would draw a People page whose only link goes nowhere.
   const directoryIssue = externalDirectoryIssue(env);
   if (directoryIssue) {
     issues.push({ key: MEMBERSHIP_ADMIN_URL_KEY, message: directoryIssue });
   }
 
-  // Invite-only admission that cannot work as configured. Each case already
-  // fails closed; this says why nobody new can get in.
+  // Each case already fails closed; this says why nobody new can get in.
   const admission = admissionIssue(env);
   if (admission) {
     issues.push({ key: "ARCTIC_ADMISSION", message: admission });
   }
 
-  // PEOPLE_MANAGED_BY=admin that cannot mean what it says (Admin not
-  // connected, Foxden Cloud's issuer, invite-only admission, another
-  // directory): refused, and Arctic keeps managing its own people.
+  // Refused, and Arctic keeps managing its own people.
   const people = peopleFromAdminIssue(env);
   if (people) {
     issues.push({ key: PEOPLE_MANAGED_BY_KEY, message: people });
@@ -116,9 +95,7 @@ export function collectConfigIssues(env: NodeJS.ProcessEnv = process.env): Confi
     });
   }
 
-  // Meeting-share email — non-fatal. Absence just disables the "Email" button
-  // in the meeting header (the route returns 501 with needsSetup:true so the UI
-  // shows a clear "ask your admin to set …" prompt rather than a broken send).
+  // Not fatal: without it only the meeting header's "Email" button is off.
   if (!env.RESEND_API_KEY || !env.RESEND_FROM_EMAIL) {
     const missing = [
       !env.RESEND_API_KEY && "RESEND_API_KEY",
@@ -139,27 +116,19 @@ export function collectConfigIssues(env: NodeJS.ProcessEnv = process.env): Confi
       issues.push({ key: "BOT_SERVICE_URL(S)", message: "unset: nowhere to dispatch the bot." });
     if (!stackValue("PUBLIC_BASE_URL", env))
       issues.push({ key: "PUBLIC_BASE_URL", message: "unset: the bot can't call back, so meetings hang forever." });
-    // No EXPECTED_BOT_INSTANCES check any more: the expected fleet IS the URL
-    // list (compose's four-instance default, or what the operator set), so the
-    // count cannot disagree with itself.
   }
-  // simulated: self-contained, nothing required.
+  // simulated: nothing required.
 
   return issues;
 }
 
-/** True when CONFIG_STRICT=error — refuse to boot on any issue. */
-export function configStrict(env: NodeJS.ProcessEnv = process.env): boolean {
+function configStrict(env: NodeJS.ProcessEnv = process.env): boolean {
   return env.CONFIG_STRICT === "error";
 }
 
 /**
- * Log config issues; throw (fail-closed) only in strict mode.
- *
- * The playground (lib/playground.ts) is the exception: a `PLAYGROUND_MODE`
- * that is not `on`, or `on` without what it needs, refuses boot whatever
- * CONFIG_STRICT says, because a half playground is a public box without its
- * guardrails. Unset, `playgroundIssues` is empty and nothing here changes.
+ * Throws only in strict mode, except on the playground: a half-configured one refuses to boot whatever
+ * CONFIG_STRICT says, because it is a public box without its guardrails.
  */
 export function validateConfigOrWarn(env: NodeJS.ProcessEnv = process.env): void {
   const playground = playgroundIssues(env);

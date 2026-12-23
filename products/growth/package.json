@@ -1,0 +1,61 @@
+{
+  "name": "@codefox/growth",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@12.30.1",
+  "license": "Apache-2.0",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "worker": "tsx lib/jobs/worker.ts",
+    "sender": "tsx lib/jobs/sender.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --config vitest.config.ts",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "db:migrate": "node scripts/db-migrate.mjs",
+    "eval:studio": "tsx lib/studio/eval/run.ts"
+  },
+  "dependencies": {
+    "@node-rs/argon2": "^2.2.2",
+    "@tiptap/core": "^3.35.1",
+    "@tiptap/pm": "^3.35.1",
+    "@tiptap/react": "^3.35.1",
+    "@tiptap/starter-kit": "^3.35.1",
+    "css-select": "7.0.0",
+    "domhandler": "6.0.1",
+    "drizzle-orm": "^0.45.4",
+    "htmlparser2": "12.0.0",
+    "imapflow": "^2.12.2",
+    "jose": "^6.2.19",
+    "markdown-it": "^15.0.3",
+    "mmdb-lib": "^3.0.5",
+    "next": "^16.5.3",
+    "nodemailer": "^10.6.2",
+    "pdfjs-dist": "6.3.289",
+    "postal-mime": "^4.2.1",
+    "postgres": "^3.4.9",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sharp": "^0.35.6",
+    "tldts": "7.4.19",
+    "uqr": "0.1.3",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/markdown-it": "^14.2.0",
+    "@types/node": "^26.0.0",
+    "@types/nodemailer": "^7.0.12",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@typescript/typescript6": "^6.0.2",
+    "jsqr": "1.4.0",
+    "tsx": "^4.23.15",
+    "typescript": "~7.1.2",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=26"
+  }
+}

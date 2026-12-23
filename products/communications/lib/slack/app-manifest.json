@@ -7,8 +7,7 @@
   "features": { "bot_user": { "display_name": "Culpeo Agent", "always_online": true } },
   "oauth_config": {
     "scopes": {
-      "bot": ["chat:write", "channels:history", "groups:history", "channels:join", "users:read", "users:read.email", "usergroups:read"],
-      "bot_optional": ["usergroups:read"]
+      "bot": ["chat:write", "channels:history", "groups:history", "channels:join", "users:read", "users:read.email"]
     }
   },
   "settings": {

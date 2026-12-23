@@ -56,9 +56,7 @@ who signs its agreements. Most teams have one brand.
 
 ## Who sees what
 
-Every record in Fennec is visible to everyone who can use Fennec. There is no per-record sharing: the Sharing page
-says "Records here are visible to every member of your organization." Acquisition prospects are the exception: a person
-who can use Fennec sees only their own, while a **Team lead** and a person who can manage Fennec see them all.
+Every record in Fennec is visible to everyone who can use Fennec. There is no per-record sharing.
 
 What differs is whose numbers you see and what you can change:
 
@@ -81,18 +79,22 @@ changes **Who sees confidential documents** to everyone.
   [Turn a website enquiry into a signed agreement](/apps/across-the-apps/enquiry-to-signed-agreement) follows that path
   end to end.
 - **Culpeo**: a support conversation shows who the visitor is in Fennec, by the email they gave, and **Add as a lead**
-  opens a lead from the conversation.
+  opens a lead from the conversation. A support person who also uses Fennec sees their last meeting and last call
+  there. A contact's and a company's page show their open and recent support conversations in a **Support** card, each
+  with its status and who has it, to a person who may open those conversations in Culpeo.
 - **Arctic** and **Cape**: finished meetings and calls land on the timelines. A meeting that is deleted in Arctic or
   made Private leaves the timelines again. When someone phones, Cape names the caller from Fennec, with the lead,
   opportunity or contact it opens, its stage and its owner, or says the number is not in Fennec.
 - **Vulpes**: client documents and deal rooms live in Vulpes when the two are linked.
+- **Swift**: a person's, a company's and an opportunity's page show a **Marketing** card with what Swift sent them and what they did.
+- **Sechura**: a company's and an opportunity's page show a **Work** card with the client's open work: each record's stage, who has it and when it is due. It shows only what you may see in Sechura.
 - **Foxden Admin**: sign-in, people, AI and the connection your AI assistant uses.
 
 ## Limits
 
-- AI in Fennec (the Copilot, deal health and forecasts, drafted agreement lines) runs through Admin. A Fennec that is
+- AI in Fennec (call notes, drafted agreement lines) runs through Admin. A Fennec that is
   not connected to Admin has no AI, and no AI assistant can reach it.
-- Fennec sends email (sequences, automation emails, partner portal invitations) only when email is set up on the
+- Fennec sends email (automation emails, partner portal invitations) only when email is set up on the
   server. See [Set up email](/self-host/email).
 - Gmail, Google Calendar and Outlook reach the timelines only when the server has Google or Microsoft set up and each
   person connects their own account.

@@ -7,7 +7,28 @@ export type DestinationConfig =
   | { type: "email_notify"; to: string[]; subject?: string; replyToFieldId?: string }
   | { type: "auto_reply"; emailFieldId: string; includeAnswers: boolean; includeRightsLink: boolean }
   | { type: "webhook"; url: string; events: string[]; secretEnc: string; profile: "den" | "standard" }
-  | { type: "fennec"; mapping: Record<string, string> };
+  /** `onlyWhenAsked`: a response becomes a lead when a person presses Make a lead on it (`leads.ts`), never by itself. */
+  | { type: "fennec"; mapping: Record<string, string>; onlyWhenAsked?: boolean }
+  /** A Growth form of kind pampas (`lib/destinations/growth.ts`): each response a sign-up there, with the agreement's words. */
+  | {
+      type: "growth";
+      growthFormKey: string;
+      emailFieldId: string;
+      consentFieldId: string;
+      /** Growth contact fields to the field ids that answer them: the names and company, and `attr:<key>` for a Growth attribute. */
+      mapping?: { first_name?: string; last_name?: string; company?: string; [attribute: `attr:${string}`]: string | undefined };
+      /** A multi_select that lets the person choose topics: its option ids to Growth's topic ids (an option id cannot always be one). */
+      topics?: { fieldId: string; map: Record<string, string> };
+    }
+  /** A Growth survey of kind pampas (`lib/destinations/growth-survey.ts`): this form is a longer survey there, each response an answer. */
+  | { type: "growth_survey"; growthSurveyKey: string }
+  /**
+   * A Sechura board. `connectedBy` is the address of the person who connected it; Sechura checks for every response
+   * that they can still add records. `mapping` is board field key to this form's field key, and `titleFieldKey` the
+   * field that names the record.
+   */
+  | { type: "sechura"; boardId: string; boardName: string; connectedBy: string; titleFieldKey?: string; mapping: Record<string, string> }
+  ;
 
 export const destinations = pgTable("destinations", {
   id: text("id").primaryKey(),

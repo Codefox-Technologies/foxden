@@ -1,0 +1,272 @@
+/* The pages area's layout classes (growth-page-*), chassis tokens only. The page a visitor gets has its own stylesheet
+   (lib/pages/render.ts, `gp-*`), which the editor's canvas wears under its own class. */
+
+/* The canvas: the page's own ground and type (from the renderer's scoped stylesheet), framed like the email's. */
+.growth-page-canvas { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; min-height: 100%; }
+.growth-page-chrome { pointer-events: none; }
+.growth-page-blocks { flex: 1 1 auto; padding: var(--fx-space-2) var(--fx-space-4) var(--fx-space-6); }
+.growth-page-blocks > .fx-block-canvas { --fx-block-gap: var(--fx-space-3); }
+.growth-page-hint { margin: 0; color: var(--fx-muted); text-align: center; }
+/* The editor's own words inside the canvas wear the chassis' type, not the page's. */
+.growth-page-hint, .growth-page-empty, .growth-page-note, .growth-page-column-add { font-family: var(--fx-font-body); font-size: var(--fx-text-sm); line-height: 1.4; font-style: normal; }
+.growth-page-html { min-width: 0; }
+.growth-page-html a { cursor: default; }
+.growth-page-empty { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--fx-space-2); min-height: 140px; padding: var(--fx-space-4); border: 1px dashed var(--fx-line-strong); border-radius: var(--fx-radius); color: var(--fx-muted); background: var(--fx-surface-2); text-align: center; }
+.growth-page-empty > svg { width: var(--fx-space-5); height: var(--fx-space-5); }
+.growth-page-idea { border-color: var(--fx-accent); background: var(--fx-accent-soft); color: var(--fx-ink); }
+.growth-page-note { margin-block-start: var(--fx-space-2); }
+.growth-page-column { display: grid; align-content: start; gap: var(--fx-space-2); --fx-block-gap: var(--fx-space-2); }
+.growth-page-column-add { display: none; flex-wrap: wrap; gap: var(--fx-space-1); }
+.fx-block:is(:focus-within, [data-selected]) .growth-page-column-add { display: flex; }
+/* A personalised block on the canvas: its two slots, one under the other, each named. */
+.growth-page-slots { display: grid; gap: var(--fx-space-3); }
+.growth-page-slot { display: grid; align-content: start; gap: var(--fx-space-2); padding: var(--fx-space-3); border: 1px dashed var(--fx-line-strong); border-radius: var(--fx-radius); }
+.growth-page-slot-name { margin: 0; font-family: var(--fx-font-body); font-size: var(--fx-text-sm); font-weight: 600; color: var(--fx-muted); }
+.growth-page-behind { position: relative; margin-block-start: var(--fx-space-3); }
+.growth-page-footer { margin-block-start: auto; border-radius: var(--fx-radius); outline: 1px dashed transparent; outline-offset: -4px; cursor: pointer; }
+.growth-page-footer:hover { outline-color: var(--fx-line-strong); }
+.growth-page-footer[data-selected] { outline: 2px solid var(--fx-accent); }
+.growth-page-footer:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); }
+.growth-page-footer a { pointer-events: none; }
+
+/* Page settings. */
+.growth-page-settings { gap: var(--fx-space-6); }
+.growth-page-settings-head { margin: 0; font: 600 var(--fx-text-body)/1.3 var(--brand-font-display), sans-serif; }
+.growth-page-prefix { color: var(--fx-muted); white-space: nowrap; }
+
+/* A placeholder's words on a coloured band or over a picture: the band's own colour, softened, so they read there. */
+.growth-page-canvas :is(.gp-band-accent, .gp-hero-behind) .growth-mail-text[data-empty]::before { color: currentColor; opacity: 0.72; }
+
+/* The Pages list's cards (the Templates grid, `growth-template-*`): a page's state and where it lives, on one line. */
+.growth-page-card-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); min-width: 0; }
+.growth-page-card-address { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* New page: the name, then the starters to choose from. */
+.growth-page-new { display: grid; gap: var(--fx-space-5); }
+
+/* A page's record: the page in a browser's window on the left, sticky while its story (results, link card,
+   versions) runs on the right; one column on a phone. */
+.growth-page-record { display: grid; gap: var(--fx-space-6); }
+.growth-page-record-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--fx-space-6); align-items: start; }
+@media (min-width: 1100px) {
+  .growth-page-record-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .growth-page-record-look { position: sticky; top: var(--fx-space-6); }
+}
+.growth-page-record-frame { position: relative; }
+.growth-page-record-frame > .fx-preview { position: relative; }
+.growth-nowrap { white-space: nowrap; }
+.growth-page-record-look { display: grid; gap: var(--fx-space-3); min-width: 0; }
+.growth-page-record-look-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--fx-space-2); }
+.growth-page-record-title { margin: 0; color: var(--fx-ink); font: 600 var(--fx-text-lede)/1.3 var(--fx-font-display); }
+.growth-page-record-window .fx-preview { border-radius: 0; }
+.growth-page-record-preview { margin-block-end: var(--fx-space-3); border: 1px solid var(--fx-line); border-radius: var(--fx-radius); overflow: hidden; }
+/* Its versions, on a timeline: the head of each (its number and marks) and what is under it. */
+.growth-page-version-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); }
+@media (max-width: 640px) {
+  .growth-page-record-look-head { flex-direction: column; align-items: start; gap: var(--fx-space-1); }
+}
+.growth-page-sources { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--fx-space-3); min-width: 0; }
+/* The Publish dialog's lists, and a way to look at an asked version. */
+.growth-page-list { margin: 0; padding-inline-start: var(--fx-space-5); display: grid; gap: var(--fx-space-1); }
+.growth-page-look { justify-self: start; }
+.growth-page-results { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--fx-space-4); min-width: 0; }
+.growth-page-results-words { margin: 0; padding-inline-start: var(--fx-space-5); display: grid; gap: var(--fx-space-1); color: var(--fx-muted); font-size: var(--fx-text-sm); line-height: 1.45; }
+.growth-page-results-chart { display: grid; gap: var(--fx-space-2); min-width: 0; }
+.growth-page-results-head { margin: 0; font-family: var(--fx-font-body); font-size: var(--fx-text-sm); font-weight: 600; color: var(--fx-ink); }
+.growth-break { overflow-wrap: anywhere; }
+/* A record head's address to copy: as wide as an address needs, not the whole head. */
+.growth-head-address { width: 100%; max-width: 36rem; }
+/* Short links' list: an address and where it goes on one line each, cut short with the whole in its title. */
+.growth-link-to { display: block; align-self: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
+
+/* The page builder (the design's page screen): the editor's head, then three panes edge to edge, ruled apart: the
+   page's blocks and the blocks to add, the page in a browser's window on the canvas's ground, the chosen block's
+   settings. The previews take the whole width under the head. The canvas's ground is the design's frame grey, mixed
+   from the chassis' own grey. */
+@media (min-width: 900px) { .growth-editor.growth-page-builder:not([data-narrow]) { height: 100dvh; padding: 0; gap: 0; } }
+.growth-page-builder > .fx-alert { margin: var(--fx-space-3) var(--fx-space-5) 0; }
+.growth-page-builder-name { color: inherit; text-decoration: none; }
+.growth-page-builder-name:hover { text-decoration: underline; text-underline-offset: 3px; }
+.growth-page-builder-address { display: inline-flex; align-items: center; gap: var(--fx-space-1); max-inline-size: 22rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fx-muted); text-decoration: none; }
+.growth-page-builder-address:hover { color: var(--fx-accent-ink); }
+.growth-page-builder-figures { display: inline-flex; gap: var(--fx-space-3); white-space: nowrap; }
+.growth-page-builder-history { gap: 0; }
+.growth-page-builder-body { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 228px minmax(0, 1fr) 316px; border-block-start: 1px solid var(--fx-line); }
+.growth-page-builder-start, .growth-page-builder-end { min-height: 0; overflow: auto; background: var(--fx-surface); }
+.growth-page-builder-start { padding: var(--fx-space-4) var(--fx-space-3) var(--fx-space-8); border-inline-end: 1px solid var(--fx-line); }
+.growth-page-builder-end { padding: var(--fx-space-4) var(--fx-space-5) var(--fx-space-10); border-inline-start: 1px solid var(--fx-line); }
+.growth-page-builder-canvas { min-width: 0; min-height: 0; overflow: auto; background: var(--growth-canvas-ground); }
+.growth-page-builder-canvas > .growth-editor-canvas { min-height: 100%; }
+.growth-page-builder-stage { padding: var(--fx-space-6) var(--fx-space-8) var(--fx-space-12); }
+.growth-page-builder-window { max-inline-size: 940px; margin-inline: auto; }
+.growth-page-builder-blocks { display: grid; gap: var(--fx-space-6); margin-block-start: var(--fx-space-3); }
+.growth-page-builder-part { display: grid; gap: var(--fx-space-2); min-width: 0; }
+.growth-page-builder-label { margin: 0; padding-inline: var(--fx-space-2); color: var(--fx-ink-2); font: var(--fx-weight-label, 600) var(--fx-text-xs)/1.4 var(--fx-font-body); }
+.growth-page-builder-part .growth-palette-where { padding-inline: var(--fx-space-2); }
+.growth-page-builder-preview { flex: 1 1 auto; min-height: 0; padding: var(--fx-space-5); border-block-start: 1px solid var(--fx-line); background: var(--growth-canvas-ground); }
+.growth-page-builder-preview .growth-editor-preview { height: 100%; min-height: 0; padding: 0; }
+@media (max-width: 1360px) {
+  .growth-page-builder-body { grid-template-columns: 208px minmax(0, 1fr) 296px; }
+  .growth-page-builder-address { display: none; }
+  .growth-page-builder-stage { padding-inline: var(--fx-space-6); }
+}
+/* A phone: the view and the tools in one row under the head, the page edge to edge, the two sheets' buttons in the
+   editor's foot. */
+.growth-page-builder-narrow-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); }
+.growth-page-builder[data-narrow] .growth-editor-narrow { border-radius: var(--fx-radius-lg); box-shadow: var(--fx-shadow-sm); }
+.growth-page-builder[data-narrow] > .growth-editor-foot { justify-content: center; margin-inline: calc(-1 * var(--fx-space-4)); margin-block-end: calc(-1 * var(--fx-space-4)); }
+.growth-page-builder[data-narrow] > .growth-editor-foot > .growth-editor-foot-summary { display: none; }
+/* The view switch's words: beside the marks on a wide window, said to a screen reader only where the head is full. */
+@media (max-width: 1599px) { .growth-page-builder-view .growth-page-builder-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
+
+/* The page builder's inspector: a head (the thing's mark on a tile, its kind, its name), then sections ruled apart. */
+/* The builder's inspector: the shared head and ruled sections (components/inspector), with the page's own picture
+   rows and figures below. */
+.growth-ins { display: grid; min-width: 0; }
+.growth-ins > .growth-inspector-about { margin-block: var(--fx-space-4) 0; }
+.growth-ins-picture { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: var(--fx-space-3); }
+.growth-ins-picture > img, .growth-ins-picture-none { inline-size: 92px; block-size: 66px; border-radius: var(--fx-radius); object-fit: cover; }
+.growth-ins-picture-none { display: grid; place-items: center; background: var(--fx-surface-2); color: var(--fx-muted); box-shadow: inset 0 0 0 1px var(--fx-line); }
+.growth-ins-picture-words { display: grid; gap: var(--fx-space-1); min-width: 0; }
+.growth-ins-picture-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fx-ink); font-weight: var(--fx-weight-label, 600); font-size: var(--fx-text-sm); }
+.growth-ins-picture-words .growth-actions { gap: 0; margin-inline-start: calc(-1 * var(--fx-space-2)); }
+.growth-ins-figures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--fx-space-2); }
+.growth-ins-figures > div { display: grid; }
+.growth-ins-figures b { color: var(--fx-ink); font: 600 var(--fx-text-title)/1.1 var(--fx-font-display); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.growth-ins-figures span { color: var(--fx-muted); font-size: var(--fx-text-xs); }
+/* A phone: the head runs edge to edge under the shell's bar, with the name and Save only. */
+.growth-page-builder[data-narrow] > .growth-editor-head { inline-size: auto; margin: calc(-1 * var(--fx-space-3)) calc(-1 * var(--fx-space-4)) 0; }
+.growth-page-builder[data-narrow] .growth-editor-head-figures { display: none; }
+.growth-page-record-side > * { min-width: 0; }
+
+/* The Pages list: a card a page, the page itself filling its top as a visitor sees it, lifting a little under the
+   pointer; its name and menu, its state and address, its last 7 days. Archived pages are quieter. */
+.growth-page-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--fx-space-5); margin: 0; padding: 0; list-style: none; }
+.growth-page-card { position: relative; display: grid; grid-template-rows: auto 1fr; min-width: 0; overflow: hidden; border-radius: var(--fx-radius-lg); background: var(--fx-surface); box-shadow: 0 0 0 1px var(--fx-line), var(--fx-shadow-sm); transition: transform var(--fx-motion) var(--fx-ease), box-shadow var(--fx-motion) var(--fx-ease); }
+.growth-page-card:hover { transform: translateY(-2px); box-shadow: 0 0 0 1px var(--fx-line-strong), var(--fx-shadow-md); }
+@media (prefers-reduced-motion: reduce) { .growth-page-card, .growth-page-card:hover { transform: none; transition: none; } }
+.growth-page-card-look { position: relative; display: block; border-block-end: 1px solid var(--fx-line); background: var(--growth-canvas-ground); }
+.growth-page-card-look > .fx-preview { position: relative; }
+/* A page with no picture: its own first heading behind the preview until the preview has drawn. */
+.growth-page-card-words-poster { position: absolute; inset: 0; display: flex; align-items: flex-end; padding: var(--fx-space-5); overflow: hidden; font-family: var(--fx-font-display); font-size: var(--fx-text-lede); font-weight: var(--fx-weight-label, 600); line-height: 1.2; color: var(--fx-ink-2); text-wrap: balance; }
+.growth-preview-clear .fx-preview-window { background: transparent; }
+.growth-page-card-words { display: grid; gap: var(--fx-space-2); align-content: start; padding: var(--fx-space-4); min-width: 0; }
+.growth-page-card-words .growth-template-name { font-family: var(--fx-font-display); font-size: var(--fx-text-body); }
+.growth-page-card-address { font-size: var(--fx-text-xs); display: inline-flex; align-items: center; gap: var(--fx-space-1); min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; }
+.growth-page-card-address > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.growth-page-card-address > svg { flex: none; }
+.growth-page-card-figures { display: flex; flex-wrap: wrap; gap: var(--fx-space-1) var(--fx-space-3); font-size: var(--fx-text-sm); color: var(--fx-ink-2); }
+.growth-page-card-figures b { color: var(--fx-ink); font-weight: var(--fx-weight-label, 600); font-variant-numeric: tabular-nums; }
+.growth-page-card-changed { font-size: var(--fx-text-xs); }
+.growth-page-card[data-state="archived"] .growth-page-card-look { opacity: .7; }
+/* New page's starters: five to a row in the dialog, so Blank sits beside the others; each the page small, its name and
+   line, and its button. */
+.growth-page-new .growth-template-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 172px), 1fr)); }
+.growth-page-new .growth-template-blank { height: 200px; background: var(--growth-canvas-ground); }
+.growth-page-new .growth-template-thumb { background: var(--growth-canvas-ground); }
+/* An address for short links' front door (Settings, Websites): the link to choose, and its Save beside it. */
+.growth-front-door { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); }
+.growth-front-door > :first-child { flex: 1 1 16rem; min-width: 0; }
+/* A QR code beside its downloads (a link's card, a form's Share page, a row's dialog); stacked on a phone. */
+.growth-qr { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--fx-space-4); }
+.growth-qr > .growth-stack { flex: 1 1 14rem; min-width: 0; }
+/* A short link's clicks by part: three ranked lists side by side, stacking on a phone; the words under them, muted. */
+.growth-link-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: var(--fx-space-6); align-items: start; }
+.growth-link-parts > section { display: grid; gap: var(--fx-space-2); min-width: 0; }
+.growth-link-parts p { margin: 0; }
+.growth-link-credit { font-size: var(--fx-text-sm); }
+.growth-link-parts-title { margin: 0; color: var(--fx-ink); font-size: var(--fx-text-sm); font-weight: var(--fx-weight-label, 600); }
+.growth-link-notes { display: grid; gap: var(--fx-space-1); margin: 0; padding-inline-start: var(--fx-space-5); color: var(--fx-muted); font-size: var(--fx-text-sm); }
+/* Pages depth: a page's Test card (its variants a row each, the split and the switch side by side, the variants small
+   side by side in a dialog), the editor's variant tabs above the canvas, and the Menu screen. */
+.growth-test-letter { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); }
+.growth-test-letter > strong { font-family: var(--fx-font-display); font-size: var(--fx-text-body); }
+.growth-test-controls { align-items: flex-start; gap: var(--fx-space-4); }
+.growth-test-frozen { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: var(--fx-space-4); }
+.growth-test-frozen-one { display: grid; gap: var(--fx-space-2); margin: 0; min-width: 0; }
+.growth-test-frozen-one > figcaption { display: flex; align-items: baseline; gap: var(--fx-space-2); font-size: var(--fx-text-sm); }
+.growth-variant-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--fx-space-2) var(--fx-space-4); padding: var(--fx-space-2) var(--fx-space-4); border-block-end: 1px solid var(--fx-line); background: var(--fx-surface); }
+.growth-variant-bar-note { margin: 0; color: var(--fx-muted); font-size: var(--fx-text-sm); }
+.growth-menu-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--fx-space-6); align-items: start; }
+/* A menu item: the label's field one width on every row, what it leads to in its own column, then its one control. */
+.growth-menu-item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2) var(--fx-space-3); }
+/* The label's field takes the row beside its one control; what it leads to sits under it, on every row alike. */
+.growth-menu-item > .fx-input-wrap, .growth-menu-item > .growth-menu-item-label { flex: 1 1 0; inline-size: auto; min-width: 0; }
+/* The address switch is as wide as its addresses, not the column. */
+.growth-menu-address { justify-self: start; align-self: start; inline-size: auto; max-inline-size: 100%; }
+.growth-menu-changes { margin: 0; font-size: var(--fx-text-sm); }
+.growth-menu-item-to { flex: 0 1 auto; display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); min-width: 0; }
+.growth-menu-item-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-inline-size: 100%; }
+.growth-actions-split { justify-content: space-between; }
+.growth-menu-pages { list-style: none; margin: 0; padding: 0; }
+.growth-menu-pages > li { display: flex; align-items: baseline; justify-content: space-between; gap: var(--fx-space-3); padding-block: var(--fx-space-2); border-top: 1px solid var(--fx-line); min-width: 0; }
+.growth-menu-pages > li:first-child { border-top: 0; padding-top: 0; }
+@media (max-width: 1199px) { .growth-menu-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 639px) { .growth-menu-item-to { order: 3; flex-basis: 100%; } }
+
+/* A record's side column as sections on the page ground (SideSection): a hairline between them, never a card each. */
+.growth-page-record-side.growth-side { display: grid; gap: 0; }
+.growth-side-section { display: grid; gap: var(--fx-space-4); min-width: 0; padding-block: var(--fx-space-6); border-block-start: 1px solid var(--fx-line-soft); }
+.growth-side-section:first-child { padding-block-start: 0; border-block-start: 0; }
+.growth-side-section:last-child { padding-block-end: 0; }
+.growth-side-section > .fx-section-head { margin: 0; }
+.growth-side-line { margin: 0; font-size: var(--fx-text-sm); }
+.growth-side-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--fx-space-3); }
+/* A preview frame's poster: the page's or post's own picture behind the frame until the frame has drawn. */
+.growth-preview-poster { background-color: var(--fx-surface-2); background-position: center; background-size: cover; background-repeat: no-repeat; }
+.growth-preview-poster .fx-preview-window { background: transparent; }
+/* A phone: each page is a line row between hairlines, its picture a 112-pixel tile on the left and its words beside
+   it, so eleven pages are not eleven screens. */
+@media (max-width: 639px) {
+  .growth-page-cards { gap: 0; border-block-start: 1px solid var(--fx-line); }
+  .growth-page-card, .growth-page-card:hover { grid-template-columns: 112px minmax(0, 1fr); grid-template-rows: auto; gap: var(--fx-space-3); padding-block: var(--fx-space-3); border-radius: 0; background: transparent; box-shadow: none; transform: none; border-block-end: 1px solid var(--fx-line); }
+  .growth-page-card-look { position: relative; overflow: hidden; min-block-size: 84px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius-md); }
+  .growth-page-card-words-poster { padding: var(--fx-space-2); font-size: var(--fx-text-sm); }
+  .growth-page-card-look > .fx-preview { position: absolute; inset: 0; block-size: 100% !important; }
+  .growth-page-card-words { padding: 0; gap: var(--fx-space-1); }
+  .growth-page-card-figures, .growth-page-card-changed { font-size: var(--fx-text-xs); }
+}
+/* A record's results in one sentence: its figures in bold, tabular, at the body's size. */
+.growth-page-results-line { margin: 0; color: var(--fx-ink-2); }
+.growth-page-results-line b { color: var(--fx-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* A one-step create form (New guide): the fields, the preset line and the button share the fields' measure. */
+.growth-menu-section { margin-block-start: var(--fx-space-4); }
+.growth-menu-grid > .growth-side { padding-block-start: var(--fx-space-1); }
+.growth-menu-pages .growth-muted { font-size: var(--fx-text-sm); }
+
+/* A list's Show filter on a phone: every option a finger's height, and all of them inside the screen. */
+@media (max-width: 639px) {
+  .growth-list-filter .fx-seg-item { min-block-size: var(--fx-control-h); padding-inline: var(--fx-space-1); }
+}
+
+/* A menu item's move handles take a finger on a touch screen, as every other control does. */
+@media (pointer: coarse) {
+  .growth-menu-section :is(.fx-sortable-grip, .fx-sortable-nudge) { inline-size: var(--fx-control-h); block-size: var(--fx-control-h); }
+}
+
+/* A page's test, across the page's width: a section on the page ground with a hairline under it, as the blog's
+   schedule band is. */
+.growth-test-card { display: grid; gap: var(--fx-space-4); min-width: 0; padding-block-end: var(--fx-space-6); border-block-end: 1px solid var(--fx-line-soft); }
+.growth-test-card .growth-test-how { margin: 0; font-size: var(--fx-text-sm); max-inline-size: var(--growth-field-max, 720px); }
+/* The split and the switch share the explanation's measure, so the switch's hint and the paragraph under it end together. */
+.growth-test-card .growth-test-controls { max-inline-size: var(--growth-field-max, 720px); }
+/* A ghost first in the row (Drop the test, alone) sits on the section's edge, its text where the text above starts. */
+.growth-test-act > .fx-btn-ghost:first-child { margin-inline-start: calc(-1 * (var(--fx-control-px) + 1px)); }
+/* A results disclosure (What these figures count, a chart's data table) starts on the column's edge, as the text above it. */
+.growth-page-results .fx-accordion[data-flush] .fx-accordion-summary { padding-inline: 0; }
+.growth-page-results .fx-accordion[data-flush] .fx-accordion-content, .growth-page-results .fx-accordion[data-flush] .fx-accordion-panel { padding-inline: 0; }
+/* A page's or a post's versions: a plain list, a hairline between them, each moment said once, actions on the text's edge. */
+.growth-versions { display: grid; margin: 0; padding: 0; list-style: none; }
+.growth-versions-row { display: grid; justify-items: start; gap: var(--fx-space-1); padding-block: var(--fx-space-3); border-block-start: 1px solid var(--fx-line-soft); }
+.growth-versions-row:first-child { padding-block-start: 0; border-block-start: 0; }
+.growth-versions-when { font-size: var(--fx-text-sm); font-variant-numeric: tabular-nums; }
+.growth-versions-row > .growth-actions { gap: 0; margin-inline-start: calc(-1 * var(--fx-space-3)); }
+/* On a touch screen a record's links that stand on their own (a section's Change it, Look at it on a desktop and a
+   phone, Open the calendar, a credit) are a finger's height; a link inside a sentence stays in its line. */
+@media (pointer: coarse) {
+  .growth-page-record a.fx-link:not(:is(p, li, blockquote) > a), .growth-blog-goes > a.fx-link, .growth-page-results p > a.fx-link[target="_blank"] { display: inline-flex; align-items: center; min-block-size: var(--fx-control-h); }
+}
+/* Change it's Show password is a finger's target on a phone, the field's full height and 44px wide. */
+@media (pointer: coarse) { #change-it .fx-input-action { min-width: 44px; height: calc(var(--fx-input-height) - 2px); margin-inline-end: calc(var(--fx-input-padding) * -1); } }
+/* Change it's More holds fields of the same form: they keep the Name field's edges, under a flush disclosure. */
+#change-it .fx-accordion-content { padding-inline: 0; }

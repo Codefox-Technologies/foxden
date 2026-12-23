@@ -8,22 +8,12 @@ import { EMAIL_PATTERN } from "./email-input";
 import { screenFieldProblem } from "./sign-in-fields";
 
 /**
- * A field on the standing card (`SignInScreen`, and the forms a product draws in
- * its children slot: first boot, an invitation, a reset). The input keeps the
- * browser's own constraints (`required`, `type="email"`, `minLength`), so the
- * form still refuses before hydration; once hydrated, the browser's bubble is
- * replaced by a sentence under the field, in the library's field-error pattern
- * (`aria-invalid`, `aria-describedby`, `.fx-error`):
- *
- * - on a submit attempt, every invalid field says what is wrong and the first
- *   one takes the focus; nothing typed is touched;
- * - after that attempt, leaving a field checks it again, and typing clears a
- *   sentence as soon as the field is right.
- *
- * `match` names another field of the same form whose value this one repeats
- * ("Repeat password"); it never needs a `name` of its own, so it is not sent.
- * From a server component, pass `words` as strings only (a function cannot
- * cross to the client); otherwise the words come from LocaleProvider.
+ * The input keeps the browser's own constraints, so the form still refuses before hydration; once hydrated, a
+ * sentence under the field replaces the browser's bubble.
+ * On a submit attempt every invalid field says what is wrong and the first takes the focus; after that, leaving a
+ * field checks it again and typing clears a sentence once it is right.
+ * `match` names another field whose value this one repeats; give that repeat no `name`, so it is not sent. From a
+ * server component pass `words` as strings only: a function cannot cross to the client.
  */
 export interface ScreenFieldProps extends Omit<ComponentProps<"input">, "children" | "ref"> {
   /** The visible label; the control's accessible name. */
@@ -71,8 +61,8 @@ export function ScreenField({
   const problem = (input: HTMLInputElement) =>
     screenFieldProblem(input.validity, { type: input.type, minLength: input.minLength, missing, repeats: !!match, message: input.validationMessage }, m);
 
-  // The repeated value is a custom validity, kept current on every keystroke in the form, so the browser's own
-  // submit check refuses a mismatch like any other constraint.
+  // A custom validity, kept current on every keystroke in the form, so the browser's own submit check refuses a
+  // mismatch too.
   const mismatch = m.passwordMismatch;
   useEffect(() => {
     const input = ref.current;
@@ -216,6 +206,9 @@ export function ScreenSubmit({
   children,
   pendingLabel,
   className,
+  name,
+  value,
+  variant = "primary",
 }: {
   /** The button's label, and its accessible name, while idle. */
   children: ReactNode;
@@ -223,9 +216,23 @@ export function ScreenSubmit({
   pendingLabel: ReactNode;
   /** Extra classes over the card's full-width primary. */
   className?: string;
+  /**
+   * The field this button sends when a person presses it, and only then (a browser sends a submit button's own name
+   * and value with the form; a form submitted by script, as a mail scanner does, sends none): a choice the person
+   * confirms by pressing, such as the number they pressed in an email.
+   */
+  name?: string;
+  /** The value sent under `name` when this button is pressed. */
+  value?: string;
+  /**
+   * `primary` (the default): the card's full-width action. `secondary`: a quieter action at its own width, such as
+   * one of a page's other choices, or the second of a pair (Yes and No), which keeps its label while its partner goes.
+   */
+  variant?: "primary" | "secondary";
 }) {
   const ref = useRef<HTMLButtonElement>(null);
-  const [pending, setPending] = useState(false);
+  // "mine": this button sent the form and says so; "other": a button beside it in the same form did.
+  const [pending, setPending] = useState<false | "mine" | "other">(false);
   useEffect(() => {
     const form = ref.current?.form;
     if (!form) return;
@@ -234,7 +241,7 @@ export function ScreenSubmit({
       if (sent) event.preventDefault();
       else if (!event.defaultPrevented) {
         sent = true;
-        setPending(true);
+        setPending(!event.submitter || event.submitter === ref.current ? "mine" : "other");
       }
     };
     // Back from the next page through the cache: the form is idle again.
@@ -255,10 +262,13 @@ export function ScreenSubmit({
     <button
       ref={ref}
       type="submit"
-      className={cx("fx-btn fx-btn-touch fx-btn-primary fx-screen-submit", className)}
-      aria-disabled={pending || undefined}
+      name={name}
+      value={value}
+      className={cx("fx-btn fx-btn-touch fx-screen-submit", variant === "secondary" ? "fx-btn-secondary fx-screen-submit-own" : "fx-btn-primary", className)}
+      aria-disabled={pending ? true : undefined}
+      aria-busy={pending === "mine" || undefined}
     >
-      {pending ? pendingLabel : children}
+      {pending === "mine" ? pendingLabel : children}
     </button>
   );
 }

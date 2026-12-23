@@ -15,33 +15,33 @@ import {
   suiteVsCodeInstallLink,
 } from "@codefox/shared/mcp/connect.ts";
 import { env } from "@/config/env";
-import { AppMark } from "@/components/app-mark";
+import { SuiteHead } from "@brand/react/SuiteHead";
 import { AuthShell } from "@/components/auth-shell";
 import { Button } from "@/components/ui";
 import { db } from "@/db/client";
 import { getCurrentIdentity } from "@/lib/session";
-import { listMcpKeys, maySuiteConnect } from "@/modules/mcp-keys/service";
+import { grantsForIdentity } from "@/modules/grants/service";
+import { keyExpired, listMcpKeys, maySuiteConnect } from "@/modules/mcp-keys/service";
+import { keysRunningSchedules } from "@/modules/suite-schedules/service";
 import { suiteRunWithoutAsking } from "@/modules/orgs/service";
+import { listStandingReads } from "@/modules/suite-read/standing";
 import { resolveReach } from "@/suite-mcp/reach";
 import { redirect } from "next/navigation";
 import { getProfile } from "@/modules/profile/service";
-import { ProfileFrame } from "../profile/frame";
+import { ProfileFrame, withFrom } from "../profile/frame";
 import { revokeOwnConnection } from "./actions";
 import { ClientPicker } from "./client-picker";
 import { connectionApps } from "./reach-summary";
+import { StandingReads } from "./standing-reads";
 
-// Named after what it does, as its heading and every link to it are: "Connections" is the server's page of shared
-// connections (Server, Connections), and two pages cannot share a name. The address stays /connections.
+// Not "Connections": that is the server's page, and two pages cannot share a name.
 const TITLE = "Connect your assistant";
 export const metadata = { title: TITLE };
 export const dynamic = "force-dynamic";
 
 /**
- * The suite's one MCP page. How to connect is public: the address and the client lines are the same for
- * everybody and hold nothing secret (the gateway's own metadata publishes the address), so a person can
- * read them, or an assistant can be pointed here, before signing in. What a connection reaches, the
- * organisation's setting and a person's live connections need a session; each client asks for sign-in and
- * approval itself when it connects.
+ * How to connect is public: the address and the client lines are the same for everybody and hold nothing
+ * secret. What a connection reaches, the organisation's setting and a person's connections need a session.
  */
 export default async function ConnectionsPage({ searchParams }: { searchParams: Promise<{ from?: string }> }) {
   const { from } = await searchParams;
@@ -59,24 +59,33 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
     );
   }
 
-  const [mine, canConnect] = await Promise.all([listMcpKeys(db, identity.identityId), maySuiteConnect(db, identity.identityId)]);
-  const keys = mine.filter((k) => !k.revokedAt && (!k.expiresAt || k.expiresAt > new Date()));
+  const [mine, canConnect, standing, grants] = await Promise.all([
+    listMcpKeys(db, identity.identityId),
+    maySuiteConnect(db, identity.identityId),
+    listStandingReads(db, identity.identityId),
+    grantsForIdentity(db, identity.identityId),
+  ]);
+  // An expired key stays here while a scheduled job still runs on it: a job ignores its key's expiry, so only
+  // disconnecting stops it.
+  const scheduled = await keysRunningSchedules(db, mine.filter((k) => !k.revokedAt && keyExpired(k.expiresAt)).map((k) => k.id));
+  const keys = mine.filter((k) => !k.revokedAt && (!keyExpired(k.expiresAt) || scheduled.has(k.id)));
+  // A product the person uses, or one they still allow, so they can always take it back.
+  const holds = new Set<string>(grants.map((g) => g.app));
+  const awayReads = standing.filter((row) => row.since !== null || holds.has(row.requester));
   const [apps, withoutAsking] =
     canConnect && !disabled
       ? await Promise.all([
-          // The gateway's own answer, so the list below is exactly what a connection reaches.
+          // The gateway's own answer, so the list is exactly what a connection reaches.
           resolveReach(db, identity.identityId, env() as unknown as Record<string, string | undefined>).then(connectionApps),
           suiteRunWithoutAsking(db, identity.orgId),
         ])
       : ([null, false] as const);
 
-  // The way back is the page's own Back button (and the frame's, to a product the person came from): one, not two.
   const profile = await getProfile(db, identity.identityId);
   if (!profile) redirect("/signin");
 
-  // Signed in, it is the Connections tab of the person's profile.
   return (
-    <ProfileFrame profile={profile} tab="connections" from={from} wide fox={<ConnectFox />}>
+    <ProfileFrame profile={profile} from={from} wide fox={<ConnectFox />}>
       <Heading level="h2" />
 
       {disabled ? <Unavailable />
@@ -86,7 +95,7 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
           {apps.reached.length > 0 && <div className="flex flex-wrap items-center gap-x-3 gap-y-2" aria-label="What your assistant reaches">
             {apps.reached.map((app) => (
               <span key={app.app} className="inline-flex items-center gap-1.5 text-sm text-fg">
-                <AppMark appId={app.app} className="size-5" />{app.name}
+                <SuiteHead app={app.app} tile size={20} />{app.name}
               </span>
             ))}
           </div>}
@@ -117,6 +126,10 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
           ))}
         </ul>
       </section>}
+
+      <StandingReads rows={awayReads} />
+
+      <p className="mt-6 flex flex-wrap gap-x-4"><a className="admin-text-link" href={withFrom("/waiting", from)}>Waiting for your OK</a><a className="admin-text-link" href={withFrom("/profile", from)}>Your profile</a></p>
     </ProfileFrame>
   );
 }
@@ -135,7 +148,6 @@ function Heading({ level = "h1" }: { level?: "h1" | "h2" }) {
       </>;
 }
 
-/** The fox on the card's edge: it waves to somebody it knows, and flips when an assistant is copied or opened (`celebrate()` in the picker). */
 function ConnectFox() {
   return <Fox moment="perched" welcomeBack celebrates className="fx-screen-fox" />;
 }
@@ -144,7 +156,6 @@ function Unavailable() {
   return <p role="status" className="mt-5 text-sm text-muted-fg">Assistant connections are temporarily unavailable on this installation.</p>;
 }
 
-/** How to connect: one button per client and the address for any other. The same for everybody, signed in or not. */
 function ConnectSteps({ origin }: { origin: string }) {
   return (
     <section className="mt-5 space-y-4" aria-label="How to connect">

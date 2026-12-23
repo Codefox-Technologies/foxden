@@ -1,41 +1,38 @@
 /**
- * What the call screen's two meters say, and when it warns about silence (EC
- * design pass §3). The only place the thresholds live.
- *
- * Levels are RMS dBFS, `null` = "can't measure" (never shown as silence). The
- * constants are stage 1a's, measured on real Telnyx calls
- * (`EC-plan/01-levels-calibration.md`): a caller's tone reads -9 dBFS, a TeXML
- * pause -110 to -113, a held caller about -110, a muted mic exactly 0 (-Infinity
- * here). Pure: the console samples on its own clock and passes `now` in.
+ * The only place the meter thresholds live. Levels are RMS dBFS; `null` = "can't measure", never shown as silence. Measured on
+ * real Telnyx calls: a caller's tone reads -9 dBFS, a TeXML pause -110 to -113, a held caller about -110, a muted mic exactly 0
+ * (-Infinity here).
  */
 
-/** Below this a side sends no sound at all: digital silence, a dropped stream, a headset muted on its cable. */
-export const FLOOR_DBFS = -85;
-/** At or above this a side is talking. The probe tone read -9; one-off blips during a hold peaked at -64. */
+const FLOOR_DBFS = -85;
+/** One-off blips during a hold peaked at -64. */
 export const SPEECH_DBFS = -45;
 /** "talking" holds this long after the last reading at speech level, so words and their gaps read as one. */
-export const TALKING_MS = 700;
+const TALKING_MS = 700;
 /** Below the floor this long before the word says "no sound" (a pause between words is not "no sound"). */
-export const NONE_AFTER_MS = 1000;
+const NONE_AFTER_MS = 1000;
 /** Hysteresis: a silence count (and its warning) clears only after this long above the floor. */
-export const CLEAR_AFTER_MS = 500;
-export const CALLER_SILENCE_MS = 8000;
-export const MIC_SILENCE_MS = 10000;
+const CLEAR_AFTER_MS = 500;
+const CALLER_SILENCE_MS = 8000;
+const MIC_SILENCE_MS = 10000;
 /** No caller warning in a call's first seconds: the media path is still settling. */
-export const CALL_START_GRACE_MS = 3000;
-/** The hold reaches the caller 1.2-2.1 s after the Hold click (1a); the reply marking the call held can come later. */
-export const HOLD_CLICK_GRACE_MS = 2500;
+const CALL_START_GRACE_MS = 3000;
+/** The hold reaches the caller 1.2-2.1 s after the Hold click; the reply marking the call held can come later. */
+const HOLD_CLICK_GRACE_MS = 2500;
 
 /**
- * Both silence warnings ship OFF (stage 1a). A quiet Telnyx line reads -110 dBFS,
- * under the floor, with packets still flowing, so "no sound for 8 s" may fire on
- * every caller who just listens; and a real headset's quiet-room level has not
- * been measured (noise suppression can push an open mic near silence). Until the
- * founder's mobile call (D2) and a headset reading are in, the meters ship and
- * the warnings do not. Turning them on is this line; `levels.test.ts` covers the
- * logic either way.
+ * Off: a quiet Telnyx line reads -110 dBFS, under the floor, with packets still flowing, so "no sound for 8 s" may fire on every
+ * caller who just listens, and a real headset's quiet-room level has not been measured.
  */
 export const SILENCE_WARNINGS = false;
+
+/**
+ * Asks only whether her microphone has been heard at all since the answer (or an unmute, or the end of a hold). A working one
+ * passes this level with her first words; a quiet room with noise suppression does not. Once heard it says nothing until the next
+ * unmute.
+ */
+export const UNHEARD_DBFS = -55;
+export const UNHEARD_MS = 8000;
 
 export type Levels = { local: number | null; remote: number | null };
 export type SideState = "talking" | "quiet" | "none" | "unknown" | "muted" | "holding" | "held" | "reconnecting" | "connecting" | "dialling" | "ringing";
@@ -47,31 +44,24 @@ export type LineContext = {
   reconnecting: boolean;
   muted: boolean;
   held: boolean;
-  /** The provider has confirmed the hold. Until then the caller's lane shows what is measured ("holding"). */
+  /** Until then the caller's lane shows what is measured. */
   holdConfirmed: boolean;
-  /** The last Hold click, if any. */
   holdClickedAt: number | null;
-  /** This line's levels were calibrated on real calls (Telnyx, 1a). Twilio's were not: no warnings there. */
+  /** Calibrated on real Telnyx calls. Twilio's levels were not: no warnings there. */
   calibrated: boolean;
-  /**
-   * Plan 03 P2: a call this agent dialled, not answered yet — she is in her own room, the callee is being dialled or
-   * rung. The caller's lane is flat and says so (nobody is there to hear), never a silence; hers is measured as usual.
-   */
+  /** Nobody is there to hear, so the caller's lane is flat and never a silence. */
   waiting?: "dialling" | "ringing" | null;
 };
 /** `silentMs`: how long this side has been counted silent (the warning's clock), or null. */
 export type SideReading = { state: SideState; fill: number; silentMs: number | null };
-/** `armed`: silence warnings can fire on this line. */
-export type Reading = { caller: SideReading; you: SideReading; warning: Warning; armed: boolean };
+export type Reading = { caller: SideReading; you: SideReading; warning: Warning; armed: boolean; unheard: boolean };
 
-/** RMS of one analyser window, in dBFS. Digital zero is -Infinity (below any floor). */
 export function dbfsFromSamples(samples: Float32Array): number {
   let sum = 0;
   for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
   return 20 * Math.log10(Math.sqrt(sum / (samples.length || 1)));
 }
 
-/** Twilio's `volume` event: 0..1 over -100..-30 dB (louder clips at 1, which a meter can live with). */
 export function twilioVolumeToDb(volume: number): number {
   return -100 + 70 * volume;
 }
@@ -85,7 +75,6 @@ export function meterFill(db: number | null): number {
 function side() {
   let lastSpeechAt = -Infinity, belowSince: number | null = null, aboveSince: number | null = null, silentSince: number | null = null;
   return {
-    /** One reading; `suppressed` resets the silence count, which restarts once the suppression ends. */
     read(db: number | null, now: number, suppressed: boolean): { state: SideState; fill: number; silentMs: number | null } {
       if (db === null) {
         belowSince = aboveSince = silentSince = null;
@@ -108,9 +97,26 @@ function side() {
   };
 }
 
-/** One per call: feed it every sample, in time order. */
+/**
+ * The clock starts at the first measured reading while `open` (answered, neither muted nor holding). A closed call resets it, and
+ * a level that cannot be measured (null) starts the count again.
+ */
+export function micCheck() {
+  let since: number | null = null, heard = false;
+  return {
+    read(db: number | null, now: number, open: boolean): boolean {
+      if (!open) { since = null; heard = false; return false; }
+      if (heard) return false;
+      if (db === null) { since = null; return false; }
+      if (db >= UNHEARD_DBFS) { heard = true; since = null; return false; }
+      since ??= now;
+      return now - since >= UNHEARD_MS;
+    },
+  };
+}
+
 export function createClassifier(warnings: boolean = SILENCE_WARNINGS) {
-  const caller = side(), you = side();
+  const caller = side(), you = side(), heard = micCheck();
   return {
     read(levels: Levels, line: LineContext): Reading {
       const { now } = line;
@@ -120,18 +126,19 @@ export function createClassifier(warnings: boolean = SILENCE_WARNINGS) {
       const c = caller.read(levels.remote, now, callerQuiet);
       const y = you.read(levels.local, now, settling || line.muted || line.held);
       const armed = warnings && line.calibrated;
+      // Only where the levels are calibrated (Telnyx): Twilio's are its own volume scale, not dBFS.
+      const unheard = heard.read(levels.local, now, line.calibrated && !connecting && !line.reconnecting && !line.waiting && !line.muted && !line.held);
       const warning: Warning = !armed ? null
         : !callerQuiet && c.silentMs !== null && c.silentMs >= CALLER_SILENCE_MS ? "caller"
         : !(settling || line.muted || line.held) && y.silentMs !== null && y.silentMs >= MIC_SILENCE_MS ? "mic" : null;
       // What the agent did, or the line is doing, wins over the sound: a muted mic is "muted", not "no sound",
       // and its meter is empty (a held caller, a reconnecting or connecting line: the same).
       const over = (s: typeof c, own: SideState | null): SideReading => own ? { state: own, fill: 0, silentMs: null } : s;
-      // A dropped leg is reconnecting even though its connect time is gone.
       const shared = line.reconnecting ? "reconnecting" : connecting ? "connecting" : null;
-      // Held but not yet confirmed (review 1b M6): the caller may still be audible, so the lane keeps the measured level.
+      // Held but not yet confirmed: the caller may still be audible, so the lane keeps the measured level.
       const callerShown: SideReading = shared ? over(c, shared) : line.waiting ? over(c, line.waiting)
         : line.held && line.holdConfirmed ? over(c, "held") : line.held ? { ...c, state: "holding", silentMs: null } : c;
-      return { caller: callerShown, you: over(y, shared ?? (line.muted ? "muted" : null)), warning, armed };
+      return { caller: callerShown, you: over(y, shared ?? (line.muted ? "muted" : null)), warning, armed, unheard };
     },
   };
 }

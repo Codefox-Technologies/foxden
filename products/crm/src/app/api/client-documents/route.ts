@@ -21,17 +21,9 @@ const field = (form: FormData, name: string): string | undefined => {
 const tooLarge = () => NextResponse.json({ error: "The file is over 25 MB, the most one document version holds." }, { status: 413 });
 
 /**
- * `POST /api/client-documents`: a file or pasted text onto a company's or a
- * deal's Documents card. One gesture, so nothing but the file is
- * required: the title comes from its name or first line and the kind is
- * guessed by the service, which the card shows with its one-click change.
- * With `documentId` it is a new version of that document instead.
- *
- * The card fetches this, so a refused session is a 401 rather than the
- * sign-in page (`getAllowedUser`). The client's file name is only ever passed
- * on as a name; the service sanitises it and the bytes are typed from
- * themselves. The proxy refuses this path while the documents module is off;
- * so does this route.
+ * With `documentId` it is a new version of that document. A refused session is a 401 (`getAllowedUser`),
+ * as the card fetches this. The client's file name is only passed on as a name; the service sanitises it
+ * and types the bytes from themselves. Refused here too while the documents module is off.
  */
 export async function POST(req: NextRequest): Promise<NextResponse> {
   const user = await getAllowedUser();
@@ -51,8 +43,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   const upload = form.get("file");
   const file = upload instanceof File && upload.size > 0 ? upload : null;
   if (file && file.size > MAX_DOCUMENT_BYTES) return tooLarge();
-  // A form's encoding turns every line break of a text field into CRLF; what
-  // the person pasted had LF, and the text is kept as they gave it.
+  // A form's encoding turns every line break of a text field into CRLF; the text is kept as the person gave
+  // it.
   const raw = form.get("text");
   const text = typeof raw === "string" ? raw.replace(/\r\n/g, "\n") : undefined;
   const bytes = file ? Buffer.from(await file.arrayBuffer()) : undefined;

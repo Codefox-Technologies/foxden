@@ -19,15 +19,16 @@ x-logging: &default-logging
 
 services:
   db:
-    # postgres:17-alpine, pinned by digest: this file is staged onto customer boxes
+    # postgres:19-alpine, pinned by digest: this file is staged onto customer boxes
     # by `foxden init`, so a mutable tag is somebody else's upgrade decision
     # taken on our behalf. Re-pin deliberately. A new MAJOR reaches a box only
     # through deploy/pg-major-upgrade.sh: the deploy refuses to ship this line
     # while the box's data is on another major (.github/actions/pg-major-guard).
-    image: postgres@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
+    image: postgres@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
     restart: unless-stopped
     logging: *default-logging
     environment:
+      PGDATA: /var/lib/postgresql/data
       POSTGRES_USER: pampas
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in /opt/pampas/.env}
       POSTGRES_DB: pampas
@@ -79,6 +80,11 @@ services:
     # and the keys lib/config/env.ts reads: a key
     # added there must be added here, or named as the box's only.
     environment: &runtime-env
+      # 1 = the job worker (exports, file processing, emails, sweeps) runs inside this app process, from
+      # instrumentation.ts, and the `worker` service below stays off. 0 = it runs apart: set WORKER_IN_APP=0 in .env
+      # AND add `worker` to COMPOSE_PROFILES, or nothing leases the queue. A CSV export yields to
+      # the event loop as it builds (lib/exports/csv.ts), so it does not stall requests.
+      WORKER_IN_APP: ${WORKER_IN_APP:-1}
       APP_SECRET:
       BASE_URL:
       FORMS_ORIGIN:
@@ -112,10 +118,15 @@ services:
       COMMUNICATIONS_ORIGIN:
       CAPE_ORIGIN:
       LIBRARY_ORIGIN:
+      GROWTH_ORIGIN:
+      SECHURA_ORIGIN:
       # With LIBRARY_ORIGIN, every file is stored in Library. Blank = the volume.
       LIBRARY_FILES_SECRET:
       # Website leads: Fennec's WEBSITE_WEBHOOK_SECRET, an env pairing (`foxden link set`). Blank = pair in Settings.
       FENNEC_WEBSITE_SECRET:
+      # A form's Growth destination: the pair secret, the same as Growth's (`foxden link set`). Blank = no Growth choice.
+      GROWTH_PAMPAS_SECRET:
+      PAMPAS_SECHURA_SECRET:
       # Private hosts a delivery may reach (Fennec's own host is always one). Blank = public addresses only.
       SUITE_EVENTS_PRIVATE_TARGETS:
       PULSE_BUG_INTAKE_SECRET:
@@ -144,13 +155,19 @@ services:
       # box's .env AND grant `pampas` in the admin console first, in that order.
     volumes:
       - pampas-data:/data
+    # The in-app worker stops leasing on SIGTERM and a job in flight gets this long to finish; one cut off by the
+    # exit is put back by the lease reaper.
+    stop_grace_period: 30s
     depends_on:
       db:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
 
+  # Off by default: the app runs the job worker itself (WORKER_IN_APP=1, above). To run it apart, set
+  # WORKER_IN_APP=0 in .env and add `worker` to COMPOSE_PROFILES; never both (two workers would each lease jobs).
   worker:
+    profiles: ["worker"]
     image: ${PAMPAS_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-pampas:${TAG:-latest}
     restart: unless-stopped
     logging: *default-logging
@@ -165,57 +182,6 @@ services:
       migrate:
         condition: service_completed_successfully
 
-  # The suite's updater sidecar (packages/updater): pull, pg_dump, up -d, health
-  # gate, and on a failed gate the dump goes back and the previous build comes
-  # up. `foxden update` drives it with a signed /apply; nothing else does.
-  #
-  # Behind the `updater` profile, so a stack that never asked for it does not
-  # run a root-equivalent container: COMPOSE_PROFILES=updater in .env turns it
-  # on, and `foxden update` writes that (with UPDATER_SECRET) the first time.
-  # The image is the updater at this same TAG — every Pampas build publishes
-  # one (.github/actions/build-updater).
-  #
-  # The product's constants are `environment:`, which env_file cannot override:
-  # which database, which health URL, which app id the /apply is signed for.
-  # What an operator sets — the secret, the pull pair, the disk floor — comes
-  # from .env.
-  updater:
-    image: ${PAMPAS_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-updater:${TAG:-latest}
-    profiles: ["updater"]
-    restart: unless-stopped
-    logging: *default-logging
-    security_opt:
-      - no-new-privileges:true
-    env_file: .env
-    environment:
-      # The files this install runs. Without it the sidecar reads
-      # docker-compose.yml, which /opt/pampas does not have; an operator's own
-      # COMPOSE_FILE in .env still wins through the interpolation.
-      COMPOSE_FILE: ${COMPOSE_FILE:-docker-compose.deploy.yml}
-      UPDATER_APP_ID: pampas-updater
-      # POSTGRES_USER / POSTGRES_DB (both `pampas`) are read inside the db
-      # container, so nothing is restated here.
-      UPDATER_SNAPSHOT: pg:db
-      # In-network, past nginx. /api/healthz answers any Host (lib/proxy-rules.ts).
-      UPDATER_HEALTH_URL: http://app:3000/api/healthz
-      UPDATER_REGISTRY: ${PAMPAS_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}
-      UPDATER_MIN_FREE_GB: ${UPDATER_MIN_FREE_GB:-4}
-      # Whose `:latest` automatic updates follow (UPDATER_AUTO_UPDATE=1 in .env).
-      UPDATER_IMAGE: codefox-pampas
-    volumes:
-      # Root-equivalent access to the host's Docker daemon — what lets it pull
-      # and recreate its siblings. No ports: reachable only on this network.
-      - /var/run/docker.sock:/var/run/docker.sock
-      - .:/stack
-      - updater-state:/var/lib/updater
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9010/cgi-bin/health"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
-
 volumes:
   pampas-pg:
   pampas-data:
-  updater-state:

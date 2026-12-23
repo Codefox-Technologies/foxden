@@ -25,7 +25,9 @@ export function SessionWatch({ endpoint = "/api/auth/session" }: {
         if (!live || res.status !== 401) return;
         const body = (await res.json().catch(() => null)) as { signIn?: unknown } | null;
         const to = safeSignInPath(body?.signIn);
-        if (to && location.pathname !== to.split("?")[0]) location.assign(to);
+        if (!to || location.pathname === to.split("?")[0]) return;
+        // Signing in again comes back to this page, as every sign-in page reads `next`.
+        location.assign(`${to}${to.includes("?") ? "&" : "?"}next=${encodeURIComponent(location.pathname + location.search)}`);
       } catch {
         // Offline or the server restarting: nothing to say about the session.
       }

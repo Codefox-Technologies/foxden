@@ -4,25 +4,12 @@ import { providerTime, scalar, sequence, usableLabel } from "@/lib/driver/intake
 import type { RecordingStatusFact } from "@/lib/driver/types";
 
 /**
- * TeXML callbacks read into the neutral intake facts (DR §5 slice 1). Field
- * names are the documented ones (OpenAPI `Texml*Webhook`, webhook catalogue at
- * https://developers.telnyx.com/data/webhook-events.json); every reader here
- * is from docs and unconfirmed on a real call until TX-E4.
- *
- * Where TeXML has no equivalent of a field the Twilio reader uses, the neutral
- * value is "unknown", never invented:
- *  - `ReasonParticipantLeft` does not exist (G3): every `member.left` is
- *    `reasonClass: "unknown"`, so the voicemail redirect's effect rests on
- *    `recording.capturing` alone on this driver, and a caller's hang-up on
- *    the call-status `HangupSource` (the leg.ended fact's `endedBy`);
- *  - there are no hold/mute conference events (G2): `participant-hold` et al.
- *    are unknown events here and quarantine;
- *  - recording-status has no `RecordingStartTime` and no `ErrorCode`:
- *    `startedAt`/`errorCode` are null. `absent` is documented only for a
- *    REST-started call recording (profile B, slice 5); `<Record>` never sends it.
+ * TeXML callbacks read into the neutral intake facts. Where TeXML has no equivalent of a Twilio field the value is "unknown", never invented: there
+ * is no `ReasonParticipantLeft`, no hold or mute conference event, and no `RecordingStartTime` or `ErrorCode`. `absent` is sent only for a
+ * REST-started call recording, never by `<Record>`.
  */
 
-/** G7: strict on purpose — ids are OBS-2/24 controls. `v2:`/`v3:` call-control ids are base64url; the rest are UUIDs. */
+/** Strict on purpose. `v2:`/`v3:` call-control ids are base64url; the rest are UUIDs. */
 export const telnyxIds = {
   call: (value: string | null): value is string => value !== null && /^v[23]:[A-Za-z0-9_-]{16,128}$/.test(value),
   uuid: (value: string | null): value is string => value !== null && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value),
@@ -30,7 +17,6 @@ export const telnyxIds = {
 
 export const TELNYX_TERMINAL_CALL_STATUSES: readonly string[] = ["completed", "busy", "failed", "no-answer", "canceled"];
 
-/** Documented TeXML `StatusCallbackEvent`s, as the neutral observation types Twilio's also map to. */
 const CONFERENCE_TYPES: Record<string, string> = {
   "conference-start": "session.started", "conference-end": "session.ended",
   "participant-join": "member.joined", "participant-leave": "member.left",
@@ -38,9 +24,8 @@ const CONFERENCE_TYPES: Record<string, string> = {
 };
 
 /**
- * One key, length-prefixed so no caller-chosen term can make two tuples one
- * (the argument in `twilio/dedupe.ts`), in a `telnyx.` namespace so no
- * Telnyx occurrence can ever collide with a Twilio one.
+ * Length-prefixed so no caller-chosen term can make two tuples one, and in a `telnyx.` namespace so it can never
+ * collide with a Twilio key.
  */
 function key(kind: string, parts: Array<string | null>): string | null {
   if (parts.some(p => p !== null && (p.length > 256 || p.includes(" ") || p.includes("\0")))) return null;
@@ -48,10 +33,8 @@ function key(kind: string, parts: Array<string | null>): string | null {
 }
 
 /**
- * The instance's own connections: an account-wide signature proves the
- * account, not the environment. Slice 3 (DV C3a): the agent's browser leg is
- * placed on the "Cape agents" credential connection, so its callbacks may name
- * that connection rather than the TeXML app — both are ours.
+ * An account-wide signature proves the account, not the environment. The agent's browser leg is on the credential connection, so its callbacks may
+ * name that rather than the TeXML app; both are ours.
  */
 export type OurConnections = string | readonly string[];
 function ourApp(p: URLSearchParams, ours: OurConnections): boolean {
@@ -62,11 +45,10 @@ export function telnyxCallStatusReader(texmlAppId: OurConnections): CallStatusRe
   const read = (p: URLSearchParams): CallStatusFields => {
     const account = scalar(p, "AccountSid"), call = scalar(p, "CallSid"), status = scalar(p, "CallStatus");
     if (!telnyxIds.uuid(account) || !telnyxIds.call(call) || !status) throw new Error("invalid_call_identity");
-    // Real: `caller` when a queued caller hung up (inbox 471), `callee` when Cape ended the call (TX-E4).
     const source = scalar(p, "HangupSource");
     return { scope: account, call, status, sequence: sequence(scalar(p, "SequenceNumber")), providerTime: providerTime(p, "Timestamp"),
       endedBy: source === "caller" || source === "callee" ? source : null,
-      // Plan 03 P1 (OpenAPI `TexmlCallCompletedWebhookSchema`): what an outbound call's system outcome is read from.
+      // What an outbound call's system outcome is read from.
       sipCause: scalar(p, "SipHangupCause"), answeredTime: scalar(p, "AnsweredTime") };
   };
   return {
@@ -110,11 +92,9 @@ export function telnyxConferenceReader(texmlAppId: OurConnections): ConferenceRe
   };
 }
 
-/** `absent` since slice 5: documented for a REST-started call recording (`StartTeXMLCallRecording`'s
- * `RecordingStatusCallbackEvent`); `<Record>` never sends it. */
+/** `absent` is sent only for a REST-started call recording, never by `<Record>`. */
 const RECORDING_STATUSES = ["in-progress", "completed", "absent"] as const;
 
-/** TeXML's recording-status callback, as the neutral fact the engine applies. `null` is malformed. */
 export function readTelnyxRecordingStatus(body: string): RecordingStatusFact | null {
   const p = new URLSearchParams(body);
   try {
@@ -127,7 +107,6 @@ export function readTelnyxRecordingStatus(body: string): RecordingStatusFact | n
   } catch { return null; }
 }
 
-/** The recording-status occurrence: `(RecordingSid, RecordingStatus)`, as on Twilio. */
 export function telnyxRecordingStatusKey(p: URLSearchParams): string | null {
   const fact = readTelnyxRecordingStatus(p.toString());
   return fact ? key("recording-status", [fact.recordingId, fact.status]) : null;

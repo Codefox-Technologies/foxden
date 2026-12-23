@@ -1,25 +1,8 @@
 /**
- * The trash's final removal (design §7.1, §5.3): a page trashed more than `TRASH_DAYS` ago is deleted
- * for good, with everything that is its own: its versions, its live doc's log, its clashes, the links
- * it holds, its search row, its write receipts, and for a file what lib/files/purge.ts takes from a
- * purged file version (its references to its bytes, its extracted text, its download links, the
- * `purgeFileDerived` seam). Favourites and visits go with the page row (their keys cascade). A page a
- * room or a share pins is kept (`pinnedPages` in ./pins.ts), and so is every page
- * above it, because a page goes only with all of its children.
- *
- * One transaction per space, in lib/doc/log.ts's lock order: the pages' locks (ascending id), then the
- * space's tree lock, which a restore takes too, so a page restored at the last moment is either
- * restored or gone, never half of each. What is still expired is read again under the locks.
- * Versions are deleted inside `SET LOCAL library.purge = 'on'`, the one way 0001's trigger lets a
- * version go, and each page removed leaves an `audit` row with no actor (the system acted).
- *
- * Deleting the `blob_refs` (a file version's own bytes, and the images a doc page holds) sets
- * `unreferenced_since` on a blob nothing else uses, so the files sweeper reclaims its bytes after the
- * retention period (§15.3). A link from another page to a
- * removed one becomes unresolved, as a link to a title nobody has written yet is.
- *
- * It runs in the extractor service's hourly sweep (lib/files/extractor.ts), just before the blob
- * sweeper. Two passes at once are harmless: each re-reads its pages under their locks.
+ * A page a room or a share pins is kept, and every page above it, since a page goes only with all of its
+ * children. The page locks (ascending id) come before the space's tree lock, which a restore takes too, so
+ * a page restored at the last moment is restored or gone, never half. What is expired is read again under
+ * the locks. Versions go only inside `SET LOCAL library.purge = 'on'`.
  */
 import { and, eq, inArray, lt, or, sql } from "drizzle-orm";
 import { getDb, type Db, type Tx } from "@/lib/db/client";
@@ -33,7 +16,6 @@ import { purgeFileDerived } from "./seams";
 
 const expired = () => lt(pages.trashedAt, trashCutoff());
 
-/** Removes every page past the trash's window that nothing pins; answers which went. */
 export async function removeExpiredTrash(db: Db = getDb()): Promise<{ removed: string[] }> {
   const due = await db.selectDistinct({ spaceId: pages.spaceId }).from(pages).where(expired());
   const removed: string[] = [];
@@ -86,10 +68,8 @@ async function removeInSpace(db: Db, spaceId: string): Promise<string[]> {
 }
 
 /**
- * Deletes these pages for good, with everything that is each one's own (the list at the top of this file), in the
- * caller's transaction, which holds their locks. Answers how many versions went with each page. The trash's final
- * removal calls it for what nothing pins; a deleted space's final removal (lib/spaces/lifecycle.ts, 0094) for every
- * page the space has. The caller writes the audit rows.
+ * The caller holds the pages' locks and writes the audit rows. Answers how many versions went with each
+ * page.
  */
 export async function deletePagesForGood(tx: Tx, ids: string[], organisationOf: ReadonlyMap<string, string>): Promise<Map<string, number>> {
   if (!ids.length) return new Map();

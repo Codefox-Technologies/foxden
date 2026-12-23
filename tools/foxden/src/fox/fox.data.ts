@@ -150,4 +150,5 @@ export const SPECIES: readonly Species[] = [
   { id: "corsac", displayName: "Corsac", family: "den", species: "corsac fox", descriptor: "Sign", accent: { light: "#948C82", dark: "#A39A8F" } },
   { id: "pampas", displayName: "Pampas", family: "den", species: "pampas fox", descriptor: "Forms", accent: { light: "#A4604E", dark: "#DA9580" } },
   { id: "library", displayName: "Vulpes", family: "den", species: null, descriptor: "Library", accent: { light: "#2F7A6C", dark: "#7CC2B2" } },
+  { id: "growth", displayName: "Swift", family: "den", species: "swift fox", descriptor: "Growth", accent: { light: "#067555", dark: "#8AE4BF" } },
 ];

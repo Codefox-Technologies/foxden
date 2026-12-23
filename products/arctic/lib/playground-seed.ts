@@ -1,25 +1,15 @@
+import { newBookingId } from "@/lib/ids";
 import { createHash, randomBytes } from "node:crypto";
 import { withBasePath } from "@codefox/shared/http/base-path";
 import { actionItemId } from "@/lib/action-items";
 import { createBookingType, defaultBookingTypeInput } from "@/lib/booking";
 import { appendTranscriptSegment, deleteMeeting, getDb, listMeetings, upsertMeeting } from "@/lib/db";
-import { notify } from "@/lib/notifications";
+import { announceShared, notifyNotesReady } from "@/lib/notifications";
 import type { InvitedAttendee, Meeting, TranscriptSegment } from "@/lib/types";
 
-// What a playground visitor finds in their own workspace: a week that looks lived in. A team of
-// twelve with faces, a history of finished calls to read, search and ask about, a couple of calls
-// already done today, and a schedule with more to come, so nothing needs connecting first.
-//
-// Two parts. The history is written once per workspace. The day is written on the first sign-in
-// of each (UTC) day, relative to that moment: the previous day's calls that never happened go, its
-// finished calls stay as history. Every sign-in asks (lib/admission.ts) and each part answers once.
-//
-// Nothing here can reach a real call. The upcoming rows are calendar rows with no connection
-// behind them, so their owner's rule is "none": the due sweep never sends a notetaker (lib/sync.ts)
-// and settles each one as `not_recorded` once its time passes. Their links are placeholders.
-// The people use example.com addresses (reserved, never delivered); the faces are DiceBear's
-// Notionists (CC0), in public/playground/people. All of it is deleted with the rest after the
-// retention window.
+// The history is written once per workspace; the day on the first sign-in of each UTC day. Nothing here can
+// reach a real call: the upcoming rows have no calendar connection, so no notetaker is ever sent. The people
+// use example.com addresses, which are never delivered; the faces are DiceBear's Notionists (CC0).
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -50,7 +40,7 @@ type Line = [who: Person, text: string];
 interface Finished {
   key: string;
   title: string;
-  /** Start, relative to the moment the part is written. Negative: in the past. */
+  /** Relative to the moment it is written; negative is the past. */
   at: number;
   minutes: number;
   platform: keyof typeof URLS;
@@ -61,7 +51,7 @@ interface Finished {
   actions: Array<{ text: string; owner: Person; done?: boolean }>;
   notes: string;
   lines: Line[];
-  /** Filed in the archive the day after the call, so the Archive view has something in it. */
+  /** The day after the call, so the Archive has something in it. */
   archived?: boolean;
 }
 
@@ -72,7 +62,6 @@ interface Upcoming {
   minutes: number;
   platform: keyof typeof URLS;
   people: Person[];
-  /** One invitee who has not answered yet, so the schedule shows a mix. */
   pending?: Person;
 }
 
@@ -246,7 +235,6 @@ const HISTORY: Finished[] = [
   },
 ];
 
-/** The day's finished calls, earlier today. */
 const TODAY_DONE: Finished[] = [
   {
     key: "standup",
@@ -342,7 +330,7 @@ const URLS: Record<Exclude<Meeting["platform"], "unknown">, string> = {
 const hash = (s: string) => createHash("sha256").update(s).digest("hex").slice(0, 16);
 const emailOf = (p: Person) => `${p.slug.replace(/-/g, ".")}@example.com`;
 const imageOf = (p: Person) => withBasePath(`/playground/people/${p.slug}.svg`);
-/** To the quarter hour, so a seeded call never starts at 10:07. */
+/** So a seeded call never starts at 10:07. */
 const quarter = (ms: number) => Math.round(ms / (15 * MIN)) * 15 * MIN;
 
 function attendees(people: Person[], pending?: Person): InvitedAttendee[] {
@@ -427,7 +415,6 @@ async function writeFinished(orgId: string, userId: string, id: string, s: Finis
   for (const seg of segments) await appendTranscriptSegment(meeting.botId!, seg);
 }
 
-/** Two links, and three guests booked on them over the coming days. */
 async function writeBooking(orgId: string, userId: string, now: number): Promise<void> {
   const db = getDb();
   if (!db) return;
@@ -452,14 +439,14 @@ async function writeBooking(orgId: string, userId: string, now: number): Promise
     await db`
       insert into bookings (id, type_id, user_id, org_id, title, starts_at, ends_at, guest_name, guest_email, guest_note,
                             guest_time_zone, status, cancel_token_hash)
-      values (${`bk_${randomBytes(12).toString("base64url")}`}, ${type.id}, ${userId}, ${orgId}, ${`${type.title} with ${name}`},
+      values (${newBookingId("bk")}, ${type.id}, ${userId}, ${orgId}, ${`${type.title} with ${name}`},
               ${new Date(start).toISOString()}, ${new Date(start + minutes * 60_000).toISOString()}, ${name}, ${email}, ${note},
               ${"Europe/London"}, ${"confirmed"}, ${hash(randomBytes(16).toString("hex"))})
       on conflict do nothing`;
   }
 }
 
-/** The id prefixes: `seed_h` for the history, `seed_d<day>_` for a day's calls. */
+/** `seed_h` for the history, `seed_d<day>_` for a day's calls. */
 const historyId = (orgId: string, key: string) => `seed_h${hash(`${orgId}:${key}`)}`;
 const dayTag = (now: number) => new Date(now).toISOString().slice(0, 10).replace(/-/g, "");
 const dayId = (orgId: string, day: string, key: string) => `seed_d${day}_${hash(`${orgId}:${day}:${key}`)}`;
@@ -469,20 +456,17 @@ export async function seedPlaygroundWorkspace(orgId: string, userId: string, now
   const ids = new Set(existing.map((m) => m.id));
 
   if (!ids.has(historyId(orgId, HISTORY[0]!.key))) {
-    // The first samples (`seed_<hash>`, "Sample: ..."), which this history replaces.
+    // The first samples (`seed_<hash>`), which this history replaces.
     for (const m of existing) if (/^seed_[0-9a-f]{16}$/.test(m.id)) await deleteMeeting(m.id, orgId);
     for (const s of HISTORY) await writeFinished(orgId, userId, historyId(orgId, s.key), s, quarter(now + s.at));
-    // The bell: what happened on these calls while the visitor was away, and one a teammate shared.
-    await notify([
-      { userId, kind: "notes_ready", meetingId: historyId(orgId, "staging"), meetingTitle: "Weekly sync: who broke staging?" },
-      { userId, kind: "meeting_shared", meetingId: historyId(orgId, "crit"), meetingTitle: "Design crit: the new onboarding (bring opinions)", actorName: "Sam Rivera" },
-    ]);
+    await notifyNotesReady({ id: historyId(orgId, "staging"), title: "Weekly sync: who broke staging?", createdBy: userId });
+    await announceShared([userId], { id: historyId(orgId, "crit"), title: "Design crit: the new onboarding (bring opinions)" }, "Sam Rivera");
   }
   await writeBooking(orgId, userId, now);
 
   const day = dayTag(now);
   if (ids.has(dayId(orgId, day, TODAY_DONE[0]!.key))) return;
-  // An earlier day's calls that never happened would double today's schedule: they go, its finished calls stay.
+  // An earlier day's calls that never happened would double today's schedule; its finished calls stay.
   for (const m of existing) {
     if (m.id.startsWith("seed_d") && !m.id.startsWith(`seed_d${day}_`) && m.status !== "done") await deleteMeeting(m.id, orgId);
   }

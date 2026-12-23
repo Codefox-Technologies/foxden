@@ -1,64 +1,39 @@
 /**
- * The dialling regions Fennec knows how to read a bare national number in.
- *
- * This lives in `common/` rather than in `config/env.ts` because it is domain
- * data, not configuration: the env var chooses *which* of these applies, and
- * that accessor is the part that belongs beside the schema. Keeping the table
- * there also made `packages/shared`'s env-example parity check read `NONE:`,
- * `AE:`, `ZA:` as environment variables Fennec reads but never documents —
- * which is exactly the kind of thing that check is right to notice, and a fair
- * sign the table was in the wrong file.
+ * In `common/` rather than `config/env.ts`: domain data, and packages/shared's env-example parity check
+ * would read `NONE:`, `AE:` as undocumented environment variables.
  */
 
 /**
- * The dialling region a bare national phone number is read as.
- *
- * `normalized_phone` is the contact dedup key and the inbound-call attribution
- * key, so the country this defaults to is not a display preference — it is
- * part of every contact's stored identity. It was `+971`, compiled in, and on
- * a South African instance that silently turned "082 123 4567" into
- * `+971821234567`: well-formed, unrejected, matching no call that ever comes
- * in, and dialled by click-to-call.
- *
- * `nationalLengths` are the lengths of the national significant number — the
- * digits after the calling code, without the trunk prefix — because that is
- * what both ways of writing a local number share: "082 123 4567" is the trunk
- * "0" and nine of them, "82 123 4567" is the nine alone. Each length is a
- * promise that a number of it written without a "+" is local, which is how a
- * phone reads it too, so a region lists the lengths its plan has and no
- * others. NONE exists precisely so a book that spans countries can decline to
- * guess.
+ * `normalized_phone` is the dedup and call attribution key, so the region is part of every contact's
+ * stored identity. `nationalLengths` are the digits after the calling code, without the trunk prefix. Each
+ * length is a promise that a number of it written without a "+" is local, so a region lists only the
+ * lengths its plan has. NONE is for a book that spans countries.
  */
 export interface PhoneRegion {
   /** ISO 3166-1 alpha-2, or NONE. */
   code: string;
   /** E.164 country calling code, no "+". Empty for NONE. */
   callingCode: string;
-  /** Dialled before a national number inside the country ("0"), or "" where
-   *  the plan has none. */
+  /** Dialled before a national number inside the country ("0"), or "" where the plan has none. */
   trunkPrefix: string;
-  /** Dialled before an international number, where that is not the "00"
-   *  every region reads anyway. */
+  /** Dialled before an international number, where that is not the "00" every region reads anyway. */
   intlPrefix?: string;
-  /** Lengths of the national significant number, without the trunk prefix. */
+  /** Without the trunk prefix. */
   nationalLengths: number[];
-  /** The leading "0" of a national number is part of it and stays after the
-   *  calling code (Italy: "06 1234 5678" is +39 06 1234 5678), so it is not a
-   *  trunk prefix to drop. Such a region lists no `trunkPrefix`, and its
-   *  `nationalLengths` count that "0". */
+  /**
+   * The leading "0" is part of the number and stays after the calling code (Italy: "06 1234 5678" is +39 06
+   * 1234 5678). Such a region lists no `trunkPrefix`, and its `nationalLengths` count that "0".
+   */
   keepsTrunkZero?: boolean;
 }
 
 export const PHONE_REGIONS = {
-  /** No expansion: a leading-zero number is left unresolved rather than
-   *  guessed at. The right answer for a book that spans countries. */
+  /** A leading-zero number is left unresolved rather than guessed at. */
   NONE: { code: "NONE", callingCode: "", trunkPrefix: "", nationalLengths: [] },
-  /** Mobiles are nine digits (50 123 4567), landlines a one-digit area and
-   *  seven more. */
+  /** Mobiles nine digits (50 123 4567), landlines a one-digit area and seven more. */
   AE: { code: "AE", callingCode: "971", trunkPrefix: "0", nationalLengths: [8, 9] },
   ZA: { code: "ZA", callingCode: "27", trunkPrefix: "0", nationalLengths: [9] },
-  /** Ten digits nearly everywhere; nine for 0800 freephone and a few small
-   *  exchanges, which the table accepted before it was written this way. */
+  /** Ten digits nearly everywhere; nine for 0800 freephone and a few small exchanges. */
   GB: { code: "GB", callingCode: "44", trunkPrefix: "0", nationalLengths: [9, 10] },
   FR: { code: "FR", callingCode: "33", trunkPrefix: "0", nationalLengths: [9] },
   IN: { code: "IN", callingCode: "91", trunkPrefix: "0", nationalLengths: [10] },
@@ -66,15 +41,12 @@ export const PHONE_REGIONS = {
   NG: { code: "NG", callingCode: "234", trunkPrefix: "0", nationalLengths: [10] },
   /** Landlines nine digits, mobiles ten. */
   EG: { code: "EG", callingCode: "20", trunkPrefix: "0", nationalLengths: [9, 10] },
-  /** US/Canada: the whole North American plan shares +1 and ten-digit
-   *  numbers. No trunk prefix is listed because the "1" dialled before a
-   *  long-distance number is the country code as well, so "1 212 555 0132"
-   *  already comes out as +12125550132 as an international number missing
-   *  its "+". A call abroad starts "011", which no number here can: an area
-   *  code starts 2 to 9. */
+  /**
+   * The whole North American plan. No trunk prefix is listed because the "1" dialled first is the country
+   * code as well, so "1 212 555 0132" already comes out right. A call abroad starts "011", which no number
+   * here can: an area code starts 2 to 9.
+   */
   US: { code: "US", callingCode: "1", trunkPrefix: "", intlPrefix: "011", nationalLengths: [10] },
-  // Added after the smoke test, which found the list stopped at ten.
-  // Each is its plan's calling code, trunk prefix and national lengths.
   /** Canada shares the North American plan with the US. */
   CA: { code: "CA", callingCode: "1", trunkPrefix: "", intlPrefix: "011", nationalLengths: [10] },
   /** Mobiles nine digits (83 123 4567), landlines seven to nine with the area code. */
@@ -95,17 +67,18 @@ export const PHONE_REGIONS = {
   /** Landlines eight digits, mobiles nine. */
   DZ: { code: "DZ", callingCode: "213", trunkPrefix: "0", nationalLengths: [8, 9] },
   TN: { code: "TN", callingCode: "216", trunkPrefix: "", nationalLengths: [8] },
-  /** Landlines keep their "0" after +39 and run six to eleven digits with it;
-   *  mobiles start with 3 and are nine to ten (a few older ones eleven). */
+  /**
+   * Landlines keep their "0" after +39 and run six to eleven digits with it; mobiles start with 3 and are
+   * nine to ten (a few older ones eleven).
+   */
   IT: { code: "IT", callingCode: "39", trunkPrefix: "", keepsTrunkZero: true, nationalLengths: [6, 7, 8, 9, 10, 11] },
 } as const satisfies Record<string, PhoneRegion>;
 
-/** The picker's order: none first, then the countries by name. */
 export function pickerRegions(codes: readonly string[]): string[] {
   return [...codes].sort((a, b) => (a === "NONE" ? -1 : b === "NONE" ? 1 : regionName(a).localeCompare(regionName(b))));
 }
 
-/** What a person picking a region reads: the country's name and its code ("United Kingdom (GB)"). */
+/** "United Kingdom (GB)". */
 export function regionName(code: string): string {
   if (code === "NONE") return "None: read no number as national";
   if (code === "US") return "United States (US)";
@@ -116,22 +89,20 @@ export function regionName(code: string): string {
 export type PhoneRegionCode = keyof typeof PHONE_REGIONS;
 
 /**
- * What an instance gets while nobody has said: no country, so a number without
- * "+" is never read as anybody's national number (Anselm: a fresh install
- * must not silently be Dubai). The Overview asks the first admin.
+ * No country, so a number without "+" is never read as anybody's national number. The Overview asks the
+ * first admin.
  */
 export const FALLBACK_PHONE_REGION: PhoneRegionCode = "NONE";
 
-// ponytail: one value per process, kept like the stored time zone (`time-zone.ts`).
+// One value per process, kept like the stored time zone (`time-zone.ts`).
 const STORED_REGION = Symbol.for("fennec.storedPhoneRegion");
 const stored = globalThis as { [STORED_REGION]?: string };
 
-/** The region stored on the instance (`phone_region`), as the last settings read found it. */
 export function rememberStoredPhoneRegion(code: string | undefined): void {
   stored[STORED_REGION] = code?.trim().toUpperCase() || undefined;
 }
 
-/** The region somebody chose: `PHONE_REGION` on the box first, else the instance's own; undefined while neither says. */
+/** `PHONE_REGION` on the box first, else the instance's own; undefined while neither says. */
 export function configuredPhoneRegion(): string | undefined {
   return process.env.PHONE_REGION?.trim().toUpperCase() || stored[STORED_REGION];
 }

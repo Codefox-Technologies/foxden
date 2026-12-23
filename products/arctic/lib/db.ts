@@ -10,7 +10,6 @@ import type {
   CalendarProvider,
   Meeting,
   MeetingChatMessage,
-  MeetingFailureCode,
   TranscriptSegment,
 } from "./types";
 import {
@@ -19,6 +18,7 @@ import {
   AUTO_SHARE_RULES,
   CALENDAR_PROVIDERS,
   canViewMeeting,
+  isActive,
   ORG_CALENDAR_OPTED_OUT,
   normalizeRecordings,
   normalizeTranscriptSource,
@@ -34,34 +34,40 @@ import {
 } from "./transcript-crypto";
 import type { TranscriptProtectionCounts } from "./transcript-protection";
 import { TRANSCRIPT_CHUNK_SEC } from "./transcript-turns";
+import {
+  contentIndexTerms,
+  knownSealKeyIds,
+  openContent,
+  sealContent,
+  SealedContentError,
+  sealTargetKeyId,
+} from "./sealed-content";
+import {
+  decodeListedRow,
+  decodeMeetingRow,
+  meetingTargetKeyId,
+  openMeetingContent,
+  sealMeetingContent,
+  SEALED_FIELDS,
+  splitContent,
+  type SealedMeetingRow,
+} from "./meeting-seal";
 import { calendarJoinSlot } from "./join-slot";
 import { KNOCK_GRACE_MS, KNOCKING_STATUSES } from "./knock-guard";
-import { readEnabledFeatureSchemas } from "./feature-schema";
 import { bareEventId, deletedJoinSlot, FINISHED, type DeletedCalRow } from "./sync-plan";
 
 /**
- * Persistence for meetings + transcripts.
- *
- * Each meeting is stored as a single JSON document (`data jsonb`) keyed by id,
- * with a few promoted columns (status, started_at, bot_id, org_id,
- * calendar_event_id, join_slot) for indexing and webhook lookups. Transcript
- * segments live in their own table so appends are atomic + idempotent under
- * concurrent webhooks.
- *
- * Backed by Postgres at DATABASE_URL (the stack's `db` service in production,
- * lib/schema.pg.sql). When DATABASE_URL is unset an in-memory Map is used
- * instead — the app runs end-to-end with no DB. (Non-persistent; single-process
- * only.)
+ * A meeting is one JSON document (`data`) with a few promoted columns for indexes and webhook lookups.
+ * Transcript segments have their own table, so appends are atomic and idempotent. Without DATABASE_URL an
+ * in-memory Map is used.
  */
 
 export type Sql = postgres.Sql;
 
 /**
- * One pool per process, on globalThis. Next compiles route handlers and
- * instrumentation into separate bundles, each with its own copy of this module;
- * a module-level pool would open one per bundle and walk the server toward its
- * connection limit. Keyed by URL so a test that points DATABASE_URL at a fresh
- * database gets a fresh pool.
+ * On globalThis: Next bundles route handlers and instrumentation separately, and a pool per bundle would walk
+ * the server toward its connection limit. Keyed by URL so a test pointing at a fresh database gets a fresh
+ * pool.
  */
 const globalForDb = globalThis as unknown as {
   __arcticDb?: { url: string; sql: Sql };
@@ -71,13 +77,11 @@ const globalForDb = globalThis as unknown as {
 function openDb(url: string): Sql {
   return postgres(url, {
     max: 10,
-    // Every boot re-applies the schema, and each `if not exists` is a NOTICE.
+    // Every boot applies the schema again, and each `if not exists` is a NOTICE.
     onnotice: () => {},
-    // A missing optional field binds as NULL, as it did under better-sqlite3's
-    // explicit `?? null`s — never as a driver error mid-webhook.
+    // A missing optional field binds as NULL, never as a driver error in the middle of a webhook.
     transform: { undefined: null },
-    // int8 as a JS number: `seq`, epoch-second columns and every count(*).
-    // Values here are row counts and sequence numbers, far below 2^53.
+    // int8 as a JS number: values here are far below 2^53.
     types: {
       bigint: { to: 20, from: [20], serialize: (x: number) => String(x), parse: (x: string) => Number(x) },
     },
@@ -85,9 +89,8 @@ function openDb(url: string): Sql {
 }
 
 /**
- * The pool, opened on first use — NOT at module import, so `next build` (which
- * imports this module in parallel page-data workers) never connects. Callers
- * capture `const db = getDb()` and keep the existing `if (!db)` fallbacks.
+ * Opened on first use, never at import: `next build` imports this module and must not connect. Null without a
+ * database.
  */
 export function getDb(): Sql | null {
   const url = process.env.DATABASE_URL?.trim();
@@ -99,63 +102,46 @@ export function getDb(): Sql | null {
   return sql;
 }
 
-/** Close the pool (tests, and scripts that must exit). */
 export async function closeDb(): Promise<void> {
   const held = globalForDb.__arcticDb;
   globalForDb.__arcticDb = undefined;
   globalForDb.__arcticSecrets = undefined;
-  // A reclaim pass still running would otherwise fail on the closed pool.
+  // A reclaim pass still running would fail on the closed pool.
   await vacuumRunning;
   if (held) await held.sql.end({ timeout: 5 });
 }
 
-/**
- * Whether a database is configured (DATABASE_URL set). Deliberately checks the
- * env, NOT `getDb()`, so a liveness/config probe never opens a connection.
- */
+/** Checks the env, not `getDb()`, so a probe never opens a connection. */
 export function dbConfigured(): boolean {
   return !!process.env.DATABASE_URL?.trim();
 }
 
-/** True for a Postgres unique-constraint violation (SQLSTATE 23505), however many wrappers deep. */
 export { isUniqueViolation } from "@codefox/shared/http/action";
 
 /**
- * Apply the schema file and the enabled features' schemas. Idempotent (every
- * `create ... if not exists`, `create or replace function`), and in one
- * transaction under an advisory lock, so two processes booting at once cannot
- * interleave their DDL. Production applies it through scripts/migrate.mjs;
- * tests call this directly.
+ * Idempotent, and one transaction under an advisory lock, so two processes booting at once cannot interleave
+ * their DDL. Production goes through scripts/migrate.mjs.
  */
 export async function applySchema(): Promise<void> {
   const db = getDb();
   if (!db) return;
   const core = readFileSync(join(process.cwd(), "lib", "schema.pg.sql"), "utf8");
-  const features = readEnabledFeatureSchemas();
   await db.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(${SCHEMA_LOCK})`;
     await tx.unsafe(core);
-    for (const feature of features) await tx.unsafe(feature.sql);
   });
 }
-/** Advisory-lock key for schema application; scripts/migrate.mjs uses the same. */
+/** scripts/migrate.mjs uses the same key. */
 const SCHEMA_LOCK = 7_301_990_001;
 
 /**
- * Reclaim the space deleted content occupied. Postgres leaves a deleted row's
- * bytes in the table file until VACUUM marks them reusable and later writes
- * cover them — there is no equivalent of SQLite's `secure_delete`, which
- * zeroed freed pages on the spot. A plain VACUUM (no exclusive lock; the
- * database is megabytes) removes the dead rows and their index entries, so
- * nothing can read them back through the database. It does not overwrite the
- * bytes on disk, and the write-ahead log keeps them until it recycles its
- * segments. Best effort and off the request path: logged, never thrown — the
- * delete itself has already committed. Calls that land while one runs fold
- * into a single follow-up pass.
+ * A plain VACUUM, so deleted rows cannot be read back through the database. It does not overwrite the bytes on
+ * disk, and the write-ahead log keeps them until it recycles its segments. Best effort: logged, never thrown,
+ * because the delete has already committed. Calls that land while one runs fold into one more pass.
  */
 let vacuumRunning: Promise<void> | null = null;
 let vacuumAgain = false;
-function reclaimDeleted(db: Sql): void {
+export function reclaimDeleted(db: Sql): void {
   if (vacuumRunning) {
     vacuumAgain = true;
     return;
@@ -174,10 +160,7 @@ function reclaimDeleted(db: Sql): void {
   });
 }
 
-// ---- In-memory fallback ------------------------------------------------------
-// Stored on globalThis so the Map is shared across route bundles and survives
-// HMR reloads in dev. (Non-persistent; single process only — real deployments
-// set DATABASE_URL.)
+// On globalThis so route bundles share it and it survives hot reloads. Single process only.
 
 const globalForMem = globalThis as unknown as {
   __recallMem?: Map<string, Meeting>;
@@ -185,28 +168,20 @@ const globalForMem = globalThis as unknown as {
 };
 type MemDeletedEvent = DeletedCalRow & { orgId: string; deletedAt: string };
 const mem: Map<string, Meeting> = globalForMem.__recallMem ?? (globalForMem.__recallMem = new Map());
-/** deleted_calendar_events, keyed by owner user id and bare event id (its primary key). */
+/** Keyed by owner user id and bare event id, as the table's primary key is. */
 const memDeletedEvents: Map<string, MemDeletedEvent> =
   globalForMem.__recallDeletedEvents ?? (globalForMem.__recallDeletedEvents = new Map());
 
-/**
- * The admin rung, as a bind value. The visibility predicate tests `${flag} = 1`
- * rather than binding a boolean, so there is exactly one place for the
- * polarity to be wrong, and it is named after what it means.
- */
+/** `1` for an admin: the visibility predicate tests `${flag} = 1`. */
 function adminFlag(role: Role): 0 | 1 {
   return role === "admin" ? 1 : 0;
 }
 
 /**
- * Who may read a meeting, as a where-clause over `meetings`: in the viewer's
- * org AND (shared with the org, shared with admins and the viewer is one,
- * created by the viewer, or naming the viewer as an invited attendee or a
- * per-person share). One fragment for listMeetings, getMeeting,
- * canViewMeetingById and getMeetingAccessById, so they cannot drift into
- * disagreeing about who may read a meeting. `lib/types.ts` canViewMeeting is
- * the same rule for the in-memory store. Exported for the suite graph's find
- * and may-see (`lib/suite-read.ts`), which must agree with all four.
+ * Who may read a meeting: in the viewer's org, and shared with the org, shared with admins and the viewer is
+ * one, created by the viewer, named in the owner's shares, or, above `private` only, invited. At `private` an
+ * invitation is not a grant. Every read uses this one fragment; `canViewMeeting` in `lib/types.ts` is the same
+ * rule for the in-memory store, and `lib/suite-read.ts` must agree too.
  */
 export function visibleTo(
   db: Sql,
@@ -219,43 +194,57 @@ export function visibleTo(
   return db`meetings.org_id = ${orgId}
     and ((meetings.visibility = 'org' or (meetings.visibility = 'admins' and ${adminFlag(viewerRole)}::int = 1))
       or meetings.created_by = ${viewerUserId}
-      or exists (select 1 from jsonb_array_elements(arctic_arr(meetings.data->'invitedAttendees')) je
-                  where lower(je->>'email') = ${email})
+      or (meetings.visibility <> 'private'
+          and exists (select 1 from jsonb_array_elements(arctic_arr(meetings.data->'invitedAttendees')) je
+                       where lower(je->>'email') = ${email}))
       or exists (select 1 from jsonb_array_elements_text(arctic_arr(meetings.data->'sharedWith')) se
                   where lower(se) = ${email}))`;
 }
 
-/** Drop the heavy fields the list view never shows; the detail fetch loads them. */
+/** The detail fetch loads them. */
 function stripHeavy(m: Meeting): Meeting {
-  // chatMessages set to undefined (not []) — the field is optional, and in
-  // mem-mode the stored object may carry the full chat.
+  // undefined, not []: in the in-memory store the object may carry the full chat.
   return { ...m, transcript: [], enhancedNotes: null, chatMessages: undefined };
 }
 
-function parseMeeting(data: Meeting): Meeting {
-  // normalizeRecordings lifts a legacy single `recording` into `recordings[]`,
-  // so every read (list/detail/webhook RMW) sees one shape and old rows still play.
-  const m = normalizeRecordings(data);
-  // `transcript` can be ABSENT from the doc, not merely empty: the SQLite-era
-  // migration that moved transcripts into transcript_segments removed the key
-  // outright, and listMeetings / listCalendarMeetingsForOwner strip it
-  // per-query. Callers — and
-  // `withSegments` — treat it as a definite array, so normalize here rather
-  // than making each read site defensive.
-  if (!Array.isArray(m.transcript)) m.transcript = [];
-  return m;
+/** The doc, and the sealed content of a private meeting. */
+type MeetingRow = SealedMeetingRow;
+
+const rowToMeeting = decodeMeetingRow;
+
+/**
+ * From a row that selected `id, data->>'title', sealed, sealed_key_id`. The clear title wins, because it is
+ * the later write; else a private meeting's sealed one.
+ */
+export function openTitle(row: {
+  id: string;
+  title: string | null;
+  sealed: string | null;
+  sealed_key_id: string | null;
+}): string | null {
+  if (row.title != null) return row.title;
+  if (row.sealed == null) return null;
+  const content = openMeetingContent(row.id, row.sealed, row.sealed_key_id ?? "");
+  return typeof content.title === "string" ? content.title : null;
 }
 
 /**
- * List meetings the viewer may see in their org: everything shared with members,
- * everything shared with admins when the viewer is one, plus the viewer's own
- * meetings and any they are named on. Private meetings never leak to other
- * members — not even admins.
- *
- * Transcripts and enhanced notes are omitted — the list never renders them and
- * they can be large. Crucially we skip the transcript_segments scan entirely
- * (the poll runs every few seconds); the detail view fetches the full meeting
- * with segments via getMeeting.
+ * A private meeting's summary and notes are sealed, so its row keeps a clear marker that they exist
+ * (PRESENCE_KEY in lib/meeting-seal.ts, spelled out here and pinned by a test); this asks both. `col` is the
+ * doc column, qualified if needed.
+ */
+export function hasSummarySql(db: Sql, col: string = "data") {
+  const d = db(col);
+  return db`(jsonb_typeof(${d}->'summary') = 'object' or ${d}->'sealedHas'->>'summary' = 'true')`;
+}
+export function hasNotesSql(db: Sql, col: string = "data") {
+  const d = db(col);
+  return db`(coalesce(${d}->>'enhancedNotes', '') <> '' or ${d}->'sealedHas'->>'enhancedNotes' = 'true')`;
+}
+
+/**
+ * Only what the viewer may see: a private meeting never leaks to another member, not even an admin.
+ * Transcripts and enhanced notes are left out, because this is polled every few seconds.
  */
 export async function listMeetings(
   orgId: string,
@@ -270,14 +259,13 @@ export async function listMeetings(
       .sort((a, b) => +new Date(b.startedAt) - +new Date(a.startedAt))
       .map((m) => stripHeavy(normalizeRecordings(m)));
   }
-  // Strip the heavy fields in SQL, not after the parse: a legacy meeting can
-  // still carry its whole transcript inside `data`, and this query runs on
-  // every list poll (every few seconds, per open client).
-  const rows = await db<{ data: Meeting }[]>`
-    select data - 'transcript' - 'enhancedNotes' as data from meetings
+  // Stripped in SQL: an old meeting can still carry its whole transcript in `data`, and this runs on every list
+  // poll.
+  const rows = await db<MeetingRow[]>`
+    select data - 'transcript' - 'enhancedNotes' as data, sealed, sealed_key_id from meetings
      where ${visibleTo(db, orgId, viewerUserId, viewerEmail, viewerRole)}
      order by started_at desc`;
-  return rows.map((r) => stripHeavy(parseMeeting(r.data)));
+  return rows.map((r) => stripHeavy(decodeListedRow(r)));
 }
 
 export async function getMeeting(
@@ -294,11 +282,11 @@ export async function getMeeting(
       ? normalizeRecordings(m)
       : null;
   }
-  const [row] = await db<{ data: Meeting }[]>`
-    select data from meetings
+  const [row] = await db<MeetingRow[]>`
+    select data, sealed, sealed_key_id from meetings
      where id = ${id} and ${visibleTo(db, orgId, viewerUserId, viewerEmail, viewerRole)}
      limit 1`;
-  const m = row ? parseMeeting(row.data) : null;
+  const m = row ? rowToMeeting(row) : null;
   if (!m) return null;
   return withChatMessages(
     withSegments(m, (await loadSegments([m.id])).get(m.id)),
@@ -307,9 +295,8 @@ export async function getMeeting(
 }
 
 /**
- * Unscoped meeting fetch for SERVER-INTERNAL workers (the enhancement queue),
- * which run with no viewer context. Never expose through a request handler —
- * user-facing reads go through `getMeeting`'s visibility rule.
+ * No visibility rule: for server-internal workers only, never through a request handler. User-facing reads go
+ * through `getMeeting`.
  */
 export async function getMeetingById(id: string): Promise<Meeting | null> {
   const db = getDb();
@@ -317,8 +304,8 @@ export async function getMeetingById(id: string): Promise<Meeting | null> {
     const m = mem.get(id);
     return m ? normalizeRecordings(m) : null;
   }
-  const [row] = await db<{ data: Meeting }[]>`select data from meetings where id = ${id} limit 1`;
-  const m = row ? parseMeeting(row.data) : null;
+  const [row] = await db<MeetingRow[]>`select data, sealed, sealed_key_id from meetings where id = ${id} limit 1`;
+  const m = row ? rowToMeeting(row) : null;
   if (!m) return null;
   return withChatMessages(
     withSegments(m, (await loadSegments([m.id])).get(m.id)),
@@ -326,31 +313,7 @@ export async function getMeetingById(id: string): Promise<Meeting | null> {
   );
 }
 
-/**
- * Minimal unscoped context for SERVER-INTERNAL extension workers. Unlike
- * getMeetingById this never hydrates the transcript: the observer reads its
- * own bounded high-water window, so loading the growing full transcript here
- * would quietly defeat that cost invariant.
- */
-export async function getMeetingWorkerContextById(
-  id: string,
-): Promise<{ id: string; orgId: string | null; title: string; createdBy: string | null } | null> {
-  const db = getDb();
-  if (!db) {
-    const m = mem.get(id);
-    return m ? { id: m.id, orgId: m.orgId ?? null, title: m.title, createdBy: m.createdBy ?? null } : null;
-  }
-  const [row] = await db<{ id: string; org_id: string | null; title: string; created_by: string | null }[]>`
-    select id, org_id, coalesce(data->>'title', 'Untitled meeting') as title, created_by
-      from meetings where id = ${id} limit 1`;
-  return row ? { id: row.id, orgId: row.org_id, title: row.title, createdBy: row.created_by } : null;
-}
-
-/**
- * Ids of meetings whose enhancement job never finished (queued/running) — the
- * boot-recovery scan for the in-process queue, which loses its memory of
- * in-flight work on every restart/deploy.
- */
+/** Queued or running when a restart lost the in-process queue. */
 export async function listPendingEnhancementIds(): Promise<string[]> {
   const db = getDb();
   if (!db) {
@@ -364,23 +327,17 @@ export async function listPendingEnhancementIds(): Promise<string[]> {
 }
 
 /**
- * The org's finished meetings, newest first, ids only: what the glossary's
- * "learn from recent meetings" walks (lib/glossary-scan.ts). Every meeting in
- * the org, whoever can see it: the scan reads transcripts server-side and
- * shows nobody a meeting.
+ * Ended in the last day with their end claimed, but no notes and none being written: the process that claimed
+ * them went down first.
  */
-export async function listMeetingIdsForOrg(orgId: string, limit: number): Promise<string[]> {
+export async function listMeetingsWithoutTheirEnd(sinceIso: string): Promise<string[]> {
   const db = getDb();
-  if (!db) {
-    return [...mem.values()]
-      .filter((m) => m.orgId === orgId && m.status === "done")
-      .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
-      .slice(0, limit)
-      .map((m) => m.id);
-  }
+  if (!db) return [];
   const rows = await db<{ id: string }[]>`
-    select id from meetings where org_id = ${orgId} and status = 'done'
-     order by started_at desc limit ${limit}`;
+    select id from meetings
+     where status = 'done' and bot_id is not null and started_at > ${sinceIso}
+       and (finished_bot_id = bot_id or data->>'endedUnreported' = 'true')
+       and data->'enhancement' is null and data->'retranscribe' is null and ${hasNotesSql(db)} is not true`;
   return rows.map((r) => r.id);
 }
 
@@ -390,8 +347,8 @@ export async function getMeetingByBotId(botId: string): Promise<Meeting | null> 
     for (const m of mem.values()) if (m.botId === botId) return normalizeRecordings(m);
     return null;
   }
-  const [row] = await db<{ data: Meeting }[]>`select data from meetings where bot_id = ${botId} limit 1`;
-  const m = row ? parseMeeting(row.data) : null;
+  const [row] = await db<MeetingRow[]>`select data, sealed, sealed_key_id from meetings where bot_id = ${botId} limit 1`;
+  const m = row ? rowToMeeting(row) : null;
   if (!m) return null;
   return withChatMessages(
     withSegments(m, (await loadSegments([m.id])).get(m.id)),
@@ -400,10 +357,8 @@ export async function getMeetingByBotId(botId: string): Promise<Meeting | null> 
 }
 
 /**
- * Resolve a bot's meeting to just `{ id, orgId }` — a promoted-column lookup
- * with no JSON parse and no segment load, so the realtime webhook path can
- * publish an org event per callback without the cost of a full read. Returns
- * null when no meeting carries this botId.
+ * No JSON parse and no segment load, so a webhook can publish cheaply. Null when no meeting carries this
+ * botId.
  */
 export async function getMeetingRefByBotId(
   botId: string,
@@ -411,8 +366,7 @@ export async function getMeetingRefByBotId(
   const db = getDb();
   if (!db) {
     for (const m of mem.values()) {
-      // orgId is optional on the type only for legacy/manual rows; a bot-bearing
-      // meeting always has one. No orgId → nothing to route a publish to.
+      // A meeting with a bot always has an org; without one there is nowhere to publish.
       if (m.botId === botId) return m.orgId ? { id: m.id, orgId: m.orgId } : null;
     }
     return null;
@@ -423,20 +377,8 @@ export async function getMeetingRefByBotId(
 }
 
 /**
- * May this viewer read this meeting? The `getMeeting` visibility rule as a bare
- * existence check — promoted columns only, no JSON parse, no segment load.
- *
- * Exists for the incremental transcript endpoint, which must authorize the
- * viewer *before* calling `listTranscriptAfter`: routing that through
- * `getMeeting` would hydrate the entire transcript via `withSegments` on every
- * poll, which is exactly the cost the delta path exists to avoid.
- *
- * The rule (identical to `getMeeting`, and asserted against it in
- * db.transcript.test.ts): the meeting must be in the viewer's org AND either be
- * org-visible or created by the viewer. A private meeting never leaks to
- * another member — not even an admin — and a cross-org viewer is always false,
- * since `org_id` is matched before visibility is even considered. Returns false
- * for an unknown id.
+ * The `getMeeting` rule from promoted columns only. The transcript endpoint must authorize the viewer without
+ * loading the transcript. False for an unknown id.
  */
 export async function canViewMeetingById(
   id: string,
@@ -450,39 +392,12 @@ export async function canViewMeetingById(
     const m = mem.get(id);
     return !!m && m.orgId === orgId && canViewMeeting(m, viewerUserId, viewerEmail, viewerRole);
   }
-  // Selects a literal, never `data`: no JSON parse, no segment load.
+  // Never selects `data`: no JSON parse, no segment load.
   const rows = await db`
     select 1 from meetings
      where id = ${id} and ${visibleTo(db, orgId, viewerUserId, viewerEmail, viewerRole)}
      limit 1`;
   return rows.length > 0;
-}
-
-/**
- * Lightweight extension/authz projection under the exact meeting visibility
- * predicate. Returns null for unknown, cross-org, and invisible ids; otherwise
- * returns the promoted owner id without parsing Meeting.data or loading a
- * transcript segment.
- */
-export async function getMeetingAccessById(
-  id: string,
-  orgId: string,
-  viewerUserId: string,
-  viewerEmail?: string,
-  viewerRole: Role = "member",
-): Promise<{ createdBy: string | null } | null> {
-  const db = getDb();
-  if (!db) {
-    const m = mem.get(id);
-    return m && m.orgId === orgId && canViewMeeting(m, viewerUserId, viewerEmail, viewerRole)
-      ? { createdBy: m.createdBy ?? null }
-      : null;
-  }
-  const [row] = await db<{ created_by: string | null }[]>`
-    select created_by from meetings
-     where id = ${id} and ${visibleTo(db, orgId, viewerUserId, viewerEmail, viewerRole)}
-     limit 1`;
-  return row ? { createdBy: row.created_by } : null;
 }
 
 export async function upsertMeeting(m: Meeting): Promise<Meeting> {
@@ -491,35 +406,46 @@ export async function upsertMeeting(m: Meeting): Promise<Meeting> {
     mem.set(m.id, m);
     return m;
   }
-  // Materialize the org-wide join-slot only for calendar-sourced rows; the
-  // partial unique index enforces one bot per (org, link, start-bucket). A
-  // racing INSERT with a different id but the same slot raises a unique
-  // violation — callers on the calendar path treat that as "already claimed"
-  // (see lib/sync.ts, isUniqueViolation).
+  // Only calendar rows hold a slot; the unique index gives one bot per (org, link, start bucket). A racing
+  // insert for the same slot raises a unique violation, which the calendar path reads as "already claimed"
+  // (lib/sync.ts). A cancelled row holds none: the call may be on again.
   const joinSlot =
-    m.calendarEventId && m.orgId ? calendarJoinSlot(m.orgId, m.meetingUrl, m.startedAt) : null;
-  // Promoted alongside the doc's own `failureCode`, the way `status` is: the
-  // two are written in one statement so they can never disagree.
+    m.calendarEventId && m.orgId && m.status !== "cancelled" ? calendarJoinSlot(m.orgId, m.meetingUrl, m.startedAt) : null;
+  // Written in the same statement as the doc's own `failureCode`, so the two can never disagree.
   const failureCode = m.status === "failed" ? m.failureCode ?? null : null;
-    // The transcript is NEVER persisted into the JSON doc — `transcript_segments`
-    // is its sole source of truth, and every read path rehydrates it via
-    // `withSegments`. Writing it here is what made the doc explode: reads
-    // (`getMeeting` / `getMeetingByBotId`) hand back a HYDRATED meeting, so any
-    // read-modify-write — `patchMeetingByBotId` on an ordinary `status: done`
-    // webhook, a roster update, an auto-title — round-tripped the whole
-    // transcript back into `data`. Measured: 329 B → 127 KB from ONE status
-    // patch, after which `listMeetings` had to json_remove (i.e. fully parse)
-    // that doc on every SSE-triggered poll, for every connected client.
-    // Persisting an empty array (rather than omitting the key) keeps `data` a
-    // well-formed `Meeting` for any reader that parses it without hydrating.
-    // chatMessages gets the same treatment for the same reason (its child
-    // table is `meeting_chat_messages`), except omitted outright — the field
-    // is optional on `Meeting`, so absence is already well-formed.
-  const data = db.json({ ...m, transcript: [], chatMessages: undefined } as unknown as postgres.JSONValue);
-  await db`
-    insert into meetings (id, bot_id, status, started_at, org_id, created_by, visibility, calendar_event_id, join_slot, failure_code, data)
+    // The transcript is never written into the doc: `transcript_segments` is its only source. Reads return a
+    // hydrated meeting, so any read-modify-write would put the whole transcript back into `data` and make every
+    // list poll parse it. An empty array keeps `data` a valid `Meeting`; chatMessages is optional, so it is left
+    // out.
+  const doc = { ...m, transcript: [], chatMessages: undefined } as Meeting;
+  // A private meeting's content is sealed (lib/meeting-seal.ts). One statement writes the doc and the sealed
+  // columns, so visibility and content can never disagree, in either direction of a change.
+  const priv = (m.visibility ?? "org") === "private";
+  let stored: Meeting | Record<string, unknown> = doc;
+  let sealed: string | null = null;
+  let sealedKeyId: string | null = null;
+  let terms: string[] | null = null;
+  if (priv) {
+    const { rest, content } = splitContent(doc);
+    const box = sealMeetingContent(m.id, content);
+    stored = rest;
+    sealed = box.sealed;
+    sealedKeyId = box.keyId;
+    terms = box.terms;
+  }
+  const data = db.json(stored as unknown as postgres.JSONValue);
+  // Refuses to replace a sealed row whose key is not configured: its content would be gone for good. The `where`
+  // skips the update, and the empty answer is the refusal. `had_clear`: the previous version held this content
+  // in the clear, so its dead row needs a vacuum.
+  const written = await db.begin(async (tx) => {
+    const rows = await tx<{ had_clear: boolean | null; prev_visibility: string | null }[]>`
+    with prev as (
+      select jsonb_exists_any(data, ${[...SEALED_FIELDS]}::text[]) as clear, visibility as prev_visibility
+        from meetings where id = ${m.id})
+    insert into meetings (id, bot_id, status, started_at, org_id, created_by, visibility, calendar_event_id, join_slot, failure_code, data, sealed, sealed_key_id, bi_terms)
     values (${m.id}, ${m.botId ?? null}, ${m.status}, ${m.startedAt}, ${m.orgId ?? null}, ${m.createdBy ?? null},
-            ${m.visibility ?? "org"}, ${m.calendarEventId ?? null}, ${joinSlot}, ${failureCode}, ${data})
+            ${m.visibility ?? "org"}, ${m.calendarEventId ?? null}, ${joinSlot}, ${failureCode}, ${data},
+            ${sealed}, ${sealedKeyId}, ${terms}::text[])
     on conflict (id) do update
       set bot_id            = excluded.bot_id,
           status            = excluded.status,
@@ -530,25 +456,77 @@ export async function upsertMeeting(m: Meeting): Promise<Meeting> {
           calendar_event_id = excluded.calendar_event_id,
           join_slot         = excluded.join_slot,
           failure_code      = excluded.failure_code,
-          data              = excluded.data`;
+          data              = excluded.data,
+          sealed            = excluded.sealed,
+          sealed_key_id     = excluded.sealed_key_id,
+          bi_terms          = excluded.bi_terms
+      where meetings.sealed is null or meetings.sealed_key_id = any(${knownSealKeyIds("meeting")}::text[])
+    returning (select clear from prev) as had_clear, (select prev_visibility from prev) as prev_visibility`;
+    // In the same transaction, a meeting that becomes private loses its live share link (its owner may make a new
+    // one) and what the org glossary learned from it.
+    const becamePrivate = rows.length > 0 && priv && rows[0].prev_visibility != null && rows[0].prev_visibility !== "private";
+    if (becamePrivate) {
+      await tx`delete from meeting_share_links where meeting_id = ${m.id}`;
+      await purgePrivateGlossary(tx, m.id);
+    }
+    return rows;
+  });
+  if (written.length === 0) {
+    throw new SealedContentError(
+      `meeting ${m.id} is sealed with a key that is not configured, so it was not overwritten: ` +
+        `CALENDAR_TOKEN_KEY/AUTH_SECRET changed without CALENDAR_TOKEN_KEY_PREVIOUS set to the old value`,
+    );
+  }
+  if (priv && written[0].had_clear) reclaimDeleted(db);
   return m;
 }
 
 /**
- * How long a deleted calendar meeting's tombstone outlives the delete: past
- * the sync's 90-day look-behind plus its 7-day look-ahead, so an event deleted
- * while still ahead has left the fetched window before its tombstone goes.
+ * Takes private meetings out of what the org glossary learned: sightings, scan ledger rows, and pending `new`
+ * suggestions whose only evidence was such a meeting. Accepted terms and decided suggestions stay: a dismissal
+ * is what stops a re-proposal. Without `meetingId`, every private meeting. Run it inside the caller's
+ * transaction when there is one.
+ */
+export async function purgePrivateGlossary(handle: Sql | postgres.TransactionSql, meetingId?: string): Promise<void> {
+  const tx = handle as Sql;
+  const only = meetingId ?? null;
+  await tx`
+    with priv as (
+      select id from meetings where visibility = 'private' and (${only}::text is null or id = ${only}))
+    delete from org_glossary_suggestions s
+     where s.status = 'pending' and s.kind = 'new'
+       and exists (select 1 from org_glossary_sightings g
+                    where g.org_id = s.org_id and g.term_key = lower(s.term)
+                      and g.meeting_id in (select id from priv))
+       and not exists (select 1 from org_glossary_sightings g
+                        where g.org_id = s.org_id and g.term_key = lower(s.term)
+                          and g.meeting_id not in (select id from priv))`;
+  await tx`
+    delete from org_glossary_sightings
+     where meeting_id in (select id from meetings where visibility = 'private' and (${only}::text is null or id = ${only}))`;
+  await tx`
+    delete from glossary_scans
+     where meeting_id in (select id from meetings where visibility = 'private' and (${only}::text is null or id = ${only}))`;
+}
+
+/** Null when there is no such meeting. */
+export async function getMeetingVisibility(id: string): Promise<string | null> {
+  const db = getDb();
+  if (!db) return mem.get(id)?.visibility ?? (mem.has(id) ? "org" : null);
+  const [row] = await db<{ visibility: string }[]>`select visibility from meetings where id = ${id}`;
+  return row?.visibility ?? null;
+}
+
+/**
+ * Past the sync's 90-day look-behind plus its 7-day look-ahead, so the event has left the fetched window
+ * before its tombstone goes.
  */
 const DELETED_EVENT_KEEP_MS = 120 * 24 * 60 * 60_000;
 
 /**
- * Delete a meeting. A calendar meeting leaves a tombstone
- * (deleted_calendar_events: ids, its start, whether it had finished, and its
- * hashed join slot) in the same transaction, or the next sync tick would
- * import the event again; tombstones past DELETED_EVENT_KEEP_MS are pruned
- * here, the only writer. One tombstone per owner and event: a later delete
- * replaces it, except that a finished row never replaces a "no bot for this"
- * (a row deleted before it finished), which holds wherever the event moves.
+ * A calendar meeting leaves a tombstone in the same transaction, or the next sync would import the event
+ * again. One per owner and event: a later delete replaces it, except that a finished row never replaces a "no
+ * bot for this" (deleted before it finished), which holds wherever the event moves.
  */
 export async function deleteMeeting(id: string, orgId: string): Promise<void> {
   const cutoff = new Date(Date.now() - DELETED_EVENT_KEEP_MS).toISOString();
@@ -602,7 +580,7 @@ export async function deleteMeeting(id: string, orgId: string): Promise<void> {
         where deleted_calendar_events.finished or not excluded.finished`;
     }
     await tx`delete from deleted_calendar_events where deleted_at < ${cutoff}`;
-    // A deleted meeting stops counting toward the glossary's "said in".
+    // It stops counting toward the glossary's "said in".
     if (gone) {
       await tx`delete from org_glossary_sightings where meeting_id = ${id}`;
       await tx`delete from glossary_scans where meeting_id = ${id}`;
@@ -612,9 +590,8 @@ export async function deleteMeeting(id: string, orgId: string): Promise<void> {
 }
 
 /**
- * Remove transcript segments from one meeting, for good (the owner's "remove
- * this part" action). Returns how many rows went. Scoped by meeting id, so a
- * segment id from another meeting can never be reached through this one.
+ * For good. Returns how many rows went. Scoped by meeting id, so another meeting's segment can never be
+ * reached.
  */
 export async function deleteTranscriptSegments(meetingId: string, segIds: string[]): Promise<number> {
   if (segIds.length === 0) return 0;
@@ -627,11 +604,8 @@ export async function deleteTranscriptSegments(meetingId: string, segIds: string
     m.transcript = m.transcript.filter((s) => !drop.has(s.id));
     return before - m.transcript.length;
   }
-  // A tombstone per removed line, so a late redelivery of the same segment
-  // cannot bring it back (see transcript_redactions in the schema). The line's
-  // span rides along (ARC-165): the re-transcribe pass re-reads the whole
-  // recording and would otherwise resurrect the same words under a new
-  // segment id, which no id tombstone can stop.
+  // A tombstone per line, so a late redelivery cannot bring it back. The line's span is kept too:
+  // re-transcribing the recording would bring the same words back under a new id.
   const removed = await db.begin(async (tx) => {
     const gone = await tx<{ seg_id: string; t: number; t_end: number | null }[]>`
       delete from transcript_segments where meeting_id = ${meetingId} and seg_id in ${tx(segIds)}
@@ -650,20 +624,11 @@ export async function deleteTranscriptSegments(meetingId: string, segIds: string
 }
 
 /**
- * Replace a meeting's whole transcript with the re-transcribed generation, in
- * ONE transaction under the same per-meeting lock the live appends take
- * (ARC-165). The old rows go and the new ones land together, so a reader never
- * sees a gap; the new rows take fresh identity `seq` values, which is what the
- * live delta listeners consume. Returns how many rows now hold the transcript,
- * or 0 when the meeting is gone.
- *
- * A redacted span survives the pass: the new generation is re-transcribed from
- * the same audio, so a line someone removed would come back under a new id,
- * which no id tombstone stops. Before deleting anything this reads every
- * redaction's span (recorded at removal time; older removals still covered
- * through their row while it exists) and drops any new segment overlapping
- * it. The tombstones themselves stay, still guarding late redeliveries of the
- * old ids.
+ * One transaction under the lock the live appends take, so a reader never sees a gap. New rows take fresh
+ * `seq` values, which the live listeners consume. Returns how many rows hold the transcript, or 0 when the
+ * meeting is gone.
+ * Before deleting anything it reads every redaction's span and drops any new segment that overlaps one: the
+ * same audio would bring a removed line back under a new id. The tombstones stay.
  */
 export async function swapTranscriptSegments(meetingId: string, segments: TranscriptSegment[]): Promise<number> {
   const db = getDb();
@@ -674,8 +639,7 @@ export async function swapTranscriptSegments(meetingId: string, segments: Transc
     return m.transcript.length;
   }
   return db.begin(async (tx) => {
-    // Held to commit, exactly as appendTranscriptSegment holds it: a live
-    // append racing the swap waits, then lands after it, never inside the gap.
+    // Held to commit, as in appendTranscriptSegment: a live append waits and lands after the swap.
     await tx`select pg_advisory_xact_lock(hashtext(${meetingId}))`;
     const [alive] = await tx<{ id: string }[]>`select id from meetings where id = ${meetingId}`;
     if (!alive) return 0;
@@ -701,12 +665,7 @@ export async function swapTranscriptSegments(meetingId: string, segments: Transc
   });
 }
 
-/**
- * Meetings a previous process left queued or running on the re-transcribe
- * queue (ARC-165), the boot-recovery scan, same shape as
- * `listPendingEnhancementIds`. A stamped `failed` is terminal: the live
- * transcript is intact and nothing is pending.
- */
+/** Queued or running when a restart lost the queue. `failed` is final: the live transcript is intact. */
 export async function listPendingRetranscribeIds(): Promise<string[]> {
   const db = getDb();
   if (!db) return [];
@@ -716,12 +675,19 @@ export async function listPendingRetranscribeIds(): Promise<string[]> {
   return rows.map((r) => r.id);
 }
 
-/**
- * Every bot id a meeting row still names — what the orphan-recording sweep
- * checks a video's owner against. Returns null with no database: in-memory
- * mode cannot say which meetings exist, and "none" would read every video as
- * an orphan.
- */
+/** `before` is ISO. Their call audio is still listed. */
+export async function listKeptAudioIds(before: string): Promise<string[]> {
+  const db = getDb();
+  if (!db) return [];
+  const rows = await db<{ id: string }[]>`
+    select id from meetings
+     where data->'retranscribe'->>'state' = 'done'
+       and data->'retranscribe'->>'updatedAt' < ${before}
+       and jsonb_array_length(arctic_arr(data->'fullAudio')) > 0`;
+  return rows.map((r) => r.id);
+}
+
+/** For the orphan-recording sweep. Null with no database: "none" would read every video as an orphan. */
 export async function listMeetingBotRefs(): Promise<{
   botIds: Set<string>;
   recordingIds: Set<string>;
@@ -731,12 +697,8 @@ export async function listMeetingBotRefs(): Promise<{
   if (!db) return null;
   const rows = await db<{ bot_id: string; origin: string | null }[]>`
     select bot_id, data->>'botOrigin' as origin from meetings where bot_id is not null`;
-  // Every recording a meeting still lists, with the bot and instance that
-  // wrote it. A rejoined meeting's earlier bot appears only here, not in
-  // `bot_id` — and for recordings written before the per-recording stamp, the
-  // recording id is the only link left, so the sweep protects by that too.
-  // The full-call audio captures (ARC-165) ride the same list: their files
-  // share the stems and the sweep with the videos.
+  // A rejoined meeting's earlier bot appears only here, not in `bot_id`; for old recordings the recording id is
+  // the only link left, so the sweep protects by that too. The full-call audio is swept with the videos.
   const recs = await db<{ id: string | null; bot_id: string | null; origin: string | null }[]>`
     select r->>'id' as id, r->>'botId' as bot_id, r->>'botOrigin' as origin
       from meetings, jsonb_array_elements(
@@ -750,17 +712,13 @@ export async function listMeetingBotRefs(): Promise<{
   };
 }
 
-/** Same reclaim, for a caller that just rewrote a meeting's notes to drop text. */
+/** For a caller that just rewrote a meeting's notes to drop text. */
 export function scrubDeletedContent(): void {
   const db = getDb();
   if (db) reclaimDeleted(db);
 }
 
-/**
- * Read-modify-write helper. Loads a meeting by bot id, applies `mutate`, and
- * persists the result. Used by the webhook to fold in status changes and
- * transcript utterances. Returns the updated meeting, or null if not found.
- */
+/** Null when no meeting carries this bot id. */
 export async function patchMeetingByBotId(
   botId: string,
   mutate: (m: Meeting) => Meeting
@@ -773,38 +731,32 @@ export async function patchMeetingByBotId(
 }
 
 /**
- * Append one transcript segment ATOMICALLY. In DB mode this is a single
- * insert keyed by (meeting_id, seg_id) with `on conflict do nothing` — no
- * read-modify-write, so concurrent webhooks can't clobber each other, and a
- * redelivered segment (same seg_id) is a no-op. Falls back to an in-memory
- * dedup+append with no DB.
+ * One insert with `on conflict do nothing`, so concurrent webhooks cannot overwrite each other and a
+ * redelivered segment changes nothing. True when the line was new.
  */
-export async function appendTranscriptSegment(botId: string, seg: TranscriptSegment): Promise<void> {
+export async function appendTranscriptSegment(botId: string, seg: TranscriptSegment): Promise<boolean> {
   const db = getDb();
   if (!db) {
     for (const m of mem.values()) {
       if (m.botId === botId) {
-        if (!m.transcript.some((s) => s.id === seg.id)) m.transcript = [...m.transcript, seg];
-        return;
+        if (m.transcript.some((s) => s.id === seg.id)) return false;
+        m.transcript = [...m.transcript, seg];
+        return true;
       }
     }
-    return;
+    return false;
   }
-  // The meeting id is resolved first because it is part of what the sealed
-  // text is bound to (lib/transcript-crypto.ts); the insert still re-checks
-  // bot_id, so a bot rotated off the meeting in between inserts nothing.
+  // The sealed text is bound to the meeting id, so that is read first; the insert checks bot_id again, so a bot
+  // moved off the meeting in between inserts nothing.
   const [ref] = await db<{ id: string }[]>`select id from meetings where bot_id = ${botId} limit 1`;
-  if (!ref) return;
+  if (!ref) return false;
   const sealed = sealTranscriptText(seg.text, { meetingId: ref.id, segId: seg.id });
   const terms = indexTerms(seg.text, sealed.keyId);
-  await db.begin(async (tx) => {
-    // Per-meeting insert order = `seq` order = commit order. `seq` is taken at
-    // insert, not at commit, so without this two concurrent appends to one
-    // meeting could become visible out of order and a live client polling
-    // `seq > cursor` would step over the lower one for good (schema comment on
-    // transcript_segments). Held to commit; other meetings do not wait.
+  return db.begin(async (tx) => {
+    // Makes `seq` order the commit order within a meeting: without it a live client polling `seq > cursor` could
+    // step over a row for good. Held to commit; other meetings do not wait.
     await tx`select pg_advisory_xact_lock(hashtext(${ref.id}))`;
-    await tx`
+    const inserted = await tx`
       insert into transcript_segments (meeting_id, seg_id, t, t_end, speaker, speaker_id, text, key_id, bi_terms, source)
       select id, ${seg.id}, ${seg.t}, ${seg.tEnd ?? null}, ${seg.speaker ?? null}, ${seg.speakerId ?? null},
              ${sealed.text}, ${sealed.keyId}, ${terms}::text[], ${seg.source ?? null}
@@ -813,24 +765,18 @@ export async function appendTranscriptSegment(botId: string, seg: TranscriptSegm
          and not exists (select 1 from transcript_redactions r
                           where r.meeting_id = meetings.id and r.seg_id = ${seg.id})
       on conflict (meeting_id, seg_id) do nothing`;
+    return inserted.count > 0;
   });
 }
 
-/** One segment's blind-index terms (schema: transcript_segments.bi_terms). */
 function indexTerms(plain: string, keyId: string): string[] {
   return transcriptIndexTerms(plain, keyId).split(" ").filter(Boolean);
 }
 
 /**
- * Bring up to `limit` transcript rows onto the current key: plaintext rows
- * written before encryption (key_id NULL), rows written with no key ('plain')
- * once one is configured, and rows sealed under CALENDAR_TOKEN_KEY_PREVIOUS
- * after a rotation. Each row is re-sealed and re-indexed in one transaction.
- * Rows already on the current key but missing from the blind index (imported
- * from SQLite, whose index could not be read back) are indexed and counted the
- * same way. A row no configured key can open is left exactly as it is and
- * counted, so a wrong key never destroys anything. `more` = call again for the
- * next batch.
+ * Takes plaintext rows (key_id NULL, or 'plain' once a key is configured), rows under
+ * CALENDAR_TOKEN_KEY_PREVIOUS, and rows missing from the blind index. A row no key can open is left as it is
+ * and counted, so a wrong key never destroys anything. `more`: call again.
  */
 export async function sealTranscriptBatch(
   limit = 500,
@@ -863,15 +809,12 @@ export async function sealTranscriptBatch(
       sealed++;
     }
   });
-  // Unreadable rows stay behind the cursor so the next batch moves on; the
-  // next pass (a later tick, or a new process once the key is fixed) starts
-  // from 0 and retries them.
+  // Unreadable rows stay behind the cursor, so the next batch moves on; the next pass starts from 0 and tries
+  // them again.
   const more = rows.length === limit;
   sealCursor = more ? rows[rows.length - 1].seq : 0;
-  // The old plaintext was overwritten by an UPDATE, which leaves the previous
-  // row version behind until VACUUM; reclaim once the pass is over. Tracked
-  // across batches: a pass can end on a batch that sealed nothing (the row
-  // count was a multiple of `limit`, or the tail was unreadable).
+  // The UPDATE leaves the old plaintext version behind until VACUUM. Tracked across batches: a pass can end on a
+  // batch that sealed nothing.
   if (sealed) sealedSinceScrub = true;
   if (!more && sealedSinceScrub) {
     reclaimDeleted(db);
@@ -882,16 +825,124 @@ export async function sealTranscriptBatch(
 let sealCursor = 0;
 let sealedSinceScrub = false;
 
-/** What the webhook hands `appendChatMessage` — `t` is derived at insert
- * (from `at` minus the meeting's started_at), never trusted off the wire. */
-export type NewChatMessage = Omit<MeetingChatMessage, "t">;
+/** Plaintext rows pass through; a sealed one that cannot be opened throws SealedContentError. */
+function openChatText(r: { meeting_id: string; msg_id: string; text: string; key_id: string | null }): string {
+  if (r.key_id == null) return r.text;
+  return openContent("chat", r.text, r.key_id, [r.meeting_id, r.msg_id]);
+}
 
 /**
- * Append one in-call chat message ATOMICALLY (#502). Same contract as
- * `appendTranscriptSegment`: a single insert keyed by (meeting_id, msg_id)
- * with `on conflict do nothing`, so a redelivered message is a no-op. Falls
- * back to an in-memory dedup+append with no DB.
+ * As `sealTranscriptBatch`, and it clears the retired plaintext `search_tsv`. A row is written only if it is
+ * still what was read, so a concurrent writer is never overwritten; one no key can open is left and counted.
  */
+export async function sealChatBatch(limit = 500): Promise<{ sealed: number; unreadable: number; more: boolean }> {
+  const db = getDb();
+  if (!db) return { sealed: 0, unreadable: 0, more: false };
+  const target = sealTargetKeyId("chat");
+  const rows = await db<{ meeting_id: string; msg_id: string; text: string; key_id: string | null }[]>`
+    select meeting_id, msg_id, text, key_id
+      from meeting_chat_messages
+     where (key_id is null or key_id <> ${target} or bi_terms is null or search_tsv is not null)
+       and (meeting_id, msg_id) > (${chatCursor.meetingId}, ${chatCursor.msgId})
+     order by meeting_id, msg_id limit ${limit}`;
+  let sealed = 0;
+  let unreadable = 0;
+  await db.begin(async (tx) => {
+    for (const r of rows) {
+      let plain: string;
+      try {
+        plain = openChatText(r);
+      } catch (err) {
+        if (!(err instanceof SealedContentError)) throw err;
+        unreadable++;
+        continue;
+      }
+      const next = r.key_id === target ? { text: r.text, keyId: target } : sealContent("chat", plain, [r.meeting_id, r.msg_id]);
+      const done = await tx`
+        update meeting_chat_messages
+           set text = ${next.text}, key_id = ${next.keyId},
+               bi_terms = ${contentIndexTerms("chat", plain, next.keyId)}::text[], search_tsv = null
+         where meeting_id = ${r.meeting_id} and msg_id = ${r.msg_id}
+           and text = ${r.text} and key_id is not distinct from ${r.key_id}`;
+      sealed += done.count;
+    }
+  });
+  const more = rows.length === limit;
+  chatCursor = more ? { meetingId: rows[rows.length - 1].meeting_id, msgId: rows[rows.length - 1].msg_id } : { meetingId: "", msgId: "" };
+  if (sealed) chatSealedSinceScrub = true;
+  if (!more && chatSealedSinceScrub) {
+    reclaimDeleted(db);
+    chatSealedSinceScrub = false;
+  }
+  return { sealed, unreadable, more };
+}
+let chatCursor = { meetingId: "", msgId: "" };
+let chatSealedSinceScrub = false;
+
+/**
+ * Three kinds of row move: private with plaintext content (sealed, indexed, removed from `data`; the clear
+ * `data` wins over an older blob); private and sealed under another key or missing its terms (sealed again);
+ * not private with stale sealed columns (content folded back, columns cleared).
+ * A row is written only if it is still exactly what was read, so an edit in between is never overwritten. A
+ * pass that sealed anything ends with a VACUUM. A row no key can open is left and counted.
+ */
+export async function sealMeetingBatch(limit = 200): Promise<{ sealed: number; unreadable: number; more: boolean }> {
+  const db = getDb();
+  if (!db) return { sealed: 0, unreadable: 0, more: false };
+  const target = meetingTargetKeyId();
+  const rows = await db<(MeetingRow & { id: string; visibility: string })[]>`
+    select id, visibility, data, sealed, sealed_key_id from meetings
+     where id > ${meetingCursor}
+       and ((visibility = 'private'
+             and (sealed is null or sealed_key_id <> ${target} or bi_terms is null
+                  or jsonb_exists_any(data, ${[...SEALED_FIELDS]}::text[])))
+         or (visibility <> 'private' and sealed is not null))
+     order by id limit ${limit}`;
+  let sealed = 0;
+  let unreadable = 0;
+  for (const r of rows) {
+    let meeting: Meeting;
+    try {
+      meeting = rowToMeeting(r);
+    } catch (err) {
+      if (!(err instanceof SealedContentError)) throw err;
+      unreadable++;
+      continue;
+    }
+    let cols: { data: Record<string, unknown>; sealed: string | null; keyId: string | null; terms: string[] | null };
+    if (r.visibility === "private") {
+      const { rest, content } = splitContent({ ...meeting, transcript: [], chatMessages: undefined });
+      const box = sealMeetingContent(r.id, content);
+      cols = { data: rest, sealed: box.sealed, keyId: box.keyId, terms: box.terms };
+    } else {
+      cols = { data: { ...meeting, transcript: [], chatMessages: undefined } as unknown as Record<string, unknown>, sealed: null, keyId: null, terms: null };
+    }
+    // The doc by value, the blob and the visibility by value.
+    const done = await db`
+      update meetings
+         set data = ${db.json(cols.data as unknown as postgres.JSONValue)},
+             sealed = ${cols.sealed}, sealed_key_id = ${cols.keyId}, bi_terms = ${cols.terms}::text[]
+       where id = ${r.id} and visibility = ${r.visibility}
+         and data = ${db.json(r.data as unknown as postgres.JSONValue)}
+         and sealed is not distinct from ${r.sealed ?? null}`;
+    sealed += done.count;
+  }
+  const more = rows.length === limit;
+  meetingCursor = more ? rows[rows.length - 1].id : "";
+  if (sealed) meetingsSealedSinceScrub = true;
+  if (!more && meetingsSealedSinceScrub) {
+    reclaimDeleted(db);
+    meetingsSealedSinceScrub = false;
+  }
+  return { sealed, unreadable, more };
+}
+let meetingCursor = "";
+let meetingsSealedSinceScrub = false;
+
+/** `t` is derived at insert, never taken from the request. */
+export type NewChatMessage = Omit<MeetingChatMessage, "t">;
+
+/** One insert with `on conflict do nothing`: a redelivered message changes nothing. */
 export async function appendChatMessage(botId: string, msg: NewChatMessage): Promise<void> {
   const db = getDb();
   if (!db) {
@@ -912,33 +963,30 @@ export async function appendChatMessage(botId: string, msg: NewChatMessage): Pro
     }
     return;
   }
-  // `t` is derived here rather than shipped: the bot sends its wall-clock
-  // `at`, and (at − started_at) gives the in-meeting offset without a doc
-  // read. A missing or unparseable `at` lands on 0 — checked here, because a
-  // bad timestamp cast would fail the statement rather than yield null.
+  // `t` is `at` minus started_at. A bad `at` gives 0, checked here because a bad cast would fail the statement.
   const at = msg.at && Number.isFinite(Date.parse(msg.at)) ? msg.at : null;
+  // Sealed whatever the meeting's visibility, and bound to the meeting and message id, so the meeting id is read
+  // first; the insert checks bot_id again.
+  const [ref] = await db<{ id: string }[]>`select id from meetings where bot_id = ${botId} limit 1`;
+  if (!ref) return;
+  const box = sealContent("chat", msg.text, [ref.id, msg.id]);
   await db`
-    insert into meeting_chat_messages (meeting_id, msg_id, t, at, sender, text)
+    insert into meeting_chat_messages (meeting_id, msg_id, t, at, sender, text, key_id, bi_terms)
     select id, ${msg.id},
            greatest(0, coalesce(extract(epoch from (${at}::timestamptz - started_at::timestamptz)), 0)),
-           ${msg.at ?? null}, ${msg.sender ?? null}, ${msg.text}
-      from meetings where bot_id = ${botId}
+           ${msg.at ?? null}, ${msg.sender ?? null}, ${box.text}, ${box.keyId},
+           ${contentIndexTerms("chat", msg.text, box.keyId)}::text[]
+      from meetings where bot_id = ${botId} and id = ${ref.id}
     on conflict (meeting_id, msg_id) do nothing`;
 }
 
 /**
- * Advance a meeting to "in_call" on its first transcript, WITHOUT rewriting
- * the whole doc (so it never races the atomic segment insert). Idempotent;
- * only promotes from pre-call states (scheduled/joining/waiting_admission) —
- * a caption segment proves the bot is in the call, not that video is
- * recording, so "recording" is never set here (the bot-service emits it only
- * once ffmpeg is actually running).
+ * Does not rewrite the doc, so it never races the segment insert. Only from a pre-call status, and never to
+ * "recording": a caption proves the bot is in the call, not that video is recording.
  */
 /**
- * Returns whether the status actually moved. The transcript webhook uses this
- * to decide if it also needs to announce a `meeting` change: a segment arrives
- * every ~15s but promotes the status exactly once, so publishing a full-meeting
- * signal on every utterance would undo the whole point of the transcript topic.
+ * True when the status moved: the webhook then announces the meeting. A segment arrives every ~15s but moves
+ * the status once.
  */
 export async function markInCallByBotId(botId: string): Promise<boolean> {
   const db = getDb();
@@ -954,10 +1002,6 @@ export async function markInCallByBotId(botId: string): Promise<boolean> {
     }
     return false;
   }
-  // First transcript segment proves the bot is IN the call capturing captions
-  // — it does NOT prove video recording (transcript-only mode has none).
-  // Promote only from pre-call states; "recording" is set solely by the
-  // bot-service once ffmpeg is actually running.
   const res = await db`
     update meetings
        set status = 'in_call',
@@ -970,18 +1014,13 @@ export async function markInCallByBotId(botId: string): Promise<boolean> {
   return res.count > 0;
 }
 
-/** claimFinishByBotId's column, for the in-memory store: meeting id to bot id. */
+/** Meeting id to bot id, for the in-memory store. */
 const memFinished = new Map<string, string>();
 
 /**
- * Claim the end-of-meeting work for this bot's "done": true for exactly one
- * caller per bot. The bot's callbacks are at-least-once, so the same "done"
- * can arrive twice, even concurrently; the UPDATE's row lock lets one win.
- * Keyed on the bot rather than on the status moving: the Stop button and
- * stop_meeting_bot settle the row to "done" themselves, and the bot's own
- * "done", minutes later after its final drain, must still start the work.
- * False when no meeting carries this bot id any more (a rejoin handed it to a
- * new bot) or the row is not "done".
+ * True for exactly one caller per bot: the same "done" can arrive twice, and the row lock lets one win. Keyed
+ * on the bot, not on the status moving, because Stop settles the row before the bot's own "done" arrives.
+ * False when a rejoin moved the meeting to another bot, or the row is not "done".
  */
 export async function claimFinishByBotId(botId: string): Promise<boolean> {
   const db = getDb();
@@ -1003,15 +1042,211 @@ export async function claimFinishByBotId(botId: string): Promise<boolean> {
   return res.count > 0;
 }
 
-/** bot_usage, for the in-memory store: bot id to its report. */
+/**
+ * One atomic jsonb update, never a read-modify-write: it runs every few seconds beside title and notes edits.
+ * Keeps the longest length heard. Only while the meeting is live.
+ */
+export async function touchTabCapture(id: string, durationSec: number): Promise<void> {
+  const now = new Date().toISOString();
+  const sec = Math.max(0, Math.round(durationSec));
+  const db = getDb();
+  if (!db) {
+    const m = mem.get(id);
+    if (m?.source === "tab" && isActive(m.status)) {
+      m.durationSec = Math.max(m.durationSec, sec);
+      m.tabCapture = { ...m.tabCapture, lastSeenAt: now };
+    }
+    return;
+  }
+  await db`
+    update meetings
+       set data = data || jsonb_build_object(
+             'durationSec', greatest(coalesce((data->>'durationSec')::int, 0), ${sec}::int),
+             'tabCapture', coalesce(data->'tabCapture', '{}'::jsonb) || jsonb_build_object('lastSeenAt', ${now}::text))
+     where id = ${id} and status in ${db([...ACTIVE_STATUSES])} and data->>'source' = 'tab'`;
+}
+
+/** `done` when anything was heard, else `failed`. Null when it was not live, so exactly one caller settles it. */
+export async function settleTabCapture(
+  id: string,
+  endedBy: "person" | "lost",
+  emptyReason: string,
+): Promise<"done" | "failed" | null> {
+  const db = getDb();
+  if (!db) {
+    const m = mem.get(id);
+    if (m?.source !== "tab" || !isActive(m.status)) return null;
+    const heard = m.transcript.length > 0;
+    m.status = heard ? "done" : "failed";
+    m.tabCapture = { lastSeenAt: m.startedAt, ...m.tabCapture, endedBy };
+    if (!heard) {
+      m.failureReason = emptyReason;
+      m.failureCode = "capture_failed";
+    }
+    return m.status;
+  }
+  const [row] = await db<{ status: "done" | "failed" }[]>`
+    with t as (
+      select id, exists (select 1 from transcript_segments s where s.meeting_id = meetings.id) as heard
+        from meetings
+       where id = ${id} and status in ${db([...ACTIVE_STATUSES])} and data->>'source' = 'tab'
+       for update)
+    update meetings m
+       set status = case when t.heard then 'done' else 'failed' end,
+           failure_code = case when t.heard then null else 'capture_failed' end,
+           data = m.data || jsonb_build_object(
+             'status', case when t.heard then 'done' else 'failed' end,
+             'failureReason', case when t.heard then null else ${emptyReason}::text end,
+             'failureCode', case when t.heard then null else 'capture_failed' end,
+             'tabCapture', coalesce(m.data->'tabCapture', '{}'::jsonb) || jsonb_build_object('endedBy', ${endedBy}::text))
+      from t
+     where m.id = t.id
+    returning m.status`;
+  return row?.status ?? null;
+}
+
+/**
+ * For a tab meeting that ended `lost` with nothing heard and then got its backlog: it becomes `done`. False
+ * otherwise.
+ */
+export async function reviveLostTabCapture(id: string): Promise<boolean> {
+  const db = getDb();
+  if (!db) {
+    const m = mem.get(id);
+    if (m?.source !== "tab" || m.status !== "failed" || m.tabCapture?.endedBy !== "lost" || m.transcript.length === 0) {
+      return false;
+    }
+    m.status = "done";
+    m.failureReason = null;
+    m.failureCode = null;
+    return true;
+  }
+  const res = await db`
+    update meetings
+       set status = 'done', failure_code = null,
+           data = data || jsonb_build_object('status', 'done', 'failureReason', null, 'failureCode', null)
+     where id = ${id} and status = 'failed' and data->>'source' = 'tab' and data->'tabCapture'->>'endedBy' = 'lost'
+       and exists (select 1 from transcript_segments s where s.meeting_id = meetings.id)`;
+  return res.count > 0;
+}
+
+/** The page came back and sent the rest. True once. */
+export async function closeLostTabCapture(id: string): Promise<boolean> {
+  const db = getDb();
+  if (!db) {
+    const m = mem.get(id);
+    if (m?.source !== "tab" || m.status !== "done" || m.tabCapture?.endedBy !== "lost") return false;
+    m.tabCapture = { ...m.tabCapture, endedBy: "person" };
+    return true;
+  }
+  const res = await db`
+    update meetings set data = jsonb_set(data, '{tabCapture,endedBy}', '"person"')
+     where id = ${id} and status = 'done' and data->>'source' = 'tab' and data->'tabCapture'->>'endedBy' = 'lost'`;
+  return res.count > 0;
+}
+
+export interface TabCaptureRow {
+  id: string;
+  orgId: string | undefined;
+  createdBy: string | undefined;
+  status: Meeting["status"];
+  botId: string | null;
+  /** The start of the meeting before the first one. */
+  lastSeenAt: string;
+  endedBy?: "person" | "lost";
+}
+
+const tabRow = (m: Meeting): TabCaptureRow => ({
+  id: m.id,
+  orgId: m.orgId,
+  createdBy: m.createdBy,
+  status: m.status,
+  botId: m.botId,
+  lastSeenAt: m.tabCapture?.lastSeenAt ?? m.startedAt,
+  ...(m.tabCapture?.endedBy ? { endedBy: m.tabCapture.endedBy } : {}),
+});
+
+interface TabCaptureSqlRow {
+  id: string;
+  org_id: string | null;
+  created_by: string | null;
+  status: Meeting["status"];
+  bot_id: string | null;
+  last_seen_at: string;
+  ended_by: "person" | "lost" | null;
+}
+
+const fromTabSql = (r: TabCaptureSqlRow): TabCaptureRow => ({
+  id: r.id,
+  orgId: r.org_id ?? undefined,
+  createdBy: r.created_by ?? undefined,
+  status: r.status,
+  botId: r.bot_id,
+  lastSeenAt: r.last_seen_at,
+  ...(r.ended_by ? { endedBy: r.ended_by } : {}),
+});
+
+/** Never loads the transcript: the page's heartbeat reads this every few seconds. */
+export async function getTabCaptureRow(id: string): Promise<TabCaptureRow | null> {
+  const db = getDb();
+  if (!db) {
+    const m = mem.get(id);
+    return m?.source === "tab" ? tabRow(m) : null;
+  }
+  const [row] = await db<TabCaptureSqlRow[]>`
+    select id, org_id, created_by, status, bot_id,
+           coalesce(data->'tabCapture'->>'lastSeenAt', started_at) as last_seen_at,
+           data->'tabCapture'->>'endedBy' as ended_by
+      from meetings where id = ${id} and data->>'source' = 'tab'`;
+  return row ? fromTabSql(row) : null;
+}
+
+/** Live, and not heard from since `cutoffIso`. */
+export async function listLostTabCaptures(cutoffIso: string): Promise<TabCaptureRow[]> {
+  const db = getDb();
+  if (!db) {
+    return [...mem.values()]
+      .filter((m) => m.source === "tab" && isActive(m.status))
+      .map(tabRow)
+      .filter((r) => r.lastSeenAt < cutoffIso);
+  }
+  // TEXT comparison against a Z bound, as in markStuckMeetingsFailed.
+  const rows = await db<TabCaptureSqlRow[]>`
+    select id, org_id, created_by, status, bot_id,
+           coalesce(data->'tabCapture'->>'lastSeenAt', started_at) as last_seen_at,
+           data->'tabCapture'->>'endedBy' as ended_by
+      from meetings
+     where status in ${db([...ACTIVE_STATUSES])} and data->>'source' = 'tab'
+       and coalesce(data->'tabCapture'->>'lastSeenAt', started_at) < ${cutoffIso}`;
+  return rows.map(fromTabSql);
+}
+
+/** Ended `done` but never claimed, past `cutoffIso`: the server went down in between. */
+export async function listUnfinishedTabCaptures(cutoffIso: string): Promise<TabCaptureRow[]> {
+  const db = getDb();
+  if (!db) {
+    return [...mem.values()]
+      .filter((m) => m.source === "tab" && m.status === "done" && !memFinished.has(m.id))
+      .map(tabRow)
+      .filter((r) => r.lastSeenAt < cutoffIso);
+  }
+  const rows = await db<TabCaptureSqlRow[]>`
+    select id, org_id, created_by, status, bot_id,
+           coalesce(data->'tabCapture'->>'lastSeenAt', started_at) as last_seen_at,
+           data->'tabCapture'->>'endedBy' as ended_by
+      from meetings
+     where status = 'done' and data->>'source' = 'tab' and bot_id is not null
+       and finished_bot_id is distinct from bot_id
+       and coalesce(data->'tabCapture'->>'lastSeenAt', started_at) < ${cutoffIso}`;
+  return rows.map(fromTabSql);
+}
+
+/** Bot id to its report, for the in-memory store. */
 const memBotUsage = new Map<string, BotUsage>();
 
 /**
- * Store one bot's resource report (bot_usage): true when it was new. The
- * bot's callbacks are at-least-once, so the first report for a bot stands and
- * a redelivery changes nothing. The meeting and its platform are read off the
- * row that carries the bot now, and are null when none does (a rejoin moved
- * the meeting to a fresh bot first); the cost was paid either way.
+ * True when it was new: the first report for a bot stands, and a redelivery changes nothing. The meeting and
+ * platform are null when no row carries the bot any more.
  */
 export async function insertBotUsage(botId: string, usage: BotUsage): Promise<boolean> {
   const db = getDb();
@@ -1032,76 +1267,69 @@ export async function insertBotUsage(botId: string, usage: BotUsage): Promise<bo
 }
 
 /**
- * On-boot / periodic reconciliation sweep. The bot-service tracks its live bots
- * in an in-memory Map that's lost on restart, so an app-side meeting can sit in
- * an active status forever after a bot-service crash. This flips any still-active
- * meeting whose `started_at` is older than the hard cap (bot-service caps a
- * call at `maxMeetingSec`; the threshold adds grace, ~4h10m)
- * to `failed`, in ONE atomic UPDATE that keeps the promoted column and the JSON
- * doc in sync. Terminal rows (done/failed) are never touched. Returns the
- * number reconciled.
+ * The bot-service loses its live bots on a restart, so a meeting can stay active for ever. This fails any
+ * still active past the hard cap plus grace, in one UPDATE that keeps the column and the doc in step. Never
+ * touches a finished row. Returns the rows it settled.
  */
 /**
- * Mirrors bot-service `config.maxMeetingSec` (a constant there since #1009;
- * db.reconcile.test.ts pins the two together). This was 2h while the bot's cap
- * was 4h, so a bot still sitting in a call nobody joined was declared dead at
- * 2h10m — and nulling its bot_id dropped every callback it sent afterwards,
- * including the failure it reported at its own cap.
+ * Must match the bot-service's `config.maxMeetingSec`: shorter, and a bot still in its call is declared dead
+ * and every later callback is dropped.
  */
 export const BOT_MAX_MEETING_SEC = 4 * 3600;
-/** The bot's cap + 10m grace for its teardown and final callbacks. */
+/** 10 minutes for teardown and the final callbacks. */
 export const STUCK_AFTER_SEC = BOT_MAX_MEETING_SEC + 600;
 
-// User-facing: these land verbatim in the meeting's failure banner. The old
-// text ("reconciled: no worker activity (bot-service likely restarted)") named
-// three things the reader does not have — a reconcile pass, a worker, and a
-// service — and contradicted the banner headline above it.
-/** Some transcript survives: the banner's "saved below" is true. */
+// Shown as they are in the meeting's failure banner.
+/** Some transcript survives. */
 export const STUCK_REASON_PARTIAL =
   "Recording stopped unexpectedly. Anything captured before that is saved below.";
-/** Nothing was ever written, so there is nothing below to point at. */
+/** Nothing was ever written. */
 export const STUCK_REASON_EMPTY =
   "Nothing was recorded. The notetaker stopped responding before it captured anything.";
 
-export async function markStuckMeetingsFailed(): Promise<number> {
+export interface LostBotMeeting {
+  id: string;
+  title: string;
+  createdBy: string | undefined;
+  /** Something was said before the notetaker went. */
+  spoken: boolean;
+}
+
+type LostBotRow = { id: string; created_by: string | null; title: string | null; sealed: string | null; sealed_key_id: string | null; spoken: boolean };
+
+const toLostBot = (r: LostBotRow): LostBotMeeting => ({ id: r.id, title: openTitle(r) ?? "", createdBy: r.created_by ?? undefined, spoken: r.spoken });
+
+const returningLostBot = (db: Sql) => db`
+  returning id, created_by, data->>'title' as title, sealed, sealed_key_id,
+            exists (select 1 from transcript_segments s where s.meeting_id = meetings.id) as spoken`;
+
+export async function markStuckMeetingsFailed(): Promise<LostBotMeeting[]> {
   const db = getDb();
   const thresholdSec = STUCK_AFTER_SEC;
   const cutoffMs = Date.now() - thresholdSec * 1000;
   if (!db) {
-    let n = 0;
+    const lost: LostBotMeeting[] = [];
     for (const m of mem.values()) {
-      // ponytail: the mem store keeps no per-segment timestamp (TranscriptSegment
-      // has no createdAt), so this path approximates the SQL liveness check with
-      // "produced nothing at all". A dev-only fallback; if it ever needs real
-      // recency, stamp segments on append rather than reconstructing it here.
+      // The in-memory store has no time per segment, so this only asks whether anything was produced at all.
       if (
+        m.source !== "tab" &&
         ACTIVE_STATUSES.includes(m.status) &&
         Date.parse(m.startedAt) < cutoffMs &&
         m.transcript.length === 0
       ) {
         m.status = "failed";
-        // Only empty rows reach here (see the condition above).
         m.failureReason = STUCK_REASON_EMPTY;
         m.failureCode = "capture_interrupted";
         m.botId = null;
-        n++;
+        lost.push({ id: m.id, title: m.title, createdBy: m.createdBy, spoken: false });
       }
     }
-    return n;
+    return lost;
   }
   const cutoff = new Date(cutoffMs).toISOString();
-  // Age alone is not evidence of a dead worker. This swept any call that
-  // outran the threshold — a 3h all-hands included — stamping `failed` on a
-  // meeting whose bot was still in the room. Because the old statement left
-  // `bot_id` set, `appendTranscriptSegment` (which resolves by bot_id, not
-  // status) kept inserting underneath it, and `markInCallByBotId` only
-  // promotes from pre-call states so nothing could heal it back.
-  //
-  // So: reconcile only rows with no segment written since the cutoff, and
-  // null `bot_id` (+ `botId`) on the way out, matching reapStaleDispatchClaims
-  // — a row we declare dead must stop accepting appends, or it will silently
-  // contradict its own status again.
-  const res = await db`
+  // Age alone does not prove a dead worker, so only rows with no segment since the cutoff. `bot_id` is nulled
+  // too: a row declared dead must stop accepting appends, or it contradicts its own status.
+  const rows = await db<LostBotRow[]>`
     update meetings
        set status = 'failed',
            bot_id = null,
@@ -1116,72 +1344,15 @@ export async function markStuckMeetingsFailed(): Promise<number> {
              'failureCode', 'capture_interrupted',
              'botId', null)
      where status in ${db([...ACTIVE_STATUSES])} and started_at < ${cutoff}
+       and coalesce(data->>'source', '') <> 'tab'
        and not exists (
          select 1 from transcript_segments s
           where s.meeting_id = meetings.id and s.created_at > ${cutoff}
-       )`;
-  return res.count;
+       )
+    ${returningLostBot(db)}`;
+  return rows.map(toLostBot);
 }
 
-/** One failed meeting, as the failure report lists it. */
-export interface FailedMeetingRow {
-  id: string;
-  startedAt: string;
-  platform: string;
-  /** Null on a row that failed before the taxonomy existed (lib/types.ts). */
-  code: MeetingFailureCode | null;
-  /** The prose the failure was recorded with — what the owner reads in the app. */
-  reason: string | null;
-}
-
-/**
- * The most recent failed meetings in one org, newest first.
- *
- * The whole point of promoting `failure_code`: this is the read that turns
- * "15% of meetings fail" into a list of named causes, and it needs neither a
- * container shell nor the JSON doc. Org-scoped like every other read here —
- * the caller is an admin of exactly one org.
- */
-export async function listRecentFailures(orgId: string, limit = 50): Promise<FailedMeetingRow[]> {
-  const db = getDb();
-  const n = Math.min(Math.max(1, Math.trunc(limit)), 200);
-  if (!db) {
-    return [...mem.values()]
-      .filter((m) => m.status === "failed" && m.orgId === orgId)
-      .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
-      .slice(0, n)
-      .map((m) => ({
-        id: m.id,
-        startedAt: m.startedAt,
-        platform: m.platform,
-        code: m.failureCode ?? null,
-        reason: m.failureReason ?? null,
-      }));
-  }
-  const rows = await db<{
-    id: string;
-    started_at: string;
-    failure_code: string | null;
-    platform: string | null;
-    reason: string | null;
-  }[]>`
-    select id, started_at, failure_code,
-           data->>'platform'      as platform,
-           data->>'failureReason' as reason
-      from meetings
-     where status = 'failed' and org_id = ${orgId}
-     order by started_at desc
-     limit ${n}`;
-  return rows.map((r) => ({
-    id: r.id,
-    startedAt: r.started_at,
-    platform: r.platform ?? "unknown",
-    code: (r.failure_code as MeetingFailureCode | null) ?? null,
-    reason: r.reason ?? null,
-  }));
-}
-
-/** Load transcript segments for the given meeting ids, grouped + ordered. */
 async function loadSegments(ids: string[]): Promise<Map<string, TranscriptSegment[]>> {
   const db = getDb();
   const out = new Map<string, TranscriptSegment[]>();
@@ -1217,26 +1388,12 @@ async function loadSegments(ids: string[]): Promise<Map<string, TranscriptSegmen
   return out;
 }
 
-/**
- * Overlay child-table segments onto a meeting. Dual-read that MERGES (not
- * replaces): a call mid-recording at deploy time has its earlier utterances in
- * `data.transcript` and newer ones in the child table — union them (dedup by id,
- * ordered by t) so neither half is lost. A meeting with no child rows keeps its
- * doc transcript untouched.
- */
+/** Merges, never replaces: an old call can have earlier lines in `data.transcript` and later ones in the table. */
 function withSegments(m: Meeting, segs: TranscriptSegment[] | undefined): Meeting {
   if (!segs || !segs.length) return m;
-  // Fast path, and the common one now that `upsertMeeting` never writes the
-  // transcript into `data`: with nothing in the doc there is nothing to union,
-  // and `loadSegments` already returned the rows ordered — the Map + sort below
-  // would be pure work to reproduce an order we were handed. The merge branch
-  // still runs for LEGACY docs (see below) and must not be simplified away.
+  // The usual case, already ordered. The merge below is still needed for old docs.
   if (!m.transcript?.length) return { ...m, transcript: segs };
-  // Legacy dual-read: a call that was mid-recording when the doc-writing build
-  // was deployed has its earlier utterances in `data.transcript` and its newer
-  // ones in the child table. Union them (dedup by id, ordered by t) so neither
-  // half is lost. Rows migrated by scripts/migrate.mjs land in the child table,
-  // so this branch shrinks to nothing once the migration has run.
+  // Old docs: union by id, ordered by t.
   const byId = new Map<string, TranscriptSegment>();
   for (const s of m.transcript) byId.set(s.id, s); // doc segments first…
   for (const s of segs) byId.set(s.id, s); // …child table wins on an id collision
@@ -1244,7 +1401,6 @@ function withSegments(m: Meeting, segs: TranscriptSegment[] | undefined): Meetin
   return { ...m, transcript: merged };
 }
 
-/** Load in-call chat messages for the given meeting ids, grouped + ordered. */
 async function loadChatMessages(ids: string[]): Promise<Map<string, MeetingChatMessage[]>> {
   const db = getDb();
   const out = new Map<string, MeetingChatMessage[]>();
@@ -1256,8 +1412,9 @@ async function loadChatMessages(ids: string[]): Promise<Map<string, MeetingChatM
     at: string | null;
     sender: string | null;
     text: string;
+    key_id: string | null;
   }[]>`
-    select meeting_id, msg_id, t, at, sender, text
+    select meeting_id, msg_id, t, at, sender, text, key_id
       from meeting_chat_messages
      where meeting_id in ${db(ids)}
      order by t asc, created_at asc`;
@@ -1268,45 +1425,25 @@ async function loadChatMessages(ids: string[]): Promise<Map<string, MeetingChatM
       t: Number(r.t),
       ...(r.at ? { at: r.at } : {}),
       ...(r.sender ? { sender: r.sender } : {}),
-      text: r.text,
+      text: openChatText(r),
     });
     out.set(r.meeting_id, arr);
   }
   return out;
 }
 
-/**
- * Overlay child-table chat messages onto a meeting. Simpler than
- * `withSegments`: the field never lived in the JSON doc (the table shipped
- * with the feature), so there is no legacy merge — rows either exist or the
- * field stays absent.
- */
+/** No merge: chat never lived in the doc. */
 function withChatMessages(m: Meeting, msgs: MeetingChatMessage[] | undefined): Meeting {
   if (!msgs || !msgs.length) return m;
   return { ...m, chatMessages: msgs };
 }
 
-/** A transcript segment tagged with its cursor position. */
 export type SeqTranscriptSegment = TranscriptSegment & { seq: number };
 
 /**
- * Segments of `meetingId` newer than `afterSeq`, oldest first — the server half
- * of the live transcript delta. A client holding cursor `lastSeq` asks for the
- * next page instead of refetching the whole meeting on every utterance.
- *
- * `afterSeq = 0` returns from the beginning (seqs start at 1), so a cold
- * client and a resuming one use the same call.
- *
- * `lastSeq` is the cursor to pass back: the seq of the last returned segment,
- * or `afterSeq` unchanged when the page is empty (never rewind a caller's
- * cursor). When `segments.length === limit` there may be more — page again
- * from `lastSeq`.
- *
- * The cursor is the child table's `seq` (insertion order). `t` is the
- * utterance's offset inside the call and arrives out of order under retries,
- * and `created_at` ties for segments written in the same millisecond, so
- * neither is safe here; the schema comment on transcript_segments says why
- * `seq` order is commit order within a meeting.
+ * Oldest first. `afterSeq = 0` is from the beginning. `lastSeq` is the cursor to pass back, unchanged when the
+ * page is empty; a full page may have more behind it. The cursor is `seq`: `t` arrives out of order under
+ * retries and `created_at` ties, so neither is safe.
  */
 export async function listTranscriptAfter(
   meetingId: string,
@@ -1314,15 +1451,11 @@ export async function listTranscriptAfter(
   limit = 500
 ): Promise<{ segments: SeqTranscriptSegment[]; lastSeq: number }> {
   const db = getDb();
-  // Clamp: a negative/NaN cursor from a client must read as "from the start",
-  // never bind garbage into the query.
+  // A negative or NaN cursor reads as "from the start".
   const from = Number.isFinite(afterSeq) && afterSeq > 0 ? Math.floor(afterSeq) : 0;
   const take = Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 500;
   if (!db) {
-    // No DB: mem holds the transcript as a plain array appended in arrival
-    // order, so 1-based array position IS the insertion sequence — the same
-    // order `seq` gives us in Postgres. (Segments are only ever appended;
-    // an existing seq never shifts.)
+    // In memory, segments are only appended, so the 1-based position is the `seq`.
     const m = mem.get(meetingId);
     if (!m) return { segments: [], lastSeq: from };
     const segments = m.transcript
@@ -1361,11 +1494,8 @@ export async function listTranscriptAfter(
 }
 
 /**
- * Up to `limit` most-recent segments at or before a captured seq high-water,
- * returned oldest-first. Server-internal extension workers use this bounded
- * snapshot so one pass never rereads an ever-growing transcript. Unlike
- * `targetSeq - limit`, this remains correct when other meetings' globally
- * allocated seqs are interleaved between this meeting's rows.
+ * Oldest first. Bounded, so a live pass never rereads a growing transcript. Not `targetSeq - limit`: other
+ * meetings' seqs are interleaved.
  */
 export async function listTranscriptWindow(
   meetingId: string,
@@ -1383,8 +1513,7 @@ export async function listTranscriptWindow(
       .filter((segment) => segment.seq <= through)
       .slice(-take);
   }
-  // DESC+LIMIT finds the recent rows cheaply; reversed below back into
-  // conversational order.
+  // Newest first is cheap; reversed below.
   const rows = await db<{
     seq: number;
     seg_id: string;
@@ -1413,25 +1542,7 @@ export async function listTranscriptWindow(
   }));
 }
 
-/**
- * Current transcript high-water mark for a meeting, or 0 when it has none.
- * The webhook stamps this onto the event it publishes so a listening client
- * knows whether it is behind; a client opening a meeting seeds its cursor from
- * it. Same sequence space as `listTranscriptAfter`'s `seq` / `lastSeq`.
- */
-export async function getMaxTranscriptSeq(meetingId: string): Promise<number> {
-  const db = getDb();
-  if (!db) return mem.get(meetingId)?.transcript.length ?? 0;
-  const [row] = await db<{ seq: number }[]>`
-    select coalesce(max(seq), 0) as seq from transcript_segments where meeting_id = ${meetingId}`;
-  return Number(row?.seq ?? 0);
-}
-
-/**
- * How many of a meeting's transcript lines are sealed, still waiting for the
- * sweep, or stored plain. Null without a database (in-memory dev mode), where
- * nothing is at rest to speak of. Counts only; key_id is read, the text never is.
- */
+/** Counts only: key_id is read, the text never is. Null without a database. */
 export async function getTranscriptProtection(meetingId: string): Promise<TranscriptProtectionCounts | null> {
   const db = getDb();
   if (!db) return null;
@@ -1443,87 +1554,42 @@ export async function getTranscriptProtection(meetingId: string): Promise<Transc
   return { lines: Number(r.lines), sealed: Number(r.sealed), pending: Number(r.pending) };
 }
 
-/** A user's calendar connection, with tokens DECRYPTED for app use. */
 export interface CalendarConnection {
   userId: string;
   orgId: string;
   /**
-   * Which identity provider this connection authenticates against.
-   *
-   * Optional at the call site (like `autoJoinRule` and `grantedScopes`) so a
-   * caller written before Microsoft existed still typechecks and still stores
-   * the right thing — omitted persists as `"google"`, which is what every such
-   * caller means. Always populated on read, in both branches. A caller that
-   * connects a NON-Google provider must pass it; storing a Microsoft
-   * connection as Google would point every later refresh at the wrong token
-   * endpoint.
+   * Omitted means `"google"`; always set on read. A caller that connects another provider must pass it, or every
+   * refresh goes to the wrong token endpoint.
    */
   provider?: CalendarProvider;
-  /**
-   * The connected account's address. Named for Google because it predates
-   * `provider`; on a `provider: "microsoft"` connection this holds the
-   * Microsoft 365 address. Renaming it would touch 20 production call sites
-   * and is not worth a bespoke column rename — see the plan's Approach.
-   */
+  /** The connected account's address, a Microsoft one on a `provider: "microsoft"` connection. */
   googleEmail: string;
   refreshToken: string;
   accessToken: string | null;
-  /** ISO timestamp the access token expires, if known. */
+  /** ISO, if known. */
   tokenExpiry: string | null;
   /**
-   * @deprecated Legacy boolean, superseded by `autoJoinRule`. Derived on
-   * decode as `autoJoinRule !== "none"` — kept only so untouched read sites
-   * (and a rollback to an older app image) keep compiling/working during the
-   * transition. Writes should go through `autoJoinRule` / `setCalendarAutoJoinRule`;
-   * `auto_join` is dual-written from the rule, never from this field directly.
+   * @deprecated Use `autoJoinRule`. Derived from the rule on read; `auto_join` is written from the rule, never
+   * from this.
    */
   autoJoin: boolean;
-  /**
-   * Connection-level policy for which calendar meetings the bot auto-joins
-   * (see `AutoJoinRule`). Optional at the call site (like `grantedScopes`) so
-   * a fresh connect that doesn't specify one starts at `"none"`; a reconnect
-   * NEVER overwrites an existing rule (`upsertCalendarConnection`'s conflict
-   * clause omits it on purpose).
-   */
+  /** A fresh connection starts at `"none"`; a reconnect never overwrites the stored rule. */
   autoJoinRule?: AutoJoinRule;
   /**
-   * Connection-level policy for which imported meetings are shared with the org
-   * (see `AutoShareRule`). `null` means the user has never answered — the
-   * first-run card is still owed, and every rule evaluation reads it as
-   * `"none"` in the meantime.
-   *
-   * Unlike `autoJoinRule` this is **output-only**: `upsertCalendarConnection`
-   * ignores whatever a caller puts here and never writes the column, on either
-   * branch, so a fresh connect always starts at `null` and a reconnect always
-   * preserves the existing answer. `setCalendarAutoShareRule` is the sole
-   * writer. Optional at the call site so the OAuth callback (which has no
-   * opinion) still typechecks; always present after a read.
+   * `null`: never answered, read as `"none"` meanwhile. Output only: `upsertCalendarConnection` never writes it,
+   * `setCalendarAutoShareRule` is the only writer.
    */
   autoShareRule?: AutoShareRule | null;
-  /**
-   * ISO timestamp of the last successful sync of this connection, or `null`
-   * if it has never synced. Server-side (unlike the client's localStorage
-   * last-synced, which is per-browser). Optional at the call site for the
-   * same reason as `autoJoinRule`; a reconnect preserves the existing value.
-   */
+  /** ISO, or `null` when never synced. A reconnect to the same provider keeps it. */
   lastSyncedAt?: string | null;
   /**
-   * ISO timestamp the provider refused this connection's refresh token for
-   * good, or `null` while healthy. Output-only like `autoShareRule`:
-   * `markCalendarNeedsReconnect` sets it, and a successful refresh
-   * (`updateCalendarAccessToken`) or any reconnect (`upsertCalendarConnection`)
-   * clears it.
+   * ISO time the provider refused the refresh token for good, `null` while healthy. Output only:
+   * `markCalendarNeedsReconnect` sets it; a successful refresh or a reconnect clears it.
    */
   needsReconnectAt?: string | null;
   /**
-   * OAuth scopes the user actually consented to on their most recent connect
-   * (e.g. calendar, plus optionally directory.readonly / contacts.readonly).
-   * Persisted as a JSON array string in the `granted_scopes` TEXT column.
-   * Empty array on legacy rows that predate the field — callers on the photo
-   * import path treat "directory scope missing" as a re-consent prompt.
-   *
-   * Optional at the call site so pre-existing callers (calendar OAuth callback)
-   * that don't record scopes yet still typecheck; missing → persisted as `[]`.
+   * What the user actually consented to on the latest connect. Empty on old rows; a missing scope prompts for
+   * consent again.
    */
   grantedScopes?: string[];
 }
@@ -1542,7 +1608,7 @@ interface CalRow {
   refresh_token: string;
   access_token: string | null;
   token_expiry: string | null;
-  auto_join: number; // 0/1 — legacy, dual-written from auto_join_rule
+  auto_join: number; // 0 or 1; the old column, written from auto_join_rule
   auto_join_rule: string; // AutoJoinRule; app-validated TEXT (see lib/schema.pg.sql)
   auto_share_rule: string | null; // AutoShareRule; NULL = never answered (no column default)
   key_version: number | null;
@@ -1551,7 +1617,6 @@ interface CalRow {
   needs_reconnect_at: string | null; // ISO, or null while healthy
 }
 
-/** Parse the JSON-array string persisted in granted_scopes; safe-fallback to []. */
 function parseGrantedScopes(raw: string | null | undefined): string[] {
   if (!raw) return [];
   try {
@@ -1562,31 +1627,18 @@ function parseGrantedScopes(raw: string | null | undefined): string[] {
   }
 }
 
-/**
- * Validate the TEXT `auto_join_rule` column against the closed `AutoJoinRule`
- * set. Never throws (matching `parseGrantedScopes`'s safe-fallback style);
- * anything off the set reads as `"none"`.
- */
+/** Never throws; anything unknown reads as `"none"`. */
 function toAutoJoinRule(raw: string | null | undefined): AutoJoinRule {
   if (raw && (AUTO_JOIN_RULES as readonly string[]).includes(raw)) {
     return raw as AutoJoinRule;
   }
-  // Missing or unrecognized (corrupt, or from a newer schema): fail CLOSED.
-  // Bad data must never be the reason a bot records someone. The column is
-  // NOT NULL, so a missing value is not a state a row can be in.
+  // Fails closed: bad data must never be the reason a bot records someone.
   return "none";
 }
 
 /**
- * Validate the TEXT `auto_share_rule` column against the closed `AutoShareRule`
- * set. Never throws. Every off-set value — NULL, empty string, a rule from a
- * newer schema, corruption — collapses to `null`, which callers read as
- * `"none"`: the one direction where being wrong costs nothing, because it can
- * only ever result in a meeting staying private.
- *
- * The two failure modes are deliberately NOT distinguished the way
- * `toAutoJoinRule` distinguishes them. There is no faithful reading to recover
- * for a missing value here — a missing value IS the answer ("never asked").
+ * Never throws. Anything unknown reads as `null`, which callers treat as `"none"`: being wrong can only keep a
+ * meeting private.
  */
 function toAutoShareRule(raw: string | null | undefined): AutoShareRule | null {
   if (raw && (AUTO_SHARE_RULES as readonly string[]).includes(raw)) {
@@ -1596,16 +1648,8 @@ function toAutoShareRule(raw: string | null | undefined): AutoShareRule | null {
 }
 
 /**
- * Validate the TEXT `provider` column against the closed `CalendarProvider`
- * set. Never throws, and fails closed to `"google"` in BOTH directions.
- *
- * NULL/missing means a row written by an image that predates the column — and
- * every such row is a Google connection, so `"google"` is the faithful
- * reading. An unrecognised value is either corruption or a provider from a
- * newer schema; reading it as Google is the safe wrong answer, because the
- * Google paths fail on a token they cannot refresh rather than doing anything
- * with someone's calendar. This is also what keeps a ROLLBACK sane: an older
- * image that never wrote the column still reads every row as Google.
+ * Never throws. NULL is a row from before the column, so Google. An unknown value also reads as Google, which
+ * fails on a token it cannot refresh rather than doing anything with someone's calendar.
  */
 function toCalendarProvider(raw: string | null | undefined): CalendarProvider {
   if (raw === "ics" || (raw && (CALENDAR_PROVIDERS as readonly string[]).includes(raw))) {
@@ -1625,8 +1669,7 @@ function decryptRow(r: CalRow): CalendarConnection {
     refreshToken: decryptSecret(r.refresh_token, kv),
     accessToken: r.access_token ? decryptSecret(r.access_token, kv) : null,
     tokenExpiry: r.token_expiry ? new Date(r.token_expiry).toISOString() : null,
-    // @deprecated derived from the rule, not read from the stored column, so a
-    // rule change always keeps this in sync without a second write path.
+    // Derived from the rule, not from the stored column.
     autoJoin: autoJoinRule !== "none",
     autoJoinRule,
     autoShareRule: toAutoShareRule(r.auto_share_rule),
@@ -1639,49 +1682,19 @@ function decryptRow(r: CalRow): CalendarConnection {
 }
 
 /**
- * Create/replace a user's calendar connection (tokens encrypted at rest).
- *
- * `autoJoinRule` (defaults to `"none"`) and `lastSyncedAt` only take effect on
- * a genuinely NEW connection: the underlying SQL `on conflict ... do update`
- * clause deliberately omits `auto_join_rule`, `auto_join`, and
- * `last_synced_at`, so re-running this on an existing row (e.g. the OAuth
- * callback re-consenting a token) can never clobber a user's chosen rule or
- * wipe their last-synced timestamp. This is the fix for a prior bug where the
- * callback route hardcoded `autoJoin: true` on every reconnect, silently
- * re-enabling auto-join for someone who had turned it off — with zero changes
- * needed at that call site. `auto_join` is dual-written from the *rule*
- * (never from the caller's deprecated `autoJoin` field) so a rollback to an
- * image that only understands the boolean still behaves sanely.
- *
- * `autoShareRule` is stricter still: this function NEVER writes it. A fresh
- * connection lands on `null` (the column has no default and is omitted from the
- * insert list) and a reconnect keeps whatever the user last answered, including
- * `null`. Delete-and-reconnect therefore returns to "never asked" and the
- * first-run card comes back, rather than silently re-applying a default.
- *
- * `provider` (defaults to `"google"`) IS overwritten on conflict — there is one
- * connection per user, so connecting Microsoft replaces a Google connection on
- * the same row. That switch splits the preserved fields in two:
- *
- * - `auto_join_rule` / `auto_join` / `auto_share_rule` keep their preserve
- *   semantics across it. They are statements about which meetings the bot joins
- *   and who gets to see them — provider-independent user policy — and resetting
- *   them would silently re-enable auto-join for someone who had turned it off.
- * - `last_synced_at` is the opposite: it is a claim about *this provider's*
- *   feed, is rendered to the user as "Last synced …", and is stale by
- *   construction the moment the feed changes. It is preserved on a
- *   same-provider reconnect and nulled on a provider switch.
+ * Tokens are encrypted at rest. On an existing row the auto-join rule is never touched, even when the provider
+ * changes, so a reconnect cannot turn auto-join back on. `autoShareRule` is never written here: a fresh
+ * connection is `null`. There is one connection per user, so `provider` is overwritten; `last_synced_at` is
+ * about that provider's feed, so it is kept for the same provider and nulled on a switch.
  */
 export async function upsertCalendarConnection(conn: CalendarConnection): Promise<void> {
   const db = getDb();
   if (!db) {
-    // Mirror the SQL conflict-preserve behavior: an existing mem row keeps its
-    // rule + last-synced timestamp across a reconnect.
+    // As the SQL conflict clause: an existing row keeps its rule and last sync.
     const existing = calMem.get(conn.userId);
     const autoJoinRule = existing?.autoJoinRule ?? conn.autoJoinRule ?? "none";
     const provider = conn.provider ?? "google";
-    // Mirrors the SQL `case` on last_synced_at: a provider switch invalidates
-    // the timestamp, a same-provider reconnect preserves it.
+    // As the SQL `case`: a provider switch clears the timestamp.
     const lastSyncedAt =
       existing && (existing.provider ?? "google") !== provider
         ? null
@@ -1691,12 +1704,10 @@ export async function upsertCalendarConnection(conn: CalendarConnection): Promis
       provider,
       autoJoinRule,
       autoJoin: autoJoinRule !== "none",
-      // Mirrors the SQL branch writing no auto_share_rule at all: the caller's
-      // value is ignored on insert AND on reconnect, so fresh => null and an
-      // existing answer survives.
+      // As the SQL: the caller's value is ignored on insert and on reconnect.
       autoShareRule: existing?.autoShareRule ?? null,
       lastSyncedAt,
-      // A reconnect is the fix for a refused token, so it always clears it.
+      // A reconnect is the fix for a refused token.
       needsReconnectAt: null,
     });
     return;
@@ -1704,13 +1715,8 @@ export async function upsertCalendarConnection(conn: CalendarConnection): Promis
   const refresh = encryptSecret(conn.refreshToken);
   const access = conn.accessToken ? encryptSecret(conn.accessToken) : null;
   const autoJoinRule = conn.autoJoinRule ?? "none";
-  // auto_join_rule / auto_join are deliberately absent from the `on conflict
-  // ... do update` set — a reconnect (OAuth re-consent) must NOT reset a
-  // user's rule, even across a provider switch. auto_share_rule is absent from
-  // the insert list too, so a fresh connection stores NULL ("never answered").
-  // last_synced_at is preserved on a same-provider reconnect and nulled on a
-  // provider switch: every RHS reads the ORIGINAL row (standard UPDATE
-  // semantics), so the `case` compares the OLD provider with the new one.
+  // auto_join_rule and auto_join are left out of the update set on purpose, and auto_share_rule out of the
+  // insert too. The `case` reads the original row, so it compares the old provider with the new one.
   await db`
     insert into calendar_connections
       (user_id, org_id, provider, google_email, refresh_token, access_token, token_expiry,
@@ -1735,16 +1741,15 @@ export async function upsertCalendarConnection(conn: CalendarConnection): Promis
                            end,
           needs_reconnect_at = null,
           updated_at     = arctic_now()`;
+  // The tokens and the push channel were the old grant's, perhaps another account's.
+  await db`delete from calendar_watches where user_id = ${conn.userId}`;
+  // So were these events; a connection that stays fills them again on its first sync.
+  await db`delete from calendar_events where user_id = ${conn.userId}`;
 }
 
 /**
- * Refresh the cached access token after a token refresh.
- *
- * `refreshToken` is optional because only some providers rotate: Entra returns
- * a NEW refresh token on every refresh and retires the one that was sent, so
- * dropping it leaves the connection dead once the original token's ~90-day
- * inactivity window closes. Google keeps issuing the same token and passes
- * nothing here. Absent means "don't touch the stored one" — never "clear it".
+ * Entra returns a new refresh token on every refresh and retires the old one; Google passes none. Absent means
+ * "leave the stored one", never "clear it".
  */
 export async function updateCalendarAccessToken(
   userId: string,
@@ -1766,11 +1771,8 @@ export async function updateCalendarAccessToken(
     }
     return;
   }
-  // A refresh token that is absent because the provider did not rotate one
-  // must never overwrite the working token on the row. `key_version` is left
-  // alone: both columns are re-encrypted with the CURRENT key, and
-  // `decryptSecret` falls back across the whole ring. A refresh that worked
-  // proves the connection is alive, so both branches clear needs_reconnect_at.
+  // An absent refresh token must never overwrite the working one. `key_version` stays: `decryptSecret` falls
+  // back across the ring. A refresh that worked clears needs_reconnect_at.
   if (refreshToken) {
     await db`
       update calendar_connections
@@ -1787,32 +1789,23 @@ export async function updateCalendarAccessToken(
      where user_id = ${userId}`;
 }
 
-/**
- * Record that the provider refused this connection's refresh token for good
- * (`refreshNeedsReconnect` in `lib/calendar-shared.ts`). Keeps the FIRST
- * timestamp: a later failure says nothing new about when it died.
- */
-export async function markCalendarNeedsReconnect(userId: string): Promise<void> {
+/** Keeps the first timestamp. True when this call marked it, so its person is told once. */
+export async function markCalendarNeedsReconnect(userId: string): Promise<boolean> {
   const db = getDb();
   if (!db) {
     const c = calMem.get(userId);
-    if (c) {
-      calMem.set(userId, { ...c, needsReconnectAt: c.needsReconnectAt ?? new Date().toISOString() });
-    }
-    return;
+    if (!c || c.needsReconnectAt) return false;
+    calMem.set(userId, { ...c, needsReconnectAt: new Date().toISOString() });
+    return true;
   }
-  await db`
+  const marked = await db`
     update calendar_connections
-       set needs_reconnect_at = coalesce(needs_reconnect_at, arctic_now()), updated_at = arctic_now()
-     where user_id = ${userId}`;
+       set needs_reconnect_at = arctic_now(), updated_at = arctic_now()
+     where user_id = ${userId} and needs_reconnect_at is null`;
+  return marked.count > 0;
 }
 
-/**
- * Set a user's connection-level auto-join rule (replaces the old boolean
- * `setCalendarAutoJoin`). Dual-writes the legacy `auto_join` column
- * (`rule !== "none"`) so a rollback to an image that only reads the boolean
- * still behaves sanely.
- */
+/** Also writes the old `auto_join` column, for a rollback to an image that reads only that. */
 export async function setCalendarAutoJoinRule(userId: string, rule: AutoJoinRule): Promise<void> {
   const db = getDb();
   if (!db) {
@@ -1827,12 +1820,8 @@ export async function setCalendarAutoJoinRule(userId: string, rule: AutoJoinRule
 }
 
 /**
- * Set a user's connection-level auto-share rule. The ONLY writer of
- * `auto_share_rule` — connecting a calendar deliberately doesn't write it (see
- * `upsertCalendarConnection`), so a stored non-null value always means the
- * question was put to this user and they answered it, `"none"` included.
- *
- * No legacy boolean to dual-write (unlike auto-join): sharing is new.
+ * The only writer of `auto_share_rule`, so a non-null value means the user answered, `"none"` included. One exception:
+ * a calendar copied from Fennec starts at `"none"`, because its person was asked nothing (lib/calendar-copy.ts).
  */
 export async function setCalendarAutoShareRule(
   userId: string,
@@ -1849,12 +1838,6 @@ export async function setCalendarAutoShareRule(
      where user_id = ${userId}`;
 }
 
-/**
- * Record the server-side "last synced" timestamp for a connection, stamped
- * after each successful sync tick (cron or sync-now). Unlike the client's
- * localStorage-only last-synced (per-browser), this is authoritative and
- * survives across devices/reloads.
- */
 export async function setCalendarLastSyncedAt(userId: string, iso: string): Promise<void> {
   const db = getDb();
   if (!db) {
@@ -1867,7 +1850,7 @@ export async function setCalendarLastSyncedAt(userId: string, iso: string): Prom
      where user_id = ${userId}`;
 }
 
-/** A row that only records "turned the org calendar off" — see `ORG_CALENDAR_OPTED_OUT`. */
+/** A row that only records "turned the org calendar off". */
 function isOptedOut(conn: CalendarConnection): boolean {
   return conn.grantedScopes?.includes(ORG_CALENDAR_OPTED_OUT) ?? false;
 }
@@ -1887,10 +1870,7 @@ export async function getCalendarConnection(userId: string): Promise<CalendarCon
   return conn && !isOptedOut(conn) ? conn : null;
 }
 
-/**
- * Active people with no `calendar_connections` row at all — not even an
- * opted-out one — which is exactly who the org calendar may provision.
- */
+/** Active people with no row at all, not even an opted-out one: exactly who the org calendar may provision. */
 export async function listUsersWithoutCalendar(): Promise<
   Array<{ id: string; orgId: string; email: string }>
 > {
@@ -1904,6 +1884,13 @@ export async function listUsersWithoutCalendar(): Promise<
   return rows.map((r) => ({ id: r.id, orgId: r.org_id, email: r.email }));
 }
 
+/** Fennec's copy of this person's calendar is not to be taken from now on. True the first time. */
+export async function noteCalendarSettled(userId: string): Promise<boolean> {
+  const db = getDb();
+  if (!db) return false;
+  return (await db`insert into calendar_copies (user_id) values (${userId}) on conflict do nothing`).count > 0;
+}
+
 export async function deleteCalendarConnection(userId: string): Promise<void> {
   const db = getDb();
   if (!db) {
@@ -1914,20 +1901,16 @@ export async function deleteCalendarConnection(userId: string): Promise<void> {
 }
 
 /**
- * ALL calendar connections — the sync engine imports events for every
- * connection regardless of rule (replaces `listAutoJoinConnections`, which
- * only returned `auto_join = 1` rows). Importing unconditionally lets a
- * `"none"`-rule user still see upcoming meetings and opt one in per-event;
- * only *dispatch* consults the rule (see `lib/auto-join.ts` `shouldDispatch`).
- *
- * Ordered so `"none"`-rule connections sort LAST: when two teammates' syncs
- * race to materialize the same org-wide meeting (`orgCalendarMeetingExists`),
- * an opt-in connection should win the claim over an opted-out one.
+ * Every connection, whatever its rule, so a `"none"` user still sees meetings and can opt one in; only
+ * dispatch consults the rule. `"none"` connections sort last, so an opted-in teammate wins the claim on a
+ * shared meeting. Never the connection of a person who is switched off.
  */
-export async function listSyncConnections(): Promise<CalendarConnection[]> {
+export async function listSyncConnections(
+  userId?: string
+): Promise<CalendarConnection[]> {
   const db = getDb();
   if (!db) {
-    return [...calMem.values()].filter((c) => !isOptedOut(c)).sort((a, b) => {
+    return [...calMem.values()].filter((c) => !isOptedOut(c) && (!userId || c.userId === userId)).sort((a, b) => {
       const aLast = a.autoJoinRule === "none" ? 1 : 0;
       const bLast = b.autoJoinRule === "none" ? 1 : 0;
       return aLast - bLast;
@@ -1937,11 +1920,13 @@ export async function listSyncConnections(): Promise<CalendarConnection[]> {
     select user_id, org_id, provider, google_email, refresh_token, access_token, token_expiry, auto_join,
            auto_join_rule, auto_share_rule, key_version, granted_scopes, last_synced_at,
            needs_reconnect_at
-      from calendar_connections
+      from calendar_connections c
+     -- A person switched off keeps the row for the day they are back; their calendar is not read and no bot is sent.
+     where not exists (select 1 from users u where u.id = c.user_id and u.deactivated_at is not null)
+       and (${userId ?? null}::text is null or c.user_id = ${userId ?? null})
      order by case when auto_join_rule = 'none' then 1 else 0 end`;
-  // Per-row decrypt isolation: one undecryptable row (corrupt blob, or a key
-  // rotated out of the ring) must not abort the whole sweep — log its user id
-  // (never the token/key) and skip it so every other connection still syncs.
+  // One row that cannot be decrypted must not stop the sweep: log its user id, never the token or key, and skip
+  // it.
   const out: CalendarConnection[] = [];
   for (const r of rows) {
     try {
@@ -1954,37 +1939,72 @@ export async function listSyncConnections(): Promise<CalendarConnection[]> {
   return out;
 }
 
-/** Dedup lookup: has this calendar event instance already been turned into a meeting? */
-export async function meetingExistsForEvent(
-  createdBy: string,
-  calendarEventId: string
-): Promise<boolean> {
+export interface CalendarWatch {
+  changeToken: string | null;
+  tokenMadeAt: Date | null;
+  readAt: Date | null;
+  readDue: boolean;
+  channelId: string | null;
+  channelRef: string | null;
+  channelUntil: Date | null;
+  pushRefusedAt: Date | null;
+}
+
+export async function getCalendarWatch(userId: string): Promise<CalendarWatch | null> {
   const db = getDb();
-  if (!db) {
-    for (const m of mem.values()) {
-      if (m.createdBy === createdBy && m.calendarEventId === calendarEventId) return true;
-    }
-    return false;
-  }
-  const rows = await db`
-    select 1 from meetings where created_by = ${createdBy} and calendar_event_id = ${calendarEventId} limit 1`;
-  return rows.length > 0;
+  if (!db) return null;
+  const [row] = await db<CalendarWatch[]>`
+    select change_token as "changeToken", token_made_at as "tokenMadeAt", read_at as "readAt", read_due as "readDue",
+           channel_id as "channelId", channel_ref as "channelRef", channel_until as "channelUntil", push_refused_at as "pushRefusedAt"
+      from calendar_watches where user_id = ${userId}`;
+  return row ?? null;
+}
+
+/** The rest stays. Does nothing for a connection that is gone. */
+export async function saveCalendarWatch(userId: string, patch: Partial<CalendarWatch>): Promise<void> {
+  const db = getDb();
+  if (!db) return;
+  const columns: Record<keyof CalendarWatch, string> = {
+    changeToken: "change_token",
+    tokenMadeAt: "token_made_at",
+    readAt: "read_at",
+    readDue: "read_due",
+    channelId: "channel_id",
+    channelRef: "channel_ref",
+    channelUntil: "channel_until",
+    pushRefusedAt: "push_refused_at",
+  };
+  const set = Object.fromEntries(Object.entries(patch).map(([k, v]) => [columns[k as keyof CalendarWatch], v]));
+  await db`insert into calendar_watches (user_id) select user_id from calendar_connections where user_id = ${userId} on conflict do nothing`;
+  await db`update calendar_watches set ${db(set)} where user_id = ${userId}`;
+}
+
+/** A call here was cancelled or moved, so a teammate may have it now: their calendars are read whole next time. */
+export async function markTeammatesReadDue(orgId: string, userId: string): Promise<void> {
+  const db = getDb();
+  if (!db) return;
+  await db`
+    update calendar_watches w set read_due = true from calendar_connections c
+     where c.user_id = w.user_id and c.org_id = ${orgId} and w.user_id <> ${userId} and not w.read_due`;
+}
+
+export async function userOfPushChannel(channelId: string): Promise<string | null> {
+  const db = getDb();
+  if (!db) return null;
+  const [row] = await db<{ user_id: string }[]>`select user_id from calendar_watches where channel_id = ${channelId}`;
+  return row?.user_id ?? null;
 }
 
 /**
- * One-bot-per-meeting dedup, org-wide. Auto-join materializes a private meeting
- * per attendee, so two teammates in the same call would otherwise each dispatch
- * a bot to the same link. This asks: has *anyone* in the org already created a
- * calendar meeting for this link at this start time? Recurring calls reuse a
- * link across different start times, so we key on (org, url, start ±2 min) to
- * merge the same instance without suppressing next week's.
+ * One bot per meeting across the org: has anyone already made a meeting for this link at this start? Within 2
+ * minutes, because recurring calls reuse a link.
  */
 export async function orgCalendarMeetingExists(
   orgId: string,
   meetingUrl: string,
   startIso: string,
-  /** A row moving to this slot: it does not count against itself. */
-  exceptId?: string
+  /** The row moving to this slot, and those about to leave it. */
+  except: readonly string[] = []
 ): Promise<boolean> {
   const db = getDb();
   const startMs = Date.parse(startIso);
@@ -1993,8 +2013,9 @@ export async function orgCalendarMeetingExists(
     for (const m of mem.values()) {
       if (
         m.orgId === orgId &&
-        m.id !== exceptId &&
+        !except.includes(m.id) &&
         m.source === "calendar" &&
+        m.status !== "cancelled" &&
         m.meetingUrl === meetingUrl &&
         within(m.startedAt)
       ) {
@@ -2011,16 +2032,37 @@ export async function orgCalendarMeetingExists(
        and calendar_event_id is not null
        and data->>'meetingUrl' = ${meetingUrl}
        and started_at between ${lo} and ${hi}
-       and id <> ${exceptId ?? ""}
+       and status <> 'cancelled'
+       and id <> all(${[...except]}::text[])
      limit 1`;
   return rows.length > 0;
 }
 
 /**
- * The `upcoming` calendar meeting in this org that already holds this call's
- * slot (same link, start within ±2 min, as `orgCalendarMeetingExists`), or
- * null. The sync reads it when the organizer's own calendar reaches a call a
- * teammate's sync imported first, to hand the row to the organizer.
+ * Two rows that swap times would otherwise refuse each other. The sync gives each its new slot right after; a
+ * row it never reached is planned again next time.
+ */
+export async function releaseJoinSlots(ids: readonly string[]): Promise<void> {
+  const db = getDb();
+  if (!db || ids.length === 0) return;
+  await db`update meetings set join_slot = null where id = any(${[...ids]}::text[]) and join_slot is not null and status in ('upcoming', 'cancelled')`;
+}
+
+/** Only where the teammate's own sync is alive and will move them. */
+export async function teammatesUpcomingStarts(orgId: string, meetingUrl: string, userId: string, syncedSince: string): Promise<string[]> {
+  const db = getDb();
+  if (!db) return [];
+  const rows = await db<{ started_at: string }[]>`
+    select m.started_at from meetings m join calendar_connections c on c.user_id = m.created_by
+     where m.org_id = ${orgId} and m.created_by <> ${userId} and m.calendar_event_id is not null
+       and m.status = 'upcoming' and m.data->>'meetingUrl' = ${meetingUrl}
+       and c.needs_reconnect_at is null and c.last_synced_at > ${syncedSince}`;
+  return rows.map((r) => r.started_at);
+}
+
+/**
+ * The `upcoming` meeting that already holds this slot, or null. The sync hands it to the organizer when a
+ * teammate's sync imported it first.
  */
 export async function upcomingOrgCalendarMeeting(
   orgId: string,
@@ -2045,34 +2087,36 @@ export async function upcomingOrgCalendarMeeting(
   }
   const lo = new Date(startMs - 120_000).toISOString();
   const hi = new Date(startMs + 120_000).toISOString();
-  const rows = await db<{ data: Meeting }[]>`
-    select data from meetings
+  const rows = await db<MeetingRow[]>`
+    select data, sealed, sealed_key_id from meetings
      where org_id = ${orgId}
        and calendar_event_id is not null
        and status = 'upcoming'
        and data->>'meetingUrl' = ${meetingUrl}
        and started_at between ${lo} and ${hi}
      limit 1`;
-  return rows[0] ? parseMeeting(rows[0].data) : null;
+  return rows[0] ? rowToMeeting(rows[0]) : null;
 }
 
 /**
- * A meeting in this org whose bot is still knocking on `meetingUrl` — sent
- * within KNOCK_GRACE_MS and not yet in the call (lib/knock-guard.ts). Org-wide
- * and visibility-blind on purpose: what matters is the knock Meet sees, not
- * whose row it is, and the caller only learns the title of a meeting whose bot
- * is in the same call they are trying to reach. Rows without
- * `botDispatchedAt` predate it and are not counted.
+ * Sent within KNOCK_GRACE_MS and not yet in the call. Whether one exists ignores visibility on purpose: what
+ * matters is the knock Meet sees. Its id and title are returned only when `viewer` may open that meeting, else
+ * both are null.
  */
 export async function findKnockingBotOnLink(
   orgId: string,
   meetingUrl: string,
   nowMs: number,
-  /** The meeting being re-sent: its own knock is knock-guard's business, not this query's. */
-  excludeId: string | null = null
-): Promise<{ id: string; title: string } | null> {
+  /** The meeting being sent again: its own knock is knock-guard's business. */
+  excludeId: string | null = null,
+  viewer?: { userId: string; email?: string; role?: Role },
+): Promise<{ id: string | null; title: string | null } | null> {
   const since = new Date(nowMs - KNOCK_GRACE_MS).toISOString();
   const db = getDb();
+  const named = async (found: { id: string; title: string }) =>
+    viewer && (await canViewMeetingById(found.id, orgId, viewer.userId, viewer.email, viewer.role ?? "member"))
+      ? found
+      : { id: null, title: null };
   if (!db) {
     for (const m of mem.values()) {
       if (
@@ -2084,13 +2128,13 @@ export async function findKnockingBotOnLink(
         m.botDispatchedAt &&
         m.botDispatchedAt >= since
       ) {
-        return { id: m.id, title: m.title };
+        return named({ id: m.id, title: m.title });
       }
     }
     return null;
   }
-  const rows = await db<{ id: string; title: string }[]>`
-    select id, data->>'title' as title from meetings
+  const rows = await db<{ id: string; title: string | null; sealed: string | null; sealed_key_id: string | null }[]>`
+    select id, data->>'title' as title, sealed, sealed_key_id from meetings
      where org_id = ${orgId}
        and id <> ${excludeId ?? ""}
        and data->>'meetingUrl' = ${meetingUrl}
@@ -2098,21 +2142,10 @@ export async function findKnockingBotOnLink(
        and status in ${db([...KNOCKING_STATUSES])}
        and data->>'botDispatchedAt' >= ${since}
      limit 1`;
-  return rows[0] ?? null;
+  return rows[0] ? named({ id: rows[0].id, title: openTitle(rows[0]) ?? "" }) : null;
 }
 
-/**
- * This owner's calendar-sourced meetings in a start-time window — the input
- * the sync diff planner (`lib/sync-plan.ts`) matches incoming Google events
- * against to decide create/update/cancel. Returns full `Meeting` rows (via
- * the existing `parseMeeting` decode, heavy fields stripped) rather than a
- * hand-rolled slim projection: the planner only reads a handful of top-level
- * fields (`id`, `calendarEventId`, `status`, `botId`, `startedAt`, `title`,
- * `selfResponseStatus`), all of which already exist on `Meeting`, and the
- * `data` column is fetched whole for every other reader anyway (`listMeetings`
- * strips the same heavy fields) — a second projection would just be
- * more SQL to maintain for no cheaper read.
- */
+/** What the sync planner (`lib/sync-plan.ts`) compares the owner's events with. Heavy fields stripped. */
 export async function listCalendarMeetingsForOwner(
   createdBy: string,
   fromISO: string,
@@ -2125,23 +2158,21 @@ export async function listCalendarMeetingsForOwner(
     return [...mem.values()].filter((m) => {
       if (m.createdBy !== createdBy || !m.calendarEventId) return false;
       const startMs = Date.parse(m.startedAt);
-      return startMs >= fromMs && startMs <= toMs;
+      return startMs >= fromMs && (startMs <= toMs || m.status === "upcoming");
     });
   }
-  const rows = await db<{ data: Meeting }[]>`
-    select data - 'transcript' - 'enhancedNotes' as data from meetings
+  const rows = await db<MeetingRow[]>`
+    select data - 'transcript' - 'enhancedNotes' as data, sealed, sealed_key_id from meetings
      where calendar_event_id is not null
        and created_by = ${createdBy}
-       and started_at between ${fromISO} and ${toISO}
+       and started_at >= ${fromISO}
+       -- An upcoming one moved past the window is still that event's row when the event comes back.
+       and (started_at <= ${toISO} or status = 'upcoming')
      order by started_at asc`;
-  return rows.map((r) => stripHeavy(parseMeeting(r.data)));
+  return rows.map((r) => stripHeavy(rowToMeeting(r)));
 }
 
-/**
- * Every calendar meeting deleted in this org (deleted_calendar_events), for
- * the sync: the owner's own feed the planner's rule 7, everyone's the
- * org-wide check beside the dedupe (`deletedInOrg`).
- */
+/** Deleted calendar meetings: the owner's own feed the planner, everyone's the org-wide check (`deletedInOrg`). */
 export async function listDeletedCalendarEvents(orgId: string): Promise<DeletedCalRow[]> {
   const db = getDb();
   if (!db) {
@@ -2163,13 +2194,8 @@ export async function listDeletedCalendarEvents(orgId: string): Promise<DeletedC
 }
 
 /**
- * Batched cross-reference: given a set of attendee emails, return the matching
- * users rows so callers (calendar-events route, calendar dispatch paths) can
- * hydrate `userId` + display name + avatar without an N+1 loop. Emails are
- * matched case-insensitively. Only the given org's users are returned: a name
- * or photo of an account in another tenant is never an answer, so the lookup
- * is not an existence oracle across orgs. The in-memory (no-db) path has no
- * users table — return `[]` so the feature degrades to Google-only fields.
+ * Case-insensitive, and only the given org's users: the lookup must not tell anyone who has an account in
+ * another tenant. Without a database, `[]`.
  */
 export async function getUsersByEmails(
   emails: string[],
@@ -2185,40 +2211,8 @@ export async function getUsersByEmails(
 }
 
 /**
- * When was this org's people-image cache last refreshed from the People API?
- * Stamped by every refresh, including one that found no photos, so the weekly
- * gate in lib/sync.ts holds for an org whose cache stays empty. Null when the
- * org has never been refreshed, or when the in-memory (no-db) fallback is
- * active.
- */
-export async function getPeopleImagesRefreshedAt(orgId: string): Promise<Date | null> {
-  const db = getDb();
-  if (!db) return null;
-  const [row] = await db<{ refreshed_at: string }[]>`
-    select refreshed_at from people_images_refreshes where org_id = ${orgId}`;
-  if (!row?.refreshed_at) return null;
-  const d = new Date(row.refreshed_at);
-  return Number.isFinite(d.getTime()) ? d : null;
-}
-
-/** Record that this org's people-image cache was just refreshed. */
-export async function markPeopleImagesRefreshed(orgId: string): Promise<void> {
-  const db = getDb();
-  if (!db) return;
-  await db`
-    insert into people_images_refreshes (org_id) values (${orgId})
-    on conflict (org_id) do update set refreshed_at = arctic_now()`;
-}
-
-/**
- * Calendar meetings imported but not yet dispatched (`status: "upcoming"`,
- * `botId: null`) whose start is at or before `dueBeforeISO`. Replaces
- * `listUndispatchedCalendarMeetings`, which retried anything `scheduled` with
- * a null bot id regardless of start time — a correctness bug once meetings
- * are imported up to 7 days ahead (it would have dispatched bots instantly to
- * far-future meetings). The global due-sweep is now the ONLY path that
- * promotes an `upcoming` row; callers pass `now + DISPATCH_LEAD_MS` (see
- * `lib/auto-join.ts`) so "due" matches `dispatchTiming`'s window.
+ * `upcoming` with no bot. Callers pass `now + DISPATCH_LEAD_MS`, to match `dispatchTiming`. This sweep is the
+ * only path that promotes an `upcoming` row.
  */
 export async function listDueUpcomingMeetings(dueBeforeISO: string): Promise<Meeting[]> {
   const db = getDb();
@@ -2232,35 +2226,35 @@ export async function listDueUpcomingMeetings(dueBeforeISO: string): Promise<Mee
         Date.parse(m.startedAt) <= dueMs
     );
   }
-  const rows = await db<{ data: Meeting }[]>`
-    select data from meetings
+  const rows = await db<MeetingRow[]>`
+    select data, sealed, sealed_key_id from meetings
      where calendar_event_id is not null
        and bot_id is null
        and status = 'upcoming'
        and started_at <= ${dueBeforeISO}
      order by started_at asc`;
-  return rows.map((r) => parseMeeting(r.data));
+  // A row no key can open is left out and logged, so it cannot keep everyone else's bots from going out.
+  return rows.flatMap((r) => {
+    try {
+      return [rowToMeeting(r)];
+    } catch (err) {
+      if (!(err instanceof SealedContentError)) throw err;
+      console.error(`[dispatch] skipping a due meeting: ${err.message}`);
+      return [];
+    }
+  });
 }
 
-/** Sentinel written into `bot_id` while a dispatch claim is held (pre-createBot). */
+/** Held in `bot_id` while a dispatch claim is open. */
 function dispatchSentinel(id: string): string {
   return `pending:${id}`;
 }
 
 /**
- * Atomically claim a meeting for dispatch. The cron sweep and an on-demand
- * `/api/calendar/sync-now` can race to `createBot` the same due row (the
- * in-process `running` flag only covers cron-vs-cron); this makes the winner
- * explicit: ONE conditional UPDATE flips `bot_id` from null to a
- * `pending:<id>` sentinel, guarded by `status = 'upcoming' AND bot_id IS
- * NULL`. Exactly one racer sees `changes === 1`. A claimed row naturally
- * drops out of `listDueUpcomingMeetings` (its `bot_id is null` filter) and
- * out of `shouldDispatch` (`botId !== null`), so nothing else can dispatch it
- * while the claim is held. On createBot success the caller upserts the full
- * row with the real botId + `status: "scheduled"`; on failure it calls
- * `releaseDispatchClaim` so the row is retried next tick within grace.
+ * One conditional UPDATE sets `bot_id` from null to a sentinel, so exactly one of two racing sweeps wins, and
+ * nothing else can dispatch the row meanwhile. On success the caller writes the real botId; on failure it
+ * calls `releaseDispatchClaim` and the row is tried again next tick.
  */
-/** A notetaker is on its way into, or inside, the call. */
 const LIVE_STATUSES: Meeting["status"][] = ["scheduled", "joining", "waiting_admission", "in_call", "recording"];
 
 export async function claimUpcomingDispatch(id: string): Promise<boolean> {
@@ -2276,14 +2270,9 @@ export async function claimUpcomingDispatch(id: string): Promise<boolean> {
     m.botId = sentinel;
     return true;
   }
-  // Promoted column + JSON doc updated in ONE statement (the markInCall
-  // precedent) so the two can never disagree. Refused while another row of the
-  // org has a notetaker on the same link: two colleagues' copies of one call can
-  // disagree on its start (a moved instance, a row frozen once its bot joined),
-  // which puts them in different join slots, and the second copy used to send a
-  // second notetaker into a call that already had one. The row
-  // stays upcoming and is tried again next tick, so a later call on the same
-  // link still gets its notetaker once the earlier one has left.
+  // The column and the doc in one statement, so they can never disagree. Refused while another row of the org
+  // has a notetaker on the same link: two colleagues' copies of one call can disagree on its start. The row
+  // stays upcoming and is tried again next tick.
   const res = await db`
     update meetings
        set bot_id = ${sentinel},
@@ -2301,8 +2290,7 @@ export async function claimUpcomingDispatch(id: string): Promise<boolean> {
   return res.count === 1;
 }
 
-/** Revert a dispatch claim after a failed `createBot` — the row goes back to
- *  `bot_id: null` so the next tick retries it (only if our sentinel still holds). */
+/** Only if our sentinel still holds. */
 export async function releaseDispatchClaim(
   id: string,
   reason?: Meeting["dispatchError"],
@@ -2336,24 +2324,14 @@ export async function releaseDispatchClaim(
 }
 
 /**
- * Crash-recovery reap for dispatch claims. A process that dies between
- * `claimUpcomingDispatch` and its follow-up write leaves a row with
- * `status: 'upcoming'` + a `pending:` sentinel bot_id — invisible to
- * `listDueUpcomingMeetings` (bot_id not null) and to `markStuckMeetingsFailed`
- * (not an active status), i.e. wedged forever. Called once per cron tick with
- * `now - DISPATCH_GRACE_MS`: any pending-claim row whose start is already past
- * grace is flipped to `failed: "missed join window"` (a bot MAY have been
- * created just before the crash, but with no botId recorded there is nothing
- * to reconcile against — the miss label is the honest outcome). YAGNI
- * ceiling: a claim timestamp column would let us reap a crashed claim before
- * its meeting's grace expires; not worth a schema change for a
- * process-crash-in-a-2s-window edge case. Returns the number reaped.
+ * A process that died between the claim and the next write leaves a row no other sweep can see. Past the grace
+ * cutoff it becomes `failed: "missed join window"`. Returns the rows reaped.
  */
-export async function reapStaleDispatchClaims(graceCutoffISO: string): Promise<number> {
+export async function reapStaleDispatchClaims(graceCutoffISO: string): Promise<LostBotMeeting[]> {
   const db = getDb();
   if (!db) {
     const cutoffMs = Date.parse(graceCutoffISO);
-    let n = 0;
+    const lost: LostBotMeeting[] = [];
     for (const m of mem.values()) {
       if (
         m.status === "upcoming" &&
@@ -2365,14 +2343,13 @@ export async function reapStaleDispatchClaims(graceCutoffISO: string): Promise<n
         m.failureReason = "missed join window";
         m.failureCode = "missed_join_window";
         m.botId = null;
-        n++;
+        lost.push({ id: m.id, title: m.title, createdBy: m.createdBy, spoken: false });
       }
     }
-    return n;
+    return lost;
   }
-  // TEXT comparison against a Z bound — sound because started_at is
-  // Z-normalized at ingestion (lib/calendar.ts toUtcIso).
-  const res = await db`
+  // TEXT comparison against a Z bound: started_at is normalized to Z on the way in.
+  const rows = await db<LostBotRow[]>`
     update meetings
        set status = 'failed',
            bot_id = null,
@@ -2384,24 +2361,16 @@ export async function reapStaleDispatchClaims(graceCutoffISO: string): Promise<n
              'botId', null)
      where status = 'upcoming'
        and bot_id like 'pending:%'
-       and started_at < ${graceCutoffISO}`;
-  return res.count;
+       and started_at < ${graceCutoffISO}
+    ${returningLostBot(db)}`;
+  return rows.map(toLostBot);
 }
 
-// ---- App-level secrets (encrypted at rest) ----------------------------------
-// Cold-path key/value store for server-side credentials that must survive
-// restarts. Same AES-256-GCM + key_version scheme as calendar_connections. No
-// in-memory fallback: with no DB the caller keeps its own process-local state.
-//
-// Settings-backed config is read from synchronous call sites (`config()`,
-// `activeAiProvider`), and a Postgres read cannot be synchronous. So the table
-// — a handful of rows — is held in memory: loaded by `loadAppSecrets` at boot
-// (instrumentation.ts, before anything reads config), and kept current by
-// `setAppSecret` / `deleteAppSecret`, the only writers. On globalThis for the
-// same reason as the pool: every bundle must see the one copy. The values stay
-// encrypted in the cache; decryption happens per read, as before.
+// Config is read synchronously, which Postgres cannot do, so the table is held in memory: loaded at boot, kept
+// current by `setAppSecret` and `deleteAppSecret`, the only writers. On globalThis so every bundle sees one
+// copy. Values stay encrypted in the cache.
 
-/** Load every app secret into the process cache. Call before any sync read. */
+/** Call it before any synchronous read. */
 export async function loadAppSecrets(): Promise<void> {
   const db = getDb();
   if (!db) return;
@@ -2410,23 +2379,9 @@ export async function loadAppSecrets(): Promise<void> {
   globalForDb.__arcticSecrets = new Map(rows.map((r) => [r.key, { value: r.value, keyVersion: r.key_version }]));
 }
 
-export async function getAppSecret(key: string): Promise<string | null> {
-  const db = getDb();
-  if (!db) return null;
-  const [row] = await db<{ value: string; key_version: number | null }[]>`
-    select value, key_version from app_secrets where key = ${key}`;
-  if (!row) return null;
-  return decryptSecret(row.value, row.key_version ?? undefined);
-}
-
 /**
- * Read a secret synchronously, from the cache `loadAppSecrets` filled.
- *
- * Returns null when there is no row, and also when the row cannot be decrypted
- * — a key rotated without CALENDAR_TOKEN_KEY_PREVIOUS leaves rows no key can
- * open, and a config read must degrade to the env fallback rather than throw
- * on a page render. Before the cache is loaded it reads as empty, i.e. env
- * only — which is why instrumentation.ts loads it before validating config.
+ * Null when there is no row, and when no key can open it: a config read must fall back to env, not throw.
+ * Before the cache is loaded it reads as empty.
  */
 export function getAppSecretSync(key: string): string | null {
   if (!getDb()) return null;
@@ -2460,138 +2415,6 @@ export async function setAppSecret(key: string, value: string): Promise<void> {
   (globalForDb.__arcticSecrets ??= new Map()).set(key, { value: sealed, keyVersion: CURRENT_KEY_VERSION });
 }
 
-// ---- Recording import (lib/import/) ----
-
-/** A person's Google Drive grant for the recording import, tokens DECRYPTED for app use. */
-export interface DriveConnection {
-  userId: string;
-  orgId: string;
-  googleEmail: string;
-  refreshToken: string;
-  accessToken: string | null;
-  tokenExpiry: string | null;
-  needsReconnectAt?: string | null;
-  grantedScopes: string[];
-}
-
-const globalForDrive = globalThis as unknown as { __arcticDriveConnections?: Map<string, DriveConnection> };
-const driveMem: Map<string, DriveConnection> =
-  globalForDrive.__arcticDriveConnections ?? (globalForDrive.__arcticDriveConnections = new Map());
-
-interface DriveRow {
-  user_id: string;
-  org_id: string;
-  google_email: string;
-  refresh_token: string;
-  access_token: string | null;
-  token_expiry: string | null;
-  key_version: number | null;
-  granted_scopes: string | null;
-  needs_reconnect_at: string | null;
-}
-
-function decryptDriveRow(r: DriveRow): DriveConnection {
-  const kv = r.key_version ?? undefined;
-  return {
-    userId: r.user_id,
-    orgId: r.org_id,
-    googleEmail: r.google_email,
-    refreshToken: decryptSecret(r.refresh_token, kv),
-    accessToken: r.access_token ? decryptSecret(r.access_token, kv) : null,
-    tokenExpiry: r.token_expiry ? new Date(r.token_expiry).toISOString() : null,
-    needsReconnectAt: r.needs_reconnect_at ? new Date(r.needs_reconnect_at).toISOString() : null,
-    grantedScopes: parseGrantedScopes(r.granted_scopes),
-  };
-}
-
-export async function getDriveConnection(userId: string): Promise<DriveConnection | null> {
-  const db = getDb();
-  if (!db) return driveMem.get(userId) ?? null;
-  const [row] = await db<DriveRow[]>`
-    select user_id, org_id, google_email, refresh_token, access_token, token_expiry, key_version,
-           granted_scopes, needs_reconnect_at
-      from drive_connections where user_id = ${userId} limit 1`;
-  return row ? decryptDriveRow(row) : null;
-}
-
-/** Create or replace the grant (tokens encrypted at rest). A new consent always clears `needs_reconnect_at`. */
-export async function upsertDriveConnection(conn: DriveConnection): Promise<void> {
-  const db = getDb();
-  if (!db) {
-    driveMem.set(conn.userId, { ...conn, needsReconnectAt: null });
-    return;
-  }
-  const refresh = encryptSecret(conn.refreshToken);
-  const access = conn.accessToken ? encryptSecret(conn.accessToken) : null;
-  await db`
-    insert into drive_connections
-      (user_id, org_id, google_email, refresh_token, access_token, token_expiry, key_version, granted_scopes, updated_at)
-    values (${conn.userId}, ${conn.orgId}, ${conn.googleEmail}, ${refresh}, ${access}, ${conn.tokenExpiry},
-            ${CURRENT_KEY_VERSION}, ${JSON.stringify(conn.grantedScopes)}, arctic_now())
-    on conflict (user_id) do update
-      set org_id             = excluded.org_id,
-          google_email       = excluded.google_email,
-          refresh_token      = excluded.refresh_token,
-          access_token       = excluded.access_token,
-          token_expiry       = excluded.token_expiry,
-          key_version        = excluded.key_version,
-          granted_scopes     = excluded.granted_scopes,
-          needs_reconnect_at = null,
-          updated_at         = arctic_now()`;
-}
-
-/** Cache a refreshed access token. Google does not rotate, so the refresh token stays unless one is given. */
-export async function updateDriveAccessToken(
-  userId: string,
-  accessToken: string,
-  tokenExpiry: string,
-  refreshToken?: string,
-): Promise<void> {
-  const db = getDb();
-  if (!db) {
-    const c = driveMem.get(userId);
-    if (c) driveMem.set(userId, { ...c, accessToken, tokenExpiry, refreshToken: refreshToken ?? c.refreshToken, needsReconnectAt: null });
-    return;
-  }
-  if (refreshToken) {
-    await db`
-      update drive_connections
-         set access_token = ${encryptSecret(accessToken)}, token_expiry = ${tokenExpiry},
-             refresh_token = ${encryptSecret(refreshToken)}, needs_reconnect_at = null, updated_at = arctic_now()
-       where user_id = ${userId}`;
-    return;
-  }
-  await db`
-    update drive_connections
-       set access_token = ${encryptSecret(accessToken)}, token_expiry = ${tokenExpiry},
-           needs_reconnect_at = null, updated_at = arctic_now()
-     where user_id = ${userId}`;
-}
-
-/** The provider refused the refresh token for good. Keeps the first timestamp. */
-export async function markDriveNeedsReconnect(userId: string): Promise<void> {
-  const db = getDb();
-  if (!db) {
-    const c = driveMem.get(userId);
-    if (c) driveMem.set(userId, { ...c, needsReconnectAt: c.needsReconnectAt ?? new Date().toISOString() });
-    return;
-  }
-  await db`
-    update drive_connections
-       set needs_reconnect_at = coalesce(needs_reconnect_at, arctic_now()), updated_at = arctic_now()
-     where user_id = ${userId}`;
-}
-
-export async function deleteDriveConnection(userId: string): Promise<void> {
-  const db = getDb();
-  if (!db) {
-    driveMem.delete(userId);
-    return;
-  }
-  await db`delete from drive_connections where user_id = ${userId}`;
-}
-
-/** This person's imports requested since `sinceIso`, newest first. Transcripts are not loaded. */
 export async function listImportsForUser(userId: string, orgId: string, sinceIso: string, limit = 200): Promise<Meeting[]> {
   const db = getDb();
   if (!db) {
@@ -2600,18 +2423,19 @@ export async function listImportsForUser(userId: string, orgId: string, sinceIso
       .sort((a, b) => (a.import!.requestedAt < b.import!.requestedAt ? 1 : -1))
       .slice(0, limit);
   }
-  const rows = await db<{ data: Meeting }[]>`
-    select data from meetings
+  const rows = await db<MeetingRow[]>`
+    select data, sealed, sealed_key_id from meetings
      where created_by = ${userId} and org_id = ${orgId} and data ? 'import'
        and data->'import'->>'requestedAt' >= ${sinceIso}
      order by data->'import'->>'requestedAt' desc
      limit ${limit}`;
-  return rows.map((r) => parseMeeting(r.data));
+  return rows.map((r) => decodeListedRow(r));
 }
 
+// `fetching` is an older link or Drive import: the queue fails it with the way to finish it.
 const PENDING_IMPORT_STATES = ["queued", "fetching", "converting", "transcribing"];
 
-/** Imports a previous process left on the queue: the boot-recovery scan (`uploading` is not here, it waits on a browser). */
+/** For boot recovery. Not `uploading`: that waits on a browser. */
 export async function listPendingImportIds(): Promise<string[]> {
   const db = getDb();
   if (!db) return [];
@@ -2621,7 +2445,6 @@ export async function listPendingImportIds(): Promise<string[]> {
   return rows.map((r) => r.id);
 }
 
-/** Imports still waiting on the browser's chunks, with when they were last touched. */
 export async function listUploadingImports(): Promise<{ id: string; updatedAt: string }[]> {
   const db = getDb();
   if (!db) return [];
@@ -2631,7 +2454,7 @@ export async function listUploadingImports(): Promise<{ id: string; updatedAt: s
   return rows.map((r) => ({ id: r.id, updatedAt: r.updated_at ?? "" }));
 }
 
-/** The import state of each id that is an import (the scratch sweep asks who is still alive). */
+/** Only ids that are imports; the scratch sweep asks who is still alive. */
 export async function importStatesByIds(ids: string[]): Promise<Map<string, { state: string; updatedAt: string }>> {
   const out = new Map<string, { state: string; updatedAt: string }>();
   if (ids.length === 0) return out;
@@ -2644,7 +2467,7 @@ export async function importStatesByIds(ids: string[]): Promise<Map<string, { st
   return out;
 }
 
-/** Which of these source keys this person imported already: source key to meeting id. One query. */
+/** Source key to meeting id. */
 export async function existingImportsByKeys(createdBy: string, keys: string[]): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   if (keys.length === 0) return out;

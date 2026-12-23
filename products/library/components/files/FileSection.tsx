@@ -10,6 +10,8 @@ import { DownloadIcon } from "@/components/icons";
 import { ExactTitle } from "@/components/LocalTime";
 import { EmptyState } from "@/packages/brand/react/feedback";
 import { Table, TBody, Td, Th, THead, Tr } from "@/packages/brand/react/Table";
+import { ReaderTimeline, type ReaderTimelineEvent } from "@/packages/brand/react/ReaderTimeline";
+import { ViewFrame, ViewPane, ViewSwitch } from "@/packages/brand/react/ViewSwitch";
 import { madeFrom } from "@/lib/render/provenance";
 import { MadeFrom } from "@/components/render/MadeFrom";
 import { commentAccess } from "@/lib/comments/access";
@@ -20,7 +22,9 @@ import { UploadFile } from "./UploadFile";
 import { StateChip } from "@/components/StateChip";
 import { fileScans, flaggedLines, type FileScan } from "@/lib/files/release";
 import { formatDate } from "@codefox/shared/format";
+import { env } from "@/lib/config/env";
 import { ReleaseFile } from "./ReleaseFile";
+import { RemoveVersion } from "./RemoveVersion";
 
 const CHANNEL: Record<string, string> = { editor: "Upload", mcp: "Written by an AI", import: "Copied in", sync: "Folder sync", restore: "A restored version", proposal: "Accepted suggestion", render: "PDF export" };
 
@@ -31,19 +35,17 @@ const NOT_SCANNED: Record<string, string> = {
   failed: "Not scanned: could not be read",
 };
 
-/** Why a version was not scanned, in the release dialog's words. */
 const WHY_NOT: Record<string, string> = {
-  "too-large": "it is over the 10 MB Vulpes reads",
+  "too-large": "it is over 10 MB, the most that is read",
   "no-text-layer": "it is a scanned PDF with no text layer",
-  "unsupported-type": "it is a kind of file with no text Vulpes reads",
+  "unsupported-type": "it is a kind of file with no text that can be read",
   failed: "its reader ran out of time or memory",
 };
 
 /**
- * What the scan of a version found (§5.4, §16.4): not scanned yet, not scannable, holding something shaped
- * like a credential, or clean. The first three keep it from agents and from leaving Vulpes; an admin's
- * release lets the last two go. A picture or a film is not scanned and not held (lib/files/types.ts): that it
- * has no text to search is said as a plain fact.
+ * Not scanned, not scannable, and holding something shaped like a credential each keep a version from
+ * agents and from leaving Vulpes; an admin's release lets the last two go. A picture or a film is not
+ * scanned and not held (lib/files/types.ts).
  */
 function ScanChip({ v, scan }: { v: FileVersionRow; scan: FileScan | undefined }) {
   if (v.purgedAt) return <Chip>Removed by a manager</Chip>;
@@ -52,21 +54,16 @@ function ScanChip({ v, scan }: { v: FileVersionRow; scan: FileScan | undefined }
     const what = scan.released.held === "credential" ? "It held something shaped like a credential" : "It was not scanned";
     return <StateChip state="quiet" title={`${what}. Released by ${scan.released.by} on ${formatDate(scan.released.at)}: ${scan.released.reason}`}>Released by a manager</StateChip>;
   }
-  if (v.scan.status === "not-scanned" && scan && !scan.held) return <Chip tone="quiet" title="Vulpes reads no text from a picture or a video, so search does not find what is in it. It can be shared, put in a room and read by agents like any other file.">No text to search</Chip>;
-  if (v.scan.status === "not-scanned") return <StateChip state="attention" title="Not searchable, and kept from agents and from leaving Vulpes until a manager releases it">{NOT_SCANNED[v.scan.reason]}</StateChip>;
+  if (v.scan.status === "not-scanned" && scan && !scan.held) return <Chip tone="quiet" title="No text is read from a picture or a video, so search does not find what is in it. It can be shared, put in a room and read by agents like any other file.">No text to search</Chip>;
+  if (v.scan.status === "not-scanned") return <StateChip state="attention" title="Not searchable, and kept from agents and from leaving Documents until a manager releases it">{NOT_SCANNED[v.scan.reason]}</StateChip>;
   return v.credentialFlagged ? <StateChip state="danger">Holds a credential</StateChip> : <StateChip state="success">Scanned</StateChip>;
 }
 
 const fileUrl = (pageId: string, n: number) => `/api/files/${pageId}/${n}`;
 
-/**
- * A file page's body (§5.4): the version on screen previewed (`?v=` picks an older one), its download,
- * a new copy for an editor, and every version with its scan. A trashed page shows none of its files.
- * A PDF on screen carries its threads on its pages (§6.8, components/comments/PdfThreads.tsx).
- */
+/** `?v=` picks an older version. A trashed page shows none of its files. */
 export async function FileSection({ pageId, title, viewer, canEdit, trashed, shown }: { pageId: string; title: string; viewer: Viewer; canEdit: boolean; trashed: boolean; shown: number | null }) {
   const versions = (await fileVersions(getDb(), viewer, pageId)) ?? [];
-  // §16.4: each version's scan and release, and for an admin, what a held one may be released from.
   const scans = await fileScans(getDb(), viewer.organisationId, pageId, versions.map((v) => v.number));
   const releasable = viewer.role === "admin" && !trashed ? versions.filter((v) => !v.purgedAt && scans.get(v.number)?.held && scans.get(v.number)?.state !== "pending") : [];
   const lines = new Map(
@@ -74,23 +71,53 @@ export async function FileSection({ pageId, title, viewer, canEdit, trashed, sho
       releasable.filter((v) => scans.get(v.number)!.credential).map(async (v) => [v.number, await flaggedLines(getDb(), { organisationId: viewer.organisationId, pageId, version: v.number })] as const),
     ),
   );
-  // The PDFs among them (§10's provenance): where each was made from.
   const made = versions.some((v) => v.channel === "render") ? await madeFrom(getDb(), viewer, pageId) : new Map();
   const latest = versions.find((v) => !v.purgedAt);
   const current = (shown && versions.find((v) => v.number === shown && !v.purgedAt)) || latest;
   const name = current?.fileName ?? title;
-  // An older version, opened from its row (`?v=`): said as such, with the way back to the latest.
   const older = !!current && !!latest && current.number !== latest.number;
-  // A PDF's pages take comments (§6.8): this version's threads, and whether the person may add one.
   const pdf = !trashed && current?.contentType === "application/pdf";
   const comments = pdf ? await commentAccess(getDb(), { organisationId: viewer.organisationId, actor: { id: viewer.id, kind: "person" }, pageId }) : null;
   const threads = comments ? await threadViews(getDb(), pageId, { kinds: ["pdf-page"], version: current!.number }) : [];
-  // A file with no viewer (a Word document): its card says so, and under it the words Vulpes read from it, where it has.
   const card = !!current && fileView(current.contentType ?? "", name) === "card";
   const words = card && !trashed ? await readableFileText(getDb(), viewer, pageId, current!.number) : null;
   // A scan takes about a second (lib/files/worker.ts): while one is still waiting, the page reads itself again, so its
   // chip says what the scan found without a reload.
   const scanning = !trashed && versions.some((v) => !v.purgedAt && v.scan.status === "pending");
+  const release = (v: (typeof versions)[number]) => (
+    <ReleaseFile
+      pageId={pageId}
+      version={v.number}
+      held={scans.get(v.number)!.credential ? "credential" : "not-scanned"}
+      why={v.scan.status === "not-scanned" ? WHY_NOT[v.scan.reason] ?? null : null}
+      lines={lines.get(v.number) ?? []}
+    />
+  );
+  // An older version's own removal, a manager's (lib/files/purge.ts): never the latest, which the page shows.
+  const removable = (v: (typeof versions)[number]) => viewer.role === "admin" && !trashed && v.size !== null && v.number !== latest?.number;
+  const remove = (v: (typeof versions)[number]) => <RemoveVersion pageId={pageId} version={v.number} days={env().LIBRARY_BLOB_RETENTION_DAYS} />;
+  const versionEvents: ReaderTimelineEvent[] = versions.map((v) => ({
+    key: v.number,
+    at: v.createdAt,
+    title: v.purgedAt || trashed ? `Version ${v.number}` : <a className="fx-link" href={`?v=${v.number}`}>{v.name ? `Version ${v.number}: ${v.name}` : `Version ${v.number}`}</a>,
+    by: v.authors.length === 1 ? v.authors[0] : undefined,
+    children: (
+      <>
+        <span className="lib-row lib-muted">
+          {!v.purgedAt && <span>{v.fileName ?? title}</span>}
+          {v.size !== null && <span>{formatBytes(v.size)}</span>}
+          <span>{CHANNEL[v.channel] ?? v.channel}</span>
+          {v.authors.length > 1 && <span>{v.authors.join(", ")}</span>}
+          {made.has(v.number) && <MadeFrom from={made.get(v.number)!} />}
+        </span>
+        <span className="lib-row">
+          <ScanChip v={v} scan={scans.get(v.number)} />
+          {releasable.includes(v) && release(v)}
+          {removable(v) && remove(v)}
+        </span>
+      </>
+    ),
+  }));
   return (
     <>
       <AutoRefresh active={scanning} everyMs={2000} />
@@ -111,8 +138,6 @@ export async function FileSection({ pageId, title, viewer, canEdit, trashed, sho
                 {made.has(current.number) && <span className="lib-muted"> · <MadeFrom from={made.get(current.number)!} /></span>}
               </span>
               <span className="lib-filebar-actions">
-                {/* On a phone the two show their icons alone (folders.css' wide label), so the bar stays one line. */}
-                {/* A file with no viewer has its download on its card, the one thing to do with it. */}
                 {!card && (
                   <a className={buttonClass({ size: "sm" })} href={`${fileUrl(pageId, current.number)}?download=1`} download={name} aria-label="Download">
                     <DownloadIcon size={14} />
@@ -127,7 +152,6 @@ export async function FileSection({ pageId, title, viewer, canEdit, trashed, sho
             ) : (
               <FilePreview key={current.number} src={fileUrl(pageId, current.number)} contentType={current.contentType ?? ""} name={name} size={current.size ?? undefined} />
             )}
-            {/* A site uploaded as a file is kept as one; it runs as an interactive page, which nothing here said. */}
             {canEdit && (/\.zip$/i.test(name) || fileView(current.contentType ?? "", name) === "html") && (
               <p className="lib-muted">To run this as a page, make a New interactive page in the space and upload it there. Here it is kept as a file.</p>
             )}
@@ -143,9 +167,13 @@ export async function FileSection({ pageId, title, viewer, canEdit, trashed, sho
         {!trashed && !current && canEdit && <UploadFile label="Upload a file" pageId={pageId} primary />}
       </section>
 
-      {/* The table names itself "Versions" (its caption): the section around it is not a second landmark of that name. */}
       <section className="lib-section">
+        <ViewFrame storageKey="library.file-versions.view" defaultView="table">
+        <div className="lib-view-head">
         <h2 id="file-versions">Versions</h2>
+        <ViewSwitch />
+        </div>
+        <ViewPane view="table">
         <Table caption="Versions" className="lib-file-versions" stack>
           <THead>
             <Tr>
@@ -170,21 +198,19 @@ export async function FileSection({ pageId, title, viewer, canEdit, trashed, sho
                 <Td>
                   <span className="lib-row">
                     <ScanChip v={v} scan={scans.get(v.number)} />
-                    {releasable.includes(v) && (
-                      <ReleaseFile
-                        pageId={pageId}
-                        version={v.number}
-                        held={scans.get(v.number)!.credential ? "credential" : "not-scanned"}
-                        why={v.scan.status === "not-scanned" ? WHY_NOT[v.scan.reason] ?? null : null}
-                        lines={lines.get(v.number) ?? []}
-                      />
-                    )}
+                    {releasable.includes(v) && release(v)}
+                    {removable(v) && remove(v)}
                   </span>
                 </Td>
               </Tr>
             ))}
           </TBody>
         </Table>
+        </ViewPane>
+        <ViewPane view="timeline">
+          <ReaderTimeline aria-label="Versions" order="descending" groupBy="day" timeFormat="relative" events={versionEvents} empty="No versions yet." />
+        </ViewPane>
+        </ViewFrame>
       </section>
     </>
   );

@@ -7,12 +7,7 @@ export const dynamic = "force-dynamic";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-/**
- * Stream one of a meeting's screen recordings — gated by the session + tenancy.
- * The segment selection, path-traversal guard, and Range passthrough live in
- * the shared `proxyMeetingRecording`, which the public share-link route reuses
- * behind its own (link) authorization.
- */
+/** The path-traversal guard is in `proxyMeetingRecording`, which the public share-link route uses too. */
 export async function GET(req: Request, { params }: Ctx) {
   const ctx = await getSessionCtx();
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

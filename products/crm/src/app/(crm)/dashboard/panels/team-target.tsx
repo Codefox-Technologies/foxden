@@ -6,15 +6,13 @@ import { lastDayOf } from "../targets";
 import { Clock, Meter, OutLink, Panel } from "../viz";
 import { pctLabel } from "./format";
 
-/** The team's target for the period: how far along it is, per currency it is set in. */
 export function TeamTargetPanel({ targets }: { targets: TargetProgress }) {
   return (
     <Panel
       icon={Target}
       title="Team target"
       aside={
-        // The date's spaces are break opportunities, as its hyphens were when
-        // it printed in ISO.
+        // The date's spaces are break opportunities.
         <Clock>
           {targets.period} to <span className="whitespace-nowrap">{formatDate(lastDayOf(targets.periodEnd))}</span>
         </Clock>

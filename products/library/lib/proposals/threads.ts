@@ -1,10 +1,6 @@
 /**
- * Review threads (design §6.7: "an editor sees the diff, comments on it"; 0036): a thread
- * on a suggestion's change is one of comments' threads (WS2's, lib/comments) with anchor kind `proposal`,
- * written through `addComment`, and `proposal_threads` says which suggestion and change it is on. Everything
- * else is comments' own: who may write (the space's `comments_from`), replies, mentions and their notices,
- * resolving, credentials, purge. Read through `threadsOf`, so a page someone cannot read shows them none, and
- * an agent identity never reads a flagged comment.
+ * Read through `threadsOf`, so a page someone cannot read shows them none, and an agent identity never
+ * reads a flagged comment.
  */
 import { and, eq } from "drizzle-orm";
 import { getDb, type DbOrTx } from "@/lib/db/client";
@@ -16,10 +12,7 @@ import type { Actor } from "@/lib/write/access";
 
 const NOT_FOUND = { ok: false, reason: "not-found", message: "There is no suggestion with that id that you can open." } as const;
 
-/**
- * Starts a thread on a suggestion's change (or on the suggestion as a whole, `change: null`), with its first
- * comment. A retry with the same key answers the first thread; the key on another suggestion is refused.
- */
+/** A retry with the same key answers the first thread; the key on another suggestion is refused. */
 export async function startReviewThread(
   input: { actor: Actor; organisationId: string; proposalId: string; change: number | null; body: string; idempotencyKey: string; mcpSessionId?: string | null },
   db: DbOrTx = getDb(),
@@ -46,13 +39,11 @@ export async function startReviewThread(
 }
 
 export interface ReviewThreads {
-  /** Each change's threads, by its number. */
   byChange: Map<number, LiveThread[]>;
   /** Threads on the suggestion as a whole, or on a change since revised away. */
   whole: LiveThread[];
 }
 
-/** A suggestion's review threads as this reader may read them (open and resolved), or none. */
 export async function reviewThreadsOf(db: DbOrTx, reader: { id: string; organisationId: string; kind?: Actor["kind"] }, proposal: { id: string; pageId: string }): Promise<ReviewThreads> {
   const out: ReviewThreads = { byChange: new Map(), whole: [] };
   const links = await db.select().from(proposalThreads).where(and(eq(proposalThreads.organisationId, reader.organisationId), eq(proposalThreads.proposalId, proposal.id)));

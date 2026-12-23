@@ -1,37 +1,17 @@
 "use client";
 
-import { useState } from "react";
-import { GoogleMark, Icon, ICON_NAMES, MicrosoftMark, type IconName } from "@brand/react/icons";
-import { ICON_CATEGORIES, filterIconNames } from "@brand/react/icon-catalogue";
+import { GoogleMark, Icon, MicrosoftMark } from "@brand/react/icons";
+import { ServiceMark } from "@brand/react/ServiceMark";
+import { SERVICE_MARKS, type ServiceMarkId } from "@brand/react/service-marks.data";
 import { Button } from "@brand/react/controls";
-import { Field } from "@brand/react/Form";
-import { SearchInput } from "@brand/react/inputs";
 import { Count } from "@brand/react/Notice";
 import { useCopy, copyLabel } from "@brand/react/copy";
 import { Force, InUse, Page, Section, Specimen } from "../kit";
 import type { PageProps } from "./index";
 
-/** All glyphs are discoverable here; filtering never changes the icon catalogue. */
-function IconTile({ name, copied, onCopy }: { name: IconName; copied: boolean; onCopy: () => void }) {
-  return <li className="sr-icon-tile" data-icon-name={name}>
-    <code className="sr-icon-name" title={name}>{name}</code>
-    <div className="sr-icon-sizes">
-      {[16, 14, 12].map(size => <span className="sr-icon-sample" key={size}>
-        <Icon name={name} size={size} /><span>{size}px</span>
-      </span>)}
-    </div>
-    <Button size="xs" aria-label={`Copy ${name} icon`} onClick={onCopy}>
-      <Icon name={copied ? "check" : "copy"} />{copied ? "Copied" : "Copy JSX"}
-    </Button>
-  </li>;
-}
-
 export function IconsPage(_: PageProps) {
-  const [query, setQuery] = useState("");
   const clipboard = useCopy();
-  const groups = Object.entries(ICON_CATEGORIES).map(([category, names]) => ({ category, names: filterIconNames(names, query) }));
-  const count = groups.reduce((total, group) => total + group.names.length, 0);
-  return <Page title="Icons" lede={`${ICON_NAMES.length} glyphs on a 24-unit grid, with a 1.75 stroke in the current text colour. Use 16px in controls, 14px beside metadata and 12px in small chips.`}>
+  return <Page title="Icons" lede="Glyphs on a 24-unit grid, with a 1.75 stroke in the current text colour. Use 16px in controls, 14px beside metadata and 12px in small chips. Icons are decorative: give the control its accessible name. Sparkles belong only on an AI action, never as decoration or provenance.">
     <InUse>
       <Section title="Sales documents" lede="A Library toolbar where every action has its own glyph. Press an action to copy its icon.">
         <Specimen caption="Sales space actions" wide>
@@ -46,19 +26,7 @@ export function IconsPage(_: PageProps) {
         </Specimen>
       </Section>
     </InUse>
-    <Section title="Find an icon" lede="Search a glyph name or a Lucide import name. Icons are decorative: give the control its accessible name. Sparkles belong only on an AI action, never as decoration or provenance.">
-      <Field label="Search icons" hint="Try phone, signature or BarChart3.">
-        <SearchInput value={query} onValueChange={setQuery} placeholder="Search the catalogue" />
-      </Field>
-      <p className="sr-icon-results" role="status">{count} of {ICON_NAMES.length} icons</p>
-      <p className="sr-icon-results" role="status">{clipboard.status !== "idle" ? `${copyLabel(clipboard.status)}: ${clipboard.key}` : "Choose Copy JSX to copy an icon."}</p>
-      {count === 0 && <p className="sr-icon-results">No icons match this search. Try a shorter name or clear the search.</p>}
-    </Section>
-    {groups.filter(group => group.names.length > 0).map(({ category, names }) => <Section key={category} title={category}>
-      <ul className="sr-icon-gallery" aria-label={`${category} icons`}>
-        {names.map(name => <IconTile key={name} name={name} copied={clipboard.key === name && clipboard.status === "copied"} onCopy={() => void clipboard.copy(`<Icon name="${name}" />`, name)} />)}
-      </ul>
-    </Section>)}
+    <p className="sr-icon-results" role="status">{clipboard.status !== "idle" ? `${copyLabel(clipboard.status)}: ${clipboard.key}` : "Press an action to copy its icon."}</p>
     <Section title="In controls" lede="The control owns hover, focus, pressed and disabled states. An icon inherits its colour.">
       <div className="sr-grid">
         {["hover", "focus", "pressed"].map(state => <Specimen key={state} caption={`Copy action: ${state}`}>
@@ -77,6 +45,14 @@ export function IconsPage(_: PageProps) {
         <Specimen caption="Google door"><Button size="touch" leading={<GoogleMark />}>Continue with Google</Button></Specimen>
         <Specimen caption="Microsoft door"><Button size="touch" leading={<MicrosoftMark />}>Continue with Microsoft</Button></Specimen>
       </div>
+    </Section>
+    <Section title="Service marks" lede="Every other company's logo the suite draws, in its owner's shape and colours: social networks, mail services and tools. Beside the name wherever a screen names one; decorative, unless it stands alone with a label.">
+      <ul className="sr-icon-gallery" aria-label="Service marks">
+        {(Object.keys(SERVICE_MARKS) as ServiceMarkId[]).map(id => <li className="sr-icon-tile" key={id}>
+          <code className="sr-icon-name" title={id}>{id}</code>
+          <div className="sr-icon-sizes"><ServiceMark service={id} size={24} /><ServiceMark service={id} /><span>{SERVICE_MARKS[id].name}</span></div>
+        </li>)}
+      </ul>
     </Section>
   </Page>;
 }

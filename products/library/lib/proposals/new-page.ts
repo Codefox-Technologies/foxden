@@ -1,23 +1,7 @@
 /**
- * Proposed pages (build phase release 3, item 6; design §6.7, §8.3; 0060): where a space's type lets AI only suggest,
- * an AI's new doc waits as a proposed page until a person who edits the space accepts it into the tree, or declines it.
- * Until then it is in no tree, search, graph or link: it is a row of its own (`page_proposals`), never a page.
- *
- * - **Filing** (`proposeNewPage`, MCP's `save_page` making a doc where its caller may only suggest): the space as the
- *   caller reads it (§7.5: a space they cannot read is not found), its type's reach (where AI only reads, nothing is
- *   filed), its `suggestions_from` (as a suggestion on a page is), a live parent in it, and the doc's size. Kept once per
- *   idempotency key: a retry answers the first proposal, and the key on another request is refused. At most
- *   `LIBRARY_OPEN_PROPOSALS_PER_PAGE` wait in a space at once, the limit a page has for suggestions.
- * - **Keys reserve nothing.** A proposed page with a key holds no key until it is accepted. The same proposer's next
- *   keyed save of that key in that space, while the first waits, supersedes it (`superseded`), so a reviewer only ever
- *   sees the newest, unless it says exactly what the waiting one says, which then still waits (`unchanged`); a person or an agent who may write can make a page with the key meanwhile, and accepting then
- *   makes the page without it (`keyLeftOff`).
- * - **Accepting** (a person who edits the space; an AI never accepts) makes the page where it was proposed (at the top
- *   of the space when its parent has gone) and its first version, on channel `proposal`, with the proposer and the
- *   reviewer as its authors and the proposer's MCP session: reverting that session trashes the page, as it would a page
- *   the AI made itself. **Declining** makes nothing, and drops the text.
- * - **Telling people:** reviewers by the space's `review_asks` when it is filed, and a person who proposed it when it is
- *   decided, through the notice lane (`library.deliver.notice.proposal`, lib/notifications/fanout/page-proposal.ts).
+ * A proposed page is a row in `page_proposals`, never a page, so it is in no tree, search or link until a
+ * person (never an AI) accepts it. Keys reserve nothing: if a page took the key meanwhile, accepting makes
+ * the page without it. It is made with the proposer's MCP session, so reverting that session trashes it.
  */
 import { createHash } from "node:crypto";
 import { findCredentials } from "@codefox/shared/files/credentials.ts";
@@ -42,7 +26,6 @@ import { aiReadOnly, askedTail, spaceForAiWrite, type Actor, type Asked } from "
 import { maxDocBytes } from "@/lib/write/doc";
 import { insertVersion } from "@/lib/write/versions";
 import { SUGGEST_FORBIDDEN } from "./access";
-import { gardenKeyRefusal } from "@/lib/waiting/garden";
 
 export type NewPageRefused =
   | { ok: false; reason: "not-found" | "mirrored" | "too-large" | "too-many" | "invalid-idempotency-key" | "idempotency-key-reused"; message: string }
@@ -56,7 +39,6 @@ export interface PageProposed {
   parentId: string | null;
   key: string | null;
   credentialFlagged: boolean;
-  /** Where a person reviews it, on this install. */
   reviewPath: string;
   /** The same proposer's waiting proposals of the same key, superseded by this one. */
   superseded: string[];
@@ -78,7 +60,7 @@ export interface NewPageInput {
   pageKey?: string | null;
   idempotencyKey: string;
   mcpSessionId?: string | null;
-  /** What the caller sent, where `markdown` is not it (`save_page`'s `link_mentions`, H18): what the request hash reads. */
+  /** What the caller sent, where `markdown` is not it (`save_page`'s `link_mentions`): what the request hash reads. */
   asked?: Asked;
 }
 
@@ -89,7 +71,6 @@ const KEY_REUSED = {
   message: "That idempotency key was already used for a different request. Send a new key with each new page, and the same key only to retry.",
 } as const;
 
-/** A proposed page's review, on this install: under its space. */
 export const pageProposalPath = (spaceSlug: string, proposalId: string) => `/s/${spaceSlug}/proposed/${proposalId}`;
 
 function requestHash(input: NewPageInput): string {
@@ -110,7 +91,6 @@ function requestHash(input: NewPageInput): string {
     .digest("hex");
 }
 
-/** A proposal as filed, for its answer. */
 function proposedAnswer(row: typeof pageProposals.$inferSelect, slug: string, replayed: boolean, superseded: string[] = [], unchanged = false): PageProposed {
   return {
     ...(unchanged ? { unchanged: true } : {}),
@@ -138,14 +118,12 @@ async function proposeRefusal(dbx: DbOrTx, space: SpaceView, actorId: string): P
 
 const parentIs = (parentId: string | null) => (parentId ? eq(pageProposals.parentId, parentId) : sql`${pageProposals.parentId} IS NULL`);
 
-/** Files an AI's new doc as a proposed page. The caller has decided it cannot land as a page here (§8.3). */
+/** Files an AI's new doc as a proposed page. The caller has decided it cannot land as a page here. */
 export async function proposeNewPage(input: NewPageInput, db: Db = getDb()): Promise<PageProposed | NewPageRefused> {
   const { viewer, actor } = input;
   if (input.idempotencyKey.length < 1 || input.idempotencyKey.length > 200) {
     return { ok: false, reason: "invalid-idempotency-key", message: "Send an idempotency key of 1 to 200 characters with every write." };
   }
-  const reserved = gardenKeyRefusal(input.idempotencyKey, input.mcpSessionId);
-  if (reserved) return { ok: false, reason: "invalid-idempotency-key", message: reserved };
   if (Buffer.byteLength(input.markdown) > maxDocBytes()) {
     return { ok: false, reason: "too-large", message: `A doc holds at most ${env().LIBRARY_MAX_DOC_MB} MB of text. Split it into several pages, or save it as a file.` };
   }
@@ -386,10 +364,9 @@ export async function acceptPageProposal(input: { viewer: Viewer; proposalId: st
       mcpSessionId: row.mcpSessionId,
       note: row.note,
     });
-    // The brain's overview (H6) is internal from the start, so a room refuses it: marked in the acceptance, by the
-    // person accepting (who edits the space), since the brain that proposed it may only suggest there and could not
-    // mark it. Only the brain's (by its proposer and session, `wroteAsBrain`, whichever agent it acted as when it
-    // proposed): another proposer's page keyed `overview` is marked as its people choose.
+    // The brain's overview is internal from the start, so a room refuses it. Marked here by the person
+    // accepting, since the brain may only suggest and could not mark it. Another proposer's page keyed
+    // `overview` is left as it is.
     if (row.pageKey === OVERVIEW_KEY && !taken && (await writtenByBrain(tx, viewer.organisationId, row.proposerId, row.mcpSessionId))) {
       await classifyPage(tx, { viewer, kind: "person" }, pageId, { audience: "internal" }, "screen");
     }
@@ -425,10 +402,6 @@ export async function declinePageProposal(input: { viewer: Viewer; proposalId: s
   });
 }
 
-/**
- * A reverted session's waiting proposed pages, withdrawn (lib/ai-sessions/proposals.ts): each one the session filed in a
- * space the reverter edits, or that they filed themselves. Answers how many went.
- */
 export async function withdrawSessionPageProposals(db: Db, input: { organisationId: string; sessionId: string; by: Actor }): Promise<number> {
   const [me] = await db.select({ role: users.role }).from(users).where(and(eq(users.organisationId, input.organisationId), eq(users.id, input.by.id)));
   if (!me) return 0;

@@ -7,14 +7,9 @@ import type { StatusTone } from "./vocabulary";
 import { FEEDBACK_MESSAGES, type FeedbackMessages } from "./messages/feedback";
 
 /**
- * Page head, empty state and stat tile, over `.fx-*` (ui.css) and hook-free so
- * server components render them. An empty state's hint says why it is empty:
- * "No results" cannot tell an empty page from a broken query.
- *
- * An empty state carries the fox for its moment (fox-moments.ts) without
- * being asked: asleep when there is nothing here yet, searching when a
- * filter matched nothing (`filtered`). Another moment is `moment`. The
- * precedence is `emptyStateFox` (fox-moments.ts).
+ * Hook-free, so server components render them. An empty state's hint says why it is empty: "No results" cannot
+ * tell an empty page from a broken query. It carries the fox for its moment unasked (`emptyStateFox` in
+ * fox-moments.ts).
  */
 
 type IconType = ComponentType<{
@@ -147,7 +142,7 @@ export function PageHeader({
 
 export type StatTone = "neutral" | "accent" | Exclude<StatusTone, "info">;
 
-// The stylesheet's class words, which kept the old spellings.
+// The stylesheet's class words, which differ in spelling.
 const STAT_CLASS: Partial<Record<StatTone, string>> = { success: "good", warning: "warn", danger: "bad" };
 
 /** Displays a named figure with optional status, supporting detail and a destination link. */

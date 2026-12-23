@@ -6,13 +6,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * First run: create the admin account. Refused (`closed`) the moment any
- * account exists; `bootstrapFirstAdmin` serializes two simultaneous first
- * sign-ups so exactly one becomes the admin.
- *
- * It opens only with the setup link's token (`arcticSetupTokenOk`, `lib/setup-token.ts`), so a stranger who reaches
- * a fresh box first cannot claim it. A wrong token is never echoed back, and once an account exists the answer is
- * `closed` whatever was sent.
+ * First run: opens only with the setup link's token, so a stranger who reaches a fresh box first cannot claim
+ * it. A wrong token is never echoed back, and once an account exists the answer is `closed` whatever was sent.
  */
 export async function POST(req: Request) {
   const refused = guard(req, { bucket: "setup", max: 10, back: "/signin" });

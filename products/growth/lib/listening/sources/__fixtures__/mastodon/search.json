@@ -1,0 +1,80 @@
+{
+  "source": "docs https://docs.joinmastodon.org/methods/search/ read 2026-12-04 (type=statuses with a token holding read:search); made-up accounts and posts; followers_count added as Mastodon's Account entity defines it (https://docs.joinmastodon.org/entities/Account/, not fetched: this build makes no network call)",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://social.larkmoor-supply.example/api/v2/search?q=Larkmoor&type=statuses",
+        "headerIncludes": {
+          "authorization": "Bearer token-0123456789abcdef"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "accounts": [],
+          "statuses": [
+            {
+              "id": "113460006",
+              "uri": "https://mastodon.example/users/builder/statuses/113460006",
+              "url": "https://mastodon.example/@builder/113460006",
+              "created_at": "2026-12-04T08:50:00.000Z",
+              "content": "<p>Thinking of <span class=\"h-card\"><a href=\"https://social.larkmoor-supply.example/@larkmoor\" class=\"u-url mention\">@<span>larkmoor</span></a></span> for our new racking. Larkmoor anyone?</p>",
+              "language": "en",
+              "visibility": "public",
+              "account": {
+                "id": "106",
+                "username": "builder",
+                "acct": "builder@mastodon.example",
+                "display_name": "Bea Builder",
+                "url": "https://mastodon.example/@builder",
+                "discoverable": null,
+                "noindex": false,
+                "indexable": true,
+                "followers_count": 2310
+              },
+              "mentions": [
+                {
+                  "acct": "larkmoor@social.larkmoor-supply.example",
+                  "username": "larkmoor"
+                }
+              ],
+              "tags": [],
+              "favourites_count": 2,
+              "reblogs_count": 1,
+              "replies_count": 0,
+              "reblog": null
+            },
+            {
+              "id": "113460007",
+              "uri": "https://mastodon.example/users/dm/statuses/113460007",
+              "url": "https://mastodon.example/@dm/113460007",
+              "created_at": "2026-12-04T08:49:00.000Z",
+              "content": "<p>Larkmoor, a private note</p>",
+              "language": "en",
+              "visibility": "direct",
+              "account": {
+                "id": "107",
+                "username": "dm",
+                "acct": "dm@mastodon.example",
+                "display_name": "Dee Em",
+                "url": "https://mastodon.example/@dm",
+                "discoverable": null,
+                "noindex": false,
+                "indexable": true,
+                "followers_count": 3
+              },
+              "mentions": [],
+              "tags": [],
+              "favourites_count": 2,
+              "reblogs_count": 1,
+              "replies_count": 0,
+              "reblog": null
+            }
+          ],
+          "hashtags": []
+        }
+      }
+    }
+  ]
+}

@@ -3,10 +3,8 @@ import * as copy from "./copy";
 import { notifySafely, settle, transition, WATCH_OK } from "./service";
 
 /**
- * The moments the bell is told about as they happen, one function per moment, each called from the single place it
- * happens. The words are `./copy.ts`'s fixed templates; what a caller hands in beyond that is only what the template
- * has a typed blank for (a person for New people, a count), so nothing a request, a product or an endpoint said can
- * reach a notice. Every one is `notifySafely`: the act it reports never fails because the notice could not be written.
+ * A caller hands in only what the template has a typed blank for, so nothing a request, a product or an
+ * endpoint said can reach a notice. Every one is `notifySafely`.
  */
 
 interface Person {
@@ -15,7 +13,6 @@ interface Person {
   name?: string | null;
 }
 
-/** `applyInvitation`: the invited person signed in and claimed their invitation. */
 export function noteInvitationAccepted(dbx: DbOrTx, person: Person): Promise<void> {
   return notifySafely(dbx, {
     topic: "access",
@@ -27,7 +24,7 @@ export function noteInvitationAccepted(dbx: DbOrTx, person: Person): Promise<voi
   });
 }
 
-/** `signInWithSso` step 3: a new person got in by the organization's domain, with no invitation. */
+/** With no invitation. */
 export function noteJoinedByDomain(dbx: DbOrTx, person: Person): Promise<void> {
   return notifySafely(dbx, {
     topic: "access",
@@ -39,7 +36,6 @@ export function noteJoinedByDomain(dbx: DbOrTx, person: Person): Promise<void> {
   });
 }
 
-/** `signInWithSso` step 5: an address on the home domain was made a workspace owner by that rule alone. */
 export function noteAutoOwner(dbx: DbOrTx, person: Person): Promise<void> {
   return notifySafely(dbx, {
     topic: "access",
@@ -51,7 +47,6 @@ export function noteAutoOwner(dbx: DbOrTx, person: Person): Promise<void> {
   });
 }
 
-/** `issueOAuthSuiteKey`: a person authorized an assistant (an OAuth client) on the foxden gateway. */
 export function noteAssistantConnected(dbx: DbOrTx, input: { identityId: string }): Promise<void> {
   return notifySafely(dbx, {
     topic: "security",
@@ -62,7 +57,6 @@ export function noteAssistantConnected(dbx: DbOrTx, input: { identityId: string 
   });
 }
 
-/** `createAgentSuiteKey` and `createAgentOAuthClient`: a credential was made for an agent. */
 export function noteAgentCredential(dbx: DbOrTx, input: { agentId: string; actorId: string; what: "key" | "client" }): Promise<void> {
   return notifySafely(dbx, {
     topic: "security",
@@ -76,21 +70,19 @@ export function noteAgentCredential(dbx: DbOrTx, input: { agentId: string; actor
 const deliveryKey = (subscriptionId: string) => `delivery:${subscriptionId}`;
 
 /**
- * `deliverDue`: a delivery to this subscription gave up (its retries ran out, or the endpoint refused it for good).
- * Told once per subscription until a delivery to it succeeds again. The subscription's name, URL and the endpoint's
- * answer stay on Agent events.
+ * Told once per subscription until a delivery to it succeeds again. The subscription's name, URL and the
+ * endpoint's answer stay on Assistants.
  */
 export async function noteDeliveryGaveUp(dbx: DbOrTx, subscriptionId: string, attempts: number): Promise<void> {
   try {
     const before = await transition(dbx, deliveryKey(subscriptionId), "failing");
     if (before === undefined) return;
-    await notifySafely(dbx, { topic: "delivery", kind: "event_delivery.failing", ...copy.deliveryFailing(attempts), href: "/events" });
+    await notifySafely(dbx, { topic: "delivery", kind: "event_delivery.failing", ...copy.deliveryFailing(attempts), href: "/assistants#events" });
   } catch (error) {
     console.warn(`[notifications] delivery watch not written: ${String(error).slice(0, 200)}`);
   }
 }
 
-/** `deliverDue`: a delivery to this subscription succeeded, so its next failure is news again. */
 export async function noteDeliveryOk(dbx: DbOrTx, subscriptionId: string): Promise<void> {
   try {
     await settle(dbx, deliveryKey(subscriptionId), WATCH_OK);

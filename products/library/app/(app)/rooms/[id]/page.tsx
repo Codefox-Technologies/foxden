@@ -9,6 +9,7 @@ import { listFollowups } from "@/lib/brain/followup/outcome";
 import { whyOff } from "@/lib/brain/settings";
 import { roomDeal } from "@/lib/integrations/fennec/rooms";
 import { blobStore } from "@/lib/files/store";
+import { closingDay, closingZone } from "@/lib/rooms/closing";
 import { customRoomPlan } from "@/lib/rooms/custom";
 import { arrivingFront } from "@/lib/rooms/front-data";
 import { frontDraft } from "@/lib/rooms/front-design";
@@ -42,19 +43,16 @@ export const metadata: Metadata = { title: "Room" };
 export const dynamic = "force-dynamic";
 
 /**
- * A room, built where it is seen (owner). The page is the
- * visitor's front page itself, drawn from what someone who has just arrived is served, with the editing on it
- * (components/rooms/editor/RoomEditor.tsx), and beside it one panel for what is not the room's content: Share (who
- * can open it, and the people who have it), Activity (what waits on its owner, who opened it) and Settings.
- * `?panel=share|activity|settings` opens that part; `?new=1` is a room just made. Someone who may only see the room
- * gets the same page with nothing to press, and no Settings.
+ * Drawn from what a visitor who has just arrived is served, with the editing on it.
+ * `?panel=share|activity|settings` opens that part; `?new=1` is a room just made. Someone who may only see
+ * the room gets nothing to press, and no Settings.
  */
 export default async function RoomPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { id } = await params;
   const query = await searchParams;
   const { room, space, viewer, manage, user } = await loadRoom(id);
   const db = getDb();
-  const [front, rows, content, ready, gate, questions, activity, look, organisation, owner, share, prepared] = await Promise.all([
+  const [front, rows, content, ready, gate, questions, activity, look, organisation, owner, share, prepared, zone] = await Promise.all([
     arrivingFront(db, room),
     itemRows(db, room),
     roomContent(db, viewer, room),
@@ -67,11 +65,11 @@ export default async function RoomPage({ params, searchParams }: { params: Promi
     ownerOf(db, room),
     shareData(room, viewer),
     preparedData(room, user.name),
+    closingZone(db, room.organisationId),
   ]);
   const [sources, spaces] = manage ? await Promise.all([referenceSources(db, room.organisationId), pickerSpaces(db, viewer, room)]) : [[], []];
   const state = prepared ? "draft" : barState(ready.state);
   const waiting = gate.waiting.filter((w) => manage || w.mine);
-  // Answers the brain drafted (B5) start each reply box; a person sends them.
   const drafts = new Map((await listFollowups(db, viewer, { roomId: room.id, limit: 100 })).filter((d) => d.question).map((d) => [d.question!.id, { id: d.id, text: d.draft, points: d.points }]));
   // Admin's gateway would serve a `best` call now (drafts and the AI front page both ask on it); connected alone is not enough.
   const aiServes = await aiReady("best");
@@ -84,7 +82,6 @@ export default async function RoomPage({ params, searchParams }: { params: Promi
   const aiUnavailable = manage ? await askUnavailable(db, room.organisationId) : null;
 
   const draftFront = manage ? await frontDraft(db, viewer, room) : null;
-  // A custom room: what its page places of the room, and what the room will draw for itself (lib/rooms/custom.ts).
   const plan = front.home?.served ? await customRoomPlan(db, blobStore(), room.organisationId, front.home.served, front.sections) : null;
   const placed = plan ? { ...plan.needs, name: plan.used.name, sender: plan.used.sender, note: plan.used.note, missing: plan.missing } : null;
 
@@ -99,7 +96,6 @@ export default async function RoomPage({ params, searchParams }: { params: Promi
       logo={look.logo ? { src: `/rooms/${room.id}/logo?v=${look.logo.sha256.slice(0, 12)}`, external: false } : look.logoUrl ? { src: look.logoUrl, external: true } : null}
       lookName={look.name ?? null}
       organisation={organisation}
-      // A room an agent holds is sent by whoever publishes it (they become its owner): its manager sees their own name on the card.
       owner={prepared && manage ? user.name : (owner?.name ?? null)}
       note={room.welcomeNote}
       front={front}
@@ -138,7 +134,6 @@ export default async function RoomPage({ params, searchParams }: { params: Promi
       {manage && (
         <TabPanel value="settings" className={e.tabPanel}>
           <div className={e.panel}>
-            {/* Three plain headings: what goes in the room, how its page looks, how it runs. Deleting stands apart, last. */}
             <section className={e.panelSection} aria-labelledby="room-set-add">
               <h3 id="room-set-add" className={e.panelHead}>
                 What is in it
@@ -161,7 +156,6 @@ export default async function RoomPage({ params, searchParams }: { params: Promi
                       roomId={room.id}
                       manage={manage}
                       source={room.lookSource}
-                      // The deal's company is a choice only for a room linked to a Fennec deal (readiness L75).
                       sources={Object.entries(LOOK_SOURCE_WORDS).filter(([value]) => value !== "fennec" || !!room.fennecDealId || room.lookSource === "fennec").map(([value, label]) => ({ value, label }))}
                       accent={room.accent ?? ""}
                       unset={look.unset}
@@ -191,11 +185,12 @@ export default async function RoomPage({ params, searchParams }: { params: Promi
                       manage={manage}
                       mail={mailConfig() !== null}
                       closed={roomClosed(room, new Date())}
+                      zone={zone}
                       values={{
                         name: room.name,
                         preparedFor: room.preparedFor ?? "",
                         contactEmail: room.contactEmail ?? "",
-                        expiresOn: room.expiresAt ? room.expiresAt.toISOString().slice(0, 10) : "",
+                        expiresOn: room.expiresAt ? closingDay(room.expiresAt, zone) : "",
                         verifyEveryVisit: room.verifyEveryVisit,
                         allowedDomains: room.allowedDomains.join("\n"),
                         blockedDomains: room.blockedDomains.join("\n"),

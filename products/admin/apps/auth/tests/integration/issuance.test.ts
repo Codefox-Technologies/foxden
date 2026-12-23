@@ -3,20 +3,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { newId } from "@/common/ids";
 
 /**
- * The issuer, exercised end to end and then attacked.
- *
- * Every refusal in `docs/assertion-contract.md` is a named test here, because
- * each is a security property and "the happy path works" proves none of them.
- * The happy path is proven once — a minted code becomes an assertion the SHARED
- * verifier (`@codefox/shared/assertions`) accepts, which is the real contract:
- * the issuer and the verifier were built apart against the frozen spec, and this
- * is the first place they meet.
- *
- * Requires migrations already applied to TEST_DATABASE_URL:
- *   DATABASE_URL=$TEST_DATABASE_URL node scripts/db-migrate.mjs
+ * Every refusal of the assertion contract is a named test here. The happy path is proven once, with the SHARED
+ * verifier (`@codefox/shared/assertions`).
  */
 
-/** A PKCE pair the way a consumer makes one: random verifier, S256 challenge. */
 function pkce(): { verifier: string; challenge: string } {
   const verifier = randomBytes(32).toString("base64url"); // 43 chars, in-range
   const challenge = createHash("sha256").update(verifier, "ascii").digest("base64url");
@@ -47,8 +37,8 @@ describe("the suite identity provider — issue and verify, then break it", () =
   let clientIdentityId: string; // active, client org, holds a (bad) fennec grant
 
   beforeAll(async () => {
-    // The issuer signs with `iss = APP_ORIGIN`; the verifier pins `issuer`. They
-    // must be the same string, so set APP_ORIGIN before `@/config/env` parses.
+    // The issuer signs with `iss = APP_ORIGIN` and the verifier pins `issuer`, so set APP_ORIGIN before
+    // `@/config/env` parses.
     process.env.APP_ORIGIN = ISSUER;
 
     ({ db, sql } = await import("@/db/client"));
@@ -59,7 +49,7 @@ describe("the suite identity provider — issue and verify, then break it", () =
     ({ createAssertionClient } = await import("@codefox/shared/assertions/client.ts"));
     ({ hashToken } = await import("@/common/crypto"));
 
-    // Home org (found — orgs_single_home forbids a second).
+    // Found, not made: orgs_single_home forbids a second.
     const existingHome = await db
       .select({ id: schema.orgs.id })
       .from(schema.orgs)
@@ -95,8 +85,7 @@ describe("the suite identity provider — issue and verify, then break it", () =
       orgId: clientOrgId,
     });
 
-    // Register the client the way `ensureEstateClients` would, but with a test
-    // id so parallel-safe and self-cleaning.
+    // With a test id, so it is safe in parallel and cleans up after itself.
     const { encryptSecret, generateToken } = await import("@/common/crypto");
     await db.insert(schema.oauthClients).values({
       id: CLIENT_ID,
@@ -109,8 +98,7 @@ describe("the suite identity provider — issue and verify, then break it", () =
   });
 
   afterAll(async () => {
-    // Delete identities first: auth_codes cascade off identity_id, which clears
-    // the rows that reference the client, so the client delete then succeeds.
+    // Identities first: auth_codes cascade off identity_id, which clears the rows that reference the client.
     for (const id of createdIdentityIds) {
       await db.delete(schema.identities).where(eq(schema.identities.id, id));
     }
@@ -144,12 +132,12 @@ describe("the suite identity provider — issue and verify, then break it", () =
     if (!redeemed.ok) return;
     expect(redeemed.expiresIn).toBe(120);
 
-    // The real test: verify with the consumer's own code, not a hand-rolled check.
+    // The consumer's own code, not a hand-written check.
     const client = createAssertionClient({
       issuer: ISSUER,
       appId: "pampas",
       jwksUri: `${ISSUER}/.well-known/jwks.json`,
-      // The client fetches JWKS over HTTP; serve it from the DB instead of the network.
+      // Served from the database instead of the network.
       fetchImpl: (async () => {
         const { publishedJwks } = await import("@/modules/keys/service");
         const keys = await publishedJwks(db);
@@ -176,8 +164,7 @@ describe("the suite identity provider — issue and verify, then break it", () =
     const tokenRoute = await import("@/app/api/token/route");
     const { publishedJwks } = await import("@/modules/keys/service");
 
-    // The consumer's own client, pointed at the actual route handler and the
-    // DB-backed JWKS — nothing hand-rolled between the two products.
+    // The consumer's own client, pointed at the actual route handler.
     const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
       const target = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       if (target.endsWith("/api/token")) {
@@ -227,7 +214,7 @@ describe("the suite identity provider — issue and verify, then break it", () =
     if (!verified.ok) throw new Error(verified.code);
     expect(verified.claims.auth_time).toBe(Math.floor(signedInAt.getTime() / 1000));
 
-    // A code from before 0050 (no auth_time): the claim is absent, never guessed, so a step-up refuses it.
+    // An old code with no auth_time: the claim is absent, never guessed, so a step-up refuses it.
     const old = pkce();
     const oldCode = await mint(homeIdentityId, old.challenge);
     const oldRedeemed = await issuance.redeemCode(db, { code: oldCode, codeVerifier: old.verifier, clientId: CLIENT_ID });
@@ -247,7 +234,6 @@ describe("the suite identity provider — issue and verify, then break it", () =
     const replay = await issuance.redeemCode(db, { code, codeVerifier: verifier, clientId: CLIENT_ID });
     expect(replay).toEqual({ ok: false, code: "code_replayed" });
 
-    // The first assertion's jti is now revoked in the same row.
     const rows = await db
       .select({ jti: schema.authCodes.assertionJti, revoked: schema.authCodes.assertionRevokedAt })
       .from(schema.authCodes)
@@ -272,6 +258,42 @@ describe("the suite identity provider — issue and verify, then break it", () =
     const code2 = await mint(homeIdentityId, right.challenge);
     const ok = await issuance.redeemCode(db, { code: code2, codeVerifier: right.verifier, clientId: CLIENT_ID });
     expect(ok.ok).toBe(true);
+  });
+
+  it("refuses a redirect_uri the code was not issued for, without burning the code", async () => {
+    const { verifier, challenge } = pkce();
+    const code = await mint(homeIdentityId, challenge);
+
+    const wrong = await issuance.redeemCode(db, {
+      code,
+      codeVerifier: verifier,
+      clientId: CLIENT_ID,
+      redirectUri: `${REDIRECT}/elsewhere`,
+    });
+    expect(wrong).toEqual({ ok: false, code: "redirect_uri_mismatch" });
+
+    // The exact URI redeems the same code; sending none stays accepted for clients that never did.
+    const right = await issuance.redeemCode(db, { code, codeVerifier: verifier, clientId: CLIENT_ID, redirectUri: REDIRECT });
+    expect(right.ok).toBe(true);
+  });
+
+  it("records the assertion's jti with the burn, so a replay racing the signing still revokes it", async () => {
+    const { verifier, challenge } = pkce();
+    const code = await mint(homeIdentityId, challenge);
+
+    const [first, replay] = await Promise.all([
+      issuance.redeemCode(db, { code, codeVerifier: verifier, clientId: CLIENT_ID }),
+      issuance.redeemCode(db, { code, codeVerifier: verifier, clientId: CLIENT_ID }),
+    ]);
+    expect([first.ok, replay.ok].filter(Boolean)).toHaveLength(1);
+
+    // The one that lost the burn is a replay too, and withdraws the winner's assertion.
+    const rows = await db
+      .select({ jti: schema.authCodes.assertionJti, revoked: schema.authCodes.assertionRevokedAt })
+      .from(schema.authCodes)
+      .where(eq(schema.authCodes.codeHash, hashOf(code)));
+    expect(rows[0]?.jti).toBeTruthy();
+    expect(rows[0]?.revoked).not.toBeNull();
   });
 
   it("refuses a code presented by a different client (code_unknown)", async () => {
@@ -320,8 +342,7 @@ describe("the suite identity provider — issue and verify, then break it", () =
   });
 
   it("floor: cross_org_app for a home-org-only app granted to a client org", async () => {
-    // A fennec grant to a client-org identity should never exist; force the row
-    // in past `grantApp`'s guard to prove the floor refuses it at USE, too.
+    // This grant should never exist; forced past `grantApp`'s guard to prove the floor refuses it at USE, too.
     await db.insert(schema.appGrants).values({
       id: newId("grt"),
       identityId: clientIdentityId,
@@ -346,7 +367,6 @@ describe("the suite identity provider — issue and verify, then break it", () =
     expect(res).toEqual({ ok: false, code: "identity_suspended" });
   });
 
-  // The `code` purpose hash, so the replay test can find its row.
   function hashOf(code: string): string {
     return hashToken(code, "code");
   }

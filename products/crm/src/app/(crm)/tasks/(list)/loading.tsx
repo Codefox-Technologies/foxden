@@ -1,8 +1,5 @@
 import { ListSkeleton } from "@/components/list-skeleton";
 
-// The page's own shape in the view the URL asks for (Corwin): the
-// heading with Views, Export and New task, the bar with the filter and the
-// view switch, the seven tabs, the results line, then the table or the cards.
 export default function TasksLoading() {
   return (
     <ListSkeleton

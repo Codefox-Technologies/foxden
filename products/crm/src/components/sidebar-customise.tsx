@@ -17,13 +17,6 @@ import { saveSidebarLayoutAction, setPageForTeamAction } from "@/app/(crm)/sideb
 type Page = { key: PageKey; label: string; icon: ReactNode };
 type Group = { id: string; label?: string; pages: Page[] };
 
-/**
- * "Customise sidebar" in the rail's account row (Corwin: "order the
- * sidebar for yourself"): each group's pages, dragged into the person's own
- * order within the group, and an eye to hide one from their rail. Saved for
- * them alone as each move or eye lands, as the Overview's Customise menu is.
- * `groups` holds every page the workspace shows, hidden ones included.
- */
 export function SidebarCustomise({ groups, layout, teamHidden = [] }: { groups: Group[]; layout: SidebarLayout; teamHidden?: readonly { key: string; label: string }[] }) {
   const [pending, start] = useTransition();
   const [status, setStatus] = useState<{ error?: string; saved?: string }>({});
@@ -61,7 +54,6 @@ export function SidebarCustomise({ groups, layout, teamHidden = [] }: { groups: 
         </p>
       </div>
       {ordered.map((group) => <GroupRows key={group.id} group={group} off={shown.off} pending={pending} onMove={(pages) => reorder(group.id, pages)} onFlip={flip} />)}
-      {/* What an admin hid for the team, from a sidebar item's menu (Corwin): back from here. */}
       {teamHidden.length ? (
         <section className="border-t border-border px-2 py-2" aria-label="Hidden for the team" data-team-hidden="">
           <p className="pb-1 text-xs font-medium text-muted-foreground">Hidden for the team</p>
@@ -112,13 +104,6 @@ function GroupRows({ group, off, pending, onMove, onFlip }: { group: Group; off:
   </section>;
 }
 
-/**
- * A sidebar item's ⋯ (Corwin: "Hide for the team" from the sidebar
- * item's menu, as Twenty's are): hide the page from your own sidebar, and for
- * an admin, from everyone's (the `pages_off` setting). A page hidden for the
- * team still has its data and its jobs; the Customise sidebar menu lists it
- * with Show for the team.
- */
 export function SidebarItemMenu({ page, label, admin, off }: { page: PageKey; label: string; admin: boolean; off: readonly PageKey[] }) {
   const confirm = useConfirm();
   const [pending, start] = useTransition();
@@ -158,7 +143,6 @@ export function SidebarItemMenu({ page, label, admin, off }: { page: PageKey; la
   );
 }
 
-/** A switched-off page's "Show it for the team", an admin's (Corwin): the page comes straight back. */
 export function ShowForTeamButton({ page, label }: { page: PageKey; label: string }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);

@@ -18,31 +18,11 @@ import {
 } from "./partner-lead";
 
 /**
- * Stand up the partner referral form a Fennec portal embeds: the form, the
- * portal's origin on its allowed list, its Fennec destination with every field
- * mapped to its own lead field, and a published version.
- *
- * Additive and idempotent. Each step is skipped when it is already true, and an
- * existing form's definition, destination and origins are never overwritten —
- * the origin is ADDED, a destination is created only when the form has none.
- * Without `apply` nothing is written. Run it again after a partial failure and
- * it finishes the job.
- *
- * `updateDefinition` is the one exception, and it has to be asked for: it
- * brings an EXISTING form to the code's definition (saved through the same
- * service as the builder, so the same validation and revision check), brings
- * its Fennec mapping in line, and republishes with the retention it already
- * has. Past responses stay as they were, each pinned to the version it was
- * submitted against, and a delivery still in flight loses nothing: an answer
- * the new mapping does not name rides in the lead's message as a
- * `Label: value` line. The order (definition, mapping, publish) is what keeps
- * it so: the live form changes last.
- *
- * It does not switch the portal screen on: that is Fennec's
- * `partner_lead_form` setting.
+ * Additive and idempotent: an existing form's definition, destination and origins are never overwritten unless
+ * `updateDefinition` asks for it. The order (definition, mapping, publish) matters: the live form changes last.
  */
 
-export interface ProvisionStep {
+interface ProvisionStep {
   step: "form" | "origin" | "definition" | "destination" | "publish";
   /** Already true before this run. */
   already: boolean;
@@ -51,7 +31,7 @@ export interface ProvisionStep {
   changes?: string[];
 }
 
-export interface ProvisionResult {
+interface ProvisionResult {
   steps: ProvisionStep[];
   /** Why the run could not finish, when it could not. */
   blocked: string | null;
@@ -95,12 +75,14 @@ function describeMappingChange(from: Record<string, string>, to: Record<string, 
 
 export async function provisionPartnerLeadForm(input: {
   portalOrigin: string;
+  /** The origin this server's own settings pair it with: http is accepted there, on a private network. */
+  pairedOrigin?: string | null;
   apply: boolean;
   dev?: boolean;
   /** Bring an existing form's definition and Fennec mapping to the code's. */
   updateDefinition?: boolean;
 }): Promise<ProvisionResult> {
-  const origin = portalOrigin(input.portalOrigin);
+  const origin = portalOrigin(input.portalOrigin, input.pairedOrigin);
   const steps: ProvisionStep[] = [];
   let blocked: string | null = null;
 
@@ -211,20 +193,12 @@ export async function provisionPartnerLeadForm(input: {
   return { steps, blocked, formId: form?.id ?? null };
 }
 
-/**
- * At every worker start, while this Pampas is paired with Fennec: the partner
- * referral form stands, so Fennec's portal has one to embed with no script run
- * by hand (soft-launch test). The run above, applied: on a fresh
- * install it makes the form, on an existing one it finds everything already
- * true and writes nothing, and it never changes a form somebody edited. The
- * portal's origin is Fennec's, the pairing's address. A failure is logged and
- * never stops the worker.
- */
+/** It never changes a form somebody edited. A failure is logged and never stops the worker. */
 export async function provisionPartnerLeadOnBoot(): Promise<void> {
   try {
     const pairing = await getPairing("fennec");
     if (!pairing) return;
-    const result = await provisionPartnerLeadForm({ portalOrigin: pairing.baseUrl, apply: true, dev: process.env.NODE_ENV === "development" });
+    const result = await provisionPartnerLeadForm({ portalOrigin: pairing.baseUrl, pairedOrigin: pairing.source === "server" ? new URL(pairing.baseUrl).origin : null, apply: true, dev: process.env.NODE_ENV === "development" });
     if (result.blocked) console.warn(`[pampas] partner referral form not provisioned: ${result.blocked}`);
   } catch (err) {
     console.warn(`[pampas] partner referral form not provisioned: ${err instanceof Error ? err.message : String(err)}`);

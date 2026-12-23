@@ -10,10 +10,8 @@ import { SpaceIconGlyph, SPACE_ICON_WORDS } from "./space-icons";
 import { SpaceMark } from "./SpaceMark";
 
 /**
- * The look picker (0043; the owner's ruling 8), shared by a type's editor and a space's Look: the looks on
- * offer as choices, a grid of the house icons, an emoji field, and for a space a logo to upload; beside them a preview
- * of the mark as the sidebar and a list draw it. Its rules are `look-picker.ts`'s, so what it says is wrong is what the
- * server would refuse. The form around it owns the draft and blocks a send while `lookProblem` has something to say.
+ * Its rules are `look-picker.ts`'s, so what it says is wrong is what the server would refuse. The form
+ * around it owns the draft and blocks a send while `lookProblem` has something to say.
  */
 
 const CHOICE_WORDS: Record<LookChoice, { label: string; hint: string }> = {
@@ -35,11 +33,8 @@ export function LookFields({
   choices: readonly LookChoice[];
   draft: LookDraft;
   onChange: (next: LookDraft) => void;
-  /** What the preview draws without a choice of its own, and the name beside it. */
   preview: { name: string; slug: string; fallback: Mark; logo?: Mark | null };
-  /** Say what is wrong (once a send was tried). */
   showProblem: boolean;
-  /** "As its type"'s hint, naming the type. */
   typeHint?: string;
 }) {
   const id = useId();

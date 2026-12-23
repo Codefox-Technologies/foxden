@@ -5,22 +5,9 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { NavProgress as Bar } from "@brand/react/Notice";
 
 /**
- * A thin accent bar across the top while a link's page is on its way (Dorian,
- * "every click needs a proper loading state"). It starts on the click
- * of any in-app link that goes somewhere new and stops when the URL changes,
- * so a slow server answer reads as "working", not as a click that missed.
- * Ten seconds is its ceiling, in case a navigation is abandoned.
- *
- * It listens in the capture phase. Next's `<Link>` calls `preventDefault()` in
- * React's own click handler, which runs on the document before a bubble
- * listener added later, so in the bubble phase every client navigation looked
- * like a cancelled click and the bar never showed (200 to 550 ms of
- * nothing on a row, a pager or the Overview's period). An `onClickCapture` that
- * cancels a click (the leads deck after a swipe) still runs first and is still
- * respected.
- *
- * The bar is the den library's (`NavProgress` in react/Notice.tsx, promoted
- * from this file); what stays here is when it runs, which is the router's.
+ * Listens in the capture phase: Next's `<Link>` calls `preventDefault()` in React's own handler first, so
+ * in the bubble phase every navigation looks like a cancelled click. An `onClickCapture` that cancels a
+ * click still runs first and is respected. Ten seconds is its ceiling, in case a navigation is abandoned.
  */
 export function NavProgress() {
   const pathname = usePathname();

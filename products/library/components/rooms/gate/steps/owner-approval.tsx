@@ -4,8 +4,8 @@ import { Field, Select } from "@/packages/brand/react/controls";
 import { Wording, type StepFieldsProps } from "./common";
 
 /**
- * Owner approval (lib/rooms/gate/steps/owner-approval.ts): who decides. The room's owner unless you name
- * someone who can see the room; anyone who manages the room can decide too.
+ * The room's owner unless you name someone who can see the room; anyone who manages the room can decide
+ * too.
  */
 export function OwnerApprovalFields(props: StepFieldsProps) {
   const { config, people, owner } = props;

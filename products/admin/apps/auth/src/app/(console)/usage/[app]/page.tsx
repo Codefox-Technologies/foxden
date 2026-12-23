@@ -22,16 +22,8 @@ export const metadata = { title: "AI" };
 export const dynamic = "force-dynamic";
 
 /**
- * One product's corner of the AI gateway, in the order a person decides: whether it may use AI and how much (the
- * ceilings), which model answers each kind of request (the routing), and last, in a closed section, the models an
- * owner vouched for. Each shows what is in force and saves where it is shown.
- *
- * This is where the controls live, not on `/usage`: the app is fixed by the URL, the forms are prefilled, and a
- * tier that is not overridden is a row like any other, so an owner sees what they are changing.
- *
- * Plain server-rendered forms, so the page works without scripts like the rest
- * of the console. The `[app]` segment is checked against `APP_IDS`; anything
- * else is a 404 rather than a page about a product that does not exist.
+ * The controls live here, not on `/usage`: the app is fixed by the URL. Plain server-rendered forms, so the
+ * page works without scripts.
  */
 export default async function UsageAppPage({ params }: { params: Promise<{ app: string }> }) {
   const admin = await requireAdmin();
@@ -55,7 +47,7 @@ export default async function UsageAppPage({ params }: { params: Promise<{ app: 
   const [limits, byApp30, byApp1, policy, evaluatedModels] = await Promise.all([
     resolveAppLimits(db, app),
     usageByApp(db, { windowDays: 30 }),
-    // The rolling 24h the daily call ceiling is compared against, as on /usage.
+    // The rolling 24h the daily call ceiling is compared against.
     usageByApp(db, { windowDays: 1 }),
     listRoutingPolicy(db),
     listEvaluatedModels(db),
@@ -65,9 +57,6 @@ export default async function UsageAppPage({ params }: { params: Promise<{ app: 
   const spendMicroUsd = byApp30.find((row) => row.app === app)?.costMicroUsd ?? 0;
   const callsToday = byApp1.find((row) => row.app === app)?.calls ?? 0;
 
-  // This app's evaluated marks, and the model each of its pairs that needs one
-  // routes to now (read off the tier rows, so it is the same answer the
-  // routing card shows).
   const appMarks = evaluatedModels.filter((row) => row.app === app);
   const markedModels = new Set(evaluatedModels.map((row) => evaluatedKey(row.app, row.tier, row.model)));
   const requiredPairs = EVALUATION_REQUIRED.filter((pair) => pair.app === app).map((pair) => ({

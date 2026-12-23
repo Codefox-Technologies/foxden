@@ -110,7 +110,7 @@ The file holds something shaped like a credential, or Vulpes could not read it. 
 ### There is no Ask box
 
 Vulpes is not connected to Foxden Admin, AI is not set up in Admin, or Ask is switched off for your company in
-**Settings**, **Search and Ask**. Ask someone who can manage Vulpes.
+**Settings**, **AI**. Ask someone who can manage Vulpes.
 
 ### "Nothing you can open answers this."
 

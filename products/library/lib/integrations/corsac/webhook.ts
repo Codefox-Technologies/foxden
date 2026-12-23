@@ -1,19 +1,13 @@
 /**
- * Corsac's webhooks at `/api/webhooks/corsac` (design §11.4): a document a room made was
- * signed, voided, declined or expired, folded into its step's state. What is checked, in order:
- *
- * 1. **Set up.** Without `CORSAC_WEBHOOK_SECRET` (and the connection) nothing is taken: 404.
- * 2. **The signature.** `X-Corsac-Signature: sha256=<hex>`, the HMAC-SHA256 of the exact body under the
- *    secret Corsac minted for this endpoint, compared in constant time by the suite's own verifier
- *    (`@codefox/shared/contracts/hmac.ts`, the arithmetic Fennec's Corsac receiver uses). Anything else is
- *    401, and nothing is read from the body before it holds.
- * 3. **What it is about.** A customer webhook in Corsac hears the whole organisation, so an event for a
- *    document no room made (or one since superseded), or one Library does not follow, is answered 202
- *    and ignored: a refusal would only make Corsac retry it for hours.
- * 4. **Once.** `X-Corsac-Delivery` is minted afresh on every attempt and is outside the signature, so the
- *    event is keyed on the signed body instead (`<event>:<documentId>`, Corsac's own promise of one per
- *    document). The engine keeps it once per step in `gate_events`, so a retry, a duplicate and a replay
- *    of a captured body are absorbed, and an older event never undoes a newer state (lib/rooms/gate/events.ts).
+ * Corsac's webhooks, checked in order:
+ * 1. Without `CORSAC_WEBHOOK_SECRET` and the connection, 404.
+ * 2. `X-Corsac-Signature` over the exact body, in constant time. Anything else is 401, and nothing is read
+ * from the body before it holds.
+ * 3. An event for a document no room made, or since superseded, is answered 202 and ignored: a refusal
+ * would only make Corsac retry it.
+ * 4. `X-Corsac-Delivery` is fresh on every attempt and outside the signature, so the event is keyed on the
+ * signed body (`<event>:<documentId>`). It is kept once per step in `gate_events`, and an older event
+ * never undoes a newer state.
  */
 import { verifySignature } from "@codefox/shared/contracts/hmac.ts";
 import { and, eq } from "drizzle-orm";

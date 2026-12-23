@@ -12,7 +12,6 @@ import { Field, Input } from "@brand/react/controls";
 import { Choices } from "@/components/fields";
 import { ModalFooter } from "@/components/modal";
 
-/** Flatten a template's HTML body into plain text for the activity note. */
 function htmlToText(html: string): string {
   if (typeof document === "undefined") return html;
   const el = document.createElement("div");
@@ -22,11 +21,6 @@ function htmlToText(html: string): string {
   return (el.textContent ?? "").replace(/\n{3,}/g, "\n\n").trim();
 }
 
-/**
- * Enriched activity composer: note / meeting / call with optional
- * participants, duration, outcome — and a linked follow-up task
- * spawned straight from the composer.
- */
 export function Composer({
   contactId,
   dealId,
@@ -35,9 +29,7 @@ export function Composer({
 }: {
   contactId?: string;
   dealId?: string;
-  /** The company page: logged against the company itself. */
   companyId?: string;
-  /** Opt-in: drawn inside a dialog (the opportunity page), so the note takes the focus and a logged activity closes it. */
   dialog?: boolean;
 }) {
   const t = useTranslations("composer");
@@ -60,8 +52,6 @@ export function Composer({
   const [showFollowUp, setShowFollowUp] = useState(false);
 
   const enriched = kind !== "note";
-  // Cmd/Ctrl+Enter logs the activity. Bound on the form, so it fires from the
-  // participants and outcome fields too, not only from the note body.
   const onChordKeyDown = useChordFormSubmit(!pending);
 
   return (

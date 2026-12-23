@@ -3,8 +3,8 @@ import { contrastRatio } from "@/packages/brand/src/contrast.mjs";
 // Culpeo's accent from packages/brand/tokens/products.json; an operator's accent replaces it per inbox.
 export const DEFAULT_ACCENT = "#8F6295";
 export const CONTRAST_FLOOR = 4.5;
-export const INK_LIGHT = "#FFFFFF";
-export const INK_DARK = "#1A1A1A";
+const INK_LIGHT = "#FFFFFF";
+const INK_DARK = "#1A1A1A";
 
 export function isHexColour(value: string): boolean {
   return /^#[0-9A-Fa-f]{6}$/.test(value);

@@ -78,11 +78,8 @@ export async function setRoomKeepsUp(db: Db, viewer: Viewer, roomId: string, on:
   return { changed: true };
 }
 
-/** The name the task and an MCP tool may know it by. */
-export const setRoomLive = setRoomKeepsUp;
-
 /** A page of a whole space or folder that did not go in, and why, in words its owner reads. */
-export interface LeftOut {
+interface LeftOut {
   pageId: string;
   title: string;
   why: string;
@@ -291,7 +288,7 @@ export interface WholeView {
 }
 
 /** Something a room that keeps up is not showing, or is showing an older version of, and why. */
-export interface HeldBack {
+interface HeldBack {
   /** The item it is, when it has one in the room. */
   itemId: string | null;
   pageId: string;

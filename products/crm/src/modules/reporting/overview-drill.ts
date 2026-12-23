@@ -20,24 +20,19 @@ export type OverviewDrill = typeof OVERVIEW_DRILLS[number];
 interface OverviewDrillInput { metric: OverviewDrill; from: Date; to: Date; ownerId?: string; pipeline?: string; stage?: string; leadSource?: string; region?: string; /** leads_to_date with `stage`: only the leads in this part of it (`stagePart`). */ part?: StagePart; mode?: CountMode; limit?: number; offset?: number; /** The clock "not marked yet" is read against; the Overview's own when given. */ now?: Date }
 interface OverviewDrillRow { id:string; name:string; href:string|null; at:string|null; detail:string; amount?:string|null; currency?:string|null; fromStage?:string|null }
 
-/** The Meetings section's lists (`datedMeetings`): meetings dated in the dates, one row each naming its people. */
+/** Meetings dated in the dates (`datedMeetings`), one row each naming its people. */
 const MEETING_DRILLS:Partial<Record<OverviewDrill,DatedMeetingList>>={
   meetings_to_sit:"to_sit",meetings_sat:"sat",meetings_no_show:"missed",meeting_outcomes:"decided",meetings_not_marked:"not_recorded",meetings_to_come:"upcoming",
 };
 
-/**
- * The stage a lost opportunity fell off from: the one it left on its latest
- * move to Closed lost, read from its audited stage moves. Null when no move
- * was recorded (created straight into Closed lost, or before the audit trail).
- */
+/** The stage it left on its latest audited move to a lost stage. Null when no move was recorded. */
 export const lostFromStageId = (deal: SQLWrapper) => sql`(SELECT lost_ae.before->>'stageId' FROM audit_events lost_ae
   WHERE lost_ae.entity_type = 'deal' AND lost_ae.entity_id = ${deal} AND lost_ae.action = 'deal.stage_changed' AND lost_ae.after->>'status' = 'lost'
   ORDER BY lost_ae.created_at DESC, lost_ae.id DESC LIMIT 1)`;
 
 /**
- * The drills that list outbound touches: the channel (none: the channels
- * outreach_channels counts) and the side (`touchSide`; none: every side) each
- * lists. `calls` and `connected_calls` are outreach, as their tiles count them.
+ * No channel: the channels outreach_channels counts. No side: every side. `calls` and `connected_calls`
+ * are outreach, as their tiles count them.
  */
 const TOUCH_DRILLS: Partial<Record<OverviewDrill,{channel?:OutreachChannel;side?:TouchSide;connected?:true}>>={
   calls:{channel:"calls",side:"outreach"},connected_calls:{channel:"calls",side:"outreach",connected:true},
@@ -56,14 +51,14 @@ const VIA_WORD:Record<Exclude<CallLine,"mobile">,string>={direct:"via direct lin
 export async function overviewDrill(db: DbOrTx, input: OverviewDrillInput) {
   const from=input.from.toISOString(),to=input.to.toISOString();
   let rows:OverviewDrillRow[]=[];
-  // Fell off: how many fell from each stage, over every row rather than the page shown.
+  // Over every row rather than the page shown.
   let byStage:Array<{stage:string|null;count:number}>|undefined;
   if(MEETING_DRILLS[input.metric]) {
-    // The meetings the Meetings section counts, by the day each sits, one row each naming its people.
+    // By the day each sits, one row each naming its people.
     const {lists}=await datedMeetings(db,input,input.now);
     rows=lists[MEETING_DRILLS[input.metric]!].map(r=>({id:r.id,name:r.name,href:r.href&&`${r.href}#meetings`,at:r.at??null,detail:r.detail??""}));
   } else if(TOUCH_DRILLS[input.metric]) {
-    // The touches behind a tile, from the same rows and the same side rule it counts (outreach.ts).
+    // From the same rows and the same side rule the tile counts (outreach.ts).
     const want=TOUCH_DRILLS[input.metric]!;
     const [touches,{outreachChannels}]=await Promise.all([outboundTouches(db,input),getSettings(db)]);
     for(const t of touchUnits(touches)) {
@@ -74,7 +69,7 @@ export async function overviewDrill(db: DbOrTx, input: OverviewDrillInput) {
         detail:[want.channel?null:CHANNEL_WORD[t.channel],what,want.side?null:SIDE_WORD[t.side]].filter(Boolean).join(" · ")});
     }
   } else if(input.metric.startsWith("people_")||input.metric==="first_contacts"||input.metric==="follow_ups") {
-    // The people behind People approached, each once, on the side of their latest touch in the dates.
+    // Each person once, on the side of their latest touch in the dates.
     const [touches,{outreachChannels}]=await Promise.all([outboundTouches(db,input),getSettings(db)]);
     const side=input.metric==="people_outreach"?"outreach":input.metric==="people_pipeline"?"pipeline":null;
     for(const p of peopleApproached(touches,outreachChannels)) {
@@ -83,19 +78,18 @@ export async function overviewDrill(db: DbOrTx, input: OverviewDrillInput) {
         detail:[side?null:SIDE_WORD[p.side],p.firstContact?"First contact":"Followed up",p.channels.map(c=>CHANNEL_WORD[c]).join(", ")].filter(Boolean).join(" · ")});
     }
   } else if(input.metric==="net_new_leads") {
-    // Net-new leads processed (Bastian): each lead once, at the first touch that processed it.
+    // Each lead once, at the first touch that processed it.
     rows=(await netNewLeads(db,input)).map(r=>({id:r.leadId,name:r.name,href:`/leads/${r.leadId}#timeline`,at:r.at.toISOString(),detail:`First touch: ${FIRST_TOUCH[r.channel]}`}));
   } else if(input.metric.endsWith("bookings")) {
-    // Outreach's Meetings booked, all or one side (Bastian), dated the day each was booked, saying the day it sits.
+    // Dated the day each was booked, saying the day it sits.
     const side=input.metric==="bookings"?null:input.metric==="outreach_bookings"?"outreach":input.metric==="pipeline_bookings"?"pipeline":"unattributed";
     const day=new Intl.DateTimeFormat(dateLocale(),{day:"numeric",month:"short",year:"numeric",timeZone:businessTimeZone()});
     const word:Record<TouchSide,string>={outreach:"Booked from outreach",pipeline:"Booked in the pipeline",unattributed:"Booked with no lead yet"};
     rows=(await meetingBookings(db,input)).filter(b=>!side||b.side===side).map(b=>({id:b.leadId,name:b.name,href:`/leads/${b.leadId}#meetings`,at:b.at.toISOString(),
       detail:`${word[b.side]} · ${b.sitsAt?`sits ${day.format(b.sitsAt)}`:"no meeting added yet"}`}));
   } else if(input.metric==="paper") {
-    // One document per opportunity and step (`stage`, a step `paperSteps` names, such as nda_sent), at its first
-    // record, however it was recorded (Bastian): Fennec's own paper sent from Fennec or from Corsac, or
-    // marked by hand on the opportunity, never two for one document.
+    // One per opportunity and step (`paperSteps`), at its first record, however it was recorded: never two for
+    // one document.
     const [data,words]=await Promise.all([db.execute<Record<string,unknown>>(sql`
       SELECT * FROM (
         SELECT DISTINCT ON(coalesce(m.deal_id,m.proof_ref,m.id)) m.id,m.happened_at AS at,m.deal_id,m.lead_id,coalesce(d.title,co.name,'Recorded document') name
@@ -107,21 +101,21 @@ export async function overviewDrill(db: DbOrTx, input: OverviewDrillInput) {
       ) first WHERE at>=${from}::timestamptz AND at<${to}::timestamptz`),stepLabels(db)]);
     rows=data.map(r=>({id:String(r.id),name:String(r.name),href:r.deal_id?`/deals/${r.deal_id}#milestones`:r.lead_id?`/leads/${r.lead_id}`:null,at:new Date(r.at as string).toISOString(),detail:words.get(input.stage??"")??input.stage??""}));
   } else if(input.metric==="lead_stage"||input.metric==="leads_to_date") {
-    // The leads behind a Lead progress number, or a Leads to date one (the dates do not apply), filtered as its card is.
+    // Leads to date ignore the dates.
     const mode=input.mode??"cumulative",[{leadStageLabels},leads]=await Promise.all([getSettings(db),leadsInPeriod(db,{...input,mode})]);
     for(const lead of leads) {
       if((input.leadSource&&lead.source!==input.leadSource)||(input.region&&lead.region!==input.region)) continue;
       const steps=input.metric==="leads_to_date"?lead.toDate:lead.steps;
-      // One part of a stage to date (Bastian): "4 dropped out" lists those four.
+      // So "4 dropped out" lists those four.
       if(input.part&&input.metric==="leads_to_date"&&input.stage&&stagePart(input.stage,lead.stage,[...steps.keys()])!==input.part) continue;
       const at=input.stage?steps.get(input.stage as never):[...steps.values()].sort((a,b)=>b.getTime()-a.getTime())[0];
       if(at) rows.push({id:lead.id,name:lead.name,href:`/leads/${lead.id}`,at:at.toISOString(),detail:LEAD_INVENTORY_STAGES.filter(step=>steps.has(step)).map(step=>overviewStageWord(leadStageLabels,step)).join(" · ")});
     }
   } else if(input.metric==="leads_captured"||input.metric==="leads_decided") {
-    // The leads behind Reports' Leads tab, by the predicates of leadsFunnel (captured in the dates, standing
-    // as of today) and leadDecisions (converted or disqualified in the dates); `stage` names one bucket.
+    // By the predicates of leadsFunnel (captured in the dates, standing as of today) and leadDecisions
+    // (converted or disqualified in the dates); `stage` names one bucket.
     const window=(col:string)=>sql`${sql.raw(col)}>=${from}::timestamptz AND ${sql.raw(col)}<${to}::timestamptz`;
-    // Converted is per opportunity, as the Leads tab counts it (`countsConverted`).
+    // Converted is per opportunity (`countsConverted`).
     const bucket=input.stage===STAGE_KEY.converted?countsConverted("l"):input.stage===STAGE_KEY.disqualified?sql`l.status=${stageSql("disqualified")}`
       :input.stage==="in_progress"?sql`l.status NOT IN (${stageSql("converted")},${stageSql("disqualified")})`:sql`TRUE`;
     const dated=input.metric==="leads_captured"?window("l.created_at")
@@ -165,7 +159,7 @@ export async function overviewDrill(db: DbOrTx, input: OverviewDrillInput) {
     rows=data.map(r=>({id:String(r.id),name:String(r.title),href:`/deals/${r.id}`,at:new Date(r.at as string).toISOString(),amount:String(r.value_centimes??0),currency:String(r.currency),
       ...(lost?{fromStage:(r.from_stage as string|null)??null,detail:r.from_stage==null?"Fell off from a stage not recorded":`Fell off from ${r.from_stage}`}:{detail:String(r.stage_name)})}));
     if(lost) {
-      // In pipeline order, as the card lists them; not recorded last.
+      // In pipeline order; not recorded last.
       const counts=new Map<string|null,{stage:string|null;count:number;position:number}>();
       for(const r of data) {
         const stage=(r.from_stage as string|null)??null,c=counts.get(stage)??{stage,count:0,position:r.from_position==null?Infinity:Number(r.from_position)};

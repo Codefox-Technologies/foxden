@@ -26,18 +26,22 @@ anything, and stops with the reason if the server does not fit.
 | Outbound | HTTPS to `ghcr.io` (the app images), `download.docker.com` (Docker, when it is missing), Let's Encrypt (certificates), and any service you connect later, such as Resend for email. `checkip.amazonaws.com` once, to learn the server's public IP when DNS needs checking (skip it with `--no-ip-lookup`), and `github.com` and `api.github.com` from the machine that installs `foxden` and runs `foxden self-update`. |
 
 How much CPU, memory and disk depends on which apps you install. The smallest size of each app is on
-[Server sizes](/reference/sizing). Apps on the same server add up, disk included: three apps of 2 vCPU, 4 GB of
-memory and 40 GB of disk each need a server with at least 6 vCPU, 12 GB of memory and 120 GB free under `/opt`. Count
-Foxden Admin among them: the installer adds it whenever you pick two or more apps. The installer marks each app in its
-list with whether it fits on the server by itself, and the bars under the list add up the apps you picked.
+[Server sizes](/reference/sizing). Apps on the same server share part of it (the operating system, Docker, one
+database server, one updater, the web entrance and some room to spare), so the server carries that part once and each
+app adds its own share: Fennec, Corsac and Foxden Admin together need 2 vCPU, 4 GB of memory and 34 GB free under
+`/opt`, where each one's own size added up would be 6 vCPU, 12 GB and 80 GB. Count Foxden Admin among them: the
+installer adds it whenever you pick two or more apps. The installer starts with the usual apps ticked, as many as the
+server has room for, and says what the server lacks when you pick more.
 
 Two apps have more to think about:
 
 - **Arctic** joins meetings with its own notetaker bots and transcribes them on your server, so it keeps its CPUs
   busy for hours. Pick a server with dedicated CPUs, not a burstable type. Its size decides how many meetings it can
   record at once: 1, 2, 4 or 8. The installer picks the largest of 1, 2 or 4 that your server meets. Eight is used
-  only when you install Arctic on its own and ask for it with `foxden init --tier fleet-8`, and is not validated. See
-  [Running Arctic](/self-host/running-arctic).
+  only when you install Arctic on its own and ask for it with `foxden init --tier fleet-8`, and is not validated.
+  Beside other apps, the installer sets aside room for one meeting only: each further meeting starts when the server
+  has the memory and CPU free at that moment, so the bots use what the other apps leave idle rather than holding it
+  all day. See [Running Arctic](/self-host/running-arctic).
 - **Vulpes** stores the files of every app, so its disk grows with what your team keeps. Its size on the reference
   page leaves the files out. See [Running Vulpes](/self-host/running-library).
 
@@ -46,7 +50,8 @@ and connects to it. Hetzner bills you directly.
 
 ## Which apps to install
 
-You can install any mix of Fennec, Arctic, Corsac, Pampas, Culpeo, Cape and Vulpes, and add more later.
+You can install any mix of Fennec, Arctic, Corsac, Pampas, Culpeo, Cape, Vulpes, Swift and Sechura, and add more
+later.
 
 Foxden Admin is the console where you manage people, sign-in, the company and the server. When you pick two or more
 apps, the installer adds Admin for you. When you pick one app on a terminal, it adds Admin beside it too when the
@@ -70,6 +75,8 @@ Every app gets its own name under one domain that you own. For `example.com`:
 | Culpeo | `agent.example.com` |
 | Cape | `calls.example.com` |
 | Vulpes | `library.example.com` |
+| Swift | `growth.example.com` |
+| Sechura | `work.example.com` |
 
 One DNS record covers them all: an `A` record for `*.example.com` that points at your server's public IP address.
 Make it before you install. The installer checks it, shows you the exact record when it is missing, and can wait for
@@ -89,16 +96,18 @@ You can move every app to another domain later. See [Change server settings](/se
 ```
 your computer                    the server
   foxden  --- SSH --->   ports 80/443: one Caddy web server, one name per app
-                           |-> 127.0.0.1:<port>  each app in /opt/<app>: app, database, updater
+                           |-> 127.0.0.1:<port>  each app in /opt/<app>: app and its services
                          /etc/foxden: shared settings, the box key, backup passphrases
                          cron: one backup per app each night, one restore test each week
 ```
 
 - Each app is a Docker Compose stack in its own folder: Admin in `/opt/codefox-auth`, Fennec in `/opt/codefox-crm`,
   Arctic in `/opt/recall`, Corsac in `/opt/corsac`, Pampas in `/opt/pampas`, Culpeo in `/opt/communications`, Cape
-  in `/opt/cape` and Vulpes in `/opt/library`. Each folder holds the app's compose file, its `.env` settings file,
-  its backup scripts and its `backups` folder.
-- Each app has its own Postgres database and its own update helper (the updater), inside its own stack.
+  in `/opt/cape`, Vulpes in `/opt/library`, Swift in `/opt/growth` and Sechura in `/opt/sechura`. Each folder holds
+  the app's compose file, its `.env` settings file, its backup scripts and its `backups` folder.
+- Each app has its own Postgres database and logins. A new install keeps them on the server's one Postgres server
+  (`foxden-postgres`); an app installed before it keeps its own database server in its stack.
+- One update helper (the updater) serves every app on the server, from its own folder, `/opt/foxden-updater`.
 - The apps listen only on the server itself (`127.0.0.1`). One Caddy web server in `/opt/foxden/ingress` holds ports
   80 and 443 and passes each address to its app. Arctic on its own runs its own Caddy instead.
 - Settings the apps share (the domain, the Google and Microsoft clients, the email key and sender, the AI key, the
@@ -107,8 +116,8 @@ your computer                    the server
 - The box key in `/etc/foxden/box.key` is the one secret from which the links between apps are made. See
   [Keys, secrets and access](/self-host/secure).
 
-The installer also needs these ports free on `127.0.0.1`, one or two per app: Admin 3020, Fennec 3010 and 3011,
-Arctic 3000, plus 8787 and 6080 for its first notetaker and 8788 to 8790 and 6081 to 6083 for the second to fourth, Corsac 3400, Pampas 3410, Culpeo 3024, Cape 3430, Vulpes 3480 and 3481.
+The installer also needs these ports free on `127.0.0.1`, one or two per app: Admin 3020, Fennec 3010,
+Arctic 3000, plus 8787 and 6080 for its first notetaker and 8788 to 8790 and 6081 to 6083 for the second to fourth, Corsac 3400, Pampas 3410, Culpeo 3024, Cape 3430, Vulpes 3480 and 3481, Swift 3440 and Sechura 3443.
 
 ## Next
 

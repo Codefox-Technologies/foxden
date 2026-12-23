@@ -2,19 +2,10 @@ import { TRANSCRIPT_CHUNK_SEC } from "./transcript-turns";
 import type { Meeting, TranscriptSegment } from "./types";
 
 /**
- * Pure half of the post-meeting re-transcribe pass (ARC-165): who said the new
- * words, whether the new transcript may replace the live one, and whether a
- * meeting has anything for the pass to do. No DB, no network: the queue
- * (lib/retranscribe-queue.ts) and the tests own the rest.
- *
- * The speaker timeline IS the live transcript: each live segment covers [t,
- * tEnd] (tEnd estimated at the live chunk cadence when the backend did not
- * time it). A re-transcribed piece belongs to whoever spoke the most while it
- * was on the air: the app-side mirror of the bot's windowed attribution, run
- * after the fact against a timeline that is final instead of live.
+ * The live transcript is the speaker timeline: a new piece belongs to whoever spoke the most while it was on
+ * the air. Pure: no DB, no network.
  */
 
-/** A live segment as the timeline reader sees it: a span and a speaker. */
 export interface SpeakerSpan {
   t: number;
   tEnd?: number;
@@ -22,28 +13,23 @@ export interface SpeakerSpan {
   speakerId?: string;
 }
 
-/** Where a re-transcribed piece's speaker comes from, for tests and logs. */
 export interface PieceAttribution {
   speaker: string;
   speakerId?: string;
 }
 
-/** A live span's end: measured when the backend timed it, otherwise one live
- * chunk's cadence: the same estimate the transcript readers apply. */
+/** Measured, or else one live chunk's length, as the transcript readers estimate it. */
 export function spanEndOf(seg: SpeakerSpan): number {
   return seg.tEnd ?? seg.t + TRANSCRIPT_CHUNK_SEC;
 }
 
-/** Seconds two spans overlap for; never negative. */
 function overlapSec(aStart: number, aEnd: number, bStart: number, bEnd: number): number {
   return Math.max(0, Math.min(aEnd, bEnd) - Math.max(aStart, bStart));
 }
 
 /**
- * Who dominated [start, end) on the live timeline: the speaker whose covered
- * time inside the window is longest. Speaker ids are the identity when the
- * capture lane supplied one (a CSRC), the display label otherwise; a tie goes
- * to the earlier span. Null when the timeline never covers the window.
+ * Over [start, end). Identity is the speaker id when there is one, else the label; a tie goes to the earlier
+ * span. Null when the timeline never covers the window.
  */
 export function dominantSpeaker(
   timeline: readonly SpeakerSpan[],
@@ -66,23 +52,16 @@ export function dominantSpeaker(
   return best?.attribution ?? null;
 }
 
-/** Tenth-of-a-second precision, the same rounding the live path ships. */
 const round1 = (n: number): number => Math.round(n * 10) / 10;
 
-/** The id namespace of a swapped-in generation. Live ids are bot-prefixed
- * (`bot_x:c12`) or app-minted (`seg_hex`), so `r<i>` can never collide with a
- * survivor, and ids are the dedupe key, so the new generation must not. */
+/** Live ids are `bot_x:c12` or `seg_hex`, so `r<i>` can never collide with one. */
 export function retranscribedSegmentId(index: number): string {
   return `r${index}`;
 }
 
 /**
- * One pass's pieces, as transcript segments on the live timeline. Each piece
- * carries the dominant covering speaker; a piece the timeline never covers
- * (before the first live line, in a stretch the live path dropped) reads as
- * "Speaker" rather than inventing a name. Empty pieces are dropped; times are
- * shifted by `skewSec` (how much later than the live chunk clock the full file
- * started) before the timeline is queried, so the windows line up.
+ * A piece the timeline never covers reads as "Speaker": never invent a name. `skewSec` is how much later than
+ * the live clock the full file started.
  */
 export function attributeFullTranscript(
   timeline: readonly SpeakerSpan[],
@@ -108,33 +87,20 @@ export function attributeFullTranscript(
   return out;
 }
 
-/** Non-trivial floor for a replacement transcript, in characters: the same
- * bar a live transcript must clear before the notes run on it. */
+/** Characters; the same bar as for the notes. */
 const MIN_CHARS = 200;
-/** A replacement must fill at least this share of the audio with speech. Real
- * meetings are talk-dense (the live path's own health counters treat far less
- * as silence); a pass that heard speech in under a tenth of the recording did
- * not transcribe the meeting, it decoded a fragment of it. */
+/** Speech in under a tenth of the recording means only a fragment was decoded. */
 const MIN_COVERAGE = 0.1;
-/** And it must not come back a small fraction of what the live path heard:
- * the gross-loss guard for a file that decoded only its head. Hallucinated
- * live text inflates the bar, so the guard is lenient on purpose. */
+/** Guards against a file that decoded only its head. Lenient, because invented live text raises the bar. */
 const MIN_LIVE_SHARE = 0.25;
-/** Segments may run past the audio's end by a rounding grace, never further. */
+/** A rounding grace past the audio's end. */
 const MAX_OVERHANG_SEC = 5;
 
 export type FullTranscriptVerdict =
   | { ok: true }
   | { ok: false; reason: string };
 
-/**
- * May this re-transcribed set replace the live transcript? Checks shape (no
- * empty lines), that there is enough of it, that its speech spans enough of
- * the recording, that it does not run past the recording and, when a live
- * transcript exists, that the pass did not lose most of what was already
- * heard. `audioSec` is the recording's own duration, as the STT server
- * measured it.
- */
+/** `audioSec` is the recording's length as the speech-to-text server measured it. */
 export function validateFullTranscript(
   segments: readonly TranscriptSegment[],
   audioSec: number,
@@ -170,11 +136,8 @@ export function validateFullTranscript(
 }
 
 /**
- * Does this meeting have anything for the pass to do, and is it not already
- * doing it? "run" when exactly one full capture exists (a rejoin's meeting has
- * one per bot, on independent clocks that cannot be merged honestly) and no
- * pass is queued or running; any other answer means "go straight to the
- * notes", which is what meetings without a capture have always done.
+ * "run" only with exactly one full capture and no pass in flight: a rejoined meeting has one per bot, on
+ * clocks that cannot be merged honestly. Any other answer means "go straight to the notes".
  */
 export function decideRetranscribe(m: Pick<Meeting, "retranscribe" | "fullAudio" | "botId">): "run" | "ensure-notes" {
   const state = m.retranscribe?.state;

@@ -53,7 +53,7 @@ type EvaluationCase = {
   liveExpected?: Expected;
 };
 type Usage = { input_tokens: number | null; output_tokens: number | null; latency_ms: number | null };
-export type AssistanceEvaluationResult = {
+type AssistanceEvaluationResult = {
   id: string;
   domain: string;
   state: string;
@@ -84,7 +84,7 @@ export type AssistanceEvaluationResult = {
   offeredMessageIds: string[];
   promptIdentityPassed: boolean;
 };
-export type AssistanceEvaluationReport = {
+type AssistanceEvaluationReport = {
   mode: "fixture" | "live";
   provider: string;
   cases: number;
@@ -339,7 +339,7 @@ async function setupCase(db: Database, item: EvaluationCase): Promise<Setup> {
   }
   if (item.id === "missing-answer" || item.id === "multilingual-missing-answer") await publish("desk-hours", "Desk hours", "external", "Weekday desk opening schedule.", new Date(now - DAY), null);
   if (item.id === "multilingual-build-app") {
-    // The live failure: asked in Spanish, the English text matched only by accident ("una" reaches "unavailable").
+    // Asked in Spanish, the English text matches only by accident ("una" reaches "unavailable").
     await publish("new-products", "Building new products", "external", "We help teams build new apps and digital products, from the first idea to launch.", new Date(now - DAY), null);
     await publish("phone-support", "Phone support", "external", "Phone support is unavailable on public holidays.", new Date(now - DAY), null);
   }
@@ -533,7 +533,7 @@ function quoteBlock(text: string): string {
   return text.split("\n").map((line) => `> ${line}`).join("\n");
 }
 
-export function renderReviewPacket(report: AssistanceEvaluationReport, entries: ReviewEntry[]): string {
+function renderReviewPacket(report: AssistanceEvaluationReport, entries: ReviewEntry[]): string {
   const lines = [
     "# Assistance review packet",
     "",
@@ -622,12 +622,9 @@ export async function runAssistanceEvaluation(options: EvaluationOptions = {}): 
       report.packetPath = packetPath;
     }
     if (live && (options.record ?? process.env.COMMUNICATIONS_AI_EVAL_RECORD === "true")) {
-      // The auto-mode gate reads this table by the provider aiClient() serves
-      // from: admin, Codefox Admin's gateway, whose routing picks the model (an
-      // older row may name a retired standalone provider; it gates nothing now).
-      // The row names the model that served the reply calls, the evidence an
-      // Admin owner marks it evaluated on, so a run served by more than one
-      // (routing changed mid-run) is not recorded.
+      // The auto-mode gate reads this table by the provider aiClient() serves from: admin. The row names the model
+      // that served the reply calls, the evidence an Admin owner marks it evaluated on, so a run served by more than
+      // one is not recorded.
       if (report.provider !== "admin") {
         throw new Error(`Recording a live evaluation requires Codefox Admin's gateway; this run was served by "${report.provider}".`);
       }

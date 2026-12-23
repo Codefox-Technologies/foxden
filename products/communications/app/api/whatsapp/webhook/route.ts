@@ -10,12 +10,9 @@ import {
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-// Meta's webhook address for this instance. No staff session and no same-origin check: Meta is the caller, and the
-// signature over the raw body is what authenticates it. Nothing here does domain work — it accepts and answers
-// quickly, and the worker processes what was kept.
-//
-// 404 when the connector is turned off in the environment or nothing is connected, so an instance that does not use
-// WhatsApp does not advertise an endpoint that looks like it works.
+// No staff session and no same-origin check: Meta is the caller, and the signature over the raw body is what
+// authenticates it. This accepts and answers quickly; the worker processes what was kept.
+// 404 when the connector is off or nothing is connected, so an unused endpoint does not look like it works.
 
 /** Meta's subscription handshake: it echoes the challenge once the verify token matches. */
 export async function GET(request: Request): Promise<Response> {

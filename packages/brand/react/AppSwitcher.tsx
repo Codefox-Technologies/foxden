@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { suitePlaces, TODAY_PLACE, type PlaceRow } from "../../shared/src/apps/places";
 import type { SuiteHome, SuiteLink } from "../../shared/src/apps/registry";
 import { useLocale } from "./locale";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "./Popover";
@@ -8,9 +9,8 @@ import { recordOpen, useRankedApps } from "./suite-recents";
 import { SUITE_HEADS } from "./suite-heads.data";
 
 /**
- * What a row needs. A `SuiteLink` is one; so is a link to an app outside the
- * Codefox registry (a client's own suite), which has no `AppId`, no head and
- * no registry colour: it falls back to its two letters on the colour it passes.
+ * A `SuiteLink` is one; so is a link to an app outside the Codefox registry, which has no head: it falls back to
+ * its two letters on the colour it passes.
  */
 export type SwitcherLink = Pick<SuiteLink, "name" | "tagline" | "href" | "current" | "mark" | "color"> & {
   /** Stable key identifying the product in the menu. */
@@ -25,7 +25,6 @@ interface SuiteAnswer {
 const NO_ANSWER: SuiteAnswer = { links: [], home: null };
 let cache: Promise<SuiteAnswer> | null = null;
 
-/** The whole answer of `/api/suite-links`, fetched once per page load and shared by every reader. */
 function useSuiteAnswer(enabled: boolean): SuiteAnswer {
   const [answer, setAnswer] = useState<SuiteAnswer>(NO_ANSWER);
   useEffect(() => {
@@ -47,14 +46,14 @@ function useSuiteAnswer(enabled: boolean): SuiteAnswer {
 }
 
 /**
- * The rows from the product's own `/api/suite-links` (`suiteLinksResponse`), once per page load: the
- * switcher and the command palette (`SuiteKeys`) share this one fetch.
+ * From the product's own `/api/suite-links`, once per page load: the switcher and `SuiteKeys` share this one
+ * fetch.
  */
 export function useSuiteLinks(enabled: boolean): readonly SuiteLink[] {
   return useSuiteAnswer(enabled).links;
 }
 
-/** The suite's own mark for the collapsed rail: Vulpes, the fox genus every product belongs to. */
+/** The suite's own mark for the collapsed rail. */
 const SUITE_FOX = "library";
 
 /** Machine-family heads draw their own ink tile; framing one in a second tile shrinks the glyph for nothing. */
@@ -75,7 +74,8 @@ const STACK_MAX = 4;
  * `links` is computed on the server from `suiteLinks` (packages/shared
  * `apps/registry.ts`, which reads `originFor`) and handed down, so origin
  * variables stay out of client JS and a product this box does not run is
- * absent rather than a dead row. With nowhere else to go it renders nothing:
+ * absent rather than a dead row. The rows read as places, not product names
+ * (`apps/places.ts`): Customers, with Outreach under it. With nowhere else to go it renders nothing:
  * a menu whose only row is the current app is a control that does nothing (a
  * standalone or white-labelled box).
  *
@@ -85,7 +85,7 @@ const STACK_MAX = 4;
 export function AppSwitcher<L extends SwitcherLink = SuiteLink>({ app, links: given, collapsed = false, variant = "stack", children, home }: {
   /** The product mounting it, as a registry id: the page it is on is the current row. */
   app: string;
-  /** Rows to draw instead of fetching `/api/suite-links` (Pulse's web app, whose server is another origin). */
+  /** Supply rows when the server is on another origin. By default the switcher fetches `/api/suite-links`. */
   links?: readonly L[];
   /** The rail is the 72px icon column: draw one fox in place of the stack. */
   collapsed?: boolean;
@@ -127,25 +127,21 @@ export function AppSwitcher<L extends SwitcherLink = SuiteLink>({ app, links: gi
       </MenuTrigger>
 
       <MenuContent aria-label={m.switchApp} sideOffset={8} className="fx-suite-menu">
-        {links.map((link) => (
+        {suitePlaces(links).flatMap((group) => group.rows.map((link, index) => (
           <MenuItem key={link.id} asChild>
-            <a href={link.current ? "#" : link.href} className="fx-suite-row" aria-current={link.current ? "page" : undefined} onClick={link.current ? (event) => event.preventDefault() : undefined}>
-              <Head id={link.id} fallback={link} large />
-              <span className="fx-suite-text">
-                <span className="fx-suite-name">{link.name}</span>
-                <span className="fx-suite-tagline">{link.tagline}</span>
-              </span>
+            <a href={link.current ? "#" : link.href} className={rowClass(index > 0)} aria-current={link.current ? "page" : undefined} onClick={link.current ? (event) => event.preventDefault() : undefined}>
+              <Head id={link.app} fallback={link} large={index === 0} />
+              <RowText link={link} />
               {link.current ? <><CheckIcon /><span className="fx-sr-only">{m.youAreHere}</span></> : null}
             </a>
           </MenuItem>
-        ))}
+        )))}
         {back ? <BackRow back={back} rule={links.length > 0} /> : null}
       </MenuContent>
     </Menu>
   );
 }
 
-/** The row back to the playground's landing page: the suite's fox, in this tab, after a rule. */
 function BackRow({ back, rule = true }: { back: SuiteHome; rule?: boolean }) {
   return (
     <>
@@ -163,15 +159,14 @@ function BackRow({ back, rule = true }: { back: SuiteHome; rule?: boolean }) {
   );
 }
 
-/**
- * A product's head as a leading mark anywhere outside the switcher (the palette's rows from another app).
- * A render helper, not a component of its own: the head is the switcher's, drawn the same everywhere.
- */
+/** A product's head as a leading mark outside the switcher. A render helper, not a component. */
 export function suiteHead(id: string, fallback?: SwitcherLink) {
   return <Head id={id} fallback={fallback} />;
 }
 
-function Head({ id, fallback, large = false }: { id: string; fallback?: SwitcherLink; large?: boolean }) {
+function Head({ id: given, fallback, large = false }: { id: string; fallback?: SwitcherLink; large?: boolean }) {
+  // Today is a page of Admin's, also where the person has no link to Admin itself.
+  const id = given === TODAY_PLACE ? "management" : given;
   const src = SUITE_HEADS[id];
   return (
     <span aria-hidden="true" className={`fx-suite-head${large ? " fx-suite-head-lg" : ""}${SELF_GROUNDED.has(id) ? " fx-suite-head-bare" : ""}`}>
@@ -184,8 +179,8 @@ function Head({ id, fallback, large = false }: { id: string; fallback?: Switcher
  * The two letters of a link with no head (an app outside the registry), on the
  * colour it names. Half the registry's colours hold white and half hold den
  * ink, none both, so the letters take whichever reads better
- * (tests/suite-marks.test.mjs). The token's literal rides as its fallback, as in
- * bug-report.css: Pulse imports the chassis but not dist/core.css.
+ * (tests/suite-marks.test.mjs). As in bug-report.css, the token's literal
+ * supplies the fallback for products that load the chassis without dist/core.css.
  * @property color - Product background colour; chooses a contrasting foreground automatically.
  * @property href - Destination carried by the link; the decorative letter mark does not navigate.
  * @property mark - Short product initials displayed inside the coloured square.
@@ -213,7 +208,7 @@ function whiteReads(hex: string): boolean {
   return 1.05 / l > l / 0.0644;
 }
 
-// Inline marks rather than an icon dependency: this package has none.
+// Inline: this package has no icon dependency.
 const svg = { width: 14, height: 14, viewBox: "0 0 16 16", fill: "none", "aria-hidden": true } as const;
 
 const ChevronIcon = () => (
@@ -229,12 +224,10 @@ const CheckIcon = () => (
 );
 
 /**
- * The `lockup` variant: the whole logo area is the button, and the panel is a sidebar column that opens beside the
- * rail. Its first row is this product's home (what the logo's link used to be), then every other app with its colour,
- * name and line, each opening in a new tab. On the playground a last row leads back to its landing page, in this tab.
- * With nowhere else to go the logo is just the link home.
+ * The `lockup` variant: the whole logo area is the button. With nowhere else to go the logo is just the link home.
+ * On the playground a last row leads back to its landing page.
  */
-function LockupSwitcher({ app, links, others: given, home, back, label, here, children }: {
+function LockupSwitcher({ app, links, others, home, back, label, here, children }: {
   app: string;
   links: readonly SwitcherLink[];
   others: readonly SwitcherLink[];
@@ -246,11 +239,29 @@ function LockupSwitcher({ app, links, others: given, home, back, label, here, ch
 }) {
   // Using the product counts as opening it, so what you work in most rises in every other product's panel.
   useEffect(() => recordOpen(app), [app]);
-  const others = useRankedApps(given);
+  const places = suitePlaces(links);
+  // Today is the first place whatever is used most, so it is never ranked.
+  const today = places.find((group) => group.id === TODAY_PLACE)?.rows[0];
+  const groups = places.filter((group) => group.id !== TODAY_PLACE);
+  // This product's row comes first, with what is within its place; the other places follow, most used first.
+  const mine = groups.find((group) => group.rows[0]?.current);
+  const current = mine?.rows[0] ?? groups.flatMap((group) => group.rows).find((row) => row.current);
+  const rest = useRankedApps(
+    groups.filter((group) => group !== mine).map((group) => ({ ...group, rows: group.rows.filter((row) => !row.current) })).filter((group) => group.rows.length > 0),
+  );
   if (others.length === 0 && !back) {
     return home ? <a href={home.href} className="fx-suite-lockup-link" aria-label={home.name}>{children}</a> : <>{children}</>;
   }
-  const current = links.find((link) => link.current);
+  const row = (link: PlaceRow<SwitcherLink>, within: boolean) => (
+    <MenuItem key={link.id} asChild>
+      <a href={link.href} target="_blank" rel="noopener noreferrer" className={rowClass(within)} style={{ ["--row" as string]: link.color }} onClick={() => link.id !== TODAY_PLACE && recordOpen(link.app)}>
+        <Head id={link.app} fallback={link} large={!within} />
+        <RowText link={link} />
+        <OutIcon />
+        <span className="fx-sr-only"> (opens in a new tab)</span>
+      </a>
+    </MenuItem>
+  );
   return (
     <Menu>
       <MenuTrigger className="fx-suite-trigger fx-suite-trigger-lockup" aria-label={home ? `${home.name}, ${label}` : label} title={label}>
@@ -259,41 +270,39 @@ function LockupSwitcher({ app, links, others: given, home, back, label, here, ch
       </MenuTrigger>
       <MenuContent side="right" align="start" sideOffset={14} aria-label={label} className="fx-suite-menu fx-suite-panel">
         <div className="fx-suite-panel-head">
-          <span>Foxden apps</span>
-          <span className="fx-suite-panel-count">{links.length}</span>
+          <span>Go to</span>
         </div>
+        {today ? row(today, false) : null}
         {home && current ? (
           <MenuItem asChild>
             <a href={home.href} className="fx-suite-row" aria-current="page" style={{ ["--row" as string]: current.color }}>
-              <Head id={current.id} fallback={current} large />
-              <span className="fx-suite-text">
-                <span className="fx-suite-name">{current.name}</span>
-                <span className="fx-suite-tagline">{current.tagline}</span>
-              </span>
+              <Head id={current.app} fallback={current} large />
+              <RowText link={current} />
               <span className="fx-suite-here">{here}</span>
             </a>
           </MenuItem>
         ) : null}
+        {mine?.rows.slice(1).map((link) => row(link, true))}
         <div className="fx-suite-panel-rule" role="presentation" />
-        {others.map((link) => (
-          <MenuItem key={link.id} asChild>
-            <a href={link.href} target="_blank" rel="noopener noreferrer" className="fx-suite-row" style={{ ["--row" as string]: link.color }} onClick={() => recordOpen(link.id)}>
-              <Head id={link.id} fallback={link} large />
-              <span className="fx-suite-text">
-                <span className="fx-suite-name">{link.name}</span>
-                <span className="fx-suite-tagline">{link.tagline}</span>
-              </span>
-              <OutIcon />
-              <span className="fx-sr-only"> (opens in a new tab)</span>
-            </a>
-          </MenuItem>
-        ))}
-        {back ? <BackRow back={back} rule={others.length > 0} /> : null}
-        <p className="fx-suite-panel-foot">Most used first. Other apps open in a new tab.</p>
+        {rest.flatMap((group) => group.rows.map((link, index) => row(link, index > 0)))}
+        {back ? <BackRow back={back} rule={rest.length > 0} /> : null}
+        <p className="fx-suite-panel-foot">Most used first. Each opens in a new tab.</p>
       </MenuContent>
     </Menu>
   );
 }
+
+function RowText({ link }: { link: Pick<SwitcherLink, "name" | "tagline"> }) {
+  return (
+    <span className="fx-suite-text">
+      <span className="fx-suite-name">{link.name}</span>
+      <span className="fx-suite-tagline">{link.tagline}</span>
+    </span>
+  );
+}
+
+/** What is within a place is drawn under it, indented. */
+const rowClass = (within: boolean) => (within ? "fx-suite-row fx-suite-row-within" : "fx-suite-row");
 
 const OutIcon = () => (
   <svg {...svg} className="fx-suite-out">

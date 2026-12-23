@@ -1,15 +1,4 @@
-// Culpeo's own instrument (den canon v9, §8): the reply clock. From the
-// visitor's unanswered message to the 1 hour reply line and the 4 hour breach,
-// with the two late zones as hairlines that fill only once "now" has passed
-// them — the clock does not cry wolf.
-//
-// Headless on purpose: the arithmetic is tested without a DOM
-// (tests/reply-clock.test.ts), and nothing here reads the clock — `now` is
-// passed in, so a render and its hydration agree and a test can pin it.
-//
-// Where a moment sits on a span is the suite's geometry (`react/time-axis.ts`,
-// canon §7.7), not a second copy of it: the gauge in every row and this clock
-// measure the same wait the same way.
+// Nothing here reads the time: `now` is passed in, so a render and its hydration agree.
 import { axisFraction, type AxisSpan } from "@/packages/brand/react/time-axis";
 
 /** A reply is due within an hour of the visitor's message. */
@@ -18,10 +7,10 @@ export const REPLY_LINE_MS = 3_600_000;
 export const REPLY_BREACH_MS = 4 * REPLY_LINE_MS;
 
 /** Where the wait stands against its two thresholds. */
-export type ReplyStage = "waiting" | "due" | "breached";
+type ReplyStage = "waiting" | "due" | "breached";
 
 /** A late zone: where it sits on the span, and whether now has passed into it. */
-export type ReplyZone = {
+type ReplyZone = {
   /** Left edge as a CSS percentage of the span. */
   left: string;
   /** Width as a CSS percentage of the span. */
@@ -30,7 +19,7 @@ export type ReplyZone = {
   past: boolean;
 };
 
-export type ReplyClockReading = {
+type ReplyClockReading = {
   /** When the visitor wrote, in epoch milliseconds. */
   since: number;
   /** The reply line: `since` + 1 hour. */
@@ -58,15 +47,7 @@ export type ReplyClockReading = {
 
 const percent = (fraction: number) => `${Math.round(fraction * 10_000) / 100}%`;
 
-/**
- * The clock, or null when there is nothing to count: a conversation with no
- * unanswered visitor message has no reply due, and a clock drawn from nothing
- * would be the loudest kind of lie.
- *
- * `since` takes the timestamp the rest of the inbox already waits on
- * (`waitingSince`, the visitor's unanswered message), so the clock and the
- * wait gauge in that conversation's row never disagree.
- */
+/** `since` is `waitingSince`, the timestamp the row's gauge reads, so the two never disagree. */
 export function replyClock({
   since,
   now,
@@ -113,10 +94,4 @@ export function replyClock({
   };
 }
 
-/** "0m", "24m", "1h 24m", "2d 3h": the wait in words, for the figure beside the
- *  clock and inside the row's gauge.
- *
- *  The library owns it, beside `waitGauge`, whose geometry it labels — two
- *  products had already written the same formatter and spelled a wait two ways.
- *  Re-exported here so this module stays the one import the clock needs. */
 export { waitedWords } from "@/packages/brand/react/time-axis";

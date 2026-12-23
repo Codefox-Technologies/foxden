@@ -4,40 +4,23 @@ import type { BuiltinId, BuiltinWidget, Viz, Widget } from "./spec";
 import { runWidget, type RunContext } from "./widgets";
 
 /**
- * What a card IS, wherever it sits (Anselm and Corwin: "non-hard-coded
- * dynamic cards"): a query the report engine answers, or a builtin, the
- * dedicated calculation for maths the engine cannot express (coverage against
- * a target, the forecast, the riskiest deals). The Overview and the
- * dashboards hold the same cards; edit mode places them, this says what
- * their number is. A text card has no number.
+ * A query the report engine answers, or a builtin for maths the engine cannot express. The Overview and
+ * the dashboards hold the same cards. A text card has no number.
  */
 type Card =
   | { kind: "engine"; query: ReportQueryInput; viz?: Viz; ownPeriod?: boolean }
   | { kind: "builtin"; id: BuiltinId; params?: BuiltinWidget["config"]["params"] };
 
-export function cardOf(widget: Widget): Card | null {
-  if (widget.kind === "report") return { kind: "engine", query: widget.config.query, viz: widget.config.viz, ...(widget.config.ownPeriod ? { ownPeriod: true } : {}) };
-  if (widget.kind === "builtin") return { kind: "builtin", id: widget.config.builtin, ...(widget.config.params ? { params: widget.config.params } : {}) };
-  return null;
-}
-
-/** A gallery preset as a card. */
-export function presetCard(key: PresetKey): Extract<Card, { kind: "engine" }> {
+function presetCard(key: PresetKey): Extract<Card, { kind: "engine" }> {
   const { config } = presetByKey(key)!;
   return { kind: "engine", ...config };
 }
 
 /**
- * The Overview's own numbers that are a count or a sum over its dates and
- * person, each the gallery's widget of the same name, so the Overview and a
- * dashboard cannot disagree (Anselm: "make the report engine the
- * single source the Overview reads from too"). The rest of the Overview's
- * cards still read `salesOverview`: what needs a touch across channels or a
- * meeting as a record (net-new leads, people approached, bookings, meetings)
- * until the engine has those, and the real calculations (weighted pipeline,
- * commission, booking rates, the calling targets).
+ * Each is the gallery's widget of the same name, so the Overview and a dashboard cannot disagree. The
+ * Overview's other cards read `salesOverview`.
  */
-export const OVERVIEW_ENGINE_CARDS = {
+const OVERVIEW_ENGINE_CARDS = {
   outreachCalls: presetCard("outreach_calls"),
   dials: presetCard("total_dials"),
   emails: presetCard("emails_sent"),
@@ -53,8 +36,8 @@ function engineOutput(card: Extract<Card, { kind: "engine" }>, ctx: RunContext) 
 
 export async function overviewEngineNumbers(ctx: RunContext): Promise<OverviewEngineNumbers> {
   const keys = Object.keys(OVERVIEW_ENGINE_CARDS) as Array<keyof typeof OVERVIEW_ENGINE_CARDS>;
-  // An instance with no dialer and no call yet (a fresh install) has no calls to count: its
-  // call cards read 0, as the calling targets do, instead of the whole Overview failing (polish).
+  // An instance with no dialer and no call yet has no calls to count: its call cards read 0 instead of the
+  // whole Overview failing.
   const results = await Promise.all(
     keys.map(async (key): Promise<ReportResult> => {
       const out = await engineOutput(OVERVIEW_ENGINE_CARDS[key], ctx);

@@ -1,11 +1,7 @@
 import type { GmailMessage, RelationshipSignals } from "./types";
 import { warmthScore, type WarmthWeights } from "./engagement";
 
-/**
- * Pure mailbox → relationship signals. Direction is inferred from the
- * From address vs the connected mailbox's own addresses. Score is
- * recency-weighted: a fresh two-way thread beats an old pile of mail.
- */
+/** Pure. Direction is the From address against the connected mailbox's own addresses. */
 export function computeSignals(
   messages: GmailMessage[],
   selfAddresses: Set<string>,
@@ -31,7 +27,7 @@ export function computeSignals(
     }
   }
 
-  // The team's weights (`engagement_score`), as the firm-wide rollup scores.
+  // The same weights the firm-wide rollup scores by.
   const score = warmthScore({ in: inbound, out: outbound, lastIn, lastOut }, now, weights);
 
   return {

@@ -7,11 +7,7 @@ import { Button, Field, Input } from "@/components/ui";
 import { portalSignInAction, type PortalAuthState } from "../actions";
 
 /**
- * Sign-in, as a partner sees it.
- *
- * `state.error` has three values and two of them are about the request rather
- * than the credential — a malformed form and a rate limit. Everything else,
- * including an address that has no account at all, renders the same sentence.
+ * Every refusal about the credential, an address with no account included, renders the same sentence.
  * Widening this switch is how enumeration gets reintroduced.
  */
 export function SignInForm() {
@@ -20,7 +16,7 @@ export function SignInForm() {
     portalSignInAction,
     {},
   );
-  // Kept across a refusal: React empties an uncontrolled field once the action returns (as Fennec's own sign-in).
+  // Kept across a refusal: React empties an uncontrolled field once the action returns.
   const [email, setEmail] = useState("");
 
   return (

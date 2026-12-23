@@ -8,12 +8,9 @@ import {
 } from "react";
 
 /**
- * `asChild`: put our props on the caller's element. Handlers run theirs, then
- * ours; classes join; both refs get the node (React 19 passes `ref` as a prop).
- *
- * No hooks here: a server component imports this (through `Link`), and a module
- * that imports `useState` is refused in one even when the hook is never called.
- * The open-state hook the overlays share is `open-state.ts`.
+ * `asChild`: put our props on the caller's element. Handlers run theirs, then ours; classes join; both refs get
+ * the node. No hooks here: a server component imports this, and a module that imports `useState` is refused in one
+ * even when the hook is never called.
  */
 type Props = Record<string, unknown> & { ref?: Ref<HTMLElement> };
 
@@ -21,14 +18,18 @@ const LAZY = Symbol.for("react.lazy");
 
 /**
  * The element an `asChild` caller passed, whichever way it arrived. A server component's child reaches a client
- * component as the element itself when its row of the stream is already in, and as a lazy reference to that row when
- * it is not (a long page hits this, a short one never does). The reference is not an element: `cloneElement` makes an
- * element with no type from it, and `isValidElement` turns it away. Reading it the way React does gives the element,
- * or suspends this render until its row lands.
+ * component as a lazy reference when its row of the stream is not in yet (a long page hits this, a short one never
+ * does), and `cloneElement` makes an element with no type from it. Reading it the way React does gives the
+ * element, or suspends this render until its row lands. The row can itself be another reference, so it is read
+ * until it is no longer one.
  */
 export function settled<T extends ReactNode>(child: T): T {
-  const lazy = child as unknown as { $$typeof?: symbol; _payload?: unknown; _init?: (payload: unknown) => unknown } | null;
-  return lazy !== null && typeof lazy === "object" && lazy.$$typeof === LAZY && typeof lazy._init === "function" ? (lazy._init(lazy._payload) as T) : child;
+  let node: unknown = child;
+  for (;;) {
+    const lazy = node as { $$typeof?: symbol; _payload?: unknown; _init?: (payload: unknown) => unknown } | null;
+    if (lazy === null || typeof lazy !== "object" || lazy.$$typeof !== LAZY || typeof lazy._init !== "function") return node as T;
+    node = lazy._init(lazy._payload);
+  }
 }
 
 export function slot(given: ReactNode, ours: Props): ReactElement | null {

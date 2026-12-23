@@ -17,13 +17,13 @@
 # proposal and every signed partner agreement in the CRM is a link to nothing —
 # which is the kind of loss you discover from a customer, not from a monitor.
 #
-# The files are read through the running `app` container rather than off the
-# host, because they live in a Docker named volume: the host path is under
-# /var/lib/docker/volumes/<project>_proposals-data/_data, and hardcoding that
-# means guessing the compose project prefix and reaching into Docker's own
-# storage. `docker compose exec` is how this script already reaches Postgres.
-# `mcp` mounts the same volume to write a client's documents under documents/
-# (21 Oct 2026), so one tar of it covers both.
+# The files are read by a throwaway container mounting the `proposals-data` volume
+# read-only, not through the `app` container: a backup must not depend on it
+# being up, and on a box that runs the suite container there is none (the
+# suite mounts the same volume). The project prefix is pinned by the
+# product's foxden manifest.
+# The worker's MCP server (in the app container) writes a client's documents to the same volume
+# under documents/, so one tar of it covers both.
 #
 # `acquisition-spool` is deliberately NOT backed up: it is the Python worker's
 # in-flight queue, rebuilt from the campaigns in the database.
@@ -53,13 +53,14 @@ BR_PGDATABASE=codefox_crm
 BR_DUMP_STEM=codefox_crm                 # artifacts: codefox_crm-<stamp>.dump[.gpg]
 BR_COMPOSE_FILE_DEFAULT=docker-compose.deploy.yml
 
-# The uploads half, through the running app container.
-BR_FILES_MODE=app
+# The uploads half, from the data volume.
+BR_FILES_MODE=volume
 BR_FILES_STEM=codefox_crm-uploads        # the sibling: codefox_crm-uploads-<stamp>.tar[.gpg]
 BR_FILES_NOUN=uploads
 BR_FILES_PATH_DEFAULT=/app/uploads
-BR_FILES_EMPTY_FMT='uploads archive is empty — is %s mounted in the %s container?'
-BR_APP_SERVICE=app
+BR_FILES_EMPTY_FMT='uploads archive is empty — is the %s volume present?'
+BR_DATA_VOLUME=codefox-crm_proposals-data
+BR_VOLUME_IMAGE=alpine
 
 BR_RETAIN_DUMP_GLOB='codefox_crm-*'
 BR_RETAIN_FILES_GLOB='codefox_crm-uploads-*'

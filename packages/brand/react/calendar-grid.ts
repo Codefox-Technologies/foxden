@@ -2,8 +2,9 @@ import { splitISO } from './date-parse.ts';
 import { rove } from './overlay.ts';
 import { DATE_MESSAGES, logicalKey, type LocaleDirection } from './locale-defaults.ts';
 
-/** UTC arithmetic for calendar days, never instants. Bounds are inclusive.
- * Grid movement may visit unavailable days to announce why they cannot be picked.
+/**
+ * UTC arithmetic for calendar days, never instants. Bounds are inclusive. Grid movement may visit unavailable
+ * days, to announce why they cannot be picked.
  */
 export type DateRange = { from?: string; to?: string };
 export type DisabledDates = readonly string[] | ((iso: string) => boolean);
@@ -76,7 +77,6 @@ const PERIODS: readonly Period[] = ['today', 'this_week', 'last_7_days', 'last_3
 export function periodOptions(names: Record<string, string> = DATE_MESSAGES.periods): ReadonlyArray<{ value: Period; label: string }> {
   return PERIODS.map(value => ({ value, label: names[value] ?? DATE_MESSAGES.periods[value]! }));
 }
-export const PERIOD_OPTIONS = periodOptions();
 export function periodRange(period: string, today: string, weekStartsOn = 1): DateRange {
   const month = startOfMonth(today);
   if (period === 'today') return { from: today, to: today };
@@ -90,17 +90,4 @@ export function periodRange(period: string, today: string, weekStartsOn = 1): Da
     return { from, to: addDays(addMonths(from, 3), -1) };
   }
   return {};
-}
-/** hrefWith-style updates preserve filters and anchors and discard paging. */
-export function periodHref(href: string, period: string, range: DateRange = {}): string {
-  const url = new URL(href, 'https://den.invalid');
-  url.searchParams.set('period', period);
-  for (const key of ['from', 'to', 'cursor', 'page']) url.searchParams.delete(key);
-  if (period === 'custom') for (const key of ['from', 'to'] as const) if (range[key] && splitISO(range[key]!)) url.searchParams.set(key, range[key]!);
-  return `${url.pathname}${url.search}${url.hash}`;
-}
-export function readPeriod(href: string): { period: string; range: DateRange } {
-  const params = new URL(href, 'https://den.invalid').searchParams;
-  const from = params.get('from'), to = params.get('to');
-  return { period: params.get('period') ?? '', range: from && to && splitISO(from) && splitISO(to) ? orderRange({ from, to }) : {} };
 }

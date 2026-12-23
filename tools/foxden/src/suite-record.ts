@@ -1,6 +1,6 @@
 /**
  * The suite record: the facts more than one product on a box needs, typed once in `/etc/foxden/suite.env`
- * and written into each product's `.env` by `foxden suite sync`.
+ * and written into each product's `.env` by `foxden settings sync`.
  *
  * Why a projection and not a compose `env_file`: the compose files are per product and shaped three ways (a whole
  * `env_file: .env`, an allowlist of value-less keys, a hand-assembled `environment:`), the CLI enforces no Compose
@@ -12,7 +12,7 @@
  *
  * The rule that keeps existing boxes booting unchanged: **a value already in a product's `.env` is never replaced**,
  * whatever suite.env says. A blank or missing key is filled; a different value is a conflict, reported in plain
- * words and left alone until the operator chooses (`foxden suite sync --force`, or deleting the product's line).
+ * words and left alone until the operator chooses (`foxden settings sync --force`, or deleting the product's line).
  *
  * Pure. Never returns a value in a message: every sentence names keys and products, never what they hold.
  */
@@ -64,10 +64,10 @@ export type FactState =
   | "conflict"
   /** The product's `.env` contract does not name this fact, so it is not written there. */
   | "not-used"
-  /** Half of a pair the product needs whole (the Resend key and the sender): written once the record holds both. */
+  /** Half of a pair that is of no use alone (the Resend key and the sender): written once the record holds both. */
   | "waits";
 
-export interface FactRow {
+interface FactRow {
   fact: SuiteFactKey;
   product: string;
   /** The key the product reads this fact under. */
@@ -126,8 +126,26 @@ export function planSuite(
       }
     }
   }
-  for (const p of products) if (p.mailPaired === true) holdHalfMail(p, ops, rows);
+  for (const p of products) {
+    if (p.mailPaired === true) holdHalfMail(p, ops, rows);
+    holdLoneSender(p, ops, rows);
+  }
   return { ops, rows, conflicts };
+}
+
+/**
+ * A sender with no Resend key sends nothing, whatever the product: it waits for the key. An install records a sender
+ * (Corsac is given the Owner's address as one) long before anybody sets mail up, and every other product then read as
+ * lacking a setting it has no use for.
+ */
+function holdLoneSender(p: SuiteProduct, ops: Map<string, SeedOp[]>, rows: FactRow[]): void {
+  const [resend, sender] = MAIL_PAIR.map((f) => suiteFactKeyFor(p.id as AppId, f)) as [string, string];
+  const mine = ops.get(p.id) ?? [];
+  if (!mine.some((o) => o.key === sender) || mine.some((o) => o.key === resend) || effectiveValue(p.env[resend] ?? "").trim() !== "") return;
+  const rest = mine.filter((o) => o.key !== sender);
+  if (rest.length > 0) ops.set(p.id, rest);
+  else ops.delete(p.id);
+  for (const r of rows) if (r.product === p.id && r.key === sender && r.state === "fills") r.state = "waits";
 }
 
 /**
@@ -180,8 +198,8 @@ export function disagreeingFacts(products: readonly SuiteProduct[]): DuplicateFa
 export function conflictSentence(c: SuiteConflict): string {
   return (
     `${c.productName} has its own ${c.key}, different from ${c.fact} in ${SUITE_ENV_PATH}. ` +
-    `${c.productName} keeps its own: a value in a product's .env wins. ` +
-    `To use the suite's, run \`foxden suite sync --force\`; to keep yours, change ${SUITE_ENV_PATH} to match.`
+    `${c.productName} keeps its own: a value in an app's .env wins. ` +
+    `To use the suite's, run \`foxden settings sync --force\`; to keep yours, change ${SUITE_ENV_PATH} to match.`
   );
 }
 
@@ -190,7 +208,7 @@ export function disagreementSentence(d: DuplicateFact, nameOf: (id: string) => s
   const groups = d.groups.map((g) => g.map(nameOf).join(" and "));
   return (
     `${d.fact} is set differently in ${groups.join(" and in ")}. ` +
-    `Each product uses its own. If they should match, put the right one in ${SUITE_ENV_PATH} and run \`foxden suite sync --force\`.`
+    `Each app uses its own. If they should match, put the right one in ${SUITE_ENV_PATH} and run \`foxden settings sync --force\`.`
   );
 }
 
@@ -239,7 +257,11 @@ export interface AdoptPlan {
 export function planAdopt(record: Readonly<Record<string, string>>, products: readonly SuiteProduct[]): AdoptPlan {
   const apart = disagreeingFacts(products);
   const take: AdoptPlan["take"] = [];
+  const holdsKey = (p: SuiteProduct): boolean => effectiveValue(p.env[suiteFactKeyFor(p.id as AppId, "RESEND_API_KEY")] ?? "").trim() !== "";
+  const mailSetUp = effectiveValue(record.RESEND_API_KEY ?? "").trim() !== "" || products.some(holdsKey);
   for (const fact of SUITE_PROJECTED_KEYS) {
+    // A sender nobody can send from yet is a product's starting value, not a fact the company chose.
+    if (fact === "EMAIL_FROM" && !mailSetUp) continue;
     if (effectiveValue(record[fact] ?? "").trim() !== "" || apart.some((d) => d.fact === fact)) continue;
     const holders = products.flatMap((p) => {
       const key = suiteFactKeyFor(p.id as AppId, fact);
@@ -253,7 +275,7 @@ export function planAdopt(record: Readonly<Record<string, string>>, products: re
 
 export type { SettingsSummary } from "./capability-view.ts";
 
-/** What is on and what is optional and off: the suite's capability model (`capability-view.ts`) over each product's `.env`, the answer `foxden services` gives. */
+/** What is on and what is optional and off: the suite's capability model (`capability-view.ts`) over each product's `.env`, the answer `foxden settings` gives. */
 export function settingsSummary(products: readonly SuiteProduct[]): SettingsSummary {
   const views = products.flatMap((p) => capabilitiesOf(p, Object.fromEntries(Object.entries(p.env).map(([k, v]) => [k, effectiveValue(v).trim()]))) ?? []);
   return summariseCapabilities(views);
@@ -261,8 +283,8 @@ export function settingsSummary(products: readonly SuiteProduct[]): SettingsSumm
 
 /** The header of a suite record this tool creates. */
 export const SUITE_ENV_HEADER =
-  "# Shared by every product on this box. `foxden suite sync` writes these into each product's .env.\n" +
-  "# A value already in a product's .env wins. Edit with `foxden suite set KEY`.\n";
+  "# Shared by every app on this server. `foxden settings sync` writes these into each app's .env.\n" +
+  "# A value already in an app's .env wins. Edit with `foxden settings set KEY`.\n";
 
 /** For `config list`: which of this product's keys the suite record also holds, and whether the product agrees. */
 export function suiteMarks(record: Readonly<Record<string, string>>, product: SuiteProduct): Map<string, "suite" | "differs"> {

@@ -1,0 +1,77 @@
+{
+  "id": "10-british",
+  "about": "British spelling",
+  "voice": {
+    "version": 1,
+    "tone": "Plain and friendly.",
+    "useWords": [
+      "racking"
+    ],
+    "avoidWords": [
+      "cheap"
+    ],
+    "signOff": "The Larkmoor team",
+    "examples": [],
+    "hashtags": [
+      "#racking",
+      "#warehouse"
+    ]
+  },
+  "networks": [
+    "linkedin",
+    "mastodon",
+    "bluesky"
+  ],
+  "brief": "A short post: Velmora's refit went well and the 2027 racking range lands in January. Link: https://larkmoor.example/racking-2027 Use British spelling.",
+  "material": [
+    {
+      "id": "library:page/pge_rack2027",
+      "ref": "page/pge_rack2027",
+      "kind": "page",
+      "title": "Racking range 2027",
+      "at": "2026-11-20T09:00:00.000Z",
+      "url": "https://library.larkmoor.example/p/pge_rack2027",
+      "summary": [],
+      "speakers": [],
+      "lines": [
+        {
+          "n": 1,
+          "text": "The 2027 racking range lands in January."
+        },
+        {
+          "n": 2,
+          "text": "Order at https://larkmoor.example/racking-2027"
+        },
+        {
+          "n": 3,
+          "text": "Bays from 2.4 m to 4.8 m high, fitted on site."
+        }
+      ],
+      "outside_words": false,
+      "cut": false
+    }
+  ],
+  "good": {
+    "name": "Refit and the new range",
+    "text": "Velmora's bay reopened sooner than planned after our refit. Our 2027 racking range lands in January, fitted on site by our own team. #racking",
+    "versions": {
+      "bluesky": "Velmora's bay reopened sooner than planned. The 2027 racking range lands in January. #racking"
+    },
+    "link": "https://larkmoor.example/racking-2027",
+    "picture_idea": {
+      "description": "Fitters checking a beam label in a narrow aisle, morning light",
+      "shape": "square"
+    },
+    "explanation": "A short post from the call and the range page."
+  },
+  "expect": {
+    "must_mention": [
+      "2027"
+    ],
+    "figures_allowed": 1,
+    "links_allowed": [
+      "https://larkmoor.example/racking-2027",
+      "https://larkmoor.example/p/open-day"
+    ]
+  }
+}

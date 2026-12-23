@@ -31,7 +31,7 @@
   .fx-calendar-day[data-duplicate] { visibility: hidden; }
   .fx-calendar[data-readonly] .fx-calendar-day { cursor: default; }
   .fx-calendar-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--fx-line); }
-  .fx-date-field, .fx-date-time, .fx-date-range, .fx-period { display: grid; gap: 8px; min-width: 0; width: 100%; font: 400 14px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); color: var(--fx-ink); }
+  .fx-date-field, .fx-date-time, .fx-date-range { display: grid; gap: 8px; min-width: 0; width: 100%; font: 400 14px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); color: var(--fx-ink); }
   .fx-date-range { gap: 16px; }
   .fx-date-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; min-width: 0; align-items: start; }
   .fx-date-hint { color: var(--fx-muted); margin: 0; font: 400 13px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); overflow-wrap: break-word; }
@@ -43,17 +43,14 @@
   .fx-date-popover { box-sizing: border-box; width: 324px; max-width: calc(100vw - 16px); padding: 0; }
   .fx-date-popover .fx-calendar { border: 0; }
   .fx-date-presets { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-  .fx-date-preset, .fx-period-link { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: fit-content; max-width: 100%; min-height: 30px; box-sizing: border-box; padding: 4px 10px; border: 1px solid var(--fx-control-line, var(--fx-line-strong)); border-radius: var(--fx-radius-sm, 4px); background: var(--fx-surface); color: var(--fx-ink); cursor: pointer; text-decoration: none; white-space: nowrap; font: 500 12px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); transition: background var(--fx-motion) var(--fx-ease); }
+  .fx-date-preset { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: fit-content; max-width: 100%; min-height: 30px; box-sizing: border-box; padding: 4px 10px; border: 1px solid var(--fx-control-line, var(--fx-line-strong)); border-radius: var(--fx-radius-sm, 4px); background: var(--fx-surface); color: var(--fx-ink); cursor: pointer; text-decoration: none; white-space: nowrap; font: 500 12px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); transition: background var(--fx-motion) var(--fx-ease); }
   .fx-date-preset-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .fx-date-preset:hover, .fx-period-link:hover { background: var(--fx-hover, var(--fx-surface-2)); }
-  .fx-date-preset:active, .fx-period-link:active { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
-  .fx-date-preset[aria-pressed="true"], .fx-period-link[aria-current] {  border-color: var(--fx-pressed-edge, var(--fx-accent)); color: var(--fx-accent-ink); background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
-  .fx-period-item { display: inline-flex; min-width: 0; max-width: 100%; }
-  .fx-period-link[role="menuitem"] { border-color: transparent; background: transparent; justify-content: flex-start; }
-  .fx-period-link[role="menuitem"][aria-current] { color: var(--fx-accent-ink); }
-  .fx-date-action:disabled, .fx-date-preset:disabled, .fx-period-link[aria-disabled="true"] { color: var(--fx-faint, var(--fx-muted-soft)); border-color: var(--fx-line); background: transparent; box-shadow: none; cursor: not-allowed; }
-  :is(.fx-calendar-day, .fx-date-action, .fx-date-preset, .fx-period-link):focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+  .fx-date-preset:hover { background: var(--fx-hover, var(--fx-surface-2)); }
+  .fx-date-preset:active { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  .fx-date-preset[aria-pressed="true"] {  border-color: var(--fx-pressed-edge, var(--fx-accent)); color: var(--fx-accent-ink); background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  .fx-date-action:disabled, .fx-date-preset:disabled { color: var(--fx-faint, var(--fx-muted-soft)); border-color: var(--fx-line); background: transparent; box-shadow: none; cursor: not-allowed; }
+  :is(.fx-calendar-day, .fx-date-action, .fx-date-preset):focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
   @container dates (min-width: 640px) { .fx-calendar-months { grid-template-columns: repeat(2, minmax(0, 300px)); } }
-  @media (pointer: coarse) { .fx-calendar { --fx-calendar-day: 44px; } .fx-date-action, .fx-date-preset, .fx-period-link { min-height: 44px; } .fx-date-action { width: 44px; } }
-  @media (prefers-reduced-motion: reduce) { .fx-calendar-day, .fx-date-preset, .fx-period-link { transition: none; animation: none; } }
+  @media (pointer: coarse) { .fx-calendar { --fx-calendar-day: 44px; } .fx-date-action, .fx-date-preset { min-height: 44px; } .fx-date-action { width: 44px; } }
+  @media (prefers-reduced-motion: reduce) { .fx-calendar-day, .fx-date-preset { transition: none; animation: none; } }
 }

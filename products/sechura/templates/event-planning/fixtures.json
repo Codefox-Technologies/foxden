@@ -1,0 +1,381 @@
+{
+  "people": {
+    "chloe": {"name": "Chloe Murphy"},
+    "ben": {"name": "Ben Carter"},
+    "ella": {"name": "Ella Novak"},
+    "femi": {"name": "Femi Adeyemi"}
+  },
+  "records": [
+    {
+      "ref": "t0",
+      "board": "tasks",
+      "title": "Book the venue",
+      "values": {
+        "status": "done",
+        "area": "Venue",
+        "owner": {"$who": "chloe"},
+        "due": {"$date": -30},
+        "priority": "High",
+        "budget": 450000,
+        "cost": 420000,
+        "supplier": "The Old Mill"
+      }
+    },
+    {
+      "ref": "t1",
+      "board": "tasks",
+      "title": "Venue site visit",
+      "values": {
+        "status": "done",
+        "area": "Venue",
+        "owner": {"$who": "chloe"},
+        "due": {"$date": -20},
+        "priority": "Medium",
+        "supplier": "The Old Mill"
+      }
+    },
+    {
+      "ref": "t2",
+      "board": "tasks",
+      "title": "Confirm room layout",
+      "values": {
+        "status": "in_progress",
+        "area": "Venue",
+        "owner": {"$who": "chloe"},
+        "due": {"$date": 6},
+        "priority": "Medium",
+        "supplier": "The Old Mill"
+      }
+    },
+    {
+      "ref": "t3",
+      "board": "tasks",
+      "title": "Invite keynote speaker",
+      "values": {
+        "status": "done",
+        "area": "Speakers",
+        "owner": {"$who": "ella"},
+        "due": {"$date": -25},
+        "priority": "High",
+        "budget": 150000,
+        "cost": 150000
+      }
+    },
+    {
+      "ref": "t4",
+      "board": "tasks",
+      "title": "Brief the panel",
+      "values": {
+        "status": "in_progress",
+        "area": "Speakers",
+        "owner": {"$who": "ella"},
+        "due": {"$date": 10},
+        "priority": "Medium"
+      }
+    },
+    {
+      "ref": "t5",
+      "board": "tasks",
+      "title": "Collect speaker slides",
+      "values": {
+        "status": "not_started",
+        "area": "Speakers",
+        "owner": {"$who": "ella"},
+        "due": {"$date": 18},
+        "priority": "Medium"
+      }
+    },
+    {
+      "ref": "t6",
+      "board": "tasks",
+      "title": "Choose the caterer",
+      "values": {
+        "status": "waiting",
+        "area": "Catering",
+        "owner": {"$who": "femi"},
+        "due": {"$date": 3},
+        "priority": "High",
+        "budget": 320000,
+        "supplier": "Fig & Fennel Catering"
+      }
+    },
+    {
+      "ref": "t7",
+      "board": "tasks",
+      "title": "Final numbers to caterer",
+      "values": {
+        "status": "not_started",
+        "area": "Catering",
+        "owner": {"$who": "femi"},
+        "due": {"$date": 20},
+        "priority": "High",
+        "supplier": "Fig & Fennel Catering"
+      }
+    },
+    {
+      "ref": "t8",
+      "board": "tasks",
+      "title": "Event page live",
+      "values": {
+        "status": "done",
+        "area": "Promotion",
+        "owner": {"$who": "ben"},
+        "due": {"$date": -15},
+        "priority": "High",
+        "budget": 50000,
+        "cost": 40000
+      }
+    },
+    {
+      "ref": "t9",
+      "board": "tasks",
+      "title": "Email invitations",
+      "values": {"status": "done", "area": "Promotion", "owner": {"$who": "ben"}, "due": {"$date": -12}, "priority": "High"}
+    },
+    {
+      "ref": "t10",
+      "board": "tasks",
+      "title": "Social posts",
+      "values": {
+        "status": "in_progress",
+        "area": "Promotion",
+        "owner": {"$who": "ben"},
+        "due": {"$date": 8},
+        "priority": "Medium",
+        "budget": 30000
+      }
+    },
+    {
+      "ref": "t11",
+      "board": "tasks",
+      "title": "Reminder email",
+      "values": {
+        "status": "not_started",
+        "area": "Promotion",
+        "owner": {"$who": "ben"},
+        "due": {"$date": 21},
+        "priority": "Medium"
+      }
+    },
+    {
+      "ref": "t12",
+      "board": "tasks",
+      "title": "Name badges",
+      "values": {
+        "status": "not_started",
+        "area": "Logistics",
+        "owner": {"$who": "femi"},
+        "due": {"$date": 19},
+        "priority": "Low",
+        "budget": 25000,
+        "supplier": "Inkwell Print Co"
+      }
+    },
+    {
+      "ref": "t13",
+      "board": "tasks",
+      "title": "AV and microphones",
+      "values": {
+        "status": "waiting",
+        "area": "Logistics",
+        "owner": {"$who": "chloe"},
+        "due": {"$date": 12},
+        "priority": "High",
+        "budget": 180000,
+        "supplier": "Soundcheck AV"
+      }
+    },
+    {
+      "ref": "t14",
+      "board": "tasks",
+      "title": "Parking and directions",
+      "values": {"status": "not_started", "area": "Logistics", "owner": {"$who": "femi"}, "due": {"$date": 15}, "priority": "Low"}
+    },
+    {
+      "ref": "t15",
+      "board": "tasks",
+      "title": "Run of show",
+      "values": {
+        "status": "in_progress",
+        "area": "On the day",
+        "owner": {"$who": "chloe"},
+        "due": {"$date": 17},
+        "priority": "High"
+      }
+    },
+    {
+      "ref": "t16",
+      "board": "tasks",
+      "title": "Registration desk rota",
+      "values": {
+        "status": "not_started",
+        "area": "On the day",
+        "owner": {"$who": "femi"},
+        "due": {"$date": 22},
+        "priority": "Medium"
+      }
+    },
+    {
+      "ref": "t17",
+      "board": "tasks",
+      "title": "Thank-you email and survey",
+      "values": {"status": "not_started", "area": "On the day", "owner": {"$who": "ben"}, "due": {"$date": 25}, "priority": "Low"}
+    },
+    {
+      "ref": "g0",
+      "board": "guests",
+      "title": "Dr Sara Ali",
+      "values": {
+        "rsvp": "accepted",
+        "ticket": "Speaker",
+        "company": "Kestrel Logistics",
+        "dietary": "Vegetarian",
+        "host": {"$who": "ella"},
+        "email": "ali@guest.example"
+      }
+    },
+    {
+      "ref": "g1",
+      "board": "guests",
+      "title": "James O'Neill",
+      "values": {
+        "rsvp": "accepted",
+        "ticket": "Speaker",
+        "company": "Brightwave Software",
+        "dietary": "None",
+        "host": {"$who": "ella"},
+        "email": "oneill@guest.example"
+      }
+    },
+    {
+      "ref": "g2",
+      "board": "guests",
+      "title": "Laura Chen",
+      "values": {
+        "rsvp": "accepted",
+        "ticket": "Sponsor",
+        "company": "Northgate IT Supplies",
+        "dietary": "Gluten free",
+        "host": {"$who": "chloe"},
+        "email": "chen@guest.example"
+      }
+    },
+    {
+      "ref": "g3",
+      "board": "guests",
+      "title": "Marcus Reid",
+      "values": {
+        "rsvp": "invited",
+        "ticket": "Sponsor",
+        "company": "Cloudharbour Hosting",
+        "dietary": "None",
+        "host": {"$who": "chloe"},
+        "email": "reid@guest.example"
+      }
+    },
+    {
+      "ref": "g4",
+      "board": "guests",
+      "title": "Anna Kowal",
+      "values": {
+        "rsvp": "accepted",
+        "ticket": "Attendee",
+        "company": "Bluebell Dental Group",
+        "dietary": "Vegan",
+        "host": {"$who": "ben"},
+        "email": "kowal@guest.example"
+      }
+    },
+    {
+      "ref": "g5",
+      "board": "guests",
+      "title": "Peter Hall",
+      "values": {
+        "rsvp": "declined",
+        "ticket": "Attendee",
+        "company": "Marlow Bakery",
+        "dietary": "None",
+        "host": {"$who": "ben"},
+        "email": "hall@guest.example"
+      }
+    },
+    {
+      "ref": "g6",
+      "board": "guests",
+      "title": "Grace Owusu",
+      "values": {
+        "rsvp": "invited",
+        "ticket": "Attendee",
+        "company": "Copperleaf Retail",
+        "dietary": "None",
+        "host": {"$who": "ben"},
+        "email": "owusu@guest.example"
+      }
+    },
+    {
+      "ref": "g7",
+      "board": "guests",
+      "title": "Tariq Aziz",
+      "values": {
+        "rsvp": "accepted",
+        "ticket": "Attendee",
+        "company": "Juniper Architects",
+        "dietary": "Other",
+        "host": {"$who": "ben"},
+        "email": "aziz@guest.example"
+      }
+    },
+    {
+      "ref": "g8",
+      "board": "guests",
+      "title": "Holly Spencer",
+      "values": {
+        "rsvp": "invited",
+        "ticket": "Press",
+        "company": "The Business Weekly",
+        "dietary": "None",
+        "host": {"$who": "chloe"},
+        "email": "spencer@guest.example"
+      }
+    },
+    {
+      "ref": "g9",
+      "board": "guests",
+      "title": "Ian Frost",
+      "values": {
+        "rsvp": "accepted",
+        "ticket": "Attendee",
+        "company": "Riverside Physio",
+        "dietary": "Vegetarian",
+        "host": {"$who": "ben"},
+        "email": "frost@guest.example"
+      }
+    },
+    {
+      "ref": "g10",
+      "board": "guests",
+      "title": "Mia Grant",
+      "values": {
+        "rsvp": "accepted",
+        "ticket": "Team",
+        "company": "Your team",
+        "dietary": "None",
+        "host": {"$who": "chloe"},
+        "email": "grant@guest.example"
+      }
+    },
+    {
+      "ref": "g11",
+      "board": "guests",
+      "title": "Leon Baptiste",
+      "values": {
+        "rsvp": "invited",
+        "ticket": "Attendee",
+        "company": "Saltmarsh Brewing",
+        "dietary": "None",
+        "host": {"$who": "ben"},
+        "email": "baptiste@guest.example"
+      }
+    }
+  ]
+}

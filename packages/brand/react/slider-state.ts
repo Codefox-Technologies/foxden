@@ -11,8 +11,4 @@ export function sliderKey(value: number, key: string, bounds: SliderBounds): num
   if (key !== 'PageUp' && key !== 'PageDown') return null;
   return snapValue(value + (key === 'PageUp' ? 10 : -10) * bounds.step, bounds);
 }
-export function rangeValue(values: readonly [number, number], handle: 0 | 1, value: number, bounds: SliderBounds): [number, number] {
-  const next = snapValue(value, bounds);
-  return handle === 0 ? [Math.min(next, values[1]), values[1]] : [values[0], Math.max(next, values[0])];
-}
 export function percentage(value: number, min: number, max: number): number { return max <= min ? 0 : Math.max(0, Math.min(100, (value - min) / (max - min) * 100)); }

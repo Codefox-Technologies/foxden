@@ -1,17 +1,12 @@
 import { env } from "@/config/env";
 import { hostIsSafe, ssrfSafeAgent } from "@/common/outbound";
+import { TookTooLong, within } from "@/common/time-limit";
 import { isPlaceholderPage, markCandidates, resolveMark } from "./mark";
 import type { BrandKit, BrandKitScrape } from "./types";
 
 /**
- * Brand-kit scraper — fetch the company homepage and read its visual identity
- * out of plain HTML + CSS. No headless browser (nothing heavy in the app
- * container): head tags, the web-app manifest, and first-party stylesheets
- * carry everything the co-branding flow needs. The website URL is
- * operator-entered but still fetched server-side, so every request runs on the
- * SSRF-safe agent with hard byte/time/count budgets.
- *
- * Pure parsers are exported for tests; only scrapeBrandKit does I/O.
+ * The website URL is typed by a person but fetched server-side, so every request must run on the SSRF-safe
+ * agent with byte, time and count budgets. Only scrapeBrandKit does I/O.
  */
 
 const HTML_MAX = 1_500_000; // bytes of homepage HTML we read
@@ -20,6 +15,8 @@ const CSS_FILES_MAX = 3;
 const LOGO_INLINE_MAX = 150_000; // inline data: copy cap
 const MARK_MAX = 1_000_000; // per candidate image, before it is decoded and shrunk
 const FETCH_TIMEOUT_MS = 10_000;
+/** Each reading of a page or its styles; a real one takes a small part of this. */
+const READ_MS = 2_000;
 
 const att = (tag: string, name: string): string | undefined => {
   const m =
@@ -28,8 +25,7 @@ const att = (tag: string, name: string): string | undefined => {
   return m?.[1]?.trim() || undefined;
 };
 
-/** All tags of a kind, as raw strings ("<link …>"). Regex is fine here: we only
- * read attribute-bearing void tags out of the <head>, not a DOM. */
+/** Regex is enough here: only attribute-bearing void tags are read, not a DOM. */
 const tags = (html: string, tag: string): string[] =>
   html.match(new RegExp(`<${tag}\\b[^>]*>`, "gi")) ?? [];
 
@@ -53,7 +49,6 @@ interface HeadRefs {
   googleFontFamilies: string[];
 }
 
-/** Read every brand-relevant reference out of the homepage HTML (URLs still relative). */
 export function parseHead(html: string): HeadRefs {
   const out: HeadRefs = { stylesheets: [], googleFontFamilies: [] };
   for (const t of tags(html, "link")) {
@@ -69,9 +64,8 @@ export function parseHead(html: string): HeadRefs {
         // css2 repeats `family=` per font; the v1 API separates with `|`.
         for (const m of href.matchAll(/[?&]family=([^&"']+)/gi)) {
           for (const fam of m[1]!.split("|")) {
-            // decodeURIComponent throws URIError on a malformed %-escape in the
-            // attacker-controlled href — skip that token rather than let the throw
-            // escape parseHead and break scrapeBrandKit's never-throws contract.
+            // decodeURIComponent throws URIError on a malformed %-escape, which an attacker controls here: skip the
+            // token, since scrapeBrandKit must never throw.
             let name: string;
             try {
               name = decodeURIComponent(fam.split(":")[0]!).replace(/\+/g, " ").trim();
@@ -92,9 +86,8 @@ export function parseHead(html: string): HeadRefs {
 }
 
 const HEX_RE = /#(?:[0-9a-f]{6}|[0-9a-f]{3})\b/gi;
-// Non-global twin for one-off validity checks: a global regex's .test() advances
-// lastIndex, and HEX_RE is module-level, so reusing it for a boolean test drops a
-// valid match every other call (and across scrapes).
+// Not HEX_RE: a global regex's .test() advances lastIndex, so a boolean test with it drops a valid match
+// every other call.
 const HEX_ONE_RE = /#(?:[0-9a-f]{6}|[0-9a-f]{3})\b/i;
 
 const normHex = (h: string): string => {
@@ -102,7 +95,7 @@ const normHex = (h: string): string => {
   return x.length === 4 ? `#${x[1]}${x[1]}${x[2]}${x[2]}${x[3]}${x[3]}` : x;
 };
 
-/** Near-white/near-black/greys — real on the page but useless as "the brand color". */
+/** Real on the page but useless as the brand colour. */
 export function isNeutral(hex: string): boolean {
   const h = normHex(hex);
   const r = parseInt(h.slice(1, 3), 16);
@@ -120,9 +113,8 @@ interface CssBrand {
 }
 
 /**
- * Palette + fonts from stylesheet text. Custom properties named like a brand
- * token (`--…primary…`, `--…brand…`, `--…accent…`) outrank raw frequency for
- * the primary pick; the palette itself is plain frequency, most-used first.
+ * Custom properties named like a brand token (`--…primary…`, `--…brand…`, `--…accent…`) outrank frequency
+ * for the primary. The palette is plain frequency, most-used first.
  */
 export function parseCss(cssTexts: string[], declaredPrimary?: string): CssBrand {
   const freq = new Map<string, number>();
@@ -160,8 +152,7 @@ export function parseCss(cssTexts: string[], declaredPrimary?: string): CssBrand
     .sort((a, b) => b[1] - a[1])
     .map(([h]) => h)
     .slice(0, 8);
-  // A declared/tokened primary wins ONLY when it's an actual color — shadcn-era
-  // sites define --primary as near-black ink, which is useless for co-branding.
+  // A declared primary wins only when it is an actual colour: many sites define --primary as near-black ink.
   const accent = palette.find((h) => !isNeutral(h));
   const pick = (h: string | undefined) => (h && !isNeutral(normHex(h)) ? normHex(h) : undefined);
   const primary =
@@ -171,7 +162,7 @@ export function parseCss(cssTexts: string[], declaredPrimary?: string): CssBrand
   return { palette, primary, fonts: fonts.slice(0, 4) };
 }
 
-/** Bare registrable host: "https://www.acme.com/x" → "acme.com". */
+/** "https://www.acme.com/x" becomes "acme.com". */
 export function domainOfUrl(url: string): string | undefined {
   try {
     const u = new URL(url.includes("://") ? url : `https://${url}`);
@@ -182,11 +173,8 @@ export function domainOfUrl(url: string): string | undefined {
 }
 
 /**
- * Apex domains redirect. `codefox.ai` 307s to `www.codefox.ai`; `hubspot.com`
- * 301s to `www.hubspot.com`. `companies.website` is stored bare and only gets an
- * `https://` prefix, so following redirects is the normal path, not the edge
- * case — refusing every 3xx would return an empty brand kit for most real sites.
- * Three hops is more than any of them need and short enough to bound a loop.
+ * Following redirects is the normal path: websites are stored bare, and most apex domains redirect to www.
+ * Three hops bounds a loop.
  */
 const MAX_REDIRECTS = 3;
 
@@ -199,26 +187,19 @@ export async function safeGet(
   try {
     let target = url;
     let res: Response | undefined;
-    // Redirects are followed BY HAND so every hop is checked. `redirect:
-    // "follow"` let undici chase a `Location` nothing had validated, and the
-    // hardened dispatcher is not a backstop for that: Node skips a custom
-    // `lookup` when the host is already an IP literal, so a 302 to
-    // http://169.254.169.254/ was fetched. (A redirect to a *hostname* that
-    // resolves privately was still caught by the agent.) `hostIsSafe` covers
-    // both — it rejects a private IP literal outright and resolves anything
-    // else — so re-running it per hop is the whole fix.
+    // Redirects are followed by hand so every hop is checked. With `redirect: "follow"` a 302 to
+    // http://169.254.169.254/ would be fetched: Node skips the dispatcher's custom `lookup` when the host is
+    // an IP literal. `hostIsSafe` rejects a private IP literal and resolves anything else.
     for (let hop = 0; ; hop++) {
       const u = new URL(target);
       if (!/^https?:$/.test(u.protocol) || u.username || u.password) return { ok: false };
       if (options.allowUrl && !(await options.allowUrl(u.href))) return { ok: false };
       if (!(await hostIsSafe(u.hostname))) return { ok: false };
       res = await fetch(target, {
-        // Same hardened dispatcher as the call pipeline: resolves + connects to a
-        // validated public IP (no rebind window), with a 32MB hard body cap as a
-        // backstop. The tighter per-call budget (maxBytes) is enforced below.
+        // Connects to a validated public IP with no rebind window, and caps a body at 32MB. The tighter per-call
+        // budget (maxBytes) is enforced below.
         dispatcher: ssrfSafeAgent,
-        // The "+url" is who a site owner contacts about this crawler: this
-        // deployment, where it used to be crm.codefox.ai from every instance.
+        // The "+url" is who a site owner contacts about this crawler: this deployment.
         headers: { accept, "user-agent": `FennecBrandKit/1.0 (+${env().APP_ORIGIN})` },
         redirect: "manual",
         signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(FETCH_TIMEOUT_MS)]) : AbortSignal.timeout(FETCH_TIMEOUT_MS),
@@ -226,13 +207,11 @@ export async function safeGet(
       const location = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
       if (!location) break;
       if (hop >= MAX_REDIRECTS) return { ok: false };
-      // Relative Locations are legal and common; resolve against the hop we
-      // actually made, not the original url.
+      // Relative Locations are legal: resolve against the hop we made, not the original url.
       target = new URL(location, target).toString();
     }
     if (!res.ok) return { ok: false, status: res.status };
-    // Reject on the declared size before materializing the body, so a server that
-    // announces a huge response never gets buffered to the 32MB dispatcher cap.
+    // Reject on the declared size first, so a huge response is never buffered to the 32MB cap.
     const declaredLen = Number(res.headers.get("content-length"));
     if (Number.isFinite(declaredLen) && declaredLen > maxBytes) return { ok: false };
     const body = await res.arrayBuffer();
@@ -255,24 +234,27 @@ const abs = (base: string, href: string | undefined): string | undefined => {
   }
 };
 
-/**
- * Scrape one website into a BrandKit. Budget: 1 HTML + ≤3 first-party CSS +
- * manifest + 1 logo inline copy + ≤6 mark candidates: ≤12 requests, each
- * SSRF-safe and size/time capped. Never throws.
- */
+/** At most 12 requests, each SSRF-safe and capped in size and time. Never throws. */
 export async function scrapeBrandKit(website: string): Promise<BrandKitScrape> {
+  try {
+    return await readSite(website);
+  } catch (error) {
+    if (error instanceof TookTooLong) return { ok: false, reason: "error", detail: "the page takes too long to read" };
+    throw error;
+  }
+}
+
+async function readSite(website: string): Promise<BrandKitScrape> {
   const sourceUrl = website.includes("://") ? website : `https://${website}`;
   const domain = domainOfUrl(sourceUrl);
   if (!domain) return { ok: false, reason: "error", detail: "bad website url" };
   if (!(await hostIsSafe(new URL(sourceUrl).hostname))) return { ok: false, reason: "unsafe_host" };
 
   const page = await safeGet(sourceUrl, "text/html", HTML_MAX);
-  // `status` set means the site answered (a 403 to robots is common): it exists.
+  // `status` set means the site answered (a 403 to robots is common), so it exists.
   if (!page.ok) return { ok: false, reason: "unreachable", ...(page.status ? { status: page.status } : {}) };
   const html = textOf(page.body);
-  const head = parseHead(html);
-  // Relative references resolve against the page actually served: an apex that
-  // redirects to www or to /en/ moves the base, not just the host.
+  const head = within(READ_MS, () => parseHead(html));
   const base = page.url;
   const firstParty = (url: string) => [domain, domainOfUrl(base)].includes(domainOfUrl(url));
 
@@ -304,8 +286,7 @@ export async function scrapeBrandKit(website: string): Promise<BrandKitScrape> {
     }
   }
 
-  // First-party stylesheets only — a CDN framework sheet describes the
-  // framework's palette, not the brand's.
+  // First-party stylesheets only: a CDN framework sheet describes the framework's palette, not the brand's.
   const cssTexts: string[] = [];
   for (const href of head.stylesheets) {
     if (cssTexts.length >= CSS_FILES_MAX) break;
@@ -314,16 +295,14 @@ export async function scrapeBrandKit(website: string): Promise<BrandKitScrape> {
     const css = await safeGet(url, "text/css", CSS_MAX);
     if (css.ok) cssTexts.push(textOf(css.body));
   }
-  // Inline <style> blocks count too (Tailwind-era sites often inline tokens).
-  for (const m of html.match(/<style\b[^>]*>([\s\S]*?)<\/style>/gi) ?? []) {
+  for (const m of within(READ_MS, () => html.match(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)) ?? []) {
     cssTexts.push(m.slice(0, CSS_MAX));
   }
 
-  const css = parseCss(cssTexts, head.themeColor ?? manifestTheme);
+  const css = within(READ_MS, () => parseCss(cssTexts, head.themeColor ?? manifestTheme));
 
-  const candidates = markCandidates(html, base, manifestUrl && manifestJson ? { url: manifestUrl, json: manifestJson } : undefined);
-  // The header's logo image, not the first <img> that says "logo": that was as
-  // often a customer's, from the wall of them further down the page.
+  const candidates = within(READ_MS, () => markCandidates(html, base, manifestUrl && manifestJson ? { url: manifestUrl, json: manifestJson } : undefined));
+  // The header's logo image, not the first <img> that says "logo", which is often a customer's.
   const logoUrl =
     candidates.find((c) => c.source === "logo-img")?.url ?? abs(base, head.appleIcon) ?? manifestIcon ?? abs(base, head.ogImage);
   const faviconUrl = abs(base, head.favicon) ?? abs(base, "/favicon.ico");
@@ -337,9 +316,7 @@ export async function scrapeBrandKit(website: string): Promise<BrandKitScrape> {
     }
   }
 
-  // The square mark the CRM shows beside the company's name. A hosting default
-  // or parked page has no mark of the company's to give.
-  const mark = isPlaceholderPage(html) ? null : await resolveMark(candidates, (url) => safeGet(url, "image/*", MARK_MAX));
+  const mark = within(READ_MS, () => isPlaceholderPage(html)) ? null : await resolveMark(candidates, (url) => safeGet(url, "image/*", MARK_MAX));
 
   const kit: BrandKit = {
     sourceUrl,

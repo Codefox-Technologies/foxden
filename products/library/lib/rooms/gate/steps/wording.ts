@@ -3,8 +3,8 @@ import { z } from "zod/v3";
 import { RoomRefusal } from "@/lib/rooms/rooms";
 import type { FormValues, Wording } from "./step";
 
-export const TITLE_MAX = 120;
-export const INTRO_MAX = 1000;
+const TITLE_MAX = 120;
+const INTRO_MAX = 1000;
 
 export const wordingShape = {
   title: z.string().min(1).max(TITLE_MAX).optional(),

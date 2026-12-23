@@ -1,7 +1,7 @@
 /** What an audit action did, in plain words, as the verb after who did it ("Bea published a form"). */
 const VERBS: Record<string, string> = {
   "ai.brief": "briefed a response with AI",
-  "ai.brief.attach": "attached an AI brief to Fennec",
+  "ai.brief.attach": "attached an AI brief to its lead in Customers",
   "ai.summarise": "summarised responses with AI",
   "api_key.create": "created an API key",
   "api_key.revoke": "revoked an API key",
@@ -41,16 +41,18 @@ const VERBS: Record<string, string> = {
   "instance.captcha_clear": "removed the captcha keys",
   "instance.captcha_update": "saved the captcha keys",
   "instance.settings_update": "changed the workspace settings",
-  "pairing.clear": "disconnected Fennec",
-  "pairing.set": "connected Fennec",
+  "pairing.clear": "disconnected Customers",
+  "pairing.set": "connected Customers",
   "recipient.add": "added a recipient",
   "recipient.delete": "removed a recipient",
   "recipient.invite": "invited a recipient",
   "recipient.prefill": "prefilled a recipient's answers",
   "recipient.remind_now": "sent a reminder",
+  "recipient.send_failed": "could not email a recipient",
   "recipient.stop_reminders": "stopped reminders",
   "response.delete": "deleted a response",
   "response.edit": "edited a response",
+  "response.make_lead": "made a response a lead in Customers",
   "response.restore": "restored a response",
   "response.spam_accept": "accepted a suspected spam response",
   "response.submit": "submitted a response",
@@ -61,6 +63,7 @@ const VERBS: Record<string, string> = {
   "system.reminder_sweep": "sent the due reminders",
   "system.retention_sweep": "deleted responses past their retention",
   "theme_preset.create": "saved a theme",
+  "theme_preset.update": "changed a saved theme",
   "theme_preset.delete": "deleted a theme",
   "user.agent_provisioned": "added an agent",
   "user.role_changed": "changed someone's role",
@@ -75,11 +78,6 @@ export function activityVerb(action: string, meta?: Record<string, unknown>): st
   return VERBS[action] ?? action.replace(/[._]/g, " ");
 }
 
-/**
- * Who did it: a person's email, or the plain name of a machine or a visitor. An MCP call is a machine line
- * naming who made it, the agent identity or the person whose AI it was, by name, when that is known. An API key
- * call names the key by its label and the person who created it.
- */
 export function activityActor(actorLabel: string, actorName?: string | null): { name: string; machine: boolean; person: boolean } {
   if (actorLabel.includes("@")) return { name: actorLabel, machine: false, person: true };
   switch (actorLabel) {

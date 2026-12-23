@@ -1,15 +1,8 @@
 import { constants, crc32, deflateRawSync } from "node:zlib";
 
 /**
- * A ZIP of the given parts, each deflated by Node's own zlib, for the
- * office-file tests' bombs. A bomb is tens of megabytes that
- * deflate to a few kilobytes, and JSZip's JavaScript deflate at level 9 took
- * seconds to squeeze each one, most of those tests' time. zlib's default level
- * packs them as small, natively. `runs` says every part is one byte repeated
- * (a bomb of spaces): run-length coding packs that as small again, at memory
- * speed. A plain ZIP, as JSZip writes one: a local header and the data for
- * each part in order, the central directory, then the end record with an
- * optional comment. The readers under test take it as they take JSZip's.
+ * A ZIP of the given parts, for the office-file tests' bombs. Node's zlib, because JSZip took seconds to deflate
+ * each. `runs` says every part is one byte repeated: run-length coding packs that at memory speed.
  */
 export function deflatedZip(parts: Record<string, string | Uint8Array>, opts: { comment?: string; runs?: boolean } = {}): Buffer {
   const out: Buffer[] = [];

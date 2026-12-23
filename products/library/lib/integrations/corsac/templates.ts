@@ -1,24 +1,18 @@
 /**
- * The templates the organisation shares in Corsac (design §11.4), as Library's settings
- * list them and a signing step chooses one: any template the service identity's key may see, which is
- * every one shared with the whole organisation (Corsac's `org` rung) and any it made itself. Nothing here
- * names a template: an NDA, an MSA and a DPA are whatever the organisation has shared.
- *
- * A template's roles are the people a document from it is sent to (one is the step's signatory, each other
- * is a person the step names), and its text fields are what the step's field map may fill.
+ * Any template the service identity's key may see: every one shared with the whole organisation and any it
+ * made itself. None is named here. A template's roles are the people a document from it is sent to, and
+ * its text fields are what the step's field map may fill.
  */
 import { getTemplate, templatePage, type CorsacConnection, type CorsacDocument } from "./client";
 
-export interface TemplateRole {
+interface TemplateRole {
   roleName: string;
-  /** Corsac's role: `signer`, `approver`, `viewer` or `cc`. Only a signer can be the step's signatory. */
   role: string;
 }
 
-export interface TemplateField {
+interface TemplateField {
   id: string;
   label: string | null;
-  /** The role whose field it is. */
   roleName: string | null;
   page: number;
 }
@@ -41,7 +35,6 @@ const MAX_PAGES = 10;
 const rolesOf = (t: CorsacDocument): TemplateRole[] =>
   (t.recipients ?? []).flatMap((r) => (r.roleName ? [{ roleName: r.roleName, role: r.role }] : []));
 
-/** Every template the key may see, newest first, as Corsac lists them. */
 export async function sharedTemplates(conn: CorsacConnection, opts: { signal?: AbortSignal } = {}): Promise<TemplateSummary[]> {
   const out: TemplateSummary[] = [];
   let cursor: string | null = null;

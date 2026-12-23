@@ -17,6 +17,7 @@ import { bumpResponsesRevision } from "./revision";
 import { deriveRightsToken, hashToken, rightsUrlFor } from "./tokens";
 import { isPlainObject } from "./drafts";
 import { filesForResponse } from "./response-files";
+import { shownHidden } from "@/lib/responses/hidden";
 
 /**
  * Response + form + pinned version by rights token — looked up BY HASH, so
@@ -52,7 +53,7 @@ async function answerValues(responseId: string): Promise<Map<string, unknown>> {
  * Every entry point (view, edit, delete, download) additionally demands a
  * respondent session for the SAME recipient minted within the last 15 min.
  */
-export async function stepUpState(
+async function stepUpState(
   response: { verifiedEmail: string | null; recipientId: string | null },
   req: Request,
   now: Date = new Date(),
@@ -67,7 +68,7 @@ export async function stepUpState(
  * Ruling 15: the editing window is the PINNED version's `settings.editing`,
  * measured from the FIRST submittedAt — edits never extend it.
  */
-export function editWindowOpen(definition: FormDefinition, submittedAt: Date | null, now: Date): boolean {
+function editWindowOpen(definition: FormDefinition, submittedAt: Date | null, now: Date): boolean {
   const editing = definition.settings.editing;
   if (editing?.enabled !== true || submittedAt === null) return false;
   const windowDays = editing.windowDays ?? 30;
@@ -106,7 +107,7 @@ export async function rightsView(token: string, req: Request): Promise<{ ok: tru
       versionNumber: d.version.number,
       submittedAt: d.response.submittedAt?.toISOString() ?? null,
       answers,
-      hidden: d.response.hidden,
+      hidden: shownHidden(d.response.hidden),
       utm: d.response.utm,
       editable,
       ...(editable ? { definition: d.version.definition, values: Object.fromEntries(valueByFieldId) } : {}),
@@ -183,7 +184,7 @@ export async function rightsDownload(token: string, req: Request): Promise<{ ok:
   return { ok: true, zip: await buildZip(d), filename: `your-answers-${d.response.id}.zip` };
 }
 
-export type RightsEditOutcome =
+type RightsEditOutcome =
   | { ok: true; rightsToken: string; rightsUrl: string; editedAt: string }
   | { ok: false; code: string; issues?: AnswerIssue[] };
 
@@ -291,7 +292,7 @@ async function buildZip(d: Loaded): Promise<Buffer> {
     answers: def.fields
       .filter((f) => valueByFieldId.has(f.id))
       .map((f) => ({ key: f.key, label: f.label, text: answerText(f, valueByFieldId.get(f.id)), value: valueByFieldId.get(f.id) ?? null })),
-    hidden: d.response.hidden,
+    hidden: shownHidden(d.response.hidden),
     utm: d.response.utm,
     // §10: "what text did they agree to" stays answerable — the pinned definition rides along
     definition: def,

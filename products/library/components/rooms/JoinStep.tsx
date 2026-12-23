@@ -3,22 +3,17 @@
 import { useState } from "react";
 import type { ActionState } from "@codefox/shared/http/action.ts";
 import { ActionForm } from "@/packages/brand/react/ActionForm";
-import { dismissToast, toastError } from "@/packages/brand/react/toast-store";
-import { toastRefusal } from "./failed";
 import { Field, Input } from "@/packages/brand/react/controls";
 import { codeError, joinErrors, type JoinFields } from "@/lib/rooms/join-form";
 import styles from "./visitor.module.css";
 
 type JoinState = ActionState<{ sentTo?: string; name?: string }>;
 
-/** One toast for a refused code: a later code that went out takes it away, rather than leaving it over the next step. */
-const NO_CODE = "room-join-no-code";
+/** A step's refusal is said once, above its button, where the focus goes; a toast too would say it twice. */
+const ERROR = "fx-form-error";
 type Action = (prev: JoinState, form: FormData) => Promise<JoinState>;
 
-/**
- * Inviting yourself to a room (design §11.3): your name and work address, then the code sent to it. A
- * passed code makes you a link of your own, mails it to you, and opens the room at it.
- */
+/** A passed code makes the visitor a link of their own, mails it to them, and opens the room at it. */
 export function JoinStep({ request, check }: { request: Action; check: Action }) {
   const [sent, setSent] = useState<{ email: string; name: string } | null>(null);
   // Held here, not in the form: React empties a form after its action, and a refused address must not cost the name.
@@ -33,9 +28,8 @@ export function JoinStep({ request, check }: { request: Action; check: Action })
       <ActionForm<JoinState>
         action={request}
         className={styles.article}
-        onError={(s) => s.error && toastError("No code was sent", new Error(s.error), { id: NO_CODE })}
+        errorClassName={ERROR}
         onSuccess={(s) => {
-          dismissToast(NO_CODE);
           setSent({ email: s.sentTo ?? "", name: s.name ?? "" });
         }}
         onSubmit={(event) => {
@@ -59,7 +53,7 @@ export function JoinStep({ request, check }: { request: Action; check: Action })
       <ActionForm<JoinState>
         action={check}
         className={styles.article}
-        onError={toastRefusal("The room did not open")}
+        errorClassName={ERROR}
         onSubmit={(event) => {
           const said = codeError(String(new FormData(event.currentTarget).get("code") ?? ""));
           setBadCode(said);
@@ -78,10 +72,7 @@ export function JoinStep({ request, check }: { request: Action; check: Action })
   );
 }
 
-/**
- * Arriving by an open room link (0090): who is reading, then straight in. One step, no code. What they give is
- * what the people who made the room see, which the hint says.
- */
+/** One step, no code. What they give is what the people who made the room see, which the hint says. */
 export function OpenJoinStep({ join, organisation }: { join: Action; organisation: string }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -90,6 +81,7 @@ export function OpenJoinStep({ join, organisation }: { join: Action; organisatio
     <ActionForm<JoinState>
       action={join}
       className={styles.article}
+      errorClassName={ERROR}
       onSubmit={(event) => {
         const found = joinErrors({ name, email });
         setErrors(found);

@@ -10,59 +10,35 @@ import own from "@/components/record-board.module.css";
 import { calendarRange } from "@/modules/calendar/days";
 
 /**
- * A bucket list before it has loaded, drawn with the list's own classes so the
- * swap to the rows moves nothing (Corwin: "some screens' skeletons,
- * loadings and even errors are not aligned with the real data in width and
- * spacing"). Every list is the same column: the page head, the filter bar with
- * its view switch, the underlined tabs, the results line, then the table, the
- * cards or the board, whichever the URL's `view` asks for. Each band wears the
- * real one's classes (`fx-page-head`, the `Segmented` tray and underline, the
- * results line's `py-3`, `fx-table-card`, the board's own CSS module), so a
- * change to the page's chrome carries to its skeleton; only the widths of the
- * words, which the skeleton cannot know, are passed in.
+ * Drawn with the list's own classes, so the swap to the rows moves nothing and a change to the page's
+ * chrome carries over; only the widths of the words are passed in. The view is whichever the URL's `view`
+ * asks for.
  */
 
 type ListSkeletonView = "table" | "compact" | "cards" | "board" | "calendar";
 
 interface ListSkeletonShape {
-  /** The title's and the meta line's widths. */
   head: readonly [title: number, desc: number];
-  /** A band between the head and the bar (the Win-Back hub's reasons and months). */
   summary?: ReactNode;
-  /** Each header button's width; a negative one is desktop only (`fx-desktop-only`). */
   actions: readonly number[];
-  /** The Filter menu's width (79 bare). Leads opens on a chip, so it is wider. */
   filter?: number;
-  /** The views the switch offers, in order; the first is the default unless `defaultView` says. */
+  /** In order; the first is the default unless `defaultView` says. */
   views: readonly ListSkeletonView[];
   defaultView?: ListSkeletonView;
-  /** The view switch's width, and whether it stays on a phone (Leads). */
   viewSwitch: number;
   viewSwitchOnMobile?: boolean;
-  /** Each tab's width. */
   tabs: readonly number[];
-  /**
-   * The results line's words: left, and right when there is one. A width is a
-   * bar; anything else is the words themselves in outline (`SkeletonWords`, a
-   * fixed note such as Win-Back's order), in the line's own type, so a line
-   * that runs to two on a phone does here too.
-   */
   results: readonly (number | ReactNode)[];
-  /** The table's columns and its row height (a list with second lines is taller). */
   table: { columns: number; row: number; head?: number };
-  /** The compact table, where the list has one. */
   compact?: { columns: number; row: number; head?: number };
-  /** A card's height in the Cards view. */
   card?: number;
   /** The Cards view's own shape, where it is not `RecordCards` (the Leads deck). */
   cards?: ReactNode;
-  /** The board's columns under its default grouping, and a card's height on it. */
   board?: { columns: number; card: number };
 }
 
 const VIEW_GAP = 8;
 
-/** The list's loading.tsx: reads `view` off the URL, so Cards loads as cards and Board as a board. */
 export function ListSkeleton(shape: ListSkeletonShape) {
   return (
     <Suspense fallback={<ListSkeletonFor shape={shape} view={shape.defaultView ?? shape.views[0] ?? "table"} />}>
@@ -85,7 +61,6 @@ function ListSkeletonFor({ shape, view, weeks = 5 }: { shape: ListSkeletonShape;
         <PageHeadSkeleton composition="collection" title={shape.head[0]} desc={shape.head[1]} actions={shape.actions} />
         {shape.summary}
         <div className="mb-4 flex flex-wrap items-center" style={{ gap: VIEW_GAP }}>
-          {/* Touch-sized on a phone, as the search box and the filter pills are. */}
           <Skeleton width="auto" className="h-11 min-w-0 flex-1 max-sm:basis-full sm:h-9 sm:min-w-[15rem]" />
           <Skeleton width={shape.filter ?? 79} className="h-[46px] sm:h-[38px]" />
           <div className={cn("ms-auto", !shape.viewSwitchOnMobile && "max-sm:hidden")}>
@@ -118,30 +93,25 @@ function ListSkeletonFor({ shape, view, weeks = 5 }: { shape: ListSkeletonShape;
   );
 }
 
-/** A phone's page column (390px less its gutters), which decides where a meta line wraps. */
+/** 390px less its gutters; it decides where a meta line wraps. */
 const PHONE_COLUMN = 358;
-/** The meta's line height (14px at 1.4). */
+/** 14px at 1.4. */
 const DESC_LINE = 19.6;
 
 /**
- * `fx-page-head` before it has loaded: the title (its 31px line) and its meta
- * on one line, the buttons at the right, touch-sized on a phone as they are.
- * On a phone a meta that does not fit beside the title takes rows of its own,
- * as many as its words need, so the bar under it lands where the page's does.
+ * On a phone a meta that does not fit beside the title takes as many rows as its words need, so the bar
+ * under it lands where the page's does.
  */
 export function PageHeadSkeleton({ title, desc, actions = [], composition, children }: {
   title: number;
   desc?: number;
   actions?: readonly number[];
-  /** The page's head band (canon 4.1), so the wash is there before the page lands. */
   composition?: HeadBandProps["composition"];
-  /** What the band holds under the head (a scope line, the figures), in outline. */
   children?: ReactNode;
 }) {
   const phoneLines = desc && title + 12 + desc > PHONE_COLUMN ? Math.ceil(desc / PHONE_COLUMN) : 0;
   const head = (
     <div className="fx-page-head">
-      {/* The title's and meta's own classes, so they share one line as the words do. */}
       <div className="fx-page-head-text">
         <Skeleton width={title} height={31} className="fx-page-title" />
         {desc ? (
@@ -161,7 +131,6 @@ export function PageHeadSkeleton({ title, desc, actions = [], composition, child
   return composition ? <HeadBand composition={composition}>{head}{children}</HeadBand> : <>{head}{children}</>;
 }
 
-/** A meta line wrapped onto rows of its own under the title (no `fx-page-desc`, so it takes the full width). */
 function DescLines({ lines, className, style }: { lines: number; className?: string; style?: CSSProperties }) {
   return (
     <div className={cn("flex flex-col justify-center", className)} style={{ height: lines * DESC_LINE, gap: DESC_LINE - 14, ...style }}>
@@ -172,7 +141,6 @@ function DescLines({ lines, className, style }: { lines: number; className?: str
   );
 }
 
-/** The underlined `Segmented` row: its rule, its tabs (46px, 42px on a phone). */
 export function TabsSkeleton({ widths }: { widths: readonly number[] }) {
   return (
     <div className="-mx-1 flex gap-1 overflow-hidden border-b border-border/60 px-1">
@@ -185,7 +153,6 @@ export function TabsSkeleton({ widths }: { widths: readonly number[] }) {
   );
 }
 
-/** `Table` with its card: the head at the chassis' height, rows at the list's own. */
 export function TableSkeleton({ columns, row, head }: { columns: number; row: number; head?: number }) {
   return (
     <div className="fx-table-card">
@@ -219,7 +186,6 @@ export function TableSkeleton({ columns, row, head }: { columns: number; row: nu
 
 const CELL = [128, 96, 152, 80, 112, 64];
 
-/** `RecordCards`: the same grid, cards the list's own height. */
 export function CardsSkeleton({ height, count = 6 }: { height: number; count?: number }) {
   return (
     <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -247,7 +213,6 @@ export function CardsSkeleton({ height, count = 6 }: { height: number; count?: n
   );
 }
 
-/** `RecordBoard`: the Group by row, the stage map (from 1280px), then the columns at full height. */
 function BoardSkeleton({ columns, card }: { columns: number; card: number }) {
   return (
     <div className={own.host}>
@@ -283,24 +248,17 @@ function BoardSkeleton({ columns, card }: { columns: number; card: number }) {
   );
 }
 
-/**
- * How many rows the calendar the address asks for draws: one for a `week`,
- * else the weeks of its `month` (this browser's month when it names none,
- * which is the business one but for a few hours a month).
- */
 export function calendarWeeks(search: URLSearchParams): number {
   const today = new Date().toLocaleDateString("en-CA");
   return calendarRange({ month: search.get("month") ?? undefined, week: search.get("week") ?? undefined }, today).weeks.length;
 }
 
-/** `RecordCalendar`: its bar (the arrows, Today and the title; the Date menu and Month or Week), the hint line, then the grid, or the agenda on a phone. */
 export function CalendarSkeleton({ weeks }: { weeks: number }) {
   const week = weeks === 1;
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="flex items-center gap-2">
-          {/* Touch-sized on a phone, as the buttons are. */}
           <Skeleton width={38} className="h-11 sm:h-[30px]" />
           <Skeleton width={56} className="h-11 sm:h-[30px]" />
           <Skeleton width={38} className="h-11 sm:h-[30px]" />
@@ -348,7 +306,6 @@ export function CalendarSkeleton({ weeks }: { weeks: number }) {
   );
 }
 
-/** A list's way back over a form page (`← Leads`): one line of small text. */
 export function BackLinkSkeleton({ width = 64 }: { width?: number }) {
   return (
     <div className="flex h-5 w-fit items-center">
@@ -357,11 +314,6 @@ export function BackLinkSkeleton({ width = 64 }: { width?: number }) {
   );
 }
 
-/**
- * A list's CSV import (`components/csv-import.tsx`) before it has loaded: the
- * way back, the heading with its two-line description, the numbered steps,
- * then the upload card (its head on a rule, the drop zone beside the notes).
- */
 export function ImportPageSkeleton({
   back,
   title,
@@ -371,7 +323,6 @@ export function ImportPageSkeleton({
   back: number;
   title: number;
   steps: readonly number[];
-  /** The description's lines on a phone. */
   phoneLines?: number;
 }) {
   return (
@@ -383,7 +334,6 @@ export function ImportPageSkeleton({
             {/* Inline: the head's own `align-items: baseline` is unlayered, so it beats a utility. */}
             <div className="fx-page-head-text" style={{ alignItems: "flex-start" }}>
               <Skeleton width={title} height={28} className="fx-page-title" style={{ marginTop: 2 }} />
-              {/* Two lines beside the title, as the description wraps; three under it on a phone. */}
               <DescLines lines={2} className="fx-page-desc w-[473px] max-w-full max-sm:hidden" style={{ marginTop: 9 }} />
               <DescLines lines={phoneLines} className="sm:hidden" />
             </div>

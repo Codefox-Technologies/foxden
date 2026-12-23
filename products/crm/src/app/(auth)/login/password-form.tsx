@@ -8,23 +8,18 @@ import type { SignInDoor } from "@/modules/auth/sign-in-doors";
 import { loginAction, type AuthFormState } from "../actions";
 
 /**
- * The password half of sign-in, below whichever doors the page draws
- * (`signInDoors`), the primary path for everyone they admit. This exists for
- * the accounts that either aren't (a contractor, a client on their own domain)
- * or simply have a password set, and is the break-glass door while Codefox
- * Admin is down. See migration 0016 and `modules/auth/service.ts#loginWithPassword`.
+ * The break-glass door while Codefox Admin is down, and the way in for an account no provider admits.
  * `door` comes from the page: a client component cannot read the doors itself.
  */
 export function PasswordForm({ next, door, name }: { next?: string | null; door: SignInDoor; name: string }) {
   const t = useTranslations("auth");
   const [state, action, pending] = useActionState<AuthFormState, FormData>(loginAction, {});
-  // Held here, not left to the form: React empties an uncontrolled field once the action returns, so a wrong
-  // password also wiped the address and the person typed it again (soft-launch test).
+  // Held here: React empties an uncontrolled field once the action returns, so a wrong password would wipe
+  // the address.
   const [email, setEmail] = useState("");
 
   return (
     <div className="mt-6">
-      {/* "or" only with a door above it to be the alternative to. */}
       {door !== "none" && (
         <div className="flex items-center gap-3" aria-hidden>
           <span className="h-px flex-1 bg-border" />
@@ -37,8 +32,6 @@ export function PasswordForm({ next, door, name }: { next?: string | null; door:
 
       <form action={action} className="mt-5 space-y-3">
         {next && <input type="hidden" name="next" value={next} />}
-        {/* Labelled, not placeholdered: a placeholder doing a label's job
-            disappears the moment you type in the field it names. */}
         <Field label={t("email")}>
           <Input id="email" name="email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
@@ -66,9 +59,6 @@ export function PasswordForm({ next, door, name }: { next?: string | null; door:
                   : t("invalidCredentials", { door })}
           </p>
         ) : null}
-        {/* The house Button sets `aria-busy`, draws the spinner and disables
-            itself. The hand-rolled one did none of it, on the most-used
-            sign-in in the product. */}
         <Button
           variant="primary"
           type="submit"

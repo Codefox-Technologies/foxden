@@ -17,15 +17,12 @@ import { isAllowedOrigin, normalizeOrigin } from "@/lib/embed/origins";
 
 export const metadata: Metadata = { title: "Sign document" };
 
-// The ceremony is stateful per request — never prerender or cache.
+// Stateful per request: never prerender or cache.
 export const dynamic = "force-dynamic";
 
 /**
- * Server component: resolves the token by calling loadCeremony directly —
- * no HTTP hop, same side-effect semantics as GET /api/sign/[token] (the
- * first GET records link_opened; that side effect takes no request meta —
- * the link_opened actor is the recipient, per lib/ceremony/actions.ts).
- * Subsequent mutations from the client go through the HTTP endpoints.
+ * Calls loadCeremony directly, with the same side effect as GET /api/sign/[token]: the first load records
+ * link_opened, whose actor is the recipient.
  */
 export default async function SignPage({
   params,
@@ -35,9 +32,8 @@ export default async function SignPage({
   searchParams: Promise<{ embed?: string; return_origin?: string }>;
 }) {
   const { token } = await params;
-  // Embedded only when the link says so AND its origin is on the allowlist
-  // right now: a hand-edited return_origin earns no chrome change and, above
-  // all, no postMessage target.
+  // Embedded only when the link says so and its origin is on the allowlist right now: a hand-edited
+  // return_origin earns no chrome change and no postMessage target.
   const q = await searchParams;
   const candidate = q.embed === "1" ? normalizeOrigin(q.return_origin ?? "") : null;
   const embedOrigin =

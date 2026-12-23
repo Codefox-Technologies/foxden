@@ -19,7 +19,7 @@ access, the company, AI and the server.
 | Folder | `/opt/codefox-auth` |
 | Address | `admin.<your-domain>` |
 | On the server | `127.0.0.1:3020` |
-| Services | `app`, `db`, `migrate`, `control` (the control service), `updater` |
+| Services | `app`, `db`, `migrate`, `control` (the control service) |
 | Smallest size | See [Server sizes](/reference/sizing) |
 | Settings | [Admin settings](/reference/settings/admin) |
 
@@ -50,6 +50,8 @@ new server put it back before you restore Admin. See [Back up and restore](/self
 Admin also holds one feed secret per app (`FEED_SECRET_FENNEC`, `FEED_SECRET_CORSAC`, and so on); each app holds the
 same value as `CODEFOX_AUTH_FEED_SECRET`. The installer writes both ends. Change one end and that app no longer hears
 from Admin.
+Swift and Sechura sign people in through Admin only while Admin's `GROWTH_ORIGIN` and `SECHURA_ORIGIN` hold their
+addresses: `CODEFOX_APEX` never fills them.
 
 ## The control service
 

@@ -2,26 +2,19 @@
 
 import { isValidElement, type ComponentProps, type ReactNode } from "react";
 import { Rail, type RailGroup, type RailItem, type RailProps, type RailSection, type RailSlotState } from "./Rail";
+import { placeName, placeOf } from "../../shared/src/apps/places";
 import { AppSwitcher } from "./AppSwitcher";
 import { BugReportButton } from "./BugReportDialog";
 import { PaletteTrigger } from "./CommandPalette";
 import { Help } from "./Help";
 import { SessionWatch } from "./SessionWatch";
 import { Icon, type IconName } from "./icons";
-import { ProductLockup, ProductMark } from "./Lockup";
+import { PlaceLockup, ProductLockup, ProductMark } from "./Lockup";
 import { PRODUCT_ART } from "./product-art.data";
 
 /**
- * A den product's navigation, drawn the same way in every product (Anselm: "Navbar is pretty
- * inconsistent between product"). Each product had wired `Rail` by hand and each wired it differently: the bell in
- * the rail head in three and in the top bar in one, the search button in two, Help in the foot, the top bar or the
- * console, row icons at 18, 19 or 20px, lockups at three heights.
- *
- * Here the arrangement is decided once: the product's lockup and byline from `app` (never a copy), the suite
- * switcher beside it, the bell in the rail head and the phone bar, the search button over the rows, the g letters,
- * row icons at one size, and the foot as Report a bug, Help, then the product's own extras above the account.
- * What a product brings is what is its own: its pages, its bell (its feed and words, on the library's
- * `NotificationBell`), its Help text and its extras. Its colour comes from its accent, as before.
+ * A den product's navigation, arranged once for every product: lockup, switcher, bell, search, letters, icon size
+ * and foot. A product brings only its pages, its bell, its Help text and its extras.
  */
 
 /** A row whose icon may be a library icon name, drawn at the rail's one size. */
@@ -46,15 +39,15 @@ export interface ProductRailProps {
   /** Help in the rail foot, and the `?` key's popover when the product opens it. */
   help?: Omit<ComponentProps<typeof Help>, "className">;
   /**
-   * The screen a bug report names; leave out where this instance has no bug intake (a button that 503s is worse than none).
-   * `endpoint` is where the report is posted, for a product whose intake is not `/api/bug-report` (Pulse's `/api/bug-reports`).
+   * The screen a bug report names. Omit this prop when the instance has no bug intake.
+   * Set `endpoint` if the product accepts reports at a path other than `/api/bug-report`.
    */
   bugReport?: { route: string | null; endpoint?: string };
   /** The product's own controls in the foot, after Report a bug and Help (Cape's theme and calm display). */
   footerExtra?: (state: RailSlotState) => ReactNode;
   /**
-   * The switcher's rows, for a product whose server is another origin and so serves no `/api/suite-links` (Pulse's
-   * web app hands over `suiteLinks("pulse", me.suite)`). Leave out and the switcher fetches them, as everywhere else.
+   * Pass `suiteLinks(app, me.suite)` when the product's server is on another origin.
+   * Otherwise the switcher fetches the rows from `/api/suite-links`.
    */
   links?: ComponentProps<typeof AppSwitcher>["links"];
   /** Persists the rail's width and collapse; defaults to `<app>:rail`. */
@@ -65,6 +58,10 @@ export interface ProductRailProps {
   fox?: RailProps["fox"];
   /** Lets a person pin destinations. */
   pinnable?: RailProps["pinnable"];
+  /** A nav longer than its window fades at an edge with more past it, so it says it scrolls (Rail's own words). */
+  fadeEdges?: RailProps["fadeEdges"];
+  /** The page is an editor: the rail starts as the icon column, with its own remembered toggle (Rail's own words). */
+  fold?: RailProps["fold"];
   /** A block that takes the rail's free height and scrolls. */
   afterNav?: RailProps["afterNav"];
   /**
@@ -83,7 +80,8 @@ const drawIcon = (icon: IconName | ReactNode) =>
 
 /** A den product's navigation, arranged the same in every product; the product brings its pages, bell and Help. */
 export function ProductRail({ app, home, homeHref, groups, account, bell, search, help, bugReport, footerExtra, storageKey, brand, links, ...rest }: ProductRailProps) {
-  const name = brand?.name ?? PRODUCT_ART[app]?.label ?? app;
+  // Its place in the suite (Customers, Phone), as the switcher says it; an app that is no place keeps its own name.
+  const name = brand?.name ?? placeName(app, PRODUCT_ART[app]?.label ?? app);
   const rows = groups.map((group) =>
     isGroup(group) ? { ...group, items: group.items.map((item) => ({ ...item, icon: drawIcon(item.icon) })) } : group,
   );
@@ -98,12 +96,10 @@ export function ProductRail({ app, home, homeHref, groups, account, bell, search
       goKeys
       brand={{
         href: home,
-        // Canon v9 4.2: the rail is the species' deep, so the on-dark lockup with the byline beneath (den-v9.css
-        // sizes the head at 26px and the byline at 13px). The phone bar is the page's own ground, white under v9 and
-        // dark in a product's dark theme, so its lockup follows the theme rather than pinning the on-light cut (:
-        // pinned, Fennec's dark phone bar drew dark ink on dark and the name vanished).
-        lockup: <ProductLockup app={app} ground="dark" byline />,
-        lockupOnLight: <ProductLockup app={app} height={24} />,
+        // The rail is the species' deep, so it takes the on-dark lockup. The phone bar is the page's own ground, dark in a
+        // dark theme, so its lockup follows the theme: pinned to the on-light cut, the name vanishes there.
+        lockup: placeOf(app) ? <PlaceLockup mark={<ProductMark app={app} size={26} />} name={name} byline={app !== "management"} /> : <ProductLockup app={app} ground="dark" byline />,
+        lockupOnLight: placeOf(app) ? <PlaceLockup mark={<ProductMark app={app} size={26} />} name={name} /> : <ProductLockup app={app} height={24} />,
         mark: <ProductMark app={app} size={22} />,
         topbarMark: <ProductMark app={app} size={24} />,
         ...brand,

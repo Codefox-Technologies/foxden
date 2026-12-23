@@ -1,21 +1,12 @@
 /**
- * The phone-call moment (H14), "Phone calls filed": `cape.call.ended` makes a customer call's notes a
- * call page in the client's space, by the listener's own path (lib/brain/listen/), so a phone call is placed, filed,
- * waited on, forgotten and redacted exactly as an Arctic call is. Nothing here places or writes anything.
- *
- * - **Kept as the brain keeps a call.** The event is a hint: it is held as a waiting call (`cape:<call id>`,
- *   lib/brain/listen/cape.ts) and handed to the listener's job, which reads the call from Cape before it files
- *   anything, every time (lib/brain/listen/file.ts). Until it is placed the row holds only what the event says (ids and
- *   facts), which is never rendered: what Cape answers is kept only once the call is filed.
- * - **Never shared with the organisation:** Cape has no such notion, so the call never goes to the space for calls
- *   with no company, and only a call whose other party Fennec files under a client is ever filed.
- * - **Only while it is on, and only what ends while it is on.** A call that ended before the moment was switched on
- *   (or while it was off) is `skipped`, whatever came late; so is one while call notes are off, and nothing of it is
- *   kept. Switching it on files no past call.
- * - **Once.** The inbox keeps an event once; the call's row and its job are keyed by the call; a replay changes
- *   nothing. A call Cape deleted (`withdrawn`) never comes back.
- * - **Withdrawn when Cape deletes it** (`cape.call.deleted`, {@link forgetCapeCall}), whatever the switches say, and
- *   when Cape answers that it no longer has it.
+ * `cape.call.ended` files a customer call's notes by the listener's own path.
+ * - The event is a hint: the job reads the call from Cape before it files anything, and until then the row
+ * holds only the event's facts.
+ * - Never shared with the organisation, so only a call Fennec files under a client is ever filed.
+ * - A call that ended before the moment was switched on, or while call notes are off, is `skipped` and
+ * nothing of it is kept.
+ * - The row and the job are keyed by the call, so a replay changes nothing. A call Cape deleted never
+ * comes back.
  */
 import type { SuiteEvent } from "@codefox/shared/contracts/suite-events.ts";
 import { and, eq, sql } from "drizzle-orm";
@@ -29,7 +20,7 @@ import { hashOf, LISTEN_JOB, withdrawCall } from "../listen/receive";
 import { listenOptions, orgSwitch } from "../settings";
 import type { InboxRow, MomentResult } from "./dispatch";
 
-/** What the event says of a call, as a call the brain keeps: facts only, read again from Cape before it is filed. */
+/** Facts only: the call is read again from Cape before it is filed. */
 function fromEvent(row: InboxRow): BrainCallPayload {
   const d = row.data as { direction?: unknown; startedAt?: unknown; durationSec?: unknown; fennecContactId?: unknown };
   const direction = d.direction === "outbound" ? "outbound" : "inbound";
@@ -78,10 +69,8 @@ export async function takeCapeCall(db: Db, row: InboxRow, deps: IdentityDeps = {
 }
 
 /**
- * Cape deleted a call's recording, transcript and summary, or its wrap-up note (`cape.call.deleted`, its retention or
- * an erasure): what the brain filed of it is forgotten, as an Arctic call's deletion is (lib/brain/listen/forget.ts),
- * **whatever the switches say**: the moment off, call notes off, the event come late. Nothing is kept of a call never heard of. Taken on the
- * request itself, in one transaction, as Arctic's deletion is: the forgetting runs in the delivery lane.
+ * Taken whatever the switches say, on the request itself, in one transaction; the forgetting runs in the
+ * delivery lane. Nothing is kept of a call never heard of.
  */
 export async function forgetCapeCall(db: Db, organisationId: string, event: SuiteEvent): Promise<{ outcome: "taken" | "duplicate" | "ignored"; why?: "not-held" }> {
   const callId = event.subject.callId;

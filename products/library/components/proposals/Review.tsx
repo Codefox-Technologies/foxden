@@ -13,10 +13,8 @@ import { ReviewThreads } from "./ReviewThreads";
 import styles from "./proposals.module.css";
 
 /**
- * A proposal's review (design §6.7; `/p/<id>/proposals/<pid>`): each change with its word diff, accepted or
- * turned down one at a time or all together, and conflicts decided before anything is applied. Every action
- * goes to the server with the hashes the reviewer saw (app/(app)/p/[id]/proposals/actions.ts), which decides
- * again under the page's lock; this only draws. The proposer may withdraw it while it is open.
+ * Every action sends the hashes the reviewer saw, and the server decides again under the page's lock. The
+ * proposer may withdraw it while it is open.
  */
 export function Review({
   pageId,
@@ -35,7 +33,6 @@ export function Review({
   isProposer: boolean;
   canComment: boolean;
   changes: ReviewChange[];
-  /** Threads on the suggestion as a whole, or on a change since revised away. */
   threads: LiveThread[];
 }) {
   const router = useRouter();
@@ -49,7 +46,6 @@ export function Review({
     else toast(result.notice ?? "Done.", { tone: "success" });
     router.refresh();
   };
-  /** Runs a decision; one that throws (the network, a 500) is said as plainly as one refused. */
   const run = (what: string, act: () => Promise<{ ok?: boolean; error?: string; notice?: string }>) =>
     start(async () => {
       try {

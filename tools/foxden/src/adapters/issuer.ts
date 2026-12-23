@@ -217,7 +217,7 @@ function num(value: unknown): number | null {
 // the one place it is sent (security-check.sh check 4 allows the bearer header here).
 
 /** The service's refusal codes, verbatim from the contract, so the caller can branch on them. */
-export type HostedNameCode =
+type HostedNameCode =
   | "bad_request"
   | "ip_not_public"
   | "rate_limited"
@@ -284,7 +284,7 @@ const SECRET = /^[A-Za-z0-9._~+/=-]{16,512}$/;
 
 /** A sentence from the network, made one printable line: no escape, no control character, no bidi override (it would
  * reorder the line it is quoted in), at most 200 characters. */
-export function networkSentence(text: string): string {
+function networkSentence(text: string): string {
   const clean = text
     .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "")
     .replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)?/g, "")

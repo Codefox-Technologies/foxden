@@ -24,8 +24,8 @@ type HeadHtmlResult =
 const DRAFT_KEY = "pampas:head-html-draft";
 
 function errorCopy(error: Exclude<HeadHtmlResult, { ok: true }>["error"]): string {
-  if (error === "forbidden") return "Only people who manage Pampas can change head HTML.";
-  if (error === "head_html_too_large") return "Head HTML must be 32 KB or less.";
+  if (error === "forbidden") return "Only people who manage Forms can change head HTML.";
+  if (error === "head_html_too_large") return "Page scripts must be 32 KB or less.";
   return "Use no more than 20 exact HTTPS origins without paths.";
 }
 
@@ -98,26 +98,26 @@ export function HeadHtmlCard({
         }
         if ("error" in result) {
           setError(errorCopy(result.error));
-          toastError("Head HTML not saved", errorCopy(result.error));
+          toastError("Page scripts not saved", errorCopy(result.error));
           return;
         }
         setSaved(true);
-        toast("Head HTML saved", { tone: "success" });
+        toast("Page scripts saved", { tone: "success" });
       } catch (err) {
         if (isRedirect(err)) throw err;
         setError(errorMessage(err));
-        toastError("Head HTML not saved", err);
+        toastError("Page scripts not saved", err);
       }
     });
   }
 
   return (
     <SettingsGroup
-      title="Head HTML"
-      description="Scripts run on respondent pages, are visible to respondents, and are listed in the generated disclosure. Changes reach hosted pages within a minute."
+      title="Page scripts"
+      description="HTML added to the head of this form's own page, for a measurement script. Respondents can see it, and the form tells them about it."
     >
       <div className="grid gap-5 px-4 py-3">
-        <Field label="Head HTML">
+        <Field label="HTML">
           <Textarea
             rows={12}
             textareaClassName="font-mono"

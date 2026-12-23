@@ -5,7 +5,7 @@ import { listDetail } from "@/lib/lists/admin";
 
 export const dynamic = "force-dynamic";
 
-/** `GET /api/admin/lists/[id]` (plan 03 P6) → { list: ListDetail } — its header and first rows (names and numbers), so the read is logged. */
+/** It carries names and numbers, so the read is logged. */
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const user = await requireRole(req, "admin");
   if (user instanceof Response) return user;

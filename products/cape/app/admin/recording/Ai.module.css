@@ -1,0 +1,19 @@
+/* Settings › Recording and AI (plan 05 A1): what AI needs, beside the switches, each check a mark with its words; then the jobs and the
+   numbers never sent. Labels are the label register (canon §9), never uppercase mono. Chassis roles only. */
+
+/* What AI needs: may it be switched on, and why not. */
+.gate { display: grid; gap: 14px; }
+.gateState { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 16px; font-weight: 600; }
+.checks { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.checks li { display: grid; grid-template-columns: 8px minmax(0, 1fr); gap: 10px; align-items: baseline; }
+.checkText { display: grid; gap: 2px; min-width: 0; font-size: 13px; }
+.checkText > span { font-size: 12px; font-weight: 600; color: var(--fx-muted); }
+.checkText b { font-weight: 600; color: var(--fx-ink); }
+.checkText small { font-size: 13px; color: var(--fx-muted); line-height: var(--fx-leading-body); }
+/* Why AI can't be used now: a warning, or a danger where only whoever runs the server can change it. */
+.gateWhy, .reachWhy { margin: 0; padding: 10px 12px; border: 1px solid var(--fx-line); border-inline-start: 3px solid var(--fx-warn); border-radius: var(--fx-radius); font-size: 13px; line-height: var(--fx-leading-body); }
+.gateWhy, .reachWhy[data-blocking] { border-inline-start-color: var(--fx-danger); }
+.reachWhy { margin-top: 12px; }
+
+/* Jobs: the state with its mark. */
+.e164 { font: 400 13px/1.4 var(--brand-font-mono), monospace; font-variant-numeric: tabular-nums; }

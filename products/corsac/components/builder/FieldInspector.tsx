@@ -12,11 +12,8 @@ import styles from "./builder.module.css";
 import { TYPE_LABELS } from "./FieldPalette";
 
 /**
- * The selected field's properties, at the top of the Signers pane. Text
- * inputs commit on blur; the reassignment and toggles commit at once.
- * Required and Delete sit on the field itself (its toolbar on the page).
- * Read-only + prefill value are template-only (sender-set defaults the
- * signer can't change).
+ * Text inputs commit on blur; reassignment and toggles commit at once. Read-only and its prefill are
+ * template-only.
  */
 export default function FieldInspector({
   field,
@@ -29,8 +26,6 @@ export default function FieldInspector({
   isTemplate: boolean;
   onPatch: (patch: FieldPatch) => void;
 }) {
-  // Nothing selected, nothing to say: the card is absent rather than a
-  // heading over a sentence explaining its own emptiness.
   if (!field) return null;
 
   return (
@@ -87,8 +82,7 @@ export default function FieldInspector({
               label="Read-only (sender-filled)"
               checked={field.readOnly}
               onCheckedChange={(readOnly) =>
-                // The service requires a prefill value on read-only fields —
-                // seed one so the toggle can't dead-end; the sender edits it.
+                // The service requires a prefill value on read-only fields, so seed one.
                 onPatch(
                   readOnly
                     ? {

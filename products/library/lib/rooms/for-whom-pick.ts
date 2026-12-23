@@ -61,7 +61,8 @@ export interface ForWhomContext {
 
 /** What a pick decides. */
 export interface Resolved {
-  spaceId: string;
+  /** Null for a deal whose client has no space this person can add to: they choose one, and are told why. */
+  spaceId: string | null;
   preset: RoomPreset;
   name: string;
   preparedFor: string;
@@ -74,8 +75,9 @@ const clip = (s: string) => s.replace(/\s+/g, " ").trim().slice(0, MAX_NAME);
 /**
  * The five things a pick decides, or null when it names nothing the viewer can make a room for (a space they
  * cannot edit, a deal Vulpes does not know, or nowhere to put it).
- * - **Space:** the party's own; for a deal, its own space, else its company's space by `fennecCompanyId`;
- *   otherwise the space it was opened from, else the viewer's personal space.
+ * - **Space:** the party's own; for a deal, its own space, else its company's space by `fennecCompanyId`, else none:
+ *   a room for a deal is never put anywhere else unasked, where the client's pages could not go in.
+ *   Otherwise the space it was opened from, else the viewer's personal space.
  * - **Type:** the organisation's usual one (`custom` until a manager chooses); for a deal, `deal` while it is offered.
  * - **Name:** "<party> <preset name>".
  * - **Prepared for:** the party.
@@ -96,10 +98,9 @@ export function resolveFor(pick: ForWhom, ctx: ForWhomContext): Resolved | null 
   if (pick.kind === "deal") {
     const deal = ctx.deals.find((d) => d.dealId === pick.dealId);
     if (!deal) return null;
-    const space = ctx.spaces.find((s) => s.id === deal.spaceId) ?? (deal.companyId ? ctx.spaces.find((s) => s.fennecCompanyId === deal.companyId) : undefined) ?? fallback;
-    if (!space) return null;
+    const space = ctx.spaces.find((s) => s.id === deal.spaceId) ?? (deal.companyId ? ctx.spaces.find((s) => s.fennecCompanyId === deal.companyId) : undefined) ?? null;
     const party = deal.companyName ?? deal.title;
-    return { spaceId: space.id, preset: forDeal, name: named(party, forDeal), preparedFor: clip(party), lookSource: "fennec", fennecDealId: deal.dealId };
+    return { spaceId: space?.id ?? null, preset: forDeal, name: named(party, forDeal), preparedFor: clip(party), lookSource: "fennec", fennecDealId: deal.dealId };
   }
   if (!fallback) return null;
   return { spaceId: fallback.id, preset: usual, name: named(pick.name, usual), preparedFor: clip(pick.name), lookSource: "org", fennecDealId: null };
@@ -138,6 +139,10 @@ export interface ForWhomChoices {
   presets: Array<{ kind: RoomPreset; name: string; description: string | null; says: string }>;
   /** The pick to start on: the deal New room was opened for, else nothing. */
   start: string | null;
+  /** Why the deal's room has no space of its own to go to, and the client's space when they can open it and not add to it; null when it has one. */
+  noPlace?: { says: string; ask: string | null } | null;
+  /** Fennec did not say what the deal is: its room gets no made-up name. */
+  dealUnread?: boolean;
   /** What the search finds, in the organisation's own words ("one of your clients, a deal, or anyone else"). */
   hint: string;
 }

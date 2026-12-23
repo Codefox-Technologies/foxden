@@ -11,11 +11,8 @@ export interface EnrichState {
 }
 
 /**
- * "Enrich with Lusha" — fills blank fields from Lusha's database. Rendered on
- * the contact, lead and company detail pages, only when Lusha is configured;
- * it costs credits, so it is a deliberate click. The page binds the record's
- * own server action (`enrichContactAction` / `enrichCompanyAction`), which is
- * the only thing the contact and company copies of this button differed in.
+ * Fills blank fields only. Drawn only when Lusha is configured; it costs credits, so it is a deliberate
+ * click.
  */
 export function EnrichButton({
   action,

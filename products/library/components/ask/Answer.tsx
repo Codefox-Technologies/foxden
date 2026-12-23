@@ -10,7 +10,7 @@ import { Citation } from "./Citation";
 import styles from "./ask.module.css";
 
 /** The pages left out because they hold a flagged credential: the reader may open them, so they are named. */
-export function LeftOut({ pages }: { pages: LinkEnd[] }) {
+function LeftOut({ pages }: { pages: LinkEnd[] }) {
   if (!pages.length) return null;
   return (
     <p className={styles.left}>

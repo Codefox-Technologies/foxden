@@ -7,34 +7,24 @@ import { updatePartner } from "@/modules/partners/service";
 import { getProposal } from "@/modules/proposals/repository";
 import { createProposal } from "@/modules/proposals/service";
 
-/**
- * The two older file uploads (a proposal document on an opportunity, a partner's signed agreement) and their
- * downloads, once: the `/api/proposals` and `/api/partners/<id>/agreement` routes read a form and call these, and so
- * do the MCP tools that take and return the same files.
- */
-
 // Reject anything larger: an uncapped upload can fill the disk or OOM the box.
-export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024; // 20 MB
+const MAX_UPLOAD_BYTES = 20 * 1024 * 1024; // 20 MB
 
-/** One file as it arrived: its name as the person had it, its bytes, its type. */
-export interface Upload {
+interface Upload {
   name: string;
   bytes: Buffer;
   type?: string | null;
 }
 
-/** A refusal, with the status the route answers it with. */
-export interface UploadRefusal {
+interface UploadRefusal {
   ok: false;
   status: number;
   error: string;
 }
 
 /**
- * Sanitize a user-supplied filename for DISPLAY and extension only. `basename`
- * drops any directory component; the rest keeps this out of headers/UI cleanly.
- * This value is NEVER used to build a filesystem path: the on-disk name is the
- * generated `stored_name`.
+ * For display and the extension only, never for a filesystem path: the on-disk name is the generated
+ * `stored_name`.
  */
 function sanitizeFilename(name: string): string {
   const base = path.basename(name).replace(/[^\w.\- ]/g, "_").trim();
@@ -43,8 +33,7 @@ function sanitizeFilename(name: string): string {
 
 async function store(prefix: "prop" | "pagr", file: Upload) {
   const original = sanitizeFilename(file.name || "file");
-  // Generated on-disk name, NEVER the user's filename. Only the extension of the
-  // sanitized original is carried over, for download convenience.
+  // The generated on-disk name, never the user's filename. Only the sanitized extension is carried over.
   const storedName = storedNameFor(newId(prefix), original);
   await saveStoredFile(storedName, file.bytes);
   return { fileName: original, storedName, contentType: file.type || "application/octet-stream", sizeBytes: file.bytes.length };
@@ -54,7 +43,6 @@ function tooLarge(file: Upload | undefined): UploadRefusal | null {
   return file && file.bytes.length > MAX_UPLOAD_BYTES ? { ok: false, status: 413, error: "File exceeds the 20 MB limit" } : null;
 }
 
-/** A proposal on an opportunity: a record with or without a file ("upload OR create"). */
 export async function uploadProposal(
   db: Db,
   input: { dealId: string; name: string; proposalDate?: string; status?: string; value?: string; notes?: string; file?: Upload },
@@ -89,7 +77,6 @@ export async function uploadProposal(
   }
 }
 
-/** A partner's signed agreement, replacing the one on file. */
 export async function uploadPartnerAgreement(
   db: Db,
   partnerId: string,
@@ -115,16 +102,14 @@ export async function uploadPartnerAgreement(
       ),
     );
   } catch (err) {
-    // updatePartner throws "Partner not found" for a bad id: the file just written
-    // is orphaned on disk (a stored file with no row is never served, because the
-    // path comes from the row).
+    // updatePartner throws "Partner not found" for a bad id. The file just written is then orphaned, but a
+    // stored file with no row is never served.
     return { ok: false, status: 400, error: (err as Error).message };
   }
   return { ok: true };
 }
 
-/** A stored file as it downloads: bytes, the name it was uploaded under, its type. */
-export interface StoredDownload {
+interface StoredDownload {
   bytes: Buffer;
   fileName: string;
   contentType: string;

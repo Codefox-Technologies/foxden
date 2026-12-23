@@ -12,71 +12,16 @@ import { syncFile } from "./durable";
 import { OUTAGE_POLICY_VERSION } from "./outage";
 
 /**
- * Telnyx slice 7 (DR §5 row 7, §6 question 8): delete the provider's copy of a
- * recording once Cape's own copy is imported and verified.
- *
- * FOUNDER'S RULING, (DR §6 question 8, option 1): Telnyx's copy is
- * deleted after Cape's verified import, except under legal hold — so our
- * retention (0014) is the only retention. `CAPE_PROVIDER_RECORDING_DELETE`
- * unset means exactly that wherever the driver can delete
- * (`providerCopyDeletion`); an explicit `off` still turns it off. Off,
- * Telnyx keeps every recording for its default year.
- *
- * A segment's provider copy is deleted only when ALL of:
- *  - it imported (`imported`, or `attribution_suspect` — RC-5 keeps that audio,
- *    and we hold it — or `quarantined`, stage 5d review I5: held for review
- *    because a sensitive-details pause could not be placed in it, so its
- *    provider copy is exactly what must not outlive ours, and we hold it
- *    verified): never `pending` or `failed`, where the provider's may be the
- *    only copy there is;
- *  - our copy still exists and still hashes to the SHA-256 the import
- *    recorded — re-read from storage on every pass, so a lost or altered file
- *    keeps the provider's copy;
- *  - its recording is not under legal hold (`03` §3.9: no copy of held audio
- *    is destroyed while the hold stands, ours or the provider's);
- *  - it is bound to a provider recording of this instance's driver;
- *  - it is this instance's alone: a recording it planned itself, or (decision
- *    D23, founder) an outage voicemail whose call the provider's
- *    own records prove was routed to this instance (`outage_routed_here`,
- *    `lib/driver/telnyx/outage.ts`). Review EB B4 is why the proof: outage
- *    recovery imports a fallback recording because the call was to one of our
- *    numbers, not because we answered it, and on a Telnyx account shared with
- *    another instance it can be that instance's only copy. An outage
- *    voicemail without the proof (`OUTAGE_POLICY_VERSION`, not proven, or
- *    imported before 0022) keeps Telnyx's copy.
- *
- * Review EA, before this may be turned on:
- *  - B4: our copy is DURABLE — fsynced, file and directory, at import
- *    (`writeFileDurably`) and again here (`syncFile`) before the provider is
- *    asked, so a host crash cannot take the only remaining copy out of the
- *    page cache;
- *  - B5: eligibility is re-read in a leased decision that locks the recording
- *    row (as retention's DI A3 does) immediately before the request — the
- *    legal hold, the import state, our key and hash — and that decision
- *    records the attempt first (`provider_delete_attempted_at`): the in-flight
- *    marker a legal-hold writer can see, since the request itself (up to its
- *    timeout) cannot be held inside a decision without stalling the engine;
- *  - B3: every kept or failed row records its attempt and is retried only
- *    after 2^attempts minutes (at most a day), least-tried first, so rows that
- *    can never be deleted cannot starve newer ones; each is surfaced as
- *    `recording.provider_copy_kept` with its reason.
- *
- * The provider is asked, then a second decision records the result
- * (`provider_deleted_at`, `recording.provider_copy_deleted`). A 404 is "already
- * gone" and is recorded the same way; a failure is retried after its back-off,
- * so a commit lost after the provider deleted it is a 404 next time. Runs
- * beside the tick (provider requests, file reads), one segment at a time, at
- * most `limit` a pass.
+ * Deletes the provider's copy only when ours still exists, is fsynced and still hashes to what the import recorded,
+ * the segment imported (never `pending` or `failed`: the provider's may be the only copy), its recording is not under
+ * legal hold, and it is this instance's alone. An outage voicemail needs `outage_routed_here`: on a shared account
+ * the recording can be another instance's only copy. Eligibility is re-read in a leased decision that locks the row
+ * and records the attempt before the request. A kept row backs off, so rows that can never be deleted cannot starve
+ * newer ones. A 404 is "already gone".
  */
 export interface ProviderCopyReport { deleted: number; absent: number; kept: number; failed: number }
 
-/**
- * The deletion this instance runs, from `CAPE_PROVIDER_RECORDING_DELETE` and
- * the driver's own delete (the founder's ruling). Unset: on
- * (`after-import`) where the driver can delete — Telnyx, and Twilio since
- * Twilio parity — and off where it cannot. `off`: off. An explicit
- * `after-import` the driver cannot honour is refused at boot, never ignored.
- */
+/** An explicit `after-import` the driver cannot honour is refused at boot, never ignored. */
 export function providerCopyDeletion(setting: "off" | "after-import" | undefined, deleteRecording: DeleteRecording | undefined): DeleteRecording | undefined {
   if (setting === "off") return undefined;
   if (setting === "after-import" && !deleteRecording) throw new Error("provider_recording_delete_unsupported");
@@ -86,7 +31,6 @@ export function providerCopyDeletion(setting: "off" | "after-import" | undefined
 const ELIGIBLE = sql`s.provider_deleted_at IS NULL AND s.deleted_at IS NULL AND s.import_state IN ('imported', 'attribution_suspect', 'quarantined')
   AND s.storage_key IS NOT NULL AND s.sha256 IS NOT NULL AND r.legal_hold = 'no'
   AND (r.policy_version <> ${OUTAGE_POLICY_VERSION} OR s.outage_routed_here IS TRUE)`;
-/** B3: 2^attempts minutes after the last attempt, at most a day. */
 const BACKED_OFF = sql`(s.provider_delete_attempted_at IS NULL
   OR s.provider_delete_attempted_at + LEAST(power(2, s.provider_delete_attempts), 1440) * interval '1 minute' <= clock_timestamp())`;
 type KeptReason = "local_copy_missing" | "local_copy_mismatch" | "local_copy_unsyncable" | "provider_error";
@@ -112,7 +56,7 @@ export async function deleteProviderCopies(owner: EngineLease, opts: { deleteRec
     if (ours !== row.sha256) { await keep(owner, row.id, ours === null ? "local_copy_missing" : "local_copy_mismatch", null); report.kept++; continue; }
     try { await syncFile(file); }
     catch (error) { await keep(owner, row.id, "local_copy_unsyncable", messageOf(error)); report.kept++; continue; }
-    // B5: re-read eligibility under the recording's lock and record the attempt, then (only then) ask.
+    // Eligibility is re-read under the recording's lock, and the attempt recorded, before the request.
     const go = await decide(owner, async d => {
       const [owned] = await d.tx.execute<{ recording_id: string }>(sql`SELECT recording_id FROM recording_segments WHERE id = ${row.id}`);
       if (!owned) return false;
@@ -151,7 +95,7 @@ async function scopeOf(tx: Tx, recordingId: string) {
   return scope;
 }
 
-/** B3: the provider's copy stays this pass — recorded (the back-off) and surfaced. `count`: false where the attempt was already recorded. */
+/** `count`: false where the attempt was already recorded. */
 async function keep(owner: EngineLease, segmentId: string, reason: KeptReason, error: string | null, count = true): Promise<void> {
   await decide(owner, async d => {
     const [segment] = await d.tx.select().from(recordingSegments).where(eq(recordingSegments.id, segmentId)).for("update");

@@ -1,5 +1,5 @@
 /**
- * The suite catalog: what `foxden list` introduces. Identity (name,
+ * The suite catalog: what `foxden install --list` introduces. Identity (name,
  * descriptor, species, coat) comes from `fox/fox.data.ts`'s generated SPECIES
  * table (the brand package decides); installability from `manifest/load.ts`:
  * compiled in and not `NOT_INSTALLABLE` is exactly what `init` can execute, so
@@ -13,7 +13,8 @@
 
 import type { AppId } from "@codefox/shared/contracts/events.ts";
 import { FEED_SUFFIX } from "@codefox/shared/env/suite.ts";
-import { MCP_SERVERS, SUITE_MCP_SERVER, type McpUpstream } from "@codefox/shared/mcp/connect.ts";
+import { TOOL_BACKENDS, SUITE_MCP_SERVER, type McpUpstream } from "@codefox/shared/mcp/connect.ts";
+import { plainNameOf } from "./app-names.ts";
 import { deepFreeze } from "./manifest/freeze.ts";
 import { MANIFEST_FACTS } from "./catalog.data.ts";
 import { SPECIES, type Species } from "./fox/fox.data.ts";
@@ -46,8 +47,8 @@ export interface CatalogEntry {
 /**
  * The `foxden` MCP (named `codefox` until the product owner renamed it): since
  * the one server a client connects to, reaching every product a person holds. It is
- * not a product (nothing installs it; `foxden list` does not print it) but a server on Admin's
- * origin, so `foxden mcp` connects it with Admin's address.
+ * not a product (nothing installs it; `foxden install --list` does not print it) but a server on Admin's
+ * origin, so `foxden assistant` connects it with Admin's address.
  * `packages/shared/src/mcp/connect.ts` carries the row (`SUITE_MCP_SERVER`).
  */
 export const SUITE_GATEWAY: { product: AppId; name: string; path: string } = {
@@ -59,10 +60,10 @@ export const SUITE_GATEWAY: { product: AppId; name: string; path: string } = {
 /**
  * The per-product MCP doors retired, by the name a client registered each
  * under (`packages/shared/src/mcp/connect.ts`'s upstream rows, which keep those names as
- * the gateway's tool prefixes). `foxden mcp` only uses them to find and remove an entry a
+ * the gateway's tool prefixes). `foxden assistant` only uses them to find and remove an entry a
  * client still holds; nothing connects to one.
  */
-export const RETIRED_MCP_SERVERS: readonly McpUpstream[] = MCP_SERVERS;
+export const RETIRED_MCP_SERVERS: readonly McpUpstream[] = TOOL_BACKENDS;
 
 /** Order is the order `list` prints: den first, machine under; then install order. */
 const PRODUCTS: ReadonlyArray<{
@@ -117,13 +118,15 @@ const PRODUCTS: ReadonlyArray<{
     family: "den",
     summary: "The company's wiki, versioned docs and files.",
   },
+  { id: "growth", path: "products/growth", family: "den", summary: "Email, social posts, outreach, pages and ads, and the results of all of it." },
+  { id: "sechura", path: "products/sechura", family: "den", summary: "Boards, automations, approvals and a client portal." },
   {
     // Hosts the `foxden` MCP gateway (SUITE_GATEWAY above).
     id: "management",
     path: "products/admin",
     brandId: "admin",
     family: "machine",
-    summary: "One sign-in for the suite, and the gateway models are called through.",
+    summary: "People, sign-in, settings and updates, for every app.",
   },
   {
     id: "pulse",
@@ -157,7 +160,7 @@ export function catalog(): CatalogEntry[] {
   return catalogCache;
 }
 
-/** The products a person is shown: the ones `foxden init` installs. An `operateOnly` product (Codefox's own, not in
+/** The products a person is shown: the ones `foxden install` installs. An `operateOnly` product (Codefox's own, not in
  * the public repository) stays in `catalog()`, so the operate commands still take it by name, but no list, hint,
  * suggestion or completion names it: a public build would otherwise offer a product nobody can install. */
 export function listedCatalog(): CatalogEntry[] {
@@ -176,7 +179,7 @@ function build(): CatalogEntry[] {
       // The brand package owns the name: except for a product it carries as
       // `dormant` (packages/brand/tokens/products.json), which `gen-fox.ts`
       // filters out. Culpeo is installable from this binary while still
-      // dormant there, and a row reading `communications` in `foxden list` and
+      // dormant there, and a row reading `communications` in `foxden install --list` and
       // the init picker is the id leaking into an operator's screen. The
       // manifest's `name` is the same word the registry carries, so it is the
       // second source, not a third. Flipping `dormant` is the brand-side fix
@@ -191,7 +194,7 @@ function build(): CatalogEntry[] {
 export const ADMIN_APP_ID: AppId = "management";
 
 /**
- * The products `foxden init` pairs with the customer's Admin, id to the suffix of
+ * The products `foxden install` pairs with the customer's Admin, id to the suffix of
  * its feed secret in Admin's `.env` (`FEED_SECRET_<SUFFIX>`, `<SUFFIX>_ORIGIN`).
  * Derived, not listed: a product on Admin's feed (`FEED_SUFFIX`, shared) that
  * this binary can install. Admin is not on its own feed, and Pulse is
@@ -227,6 +230,7 @@ export function productAliases(): Readonly<Record<string, string>> {
   for (const entry of catalog()) {
     if (entry.descriptor) aliases[entry.descriptor.toLowerCase()] = entry.id;
   }
+  for (const entry of catalog()) aliases[plainName(entry.id).toLowerCase()] = entry.id;
   // Frozen, not merely `Readonly<>`: the table is shared between callers.
   aliasCache = Object.freeze({ ...aliases, ...EXPLICIT_ALIASES });
   return aliasCache;
@@ -258,18 +262,30 @@ export function productWords(): string[] {
   return [...words];
 }
 
-/** The word to SHOW: the brand name where foxden accepts it, else the id. */
+/** The name an app goes by on every screen: Customers (`app-names.ts`). */
+export function plainName(id: string): string {
+  return plainNameOf(id, catalog().find((e) => e.id === id)?.name ?? id);
+}
+
+/** The plain name with the product's own beside it, where a person meets the app for the first time: "Customers (Fennec)". */
+export function fullName(id: string): string {
+  const own = catalog().find((e) => e.id === id)?.name ?? id;
+  const plain = plainName(id);
+  return plain === own ? own : `${plain} (${own})`;
+}
+
+/** The word to type for an app, as every hint prints it: its plain name in lower case. */
 export function displayWord(id: string): string {
-  const name = catalog().find((e) => e.id === id)?.name.toLowerCase();
-  return name !== undefined && canonicalProductId(name) === id ? name : id;
+  const word = plainName(id).toLowerCase();
+  return canonicalProductId(word) === id ? word : id;
 }
 
 /** The operator's (or a distribution's) install switch: a product named here is
- * not offered or accepted by `foxden init`, and `foxden list` says why. Runtime,
+ * not offered or accepted by `foxden install`, and `foxden install --list` says why. Runtime,
  * not compiled in: `NOT_INSTALLABLE` is the founder's ruling and this cannot
  * turn it back on. Operate commands ignore it: an installed product keeps its
  * `status`, `update`, `backup`, … */
-export const DISABLED_PRODUCTS_ENV = "FOXDEN_DISABLED_PRODUCTS";
+const DISABLED_PRODUCTS_ENV = "FOXDEN_DISABLED_PRODUCTS";
 
 /** The ids `FOXDEN_DISABLED_PRODUCTS` names (comma- or space-separated, any word
  * `canonicalProductId` takes), or a usage error naming the word it cannot place. */
@@ -282,9 +298,9 @@ export function disabledProducts(env: Readonly<Record<string, string | undefined
       const near = didYouMean(word.toLowerCase(), productWords());
       return {
         error:
-          `foxden: ${DISABLED_PRODUCTS_ENV} names "${word}", which is not a product.` +
+          `foxden: ${DISABLED_PRODUCTS_ENV} names "${word}", which is not an app.` +
           (near ? ` Did you mean \`${near}\`?` : "") +
-          `\n  → the products: ${productWordsHint(listedCatalog().map((e) => e.id))}.`,
+          `\n  → the apps: ${productWordsHint(listedCatalog().map((e) => e.id))}.`,
       };
     }
     if (!ids.includes(id)) ids.push(id);
@@ -302,14 +318,10 @@ export function switchedOffLine(name: string): string {
   return `${name} is switched off here by ${DISABLED_PRODUCTS_ENV}; take it off that list to install it`;
 }
 
-/** The listed products (`listedCatalog`) as an operator would type them, with the
- * manifest id where they differ: `arctic (recall)`. Every refusal prints this
- * one string; it was spelt out in four places before (audit E). `init` passes
- * its installable ids instead, so it never lists a product it refuses. */
+/** The apps as a person types them. Every refusal prints this one string. `init` passes its installable ids instead, so
+ * it never lists an app it refuses. */
 export function productWordsHint(
   ids: readonly string[] = Object.keys(MANIFEST_FACTS).filter((id) => MANIFEST_FACTS[id]!.installable),
 ): string {
-  return ids
-    .map((id) => (displayWord(id) === id ? id : `${displayWord(id)} (${id})`))
-    .join(", ");
+  return ids.map(displayWord).join(", ");
 }

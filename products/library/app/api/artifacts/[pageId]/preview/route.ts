@@ -7,8 +7,8 @@ import { memberFrame } from "@/lib/artifacts/frames";
 import { baseParam, readBody } from "@/lib/artifacts/http";
 
 /**
- * POST /api/artifacts/<pageId>/preview?base=<version|none>: a frame for the editor's unsaved source, with
- * the base version's files (lib/artifacts/frames.ts). The body is the HTML. Nothing is saved.
+ * POST /api/artifacts/<pageId>/preview?base=<version|none>: a frame for the editor's unsaved HTML. Nothing
+ * is saved.
  */
 export const runtime = "nodejs";
 

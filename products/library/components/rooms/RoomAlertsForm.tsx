@@ -11,10 +11,7 @@ import { setRoomAlertsAction } from "@/app/(app)/rooms/[id]/settings/alerts-acti
 import styles from "./rooms.module.css";
 import visits from "./visits.module.css";
 
-/**
- * A room's alerts: what it tells its owner, in the inbox and by email while email is set up (each
- * person chooses which in Settings), and a Slack channel, offered only while the operator has set a bot token.
- */
+/** The Slack channel is offered only while the operator has set a bot token. */
 export function RoomAlertsForm({ roomId, manage, slack, mail, values }: { roomId: string; manage: boolean; slack: boolean; mail: boolean; values: { kinds: AlertKind[]; slackChannel: string } }) {
   return (
     <ActionForm<ActionState> action={setRoomAlertsAction.bind(null, roomId)} className={`${styles.form} ${visits.alertsBlock}`} onError={toastRefusal("The alerts were not saved")}>

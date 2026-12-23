@@ -73,8 +73,10 @@ case "$*" in
   *" exec -T db psql "*"FROM contacts"*)           echo "${STUB_CONTACTS:-9}"; exit 0 ;;
   *" exec -T db psql "*"has_table_privilege('fennec_app'"*) echo "${STUB_GRANTS:-t}"; exit 0 ;;
   "compose -f docker-compose.deploy.yml stop "*) exit 0 ;;
+  "compose -f docker-compose.deploy.yml start "*) exit 0 ;;
   "compose -f docker-compose.deploy.yml up -d"*) exit 0 ;;
   "compose -f docker-compose.deploy.yml -f docker-compose.foxden.yml stop "*) exit 0 ;;
+  "compose -f docker-compose.deploy.yml -f docker-compose.foxden.yml start "*) exit 0 ;;
   "compose -f docker-compose.deploy.yml -f docker-compose.foxden.yml up -d"*) exit 0 ;;
 esac
 echo "stub docker: unexpected call: $*" >&2
@@ -143,7 +145,13 @@ assert_eq "encrypted archive, no passphrase: exit 2" "$RC" 2
 assert_contains "encrypted archive, no passphrase: says so" "$(cat "$OUT")" "no BACKUP_PASSPHRASE"
 run_case bad_flag -- "$CASE/archives/$ARCHIVE" --frobnicate
 assert_eq "unknown flag: exit 2" "$RC" 2
-for c in no_args missing wrong_product2 no_sibling2 no_pass bad_flag; do
+# In the suite container (its updater row is parked there): no app container to stop, so no restore under it.
+mkdir -p "$WORK/suite/parked-updater-rows"
+printf 'UPDATER_STACK_DIR=%s\n' "$WORK/in_suite/stack" > "$WORK/suite/parked-updater-rows/row.env"
+run_case in_suite SUITE_DIR="$WORK/suite" -- "$CASE/archives/$ARCHIVE"
+assert_eq "runs in the suite container: exit 2" "$RC" 2
+assert_contains "runs in the suite container: says the way out" "$(cat "$OUT")" "adopt.sh back"
+for c in no_args missing wrong_product2 no_sibling2 no_pass bad_flag in_suite; do
   [ -s "$WORK/$c/docker.log" ] && bad "$c: docker was called" || ok "$c: docker never called"
 done
 
@@ -152,7 +160,7 @@ run_case dry -- "$CASE/archives/$ARCHIVE" --dry-run
 assert_eq "dry-run: exit 0" "$RC" 0
 assert_contains "dry-run: names the archive" "$(cat "$OUT")" "$ARCHIVE"
 assert_contains "dry-run: names the uploads sibling" "$(cat "$OUT")" "codefox_crm-uploads-$STAMP.tar.gpg"
-assert_contains "dry-run: names the services it would stop" "$(cat "$OUT")" "stop: app worker mcp acquisition-worker"
+assert_contains "dry-run: names the services it would stop" "$(cat "$OUT")" "stop: app worker"
 assert_contains "dry-run: names the pre-restore copy" "$(cat "$OUT")" "codefox_crm.pre-restore-"
 assert_contains "dry-run: says nothing changed" "$(cat "$OUT")" "nothing was changed"
 [ -s "$LOG" ] && bad "dry-run: docker was called" || ok "dry-run: docker never called"
@@ -162,7 +170,7 @@ assert_contains "dry-run: says nothing changed" "$(cat "$OUT")" "nothing was cha
 run_case happy -- "$CASE/archives/$ARCHIVE"
 assert_eq "happy: exit 0" "$RC" 0
 assert_contains "happy: logs OK with the counts" "$(cat "$OUT")" "OK: restored $ARCHIVE — 40 tables, 10 migrations applied, 3 users, 12 leads, 4 deals, 9 contacts, 2 uploaded files"
-assert_before "happy: stop before the copy-aside"     "$LOG" "stop app worker mcp acquisition-worker" "pg_dump"
+assert_before "happy: stop before the copy-aside"     "$LOG" "stop app worker" "pg_dump"
 assert_before "happy: copy-aside before the drop"     "$LOG" "pg_dump" "DROP DATABASE"
 assert_before "happy: drop before pg_restore"         "$LOG" "DROP DATABASE" "pg_restore"
 assert_before "happy: pg_restore before the unpack"   "$LOG" "pg_restore" "set -e; d="
@@ -198,7 +206,8 @@ run_case predump_fails STUB_PREDUMP_FAIL=1 -- "$CASE/archives/$ARCHIVE"
 assert_eq "copy-aside fails: exit 1" "$RC" 1
 assert_absent "copy-aside fails: nothing was dropped" "$(cat "$LOG")" "DROP DATABASE"
 assert_contains "copy-aside fails: says nothing was dropped" "$(cat "$OUT")" "nothing was dropped"
-assert_contains "copy-aside fails: app services started again" "$(cat "$LOG")" "up -d app worker mcp acquisition-worker"
+assert_contains "copy-aside fails: app started again" "$(cat "$LOG")" "compose -f docker-compose.deploy.yml start app"
+assert_contains "copy-aside fails: worker started again" "$(cat "$LOG")" "compose -f docker-compose.deploy.yml start worker"
 
 # ---- 5. a failure AFTER the drop: app stays down, the copy is named --------
 run_case restore_fails STUB_RESTORE_FAIL=1 -- "$CASE/archives/$ARCHIVE"

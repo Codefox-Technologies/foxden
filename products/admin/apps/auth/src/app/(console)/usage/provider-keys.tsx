@@ -10,14 +10,7 @@ import { PASTEABLE_PROVIDERS, keyServices, type PasteableProviderId, type Provid
 import { PROVIDERS } from "@/modules/llm/providers";
 import { removeLlmProviderKeyAction, saveLlmProviderKeyAction } from "../actions";
 
-/**
- * The providers the gateway can call (`modules/llm/keys.ts`): one row each, with what its key serves and who added
- * it. A key's value is never on this page, not even a fragment: once pasted it is encrypted and only the gateway
- * reads it.
- *
- * It is the first part of the Set up card on `/usage`, drawn in both states of that page: pasting the first key is
- * how an estate with none gets one. `#providers` is the anchor other pages link to.
- */
+/** A key's value is never on this page, not even a fragment. Other pages link to `#providers`. */
 export function ProviderKeys({
   rows,
   envKeys,
@@ -25,7 +18,7 @@ export function ProviderKeys({
   disabled,
 }: {
   rows: ProviderKeyRow[];
-  /** Vendors whose env key is set, read without the kill switch so the page can say both. */
+  /** Read without the kill switch, so the page can say both. */
   envKeys: readonly string[];
   canWrite: boolean;
   /** `LLM_GATEWAY_DISABLED` is set: every key is unread until it is lifted. */
@@ -67,8 +60,6 @@ export function ProviderKeys({
                     <IdentCell
                       title={PROVIDERS[id].label}
                       sub={
-                        // The second line of an identity cell stays on one line and ends in an ellipsis: this one
-                        // names a person and a date, so it wraps instead.
                         <span className="whitespace-normal">
                           {row ? (
                             <>
@@ -114,14 +105,16 @@ export function ProviderKeys({
 
       {canWrite && (
         <StickyDisclosure flush defaultOpen={shown.length === 0} summary="Add a key">
-          {/* The first key turns the AI page from its setup state into its spend state and draws this card anew, so the
-              "Saved" is a toast: a notice in the form would be gone before anyone read it. */}
+          {/*
+           * The first key redraws this card, so "Saved" is a toast: a notice in the form would be gone before anyone
+           * read it.
+           */}
           <ActionForm action={saveLlmProviderKeyAction} submitLabel="Save key" tone="primary" noticeAsToast>
             <FormGrid>
               <Field label="Key" hint="Stored encrypted. Never shown again.">
                 <Input name="key" type="password" required autoComplete="off" spellCheck={false} />
               </Field>
-              <Field label="Provider" hint="Choose one for a DeepSeek or Moonshot key: they look like OpenAI's. An OpenAI or Voyage key serves search by meaning only.">
+              <Field label="Provider" hint="Choose one for a DeepSeek or Moonshot key: they look like OpenAI's. An OpenAI key serves search by meaning and pictures; a Voyage key, search by meaning only.">
                 <Select name="provider" defaultValue="">
                   <option value="">Recognise it from the key</option>
                   {PASTEABLE_PROVIDERS.map((id) => (
@@ -139,9 +132,8 @@ export function ProviderKeys({
   );
 }
 
-const SERVICE_WORDS = { chat: "chat", transcribe: "speech-to-text", speak: "voice", embed: "embeddings" } as const;
+const SERVICE_WORDS = { chat: "chat", transcribe: "speech-to-text", speak: "voice", embed: "embeddings", image: "pictures" } as const;
 
-/** What one key for this vendor serves, from the suite's capability matrix. */
 function ServicesCell({ provider }: { provider: PasteableProviderId }) {
   return (
     <span className="inline-flex flex-wrap gap-1">

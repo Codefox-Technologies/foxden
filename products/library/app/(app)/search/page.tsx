@@ -6,7 +6,7 @@ import { askOffered } from "@/lib/ask/limits";
 import { requirePageUser, viewerOf } from "@/lib/auth/require";
 import { getDb } from "@/lib/db/client";
 import { pageFacts } from "@/lib/pages/overview";
-import { getPage, recentPages } from "@/lib/pages/queries";
+import { getPage, pageWithTitle } from "@/lib/pages/queries";
 import { listPeople } from "@/lib/people/people";
 import { RANKED, SEARCH_LIMIT, type SnippetPart } from "@/lib/search/query";
 import { hybridSearch, SEARCH_MODES } from "@/lib/search/hybrid";
@@ -17,7 +17,6 @@ import { anothersPersonal, canEditPages, getSpace, listSpaces } from "@/lib/spac
 import { CreateLinkedPage } from "@/components/links/CreateLinkedPage";
 import { AskBox } from "@/components/ask/AskBox";
 import { pageGlyph } from "@/components/kinds";
-import { PageRows } from "@/components/pages/PageRows";
 import { RenditionLinks } from "@/components/pages/RenditionLinks";
 import { PageGlyphIcon } from "@/components/spaces/PageGlyph";
 import { Button, Input } from "@/packages/brand/react/controls";
@@ -38,27 +37,13 @@ type Params = { searchParams: Promise<Record<string, string | string[] | undefin
 
 function Snippet({ parts }: { parts: SnippetPart[] }) {
   if (!parts.length) return null;
-  // A match from the middle of a page starts mid-sentence: say that it does.
   const cut = /^\p{Ll}/u.test(parts[0]!.text);
   return <p className="lib-snippet">{cut && "… "}{parts.map((p, i) => (p.hit ? <mark key={i}>{p.text}</mark> : <span key={i}>{p.text}</span>))}</p>;
 }
 
-/** How many spaces the row above the results offers to narrow to; the rest are in Filter. */
 const SPACES_OFFERED = 4;
 
-/**
- * Search (§13.1) is for the page whose title you do not know: the palette jumps to a title, this reads every readable
- * page's title, headings, text, tags and file text, and shows each match where it is, with the words that matched,
- * the page it sits under and who changed it last. Title matches come first. The search box is in the head on every
- * state, so it never moves. Before a search it is not a blank screen:
- * the pages this person opened last, and how to say what they mean (a phrase, a word to leave out). The spaces the
- * matches are in are one press above them; space, branch of the tree, kind, author, tag and when it changed are in
- * Filter. The count is of what the reader may open, never more. A GET form, so a search is a link. The best fifty show
- * first and "Show 50 more" adds the next (`shown`, in the link). Under every answer is what to do when it is not the
- * one: ask the question of Ask (§13.2, wherever Ask is offered), search without the filters, or write the page.
- * Where hybrid search is on (0052) pages are also found by meaning, merged with the word ranking, and one found by
- * meaning alone says so; "Match: Words only" (`mode=keyword`) searches by words alone.
- */
+/** The count is of what the reader may open, never more. `mode=keyword` searches by words alone. */
 export default async function SearchPage({ searchParams }: Params) {
   const user = await requirePageUser();
   const viewer = viewerOf(user);
@@ -66,7 +51,6 @@ export default async function SearchPage({ searchParams }: Params) {
   const q = textParam(sp.q) ?? "";
   const kind = enumParam(sp.kind, Object.keys(KINDS) as Array<keyof typeof KINDS>);
   const since = enumParam(sp.since, Object.keys(SINCE) as Array<keyof typeof SINCE>);
-  // Words and meaning where hybrid search is on (0052); `mode=keyword` asks for words alone.
   const mode = enumParam(sp.mode, SEARCH_MODES);
   const filters = {
     space: textParam(sp.space) ?? "",
@@ -77,16 +61,14 @@ export default async function SearchPage({ searchParams }: Params) {
     branch: textParam(sp.branch) ?? "",
     mode: mode ?? "",
   };
-  const [spaces, people, branch, ask, hybrid, recents] = await Promise.all([
+  const [spaces, people, branch, ask, hybrid] = await Promise.all([
     listSpaces(getDb(), viewer),
     listPeople(getDb(), viewer),
     filters.branch ? getPage(getDb(), viewer, filters.branch) : null,
     askOffered(getDb(), viewer.organisationId),
     hybridStatus(getDb(), viewer.organisationId),
-    q ? [] : recentPages(getDb(), viewer),
   ]);
   const space = spaces.find((s) => s.slug === filters.space);
-  // How many to show: the best fifty, and fifty more for each "Show 50 more", as far as the ranked ones go.
   const asked = Math.ceil(Number(textParam(sp.shown)) / SEARCH_LIMIT) * SEARCH_LIMIT;
   const limit = Number.isFinite(asked) && asked > SEARCH_LIMIT ? Math.min(asked, RANKED) : SEARCH_LIMIT;
   const results = q
@@ -100,9 +82,8 @@ export default async function SearchPage({ searchParams }: Params) {
         changedAfter: since ? new Date(Date.now() - SINCE[since][1] * 86_400_000) : undefined,
       }, { limit, mode })
     : null;
-  // What each result is, for its icon: a PDF, a Word file, an image, a folder or a doc.
   const [facts, details] = await Promise.all([
-    pageFacts(getDb(), viewer, results ? [...results.hits, ...results.notSearchable].map((h) => h.id) : recents.map((p) => p.id)),
+    pageFacts(getDb(), viewer, results ? [...results.hits, ...results.notSearchable].map((h) => h.id) : []),
     hitDetails(getDb(), viewer, results?.hits.map((h) => h.id) ?? []),
   ]);
   const glyph = (h: { id: string; kind: "doc" | "file" | "artifact" }) => pageGlyph(facts.get(h.id) ?? { kind: h.kind });
@@ -115,7 +96,6 @@ export default async function SearchPage({ searchParams }: Params) {
     { name: "author", label: "Author", anyLabel: "Anyone", options: people.map((p) => ({ value: p.id, label: p.name, avatar: p.name })) },
     { name: "since", label: "Changed", anyLabel: "Any time", options: Object.entries(SINCE).map(([value, [label]]) => ({ value, label })) },
     { name: "tag", label: "Tag", options: [], entry: { kind: "text" } },
-    // Only where meaning can be searched: elsewhere every search is by words alone, and there is nothing to choose.
     ...(hybrid.state === "on"
       ? [{ name: "mode", label: "Match", anyLabel: "Words and meaning", options: [{ value: "keyword", label: "Words only" }] }]
       : []),
@@ -123,14 +103,11 @@ export default async function SearchPage({ searchParams }: Params) {
 
   const filtered = Object.entries(filters).some(([k, v]) => k !== "mode" && Boolean(v));
   const shown = results?.hits.length ?? 0;
-  // The rest of what matched, fifty at a time; the link lands on the first of them.
   const more = results && results.total > shown && shown < RANKED ? Math.min(SEARCH_LIMIT, results.total - shown) : 0;
   const moreHref = `${hrefWith("/search", { q, ...filters, shown: shown + SEARCH_LIMIT })}#hit-${shown + 1}`;
   const summary = !results ? null : results.total === 0 ? "No results" : `${results.total} ${results.total === 1 ? "result" : "results"}`;
 
-  // What the band says, and what names the table it heads.
   const count = !results ? null : results.total === 0 ? "No results" : results.total > shown ? `The best ${shown} of ${results.total} results` : summary;
-  // The search itself, in the head on every state of the screen, so it never moves: the words, Search and the one Filter.
   const form = (
     <Form action="/search" className="lib-search-form" role="search" aria-label="Search pages">
       <Input type="search" name="q" defaultValue={q} placeholder="Search every page you can open" aria-label="Search for" autoComplete="off" autoFocus={!q} className="fx-toolbar-grow" data-fx-search />
@@ -157,12 +134,12 @@ export default async function SearchPage({ searchParams }: Params) {
   // The space a followed link's missing page would be written in, checked again here: only one this person may write in.
   const writeSpace = textParam(sp.write) ? await getSpace(getDb(), viewer, { id: textParam(sp.write)! }) : null;
   const writeIn = writeSpace && writeSpace.kind !== "mirrored" && canEditPages(writeSpace) ? { id: writeSpace.id, name: writeSpace.name } : null;
-  // Where a page named as the search would be written, when no page is called that: the space searched in, else this
-  // person's own (never an agent's personal space they manage beside it, `anothersPersonal`), and only one they may write in.
+  // Only a space they may write in, and never an agent's personal space they manage beside it.
   const own = [space, spaces.find((s) => s.kind === "personal" && !anothersPersonal(s, viewer))].find((s) => s && s.kind !== "mirrored" && canEditPages(s));
   const sameTitle = results?.hits.find((h) => h.title.trim().toLowerCase() === q.trim().toLowerCase());
-  const named = !!sameTitle;
-  const startIn = results && !writeIn && own && !named && q.trim().length <= 120 ? { id: own.id, name: own.name } : null;
+  const destination = writeIn ?? (results && own && !sameTitle && q.trim().length <= 120 ? own : null);
+  const existing = destination && q ? await pageWithTitle(getDb(), viewer, destination.id, q) : null;
+  const startIn = !writeIn && !existing ? destination : null;
   // The spaces the matches are in, most matches first, when every match is on the screen (so each count is whole).
   const inSpaces = new Map<string, { name: string; n: number }>();
   for (const h of results?.hits ?? []) inSpaces.set(h.space.slug, { name: h.space.name, n: (inSpaces.get(h.space.slug)?.n ?? 0) + 1 });
@@ -181,8 +158,8 @@ export default async function SearchPage({ searchParams }: Params) {
         <PageHeader title="Search" description="Find a page by any words in it: its title, its text, or the text of a file." />
         {form}
       </PageBand>
-      {/* Arrived by a link to a page not written yet (app/(app)/p/[id]/link): say so, and offer to write it. */}
-      {writeIn && q && (
+      {writeIn && q && existing && <p role="status"><Link href={`/p/${existing.id}`}>Open {q} in {writeIn.name}</Link></p>}
+      {writeIn && q && !existing && (
         <div className="lib-banner" role="status">
           {/* A link by title finds its page in its own space; a page of that title elsewhere (moved to a space not every
               reader of the link can open, say) is offered, never claimed as missing. */}
@@ -195,13 +172,10 @@ export default async function SearchPage({ searchParams }: Params) {
               <b>{q}</b> is not written yet. It would be a page in {writeIn.name}.
             </span>
           )}
-          <CreateLinkedPage spaceId={writeIn.id} title={q} />
+          <CreateLinkedPage spaceId={writeIn.id} title={q} spaceName={writeIn.name} />
         </div>
       )}
-      {/* One card, as every list is drawn (den canon v9, 7.4): its band says how many matched and narrows them to one
-          of the spaces they are in, then what matched. */}
       {results ? (
-        // The lists' one grammar (ruling C): the header row, then a row a page, its matching words under its name.
         <Table
           caption={count ?? "Results"}
           className="lib-hit-table"
@@ -234,7 +208,6 @@ export default async function SearchPage({ searchParams }: Params) {
           </THead>
           <TBody>
             {results.hits.length === 0 && (
-              // Never a dead end: what to try is said here, and what to do instead is under the card.
               <TableEmpty
                 columns={3}
                 filtered
@@ -259,7 +232,6 @@ export default async function SearchPage({ searchParams }: Params) {
                         <Chip tone="info" size="sm" className="lib-meaning-chip">By meaning</Chip>
                       )}
                       <Snippet parts={h.snippet} />
-                      {/* H8: the one hit for a document, its other formats beside it. */}
                       {h.renditions?.length ? (
                         <p className="fx-hint">
                           Also as: <RenditionLinks renditions={h.renditions} />
@@ -288,12 +260,7 @@ export default async function SearchPage({ searchParams }: Params) {
       ) : (
         <>
           <div className="lib-search-start">
-            {recents.length > 0 && (
-              <section className="lib-section" aria-labelledby="search-recent">
-                <h2 id="search-recent">Recently opened</h2>
-                <PageRows pages={recents} facts={facts} when />
-              </section>
-            )}
+            {filtered && <p className="fx-hint">Enter a search term to apply your filters.</p>}
             <section className="lib-section" aria-labelledby="search-how">
               <h2 id="search-how">Say what you mean</h2>
               <dl className="lib-search-tips">
@@ -334,7 +301,6 @@ export default async function SearchPage({ searchParams }: Params) {
                 <span>
                   <b>Ask it as a question.</b> Ask reads the pages you can open and writes an answer, with the pages it came from.
                 </span>
-                {/* Words that read as a question are asked as the drawer opens; a word or two waits in its box to be made one. */}
                 <AskBox question={q} asked={q.trim().split(/\s+/).length >= 3} label="Ask" size="sm" />
               </li>
             )}
@@ -349,9 +315,9 @@ export default async function SearchPage({ searchParams }: Params) {
             {startIn && (
               <li>
                 <span>
-                  <b>Write it.</b> No page {space ? `in ${space.name} ` : ""}is called “{q.trim()}” yet. {space ? "Start it there." : `It would be a page in ${startIn.name}.`}
+                  <b>Write it.</b> Create “{q.trim()}” as a new page.
                 </span>
-                <CreateLinkedPage spaceId={startIn.id} title={q.trim()} />
+                <CreateLinkedPage spaceId={startIn.id} title={q.trim()} spaceName={startIn.name} />
               </li>
             )}
           </ul>

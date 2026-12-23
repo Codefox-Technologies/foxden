@@ -1,9 +1,9 @@
 /**
- * Pure tenancy primitives: one org per verified email domain, its id derived from the domain.
- * Configuration arrives as an argument, so these run in Edge, Node and tests alike.
+ * One org per verified email domain, its id derived from the domain. Configuration arrives as an argument, so this
+ * runs in Edge, Node and tests.
  */
 
-/** A tenant. `id` is derived from `domain` via {@link orgIdForDomain}. */
+/** `id` is derived from `domain` via {@link orgIdForDomain}. */
 export interface Org {
   id: string;
   domain: string;
@@ -79,9 +79,8 @@ export function freeMailDomainsIn(value: string | undefined | null): string[] {
 }
 
 /**
- * What a sign-in domain setting says when it lists a free-mail domain. A domain here means "everyone at it is one of
- * us", which is true of acme.com and false of gmail.com: listing it would admit every account at the provider. One
- * sentence for every product, `key` being the variable the operator has to fix.
+ * Null when the setting lists no free-mail domain. A domain here means "everyone at it is one of us", so listing
+ * gmail.com would admit every account at the provider. `key` is the variable the operator has to fix.
  */
 export function freeMailDomainIssue(key: string, value: string | undefined | null): string | null {
   const found = freeMailDomainsIn(value);

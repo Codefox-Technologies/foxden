@@ -27,7 +27,10 @@ import { readFileSync } from "node:fs";
 import { and, eq, sql as dsql } from "drizzle-orm";
 import { encryptSecret } from "@/lib/crypto/secretbox";
 import { db, sql } from "@/lib/db/client";
-import { answers as answerRows, deliveries, deliveryAttempts, destinations, forms, notifications, recipients, responses, users } from "@/lib/db/schema";
+import { answers as answerRows, deliveries, deliveryAttempts, destinations, forms, recipients, responses, users } from "@/lib/db/schema";
+import { formHasCaptcha } from "@/lib/anti-spam/captcha";
+import { defaultFennecMapping } from "@/lib/destinations/fennec-fields";
+import { getPairing } from "@/lib/destinations/pairing";
 import { newId } from "@/lib/ids";
 import { addRecipients } from "@/lib/recipients/service";
 import { writeAudit } from "@/lib/audit/write";
@@ -666,12 +669,14 @@ async function dateHistory(made: Array<{ id: string; setUpDays: number }>, touch
   await db.execute(dsql`
     update audit_events a set at = r.submitted_at + interval '3 hours' from responses r
     where a.action = 'response.spam_accept' and a.target_type = 'response' and a.target_id = r.id and r.form_id in ${ids} and r.submitted_at is not null`);
-  // The bell keeps one unread notice per form and kind: it rang for the newest answer of that kind.
+  // The bell keeps one unread notice per form and kind (its group key is "<event>:<form id>"): it rang for the newest
+  // answer of that kind.
   await db.execute(dsql`
-    update notifications n set created_at = coalesce(
-      (select max(r.submitted_at) from responses r where r.form_id = n.form_id and r.suspected_spam = (n.event = 'response.spam') and r.deleted_at is null),
+    update inbox_notices n set created_at = coalesce(
+      (select max(r.submitted_at) from responses r
+        where r.form_id = split_part(n.group_key, ':', 2) and r.suspected_spam = (split_part(n.group_key, ':', 1) = 'response.spam') and r.deleted_at is null),
       n.created_at)
-    where n.form_id in ${ids} and n.event in ('response.submitted', 'response.spam')`);
+    where n.read_at is null and split_part(n.group_key, ':', 1) in ('response.submitted', 'response.spam') and split_part(n.group_key, ':', 2) in ${ids}`);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -711,33 +716,38 @@ async function inviteOnboarding(formId: string, actor: { type: "user"; id: strin
 }
 
 interface DestinationSpec {
-  type: "email_notify" | "auto_reply" | "webhook";
+  type: "email_notify" | "auto_reply" | "webhook" | "fennec";
   config: Record<string, unknown>;
   frequency?: "immediate" | "hourly" | "daily";
   /** `ok`: every answer was delivered. `dead`: delivered at first, then the receiver went away and it gave up. */
   history?: "ok" | "dead" | "retry";
   disabledReason?: string;
 }
-/** Where each form's answers go (the receivers are mailboxes and hooks that exist only in the demo). */
-function destinationsOf(key: string, fieldIds: { email: string }, mail: { tamsin: string; ruth: string; jonah: string }): DestinationSpec[] {
+/**
+ * Where each form's answers go (the receivers are mailboxes and hooks that exist only in the demo). An auto-reply is
+ * here only when the form could send one (it needs a captcha), and Quote requests goes to Fennec where the two are
+ * connected, so a quote asked for in the demo is a lead a moment later.
+ */
+function destinationsOf(key: string, fieldIds: { email: string }, mail: { tamsin: string; ruth: string; jonah: string }, can: { reply: boolean; lead: boolean }): DestinationSpec[] {
   const notify = (to: string[], extra: Partial<DestinationSpec> = {}): DestinationSpec => ({ type: "email_notify", config: { type: "email_notify", to, subject: "New answer" }, history: "ok", ...extra });
-  const reply: DestinationSpec = { type: "auto_reply", config: { type: "auto_reply", emailFieldId: fieldIds.email, includeAnswers: true, includeRightsLink: true }, history: "ok" };
+  const reply: DestinationSpec[] = can.reply ? [{ type: "auto_reply", config: { type: "auto_reply", emailFieldId: fieldIds.email, includeAnswers: true, includeRightsLink: true }, history: "ok" }] : [];
+  const lead: DestinationSpec[] = can.lead ? [{ type: "fennec", config: { type: "fennec", mapping: defaultFennecMapping(QUOTE.fields as Array<{ key: string; label: string; type: string }>) } }] : [];
   const hook = (url: string, extra: Partial<DestinationSpec> = {}): DestinationSpec => ({ type: "webhook", config: { type: "webhook", url, events: ["response.submitted"], profile: "standard" }, history: "ok", ...extra });
   switch (key) {
     case "website-enquiries":
-      return [notify([mail.tamsin, mail.ruth]), reply, hook("https://hooks.example.com/larkmoor/crm-sync", { history: "dead", disabledReason: "receiver gone (410)" })];
+      return [notify([mail.tamsin, mail.ruth]), ...reply, hook("https://hooks.example.com/larkmoor/crm-sync", { history: "dead", disabledReason: "receiver gone (410)" })];
     case "quote-requests":
-      return [notify([mail.tamsin], { frequency: "daily", history: undefined }), reply];
+      return [notify([mail.tamsin], { frequency: "daily", history: undefined }), ...reply, ...lead];
     case "customer-feedback":
       return [hook("https://hooks.example.com/larkmoor/nps", { history: "retry" }), notify([mail.ruth])];
     case "delivery-problems":
       return [notify([mail.jonah, mail.ruth])];
     case "site-surveys":
-      return [notify([mail.ruth]), reply];
+      return [notify([mail.ruth]), ...reply];
     case "customer-onboarding":
-      return [notify([mail.ruth]), reply];
+      return [notify([mail.ruth]), ...reply];
     case "open-day-registration":
-      return [reply, notify([mail.jonah], { frequency: "daily", history: undefined })];
+      return [...reply, notify([mail.jonah], { frequency: "daily", history: undefined })];
     case "installer-applications":
       return [notify([mail.jonah])];
     default:
@@ -746,7 +756,9 @@ function destinationsOf(key: string, fieldIds: { email: string }, mail: { tamsin
 }
 
 async function addDestinations(formId: string, key: string, actor: { type: "user"; id: string }, mail: { tamsin: string; ruth: string; jonah: string }, createdAt: Date): Promise<number> {
-  const specs = destinationsOf(key, { email: "email" }, mail);
+  const [form] = await db.select({ settings: forms.settings }).from(forms).where(eq(forms.id, formId)).limit(1);
+  const can = { reply: await formHasCaptcha(form?.settings), lead: (await getPairing("fennec")) !== null };
+  const specs = destinationsOf(key, { email: "email" }, mail, can);
   const sent = await db.select({ id: responses.id, at: responses.submittedAt }).from(responses).where(and(eq(responses.formId, formId), eq(responses.status, "submitted"), eq(responses.suspectedSpam, false), dsql`${responses.deletedAt} is null`)).orderBy(dsql`${responses.submittedAt} asc`);
   let failed = 0;
   for (const spec of specs) {
@@ -794,18 +806,35 @@ async function addDestinations(formId: string, key: string, actor: { type: "user
  */
 async function bellHistory(): Promise<void> {
   await db.execute(dsql`
-    insert into notifications (id, user_id, event, form_id, form_name, response_id, recipient_id, detail, count, read_at, created_at)
-    select 'ntf_' || substr(md5(random()::text || n.id || u.id), 1, 16), u.id, n.event, n.form_id, n.form_name, n.response_id, n.recipient_id, n.detail, n.count, null, n.created_at
-    from notifications n
+    insert into inbox_notices (id, user_id, topic, title, body, href, actor_name, tone, group_key, count, in_inbox, read_at, created_at)
+    select 'ntc_' || substr(md5(random()::text || n.id || u.id), 1, 24), u.id, n.topic, n.title, n.body, n.href, n.actor_name, n.tone, n.group_key, n.count, true, null, n.created_at
+    from inbox_notices n
     join users demo on demo.id = n.user_id and demo.role = 'admin'
-    join forms f on f.id = n.form_id
+    join forms f on f.id = split_part(n.group_key, ':', 2)
     join users u on u.id = f.created_by and u.role <> 'admin' and u.kind = 'person'
-    where n.read_at is null
+    where n.read_at is null and n.group_key is not null
     on conflict do nothing`);
+  // The read history behind each unread notice, worded and linked as Pampas words a notice that counts several events.
   await db.execute(dsql`
-    insert into notifications (id, user_id, event, form_id, form_name, response_id, recipient_id, detail, count, read_at, created_at)
-    select 'ntf_h' || substr(md5(n.id), 1, 15), n.user_id, n.event, n.form_id, n.form_name, null, null, n.detail, 3 + (length(n.form_name) % 6), n.created_at - interval '4 days' + interval '5 hours', n.created_at - interval '4 days'
-    from notifications n where n.read_at is null
+    insert into inbox_notices (id, user_id, topic, title, body, href, actor_name, tone, group_key, count, in_inbox, read_at, created_at)
+    select 'ntc_h' || substr(md5(n.id), 1, 23), n.user_id, n.topic,
+      case split_part(n.group_key, ':', 1)
+        when 'response.submitted' then h.n || ' new responses on ' || f.name
+        when 'response.spam' then h.n || ' responses on ' || f.name || ' held as suspected spam'
+        when 'recipient.completed' then h.n || ' invited people completed ' || f.name
+        when 'delivery.failed' then 'Webhook gave up on ' || h.n || ' deliveries for ' || f.name
+        else n.title end,
+      null,
+      case split_part(n.group_key, ':', 1)
+        when 'response.submitted' then '/forms/' || f.id || '/responses'
+        when 'recipient.completed' then '/forms/' || f.id || '/responses'
+        when 'response.spam' then '/forms/' || f.id || '/responses?filter=spam'
+        else n.href end,
+      n.actor_name, n.tone, null, h.n, true, n.created_at - interval '4 days' + interval '5 hours', n.created_at - interval '4 days'
+    from inbox_notices n
+    join forms f on f.id = split_part(n.group_key, ':', 2)
+    cross join lateral (select 3 + (length(f.name) % 6) as n) h
+    where n.read_at is null and n.group_key is not null
     on conflict do nothing`);
 }
 
@@ -870,10 +899,11 @@ async function main(): Promise<void> {
       // A delivery that gave up is news to the people who run the form.
       const [form] = await db.select({ name: forms.name, createdBy: forms.createdBy }).from(forms).where(eq(forms.id, m.id)).limit(1);
       for (const userId of new Set([owners.tamsin, form?.createdBy].filter((x): x is string => Boolean(x)))) {
-        await db
-          .insert(notifications)
-          .values({ id: newId("ntf"), userId, event: "delivery.failed", formId: m.id, formName: form!.name, detail: "webhook", count: failed, createdAt: new Date(now - 2 * HOUR) })
-          .onConflictDoNothing();
+        const title = failed > 1 ? `Webhook gave up on ${failed} deliveries for ${form!.name}` : `Webhook gave up on a delivery for ${form!.name}`;
+        await db.execute(dsql`
+          insert into inbox_notices (id, user_id, topic, title, href, tone, group_key, count, created_at)
+          values ('ntc_' || substr(md5(random()::text), 1, 24), ${userId}, 'deliveries', ${title}, ${`/forms/${m.id}/destinations`}, 'danger', ${`delivery.failed:${m.id}`}, ${failed}, ${new Date(now - 2 * HOUR).toISOString()}::timestamptz)
+          on conflict do nothing`);
       }
     }
   }

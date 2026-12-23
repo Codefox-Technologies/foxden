@@ -1,33 +1,14 @@
 {
-  "accept_campaign_prospect": {
+  "add_contact_to_sequence": {
     "params": [
-      "ownerId",
-      "prospectId",
-      "rejectionOverrideReason",
-      "selectedCompanyId"
+      "contactId",
+      "reason",
+      "requestId",
+      "sequenceId"
     ],
     "required": [
-      "prospectId"
-    ]
-  },
-  "add_bundle_to_quote": {
-    "params": [
-      "bundleId",
-      "quoteId"
-    ],
-    "required": [
-      "bundleId",
-      "quoteId"
-    ]
-  },
-  "add_company_alias": {
-    "params": [
-      "alias",
-      "companyId"
-    ],
-    "required": [
-      "alias",
-      "companyId"
+      "contactId",
+      "sequenceId"
     ]
   },
   "add_deal_contact": {
@@ -112,21 +93,6 @@
       "body"
     ]
   },
-  "add_quote_line": {
-    "params": [
-      "description",
-      "discountPct",
-      "productId",
-      "quantity",
-      "quoteId",
-      "taxPct",
-      "unit",
-      "unitPrice"
-    ],
-    "required": [
-      "quoteId"
-    ]
-  },
   "add_site_contact": {
     "params": [
       "contactId",
@@ -160,26 +126,6 @@
       "to"
     ]
   },
-  "advance_leads_status": {
-    "params": [
-      "leadIds",
-      "to"
-    ],
-    "required": [
-      "leadIds",
-      "to"
-    ]
-  },
-  "advance_partner_lead_status": {
-    "params": [
-      "partnerLeadId",
-      "to"
-    ],
-    "required": [
-      "partnerLeadId",
-      "to"
-    ]
-  },
   "agent_reads": {
     "params": [
       "companyId",
@@ -196,22 +142,6 @@
     ],
     "required": [
       "configuration"
-    ]
-  },
-  "apply_update": {
-    "params": [
-      "confirm",
-      "tag"
-    ],
-    "required": []
-  },
-  "archive_campaign": {
-    "params": [
-      "campaignId",
-      "confirm"
-    ],
-    "required": [
-      "campaignId"
     ]
   },
   "archive_contact": {
@@ -244,35 +174,6 @@
       "stageSlug"
     ]
   },
-  "ask_copilot": {
-    "params": [
-      "message",
-      "threadId"
-    ],
-    "required": [
-      "message"
-    ]
-  },
-  "assign_campaign_prospect": {
-    "params": [
-      "ownerId",
-      "prospectId"
-    ],
-    "required": [
-      "ownerId",
-      "prospectId"
-    ]
-  },
-  "assign_deals": {
-    "params": [
-      "dealIds",
-      "ownerId"
-    ],
-    "required": [
-      "dealIds",
-      "ownerId"
-    ]
-  },
   "assign_leads": {
     "params": [
       "leadIds",
@@ -282,14 +183,6 @@
       "leadIds",
       "ownerId"
     ]
-  },
-  "automatic_stage_moves": {
-    "params": [
-      "days",
-      "limit",
-      "reversedOnly"
-    ],
-    "required": []
   },
   "backfill_logos_and_photos": {
     "params": [
@@ -304,18 +197,6 @@
     "required": [
       "contactIds"
     ]
-  },
-  "call_activity": {
-    "params": [
-      "campaign",
-      "direction",
-      "from",
-      "outcome",
-      "ownerId",
-      "periodDays",
-      "to"
-    ],
-    "required": []
   },
   "call_target_progress": {
     "params": [
@@ -364,13 +245,6 @@
       "url"
     ]
   },
-  "clear_my_notifications": {
-    "params": [
-      "confirm",
-      "ids"
-    ],
-    "required": []
-  },
   "column_totals": {
     "params": [
       "columns",
@@ -414,16 +288,6 @@
       "provider"
     ]
   },
-  "convert_campaign_prospect": {
-    "params": [
-      "contactId",
-      "prospectId"
-    ],
-    "required": [
-      "contactId",
-      "prospectId"
-    ]
-  },
   "convert_partner_lead": {
     "params": [
       "agreementNotes",
@@ -456,30 +320,6 @@
     ],
     "required": [
       "list"
-    ]
-  },
-  "create_automation": {
-    "params": [
-      "actions",
-      "brandId",
-      "conditions",
-      "enabled",
-      "name",
-      "trigger"
-    ],
-    "required": [
-      "actions",
-      "name",
-      "trigger"
-    ]
-  },
-  "create_bundle": {
-    "params": [
-      "description",
-      "name"
-    ],
-    "required": [
-      "name"
     ]
   },
   "create_company": {
@@ -648,69 +488,6 @@
       "name"
     ]
   },
-  "create_price_list": {
-    "params": [
-      "currency",
-      "department",
-      "isDefault",
-      "name"
-    ],
-    "required": [
-      "currency",
-      "name"
-    ]
-  },
-  "create_product": {
-    "params": [
-      "description",
-      "name",
-      "sku",
-      "unit"
-    ],
-    "required": [
-      "name"
-    ]
-  },
-  "create_quote": {
-    "params": [
-      "dealId",
-      "discountPct",
-      "name",
-      "notes",
-      "priceListId",
-      "quoteDate",
-      "status",
-      "taxPct"
-    ],
-    "required": [
-      "dealId"
-    ]
-  },
-  "create_sequence": {
-    "params": [
-      "brandId",
-      "description",
-      "isActive",
-      "name",
-      "steps"
-    ],
-    "required": [
-      "brandId",
-      "name"
-    ]
-  },
-  "create_site": {
-    "params": [
-      "address",
-      "companyId",
-      "location",
-      "name"
-    ],
-    "required": [
-      "companyId",
-      "name"
-    ]
-  },
   "create_task": {
     "params": [
       "body",
@@ -727,22 +504,6 @@
       "title"
     ]
   },
-  "create_template": {
-    "params": [
-      "bodyHtml",
-      "brandId",
-      "isActive",
-      "name",
-      "slug",
-      "subject"
-    ],
-    "required": [
-      "bodyHtml",
-      "brandId",
-      "name",
-      "subject"
-    ]
-  },
   "deals_for_contact": {
     "params": [
       "contactId",
@@ -751,17 +512,6 @@
     ],
     "required": [
       "contactId"
-    ]
-  },
-  "decide_copilot_proposal": {
-    "params": [
-      "confirm",
-      "decision",
-      "messageId"
-    ],
-    "required": [
-      "decision",
-      "messageId"
     ]
   },
   "delete_activity": {
@@ -782,15 +532,6 @@
       "id"
     ]
   },
-  "delete_bundle": {
-    "params": [
-      "bundleId",
-      "confirm"
-    ],
-    "required": [
-      "bundleId"
-    ]
-  },
   "delete_call": {
     "params": [
       "callId",
@@ -800,13 +541,16 @@
       "callId"
     ]
   },
-  "delete_campaign": {
+  "delete_catalogue_item": {
     "params": [
-      "campaignId",
-      "confirm"
+      "confirm",
+      "from",
+      "id",
+      "kind"
     ],
     "required": [
-      "campaignId"
+      "id",
+      "kind"
     ]
   },
   "delete_company": {
@@ -852,24 +596,6 @@
     ],
     "required": [
       "meetingId"
-    ]
-  },
-  "delete_price_list": {
-    "params": [
-      "confirm",
-      "priceListId"
-    ],
-    "required": [
-      "priceListId"
-    ]
-  },
-  "delete_product": {
-    "params": [
-      "confirm",
-      "productId"
-    ],
-    "required": [
-      "productId"
     ]
   },
   "delete_quote": {
@@ -924,35 +650,13 @@
       "templateId"
     ]
   },
-  "disconnect_google": {
+  "disconnect_mailbox": {
     "params": [
-      "confirm"
-    ],
-    "required": []
-  },
-  "disconnect_microsoft": {
-    "params": [
-      "confirm"
-    ],
-    "required": []
-  },
-  "dismiss_campaign_prospect": {
-    "params": [
-      "category",
-      "prospectId",
-      "reason"
+      "confirm",
+      "provider"
     ],
     "required": [
-      "category",
-      "prospectId"
-    ]
-  },
-  "dismiss_task": {
-    "params": [
-      "taskId"
-    ],
-    "required": [
-      "taskId"
+      "provider"
     ]
   },
   "disqualify_lead": {
@@ -975,12 +679,6 @@
     "required": [
       "partnerLeadId"
     ]
-  },
-  "document_view_outcomes": {
-    "params": [
-      "days"
-    ],
-    "required": []
   },
   "download_document": {
     "params": [
@@ -1100,26 +798,22 @@
     ],
     "required": []
   },
-  "forecast_error": {
-    "params": [
-      "fromMonth",
-      "toMonth"
-    ],
-    "required": []
-  },
-  "funnel_for_pipeline": {
-    "params": [
-      "periodDays",
-      "pipelineSlug"
-    ],
-    "required": []
-  },
   "get_activity": {
     "params": [
       "id"
     ],
     "required": [
       "id"
+    ]
+  },
+  "get_booking_link": {
+    "params": [
+      "id",
+      "kind"
+    ],
+    "required": [
+      "id",
+      "kind"
     ]
   },
   "get_call": {
@@ -1138,19 +832,12 @@
       "callId"
     ]
   },
-  "get_campaign": {
+  "get_client_shelf": {
     "params": [
-      "campaignId"
+      "companyId",
+      "dealId"
     ],
     "required": []
-  },
-  "get_campaign_prospect": {
-    "params": [
-      "prospectId"
-    ],
-    "required": [
-      "prospectId"
-    ]
   },
   "get_company": {
     "params": [
@@ -1167,20 +854,21 @@
     ],
     "required": []
   },
+  "get_company_work": {
+    "params": [
+      "companyId",
+      "dealId"
+    ],
+    "required": [
+      "companyId"
+    ]
+  },
   "get_contact": {
     "params": [
       "id"
     ],
     "required": [
       "id"
-    ]
-  },
-  "get_copilot_thread": {
-    "params": [
-      "threadId"
-    ],
-    "required": [
-      "threadId"
     ]
   },
   "get_dashboard": {
@@ -1202,14 +890,6 @@
       "id"
     ]
   },
-  "get_deal_prediction": {
-    "params": [
-      "dealId"
-    ],
-    "required": [
-      "dealId"
-    ]
-  },
   "get_deal_signals": {
     "params": [
       "dealId"
@@ -1225,14 +905,6 @@
       "offset",
       "version",
       "versionId"
-    ],
-    "required": [
-      "id"
-    ]
-  },
-  "get_job": {
-    "params": [
-      "id"
     ],
     "required": [
       "id"
@@ -1261,11 +933,15 @@
       "provider"
     ]
   },
-  "get_my_account": {
-    "params": [],
+  "get_marketing": {
+    "params": [
+      "companyId",
+      "contactId",
+      "dealId"
+    ],
     "required": []
   },
-  "get_notification_preferences": {
+  "get_my_account": {
     "params": [],
     "required": []
   },
@@ -1309,6 +985,13 @@
     "params": [],
     "required": []
   },
+  "get_support_conversations": {
+    "params": [
+      "companyId",
+      "contactId"
+    ],
+    "required": []
+  },
   "get_task": {
     "params": [
       "taskId"
@@ -1317,99 +1000,19 @@
       "taskId"
     ]
   },
-  "get_update_status": {
-    "params": [],
-    "required": []
-  },
-  "import_companies": {
-    "params": [
-      "csv",
-      "dryRun",
-      "mapping"
-    ],
-    "required": [
-      "csv"
-    ]
-  },
-  "import_contacts": {
-    "params": [
-      "csv",
-      "dryRun",
-      "mapping"
-    ],
-    "required": [
-      "csv"
-    ]
-  },
-  "import_deals": {
+  "import_records": {
     "params": [
       "csv",
       "dryRun",
       "mapping",
+      "onDuplicate",
+      "priceListId",
+      "type",
       "values"
     ],
     "required": [
-      "csv"
-    ]
-  },
-  "import_leads": {
-    "params": [
       "csv",
-      "onDuplicate"
-    ],
-    "required": [
-      "csv"
-    ]
-  },
-  "import_notes": {
-    "params": [
-      "csv",
-      "dryRun",
-      "mapping"
-    ],
-    "required": [
-      "csv"
-    ]
-  },
-  "import_partner_leads": {
-    "params": [
-      "csv",
-      "dryRun",
-      "mapping"
-    ],
-    "required": [
-      "csv"
-    ]
-  },
-  "import_partners": {
-    "params": [
-      "csv",
-      "dryRun",
-      "mapping"
-    ],
-    "required": [
-      "csv"
-    ]
-  },
-  "import_products": {
-    "params": [
-      "csv",
-      "dryRun",
-      "mapping",
-      "priceListId"
-    ],
-    "required": [
-      "csv"
-    ]
-  },
-  "import_tasks": {
-    "params": [
-      "csv",
-      "dryRun",
-      "mapping"
-    ],
-    "required": [
-      "csv"
+      "type"
     ]
   },
   "invite_member": {
@@ -1433,14 +1036,6 @@
       "partnerId"
     ]
   },
-  "lead_decisions": {
-    "params": [
-      "from",
-      "periodDays",
-      "to"
-    ],
-    "required": []
-  },
   "lead_stage_history": {
     "params": [
       "leadId",
@@ -1449,20 +1044,6 @@
     "required": [
       "leadId"
     ]
-  },
-  "leads_funnel": {
-    "params": [
-      "from",
-      "periodDays",
-      "to"
-    ],
-    "required": []
-  },
-  "leads_trend": {
-    "params": [
-      "weeks"
-    ],
-    "required": []
   },
   "list_activity": {
     "params": [
@@ -1492,21 +1073,6 @@
       "offset",
       "query"
     ],
-    "required": []
-  },
-  "list_campaign_prospects": {
-    "params": [
-      "campaignId",
-      "limit",
-      "offset",
-      "ownerId",
-      "query",
-      "status"
-    ],
-    "required": []
-  },
-  "list_campaigns": {
-    "params": [],
     "required": []
   },
   "list_companies": {
@@ -1543,10 +1109,6 @@
     ],
     "required": []
   },
-  "list_copilot_threads": {
-    "params": [],
-    "required": []
-  },
   "list_dashboard_templates": {
     "params": [],
     "required": []
@@ -1565,15 +1127,6 @@
     ],
     "required": []
   },
-  "list_deal_predictions": {
-    "params": [
-      "dealId",
-      "limit"
-    ],
-    "required": [
-      "dealId"
-    ]
-  },
   "list_deals": {
     "params": [
       "dateField",
@@ -1591,7 +1144,8 @@
       "source",
       "stageSlug",
       "status",
-      "unconfirmedReferral"
+      "unconfirmedReferral",
+      "winbackDue"
     ],
     "required": []
   },
@@ -1604,6 +1158,14 @@
       "offset",
       "scope",
       "topic"
+    ],
+    "required": []
+  },
+  "list_discovery_meetings": {
+    "params": [
+      "companyId",
+      "dealId",
+      "leadId"
     ],
     "required": []
   },
@@ -1657,14 +1219,6 @@
     ],
     "required": []
   },
-  "list_lead_meetings": {
-    "params": [
-      "leadId"
-    ],
-    "required": [
-      "leadId"
-    ]
-  },
   "list_lead_stages": {
     "params": [],
     "required": []
@@ -1687,21 +1241,6 @@
       "source",
       "stageReached",
       "status"
-    ],
-    "required": []
-  },
-  "list_lost_deals": {
-    "params": [
-      "dueNow",
-      "limit",
-      "lostMonth",
-      "offset",
-      "ownerId",
-      "pipelineSlug",
-      "query",
-      "reason",
-      "winback",
-      "withinDays"
     ],
     "required": []
   },
@@ -1759,13 +1298,6 @@
   },
   "list_my_mcp_keys": {
     "params": [],
-    "required": []
-  },
-  "list_my_notifications": {
-    "params": [
-      "limit",
-      "unreadOnly"
-    ],
     "required": []
   },
   "list_notification_rules": {
@@ -1893,10 +1425,6 @@
     ],
     "required": []
   },
-  "list_sequences": {
-    "params": [],
-    "required": []
-  },
   "list_settings": {
     "params": [
       "keys"
@@ -1918,12 +1446,6 @@
       "limit",
       "offset",
       "status"
-    ],
-    "required": []
-  },
-  "list_synced_emails": {
-    "params": [
-      "check"
     ],
     "required": []
   },
@@ -1966,15 +1488,6 @@
   },
   "list_users": {
     "params": [],
-    "required": []
-  },
-  "list_webhook_deliveries": {
-    "params": [
-      "limit",
-      "offset",
-      "source",
-      "status"
-    ],
     "required": []
   },
   "log_mailbox_message": {
@@ -2043,12 +1556,6 @@
       "versionId"
     ]
   },
-  "mark_my_notifications_read": {
-    "params": [
-      "ids"
-    ],
-    "required": []
-  },
   "mark_opportunity_milestone": {
     "params": [
       "dealId",
@@ -2114,17 +1621,6 @@
     ],
     "required": [
       "dealId",
-      "toStageId"
-    ]
-  },
-  "move_deals_stage": {
-    "params": [
-      "dealIds",
-      "lostReason",
-      "toStageId"
-    ],
-    "required": [
-      "dealIds",
       "toStageId"
     ]
   },
@@ -2210,36 +1706,7 @@
     ],
     "required": []
   },
-  "pipeline_forecast_comparison": {
-    "params": [
-      "pipelineSlug"
-    ],
-    "required": []
-  },
-  "predicted_close_variance": {
-    "params": [
-      "limit",
-      "minDays"
-    ],
-    "required": []
-  },
-  "prediction_accuracy": {
-    "params": [
-      "periodDays"
-    ],
-    "required": []
-  },
   "prepare_deal_paper": {
-    "params": [
-      "dealId",
-      "kind"
-    ],
-    "required": [
-      "dealId",
-      "kind"
-    ]
-  },
-  "preview_paper_subject": {
     "params": [
       "dealId",
       "kind"
@@ -2257,25 +1724,24 @@
       "requestId"
     ],
     "required": [
-      "contactIds",
-      "requestId"
+      "contactIds"
     ]
   },
   "prospect_search": {
     "params": [
       "companyDomains",
+      "companyLocations",
       "companySizes",
       "departments",
       "industries",
       "jobTitles",
       "locations",
+      "maxPerCompany",
+      "onlyWithMobile",
+      "onlyWithWorkEmail",
       "page",
       "seniority"
     ],
-    "required": []
-  },
-  "push_reach": {
-    "params": [],
     "required": []
   },
   "qualify_lead": {
@@ -2295,14 +1761,6 @@
     ],
     "required": [
       "leadId"
-    ]
-  },
-  "recompute_deal_prediction": {
-    "params": [
-      "dealId"
-    ],
-    "required": [
-      "dealId"
     ]
   },
   "record_decision": {
@@ -2346,42 +1804,6 @@
       "companyId"
     ]
   },
-  "refresh_contact_photo": {
-    "params": [
-      "contactId"
-    ],
-    "required": [
-      "contactId"
-    ]
-  },
-  "relink_calls": {
-    "params": [
-      "run"
-    ],
-    "required": []
-  },
-  "remove_bundle_item": {
-    "params": [
-      "bundleId",
-      "confirm",
-      "productId"
-    ],
-    "required": [
-      "bundleId",
-      "productId"
-    ]
-  },
-  "remove_company_alias": {
-    "params": [
-      "alias",
-      "companyId",
-      "confirm"
-    ],
-    "required": [
-      "alias",
-      "companyId"
-    ]
-  },
   "remove_deal_contact": {
     "params": [
       "confirm",
@@ -2409,17 +1831,6 @@
     ],
     "required": [
       "partnerId"
-    ]
-  },
-  "remove_price": {
-    "params": [
-      "confirm",
-      "priceListId",
-      "productId"
-    ],
-    "required": [
-      "priceListId",
-      "productId"
     ]
   },
   "remove_quote_line": {
@@ -2453,26 +1864,6 @@
       "stageSlug"
     ]
   },
-  "rename_pipeline": {
-    "params": [
-      "name",
-      "pipelineId"
-    ],
-    "required": [
-      "name",
-      "pipelineId"
-    ]
-  },
-  "rename_stage": {
-    "params": [
-      "name",
-      "stageId"
-    ],
-    "required": [
-      "name",
-      "stageId"
-    ]
-  },
   "reopen_lead": {
     "params": [
       "leadId",
@@ -2482,28 +1873,6 @@
     "required": [
       "leadId",
       "reason"
-    ]
-  },
-  "reopen_task": {
-    "params": [
-      "taskId"
-    ],
-    "required": [
-      "taskId"
-    ]
-  },
-  "report_bug": {
-    "params": [
-      "description",
-      "kind",
-      "pageUrl",
-      "route",
-      "severity"
-    ],
-    "required": [
-      "description",
-      "kind",
-      "severity"
     ]
   },
   "resolve_stage_proposal": {
@@ -2517,31 +1886,6 @@
       "proposalId"
     ]
   },
-  "responsiveness": {
-    "params": [
-      "from",
-      "periodDays",
-      "to"
-    ],
-    "required": []
-  },
-  "restore_task": {
-    "params": [
-      "taskId"
-    ],
-    "required": [
-      "taskId"
-    ]
-  },
-  "retract_synced_emails": {
-    "params": [
-      "confirm",
-      "ledgerIds"
-    ],
-    "required": [
-      "ledgerIds"
-    ]
-  },
   "retry_job": {
     "params": [
       "id"
@@ -2549,12 +1893,6 @@
     "required": [
       "id"
     ]
-  },
-  "revenue_kpis": {
-    "params": [
-      "periodDays"
-    ],
-    "required": []
   },
   "revoke_invite": {
     "params": [
@@ -2574,12 +1912,6 @@
       "keyId"
     ]
   },
-  "riskiest_deals": {
-    "params": [
-      "limit"
-    ],
-    "required": []
-  },
   "run_report": {
     "params": [
       "query",
@@ -2588,14 +1920,6 @@
     "required": [
       "query"
     ]
-  },
-  "sales_cycle_times": {
-    "params": [
-      "from",
-      "periodDays",
-      "to"
-    ],
-    "required": []
   },
   "sales_funnel": {
     "params": [
@@ -2628,14 +1952,99 @@
     ],
     "required": []
   },
-  "save_campaign": {
+  "save_automation": {
     "params": [
-      "campaign",
-      "campaignId"
+      "actions",
+      "brandId",
+      "conditions",
+      "enabled",
+      "id",
+      "name",
+      "trigger"
     ],
-    "required": [
-      "campaign"
-    ]
+    "required": []
+  },
+  "save_bundle": {
+    "params": [
+      "active",
+      "bundleId",
+      "description",
+      "name"
+    ],
+    "required": []
+  },
+  "save_price_list": {
+    "params": [
+      "active",
+      "currency",
+      "department",
+      "isDefault",
+      "name",
+      "priceListId"
+    ],
+    "required": []
+  },
+  "save_product": {
+    "params": [
+      "active",
+      "description",
+      "name",
+      "productId",
+      "sku",
+      "unit"
+    ],
+    "required": []
+  },
+  "save_quote": {
+    "params": [
+      "dealId",
+      "discountPct",
+      "name",
+      "notes",
+      "priceListId",
+      "quoteDate",
+      "quoteId",
+      "status",
+      "taxPct"
+    ],
+    "required": []
+  },
+  "save_quote_line": {
+    "params": [
+      "bundleId",
+      "description",
+      "discountPct",
+      "lineId",
+      "productId",
+      "quantity",
+      "quoteId",
+      "taxPct",
+      "unit",
+      "unitPrice"
+    ],
+    "required": []
+  },
+  "save_site": {
+    "params": [
+      "address",
+      "companyId",
+      "location",
+      "name",
+      "siteId"
+    ],
+    "required": []
+  },
+  "save_template": {
+    "params": [
+      "bodyHtml",
+      "brandId",
+      "id",
+      "isActive",
+      "name",
+      "slug",
+      "subject"
+    ],
+    "required": []
   },
   "save_view": {
     "params": [
@@ -2678,22 +2087,41 @@
       "kind"
     ]
   },
+  "send_follow_up": {
+    "params": [
+      "again",
+      "confirm",
+      "contactId",
+      "dealId",
+      "meetingId",
+      "message",
+      "subject"
+    ],
+    "required": [
+      "contactId",
+      "meetingId",
+      "message"
+    ]
+  },
+  "send_quote": {
+    "params": [
+      "confirm",
+      "contactId",
+      "message",
+      "quoteId",
+      "toSign"
+    ],
+    "required": [
+      "contactId",
+      "quoteId"
+    ]
+  },
   "send_rebook_email": {
     "params": [
       "taskId"
     ],
     "required": [
       "taskId"
-    ]
-  },
-  "set_automation_enabled": {
-    "params": [
-      "enabled",
-      "id"
-    ],
-    "required": [
-      "enabled",
-      "id"
     ]
   },
   "set_bundle_item": {
@@ -2720,16 +2148,6 @@
       "period"
     ]
   },
-  "set_campaign_signal_packs": {
-    "params": [
-      "acceptAs",
-      "campaignId",
-      "signalPacks"
-    ],
-    "required": [
-      "campaignId"
-    ]
-  },
   "set_deal_paper_subject": {
     "params": [
       "dealId",
@@ -2740,15 +2158,6 @@
       "dealId",
       "kind",
       "subject"
-    ]
-  },
-  "set_default_dashboard": {
-    "params": [
-      "dashboardId",
-      "scope"
-    ],
-    "required": [
-      "dashboardId"
     ]
   },
   "set_document_status": {
@@ -2847,14 +2256,6 @@
       "agentId"
     ]
   },
-  "set_notification_preferences": {
-    "params": [
-      "choices",
-      "digest",
-      "inbox"
-    ],
-    "required": []
-  },
   "set_notification_rule": {
     "params": [
       "audience",
@@ -2928,16 +2329,6 @@
       "value"
     ]
   },
-  "set_pipeline_pulse_handoff_stage": {
-    "params": [
-      "pipelineId",
-      "stageId"
-    ],
-    "required": [
-      "pipelineId",
-      "stageId"
-    ]
-  },
   "set_portal_account_disabled": {
     "params": [
       "confirm",
@@ -3003,16 +2394,6 @@
     ],
     "required": []
   },
-  "set_stage_probability": {
-    "params": [
-      "probability",
-      "stageId"
-    ],
-    "required": [
-      "probability",
-      "stageId"
-    ]
-  },
   "set_target": {
     "params": [
       "currency",
@@ -3025,6 +2406,16 @@
     ],
     "required": [
       "period"
+    ]
+  },
+  "set_task_status": {
+    "params": [
+      "status",
+      "taskId"
+    ],
+    "required": [
+      "status",
+      "taskId"
     ]
   },
   "set_test_record": {
@@ -3050,43 +2441,6 @@
       "userId"
     ]
   },
-  "set_user_role": {
-    "params": [
-      "role",
-      "userId"
-    ],
-    "required": [
-      "role",
-      "userId"
-    ]
-  },
-  "set_user_sees_team": {
-    "params": [
-      "seesTeam",
-      "userId"
-    ],
-    "required": [
-      "seesTeam",
-      "userId"
-    ]
-  },
-  "signature_to_kickoff": {
-    "params": [
-      "days",
-      "from",
-      "to"
-    ],
-    "required": []
-  },
-  "source_breakdown": {
-    "params": [
-      "by",
-      "from",
-      "periodDays",
-      "to"
-    ],
-    "required": []
-  },
   "start_call": {
     "params": [
       "contactId",
@@ -3097,6 +2451,14 @@
       "contactId"
     ]
   },
+  "stop_outreach": {
+    "params": [
+      "companyId",
+      "contactId",
+      "dealId"
+    ],
+    "required": []
+  },
   "target_progress": {
     "params": [
       "period",
@@ -3106,10 +2468,6 @@
       "period"
     ]
   },
-  "team_narrative": {
-    "params": [],
-    "required": []
-  },
   "timeline": {
     "params": [
       "before",
@@ -3117,18 +2475,6 @@
       "contactId",
       "dealId",
       "limit"
-    ],
-    "required": []
-  },
-  "top_of_funnel": {
-    "params": [
-      "from",
-      "leadSource",
-      "ownerId",
-      "periodDays",
-      "source",
-      "to",
-      "vertical"
     ],
     "required": []
   },
@@ -3150,23 +2496,6 @@
       "body"
     ]
   },
-  "update_automation": {
-    "params": [
-      "actions",
-      "brandId",
-      "conditions",
-      "enabled",
-      "id",
-      "name",
-      "trigger"
-    ],
-    "required": [
-      "actions",
-      "id",
-      "name",
-      "trigger"
-    ]
-  },
   "update_brand": {
     "params": [
       "brandId",
@@ -3182,17 +2511,6 @@
       "brandId"
     ]
   },
-  "update_bundle": {
-    "params": [
-      "active",
-      "bundleId",
-      "description",
-      "name"
-    ],
-    "required": [
-      "bundleId"
-    ]
-  },
   "update_call": {
     "params": [
       "callId",
@@ -3206,6 +2524,7 @@
   "update_company": {
     "params": [
       "accountOwnerId",
+      "addOtherNames",
       "companySize",
       "customFields",
       "id",
@@ -3214,6 +2533,7 @@
       "name",
       "notes",
       "phone",
+      "removeOtherNames",
       "vertical",
       "website"
     ],
@@ -3283,6 +2603,7 @@
       "expectedClose",
       "location",
       "ownerId",
+      "renewsOn",
       "title",
       "value"
     ],
@@ -3371,92 +2692,29 @@
       "location",
       "ownerId",
       "partnerLeadId",
-      "partnershipNature"
+      "partnershipNature",
+      "status"
     ],
     "required": [
       "partnerLeadId"
     ]
   },
-  "update_price_list": {
+  "update_pipeline": {
     "params": [
-      "active",
-      "department",
-      "isDefault",
       "name",
-      "priceListId"
+      "pipelineId",
+      "pulseHandoffStageId"
     ],
     "required": [
-      "priceListId"
-    ]
-  },
-  "update_product": {
-    "params": [
-      "active",
-      "description",
-      "name",
-      "productId",
-      "sku",
-      "unit"
-    ],
-    "required": [
-      "productId"
-    ]
-  },
-  "update_quote": {
-    "params": [
-      "discountPct",
-      "name",
-      "notes",
-      "quoteDate",
-      "quoteId",
-      "status",
-      "taxPct"
-    ],
-    "required": [
-      "quoteId"
-    ]
-  },
-  "update_quote_line": {
-    "params": [
-      "description",
-      "discountPct",
-      "lineId",
-      "quantity",
-      "taxPct",
-      "unit",
-      "unitPrice"
-    ],
-    "required": [
-      "lineId"
-    ]
-  },
-  "update_sequence": {
-    "params": [
-      "description",
-      "id",
-      "isActive",
-      "name",
-      "steps"
-    ],
-    "required": [
-      "id"
-    ]
-  },
-  "update_site": {
-    "params": [
-      "address",
-      "location",
-      "name",
-      "siteId"
-    ],
-    "required": [
-      "siteId"
+      "pipelineId"
     ]
   },
   "update_stage": {
     "params": [
       "color",
+      "name",
       "needsCompany",
+      "probability",
       "role",
       "rottingDays",
       "stageId"
@@ -3477,16 +2735,14 @@
       "taskId"
     ]
   },
-  "update_template": {
+  "update_user": {
     "params": [
-      "bodyHtml",
-      "id",
-      "isActive",
-      "name",
-      "subject"
+      "role",
+      "seesTeam",
+      "userId"
     ],
     "required": [
-      "id"
+      "userId"
     ]
   },
   "upload_partner_agreement": {

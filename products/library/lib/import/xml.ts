@@ -1,14 +1,11 @@
 /**
- * A small XML reader for Confluence's XML export (`entities.xml`, design §18 phase 5): the file is
- * machine-written Hibernate records, so this reads just what it holds (elements, attributes, text,
- * CDATA, comments, the five named entities and numeric references) and never fetches, includes or
- * expands anything else. A DOCTYPE and processing instructions are skipped, never read.
- *
- * `readRecords` turns `<object class="Page">…</object>` into a record: its id, each `<property>` (a text
- * value, or a reference to another object by its id) and each `<collection>` of references.
+ * A small XML reader for Confluence's `entities.xml`: machine-written records, so it reads just what they
+ * hold and never fetches, includes or expands anything else. A DOCTYPE and processing instructions are
+ * skipped. `readRecords` turns `<object class="Page">…</object>` into a record: its id, each `<property>`
+ * (a text value, or another object's id) and each `<collection>` of references.
  */
 
-export interface XmlElement {
+interface XmlElement {
   name: string;
   attrs: Record<string, string>;
   children: Array<XmlElement | string>;
@@ -17,7 +14,7 @@ export interface XmlElement {
 const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 
 /** Text with the five named entities and numeric references read; anything else stays as written. */
-export function decodeEntities(s: string): string {
+function decodeEntities(s: string): string {
   return s.replace(/&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z]+);/g, (whole, ref: string) => {
     if (ref[0] === "#") {
       const code = ref[1] === "x" || ref[1] === "X" ? parseInt(ref.slice(2), 16) : parseInt(ref.slice(1), 10);
@@ -29,8 +26,7 @@ export function decodeEntities(s: string): string {
 
 const ATTR = /([^\s=/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
 
-/** The document's root element. Throws on markup that is not closed as it was opened. */
-export function parseXml(xml: string): XmlElement {
+function parseXml(xml: string): XmlElement {
   const root: XmlElement = { name: "#document", attrs: {}, children: [] };
   const stack: XmlElement[] = [root];
   let i = 0;
@@ -107,28 +103,23 @@ export function parseXml(xml: string): XmlElement {
   return root;
 }
 
-/** An element's text: its own and its children's, in order. */
-export function textOf(el: XmlElement): string {
+function textOf(el: XmlElement): string {
   return el.children.map((c) => (typeof c === "string" ? c : textOf(c))).join("");
 }
 
 const elements = (el: XmlElement) => el.children.filter((c): c is XmlElement => typeof c !== "string");
 
-/** A reference to another record: its class and its id. */
-export interface RecordRef {
+interface RecordRef {
   class: string;
   id: string;
 }
 
-/** One `<object>` of an export: its class, id, properties and collections. */
 export interface XmlRecord {
   class: string;
   id: string;
   /** A property's text, or null when it is empty or a reference. */
   text(name: string): string | null;
-  /** A property that refers to another record. */
   ref(name: string): RecordRef | null;
-  /** A collection's references, in order. */
   list(name: string): RecordRef[];
 }
 
@@ -137,7 +128,6 @@ function refOf(el: XmlElement): RecordRef | null {
   return id ? { class: el.attrs.class ?? "", id: textOf(id).trim() } : null;
 }
 
-/** Every `<object>` under the root (`<hibernate-generic>`), as records. */
 export function readRecords(xml: string): XmlRecord[] {
   const doc = parseXml(xml);
   const top = elements(doc).find((e) => e.name === "hibernate-generic") ?? doc;

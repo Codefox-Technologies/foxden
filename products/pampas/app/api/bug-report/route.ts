@@ -2,16 +2,7 @@ import { bugReportResponse } from "@codefox/shared/contracts/bug-report";
 import { currentUser } from "@/lib/auth/cookies";
 import { bugReportDestination, bugReportOrgId } from "@/lib/config/env";
 
-/**
- * POST /api/bug-report — this instance's half of the suite bug-report button.
- *
- * The dialog cannot post to the work tracker directly: the intake is HMAC-signed and a
- * shared secret shipped to a browser is not a shared secret. So the report
- * lands here first, under Pampas' own session cookie, and this route's whole
- * job is to say who the reporter is. Everything else (the 503 when this
- * install is unwired, the JSON parse, the relay) is `bugReportResponse` in
- * `@codefox/shared/contracts/bug-report`.
- */
+/** The browser cannot post to the work tracker itself: the intake is signed with a secret it must not hold. */
 export const runtime = "nodejs";
 
 export async function POST(request: Request): Promise<Response> {

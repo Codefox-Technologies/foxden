@@ -44,7 +44,7 @@ export interface AskInput {
   spaceId?: string | null;
 }
 
-export type Refusal = "ai-off" | "switched-off" | "space" | "space-off" | "too-many" | "limited" | "unavailable" | "invalid";
+type Refusal = "ai-off" | "switched-off" | "space" | "space-off" | "too-many" | "limited" | "unavailable" | "invalid";
 
 export type AskResult =
   | { type: "answer"; answerId: string; claims: Claim[]; reading: LinkEnd[]; flagged: LinkEnd[] }

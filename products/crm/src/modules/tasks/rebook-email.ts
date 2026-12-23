@@ -11,14 +11,9 @@ import { MAIL_OFF_COPY } from "@codefox/shared/email/outcome.ts";
 import { getSettings } from "@/modules/settings/registry";
 
 /**
- * Send the prepared rebook message for one rebook task: the Rebook button on
- * the task list and the task page, and MCP `send_rebook_email`.
- *
- * `queueTemplateEmail` returns null — silently, never throwing — for a contact
- * with no address, one who unsubscribed, a brand that does not resolve, or a
- * missing template. A person just pressed a button and is owed an answer, so
- * each case gets its own sentence and "nothing happened" is never read as
- * "sent". Queueing IS sending: there is no approval step behind it.
+ * Queueing is sending: there is no approval step behind it. `queueTemplateEmail` returns null without
+ * throwing (no address, unsubscribed, no brand, no template), so each case gets its own sentence and
+ * "nothing happened" is never read as "sent".
  */
 export async function sendRebookEmail(
   db: DbOrTx,
@@ -41,7 +36,7 @@ export async function sendRebookEmail(
     return { ok: false, message: renameLead("This contact has no lead being worked.", leadNoun) };
   }
 
-  // No mail service on this box: queuing would only fail in the worker while the button said "sent".
+  // Queuing would only fail in the worker while the button said "sent".
   if (mailTransport() === null) return { ok: false, message: MAIL_OFF_COPY };
 
   const messageId = await db.transaction(async (tx) => {
@@ -50,7 +45,6 @@ export async function sendRebookEmail(
       contactId: row.contactId!,
       templateSlug: REBOOK_TEMPLATE_SLUG,
     });
-    // The task page's history says when the rebook went, and who sent it.
     if (id) await writeAudit(tx, { actorUserId, action: "task.rebook_sent", entityType: "task", entityId: taskId });
     return id;
   });

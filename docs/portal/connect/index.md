@@ -27,6 +27,8 @@ if you want your own assistant to work in the apps; the rest are for developers 
 
 - [The AI gateway](/connect/gateway): the one address every assistant connects to, how tools are named, found and
   called, and how access is checked on every call.
+- [Swift's agent tools](/connect/swift-agent-tools): what an assistant can do in Swift, and what waits for a person.
+- [Sechura's agent tools](/connect/sechura-agent-tools): what an assistant can do on Sechura's boards.
 - [Receive suite events by webhook](/connect/events): get a signed message when a lead is created, a deal moves, a
   meeting ends, a document is signed or a call ends.
 - [Use the Corsac API](/connect/corsac-api): send documents for signature, follow them and download the signed copy

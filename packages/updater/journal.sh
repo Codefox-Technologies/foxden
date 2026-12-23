@@ -1,7 +1,7 @@
 #!/bin/sh
-# Atomic journal read/write for the updater sidecar.
+# Atomic journal read/write for the updater.
 #
-# The journal is the one place both the sidecar's own crash recovery
+# The journal is the one place both the updater's own crash recovery
 # (entrypoint.sh, on restart) and the app's Settings -> Updates panel (via
 # GET /status, through lib/updater-client.ts) learn what happened. Every
 # write is tmp-file + mv so a reader — or a crash mid-write — never observes
@@ -142,6 +142,11 @@ journal_write() {
   changed=$(journal_field_bool changed)
   hold=$(journal_field_bool hold)
   heldDigest=$(journal_field heldDigest)
+  queuedBehind=$(journal_field queuedBehind)
+
+  # The maintenance fence (fence.sh): up | lowered. Only an install with
+  # UPDATER_FENCE_DIR ever writes it, so every other journal is unchanged.
+  fence=$(journal_field fence)
 
   for kv in "$@"; do
     key=${kv%%=*}
@@ -158,6 +163,9 @@ journal_write() {
       changed) changed=$val ;;
       hold) hold=$val ;;
       heldDigest) heldDigest=$val ;;
+      queuedBehind) queuedBehind=$val ;;
+
+      fence) fence=$val ;;
     esac
   done
 
@@ -177,6 +185,10 @@ journal_write() {
     [ -n "$changed" ] && printf ',"changed":%s' "$(_json_bool "$changed")"
     [ -n "$hold" ] && printf ',"hold":%s' "$(_json_bool "$hold")"
     _json_str heldDigest "$heldDigest"
+    # Box mode: the product whose update this one is waiting behind (box.sh's queue).
+    _json_str queuedBehind "$queuedBehind"
+
+    _json_str fence "$fence"
     printf '}'
   } > "$tmp"
   mv -f "$tmp" "$JOURNAL_FILE"
@@ -217,4 +229,34 @@ auto_state_write() {
     printf '}'
   } > "$_a_tmp"
   mv -f "$_a_tmp" "$AUTO_STATE_FILE"
+}
+
+# auto_gate [say] -> 0 when the automatic loop runs for this product. Otherwise auto.json is written with the reason
+# it does not (off, no-updater-image, arctic-in-app), and with `say` the sentence goes to stderr: once at an updater's
+# boot, never on the box updater's hourly look at every product (auto.sh --tick), where it would fill the log.
+# Arctic is the exception to everything: its switch is an admin setting inside the app, which must win over .env, and
+# the app drives the same /apply on its own schedule.
+auto_gate() {
+  if [ "$UPDATER_LEGACY_ARCTIC" = 1 ]; then
+    auto_state_write 0 "" "" "" "" "" arctic-in-app
+    if [ "$UPDATER_AUTO_UPDATE" = 1 ] && [ -n "${1:-}" ]; then
+      echo "updater: UPDATER_AUTO_UPDATE is ignored on Arctic; an admin turns automatic updates on in Settings -> Updates." >&2
+    fi
+    return 1
+  fi
+  if [ "$UPDATER_AUTO_UPDATE" != 1 ]; then
+    auto_state_write 0 "" "" "" "" "" off
+    return 1
+  fi
+  if [ "$UPDATER_CHECK" = 0 ]; then
+    auto_state_write 0 "" "" "" "" "" off
+    [ -z "${1:-}" ] || echo "updater: UPDATER_AUTO_UPDATE=1, but UPDATER_CHECK=0 keeps this box from asking the registry, so automatic updates are off." >&2
+    return 1
+  fi
+  if [ -z "$UPDATER_IMAGE" ]; then
+    auto_state_write 0 "" "" "" "" "" no-updater-image
+    [ -z "${1:-}" ] || echo "updater: UPDATER_AUTO_UPDATE=1, but this product names no UPDATER_IMAGE, so there is nothing to check; automatic updates are off." >&2
+    return 1
+  fi
+  return 0
 }

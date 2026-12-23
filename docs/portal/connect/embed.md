@@ -10,6 +10,7 @@ mode: both
 
 This page lets you put three Foxden pieces inside your own website or app: a Pampas form, the Corsac signing page and
 the Culpeo chat widget. Each one shows only on the sites you list, so you start by adding your site's origin.
+Swift's sign-up forms go on your site another way: see [Make pages, forms and a blog](/apps/swift/pages-forms-and-blog).
 
 An origin is the scheme and host of your site, with no path: `https://www.example.com`.
 
@@ -69,7 +70,7 @@ signing page and listen for what happens in it. This uses [the Corsac API](/conn
 
 ### Allow your site
 
-1. In Corsac's settings, open **Company**.
+1. In Corsac's settings, open **API and webhooks**.
 2. Under **Embedding the signing page**, enter each origin in **Allowed origins**, one per line. No wildcards; an empty
    list means no site may frame the page.
 3. Select **Save changes**.
@@ -114,24 +115,20 @@ the API to see whether every signer has finished.
 
 ### Steps
 
-1. In Culpeo, open **Settings**.
-2. Select **Website widget**. Each inbox has its own card.
-3. In the inbox's card, under **Where it may appear**, select **Add an origin**.
-4. Enter your site's origin. While you try it out, `http://localhost`, `http://127.0.0.1` and `http://[::1]` work
+1. In Culpeo, open **Channels** and select the inbox's name.
+2. On **Website chat**, under **Sites it may appear on**, select **Add a site**.
+3. Enter your site's origin. While you try it out, `http://localhost`, `http://127.0.0.1` and `http://[::1]` work
    too. To allow every subdomain, write `https://*.example.com`; it does not match `example.com` itself.
-5. If you want, change the **Words** and the **Look** (**Accent**, **Launcher position**, **Mark**). **Title**,
-   **Accent**, **Mark** and every line under **More words** fall back to a default when left empty. The other
-   **Words** fields cannot be empty: a save with one cleared is refused.
-6. Select **Save widget**. The card shows **Embeddable** once an origin is saved.
-7. Under **Install snippet**, select **Copy snippet**. It is one line:
+4. If you want, change the **Look** (**Accent**, **Launcher position**, **Mark**) and the **Words**. **All the words**
+   holds every line a visitor reads.
+5. Select **Save website chat**. The card shows **On your site** once a site is saved.
+6. Under **Install snippet**, select **Copy snippet**. It is one line:
 
    ```html
    <script src="https://support.example.com/embed.js" data-inbox="general" async></script>
    ```
 
-8. Paste it anywhere in your page's HTML.
-
-**Open preview** shows the widget as visitors will see it.
+7. Paste it anywhere in your page's HTML.
 
 The widget adds a chat button in a corner of the page. Your page's own scripts can also control it. Until the button
 has appeared, `open()`, `toggle()` and `ask()` do nothing.

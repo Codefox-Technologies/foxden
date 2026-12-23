@@ -22,10 +22,8 @@ export type IdPrefix =
   | "job" // an outbox job
   | "soe" // a suite event, in suite_event_outbox (lib/suite-events)
   | "aud" // an audit row
-  | "key" // a person's MCP key (its row; the key itself is `lbk_`)
-  | "oac" // an OAuth authorization code's row
   | "mco" // an MCP call on the audit rail's outbox
-  | "mcs" // an MCP session, as /api/mcp names it to a client
+  | "mcs" // a named AI session: a relayed conversation or a task (lib/ai-sessions/register.ts)
   | "shr" // a share of a page (a colleague, an address or a link)
   | "shv" // a view through a share
   | "shc" // a verification code sent to an outsider
@@ -47,13 +45,13 @@ export type IdPrefix =
   | "vis" // a visit to a room
   | "rqn" // a question a visitor sent
   | "rrp" // an answer to a visitor's question (room_replies, 0045)
-  | "ntf" // a notification in someone's inbox
   | "csd" // a document a gate's step made in Corsac (lib/integrations/corsac)
   | "lku" // a lookup Library asks Fennec (lib/integrations/fennec/lookup.ts)
   | "brn" // a run of the brain, and the MCP session id of every write it makes (lib/brain/runs.ts)
   | "bit" // something a run of the brain made (lib/brain/runs.ts)
   | "bfu" // a follow-up the brain drafted for a room's reader (lib/brain/followup)
   | "bcl" // a load of past calls from Arctic, an admin's (lib/brain/listen/load.ts)
+  | "drp" // somebody at a client let in at the client door (lib/door)
   | "osd"; // a version a person recorded as sent outside Library (lib/history/sent-outside.ts)
 
 export const newId: (prefix: IdPrefix) => string = createIdFactory<IdPrefix>({ kind: "random", alphabet, length: 16 });

@@ -11,22 +11,12 @@ import { kickoffTitle } from "./kickoff-title";
 import { getDeal } from "./service";
 
 /**
- * Play 18, W-6: the delivery kickoff, raised when an opportunity is won.
- *
- * It lands on the configured delivery owner — a setting, not a name in a rule,
- * so it survives somebody's holiday and fits an instance that is not ours — or,
- * with nobody configured or nobody active by that address, in the shared queue,
- * where it is visible rather than lost. One per deal, ever: the database's
- * partial unique index says so, which is the one guard that both a re-win and a
- * worker running the same job twice meet. A deal that leaves won cancels it
- * (`moveDealStage`); a re-win opens the same row again with the new dates.
+ * Lands on the configured delivery owner, or in the shared queue when nobody active is configured. One per
+ * deal, ever, by the database's partial unique index. A deal that leaves won cancels it (`moveDealStage`);
+ * a re-win opens the same row again with the new dates.
  */
 
-/**
- * The `create_kickoff_task` rule action. Null when there is nothing to raise —
- * the deal is not won (it was reopened before the job ran) — or when it was
- * raised before.
- */
+/** Null when the deal is not won (it was reopened before the job ran) or the task was raised before. */
 export async function createKickoffTask(tx: DbOrTx, dealId: string, now = new Date()): Promise<string | null> {
   const deal = await getDeal(tx, dealId);
   if (!deal || deal.status !== "won") return null;
@@ -55,10 +45,8 @@ export async function createKickoffTask(tx: DbOrTx, dealId: string, now = new Da
       dueAt,
       slaKind: "kickoff",
     })
-    // The deal's one kickoff row already exists. It is picked up again only
-    // when it was closed before THIS win — the deal was reopened (which cancels
-    // it) and won again — so delivery hears of the new win and its new date.
-    // The same job run twice after delivery finished it changes nothing.
+    // The row is picked up again only when it was closed before this win (reopened, then won again). The same
+    // job run twice changes nothing.
     .onConflictDoUpdate({
       target: tasks.dealId,
       targetWhere: dsql`${tasks.slaKind} = 'kickoff'`,

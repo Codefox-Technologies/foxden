@@ -4,29 +4,11 @@ import { barFraction, chartCeiling, gaugeArc, niceTicks, sparkShape, stackShape,
 import { cx } from "./cx";
 
 /**
- * Charts that fill their card: server-rendered, no script, no measured
- * container. A plot draws on a fixed viewBox (or in percentages) that the
- * card stretches, so it is right at every width a page is read at, and a page
- * with eight of them ships eight `<svg>` elements and nothing to hydrate.
- * Brand's `Charts.tsx` draws at explicit pixel widths with a data-table twin
- * and a tooltip layer, which a dashboard tile cannot afford; this family is
- * the tile and the card, and the two do not overlap.
- *
- * What it adds to the canon, deliberately:
- *  - **Status tones.** `success`, `warning` and `danger` are a win, a warning
- *    and a loss, for a series that means exactly that (won / lost, hit /
- *    missed). `Charts.tsx` bars them; here they are for outcomes only.
- *  - **Rows that act.** A bar row can be a link (the whole row is the target,
- *    soft-navigated), carry a node for its value and a quieter second line.
- *  - **A product's own families.** A tone that is none of the above names a
- *    custom property, `--fx-chart-<tone>`, which the product defines; an
- *    unnamed one falls back to the accent. Fennec's per-card families
- *    (outreach, leads, meetings) are that.
- *
- * Colour comes from roles, never a hex: `--fx-chart-focus` (the accent unless a
- * product repoints it for a card), `--fx-chart-success|warning|danger|neutral`
- * (the chassis status roles unless repointed). Arithmetic is
- * `@codefox/shared/charts/geometry`, tested there; what is here is markup.
+ * Charts that fill their card: server-rendered on a fixed viewBox the card stretches. For a chart with a data
+ * table and tooltips use `Charts.tsx`.
+ * `success`, `warning` and `danger` are outcomes only (won / lost, hit / missed). Any other tone names a custom
+ * property, `--fx-chart-<tone>`, which the product defines; an unnamed one falls back to the accent. Colour comes
+ * from roles, never a hex.
  */
 export type FluidTone = "accent" | "success" | "warning" | "danger" | "neutral" | (string & {});
 
@@ -37,7 +19,6 @@ const ROLE: Record<string, string> = {
   danger: "var(--fx-chart-danger, var(--fx-danger))",
   neutral: "var(--fx-chart-neutral, var(--fx-muted-soft))",
 };
-/** The colour a tone paints with. */
 export function fluidToneColor(tone: FluidTone = "accent"): string {
   return ROLE[tone] ?? `var(--fx-chart-${tone}, var(--fx-chart-focus, var(--fx-accent)))`;
 }
@@ -57,10 +38,11 @@ export function FluidSpark({ values, tone = "accent", height = 28, label = "Tren
   label?: string;
 }) {
   const { line, area, last } = sparkShape([...values], height);
-  // A period with nothing in it drew as a rule straight across the tile, which reads as a chart rather than as "no data yet".
+  // An empty period drawn as a flat rule would read as a chart rather than as "no data yet".
   if (!line || !values.some((v) => Number.isFinite(v) && v !== 0)) return null;
   return (
-    // The dot is HTML over the SVG: the viewBox is stretched by different factors in x and y, so a circle inside it came out an ellipse, and the last point sits on the very edge, where half of it was clipped.
+    // HTML over the SVG: x and y are stretched by different factors, so a circle inside it comes out an ellipse, and
+    // half of the last point would be clipped.
     <div className="fx-fchart-spark" style={paint(tone)}>
       <svg viewBox={`0 0 100 ${height}`} preserveAspectRatio="none" style={{ height: 32 }} role="img" aria-label={label}>
         <title>{label}</title>
@@ -198,7 +180,8 @@ export function FluidBarList({ rows, share = false, max, emptyLabel, limit }: {
         {
           label: `${rest.length} more`,
           value: foldTotal,
-          // A row carries `valueLabel` when its number needs formatting (money, a duration). This list has the caller's rendered labels, not the function that made them, so the fold row prints its sum only where the rows print raw values too: otherwise 4 200 000 would sit under rows reading "R 42 000".
+          // The fold row prints its sum only where the rows print raw values too: this list has the rendered labels, not the
+          // function that made them, so 4 200 000 would sit under rows reading "R 42 000".
           valueLabel: rest.some((r) => r.valueLabel !== undefined) ? "" : undefined,
           tone: "neutral" as const,
         },
@@ -275,7 +258,7 @@ export function FluidStackBar({ parts, emptyLabel, height = "md", legend = true 
         {parts.map((part, i) => {
           const fraction = segments[i]?.fraction ?? 0;
           if (fraction <= 0) return null;
-          // A segment too narrow to label still answers a pointer; with no legend this is the only place its figure is written.
+          // With no legend this is the only place a narrow segment's figure is written.
           return <span key={part.key} className="fx-fchart-segment" title={`${part.label}: ${part.valueLabel ?? part.value} (${pct(fraction)}%)`} data-after={i > 0 || undefined} style={{ ...paint(part.tone), width: `${fraction * 100}%` }} />;
         })}
       </div>
@@ -322,7 +305,7 @@ export function FluidColumns({ groups, legend, format, height = 160, label, inte
   const max = Math.max(0, ...groups.flatMap((g) => g.bars.map((b) => b.value)));
   const ticks = niceTicks(max, 4, integer);
   const ceiling = ticks[ticks.length - 1] ?? 0;
-  // Nothing to draw is not a chart of zeros: an axis with no columns is a hole in the page.
+  // An axis with no columns is a hole in the page.
   if (groups.length === 0 || ceiling <= 0) return null;
   // The legend reads its tone off the bars, so a swatch cannot disagree with what is drawn, and an entry for a key no bar uses is dropped.
   const drawn = new Map<string, FluidTone>();
@@ -332,7 +315,8 @@ export function FluidColumns({ groups, legend, format, height = 160, label, inte
     return tone ? [{ ...l, tone }] : [];
   });
   const named = new Map(legend.map((l) => [l.key, l.label]));
-  // A column under about 18px is a hairline nobody can read or hit: below that the plot scrolls in its own box. It counts the bars, not the groups (twelve months of three is thirty-six).
+  // Below about 18px a column cannot be read or hit, so the plot scrolls in its own box. It counts the bars, not the
+  // groups.
   const widest = Math.max(1, ...groups.map((g) => g.bars.length));
   const floor = Math.max(0, groups.length * widest * 18);
   return (
@@ -357,7 +341,7 @@ export function FluidColumns({ groups, legend, format, height = 160, label, inte
               <div key={group.label} className="fx-fchart-group">
                 {group.bars.map((bar) => (
                   // The key is `won` / `wtd`; the legend says "Won" and "Weighted", and the tooltip must not show an internal name.
-                  <span key={bar.key} className="fx-fchart-column" title={`${group.label} · ${named.get(bar.key) ?? bar.key}: ${format(bar.value)}`} style={{ ...paint(bar.tone), height: `${barFraction(bar.value, ceiling) * 100}%`, minHeight: bar.value > 0 ? 2 : 0 }} />
+                  <span key={bar.key} className="fx-fchart-column" title={`${group.label}, ${named.get(bar.key) ?? bar.key}: ${format(bar.value)}`} style={{ ...paint(bar.tone), height: `${barFraction(bar.value, ceiling) * 100}%`, minHeight: bar.value > 0 ? 2 : 0 }} />
                 ))}
               </div>
             ))}
@@ -458,11 +442,11 @@ export function FluidGauge({ pct: value, caption, tone = "accent", emptyLabel = 
   const current = value ?? 0;
   return (
     <div className="fx-fchart-gauge" style={paint(tone)}>
-      {/* No data draws an empty track and reads "—", and says so: "0%" is a number, and a wrong one (no target set is not nothing sold against it). */}
+      {/* No data draws an empty track and no figure, and says so: "0%" is a number, and a wrong one (no target set is not nothing sold against it). */}
       <svg viewBox="0 0 100 56" role="img" aria-label={value === null ? emptyLabel : `${Math.round(current)}%`}>
         <path d={gaugeArc(100).path} className="fx-fchart-gauge-track" strokeWidth={9} />
         <path d={gaugeArc(current).path} className="fx-fchart-stroke" strokeWidth={9} />
-        <text x={50} y={48} textAnchor="middle" className="fx-fchart-gauge-value">{value === null ? "—" : `${Math.round(current)}%`}</text>
+        <text x={50} y={48} textAnchor="middle" className="fx-fchart-gauge-value">{value === null ? "" : `${Math.round(current)}%`}</text>
       </svg>
       {caption ? <p className="fx-fchart-gauge-caption">{caption}</p> : null}
     </div>

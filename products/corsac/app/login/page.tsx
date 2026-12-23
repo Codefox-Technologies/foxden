@@ -20,12 +20,7 @@ export const metadata: Metadata = { title: "Sign in" };
 
 const PRODUCT = "Corsac Sign";
 
-/**
- * The way in. Two of them: Google and Microsoft (or Codefox Admin) for the estate, a
- * password for everyone else — and the password path is also the break-glass
- * one, so it is never behind the SSO flag. The screen itself is the suite's
- * (`SignInScreen`); what is Corsac's is the lockup, the copy and the routes.
- */
+/** The password path is also the break-glass one, so it is never behind the SSO flag. */
 export default async function LoginPage({
   searchParams,
 }: {
@@ -33,48 +28,36 @@ export default async function LoginPage({
 }) {
   const params = await searchParams;
   const { error, reset, next: rawNext, email } = params;
-  // Where the page guard found them headed (`?next=`), carried on to the
-  // password form and the Codefox start route. Validated here, and again by
-  // each route it reaches.
+  // Validated here, and again by each route it reaches.
   const next = safeReturnPath(rawNext);
 
-  // An already-signed-in user has no business on the sign-in screen. Only an
-  // *allowed* session goes home, though: a user the console has revoked still
-  // holds a valid Corsac session, and `requirePageUser` sends them here — so
-  // bouncing them back on the strength of that cookie alone is an infinite
-  // redirect. Signing out is the way off this page for them.
+  // Only an allowed session goes home. A user the console has revoked still holds a valid session and
+  // `requirePageUser` sends them here, so sending them back would be an infinite redirect.
   const user = await currentUser();
   if (user && (await decideAccess(user.id)).allow) redirect(next ?? "/documents");
 
-  // Signed in once, signed in everywhere: with Codefox on, go straight to Admin, which sends a person it
-  // already knows back signed in. The page is drawn only for a refusal, a sign-out just done, the password door
-  // (`?local=1`), a password just reset, and while Admin is not answering (then saying so).
+  // With Codefox on, go straight to Admin. The page is drawn only for a refusal, a sign-out just done, the
+  // password door (`?local=1`), a password just reset, and while Admin is not answering.
   const login = reset ? { start: null, adminDown: false } : await auth.codefoxLoginState(params);
   if (login.start) redirect(login.start);
 
-  // `signInDoors` (shared rule): Codefox Admin when configured, and then the
-  // direct Google and Microsoft doors are dark; they show, side by side, only on an instance that has not
-  // cut over (and the rollback if CODEFOX_AUTH_ISSUER is unset).
+  // The password form's refusals are one sentence for an unknown address, a wrong password, a deactivated
+  // account and an agent alike.
   const doors = signInDoors();
   const codefox = doors.codefox;
   const sso = hasFederatedSignIn(doors);
-  // The words are the suite's (`messages/signIn`). The password form's own
-  // refusals (one sentence for an unknown address, a wrong password, a
-  // deactivated account and an agent alike, 0010 and 0033) are drawn inside
-  // the form below; every other reason above it.
   const refused = error && PASSWORD_REFUSALS.includes(error) ? signInError(error, PRODUCT, { passwordReset: true }) : null;
 
   return (
     <SignInScreen
       anchor="top"
-      noAccess={noAccessEntry(error, adminHome({ CODEFOX_AUTH_ISSUER: env().CODEFOX_AUTH_ISSUER, CODEFOX_AUTH_ORIGIN: env().CODEFOX_AUTH_ORIGIN }))}
+      noAccess={noAccessEntry(error, adminHome({ CODEFOX_AUTH_ISSUER: env().CODEFOX_AUTH_ISSUER, CODEFOX_AUTH_ORIGIN: env().CODEFOX_AUTH_ORIGIN }), "corsac")}
       brand={<ScreenBrand />}
       notice={
         reset
           ? "Your password has been changed. Sign in with the new one."
           : signInNotice(params.signed_out, login.adminDown)
       }
-      // A password refusal is drawn in the form (below); with no password form it has nowhere else to go.
       error={error && (!refused || !doors.password) ? signInError(error, PRODUCT) : null}
       sso={
         !sso
@@ -93,9 +76,7 @@ export default async function LoginPage({
                   : []),
               ]
       }
-      // No password form where the password door is dark (the playground). A
-      // refused password comes back to the form with the address kept and the
-      // refusal focused in it; the password is never kept.
+      // The address is kept after a refusal; the password never is.
       form={
         doors.password
           ? {

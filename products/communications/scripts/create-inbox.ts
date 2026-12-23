@@ -6,10 +6,8 @@ import { createDatabase, type Database } from "@/lib/db/client";
 import { INBOX_SLUG } from "@/lib/domain/inboxes";
 
 /**
- * The bootstrap path: it creates the first inbox at install time, before any staff account exists, so unlike
- * `createInboxChannel` it takes no actor, writes no audit row and is idempotent — running the installer twice
- * must not fail. An operator adding a channel later does it in Settings or over MCP, where there is somebody to
- * attribute it to.
+ * Runs at install time, before any staff account exists, so it takes no actor and is idempotent: running the
+ * installer twice must not fail.
  */
 export type CreateInboxInput = { name: string; slug: string };
 

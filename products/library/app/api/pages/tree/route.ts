@@ -4,11 +4,8 @@ import { getPage, railNode, spacePages } from "@/lib/pages/queries";
 import type { RailTree } from "@/components/shell/rail-trees";
 
 /**
- * GET /api/pages/tree?space=<id>, or ?page=<id> for the space a page is in: one space's live pages as the rail's tree
- * draws them (`RailTree`), for a space opened in the rail, or the space of a page reached from somewhere else. A screen
- * carries only the tree it draws (SignedInChrome); the rail asks here for the rest as it needs them. A space the person
- * cannot read answers as an empty one, and a page that is missing, unreadable or in the trash answers 404: the same as
- * the rail, which never names a trashed page's space.
+ * GET /api/pages/tree?space=<id>, or ?page=<id>. A space the person cannot read answers as an empty one; a
+ * page that is missing, unreadable or in the trash answers 404.
  */
 export const runtime = "nodejs";
 

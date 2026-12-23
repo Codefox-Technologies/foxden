@@ -12,20 +12,9 @@ import { decideRetry, type AttemptStatus, type RetryVerdict } from "./retry";
 import { SYSTEM_OUTCOMES, type NumberKind, type SystemOutcome } from "./types";
 
 /**
- * Plan 03 P7: a campaign call's attempt has ended — when is its lead called again? Decided by the retry engine
- * (`lib/campaigns/retry.ts`) in the decision that ended it, and written on the lead:
- *  - from `lib/engine/outbound.ts` `recordOutcome`, whenever the call's system outcome is recorded or amended (its final
- *    status, a dial never placed, a room that ended before the answer — and the reconciler's late word on an unknown one);
- *  - from the wrap-up (`lib/engine/agent.ts` `wrapUp`), with the agent's outcome and its flags — and again on a correction.
- *
- * What the attempt ended as: never-executed (nothing changes); no final status on a call that is over (an unknown
- * placement, CB-24: held for a person); answered with no wrap-up yet (held until it comes); answered with nobody there
- * (`agent-lost`); the agent's disposition; or the system result.
- *
- * Only the lead's latest counted attempt plans it; a later word about an older one may only close it for an opt-out or a
- * terminal outcome. A closed lead is never reopened. While an agent still holds the lead (`previewing`) the plan waits on
- * the lead and is applied when she lets it go (`releaseHold`): Try again is then refused by the admission until the plan
- * allows it.
+ * A campaign call's attempt has ended: decide the lead's next call, in the decision that ended it, and again on a correction. Only the
+ * lead's latest counted attempt plans it; a later word about an older one may only close it for an opt-out or a terminal outcome. A
+ * closed lead is never reopened. While an agent still holds the lead the plan waits, and is applied when she lets it go.
  */
 export async function planLeadAfterAttempt(d: Decision, attemptId: string): Promise<void> {
   const { tx } = d;
@@ -59,7 +48,6 @@ export async function planLeadAfterAttempt(d: Decision, attemptId: string): Prom
   await applyVerdict(d, lead, a, verdict);
 }
 
-/** What an attempt ended as, for the retry engine — or null while it hasn't ended. */
 async function statusOf(tx: Tx, a: typeof outboundAttempts.$inferSelect, callOver: boolean): Promise<AttemptStatus | null> {
   if (a.placement === "never-executed" || a.result === "not-placed") return { kind: "never-executed" };
   if (a.disposition) {
@@ -102,10 +90,8 @@ async function applyVerdict(d: Decision, lead: typeof leads.$inferSelect, a: typ
 }
 
 /**
- * Plan 03 P7: an agent lets go of a campaign lead she held (Skip / Next lead, or her hold lapsed). With no call placed from
- * this hold it goes back as it was — resting if it had rested before, else new. After one, it takes the plan its last
- * attempt left: resting until the retry time, closed, or held for a person (also when no plan is there yet: never a
- * lead called again on a guess).
+ * An agent lets go of a lead she held. With no call placed it goes back as it was. After one it takes the plan its last attempt left, or
+ * is held for a person when there is no plan yet: never a lead called again on a guess.
  */
 export async function releaseHold(tx: Tx, lead: typeof leads.$inferSelect, o: { by: string | null; called: boolean; skip: boolean }): Promise<"new" | "resting" | "blocked" | "done"> {
   const free = { claimedBy: null, claimedAt: null };

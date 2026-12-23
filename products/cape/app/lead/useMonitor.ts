@@ -5,23 +5,17 @@ import type { DeviceCredential, SoftphoneAdapter, SoftphoneCall } from "../conso
 import { droppedWords, endedWords, KEY_NAMES, refusalWords, type LeadSupervisionView, type Mode } from "./supervise";
 
 /**
- * Stage 5e (plan 04 Phase 4): the lead's one monitoring session on this page — start, mode, stop — and the audio that
- * goes with it. The engine decides everything (`POST /api/lead/supervise` and its `/mode`, `/end`); this page only joins
- * the call the join token authorises, exactly as the console's agent leg does (`app/console/softphone`), loaded on the
- * first start and never on Team's first paint. One Telnyx client at a time (a second one in the same tab gets the
- * first punted — BUILD-BRIEF), so a new session waits until the last one's client is gone.
- *
- * The strip's state is the server's (`GET /api/lead/supervise`, once a second while a session is open): "Switching to
- * whisper…" until the participant read-back proves it, the system's own drop to listen, and why it ended.
+ * The lead's one monitoring session on this page. The engine decides everything; this page only joins the call the join token
+ * authorises. A second Telnyx client in the same tab gets the first punted, so a new session waits until the last one's client is
+ * gone. The strip shows the server's state: "Switching to whisper…" until the participant read-back proves it.
  */
 export type StartResult = { ok: true } | { ok: false; words: string };
 type StartResponse = { supervisionId: string; joinToken: string; credential: DeviceCredential };
 const POLL_MS = 1000;
-const MIC_REFUSED = "Cape can’t use your microphone, so it can’t connect you to the call. Allow the microphone for this site and try again.";
-export const JOIN_FAILED = "Couldn’t connect you to the call.";
-export const ELSEWHERE = "This page isn’t playing the call’s sound. Stop listening, then start again here.";
+const MIC_REFUSED = "Your microphone can’t be used, so you can’t be connected to the call. Allow the microphone for this site and try again.";
+const JOIN_FAILED = "Couldn’t connect you to the call.";
+const ELSEWHERE = "This page isn’t playing the call’s sound. Stop listening, then start again here.";
 
-/** Once per page load: the lead's microphone works and is allowed (plan 04: a quick check before the first session). */
 let micChecked = false;
 async function checkMicrophone(): Promise<boolean> {
   if (micChecked) return true;
@@ -35,7 +29,6 @@ async function checkMicrophone(): Promise<boolean> {
 
 export function useMonitor() {
   const [view, setView] = useState<LeadSupervisionView | null>(null);
-  /** The session this page started (and plays), with the name of the agent pressed. */
   const [active, setActive] = useState<{ id: string; agentName: string } | null>(null);
   const [starting, setStarting] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -59,7 +52,6 @@ export function useMonitor() {
     setCall(null);
   }, []);
 
-  /** One read of the server's view; what it says about the session's end and the system's drop is said once. */
   const read = useCallback(async (): Promise<LeadSupervisionView | null> => {
     let next: LeadSupervisionView | null;
     const asked = epoch.current;
@@ -84,7 +76,7 @@ export function useMonitor() {
     return next;
   }, [teardown]);
 
-  // A session open from before this page (a reload, another tab): shown with a Stop, never played here.
+  // A session open from before this page: shown with a Stop, never played here.
   useEffect(() => {
     let stopped = false;
     void request<{ supervision: LeadSupervisionView | null }>("/api/lead/supervise").then(r => {
@@ -95,7 +87,6 @@ export function useMonitor() {
     return () => { stopped = true; };
   }, []);
 
-  // Once a second while a session is open.
   const open = !!view && view.state !== "ended";
   useEffect(() => {
     if (!open && !active) return;
@@ -103,7 +94,6 @@ export function useMonitor() {
     return () => clearInterval(timer);
   }, [open, active, read]);
 
-  // Leaving the page ends the session (its sound goes with the page); the server would see the line drop anyway.
   useEffect(() => () => {
     const id = activeRef.current;
     teardown();
@@ -119,7 +109,7 @@ export function useMonitor() {
     try {
       if (!(await checkMicrophone())) return { ok: false, words: MIC_REFUSED };
       let ctx: AudioContext | null = null;
-      try { ctx = new AudioContext(); } catch { /* No meters, the call still plays. */ }
+      try { ctx = new AudioContext(); } catch { }
       let started: StartResponse;
       try { started = await request<StartResponse>("/api/lead/supervise", "POST", { interactionId: agent.interactionId, mode }); }
       catch (failure) {
@@ -139,7 +129,6 @@ export function useMonitor() {
         const live = await phone.attach(started.joinToken);
         audio.current.call = live;
         setCall(live);
-        // The leg ending is the server's to say (lead-left); one more read now says it sooner.
         live.on("ended", () => { setCall(null); void read(); });
       } catch {
         epoch.current++;
@@ -157,7 +146,6 @@ export function useMonitor() {
     const current = viewRef.current;
     if (!current || current.mode === mode) return;
     try { await request(`/api/lead/supervise/${encodeURIComponent(current.id)}/mode`, "POST", { mode }); }
-    // CC-32: refused, the toast says why (as Team's refused start does).
     catch (failure) {
       toastFailure(`${KEY_NAMES[mode]} didn’t start`, failure, error => error instanceof ApiError && error.code
         ? refusalWords(error.code, current.agentNames[0] ?? "The agent", mode) : errorMessage(error));

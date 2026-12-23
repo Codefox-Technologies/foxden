@@ -1,8 +1,6 @@
 /**
- * `GET /api/auth/session`: one cheap answer every product gives, "is this browser still signed in here?", for
- * `SessionWatch` (`packages/brand/react/SessionWatch.tsx`), which asks when a tab comes back into view so a tab
- * left open through a suite sign-out notices and goes to the signed-out page. 200 while the session holds, 401
- * with the page to go to (`/login?signed_out=1`) when it does not. No body names a person, and nothing is cached.
+ * `GET /api/auth/session`: 200 while the session holds, else 401 with the page to go to. No body names a person,
+ * and nothing is cached.
  */
 const NO_STORE = { "cache-control": "no-store" };
 

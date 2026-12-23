@@ -10,24 +10,20 @@ import type { CallLine } from "./lines";
 import { deriveCallProcessing } from "./status";
 
 /**
- * Record a manually-logged call (from the lead call-logging form) as a row in
- * the `calls` table, so manual calls feed the Manager "Call Activity" report
- * alongside CloudTalk auto-logged ones. `connected` is derived from the outcome
- * (busy / no-answer / wrong-number never connected); talk time is unknown for
- * manual calls, so it stays 0. Moves the lead forward like any call
- * (`moveLeadForCall`), and never a deal stage.
+ * `connected` is derived from the outcome; talk time is unknown, so it stays 0. Moves the lead forward
+ * like any call (`moveLeadForCall`), never a deal stage.
  */
 export async function recordManualCall(
   tx: DbOrTx,
   input: {
     contactId: string | null;
     ownerId: string | null;
-    /** A key on the call outcome list, offered for the lead's stage (the caller checks). */
+    /** On the call outcome list, offered for the lead's stage (the caller checks). */
     outcome: string;
     activityId?: string | null;
     leadId?: string | null;
     occurredAt?: Date;
-    /** The user who logged it, credited with the lead's move; `ownerId` stays the lead's owner for the call report. */
+    /** Credited with the lead's move; `ownerId` stays the lead's owner for the call report. */
     loggedBy?: string | null;
   },
 ): Promise<string> {
@@ -53,14 +49,9 @@ export async function recordManualCall(
 }
 
 /**
- * Correct a logged call after the fact (Bastian): change its outcome and/or
- * notes. Auto-logged CloudTalk calls default the outcome from the connection
- * state, so a rep fixes e.g. call_connected → meeting_booked here. Editing the
- * outcome recomputes `connected` and moves the lead either way (a voicemail
- * corrected to a conversation is a connected call; a pickup corrected to No
- * answer takes back the Contacted move it made, `moveLeadForCall`); editing notes mirrors onto
- * the timeline activity so the contact feed stays in sync. The call log is a
- * shared team record, so any logged-in user may edit any call.
+ * Any signed-in user may edit any call: the log is the team's. Editing the outcome recomputes `connected`
+ * and moves the lead either way (a pickup corrected to No answer takes back the Contacted move it made,
+ * `moveLeadForCall`). Editing notes also updates the timeline activity.
  */
 export async function updateCall(
   tx: DbOrTx,
@@ -76,7 +67,8 @@ export async function updateCall(
 
   const set: Partial<typeof calls.$inferInsert> = { updatedAt: new Date() };
   if (patch.outcome !== undefined && patch.outcome !== "") {
-    // The outcome the call already has stands even once archived: the Reports form posts it back with every notes edit.
+    // The outcome the call already has stands even once archived: the Reports form posts it back with every
+    // notes edit.
     if (patch.outcome !== row.outcome && !(await isOfferedOption(tx, "call_outcome", patch.outcome))) {
       throw new Error(`Unknown outcome: ${patch.outcome}`);
     }
@@ -89,23 +81,19 @@ export async function updateCall(
   if (notes !== undefined) set.aiNotes = notes;
 
   await tx.update(calls).set(set).where(eq(calls.id, callId));
-  // Only an outcome a person changed is their word on the call. The Reports
-  // edit form posts the current outcome with every notes edit, and a talk-time
-  // guess posted back unchanged must still wait for the transcript.
+  // Only an outcome a person changed is their word. The edit form posts the current outcome with every notes
+  // edit, and a talk-time guess posted back unchanged must still wait for the transcript.
   if (set.outcome && set.outcome !== row.outcome) await moveLeadForCall(tx, callId, { byHand: true });
 
-  // Keep the mirrored timeline activity's body in sync with the notes.
+  // Keep the timeline activity's body in step with the notes.
   if (row.activityId && notes !== undefined) {
     await tx.update(activities).set({ body: notes }).where(eq(activities.id, row.activityId));
   }
 }
 
 /**
- * Delete a logged call and its mirrored timeline activity. Any user may delete
- * any call — the call log is a shared team record (same team decision as edit).
- * Every FK into `calls` is ON DELETE SET NULL and `ai_signals`/`transcript` are
- * columns on the row, so deleting the row (and its mirror) leaves other calls'
- * report counts untouched. Returns true when a row was actually removed.
+ * Any user may delete any call. Its timeline activity goes too; every FK into `calls` is ON DELETE SET
+ * NULL. True when a row was removed.
  */
 export async function deleteCall(tx: DbOrTx, callId: string): Promise<boolean> {
   const [row] = await tx
@@ -119,13 +107,7 @@ export async function deleteCall(tx: DbOrTx, callId: string): Promise<boolean> {
   return true;
 }
 
-/**
- * Read one call's full detail — the AI fields (our own notes + summary, the
- * structured transcript signals, and the full transcript) that until now only
- * the Call Activity report surfaced. Backs the `get_call` MCP tool so an agent
- * can read a call's transcript + notes, not just the aggregated deal signals.
- * Returns null when no call has that id.
- */
+/** Null when no call has that id. */
 export async function getCall(db: DbOrTx, callId: string) {
   const [row] = await db
     .select({
@@ -140,7 +122,7 @@ export async function getCall(db: DbOrTx, callId: string) {
       endedAt: calls.endedAt,
       provider: calls.provider,
       contactId: calls.contactId,
-      // Which of the person's numbers it reached, as its timeline entry says ("via HQ line").
+      // As its timeline entry says ("via HQ line").
       via: sql<CallLine | null>`(SELECT a.payload->>'via' FROM activities a WHERE a.id = ${calls.activityId})`,
       ownerId: calls.ownerId,
       aiSummary: calls.aiSummary,
@@ -154,10 +136,7 @@ export async function getCall(db: DbOrTx, callId: string) {
     .limit(1);
   if (!row) return null;
 
-  // Surface the same pipeline status the Reports list shows, so an agent asking
-  // over MCP sees whether a call is still transcribing / analyzing / stuck. Look
-  // up both the transcribe and the signal-extraction jobs (analysis is settled by
-  // `ai_signals`, not `ai_notes`).
+  // The same pipeline status the Reports list shows. Analysis is settled by `ai_signals`, not `ai_notes`.
   const jobCols = {
     status: jobOutbox.status,
     attempts: jobOutbox.attempts,

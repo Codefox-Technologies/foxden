@@ -49,26 +49,10 @@ bot-profile/
 # Build artifacts
 *.tsbuildinfo
 
-# Playwright E2E (seeded DB + minted session + run artifacts)
-e2e/.data/
-e2e/.auth/
-test-results/
-playwright-report/
-
-# pnpm 10/11 auto-writes a bare pnpm-workspace.yaml (build-script prompt) when run
-# without corepack; pnpm 9 (our pinned version) then errors on it. It's never ours.
-pnpm-workspace.yaml
-
 # local, machine-specific compose overrides
 bot-service/docker-compose.override.yml
 .claude/
 docs/*.pdf
-
-# playwright e2e: seeded db/auth state and reports are per-run artifacts
-e2e/.data/
-e2e/.auth/
-test-results/
-playwright-report/
 
 # Claude Code session handoffs
 .handoff.md
@@ -77,5 +61,5 @@ handoff.md
 # Tier 2 diarization rig output (callbacks, clips, debug shots — never commit)
 bot-service/rig/out-tier2/
 
-# Schedule visual-record shots (design review artifacts, never commit)
-e2e/.shots/
+# onnxruntime-web runtime for secret meetings, copied by scripts/copy-ort.mjs
+public/secret/ort/

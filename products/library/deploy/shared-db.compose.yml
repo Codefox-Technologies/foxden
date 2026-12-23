@@ -1,0 +1,50 @@
+# Library on the box's one Postgres (packages/postgres/box), instead of its own `db`. The switch, while the
+# base compose file still defines its own `db` (packages/postgres/box/README.md, "Rollout"); never by hand:
+# `box-postgres.sh adopt library` moves the data, then adds this file to COMPOSE_FILE and sets BOX_POSTGRES in
+# /opt/library/.env; `box-postgres.sh release library` takes both out again. Without those two lines this file is
+# inert and Library runs on its own `db`.
+#
+# It ships in deploy/ with every build, so the box always has the copy that matches its compose file.
+#
+#   COMPOSE_FILE=docker-compose.deploy.yml:deploy/shared-db.compose.yml
+#   BOX_POSTGRES=foxden-postgres
+#
+# What changes: `db` is behind a profile nobody turns on (its volume stays, which is the way back), migrate, app (the collab service and, by default, the extractor run inside it) and the profiled extractor
+# reach the box server on Library's own network to it (foxden-postgres-library: no other product's containers are on it),
+# and the box updater snapshots this one database on the box
+# server (while this file is in COMPOSE_FILE and BOX_POSTGRES is set). What does not: the logins (the owner `library` with
+# .env's POSTGRES_PASSWORD, the runtime login `library_app`), the migrate one-shot, the box updater's rollback unit (this
+# one database) and UPDATER_STOP_FIRST (app: the box server is never stopped), and every other service.
+services:
+  db:
+    profiles: ["own-db"]
+
+  migrate:
+    # Only `db` leaves; migrate waited for nothing else.
+    depends_on: !reset {}
+    networks: [default, box-postgres]
+    environment:
+      DATABASE_URL: postgres://library:${POSTGRES_PASSWORD:?set in /opt/library/.env}@${BOX_POSTGRES:?set by box-postgres.sh adopt}:5432/library
+
+  app:
+    depends_on: !override
+      migrate:
+        condition: service_completed_successfully
+    # `render` (the extractor inside it sends the renderer its pages) is kept; the box server's joins it.
+    networks: [default, render, box-postgres]
+    environment:
+      DATABASE_URL: postgres://library_app:${LIBRARY_DB_APP_PASSWORD:?set in /opt/library/.env}@${BOX_POSTGRES:?set by box-postgres.sh adopt}:5432/library
+
+  extractor:
+    depends_on: !override
+      migrate:
+        condition: service_completed_successfully
+    # `render` is the renderer's own network, kept; the box server's joins it.
+    networks: [default, render, box-postgres]
+    environment:
+      DATABASE_URL: postgres://library_app:${LIBRARY_DB_APP_PASSWORD:?set in /opt/library/.env}@${BOX_POSTGRES:?set by box-postgres.sh adopt}:5432/library
+
+networks:
+  box-postgres:
+    external: true
+    name: foxden-postgres-library

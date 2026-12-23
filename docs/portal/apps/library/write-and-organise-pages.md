@@ -39,8 +39,7 @@ page made of HTML.
 1. Type `[[` in the body.
 2. Choose a page from the list.
 
-A link to a page nobody has written yet is listed on the space's page under **Linked, not written yet**, with a way to
-create it.
+A link to a page nobody has written yet offers to write it when someone follows it.
 
 ## Comment and mention
 
@@ -61,7 +60,7 @@ The person who made a suggestion can take it back with **Withdraw**.
 
 To review a suggestion:
 
-1. Open **Inbox** and look under **Waiting for you**, or select **Review** on the page's **Suggestions** bar.
+1. Look under **Waiting for you** on **Home**, or select **Review** on the page's **Suggestions** bar.
 2. Accept or turn down each change. Where several changes wait, **Accept all** or **Turn down all** decides the whole
    suggestion at once.
 
@@ -83,21 +82,6 @@ To look back:
 
 For a version that went out another way (in your own email, or in a meeting), open its menu in **History** and select
 **Record as sent**.
-
-## See who wrote each part
-
-1. Select **Show authors** in the line under the page's title, beside **History**. Select **Hide authors** to turn it
-   off.
-2. Each part of the page gets a mark in the colour of the person who wrote it. Everyone on the page has their own
-   colour; a part two people wrote together carries both, and a part an AI wrote for someone is their colour, dashed.
-   Hover over a mark, or tap it, to see that person's photo and name, when they last changed the part, and in which
-   version. Select **Open this version** to compare that version with the one before it in **History**.
-3. The key at the top shows everyone who wrote the page, each with their photo ringed in their colour and how many
-   parts they wrote. Select a name to highlight that person's parts in their colour.
-
-People typing together in one session are named together. Changes not yet saved as a version are not shown. Show
-authors covers the last 200 versions: a part written before them reads "Written before version N". It is offered on
-text pages only.
 
 ## Move, rename and remove pages
 

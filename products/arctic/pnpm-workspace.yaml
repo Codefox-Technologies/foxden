@@ -1,0 +1,19 @@
+# pnpm 11 reads its settings from this file only (package.json's `pnpm` field,
+# where they were, is ignored), and fails an install when a dependency's build
+# script has no ruling.
+allowBuilds:
+  # Its prebuilt binary arrives as an optional package, so it need not run.
+  esbuild: false
+  # transformers.js runs in the browser here (onnxruntime-web); the Node runtime's binary and protobufjs's
+  # optional postinstall are not used.
+  onnxruntime-node: false
+  protobufjs: false
+# The security floors package.json's `pnpm` field held, carried over: postcss under next and
+# @tailwindcss/postcss, source-map-js and nanoid at their patched versions, and
+# sharp (next's image optimizer) held at the patched 0.35.5.
+overrides:
+  next>postcss: 8.5.23
+  '@tailwindcss/postcss>postcss': ^8.5.18
+  source-map-js: 1.2.2
+  nanoid: 3.3.18
+  sharp: 0.35.5

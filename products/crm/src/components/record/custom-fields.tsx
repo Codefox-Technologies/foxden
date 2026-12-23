@@ -18,13 +18,6 @@ import { AddFieldButton } from "@/components/add-field";
 import { FieldMenu } from "./field-menu";
 import { CellEdit, type CellBox } from "@/components/cell-edit";
 
-/**
- * One custom value as people read it (Corwin): a dropdown's option in its
- * colour, a multi-select's as chips, a link that opens, yes or no, an amount
- * with its currency, the linked record by name (Corwin). The one display
- * of a value for every field type; lists and the CSV take the same words from
- * `customValueShown`. `names` are a relation's records (`relationNames`).
- */
 function CustomFieldValue({ field, value, names }: { field: CustomField; value: unknown; names?: RelationNames }) {
   const text = customValueShown(field, value, names);
   if (text === null) return null;
@@ -77,7 +70,7 @@ function CustomFieldValue({ field, value, names }: { field: CustomField; value: 
   }
 }
 
-/** The input box each type edits in: the browser's own date, number, URL, email and phone boxes, a dropdown, several lines for long text. A multi-select has its ticks instead. */
+/** A multi-select has its ticks instead. */
 function inputFor(field: CustomField, value: unknown) {
   switch (field.type) {
     case "checkbox":
@@ -103,9 +96,8 @@ function inputFor(field: CustomField, value: unknown) {
 }
 
 /**
- * The same box in a list cell (Corwin): none where a cell is too small
- * for it (several lines, ticks), so those cells only read. Money and a
- * relation take the record page's popovers (Corwin).
+ * None where a cell is too small for it (several lines, ticks), so those cells only read. Money and a
+ * relation take the record page's popovers.
  */
 export function cellInputFor(field: CustomField): CellBox | null {
   if (field.type === "multiselect" || field.type === "textarea") return null;
@@ -123,15 +115,15 @@ const PLURAL: Record<CustomEntity, string> = {
   partner: "partners",
   partner_lead: "partnership leads",
 };
-/** Where Settings → Customize keeps a record type's fields: partners have no page there, so their ⋯ has no Settings link (PART-09). */
+/** Partners have no Customize page, so their menu has no Settings link. */
 const CUSTOMIZE: Partial<Record<CustomEntity, string>> = {
-  lead: "/settings/customize/leads",
-  contact: "/settings/customize/contacts",
-  company: "/settings/customize/companies",
-  deal: "/settings/customize/deals",
+  lead: "/settings/customize?object=leads",
+  contact: "/settings/customize?object=contacts",
+  company: "/settings/customize?object=companies",
+  deal: "/settings/customize?object=deals",
 };
 
-/** One built-in field on the Fields card: its catalogue key (on `object`, else the card's), the value, and how it saves. */
+/** Its catalogue key (on `object`, else the card's), the value, and how it saves. */
 interface BuiltinFieldRow {
   key: string;
   /** The record type whose catalogue names it: a lead's page shows its person's job title. */
@@ -139,15 +131,12 @@ interface BuiltinFieldRow {
   value: string | null | undefined;
   /** What read mode shows instead of the text: a chip, a link. */
   display?: ReactNode;
-  /** The existing inline save (patchLeadFieldAction and the like), bound to the record; absent is read-only. */
+  /** Bound to the record; absent is read-only. */
   action?: (value: string) => Promise<{ error?: string } | void>;
-  /** A dropdown's choices. */
   options?: { value: string; label: string }[];
-  /** An admin's "Edit list…" for those choices, beside the value (PLAT-15). */
   editList?: ReactNode;
 }
 
-/** The box a built-in field edits in, from its catalogue type. */
 function builtinInput(type: string) {
   switch (type) {
     case "textarea":
@@ -165,19 +154,17 @@ function builtinInput(type: string) {
   }
 }
 
-/** A built-in value as read mode shows it, when the page gave nothing better. */
 function builtinDisplay(type: string, text: string, options?: { value: string; label: string }[]): ReactNode {
   if (options) return options.find((o) => o.value === text)?.label ?? text;
   if (type === "url") {
     const href = externalHref(text);
-    // The site's name, not the whole address: a LinkedIn profile URL ran out of the card.
+    // The site's name, not the whole address, which ran out of the card.
     return href ? <a href={href} target="_blank" rel="noreferrer" title={href} className="text-accent-700 hover:underline">{domainOf(href).split("/")[0]} ↗</a> : text;
   }
   if (type === "email") return <a href={`mailto:${text}`} className="text-accent-700 hover:underline">{text}</a>;
   return text;
 }
 
-/** A line of the card: the name, the value, and an admin's ⋯ that appears on hover. */
 function FieldLine({ label, menu, children }: { label: string; menu?: ReactNode; children: ReactNode }) {
   return (
     <div className="group/field relative flex items-baseline justify-between gap-4 py-2.5" data-field-line="">
@@ -188,16 +175,6 @@ function FieldLine({ label, menu, children }: { label: string; menu?: ReactNode;
   );
 }
 
-/**
- * A record's Fields (Corwin: "a lead with no custom fields shows no
- * field card at all"; Twenty shows every field on the record): the built-in
- * fields the page hands over, each edited in place through its existing save,
- * then the team's own (Corwin), each saved through `setCustomValues`.
- * On every record, with or without fields of the team's own. A hidden field
- * (`hidden_fields`) stays off. An admin adds a field at the foot and has a ⋯
- * on each: rename and move the team's own, hide any that may be hidden, or
- * open it in Settings → Customize.
- */
 export async function FieldsCard({
   entity,
   recordId,
@@ -223,7 +200,7 @@ export async function FieldsCard({
   });
   return (
     <RecordCard title="Fields" id="custom-fields">
-      {/* Nothing left once the header and the other cards show their own (Corwin): one line, not an empty box. */}
+      {/* Nothing left once the header and the other cards show their own: one line, not an empty box. */}
       {rows.length + fields.length + linked.length === 0 ? (
         <p className="px-5 py-3 text-sm text-muted-foreground">No other fields.</p>
       ) : (
@@ -272,7 +249,6 @@ export async function FieldsCard({
                   label={field.label}
                   settings={settingsHref}
                   rename={renameCustomFieldAction.bind(null, entity, field.key)}
-                  // Up goes after the one two above (or first); down after the next one, as in Settings.
                   up={i > 0 ? updateCustomFieldAction.bind(null, entity, field.key, { after: i >= 2 ? fields[i - 2]!.key : null }) : undefined}
                   down={i < fields.length - 1 ? updateCustomFieldAction.bind(null, entity, field.key, { after: fields[i + 1]!.key }) : undefined}
                   hide={{
@@ -300,7 +276,6 @@ export async function FieldsCard({
                 onSave={save(field.key)}
               />
             ) : field.type === "multiselect" ? (
-              // Its options as ticks in a popover, saved when it closes (Corwin).
               <MultiSelectPicker
                 label={field.label}
                 options={field.options}
@@ -318,7 +293,6 @@ export async function FieldsCard({
             )}
           </FieldLine>
         ))}
-        {/* The records whose own fields link here (Corwin), by the field that links them. */}
         {linked.map(({ field, records }) => (
           <Fact key={`${field.entity}.${field.key}`} label={`Linked from: ${field.label}`}>
             <span className="inline-flex flex-wrap justify-end gap-x-2">
@@ -341,11 +315,6 @@ export async function FieldsCard({
   );
 }
 
-/**
- * An admin's own field in a list cell, edited where it sits when its box fits
- * a cell (Corwin). A relation and money read as on the record page (the
- * linked record's name as a link, the amount with its currency;).
- */
 export function CustomCell({ field, values, recordId, names }: { field: CustomField; values: Record<string, unknown>; recordId: string; names?: RelationNames }) {
   const value = values[field.key];
   const box = cellInputFor(field);

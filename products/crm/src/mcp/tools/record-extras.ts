@@ -1,12 +1,10 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolServer as McpServer } from "../registry";
 import { z } from "zod/v3";
 import { jsonContent } from "../tool-kit";
 
 /**
- * Three cards on record pages that had no tool (everything a screen does): a lost opportunity's Win-back
- * card, a lead page's "Also a partner?" card and a partner page's portal invitation. Every key's, as on the page. The
- * last two go with the partners module (`MODULE_TOOLS` in server.ts). Bound in `bindings/surfaces.ts`; faked in the
- * tests.
+ * Every key's, as on the page. The partner card and the portal invitation go with the partners module
+ * (`MODULE_TOOLS` in server.ts).
  */
 export interface RecordExtrasLayer {
   updateDealWinback(input: {

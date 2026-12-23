@@ -4,17 +4,8 @@ import { machineLineClass } from "./den-v9";
 import { FEEDBACK_MESSAGES, type FeedbackMessages } from "./messages/feedback";
 
 /**
- * The machine line (den canon v9, 7.6): the one voice for anything a
- * machine produced, with no colour of its own. One Fragment Mono sentence:
- * who wrote it, then what and when ("Machine generated · Arctic, from the 26
- * transcript turns · yesterday 11:33"). `compact` is who and when on one
- * line, with the sentence moved to where it acts (the product's own link
- * beside it).
- *
- * No dotted rule: the owner ruled the dots out ("without
- * dots is much better").
- *
- * Over `css/kit/instruments.css`; hook-free, so a server component renders it.
+ * The one voice for anything a machine produced, with no colour of its own and no dotted rule. Hook-free, so a
+ * server component renders it.
  */
 
 const svg = { width: 14, height: 14, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.75, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
@@ -64,7 +55,7 @@ export function MachineLine({
         {by === undefined ? words?.machineGenerated ?? FEEDBACK_MESSAGES.machineGenerated : by}
       </span>
       {children}
-      {children != null && time != null && " · "}
+      {children != null && time != null && ", "}
       {time}
     </Tag>
   );

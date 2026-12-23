@@ -1,16 +1,10 @@
 /**
- * The documents a "sign a document in Corsac" step makes (design §11.4), and their life on
- * Library's side: asked for (a `corsac_documents` row, `preparing`, and a delivery), made and sent by the
- * delivery lane with the service identity's key, superseded (and voided in Corsac) when what the document
- * is changes, and sent again when the owner asks.
- *
- * - **Whose document.** For everyone: one, made when the step is saved, for the invitee the step names.
- *   For each person: one per invitee, asked for by the invitee when they reach the step (a page fetch
- *   makes nothing, so a link scanner never sends a document).
- * - **What it says** is worked out once, when it is asked for (`request`): every role bound, the field
- *   map filled from the room, its client and the signatory. A retry sends the same body under the same
- *   Idempotency-Key, so Corsac makes one document however often the lane tries.
- * - **A done document stands.** A change to the step sends a new document only to whoever has not signed.
+ * The documents a signing step makes, sent by the delivery lane with the service identity's key.
+ * - For everyone, one is made when the step is saved. For each person, one is asked for by the invitee
+ * when they reach the step: a page fetch makes nothing, so a link scanner never sends a document.
+ * - What it says is worked out once, when it is asked for, so a retry sends the same body under the same
+ * Idempotency-Key and Corsac makes one document.
+ * - A done document stands: a change to the step sends a new one only to whoever has not signed.
  */
 import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { visitSettings } from "@/lib/config/env";
@@ -31,7 +25,6 @@ export type DocumentRow = typeof corsacDocuments.$inferSelect;
 /** How long one of the lane's calls to Corsac may take before it is tried again later: a hang guard, not a policy. */
 const LANE_TIMEOUT_MS = 30_000;
 
-/** Who signs a document: an invitee, or a person an invitee named. */
 export interface Signatory {
   inviteeId: string | null;
   name: string;
@@ -48,7 +41,6 @@ export async function liveDocument(db: DbOrTx, stepId: string, inviteeId: string
   return row ?? null;
 }
 
-/** Every live document of these steps, with the state Corsac last gave each (as of the last confirmation). */
 export async function liveDocuments(db: DbOrTx, stepIds: string[]) {
   if (!stepIds.length) return [];
   return db
@@ -66,8 +58,7 @@ async function stateDone(db: DbOrTx, stepId: string, inviteeId: string | null): 
   return !!s?.done;
 }
 
-/** An invitee as a signatory. */
-export async function inviteeSignatory(db: DbOrTx, room: Pick<RoomRow, "id" | "organisationId">, inviteeId: string): Promise<Signatory | null> {
+async function inviteeSignatory(db: DbOrTx, room: Pick<RoomRow, "id" | "organisationId">, inviteeId: string): Promise<Signatory | null> {
   const [i] = await db
     .select()
     .from(invitees)
@@ -77,8 +68,7 @@ export async function inviteeSignatory(db: DbOrTx, room: Pick<RoomRow, "id" | "o
 
 const longDate = (at: Date) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: visitSettings().timeZone }).format(at);
 
-/** What the document asks of Corsac: its title, every role's person, and the field map's values (a blank one is left for the signer). */
-export async function documentRequest(db: DbOrTx, room: RoomRow, d: DocumentSettings, who: Signatory, opensFor: OpensFor, now = new Date()): Promise<CorsacRequest> {
+async function documentRequest(db: DbOrTx, room: RoomRow, d: DocumentSettings, who: Signatory, opensFor: OpensFor, now = new Date()): Promise<CorsacRequest> {
   const [space] = await db
     .select({ name: spaces.name, forOneParty: spaceTypes.forOneParty })
     .from(spaces)
@@ -172,9 +162,8 @@ export async function supersede(tx: DbOrTx, doc: DocumentRow, now = new Date()):
 }
 
 /**
- * After a step is added or changed (its kind's `saved`, in the owner's transaction): when what the
- * document is has changed, every document not yet signed is superseded, and for everyone a new one is
- * asked for, for the signatory the step names now. A change to the wording alone changes nothing.
+ * In the owner's transaction. When what the document is has changed, every document not yet signed is
+ * superseded, and for everyone a new one is asked for. A change to the wording alone changes nothing.
  */
 export async function documentsSaved(tx: DbOrTx, input: { viewer: Viewer; room: RoomRow; step: StepRow; before: Pick<StepRow, "config" | "opensFor"> | null }): Promise<void> {
   const after = definingOf(input.step.config, input.step.opensFor);
@@ -204,9 +193,8 @@ export async function documentsRemoved(tx: DbOrTx, input: { step: StepRow }): Pr
 }
 
 /**
- * The owner's "send a new document": every document of the step that will not be signed (voided,
- * declined, expired, gone from Corsac, or never made) is superseded and asked for again, for the same
- * signatory; for everyone, one is asked for if there is none. Answers how many were asked for.
+ * Every document that will not be signed (voided, declined, expired, gone, or never made) is superseded
+ * and asked for again, for the same signatory. Answers how many were asked for.
  */
 export async function sendNewDocuments(db: Db, viewer: Viewer, stepId: string): Promise<number> {
   const [step] = await db.select().from(gateSteps).where(and(eq(gateSteps.id, stepId), eq(gateSteps.organisationId, viewer.organisationId), isNull(gateSteps.removedAt)));
@@ -241,10 +229,8 @@ async function fail(db: DbOrTx, doc: DocumentRow, error: string): Promise<void> 
 const words = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /**
- * The lane's `library.deliver.corsac.document`: makes the document from its template and sends it, with
- * the service identity's key, each under an Idempotency-Key of its own, then records it sent and the
- * step's state pending. Corsac refusing it (the template unshared, a role gone) fails it with Corsac's
- * words, for the owner to read and send again; Corsac not answering is tried again later.
+ * Making and sending each go under an Idempotency-Key of their own. Corsac refusing it fails it with
+ * Corsac's words, for the owner to read; Corsac not answering is tried again later.
  */
 export async function deliverDocument(db: Db, payload: { organisationId: string; documentId: string }, opts: { lastAttempt: boolean }): Promise<void> {
   const [doc] = await db.select().from(corsacDocuments).where(and(eq(corsacDocuments.id, payload.documentId), eq(corsacDocuments.organisationId, payload.organisationId)));

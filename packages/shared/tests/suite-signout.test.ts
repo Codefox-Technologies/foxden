@@ -8,12 +8,7 @@ import { resetSeenJtis, shouldAutoStartCodefox } from "../src/auth/codefox-clien
 import { createDbSessionStore } from "../src/auth/db-session-store.ts";
 import { createProductAuth, type CookieJar } from "../src/auth/product-auth.ts";
 
-/**
- * Suite sign-in and sign-out in the per-product kit (amendment S3 of Admin's assertion contract): a Codefox
- * session keeps its `sid`, signing out sends the browser on to Admin, Admin's logout token ends exactly the
- * sessions of that browser, and the sign-in page goes straight to Admin unless a person must read it.
- * Against drizzle's real query builder (pg-proxy) over an in-memory table, as `product-auth.test.ts` is.
- */
+/** Against drizzle's real query builder (pg-proxy) over an in-memory table, as `product-auth.test.ts` is. */
 
 const users = pgTable("users", { id: text("id").primaryKey(), email: text("email").notNull(), passwordHash: text("password_hash") });
 const sessions = pgTable("sessions", {

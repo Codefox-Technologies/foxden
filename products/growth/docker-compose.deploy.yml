@@ -1,0 +1,183 @@
+# Growth's production stack: the prebuilt image from the registry, never a build on the box.
+#   TAG=<sha> docker compose -f docker-compose.deploy.yml up -d
+# Run from the install's own folder, so the project name (and the volume names) stay stable.
+#
+# The app binds 127.0.0.1 ONLY: the host's web server is the one public entry.
+#
+# Container logs are capped so long-running services cannot silently fill the disk between updates.
+# The keys of .env that app and worker are given, by name (a value-less key is read from .env). An allowlist, not
+# `env_file: .env`: .env also holds the owner's password and the updater's secret, and code running in either could
+# otherwise connect as the owner. This list follows .env.example and the keys lib/config/env.ts reads: a key added
+# there is added here. The suite's keys (every app's origin, CODEFOX_APEX, CODEFOX_SUITE, CODEFOX_SUITE_HOME) are all
+# here because the app switcher reads them: a key the container never sees is a tile Growth can never show.
+x-runtime-env: &runtime-env
+  APP_SECRET:
+  # The secrets APP_SECRET replaced: links signed under them still read (lib/links/secrets.ts). Blank: none.
+  APP_SECRET_PREVIOUS:
+  BASE_URL:
+  GROWTH_SETUP_TOKEN:
+  SEED_OWNER_EMAIL:
+  CODEFOX_AUTH_ISSUER:
+  CODEFOX_AUTH_ORIGIN:
+  CODEFOX_AUTH_FEED_SECRET:
+  ACCESS_ENFORCEMENT:
+  PEOPLE_MANAGED_BY:
+  PULSE_BUG_INTAKE_SECRET:
+  # The mail service (lib/email/transport.ts), and the signing secret of its delivery reports (/api/hooks/email).
+  EMAIL_BACKEND:
+  SMTP_URL:
+  RESEND_API_KEY:
+  EMAIL_FROM:
+  RESEND_WEBHOOK_SECRET:
+  # A captcha for subscribe forms (lib/forms/guards.ts), all three or none: the names Pampas reads.
+  CAPTCHA_PROVIDER:
+  CAPTCHA_SITE_KEY:
+  CAPTCHA_SECRET:
+  CODEFOX_APEX:
+  CODEFOX_SUITE:
+  CODEFOX_SUITE_HOME:
+  RECALL_ORIGIN:
+  FENNEC_ORIGIN:
+  CORSAC_ORIGIN:
+  PAMPAS_ORIGIN:
+  PULSE_ORIGIN:
+  COMMUNICATIONS_ORIGIN:
+  CAPE_ORIGIN:
+  LIBRARY_ORIGIN:
+  # With LIBRARY_ORIGIN, the lists a member imports are kept in Library while they import. Blank: the data volume.
+  LIBRARY_FILES_SECRET:
+  # The link to Fennec (lib/fennec/): the pair secret, the same on both; Fennec is FENNEC_ORIGIN above. Blank: alone.
+  GROWTH_FENNEC_SECRET:
+  GROWTH_ORIGIN:
+  SECHURA_ORIGIN:
+  # Pages on addresses of the company's own (lib/pages/domains.ts): the secret that ends the address the box's Caddy asks
+  # before fetching each certificate, written by the CLI once Caddy carries it. Blank: off, pages at Growth's own address.
+  GROWTH_PAGE_DOMAINS_KEY:
+  # The link from Pampas (lib/forms/pampas.ts): the pair secret, the same on both. Blank: Pampas delivers nothing here.
+  GROWTH_PAMPAS_SECRET:
+  # Outreach's calls in Cape (lib/outbound/engine/cape.ts): the pair secret, the same on both (growth->cape). Blank: a
+  # sequence's call steps wait, saying Cape is not linked.
+  GROWTH_CAPE_SECRET:
+  # Outreach's WhatsApp through Culpeo (lib/outbound/engine/whatsapp.ts): the pair secret, the same on both
+  # (growth->communications). Blank: a sequence's WhatsApp steps wait, saying Culpeo is not linked.
+  GROWTH_CULPEO_SECRET:
+  # The studio: GROWTH_STUDIO_MATERIAL off ships it reading no other product (blank: on); CORSAC_API_KEY is the
+  # growth->corsac link's key (lib/studio/corsac/), written by the CLI. Blank: no signed releases.
+  GROWTH_STUDIO_MATERIAL:
+  CORSAC_API_KEY:
+  # Outreach's mailboxes (lib/outbound/mail/): the private mail servers an operator lets them reach, and the suite's
+  # Google client and Entra app a Google or Microsoft 365 mailbox connects through. Blank: none, and neither connects.
+  OUTREACH_MAIL_PRIVATE_TARGETS:
+  GOOGLE_CLIENT_ID:
+  GOOGLE_CLIENT_SECRET:
+  # On a Foxden Codefox hosts, the Foxden portal's origin: Google returns to its one registered callback, which sends the
+  # browser on (packages/shared integrations/relay.ts). Written by the host's tenant.sh. Blank: Google returns here.
+  CODEFOX_OAUTH_RELAY:
+  ENTRA_CLIENT_ID:
+  ENTRA_CLIENT_SECRET:
+  ENTRA_ALLOWED_TENANTS:
+  # The link to Arctic (lib/outbound/arctic.ts): the pair secret, the same on both; Arctic is RECALL_ORIGIN above.
+  GROWTH_ARCTIC_SECRET:
+  # Set by compose, never by .env: the runtime login, and the volume the app and the worker share for uploaded lists.
+  DATABASE_URL: postgres://growth_app:${GROWTH_DB_APP_PASSWORD:?set in .env}@db:5432/growth
+  STORAGE_DIR: /data
+  # The month's country file (analytics), on the same volume so a new build finds it; the worker fetches it from DB-IP.
+  GEO_DIR: /data/geo
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  db:
+    # postgres:19-alpine, pinned by digest (scripts/check-postgres-pin.sh holds every stack to the one digest): a
+    # mutable tag is somebody else's upgrade decision taken on our behalf. Re-pin deliberately.
+    image: postgres@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      PGDATA: /var/lib/postgresql/data
+      POSTGRES_USER: growth
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+      POSTGRES_DB: growth
+    volumes:
+      - growth-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U growth -d growth"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Migrations reach the database ONLY through this runner; app and worker wait for it, so every rollout is migrated
+  # before boot. It runs as the database's owner (`growth`, POSTGRES_PASSWORD), then makes or narrows back the runtime
+  # login `growth_app` (GROWTH_DB_APP_PASSWORD, scripts/runtime-role.mjs), which owns nothing. With the database
+  # itself, the one service given the owner's password.
+  migrate:
+    image: ${GROWTH_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-growth:${TAG:-latest}
+    command: ["npm", "run", "db:migrate"]
+    logging: *default-logging
+    environment:
+      DATABASE_URL: postgres://growth:${POSTGRES_PASSWORD}@db:5432/growth
+      GROWTH_DB_APP_PASSWORD: ${GROWTH_DB_APP_PASSWORD:?set in .env}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  app:
+    image: ${GROWTH_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-growth:${TAG:-latest}
+    restart: unless-stopped
+    logging: *default-logging
+    ports:
+      - "127.0.0.1:${GROWTH_PORT:-3440}:3000"
+    # The worker's keys, and the two that reach the box updater, for Settings > Updates and Admin's Update and
+    # Restart buttons (lib/updater.ts). Only the app is given them: with the secret blank it makes no call.
+    environment:
+      <<: *runtime-env
+      UPDATER_URL: http://updater:9010/cgi-bin
+      UPDATER_SECRET: ${UPDATER_SECRET:-}
+    volumes:
+      - growth-data:/data
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    image: ${GROWTH_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-growth:${TAG:-latest}
+    restart: unless-stopped
+    logging: *default-logging
+    command: ["npm", "run", "worker"]
+    # The app's allowlist, the same keys and the same runtime login; the same data volume, where an import's files wait.
+    environment: *runtime-env
+    volumes:
+      - growth-data:/data
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  # The sending worker: the one process that hands campaigns' mail to the mail service, so the pace it keeps is the
+  # box's whole pace. One only: two would each keep their own. The same image, keys and runtime login as the worker.
+  sender:
+    image: ${GROWTH_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-growth:${TAG:-latest}
+    restart: unless-stopped
+    logging: *default-logging
+    command: ["npm", "run", "sender"]
+    environment: *runtime-env
+    volumes:
+      - growth-data:/data
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  growth-pg:
+  # Uploaded lists while they import (deleted when each is over), when Growth is not linked to Library.
+  growth-data:

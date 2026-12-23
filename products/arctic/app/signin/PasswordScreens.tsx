@@ -5,17 +5,9 @@ import { brand } from "@/lib/brand";
 import { MIN_PASSWORD_LENGTH } from "@/lib/password";
 import { withBasePath } from "@codefox/shared/http/base-path";
 
-/**
- * The built-in password door's screens: sign in, first-run admin, accept an
- * invitation, use a reset link, and the dead-link card. Every one of them is the
- * suite's own `SignInScreen`: sign-in through its built-in form, the three
- * new-password screens through its `children` slot (the card, brand block,
- * title, intro, alert and foot stay the library's), and the dead link with no
- * form at all. All server-rendered plain form posts: they work with no
- * JavaScript, and every control carries the chassis focus recipe.
- */
+/** Server-rendered plain form posts: they work with no JavaScript. */
 
-export const PASSWORD_ERRORS: Record<string, string> = {
+const PASSWORD_ERRORS: Record<string, string> = {
   CredentialsSignin: "That email and password don't match an account here.",
   locked: "Too many attempts for this account. Wait 15 minutes, then try again.",
   rate_limited: "Too many attempts from this network. Wait a few minutes, then try again.",
@@ -37,11 +29,10 @@ export function passwordError(code: string | undefined): string | null {
   return PASSWORD_ERRORS[code] ?? "Sign-in failed. Please try again.";
 }
 
-/** The house link: underlined at rest, the Button's focus ring (never faded). */
 const LINK =
   "rounded-sm text-accent-ink underline decoration-accent-ink/40 underline-offset-2 outline-none hover:decoration-accent-ink focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background";
 
-export function ScreenLink({ href, children }: { href: string; children: ReactNode }) {
+function ScreenLink({ href, children }: { href: string; children: ReactNode }) {
   return (
     <a href={withBasePath(href)} className={LINK}>
       {children}
@@ -58,7 +49,6 @@ function Brand() {
   );
 }
 
-/** The everyday screen: email and password, with an SSO entry when one is on too. */
 export function PasswordSignIn({
   error,
   notice,
@@ -138,10 +128,8 @@ function NameField({ defaultValue }: { defaultValue?: string }) {
 }
 
 /**
- * Den gate G7: a refusal takes the focus where it went wrong. These are
- * plain posts that come back as a fresh page, so the focus is the field's
- * `autofocus`, which needs no script: the address for a refusal about the
- * address, otherwise the password, which a refusal always clears.
+ * A refusal comes back as a fresh page, so the focus is the field's `autofocus`: the address when it was
+ * refused, otherwise the password, which a refusal clears.
  */
 const EMAIL_REFUSALS = new Set(["domain", "exists", "closed"]);
 
@@ -153,15 +141,12 @@ function Submit({ children }: { children: ReactNode }) {
   );
 }
 
-/** First run: nobody has an account yet, so the first one is the admin. */
 export function SetupScreen({ error, errorCode, email, name, token }: {
   error: string | null;
-  /** The `?error=` code, which says which field the focus goes back to. */
   errorCode?: string;
-  /** What the refused form typed, handed back (lib/password-routes.ts `refuse`). */
   email?: string;
   name?: string;
-  /** The setup link's token, handed back with the form (`ARCTIC_SETUP_TOKEN`); absent on a dev box that has none. */
+  /** The setup link's token (`ARCTIC_SETUP_TOKEN`), handed back with the form; absent on a dev box that has none. */
   token?: string;
 }) {
   const onEmail = !!error && EMAIL_REFUSALS.has(errorCode ?? "");
@@ -194,9 +179,8 @@ export function SetupScreen({ error, errorCode, email, name, token }: {
 }
 
 /**
- * First run without the setup link. The box has no account yet, but the form to make one opens only with the token
- * the installer printed, so a stranger who finds the address first gets this and nothing to submit. With no token
- * configured at all (production) it names the fix instead.
+ * First run without the setup link: nothing to submit, so a stranger who finds the address first cannot claim
+ * the box.
  */
 export function SetupClosedScreen({ missing, wrong }: { missing: boolean; wrong: boolean }) {
   return (
@@ -213,12 +197,10 @@ export function SetupClosedScreen({ missing, wrong }: { missing: boolean; wrong:
   );
 }
 
-/** An invitation link: the address is fixed, the invitee picks a password. */
 export function InviteScreen({ token, email, error, name, ssoHref }: {
   token: string;
   email: string;
   error: string | null;
-  /** The name the refused form typed, handed back. */
   name?: string;
   ssoHref: string | null;
 }) {
@@ -241,7 +223,6 @@ export function InviteScreen({ token, email, error, name, ssoHref }: {
   );
 }
 
-/** An admin's one-time reset link. */
 export function ResetScreen({ token, email, error }: { token: string; email: string; error: string | null }) {
   return (
     <SignInScreen
@@ -260,10 +241,7 @@ export function ResetScreen({ token, email, error }: { token: string; email: str
   );
 }
 
-/**
- * Unknown, expired, used and revoked links all land here, in the same words,
- * so nothing tells a prober which of them they hit.
- */
+/** Unknown, expired, used and revoked links all read the same, so nothing tells a prober which one they hit. */
 export function DeadLinkScreen({ kind }: { kind: "invite" | "reset" }) {
   return (
     <SignInScreen

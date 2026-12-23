@@ -1,37 +1,15 @@
 /**
- * The Notion importer (design §18 phase 5): a workspace (or any part of one) from Notion's own export,
- * "Markdown & CSV", into one space. Offline: it reads the zip a person downloaded from Notion (or the
- * folder they unzipped it into), and never calls Notion. What the export holds, and what becomes of it:
- *
- * - **Pages.** Each page is a `.md` file named by its title and its Notion id (`Onboarding
- *   0123…cdef.md`), its subpages and attachments in a folder of the same name beside it. A page is a
- *   doc, its subpages its children in the order the page links to them (then by title), so the tree is
- *   Notion's. Its title is the export's H1 (a file name is cut short when a title is long), which the
- *   doc then does not repeat. A folder no page owns (a teamspace's, say) is a folder page.
- * - **Databases.** A database is a `.csv` of its rows (the `_all.csv` beside it when there is one, which
- *   holds every row), with its rows' pages in a folder beside it. Library has no databases (design §21:
- *   structured records are Sechura's), and a space type holds pages, not collections, so a database is a
- *   page: a table of its rows, each row's title a link to the row's page, and each row a page inside it.
- *   A row's properties (the lines after its title in the export) are its frontmatter, so a relation to
- *   another page is a typed link, and its tags are tags. A page the export also gives the database
- *   (its description) opens the table.
- * - **Attachments.** An image a page shows is the page's image (stored, served through the page); any
- *   other file (a PDF, a sheet, an image no page shows, an SVG) is a file page inside the page whose folder
- *   holds it.
- * - **Links.** A link to another page, database or file of the export, by path or by its notion.so
- *   address, becomes Library's (`tree.ts`): `[[Title]]`, or the page's address when its title is shared.
- *   A link to anything the export does not hold stays as written, and the report lists it.
- * - **Dates and people.** Notion's export carries no dates or authors for an ordinary page, so its
- *   version has the import's time and the importer's name. A database row carries them when its database
- *   has the properties (Notion names them "Created time", "Last edited time", "Created by" and "Last
- *   edited by" by default): the page is as old as it was created, and its version as its last edit, by
- *   the person who made it, by name, marked as imported (Notion's export gives no addresses). Times are
- *   read as UTC: Notion writes them without a zone.
- * - **Callouts** (`<aside>` in the export) become callouts. Everything else is Notion's markdown as it is.
- * - **Nothing twice.** A page is found again by its Notion id (`notion:<id>`), a file by its page and
- *   name; a rerun adds a version only where the page's text changed since (`tree.ts`, `identity:
- *   "content"`), so an export taken again later brings only what changed.
- * - **Outside text.** What comes in is data, never instructions (`tree.ts`'s `markOutside`).
+ * Reads Notion's own export ("Markdown & CSV") offline for the shared writer (tree.ts).
+ * - A page is a `.md` file named by its title and Notion id, its subpages in a folder of the same name.
+ * Its title is the export's H1, since a file name is cut short.
+ * - A database is a page: a table of its rows, each row a page inside it with its properties as
+ * frontmatter. `_all.csv` is read when there is one, since it holds every row.
+ * - An image a page shows is its image; any other file is a file page.
+ * - The export carries no dates or authors except a database's own properties ("Created time", "Last
+ * edited by"), read as UTC because Notion writes no zone, and by name, with no addresses.
+ * - A page is found again by its Notion id (`notion:<id>`), and a rerun adds a version only where the text
+ * changed.
+ * - What comes in is data, never instructions (`markOutside`).
  */
 import path from "node:path";
 import { getDb, type Db } from "@/lib/db/client";
@@ -43,20 +21,17 @@ import type { ExportFiles } from "./export-files";
 import { dropTitleHeading } from "./titles";
 import { resolveFrom, writeExport, type ExportPlan, type ExportWriteDeps, type ExportWriteReport, type PlannedPage, type PlannedVersion } from "./tree";
 
-// ---------------------------------------------------------------------------------------------
-// Names, dates and CSV, as Notion writes them
-
 const ID = /[0-9a-f]{32}/;
 
-/** A file or folder name as Notion writes it: its title and its Notion id (`Onboarding 0123…cdef.md`), the extension gone. */
-export function notionName(name: string): { title: string; id: string | null } {
+/** Its title and its Notion id, the extension gone. */
+function notionName(name: string): { title: string; id: string | null } {
   const bare = name.replace(/\.(md|csv)$/i, "").replace(/_all$/, "");
   const m = /^(.*?)\s+([0-9a-f]{32})$/.exec(bare);
   return m ? { title: m[1]!.trim() || "Untitled", id: m[2]! } : { title: bare.trim() || "Untitled", id: null };
 }
 
 /** The Notion id a notion.so address names (`https://www.notion.so/Guide-0123…cdef?pvs=21`), or null. */
-export function notionUrlId(href: string): string | null {
+function notionUrlId(href: string): string | null {
   const m = /^https?:\/\/(?:[\w-]+\.)?notion\.(?:so|site)\/([^?#]*)/i.exec(href.trim());
   if (!m) return null;
   const last = (m[1]!.split("/").filter(Boolean).at(-1) ?? "").replace(/-/g, "");
@@ -66,11 +41,10 @@ export function notionUrlId(href: string): string | null {
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 
 /**
- * A date as Notion writes one in its export, read as UTC (it writes no zone): "October 5, 2026 3:04 PM",
- * "October 5, 2026", "2026/10/05 15:04", ISO. Null for anything else (a relative date, or a day and
- * month whose order cannot be known, such as 05/10/2026).
+ * Read as UTC, since Notion writes no zone. Null for a relative date, or a day and month whose order
+ * cannot be known, such as 05/10/2026.
  */
-export function notionDate(raw: string): Date | null {
+function notionDate(raw: string): Date | null {
   const s = raw.trim().replace(/\s+\(.*\)$/, "");
   let y: number, mo: number, d: number, h = 0, mi = 0;
   let m = /^([A-Za-z]+)\s+(\d{1,2}),\s*(\d{4})(?:\s+(\d{1,2}):(\d{2})\s*([AP]M)?)?$/i.exec(s);
@@ -91,8 +65,7 @@ export function notionDate(raw: string): Date | null {
   return at.getUTCFullYear() === y && at.getUTCMonth() === mo && at.getUTCDate() === d ? at : null;
 }
 
-/** A CSV as Notion writes one (RFC 4180, a byte-order mark first): its rows, the header first. */
-export function parseCsv(text: string): string[][] {
+function parseCsv(text: string): string[][] {
   const src = text.replace(/^﻿/, "");
   const rows: string[][] = [];
   let row: string[] = [];
@@ -139,14 +112,13 @@ function hrefFrom(from: string, to: string): string {
   return path.posix.relative(path.posix.dirname(from), to).split("/").map((s) => encodeURIComponent(s).replace(/[()]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)).join("/");
 }
 
-/** A frontmatter key and value, quoted where YAML needs it. */
 function yamlLine(key: string, value: string): string {
   const k = /^[A-Za-z0-9_][\w .-]*$/.test(key) && !/[ .-]$/.test(key) ? key : JSON.stringify(key);
   return `${k}: ${JSON.stringify(value)}`;
 }
 
 /** `<aside>` callouts as the codec's: `> [!NOTE]`, their icon dropped. */
-export function asideCallouts(markdown: string): string {
+function asideCallouts(markdown: string): string {
   return markdown.replace(/^<aside>[ \t]*\n([\s\S]*?)\n?<\/aside>[ \t]*$/gm, (_all, inner: string) => {
     const lines = inner.split("\n").filter((l) => !/^\s*<img\b[^>]*\/?>\s*$/i.test(l));
     while (lines.length && !lines[0]!.trim()) lines.shift();
@@ -155,19 +127,13 @@ export function asideCallouts(markdown: string): string {
   });
 }
 
-// ---------------------------------------------------------------------------------------------
-// The plan
-
-export interface NotionFacts {
-  /** What the export held: pages (`.md`), databases (`.csv`), their rows, and other files. */
+interface NotionFacts {
   pages: number;
   databases: number;
   rows: number;
-  /** Images pages show, and files that became file pages. */
   images: number;
   attachments: number;
   folders: number;
-  /** Rows whose created or last edited time the import kept. */
   datesKept: number;
   /** Links to notion.so pages this export does not hold, left as written: export those pages too to bring them in. */
   outside: Array<{ from: string; target: string }>;
@@ -175,7 +141,6 @@ export interface NotionFacts {
 
 interface Node {
   kind: "page" | "database" | "folder" | "file";
-  /** Its file (a database's `.csv`), or a folder's path. */
   path: string;
   /** The folder holding what is inside it. */
   dir: string;
@@ -185,15 +150,12 @@ interface Node {
   parent: Node | null;
   children: Node[];
   markdown?: string;
-  /** A database's rows, the header first; a database's description page. */
   csv?: string[][];
   description?: Node;
-  /** A row's properties, as the export writes them. */
   properties?: Array<[string, string]>;
 }
 
-/** The export read into the plan `tree.ts` writes (pure past reading its files). */
-export async function planNotion(files: ExportFiles): Promise<{ plan: ExportPlan; facts: NotionFacts }> {
+async function planNotion(files: ExportFiles): Promise<{ plan: ExportPlan; facts: NotionFacts }> {
   // A zip made of a folder holds everything in that folder: that folder is the export's top, not a page.
   const paths = [...files.paths];
   const first = paths[0]?.split("/")[0] ?? "";
@@ -313,7 +275,6 @@ export async function planNotion(files: ExportFiles): Promise<{ plan: ExportPlan
     } else n.markdown = lines.join("\n");
   }
 
-  // The plan: each node a page, parents first, children in the order their parent links to them.
   const notionLinks = (text: string, from: string) =>
     text.replace(/\]\((https?:\/\/(?:[\w-]+\.)?notion\.(?:so|site)\/[^)\s]+)\)/gi, (whole, href: string) => {
       const to = notionUrlId(href);
@@ -346,7 +307,6 @@ export async function planNotion(files: ExportFiles): Promise<{ plan: ExportPlan
   return { plan: { pages: planned, images }, facts };
 }
 
-/** One node as the page `tree.ts` writes. */
 function plannedPage(n: Node, notionLinks: (text: string, from: string) => string, facts: NotionFacts): PlannedPage {
   const base = { key: n.key, parent: n.parent?.key ?? null, title: n.title };
   const note = `From the Notion export: ${n.path}`;
@@ -358,7 +318,6 @@ function plannedPage(n: Node, notionLinks: (text: string, from: string) => strin
     const from = n.description?.path ?? n.path;
     return { ...base, kind: "doc", createdAt: null, paths: [n.path, n.path.replace(/_all\.csv$/i, ".csv"), ...(n.description ? [n.description.path] : [])], versions: [{ at: null, author: null, note, markdown, from }] };
   }
-  // A page; a row's properties as its frontmatter, and its dates and people where its database has them.
   const props = n.properties ?? [];
   const value = (names: string[]) => props.find(([k]) => names.includes(k.toLowerCase()))?.[1] ?? null;
   const created = value(CREATED) ? notionDate(value(CREATED)!) : null;
@@ -389,8 +348,8 @@ function linkOrder(markdown: string, from: string): Map<string, number> {
 }
 
 /**
- * A cell, with each relation in it (`Supplier review (Supplier%20review%20….md)`, written from the rows'
- * folder) a link to its page when that is one of the database's rows, else the page's name alone.
+ * Each relation in it is a link to its page when that is one of the database's rows, else the page's name
+ * alone.
  */
 function relationCell(cell: string, db: Node, from: string): string {
   const relations = [...cell.matchAll(/([^,()]+?)\s+\(([^()\s]+\.md)\)/g)];
@@ -405,7 +364,6 @@ function relationCell(cell: string, db: Node, from: string): string {
     .join(", ");
 }
 
-/** A database as a table: its columns, and each row with its title a link to the row's page. */
 function databaseTable(n: Node): string {
   const [header, ...rows] = n.csv ?? [];
   if (!header?.length) return "";
@@ -423,13 +381,9 @@ function databaseTable(n: Node): string {
   return lines.join("\n");
 }
 
-// ---------------------------------------------------------------------------------------------
-// The import
-
 export interface NotionImportInput {
   importer: Viewer;
   files: ExportFiles;
-  /** What the export is called (its file's name), for the audit trail. */
   source: string;
   space: { name: string; type?: string; visibility?: string };
   dryRun: boolean;

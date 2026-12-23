@@ -1,0 +1,38 @@
+{
+  "source": "docs https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-social-action-notifications and .../shares/comments-api read 2026-12-04",
+  "exchanges": [
+    {
+      "request": { "method": "GET", "url": "https://api.linkedin.com/rest/organizationalEntityNotifications?q=criteria&actions=List(COMMENT,SHARE_MENTION)&organizationalEntity=urn%3Ali%3Aorganization%3A2414183" },
+      "response": {
+        "status": 200,
+        "body": {
+          "elements": [
+            { "action": "COMMENT", "sourcePost": "urn:li:share:7000000000000000001", "generatedActivity": "urn:li:comment:(urn:li:activity:7000000000000000001,7000000000000000101)", "lastModifiedAt": 1764835200000, "organizationalEntity": "urn:li:organization:2414183" },
+            { "action": "SHARE_MENTION", "sourcePost": "urn:li:share:7000000000000000002", "lastModifiedAt": 1764836200000, "organizationalEntity": "urn:li:organization:2414183" }
+          ]
+        }
+      }
+    },
+    {
+      "request": { "method": "GET", "url": "https://api.linkedin.com/rest/socialActions/urn%3Ali%3Aactivity%3A7000000000000000001/comments/7000000000000000101" },
+      "response": {
+        "status": 200,
+        "body": {
+          "actor": "urn:li:person:A1b2C3d4E5",
+          "actor~": { "localizedFirstName": "Hana", "localizedLastName": "Sato", "vanityName": "hana-sato-example" },
+          "message": { "text": "Does the bay racking come in galvanised steel?" },
+          "created": { "time": 1764835100000 },
+          "object": "urn:li:activity:7000000000000000001",
+          "likesSummary": { "totalLikes": 3 }
+        }
+      }
+    },
+    {
+      "request": { "method": "GET", "url": "https://api.linkedin.com/rest/posts/urn%3Ali%3Ashare%3A7000000000000000002" },
+      "response": {
+        "status": 200,
+        "body": { "id": "urn:li:share:7000000000000000002", "author": "urn:li:organization:9999", "commentary": "Great fit-out by Larkmoor Supply Co. at our new depot.", "createdAt": 1764836100000 }
+      }
+    }
+  ]
+}

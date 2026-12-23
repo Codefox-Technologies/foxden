@@ -16,20 +16,15 @@ import { Aside, Metric, MetricCard, Panel, RecordLinks, ValueBars } from "../viz
 /** A breakdown line's key: the number it splits, by what, and the value. */
 const BREAKDOWN = /^([a-z_]+):(reason|stage):(.*)$/s;
 
-/** A line's step under its axis: "1 Sep" for a day or a week, "Sep 26" for a month (the kit's month words, not Intl's). */
+/** "1 Sep" for a day or a week, "Sep 26" for a month (the kit's month words, not Intl's). */
 export function stepLabel(from: string, bucket: "day" | "week" | "month"): string {
   const month = monthLabel(from.slice(0, 7));
   return bucket === "month" ? month : `${Number(from.slice(8))} ${month.slice(0, 3)}`;
 }
 
-/**
- * A Sales cycle number's words, for its card and the title of its list: its
- * own label ("Discovery sat"), or "Reason: No budget" for a line of a
- * breakdown. Takes a row's key or the drill key its list is opened by
- * ("step:discovery_sat", "now:yet_to_sit").
- */
+/** Takes a row's key or the drill key its list is opened by ("step:discovery_sat", "now:yet_to_sit"). */
 async function salesLabeller(): Promise<(key: string) => string> {
-  // A pipeline's own milestone step is data, and so are its words (PROC-08).
+  // A pipeline's own milestone step is data, and so are its words.
   const [t, tl, steps] = await Promise.all([getTranslations("dashboards"), getTranslations("leads"), stepLabels(db)]);
   const word = (step: string) => steps.get(step) ?? (t.has(`salesCycle.numbers.${step}`) ? t(`salesCycle.numbers.${step}`) : null);
   return (key) => {
@@ -49,11 +44,6 @@ async function salesLabeller(): Promise<(key: string) => string> {
   };
 }
 
-/**
- * A Sales cycle list says which number it lists, as the card words it
- * ("Sales funnel: Discovery sat", "Ways out: Reason: No budget"), and a line's
- * step by its days.
- */
 export async function salesListTitle(title: string, key: string, step?: { from: string; to: string }): Promise<string> {
   const t = await getTranslations("dashboards");
   const number = (await salesLabeller())(key);
@@ -65,7 +55,6 @@ export async function salesListTitle(title: string, key: string, step?: { from: 
   return t("salesCycle.listTitle", { title, number: t("salesCycle.listStep", { number, days }) });
 }
 
-/** Each Sales cycle widget's mark in its head. */
 const ICONS = {
   sales_funnel: Filter,
   route_steps: Route,
@@ -75,16 +64,11 @@ const ICONS = {
   meetings_now: CalendarClock,
 } as const;
 
-/** The meetings' widgets wear the meetings' hue; the funnel, its routes and its ways out are the pipeline's. */
 const FAMILY: Partial<Record<string, VizFamily>> = { booked_to_sat: "meetings", meeting_activity: "meetings", meetings_now: "meetings" };
 
 /**
- * A Sales cycle widget (Bastian's PRD, section 6): numbers from the
- * funnel read model, drawn as the widget asks, under a badge saying their kind
- * (Funnel, In the period, Now). Every count opens the list behind it, which the
- * read model's drill gives with exactly as many rows; a rate opens the list it
- * counts (its "of" says what it divides). `clock` is the chip the dashboard
- * puts in its head: the dates it reads, its own period, or now.
+ * Every count opens the list behind it, with exactly as many rows; a rate opens the list it counts.
+ * `clock` says the dates it reads: the dashboard's, its own period, or now.
  */
 export async function SalesCyclePanel({
   data,
@@ -111,7 +95,6 @@ export async function SalesCyclePanel({
         ? Math.round((row.value - row.previous) * 100)
         : row.value - row.previous;
   const href = (row: SalesRow) => recordsHref?.({ key: row.drill });
-  // What a funnel step, a route step or a rate adds beside its count.
   const beside = (row: SalesRow) =>
     row.of
       ? t("salesCycle.of", row.of)
@@ -127,10 +110,9 @@ export async function SalesCyclePanel({
     : data.notCompared
       ? t("salesCycle.notCompared")
       : null;
-  // A Funnel number says which companies it counts, so two of them with different groups never quietly disagree.
+  // A Funnel number says which companies it counts, so two with different groups never quietly disagree.
   const group = data.startStep ? t("salesCycle.groupOf", { step: label(data.startStep) }) : null;
   const top = data.rows.filter((row) => !BREAKDOWN.test(row.key));
-  // A Now widget's clock already says Now.
   const kindBadge = data.kind === "now" && clock ? null : <Badge tone="neutral">{kind}</Badge>;
   const family = FAMILY[data.builtin];
 
@@ -157,10 +139,8 @@ export async function SalesCyclePanel({
   }
 
   let body;
-  // A line draws no links of its own, so its steps are listed under it.
   let links: Array<{ key: string; text: string; href: string }> = [];
   if (data.viz === "funnel") {
-    // A ladder: each step as long as its count, the share of the step above beside it.
     body = (
       <ValueBars
         rows={top.map((row) => {
@@ -192,7 +172,7 @@ export async function SalesCyclePanel({
         label={title}
         integer={!isRate(row)}
         format={(value) => (isRate(row) ? formatRate(value) : value.toLocaleString("en-GB"))}
-        // A step with nothing to divide has no rate: it is left off the line rather than drawn as 0%, and listed below with the empty-value dash.
+        // A step with nothing to divide has no rate: left off the line rather than drawn as 0%.
         points={points.flatMap((p) => (p.value === null ? [] : [{ label: stepLabel(p.from, bucket), value: p.value }]))}
       />
     );
@@ -204,7 +184,6 @@ export async function SalesCyclePanel({
         }))
       : [];
   } else if (data.viz === "bar") {
-    // Bars are counts in their own order, zeros included; a rate is said under them.
     const counts = top.filter((row) => !isRate(row));
     const rates = top.filter(isRate);
     body = (

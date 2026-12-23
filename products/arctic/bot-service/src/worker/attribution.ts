@@ -1,30 +1,12 @@
 /**
- * Word-level speaker attribution against the live speaker timeline. Pure: no
- * I/O, no clocks, no page.
- *
- * The timeline (speakerTrack.ts) answers "who dominated [start, end)" for any
- * wall-clock window. Before this module the transcription loop asked it once
- * per STT phrase, so a turn change inside a phrase was filed under whoever
- * held more of the phrase, and a phrase that straddled two speakers was one
- * line under one name. With word timing the question is asked per word, and
- * the answer is smoothed so the transcript follows the conversation rather
- * than the jitter at its edges:
- *
- *  - A word is read over its own span, padded slightly, because decoded audio
- *    and contributor metadata sit on different clocks.
- *  - A word whose window holds no timeline sample INHERITS. Inside a phrase it
- *    inherits from the previous word; at the start of a phrase it takes the
- *    phrase-level read first — a 1 Hz DOM timeline can answer a 4-second
- *    phrase when it cannot answer a 200 ms word, which is what keeps today's
- *    phrase-resolution attribution as the floor on every platform.
- *  - A lone word that disagrees with its neighbours is a boundary blip, not a
- *    turn. A speaker change is accepted when one of the next two readings
- *    (unread words skipped, within 1.5 s) agrees, when nothing is read against
- *    it in that time, when it lands on a phrase boundary, or on the last word.
- *
- * Backend diarization labels (Deepgram, a diarizing whisper server) are used
- * only as PHRASE boundaries: a change of label opens a new run so the timeline
- * is re-read there. They are never an identity — they are request-local.
+ * Word-level speaker attribution. The rules that keep a transcript following the conversation, not the jitter:
+ * - A word's span is padded, because decoded audio and contributor data sit on different clocks.
+ * - A word with no timeline sample inherits from the word before it; at the start of a phrase it takes the
+ * phrase-level read, which a sparse 1 Hz timeline can still answer.
+ * - A lone word that disagrees with its neighbours is a blip, not a turn, unless a later reading confirms it
+ * or nothing contradicts it.
+ * Speech-to-text diarization labels only mark phrase boundaries: they are local to a request and never an
+ * identity.
  */
 
 export interface SegmentAttribution {
@@ -33,16 +15,11 @@ export interface SegmentAttribution {
 }
 
 export interface TimedWord {
-  /** Wall-clock ms (same clock as the speaker timeline). */
+  /** Wall-clock ms, the speaker timeline's clock. */
   startMs: number;
   endMs: number;
-  /** The word with its punctuation attached. */
   text: string;
-  /**
-   * Which phrase (STT segment, split further at backend-diarization label
-   * changes) this word belongs to. Consecutive words with equal `run` are one
-   * phrase; the value itself is opaque.
-   */
+  /** Consecutive words with equal `run` are one phrase; the value is opaque. */
   run: number;
 }
 
@@ -50,31 +27,28 @@ export interface AttributedRun {
   startMs: number;
   endMs: number;
   attribution: SegmentAttribution | null;
-  /** Empty for a run timed only as a whole (segment- or chunk-level backends). */
+  /** Empty for a run timed only as a whole. */
   words: TimedWord[];
   text: string;
 }
 
 export interface AttributeWordsOptions {
   words: TimedWord[];
-  /** The speaker timeline. Advisory: null and throws both read as "unknown". */
+  /** Advisory: null and a throw both read as unknown. */
   attributionBetween: (startMs: number, endMs: number) => SegmentAttribution | null;
-  /** What a word gets when nothing earlier or around it resolved (the whole-chunk read). */
+  /** When nothing around the word resolved. */
   fallback: SegmentAttribution | null;
-  /** Padding around a word's span when reading the timeline. Default 120 ms. */
+  /** Default 120 ms. */
   padMs?: number;
 }
 
-/** The comparable identity behind an attribution: the opaque id when the lane
- * supplied one, else the display label. */
+/** The opaque id when there is one, else the display label. */
 export function identityOf(a: SegmentAttribution | null | undefined): string | null {
   return a ? a.speakerId ?? a.speaker : null;
 }
 
 const DEFAULT_PAD_MS = 120;
-/** How many following readings may confirm a speaker change read on one word. */
 const CONFIRM_LOOKAHEAD = 2;
-/** How far past the changed word those readings are looked for. */
 const CONFIRM_HORIZON_MS = 1500;
 
 export function attributeWords(opts: AttributeWordsOptions): AttributedRun[] {
@@ -90,10 +64,9 @@ export function attributeWords(opts: AttributeWordsOptions): AttributedRun[] {
     }
   };
 
-  // Per-word reads.
   const raw = words.map((w) => read(w.startMs - pad, w.endMs + pad));
 
-  // Per-phrase reads: the coarser window a sparse timeline can still answer.
+  // The wider window a sparse timeline can still answer.
   const phraseSpan = new Map<number, { startMs: number; endMs: number }>();
   for (const w of words) {
     const span = phraseSpan.get(w.run);
@@ -106,10 +79,8 @@ export function attributeWords(opts: AttributeWordsOptions): AttributedRun[] {
   const phrase = new Map<number, SegmentAttribution | null>();
   for (const [run, span] of phraseSpan) phrase.set(run, read(span.startMs - pad, span.endMs + pad));
 
-  // Confirmation counts READINGS, not words. A DOM timeline samples about
-  // every half second, so most words have no reading at all; counting words
-  // meant the one or two after a change were nearly always unread, and every
-  // turn change inside a phrase was thrown away as a blip.
+  // Counts readings, not words: a DOM timeline samples about twice a second, so most words have none, and
+  // counting words would discard every turn change inside a phrase.
   const confirmed = (i: number, candidate: string | null): boolean => {
     if (i === words.length - 1) return true;
     if (i > 0 && words[i - 1].run !== words[i].run) return true;
@@ -120,7 +91,7 @@ export function attributeWords(opts: AttributeWordsOptions): AttributedRun[] {
       if (identityOf(raw[k]) === candidate) return true;
       if (++seen >= CONFIRM_LOOKAHEAD) return false;
     }
-    // Nothing read against it before the horizon: an unopposed reading stands.
+    // Nothing read against it: it stands.
     return seen === 0;
   };
 
@@ -158,7 +129,7 @@ export function attributeWords(opts: AttributeWordsOptions): AttributedRun[] {
   return runs;
 }
 
-/** Words carry their own punctuation, so a space is the whole join. */
+/** Words carry their own punctuation. */
 export function joinWords(words: readonly { text: string }[]): string {
   return words
     .map((w) => w.text.trim())

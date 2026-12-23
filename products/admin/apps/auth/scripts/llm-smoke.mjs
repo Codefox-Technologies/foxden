@@ -1,50 +1,20 @@
 #!/usr/bin/env node
 /**
- * Signed smoke test for `POST /api/llm/complete` — sends ONE real completion
- * request against a live codefox-admin deployment, using the same HMAC scheme
- * the gateway itself verifies (`${timestamp}.${app}.${path}.${rawBody}`,
- * sha256 hex over that domain-separated string, `x-codefox-signature`).
- *
- * This is the deploy step between "the endpoint is live" and "a product's
- * first request exercises it" (see the deploy-order note in ../AGENTS.md):
- * one visible `llm_usage` row on `/usage`, produced deliberately, before
- * anything else calls this route.
- *
- * **It spends real money against a live Anthropic key.** `--confirm` is
- * required; a bare run refuses with a reminder instead of charging the
- * account by accident.
- *
- * `--auth-only` is the free one: it proves an app's origin, app id and feed
- * secret without a provider call or an `llm_usage` row. It sends a correctly
- * signed body with an unknown contract version (`v: 99`), which the route
- * refuses with `400 contract_version_mismatch` AFTER the signature check and
- * BEFORE limits, routing and `beginUsage` — so that answer means "the signature
- * verified", and any other answer names what did not (`bad_signature`,
- * `no_feed_secret`, `unknown_app`, `stale_request`, ...). It prints the status,
- * the error code and a one-word verdict, nothing else — never the body, the
- * secret or the signature. Because it stops before limits, it cannot see
- * `app_disabled` or a spent ceiling; only a real call can.
- *
- * Deliberately does NOT import `@codefox/shared` — this runs as plain Node
- * (house style, like `scripts/db-migrate.mjs`), no bundler, no ts-node, and
- * the shared package ships buildless `.ts` source with no compiled output a
- * bare `node` invocation could `import`. The `${timestamp}.${app}.${path}.${body}`
- * + sha256 hex construction below is copied from `signedGatewayPayload`/
- * `signBody` (`@codefox/shared/contracts/hmac.ts`) — if either changes
- * shape, update this alongside it.
- *
- * Usage:
- *   CODEFOX_ADMIN_ORIGIN=https://admin.example.com \
- *   CODEFOX_APP=recall \
- *   CODEFOX_FEED_SECRET=<that app's FEED_SECRET_RECALL/FENNEC value> \
- *   node scripts/llm-smoke.mjs --confirm
- *
- * Free authentication check, from inside a product's own container so its feed
- * secret is expanded there and never leaves it (the product's container holds
- * it as CODEFOX_AUTH_FEED_SECRET, and Admin's origin as CODEFOX_AUTH_ORIGIN):
- *   docker exec -i -e CODEFOX_APP=<app> <container> sh -c \
- *     'CODEFOX_ADMIN_ORIGIN="$CODEFOX_AUTH_ORIGIN" CODEFOX_FEED_SECRET="$CODEFOX_AUTH_FEED_SECRET" \
- *      exec node --input-type=module - --auth-only' < scripts/llm-smoke.mjs
+ * Signed smoke test for `POST /api/llm/complete` against a live Admin.
+ * **`--confirm` spends real money**: one real completion and one `llm_usage` row. A bare run refuses.
+ * `--auth-only` is free: a correctly signed body with an unknown contract version, which the route refuses
+ * with `contract_version_mismatch` after the signature check and before limits, so that answer means the
+ * signature verified. It cannot see `app_disabled` or a spent ceiling. It never prints the body, the secret or
+ * the signature.
+ * Plain Node cannot import `@codefox/shared` (it ships .ts source), so the signing below is a copy of
+ * `signedGatewayPayload` and `signBody` (`contracts/hmac.ts`): change them together.
+ * Usage: CODEFOX_ADMIN_ORIGIN=https://admin.example.com CODEFOX_APP=<app> CODEFOX_FEED_SECRET=<its feed
+ * secret>
+ * node scripts/llm-smoke.mjs --confirm
+ * Inside a product's container, so its feed secret never leaves it:
+ * docker exec -i -e CODEFOX_APP=<app> <container> sh -c
+ * 'CODEFOX_ADMIN_ORIGIN="$CODEFOX_AUTH_ORIGIN" CODEFOX_FEED_SECRET="$CODEFOX_AUTH_FEED_SECRET"
+ * exec node --input-type=module - --auth-only' < scripts/llm-smoke.mjs
  */
 import { createHmac, randomUUID } from "node:crypto";
 
@@ -71,15 +41,11 @@ if (!origin || !app || !secret) {
   process.exit(1);
 }
 
-// Mirrors AI_GATEWAY_CONTRACT_VERSION in @codefox/shared/ai/core.ts. Copied
-// rather than imported for the reason in the module doc above — bump this
-// alongside that constant if the wire contract's version ever changes.
+// A copy of AI_GATEWAY_CONTRACT_VERSION in @codefox/shared/ai/core.ts: change both.
 const AI_GATEWAY_CONTRACT_VERSION = 1;
 
 const requestId = `smoke-${randomUUID()}`;
-// `v: 99` is refused as contract_version_mismatch once the signature verifies —
-// and would be a bad_body even if a later version made it valid, so this body
-// cannot reach limits, routing or a provider either way.
+// `v: 99` is refused once the signature verifies, so this body never reaches limits, routing or a provider.
 const body = authOnly
   ? { v: 99 }
   : {
@@ -116,8 +82,7 @@ const request = {
 
 if (authOnly) {
   const refusal = await fetch(url, request).catch(() => null);
-  // Only a code-shaped `error` is ever printed — a proxy's HTML error page or
-  // anything else unexpected comes out as "-", never as text.
+  // Only a code-shaped `error` is printed, never a proxy's HTML page or other text.
   const code = refusal
     ? await refusal
         .json()

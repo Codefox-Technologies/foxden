@@ -2,11 +2,7 @@
 import { useState, type FormEvent } from "react";
 import { errorMessage, write } from "@/lib/client/api";
 
-/**
- * The two halves of "Forgot your password?" (`lib/auth/reset.ts`): `ask` mails a link to an address, `choose` sets
- * the new password with the link's token. Each says what happened in a sentence; nothing here says whether an
- * address has an account.
- */
+/** Nothing here says whether an address has an account. */
 export function PasswordResetForm({ step, token }: { step: "ask" | "choose"; token?: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

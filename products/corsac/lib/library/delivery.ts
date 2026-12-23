@@ -15,35 +15,23 @@ import { newId } from "@/lib/ids";
 import { deriveStatus } from "@/lib/lifecycle";
 import { latestRevision } from "@/lib/seal/verify";
 import { getInstanceSettings } from "@/lib/settings";
-import { urlOn } from "@codefox/shared/http/base-path.ts";
 
 /**
- * Corsac's half of Vulpes Library's rooms by reference (Library phase 4,
- * `@codefox/shared/contracts/library-corsac.ts`): may this visitor of this room
- * see this signed document, pinned by its hash? Corsac decides at every view,
- * never Library, and answers with the shared outsider-delivery contract.
- *
- * Allowed only when every one of these holds:
- *
- *  - the request parses, and asks to view a Corsac signed document;
- *  - the document exists, is completed (not voided, declined or deleted) and is
- *    not `private`;
- *  - the pinned hash is that of its latest sealed revision;
- *  - the organisation's setting lets this visitor have it
- *    (`lib/library/setting.ts`: by default, a verified address among the
- *    document's own recipients).
- *
- * An allow is a grant on `corsacLibraryFilePath`: one fetch of that revision's
- * bytes, by Library alone (the files route checks the pair's signature), within
- * {@link LIBRARY_GRANT_SECONDS}. Only the grant's hash is stored.
+ * May this visitor of a Library room see this signed document? Corsac decides at every view, never Library.
+ * Allowed only when all of these hold:
+ * - the request asks to view a Corsac signed document;
+ * - it exists, is completed (not voided, declined or deleted) and is not `private`;
+ * - the pinned hash is that of its latest sealed revision;
+ * - the organisation's setting lets this visitor have it (`lib/library/setting.ts`).
+ * An allow is a grant for one fetch of that revision, by Library alone. Only the grant's hash is stored.
  */
 
-/** How long a grant is good for. Library fetches at once; this only bounds a slow fetch. */
-export const LIBRARY_GRANT_SECONDS = 120;
+/** Library fetches at once; this only bounds a slow fetch. */
+const LIBRARY_GRANT_SECONDS = 120;
 
 /**
- * How long a door message's id, and a spent or lapsed grant, are kept. Past the
- * signature's 300 s window the timestamp refuses a replay anyway.
+ * For door message ids and spent or lapsed grants. Must stay past the signature's 300 s window, after which
+ * the timestamp refuses a replay anyway.
  */
 const KEEP_MS = 15 * 60_000;
 
@@ -55,7 +43,7 @@ export async function decideLibraryDelivery(
   const parsed = parseOutsiderDeliveryRequest(raw);
   if (!parsed.ok) return parsed.answer;
   const { item, outsider } = parsed.request;
-  // A signing link, or another product's document, is not Corsac's to hand over here.
+  // A signing link, or another product's document, is never handed over here.
   if (item.type !== "signed-document") return denyOutsider("not_configured");
   const now = opts.now ?? new Date();
 
@@ -90,7 +78,6 @@ export async function decideLibraryDelivery(
 
   const grant = newToken();
   const expiresAt = new Date(now.getTime() + LIBRARY_GRANT_SECONDS * 1000);
-  // Spent and lapsed grants go as new ones are made: nothing else reads them.
   await dbx.delete(libraryFileGrants).where(lt(libraryFileGrants.expiresAt, new Date(now.getTime() - KEEP_MS)));
   await dbx.insert(libraryFileGrants).values({
     id: newId("lgr"),
@@ -99,12 +86,12 @@ export async function decideLibraryDelivery(
     artifactId: revision.id,
     expiresAt,
   });
-  // The base URL's own path stays (a Corsac served under /sign).
+  // The base URL's own path stays.
   const origin = (opts.origin ?? env().BASE_URL).replace(/\/+$/, "");
   return allowOutsider({ url: `${origin}${corsacLibraryFilePath(doc.id)}?grant=${grant}`, expiresAt });
 }
 
-/** Any of the document's recipients (signer, approver, viewer or cc), by address. */
+/** Any role: signer, approver, viewer or cc. */
 async function isRecipient(dbx: DbOrTx, documentId: string, email: string): Promise<boolean> {
   const [row] = await dbx
     .select({ id: recipients.id })
@@ -114,11 +101,7 @@ async function isRecipient(dbx: DbOrTx, documentId: string, email: string): Prom
   return Boolean(row);
 }
 
-/**
- * Whether this is the first time the door has seen this message id. A signed
- * message is answered once: the same bytes sent again inside the signature's
- * window are a replay.
- */
+/** A signed message is answered once: the same bytes again inside the signature's window are a replay. */
 export async function firstSighting(dbx: DbOrTx, messageId: string, now = new Date()): Promise<boolean> {
   await dbx.delete(libraryDoorMessages).where(lt(libraryDoorMessages.receivedAt, new Date(now.getTime() - KEEP_MS)));
   const inserted = await dbx
@@ -130,10 +113,8 @@ export async function firstSighting(dbx: DbOrTx, messageId: string, now = new Da
 }
 
 /**
- * Spend a grant on one document: the sealed revision it was made for, while
- * the document is still one Corsac would hand over. Used once, whatever
- * happens next; unknown, spent, lapsed and another document's grant all read
- * `not_found`, so a guess learns nothing.
+ * Used once, whatever happens next. Unknown, spent, lapsed and another document's grant all read `not_found`,
+ * so a guess learns nothing.
  */
 export async function redeemLibraryFileGrant(
   dbx: DbOrTx,
@@ -170,7 +151,7 @@ export async function redeemLibraryFileGrant(
     .where(eq(artifactRevisions.id, spent.artifactId))
     .limit(1);
   if (!row || row.deletedAt) return { ok: false, code: "not_found" };
-  // Made private (or otherwise no longer completed) since the grant: it no longer leaves.
+  // Made private, or no longer completed, since the grant: it no longer leaves.
   if (deriveStatus(row, now) !== "completed" || visibilityOf(row) === "private") return { ok: false, code: "not_exportable" };
   return { ok: true, fileKey: row.fileKey, title: row.title };
 }

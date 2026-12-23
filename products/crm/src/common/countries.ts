@@ -1,25 +1,10 @@
 /**
- * Countries, the world regions they sit in and their main time zone, for
- * geography in reports (Bastian: "activity and results by country,
- * region, territory, and time zone", "see calls made in the UK").
- *
- * Plain data, no database, so the dashboard's filter bar can offer the list
- * too. How a record gets its country is `data-model/geo.ts`.
- *
- * `words` and `exact` read the free-text `location` people type ("Cape Town,
- * Western Cape", "UK", "Johannesburg, South Africa"): a location names the
- * country when it holds one of its words whole ("oman" is not in "Romania"),
- * or is exactly one of its codes. Countries are tried in this order, so a more
- * particular name comes before the one it contains (New South Wales before
- * Wales, Northern Ireland before Ireland, South Africa's "SA" before Saudi
- * Arabia's). Both are lower case letters and spaces only, since the location
- * is compared with its punctuation turned to spaces ("U.K." reads "u k"). `phone` is the country
- * calling code; +1 is the United States, since Canada shares it and the
- * number alone cannot tell them apart.
- *
- * One time zone per country, its main one: the United States reads as New
- * York and Australia as Sydney. Good enough for "when do we call them", and
- * said in the field's note.
+ * Plain data, no database. How a record gets its country is `data-model/geo.ts`. `words` and `exact` read
+ * the free-text `location`: it holds one of the words whole ("oman" is not in "Romania"), or is exactly
+ * one of the codes. Countries are tried in this order, so a more particular name comes before the one it
+ * contains (New South Wales before Wales). Lower case letters and spaces only, since the location is
+ * compared with its punctuation turned to spaces ("U.K." reads "u k"). +1 is the United States, since the
+ * number alone cannot tell Canada apart. One time zone per country, its main one.
  */
 
 const WORLD_REGIONS = {
@@ -59,7 +44,7 @@ const c = (code: string, name: string, region: WorldRegion, timeZone: string, ph
 });
 
 export const COUNTRIES: readonly Country[] = [
-  // South Africa first: Fennec's own book, and "SA" there means South Africa.
+  // South Africa first: "SA" here means South Africa, before Saudi Arabia.
   c("ZA", "South Africa", "africa", "Africa/Johannesburg", "27",
     "south africa|gauteng|western cape|eastern cape|northern cape|kwazulu|natal|mpumalanga|limpopo|free state|north west province|johannesburg|cape town|pretoria|durban|sandton|soweto|centurion|midrand|gqeberha|port elizabeth|bloemfontein",
     "za|sa|rsa"),
@@ -150,7 +135,6 @@ export const COUNTRIES: readonly Country[] = [
 export const UNKNOWN = "unknown";
 export const UNKNOWN_LABEL = "Unknown";
 
-/** The country keys a report or the dashboard filter takes: ISO codes and `unknown`. */
 export const COUNTRY_KEYS: readonly string[] = [...COUNTRIES.map((x) => x.code), UNKNOWN];
 export const COUNTRY_NAMES: Readonly<Record<string, string>> = {
   ...Object.fromEntries(COUNTRIES.map((x) => [x.code, x.name])),

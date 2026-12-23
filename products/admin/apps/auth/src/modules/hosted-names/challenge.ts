@@ -3,34 +3,22 @@ import { safeEqual } from "@/common/crypto";
 import { isPublicIpv4 } from "./policy";
 
 /**
- * The verification fetch — proving control of an IPv4 the way ACME's HTTP-01
- * proves control of a name (contract §3).
- *
- * **This is an SSRF surface, and every limit below is part of the guard.** The
- * address came from an unauthenticated caller and this process sits on a box
- * beside Postgres, the updater sidecar and every other product's loopback
- * port. So:
- *
- *  - the address is re-checked against the strict public-unicast rule HERE,
- *    before any request, not only at claim time — a row is data, and data
- *    changes;
- *  - the URL is built from the IPv4 literal: no hostname, so no DNS lookup to
- *    rebind, and no port, so port 80 and nothing else;
- *  - `redirect: "manual"`: a 3xx is a failure and never followed, or the box
- *    could send this fetch anywhere it likes;
- *  - one 5-second deadline over the connection, the headers AND the body,
- *    enforced here rather than trusted to the fetch implementation;
- *  - at most 1 KiB is read, then the stream is cancelled;
- *  - the outcome names what was seen — refused, timed out, a status, a
- *    different body — and never echoes the body, so the service cannot be
- *    used to read whatever answers on someone else's port 80.
+ * Proves control of an IPv4, as ACME's HTTP-01 does. **This is an SSRF surface**: the address came from an
+ * unauthenticated caller and this process sits beside Postgres and the other products' ports. Every limit is
+ * part of the guard:
+ * - the address is checked again HERE against the public-unicast rule, not only at claim time;
+ * - the URL is built from the IPv4 literal: no DNS to rebind, no port but 80;
+ * - `redirect: "manual"`: a 3xx is a failure, never followed;
+ * - one 5-second deadline over the connection, headers AND body, enforced here;
+ * - at most 1 KiB is read;
+ * - the outcome says what was seen and never echoes the body.
  */
 
-export const CHALLENGE_PATH_PREFIX = "/.well-known/foxden-hosted/";
-export const CHALLENGE_TIMEOUT_MS = 5_000;
+const CHALLENGE_PATH_PREFIX = "/.well-known/foxden-hosted/";
+const CHALLENGE_TIMEOUT_MS = 5_000;
 export const CHALLENGE_MAX_BYTES = 1024;
 
-/** `generateToken()`: 32 bytes, base64url, 43 characters. Anything else never becomes a path. */
+/** `generateToken()`'s shape. Anything else never becomes a path. */
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
 export type ChallengeFetch = (input: string, init: RequestInit) => Promise<Response>;
@@ -39,12 +27,10 @@ export type ChallengeOutcome =
   | { kind: "matched" }
   /** Refused before any request: the address is not public unicast, or the token is not one we mint. */
   | { kind: "unsafe_target" }
-  /** The connection failed — refused, reset, unreachable. */
   | { kind: "refused" }
   | { kind: "timed_out" }
-  /** Anything but 200, including every 3xx. */
+  /** Including every 3xx. */
   | { kind: "status"; status: number }
-  /** A fetch implementation that followed a redirect despite `redirect: "manual"`. */
   | { kind: "redirected" }
   /** A different body, or more than 1 KiB of one. */
   | { kind: "wrong_body" };
@@ -53,7 +39,7 @@ export function challengePath(token: string): string {
   return `${CHALLENGE_PATH_PREFIX}${token}`;
 }
 
-/** SHA-256 hex of the body a responder must serve. Only this is stored. */
+/** Only this is stored. */
 export function challengeBodySha256(body: string | Uint8Array): string {
   return createHash("sha256").update(body).digest("hex");
 }
@@ -101,8 +87,8 @@ export async function checkChallenge(
   if (body === "timed_out") return { kind: "timed_out" };
   if (body === "too_large" || body === "error") return { kind: "wrong_body" };
 
-  // One trailing newline is what `echo` and most editors add; dropping it is
-  // the only normalization. Compared as SHA-256 digests, in constant time.
+  // One trailing newline is what `echo` adds; dropping it is the only normalization. Digests are compared in
+  // constant time.
   const trimmed = body.at(-1) === 0x0a ? body.subarray(0, -1) : body;
   return safeEqual(challengeBodySha256(trimmed), target.expectedBodySha256)
     ? { kind: "matched" }
@@ -110,9 +96,8 @@ export async function checkChallenge(
 }
 
 /**
- * At most `max` bytes, or why not. Each read races the deadline, so a
- * responder that sends headers and then trickles (or stalls) cannot hold the
- * request open past it, whatever the fetch implementation does with `signal`.
+ * Each read races the deadline, so a responder that trickles or stalls cannot hold the request open, whatever
+ * the fetch does with `signal`.
  */
 async function readCapped(
   body: ReadableStream<Uint8Array> | null,
@@ -146,7 +131,7 @@ async function readCapped(
   return out;
 }
 
-/** One sentence for the 422, naming what was seen and never the body. */
+/** Never the body. */
 export function describeOutcome(outcome: Exclude<ChallengeOutcome, { kind: "matched" }>, ipv4: string): string {
   switch (outcome.kind) {
     case "unsafe_target":

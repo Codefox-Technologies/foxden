@@ -1,12 +1,14 @@
-import { and, asc, eq, isNull, ne, notInArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne, notInArray, sql } from "drizzle-orm";
 import { newId } from "@/common/ids";
 import { normalizeEmail } from "@/common/normalize";
 import { db, type DbOrTx } from "@/db/client";
 import { allowedEmailDomains, env, features } from "@/config/env";
 import { activities, contacts, googleConnections, googleSyncedItems, users } from "@/db/schema";
 import { recordActivity } from "@/modules/activities/service";
-import { CALENDAR_SYNC_SOURCES, sqlList } from "@/modules/activities/sources";
-import { getAccessToken } from "./connection";
+import { ARCTIC_BOOKING_SOURCE, CALENDAR_SYNC_SOURCES, PLANNED_MEETING_SOURCES, sqlList } from "@/modules/activities/sources";
+import { fillGrowthEmail } from "@/modules/capture/growth-outreach";
+import { arcticCalendarMode, calendarsFromArctic, compareCalendars, copyToArctic, goneInArctic } from "@/modules/integrations/arctic/calendars";
+import { connectionKey, getAccessToken } from "./connection";
 import { mailDirection } from "./draft-retraction";
 import {
   backfillQueries,
@@ -59,6 +61,9 @@ import { STAGE_KEY } from "@/modules/leads/stage-roles";
 export interface SyncConnection {
   userId: string;
   userName: string | null;
+  /** Who they are in the suite, and which mailbox they connected here. */
+  userEmail: string;
+  accountEmail: string | null;
   autoSyncAt: Date | null;
   backfillCursor: number | null;
   backfillStartedAt: Date | null;
@@ -78,6 +83,7 @@ export type SyncProgress = Partial<{
  * provider, so the brain never parses one.
  */
 export interface SyncProvider<Q> {
+  id: "google" | "microsoft";
   /** `payload.source` of a synced mail note and of a meeting stub. */
   mailSource: string;
   eventSource: string;
@@ -93,6 +99,9 @@ export interface SyncProvider<Q> {
   connections(): Promise<SyncConnection[]>;
   saveProgress(userId: string, progress: SyncProgress): Promise<void>;
   token(userId: string): Promise<{ accessToken: string; accountEmail: string | null }>;
+  /** The provider's app people connect with here, and the key of one connection, for a copy of it. */
+  clientId(): string | null;
+  key(userId: string): Promise<{ refreshToken: string; scopes: string[] }>;
   backfillQueries(contactEmails: string[]): Q[];
   incrementalQueries(contactEmails: string[], lastSyncAt: Date, now: Date): { queries: Q[]; until: Date };
   searchAll(accessToken: string, accountEmail: string | null, query: Q): Promise<{ items: GmailMessage[]; truncated: boolean }>;
@@ -109,6 +118,7 @@ export interface SyncProvider<Q> {
 
 /** Gmail and Google Calendar. */
 const googleSync: SyncProvider<string> = {
+  id: "google",
   mailSource: "gmail-sync",
   eventSource: "gcal-sync",
   mailCause: "Gmail sync",
@@ -126,6 +136,8 @@ const googleSync: SyncProvider<string> = {
       .select({
         userId: googleConnections.userId,
         userName: users.name,
+        userEmail: users.email,
+        accountEmail: googleConnections.accountEmail,
         autoSyncAt: googleConnections.autoSyncAt,
         backfillCursor: googleConnections.backfillCursor,
         backfillStartedAt: googleConnections.backfillStartedAt,
@@ -140,6 +152,8 @@ const googleSync: SyncProvider<string> = {
       .where(eq(googleConnections.userId, userId));
   },
   token: (userId) => getAccessToken(db, userId),
+  clientId: () => env().GOOGLE_CLIENT_ID ?? null,
+  key: (userId) => connectionKey(db, userId),
   backfillQueries: (emails) => backfillQueries(emails),
   incrementalQueries: (emails, lastSyncAt, now) => incrementalQueries(emails, lastSyncAt, now),
   searchAll: (accessToken, accountEmail, query) => gmailSearchAll(accessToken, accountEmail, query),
@@ -161,6 +175,8 @@ const EVENT_DAYS_AHEAD = 60;
 // block the whole outbox. Unfinished reps just resume next tick (the ledger makes
 // re-draining idempotent); add a per-chunk cursor if re-draining ever costs too much.
 const TICK_BUDGET_MS = 90_000;
+/** How many events missing from Arctic's answer it is asked about in one tick. */
+const MISSING_PER_TICK = 200;
 
 const EMPTY_RESPONSES = new Map<string, never>();
 
@@ -227,6 +243,8 @@ async function claimAndRecord(
   activity: Parameters<typeof recordActivity>[1],
   /** Run in the same transaction when the row is new and its activity written. */
   onClaimed?: (tx: DbOrTx, activityId: string) => Promise<unknown>,
+  /** Run in the same transaction when the item is on the timeline already, with the entry it has. */
+  onKnown?: (tx: DbOrTx, activityId: string) => Promise<unknown>,
 ): Promise<{ claimed: boolean; recorded: boolean }> {
   return db.transaction(async (tx) => {
     const rows = await tx
@@ -262,6 +280,7 @@ async function claimAndRecord(
         )
         .limit(1);
       if (!existing || !shouldRerecord(itemKind, existing.activityId)) {
+        if (existing?.activityId && onKnown) await onKnown(tx, existing.activityId);
         return { claimed, recorded: false };
       }
       ledgerId = existing.id;
@@ -303,6 +322,8 @@ async function persistEmail(
   const senderUserId = direction === "outbound" ? (team.get(msg.from.email!.trim().toLowerCase()) ?? userId) : null;
   const autoReply = msg.autoReply === true;
   const at = new Date(msg.receivedAt);
+  const body = msg.body.slice(0, EMAIL_BODY_CAP) || msg.snippet;
+  const participants = [msg.from.email ?? "", ...msg.to.map((p) => p.email ?? "")].filter(Boolean);
   const { recorded } = await claimAndRecord(userId, "email", externalId, contactId, null, {
     kind: "note",
     subjectType: "contact",
@@ -310,8 +331,8 @@ async function persistEmail(
     contactId,
     actorUserId: userId,
     title: `Email — ${msg.subject}`,
-    body: msg.body.slice(0, EMAIL_BODY_CAP) || msg.snippet,
-    participants: [msg.from.email ?? "", ...msg.to.map((p) => p.email ?? "")].filter(Boolean),
+    body,
+    participants,
     occurredAt: at,
     payload: {
       source: p.mailSource,
@@ -334,6 +355,13 @@ async function persistEmail(
       autoReply,
       cause: p.mailCause,
       source: p.mailSource,
+    }),
+  (tx, activityId) =>
+    fillGrowthEmail(tx, activityId, {
+      subject: msg.subject,
+      body,
+      participants,
+      payload: { [p.messageIdField]: msg.id, messageIdHeader: msg.messageIdHeader ?? null, webLink: msg.webLink ?? null },
     }),
   );
   return recorded;
@@ -427,12 +455,11 @@ async function syncEmails<Q>(
  * non-calendar `meeting` activity for the same contact within ~30 minutes of
  * its start — Arctic's recording, or a meeting a rep logged by hand.
  *
- * It is the same probe the stub suppression makes, deliberately widened from
- * `NOT IN` (calendar stubs) to also take a meeting with no source, so it is a
- * strict superset of it: a
- * suppression can never happen without this also being true. That matters,
- * because suppression is what nulls the ledger row's `activityId` and takes the
- * rebook marker away with it.
+ * It is the probe the stub suppression makes, widened to also take a meeting
+ * with no source, and narrowed by one: a booking made in Arctic suppresses the
+ * stub and proves nothing. Suppression nulls the ledger row's `activityId`,
+ * which carries the rebook marker, so for a booking the marker is the booking's
+ * own entry (`bookingEntry`).
  *
  * A meeting that happened cannot want a rebook. A decline is then stale — they
  * said no and came anyway — and a cancellation is somebody tidying a past event
@@ -446,12 +473,30 @@ async function meetingRecorded(contactId: string, at: Date): Promise<boolean> {
       and(
         eq(activities.contactId, contactId),
         eq(activities.kind, "meeting"),
-        sql`COALESCE(${activities.payload}->>'source', '') NOT IN (${sql.raw(CALENDAR_STUBS)})`,
+        sql`COALESCE(${activities.payload}->>'source', '') NOT IN (${sql.raw(sqlList(PLANNED_MEETING_SOURCES))})`,
         sql`abs(extract(epoch from (${activities.occurredAt} - ${at.toISOString()}::timestamptz))) < 1800`,
       ),
     )
     .limit(1);
   return Boolean(row);
+}
+
+/** The entry of the Arctic booking this invite is, when it is one: what stands on the timeline in the stub's place. Cancelled ones too. */
+async function bookingEntry(contactId: string, at: Date) {
+  const startsAt = sql`(${activities.payload}->>'startsAt')::timestamptz`;
+  const [row] = await db
+    .select({ id: activities.id, title: sql<string | null>`${activities.payload}->>'title'`, followUpTaskId: activities.followUpTaskId })
+    .from(activities)
+    .where(
+      and(
+        eq(activities.contactId, contactId),
+        sql`${activities.payload}->>'source' = ${ARCTIC_BOOKING_SOURCE}`,
+        sql`abs(extract(epoch from (${startsAt} - ${at.toISOString()}::timestamptz))) < 1800`,
+      ),
+    )
+    .orderBy(sql`abs(extract(epoch from (${startsAt} - ${at.toISOString()}::timestamptz)))`)
+    .limit(1);
+  return row ?? null;
 }
 
 /**
@@ -647,12 +692,35 @@ async function cancelInBox(eventId: string, contactId?: string): Promise<Set<str
 }
 
 /**
- * Synced events of this provider, claimed from this mailbox, whose booking is
- * inside the window, that the window no longer lists and the provider says are
- * gone: what Google's `showDeleted` tombstones say, for a calendar that has
- * none. Returned as the same sparse cancelled events, so they take the one
- * cancellation path below.
+ * Synced events claimed from these calendars whose booking is inside the window and that the window no longer lists.
+ * `prefix` keeps to one provider's keys.
  */
+async function missingEvents(userIds: string[], listed: CalendarEvent[], limit: number, prefix?: string) {
+  const now = Date.now();
+  const seen = listed.map((ev) => ev.id);
+  return db
+    .selectDistinct({ externalId: googleSyncedItems.externalId, userId: googleSyncedItems.userId })
+    .from(googleSyncedItems)
+    .where(
+      and(
+        eq(googleSyncedItems.itemKind, "event"),
+        inArray(googleSyncedItems.userId, userIds),
+        ...(prefix ? [sql`starts_with(${googleSyncedItems.externalId}, ${prefix})`] : []),
+        // The fingerprint is the booking's start as ISO, so it orders as text.
+        sql`${googleSyncedItems.fingerprint} >= ${new Date(now - EVENT_DAYS_BACK * 86_400_000).toISOString()}`,
+        sql`${googleSyncedItems.fingerprint} <= ${new Date(now + EVENT_DAYS_AHEAD * 86_400_000).toISOString()}`,
+        ...(seen.length ? [notInArray(googleSyncedItems.externalId, seen)] : []),
+      ),
+    )
+    .orderBy(googleSyncedItems.externalId)
+    // ponytail: a bounded look per tick; the rest wait for the next one.
+    .limit(limit);
+}
+
+/** What Google's `showDeleted` says of an event that is gone, for a source that has no such list. */
+const cancelledEvent = (id: string): CalendarEvent => ({ id, status: "cancelled", subject: "", organizer: {}, attendees: [], start: "", end: "" });
+
+/** The missing events of one mailbox that its provider says are gone, so they take the one cancellation path below. */
 async function vanishedEvents<Q>(
   p: SyncProvider<Q>,
   userId: string,
@@ -660,40 +728,14 @@ async function vanishedEvents<Q>(
   listed: CalendarEvent[],
 ): Promise<CalendarEvent[]> {
   if (!p.eventsGone) return [];
-  const now = Date.now();
-  const from = new Date(now - EVENT_DAYS_BACK * 86_400_000).toISOString();
-  const to = new Date(now + EVENT_DAYS_AHEAD * 86_400_000).toISOString();
-  const seen = listed.map((ev) => ev.id);
-  const rows = await db
-    .selectDistinct({ externalId: googleSyncedItems.externalId })
-    .from(googleSyncedItems)
-    .where(
-      and(
-        eq(googleSyncedItems.itemKind, "event"),
-        eq(googleSyncedItems.userId, userId),
-        sql`starts_with(${googleSyncedItems.externalId}, ${p.eventsGone.prefix})`,
-        // The fingerprint is the booking's start as ISO, so it orders as text.
-        sql`${googleSyncedItems.fingerprint} >= ${from}`,
-        sql`${googleSyncedItems.fingerprint} <= ${to}`,
-        ...(seen.length ? [notInArray(googleSyncedItems.externalId, seen)] : []),
-      ),
-    )
-    .orderBy(googleSyncedItems.externalId)
-    // ponytail: a bounded look per tick; the rest wait for the next one.
-    .limit(25);
-  const missing = rows.map((r) => r.externalId);
+  const missing = await missingEvents([userId], listed, 25, p.eventsGone.prefix);
   if (missing.length === 0) return [];
-  const gone = await p.eventsGone.check(accessToken, missing);
-  return [...gone].map((id) => ({ id, status: "cancelled", subject: "", organizer: {}, attendees: [], start: "", end: "" }));
+  const gone = await p.eventsGone.check(accessToken, missing.map((r) => r.externalId));
+  return [...gone].map(cancelledEvent);
 }
 
-async function syncEvents<Q>(
-  p: SyncProvider<Q>,
-  userId: string,
-  byEmail: Map<string, string>,
-  /** Play 19's run: the gate, the cap counter, and the rep this calendar is. */
-  moves: { run: MeetingMoveRun; repName: string | null } | null,
-): Promise<number> {
+/** One mailbox's calendar as Fennec reads it itself. */
+async function ownEvents<Q>(p: SyncProvider<Q>, userId: string): Promise<CalendarEvent[]> {
   const { accessToken } = await p.token(userId);
   const listed = await p.listEvents(accessToken, {
     people: [], // no pre-filter — matched locally against the whole contact book
@@ -702,7 +744,78 @@ async function syncEvents<Q>(
     limit: 250,
     showDeleted: true, // surface cancellations so we can remove their stubs
   });
-  const events = [...listed, ...(await vanishedEvents(p, userId, accessToken, listed))];
+  return [...listed, ...(await vanishedEvents(p, userId, accessToken, listed))];
+}
+
+/**
+ * The calendars Arctic reads for us, filed as Fennec's own reading is. Each person's error, or null, for those it
+ * spoke for; anybody else is read here, by the loop. Before the mail, which can take minutes: what was asked is filed
+ * at once.
+ */
+async function syncEventsFromArctic<Q>(
+  p: SyncProvider<Q>,
+  connections: SyncConnection[],
+  byEmail: Map<string, string>,
+  run: MeetingMoveRun,
+  summary: AutoSyncSummary,
+): Promise<Map<string, string | null>> {
+  const done = new Map<string, string | null>();
+  const read = await calendarsFromArctic(p.id, connections, [...byEmail.keys()], { daysBack: EVENT_DAYS_BACK, daysAhead: EVENT_DAYS_AHEAD });
+  if (read.size === 0) return done;
+  const all = [...new Map([...read.values()].flat().map((ev) => [ev.id, ev])).values()];
+  const gone = await goneInArctic(connections, await missingEvents([...read.keys()], all, MISSING_PER_TICK));
+  for (const conn of connections) {
+    const events = read.get(conn.userId);
+    if (!events) continue;
+    try {
+      const cancelled = (gone.get(conn.userId) ?? []).map(cancelledEvent);
+      summary.events += await recordEvents(conn.userId, p.eventSource, [...events, ...cancelled], byEmail, run.gate.enabled ? { run, repName: conn.userName } : null);
+      done.set(conn.userId, null);
+    } catch (e) {
+      done.set(conn.userId, e instanceof Error ? e.message : "event sync failed");
+    }
+  }
+  return done;
+}
+
+/** One person's meetings from Arctic, now: it said their calendar changed. Nothing for a person it does not speak for. */
+export async function syncPersonFromArctic<Q = string>(userId: string, p: SyncProvider<Q> = googleSync as unknown as SyncProvider<Q>): Promise<AutoSyncSummary> {
+  const summary: AutoSyncSummary = { users: 0, emails: 0, events: 0, errors: [] };
+  if (!p.live() || arcticCalendarMode() !== "on") return summary;
+  const connections = (await p.connections()).filter((c) => c.userId === userId);
+  if (connections.length === 0) return summary;
+  const done = await syncEventsFromArctic(p, connections, await syncableContacts(), await beginMeetingMoves(db), summary);
+  summary.users = done.size;
+  const error = done.get(userId);
+  if (error) summary.errors.push({ userId, error });
+  return summary;
+}
+
+/** `ARCTIC_CALENDARS=compare`: both readings of each calendar Arctic speaks for, and how many events differ, in the log. */
+async function compareWithArctic<Q>(p: SyncProvider<Q>, connections: SyncConnection[], byEmail: Map<string, string>): Promise<void> {
+  const read = await calendarsFromArctic(p.id, connections, [...byEmail.keys()], { daysBack: EVENT_DAYS_BACK, daysAhead: EVENT_DAYS_AHEAD });
+  const total = { calendars: 0, same: 0, moved: 0, onlyFennec: 0, onlyArctic: 0, unread: 0 };
+  for (const [userId, theirs] of read) {
+    try {
+      const own = (await ownEvents(p, userId)).filter((ev) => ev.status !== "cancelled" && matchEvent(ev, byEmail).length > 0);
+      const one = compareCalendars(own, theirs);
+      total.calendars++;
+      for (const key of ["same", "moved", "onlyFennec", "onlyArctic"] as const) total[key] += one[key];
+    } catch {
+      total.unread++;
+    }
+  }
+  console.log(`[arctic-calendars] ${p.eventSource} of ${connections.length}: ${Object.entries(total).map(([k, n]) => `${k}=${n}`).join(" ")}`);
+}
+
+async function recordEvents(
+  userId: string,
+  eventSource: string,
+  events: CalendarEvent[],
+  byEmail: Map<string, string>,
+  /** Play 19's run: the gate, the cap counter, and the rep this calendar is. */
+  moves: { run: MeetingMoveRun; repName: string | null } | null,
+): Promise<number> {
   let added = 0;
   for (const ev of events) {
     if (ev.status === "cancelled") {
@@ -734,6 +847,7 @@ async function syncEvents<Q>(
               .limit(1)
           : [];
         const at = stub?.occurredAt ?? (r.fingerprint ? new Date(r.fingerprint) : null);
+        const booked = !stub && at && !Number.isNaN(at.getTime()) ? await bookingEntry(r.contactId, at) : null;
         // Three reasons not to chase this one, all decided before the row goes.
         // A meeting that was recorded HAPPENED — deleting a past event off a
         // calendar is tidying, not a cancellation. A meeting that already
@@ -747,7 +861,7 @@ async function syncEvents<Q>(
           !inBox.has(r.contactId) &&
           Boolean(at) &&
           !Number.isNaN(at!.getTime()) &&
-          !stub?.followUpTaskId &&
+          !(stub ?? booked)?.followUpTaskId &&
           !(await meetingRecorded(r.contactId, at!));
         await db.transaction(async (tx) => {
           if (r.activityId) await tx.delete(activities).where(eq(activities.id, r.activityId));
@@ -756,7 +870,7 @@ async function syncEvents<Q>(
             await raiseRebook(moves!, {
               contactId: r.contactId,
               at: at!,
-              meetingTitle: stripMeetingPrefix(stub?.title),
+              meetingTitle: booked?.title ?? stripMeetingPrefix(stub?.title),
               reason: "cancelled",
               // The stub is going with this transaction, so there is nothing
               // left to mark: the delete is the once-only guard.
@@ -855,7 +969,7 @@ async function syncEvents<Q>(
           participants: ev.attendees.map((a) => a.email ?? "").filter(Boolean),
           occurredAt: new Date(ev.start),
           payload: {
-            source: p.eventSource,
+            source: eventSource,
             eventId: ev.id,
             start: ev.start,
             end: ev.end,
@@ -940,7 +1054,7 @@ async function syncEvents<Q>(
               at: new Date(ev.start),
               meetingTitle: ev.subject,
               reason: "declined",
-              once: { mark: row?.activityId ?? null },
+              once: { mark: row?.activityId ?? (await bookingEntry(contactId, new Date(ev.start)))?.id ?? null },
             });
           }
         } else if (claimed || (await stillOwedALook(moves.run.gate, ev, contactId))) {
@@ -982,6 +1096,11 @@ export async function runAutoSync<Q = string>(
   // than handing each connected calendar its own budget.
   const run = await beginMeetingMoves(db);
 
+  const mode = arcticCalendarMode();
+  if (mode === "on") await copyToArctic(p.id, connections, { clientId: p.clientId(), keyOf: (userId) => p.key(userId) });
+  const fromArctic = mode === "on" ? await syncEventsFromArctic(p, connections, byEmail, run, summary) : new Map<string, string | null>();
+  if (mode === "compare") await compareWithArctic(p, connections, byEmail);
+
   const deadlineMs = Date.now() + TICK_BUDGET_MS;
   for (const conn of connections) {
     if (Date.now() > deadlineMs) break; // out of budget — remaining reps run next tick
@@ -1017,12 +1136,12 @@ export async function runAutoSync<Q = string>(
     // Calendar leg has no watermark (fixed rescan window), so its failure only
     // records a note — it never resets mail progress.
     try {
-      summary.events += await syncEvents(
-        p,
-        conn.userId,
-        byEmail,
-        run.gate.enabled ? { run, repName: conn.userName } : null,
-      );
+      const filed = fromArctic.get(conn.userId);
+      if (filed) throw new Error(filed);
+      if (filed === undefined) {
+        const events = await ownEvents(p, conn.userId);
+        summary.events += await recordEvents(conn.userId, p.eventSource, events, byEmail, run.gate.enabled ? { run, repName: conn.userName } : null);
+      }
     } catch (e) {
       const m = e instanceof Error ? e.message : "event sync failed";
       note = note ? `${note} | ${m}` : m;

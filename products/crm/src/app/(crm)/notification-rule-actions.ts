@@ -6,12 +6,7 @@ import { requireAdmin } from "@/lib/session";
 import { actionError, type ActionState } from "@codefox/shared/http/action";
 import { setNotificationRule, type NotificationRuleChange } from "@/modules/notifications/rules";
 
-/**
- * The bell beside an automatic behaviour (the configuration plan's Day 4 PR 4):
- * each change is one call into `setNotificationRule`, the service
- * `set_notification_rule` calls too, so the screen and an agent get the same
- * refusals. Admins only.
- */
+/** The service `set_notification_rule` calls too, so both get the same refusals. Admins only. */
 export async function setNotificationRuleAction(change: NotificationRuleChange): Promise<ActionState> {
   const admin = await requireAdmin();
   try {

@@ -40,6 +40,8 @@ export type SaveThemePreset = (
   theme: Theme,
 ) => Promise<{ id: string } | { error: string }>;
 
+export type InstallFont = (catalogId: string) => Promise<{ family: string } | { error: string }>;
+
 export type DeleteThemePreset = (id: string) => Promise<{ error?: string }>;
 
 const DEN_VISUALS = {
@@ -326,6 +328,9 @@ export function ThemeInspector({
   def,
   customPresets,
   installedFamilies,
+  moreFonts,
+  installFont,
+  onFontInstalled,
   cssReport,
   dispatch,
   savePreset,
@@ -338,6 +343,10 @@ export function ThemeInspector({
   def: FormDefinition;
   customPresets: ThemePresetOption[];
   installedFamilies: string[];
+  /** Catalog fonts this server does not hold yet, offered to a manager: choosing one downloads it. */
+  moreFonts: { id: string; family: string }[];
+  installFont: InstallFont;
+  onFontInstalled: (family: string) => void;
   cssReport: CssReportEntry[];
   dispatch: (command: Command | null) => void;
   savePreset: SaveThemePreset;
@@ -354,6 +363,7 @@ export function ThemeInspector({
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [savePending, startSave] = useTransition();
   const [deletePending, startDelete] = useTransition();
+  const [fontPending, startFont] = useTransition();
   const theme = effectiveTheme(def.theme, customPresets);
   const currentCustomPreset = customPresets.find((preset) => preset.id === def.theme.presetId);
   const onAccent = theme.onAccent ?? "#FFFFFF";
@@ -367,6 +377,28 @@ export function ThemeInspector({
     const preset = THEME_PRESETS.find((item) => item.id === id)
       ?? customPresets.find((item) => item.id === id);
     if (preset) dispatch(selectThemePreset(preset.id, preset.theme));
+  }
+
+  function chooseFont(value: string) {
+    if (!value) return;
+    if (!value.startsWith("add:")) {
+      dispatch(updateTheme({ fontFamily: value }));
+      return;
+    }
+    startFont(async () => {
+      try {
+        const result = await installFont(value.slice("add:".length));
+        if ("error" in result) {
+          toastError("Could not add the font", result.error);
+          return;
+        }
+        onFontInstalled(result.family);
+        dispatch(updateTheme({ fontFamily: result.family }));
+      } catch (error) {
+        if (isRedirect(error)) throw error;
+        toastError("Could not add the font", error);
+      }
+    });
   }
 
   function themeForPreset(): Theme {
@@ -531,20 +563,24 @@ export function ThemeInspector({
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor="theme-installed-font">Installed font</Label>
+        <Label htmlFor="theme-installed-font">Font</Label>
         <Select
           id="theme-installed-font"
           value={installedFamilies.includes(theme.fontFamily ?? "") ? theme.fontFamily : ""}
-          onChange={(event) => {
-            if (event.currentTarget.value) {
-              dispatch(updateTheme({ fontFamily: event.currentTarget.value }));
-            }
-          }}
+          disabled={fontPending}
+          onChange={(event) => chooseFont(event.currentTarget.value)}
         >
-          <option value="">Use font stack below</option>
+          <option value="">{fontPending ? "Adding the font…" : "Use the font stack below"}</option>
           {installedFamilies.map((family) => (
             <option key={family} value={family}>{family}</option>
           ))}
+          {moreFonts.length > 0 ? (
+            <optgroup label="Download to this server">
+              {moreFonts.map((font) => (
+                <option key={font.id} value={`add:${font.id}`}>{font.family}</option>
+              ))}
+            </optgroup>
+          ) : null}
         </Select>
       </div>
 
@@ -649,7 +685,7 @@ export function ThemeInspector({
         <DialogContent>
           <DialogTitle>Save theme preset</DialogTitle>
           <DialogDescription className="mt-1">
-            Save the current theme for every Pampas Forms builder on this instance.
+            Save the current theme for every form builder on this instance.
           </DialogDescription>
           <form
             className="mt-4 space-y-1.5"

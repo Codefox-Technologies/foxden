@@ -14,16 +14,9 @@ import { updatePartnerAction } from "../actions";
 import { RegionField } from "@/components/region-field";
 
 const STATUSES: Partner["status"][] = ["active", "pending", "ended"];
-/** The partner's person, edited here and saved on their contact record. */
 const CONTACT_FIELDS = ["jobTitle", "email", "phone", "linkedinUrl"] as const;
 type ContactField = (typeof CONTACT_FIELDS)[number];
 
-/**
- * The partner page's one Edit dialog: the partnership's terms, its agreement,
- * the payment profile and notes (one save through `updatePartnerAction`, as
- * the terms form posted), then the person's job title and channels, each
- * changed one saved on their contact as the page's inline fields did.
- */
 export function EditPartnerForm({
   partnerId,
   contactId,
@@ -56,11 +49,10 @@ export function EditPartnerForm({
     | "notes"
   >;
   contact: Record<ContactField, string>;
-  /** The partner kinds on offer, in the list's order, the record's own kept even once archived. */
   kinds: readonly { value: string; label: string }[];
-  /** An admin's "Edit list…" for them, outside the form: the editor has forms of its own. */
+  /** An admin's "Edit list...", outside the form: the editor has forms of its own. */
   editKinds?: ReactNode;
-  /** The workspace's currencies, the default first: what a fixed amount can be paid in (PART-12). */
+  /** The default first: what a fixed amount can be paid in. */
   currencies: string[];
 }) {
   const t = useTranslations("partners");
@@ -117,8 +109,7 @@ export function EditPartnerForm({
             keepPct={partner.commissionPct}
             share={
               <Field label={t("form.commission")} hint={t("form.commissionHint")}>
-                {/* Native constraints so the browser refuses "12,5" and 150 before
-                    the post; the server still validates. */}
+                {/* The browser refuses "12,5" and 150 before the post; the server still validates. */}
                 <Input name="commissionPct" type="number" min="0" max="100" step="0.01" defaultValue={partner.commissionPct ?? ""} placeholder="e.g. 12.5" />
               </Field>
             }
@@ -190,11 +181,6 @@ export function EditPartnerForm({
   );
 }
 
-/**
- * "How they are paid" (PART-12), on a partner's Edit and, from the start, on
- * the partnership lead's Convert (K3): `share`, the form's own share
- * field, or a fixed amount per won deal in one of the workspace's currencies.
- */
 export function PaidByFields({
   kind,
   share,
@@ -205,7 +191,6 @@ export function PaidByFields({
 }: {
   kind: Partner["commissionKind"];
   share: ReactNode;
-  /** The workspace's currencies, the default first. */
   currencies: string[];
   fixedCentimes?: bigint | null;
   fixedCurrency?: string | null;

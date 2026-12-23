@@ -5,26 +5,16 @@ import { writeAudit } from "@/modules/activities/service";
 import { AUDIENCES, LEAD_EVENTS, NOTIFICATION_EVENTS, type Audience, type NotificationEvent, type NotificationRule, type NotificationRuleChange } from "./events";
 
 /**
- * Who is told what (the configuration plan, Day 4 PR 4: INT-01,
- * PART-14, PROC-17, PROC-12). Each automatic behaviour that tells somebody, or
- * moves a record on its own, is a row of `notification_rules` (migration 0176,
- * which wrote what every instance did): whether it happens at all (`enabled`),
- * who hears (`audience`) and how (`channel`). The bell or switch where each
- * behaviour shows edits its row, and so do `list_notification_rules` and
- * `set_notification_rule`.
- *
- * `enabled` is the behaviour and `audience` who hears of it: the missed-call
- * rescue switched off raises no task and no pop-up; its audience `nobody`
- * still raises the task, quietly. A person's own new-lead switch (#1779,
- * `users.new_lead_alerts`) stays theirs: it takes them off the three lead
- * events whatever the rule says.
+ * `enabled` is whether the behaviour happens at all, `audience` who hears of it: the missed-call rescue
+ * switched off raises no task, while audience `nobody` still raises the task, quietly. A person's own
+ * new-lead switch (`users.new_lead_alerts`) takes them off the three lead events whatever the rule says.
  */
-export { AUDIENCES, CHANNELS, LEAD_EVENTS, NOTIFICATION_EVENTS, type Audience, type NotificationEvent, type NotificationRule, type NotificationRuleChange } from "./events";
+export { LEAD_EVENTS, type NotificationEvent, type NotificationRuleChange } from "./events";
 
 /** A switch only: it moves a lead on its own and tells nobody, so it takes no audience. */
 const SWITCH_ONLY: ReadonlySet<NotificationEvent> = new Set(["outreach_move"]);
 
-/** What each event did before it was a rule (migration 0176 wrote the same), for a database without its row. */
+/** The same values migration 0176 wrote, for a database without its row. */
 const DEFAULTS: Record<NotificationEvent, Omit<NotificationRule, "event">> = {
   new_lead: { audience: "everyone", channel: "push", enabled: true },
   repeat_enquiry: { audience: "everyone", channel: "push", enabled: true },
@@ -51,13 +41,11 @@ function ruleOf(event: NotificationEvent, row: typeof notificationRules.$inferSe
   };
 }
 
-/** Every rule, in the events' order. */
 export async function listNotificationRules(db: DbOrTx): Promise<NotificationRule[]> {
   const rows = await db.select().from(notificationRules);
   return NOTIFICATION_EVENTS.map((event) => ruleOf(event, rows.find((r) => r.event === event)));
 }
 
-/** One event's rule. */
 export async function notificationRule(db: DbOrTx, event: NotificationEvent): Promise<NotificationRule> {
   const [row] = await db.select().from(notificationRules).where(eq(notificationRules.event, event)).limit(1);
   return ruleOf(event, row);
@@ -66,7 +54,7 @@ export async function notificationRule(db: DbOrTx, event: NotificationEvent): Pr
 class NotificationRuleError extends Error {}
 
 
-/** Change one rule, audited, in the caller's transaction. Admins only, at every call site. */
+/** Admins only, checked at every call site. Audited, in the caller's transaction. */
 export async function setNotificationRule(tx: DbOrTx, actorUserId: string, change: NotificationRuleChange): Promise<NotificationRule> {
   const { event } = change;
   if (!isNotificationEvent(event)) throw new NotificationRuleError(`The events are ${NOTIFICATION_EVENTS.join(", ")}.`);
@@ -119,9 +107,8 @@ export async function setNotificationRule(tx: DbOrTx, actorUserId: string, chang
 }
 
 /**
- * The people a rule tells, before anyone's own switch: active people only. The
- * owner when the record has one, else the admins, so an unowned record is
- * never heard by nobody because of whose it is not.
+ * Before anyone's own switch: active people only. The owner when the record has one, else the admins, so
+ * an unowned record is always heard by somebody.
  */
 export async function ruleAudience(db: DbOrTx, rule: NotificationRule, ownerId?: string | null): Promise<string[]> {
   if (!rule.enabled || rule.audience === "nobody") return [];
@@ -133,6 +120,6 @@ export async function ruleAudience(db: DbOrTx, rule: NotificationRule, ownerId?:
         ? and(active, eq(users.id, ownerId))
         : and(active, eq(users.role, "admin"));
   const people = await db.select({ id: users.id, newLeadAlerts: users.newLeadAlerts }).from(users).where(who);
-  // A person's own new-lead switch (#1779) takes them off the lead events whatever the rule says.
+  // A person's own new-lead switch wins over the rule.
   return people.filter((p) => !LEAD_EVENTS.includes(rule.event) || p.newLeadAlerts).map((p) => p.id);
 }

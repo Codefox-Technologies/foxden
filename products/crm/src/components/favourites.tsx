@@ -13,14 +13,9 @@ import { setFavouriteAction } from "@/app/(crm)/favourite-actions";
 import { favouriteHref, favouriteKind, type Favourite, type FavouriteKind } from "@/modules/favourites/kinds";
 
 /**
- * Favourites (Corwin, after Twenty): a star on each record page's
- * header, and the starred records at the top of the person's own sidebar,
- * dragged into their order, with an × to take one off. The layout reads them
- * once per request; every change saves through `setFavouriteAction`, which
- * redraws the layout.
- *
- * The star also notes the visit for the command menu's Recent rows, since it
- * is the one piece of every record page that knows the record's name.
+ * The layout reads them once per request; every change saves through `setFavouriteAction`, which redraws
+ * the layout. The star also notes the visit for the command menu's Recent rows: it is the one piece of
+ * every record page that knows the record's name.
  */
 
 export const FAVOURITE_ICONS: Record<FavouriteKind, IconName> = {
@@ -33,7 +28,6 @@ export const FAVOURITE_ICONS: Record<FavouriteKind, IconName> = {
 
 const Starred = createContext<ReadonlySet<string>>(new Set());
 
-/** Around the workspace: which records the person has starred, for the stars on record pages. */
 export function FavouritesProvider({ ids, children }: { ids: readonly string[]; children: ReactNode }) {
   const set = useMemo(() => new Set(ids), [ids]);
   return <Starred.Provider value={set}>{children}</Starred.Provider>;
@@ -51,7 +45,6 @@ function useSave() {
   return { save, pending };
 }
 
-/** The star beside a record's name (lead, contact, company, opportunity, partner). */
 export function FavouriteStar({ recordId, name }: { recordId: string; name: string }) {
   const t = useTranslations("nav.favourites");
   const starred = useContext(Starred).has(recordId);
@@ -77,11 +70,6 @@ export function FavouriteStar({ recordId, name }: { recordId: string; name: stri
   );
 }
 
-/**
- * The sidebar's Favourites, above the pages. Nothing at all while there are
- * none, and none in the icon column, where a lead's mark is the Leads page's
- * own (the same call as a pinned view's).
- */
 export function FavouritesSection({ items, collapsed }: { items: readonly Favourite[]; collapsed: boolean }) {
   const t = useTranslations("nav.favourites");
   const pathname = usePathname();
@@ -130,13 +118,11 @@ export function FavouritesSection({ items, collapsed }: { items: readonly Favour
   );
 }
 
-/* ---------- recent records, for the command menu ---------- */
-
 const RECENT_RECORDS = "fennec:recent-records";
-/** The palette's own Recent list (`recentKey` in crm-keys.tsx): ids, newest first, five kept. */
+/** The palette's own list (`recentKey` in crm-keys.tsx): ids, newest first, five kept. */
 const PALETTE_RECENT = "fennec:palette-recent";
 
-/** The palette's id for a record: the same as its search hit's, so the two are one row. */
+/** The same as its search hit's, so the two are one row. */
 export function recordCommandId(kind: FavouriteKind, recordId: string): string {
   return `${kind === "contact" ? "person" : kind}:${recordId}`;
 }
@@ -150,7 +136,6 @@ function readList<T>(key: string): T[] {
   }
 }
 
-/** A record page was opened: first in the palette's Recent, with what it needs to draw the row. */
 function noteVisit(record: Favourite) {
   const id = recordCommandId(record.kind, record.recordId);
   safeLocal.set(RECENT_RECORDS, JSON.stringify([record, ...readList<Favourite>(RECENT_RECORDS).filter((r) => r.recordId !== record.recordId)].slice(0, 8)));
@@ -167,7 +152,6 @@ const subscribe = (change: () => void) => {
   };
 };
 
-/** The records opened last on this browser, newest first. */
 export function useRecentRecords(): Favourite[] {
   const raw = useSyncExternalStore(subscribe, () => safeLocal.get(RECENT_RECORDS) ?? "[]", () => "[]");
   return useMemo(() => {

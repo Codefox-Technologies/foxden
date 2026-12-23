@@ -26,22 +26,14 @@ const fragmentMono = localFont({
   display: "swap",
 });
 
-// One title shape for the whole suite, "<page> · <product>" (pages carry the page half only), the generic
-// link card, and the icon set app/icons serves. A function because metadataBase reads BASE_URL: the card's
-// image must be absolute, and on the app's host even for a room served on the rooms host. Read bare, not
-// through env(): the image build prerenders /_not-found with no environment at all, and a page drawn then
-// simply has no card base. Every request at run time has BASE_URL, which env() has already insisted on.
+// The card's image must be absolute, on the app's host even for a room. BASE_URL is read bare, not through
+// env(): the image build prerenders /_not-found with no environment at all.
 export function generateMetadata(): Metadata {
   return suiteMetadata({ ...HEAD, origin: process.env.BASE_URL || null, iconSet: true });
 }
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1 };
 
-/**
- * Every page wears den canon v9 (`data-den="v9"`): a member's, with the dark rail and the head band, and a visitor's
- * under /r/ too (ink, muted, white paper, Sora heads), which takes only its accent and logo from the room's look
- * (components/rooms/visitor.module.css; critique round 3).
- */
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en-GB" data-den="v9" className={`${sora.variable} ${sourceSans.variable} ${fragmentMono.variable}`}>

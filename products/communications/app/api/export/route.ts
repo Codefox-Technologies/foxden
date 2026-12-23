@@ -11,7 +11,7 @@ export async function GET(request: Request): Promise<Response> {
     const db = getDatabase();
     const actor = await requireStaff(request, db);
     if (actor.role !== "admin") throw new AppError("forbidden", 403, "Only active managers can export instance data.");
-    // One row per export for Admin's Activity log (`exportDataRecorded`); the MCP summary builds the same bundle but hands none of it out.
+    // One row per export for Admin's Activity log (`exportDataRecorded`).
     return dataResponse(await exportDataRecorded(db, actor));
   });
 }

@@ -1,0 +1,38 @@
+{
+  "source": "docs https://www.outstand.so/docs/get-upload-url.mdx, /docs/confirm-upload.mdx, /docs/create-a-post.mdx, /docs/configurations/youtube.mdx, /docs/video-processing.mdx read 2026-12-06 (the cover and the video each put to an upload address and confirmed for a public address, then one post naming them with YouTube's block; bodies built from the documented fields, unconfirmed until a live key)",
+  "exchanges": [
+    {
+      "request": { "method": "POST", "url": "https://api.outstand.so/v1/media/upload", "bodyIncludes": ["\"filename\":\"picture-1.jpg\""], "headerIncludes": { "authorization": "Bearer os-0123456789abcdef" } },
+      "response": { "status": 200, "body": { "success": true, "data": { "id": "med_cover0123456789", "upload_url": "https://outstand-uploads.example.net/med_cover0123456789?sig=0123456789abcdef", "expires_in": 3600 } } }
+    },
+    {
+      "request": { "method": "PUT", "url": "https://outstand-uploads.example.net/med_cover0123456789?sig=0123456789abcdef" },
+      "response": { "status": 200, "body": "" }
+    },
+    {
+      "request": { "method": "POST", "url": "https://api.outstand.so/v1/media/med_cover0123456789/confirm" },
+      "response": { "status": 200, "body": { "success": true, "data": { "id": "med_cover0123456789", "url": "https://media.outstand.so/med_cover0123456789/picture-1.jpg" } } }
+    },
+    {
+      "request": { "method": "POST", "url": "https://api.outstand.so/v1/media/upload", "bodyIncludes": ["\"filename\":\"video.mp4\"", "\"content_type\":\"video/mp4\""] },
+      "response": { "status": 200, "body": { "success": true, "data": { "id": "med_video0123456789", "upload_url": "https://outstand-uploads.example.net/med_video0123456789?sig=0123456789abcdef", "expires_in": 3600 } } }
+    },
+    {
+      "request": { "method": "PUT", "url": "https://outstand-uploads.example.net/med_video0123456789?sig=0123456789abcdef", "headerIncludes": { "content-type": "video/mp4" } },
+      "response": { "status": 200, "body": "" }
+    },
+    {
+      "request": { "method": "POST", "url": "https://api.outstand.so/v1/media/med_video0123456789/confirm" },
+      "response": { "status": 200, "body": { "success": true, "data": { "id": "med_video0123456789", "url": "https://media.outstand.so/med_video0123456789/video.mp4" } } }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.outstand.so/v1/posts",
+        "bodyIncludes": ["\"url\":\"https://media.outstand.so/med_video0123456789/video.mp4\"", "\"privacyStatus\":\"unlisted\"", "\"isShort\":true", "\"thumbnailUrl\":\"https://media.outstand.so/med_cover0123456789/picture-1.jpg\""],
+        "headerIncludes": { "idempotency-key": "pst_v:sac_yt:0123456789abcdef" }
+      },
+      "response": { "status": 201, "body": { "success": true, "post": { "id": "Yt7aB", "scheduled": true, "socialAccounts": [{ "id": "Yt9kQ", "status": "pending" }] } } }
+    }
+  ]
+}

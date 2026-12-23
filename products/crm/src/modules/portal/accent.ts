@@ -2,23 +2,16 @@ import { contrastRatio } from "@brand/src/contrast.mjs";
 import products from "@brand/tokens/products.json";
 
 /**
- * The partner portal's accent (PART-15, Corwin): the client's own brand
- * colour where it reads well, else Fennec's, as before. The colour is the
- * primary of the brand kit of the company behind the instance's mail domain,
- * the same kit the portal's tab icon comes from, so there is nothing to set
- * beyond the brand itself.
- *
- * "Reads well" is WCAG AA for text, measured here: 4.5:1 or more against every
- * light surface the portal draws (the page, the card and the second surface,
- * Fennec's own tokens), which also holds white text on a button filled with it.
- * One colour then serves as the accent, its text cut and its fill.
- * ponytail: the dark theme keeps Fennec's accent; gate it against the dark surfaces when the portal is asked to wear one there.
+ * The client's brand colour is used only where it has WCAG AA text contrast (4.5:1) against every light
+ * surface the portal draws, which also holds for white text on a button filled with it. It is the primary
+ * of the brand kit of the company behind the instance's mail domain. The dark theme keeps Fennec's accent:
+ * gate it against the dark surfaces before using it there.
  */
-export const AA_TEXT = 4.5;
+const AA_TEXT = 4.5;
 
 type Fennec = { id: string; theme: { light: { surface: string; ground: string; surface2: string } } };
 const { light } = (products as unknown as Fennec[]).find((p) => p.id === "fennec")!.theme;
-export const PORTAL_SURFACES: readonly string[] = [light.surface, light.ground, light.surface2];
+const PORTAL_SURFACES: readonly string[] = [light.surface, light.ground, light.surface2];
 
 /** "#abc" or "#aabbcc", any case, as "#aabbcc"; anything else is null. */
 function hexOf(colour: string | null | undefined): string | null {
@@ -28,19 +21,19 @@ function hexOf(colour: string | null | undefined): string | null {
   return `#${digits}`;
 }
 
-/** The lowest contrast `colour` has on the portal's surfaces, or null for no colour. */
-export function portalContrast(colour: string | null | undefined): number | null {
+/** The lowest of its contrasts on the portal's surfaces, or null for no colour. */
+function portalContrast(colour: string | null | undefined): number | null {
   const hex = hexOf(colour);
   return hex ? Math.min(...PORTAL_SURFACES.map((surface) => contrastRatio(hex, surface) as number)) : null;
 }
 
-/** The colour the portal takes, or null to keep Fennec's accent. */
+/** null keeps Fennec's accent. */
 export function portalAccent(colour: string | null | undefined): string | null {
   const ratio = portalContrast(colour);
   return ratio !== null && ratio >= AA_TEXT ? hexOf(colour) : null;
 }
 
-/** The brand's colour and whether the portal uses it: what the staff screen and `list_brands` say. */
+/** What the staff screen and `list_brands` say. */
 export async function portalColour(brand: { fromEmail: string | null } | undefined): Promise<{ colour: string | null; used: boolean }> {
   const domain = brand?.fromEmail?.split("@")[1];
   // Lazy, so the measuring above stays importable without a database.
@@ -50,10 +43,9 @@ export async function portalColour(brand: { fromEmail: string | null } | undefin
 }
 
 /**
- * The client's colour as the accent's tokens, today's and den canon v9's alike: under v9 every accent
- * role reads `--brand-v9-*`, which Fennec's own file sets at `:root[data-product]`, so the portal says
- * it at the same specificity, later. The v9 washes, edge and deep are the client's colour mixed with
- * v9's own paper and ink, so no hex is typed and the canon's lightness steps hold.
+ * The accent's old and v9 tokens alike. Fennec's own file sets `--brand-v9-*` at `:root[data-product]`, so
+ * the portal sets them at the same specificity, later. The washes, edge and deep are mixed with v9's own
+ * paper and ink, so no hex is typed.
  */
 export function portalAccentCss(accent: string): string {
   const mix = (pct: number, base: string) => `color-mix(in srgb, ${accent} ${pct}%, var(${base}))`;

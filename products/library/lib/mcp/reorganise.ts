@@ -31,7 +31,7 @@ import { AI_READ_ONLY_HELP, findSpace, int, json, KEY_REFUSED, KEY_REUSED, keyDe
  */
 
 /** The words for a tree change where the caller's AI writes are proposals. */
-export const TREE_PROPOSALS_ONLY =
+const TREE_PROPOSALS_ONLY =
   "This space takes AI edits as proposals for a person to review, and a rename, a move or the trash changes no text, so it cannot be one. " +
   'A person can do it on the page, or a manager of this space can switch on "AI edits save at once" in its settings.';
 
@@ -73,7 +73,7 @@ const noteChange = (tx: Tx, ctx: McpCtx, action: string, pageId: string, detail:
   tx.insert(audit).values({ id: newId("aud"), organisationId: ctx.user.organisationId, actorId: ctx.user.id, action, subjectKind: "page", subjectId: pageId, detail: { ...detail, session: ctx.sessionId, how: "mcp" } });
 
 /** Who a change over MCP is by, for the changes feed: the caller, over MCP, in its session (lib/changes/by.ts). */
-export const mcpChange = (ctx: McpCtx) => ({ id: ctx.user.id, via: "mcp" as const, session: ctx.sessionId });
+const mcpChange = (ctx: McpCtx) => ({ id: ctx.user.id, via: "mcp" as const, session: ctx.sessionId });
 
 /**
  * A change in a transaction that says first who makes it, so the screen's function it wraps (which says the screen's

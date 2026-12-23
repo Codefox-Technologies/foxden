@@ -1,11 +1,8 @@
 import type { InstructionIdentity } from "@/lib/driver/types";
 
 /**
- * Identity from a verified Twilio instruction request, as the worker reads it
- * back from the receipt (OB-6 / 9L A3: the SDK authenticates sets of values,
- * so a repeated field is refused rather than letting ordering choose the
- * account, call or tenant). Moved out of `lib/worker/service.ts`; the error
- * names are unchanged.
+ * The SDK authenticates sets of values, so a repeated field is refused rather than letting ordering choose the
+ * account, call or tenant.
  */
 const CALL_SID = /^CA[0-9a-fA-F]{32}$/;
 

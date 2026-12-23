@@ -9,9 +9,8 @@ import { copyLink } from "@/lib/rooms/links";
 import { setWelcomeNote } from "@/lib/rooms/rooms";
 
 /**
- * The room's Share dialog and People (rooms redesign §1, §6, and the Share dialog): people added at once
- * and sent their invitations or handed their links, each one's link copied or previewed, and the room link. Each asks for its person itself; lib/rooms decides what they may do, and the
- * links are opened only there.
+ * Each action asks for its person itself; lib/rooms decides what they may do, and the links are opened
+ * only there.
  */
 
 const refresh = (roomId: string) => {
@@ -20,9 +19,8 @@ const refresh = (roomId: string) => {
 };
 
 /**
- * The Share dialog's two buttons (rooms redesign): the people typed or pasted, added at once with a link
- * each, then either sent their invitations (after the dialog has named every one of them, G6) or handed back
- * their links to copy, with nothing sent.
+ * With "copy links", nothing is sent. Invitations go only after the dialog has named every one of the
+ * people.
  */
 export type ShareAnswer =
   | { ok: true; added: Array<{ id: string; name: string; email: string }>; links: Array<{ id: string; link: string }>; notice: string }
@@ -43,7 +41,6 @@ export async function shareAction(roomId: string, raw: string, contacts: Record<
         const skipped = done.skipped.length ? ` Not sent to ${done.skipped.join(", ")}.` : "";
         return { ok: true, added, links: [], notice: `${done.sent.length === 1 ? `${done.sent[0]}'s invitation is on its way` : `${done.sent.length} invitations are on their way`}.${skipped}` };
       } catch (err) {
-        // They are in the room either way: say so, and that nothing went.
         const why = actionError(err, "The invitations were not sent.").error;
         return { ok: true, added, links: [], notice: `${who} ${added.length === 1 ? "is" : "are"} added, but nothing was sent: ${why}` };
       }
@@ -59,7 +56,6 @@ export async function shareAction(roomId: string, raw: string, contacts: Record<
   }
 }
 
-/** The message people get (the room's welcome note, 0044): their invitation's first words and the card they arrive at. */
 export async function saveMessageAction(roomId: string, message: string): Promise<ActionState> {
   try {
     await setWelcomeNote(getDb(), viewerOf(await requireActionUser()), roomId, message);
@@ -72,7 +68,7 @@ export async function saveMessageAction(roomId: string, message: string): Promis
 
 export type LinkAnswer = { ok: true; link: string } | { ok?: false; error: string; madeBefore?: boolean };
 
-/** One person's link, copied again (managers only, audited); a link made before Vulpes saved links says so. */
+/** Managers only, and audited. */
 export async function copyLinkAction(roomId: string, inviteeId: string): Promise<LinkAnswer> {
   try {
     const viewer = viewerOf(await requireActionUser());
@@ -84,7 +80,6 @@ export async function copyLinkAction(roomId: string, inviteeId: string): Promise
   }
 }
 
-/** Clears what a passed-around link left behind: everyone who gave a name at the room's link and never got past the join (lib/rooms/invitees.ts `removeUnopenedJoiners`, which asks who may). */
 export async function removeUnopenedAction(roomId: string): Promise<ActionState<{ removed?: number }>> {
   try {
     const removed = await removeUnopenedJoiners(getDb(), viewerOf(await requireActionUser()), roomId);
@@ -100,7 +95,7 @@ export async function sendInvitationsAction(roomId: string, inviteeIds: string[]
     const viewer = viewerOf(await requireActionUser());
     const done = await sendInvitations(getDb(), viewer, roomId, inviteeIds);
     refresh(roomId);
-    const skipped = done.skipped.length ? ` Not sent to ${done.skipped.join(", ")}: their link was made before Vulpes saved links, so make them a new one first.` : "";
+    const skipped = done.skipped.length ? ` Not sent to ${done.skipped.join(", ")}: their link was made before links were saved, so make them a new one first.` : "";
     return { ok: true, ...done, notice: `${done.sent.length === 1 ? `${done.sent[0]}'s invitation is on its way` : `${done.sent.length} invitations are on their way`}.${skipped}` };
   } catch (err) {
     return actionError(err, "Could not send the invitations.");

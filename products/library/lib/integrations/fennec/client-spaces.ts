@@ -1,26 +1,16 @@
 /**
- * Fennec's companies, as spaces (design §8.6, §14; `@codefox/shared/contracts/library-fennec.ts`). The space type an
- * admin linked to Fennec companies (`companyType`, 0043; "Clients" by default) holds one space per company, linked by
- * `spaces.linked_record_id`. With no type linked to companies, an event is still heard (the company's name kept in
- * `fennec_companies`) and answered `ignored`, so linking a type later can offer spaces for the companies already named:
- *
- * - **Made, or adopted.** A company Fennec announces gets the space linked to it already, else the one
- *   unlinked space of that type whose name reads as the company's name or one of its aliases, case, spacing and
- *   punctuation aside (one a person made by hand, or the client import's), else a new one, on the type's default
- *   visibility, and managed by the person an admin chose under Settings, Fennec (`fennec_settings`), or the
- *   organisation's oldest active admin. It has no creator and came in through the `fennec` door (0022).
- * - **Two that read the same make nothing.** When two or more unlinked spaces match, no space is made and none is
- *   linked: the event is answered `ignored`, and a `fennec.space_ambiguous` audit row names them, which Settings,
- *   Fennec shows an admin until one of them, or another space, is linked to the company (lib/spaces/link.ts).
- * - **A rename is a label.** The space's name follows the company's; its slug, and so every link to it,
- *   does not. Each event carries the name as Fennec held it when it sent it, and `fennec_companies`
- *   keeps the newest, so an event arriving late never puts an older name back.
- * - **A merge or a deletion unlinks.** The space stays, with everything in it; the company's row says
- *   what happened in `note`, and the audit trail names the space.
- *
- * Every event is one transaction with its seen id (`fennec_events_seen`), so a resent event changes
- * nothing, and every change to one company's link holds that company's advisory lock, so two events
- * about it at once (or a move beside them) are taken one after the other.
+ * Fennec's companies as spaces: the type linked to Fennec companies holds one space per company
+ * (`linked_record_id`). With no type linked, an event is answered `ignored` and the name kept, so linking
+ * a type later can offer the spaces.
+ * - A company gets the space linked to it, else the one unlinked space whose name reads the same, else a
+ * new one, managed by the chosen person or the oldest active admin.
+ * - When two or more unlinked spaces match, none is made or linked, and a `fennec.space_ambiguous` audit
+ * row names them for an admin.
+ * - A rename changes the space's name, never its slug. `fennec_companies` keeps the newest name, so a late
+ * event never puts an older one back.
+ * - A merge or a deletion only unlinks; the space stays.
+ * Every event is one transaction with its seen id, so a resent one changes nothing, and holds the
+ * company's advisory lock.
  */
 import { formatDate } from "@codefox/shared/format";
 import type { FennecCompany, FennecCompanyEvent, LibraryCompanyAnswer } from "@codefox/shared/contracts/library-fennec.ts";
@@ -28,6 +18,7 @@ import { violatedConstraint } from "@codefox/shared/http/action.ts";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import type { Db, Tx } from "@/lib/db/client";
 import { audit, fennecCompanies, fennecEventsSeen, fennecSettings, spaceMembers, spaces, users } from "@/lib/db/schema";
+import { closeDoor, mergeDoor } from "@/lib/door/people";
 import { newId } from "@/lib/ids";
 import { startSpace } from "@/lib/templates/starting";
 import { readableSpace, type Viewer } from "@/lib/spaces/access";
@@ -35,8 +26,9 @@ import { linkedRecordChanged } from "@/lib/spaces/logo";
 import { companyType, linkWaitingType, type SpaceType } from "@/lib/spaces/types";
 import { slugify, tailedSlug } from "@/lib/spaces/slug";
 import { MAX_SPACE_NAME } from "@/lib/spaces/write";
+import { lockAccounts } from "./accounts";
 
-/** No active person to manage a new space for a company: nobody picked under Settings, Fennec, and no active admin. */
+/** No active person to manage a new space for a company: nobody picked under Settings, Connections, and no active admin. */
 export class NoManagerError extends Error {
   constructor() {
     super("No active person here can manage a new space for a Fennec company.");
@@ -46,7 +38,7 @@ export class NoManagerError extends Error {
 const spaceName = (name: string) => name.replace(/\s+/g, " ").trim().slice(0, MAX_SPACE_NAME);
 
 /** A name as matching reads it: accents, case, spacing and punctuation aside ("ACME, Inc." is "acme inc"). */
-export const nameKey = (name: string) =>
+const nameKey = (name: string) =>
   name
     .normalize("NFKD")
     .replace(/\p{M}/gu, "")
@@ -54,7 +46,7 @@ export const nameKey = (name: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
-/** "1 Nov 2026", in UTC: the day Fennec sent it. */
+/** The day in UTC: the day Fennec sent it. */
 const dayOf = (at: Date) => formatDate(at, { timeZone: "UTC" });
 
 /** Takes this company's link for the rest of the transaction. */
@@ -62,10 +54,7 @@ export async function lockCompany(tx: Tx, organisationId: string, companyId: str
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`fennec:company:${organisationId}:${companyId}`}))`);
 }
 
-/**
- * Who manages a space Fennec's events make: the active person an admin chose, else the
- * organisation's oldest active admin, else nobody.
- */
+/** The active person an admin chose, else the organisation's oldest active admin, else nobody. */
 export async function defaultManager(db: Db | Tx, organisationId: string): Promise<{ id: string; chosen: boolean } | null> {
   const [chosen] = await db
     .select({ id: users.id })
@@ -83,9 +72,7 @@ export async function defaultManager(db: Db | Tx, organisationId: string): Promi
 }
 
 interface Heard {
-  /** The newest name Library has heard for the company. */
   name: string;
-  /** Whether this event's name is that newest one. */
   newest: boolean;
   /** When Fennec merged the company away or deleted it, if it has. */
   endedAt: Date | null;
@@ -122,19 +109,17 @@ async function relabel(tx: Tx, space: { id: string; name: string }, heard: Heard
 
 export type EnsureOutcome = "created" | "adopted" | "exists" | "ignored";
 
-/** The audit action naming the spaces a company's names matched when there was more than one. */
 export const AMBIGUOUS = "fennec.space_ambiguous";
 
 /**
- * The company's space, linked or made, in the caller's transaction under the company's lock:
- * what a `created` event does, and what a move does for a company not announced yet. `ignored` when
- * Fennec ended the company after this event was sent (a merge that overtook it), and when no space type here
- * is linked to Fennec companies (`unlinked: true`): the company is heard either way.
+ * In the caller's transaction, under the company's lock. `ignored` when Fennec ended the company after
+ * this event was sent (a merge that overtook it), and when no space type is linked (`unlinked: true`).
  */
 export async function ensureClientSpace(tx: Tx, organisationId: string, company: FennecCompany, at: Date): Promise<{ outcome: EnsureOutcome; spaceId: string | null; unlinked?: true; ambiguous?: string[] }> {
+  await lockAccounts(tx, organisationId);
   await lockCompany(tx, organisationId, company.id);
   const heard = await hear(tx, organisationId, company, at);
-  // Fennec has paired: a Clients type a fresh install made waiting for it is linked now (build phase §10.3).
+  // Fennec has paired: a Clients type a fresh install made waiting for it is linked now.
   await linkWaitingType(tx, organisationId);
   const type = await companyType(tx, organisationId);
   if (!type) return { outcome: "ignored", spaceId: null, unlinked: true };
@@ -155,7 +140,7 @@ export async function ensureClientSpace(tx: Tx, organisationId: string, company:
   const names = new Set([heard.name, ...(company.aliases ?? [])].map(nameKey).filter(Boolean));
   const named = unlinked.filter((s) => names.has(nameKey(s.name)));
   if (named.length > 1) {
-    // Which one is the company's is a person's call: nothing is made or linked, and Settings, Fennec says so.
+    // Which one is the company's is a person's call: nothing is made or linked, and Settings, Connections says so.
     await tx.insert(audit).values({ id: newId("aud"), organisationId, actorId: null, action: AMBIGUOUS, subjectKind: "fennec_company", subjectId: company.id, detail: { companyId: company.id, name: heard.name, spaces: named.map((s) => s.id) } });
     return { outcome: "ignored", spaceId: null, ambiguous: named.map((s) => s.id) };
   }
@@ -196,6 +181,7 @@ async function end(tx: Tx, organisationId: string, company: FennecCompany, at: D
   const type = await companyType(tx, organisationId);
   const linked = type ? await linkedSpace(tx, organisationId, type, company.id) : null;
   if (!linked) return { outcome: "ignored" };
+  await lockAccounts(tx, organisationId);
   await tx.update(spaces).set({ linkedRecordId: null }).where(eq(spaces.id, linked.id));
   await linkedRecordChanged(tx, organisationId, linked.id);
   await tx.insert(audit).values({ id: newId("aud"), organisationId, actorId: null, action: "fennec.space_unlinked", subjectKind: "space", subjectId: linked.id, reason: note, detail: { companyId: company.id, ...detail } });
@@ -225,8 +211,10 @@ export async function receiveCompanyEvent(db: Db, event: FennecCompanyEvent): Pr
         return { outcome: (await relabel(tx, linked, heard)) ? ("renamed" as const) : ("exists" as const) };
       }
       case "fennec.company.merged":
+        await mergeDoor(tx, org, event.company.id, event.into, at);
         return end(tx, org, event.company, at, `Merged into ${event.into.name} in Fennec on ${dayOf(at)}.`, { into: event.into.id });
       case "fennec.company.deleted":
+        await closeDoor(tx, org, event.company.id, at);
         return end(tx, org, event.company, at, `Deleted in Fennec on ${dayOf(at)}.`, {});
     }
   });
@@ -235,16 +223,15 @@ export async function receiveCompanyEvent(db: Db, event: FennecCompanyEvent): Pr
 }
 
 /**
- * A client space Fennec's events (or the brain, for a call's company: lib/brain/listen/company-space.ts) made, started
- * from its type's template (0062, lib/templates/starting.ts) once it is committed, as the person managing it. The
- * space is made either way: a copy that fails is logged, never the event's failure (`startSpace` never throws for it).
+ * Once the space is committed, as the person managing it. A copy that fails is logged, never the event's
+ * failure.
  */
 export async function startClientSpace(db: Db, spaceId: string): Promise<void> {
   const started = await startSpace(spaceId, undefined, { db });
   if (started?.refused) console.warn(`[fennec] space ${spaceId}: ${started.refused}`);
 }
 
-/** The slug of the company's space, when the viewer can read it; null when there is none or they cannot (one answer, §7.5). */
+/** The slug of the company's space, when the viewer can read it; null when there is none or they cannot (one answer). */
 export async function readableClientSpace(db: Db | Tx, viewer: Viewer, companyId: string): Promise<string | null> {
   const type = await companyType(db, viewer.organisationId);
   if (!type) return null;
@@ -256,9 +243,8 @@ export async function readableClientSpace(db: Db | Tx, viewer: Viewer, companyId
 }
 
 /**
- * The companies Fennec has named here that have no space in the type linked to Fennec companies, and that Fennec
- * has not ended: what linking a type offers to make spaces for (Fennec sends a company's `created` once, and an
- * event answered `ignored` while no type was linked is never sent again). Empty while no type is linked.
+ * Fennec sends a company's `created` once, so one answered `ignored` while no type was linked is offered
+ * here. Empty while no type is linked.
  */
 export async function companiesWithoutSpace(db: Db | Tx, organisationId: string): Promise<Array<{ companyId: string; name: string }>> {
   const type = await companyType(db, organisationId);
@@ -272,8 +258,8 @@ export async function companiesWithoutSpace(db: Db | Tx, organisationId: string)
 }
 
 /**
- * An admin makes (or adopts, by name) a space for every company `companiesWithoutSpace` lists, as each one's
- * `created` event would have, each under its company's lock. Answers what each came to.
+ * Made or adopted as each one's `created` event would have, each under its company's lock. Answers what
+ * each came to.
  */
 export async function makeSpacesForNamedCompanies(db: Db, viewer: Viewer): Promise<Array<{ companyId: string; outcome: EnsureOutcome }>> {
   const [me] = await db.select({ role: users.role }).from(users).where(and(eq(users.id, viewer.id), eq(users.organisationId, viewer.organisationId), eq(users.kind, "person"), isNull(users.deactivatedAt)));

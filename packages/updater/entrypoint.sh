@@ -1,16 +1,81 @@
 #!/bin/sh
-# Updater sidecar entrypoint: crash recovery, then serve.
+# Updater entrypoint: crash recovery, then serve.
+#
+#   entrypoint.sh           with UPDATER_BOX=1, the box updater: every product in UPDATER_APPS_DIR (packages/updater/box/
+#                           compose.yml), what every box runs. Without it, one product from its environment, which is how
+#                           tests/pg-e2e.sh drives the sequence against a real daemon.
+#   entrypoint.sh recover   one product's crash recovery and nothing else; the box updater runs it per product at
+#                           boot, through app-run.sh, and the product's loop is the box's (auto.sh --box-loop).
 set -eu
 
 : "${UPDATER_LIB_DIR:=${ARCTIC_UPDATER_LIB_DIR:-/app}}"
+MODE=${1:-serve}
+
+# Bare `httpd`, not `busybox httpd`: on Alpine the applet ships in the
+# separate busybox-extras binary (/usr/sbin/httpd), and the main busybox
+# answers "httpd: applet not found" — which is how the container restart-
+# looped on every install that ran the updater profile.
+WWW_DIR=${UPDATER_WWW_DIR:-/www}
+
+# write_route <dir> <route> <command...>: one CGI wrapper. busybox httpd executes CGI only under /cgi-bin/ (see the
+# Serve comment below), and runs a script in a directory below it too, so a product's routes are /cgi-bin/<appId>/.
+write_route() {
+  _w_dir=$1 _w_route=$2
+  shift 2
+  mkdir -p "$_w_dir"
+  { printf '#!/bin/sh\n'; printf 'exec %s %s\n' "$*" "$_w_route"; } > "$_w_dir/$_w_route"
+  chmod +x "$_w_dir/$_w_route"
+}
+
+# ---------------------------------------------------------------------------
+# The box updater
+#
+# One container for every product on the box. Each product's row was written by `foxden`; each product's crash
+# recovery, routes and loop run as that product (app-run.sh), so one product's broken row or failed update is that
+# product's alone: it is logged, its routes answer with its own refusal, and every other product carries on.
+# ---------------------------------------------------------------------------
+if [ "${UPDATER_BOX:-0}" = 1 ] && [ -z "${UPDATER_BOX_APP:-}" ] && [ "$MODE" = serve ]; then
+  # shellcheck source=./box.sh
+  . "$UPDATER_LIB_DIR/box.sh"
+  : "${UPDATER_APPS_DIR:=/etc/foxden-updater/apps}"
+  : "${UPDATER_STATE_DIR:=/var/lib/updater}"
+  export UPDATER_APPS_DIR UPDATER_BOX_STATE_DIR="$UPDATER_STATE_DIR"
+  mkdir -p "$UPDATER_STATE_DIR/apps" "$UPDATER_STATE_DIR/queue"
+  # Every holder of a queue ticket, and of the box, was a process of the container that just stopped.
+  rm -f "$UPDATER_STATE_DIR/queue/"* "$UPDATER_STATE_DIR/queue/.held" 2>/dev/null || true
+
+  # The blinding key, once per process start, for every product (the why is below, for single-product mode).
+  BLIND_KEY_FILE="$UPDATER_STATE_DIR/.blind-key"
+  ( umask 077; openssl rand -hex 32 > "$BLIND_KEY_FILE.tmp.$$" ) && mv -f "$BLIND_KEY_FILE.tmp.$$" "$BLIND_KEY_FILE"
+
+  rm -rf "$WWW_DIR/cgi-bin"
+  for route in health status latest apply; do
+    write_route "$WWW_DIR/cgi-bin" "$route" /app/handler.sh
+  done
+  # shellcheck disable=SC2218 # defined by box.sh, sourced above; config.sh sourcing it again later is what confuses it.
+  apps=$(box_app_ids)
+  [ -n "$apps" ] || echo "updater: no product rows in $UPDATER_APPS_DIR; foxden writes one per product it installs or updates." >&2
+  for app in $apps; do
+    for route in status latest apply; do
+      write_route "$WWW_DIR/cgi-bin/$app" "$route" /app/app-run.sh "$app" /app/handler.sh
+    done
+    "$UPDATER_LIB_DIR/app-run.sh" "$app" "$UPDATER_LIB_DIR/entrypoint.sh" recover ||
+      echo "updater: $app could not be recovered or is misconfigured; its routes will say why." >&2
+  done
+
+  "$UPDATER_LIB_DIR/auto.sh" --box-loop &
+  exec httpd -f -v -p 9010 -h "$WWW_DIR"
+fi
+
 # shellcheck source=./config.sh
 . "$UPDATER_LIB_DIR/config.sh"
 
-# A sidecar that cannot run an update correctly does not start: a restart
-# loop with the sentence in `docker compose logs updater` is louder than a
-# healthy container that fails every /apply.
+# A product the updater cannot update correctly is refused at boot, with the
+# sentence in `foxden logs updater`: a single-product updater stops (a restart
+# loop is louder than a healthy container that fails every /apply), and the
+# box updater stops only this product's recovery and serves the others.
 if [ -n "$UPDATER_CONFIG_ERROR" ]; then
-  echo "updater: $UPDATER_CONFIG_ERROR" >&2
+  echo "updater: ${UPDATER_BOX_APP:+$UPDATER_BOX_APP: }$UPDATER_CONFIG_ERROR" >&2
   exit 64
 fi
 
@@ -18,11 +83,21 @@ mkdir -p "$UPDATER_STATE_DIR"
 
 # shellcheck source=./journal.sh
 . "$UPDATER_LIB_DIR/journal.sh"
+# shellcheck source=./fence.sh
+. "$UPDATER_LIB_DIR/fence.sh"
+
+# The maintenance fence's directories (opt-in; fence.sh). Made here so the
+# product's processes, which run as their own user, can register and
+# acknowledge before the first update ever runs.
+if fence_enabled && ! fence_prepare; then
+  echo "updater: cannot prepare the maintenance fence in $UPDATER_FENCE_DIR" >&2
+  exit 73
+fi
 
 # ---------------------------------------------------------------------------
 # Crash recovery
 #
-# If the sidecar itself restarted mid-sequence (host reboot, `docker compose
+# If the updater itself restarted mid-sequence (host reboot, `docker compose
 # up -d updater`, an OOM kill) the journal is left at whatever non-terminal
 # state update.sh was in when the process died. Nothing is going to finish
 # that sequence — update.sh's process is gone — so rewrite it once at boot
@@ -45,7 +120,7 @@ rmdir "$UPDATER_HOLD_LOCK" 2>/dev/null || true
 #
 # UPDATER_STOP_FIRST (Cape) adds one thing: `compose stop` marks those
 # containers explicitly stopped, so `restart: unless-stopped` does not bring
-# them back after the reboot that may well be why this sidecar restarted. Died
+# them back after the reboot that may well be why this updater restarted. Died
 # while snapshotting, nothing has migrated yet, so they are started again on
 # the images they were stopped on — found by their compose labels, since the
 # compose files are update.sh's to resolve. Died while applying, the database
@@ -62,12 +137,21 @@ start_stopped_first() {
   # shellcheck disable=SC2086 # container ids, split on purpose.
   docker start $_ids >/dev/null 2>&1
 }
+# interrupted [note]: the journal's ending when nothing more is known than that the sequence stopped.
+interrupted() {
+  journal_write interrupted \
+    error="The updater restarted while an update was running; nothing more was changed.${1:-} Check docker compose ps and the snapshot in $UPDATER_STATE_DIR.$FENCE_BOOT_NOTE" fence="$FENCE_BOOT_STATE" \
+    finishedAt="$(now_iso)"
+}
 if journal_in_flight; then
+  # An update that died holding the fence: down if nothing had changed yet,
+  # otherwise up until an operator lowers it (fence.sh). Empty without one.
+  fence_recover_at_boot
   case "$(journal_state)" in
     rolling-back|restoring-db)
       kept=$(snapshot_keep "$(journal_field snapshotPath)")
       journal_write rollback-failed snapshotPath="$kept" \
-        error="The updater restarted while rolling back; the rollback did not finish.${kept:+ Restore from $kept manually,} check docker compose ps." \
+        error="The updater restarted while rolling back; the rollback did not finish.${kept:+ Restore from $kept manually,} check docker compose ps.$FENCE_BOOT_NOTE" fence="$FENCE_BOOT_STATE" \
         finishedAt="$(now_iso)"
       ;;
     snapshotting)
@@ -76,30 +160,26 @@ if journal_in_flight; then
         if start_stopped_first; then note=" $UPDATER_STOP_FIRST, stopped for the snapshot before anything migrated, were started again."
         else note=" $UPDATER_STOP_FIRST were stopped for the snapshot and could not be started again: docker compose start $UPDATER_STOP_FIRST."; fi
       fi
-      journal_write interrupted \
-        error="The updater restarted while an update was running; nothing more was changed.$note Check docker compose ps and the snapshot in $UPDATER_STATE_DIR." \
-        finishedAt="$(now_iso)"
+      interrupted "$note"
       ;;
     applying)
       if [ -n "$UPDATER_STOP_FIRST" ]; then
         kept=$(snapshot_keep "$(journal_field snapshotPath)")
         prev=$(journal_field prevTag || true)
         journal_write interrupted snapshotPath="$kept" \
-          error="The updater restarted while starting the new build, after $UPDATER_STOP_FIRST were stopped: they may not be running, and the database may be part migrated. If docker compose ps shows them down,${kept:+ restore $kept, then} TAG=${prev:-<the previous tag>} docker compose up -d." \
+          error="The updater restarted while starting the new build, after $UPDATER_STOP_FIRST were stopped: they may not be running, and the database may be part migrated. If docker compose ps shows them down,${kept:+ restore $kept, then} TAG=${prev:-<the previous tag>} docker compose up -d.$FENCE_BOOT_NOTE" fence="$FENCE_BOOT_STATE" \
           finishedAt="$(now_iso)"
       else
-        journal_write interrupted \
-          error="The updater restarted while an update was running; nothing more was changed. Check docker compose ps and the snapshot in $UPDATER_STATE_DIR." \
-          finishedAt="$(now_iso)"
+        interrupted
       fi
       ;;
     *)
-      journal_write interrupted \
-        error="The updater restarted while an update was running; nothing more was changed. Check docker compose ps and the snapshot in $UPDATER_STATE_DIR." \
-        finishedAt="$(now_iso)"
+      interrupted
       ;;
   esac
 fi
+
+if [ "$MODE" = recover ]; then exit 0; fi
 
 # ---------------------------------------------------------------------------
 # Auth blinding key
@@ -127,24 +207,17 @@ export UPDATER_BLIND_KEY_FILE="$BLIND_KEY_FILE"
 # else in the document root is served as STATIC BYTES — the route would 404
 # in spirit and leak the wrapper's contents in fact. So the four routes
 # live at /cgi-bin/{health,status,latest,apply}, and everything that dials the
-# sidecar uses the /cgi-bin base: the compose healthcheck and the
+# updater uses the /cgi-bin base: the compose healthcheck and the
 # ARCTIC_UPDATER_URL default (http://updater:9010/cgi-bin). The HMAC path
 # string "/apply" is a protocol constant on both sides of the contract —
 # lib/updater-client.ts signs the literal "/apply" and handler.sh verifies
 # the same literal — so the URL prefix never enters the signature.
 # ---------------------------------------------------------------------------
-# Deliberately NOT under $UPDATER_STATE_DIR — that's the persistent
-# updater-state volume (journal, snapshots, blind key); these three files
+# Deliberately NOT under $UPDATER_STATE_DIR: that's the persistent
+# updater-state volume (journal, snapshots, blind key); these route files
 # are regenerated every boot and have no business surviving a restart.
-WWW_DIR=${UPDATER_WWW_DIR:-/www}
-mkdir -p "$WWW_DIR/cgi-bin"
 for route in health status latest apply; do
-  route_file="$WWW_DIR/cgi-bin/$route"
-  {
-    printf '#!/bin/sh\n'
-    printf 'exec /app/handler.sh %s\n' "$route"
-  } > "$route_file"
-  chmod +x "$route_file"
+  write_route "$WWW_DIR/cgi-bin" "$route" /app/handler.sh
 done
 
 # ---------------------------------------------------------------------------
@@ -153,26 +226,9 @@ done
 # win over .env, and the app drives the same /apply on its own schedule.
 # ---------------------------------------------------------------------------
 # Whatever the loop said before this boot is stale: auto.json is rewritten
-# here when it will not run, and by auto.sh when it does.
-if [ "$UPDATER_LEGACY_ARCTIC" = 1 ]; then
-  auto_state_write 0 "" "" "" "" "" arctic-in-app
-  if [ "$UPDATER_AUTO_UPDATE" = 1 ]; then
-    echo "updater: UPDATER_AUTO_UPDATE is ignored on Arctic; an admin turns automatic updates on in Settings -> Updates." >&2
-  fi
-elif [ "$UPDATER_AUTO_UPDATE" != 1 ]; then
-  auto_state_write 0 "" "" "" "" "" off
-elif [ "$UPDATER_CHECK" = 0 ]; then
-  auto_state_write 0 "" "" "" "" "" off
-  echo "updater: UPDATER_AUTO_UPDATE=1, but UPDATER_CHECK=0 keeps this box from asking the registry, so automatic updates are off." >&2
-elif [ -z "$UPDATER_IMAGE" ]; then
-  auto_state_write 0 "" "" "" "" "" no-updater-image
-  echo "updater: UPDATER_AUTO_UPDATE=1, but this stack's compose file names no UPDATER_IMAGE, so there is nothing to check; automatic updates are off." >&2
-else
+# here when it will not run (journal.sh#auto_gate), and by auto.sh when it does.
+if auto_gate say; then
   "$UPDATER_LIB_DIR/auto.sh" &
 fi
 
-# Bare `httpd`, not `busybox httpd`: on Alpine the applet ships in the
-# separate busybox-extras binary (/usr/sbin/httpd), and the main busybox
-# answers "httpd: applet not found" — which is how the container restart-
-# looped on every install that ran the updater profile.
 exec httpd -f -v -p 9010 -h "$WWW_DIR"

@@ -8,10 +8,7 @@ import g from "../gate.module.css";
 
 type Action = (prev: ActionState, form: FormData) => Promise<ActionState>;
 
-/**
- * The deal's own document, as its signatory takes it (lib/rooms/gate/steps/deal-document.ts): one button,
- * which asks for the signing link and goes straight to it. Nobody else is shown it.
- */
+/** The button asks for the signing link and goes straight to it. Nobody but the signatory is shown it. */
 export function SignDealDocument({ label, forEveryone, action }: { label: string; forEveryone: boolean; action: Action }) {
   return (
     <ActionForm<ActionState> action={action} className={g.form} errorClassName={g.error} onError={toastRefusal("The signing page did not open")}>

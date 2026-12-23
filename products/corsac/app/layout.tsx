@@ -6,9 +6,7 @@ import { suiteMetadata } from "@/packages/brand/react/suite-head";
 import { ConfirmProvider } from "@/packages/brand/react/Dialog";
 import "./globals.css";
 
-// Fleet type stack, self-hosted from @codefox/brand (packages/brand) through
-// the committed symlink — the fonts travel with the brand package (OFL), so
-// there is no build-time Google fetch and one source of truth for the faces.
+// Self-hosted from packages/brand: no build-time Google fetch.
 const sora = localFont({
   src: "../packages/brand/scripts/fonts/Sora.ttf",
   variable: "--font-sora",
@@ -28,11 +26,8 @@ const fragmentMono = localFont({
   display: "swap",
 });
 
-// generateMetadata (not a static object) because metadataBase needs BASE_URL
-// — env() only gets called inside function bodies elsewhere in this app, and
-// the Docker build stage sets a placeholder for exactly this read.
-// viewport-fit=cover so env(safe-area-inset-*) resolves to real inset values
-// on notched phones — the ceremony CSS relies on it for the signing surface.
+// generateMetadata, not a static object: metadataBase needs BASE_URL, which env() must read inside a function.
+// viewport-fit=cover makes env(safe-area-inset-*) real on notched phones, which the ceremony CSS relies on.
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
@@ -51,9 +46,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html
       lang="en"
-      // data-den turns canon v9 on: every rule globals.css imports from
-      // den-v9.css and the kit is scoped under :root[data-den="v9"].
-      // data-product names the species whose v9 tokens resolve.
+      // Every rule from den-v9.css and the kit is scoped under :root[data-den="v9"]; data-product picks whose tokens
+      // resolve.
       data-den="v9"
       data-product="corsac"
       className={`${sora.variable} ${sourceSans.variable} ${fragmentMono.variable}`}

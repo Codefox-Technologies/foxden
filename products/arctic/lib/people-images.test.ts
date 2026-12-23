@@ -1,143 +1,53 @@
-import { describe, it, expect, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { answers } from "@codefox/shared/suite/door.ts";
+import { peopleRead } from "@codefox/shared/suite/to-admin-messages.ts";
+import { standInDoor } from "@codefox/shared/testing/suite-door.ts";
+import { createTestDatabase } from "../tests/pg";
 
-// `lib/people-images.ts` opens with `import "server-only"`. Stub the guard so
-// vitest can load the module — same pattern as calendar-events.test.ts.
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/auth", () => ({ getSessionCtx: async () => ({ orgId: "org_a", userId: "u_ada", email: "ada@example.com" }) }));
 
-// Programmable mock state for the `./db` postgres.js handle. `vi.hoisted`
-// runs *before* `vi.mock` factories fire (which are themselves hoisted to the
-// top of the file), so this object is safely visible to the mock factory below.
-const dbState = vi.hoisted(() => ({
-  userImage: null as string | null,
-  peopleImage: null as string | null,
-  lastUserOrg: null as string | null,
-  lastPeopleOrg: null as string | null,
-  lastUserEmail: null as string | null,
-  lastPeopleEmail: null as string | null,
-  refreshedOrgs: [] as string[],
-  upserts: 0,
-}));
+const SECRET = "a-feed-secret-of-at-least-32-characters";
+const ADMIN = "https://admin.example.test";
+const PHOTO = `${ADMIN}/api/profile/photo/k1`;
+let testDb: Awaited<ReturnType<typeof createTestDatabase>>;
+let get: (email: string) => Promise<Response>;
 
-// Fake postgres.js tagged template. Inspects the SQL text to route the query
-// to the right canned rows and captures the (orgId, email) params so tests can
-// assert scope-isolation without needing a real DB. Anything else resolves to
-// no rows, which is sufficient for the cascade tests.
-vi.mock("./db", () => {
-  const db = async (strings: TemplateStringsArray, ...values: unknown[]) => {
-    const q = strings.join("?").toLowerCase();
-    const orgId = typeof values[0] === "string" ? (values[0] as string) : null;
-    const email = typeof values[1] === "string" ? (values[1] as string) : null;
-    if (q.includes("from users")) {
-      dbState.lastUserOrg = orgId;
-      dbState.lastUserEmail = email;
-      return dbState.userImage ? [{ image: dbState.userImage }] : [];
-    }
-    if (q.includes("insert into people_images")) {
-      dbState.upserts++;
-      return { count: 1 };
-    }
-    if (q.includes("from people_images")) {
-      dbState.lastPeopleOrg = orgId;
-      dbState.lastPeopleEmail = email;
-      return dbState.peopleImage
-        ? [{ image_url: dbState.peopleImage, source: "google_directory" }]
-        : [];
-    }
-    return [];
-  };
-  (db as unknown as { begin: unknown }).begin = async (fn: (tx: typeof db) => unknown) => fn(db);
-  return {
-    getDb: () => db,
-    markPeopleImagesRefreshed: async (orgId: string) => {
-      dbState.refreshedOrgs.push(orgId);
-    },
-  };
+beforeAll(async () => {
+  process.env.CODEFOX_AUTH_ORIGIN = ADMIN;
+  process.env.CODEFOX_AUTH_FEED_SECRET = SECRET;
+  delete process.env.ARCTIC_GRAVATAR;
+  vi.stubGlobal("fetch", standInDoor("management", SECRET, [answers(peopleRead, () => ({ v: 1, people: ["ada", "ben", "zoe"].map((n) => ({ email: `${n}@example.com`, name: n, photoUrl: n === "ben" ? null : PHOTO })) }) as never)]));
+  testDb = await createTestDatabase();
+  const db = await import("./db");
+  await db.applySchema();
+  const sql = db.getDb()!;
+  await sql`insert into organizations (id, name, domain) values ('org_a', 'A', 'a.example'), ('org_b', 'B', 'b.example') on conflict do nothing`;
+  await sql`insert into users (id, org_id, email, name, image) values
+    ('u_ada', 'org_a', 'Ada@example.com', 'Ada', ${`${ADMIN}/old-photo`}),
+    ('u_ben', 'org_a', 'ben@example.com', 'Ben', 'https://lh3.googleusercontent.com/ben'),
+    ('u_zoe', 'org_b', 'zoe@example.com', 'Zoe', null)`;
+  const { GET } = await import("../app/api/people/image/route");
+  get = (email) => GET(new Request(`http://localhost/api/people/image?email=${encodeURIComponent(email)}`));
 });
 
-const { gravatarUrl, resolveImageForEmail, isSafeImageUrl, refreshPeopleImagesForOrg } =
-  await import("./people-images");
-
-// ---- isSafeImageUrl (pure) --------------------------------------------------
-// This is the gate that stops the image proxy from becoming an open redirect
-// and the upsert path from persisting attacker-controlled photo URLs. Every
-// user-visible avatar URL is filtered through it; small changes to the
-// allowlist have blast radius, so the test locks the surface down.
-
-describe("isSafeImageUrl", () => {
-  it("accepts Google user-content hosts (SSO photos, workspace directory)", () => {
-    expect(isSafeImageUrl("https://lh3.googleusercontent.com/a/user.jpg")).toBe(true);
-    expect(isSafeImageUrl("https://lh6.googleusercontent.com/a/other.jpg")).toBe(true);
-  });
-
-  it("accepts gravatar.com", () => {
-    expect(isSafeImageUrl("https://gravatar.com/avatar/abc")).toBe(true);
-  });
-
-  it("accepts gstatic (Google default avatar CDN)", () => {
-    expect(isSafeImageUrl("https://ssl.gstatic.com/default-avatar.png")).toBe(true);
-  });
-
-  it("rejects http:// URLs (must be https)", () => {
-    expect(isSafeImageUrl("http://lh3.googleusercontent.com/a/user.jpg")).toBe(false);
-  });
-
-  it("rejects arbitrary attacker hosts", () => {
-    expect(isSafeImageUrl("https://tracker.evil/beacon.gif")).toBe(false);
-    expect(isSafeImageUrl("https://malicious-cdn.example/gotcha.jpg")).toBe(false);
-  });
-
-  it("rejects data: and javascript: URIs", () => {
-    expect(isSafeImageUrl("data:image/png;base64,AAAA")).toBe(false);
-    expect(isSafeImageUrl("javascript:alert(1)")).toBe(false);
-  });
-
-  it("rejects lookalike hostnames that only contain the allowlist as a substring", () => {
-    // The allowlist matches by suffix ('.googleusercontent.com'), not
-    // substring — attacker can't sneak past with `googleusercontent.com.evil`.
-    expect(isSafeImageUrl("https://googleusercontent.com.evil/img.jpg")).toBe(false);
-    expect(isSafeImageUrl("https://not-gravatar.com/avatar/abc")).toBe(false);
-  });
-
-  it("rejects malformed URLs without throwing", () => {
-    expect(isSafeImageUrl("not-a-url")).toBe(false);
-    expect(isSafeImageUrl("")).toBe(false);
-  });
+afterAll(async () => {
+  vi.unstubAllGlobals();
+  await testDb.drop();
 });
 
-// ---- Gravatar is off unless the operator turns it on -------------------------
-// A fresh install sends nothing to a third party unasked (README "What an
-// install sends out"): with ARCTIC_GRAVATAR unset, a miss in both caches is a
-// miss, and no request reaches gravatar.com.
-
-describe("Gravatar probe", () => {
-  it("sends nothing to Gravatar by default", async () => {
-    dbState.userImage = null;
-    dbState.peopleImage = null;
-    vi.stubEnv("ARCTIC_GRAVATAR", "");
-    const fetchSpy = vi.fn(async () => new Response(null, { status: 200 }));
-    vi.stubGlobal("fetch", fetchSpy);
-    try {
-      expect(await resolveImageForEmail("org-1", "someone@example.com")).toBeNull();
-      expect(fetchSpy).not.toHaveBeenCalled();
-    } finally {
-      vi.unstubAllGlobals();
-      vi.unstubAllEnvs();
-    }
+describe("a person's photo", () => {
+  it("is the one on their profile in Admin", async () => {
+    const res = await get("ada@example.com");
+    expect([res.status, res.headers.get("location")]).toEqual([302, PHOTO]);
   });
 
-  it("asks Gravatar only while ARCTIC_GRAVATAR=on", async () => {
-    dbState.userImage = null;
-    dbState.peopleImage = null;
-    vi.stubEnv("ARCTIC_GRAVATAR", "on");
-    const fetchSpy = vi.fn(async () => new Response(null, { status: 200 }));
-    vi.stubGlobal("fetch", fetchSpy);
-    try {
-      const got = await resolveImageForEmail("org-1", "someone@example.com");
-      expect(got).toEqual({ url: gravatarUrl("someone@example.com"), source: "gravatar" });
-      expect(fetchSpy).toHaveBeenCalledTimes(1);
-    } finally {
-      vi.unstubAllGlobals();
-      vi.unstubAllEnvs();
-    }
+  it("is the one they signed in with when their profile has none", async () => {
+    expect((await get("ben@example.com")).headers.get("location")).toBe("https://lh3.googleusercontent.com/ben");
+  });
+
+  it("is nothing, and no error, for someone with none and for someone of another organisation", async () => {
+    expect((await get("guest@example.net")).status).toBe(204);
+    expect((await get("zoe@example.com")).status).toBe(204);
   });
 });

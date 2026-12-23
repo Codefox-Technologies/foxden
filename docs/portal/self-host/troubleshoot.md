@@ -23,7 +23,8 @@ on a server, never on your own computer. Do one of:
 
 - `foxden connect user@host`, then run the command again.
 - `foxden --host user@host <command>` for one command.
-- On the server itself: `FOXDEN_LOCAL=1 foxden <command>` (with `sudo`: `sudo FOXDEN_LOCAL=1 foxden <command>`).
+- On the server itself: `FOXDEN_LOCAL=1 foxden <command>`. Run it as yourself; `foxden` asks for your sudo password
+  when a step needs root.
 
 ### Connected without root
 
@@ -36,7 +37,9 @@ as root, or give that user passwordless sudo (`NOPASSWD` in its sudoers line).
 
 ### not running as root
 
-`not running as root`. Run it with `sudo`, or connect as root.
+`not running as root, and root could not be had for this run`. `foxden` asks for your sudo password when a step needs
+root, so this means nobody could answer (a script, `--json` or an agent) or sudo refused the user. Run it in a
+terminal, or give the user passwordless sudo (`NOPASSWD` in its sudoers line).
 
 ### Ports 80 and 443 are taken
 
@@ -135,7 +138,7 @@ replace the app's own).
 ### Arctic's notetaker is signed out
 
 `foxden doctor` warns on `bot-session-age` from day 10 (`bot session is ... old, ...d until the 14-day wall`) and fails
-from day 14. Sign the notetaker's Google account in again on Arctic's **Connect** page. See
+from day 14. Sign the notetaker's Google account in again in Arctic, under **Settings**, **Notetaker**. See
 [Running Arctic](/self-host/running-arctic).
 
 ## Updates and backups
@@ -164,13 +167,12 @@ that much is free. Free space (old backups in each app's `backups` folder) or gr
 `newest artifact is ... old, but the schedule is ...`. The nightly backup stopped. Run
 `foxden backup --now --product <app>` and read the script's own output; the log is `/var/log/<stack>-backup.log`.
 
-### The updater did not answer after a restore
+### The updater did not answer
 
 `foxden doctor` warns on `updater-auto`: `UPDATER_AUTO_UPDATE=1, but the updater did not answer; nothing is checking
-for new builds`. Today this can follow a restore. Restart the app, then its updater:
-
-1. `foxden restart --product <app>`
-2. `foxden restart --product <app> updater`
+for new builds`. The server's one updater is not running, or holds no entry for this app. Run
+`foxden update --product <app>`: it writes the app's entry and starts the updater. `foxden logs updater` says why it
+was down.
 
 ### A restore stopped
 

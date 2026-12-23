@@ -1,28 +1,21 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
+import { verifySlackSignature } from "@codefox/shared/integrations/slack-signature.ts";
+import { retryDelayMs, type RetryPolicy } from "@codefox/shared/jobs/retry.ts";
 import type { Database } from "@/lib/db/client";
+import { readRawBody } from "@/lib/http/body";
 import type { SlackBackend } from "./backend";
 import { applySlackClick, type ClickInbound } from "./click";
 import { liveConnection } from "./connection";
 import type { SlackClickAction } from "./plan";
 import { CARD_BUTTONS } from "./render";
 import { openSlackSecret } from "./secrets";
-import { queueRelayNotice, relayThreadEvent, type RelayResult, type ThreadInbound } from "./relay";
-import { verifySlackSignature } from "./signature";
+import { queueRelayNotice, relayFailedNotice, relayThreadEvent, type RelayResult, type ThreadInbound } from "./relay";
 
-// Slack to Culpeo (spec §5.4). The routes only accept: they verify the signature over the raw body, answer Slack's
-// URL challenge, check the workspace, and durably keep what can matter, all well inside Slack's three seconds; the
-// worker processes it later.
-//
-// Three things are kept. Culpeo's own posts coming back as events (echoes), which carry the delivery's marker
-// (`block_id` cf:<delivery>) and reconcile an uncertain send (slice 2); a human reply in a thread Culpeo opened,
-// plus an edit or delete of one (slice 3); and a press of one of a card's buttons (slice 4). Everything else — all
-// top-level channel chatter included — is answered 200 and not stored.
-//
-// Nothing is decided here. Acceptance only asks "could this matter?", because the answer has to come back inside
-// three seconds and a database that is slow must not make Slack retry a message it already delivered.
+// The routes only verify and keep: past Slack's three seconds it retries a message it already delivered. The worker
+// processes it later.
 
-export const MAX_SLACK_BODY_BYTES = 1024 * 1024;
+const MAX_SLACK_BODY_BYTES = 1024 * 1024;
 
 type LiveConnection = NonNullable<Awaited<ReturnType<typeof liveConnection>>>;
 
@@ -41,24 +34,8 @@ const CHANNEL = /^[CG][A-Z0-9]{2,30}$/;
 const MARKER = /^cf:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 
 /** The raw body, or null when it is larger than Slack ever sends: the signature is over these exact bytes. */
-export async function readSlackBody(request: Request): Promise<Buffer | null> {
-  const declared = Number(request.headers.get("content-length") ?? "0");
-  if (declared > MAX_SLACK_BODY_BYTES) return null;
-  if (!request.body) return Buffer.alloc(0);
-  const chunks: Buffer[] = [];
-  let size = 0;
-  const reader = request.body.getReader();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > MAX_SLACK_BODY_BYTES) {
-      await reader.cancel().catch(() => undefined);
-      return null;
-    }
-    chunks.push(Buffer.from(value));
-  }
-  return Buffer.concat(chunks);
+export function readSlackBody(request: Request): Promise<Buffer | null> {
+  return readRawBody(request, MAX_SLACK_BODY_BYTES);
 }
 
 type Echo = { deliveryId: string; ts: string; channel: string; threadTs: string | null };
@@ -67,10 +44,6 @@ const SLACK_USER = /^[UW][A-Z0-9]{2,30}$/;
 /** Slack caps a message at 40,000 characters; the relay's own limit is the inbox's, applied after conversion. */
 const MAX_TEXT = 40_000;
 
-/**
- * A human message in a thread, as the worker will need it. `kind` separates the three things an operator can do to
- * a message they already sent, because each has its own answer in §5.4's table.
- */
 export type ThreadEvent = {
   kind: "reply" | "edit" | "delete";
   channel: string;
@@ -87,13 +60,10 @@ const hasFiles = (event: Record<string, unknown> | undefined): boolean =>
   Array.isArray(event?.files) ? event.files.length > 0 : Boolean(event?.upload);
 
 /**
- * A thread reply, edit or delete worth keeping, or null.
- *
  * A reply is a message whose `thread_ts` differs from its `ts`: Slack's own `message_replied` subtype is unreliable
- * over the Events API (Appendix A §2), so the two stamps are the test. Anything carrying `bot_id` is an app's, which
- * is the echo path's business and never a reply.
+ * over the Events API. Anything carrying `bot_id` is an app's, which is the echo path's.
  */
-export function threadEventOf(event: Record<string, unknown> | undefined): ThreadEvent | null {
+function threadEventOf(event: Record<string, unknown> | undefined): ThreadEvent | null {
   if (!event || event.type !== "message") return null;
   const subtype = typeof event.subtype === "string" ? event.subtype : null;
 
@@ -126,11 +96,8 @@ export function threadEventOf(event: Record<string, unknown> | undefined): Threa
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /**
- * Slack's own host for a `response_url`, and the only URL this product ever POSTs an answer to.
- *
- * The signature already proves a payload came from Slack, so a forged `response_url` should be impossible. It is
- * checked anyway because the cost of being wrong about that is this server making a request to a host an attacker
- * named, with a body of Culpeo's own words — and the check is one regular expression.
+ * The only URL this product ever POSTs an answer to. The signature already proves the payload came from Slack; this
+ * is checked anyway, because being wrong would mean a request to a host an attacker named.
  */
 const RESPONSE_URL = /^https:\/\/hooks\.slack\.com\/actions\/[A-Za-z0-9/_+=-]{8,300}$/;
 
@@ -152,12 +119,6 @@ export type ClickEvent = {
 
 const ACTIONS = new Map(CARD_BUTTONS.filter((button) => button.action !== "open").map((button) => [button.actionId, button.action as SlackClickAction]));
 
-/**
- * One press worth keeping, or null.
- *
- * Only the buttons this product draws are recognised. `culpeo.open` is among the ids it does not keep: a `url`
- * button still sends a payload (Appendix A §4), and opening Culpeo is the whole of what it does.
- */
 export function clickOf(payload: Record<string, unknown> | undefined): ClickEvent | null {
   if (!payload || payload.type !== "block_actions") return null;
   const actions = Array.isArray(payload.actions) ? (payload.actions as Record<string, unknown>[]) : [];
@@ -192,13 +153,7 @@ export function echoOf(event: Record<string, unknown> | undefined, botId: string
   return { deliveryId: marker[1]!, ts, channel, threadTs };
 }
 
-/**
- * Everything after the request has been authenticated: what to keep, and the 200 that says Culpeo has it.
- *
- * Shared by the two Request URLs and by Socket Mode (§5.7), which carries the same payloads over a socket the
- * worker opened and so has no signature to check. One accept function, so a payload cannot be treated differently
- * depending on how it arrived.
- */
+/** Shared by the Request URLs and Socket Mode, so a payload is treated the same however it arrived. */
 async function acceptEnvelope(db: Database, connection: LiveConnection, route: "events" | "interactivity", payload: Record<string, unknown>): Promise<SlackAnswer> {
   if (route === "interactivity") return acceptClick(db, connection, payload);
   const envelope = payload;
@@ -250,9 +205,8 @@ async function acceptEnvelope(db: Database, connection: LiveConnection, route: "
 }
 
 /**
- * One envelope from Socket Mode (§5.7). There is no signature: the socket itself was opened with the app-level
- * token, which is what authenticates it, and the manager (lib/slack/socket.ts) acks by `envelope_id` once this
- * answers under 500. A database failure answers 503 and is not acked, so Slack sends it again.
+ * There is no signature: the socket was opened with the app-level token, which authenticates it. A database failure
+ * answers 503 and is not acked, so Slack sends it again.
  */
 export async function acceptSlackSocketEnvelope(db: Database, input: { type: string; payload: Record<string, unknown> }): Promise<SlackAnswer> {
   const route = input.type === "interactive" ? "interactivity" : input.type === "events_api" ? "events" : null;
@@ -272,11 +226,6 @@ export async function acceptSlackSocketEnvelope(db: Database, input: { type: str
   }
 }
 
-/**
- * One request from Slack, to either route. A signature that fails answers 401 with `x-slack-no-retry`, and one that
- * carried Slack's headers but did not match is noted (at most once a minute) for Settings' degraded line. A database
- * failure answers 503, so Slack retries.
- */
 export async function acceptSlackRequest(db: Database, input: { route: "events" | "interactivity"; rawBody: Buffer; timestamp: string | null; signature: string | null }): Promise<SlackAnswer> {
   let connection: Awaited<ReturnType<typeof liveConnection>>;
   try {
@@ -313,13 +262,8 @@ export async function acceptSlackRequest(db: Database, input: { route: "events" 
 }
 
 /**
- * A `block_actions` payload (spec §5.4's Clicks section).
- *
- * The press is kept, not applied: the worker reads the conversation under its lock and decides there, so a click
- * answers Slack inside three seconds whatever the conversation is doing. Two things are settled here, because both
- * are about whether this payload is ours at all: the workspace, and whether the clicked message is a card this
- * instance posted for the conversation the button names. A payload naming any other conversation is not one of our
- * cards and nothing is kept or answered — there is nobody legitimate to answer.
+ * The press is kept, not applied: the worker decides under the conversation's lock. A click on a card this instance
+ * did not post for that conversation is not kept or answered.
  */
 async function acceptClick(db: Database, connection: LiveConnection, payload: Record<string, unknown>): Promise<SlackAnswer> {
   const team = (payload.team as Record<string, unknown> | undefined)?.id;
@@ -344,27 +288,19 @@ async function acceptClick(db: Database, connection: LiveConnection, payload: Re
   return { status: 200 };
 }
 
+/** A reply that could not be passed on: 5 s doubling, six tries, so about two and a half minutes. */
+const RELAY_RETRY: RetryPolicy = { baseMs: 5_000, maxAttempts: 6 };
+
 type InboundRow = { id: string; connection_id: string; kind: string; body: Echo };
-type ThreadRowIn = { id: string; connection_id: string; kind: "reply" | "edit" | "delete"; body: ThreadInbound };
+type ThreadRowIn = { id: string; connection_id: string; kind: "reply" | "edit" | "delete"; body: ThreadInbound; attempts: number };
 type ClickRowIn = { id: string; connection_id: string; kind: "click"; body: ClickInbound };
 type Processed = { state: "done" | "ignored"; outcome: string; duplicate?: { connectionId: string; channel: string; ts: string } };
 
 /**
- * The worker's side: accepted rows, oldest first. Returns how many rows it handled.
- *
- * Echoes are processed inside the transaction that claims them (spec §5.5): everything they touch is this product's
- * own rows, and rolling back together is what keeps a delivery and its thread mapping consistent.
- *
- * A thread event is not. Relaying one calls `sendStaffMessage`, which takes the conversation lock and opens its own
- * transaction, and nesting that inside the claim would hold an inbound-row lock across a domain write. So the row is
- * claimed, released, relayed, and only then marked. That makes processing at-least-once rather than exactly-once,
- * which is safe for exactly one reason: the relay's request id is derived from the Slack message
- * (`relayRequestId`), so a second attempt lands on `sendStaffMessage`'s own idempotency and writes nothing. The
- * notice's dedupe key does the same for the line posted back into the thread.
- *
- * A click is the same shape for the same reason, and needs no request id: it carries the version it read, so a
- * second attempt either lands on an unchanged conversation and applies the same intent, or finds it changed and
- * refuses — which is what a double click does too (spec §5.4).
+ * Echoes are processed inside the transaction that claims them, so a delivery and its thread mapping stay consistent.
+ * A thread event is claimed, released, relayed, and only then marked, because `sendStaffMessage` opens its own
+ * transaction and takes the conversation lock. That is at-least-once, which is safe because the relay's request id is
+ * derived from the Slack message (`relayRequestId`).
  */
 export async function processSlackInbound(db: Database, backend: SlackBackend, options: { limit?: number } = {}): Promise<number> {
   let handled = 0;
@@ -373,7 +309,7 @@ export async function processSlackInbound(db: Database, backend: SlackBackend, o
     const claimed: Claimed | null = await db.transaction(async (transaction) => {
       const tx = transaction as unknown as Database;
       const rows = await tx.execute(sql`
-        select id, connection_id, kind, body from slack_inbound where state = 'pending' order by received_at, id limit 1 for update skip locked`);
+        select id, connection_id, kind, body, attempts from slack_inbound where state = 'pending' and next_attempt_at <= clock_timestamp() order by received_at, id limit 1 for update skip locked`);
       const row = rows[0] as InboundRow | undefined;
       if (!row) return null;
       if (row.kind === "click") {
@@ -416,10 +352,19 @@ export async function processSlackInbound(db: Database, backend: SlackBackend, o
     let result: RelayResult;
     try {
       result = await relayThreadEvent(db, backend, row);
-    } catch {
-      // Marked failed rather than left pending, so one unrelayable message cannot hold the queue: the sweep that
-      // returns expired work to the queue is the deliveries', and a reply nobody can process is better surfaced.
-      await db.execute(sql`update slack_inbound set state = 'failed', outcome = 'relay_error', processed_at = clock_timestamp() where id = ${row.id}`);
+    } catch (error) {
+      // Tried again behind the queue, so one unrelayable message holds up no other; the last time, its author is told in
+      // the thread. Somebody typed this to a customer and would otherwise think it was answered.
+      const attempts = row.attempts + 1;
+      console.error(`slack_relay_failed: ${row.id} attempt ${attempts} ${error instanceof Error ? error.message.slice(0, 120) : "unknown"}`);
+      if (attempts < RELAY_RETRY.maxAttempts!) {
+        await db.execute(sql`
+          update slack_inbound set attempts = ${attempts},
+            next_attempt_at = clock_timestamp() + ${`${retryDelayMs(RELAY_RETRY, attempts) / 1000} seconds`}::interval where id = ${row.id}`);
+        continue;
+      }
+      await db.execute(sql`update slack_inbound set state = 'failed', outcome = 'relay_error', attempts = ${attempts}, processed_at = clock_timestamp() where id = ${row.id}`);
+      if (row.kind === "reply") await queueRelayNotice(db, await relayFailedNotice(db, row));
       continue;
     }
     await db.execute(sql`

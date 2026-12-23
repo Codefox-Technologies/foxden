@@ -1,9 +1,3 @@
-/**
- * CSV export for companies — reuses the RFC-4180 `toCsv` serializer from the
- * contacts export (a field is quoted only when it contains a comma, quote, CR
- * or LF; embedded quotes doubled; rows CRLF-joined so Excel opens them cleanly).
- */
-
 import { businessIsoString } from "@/common/business-days";
 import { toCsv } from "@/modules/contacts/export";
 import { withCustomColumns, type CustomField, type RelationNames } from "@/modules/custom-fields/values";

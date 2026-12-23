@@ -38,16 +38,11 @@ export function QualifyLeadForm({
   companies: Array<{ id: string; name: string }>;
   pipelines: PipelineOpt[];
   users: Array<{ id: string; name: string }>;
-  /** The instance's configured currencies, loaded by the page. */
   currencies: string[];
   defaultCurrency: string;
-  /** The lead's current owner — see the note on DealTermsFields below. */
   defaultOwnerId?: string;
-  /** Who is being converted, as the choices name them. */
   name: string;
-  /** The company's open opportunities to join and the people of the same meeting (`convertChoices`). */
   choices?: ConvertChoices;
-  /** `required_fields` (Corwin): the lead is checked at Converted, the new opportunity at its stage. */
   rules?: readonly string[];
 }) {
   const companyNeeded =
@@ -59,13 +54,11 @@ export function QualifyLeadForm({
     qualifyLeadAction,
     {},
   );
-  // React 19 resets this form on every submit, so a field survives a refused
-  // conversion only if its `defaultValue` says what was typed. `values` is the
-  // action's echo of the submission — see `lib/form-values`.
+  // React 19 resets this form on every submit, so a field survives a refusal only through `defaultValue`
+  // (`lib/form-values`).
   const v = state.values;
-  // An open opportunity at the company is joined by default when it is the only
-  // one (or the only one carrying somebody from this meeting); with several and
-  // no match, nothing is picked and the radio asks. "new" makes a separate one.
+  // An open opportunity is joined by default when it is the only one (or the only one carrying somebody from
+  // this meeting); with several and no match nothing is picked. "new" makes a separate one.
   const { opportunities, suggestedDealId, meetingMates } = choices;
   const [target, setTarget] = useState(v?.target ?? suggestedDealId ?? (opportunities.length ? "" : "new"));
   const creating = target === "new";
@@ -143,10 +136,10 @@ export function QualifyLeadForm({
             </Field>
           </FormSection>
 
-          {/* The seeded pipeline's first stage is the Pulse handoff trigger, and
-              where Pulse is configured createDeal refuses to open a deal there
-              unassigned — so leaving the owner blank failed the conversion for a
-              lead that already had one. Carry that owner over instead. */}
+          {/*
+           * The first stage may be the Pulse handoff trigger, where createDeal refuses an unassigned deal, so the
+           * lead's owner is carried over.
+           */}
           <DealTermsFields
             pipelines={pipelines}
             users={users}

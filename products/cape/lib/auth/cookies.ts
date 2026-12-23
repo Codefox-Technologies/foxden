@@ -3,7 +3,5 @@
 import { auth } from "@/lib/auth/kit";
 
 export const SESSION_COOKIE = auth.cookieNames.session;
-/** The signed-in user for the current request (the MCP key's owner inside a tool call). */
 export const currentUser = auth.currentUser;
 export const setSessionCookie = auth.setSessionCookie;
-export const clearSessionCookie = auth.clearSessionCookie;

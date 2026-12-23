@@ -206,7 +206,7 @@ export default async function LeadsPage({
   const label = (s: string) =>
     s === LEADS_TO_WORK ? "To work" : stage(s);
   const sourceLabel = (s: string) => (tc.has(`sources.${s}`) ? tc(`sources.${s}`) : s);
-  // What a lead source is called: its label on Settings → Picklists, else the
+  // What a lead source is called: its label on Settings → Fields and lists, else the
   // catalogue's ("sales_navigator" → Sales Navigator), else a configured option
   // tidied ("trade_show" → Trade show), else the text exactly as typed — an
   // import's "Lusha; mobile DNC-flagged" is never re-cased into words nobody wrote.
@@ -381,7 +381,8 @@ export default async function LeadsPage({
           actions={
             <div className="flex flex-wrap items-center gap-2">
               <LinkButton href={exportHref} variant="ghost" className="fx-desktop-only" prefetch={false}>{t("exportCsv")}</LinkButton>
-              <LinkButton href="/leads/import" variant="secondary" className="fx-desktop-only">{t("importCsv")}</LinkButton>
+              <LinkButton href="/import?type=leads" variant="secondary" className="fx-desktop-only">{t("importCsv")}</LinkButton>
+              {features.arcticWebhook() ? <LinkButton href="/leads/meetings" variant="secondary" className="fx-desktop-only">{t("meetings.title")}</LinkButton> : null}
               {features.lusha() ? <LinkButton href="/leads/prospect" variant="secondary" className="fx-desktop-only">{t("prospectLusha")}</LinkButton> : null}
               {newLead(params.new === "1")}
             </div>
@@ -399,7 +400,7 @@ export default async function LeadsPage({
               list="leads"
               columns={cols.columns}
               admin={admin}
-              customize="/settings/customize/leads"
+              customize="/settings/customize?object=leads"
               path="/leads"
               modes={LEAD_MODES}
               view={view}
@@ -452,13 +453,7 @@ export default async function LeadsPage({
           </span>
         ) : null}
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 py-3 text-xs text-muted-foreground" data-leads-results>
-        <p><strong className="font-medium text-foreground">{total.toLocaleString("en-GB")} {leadWord(total === 1 ? "lead" : "leads")}</strong>
-          {inventoryStage ? ` · ${inventoryStage === "no_show" ? "No-show" : stage(inventoryStage)}` : status ? ` · ${label(status)}` : onBoard.length ? ` · Every stage but ${onBoard.map(stage).join(" and ")}` : " · Every stage"}
-          {owner ? ` · ${users.find((u) => u.id === owner)?.name ?? "Selected owner"}` : " · All owners"}
-        </p>
-        <span>{status === LEADS_TO_WORK ? null : leadWord("Select a lead to review its activity")}</span>
-      </div>
+      <div className="h-3" />
 
       {stageReached && <p className="mb-3 text-xs text-muted-foreground">{leadWord("Showing leads")} that ever reached {reachedLabel}. Their current statuses may differ.</p>}
       {status && isOnBoard(status) ? (

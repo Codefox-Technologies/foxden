@@ -1,18 +1,10 @@
 /**
- * Events to Fennec (design §14): a room's visits, its questions and the versions it
- * publishes, for a room linked to a Fennec deal, on `@codefox/shared/contracts/library-fennec.ts`. Kinds
- * `library.deliver.fennec.room-visit`, `.room-question` and `.document-sent`, each built when the lane
- * sends it (so a visit carries what it is by then) and posted to Fennec's `FENNEC_LIBRARY_EVENTS_PATH`,
- * signed over the exact bytes with the pair's secret. The job's id is the event's id, the same on every
- * try, and Fennec takes each id once. A 2xx is delivered; anything else is tried again, on the suite's
- * backoff, and when one gets through after failures every one waiting on a backoff is tried at once, as
- * the old data room did: Fennec is back. A job whose reason has gone (a visit a room's retention removed, a
- * version withdrawn, the pair switched off) sends nothing.
- *
- * One kind reads rather than sends: `library.deliver.fennec.space-logo` copies a linked space's Fennec company's
- * brand-kit logo into `space_logos` (lib/spaces/logo.ts), tried again while Fennec does not answer.
+ * Each event is built when the lane sends it, so a visit carries what it is by then. The job's id is the
+ * event's id on every try, and Fennec takes each id once.
  */
-import { FENNEC_LIBRARY_EVENTS_PATH, signLibraryToFennec, type LibraryToFennecEvent } from "@codefox/shared/contracts/library-fennec.ts";
+import { type LibraryToFennecEvent } from "@codefox/shared/contracts/library-fennec.ts";
+import { askPeer } from "@codefox/shared/suite/call.ts";
+import { roomTell } from "@codefox/shared/suite/fennec-messages.ts";
 import { sql } from "drizzle-orm";
 import { fennecPeer } from "@/lib/config/env";
 import type { Db } from "@/lib/db/client";
@@ -24,22 +16,15 @@ import type { DeliveryHandlers, DeliveryJob } from "../jobs";
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
-/** Posts one event, or throws to be tried again. */
 export async function postToFennec(event: LibraryToFennecEvent, fetchImpl: typeof fetch = fetch): Promise<void> {
   const peer = fennecPeer();
   if (!peer) throw new Error("Fennec is not connected (LIBRARY_FENNEC_SECRET and FENNEC_ORIGIN)");
-  const body = JSON.stringify(event);
-  let res: Response;
-  try {
-    res = await fetchImpl(`${peer.origin}${FENNEC_LIBRARY_EVENTS_PATH}`, { method: "POST", headers: signLibraryToFennec(body, peer.secret), body, redirect: "error", signal: AbortSignal.timeout(15_000) });
-  } catch (err) {
-    // The error's name only: a raw error can carry the URL.
-    throw new Error(`Fennec unreachable (${err instanceof Error ? err.name : "transport_error"})`);
-  }
-  if (!res.ok) {
-    const answer = (await res.json().catch(() => null)) as { error?: unknown } | null;
-    throw new Error(`Fennec answered ${res.status} (${typeof answer?.error === "string" ? answer.error.slice(0, 40) : "no code"})`);
-  }
+  const sent = await askPeer(roomTell, event, { from: "library", to: "fennec", peer, timeoutMs: 15_000, fetchImpl });
+  if (sent.ok) return;
+  // The reason only: a raw error can carry the URL.
+  if (sent.why !== "status") throw new Error(`Fennec unreachable (${sent.why})`);
+  const answer = sent.body as { error?: unknown } | undefined;
+  throw new Error(`Fennec answered ${sent.status} (${typeof answer?.error === "string" ? answer.error.slice(0, 40) : "no code"})`);
 }
 
 /** One event got through after failures: Fennec is back, so every Fennec delivery waiting on a backoff is tried now. */

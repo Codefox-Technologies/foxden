@@ -1,0 +1,5 @@
+allowBuilds: {}
+# react is an optional peer: the products bring their own. Installed here, a
+# component reached through a product's packages/brand link would resolve this
+# copy instead of the product's (two Reacts in one page), and npm never installed it.
+autoInstallPeers: false

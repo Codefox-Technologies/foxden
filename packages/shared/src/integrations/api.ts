@@ -1,11 +1,6 @@
 /**
- * The one HTTP call every Google and Microsoft API client makes: a bearer token,
- * a deadline, the shared retry policy, and `ProviderApiError` for every failure.
- *
- * Not a general fetch wrapper. It knows two providers and refuses to send a
- * token anywhere else: `assertProviderUrl` checks the origin, which also guards
- * a paging link the provider handed back (`@odata.nextLink`, `nextPageToken`
- * URLs) from steering a bearer token off-origin.
+ * The one HTTP call every Google and Microsoft client makes. It refuses to send a token anywhere else:
+ * `assertProviderUrl` checks the origin, paging links the provider handed back included.
  */
 import { retryDelayMs, type RetryPolicy } from "../jobs/retry.ts";
 import { errorFromResponse, errorFromThrown, type ProviderName } from "./errors.ts";
@@ -22,10 +17,7 @@ export const PROVIDER_ORIGINS: Record<ProviderName, readonly string[]> = {
   microsoft: ["https://graph.microsoft.com"],
 };
 
-/**
- * What the products' hand-rolled loops did, written once: up to four attempts,
- * 300 ms doubling with jitter, and a provider's Retry-After honoured as the floor.
- */
+/** Up to four attempts, 300 ms doubling with jitter; a provider's Retry-After is the floor. */
 export const PROVIDER_API_RETRY: RetryPolicy = { baseMs: 300, capMs: 15_000, jitter: 0.5, honourRetryAfter: true, maxAttempts: 4 };
 
 /** For a call that must fail fast or must not repeat (an interactive panel read, an event insert). */
@@ -39,6 +31,8 @@ export interface ProviderCallOptions {
   method?: "GET" | "POST" | "PATCH" | "DELETE";
   /** Sent as JSON. */
   body?: unknown;
+  /** Sent as is with its own type, for the one call whose body is not JSON (Graph's MIME send). Never with `body`. */
+  rawBody?: { contentType: string; data: string };
   headers?: Record<string, string>;
   timeoutMs?: number;
   /** Ends the call early (a caller that gave up); a streamed body is ended by it too. */
@@ -65,9 +59,8 @@ export function assertProviderUrl(provider: ProviderName, url: string): URL {
 }
 
 /**
- * GET/POST a provider API and parse the JSON answer. An empty 2xx body (a 204)
- * parses to `null`. Retries `rate_limited` and `transient` failures on
- * `retry`; everything else throws on the first attempt.
+ * An empty 2xx body parses to `null`. Retries `rate_limited` and `transient` failures; everything else throws on
+ * the first attempt.
  */
 export function providerJson<T>(
   provider: ProviderName,
@@ -91,55 +84,6 @@ export function providerBytes(
   return providerCall(provider, url, accessToken, opts, (res) => res.arrayBuffer());
 }
 
-/**
- * `providerJson` for an answer too big to hold (a file download): returns the live 2xx `Response` with its body
- * unread. The deadline covers reaching the response headers only, so a multi-GB body is never cut at 30 s; the
- * caller's `signal` ends it. Retries happen only before a body byte is handed back, and a failure uses the same
- * `ProviderApiError` classification as `providerJson`.
- */
-export async function providerStream(
-  provider: ProviderName,
-  url: string,
-  accessToken: string,
-  opts: ProviderCallOptions = {},
-): Promise<Response> {
-  assertProviderUrl(provider, url);
-  const doFetch = opts.fetch ?? ((u, init) => fetch(u, init));
-  const policy = opts.retry ?? PROVIDER_API_RETRY;
-  const attempts = Math.max(1, policy.maxAttempts ?? 1);
-  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
-  for (let attempt = 1; ; attempt++) {
-    opts.signal?.throwIfAborted();
-    const ctl = new AbortController();
-    const onAbort = () => ctl.abort(opts.signal!.reason);
-    opts.signal?.addEventListener("abort", onAbort, { once: true });
-    const timer = setTimeout(
-      () => ctl.abort(Object.assign(new Error("response headers deadline"), { name: "TimeoutError" })),
-      opts.timeoutMs ?? PROVIDER_API_TIMEOUT_MS,
-    );
-    try {
-      const res = await doFetch(url, {
-        method: opts.method ?? "GET",
-        headers: { Authorization: `Bearer ${accessToken}`, ...(opts.headers ?? {}) },
-        signal: ctl.signal,
-      });
-      clearTimeout(timer);
-      if (!res.ok) throw errorFromResponse(provider, res, url, await res.text().catch(() => ""));
-      // The listener stays: it is what lets the caller's signal end the body read.
-      return res;
-    } catch (raw) {
-      clearTimeout(timer);
-      opts.signal?.removeEventListener("abort", onAbort);
-      // The caller gave up: not a transport failure, and not worth another attempt.
-      if (opts.signal?.aborted) throw raw;
-      const err = errorFromThrown(provider, raw, url);
-      if (!err) throw raw;
-      if (!err.retryable || attempt >= attempts) throw err;
-      await sleep(retryDelayMs(policy, attempt, { retryAfterMs: err.retryAfterMs, random: opts.random }));
-    }
-  }
-}
-
 async function providerCall<T>(
   provider: ProviderName,
   url: string,
@@ -161,9 +105,10 @@ async function providerCall<T>(
         headers: {
           Authorization: `Bearer ${accessToken}`,
           ...(opts.body !== undefined ? { "Content-Type": "application/json" } : {}),
+          ...(opts.rawBody ? { "Content-Type": opts.rawBody.contentType } : {}),
           ...(opts.headers ?? {}),
         },
-        ...(opts.body !== undefined ? { body: JSON.stringify(opts.body) } : {}),
+        ...(opts.body !== undefined ? { body: JSON.stringify(opts.body) } : opts.rawBody ? { body: opts.rawBody.data } : {}),
         signal: deadline,
       });
       if (!res.ok) throw errorFromResponse(provider, res, url, await res.text().catch(() => ""));

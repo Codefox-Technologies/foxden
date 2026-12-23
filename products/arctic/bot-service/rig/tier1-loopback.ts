@@ -1,18 +1,9 @@
 /**
- * Tier 1 diarization rig: synthetic WebRTC loopback (no Google, no accounts).
- *
- * Two in-page RTCPeerConnections carry two real Opus audio tracks (espeak
- * speech fixtures via WebAudio). The receivers get a shimmed
- * getContributingSources() whose CSRC this orchestrator scripts, and the REAL
- * Phase 3 page tap (meetAudioDemuxInitScript) ships frames to the REAL
- * participant-audio lane. Assertions cover the crosstalk moment — the thing
- * Phase 3 exists to fix.
- *
- * Run: npm run rig:tier1        (fake duration-echo transcriber)
- *      RIG_STT_HTTP_URL=http://127.0.0.1:9000/v1/audio/transcriptions \
- *        npm run rig:tier1      (real STT; asserts actual words)
- *
- * Exit code 0 = verdict PASS. Non-zero = a listed assertion failed.
+ * Synthetic WebRTC loopback: two in-page peer connections carry two speech tracks, with a scripted
+ * getContributingSources(), into the real page tap and the real participant-audio lane. Exit code 0 is a pass.
+ * pnpm run rig:tier1   (fake transcriber)
+ * RIG_STT_HTTP_URL=http://127.0.0.1:9000/v1/audio/transcriptions pnpm run rig:tier1   (real STT, asserts
+ * words)
  */
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -29,19 +20,13 @@ const pexec = promisify(execFile);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
- * Runs inside the rig page. Serialized with fn.toString() into a composed
- * string that carries the __name shim — keep it fully self-contained.
- *
- * Sender audio is produced with MediaStreamTrackGenerator (timer-driven
- * AudioData writes), NOT WebAudio: headless Chromium's AudioContext reports
- * "running" but does not actually pump a MediaStreamAudioDestinationNode, so
- * a WebAudio sender emits zero RTP. Idle tracks write silence frames — which
- * also mirrors Meet's always-transmitting virtual streams.
+ * Serialized with fn.toString() into the page, so keep it self-contained. Sender audio comes from
+ * MediaStreamTrackGenerator, not WebAudio: headless Chromium does not pump a MediaStreamAudioDestinationNode,
+ * so it would send no RTP.
  */
 async function rigPageSetup({ a64, b64 }: { a64: string; b64: string }): Promise<void> {
   const g = globalThis as unknown as Record<string, unknown>;
 
-  // Minimal WAV parse (16-bit PCM mono, chunk scan for "data").
   const wavToF32 = (b64s: string): Float32Array => {
     const bin = atob(b64s);
     const bytes = new Uint8Array(bin.length);
@@ -111,8 +96,7 @@ async function rigPageSetup({ a64, b64 }: { a64: string; b64: string }): Promise
   const receivers: RTCRtpReceiver[] = [];
   const receiverReady = new Promise<void>((resolve) => {
     pc2.ontrack = (e) => {
-      // Keep a muted playout sink attached — remote decode is sink-driven in
-      // Chromium; Meet's own UI plays this role on the real page.
+      // Chromium decodes remote audio only while something plays it.
       const el = document.createElement("audio");
       el.muted = true;
       el.autoplay = true;
@@ -133,7 +117,6 @@ async function rigPageSetup({ a64, b64 }: { a64: string; b64: string }): Promise
   await pc1.setRemoteDescription(answer);
   await receiverReady;
 
-  // Scripted contributing sources: __rigCsrc[k] = current CSRC (0 = idle).
   const rigCsrc: Record<number, number> = { 0: 0, 1: 0 };
   g.__rigCsrc = rigCsrc;
   receivers.forEach((receiver, k) => {
@@ -197,7 +180,7 @@ async function speechWav(dir: string, name: string, text: string, voice: string)
   const raw = join(dir, `${name}-raw.wav`);
   const out = join(dir, `${name}.wav`);
   await pexec("espeak-ng", ["-v", voice, "-s", "150", "-w", raw, text]);
-  // 48k mono — what a Meet receiver track decodes at.
+  // The rate a Meet receiver track decodes at.
   await pexec("ffmpeg", ["-loglevel", "error", "-i", raw, "-ar", "48000", "-ac", "1", "-y", out]);
   await rm(raw, { force: true });
   return out;
@@ -205,8 +188,7 @@ async function speechWav(dir: string, name: string, text: string, voice: string)
 
 async function main(): Promise<void> {
   const dir = await mkdtemp(join(tmpdir(), "rig-tier1-"));
-  // Self-contained STT client: the production http backend reads its URL from
-  // config at module-import time, long before this script could set an env var.
+  // The production http backend reads its URL when the module is imported, before this script could set it.
   const sttUrl = process.env.RIG_STT_HTTP_URL ?? "";
   const rigHttpTranscribe = async (wavPath: string): Promise<SttResult> => {
     const form = new FormData();
@@ -218,7 +200,6 @@ async function main(): Promise<void> {
     return { text: (body.text ?? "").trim() };
   };
 
-  // Distinct phrases so real-STT mode can assert attribution by content.
   const wavA = await speechWav(
     dir,
     "a",
@@ -236,7 +217,6 @@ async function main(): Promise<void> {
   const captureStartMs = Date.now();
   const fakeTranscribe = async (wavPath: string) => {
     const wav = await readFile(wavPath);
-    // Utterances go out at their native rate, so read it from the header.
     const durationMs = Math.round(((wav.length - 44) / 2 / wav.readUInt32LE(24)) * 1000);
     return { text: `spoken ${durationMs}ms` };
   };
@@ -286,11 +266,8 @@ async function main(): Promise<void> {
   });
   await page.goto("data:text/html,<html><body>rig</body></html>");
 
-  // In-page: two loopback PCs, two WebAudio-fed tracks, shimmed contributing
-  // sources driven by window.__rigCsrc, real tap invoked per receiver.
-  // Serialized as a composed string with the __name shim OUTSIDE the function
-  // — the production installers' pattern; a shim declared inside gets renamed
-  // by esbuild and the injected references still point at module scope.
+  // The __name shim goes outside the function: declared inside, esbuild renames it and the injected references
+  // break.
   await page.evaluate(
     `(() => {
       var __name = (fn) => fn;
@@ -347,9 +324,7 @@ async function main(): Promise<void> {
   mark("crosstalk-end");
   await sleep(1_500);
 
-  // Judge coverage only after stop() drains the pool — covered() correctly
-  // refuses windows with in-flight STT jobs (that IS the anti-loss design),
-  // and real whisper takes seconds per utterance.
+  // Only after stop() drains the pool: covered() refuses windows with a transcription still running.
   await lane.stop();
   const coveredMain = lane.covered(
     captureStartMs + 2_000,

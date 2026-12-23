@@ -1,61 +1,33 @@
 /**
- * Report time (`02` v4 §11.3), pure: no database, so the rules are unit-tested
- * as written and the client could use them too.
- *
- *  - BK-1: the base bucket is a 15-minute UTC slot. A local day is a run of
- *    whole slots only when the zone's offset is a multiple of 15 minutes; a day
- *    where it is not is refused, and the refusal names the date.
- *  - BK-2: a week starts on Monday, in the reporting zone.
- *  - BK-3: a day's slot count is derived from the tz database for that date —
- *    `(localMidnight(d + 1) − localMidnight(d)) ÷ 15 min` — never assumed: 96 in
- *    Johannesburg, 92 and 100 on London's change days, 94 and 98 where the
- *    change is 30 minutes.
- *
- * The reporting zone itself (the tenant calendar's) is read by
- * `reporting-zone.ts`. The calls list's own "today" (`app/calls/call-filters.ts`)
- * starts at the same instant; `zone.test.ts` pins the two together.
+ * A local day is a run of whole 15-minute UTC slots only when the zone's offset is a multiple of 15 minutes; any
+ * other day is refused. A day's slot count comes from the tz database, never assumed 96. A week starts on Monday.
  */
+import { zoneOffsetMs, zoneWallClock } from "@codefox/shared/time/zone.ts";
+
 export const SLOT_MS = 15 * 60_000;
 const DAY_MS = 86_400_000;
-/** Plan 02 P3: a custom range covers at most 400 days. */
-export const MAX_RANGE_DAYS = 400;
+const MAX_RANGE_DAYS = 400;
 
-/** BK-1: this zone cannot be a reporting zone on this date. */
 export class ZoneRefused extends Error {
   readonly code = "zone_refused";
   constructor(readonly zone: string, readonly date: string, readonly reason: string) {
     super(`${zone} is refused as a reporting zone on ${date}: ${reason} (02 BK-1)`);
   }
 }
-/** The range asked for is not one Reports serves (bad date, reversed, longer than 400 days). */
 export class RangeInvalid extends Error { readonly code = "range_invalid"; }
 
-/** The UTC slot `at` falls in: `date_bin('15 minutes', at, '2000-01-01Z')`. */
 export function slotStart(at: Date | number): number {
   const t = typeof at === "number" ? at : at.getTime();
   return Math.floor(t / SLOT_MS) * SLOT_MS;
 }
 
-const formatters = new Map<string, Intl.DateTimeFormat>();
-function formatter(zone: string): Intl.DateTimeFormat {
-  let f = formatters.get(zone);
-  if (!f) {
-    f = new Intl.DateTimeFormat("en-GB", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit",
-      hour: "2-digit", minute: "2-digit", second: "2-digit" });
-    formatters.set(zone, f);
-  }
-  return f;
-}
-/** `zone`'s wall clock at `at`, read as if it were UTC (to the second), and its local date as a UTC midnight. */
 function wall(at: number, zone: string): { utc: number; date: number } {
-  const p: Record<string, string> = {};
-  for (const part of formatter(zone).formatToParts(new Date(at))) p[part.type] = part.value;
-  return { utc: Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second), date: Date.UTC(+p.year, +p.month - 1, +p.day) };
+  const utc = zoneWallClock(zone, at);
+  return { utc, date: Math.floor(utc / DAY_MS) * DAY_MS };
 }
-const offsetAt = (at: number, zone: string) => wall(at, zone).utc - Math.floor(at / 1000) * 1000;
+const offsetAt = (at: number, zone: string) => zoneOffsetMs(zone, at);
 
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
-/** `YYYY-MM-DD` as the UTC midnight standing for it, or null when it is no real date (2026-02-30). */
 function parseDate(date: string): number | null {
   const m = ISO_DATE.exec(date);
   if (!m) return null;
@@ -70,13 +42,12 @@ export function localDateOf(at: number, zone: string): string {
   return formatDate(wall(at, zone).date);
 }
 
-/** `at` on `zone`'s wall clock with its offset, to the minute — `2026-10-08T14:15+02:00` — so a spreadsheet reads the centre's hours (review 4a M6). */
 export function localStamp(at: number, zone: string): string {
   const w = wall(at, zone), off = Math.round((w.utc - Math.floor(at / 1000) * 1000) / 60_000), a = Math.abs(off);
   return `${new Date(w.utc).toISOString().slice(0, 16)}${off < 0 ? "-" : "+"}${String(Math.floor(a / 60)).padStart(2, "0")}:${String(a % 60).padStart(2, "0")}`;
 }
 
-/** The first instant of the local date in `zone` — midnight, or the jump where the zone skips it. */
+/** The first instant of the local date in `zone`: midnight, or the jump where the zone skips it. */
 export function localMidnight(date: string, zone: string): number {
   const d = parseDate(date);
   if (d === null) throw new RangeInvalid(`not a date: ${date}`);
@@ -86,7 +57,6 @@ export function localMidnight(date: string, zone: string): number {
 
 export interface ReportDay { date: string; start: number; end: number; slots: number }
 
-/** One local day as UTC slots (BK-3), or `ZoneRefused` naming the date (BK-1). */
 export function reportingDay(date: string, zone: string): ReportDay {
   let start: number, end: number;
   try {
@@ -102,14 +72,11 @@ export function reportingDay(date: string, zone: string): ReportDay {
   return { date, start, end, slots: (end - start) / SLOT_MS };
 }
 
-export type RangeKind = "today" | "week" | "custom";
+export type RangeKind = "today" | "yesterday" | "week" | "last-week" | "month" | "custom";
+export const RANGES: readonly RangeKind[] = ["today", "yesterday", "week", "last-week", "month", "custom"];
 export interface ReportWindow { range: RangeKind; zone: string; from: string; to: string; start: number; end: number; slotCount: number; days: ReportDay[] }
 
-/**
- * The window a report covers, in local days of `zone`: today; this week,
- * Monday to Sunday (BK-2); or `from`…`to` inclusive, at most 400 days. Every
- * day in it is derived (BK-3), and one refused day refuses the window.
- */
+/** One refused day refuses the window. `from` and `to` are inclusive. */
 export function reportWindow(input: { range: RangeKind; from?: string; to?: string }, now: number, zone: string): ReportWindow {
   let from: string, to: string;
   if (input.range === "custom") {
@@ -126,9 +93,14 @@ export function reportWindow(input: { range: RangeKind; from?: string; to?: stri
       throw error;
     }
     if (input.range === "today") { from = today; to = today; }
-    else {
-      const isoDay = ((new Date(parseDate(today)!).getUTCDay() + 6) % 7) + 1; // Monday 1 … Sunday 7
-      from = addDays(today, 1 - isoDay); to = addDays(from, 6);
+    else if (input.range === "yesterday") { from = addDays(today, -1); to = from; }
+    else if (input.range === "month") {
+      from = `${today.slice(0, 8)}01`;
+      const next = new Date(parseDate(from)!); next.setUTCMonth(next.getUTCMonth() + 1);
+      to = addDays(formatDate(next.getTime()), -1);
+    } else {
+      const isoDay = ((new Date(parseDate(today)!).getUTCDay() + 6) % 7) + 1;
+      from = addDays(today, 1 - isoDay - (input.range === "last-week" ? 7 : 0)); to = addDays(from, 6);
     }
   }
   const days: ReportDay[] = [];

@@ -23,8 +23,8 @@ import { setPageKey } from "@/lib/pages/write";
 import { duplicatePage } from "@/lib/templates/copy";
 import { setTemplateScope } from "@/lib/templates/mark";
 import type { McpCtx } from "./auth";
-import { actorOf, iso, json, keyOf, NOT_FOUND_PAGE, pageUrl, refuse, str, viewerOf, type Tool } from "./answer";
-import { CHANGE, DESTROY, firstWrong, keyedTool, PERSON_ONLY, personalSpaceOf, want } from "./kit";
+import { actorOf, keyOf, NOT_FOUND_PAGE, pageUrl, refuse, str, viewerOf, type Tool } from "./answer";
+import { CHANGE, DESTROY, firstWrong, keyedTool, want } from "./kit";
 import { changesRefused } from "./reorganise";
 
 const PAGE_ARG = { type: "string", description: "The page's id (pge_...), as list_pages, search or read_page give it." } as const;

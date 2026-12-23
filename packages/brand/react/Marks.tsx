@@ -1,16 +1,15 @@
 import type { ComponentProps, ReactNode } from "react";
-import { formatDuration, initialsOf } from "../../shared/src/format/index";
+import { initialsOf } from "../../shared/src/format/index";
 import { cx } from "./cx";
 import { Icon } from "./icons";
-import { FEEDBACK_MESSAGES, type FeedbackMessages } from "./messages/feedback";
 import { Avatar } from "./Avatar";
 import { hueFor, type PersonHue } from "./person-hues";
-import { ageState, meetsThreshold, tagHueFor, type AgeInstant, type AgeThresholds, type TagHue, type UrgencyTone } from "./urgency";
+import { meetsThreshold, tagHueFor, type TagHue, type UrgencyTone } from "./urgency";
 export { TAG_HUES, type TagHue } from "./urgency";
 
-/** Categories, identity and time signals over css/kit/marks.css. These marks
- * are server-renderable. Pair a decorative dot or tile with a visible name;
- * pass aria-label when it stands alone. Urgency always names the action due.
+/**
+ * Pair a decorative dot or tile with a visible name; pass aria-label when it stands alone. Urgency always names
+ * the action due.
  */
 type SpanProps = ComponentProps<"span">;
 export type DotTone = "neutral" | "attention" | "urgent" | "success" | "info";
@@ -96,30 +95,6 @@ export function Urgency({ tone, icon, threshold, value, children, className, ...
     <span className="fx-mark-icon" aria-hidden="true">{icon ?? <Icon name={tone === "urgent" ? "alert" : "clock"} />}</span>
     {children}
   </span>;
-}
-
-export interface AgeProps extends Omit<ComponentProps<"time">, "children" | "dateTime"> {
-  /** Event instant as a Date, parseable string or epoch milliseconds. */
-  since: AgeInstant;
-  /** Caller-supplied current instant in the same accepted formats, keeping server and client output aligned. */
-  now: AgeInstant;
-  /** Milliseconds since the event. Equality crosses the threshold. */
-  thresholds: AgeThresholds;
-  /** The feedback family's words for days and the spoken age, for a render on the server, where LocaleProvider cannot reach; anything not named stays English. */
-  words?: Partial<FeedbackMessages>;
-}
-/** Elapsed time from a supplied clock with inclusive attention and urgency thresholds. */
-export function Age({ since, now, thresholds, words, className, ...props }: AgeProps) {
-  const state = ageState(since, now, thresholds);
-  if (!state) return null;
-  const m = { ...FEEDBACK_MESSAGES, ...words };
-  const days = Math.floor(state.elapsed / 86_400_000);
-  const text = days ? m.ageDays(days) : formatDuration(Math.floor(state.elapsed / 60_000) * 60, { minutes: true });
-  return <time className={cx("fx-age", className)} dateTime={new Date(since).toISOString()} data-tone={state.tone}
-    aria-label={m.ageLabel(text, state.tone)} {...props}>
-    {state.tone && <span className="fx-mark-icon" aria-hidden="true"><Icon name={state.tone === "urgent" ? "alert" : "clock"} /></span>}
-    {text}
-  </time>;
 }
 
 /** Inline threshold text in the shared threshold register. */

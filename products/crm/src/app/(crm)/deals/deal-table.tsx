@@ -15,7 +15,9 @@ import { personHue } from "@/common/person-hue";
 import { CompanyMark } from "@/components/company-mark";
 import { TestBadge } from "@/components/test-record";
 import { weightedCentimes } from "@/modules/deals/board-focus";
-import { assignDealOwnerAction, bulkAssignDealsAction, bulkDeleteDealsAction, bulkMoveDealsAction, patchDealFieldAction } from "./actions";
+import { assignDealOwnerAction, bulkAssignDealsAction, bulkDeleteDealsAction, bulkMoveDealsAction, bulkWinQuestionAction, patchDealFieldAction } from "./actions";
+import { useBulkValueQuestion } from "@/components/stage-move-checks";
+import { quoteFigure } from "@/modules/proposals/quote-figure";
 import { announceBulk, BulkMenu } from "@/components/bulk-menu";
 import { CellEdit } from "@/components/cell-edit";
 import { OrderedRow } from "@/components/list-columns";
@@ -29,14 +31,9 @@ import styles from "./opportunities.module.css";
 
 const DEAL_KINDS = Object.fromEntries(Object.entries(DEAL_TOTAL_COLUMNS).map(([key, c]) => [key, c.kind]));
 
-/** Rows the table and the cards start with, and grow by. */
 export const ROW_PAGE = 50;
 
-/**
- * The tail of a locally paged list. The set is already here, capped by the
- * page's query, so this is a slice, not a query: a nine-hundred-deal pipeline
- * no longer ships nine hundred rows of eight cells on the first paint.
- */
+/** A slice, not a query: the set is already here, capped by the page's query. */
 export function ShowMore({ shown, total, onMore }: { shown: number; total: number; onMore: () => void }) {
   const tc = useTranslations("common");
   const t = useTranslations("deals");
@@ -56,10 +53,8 @@ export function ShowMore({ shown, total, onMore }: { shown: number; total: numbe
 }
 
 /**
- * The table view. A checkbox per row selects opportunities to assign or move
- * together, each through its single action's service; an admin also
- * gets Delete selected (Bastian: a test opportunity skews the count),
- * asked in a dialog.
+ * Selected opportunities are assigned or moved each through its single action's service; an admin also
+ * gets Delete selected.
  */
 export function DealTable({
   deals,
@@ -79,13 +74,10 @@ export function DealTable({
   stages: StageInfo[];
   onMove: (deal: SerializedDeal, stageId: string) => void;
   admin?: boolean;
-  /** Who the Owner cell offers; absent, the cells only read (Corwin). */
+  /** Who the Owner cell offers; absent, the cells only read. */
   owners?: { value: string; label: string }[];
-  /** The person's columns (Corwin): the ones hidden (theirs and the team's), their order and dragged widths. */
   columns?: { hidden: readonly string[]; order: readonly string[]; widths: Readonly<Record<string, number>> };
-  /** The board's "Close it as lost?" dialog, asked once for a bulk move to a lost stage. */
   askLost?: (move: { name: string; from: string; to: string }) => Promise<{ lostReason?: string } | null>;
-  /** The opportunity's own fields shown as columns, as `cf.<key>`; each deal's `cells` draw them. */
   custom?: readonly { key: string; label: string }[];
 }) {
   const shows = columnsShown(columns?.hidden ?? [], "deals");
@@ -94,8 +86,9 @@ export function DealTable({
   const tc = useTranslations("common");
   const tm = useTranslations("record.menu");
   const confirm = useConfirm();
-  // In the address, so a saved view keeps it (Corwin). replaceState
-  // updates useSearchParams without a server round trip: the rows are all here.
+  const [valuesDialog, askValues] = useBulkValueQuestion();
+  // In the address, so a saved view keeps it. replaceState updates useSearchParams without a server round
+  // trip.
   const search = useSearchParams();
   const [sortKey, sortDir] = [search.get("sort"), search.get("dir")];
   const sort = useMemo(() => dealSortParam(sortKey, sortDir), [sortKey, sortDir]);
@@ -110,8 +103,7 @@ export function DealTable({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [pending, startTransition] = useTransition();
   const sorted = useMemo(() => sortDeals(deals, sort), [deals, sort]);
-  // The totals under the table (Corwin): over every opportunity the
-  // filters keep, not the rows shown so far; the choice is the address's.
+  // Over every opportunity the filters keep, not the rows shown so far.
   const calc = search.get(CALC_PARAM);
   const totals = useMemo(() => dealTotals(deals, parseCalcParam(calc)), [deals, calc]);
   if (sorted.length === 0) return <>{empty}</>;
@@ -146,7 +138,7 @@ export function DealTable({
       });
     });
 
-  // Assign to… and Move to stage…: "3 moved, 1 refused", with why.
+  // "3 moved, 1 refused", with why.
   const bulk = (run: (ids: string[]) => ReturnType<typeof bulkMoveDealsAction>, done: (count: number) => string) => {
     const ids = [...selected];
     startTransition(async () => {
@@ -162,7 +154,20 @@ export function DealTable({
       const from = [...new Set(deals.filter((d) => selected.has(d.id)).map((d) => d.stageName))].join(" / ");
       checked = await askLost({ name: t("list.table.bulkLostName", { count: selected.size }), from, to: stage.name });
     }
-    if (checked) bulk((ids) => bulkMoveDealsAction(ids, stageId, checked.lostReason), (count) => t("list.table.bulkMoved", { count }));
+    if (!checked) return;
+    let quoteValues: Record<string, string> | undefined;
+    if (stage.isWon) {
+      const asked = await bulkWinQuestionAction([...selected], stageId).catch((error) => {
+        toastError(t("list.table.bulkMoveFailed"), error);
+        return null;
+      });
+      if (!asked) return;
+      if ("error" in asked) return void toast(asked.error, { tone: "danger" });
+      const take = asked.length > 0 ? await askValues(asked) : false;
+      if (take === null) return;
+      if (take) quoteValues = Object.fromEntries(asked.map((a) => [a.dealId, quoteFigure(a.question)]));
+    }
+    bulk((ids) => bulkMoveDealsAction(ids, stageId, { lostReason: checked.lostReason, quoteValues }), (count) => t("list.table.bulkMoved", { count }));
   };
 
   const heading = (key: SortKey, label: string) => {
@@ -186,6 +191,7 @@ export function DealTable({
 
   return (
     <>
+      {valuesDialog}
       {selected.size > 0 ? (
         <div className="mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card/80 p-3">
           <span className="text-sm font-medium">{t("list.table.selected", { count: selected.size })}</span>
@@ -289,9 +295,6 @@ export function DealTable({
                   <div className="flex items-center gap-3">
                     <CompanyMark name={deal.companyName ?? deal.title} image={deal.companyLogo} size="md" />
                     <div className="min-w-0">
-                      {/* The test badge rides the name's line; an empty title
-                          line takes no room, and the row keeps its height
-                          (opportunities.module.css). */}
                       <div className="flex items-center gap-1.5">
                         <Link href={`/deals/${deal.id}`} title={deal.title} className="row-link min-w-0 truncate font-semibold hover:text-accent-700">
                           {deal.companyName ?? deal.title}
@@ -410,7 +413,6 @@ export function DealTable({
             {shows("expectedClose") && <TotalsCell data-col="expectedClose" className={styles.close} columns={[{ key: "expectedClose", label: t("table.expectedClose") }]} />}
             {shows("owner") && <TotalsCell data-col="owner" className={styles.owner} columns={[{ key: "owner", label: t("table.owner") }]} />}
             {shows("lastActivity") && <TotalsCell data-col="lastActivity" className={styles.activity} columns={[{ key: "lastActivity", label: t("table.lastActivity") }]} />}
-            {/* ponytail: no totals under the opportunity's own columns yet; the board's columns total each currency. */}
             {custom.map((c) => <Td key={c.key} data-col={c.key} className={styles.custom} />)}
             <Td className={styles.actions} />
           </OrderedRow>

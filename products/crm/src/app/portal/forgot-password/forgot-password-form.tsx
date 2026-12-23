@@ -7,12 +7,8 @@ import { Button, Field, Input } from "@/components/ui";
 import { portalForgotPasswordAction, type PortalForgotPasswordState } from "../actions";
 
 /**
- * One outcome, whatever the address turns out to be.
- *
- * The confirmation deliberately does not say "we sent you an email" — it says
- * that if the address has an account, a link is on its way. The difference is
- * the whole point: the first sentence tells a stranger which addresses are
- * partners.
+ * It never says "we sent you an email", only that if the address has an account a link is on its way:
+ * otherwise a stranger learns which addresses are partners.
  */
 export function ForgotPasswordForm() {
   const t = useTranslations("portal");
@@ -22,10 +18,8 @@ export function ForgotPasswordForm() {
   );
 
   if (state.sent) {
-    // Announced and focused, because the whole form — including the button the
-    // person just activated — is removed from the DOM. Without either, a
-    // screen-reader or keyboard user gets total silence on a public form whose
-    // only recovery is to retry, and retrying is rate-limited.
+    // Announced and focused, because the whole form is removed from the DOM: a screen-reader or keyboard user
+    // would get silence.
     return (
       <p
         role="status"

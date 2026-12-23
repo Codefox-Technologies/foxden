@@ -19,26 +19,20 @@ if (testWorkers() > 1 && worker > 1) {
 if (!process.env.CAPE_TEST_TMP_ROOT || tmpdir() !== process.env.CAPE_TEST_TMP_ROOT)
   throw new Error("Cape's integration tests need lib/test/tmp-root.ts as globalSetup: without it, their scratch directories stay in /tmp");
 
-// Integration-test env defaults, shared with Corsac. DATABASE_URL is never
-// defaulted — its absence is a hard error there.
+// Integration-test env defaults, shared with Corsac. DATABASE_URL is never defaulted: its absence is a hard error
+// there.
 process.env.STORAGE_DIR = mkdtempSync(join(tmpdir(), "cape-int-"));
 applyIntegrationEnvDefaults(process.env, "cape-integration-test-secret-000");
 
-// A configured Twilio driver, so the voice routes can be exercised. All four or
-// none (`lib/config/env.ts`): three of them cannot both originate and verify,
-// and the schema refuses the half-configured state at boot rather than at the
-// first real call. None of these reach Twilio — the auth token is only ever
-// used locally, to compute the signature a test then presents.
+// All four or none: the env schema refuses a half-configured driver. None of these reach Twilio; the token only signs
+// what a test presents.
 process.env.TWILIO_ACCOUNT_SID ??= "AC" + "0".repeat(32);
 process.env.TWILIO_AUTH_TOKEN ??= "cape-integration-test-auth-token";
 process.env.TWILIO_API_KEY_SID ??= "SK" + "0".repeat(32);
 process.env.TWILIO_API_KEY_SECRET ??= "cape-integration-test-key-secret";
 process.env.BASE_URL ??= "https://calls.test.invalid";
 
-// A configured Telnyx driver too (slice 1: intake only), all four or none. The
-// public key is a pair made here, so a test can sign as Telnyx would; the
-// private half travels in a test-only variable that no product code reads.
-// The engine still runs on Twilio: CAPE_VOICE_DRIVER is left unset.
+// The public key is a pair made here, so a test can sign as Telnyx would; no product code reads the private half.
 if (!process.env.TELNYX_PUBLIC_KEY || !process.env.CAPE_TEST_TELNYX_PRIVATE_KEY) {
   const { privateKey, publicKey } = generateKeyPairSync("ed25519");
   process.env.TELNYX_PUBLIC_KEY = Buffer.from(publicKey.export({ format: "jwk" }).x!, "base64url").toString("base64");
@@ -48,5 +42,4 @@ process.env.TELNYX_API_KEY ??= "cape-integration-test-telnyx-key";
 process.env.TELNYX_TEXML_APP_ID ??= "1234567890";
 process.env.TELNYX_CONNECTION_ID ??= "9876543210";
 
-// Every integration test fails on a tick item it did not mean to break (`tick-guard.ts`).
 installTickGuard();

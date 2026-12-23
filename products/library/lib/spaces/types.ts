@@ -1,20 +1,7 @@
 /**
- * Space types (0043; the owner's ruling): an organisation's kinds of space are configuration an
- * admin defines, never words in code. A type holds its names, its place in the sidebar, its look, the record in
- * another suite product its spaces stand for (a Fennec company, a Fennec deal), what its spaces may do, the
- * visibility a new one starts on, its graph slot and its collection page's columns.
- *
- * - **What a type decides is a capability, read here**: `companyType()` (the type linked to Fennec companies, the
- *   one Fennec's events and the client import make spaces of), `holdsRooms()`, `forOneParty()` (a space's name is
- *   an outside party's), `outsideSharingAllowedBy()`, `agentsIn()` (what AI may do there, 0049), `linkMentionsIn()`
- *   (what a write over MCP does with the known pages it names, 0079) and `rightWithType()`
- *   (the edit right a type that says `write` gives the organisation's agents). Nothing outside this file asks which
- *   type a space is.
- * - **A type never grants or narrows reading.** Who reads a space is its rung and its members (`access.ts`).
- * - **The legacy kinds** (`team`, `company`, `client`) are a bridge, held by at most one type each: MCP's `kind`, an
- *   archive from v1 to v4 and a git map's `kind` are read through them, and `legacyKindOf` writes them back out.
- * - **The defaults** (`DEFAULT_SPACE_TYPES`) are what a new organisation starts with (`ensureDefaultSpaceTypes`,
- *   from `ensureOrganisation`), and what 0043 made for every organisation already here.
+ * What a type decides is a capability, read here: nothing outside this file asks which type a space is. A
+ * type never grants or narrows reading: that is the rung and the members. The legacy kinds (`team`,
+ * `company`, `client`) are held by at most one type each, for older callers and archives.
  */
 import { and, asc, count, eq, isNotNull, isNull, max, ne, sql } from "drizzle-orm";
 import { isSpaceRight, isVisibility, visibleVisibilitiesFor, type SpaceRight, type Visibility } from "@codefox/shared/access";
@@ -26,7 +13,7 @@ import { DEFAULT_SPACE_ICON, isSpaceIconName, SPACE_ICON_NAMES } from "./icon-na
 import { parseEmoji } from "./look";
 import { slugify } from "./slug";
 
-/** The columns a collection page may show, in the order it offers them (0043's CHECK holds the column to them). */
+/** What a type's stored columns may be (0043's CHECK holds them to it): kept for an archive's round trip, drawn by no page. */
 export const COLLECTION_COLUMNS = ["record", "pages", "members", "rooms", "updated", "visibility", "created"] as const;
 export type CollectionColumn = (typeof COLLECTION_COLUMNS)[number];
 
@@ -40,23 +27,18 @@ export type SpaceLink = (typeof SPACE_LINK_TARGETS)[number];
 export const LEGACY_KINDS = ["team", "company", "client"] as const satisfies readonly LegacySpaceKind[];
 export const isLegacyKind = (v: unknown): v is LegacySpaceKind => typeof v === "string" && (LEGACY_KINDS as readonly string[]).includes(v);
 
-/** What AI may do in a type's spaces (0049, ruling D3), least first: each includes what comes before it. */
+/** What AI may do in a type's spaces (0049), least first: each includes what comes before it. */
 export const AGENT_REACHES = ["read", "suggest", "write"] as const satisfies readonly AgentReach[];
 export const isAgentReach = (v: unknown): v is AgentReach => typeof v === "string" && (AGENT_REACHES as readonly string[]).includes(v);
-/** Whether `next` lets AI do more than `current`: a change over MCP may only narrow (lib/mcp/space-types.ts). */
-export const widensReach = (current: AgentReach, next: AgentReach): boolean => AGENT_REACHES.indexOf(next) > AGENT_REACHES.indexOf(current);
 
 /** What a write over MCP does with known pages its text names without a link (0079), least first. */
 export const LINK_MENTIONS = ["off", "suggest", "on"] as const satisfies readonly LinkMentions[];
 export const isLinkMentions = (v: unknown): v is LinkMentions => typeof v === "string" && (LINK_MENTIONS as readonly string[]).includes(v);
-/** Whether `next` lets AI change more text than `current`: only `on` links for it, so only raising to `on` widens. */
-export const widensLinkMentions = (current: LinkMentions, next: LinkMentions): boolean => next === "on" && current !== "on";
 
-export const MAX_TYPE_NAME = 40;
+const MAX_TYPE_NAME = 40;
 /** What a type says about staleness until an admin sets it (0062 leaves the column NULL), and what a personal space reads. */
 export const DEFAULT_STALE_DAYS = 180;
-export const MAX_STALE_DAYS = 3650;
-export const MAX_RAIL_CAP = 50;
+const MAX_RAIL_CAP = 50;
 
 export interface SpaceType {
   id: string;
@@ -75,6 +57,7 @@ export interface SpaceType {
   outsideSharing: boolean;
   forOneParty: boolean;
   defaultVisibility: Visibility;
+  /** Nothing draws it now; an archive still carries it. */
   graphSlot: number;
   columns: CollectionColumn[];
   legacyKind: LegacySpaceKind | null;
@@ -82,7 +65,7 @@ export interface SpaceType {
   agents: AgentReach;
   /** The organisation template every new space of the type starts from (0062, lib/templates/starting.ts), or null. */
   startingTemplateId: string | null;
-  /** How many days a page of its spaces may go unchanged and unreviewed before lint calls it stale (0062). */
+  /** Nothing reads it now; an archive still carries it (0062). */
   staleAfterDays: number;
   /** The organisation template its spaces follow as their instructions for agents, unless one has its own (0077), or null. */
   instructionsTemplateId: string | null;
@@ -90,7 +73,6 @@ export interface SpaceType {
   linkMentions: LinkMentions;
 }
 
-/** The type's columns, for a select that builds a `SpaceType` with `typeOf`. */
 export const typeColumns = {
   id: spaceTypes.id,
   key: spaceTypes.key,
@@ -224,17 +206,13 @@ export async function makeDefaultType(db: DbOrTx, organisationId: string, values
 }
 
 /** The audit action saying a default type's link to Fennec waits for Fennec to pair (`linkWaitingType`); its subject is the type's key. */
-export const LINK_WAITS = "space_type.link_waits_for_fennec";
+const LINK_WAITS = "space_type.link_waits_for_fennec";
 /** The audit action saying the waiting link was made, once, when Fennec was first heard from. */
-export const LINK_MADE_ON_PAIRING = "space_type.linked_on_pairing";
+const LINK_MADE_ON_PAIRING = "space_type.linked_on_pairing";
 
 /**
- * A new organisation's types (`DEFAULT_SPACE_TYPES`), from `ensureOrganisation` when it makes one. Idempotent: a
- * default whose key or legacy kind is taken is left alone. It never runs again on an organisation an admin has
- * shaped, so a type they deleted stays deleted.
- *
- * On an install with no Fennec pair (`fennecPaired: false`, build phase §10.3) the Clients type is made with no link,
- * so nothing on screen asks for a Fennec company nobody has; Fennec's first event links it (`linkWaitingType`).
+ * It never runs again on an organisation an admin has shaped, so a type they deleted stays deleted. With
+ * no Fennec pair the Clients type is made with no link; Fennec's first event links it (`linkWaitingType`).
  */
 export async function ensureDefaultSpaceTypes(db: DbOrTx, organisationId: string, opts: { fennecPaired?: boolean } = {}): Promise<void> {
   for (const t of DEFAULT_SPACE_TYPES) {
@@ -251,9 +229,8 @@ export async function ensureDefaultSpaceTypes(db: DbOrTx, organisationId: string
 }
 
 /**
- * Fennec has paired (its first event): the default type made waiting for it is linked to Fennec companies, once, and
- * only while it still has no link and no other type is linked to them. A type an admin unlinked was never waiting, so
- * it stays as they left it. Answers whether it linked one.
+ * Only the type made waiting for Fennec, once, while no other type is linked. A type an admin unlinked
+ * stays as they left it.
  */
 export async function linkWaitingType(tx: Tx, organisationId: string): Promise<boolean> {
   const marks = await tx
@@ -273,7 +250,6 @@ export async function linkWaitingType(tx: Tx, organisationId: string): Promise<b
   return linked.length > 0;
 }
 
-/** The organisation's types in their sidebar order, each with how many spaces it holds. */
 export async function listSpaceTypes(db: DbOrTx, organisationId: string): Promise<Array<SpaceType & { spaces: number }>> {
   const rows = await db
     // Spelt out: with one table in the outer FROM, drizzle writes its columns unqualified, so `spaces.type_id = space_types.id` read as `type_id = id`.
@@ -309,8 +285,8 @@ export const forOneParty = (space: Typed): boolean => space.type?.forOneParty ??
 /** Whether the type lets its spaces' managers switch outside sharing on; a personal space's owner always may. */
 export const outsideSharingAllowedBy = (space: Typed): boolean => space.type?.outsideSharing ?? true;
 /**
- * What AI may do in the space (0049): its type's word. A personal space has none and answers `suggest`, as every
- * space did before types said it: its own switch decides, and its owner's own AI always saves (`aiReachIn`).
+ * A personal space has no type and answers `suggest`: its own switch decides, and its owner's own AI
+ * always saves (`aiReachIn`).
  */
 export const agentsIn = (space: { type: Pick<SpaceType, "agents"> | null }): AgentReach => space.type?.agents ?? "suggest";
 
@@ -318,11 +294,9 @@ export const agentsIn = (space: { type: Pick<SpaceType, "agents"> | null }): Age
 export const linkMentionsIn = (space: { type: Pick<SpaceType, "linkMentions"> | null }): LinkMentions => space.type?.linkMentions ?? "suggest";
 
 /**
- * An agent identity's right in a space it holds no row in (0049): the ladder's read, raised to edit where the space's
- * type says the organisation's agents write. Only a space the agent already reads moves (a type never lets anyone
- * read), never to manage, never a mirrored space's (edited in git), and never a person's: a person's own Claude is
- * the person. A row is the space's own word on the agent and is taken as it is, so a manager can still keep one agent
- * to reading in one space.
+ * Only for an agent with no row in the space: never one it cannot already read, never to manage, never a
+ * mirrored space, and never a person's own Claude. A row is taken as it is, so a manager can still keep
+ * one agent to reading.
  */
 export function rightWithType(
   right: SpaceRight | null,
@@ -337,10 +311,7 @@ export function rightWithType(
 export const fennecCompanyOf = (space: { type: SpaceType | null; linkedRecordId: string | null }): string | null =>
   space.type?.link?.app === "fennec" && space.type.link.recordType === "company" ? space.linkedRecordId : null;
 
-/**
- * The word a pre-0043 reader knew the space by, as MCP's `kind` still answers: `personal`, `mirrored`, the legacy
- * kind its type answers to, else its type's key (so a type an admin made reads as itself, never as `team`).
- */
+/** A type an admin made reads as its own key, never as `team`. */
 export function legacyKindOf(space: Typed): string {
   if (space.kind === "personal" || space.kind === "mirrored" || !space.type) return space.kind;
   return space.type.legacyKind ?? space.type.key;
@@ -375,14 +346,10 @@ export interface SpaceTypeInput {
   outsideSharing?: boolean;
   forOneParty?: boolean;
   defaultVisibility?: string;
-  graphSlot?: number;
-  columns?: string[];
   /** What AI may do in its spaces (0049): `read`, `suggest` or `write`. */
   agents?: string;
   /** The organisation template every new space of the type starts from (0062), by its page id; null for none. */
   startingTemplateId?: string | null;
-  /** How many days a page of its spaces may go unchanged and unreviewed before lint calls it stale (0062). */
-  staleAfterDays?: number;
   /** The organisation template its spaces follow as their instructions for agents (0077), by its page id; null for none. */
   instructionsTemplateId?: string | null;
   /** What a write over MCP does with known pages it names without a link (0079): `off`, `suggest` or `on`. */
@@ -395,7 +362,6 @@ const typeName = (raw: string | undefined, what: string): string => {
   return v;
 };
 
-/** The values an input sets, checked; `current` is the type being changed, if one is. */
 function parseType(input: SpaceTypeInput, current: SpaceType | null): Partial<TypeValues> {
   const out: Partial<TypeValues> = {};
   if (input.singular !== undefined || !current) out.singular = typeName(input.singular, "A type's name for one space");
@@ -425,19 +391,6 @@ function parseType(input: SpaceTypeInput, current: SpaceType | null): Partial<Ty
     if (!isLinkMentions(input.linkMentions)) throw new SpaceTypeRefusal('What a write does with known pages it names is "off", "suggest" or "on".');
     out.linkMentions = input.linkMentions;
   }
-  if (input.staleAfterDays !== undefined) {
-    if (!Number.isInteger(input.staleAfterDays) || input.staleAfterDays < 1 || input.staleAfterDays > MAX_STALE_DAYS) throw new SpaceTypeRefusal(`A page is stale after 1 to ${MAX_STALE_DAYS} days.`);
-    out.staleAfterDays = input.staleAfterDays;
-  }
-  if (input.graphSlot !== undefined) {
-    if (!Number.isInteger(input.graphSlot) || input.graphSlot < 0 || input.graphSlot > 3) throw new SpaceTypeRefusal("A type's graph slot is 0 (none) to 3.");
-    out.graphSlot = input.graphSlot;
-  }
-  if (input.columns !== undefined) {
-    const unknown = input.columns.filter((c) => !(COLLECTION_COLUMNS as readonly string[]).includes(c));
-    if (unknown.length) throw new SpaceTypeRefusal(`A collection's columns are ${COLLECTION_COLUMNS.join(", ")}; ${unknown.join(", ")} is not one.`);
-    out.columns = COLLECTION_COLUMNS.filter((c) => input.columns!.includes(c));
-  }
   if (input.link !== undefined) {
     const link = input.link === null ? null : linkOf(input.link.app, input.link.recordType);
     if (input.link !== null && !link) throw new SpaceTypeRefusal(`A type links to ${SPACE_LINK_TARGETS.map((t) => `a ${t.app} ${t.recordType}`).join(" or ")}, or to nothing.`);
@@ -465,13 +418,10 @@ function parseType(input: SpaceTypeInput, current: SpaceType | null): Partial<Ty
   return out;
 }
 
-const STARTING_REFUSAL = "A space type starts its spaces from one of the organisation's templates that you can open (Settings, Templates lists them), or from none.";
-const INSTRUCTIONS_REFUSAL = "A space type's instructions for agents are one of the organisation's templates that you can open (Settings, Templates lists them), or none.";
+const STARTING_REFUSAL = "A space type starts its spaces from one of the organisation's templates that you can open (a page's menu makes one), or from none.";
+const INSTRUCTIONS_REFUSAL = "A space type's instructions for agents are one of the organisation's templates that you can open (a page's menu makes one), or none.";
 
-/**
- * A type's starting template (0062), or its instructions for agents (0077), checked: a live organisation template the admin can open (§7.5: a template in a
- * space they cannot read is answered as one that does not exist), or null for none.
- */
+/** A template in a space the admin cannot read is answered as one that does not exist. */
 async function startingTemplateOf(tx: DbOrTx, viewer: { id: string; organisationId: string }, id: string | null, refusal = STARTING_REFUSAL): Promise<string | null> {
   if (id === null) return null;
   const [row] = await tx
@@ -494,9 +444,8 @@ async function startingTemplateOf(tx: DbOrTx, viewer: { id: string; organisation
 const sameLink = (a: SpaceLink | null, b: { linkApp?: string | null; linkRecordType?: string | null }) => (a?.app ?? null) === (b.linkApp ?? null) && (a?.recordType ?? null) === (b.linkRecordType ?? null);
 
 /**
- * An admin defines a type, or changes one (by its key). A new type's key is fixed for good: given, or made from its
- * plural. A link is one per organisation per target, and changing a type's link is refused while any of its spaces
- * is linked to a record. Audited. Answers the type as it now is.
+ * A key is fixed for good. Changing a type's link is refused while any of its spaces is linked to a
+ * record.
  */
 export async function defineSpaceType(db: DbOrTx, viewer: { id: string; organisationId: string }, input: SpaceTypeInput): Promise<{ type: SpaceType; created: boolean }> {
   return db.transaction(async (tx) => {
@@ -546,13 +495,8 @@ export async function defineSpaceType(db: DbOrTx, viewer: { id: string; organisa
 }
 
 /**
- * An admin deletes a type, only while it holds no space (move them to another type first). Audited.
- *
- * What is left of a space removed for good (0094: its row, kept unreadable for its rooms' history) is not a space the
- * type holds: it is not counted, here or in `listSpaceTypes`, and nobody can move it. Those rows pass to another of the
- * organisation's types as this one goes, the first in the sidebar's order, which says nothing of them: no screen or
- * tool reads a removed space's type. Where this is the organisation's only type they are left naming none (0097 asks
- * `spaces_typed` only of rows that are not removed), so the last type can be deleted as any other.
+ * The unreadable row of a space removed for good does not count as held. It passes to another type, or to
+ * none when this is the last one.
  */
 export async function deleteSpaceType(db: DbOrTx, viewer: { id: string; organisationId: string }, key: string): Promise<void> {
   await db.transaction(async (tx) => {
@@ -586,9 +530,8 @@ export async function deleteSpaceType(db: DbOrTx, viewer: { id: string; organisa
 }
 
 /**
- * An admin moves a space to another type (owner's ruling 4). A personal space has none. A space linked to a
- * record keeps its link only when the new type links to the same kind of record; otherwise the move is refused,
- * since a second space would be made for the record. Audited.
+ * A linked space moves only to a type that links the same kind of record; otherwise it is refused, since a
+ * second space would be made for the record.
  */
 export async function setSpaceType(db: DbOrTx, viewer: { id: string; organisationId: string }, spaceId: string, key: string): Promise<SpaceType> {
   return db.transaction(async (tx) => {

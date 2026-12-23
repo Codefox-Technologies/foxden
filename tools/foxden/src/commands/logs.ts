@@ -11,19 +11,23 @@
  * until exit, which defeats following: so it spawns via `runInherit()` with stdio
  * inherited; still an argv array, still no shell.
  */
+import { plainName } from "../catalog.ts";
 import { productOrRefuse } from "../product.ts";
-import { composeBaseArgv, readComposeEnv, handDeployedNote, presentComposeFiles } from "../stack/compose.ts";
+import { boxUpdaterComposeArgv } from "../stack/box-updater.ts";
+import { handDeployedNote, presentComposeFiles, productCompose } from "../stack/compose.ts";
+import { isProgramLine, mergedArgv, SUITE_PROGRAMS, suiteLogsArgv, suiteProduct, type SuiteProduct } from "../stack/suite-container.ts";
+import type { Manifest } from "../manifest/schema.ts";
+import type { Target } from "../target.ts";
 import { refuseOnLaptop } from "./laptop.ts";
 import { withRunnerGuard } from "./runner-failure.ts";
 import { RunnerError, type CommandRunner } from "../ports/runner.ts";
 import { processCapabilities, type Capabilities, type Env } from "../term/capabilities.ts";
 import { defaultStreams } from "../term/streams.ts";
-import { LocalRunner } from "../adapters/local-runner.ts";
 import type { FsPort } from "../ports/fs.ts";
 import { askIf, notInstalledRefusal, resolveProduct, rootedAt } from "./resolve-product.ts";
 import { failJson, note } from "../term/json.ts";
 import { emitHelp, flagFailure, truncateArg, wantsHelp } from "../term/usage.ts";
-import { paint } from "../term/render.ts";
+import { paint, whereLine } from "../term/render.ts";
 import { cancelled, clackAsk } from "../term/ask.ts";
 import { emitJson } from "../term/json.ts";
 import { badTerm, isFiltering, LEVEL_WORDS, lineFilter, matcher, type Emitted, type Level, type LineFilter, type Matcher, type SearchSpec } from "../logs/search.ts";
@@ -42,18 +46,25 @@ const LOGS_FLAGS = {
   valued: ["--since", "--until", "--tail", "--install-dir", "--grep", "--exclude", "--level", "--context", "-C"],
 } as const;
 const USAGE = [
-  "foxden logs: usage: foxden logs [service…] [--follow] [--grep <text>] [--exclude <text>] [--level <lvl>] [--errors]",
-  "                   [-C <n>] [--since <dur>] [--until <dur>] [--tail <n>] [--timestamps] [--product <id>] [--json]",
-  "  foxden logs                        on a terminal: pick the service, then follow, errors, or a search",
-  "  foxden logs app --follow           tail app live (Ctrl-C to stop)",
-  "  foxden logs app caddy --since 1h   two services, the last hour",
-  "  foxden logs --errors               errors from every service (no service = all of them)",
-  '  foxden logs --grep timeout -C 3    every line saying "timeout", three lines either side',
-  '  foxden logs app --grep "/5\\d\\d /" --exclude healthz   a regex between slashes; drop the noise',
-  "  --grep / --exclude                 case-insensitive text, or /regex/; repeat either for more terms",
-  `  --level ${LEVEL_WORDS.join("|")}      that loud or louder (read from JSON, logfmt or the words)`,
-  "  --json                             the lines as data, each with service and level (not with --follow)",
-  "  --raw                              do not strip terminal escapes from the box's own output",
+  "foxden logs: usage: foxden logs [app] [part…] [--errors | --follow] [--grep <text>] [--since <time>]",
+  "",
+  "What an app has been saying. On its own it asks which app, and what to look for.",
+  "",
+  "  foxden logs                           pick an app, then its errors, what it says now, or a search",
+  "  foxden logs customers --errors        only what went wrong",
+  "  foxden logs customers --follow        as it happens (Ctrl-C stops)",
+  "  foxden logs customers --grep timeout -C 3",
+  '                                        every line with "timeout", and three lines either side',
+  "  foxden logs customers app caddy --since 1h",
+  "                                        two parts of it, the last hour",
+  "",
+  "Options",
+  `  --level ${LEVEL_WORDS.join("|")}         that serious, or worse`,
+  "  --grep, --exclude <text>              text, or /a pattern/; either may be repeated",
+  "  --since, --until <time>, --tail <n>   from when, until when, and how many lines",
+  "  --timestamps                          when each line was written",
+  "  --json                                each line as data (not with --follow)",
+  "  --raw                                 keep the control characters an app printed",
 ].join("\n");
 
 export interface LogsDeps extends OperateDeps {
@@ -199,8 +210,8 @@ function shellWord(word: string): string {
 }
 
 /** This run's own command, plus `extra`: the search to widen or follow. */
-function again(parsed: ParsedArgs, extra: string[]): string {
-  const words = ["foxden", "logs", ...parsed.services];
+function again(app: string, parsed: ParsedArgs, extra: string[]): string {
+  const words = ["foxden", "logs", app, ...parsed.services];
   for (const g of parsed.grep) words.push("--grep", g);
   for (const x of parsed.exclude) words.push("--exclude", x);
   if (parsed.errors) words.push("--errors");
@@ -286,7 +297,6 @@ async function runLogs(args: string[], deps: LogsDeps, resolvedCaps: Capabilitie
   const context = judged.context;
   const refused = refuseOnLaptop({
     command: "foxden logs",
-    verb: "reads",
     target: product.target,
     injectedRunner: deps.runner !== undefined,
     json,
@@ -302,7 +312,7 @@ async function runLogs(args: string[], deps: LogsDeps, resolvedCaps: Capabilitie
   const ask = deps.ask ?? clackAsk;
 
   // The box's filesystem, not this machine's: the probe read the laptop's /opt.
-  const resolved = await resolveProduct(args, deps.fs ?? product.target.fs, runEnv, askIf(interactive, deps.ask));
+  const resolved = await resolveProduct(args, deps.fs ?? product.target.fs, runEnv, askIf(interactive, deps.ask), deps.runner ?? product.target.runner);
   if (!resolved.ok) {
     if (resolved.cancelled) return 130;
     return failJson(json, resolved.error, { caps: resolvedCaps });
@@ -312,15 +322,27 @@ async function runLogs(args: string[], deps: LogsDeps, resolvedCaps: Capabilitie
   // Not installed is foxden's refusal, not docker's: same `→` and exit 3 as
   // `status` and `restart`.
   if (!(await (deps.fs ?? product.target.fs).exists(`${installDir}/.env`))) {
-    return failJson(json, notInstalledRefusal("logs", manifest, installDir), { code: 3, caps: resolvedCaps });
+    // Not installed on its own, but perhaps one of the suite container's programs: its lines are in the container's.
+    if (parsed.installDir === undefined && (resolved.defaulted || SUITE_PROGRAMS[manifest.id] !== undefined)) {
+      const suite = await suiteProduct(runner, resolved.defaulted ? null : manifest.id);
+      if (suite !== null && suite.programs.length > 0) {
+        return suiteLogs({ parsed, spec, context, json, framed, caps, manifest: resolved.defaulted ? null : manifest, suite, target: product.target, runner, runEnv });
+      }
+    }
+    return failJson(json, notInstalledRefusal("logs", manifest, installDir, resolved.defaulted && parsed.installDir === undefined), { code: 3, caps: resolvedCaps });
   }
-  const env = await readComposeEnv(deps.fs ?? product.target.fs, installDir);
   // Files present on the box, else the manifest's list, so docker's own "no such
   // file" stays the error.
   const files = await presentComposeFiles(deps.fs ?? product.target.fs, installDir, manifest);
   const handDeployed = handDeployedNote(manifest, files);
   if (handDeployed && framed) note(paint(caps, handDeployed, "dim"), undefined, resolvedCaps);
-  const baseArgv = composeBaseArgv(installDir, files.present.length > 0 ? files.present : manifest.stack.composeFiles);
+  // The updater is one container for the whole box, in a compose project of its own: `foxden logs updater` reads that.
+  const forUpdater = parsed.services.length === 1 && parsed.services[0] === "updater";
+  // Alone, the product's own project; inside the suite project, the suite's argv narrowed to this product's services.
+  const pc = await productCompose(deps.fs ?? product.target.fs, installDir, manifest, files.present);
+  const own = forUpdater ? null : pc.services;
+  const env = pc.env;
+  const baseArgv = forUpdater ? boxUpdaterComposeArgv() : pc.base;
 
   const psResult = await runner.run([...baseArgv, "ps", "--services"], { env });
   if (psResult.code !== 0) {
@@ -329,9 +351,9 @@ async function runLogs(args: string[], deps: LogsDeps, resolvedCaps: Capabilitie
     const said = (parsed.raw ? psResult.stderr || psResult.stdout : stripEscapes(psResult.stderr || psResult.stdout)).trimEnd();
     return failJson(
       json,
-      `foxden logs: docker could not list ${manifest.name}'s services.\n` +
+      `foxden logs: docker could not list ${manifest.title}'s services.\n` +
         (said ? `  docker said:\n${said.split("\n").map((line) => `    ${line}`).join("\n")}\n` : "") +
-        "  → foxden doctor   whether docker is running and the stack is installed",
+        "  → foxden status --full   whether docker is running and the stack is installed",
       { caps: resolvedCaps, code: psResult.code || 1 },
     );
   }
@@ -339,13 +361,16 @@ async function runLogs(args: string[], deps: LogsDeps, resolvedCaps: Capabilitie
   const validServices = psResult.stdout
     .split("\n")
     .map((line) => line.trim())
-    .filter(Boolean);
+    .filter(Boolean)
+    // In the suite project `ps` lists every product's services: keep this product's, under the names a person types.
+    .filter((svc) => own === null || own.includes(svc))
+    .map((svc) => (own === null ? svc : pc.fromSuite(svc)));
 
   if (validServices.length === 0) {
     // `→`, not `Next:`, the house grammar (audit 12 §H2/§M4).
     return failJson(
       json,
-      `foxden logs: nothing is running for ${manifest.name}, so there are no logs.\n` +
+      `foxden logs: nothing is running for ${manifest.title}, so there are no logs.\n` +
         "  → foxden status    what the stack should be running\n" +
         "  → foxden restart   bring it back up",
       { caps: resolvedCaps, code: 1 },
@@ -363,26 +388,16 @@ async function runLogs(args: string[], deps: LogsDeps, resolvedCaps: Capabilitie
     );
   }
 
-  // A person with nothing named and nothing asked: which service (every one is the usual answer), then what to see.
+  // A person who asked for nothing in particular: what to see. Every service of the app is read, each line saying which.
   if (parsed.services.length === 0 && interactive) {
-    const ALL = "\u0000all";
-    const picked = await ask.select({
-      message: `Which ${manifest.name} service?`,
-      options: [
-        { value: ALL, label: "every service", hint: "each line says which one it came from", recommended: true },
-        ...validServices.map((s) => ({ value: s, label: s })),
-      ],
-    });
-    if (cancelled(picked)) return 130;
-    if (picked !== ALL) parsed.services.push(picked);
     if (!parsed.follow && !isFiltering(spec)) {
       const want = await ask.select<Want>({
-        message: "What would you like to see?",
+        message: `What do you want to see of ${plainName(manifest.id)}?`,
         options: [
-          { value: "follow", label: "follow it live", hint: "new lines as they come; Ctrl-C stops", recommended: true },
-          { value: "errors", label: "warnings and errors", hint: `from the last ${SEARCH_TAIL} lines` },
-          { value: "search", label: "search for something…", hint: "any text, any case, or /regex/" },
-          { value: "recent", label: `the last ${DEFAULT_TAIL} lines`, hint: "everything, nothing filtered" },
+          { value: "errors", label: "What went wrong lately", hint: "errors and warnings" },
+          { value: "recent", label: "The latest lines" },
+          { value: "follow", label: "What it says from now on", hint: "Ctrl-C stops" },
+          { value: "search", label: "Search for something" },
         ],
       });
       if (cancelled(want)) return 130;
@@ -414,18 +429,19 @@ async function runLogs(args: string[], deps: LogsDeps, resolvedCaps: Capabilitie
   if (parsed.until) logsArgv.push("--until", parsed.until);
   if (parsed.timestamps) logsArgv.push("--timestamps");
   if (parsed.follow) logsArgv.push("--follow");
-  logsArgv.push(...parsed.services);
+  // Inside the suite, "every service" is this product's, never the whole project's.
+  logsArgv.push(...(own === null ? parsed.services : parsed.services.length > 0 ? parsed.services.map(pc.toSuite) : own));
 
   // Never above an error (PRD 9.8 rule 3): only after the names validate.
   if (framed) {
-    const who = parsed.services.length > 0 ? parsed.services.join(", ") : "every service";
-    const each = parsed.services.length === 1 ? "" : " each";
-    const segments = [installDir, tail === "all" ? "every line docker kept" : `last ${tail} lines${each}`];
+    const who = parsed.services.length > 0 ? `${manifest.title}: ${parsed.services.join(", ")}` : manifest.title;
+    const each = parsed.services.length === 1 ? "" : " of each part";
+    const segments = [tail === "all" ? "every line there is" : `the last ${tail} lines${each}`];
     if (parsed.since) segments.push(`since ${parsed.since}`);
     if (parsed.until) segments.push(`until ${parsed.until}`);
     if (spec.grep.length > 0) segments.push(`matching ${spec.grep.map((g) => `"${g}"`).join(" or ")}`);
     if (spec.exclude.length > 0) segments.push(`without ${spec.exclude.map((g) => `"${g}"`).join(" or ")}`);
-    if (spec.level !== undefined) segments.push(spec.level === "error" ? "errors only" : `${spec.level} and louder`);
+    if (spec.level !== undefined) segments.push(spec.level === "error" ? "errors only" : `${spec.level} and worse`);
     if (parsed.follow) segments.push(`following (Ctrl-C to stop)`);
     note(paint(caps, who, "heading") + paint(caps, sep + segments.join(sep), "dim"), undefined, resolvedCaps);
   }
@@ -487,7 +503,7 @@ async function runLogs(args: string[], deps: LogsDeps, resolvedCaps: Capabilitie
           caps,
           result.stdout === ""
             ? "no log lines in that window.\n  → foxden status   whether the service is running at all"
-            : `→ ${again(parsed, ["--follow"])}   watch it live\n→ ${again(parsed, ["--grep", "<text>"])}   search it`,
+            : `→ ${again(manifest.word, parsed, ["--follow"])}   watch it live\n→ ${again(manifest.word, parsed, ["--grep", "<text>"])}   search it`,
           "dim",
         ), undefined, resolvedCaps,
       );
@@ -499,9 +515,9 @@ async function runLogs(args: string[], deps: LogsDeps, resolvedCaps: Capabilitie
   if (result.stderr) streams.err(clean(result.stderr));
   if (framed) {
     if (filter.matched > 0) {
-      note(paint(caps, `${summaryLine(caps, filter)}\n→ ${again(parsed, ["--follow"])}   keep watching for more`, "dim"), undefined, resolvedCaps);
+      note(paint(caps, `${summaryLine(caps, filter)}\n→ ${again(manifest.word, parsed, ["--follow"])}   keep watching for more`, "dim"), undefined, resolvedCaps);
     } else {
-      const wider = tail !== "all" ? `→ ${again(parsed, ["--tail", "all"])}   search every line docker kept` : `→ ${again(parsed, ["--since", "24h"])}   a wider window`;
+      const wider = tail !== "all" ? `→ ${again(manifest.word, parsed, ["--tail", "all"])}   look through every line there is` : `→ ${again(manifest.word, parsed, ["--since", "24h"])}   look further back`;
       note(
         paint(caps, `nothing matched in ${filter.scanned.toLocaleString("en-GB")} lines.\n${wider}`, "dim"),
         undefined,
@@ -510,6 +526,100 @@ async function runLogs(args: string[], deps: LogsDeps, resolvedCaps: Capabilitie
     }
   }
   return result.code;
+}
+
+/** One product's logs (or every program's, when none was named) from the suite container. Services are its
+ * programs (`cape`, `cape-engine`); the search, `--json` and `--follow` behave as they do for a compose project. */
+async function suiteLogs(input: {
+  parsed: ParsedArgs;
+  spec: SearchSpec;
+  context: number;
+  json: boolean;
+  framed: boolean;
+  caps: Capabilities;
+  manifest: Manifest | null;
+  suite: SuiteProduct;
+  target: Target;
+  runner: CommandRunner;
+  runEnv: Env;
+}): Promise<number> {
+  const { parsed, spec, context, json, framed, caps, manifest, suite, target, runner, runEnv } = input;
+  const valid = suite.programs.map((p) => p.name);
+  const unknown = parsed.services.filter((s) => !valid.includes(s));
+  if (unknown.length > 0) {
+    return failJson(
+      json,
+      `foxden logs: the suite container runs no program "${truncateArg(unknown[0]!)}" for ${manifest?.title ?? "this server"}. Valid: ${valid.join(", ")}\n` +
+        "  → foxden logs   with no name, every one of them",
+      { caps, extra: { services: valid } },
+    );
+  }
+  const wanted = parsed.services.length > 0 ? parsed.services : valid;
+  const filtering = isFiltering(spec);
+  // The container's window holds every product's lines; read further back so one product still has its share.
+  const tail = parsed.tail ?? (filtering ? SEARCH_TAIL : "2000");
+  const argv = suiteLogsArgv(suite.container, {
+    tail,
+    ...(parsed.since ? { since: parsed.since } : {}),
+    ...(parsed.until ? { until: parsed.until } : {}),
+    timestamps: parsed.timestamps,
+    follow: parsed.follow,
+  });
+  // `--timestamps` puts docker's time before the program's name.
+  const own = (line: string): boolean => isProgramLine(parsed.timestamps ? line.replace(/^\S+\s/, "") : line, wanted);
+  const streams = defaultStreams();
+  const filter = lineFilter(spec, context);
+  const lit = matcher(spec);
+  const print = (line: string) => {
+    if (!own(line)) return;
+    if (!filtering) return streams.out(`${line}\n`);
+    for (const e of filter.push(line)) streams.out(`${drawLine(caps, e, spec, lit)}\n`);
+  };
+  if (framed) {
+    const sep = caps.unicode ? " · " : " | ";
+    note(whereLine(caps, { product: manifest?.title ?? "the suite", box: target.host ?? "this server", container: suite.container }), undefined, caps);
+    const segments = [wanted.join(", "), parsed.follow ? "following (Ctrl-C to stop)" : `from the container's last ${tail} lines`];
+    if (spec.grep.length > 0) segments.push(`matching ${spec.grep.map((g) => `"${g}"`).join(" or ")}`);
+    if (spec.level !== undefined) segments.push(spec.level === "error" ? "errors only" : `${spec.level} and worse`);
+    note(paint(caps, segments.join(sep), "dim"), undefined, caps);
+  }
+  if (parsed.follow) {
+    return runInherit(mergedArgv(await target.inheritArgv(argv)), runEnv, parsed.raw, print);
+  }
+  const result = await runner.run(mergedArgv(argv));
+  const clean = parsed.raw ? (t: string) => t : stripEscapes;
+  if (result.code !== 0) {
+    const said = clean(result.stdout || result.stderr).trimEnd();
+    return failJson(json, `foxden logs: docker could not read the suite container's logs.${said ? `\n  docker said: ${said.split("\n")[0]}` : ""}\n  → foxden status   whether the container is running`, {
+      caps,
+      code: result.code || 1,
+    });
+  }
+  const lines = splitLines(clean(result.stdout)).filter(own);
+  if (json) {
+    const out: Array<{ service: string | null; level: Level; text: string; context?: true }> = [];
+    for (const raw of lines) {
+      for (const e of filter.push(raw)) {
+        if (e.kind === "gap") continue;
+        out.push({ service: e.line.service, level: e.line.level, text: e.line.text, ...(e.kind === "context" ? { context: true as const } : {}) });
+      }
+    }
+    emitJson({
+      ...(manifest ? { product: manifest.id } : {}),
+      layout: "suite",
+      container: suite.container,
+      services: wanted,
+      window: { tail, ...(parsed.since ? { since: parsed.since } : {}), ...(parsed.until ? { until: parsed.until } : {}) },
+      search: { grep: spec.grep, exclude: spec.exclude, level: spec.level ?? null, context },
+      scanned: filter.scanned,
+      matched: filter.matched,
+      lines: out,
+    });
+    return 0;
+  }
+  for (const line of lines) print(line);
+  if (framed && lines.length === 0) note(paint(caps, `no lines from ${wanted.join(", ")} in that window.\n  → foxden status   whether it is running at all`, "dim"), undefined, caps);
+  return 0;
 }
 
 /** stdout as lines, without the empty one after the last newline. */

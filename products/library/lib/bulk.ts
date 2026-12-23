@@ -8,7 +8,7 @@ import { actionError, type ActionState } from "@codefox/shared/http/action.ts";
  */
 
 /** The most records one bulk action takes: more than any list draws at once. */
-export const BULK_MAX = 500;
+const BULK_MAX = 500;
 
 export interface BulkOutcome {
   /** What the action was applied to, in the order asked. */

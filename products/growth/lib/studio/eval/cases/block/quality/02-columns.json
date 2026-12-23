@@ -1,0 +1,97 @@
+{
+  "id": "02-columns",
+  "about": "Columns rewritten, the image column kept",
+  "brief": "Three shorter parts, add the free stool trial.",
+  "voice": {
+    "version": 1,
+    "tone": "Plain and friendly.",
+    "useWords": [
+      "racking"
+    ],
+    "avoidWords": [
+      "cheap"
+    ],
+    "signOff": "The Larkmoor team",
+    "examples": [],
+    "hashtags": [
+      "#racking",
+      "#warehouse"
+    ]
+  },
+  "current": {
+    "type": "columns",
+    "id": "colscur01",
+    "columns": [
+      {
+        "blocks": [
+          {
+            "type": "heading",
+            "id": "colh0001",
+            "align": "left",
+            "level": 2,
+            "content": [
+              {
+                "type": "text",
+                "text": "Demonstrations"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "blocks": [
+          {
+            "type": "heading",
+            "id": "colh0002",
+            "align": "left",
+            "level": 2,
+            "content": [
+              {
+                "type": "text",
+                "text": "Trade prices"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "blocks": [
+          {
+            "type": "image",
+            "id": "colimg03",
+            "src": "/api/public/images/abcdef0123456789abcdef0123456789.png",
+            "alt": "Coffee",
+            "href": "",
+            "width": 100,
+            "align": "center"
+          }
+        ]
+      }
+    ]
+  },
+  "page_words": "Spring open day. Thursday 19 March, 10am to 4pm. Free stool trial on the day.",
+  "material": [],
+  "good": {
+    "name": "Columns",
+    "block": {
+      "type": "columns",
+      "columns": [
+        {
+          "heading": "See it fitted"
+        },
+        {
+          "heading": "Prices on the day"
+        },
+        {
+          "heading": "Free stool trial",
+          "text": "Try one all day."
+        }
+      ]
+    },
+    "explanation": "Shorter, with the stool trial."
+  },
+  "expect": {
+    "must_mention": [],
+    "figures_allowed": 1
+  }
+}

@@ -4,10 +4,12 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+import { users } from "./auth";
 import { brands, contacts, deals } from "./crm";
 import { emailStatus, enrollmentStatus, language, ruleTrigger } from "./enums";
 
@@ -51,7 +53,7 @@ export const emailMessages = pgTable(
     toEmail: text("to_email").notNull(),
     subject: text("subject").notNull(),
     bodyHtml: text("body_html").notNull(),
-    /** Rendered plain-text alternative. Null when the template has no `bodyText`. */
+    /** Null when the template has no `bodyText`. */
     bodyText: text("body_text"),
     status: emailStatus("status").notNull().default("queued"),
     resendId: text("resend_id"),
@@ -90,11 +92,7 @@ export const sequenceSteps = pgTable(
       .notNull()
       .references(() => sequences.id, { onDelete: "cascade" }),
     position: integer("position").notNull(),
-    /**
-     * Template referenced by slug, resolved at send time against the
-     * enrollment's brand + the contact's preferred language — the same
-     * step sends AR/FR/EN variants.
-     */
+    /** Resolved at send time against the enrollment's brand and the contact's preferred language. */
     templateSlug: text("template_slug").notNull(),
     delayBusinessDays: integer("delay_business_days").notNull().default(1),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -127,18 +125,44 @@ export const sequenceEnrollments = pgTable(
   ],
 );
 
+/** Sequences handed to a linked product (0230): one row at most, with the snapshot it was answered with. */
+export const growthSequenceHandover = pgTable("growth_sequence_handover", {
+  id: text("id").primaryKey().default("growth"),
+  handedAt: timestamp("handed_at", { withTimezone: true }).notNull().defaultNow(),
+  handedBy: text("handed_by").references(() => users.id, { onDelete: "set null" }),
+  snapshot: jsonb("snapshot").notNull(),
+});
+
+/**
+ * Fennec stopped sending sequences (0238): one row at most (`modules/sequences/ended.ts`). A manager's
+ * first screen says so until one of them has read it.
+ */
+export const sequencesEnded = pgTable("sequences_ended", {
+  id: text("id").primaryKey().default("one"),
+  endedAt: timestamp("ended_at", { withTimezone: true }).notNull().defaultNow(),
+  /** People whose sequence ended here, each with a line on their record. */
+  ended: integer("ended").notNull().default(0),
+  /** People kept in the hand-over's snapshot, for the linked product to take. */
+  handed: integer("handed").notNull().default(0),
+  readAt: timestamp("read_at", { withTimezone: true }),
+  readBy: text("read_by").references(() => users.id, { onDelete: "set null" }),
+});
+
 export interface RuleConditions {
   pipelineSlug?: string;
   stageSlug?: string;
   toStageSlug?: string;
-  /** The stage's role (`roleOf`: qualified, proposal, won…), so a rule holds on any pipeline, a new one included. */
+  /** `roleOf`: qualified, proposal, won and so on, so a rule holds on any pipeline. */
   stageRole?: string;
   toStageRole?: string;
   source?: string;
-  /** Any of these sources (K5): what the lead routing form writes. */
+  /** Any of these sources: what the lead routing form writes. */
   sources?: string[];
   idleDaysAtLeast?: number;
   warmthBelow?: number;
+  /** `deal_date_near`: which date on the deal (`deals/date-rules.ts`), and how many days before it. */
+  dateField?: string;
+  daysAway?: number;
   slaKind?: string;
   [key: string]: unknown;
 }
@@ -149,24 +173,19 @@ export type RuleAction =
   | { type: "enroll_in_sequence"; sequenceSlug: string }
   | { type: "stop_sequence"; reason?: string }
   | { type: "assign_owner"; mode: "round_robin" | "fixed"; userId?: string; userIds?: string[] }
-  // `owners` is the retired spelling of `admins` (migration 0059's rename could
-  // not reach a string inside JSONB). Stored rows are deliberately NOT rewritten
-  // — see the commit — so the literal stays in this union, because the union
-  // describes what the column can hold and it holds it. The executor reads both
-  // and means the same people by them; a save canonicalises to `admins`.
+  // `owners` is the retired spelling of `admins`. Stored rows are deliberately NOT rewritten, so the literal
+  // stays: the executor reads both as the same people, and a save writes `admins`.
   | { type: "notify"; message: string; audience: "owner" | "admins" | "all" | "owners" }
   | { type: "update_field"; field: string; value: unknown }
-  // Play 17: draw the deal's NDA / SOW in Corsac as an unsent draft. Dark
-  // (no row, no task, no audit) until CORSAC_API_KEY and a template are set.
+  // Draw the deal's paper in Corsac as an unsent draft. Nothing at all until CORSAC_API_KEY and a template
+  // are set.
   | { type: "prepare_paper"; kind: string }
-  // Play 17, Gate 2: an empty quote in the deal's currency. No lines, no value.
+  // An empty quote in the deal's currency. No lines, no value.
   | { type: "prepare_quote_shell" }
-  // Play 18: propose a stage — a banner, a push and a task — that only a person
-  // can confirm. Once per deal per stage, ever. Below `minStageSlug` the
+  // Propose a stage that only a person can confirm. Once per deal per stage, ever. Below `minStageSlug` the
   // signature is surfaced and the move refused.
   | { type: "propose_stage"; toStageSlug: string; minStageSlug?: string }
-  // Play 18, W-6: the delivery kickoff on a won deal — to the configured
-  // delivery owner, with the signature and agreed start dates in its title.
+  // To the configured delivery owner, with the signature and agreed start dates in its title.
   | { type: "create_kickoff_task" };
 
 export const automationRules = pgTable(
@@ -183,4 +202,22 @@ export const automationRules = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("automation_rules_trigger_idx").on(t.trigger, t.enabled)],
+);
+
+/**
+ * The dates a `deal_date_near` rule is done with: told of, or already near when it was saved (0239,
+ * `deals/date-rules.ts`).
+ */
+export const automationDatesSeen = pgTable(
+  "automation_dates_seen",
+  {
+    ruleId: text("rule_id").notNull().references(() => automationRules.id, { onDelete: "cascade" }),
+    dealId: text("deal_id").notNull().references(() => deals.id, { onDelete: "cascade" }),
+    field: text("field").notNull(),
+    /** YYYY-MM-DD. */
+    day: text("day").notNull(),
+    /** False for one only old when the rule was saved. */
+    told: boolean("told").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.ruleId, t.dealId, t.field, t.day] }), index("automation_dates_seen_deal_idx").on(t.dealId)],
 );

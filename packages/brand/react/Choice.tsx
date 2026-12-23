@@ -9,10 +9,9 @@ import { Icon } from "./icons";
 import { useField } from "./Form";
 import type { ControlSize } from "./vocabulary";
 
-/** Native choices over kit CSS. Groups own a value and reset with their containing form.
- * Use <RadioGroup name="plan" defaultValue="team" options={plans} /> or named Radio children.
- * A label and description make the whole row clickable; native props and refs reach the input.
- * Checkbox requirements belong on individual Checkbox children, never on CheckboxGroup.
+/**
+ * Native choices. A group owns a value and resets with its form. Checkbox requirements belong on individual
+ * Checkbox children, never on CheckboxGroup.
  */
 interface GroupValue {
   kind: "checkbox" | "radio";
@@ -37,12 +36,14 @@ export interface CheckboxProps extends Omit<ComponentProps<"input">, "size" | "t
   size?: ControlSize;
   /** Shows the mixed checkbox state without changing checked. */
   indeterminate?: boolean;
+  /** Draws a round box: the tick that marks something done, at the start of its row. */
+  round?: boolean;
   /** Called with the native checked state after a change. */
   onCheckedChange?: (checked: boolean) => void;
   /** Alias callback receiving the native checked state after a change. */
   onValueChange?: (checked: boolean) => void;
 }
-export type RadioProps = Omit<CheckboxProps, "indeterminate">;
+export type RadioProps = Omit<CheckboxProps, "indeterminate" | "round">;
 export interface SwitchProps extends RadioProps {
   /** Places the label before or after the switch; defaults to "right". */
   labelPosition?: "left" | "right";
@@ -53,7 +54,7 @@ function setRef<T>(ref: Ref<T> | undefined, value: T | null) {
   if (ref) ref.current = value;
 }
 
-function Choice({ kind, label, description, children, size, indeterminate, onCheckedChange, onValueChange, labelPosition, className, ref, id: suppliedId, name, value = "on", disabled: suppliedDisabled, required: suppliedRequired, readOnly: suppliedReadOnly, checked, defaultChecked, onChange, onClick, onKeyDown, "aria-describedby": describedBy, "aria-invalid": invalid, ...props }: CheckboxProps & { kind: "checkbox" | "radio" | "switch"; labelPosition?: "left" | "right" }) {
+function Choice({ kind, label, description, children, size, indeterminate, round, onCheckedChange, onValueChange, labelPosition, className, ref, id: suppliedId, name, value = "on", disabled: suppliedDisabled, required: suppliedRequired, readOnly: suppliedReadOnly, checked, defaultChecked, onChange, onClick, onKeyDown, "aria-describedby": describedBy, "aria-invalid": invalid, ...props }: CheckboxProps & { kind: "checkbox" | "radio" | "switch"; labelPosition?: "left" | "right" }) {
   const field = useField();
   const group = useContext(ChoiceContext);
   const grouped = group?.kind === kind;
@@ -72,8 +73,8 @@ function Choice({ kind, label, description, children, size, indeterminate, onChe
   }, [indeterminate, kind]);
   const selected = grouped ? choiceChecked(group.value, String(value)) : checked;
   // A native reset (ActionForm resets after every save) puts a checkbox back to its default, and React does not
-  // re-apply a controlled `checked` whose value did not change: the box drew off while its state said on, and the next
-  // save sent it off. A controlled choice outside a group puts its own value back once the reset has finished.
+  // re-apply an unchanged controlled `checked`, so the next save would send it off. A controlled choice outside a
+  // group restores its own value after the reset.
   const ownControlled = !grouped && checked !== undefined;
   const controlled = useRef(selected);
   controlled.current = selected;
@@ -83,7 +84,7 @@ function Choice({ kind, label, description, children, size, indeterminate, onChe
     return onFormReset(node.form, () => { node.checked = Boolean(controlled.current); });
   }, [ownControlled]);
   return <label className={cx("fx-choice", labelPosition === "left" && "fx-choice-label-left", className)} htmlFor={id} data-size={size ?? (grouped ? group.size : "default")} data-disabled={disabled || undefined} data-readonly={readOnly || undefined}>
-    <input {...props} ref={(node) => { input.current = node; return setRef(ref, node); }} id={id} className={kind === "radio" ? "fx-radio" : kind === "switch" ? "fx-switch" : "fx-checkbox"} type={kind === "radio" ? "radio" : "checkbox"} role={kind === "switch" ? "switch" : undefined} name={grouped ? group.name : name} value={value} checked={selected} defaultChecked={grouped ? undefined : defaultChecked} disabled={disabled} required={required} readOnly={readOnly} aria-readonly={kind !== "radio" && readOnly || undefined} aria-invalid={invalid ?? (grouped ? group.invalid : field.invalid || undefined)} aria-describedby={[describedBy, field.hintId, field.errorId, grouped && group.describedBy, descriptionId].filter(Boolean).join(" ") || undefined}
+    <input {...props} ref={(node) => { input.current = node; return setRef(ref, node); }} id={id} className={kind === "radio" ? "fx-radio" : kind === "switch" ? "fx-switch" : "fx-checkbox"} data-round={round || undefined} type={kind === "radio" ? "radio" : "checkbox"} role={kind === "switch" ? "switch" : undefined} name={grouped ? group.name : name} value={value} checked={selected} defaultChecked={grouped ? undefined : defaultChecked} disabled={disabled} required={required} readOnly={readOnly} aria-readonly={kind !== "radio" && readOnly || undefined} aria-invalid={invalid ?? (grouped ? group.invalid : field.invalid || undefined)} aria-describedby={[describedBy, field.hintId, field.errorId, grouped && group.describedBy, descriptionId].filter(Boolean).join(" ") || undefined}
       onClick={(event) => { onClick?.(event); if (readOnly) event.preventDefault(); }}
       onKeyDown={(event) => { onKeyDown?.(event); if (readOnly && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " "].includes(event.key)) event.preventDefault(); }}
       onChange={(event) => {

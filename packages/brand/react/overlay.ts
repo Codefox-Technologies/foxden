@@ -1,8 +1,4 @@
-/**
- * The arithmetic under the suite's overlays, React-free so a test can call it
- * without a DOM. `place` is Arctic's positioner: it flips on overflow AND
- * clamps a tall card back inside the viewport.
- */
+/** The arithmetic under the suite's overlays, React-free so a test can call it without a DOM. */
 import type { LocaleDirection } from "./locale-defaults.ts";
 
 export type Side = "top" | "bottom" | "left" | "right";
@@ -62,10 +58,9 @@ export function outside(rect: Rect, x: number, y: number): boolean {
 }
 
 /**
- * Roving focus for a menu, a listbox or the rail: the index a key moves to
- * among `count` items, or null for a key that is not movement. Home/PageUp
- * and End/PageDown jump to the ends (Radix's map). `wrap: false` clamps
- * instead, for a rail, where wrapping from the bottom to the top reads as a jump.
+ * Roving focus for a menu, a listbox or the rail: the index a key moves to among `count` items, or null for a key
+ * that is not movement. `wrap: false` clamps instead, for a rail, where wrapping from the bottom to the top reads
+ * as a jump.
  */
 export function rove(key: string, count: number, current: number, wrap = true): number | null {
   if (count === 0) return null;
@@ -110,8 +105,8 @@ export interface ConfirmOptions {
 }
 
 /**
- * `window.confirm(text)`'s replacement: a one-string prompt splits at its
- * first question mark into a title and a message, not a paragraph in a heading.
+ * `window.confirm(text)`'s replacement: a one-string prompt splits at its first question mark into a title and a
+ * message.
  */
 export function confirmOptions(prompt: string | ConfirmOptions): ConfirmOptions {
   if (typeof prompt !== "string") return prompt;

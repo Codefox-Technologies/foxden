@@ -19,7 +19,7 @@ engine, its recordings and how to keep them, and why it never updates by itself.
 | Folder | `/opt/cape` |
 | Address | `calls.<your-domain>` |
 | On the server | `127.0.0.1:3430` |
-| Services | `app`, `engine` (the call engine), `db`, `migrate`, `updater` |
+| Services | `app`, `engine` (the call engine), `db`, `migrate` |
 | Settings | [Cape settings](/reference/settings/cape) |
 
 Its smallest disk size leaves the recordings out. A recorded hour of calls takes about 29 MB, so plan the disk for the
@@ -27,20 +27,30 @@ hours you keep. Put recordings on a disk of their own with the `CAPE_DATA_DIR` s
 
 ## The phone provider
 
-Cape makes and takes calls through your own account at Telnyx or Twilio. It runs on Twilio unless
-`CAPE_VOICE_DRIVER` is set to `telnyx`.
+Cape makes and takes calls through your own account at Telnyx or Twilio. You can connect both accounts.
+In Cape, choose which one handles calls under **Settings** › **Phone provider**. Cape starts on Twilio
+and remembers your choice. You can switch five minutes after the last call on the live provider ends.
+A recording or voicemail still on its way can be lost. Forwards stay in place until you change them under **Numbers**.
 
-- **Twilio** lives in the server's settings. Cape's **Settings** › **Provider** page lists the API key and the two
-  TwiML Apps to make in the Twilio Console, with this server's URLs. Then set the six `TWILIO_*` values
+Setting `CAPE_VOICE_DRIVER` to `twilio` or `telnyx` locks the choice on the server. Older installations
+may still have `twilio` set. To give Cape control, first run the updated version with the setting in place
+so Cape remembers the current provider. In Admin, an Owner can then open **Server** › **Products** › **Cape**,
+open **More settings**, choose **Clear** beside `CAPE_VOICE_DRIVER` and restart Cape. Leave the account credentials in place.
+
+- **Twilio** lives in the server's settings. **Set up Twilio** on Cape's **Settings** › **Phone provider** page
+  shows this server's addresses for the two TwiML Apps to make, with an API key, in the Twilio Console. Then set the six `TWILIO_*` values
   (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_API_KEY_SID`, `TWILIO_API_KEY_SECRET`, `TWILIO_TWIML_APP_SID`
   and `TWILIO_PREFLIGHT_APP_SID`) in Admin under **Server** › **Products** › **Cape**, or with
   `foxden config edit --product cape`, and restart Cape.
-- **Telnyx** is connected in Cape: on **Settings** › **Provider**, paste the API key, public key and account ID, and
-  follow the checks on the page until each one passes. The Telnyx keys can instead be set on the server
-  (`TELNYX_API_KEY` and the others); the **Provider** page then says the account is managed by the server.
+- **Telnyx** is connected in Cape: on **Settings** › **Phone provider**, select **Set up Telnyx**, paste the API
+  key and the public key, and select **Verify and save** (the page asks for the account ID only when Telnyx does not
+  return it). The Telnyx keys can instead be set on the server
+  (`TELNYX_API_KEY` and the others); the **Phone provider** page then says the account is set in the server's
+  settings.
 
-Attach your phone numbers to Cape on **Settings** › **Provider**, under **Numbers on this account**. **Settings** ›
-**Numbers** then sets each attached number's brand, greeting and menu.
+Connect your phone numbers to Cape on **Settings** › **Phone provider**, under **Numbers on your account**
+(**Connect to Phone**, or **Move to Phone** for a number that answers somewhere else). **Settings** › **Numbers** then
+sets each connected number's name, greeting and menu.
 
 The provider sends each call's events to `https://calls.<your-domain>`, so that address must be reachable from the
 internet. See [Set up Cape for your team](/apps/cape/set-up-for-your-team) for the rest of Cape's own setup.
@@ -50,10 +60,17 @@ Cape makes to Twilio then goes to that region (`api.dublin.ie1.twilio.com` or `a
 `TWILIO_*` keys must be the ones made in that region. Set it with `foxden config set CAPE_TWILIO_REGION ie1 --product
 cape`, or in Admin under **Server** › **Products** › **Cape**, then restart Cape.
 
-Twilio's outage message (two TwiML Bins) is set up on **Settings** › **Provider**, or by an agent with the
+Twilio's outage message (two TwiML Bins) is set up on **Settings** › **Phone provider**, or by an agent with the
 `cape_get_twilio_fallback` and `cape_set_twilio_fallback` tools. From a copy of the repository,
-`npx tsx scripts/twilio-fallback-bins.ts` in `products/cape` prints the same two Bins; then set the second Bin's URL as
+`pnpm exec tsx scripts/twilio-fallback-bins.ts` in `products/cape` prints the same two Bins; then set the second Bin's URL as
 each number's "Primary handler fails" URL in the Twilio Console.
+
+## Calling out
+
+Outbound calls are off for the whole server until you switch them on: in Admin under **Server** › **Products** ›
+**Cape**, or with `foxden config set CAPE_OUTBOUND on --product cape` and a restart of Cape. Until then every call out is refused, and Cape's **Settings** › **Calling rules** says so. Once it is on, the
+calling rules a manager sets in Cape decide each call; see
+[Cape, the call centre](/apps/cape/#calling-out-the-limits).
 
 ## Updates are always by hand
 
@@ -77,16 +94,16 @@ says Cape's recordings are not backed up.
 
 ## The secret that must not change
 
-Cape's `APP_SECRET` seals stored documents and the phone account saved on the **Provider** page. With a different one,
+Cape's `APP_SECRET` seals stored documents and the phone account saved on the **Phone provider** page. With a different one,
 neither can be opened. Keep a copy off the server, and on a new server put it back before you restore Cape.
 
 ## After a restore or a domain move
 
 The provider still sends calls to the old address until you change it:
 
-- **Telnyx**: Cape's **Provider** page repairs the webhooks.
-- **Twilio**: the **Provider** page attaches the numbers to Cape again; change the URLs of the two TwiML Apps in the
-  Twilio Console yourself.
+- **Telnyx**: Cape's **Phone provider** page repairs the webhooks.
+- **Twilio**: connect each number to Cape again under **Numbers on your account** on the **Phone provider** page;
+  change the URLs of the two TwiML Apps in the Twilio Console yourself.
 
 ## Email and AI
 

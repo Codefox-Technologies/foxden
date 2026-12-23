@@ -1,15 +1,9 @@
 /**
- * Runs once as each server process starts: starts the scheduled-call loop for
- * the `foxden` gateway (`src/suite-mcp/scheduler.ts`) and the hosted names'
- * lease sweep (`src/modules/hosted-names/sweep.ts`), and the suite event router
- * (`src/modules/suite-events/router.ts`) and the reader of each product's activity log
- * (`src/modules/product-activity/loop.ts`), this service's only background work.
- * Each is started on its own, so one failing to load never stops the others. Node runtime only, never during `next build` (whose
- * placeholder env has no database), and never under a test runner.
- *
- * Starting it is not running anything: the loop reads the kill switch
- * (`SUITE_MCP_SCHEDULER_DISABLED`, or `MCP_DISABLED`) on every tick, and a
- * database that is not up yet is a tick that fails and is tried again.
+ * This service's only background work. Each loop is started on its own, so one failing to load never stops the
+ * others. Node runtime only, never during `next build` (its placeholder env has no database) and never under a
+ * test runner.
+ * Each loop reads its kill switch on every tick, and a database that is not up yet is a tick that is tried
+ * again.
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;

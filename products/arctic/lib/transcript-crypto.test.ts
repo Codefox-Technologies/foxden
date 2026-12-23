@@ -12,7 +12,6 @@ import {
   transcriptWords,
 } from "./transcript-crypto";
 
-// Every function takes env explicitly, so nothing here touches process.env.
 const A = { AUTH_SECRET: "alpha-0000000000000000000000000000000000" } as unknown as NodeJS.ProcessEnv;
 const B = { AUTH_SECRET: "bravo-1111111111111111111111111111111111" } as unknown as NodeJS.ProcessEnv;
 const B_WITH_A = { ...B, CALENDAR_TOKEN_KEY_PREVIOUS: A.AUTH_SECRET } as NodeJS.ProcessEnv;

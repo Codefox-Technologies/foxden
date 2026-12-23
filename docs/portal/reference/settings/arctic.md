@@ -9,22 +9,22 @@ order: 10
 
 This page is generated from the code. To change it, change the code it is read from.
 
-These are the settings in Arctic's `.env` file on your server, 99 in all: the ones `foxden init` asks for or creates, and the ones you set yourself. Read one with `foxden config get <KEY>` (add `--reveal` for a secret). Change one you set with `foxden config set <KEY> <value>`, or for a secret `foxden config set <KEY> --stdin`. `foxden config list --json` says, key by key, whether it is yours to set.
+These are the settings in Arctic's `.env` file on your server: the ones `foxden init` asks for or creates, and the ones you set yourself. Read one with `foxden config get <KEY>` (add `--reveal` for a secret). Change one you set with `foxden config set <KEY> <value>`, or for a secret `foxden config set <KEY> --stdin`. `foxden config list --json` says, key by key, whether it is yours to set.
 
 ## You answer at install
 
 The installer asks for these. Change one later with `foxden config set` (a secret with `--stdin`).
 
-| Setting | Secret | What the installer asks | What it is for |
-| --- | --- | --- | --- |
-| `RECALL_REGISTRY_USERNAME` |  | Registry username (from Codefox) | The user name of the read-only registry credential this install pulls Arctic's images with, also used by the updater and the update check; blank reads the registry anonymously, which works only for public images. |
-| `RECALL_REGISTRY_TOKEN` | Yes | Registry pull token | The token of that registry credential, such as a GitHub token with only the `read:packages` scope; rotate it together with RECALL_REGISTRY_USERNAME. |
-| `ARCTIC_BASIC_AUTH_USER` |  | Basic-Auth username for the interim gate | The user name of the password gate the built-in Caddy edge puts in front of the whole site, with ARCTIC_BASIC_AUTH_HASH. |
-| `AUTH_GOOGLE_ID` |  | Google OAuth client id | The OAuth client ID of a Google Cloud app, which with AUTH_GOOGLE_SECRET adds Google sign-in and the Google Calendar connection; unset, neither appears. |
-| `AUTH_GOOGLE_SECRET` | Yes | Google OAuth client secret | The client secret of that Google OAuth app. |
-| `AUTH_MICROSOFT_ID` |  | Microsoft Entra app (client) id | The application (client) ID of a Microsoft Entra app, which with AUTH_MICROSOFT_SECRET adds Microsoft sign- in and the Outlook calendar connection; unset, no Microsoft option appears. |
-| `AUTH_MICROSOFT_SECRET` | Yes | Microsoft Entra client secret | The client secret value (not its ID) of that Microsoft Entra app. |
-| `AUTH_MICROSOFT_TENANT` |  | Microsoft Entra directory (tenant) id | The Microsoft directory (tenant) ID that Microsoft sign-in and calendars are pinned to; it admits nobody by itself. |
+| Setting | Secret | What the installer asks | What it is for | Where to get it |
+| --- | --- | --- | --- | --- |
+| `RECALL_REGISTRY_USERNAME` |  | Registry username, only for private images (blank = public) | The user name of the read-only registry credential this install pulls Arctic's images with, also used by the updater and the update check; blank reads the registry anonymously, which works only for public images. | Only for private images. Foxden's images are public.. Blank: Pulls without signing in, which is all public images need. |
+| `RECALL_REGISTRY_TOKEN` | Yes | Registry pull token, only for private images (blank = public) | The token of that registry credential, such as a GitHub token with only the `read:packages` scope; rotate it together with RECALL_REGISTRY_USERNAME. | Only for private images. Foxden's images are public.. Blank: Pulls without signing in. |
+| `ARCTIC_BASIC_AUTH_USER` |  | Basic-Auth username for the interim gate | The user name of the password gate the built-in Caddy edge puts in front of the whole site, with ARCTIC_BASIC_AUTH_HASH. | Any username for Arctic's interim sign-in gate.. Blank: `arctic`. |
+| `AUTH_GOOGLE_ID` |  | Google OAuth client id | The OAuth client ID of a Google Cloud app, which with AUTH_GOOGLE_SECRET adds Google sign-in and the Google Calendar connection; unset, neither appears. | [console.cloud.google.com](https://console.cloud.google.com/apis/credentials). Blank: Google sign-in and the Google features are off; add the client later on Admin's Connections page. |
+| `AUTH_GOOGLE_SECRET` | Yes | Google OAuth client secret | The client secret of that Google OAuth app. | [console.cloud.google.com](https://console.cloud.google.com/apis/credentials). Blank: Off, with the client ID. |
+| `AUTH_MICROSOFT_ID` |  | Microsoft Entra app (client) id | The application (client) ID of a Microsoft Entra app, which with AUTH_MICROSOFT_SECRET adds Microsoft sign- in and the Outlook calendar connection; unset, no Microsoft option appears. | [entra.microsoft.com](https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade). Blank: Microsoft sign-in is off; add the app later on Admin's Connections page. |
+| `AUTH_MICROSOFT_SECRET` | Yes | Microsoft Entra client secret | The client secret value (not its ID) of that Microsoft Entra app. | [entra.microsoft.com](https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade). Blank: Off, with the client ID. |
+| `AUTH_MICROSOFT_TENANT` |  | Microsoft Entra directory (tenant) id | The Microsoft directory (tenant) ID that Microsoft sign-in and calendars are pinned to; it admits nobody by itself. | The Microsoft 365 directory (tenant) ID, a GUID on the Entra app's Overview.. Blank: Off, with the client ID. |
 
 ## Created at install
 
@@ -34,7 +34,7 @@ Random secrets the installer creates. Keep a copy: restoring a backup needs the 
 | --- | --- | --- |
 | `BOT_SERVICE_SECRET` | Yes | The shared secret that signs the app's requests to the bot service and the bot's callbacks to the app; the same value in the app and every bot container, and without it bots refuse every request. |
 | `AUTH_SECRET` | Yes | The secret that signs sign-in sessions and, while CALENDAR_TOKEN_KEY is unset, the key calendar tokens and transcripts are encrypted with; changing it signs everyone out and can make stored transcripts unreadable. |
-| `ARCTIC_UPDATER_SECRET` | Yes | The secret the app and its updater sidecar share to sign update and restart requests; unset, Settings, Updates cannot update or restart Arctic. |
+| `ARCTIC_UPDATER_SECRET` | Yes | The secret the app and its box updater share to sign update and restart requests; unset, Settings, Updates cannot update or restart Arctic. |
 | `ARCTIC_BASIC_AUTH_HASH` | Yes | The bcrypt hash of that gate's password, from `caddy hash-password`, with every `$` doubled to `$$` in this file. |
 | `CRON_SECRET` | Yes | The secret a scheduled job sends in the `X-Cron-Secret` header to call Arctic's cron endpoints (calendar sync, the CRM backfill and the fleet check); unset, those endpoints answer 503. |
 | `ARCTIC_SETUP_TOKEN` | Yes | The token in the one-time setup link (`/signin?setup=<token>`) that creates the first manager account; blank, nobody can create that account, and it is not needed once a manager exists. |
@@ -61,12 +61,12 @@ The app works without these. A new install starts each one as it is in the examp
 | `FOXDEN_INGRESS` |  | `shared` when `foxden init` installed Arctic behind one proxy shared with other products, written by the installer; blank is a standalone install with its own edge. | Unset |
 | `TAG` |  | The image tag every service of this product runs, a commit SHA or `latest`; `foxden update` moves it and `foxden config set TAG` pins it. | `latest` |
 | `COMPOSE_FILE` |  | The Compose files this install runs, separated by `:`, written by `foxden init` so the scripts and a plain `docker compose` run the same stack. | Unset |
+| `BOX_POSTGRES` |  | The box's one Postgres server the product's database lives on (foxden-postgres); blank means the product's own db service. | Unset |
 | `UPDATER_MIN_FREE_GB` |  | The free disk space, in GB, the updater requires before it applies an update. | `4` |
 | `ARCTIC_AUTO_UPDATE` |  | `1` turns automatic updates on for a fresh install; once a manager chooses in Settings, Updates, that choice wins over this line. | Unset |
 | `CRM_WEBHOOK_SCOPED` |  | `1` also sends meetings not shared with the whole organization, each naming who may read it, for a receiver that enforces that list itself; Fennec refuses them. | Unset |
 | `IMPORT_DIR` |  | The folder where an imported recording waits while it is converted and transcribed. | an `arctic-imports` folder in the system's temporary folder |
 | `ARCTIC_IMPORTS` |  | `off` turns importing recordings off for everyone, for a server open to strangers; any other value, blank included, leaves imports on. | Unset |
-| `YT_DLP_PATH` |  | The `yt-dlp` program that reads YouTube, Vimeo and Loom links when a recording is imported from one. | the `yt-dlp` found on the path, which the image carries |
 | `CODEFOX_APEX` |  | The domain every suite product's address is built from, such as `example.com` for `crm.example.com`; a bare domain with no scheme, and it never turns a feature on by itself. | Unset |
 
 ## Set by Foxden
@@ -75,7 +75,7 @@ The same on every install. Do not change these.
 
 | Setting | Secret | What it is for | Default |
 | --- | --- | --- | --- |
-| `COMPOSE_PROFILES` |  | The optional Compose services to run, comma separated: `tls` adds the built-in Caddy edge on ports 80 and 443, and `updater` adds the update sidecar; unset, neither runs and a proxy on the host fronts the app. | Unset |
+| `COMPOSE_PROFILES` |  | The optional Compose services to run, comma separated: `tls` adds the built-in Caddy edge on ports 80 and 443, and updates are the box updater's, which needs no profile; unset, no edge runs and a proxy on the host fronts the app. | Unset |
 
 ## Set once
 
@@ -91,7 +91,6 @@ The installer does not manage these. It writes some of them itself: the links to
 
 | Setting | Secret | What it is for | Default |
 | --- | --- | --- | --- |
-| `ARCTIC_FEATURES` |  | Optional features to turn on, as a comma-separated list of ids: `sidecar`, `brand-moment`, `agent-assist` and `agent-assist-jev` (each later one needs the one it builds on); unset, none of them is on. | Unset |
 | `AUTH_TRUST_HOST` |  | Tells the sign-in library to trust the host a proxy forwards; Arctic already trusts it in its code, so this line changes nothing. | `true` |
 | `CALENDAR_TOKEN_KEY` | Yes | The key that stored calendar connections and transcript text are encrypted with; unset, AUTH_SECRET is used, and changing whichever is in use without CALENDAR_TOKEN_KEY_PREVIOUS set to the old value makes them unreadable. | Unset |
 | `AUTH_OIDC_ID` |  | The client ID registered with an OpenID Connect provider, which with AUTH_OIDC_SECRET and AUTH_OIDC_ISSUER adds sign-in through that provider. | Unset |
@@ -113,11 +112,10 @@ The installer does not manage these. It writes some of them itself: the links to
 | `CRM_WEBHOOK_FOLLOW_VISIBILITY` |  | `1` also tells the CRM to drop a meeting (`meeting.deleted`) that is deleted or no longer shared with the whole organization; leave it unset for Fennec. | Unset |
 | `LIBRARY_ORIGIN` |  | The address of Vulpes, such as `https://library.example.com`, for the app switcher and as where meetings are filed once LIBRARY_ARCTIC_SECRET is set; it is never worked out from CODEFOX_APEX, so set it to pair Arctic with Vulpes. | Unset |
 | `LIBRARY_ARCTIC_SECRET` | Yes | The secret Arctic and Vulpes share (32 or more characters, the same value as Vulpes' LIBRARY_ARCTIC_SECRET), which with LIBRARY_ORIGIN turns on filing meetings shared with the whole organization as pages in Vulpes; unset, nothing goes to Vulpes. | Unset |
-| `RAISE_EXTERNAL` |  | `1` lets the in-call `raise` command also report Linear and failing GitHub runs; unset, it answers only from earlier meetings in the same series, whatever the Linear and GitHub keys below are set to. | Unset |
-| `LINEAR_API_KEY` | Yes | A Linear personal API key (read access is enough) so the in-call `raise` command can report urgent and overdue Linear issues; unset, that source is off. | Unset |
-| `LINEAR_TEAM_KEY` | Yes | Limits those Linear issues to one team, by its key (such as `ENG`); unset, every team the API key can read. | Unset |
-| `GITHUB_TOKEN` | Yes | A GitHub token with read access to Actions on GITHUB_REPOS, so the in-call `raise` command can report failing runs; unset, that source is off. | Unset |
-| `GITHUB_REPOS` |  | Up to five GitHub repositories, as comma-separated `owner/name`, whose failing runs on the default branch in the last 24 hours the in-call `raise` command reports; needs GITHUB_TOKEN. | Unset |
+| `GROWTH_ORIGIN` |  | The address of Swift, the marketing app (campaigns, sign-up forms and their audience), for the app switcher; CODEFOX_APEX never fills it. | Unset |
+| `GROWTH_ARCTIC_SECRET` | Yes | The secret Arctic and Swift share (the same value as Swift's GROWTH_ARCTIC_SECRET), which lets Swift ask for a member's booking link to put in an outreach email; unset, Swift's door is closed. | Unset |
+| `SECHURA_ORIGIN` |  | The work management app address for the app switcher. Leave blank to hide its tile. | Unset |
+| `ARCTIC_SECHURA_SECRET` | Yes | The secret Arctic and Sechura share (the same value as Sechura's ARCTIC_SECHURA_SECRET), which with SECHURA_ORIGIN lets a person put a meeting's action items on a board, and ticks one off when it is finished there; unset, nothing is offered. | Unset |
 | `BRAND_NAME` |  | The product name Arctic shows in its pages, emails and notetaker, for a white-labelled install. | `Arctic` |
 | `BRAND_DESCRIPTOR` |  | The word shown beside the name in the logo lockup; dropped when BRAND_NAME changes the name. | `Meet` |
 | `BOT_NAME` |  | The name the notetaker types in when it joins Teams and Zoom calls (a signed-in Google Meet join shows the bot account's own name). | BRAND_NAME followed by `Notetaker` |
@@ -158,3 +156,4 @@ The installer does not manage these. It writes some of them itself: the links to
 | `BOT_BRAND_TILE_DIR` |  | The folder of rendered art the notetaker's camera tile shows (made by `scripts/render-tile-cards.mjs`); point it at your own to white-label the tile. | `/app/assets/tile` |
 | `STT_THREADS` |  | The processor threads the bundled speech-to-text service uses for each request; set it to `1` on a two-core server that runs one bot. | `2` |
 | `STT_PARALLEL` |  | How many recordings the bundled speech-to-text service transcribes at once. | `2` |
+| `STT_IDLE_UNLOAD_SEC` |  | Seconds with no transcription before the speech-to-text model leaves memory; the next request loads it again in a few seconds. `0` keeps it loaded. | `600` |

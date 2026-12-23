@@ -4,13 +4,18 @@ import { CardBody, CardHeader } from "@brand/react/Card";
 import { Card, Chip, Field, Input, buttonClass } from "@brand/react/controls";
 import { GoogleMark, Icon, MicrosoftMark } from "@brand/react/icons";
 import { RefreshStatus } from "@/components/refresh-status";
+import { EmptyState } from "@brand/react/feedback";
+import { ConnectedPairs, OtherApps } from "@/components/integrations";
+import { Disclosure } from "@/components/ui";
 import { DemoKeepsOff, ServerActionsOff } from "@/components/server-actions-off";
-import { ServerOpDialog } from "@/components/server-op";
+import { ServerOpButton, ServerOpDialog, ServerOpFailures } from "@/components/server-op";
 import { WorkspaceHeader } from "@/components/workspace";
 import { emailSignInConfig } from "@/config/env";
+import { connectAsk, connectedPairs, filesKept, installedIntegrations, productsToWire, whatOthersAdd } from "@/lib/integrations";
 import { requireAdmin } from "@/lib/session";
 import { isDemoVisitor, maySetUp } from "@/modules/signin/demo-door";
 import { loadWorkspace } from "@/lib/workspace";
+import { placeOfApp } from "@/modules/today/gather";
 import { CopyField } from "@brand/react/copy";
 import { controlState, tryControlRead } from "@/modules/server-control/client";
 import { redirectsView } from "@/modules/server-control/readers";
@@ -21,19 +26,19 @@ export const dynamic = "force-dynamic";
 
 const names = new Intl.ListFormat("en-GB", { style: "long", type: "conjunction" });
 
+const SWIFT_MAIL_SERVICES = "Swift Growth may also send through mail services of its own, set in Swift under Settings › Server › Email.";
+
 interface Shared { tone: "success" | "warning" | "neutral"; state: string; detail: string; set: boolean }
 
 /**
- * One shared thing across the products that report it: who has it, who needs it, who could have it. The label is
- * the one each product reports it under (`@codefox/shared/contracts/config-state.ts`), so this page and Products
- * can never name a thing two ways.
+ * The label is the one each product reports it under (`@codefox/shared/contracts/config-state.ts`), so this
+ * page and Products never name a thing two ways.
  */
 function shared(products: readonly SetupProduct[], label: string): Shared {
   const lines = products.flatMap((product) => product.lines.filter((line) => line.label === label).map((line) => ({ name: product.name, tone: line.tone })));
   const of = (tone: "ready" | "attention" | "optional") => lines.filter((line) => line.tone === tone).map((line) => line.name);
   const [ready, missing, open] = [of("ready"), of("attention"), of("optional")];
   if (lines.length === 0) return { tone: "neutral", state: "Not reported", detail: "No product reports this yet.", set: false };
-  // Up to three names in full; more are counted, so a card stays one short line however many products there are.
   const some = (who: readonly string[]) => (who.length <= 3 ? names.format(who) : `${who.length} products`);
   const detail = [
     ready.length > 0 ? `Working in ${some(ready)}.` : null,
@@ -45,7 +50,6 @@ function shared(products: readonly SetupProduct[], label: string): Shared {
   return { tone: "success", state: "Connected", detail, set: true };
 }
 
-/** One thing every product shares: its mark and name, its state and the button that changes it, then what it is for and who uses it. */
 function Tile({ id, mark, name, about, state, action }: { id: string; mark: ReactNode; name: string; about: string; state: Shared; action: ReactNode }) {
   return (
     <Card id={id}>
@@ -59,15 +63,14 @@ function Tile({ id, mark, name, about, state, action }: { id: string; mark: Reac
 }
 
 /**
- * What every product on this server shares, each set once and each a button (product owner: actions,
- * not lines to copy): the email sender, the Google and Microsoft clients, the AI providers. A change is saved on the
- * server by the same `foxden` command the CLI runs, through the control service, and the products that use it are
- * restarted. While server actions are off the page shows what is set, without buttons.
+ * A change runs the same `foxden` command the CLI runs, through the control service, and restarts the products
+ * that use it. While server actions are off the page has no buttons. `lib/integrations.ts` is the one list of
+ * pairs.
  */
 export default async function ConnectionsPage() {
   const admin = await requireAdmin();
   const [products, workspace, control] = await Promise.all([readSetup(), loadWorkspace(), controlState()]);
-  // The playground's shared demo shows what is set and changes none of it (`maySetUp`).
+  // The demo shows what is set and changes none of it.
   const demo = isDemoVisitor(admin);
   const canAct = maySetUp(admin) && control.state === "on";
   const offers = (op: string) => canAct && control.info!.ops.includes(op);
@@ -75,22 +78,50 @@ export default async function ConnectionsPage() {
   const providers = workspace.providers?.length ?? 0;
   const [email, google, microsoft] = [shared(products, "Email"), shared(products, "Google"), shared(products, "Microsoft")];
   const verb = (state: Shared) => (state.set ? "Change" : "Set up");
-  // The addresses a provider must be told about before its client works: the server's own list, so nobody looks
-  // for them in a terminal. Empty when the server does not offer the read.
+  // The return addresses a provider must be told about before its client works. Empty when the server does not
+  // offer the read.
   const redirects = control.state === "on" && control.info.reads.includes("redirects") ? redirectsView(await tryControlRead("redirects")) : { google: [], microsoft: [] };
   const register = (urls: readonly string[], where: string) => urls.length > 0 && <div className="grid gap-2">
     <p className="fx-hint">In {where}, add each of these as an authorised redirect address:</p>
     {urls.map((url) => <CopyField key={url} label={`Redirect address ${url}`} value={url} />)}
   </div>;
 
+  const emailAbout = [
+    "Sign-in links, invitations and each product's own mail.",
+    products.some((p) => p.app === "growth") ? SWIFT_MAIL_SERVICES : "",
+  ].filter(Boolean).join(" ");
+
+  const installed = workspace.products.map((product) => product.id);
+  const mirrors = workspace.products.flatMap((product) => (product.mirror ? [product.mirror] : []));
+  const integrations = installedIntegrations(installed, mirrors);
+  const pairs = connectedPairs(integrations);
+  const working = pairs.filter((pair) => pair.state === "working").length;
+  const others = whatOthersAdd([...installed, "management"]);
+
   return (
     <div className="admin-page">
-      <WorkspaceHeader title="Connections" description="What every product on this server shares, each set once." actions={<RefreshStatus />} />
+      <WorkspaceHeader title="Connections" description="How your apps work together, and what they share." actions={<RefreshStatus />} />
       {demo && <DemoKeepsOff />}
       {maySetUp(admin) && control.state !== "on" && <ServerActionsOff state={control.state} />}
 
+      <ServerOpFailures />
+
+      {!demo && <Card id="links">
+        <CardHeader title="Your apps, together" count={pairs.length ? `${working} of ${pairs.length}` : undefined} subtitle="What each connection gives you, and something to try." ruled
+          actions={offers("link-set") && integrations.some((item) => item.state === "off")
+            ? <ServerOpButton op="link-set" label="Connect the apps" done="Your apps are connected to each other." confirm={connectAsk(productsToWire(installed, mirrors).map(placeOfApp))} />
+            : undefined} />
+        {pairs.length > 0
+          ? <ConnectedPairs pairs={pairs} files={filesKept(integrations)} label="Connections between your apps" acts={offers("link-set")} restart={(app) => offers("restart")
+            ? <ServerOpButton op="restart" fields={{ product: app }} label={`Restart ${placeOfApp(app)}`} done={`${placeOfApp(app)} is back.`} confirm={`Restart ${placeOfApp(app)}?\n\nPeople using it are cut off for a minute or two.`} /> : null} />
+          : <CardBody><EmptyState bare title="Nothing to connect yet" hint="Connections appear once two apps that work together are installed." /></CardBody>}
+      </Card>}
+      {!demo && others.length > 0 && <Disclosure summary="What another app would add" hint={`${others.length} not on this server`}>
+        <OtherApps apps={others} />
+      </Disclosure>}
+
       <div className="admin-two-columns">
-        <Tile id="email" mark={<Icon name="mail" />} name="Email" about="Sign-in links, invitations and each product's own mail." state={mail ? { ...email, detail: `${email.detail} Admin sends from ${mail.from}.` } : email}
+        <Tile id="email" mark={<Icon name="mail" />} name="Email" about={emailAbout} state={mail ? { ...email, detail: `${email.detail} Admin sends from ${mail.from}.` } : email}
           action={offers("email-set") && (
             <ServerOpDialog op="email-set" trigger={verb(email)} variant={email.set ? "secondary" : "primary"} title="Email sender" description="One sender for every product. Verify the sender's domain with your mail provider first. The products that send email restart when you save." done="The email sender is saved." submit="Save sender">
               <Field label="Sender" hint="The name and address your emails come from."><Input name="from" placeholder="Company <hello@company.com>" defaultValue={mail?.from ?? ""} autoComplete="off" /></Field>

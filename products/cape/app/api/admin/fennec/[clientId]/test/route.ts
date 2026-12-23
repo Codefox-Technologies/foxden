@@ -3,7 +3,6 @@ import { runTest } from "@/lib/fennec/admin";
 
 export const dynamic = "force-dynamic";
 
-/** Plan 06 P1: Test connection — a signed lookup of a number nobody has. POST → { ok, detail }. Logged `admin.fennec.test`. */
 export async function POST(req: Request, ctx: { params: Promise<{ clientId: string }> }) {
   const user = await requireRole(req, "admin", true);
   if (user instanceof Response) return user;

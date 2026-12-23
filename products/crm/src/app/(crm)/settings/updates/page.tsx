@@ -9,9 +9,8 @@ import { SETTINGS_HEADS } from "../heads";
 export const dynamic = "force-dynamic";
 
 /**
- * Settings > Updates: the suite's panel (packages/brand/react/Updates.tsx). Admin only, and only on a Fennec
- * running alone: connected to Codefox Admin, its console updates and restarts every product from one page, so
- * there is no Updates page here (a setting has one home) and this address leads to Admin.
+ * Admin only, and only on a Fennec running alone: connected to Codefox Admin, this address leads to
+ * Admin's page.
  */
 export default async function UpdatesPage() {
   await requireAdmin();

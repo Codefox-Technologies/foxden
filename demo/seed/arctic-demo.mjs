@@ -23,7 +23,7 @@
 // Beyond those five it holds a few weeks of Larkmoor's other meetings, owned by Tamsin, Ruth and Jonah (the PEOPLE,
 // MORE and UPCOMING tables below): standups, customer calls, supplier calls, interviews and 1:1s, some private or
 // shared with admins only, one the notetaker was not admitted to, one nobody recorded, and the ones still to come,
-// plus the glossary and what its scans found, booking links and bookings, reminders, the bell and the activity log.
+// plus the glossary and what its scans found, booking links and bookings, the bell and the activity log.
 // Idempotent: the people are made once, each meeting and each other row only while its own id is absent.
 import { createHash } from "node:crypto";
 import { hash } from "@node-rs/argon2";
@@ -989,22 +989,6 @@ async function main() {
       await tx`insert into glossary_scans (meeting_id, org_id, state, ai, proposed, updated_at) values (${s.id}, ${orgId}, 'done', false, ${proposed}, ${endOf(s).toISOString()}) on conflict do nothing`;
     }
 
-    // "Bring this up in my next call", one waiting for each person, and one already delivered.
-    const reminders = [
-      ["T", "Ask Nina whether Velmora's legal team has signed the NDA", "Velmora", null, 3],
-      ["T", "Mention the two sample chairs are on their way", "Harnwick", meetingId(2), 6],
-      ["R", "Offer Hana a site visit for the bent uprights", "Brennow", null, 0.4],
-      ["J", "Ask Callum for the mill certificates for the replacement uprights", "Hadlow", null, 0.3],
-    ];
-    for (const [i, [who, text, match, deliveredIn, daysAgo]] of reminders.entries()) {
-      const madeAt = new Date(now - daysAgo * DAY);
-      await tx`
-        insert into meeting_reminders (id, org_id, user_id, text, match, created_at, delivered_at, delivered_meeting_id)
-        values (${"rem_" + digest(`reminder:${i}`)}, ${orgId}, ${userIds[who]}, ${text}, ${match}, ${madeAt.toISOString()},
-                ${deliveredIn ? new Date(Math.min(madeAt.getTime() + 5 * DAY, now - 2 * HOUR)).toISOString() : null}, ${deliveredIn})
-        on conflict do nothing`;
-    }
-
     // Booking links and the times people took.
     const typeIds = new Map();
     for (const b of BOOKING_TYPES) {
@@ -1043,11 +1027,21 @@ async function main() {
       if (s.status === "failed") bell.push([s.by, "bot_failed", s, null, new Date(s.start.getTime() + 15 * 60_000)]);
       for (const code of s.shared ?? []) bell.push([code, "meeting_shared", s, PEOPLE[s.by].name, new Date(when.getTime() + 10 * 60_000)]);
     }
+    // Each notice is stored already rendered, as lib/notifications.ts writes it: its topic, fixed sentence, tone and the
+    // meeting's rail link. Arctic sets no group key, so none is set here.
+    const words = (kind, title, actor) => {
+      const name = title?.trim() || "your meeting";
+      if (kind === "notes_ready") return { topic: "notes", tone: "success", title: `Notes are ready for ${name}`, body: null };
+      if (kind === "bot_failed") return { topic: "bot", tone: "danger", title: `The notetaker couldn't join ${name}`, body: "Open the meeting to see why and try again." };
+      return { topic: "shared", tone: "accent", title: `${actor || "Someone"} shared ${name} with you`, body: null };
+    };
     for (const [who, kind, s, actor, at] of bell) {
       const read = kind !== "bot_failed" && now - at.getTime() > 4 * DAY ? new Date(at.getTime() + HOUR).toISOString() : null;
+      const n = words(kind, s.title, actor);
       await tx`
-        insert into notifications (id, user_id, kind, meeting_id, meeting_title, actor_name, read_at, created_at)
-        values (${"ntf_" + digest(`${who}:${kind}:${s.id}`)}, ${userIds[who]}, ${kind}, ${s.id}, ${s.title}, ${actor}, ${read}, ${at.toISOString()})
+        insert into inbox_notices (id, user_id, topic, title, body, href, actor_name, tone, group_key, count, in_inbox, emailed_at, read_at, created_at)
+        values (${"ntc_" + digest(`${who}:${kind}:${s.id}`)}, ${userIds[who]}, ${n.topic}, ${n.title}, ${n.body}, ${`/?meeting=${encodeURIComponent(s.id)}`},
+                ${kind === "meeting_shared" ? actor : null}, ${n.tone}, null, 1, true, null, ${read}, ${at.toISOString()})
         on conflict do nothing`;
     }
 

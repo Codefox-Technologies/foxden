@@ -2,14 +2,9 @@ import { isSameOrigin as sameOrigin } from "@codefox/shared/auth/same-origin.ts"
 import { env } from "@/lib/config/env";
 
 /**
- * The client IP for rate-limit keys: the suite's first-hop wrapper
- * (`firstHopClientIp` in `@codefox/shared/http/client-ip`). Safe because the
- * edge nginx sets XFF to $remote_addr (a single value it controls), not
- * $proxy_add_x_forwarded_for, so the value is not caller-chosen on the
- * production deploy. Any deployment fronting the app with a different proxy
- * MUST preserve that property or a caller could forge the login/setup
- * rate-limit key per request. (The public routes' last-hop reading is
- * `lib/http.ts`'s own, for the same reason: the hop is the vhost's.)
+ * The client IP for rate-limit keys, from the first hop. Safe because the edge nginx sets X-Forwarded-For to
+ * $remote_addr, not $proxy_add_x_forwarded_for. A deployment behind a different proxy must preserve that, or a caller
+ * could forge the login and setup rate-limit key per request.
  */
 export { firstHopClientIp as clientIp } from "@codefox/shared/http/client-ip.ts";
 

@@ -1,7 +1,4 @@
-/**
- * The shared Google-SSO identity layer (Arctic's one-org-per-domain model, ONE-ROOF §1)
- * as a factory; the store and link policy are the product's arguments.
- */
+/** The shared Google SSO layer (one org per domain); the store and link policy are the product's. */
 
 import NextAuth, { type NextAuthConfig, type NextAuthResult } from "next-auth";
 import { createEdgeAuthConfig, type EdgeAuthOptions } from "./edge-config.ts";
@@ -17,9 +14,9 @@ import {
 import { provisionOrRefuse, type TenancyStore } from "../tenancy/store.ts";
 
 /**
- * On an email match with an existing local account: `deny` (default), `require-approval`
- * (deny + `onLinkBlocked`), or `trust-email` (links; turns any email-verification bug into
- * account takeover). A subject-aware store is asked first and is authoritative.
+ * On an email match with an existing local account: `deny` (default), `require-approval` (deny + `onLinkBlocked`),
+ * or `trust-email` (links; turns any email-verification bug into account takeover). A subject-aware store is asked
+ * first and is authoritative.
  */
 export type LinkPolicy = "deny" | "require-approval" | "trust-email";
 
@@ -31,8 +28,8 @@ export interface CreateAuthOptions extends EdgeAuthOptions {
     email: string,
   ) => TenancyPolicy | null | undefined | Promise<TenancyPolicy | null | undefined>;
   /**
-   * Refuse when the resolver finds no tenant (nullish, or empty `allowedDomains`). Needed
-   * because `isDomainAllowed` reads empty as allow-all, so a miss would admit everyone.
+   * Refuse when the resolver finds no tenant. `isDomainAllowed` reads empty as allow-all, so a miss would admit
+   * everyone.
    */
   denyWhenUnresolved?: boolean;
   linkPolicy?: LinkPolicy;
@@ -119,8 +116,8 @@ export function createAuth(options: CreateAuthOptions): NextAuthResult {
 
         const existing = await store.getUserByEmail(email);
         if (existing && linkPolicy !== "trust-email") {
-          // An email match alone is not enough to attach an SSO identity (takeover risk).
-          // A subject-aware store already missed, so this row is not the SSO one.
+          // An email match alone must not attach an SSO identity (takeover risk). A subject-aware store already missed, so
+          // this row is not the SSO one.
           const alreadyLinked = subjectAware
             ? false
             : ((await store.isSsoLinked?.(existing)) ?? true);

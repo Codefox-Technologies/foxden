@@ -1,35 +1,36 @@
 import { readSetup } from "@/modules/setup/service";
 import { revocationReasonSchema, type AppId } from "@codefox/shared/contracts/events.ts";
 import { db } from "@/db/client";
-import { listAudit } from "@/modules/audit/service";
 import {
   grantsForIdentity,
-  listGrants,
   revokeApp,
   setAppRole,
 } from "@/modules/grants/service";
+import { answerAsk } from "@/modules/access-asks/service";
 import {
   getIdentity,
   listIdentities,
-  moveIdentityToOrg,
   setIdentityStatus,
 } from "@/modules/identities/service";
 import {
-  createInvitation,
   listPendingInvitations,
   revokeInvitation,
 } from "@/modules/invitations/service";
-import { createOrg, getOrg, listOrgs, setOrgStatus, suiteCounts, updateOrg } from "@/modules/orgs/service";
-import { IdentityRefused } from "@/modules/identities/service";
+import { MAX_PEOPLE, bringPeopleIn, levelsLike, parseAddresses } from "@/modules/invitations/bring-in";
+import { invitationSenderFor } from "@/modules/invitations/sender";
+import { isDemoVisitor } from "@/modules/signin/demo-door";
+import { configuredApps } from "@/lib/configured-apps";
+import { SUITE_APPS } from "@codefox/shared/apps/registry.ts";
+import { MAIL_OFF_COPY } from "@codefox/shared/email/outcome.ts";
+import { listOrgs } from "@/modules/orgs/service";
 import { describeInvitation, inviteIntoProduct } from "@/modules/provision/service";
 import { roleScope } from "@/modules/mirror/service";
 import { keyExpired, listAllMcpKeys, listMcpKeys, revokeMcpKey } from "@/modules/mcp-keys/service";
 import { listAgentOAuthClients } from "@/modules/mcp-oauth/service";
-import { listInstallCodes, revokeInstallCode } from "@/modules/cli-artifacts/service";
-import { writeAudit } from "@/modules/audit/service";
 import {
   createSubscription,
   deleteSubscription,
+  lastDeliveries,
   listSubscriptions,
 } from "@/modules/suite-events/service";
 import { SUITE_EVENT_TYPES } from "@codefox/shared/contracts/suite-events.ts";
@@ -45,9 +46,8 @@ import {
   ROLE,
   app,
   destructiveWrite,
-  idList,
+  identityOf,
   limit,
-  optionalBool,
   optionalStr,
   read,
   refuseManagement,
@@ -59,37 +59,14 @@ import { serverTools } from "./server-tools";
 import { personalTools } from "./personal-tools";
 
 /**
- * The console's surface, as MCP tools.
- *
- * **No business logic lives here.** Every tool is a thin adapter over the same
- * `src/modules/**` service the console's server actions call, with the same
- * arguments and the same actor. That is not tidiness — it is what makes the
- * invariants hold on this path for free: a client org cannot be granted Fennec
- * through MCP because `grantApp` refuses it, not because a rule was
- * re-implemented here and might drift from the one the console enforces.
- *
- * Three rules this layer owns, because they are true of the channel rather than
- * of any one operation:
- *
- *  1. **Writes need `management:owner`** — enforced in `protocol.ts`, uniformly,
- *     rather than per-tool where one omission is a silent hole.
- *     The one exception is `selfService` (revoke_mcp_key), whose service
- *     scopes a member to their own rows exactly as the console does.
- *  1b. **Destructive tools declare a confirm echo** — `destructiveWrite`
- *     requires one, and `protocol.ts` checks it before anything else runs.
- *  2. **`management` itself cannot be granted or revoked here** (see
- *     {@link ELEVATION_REFUSAL}). Everything else about a person is fair game.
- *  2b. **The playground's demo visitor writes nothing unless the tool says
- *     the demo may** (`demoMayUse`). One shared demo serves every visitor, so
- *     every write refuses them by default: people's status, keys, organizations,
- *     event subscriptions, and everything the console's forms keep off
- *     (`isDemoVisitor`). Only additive exploration that takes nothing from
- *     anyone opts in. Refused at call time; the tool and its parameters stay as
- *     they are.
- *  3. **Arguments are parsed, never cast.** App ids and revocation reasons go
- *     through the shared zod schemas, exactly as the console's actions do — a
- *     model that invents an app name gets a refusal it can read, not a database
- *     error.
+ * **No business logic here**: every tool calls the `src/modules/**` service the console's actions call, so a
+ * rule is enforced once. The channel's own rules:
+ * 1. **Writes need `management:owner`**, enforced in `protocol.ts`. The one exception is `selfService`, whose
+ * service scopes a member to their own rows. Destructive tools declare a confirm echo.
+ * 2. **`management` itself cannot be granted or revoked here** (see {@link ELEVATION_REFUSAL}).
+ * 3. **The demo's visitor writes nothing unless the tool says `demoMayUse`**: one shared demo serves
+ * everybody. Refused at call time; the tool stays listed.
+ * 4. **Arguments are parsed, never cast**: app ids and reasons go through the shared zod schemas.
  */
 
 export { ELEVATION_REFUSAL };
@@ -118,14 +95,15 @@ export const adminToolset: McpToolset = [
       },
     },
     async (_caller, args) => {
+      const most = limit(args, 100, 500);
       const rows = await listIdentities(db, {
         orgId: optionalStr(args, "orgId"),
         email: optionalStr(args, "email"),
         query: optionalStr(args, "query"),
-        limit: limit(args, 100, 500),
+        limit: most + 1,
       });
-      return toolText(
-        rows.map((r) => ({
+      const answer = toolText(
+        rows.slice(0, most).map((r) => ({
           id: r.id,
           email: r.email,
           name: r.name,
@@ -135,6 +113,10 @@ export const adminToolset: McpToolset = [
           lastLoginAt: r.lastLoginAt,
         })),
       );
+      if (rows.length <= most) return answer;
+      // Beside the list, never in it: the list stays the array its readers parse.
+      const more = `There are more people than these ${most}. ${most < 500 ? "Ask with a higher limit (at most 500), or narrow" : "Narrow"} the list with query.`;
+      return { ...answer, content: [...answer.content, { type: "text", text: more }] };
     },
   ),
 
@@ -145,7 +127,7 @@ export const adminToolset: McpToolset = [
       description:
         "Get one identity in full: organization, status, sign-in history and live grants, and for an agent its " +
         "suite keys and machine clients (metadata only, never a secret). " +
-        "Takes an identity id (idn_…); list_people with email finds one by address.",
+        "Takes an identity id (idn_…) or an email address.",
       inputSchema: {
         type: "object",
         properties: { identityId: IDENTITY_ID },
@@ -154,13 +136,12 @@ export const adminToolset: McpToolset = [
       },
     },
     async (_caller, args) => {
-      const id = str(args, "identityId");
+      const id = await identityOf(str(args, "identityId"));
       const identity = await getIdentity(db, id);
       if (!identity) return toolError(`No identity ${id}.`);
       const grants = await grantsForIdentity(db, id);
       if (identity.kind !== "agent") return toolText({ ...identity, apps: grants });
-      // An agent's record also holds what it connects with (its People record): its suite keys, metadata only,
-      // leaving out the expired tokens its machine client minted, and its machine clients, never a secret.
+      // Metadata only, never a secret. The expired tokens its machine client minted are left out.
       const [keys, clients] = await Promise.all([listMcpKeys(db, id), listAgentOAuthClients(db, id)]);
       return toolText({
         ...identity,
@@ -171,54 +152,33 @@ export const adminToolset: McpToolset = [
     },
   ),
 
-  read(
-    {
-      name: "list_grants",
-      title: "List access grants",
-      description:
-        "List live per-app access across the suite, newest first. Filter by app or organization. " +
-        "A grant is what a product reads on its next feed poll.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          app: APP_ID,
-          orgId: ORG_ID,
-          limit: LIMIT,
-        },
-        additionalProperties: false,
-      },
-    },
-    async (_caller, args) => {
-      const filterApp = args.app === undefined ? undefined : app(args);
-      return toolText(
-        await listGrants(db, {
-          app: filterApp,
-          orgId: optionalStr(args, "orgId"),
-          limit: limit(args, 100, 500),
-        }),
-      );
-    },
-  ),
-
   write(
     {
       name: "invite_person",
-      title: "Invite a person",
+      title: "Invite people",
       description:
-        "Create an invitation to the suite for an email address, optionally pre-granting apps that apply " +
-        "when they accept. Returns a URL to send them. This service sends no email by design, " +
-        "so you deliver the link however you already talk to that person. A second invitation " +
-        "to the same address replaces the open one (the reply says so); an address that " +
-        "already has an account is refused, since its access is changed with grant_app.",
+        "Bring one person or several into the suite in one call: give email, or emails for a list, and what they " +
+        "can use, either as apps or as like (the same products as a person who is already here). Somebody new " +
+        "gets an invitation that applies when they sign in as that address; somebody who already has an account " +
+        "is given the products they lack, and nothing they hold is lowered or removed. Nothing is emailed unless " +
+        "send is true: then each person gets one email that says who invited them and leads to sign-in, and " +
+        "without it (or where the server has no mail sender, or a mail fails) the reply carries each new " +
+        "person's link to hand over, shown once. A second invitation to an address replaces the open one. " +
+        "people in the reply says what happened for each address.",
       inputSchema: {
         type: "object",
         properties: {
-          email: { type: "string", description: "The address the invitation is for; they must sign in as it." },
-          orgId: { ...ORG_ID, description: "The organization they will belong to (org_…, from list_organizations)." },
-          name: { type: "string", description: "Their display name (optional)." },
+          email: { type: "string", description: "One address to invite; they must sign in as it." },
+          emails: {
+            type: "array",
+            description: `More addresses, up to ${MAX_PEOPLE} in all, each given the same access.`,
+            items: { type: "string" },
+          },
+          orgId: { ...ORG_ID, description: "The organization they will belong to (org_…); leave out for the company itself." },
+          name: { type: "string", description: "The display name for email (optional; not used with emails)." },
           apps: {
             type: "array",
-            description: "Apps granted on acceptance, each role in that app's own vocabulary.",
+            description: "Apps given, each role in that app's own vocabulary.",
             items: {
               type: "object",
               properties: { app: APP_ID, role: ROLE },
@@ -226,8 +186,16 @@ export const adminToolset: McpToolset = [
               additionalProperties: false,
             },
           },
+          like: {
+            ...IDENTITY_ID,
+            description:
+              "Give the same products, at the same levels, as this person holds (idn_…, or their email address). Their level for Admin is never copied. An apps entry for the same app wins.",
+          },
+          send: {
+            type: "boolean",
+            description: "true emails each person. Leave out, or false, to get links and send nothing.",
+          },
         },
-        required: ["email", "orgId"],
         additionalProperties: false,
       },
     },
@@ -244,26 +212,48 @@ export const adminToolset: McpToolset = [
         if (refusal) return toolError(refusal);
         apps.push({ app: target, role: str(record, "role") });
       }
+      const like = optionalStr(args, "like");
+      const likeId = like && (await identityOf(like));
+      if (likeId) {
+        const model = await getIdentity(db, likeId);
+        if (!model || model.kind !== "person") return toolError(`No person ${likeId} to copy access from.`);
+        for (const level of await levelsLike(db, likeId, configuredApps())) {
+          if (!apps.some((entry) => entry.app === level.app)) apps.push(level);
+        }
+      }
 
-      const invitation = await createInvitation(db, {
-        email: str(args, "email"),
-        orgId: str(args, "orgId"),
-        name: optionalStr(args, "name") ?? null,
-        apps,
-        actorIdentityId: caller.identityId,
-      });
+      const one = optionalStr(args, "email");
+      const more = Array.isArray(args.emails) ? args.emails : [];
+      if (more.some((entry) => typeof entry !== "string")) throw new BadArgument("emails must be a list of addresses.");
+      const { people, unreadable } = parseAddresses([one, ...(more as string[])].filter(Boolean).join("\n"));
+      if (unreadable.length > 0) throw new BadArgument(`Not an email address: ${unreadable.join(", ")}.`);
+      if (people.length === 0) throw new BadArgument("Give email, or emails, with at least one address.");
+      const name = optionalStr(args, "name");
+      if (name && people.length === 1) people[0]!.name = name;
+
+      // The shared demo never mails anybody: its visitor gets links.
+      const send = args.send === true && !isDemoVisitor(caller);
+      const inviter = send ? await getIdentity(db, caller.identityId) : null;
+      const brought = await bringPeopleIn(
+        db,
+        { people, orgId: optionalStr(args, "orgId") ?? caller.orgId, apps, actorIdentityId: caller.identityId, send },
+        send ? await invitationSenderFor(db, { name: inviter?.name ?? null, email: caller.email }) : null,
+        (id) => SUITE_APPS.find((entry) => entry.id === id)?.name ?? id,
+      );
+      const links = brought.some((person) => person.url);
       return toolText({
-        ...invitation,
+        people: brought,
         note:
-          "Send this URL to the invitee. It is shown once and cannot be recovered; a lost " +
-          "link is re-issued, not looked up. Acceptance happens by signing in as that address." +
-          (invitation.replaced.length > 0
-            ? " This replaces the earlier open invitation to the same address; its link no longer works."
-            : ""),
+          (brought.some((person) => person.mail === "no_sender") ? `${MAIL_OFF_COPY} ` : "") +
+          (args.send === true && !send ? "The demo sends no email. " : "") +
+          (links
+            ? "Hand each url to its person: it is shown once and cannot be recovered. A person accepts by signing in as that address."
+            : "Nobody has a link to hand over."),
       });
     },
-    // It mints a link and sends nothing, and the console's Invite form is open to the demo too.
-    { demoMayUse: true },
+    // With `send` it emails people outside, so `suite-mcp/outside.ts` keeps that call for a person's yes. The
+    // demo's visitor is never mailed for.
+    { openWorld: true, demoMayUse: true },
   ),
 
   write(
@@ -278,7 +268,7 @@ export const adminToolset: McpToolset = [
         "product itself; for someone who hasn't signed in there yet, it becomes their role on " +
         "first sign-in. The exception is a product that follows this console's roles (Fennec " +
         "with its people managed here): there a change applies within a few minutes, or at once " +
-        "at their next sign-in. The reply says which.",
+        "at their next sign-in. The reply says which. check_access says whether they get in, and why not.",
       inputSchema: {
         type: "object",
         properties: {
@@ -295,16 +285,17 @@ export const adminToolset: McpToolset = [
       const refusal = refuseManagement(target);
       if (refusal) return toolError(refusal);
 
+      const identityId = await identityOf(str(args, "identityId"));
       const result = await setAppRole(db, {
-        identityId: str(args, "identityId"),
+        identityId,
         app: target,
         role: str(args, "role"),
         actorIdentityId: caller.identityId,
       });
       if (result.outcome === "unchanged") return toolText(`Already ${target}:${str(args, "role")}.`);
-      // On a role change too, so a pending invitation is replaced at the new
-      // role (see `setAppRoleAction`).
-      const invitation = await inviteIntoProduct(db, str(args, "identityId"), target);
+      // On a role change too, so a pending invitation is replaced at the new role.
+      const invitation = await inviteIntoProduct(db, identityId, target);
+      if (result.outcome === "granted") await answerAsk(db, identityId, target);
       const scope = await roleScope(target);
       if (result.outcome === "role_changed") {
         if (scope.follows) {
@@ -313,9 +304,7 @@ export const adminToolset: McpToolset = [
               `Invitation: ${describeInvitation(invitation)}`,
           );
         }
-        // A role change moves nothing for an existing member: the product
-        // enforces its own `users.role`. Saying "live on the next poll" here
-        // was false.
+        // A role change moves nothing for an existing member: the product enforces its own `users.role`.
         return toolText(
           `${target}: ${result.previousRole} → ${str(args, "role")} in the console's record. ` +
             `This does not change an existing member's role: change it in the product itself; ` +
@@ -331,8 +320,6 @@ export const adminToolset: McpToolset = [
           `Invitation: ${describeInvitation(invitation)}`,
       );
     },
-    // It pushes an invitation into the target product (inviteIntoProduct). The demo shows product access, and
-    // the console's level control is open to its visitor, so this is the exploration the demo offers.
     { openWorld: true, demoMayUse: true },
   ),
 
@@ -371,7 +358,7 @@ export const adminToolset: McpToolset = [
         );
       }
       await revokeApp(db, {
-        identityId: str(args, "identityId"),
+        identityId: await identityOf(str(args, "identityId")),
         app: target,
         reason: reason.data,
         actorIdentityId: caller.identityId,
@@ -415,7 +402,7 @@ export const adminToolset: McpToolset = [
       }
       const result = await setIdentityStatus(
         db,
-        str(args, "identityId"),
+        await identityOf(str(args, "identityId")),
         status,
         caller.identityId,
       );
@@ -424,75 +411,6 @@ export const adminToolset: McpToolset = [
           ? `Suspended. Revoked: ${result.revokedApps.join(", ") || "no live grants"}.`
           : "Reinstated. Grants are not restored: re-grant what they should hold.",
       );
-    },
-  ),
-
-  write(
-    {
-      name: "move_person_to_org",
-      title: "Move a person to another organization",
-      description:
-        "An identity belongs to exactly one organization. Moving revokes every grant first, " +
-        "because what an app means differs per org; re-grant afterwards.",
-      inputSchema: {
-        type: "object",
-        properties: { identityId: IDENTITY_ID, orgId: { ...ORG_ID, description: "The organization to move them to (org_…, from list_organizations)." } },
-        required: ["identityId", "orgId"],
-        additionalProperties: false,
-      },
-    },
-    async (caller, args) => {
-      await moveIdentityToOrg(db, str(args, "identityId"), str(args, "orgId"), caller.identityId);
-      return toolText("Moved. Every grant was revoked in the process. Re-grant what applies.");
-    },
-  ),
-
-  destructiveWrite(
-    {
-      name: "suspend_people",
-      title: "Suspend several people",
-      description:
-        "Suspend a set of identities in one call (the incident gesture). Each suspension revokes " +
-        "every app that person holds and drops their sessions. Runs one at a time and does not " +
-        "stop at a refusal: the result says which were suspended and which were refused. There " +
-        "is no bulk reinstate; restore people one at a time with set_person_status.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          identityIds: { type: "array", items: { type: "string" }, description: "Identity ids (idn_…)." },
-        },
-        required: ["identityIds"],
-        additionalProperties: false,
-      },
-    },
-    {
-      arg: "identityIds",
-      describe: 'Repeat the number of people as "N people" (e.g. "3 people") to confirm this irreversible action.',
-      expect: (args) =>
-        Array.isArray(args.identityIds) && args.identityIds.length > 0
-          ? `${new Set(args.identityIds.map((v) => (typeof v === "string" ? v.trim() : v))).size} people`
-          : null,
-    },
-    async (caller, args) => {
-      const ids = idList(args, "identityIds");
-      let revoked = 0;
-      const suspended: string[] = [];
-      const refused: string[] = [];
-      for (const id of ids) {
-        try {
-          const result = await setIdentityStatus(db, id, "suspended", caller.identityId);
-          revoked += result.revokedApps.length;
-          suspended.push(id);
-        } catch (error) {
-          if (!(error instanceof IdentityRefused)) throw error;
-          refused.push(`${id}: ${error.message}`);
-        }
-      }
-      return toolText({
-        summary: `Suspended ${suspended.length} of ${ids.length}. Revoked ${revoked} grant${revoked === 1 ? "" : "s"}.`,
-        suspended,
-        refused,
-      });
     },
   ),
 
@@ -543,127 +461,6 @@ export const adminToolset: McpToolset = [
 
   read(
     {
-      name: "get_organization",
-      title: "Get one organization",
-      inputSchema: {
-        type: "object",
-        properties: { orgId: ORG_ID },
-        required: ["orgId"],
-        additionalProperties: false,
-      },
-      description: "Get one organization in full, including its per-app enablement.",
-    },
-    async (_caller, args) => {
-      const id = str(args, "orgId");
-      const org = await getOrg(db, id);
-      return org ? toolText(org) : toolError(`No organization ${id}.`);
-    },
-  ),
-
-  write(
-    {
-      name: "create_organization",
-      title: "Create a client organization",
-      description:
-        "Create a client organization. There is no path here that creates a home org: exactly " +
-        "one exists and the database enforces it. autoProvision defaults to false: a domain " +
-        "mapping says where an address belongs, not that it may get in.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          name: { type: "string", description: "The organization's display name." },
-          slug: { type: "string", description: "Becomes the id, org_<slug>." },
-          domain: { type: "string", description: "Email domain whose addresses belong to it, e.g. example.com (optional)." },
-          autoProvision: {
-            type: "boolean",
-            description: "Whether a new address on that domain may get in without an invitation (default false).",
-          },
-        },
-        required: ["name", "slug"],
-        additionalProperties: false,
-      },
-    },
-    async (caller, args) =>
-      toolText(
-        await createOrg(db, {
-          name: str(args, "name"),
-          slug: str(args, "slug"),
-          domain: optionalStr(args, "domain") ?? null,
-          autoProvision: optionalBool(args, "autoProvision"),
-          actorIdentityId: caller.identityId,
-        }),
-      ),
-  ),
-
-  write(
-    {
-      name: "update_organization",
-      title: "Update an organization",
-      description: "Change name, domain mapping or auto-provisioning. Only the fields you pass change.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          orgId: ORG_ID,
-          name: { type: "string", description: "A new display name." },
-          domain: { type: "string", description: "A new email domain mapping; an empty string removes it." },
-          autoProvision: {
-            type: "boolean",
-            description: "Whether a new address on the domain may get in without an invitation.",
-          },
-        },
-        required: ["orgId"],
-        additionalProperties: false,
-      },
-    },
-    async (caller, args) =>
-      toolText(
-        await updateOrg(db, str(args, "orgId"), {
-          name: optionalStr(args, "name"),
-          domain: args.domain === undefined ? undefined : (optionalStr(args, "domain") ?? null),
-          autoProvision: optionalBool(args, "autoProvision"),
-          actorIdentityId: caller.identityId,
-        }),
-      ),
-  ),
-
-  destructiveWrite(
-    {
-      name: "set_organization_status",
-      title: "Suspend or offboard an organization",
-      description:
-        "Suspending or offboarding revokes every grant held by everyone in it. The home " +
-        "organization cannot be suspended: that would lock everyone out of this console.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          orgId: ORG_ID,
-          status: {
-            type: "string",
-            enum: ["active", "suspended", "offboarded"],
-            description: "suspended or offboarded revokes everyone's grants; active reinstates it, without restoring them.",
-          },
-        },
-        required: ["orgId", "status"],
-        additionalProperties: false,
-      },
-    },
-    {
-      arg: "orgId",
-      expect: (args) =>
-        args.status !== "active" && args.orgId !== undefined ? String(args.orgId) : null,
-    },
-    async (caller, args) => {
-      const status = str(args, "status");
-      if (status !== "active" && status !== "suspended" && status !== "offboarded") {
-        return toolError("status must be active, suspended or offboarded.");
-      }
-      await setOrgStatus(db, str(args, "orgId"), status, caller.identityId);
-      return toolText(`Organization is now ${status}.`);
-    },
-  ),
-
-  read(
-    {
       name: "list_mcp_keys",
       title: "List MCP keys",
       description:
@@ -678,23 +475,6 @@ export const adminToolset: McpToolset = [
         caller.role === "owner" ? await listAllMcpKeys(db) : await listMcpKeys(db, caller.identityId);
       return toolText(rows.map((k) => ({ ...k, thisConnection: k.id === caller.keyId || undefined })));
     },
-  ),
-
-  read(
-    {
-      name: "list_install_codes",
-      title: "List CLI install codes",
-      description:
-        "List foxden CLI install codes, newest first, with their organization, uses, expiry and " +
-        "whether they are revoked. Never the code itself; it is not stored. The id is what " +
-        "revoke_install_code takes.",
-      inputSchema: {
-        type: "object",
-        properties: { orgId: { ...ORG_ID, description: "Only codes minted for this organization." } },
-        additionalProperties: false,
-      },
-    },
-    async (_caller, args) => toolText(await listInstallCodes(db, optionalStr(args, "orgId"))),
   ),
 
   destructiveWrite(
@@ -716,8 +496,7 @@ export const adminToolset: McpToolset = [
       const revoked = await revokeMcpKey(db, {
         id: str(args, "keyId"),
         actorIdentityId: caller.identityId,
-        // The console's rule, verbatim: an owner may revoke anyone's key, a
-        // member only their own.
+        // An owner may revoke anyone's key, a member only their own.
         ownerIdentityId: caller.role === "owner" ? undefined : caller.identityId,
       });
       if (!revoked) return toolError("No live key with that id that you may revoke.");
@@ -726,45 +505,19 @@ export const adminToolset: McpToolset = [
     { selfService: true },
   ),
 
-  destructiveWrite(
-    {
-      name: "revoke_install_code",
-      title: "Revoke a CLI install code",
-      description:
-        "Revoke a foxden CLI install code so any download using it gets a 401. The code row is " +
-        "kept, marked revoked. Minting codes stays in the console.",
-      inputSchema: {
-        type: "object",
-        properties: { installCodeId: { type: "string", description: "Install code id, from list_install_codes." } },
-        required: ["installCodeId"],
-        additionalProperties: false,
-      },
-    },
-    { arg: "installCodeId" },
-    async (caller, args) => {
-      const id = str(args, "installCodeId");
-      const revoked = await revokeInstallCode(db, id);
-      if (!revoked) return toolError("That code is already revoked, or does not exist.");
-      await writeAudit(db, {
-        actorIdentityId: caller.identityId,
-        action: "install_code.revoked",
-        entityType: "cli_install_code",
-        entityId: id,
-      });
-      return toolText("Install code revoked. Any download using it now gets a 401.");
-    },
-  ),
-
   read(
     {
       name: "list_event_subscriptions",
       title: "List event subscriptions",
       description:
         "The URLs the suite event router delivers to: name, URL, which event types (empty means all), " +
-        "enabled. Never the signing secret. Event types: " + SUITE_EVENT_TYPES.join(", ") + ".",
+        "enabled, and how the last delivery to each ended. Never the signing secret. Event types: " + SUITE_EVENT_TYPES.join(", ") + ".",
       inputSchema: NO_ARGS,
     },
-    async () => toolText(await listSubscriptions(db)),
+    async () => {
+      const [subscriptions, last] = await Promise.all([listSubscriptions(db), lastDeliveries(db)]);
+      return toolText(subscriptions.map((row) => ({ ...row, lastDelivery: last.get(row.id) ?? null })));
+    },
   ),
 
   write(
@@ -834,16 +587,6 @@ export const adminToolset: McpToolset = [
 
   read(
     {
-      name: "suite_overview",
-      title: "Suite overview",
-      description: "The dashboard's counts: organizations, identities, live grants.",
-      inputSchema: NO_ARGS,
-    },
-    async () => toolText(await suiteCounts(db)),
-  ),
-
-  read(
-    {
       name: "suite_setup",
       title: "Suite setup",
       description:
@@ -853,38 +596,7 @@ export const adminToolset: McpToolset = [
     async () => toolText(await readSetup()),
   ),
 
-  read(
-    {
-      name: "read_audit",
-      title: "Read the audit log",
-      description:
-        "Read the audit log: who changed what, newest first. Filter to one entity with entityType + entityId " +
-        "(e.g. identity + idn_…) to get that person's whole history.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          entityType: {
-            type: "string",
-            description: "The kind of thing to filter to, e.g. identity, org, app_grant, invitation, cli_install_code.",
-          },
-          entityId: { type: "string", description: "Its id (idn_…, org_…), with entityType." },
-          limit: LIMIT,
-        },
-        additionalProperties: false,
-      },
-    },
-    async (_caller, args) =>
-      toolText(
-        await listAudit(db, {
-          entityType: optionalStr(args, "entityType"),
-          entityId: optionalStr(args, "entityId"),
-          limit: limit(args, 50, 500),
-        }),
-      ),
-  ),
   ...consoleTools,
   ...serverTools,
   ...personalTools,
 ];
-
-export { BadArgument };

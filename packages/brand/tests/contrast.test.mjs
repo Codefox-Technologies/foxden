@@ -1,4 +1,3 @@
-// packages/brand/tests/contrast.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -47,9 +46,8 @@ test('machine accent-ink meets 4.5:1 on light grounds (orange TEXT role)', () =>
   assert.ok(contrastRatio(m.accentInk, den.surfaceLight) >= 4.5);
 });
 
-// Fennec's own theme (Dorian): cool neutrals, the indigo accent,
-// status colours, categorical tags and chart steps, each mode measured on the
-// grounds it is drawn on. products/crm/src/app/globals.css maps them.
+// Fennec's own theme, each mode measured on the grounds it is drawn on. products/crm/src/app/globals.css maps the
+// colours.
 const fennec = products.find(p => p.id === 'fennec');
 for (const [mode, t] of Object.entries(fennec.theme)) {
   const grounds = [t.ground, t.surface, t.surface2];

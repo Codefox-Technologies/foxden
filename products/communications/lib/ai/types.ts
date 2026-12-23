@@ -1,13 +1,13 @@
 export type AiMode = "off" | "draft" | "auto";
 export type HandledBy = "agent" | "people";
-/** "system" is a run Culpeo asked for itself, with no actor: a Slack card's summary (lib/slack/summary.ts). */
-export type AiRunOrigin = "staff" | "agent" | "system";
+/** "system" is only in rows an earlier version wrote: a summary asked for a Slack card. None is made now. */
+type AiRunOrigin = "staff" | "agent" | "system";
 export type AutoStatus = "active" | "suspended" | "n/a";
 /** Why drafts and agent replies cannot run right now: not connected to Admin, or Admin's own answer that it would refuse (client.ts aiBlock). */
 export type AiBlock = "ai_unavailable" | "admin_ai_off" | "admin_no_model" | "admin_refused";
 export type AiEvaluationRecord = { id: string; ranAt: string; provider: string; model: string | null; cases: number; passed: number };
 export type AiKind = "reply" | "summary";
-export type AiState = "queued" | "running" | "ready" | "needs_review" | "failed" | "stale" | "dismissed" | "sent" | "social" | "clarify" | "converse";
+type AiState = "queued" | "running" | "ready" | "needs_review" | "failed" | "stale" | "dismissed" | "sent" | "social" | "clarify" | "converse";
 export type AiPolicy = {
   inboxId: string; mode: AiMode; revision: number; providerConfigured: boolean;
   /** Where AI runs: Codefox Admin's gateway, or nowhere (lib/ai/config.ts). */

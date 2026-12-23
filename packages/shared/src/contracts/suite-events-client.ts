@@ -1,13 +1,16 @@
 /**
- * The producer half of the suite event feed: flush a product's event outbox to Admin.
- * The twin of `createMcpEventProducer` (`./mcp-events-client.ts`), over the same HMAC rail
- * (the pushing app's own feed secret, `${timestamp}.${body}`), for the same reason: the
- * product owns its outbox table, this module owns the wire. Run it from the product's
- * worker or a timer, never on a request path.
+ * The producer half of the suite event feed.
+ * Run it from a worker or a timer, never on a request path.
  */
 
-import { SIGNATURE_HEADER, signBody, signedBodyPayload } from "./hmac.ts";
-import { FEED_HTTP_TIMEOUT_MS, TIMESTAMP_HEADER } from "./feed-client.ts";
+import {
+  SUITE_SUBSCRIPTION_VERSION,
+  suiteSubscriptionAnswerSchema,
+  suiteSubscriptionRequestSchema,
+  type SuiteEventSubscriberApp,
+  type SuiteSubscriptionAnswer,
+} from "./suite-event-subscribers.ts";
+import { FEED_HTTP_TIMEOUT_MS } from "./feed-client.ts";
 import type { AppId } from "./events.ts";
 import { isContentRefusal, postIsolating, type SendOutcome } from "./outbox-isolate.ts";
 import {
@@ -16,9 +19,10 @@ import {
   SUITE_EVENT_VERSION,
   type SuiteEvent,
   type SuiteEventBatch,
+  type SuiteEventType,
 } from "./suite-events.ts";
-
-export const SUITE_EVENTS_INGEST_PATH = "/api/events";
+import { eventsFollow, eventsTell } from "../suite/to-admin-messages.ts";
+import { tellAdmin } from "../suite/to-admin.ts";
 
 export interface SuiteEventOutboxRow {
   id: string;
@@ -68,22 +72,11 @@ export function createSuiteEventProducer(config: SuiteEventProducerConfig) {
   /** One signed POST of these rows. A refusal of the content is told apart from a failure of the delivery. */
   async function send(rows: SuiteEventOutboxRow[]): Promise<SendOutcome> {
     const batch: SuiteEventBatch = { v: SUITE_EVENT_VERSION, events: rows.map((r) => r.event) };
-    const body = JSON.stringify(batch);
-    const timestamp = Math.floor(now().getTime() / 1000).toString();
 
     let response: Response;
     try {
-      response = await fetchImpl(`${origin}${SUITE_EVENTS_INGEST_PATH}`, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          accept: "application/json",
-          [TIMESTAMP_HEADER]: timestamp,
-          [SIGNATURE_HEADER]: signBody(signedBodyPayload(timestamp, body), secret),
-        },
-        body,
-        signal: AbortSignal.timeout(timeoutMs),
-      });
+      const signal = AbortSignal.timeout(timeoutMs);
+      response = await tellAdmin(eventsTell, batch, { app, origin, secret, signal, now, fetchImpl });
     } catch (error) {
       return { kind: "failed", error: error instanceof Error ? error.message : String(error) };
     }
@@ -101,8 +94,8 @@ export function createSuiteEventProducer(config: SuiteEventProducerConfig) {
     let error: string | undefined;
     const note = (message: string) => void (error ??= message);
 
-    // A row for another product would be refused by Admin (the secret is per app); say so here instead, and post the
-    // rest so it cannot hold them back. It stays in the outbox with its failure recorded.
+    // The secret is per app, so Admin would refuse a row for another product: it stays in the outbox with its failure
+    // recorded, and the rest are posted.
     const mine = rows.filter((r) => SUITE_EVENT_PRODUCTS[r.event.product] === app);
     const foreign = rows.filter((r) => SUITE_EVENT_PRODUCTS[r.event.product] !== app);
     if (foreign.length > 0) {
@@ -123,4 +116,49 @@ export function createSuiteEventProducer(config: SuiteEventProducerConfig) {
   }
 
   return { flush };
+}
+
+/** Why an ask got no answer: each one a different thing for a person to do. */
+export type SuiteSubscriptionFailure =
+  /** Admin is older than this message. */
+  | "not_offered"
+  /** Admin did not take the signature, or has no feed secret for the product. */
+  | "refused"
+  /** Admin cannot name the product's origin, so it has nowhere to deliver. */
+  | "no_origin"
+  /** No answer, or a 5xx: tried again. */
+  | "unreachable"
+  /** An answer this side cannot read. */
+  | "unreadable";
+
+export type SuiteSubscriptionResult = { ok: true; answer: SuiteSubscriptionAnswer } | { ok: false; why: SuiteSubscriptionFailure };
+
+/** Asks Admin for the product's subscription. Never throws: run it from a job, which decides when to try again. */
+export async function askSuiteSubscription(input: {
+  adminOrigin: string;
+  /** The product's own feed secret (`CODEFOX_AUTH_FEED_SECRET`). */
+  secret: string;
+  app: SuiteEventSubscriberApp;
+  types: readonly SuiteEventType[];
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+  now?: () => Date;
+}): Promise<SuiteSubscriptionResult> {
+  const ask = suiteSubscriptionRequestSchema.parse({ v: SUITE_SUBSCRIPTION_VERSION, app: input.app, types: [...input.types] });
+  const fetchImpl = input.fetchImpl ?? fetch;
+  const signal = AbortSignal.timeout(input.timeoutMs ?? FEED_HTTP_TIMEOUT_MS);
+  let res: Response;
+  try {
+    res = await tellAdmin(eventsFollow, ask, { app: input.app, origin: input.adminOrigin, secret: input.secret, signal, now: input.now, fetchImpl });
+  } catch {
+    // Never the error itself: it can carry the URL it failed on.
+    return { ok: false, why: "unreachable" };
+  }
+  const json: unknown = await res.json().catch(() => undefined);
+  if (res.status === 404) return { ok: false, why: "not_offered" };
+  if (res.status === 401 || res.status === 403) return { ok: false, why: "refused" };
+  if (res.status === 409 && (json as { error?: unknown } | undefined)?.error === "no_origin") return { ok: false, why: "no_origin" };
+  if (!res.ok) return { ok: false, why: res.status >= 500 ? "unreachable" : "unreadable" };
+  const answer = suiteSubscriptionAnswerSchema.safeParse(json);
+  return answer.success ? { ok: true, answer: answer.data } : { ok: false, why: "unreadable" };
 }

@@ -21,17 +21,12 @@ import type {
   SearchMessagesOpts,
 } from "./types";
 
-/**
- * Provider dispatch: every feature works against GOOGLE_PROVIDER=mock
- * (deterministic sample data, no cloud setup) and =google (real APIs
- * through the caller's connected account). Same shapes either way.
- */
+/** The mock and the real provider return the same shapes. */
 
 export function providerName(): "mock" | "google" | "off" {
   return env().GOOGLE_PROVIDER;
 }
 
-/** The deal's people (its contact) — passed to providers for relevance. */
 export async function dealPeople(tx: DbOrTx, dealId: string): Promise<GooglePerson[]> {
   const row = (
     await tx
@@ -49,8 +44,7 @@ export async function dealPeople(tx: DbOrTx, dealId: string): Promise<GooglePers
   return [{ name: `${row.firstName} ${row.lastName}`.trim(), email: row.email }];
 }
 
-/** Every non-archived contact at a company that has an email — "the whole company". */
-export async function companyPeople(tx: DbOrTx, companyId: string): Promise<GooglePerson[]> {
+async function companyPeople(tx: DbOrTx, companyId: string): Promise<GooglePerson[]> {
   const rows = await tx
     .select({
       firstName: contacts.firstName,
@@ -64,11 +58,7 @@ export async function companyPeople(tx: DbOrTx, companyId: string): Promise<Goog
     .map((r) => ({ name: `${r.firstName} ${r.lastName}`.trim(), email: r.email }));
 }
 
-/**
- * A lead's people for the Gmail panel: the **whole company** when the lead is
- * tied to one (so a rep sees every thread with anyone at that company), else
- * just the lead's own contact. The lead's own contact is always included.
- */
+/** The whole company when the lead is tied to one, else the lead's own contact, who is always included. */
 export async function leadPeople(tx: DbOrTx, leadId: string): Promise<GooglePerson[]> {
   const row = (
     await tx
@@ -101,11 +91,7 @@ export async function leadPeople(tx: DbOrTx, leadId: string): Promise<GooglePers
   return people;
 }
 
-/**
- * A contact's people for the Gmail panel: the whole company when they belong
- * to one (mirrors leadPeople), else just themselves. Contacts without an
- * email still resolve to their company's people.
- */
+/** The whole company when they belong to one, else just themselves. */
 export async function contactPeople(tx: DbOrTx, contactId: string): Promise<GooglePerson[]> {
   const row = (
     await tx
@@ -136,11 +122,7 @@ export async function contactPeople(tx: DbOrTx, contactId: string): Promise<Goog
   return people;
 }
 
-/**
- * Resolve the people (and a stable cache key) for a Gmail-panel subject — a
- * deal, a lead, or a contact. Returns null when no id is given. Shared by the
- * messages / events / signals routes so every panel goes through one path.
- */
+/** With a stable cache key. Null when no id is given. */
 export async function peopleForSubject(
   tx: DbOrTx,
   subject: { dealId?: string | null; leadId?: string | null; contactId?: string | null },
@@ -180,7 +162,7 @@ export async function searchEvents(
   return calendarSearchEvents(accessToken, opts);
 }
 
-/** Mailbox relationship signals for a deal's contact (15-min TTL cache). */
+/** Cached for 15 minutes. */
 export async function relationshipSignals(
   tx: DbOrTx,
   userId: string,
@@ -189,7 +171,7 @@ export async function relationshipSignals(
 ): Promise<RelationshipSignals> {
   const { engagementScore, engagementBands } = await getSettings(tx);
   const weights = engagementScore;
-  // The panel's badge reads the team's bands (`engagement_bands`), as Reports' Engagement tab does.
+  // The team's bands (`engagement_bands`), as Reports' Engagement tab reads them.
   const banded = (signals: RelationshipSignals) => ({ ...signals, bands: engagementBands });
   return withTtlCache(`signals:${userId}:${subjectKey}`, 15 * 60_000, async () => {
     if (providerName() === "mock") {
@@ -204,18 +186,14 @@ export async function relationshipSignals(
   });
 }
 
-/**
- * People-API photo backfill: fill `contacts.avatar_url` for contacts
- * that have an email but no photo yet. Returns how many were updated.
- * Real provider only — the mock has no directory.
- */
+/** Returns how many were updated. Real provider only. */
 export async function importContactPhotos(tx: DbOrTx, userId: string): Promise<number> {
   if (providerName() !== "google") return 0;
   const { accessToken } = await getAccessToken(tx, userId);
   return fillContactPhotos(tx, (email) => peoplePhotoByEmail(accessToken, email));
 }
 
-/** Give each contact with an email and no photo the one `lookup` finds. Never replaces a photo. */
+/** Never replaces a photo. */
 export async function fillContactPhotos(tx: DbOrTx, lookup: (email: string) => Promise<string | null>): Promise<number> {
   const rows = await tx
     .select({ id: contacts.id, email: contacts.email })

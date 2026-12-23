@@ -2,15 +2,11 @@ import { db } from "@/db/client";
 import { getHomeLogo } from "@/modules/brand/service";
 
 /**
- * The company's logo, public on purpose: it is drawn in emails, which a mail client fetches with no session and
- * no signature, and on printed pages a product builds. It is a logo, shown to everybody the company writes to.
- *
- * Only what `saveOrgBrand` accepted is ever served: PNG, JPEG or WebP by the file's own first bytes, 256 KB at
- * most. `nosniff` and the stored type stop a browser reading it as anything else, and the policy stops it doing
- * anything if one did.
- *
- * `?v=` is the start of the image's hash (`logoUrl`), so the address changes when the image does and a copy
- * fetched with one can be kept. Without it the answer is short-lived.
+ * Public on purpose: a mail client fetches the logo with no session and no signature. Only what `saveOrgBrand`
+ * accepted is served, and `nosniff`, the stored type and the policy stop a browser reading it as anything
+ * else.
+ * `?v=` is the start of the image's hash (`logoUrl`), so an answer with one can be kept; without it the answer
+ * is short-lived.
  */
 export const dynamic = "force-dynamic";
 

@@ -1,20 +1,8 @@
 /**
- * Change an existing user's role by email.
- *
- *   DATABASE_URL=... APP_SECRET=... BASE_URL=https://sign.codefox.ai \
- *   ORG_NAME=Codefox EMAIL_BACKEND=none \
- *   npx tsx scripts/promote-user.ts --email ty@codefox.ai --role admin
- *
- * This is the reviewed, committed path for the one case the UI cannot serve:
- * granting the *first* additional admin on an instance whose only admin came
- * from `/setup`. Everything after that is Settings → Users. It exists because
- * `AGENTS.md` forbids hand-editing a database — the change still runs through
- * `setUserRole`, so the last-admin guard applies here exactly as it does in
- * the app, and the statement is code someone reviewed rather than a one-off
- * typed at a psql prompt.
- *
- * In production it runs inside the app image against the stack, the same way
- * the runbook's erasure script does — never against a database by hand.
+ * DATABASE_URL=... APP_SECRET=... BASE_URL=https://sign.example.com \
+ * ORG_NAME=Example EMAIL_BACKEND=none npx tsx scripts/promote-user.ts --email person@example.com --role admin
+ * For granting the first additional admin, which the UI cannot do. It goes through `setUserRole`, so the
+ * last-admin guard applies: never edit the role in the database by hand.
  */
 import { db, sql } from "@/lib/db/client";
 import { LastAdminError } from "@codefox/shared/access";

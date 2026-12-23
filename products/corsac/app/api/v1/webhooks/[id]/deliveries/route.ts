@@ -7,7 +7,6 @@ import { listWebhookDeliveries } from "@/lib/webhooks/service";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-/** GET /api/v1/webhooks/{id}/deliveries — keyset-paginated attempt log, newest first. */
 export async function GET(req: Request, ctx: Ctx): Promise<Response> {
   const key = await requireApiKey(req);
   if (key instanceof Response) return key;
@@ -17,7 +16,7 @@ export async function GET(req: Request, ctx: Ctx): Promise<Response> {
   const row = await requireKeyWebhook(key, id);
   if (row instanceof Response) return row;
   const rows = await listWebhookDeliveries(db, id, {
-    limit: limit + 1, // the extra row decides nextCursor
+    limit: limit + 1,
     before: cursor ?? undefined,
   });
   const page = rows.slice(0, limit);

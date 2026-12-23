@@ -5,10 +5,12 @@ import { notFound } from "next/navigation";
 import AccessCodeControl from "@/components/dashboard/AccessCodeControl";
 import styles from "@/components/dashboard/dashboard.module.css";
 import DocumentActions from "@/components/dashboard/DocumentActions";
+import AllowAddress from "@/components/dashboard/AllowAddress";
 import RecipientActions from "@/components/dashboard/RecipientActions";
 import { statusChipLabel, statusChipTone } from "@/components/dashboard/status";
 import VisibilityControl from "@/components/dashboard/VisibilityControl";
 import ShareControl from "@/components/dashboard/ShareControl";
+import StuckWork from "@/components/dashboard/StuckWork";
 import { eq } from "drizzle-orm";
 import { Person } from "@/packages/brand/react/Avatar";
 import { CardBody, CardFooter, CardHeader, CardSep, SubHead } from "@/packages/brand/react/Card";
@@ -23,7 +25,8 @@ import { Steps, type StepItem } from "@/packages/brand/react/Navigation";
 import { Alert, ReadOnlyNote } from "@/packages/brand/react/Notice";
 import { personHueMap } from "@/packages/brand/react/person-hues";
 import { Timeline, TimelineEvent } from "@/packages/brand/react/Timeline";
-import { documentChain, eventWords, NOT_EMAILED_VERB, STATE_EVENT_LOOK, type StateEvent } from "@/lib/documents/audit-column";
+import { AppAction } from "@/packages/brand/react/OtherApp";
+import { documentChain, eventWords, NOT_EMAILED_VERB, STATE_EVENT_LOOK, type StateEvent } from "@/lib/documents/chain";
 import { users } from "@/lib/db/schema";
 import LinkControl from "@/components/dashboard/LinkControl";
 import { LINK_SHARING_COPY, SHARE_GRANT_COPY, VISIBILITY_COPY, VISIBILITY_FIELD } from "@codefox/shared/access";
@@ -33,15 +36,18 @@ import { canAccessDocument } from "@/lib/auth/require-api-user";
 import { requirePageUser } from "@/lib/auth/require-page-user";
 import { otpRequiredFor } from "@/lib/ceremony/state";
 import { mailIsOff } from "@/lib/config/env";
+import { stuckWork } from "@/lib/jobs/stuck";
 import { db } from "@/lib/db/client";
 import { getDocumentDetail, type TimestampStatus } from "@/lib/documents/queries";
 import {
   isDeliveryConcern,
   mailStatusFor,
+  BLOCK_LABEL,
   mailStatusLabel,
   wasNotEmailed,
   type MailStatus,
 } from "@/lib/documents/mail-status";
+import { emailBlocks } from "@/lib/email/blocked";
 import { documentShareEmails, listDocumentShares } from "@/lib/documents/shares";
 import { getDocumentLink } from "@/lib/documents/links";
 import { listActiveMembers } from "@/lib/members/list";
@@ -149,7 +155,7 @@ async function archivedNoteFor(
     <ReadOnlyNote
       data-testid="archived-note"
       title="Archived"
-      action={canAct ? <ArchivedNoteActions docId={doc.id} title={doc.title} status={doc.status} canRemove={canRemove} inUse={inUse} /> : undefined}
+      action={canAct ? <ArchivedNoteActions docId={doc.id} title={doc.title} status={doc.status} template={doc.kind === "template"} canRemove={canRemove} inUse={inUse} /> : undefined}
     >
       Archived on {on}
       {by ? ` by ${personLabel(by.name, by.email)}` : ""}. It&rsquo;s out of your {what} list; restore it to work on it again.
@@ -226,6 +232,8 @@ export default async function DocumentDetailPage({
   // chain, so "suppressed (test mode)" and "sent, never acknowledged" stop
   // being facts only an audit-log reader could find.
   const mailStatus = await mailStatusFor(db, recipients);
+  // Who Corsac no longer writes to, now: said on a draft too, before it is sent.
+  const blocks = await emailBlocks(db, recipients.map((r) => r.email));
   const mailOff = mailIsOff();
   const notEmailed = (r: RecipientRow) => wasNotEmailed(mailStatus.get(r.id));
   const canSignNow = (r: RecipientRow) => doc.status === "pending" && !!r.signingToken && !r.completedAt && !r.declinedAt;
@@ -235,22 +243,38 @@ export default async function DocumentDetailPage({
   // waiting on YOU, sign without leaving the page.
   const myTurn = doc.status === "pending" ? viewerSigningRow(signers, user.email) : null;
 
-  const mailNote = (recipientId: string) => {
-    const status: MailStatus | undefined = mailStatus.get(recipientId);
-    if (!status) return null;
-    const concern = isDeliveryConcern(status);
+  const live = doc.status === "draft" || doc.status === "pending";
+  const mailNote = (r: RecipientRow) => {
+    const status: MailStatus | undefined = mailStatus.get(r.id);
+    const concern = status ? isDeliveryConcern(status) : true;
+    // On a finished document it matters only where an email did not arrive.
+    const block = live || (status && concern) ? (blocks.get(r.email.toLowerCase()) ?? null) : null;
+    if (!status && !block) return null;
     return (
       <Alert
         data-testid="mail-status"
-        tone={concern ? "warning" : "plain"}
+        tone={concern || block ? "warning" : "plain"}
         size="sm"
         live="off"
-        icon={<Icon name={concern ? "alert" : "mail"} />}
+        icon={<Icon name={concern || block ? "alert" : "mail"} />}
+        action={
+          block === "bounced" && canChange ? (
+            <AllowAddress
+              docId={doc.id}
+              recipientId={r.id}
+              name={personLabel(r.name, r.email)}
+              next={doc.status === "pending" && r.sentAt && !r.completedAt ? "Resend the invite to write to them now." : live ? undefined : "What was held back earlier is not sent again."}
+            />
+          ) : undefined
+        }
       >
-        {mailStatusLabel(status)}
+        {status && (concern || !block) ? mailStatusLabel(status, block) : BLOCK_LABEL[block!]}
       </Alert>
     );
   };
+
+  // Background work on this document that gave up: it runs again only when somebody asks.
+  const stuck = canChange ? await stuckWork(db, { documentId: id }) : [];
 
   // The record's key facts (canon 4.1) and its whole chain, newest first.
   const chain = await documentChain(db, id);
@@ -270,7 +294,7 @@ export default async function DocumentDetailPage({
       ? { label: "Sent", value: "Not emailed", sub: "mail was off" }
       : { label: "Sent", value: firstSent ? fmt(firstSent) : "Not sent yet" },
     signers.length > 0 && {
-      label: doc.ordering === "sequential" ? "Signatures, in order" : "Signatures",
+      label: "Signatures",
       value: `${done.length} of ${signers.length}`,
       sub: lastDone ? `${personLabel(lastDone.name, lastDone.email)} at ${clock(lastDone.completedAt!)}` : undefined,
     },
@@ -279,7 +303,7 @@ export default async function DocumentDetailPage({
       value: <Person name={personLabel(waitingOn.name, waitingOn.email)} hue={hueOf(waitingOn.email)} size="xs" />,
       sub: waitingOn.viewedAt ? `opened ${clock(waitingOn.viewedAt)}` : "not opened yet",
     },
-    { label: "Audit trail", value: `${chain.length} ${chain.length === 1 ? "event" : "events"}`, sub: "hash-chained" },
+    { label: "Created", value: fmt(doc.createdAt) },
   ].filter((f): f is Exclude<typeof f, false | undefined | null | ""> => !!f);
 
   return (
@@ -288,7 +312,7 @@ export default async function DocumentDetailPage({
           what it is, its actions, then its key facts in the band. */}
       <HeadBand composition="record" className={styles.band}>
         <PageHeader
-          back={doc.archivedAt ? { href: "/documents/archive", label: "Archive" } : { href: "/documents", label: "Documents" }}
+          back={doc.archivedAt ? { href: "/documents?status=archived", label: "Archived" } : { href: "/documents", label: "Documents" }}
           title={doc.title}
           state={
             <Chip data-testid="doc-status-chip" tone={statusChipTone(doc.status)}>
@@ -301,15 +325,20 @@ export default async function DocumentDetailPage({
           actions={
             <>
               {sourceLink && (
-                <a href={sourceLink.href} target="_blank" rel="noreferrer" className="fx-btn">
+                <AppAction app={sourceLink.app} href={sourceLink.href}>
                   {sourceLink.label}
-                </a>
+                </AppAction>
               )}
               {/* One filled control per page. */}
               {canChange && doc.status === "draft" && (
                 <Link href={`/documents/${doc.id}/builder`} className="fx-btn fx-btn-primary">
                   Edit document
                 </Link>
+              )}
+              {!sealed && (
+                <a href={withBasePath(`/api/documents/${doc.id}/pdf`)} className="fx-btn">
+                  Download original
+                </a>
               )}
               {canChange && <DocumentActions docId={doc.id} title={doc.title} status={doc.status} kind={doc.kind} canRemove={canRemove} />}
             </>
@@ -370,6 +399,8 @@ export default async function DocumentDetailPage({
               </Alert>
             )}
 
+            {stuck.length > 0 && <StuckWork subject={{ documentId: doc.id }} undone={stuck.map((w) => w.undone)} />}
+
             {sealed && (
               <Card>
                 <CardHeader
@@ -415,6 +446,9 @@ export default async function DocumentDetailPage({
                 <CardFooter
                   actions={
                     <>
+                      <a href={withBasePath(`/api/documents/${doc.id}/pdf`)} className="fx-btn">
+                        Download original
+                      </a>
                       {doc.certificateFileKey && (
                         <a href={withBasePath(`/api/documents/${doc.id}/certificate`)} className="fx-btn">
                           Download certificate
@@ -426,9 +460,9 @@ export default async function DocumentDetailPage({
                         {doc.status === "completed" ? "Download signed PDF" : "Download sealed PDF"}
                       </a>
                       {libraryHref && (
-                        <a href={libraryHref} target="_blank" rel="noreferrer" className="fx-btn">
-                          Open in Vulpes
-                        </a>
+                        <AppAction app="library" href={libraryHref}>
+                          Open in Documents
+                        </AppAction>
                       )}
                     </>
                   }
@@ -443,13 +477,6 @@ export default async function DocumentDetailPage({
                   title="Recipients"
                   count={recipients.length}
                   ruled
-                  actions={
-                    signers.length > 1 ? (
-                      <Chip icon={<Icon name={doc.ordering === "sequential" ? "list-ordered" : "users"} />}>
-                        {doc.ordering === "sequential" ? "In order" : "In parallel"}
-                      </Chip>
-                    ) : undefined
-                  }
                 />
                 {recipients.length === 0 && (
                   <CardBody>
@@ -476,8 +503,9 @@ export default async function DocumentDetailPage({
                             </Chip>
                             {/* This recipient IS the signed-in sender ("I sign
                                 too" in the builder): open the ceremony directly
-                                instead of making them find the invite. */}
-                            {open && isMe && (
+                                instead of making them find the invite. The banner
+                                above has it when it is their turn. */}
+                            {open && isMe && r.id !== myTurn?.id && (
                               <a href={signingHref(r.signingToken!)} target="_blank" rel="noreferrer" className="fx-btn fx-btn-sm">
                                 {r.role === "approver" ? "Approve now" : r.role === "viewer" ? "Review now" : "Sign now"}
                               </a>
@@ -500,7 +528,7 @@ export default async function DocumentDetailPage({
                         {doc.status !== "draft" && (
                           <Steps aria-label={`${personLabel(r.name, r.email)}'s progress`} items={stepItems(r, notEmailed(r), doc.status === "pending")} />
                         )}
-                        {mailNote(r.id)}
+                        {mailNote(r)}
                         {canChange && doc.status === "pending" && !r.completedAt && !r.declinedAt && (
                           <AccessCodeControl
                             docId={doc.id}
@@ -526,36 +554,13 @@ export default async function DocumentDetailPage({
                       {ccs.map((r) => (
                         <div key={r.id} className={styles.ccRow}>
                           <Person name={personLabel(r.name, r.email)} detail={shownAddress(r.email) ?? undefined} hue={hueOf(r.email)} size="sm" />
-                          {mailNote(r.id)}
+                          {mailNote(r)}
                         </div>
                       ))}
                     </CardBody>
                   </>
                 )}
               </Card>
-
-            <Card>
-              <CardHeader title="Document" />
-              <CardBody>
-                <Facts
-                  items={[
-                    { label: "Created", value: fmt(doc.createdAt) },
-                    { label: "Pages", value: doc.pageCount ?? 0 },
-                    { label: "Fields", value: fields.length },
-                    { label: "Signing", value: doc.ordering === "sequential" ? "In order" : "In parallel" },
-                  ]}
-                />
-              </CardBody>
-              <CardFooter
-                actions={
-                  <>
-                    <a href={withBasePath(`/api/documents/${doc.id}/pdf`)} className="fx-btn">
-                      Download original
-                    </a>
-                  </>
-                }
-              />
-            </Card>
           </div>
         }
         aside={
@@ -590,7 +595,7 @@ export default async function DocumentDetailPage({
                 {verifyUrl && (
                   <CardFooter>
                     <span>
-                      Every event&apos;s whole hash is on the <a href={verifyUrl}>verify page</a> and in its evidence
+                      Every event&apos;s whole hash is on the <a className="fx-link" href={verifyUrl}>verify page</a> and in its evidence
                       export.
                     </span>
                   </CardFooter>

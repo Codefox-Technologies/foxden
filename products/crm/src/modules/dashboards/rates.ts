@@ -1,27 +1,17 @@
 import type { ReportFilter, ReportQueryInput } from "@/modules/reporting/report-query";
 
 /**
- * The rates the builder names (Bastian: "compare connection and
- * meeting conversion rates"): each is a report whose measure is a rate, the
- * share of its records that match. Pure, so the builder, the gallery, the
- * templates and the MCP catalogue read one list. Grouped by rep, by source or
- * by week, rates sit side by side; over a date with a bucket, a rate is a line.
- *
- * A reply rate is not here: a synced Gmail message says it was received, not
- * which message it answers, so Fennec cannot tell a reply from any other
- * email (`sent-emails.ts` reads only the direction).
+ * Pure, so the builder, the gallery, the templates and the MCP catalogue read one list. There is no reply
+ * rate: a synced message says it was received, not which message it answers.
  */
 export interface RatePreset {
   key: string;
   title: string;
-  /** What it divides, in a sentence. */
   description: string;
   object: ReportQueryInput["object"];
-  /** Which records the rate is out of. */
   filters?: ReportFilter[];
   /** Which of them count as a match. */
   match: ReportFilter[];
-  /** The date its period is counted on. */
   dateField: string;
 }
 
@@ -71,7 +61,6 @@ export function ratePreset(key: string): RatePreset | undefined {
   return RATE_PRESETS.find((r) => r.key === key);
 }
 
-/** A rate preset as a report query: in the period on its date, grouped as asked. */
 export function rateQuery(
   rate: RatePreset,
   groupBy?: NonNullable<ReportQueryInput["groupBy"]>,

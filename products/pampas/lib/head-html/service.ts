@@ -1,6 +1,7 @@
 import { and, eq, isNotNull } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { forms, formVersions } from "@/lib/db/schema";
+import { growthForms } from "@/lib/db/schema";
 import { coverImageOrigins } from "./cover-origins";
 import { headHtmlWithinLimit } from "./stamp";
 
@@ -12,11 +13,13 @@ export async function headPolicyForKey(
       customHeadHtml: forms.customHeadHtml,
       customHeadHosts: forms.customHeadHosts,
       allowedOrigins: forms.allowedOrigins,
+      growthOrigins: growthForms.origins,
       passwordHash: forms.passwordHash,
       definition: formVersions.definition,
     })
     .from(forms)
     .leftJoin(formVersions, eq(formVersions.id, forms.publishedVersionId))
+    .leftJoin(growthForms, eq(growthForms.formId, forms.id))
     .where(and(
       eq(forms.key, key),
       isNotNull(forms.publishedVersionId),
@@ -32,13 +35,12 @@ export async function headPolicyForKey(
       && form.customHeadHtml !== null
       && form.customHeadHtml.length > 0
       && headHtmlWithinLimit(form.customHeadHtml),
-    // The form's own allowed origins, reused as the set of sites that may FRAME
-    // the hosted page. Not a second list, deliberately: a site already trusted
-    // to create and save responses through the embed is by definition trusted
-    // with this form, and framing it is strictly less privileged than
-    // submitting to it. An empty list — every form until somebody sets one —
-    // keeps `frame-ancestors 'none'` exactly as it was.
-    embedOrigins: form.allowedOrigins,
+    // The form's allowed origins are also the sites that may frame the hosted page. Not a second list, deliberately:
+    // framing is less privileged than submitting. An empty list keeps `frame-ancestors 'none'`.
+    embedOrigins: [...new Set([
+      ...form.allowedOrigins,
+      ...(form.growthOrigins ?? []),
+    ])],
     imageOrigins: form.definition ? coverImageOrigins(form.definition) : [],
   };
 }

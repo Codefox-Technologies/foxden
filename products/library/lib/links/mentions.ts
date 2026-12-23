@@ -1,35 +1,18 @@
 /**
- * A write's unlinked mentions (hardening pass H18; lib/mcp/link-feedback.ts): the known pages a doc names as plain
- * words, found and, when asked, linked in the same save. Pure: nothing here knows which pages exist or who reads them;
- * lib/graph/suggestions.ts' `mentionTargets` says which pages the caller may be told of.
- *
- * - **Certain only** (`certainMatches`, which the gardener's lib/brain/garden/mentions.ts uses too). A name written
- *   whole, in ordinary text, inside one run of text with no link and no code on it; never in a heading, a code block,
- *   raw markdown, the front matter, or between inline HTML tags (`<a ...>the Roadmap</a>`). Whole means against the
- *   block's text, combining marks included, so `**Super**roadmap` and a decomposed `Café` are no mention of "Super" or
- *   "Cafe". Never in a word that is an address, a path or markup: a mention whose whitespace-separated words hold
- *   `@`, `/`, `\`, `[` or `]` (`support@acme.example`, `/docs/roadmap/2026`, `[^roadmap]`, an escaped `\[\[Roadmap\]\]`)
- *   or begin `www.` is none. Never where the words as written hold a bracket or a line break, which no link label can
- *   carry, nor in a table cell a `|`, which would end the cell. Where two names overlap, the longer is the mention
- *   ("Northwind proposal" before "Northwind").
- * - **Only the blocks this write changed**, a block being a paragraph, a list item's line, a table cell or a quote's
- *   paragraph: a block whose text the version before held already is someone's earlier words, so it is never scanned.
- *   An agent appending a line is never told to relink a person's paragraph. A change inside a block makes the whole
- *   block new, so a one-word edit in a paragraph may find a name elsewhere in that paragraph.
- * - **The first mention of each page in each section**, and none in a section that links that page already (by title,
- *   alias or address). Headings are where sections start, as the outline reads them.
- * - **The link to write.** `[[Title]]`, `[[Title|as written]]` where the words differ, and `[[space-slug:Title|as
- *   written]]` for a page in another space; `\|` in a table cell, where a bare `|` ends the cell.
- * - **A name more than one page answers to** (a target with `choices`, lib/graph/suggestions.ts) is found like any
- *   other, so a longer name still wins over a shorter one inside it, but it is never linked here: it is listed with
- *   the link that leads to each page it could mean, for the writer to choose (by title where the title leads there,
- *   else by the page's address). A section linking any of them already holds no such mention.
- * - **What linking rewrites.** The doc is written out again through the codec (`writeBack`): a block it does not link
- *   is written back byte for byte, and a block it links is re-serialised, so it reads the same but its markup may be
- *   spelled the codec's way (`_y_` as `*y*`, a two-space line break as `\`, `&amp;` as `&`). A doc the codec would not
- *   write back exactly as sent is never linked (`rewritable`; CRLF line endings are kept where the whole doc uses
- *   them), and neither is one whose written text would not read back as the doc it was linked into (a cell split by a
- *   label, say): its mentions are only listed.
+ * The known pages a doc names as plain words, found and, when asked, linked in the same save.
+ * mention-targets.ts says which pages the caller may be told of.
+ * - Certain only (`certainMatches`): a name written whole, in one run of ordinary text. Never in a
+ * heading, code, raw markdown, the front matter or between inline HTML tags, never in a word that is an
+ * address, a path or markup, and never where the words hold a character a link label cannot carry. Of
+ * overlapping names the longer wins. A one-word name with a capital must be written with one.
+ * - Only the blocks this write changed, so an agent appending a line is never told to relink a person's
+ * paragraph.
+ * - The first mention of each page in each section, and none in a section that links it already.
+ * - A `|` in a link in a table cell is written `\|`, where a bare one ends the cell.
+ * - A name with `choices` is listed, never linked.
+ * - A linked block is re-serialised, so its markup may be spelled the codec's way; every other block is
+ * byte for byte. A doc the codec would not write back exactly as sent (`rewritable`) is never linked, only
+ * listed.
  */
 import type { Mark, Node } from "@tiptap/pm/model";
 import { Transform } from "@tiptap/pm/transform";
@@ -38,7 +21,6 @@ import { linkable, parseTarget, sentenceAround } from "./parse";
 
 export interface MentionTarget {
   id: string;
-  /** The page's title: what the link names. */
   title: string;
   /** Every name it goes by that is worth linking here (its title among them, unless the title is not). */
   names: string[];
@@ -49,7 +31,7 @@ export interface MentionTarget {
 }
 
 /** A page an unsure name could mean. */
-export interface MentionChoice {
+interface MentionChoice {
   id: string;
   title: string;
   spaceSlug: string | null;
@@ -59,9 +41,7 @@ export interface MentionChoice {
 
 export interface FoundMention {
   target: MentionTarget;
-  /** The words as written. */
   text: string;
-  /** The sentence it sits in. */
   sentence: string;
   /** What to write in its place; for an unsure name, empty: each of `choices` carries its own. */
   link: string;
@@ -69,7 +49,6 @@ export interface FoundMention {
   choices?: Array<{ id: string; title: string; spaceSlug: string | null; link: string }>;
 }
 
-/** A write's text read once: the doc it makes, and the text of every block the version before held already. */
 export interface WriteText {
   markdown: string;
   doc: Node;
@@ -108,7 +87,7 @@ const patternOf = (name: string): RegExp => {
 };
 
 /** A textblock's text as a reader sees it, and where each plain run of text (no link, no code, no inline HTML around it) starts in it. */
-export function readBlock(block: Node): { text: string; runs: Array<{ node: Node; offset: number; at: number }> } {
+function readBlock(block: Node): { text: string; runs: Array<{ node: Node; offset: number; at: number }> } {
   let text = "";
   let html = 0;
   const runs: Array<{ node: Node; offset: number; at: number }> = [];
@@ -146,24 +125,21 @@ function uncertain(text: string, start: number, end: number): boolean {
   return NOT_PROSE.test(words) || words.split(/\s+/).some((w) => /^www\./i.test(w));
 }
 
+/** A one-word title written in lower case is the word, not the page: "two calls" is no mention of a page called Calls. */
+const plainWord = (name: string, written: string) => /^\p{Lu}\S*$/u.test(name.trim()) && !/^\p{Lu}/u.test(written);
+
 export interface BlockMatch<K> {
   key: K;
-  /** Where it is in the block's content (a document position is the block's position + 1 + this). */
   from: number;
   to: number;
-  /** The words as written. */
   text: string;
-  /** Where it starts in the block's text (`readBlock`), for its sentence. */
   start: number;
   /** The run of text it is in, whose marks a link keeps. */
   node: Node;
 }
 
-/**
- * Every certain mention of `names` in a textblock (the header's rule), in reading order, none overlapping: where two
- * overlap the longer is kept. The one matcher for a write's mentions and the gardener's (lib/brain/garden/mentions.ts).
- */
-export function certainMatches<K>(block: Node, names: ReadonlyArray<{ key: K; name: string }>, read = readBlock(block), cell = CELLS.has(block.type.name)): BlockMatch<K>[] {
+/** In reading order, none overlapping: where two overlap the longer is kept. */
+function certainMatches<K>(block: Node, names: ReadonlyArray<{ key: K; name: string }>, read = readBlock(block), cell = CELLS.has(block.type.name)): BlockMatch<K>[] {
   const { text, runs } = read;
   const found: BlockMatch<K>[] = [];
   for (const run of runs) {
@@ -174,7 +150,7 @@ export function certainMatches<K>(block: Node, names: ReadonlyArray<{ key: K; na
       re.lastIndex = 0;
       for (let m = re.exec(runText); m; m = re.exec(runText)) {
         const start = run.at + m.index;
-        if (NOT_A_LABEL.test(m[0]) || (cell && m[0].includes("|")) || uncertain(text, start, start + m[0].length)) {
+        if (NOT_A_LABEL.test(m[0]) || (cell && m[0].includes("|")) || plainWord(name, m[0]) || uncertain(text, start, start + m[0].length)) {
           re.lastIndex = m.index + 1;
           continue;
         }
@@ -209,7 +185,6 @@ export function readWrite(markdown: string, before: string | null): WriteText {
   return { markdown, doc: markdownToDoc(markdown), held };
 }
 
-/** Whether a link already in the section (`[[...]]` or a page's address) names `t` (for an unsure name, any page it could mean). */
 function names(t: MentionTarget, link: { target: string } | { href: string }): boolean {
   if (t.choices) return t.choices.some((c) => names({ id: c.id, title: c.title, names: t.names, spaceSlug: c.spaceSlug }, link));
   if ("href" in link) return PAGE_URL.exec(link.href)?.[1] === t.id;
@@ -245,7 +220,6 @@ function changedBlocks(w: WriteText, each: (block: Node, pos: number, read: Retu
   });
 }
 
-/** One pass over the doc: each section's first unlinked mention of each target, in the blocks this write changed. */
 function scan(w: WriteText, targets: MentionTarget[]): Hit[] {
   const wanted = targets.filter((t) => linkable(t.title)).flatMap((t) => t.names.filter((n) => n.trim()).map((name) => ({ key: t, name })));
   const hits: Hit[] = [];
@@ -297,10 +271,7 @@ const once = (hits: Hit[]): FoundMention[] => {
   return out;
 };
 
-/**
- * The known pages the write names without a link, in the blocks it changed: one entry per target, at its first
- * mention, in reading order, with the link to write.
- */
+/** One entry per target, at its first mention, in reading order, with the link to write. */
 export function findMentions(w: WriteText, targets: MentionTarget[]): FoundMention[] {
   return once(scan(w, targets));
 }
@@ -319,8 +290,8 @@ export function rewritable(w: { markdown: string; doc: Node }): boolean {
 }
 
 /**
- * The attributes that only remember how a block was written (lib/editor/extensions.ts' `sourceAttr`): two docs that
- * differ only in these hold the same.
+ * Two docs that differ only in how a block was written (lib/editor/extensions.ts' `sourceAttr`) hold the
+ * same.
  */
 const SOURCE_ATTRS = new Set(["gap", "end", "indent", "md", "lazy", "marker", "loose", "pad", "num", "setext", "fence", "close", "markup", "delim"]);
 
@@ -332,25 +303,23 @@ const contentOf = (n: Node): unknown => ({
 });
 
 /** Whether two docs hold the same blocks, marks, text and links, however each was written. */
-export function sameContent(a: Node, b: Node): boolean {
+function sameContent(a: Node, b: Node): boolean {
   return JSON.stringify(contentOf(a)) === JSON.stringify(contentOf(b));
 }
 
 /**
- * `doc` (a doc read from `source`, then linked) written out, in `source`'s line endings; null unless what is written
- * reads back as `doc`, so a link the serializer would write wrongly (a label's `|` in a table cell, say) leaves the doc
- * as it was rather than corrupting it. The one way a link is written back, for a write and for the gardener.
+ * In `source`'s line endings; null unless what is written reads back as `doc`, so a link the serializer
+ * would write wrongly leaves the doc as it was rather than corrupting it.
  */
-export function writeBack(source: string, doc: Node): string | null {
+function writeBack(source: string, doc: Node): string | null {
   const written = docToMarkdown(doc);
   if (!sameContent(markdownToDoc(written), doc)) return null;
   return lineEnds(source) === "crlf" ? written.replace(/\n/g, "\r\n") : written;
 }
 
 /**
- * The write with those mentions linked (the first in each section), keeping the words and the marks they wore, and the
- * targets it linked, once each, in reading order; null when it linked none, or when what it would write would not read
- * back as the linked doc (`writeBack`). Only for a write that is `rewritable`.
+ * Null when it linked none, or when what it would write would not read back as the linked doc
+ * (`writeBack`). Only for a write that is `rewritable`.
  */
 export function linkFoundMentions(w: WriteText, targets: MentionTarget[]): { markdown: string; doc: Node; linked: FoundMention[] } | null {
   // An unsure name is scanned with the rest, so a shorter name inside it is no mention, and is never linked.
@@ -367,7 +336,6 @@ export function linkFoundMentions(w: WriteText, targets: MentionTarget[]): { mar
   return written === null ? null : { markdown: written, doc: tr.doc, linked: once(hits) };
 }
 
-/** The text a write's mentions are looked for in: its changed blocks' plain runs, for the database to narrow targets by. */
 export function mentionText(w: WriteText): string {
   const parts: string[] = [];
   changedBlocks(w, (_block, _pos, read) => {

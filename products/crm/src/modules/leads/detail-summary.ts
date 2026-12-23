@@ -164,25 +164,24 @@ export function activityGroup(item: { kind: string; payload?: unknown }): Activi
 }
 
 /**
- * The conversation group of a touch that has happened, else null: a call, a
- * meeting or an email, but not an open or a click (the other side's) and not
- * a meeting still ahead. Last contact and touchpoints on every record page
- * count these, as the leads list's "Last touch" does.
+ * A LinkedIn outreach message: a note whose payload names the linkedin channel,
+ * the way reporting keys it (`linkedinSent`). A plain note carries no channel,
+ * so it is not one.
  */
-export function touchGroup(item: { kind: string; payload?: unknown; occurredAt: Date }, now: Date): "calls" | "emails" | "meetings" | null {
-  if (item.occurredAt > now || item.kind === "email_event") return null;
-  const group = activityGroup(item);
-  return group === "calls" || group === "emails" || group === "meetings" ? group : null;
+function isLinkedinNote(item: { kind: string; payload?: unknown }): boolean {
+  if (item.kind !== "note" || typeof item.payload !== "object" || item.payload === null) return false;
+  return (item.payload as { channel?: unknown }).channel === "linkedin";
 }
 
-/** Entries by the business day they happened on, newest day first, order kept. */
-export function groupByDay<T extends { occurredAt: Date }>(items: T[], dayOf: (at: Date) => string): Array<{ day: string; items: T[] }> {
-  const days: Array<{ day: string; items: T[] }> = [];
-  for (const item of items) {
-    const day = dayOf(item.occurredAt);
-    const last = days[days.length - 1];
-    if (last?.day === day) last.items.push(item);
-    else days.push({ day, items: [item] });
-  }
-  return days;
+/**
+ * The conversation group of a touch that has happened, else null: a call, a
+ * meeting, an email or a LinkedIn message, but not an open or a click (the
+ * other side's) and not a meeting still ahead. Last contact and touchpoints on
+ * every record page count these, as the leads list's "Last touch" does.
+ */
+export function touchGroup(item: { kind: string; payload?: unknown; occurredAt: Date }, now: Date): "calls" | "emails" | "meetings" | "linkedin" | null {
+  if (item.occurredAt > now || item.kind === "email_event") return null;
+  if (isLinkedinNote(item)) return "linkedin";
+  const group = activityGroup(item);
+  return group === "calls" || group === "emails" || group === "meetings" ? group : null;
 }

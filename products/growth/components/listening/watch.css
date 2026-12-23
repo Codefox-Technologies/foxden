@@ -1,0 +1,55 @@
+/* The watch list (listening's DESIGN 3.6): four groups of items, each row its words as tags, a fortnight of mentions
+   as a small chart, and where its mentions go; the form beside the trial of its words. Layout and chassis roles only:
+   every control is the library's. */
+
+.growth-watch { display: grid; gap: var(--fx-space-8); min-width: 0; }
+.growth-watch-group { display: grid; gap: var(--fx-space-2); min-width: 0; }
+.growth-watch-group .fx-list { padding-inline: 0; }
+.growth-watch-group .fx-list-item { padding-inline: 0; }
+.growth-watch-terms { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-1); min-width: 0; }
+.growth-watch-terms > *, .growth-watch-preview > * { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.growth-watch-more { font-size: var(--fx-text-xs); color: var(--fx-muted); }
+.growth-watch-meta { display: inline-flex; align-items: center; gap: var(--fx-space-3); }
+.growth-watch-goes { display: inline-flex; align-items: center; gap: var(--fx-space-2); min-inline-size: 13rem; font-size: var(--fx-text-xs); color: var(--fx-muted); white-space: nowrap; }
+@media (max-width: 639px) { .growth-watch-goes { min-inline-size: 0; } }
+.growth-watch-trend { display: inline-flex; align-items: center; gap: var(--fx-space-3); }
+.growth-watch-count { min-inline-size: 64px; font-size: var(--fx-text-xs); font-variant-numeric: tabular-nums; color: var(--fx-ink-2); text-align: end; white-space: nowrap; }
+.growth-watch-foot {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--fx-space-3) var(--fx-space-8);
+  padding-block-start: var(--fx-space-6); border-block-start: 1px solid var(--fx-line);
+}
+.growth-watch-foot > p { flex: 1 1 24rem; margin: 0; font-size: var(--fx-text-sm); color: var(--fx-muted); }
+.growth-watch-used { flex: 0 1 280px; min-width: 200px; }
+.growth-watch-suggest { display: grid; gap: var(--fx-space-1); }
+.growth-watch-suggest-line { margin: 0; font-size: var(--fx-text-sm); color: var(--fx-muted); }
+
+/* The form in its drawer, and under it the trial of its words (Try these words). */
+.growth-watch-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--fx-space-8); align-items: start; }
+/* The aside sits under the form, set off by a hairline, never a box. */
+.growth-watch-form-aside { display: grid; gap: var(--fx-space-6); align-content: start; min-width: 0; padding-block-start: var(--fx-space-6); border-block-start: 1px solid var(--fx-line-soft); }
+.growth-watch-fortnight { display: grid; gap: var(--fx-space-2); margin: 0; }
+.growth-watch-fortnight > figcaption { display: grid; gap: 2px; font-size: var(--fx-text-sm); color: var(--fx-ink-2); font-variant-numeric: tabular-nums; }
+.growth-watch-fortnight-figures { color: var(--fx-muted); }
+.growth-watch-form-main { display: grid; gap: var(--fx-space-5); min-width: 0; max-inline-size: 720px; }
+.growth-watch-preview { display: flex; flex-wrap: wrap; gap: var(--fx-space-1); margin-block-start: var(--fx-space-2); }
+.growth-watch-preview-kind { color: var(--fx-muted); font-weight: 400; }
+.growth-watch-accounts { display: flex; flex-wrap: wrap; gap: var(--fx-space-2) var(--fx-space-4); }
+.growth-watch-account { display: inline-flex; align-items: center; gap: var(--fx-space-2); }
+.growth-watch-account-label { display: inline-flex; align-items: center; gap: var(--fx-space-2); }
+.growth-watch-state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); margin: 0; margin-inline-end: auto; font-size: var(--fx-text-sm); color: var(--fx-ink-2); }
+
+/* One choice of a few (`OneOf`): segments on a wide screen, a list of choices below 640 px, where a segment cuts a long label. */
+.growth-oneof-narrow { display: none; }
+@media (max-width: 639px) {
+  .growth-oneof-wide { display: none; }
+  .growth-oneof-narrow { display: block; }
+}
+
+/* Archived items, under the four groups, folded away. */
+.growth-watch-archived-line { margin: 0 0 var(--fx-space-3); font-size: var(--fx-text-sm); color: var(--fx-muted); }
+
+/* On a phone the row's words take the width: the fortnight's chart steps out, its count stays. */
+@media (max-width: 639px) {
+  .growth-watch-trend > :not(.growth-watch-count) { display: none; }
+  .growth-watch-count { min-inline-size: 0; }
+}

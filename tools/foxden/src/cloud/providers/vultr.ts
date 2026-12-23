@@ -83,6 +83,8 @@ export const vultr: CloudProvider = {
       {
         env: "VULTR_API_KEY",
         label: "API key",
+        getUrl: "https://my.vultr.com/settings/#settingsapi",
+        getHint: "Enable API, or Add Key on a newer console",
         secret: true,
         // Classic keys are 36 capitals and digits; the range leaves room for the newer access tokens.
         shape: /^[A-Za-z0-9]{30,64}$/,

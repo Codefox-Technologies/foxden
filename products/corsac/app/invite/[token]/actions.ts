@@ -11,15 +11,11 @@ import { db } from "@/lib/db/client";
 import { playgroundOn } from "@/lib/playground";
 
 /**
- * The public invite-accept mutation. Unauthenticated by design — the raw
- * token in the URL is the only credential, so every refusal is written to
- * leak nothing: an unknown token, an expired one and an already-used one
- * all get the SAME sentence. Only the two conditions the visitor can act on
- * — their address already has an account, their password is too short —
- * say what is wrong.
+ * The raw token is the only credential, so an unknown, an expired and a used one all get the same sentence.
+ * Only what the visitor can act on (address taken, password too short) says what is wrong.
  */
 
-export interface AcceptInviteState {
+interface AcceptInviteState {
   error?: string;
 }
 
@@ -31,19 +27,17 @@ export async function acceptInviteAction(
   _prev: AcceptInviteState,
   formData: FormData,
 ): Promise<AcceptInviteState> {
-  // The playground takes no invitation and has no password door (lib/playground.ts).
   if (playgroundOn()) return { error: DEAD_TOKEN_MESSAGE };
   const name = String(formData.get("name") ?? "").trim();
   const password = String(formData.get("password") ?? "");
   if (!name) return { error: "Enter your name" };
-  // Checked here so the policy is a form message rather than a thrown
-  // error; consumeInvite asserts it again before it touches the invite.
+  // Checked here for a form message; consumeInvite asserts it again before it touches the invite.
   if (password.length < MIN_PASSWORD_LENGTH)
     return { error: `Choose a password of at least ${MIN_PASSWORD_LENGTH} characters` };
 
   let user;
   try {
-    // Claim + account creation commit together (consumeInvite's contract).
+    // Claim and account creation must commit together.
     user = await db.transaction((tx) => consumeInvite(tx, token, { name, password }));
   } catch (e) {
     if (e instanceof DuplicateUserError || e instanceof AgentCannotSignInError) return { error: e.message };

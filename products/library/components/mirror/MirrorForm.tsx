@@ -7,9 +7,8 @@ import { guardSubmit, useConfirm } from "@/packages/brand/react/Dialog";
 import { rotateWebhookSecretAction, setMirrorAction } from "@/app/(app)/actions";
 
 /**
- * Setting up a mirrored space's mirror (§5.7), for an admin who manages it. The credential is written
- * once and never shown again. When anyone else can read the space, the admin makes the explicit
- * choice §5.7 asks for (`readersWords`), or nothing is saved.
+ * The credential is written once and never shown again. When anyone else can read the space, nothing is
+ * saved until the admin makes the explicit choice (`readersWords`).
  */
 export function MirrorForm({
   spaceId,
@@ -60,7 +59,6 @@ export function MirrorForm({
   );
 }
 
-/** A new webhook secret, for an admin who manages the mirror: the old one stops working at once. */
 export function RotateWebhookSecret({ spaceId }: { spaceId: string }) {
   const confirm = useConfirm();
   return (

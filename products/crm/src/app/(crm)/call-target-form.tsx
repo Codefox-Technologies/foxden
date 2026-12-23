@@ -17,12 +17,7 @@ const PERIODS = [
 ] as const;
 type Period = (typeof PERIODS)[number]["value"];
 
-/**
- * The targets card's Add a target dialog (configuration plan, Day 3, REP-06):
- * what it counts (any report preset with one number), the value and the
- * period, for whoever the Overview shows. Saving one that exists replaces it;
- * 0 removes it. Outreach calls a day or a week are the calling targets.
- */
+/** Saving a target that exists replaces it; 0 removes it. */
 export function AddTargetForm({ ownerId, measures, current, currencies, defaultCurrency, workingDays }: {
   ownerId?: string;
   measures: Array<{ key: string; title: string; money: boolean }>;

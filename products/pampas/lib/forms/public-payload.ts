@@ -12,12 +12,10 @@ import { env } from "@/lib/config/env";
 import type { FormDefinition, Screen } from "@codefoxai/pampas-core";
 
 /**
- * An uploaded image is stored in the definition as its same-origin path
- * (/api/public/assets/...), which the builder and the hosted page resolve on
- * Pampas' own host. A React embed would resolve it against the customer's
- * site, so the served payload names the forms origin.
+ * An uploaded image is stored as its same-origin path. A React embed would resolve that against the customer's site,
+ * so the served payload names the forms origin.
  */
-export function absoluteAssetUrls(def: FormDefinition, origin: string): FormDefinition {
+function absoluteAssetUrls(def: FormDefinition, origin: string): FormDefinition {
   const abs = <T extends string | undefined>(u: T): T => (u?.startsWith("/api/public/assets/") ? `${origin}${u}` : u) as T;
   const screen = <S extends Screen | undefined>(s: S): S => (s ? { ...s, coverImage: abs(s.coverImage) } : s);
   return {
@@ -33,10 +31,6 @@ export function absoluteAssetUrls(def: FormDefinition, origin: string): FormDefi
   };
 }
 
-/**
- * What a respondent calls the form: its welcome screen's title where it has one, else the form's name.
- * A title that pipes an answer in ("@{field.name}") means nothing before anyone has answered, so it is skipped.
- */
 export function publicFormTitle(pub: { form: Pick<FormRow, "name">; version: Pick<FormVersionRow, "definition"> }): string {
   const welcome = pub.version.definition.screens.welcome?.title?.trim();
   return welcome && !welcome.includes("@{") ? welcome : pub.form.name;
@@ -63,18 +57,9 @@ export async function publicFormDisclosure(pub: { form: FormRow; version: FormVe
   });
 }
 
-/**
- * The public form payload — the exact body GET /api/public/forms/{key}
- * serves, reused by GET /api/public/r/{token} so the two surfaces can't
- * drift: definition + closing state + honeypot + captcha. Never any
- * prefill (§6: prefill is delivered only by the recipient drafts POST).
- */
+/** Never any prefill: that is delivered only by the recipient drafts POST. */
 export async function publicFormPayload(pub: { form: FormRow; version: FormVersionRow }) {
   const def = pub.version.definition;
-  // Respondent-side AI help (grammar fix) is on only when Admin's gateway says
-  // it would serve the call now (not merely that Admin is connected) AND the
-  // form hasn't opted out: the same gate the /assist route enforces
-  // server-side, surfaced here so the renderer never shows a button that fails.
   const [submitted, disclosure, ai] = await Promise.all([
     submittedResponseCount(pub.form.id),
     publicFormDisclosure(pub),

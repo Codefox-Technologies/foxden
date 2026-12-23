@@ -6,7 +6,6 @@ export * from "./documents";
 export * from "./evidence";
 export * from "./library";
 export * from "./mcp-audit";
-export * from "./oauth";
 export * from "./ops";
 export * from "./signatures";
 export * from "./suite-events";

@@ -1,0 +1,55 @@
+/* Lane RD-CS: the cascade's layers, declared first so their order is ours: Sechura's reset sits below the
+   chassis' components layer, and everything unlayered (all of Sechura's own sheets) sits above both. */
+@layer sechura-reset, components;
+/* The suite chassis (packages/brand, through the committed symlink). The one
+   product-specific colour is the Sechura accent, twilight (design lane DS4,
+   O-68), from the brand registry's dormant entry as dist/product-sechura.css,
+   which den.css maps onto --fx-accent*. */
+@import "../packages/brand/dist/core.css";
+@import "../packages/brand/dist/product-sechura.css";
+@import "../packages/brand/css/den.css";
+@import "../packages/brand/css/den-dark.css";
+@import "../packages/brand/css/ui.css";
+@import "../packages/brand/css/kit.css";
+@import "../packages/brand/css/updates.css";
+@import "../packages/brand/css/shell.css";
+@import "../packages/brand/css/bug-report.css";
+@import "../packages/brand/css/palette.css";
+@import "./colours.css";
+@import "./sechura-tokens.css";
+@import "./sechura-controls.css";
+@import "./wl-base.css";
+@import "./views.css";
+@import "./sechura-ui.css";
+@import "./sechura-record.css";
+
+@import "./sechura-screens.css";
+@import "./sechura-configure.css";
+@import "./sechura-surfaces.css";
+@import "./sechura-ai.css";
+@import "./sechura-table.css"; /* lane RD-TB: the board table; last, over the configure layer */
+/* Lane RD-CH: the frame (rail, board head, tabs, toolbar, Home, My Work, inbox), last so it wins. */
+@import "./sechura-frame.css";
+/* Lane RD-TP: templates (the gallery, a template opened, describe and the guided start). */
+@import "./sechura-templates.css";
+/* Lane RD-DD: the one drag grammar (lift, slot, drop line, settle), last so every surface wears it. */
+@import "./sechura-dnd.css";
+@import "../packages/brand/dist/v9/core.css";
+@import "../packages/brand/dist/v9/product-sechura.css";
+@import "../packages/brand/css/den-v9.css";
+
+.sx-offline { position: sticky; inset-block-start: 0; z-index: 20; }
+.sx-reminder-note { flex: 1; min-inline-size: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 600px) {
+  .sx-phone-table .wl-card { gap: var(--sx-space-1); }
+  .sx-phone-table .sx-cf { min-height: var(--sx-space-6); }
+  .sx-phone-table .sx-cf-value:not([data-fill]) { background: transparent; height: auto; min-height: var(--sx-space-6); padding-inline: 0; justify-content: flex-end; }
+  .sx-phone-group { display: flex; align-items: center; gap: var(--sx-space-2); width: 100%; min-height: var(--sx-control-touch); padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+  .sx-phone-group:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 1px; }
+  .sx-phone-group .sx-chevron { flex: none; transition: transform var(--sx-dur-base) var(--sx-ease-enter); }
+  .sx-phone-group[aria-expanded="true"] .sx-chevron { transform: rotate(90deg); }
+  .sx-phone-table > section { display: grid; gap: var(--sx-space-2); grid-template-columns: minmax(0, 1fr); }
+  .sx-phone-table { display: grid; gap: var(--sx-space-2); grid-template-columns: minmax(0, 1fr); overflow-y: auto; min-height: 0; padding-block-end: var(--sx-space-4); }
+  .wl-kanban { scroll-snap-type: x mandatory; }
+  .wl-kanban > * { scroll-snap-align: start; max-inline-size: 90vw; }
+}

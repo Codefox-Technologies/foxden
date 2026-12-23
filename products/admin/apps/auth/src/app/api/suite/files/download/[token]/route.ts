@@ -4,11 +4,9 @@ import { fileDownload, transferRefusal } from "@/modules/suite-files/http";
 import { readRedeemedDownload, redeemTransferToken } from "@/modules/suite-files/service";
 
 /**
- * `GET /api/suite/files/download/<token>`: one of a person's gateway files, by the single-use URL
- * `codefox_download_file` handed out (`curl -o <path> "<url>"`). The token is the whole credential:
- * signed for this file and its owner, live for 15 minutes, redeemed before anything is read, so the
- * URL works once. The answer is always an attachment with `nosniff` and a sandboxing CSP, and the read
- * is audited like every other.
+ * The token is the whole credential: signed for this file and its owner, live for 15 minutes, redeemed before
+ * anything is read, so the URL works once. Always an attachment with `nosniff` and a sandboxing CSP, and the
+ * read is audited.
  */
 export const dynamic = "force-dynamic";
 

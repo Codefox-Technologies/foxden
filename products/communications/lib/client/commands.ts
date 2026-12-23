@@ -4,17 +4,12 @@ import { toast, toastError } from "@/packages/brand/react/Toaster";
 import { write } from "./api";
 
 export type ConversationCommandId = "assign" | "resolve" | "reopen" | "waiting";
-export type ConversationCommand = {
+type ConversationCommand = {
   id: ConversationCommandId;
   label: string;
   change: { assigneeId?: string; status?: ConversationStatus };
 };
 
-// What PATCH /api/conversations/:id will accept from this user, minus no-ops.
-// The route takes a status or an assignee from any active member who can see
-// the inbox (the conversation being loaded proves that). These are the one-step
-// changes; handing it to a teammate is "Assign to…" (InboxWorkspace), which
-// opens the thread's owner menu on the people who can hold it.
 export function conversationCommands(
   conversation: Pick<ConversationSummary, "status" | "assigneeId">,
   user: Pick<StaffUser, "id" | "status">,
@@ -35,14 +30,9 @@ export function conversationCommands(
 export type ConversationChange = { assigneeId?: string | null; status?: ConversationStatus };
 
 /**
- * Answers a conversation change with the suite's toast, and offers Undo: the changed fields put back as they were,
- * against the version the change produced. If somebody moved the conversation on in between, the PATCH refuses with
- * 409 and the undo says so rather than overwriting them.
- *
- * An Undo toast has no clock by default (toast-store.ts); this one is given ten seconds on purpose. It lands on the
- * thread, over the composer's Send button, and the next thing a person does after taking a conversation is reply:
- * a toast that waits there until dismissed is in the way of the very next action. Hovering or focusing the stack
- * (F8) still stops the clock.
+ * Undo writes against the version the change produced, so if somebody moved the conversation on in between it is
+ * refused with 409.
+ * The toast gets ten seconds, unlike other Undo toasts, because it lands over the composer's Send button.
  */
 export function toastConversationChange(
   before: Pick<ConversationSummary, "id" | "contactName" | "status" | "assigneeId">,

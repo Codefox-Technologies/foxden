@@ -11,7 +11,6 @@ import { movePagesUnderAction } from "@/app/(app)/actions";
 
 const count = (n: number) => (n === 1 ? "1 page" : `${n} pages`);
 
-/** Moves the pages under `parentId` and says where they went; false when none could go (the refusal is said). */
 async function moveUnder(pageIds: string[], parentId: string, where: string, one: string | undefined): Promise<boolean> {
   let done: Awaited<ReturnType<typeof movePagesUnderAction>>;
   try {
@@ -33,17 +32,13 @@ async function moveUnder(pageIds: string[], parentId: string, where: string, one
 }
 
 /**
- * Where in this space a page goes (an existing page reached a folder only by a drag in the sidebar, or by
- * keys only the shortcut sheet named): the top of the space or inside a folder or another page (`placesIn`), as the
- * page's own Move dialog offers it. Moving to another space is its own screen, which shows what goes and what stops
- * being shared before it happens, so it is a link here. The row menu opens it for one page and the bulk bar for a pick.
+ * Moving to another space is a link to its own screen, which shows what stops being shared before it
+ * happens.
  */
 export function MoveWithinDialog({ pages, current, places, otherSpaceHref, onMoved, onClose }: {
   pages: Array<{ id: string; title: string }>;
-  /** Where the page sits now (a parent's id, "" for the top), the field's first answer; "" for a pick. */
   current: string;
   places: Array<{ id: string; label: string }>;
-  /** The move screen for one page, offered beside Move. */
   otherSpaceHref?: string;
   onMoved?: () => void;
   onClose: () => void;
@@ -84,10 +79,6 @@ export function MoveWithinDialog({ pages, current, places, otherSpaceHref, onMov
   );
 }
 
-/**
- * An empty folder's way to fill it with pages that already exist (`pagesForFolder`): pick them by name, and each is put
- * inside, with the pages it holds. New pages, folders and files are the head's buttons.
- */
 export function AddExistingPages({ folderId, folder, pages }: { folderId: string; folder: string; pages: Array<{ id: string; label: string }> }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);

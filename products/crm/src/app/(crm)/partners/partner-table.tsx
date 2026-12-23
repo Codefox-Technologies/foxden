@@ -15,10 +15,9 @@ import type { PortalAccountState } from "@/modules/partners/portal-accounts";
 import type { Partner } from "@/modules/partners/service";
 import { hueFor } from "@/common/tones";
 
-/** Money in one cell: the largest currency, and the rest behind a count (never summed). */
+/** The largest currency, and the rest behind a count (never summed). */
 export interface MoneyCell {
   top: string;
-  /** Every currency, for the title of the "+N". */
   all: string;
   more: number;
   negative?: boolean;
@@ -29,16 +28,15 @@ export interface PartnerRowView {
   name: string;
   company: string | null;
   companyId: string | null;
-  /** The company's logo when the partner is an organisation, else the person's face. */
   logo: string | null;
   face: string | null;
   status: Partner["status"];
   kind: Partner["kind"];
-  /** The kind's word when it earns no commission, else null: only those say so (the kind's role). */
+  /** The kind's word when it earns no commission, else null: only those say so. */
   kindBadge: string | null;
-  /** "5%", or a fixed amount, "1 500 USD" (PART-12), or null when no share is set. */
+  /** "5%", or a fixed amount, "1 500 USD", or null when no share is set. */
   commission: string | null;
-  /** The amount is paid per won opportunity: said under it, so the column stays narrow. */
+  /** The amount is paid per won opportunity. */
   perWin: boolean;
   location: string | null;
   agreementSigned: boolean;
@@ -55,20 +53,12 @@ export interface PartnerRowView {
   testRecord: boolean;
 }
 
-/**
- * A list's own-field columns (PART-09): the fields, each row's values drawn by
- * the server page (they edit in place) by record id and key, and the admin's
- * "+" that adds one. The table draws the cells, so its column menus and order
- * reach them.
- */
 export interface CustomColumns {
-  /** `sort`: a money column's sort key (`cf.<key>`), which its heading sorts by (K2). */
   fields: { key: string; label: string; sort?: string }[];
   cells: Record<string, Record<string, ReactNode>>;
   end?: ReactNode;
 }
 
-/** The headings of `custom`'s columns. */
 export function customHeads(custom: CustomColumns | undefined): ReactNode[] {
   return (custom?.fields ?? []).map((f) =>
     f.sort ? (
@@ -83,7 +73,6 @@ export function customHeads(custom: CustomColumns | undefined): ReactNode[] {
   );
 }
 
-/** One row's cells of `custom`'s columns. */
 export function customCells(custom: CustomColumns | undefined, id: string): ReactNode[] {
   return (custom?.fields ?? []).map((f) => (
     <Td key={f.key} data-col={`cf.${f.key}`} className="truncate text-muted-foreground fx-col-secondary">
@@ -95,11 +84,6 @@ export function customCells(custom: CustomColumns | undefined, id: string): Reac
 const statusTone = (s: Partner["status"]) =>
   s === "active" ? "good" : s === "ended" ? "neutral" : "warning";
 
-/**
- * Since, Portal and the kind beside a status only from 1400px: at 1280 the
- * partner's name, the money and the owner's name take the room (the portal
- * state is on the cards and the partner page).
- */
 const WIDE = "max-[1399px]:hidden";
 
 const PORTAL_ICON = { active: LogIn, invited: MailCheck, invite_expired: MailX, disabled: Ban } as const;
@@ -111,11 +95,8 @@ const PORTAL_TONE = {
 } as const;
 
 /**
- * The partners table. Every row is one height whatever it holds: the name's
- * second line is an `fx-cell-sub` (gone when empty, the name then on the row's
- * centre line), and every other cell
- * is one line (money shows its largest currency and counts the rest), so a
- * partner with three currencies sits level with one who has none.
+ * Every row is one height: the name's second line is an `fx-cell-sub`, gone when empty, and money shows
+ * its largest currency and counts the rest.
  */
 export function PartnerTable({
   rows,
@@ -127,17 +108,12 @@ export function PartnerTable({
   custom,
 }: {
   rows: PartnerRowView[];
-  /** The person's column order (column-choice.ts); `hiddenColumns` already holds the ones they hid. */
   order?: readonly string[];
-  /** The widths the person dragged its columns to (Corwin). */
   widths?: Readonly<Record<string, number>>;
-  /** Prop-drilled: this is a client component and the setting is server-read. */
   hiddenColumns?: readonly string[];
   /** Portal access is an admin's to see, as on the partner page. */
   portal: boolean;
-  /** The list's pager, drawn at the card's foot. */
   footer?: ReactNode;
-  /** An admin's own fields as columns (PART-09): their headings, each row's cells by partner id, and the "+" that adds one. */
   custom?: CustomColumns;
 }) {
   const t = useTranslations("partners");
@@ -146,15 +122,11 @@ export function PartnerTable({
   const place = shows("company") || shows("location");
 
   return (
-    // Fixed columns, so a long name or company is cut short rather than
-    // pushing the table wider than the screen. Nine built-in columns, two more
-    // than a usual list, so its scroll floor counts them as two of the team's own.
+    // Fixed columns, so a long name is cut short rather than widening the table. Nine built-in columns, two
+    // more than a usual list, so its scroll floor counts them as two of the team's own.
     <Table className="fx-table-stack table-fixed" footer={footer} wide={(custom?.fields.length ?? 0) + 2}>
       <thead>
         <OrderedRow head order={order} widths={widths} end={custom?.end}>
-          {/* The heading names both lines of the cell, as the Leads list's
-              does: the partner's sort, then the second line's company and
-              region sorts after it, on one line (a heading never wraps). */}
           <Th className="w-[26.5%] fx-col-name">
             <SortLink sortKey="name">{t("table.name")}</SortLink>
             {place ? (
@@ -164,7 +136,6 @@ export function PartnerTable({
               </small>
             ) : null}
           </Th>
-          {/* Wide enough for "Pending" whole: at 8.5% the chip read "Ac…". */}
           {shows("status") && <SortableTh data-col="status" sortKey="status" className="w-[10%]">{t("table.status")}</SortableTh>}
           {shows("commission") && (
             <SortableTh data-col="commission" sortKey="commission" className="fx-col-optional w-[8%] text-right">
@@ -172,9 +143,7 @@ export function PartnerTable({
             </SortableTh>
           )}
           {shows("introduced") && <Th data-col="introduced" className="w-[10%]">{t("table.introduced")}</Th>}
-          {/* Money is per currency and never summed, so there is no one
-              number to order these by. The money columns are as wide as their
-              figures; the room goes to the partner's name. */}
+          {/* Money is per currency and never summed, so there is no one number to order these by. */}
           {shows("pipeline") && (
             <Th data-col="pipeline" className="fx-col-optional w-[10%] text-right" title={t("table.pipeline")}>
               {t("table.pipelineHead")}
@@ -213,7 +182,7 @@ export function PartnerTable({
                     </Link>
                     {r.testRecord ? <TestBadge className="shrink-0" /> : null}
                   </span>
-                  {/* Empty, it takes no room and the name sits on the row's centre line. */}
+                  {/* Empty, it takes no room. */}
                   {place ? (
                     <span className="fx-cell-sub max-sm:hidden">
                       {[shows("company") ? r.company : null, shows("location") ? r.location : null].filter(Boolean).join(" · ")}
@@ -226,8 +195,6 @@ export function PartnerTable({
               <Td data-col="status" className="fx-cell-end">
                 <span className="flex items-center gap-1 whitespace-nowrap">
                   <Badge tone={statusTone(r.status)} className="fx-chip-dot capitalize">{t(`statuses.${r.status}`)}</Badge>
-                  {/* An earning kind (referral) is nearly every partner, so only the
-                      other kinds say so, where there is room beside the status. */}
                   {r.kindBadge ? <Badge tone={hueFor(r.kind)} className={WIDE}>{r.kindBadge}</Badge> : null}
                 </span>
               </Td>
@@ -326,7 +293,6 @@ export function PartnerTable({
   );
 }
 
-/** The largest currency, and "+N" for the others (their figures in its title). */
 export function Money({ cell }: { cell: MoneyCell | null }) {
   if (!cell) return <NoValue />;
   return (
@@ -341,7 +307,6 @@ export function Money({ cell }: { cell: MoneyCell | null }) {
   );
 }
 
-/** Whether the partner uses the portal, as one icon with its state for a title. */
 export function PortalIcon({ state, label }: { state: PortalAccountState; label: string }) {
   const Icon = PORTAL_ICON[state];
   return (

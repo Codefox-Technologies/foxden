@@ -39,36 +39,30 @@ import { Icon } from "@/packages/brand/react/icons";
 import { RowActions } from "@/packages/brand/react/RowActions";
 import SignerScreen from "./SignerScreen";
 
-/**
- * The active signing ceremony (spec §5): document first, consent banner
- * over it, OTP gate when required, guided field walk, type/draw adoption,
- * finish with the legal-effect confirmation, decline under the overflow
- * menu. Every field commit POSTs immediately; no cookies anywhere.
- */
+/** Every field commit POSTs immediately. */
 export interface ActiveCeremony {
   token: string;
   docTitle: string;
-  /** §8: a test document wears its watermark through the whole ceremony. */
+  /** A test document wears its watermark through the whole ceremony. */
   testMode: boolean;
   recipient: { id: string; name: string; email: string; role: string };
   fields: CeremonyField[];
   otpRequired: boolean;
   otpVerified: boolean;
-  /** The sender gave this signer an access code; the document waits behind it. */
+  /** The document waits behind the sender's access code. */
   accessCodeRequired: boolean;
   accessCodeVerified: boolean;
   consented: boolean;
   /** This browser proved the mailbox: a verified code, or signed in to an account at the signer's address. */
   mailboxProven: boolean;
-  /** The marks this mailbox has saved, to offer (told only to a browser that proved the mailbox). */
+  /** Told only to a browser that proved the mailbox. */
   saved: SavedMarks;
   handoffAvailable: boolean;
-  /** The sender allowed delegation and this signer has not started. */
   canDelegate: boolean;
-  /** Which lib/legal.ts wording this document pinned (documents.* columns). */
+  /** The lib/legal.ts wording this document pinned. */
   consentTextVersion: number;
   finishTextVersion: number;
-  /** The organisation's branding, or null/absent for the product's own look. */
+  /** Null for the product's own look. */
   branding?: OrgBranding | null;
   /** Mail is off on this instance (`mailIsOff`): no screen may promise an email. */
   mailOff: boolean;
@@ -94,13 +88,12 @@ export default function CeremonyView({
   const [fields, setFields] = useState<CeremonyField[]>(state.fields);
   const [consented, setConsented] = useState(state.consented);
   const [otpVerified, setOtpVerified] = useState(state.otpVerified);
-  // State, not the props: a code verified on this page proves the mailbox
-  // after the page was rendered, and the saved mark is only named then.
+  // State, not the props: a code verified here proves the mailbox after the page was rendered, and the saved
+  // mark is only named then.
   const [mailboxProven, setMailboxProven] = useState(state.mailboxProven);
   const [saved, setSaved] = useState(state.saved);
   const confirm = useConfirm();
-  // "saved": the initials are the mailbox's saved set, which the server holds
-  // and applies; this page never has their bytes to send or to preview.
+  // "saved": the server holds and applies the initials; this page never has their bytes.
   const [adopted, setAdopted] = useState<{ signature?: Adoption; initials?: Adoption | "saved" }>({});
   const [modalField, setModalField] = useState<CeremonyField | null>(null);
   const [declineOpen, setDeclineOpen] = useState(false);
@@ -113,11 +106,10 @@ export default function CeremonyView({
   const [everyoneDone, setEveryoneDone] = useState(false);
   const viewedSentRef = useRef(false);
   // Nothing is offered for signing before the signer can see it: Continue and the docks wait for the first page
-  // to paint, and a document that cannot be shown (its file store down) never offers them.
+  // to paint, and a document that cannot be shown never offers them.
   const [shown, setShown] = useState(false);
 
-  // Approvers and viewers own no fields: they approve, or acknowledge, and that
-  // is the whole ceremony. Anything else is a signer.
+  // Approvers and viewers own no fields: they approve or acknowledge.
   const reviewRole =
     recipient.role === "approver" || recipient.role === "viewer" ? recipient.role : null;
   const own = ownFields(fields, recipient.id);
@@ -126,7 +118,6 @@ export default function CeremonyView({
   const finishable = canFinish(own);
   const interactive = shown && consented && (!state.otpRequired || otpVerified);
 
-  /** Tell the host app, addressed to its origin only, ids only. */
   function notifyHost(type: EmbedEventType, code?: string) {
     if (!embedOrigin || window.parent === window) return;
     postToHost(
@@ -142,7 +133,6 @@ export default function CeremonyView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /** One transient error at a time: a newer failure replaces the older. */
   function showError(message: string) {
     toast(message, { id: "ceremony-error", tone: "danger", duration: 6000 });
   }
@@ -156,7 +146,7 @@ export default function CeremonyView({
     setFields((fs) => fs.map((f) => (f.id === updated.id ? updated : f)));
   }
 
-  /** Fired once, after the first PDF page paints, human-verified render. */
+  /** Fired once, after the first PDF page paints: evidence that a person was shown the document. */
   function onFirstPagePainted() {
     setShown(true);
     if (viewedSentRef.current) return;
@@ -184,9 +174,7 @@ export default function CeremonyView({
     if (!interactive) return;
     switch (field.type) {
       case "signature": {
-        // One-click reuse when a master adoption exists, this session's,
-        // or (after a reload) the one evidenced by an already-inserted
-        // signature field. Otherwise adopt first.
+        // The master adoption is this session's or, after a reload, the one evidenced by an inserted signature field.
         const likelyMaster =
           !!adopted.signature ||
           own.some((f) => (f.type === "signature" || f.type === "initials") && f.insertedAt);
@@ -205,8 +193,7 @@ export default function CeremonyView({
         return;
       }
       case "initials": {
-        // Initials never reuse the signature master, they send their own
-        // PNG inline, cached per session after the first adoption.
+        // Initials never reuse the signature master: they send their own PNG, cached per session.
         const cached = adopted.initials;
         if (!cached) {
           setModalField(field);
@@ -232,9 +219,9 @@ export default function CeremonyView({
         return;
       case "dropdown":
       case "radio":
-        return; // the box holds its own select / radios and commits through commitText
+        return;
       case "checkbox":
-        // Unchecking is a correction, not progress, stay put.
+        // Unchecking is a correction, not progress: do not advance.
         if (field.insertedAt) await clear(field);
         else await insert(field, { value: "checked" }, { advance: true });
         return;
@@ -259,16 +246,13 @@ export default function CeremonyView({
   }
 
   /**
-   * Apply the mark this mailbox asked us to remember. The bytes never travel
-   * to the client, the server reads its own copy, checks it against the
-   * digest it recorded, and writes a signature_reused event rather than
-   * claiming a fresh adoption.
+   * The bytes of a saved mark never travel to the client: the server reads its own copy, checks it against the
+   * recorded digest, and writes a signature_reused event, never a fresh adoption.
    */
   const [handoff, setHandoff] = useState<{ id: string; url: string; expiresAt: string } | null>(
     null,
   );
 
-  /** Mint a code for the field the modal is open on. */
   async function startHandoff() {
     const field = modalField;
     if (!field) return;
@@ -289,9 +273,8 @@ export default function CeremonyView({
   }
 
   /**
-   * The human gate. Accepting writes the field and chains handoff_captured;
-   * discarding chains handoff_discarded. Neither is the phone's own write —
-   * both are appended here, in the session that actually authenticated.
+   * Accepting chains handoff_captured, discarding chains handoff_discarded. Both are appended here, in the
+   * session that authenticated, never by the phone.
    */
   async function decideHandoff(decision: "accept" | "discard") {
     const field = modalField;
@@ -317,7 +300,7 @@ export default function CeremonyView({
     try {
       let updated: CeremonyField;
       if (field.type === "signature") {
-        // The saved signature becomes this document's master, then fills the field.
+        // The saved signature becomes this document's master before it fills the field.
         await signApi<{ key: string }>(token, "/adopt", { body: { mode: "saved" } });
         updated = await signApi<CeremonyField>(token, `/fields/${field.id}`, { body: {} });
       } else {
@@ -332,7 +315,6 @@ export default function CeremonyView({
     }
   }
 
-  /** The signer deletes the mark they saved; the dialog stays open to make a new one. */
   async function deleteSaved() {
     const field = modalField;
     if (!field) return;
@@ -373,7 +355,6 @@ export default function CeremonyView({
         await signApi<{ key: string }>(token, "/adopt", {
           body: { mode, typedName, pngBase64, remember },
         });
-        // The fresh master auto-fills the triggering field.
         row = await signApi<CeremonyField>(token, `/fields/${field.id}`, { body: {} });
         setAdopted((a) => ({ ...a, signature: { dataUrl, mode } }));
       } else {
@@ -382,13 +363,12 @@ export default function CeremonyView({
         });
         setAdopted((a) => ({ ...a, initials: { dataUrl, mode } }));
       }
-      // Saved just now: it can be deleted from this dialog straight away.
       if (remember) setSaved((s) => ({ ...s, [field.type === "initials" ? "initials" : "signature"]: true }));
       patchField(row);
       setModalField(null);
       advanceFromAfterModal(row);
     } catch (e) {
-      fail(e); // modal stays open for another try
+      fail(e);
     }
   }
 
@@ -396,24 +376,15 @@ export default function CeremonyView({
     if (!field) return;
     const box = document.querySelector<HTMLElement>(`[data-field-id="${field.id}"]`);
     box?.scrollIntoView({ behavior: "smooth", block: "center" });
-    // Move the caret, not just the viewport: without this the guided walk
-    // carries a mouse user to the next field and leaves a keyboard user
-    // exactly where they were.
+    // Move the caret, not just the viewport, or a keyboard user is left behind.
     box?.querySelector<HTMLElement>("button, input, select")?.focus({ preventScroll: true });
   }
 
   /**
-   * Walk on after a one-click stamp, so filling a document is one gesture per
-   * field instead of stamp, reach for Next, stamp.
-   *
-   * The next stop is computed from the updated list rather than read from
-   * `nextField`, which this render closed over before the insert and therefore
-   * still points at the field we just filled.
-   *
-   * Only one-click stamps advance. A text or date edit does not: those commit
-   * on blur or on picking a date, and moving the caret out from under someone
-   * still typing, or about to correct the date we just stamped, is the
-   * opposite of helpful.
+   * Computed from the updated list: `nextField` was closed over before the insert and still points at the field
+   * just filled.
+   * Only one-click stamps advance. A text or date edit does not: it would move the caret from under someone
+   * still typing.
    */
   function advanceFrom(updated: CeremonyField) {
     const after = own.map((f) => (f.id === updated.id ? updated : f));
@@ -421,10 +392,8 @@ export default function CeremonyView({
   }
 
   /**
-   * Advancing out of a modal has to wait a frame. Closing one unmounts it, and
-   * the focus trap's cleanup hands focus back to whatever opened it, that runs
-   * during React's commit, after this handler returns, so a synchronous advance
-   * would be silently undone a moment later.
+   * Wait a frame: closing a modal unmounts it, and the focus trap's cleanup, which runs after this handler,
+   * would undo a synchronous advance.
    */
   function advanceFromAfterModal(updated: CeremonyField) {
     requestAnimationFrame(() => advanceFrom(updated));
@@ -437,7 +406,6 @@ export default function CeremonyView({
         token,
         reviewRole === "approver" ? "/approve" : reviewRole === "viewer" ? "/acknowledge" : "/complete",
       );
-      // The last signature completes the document; the finish screen says so.
       setEveryoneDone(result.complete === true);
       setFinished(true);
       notifyHost("corsac:signed");
@@ -486,7 +454,7 @@ export default function CeremonyView({
     );
   }
   if (state.accessCodeRequired && !state.accessCodeVerified)
-    return <AccessCodeGate token={token} docTitle={state.docTitle} testMode={state.testMode} />;
+    return <AccessCodeGate token={token} docTitle={state.docTitle} testMode={state.testMode} embedded={embedded} />;
   if (finished)
     return (
       <FinishScreen
@@ -514,9 +482,7 @@ export default function CeremonyView({
   return (
     <div className={styles.root} style={brandStyle(state.branding)}>
       <header className={styles.header}>
-        {/* The host app already says what the page is; inside it the title
-            gives way to the attribution. Decline stays: it is the signer's
-            right, not chrome. */}
+        {/* The host app says what the page is, so the title gives way. Decline stays: it is the signer's right. */}
         {embedded ? (
           <PoweredBy header />
         ) : (
@@ -631,11 +597,10 @@ export default function CeremonyView({
         />
       )}
 
-      {/* Hidden, not unmounted, while the phone-handoff dialog is open: it
-          reappears exactly where it left off (same field, same tab) if the
-          signer cancels the handoff instead of completing it. Rendering
-          both at once used to double-stack two dialogs, this one on top,
-          with the QR pane's own (missing) backdrop invisible underneath. */}
+      {/*
+       * Hidden, not unmounted, while the phone-handoff dialog is open, so it reappears where it left off and two
+       * dialogs never stack.
+       */}
       {modalField && !handoff && (
         <AdoptionModal
           name={recipient.name}
@@ -669,8 +634,7 @@ export default function CeremonyView({
         <DelegateDialog mailOff={state.mailOff} onDelegate={delegate} onClose={() => setDelegateOpen(false)} />
       )}
 
-      {/* At the top: the action dock owns the bottom edge on a phone, and a
-          toast over the Finish button is worse than no toast. */}
+      {/* At the top: the action dock owns the bottom edge on a phone. */}
       <Toaster placement="top" />
 
       <OrgFoot branding={state.branding} />
@@ -678,8 +642,7 @@ export default function CeremonyView({
   );
 }
 
-/** The legally operative step, so it is a dialog rather than a toast: Escape and
- *  Cancel back out, and Finish stays disabled while the seal is being made. */
+/** The legally operative step: Finish stays disabled while the seal is being made. */
 function ConfirmFinishDialog({
   title,
   confirmLabel,

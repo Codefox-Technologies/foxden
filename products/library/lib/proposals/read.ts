@@ -1,12 +1,7 @@
 /**
- * A page's proposals as its readers see them (design §6.7, §7.5). Every read starts
- * from the page (`getPage`, through `readableSpace`), so a page someone cannot read, or one in the trash,
- * has no proposals for them, and a proposal is looked up within its page and organisation. Nothing here
- * reaches a share, a room, search or the graph: proposals are read only on the page's own screens and over
- * MCP.
- *
- * A credential-flagged proposal (§16.4) is shown to people and withheld from an agent identity: its text
- * and its changes' sides are null, and `withheld` says why.
+ * Every read starts from the page (`getPage`), so one someone cannot read, or in the trash, has no
+ * proposals for them. Nothing here may reach a share, a room or search. A credential-flagged proposal is
+ * withheld from an agent identity.
  */
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { DbOrTx } from "@/lib/db/client";
@@ -23,7 +18,7 @@ import { reviewThreadsOf } from "./threads";
 /** Who is reading: a person, or an agent identity (which never reads a flagged proposal's text). */
 export type ProposalReader = Viewer & { kind?: ActorKind };
 
-export interface ProposalChange {
+interface ProposalChange {
   number: number;
   hash: string;
   /** Where it sits in the base: blocks [baseFrom, baseTo). */
@@ -38,7 +33,7 @@ export interface ProposalChange {
   appliedVersion: number | null;
 }
 
-export interface ProposalSummary {
+interface ProposalSummary {
   id: string;
   pageId: string;
   proposer: { id: string; name: string; kind: ActorKind };
@@ -55,11 +50,10 @@ export interface ProposalSummary {
   decidedAt: Date | null;
   decidedBy: string | null;
   decidedVersion: number | null;
-  /** How many of its changes wait, were accepted, and were turned down. */
   counts: { waiting: number; accepted: number; rejected: number };
 }
 
-export interface Proposal extends ProposalSummary {
+interface Proposal extends ProposalSummary {
   markdown: string | null;
   changes: ProposalChange[];
 }
@@ -116,11 +110,6 @@ function summary(r: SummaryRow, reader: ProposalReader): ProposalSummary {
   };
 }
 
-/**
- * The page's proposals for this reader, newest first: those waiting for review (an open one with a change
- * still waiting), or every one. Null when the page is not theirs to read. With `text`, each carries its
- * text and changes.
- */
 export async function proposalsOf(db: DbOrTx, reader: ProposalReader, pageId: string, opts: { status?: "waiting" | "all"; text?: boolean } = {}): Promise<Proposal[] | null> {
   const page = await pageFor(db, reader, pageId);
   if (!page) return null;
@@ -177,13 +166,10 @@ export interface ReviewChange extends ProposalChange {
 export interface Review {
   page: PageView;
   proposal: Omit<Proposal, "changes"> & { changes: ReviewChange[] };
-  /** The page's version now: "based on version 7; the page is at 9". */
   currentVersion: number | null;
-  /** Changes still waiting that conflict with the page's edits since the base. */
   conflicts: number;
-  /** The reader edits the page, so reviews it. */
+  othersWaiting: string[];
   canReview: boolean;
-  /** The reader made it, so may withdraw it while it is open. */
   isProposer: boolean;
   /** Threads on the suggestion as a whole, or on a change since revised away (each change carries its own). */
   threads: LiveThread[];
@@ -222,6 +208,7 @@ export async function proposalReview(db: DbOrTx, reader: ProposalReader, pageId:
   const withheld = (c: ProposalChange) => (s.withheld ? { ...c, baseMarkdown: null, proposedMarkdown: null } : c);
   const threads = await reviewThreadsOf(db, reader, { id: row.id, pageId: page.id });
   const collaboration = (await spaceCollaboration(db, page.space.id)) ?? COLLABORATION_DEFAULTS;
+  const onPage = (await proposalsOf(db, reader, page.id, { status: "waiting" })) ?? [];
   return {
     page,
     proposal: {
@@ -231,6 +218,7 @@ export async function proposalReview(db: DbOrTx, reader: ProposalReader, pageId:
     },
     currentVersion: current?.number ?? null,
     conflicts: conflicts.size,
+    othersWaiting: onPage.filter((p) => p.id !== row.id).map((p) => p.id).reverse(),
     canReview: page.space.right !== "read" && page.space.kind !== "mirrored" && reader.kind !== "agent",
     isProposer: s.proposer.id === reader.id,
     threads: threads.whole,
@@ -243,13 +231,13 @@ export async function waitingOn(db: DbOrTx, reader: ProposalReader, pageId: stri
   const page = await pageFor(db, reader, pageId);
   const list = page && (await proposalsOf(db, reader, pageId, { status: "waiting" }));
   if (!page || !list?.length) return null;
-  return { count: list.length, proposers: [...new Set(list.map((p) => p.proposer.name))], only: list.length === 1 ? list[0]!.id : null, canReview: page.space.right !== "read" };
+  return { count: list.length, proposers: [...new Set(list.map((p) => p.proposer.name))], next: list[list.length - 1]!.id, canReview: page.space.right !== "read" };
 }
 
 export interface Waiting {
   count: number;
   proposers: string[];
-  /** The one proposal, when there is only one: the bar opens it directly. */
-  only: string | null;
+  /** The one waiting longest: the bar opens it, and its review leads on to the next. */
+  next: string;
   canReview: boolean;
 }

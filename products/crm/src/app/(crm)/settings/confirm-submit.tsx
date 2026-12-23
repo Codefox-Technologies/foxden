@@ -5,10 +5,6 @@ import { Button } from "@/components/ui";
 import { guardSubmit, useConfirm } from "@brand/react/Dialog";
 import type { ConfirmOptions } from "@brand/react/overlay";
 
-/**
- * A form's submit that asks first, in the house confirm, for a destructive
- * settings action posted by a form rather than run from a row's menu.
- */
 export function ConfirmSubmit({
   confirm: prompt,
   children,

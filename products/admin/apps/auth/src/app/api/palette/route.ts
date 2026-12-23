@@ -1,37 +1,33 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { AI_GATEWAY_TOOLS_CONTRACT_VERSION } from "@codefox/shared/ai/core.ts";
 import { originFor } from "@codefox/shared/apps/registry.ts";
-import { env } from "@/config/env";
+import { configuredProviders, env } from "@/config/env";
 import { db } from "@/db/client";
 import { getCurrentIdentity } from "@/lib/session";
 import { rateLimiter } from "@/modules/device/rate-limit";
 import { completeForApp } from "@/modules/llm/complete";
+import { loadStoredProviderKeys } from "@/modules/llm/keys";
+import { resolveAppLimits } from "@/modules/llm/limits";
+import { resolveRouting } from "@/modules/llm/policy";
+import { providerForModel } from "@/modules/llm/pricing";
 import { createSuiteKey, listMcpKeys, maySuiteConnect, suiteCallerByKeyId } from "@/modules/mcp-keys/service";
 import { ToolCache } from "@/suite-mcp/gateway";
 import { suiteGatewayDeps } from "@/suite-mcp/deps";
 import {
   allowedOrigins,
-  askAgentFrom,
-  boundedTurns,
-  paletteAsk,
   paletteQuery,
-  paletteRun,
   paletteWarm,
-  type PaletteContext,
   type QueryEvent,
 } from "@/suite-mcp/palette";
+import { askZone, boundedTurns, paletteAsk, sharedPage, type AskContext, type AskEvent } from "@/suite-mcp/palette-ask";
+import { paletteConfirm, paletteRun, PendingChanges, type ChangeContext } from "@/suite-mcp/palette-change";
 
 /**
- * `POST /api/palette`: the smart ⌘K every product draws (`packages/brand/react/palette-codefox.ts`).
- * The browser calls it directly with the person's Admin session cookie (`SameSite=Lax`, so sibling
- * subdomains send it), never through the product's server: Admin stays off every product's request
- * path. CORS answers only the suite's own origins. The work is `suite-mcp/palette.ts`; this route is
- * the door: who is asking, which origin, how often, and how big.
- *
- * The palette acts through the gateway under a `cfs_` key of the person's own, labelled
- * "Command palette" and created on first use, so its calls are audited, parked and directed like
- * any other connection's. Its token is never kept: the row is an identity for the audit, not a
+ * The suite's ⌘K. The browser calls it directly with the person's Admin session cookie (`SameSite=Lax`, so
+ * sibling subdomains send it), never through the product's server. CORS answers only the suite's own origins.
+ * It acts under a `cfs_` key of the person's own, "Command palette", so its calls are audited, parked and
+ * directed like any connection's. The key's token is never kept: the row is an identity for the audit, not a
  * credential anybody holds.
  */
 export const dynamic = "force-dynamic";
@@ -39,8 +35,9 @@ export const dynamic = "force-dynamic";
 const PALETTE_KEY_LABEL = "Command palette";
 const BODY_MAX = 64 * 1024;
 const toolCache = new ToolCache();
+/** Each waits for the click that runs it once. */
+const pending = new PendingChanges();
 const limits = {
-  // A keystroke is one query; a person typing fast still stays well inside this.
   query: rateLimiter({ limit: 240, windowMs: 60_000 }),
   warm: rateLimiter({ limit: 30, windowMs: 60_000 }),
   run: rateLimiter({ limit: 30, windowMs: 60_000 }),
@@ -70,9 +67,8 @@ export async function OPTIONS(request: Request) {
 }
 
 /**
- * The person's "Command palette" key id, made on first use and remembered in this process: it is an id,
- * not a power (every request still resolves it live through `suiteCallerByKeyId`), so remembering it only
- * saves the key listing on each keystroke. Bounded; a revoked key is forgotten and replaced.
+ * An id, not a power: every request still resolves it live through `suiteCallerByKeyId`. Remembered only to
+ * save the key listing on each keystroke; a revoked key is forgotten and replaced.
  */
 const paletteKeys = new Map<string, string>();
 async function paletteKeyId(identityId: string, fresh = false): Promise<string> {
@@ -85,6 +81,55 @@ async function paletteKeyId(identityId: string, fresh = false): Promise<string> 
   if (paletteKeys.size >= 5_000) paletteKeys.delete(paletteKeys.keys().next().value!);
   paletteKeys.set(identityId, id);
   return id;
+}
+
+/**
+ * Whether Admin's own AI is on and its model's vendor has a key. A reached limit is not that: it passes, and
+ * the answer says so.
+ */
+async function assistantReady(): Promise<boolean> {
+  const [limits, route, stored] = await Promise.all([resolveAppLimits(db, "management"), resolveRouting(db, "management", "best"), loadStoredProviderKeys(db)]);
+  const vendor = providerForModel(route.model);
+  return limits.enabled && vendor !== null && configuredProviders(stored).includes(vendor);
+}
+
+/** So no proxy closes a quiet stream during a long model turn. */
+const HEARTBEAT_MS = 15_000;
+
+/**
+ * Newline-delimited JSON, flushed as each event is ready (nginx is told not to buffer it). An empty line is a
+ * heartbeat, which the reader skips.
+ */
+function streamed<E>(request: Request, headers: Record<string, string>, work: (emit: (event: E) => void, signal: AbortSignal) => Promise<void>): Response {
+  const encoder = new TextEncoder();
+  const gone = new AbortController();
+  request.signal.addEventListener("abort", () => gone.abort(), { once: true });
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const write = (line: string) => {
+        if (gone.signal.aborted) return;
+        try {
+          controller.enqueue(encoder.encode(line));
+        } catch {
+          gone.abort();
+        }
+      };
+      const beat = setInterval(() => write("\n"), HEARTBEAT_MS);
+      try {
+        await work((event) => write(`${JSON.stringify(event)}\n`), gone.signal);
+      } finally {
+        clearInterval(beat);
+        if (!gone.signal.aborted) controller.close();
+      }
+    },
+    cancel() {
+      gone.abort();
+    },
+  });
+  return new Response(stream, {
+    status: 200,
+    headers: { ...headers, "content-type": "application/x-ndjson; charset=utf-8", "x-accel-buffering": "no" },
+  });
 }
 
 const str = (v: unknown, max: number): string => (typeof v === "string" ? v.trim().slice(0, max) : "");
@@ -132,15 +177,47 @@ export async function POST(request: Request) {
 
   const e = env() as unknown as Record<string, string | undefined>;
   const deps = suiteGatewayDeps(resolved.caller, { cache: toolCache });
-  const ctx: PaletteContext = {
+  const ctx: ChangeContext = {
+    pending,
+    person: { id: identity.identityId, name: identity.name, email: identity.email },
+    zone: askZone(body.zone),
+    fromAdmin: origin === adminOrigin,
     // Never the organisation's run-without-asking: a palette write is confirmed by the person's click.
     deps: { ...deps, runWithoutAsking: async () => false },
     // The click is the confirmation, so the product's own confirm gate is answered for that one call.
     confirmedDeps: () => ({ ...deps, runWithoutAsking: async () => true }),
     origin: (app) => originFor(app, e),
-    // Ask Codefox, only where the operator named an agent (PALETTE_ASK_URL); unset, no Ask row.
-    ask: askAgentFrom(env().PALETTE_ASK_URL),
-    // The agent's turn, through this service's own gateway as app `management`: metered, limited and routed like any product's.
+  };
+
+  if (op === "warm") {
+    const [warmed, ready] = await Promise.all([paletteWarm(ctx), assistantReady().catch(() => false)]);
+    // `who` only tells one person from the next in a shared browser, so a conversation kept there is shown to
+    // nobody else.
+    return answer({ ...warmed, ask: ready, who: createHash("sha256").update(`palette:${identity.identityId}`).digest("hex").slice(0, 16) }, 200, headers);
+  }
+  if (op === "query") {
+    const q = str(body.q, 200);
+    return streamed<QueryEvent>(request, headers, async (emit) => {
+      if (q.length < 2) emit({ type: "done", failed: [] });
+      else await paletteQuery(q, ctx, emit).catch(() => emit({ type: "done", failed: [] }));
+    });
+  }
+  // With a click's id, nothing else in the body is read.
+  const c = obj(body.confirm);
+  const confirm = c && str(c.id, 64) ? { id: str(c.id, 64), look: c.look === true } : null;
+  if (op === "run") {
+    if (confirm) return answer(await paletteConfirm(confirm.id, ctx), 200, headers);
+    const tool = str(body.tool, 64);
+    const args = body.arguments === undefined ? {} : obj(body.arguments);
+    if (!tool || !args) return refuse("bad_request", "run needs tool and an arguments object.", 400, headers);
+    const ran = await paletteRun(tool, args, ctx);
+    return "status" in ran ? refuse(ran.error, ran.message, ran.status, headers) : answer(ran, 200, headers);
+  }
+  const turns = boundedTurns(body.messages, confirm !== null) ?? (confirm ? [] : null);
+  if (!turns) return refuse("bad_request", "ask needs messages ending with the person's.", 400, headers);
+  const asking: AskContext = {
+    ...ctx,
+    // Through this service's own gateway as app `management`: metered, limited and routed like any product's.
     turn: async (system, messages, tools) => {
       const out = await completeForApp("management", {
         v: AI_GATEWAY_TOOLS_CONTRACT_VERSION,
@@ -148,10 +225,10 @@ export async function POST(request: Request) {
         user: "",
         messages,
         tools,
-        maxTokens: 1_500,
+        maxTokens: 3_000,
         tier: "best",
+        cache: true,
         requestId: randomUUID(),
-        // Whose turn it is, so it shows in their own AI usage on /profile.
         externalUserId: identity.identityId,
       });
       if (!out.ok) return { ok: false, code: out.code };
@@ -159,36 +236,10 @@ export async function POST(request: Request) {
       return { ok: true, content, stopReason: out.response.stopReason ?? "end_turn" };
     },
   };
-
-  if (op === "warm") return answer(await paletteWarm(ctx), 200, headers);
-  if (op === "query") {
-    const q = str(body.q, 200);
-    // Newline-delimited JSON, one event a line, flushed as each is ready (nginx told not to buffer it).
-    const encoder = new TextEncoder();
-    const stream = new ReadableStream<Uint8Array>({
-      async start(controller) {
-        const emit = (event: QueryEvent) => controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
-        if (q.length < 2) emit({ type: "done", failed: [] });
-        else await paletteQuery(q, ctx, emit).catch(() => emit({ type: "done", failed: [] }));
-        controller.close();
-      },
-    });
-    return new Response(stream, {
-      status: 200,
-      headers: { ...headers, "content-type": "application/x-ndjson; charset=utf-8", "x-accel-buffering": "no" },
-    });
-  }
-  if (op === "run") {
-    const tool = str(body.tool, 64);
-    const args = body.arguments === undefined ? {} : obj(body.arguments);
-    if (!tool || !args) return refuse("bad_request", "run needs tool and an arguments object.", 400, headers);
-    const ran = await paletteRun(tool, args, body.confirmed === true, ctx);
-    return "status" in ran ? refuse(ran.error, ran.message, ran.status, headers) : answer(ran, 200, headers);
-  }
-  const turns = boundedTurns(body.messages);
-  if (!turns) return refuse("bad_request", "ask needs messages ending with the person's.", 400, headers);
-  const c = obj(body.confirm);
-  const confirm = c && str(c.tool, 64) && obj(c.arguments ?? {}) ? { tool: str(c.tool, 64), arguments: obj(c.arguments ?? {})! } : null;
-  const asked = await paletteAsk(turns, confirm, ctx);
-  return "status" in asked ? refuse(asked.error, asked.message, asked.status, headers) : answer(asked, 200, headers);
+  return streamed<AskEvent>(request, headers, (emit, signal) =>
+    paletteAsk({ turns, confirm, page: sharedPage(body.page) }, asking, emit, signal).catch(() => {
+      emit({ type: "error", error: "failed", message: "The assistant could not answer just now. Try again." });
+      emit({ type: "done" });
+    }),
+  );
 }

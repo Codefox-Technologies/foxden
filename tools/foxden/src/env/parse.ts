@@ -20,7 +20,7 @@ export interface KvLine {
   raw: string;
 }
 
-export interface OtherLine {
+interface OtherLine {
   kind: "other";
   raw: string;
 }

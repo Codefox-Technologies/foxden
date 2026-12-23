@@ -1,8 +1,8 @@
-/* Files and media: native inputs and audio beneath the enhanced controls.
+/* Files and media: native inputs beneath the enhanced controls.
  * Geometry follows the chassis; ink is reserved for text and the playhead.
  */
 @layer components {
-  :is(.fx-file-drop, .fx-file-list, .fx-image-upload, .fx-attachment, .fx-code-block, .fx-audio-player, .fx-list-editor) {
+  :is(.fx-file-drop, .fx-file-list, .fx-image-upload, .fx-attachment, .fx-code-block, .fx-list-editor) {
     min-width: 0;
     max-width: 100%;
     font-family: var(--fx-font-body, "Source Sans 3", sans-serif);
@@ -67,10 +67,6 @@
   .fx-code-source > code { font: inherit; }
   .fx-code-block[data-wrap="true"] .fx-code-source { white-space: pre-wrap; overflow-wrap: break-word; }
   .fx-code { padding: 1px 5px; border-radius: var(--fx-radius-sm, 4px); font-family: var(--fx-font-mono, "Fragment Mono", monospace); font-size: 12px; font-weight: 400; color: var(--fx-ink); background: var(--fx-panel, var(--fx-surface-2)); overflow-wrap: break-word; }
-  .fx-audio-player { border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); padding: 16px; background: var(--fx-surface); container: fx-audio / inline-size; inline-size: 100%; min-inline-size: 0;  box-sizing: border-box; }
-  .fx-audio-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; }
-  .fx-audio-head > .fx-file-label:first-child { grid-column: 1 / 3; }
-  .fx-audio-time { font-family: var(--fx-font-mono, "Fragment Mono", monospace); font-size: 12px; font-weight: 400; color: var(--fx-muted); white-space: nowrap; }
   .fx-waveform-frame { min-width: 0; margin-block: 12px; }
   .fx-waveform { position: relative; height: 56px; min-width: 0; border-radius: var(--fx-radius-sm, 4px); }
   .fx-waveform[role="slider"]:not([aria-disabled="true"]) { cursor: pointer; }
@@ -80,14 +76,6 @@
   .fx-wave-remaining { color: var(--fx-line-strong); }
   .fx-wave-now { color: var(--fx-ink); }
   .fx-waveform > span { position: absolute; width: 0; height: 0; overflow: hidden; }
-  .fx-audio-native { width: 100%; max-width: 100%; }
-  @container fx-audio (max-width: 359px) {
-    .fx-audio-head > .fx-audio-time { grid-column: 2 / -1; grid-row: 2; }
-    .fx-audio-head > .fx-file-label:first-child + .fx-audio-time { grid-column: 1 / -1; }
-  }
-  .fx-audio-foot { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; }
-  .fx-audio-foot > :last-child { margin-inline-start: auto; white-space: nowrap; }
-  .fx-audio-player > .fx-form-error { margin-top: 8px; }
   .fx-list-editor { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
   .fx-list-editor-rows { display: grid; gap: 10px; list-style: none; padding: 0; margin: 0; }
   .fx-list-editor-row { display: flex; align-items: flex-start; gap: 8px; }
@@ -103,8 +91,7 @@
     .fx-file-drop { transition: none; animation: none; }
   }
   .fx-file-drop:active:not([aria-disabled="true"]), .fx-waveform[role="slider"]:active:not([aria-disabled="true"]) { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
-  .fx-audio-play.fx-btn { width: 36px; height: 36px; min-height: 36px; padding: 0; border-radius: var(--fx-radius-pill); border-color: var(--fx-accent-fill); background: var(--fx-accent-fill); color: var(--fx-accent-fill-ink); }
-  .fx-audio-play.fx-btn.fx-btn-ghost:hover:not(:disabled):not([aria-disabled="true"]), .fx-audio-play.fx-btn:hover:not(:disabled) { background: var(--fx-accent-fill-hover); }
-  .fx-audio-play.fx-btn:active:not(:disabled) { background: var(--fx-pressed-ground, var(--fx-accent-soft)); color: var(--fx-ink); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
-  .fx-audio-play.fx-btn:disabled { background: transparent; border-color: var(--fx-line); color: var(--fx-muted-soft); box-shadow: none; }
+  /* QrCode: dark on white whatever the theme (the SVG paints both), on a bordered tile. */
+  .fx-qr { display: inline-block; margin: 0; padding: 0; line-height: 0; border: 1px solid var(--fx-line); border-radius: var(--fx-radius); overflow: hidden; }
+  .fx-qr-code { display: block; max-width: 100%; height: auto; }
 }

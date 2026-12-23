@@ -5,30 +5,15 @@ import { useTranslations } from "next-intl";
 import { move, reach } from "@/lib/reorder";
 
 /**
- * Drag to reorder a vertical list, with the two other ways in that WCAG 2.2
- * (2.5.7) asks for beside every drag: Alt+↑/↓ on the grip, and ↑/↓ buttons the
- * caller draws from `nudge` and `canNudge`. Every finished move is announced
- * ("Rung, position 2 of 4") and reported once through `onChange`; the order
- * shown mid-drag is the hook's own, so the list is saved once per drop, not
- * once per row the pointer crosses.
- *
- * The grip captures the pointer the way the brand `PaneHandle` does, but
- * listens on the window: the dragged row moves through the DOM as the order
- * changes, and a node that moves loses its capture. The row under the pointer
- * is found with `elementFromPoint(…).closest("[data-sort-key]")` and resolved
- * by key, not by DOM index, so a render that has not landed yet cannot drop the
- * row in the wrong place; it is passed only once the pointer is beyond its
- * middle (`pastMiddle`), and a pointer that skipped rows in one move brings
- * the row up to it. Locked rows neither move nor let anything past
- * (`reach`). While a drag is under way `<html>` carries `data-sorting`, which
- * keeps the grabbing hand and stops text selection (globals.css). Escape puts
- * the row back where it was picked up.
- *
- * A keyboard move keeps focus where it was (`refocusTarget`), so Alt+↓ can be
- * pressed again, and again, without looking for the row each time.
- *
- * Rows spread `item(key)`; the grip is a `<button>` spreading `grip(key)` and
- * wearing `touch-none`, so a finger drags the row instead of the page.
+ * Drag to reorder, with the two other ways WCAG 2.2 (2.5.7) asks for: Alt+Up/Down on the grip, and buttons
+ * the caller draws from `nudge` and `canNudge`. Every finished move is announced and reported once through
+ * `onChange`.
+ * It listens on the window rather than capturing the pointer: a dragged node that moves in the DOM loses
+ * its capture. The row under the pointer is resolved by key (`data-sort-key`), not by DOM index, and
+ * passed only once the pointer is beyond its middle. Locked rows neither move nor let anything past.
+ * `<html>` carries `data-sorting` meanwhile (globals.css).
+ * Rows spread `item(key)`; the grip is a `<button>` spreading `grip(key)` and wearing `touch-none`, so a
+ * finger drags the row instead of the page.
  */
 export function useSortable<T>({
   items,
@@ -45,12 +30,11 @@ export function useSortable<T>({
   /** Rows that stay where they are, and that nothing passes. */
   locked?: (item: T) => boolean;
   /**
-   * Cards in a wrapping grid rather than rows (Corwin: one edit mode for
-   * the Overview and the dashboards): a neighbour on the same line is passed
-   * across its middle sideways, and the plain arrow keys move the card.
+   * Cards in a wrapping grid: a neighbour on the same line is passed across its middle sideways, and the
+   * plain arrow keys move the card.
    */
   grid?: boolean;
-  /** Once per finished move (a drop, Alt+↑/↓ or a button), with the new order and the row that moved. */
+  /** Once per finished move, with the new order and the row that moved. */
   onChange: (next: T[], moved: T) => void;
 }) {
   const t = useTranslations("configKit");
@@ -60,13 +44,9 @@ export function useSortable<T>({
   // A list that unmounts mid-drag still lets go of the page.
   useEffect(() => () => release.current?.(), []);
 
-  // The control a keyboard move came from. React moves a row down the list
-  // by taking it out of the page and putting it back, and whatever had focus
-  // inside it loses it; a ↓ that has run out of room is disabled, which loses
-  // it too. Once the new order is drawn, focus goes back. The effect follows
-  // the order, not the array: a caller's list is often a new array on every
-  // render, and the render of the announcement alone, before a move that
-  // waits on the server lands, must not spend `moving`.
+  // The control a keyboard move came from: React moves a row by taking it out of the page and putting it
+  // back, so it loses focus, and focus goes back once the new order is drawn. The effect follows the order,
+  // not the array, which is often new on every render and would spend `moving` early.
   const moving = useRef<HTMLElement | null>(null);
   const order = items.map(keyOf).join("\u0000");
   useLayoutEffect(() => {
@@ -125,12 +105,11 @@ export function useSortable<T>({
       setDrag({ key, order });
 
       const controller = new AbortController();
-      // Held near the window's top or bottom edge, the page scrolls under the row,
-      // faster the closer it is, so a card can go anywhere on a long page (Corwin).
+      // Held near the window's top or bottom edge, the page scrolls under the row, faster the closer it is.
       let last: PointerEvent | null = null;
       let frame = 0;
       const edge = () => {
-        // A bar stuck over the top of the page (the edit bar, `data-sort-edge`) moves the top edge down to its foot.
+        // A bar stuck over the top of the page (`data-sort-edge`) moves the top edge down to its foot.
         const top = Math.max(0, ...[...document.querySelectorAll("[data-sort-edge]")].map((el) => el.getBoundingClientRect().bottom));
         const by = last ? edgeScroll(last.clientY, window.innerHeight, top) : 0;
         if (by && last) {
@@ -154,9 +133,8 @@ export function useSortable<T>({
         const at = indexOf(order, key);
         const target = indexOf(order, over.dataset.sortKey ?? "");
         if (target < 0 || target === at) return;
-        // Short of the target's middle, the row goes only as far as the row
-        // before it: no move when they are neighbours, and the rows a fast
-        // pointer skipped in one event when they are not.
+        // Short of the target's middle, the row goes only as far as the row before it: no move when they are
+        // neighbours, and the rows a fast pointer skipped when they are not.
         const box = over.getBoundingClientRect();
         const self = grid ? document.querySelector<HTMLElement>(`[data-sort-key="${CSS.escape(key)}"]`)?.getBoundingClientRect() : undefined;
         const past = self && sameLine(self, box)
@@ -176,8 +154,8 @@ export function useSortable<T>({
       window.addEventListener("pointermove", onMove, { signal: controller.signal });
       window.addEventListener("pointerup", onEnd(true), { signal: controller.signal });
       window.addEventListener("pointercancel", onEnd(false), { signal: controller.signal });
-      // Escape drops the drag where it started, and only the drag: on the
-      // window before anything else, so the edit bar never sees it (Corwin).
+      // Escape drops the drag where it started, and only the drag: on the window before anything else, so the
+      // edit bar never sees it.
       const onEscape = (event: globalThis.KeyboardEvent) => {
         if (event.key !== "Escape") return;
         event.preventDefault();
@@ -189,13 +167,11 @@ export function useSortable<T>({
   });
 
   return {
-    /** The order to draw: the caller's, or the one being dragged. */
     items: drag?.order ?? items,
     item: (key: string) => ({ "data-sort-key": key, "data-dragging": drag?.key === key ? "" : undefined }),
     grip,
     nudge,
     canNudge,
-    /** Render once beside the list: where a screen reader hears each move. */
     announcer: (
       <p role="status" aria-live="polite" className="fx-sr-only">
         {said}
@@ -204,39 +180,28 @@ export function useSortable<T>({
   };
 }
 
-/** How near the window's top or bottom edge (px) a dragged row starts the page scrolling. */
+/** In px. */
 const EDGE = 72;
 
-/**
- * How far the page scrolls in one frame under a row dragged at `y` in a
- * window `height` tall whose page shows from `top` down: nothing away from
- * the edges, then up (negative) or down, a third of the way into the edge
- * band per frame, at most a third of the band.
- */
-export function edgeScroll(y: number, height: number, top = 0): number {
+function edgeScroll(y: number, height: number, top = 0): number {
   const by = y < top + EDGE ? y - (top + EDGE) : y > height - EDGE ? y - (height - EDGE) : 0;
   return Math.round(Math.max(-EDGE, Math.min(EDGE, by)) / 3);
 }
 
 /**
- * Whether a row dragged from `from` has gone far enough over the row at `to`
- * to take its place: beyond that row's middle, in the direction it is
- * heading. Swapping the moment the pointer is over a taller row would leave
- * the pointer over it again on the other side, and the two would trade places
- * on every move until the pointer got clear of both.
+ * Beyond the row's middle, in the direction it is heading: swapping as soon as the pointer is over a
+ * taller row would make the two trade places on every move.
  */
-export function pastMiddle(from: number, to: number, y: number, row: { top: number; height: number }): boolean {
+function pastMiddle(from: number, to: number, y: number, row: { top: number; height: number }): boolean {
   const middle = row.top + row.height / 2;
   return to > from ? y >= middle : y <= middle;
 }
 
-/** Two cards side by side in a grid: their tops are closer than half the shorter one. */
-export function sameLine(a: { top: number; height: number }, b: { top: number; height: number }): boolean {
+function sameLine(a: { top: number; height: number }, b: { top: number; height: number }): boolean {
   return Math.abs(a.top - b.top) < Math.min(a.height, b.height) / 2;
 }
 
-/** The step a key asks for: Alt+↑/↓ always, and in a grid the plain arrows (← and ↑ earlier). */
-export function gridKey(event: { key: string; altKey: boolean }, grid: boolean): -1 | 1 | null {
+function gridKey(event: { key: string; altKey: boolean }, grid: boolean): -1 | 1 | null {
   const earlier = event.key === "ArrowUp" || (grid && event.key === "ArrowLeft");
   const later = event.key === "ArrowDown" || (grid && event.key === "ArrowRight");
   if (!earlier && !later) return null;
@@ -245,13 +210,10 @@ export function gridKey(event: { key: string; altKey: boolean }, grid: boolean):
 }
 
 /**
- * Where focus goes once a keyboard move is drawn: back to the control that
- * made it, or to the row's grip when that control can no longer take it (a ↓
- * at the end of its stretch is disabled). Nothing when focus never left the
- * control (a move up, which React draws by moving the neighbour), or when
- * something else has it now.
+ * Back to the control that made the move, or to the row's grip when that control is now disabled. Nothing
+ * when focus never left the control, or something else has it now.
  */
-export function refocusTarget<E extends { isConnected: boolean; disabled?: boolean }>(
+function refocusTarget<E extends { isConnected: boolean; disabled?: boolean }>(
   control: E | null,
   grip: E | null,
   focused: E | null,

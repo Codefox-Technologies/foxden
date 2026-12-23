@@ -7,50 +7,33 @@ import { ProductRail, type ProductRailGroup, type ProductRailItem } from "@/pack
 import { levelChip } from "@codefox/shared/access";
 import type { AccountFace } from "@codefox/shared/contracts/people-profile.ts";
 import { SuiteKeys } from "@/packages/brand/react/CommandPalette";
+import { SuiteBell, type SuiteBellSource } from "@/packages/brand/react/SuiteBell";
 import { TopBar, type BreadcrumbItem } from "@/packages/brand/react/Frame";
 import { Icon, type IconName } from "@/packages/brand/react/icons";
 import { goToLetters, isMac } from "@/packages/brand/react/keys";
 import { everywhere } from "@/packages/brand/react/shortcuts";
 import { FormStatus } from "@/components/FormStatus";
 import { useCurrentForm } from "@/components/shell/current-form";
-import { NotificationBell } from "@/components/shell/NotificationBell";
-import { searchPaletteForms } from "@/components/shell/palette-forms";
+import { searchPaletteForms, searchPaletteResponses } from "@/components/shell/palette-forms";
 import { helpFor } from "@/lib/help";
 
-/**
- * The operator shell (den canon v9, 4.1 and 7.8): the suite's `ProductRail`,
- * drawn as every den product draws it (lockup and switcher, search, the bell
- * in the rail head and the phone bar, Report a bug and Help in the foot), the
- * top bar's trail and the form's status, and the suite keys. What is Pampas'
- * here is the destinations. Inside a form the rail gains a group named
- * for it, one row per screen of the form, so a form's screens are one press
- * apart (G then U for its summary) rather than a trip back through the list.
- */
-
-const PAGES: [href: string, label: string, icon: IconName, key: string][] = [
-  ["/forms", "Forms", "file-text", "f"],
-  ["/activity", "Activity", "activity", "a"],
-];
+const FORMS: [href: string, label: string, icon: IconName, key: string] = ["/forms", "Forms", "file-text", "f"];
 const SETTINGS: [string, string, IconName, string] = ["/settings", "Settings", "settings", "s"];
 
-// A form's screens, in the order the forms list's row menu names them, each with
-// the letter the canon's Pampas screen gives it.
+// A form's screens, in the order the work goes: write it, read what came in, send it out, pass the answers on.
 const FORM_SCREENS: [path: string, label: string, icon: IconName, key: string][] = [
   ["build", "Build", "hammer", "b"],
-  ["logic", "Logic", "split", "l"],
   ["responses", "Responses", "inbox", "r"],
-  ["summary", "Summary", "chart-column", "u"],
   ["share", "Share", "share-2", "h"],
   ["destinations", "Destinations", "send", "d"],
-  ["versions", "Versions", "history", "v"],
 ];
 
 // What the palette offers under each form it finds. Export's `#export` keeps it apart from Responses, whose page it is on.
 const PALETTE_SCREENS: [path: string, label: string, icon: IconName, words: string[]][] = [
   ["responses", "Responses", "inbox", []],
-  ["summary", "Summary", "chart-column", []],
+  ["responses?view=summary", "Summary", "chart-column", ["chart", "report"]],
   ["share", "Share", "share-2", ["link", "embed", "invite"]],
-  ["logic", "Logic", "split", []],
+  ["build?view=logic", "Logic", "split", ["rules"]],
   ["responses#export", "Export responses as CSV", "download", ["export", "csv", "download", "spreadsheet"]],
 ];
 
@@ -58,6 +41,7 @@ export default function AdminShell({
   user,
   bugReports = false,
   face,
+  inboxSource,
   children,
 }: {
   user: { email: string; name?: string | null; role: string };
@@ -65,6 +49,8 @@ export default function AdminShell({
   face?: AccountFace;
   /** True when this instance is wired to Pulse; see `bugReportDestination`. */
   bugReports?: boolean;
+  /** Where the bell reads: the suite's inbox in Codefox Admin while connected, else Pampas' own (`inboxSourceFromEnv`). */
+  inboxSource: SuiteBellSource;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -75,14 +61,14 @@ export default function AdminShell({
   const [mac, setMac] = useState(false);
   useEffect(() => setMac(isMac()), []);
   // The form's id is in the URL, so its rows draw on the server's first paint;
-  // the name, count and version follow with the form's layout.
+  // the name and count follow with the form's layout.
   const formId = /^\/forms\/([^/]+)\//.exec(pathname)?.[1] ?? null;
 
   const groups = useMemo<ProductRailGroup[]>(() => {
     const row = ([href, label, icon, key]: [string, string, IconName, string]): ProductRailItem => ({
       href, label, key, icon, active: isPathActive(pathname, href),
     });
-    const main: ProductRailGroup = { items: [...PAGES, ...(user.role === "admin" ? [SETTINGS] : [])].map(row) };
+    const main: ProductRailGroup = { items: [FORMS, ...(user.role === "admin" ? [SETTINGS] : [])].map(row) };
     // On a form's screen the list is not where you are: the form's group is.
     if (formId) main.items[0] = { ...main.items[0]!, active: false };
     if (!formId) return [main];
@@ -92,10 +78,7 @@ export default function AdminShell({
       label: known?.name ?? "This form",
       items: FORM_SCREENS.map(([path, label, icon, key]) => ({
         ...row([`/forms/${formId}/${path}`, label, icon, key]),
-        badge: !known ? undefined
-          : path === "responses" ? known.responseCount || undefined
-          : path === "versions" && known.publishedVersion ? `v${known.publishedVersion}`
-          : undefined,
+        badge: path === "responses" ? known?.responseCount || undefined : undefined,
       })),
     }];
   }, [form, formId, pathname, user.role]);
@@ -114,7 +97,7 @@ export default function AdminShell({
           ? [{ label: "Responses", href: `/forms/${formId}/responses` }, { label: "Response" }]
           : [{ label: screen?.label ?? "Form" }]),
       ]
-    : [{ label: screen?.label ?? "Pampas Forms" }];
+    : [{ label: screen?.label ?? "Forms" }];
 
   return (
     <div className="fx-shell">
@@ -126,7 +109,19 @@ export default function AdminShell({
         skipTo="#pampas-content"
         groups={groups}
         account={{ email: user.email, name: face?.name ?? user.name ?? undefined, image: face?.image ?? null, profileHref: face?.profileHref ?? null, role: levelChip(user.role), owner: face?.owner === true, signOutAction: "/api/auth/logout" }}
-        bell={(placement) => <NotificationBell placement={placement} />}
+        // In the rail (desktop) the panel flies out to the bell's right; in the phone bar it drops below.
+        bell={(placement) => (
+          <SuiteBell
+            source={inboxSource}
+            app="pampas"
+            product="Pampas"
+            onNavigate={router.push}
+            side={placement === "rail" ? "right" : "bottom"}
+            align={placement === "rail" ? "start" : "end"}
+            triggerClassName={placement === "rail" ? "fx-rail-icon-btn" : "fx-menu-btn"}
+            emptyHint="New responses, spam holds, completed invitations, full forms and failed deliveries land here."
+          />
+        )}
         search="Search forms"
         help={{ about: <p>{helpFor(pathname)}</p>, shortcuts, docs: null, open: helpOpen, onOpenChange: setHelpOpen }}
         // Only when this instance is wired to Pulse: the relay route refuses
@@ -144,7 +139,7 @@ export default function AdminShell({
         app="pampas"
         destinations={rows.map((item) => ({ href: item.href, label: item.label, key: item.key, icon: <Icon name={item.icon as IconName} size={20} />, active: item.active }))}
         recentKey="pampas:palette-recent"
-        groups={["Actions", "Forms", "Form screens"]}
+        groups={["Actions", "Forms", "Form screens", "Responses"]}
         commands={[{ id: "new-form", group: "Actions", label: "New form", search: ["create", "template", "import", "prompt"], icon: <Icon name="plus" />, href: "/forms?new=1" }]}
         sources={[
           async (term) => (await searchPaletteForms(term)).flatMap((found) => [
@@ -168,6 +163,16 @@ export default function AdminShell({
               href: `/forms/${found.id}/${path}`,
             })),
           ]),
+          // What a person filled in, by their name, address or company. The words matched on the server, so the row is not filtered again here.
+          async (term) => (await searchPaletteResponses(term)).map((found) => ({
+            id: `response:${found.id}`,
+            group: "Responses",
+            label: found.from ?? "A response",
+            hint: [found.formName, found.submittedAt?.slice(0, 10)].filter(Boolean).join(" · "),
+            search: [term],
+            icon: <Icon name="inbox" />,
+            href: `/forms/${found.formId}/responses/${found.id}`,
+          })),
         ]}
         navigate={(href) => router.push(href)}
         onHelp={() => setHelpOpen(true)}

@@ -6,21 +6,20 @@ import type { DriverId } from "@/lib/driver/types";
 import type { SayLanguage } from "@/lib/prompts/say-language";
 import { PROMPT_MAX_CHARS, promptAudioSchema, promptBoundSeconds, sayLanguageSchema } from "./voicemail";
 
-// G7a allows 500 ms end-to-end (250 ms handler). Four end-to-end budgets
-// cover commit confirmation and handoff; exceeding this REFUSES dispatch.
+// The provider allows 500 ms end-to-end (250 ms in the handler). This covers commit confirmation and handoff;
+// exceeding it REFUSES dispatch.
 export const RESPONSE_ALLOWANCE_MS = 2_000;
 export const JOIN_ALLOWANCE_MS = 60_000;
 export const ACTION_DELIVERY_ALLOWANCE_SECONDS = 300;
 
 const pause = z.object({ kind: z.literal("pause"), seconds: z.number().int().positive().max(60) }).strict();
-/** 0013: the `open-closed` template's greeting. Bounded like every pre-join verb: its TTS bound is its duration contract. */
-// 0078: with `audio` the driver plays it instead of reading `text`; its bound is then the audio's length.
-// `language`: what the carrier reads it in (the tenant's home country); absent, the default voice, as on older plans.
+/** Bounded like every pre-join verb: its TTS bound is its duration contract. */
+// With `audio` the driver plays it instead of reading `text`; its bound is then the audio's length. `language`: what
+// the carrier reads it in (the tenant's home country); absent, the default voice, as on older plans.
 const say = z.object({ kind: z.literal("say"), text: z.string().min(1).max(PROMPT_MAX_CHARS), seconds: z.number().int().positive().max(60),
   audio: promptAudioSchema.optional(), language: sayLanguageSchema.optional() }).strict()
   .refine(v => v.seconds === promptBoundSeconds(v.text, v.audio), "say_bound_mismatch");
 const prejoinVerb = z.union([pause, say]);
-/** A committed member's join, neutral data since driver slice 0: the driver spells it. */
 export const conferenceMemberSchema = z.object({ label: z.string(), startOnEnter: z.boolean(), endOnExit: z.boolean(), muted: z.boolean(),
   callbackBase: z.string().url(), region: z.string().min(1).optional() }).strict();
 const schema = z.object({
@@ -30,8 +29,7 @@ const schema = z.object({
   prejoin: z.array(prejoinVerb), prejoinBoundSeconds: z.number().int().nonnegative(),
   dial: z.object({ timeLimit: z.number().int().positive().max(DEFAULT_MAX_LEG_SECONDS),
     action: z.string().url(), conference: conferenceMemberSchema,
-    /** 0094: what the caller hears waiting in the room — `ringback` with the number's caller intro off; absent, the
-     * provider's hold music (every plan before 0094 has none, and reads the same). */
+    /** Absent: the provider's hold music, as on older plans. */
     waitAudio: z.literal("ringback").optional() }).strict(),
 }).strict().superRefine((p, ctx) => {
   if (p.prejoinBoundSeconds !== p.prejoin.reduce((total, verb) => total + verb.seconds, 0)) ctx.addIssue({ code: "custom", message: "prejoin_bound_mismatch" });
@@ -42,16 +40,13 @@ export interface PlanInput {
   operationId: string; commandId: string; routingGeneration: number; planRevision: number;
   baseUrl: string; region?: string | null; maxLegSeconds: number; actionToken: string;
   prejoin?: unknown[];
-  /** 0094: the caller waits to the ringback (the number's caller intro off). */
   waitAudio?: "ringback";
-  /** The language every `say` is read in (`sayLanguageFor` of the tenant's home country); absent, the default voice. */
   language?: SayLanguage;
-  /** Whose callback paths the document names; the instance driver unless given (golden tests). */
   driver?: DriverId;
 }
 export function buildInboundPlan(input: PlanInput): InboundDocumentPlan {
-  // 9N §4.3: there is no generic XML/string escape hatch for an unbounded prefix.
-  // New verb kinds need a duration contract before they can join this union.
+  // There is no generic XML/string escape hatch for an unbounded prefix. New verb kinds need a duration contract before
+  // they can join this union.
   const prejoin = z.array(prejoinVerb).parse(input.prejoin ?? [])
     .map(verb => verb.kind === "say" && input.language ? { ...verb, language: input.language } : verb);
   return schema.parse({ version: 2, planRevision: input.planRevision,
@@ -66,21 +61,18 @@ export function buildInboundPlan(input: PlanInput): InboundDocumentPlan {
       ...(input.waitAudio ? { waitAudio: input.waitAudio } : {}),
     },
   });
-  // OB-8: the engine renders it with the instance driver inside the same
-  // decision (`checkRenderable`), so an XML error still fails before commit.
+  // The engine renders it with the instance driver inside the same decision (`checkRenderable`), so an XML error still
+  // fails before commit.
 }
 
-/** The committed plan, validated: what a driver renders from. */
 export function parseInboundPlan(value: unknown): InboundDocumentPlan {
   return schema.parse(value);
 }
 
 /**
- * Plans sealed before driver slice 0 are `version: 1` and store
- * the conference join in the TwiML spelling. They are AES-GCM sealed under
- * APP_SECRET, so no SQL migration can rewrite them; they are read here instead,
- * and only when every attribute is exactly what the v1 builder wrote — then the
- * neutral member renders the same bytes. Anything else is refused.
+ * `version: 1` plans store the conference join in the TwiML spelling. They are sealed under APP_SECRET, so no
+ * migration can rewrite them; they are read here, and only when every attribute is exactly what the v1 builder wrote.
+ * Anything else is refused.
  */
 const V1_EVENTS = "start end join leave mute hold speaker", V1_CALLBACK = "/api/voice/conference-status";
 const v1Conference = z.object({ statusCallback: z.string().url().endsWith(V1_CALLBACK), statusCallbackEvent: z.literal(V1_EVENTS),
@@ -100,12 +92,11 @@ function key(secret: string): Buffer {
   if (secret.length < 32) throw new Error("plan_encryption_key_missing");
   return createHash("sha256").update("cape/inbound-plan/v1\0").update(secret).digest();
 }
-/** The complete immutable plan includes an action URL. The token column stays
- * hash-only, but a holder of APP_SECRET can recover the bearer from this sealed
- * document. Rotating APP_SECRET makes old documents unreadable; it does not
- * by itself invalidate the separate hash-based spend path. Durable-record and
- * rotation policy must be settled before deployment, not invented for a spike.
- * No plaintext fallback or replay permission follows from retaining the seal. */
+/**
+ * The sealed plan includes an action URL, so a holder of APP_SECRET can recover the bearer from it. Rotating
+ * APP_SECRET makes old documents unreadable but does not invalidate the separate hash-based spend path. There is no
+ * plaintext fallback, and keeping the seal grants no replay.
+ */
 export function sealInboundPlan(plan: InboundDocumentPlan, secret: string): SealedPlan {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key(secret), iv);

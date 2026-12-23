@@ -1,12 +1,10 @@
 import { CONTROL_OPS, type ControlOp } from "./contract";
 
 /**
- * What an Owner may ask the server to do from the console, and how a form becomes an operation's parameters. Pure:
- * the control service checks everything again on the box (it is the gate), and this only keeps a mistyped form
- * from ever reaching it and decides what the activity log may say. A secret is never written to the log.
+ * Pure: the control service on the box is the gate and checks everything again; this decides what the activity
+ * log may say. A secret is never written to the log.
  */
 
-/** The shared facts a form on Connections or Sign-in may set, and whether each is a secret. */
 export const WEB_SUITE_FACTS: Readonly<Record<string, { secret: boolean; label: string }>> = {
   GOOGLE_CLIENT_ID: { secret: false, label: "Google client ID" },
   GOOGLE_CLIENT_SECRET: { secret: true, label: "Google client secret" },
@@ -18,22 +16,19 @@ export const WEB_SUITE_FACTS: Readonly<Record<string, { secret: boolean; label: 
 
 export class OpRefused extends Error {}
 
-export interface BuiltOp {
+interface BuiltOp {
   op: ControlOp;
   /**
-   * The key the activity log stores the asking under (`lib/activity-words.ts` holds its words). Always
-   * `..._requested`: the entry is written when the job starts, so it says what was asked for and never that it
-   * was done. The entry written when the job ends is `endedAction`'s.
+   * Always `..._requested`: written when the job starts, so it never says it was done (`endedAction` does). The
+   * words are in `lib/activity-words.ts`.
    */
   action: string;
   params: Record<string, unknown>;
-  /** What the activity log records: the operation's parameters with every secret replaced by the word "set". */
+  /** Every secret is replaced by the word "set". */
   logged: Record<string, unknown>;
-  /** What the person is told while it runs. */
   doing: string;
 }
 
-/** The key of the entry written when a job ends, from the key it was asked under: `..._finished` or `..._failed`. */
 export function endedAction(asked: string, state: "done" | "failed"): string | null {
   return /_requested$/.test(asked) ? asked.replace(/_requested$/, state === "done" ? "_finished" : "_failed") : null;
 }
@@ -42,10 +37,9 @@ const DOMAIN = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}
 const text = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
 
 /**
- * Where Admin itself answers once the suite has moved to `domain` (`domain-set`): its own name, the first label
- * of the address the console is open at, under the new domain, over https. The page that asked for the move is
- * still on the old address, which stops answering, so it has to know where to go. Null when the console is not
- * open at a name that moves (an IP address, localhost) or the domain is not one.
+ * The page that asked for the move is on the old address, which stops answering, so it has to know where to
+ * go. Null when the console is not open at a name that moves (an IP address, localhost) or the domain is not
+ * one.
  */
 export function movedAdminOrigin(hostname: string, domain: string): string | null {
   const name = domain.trim().toLowerCase();
@@ -55,7 +49,6 @@ export function movedAdminOrigin(hostname: string, domain: string): string | nul
   return `https://${label}.${name}`;
 }
 
-/** A product named by a form: one this server has, or "all" where the operation takes every product. */
 function product(form: FormData, products: readonly string[], all: boolean): string {
   const id = text(form, "product");
   if (all && id === "all") return id;
@@ -63,10 +56,7 @@ function product(form: FormData, products: readonly string[], all: boolean): str
   return id;
 }
 
-/**
- * The operation a submitted form asks for. `products` is the list the control service reported, `names` says each
- * product's name for the sentence the person reads.
- */
+/** `products` is the list the control service reported. */
 export function buildOp(form: FormData, products: readonly string[], name: (id: string) => string): BuiltOp {
   const op = text(form, "op") as ControlOp;
   if (!CONTROL_OPS.includes(op)) throw new OpRefused("That is not something Admin can ask the server to do.");
@@ -88,7 +78,7 @@ export function buildOp(form: FormData, products: readonly string[], name: (id: 
       pair("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "Google");
       pair("ENTRA_CLIENT_ID", "ENTRA_CLIENT_SECRET", "Microsoft");
       // `force` replaces a value a product already holds: what "Change" means. Without it the server only fills
-      // blanks, which is what a first setup wants (a box set up by hand keeps what it has).
+      // blanks.
       const force = text(form, "force") === "true";
       return { op, action: "server.setting_change_requested", params: { values, ...(force ? { force } : {}) }, logged: { values: logged, ...(force ? { force } : {}) }, doing: "Saving, and restarting the products that use it." };
     }
@@ -129,7 +119,7 @@ export function buildOp(form: FormData, products: readonly string[], name: (id: 
     }
     case "backup-offsite-set": {
       // A typed destination, never a remote string: a provider from a short list, a bucket, and the key that may
-      // write to it. The server checks every field again and is the gate.
+      // write to it.
       const provider = text(form, "provider");
       if (provider !== "s3" && provider !== "b2") throw new OpRefused("Choose where the copies go: S3 or Backblaze B2.");
       const bucket = text(form, "bucket");
@@ -152,15 +142,14 @@ export function buildOp(form: FormData, products: readonly string[], name: (id: 
     case "backup-offsite-clear":
       return { op, action: "server.backup_offsite_clear_requested", params: {}, logged: {}, doing: "Stopping the off-site copy. Backups stay on this server." };
     case "product-add": {
-      // A product the server does not have yet, so it is not in the installed list: the server decides whether it
-      // fits and says why when it does not.
+      // Not in the installed list yet: the server decides whether it fits.
       const id = text(form, "product");
       if (!/^[a-z]{2,24}$/.test(id) || products.includes(id)) throw new OpRefused("That product is already on this server, or is not one Admin knows.");
       return { op, action: "server.product_add_requested", params: { product: id }, logged: { product: id }, doing: `Installing ${name(id)}. This takes a few minutes.` };
     }
     case "captcha-set": {
-      // A product's captcha provider and its two keys, saved together and followed by a restart, so the product never
-      // starts holding only some of them. The secret goes to the server and nowhere else: never into the log.
+      // Saved together and followed by a restart, so the product never starts with only some of them. The secret
+      // goes to the server and nowhere else: never into the log.
       const id = product(form, products, false);
       const provider = text(form, "provider");
       if (provider !== "turnstile" && provider !== "hcaptcha") throw new OpRefused("Choose Cloudflare Turnstile or hCaptcha.");
@@ -177,9 +166,8 @@ export function buildOp(form: FormData, products: readonly string[], name: (id: 
     }
     case "config-set":
     case "config-unset": {
-      // One of a product's own server settings (`foxden config`). The name is checked by shape here and against
-      // the product's own list on the server, which also refuses the keys that are never set from the web. The
-      // value is never written to the activity log, secret or not: a web address or a phone number is still theirs.
+      // The name is checked by shape here and against the product's list on the server, which also refuses the keys
+      // never set from the web. The value is never written to the activity log, secret or not.
       const id = product(form, products, false);
       const key = text(form, "key");
       if (!/^[A-Z][A-Z0-9_]{1,80}$/.test(key)) throw new OpRefused("That is not the name of a setting.");

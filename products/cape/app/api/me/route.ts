@@ -4,7 +4,6 @@ import { productRole } from "@/lib/auth/roles";
 
 export const dynamic = "force-dynamic";
 
-/** Who is signed in, in the product's role words — the shell decides which destinations to show. */
 export async function GET(req: Request) {
   const user = await consoleUser(req, false);
   if (user instanceof Response) return user;

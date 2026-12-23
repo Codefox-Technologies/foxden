@@ -1,8 +1,9 @@
 "use client";
-import { ArrowDown, ArrowUp, CalendarDays, ChevronLeft, ChevronRight, Circle, Globe, HardDrive, Link as LinkIcon, Lock, Mic, ShieldCheck, Upload, Video, X } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarDays, ChevronLeft, ChevronRight, Circle, Globe, HardDrive, Link as LinkIcon, Lock, Mic, Monitor, ShieldCheck, Upload } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { AvatarStack } from "@brand/react/Avatar";
-import { Button, Chip, IconButton } from "@brand/react/controls";
+import { Button, buttonClass, Chip, IconButton } from "@brand/react/controls";
+import Link from "next/link";
 import { ButtonGroup } from "@brand/react/ButtonGroup";
 import { Calendar } from "@brand/react/Calendar";
 import { NowRule } from "@brand/react/Now";
@@ -15,43 +16,24 @@ import { ToggleButton } from "@brand/react/Toggle";
 import { toastError } from "@brand/react/Toaster";
 import { SkeletonRows } from "@brand/react/Skeleton";
 import { Icon } from "@brand/react/icons";
-import type { AutoJoinOverride, AutoJoinRule, Meeting, MeetingVisibility, Platform } from "@/lib/types";
-import { IMPORT_ACTIVE_STATES, isActive, PLATFORM_META, visibilityOf } from "@/lib/types";
+import type { AutoJoinOverride, AutoJoinRule, Meeting, MeetingVisibility } from "@/lib/types";
+import { IMPORT_ACTIVE_STATES, isActive, visibilityOf } from "@/lib/types";
 import { badgeForViewer, BADGE_NOTE, overrideForDesired } from "@/lib/auto-join";
 import { accessControlsVisible, accessLabel } from "@/lib/access-ui";
-import type { PersonSummary } from "@/lib/search";
-import { api } from "@/lib/api";
+import { besideMeetings, type EventItem, type OwnEvent } from "@/lib/calendar-items";
 import { anchorMeeting, buildSchedule, feedEdge, startOfDay, type ScheduleDay } from "@/lib/schedule";
 import { clockTime, dayLabel, formatDuration, formatRelativeTime } from "@codefox/shared/format";
 import { cn } from "@/lib/utils";
-import { groupPeopleByDomain } from "@/lib/sidebar-groups";
-import { matchesSourceFilter, meetingOrigin, ORIGIN_META, SOURCE_FILTER_LABEL, type MeetingOrigin, type SourceFilter } from "@/lib/import/origin";
+import { meetingOrigin, ORIGIN_META, type MeetingOrigin } from "@/lib/import/origin";
 import { importSourceLine } from "./import/words";
 import { useBrand } from "./Providers";
-import { AttendeeAvatar } from "./ui/AttendeeAvatar";
-import type { ActiveFilter } from "./Sidebar";
+import { SyncButton } from "./SyncButton";
 
-/**
- * The schedule as a page of its own (`/`), and its Contacts twin
- * (`/?view=people`). One ascending, day-first list of every meeting, a
- * calendar's schedule page rather than a set of buckets: the page opens on
- * today, which is always on it (empty or not) with the red now-line placed
- * where the clock is, and what is coming runs down from there. It draws a
- * stretch at a time, like a feed: more as the reader nears the end, history
- * above on request, and a month's name where the list crosses into one. The page runs edge to edge: a sticky bar carries Today, the previous
- * and next day and a date jump; each day keeps its date in a sticky gutter.
- * There is no era filter (Today, Done, Upcoming): each slice hid the rest. The
- * facet bar narrows by who and where (owner, invitee, platform) and opens the
- * archive shelf.
- */
+/** Today is always on the list, empty or not, and the list draws a stretch at a time. */
 
-/** The schedule's own view of the page's URL-mirrored filters. */
-export interface ScheduleFilters {
-  q: string;
+interface ScheduleFilters {
   person: string;
   owner: string;
-  platform: Platform | "";
-  source: SourceFilter | "";
   archived: string;
 }
 
@@ -60,18 +42,10 @@ const ORIGIN_ICON: Record<MeetingOrigin, typeof Upload> = {
   upload: Upload,
   recording: Mic,
   drive: HardDrive,
-  youtube: Video,
-  vimeo: Video,
-  loom: Video,
-  web: LinkIcon,
+  link: LinkIcon,
+  tab: Monitor,
 };
 
-/** How many people the People page lists (the API caps `limit` at 50). */
-const PEOPLE_LIMIT = 50;
-
-const EYEBROW = "font-mono text-xs uppercase tracking-widest text-muted";
-
-/** A local calendar day as the brand Calendar's ISO day, "2026-11-15". */
 function isoDay(d: Date): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -97,9 +71,8 @@ function monthName(d: Date, now: Date): string {
 const sameMonth = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth();
 
 /**
- * The stretch of the schedule on the page, as local-midnight times of its
- * first and last day. Kept across a trip into a meeting and back, so the
- * restored scroll position lands on the same days.
+ * Local-midnight times of the first and last day. Kept across a trip into a meeting and back, so the restored
+ * scroll lands on the same days.
  */
 interface FeedWindow {
   from: number;
@@ -109,68 +82,58 @@ interface FeedWindow {
 let lastWindow: FeedWindow | null = null;
 
 const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring";
-/** A row control that only matters on the way to changing it: shown on hover or focus, always on touch. */
 const ON_HOVER =
   "opacity-0 transition-opacity [li:hover_&]:opacity-100 [li:focus-within_&]:opacity-100 [@media(hover:none)]:opacity-100";
 
 interface Props {
-  view: "list" | "people";
   /** The meetings after the app-level filters; the schedule applies its archive shelf on top. */
   meetings: Meeting[];
   /** Everything the org can see: the facet options and their counts read from here. */
   allMeetings: Meeting[];
+  ownEvents?: OwnEvent[];
   filters: ScheduleFilters;
   onFiltersChange: (patch: Partial<ScheduleFilters>) => void;
   loading: boolean;
   onSelect: (id: string) => void;
   onNewMeeting: () => void;
-  /** Opens the import dialog. */
   onImport?: () => void;
-  onOpenCalendar: () => void;
-  /** Narrow the list to one person (empty string clears); the page shows the list after. */
-  onFilterPerson: (email: string) => void;
-  activePerson?: string;
-  /** Chips for filters the facet bar does not token itself (topic, legacy dates). */
-  extraFilters?: ActiveFilter[];
-  onClearFilter?: (key: string) => void;
   onClearFilters?: () => void;
-  /** Where the schedule was scrolled, so coming back from a meeting restores the view. */
   scrollPosRef?: RefObject<number>;
   onSynced?: () => void;
+  /** Whether a calendar feeds the schedule: synced from here when it does, connected from here when not. Null until known. */
+  calendarConnected?: boolean | null;
   viewerRule?: AutoJoinRule | null;
-  peopleReloadSignal?: number;
   /** Send the notetaker to one meeting or keep it out (null follows the rule again). */
   onToggleAutoJoin?: (m: Meeting, next: AutoJoinOverride | null) => Promise<void>;
-  /** Change who can see a meeting; the owner only, and only with sign-in configured. */
   onVisibilityChange?: (m: Meeting, next: MeetingVisibility) => Promise<void>;
   authConfigured?: boolean;
   orgLabel?: string;
   currentUserId?: string;
 }
 
+const NO_EVENTS: OwnEvent[] = [];
+
+type Row = Meeting | EventItem;
+const isEvent = (row: Row): row is EventItem => "kind" in row && row.kind === "event";
+
 const VISIBILITY_ICON = { org: Globe, admins: ShieldCheck, private: Lock } as const;
 const VISIBILITY_ORDER: MeetingVisibility[] = ["org", "admins", "private"];
 
 export function MeetingsPage({
-  view,
   meetings,
   allMeetings,
+  ownEvents = NO_EVENTS,
   filters,
   onFiltersChange,
   loading,
   onSelect,
   onNewMeeting,
   onImport,
-  onOpenCalendar,
-  onFilterPerson,
-  activePerson = "",
-  extraFilters = [],
-  onClearFilter,
   onClearFilters,
   scrollPosRef,
   onSynced,
+  calendarConnected = null,
   viewerRule = null,
-  peopleReloadSignal = 0,
   onToggleAutoJoin,
   onVisibilityChange,
   authConfigured = false,
@@ -178,10 +141,7 @@ export function MeetingsPage({
   currentUserId,
 }: Props) {
   const brand = useBrand();
-  const [people, setPeople] = useState<PersonSummary[] | null>(null);
-  // Owners are user ids on the row; their names come from the org's members.
   const [members, setMembers] = useState<Record<string, string>>({});
-  // The now-line's clock and the anchor it sits on, refreshed every half minute.
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
@@ -199,22 +159,16 @@ export function MeetingsPage({
       .catch(() => {});
   }, [authConfigured]);
 
-  useEffect(() => {
-    if (view !== "people") return;
-    api
-      .people({ limit: PEOPLE_LIMIT })
-      .then((r) => setPeople(r.people))
-      .catch(() => setPeople([]));
-  }, [view, peopleReloadSignal]);
-
   const archivedOnly = filters.archived === "1";
-  const visible = useMemo(
-    () =>
-      archivedOnly
-        ? meetings.filter((m) => !!m.archivedAt)
-        : meetings.filter((m) => !m.archivedAt),
-    [meetings, archivedOnly],
-  );
+  const beside = useMemo(() => besideMeetings(ownEvents, allMeetings, currentUserId), [ownEvents, allMeetings, currentUserId]);
+  const visible = useMemo<Row[]>(() => {
+    if (archivedOnly) return meetings.filter((m) => !!m.archivedAt);
+    const events =
+      filters.owner && filters.owner !== currentUserId
+        ? []
+        : beside.items.filter((i) => !filters.person || i.event.guests.some((g) => g.email.toLowerCase() === filters.person));
+    return [...meetings.filter((m) => !m.archivedAt && !beside.replaced.has(m.id)), ...events];
+  }, [meetings, archivedOnly, beside, filters.owner, filters.person, currentUserId]);
   const schedule = useMemo(
     () => buildSchedule(visible, now, { withToday: !archivedOnly }),
     [visible, now, archivedOnly],
@@ -223,9 +177,6 @@ export function MeetingsPage({
   const todayKey = startOfDay(now).toISOString();
   const todayMs = startOfDay(now).getTime();
 
-  // The page draws a stretch of the schedule, never all of it: from today
-  // down (the newest archived days, on the archive shelf), about FEED_BUDGET
-  // meetings, and more as the reader nears either end, like a feed.
   const [winState, setWinState] = useState<FeedWindow | null>(() =>
     (scrollPosRef?.current ?? 0) > 0 ? lastWindow : null,
   );
@@ -238,6 +189,10 @@ export function MeetingsPage({
       return { from: ms(feedEdge(schedule, last, -1)), to: ms(last), archived: true };
     }
     const start = Math.max(0, schedule.findIndex((d) => d.date.getTime() >= todayMs));
+    // Nothing from today on: open on what came before rather than on an empty day.
+    if (start > 0 && schedule.slice(start).every((d) => d.items.length === 0)) {
+      return { from: ms(feedEdge(schedule, start - 1, -1)), to: ms(schedule.length - 1), archived: false };
+    }
     return { from: ms(start), to: ms(feedEdge(schedule, start, 1)), archived: false };
   }, [schedule, winState, archivedOnly, todayMs]);
   useEffect(() => {
@@ -263,8 +218,7 @@ export function MeetingsPage({
   }
   const dayMs = (i: number) => schedule[i]!.date.getTime();
 
-  // The scroller is the <main> below. Its sticky bar's height is a CSS
-  // variable, so the day gutters and every scroll target clear it.
+  // The sticky bar's height is a CSS variable, so the day gutters and every scroll target clear it.
   const frameRef = useRef<HTMLElement | null>(null);
   const barRef = useRef<HTMLElement | null>(null);
   const nowRef = useRef<HTMLLIElement | null>(null);
@@ -278,9 +232,7 @@ export function MeetingsPage({
   const prepend = useRef<{ height: number; top: number } | null>(null);
   /** A scroll that waits for its day to be drawn (and for a closing popover to hand focus back). */
   const [pending, setPending] = useState<{ key: string | null; behavior: ScrollBehavior } | null>(null);
-  /** Where the now-line is against the viewport: on screen, or which way to scroll to it. */
   const [away, setAway] = useState<"up" | "down" | null>(null);
-  /** The day at the top of the viewport: the date jump's label and the previous/next anchor. */
   const [topDay, setTopDay] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
 
@@ -325,11 +277,7 @@ export function MeetingsPage({
     setAway(r.bottom < top ? "up" : r.top > bottom ? "down" : null);
   }, [shown]);
 
-  /**
-   * Bring today into view: its heading at the top, unless today is long
-   * enough that the now-line would fall below the fold, then the line itself
-   * in the middle.
-   */
+  /** Today's heading at the top, unless the now-line would then fall below the fold: then the line in the middle. */
   const scrollToNow = useCallback((behavior: ScrollBehavior) => {
     const frame = frameRef.current;
     const day = dayRefs.current.get(todayKey);
@@ -358,13 +306,11 @@ export function MeetingsPage({
     setPending({ key: null, behavior });
   }, [win, todayMs]);
 
-  /** Scroll to a day, drawing it first when it is off the stretch on the page. */
   const goToDay = (i: number) => {
     const day = schedule[i];
     if (!day || !win) return;
     const t = day.date.getTime();
     if (t < win.from || t > win.to) {
-      // The day next to the stretch extends it; one further away starts a new one there.
       if (i === earlierIdx) setWinState({ ...win, from: t });
       else if (i === laterIdx) setWinState({ ...win, to: t });
       else setWinState({ archived: win.archived, from: t, to: dayMs(feedEdge(schedule, i, 1)) });
@@ -372,7 +318,6 @@ export function MeetingsPage({
     setPending({ key: day.key, behavior: "smooth" });
   };
 
-  /** The previous or next day on the schedule from the one at the top. */
   const stepDay = (dir: -1 | 1) => {
     const i = schedule.findIndex((d) => d.key === topDay);
     goToDay(Math.min(schedule.length - 1, Math.max(0, (i === -1 ? 0 : i) + dir)));
@@ -399,9 +344,8 @@ export function MeetingsPage({
     setWinState({ ...win, from: schedule[feedEdge(schedule, earlierIdx, -1)]!.date.getTime() });
   }, [win, earlierIdx, schedule]);
 
-  // Near either end of the stretch, draw the next one. A fresh observer per
-  // stretch reports where its edges are at once, so a short stretch fills the
-  // screen without waiting for a scroll.
+  // A fresh observer per stretch reports its edges at once, so a short stretch fills the screen without a
+  // scroll.
   useEffect(() => {
     const root = frameRef.current;
     if (!root) return;
@@ -420,9 +364,7 @@ export function MeetingsPage({
     return () => io.disconnect();
   }, [loadLater, loadEarlier]);
 
-  // Open on today: the now-line, its day and the meetings after it. Only
-  // on the first settled load; a filter tweak must not yank the view, and
-  // coming back from a meeting restores where the reader was.
+  // Only on the first settled load: a filter must not move the view, and coming back from a meeting restores it.
   useEffect(() => {
     if (loading || jumped.current) return;
     const el = frameRef.current;
@@ -436,14 +378,13 @@ export function MeetingsPage({
     readPosition();
   }, [loading, schedule, scrollPosRef, jumpToNow, readPosition]);
 
-  // The clock moves the line; keep the arrow and the day label honest.
+  // Keeps the arrow and the day label right as the clock moves the line.
   useEffect(() => {
     readPosition();
   }, [readPosition]);
 
   // T jumps to now, the key a calendar uses for it, unless typing.
   useEffect(() => {
-    if (view !== "list") return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "t" || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
       const t = e.target as HTMLElement | null;
@@ -454,7 +395,7 @@ export function MeetingsPage({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [view, jumpToNow]);
+  }, [jumpToNow]);
 
   const onFrameScroll = () => {
     const el = frameRef.current;
@@ -464,12 +405,7 @@ export function MeetingsPage({
     readPosition();
   };
 
-  const peopleGroups = useMemo(() => groupPeopleByDomain(people ?? []), [people]);
-
-  /**
-   * The facet bar's facets, with their options read off the whole visible
-   * corpus so a count means "this many meetings", not "this many left".
-   */
+  /** Counted over every visible meeting, not over what the filters left. */
   const facets = useMemo<FilterFacet[]>(() => {
     const facets: FilterFacet[] = [];
 
@@ -508,34 +444,6 @@ export function MeetingsPage({
       });
     }
 
-    const platformCounts = new Map<Platform, number>();
-    for (const m of allMeetings) platformCounts.set(m.platform, (platformCounts.get(m.platform) ?? 0) + 1);
-    if (platformCounts.size > 1) {
-      facets.push({
-        name: "platform",
-        label: "Platform",
-        options: (Object.keys(PLATFORM_META) as Platform[])
-          .filter((p) => platformCounts.has(p))
-          .map((p) => ({ value: p, label: PLATFORM_META[p].label, hint: platformCounts.get(p) })),
-      });
-    }
-
-    const imported = allMeetings.filter((m) => matchesSourceFilter(m, "imported"));
-    if (imported.length > 0) {
-      const kindCounts = (["upload", "recording", "drive", "link"] as const)
-        .map((k) => [k, imported.filter((m) => matchesSourceFilter(m, k)).length] as const)
-        .filter(([, n]) => n > 0);
-      facets.push({
-        name: "source",
-        label: "Source",
-        options: [
-          { value: "notetaker", label: SOURCE_FILTER_LABEL.notetaker, hint: allMeetings.length - imported.length },
-          { value: "imported", label: SOURCE_FILTER_LABEL.imported, hint: imported.length },
-          ...kindCounts.map(([k, n]) => ({ value: k, label: SOURCE_FILTER_LABEL[k], hint: n })),
-        ].filter((o) => o.hint > 0),
-      });
-    }
-
     facets.push({
       name: "archived",
       label: "Archive",
@@ -549,13 +457,11 @@ export function MeetingsPage({
     () => ({
       person: filters.person,
       owner: filters.owner,
-      platform: filters.platform,
-      source: filters.source,
       archived: filters.archived,
     }),
-    [filters.person, filters.owner, filters.platform, filters.source, filters.archived],
+    [filters.person, filters.owner, filters.archived],
   );
-  const anyFacet = Boolean(filters.person || filters.owner || filters.platform || filters.source || archivedOnly);
+  const anyFacet = Boolean(filters.person || filters.owner || archivedOnly);
 
   const isOwner = (m: Meeting) => !!m.createdBy && m.createdBy === currentUserId;
   const ownerName = (m: Meeting) => (!m.createdBy ? null : isOwner(m) ? "You" : (members[m.createdBy] ?? null));
@@ -582,36 +488,34 @@ export function MeetingsPage({
         }}
       />
     );
-    // "Won't join" is the usual answer and says nothing on every row: it waits for the pointer.
     return joining ? toggle : <span className={ON_HOVER}>{toggle}</span>;
   };
 
-  /** A finished import's origin, quietly: the short word with a small icon, the long words on hover. */
   const originChip = (m: Meeting) => {
-    if (!m.import) return null;
+    if (!m.import && m.source !== "tab") return null;
     const origin = meetingOrigin(m);
     const OriginIcon = ORIGIN_ICON[origin];
     return (
-      <Chip size="sm" tone="quiet" title={importSourceLine(m.import)} icon={<OriginIcon className="h-3 w-3" />}>
+      <Chip size="sm" tone="quiet" title={m.import ? importSourceLine(m.import) : ORIGIN_META[origin].label} icon={<OriginIcon className="h-3 w-3" />}>
         {ORIGIN_META[origin].short}
       </Chip>
     );
   };
 
-  /** What went wrong with a call that has ended. A recording is the norm and goes unsaid. */
+  /** A recording is the norm and goes unsaid. */
   const outcomeChip = (m: Meeting) => {
     if (m.import && IMPORT_ACTIVE_STATES.includes(m.import.state)) return <Chip size="sm" tone="warning">Importing</Chip>;
     if (m.import?.state === "failed") return <Chip size="sm" tone="danger" title={m.import.error || "The import did not finish."}>Import failed</Chip>;
     if (m.status === "failed") return <Chip size="sm" tone="danger" title={m.failureReason || "The notetaker couldn't record this call."}>Failed</Chip>;
     if (m.status === "not_recorded") return <Chip size="sm" tone="quiet">Not recorded</Chip>;
-    if (m.import?.state === "done") return originChip(m);
+    if (m.import?.state === "done" || (m.source === "tab" && m.status === "done")) return originChip(m);
     return null;
   };
 
   const accessControl = (m: Meeting) => {
     const level = visibilityOf(m);
     const Icon = VISIBILITY_ICON[level];
-    const label = accessLabel(m.visibility, orgLabel);
+    const label = accessLabel(m.visibility, orgLabel, m.sharedWith);
     if (!onVisibilityChange || !accessControlsVisible({ authConfigured, isOwner: isOwner(m) })) {
       return level === "org" ? null : <Icon className={cn("h-3.5 w-3.5 shrink-0 text-muted-foreground", ON_HOVER)} aria-label={label} />;
     }
@@ -648,6 +552,31 @@ export function MeetingsPage({
     );
   };
 
+  const eventRow = (item: EventItem) => {
+    const { event } = item;
+    const ended = !item.allDay && new Date(item.startedAt).getTime() + item.durationSec * 1000 < now.getTime();
+    const length = item.durationSec > 0 ? formatDuration(item.durationSec, { minutes: true }) : null;
+    const open = event.href ? { href: event.href, target: "_blank", rel: "noreferrer" } : {};
+    return (
+      <ListItem
+        key={item.id}
+        {...open}
+        title={item.title}
+        sub={[length && length !== "0m" ? length : null, event.location].filter(Boolean).join(" · ") || undefined}
+        className="max-sm:[&_.fx-list-title]:line-clamp-2 max-sm:[&_.fx-list-title]:whitespace-normal"
+        lead={
+          <span className={cn("w-11 shrink-0 text-sm tabular-nums", ended ? "text-muted-foreground" : "font-medium text-foreground")}>
+            {item.allDay ? "All day" : clockTime(item.startedAt)}
+          </span>
+        }
+        meta={event.guests.length > 1 ? <AvatarStack people={event.guests.slice(0, 12).map((g) => ({ name: g.name, image: null }))} max={3} /> : undefined}
+        trail={<CalendarDays className="h-3.5 w-3.5 text-muted-foreground" aria-label="From your calendar. Only you see it." />}
+      />
+    );
+  };
+
+  const rowOf = (row: Row) => (isEvent(row) ? eventRow(row) : meetingRow(row));
+
   const meetingRow = (m: Meeting) => {
     const live = isActive(m.status);
     const cancelled = m.status === "cancelled";
@@ -671,8 +600,7 @@ export function MeetingsPage({
         sub={sub}
         onSelect={() => onSelect(m.id)}
         attention={live}
-        className={cn(cancelled && "[&_.fx-list-title]:text-muted [&_.fx-list-title]:line-through")}
-        // The day gutter names the day, so the row carries only its start.
+        className={cn("max-sm:[&_.fx-list-title]:line-clamp-2 max-sm:[&_.fx-list-title]:whitespace-normal", cancelled && "[&_.fx-list-title]:text-muted [&_.fx-list-title]:line-through")}
         lead={
           <span className={cn("w-11 shrink-0 text-sm tabular-nums", ended ? "text-muted-foreground" : "font-medium text-foreground")}>
             {clockTime(m.startedAt)}
@@ -680,7 +608,7 @@ export function MeetingsPage({
         }
         meta={attendees.length > 1 ? <AvatarStack people={attendees} max={3} /> : undefined}
         trail={
-          <span className="flex items-center gap-1.5">
+          <span className="flex flex-wrap items-center justify-end gap-1.5">
             {live && (
               <Chip size="sm" tone="danger">
                 <Circle className="h-2 w-2 animate-pulse fill-current" aria-hidden="true" />
@@ -696,10 +624,9 @@ export function MeetingsPage({
     );
   };
 
-  /** The now-line's words: what comes next and how soon, or that nothing does. */
   const nowContext = (): string => {
     if (!anchor) return "Nothing coming up";
-    if (isActive(anchor.status)) return `${anchor.title} is on now`;
+    if (!isEvent(anchor) && isActive(anchor.status)) return `${anchor.title} is on now`;
     const startsToday = startOfDay(new Date(anchor.startedAt)).toISOString() === todayKey;
     const label = dayLabel(anchor.startedAt, { now });
     const when = startsToday
@@ -710,7 +637,6 @@ export function MeetingsPage({
 
   const nowLine = (
     <li key="now" role="presentation" ref={nowRef} className="scroll-mt-[var(--bar)] px-4 py-2">
-      {/* The one red thing on the page: where the clock is. */}
       <NowRule
         label={`Now ${clockTime(now)}`}
         aria-label={`Now, ${clockTime(now)}`}
@@ -722,15 +648,13 @@ export function MeetingsPage({
   );
 
   /**
-   * One day: its date in a gutter that stays put while the day scrolls under
-   * it (a row of its own on a phone), and its meetings in agenda order. Today
-   * carries the now-line where the clock is: before the first meeting that has
-   * not finished, after the last when all are behind us, alone when empty.
+   * The now-line goes before the first meeting that has not finished, after the last when all are over, alone
+   * when the day is empty.
    */
-  const dayBlock = (day: ScheduleDay) => {
+  const dayBlock = (day: ScheduleDay<Row>) => {
     const today = day.when === "today";
     const past = day.when === "past";
-    const rows = day.items.flatMap((m) => (today && anchor?.id === m.id ? [nowLine, meetingRow(m)] : [meetingRow(m)]));
+    const rows = day.items.flatMap((m) => (today && anchor?.id === m.id ? [nowLine, rowOf(m)] : [rowOf(m)]));
     if (today && !day.items.some((m) => m.id === anchor?.id)) rows.push(nowLine);
     const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "short" }).format(day.date);
     return (
@@ -744,7 +668,7 @@ export function MeetingsPage({
         data-when={day.when}
         aria-label={day.label}
         className={cn(
-          "grid scroll-mt-[var(--bar)] border-b border-border md:grid-cols-[7.5rem_minmax(0,1fr)]",
+          "grid scroll-mt-[var(--bar)] grid-cols-[minmax(0,1fr)] border-b border-border md:grid-cols-[7.5rem_minmax(0,1fr)]",
           today && "bg-surface",
         )}
       >
@@ -761,7 +685,6 @@ export function MeetingsPage({
             <span className={cn("text-sm", past ? "text-muted-foreground" : "text-foreground")}>
               {weekday}
             </span>
-            {/* Away from this month, the gutter says which one, since its heading has scrolled off. */}
             {!sameMonth(day.date, now) && (
               <span className="text-sm text-accent-ink">
                 {new Intl.DateTimeFormat("en-GB", { month: "short" }).format(day.date)}
@@ -786,8 +709,7 @@ export function MeetingsPage({
     );
   };
 
-  /** A month's name where the schedule crosses into it, in the accent so the eye finds it on a scroll. */
-  const monthHeading = (day: ScheduleDay) => (
+  const monthHeading = (day: ScheduleDay<Row>) => (
     <li key={`month-${day.key}`} role="presentation" className="border-b border-border px-4 pb-2 pt-6">
       <h2 className="font-display text-xl font-semibold text-accent-ink">{monthName(day.date, now)}</h2>
     </li>
@@ -798,7 +720,7 @@ export function MeetingsPage({
       <div className="px-4 pt-4 sm:px-6">
         <SkeletonRows rows={5} />
       </div>
-    ) : visible.length === 0 && !anyFacet && extraFilters.length === 0 && !filters.q ? (
+    ) : visible.length === 0 && !anyFacet ? (
       <div className="px-4 pt-6 sm:px-6"><EmptyState
         hint={`Send ${brand.name} into your first meeting.`}
         action={
@@ -820,7 +742,7 @@ export function MeetingsPage({
       /></div>
     ) : (
       <>
-        <BrandList label={archivedOnly ? "Archived meetings" : "Schedule"} roving className="px-0! pt-0! pb-24 [&_.fx-list-item]:px-4">
+        <BrandList label={archivedOnly ? "Archived meetings" : "Meetings"} roving className="px-0! pt-0! pb-24 [&_.fx-list-item]:px-4">
           {earlierIdx >= 0 && (
             <li role="presentation" ref={topRef} className="flex justify-center border-b border-border px-4 py-2">
               <Button variant="ghost" size="sm" onClick={loadEarlier}>
@@ -846,7 +768,7 @@ export function MeetingsPage({
             )
           )}
         </BrandList>
-        {/* Off the line (reading deep history, say): the way back, pointing where it is. */}
+        {/* Off screen: the way back to the now-line. */}
         <div className="pointer-events-none sticky bottom-5 flex justify-center">
           {away && (
             <button
@@ -865,52 +787,7 @@ export function MeetingsPage({
       </>
     );
 
-  const peopleList =
-    people === null ? (
-      <div className="pt-4">
-        <SkeletonRows rows={4} />
-      </div>
-    ) : people.length === 0 ? (
-      <EmptyState hint="Nobody yet. People show up once meetings have attendees." />
-    ) : (
-      peopleGroups.map((group) => (
-        <div key={group.domain} className="mb-2">
-          <h2 className={cn(EYEBROW, "px-2 pb-1 pt-4")}>{group.domain}</h2>
-          <ul className="flex flex-col gap-0.5">
-            {group.people.map((p) => {
-              const active = activePerson === p.email.toLowerCase();
-              const name = p.displayName ?? p.email;
-              return (
-                <li key={p.email}>
-                  <button
-                    type="button"
-                    onClick={() => onFilterPerson(active ? "" : p.email)}
-                    aria-pressed={active}
-                    title={active ? `Stop filtering by ${name}` : `Show meetings with ${name}`}
-                    className={cn(
-                      "fx-press flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-left text-sm focus-visible:ring-inset",
-                      FOCUS,
-                      active ? "bg-accent-soft" : "hover:bg-surface-2",
-                    )}
-                  >
-                    <AttendeeAvatar email={p.email} displayName={p.displayName} image={p.image} isOrgMember={p.isOrgMember} size={28} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-foreground">{name}</span>
-                      {p.displayName && <span className="block truncate text-xs text-muted-foreground">{p.email}</span>}
-                    </span>
-                    <span className="shrink-0 rounded-full bg-surface-2 px-1.5 py-0.5 text-xs tabular-nums text-muted-foreground">
-                      {p.meetingCount}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ))
-    );
-
-  const showNav = view === "list" && !archivedOnly && visible.length > 0;
+  const showNav = !archivedOnly && visible.length > 0;
   const topDate = shown.find((d) => d.key === topDay)?.date ?? startOfDay(now);
 
   return (
@@ -919,13 +796,12 @@ export function MeetingsPage({
         ref={barRef}
         className="sticky top-0 z-20 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-background px-4 py-2.5 sm:px-6"
       >
-        {/* On a phone the drawer already names the page; the bar keeps one row. */}
         <h1 className="font-display text-lg font-semibold text-foreground max-sm:sr-only">
-          {view === "people" ? "Contacts" : archivedOnly ? "Archive" : "Schedule"}
+          {archivedOnly ? "Archive" : "Meetings"}
         </h1>
         {showNav && (
           <div className="flex items-center gap-2">
-            <ButtonGroup label="Move through the schedule" size="sm">
+            <ButtonGroup label="Move through your meetings" size="sm">
               <IconButton variant="secondary" aria-label="Previous day" title="Previous day" onClick={() => stepDay(-1)}>
                 <ChevronLeft className="h-4 w-4" />
               </IconButton>
@@ -948,50 +824,23 @@ export function MeetingsPage({
             </Popover>
           </div>
         )}
-        {view === "list" && (
-          <div className="ml-auto">
-            <FilterMenu
-              facets={facets}
-              value={facetValue}
-              onValueChange={(next) => onFiltersChange(next as Partial<ScheduleFilters>)}
-              size="sm"
-            />
-          </div>
-        )}
+        <div className="ml-auto flex items-center gap-2">
+          <FilterMenu
+            facets={facets}
+            value={facetValue}
+            onValueChange={(next) => onFiltersChange(next as Partial<ScheduleFilters>)}
+            size="sm"
+          />
+          {calendarConnected === true && <SyncButton onSynced={onSynced} />}
+          {calendarConnected === false && (
+            <Link href="/settings/calendar" className={buttonClass({ variant: "secondary", size: "sm" })}>
+              Connect a calendar
+            </Link>
+          )}
+        </div>
       </header>
 
-        {/* What is narrowing the list beyond the facet bar, and the way back
-            out: the page applies these before `meetings` arrives, so without
-            them a palette-set filter reads as "my meetings disappeared". */}
-        {view === "list" && extraFilters.length > 0 && (
-          <div role="group" aria-label="Active filters" className="flex flex-wrap items-center gap-1 border-b border-border px-4 py-2 sm:px-6">
-            {extraFilters.map((f) => (
-              <button
-                key={f.key}
-                type="button"
-                onClick={() => onClearFilter?.(f.key)}
-                title={`Remove filter: ${f.label}`}
-                aria-label={`Remove filter: ${f.label}`}
-                className={cn(
-                  "fx-press flex max-w-full cursor-pointer items-center gap-1 rounded-full border border-accent bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent-ink hover:border-border-strong",
-                  FOCUS,
-                )}
-              >
-                <span className="min-w-0 truncate">{f.label}</span>
-                <X className="h-3 w-3 shrink-0" />
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={onClearFilters}
-              className={cn("rounded px-1.5 py-0.5 text-xs font-medium text-muted hover:text-foreground", FOCUS)}
-            >
-              Clear all
-            </button>
-          </div>
-        )}
-
-      {view === "people" ? <div className="px-4 pb-16 sm:px-6">{peopleList}</div> : meetingList}
+      {meetingList}
     </main>
   );
 }

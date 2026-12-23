@@ -4,10 +4,8 @@ import { db, type DbOrTx } from "@/lib/db/client";
 import { suiteEventOutbox } from "@/lib/db/schema";
 import { suiteEventsConfig } from "./config";
 
-/** Posted rows are kept this long (a day to look at what went out), then pruned. */
 export const POSTED_RETENTION_MS = 24 * 60 * 60 * 1000;
 
-/** The outbox table as the three queries the shared producer takes. */
 export function suiteEventStore(dbx: DbOrTx = db): SuiteEventOutboxStore {
   return {
     async readPending(limit) {
@@ -42,7 +40,7 @@ export async function pruneSuiteEvents(dbx: DbOrTx = db, now: Date = new Date())
     .where(and(isNotNull(suiteEventOutbox.postedAt), lt(suiteEventOutbox.postedAt, new Date(now.getTime() - POSTED_RETENTION_MS))));
 }
 
-/** One flush of the outbox to Admin, then the prune. Inert without Admin; never throws. */
+/** Inert without Admin; never throws. */
 export async function flushSuiteEvents(
   options: { dbx?: DbOrTx; fetchImpl?: typeof fetch } = {},
 ): Promise<{ posted: number } | null> {
@@ -58,7 +56,7 @@ export async function flushSuiteEvents(
       fetchImpl: options.fetchImpl,
     });
     let posted = 0;
-    // Drain a backlog in one visit, but a failed batch ends it (recordFailure ran).
+    // A failed batch ends the visit (recordFailure ran).
     for (;;) {
       const r = await producer.flush();
       if (!r.ok) {
@@ -80,7 +78,7 @@ let lastFlush = 0;
 let inFlight: Promise<unknown> | null = null;
 const FLUSH_EVERY_MS = 15_000;
 
-/** The worker's per-cycle hook: at most one flush per interval, single-flight. */
+/** At most one flush per interval, single-flight. */
 export function flushSuiteEventsIfStale(now: number = Date.now()): Promise<unknown> {
   if (inFlight) return inFlight;
   if (now - lastFlush < FLUSH_EVERY_MS) return Promise.resolve();

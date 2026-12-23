@@ -11,78 +11,45 @@ import { findByEmail, type IdentityRow } from "@/modules/identities/service";
 import { ensureHomeOrg, getOrg } from "@/modules/orgs/service";
 import { applyInvitation, findPendingInvitationByEmail, mayAttemptSignIn } from "./policy";
 import { agentRefusal, bootstrapAddressIsStillOpen, bootstrapIfFirstRun, type SignInRefusal, type SignInResult } from "./service";
+import { ASK_COOLDOWN_MS, LINK_TTL_MS, MAX_LIVE_LINKS } from "./asked";
 import { noteSignedIn } from "./sign-in-record";
 
 /**
- * Email sign-in — the console's second door, and its lockout recovery.
- *
- * **Why it exists.** Each identity provider is a single piece of configuration
- * living in someone else's cloud (a Google OAuth client, an Entra app
- * registration), and one wrong redirect URI there can lock every administrator
- * out — including the one who would go and fix it.
- * A door that depends on a *different* system than the one that failed is the
- * difference between an outage and an unrecoverable one.
- *
- * **How it stays as strong as the provider paths.** The invariant that governs
- * `signInWithSso` is "the subject is the identity; an email match is never
- * enough". Nothing here weakens it, because this path never *links* anything:
- *
- *   - It resolves an identity **that already exists**, and otherwise refuses.
- *     Two exceptions, both of which name the address in advance rather than
- *     inferring it: an open invitation (the invitation itself already assumes
- *     that whoever receives mail there is the intended person — that is what
- *     makes emailing the link a sane way to deliver it), and the bootstrap
- *     administrator on an empty console, guarded by the same three conditions
- *     as `bootstrapIfFirstRun`.
- *   - It **never writes an `sso_links` row**, so a mailbox can never become the
- *     provider account behind an identity. An address that already belongs to a
- *     provider-linked identity signs in as that identity — which is correct, the
- *     mailbox was just proven — but gains no new binding.
- *   - It **never provisions from a domain rule**. `auto_provision` admits new
- *     provider accounts on a claimed domain; extending that to "anyone who can
- *     receive mail at the domain" would make an open mail relay an admission
- *     policy.
- *
- * The credential is a 256-bit token that exists in exactly two places: the
- * recipient's inbox, and — as an HMAC under this service's `email_login` key —
- * one database row. It is single-use and short-lived, and redemption burns it
- * with a conditional UPDATE so two fetches of the same link cannot both win.
+ * The way in when a provider's configuration has locked out every administrator. It is as strong as the
+ * provider paths because it never *links* anything:
+ * - It resolves an identity **that already exists**, or refuses. Two exceptions name the address in advance:
+ * an open invitation, and the bootstrap administrator on an empty console.
+ * - It **never writes an `sso_links` row**, so a mailbox never becomes the provider account behind an
+ * identity.
+ * - It **never provisions from a domain rule**: receiving mail at a domain is not an admission policy.
+ * The token exists only in the inbox and as an HMAC in one row. It is single-use, burned by a conditional
+ * UPDATE so two fetches of one link cannot both win.
  */
 
 export type EmailSignInResult =
   | { ok: true; identity: IdentityRow; role: string | null; bootstrapped: boolean }
   | Extract<SignInResult, { ok: false }>;
 
-/** Ten minutes. A link is a live credential; it should not outlive the walk to
- *  another device by much, and it costs one click to get a new one. */
-const TOKEN_TTL_MS = 10 * 60 * 1000;
+/** A link is a live credential, and a new one costs one click. */
+const TOKEN_TTL_MS = LINK_TTL_MS;
 
-/** One link per address per minute. Stops a form from being a mail cannon
- *  pointed at somebody else's inbox, at no cost to a real user who mistyped. */
-const ISSUE_COOLDOWN_MS = 60 * 1000;
+/** Stops the form from being a mail cannon pointed at somebody else's inbox. */
+const ISSUE_COOLDOWN_MS = ASK_COOLDOWN_MS;
 
-/** At most three live links per address. A person retrying is fine; an
- *  unbounded set of simultaneously-valid credentials for one mailbox is not. */
-const MAX_LIVE_TOKENS = 3;
+/** An unbounded set of live credentials for one mailbox is not fine. */
+const MAX_LIVE_TOKENS = MAX_LIVE_LINKS;
 
-export type IssueOutcome =
-  /** A link was mailed. */
+type IssueOutcome =
   | { status: "sent" }
-  /** Deliberately silent: the address cannot sign in, or is rate-limited. The
-   *  caller must render the SAME copy as `sent` — see the note below. */
+  /** The address cannot sign in, or is rate-limited. The caller must render the SAME copy as `sent`. */
   | { status: "suppressed"; reason: string }
-  /** Delivery itself failed. The caller says so, because an operator can act on
-   *  it and a user who is told "check your inbox" cannot. */
+  /** For the server log only: said to the browser, it would tell that the address can sign in. */
   | { status: "send_failed"; detail: string };
 
 /**
- * Issue and mail a sign-in link, or quietly decline to.
- *
- * **`suppressed` and `sent` must be indistinguishable to the browser.** This
- * endpoint is unauthenticated, so a response that differed between "no such
- * administrator" and "link sent" would turn the login form into an oracle that
- * enumerates who administers the Codefox suite — a target list. The reason is
- * returned so it can go to the server log, never to the page.
+ * **`suppressed` and `sent` must be indistinguishable to the browser**: a difference would tell anyone who
+ * administers the suite. The reason goes to the server log, never to the page. The limits are silent for the
+ * same reason; what a person is told comes from `./asked.ts`.
  */
 export async function issueSignInLink(
   db: Db,
@@ -133,18 +100,14 @@ export async function issueSignInLink(
     requestedUserAgent: meta.userAgent ?? null,
   });
 
-  // The token is a query parameter because it has to survive a mail client's
-  // link rewriting, which a fragment does not. That puts it in this service's
-  // access log for ten minutes — acceptable only because it is single-use and
-  // burned on first redemption, which is the property the log exposure is
-  // traded against.
+  // A query parameter, because a mail client's link rewriting drops a fragment. It lands in the access log,
+  // which is acceptable only because it is burned on first redemption.
   const destination = safeReturnPath(next);
   const url = `${origin}/api/auth/email/callback?token=${encodeURIComponent(token)}` +
     (destination ? `&next=${encodeURIComponent(destination)}` : "");
   const sent = await deliver(email, url);
   if (!sent.ok) {
-    // Burn the row rather than leave a valid credential behind a mail that was
-    // never delivered.
+    // Never leave a valid credential behind a mail that was not delivered.
     await db
       .delete(emailLoginTokens)
       .where(eq(emailLoginTokens.tokenHash, hashToken(token, "email_login")));
@@ -155,11 +118,8 @@ export async function issueSignInLink(
 }
 
 /**
- * Redeem a link and decide the sign-in, or refuse.
- *
- * The burn happens **first** and is atomic. A token checked before it is
- * consumed is a token two concurrent requests can both pass — and the second
- * one is, by definition, not the person who received the mail.
+ * The burn happens **first** and is atomic: checked before it is consumed, a token could pass two concurrent
+ * requests.
  */
 export async function consumeSignInLink(db: Db, token: string, identityOnly = false): Promise<EmailSignInResult> {
   if (!token) {
@@ -180,9 +140,7 @@ export async function consumeSignInLink(db: Db, token: string, identityOnly = fa
 
   const row = burned[0];
   if (!row) {
-    // One refusal for "never existed", "already used" and "expired" on purpose.
-    // Distinguishing them tells an unauthenticated caller whether a token they
-    // guessed ever existed, and all three have the same next action anyway.
+    // One refusal for "never existed", "already used" and "expired" on purpose, so a guessed token learns nothing.
     return {
       ok: false,
       refusal: "email_link_invalid",
@@ -191,24 +149,17 @@ export async function consumeSignInLink(db: Db, token: string, identityOnly = fa
   }
 
   const result = await signInWithEmail(db, row.email, identityOnly);
-  // A mailed link that was used: the proof that this server's mail sender works, which the setup link's window
-  // waits for. Recorded here and not in `signInWithEmail`, which the setup link runs too.
+  // The proof that this server's mail sender works, which the setup link's window waits for. Not in
+  // `signInWithEmail`, which the setup link runs too.
   if (result.ok) await noteSignedIn(db, result.identity.id, "email");
   return result;
 }
 
-/**
- * Everything between "this mailbox was proven" and "there is a session".
- *
- * Mirrors `signInWithSso`'s steps 4 and 5 exactly, and deliberately has no
- * equivalent of its steps 2 and 3 — see the header note on why invitations and
- * domain auto-provisioning do not apply to a mailbox proof.
- */
+/** Mirrors `signInWithSso`'s steps 4 and 5, and deliberately not its steps 2 and 3 (see the header). */
 export async function signInWithEmail(db: Db, rawEmail: string, identityOnly = false): Promise<EmailSignInResult> {
   const email = rawEmail.trim().toLowerCase();
 
-  // The same door as the provider paths. A redeemed link proves the mailbox, not
-  // that the mailbox is welcome here.
+  // A redeemed link proves the mailbox, not that the mailbox is welcome here.
   const admission = await mayAttemptSignIn(db, email);
   if (!admission.allowed) {
     return {
@@ -220,17 +171,23 @@ export async function signInWithEmail(db: Db, rawEmail: string, identityOnly = f
 
   let identity = await findByEmail(db, email);
 
-  // A proven mailbox at an agent's address is still not the agent: an agent
-  // never signs in, and its address was chosen to receive no mail at all.
+  // A proven mailbox at an agent's address is still not the agent: an agent never signs in.
   if (identity?.kind === "agent") return agentRefusal(email);
 
   if (!identity) {
-    // An invited guest, arriving by link because no provider is available to them
-    // or to this deployment. Provisioning from an invitation is safe on this
-    // path for the reason the invitation itself relies on: it names an address,
-    // and the person just proved they receive mail at it.
+    // Safe on this path: the invitation names an address, and the person just proved they receive mail at it.
     const pending = await findPendingInvitationByEmail(db, email);
     if (pending) {
+      // Before anything is written: an invitation to an org suspended since stays open, with no identity and no
+      // grants.
+      const invitingOrg = await getOrg(db, pending.orgId);
+      if (!invitingOrg || invitingOrg.status !== "active") {
+        return {
+          ok: false,
+          refusal: "org_not_active",
+          detail: `organization ${pending.orgId} is ${invitingOrg?.status ?? "missing"}.`,
+        };
+      }
       identity = await provisionWithoutSso(db, email, pending.orgId, "invitation", pending.name);
       await applyInvitation(db, pending.id, identity.id, email);
     }
@@ -282,11 +239,8 @@ export async function signInWithEmail(db: Db, rawEmail: string, identityOnly = f
 }
 
 /**
- * Whether an address is worth mailing a link to.
- *
- * Side-effect free by design: it is called from an unauthenticated endpoint, so
- * it must not create anything. The provisioning half happens only after a link
- * has actually been redeemed.
+ * Free of side effects: it is called from an unauthenticated endpoint. Provisioning happens only after a link
+ * has been redeemed.
  */
 async function canReceiveSignInLink(db: Db, email: string): Promise<boolean> {
   if (!(await mayAttemptSignIn(db, email)).allowed) return false;
@@ -297,11 +251,7 @@ async function canReceiveSignInLink(db: Db, email: string): Promise<boolean> {
   return bootstrapAddressIsStillOpen(db, email);
 }
 
-/**
- * Create the first administrator's identity, with **no SSO link**.
- *
- * The absent `sso_links` row is the point — see `provisionWithoutSso`.
- */
+/** With **no SSO link**, on purpose: see `provisionWithoutSso`. */
 async function provisionBootstrapAdmin(db: Db, email: string): Promise<IdentityRow | null> {
   if (!(await bootstrapAddressIsStillOpen(db, email))) return null;
 
@@ -310,21 +260,16 @@ async function provisionBootstrapAdmin(db: Db, email: string): Promise<IdentityR
 }
 
 /**
- * Create an identity with **no `sso_links` row**, and say in the audit why.
- *
- * The absent link is the point on both paths that reach here. It leaves
- * `findBySsoSubject` with nothing to match, so the first Google or Microsoft
- * sign-in for this address takes the deliberate claim branch in `createIdentityForNewSubject`
- * — narrow, audited, and impossible on an identity that is already bound —
- * rather than a silent link on an email match.
+ * The absent `sso_links` row is the point: the first Google or Microsoft sign-in for this address then takes
+ * the deliberate, audited claim branch in `createIdentityForNewSubject`, never a silent link on an email
+ * match.
  */
 async function provisionWithoutSso(
   db: Db,
   email: string,
   orgId: string,
   via: string,
-  // The name the inviter typed: a mailbox proves an address, not a name, and
-  // without it every product showed this person as their address's local part.
+  // The name the inviter typed: a mailbox proves an address, not a name.
   name: string | null = null,
 ): Promise<IdentityRow> {
   const created = await db
@@ -345,10 +290,8 @@ async function provisionWithoutSso(
   return identity;
 }
 
-/** Housekeeping. Cheap, and safe to call from the issuance path. */
 export async function pruneExpiredSignInLinks(db: Db): Promise<void> {
   await db.delete(emailLoginTokens).where(sql`${emailLoginTokens.expiresAt} < now()`);
 }
 
-/** Re-exported so the routes import one module. */
 export type { SignInRefusal };

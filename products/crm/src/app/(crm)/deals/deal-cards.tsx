@@ -16,11 +16,6 @@ import { titleAfterCompany, type SerializedDeal } from "./deal-row";
 import { sortDeals } from "./sort";
 import styles from "./opportunities.module.css";
 
-/**
- * How far along the pipeline a deal is, one segment per open stage: filled to
- * its stage while open, all of them once won, and for a loss up to the stage
- * it was lost at.
- */
 function StageTrack({ deal, openStages }: { deal: SerializedDeal; openStages: StageInfo[] }) {
   const reached =
     deal.status === "won"

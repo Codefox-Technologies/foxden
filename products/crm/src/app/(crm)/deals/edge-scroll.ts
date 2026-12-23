@@ -1,8 +1,6 @@
 /**
- * How far to scroll a box this frame while a dragged card is held near one of
- * its edges (Dorian: "improve the scrolling user experience"): nothing
- * in the middle, faster the closer to an edge, full speed at the edge and a
- * little past it, since a hand overshoots. Negative is towards `start`.
+ * How far to scroll a box this frame: nothing in the middle, faster the closer to an edge, full speed at
+ * the edge and a little past it, since a hand overshoots. Negative is towards `start`.
  */
 export function edgeSpeed(pos: number, start: number, end: number, zone = 64, max = 20): number {
   // A short box keeps a middle where nothing moves.

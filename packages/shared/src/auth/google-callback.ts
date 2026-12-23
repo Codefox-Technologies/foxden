@@ -7,8 +7,8 @@ export type GoogleCallbackResult =
   | { ok: false; redirect: string };
 
 /**
- * Verifies a Google sign-in callback: state before code, then the exchange and
- * claims, then the domain allowlist. The route clears the one-time cookie first.
+ * State before code, then the exchange and claims, then the domain allowlist. The route clears the one-time cookie
+ * first.
  */
 export async function verifyGoogleCallback(input: {
   params: URLSearchParams;

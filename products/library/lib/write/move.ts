@@ -1,44 +1,11 @@
 /**
- * Moving a page to another space (design §8.1): one action that takes the page and every live page
- * under it. By default each page keeps only its latest version, because its history may hold drafts
- * the new space's readers were never meant to see; the mover may bring the history instead.
- *
- * - **Who may.** Edit in the page's space and edit in the destination. Lacking either is answered
- *   exactly as a page or space that does not exist (§7.5).
- * - **Lock order** (lib/doc/log.ts): every moved page's lock first, in ascending id (`lockPages`),
- *   then both spaces' rows `FOR SHARE` (the rights lock the write path takes, so a rights change waits
- *   for the move), then both spaces' tree locks (`lockSpace`), each pair in ascending id. The pages
- *   under it are read again under the tree lock; if a page was made or moved in meanwhile, the move
- *   starts again with the new set.
- * - **Not while open.** A page that is open in a collab process (its room holds the page's room key,
- *   `roomKey`), live or in clash is refused by name: a move would change who may read it under the
- *   people editing it, and a move without its history would reset their editors. The room key, not
- *   the state, says whether it is on a screen; the move takes it exclusively for its transaction, so
- *   no room opens the page until the move has committed. A session ends `SESSION_GRACE_MS` after its
- *   last browser leaves (the mover's included), so a move first waits that long (and a little more)
- *   for an open page to close.
- * - **Without its history,** each page keeps its latest version and nothing older: the earlier
- *   versions, and the clashes that cite them, are deleted inside `SET LOCAL library.purge = 'on'`,
- *   and a live doc's log, which still holds what earlier sessions typed and deleted, is rewritten from
- *   the latest version (`rewriteLog`, which moves the epoch on so a browser discards its cached copy).
- *   A doc's dropped-in images that the latest version does not show were in the history only, and go
- *   with it (`dropImagesNotShown`).
- * - Trashed pages under it stay in the old space's trash, at its top level, and restore there.
- * - **Shares.** Moving revokes every share and share link on the pages, and the mover sees them first
- *   (`sharesOn`, `revokeShares` in ./pins.ts: none until shares arrive in phase 2).
- * - **Links and search** (lib/links/write.ts, lib/search/index.ts). 0006's trigger moves each page's
- *   search row to its new space and lets it claim links there waiting for its title. Each moved page is
- *   then indexed again from its latest version, so its own `[[Title]]` links resolve in its new space
- *   and its search row names only the authors of the versions it kept. A link written elsewhere to a
- *   moved page by title named the space it was in, so it is resolved there again: to another page of
- *   that title, or to nothing. Those left naming nothing are the move's answer (`linksLeft`), and the
- *   caller has lib/links/rename.ts rewrite them to name the page in its new space, as a rename's links
- *   are (`rewriteLinksToMoved`). A link to it by its address still reaches it.
- * - **Comments and proposals** (phase 3): each moved page is handed to the `movedPage` seam first, while
- *   the versions a move without its history drops are still there to read.
- * - **Keys** (0047) stay behind: a key is its space's name for a page, so each moved page arrives without one, and
- *   the move screen names them first.
- * - The move is audited, with what it dropped (how many versions, never their text, and the keys).
+ * Without its history a page keeps only its latest version, since older drafts were never meant for the
+ * new space's readers. Lacking the edit right in either space is answered as one that does not exist.
+ * Lock order: every moved page in ascending id, then both spaces' rows `FOR SHARE`, then both tree locks;
+ * the pages under it are read again under those, and the move starts again if the set changed.
+ * A page open in an editor is refused: `roomKey`, not the state, says so, and the move holds it
+ * exclusively so no room opens until it commits. Every share and share link is revoked. Keys stay behind.
+ * The `movedPage` seam runs first, while the dropped versions are still there to read.
  */
 import { and, asc, desc, eq, inArray, isNotNull, lt, max, ne, sql } from "drizzle-orm";
 import * as Y from "yjs";
@@ -67,20 +34,16 @@ import { changeBy, type ChangeBy } from "@/lib/changes/by";
 /** The person moving: who they are to the shell's reads (`Viewer`) and to the write path (`Actor`). */
 export type Mover = Viewer & Actor;
 
-export type MoveRefusal = { ok: false; reason: "not-found" | "same-space" | "open" | "busy" | "mirrored"; message: string };
+type MoveRefusal = { ok: false; reason: "not-found" | "same-space" | "open" | "busy" | "mirrored"; message: string };
 /** A link by title, in a page that did not move, that named a moved page in the space it left and now names nothing. */
 export type LinkLeft = { fromPageId: string; ordinal: number };
-/**
- * `keysDropped`: the moved pages' keys, which stayed behind (0047); absent when none had one. `linksLeft`: the links
- * the move left naming nothing (`LinkLeft`), for `rewriteLinksToMoved`; absent when there were none.
- */
+/** Each is absent when there were none. */
 export type MoveResult = { ok: true; pages: string[]; versionsDropped: number; keysDropped?: string[]; linksLeft?: LinkLeft[] } | MoveRefusal;
 
 const NOT_FOUND: MoveResult = { ok: false, reason: "not-found", message: "That page does not exist, or you cannot open it." };
 const NO_SPACE: MoveResult = { ok: false, reason: "not-found", message: "That space does not exist, or you cannot add pages to it." };
 const RETRY = Symbol("retry");
 
-/** The page and every live page under it, root first, each with its key (0047): what a move takes. */
 async function subtree(db: DbOrTx, pageId: string): Promise<Array<{ id: string; title: string; key: string | null }>> {
   return (await db.execute(sql`
     WITH RECURSIVE down AS (
@@ -101,14 +64,12 @@ const openRefusal = (title: string, state: DocState["state"]): MoveRefusal => ({
 });
 
 /** How long a move waits for a live page's session to end: its grace period, and a little more. */
-export const MOVE_WAITS_MS = SESSION_GRACE_MS + 2_000;
+const MOVE_WAITS_MS = SESSION_GRACE_MS + 2_000;
 
 export interface MovePlan {
   /** The page and every live page under it, which move together; a key each has stays behind (0047). */
   pages: Array<{ id: string; title: string; key: string | null }>;
-  /** How many versions a move without the history deletes. */
   earlierVersions: number;
-  /** What the move revokes (§8.1). */
   shares: PageShare[];
   /** Why it cannot move until someone acts (a clash to resolve), or null. */
   refusal: string | null;
@@ -156,11 +117,8 @@ async function openInRoom(tx: Tx, pageIds: string[]): Promise<string | null> {
 }
 
 /**
- * Moves the page, and every live page under it, to the top level of another space, at the end.
- * `waitMs` is how long it waits for a page open in the editor to close first (`MOVE_WAITS_MS`).
- * `precondition`, where a caller gives one (the brain's move of a call page, lib/brain/listen/file.ts), runs in the
- * move's transaction as soon as the pages are locked, and its false refuses the move (`busy`), nothing moved:
- * what it checks cannot change under the lock between its check and the move. No other caller passes one.
+ * `precondition` runs in the move's transaction once the pages are locked, and its false refuses the move
+ * (`busy`), so what it checks cannot change in between.
  */
 export async function moveToSpace(
   input: { person: Mover; pageId: string; spaceId: string; withHistory: boolean; waitMs?: number; by?: ChangeBy; precondition?: (tx: Tx) => Promise<boolean> },
@@ -170,7 +128,7 @@ export async function moveToSpace(
   const at = { organisationId: person.organisationId, actor: { id: person.id, kind: person.kind }, pageId };
   const access = await pageAccess(db, at);
   if (!access) return NOT_FOUND;
-  // A mirrored page stays where its mirror put it, and nothing moves into a mirror (§5.7).
+  // A mirrored page stays where its mirror put it, and nothing moves into a mirror.
   if (access.mirror) return { ok: false, reason: "mirrored", message: mirroredRefusal(access.mirror) };
   if (access.right === "read") return NOT_FOUND;
   const destination = await getSpace(db, person, { id: input.spaceId });
@@ -247,11 +205,8 @@ export async function moveToSpace(
 }
 
 /**
- * Leaves the page with its latest version only, in the move's transaction (purge on, page locked and
- * idle). What cites an earlier version goes first: its clashes, links indexed from it, the live doc's
- * log and base (rewritten from the latest version wherever the page was ever opened), and for a file
- * what lib/files/purge.ts takes from a purged version: its reference to its bytes (so the sweeper can
- * reclaim them), its extracted text, its unused download links and the `purgeFileDerived` seam.
+ * In the move's transaction, purge on, the page locked and idle. What cites an earlier version goes first.
+ * The live doc's log is rewritten too, since it still holds what earlier sessions deleted.
  */
 async function keepLatestOnly(tx: Tx, state: DocState): Promise<number> {
   const { pageId, organisationId } = state;
@@ -284,11 +239,7 @@ async function keepLatestOnly(tx: Tx, state: DocState): Promise<number> {
   return gone.length;
 }
 
-/**
- * A doc's references to the images dropped into it (held by the page itself, §5.4) that `markdown`, the
- * version it keeps, does not show: the history that showed them is gone, so the new space's readers
- * must not reach them (security review S5). The blob trigger marks bytes nothing else refers to.
- */
+/** The history that showed them is gone, so the new space's readers must not reach them. */
 async function dropImagesNotShown(tx: Tx, pageId: string, markdown: string): Promise<void> {
   const shown = imagesShownIn(markdown);
   const held = await tx.select({ hash: blobRefs.hash }).from(blobRefs).where(eq(blobRefs.pageId, pageId));
@@ -296,12 +247,7 @@ async function dropImagesNotShown(tx: Tx, pageId: string, markdown: string): Pro
   if (gone.length) await tx.delete(blobRefs).where(and(eq(blobRefs.pageId, pageId), inArray(blobRefs.hash, gone)));
 }
 
-/**
- * Links written elsewhere to the moved pages by title, in a space they have left, resolved again in
- * the space each names (under its links lock, as lib/links/write.ts resolves): to another page of that
- * title there, or to nothing. Answers those left naming nothing, in pages that did not move (a moved
- * page's own links are indexed again in its new space just after).
- */
+/** Under each space's links lock. Answers those left naming nothing, in pages that did not move. */
 async function resolveLinksToAgain(tx: Tx, organisationId: string, moved: string[], spaceId: string): Promise<LinkLeft[]> {
   const stale = await tx
     .select({ fromPageId: links.fromPageId, ordinal: links.ordinal, spaceId: links.targetSpaceId, title: links.targetTitle })
@@ -334,12 +280,7 @@ async function indexLatest(tx: Tx, organisationId: string, pageId: string): Prom
   else if (latest) await indexFileVersion(tx, { organisationId, versionId: latest.id });
 }
 
-/**
- * A list's picked pages to another space (den canon v9, 7.5), each as `moveToSpace` moves one, with the pages under
- * it and every check it makes; a refusal (a mirror, an open editor, no right there) is that page's alone. A page
- * under another picked one goes with it, so the caller sends the top of each pick. The links each move leaves naming
- * nothing are rewritten to its new space, as the move screen's are (`rewriteLinksToMoved`).
- */
+/** A page under another picked one goes with it, so the caller sends the top of each pick. */
 export function moveManyToSpace(
   input: { person: Mover; pageIds: readonly string[]; spaceId: string; withHistory: boolean; waitMs?: number },
   db: Db = getDb(),

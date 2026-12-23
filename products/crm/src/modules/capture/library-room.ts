@@ -22,22 +22,10 @@ import { clientDocumentSettings } from "@/modules/settings/registry";
 import { createTask } from "@/modules/tasks/service";
 
 /**
- * What a Library room linked to a deal tells Fennec (phase 2's deal rooms), once the event door has
- * verified and stored it (`app/api/webhooks/library`), on the shared contract:
- *
- * - **A visit** is one timeline entry, updated in place and never two: the old data room's note
- *   (`renderRoomVisitNote`), live while it is read and its summary once it is over, on the deal (and its
- *   contact), in the business time zone. Library sends a snapshot as the visit opens, at most every few
- *   minutes while it is read, and when it ends; a snapshot older than the one the entry holds changes
- *   nothing, and each visit's entries are written in turn (an advisory lock), so two workers never make
- *   two. A note somebody deleted is written again by the next snapshot, as the old room did. A visit on a
- *   deal rings its owner under play 15's own rules (`queueViewPush`), once per invitee per room.
- * - **A question** is one task, due today on the business clock (`renderRoomQuestionTask`), the deal's
- *   owner's to answer.
- * - **A version published to the room** is recorded on the deal only while Fennec keeps its own client
- *   documents: a document for the Library page (found again by its address), the version added to it
- *   (`addDocumentVersion`, which writes nothing for the same content), and one send per invitee on the
- *   `data_room` channel (`markDocumentSent`), each once.
+ * The event is already verified and stored. A visit is one timeline entry updated in place: Library sends
+ * snapshots, and one older than what the entry holds changes nothing. A visit on a deal rings its owner
+ * once per invitee per room (`queueViewPush`). A question is one task, due today on the business clock. A
+ * published version is recorded only while Fennec keeps its own client documents, each send once.
  */
 
 type LibraryOutcome = { processed: true } | { skipped: string };
@@ -54,7 +42,6 @@ export async function processLibraryEvent(tx: DbOrTx, payload: Record<string, un
   }
 }
 
-/** The deal and the contact a room's event is about, where Fennec still has them. */
 async function subjectOf(tx: DbOrTx, e: { room: { dealId: string | null }; invitee?: { fennecContactId: string | null } }) {
   const [deal] = e.room.dealId
     ? await tx.select({ id: deals.id, status: deals.status, ownerId: deals.ownerId, companyId: deals.companyId }).from(deals).where(eq(deals.id, e.room.dealId)).limit(1)
@@ -95,7 +82,7 @@ async function recordRoomVisit(tx: DbOrTx, event: LibraryRoomVisit): Promise<Lib
   }
   const keys = roomViewKeys(event.room.id, event.invitee.id);
   const activityId = await recordActivity(tx, {
-    // A note, as the old room wrote it (add_note), with nobody at this company as its author.
+    // A note with nobody here as its author.
     kind: "note",
     subjectType: deal ? "deal" : "contact",
     subjectId: deal ? deal.id : contactId!,
@@ -118,12 +105,12 @@ async function recordRoomVisit(tx: DbOrTx, event: LibraryRoomVisit): Promise<Lib
       ...keys,
     },
   });
-  // Only a visit on a deal can ring anybody (play 15), under the same rules as a document view.
+  // Only a visit on a deal can ring anybody, under the same rules as a document view.
   if (deal) await queueViewPush(tx, { activityId, ...keys, dealOpen: deal.status === "open" });
   return { processed: true };
 }
 
-/** The deal's owner while they are an active person: whose task an answer is. */
+/** While they are an active person. */
 async function ownerOf(tx: DbOrTx, ownerId: string | null): Promise<string | null> {
   if (!ownerId) return null;
   const [u] = await tx.select({ id: users.id }).from(users).where(and(eq(users.id, ownerId), isNull(users.disabledAt), eq(users.kind, "person"))).limit(1);
@@ -134,7 +121,7 @@ async function recordRoomQuestion(tx: DbOrTx, event: LibraryRoomQuestion): Promi
   const { deal, contactId } = await subjectOf(tx, event);
   if (!deal && !contactId) return { skipped: "no Fennec deal or contact for this room's visitor" };
   const task = renderRoomQuestionTask(event, businessTimeZone());
-  // The event is taken once by its id; this is the belt to that, for a task somebody already made from it.
+  // The event is taken once by its id; this also covers a task somebody already made from it.
   const [made] = await tx
     .select({ id: tasks.id })
     .from(tasks)
@@ -152,7 +139,7 @@ async function recordRoomQuestion(tx: DbOrTx, event: LibraryRoomQuestion): Promi
   return { processed: true };
 }
 
-/** Who a version's send is credited to: the person who published it, by address, else the deal's owner, else an admin. */
+/** The person who published it, by address, else the deal's owner, else an admin. */
 async function actorFor(tx: DbOrTx, event: LibraryDocumentSent, dealOwner: string | null): Promise<Actor | null> {
   const ids = [await activeUserIdByEmail(tx, event.publishedBy?.email ?? ""), await ownerOf(tx, dealOwner)];
   for (const id of ids) {

@@ -6,14 +6,7 @@ import { db } from "@/lib/db/client";
 
 export const dynamic = "force-dynamic";
 
-/**
- * Plan 03 P2: the do-not-call list (Settings → Do not call). Admin only.
- *   GET  ?removed=1          → { entries } in force (and, with `removed`, the removed ones too)
- *   POST { action: "add", number, reason? }    → 201 { entry } | 409 { code: "already_listed" } | 400 invalid number
- *   POST { action: "remove", id, reason? }     → 200 { entry } | 404
- * Every change writes its access-log row in the same transaction. Entries are never deleted: removal keeps the
- * entry, who added it and why, and records who removed it.
- */
+/** Every change writes its access-log row in the same transaction. Entries are never deleted. */
 export async function GET(req: Request) {
   const user = await requireRole(req, "admin");
   if (user instanceof Response) return user;

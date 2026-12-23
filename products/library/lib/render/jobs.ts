@@ -1,27 +1,12 @@
 /**
- * Export to PDF (design §10): a person asks for a doc's or an artifact's PDF, and the
- * delivery lane has the renderer make it, saved as a new version of a file page beside the source,
- * "<title>.pdf", with its provenance (`renders`).
- *
- * - **Asking** (`requestRender`) needs the edit right where the source lives, since the PDF is a page
- *   there too, and names a version: the one asked for, or the latest, cut from a live session first as
- *   a pin is (§6.6), so the PDF is always of a version that will never change. A render already waiting
- *   for that version is the answer to asking again. The `renders` row and its delivery are written in
- *   one transaction.
- * - **Making** (`runRender`, the lane's `library.deliver.render.pdf`) asks again whether the person
- *   may still write there, prints the version (lib/render/doc-html.ts), sends it to the renderer, and
- *   stores what comes back through the ordinary file upload (quota, the page lock, the extractor's scan)
- *   as channel `render`: onto the page an earlier PDF of the same source made, while it is still there,
- *   else a new page beside the source. The renderer's refusal is the page's own and final; a renderer
- *   that does not answer is tried again, and on the last try the render says so. A doc's PDF on a page the render
- *   makes is marked a rendition of the doc (H8, lib/pages/renditions.ts), so search answers the doc once; a page an
- *   earlier PDF made keeps whatever mark it has, which a person may have changed.
- * - **The flag** (§16.4). A PDF is flagged from the moment it is stored, as every file is, until the
- *   extractor has read it; its scan flags it if the text holds a credential, and a source that was
- *   flagged when it was printed keeps the PDF flagged whatever the scan finds (lib/files/extract.ts).
+ * The PDF is a page where the source lives, so asking needs the edit right there, and making it asks
+ * again. It is always of a saved version, never a live session. The renderer's refusal is final; one that
+ * does not answer is tried again.
+ * A PDF is flagged until the extractor has read it, and a source flagged when it was printed keeps it
+ * flagged whatever the scan finds.
  */
 import { spaceRightIncludes } from "@codefox/shared/access";
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { env, renderer, renderSettings } from "@/lib/config/env";
 import type { Db, DbOrTx } from "@/lib/db/client";
 import { pages, renders, spaces, versions, type RenderError, type RenderOptions } from "@/lib/db/schema";
@@ -36,6 +21,7 @@ import { readableSpace, type Viewer } from "@/lib/spaces/access";
 import { pageAccess } from "@/lib/write/access";
 import { pinnableVersion } from "@/lib/write/versions";
 import { workspaceProfile } from "@/lib/settings/workspace";
+import { workspaceBrand } from "@/lib/rooms/look-sources/company";
 import { brandOf, logoDataUrl } from "./brand";
 import { companyLogoDataUrl, overCompany } from "./company-brand";
 import { renderPdf, RendererUnreachable } from "@codefox/shared/render/client";
@@ -50,7 +36,6 @@ export interface RenderView {
   message: string | null;
   sourceVersion: number;
   pages: number | null;
-  /** The PDF's page, when the viewer can open it. */
   output: { pageId: string; title: string; version: number } | null;
   requestedAt: Date;
   finishedAt: Date | null;
@@ -62,8 +47,7 @@ export type RenderRequest =
 
 const NOT_FOUND = { ok: false as const, reason: "not-found" as const, message: "There is no page with that id that you can open." };
 
-/** A PDF's name beside its source. */
-export const pdfTitle = (title: string) => `${title.replace(/\.pdf$/i, "")}.pdf`;
+const pdfTitle = (title: string) => `${title.replace(/\.pdf$/i, "")}.pdf`;
 
 /** A person asks for a PDF of a doc or an artifact: of `version`, or of its latest (a live doc's session cut first). */
 export async function requestRender(db: Db, input: { viewer: Viewer; pageId: string; version?: number | null }): Promise<RenderRequest> {
@@ -85,7 +69,9 @@ export async function requestRender(db: Db, input: { viewer: Viewer; pageId: str
   if (!v) return { ok: false, reason: "no-such-version", message: `This page has no version ${number}.` };
 
   const s = renderSettings();
-  const options: RenderOptions = { paper: (await brandOf(db, viewer.organisationId)).paper, timeoutMs: s.timeoutMs, maxPages: s.maxPages };
+  // The paper as it stands when asked (Library's own, else the company's, else A4); the render writes the one it
+  // printed on (runRender), for the company's can change before it runs.
+  const options: RenderOptions = { paper: overCompany(await brandOf(db, viewer.organisationId), workspaceBrand()).paper, timeoutMs: s.timeoutMs, maxPages: s.maxPages };
   const made = await db.transaction(async (tx) => {
     const [waiting] = await tx.select({ id: renders.id }).from(renders).where(and(eq(renders.sourceVersionId, v.id), eq(renders.status, "queued"))).limit(1);
     if (waiting) return { id: waiting.id, again: true };
@@ -204,7 +190,7 @@ export async function runRender(db: Db, renderId: string, deps: RunDeps = {}): P
   // delivery lane, so a first read of the profile waiting its two seconds holds up no page.
   const company = overCompany(brand, (await workspaceProfile())?.brand ?? null);
   const logo = company.companyLogoUrl ? await companyLogoDataUrl(company.companyLogoUrl) : await logoDataUrl(db, r.organisationId);
-  const print: PrintBrand = { name: brand.name, accent: company.accent, logo, paper: brand.paper };
+  const print: PrintBrand = { name: brand.name, accent: company.accent, logo, paper: company.paper };
   const s = renderSettings();
   let html: string;
   let page;
@@ -218,7 +204,8 @@ export async function runRender(db: Db, renderId: string, deps: RunDeps = {}): P
     html = await artifactHtml({ html: await readText(store, a.entryHash), assets: a.assets, read: (hash) => readBytes(store, hash), scripts: a.sandboxFlag === null });
     page = artifactPage(print);
   }
-  const options: RenderOptions = { paper: brand.paper, timeoutMs: s.timeoutMs, maxPages: s.maxPages };
+  // The paper actually printed on: Library's own, else the company's, else A4.
+  const options: RenderOptions = { paper: company.paper, timeoutMs: s.timeoutMs, maxPages: s.maxPages };
   // What the source held when it was printed: the PDF keeps that flag (lib/files/extract.ts).
   await db.update(renders).set({ options, sourceFlagged: source.flagged }).where(eq(renders.id, renderId));
 
@@ -251,6 +238,16 @@ export async function runRender(db: Db, renderId: string, deps: RunDeps = {}): P
     ? await uploadFileVersion({ actor, organisationId: r.organisationId, pageId: earlier, fileName, body, channel: "render", note, inTransaction: done }, { db, store })
     : await uploadFilePage({ actor, spaceId: source.spaceId, parentId: source.parentId, fileName, title: fileName, body, channel: "render", note, inTransaction: done }, { db, store });
   if (!saved.ok) return fail(saved.reason === "over-quota" ? "over-quota" : "refused", saved.message);
+}
+
+/** Fails every render still waiting whose job is no longer: nothing else would ever end it. Answers how many. */
+export async function failAbandoned(db: Db): Promise<number> {
+  const failed = await db
+    .update(renders)
+    .set({ status: "failed", error: "refused", message: "It could not be made, however often it was tried. Ask for it again.", finishedAt: new Date() })
+    .where(and(eq(renders.status, "queued"), sql`NOT EXISTS (SELECT 1 FROM job_outbox j WHERE j.idempotency_key = 'render:' || ${renders.id} AND j.status IN ('pending', 'running', 'failed'))`))
+    .returning({ id: renders.id });
+  return failed.length;
 }
 
 /** The page an earlier PDF of this source went to, while it is a live file page in the same space. */

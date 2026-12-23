@@ -4,18 +4,10 @@ import { embedAllowedOrigins } from "@/lib/embed/allowlist";
 import { framingHeaders, isSigningPath } from "@/lib/embed/origins";
 
 /**
- * Tell the page guard which path this request was for. A server component
- * cannot read its own URL, and `requirePageUser` needs it to send a signed-out
- * visitor to `/login?next=<path>` — the deep link from Fennec's "open in
- * Corsac" otherwise lands on the dashboard. `set`, never `append`: a value the
- * browser sent under the same name is overwritten, and the guard re-validates
- * whatever arrives anyway.
- *
- * Also the one place a page's security headers are decided (the shared baseline, so
- * HSTS, nosniff, referrer and permissions too): every page denies framing, except
- * `/sign/*`, which answers `frame-ancestors` for the embedding allowlist
- * (lib/embed). The allowlist is only read for `/sign`, so no other page pays
- * for it.
+ * A server component cannot read its own URL, so this tells `requirePageUser` the path for `/login?next=`.
+ * `set`, never `append`, so a value the browser sent is overwritten.
+ * Also the one place a page's security headers are decided: every page denies framing except `/sign/*`, which
+ * answers for the embedding allowlist (lib/embed).
  */
 export async function proxy(req: NextRequest): Promise<NextResponse> {
   const headers = new Headers(req.headers);
@@ -27,6 +19,5 @@ export async function proxy(req: NextRequest): Promise<NextResponse> {
   return res;
 }
 
-// Pages only: route handlers answer for themselves and never redirect to /login.
-// Their framing is denied by next.config.ts.
+// Pages only: route handlers never redirect to /login, and next.config.ts denies their framing.
 export const config = { matcher: ["/((?!api/|_next/static|_next/image|favicon.ico).*)"] };

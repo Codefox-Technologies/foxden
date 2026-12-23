@@ -1,3 +1,4 @@
+import { callingRepairs } from "@/lib/admin/calling-repair";
 import { z } from "zod/v3";
 import { json, readBody, requireRole, theTenant } from "@/lib/admin/http";
 import { logAccess } from "@/lib/admin/access-log";
@@ -9,28 +10,16 @@ import { outboundServer } from "@/lib/voice/inbound";
 
 export const dynamic = "force-dynamic";
 
-/**
- * Plan 03 P3: Settings → Calling. Admin only; every change writes its access-log row in the same transaction.
- *   GET                                                → { settings, lines, clients, salesWindow, ownSales, consent, budget, limits, status }
- *        (0081: `status` is every layer an outbound call passes — the engine's own switches among them)
- *   PUT  { countries?, defaultNumberId?, purposes?, maxCallMinutes?, specialRateNumbers?, outcomeSetId?, homeCountry? } → { settings } | 400 (`defaultNumberId`: not a line here;
- *        `outcomeSetId` (0092): not a usable outbound set — null is the built-in)
- *   POST { action: "own-sales", state, reason, clientId (for "on") } → { setting } | 400 `clientId` | 409 { code: "not_allowed" } on an instance that does not allow D9
- *   POST { action: "existing-customer", number, reference, clientId? } → 201 { entry } | 400
- *   POST { action: "limits", clientId, liveCalls (null: agents signed in), dialsPerDay, budgetUsdPerDay } → { limits } | 404
- *        (review F4 I2: a client's outbound limits)
- *   POST { action: "provider-cap", usdPerDay } → { providerCap: { usdPerDay } } (0081: the provider account's daily cap, the install's)
- *   POST { action: "provider-profile", countries, concurrentCalls, dailySpendLimitUsd, maxDestinationRate } → { providerProfile: { bounds } }
- *        (0099: the Telnyx outbound profile's bounds, the install's; Settings → Provider's repair puts them on Telnyx)
- */
+/** A null `outcomeSetId` is the built-in set; null `liveCalls` means as many as agents signed in. */
 export async function GET(req: Request) {
   const user = await requireRole(req, "admin");
   if (user instanceof Response) return user;
   const tenantId = await theTenant();
   if (tenantId instanceof Response) return tenantId;
-  // Review M4: the page carries the consent ledger (numbers and what they said) — every read is logged, as call and report reads are.
+  // The page carries the consent ledger (numbers and what they said), so every read is logged.
   await logAccess(db, { userId: user.id, action: "admin.calling.view", subject: `tenant:${tenantId}`, req });
-  return json({ ...await readCalling(tenantId, db, await outboundServer()), consent: await listConsent(tenantId) });
+  const page = await readCalling(tenantId, db, await outboundServer());
+  return json({ ...page, repairs: callingRepairs(page), consent: await listConsent(tenantId) });
 }
 
 export async function PUT(req: Request) {

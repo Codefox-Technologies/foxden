@@ -18,10 +18,8 @@ export interface ScreenFieldFacts {
 }
 
 /**
- * The sentence under a sign-in screen's field, or null when it is fine (den gate
- * G7: what is wrong and what to do, in the screen's words rather than the
- * browser's "Please fill out this field"). Pure, so the rule is tested without a
- * browser; `ScreenField` feeds it the input's own validity.
+ * The sentence under a sign-in screen's field, or null when it is fine: what is wrong and what to do, in the
+ * screen's words rather than the browser's. Pure; `ScreenField` feeds it the input's own validity.
  */
 export function screenFieldProblem(validity: ScreenValidity, field: ScreenFieldFacts, m: SignInMessages): string | null {
   if (validity.valid) return null;

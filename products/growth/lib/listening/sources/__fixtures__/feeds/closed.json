@@ -1,0 +1,18 @@
+{
+  "source": "docs https://news.google.com/rss read 2026-12-04 (the shape of a feed whose copyright keeps it to personal, non-commercial use, DESIGN 12 [G-N]); the feed is made up",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://trade-wire.example/rss"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/rss+xml"
+        },
+        "body": "<?xml version=\"1.0\"?><rss version=\"2.0\"><channel><title>Trade Wire</title><copyright>This feed is solely for use in a personal feed reader for personal, non-commercial use.</copyright><item><title>x</title><link>https://trade-wire.example/x</link></item></channel></rss>"
+      }
+    }
+  ]
+}

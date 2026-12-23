@@ -18,20 +18,9 @@ import { ErrorNotice } from "./ErrorNotice";
 import { REPLY_BREACH_MS, REPLY_LINE_MS } from "./reply-clock";
 import { plainText } from "@/lib/client/plain-text";
 
-// Culpeo's instrument in the list (den canon v9, §8): the 28px gauge in every
-// open row, neutral, then amber past the hour, then ruby past four. The
-// thresholds are the reply clock's own, in minutes, so the row and the open
-// conversation's clock are the same reading at two sizes.
 const LINE_MINUTES = REPLY_LINE_MS / 60_000;
 const BREACH_MINUTES = REPLY_BREACH_MS / 60_000;
 
-/* Where a conversation came from, when it is not the web chat every inbox has:
-   a WhatsApp conversation is answered on a phone with a 24-hour window, and a
-   Slack mirror means teammates may be replying from there. A web mark down
-   every row would say the same word the whole way down, so web stays quiet.
-   The thread head wears the same marks with their words; a row is narrow and
-   already carries the inbox, the holder and the wait, so there it is the icon,
-   with the word kept for assistive tech and the tooltip. */
 export function MediumMarks({ item, compact = false }: { item: Pick<ConversationSummary, "channel" | "inSlack">; compact?: boolean }) {
   const word = (text: string) => (compact ? <span className="fx-sr-only">{text}</span> : text);
   return (
@@ -39,6 +28,11 @@ export function MediumMarks({ item, compact = false }: { item: Pick<Conversation
       {item.channel === "whatsapp" && (
         <Chip size="sm" tone="quiet" icon={<Icon name="smartphone" size={12} />} title="Arrived by WhatsApp">
           {word("WhatsApp")}
+        </Chip>
+      )}
+      {item.channel === "email" && (
+        <Chip size="sm" tone="quiet" icon={<Icon name="mail" size={12} />} title="Arrived by email">
+          {word("Email")}
         </Chip>
       )}
       {item.inSlack && (
@@ -251,15 +245,15 @@ export function ConversationList({
                 : noInbox
                   ? workspace.user.role === "admin"
                     ? "There is no channel yet. Add one in Channels and its conversations arrive here."
-                    : "Nobody has added you to an inbox yet, so no conversation reaches you. Ask someone who can manage Culpeo to add you to one."
+                    : "Nobody has added you to an inbox yet, so no conversation reaches you. Ask someone who can manage Support to add you to one."
                   : "New visitor messages arrive here. Open the chat to start one yourself."}
             </p>
           </EmptyState>
         )}
-        {/* No `roving`: the library's roving mode brings menu typeahead with
-            it, and a single printable key is this screen's own vocabulary — j,
-            k, e, r and n (InboxWorkspace's key handler). Every row is a button,
-            so the tab order already reaches them all. */}
+        {/*
+         * No `roving`: the library's roving mode brings menu typeahead, and single keys are this screen's own
+         * shortcuts (InboxWorkspace's key handler).
+         */}
         {!!count && (
           <List label="Conversations" variant="dense">
             {groups.map((group) =>

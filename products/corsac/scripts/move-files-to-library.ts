@@ -1,15 +1,11 @@
 /**
- * Moves this product's old files off its volume into Library, so nothing
- * is left behind and the volume can be retired. Run on the box, from the product's directory, once it is linked to
- * Library (`foxden link set`):
- *
- *   docker compose -f compose.prod.yaml exec -T worker npx tsx scripts/move-files-to-library.ts            # copy, keep the volume
- *   docker compose -f compose.prod.yaml exec -T worker npx tsx scripts/move-files-to-library.ts --verify   # check only
- *   docker compose -f compose.prod.yaml exec -T worker npx tsx scripts/move-files-to-library.ts --delete   # copy, then remove what Library proved it holds
- *
- * Exit 0 means every file is in Library whole (with --delete: and the volume holds no files); 1 lists what is still
- * only on the volume; 2 means the product is not linked. The work is the suite's
- * (`@codefox/shared/storage/move-to-library.ts`); this file names only the product and its directory.
+ * Moves old files off this product's volume into Library. Run on the box, from the product's directory, once
+ * it is linked (`foxden link set`):
+ * docker compose -f compose.prod.yaml exec -T app npx tsx scripts/move-files-to-library.ts
+ * (nothing) copies and keeps the volume; --verify only checks; --delete also removes what Library proved it
+ * holds
+ * Exit 0: every file is in Library whole. 1: lists what is still only on the volume. 2: the product is not
+ * linked.
  */
 import { runMoveToLibraryCli } from "@codefox/shared/storage/move-to-library.ts";
 import { env } from "@/lib/config/env";

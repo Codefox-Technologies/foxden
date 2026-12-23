@@ -9,7 +9,7 @@
  */
 import { authored, boolArg, boolOf, UNTRUSTED_CONTENT_NOTE, withUntrustedNote } from "@codefox/shared/mcp/tool-kit.ts";
 import { assembleBriefing, type Briefing, type Cite } from "@/lib/brain/brief/assemble";
-import { citeHref, liveBriefingHref } from "@/lib/brain/brief/render";
+import { citeHref } from "@/lib/brain/brief/render";
 import { briefNow, nextMeeting } from "@/lib/brain/brief/upcoming";
 import { getDb } from "@/lib/db/client";
 import { forOneParty } from "@/lib/spaces/types";
@@ -18,7 +18,7 @@ import { appUrl, findSpace, iso, json, KEY_REFUSED, keyDescription, keyOf, NOT_F
 const cited = (c: Cite | null) => (c ? { page_id: c.pageId, title: c.title, version: c.version, url: c.linked ? appUrl(citeHref(c)) : null } : null);
 
 /** The facts as JSON, each line with the page and version it cites; outside words in their envelope. */
-export function briefingJson(b: Briefing) {
+function briefingJson(b: Briefing) {
   return {
     meeting: b.meeting ? { title: b.meeting.title, start: iso(b.meeting.start), end: b.meeting.end ? iso(b.meeting.end) : null, coming: b.meeting.coming, others_invited: b.meeting.others } : null,
     sent: b.sent.map((s) => ({ title: s.title, cites: cited(s.cite), via: s.via, room: s.room, how: s.how, by: s.by, at: iso(s.at) })),
@@ -71,7 +71,7 @@ export const clientBriefingTool: Tool = {
     const write = args.write === undefined || args.write === null || boolOf(args.write);
     // One run per key: a retry is answered with the briefing the first call made.
     const made = write ? await briefNow(db, viewer, space.id, { askKey: key }) : null;
-    const meeting = made?.meeting !== undefined ? made.meeting : await nextMeeting(db, viewer.organisationId, space.fennecCompanyId);
+    const meeting = made?.meeting !== undefined ? made.meeting : await nextMeeting(viewer.organisationId, space.fennecCompanyId);
     const facts = await assembleBriefing(db, viewer, space.id, { meeting });
     if (!facts) return NOT_FOUND_SPACE();
     const page =
@@ -89,6 +89,6 @@ export const clientBriefingTool: Tool = {
           : made
           ? { status: made.status === "refused" ? "refused" : "not-made", why: made.why, words: made.words }
           : { status: "not-asked" };
-    return withUntrustedNote(json({ space: { id: space.id, slug: space.slug, name: space.name }, ...briefingJson(facts), briefing_page: page, live_url: appUrl(liveBriefingHref(space.slug)) }), `${UNTRUSTED_CONTENT_NOTE} A question is a client's words and a call's lines are from the call.`);
+    return withUntrustedNote(json({ space: { id: space.id, slug: space.slug, name: space.name }, ...briefingJson(facts), briefing_page: page }), `${UNTRUSTED_CONTENT_NOTE} A question is a client's words and a call's lines are from the call.`);
   },
 };

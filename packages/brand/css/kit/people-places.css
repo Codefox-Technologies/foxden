@@ -1,0 +1,12 @@
+/* People with free places (react/PeoplePlaces.tsx): faces side by side, then one open ring for each place still free.
+   The ring is a dashed line, so a place differs from a face by its shape and its emptiness, not by a colour. */
+@layer components {
+  .fx-places { display: grid; gap: var(--fx-space-3); min-width: 0; font-family: var(--fx-font-body, inherit); }
+  .fx-places-said { margin: 0; color: var(--fx-ink); font-size: var(--fx-text-body); line-height: 1.4; }
+  .fx-places-said > b { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .fx-places-rest { margin-inline-start: var(--fx-space-2); color: var(--fx-muted); font-size: var(--fx-text-ui); font-variant-numeric: tabular-nums; }
+  .fx-places-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  .fx-places-row > li { display: inline-flex; }
+  .fx-places-free.fx-avatar { border: 1.5px dashed var(--fx-control-line, var(--fx-muted-soft)); background: transparent; }
+  .fx-places-free.fx-avatar::after { content: none; }
+}

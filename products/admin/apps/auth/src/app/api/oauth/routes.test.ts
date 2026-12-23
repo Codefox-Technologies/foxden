@@ -9,16 +9,8 @@ import {
 } from "@codefox/shared/mcp/oauth.ts";
 
 /**
- * The OAuth routes in front of the `foxden` gateway (`/api/suite/mcp`), end to
- * end over the real shared grant logic with an in-memory store standing in for
- * the two tables (the drizzle adapter itself is exercised in
- * tests/integration/mcp-oauth.test.ts).
- *
- * What these pin is Admin's half: the discovery documents point at this
- * origin's endpoints, the 401 names them, a redeemed code becomes a `cfs_` key
- * minted by `createSuiteKey` for the identity that consented (the console's own
- * `/api/mcp` and its `cfa_` keys were retired), and a person who
- * lost every grant in between gets nothing.
+ * The OAuth routes end to end over the real shared grant logic, with an in-memory store for the two tables;
+ * the drizzle adapter is tested in tests/integration/mcp-oauth.test.ts.
  */
 
 const ORIGIN = "https://admin.example.com";
@@ -77,7 +69,6 @@ vi.mock("@/modules/mcp-keys/service", async (importOriginal) => {
     authenticateSuiteKey: (...args: unknown[]) => authenticateSuiteKey(...args),
   };
 });
-// `codeScope` reads the burned code's row; here, the in-memory store's copy.
 vi.mock("@/modules/mcp-oauth/service", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/modules/mcp-oauth/service")>();
   return {
@@ -183,7 +174,6 @@ describe("POST /api/oauth/token", () => {
       client_id: HOSTED,
       redirect_uri: CALLBACK,
       code_verifier: VERIFIER,
-      // What the client asks for here is ignored: the code's own row decides.
       scope: "mcp",
     });
     expect(res.status).toBe(200);
@@ -279,7 +269,7 @@ describe("POST /api/oauth/token — a client made by hand", () => {
     expect(res.headers.get("www-authenticate")).toBe('Basic realm="codefox-admin"');
     expect(await res.json()).toMatchObject({ error: "invalid_client" });
     expect(createSuiteKey).not.toHaveBeenCalled();
-    // The code survived the refusal: the same code redeems once the secret is right.
+    // The code survived the refusal: it redeems once the secret is right.
     const ok = await exchange(fields, { authorization: basic(clientId, clientSecret) });
     expect(ok.status).toBe(200);
     expect(await ok.json()).toEqual({ access_token: "cfs_minted", token_type: "Bearer", scope: "suite" });

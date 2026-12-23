@@ -3,16 +3,15 @@ import type { WhatsAppBackend, WhatsAppOutcome, WhatsAppSender } from "./backend
 // Meta's WhatsApp Cloud API, over HTTPS from this server with the operator's own access token.
 
 /** Pinned, not floating: a graph version that moves under a running install changes payloads without a deploy. */
-export const GRAPH_VERSION = "v21.0";
+const GRAPH_VERSION = "v21.0";
 export const GRAPH_API = `https://graph.facebook.com/${GRAPH_VERSION}`;
 
 const TIMEOUT_MS = 15_000;
 const DEFAULT_RETRY_AFTER_MS = 30_000;
 
-// Meta's error codes, sorted by what Culpeo does about them. Codes rather than messages: the message is prose that
-// changes, and it can carry the recipient's number, which must not reach a log.
-//
-// The token itself is finished. 190 covers expired, revoked and invalidated-by-password-change.
+// Meta's error codes rather than its messages: a message changes, and can carry the recipient's number, which must
+// not reach a log.
+// These mean the token is finished. 190 covers expired, revoked and invalidated by a password change.
 const TOKEN_CODES = new Set([190, 102, 10, 200, 2500]);
 // The 24-hour window. 131047 is "re-engagement message" — the customer has not written for 24 hours, so only an
 // approved template may go out. 131051 is an unsupported message type for the same rule.
@@ -27,7 +26,7 @@ const str = (value: unknown, max = 200): string | null =>
   typeof value === "string" && value.length > 0 && value.length <= max ? value : null;
 
 /** Sorts a Cloud API error into what the outbox does about it. */
-export function classifyGraphError(code: number | null, status: number): Exclude<WhatsAppOutcome<never>, { kind: "ok" }> {
+function classifyGraphError(code: number | null, status: number): Exclude<WhatsAppOutcome<never>, { kind: "ok" }> {
   if (code !== null) {
     if (RATE_LIMIT_CODES.has(code)) return { kind: "rate_limited", retryAfterMs: DEFAULT_RETRY_AFTER_MS };
     if (TOKEN_CODES.has(code)) return { kind: "token", code: `meta_${code}` };
@@ -116,5 +115,34 @@ export function graphBackend(fetcher: typeof fetch = fetch): WhatsAppBackend {
         method: "POST",
         payload: { messaging_product: "whatsapp", status: "read", message_id: input.wamid },
       }, () => true as const),
+
+    sendTemplate: (token, input) =>
+      call<{ wamid: string }>(`${input.phoneNumberId}/messages`, token, {
+        method: "POST",
+        payload: {
+          messaging_product: "whatsapp",
+          recipient_type: "individual",
+          to: input.to,
+          type: "template",
+          template: {
+            name: input.name,
+            language: { code: input.language },
+            ...(input.variables.length ? { components: [{ type: "body", parameters: input.variables.map((text) => ({ type: "text", text })) }] } : {}),
+          },
+        },
+      }, (body) => {
+        const messages = Array.isArray(body.messages) ? (body.messages as Record<string, unknown>[]) : [];
+        const wamid = str(messages[0]?.id, 200);
+        return wamid ? { wamid } : null;
+      }),
+
+    templates: (token, wabaId) =>
+      call(`${wabaId}/message_templates?fields=name,language,category,status&status=APPROVED&limit=250`, token, { method: "GET" }, (body) => {
+        const data = Array.isArray(body.data) ? (body.data as Record<string, unknown>[]) : [];
+        return data.flatMap((t) => {
+          const name = str(t.name, 512), language = str(t.language, 15), category = str(t.category, 40), status = str(t.status, 40);
+          return name && language && category && status ? [{ name, language, category, status }] : [];
+        });
+      }),
   };
 }

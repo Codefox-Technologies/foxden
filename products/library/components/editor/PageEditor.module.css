@@ -663,7 +663,8 @@
 /* The Markdown view's pages for a `[[`: a strip that stays in sight under the bar while the source scrolls. */
 .sourcePages {
   position: sticky;
-  top: 44px;
+  /* Under the editor's bar, wherever that bar sticks (the page view's bar puts it lower: --lib-editor-bar-top). */
+  top: calc(var(--lib-editor-bar-top, 0px) + 44px);
   z-index: 4;
   margin: var(--fx-space-2) 0 0;
   padding: 4px;

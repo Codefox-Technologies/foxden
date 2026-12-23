@@ -1,12 +1,12 @@
 /**
- * `foxden email`: the products on the box sending mail from your own domain, in one step.
+ * `foxden settings email`: the products on the box sending mail from your own domain, in one step.
  *
  * Each product names its email keys differently (`RESEND_FROM_EMAIL`, `EMAIL_FROM`, `COMMUNICATIONS_EMAIL_FROM`,
  * `COMMUNICATIONS_RESEND_API_KEY`), Corsac also needs `EMAIL_BACKEND` switched from `none`, and Corsac's sender could
  * not be set at all (onboarding audit F11). The manifests say which key is which (`email.resendApiKeyEnv`, `fromEnv`,
  * `backendEnv`), so this command asks two things: the address to send from and a Resend API key, and writes each
  * product's own keys from them, recreates what changed, and says the DNS records the sending domain needs. Doctor's
- * SPF, DKIM and DMARC rows (`foxden checkup`) are the check.
+ * SPF, DKIM and DMARC rows (`foxden status`) are the check.
  *
  * The key never travels in argv: it is typed at a masked prompt, read from `--resend-key-file` on this machine, or
  * read from stdin with `--resend-key-stdin`. Either half can be changed alone once the other is in place: a new key
@@ -14,8 +14,9 @@
  *
  * A product installed after mail was set up holds neither half. It takes the box's (`heldMail`: the one key the
  * products that hold one agree on, and the sender of those that are sending) the next time either half is set, or at
- * once with `foxden email sync`, which is what adding a product from Admin's console runs.
+ * once with `foxden settings sync`, which is what adding a product from Admin's console runs.
  */
+import { plainName } from "../catalog.ts";
 import type { SeedOp } from "../env/seed.ts";
 import { seedEnv } from "../env/seed.ts";
 import { RealFs, type FsPort } from "../ports/fs.ts";
@@ -34,16 +35,19 @@ import { writeSuiteRecord } from "./suite.ts";
 import { readAllStdin } from "../term/stdin.ts";
 
 const USAGE = [
-  "foxden email: usage: foxden email [set [--from <address>] [--resend-key-file <file> | --resend-key-stdin] | sync] [--yes] [--dry-run] [--json]",
-  "  foxden email                       who each product on the box sends mail as, and whether it can",
-  "  foxden email set                   on a terminal: the address to send from, then the Resend key",
-  "  foxden email set --from hello@example.com --resend-key-file resend.key --yes",
-  "  foxden email set --resend-key-stdin --yes   a new key alone, piped in; each product keeps its sender",
-  "  foxden email set --from hello@example.com --yes   a new sender alone, once the box holds a key",
-  "  foxden email sync --yes            a product added since: give it the key and the sender the others send with",
+  "foxden settings email: usage: foxden settings email [show] [--from <address>] [--resend-key-file <file> | --resend-key-stdin] [--dry-run] [--yes]",
   "",
-  "  One Resend account sends for every product (https://resend.com/api-keys; a key with",
-  "  sending access). Add your domain there too: it gives you the SPF and DKIM records to make.",
+  "Sends email from your own address, for every app at once: invitations, sign-in links and notices. It goes out through Resend (https://resend.com): make an account there, add your domain, and make an API key with sending access.",
+  "",
+  "  foxden settings email                 asks for the address, then the key",
+  "  foxden settings email show            the address each app sends from, and whether it can",
+  "",
+  "For a script",
+  "  foxden settings email --from hello@example.com --resend-key-file resend.key --yes",
+  "  foxden settings email --resend-key-stdin --yes",
+  "                                        a new key alone; each app keeps its address",
+  "  foxden settings email --from hello@example.com --yes",
+  "                                        a new address alone, once there is a key",
 ].join("\n");
 
 /** A Resend key: `re_` and its random part. Checked so a wrong paste is said before every product is recreated. */
@@ -137,14 +141,14 @@ export function recordsFor(domain: string): Array<[string, string, string]> {
 }
 
 export async function run(args: string[], deps: EmailDeps): Promise<number> {
-  return withRunnerGuard("foxden email", args, deps.caps ?? processCapabilities(args, deps.env ?? {}), () => runEmail(args, deps));
+  return withRunnerGuard("foxden settings email", args, deps.caps ?? processCapabilities(args, deps.env ?? {}), () => runEmail(args, deps));
 }
 
 async function runEmail(args: string[], deps: EmailDeps): Promise<number> {
   const env: Env = deps.env ?? {};
   const caps: Capabilities = deps.caps ?? processCapabilities(args, env);
   if (wantsHelp(args)) return emitHelp(args, "email", USAGE, caps);
-  const badFlag = flagFailure("foxden email", args, caps, {
+  const badFlag = flagFailure("foxden settings email", args, caps, {
     boolean: ["--dry-run", "--yes", "-y", "--resend-key-stdin"],
     valued: ["--from", "--resend-key-file"],
     positionals: () => 1,
@@ -155,11 +159,10 @@ async function runEmail(args: string[], deps: EmailDeps): Promise<number> {
   if (!product) return 2;
   const verb = product.rest.find((a, i) => !a.startsWith("-") && !["--from", "--resend-key-file"].includes(product.rest[i - 1] ?? ""));
   if (verb !== undefined && verb !== "set" && verb !== "show" && verb !== "sync") {
-    return failJson(json, `foxden email: unknown verb "${truncateArg(verb)}" (show, set or sync).\n  → foxden email --help   what each does`, { caps });
+    return failJson(json, `foxden settings email: unknown verb "${truncateArg(verb)}" (show, set or sync).\n  → foxden settings email --help   what each does`, { caps });
   }
   const refused = refuseOnLaptop({
-    command: "foxden email",
-    verb: "sets up the mail sent from",
+    command: "foxden settings email",
     target: product.target,
     injectedRunner: deps.runner !== undefined,
     json,
@@ -175,8 +178,8 @@ async function runEmail(args: string[], deps: EmailDeps): Promise<number> {
     return failJson(
       json,
       installed.length === 0
-        ? "foxden email: nothing is installed on this box yet.\n  → foxden init   install a product first"
-        : "foxden email: nothing installed on this box sends mail.",
+        ? "foxden settings email: nothing is installed on this server yet.\n  → foxden install   install an app first"
+        : "foxden settings email: nothing installed on this server sends mail.",
       { caps, code: 3, extra: { installed: installed.length > 0 } },
     );
   }
@@ -200,7 +203,7 @@ function show(sending: readonly Installed[], caps: Capabilities, json: boolean):
   const lines = [
     ...columns(
       rows.map((r) => [
-        `  ${r.name}`,
+        `  ${plainName(r.id)}`,
         r.from ?? paint(caps, r.ownSender ? "(no address yet)" : "(no sender of its own)", "dim"),
         r.ready ? paint(caps, "sending", "ok") : paint(caps, r.keySet ? `not sending (${r.backend ?? "off"})` : "no Resend key", "warn"),
       ]),
@@ -208,8 +211,8 @@ function show(sending: readonly Installed[], caps: Capabilities, json: boolean):
     ),
     "",
     rows.every((r) => r.ready)
-      ? "  → foxden checkup   whether the sending domain's SPF, DKIM and DMARC are in place"
-      : "  → foxden email set   send from your own address: the address, a Resend key, done",
+      ? "  → foxden status   whether the sending domain's SPF, DKIM and DMARC are in place"
+      : "  → foxden settings email   send from your own address: the address, a Resend key, done",
   ];
   help(lines.join("\n"), caps);
   return 0;
@@ -245,15 +248,17 @@ async function set(args: readonly string[], sending: readonly Installed[], insta
   const keyStdin = args.includes("--resend-key-stdin");
   const held = heldMail(installed);
   if (ctx.sync && (from !== undefined || keyFile !== undefined || keyStdin)) {
-    return failJson(json, "foxden email sync: it takes no address and no key; it hands out the ones this box already sends with.\n  → foxden email set   a new address or a new key", { caps });
+    return failJson(json, "foxden settings sync: it takes no address and no key; it hands out the ones this server already sends with.\n  → foxden settings email   a new address or a new key", { caps });
   }
   if (keyFile !== undefined && keyStdin) {
-    return failJson(json, "foxden email: --resend-key-file and --resend-key-stdin both give the key; pass one of them.", { caps });
+    return failJson(json, "foxden settings email: --resend-key-file and --resend-key-stdin both give the key; pass one of them.", { caps });
   }
   if (from === undefined && interactive && !ctx.sync) {
+    note("Email goes out through Resend (https://resend.com). You need an account there, with your domain added to it.", undefined, caps);
     const current = sending.map((p) => (p.manifest.email?.fromEnv ? p.env.get(p.manifest.email.fromEnv) : undefined)).find((v) => v && v.trim() !== "");
     const answer = await ask.text({
-      message: "Send mail from which address? (on a domain you own, e.g. hello@example.com)",
+      message: "Which address should email come from?",
+      placeholder: "hello@example.com",
       ...(current ? { initialValue: current.trim() } : {}),
       validate: (v) => (sendingDomain(v) === null ? "an email address, e.g. hello@example.com or Acme <hello@example.com>" : undefined),
     });
@@ -261,21 +266,21 @@ async function set(args: readonly string[], sending: readonly Installed[], insta
     from = answer.trim();
   }
   // With no address, a key given on its own is a change of key: each product keeps the sender it has.
-  if (from === undefined && keyFile === undefined && !keyStdin && !ctx.sync) return failJson(json, "foxden email: which address to send from? Pass --from <address>", { caps });
+  if (from === undefined && keyFile === undefined && !keyStdin && !ctx.sync) return failJson(json, "foxden settings email: which address to send from? Pass --from <address>", { caps });
   const domain = from === undefined ? null : sendingDomain(from);
-  if (from !== undefined && domain === null) return failJson(json, `foxden email: "${truncateArg(from)}" is not an email address (e.g. hello@example.com)`, { caps });
+  if (from !== undefined && domain === null) return failJson(json, `foxden settings email: "${truncateArg(from)}" is not an email address (e.g. hello@example.com)`, { caps });
 
   // The key: a file on this machine, stdin, else a masked prompt. Never argv.
   let key: string | undefined;
   if (keyFile !== undefined) {
     const local = deps.localFs ?? new RealFs();
-    if (!(await local.exists(keyFile))) return failJson(json, `foxden email: no file at "${truncateArg(keyFile)}"`, { caps });
+    if (!(await local.exists(keyFile))) return failJson(json, `foxden settings email: no file at "${truncateArg(keyFile)}"`, { caps });
     key = (await local.readFile(keyFile)).trim();
   } else if (keyStdin) {
     key = (await (deps.readStdin ?? readAllStdin)()).trim();
   } else if (interactive && !dryRun && !ctx.sync) {
-    note("Resend sends for every product: https://resend.com/api-keys → Create API Key → sending access.", undefined, caps);
-    const answer = await ask.password({ message: "Resend API key (paste it; it is not shown)" });
+    note("Make a key at https://resend.com/api-keys: Create API Key, with sending access.", undefined, caps);
+    const answer = await ask.password({ message: "Paste the key (it is not shown)" });
     if (cancelled(answer)) return 130;
     key = answer.trim();
   }
@@ -283,10 +288,10 @@ async function set(args: readonly string[], sending: readonly Installed[], insta
   // sends holds one, or those that do agree on it and the rest take theirs.
   const keyed = held.key !== undefined || sending.every((p) => holds(p, p.manifest.email!.resendApiKeyEnv) !== "");
   if (key === undefined && !dryRun && !keyed && !ctx.sync) {
-    return failJson(json, "foxden email: no Resend key; pass --resend-key-file <file> (the key alone, chmod 600), or pipe it with --resend-key-stdin", { caps });
+    return failJson(json, "foxden settings email: no Resend key; pass --resend-key-file <file> (the key alone, chmod 600), or pipe it with --resend-key-stdin", { caps });
   }
   if (key !== undefined && !RESEND_KEY.test(key)) {
-    return failJson(json, "foxden email: that does not look like a Resend API key (it starts with re_); nothing was changed.", { caps });
+    return failJson(json, "foxden settings email: that does not look like a Resend API key (it starts with re_); nothing was changed.", { caps });
   }
 
   const ops = emailOps(installed, from, key ?? (dryRun && !keyed && !ctx.sync ? "re_unchanged_in_a_dry_run" : undefined), held);
@@ -300,13 +305,15 @@ async function set(args: readonly string[], sending: readonly Installed[], insta
   const what = ctx.sync ? "Hand out the mail key and sender" : from === undefined ? "Set the Resend key" : `Send from ${paint(caps, from, "heading")}`;
   if (!json) {
     note("", undefined, caps);
-    note(`${what} on ${ctx.host ?? "this box"}:`, undefined, caps);
-    for (const p of plan.products) note(`  ${p.name}: ${p.keys.length > 0 ? p.keys.join(", ") : paint(caps, "already set", "dim")}`, undefined, caps);
-    if (changed.length > 0) note(paint(caps, "  Each product that changes is recreated, so it is down for a moment.", "dim"), undefined, caps);
+    note(`${what} on ${ctx.host ?? "this server"}:`, undefined, caps);
+    const set = plan.products.filter((p) => p.keys.length === 0);
+    if (changed.length > 0) note(`  ${changed.map((p) => plainName(p.manifest.id)).join(", ")}`, undefined, caps);
+    if (set.length > 0) note(paint(caps, `  Already set: ${set.map((p) => plainName(p.id)).join(", ")}`, "dim"), undefined, caps);
+    if (changed.length > 0) note(paint(caps, "  Each app that changes is recreated, so it is down for a moment.", "dim"), undefined, caps);
   }
   if (dryRun) {
     if (json) emitJson({ dryRun: true, plan });
-    else note("foxden email: dry run; nothing was changed.", undefined, caps);
+    else note("foxden settings email: dry run; nothing was changed.", undefined, caps);
     return 0;
   }
   if (changed.length > 0 && !caps.yes) {
@@ -315,10 +322,10 @@ async function set(args: readonly string[], sending: readonly Installed[], insta
       ask,
       question: ctx.sync ? "Hand them out?" : from === undefined ? "Set this Resend key?" : `Send from ${from}?`,
       initialValue: true,
-      declined: "foxden email: nothing was changed.",
+      declined: "foxden settings email: nothing was changed.",
       json,
       caps,
-      refusal: `foxden email: this would recreate ${changed.map((p) => p.manifest.name).join(", ")} on ${ctx.host ?? "this box"}`,
+      refusal: `foxden settings email: this would recreate ${changed.map((p) => p.manifest.title).join(", ")} on ${ctx.host ?? "this server"}`,
       extra: { plan },
     });
     if (gate !== "go") return gate;
@@ -328,7 +335,7 @@ async function set(args: readonly string[], sending: readonly Installed[], insta
   try {
     await recreateAll(ctx.runner, fs, changed.map((p) => p.manifest));
   } catch (err) {
-    return failJson(json, `foxden email: ${(err as Error).message}.\n  → foxden email set   run it again: what is already set is left as it is`, { caps, code: 1, extra: { changed: true, plan } });
+    return failJson(json, `foxden settings email: ${(err as Error).message}.\n  → foxden settings email   run it again: what is already set is left as it is`, { caps, code: 1, extra: { changed: true, plan } });
   }
   // The box's shared record says what the products now send with, so doctor stops calling them different (soft-launch
   // test: a sender set from Admin's Connections left suite.env on the install-time address, and every
@@ -346,13 +353,13 @@ async function set(args: readonly string[], sending: readonly Installed[], insta
   }
   note("", undefined, caps);
   if (from === undefined || domain === null) {
-    note(`${changed.length > 0 ? "Set" : "Already set"}: every product that sends mail holds the Resend key; each keeps its sender.`, undefined, caps);
-    note("  → foxden email   who each product sends as, and whether it can", undefined, caps);
+    note(`${changed.length > 0 ? "Set" : "Already set"}: every app that sends mail holds the Resend key; each keeps its sender.`, undefined, caps);
+    note("  → foxden settings email   who each app sends as, and whether it can", undefined, caps);
     return 0;
   }
   note(`${changed.length > 0 ? "Set" : "Already set"}: mail goes out from ${paint(caps, from, "heading")} once ${domain} is verified at Resend.`, undefined, caps);
   note(`Add ${domain} at https://resend.com/domains and make the records it shows, at whoever sells you the domain:`, undefined, caps);
   note(columns(recordsFor(domain).map(([type, name, value]) => [`  ${type}`, name, value]), caps.columns).join("\n"), undefined, caps);
-  note("  → foxden checkup   whether SPF, DKIM and DMARC are in place (minutes after you make them)", undefined, caps);
+  note("  → foxden status   whether SPF, DKIM and DMARC are in place (minutes after you make them)", undefined, caps);
   return 0;
 }

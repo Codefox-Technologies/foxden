@@ -1,8 +1,5 @@
 import { ListSkeleton } from "@/components/list-skeleton";
 
-// The page's own shape in the view the URL asks for (Corwin): the
-// heading with its buttons, the bar with the filter and the view switch, three
-// tabs, the results line, then the table, the cards or the board.
 export default function ContactsLoading() {
   return (
     <ListSkeleton

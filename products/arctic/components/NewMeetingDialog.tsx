@@ -1,7 +1,9 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { X, Video, Send, Check, ShieldAlert } from "lucide-react";
+import { X, Video, Send, Check, ShieldAlert, AppWindow, LockKeyhole } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { Button, IconButton } from "@brand/react/controls";
+import { Segmented } from "@brand/react/Filter";
 import { Dialog, DialogContent, DialogTitle } from "@brand/react/Dialog";
 import { ArcticMark } from "./Logo";
 import { api } from "@/lib/api";
@@ -16,67 +18,66 @@ import {
   type MeetingVisibility,
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { useBrand, useInstallWide } from "@/components/Providers";
+import { useBrand, useInstallWide, usePlayground } from "@/components/Providers";
+import { TabCapturePane, useTabCaptureSupported } from "@/components/tab-capture/TabCapturePane";
+import { startTabCapture } from "@/lib/tab-capture/capture";
+import { SecretCapturePane, useSecretCaptureSupported, useSecretVaultOpen } from "@/components/secret/SecretCapturePane";
+import { startSecretCapture } from "@/lib/secret/capture";
 import { withBasePath } from "@codefox/shared/http/base-path";
 import { toastError } from "@brand/react/Toaster";
 
-/**
- * Labels come from `accessLabel` so this picker and the meeting header always
- * say the same words for the same state — a copy edit in one place cannot
- * leave them disagreeing. The rows are the whole shared ladder in the shared
- * order: this dialog and the share sheet offering different subsets of the
- * same three levels is exactly the drift the shared list exists to stop.
- */
+/** Labels and rows come from the shared ladder, so this dialog and the share sheet cannot disagree. */
 const accessOptions = (orgLabel: string): readonly { id: MeetingVisibility; label: string }[] =>
   VISIBILITY_ORDER.map((v) => ({ id: v, label: accessLabel(v, orgLabel) }));
 
 export function NewMeetingDialog({
   onClose,
   onCreated,
+  onImport,
   authConfigured,
   orgLabel,
+  initialMode,
 }: {
+  /** Opens on the Secret tab (`/?new=encrypted`); ignored on the playground, which offers no encrypted meetings. */
+  initialMode?: "secret";
   onClose: () => void;
   onCreated: (m: Meeting, simulated: boolean) => void;
+  /** A meeting that was already recorded: the import dialog. Absent where imports are off. */
+  onImport?: () => void;
   authConfigured: boolean;
   orgLabel: string;
 }) {
   const brand = useBrand();
+  const playground = usePlayground();
+  const router = useRouter();
+  const [mode, setMode] = useState<"bot" | "tab" | "secret">(initialMode === "secret" && !playground ? "secret" : "bot");
+  const secretSupported = useSecretCaptureSupported();
+  const vaultOpen = useSecretVaultOpen();
+  const [mic, setMic] = useState(true);
+  const tabSupported = useTabCaptureSupported();
   const [url, setUrl] = useState("");
   const [title, setTitle] = useState("");
-  // Fresh every time the dialog opens — the dialog is mounted on open, and
-  // nothing persists the last answer. A sticky default is how someone shares a
-  // meeting they meant to keep to themselves. Private, like a calendar import
-  // or an agent's dispatch when nobody has chosen otherwise.
+  // Fresh every time the dialog opens: a remembered answer is how someone shares a meeting they meant to keep
+  // private.
   const [visibility, setVisibility] = useState<MeetingVisibility>("private");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [botConnected, setBotConnected] = useState<boolean | null>(null);
-  // Gate the red-error styling until the user has actually finished (blur or submit)
-  // OR typed enough that it's clearly not a partial paste — otherwise the field
-  // flashes red on the first keystroke.
+  // No red until the person has finished, or typed enough that it is not a partial paste.
   const [attempted, setAttempted] = useState(false);
   const urlInputRef = useRef<HTMLInputElement>(null);
 
-  // The creator of a meeting is by definition its owner, so the only question
-  // left for the gate is whether there is anyone else in the install at all.
-  // Single-tenant: the control is absent, and the dialog looks exactly as it
-  // did before this feature existed.
+  // The creator is the owner, so the only question is whether anyone else exists in the install.
   const showAccess = accessControlsVisible({ authConfigured, isOwner: true });
 
-  // Parse whatever the user typed (full URL, protocol-less link, bare Meet code,
-  // raw Zoom ID…) into a canonical join URL, live, so they get instant feedback.
   const parsed = useMemo(() => normalizeMeetingUrl(url), [url]);
   const valid = Boolean(parsed.url);
   const touched = url.trim().length > 0;
   const trimmedLen = url.trim().length;
   const showInvalid = !valid && (attempted || trimmedLen >= 12);
 
-  // Heads-up if the self-hosted bot isn't actually signed in — Workspace Meets
-  // refuse it. Best-effort; stays silent in simulated mode (the route 400s) so it
-  // never nags when there's no bot account to connect.
-  // Not asked on the playground by anyone but its operators: the answer is theirs alone, and a visitor's
-  // request would only be refused (403).
+  // The self-hosted bot is not signed in, and Workspace Meets refuse it. Silent in simulated mode. On the
+  // playground only operators ask: a visitor would be refused (403).
   const installWide = useInstallWide();
   useEffect(() => {
     if (!installWide) return;
@@ -94,7 +95,6 @@ export function NewMeetingDialog({
   const send = async () => {
     if (sending) return;
     if (!valid) {
-      // Enter on an empty/invalid input should surface a clear error, not silently no-op.
       setAttempted(true);
       setError("Add a meeting link first.");
       urlInputRef.current?.focus();
@@ -106,15 +106,46 @@ export function NewMeetingDialog({
       const { meeting, simulated } = await api.dispatchBot({
         meetingUrl: parsed.url!,
         title: title.trim() || undefined,
-        // Only sent from a control the user actually saw. Omitted in
-        // single-tenant mode, where the server's unset default already means
-        // "everyone here", i.e. the one person.
+        // Sent only from a control the user saw; the server's unset default is right for a single-tenant install.
         visibility: showAccess ? visibility : undefined,
       });
       onCreated(meeting, simulated);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't send the bot");
       toastError("Couldn't send the bot", e);
+      setSending(false);
+    }
+  };
+
+  const transcribeTab = async () => {
+    if (sending || !tabSupported) return;
+    setSending(true);
+    setError(null);
+    try {
+      const meeting = await startTabCapture({ title: title.trim() || undefined, visibility: showAccess ? visibility : undefined, mic });
+      // Null: the browser's tab chooser was closed.
+      if (meeting) onCreated(meeting, false);
+      else setSending(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't start transcribing");
+      setSending(false);
+    }
+  };
+
+  // An encrypted meeting has no row Arctic can read, so the page opens it, not `onCreated`.
+  const transcribeSecret = async () => {
+    if (sending || !secretSupported || !vaultOpen) return;
+    setSending(true);
+    setError(null);
+    try {
+      const started = await startSecretCapture({ title: title.trim() || undefined, mic });
+      // Null: the browser's tab chooser was closed.
+      if (started) {
+        onClose();
+        router.push(`/encrypted?m=${started.id}`);
+      } else setSending(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't start transcribing");
       setSending(false);
     }
   };
@@ -136,15 +167,35 @@ export function NewMeetingDialog({
 
       <form
         onSubmit={(e) => {
-          // A real form so browser implicit-submit works — the ad-hoc
-          // onKeyDown={Enter → send()} broke IME composition and hid
-          // autocomplete's own Enter handling from the runtime.
+          // A form, so Enter is the browser's own submit: a key handler breaks IME composition and autocomplete.
           e.preventDefault();
-          void send();
+          void (mode === "secret" ? transcribeSecret() : mode === "tab" ? transcribeTab() : send());
         }}
         className="contents"
       >
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">
+        {!playground && (
+          <Segmented
+            className="mb-4"
+            label="How to transcribe it"
+            options={[
+              { value: "bot", label: "Send the notetaker" },
+              { value: "tab", label: "Transcribe a tab" },
+              { value: "secret", label: "Encrypted" },
+            ]}
+            value={mode}
+            onValueChange={(v) => {
+              setMode(v === "tab" ? "tab" : v === "secret" ? "secret" : "bot");
+              setError(null);
+            }}
+          />
+        )}
+        {mode === "secret" ? (
+          <SecretCapturePane mic={mic} onMicChange={setMic} />
+        ) : mode === "tab" ? (
+          <TabCapturePane mic={mic} onMicChange={setMic} />
+        ) : (
+          <>
         <label htmlFor="new-meeting-url" className="mb-1 block text-xs font-medium text-muted">
           Meeting link
         </label>
@@ -172,14 +223,12 @@ export function NewMeetingDialog({
           />
         </div>
         {touched && valid && parsed.platform !== "unknown" ? (
-          // Recognized — reassure the user we understood, and show the clean URL.
           <p className="mt-1.5 flex items-center gap-1.5 text-xs leading-relaxed text-accent">
             <Check className="h-3.5 w-3.5 shrink-0" />
             <span className="shrink-0 whitespace-nowrap text-foreground/80">{platformSupportLabel(parsed.platform)}</span>
             <span className="truncate text-muted-foreground">{parsed.url}</span>
           </p>
         ) : touched && valid ? (
-          // Valid link on an unrecognized host — we'll still try to join it.
           <p className="mt-1.5 truncate text-xs leading-relaxed text-muted-foreground">
             We&apos;ll try to join <span className="text-foreground/80">{parsed.url}</span>.
           </p>
@@ -199,7 +248,7 @@ export function NewMeetingDialog({
               <span className="font-medium text-foreground">The bot isn&apos;t signed in.</span> It
               can&apos;t join Workspace meetings until you{" "}
               <a
-                href={withBasePath("/connect")}
+                href={withBasePath("/settings/notetaker")}
                 className="font-medium text-foreground underline decoration-warning/60 underline-offset-2 hover:decoration-warning"
               >
                 connect its Google account
@@ -207,6 +256,8 @@ export function NewMeetingDialog({
               .
             </span>
           </div>
+        )}
+          </>
         )}
 
         <label htmlFor="new-meeting-title-input" className="mb-1 mt-4 block text-xs font-medium text-muted">
@@ -220,7 +271,7 @@ export function NewMeetingDialog({
           className="h-9 w-full rounded-md border border-border bg-surface-2 px-3 text-sm text-foreground outline-none focus:border-border-strong focus:ring-2 focus:ring-focus-ring"
         />
 
-        {showAccess && (
+        {showAccess && mode !== "secret" && (
           <PillGroup
             label="Who can see this"
             options={accessOptions(orgLabel)}
@@ -237,12 +288,17 @@ export function NewMeetingDialog({
       </div>
 
       <div className="flex flex-wrap justify-end gap-2 border-t border-border px-4 py-3 sm:px-5">
+        {onImport && (
+          <Button variant="ghost" size="sm" type="button" className="mr-auto" onClick={onImport}>
+            Import a recording
+          </Button>
+        )}
         <Button variant="ghost" size="sm" type="button" onClick={onClose}>
           Cancel
         </Button>
-        <Button variant="primary" size="sm" type="submit" loading={sending} loadingLabel="Starting…">
-          <Send className="h-4 w-4" />
-          Start recording
+        <Button variant="primary" size="sm" type="submit" loading={sending} loadingLabel="Starting…" disabled={(mode === "tab" && !tabSupported) || (mode === "secret" && (!secretSupported || !vaultOpen))}>
+          {mode === "secret" ? <LockKeyhole className="h-4 w-4" /> : mode === "tab" ? <AppWindow className="h-4 w-4" /> : <Send className="h-4 w-4" />}
+          {mode === "tab" || mode === "secret" ? "Choose the meeting tab" : "Start recording"}
         </Button>
       </div>
       </form>
@@ -252,14 +308,8 @@ export function NewMeetingDialog({
 }
 
 /**
- * The pill radiogroup, used twice in this dialog and nowhere else yet — kept
- * local rather than promoted to components/ui until a third caller asks for it.
- *
- * WAI-ARIA's radiogroup pattern requires focus to follow selection, otherwise
- * the focused pill and the checked pill drift apart and screen readers announce
- * the wrong "checked" state relative to focus. Note that selection is carried
- * by the pill's own border and fill, never by the focus indicator: the two can
- * be on one pill at the same time and must stay readable as separate things.
+ * A WAI-ARIA radiogroup: focus follows selection. Selection is the pill's border and fill, never the focus
+ * ring.
  */
 export function PillGroup<T extends string>({
   label,

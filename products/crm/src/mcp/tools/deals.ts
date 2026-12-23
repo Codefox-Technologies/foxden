@@ -2,11 +2,9 @@ import type { CrmReadLayer, CrmWriteLayer } from "../server";
 import { CUSTOM_FIELD_FILTER, DATE_RANGE_NOTE, customFieldsInput, dateRangeInput, jsonContent } from "../tool-kit";
 import { withUntrustedNote } from "../untrusted";
 import { contactSource } from "@/db/schema";
-import { BULK_LIMIT } from "@/modules/bulk/service";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolServer as McpServer } from "../registry";
 import { z } from "zod/v3";
 
-/** Opportunity reads. */
 export function registerDealReads(server: McpServer, crm: CrmReadLayer, hidden: ReadonlySet<string>): void {
   server.registerTool(
     "list_deals",
@@ -45,6 +43,7 @@ export function registerDealReads(server: McpServer, crm: CrmReadLayer, hidden: 
           .boolean()
           .optional()
           .describe("Only partner-introduced deals with an unconfirmed percentage"),
+        winbackDue: z.boolean().optional().describe("Only lost deals whose win-back date has come, or comes within winback_due_days"),
         fields: CUSTOM_FIELD_FILTER(),
         limit: z.number().int().min(1).max(200).optional().describe("Max rows (default 50)"),
         offset: z.number().int().min(0).optional().describe("Rows to skip: page with this rather than raising the cap"),
@@ -116,7 +115,6 @@ export function registerDealReads(server: McpServer, crm: CrmReadLayer, hidden: 
   );
 }
 
-/** Opportunity writes. */
 export function registerDealWrites(server: McpServer, write: CrmWriteLayer): void {
   server.registerTool(
     "create_deal",
@@ -188,48 +186,5 @@ export function registerDealWrites(server: McpServer, write: CrmWriteLayer): voi
       },
     },
     async (args) => jsonContent(await write.moveDealStage(args)),
-  );
-
-  server.registerTool(
-    "assign_deals",
-    {
-      title: "Assign deals",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      description:
-        `Assign up to ${BULK_LIMIT} deals to one owner at once, or pass ownerId=null to leave them with nobody: the ` +
-        "table's Assign to… on a selection. Each deal changes owner as update_deal's ownerId would, on its own, so " +
-        "one that is refused (a won deal needs an owner) is left as it was and the rest still change. Returns how " +
-        "many were assigned and refused, with each refusal's reason once.",
-      inputSchema: {
-        dealIds: z.array(z.string()).min(1).max(BULK_LIMIT).describe("Deal ids (dl_…), from list_deals"),
-        ownerId: z.string().nullable().describe("Owning user id (usr_…) from list_users, or null for nobody"),
-      },
-    },
-    async (args) => jsonContent(await write.assignDeals(args)),
-  );
-
-  server.registerTool(
-    "move_deals_stage",
-    {
-      title: "Move deals stage",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-      description:
-        `Move up to ${BULK_LIMIT} deals of one pipeline to one of its stages at once: the table's Move to stage… ` +
-        "on a selection. Each deal moves as move_deal_stage would, on its own, through the pipeline state machine, " +
-        "the won rules and the stage's required fields; one that is refused is left where it was and the rest still " +
-        "move. Deals of another pipeline than the stage's refuse the whole call, and nothing moves. Pass lostReason " +
-        "when moving to a lost stage; a move back is recorded as unanswered. Returns how many moved and were " +
-        "refused, with each refusal's reason once.",
-      inputSchema: {
-        dealIds: z.array(z.string()).min(1).max(BULK_LIMIT).describe("Deal ids (dl_…), from list_deals"),
-        toStageId: z.string().describe("Target stage id (stg_…), from list_pipelines; every deal must be in its pipeline"),
-        lostReason: z
-          .string()
-          .max(500)
-          .optional()
-          .describe("Why they were lost: an option of the lost_reason list (list_picklists), by key or label, is stored as its key; other words are kept as written"),
-      },
-    },
-    async (args) => jsonContent(await write.moveDealsStage(args)),
   );
 }

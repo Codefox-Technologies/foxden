@@ -13,20 +13,14 @@ import { toastNotice, toastRefusal } from "@/components/settings/saved";
 import { setSpaceRecordAction } from "@/app/(app)/spaces/actions";
 
 /**
- * The record a space stands for (lib/spaces/link.ts), on the space's settings, a manager of Library's: a space made
- * before it was linked (by hand, or by an import) is linked here, so Fennec's events find it and never make a second
- * one. The record is always a name on screen: the one it is linked to as Fennec named it, and the ones Library has
- * heard of with no space yet, picked from a list. Fennec's own reference for a record is typed only under "Link by
- * reference", for a company Fennec has not told Library about yet.
+ * Links a space made by hand or by an import, so Fennec's events find it and never make a second one.
+ * "Link by reference" is for a company Fennec has not told Library about yet.
  */
 export function SpaceRecordForm({ spaceId, spaceName, what, current, known }: {
   spaceId: string;
   spaceName: string;
-  /** The kind of record, as a person says it: "Fennec company". */
   what: string;
-  /** What it is linked to now: Fennec's reference, and the name where Library knows it. */
   current: { id: string; name: string | null } | null;
-  /** The records Library has heard of that have no space yet. */
   known: ReadonlyArray<{ id: string; name: string }>;
 }) {
   const confirm = useConfirm();

@@ -1,0 +1,61 @@
+{
+  "source": "docs https://www.outstand.so/docs/authentication (social network errors), /docs/configurations/tiktok read 2026-12-21",
+  "cases": [
+    {
+      "network": "linkedin",
+      "via": "outstand",
+      "response": {
+        "status": 403,
+        "body": {
+          "success": false,
+          "error": "The connection lacks a permission",
+          "code": "permission_missing"
+        }
+      },
+      "kind": "forbidden",
+      "reason": "service.permission"
+    },
+    {
+      "network": "linkedin",
+      "via": "outstand",
+      "response": {
+        "status": 403,
+        "body": {
+          "success": false,
+          "error": "The account's owner must act on the platform first",
+          "code": "account_action_required"
+        }
+      },
+      "kind": "forbidden",
+      "reason": "outstand.action_required"
+    },
+    {
+      "network": "linkedin",
+      "via": "outstand",
+      "response": {
+        "status": 401,
+        "body": {
+          "success": false,
+          "error": "The token expired",
+          "code": "token_expired"
+        }
+      },
+      "kind": "auth",
+      "reason": "service.reconnect"
+    },
+    {
+      "network": "linkedin",
+      "via": "outstand",
+      "response": {
+        "status": 429,
+        "body": {
+          "success": false,
+          "error": "Rate limited",
+          "code": "rate_limited"
+        }
+      },
+      "kind": "rate_limited",
+      "reason": null
+    }
+  ]
+}

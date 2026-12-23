@@ -12,11 +12,9 @@ import { checkLinkPassword, passedSteps } from "@/lib/shares/visit";
 import type { FrameAnswer } from "@/components/artifacts/actions";
 
 /**
- * A share link's steps (lib/shares/visit.ts), as the person holding it takes them. Each reads its share
- * from the token again and refuses one that has stopped; nothing here reads a member's session (the proxy
- * took it off). A passed step sets the visit's cookie, scoped to this link's path, and answers ok; the
- * step then refreshes the page (components/shares/OutsideSteps.tsx). A redirect to the same address was
- * drawn without the new cookie, so the right password left the password step on screen until a reload.
+ * Each action reads its share from the token again and refuses one that has stopped; nothing here reads a
+ * member's session. A passed step sets a cookie scoped to this link's path and answers ok, and the step
+ * refreshes the page: a redirect to the same address is drawn without the new cookie.
  */
 
 const GONE = "This link no longer works.";
@@ -47,7 +45,6 @@ export async function passwordAction(token: string, _prev: ActionState, form: Fo
 
 export type CodeState = ActionState<{ sentTo?: string }>;
 
-/** Sends a code: to the address an emailed link is bound to, or to the address given for a link that asks. */
 export async function requestCodeAction(token: string, _prev: CodeState, form: FormData): Promise<CodeState> {
   try {
     const share = await liveShare(token);
@@ -78,7 +75,6 @@ export async function checkCodeAction(token: string, _prev: CodeState, form: For
   }
 }
 
-/** A frame for the artifact this link serves, once its steps are passed (lib/shares/frames.ts). */
 export async function linkFrameAction(token: string): Promise<FrameAnswer> {
   try {
     const passed = await passedSteps(getDb(), token, await visitToken());

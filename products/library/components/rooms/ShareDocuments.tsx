@@ -23,26 +23,20 @@ import { accessOptions, SHARE_LINK_INSTEAD } from "./WhoCanOpen";
 import styles from "./rooms.module.css";
 
 /**
- * Sharing a few documents (owner): the short way to a room. Three things are asked, in order: its name
- * and the documents (search and tick), who can open it, then Publish, which ends on the link to copy. The space is
- * never asked, and the room's type only where more than one is offered (lib/rooms/simple.ts). Nothing exists until Publish is pressed: it
- * makes the room with the documents in it (`shareNewRoomAction`) and publishes it with the room's own
- * `publishRoomAction`; people named by email are added with the Share dialog's own `shareAction`.
+ * Nothing exists until Publish is pressed, which makes the room with its documents and publishes it with
+ * `publishRoomAction`. The space is never asked, and the type only where more than one is offered
+ * (lib/rooms/simple.ts).
  */
 export interface ShareStart {
-  /** The space it was opened from: its documents are listed first, and the room lives there unless a document says otherwise. */
   from?: { id: string; name: string } | null;
-  /** A document ticked from the start (a page's "Add to a room"). */
   pageId?: string | null;
   /** "Share this space": the whole space starts ticked, as one choice (the room follows the space); unticked, its documents are ticked one by one. */
   all?: boolean;
   name?: string;
-  /** Email is set up here: invitations can be sent, and a company's way in can check addresses. */
   mail: boolean;
 }
 
 const kindWord = (kind: string) => (kind === "artifact" ? "Interactive page" : kind === "file" ? "File" : null);
-/** Refused documents of one space and one reason, folded into one line where there are several. */
 const foldKey = (d: ShareDoc) => `${d.spaceId}\u0000${d.refused}`;
 function foldedOf(docs: readonly ShareDoc[]): Map<string, { key: string; count: number; space: string; why: string }> {
   const by = new Map<string, { key: string; count: number; space: string; why: string }>();
@@ -55,7 +49,7 @@ const NO_RULES = { allowedDomains: [], blockedDomains: [] };
 
 type Done = { roomId: string; access: RoomAccessMode; link: string | null; notice: string | null; links: Array<{ name: string; link: string }>; trouble: string | null };
 
-export function ShareDocumentsFlow({ start, Title, Description }: { start: ShareStart; Title: (p: { children: ReactNode }) => ReactNode; Description: (p: { children: ReactNode }) => ReactNode }) {
+function ShareDocumentsFlow({ start, Title, Description }: { start: ShareStart; Title: (p: { children: ReactNode }) => ReactNode; Description: (p: { children: ReactNode }) => ReactNode }) {
   const from = start.from?.id ?? null;
   const [step, setStep] = useState<"documents" | "who">("documents");
   const [name, setName] = useState(start.name ?? "");
@@ -63,10 +57,8 @@ export function ShareDocumentsFlow({ start, Title, Description }: { start: Share
   const words = useDebounced(q, 250);
   const [found, setFound] = useState<ShareDocsState | null>(null);
   const [picked, setPicked] = useState<ShareDoc[]>([]);
-  // The whole space, kept up to date: what "Share this space" has always made in one press.
   const [whole, setWhole] = useState(!!start.all && !!start.from);
   const [access, setAccess] = useState<RoomAccessMode>("open");
-  // The room type, asked only where the organisation offers more than one; the one marked for new rooms comes first (L03).
   const [kind, setKind] = useState<string | null>(null);
   const [domain, setDomain] = useState("");
   const [emails, setEmails] = useState("");
@@ -139,14 +131,12 @@ export function ShareDocumentsFlow({ start, Title, Description }: { start: Share
       }
     });
 
-  // Documents later: the room is made with its name alone and opens, where Add documents waits.
   const later = () =>
     run(async () => {
       const refused = await shareLaterAction(name, from, chosen);
       if (refused?.error) setError(refused.error);
     });
 
-  // Your own page instead: the room is made with its name alone and opens on designing it.
   const design = () =>
     run(async () => {
       const form = new FormData();
@@ -253,7 +243,6 @@ export function ShareDocumentsFlow({ start, Title, Description }: { start: Share
                   <Checkbox checked={picked.some((p) => p.id === d.id)} disabled={!!d.refused} onCheckedChange={(on) => toggle(d, on)} label={d.title} description={[d.refused, d.space, d.format ?? kindWord(d.kind)].filter(Boolean).join(" · ")} />
                 </div>
               ))}
-              {/* Many documents refused for one reason in one space are one line, not a wall of the same sentence (readiness L30). */}
               {[...folded.values()].map((f) => (
                 <p key={f.key} className="fx-hint">
                   {f.count} documents in {f.space}: {f.why}
@@ -270,7 +259,7 @@ export function ShareDocumentsFlow({ start, Title, Description }: { start: Share
           Next
         </button>
         <span className="fx-hint" aria-live="polite">
-          {/* The first document ticked decides where the room lives: said, so the list re-sorting is no surprise (L30). */}
+          {/* The first document ticked decides where the room lives: said, so the list re-sorting is no surprise. */}
           {whole ? "The whole space." : picked.length ? `${picked.length === 1 ? "1 document ticked" : `${picked.length} documents ticked`}${picked[0]!.space ? `. The room goes in ${picked[0]!.space}.` : ""}` : "Tick the documents to share."}
         </span>
       </div>
@@ -288,10 +277,9 @@ export function ShareDocumentsFlow({ start, Title, Description }: { start: Share
   );
 }
 
-const PlainTitle = ({ children }: { children: ReactNode }) => <h2 className="fx-dialog-title">{children}</h2>;
+const PlainTitle = ({ children }: { children: ReactNode }) => children === "New room" ? null : <h2 className="fx-dialog-title">{children}</h2>;
 const PlainDescription = ({ children }: { children: ReactNode }) => <p className="fx-hint">{children}</p>;
 
-/** The flow on a page of its own (/rooms/new: from a space, or a page's "Add to a room"). */
 export function ShareDocumentsPage({ start }: { start: ShareStart }) {
   return (
     <div className="lib-stack">
@@ -300,7 +288,6 @@ export function ShareDocumentsPage({ start }: { start: ShareStart }) {
   );
 }
 
-/** The flow as a dialog: New room on the Rooms list, and Share this space. */
 export function ShareDocumentsDialog({ start, label = "New room", icon, primary = true }: { start: ShareStart; label?: string; icon?: ReactNode; primary?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
@@ -310,7 +297,6 @@ export function ShareDocumentsDialog({ start, label = "New room", icon, primary 
         <span>{label}</span>
       </DialogTrigger>
       <DialogContent size="md" closeLabel="Close" aria-label={label}>
-        {/* Made afresh each time it opens: a flow closed half way starts again. */}
         {open && <ShareDocumentsFlow start={start} Title={DialogTitle} Description={DialogDescription} />}
       </DialogContent>
     </Dialog>

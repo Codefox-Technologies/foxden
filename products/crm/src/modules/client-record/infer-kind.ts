@@ -1,27 +1,8 @@
 /**
- * A document's kind, guessed when nobody named one (founder:
- * "infer what can be inferred"; upload is one gesture with no form). Pure, so
- * it is tested on its own and the upload card can show the same guess.
- *
- * The clues are weighed, strongest first:
- *
- * 1. **An image is brand material or nothing.** A screenshot is `other`
- *    unless its name says logo, brand, brochure or packaging; "contract
- *    photo.jpg" is still a photo.
- * 2. **The title and file name.** The first rule in `NAMED` to match wins, so
- *    its order is the precedence: an NDA's name beats a proposal it mentions,
- *    "call prep" is a script before it is anything about a call, and a
- *    README or a notes file is an internal note.
- * 3. **The type the bytes are.** A slide deck is a deck and an HTML file a web
- *    page; a Markdown or text file with nothing else to go on is an internal
- *    note.
- * 4. **The opening of the text**, last and only with more than one sign of the
- *    same kind: one word in a client's notes ("the agreement is next week")
- *    never makes them an agreement or a report (the importer's
- *    dry run over real folders).
- *
- * Nothing matched is `other`. A person changes a guess with one click on the
- * card, or with `update_document`.
+ * Pure. The clues, strongest first: an image is brand material or `other`, whatever else its name says;
+ * then the title and file name, where the order of `NAMED` is the precedence; then the type the bytes are;
+ * last the opening of the text, and only with two different signs of a kind, since one word in a client's
+ * notes must not make them an agreement. Nothing matched is `other`.
  */
 
 interface Rule {
@@ -52,7 +33,6 @@ const SIGNS: ReadonlyArray<{ kind: string; signs: readonly RegExp[] }> = [
   { kind: "call_summary", signs: [/\battendees\b/, /\baction items\b/, /\bnext steps\b/, /\bdiscussed\b/, /\bminutes\b/] },
 ];
 
-/** The kinds the bytes alone say. */
 const BY_TYPE: ReadonlyArray<{ kind: string; test: (type: string) => boolean }> = [
   { kind: "deck", test: (t) => t.includes("presentationml") || t === "application/vnd.ms-powerpoint" || t.includes("keynote") },
   { kind: "web_page", test: (t) => t === "text/html" || t === "application/xhtml+xml" },
@@ -60,10 +40,8 @@ const BY_TYPE: ReadonlyArray<{ kind: string; test: (type: string) => boolean }> 
 
 const BRAND = NAMED.find((rule) => rule.kind === "brand_asset")!;
 
-/** What a text file with nothing else to go on is: somebody's note. */
 const NOTE_TYPES = new Set(["text/markdown", "text/plain"]);
 
-/** How much of the text is read: its opening, where a document says what it is. */
 const OPENING_CHARS = 600;
 
 function words(text: string): string {
@@ -83,7 +61,7 @@ interface KindClues {
   text?: string | null;
 }
 
-/** The kind these clues suggest, from the shipped list; `other` when nothing does. */
+/** From the shipped list; `other` when nothing suggests one. */
 export function inferKind(clues: KindClues): string {
   const named = words([clues.title ?? "", clues.fileName ?? ""].join(" "));
   const type = (clues.contentType ?? "").toLowerCase().split(";")[0]!.trim();
@@ -101,15 +79,12 @@ export function inferKind(clues: KindClues): string {
   return "other";
 }
 
-/** Every kind the rules above can guess, and the two they leave to a person or to nothing. */
+/** Every kind the rules above can guess, and the two they leave to a person. */
 const RULED: ReadonlySet<string> = new Set([...NAMED, ...SIGNS, ...BY_TYPE].map((r) => r.kind).concat("internal_note", "other", "profile"));
 
 /**
- * An instance's own kind whose name the title or file name says (#1787
- * follow-up): an admin who adds "Invoice" beside the picker gets it
- * guessed for "invoice-0042.pdf", where the rules above only ever guessed the
- * shipped kinds. A kind the rules already guess keeps their precedence; the
- * longest name wins, so "Purchase order" beats "Order". Null when none is said.
+ * A kind the instance added, when the title or file name says its name. A kind the rules already guess
+ * keeps their precedence; the longest name wins, so "Purchase order" beats "Order".
  */
 export function ownKindNamed(clues: KindClues, offered: ReadonlyArray<{ key: string; label: string }>): string | null {
   const named = words([clues.title ?? "", clues.fileName ?? ""].join(" "));
@@ -122,9 +97,8 @@ export function ownKindNamed(clues: KindClues, offered: ReadonlyArray<{ key: str
 }
 
 /**
- * The guess as this instance can store it: the kind itself while it is on the
- * instance's list, else `other`, else the list's first kind (an instance that
- * archived `other`). Never the profile, which is a person's choice.
+ * The kind while it is on the instance's list, else `other`, else the list's first kind. Never the
+ * profile, which is a person's choice.
  */
 export function offeredKind(guess: string, offered: readonly string[]): string {
   const usable = offered.filter((k) => k !== "profile");

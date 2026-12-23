@@ -29,7 +29,7 @@ import { inviteMany, listInvitees, newInviteeLink, removeUnopenedJoiners, revoke
 import { lookLogo } from "@/lib/rooms/look";
 import { askRoomsMayShow, findPages, pickerSpaces } from "@/lib/rooms/picker";
 import { addReference, findDocuments, REFERENCE_APPS } from "@/lib/rooms/references/add";
-import { makeJoinLink, roomFor, setWelcomeNote, type RoomAccess } from "@/lib/rooms/rooms";
+import { makeJoinLink, RoomRefusal, roomFor, setWelcomeNote, type RoomAccess } from "@/lib/rooms/rooms";
 import { aiPublishesIn, PublishIsAPersons } from "@/lib/rooms/publish-prepared";
 import { shareNewRoom } from "@/lib/rooms/simple";
 import { ALERT_KINDS, setRoomAlerts } from "@/lib/rooms/visits/settings";
@@ -90,7 +90,7 @@ const createRoomTool = keyedTool({
   properties: {
     name: { type: "string", description: "The room's name." },
     space: { type: "string", description: "The space its pages come from (id or slug)." },
-    fennec_deal_id: { type: "string", description: "Or a Fennec deal it is for: its space and look are the deal's company's." },
+    fennec_deal_id: { type: "string", description: "Or a Fennec deal it is for: its space and look are the deal's company's. Send space too to put it in another one, as when you cannot add to the company's." },
     pages: { type: "array", items: { type: "string" }, description: "Pages to put in it at once (up to 50), each at its latest named version." },
     kind: { type: "string", description: "The room type's key (list_room_types)." },
     prepared_for: { type: "string", description: "Whom it greets at the top; left out, whom its space decides." },
@@ -124,6 +124,8 @@ const createRoomTool = keyedTool({
             fennecDeal: (a.fennec_deal_id as string | undefined) ?? null,
             preset: (a.kind as string | undefined) ?? null,
             name: a.name as string,
+            // Beside a deal: where its room goes when the client has no space the caller can add to, or another was meant.
+            spaceId: space?.id ?? null,
             ...(a.prepared_for !== undefined ? { preparedFor: a.prepared_for as string } : {}),
           });
     return { room: await after(ctx, id), message: "Made, as a draft: nobody outside can open it until it is published (publish_room)." };
@@ -214,7 +216,16 @@ const inviteToRoomTool = keyedTool({
     const { added } = await inviteMany(db, viewer, roomId, a.people as string);
     const people = added.map((p) => ({ invitee_id: p.id, name: p.name, email: p.email }));
     if (a.how === "send") {
-      const done = await sendInvitations(db, viewer, roomId, added.map((p) => p.id));
+      let done: { sent: string[]; skipped: string[] };
+      try {
+        done = await sendInvitations(db, viewer, roomId, added.map((p) => p.id));
+      } catch (err) {
+        // They are in the room either way, as the Share dialog says (app/(app)/rooms/[id]/people-actions.ts): a refusal
+        // to send (a room past its closing day) is said with that, never as if nobody was added.
+        if (!(err instanceof RoomRefusal)) throw err;
+        const names = people.map((p) => p.name);
+        return { room: await after(ctx, roomId), added: people, sent: [], not_sent: names, message: `${names.length === 1 ? `${names[0]} is` : `${names.length} people are`} added, but nothing was sent: ${err.message}` };
+      }
       return { room: await after(ctx, roomId), added: people, sent: done.sent, not_sent: done.skipped, message: `${done.sent.length} invitation${done.sent.length === 1 ? " is" : "s are"} on the way.${done.skipped.length ? ` Not sent to ${done.skipped.join(", ")}.` : ""}` };
     }
     // Their links open the room as them (credentials): never in a tool's answer. A person copies them from Share.

@@ -3,14 +3,8 @@ import { users } from "./auth";
 import { companies, contacts } from "./crm";
 
 /**
- * The places a company operates from.
- *
- * `companies.location` is one free-text region per company (0027) and answers
- * "roughly where are they". A customer with four branches needs four addresses
- * and needs people hanging off each one, which is a table.
- *
- * `location` is spelled the same as the column every other entity carries so the
- * Region vocabulary stays one vocabulary; `address` is the street address.
+ * `location` is spelled as on every other entity, so the region vocabulary stays one; `address` is the
+ * street address.
  */
 export const sites = pgTable(
   "sites",
@@ -32,13 +26,7 @@ export const sites = pgTable(
   ],
 );
 
-/**
- * Which people are at which site — many-to-many, because a contact can sit on
- * more than one.
- *
- * The pair is the primary key: unlike `deal_contacts`, a membership carries no
- * state of its own, so there is nothing to address a row by.
- */
+/** Many-to-many: a contact can sit on more than one site. The pair is the primary key. */
 export const siteContacts = pgTable(
   "site_contacts",
   {

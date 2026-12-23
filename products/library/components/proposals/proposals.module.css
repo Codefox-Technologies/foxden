@@ -20,8 +20,8 @@
 .preview { margin: 0; padding: var(--fx-space-1) var(--fx-space-3) var(--fx-space-2); overflow-wrap: anywhere; color: var(--fx-ink); }
 
 /* Added words wear the success role, never the accent and an underline, which are a link's. */
-.preview ins, .words ins { background: var(--fx-success-soft); color: var(--fx-success); text-decoration: none; }
-.preview del, .words del { background: var(--fx-danger-soft); color: var(--fx-danger); text-decoration: line-through; }
+.preview ins { background: var(--fx-success-soft); color: var(--fx-success); text-decoration: none; }
+.preview del { background: var(--fx-danger-soft); color: var(--fx-danger); text-decoration: line-through; }
 .preview ins::before, .preview del::before { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .preview ins::before { content: "added: "; }
 .preview del::before { content: "removed: "; }

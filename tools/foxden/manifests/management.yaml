@@ -31,10 +31,16 @@ stack:
     # forever while traffic still flows) — verified present, so no
     # docker-compose.foxden.yml overlay is needed.
     - docker-compose.deploy.yml
-  # The updater sidecar (packages/updater) — what `foxden update` drives.
-  profiles:
-    - updater
+  # No updater profile: the box has one updater (/opt/foxden-updater), not one per stack.
+  profiles: []
   overlays: []
+  # The box's one Postgres (packages/postgres/box): `init` gives the product a database there and puts this overlay
+  # last in COMPOSE_FILE with BOX_POSTGRES=foxden-postgres. The names are the overlay's UPDATER_SNAPSHOT's.
+  boxPostgres:
+    overlay: deploy/shared-db.compose.yml
+    tenant: admin
+    database: codefox_auth
+    owner: auth
 
 sizing:
   # One Next app + one Postgres, no workers: the lightest stack in the fleet.
@@ -46,6 +52,11 @@ sizing:
       vcpu: 2
       ramGb: 4
       diskGb: 20
+      # Beside another product: RAM as for the other light apps, since the app and the control service measured 101 and
+      # 14 MiB beside five apps (23 Dec 2026), with Forms at 108 and Signatures at 123; it was 0.6, and two apps with
+      # Admin missed a 4 GB server by a hair. Disk [ESTIMATE]: the suite's largest database (899 MB on the suite box,
+      # 1 Dec 2026) with 14 days of its dumps.
+      adds: { vcpu: 0.25, ramGb: 0.5, diskGb: 8 }
   headroomGb: 1.0
 
 # Loopback-only (127.0.0.1:3020) behind the shared ingress — the product
@@ -70,7 +81,7 @@ images:
   repos:
     # One image for both the app and the migrate one-shot.
     - codefox-auth
-    # The suite's updater sidecar, published at the same commit.
+    # The suite's box updater, published at the same commit.
     - codefox-updater
     # The control service: foxden's own commands for Admin's console, published at the same commit.
     - codefox-control
@@ -101,7 +112,7 @@ restore:
   # every consuming product's box unable to verify anything Admin signed.
   # A full re-key is a separate operation (not R14) — for eject, everything
   # must survive verbatim.
-  # Preserve the app and sidecar pairing across a database restore.
+  # Preserve the app and updater pairing across a database restore.
   regenerateSecrets: []
   providerHandoff:
     - name: "GHCR pull token"
@@ -120,12 +131,14 @@ restore:
     - name: "Sibling FEED_SECRET_* mirrors"
       note: "each product's own .env carries the matching CODEFOX_AUTH_FEED_SECRET; those keep working from the archive. Verify none was rotated between backup and restore."
 
-# The suite's updater sidecar (packages/updater; the `updater` service in
-# docker-compose.deploy.yml). No urlEnv: the app reaches the sidecar at UPDATER_URL (compose) for Settings > Updates (/updates).
+# This product's row in the box's one updater (packages/updater; /opt/foxden-updater/apps/<appId>.env). No urlEnv: the app reaches the updater at UPDATER_URL (compose) for Settings > Updates (/updates).
 updater:
-  container: updater
   secretEnv: UPDATER_SECRET
   appId: admin-updater
+  snapshot: pg:db
+  healthUrl: http://app:3000/api/health
+  image: codefox-auth
+  registryEnv: ADMIN_REGISTRY
 
 migrate:
   service: migrate
@@ -155,7 +168,7 @@ email:
     - resend
 
 # NOTE on registry credentials: the UPDATER_REGISTRY_* rows below (answerKeys
-# registryUsername / registryToken). The updater sidecar pulls with its own
+# registryUsername / registryToken). The box updater pulls with its own
 # docker client, so the pair has to be in .env; init's host-side `docker
 # login` reads the same answers.
 
@@ -216,6 +229,10 @@ env:
     kind: generated
     gen: hex32
     secret: true
+  - key: FEED_SECRET_GROWTH
+    kind: generated
+    gen: hex32
+    secret: true
   # The setup link's token (`setupLink` above): 64 hex characters, made once at
   # init and never rewritten, like every other generated secret here.
   - key: ADMIN_SETUP_TOKEN
@@ -245,7 +262,8 @@ env:
     initialOnly: true
   # HOME_ORG_ID names the installing company's own org (^org_[a-z0-9_]+$, the
   # one kind='home' row). Derived from the adminEmail answer's domain —
-  # ops@acme.io -> org_acme_io — so no wizard step is needed and the
+  # ops@acme.io -> org_acme_io, or the server's domain when that address is a
+  # personal one (gmail.com) — so no wizard step is needed and the
   # example's org_codefox never survives onto a third-party box (a derived
   # row always overwrites; the auth app's ensureHomeOrg creates the org row
   # under this id on first sign-in, so any valid slug works).
@@ -255,7 +273,7 @@ env:
     shape: org-id
   # SIGNIN_ALLOWED_DOMAINS gates who may self-provision an identity. The
   # example pins codefox.ai, which locks a third-party operator out of their
-  # own console — derive the operator's own email domain instead. (The app's
+  # own console — derive the company's domain instead, as above. (The app's
   # unset-fallback — home org's domain, NOT open — would land in the same
   # place, but the example does not ship it unset, so an explicit derived
   # overwrite is the only safe path.)
@@ -352,17 +370,18 @@ env:
     shape: presence
     about: "Kill switch for the suite gateway's scheduled work: while it is set, the scheduler idles (MCP_DISABLED, above, stops the whole endpoint)."
 
-  # --- the version pin (audit 16 blocker 2) and the updater sidecar
-  # (packages/updater). COMPOSE_PROFILES turns the sidecar on and is this
+  # --- the version pin (audit 16 blocker 2) and the box updater
+  # (packages/updater). COMPOSE_PROFILES is this
   # stack's own; every other row is the suite's, spelled out once in _shared.yaml.
   - shared: tag-pin
   - shared: updater-secret
   - shared: updater-pull
   - key: COMPOSE_PROFILES
     kind: fixed
-    value: "updater"
+    value: ""
   - shared: updater-knobs
   - shared: compose-file
+  - shared: box-postgres
   - shared: apex
 
 # Every remaining KEY= in .env.example — the CLI reads and writes none of
@@ -384,11 +403,15 @@ unmanaged:
   # it, and `init` also writes it, beside the FEED_SECRET_LIBRARY above, when it
   # pairs Library with Admin.
   - LIBRARY_ORIGIN
+  # Growth's origin: named only (the registry's `fromApex`: Growth joined
+  # after the apex), so an apex does not resolve it; `init` writes it, beside the
+  # FEED_SECRET_GROWTH above, when it pairs Growth with Admin.
+  - GROWTH_ORIGIN
+  - SECHURA_ORIGIN
+  - FEED_SECRET_SECHURA
   # Library keeps the codefox gateway's files:
   # with LIBRARY_ORIGIN, every file is stored there. Written by `foxden link set`.
   - LIBRARY_FILES_SECRET
-  # Ask Codefox's agent (a Culpeo chat page); blank = the palette has no Ask row.
-  - PALETTE_ASK_URL
   # The paired products' origins. `init` writes them when it pairs a product
   # with Admin (plan.ts `pairingFor`); elsewhere CODEFOX_APEX resolves them.
   - RECALL_ORIGIN

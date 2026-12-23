@@ -1,10 +1,10 @@
 /**
- * `foxden checkup`: the Diagnose hub's "everything" row (plan §5): one ladder
+ * `foxden status`: the Diagnose hub's "everything" row (plan §5): one ladder
  * running `doctor` → `status` → email deliverability (doctor's `email-*` rows,
  * their own rung because the operator acts on them elsewhere) → `backup
  * --verify`, then one verdict: *fit* (0), *running, but*
  * (1), *not ready* (3).
- * Usage: foxden checkup [--product <id>] [--json]
+ * Usage: foxden status [--product <id>] [--json]
  * Owns no diagnosis: each rung IS the existing command's exported `run`, ports
  * resolved once here, its document coming back through that command's `emit`
  * seam with prose silenced. The last-verdict cache is written as doctor and
@@ -15,20 +15,22 @@
  * finding/degraded status/failed drill, else 0. Under `--json` the ladder is
  * silent and the four documents ride inside this command's one.
  */
+import { plainName } from "../catalog.ts";
 import { LocalRunner } from "../adapters/local-runner.ts";
 import { productOrRefuse } from "../product.ts";
 import { RealFs } from "../ports/fs.ts";
 import type { FsPort } from "../ports/fs.ts";
-import { processCapabilities, type Capabilities, type Env } from "../term/capabilities.ts";
+import { processCapabilities, type Capabilities } from "../term/capabilities.ts";
 import { cardFromMessage } from "../term/card.ts";
 import { collectJson, emitJson, failJson, note } from "../term/json.ts";
 import { ladder } from "../term/ladder.ts";
-import { motion as motionAllowed } from "../term/motion.ts";
+import { statusLine, type StatusLine } from "../term/live.ts";
+import { liveTier, motion as motionAllowed } from "../term/motion.ts";
 import { plural } from "../term/format.ts";
-import { asciify, paint, symbol } from "../term/render.ts";
+import { asciify, paint, symbol, wrap } from "../term/render.ts";
 import { stripEscapes } from "../term/untrusted.ts";
 import { writeLines } from "../term/streams.ts";
-import { emitHelp, flagFailure, wantsHelp } from "../term/usage.ts";
+import { flagFailure } from "../term/usage.ts";
 import { artifactPrefixOf, gatherCronSchedules, listBackupArtifacts, run as runBackup, type BackupDeps, type SpawnInherit } from "./backup.ts";
 import { cronClock } from "./doctor/checks.ts";
 import { renderHuman, run as runDoctor, type DoctorDeps } from "./doctor.ts";
@@ -41,14 +43,6 @@ import type { OperateDeps } from "./deps.ts";
 import type { Manifest } from "../manifest/schema.ts";
 import type { CommandRunner } from "../ports/runner.ts";
 
-const USAGE = [
-  "foxden checkup: usage: foxden checkup [--product <id>] [--json]",
-  "  foxden checkup         doctor → status → deliverability → backup verify, then one verdict:",
-  "                         fit (exit 0) · running, but (exit 1) · not ready (exit 3)",
-  "                         with several products and none named: one verdict line each, then the worst",
-  "  foxden checkup --json  one JSON document carrying the four reports and the verdict",
-].join("\n");
-
 /** The three commands as `run` functions; injected by tests pinning the verdict. */
 export interface CheckupCommands {
   doctor: (args: string[], deps: DoctorDeps) => Promise<number>;
@@ -58,8 +52,7 @@ export interface CheckupCommands {
 
 export interface CheckupDeps extends OperateDeps {
   fetchImpl?: typeof fetch;
-  /** Sink for ladder and report; the launcher hands stdout's writer when it owns
-   * the screen, default `writeLines` (ladder on stderr). */
+  /** Sink for ladder and report; default `writeLines` (ladder on stderr). */
   write?: (s: string) => void;
   sleep?: (ms: number) => Promise<void>;
   /** THIS machine's fs, for the cache; `deps.fs`, else the real disk. */
@@ -68,8 +61,21 @@ export interface CheckupDeps extends OperateDeps {
   spawnInherit?: SpawnInherit;
   commands?: Partial<CheckupCommands>;
   /** Told each product's verdict, for a run over every product (`checkupEvery`). */
-  onVerdict?: (verdict: { product: string; name: string; exit: 0 | 1 | 3; line: string }) => void;
+  onVerdict?: (verdict: ProductVerdict) => void;
 }
+
+interface ProductVerdict {
+  product: string;
+  name: string;
+  exit: 0 | 1 | 3;
+  line: string;
+  /** Ids of the doctor checks that failed, and that warned. */
+  failing: string[];
+  warning: string[];
+}
+
+/** Products checked at once. All share one runner, so its session cap (`MAX_SESSIONS`) still bounds the box. */
+const PRODUCTS_AT_ONCE = 4;
 
 type Doc = Record<string, unknown>;
 
@@ -87,8 +93,10 @@ function reason(doc: Doc | null, fallback: string): string {
 
 const VERDICT_WORDS: Record<0 | 1 | 3, string> = { 0: "fit", 1: "running, but", 3: "not ready" };
 
-/** Every installed product's checkup in turn, each one's ladder and grid unshown: a verdict line as each finishes,
- * then the worst of them as the run's own verdict and exit. `--product` gives one product's full report. */
+/** Every installed product's checkup, `PRODUCTS_AT_ONCE` at a time, each one's ladder and grid unshown: a verdict
+ * line as each finishes, with the checks that failed under it, a line saying who is still being checked, then the
+ * worst of them as the run's own verdict and exit. `--product` gives one product's full report.
+ * The restore drills are the exception to "at once": each loads a whole database on the box, so they take turns. */
 async function checkupEvery(
   args: string[],
   deps: CheckupDeps,
@@ -97,27 +105,81 @@ async function checkupEvery(
   json: boolean,
 ): Promise<number> {
   const write = deps.write ?? writeLines;
-  const pad = Math.max(...products.map((p) => p.name.length));
-  const seen: Array<{ product: string; name: string; exit: 0 | 1 | 3; line: string }> = [];
+  const env = deps.env ?? {};
+  const pad = Math.max(...products.map((p) => plainName(p.id).length));
   const own = args.filter((a) => a !== "--json");
-  for (const p of products) {
-    let got: { product: string; name: string; exit: 0 | 1 | 3; line: string } | null = null;
-    const code = await runCheckup([...own, "--product", p.id], { ...deps, write: () => {}, onVerdict: (v) => void (got = v) }, caps);
-    const verdict = got ?? { product: p.id, name: p.name, exit: (code >= 2 ? 3 : code === 1 ? 1 : 0) as 0 | 1 | 3, line: `checkup exited ${code}` };
-    seen.push(verdict);
-    if (!json) {
-      const kind = verdict.exit === 0 ? "ok" : verdict.exit === 1 ? "warn" : "fail";
-      const role = verdict.exit === 0 ? "ok" : verdict.exit === 1 ? "warn" : "error";
-      write(`${paint(caps, symbol(caps, kind), role)} ${p.name.padEnd(pad)}  ${asciify(caps, verdict.line)}\n`);
+  const drill = deps.commands?.backup ?? runBackup;
+  let drills: Promise<unknown> = Promise.resolve();
+  const commands: Partial<CheckupCommands> = {
+    ...deps.commands,
+    backup: (a, d) => {
+      const turn = drills.then(() => drill(a, d));
+      drills = turn.catch(() => {});
+      return turn;
+    },
+  };
+
+  const seen: ProductVerdict[] = [];
+  const running = new Set<string>();
+  const started = Date.now();
+  const label = (): string => `checking ${products.length} apps, ${seen.filter(Boolean).length} done; now ${[...running].join(", ")}`;
+  let progress: StatusLine | null = null;
+  const show = (): void => {
+    if (json) return;
+    let first = true;
+    progress = statusLine(caps, label(), {
+      motion: motionAllowed(caps, args, env),
+      // One clock for the run, not one per redraw after a verdict line.
+      now: () => (first ? ((first = false), started) : Date.now()),
+      ...(deps.write ? { write: deps.write } : {}),
+    });
+  };
+  /** A verdict goes above the progress line: erase it, write, draw it again. A pipe has no line to erase. */
+  const live = !json && motionAllowed(caps, args, env) && liveTier(caps) === "live";
+
+  const check = async (p: { id: string; name: string }, at: number): Promise<void> => {
+    running.add(plainName(p.id));
+    progress?.update(label());
+    let got: ProductVerdict | null = null;
+    const code = await runCheckup([...own, "--product", p.id], { ...deps, commands, write: () => {}, onVerdict: (v) => void (got = v) }, caps);
+    const verdict: ProductVerdict = got ?? { product: p.id, name: p.name, exit: code >= 2 ? 3 : code === 1 ? 1 : 0, line: `checkup exited ${code}`, failing: [], warning: [] };
+    seen[at] = verdict;
+    running.delete(plainName(p.id));
+    if (json) return;
+    if (live) progress?.stop();
+    const kind = verdict.exit === 0 ? "ok" : verdict.exit === 1 ? "warn" : "fail";
+    const role = verdict.exit === 0 ? "ok" : verdict.exit === 1 ? "warn" : "error";
+    write(`${paint(caps, symbol(caps, kind), role)} ${plainName(p.id).padEnd(pad)}  ${asciify(caps, verdict.line)}\n`);
+    const named = [
+      ...(verdict.failing.length > 0 ? [`fails: ${verdict.failing.join(", ")}`] : []),
+      ...(verdict.warning.length > 0 ? [`warns: ${verdict.warning.join(", ")}`] : []),
+    ].join("; ");
+    if (named !== "") write(`${wrap(`    ${named}`, caps.columns).map((l) => paint(caps, l, "dim")).join("\n")}\n`);
+    if (live) show();
+  };
+
+  let next = 0;
+  let broke: { error: unknown } | null = null;
+  const worker = async (): Promise<void> => {
+    while (broke === null && next < products.length) {
+      const at = next++;
+      // One product's throw (the box gone) stops new ones; those under way finish before it is said.
+      await check(products[at]!, at).catch((error: unknown) => void (broke = { error }));
     }
-  }
+  };
+  const workers = Array.from({ length: Math.min(PRODUCTS_AT_ONCE, products.length) }, worker);
+  show();
+  await Promise.all(workers);
+  (progress as StatusLine | null)?.stop();
+  if (broke !== null) throw (broke as { error: unknown }).error;
+
   const exit: 0 | 1 | 3 = seen.some((v) => v.exit === 3) ? 3 : seen.some((v) => v.exit === 1) ? 1 : 0;
   const unwell = seen.filter((v) => v.exit !== 0);
   const verdict = VERDICT_WORDS[exit];
-  const overall = exit === 0 ? `${verdict}: every product` : `${verdict}${exit === 1 ? " " : ": "}${unwell.map((v) => v.name).join(", ")}`;
-  const hints = unwell.length > 0 ? [`foxden checkup --product ${unwell[0]!.product}   ${unwell[0]!.name}'s full report`] : [];
+  const overall = exit === 0 ? `${verdict}: every app` : `${verdict}${exit === 1 ? " " : ": "}${unwell.map((v) => v.name).join(", ")}`;
+  const hints = unwell.length > 0 ? [`foxden status ${unwell[0]!.product}   ${unwell[0]!.name}'s full report`] : [];
   if (json) {
-    emitJson({ ok: exit === 0, verdict, products: seen.map(({ name: _name, ...v }) => ({ ...v, verdict: VERDICT_WORDS[v.exit] })), ...(exit === 0 ? {} : { error: `foxden checkup: ${overall}`, hints }) });
+    emitJson({ ok: exit === 0, verdict, products: seen.map(({ name: _name, ...v }) => ({ ...v, verdict: VERDICT_WORDS[v.exit] })), ...(exit === 0 ? {} : { error: `foxden status: ${overall}`, hints }) });
     return exit;
   }
   write("\n");
@@ -140,10 +202,9 @@ export async function noBackupYet(runner: CommandRunner, fs: FsPort, manifest: M
 
 export async function run(args: string[], deps: CheckupDeps = {}): Promise<number> {
   const resolvedCaps = deps.caps ?? processCapabilities(args);
-  if (wantsHelp(args)) return emitHelp(args, "checkup", asciify(resolvedCaps, USAGE), resolvedCaps);
-  const badFlag = flagFailure("foxden checkup", args, resolvedCaps, { positionals: 0 });
+  const badFlag = flagFailure("foxden status", args, resolvedCaps, { positionals: 0 });
   if (badFlag !== null) return badFlag;
-  return withRunnerGuard("foxden checkup", args, resolvedCaps, () => runCheckup(args, deps, resolvedCaps));
+  return withRunnerGuard("foxden status", args, resolvedCaps, () => runCheckup(args, deps, resolvedCaps));
 }
 
 async function runCheckup(args: string[], deps: CheckupDeps, resolvedCaps: Capabilities): Promise<number> {
@@ -153,8 +214,7 @@ async function runCheckup(args: string[], deps: CheckupDeps, resolvedCaps: Capab
   if (!product) return 2;
   const json = args.includes("--json");
   const refused = refuseOnLaptop({
-    command: "foxden checkup",
-    verb: "examines",
+    command: "foxden status",
     target: product.target,
     injectedRunner: deps.runner !== undefined,
     json,
@@ -170,10 +230,13 @@ async function runCheckup(args: string[], deps: CheckupDeps, resolvedCaps: Capab
   const interactive = deps.interactive ?? caps.interactive;
   // Several products and none named: each one's checkup, a verdict line each (launch test: it refused).
   if (productFlag(args) === undefined && !env.FOXDEN_PRODUCT) {
-    const every = await resolveProducts(args, fs, env);
-    if (every.ok && !every.defaulted && every.manifests.length > 1) return checkupEvery(args, deps, caps, every.manifests.map((m) => ({ id: m.id, name: m.name })), json);
+    const every = await resolveProducts(args, fs, env, runner);
+    if (every.ok && !every.defaulted && every.manifests.length > 1) {
+      // One runner for all of them: one session cap and one access probe over the one connection.
+      return checkupEvery(args, { ...deps, runner, fs, fetchImpl, localFs }, caps, every.manifests.map((m) => ({ id: m.id, name: m.name })), json);
+    }
   }
-  const resolved = await resolveProduct(args, fs, env, askIf(interactive, deps.ask));
+  const resolved = await resolveProduct(args, fs, env, askIf(interactive, deps.ask), runner);
   if (!resolved.ok) {
     if (resolved.cancelled) return 130;
     // The one refusal helper: the sync twin's words (product.ts).
@@ -208,7 +271,6 @@ async function runCheckup(args: string[], deps: CheckupDeps, resolvedCaps: Capab
     runner,
     fs,
     fetchImpl,
-    localFs,
     interactive: false,
     emit: doctorReport.emit,
     quiet: true,
@@ -249,7 +311,6 @@ async function runCheckup(args: string[], deps: CheckupDeps, resolvedCaps: Capab
       runner,
       fs,
       fetchImpl,
-      localFs,
       interactive: false,
       emit: statusReport.emit,
       quiet: true,
@@ -268,7 +329,7 @@ async function runCheckup(args: string[], deps: CheckupDeps, resolvedCaps: Capab
     } else if (code === 1 && unhealthy === 0 && served === null) {
       // A stopped app container is not in `compose ps`: the silent health address is the product down, a failure.
       notAnswering = true;
-      statusText = `${manifest.name} is not answering`;
+      statusText = `${manifest.title} is not answering`;
       climb.fail("status", `status: ${statusText}`);
     } else if (code === 1) {
       statusText =
@@ -288,7 +349,7 @@ async function runCheckup(args: string[], deps: CheckupDeps, resolvedCaps: Capab
   if (emailRan) {
     climb.start("email");
     if (email.length === 0) {
-      climb.skip("email", `${manifest.name} declares no email checks`);
+      climb.skip("email", `${manifest.title} declares no email checks`);
     } else {
       const bad = email.filter((c) => c.status !== "pass");
       const name = (c: CheckResult): string => c.id.replace(/^email-/, "").split("-")[0]!;
@@ -326,7 +387,7 @@ async function runCheckup(args: string[], deps: CheckupDeps, resolvedCaps: Capab
       climb.done("backup", "backup --verify: ok");
     } else if (code === 1) {
       backupText = `the restore drill exited ${code}`;
-      climb.fail("backup", `${backupText}; foxden backup --verify shows its output`);
+      climb.fail("backup", `${backupText}; foxden backup check shows its output`);
     } else {
       backupText = reason(backupDoc, `backup verify exited ${code}`);
       climb.fail("backup", backupText);
@@ -369,11 +430,18 @@ async function runCheckup(args: string[], deps: CheckupDeps, resolvedCaps: Capab
       ? []
       : stoppedHints.length > 0
         ? stoppedHints
-        : [...(notAnswering ? ["foxden restart   start it again, then foxden logs if it still does not answer"] : []), "foxden doctor   each finding with its fix"];
-  const said = exit === 0 ? null : [`foxden checkup: ${verdict}${joint}${because.join(", ")}`, ...nextHints.map((h) => `  → ${h}`)].join("\n");
+        : [...(notAnswering ? ["foxden restart   start it again, then foxden logs if it still does not answer"] : []), "foxden status --full   each finding with its fix"];
+  const said = exit === 0 ? null : [`foxden status: ${verdict}${joint}${because.join(", ")}`, ...nextHints.map((h) => `  → ${h}`)].join("\n");
 
   const lineText = (exit === 3 ? because : counted).join(", ");
-  deps.onVerdict?.({ product: manifest.id, name: manifest.name, exit, line: lineText === "" ? verdict : `${verdict}${joint}${lineText}` });
+  deps.onVerdict?.({
+    product: manifest.id,
+    name: manifest.name,
+    exit,
+    line: lineText === "" ? verdict : `${verdict}${joint}${lineText}`,
+    failing: failing.map((c) => c.id),
+    warning: warning.map((c) => c.id),
+  });
   if (json) {
     if (said !== null) note(said, undefined, resolvedCaps);
     emitJson({

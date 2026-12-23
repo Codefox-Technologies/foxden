@@ -1,21 +1,17 @@
 {
-  "accept_glossary_suggestion": {
+  "add_event": {
     "params": [
-      "note",
-      "sounds_like",
-      "suggestion_id",
-      "term"
+      "description",
+      "guests",
+      "location",
+      "minutes",
+      "start",
+      "title",
+      "video"
     ],
     "required": [
-      "suggestion_id"
-    ]
-  },
-  "apply_update": {
-    "params": [
-      "tag"
-    ],
-    "required": [
-      "tag"
+      "start",
+      "title"
     ]
   },
   "ask_meeting": {
@@ -37,21 +33,25 @@
       "booking_id"
     ]
   },
-  "cancel_reminder": {
+  "cancel_event": {
     "params": [
-      "reminder_id"
+      "event_id",
+      "message"
     ],
     "required": [
-      "reminder_id"
+      "event_id"
     ]
   },
-  "clear_notifications": {
+  "change_event": {
     "params": [
-      "ids",
-      "which"
+      "event_id",
+      "location",
+      "minutes",
+      "start",
+      "title"
     ],
     "required": [
-      "which"
+      "event_id"
     ]
   },
   "connect_calendar": {
@@ -115,22 +115,6 @@
       "provider"
     ]
   },
-  "disconnect_google_drive": {
-    "params": [
-      "provider"
-    ],
-    "required": [
-      "provider"
-    ]
-  },
-  "dismiss_glossary_suggestion": {
-    "params": [
-      "suggestion_id"
-    ],
-    "required": [
-      "suggestion_id"
-    ]
-  },
   "dispatch_meeting_bot": {
     "params": [
       "title",
@@ -139,16 +123,6 @@
     ],
     "required": [
       "url"
-    ]
-  },
-  "download_brand_moment_preview": {
-    "params": [
-      "asset_id",
-      "meeting_id"
-    ],
-    "required": [
-      "asset_id",
-      "meeting_id"
     ]
   },
   "download_recording": {
@@ -160,18 +134,6 @@
       "meeting_id"
     ]
   },
-  "email_meeting_notes": {
-    "params": [
-      "include",
-      "meeting_id",
-      "message",
-      "recipients"
-    ],
-    "required": [
-      "meeting_id",
-      "recipients"
-    ]
-  },
   "enhance_meeting": {
     "params": [
       "force",
@@ -180,6 +142,18 @@
     ],
     "required": [
       "meeting_id"
+    ]
+  },
+  "find_free_time": {
+    "params": [
+      "from",
+      "hours",
+      "minutes",
+      "time_zone",
+      "to"
+    ],
+    "required": [
+      "time_zone"
     ]
   },
   "find_person": {
@@ -203,29 +177,7 @@
     ],
     "required": []
   },
-  "get_activity_log": {
-    "params": [
-      "before"
-    ],
-    "required": []
-  },
-  "get_agent_assist": {
-    "params": [
-      "meeting_id"
-    ],
-    "required": [
-      "meeting_id"
-    ]
-  },
   "get_attendance": {
-    "params": [
-      "meeting_id"
-    ],
-    "required": [
-      "meeting_id"
-    ]
-  },
-  "get_brand_moment": {
     "params": [
       "meeting_id"
     ],
@@ -239,8 +191,7 @@
   },
   "get_glossary": {
     "params": [
-      "meeting_id",
-      "term"
+      "meeting_id"
     ],
     "required": []
   },
@@ -254,39 +205,13 @@
       "meeting_id"
     ]
   },
-  "get_meeting_failures": {
-    "params": [
-      "limit"
-    ],
-    "required": []
-  },
   "get_notetaker_accounts": {
     "params": [],
     "required": []
   },
-  "get_person_photo": {
-    "params": [
-      "email"
-    ],
-    "required": [
-      "email"
-    ]
-  },
   "get_settings": {
     "params": [],
     "required": []
-  },
-  "get_setup_checklist": {
-    "params": [],
-    "required": []
-  },
-  "get_sidecar": {
-    "params": [
-      "meeting_id"
-    ],
-    "required": [
-      "meeting_id"
-    ]
   },
   "get_transcript_corrections": {
     "params": [
@@ -296,49 +221,9 @@
       "meeting_id"
     ]
   },
-  "get_updates_status": {
-    "params": [],
-    "required": []
-  },
-  "import_recordings": {
-    "params": [
-      "attendees",
-      "file",
-      "file_name",
-      "mime_type",
-      "started_at",
-      "title",
-      "urls",
-      "visibility"
-    ],
-    "required": []
-  },
-  "import_teammate_photos": {
-    "params": [],
-    "required": []
-  },
-  "invite_member": {
-    "params": [
-      "email",
-      "role"
-    ],
-    "required": [
-      "email"
-    ]
-  },
   "list_booking_links": {
     "params": [],
     "required": []
-  },
-  "list_calendar_events": {
-    "params": [
-      "from",
-      "to"
-    ],
-    "required": [
-      "from",
-      "to"
-    ]
   },
   "list_colleagues": {
     "params": [],
@@ -349,98 +234,23 @@
       "from",
       "limit",
       "offset",
-      "source",
       "status",
       "to"
     ],
     "required": []
   },
-  "list_members": {
-    "params": [],
-    "required": []
-  },
-  "list_note_templates": {
-    "params": [],
-    "required": []
-  },
-  "list_notifications": {
-    "params": [],
+  "list_my_events": {
+    "params": [
+      "from",
+      "guest",
+      "limit",
+      "to"
+    ],
     "required": []
   },
   "list_recording_imports": {
     "params": [],
     "required": []
-  },
-  "list_reminders": {
-    "params": [
-      "include_delivered",
-      "limit",
-      "offset"
-    ],
-    "required": []
-  },
-  "mark_notifications_read": {
-    "params": [
-      "ids"
-    ],
-    "required": []
-  },
-  "operate_agent_assist": {
-    "params": [
-      "call_type",
-      "card_action",
-      "card_id",
-      "meeting_id",
-      "type"
-    ],
-    "required": [
-      "meeting_id",
-      "type"
-    ]
-  },
-  "operate_brand_moment": {
-    "params": [
-      "accent",
-      "action",
-      "domain",
-      "label",
-      "logo",
-      "meeting_id"
-    ],
-    "required": [
-      "action",
-      "meeting_id"
-    ]
-  },
-  "operate_sidecar": {
-    "params": [
-      "action",
-      "command",
-      "insight_id",
-      "meeting_id",
-      "type"
-    ],
-    "required": [
-      "meeting_id",
-      "type"
-    ]
-  },
-  "preview_recording_import": {
-    "params": [
-      "urls"
-    ],
-    "required": [
-      "urls"
-    ]
-  },
-  "remind_in_meeting": {
-    "params": [
-      "meeting_title_contains",
-      "text"
-    ],
-    "required": [
-      "text"
-    ]
   },
   "remove_meeting_part": {
     "params": [
@@ -456,38 +266,6 @@
     "required": [
       "meeting_id",
       "target"
-    ]
-  },
-  "rename_company": {
-    "params": [
-      "name"
-    ],
-    "required": [
-      "name"
-    ]
-  },
-  "report_bug": {
-    "params": [
-      "description",
-      "kind",
-      "page_url",
-      "screenshot",
-      "screenshot_mime_type",
-      "screenshot_name",
-      "severity"
-    ],
-    "required": [
-      "description",
-      "kind",
-      "severity"
-    ]
-  },
-  "restore_glossary_suggestion": {
-    "params": [
-      "suggestion_id"
-    ],
-    "required": [
-      "suggestion_id"
     ]
   },
   "retry_meeting_bot": {
@@ -507,12 +285,17 @@
       "meeting_id"
     ]
   },
-  "revoke_invitation": {
+  "review_glossary_suggestion": {
     "params": [
-      "invite"
+      "action",
+      "note",
+      "sounds_like",
+      "suggestion_id",
+      "term"
     ],
     "required": [
-      "invite"
+      "action",
+      "suggestion_id"
     ]
   },
   "revoke_meeting_link": {
@@ -523,10 +306,6 @@
       "meeting_id"
     ]
   },
-  "scan_meetings_for_glossary": {
-    "params": [],
-    "required": []
-  },
   "search_meetings": {
     "params": [
       "cursor",
@@ -536,7 +315,6 @@
       "platform",
       "query",
       "scope",
-      "source",
       "to",
       "topic",
       "visibility"
@@ -554,14 +332,6 @@
       "done",
       "index",
       "meeting_id"
-    ]
-  },
-  "set_auto_update": {
-    "params": [
-      "enabled"
-    ],
-    "required": [
-      "enabled"
     ]
   },
   "set_glossary": {
@@ -582,16 +352,6 @@
       "value"
     ]
   },
-  "set_meeting_archived": {
-    "params": [
-      "archived",
-      "meeting_id"
-    ],
-    "required": [
-      "archived",
-      "meeting_id"
-    ]
-  },
   "set_meeting_recording": {
     "params": [
       "meeting_id",
@@ -600,26 +360,6 @@
     "required": [
       "meeting_id",
       "recording"
-    ]
-  },
-  "set_member_active": {
-    "params": [
-      "active",
-      "member"
-    ],
-    "required": [
-      "active",
-      "member"
-    ]
-  },
-  "set_member_role": {
-    "params": [
-      "member",
-      "role"
-    ],
-    "required": [
-      "member",
-      "role"
     ]
   },
   "set_my_calendar_rules": {
@@ -640,14 +380,9 @@
   "set_notification_preferences": {
     "params": [
       "digest",
-      "inbox"
-    ],
-    "required": []
-  },
-  "set_recap_email": {
-    "params": [
-      "enabled",
-      "invitees"
+      "inbox",
+      "recap_email",
+      "recap_email_invitees"
     ],
     "required": []
   },
@@ -658,15 +393,6 @@
     "required": [
       "default_sharing"
     ]
-  },
-  "set_workspace_branding": {
-    "params": [
-      "byline",
-      "logo",
-      "logo_mime_type",
-      "product_name"
-    ],
-    "required": []
   },
   "sign_in_notetaker_account": {
     "params": [
@@ -690,6 +416,14 @@
   "sync_calendar_now": {
     "params": [],
     "required": []
+  },
+  "transcribe_meeting_in_arabic": {
+    "params": [
+      "meeting_id"
+    ],
+    "required": [
+      "meeting_id"
+    ]
   },
   "undo_transcript_correction": {
     "params": [
@@ -722,8 +456,8 @@
   },
   "update_meeting": {
     "params": [
+      "archived",
       "auto_join",
-      "dismiss_share_nudge",
       "invited_attendees",
       "meeting_id",
       "shared_with",
@@ -738,7 +472,9 @@
   "upload_recording": {
     "params": [
       "attendees",
+      "file",
       "file_name",
+      "language",
       "last_modified",
       "mime_type",
       "size_bytes",
@@ -747,8 +483,7 @@
       "visibility"
     ],
     "required": [
-      "file_name",
-      "size_bytes"
+      "file_name"
     ]
   }
 }

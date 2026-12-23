@@ -1,0 +1,31 @@
+{
+  "source": "docs https://docs.bsky.app/docs/api/com-atproto-server-create-session and the atproto lexicons (com.atproto.identity.resolveHandle, com.atproto.server.refreshSession, app.bsky.actor.getProfile), read 2026-12-02",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://morel.us-east.host.bsky.network/xrpc/com.atproto.server.refreshSession"
+      },
+      "response": {
+        "status": 400,
+        "body": {
+          "error": "ExpiredToken",
+          "message": "Token has been revoked"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://morel.us-east.host.bsky.network/xrpc/com.atproto.server.createSession"
+      },
+      "response": {
+        "status": 401,
+        "body": {
+          "error": "AuthenticationRequired",
+          "message": "Invalid identifier or password"
+        }
+      }
+    }
+  ]
+}

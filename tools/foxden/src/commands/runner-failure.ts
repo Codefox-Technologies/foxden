@@ -15,6 +15,7 @@ import { failJson } from "../term/json.ts";
 import { stopActiveLadders } from "../term/ladder.ts";
 import { stopActivePulses } from "../term/live.ts";
 import { ComposeTopologyError } from "../stack/compose.ts";
+import { ElevationRefused } from "../elevate.ts";
 
 /** Same code as "not installed": the fix is a command, not a bug report. */
 export const NOT_READY_EXIT_CODE = 3;
@@ -25,25 +26,30 @@ export function explainRunnerError(command: string, err: unknown): string | null
   if (err instanceof ComposeTopologyError) return `${command}: ${err.message}`;
   const denied = permissionDenied(err);
   if (denied !== null) {
-    // A product's.env and the box's backups are root's (soft-launch test: `foxden config` as an
+    // A product's.env and the box's backups are root's (soft-launch test: `foxden settings` as an
     // ordinary user said "something went wrong that this command did not expect" and asked for a bug report).
-    return `${command}: ${denied} can be opened only by root.\n  → run it again as root, with the same arguments: sudo ${command} …`;
+    // foxden asks for root itself when this user is not root (src/elevate.ts); a denial reaching here had no one to ask.
+    return (
+      `${command}: ${denied} can be opened only by root.\n` +
+      "  → run it in a terminal: foxden asks for your sudo password when a step needs root\n" +
+      "  → or give this user passwordless sudo on this server"
+    );
   }
+  if (err instanceof ElevationRefused) return err.message.replace(/^foxden:/, `${command}:`);
   if (!(err instanceof RunnerError)) return null;
   const binary = err.argv[0] ?? "the command";
   if (isMissingExecutable(err)) {
-    return `${command}: ${binary} is not installed on this box (or not on $PATH).\n  → run \`foxden doctor\` to see everything this box is still missing.`;
+    return `${command}: ${binary} is not installed on this server (or not on $PATH).\n  → run \`foxden status --full\` to see everything this server is still missing.`;
   }
   const host = unreachableHost(err);
   if (host !== null) {
     // The box never answered: nothing is missing, it is not there. ssh's 255
     // came back as an ordinary result and every command said "not installed,
-    // run `foxden init`" (2026-09-04 audit 9.6).
+    // run `foxden install`" (2026-09-04 audit 9.6).
     return (
       // ssh's own words often already end in a full stop, so exactly one.
       `${command}: ${err.message.replace(/\.$/, "")}.\n` +
-      `  → check the box is up and the address is right: \`ssh ${host}\`\n` +
-      `  → \`foxden connect ${host}\` re-runs the connection checks and says which one fails.`
+      `  → foxden server add ${host}   tries again, and says what is in the way`
     );
   }
   if (err.kind === "timeout") {

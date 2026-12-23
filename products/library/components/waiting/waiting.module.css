@@ -9,7 +9,7 @@
 .space > :is(h2, h3) { margin: 0; min-width: 0; font-family: inherit; letter-spacing: normal; overflow: hidden; font-size: var(--fx-text-sm); font-weight: var(--fx-weight-label); text-overflow: ellipsis; white-space: nowrap; }
 .space > :is(h2, h3) > a { color: var(--fx-muted); text-decoration: none; }
 .space > :is(h2, h3) > a:hover { color: var(--fx-accent-ink); text-decoration: underline; }
-.space > :global(.lib-card-link) { margin-left: auto; }
+.space > :global(.fx-hint) { margin-left: auto; }
 /* A row's box is always in sight here: the list is a short queue to clear, and several go together. */
 .item :global(.fx-pick-overlay) { position: static; opacity: 1; background: none; }
 

@@ -13,7 +13,6 @@ import { announceIfClient } from "@/modules/library/events";
 import { record, recordMoveBack, recordOpeningStage, rekeyDeal, voidMove, voidOpening, voidTestDeal } from "@/modules/milestones/service";
 import { dealMoveStep } from "@/modules/milestones/steps";
 import { dealHasPayouts } from "@/modules/partners/repository";
-import { predictionJobKey } from "@/modules/predictions/service";
 import { kickoffTitle } from "./kickoff-title";
 import { pulseStartAt } from "@/modules/pulse/contract";
 import { canTransition, getStage } from "@/modules/pipelines/service";
@@ -34,22 +33,15 @@ function opportunityUrl(dealId: string): string {
 }
 
 /**
- * Whether entering this stage hands the deal to Pulse: the stage's flag, and
- * only where Pulse is configured. The seed marks Qualified on every install,
- * and without this an instance with no Pulse still ran the stage's half of the
- * handoff. A lead whose contact had no company could not be converted, the
- * refusal naming Pulse, and every deal that entered was stamped with its
- * company, which deals_pulse_fennec_company_stable_ck then froze and a company
- * merge refused to move, for a qualification nothing would ever send.
- * (`sendPulseEvent` throws on purpose while Pulse is unconfigured, so queueing
- * the event anyway would only dead-letter it.) The company and owner a win
- * needs are still `wonRefusal`'s, on every instance.
+ * The stage's flag, and only where Pulse is configured: the seed marks Qualified on every install, and
+ * without this check an instance with no Pulse would refuse a lead with no company and stamp every deal
+ * with one that cannot change. `sendPulseEvent` throws while Pulse is unconfigured, so queueing the event
+ * would only dead-letter it.
  */
 function isHandoffStage(stage: { pulseHandoffTrigger: boolean } | null | undefined): boolean {
   return !!stage?.pulseHandoffTrigger && features.pulseHandoff();
 }
 
-/** Only for a stage `isHandoffStage` accepts, so only where Pulse is configured. */
 async function enqueueQualifiedHandoff(
   tx: DbOrTx,
   deal: Pick<Deal, "id" | "title" | "companyId" | "contactId" | "ownerId" | "pulseFennecCompanyId">,
@@ -109,18 +101,10 @@ async function enqueueQualifiedHandoff(
 }
 
 /**
- * Play 18: tell Pulse the opportunity was won, as `opportunity.signed` — the
- * event its discovery channel has been waiting for since the qualified one.
- *
- * On the win, not on the signature: Pulse's schema requires the agreed start
- * date, which a signature cannot supply and confirmation does. `signedAt` is
- * the SOW's own time when Corsac told us of one, else the moment it was won.
- *
- * Every entry into won sends one, and so does every later change to the
- * agreed start date of a won deal — Pulse applies an event whose `signedAt` is
- * not older than the one it holds, which is how a corrected date reaches the
- * team that has to staff it. Same gate as the qualified event: an instance
- * with no Pulse queues nothing.
+ * On the win, not on the signature: Pulse requires the agreed start date, which only confirmation
+ * supplies. `signedAt` is the SOW's own time when known, else the moment it was won. Every entry into won
+ * sends one, and so does every later change to the start date of a won deal: Pulse applies an event whose
+ * `signedAt` is not older than the one it holds.
  */
 async function enqueueWonHandoff(
   tx: DbOrTx,
@@ -129,14 +113,9 @@ async function enqueueWonHandoff(
   agreedStartAt: Date,
 ): Promise<void> {
   if (!features.pulseHandoff() || !deal.pulseFennecCompanyId) return;
-  // Never tell Pulse an older signedAt than it was already told: it ignores an
-  // event older than the one it holds, silently. That happens when the SOW's
-  // stamp lands after a win somebody made by hand (the nightly sync is up to a
-  // day late): the win went out with its own time, and the signature's time is
-  // earlier. So every later send — a correction, a re-win — carries the latest
-  // time already sent.
-  // ponytail: the outbox is the record of what Pulse was told; if job_outbox
-  // ever gets a retention sweep, keep the value on the deal instead.
+  // Never an older signedAt than Pulse was already told: it silently ignores one. The SOW's stamp can land
+  // after a win made by hand, with an earlier time, so every later send carries the latest time sent. The
+  // outbox is that record: if job_outbox ever gets a retention sweep, keep the value on the deal instead.
   const [told] = await tx
     .select({ at: dsql<string | null>`max(${jobOutbox.payload}->'data'->>'signedAt')` })
     .from(jobOutbox)
@@ -165,8 +144,7 @@ async function enqueueWonHandoff(
         opportunityUrl: opportunityUrl(deal.id),
       },
     },
-    // Not `pulse-signed:` — jobs from before the cutover still hold
-    // those keys, and a conflict would silently drop this one.
+    // Not `pulse-signed:`: older jobs still hold those keys, and a conflict would silently drop this one.
     { idempotencyKey: `pulse-won:${deal.id}:${eventId}` },
   );
 }
@@ -176,12 +154,7 @@ export async function getDeal(db: DbOrTx, id: string): Promise<Deal | null> {
   return rows[0] ?? null;
 }
 
-/**
- * A refusal `createDeal` writes for whoever is creating or converting: the
- * form shows it, and `mcp/errors.ts` lets an agent read it: `qualify_lead`
- * on a company-less lead answered "Tool qualify_lead failed." while the
- * convert form said why.
- */
+/** Shown on the form, and passed on to an agent by `mcp/errors.ts`. */
 export class DealError extends Error {}
 
 export async function createDeal(
@@ -192,20 +165,17 @@ export async function createDeal(
     source?: string;
     partnerId?: string | null;
     /**
-     * When it was opened, for history brought in from elsewhere (a CSV's
-     * Created column, FNC-527): it was made, entered its stage and last
-     * touched then, and its timeline entry and milestones say so. Left out, it is now.
+     * For history brought in from elsewhere: it was made, entered its stage and last touched then. Left out,
+     * it is now.
      */
     at?: Date;
     /**
-     * History, not a deal starting today (a CSV's closed opportunities): it is
-     * recorded as any other, but nothing reacts to it: no automation rule, no
-     * prediction, no Pulse handoff, so neither do the handoff stage's guards.
+     * History, not a deal starting today: it is recorded as any other, but no automation rule, prediction or
+     * Pulse handoff reacts, so the handoff stage's guards do not apply.
      */
     quiet?: boolean;
   } = {},
 ): Promise<string> {
-  // Default to the pipeline's first stage when none is given.
   let stageId = input.stageId;
   if (!stageId) {
     const first = await tx
@@ -260,33 +230,27 @@ export async function createDeal(
     contactId: input.contactId,
     companyId,
     ownerId: input.ownerId ?? null,
-    // Referral attribution — inherited on convert from lead/contact/company (see
-    // qualifyLead). Not a user-facing create field; only internal callers pass it.
+    // Inherited on convert (see qualifyLead). Not a user-facing create field; only internal callers pass it.
     partnerId: opts.partnerId ?? null,
     location: input.location ?? null,
     title: input.title.trim(),
     valueCentimes: input.value ? parseAmountToCentimes(input.value) : null,
-    // Refused here rather than by the schema: the currencies this instance bills
-    // in are a settings row, not a literal union, so the browser form and the
-    // `create_deal` MCP tool both have to reach the same guard.
+    // Refused here rather than by the schema: the currencies are a settings row, so the form and the MCP tool
+    // must reach the same guard.
     currency: await resolveCurrency(tx, input.currency),
     expectedClose: input.expectedClose ?? null,
     status: stage.isWon ? "won" : stage.isLost ? "lost" : "open",
-    // Every lost-deal consumer keys off lost_at, not status: the win/loss
-    // report, the win-back queue, closedInWindow. moveDeal has always stamped
-    // it; creating straight into a closed-lost stage did not, so those deals
-    // were stored status='lost' with lost_at NULL and counted nowhere.
+    // Every lost-deal consumer keys off lost_at, not status, so a deal created straight into a lost stage must
+    // be stamped too.
     lostAt: stage.isLost ? at : null,
     createdAt: at,
     stageEnteredAt: at,
     lastActivityAt: at,
   });
 
-  // The milestone log: an opportunity made without a lead (by hand, from
-  // acquisition, over MCP) still counts, with proof "manual", which is how the
-  // funnel tells one with no discovery behind it. A conversion records its own
-  // row, naming the lead, once its audit row exists (`qualifyLead`). Made
-  // straight into Negotiation / Decision or lost, it proves that step too.
+  // An opportunity made without a lead still counts in the milestone log, with proof "manual". A conversion
+  // records its own row once its audit row exists (`qualifyLead`). Made straight into Negotiation or lost,
+  // it proves that step too.
   if (!opts.source?.startsWith("lead_qualified:")) {
     await record(tx, { step: "opportunity", happenedAt: at, proof: "manual", dealId: id });
     await recordOpeningStage(tx, { happenedAt: at, proof: "manual", dealId: id });
@@ -321,20 +285,8 @@ export async function createDeal(
       stageRole: roleOf(stage),
       source: opts.source,
     });
-    // Advisory Claude prediction (brief §11). Unique key per change so newer
-    // changes queue a fresh prediction; the worker reads the latest deal state.
-    // ponytail: unique-per-change keys, add minute-bucket coalescing if volume grows.
-    await enqueueJob(
-      tx,
-      "deal.predict",
-      { dealId: id },
-      {
-        idempotencyKey: predictionJobKey(id),
-        maxAttempts: 3,
-      },
-    );
   }
-  // An opportunity can be what makes its company a client in Library (modules/library/events.ts).
+  // An opportunity can make its company a client in Library (modules/library/events.ts).
   if (companyId) await announceIfClient(tx, companyId);
   if (handoff) {
     await enqueueQualifiedHandoff(
@@ -355,28 +307,22 @@ export async function createDeal(
 }
 
 /**
- * What stands between a deal and a won stage, in the words every surface shows
- * — the stage buttons, the board, MCP and play 18's Confirm. Only the first
- * refusal, in this order. Pure, so the deal page can disable Confirm with the
- * reason before anybody presses it.
+ * In the words every surface shows; only the first refusal, in this order. Pure, so the page can disable
+ * Confirm with the reason.
  */
 export function wonRefusal(
   deal: Pick<Deal, "pulseDiscoveryChannelId" | "companyId" | "pulseFennecCompanyId" | "ownerId" | "agreedStartAt">,
-  /** The won stage's "Needs a company to win" (DEAL-16, migration 0197). */
+  /** The won stage's "Needs a company to win". */
   needsCompany: boolean,
   /**
-   * A win brought in as history (a CSV's closed opportunities, dated and
-   * quiet): delivery is told nothing about it, so the Pulse guards and the
-   * agreed start, which exist only for that telling, do not apply.
+   * A win brought in as history: delivery is told nothing, so the Pulse guards and the agreed start do not
+   * apply.
    */
   history = false,
 ): string | null {
   const pulse = features.pulseHandoff() && !history;
-  // The two Pulse guards exist so delivery has heard of the client before it is
-  // won. An instance with no Pulse has no delivery to tell, and nothing would
-  // ever write the channel id: without this condition no deal could be won
-  // there at all (play 18, W-5: "with Pulse unconfigured, the win still
-  // happens and no job is queued").
+  // The Pulse guards exist so delivery has heard of the client before the win. Without Pulse nothing would
+  // ever write the channel id, and no deal could be won.
   if (pulse) {
     if (!deal.pulseDiscoveryChannelId) {
       return "Pulse qualification has not completed. Open the Job queue to retry the failed handoff before marking the opportunity won";
@@ -385,31 +331,20 @@ export function wonRefusal(
       return "The opportunity company does not match its Pulse qualification";
     }
   }
-  // The handoff stage checks these on the way in, but an owner can be cleared
-  // after it, and a deal can reach won without ever passing through it — on an
-  // instance with no Pulse nothing checked either. Before the date, so the
-  // banner, the stage button and a dateless resolve_stage_proposal all give
-  // the same first refusal. A disabled owner still counts: on a won deal the
-  // owner is who made the sale, and the pushes that chase one already go past
-  // a rep who has left (`dealTarget`).
+  // The handoff stage checks these on the way in, but an owner can be cleared after it and a deal can reach
+  // won without it. Before the date, so every surface gives the same first refusal. A disabled owner still
+  // counts: on a won deal the owner is who made the sale.
   if (needsCompany && !deal.companyId) return "Select a company before marking the opportunity won";
   if (!deal.ownerId) return "Assign an owner before marking the opportunity won";
-  // Only Pulse needs the date: its `opportunity.signed` event cannot be sent
-  // without one (`pulse/contract.ts`). Nothing else does — the kickoff's title
-  // leaves it out when there is none — so an instance with no Pulse wins
-  // without it.
+  // Only Pulse needs the date (`pulse/contract.ts`), so an instance with no Pulse wins without it.
   if (pulse && !deal.agreedStartAt) return AGREED_START_REFUSAL;
   return null;
 }
 
-/** `wonRefusal`'s missing date: the move asks for it (the fill-in popup, `agreedStartAt` over MCP), not only Edit. */
+/** The move asks for it (the fill-in popup, `agreedStartAt` over MCP), not only Edit. */
 export const AGREED_START_REFUSAL = "Set the agreed start date before marking the opportunity won";
 
-/**
- * Move a deal between stages through the pipeline state machine.
- * Writes the timeline activity, analytics funnel event, audit row and
- * enqueues automation evaluation — all in the caller's transaction.
- */
+/** Timeline, funnel event, audit row and automation evaluation are all in the caller's transaction. */
 export async function moveDealStage(
   tx: DbOrTx,
   input: {
@@ -419,30 +354,20 @@ export async function moveDealStage(
     lostReason?: string;
     /** system moves (webhooks) bypass nothing but record the actor differently */
     reason?: string;
-    /**
-     * A person's answer to "Was the earlier move a mistake?", asked on a move
-     * back. Left out, it is recorded as null: nobody answered.
-     */
+    /** Left out, it is recorded as null: nobody answered. */
     earlierMoveWasMistake?: boolean | null;
     /**
-     * An admin reshaping the pipeline, not the deal moving (`archiveStage`,
-     * Corwin): the move is recorded as any other (timeline, audit row,
-     * funnel event), but nothing reacts to it: no automation rule, no Pulse
-     * handoff, no milestone.
+     * An admin reshaping the pipeline (`archiveStage`): recorded as any other move, but no automation rule,
+     * Pulse handoff or milestone reacts.
      */
     quiet?: boolean;
-    /** The agreed start, given with a move to won so the move itself can carry it. Ignored on any other move. */
+    /** Given with a move to won; ignored on any other move. */
     agreedStartAt?: Date;
-    /**
-     * When the move happened, for history brought in from elsewhere (a CSV's
-     * closed opportunities, FNC-527): the stage entered, won or lost on that
-     * date, and the timeline entry dated with it. Left out, it is now.
-     */
+    /** For history brought in from elsewhere. Left out, it is now. */
     at?: Date;
   },
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  // Locked: two moves of one deal at once — a Confirm and a board drag — must
-  // not both read it open and both win it.
+  // Locked: a Confirm and a board drag at once must not both read it open and both win it.
   const [deal] = await tx.select().from(deals).where(eq(deals.id, input.dealId)).for("update").limit(1);
   if (!deal) return { ok: false, error: "Deal not found" };
 
@@ -466,7 +391,7 @@ export async function moveDealStage(
         error: "Assign an owner before entering the Pulse handoff stage",
       };
   }
-  // History brought in from elsewhere: dated, and nothing reacts to it, delivery included.
+  // Dated, and nothing reacts to it, delivery included.
   const history = Boolean(input.quiet && input.at);
   if (toStage.isWon && input.agreedStartAt) deal.agreedStartAt = input.agreedStartAt;
   if (toStage.isWon) {
@@ -474,9 +399,8 @@ export async function moveDealStage(
     if (refusal) return { ok: false, error: refusal };
   }
 
-  // A person's move back carries their answer and the forward moves it undoes
-  // onto its audit row, read before that row is written. Judged by today's
-  // stage order: the audit rows keep stage ids, not the positions they had.
+  // Read before this move's audit row is written. Judged by today's stage order: the audit rows keep stage
+  // ids, not the positions they had.
   let answer: Awaited<ReturnType<typeof moveBackAnswer>> | null = null;
   if (input.actorUserId && dealStageRank(toStage) < dealStageRank(fromStage)) {
     const stages = await tx.select().from(pipelineStages).where(eq(pipelineStages.pipelineId, deal.pipelineId));
@@ -503,20 +427,30 @@ export async function moveDealStage(
       wonAt: toStage.isWon ? at : null,
       lostAt: toStage.isLost ? at : null,
       ...(toStage.isWon && input.agreedStartAt ? { agreedStartAt: input.agreedStartAt } : {}),
-      // An option's key where the text names one (DEAL-05).
+      // An option's key where the text names one.
       lostReason: toStage.isLost ? (input.lostReason !== undefined ? await lostReasonValue(tx, input.lostReason) : deal.lostReason) : null,
       updatedAt: now,
     })
     .where(eq(deals.id, deal.id));
 
-  // The suite event feed: the one place a deal's stage is written (a same-stage move was refused above).
+  // The one place a deal's stage is written.
   await emitSuiteEvent(tx, {
     type: "fennec.deal.stage_changed",
     subject: { dealId: deal.id, pipelineId: deal.pipelineId },
     data: { fromStageId: fromStage.id, toStageId: toStage.id },
   });
+  // Won, from open or lost: every way a deal is won comes through here. Not from one won stage to another,
+  // and not a `quiet` move: nothing was won today.
+  if (toStage.isWon && deal.status !== "won" && !input.quiet) {
+    const value = deal.valueCentimes === null ? null : Number(deal.valueCentimes);
+    await emitSuiteEvent(tx, {
+      type: "fennec.deal.won",
+      subject: { dealId: deal.id, companyId: deal.companyId },
+      data: { value, currency: value === null ? null : deal.currency },
+    });
+  }
 
-  // The timeline line and the audit row; the audit id is the milestone proof below.
+  // The audit id is the milestone proof below.
   const auditId = await recordStageChange(tx, {
     entity: "deal",
     entityId: deal.id,
@@ -563,14 +497,10 @@ export async function moveDealStage(
     });
   }
 
-  // The milestone log. A move back answered "it was a mistake" voids what the
-  // moves it undoes proved, what earlier moves back above its stage proved, and
-  // the stage the deal was opened in when it takes that back; any move back
-  // then proves the stage it lands on if nothing there counts
-  // (`recordMoveBack`), so a lost deal reopened into Negotiation / Decision
-  // with "No" counts there. A forward move into the negotiation stage, won or
-  // lost proves that step. Won fills in negotiation, and each fills in the
-  // pipeline's own steps with its role (PROC-08); none says anything of a route step.
+  // A move back answered "it was a mistake" voids what the moves it undoes proved, what earlier moves back
+  // above its stage proved, and the opening stage when it takes that back. Any move back then proves the
+  // stage it lands on if nothing there counts (`recordMoveBack`). Won fills in negotiation, and each fills
+  // in the pipeline's own steps with its role.
   if (answer?.earlierMoveMistake) {
     for (const undone of [...answer.undoes, ...answer.undoesMovesBack]) {
       await voidMove(tx, { auditId: undone, by: input.actorUserId ?? null }, now);
@@ -598,10 +528,8 @@ export async function moveDealStage(
   if (isHandoffStage(toStage) && !input.quiet) {
     await enqueueQualifiedHandoff(tx, deal, now);
   }
-  // Play 18: a deal that reaches a proposed stage settles that proposal —
-  // confirmed, however it got there — and a deal that closes settles every
-  // other one as overtaken; each proposal's task goes with it, so nobody is
-  // chased for a decided deal.
+  // A deal that reaches a proposed stage confirms that proposal, however it got there, and one that closes
+  // settles every other as overtaken; each proposal's task goes with it.
   {
     const settled = await tx
       .update(stageProposals)
@@ -623,46 +551,22 @@ export async function moveDealStage(
       await tx.update(tasks).set({ completedAt: now }).where(and(inArray(tasks.id, taskIds), and(isNull(tasks.completedAt),isNull(tasks.dismissedAt))));
     }
   }
-  // Play 18, W-6: a deal leaving won takes its kickoff with it — delivery must
-  // not be asked to start work nobody sold. The row stays (one per deal, ever);
-  // a re-win opens it again with the new dates.
+  // A deal leaving won cancels its kickoff. The row stays (one per deal, ever); a re-win opens it again with
+  // the new dates.
   if (fromStage.isWon && !toStage.isWon) {
     await tx
       .update(tasks)
       .set({
-        // Won → lost is refused by the state machine, so leaving won is a reopen.
+        // The state machine refuses won to lost, so leaving won is a reopen.
         title: `Kickoff cancelled for ${deal.title}: the opportunity was reopened`,
         completedAt: now,
       })
       .where(and(eq(tasks.dealId, deal.id), eq(tasks.slaKind, "kickoff"), and(isNull(tasks.completedAt),isNull(tasks.dismissedAt))));
   }
-  // With Pulse configured, the guards above have already refused a win without
-  // a qualified Pulse company and an agreed start date. A win brought in as
-  // history skipped them, and tells delivery nothing.
+  // With Pulse configured, the guards above have already refused a win without a qualified company and a
+  // start date. A win brought in as history skipped them, and tells delivery nothing.
   if (toStage.isWon && deal.agreedStartAt && !history) {
     await enqueueWonHandoff(tx, deal, deal.sowSignedAt ?? now, deal.agreedStartAt);
-  }
-  // Re-predict on a stage change (brief §11), but not once the deal has closed —
-  // a won/lost deal has no forecast to make. On close, backfill the latest
-  // prediction's actual outcome so forecast accuracy can be scored (brief §18).
-  if (!toStage.isWon && !toStage.isLost) {
-    await enqueueJob(
-      tx,
-      "deal.predict",
-      { dealId: deal.id },
-      {
-        idempotencyKey: predictionJobKey(deal.id),
-        maxAttempts: 3,
-      },
-    );
-  } else {
-    await tx.execute(dsql`
-      UPDATE deal_predictions SET actual_outcome = ${toStage.isWon ? "won" : "lost"}
-      WHERE id = (
-        SELECT id FROM deal_predictions WHERE deal_id = ${deal.id}
-        ORDER BY created_at DESC LIMIT 1
-      )
-    `);
   }
 
   return { ok: true };
@@ -681,11 +585,11 @@ export async function updateDeal(
     location?: string | null;
     companyId?: string | null;
     agreedStartAt?: string | null;
+    renewsOn?: string | null;
   },
-  actorUserId: string,
+  actorUserId: string | null,
 ): Promise<void> {
-  // Locked, as moveDealStage locks it: an edit that read the deal open while a
-  // win was still committing would pass the won-deal checks below and then
+  // Locked, as moveDealStage locks it: an edit that read the deal open while a win was committing could
   // clear the owner, company or date the win had just required.
   const [before] = await tx.select().from(deals).where(eq(deals.id, id)).for("update").limit(1);
   if (!before) throw new Error("Deal not found");
@@ -705,28 +609,21 @@ export async function updateDeal(
   if (before.status === "won" && !nextOwnerId) {
     throw new Error("An owner is required for a won opportunity");
   }
-  // Only while Pulse is configured, as on the win (`wonRefusal`), and only an
-  // edit that clears the date: a won deal that never had one (won before Pulse
-  // was configured) stays editable.
+  // Only while Pulse is configured, and only an edit that clears the date: a won deal that never had one
+  // stays editable.
   if (before.status === "won" && patch.agreedStartAt !== undefined && !nextAgreedStartAt && features.pulseHandoff()) {
     throw new Error("An agreed start date is required for a won opportunity");
   }
   if (before.pulseFennecCompanyId && patch.companyId !== undefined && patch.companyId !== before.companyId) {
     throw new Error("The company cannot change after Pulse qualification has been queued");
   }
-  // Resolved before the comparison below, so "usd" is not read as a change away
-  // from "USD" and an unconfigured code is refused before anything else runs.
+  // Resolved before the comparison below, so "usd" is not read as a change away from "USD".
   const nextCurrency =
     patch.currency !== undefined
       ? await resolveCurrency(tx, patch.currency, before.currency)
       : before.currency;
-  // A payout row copies the deal's currency at the moment it is recorded
-  // (`partner_payouts.currency`, migration 0050) and is never summed across
-  // currencies afterwards. Letting the deal's currency move once payouts exist
-  // makes a single deal carry payouts in two currencies, which is a shape the
-  // schema's own comment forbids and which no total on any page can honestly
-  // render. Correcting a currency after money has moved means clawing the
-  // payments back first.
+  // A payout row copies the deal's currency when it is recorded, so the currency cannot change once payouts
+  // exist: one deal would carry two. Claw the payments back first.
   if (
     patch.currency !== undefined &&
     nextCurrency !== before.currency &&
@@ -750,6 +647,7 @@ export async function updateDeal(
       ...(patch.currency !== undefined ? { currency: nextCurrency } : {}),
       ...(patch.ownerId !== undefined ? { ownerId: patch.ownerId } : {}),
       ...(patch.expectedClose !== undefined ? { expectedClose: patch.expectedClose } : {}),
+      ...(patch.renewsOn !== undefined ? { renewsOn: patch.renewsOn } : {}),
       ...(patch.location !== undefined ? { location: patch.location } : {}),
       ...(patch.companyId !== undefined ? { companyId: patch.companyId } : {}),
       ...(patch.agreedStartAt !== undefined
@@ -764,8 +662,7 @@ export async function updateDeal(
     if (correctedStartAt) {
       await enqueueWonHandoff(tx, before, before.sowSignedAt ?? before.wonAt ?? new Date(), correctedStartAt);
     }
-    // The kickoff's title carries the start date delivery plans around, and
-    // stops naming one that was cleared (only possible with no Pulse).
+    // The kickoff's title carries the start date, and stops naming one that was cleared.
     await tx
       .update(tasks)
       .set({ title: kickoffTitle({ ...before, agreedStartAt: correctedStartAt }, await closingPaperName(tx, id)) })
@@ -779,33 +676,16 @@ export async function updateDeal(
     before: { title: before.title, ownerId: before.ownerId },
     after: { ...patch },
   });
-  // A company set on the opportunity takes the rows it had counted under its own
-  // id. Only when it changed: the edit form posts the company on every save.
+  // Rows counted under the deal's own id move to the company. Only when it changed: the edit form posts the
+  // company on every save.
   if (patch.companyId && patch.companyId !== before.companyId) {
     await rekeyDeal(tx, id);
     await announceIfClient(tx, patch.companyId);
   }
-  // Re-predict when the value or expected close moves on an open deal (brief §11).
-  if (before.status === "open" && (patch.value !== undefined || patch.expectedClose !== undefined)) {
-    await enqueueJob(
-      tx,
-      "deal.predict",
-      { dealId: id },
-      {
-        idempotencyKey: predictionJobKey(id),
-        maxAttempts: 3,
-      },
-    );
-  }
 }
 
-/**
- * Bastian's Win-Back Hub (#4): save the qualitative loss capture on a
- * closed-lost opportunity. Only provided keys are written (each nullable so
- * fields can be cleared); the original closed-lost row is otherwise unchanged.
- * Audited like the other deal edits.
- */
-export async function updateWinbackDetails(
+/** Only provided keys are written, each nullable so it can be cleared. Audited. */
+async function updateWinbackDetails(
   tx: DbOrTx,
   id: string,
   patch: WinbackUpdate,
@@ -840,37 +720,12 @@ export async function updateWinbackDetails(
 }
 
 /**
- * Delete an opportunity: a test, a duplicate or one made by mistake (Bastian,
- * the test opportunity sitting in the pipeline skews the count). A
- * real one that ended is marked lost instead. Admins only: the screen action
- * and `delete_deal` both check.
- *
- * Every row that names the opportunity, and what happens to it:
- * - Refused: partner payouts recorded against it (money paid, and nothing
- *   deletes a payout), and an NDA or SOW sent for signature or signed (its
- *   paper sent or completed, or the signed-SOW stamp), unless it is a test
- *   record, whose paperwork is practice.
- * - Kept, the link emptied: what is on a person's timeline (activities with a
- *   contact: notes, calls, emails, meetings, the lead history converting moved
- *   onto it, and the system lines, which are history), calls, synced email,
- *   analytics events, the acquisition prospect it came from, the audit trail,
- *   and the milestone rows (Bastian's rule 2), voided instead when it carried
- *   its own test flag (rule 7), as a deleted test lead's are.
- * - Put back: a lead converted into it returns to the stage it was converted
- *   from (Discovery sat, or the one an attach kept on `deal_contacts`), a
- *   working lead again, so no converted lead is left without an opportunity.
- * - Deleted with it: its tasks, quotes and uploaded documents (the file stays
- *   on disk, served by nothing, as `deleteProposal` leaves it), its NDA and SOW
- *   rows, the other people on it, predictions, stage proposals, sequence
- *   enrolments, activities that name nobody, and the partner attribution on
- *   the row itself.
- * Pulse is told when it was handed one (`opportunity.deleted`, queued here):
- * it removes the folder it opened for it if nothing was put in it, and marks
- * it otherwise. A handoff still queued is not sent (`sendPulseEvent`). A
- * Corsac document stays in Corsac.
- *
- * Each person on it gets one timeline line saying it was deleted. Audited
- * `deal.deleted` with what the row said.
+ * Admins only: the screen action and `delete_deal` both check. Refused with partner payouts on it, or with
+ * an NDA or SOW sent or signed, unless it is a test record. People's timelines, calls, email, the audit
+ * trail and milestone rows are kept with the link emptied (a test deal's milestones are voided). A lead
+ * converted into it goes back to the stage it came from. Its tasks, quotes, documents, paper rows and
+ * other people go with it; a file stays in the store, served by nothing. Pulse is told when it was handed
+ * one; a Corsac document stays in Corsac.
  */
 export async function deleteDeal(
   tx: DbOrTx,
@@ -892,7 +747,7 @@ export async function deleteDeal(
     );
   }
 
-  // Its milestone rows lose the link that marked them test, so they are voided while it is there.
+  // Its milestone rows lose the link that marked them test, so void them while it is there.
   if (deal.isTest) await voidTestDeal(tx, { dealId: deal.id, by: input.actorUserId });
   // Before the delete, which takes `deal_contacts` and the stage an attach kept with it.
   const reverted = await tx.execute<{ id: string; status: string }>(dsql`
@@ -921,9 +776,7 @@ export async function deleteDeal(
     .set({ dealId: null })
     .where(and(eq(activities.dealId, deal.id), isNotNull(activities.contactId)));
   await tx.delete(deals).where(eq(deals.id, deal.id));
-  // Handed to Pulse (the qualification stamps the company it went with): its
-  // Discovery folder would otherwise point at a deal that no longer exists
-  // (two duplicates qualified and deleted left two in production).
+  // It was handed to Pulse, whose folder would otherwise point at a deal that no longer exists.
   if (deal.pulseFennecCompanyId && features.pulseHandoff()) {
     const deletedAt = new Date().toISOString();
     await enqueueJob(
@@ -939,7 +792,7 @@ export async function deleteDeal(
       { idempotencyKey: `pulse-deleted:${deal.id}` },
     );
   }
-  // Fields linking to it are cleared (Corwin).
+  // Fields linking to it are cleared.
   await relinkRelations(tx, "deal", [deal.id], null, input.actorUserId);
 
   const deletedWord = renameOpportunity("Opportunity deleted:", (await getSettings(tx)).opportunityNoun);
@@ -977,27 +830,21 @@ export async function deleteDeal(
   return { revertedLeads };
 }
 
-/**
- * A lost opportunity's win-back details as a person sends them (the deal page's Win-back card and
- * `update_deal_winback`): each field absent is left alone, blank clears it. Six of the seven belong to the `winBack`
- * module and are dropped while it is off; `lostReason` does not, since it is on the deal's status badge on a core page.
- * Refused in words when a field is the wrong shape.
- */
+/** An absent field is left alone, a blank one clears. Refused in words when a field is the wrong shape. */
 export async function updateWinbackFromInput(
   tx: DbOrTx,
   dealId: string,
   raw: Record<keyof WinbackUpdate, string | null | undefined>,
   actorUserId: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const on = features.module("winBack");
   const parsed = winbackUpdateSchema.safeParse({
     lostReason: raw.lostReason,
-    detailedExplanation: on ? raw.detailedExplanation : undefined,
-    objections: on ? raw.objections : undefined,
-    competitor: on ? raw.competitor : undefined,
-    previousProposal: on ? raw.previousProposal : undefined,
-    whatWouldChange: on ? raw.whatWouldChange : undefined,
-    suggestedWinbackDate: on ? raw.suggestedWinbackDate : undefined,
+    detailedExplanation: raw.detailedExplanation,
+    objections: raw.objections,
+    competitor: raw.competitor,
+    previousProposal: raw.previousProposal,
+    whatWouldChange: raw.whatWouldChange,
+    suggestedWinbackDate: raw.suggestedWinbackDate,
   });
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
   await updateWinbackDetails(tx, dealId, parsed.data, actorUserId);

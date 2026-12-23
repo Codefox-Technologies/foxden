@@ -7,9 +7,8 @@ import { saveArtifact } from "@/lib/artifacts/write";
 import { unpackArtifact } from "@/lib/artifacts/zip";
 
 /**
- * POST /api/artifacts/<pageId>?base=<version|none>: an artifact page's next version, from the editor (its
- * source) or an upload (one HTML file, or a zip with an index.html and the files it uses). The answer
- * says what the save read, and what it will drop when the artifact is served (lib/artifacts/write.ts).
+ * POST /api/artifacts/<pageId>?base=<version|none>: one HTML file, or a zip with an index.html and the
+ * files it uses. The answer says what will be dropped when it is served.
  */
 export const runtime = "nodejs";
 

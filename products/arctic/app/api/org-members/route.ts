@@ -5,12 +5,8 @@ import { listMembers } from "@/lib/members";
 export const dynamic = "force-dynamic";
 
 /**
- * The org's active members, for the meeting share picker. Distinct from
- * `/api/settings/members` (admin-only, the People surface): any signed-in
- * member may open a share picker on a meeting they own, so this is gated to the
- * session only and returns the minimum a picker needs — id, name, email.
- * Deactivated members are dropped: you cannot meaningfully share with someone
- * who cannot sign in.
+ * Any signed-in member may open a share picker, so this returns only id, name and email, and drops deactivated
+ * members: they cannot sign in to see what is shared.
  */
 export async function GET() {
   const ctx = await getSessionCtx();

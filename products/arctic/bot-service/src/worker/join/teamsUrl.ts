@@ -1,15 +1,6 @@
 /**
- * Turn the Teams URL families Arctic stores into their direct anonymous web
- * join routes. The direct work/school v2 route bypasses the native-client
- * launcher (and its browser-external "Open Microsoft Teams?" prompt).
- *
- * A join that carries the bot's signed-in Microsoft 365 account passes
- * `anonymous: false`: the same routes then open the signed-in prejoin screen
- * rather than the guest one.
- *
- * This is deliberately best-effort. Teams introduces URL shapes independently
- * of the bot release, so an unknown shape is returned unchanged and the join
- * module can still use its in-page "Continue on this browser" fallback.
+ * The direct web route, past the "Open Microsoft Teams?" launcher. `anonymous: false` opens the signed-in
+ * prejoin screen. An unknown URL is returned unchanged: the join can still click "Continue on this browser".
  */
 export function normalizeTeamsJoinUrl(
   original: string,
@@ -90,9 +81,7 @@ function launcherTarget(value: string, origin: string): string | null {
     }
   }
 
-  // Launcher params normally look like `/_#/meet/...` or
-  // `/_#/l/meetup-join/...`. The `_` prefix belongs to the launcher shell;
-  // everything after `#` is the actual meeting route.
+  // In `/_#/meet/...` the meeting's route is everything after the `#`.
   const hashRoute = trimmed.indexOf("#/");
   const route = hashRoute >= 0 ? trimmed.slice(hashRoute + 1) : trimmed.replace(/^\/_/, "");
   if (!route.startsWith("/") || route.startsWith("//")) return null;

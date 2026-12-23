@@ -6,6 +6,7 @@
  * their source at every request and never stored; a refusal is one neutral line.
  */
 import { Readable } from "node:stream";
+import { contentDisposition } from "@codefox/shared/files/serve.ts";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import type { DbOrTx } from "@/lib/db/client";
 import { roomEvents, roomItems, visits } from "@/lib/db/schema";
@@ -29,12 +30,6 @@ export function roomNotFound(): Response {
   return new Response(html, { status: 404, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", ...SAFE } });
 }
 
-/** `attachment; filename="…"`, the old room's exact form for a plain name, with RFC 6266's UTF-8 name added only when it needs one. */
-export function attachment(name: string): string {
-  const ascii = name.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
-  return ascii === name ? `attachment; filename="${name}"` : `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`;
-}
-
 async function bytesOf(store: BlobStore, hash: string): Promise<Buffer> {
   const chunks: Buffer[] = [];
   for await (const c of (await store.read(hash)) as Readable) chunks.push(Buffer.from(c as Uint8Array));
@@ -42,7 +37,7 @@ async function bytesOf(store: BlobStore, hash: string): Promise<Buffer> {
 }
 
 /** The name a download is saved under when the item names none: its title, and the extension its file has. */
-export function savedAs(title: string, fileName: string | null | undefined): string {
+function savedAs(title: string, fileName: string | null | undefined): string {
   const ext = /\.[A-Za-z0-9]{1,8}$/.exec(fileName ?? "")?.[0] ?? "";
   const base = title.replace(/[\r\n/\\]/g, " ").trim() || "file";
   return ext && !base.toLowerCase().endsWith(ext.toLowerCase()) ? `${base}${ext}` : base;
@@ -51,7 +46,7 @@ export function savedAs(title: string, fileName: string | null | undefined): str
 const stamps = (view: Open) => view.item.watermark && view.version.blob?.contentType === "application/pdf";
 
 /** The file an item serves, inline for its preview or as a download, stamped when its watermark is on. */
-export async function serveItemFile(store: BlobStore, view: Open, request: Request, opts: { download: boolean; address: string; fileName?: string | null }): Promise<Response> {
+async function serveItemFile(store: BlobStore, view: Open, request: Request, opts: { download: boolean; address: string; fileName?: string | null }): Promise<Response> {
   const blob = view.version.blob;
   if (!blob) return roomNotFound();
   // Blank "Saved as": the item's own title with its file's extension, so "Proposal deck" saves as "Proposal deck.pdf".
@@ -59,7 +54,7 @@ export async function serveItemFile(store: BlobStore, view: Open, request: Reque
   if (!stamps(view)) {
     if (!opts.download) return serveBlob(store, { ...blob, fileName: name }, request, { download: false });
     const body = Readable.toWeb((await store.read(blob.hash)) as Readable) as ReadableStream<Uint8Array>;
-    return new Response(request.method === "HEAD" ? null : body, { status: 200, headers: { "content-type": blob.contentType, "content-length": String(blob.size), "content-disposition": attachment(name), "cache-control": "no-store", ...SAFE } });
+    return new Response(request.method === "HEAD" ? null : body, { status: 200, headers: { "content-type": blob.contentType, "content-length": String(blob.size), "content-disposition": contentDisposition(name), "cache-control": "no-store", ...SAFE } });
   }
   let stamped: Uint8Array;
   try {
@@ -70,12 +65,12 @@ export async function serveItemFile(store: BlobStore, view: Open, request: Reque
   }
   return new Response(request.method === "HEAD" ? null : new Uint8Array(stamped), {
     status: 200,
-    headers: { "content-type": "application/pdf", "content-length": String(stamped.byteLength), "content-disposition": opts.download ? attachment(name) : `inline; filename="${name.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_")}"`, "cache-control": "no-store", ...SAFE },
+    headers: { "content-type": "application/pdf", "content-length": String(stamped.byteLength), "content-disposition": contentDisposition(name, opts.download ? "attachment" : "inline"), "cache-control": "no-store", ...SAFE },
   });
 }
 
 /** A download counted in the room's log (`room_events`), as the old room counted its deck: on the visit still open, if one is. */
-export async function countDownload(db: DbOrTx, view: Open | ReferenceView, room: { id: string; organisationId: string }, inviteeId: string, via: string): Promise<void> {
+async function countDownload(db: DbOrTx, view: Open | ReferenceView, room: { id: string; organisationId: string }, inviteeId: string, via: string): Promise<void> {
   const [open] = await db.select({ id: visits.id }).from(visits).where(and(eq(visits.inviteeId, inviteeId), isNull(visits.endedAt))).orderBy(desc(visits.lastBeatAt)).limit(1);
   const data = view.state === "open" ? { cut: view.cut, version: view.version.number, via } : { cut: "open", sha256: view.reference.sha256, via };
   await db.insert(roomEvents).values({ id: newId("rev"), organisationId: room.organisationId, roomId: room.id, inviteeId, itemId: view.item.id, visitId: open?.id ?? null, kind: "download", data });
@@ -92,7 +87,7 @@ function referenceUnavailable(): Response {
  * A reference's file, inline for the PDF viewer (a PDF only) or as a download, stamped when its watermark is on:
  * the source asked again, the bytes checked against the pinned hash, and nothing kept.
  */
-export async function serveReference(db: DbOrTx, v: OpenVisit, view: ReferenceView, request: Request, opts: { download: boolean; count: boolean; via: string; fileName?: string | null }): Promise<Response> {
+async function serveReference(db: DbOrTx, v: OpenVisit, view: ReferenceView, request: Request, opts: { download: boolean; count: boolean; via: string; fileName?: string | null }): Promise<Response> {
   const got = await referenceBytes(db, v, view);
   if (!got.ok) return referenceUnavailable();
   if (!opts.download && !got.pdf) return roomNotFound();
@@ -107,13 +102,12 @@ export async function serveReference(db: DbOrTx, v: OpenVisit, view: ReferenceVi
     }
   }
   const name = opts.fileName || `${view.reference.title.replace(/[\r\n/\\]/g, " ")}${got.pdf && !/\.pdf$/i.test(view.reference.title) ? ".pdf" : ""}`;
-  const plain = name.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
   return new Response(request.method === "HEAD" ? null : new Uint8Array(body), {
     status: 200,
     headers: {
       "content-type": got.pdf ? "application/pdf" : "application/octet-stream",
       "content-length": String(body.byteLength),
-      "content-disposition": opts.download ? attachment(name) : `inline; filename="${plain}"`,
+      "content-disposition": contentDisposition(name, opts.download ? "attachment" : "inline"),
       "cache-control": "no-store",
       ...SAFE,
     },

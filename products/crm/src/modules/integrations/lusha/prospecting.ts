@@ -2,6 +2,7 @@ import { db } from "@/db/client";
 import { recordActivity } from "@/modules/activities/service";
 import { checkCustomValues, setCustomValues } from "@/modules/custom-fields/service";
 import { defaultPipeline } from "@/modules/pipelines/service";
+import { flagAllowed, keepFlag } from "@/modules/calls/blocked-numbers";
 import { createInboundLead } from "@/modules/leads/service";
 import { getSettings, intakeLeadSource } from "@/modules/settings/registry";
 import {
@@ -13,11 +14,7 @@ import { type ExistingContactFields, mapLushaToContactPatch } from "./mapping";
 import { foundSummary, type LushaProvenance, type LushaReadiness, provenanceLabel, provenanceOf, readinessOf } from "./source";
 import type { LushaContact, LushaProspectFilters } from "./types";
 
-/**
- * A reveal fills into an all-empty record, so `mapLushaToContactPatch` against
- * this blank returns the whole revealed person as a patch (work-email preference,
- * phone bucketing, DNC — all reused from one-click enrichment).
- */
+/** Against a blank contact, `mapLushaToContactPatch` returns the whole revealed person. */
 const BLANK: ExistingContactFields = {
   email: null,
   phone: null,
@@ -31,7 +28,6 @@ const BLANK: ExistingContactFields = {
   doNotCall: false,
 };
 
-/** Search Lusha by ICP filters — masked candidates, thin service pass-through. */
 export function searchProspects(
   filters: LushaProspectFilters,
   page = 0,
@@ -47,13 +43,15 @@ interface ImportedProspect {
   created: boolean;
 }
 
-/** What one revealed candidate came to: created, or held with the reason and what Lusha found (no numbers or addresses). */
+/** Created, or held with the reason and what Lusha found (no numbers or addresses). */
 interface ProspectRevealResult {
   contactId: string; // the candidate's Lusha id
   name: string;
   created: boolean;
   leadId?: string;
   reason?: LushaReadinessReason | "no_data" | "error" | "already_a_lead";
+  /** With `no_data`, Lusha's own code when it gave one: NOT_FOUND, COMPLIANCE_RESTRICTED or ENRICH_FAILED. */
+  detail?: string;
   phones: ReturnType<typeof foundSummary>["phones"];
   hasEmail: boolean;
   hasWorkEmail: boolean;
@@ -70,19 +68,17 @@ type ImportProspectsResult =
       creditsCharged: number;
       /** Revealed but not created under `onlyIfReady`: not ready under `prospect_ready_when`. */
       held: number;
-      /** One row per revealed candidate, in reveal order. */
+      /** One per revealed candidate, in reveal order. */
       results: ProspectRevealResult[];
-      /** The prospecting reveal does not mark each point's source; see `source.ts`. */
+      /** Data Waterfall is off for this reveal, so every point is Lusha's own. */
       sources: LushaProvenance;
     }
   | { ok: false; reason: string; detail?: string };
 
 /**
- * Create one rep-owned outbound lead from a revealed Lusha person, in its own
- * transaction, and record where its phones and emails came from on the
- * contact's timeline. Shared by `importProspects` and `lushaPersonLookup`.
- * Somebody who already has a lead keeps it (`keepExistingLead`): the reveal
- * still fills their blanks and is noted, but no second lead is opened.
+ * In its own transaction, with where its phones and emails came from on the timeline. Somebody who already
+ * has a lead keeps it (`keepExistingLead`): the reveal fills their blanks and is noted, but no second lead
+ * is opened.
  */
 export async function createLeadFromLusha(
   contact: LushaContact,
@@ -96,10 +92,12 @@ export async function createLeadFromLusha(
     actorUserId: string;
   },
 ): Promise<ImportedProspect> {
-  const { patch, doNotCall } = mapLushaToContactPatch(contact, BLANK);
+  const { patch, doNotCall, flagged } = mapLushaToContactPatch(contact, BLANK);
   const firstName = contact.firstName ?? contact.fullName ?? "Unknown";
   const lastName = patch.lastName ?? contact.lastName ?? "";
   const made = await db.transaction(async (tx) => {
+    // A manager may have allowed calls to this number already: the flag then marks nobody.
+    const flags = doNotCall && !(await flagAllowed(tx, flagged));
     const res = await createInboundLead(tx, {
       firstName,
       lastName,
@@ -112,7 +110,7 @@ export async function createLeadFromLusha(
       companyName: patch.companyName ?? null,
       location: patch.location ?? null,
       vertical: contact.company?.industry ?? null,
-      doNotCall,
+      doNotCall: flags,
       brandId: opts.pipeline.brandId,
       source: "outbound",
       sourceDetail: opts.sourceDetail,
@@ -122,6 +120,7 @@ export async function createLeadFromLusha(
       keepExistingLead: true,
       createSlaTask: false,
     });
+    if (flags) await keepFlag(tx, { provider: "Lusha", number: flagged, contactId: res.contactId, actorUserId: opts.actorUserId });
     if (opts.customFields && res.createdLead) await setCustomValues(tx, { entity: "lead", recordId: res.leadId, values: opts.customFields, actorUserId: opts.actorUserId });
     await recordActivity(tx, {
       kind: "system",
@@ -138,20 +137,14 @@ export async function createLeadFromLusha(
 }
 
 /**
- * Reveal the selected candidates and import each as a fresh, rep-owned outbound
- * lead. One reveal call for the whole batch; each lead is then created in its own
- * transaction so a single bad row never discards the rest (every reveal is paid).
- * Fill-blanks + DNC-set-only are handled downstream by `createOrMergeContact`.
- *
- * `onlyIfReady` (Bastian: "If there is no mobile number you can find,
- * it doesn't go into Fennec"): the reveal still runs and is paid, but a person
- * who is not ready under the workspace's `prospect_ready_when` (INT-09) is not
- * written at all; the result says what was found and why it was held.
+ * One reveal call for the batch, then one transaction per lead, so a bad row never discards the rest:
+ * every reveal is paid. With `onlyIfReady` the reveal still runs and is paid, but a person who is not
+ * ready under `prospect_ready_when` is not written at all; the result says what was found and why it was
+ * held.
  */
 export async function importProspects(input: {
-  requestId: string;
   contactIds: string[];
-  /** The same values for the leads' own fields on every lead made (Corwin), checked before the reveal spends anything. */
+  /** For every lead made, checked before the reveal spends anything. */
   customFields?: Record<string, unknown>;
   onlyIfReady?: boolean;
   actorUserId: string;
@@ -159,13 +152,12 @@ export async function importProspects(input: {
   const pipeline = await defaultPipeline(db);
   if (!pipeline) return { ok: false, reason: "no_pipeline", detail: "run npm run db:bootstrap" };
   if (input.customFields) await checkCustomValues(db, "lead", input.customFields);
-  // Before the reveal, which is what costs credits: "lusha" while it is one of
-  // the workspace's lead sources, otherwise none (a refusal, in development).
+  // Before the reveal, which costs credits: "lusha" while it is one of the workspace's lead sources,
+  // otherwise none.
   const leadSource = await intakeLeadSource(db, "lusha");
-  // What ready means here is the workspace's (INT-09, `prospect_ready_when`).
   const { prospectReadyWhen } = await getSettings(db);
 
-  const outcome = await revealProspects(input.requestId, input.contactIds);
+  const outcome = await revealProspects(input.contactIds);
   if (!outcome.ok) return { ok: false, reason: outcome.reason, detail: outcome.detail };
 
   const created: ImportedProspect[] = [];
@@ -175,10 +167,10 @@ export async function importProspects(input: {
   let held = 0;
   const everyone: LushaContact = { phones: [], emails: [] };
 
-  for (const { contactId, contact } of outcome.revealed) {
+  for (const { contactId, contact, error } of outcome.revealed) {
     if (!contact) {
       skipped++;
-      results.push({ contactId, name: "", created: false, reason: "no_data", phones: [], hasEmail: false, hasWorkEmail: false });
+      results.push({ contactId, name: "", created: false, reason: "no_data", ...(error ? { detail: error } : {}), phones: [], hasEmail: false, hasWorkEmail: false });
       continue;
     }
     everyone.phones!.push(...(contact.phones ?? []));
@@ -186,8 +178,7 @@ export async function importProspects(input: {
     const found = foundSummary(contact);
     const name = (contact.fullName ?? `${contact.firstName ?? ""} ${contact.lastName ?? ""}`).trim();
     const { patch } = mapLushaToContactPatch(contact, BLANK);
-    // A lead needs at least one way to reach the person; skip empty reveals so we
-    // don't create nameless, uncontactable rows.
+    // Skip a reveal with no way to reach the person.
     if (!patch.email && !patch.phone && !patch.directPhone && !patch.hqPhone) {
       skipped++;
       results.push({ contactId, name, created: false, reason: "no_data", ...found });

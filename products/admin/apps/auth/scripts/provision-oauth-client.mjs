@@ -1,49 +1,15 @@
 #!/usr/bin/env node
 /**
- * Edit one PKCE client in `oauth_clients` — the deliberate operator step
- * `modules/oidc/clients.ts` points at.
- *
- *   DATABASE_URL=... APP_SECRET=... HOME_ORG_ID=... \
- *     node scripts/provision-oauth-client.mjs \
- *       --id pampas --app pampas --name "Codefox Forms" \
- *       --redirect-uri https://forms.codefox.ai/api/auth/codefox/callback \
- *       [--redirect-uri http://localhost:3001/api/auth/codefox/callback]
- *
- * The estate's clients are SEEDED by `ensureEstateClients` (insert-if-absent,
- * never update) — this script exists for what seeding deliberately refuses to
- * do: change a registered redirect-URI list (adding a localhost callback for a
- * dev loop, retiring an old host) and re-enable a disabled client. Passing
- * `--redirect-uri` REPLACES the stored list, so include every URI that should
- * remain. A script rather than a migration because registration is data, not
- * schema, and the runbook step should be re-runnable per environment.
- *
- * `foxden domain set` runs it too, once per product, when a server moves to a
- * new domain (the move is the operator's act; nothing else changes a return
- * address):
- *
- *   docker compose exec -T app node apps/auth/scripts/provision-oauth-client.mjs \
- *     --id fennec --app fennec --if-registered \
- *     --redirect-uri https://crm.example.com/api/auth/codefox/callback
- *
- * `--if-registered` changes the addresses of a client that is already
- * registered and nothing else: a client with no row is left for
- * `ensureEstateClients` to seed from the new environment at the first sign-in,
- * and a disabled client stays disabled (a move is not a reason to switch a
- * product's sign-in back on).
- *
- * Changing an existing client needs only `DATABASE_URL` and this app's
- * `postgres`, so it runs in the deployed image, which carries `scripts/` and
- * not `src/` (the app container's login, `admin_app`, is enough). Creating one
- * needs `src/` for the placeholder below, so it runs from a checkout, as
- * `node --experimental-transform-types scripts/provision-oauth-client.mjs ...`
- * (the source it loads uses TypeScript that plain `node` does not strip). Every
- * change of a redirect-URI list is written to `audit_log` in the transaction
- * that makes it (`oauth_client.redirect_uris_changed`, no actor: the server's
- * operator), so the Activity log shows it.
- *
- * The `link_secret_encrypted` column is filled on create only because it is
- * NOT NULL — it is the unused placeholder `modules/oidc/clients.ts` documents;
- * `/api/link` authenticates with the app's feed secret instead.
+ * Edit one PKCE client in `oauth_clients`. `ensureEstateClients` seeds them and never updates, so changing
+ * return addresses or re-enabling a client is this deliberate step.
+ * node scripts/provision-oauth-client.mjs --id pampas --app pampas --name "Codefox Forms"
+ * --redirect-uri https://forms.example.com/api/auth/codefox/callback [--redirect-uri ...]
+ * `--redirect-uri` REPLACES the stored list: include every address that should remain.
+ * `--if-registered` (what `foxden domain set` runs) changes only a client that has a row, and leaves a
+ * disabled client disabled: a move is no reason to switch a sign-in back on.
+ * Changing a client needs `DATABASE_URL` alone and runs in the image, which has no `src/`. Creating one needs
+ * `src/`, APP_SECRET and HOME_ORG_ID, so it runs from a checkout.
+ * Every change of the list is written to `audit_log` in the same transaction.
  */
 import { randomBytes } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
@@ -83,7 +49,10 @@ export function parseArgs(argv) {
   return args;
 }
 
-/** An `aud_` id in the shape `newId("aud")` mints (`@codefox/shared/ids`: nine base-32 characters of the time, twelve random). */
+/**
+ * The id shape `newId("aud")` mints (`@codefox/shared/ids`): nine base-32 characters of the time, twelve
+ * random.
+ */
 function auditId() {
   const alphabet = "0123456789abcdefghjkmnpqrstvwxyz";
   const time = Date.now().toString(32).padStart(9, "0");
@@ -118,8 +87,8 @@ export async function changeRegisteredClient(sql, args) {
     const reenable = !args.ifRegistered && row.disabled_at !== null;
     const disabled = row.disabled_at !== null && !reenable;
     if (!urisChanged && name === row.name && !reenable) return { state: "unchanged", redirectUris: before, disabled };
-    // The list travels as JSON text and is turned into text[] by the database, so nothing depends on how a driver
-    // version spells an array parameter (`::text` first: a parameter typed jsonb would be encoded twice).
+    // Sent as JSON text and turned into text[] by the database, so a driver version's array spelling does not
+    // matter. `::text` first: a parameter typed jsonb would be encoded twice.
     await tx`
       UPDATE oauth_clients
       SET name = ${name},
@@ -136,10 +105,8 @@ export async function changeRegisteredClient(sql, args) {
   });
 }
 
-// ── A new client: needs `src/` (a checkout) ──────────────────────────────────
-// Same alias block as `import-from-products.mjs`: bare `node` reads neither
-// tsconfig paths nor the bundler configs, so every script states the mapping.
-// Registered only on this path: the deployed image has no `src/` to resolve into.
+// A new client needs `src/`, which the deployed image does not have, so the mapping is registered only on this
+// path.
 
 const APP_SRC = new URL("../src/", import.meta.url);
 const SHARED_SRC = new URL("../../../packages/shared/src/", import.meta.url);
@@ -196,10 +163,10 @@ async function createClient(sql, args) {
   });
   const { appIdSchema, CURRENT_KEY_VERSION, encryptSecret, generateToken } = await source().catch((error) => {
     if (error?.code !== "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX") throw error;
-    throw new Error("creating a client loads this app's TypeScript source: run it as `node --experimental-transform-types scripts/provision-oauth-client.mjs ...`");
+    throw new Error("creating a client loads this app's TypeScript source: run it as `node scripts/provision-oauth-client.mjs ...` on Node 26");
   });
   const app = appIdSchema.parse(args.app);
-  // NOT NULL placeholder: /api/link authenticates with the feed secret.
+  // The column is NOT NULL but unused: /api/link authenticates with the feed secret.
   const placeholder = encryptSecret(generateToken(), "link", CURRENT_KEY_VERSION);
   await sql`
     INSERT INTO oauth_clients (id, app, name, redirect_uris, link_secret_encrypted, link_key_version)
@@ -242,11 +209,9 @@ async function main() {
   }
 }
 
-// Run only as the command itself: a test imports the functions above. Both sides are real paths, so a checkout
-// reached through a symlink still runs.
+// Both sides are real paths, so a checkout reached through a symlink still runs.
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   main().catch((error) => {
-    // One line, the message: what `foxden domain set` relays when this step fails.
     console.error(`provision-oauth-client: ${error instanceof Error ? error.message : String(error)}`);
     process.exit(1);
   });

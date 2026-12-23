@@ -1,11 +1,8 @@
 /**
- * A mention in a comment (design §6.8, §9): the ordinary markdown link `[@Name](mailto:address)`, so it
- * survives export and needs no route of its own. One module for the browser (the composer writes them, a
- * comment draws them) and the server (a write reads them, a notice prints them): no database, no DOM.
- * WS2b's mentions in a page's own text are the same link.
+ * An ordinary markdown link, `[@Name](mailto:address)`, so it survives export. Used by the browser and the
+ * server: no database, no DOM.
  */
 
-/** A mention as written: `[@Name](mailto:address)`. */
 const MENTION = /\[@([^\]\n]{1,120})\]\(mailto:([^()\s<>]{3,320})\)/g;
 
 export interface Mentioned {
@@ -19,7 +16,6 @@ export function mentionLink(person: Mentioned): string {
   return `[@${name}](mailto:${person.email.toLowerCase()})`;
 }
 
-/** Everyone a body mentions, each address once, in the order first mentioned. */
 export function mentionsIn(body: string): Mentioned[] {
   const seen = new Map<string, Mentioned>();
   for (const m of body.matchAll(MENTION)) {
@@ -29,7 +25,6 @@ export function mentionsIn(body: string): Mentioned[] {
   return [...seen.values()];
 }
 
-/** A piece of a body as it is drawn: plain text, or a mention. */
 export type BodyPart = { text: string } | { mention: Mentioned };
 
 /** A body split into its text and its mentions, for drawing a comment without reading its markdown as HTML. */
@@ -45,7 +40,6 @@ export function bodyParts(body: string): BodyPart[] {
   return parts;
 }
 
-/** A body as a person reads it in a notice or a mail: each mention as `@Name`. */
 export function readableBody(body: string): string {
   return body.replace(MENTION, (_m, name: string) => `@${name.trim()}`);
 }

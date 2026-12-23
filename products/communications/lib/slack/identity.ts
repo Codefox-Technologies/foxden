@@ -1,50 +1,34 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
+import { normalizeEmail } from "@codefox/shared/tenancy/domains.ts";
+import { decideAccess } from "@/lib/access/feed";
 import type { StaffUser } from "@/lib/auth/types";
 import type { Database } from "@/lib/db/client";
 import type { SlackBackend, SlackUserProfile } from "./backend";
 
-// Who wrote a thread reply (spec §5.4, the Workspace and Identity rows).
-//
-// This is the gate in front of everything a Slack message can do: a reply is relayed *as* a Culpeo account, so until
-// an author resolves to one, nothing they type can reach a visitor or appear in the inbox. It fails closed — every
-// uncertainty is a refusal with words the author reads in the thread, never a guess.
+// The gate in front of everything a Slack message can do: a reply is relayed as a Culpeo account. It fails closed:
+// every uncertainty is a refusal, never a guess.
 
 /** users.info is cached 15 minutes (§5.4): long enough that a burst of replies is one call, short enough that a
  * changed address or a deactivated member is noticed while somebody is still in the thread. */
-export const SLACK_PROFILE_CACHE_MS = 15 * 60 * 1000;
+const SLACK_PROFILE_CACHE_MS = 15 * 60 * 1000;
 
 type CacheEntry = { profile: SlackUserProfile; readAt: number };
 const profiles = new Map<string, CacheEntry>();
 
-/** Test seam, and what a disconnect calls: a stale profile must not outlive the workspace it came from. */
-export function forgetSlackProfiles(): void {
-  profiles.clear();
-}
-
-export type SlackAuthor =
+type SlackAuthor =
   /** `actor` is the real row, so the caller hands the domain a StaffUser rather than assembling one. */
   | { outcome: "ok"; actor: StaffUser; linked: boolean }
   | { outcome: "refused"; reason: SlackAuthorRefusal; words: string[] };
 
-export type SlackAuthorRefusal =
+type SlackAuthorRefusal =
   | "foreign_workspace"
   | "bot"
   | "no_email"
   | "no_account"
   | "profile_unavailable";
 
-function normalizeEmail(email: string): string {
-  return email.trim().toLowerCase();
-}
-
-/**
- * The author's Slack profile, from the cache or Slack.
- *
- * A failed call is not cached: the next reply tries again rather than inheriting a minute of silence. A `refused`
- * (`user_not_found`) and a `token`/`retry` outcome are different things to the caller — one can never succeed, the
- * other should be retried — so the distinction is preserved rather than collapsed to null.
- */
+/** A failed call is not cached. `refused` can never succeed, `token` and `retry` can, so the two are kept apart. */
 async function readProfile(
   backend: SlackBackend,
   token: string,
@@ -63,15 +47,9 @@ async function readProfile(
 }
 
 /**
- * The Culpeo account this Slack member is, for this inbox.
- *
- * Order is deliberate. The workspace check comes before the identity one, because a Slack Connect member of another
- * organisation should be told that plainly rather than being told to ask an administrator for an account they must
- * not have. The email match comes last and is exact: `users.info` gives an address, and only an `active` Culpeo
- * account with exactly that address, holding the inbox, may be spoken for.
- *
- * A link is written on the first successful match and audited. It is dropped — here, not by a sweep — when the Slack
- * address has changed or the Culpeo account is no longer eligible, so the row never outlives the fact it recorded.
+ * The workspace check comes before the identity one: a Slack Connect member of another organisation must not be told
+ * to ask for an account they must not have. The email match is exact: only an `active` account with that address,
+ * holding the inbox.
  */
 export async function resolveSlackAuthor(
   db: Database,
@@ -135,9 +113,13 @@ export async function resolveSlackAuthor(
   const existing = linked[0] as
     | { user_id: string; link_email: string; email: string; name: string; role: StaffUser["role"]; status: StaffUser["status"]; kind: string }
     | undefined;
+  // Asked as at every other door (`requireStaff`): access taken away in Foxden Admin is gone here too, though the account
+  // on this side may still read as active.
+  const admitted = async (userId: string) => (await decideAccess(userId)).allow;
   if (existing) {
     const stillGood = existing.link_email === email && existing.status === "active" && existing.kind === "person"
-      && (existing.role === "admin" || (await holdsInbox(db, existing.user_id, input.inboxId)));
+      && (existing.role === "admin" || (await holdsInbox(db, existing.user_id, input.inboxId)))
+      && (await admitted(existing.user_id));
     if (stillGood) {
       return {
         outcome: "ok",
@@ -156,7 +138,7 @@ export async function resolveSlackAuthor(
   const account = matches[0] as
     | { id: string; email: string; name: string; role: StaffUser["role"]; status: StaffUser["status"] }
     | undefined;
-  if (!account) {
+  if (!account || !(await admitted(account.id))) {
     return {
       outcome: "refused",
       reason: "no_account",

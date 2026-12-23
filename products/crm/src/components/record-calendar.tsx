@@ -31,21 +31,14 @@ interface CalendarChip {
   title: string;
   /** Its day of the field on screen, YYYY-MM-DD on the business clock. */
   day: string;
-  /** The owner's face, else the record's own (a contact, a company). */
   face: { name: string; image?: string | null } | null;
-  /** Its stage's colour, where it has one. */
   hue?: Hue | null;
-  /** A drop may change its date (the field is editable and this record allows it). */
   movable: boolean;
 }
 
 /**
- * A list as a calendar (Corwin, Twenty has one beside its table and
- * kanban): the records on the days of one of their dates, a month or a week
- * at a time, Monday first, today marked. Dropping a card on another day sets
- * the date through its record page's own save; a refusal puts it back and
- * says why. The date, the month and the week are the URL's (`date`, `month`,
- * `week`), so a saved view keeps the date. A phone gets an agenda by day.
+ * Dropping a card on another day sets the date through its record page's own save; a refusal puts it back.
+ * The date, the month and the week are the URL's (`date`, `month`, `week`). A phone gets an agenda by day.
  */
 export function RecordCalendar({
   list,
@@ -58,7 +51,6 @@ export function RecordCalendar({
 }: {
   list: CalendarList;
   field: { key: string; label: string; editable: boolean };
-  /** What the Date menu offers. */
   fields: { key: string; label: string }[];
   range: CalendarRange;
   today: string;
@@ -69,11 +61,9 @@ export function RecordCalendar({
   const search = useSearchParams();
   const path = usePathname();
   const [pending, start] = useTransition();
-  // Where a dropped card sits until the page answers; the answer redraws the calendar.
   const [moved, setMoved] = useState<Record<string, string>>({});
   useEffect(() => setMoved({}), [chips]);
 
-  // A record on a day is an all-day event of the suite's calendar: a link to its record, with the owner's face, draggable where its date can change.
   const events = useMemo<CalendarEvent[]>(
     () =>
       chips

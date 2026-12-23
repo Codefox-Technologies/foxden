@@ -1,0 +1,64 @@
+/* Sources (listening's DESIGN 3.8): each open source a row with its mark, its lines, its state and its controls; the
+   feeds' Set up. Layout and chassis roles only: every control is the library's. */
+
+.growth-sources { display: grid; gap: var(--fx-space-10); min-width: 0; }
+.growth-sources-section { display: grid; gap: var(--fx-space-4); min-width: 0; }
+/* The accounts not read from here, named once on one line, each by its own mark. */
+.growth-own-not-read { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2) var(--fx-space-4); margin: 0; font-size: var(--fx-text-sm); color: var(--fx-ink-2); }
+.growth-own-not-read-one { display: inline-flex; align-items: center; gap: var(--fx-space-2); }
+.growth-bought-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--fx-space-3); }
+.growth-source-lines { display: grid; gap: var(--fx-space-1); min-width: 0; font-size: var(--fx-text-sm); color: var(--fx-ink-2); white-space: normal; }
+.growth-source-cannot { color: var(--fx-muted); }
+.growth-source-note { color: var(--fx-ink-2); }
+.growth-source-facts { display: flex; flex-wrap: wrap; gap: var(--fx-space-1) var(--fx-space-4); font-size: var(--fx-text-xs); color: var(--fx-muted); }
+.growth-source-facts a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.growth-source-facts a:hover { color: var(--fx-accent-ink); }
+.growth-source-said { font-family: var(--fx-font-mono); font-size: var(--fx-text-xs); color: var(--fx-muted); overflow-wrap: anywhere; }
+/* The library's dense list, given room: each source's lines are several, so the rows breathe and the mark sits at the top. */
+.growth-source-list .fx-list-item { align-items: flex-start; padding-block: var(--fx-space-4); }
+.growth-source-list .fx-list-lead { padding-block-start: 2px; }
+.growth-source-list .fx-list-trail { align-self: center; max-width: 50%; }
+@media (max-width: 700px) {
+  .growth-source-list .fx-list-item { flex-wrap: wrap; }
+  .growth-source-list .fx-list-trail { align-self: auto; flex-basis: 100%; max-width: none; justify-content: flex-start; padding-inline-start: var(--fx-space-6); }
+}
+.growth-source-actions { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--fx-space-2); }
+@media (max-width: 700px) { .growth-source-actions { justify-content: flex-start; } }
+
+.growth-feed-list .fx-list-item { padding-inline: 0; }
+
+/* Try these words, beside the watch form: the button, the sentence, what each rule-out took away, and the matches. */
+.growth-try { display: grid; gap: var(--fx-space-4); min-width: 0; }
+.growth-try-head { display: grid; gap: var(--fx-space-2); justify-items: start; }
+.growth-try-title { margin: 0; font-family: var(--fx-font-display); font-size: var(--fx-text-body); font-weight: 600; color: var(--fx-ink); }
+.growth-try-line, .growth-try-ruled { margin: 0; font-size: var(--fx-text-sm); color: var(--fx-muted); }
+.growth-try-sentence { margin: 0; font-weight: 600; color: var(--fx-ink); }
+.growth-try-error { margin: 0; font-size: var(--fx-text-sm); color: var(--fx-danger-ink); }
+.growth-try-result { display: grid; gap: var(--fx-space-3); min-width: 0; }
+.growth-try-list .fx-list-item { align-items: flex-start; padding-inline: 0; }
+.growth-try-list .fx-list-sub { white-space: normal; overflow: visible; text-overflow: clip; }
+.growth-try-credit { font-size: var(--fx-text-xs); color: var(--fx-muted); }
+.growth-try-mark { display: inline-grid; place-items: center; inline-size: 24px; block-size: 24px; color: var(--fx-muted); }
+.growth-try-body { display: grid; gap: 2px; min-width: 0; font-size: var(--fx-text-sm); }
+.growth-try-words { color: var(--fx-ink-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.growth-try-meta { font-size: var(--fx-text-xs); color: var(--fx-muted); }
+/* No padding: a mark inside a handle or an address must not open a gap in it. */
+.growth-try mark { background: var(--fx-accent-soft); color: var(--fx-accent-ink); border-radius: var(--fx-radius-sm); padding: 0; }
+/* Reddit's two requirements in its Set up: each line whole, never cut. */
+.growth-reddit-asks .fx-list-item { align-items: flex-start; padding-inline: 0; }
+.growth-reddit-asks .fx-list-sub { white-space: normal; overflow: visible; text-overflow: clip; }
+.growth-bought-none, .growth-dialog-note { margin: 0; font-size: var(--fx-text-sm); }
+
+/* Mastodon's Set up: a server's address beside its Add, and each new server's rules. */
+.growth-server-add { display: flex; gap: var(--fx-space-2); }
+.growth-server-add > :first-child { flex: 1; min-width: 0; }
+.growth-server-rules { display: grid; gap: var(--fx-space-3); padding: var(--fx-space-4); border-radius: var(--fx-radius-lg); background: var(--fx-wash); }
+.growth-server-rule-list { margin: var(--fx-space-1) 0 0; padding-inline-start: var(--fx-space-5); font-size: var(--fx-text-sm); color: var(--fx-ink-2); overflow-wrap: anywhere; }
+/* The rows start where their section's heading starts. */
+.growth-sources-section .fx-list { padding-inline: 0; }
+.growth-sources-section .fx-list-item { padding-inline: 0; }
+/* Your own channels: the mark at the top of its row, as the open sources draw theirs. */
+.growth-own .fx-list-item { align-items: flex-start; }
+.growth-own .fx-list-lead { padding-block-start: 2px; }
+
+@media (pointer: coarse) { .growth-source-facts a, .growth-own a.fx-link { display: inline-block; padding-block: calc((44px - 1lh) / 2); margin-block: calc((44px - 1lh) / -2); } }

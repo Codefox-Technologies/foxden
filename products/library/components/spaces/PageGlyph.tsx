@@ -14,14 +14,9 @@ const ICON: Readonly<Record<PageGlyph, ReactNode>> = {
   artifact: <ArtifactIcon />,
 };
 
-/** How a template's mark is named for a screen reader (0035, §7.2). */
-export const TEMPLATE_LABEL: Readonly<Record<TemplateScope, string>> = { space: "Template", organisation: "Organisation template" };
+const TEMPLATE_LABEL: Readonly<Record<TemplateScope, string>> = { space: "Template", organisation: "Organisation template" };
 
-/**
- * A page's kind as an icon, named for a screen reader unless it is a plain doc. A template (`template`)
- * wears a template's mark instead, named for whom it is. Sits beside the page's link, never in it.
- */
-/** What a page's glyph says it is ("Folder", a template's kind), or undefined for a plain doc. */
+/** Named for a screen reader unless it is a plain doc. It sits beside the page's link, never in it. */
 export function pageGlyphLabel(glyph: PageGlyph, template: TemplateScope | null = null): string | undefined {
   return (template ? TEMPLATE_LABEL[template] : GLYPH_LABEL[glyph]) || undefined;
 }

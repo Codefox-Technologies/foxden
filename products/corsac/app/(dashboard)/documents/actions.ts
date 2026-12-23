@@ -5,12 +5,13 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod/v3";
 import type { ActionState } from "@codefox/shared/http/action";
-import { gatewayErrorCode } from "@/lib/ai/client";
 import { applyDetectedFields, redetectFields, type ApplyResult } from "@/lib/autofields/apply";
 import type { User } from "@/lib/auth/bootstrap";
 import { canAccessDocument, requireApiUser } from "@/lib/auth/require-api-user";
 import { requireActionUser } from "@/lib/auth/require-page-user";
+import { getBatchProgress } from "@/lib/bulk/service";
 import { db } from "@/lib/db/client";
+import { allowRecipientAddress } from "@/lib/email/blocked";
 import { fields as fieldsTable } from "@/lib/db/schema";
 import {
   addField,
@@ -46,8 +47,6 @@ import {
   type SendSettings,
 } from "@/lib/documents/service";
 import { forgetContact } from "@/lib/documents/contacts";
-import type { InviteSuggestion } from "@/lib/documents/invite-suggestion";
-import { suggestInviteFor } from "@/lib/documents/suggest-invite";
 import { shareDocument, unshareDocument } from "@/lib/documents/shares";
 import {
   createDocumentLink,
@@ -63,48 +62,41 @@ import {
   setDocumentVisibility,
   UnknownVisibilityError,
 } from "@/lib/documents/visibility";
+import { retryStuckWork, type StuckSubject } from "@/lib/jobs/stuck";
 import { offOnPlayground, playgroundOn, PlaygroundRefusalError } from "@/lib/playground";
-import { AiDailyLimitError } from "@/lib/ai/usage";
 import { FILE_STORE_DOWN, fileStoreDown } from "@/lib/storage";
-
-/**
- * Dashboard mutations: thin server actions delegating 1:1 to lib services.
- * No business logic here — auth guard, service call, revalidate, and typed
- * error messages surfaced as `{ error }` for the client to render inline.
- */
 
 async function requireUser() {
   return requireActionUser();
 }
 
-// Ownership guards: a member reaches only their own documents (admins reach
-// all). Every mutating action resolves the target document — directly, or via
-// its recipient/field — and refuses on a mismatch, so one member cannot send,
-// void, or edit another owner's paper by passing its id. "Not found" rather
-// than "forbidden": the existence of another owner's document is not revealed.
+// Every mutating action resolves its document (directly or through its recipient or field) and refuses one the
+// viewer may not reach. The answer is "not found", never "forbidden", so another owner's document is not
+// revealed.
 type Guard = User | { error: string };
 const denied: Guard = { error: "Document not found" };
-// An archived document (0039) is put away: only Restore and Delete reach it.
+// An archived document is put away: only Restore and Delete reach it.
 const archived: Guard = { error: "This document is archived. Restore it to work on it again." };
 
-async function requireDocAccess(docId: string, opts: { archived?: boolean; remove?: boolean } = {}): Promise<Guard> {
-  const user = await requireUser();
+async function docGuard(user: User, docId: string, opts: { archived?: boolean; remove?: boolean; owner?: boolean } = {}): Promise<Guard> {
   const doc = await getDocument(db, docId);
   if (!doc || doc.deletedAt || !canAccessDocument(user, doc)) return denied;
+  // Who else reads it is its owner's alone, as its Sharing card and `setDocumentVisibility` have it.
+  if (opts.owner && doc.ownerId !== user.id) return { error: "Only this document's owner can share it" };
   // Void and Delete: its owner or a manager only (`canRemoveDocument`), said plainly to a member who can see it.
   if (opts.remove && !canRemoveDocument(user, doc)) return { error: REMOVE_REFUSAL };
   if (doc.archivedAt && !opts.archived) return archived;
   return user;
 }
 
+async function requireDocAccess(docId: string, opts: { archived?: boolean; remove?: boolean; owner?: boolean } = {}): Promise<Guard> {
+  return docGuard(await requireUser(), docId, opts);
+}
+
 async function requireRecipientAccess(recipientId: string): Promise<Guard> {
   const user = await requireUser();
   const rcp = await getRecipient(db, recipientId);
-  if (!rcp) return denied;
-  const doc = await getDocument(db, rcp.documentId);
-  if (!doc || doc.deletedAt || !canAccessDocument(user, doc)) return denied;
-  if (doc.archivedAt) return archived;
-  return user;
+  return rcp ? docGuard(user, rcp.documentId) : denied;
 }
 
 async function requireFieldAccess(fieldId: string): Promise<Guard> {
@@ -114,11 +106,7 @@ async function requireFieldAccess(fieldId: string): Promise<Guard> {
     .from(fieldsTable)
     .where(eq(fieldsTable.id, fieldId))
     .limit(1);
-  if (!f) return denied;
-  const doc = await getDocument(db, f.documentId);
-  if (!doc || doc.deletedAt || !canAccessDocument(user, doc)) return denied;
-  if (doc.archivedAt) return archived;
-  return user;
+  return f ? docGuard(user, f.documentId) : denied;
 }
 
 /** Known service errors become inline messages, and so does the file store being down; anything else rethrows. */
@@ -135,7 +123,6 @@ function revalidateDoc(docId: string) {
   revalidatePath(`/documents/${docId}/builder`);
 }
 
-/** Which field a refusal belongs to, so the upload form says it there; none is the form's own. */
 export type UploadState = ActionState<{ field?: "title" | "pdf" }>;
 
 export async function createDocumentAction(
@@ -145,7 +132,6 @@ export async function createDocumentAction(
   const user = await requireUser();
   const title = String(formData.get("title") ?? "").trim();
   const file = formData.get("pdf");
-  // Templates' own upload (#1065) makes a template straight from the PDF and keeps the rail on Templates.
   const kind = formData.get("kind") === "template" ? "template" : "document";
   if (!title) return { error: kind === "template" ? "Give the template a name" : "Give the document a title", field: "title" };
   if (!(file instanceof File) || file.size === 0) return { error: "Choose a PDF file", field: "pdf" };
@@ -188,7 +174,6 @@ export async function editRecipientAction(
   const g = await requireRecipientAccess(recipientId);
   if ("error" in g) return { error: g.error };
   try {
-    // A template role's name rides along (#1049): one transaction with the contact.
     const recipient = await editRecipient(db, recipientId, patch, { name: g.name, email: g.email });
     revalidateDoc(docId);
     return { recipient };
@@ -197,7 +182,7 @@ export async function editRecipientAction(
   }
 }
 
-/** Set or reset the access code the sender shares with this signer (0029). The code is never returned. */
+/** The code is never returned. */
 export async function setAccessCodeAction(
   docId: string,
   recipientId: string,
@@ -229,8 +214,7 @@ export async function removeRecipientAction(
   }
 }
 
-/** Drop one person from the signed-in user's address book (0014). Scoped to
- *  the owner in the query itself — one member cannot prune another's book. */
+/** Scoped to the owner in the query itself: one member cannot prune another's address book. */
 export async function forgetContactAction(
   contactId: string,
 ): Promise<{ ok: true }> {
@@ -285,11 +269,7 @@ export async function removeFieldAction(
   }
 }
 
-/**
- * Detect fields on the draft's source PDF and place them (lib/autofields).
- * Read-only against the PDF: the source bytes behind `source_sha256` are
- * never rewritten, so the custody chain is untouched by detection.
- */
+/** Detection only reads the PDF: the bytes behind `source_sha256` are never rewritten. */
 export async function detectFieldsAction(
   docId: string,
 ): Promise<{ result?: ApplyResult; error?: string }> {
@@ -304,12 +284,7 @@ export async function detectFieldsAction(
   }
 }
 
-/**
- * Undo every field a prior detection run placed and detect again from
- * zero — a signer added/removed, or a wrong assignment, both make
- * yesterday's guesses stale. Fields placed by hand are untouched
- * (redetectFields only clears `detectedSource IS NOT NULL` rows).
- */
+/** Fields placed by hand are untouched: redetectFields only clears `detectedSource IS NOT NULL` rows. */
 export async function redetectFieldsAction(
   docId: string,
 ): Promise<{ result?: ApplyResult; error?: string }> {
@@ -336,38 +311,6 @@ export async function updateSendSettingsAction(
     return { ok: true };
   } catch (e) {
     return { error: errorMessage(e) };
-  }
-}
-
-/**
- * Suggest a subject and message for the signing invitation.
- *
- * `suggestion: null` is the ordinary answer on a self-hosted instance with no
- * gateway, and the panel simply does not offer the control — so this returns
- * a shape the caller can render either way rather than an error it has to
- * distinguish from a real failure.
- *
- * Nothing is written. The sender is shown a suggestion and decides; a model
- * never edits a field on somebody's behalf here.
- */
-export async function suggestInviteAction(
-  docId: string,
-): Promise<{ suggestion?: InviteSuggestion | null; error?: string }> {
-  const g = await requireDocAccess(docId);
-  if ("error" in g) return { error: g.error };
-  try {
-    const suggestion = await suggestInviteFor(db, docId, g.id);
-    if (suggestion === undefined) return { error: "Document not found." };
-    return { suggestion };
-  } catch (e) {
-    // The playground's daily allowance is the sender's to know about, in its own words.
-    if (e instanceof AiDailyLimitError) return { error: e.message };
-    // The gateway being down, slow, or refusing is not the sender's problem
-    // and must never block a send: one flat message, and the field they
-    // already typed is untouched. It is the operator's problem, so the code
-    // (never the message) goes to the log.
-    console.warn(`[ai] invite suggestion failed: ${gatewayErrorCode(e)}`);
-    return { error: "Could not reach the suggestion service." };
   }
 }
 
@@ -399,10 +342,8 @@ export async function voidDocumentAction(
 }
 
 /**
- * Remove a document or template from the estate. A tombstone, not an erasure:
- * see `deleteDocument` for why that keeps the counterparty's verify link,
- * sealed PDF and hash chain working. Refused while pending — the service
- * throws, and its message is what the reader sees.
+ * A tombstone, not an erasure: the counterparty's verify link, sealed PDF and hash chain keep working (see
+ * `deleteDocument`). Refused while pending.
  */
 export async function deleteDocumentAction(docId: string): Promise<{ ok?: true; error?: string }> {
   const g = await requireDocAccess(docId, { archived: true, remove: true });
@@ -413,14 +354,10 @@ export async function deleteDocumentAction(docId: string): Promise<{ ok?: true; 
     return { error: errorMessage(e) };
   }
   revalidatePath("/documents");
-  revalidatePath("/documents/archive");
   return { ok: true };
 }
 
-/**
- * Archive (0039): out of every list, back with Restore. The same people as
- * delete, at the same times — the service refuses pending in its own words.
- */
+/** The same people as delete, at the same times: the service refuses pending. */
 export async function archiveDocumentAction(docId: string): Promise<{ ok?: true; error?: string }> {
   const g = await requireDocAccess(docId, { archived: true });
   if ("error" in g) return { error: g.error };
@@ -430,7 +367,6 @@ export async function archiveDocumentAction(docId: string): Promise<{ ok?: true;
     return { error: errorMessage(e) };
   }
   revalidateDoc(docId);
-  revalidatePath("/documents/archive");
   return { ok: true };
 }
 
@@ -443,7 +379,19 @@ export async function restoreDocumentAction(docId: string): Promise<{ ok?: true;
     return { error: errorMessage(e) };
   }
   revalidateDoc(docId);
-  revalidatePath("/documents/archive");
+  return { ok: true };
+}
+
+export async function retryStuckWorkAction(subject: StuckSubject): Promise<{ ok?: true; error?: string }> {
+  if ("documentId" in subject) {
+    const g = await requireDocAccess(subject.documentId);
+    if ("error" in g) return { error: g.error };
+  } else {
+    const user = await requireUser();
+    const batch = await getBatchProgress(db, subject.batchId);
+    if (!batch || (batch.createdBy !== user.id && user.role !== "admin")) return { error: "Bulk send not found" };
+  }
+  await retryStuckWork(db, subject);
   return { ok: true };
 }
 
@@ -455,6 +403,19 @@ export async function resendInviteAction(
   if ("error" in g) return { error: g.error };
   try {
     await resendInvite(db, recipientId, { name: g.name, email: g.email });
+    revalidateDoc(docId);
+    return { ok: true };
+  } catch (e) {
+    return { error: errorMessage(e) };
+  }
+}
+
+/** It sends nothing itself. */
+export async function allowAddressAction(docId: string, recipientId: string): Promise<{ ok?: true; error?: string }> {
+  const g = await requireRecipientAccess(recipientId);
+  if ("error" in g) return { error: g.error };
+  try {
+    await allowRecipientAddress(db, recipientId, g.id);
     revalidateDoc(docId);
     return { ok: true };
   } catch (e) {
@@ -498,20 +459,13 @@ export async function instantiateAction(
     return { error: errorMessage(e) };
   }
   revalidatePath("/documents");
-  // The id, not a redirect: the form says what it made (a toast) and then
-  // navigates, which a server-side redirect would cut short.
+  // The id, not a redirect, which would cut the form's toast short.
   return { id };
 }
 
 /**
- * Change who can see a document.
- *
- * Not routed through `requireDocAccess`: that guard asks "may you *reach* this
- * document", and an admin reaches an `admins`-level document they do not own.
- * Changing the level is a narrower right than reading — only the owner has it,
- * so an admin cannot promote a document they were shared into and hand it to
- * the whole company. `setDocumentVisibility` enforces the ownership predicate
- * in the UPDATE itself; the guard here is only that somebody is signed in.
+ * Not through `requireDocAccess`: a manager reaches documents they do not own, but only the owner may change
+ * the level. `setDocumentVisibility` enforces that in the UPDATE itself.
  */
 export async function setDocumentVisibilityAction(
   documentId: string,
@@ -522,8 +476,7 @@ export async function setDocumentVisibilityAction(
     await setDocumentVisibility(db, user, documentId, level);
   } catch (e) {
     if (e instanceof UnknownVisibilityError) return { error: e.message };
-    // The owner mismatch and the missing row are the same answer, on purpose —
-    // the same non-disclosure rule the read guards apply.
+    // The owner mismatch and the missing row are the same answer on purpose, so nothing is disclosed.
     if (e instanceof DocumentNotFoundError) return { error: "Document not found" };
     if (e instanceof PlaygroundRefusalError) return { error: e.message };
     throw e;
@@ -536,21 +489,12 @@ export async function setDocumentVisibilityAction(
 /** Same address check the recipient paths use: trim, RFC-ish, bounded. */
 const shareEmail = z.string().trim().email().max(320);
 
-/**
- * Share a document with one person, by email (0018) — orthogonal to the
- * visibility ladder. The document then appears on that person's dashboard and
- * they can open it; a share is a READER, never a signer.
- *
- * Guarded by `requireDocAccess`, the same "may you manage this document" gate
- * the recipient/field actions use — the owner and (for reachable rungs) the
- * admins. Idempotent: re-sharing the same address is a success, folded by the
- * unique index. The email is validated exactly as recipient addresses are.
- */
+/** Owner only. A share is a reader, never a signer. Sharing with the same address again is a success. */
 export async function shareDocumentAction(
   docId: string,
   email: string,
 ): Promise<{ error?: string }> {
-  const g = await requireDocAccess(docId);
+  const g = await requireDocAccess(docId, { owner: true });
   if ("error" in g) return { error: g.error };
   const parsed = shareEmail.safeParse(email);
   if (!parsed.success) return { error: "Enter a valid email address" };
@@ -560,13 +504,12 @@ export async function shareDocumentAction(
   return {};
 }
 
-/** Revoke a share (0018). A no-op if the address was not shared — the caller
- *  only wants the end state. Same manage-the-document guard as sharing. */
+/** Owner only. Revoking an address that was not shared is a success. */
 export async function unshareDocumentAction(
   docId: string,
   email: string,
 ): Promise<{ error?: string }> {
-  const g = await requireDocAccess(docId);
+  const g = await requireDocAccess(docId, { owner: true });
   if ("error" in g) return { error: g.error };
   const parsed = shareEmail.safeParse(email);
   if (!parsed.success) return { error: "Enter a valid email address" };
@@ -575,10 +518,7 @@ export async function unshareDocumentAction(
   return {};
 }
 
-/**
- * An expiry, as an ISO string, or null for "never". Bounded to the future by
- * the action, not here — the schema only proves it is a real instant.
- */
+/** Null means never. The action checks that it is in the future; the schema does not. */
 const linkExpiry = z.string().datetime().nullable();
 
 function parseExpiry(input: string | null): Date | null | { error: string } {
@@ -591,20 +531,14 @@ function parseExpiry(input: string | null): Date | null | { error: string } {
 }
 
 /**
- * Create (or rotate) a document's "anyone with the link can view" link (0019),
- * with an optional future expiry. Returns the token so the client can build the
- * URL; a link is VIEW only and never mints a signing token.
- *
- * Owner/manager-gated by `requireDocAccess`, the same gate sharing uses — a
- * share-reader or a link holder cannot mint links, only the people who could
- * already widen the document. Calling again rotates the token, killing the old
- * URL, which is how "reset link" works with no extra action.
+ * A link is view only and never mints a signing token. Only the owner may make one, not even a
+ * manager. Calling again rotates the token and kills the old URL.
  */
 export async function createDocumentLinkAction(
   docId: string,
   expiresAtIso: string | null = null,
 ): Promise<{ link?: DocumentLink; error?: string }> {
-  const g = await requireDocAccess(docId);
+  const g = await requireDocAccess(docId, { owner: true });
   if ("error" in g) return { error: g.error };
   const expiry = parseExpiry(expiresAtIso);
   if (expiry && "error" in expiry) return { error: expiry.error };
@@ -614,12 +548,12 @@ export async function createDocumentLinkAction(
   return { link };
 }
 
-/** Change (or clear) the expiry on the existing link, keeping the same URL. */
+/** Keeps the same URL. */
 export async function setDocumentLinkExpiryAction(
   docId: string,
   expiresAtIso: string | null,
 ): Promise<{ error?: string }> {
-  const g = await requireDocAccess(docId);
+  const g = await requireDocAccess(docId, { owner: true });
   if ("error" in g) return { error: g.error };
   const expiry = parseExpiry(expiresAtIso);
   if (expiry && "error" in expiry) return { error: expiry.error };
@@ -628,17 +562,17 @@ export async function setDocumentLinkExpiryAction(
   return {};
 }
 
-/** Revoke the link — the URL 404s from now on. Same manage-the-document gate. */
+/** The URL answers 404 from now on. The owner only. */
 export async function revokeDocumentLinkAction(docId: string): Promise<{ error?: string }> {
-  const g = await requireDocAccess(docId);
+  const g = await requireDocAccess(docId, { owner: true });
   if ("error" in g) return { error: g.error };
   await revokeDocumentLink(db, docId);
   revalidateDoc(docId);
   return {};
 }
 
-/** One palette row: a document or template the signed-in viewer may open. */
-export interface DocumentHit {
+/** A document or template the signed-in viewer may open. */
+interface DocumentHit {
   id: string;
   title: string;
   kind: "document" | "template";
@@ -646,9 +580,8 @@ export interface DocumentHit {
 }
 
 /**
- * The palette's document search (Ctrl K): titles, recipients' names and
- * recipients' addresses containing the term, newest first, through the same sharing ladder as the documents list, so it never
- * names a document the viewer cannot open. Test documents stay out, as on the list.
+ * Goes through the same sharing ladder as the documents list, so it never names a document the viewer cannot
+ * open.
  */
 export async function searchDocumentsAction(term: string): Promise<DocumentHit[]> {
   const user = await requireApiUser();

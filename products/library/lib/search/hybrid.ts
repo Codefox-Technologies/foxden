@@ -1,19 +1,8 @@
 /**
- * Hybrid search (design §13.1, ruling D6): Postgres's keyword ranking (lib/search/query.ts, unchanged) and the
- * sections nearest in meaning (`page_chunks`, 0052), merged by reciprocal rank fusion: each page scores
- * 1 / (60 + its rank) in each list it is in, so a page both lists rank well comes first, and either list alone still
- * counts.
- *
- * **Exactly the keyword search's rights.** The vectors are narrowed by the same `filtered()` the keyword half uses
- * (readable spaces only, nothing in the trash, the filters, an agent's flagged versions left out, Ask's spaces), in
- * the same statement, so meaning reaches no page, title, snippet or count that keywords could not. lib/search/
- * hybrid-leak.int.test.ts holds it to that, beside the keyword leak test. A rendition folds into its doc by meaning as
- * it does by words (`foldedInto`, H8): one hit a document, under the same rule.
- *
- * A page found by meaning alone, with none of the words searched for, must be at least `LIBRARY_HYBRID_MIN_SIMILARITY`
- * alike, and at most `MEANING_PAGES` such pages join a search, so a search for nonsense still finds nothing.
- * Whenever hybrid search cannot run (switched off, no pgvector, no embedding model, the model not answering), the
- * answer is the keyword search's, exactly, and `modeNote` says why (what it waits for only when hybrid was asked for).
+ * The vectors are narrowed by the same `filtered()` the keyword half uses, in the same statement, so
+ * meaning reaches no page, title, snippet or count that keywords could not. A page found by meaning alone
+ * must be at least `LIBRARY_HYBRID_MIN_SIMILARITY` alike, so a search for nonsense still finds nothing.
+ * When hybrid search cannot run, the answer is exactly the keyword search's.
  */
 import { sql } from "drizzle-orm";
 import type { DbOrTx } from "@/lib/db/client";
@@ -28,15 +17,14 @@ export type SearchMode = "keyword" | "hybrid";
 export const SEARCH_MODES: readonly SearchMode[] = ["keyword", "hybrid"];
 
 /** How a hit was found: by its words, by its meaning, or both. */
-export type MatchedBy = "keyword" | "meaning" | "both";
+type MatchedBy = "keyword" | "meaning" | "both";
 
-export interface HybridHit extends SearchHit {
+interface HybridHit extends SearchHit {
   matchedBy: MatchedBy;
 }
 
 export interface HybridResults extends Omit<SearchResults, "hits"> {
   hits: HybridHit[];
-  /** What ran. */
   mode: SearchMode;
   /** Why hybrid search did not run when it was asked for, or was on; null when it ran or was not wanted. */
   modeNote: string | null;
@@ -45,18 +33,17 @@ export interface HybridResults extends Omit<SearchResults, "hits"> {
 /** Reciprocal rank fusion's constant (Cormack et al.): a higher rank counts, but no one list decides alone. */
 const RRF_K = 60;
 /** The most pages one search adds by meaning alone, with none of the words in them. */
-export const MEANING_PAGES = 20;
+const MEANING_PAGES = 20;
 /** Sections the vector half considers before it groups them by page. */
 const NEAREST_SECTIONS = 200;
 /** How long what was searched for may take to embed before the search answers by keywords alone. */
-export const QUERY_EMBED_MS = 4000;
+const QUERY_EMBED_MS = 4000;
 
 const UNAVAILABLE = "Search by meaning is not answering just now, so these are matches for the words alone.";
 
 /**
- * What a search says when the embedder refused it. Admin answering that it has no embedding model to serve (a fresh
- * install with no AI key) is a server still waiting for AI, not an outage: said only when meaning was asked for, as
- * every other "cannot run" reason is. Any other refusal is "not answering just now".
+ * A fresh install with no AI key is a server still waiting for AI, not an outage, so it is said only when
+ * meaning was asked for.
  */
 export function refusalNote(err: unknown, asked: boolean): string | null {
   if (err instanceof Error && embedNotServed(err.message)) return asked ? HYBRID_NOT_SERVED_WORDS : null;
@@ -157,11 +144,7 @@ const asKeyword = (r: SearchResults, mode: SearchMode, modeNote: string | null):
   modeNote,
 });
 
-/**
- * Search as `search()` does, by meaning too where hybrid search is on. `mode` asks for one: unset, it is hybrid
- * wherever it is on for the organisation and runs, keyword otherwise. Same arguments and the same rights as
- * `search()`; the answer adds what ran, why hybrid did not, and how each hit was found.
- */
+/** The same rights as `search()`. */
 export async function hybridSearch(
   db: DbOrTx,
   viewer: Viewer,

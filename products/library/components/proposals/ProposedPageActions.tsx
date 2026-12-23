@@ -7,10 +7,6 @@ import { useConfirm } from "@/packages/brand/react/Dialog";
 import { toast, toastError } from "@/packages/brand/react/Toaster";
 import styles from "./proposals.module.css";
 
-/**
- * Accept or decline a proposed page (0060): the review's two actions, for a person who edits its space. Accepting opens
- * the page it made; declining makes nothing, after a confirm.
- */
 export function ProposedPageActions({ slug, proposalId, title }: { slug: string; proposalId: string; title: string }) {
   const router = useRouter();
   const confirm = useConfirm();

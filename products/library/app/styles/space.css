@@ -7,9 +7,6 @@
 
 /* ---------- a space's header ---------- */
 .lib-space-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); }
-.lib-access { display: inline-flex; flex-wrap: wrap; gap: var(--fx-space-1) var(--fx-space-4); }
-.lib-access-item { display: inline-flex; align-items: center; gap: 6px; }
-.lib-access-item svg { flex: none; color: var(--fx-muted); }
 
 /* ---------- a space's pages: the fold in its table (components/spaces/PageTable.tsx) ---------- */
 .lib-page-twisty { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 20px; height: 20px; margin: 0; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--fx-muted); cursor: pointer; }
@@ -24,13 +21,6 @@
 .lib-tree-cell { display: flex; align-items: center; gap: 8px; min-width: 0; padding-left: calc(var(--lib-depth, 0) * 22px); }
 .lib-tree-cell > .fx-ident { flex: 1; }
 @media (max-width: 639px) { .lib-tree-cell { padding-left: calc(var(--lib-depth, 0) * 14px); } }
-/* On a touch screen a page's name is a finger's target the height of its row: its link stretches over the cell, and
-   the fold button and the pick box stay above it. Nothing changes at a desk. */
-@media (hover: none) {
-  .lib-tree-cell { position: relative; min-height: 44px; }
-  .lib-tree-cell .fx-ident-title a::after { content: ""; position: absolute; inset: 0; }
-  .lib-tree-cell :is(.lib-page-twisty, .fx-pick-overlay) { position: relative; z-index: 1; }
-}
 
 /* ---------- home ---------- */
 .lib-note svg { vertical-align: -2px; color: var(--fx-muted); }
@@ -52,17 +42,14 @@
 .lib-home-find { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2) var(--fx-space-3); margin-top: var(--fx-space-4); }
 .lib-home-search { display: flex; flex: 1 1 320px; gap: var(--fx-space-2); max-width: 640px; }
 .lib-home-search > :first-child { flex: 1 1 auto; min-width: 0; }
-/* What needs the person and what happened, beside their spaces, what they were reading and their favourites; the
-   graph of it all under both. A company with nothing written has the one column. */
-.lib-home-body { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); grid-template-areas: "main side" "graph graph"; gap: var(--fx-space-6) var(--fx-space-8); align-items: start; }
+/* What needs the person and what happened, beside their spaces, what they were reading and their favourites.
+   A company with nothing written has the one column. */
+.lib-home-body { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); grid-template-areas: "main side"; gap: var(--fx-space-6) var(--fx-space-8); align-items: start; }
 .lib-home-body[data-empty] { grid-template-columns: minmax(0, 1fr); grid-template-areas: "side"; }
 /* Each column's one track is minmax(0, 1fr), so a long title in a row ends in an ellipsis instead of widening the
    column past the window (an auto track grows to the widest line it holds). */
 .lib-home-body > .lib-home-main { grid-area: main; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--fx-space-6); min-width: 0; }
 .lib-home-body > .lib-home-side { grid-area: side; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--fx-space-6); min-width: 0; }
-.lib-home-body > .lib-home-graph { grid-area: graph; min-width: 0; }
-.lib-home-graph > .lib-graph-band { margin-top: 0; }
-.lib-home-graph .lib-graph-mini-stage { height: clamp(260px, 36vh, 360px); }
 .lib-home-body .lib-section { margin-top: 0; }
 .lib-home-body .lib-section > h2 { margin-bottom: var(--fx-space-3); }
 .lib-home-body .lib-section > .lib-note { margin: 0; }
@@ -77,8 +64,11 @@
 .lib-home-space-name > b { overflow: hidden; color: var(--fx-ink); font-weight: var(--fx-weight-label); text-overflow: ellipsis; white-space: nowrap; }
 .lib-home-space > span:last-child { color: var(--fx-muted); font-size: var(--fx-text-sm); }
 .lib-home-newspace { display: contents; }
+.lib-home-resume { display: none; }
 @media (max-width: 1099px) {
-  .lib-home-body { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "side" "graph"; }
+  .lib-home-resume { display: block; }
+  .lib-home-recent { display: none; }
+  .lib-home-body { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "side"; }
 }
 /* A phone's head keeps what a person does every day (a page, the search, a question); New space is in the drawer. */
 @media (max-width: 639px) {
@@ -96,8 +86,6 @@
 .lib-row-meta { margin-left: auto; color: var(--fx-muted); font-size: var(--fx-text-sm); white-space: nowrap; }
 .lib-rows-ruled { border-top: 1px solid var(--fx-line-soft); }
 .lib-rows-ruled > .lib-row-item { border-bottom: 1px solid var(--fx-line-soft); border-radius: 0; }
-.lib-chip-icon { gap: 4px; }
-.lib-space-group + .lib-space-group { margin-top: var(--fx-space-5); }
 .lib-group-label { margin: 0 0 var(--fx-space-1); padding: 0 var(--fx-space-2); color: var(--fx-ink); font-size: var(--fx-text-sm); font-weight: var(--fx-weight-label); }
 @media (max-width: 640px) {
   /* The name keeps the line; what it holds goes under it. */
@@ -112,14 +100,8 @@
 }
 
 /* ---------- search ---------- */
-.lib-hits .lib-hit-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--fx-space-2); }
-.lib-hits .lib-snippet { margin-left: 26px; }
-.lib-hits .lib-meta { margin-left: auto; }
 .lib-section > .lib-note { margin-top: calc(-1 * var(--fx-space-2)); }
-/* A count is a sentence, not a section's label: it keeps its case ("148 results"). */
-.lib-section > h2.lib-count { color: var(--fx-ink); letter-spacing: normal; text-transform: none; }
 @media (max-width: 640px) {
-  .lib-hits .lib-meta { flex-basis: 100%; margin-left: 26px; }
   .lib-search-form .fx-input { flex-basis: 100%; }
 }
 
@@ -139,14 +121,11 @@
 }
 
 /* ---------- settings: your account, a space's members, who can open it ---------- */
-.lib-settings-form { max-width: 600px; }
 .lib-lede { margin: 0; color: var(--fx-muted); font-size: var(--fx-text-ui); line-height: var(--fx-leading-body); }
 .lib-tight > p { margin: 0; }
 .lib-section > .lib-lede { margin-bottom: var(--fx-space-3); }
 .lib-stack.lib-tight { gap: var(--fx-space-2); }
 .lib-stack > .lib-group-label { margin: var(--fx-space-3) 0 0; padding: 0; }
-.lib-subsection { margin-top: var(--fx-space-5); }
-.lib-subsection > .lib-group-label { padding: 0; margin-bottom: var(--fx-space-2); }
 .lib-inline-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--fx-space-2); }
 .lib-inline-form > .fx-field { flex: 1 1 240px; }
 /* What a form says back (ActionForm's status or alert line) takes a row of its own above the field, never a column beside it. */
@@ -187,10 +166,6 @@
 .lib-dialog-form { margin-top: var(--fx-space-3); }
 .lib-banner a { color: var(--fx-accent-ink); }
 
-/* Settings, Brain: its parts side by side where the screen has the room, each a card of its own height. */
-.lib-brain-parts { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--fx-space-5); align-items: start; margin-top: var(--fx-space-3); }
-@media (min-width: 1300px) { .lib-brain-parts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-
 /* Search: the spaces the matches are in, what a match says under its place and date, the start of a search, and what
    to do when the answer is not the one. */
 .lib-head-band > .lib-search-form { max-width: 820px; margin-top: var(--fx-space-4); }
@@ -216,7 +191,7 @@
 /* What changed (app/(app)/changes): a page's name with its New chip beside it. */
 .lib-change-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--fx-space-2); min-width: 0; }
 .lib-change-name > .lib-ident-name { flex: 0 1 auto; min-width: 0; }
-.lib-search-start { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--fx-space-6) var(--fx-space-8); }
+.lib-search-start { max-inline-size: 760px; }
 .lib-search-start > .lib-section { margin-top: 0; }
 .lib-search-tips { margin: 0 0 var(--fx-space-3); }
 .lib-search-tips > div { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: var(--fx-space-3); padding: var(--fx-space-2) 0; border-bottom: 1px solid var(--fx-line-soft); }
@@ -227,7 +202,6 @@
 .lib-search-next > ul > li { display: flex; align-items: center; justify-content: space-between; gap: var(--fx-space-4); padding: var(--fx-space-3) 0; border-bottom: 1px solid var(--fx-line-soft); color: var(--fx-muted); }
 .lib-search-next > ul > li > span > b { color: var(--fx-ink); font-weight: var(--fx-weight-label); }
 @media (max-width: 760px) {
-  .lib-search-start { grid-template-columns: minmax(0, 1fr); }
   .lib-search-tips > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .lib-search-next > ul > li { flex-wrap: wrap; }
 }
@@ -244,9 +218,6 @@
 .lib-more-options[open] > summary { margin-bottom: var(--fx-space-2); }
 /* The trash: how long is left sits beside the day it goes. */
 .lib-trash-left { margin-inline-start: var(--fx-space-2); }
-/* A version's marks (its name, Latest, Sent) head its line; with none, the line is not there. */
-.lib-version-marks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 4px; }
-.lib-version-marks:empty { display: none; }
 .lib-version-changes { white-space: nowrap; }
 .lib-space-settings-parts { min-width: 0; }
 .lib-space-settings-parts > .lib-section:first-child { margin-top: 0; }
@@ -259,10 +230,9 @@
   .lib-space-settings .lib-member-controls > form.lib-member-controls { width: auto; }
 }
 
-/* ---------- spaces pass: tabs for People and settings, archive and delete (0094) ---------- */
-/* People and settings is tabs now: each tab's parts in one readable column, the first under the strip. */
+/* ---------- spaces pass: People and settings, archive and delete (0094) ---------- */
+/* People and settings: its cards in one readable column. */
 .lib-space-settings-parts { max-width: 860px; margin-top: var(--fx-space-5); }
-/* Each tab is a column of Settings' own cards (SettingsCard), at the tab's own measure. */
 :root[data-den="v9"] .lib-space-settings-parts .lib-measure { max-width: none; }
 .lib-space-settings-parts > .lib-section { margin-top: var(--fx-space-5); }
 /* A card of people: the rows flush under the card's head, on its inset. */
@@ -281,13 +251,9 @@
   .lib-space-settings .fx-settings-row:has(.fx-select, .fx-select-trigger) > :is(.fx-settings-text, .fx-settings-control) { flex-basis: 100%; }
   .lib-space-settings .fx-settings-row :is(.fx-select, .fx-select-trigger) { width: 100%; }
 }
-.lib-space-settings .lib-tick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
 .lib-space-settings .lib-archived-banner { margin-top: var(--fx-space-4); }
-/* An archived space says so first, on its page and on each tab of its settings. */
+/* An archived space says so first, on its page and on its settings. */
 .lib-archived-banner { margin-bottom: var(--fx-space-4); }
-/* What a confirm says stays or goes, and the Archive or delete tab's own list: one line a fact. */
+/* What a confirm says stays or goes: one line a fact. */
 .lib-closing-lines { margin: 0; padding-inline-start: var(--fx-space-5); display: grid; gap: var(--fx-space-2); }
-/* The Archive or delete tab: each part a stack, its heading close to what it says. */
-.lib-space-settings-parts .lib-stack > :is(h2, p) { margin-block: 0; }
 .lib-closing-loading { display: flex; align-items: center; gap: var(--fx-space-2); margin: 0; color: var(--fx-muted); }
-.lib-address-moved { flex-basis: 100%; }

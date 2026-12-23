@@ -21,32 +21,18 @@ import { STAGE_KEY } from "@/modules/leads/stage-roles";
 import { dateLocale } from "@/common/date-format";
 
 /**
- * The sales funnel, counted in companies, from the milestone log (Bastian's PRD
- * of 5 October, section 5 Part C and section 6). No React here, so the MCP
- * process loads it too.
- *
- * Three kinds of number, which the MCP descriptions and the screens name:
- *  - Funnel: a group of companies picked by when they started (their first row
- *    of the starting step in the period, per cycle, so a company that came back
- *    counts in the group of the cycle that started then), and how far each has
- *    got by today. Conversion percentages appear only here.
- *  - In the period: how many things happened between two dates. No conversion.
- *  - Now: where things stand today. The period does not apply.
- *
- * Every number is the length of a list of rows, and its drill returns that list,
- * so a click-through always has exactly as many rows as the number said. Test
- * records are left out everywhere, by the test-records PR's predicates.
- *
- * ponytail: no cache, one pass per family of numbers, fine at hundreds of
- * companies; the test predicates run per row. Cache the per-company rows by
- * period if a workspace grows to tens of thousands of milestone rows.
+ * Counted in companies, from the milestone log. Three kinds of number, never mixed: the funnel (companies
+ * grouped by when they started, and how far each has got; the only place with conversion percentages), in
+ * the period (how many things happened between two dates), and now (the period does not apply). Every
+ * number is the length of a list and its drill returns that list, so the two always agree. Test records
+ * are left out everywhere. No cache: fine at hundreds of companies.
  */
 
-/** Where every booked company in a group stands today: exactly one each, in this order of precedence. */
+/** Exactly one each, in this order of precedence. */
 const PLACES = ["sat", "yet_to_sit", "not_recorded", "nurtured", "dropped_out"] as const;
 type Place = (typeof PLACES)[number];
 
-/** One row behind a number: a company (or a lead, while it has none), a meeting, or a touch. */
+/** A lead while it has no company. */
 export interface DrillRow {
   id: string;
   name: string;
@@ -66,9 +52,8 @@ interface Period {
 const windowPeriod = (w: Window): Period => ({ from: businessWallClock(w.from, "00:00"), to: businessWallClock(w.to, "00:00") });
 
 /**
- * A preset, or two business dates with both days counted, as a period that
- * starts and ends at midnight on the business clock ("last month" is
- * 00: 00:00). Nothing given is this month.
+ * Both days counted, midnight to midnight on the business clock ("last month" is 00:
+ *  00:00). Nothing given is this month.
  */
 export async function resolvePeriod(
   db: DbOrTx,
@@ -84,7 +69,6 @@ export async function resolvePeriod(
   return windowPeriod(dashboardWindow({ range, from: input.from, to: input.to }, now, fiscalYearStartMonth));
 }
 
-/** A period as business days, both counted, the way a person asked for it. */
 const periodDays = (p: Period) => ({ from: businessDateString(p.from), to: businessDateString(new Date(p.to.getTime() - 1)) });
 
 const iso = (d: Date) => d.toISOString();
@@ -92,9 +76,8 @@ const asDate = (v: unknown) => (v == null ? null : new Date(v as string | Date))
 const person = (alias: string) => sql.raw(`NULLIF(trim(concat_ws(' ', ${alias}.first_name, ${alias}.last_name)), '')`);
 
 /**
- * The log's rows that count: not voided, and no test record under them (rule
- * 7: the company the row counts for, its lead or its opportunity). `asOf`
- * keeps only rows that had happened by then, for a comparison of the same age.
+ * Not voided, and no test record under them. `asOf` keeps only rows that had happened by then, for a
+ * comparison of the same age.
  */
 function countedRows(asOf?: Date): SQL {
   return sql`SELECT pm.* FROM pipeline_milestones pm
@@ -107,7 +90,7 @@ function countedRows(asOf?: Date): SQL {
 
 interface GroupQuery {
   startStep: MainStep;
-  /** The period the group started in; left out, every start counts. */
+  /** Left out, every start counts. */
   period?: Period;
   /** Only each company's latest cycle: where it stands now. */
   latest?: boolean;
@@ -117,12 +100,9 @@ interface GroupQuery {
 }
 
 /**
- * The CTEs every group query starts with: `m` (the rows that count), and `grp`,
- * one line per company and cycle whose first row of the starting step falls in
- * the period. The owner and the lead source are those of that first row, so
- * one company's funnel is never split between two people: the row's owner at
- * that moment, and its lead's source (an opportunity's row, the lead it was
- * converted from).
+ * `grp` is one line per company and cycle whose first row of the starting step falls in the period. The
+ * owner and the lead source are those of that first row, so one company's funnel is never split between
+ * two people.
  */
 function groupCtes(q: GroupQuery): SQL {
   const sourceLead = sql`COALESCE(s.lead_id, (SELECT ql.id FROM leads ql WHERE ql.qualified_deal_id = s.deal_id ORDER BY ql.created_at LIMIT 1))`;
@@ -164,12 +144,11 @@ interface MeetingFacts {
   decidedAt: Date | null;
 }
 
-/** One company of a group: its rows in the group's cycles, the leads behind them, and its discovery meetings. */
 interface Company {
   row: DrillRow;
   /** `lostFrom`: on a lost row, the name of the pipeline stage the losing move left. */
   rows: Array<{ step: string; at: Date; dealId: string | null; lostReason: string | null; lostFrom: string | null }>;
-  /** The earliest date of each step it reached (rule 1: once per company, on its earliest date). */
+  /** Once per company, on its earliest date. */
   reached: Map<string, Date>;
   leads: Map<string, LeadFacts>;
   meetings: MeetingFacts[];
@@ -179,21 +158,12 @@ const companyHref = (kind: "company" | "lead" | "deal", key: string) =>
   kind === "company" ? `/companies/${key}` : kind === "lead" ? `/leads/${key}` : `/deals/${key}`;
 
 /**
- * The group's companies, keyed by company. A company whose two cycles both
- * started in the period is one company, with the steps of both (the later
- * cycle's lead facts win).
- *
- * Each lead is read as it stood when its cycle ended, so a way out never moves
- * when a lead is deleted (rule 2) or comes back later (rule 8):
- *  - a deleted lead's rows lost their link, and its id comes back from the
- *    row's proof (or the proof of the row that filled it in): a stage move's
- *    audit row is about the lead, and a meeting's booking audit row names it.
- *    A lead whose rows neither proves (a recording alone) is not found again;
- *  - in the company's latest cycle, its status today, or for a deleted lead
- *    the status it had when it was deleted;
- *  - in an earlier cycle, the status its audit rows gave it before the next
- *    cycle's first row was written (written times, as `cycleFor` compares
- *    them), else its status today.
+ * A company whose two cycles both started in the period is one company, with the steps of both (the later
+ * cycle's lead facts win). Each lead is read as it stood when its cycle ended, so a way out never moves
+ * when a lead is deleted or comes back: a deleted lead's id comes back from its rows' proofs (audit rows;
+ * one neither proves is not found again); in the latest cycle its status is today's, or the one it was
+ * deleted with; in an earlier cycle, the status its audit rows gave before the next cycle's first row was
+ * written (written times, as `cycleFor` compares them), else today's.
  */
 async function loadGroup(db: DbOrTx, q: GroupQuery, withMeetings: boolean): Promise<Map<string, Company>> {
   const rows = await db.execute<Record<string, unknown>>(sql`
@@ -252,8 +222,8 @@ async function loadGroup(db: DbOrTx, q: GroupQuery, withMeetings: boolean): Prom
     const key = r.key as string;
     let c = group.get(key);
     if (!c) {
-      // The company row's own name, else (no company linked yet) the lead's person or the opportunity's title.
-      // Nothing names a key whose lead or opportunity was deleted with no company: no link, as it would 404.
+      // The company's own name, else the lead's person or the opportunity's title. No link for a key whose lead
+      // or opportunity was deleted with no company: it would 404.
       const kind = r.company_name != null ? "company" : r.lead_person != null ? "lead" : r.deal_title != null ? "deal" : null;
       const name = (r.company_name ?? r.lead_person ?? r.deal_title ?? (key.startsWith("lead_") ? "Deleted lead" : key)) as string;
       const row = { id: key, name, href: kind ? companyHref(kind, key) : null };
@@ -281,9 +251,8 @@ async function loadGroup(db: DbOrTx, q: GroupQuery, withMeetings: boolean): Prom
   }
   if (!withMeetings || group.size === 0) return group;
 
-  // A meeting belongs to the cycle its booked row counts in, so a company that
-  // came back is placed by the meetings of the cycle in question. A deleted
-  // lead's meeting finds its lead again through its booking's audit row.
+  // A meeting belongs to the cycle its booked row counts in, so a company that came back is placed by that
+  // cycle's meetings. A deleted lead's meeting finds its lead through its booking's audit row.
   const meetings = await db.execute<Record<string, unknown>>(sql`
     WITH ${groupCtes(q)}
     SELECT b.company_key AS key, dm.id, dm.scheduled_at, dm.outcome,
@@ -316,14 +285,12 @@ async function loadGroup(db: DbOrTx, q: GroupQuery, withMeetings: boolean): Prom
   return group;
 }
 
-/** The main steps up to Discovery sat; a pipeline's own steps all come after the opportunity. */
+/** A pipeline's own steps all come after the opportunity. */
 const UP_TO_SAT: readonly string[] = MAIN_STEPS.slice(0, MAIN_STEPS.indexOf("discovery_sat") + 1);
 
 /**
- * Whether a company counts at a main step. From Opportunity on, a chain that
- * shows Discovery sat counts only the companies that sat: an opportunity with
- * no discovery (made by hand, from acquisition, from a partner) is on its own
- * line, outside the conversion chain, so the chain never converts above 100%.
+ * From Opportunity on, a chain that shows Discovery sat counts only the companies that sat. An opportunity
+ * with no discovery is on its own line, so the chain never converts above 100%.
  */
 function atStep(c: Company, step: string, startStep: MainStep): boolean {
   if (!c.reached.has(step)) return false;
@@ -331,17 +298,14 @@ function atStep(c: Company, step: string, startStep: MainStep): boolean {
 }
 
 /**
- * The statuses that hold a company in play: `cycleFor`'s rule, so a cycle the
- * log would close for a come-back is the cycle the funnel counts as left. A
- * colleague at New, Outreach attempted or Contacted holds nothing.
+ * Must be `cycleFor`'s rule, so a cycle the log would close for a come-back is the cycle the funnel counts
+ * as left. A colleague at New, Outreach attempted or Contacted holds nothing.
  */
 const IN_PLAY: readonly string[] = [STAGE_KEY.meeting_booked, STAGE_KEY.meeting_held, STAGE_KEY.converted];
 
 /**
- * How a company left, if it did: Nurtured or Dropped out once no lead of it in
- * the cycle is in play; Nurture first, as it is parked rather than ended. The
- * lead that dropped out last gives the reason. The places read it too, so the
- * two never disagree.
+ * Only once no lead of the company in the cycle is in play. Nurture first: it is parked rather than ended.
+ * The lead that dropped out last gives the reason. The places read this too, so the two never disagree.
  */
 function wayOut(c: Company): { kind: "nurtured" } | { kind: "dropped_out"; lead: LeadFacts } | null {
   const leads = [...c.leads.values()];
@@ -353,33 +317,30 @@ function wayOut(c: Company): { kind: "nurtured" } | { kind: "dropped_out"; lead:
   return dropped ? { kind: "dropped_out", lead: dropped } : null;
 }
 
-/** The furthest step of `main` the company had reached by `asOf` (any time when left out): `furthestStep`, over rows already read. */
+/** By `asOf`, or any time when left out. */
 const stageReached = (c: Company, main: readonly string[], asOf?: Date | null) =>
   furthestOf(c.rows.filter((r) => !asOf || r.at <= asOf).map((r) => r.step), main) ?? "none";
 
-/** The end of time: a Rebook overdue by then is one still waiting, however long ago it was chosen. */
+/** A Rebook overdue by then is one still waiting, however long ago it was chosen. */
 const END_OF_TIME = new Date(8.64e15);
 
-/** A lead's meetings, one list per lead. */
 function byLead(meetings: MeetingFacts[]): MeetingFacts[][] {
   const lists = new Map<string, MeetingFacts[]>();
   for (const m of meetings) lists.set(m.leadId ?? m.id, [...(lists.get(m.leadId ?? m.id) ?? []), m]);
   return [...lists.values()];
 }
 
-/** A Rebook chosen and nothing booked since, `rebook_overdue_days` or more before `at`: the Meetings box's rule, per lead. */
+/**
+ * A Rebook chosen and nothing booked since, `rebook_overdue_days` or more before `at`: the Meetings box's
+ * rule, per lead.
+ */
 const rebookOverdueBy = (c: Company, at: Date, timings: MeetingTimings) =>
   byLead(c.meetings).some((ms) => rebookOverdue(ms, at, c.leads.get(ms[0]!.leadId ?? "")?.status ?? "", timings));
 
 /**
- * Where a booked company stands today: the first place that fits, across all
- * its leads (section 5, "Meetings: sat, not sat, and yet to sit").
- *
- * A booked company that fits none of the meeting places and has not left has
- * no meeting row to place it (data from before the Meetings box, or a lead
- * clicked along without one): it is Not recorded, so the five places always
- * add up to Booked. Only one still at Discovery booked is left to record
- * (`leftToRecord`).
+ * The first place that fits, across all its leads. A booked company that fits none and has not left is Not
+ * recorded, so the five places always add up to Booked. Only one still at Discovery booked is left to
+ * record (`leftToRecord`).
  */
 function placeOf(c: Company, now: Date, timings: MeetingTimings): Place {
   if (c.reached.has("discovery_sat")) return "sat";
@@ -390,20 +351,16 @@ function placeOf(c: Company, now: Date, timings: MeetingTimings): Place {
 }
 
 /**
- * Whether a Not recorded company has something a person can still record: a
- * past meeting with no outcome, or a lead still at Discovery booked. A company
- * clicked through Discovery sat and on with no meeting has neither, and no
- * meeting can be added to a converted lead, so it is no to-do for Now.
+ * A past meeting with no outcome, or a lead still at Discovery booked. A company clicked on past Discovery
+ * sat with no meeting has neither, and no meeting can be added to a converted lead, so it is no to-do.
  */
 const leftToRecord = (c: Company, now: Date, timings: MeetingTimings) =>
   c.meetings.some((m) => shownOutcome(m, now, timings) === "not_recorded") ||
   [...c.leads.values()].some((l) => l.status === STAGE_KEY.meeting_booked);
 
-/** The last meeting a company had was a no-show. */
 const lastWasNoShow = (c: Company) =>
   [...c.meetings].sort((a, b) => b.scheduledAt.getTime() - a.scheduledAt.getTime())[0]?.outcome === "no_show";
 
-/** Lists by drill key; a number is the length of its list. */
 class Lists {
   readonly map = new Map<string, DrillRow[]>();
   private readonly units = new Map<string, DrillRow>();
@@ -430,7 +387,6 @@ class Lists {
   count(key: string): number {
     return this.map.get(key)?.length ?? 0;
   }
-  /** The counts under `prefix:`, largest first, as {value, count}. */
   breakdown(prefix: string): Array<{ value: string; count: number }> {
     return [...this.map.entries()]
       .filter(([key]) => key.startsWith(`${prefix}:`))
@@ -441,7 +397,6 @@ class Lists {
 
 const rate = (num: number, den: number) => (den > 0 ? num / den : null);
 
-/** Answer one number's rows, or refuse with what can be asked for. */
 function drillOf(lists: Lists, key: string | undefined, families: string) {
   if (key === undefined) return undefined;
   const rows = lists.map.get(key);
@@ -449,14 +404,13 @@ function drillOf(lists: Lists, key: string | undefined, families: string) {
   return { key, total: rows.length, rows };
 }
 
-export interface FunnelInput extends Period {
-  /** The step the group starts at: outreach_attempted (Reached out) unless another main step is named. */
+interface FunnelInput extends Period {
+  /** outreach_attempted (Reached out) unless another main step is named. */
   startStep?: MainStep;
   ownerId?: string | null;
   leadSource?: string | null;
-  /** Also count the group of the period before, at the same age. */
+  /** The group of the period before, at the same age. */
   compare?: boolean;
-  /** One number's rows. */
   drill?: string;
 }
 
@@ -466,9 +420,8 @@ const FUNNEL_DRILLS =
   "place:<sat|yet_to_sit|not_recorded|nurtured|dropped_out>, no_show_not_rebooked, previous:step:<main step>";
 
 /**
- * Whether the log reaches back to `at`: only a fully covered earlier period is
- * compared, as on the report screens, so a period before Fennec's first counted
- * row reads "no earlier data" rather than a change that repeats the count.
+ * Only a fully covered earlier period is compared: a period before the first counted row reads "no earlier
+ * data".
  */
 export async function hasDataFrom(db: DbOrTx, at: Date): Promise<boolean> {
   const [first] = await db.execute<{ at: unknown }>(sql`WITH m AS (${countedRows()}) SELECT min(happened_at) AS at FROM m`);
@@ -476,7 +429,6 @@ export async function hasDataFrom(db: DbOrTx, at: Date): Promise<boolean> {
   return firstAt != null && firstAt <= at;
 }
 
-/** The chain's counts for a group, into `lists` under `prefix`. */
 function chain(group: Map<string, Company>, startStep: MainStep, lists: Lists, main: readonly string[], prefix = ""): string[] {
   const steps = main.slice(main.indexOf(startStep));
   for (const step of steps) lists.ensure(`${prefix}step:${step}`);
@@ -486,11 +438,7 @@ function chain(group: Map<string, Company>, startStep: MainStep, lists: Lists, m
   return steps;
 }
 
-/**
- * The funnel for a group (section 6, "The numbers"): the main steps with their
- * conversion, the route steps, the ways out, the booked-to-sat rate and where
- * every booked company stands today. With `drill`, the rows of one number.
- */
+/** With `drill`, the rows of one number. */
 export async function salesFunnel(db: DbOrTx, input: FunnelInput, now = new Date()) {
   const startStep = input.startStep ?? "outreach_attempted";
   if (!(MAIN_STEPS as readonly string[]).includes(startStep)) {
@@ -502,11 +450,10 @@ export async function salesFunnel(db: DbOrTx, input: FunnelInput, now = new Date
   const lostOptions = await optionList(db, "lost_reason");
   const [group, opportunities] = await Promise.all([
     loadGroup(db, { startStep, period, ...filters }, true),
-    // Opportunities without discovery: those that started in the period, on
-    // their own line, since no meeting happened.
+    // Opportunities without discovery that started in the period, on their own line.
     loadGroup(db, { startStep: "opportunity", period, ...filters }, false),
   ]);
-  // The pipelines' own steps (PROC-08): on the main funnel, or route steps beside it.
+  // The pipelines' own steps: on the main funnel, or route steps beside it.
   const listed = await allSteps(db);
   const main = mainChain(listed);
   const route = routeSteps(listed);
@@ -530,18 +477,16 @@ export async function salesFunnel(db: DbOrTx, input: FunnelInput, now = new Date
       lists.add(`dropped_out:reason:${out.lead.reasonCode ?? "unspecified"}`, c.row);
       lists.add(`dropped_out:stage:${stageReached(c, main, out.lead.disqualifiedAt)}`, c.row);
     }
-    // Lost is read from the log, so an opportunity reopened since still counts
-    // (a mistaken loss is voided instead). The latest loss gives the reason and
-    // the stage it was lost from: the pipeline stage its move left. One opened
-    // straight into the lost stage left none, so it reads the furthest step that
-    // opportunity's own rows had reached (all the company's rows only once the
-    // opportunity was deleted and its rows lost their link).
+    // Read from the log, so an opportunity reopened since still counts (a mistaken loss is voided instead).
+    // The latest loss gives the reason and the stage its move left. One opened straight into the lost stage
+    // left none, so it reads the furthest step that opportunity's own rows had reached (all the company's rows
+    // once the opportunity was deleted).
     const lost = c.rows.filter((r) => r.step === "lost").sort((a, b) => b.at.getTime() - a.at.getTime())[0];
     if (lost) {
       const own = lost.dealId ? c.rows.filter((r) => r.dealId === lost.dealId) : c.rows;
       const from = lost.lostFrom ?? furthestOf(own.filter((r) => r.at <= lost.at).map((r) => r.step), main) ?? "none";
       lists.add("lost", c.row);
-      // A reason stored as its option's key reads as today's label (DEAL-05).
+      // A reason stored as its option's key reads as today's label.
       lists.add(`lost:reason:${lostReasonLabel(lost.lostReason?.trim(), lostOptions) || "unspecified"}`, c.row);
       lists.add(`lost:stage:${from}`, c.row);
     }
@@ -555,8 +500,8 @@ export async function salesFunnel(db: DbOrTx, input: FunnelInput, now = new Date
 
   let compare: { previousPeriod: { from: string; to: string }; earlierData: boolean } | undefined;
   if (input.compare) {
-    // The period before, of the same kind, and its group at the same age: only
-    // rows that had happened by its start plus this group's age count.
+    // The period before, at the same age: only rows that had happened by its start plus this group's age
+    // count.
     const days = periodDays(period);
     const previous = windowPeriod(previousWindow({ from: days.from, to: addDays(days.to, 1) }));
     const asOf = new Date(previous.from.getTime() + (now.getTime() - period.from.getTime()));
@@ -568,8 +513,8 @@ export async function salesFunnel(db: DbOrTx, input: FunnelInput, now = new Date
     compare = { previousPeriod: periodDays(previous), earlierData };
   }
 
-  // The companies the route steps are counted among, by the same rule, so a
-  // funnel that starts after Opportunity still gives each route step its share.
+  // The same rule as the chain, so a funnel that starts after Opportunity still gives each route step its
+  // share.
   const opportunitiesCount = [...group.values()].filter((c) => atStep(c, "opportunity", startStep)).length;
   const booked = [...group.values()].filter((c) => atStep(c, "discovery_booked", startStep)).length;
   const sat = [...group.values()].filter((c) => atStep(c, "discovery_sat", startStep)).length;
@@ -605,7 +550,7 @@ export async function salesFunnel(db: DbOrTx, input: FunnelInput, now = new Date
       withoutDiscovery: { count: lists.count("without_discovery") },
     },
     bookedToSat: { booked, sat, rate: rate(sat, booked) },
-    // Now, for this group: each booked company in exactly one place, so the five add up to `booked`.
+    // Each booked company in exactly one place, so the five add up to `booked`.
     places: {
       booked,
       sat: lists.count("place:sat"),
@@ -630,40 +575,30 @@ interface MeetingStatsInput extends Period {
 }
 
 /**
- * The lists behind the meetings dated in a period: `to_sit` is every one of
- * them, each in exactly one of sat, no_show, cancelled, not_recorded (its time
- * has passed and nobody said what happened) and upcoming; `missed` is the two
- * that did not happen and `decided` the three with an outcome, the show rate's
- * meetings. `rescheduled` are the ones moved to another date, not to sit here.
+ * `to_sit` is every meeting, each in exactly one of sat, no_show, cancelled, not_recorded (its time has
+ * passed and nobody said what happened) and upcoming. `missed` is the two that did not happen; `decided`
+ * the three with an outcome, which the show rate divides by. `rescheduled` moved to another date and is
+ * not to sit here.
  */
 export const DATED_MEETING_LISTS = ["to_sit", "sat", "missed", "no_show", "cancelled", "decided", "not_recorded", "upcoming", "rescheduled"] as const;
 export type DatedMeetingList = (typeof DATED_MEETING_LISTS)[number];
 
-/** A meeting's outcome, as its row's detail says it. */
 const OUTCOME_WORDS: Record<string, string> = {
   sat: "Sat", no_show: "No-show", cancelled: "Cancelled", not_recorded: "Not marked yet", upcoming: "Still to come", rescheduled: "Moved to another date",
 };
-/** What a meeting with several people came to: sat when anybody sat, else a no-show, a cancellation, then still waiting. */
+/**
+ * For a meeting with several people: sat when anybody sat, else a no-show, a cancellation, then still
+ * waiting.
+ */
 const OUTCOME_ORDER = ["sat", "no_show", "cancelled", "not_recorded", "upcoming"];
 
 /**
- * The meetings dated in [from, to) (Bastian: "every meeting whose
- * meeting date falls in that range"): by the day the meeting sits, never the
- * day it was booked, so a meeting booked today for three months ahead counts
- * in three months. Each meeting once however many people are in it
- * (`meetingKey`), named by them all. A meeting moved to another date, by a
- * person or by the calendar, sits on its new date, which is a meeting of its
- * own, so it is not to sit on the old one. The show rate is sat out of the
- * meetings that have an outcome: one whose time has passed with nobody saying
- * what happened, or still to come, is left out of it rather than read as a
- * miss. The owner and the lead source are the lead's, as `meetingStats` reads
- * them. A lead marked sat before the Meetings box began (October) has no
- * meeting row: its sat moment is that meeting, so last month's sits still
- * count; its no-shows and bookings were never recorded.
- *
- * ponytail: a prospect's second reschedule followed by Nurture or Drop out
- * books no new date, so that meeting is to sit nowhere; count it as missed if
- * it ever matters.
+ * By the day the meeting sits, never the day it was booked. Each meeting once however many people are in
+ * it (`meetingKey`). One moved to another date is not to sit on the old one. The show rate is sat out of
+ * the meetings with an outcome: one not recorded or still to come is left out, not read as a miss. Owner
+ * and lead source are the lead's, as in `meetingStats`. A lead marked sat before meetings were recorded
+ * has no meeting row, so its sat moment is that meeting. A prospect's second reschedule followed by
+ * Nurture or Drop out books no new date, so that meeting is to sit nowhere.
  */
 export async function datedMeetings(
   db: DbOrTx,
@@ -745,41 +680,28 @@ const MEETING_DRILLS =
   "now:yet_to_sit, now:not_recorded, now:no_show_not_rebooked, now:rebook_overdue";
 
 /**
- * The meetings and activity numbers (section 6, "Meetings and activity"). In
- * the period: outreach attempts, conversations, discovery meetings booked, and
- * meetings by outcome with the show rate. Now: the booked companies yet to sit,
- * not recorded, no-show not rebooked and rebook overdue, each company in its
- * latest cycle. In the period, the owner and the lead source are the lead's
- * as it is now; Now, those on the row that started the company's latest cycle,
- * as in the funnel, so a lead handed over since counts for each in one half.
- *
- * Two dates, never mixed (Bastian). Booked is the Overview's Outreach
- * line, read by the same function (`meetingBookings`): every meeting booked in
- * the period by the day it was agreed, wherever it sits, a reschedule never a
- * new one, split outreach / pipeline / no lead yet. The meetings to sit, and
- * their outcomes and show rate, are by the day the meeting sits
- * (`datedMeetings`), the Overview's Meetings section. A meeting counts once however many people are in it
- * (`meetingKey`), its row naming them all.
+ * In the period, the owner and lead source are the lead's now; for the Now numbers, those on the row that
+ * started the company's latest cycle, so a lead handed over since counts for each in one half. Two dates,
+ * never mixed: Booked is by the day it was agreed, a reschedule never a new one (`meetingBookings`, which
+ * the Overview reads too); the meetings to sit, their outcomes and the show rate are by the day the
+ * meeting sits (`datedMeetings`).
  */
 export async function meetingStats(db: DbOrTx, input: MeetingStatsInput, now = new Date()) {
   const from = iso(input.from);
   const to = iso(input.to);
   const window = (col: SQL) => sql`${col} >= ${from}::timestamptz AND ${col} < ${to}::timestamptz`;
-  // The owner and the lead source a number is filtered by: those of the lead `l`.
+  // Those of the lead `l`.
   const ownerAndSource = sql`${input.ownerId ? sql`l.owner_id = ${input.ownerId}` : sql`TRUE`}
     AND ${input.leadSource ? sql`${leadSourceKey(sql`l.lead_source`)} = ${leadSourceKey(input.leadSource)}` : sql`TRUE`}`;
   const realLead = sql`NOT ${isTestLead(sql`l.id`)} AND ${ownerAndSource}`;
   const timings = meetingTimings(await getSettings(db));
 
   const [bookings, touchRows, callRows, nowGroup, dated] = await Promise.all([
-    // Booked is the Overview's Outreach line, every booking on its side, the one function both read.
     meetingBookings(db, { ...input, ownerId: input.ownerId ?? undefined }),
-    // An outreach attempt: an outbound call (not a wrong number), an email sent
-    // from Fennec, a Gmail-synced email we sent, or a logged LinkedIn message,
-    // to a person at a lead that was New or Outreach attempted at the time: it
-    // existed (a lead made for someone mailed earlier does not rewrite a past
-    // period), not yet Contacted or further by the log, nor decided. One per
-    // touch, however many leads the person has.
+    // An outbound call (not a wrong number), an email from Fennec, a synced email we sent, or a logged
+    // LinkedIn message, to a person whose lead at the time existed, was not yet Contacted by the log, and was
+    // not decided. So a lead made later does not rewrite a past period. One per touch, however many leads the
+    // person has.
     db.execute<Record<string, unknown>>(sql`
       WITH t AS (
         SELECT c.id, c.contact_id, c.started_at AS at FROM calls c
@@ -804,9 +726,8 @@ export async function meetingStats(db: DbOrTx, input: MeetingStatsInput, now = n
               AND pm.step IN ('contacted', 'discovery_booked', 'discovery_sat', 'opportunity'))
         ORDER BY l.created_at LIMIT 1
       ) ql ON TRUE`),
-    // A conversation: a connected call (`isConnectedCall`, in SQL) with a person
-    // who was a lead's at the time, not yet converted: a lead made later
-    // rewrites no past period, and an opportunity's calls are no lead's.
+    // A connected call (`isConnectedCall`, in SQL) with a person who was a lead's at the time, not yet
+    // converted: a lead made later rewrites no past period, and an opportunity's calls are no lead's.
     db.execute<Record<string, unknown>>(sql`
       SELECT c.id, c.started_at AS at, ql.id AS lead_id, COALESCE(${person("ct")}, c.id) AS name
       FROM calls c JOIN contacts ct ON ct.id = c.contact_id
@@ -837,7 +758,6 @@ export async function meetingStats(db: DbOrTx, input: MeetingStatsInput, now = n
   const day = new Intl.DateTimeFormat(dateLocale(), { day: "numeric", month: "short", year: "numeric", timeZone: businessTimeZone() });
   const sideWord = { outreach: "Booked from outreach", pipeline: "Booked in the pipeline", unattributed: "Booked with no lead yet" } as const;
   for (const b of bookings) {
-    // Dated the day it was booked, saying its side and when it sits, one row per meeting naming its people.
     const row = { id: b.leadId, name: b.name, href: leadHref(b.leadId), at: iso(b.at), detail: `${sideWord[b.side]} · ${b.sitsAt ? `sits ${day.format(b.sitsAt)}` : "no meeting added yet"}` };
     lists.add("booked", row);
     lists.add(`booked:${b.side}`, row);

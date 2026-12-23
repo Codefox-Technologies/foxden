@@ -1,0 +1,10 @@
+# pnpm 11 reads its settings from this file only, and fails an install when a
+# dependency's build script has no ruling. esbuild (under vite) is the one in
+# this tree; its prebuilt binary arrives as an optional package, so it need not run.
+allowBuilds:
+  esbuild: false
+# npm's `overrides` from package.json, carried over: vite held at the patched
+# 6.4.x, and vitepress-plugin-llms's minimatch at the patched 11.x.
+overrides:
+  vite: ^6.4.4
+  'vitepress-plugin-llms>minimatch': ^11.0.1

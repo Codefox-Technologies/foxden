@@ -1,0 +1,146 @@
+/* Lane AC: AI columns and the AI settings page. Chassis roles and Sechura's tokens only (no hex):
+ * the accent marks what the model did, the warn ink what it couldn't, and everything else is the
+ * board's own grammar. */
+
+/* ── cells ─────────────────────────────────────────────────────────────── */
+.sx-ai-text { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wl-kv .sx-ai-text, .sx-rec .sx-ai-text { white-space: pre-wrap; overflow: visible; }
+.sx-ai-error {
+  display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%;
+  font-size: var(--sx-text-xs); line-height: var(--sx-lh-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--fx-warn); cursor: help;
+}
+.sx-ai-pending { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; font-size: var(--sx-text-xs); line-height: var(--sx-lh-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--fx-accent-ink); }
+.sx-ai-pending svg { animation: sx-ai-pulse 1.4s var(--sx-ease-standard) infinite; flex: none; }
+.sx-ai-error svg { flex: none; }
+/* O-118: a value made with an older set-up keeps its look, with a quiet mark after it. */
+.sx-ai-stale { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
+.sx-ai-stale > svg { flex: none; color: var(--fx-muted); }
+@keyframes sx-ai-pulse { 0%, 100% { opacity: 0.45; transform: scale(0.92); } 50% { opacity: 1; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .sx-ai-pending svg { animation: none; } }
+
+/* ── the drawer ────────────────────────────────────────────────────────── */
+.sx-ai-badge {
+  display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: var(--sx-r-control);
+  background: var(--fx-accent-soft); color: var(--fx-accent-ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fx-accent) 22%, transparent);
+}
+.sx-ai-form { display: flex; flex-direction: column; gap: 16px; padding: 16px 20px 20px; }
+.sx-ai-section { display: flex; flex-direction: column; gap: 8px; border: 0; padding: 0; margin: 0; min-width: 0; }
+.sx-ai-legend { display: flex; align-items: baseline; gap: 8px; padding: 0; font-size: var(--sx-text-sm); font-weight: var(--sx-weight-medium); color: var(--fx-ink); }
+.sx-ai-count { font-size: var(--sx-text-xs); font-weight: var(--sx-weight-regular); color: var(--fx-muted); }
+.sx-ai-hint { line-height: var(--sx-lh-xs); font-weight: var(--sx-weight-regular); margin: 0; font-size: var(--sx-text-xs); color: var(--fx-muted-soft); }
+.sx-ai-lead { margin: 0; font-size: var(--sx-text-md); line-height: var(--sx-lh-md); color: var(--fx-ink); }
+
+.sx-ai-tasks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.sx-ai-task {
+  display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; text-align: left; cursor: pointer;
+  border: 1px solid var(--fx-line); border-radius: var(--sx-r-card); background: var(--fx-surface); color: var(--fx-ink);
+  transition: border-color var(--sx-dur-quick) var(--sx-ease-standard), background-color var(--sx-dur-quick) var(--sx-ease-standard), box-shadow var(--sx-dur-quick) var(--sx-ease-standard);
+}
+.sx-ai-task:hover { border-color: var(--fx-line-strong); background: var(--sx-hover); }
+.sx-ai-task[data-on] { border-color: var(--fx-accent); background: var(--fx-accent-soft); box-shadow: inset 0 0 0 1px var(--fx-accent); }
+.sx-ai-task:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+.sx-ai-task-icon { display: inline-grid; place-items: center; width: 26px; height: 26px; flex: none; border-radius: var(--sx-r-control); background: var(--fx-surface-2); color: var(--fx-muted); }
+.sx-ai-task[data-on] .sx-ai-task-icon { background: var(--fx-surface); color: var(--fx-accent-ink); }
+.sx-ai-task-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sx-ai-task-name { font-size: var(--sx-text-sm); font-weight: var(--sx-weight-strong); }
+.sx-ai-task-hint { font-size: var(--sx-text-xs); line-height: var(--sx-lh-xs); color: var(--fx-muted); }
+
+.sx-ai-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.sx-ai-chip { cursor: pointer;
+  border: 1px solid var(--fx-line); transition: background-color var(--sx-dur-quick) var(--sx-ease-standard), border-color var(--sx-dur-quick) var(--sx-ease-standard); display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 4px 0 8px; border-radius: var(--sx-r-pill); background: var(--fx-surface-2); color: var(--fx-muted); font-size: var(--sx-text-xs); font-weight: var(--sx-weight-medium);
+}
+.sx-ai-chip svg { color: var(--fx-muted); }
+.sx-ai-chip:hover { background: var(--sx-hover); }
+.sx-ai-chip[aria-pressed="true"] { background: var(--fx-accent-soft); border-color: color-mix(in srgb, var(--fx-accent) 45%, var(--fx-line)); color: var(--fx-accent-ink); font-weight: var(--sx-weight-medium); }
+.sx-ai-chip[aria-pressed="true"] svg { color: var(--fx-accent-ink); }
+.sx-ai-chip:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+.sx-ai-instruction { resize: vertical; min-height: 92px; line-height: var(--sx-lh-md); }
+
+.sx-ai-labels { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.sx-ai-label-row { display: flex; align-items: center; gap: 8px; }
+.sx-ai-label-row .fx-input { flex: 1; }
+.sx-ai-swatch {
+  width: 22px; height: 22px; flex: none; border-radius: var(--sx-r-cell); cursor: pointer;
+  background: var(--wl-tint); border: 1px solid var(--wl-line); box-shadow: inset 0 0 0 4px var(--wl-tint), inset 0 0 0 11px var(--wl-colour);
+}
+.sx-ai-swatch:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+
+.sx-ai-where {
+  display: flex; gap: 10px; align-items: flex-start; padding: 12px 12px; border-radius: var(--sx-r-card);
+  background: var(--fx-surface-tint, var(--fx-surface-2)); border: 1px solid var(--fx-line-soft); color: var(--fx-ink);
+}
+.sx-ai-where svg { flex: none; margin-top: 1px; color: var(--fx-success); }
+.sx-ai-where p { margin: 0; font-size: var(--sx-text-sm); line-height: var(--sx-lh-sm); }
+.sx-ai-where[data-tone="warn"] { background: color-mix(in srgb, var(--fx-warn) 7%, var(--fx-surface)); border-color: color-mix(in srgb, var(--fx-warn) 24%, var(--fx-line)); }
+.sx-ai-where[data-tone="warn"] svg { color: var(--fx-warn); }
+
+.sx-ai-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.sx-ai-stats > div { padding: 10px 12px; border: 1px solid var(--fx-line); border-radius: var(--sx-r-card); background: var(--fx-surface); }
+.sx-ai-stats dt { font-size: var(--sx-text-xs); color: var(--fx-muted); }
+.sx-ai-stats dd { margin: 2px 0 0; font-size: var(--sx-text-xl); line-height: var(--sx-lh-xl); font-weight: var(--sx-weight-strong); color: var(--fx-ink); font-family: var(--sx-font-title); }
+.sx-ai-stats [data-tone="warn"] dd { color: var(--fx-warn); }
+
+.sx-ai-quota { display: flex; flex-direction: column; gap: 6px; }
+.sx-ai-quota-line { display: flex; justify-content: space-between; font-size: var(--sx-text-sm); color: var(--fx-ink); }
+.sx-ai-meter { height: 6px; border-radius: var(--sx-r-pill); background: var(--fx-surface-2); overflow: hidden; box-shadow: inset 0 0 0 1px var(--fx-line-soft); }
+.sx-ai-meter > span { display: block; height: 100%; border-radius: inherit; background: var(--fx-accent); transition: width var(--sx-dur-slow) var(--sx-ease-enter); }
+
+.sx-ai-scopes { display: flex; flex-direction: column; gap: 6px; }
+.sx-ai-scope {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px; cursor: pointer; text-align: left;
+  border: 1px solid var(--fx-line); border-radius: var(--sx-r-card); background: var(--fx-surface); color: var(--fx-ink); font-size: var(--sx-text-sm);
+}
+.sx-ai-scope:hover { background: var(--sx-hover); }
+.sx-ai-scope[data-on] { border-color: var(--fx-accent); box-shadow: inset 0 0 0 1px var(--fx-accent); }
+.sx-ai-scope:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+.sx-ai-radio { width: 16px; height: 16px; flex: none; border-radius: var(--sx-r-pill); border: 1.5px solid var(--fx-line-strong); background: var(--fx-surface); }
+.sx-ai-scope[data-on] .sx-ai-radio { border-color: var(--fx-accent); box-shadow: inset 0 0 0 3.5px var(--fx-surface), inset 0 0 0 8px var(--fx-accent); }
+.sx-ai-scope-n { margin-left: auto; color: var(--fx-muted); }
+
+/* ── the card ──────────────────────────────────────────────────────────── */
+.wl-kv dd:has(> .sx-ai-meta) { flex-direction: column; align-items: flex-start; justify-content: center; padding: 6px 0; }
+.sx-ai-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 2px; font-size: var(--sx-text-xs); color: var(--fx-muted); }
+.sx-ai-meta .sx-ai-mark { display: inline-flex; align-items: center; gap: 4px; color: var(--fx-accent-ink); font-weight: var(--sx-weight-medium); }
+.sx-ai-meta button { all: unset; cursor: pointer; color: var(--fx-accent-ink); text-decoration: underline; text-underline-offset: 2px; }
+.sx-ai-meta button:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 2px; border-radius: var(--sx-r-mark); }
+
+/* ── the AI settings page ──────────────────────────────────────────────── */
+.sx-ai-page { display: flex; flex-direction: column; gap: 20px; max-width: 980px; }
+.sx-ai-page .sx-ai-hero {
+  display: flex; flex-direction: row; gap: 16px; align-items: center; padding: 20px 20px; border-radius: var(--sx-r-panel);
+  border: 1px solid var(--fx-line); background: var(--fx-surface); box-shadow: var(--sx-elev-1);
+}
+.sx-ai-hero[data-on] { border-color: color-mix(in srgb, var(--fx-accent) 35%, var(--fx-line)); background: linear-gradient(135deg, var(--fx-accent-soft), var(--fx-surface) 62%); }
+.sx-ai-hero-icon {
+  display: grid; place-items: center; width: 48px; height: 48px; flex: none; border-radius: var(--sx-r-card);
+  background: var(--fx-surface-2); color: var(--fx-muted);
+}
+.sx-ai-hero[data-on] .sx-ai-hero-icon { background: var(--fx-accent-fill); color: var(--fx-accent-fill-ink); }
+.sx-ai-hero-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.sx-ai-page .sx-ai-hero-title { margin: 0; font-family: var(--sx-font-title); font-size: var(--sx-text-xl); line-height: var(--sx-lh-xl); font-weight: var(--sx-weight-strong); color: var(--fx-ink); }
+.sx-ai-hero-sub { margin: 0; font-size: var(--sx-text-md); line-height: var(--sx-lh-md); color: var(--fx-muted); }
+.sx-ai-hero-sub strong { color: var(--fx-ink); font-weight: var(--sx-weight-medium); }
+/* A feature switched on while AI is off reads as "will apply": quieter until the workspace switch is on. */
+.sx-ai-card[data-idle] .sx-switch[aria-checked="true"] { background: color-mix(in srgb, var(--fx-accent-fill) 45%, var(--fx-line-strong)); }
+.sx-ai-page .sx-ai-card {
+  display: flex; flex-direction: column; gap: 12px; padding: 16px 16px; border-radius: var(--sx-r-panel);
+  border: 1px solid var(--fx-line); background: var(--fx-surface);
+}
+.sx-ai-card-head { display: flex; align-items: center; gap: 10px; }
+.sx-ai-card-head h2 { margin: 0; font-size: var(--sx-text-lg); line-height: var(--sx-lh-lg); font-weight: var(--sx-weight-strong); color: var(--fx-ink); }
+.sx-ai-card-head svg { color: var(--fx-muted); flex: none; }
+.sx-ai-card p { margin: 0; font-size: var(--sx-text-sm); line-height: var(--sx-lh-sm); color: var(--fx-muted); }
+.sx-ai-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--fx-line-soft); }
+.sx-ai-row:first-of-type { border-top: 0; }
+.sx-ai-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sx-ai-row-name { font-size: var(--sx-text-md); font-weight: var(--sx-weight-medium); color: var(--fx-ink); }
+.sx-ai-row-hint { font-size: var(--sx-text-xs); color: var(--fx-muted); }
+.sx-ai-actions { justify-content: flex-end; display: flex; gap: 2px; }
+.sx-ai-confirm { display: flex; flex-direction: column; gap: 12px; }
+.sx-ai-confirm .sx-ai-where { margin: 0; }
+
+@media (max-width: 720px) {
+  .sx-ai-tasks { grid-template-columns: minmax(0, 1fr); }
+  .sx-ai-stats { grid-template-columns: minmax(0, 1fr); }
+  .sx-ai-page .sx-ai-hero { flex-wrap: wrap; }
+}

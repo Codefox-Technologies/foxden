@@ -4,13 +4,8 @@ import { toastError } from "@/packages/brand/react/Toaster";
 import { api, ApiError } from "./api";
 import type { MessageView } from "./types";
 /** One id for every poll on the page, so an outage that stops three of them is one toast. */
-export const STALE_TOAST = "culpeo:refresh-failed";
+const STALE_TOAST = "culpeo:refresh-failed";
 const gone = (error: unknown) => error instanceof ApiError && [401, 403, 404].includes(error.status);
-// A single visible-tab request at a time. Dependencies cancel the previous view.
-// A first load that fails is the caller's to draw (it has nothing else to show). A refresh that fails
-// while the last answer is still on screen keeps that answer and says so once, with a toast: once per
-// outage, not once per interval, and again only after a success. `announce` is false where no
-// Toaster is mounted (the visitor chat draws its own lines).
 export function usePoll<T>(
   path: string | null,
   refresh = 0,
@@ -77,7 +72,7 @@ export function usePoll<T>(
     ? state
     : { scope, data: undefined, error: undefined };
 }
-export function mergeMessages(
+function mergeMessages(
   previous: MessageView[],
   incoming: MessageView[],
 ) {

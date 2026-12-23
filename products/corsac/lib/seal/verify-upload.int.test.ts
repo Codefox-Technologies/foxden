@@ -29,16 +29,8 @@ import { CadesSigner } from "./signer";
 import { requestTimestamp } from "./tsa";
 import { verifyUpload } from "./verify-upload";
 
-/**
- * Public upload verification (spec §6/§10): hash-match against recorded
- * revisions, CMS signer identification for instance-sealed bytes, and the
- * incremental-update walk that defeats shadow attacks — plus the public
- * POST /api/verify route (rate limit, size cap, access log).
- */
-
 const meta = { ip: "203.0.113.5", userAgent: "vitest" };
 
-/** 1×1 red PNG — stampFields embeds signature images for real. */
 const PNG_1PX = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
   "base64",
@@ -48,7 +40,7 @@ let tsa: Awaited<ReturnType<typeof startMockTsa>>;
 const DEFAULT_TSA_URLS = ["http://timestamp.digicert.com", "https://timestamp.sectigo.com"];
 
 async function setTsaUrls(urls: string[]): Promise<void> {
-  await getInstanceSettings(db); // self-seeds the row
+  await getInstanceSettings(db);
   await db.update(instanceSettings).set({ tsaUrls: urls }).where(eq(instanceSettings.id, "default"));
 }
 
@@ -79,7 +71,6 @@ async function addSigner(docId: string, name: string, email: string): Promise<Re
   return addRecipient(db, docId, { name, email, role: "signer" });
 }
 
-/** One-signer document driven to completed through the real ceremony. */
 async function completedDoc(title: string): Promise<string> {
   const docId = await makeDoc(title);
   const ada = await addSigner(docId, "Ada", `ada-${docId}@x.com`);
@@ -94,7 +85,6 @@ async function completedDoc(title: string): Promise<string> {
   return docId;
 }
 
-/** One-signer document declined through the real ceremony. */
 async function declinedDoc(title: string): Promise<string> {
   const docId = await makeDoc(title);
   const bob = await addSigner(docId, "Bob", `bob-${docId}@x.com`);
@@ -116,13 +106,13 @@ async function revisionBytes(docId: string, revision: number): Promise<Buffer> {
   return getObject(row.fileKey);
 }
 
-/** Throwaway self-signed cert — a FOREIGN identity, never in seal_certificates. */
+/** A foreign identity, never in seal_certificates. */
 async function foreignSigner(): Promise<CadesSigner> {
   const alg = {
     name: "RSASSA-PKCS1-v1_5",
     hash: "SHA-256",
     publicExponent: new Uint8Array([1, 0, 1]),
-    modulusLength: 2048, // smaller than the instance key — only the foreign identity matters
+    modulusLength: 2048, // smaller than the instance key: only the foreign identity matters
   };
   const keys = (await crypto.subtle.generateKey(alg, true, ["sign", "verify"])) as CryptoKeyPair;
   const serial = randomBytes(16);
@@ -155,8 +145,7 @@ function post(body: Buffer | Uint8Array, headers: Record<string, string> = {}): 
   );
 }
 
-// Primary fixture: one completed doc sealed + timestamped, one declined
-// doc sealed, all through the real pipeline (mock TSA only).
+// Through the real pipeline; only the TSA is a mock.
 let primaryId: string;
 let declinedId: string;
 let r1: Buffer;
@@ -224,7 +213,6 @@ describe("verifyUpload", () => {
 
   it("4. out-of-band DocTimeStamp append → valid_augmented, document resolved by prefix", async () => {
     const { bytes } = await appendDocTimeStamp(r1, (digest) => requestTimestamp(digest, [tsa.url]));
-    // Genuinely out-of-band: these bytes match no recorded revision.
     expect(sha256hex(bytes)).not.toBe(sha256hex(r2));
     expect(await verifyUpload(db, bytes)).toEqual({
       kind: "valid_augmented",
@@ -250,15 +238,14 @@ describe("verifyUpload", () => {
     };
     expect(await verifyUpload(db, modified)).toEqual(expected);
 
-    // The "hide" variant: an xref-only update repointing an existing
-    // object (entry claims obj 5 at offset 0, where no "5 0 obj" lives).
+    // The "hide" attack: an xref-only update repointing an existing object.
     const repoint =
       "\nxref\n5 1\n0000000000 00000 n \n" +
       "trailer\n<< /Size 100 /Root 1 0 R /Prev 0 >>\nstartxref\n0\n%%EOF\n";
     expect(await verifyUpload(db, Buffer.concat([r1, Buffer.from(repoint, "latin1")]))).toEqual(expected);
 
-    // A sig widget carrying an appearance (/AP could paint over the page):
-    // structurally well-formed tail, correct xref — still not benign.
+    // A sig widget with an appearance (/AP could paint over the page): well-formed, correct xref, still not
+    // benign.
     const widget =
       "70 0 obj\n<< /Type /Annot /Subtype /Widget /FT /Sig /Rect [0 0 612 792] /AP << /N 4 0 R >> >>\nendobj\n";
     const widgetStart = r1.length + 1;
@@ -267,16 +254,15 @@ describe("verifyUpload", () => {
       `trailer\n<< /Size 71 /Root 1 0 R /Prev 0 >>\nstartxref\n${widgetStart + widget.length}\n%%EOF\n`;
     expect(await verifyUpload(db, Buffer.concat([r1, Buffer.from(apTail, "latin1")]))).toEqual(expected);
 
-    // Content smuggled through the DSS category: a fake DSS dict blesses
-    // a tail stream, and a page "update" points /Contents at it.
+    // Content smuggled through the DSS category: a fake DSS dict blesses a tail stream, and a page update points
+    // /Contents at it.
     const smuggle =
       "\n60 0 obj\n<< /Certs [66 0 R] >>\nendobj\n" +
       "66 0 obj\n<< /Length 47 >>\nstream\nBT /F1 24 Tf 72 700 Td (INJECTED TEXT) Tj ET\nendstream\nendobj\n" +
       "61 0 obj\n<< /Type /Page /Parent 2 0 R /Contents 66 0 R >>\nendobj\n%%EOF\n";
     expect(await verifyUpload(db, Buffer.concat([r1, Buffer.from(smuggle, "latin1")]))).toEqual(expected);
 
-    // Presentation tampering without any new reference: the REAL page
-    // object re-declared with a cropping /MediaBox.
+    // Tampering without any new reference: the real page object declared again with a cropping /MediaBox.
     const pageNum = (await PDFDocument.load(new Uint8Array(r1))).getPage(0).ref.objectNumber;
     const crop = `\n${pageNum} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>\nendobj\n%%EOF\n`;
     expect(await verifyUpload(db, Buffer.concat([r1, Buffer.from(crop, "latin1")]))).toEqual(expected);
@@ -291,11 +277,9 @@ describe("verifyUpload", () => {
     expect(await verifyUpload(db, Buffer.from("not a pdf at all"))).toEqual({ kind: "unknown" });
     expect(await verifyUpload(db, randomBytes(4096))).toEqual({ kind: "unknown" });
     expect(await verifyUpload(db, Buffer.alloc(0))).toEqual({ kind: "unknown" });
-    // Fuzz-shaped: a ByteRange whose numbers point at garbage.
     expect(
       await verifyUpload(db, Buffer.from("%PDF-1.7\n/ByteRange [0 12 20 8]\n<deadbeef>ZZ", "latin1")),
     ).toEqual({ kind: "unknown" });
-    // ... and one whose numbers run past the end of the file.
     expect(
       await verifyUpload(db, Buffer.from("/ByteRange [0 100 2000 500] /Contents <00>", "latin1")),
     ).toEqual({ kind: "unknown" });
@@ -330,8 +314,7 @@ describe("verifyUpload", () => {
       sealFingerprint,
     };
 
-    // 2 MB of "N G obj" starts with no endobj — the shape that made the
-    // old backtracking collection O(N²) (minutes of pinned CPU).
+    // 2 MB of object starts with no endobj: a backtracking scan would be O(N²) on this.
     const filler = Buffer.from("1 0 obj\n".repeat((2 * 1024 * 1024) / 8), "latin1");
     const t0 = performance.now();
     const verdict = await verifyUpload(db, Buffer.concat([r1, filler]));
@@ -339,8 +322,7 @@ describe("verifyUpload", () => {
     expect(verdict).toEqual(expected);
     expect(elapsed).toBeLessThan(2_000);
 
-    // Over the tail cap: even an all-whitespace tail (benign below the
-    // cap) classifies conservatively without being walked.
+    // Over the tail cap, even a harmless tail is classified as modified without being walked.
     const oversize = Buffer.alloc(2 * 1024 * 1024 + 1, 0x20);
     const t1 = performance.now();
     expect(await verifyUpload(db, Buffer.concat([r1, oversize]))).toEqual(expected);
@@ -377,14 +359,14 @@ describe("POST /api/verify", () => {
   });
 
   it("rejects oversized uploads by declared AND actual size", async () => {
-    // Declared: a forged content-length rejects before the body is read.
+    // A forged content-length rejects before the body is read.
     const declared = await post(Buffer.from("tiny"), {
       "x-forwarded-for": "198.51.100.22",
       "content-length": String(25 * 1024 * 1024 + 1),
     });
     expect(declared.status).toBe(413);
 
-    // Actual: an undeclared over-cap body rejects after the read.
+    // An undeclared over-cap body rejects after the read.
     const actual = await post(Buffer.alloc(25 * 1024 * 1024 + 1), {
       "x-forwarded-for": "198.51.100.23",
     });
@@ -392,8 +374,7 @@ describe("POST /api/verify", () => {
   });
 
   it("streams the body and aborts at the cap — a lying content-length never buffers the payload", async () => {
-    // A source willing to produce 100 MB in 1 MB chunks; the route must
-    // stop pulling as soon as the running total crosses 25 MB.
+    // The route must stop pulling as soon as the running total crosses 25 MB.
     let pulls = 0;
     const chunk = new Uint8Array(1024 * 1024);
     const stream = new ReadableStream<Uint8Array>({
@@ -410,7 +391,7 @@ describe("POST /api/verify", () => {
         headers: {
           "x-forwarded-for": "198.51.100.24",
           "user-agent": "vitest-upload",
-          "content-length": "1024", // lies below the cap
+          "content-length": "1024",
         },
         duplex: "half",
       } as RequestInit),

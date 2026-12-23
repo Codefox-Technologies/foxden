@@ -34,7 +34,7 @@ import { version as twilioVersion } from "twilio/package.json";
  * that trusts them validates a signature over a URL the attacker chose.
  */
 
-export type SignatureFailure =
+type SignatureFailure =
   | "no_signature"
   | "no_credentials"
   | "bad_signature"
@@ -48,6 +48,8 @@ export type SignatureResult =
 export interface SignatureInput {
   /** Configured public base, e.g. `https://calls.codefox.ai`. Never request-derived. */
   baseUrl: string;
+  /** The shared address this Cape answered at before moving to its own domain (`sharedBaseUrl`), also accepted. Never request-derived. */
+  sharedBaseUrl?: string | null;
   /** Request path exactly as Twilio fetched it, e.g. `/api/voice/incoming`. */
   path: string;
   /** Raw query string without `?`, or "". */
@@ -111,7 +113,7 @@ export function verifyTwilioSignature(input: SignatureInput): SignatureResult {
   if (!input.signature) return { valid: false, reason: "no_signature" };
   if (!input.authTokens.current) return { valid: false, reason: "no_credentials" };
 
-  const url = signedUrl(input.baseUrl, input.path, input.query, input.hasQuery);
+  const urls = [input.baseUrl, ...(input.sharedBaseUrl ? [input.sharedBaseUrl] : [])].map((base) => signedUrl(base, input.path, input.query, input.hasQuery));
   // A JSON body is not in the signed string at all: Twilio puts a `bodySHA256`
   // in the query, signs the URL, and the body is covered only by that hash.
   const signedParams = input.jsonBody !== undefined ? {} : paramsToObject(input.params ?? new URLSearchParams());
@@ -121,10 +123,13 @@ export function verifyTwilioSignature(input: SignatureInput): SignatureResult {
 
   let matched: "current" | "previous" | null = null;
   for (const [keyUsed, token] of candidates) {
-    if (validateRequest(token, input.signature, url, signedParams)) {
-      matched = keyUsed;
-      break;
+    for (const url of urls) {
+      if (validateRequest(token, input.signature, url, signedParams)) {
+        matched = keyUsed;
+        break;
+      }
     }
+    if (matched) break;
   }
   if (!matched) return { valid: false, reason: "bad_signature" };
 
@@ -144,7 +149,6 @@ export function bodyHash(body: string): string {
   return createHash("sha256").update(Buffer.from(body, "utf8")).digest("hex");
 }
 
-export { constantTimeEquals } from "@/lib/constant-time";
 
 export interface VerificationEvidence {
   result: SignatureResult;

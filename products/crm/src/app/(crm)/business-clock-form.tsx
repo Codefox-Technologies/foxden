@@ -10,19 +10,13 @@ import { setBusinessClockAction } from "./business-clock-actions";
 import { weekdaysInOrder } from "@/common/week-start";
 import { regionName } from "@/common/phone-regions";
 
-/** By weekday number (0 Sunday), drawn from the day the week starts on. */
+/** By weekday number (0 Sunday). */
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const LONG_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 const checkCls = "size-4 shrink-0 accent-[var(--fx-accent-fill)]";
 
-/**
- * The instance's business clock: the time zone, the dialling region, and since
- * the working week, hours and holidays (Corwin, Decisions 8 and 9), and
- * the day the week starts on. A field the box sets
- * (BUSINESS_TIMEZONE, PHONE_REGION, BUSINESS_WEEK, BUSINESS_HOURS,
- * BUSINESS_HOLIDAYS, BUSINESS_WEEK_START) is shown as text: it is changed there.
- */
+/** A field the box sets by variable is shown as text: it is changed there. */
 export function BusinessClockForm({ timeZone, phoneRegion, week, hours, holidays, weekStart, zones, zoneChosen, regions, pinned }: {
   timeZone: string;
   /** Whether anybody picked the zone; until then the picker starts on the browser's own. */
@@ -41,8 +35,7 @@ export function BusinessClockForm({ timeZone, phoneRegion, week, hours, holidays
   const toastWords = useTranslations("common.toast");
   useCloseDialogOnSuccess(formRef, pending, state.error, toastWords("clockSaved"));
   const onServer = (variable: string) => `Set on the server (${variable}).`;
-  // Nobody has picked a zone yet: offer the one this browser is in, read after
-  // mount so the server's render and the first client render agree.
+  // Read after mount so the server's render and the first client render agree.
   const [zone, setZone] = useState(timeZone);
   useEffect(() => {
     if (zoneChosen || pinned.timeZone) return;
@@ -51,7 +44,6 @@ export function BusinessClockForm({ timeZone, phoneRegion, week, hours, holidays
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <form ref={formRef} action={action} className="space-y-4">
-      {/* Two to a row in the wide dialog, so the whole clock fits a laptop screen (Corwin). */}
       <div className="grid items-start gap-4 sm:grid-cols-2">
       <Field label="Business time zone" hint={pinned.timeZone ? onServer("BUSINESS_TIMEZONE") : "The working day, due dates, SLAs and every date on screen run on it."}>
         {pinned.timeZone ? <p className="text-sm font-medium">{timeZone}</p> : (

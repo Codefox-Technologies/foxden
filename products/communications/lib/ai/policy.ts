@@ -11,7 +11,7 @@ import { latestPassingEvaluation } from "./evaluations";
 import { AI_BLOCKED_WORDS, autoNeedsEvaluationWords } from "./reasons";
 import type { AiBlock, AiEvaluationRecord, AiMode, AiPolicy, AiRunRow, AutoStatus } from "./types";
 
-export const DEFAULT_SOCIAL_LINE = "Hi, I'm {agent}. Ask me a question and I'll answer from the approved sources.";
+const DEFAULT_SOCIAL_LINE = "Hi, I'm {agent}. Ask me a question and I'll answer from the approved sources.";
 export const DEFAULT_STILL_WAITING_LINE = "Someone from the team will reply here. Meanwhile I can answer questions from the approved sources.";
 
 export type PolicyRow = { mode: AiMode; revision: number; agent_name: string; handoff_message: string; auto_daily_limit: number; auto_conversation_guard: number;
@@ -45,15 +45,10 @@ export async function afterHandoffGate(db: Database, conversationId: string, ans
   return staff.length === 0;
 }
 
-// The one invalidation that is not a handoff: the conversation version moved
-// only because newer visitor messages arrived. The conversation is still the
-// agent's (or waiting on the agent's own handoff under the after-handoff gate),
-// no staff member has written since the run was created, and the newest message
-// is the visitor's, written after the run was created — a version bump with no
-// newer visitor message (an assignment, a status change) is not a supersede,
-// and the run's own triggering message ties with it on created_at. Every other
-// conversation_changed — a takeover, a resolution — keeps the handoff
-// behaviour. Read by the worker at claim and at dispatch.
+// The one invalidation that is not a handoff: the version moved only because newer visitor messages arrived, the
+// conversation is still the agent's, and no staff member has written since the run was created. A version bump with
+// no newer visitor message (an assignment, a status change) is not a supersede. The run's own triggering message ties
+// with it on created_at.
 export async function supersededByVisitor(db: Database, run: AiRunRow): Promise<boolean> {
   const rows = await db.execute(sql`
     select c.version, c.handled_by, c.status, p.answer_after_handoff
@@ -145,7 +140,7 @@ export async function setAiPolicy(db: Database, actor: StaffUser, input: { inbox
         social_reply = excluded.social_reply, social_line = excluded.social_line, clarify_once = excluded.clarify_once,
         answer_after_handoff = excluded.answer_after_handoff, still_waiting_line = excluded.still_waiting_line, closer_line = excluded.closer_line,
         conversational = excluded.conversational, revision = ai_policies.revision + 1`);
-    // Every change of mode, in any direction, for Admin's Activity log (app/api/admin/activity).
+    // Every change of mode, in any direction, for Admin's Activity log.
     if (input.mode !== current.mode) {
       await tx.execute(sql`insert into audit_events (id, inbox_id, actor_user_id, action, details)
         values (${randomUUID()}, ${input.inboxId}, ${live.id}, 'assistance_mode_changed', ${JSON.stringify({ from: current.mode, to: input.mode })}::jsonb)`);
@@ -161,16 +156,6 @@ export async function setAiPolicy(db: Database, actor: StaffUser, input: { inbox
 // Used by worker finalization, read views and the real staff send transaction.
 // Mutations call this only after inbox → conversation → run locks.
 export async function runInvalidReason(db: Database, run: AiRunRow): Promise<string | null> {
-  if (run.origin === "system") {
-    // A summary Culpeo asked for on its own behalf, for a Slack card (lib/slack/summary.ts). There is no actor to
-    // check and no knowledge to cite, and — unlike every other origin — the conversation's version is deliberately
-    // not a reason to abandon it: a summary of a conversation that has since had another message is still a
-    // summary, and the card says how many messages came after it. What it needs is the conversation and a provider.
-    const rows = await db.execute(sql`select 1 from conversations where id = ${run.conversation_id}`);
-    if (!rows.length) return "conversation_changed";
-    if (!aiAvailable()) return "ai_unavailable";
-    return null;
-  }
   if (run.origin === "agent") {
     const rows = await db.execute(sql`
       select c.version, c.handled_by, c.status, i.knowledge_revision, p.mode, p.revision, p.answer_after_handoff

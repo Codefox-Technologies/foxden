@@ -5,16 +5,8 @@ import { barFraction } from "@codefox/shared/charts/geometry";
 import type { VizFamily } from "@/common/tones";
 import { RecordCard } from "./parts";
 
-/**
- * Time in each stage, for one record (Bastian): the days it spent in
- * each step of the sales cycle it reached, the one it is in counting up, and
- * the total from Discovery booked (or its opening) to the close or to now. The
- * opportunity page and the lead page draw the same card from
- * `recordCycleTimes`, which is what get_deal and get_lead return as `stageTimes`.
- */
-/** `family`: whose stages these are (a lead's on a lead page); the current one's bar wears that hue, the pipeline's by default. */
+/** `family`: whose stages these are; the current one's bar wears that hue, the pipeline's by default. */
 export async function StageTimesCard({ cycle, locale, family }: { cycle: RecordCycle; locale?: string; family?: VizFamily }) {
-  // An opportunity made straight into a closed stage spent no time in any step.
   if (cycle.steps.length === 0) return null;
   const t = await getTranslations("record.stageTimes");
   const peak = Math.max(0, ...cycle.steps.map((s) => s.days));
@@ -32,7 +24,6 @@ export async function StageTimesCard({ cycle, locale, family }: { cycle: RecordC
             <div className="flex items-baseline justify-between gap-3 text-sm">
               <span className={cx("flex min-w-0 items-center gap-1.5", step.current ? "font-semibold" : "text-foreground/80")}>
                 <span className="truncate">{step.label}</span>
-                {/* Now is ink, never the accent (den canon v9, 6). */}
                 {step.current ? <Badge tone="outline">{t("now")}</Badge> : null}
               </span>
               <span className="shrink-0 font-medium tabular-nums">{t("days", { n: formatDays(step.days) })}</span>

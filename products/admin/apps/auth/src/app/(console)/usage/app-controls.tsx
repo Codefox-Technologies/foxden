@@ -10,10 +10,11 @@ import { ConsoleRowActions } from "@/components/row-actions";
 import { appDisplayName } from "@/components/app-mark";
 import { Badge, Card, Field, Input, Mono, Select } from "@/components/ui";
 import { DEFAULT_LIMITS, type AppLimits } from "@/modules/llm/limits";
-import { AUDIO_ROUTE_MAX_OUTPUT_TOKENS, type AudioTier } from "@/modules/llm/audio-routing";
+import type { AudioTier } from "@/modules/llm/audio-routing";
 import { EVALUATION_REQUIRED } from "@/modules/llm/evaluated";
-import { modelsByProvider, speechModels, embeddingModels, transcriptionModels } from "@/modules/llm/pricing";
-import { PROVIDERS, isChatProvider, isClassifierProvider, type ProviderId } from "@/modules/llm/providers";
+import { offersImages } from "@/modules/llm/readiness";
+import { modelsByProvider, speechModels, embeddingModels, imageModels, transcriptionModels } from "@/modules/llm/pricing";
+import { PROVIDERS, isChatProvider, type ProviderId } from "@/modules/llm/providers";
 import {
   resetLlmRoutingPolicyAction,
   updateLlmAppLimitsAction,
@@ -21,31 +22,28 @@ import {
   updateLlmRoutingPolicyAction,
 } from "../actions";
 import type { TierRow } from "./app-routing";
+import { updateLlmImagesAction } from "./image-actions";
 import { resetEvaluationWarning } from "./evaluated-models";
 
 /**
- * The two cards of `/usage/[app]` that change something: the ceilings and the routing of ONE product, each field
- * showing what is in force and each form saving in place. They sit here rather than in the page so a test can
- * render them without a database.
- *
- * Owner-only writes: `canWrite` decides what is drawn, `requireOwner()` in
- * every action is still the authority. A member sees the same values as text.
+ * Apart from the page so a test can render them without a database. `canWrite` decides what is drawn;
+ * `requireOwner()` in every action is the authority.
  */
 
-/** What each tier is for, in the words of the people who set it. */
 const TIER_HELP: Record<TierRow["tier"], string> = {
   fast: "Quick, cheap chat completions.",
   best: "The strongest chat model, for work that justifies the cost.",
   realtime: "Live, in-call assistance where latency matters.",
-  decide: "The classifier (probabilities, not text).",
   transcribe: "Speech to text, for call and meeting audio.",
   speak: "Text to speech, for spoken prompts.",
   embed: "Text to vectors, for hybrid search.",
+  image: "A picture from a prompt, for emails.",
 };
 
-// Ceilings
-
-/** The switch and the two ceilings: one form, one Save. The page header says whether AI is on. */
+/**
+ * Pictures have their own switch, saved on its own, so they can stop while the rest of the product's AI goes
+ * on.
+ */
 export function AppCeilingsCard({
   app,
   limits,
@@ -103,7 +101,23 @@ export function AppCeilingsCard({
           <ReadValue label="AI" value={limits.enabled ? "On" : "Off"} />
           <ReadValue label="Calls per day" value={limits.dailyCallLimit.toLocaleString()} />
           <ReadValue label="Spend cap, 30 days" value={`$${spendUsd}`} />
+          {offersImages(app) && <ReadValue label="Pictures" value={limits.imagesEnabled ? "On" : "Off"} />}
         </dl>
+      )}
+      {canWrite && offersImages(app) && (
+        <div className="border-t border-line px-4 py-4">
+          <ActionForm action={updateLlmImagesAction} submitLabel="Save pictures" submitAriaLabel="Save pictures for this product">
+            <input type="hidden" name="app" value={app} />
+            <FormGrid columns={3}>
+              <Field label="Pictures" hint="Off refuses every picture this product asks for; the rest of its AI carries on.">
+                <Select name="imagesEnabled" required aria-label="Pictures for this product" defaultValue={limits.imagesEnabled ? "true" : "false"}>
+                  <option value="true">On</option>
+                  <option value="false">Off</option>
+                </Select>
+              </Field>
+            </FormGrid>
+          </ActionForm>
+        </div>
       )}
     </Card>
   );
@@ -118,9 +132,6 @@ function ReadValue({ label, value }: { label: string; value: string }) {
   );
 }
 
-// Routing
-
-/** One row per tier this product uses: the model in force, saved on its own. A tier nobody chose runs the built-in model. */
 export function AppRoutingCard({
   app,
   tiers,
@@ -179,8 +190,8 @@ function TierSection({
           {row.provider === null && <Badge tone="warn">unknown model</Badge>}
           {row.provider !== null && !row.keySet && <Badge tone="warn">{`${vendor}: no key`}</Badge>}
           {canWrite && row.overridden && (
-            // Revert this pair to policy.ts's fallback. Confirmed because it silently changes which model bills the
-            // next call for a live product. Outside the Save form: a form cannot hold another.
+            // Confirmed, because it silently changes which model bills the next call. Outside the Save form: a form cannot
+            // hold another.
             <ConsoleRowActions
               label={`Actions for ${row.tier} routing`}
               actions={[
@@ -196,12 +207,18 @@ function TierSection({
         </div>
       </div>
 
+      {row.retired && (
+        // The chosen model was shut down by its vendor and the gateway already uses the default, so the owner is told.
+        <p className="fx-hint">
+          <Mono>{row.retired}</Mono> was chosen here, but its vendor no longer offers it, so this tier uses <Mono>{row.model}</Mono>. Choose
+          another model and save to make that your own choice.
+        </p>
+      )}
       {canWrite ? (
         <ActionForm
           action={row.kind === "audio" ? updateLlmAudioRoutingAction : updateLlmRoutingPolicyAction}
           submitLabel="Save"
-          // One Save and one Model per tier on the page: each is named for its tier, so a list of the page's
-          // controls does not read "Save, Save, Save". Plain, not primary: the page has one per tier.
+          // Named for its tier, so a list of the page's controls does not read "Save, Save, Save".
           submitAriaLabel={`Save ${row.tier} routing`}
         >
           <input type="hidden" name="app" value={app} />
@@ -225,21 +242,8 @@ function TierSection({
                 />
               </Field>
             )}
-            {/* The classifier returns probabilities, not tokens, but the row
-                stores a ceiling all the same; a hidden one keeps the form to
-                the one field that means something. */}
-            {row.kind === "classify" && (
-              <input
-                type="hidden"
-                name="maxOutputTokens"
-                value={row.maxOutputTokens ?? AUDIO_ROUTE_MAX_OUTPUT_TOKENS}
-              />
-            )}
           </FormGrid>
-          {/* Only read for a pair in EVALUATION_REQUIRED, and only once the
-              save has warned: the warning names the model and what the
-              product does on it, so ticking this is a decision made with
-              that sentence on screen. */}
+          {/* Shown only once the save has warned, so ticking it is a decision made with the warning on screen. */}
           {requirement && (
             <Checkbox className="mt-4" name="routeAnyway" label={<>Route anyway, even to a model not marked evaluated: this tier writes {requirement.answers}</>} />
           )}
@@ -255,14 +259,15 @@ function TierSection({
   );
 }
 
-/** The select's options for a tier: only models that tier may route to, with the one in force always present. */
+/** Only models the tier may route to, with the one in force always present. */
 function ModelOptions({ row, configured }: { row: TierRow; configured: readonly string[] }) {
   const label = (provider: ProviderId) =>
     `${PROVIDERS[provider].label}${configured.includes(provider) ? "" : " (key not set)"}`;
 
   if (row.kind === "audio") {
     const tier = row.tier as AudioTier;
-    const models = tier === "transcribe" ? transcriptionModels() : tier === "embed" ? embeddingModels() : speechModels();
+    const models =
+      tier === "transcribe" ? transcriptionModels() : tier === "embed" ? embeddingModels() : tier === "image" ? imageModels() : speechModels();
     return (
       <>
         {models.map(({ model, provider }) => (
@@ -275,17 +280,12 @@ function ModelOptions({ row, configured }: { row: TierRow; configured: readonly 
     );
   }
 
-  const wanted = row.kind === "classify" ? isClassifierProvider : isChatProvider;
-  const groups = modelsByProvider().filter(({ provider }) => wanted(PROVIDERS[provider]));
+  const groups = modelsByProvider().filter(({ provider }) => isChatProvider(PROVIDERS[provider]));
   return (
     <>
       {groups.map(({ provider, models }) => (
-        // Unreachable vendors stay VISIBLE and unselectable: the estate's model
-        // list is the same everywhere, and hiding them would read as "we
-        // dropped Gemini" rather than "this box has no Gemini key". The
-        // optgroup's own label carries the reason in text, so `disabled` is
-        // never the only signal. Saving one anyway is refused server-side
-        // (policy.ts). The model in force is never disabled, so the form
+        // Unreachable vendors stay visible and unselectable, with the reason in the label, so `disabled` is never the
+        // only signal. The server refuses one anyway (policy.ts). The model in force is never disabled, so the form
         // opens on it.
         <optgroup key={provider} label={label(provider)}>
           {models.map((model) => (
@@ -299,7 +299,6 @@ function ModelOptions({ row, configured }: { row: TierRow; configured: readonly 
   );
 }
 
-/** Shown in place of the cards when no vendor is reachable at all. */
 export function GatewayNotConfigured() {
   return (
     <Card>

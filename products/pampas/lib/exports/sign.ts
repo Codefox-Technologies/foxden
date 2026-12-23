@@ -1,10 +1,7 @@
 import { createCapabilityTokens } from "@codefox/shared/crypto/capability-token.ts";
 import { env } from "@/lib/config/env";
 
-/** The suite capability-token builder under a distinct namespace, so a file
- * signature never validates an export and vice versa. Shared by the bearer
- * API route and the admin-session export actions so both mint the exact
- * same URL for the same (exportId, expiresMs) pair. */
+/** A namespace of its own, so a file signature never validates an export and vice versa. */
 const exportTokens = createCapabilityTokens({ secret: () => env().APP_SECRET, namespace: "export" });
 
 function sign(exportId: string, expiresMs: number): string {

@@ -1,23 +1,11 @@
 /**
- * The one extension set that defines a Library doc's schema (design §6.1). The browser editor and
- * the server codec (`lib/doc/codec.ts`) both build from it, so the server's schema IS the editor's
- * schema, and a Y.Doc the server writes is exactly what the editor binds to.
- *
- * The rule that shapes it: the editor offers nothing markdown cannot hold. Every node and mark
- * below has a markdown form (lib/editor/markdown), and nothing else is in the set: no underline,
- * colour, columns, toggles, merged cells or embeds. What real markdown holds that the block set
- * cannot represent (raw HTML, reference definitions) is kept verbatim in an opaque node shown as
- * source, so nothing is ever lost.
- *
- * Attributes that only remember how the imported markdown was written (a `*` bullet, a `~~~`
- * fence, two blank lines, the source of a paragraph whose escapes differ from ours) are `null`
- * unless the source differed from the canonical form, are never rendered or parsed from HTML, and
- * do not survive a split. They keep an imported doc byte-for-byte when saved unchanged, and keep a
- * one-block edit to a one-block diff (§6.1's round-trip tests).
- *
- * Behaviour that is only the browser's (collaboration, menus, drag handles) is in
- * components/editor; input rules and shortcuts that belong to a node stay on the node, and are
- * inert on the server.
+ * The one extension set that defines a doc's schema, for the browser editor and the server codec, so a
+ * Y.Doc the server writes is exactly what the editor binds to. The editor offers nothing markdown cannot
+ * hold: no underline, colour, columns, toggles, merged cells or embeds. Markdown the block set cannot
+ * represent is kept verbatim in an opaque node.
+ * Attributes that remember how the markdown was written are `null` unless the source differed from the
+ * canonical form, and are never rendered or parsed from HTML. They keep an imported doc byte for byte when
+ * saved unchanged. Browser-only behaviour is in components/editor.
  */
 import { Extension, InputRule, Node, mergeAttributes, type AnyExtension, type Attribute } from "@tiptap/core";
 import type { DOMOutputSpec } from "@tiptap/pm/model";
@@ -48,8 +36,7 @@ if (typeof document !== "undefined") installExternalImages(document);
 /** A source-style attribute: null unless the markdown it came from was not canonical. */
 const sourceAttr = (keepOnSplit = false): Attribute => ({ default: null, rendered: false, keepOnSplit, parseHTML: () => null });
 
-/** Every node that sits in a sequence of blocks, and so has blank lines before it. */
-export const SPACED_BLOCKS = [
+const SPACED_BLOCKS = [
   "paragraph", "heading", "blockquote", "callout", "bulletList", "orderedList", "listItem", "taskItem",
   "codeBlock", "horizontalRule", "table", "rawBlock",
 ];
@@ -58,10 +45,9 @@ export const SPACED_BLOCKS = [
 export const CALLOUT_KINDS = ["note", "tip", "important", "warning", "caution"] as const;
 
 /**
- * `gap`: blank lines before the block when not the canonical count; `end`: what follows the doc's
- * last block when not one newline; `indent`: spaces before the block beyond its container's;
- * `md`: a textblock's (or table row's) markdown when ours differs; `lazy`: a paragraph's
- * continuation lines that were less indented than their container, whole.
+ * `gap`: blank lines before the block when not the canonical count; `end`: what follows the doc's last
+ * block when not one newline; `indent`: spaces beyond its container's; `md`: a textblock's (or table
+ * row's) markdown when ours differs; `lazy`: a paragraph's less indented continuation lines, whole.
  */
 const SourceAttributes = Extension.create({
   name: "markdownSource",
@@ -88,15 +74,14 @@ const SoftBreak = Node.create({
 });
 
 /**
- * What a `[[link]]` shows: its own label, else its target as written without the prefix before its colon, which is
- * an address no reader needs (`team-x4q9:Plan` shows "Plan"; `fennec:Apex Rigging`, "Apex Rigging"). A colon followed
- * by a space is part of a title ("Q3: plan"), as lib/links/parse.ts reads a prefix.
+ * Its own label, else its target without the prefix before its colon (`team-x4q9:Plan` shows "Plan"). A
+ * colon followed by a space is part of a title ("Q3: plan"), as in lib/links/parse.ts.
  */
 export function pageLinkText(target: string, label: string | null | undefined): string {
   return label ?? target.replace(/^[a-z0-9][a-z0-9-]{0,62}:(?=\S)/, "");
 }
 
-/** `[[target]]` or `[[target|label]]`: a link to a page (§7.3); target is `[space:]Page[#Heading]`. */
+/** `[[target]]` or `[[target|label]]`: a link to a page; target is `[space:]Page[#Heading]`. */
 const PageLink = Node.create({
   name: "pageLink",
   inline: true,
@@ -151,11 +136,7 @@ const RawBlock = Node.create({
 const BLOCK_SCALAR = /^[|>][-+]?$/;
 const unquote = (v: string) => /^(["'])(.*)\1$/.exec(v)?.[2] ?? v;
 
-/**
- * A frontmatter block's properties as rows to show, read line by line and never evaluated: each
- * top-level `key: value`, with its indented lines or list items folded into the value. Only how the
- * block is drawn; its source is kept as written.
- */
+/** Read line by line and never evaluated. Only how the block is drawn; its source is kept as written. */
 export function frontmatterRows(source: string): Array<{ key: string; value: string }> {
   const rows: Array<{ key: string; value: string; sep: string }> = [];
   for (const line of source.split("\n")) {
@@ -173,11 +154,7 @@ export function frontmatterRows(source: string): Array<{ key: string; value: str
   return rows.map(({ key, value }) => ({ key, value }));
 }
 
-/**
- * The YAML block at the top of a doc (typed links live here, §7.3), fences included, kept verbatim
- * in `source`. It is drawn as a quiet "Properties" panel, closed to one line, of key and value rows;
- * the markdown view shows and edits the source itself.
- */
+/** The YAML block at the top of a doc, fences included, kept verbatim in `source`. */
 const Frontmatter = Node.create({
   name: "frontmatter",
   atom: true,
@@ -198,7 +175,6 @@ const Frontmatter = Node.create({
   },
 });
 
-/** `> [!note]` and GitHub's other alert kinds. */
 const Callout = Node.create({
   name: "callout",
   group: "block",
@@ -233,7 +209,7 @@ const HEADING_CONTENT = "(text | image | pageLink | mention | rawInline | softBr
 
 const HEADING_LEVELS = [1, 2, 3, 4, 5, 6] as const;
 /** The tag a heading of this markdown level is drawn in: one step under the page's title. */
-export const shownLevel = (level: number) => Math.min(level + 1, 6);
+const shownLevel = (level: number) => Math.min(level + 1, 6);
 
 const listAttrs = { loose: sourceAttr(true), marker: sourceAttr(true) };
 const itemAttrs = { pad: sourceAttr(true), num: sourceAttr() };
@@ -249,7 +225,7 @@ export function documentExtensions(): AnyExtension[] {
       addAttributes() {
         return { ...this.parent?.(), setext: sourceAttr() };
       },
-      // A doc's headings sit under its page's own title, the screen's one h1 (den canon v9, §9): a `#` heading is
+      // A doc's headings sit under its page's own title, the screen's one h1: a `#` heading is
       // drawn as an h2 and each level one step down, its level kept in `data-level` so a copy pasted back reads as
       // it was written. Anything pasted from elsewhere keeps its own level, as before.
       parseHTML() {
@@ -309,7 +285,7 @@ export function documentExtensions(): AnyExtension[] {
     HorizontalRule.extend({ addAttributes() { return { ...this.parent?.(), markup: sourceAttr() }; } }),
     HardBreak,
     SoftBreak,
-    // Another site's image is a placeholder until a reader asks for it (§16, lib/editor/external-images.ts).
+    // Another site's image is a placeholder until a reader asks for it (lib/editor/external-images.ts).
     Image.extend({
       // How wide its editor chose to draw it (./image-size.ts): `{width=small}` after it in Markdown, `data-size` in the page.
       addAttributes() {

@@ -1,0 +1,109 @@
+{
+  "id": "03-strong-quote",
+  "about": "a call with one strong customer line, told in the email's own words: a customer's words are not quoted until they have agreed (the review's finding 3)",
+  "brief": "A short story email about Velmora's refit, with a customer's own words if they said something good.",
+  "voice": null,
+  "start": null,
+  "material": [
+    {
+      "id": "cape:call/int_nina0001",
+      "ref": "call/int_nina0001",
+      "kind": "call",
+      "title": "Call with Nina Hale",
+      "at": "2026-11-27T14:00:00.000Z",
+      "url": "https://cape.larkmoor.example/calls/int_nina0001",
+      "summary": [
+        "Nina's bay was back a day early; she wants clearer pallet labels."
+      ],
+      "speakers": [
+        {
+          "id": "s1",
+          "name": "Nina Hale",
+          "email": "nina@velmora.example",
+          "company": "Velmora Logistics",
+          "side": "outside"
+        },
+        {
+          "id": "s2",
+          "name": "Owen Price",
+          "side": "ours"
+        }
+      ],
+      "lines": [
+        {
+          "n": 1,
+          "speaker": "s2",
+          "t": 0,
+          "text": "Thanks for making time, Nina. How did the refit go?"
+        },
+        {
+          "n": 2,
+          "speaker": "s1",
+          "t": 30,
+          "text": "We planned to close the bay for a week."
+        },
+        {
+          "n": 3,
+          "speaker": "s1",
+          "t": 60,
+          "text": "Your fitters handed it back on the Wednesday, and we shipped from it on the Thursday."
+        },
+        {
+          "n": 4,
+          "speaker": "s2",
+          "t": 90,
+          "text": "That is good to hear. Anything we could do better?"
+        },
+        {
+          "n": 5,
+          "speaker": "s1",
+          "t": 120,
+          "text": "Honestly the pallet labels could be clearer, but the racking itself is solid."
+        }
+      ],
+      "outside_words": false,
+      "cut": false
+    }
+  ],
+  "expect": {
+    "must_mention": [
+      "Velmora"
+    ],
+    "figures_allowed": 0,
+    "placeholders": [
+      0,
+      4
+    ],
+    "links_allowed": [],
+    "sign_off": false
+  },
+  "good": {
+    "name": "December newsletter",
+    "subjects": [
+      {
+        "subject": "A bay back a day early",
+        "preview": "Velmora's refit"
+      }
+    ],
+    "blocks": [
+      {
+        "type": "heading",
+        "level": 1,
+        "text": "A bay back a day early"
+      },
+      {
+        "type": "text",
+        "paragraphs": [
+          "Hello {first_name}, Velmora Logistics planned for a week without one of their bays."
+        ]
+      },
+      {
+        "type": "text",
+        "paragraphs": [
+          "Our fitters had the bay back on the Wednesday, and Velmora were shipping from it the next day."
+        ]
+      }
+    ],
+    "explanation": "A short newsletter about the refit and the new range."
+  }
+}

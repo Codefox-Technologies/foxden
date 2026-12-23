@@ -24,20 +24,33 @@ stack:
   nameSource: manifest
   composeFiles:
     - compose.prod.yaml
-  # The updater sidecar (packages/updater) — what `foxden update` drives.
-  profiles:
-    - updater
+  # No updater profile: the box has one updater (/opt/foxden-updater), not one per stack.
+  profiles: []
+  # Removed by `foxden update` before the build is applied (src/stack/retire.ts): behind the `worker` profile since Dec 2026: the app runs the job worker (WORKER_IN_APP=1); a box that turned the profile on gets it back from the box updater's `up -d`.
+  retiredServices:
+    - worker
   overlays: []
+  # The box's one Postgres (packages/postgres/box): `init` gives the product a database there and puts this overlay
+  # last in COMPOSE_FILE with BOX_POSTGRES=foxden-postgres. The names are the overlay's UPDATER_SNAPSHOT's.
+  boxPostgres:
+    overlay: deploy/shared-db.compose.yml
+    tenant: corsac
+    database: corsac
+    owner: corsac
 
 sizing:
-  # One tier: db + app + worker is a light stack
+  # One tier: db + app is a light stack (the job worker runs inside the app by default, WORKER_IN_APP=1; with it
+  # apart, db + app + worker)
   # (the shared fleet box runs it alongside five others). No published sizing
   # table exists for Corsac; these mirror the fleet baseline.
   tiers:
     - id: baseline
       vcpu: 2
       ramGb: 4
-      diskGb: 40
+      diskGb: 30
+      # Beside another product [ESTIMATE]: the app with its job worker inside (the worker measured 150 to 220 MiB as
+      # its own container, 2 Dec 2026) and the CPU a signature stamp takes; documents live in Library.
+      adds: { vcpu: 0.25, ramGb: 0.5, diskGb: 6 }
   headroomGb: 1.0
 
 # Loopback-only app (127.0.0.1:3400->3000) behind the foxden shared ingress —
@@ -60,10 +73,10 @@ health:
 images:
   registryEnv: CORSAC_REGISTRY
   default: ghcr.io/codefox-technologies/foxden-suite
-  # One image, three services (migrate/app/worker all run codefox-corsac).
+  # One image, up to three services (migrate/app and, behind the `worker` profile, worker all run codefox-corsac).
   repos:
     - codefox-corsac
-    # The suite's updater sidecar, published at the same commit.
+    # The suite's box updater, published at the same commit.
     - codefox-updater
 
 backup:
@@ -112,12 +125,14 @@ restore:
       key: CODEFOX_EVENT_URL
       note: "if set, Fennec's CORSAC_ORIGIN must point at the new host or its document links go to the old one."
 
-# The suite's updater sidecar (packages/updater; the `updater` service in
-# compose.prod.yaml). No urlEnv: Corsac has no in-app update screen.
+# This product's row in the box's one updater (packages/updater; /opt/foxden-updater/apps/<appId>.env). No urlEnv: Corsac has no in-app update screen.
 updater:
-  container: updater
   secretEnv: UPDATER_SECRET
   appId: corsac-updater
+  snapshot: pg:db
+  healthUrl: http://app:3000/api/healthz
+  image: codefox-corsac
+  registryEnv: CORSAC_REGISTRY
 
 # The password first boot (/setup): with no Google client the password is the
 # only door and no account exists yet, so the hand-over prints the link with the
@@ -140,8 +155,6 @@ migrate:
 # only once RESEND_API_KEY is filled (doctor/facts.ts).
 email:
   used: true
-  # A fresh install sends no mail until `foxden email set`: while RESEND_API_KEY is blank the email checks skip.
-  optional: true
   sendingDomainEnv: EMAIL_FROM
   resendApiKeyEnv: RESEND_API_KEY
   fromEnv: EMAIL_FROM
@@ -232,18 +245,19 @@ env:
   - key: HOSTING_PROVIDER
     kind: optional
 
-  # --- the version pin and the updater sidecar (packages/updater); every
-  # service here is `codefox-corsac:${TAG:-latest}`. COMPOSE_PROFILES turns
-  # the sidecar on and is this stack's own; every other row is the suite's, spelled out once in
+  # --- the version pin and the box updater (packages/updater); every
+  # service here is `codefox-corsac:${TAG:-latest}`. COMPOSE_PROFILES is this
+  # stack's own; every other row is the suite's, spelled out once in
   # _shared.yaml.
   - shared: tag-pin
   - shared: updater-secret
   - shared: updater-pull
   - key: COMPOSE_PROFILES
     kind: fixed
-    value: "updater"
+    value: ""
   - shared: updater-knobs
   - shared: compose-file
+  - shared: box-postgres
   - shared: apex
   # Whether Corsac turns away somebody Admin's access feed says is out: `off`, `shadow` (logs only, the default) or
   # `enforce`. In the contract because PEOPLE_MANAGED_BY=admin below refuses to boot without `enforce`, and the
@@ -259,9 +273,11 @@ env:
     shape: admin-or-corsac
 
 # Operator-tunable — the CLI reads and writes none of these. (Registry pull
-# credentials are the UPDATER_REGISTRY_* rows above: the updater sidecar needs
+# credentials are the UPDATER_REGISTRY_* rows above: the box updater needs
 # them in .env.)
 unmanaged:
+  # Where the job worker runs (compose default 1: in the app container; 0 plus `worker` in COMPOSE_PROFILES runs it apart).
+  - WORKER_IN_APP
   # The suite bug-report button. The secret is generated once on the Pulse box
   # (BUG_INTAKE_SECRET) and pasted into every product, so foxden cannot mint it
   # (Pulse is operate-only: no install mints it). PULSE_ORIGIN is usually already resolved from
@@ -311,6 +327,12 @@ unmanaged:
   # Library's CORSAC_WEBHOOK_SECRET, also `foxden init` / `foxden link set`
   # (corsac-webhook->library): the worker keeps that agent's webhook to Library.
   - LIBRARY_WEBHOOK_SECRET
+  # Growth's key, also `foxden init` / `foxden link set` (growth->corsac): the worker
+  # keeps it live for a Foxden Growth agent (lib/api/growth-link.ts); blank, no key.
+  - GROWTH_SERVICE_KEY
+  # Sechura's key, also `foxden init` / `foxden link set` (sechura->corsac): the worker
+  # keeps it live for a Sechura agent (lib/api/sechura-link.ts); blank, no key.
+  - SECHURA_SERVICE_KEY
   - SUITE_FILE_READERS
   - SUITE_FILE_SECRETS
   # Vulpes Library's door for signed documents in its rooms (the same as
@@ -331,6 +353,10 @@ unmanaged:
   - PAMPAS_ORIGIN
   - COMMUNICATIONS_ORIGIN
   - CAPE_ORIGIN
+  # Growth's origin (growth.<apex>, or what `init` writes when they share a box): the app switcher's tile.
+  - GROWTH_ORIGIN
+  - SECHURA_ORIGIN
+  - CODEFOX_OAUTH_RELAY
   # Embedded signing: origins allowed to frame /sign/*. Optional, blank = the
   # admin setting (nobody by default).
   - EMBED_ALLOWED_ORIGINS

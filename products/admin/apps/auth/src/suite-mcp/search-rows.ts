@@ -1,43 +1,27 @@
 /**
- * Palette rows from a search tool's text answer.
- *
- * `SEARCH_TARGETS` (toolindex.ts) names the tools the palette's "search" op runs, and every one of them has a parser
- * here (search-rows.test.ts fails a target without one). Each answers with JSON text (sometimes followed by a second
- * text block, the untrusted-content note, which the gateway joins with a newline), and each product has its own page
- * for the record. This turns one answer into `{ label, hint?, href }` rows with an
- * absolute href into that product, or null when the text is not the shape the tool is known to answer with (the
- * palette then shows the raw text).
- *
- * Rows carry only short fields (a name or title, a kind, a status, a date). Anything a person typed at length (a
- * summary, a snippet, a message preview) is never read here, and a title is clipped. Nor is anything a row has no
- * need of: Admin's grants, Cape's recording and AI state.
- *
- * Routes, by product (each is the page the product's own palette or list opens for that record):
- * - Fennec: `/leads/:id` for a person who is still a lead, else `/contacts/:id` (crm-keys.tsx `personHref`);
- *   `/deals/:id`, `/companies/:id`, `/partners/:id`, `/tasks/:id`.
- * - Arctic: `/m/<slug>` from the tool's own `url`, else the legacy `/?meeting=<id>` that app/page.tsx still reads.
- * - Corsac: `/documents/:id`.
- * - Library: `/p/:id` (the tool's own `pageUrl`).
- * - Pulse: `/console/items/:id` (the staff route; `/portal/items/:id` is the client's).
- * - Culpeo: `/inbox?conversation=:id` (components/InboxWorkspace.tsx).
- * - Pampas: `/forms/:id/build` (the forms list's own link for a form; `/forms/:id` has no page).
- * - Cape: `/calls/:id` (the call page, the `pageUrl` its get_call answers with).
- * - Admin: `/people/:id` (the person's record page in this console).
+ * Every tool in `SEARCH_TARGETS` (discover.ts) has a parser here, to `{ label, hint?, href }` rows; null when
+ * the text is not the tool's known shape, and the palette then shows the raw text. The JSON may be followed by
+ * an untrusted-content note.
+ * Rows carry only short fields (a name, a kind, a status, a date). Anything a person typed at length is never
+ * read here, nor is Admin's grants or Cape's recording and AI state.
+ * Each href is the page the product's own palette or list opens: Fennec's lead or contact page by which the
+ * person is, `/console/items/:id` in Pulse (`/portal/items/:id` is the client's), `/forms/:id/build` in Pampas
+ * (`/forms/:id` has no page).
  */
 
-export type SearchRow = { label: string; hint?: string; href: string };
+/**
+ * `later` marks a row the product put after its live ones (an archived record): ranked under every row of the
+ * same standing. Absent means an ordinary row.
+ */
+export type SearchRow = { label: string; hint?: string; href: string; later?: true };
 
-/** Rows kept per tool. */
 export const MAX_ROWS = 8;
 
 type Obj = Record<string, unknown>;
 
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
 
-/**
- * The first JSON value opening with `open` in the text (an object, or for Admin's people an array), tolerating
- * trailing text (a note block) and, for an object, leading words.
- */
+/** Tolerates trailing text (a note block) and, for an object, leading words. */
 function firstJson(text: string, open: "{" | "["): unknown {
   const start = text.indexOf(open);
   if (start < 0) return null;
@@ -63,14 +47,12 @@ function firstJson(text: string, open: "{" | "["): unknown {
 
 const str = (v: unknown): string | undefined => (typeof v === "string" && v.trim() ? v.trim() : undefined);
 
-/** One line, at most `max` characters. */
 function clip(v: unknown, max = 80): string | undefined {
   const s = str(v)?.replace(/\s+/g, " ");
   if (!s) return undefined;
   return s.length > max ? `${s.slice(0, max - 3).trimEnd()}...` : s;
 }
 
-/** `2026-11-09` from an ISO timestamp, else nothing. */
 const day = (v: unknown): string | undefined => str(v)?.match(/^\d{4}-\d{2}-\d{2}/)?.[0];
 
 const joinHint = (...parts: Array<string | undefined>): string | undefined => parts.filter(Boolean).join(" · ") || undefined;
@@ -133,7 +115,7 @@ function arctic(o: Obj, base: string): SearchRow[] | null {
       const path = new URL(str(r.url) ?? "").pathname;
       if (/^\/m\/[^/]+$/.test(path)) href = `${base}${path}`;
     } catch {
-      // No usable url: the legacy query form opens the same meeting.
+      // The legacy query form opens the same meeting.
     }
     return [{ label, hint: day(r.startedAt), href }];
   });
@@ -145,7 +127,9 @@ function corsac(o: Obj, base: string): SearchRow[] | null {
   return documents.flatMap((d) => {
     const id = str(d.id);
     const label = clip(d.title);
-    return id && label ? [{ label, hint: joinHint(clip(d.status, 20), day(d.createdAt)), href: `${base}/documents/${seg(id)}` }] : [];
+    // A match by a person names them: the first recipient whose name or address held the words.
+    const who = (list(d, "recipients") ?? [])[0];
+    return id && label ? [{ label, hint: joinHint(clip(d.statusLabel ?? d.status, 20), who && (clip(who.name, 40) ?? clip(who.email, 40)), day(d.createdAt)), href: `${base}/documents/${seg(id)}` }] : [];
   });
 }
 
@@ -202,6 +186,17 @@ function pampas(o: Obj, base: string): SearchRow[] | null {
   });
 }
 
+function sechura(o: Obj, base: string): SearchRow[] | null {
+  const hits = list(o, "hits");
+  if (!hits) return null;
+  return hits.flatMap((hit) => {
+    const id = str(hit.id);
+    const label = clip(hit.title) ?? clip(hit.displayId);
+    if (!id || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id) || !label) return [];
+    return [{ label, hint: joinHint(clip(hit.displayId, 32), clip(hit.board, 40)), href: `${base}/records/${seg(id)}` }];
+  });
+}
+
 function cape(o: Obj, base: string): SearchRow[] | null {
   const calls = list(o, "calls");
   if (!calls) return null;
@@ -212,6 +207,59 @@ function cape(o: Obj, base: string): SearchRow[] | null {
     const known = isObj(c.contact) ? list(c.contact, "people")?.[0] : undefined;
     const label = clip(known?.name, 60) ?? clip(c.otherParty, 40) ?? (c.direction === "outbound" ? "Outbound call" : "Call");
     return [{ label, hint: joinHint(clip(c.clientLabel, 40), day(c.startedAt)), href: `${base}/calls/${seg(id)}` }];
+  });
+}
+
+// Growth: `/contacts/:id` (a contact of the audience, from its Contacts list); a record found by name opens the
+//   page its answer names when that is a plain `/<section>/<id>` path, else its kind's own page: `/campaigns/:id`,
+//   `/templates/:id`, `/journeys/:id`, `/posts/:id`, `/pages/:id`, `/forms/:id`, `/blog/:id`, `/outreach/:id`
+//   (a sequence), `/segments/:id`.
+function growth(o: Obj, base: string): SearchRow[] | null {
+  const found = list(o, "contacts");
+  if (!found) return null;
+  return found.flatMap((c) => {
+    const id = str(c.contact_id);
+    const label = clip(c.name, 60) ?? clip(c.email, 60);
+    if (!id || !label) return [];
+    return [{ label, hint: joinHint(label === clip(c.email, 60) ? undefined : clip(c.email, 60), clip(c.company, 40), c.do_not_mail ? "do not mail" : undefined), href: `${base}/contacts/${seg(id)}` }];
+  });
+}
+
+const GROWTH_KINDS: Readonly<Record<string, { word: string; route?: string }>> = {
+  campaign: { word: "Campaign", route: "/campaigns" },
+  template: { word: "Template", route: "/templates" },
+  journey: { word: "Journey", route: "/journeys" },
+  post: { word: "Post", route: "/posts" },
+  page: { word: "Page", route: "/pages" },
+  form: { word: "Form", route: "/forms" },
+  blog_post: { word: "Blog post", route: "/blog" },
+  sequence: { word: "Sequence", route: "/outreach" },
+  segment: { word: "Segment", route: "/segments" },
+  plan: { word: "Plan" },
+};
+
+/** One section and one id: nothing absolute, no `..`, no query. */
+const GROWTH_PATH = /^\/[a-z][a-z-]*\/[A-Za-z0-9_-]+$/;
+
+const words = (v: unknown, max: number): string | undefined => clip(str(v)?.replace(/_/g, " "), max);
+
+/** Only the name, kind, state and day are read, never a subject, body or text. */
+function growthRecords(o: Obj, base: string): SearchRow[] | null {
+  const records = list(o, "records");
+  if (!records) return null;
+  return records.flatMap((r) => {
+    const id = str(r.id);
+    const label = clip(r.name, 60);
+    const kind = str(r.kind);
+    if (!id || !label || !kind) return [];
+    const known = GROWTH_KINDS[kind];
+    const path = str(r.path);
+    const trusted = path && GROWTH_PATH.test(path) ? path : undefined;
+    const href = trusted ? `${base}${trusted}` : known?.route ? `${base}${known.route}/${seg(id)}` : undefined;
+    if (!href) return [];
+    const word = known?.word ?? words(kind.charAt(0).toUpperCase() + kind.slice(1), 30);
+    const row: SearchRow = { label, hint: joinHint(word, words(r.state, 30), day(r.day)), href };
+    return [r.archived === true ? { ...row, later: true as const } : row];
   });
 }
 
@@ -226,7 +274,6 @@ function admin(people: Obj[], base: string): SearchRow[] {
 
 type Parser = (text: string, base: string) => SearchRow[] | null;
 
-/** A tool that answers with a JSON object. */
 const fromObject =
   (parse: (o: Obj, base: string) => SearchRow[] | null): Parser =>
   (text, base) => {
@@ -234,16 +281,29 @@ const fromObject =
     return isObj(o) ? parse(o, base) : null;
   };
 
-/**
- * A tool that answers with a JSON array of records (Admin's own tools, `toolText` of a list). The answer is the
- * array itself, so it must open the text: an array inside an object or a sentence is not that list.
- */
+/** The array must open the text: one inside an object or a sentence is not that list. */
 const fromArray =
   (parse: (rows: Obj[], base: string) => SearchRow[]): Parser =>
   (text, base) => {
     const a = text.trimStart().startsWith("[") ? firstJson(text, "[") : null;
     return Array.isArray(a) ? parse(a.filter(isObj), base) : null;
   };
+
+/** Pampas wraps what a respondent typed as `{ source, content }`. */
+const respondent = (v: unknown): unknown => (isObj(v) ? v.content : v);
+
+function pampasResponses(o: Obj, base: string): SearchRow[] | null {
+  const responses = list(o, "responses");
+  if (!responses) return null;
+  return responses.flatMap((r) => {
+    const id = str(r.id);
+    const formId = str(r.formId);
+    if (!id || !formId) return [];
+    const recipient = isObj(r.recipient) ? r.recipient : {};
+    const label = clip(recipient.name, 60) ?? clip(respondent(r.verifiedEmail), 60) ?? clip(recipient.email, 60) ?? "A response";
+    return [{ label, hint: joinHint("Response", clip(r.formName, 40), day(r.submittedAt)), href: `${base}/forms/${seg(formId)}/responses/${seg(id)}` }];
+  });
+}
 
 const PARSERS: Record<string, Parser> = {
   fennec_search_records: fromObject(fennec),
@@ -253,14 +313,15 @@ const PARSERS: Record<string, Parser> = {
   pulse_list_work_items: fromObject(pulse),
   culpeo_list_conversations: fromObject(culpeo),
   pampas_list_forms: fromObject(pampas),
+  pampas_find_responses: fromObject(pampasResponses),
+  sechura_search: fromObject(sechura),
   cape_list_calls: fromObject(cape),
   admin_list_people: fromArray(admin),
+  growth_list_contacts: fromObject(growth),
+  growth_find_records: fromObject(growthRecords),
 };
 
-/**
- * Rows for one search tool's text answer, at most `MAX_ROWS`, hrefs absolute on `origin` (trailing slash tolerated).
- * Null when the tool is not a search target or the text is not its JSON shape.
- */
+/** Null when the tool is not a search target or the text is not its JSON shape. */
 export function searchRows(tool: string, text: string, origin: string): SearchRow[] | null {
   const parse = PARSERS[tool];
   const base = origin.trim().replace(/\/+$/, "");

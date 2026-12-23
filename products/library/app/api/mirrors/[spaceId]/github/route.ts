@@ -2,9 +2,8 @@ import { getDb } from "@/lib/db/client";
 import { receiveDelivery } from "@/lib/mirror/webhook";
 
 /**
- * POST /api/mirrors/<spaceId>/github: a mirrored space's GitHub webhook (§5.7). No session: the
- * delivery is signed with the mirror's own webhook secret, and `receiveDelivery` checks that, a
- * replay and the branch before it asks for a run (lib/mirror/webhook.ts).
+ * No session: the delivery is signed with the mirror's own webhook secret, and `receiveDelivery` checks
+ * that, a replay and the branch before it asks for a run.
  */
 export const runtime = "nodejs";
 

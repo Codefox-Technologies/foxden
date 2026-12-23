@@ -12,13 +12,9 @@ import {
 } from "./roles";
 
 /**
- * The last-admin guard counts admins instance-wide, so this suite has to be
- * the only source of admins while it runs. It gets there WITHOUT deleting
- * anything it did not create: sibling suites seed users that documents,
- * invites and API keys point at, and clearing those (or nulling
- * `documents.owner_id` to get around the FK) breaks fixtures the seal and
- * email suites depend on. Instead: demote whatever admins exist on the way
- * in, restore them on the way out, and delete only this suite's own rows.
+ * The guard counts admins instance-wide, so this suite must hold the only ones while it runs. It demotes the
+ * others and restores them after, and deletes only its own rows: sibling suites' documents, invites and keys
+ * point at theirs.
  */
 let priorAdmins: string[] = [];
 const created: string[] = [];
@@ -33,13 +29,11 @@ async function makeUser(email: string, role: "admin" | "member") {
   return row!;
 }
 
-/** Admins instance-wide — what the last-admin guard counts. */
 async function adminCount() {
   const rows = await db.select({ id: users.id }).from(users).where(eq(users.role, "admin"));
   return rows.length;
 }
 
-/** Drop this suite's own users — a clean slate for the next scenario. */
 async function dropCreated() {
   if (created.length === 0) return;
   await db.delete(users).where(inArray(users.id, created));
@@ -113,11 +107,8 @@ describe("roles", () => {
     const a = await makeUser("a@codefox.ai", "admin");
     const b = await makeUser("b@codefox.ai", "admin");
 
-    // Deterministic interleave: hold the role lock in an outer transaction so
-    // BOTH demotions are provably in flight and blocked before either counts
-    // admins. Release, and they run back to back against the advisory lock.
-    // Without serialization each would read "one other admin remains" from
-    // the same starting state and commit, leaving zero admins.
+    // Hold the role lock in an outer transaction so both demotions are in flight and blocked before either counts
+    // admins. Without serialization each would read "one other admin remains" and commit.
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
     const holder = db.transaction(async (tx) => {
@@ -143,12 +134,7 @@ describe("roles", () => {
   });
 
   it("counts only ACTIVE managers when refusing a demotion", async () => {
-    // The bug this pins: the two guards used to count admins with two
-    // hand-written queries that disagreed. `setUserActive` excluded
-    // deactivated rows; `setUserRole` did not. So an instance whose second
-    // admin had been switched off would correctly refuse to DEACTIVATE its
-    // last working admin, and happily DEMOTE them — two doors into the same
-    // room, one of them unlocked. Both ask `@codefox/shared/access` now.
+    // Demotion and deactivation must count admins the same way: neither may count a switched-off one.
     await dropCreated();
     const working = await makeUser(`active-admin-${newId("usr")}@x.com`, "admin");
     const switchedOff = await makeUser(`off-admin-${newId("usr")}@x.com`, "admin");

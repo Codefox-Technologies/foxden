@@ -8,12 +8,7 @@ import { displayCallerNumber } from "@/lib/calls/display";
 
 export const dynamic = "force-dynamic";
 
-/**
- * `GET /api/agent/callback-zone?interactionId=` (plan 03 P5): the time zone a callback booked on this call is read in —
- * the callee's, from their number's country, else the line's (`source`) — for the wrap-up's picker. Only for an agent
- * who had a leg on the call (the wrap-up's own rule). Read-only; the wrap-up's booking works it out again.
- *   200 { zone, source: "number" | "line", number } · 404 { code: "not_found" }
- */
+/** Only for an agent who had a leg on the call. */
 export async function GET(req: Request) {
   const user = await consoleUser(req, false);
   if (user instanceof Response) return user;

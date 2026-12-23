@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { SessionCtx } from "./auth";
 import {
+  addressPart,
   bookingUrl,
   cancelBooking,
   createBookingType,
@@ -11,7 +12,6 @@ import {
   listBookingTypes,
   listUpcomingBookings,
   parseBookingTypeInput,
-  slugify,
   syncBookings,
   updateBookingType,
 } from "./booking";
@@ -21,37 +21,26 @@ import { crmDestination } from "./crm-notify";
 import { dbConfigured, getCalendarConnection } from "./db";
 import { PLAYGROUND_PUBLIC_LINK_REFUSAL, PUBLIC_LINKS_OFF_REFUSAL, playgroundOn, publicLinksOff } from "./playground";
 
-/**
- * The booking routes' rules that are more than a lookup, moved out of the
- * route files so the web app's Booking view and the MCP tools
- * (lib/mcp-booking.ts) run the same code. Each takes the caller's session and
- * answers with the route's own response.
- */
+/** The web app's Booking view and the MCP tools (lib/mcp-booking.ts) run the same code here. */
 
-/** One person's links are a short list they manage by hand; this stops a script filling the table. */
+/** Stops a script filling the table. */
 const MAX_TYPES = 20;
 
 /**
- * The caller's booking links, the meetings booked through them that are still
- * to come, and whether their calendar can take bookings (`blocker` null) or
- * what stands in the way. Personal: a member sees only their own. `offered`
- * says whether this server can take bookings at all (`bookingLinksOffered`).
- *
- * `crmPaired` says whether "create a lead" can do anything on this install, so
- * the switch is drawn only where it works.
+ * A member sees only their own. `blocker` is null when their calendar can take bookings; `offered` says
+ * whether this server can take any; `crmPaired` whether "create a lead" can do anything here.
  */
 export async function bookingOverviewRoute(ctx: SessionCtx): Promise<Response> {
   if (!dbConfigured() || playgroundOn()) {
     return NextResponse.json({ available: false, reason: playgroundOn() ? "playground" : "no_database" });
   }
   const conn = await getCalendarConnection(ctx.userId);
-  // The calendar wins: a meeting deleted or moved there is not listed here as it was.
+  // The calendar wins: a meeting deleted or moved there is not listed as it was.
   await syncBookings(ctx.userId);
   const [types, bookings] = await Promise.all([listBookingTypes(ctx.userId), listUpcomingBookings(ctx.userId)]);
   return NextResponse.json({
     available: true,
     blocker: bookingBlocker(conn),
-    // Whether a link can be made here at all; the page draws "New link" from this alone.
     offered: bookingLinksOffered(),
     provider: conn?.provider ?? null,
     providers: configuredProviders(),
@@ -72,13 +61,8 @@ export async function bookingOverviewRoute(ctx: SessionCtx): Promise<Response> {
 }
 
 /**
- * Create a booking link for the caller. The body names what differs from the
- * defaults (30 minutes, weekdays nine to five in `timeZone`); `title` is
- * required. With no `slug` the address is made from the title, and a taken one
- * gets a number on the end rather than a refusal.
- *
- * Refused where the server cannot take bookings (`bookingLinksOffered`): a link
- * made there could never be booked.
+ * Refused where the server cannot take bookings: a link made there could never be booked. A taken address gets
+ * a number on the end rather than a refusal.
  */
 export async function createBookingTypeRoute(ctx: SessionCtx, req: Request): Promise<Response> {
   if (playgroundOn()) return NextResponse.json({ error: PLAYGROUND_PUBLIC_LINK_REFUSAL }, { status: 403 });
@@ -103,13 +87,10 @@ export async function createBookingTypeRoute(ctx: SessionCtx, req: Request): Pro
   }
 
   const chosen = input.slug !== "";
-  // "hana-intro-call": the person's name first, so two people's "Intro call" are two addresses that say
-  // whose they are, and one address found does not point at the next.
-  const who = slugify(ctx.email.split("@")[0]!.split(/[._+]/)[0] ?? "");
-  const fromTitle = [who, slugify(input.title)].filter(Boolean).join("-").slice(0, 60).replace(/-+$/, "");
-  // An address is at least three characters; one that makes less gets a word to stand on.
+  // The person's name first, so one address found does not point at the next person's.
+  const who = addressPart(ctx.email.split("@")[0]!.split(/[._+]/)[0] ?? "");
+  const fromTitle = [who, addressPart(input.title)].filter(Boolean).join("-").slice(0, 60).replace(/-+$/, "");
   const base = chosen ? input.slug : fromTitle.length >= 3 ? fromTitle : `${fromTitle || "book"}-meeting`;
-  // "intro-call", then "intro-call-2"...: an address somebody else has is not the person's problem to solve.
   for (let n = 1; n <= 30; n++) {
     const slug = n === 1 ? base : `${base.slice(0, 56).replace(/-+$/, "")}-${n}`;
     const made = await createBookingType(ctx, { ...input, slug });
@@ -119,7 +100,6 @@ export async function createBookingTypeRoute(ctx: SessionCtx, req: Request): Pro
   return NextResponse.json({ error: "That address is taken. Choose another." }, { status: 409 });
 }
 
-/** Change one of the caller's booking links. The body names only what changes. */
 export async function updateBookingTypeRoute(ctx: SessionCtx, req: Request, id: string): Promise<Response> {
   const existing = await getBookingType(id, ctx.userId);
   if (!existing) return NextResponse.json({ error: "No such booking link" }, { status: 404 });
@@ -132,7 +112,7 @@ export async function updateBookingTypeRoute(ctx: SessionCtx, req: Request, id: 
   }
   const input = parseBookingTypeInput(body, existing);
   if ("error" in input) return NextResponse.json({ error: input.error }, { status: 400 });
-  // Switching a dormant page on publishes it; pages already live keep serving and can still be edited or paused.
+  // Switching a dormant page on publishes it; pages already live can still be edited or paused.
   if (publicLinksOff() && input.active && !existing.active) {
     return NextResponse.json({ error: PUBLIC_LINKS_OFF_REFUSAL }, { status: 403 });
   }
@@ -142,7 +122,7 @@ export async function updateBookingTypeRoute(ctx: SessionCtx, req: Request, id: 
   return NextResponse.json({ ...saved, url: bookingUrl(saved.slug) });
 }
 
-/** Remove one of the caller's booking links. Meetings already booked through it stay booked. */
+/** Meetings already booked through it stay booked. */
 export async function deleteBookingTypeRoute(ctx: SessionCtx, id: string): Promise<Response> {
   if (!(await deleteBookingType(id, ctx.userId))) {
     return NextResponse.json({ error: "No such booking link" }, { status: 404 });
@@ -150,7 +130,7 @@ export async function deleteBookingTypeRoute(ctx: SessionCtx, id: string): Promi
   return NextResponse.json({ ok: true });
 }
 
-/** The host cancels a meeting somebody booked with them; the calendar tells the guest. */
+/** The calendar tells the guest. */
 export async function cancelBookingRoute(ctx: SessionCtx, id: string): Promise<Response> {
   const booking = await getOwnBooking(id, ctx.userId);
   if (!booking || booking.status === "held") return NextResponse.json({ error: "No such booking" }, { status: 404 });

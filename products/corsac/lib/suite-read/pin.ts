@@ -6,14 +6,9 @@ import { timestampStatusOf, type ArtifactRevisionRow } from "@/lib/documents/que
 import { deriveStatus, type LifecycleTimestamps } from "@/lib/lifecycle";
 
 /**
- * The pin a Vulpes Library room adds a Corsac document by (rooms by
- * reference, phase 4): the SHA-256 of its latest sealed revision, the one
- * Library's door (`lib/library/delivery.ts`) checks every view against. Only a
- * completed document has one, and only once no timestamp revision is still to
- * come (`timestampStatusOf` is not `pending`): that revision moves the hash
- * shortly after completion, and a pin taken before it would go stale at once.
- * Corsac keeps one version of a document, so the pin names none. Answered on
- * find only; may-see never carries one.
+ * The SHA-256 of the latest sealed revision, which Library's door (`lib/library/delivery.ts`) checks every
+ * view against. Only for a completed document, and only once no timestamp revision is still to come: that
+ * revision moves the hash. On find only, never on may-see.
  */
 export async function documentPins(
   dbx: DbOrTx,

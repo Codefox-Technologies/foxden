@@ -94,6 +94,8 @@ export const azure: CloudProvider = {
       {
         env: "ARM_SUBSCRIPTION_ID",
         label: "Subscription ID",
+        getUrl: "https://shell.azure.com",
+        getHint: "run: az account show --query id -o tsv",
         secret: false,
         shape: GUID,
         shapeHint: "a subscription ID is a GUID: 8-4-4-4-12 letters and digits, as az account show prints it",
@@ -101,6 +103,8 @@ export const azure: CloudProvider = {
       {
         env: "ARM_CLIENT_ID",
         label: "app ID (appId)",
+        getUrl: "https://shell.azure.com",
+        getHint: "the appId line of az ad sp create-for-rbac",
         secret: false,
         ambientCovers: true,
         shape: GUID,
@@ -109,6 +113,8 @@ export const azure: CloudProvider = {
       {
         env: "ARM_TENANT_ID",
         label: "tenant ID (tenant)",
+        getUrl: "https://shell.azure.com",
+        getHint: "the tenant line of az ad sp create-for-rbac",
         secret: false,
         ambientCovers: true,
         shape: GUID,
@@ -117,6 +123,8 @@ export const azure: CloudProvider = {
       {
         env: "ARM_CLIENT_SECRET",
         label: "client secret (password)",
+        getUrl: "https://shell.azure.com",
+        getHint: "the password line of az ad sp create-for-rbac, shown once",
         secret: true,
         ambientCovers: true,
         // Azure makes the value (about 40 characters); a GUID here is the secret's ID, the usual wrong paste.
@@ -220,7 +228,7 @@ export const azure: CloudProvider = {
     ],
   },
   prerequisites: [
-    "a subscription with a payment method; a free trial stops after 30 days and allows 4 vCPUs per region, which cannot be raised, so upgrade it to pay-as-you-go under Subscriptions in https://portal.azure.com for anything past one product",
+    "a subscription with a payment method; a free trial stops after 30 days and allows 4 vCPUs per region, which cannot be raised, so upgrade it to pay-as-you-go under Subscriptions in https://portal.azure.com for anything past one app",
     "vCPU quota in the chosen region for the size: Total Regional vCPUs and Standard Basv2 Family vCPUs (Standard DASv5 Family vCPUs for Arctic), under Quotas, Compute in the portal (new subscriptions often start at 10 or fewer)",
     "an Owner of the subscription to run the steps (whoever made it is one), so the service principal can be given Contributor",
     "the Microsoft.Compute and Microsoft.Network resource providers registered; foxden's first plan registers both, which can take a few minutes",

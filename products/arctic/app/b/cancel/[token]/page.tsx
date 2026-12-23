@@ -15,16 +15,14 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: { absolute: "Cancel a booking" }, robots: { index: false } };
 
 /**
- * Where a booking's cancel link lands. The token is the entitlement; a dead
- * one 404s. Opening the page cancels nothing (a mail scanner opens links): the
- * button does.
+ * The token is the entitlement; a dead one 404s. Opening the page cancels nothing (a mail scanner opens
+ * links): the button does.
  */
 export default async function CancelBookingPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const booking = await getBookingByCancelToken(token);
   if (!booking) notFound();
   const over = Date.parse(booking.endsAt) <= Date.now();
-  // The zone the guest booked in, which is the one their invitation showed.
   const zone = booking.guestTimeZone ?? "UTC";
 
   return (
@@ -37,7 +35,7 @@ export default async function CancelBookingPage({ params }: { params: Promise<{ 
           <Facts
             items={[
               { label: "When", value: `${formatDateTime(booking.startsAt, { timeZone: zone })}, ${zone.replace(/_/g, " ")} time` },
-              { label: "Booked by", value: booking.guestName },
+              ...(booking.shownGuest ? [{ label: "Booked by", value: booking.shownGuest }] : []),
             ]}
           />
           {booking.status === "cancelled" ? (

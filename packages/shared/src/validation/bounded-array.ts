@@ -1,10 +1,8 @@
 import { z } from "zod/v3";
 
 /**
- * Zod 3 checks .max() but still parses every element after the array is too
- * large. Reject that input before element validation can allocate issues.
- * This backports the early size gate used by Zod 4.6.6 for constrained arrays
- * (GHSA-mrhx-c7xc-m3w5), without changing the suite's Zod 3 schema contract.
+ * Zod 3 checks .max() but still parses every element of an array that is too large. Refuse it before element
+ * validation can allocate issues (GHSA-mrhx-c7xc-m3w5).
  */
 export function boundedArray<T extends z.ZodTypeAny>(element: T, maximum: number, minimum = 0) {
   return z.preprocess((value, ctx) => {

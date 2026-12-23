@@ -3,11 +3,8 @@ import type { CountryCode } from "libphonenumber-js";
 
 export interface ParsedPhone { e164: string; country: string }
 
-// libphonenumber's metadata is ~30 KB gzip — far too heavy for the renderer's
-// entry budget (test/budget.test.ts caps it), so it is pulled in via a DYNAMIC
-// import here, on the first blur of a phone field, landing in its own lazy
-// chunk. `import type` above is erased at build time and adds nothing to the
-// bundle. The `/min` metadata set trades exotic number coverage for size.
+// libphonenumber's metadata is ~30 KB gzip, too heavy for the renderer's entry bundle, so it must stay a dynamic
+// import, on the first blur of a phone field. The `/min` metadata set trades exotic number coverage for size.
 export async function parsePhone(raw: string, region?: string): Promise<ParsedPhone | null> {
   const trimmed = raw.trim();
   if (!trimmed) return null;

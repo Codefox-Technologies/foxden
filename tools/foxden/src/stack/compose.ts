@@ -9,6 +9,7 @@
 import { readEnvValues } from "../env/parse.ts";
 import type { Manifest } from "../manifest/schema.ts";
 import type { FsPort } from "../ports/fs.ts";
+import { renderedServices, SUITE_DIR, suiteComposeArgv, suiteMemberOf, suiteProductPath } from "./suite.ts";
 
 /** The saved stack cannot safely be operated until its files are repaired. */
 export class ComposeTopologyError extends Error {}
@@ -78,11 +79,13 @@ export async function presentComposeFiles(fs: FsPort, installDir: string, manife
   return { present, missing, installed: primary !== undefined && present.includes(primary) };
 }
 
-/** The manifest overlays named by COMPOSE_FILE in `<installDir>/.env`, in
+/** The manifest overlays (sizing, and the box Postgres one) named by COMPOSE_FILE in `<installDir>/.env`, in
  * the file's order; empty when there is no .env, no such key, or nothing
  * in it is an overlay this manifest knows. */
 async function recordedOverlays(fs: FsPort, installDir: string, manifest: Manifest): Promise<string[]> {
-  const overlayFiles = new Set(manifest.stack.overlays.map((o) => o.file));
+  // The box Postgres overlay is recorded the same way: a product whose COMPOSE_FILE names it runs on the box's server,
+  // and a call without it would start the product's own `db` beside that data.
+  const overlayFiles = new Set([...manifest.stack.overlays.map((o) => o.file), ...(manifest.stack.boxPostgres ? [manifest.stack.boxPostgres.overlay] : [])]);
   if (overlayFiles.size === 0) return [];
   const envPath = `${installDir}/.env`;
   if (!(await fs.exists(envPath))) return [];
@@ -100,7 +103,45 @@ export function handDeployedNote(manifest: Manifest, files: ComposeFiles): strin
   if (!files.installed || files.missing.length === 0) return null;
   const verb = files.missing.length === 1 ? "is" : "are";
   return (
-    `${manifest.name} here was deployed by hand: ${files.missing.join(", ")} ${verb} not on the box, ` +
+    `${manifest.title} here was deployed by hand: ${files.missing.join(", ")} ${verb} not on the server, ` +
     `so foxden reads the stack from ${files.present.join(", ")}`
   );
+}
+
+/**
+ * How an operate command reaches one product's containers: its own compose project, or, when the product runs inside
+ * the suite's one project (src/stack/suite.ts), the suite's argv narrowed to the product's services. `services` is
+ * null for a product alone (every service of its project is its own). `toSuite`/`fromSuite` translate the names a
+ * person types (`app`) to the suite's (`fennec-app`) and back.
+ */
+export interface ProductCompose {
+  base: string[];
+  env: Record<string, string>;
+  services: string[] | null;
+  toSuite(service: string): string;
+  fromSuite(service: string): string;
+}
+
+export async function productCompose(fs: FsPort, installDir: string, manifest: Manifest, presentFiles: readonly string[]): Promise<ProductCompose> {
+  if (await suiteMemberOf(fs, manifest, installDir)) {
+    const path = `${SUITE_DIR}/${suiteProductPath(manifest)}`;
+    const services = (await fs.exists(path)) ? renderedServices(await fs.readFile(path)) : [];
+    const prefix = `${manifest.id}-`;
+    return {
+      base: suiteComposeArgv(),
+      env: { COMPOSE_PROFILES: "" },
+      services,
+      toSuite: (s) => (s.startsWith(prefix) ? s : `${prefix}${s}`),
+      fromSuite: (s) => (s.startsWith(prefix) ? s.slice(prefix.length) : s),
+    };
+  }
+  // Unreadable stops the caller, as `readComposeEnv` always has: never a fallback to profiles that could claim ports.
+  const env = await readComposeEnv(fs, installDir);
+  return {
+    base: composeBaseArgv(installDir, presentFiles.length > 0 ? presentFiles : manifest.stack.composeFiles),
+    env,
+    services: null,
+    toSuite: (s) => s,
+    fromSuite: (s) => s,
+  };
 }

@@ -48,11 +48,6 @@ function indexAnswer(value: string): IndexedAnswer {
 
 const normalise = (s: string) => indexAnswer(s).haystack;
 
-/**
- * The stored text behind a case-insensitively matched quote, or null when the
- * quote is not a substring of the answer at all. Substituting the stored
- * casing and whitespace back keeps the surviving quote truly verbatim.
- */
 function verbatimQuote(answer: IndexedAnswer, quote: string): string | null {
   const needle = normalise(quote);
   if (needle === "") return quote; // matched trivially before; nothing to locate
@@ -61,14 +56,9 @@ function verbatimQuote(answer: IndexedAnswer, quote: string): string | null {
   return answer.source.slice(answer.starts[at], answer.ends[at + needle.length - 1]);
 }
 
-export interface CitationResult<T> { kept: T[]; dropped: number }
+interface CitationResult<T> { kept: T[]; dropped: number }
 
-/**
- * Spec section 11: the server "drops anything uncited or unverifiable, visibly
- * counting what was dropped". Two independent gates, because each catches what
- * the other cannot: the referential gate kills a citation to a response we never
- * sent, and the substring gate kills an invented quote against one we did.
- */
+/** Two gates: one kills a citation to a response we never sent, the other an invented quote against one we did. */
 export function verifyCitations<T extends { responseId: string; fieldKey: string; quote?: string }>(
   claims: T[],
   rows: AnswerRow[],

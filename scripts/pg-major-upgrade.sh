@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Move one product's own Postgres to a new major (16 to 17), by dump and
-# restore, on the box it runs on.
+# Move one product's own Postgres to a new major (17 to 19), by dump and
+# restore, on the box it runs on. A product on the box's shared server
+# (BOX_POSTGRES in its .env) has no database of its own to move: that server is
+# moved whole, by packages/postgres/box/box-postgres.sh upgrade.
 #
-#   deploy/pg-major-upgrade.sh --product <pampas|corsac|cape>              dry run
+#   deploy/pg-major-upgrade.sh --product <id>                         dry run
 #   deploy/pg-major-upgrade.sh --product <id> --apply                      do it
 #   deploy/pg-major-upgrade.sh --product <id> --rollback                   undo it
 #   deploy/pg-major-upgrade.sh --product <id> --check-major <N>            deploy guard
@@ -14,7 +16,7 @@
 # box from that directory, as a user who may run docker (`sudo` is fine).
 #
 # WHY A SCRIPT AND NOT A DEPLOY. A routine deploy that brought the 17 image
-# would recreate `db`, Postgres 17 would refuse the 16 data directory, and the
+# would recreate `db`, the new major would refuse the old data directory, and the
 # updater's rollback (which runs psql inside that same `db`) would end in
 # rollback_failed with the app stopped. So the image moves only here, with the
 # data, and the deploy workflows refuse to ship a compose file whose db major
@@ -74,10 +76,11 @@
 set -euo pipefail
 umask 077
 
-# postgres:17-alpine, the digest Admin and Arctic already run on the Codefox
-# box (so nothing new is pulled there). The three compose files pin the same
-# value; scripts/check-pg-major-guard.sh fails when they drift apart.
-TARGET_IMAGE='postgres@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b'
+# postgres:19-alpine (19.0), the digest every product's compose file pins;
+# scripts/check-pg-major-guard.sh fails when they drift apart. Library runs the
+# suite's own image instead (packages/postgres: the same server with pgvector),
+# named in its own arm below.
+TARGET_IMAGE='postgres@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8'
 
 PGDATA_PATH=/var/lib/postgresql/data
 
@@ -102,7 +105,20 @@ compose_db_image() {
     }' "$1"
 }
 
-# Rewrite that one line in place (tmp file and mv), keeping the file's mode.
+# 1 when the db service already names PGDATA, else 0.
+compose_db_has_pgdata() {
+  awk -v svc="$2" '
+    /^services:[[:space:]]*$/ { in_s = 1; next }
+    in_s && /^[^[:space:]#]/ { in_s = 0 }
+    in_s && $0 ~ "^  " svc ":[[:space:]]*$" { in_db = 1; next }
+    in_db && /^  [^[:space:]#]/ { in_db = 0 }
+    in_db && /^      PGDATA:/ { found = 1 }
+    END { print found + 0 }' "$1"
+}
+
+# Rewrite that one line in place (tmp file and mv), keeping the file's mode. Since 18 the official image keeps its data in
+# /var/lib/postgresql/<major>/docker unless PGDATA says otherwise, and refuses a volume mounted at the old path without
+# it, so a compose file from before 18 also gets the PGDATA line the repo's own files carry. It is harmless on 17.
 set_compose_db_image() {
   local file=$1 svc=$2 image=$3 tmp
   tmp=$(mktemp "$file.pgu.XXXXXX")
@@ -112,8 +128,10 @@ set_compose_db_image() {
     in_s && $0 ~ "^  " svc ":[[:space:]]*$" { in_db = 1; print; next }
     in_db && /^  [^[:space:]#]/ { in_db = 0 }
     in_db && !done && /^    image:/ { print "    image: " image; done = 1; next }
+    in_db && has == 0 && /^    environment:[[:space:]]*$/ { print; print "      PGDATA: '"$PGDATA_PATH"'"; next }
     { print }
-    END { if (!done) exit 1 }' "$file" > "$tmp" || { rm -f "$tmp"; return 1; }
+    END { if (!done) exit 1 }' has="$(compose_db_has_pgdata "$file" "$svc")" "$file" > "$tmp" || { rm -f "$tmp"; return 1; }
+  [ "$(compose_db_has_pgdata "$tmp" "$svc")" = 1 ] || { rm -f "$tmp"; return 1; }
   chmod --reference="$file" "$tmp" 2>/dev/null || true
   mv -f "$tmp" "$file"
   [ "$(compose_db_image "$file" "$svc")" = "$image" ]
@@ -139,7 +157,6 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -n "$PRODUCT" ] || { usage >&2; exit 2; }
-TO_IMAGE=${TO_IMAGE:-$TARGET_IMAGE}
 # The install dir is the one this script was staged into (deploy/ sits one level
 # below the compose file), as backup.sh and restore.sh find theirs.
 DIR=${DIR:-$(cd "$(dirname "$0")/.." && pwd)}
@@ -154,22 +171,49 @@ env_value() {  # the last assignment of $1 in the install's .env, quotes strippe
 # --- the product's constants ------------------------------------------------------
 # Stop order is the updater's UPDATER_STOP_FIRST where the compose file sets one
 # (Cape), else every writer. Health is the loopback port compose publishes.
+d_retire="" d_target=$TARGET_IMAGE d_backup="${PRODUCT}-[0-9]*.dump*"
+# A product goes by its folder here and by its manifest id in the foxden CLI; both name it.
 case $PRODUCT in
-  pampas) d_compose=docker-compose.deploy.yml; d_writers="app worker"; d_retire=""
-          d_health="http://127.0.0.1:3410/api/healthz" ;;
+  admin|management) d_compose=docker-compose.deploy.yml; d_writers="app"
+          d_health="http://127.0.0.1:3020/api/health"; d_backup="codefox_auth-[0-9]*.dump*" ;;
+  arctic|recall) d_compose=docker-compose.yml; d_writers="app"
+          d_health="http://127.0.0.1:3000/api/health"; d_backup="recall-*.pgdump*" ;;
+  communications) d_compose=docker-compose.deploy.yml; d_writers="app worker"
+          comms_port=$(env_value COMMUNICATIONS_PORT)
+          d_health="http://127.0.0.1:${comms_port:-3024}/api/healthz" ;;
   corsac) d_compose=compose.prod.yaml; d_writers="app worker"; d_retire="backup"
           d_health="http://127.0.0.1:3400/api/healthz" ;;
-  cape)   d_compose=docker-compose.deploy.yml; d_writers="engine app"; d_retire=""
+  cape)   d_compose=docker-compose.deploy.yml; d_writers="engine app"
           cape_port=$(env_value CAPE_PORT)
           d_health="http://127.0.0.1:${cape_port:-3430}/api/healthz" ;;
-  *) refuse "unknown product '$PRODUCT' (pampas, corsac or cape: the three still on 16)" ;;
+  crm|fennec) d_compose=docker-compose.deploy.yml; d_writers="app worker"
+          d_health="http://127.0.0.1:3010/api/health"; d_backup="codefox_crm-[0-9]*.dump*" ;;
+  growth) d_compose=docker-compose.deploy.yml; d_writers="app worker sender"
+          growth_port=$(env_value GROWTH_PORT)
+          d_health="http://127.0.0.1:${growth_port:-3440}/api/health" ;;
+  library) d_compose=docker-compose.deploy.yml; d_writers="app extractor"
+          library_port=$(env_value LIBRARY_PORT)
+          d_health="http://127.0.0.1:${library_port:-3480}/api/health"; d_target='ghcr.io/codefox-technologies/foxden-suite/codefox-postgres@sha256:18c698471c1732d7d6444bc564465912eeba58239c60197243fba4799ceefccd' ;;
+  pampas) d_compose=docker-compose.deploy.yml; d_writers="app worker"
+          d_health="http://127.0.0.1:3410/api/healthz" ;;
+  sechura) d_compose=docker-compose.deploy.yml; d_writers="app worker"
+          sechura_port=$(env_value SECHURA_PORT)
+          d_health="http://127.0.0.1:${sechura_port:-3443}/api/health" ;;
+  *) refuse "unknown product '$PRODUCT'" ;;
 esac
+TO_IMAGE=${TO_IMAGE:-$d_target}
 COMPOSE_FILE=${PGU_COMPOSE_FILE:-$d_compose}
 WRITERS=${PGU_WRITERS-$d_writers}
 RETIRE=${PGU_RETIRE-$d_retire}
 HEALTH_URL=${PGU_HEALTH_URL-$d_health}
 BACKUP_MAX_AGE_H=${PGU_BACKUP_MAX_AGE_H:-26}
 DB_SVC=db
+# On the box's shared server the product's own db service is behind a profile nobody turns on, and the volume it left
+# behind is on whatever major it had that day: neither says anything about the data the product runs on.
+if [ -n "$(env_value BOX_POSTGRES)" ]; then
+  [ "$MODE" != check ] || { echo "pg-major-guard: $PRODUCT's data is on the box's shared server ($(env_value BOX_POSTGRES)), which no deploy moves: ok"; exit 0; }
+  refuse "$PRODUCT's data is on the box's shared server ($(env_value BOX_POSTGRES)); that server is moved whole: box-postgres.sh upgrade"
+fi
 if [ ! -f "$DIR/$COMPOSE_FILE" ]; then
   # The deploy guard runs before a first install's compose file is copied.
   [ "$MODE" != check ] || { echo "pg-major-guard: no $COMPOSE_FILE in $DIR yet: a first install"; exit 0; }
@@ -236,7 +280,8 @@ SELECT 'locale|' || datlocprovider::text || '|' || coalesce(datlocale, '') || '|
 SELECT 'locale|' || datlocprovider::text || '|' || coalesce(daticulocale, '') || '|' || datcollate || '|' || datctype || '|' || pg_encoding_to_char(encoding)
   FROM pg_database WHERE datname = current_database();
 \endif
-SELECT 'database|' || pg_get_userbyid(datdba) || '|' || coalesce(datacl::text, '') || '|' || datconnlimit
+-- The grants sorted: a restore gives the same ones back in another order.
+SELECT 'database|' || pg_get_userbyid(datdba) || '|' || coalesce((SELECT string_agg(a::text, ',' ORDER BY a::text) FROM unnest(datacl) a), '') || '|' || datconnlimit
   FROM pg_database WHERE datname = current_database();
 SELECT 'setting|' || coalesce(r.rolname, '') || '|' || (s.setdatabase <> 0) || '|' || array_to_string(s.setconfig, ',')
   FROM pg_db_role_setting s LEFT JOIN pg_roles r ON r.oid = s.setrole
@@ -247,7 +292,8 @@ SELECT 'role|' || rolname || '|' || rolsuper || rolinherit || rolcreaterole || r
 SELECT 'member|' || r.rolname || '|' || m.rolname || '|' || a.admin_option
   FROM pg_auth_members a JOIN pg_roles r ON r.oid = a.roleid JOIN pg_roles m ON m.oid = a.member
   WHERE r.rolname !~ '^pg_';
-SELECT 'extension|' || extname || '|' || extversion FROM pg_extension;
+-- By name: a dump names no version, so an extension comes back at the version the new image carries.
+SELECT 'extension|' || extname FROM pg_extension;
 SELECT format('SELECT %L || ''|'' || count(*) || ''|'' || coalesce(md5(string_agg(md5(t::text), '''' ORDER BY md5(t::text))), ''-'') FROM %s t',
               'table|' || n.nspname || '.' || c.relname, c.oid::regclass)
   FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -269,9 +315,12 @@ oneoff() {
   PGPASSWORD=$DB_PASSWORD docker run --rm --network "$DB_NET" -e PGPASSWORD \
     --user "$(id -u):$(id -g)" -v "$WORK:/work" "$TO_IMAGE" "$@"
 }
-schema_dump() {  # schema_dump <out file>: version banners and \restrict keys removed
+schema_dump() {  # schema_dump <out file>: version banners, \restrict keys and NOT NULL names removed
+  # Since 18 a NOT NULL has a name, which the dump prints where the restore had to choose another than the default;
+  # before 18 it has none, so the name is no difference in the schema.
   oneoff pg_dump -h "$DB_SVC" -U "$DB_USER" --schema-only --no-owner --no-acl "$DB_NAME" \
-    | grep -Ev '^(-- Dumped (from|by) |\\(un)?restrict )' > "$1"
+    | grep -Ev '^(-- Dumped (from|by) |\\(un)?restrict )' \
+    | sed -E 's/ CONSTRAINT [A-Za-z0-9_]+_not_null[0-9]* NOT NULL/ NOT NULL/' > "$1"
 }
 
 # --- volumes ------------------------------------------------------------------------
@@ -305,23 +354,40 @@ recreate_volume_empty() {  # recreate_volume_empty <name> <labels file>: same na
 
 # --- the product around the database ---------------------------------------------
 UPDATER_HELD=0
+# The box updater (packages/updater/box/compose.yml): one container for every product on the box, so it is held as a
+# whole, and only while no product's update is running. A box not yet moved to it still has this stack's own sidecar.
+BOX_UPDATER=foxden-updater
+box_updater_running() { [ "$(docker inspect --format '{{.State.Running}}' "$BOX_UPDATER" 2>/dev/null || true)" = true ]; }
 updater_id() { dc ps -q updater 2>/dev/null | head -1 || true; }
-check_updater() {  # refuse while the updater is in the middle of an update
-  local id state
-  id=$(updater_id)
-  [ -n "$id" ] || return 0
-  state=$(docker exec "$id" sh -c 'cat /var/lib/updater/journal.json 2>/dev/null' | sed -n 's/.*"state":"\([^"]*\)".*/\1/p' | head -1 || true)
-  case $state in
-    starting|pulling|snapshotting|applying|verifying|rolling-back|restoring-db)
-      refuse "the updater is mid-update (journal state $state); wait for it to finish" ;;
-  esac
+check_updater() {  # refuse while an update is in the middle of running
+  local id states state
+  if box_updater_running; then
+    states=$(docker exec "$BOX_UPDATER" sh -c 'cat /var/lib/updater/apps/*/journal.json 2>/dev/null' | grep -o '"state":"[^"]*"' || true)
+  else
+    id=$(updater_id)
+    [ -n "$id" ] || return 0
+    states=$(docker exec "$id" sh -c 'cat /var/lib/updater/journal.json 2>/dev/null' | grep -o '"state":"[^"]*"' || true)
+  fi
+  for state in $(printf '%s\n' "$states" | sed -n 's/"state":"\([^"]*\)"/\1/p'); do
+    case $state in
+      starting|pulling|snapshotting|applying|verifying|rolling-back|restoring-db)
+        refuse "an update is running on this box (journal state $state); wait for it to finish" ;;
+    esac
+  done
 }
 hold_updater() {  # stop it for the duration; start_product starts it again
-  [ -n "$(updater_id)" ] || return 0
-  log "holding the updater for the duration (docker compose stop updater)"
-  dc stop updater >/dev/null
-  UPDATER_HELD=1
-  state_set updater_held 1
+  if box_updater_running; then
+    log "holding the box updater for the duration (docker stop $BOX_UPDATER: no product updates until it is back)"
+    docker stop "$BOX_UPDATER" >/dev/null
+    UPDATER_HELD=box
+  elif [ -n "$(updater_id)" ]; then
+    log "holding the updater for the duration (docker compose stop updater)"
+    dc stop updater >/dev/null
+    UPDATER_HELD=1
+  else
+    return 0
+  fi
+  state_set updater_held "$UPDATER_HELD"
 }
 stop_writers() {
   local w
@@ -343,7 +409,11 @@ start_product() {  # start_product [with-retired]: the writers in reverse stop o
   log "starting $svcs (compose runs migrate first where the stack has one)"
   # shellcheck disable=SC2086 # the service list, split on purpose
   dc up -d $svcs >/dev/null
-  if [ "$UPDATER_HELD" = 1 ]; then dc start updater >/dev/null; UPDATER_HELD=0; state_set updater_held 0; fi
+  case "$UPDATER_HELD" in
+    box) docker start "$BOX_UPDATER" >/dev/null ;;
+    1) dc start updater >/dev/null ;;
+  esac
+  if [ "$UPDATER_HELD" != 0 ]; then UPDATER_HELD=0; state_set updater_held 0; fi
 }
 other_sessions() {  # client sessions on the database other than ours, as text
   psql_db "$1" postgres -c "SELECT coalesce(application_name, '') || '@' || coalesce(client_addr::text, 'socket')
@@ -406,7 +476,7 @@ if [ "$MODE" = rollback ]; then
     printf 'Type %s to roll back: ' "$PRODUCT" >&2; read -r answer
     [ "$answer" = "$PRODUCT" ] || refuse "not confirmed"
   fi
-  [ "$(state_get updater_held)" != 1 ] || UPDATER_HELD=1
+  case "$(state_get updater_held)" in 1|box) UPDATER_HELD=$(state_get updater_held) ;; esac
   check_updater
   hold_updater
   stop_writers
@@ -474,7 +544,7 @@ check_updater
 
 # The last backup.sh dump, under BACKUP_MAX_AGE_H hours old. Off-site freshness
 # is the operator's to confirm (scripts/fleet-backup-status.sh).
-newest=$(find "$DIR/backups" -maxdepth 1 -type f -name "${PRODUCT}-[0-9]*.dump*" -mmin "-$((BACKUP_MAX_AGE_H * 60))" 2>/dev/null | head -1 || true)
+newest=$(find "$DIR/backups" -maxdepth 1 -type f -name "$d_backup" -mmin "-$((BACKUP_MAX_AGE_H * 60))" 2>/dev/null | head -1 || true)
 [ -n "$newest" ] || refuse "no deploy/backup.sh dump in $DIR/backups younger than ${BACKUP_MAX_AGE_H}h. Take one: sudo $DIR/deploy/backup.sh"
 
 # M0a.4: the restore drill must follow the compose image. A drill that falls

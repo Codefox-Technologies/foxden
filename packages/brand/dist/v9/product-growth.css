@@ -1,0 +1,42 @@
+/* GENERATED FILE - edit tokens/ (the "v9" keys), then npm run build. Source: @codefox/brand.
+   Den canon v9; opt-in: read only under :root[data-den="v9"] (css/den-v9.css). */
+:root, :root[data-product="growth"], [data-product="growth"] {
+  --brand-v9-accent: #067555;
+  --brand-v9-fill: #067555;
+  --brand-v9-accent-ink: #067555;
+  --brand-v9-accent-soft: #ecf9f2;
+  --brand-v9-accent-soft-2: #d3f0e2;
+  --brand-v9-accent-line: #6c9d89;
+  --brand-v9-accent-deep: #023424;
+  --brand-v9-wash: #f2fbf6;
+  --brand-v9-panel: #e6f5ee;
+  --brand-v9-rail: #113a2b;
+  --brand-v9-rail-hover: #1a4434;
+  --brand-v9-rail-raise: #234c3c;
+  --brand-v9-rail-line: #416656;
+  --brand-v9-rail-ink: #eff7f3;
+  --brand-v9-rail-ink-2: #bbd7ca;
+  --brand-v9-rail-mark: #8ae4bf;
+  --brand-v9-ink: #151c19;
+  --brand-v9-ink-2: #313a36;
+  --brand-v9-muted: #4e5c56;
+  --brand-v9-faint: #5c6a64;
+  --brand-v9-line: #dee6e2;
+  --brand-v9-line-soft: #ecf2ef;
+  --brand-v9-line-strong: #cad5d0;
+  --brand-v9-hover: #f5fbf8;
+  --brand-v9-control-line: #85928c;
+  --brand-v9-grey-soft: #ecf1ef;
+  --brand-v9-grey-ink: #555e5a;
+  --brand-v9-grey-mark: #6e7873;
+  --brand-v9-series-1: #067555;
+  --brand-v9-series-2: #4067aa;
+  --brand-v9-series-3: #bd809c;
+  --brand-v9-series-4: #b3742a;
+  --brand-v9-series-5: #9b88bf;
+  --brand-v9-sequential-1: #add8c5;
+  --brand-v9-sequential-2: #7ec2a5;
+  --brand-v9-sequential-3: #47aa85;
+  --brand-v9-sequential-4: #088663;
+  --brand-v9-sequential-5: #067555;
+}

@@ -14,31 +14,16 @@ import { suiteGatewayDeps } from "@/suite-mcp/deps";
 import { parseListingMode, parseToolFilter } from "@/suite-mcp/toolsets";
 
 /**
- * `POST /api/suite/mcp` — the `foxden` MCP: one server, one sign-in, every
- * product the person holds. Streamable HTTP, stateless, POST-only, like each
- * product's own server; the protocol core is `src/suite-mcp/gateway.ts`.
- *
- * **Authentication is a `cfs_` key** (`authenticateSuiteKey`), minted by the
- * OAuth token endpoint after the person consented to scope `suite`. A `cfa_`
- * console key is refused here, and a `cfs_` key is refused on `/api/mcp` — the
- * prefix and the key row's `resource` both say which door it opens.
- *
- * **The gateway holds no powers.** Per upstream request it mints a 60-second
- * `foxden-mcp+jwt` token for that one product (`createSuiteMinter`), and the
- * product resolves the person by `app_user_id` and applies their own role.
- * Which products appear is read from the database on every request: live
- * grant + linked account + known origin (`resolveReach`). Admin's console
- * tools are served in-process, as the caller, only to a `management` holder,
- * through the same hooks `/api/mcp` uses.
- *
- * **Invariant 1 still holds.** No product calls this service during one of its
- * requests; this is a person's client calling in, like a browser, and the
- * products are called *by* it with a token they verify offline against the
- * JWKS they already cache.
+ * The `foxden` MCP gateway: streamable HTTP, stateless, POST-only (`src/suite-mcp/gateway.ts`).
+ * **Authentication is a `cfs_` key** (`authenticateSuiteKey`); a `cfa_` console key opens nothing.
+ * **The gateway holds no powers.** Per upstream request it mints a 60-second token for one product
+ * (`createSuiteMinter`), and the product applies the person's own role. Which products appear is read from the
+ * database on every request (`resolveReach`). Admin's own tools are served only to a `management` holder.
+ * No product calls this service during one of its requests: products are called by it, with a token they
+ * verify offline.
  */
 export const dynamic = "force-dynamic";
 
-/** Process-wide: upstream tool lists per identity and product, ~60 s. */
 const toolCache = new ToolCache();
 
 function unauthorized(): NextResponse {
@@ -57,9 +42,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "mcp_disabled" }, { status: 503 });
   }
 
-  // `Authorization: Bearer`, else `x-api-key`, else `x-auth-token` — the shared
-  // reader, as on every suite server. A present Authorization header wins even
-  // when it is bad: a request never gets a second try with another header.
+  // A present Authorization header wins even when it is bad: a request never gets a second try with another
+  // header.
   const token = readMcpCredential((name) => request.headers.get(name));
   if (!token) return unauthorized();
 
@@ -88,8 +72,8 @@ export async function POST(request: Request) {
         );
   }
 
-  // `?apps=fennec,corsac` / `?toolset=sales` / `?readonly=true` narrow what this connection lists and routes.
-  // `?mode=compact` lists only the gateway's own tools and reaches the rest through its tool index.
+  // These narrow what this connection lists and routes: `?apps=fennec,corsac`, `?toolset=sales`,
+  // `?readonly=true`. `?mode=full` lists every app's tools beside the gateway's own.
   const params = new URL(request.url).searchParams;
   const parsed = parseToolFilter(params);
   const mode = parseListingMode(params);
@@ -105,11 +89,11 @@ export async function POST(request: Request) {
   const session = clientSession(request.headers.get(SESSION_HEADER));
   const response = await handleSuiteMessage(
     read.body,
-    suiteGatewayDeps(caller, { cache: toolCache, schedules: true, filter: parsed.filter, compact: mode.compact, session }),
+    suiteGatewayDeps(caller, { cache: toolCache, schedules: true, assistant: true, filter: parsed.filter, compact: mode.compact, session, signal: request.signal }),
   );
   if (!response) return new NextResponse(null, { status: 202 });
-  // A handshake names the client's session, which it sends back on every request and the gateway passes
-  // on to each product call (`GatewayDeps.session`). Nothing keeps it: it is a random id, not state.
+  // Nothing keeps this session id: it is random, not state. The client sends it back and the gateway passes it
+  // to each product call.
   const headers: Record<string, string> = { "cache-control": "no-store" };
   if (namesSession(read.body, response)) headers[SESSION_HEADER] = randomUUID();
   return NextResponse.json(response, { status: mcpHttpStatus(read.body, response), headers });

@@ -31,7 +31,7 @@ import type { FsPort } from "../../ports/fs.ts";
 import type { Answers, InitStep } from "./steps.ts";
 
 /** A file to place on the box, keyed by its box path (`PlanOptions.importedFiles`). */
-export interface ImportedFile {
+interface ImportedFile {
   content: string;
   /** Where it was read from on THIS machine: for the review line. */
   from: string;
@@ -76,7 +76,7 @@ export async function resolveBoxPathAnswers(input: BoxPathInput): Promise<BoxPat
     imported[target] = { content: await input.localFs.readFile(given), from: given };
     answers[step.id] = target;
     notes.push(
-      `foxden init: ${given} is a file on this machine, not on the box; its contents will be copied to ${target}, ` +
+      `foxden install: ${given} is a file on this machine, not on the server; its contents will be copied to ${target}, ` +
         `and .env will name ${target}.`,
     );
   }
@@ -86,10 +86,10 @@ export async function resolveBoxPathAnswers(input: BoxPathInput): Promise<BoxPat
 function notFoundMessage(step: InitStep, given: string): string {
   const target = step.defaultValue;
   return (
-    `foxden init: ${step.flag} names ${given}, which exists on neither machine, not on the box you are installing ` +
+    `foxden install: ${step.flag} names ${given}, which exists on neither machine, not on the server you are installing ` +
     `onto, and not on this one.\n` +
     `  ${step.title}\n` +
-    `  → give a path that already exists on the box, or a file on THIS machine to copy over` +
-    (target === undefined ? "" : `, or leave it blank for the default ${target} (foxden generates it on the box)`)
+    `  → give a path that already exists on the server, or a file on THIS machine to copy over` +
+    (target === undefined ? "" : `, or leave it blank for the default ${target} (foxden generates it on the server)`)
   );
 }

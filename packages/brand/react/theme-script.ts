@@ -2,12 +2,8 @@ import { SUITE_THEME_COOKIE } from "./suite-theme.ts";
 import type { ThemeConfig } from "./theme.ts";
 
 /**
- * The pre-paint script for a theme's config: reads the same key, resolves
- * "system" against the OS, and lays the same classes and light-mode attributes
- * `createTheme().apply` lays, so the stored choice is what first paints and no
- * control needs to have mounted. The product keeps the string wherever its
- * root lays scripts; because key, classes and attributes are the config's own,
- * the script and the hook cannot disagree.
+ * The pre-paint script for a theme's config: it reads the same key and lays the same classes and light-mode
+ * attributes `createTheme().apply` lays, so the stored choice is what first paints.
  */
 export function themePrePaintScript({ key, classes, lightAttributes, fallback = "system", shared = true }: ThemeConfig): string {
   // The person's choice anywhere in the suite wins over this product's stored one, exactly as `getPref` reads it.

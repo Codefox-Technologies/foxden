@@ -13,39 +13,23 @@ import { getObject } from "@/lib/storage";
 import { instanceOrgId, type SealedArtifact } from "@/lib/suite/notify";
 
 /**
- * Corsac files its signed documents in Vulpes Library, the suite's one document home
- * (`@codefox/shared/contracts/library-filing.ts`).
- *
- * - **A manager's choice.** Only while Library's door is paired (`LIBRARY_CORSAC_SECRET` and `LIBRARY_ORIGIN`)
- *   and the kind is filed (`instance_settings.library_filing`, Settings or the `set_library_filing` MCP tool),
- *   and only the documents the choice takes (`library_filing_from`, `./filing-from.ts`: every one, or the ones
- *   another product made for a room or a deal). A new install starts with the second (`./new-install.ts`); an
- *   earlier one keeps what it had. All of it is read when the seal enqueues and again when the job runs, so
- *   switching it off stops what is still queued.
- * - **Durable, never in the way.** Enqueued in the seal's own transaction, keyed on the document, so a
- *   re-entered seal files nothing twice; sent by the outbox, which retries while Library is down. A seal
- *   never waits on Library.
- * - **Never wider than here.** A `private` document never leaves; the rest go with their rung (`org` or
- *   `admins`), and Library files them in Corsac's own space, readable by admins.
- * - **The final copy** (`../seal/final.ts`): the seal queues the job with revision 1, the trusted timestamp adds
- *   revision 2 a moment later, and the job waits for it and files the latest revision.
- * - **Bytes by reference.** Library fetches the sealed PDF from `/api/files/<artifact>` (`../../app/api/files`),
- *   signed with the same pair secret, and the route asks {@link libraryMayHave} first.
+ * Only while Library's door is paired and an admin files the kind. The choice is read when the seal enqueues
+ * and again when the job runs, so switching it off stops what is still queued.
+ * Enqueued in the seal's own transaction, keyed on the document; a seal never waits on Library. The job waits
+ * for the timestamped revision and files the latest one.
+ * A `private` document never leaves. Library fetches the bytes from `/api/files/<artifact>`, which asks {@link
+ * libraryMayHave} first.
  */
 
-export const LIBRARY_FILE_JOB = "library.file" as const;
+const LIBRARY_FILE_JOB = "library.file" as const;
 
-/** The kinds an admin chose to file, while the door is paired; empty otherwise. */
-export async function filedKinds(dbx: DbOrTx): Promise<FilingKind<"corsac">[]> {
+/** Empty while the door is not paired. */
+async function filedKinds(dbx: DbOrTx): Promise<FilingKind<"corsac">[]> {
   if (!libraryFilingPeer()) return [];
   return (await getInstanceSettings(dbx)).libraryFiling;
 }
 
-/**
- * Is this document one the organisation files, while it files signed documents at all? Every document under
- * `all`; under `products`, one an agent owns: made through an agent's key, which is how a Vulpes room's document
- * and the paper Fennec draws for a deal are made.
- */
+/** Every document under `all`; under `products`, one an agent owns. */
 async function filesDocument(dbx: DbOrTx, documentId: string): Promise<boolean> {
   if (!(await filedKinds(dbx)).includes("signed")) return false;
   if ((await getInstanceSettings(dbx)).libraryFilingFrom === "all") return true;
@@ -58,13 +42,13 @@ async function filesDocument(dbx: DbOrTx, documentId: string): Promise<boolean> 
   return row?.kind === "agent";
 }
 
-/** Queue the filing of a completed document's sealed PDF, in the seal's transaction. */
+/** In the seal's transaction. */
 export async function enqueueLibraryFiling(tx: DbOrTx, documentId: string, artifact: SealedArtifact): Promise<void> {
   if (!(await filesDocument(tx, documentId))) return;
   await enqueueJob(tx, LIBRARY_FILE_JOB, { documentId, ...artifact }, { idempotencyKey: `${LIBRARY_FILE_JOB}:${documentId}` });
 }
 
-/** What happened to one job. Exported for the tests; the outbox only needs it to throw on `retry`. */
+/** The outbox needs it to throw on `retry`. */
 export async function fileSignedDocument(dbx: DbOrTx, payload: { documentId: string } & SealedArtifact, fetchImpl?: typeof fetch) {
   const peer = libraryFilingPeer();
   if (!peer || !(await filesDocument(dbx, payload.documentId))) return { status: "skipped" as const };
@@ -84,14 +68,14 @@ export async function fileSignedDocument(dbx: DbOrTx, payload: { documentId: str
     .where(eq(documents.id, payload.documentId))
     .limit(1);
   const rung = doc ? visibilityOf(doc) : "private";
-  // Practice documents, ones gone or no longer completed, and private ones are not filed.
+  // Practice documents, private ones, and ones gone or no longer completed are not filed.
   if (!doc || !doc.completedAt || doc.deletedAt || doc.testMode || rung === "private") return { status: "skipped" as const };
 
   const signers = await dbx
     .select({ email: recipients.email, name: recipients.name })
     .from(recipients)
     .where(and(eq(recipients.documentId, doc.id), eq(recipients.role, "signer")));
-  // The latest revision, the timestamped one once it exists: the payload is what the seal made, a moment before.
+  // The timestamped revision once it exists; the payload is what the seal made a moment before.
   const artifact = await finalArtifact(dbx, doc.id, payload);
   if (!artifact) return { status: "skipped" as const };
   const base = env().BASE_URL.replace(/\/+$/, "");
@@ -124,21 +108,19 @@ export async function fileSignedDocument(dbx: DbOrTx, payload: { documentId: str
     people: signers.map((s) => ({ email: s.email, name: s.name })),
   });
   const result = await fileToLibrary({ filing, origin: peer.origin, secret: peer.secret, fetchImpl });
-  // Keep Library's page id so the document page can open the filed copy. Only the id: the address is rebuilt from the configured origin.
+  // Only the id: the address is rebuilt from the configured origin.
   if (result.status === "filed") await dbx.update(documents).set({ libraryPageId: result.pageId }).where(eq(documents.id, doc.id));
   return result;
 }
 
 /**
- * Library answers these while it has no organisation or manager yet: on a fresh box, until someone first signs in
- * to it. That is a wait, not a failure, so it does not spend the job's five attempts (gone in about half an hour):
- * the job queues itself again an hour later, for up to a week of waits.
+ * Library has no organisation or manager until someone first signs in to it. That is a wait, not a failure, so
+ * it does not spend the job's attempts: the job queues itself again hourly, for up to a week.
  */
 const LIBRARY_NOT_SET_UP = new Set(["unknown_org", "no_manager"]);
-export const LIBRARY_SETUP_WAIT_MS = 60 * 60_000;
+const LIBRARY_SETUP_WAIT_MS = 60 * 60_000;
 export const LIBRARY_SETUP_MAX_WAITS = 24 * 7;
 
-/** One filing job. Exported for the tests; the worker runs it through the outbox. */
 export async function runLibraryFilingJob(p: Record<string, unknown>, fetchImpl?: typeof fetch): Promise<void> {
   const payload = {
     documentId: p.documentId as string,
@@ -146,7 +128,7 @@ export async function runLibraryFilingJob(p: Record<string, unknown>, fetchImpl?
     sha256: p.sha256 as string,
     bytes: p.bytes as number,
   };
-  // Not an attempt spent, and no idempotency key: the job behind it has run, so the next check back is a new job.
+  // Not an attempt spent. No idempotency key: this job has run, so the next check back is a new one.
   if (await timestampComing(db, payload.documentId)) {
     await enqueueJob(db, LIBRARY_FILE_JOB, p, { runAt: new Date(Date.now() + TIMESTAMP_RECHECK_MS) });
     return;
@@ -169,14 +151,13 @@ export async function runLibraryFilingJob(p: Record<string, unknown>, fetchImpl?
   if (result.status === "filed") console.info(`[library] filed ${payload.documentId} as ${result.pageId}`);
 }
 
-/** Wired by the worker entrypoint, beside the suite notification. */
 export function registerLibraryFilingHandlers(): void {
   registerHandler(LIBRARY_FILE_JOB, (p) => runLibraryFilingJob(p));
 }
 
 /**
- * May Library have this sealed artifact? Only a sealed or timestamped revision of a completed document that is not deleted, not private and not practice, and is one the
- * organisation files: exactly what is filed.
+ * Exactly what is filed: a sealed or timestamped revision of a completed document that is not deleted, private
+ * or practice, and that the organisation files.
  */
 export async function libraryMayHave(dbx: DbOrTx, artifactId: string): Promise<ServeDecision> {
   const [row] = await dbx

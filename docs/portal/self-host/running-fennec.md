@@ -16,8 +16,8 @@ This page covers what is specific to running Fennec, the CRM, on your server: it
 |---|---|
 | Folder | `/opt/codefox-crm` |
 | Address | `crm.<your-domain>` |
-| On the server | `127.0.0.1:3010` (the app) and `127.0.0.1:3011` (its assistant tools, reached at `crm.<your-domain>/mcp`) |
-| Services | `app`, `worker`, `mcp`, `acquisition-worker`, `db`, `migrate`, `updater` |
+| On the server | `127.0.0.1:3010` (the app, which also answers the assistant tools' calls from Foxden Admin at `/api/suite/tools`) |
+| Services | `app` (the web app, with the background worker beside it), `db`, `migrate`, `worker` only if you run the background worker apart (`WORKER_IN_APP=0` and `worker` in `COMPOSE_PROFILES`), and `renderer` (quote PDFs) when `COMPOSE_PROFILES` names it |
 | Smallest size | See [Server sizes](/reference/sizing) |
 | Settings | [Fennec settings](/reference/settings/fennec) |
 
@@ -28,8 +28,6 @@ This page covers what is specific to running Fennec, the CRM, on your server: it
   Fennec runs without Vulpes. The database holds only their names, so a backup of the database alone would point at
   files that are not there. Once Fennec and Vulpes are linked, new files are stored in Vulpes and backed up with it;
   files written before the link stay on this volume.
-- **The acquisition queue** (`acquisition-spool`): work in progress for the campaigns worker. It is rebuilt from the
-  database and is not backed up.
 
 The nightly backup at 01:15 holds the database and the uploaded files, as two encrypted files with the same time
 in their names. See [Back up and restore](/self-host/backup).
@@ -59,27 +57,6 @@ server put it back before you restore Fennec.
 A quote's **Download PDF** button appears only where Fennec runs its own PDF renderer, and the install does not turn
 it on. People can still print a quote from their browser.
 
-## Acquisition (off on a new install)
-
-**Acquisition** finds companies that are hiring for roles your offer fits, from public LinkedIn job posts, and
-scores them as prospects for campaigns. A new install has it switched off (`DISABLED_MODULES` is `acquisition`), so
-it is not in Fennec's menu or search and its address answers "Not found". Everything else in Fennec works without it.
-
-It is off for two reasons. Its `acquisition-worker` service collects those job posts automatically, and LinkedIn's
-terms do not allow automated collection, so whether you may run it is a judgement for your company and where it
-works. And its scoring starts from one sales team's ideal customer, which you would tune before relying on it.
-
-While it is off the `acquisition-worker` service still runs but does nothing: it checks once an hour and logs that the
-module is off.
-
-To switch it on, once you have decided you may:
-
-- **In Admin:** **Server** › **Products** › **Fennec**, clear `DISABLED_MODULES`, then **Restart to apply**.
-- **With the CLI:** `foxden config unset DISABLED_MODULES --product fennec`, then `foxden restart --product fennec`.
-
-**Acquisition** then appears in Fennec's menu. To switch it off again, set `DISABLED_MODULES` back to `acquisition`;
-its scans stop, and the prospects already found stay until its retention purge removes them.
-
 ## Call with Cape
 
 **Call with Cape** makes Cape this instance's dialler: every call button starts a call there, and Cape's calls move
@@ -97,3 +74,4 @@ its own **People** page until you hand its people to Admin. See
 
 Arctic, Corsac, Pampas, Cape and Culpeo each link to Fennec, and Fennec links to Corsac and Vulpes. The installer
 wires each link that has both apps on the server; `foxden link` shows them.
+Swift and Sechura link to Fennec too, with `GROWTH_FENNEC_SECRET` and `SECHURA_FENNEC_SECRET`, each the same on both.

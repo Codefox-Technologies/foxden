@@ -1,0 +1,331 @@
+{
+  "source": "docs https://docs.bsky.app/docs/api/app-bsky-feed-get-posts (25 a call, no session; bookmarkCount since 2025), read 2026-12-02",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://public.api.bsky.app/xrpc/app.bsky.feed.getPosts?uris=at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000000&uris=at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000001&uris=at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000002&uris=at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000003&uris=at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000004&uris=at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000005&uris=at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000006&uris=at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000007&uris=at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000008&uris=at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000009&uris=at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000010&uris=at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000011&uris=at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000012&uris=at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000013&uris=at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000014&uris=at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000015&uris=at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000016&uris=at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000017&uris=at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000018&uris=at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000019&uris=at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000020&uris=at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000021&uris=at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000022&uris=at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000023&uris=at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000024"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "posts": [
+            {
+              "uri": "at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000000",
+              "cid": "bafyrei",
+              "likeCount": 0,
+              "repostCount": 1,
+              "replyCount": 0,
+              "quoteCount": 0,
+              "bookmarkCount": 2,
+              "indexedAt": "2026-12-11T09:00:03.000Z"
+            },
+            {
+              "uri": "at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000001",
+              "cid": "bafyrei",
+              "likeCount": 1,
+              "repostCount": 1,
+              "replyCount": 0,
+              "quoteCount": 0,
+              "bookmarkCount": 2,
+              "indexedAt": "2026-12-11T09:00:03.000Z"
+            },
+            {
+              "uri": "at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000002",
+              "cid": "bafyrei",
+              "likeCount": 2,
+              "repostCount": 1,
+              "replyCount": 0,
+              "quoteCount": 0,
+              "bookmarkCount": 2,
+              "indexedAt": "2026-12-11T09:00:03.000Z"
+            },
+            {
+              "uri": "at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000003",
+              "cid": "bafyrei",
+              "likeCount": 3,
+              "repostCount": 1,
+              "replyCount": 0,
+              "quoteCount": 0,
+              "bookmarkCount": 2,
+              "indexedAt": "2026-12-11T09:00:03.000Z"
+            },
+            {
+              "uri": "at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000004",
+              "cid": "bafyrei",
+              "likeCount": 4,
+              "repostCount": 1,
+              "replyCount": 0,
+              "quoteCount": 0,
+              "bookmarkCount": 2,
+              "indexedAt": "2026-12-11T09:00:03.000Z"
+            },
+            {
+              "uri": "at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000005",
+              "cid": "bafyrei",
+              "likeCount": 5,
+              "repostCount": 1,
+              "replyCount": 0,
+              "quoteCount": 0,
+              "bookmarkCount": 2,
+              "indexedAt": "2026-12-11T09:00:03.000Z"
+            },
+            {
+              "uri": "at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000006",
+              "cid": "bafyrei",
+              "likeCount": 6,
+              "repostCount": 1,
+              "replyCount": 0,
+              "quoteCount": 0,
+              "bookmarkCount": 2,
+              "indexedAt": "2026-12-11T09:00:03.000Z"
+            },
+            {
+              "uri": "at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000007",
+              "cid": "bafyrei",
+              "likeCount": 7,
+              "repostCount": 1,
+              "replyCount": 0,
+              "quoteCount": 0,
+              "bookmarkCount": 2,
+              "indexedAt": "2026-12-11T09:00:03.000Z"
+            },
+            {
+              "uri": "at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000008",
+              "cid": "bafyrei",
+              "likeCount": 8,
+              "repostCount": 1,
+              "replyCount": 0,
+              "quoteCount": 0,
+              "bookmarkCount": 2,
+              "indexedAt": "2026-12-11T09:00:03.000Z"
+            },
+            {
+              "uri": "at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000009",
+              "cid": "bafyrei",
+              "likeCount": 9,
+              "repostCount": 1,
+              "replyCount": 0,
+              "quoteCount": 0,
+              "bookmarkCount": 2,
+              "indexedAt": "2026-12-11T09:00:03.000Z"
+            },
+            {
+              "uri": "at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000010",
+              "cid": "bafyrei",
+              "likeCount": 10,
+              "repostCount": 1,
+              "replyCount": 0,
+              "quoteCount": 0,
+              "bookmarkCount": 2,
+              "indexedAt": "2026-12-11T09:00:03.000Z"
+            },
+            {
+              "uri": "at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000011",
+              "cid": "bafyrei",
+              "likeCount": 11,
+              "repostCount": 1,
+              "replyCount": 0,
+              "quoteCount": 0,
+              "bookmarkCount": 2,
+              "indexedAt": "2026-12-11T09:00:03.000Z"
+            },
+            {
+              "uri": "at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000012",
+              "cid": "bafyrei",
+              "likeCount": 12,
+              "repostCount": 1,
+              "replyCount": 0,
+              "quoteCount": 0,
+              "bookmarkCount": 2,
+              "indexedAt": "2026-12-11T09:00:03.000Z"
+            },
+            {
+              "uri": "at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000013",
+              "cid": "bafyrei",
+              "likeCount": 13,
+              "repostCount": 1,
+              "replyCount": 0,
+              "quoteCount": 0,
+              "bookmarkCount": 2,
+              "indexedAt": "2026-12-11T09:00:03.000Z"
+            },
+            {
+              "uri": "at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000014",
+              "cid": "bafyrei",
+              "likeCount": 14,
+              "repostCount": 1,
+              "replyCount": 0,
+              "quoteCount": 0,
+              "bookmarkCount": 2,
+              "indexedAt": "2026-12-11T09:00:03.000Z"
+            },
+            {
+              "uri": "at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000015",
+              "cid": "bafyrei",
+              "likeCount": 15,
+              "repostCount": 1,
+              "replyCount": 0,
+              "quoteCount": 0,
+              "bookmarkCount": 2,
+              "indexedAt": "2026-12-11T09:00:03.000Z"
+            },
+            {
+              "uri": "at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000016",
+              "cid": "bafyrei",
+              "likeCount": 16,
+              "repostCount": 1,
+              "replyCount": 0,
+              "quoteCount": 0,
+              "bookmarkCount": 2,
+              "indexedAt": "2026-12-11T09:00:03.000Z"
+            },
+            {
+              "uri": "at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000017",
+              "cid": "bafyrei",
+              "likeCount": 17,
+              "repostCount": 1,
+              "replyCount": 0,
+              "quoteCount": 0,
+              "bookmarkCount": 2,
+              "indexedAt": "2026-12-11T09:00:03.000Z"
+            },
+            {
+              "uri": "at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000018",
+              "cid": "bafyrei",
+              "likeCount": 18,
+              "repostCount": 1,
+              "replyCount": 0,
+              "quoteCount": 0,
+              "bookmarkCount": 2,
+              "indexedAt": "2026-12-11T09:00:03.000Z"
+            },
+            {
+              "uri": "at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000019",
+              "cid": "bafyrei",
+              "likeCount": 19,
+              "repostCount": 1,
+              "replyCount": 0,
+              "quoteCount": 0,
+              "bookmarkCount": 2,
+              "indexedAt": "2026-12-11T09:00:03.000Z"
+            },
+            {
+              "uri": "at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000020",
+              "cid": "bafyrei",
+              "likeCount": 20,
+              "repostCount": 1,
+              "replyCount": 0,
+              "quoteCount": 0,
+              "bookmarkCount": 2,
+              "indexedAt": "2026-12-11T09:00:03.000Z"
+            },
+            {
+              "uri": "at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000021",
+              "cid": "bafyrei",
+              "likeCount": 21,
+              "repostCount": 1,
+              "replyCount": 0,
+              "quoteCount": 0,
+              "bookmarkCount": 2,
+              "indexedAt": "2026-12-11T09:00:03.000Z"
+            },
+            {
+              "uri": "at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000022",
+              "cid": "bafyrei",
+              "likeCount": 22,
+              "repostCount": 1,
+              "replyCount": 0,
+              "quoteCount": 0,
+              "bookmarkCount": 2,
+              "indexedAt": "2026-12-11T09:00:03.000Z"
+            },
+            {
+              "uri": "at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000023",
+              "cid": "bafyrei",
+              "likeCount": 23,
+              "repostCount": 1,
+              "replyCount": 0,
+              "quoteCount": 0,
+              "bookmarkCount": 2,
+              "indexedAt": "2026-12-11T09:00:03.000Z"
+            },
+            {
+              "uri": "at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000024",
+              "cid": "bafyrei",
+              "likeCount": 24,
+              "repostCount": 1,
+              "replyCount": 0,
+              "quoteCount": 0,
+              "bookmarkCount": 2,
+              "indexedAt": "2026-12-11T09:00:03.000Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://public.api.bsky.app/xrpc/app.bsky.feed.getPosts?uris=at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000025&uris=at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000026&uris=at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000027&uris=at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000028&uris=at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000029"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "posts": [
+            {
+              "uri": "at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000025",
+              "cid": "bafyrei",
+              "likeCount": 0,
+              "repostCount": 1,
+              "replyCount": 0,
+              "quoteCount": 0,
+              "bookmarkCount": 2,
+              "indexedAt": "2026-12-11T09:00:03.000Z"
+            },
+            {
+              "uri": "at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000026",
+              "cid": "bafyrei",
+              "likeCount": 1,
+              "repostCount": 1,
+              "replyCount": 0,
+              "quoteCount": 0,
+              "bookmarkCount": 2,
+              "indexedAt": "2026-12-11T09:00:03.000Z"
+            },
+            {
+              "uri": "at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000027",
+              "cid": "bafyrei",
+              "likeCount": 2,
+              "repostCount": 1,
+              "replyCount": 0,
+              "quoteCount": 0,
+              "bookmarkCount": 2,
+              "indexedAt": "2026-12-11T09:00:03.000Z"
+            },
+            {
+              "uri": "at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000028",
+              "cid": "bafyrei",
+              "likeCount": 3,
+              "repostCount": 1,
+              "replyCount": 0,
+              "quoteCount": 0,
+              "bookmarkCount": 2,
+              "indexedAt": "2026-12-11T09:00:03.000Z"
+            },
+            {
+              "uri": "at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbq000000029",
+              "cid": "bafyrei",
+              "likeCount": 4,
+              "repostCount": 1,
+              "replyCount": 0,
+              "quoteCount": 0,
+              "bookmarkCount": 2,
+              "indexedAt": "2026-12-11T09:00:03.000Z"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

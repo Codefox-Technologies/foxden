@@ -38,21 +38,20 @@ export const dynamic = "force-dynamic";
 
 const inputCls = "fx-input";
 
-/** The next free slot, not the member count — removing a line then adding one
- *  would otherwise reuse a position that is already taken. */
+/**
+ * The next free slot, not the member count: removing a line then adding one would otherwise reuse a
+ * position.
+ */
 function nextPosition(items: Array<{ position: number }>): number {
   return items.reduce((max, item) => Math.max(max, item.position + 1), 0);
 }
 
-/** One screen of the catalogue, the same page size the other list screens use.
- *  The list was capped at 500 with no way past it, under a header that printed
- *  the capped number as the size of the catalogue — so a 2 134-row import was
- *  reported back as "500 products" and read as a failed import. */
 const PAGE_SIZE = 100;
 
-/** The ceiling on the bundle member picker, which is a `<select>` and so cannot
- *  be paged. It follows the search box instead; this is the point past which
- *  narrowing the search is the only way through. */
+/**
+ * The bundle member picker is a `<select>` and cannot be paged, so past this only a narrower search
+ * reaches the rest.
+ */
 const PICKER_LIMIT = 500;
 
 export default async function CataloguePage({
@@ -74,12 +73,8 @@ export default async function CataloguePage({
     }),
     countProducts(db, { query: q, includeInactive }),
     listBundles(db, { includeInactive: true }),
-    // The bundle member picker follows the search box above. It used to offer
-    // "the whole catalogue" on purpose, but the whole catalogue was whichever
-    // 500 products came first by name and a <select> cannot be searched, so
-    // anything after them could not be put into a bundle from the browser at
-    // all. Its own query, because it never offers a withdrawn product and
-    // because the list above is only one page.
+    // The bundle member picker follows the search box above. Its own query, because it never offers a
+    // withdrawn product and the list above is only one page.
     listProducts(db, { query: q, limit: PICKER_LIMIT }),
     getSettings(db),
   ]);
@@ -91,7 +86,7 @@ export default async function CataloguePage({
         icon={Package}
         {...SETTINGS_HEADS.catalogue}
         actions={
-          <LinkButton href="/settings/catalogue/import" size="sm">
+          <LinkButton href="/import?type=catalogue" size="sm">
             <Upload className="size-3.5" aria-hidden />
             Import from a spreadsheet
           </LinkButton>
@@ -114,11 +109,6 @@ export default async function CataloguePage({
                   <input name="department" maxLength={120} placeholder="Medical" className={inputCls} />
                 </Field>
                 <Field label="Currency">
-                  {/* A <select> over the workspace's currencies, like every other
-                      currency field in the product. This was the one free-text one,
-                      and its placeholder said "ZAR" on an instance whose list is
-                      USD, AED — so the field invited exactly the value the service
-                      now refuses. */}
                   <Select name="currency" required defaultValue={settings.defaultCurrency}>
                     {settings.currencies.map((c) => (
                       <option key={c} value={c}>
@@ -232,9 +222,6 @@ export default async function CataloguePage({
                     <input name="unit" maxLength={40} placeholder="each" className={inputCls} />
                   </Field>
                 </div>
-                {/* `createProductAction` has always read a description; no form
-                    ever sent one, so the only way to get one onto a product was
-                    the importer. */}
                 <Field label="Description">
                   <input name="description" maxLength={2000} className={inputCls} />
                 </Field>
@@ -261,11 +248,7 @@ export default async function CataloguePage({
           </form>
 
           {items.length === 0 ? (
-            // The house empty state, and the three branches kept apart: a
-            // search that matched nothing, a page past the end of the list, and
-            // a catalogue nobody has filled in yet are three different problems
-            // with three different ways out. `filtered` is what turns the fox
-            // from asleep to searching.
+            // A search that matched nothing, a page past the end, and an empty catalogue each get their own words.
             <div className="p-5">
               {q ? (
                 <EmptyState
@@ -329,10 +312,6 @@ export default async function CataloguePage({
                         action={patchProductFieldAction.bind(null, product.id, "unit")}
                       />
                     </p>
-                    {/* The description has never been on this screen at all,
-                        even though the search box searches it and a quote
-                        line falls back to it. Rendering it is what gives the
-                        editor something to hang on. */}
                     <p className="mt-0.5 text-xs text-muted-foreground">
                       <InlineEdit
                         value={product.description}
@@ -438,7 +417,6 @@ export default async function CataloguePage({
             </ul>
           )}
 
-          {/* Only when there is a page to turn to. */}
           {total > PAGE_SIZE ? (
             <div className="border-t border-border/60 px-5 py-3">
               <Pager
@@ -498,10 +476,6 @@ export default async function CataloguePage({
                       ) : null}
                     </div>
                     {pickable.length === 0 ? (
-                      // An empty picker used to remove the Add-line form with no
-                      // explanation. Now that the picker follows the search box
-                      // that is reachable by mistyping the search, so it says so
-                      // rather than quietly taking the form away.
                       q ? (
                         <p className="text-xs text-muted-foreground">
                           No product matches “{q}”: clear the search above to add a line.
@@ -526,11 +500,7 @@ export default async function CataloguePage({
                               ))}
                             </Select>
                           </Field>
-                          {/* The picker follows the Products search box, which is in
-                              a different section further up the page — so a search
-                              left in that box quietly shortens this list to match.
-                              The empty case already says so; this is the case where
-                              it still offers something, just not everything. */}
+                          {/* A search left in the Products box shortens this list, so say it is not everything. */}
                           {q ? (
                             <p className="text-xs text-muted-foreground">Showing only products matching “{q}”.</p>
                           ) : null}

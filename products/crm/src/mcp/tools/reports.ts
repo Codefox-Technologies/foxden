@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolServer as McpServer } from "../registry";
 import { z } from "zod/v3";
 import { DASHBOARD_RANGES, type DashboardRange } from "@/modules/dashboards/spec";
 import { MAIN_STEPS, type MainStep } from "@/modules/milestones/steps";
@@ -7,9 +7,8 @@ import { PERIOD_PRESETS, reportDay, type ReportRecords, type ReportResult } from
 import { withUntrustedNote } from "../untrusted";
 
 /**
- * The report engine's MCP surface, and the company funnel's: reads every key
- * gets, because the numbers are team-wide on every Fennec page. Bound in `runtime.ts` to the key's owner
- * (`owner: "me"`); faked in the tests.
+ * Reads every key gets, because the numbers are team-wide on every Fennec page. Bound to the key's owner
+ * (`owner: "me"`).
  */
 export interface ReportsLayer {
   /** Both records are checked by the engine, which names the path it refused. */
@@ -17,14 +16,11 @@ export interface ReportsLayer {
     query: Record<string, unknown>;
     records?: Record<string, unknown>;
   }): Promise<ReportResult | ReportRecords>;
-  /** The company funnel from the milestone log (`modules/funnel`); the period is resolved by the binding. */
   salesFunnel(input: FunnelToolInput & { startStep?: MainStep; compare?: boolean }): Promise<unknown>;
   meetingStats(input: FunnelToolInput): Promise<unknown>;
-  /** What the outreach led to (`outreachToPipeline`); the period is resolved by the binding. */
   outreachToPipeline(input: OutreachToolInput): Promise<unknown>;
 }
 
-/** What outreach_to_pipeline takes: a period and the dashboard's filters, several of each. */
 export interface OutreachToolInput {
   preset?: Exclude<DashboardRange, "custom">;
   from?: string;
@@ -35,7 +31,6 @@ export interface OutreachToolInput {
   groupBy?: "rep" | "leadSource";
 }
 
-/** What both funnel reads take: a period, the two filters, and one number to list. */
 export interface FunnelToolInput {
   preset?: Exclude<DashboardRange, "custom">;
   from?: string;
@@ -58,7 +53,6 @@ const funnelPeriod = {
   leadSource: z.string().min(1).max(200).optional().describe("One value of the lead source list (list_fields lead)"),
 };
 
-/** The three kinds of number, said once for both tools (Bastian's PRD, section 5). */
 const KINDS =
   "Three kinds of number, kept apart: Funnel (a group of companies picked by when they started, and how far " +
   "each has got by today; conversion percentages appear only here), In the period (how many things happened " +
@@ -132,15 +126,12 @@ export function registerReportTools(server: McpServer, layer: ReportsLayer): voi
           .describe("List the records behind one number of the report: {key} | {other: true} | {bucket} | {}, with limit, offset and orderBy"),
       },
     },
-    // Plain data, money already a string, so a plain stringify is the whole
-    // answer. Its labels can be text from outside (an activity's title is a
-    // synced mail's subject), so it carries the note list_synced_emails does.
+    // Plain data, money already a string. Its labels can be text from outside (an activity's title is a synced
+    // mail's subject), so it carries the untrusted note.
     async (args) => withUntrustedNote({ content: [{ type: "text" as const, text: JSON.stringify(await layer.runReport(args)) }] }),
   );
 
-  // The two reads over the milestone log and the Meetings box. Names in a
-  // drill can be text from outside (a scraped company name), so both carry the
-  // same note run_report does.
+  // Names in a drill can be text from outside (a scraped company name), so both carry the untrusted note.
   server.registerTool(
     "sales_funnel",
     {
@@ -165,7 +156,7 @@ export function registerReportTools(server: McpServer, layer: ReportsLayer): voi
         "into the lost stage left, or the furthest step it had reached when it was opened already lost; no " +
         "conversion into it) and " +
         "withoutDiscovery (companies whose opportunity started in the period with no discovery sat in its cycle: " +
-        "made by hand, from acquisition or a partner, outside the chain). `bookedToSat` is companies that sat over " +
+        "made by hand or from a partner, outside the chain). `bookedToSat` is companies that sat over " +
         "companies that booked, in this group; it is not the show rate (meeting_stats). `places` is Now for this " +
         "group: every booked company in exactly one of sat, yetToSit (an upcoming meeting, or Rebook chosen and " +
         "nothing booked), notRecorded (a past meeting with no outcome, or no meeting row to place a company that has " +
@@ -201,7 +192,7 @@ export function registerReportTools(server: McpServer, layer: ReportsLayer): voi
         KINDS +
         "`inThePeriod`: outreachAttempts (outbound calls except wrong numbers, emails sent from Fennec, " +
         "mailbox-synced emails we sent and logged LinkedIn messages, to people at leads that were New or Outreach " +
-        "attempted at the time and already existed; one per touch), conversations (connected calls, as call_activity counts them: a " +
+        "attempted at the time and already existed; one per touch), conversations (connected calls: a " +
         "conversation outcome, or connected_call_seconds (default 30) or more of talk where no person chose the outcome or only the phone system's pickup decided it; with people who " +
         "were leads at the time, not yet converted), meetingsBooked " +
         "(the Overview's Outreach line Meetings booked, the same number and rule as outreach_activity's and " +
@@ -246,7 +237,7 @@ export function registerReportTools(server: McpServer, layer: ReportsLayer): voi
         "Report the outreach in a period and the pipeline it led to, as the dashboard's Outreach to " +
         "pipeline, Outreach funnel and by-rep / by-lead-source widgets show it. `total`: touches (outreach touches on the " +
         "channels outreach_channels counts, outreach_activity's attempts), peopleReached (outreach_activity's people.outreach), " +
-        "calls (outreach calls) and connected (answered, as call_activity counts one), meetingsBooked (bookings from outreach in " +
+        "calls (outreach calls) and connected (answered), meetingsBooked (bookings from outreach in " +
         "the period, outreach_activity's booked) and meetingsHeld (meetings dated in the period that sat, sales_overview's " +
         "meetings.sat): the Overview's own numbers for the same dates and rep. Then opportunities: those created within " +
         "attributionDays (outreach_credit_days, default 30) days after an outreach touch in the period by a rep on the same contact or company, or on the lead " +

@@ -9,10 +9,8 @@ export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ token: string }> };
 
 /**
- * The recording behind a public meeting share link — token-scoped, no session.
- * The link IS the authorization: resolve it, confirm it is live, then hand off
- * to the same proxy the session route uses. A dead link (missing, revoked,
- * expired) 404s, so a stale URL never confirms a meeting exists.
+ * The link is the authorization. A dead one (missing, revoked, expired) 404s, so a stale URL never confirms a
+ * meeting exists.
  */
 export async function GET(req: Request, { params }: Ctx) {
   const { token } = await params;

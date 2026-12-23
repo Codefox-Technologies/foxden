@@ -1,13 +1,7 @@
 /**
- * Corsac as a gate step's source (lib/rooms/gate/steps/step.ts's `SourceAdapter`): how the
- * engine's reconciliation asks it, on the schedule and before a gated item after a gap. It reads the
- * step's live document (`GET /api/v1/documents/{id}`) with the service identity's key and answers Corsac's
- * word for it; only `completed` is done.
- *
- * - A document Corsac answers 404 for (deleted there, or handed to someone else, so not the key's any
- *   more) is `gone`: not done, so a gate it had opened shuts. Library never reads anyone else's documents.
- * - No document yet (not asked for, or still being made) and one Corsac refused are not done either.
- * - Corsac not answering throws, which the engine counts as unavailable: locked.
+ * Corsac as a gate step's source: only `completed` is done. A document Corsac answers 404 for is `gone`,
+ * not done, so a gate it had opened shuts. One not made yet, or refused, is not done either. Corsac not
+ * answering throws, which the engine counts as unavailable: locked.
  */
 import type { SourceAdapter } from "@/lib/rooms/gate/steps/step";
 import { connection, CorsacError, getDocument } from "./client";

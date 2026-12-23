@@ -12,11 +12,8 @@ import {
 import { deals } from "./crm";
 
 /**
- * Append-only Claude prediction history per opportunity (brief §10). Never
- * UPDATE a probability — insert a new row so accuracy can be measured over time.
- * The latest prediction is `ORDER BY created_at DESC LIMIT 1`. Kept separate from
- * the fixed stage probability (crm.pipelineStages.probability), which it never
- * overwrites. `close_probability` is 0-100 (percent).
+ * Append-only: never UPDATE a probability, insert a new row so accuracy can be measured. Never overwrites
+ * the fixed stage probability (crm.pipelineStages.probability). `close_probability` is 0-100.
  */
 export const dealPredictions = pgTable(
   "deal_predictions",
@@ -41,12 +38,9 @@ export const dealPredictions = pgTable(
 );
 
 /**
- * Locked monthly forecast snapshots (brief §18). A nightly job freezes the
- * current forecast for each near-future month; the forecast-error report then
- * compares the forecast locked entering a month against that month's actual
- * closed-won. Without a snapshot there is nothing to measure error against — the
- * live forecast always agrees with itself. One row per (day, forecast month,
- * currency) — USD and AED forecasts are separate numbers, never a sum.
+ * Freezes the forecast for each near-future month, which the forecast-error report compares with that
+ * month's closed-won: the live forecast always agrees with itself. One row per (day, forecast month,
+ * currency), never summed across currencies.
  */
 export const forecastSnapshots = pgTable(
   "forecast_snapshots",
@@ -54,9 +48,9 @@ export const forecastSnapshots = pgTable(
     id: text("id").primaryKey(),
     /** The UTC day this forecast was locked in. */
     snapshotOn: date("snapshot_on").notNull(),
-    /** The month being forecast, YYYY-MM. */
+    /** YYYY-MM. */
     forecastMonth: text("forecast_month").notNull(),
-    /** Currency of the three figures below. 'MIXED' marks pre-0071 blended rows. */
+    /** 'MIXED' marks pre-0071 blended rows. */
     currency: text("currency").notNull().default("USD"),
     openCentimes: bigint("open_centimes", { mode: "bigint" }).notNull().default(0n),
     standardCentimes: bigint("standard_centimes", { mode: "bigint" }).notNull().default(0n),
@@ -73,9 +67,8 @@ export const forecastSnapshots = pgTable(
 );
 
 /**
- * Claude-written team-insights summary (brief §26). Generated once a day by a
- * nightly job so the dashboard reads a stored paragraph rather than making a
- * gateway call on every load. One row per day (unique) — the job upserts.
+ * Written once a day so the dashboard never makes a gateway call on load. One row per day (unique): the
+ * job upserts.
  */
 export const teamNarratives = pgTable("team_narratives", {
   id: text("id").primaryKey(),

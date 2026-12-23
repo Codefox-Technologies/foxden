@@ -8,11 +8,6 @@ import { pickerRegions } from "@/common/phone-regions";
 
 const onBox = (variable: string) => Boolean(process.env[variable]?.trim());
 
-/**
- * The clock's dialog, wherever it is opened from: the Overview's banner,
- * Settings, or the pencil on a task's due date (Corwin: the working
- * week, hours and holidays are the workspace's, changed where they show).
- */
 export function BusinessClockPopup({ label, defaultOpen, pencil }: { label: string; defaultOpen?: boolean; pencil?: boolean }) {
   const pinned = {
     timeZone: onBox("BUSINESS_TIMEZONE"),
@@ -33,11 +28,7 @@ export function BusinessClockPopup({ label, defaultOpen, pencil }: { label: stri
   );
 }
 
-/**
- * One line on the Overview for an admin while nobody has chosen the clock
- * (Anselm): a fresh install runs on UTC with no dialling region, not on
- * Dubai, and says so until somebody picks.
- */
+/** For an admin while nobody has chosen the clock: a fresh install runs on UTC with no dialling region. */
 export function BusinessClockBanner({ admin }: { admin: boolean }) {
   const chosen = businessClockChosen();
   if (!admin || (chosen.timeZone && chosen.phoneRegion)) return null;

@@ -1,8 +1,7 @@
 import type { DocumentStatus } from "@/lib/lifecycle";
 import type { ChipTone } from "@/packages/brand/react/controls";
 
-/** Human label for a status chip — the raw enum is not what the reader wants
- *  to see ("pending" reads as "waiting on me", not "out for signature"). */
+/** "pending" reads as "waiting on me", not "out for signature". */
 export function statusChipLabel(status: DocumentStatus): string {
   switch (status) {
     case "draft":
@@ -20,9 +19,7 @@ export function statusChipLabel(status: DocumentStatus): string {
   }
 }
 
-/** Status → the library chip's tone (canon 6: a status is a status colour,
- *  never the accent). Out for signature is the info tone the showroom's
- *  Corsac documents screen draws, not the amber "needs doing". */
+/** A status is a status colour, never the accent. */
 export function statusChipTone(status: DocumentStatus): ChipTone {
   switch (status) {
     case "pending":
@@ -35,8 +32,3 @@ export function statusChipTone(status: DocumentStatus): ChipTone {
       return "quiet";
   }
 }
-
-/** The Status facet's options, in the order the figures band reads. */
-export const STATUS_FILTER: ReadonlyArray<{ value: DocumentStatus; label: string }> = (
-  ["pending", "completed", "draft", "declined", "voided", "expired"] as const
-).map((value) => ({ value, label: statusChipLabel(value) }));

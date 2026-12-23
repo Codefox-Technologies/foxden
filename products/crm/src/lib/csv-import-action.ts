@@ -14,12 +14,6 @@ import {
 import { defaultPipeline } from "@/modules/pipelines/service";
 import { requireUser } from "@/lib/session";
 
-/**
- * The body of a one-step CSV import action — leads, partners, partnership
- * leads: read the upload, auto-map its columns, find the brand the default
- * pipeline belongs to, commit in one transaction, revalidate the list. The
- * three actions were the same forty lines apart from the commit call.
- */
 export async function importCsvIntoBrand<R extends object>(
   formData: FormData,
   listPath: string,
@@ -49,7 +43,6 @@ export async function importCsvIntoBrand<R extends object>(
   }
 }
 
-/** What the review step draws: the columns, their mapping, the first fifty rows. */
 export interface CsvPreviewState<F extends string, P> {
   headers: string[];
   mapping: (F | CustomColumn)[];
@@ -59,13 +52,6 @@ export interface CsvPreviewState<F extends string, P> {
   error?: string;
 }
 
-/**
- * The three steps of a reviewed CSV import (upload, remap, commit) for one
- * record type with custom fields: contacts and companies. They were the same
- * sixty lines apart from the guess, the preview and the commit call. Each
- * product action file still exports its own async wrappers, since a "use
- * server" module may only export async functions it declares.
- */
 export function makeCsvActions<F extends string, P extends { index: number; problem: string | null }, C extends object>({
   entity,
   guess,
@@ -85,7 +71,7 @@ export function makeCsvActions<F extends string, P extends { index: number; prob
   ) => Promise<C>;
   path: string;
 }) {
-  /** The first fifty rows as the review shows them; a custom value the field refuses is the row's problem. */
+  /** A custom value the field refuses is the row's problem. */
   const review = async (rows: string[][], mapping: (F | CustomColumn)[], fields: readonly CustomField[]) => {
     const data = rows.slice(1, 51);
     return withCustomProblems(await preview(db, data, builtinMapping(mapping)), data, mapping, fields);
@@ -100,7 +86,6 @@ export function makeCsvActions<F extends string, P extends { index: number; prob
       }
       const { text, rows } = upload;
       const headers = rows[0]!;
-      // A heading with a field's label or key maps to it (Corwin).
       const fields = await activeCustomFields(db, entity);
       const mapping = mapCustomHeaders(headers, guess(headers), fields);
       return { headers, mapping, totalRows: rows.length - 1, preview: await review(rows, mapping, fields), csvText: text };

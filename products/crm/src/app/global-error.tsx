@@ -4,17 +4,8 @@ import { useTheme } from "@brand/react/use-theme";
 import { themeConfig } from "@/lib/theme";
 
 /**
- * The last resort: a throw in the root layout itself, which no route-level
- * boundary can catch. It replaces the whole document, so it has to render its
- * own `<html>` and `<body>` and cannot use the app's fonts, providers or
- * translations — none of them are mounted at this point. Deliberately plain,
- * and styled inline for the same reason.
- *
- * Nor does the pre-paint theme script reach it, so the shared hook resolves
- * the stored choice itself: the class for the app CSS when that is still on
- * the page, `color-scheme` for the browser's own canvas, text and button
- * when it is not, and the hints a 60% mix of those two system colours,
- * which in the light scheme is the grey they always were.
+ * A throw in the root layout itself. It replaces the whole document, so none of the app's fonts, providers
+ * or translations are mounted: styled inline, and the shared hook resolves the stored theme itself.
  */
 export default function GlobalError({
   error,

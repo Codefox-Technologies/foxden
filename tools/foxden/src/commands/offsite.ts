@@ -15,6 +15,7 @@
  * The key pair never rides argv and is never printed: it is asked for on a terminal (the secret masked) or read
  * from stdin as one JSON object (`--keys-stdin`). Every side effect crosses the runner or the box's `FsPort`.
  */
+import { plainName } from "../catalog.ts";
 import { seedEnv, writeEnv } from "../env/seed.ts";
 import {
   bucketRoot,
@@ -54,21 +55,24 @@ import { withRunnerGuard } from "./runner-failure.ts";
 const NAME = "foxden backup offsite";
 
 const USAGE = [
-  `${NAME}: usage: foxden backup offsite [set | check | sync | clear] [--yes] [--dry-run] [--json]`,
-  "  foxden backup offsite         where a copy of every backup goes, and which products send to it",
-  "  foxden backup offsite set --provider s3|b2 --bucket <name> [--prefix <path>] [--endpoint https://…] [--region <r>]",
-  "                                [--keys-stdin] [--force] [--no-check]",
-  "                                write the destination, check rclone can list the bucket, point every product at it",
-  "  foxden backup offsite check   whether rclone can list the destination now (reads; writes nothing)",
-  "  foxden backup offsite sync    point a product with no destination at the one already set",
-  "  foxden backup offsite clear   remove the destination and each product's pointer to it",
+  `${NAME}: usage: ${NAME} [set | check | sync | clear] [--dry-run] [--yes]`,
   "",
-  "  The key pair is asked for on a terminal, or piped as one JSON object with --keys-stdin:",
-  '    {"accessKeyId": "…", "secretAccessKey": "…"}   (for b2: the keyID and the applicationKey)',
-  "  s3 is Amazon S3, or with --endpoint any service that speaks it (R2, Wasabi, MinIO); b2 is Backblaze B2.",
-  `  Each product's copies go to ${OFFSITE_REMOTE}:<bucket>/<prefix>/<product>. Only archives encrypted with this`,
-  "  box's backup passphrase are sent. A destination you set by hand is kept unless you pass --force.",
-  "  --dry-run with set runs the check and changes nothing; --no-check sets it without listing the bucket.",
+  "Keeps a copy of every backup somewhere else: Amazon S3, a service that works like it (Cloudflare R2, Wasabi, MinIO) or Backblaze B2. Backups are encrypted before they leave. Without a copy, losing the server loses the backups with it.",
+  "",
+  "  foxden backup offsite                 where copies go now",
+  "  foxden backup offsite set             asks for the place and its key, tries them, and sends every app's backups there",
+  "  foxden backup offsite check           whether the place can be reached now",
+  "  foxden backup offsite sync            an app added since: send its backups there too",
+  "  foxden backup offsite clear           stop; what was copied stays where it is",
+  "",
+  "For a script",
+  "  foxden backup offsite set --provider s3|b2 --bucket <name> --keys-stdin --yes",
+  "                                        the key as JSON on stdin:",
+  '                                        {"accessKeyId": "…", "secretAccessKey": "…"}, for b2 the keyID and the applicationKey',
+  "  --endpoint <https://…>                the address of a service that works like S3",
+  "  --prefix <path>, --region <region>    a folder in the bucket; the bucket's region",
+  "  --no-check                            do not try the place first",
+  "  --force                               also replace a destination set by hand",
 ].join("\n");
 
 const VALUED = ["--provider", "--bucket", "--prefix", "--endpoint", "--region"] as const;
@@ -120,7 +124,6 @@ async function runOffsite(args: string[], deps: OffsiteDeps): Promise<number> {
   }
   const refused = refuseOnLaptop({
     command: NAME,
-    verb: "sets the off-site copy of the backups on",
     target: product.target,
     injectedRunner: deps.runner !== undefined,
     json,
@@ -132,7 +135,7 @@ async function runOffsite(args: string[], deps: OffsiteDeps): Promise<number> {
   const fs = deps.fs ?? product.target.fs;
   const installed = await installedOn(fs);
   if (installed.length === 0) {
-    return failJson(json, `${NAME}: nothing is installed on this box yet.\n  → foxden init   install a product first`, { caps, code: 3, extra: { installed: false } });
+    return failJson(json, `${NAME}: nothing is installed on this server yet.\n  → foxden install   install an app first`, { caps, code: 3, extra: { installed: false } });
   }
   const ctx: Ctx = { caps, json, fs, runner: deps.runner ?? product.target.runner, deps, host: product.target.host, args, installed };
   if (verb === "set") return set(ctx);
@@ -194,7 +197,7 @@ function stateJson(s: State): Record<string, unknown> {
   return { configured: s.target !== null && s.credentials, remote: s.credentials ? remoteJson(s.target) : null, products: s.products };
 }
 
-const WORDS: Record<ProductRow["state"], string> = { managed: "copied there", own: "its own destination, set by hand", none: "not copied off this box" };
+const WORDS: Record<ProductRow["state"], string> = { managed: "copied there", own: "its own destination, set by hand", none: "not copied off this server" };
 
 async function show(ctx: Ctx): Promise<number> {
   const s = await readState(ctx);
@@ -208,11 +211,11 @@ async function show(ctx: Ctx): Promise<number> {
       ? `  A copy of every backup goes to ${paint(ctx.caps, where(s.target!), "heading")} (${s.target!.provider}${s.target!.endpoint ? `, ${s.target!.endpoint}` : ""}).`
       : "  No off-site destination is set here: a lost server is a lost backup.",
     "",
-    ...columns(s.products.map((p) => [`  ${p.name}`, WORDS[p.state]]), ctx.caps.columns),
+    ...columns(s.products.map((p) => [`  ${plainName(p.id)}`, WORDS[p.state]]), ctx.caps.columns),
     "",
     configured
       ? s.products.some((p) => p.state === "none")
-        ? "  → foxden backup offsite sync   point the products that are not copied at it"
+        ? "  → foxden backup offsite sync   point the apps that are not copied at it"
         : "  → foxden backup offsite check   whether rclone can list it now"
       : "  → foxden backup offsite set --provider s3 --bucket <name>   set one (the keys are asked for)",
   ];
@@ -235,7 +238,7 @@ async function listBucket(runner: CommandRunner, config: string, target: Offsite
       { timeoutMs: CHECK_TIMEOUT_MS },
     );
   } catch (err) {
-    if (isMissingExecutable(err)) return { ok: false, why: "rclone is not installed on the box (apt-get install rclone)", said: "" };
+    if (isMissingExecutable(err)) return { ok: false, why: "rclone is not installed on the server (apt-get install rclone)", said: "" };
     throw err;
   }
   if (result.code === 0) return { ok: true };
@@ -303,10 +306,10 @@ function sayPointers(ctx: Ctx, rows: readonly Pointer[]): void {
   const word = { set: "will be copied there", already: "already copied there", kept: "keeps the destination set by hand (--force replaces it)" };
   // Every product in the same state is one line; products are named only where the states differ.
   if (rows.length > 1 && rows.every((r) => r.state === rows[0]!.state)) {
-    note(`  Every product: ${word[rows[0]!.state]}`, undefined, ctx.caps);
+    note(`  Every app: ${word[rows[0]!.state]}`, undefined, ctx.caps);
     return;
   }
-  for (const r of rows) note(`  ${r.name}: ${word[r.state]}`, undefined, ctx.caps);
+  for (const r of rows) note(`  ${plainName(r.id)}: ${word[r.state]}`, undefined, ctx.caps);
 }
 
 /** The key pair: one JSON object on stdin, or asked on a terminal. Never a flag. */
@@ -332,7 +335,7 @@ async function readKeys(ctx: Ctx): Promise<{ keys: OffsiteKeys } | { error: stri
 
 async function set(ctx: Ctx): Promise<number> {
   const { caps, json, fs, runner, args } = ctx;
-  const where_ = ctx.host ?? "this box";
+  const where_ = ctx.host ?? "this server";
   const dryRun = args.includes("--dry-run");
   const force = args.includes("--force");
   const judged = offsiteTarget({
@@ -379,7 +382,7 @@ async function set(ctx: Ctx): Promise<number> {
     note(`Copy every backup on ${where_} to ${paint(caps, where(target), "heading")} (${target.provider}):`, undefined, caps);
     sayPointers(ctx, pointers.rows);
     note(paint(caps, checked.ran ? "  rclone listed the bucket with these keys." : "  The bucket was not listed (--no-check).", "dim"), undefined, caps);
-    note(paint(caps, "  Only archives encrypted with this box's backup passphrase are sent. Nothing restarts.", "dim"), undefined, caps);
+    note(paint(caps, "  Only archives encrypted with this server's backup passphrase are sent. Nothing restarts.", "dim"), undefined, caps);
   }
   if (dryRun) {
     if (json) emitJson({ dryRun: true, ...doc });
@@ -413,7 +416,7 @@ async function set(ctx: Ctx): Promise<number> {
   }
   note("", undefined, caps);
   note(`Set. From the next backup, a copy goes to ${where(target)}; the keys were not shown or copied anywhere else.`, undefined, caps);
-  note("  → foxden backup --now   take one now, and see it arrive", undefined, caps);
+  note("  → foxden backup now   take one now, and see it arrive", undefined, caps);
   return 0;
 }
 
@@ -421,7 +424,7 @@ async function sync(ctx: Ctx): Promise<number> {
   const { caps, json, fs } = ctx;
   const s = await readState(ctx);
   if (s.target === null || !s.credentials) {
-    return failJson(json, `${NAME}: no off-site destination is set, so there is nowhere to point a product.\n  → foxden backup offsite set --provider s3 --bucket <name>`, { caps, code: 3, extra: { configured: false } });
+    return failJson(json, `${NAME}: no off-site destination is set, so there is nowhere to point an app.\n  → foxden backup offsite set --provider s3 --bucket <name>`, { caps, code: 3, extra: { configured: false } });
   }
   const pointers = planPointers(ctx.installed, s.target, ctx.args.includes("--force"));
   const doc = { remote: remoteJson(s.target), products: pointers.rows };
@@ -437,14 +440,14 @@ async function sync(ctx: Ctx): Promise<number> {
   if (json) emitJson({ changed: true, ...doc });
   else {
     sayPointers(ctx, pointers.rows);
-    note(`Pointed ${pointers.write.map((p) => p.manifest.name).join(", ")} at ${where(s.target)}. Nothing restarts.`, undefined, caps);
+    note(`Pointed ${pointers.write.map((p) => p.manifest.title).join(", ")} at ${where(s.target)}. Nothing restarts.`, undefined, caps);
   }
   return 0;
 }
 
 async function clear(ctx: Ctx): Promise<number> {
   const { caps, json, fs } = ctx;
-  const where_ = ctx.host ?? "this box";
+  const where_ = ctx.host ?? "this server";
   const s = await readState(ctx);
   const managed = senders(ctx.installed).filter((p) => readDestination(p.env.get(OFFSITE_ENV_KEY)).remote === OFFSITE_REMOTE);
   const rows = s.products.map((p) => ({ id: p.id, name: p.name, state: p.state === "managed" ? "cleared" : p.state === "own" ? "kept" : "none" }));
@@ -456,8 +459,8 @@ async function clear(ctx: Ctx): Promise<number> {
   if (!json) {
     note("", undefined, caps);
     note(`Stop copying backups off ${where_}:`, undefined, caps);
-    for (const p of managed) note(`  ${p.manifest.name}: no longer copied`, undefined, caps);
-    for (const r of rows.filter((x) => x.state === "kept")) note(`  ${r.name}: keeps the destination set by hand`, undefined, caps);
+    for (const p of managed) note(`  ${p.manifest.title}: no longer copied`, undefined, caps);
+    for (const r of rows.filter((x) => x.state === "kept")) note(`  ${plainName(r.id)}: keeps the destination set by hand`, undefined, caps);
     note(paint(caps, "  The copies already in the bucket stay there. From then on a lost server is a lost backup.", "dim"), undefined, caps);
   }
   if (ctx.args.includes("--dry-run")) {

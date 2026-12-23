@@ -8,13 +8,9 @@ import { rateLimit } from "@codefox/shared/http/rate-limit";
 const bodySchema = z.object({ code: z.string().min(1).max(64) });
 
 /**
- * The phone exchanges the code it scanned for a handoff it may deliver to.
- *
- * The per-IP limiter below is a courtesy, NOT the defence: clientIp() reads the
- * first unvalidated X-Forwarded-For hop, so an attacker rotates the header and
- * the bucket never fills. What actually protects the code is its ~71 bits of
- * entropy plus the durable per-handoff counter in noteFailedResolve, which
- * kills the row after a handful of wrong guesses and survives a restart.
+ * The per-IP limiter is a courtesy, not the defence: clientIp() reads the first unvalidated X-Forwarded-For
+ * hop, so an attacker rotates it. The code is protected by its ~71 bits of entropy and the durable per-handoff
+ * counter in noteFailedResolve, which kills the row after a handful of wrong guesses.
  */
 export async function POST(req: Request) {
   try {

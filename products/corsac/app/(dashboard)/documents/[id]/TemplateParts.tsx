@@ -12,7 +12,7 @@ import { Icon } from "@/packages/brand/react/icons";
 import type { PersonHue } from "@/packages/brand/react/person-hues";
 import styles from "@/components/dashboard/template.module.css";
 
-export interface PreviewField {
+interface PreviewField {
   id: string;
   recipientId: string;
   type: string;
@@ -27,11 +27,6 @@ export interface PreviewField {
 
 const typeLabel = (type: string) => TYPE_LABELS[type as FieldType] ?? type;
 
-/**
- * The template's pages in the suite's framed reader, each field drawn where
- * it sits in the colour of the role that fills it: the same colour that role
- * wears in the list beside it. Read-only; the builder is where they move.
- */
 export function TemplatePages({
   docId,
   title,
@@ -82,7 +77,6 @@ export function TemplatePages({
   );
 }
 
-/** Each role, what it does and when, and its fields counted by type, in its colour. */
 export function TemplateRoles({ roles, hues }: { roles: RoleSummary[]; hues: Record<string, PersonHue> }) {
   return (
     <div className={styles.roles}>
@@ -110,10 +104,8 @@ export function TemplateRoles({ roles, hues }: { roles: RoleSummary[]; hues: Rec
 }
 
 /**
- * The rail lights Templates from `?kind=template` (Sidebar.tsx), and a template
- * reached from the bell, search or a pasted link has no query. Put it in the
- * URL with the router (a bare `history.replaceState` changes the address but
- * the rail's `useSearchParams` never hears of it).
+ * A template reached from the bell, search or a pasted link has no `?kind=template`, which the rail reads. Set
+ * it with the router: `useSearchParams` never hears of a bare `history.replaceState`.
  */
 export function TemplateKind() {
   const router = useRouter();

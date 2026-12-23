@@ -1,16 +1,11 @@
 /**
- * What a product has configured, as the secret-free block its mirror answers beside its user count
- * (`contracts/mirror.ts`), and the plain words Admin's Setup page draws from it.
- *
- * A product reports *facts* (a capability is ready, missing or misconfigured, and whether the suite or the product's
- * own keys supplied it); it never reports words and never a value. Every sentence an operator reads, what a missing
- * capability turns off and the exact fix, lives once in {@link CAPABILITIES}, so six products cannot say it six ways.
- *
- * Web-standard only (no `node:*`, no zod, and nothing that imports zod: `env/predicates.ts`, not `env/index.ts`): it runs
- * under Next, Bun and Vite, and in the CLI, which compiles it with no `packages/shared/node_modules`.
+ * What a product has configured. It reports facts only (status, source, key names), never words and never a value:
+ * every sentence is in {@link CAPABILITIES}.
+ * No `node:*`, no zod, and nothing that imports zod (`env/predicates.ts`, not `env/index.ts`): the CLI compiles
+ * this without `packages/shared/node_modules`.
  */
 
-import { SUITE_APPS, originFor } from "../apps/registry.ts";
+import { originFor } from "../apps/registry.ts";
 import type { AiUse } from "../ai/mode.ts";
 import { allowedEmailDomains, entraConfigured, googleOAuthConfigured, inferEmailBackend } from "../env/predicates.ts";
 import { canonicalSuiteFacts, suiteLink } from "../env/suite.ts";
@@ -18,12 +13,64 @@ import { PRODUCT_LINKS, type ProductLink } from "../env/links.ts";
 import { providerStatus } from "../integrations/config.ts";
 import type { AppId } from "./events.ts";
 
-export const CAPABILITY_IDS = ["ai", "email", "calls", "signin", "links", "google", "microsoft", "people"] as const;
+/**
+ * Only the product's mirror can report these. Older mirrors and the environment alone must stay silent about
+ * unknown facts.
+ */
+function optionalService(label: string, turnsOff: string, fix: string) {
+  return { label, turnsOff, fix, states: { ready: "Configured", missing: "Not configured" },
+    misconfigured: { state: "Needs attention", reason: "Check the connection", fix } };
+}
+
+const listen = (name: string, setup: string) => optionalService(name, `No new matches from ${name}`,
+  `${setup} in Listening, Sources and turn on a watch item for it`);
+
+export const SERVICE_CAPABILITIES = {
+  sender: optionalService("Default sender", "Confirmation and delivery emails need a sender", "Add a domain and choose a default sender in Settings, Sending"),
+  bounceMailbox: optionalService("Bounce mailbox", "Mail servers without delivery reports cannot return bounces by mailbox", "Add and check an IMAP mailbox in Settings, Sending"),
+  outreach: optionalService("Outreach email", "Sequences cannot send from a personal mailbox", "Verify a separate domain and connect a mailbox in Settings, Outreach"),
+  outreachCalls: optionalService("Outreach calls", "Sequences cannot add people to a call list", "Link Cape using Connect the products in Server, Products"),
+  whatsapp: optionalService("WhatsApp", "Sequences cannot send WhatsApp messages", "Link Culpeo using Connect the products in Server, Products and approve a template in Culpeo"),
+  booking: optionalService("Booking links", "Booking fields use their fallback words", "Link Arctic using Connect the products in Server, Products and set a default booking link in Arctic"),
+  ukRegister: optionalService("UK company checks", "The UK register cannot be checked", "Set the Companies House key in Settings, Outreach and enable the GB rule"),
+  bluesky: listen("Bluesky", "Turn on Bluesky"),
+  mastodon: listen("Mastodon", "Add a Mastodon server"),
+  social_search: listen("Social search", "Choose a data provider and networks, confirm terms, save a key and turn on Social search"),
+  external_reviews: listen("External reviews", "Add review listings and a provider key, confirm terms and turn on External reviews"),
+  web_search: listen("Open web search", "Choose a search provider, confirm storage rights, add its key and turn on web search"),
+  github: listen("GitHub issues and discussions", "Add a read-only token for public repositories and turn on GitHub"),
+  stack_exchange: listen("Stack Overflow", "Turn on Stack Overflow"),
+  hacker_news: listen("Hacker News", "Turn on Hacker News"),
+  news: listen("News", "Turn on News"),
+  feeds: listen("RSS and Atom feeds", "Add a feed"),
+  reddit: listen("Reddit", "Connect an approved Reddit app"),
+  posting_x: listen("X through Zernio", "Connect a company X account through Zernio and enable search"),
+  posting_threads: listen("Threads through Upload-Post", "Connect a company Threads account through Upload-Post and enable search"),
+  comments: optionalService("Company inbox", "Comments and mentions are not read", "Connect a readable company account in Social accounts and check Listening, Sources"),
+  incoming: optionalService("Incoming mentions", "An outside provider cannot submit matches", "Set up signed delivery in Listening, Sources"),
+  contacts: optionalService("CRM sync", "Contacts and deals are not read from the CRM", "Link Fennec using Connect the products in Server, Products and check the contact read in Settings, Connections"),
+  material: optionalService("Studio material", "The studio cannot use calls, meetings or pages from other products", "Connect the source product and enable it in Settings, Writing"),
+  releases: optionalService("Signed releases", "Customers cannot sign a release for a quote", "Link Corsac using Connect the products in Server, Products and choose a release template in Settings, Writing"),
+  responses: optionalService("Form responses", "Responses cannot come in from Pampas", "Link Pampas using Connect the products in Server, Products and choose a response destination in Pampas"),
+  destinations: optionalService("Slack, Teams and webhooks", "No notifications go to other services", "Add and test a destination in Settings, Connections"),
+  addresses: optionalService("Custom web addresses", "Pages and short links use the built-in address", "Enable custom addresses on the server and verify DNS in Settings, Websites"),
+  postFeeds: optionalService("Post drafts from feeds", "Feeds do not create new post drafts", "Choose a feed in Settings, Writing"),
+  tracking: optionalService("Website visits", "There are no visits to report", "Add the tracking code to your website and check for a visit in Settings, Websites"),
+  captcha: optionalService("Form challenges", "Forms cannot challenge bursts of submissions", "Set the captcha provider, site key and secret together on the server"),
+  countries: optionalService("Visitor countries", "Visits are counted without countries", "Check the country file update or install the DB-IP country file on the server"),
+};
+export type ServiceCapability = keyof typeof SERVICE_CAPABILITIES;
+const serviceIds = Object.keys(SERVICE_CAPABILITIES) as ServiceCapability[];
+
+export const CAPABILITY_IDS = [
+  "ai", "email", "mailbox", "calls", "signin", "links", "google", "microsoft", "people",
+  "posting", "ads", ...serviceIds,
+] as const;
 export type CapabilityId = (typeof CAPABILITY_IDS)[number];
 
 export type ConfigStatus = "ready" | "missing" | "misconfigured";
 
-/** Who supplied a ready capability: the suite (Admin's gateway, `suite.env`, the box key) or this product's own keys. */
+/** The suite (Admin's gateway, `suite.env`, the box key) or this product's own keys. */
 export type ConfigSource = "suite" | "own";
 
 export interface ConfigItem {
@@ -31,31 +78,31 @@ export interface ConfigItem {
   status: ConfigStatus;
   /** Present when ready. */
   via?: ConfigSource;
-  /**
-   * Secret-free specifics the page may show (names, never values): the links that are off, the provider the key
-   * belongs to, the variable that is half set. Short; the page, not the product, decides the sentence around it.
-   */
+  /** Secret-free specifics the page may show: names, never values. */
   detail?: string;
 }
 
 export interface ConfigState {
   items: ConfigItem[];
   /**
-   * This product's end of each product-to-product link it takes part in (`PRODUCT_LINKS`, the rows to another product,
-   * not to Admin or Pulse): only whether the end is there, never a value. Admin puts both ends together to say which
-   * integrations between installed products work. Absent from a product built earlier.
+   * Whether this product's end of each product-to-product link is there, never a value. Admin puts both ends
+   * together. Absent from an older product.
    */
   links?: LinkEnd[];
 }
 
-/** One end of one link: the row's `id`, and whether this product holds what that end needs. */
+/** The row's `id`, and whether this product holds what that end needs. */
 /**
- * A step an integration needs that no key shows, reported as a link end by the one product that can see it (from its
- * own settings, not its env): Admin's Products page counts the step done when the end is ready. Each is a fixed id.
+ * Steps an integration needs that no key shows, reported as a link end by the one product that can see them. The
+ * ids are fixed.
  */
 export const STEP_FACTS = {
+  /** Cape sends every account's calls to Fennec, and has offered it the people it saved before the two were linked. */
+  capeCallsToFennec: "cape:calls-to-fennec",
   /** Fennec has Corsac templates chosen for its deal agreements (`paper_templates`). */
   fennecPaperTemplates: "fennec:paper-templates",
+  /** Culpeo's mail provider has handed it an email: support by email works, not only is set. */
+  culpeoMailArrived: "communications:mail-arrived",
 } as const;
 
 export interface LinkEnd {
@@ -63,7 +110,7 @@ export interface LinkEnd {
   ready: boolean;
 }
 
-/** The words for one capability. `fix` is what the operator does; it names the console page and button that do it. */
+/** `fix` names the console page and button that do it. */
 export interface CapabilityWords {
   label: string;
   /** What is switched off while it is not ready, in the operator's terms. */
@@ -73,33 +120,37 @@ export interface CapabilityWords {
   /** This capability's own words for ready and for missing, where "Set up" would not say it. */
   states?: { ready: string; missing: string };
   /**
-   * The state and fix when it is misconfigured, where "Half set up" and the missing fix would not say it: AI is wired
-   * to Admin but Admin's gateway serves none of the product's tiers. The state is a chip's few words; the reason, with `detail` in brackets, leads the fix.
+   * For when "Half set up" and the missing fix would not say it. The state is a chip's few words; the reason, with
+   * `detail` in brackets, leads the fix.
    */
   misconfigured?: { state: string; reason: string; fix: string };
 }
 
 /**
- * Defined once. A fix names the place in Codefox Admin's console that does it (product owner: actions,
- * not commands to copy), by the words the console draws: Server › Connections (`server/connections/page.tsx`),
- * Server › Products and a product's page under it (`products/page.tsx`, `products/[app]/page.tsx`). A command is
- * named only for what the console cannot set.
+ * A fix names the place in Admin's console, in the words the console draws; a command only for what the console
+ * cannot set.
  */
 export const CAPABILITIES: Record<CapabilityId, CapabilityWords> = {
+  ...SERVICE_CAPABILITIES,
   ai: {
     label: "AI",
     turnsOff: "AI is off: summaries, drafts, suggestions and transcription do not run",
-    fix: "Connect this product to Foxden Admin with Connect the products on Admin's Server › Products: AI runs only through Admin's gateway, whose vendor key is added once under AI providers on Admin's AI page",
+    fix: "Connect this product to Foxden Admin with Connect the products on Admin's Server › Products: AI runs only through Admin's gateway, whose vendor key is added once on Admin's AI page",
     misconfigured: {
       state: "Not served",
       reason: "Connected, but Admin has no vendor key or model for this product's AI",
-      fix: "Add a vendor key under AI providers on Admin's AI page, or route the tier named here to a model whose vendor has a key (AI, Limits and models). The product's AI controls come back by themselves once the gateway serves them",
+      fix: "Add a vendor key on Admin's AI page, or route the tier named here to a model whose vendor has a key (AI, then this product). The product's AI controls come back by themselves once the gateway serves them",
     },
   },
   email: {
     label: "Email",
     turnsOff: "Email is off: invitations, signing requests, password resets, notifications and shared links are not emailed, so each link has to be passed on by hand",
     fix: "Set up Email on Foxden Admin's Server › Connections: one sender address and one Resend key for every product on the server, and the products that send mail restart when it is saved",
+  },
+  mailbox: {
+    label: "Support by email",
+    turnsOff: "Email customers send to your support address does not arrive in Culpeo, so somebody has to answer it elsewhere",
+    fix: "Set it up under Support by email on Foxden Admin's Server › Products › Culpeo: a domain for receiving it, and the signing key of the service that receives it",
   },
   calls: {
     label: "Calls",
@@ -133,13 +184,24 @@ export const CAPABILITIES: Record<CapabilityId, CapabilityWords> = {
     fix: "First check each person's level for this product on Admin's People page: Admin's level replaces the product's own at the next sign-in, and a person with no access in Admin is turned away. Then `foxden config set PEOPLE_MANAGED_BY admin --product <id>` and `foxden config set ACCESS_ENFORCEMENT enforce --product <id>` (Culpeo: `STAFF_MANAGED_BY admin` alone), then `foxden restart`",
     states: { ready: "Managed in Admin", missing: "Managed in this product" },
   },
+  posting: {
+    label: "Posting",
+    misconfigured: { state: "Needs attention", reason: "The service refused the key", fix: "Check the posting key in Settings, Connections" },
+    turnsOff: "Posting is not connected: posts are written and scheduled, but none is published to a social network",
+    fix: "Connect the company's accounts on Swift's Social accounts page, through a posting service or a network's own sign-in",
+  },
+  ads: {
+    label: "Ad platforms",
+    misconfigured: { state: "Needs attention", reason: "The key needs replacing", fix: "Check the key in Settings, Connections" },
+    turnsOff: "Ad platforms are not connected: audiences and conversions are not sent to an ad platform, and spend is not read back",
+    fix: "Connect an ad platform on Swift's Ad accounts page",
+  },
 };
 
 /**
- * The key through which each product hands its people to Admin, the
- * same rows the installer writes (`peopleKeyOf` in `tools/foxden`). A product with no row is never asked: Pulse and
- * Admin have no such mode, and Arctic paired with Admin already takes its membership from Admin's directory
- * (`MEMBERSHIP_ADMIN_URL`), refuses the key under Foxden Cloud, and has no row in its manifest to set.
+ * The key through which a product hands its people to Admin. Must match the installer's rows (`peopleKeyOf` in
+ * `tools/foxden`). A product with no row is never asked: Arctic takes its membership from Admin's directory
+ * (`MEMBERSHIP_ADMIN_URL`).
  */
 export const PEOPLE_KEYS: Partial<Record<AppId, "PEOPLE_MANAGED_BY" | "STAFF_MANAGED_BY">> = {
   fennec: "PEOPLE_MANAGED_BY",
@@ -148,11 +210,13 @@ export const PEOPLE_KEYS: Partial<Record<AppId, "PEOPLE_MANAGED_BY" | "STAFF_MAN
   cape: "PEOPLE_MANAGED_BY",
   library: "PEOPLE_MANAGED_BY",
   communications: "STAFF_MANAGED_BY",
+  growth: "PEOPLE_MANAGED_BY",
+  sechura: "PEOPLE_MANAGED_BY",
 };
 
 /**
- * The AI services each product uses, all through Admin's gateway (Admin's `APP_AI_TIERS` lists the tiers). Arctic's
- * transcription is its own speech-to-text, so only its chat is the gateway's.
+ * All through Admin's gateway. Arctic's transcription is its own speech-to-text, so only its chat is the
+ * gateway's.
  */
 const CHAT: AiUse = { service: "chat" };
 const AI_SERVICES: Partial<Record<AppId, readonly AiUse[]>> = {
@@ -163,42 +227,46 @@ const AI_SERVICES: Partial<Record<AppId, readonly AiUse[]>> = {
   library: [CHAT, { service: "embed" }],
   corsac: [CHAT],
   pampas: [CHAT],
+  growth: [CHAT, { service: "image" }],
+  sechura: [CHAT],
 };
 
-/** Capabilities a product uses at all; a product is never told off for one it does not have. */
+/** A product is never told off for a capability it does not have. */
 export function capabilitiesFor(app: AppId): CapabilityId[] {
   return [
     ...(AI_SERVICES[app] ? (["ai"] as const) : []),
     // Cape sends no mail: its invitations are shared as links (`EMAIL_BACKEND` is fixed to `none`).
     ...(app === "cape" ? [] : (["email"] as const)),
+    ...(app === "communications" ? (["mailbox"] as const) : []),
     ...(app === "cape" ? (["calls"] as const) : []),
     "signin",
     ...(GOOGLE_MICROSOFT_APPS.has(app) ? (["google", "microsoft"] as const) : []),
     "links",
     ...(PEOPLE_KEYS[app] ? (["people"] as const) : []),
+    // Posts and ad platforms go through what a person connects on the product's own pages.
+    ...(app === "growth" ? (["posting", "ads", ...serviceIds] as const) : []),
   ];
 }
 
-/** Products that connect a person's Google or Microsoft calendar or mail (Admin's own rows are its directory). */
-const GOOGLE_MICROSOFT_APPS: ReadonlySet<AppId> = new Set<AppId>(["recall", "fennec"]);
+/** Products that connect a person's Google or Microsoft calendar or mail. */
+const GOOGLE_MICROSOFT_APPS: ReadonlySet<AppId> = new Set<AppId>([
+  "recall", "fennec",
+  "growth",
+]);
 
 type Env = Record<string, string | undefined>;
 const set = (env: Env, key: string): boolean => Boolean(env[key]?.trim());
 
 /**
- * AI is Admin's gateway or nothing: ready through the suite when Admin is connected, missing otherwise. A product
- * cannot see Admin's vendor keys or routing, so "ready" here means wired; Admin's Setup page turns it into
- * `misconfigured` when its own gateway would not serve the product (`modules/setup/service.ts` in Admin).
+ * "Ready" means wired: a product cannot see Admin's vendor keys. Admin's `modules/setup/service.ts` turns it into
+ * `misconfigured` when its gateway would not serve the product.
  */
 function aiItem(app: AppId, _env: Env, connected: boolean): ConfigItem | null {
   if (!AI_SERVICES[app]) return null;
   return connected ? { id: "ai", status: "ready", via: "suite" } : { id: "ai", status: "missing" };
 }
 
-/**
- * Culpeo reads its own pair (`COMMUNICATIONS_RESEND_API_KEY`, `COMMUNICATIONS_EMAIL_FROM`, the keys `foxden email set`
- * writes from its manifest) and sends only with both (`lib/email/transport.ts`).
- */
+/** Culpeo reads its own pair and sends only with both. */
 const CULPEO_EMAIL_KEYS = ["COMMUNICATIONS_RESEND_API_KEY", "COMMUNICATIONS_EMAIL_FROM"];
 
 function emailItem(app: AppId, env: Env): ConfigItem {
@@ -208,6 +276,10 @@ function emailItem(app: AppId, env: Env): ConfigItem {
     if (missing.length) return { id: "email", status: "misconfigured", detail: missing.join(", ") };
     return { id: "email", status: "ready", via: "suite" };
   }
+  // Swift sends through mail services of its own (Amazon SES, Postmark, a mail server), kept in its database: its
+  // mirror sets `GROWTH_MAIL_SERVICE=saved` beside its environment when one of them is in use and can carry mail.
+  if (app === "growth" && env.GROWTH_MAIL_SERVICE === "saved") return { id: "email", status: "ready", via: "own" };
+  if (app === "growth" && env["service:email"] === "missing") return { id: "email", status: "missing" };
   const backend = inferEmailBackend(env);
   if (backend === "none") return { id: "email", status: "missing" };
   const needs = backend === "resend" ? "RESEND_API_KEY" : "SMTP_URL";
@@ -215,10 +287,19 @@ function emailItem(app: AppId, env: Env): ConfigItem {
   return { id: "email", status: "ready", via: set(env, "EMAIL_FROM") || set(env, "RESEND_API_KEY") ? "suite" : "own" };
 }
 
+/** Both, or receiving email is off. */
+export const MAILBOX_KEYS = ["COMMUNICATIONS_INBOUND_EMAIL_DOMAIN", "COMMUNICATIONS_MAILGUN_SIGNING_KEY"] as const;
+
+function mailboxItem(env: Env): ConfigItem {
+  const missing = MAILBOX_KEYS.filter((k) => !set(env, k));
+  if (missing.length === MAILBOX_KEYS.length) return { id: "mailbox", status: "missing" };
+  if (missing.length) return { id: "mailbox", status: "misconfigured", detail: missing.join(", ") };
+  return { id: "mailbox", status: "ready", via: "own" };
+}
+
 /**
- * A Telnyx account is either the environment's or the one an admin saved in Cape's Settings › Provider, which only
- * Cape's database knows: Cape's mirror sets `CAPE_PROVIDER_ACCOUNT=saved` beside its environment for that one. The
- * CLI reads the `.env` alone, so for it an account saved on the page reads as not connected yet.
+ * A Telnyx account saved in Cape's settings is known only to its database, so its mirror sets
+ * `CAPE_PROVIDER_ACCOUNT=saved`. The CLI reads the `.env` alone, so there it reads as not connected.
  */
 function callsItem(env: Env): ConfigItem {
   if (env.CAPE_VOICE_DRIVER?.trim() === "telnyx") {
@@ -253,7 +334,17 @@ function signinItem(env: Env, sso: boolean): ConfigItem {
   return { id: "signin", status: "missing" };
 }
 
-/** Google or Microsoft: the connect client, ready when both halves are set, misconfigured when one is. */
+/**
+ * These platforms live in the product's database, so its mirror reports each as a fact beside its environment. The
+ * CLI reads the `.env` alone, so there they read as not connected.
+ */
+function savedItem(id: "posting" | "ads", env: Env): ConfigItem {
+  const key = id === "posting" ? "GROWTH_POSTING" : "GROWTH_ADS";
+  if (env[`service:${id}`] === "misconfigured") return { id, status: "misconfigured" };
+  return env[key] === "saved" ? { id, status: "ready", via: "own" } : { id, status: "missing" };
+}
+
+/** Ready when both halves of the connect client are set, misconfigured when one is. */
 export function providerItem(id: "google" | "microsoft", env: Env): ConfigItem {
   const status = providerStatus(env)[id];
   const keys = id === "google" ? ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"] : ["ENTRA_CLIENT_ID", "ENTRA_CLIENT_SECRET"];
@@ -263,9 +354,8 @@ export function providerItem(id: "google" | "microsoft", env: Env): ConfigItem {
 }
 
 /**
- * Who manages this product's people (product owner: Admin is the gate). Asked only of a product that is
- * connected to Admin and signs people in through it: one running alone manages its own people, and that is not a
- * gap. `detail` names the key, never a value.
+ * Asked only of a product connected to Admin that signs people in through it: one running alone manages its own
+ * people, and that is no gap. `detail` names the key, never a value.
  */
 function peopleItem(app: AppId, env: Env, connected: boolean, sso: boolean): ConfigItem | null {
   const key = PEOPLE_KEYS[app];
@@ -274,8 +364,8 @@ function peopleItem(app: AppId, env: Env, connected: boolean, sso: boolean): Con
 }
 
 /**
- * A product never sees the box key or the member list (they stay in the box file), so its end of the links is judged by
- * what it does hold: Admin's origin and its own feed secret, the pair every link to Admin runs on.
+ * A product never sees the box key or the member list, so its end is judged by what it holds: Admin's origin and
+ * its own feed secret.
  */
 function linksItem(adminOrigin: boolean, feedSecret: boolean): ConfigItem {
   if (adminOrigin && feedSecret) return { id: "links", status: "ready", via: "suite" };
@@ -284,9 +374,8 @@ function linksItem(adminOrigin: boolean, feedSecret: boolean): ConfigItem {
 }
 
 /**
- * Whether this product holds its end of a link. A box-key-file row is ready when its key is set (and, for the sender,
- * where it posts: the URL key, or for a bare origin the peer's resolved origin); a codefox-box-key row when the
- * product's own resolution (`suiteLink`) finds a secret, written or derived from `CODEFOX_BOX_KEY`.
+ * A box-key-file row is ready when its key is set (and, for the sender, where it posts); a codefox-box-key row
+ * when `suiteLink` finds a secret, written or derived.
  */
 function linkEndReady(link: ProductLink, app: AppId, env: Env): boolean {
   const peer = link.from === app ? link.to : link.from;
@@ -303,7 +392,7 @@ function linkEndReady(link: ProductLink, app: AppId, env: Env): boolean {
   return true;
 }
 
-/** The ends this product reports: rows to another product where it reads a key. */
+/** Rows to another product where it reads a key. */
 export function linkEnds(app: AppId, env: Env): LinkEnd[] {
   return PRODUCT_LINKS.filter(
     (link) => (link.from === app || link.to === app) && link.keys[app] && link.to !== "management" && link.to !== "pulse",
@@ -311,9 +400,8 @@ export function linkEnds(app: AppId, env: Env): LinkEnd[] {
 }
 
 /**
- * The block a product's mirror route answers with. `connected` is the product's own gate for "Admin's gateway is
- * wired" (its Admin origin and feed secret); `sso` whether it signs people in through Admin. Nothing here reads a
- * value out: every field is a status, a source or a key *name*.
+ * `connected` is the product's own gate for Admin's gateway; `sso` whether it signs people in through Admin. Every
+ * field is a status, a source or a key *name*, never a value.
  */
 export function buildConfigState(opts: { app: AppId; env: Env; connected: boolean; sso: boolean; adminOrigin?: boolean; feedSecret?: boolean }): ConfigState {
   const { app, connected, sso } = opts;
@@ -323,13 +411,21 @@ export function buildConfigState(opts: { app: AppId; env: Env; connected: boolea
   const feedSecret = opts.feedSecret ?? connected;
   const items: ConfigItem[] = [];
   for (const id of capabilitiesFor(app)) {
+    if (Object.hasOwn(SERVICE_CAPABILITIES, id)) {
+      const status = env[`service:${id}`];
+      if (status === "ready") items.push({ id, status, via: "own" });
+      else if (status === "missing" || status === "misconfigured") items.push({ id, status });
+      continue;
+    }
     const item =
       id === "ai" ? aiItem(app, env, connected)
       : id === "email" ? emailItem(app, env)
+      : id === "mailbox" ? mailboxItem(env)
       : id === "calls" ? callsItem(env)
       : id === "signin" ? signinItem(env, sso)
       : id === "google" || id === "microsoft" ? providerItem(id, env)
       : id === "people" ? peopleItem(app, env, connected, sso)
+      : id === "posting" || id === "ads" ? savedItem(id, env)
       : linksItem(adminOrigin, feedSecret);
     if (item) items.push(item);
   }
@@ -383,15 +479,9 @@ export function describeConfigItem(item: ConfigItem): { label: string; state: st
   return { label: words.label, state: words.states?.missing ?? "Not set up", off: words.turnsOff, fix: words.fix };
 }
 
-/** Whether Admin can reach an installed product's origin at all, for a row with no mirror to read. */
-export function installedOrigin(app: AppId, env: Env): string | null {
-  return SUITE_APPS.some((a) => a.id === app) ? originFor(app, env) : null;
-}
-
 /**
- * The route-side call: a product's mirror passes `process.env` and the feed secret it already verifies with. Admin is
- * "connected" when its origin resolves (`CODEFOX_AUTH_ORIGIN`, the issuer, or the apex) and the feed secret exists,
- * the same two facts the product's own AI gate reads.
+ * For a product's mirror: pass `process.env` and the feed secret. "Connected" is Admin's origin resolving and the
+ * secret existing, as in the product's own AI gate.
  */
 export function configStateFromEnv(app: AppId, env: Env, feedSecret: string | null | undefined): ConfigState {
   const adminOrigin = originFor("management", env) ?? (env.ADMIN_ORIGIN?.trim() || env.CODEFOX_AUTH_ISSUER?.trim() || null);
@@ -409,19 +499,16 @@ function suiteSso(app: AppId, env: Env): boolean {
   return (env.CODEFOX_SSO ?? "").split(",").map((s) => s.trim()).includes(app);
 }
 
-/** The state an optional integration that nobody connected says, in Admin's Setup page and the CLI alike. */
+/** What an optional integration nobody connected says. */
 export const OPTIONAL_STATE = "Not connected (optional)";
 
-/**
- * Whether a missing item is an integration nobody has asked for (Google, Microsoft not connected). It is shown with
- * what it turns off, but it is not a thing to finish. Said once, so the console's Optional list and the CLI's cannot
- * be two different sets.
- */
+/** An integration nobody has asked for: shown with what it turns off, but not a thing to finish. */
 export function isOptionalItem(item: Pick<ConfigItem, "id" | "status">): boolean {
-  return item.status === "missing" && (item.id === "google" || item.id === "microsoft");
+  if (item.status !== "missing") return false;
+  if (item.id === "posting" || item.id === "ads" || Object.hasOwn(SERVICE_CAPABILITIES, item.id)) return true;
+  return item.id === "google" || item.id === "microsoft" || item.id === "mailbox";
 }
 
-/** One capability of one product, as a person reads it. */
 export interface ConfigLine {
   label: string;
   /** ready: nothing to do. attention: something is off or half set. optional: see {@link isOptionalItem}. */
@@ -432,8 +519,8 @@ export interface ConfigLine {
 }
 
 /**
- * The people line for one product, with its own name, id and key in place of the catalogue's `<id>`: the operator
- * pastes these. Culpeo's key is `STAFF_MANAGED_BY` and carries the role alone, so it needs no enforcement.
+ * The people line with the product's own id and key in place of `<id>`: operators paste these. Culpeo's key is
+ * `STAFF_MANAGED_BY` and needs no enforcement.
  */
 function peopleHandover(app: AppId, name: string): { turnsOff: string; fix: string } {
   const key = PEOPLE_KEYS[app] ?? "PEOPLE_MANAGED_BY";
@@ -445,9 +532,8 @@ function peopleHandover(app: AppId, name: string): { turnsOff: string; fix: stri
 }
 
 /**
- * One item of one product as the grouping reads it. Admin's Setup page and `foxden services` both build their lines
- * here, so a product's people line carries its own id and key (never the catalogue's `<id>`) on either surface.
- * `override` is for lines only one surface draws (Admin's own rows).
+ * Build every line here, so a people line carries the product's own id and key. `override` is for lines only one
+ * surface draws.
  */
 export function configLine(item: ConfigItem, product: { app: AppId; name: string }, override?: { fix?: string; turnsOff?: string }): ConfigLine {
   const d = describeConfigItem(item);
@@ -463,7 +549,7 @@ export function configLine(item: ConfigItem, product: { app: AppId; name: string
   };
 }
 
-/** One thing to do, said once: the same missing key in four products is one task naming the four. */
+/** The same missing key in four products is one task naming the four. */
 export interface ConfigTask<P extends string = string> {
   key: string;
   label: string;
@@ -486,10 +572,8 @@ export interface ConfigGroups<P extends string = string> {
 }
 
 /**
- * Turn the per-product report into the order a person acts in. Two lines are the same task when they say the same
- * thing and ask for the same fix; a fix that names its product stays one task a product. Admin's Setup page and
- * `foxden services` both group through this, lines built by `configLine`. Admin's own rows and its AI honesty check
- * are console-only, so the CLI's count covers the products.
+ * Two lines are one task when they say the same thing and ask for the same fix; a fix that names its product stays
+ * one task a product.
  */
 export function groupConfigState<P extends string>(
   products: readonly { app: P; name: string; unavailable?: string | null; lines: readonly ConfigLine[] }[],

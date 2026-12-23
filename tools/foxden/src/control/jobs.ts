@@ -27,7 +27,7 @@ export interface RunDeps {
 
 /** A value a request carried, wherever it turns up in text that is about to leave: replaced, never shown. Short
  * words are left alone (`on`, `admin`), since hiding them would garble a sentence and they are no secret. */
-export function scrub(text: string, secrets: readonly string[]): string {
+function scrub(text: string, secrets: readonly string[]): string {
   let out = text;
   for (const secret of secrets) if (secret.length >= 8) out = out.split(secret).join("(hidden)");
   return out;
@@ -78,7 +78,7 @@ export async function runPlan(plan: Plan, mode: "read" | "op", deps: RunDeps): P
   return outcome.ok ? outcome : { ok: false, result: plainFailure(outcome.result) };
 }
 
-export type JobState = "running" | "done" | "failed";
+type JobState = "running" | "done" | "failed";
 
 export interface Job {
   id: string;

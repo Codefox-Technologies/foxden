@@ -1,11 +1,7 @@
 /**
- * The wire between a product and Library's object store: every product's
- * file bytes live in Library, under `/api/suite/objects/<key>`, scoped to the product that wrote them.
- *
- * A request is signed with the product's `files:<app>` link secret (`suiteLink`, from the box key) over the
- * method, the path, the time and, for a write, the SHA-256 of the body. Library stages the body against that
- * hash, so a signature can never carry other bytes. Nothing here reads the environment or the network; the client
- * (`library.ts`) and Library's route both build on it.
+ * The wire to Library's object store, `/api/suite/objects/<key>`, scoped to the product that wrote. Signed with
+ * the product's `files:<app>` secret over the method, path, time and, for a write, the SHA-256 of the body.
+ * Library stages the body against that hash, so a signature can never carry other bytes.
  */
 
 import { signBody, SIGNATURE_HEADER, verifySignature } from "../contracts/hmac.ts";
@@ -21,7 +17,7 @@ export const CONTENT_SHA256_HEADER = "x-codefox-content-sha256";
 export { LIBRARY_OBJECT_APPS, isLibraryObjectApp, filesLinkPurpose, type LibraryObjectApp } from "./library-apps.ts";
 import { isLibraryObjectApp, type LibraryObjectApp } from "./library-apps.ts";
 
-/** The same key rule every product's local store has always enforced, so a key that worked still works. */
+/** The rule every local store enforces, so a key that worked still works. */
 const KEY_RE = /^[a-zA-Z0-9_\-./]+$/;
 export const MAX_KEY_LENGTH = 512;
 
@@ -72,10 +68,7 @@ export type VerifiedObjectRequest =
   | { ok: true; app: LibraryObjectApp; key: string; contentSha256: string | null }
   | { ok: false; code: ObjectRequestRefusal; status: 400 | 401 | 403 | 503 };
 
-/**
- * Library's half: which product, which key, and that the product's own secret signed exactly this request. The
- * secret is looked up by the claimed product, so one product's secret never reaches another's objects.
- */
+/** The secret is looked up by the claimed product, so one product's secret never reaches another's objects. */
 export function verifyObjectRequest(input: {
   method: ObjectMethod;
   /** The request's pathname, exactly as it arrived. */

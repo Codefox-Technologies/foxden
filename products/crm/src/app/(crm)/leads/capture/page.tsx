@@ -16,10 +16,10 @@ import { PageHeader } from "@brand/react/feedback";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Capture from LinkedIn" };
 
-/** Landing page for the extension's / bookmarklet's "Send to Fennec" — session-
- * authenticated, so the rep owns the captured lead. Not gated on Lusha: the lead
- * is created first and enrichment is a best-effort step on top, which an
- * instance without a key skips — as the extension endpoint and the MCP tool do. */
+/**
+ * Session-authenticated, so the rep owns the captured lead. Not gated on Lusha: enrichment is a
+ * best-effort step an instance without a key skips.
+ */
 export default async function CapturePage({
   searchParams,
 }: {
@@ -58,7 +58,7 @@ export default async function CapturePage({
       <CaptureForm
         payload={{ ...payload, url: canonical }}
         lushaEnabled={features.lusha()}
-        creditsRemaining={usage?.remaining ?? null}
+        creditsRemaining={usage.ok ? usage.usage.remaining : null}
         existing={
           existing ? { id: existing.id, name: `${existing.firstName} ${existing.lastName}`.trim() } : null
         }
@@ -67,7 +67,6 @@ export default async function CapturePage({
   );
 }
 
-/** The page in the list pages' shape: the title, one line under it, then the profile. */
 function Wrapper({ description, children }: { description: string; children: ReactNode }) {
   return (
     <div className="mx-auto w-full max-w-[1360px] space-y-5">

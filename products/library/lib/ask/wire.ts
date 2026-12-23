@@ -14,7 +14,7 @@ import type { LinkEnd } from "@/lib/links/queries";
 import type { AskResult } from "./answer";
 
 /** How often the route says it is still waiting: well inside any proxy's patience. */
-export const ASK_WAITING_MS = 20_000;
+const ASK_WAITING_MS = 20_000;
 
 export type AskReading = { pages: LinkEnd[]; flagged: LinkEnd[] };
 

@@ -33,41 +33,19 @@ const AMPLITUDE = 0.18 * 32767;
 const ATTACK = 40; // 5 ms, so a note's onset does not click
 const DECAY_PER_SECOND = 4;
 /** Plays of the 8 s file: enough for twice the hold cap (900 at a 1-hour cap). */
-export const HOLD_LOOPS = Math.ceil(2 * HOLD_CAP_SECONDS / SECONDS);
+const HOLD_LOOPS = Math.ceil(2 * HOLD_CAP_SECONDS / SECONDS);
 
-export const HOLD_MUSIC_PATH = "/api/voice/telnyx/hold-music";
-export const HOLD_AUDIO_PATH = "/api/voice/telnyx/hold-audio";
+const HOLD_MUSIC_PATH = "/api/voice/telnyx/hold-music";
+const HOLD_AUDIO_PATH = "/api/voice/telnyx/hold-audio";
 export const holdMusicUrl = (baseUrl: string) => `${baseUrl.replace(/\/$/, "")}${HOLD_MUSIC_PATH}`;
 
-/** The `HoldUrl` document: our WAV, looped until the hold is lifted. */
 export function holdMusicDocument(baseUrl: string): string {
   return document([element("Play", { loop: String(HOLD_LOOPS) }, [`${baseUrl.replace(/\/$/, "")}${HOLD_AUDIO_PATH}`])]);
 }
 
 /**
- * The same hold music hosted by Telnyx (founder: a hold must not
- * depend on Cape's server, or the tunnel in front of it, at the moment of
- * hold — the 19:40 spike run held in silence while the Funnel dropped
- * Telnyx's requests). Two Media Storage files (the outage fallback is TeXML
- * Bins, not these); `scripts/telnyx-setup.ts --apply` uploads them:
- *  - `cape-hold.wav`: `holdAudioWav()`, byte for byte;
- *  - `cape-hold.xml`: the `HoldUrl` document, `<Play mediaStorage="true">`
- *    naming the WAV — "When `mediaStorage="true"` is used the verb expects a
- *    `media_name` instead of a URL" (developers.telnyx.com/docs/voice/
- *    programmable-voice/texml-verbs/play, read) — looped as the
- *    Cape-hosted document is.
- *
- * NOT a `HoldUrl` (four real holds): `/v2/media/<name>` is the
- * Media Storage API's own metadata, behind the account's bearer — 401 to a
- * plain GET, JSON with one — and `…/download` is no better. Telnyx's TeXML
- * fetcher sends no credentials, so a hold naming it was confirmed held while
- * Telnyx spoke its ~3.5 s application-error prompt and then played nothing
- * (Telnyx call events: `conference_participant_speak_started`, never
- * `…_playback_started`; the profile-B recording: speech at 150–180 Hz, then
- * digital silence). Every hold names Cape's own
- * `/api/voice/telnyx/hold-music` until a Telnyx-hosted document Telnyx can
- * fetch unauthenticated (a TeXML Bin, say) is proven on a real call;
- * `CAPE_TELNYX_HOLD_MEDIA` is refused at boot meanwhile (`lib/config/env.ts`).
+ * The same hold music hosted by Telnyx. NOT usable as a `HoldUrl`: `/v2/media/<name>` needs the account's bearer, and Telnyx's TeXML fetcher sends no
+ * credentials, so the caller hears an error prompt and then silence. Every hold names Cape's own `/api/voice/telnyx/hold-music`.
  */
 export const HOLD_MEDIA_AUDIO = "cape-hold.wav";
 export const HOLD_MEDIA_DOCUMENT = "cape-hold.xml";

@@ -4,19 +4,11 @@ import { resolveVtoken } from "@/lib/documents/queries";
 import { buildChainExport, recordAccess, vtokenRateLimited } from "@/lib/seal/verify";
 
 /**
- * Machine-verifiable evidence export for a verification token (spec §7).
- * No auth — the vtoken IS the entitlement (it lives on the certificate).
- * Tombstoned documents still export: counterparty access survives sender
- * deletion (§10).
- *
- * PRIVACY, deliberate: the exported canonicalBytes include each signer's IP and
- * user-agent, because they are part of the hash-covered evidence. This is NOT
- * gated behind an API key and the fields are NOT stripped — either change would
- * break the product's core promise that the chain "re-verifies with no access
- * to our systems" (gating removes the access; stripping changes the hash of
- * every already-sealed document). Signer IP/UA in a completion record is the
- * e-signature norm (DocuSign's certificate prints it). The exposure is bounded
- * by the vtoken, which only travels with the executed document, and every
+ * The vtoken is the entitlement. Tombstoned documents still export: counterparty access survives sender
+ * deletion.
+ * PRIVACY, deliberate: canonicalBytes include each signer's IP and user agent, because they are part of the
+ * hashed evidence. Do not gate this behind a key or strip the fields: either breaks the promise that the chain
+ * re-verifies with no access to our systems, and stripping changes the hash of every sealed document. Every
  * export is rate-limited and access-logged.
  */
 export async function GET(req: Request, ctx: { params: Promise<{ vtoken: string }> }) {

@@ -9,33 +9,26 @@ import {
 } from "@codefox/shared/contracts/events.ts";
 import { idempotencyKey } from "@codefox/shared/contracts/hmac.ts";
 import type { DbOrTx } from "@/db/client";
-import { activities, calls as callsTable, contacts, webhookDeliveries } from "@/db/schema";
+import { activities, calls as callsTable, webhookDeliveries } from "@/db/schema";
+import { refuseForClient } from "@/modules/calls/blocked-numbers";
 import { enqueueCallSignalExtraction } from "@/modules/calls/signals";
+import { markDoNotCall } from "@/modules/integrations/cape/do-not-call";
 import type { CallOutcome } from "@/modules/leads/call-outcomes";
 import { moveLeadForCall } from "@/modules/leads/outreach";
 import { processCloudtalkCall } from "./service";
 
 /**
- * Cape Calls → Fennec (stage 9, plan 06 P2): every Cape call lands here the way a CloudTalk call does — a `calls`
- * row under `provider = 'cape'`, the timeline activity, the call-back task for a missed call — through the same
- * ingest (`processCloudtalkCall`), with Cape's own facts passed in rather than inferred.
- *
- * The contract is packages/shared's, imported, never restated here: no local schema.
- *
- * Three things differ from CloudTalk, all deliberate:
- *  - **Fennec never transcribes a Cape call.** Cape transcribes and summarises its own calls and sends the text as
- *    `call.analyzed`; the ingest skips the audio path for any provider but CloudTalk.
- *  - **Fennec holds no audio.** `recording_url` is a Fennec route that fetches from Cape — under Cape's rules, signed,
- *    and logged there — only when someone presses play (`app/api/calls/cape/[interactionId]/recording`).
- *  - **The outcome is Cape's.** The wrap-up's category maps to Fennec's vocabulary below; the full disposition stays
- *    in `payload`.
+ * A Cape call goes through the same ingest as a CloudTalk one (`processCloudtalkCall`), with three
+ * differences: Fennec never transcribes it (Cape sends the text as `call.analyzed`), Fennec holds no audio
+ * (`recording_url` is a Fennec route that fetches from Cape on play), and the outcome is Cape's, mapped
+ * below, with the full disposition kept in `payload`.
  */
 
 type CapeEvent = CallCompleted | CallAnalyzed | CallDeleted;
 
 const CAPE_TYPES = ["call.completed", "call.analyzed", "call.deleted"] as const;
 
-/** One of the three shared schemas, chosen by `type`. Anything else is refused. */
+/** Chosen by `type`. Anything else is refused. */
 export function parseCapeEvent(payload: unknown): CapeEvent {
   const type = (payload as { type?: unknown } | null)?.type;
   if (type === "call.completed") return callCompletedSchema.parse(payload);
@@ -44,7 +37,7 @@ export function parseCapeEvent(payload: unknown): CapeEvent {
   throw new Error("cape_unknown_event");
 }
 
-/** `cape:<type>:<id>`, recomputed from the signed body — null (a 400) for an unknown type or a missing id. */
+/** `cape:<type>:<id>`, from the signed body. Null (a 400) for an unknown type or a missing id. */
 export function capeIdempotencyKey(payload: Record<string, unknown>): string | null {
   const { type, id } = payload;
   if (typeof type !== "string" || !(CAPE_TYPES as readonly string[]).includes(type)) return null;
@@ -52,7 +45,7 @@ export function capeIdempotencyKey(payload: Record<string, unknown>): string | n
   return idempotencyKey({ source: "cape", type, id });
 }
 
-/** Where Fennec's player asks for a Cape call's audio. Keyed on the interaction, which is the row's provider id. */
+/** Keyed on the interaction, which is the row's provider id. */
 export function capeRecordingPath(interactionId: string): string {
   return `/api/calls/cape/${encodeURIComponent(interactionId)}/recording`;
 }
@@ -64,13 +57,12 @@ const CATEGORY_OUTCOME: Record<string, CallOutcome | null> = {
   busy: "busy",
   wrong_number: "wrong_number",
   do_not_contact: "do_not_contact",
-  // A sales verdict Fennec's call enum has no member for: the talk-time default answers "did anyone speak".
+  // Fennec's call outcomes have no member for this: the talk-time default answers "did anyone speak".
   positive: null,
   negative: null,
   callback: null,
 };
 
-/** Cape's call as one of Fennec's call outcomes (plan 06 P2's mapping). */
 export function capeOutcome(event: CallCompleted): CallOutcome {
   const byTalk: CallOutcome = event.talkSec > 0 ? "call_connected" : "no_answer";
   if (event.disposition) return CATEGORY_OUTCOME[event.disposition.category] ?? byTalk;
@@ -79,15 +71,14 @@ export function capeOutcome(event: CallCompleted): CallOutcome {
   return "no_answer";
 }
 
-/** Why a Cape delivery was passed over: Cape deleted the call's personal data, so there is nothing left to take. */
+/** Cape deleted the call's personal data, so there is nothing left to take. */
 const CAPE_ERASED = "cape_call_deleted";
 
-/** Marks a stored delivery, and a call row, whose call Cape deleted (`processCapeDeleted`). */
 function erased(payload: unknown): boolean {
   return typeof (payload as { erasedAt?: unknown } | null)?.erasedAt === "string";
 }
 
-/** `{ skipped }` when the delivery is one Cape's deletion already emptied — an operator reads why on the delivery. */
+/** `{ skipped }` when Cape's deletion already emptied the delivery. */
 export async function processCapeEvent(tx: DbOrTx, payload: unknown): Promise<{ skipped?: string }> {
   if (erased(payload)) return { skipped: CAPE_ERASED };
   const event = parseCapeEvent(payload);
@@ -103,7 +94,7 @@ export async function processCapeCall(tx: DbOrTx, event: CallCompleted): Promise
     tx,
     {
       callId: event.id,
-      // A missed call and a voicemail are somebody ringing us; the event says which.
+      // A missed call and a voicemail are both somebody ringing us; the event says which.
       event: event.result === "missed" ? "missed" : event.result === "voicemail" ? "voicemail" : "call",
       direction: event.direction,
       externalNumber: event.externalNumber,
@@ -123,9 +114,13 @@ export async function processCapeCall(tx: DbOrTx, event: CallCompleted): Promise
       payload: event as unknown as Record<string, unknown>,
     },
   );
-  // D24: the person asked not to be called — the contact says so in Fennec too, so no dialler here rings them.
+  // The person asked not to be called, so Fennec holds it against the person as well as the number (which
+  // Cape sends to its own door). One said to a single client of Cape's is that client's only; when Cape does
+  // not say, or has a single client, it is everybody's.
   if (outcome === "do_not_contact" && result.contactId) {
-    await tx.update(contacts).set({ doNotCall: true, updatedAt: new Date() }).where(eq(contacts.id, result.contactId));
+    const why = { by: "cape", source: "objection", reason: null, callId: event.id };
+    if (event.refusedClient) await refuseForClient(tx, { refusalId: `call:${event.id}`, client: event.refusedClient, about: { contactId: result.contactId }, why });
+    else await markDoNotCall(tx, result.contactId, why);
   }
   return { contactId: result.contactId };
 }
@@ -146,15 +141,14 @@ async function capeRow(tx: DbOrTx, interactionId: string) {
 }
 
 /**
- * The transcript and summary, onto the row `call.completed` wrote. Cape sends this only after that delivery was
- * taken, so a missing row is a race, not a stray: throw, the delivery fails, and Cape sends it again.
- * A later revision replaces the text. Signals are extracted as for a CloudTalk transcript; nothing is transcribed.
+ * Cape sends this only after `call.completed` was taken, so a missing row is a race: throw, and Cape sends
+ * it again. A later revision replaces the text. Nothing is transcribed.
  */
 export async function processCapeAnalyzed(tx: DbOrTx, event: CallAnalyzed): Promise<{ skipped?: string }> {
   const row = await capeRow(tx, event.callId);
   if (!row) throw new Error(`cape_call_not_found: ${event.callId}`);
-  // Review F6 M-1: an analysis that was in flight when Cape deleted the call (a retry racing the deletion) must not
-  // bring the text back — and the copy of it this delivery just stored goes the way the others went.
+  // An analysis in flight when Cape deleted the call must not bring the text back, and the copy this
+  // delivery just stored is emptied too.
   if (erased(row.payload)) {
     await eraseCapeDeliveries(tx, event.callId);
     return { skipped: CAPE_ERASED };
@@ -166,8 +160,8 @@ export async function processCapeAnalyzed(tx: DbOrTx, event: CallAnalyzed): Prom
     .set({ transcript: event.transcript, aiSummary, aiNotes, updatedAt: new Date() })
     .where(eq(callsTable.id, row.id));
   if (row.activityId) {
-    // Stage 9 P5 (a real call): the agent's own wrap-up note stays first — she typed it on purpose, and it is
-    // what Fennec keeps when Cape's retention takes the AI's words away (`processCapeDeleted`). The AI's words follow it.
+    // The agent's own note stays first: Fennec keeps it when Cape's retention takes the AI's words away
+    // (`processCapeDeleted`).
     await tx
       .update(activities)
       .set({
@@ -178,21 +172,17 @@ export async function processCapeAnalyzed(tx: DbOrTx, event: CallAnalyzed): Prom
       .where(eq(activities.id, row.activityId));
   }
   await enqueueCallSignalExtraction(tx, { callId: row.id, transcript: event.transcript, connected: row.connected });
-  // The transcript makes a connected call final (`isConnectionFinal`), so the lead moves now rather than at the
-  // settling job an hour after the call — as a CloudTalk transcript landing does.
+  // The transcript makes a connected call final (`isConnectionFinal`), so the lead moves now rather than an
+  // hour after the call.
   if (row.contactId) await moveLeadForCall(tx, row.id);
   return {};
 }
 
 /**
- * Cape deleted the call's recording and personal data (its retention, or an erasure), so Fennec's copy goes too
- * (D28): the recording link, the transcript, the AI fields and the signals read from them. The row and its outcome
- * stay — that a call happened, and how it ended, are Fennec's sales record.
- *
- * Review F6 I-1: so do the raw copies. Every delivery Fennec stored for the call — `call.completed` with the note and
- * the number, each `call.analyzed` with the transcript and summary — is cut down to its envelope
- * (`eraseCapeDeliveries`), whether or not the row exists (a completed that never processed still holds its text). The
- * row is marked `erasedAt`, so an analysis that arrives after this is passed over rather than written back (M-1).
+ * Cape deleted the call's recording and personal data, so Fennec's copy goes too: the link, the
+ * transcript, the AI fields and signals, and every stored delivery's content, whether or not the row
+ * exists. The row and its outcome stay. It is marked `erasedAt`, so an analysis that arrives later is
+ * passed over rather than written back.
  */
 async function processCapeDeleted(tx: DbOrTx, event: CallDeleted): Promise<void> {
   await eraseCapeDeliveries(tx, event.id);
@@ -225,10 +215,9 @@ async function processCapeDeleted(tx: DbOrTx, event: CallDeleted): Promise<void>
 }
 
 /**
- * What a stored Cape delivery keeps once Cape deleted its call: the envelope and the ids, plus when it was emptied.
- * The row itself stays — its `(source, idempotency_key)` is what makes a replay of what Cape sent before a no-op —
- * and so does its status. Nothing of the call's content survives: no transcript, summary, note, number, agent or
- * file reference. A `call.deleted` delivery carries none of those and is left as it is.
+ * Keeps the envelope, the ids, when it was emptied and the status. The row stays, because its `(source,
+ * idempotency_key)` makes a replay a no-op. No transcript, summary, note, number, agent or file reference
+ * may survive.
  */
 async function eraseCapeDeliveries(tx: DbOrTx, interactionId: string): Promise<void> {
   const p = webhookDeliveries.payload;

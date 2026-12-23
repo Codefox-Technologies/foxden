@@ -1,0 +1,304 @@
+{
+  "format": "workspace.config.v1",
+  "template": {
+    "key": "hiring",
+    "name": "Hiring pipeline",
+    "version": "1.0.0",
+    "description": "Hire without the spreadsheet: open roles with their hiring manager, openings and closing date, and every candidate on a kanban from applied to hired. Interviews sit on a calendar, ratings and sources add up per stage, and a public form takes applications. The recruiter is reminded the day before an interview and when an offer letter or a reply is due.",
+    "summary": "Open roles and their candidates, from application to offer, with an apply form.",
+    "category": "people",
+    "icon": "userplus",
+    "colour": "indigo"
+  },
+  "types": [
+    {
+      "key": "role",
+      "name": "Role",
+      "numberPrefix": "ROLE",
+      "fields": [
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "stages": [
+            {"key": "draft", "label": "Draft", "category": "open", "colour": "grey", "position": 0},
+            {"key": "open", "label": "Open", "category": "open", "colour": "sky", "position": 1},
+            {"key": "interviewing", "label": "Interviewing", "category": "open", "colour": "indigo", "position": 2},
+            {"key": "on_hold", "label": "On hold", "category": "waiting", "colour": "sand", "position": 3},
+            {"key": "filled", "label": "Filled", "category": "done", "colour": "moss", "position": 4}
+          ],
+          "position": 0
+        },
+        {
+          "key": "department",
+          "name": "Department",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Engineering", "colour": "indigo"},
+              {"label": "Sales", "colour": "clay"},
+              {"label": "Marketing", "colour": "plum"},
+              {"label": "Operations", "colour": "teal"},
+              {"label": "Finance", "colour": "moss"}
+            ]
+          },
+          "position": 1
+        },
+        {"key": "hiring_manager", "name": "Hiring manager", "type": "person", "position": 2},
+        {
+          "key": "location",
+          "name": "Where",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Office", "colour": "sky"},
+              {"label": "Hybrid", "colour": "teal"},
+              {"label": "Remote", "colour": "plum"}
+            ]
+          },
+          "position": 3
+        },
+        {"key": "openings", "name": "Openings", "type": "number", "position": 4},
+        {"key": "salary_band", "name": "Salary band", "type": "text", "position": 5},
+        {"key": "close_date", "name": "Closing date", "type": "date", "position": 6},
+        {
+          "key": "candidates",
+          "name": "Candidates",
+          "type": "link",
+          "options": {"target": "candidate", "inverseOf": "role"},
+          "position": 7
+        },
+        {
+          "key": "candidate_count",
+          "name": "Candidate count",
+          "type": "rollup",
+          "options": {"via": "candidates", "agg": "count", "sourceField": null},
+          "position": 8
+        },
+        {"key": "job_description", "name": "Job description", "type": "long_text", "position": 9}
+      ]
+    },
+    {
+      "key": "candidate",
+      "name": "Candidate",
+      "numberPrefix": "CAN",
+      "fields": [
+        {
+          "key": "stage",
+          "name": "Stage",
+          "type": "status",
+          "stages": [
+            {"key": "applied", "label": "Applied", "category": "open", "colour": "grey", "position": 0},
+            {"key": "screening", "label": "Screening", "category": "open", "colour": "sky", "position": 1},
+            {"key": "interview", "label": "Interview", "category": "open", "colour": "indigo", "position": 2},
+            {"key": "final", "label": "Final interview", "category": "open", "colour": "plum", "position": 3},
+            {"key": "offer", "label": "Offer", "category": "open", "colour": "sand", "position": 4},
+            {"key": "hired", "label": "Hired", "category": "done", "colour": "moss", "position": 5},
+            {"key": "rejected", "label": "Not progressing", "category": "cancelled", "colour": "rose", "position": 6},
+            {"key": "withdrew", "label": "Withdrew", "category": "cancelled", "colour": "grey", "position": 7}
+          ],
+          "position": 0
+        },
+        {"key": "role", "name": "Role", "type": "link", "options": {"target": "role"}, "position": 1},
+        {
+          "key": "role_name",
+          "name": "Applied for",
+          "type": "lookup",
+          "options": {"via": "role", "sourceField": "title"},
+          "position": 2
+        },
+        {"key": "recruiter", "name": "Recruiter", "type": "person", "position": 3},
+        {
+          "key": "source",
+          "name": "Source",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Careers page", "colour": "moss"},
+              {"label": "Referral", "colour": "teal"},
+              {"label": "Job board", "colour": "sky"},
+              {"label": "LinkedIn", "colour": "indigo"},
+              {"label": "Agency", "colour": "clay"}
+            ]
+          },
+          "position": 4
+        },
+        {"key": "rating", "name": "Rating", "type": "rating", "options": {"max": 5}, "position": 5},
+        {"key": "next_interview", "name": "Next interview", "type": "datetime", "position": 6},
+        {"key": "email", "name": "Email", "type": "email", "position": 7},
+        {"key": "phone", "name": "Phone", "type": "phone", "position": 8},
+        {
+          "key": "expected_salary",
+          "name": "Expected salary",
+          "type": "currency",
+          "options": {"currency": "GBP"},
+          "position": 9
+        },
+        {"key": "applied_on", "name": "Applied on", "type": "date", "position": 10},
+        {"key": "cv", "name": "CV", "type": "file", "position": 11},
+        {"key": "notes", "name": "Interview notes", "type": "long_text", "position": 12}
+      ]
+    }
+  ],
+  "boards": [
+    {
+      "key": "candidates",
+      "name": "Candidates",
+      "objectType": "candidate",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Everyone in the running, stage by stage.",
+      "views": [
+        {
+          "key": "pipeline",
+          "name": "Pipeline",
+          "kind": "kanban",
+          "definition": {
+            "filter": {"op": "not_in", "left": {"field": "stage"}, "right": ["rejected", "withdrew"]},
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "role_name", "rating", "recruiter"],
+            "kanban": {"statusField": "stage"}
+          },
+          "position": 0
+        },
+        {
+          "key": "all",
+          "name": "All candidates",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "rating"}, "dir": "desc"}],
+            "groupBy": {"field": "stage"},
+            "columns": ["title", "stage", "role_name", "recruiter", "source", "rating", "next_interview", "applied_on"],
+            "summaries": {"rating": "avg", "source": "distribution"}
+          },
+          "position": 1
+        },
+        {
+          "key": "interviews",
+          "name": "Interviews",
+          "kind": "calendar",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "role_name", "recruiter"],
+            "calendar": {"startField": "next_interview", "endField": null}
+          },
+          "position": 2
+        },
+        {
+          "key": "apply",
+          "name": "Apply",
+          "kind": "form",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": [],
+            "form": {
+              "fields": ["email", "phone", "expected_salary", "notes"],
+              "heading": "Apply to join us",
+              "intro": "Tell us a little about yourself and we'll be in touch within a week.",
+              "titleLabel": "Your full name",
+              "submitLabel": "Send application",
+              "thanks": "Thanks for applying. We read every application and will reply within a week."
+            }
+          },
+          "position": 3
+        }
+      ]
+    },
+    {
+      "key": "roles",
+      "name": "Open roles",
+      "objectType": "role",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "The roles you're hiring for.",
+      "views": [
+        {
+          "key": "all",
+          "name": "All roles",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": {"field": "department"},
+            "columns": ["title", "status", "department", "hiring_manager", "location", "openings", "close_date", "candidate_count"],
+            "summaries": {"openings": "sum", "candidate_count": "sum"}
+          },
+          "position": 0
+        },
+        {
+          "key": "board",
+          "name": "By status",
+          "kind": "kanban",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "department", "hiring_manager", "candidate_count"],
+            "kanban": {"statusField": "status"}
+          },
+          "position": 1
+        }
+      ]
+    }
+  ],
+  "automations": [
+    {
+      "key": "interview_soon",
+      "name": "Interview tomorrow → recruiter reminded",
+      "objectType": "candidate",
+      "boards": ["candidates"],
+      "definition": {
+        "trigger": {"kind": "date.reached", "field": "next_interview", "offset": "-1d"},
+        "conditions": {"op": "not_in", "left": {"field": "stage"}, "right": ["rejected", "withdrew", "hired"]},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "recruiter"}],
+            "message": "{{record.title}} has an interview tomorrow"
+          }
+        ]
+      }
+    },
+    {
+      "key": "offer",
+      "name": "Offer → recruiter reminded to send the letter",
+      "objectType": "candidate",
+      "boards": ["candidates"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "offer"},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "recruiter"}],
+            "message": "Send the offer letter to {{record.title}}"
+          }
+        ]
+      }
+    },
+    {
+      "key": "not_progressing",
+      "name": "Not progressing → recruiter reminded to reply",
+      "objectType": "candidate",
+      "boards": ["candidates"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "rejected"},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "recruiter"}],
+            "message": "Let {{record.title}} know, kindly"
+          }
+        ]
+      }
+    }
+  ]
+}

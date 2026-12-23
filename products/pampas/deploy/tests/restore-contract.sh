@@ -60,6 +60,7 @@ case "$*" in
   *" exec -T db psql "*"FROM schema_migrations"*)  echo "${STUB_MIGRATIONS:-10}"; exit 0 ;;
   *" exec -T db psql "*"FROM users"*)              echo "${STUB_USERS:-3}"; exit 0 ;;
   "compose -f docker-compose.deploy.yml stop "*) exit 0 ;;
+  "compose -f docker-compose.deploy.yml start "*) exit 0 ;;
   "compose -f docker-compose.deploy.yml up -d"*) exit 0 ;;
 esac
 echo "stub docker: unexpected call: $*" >&2
@@ -125,7 +126,13 @@ assert_eq "encrypted archive, no passphrase: exit 2" "$RC" 2
 assert_contains "encrypted archive, no passphrase: says so" "$(cat "$OUT")" "no BACKUP_PASSPHRASE"
 run_case bad_flag -- "$CASE/archives/$ARCHIVE" --frobnicate
 assert_eq "unknown flag: exit 2" "$RC" 2
-for c in no_args missing wrong_product2 no_sibling2 no_pass bad_flag; do
+# In the suite container (its updater row is parked there): no app container to stop, so no restore under it.
+mkdir -p "$WORK/suite/parked-updater-rows"
+printf 'UPDATER_STACK_DIR=%s\n' "$WORK/in_suite/stack" > "$WORK/suite/parked-updater-rows/row.env"
+run_case in_suite SUITE_DIR="$WORK/suite" -- "$CASE/archives/$ARCHIVE"
+assert_eq "runs in the suite container: exit 2" "$RC" 2
+assert_contains "runs in the suite container: says the way out" "$(cat "$OUT")" "adopt.sh back"
+for c in no_args missing wrong_product2 no_sibling2 no_pass bad_flag in_suite; do
   [ -s "$WORK/$c/docker.log" ] && bad "$c: docker was called" || ok "$c: docker never called"
 done
 
@@ -176,7 +183,8 @@ run_case predump_fails STUB_PREDUMP_FAIL=1 -- "$CASE/archives/$ARCHIVE"
 assert_eq "copy-aside fails: exit 1" "$RC" 1
 assert_absent "copy-aside fails: nothing was dropped" "$(cat "$LOG")" "DROP DATABASE"
 assert_contains "copy-aside fails: says nothing was dropped" "$(cat "$OUT")" "nothing was dropped"
-assert_contains "copy-aside fails: app services started again" "$(cat "$LOG")" "up -d app worker"
+assert_contains "copy-aside fails: app started again" "$(cat "$LOG")" "compose -f docker-compose.deploy.yml start app"
+assert_contains "copy-aside fails: worker started again" "$(cat "$LOG")" "compose -f docker-compose.deploy.yml start worker"
 
 # ---- 5. a failure AFTER the drop: app stays down, the copy is named --------
 run_case restore_fails STUB_RESTORE_FAIL=1 -- "$CASE/archives/$ARCHIVE"

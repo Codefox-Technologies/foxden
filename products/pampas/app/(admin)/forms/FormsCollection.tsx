@@ -3,9 +3,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import NextLink from "next/link";
 import { Chip } from "@/packages/brand/react/controls";
-import { HeadBand, ScopeLine } from "@/packages/brand/react/Frame";
+import { HeadBand } from "@/packages/brand/react/Frame";
 import { PageHeader } from "@/packages/brand/react/feedback";
-import { Figure, FiguresBand } from "@/packages/brand/react/Figures";
 import { Table, THead, TBody, Tr, Th, Td, IdentCell, TableEmpty } from "@/packages/brand/react/Table";
 import { BulkSelectionProvider, BulkBar, PickAll, PickBox, useBulkSelect } from "@/packages/brand/react/Selection";
 import { ToolbarBand } from "@/packages/brand/react/ToolbarBand";
@@ -23,20 +22,36 @@ import { toast, toastError } from "@/packages/brand/react/Toaster";
 import { isRedirect } from "@/packages/brand/react/toast-store";
 import { readChoice, writeChoice } from "@/packages/brand/react/storage";
 import { FormStatus } from "@/components/FormStatus";
-import { deleteFormAction, duplicateFormAction, duplicateFormsAction, reopenFormAction, unpublishFormAction } from "./actions";
-import { collectionFigures, headSentence, liveDetail, needsLookDetail, weekOnWeek, type FormRow } from "./collection-figures";
+import { deleteFormAction, duplicateFormAction, reopenFormAction, unpublishFormAction } from "./actions";
+
+export interface FormRow {
+  id: string;
+  key: string;
+  name: string;
+  status: string;
+  testMode: boolean;
+  version: number | null;
+  /** The list's count: every live response, as the rail and the API count it. */
+  responses: number;
+  /** Responses per week, oldest first; the last is the 7 days to now. */
+  weeks: number[];
+  /** The later of the last edit and the last response. */
+  last: { what: "Response" | "Edited"; at: string };
+  suspectedSpam: number;
+  /** Unfinished responses: respondents' saved partial answers. */
+  drafts: number;
+  /** Submitted test-mode responses, which Responses lists while the form is in test mode. */
+  testResponses: number;
+}
 
 // A form's screens, in the rail's order (components/AdminShell.tsx) with its icons.
 const SCREENS: [path: string, label: string, icon: IconName][] = [
   ["build", "Build", "hammer"],
-  ["logic", "Logic", "split"],
   ["responses", "Responses", "inbox"],
-  ["summary", "Summary", "chart-column"],
   ["share", "Share", "share-2"],
   ["destinations", "Destinations", "send"],
-  ["versions", "Versions", "history"],
 ];
-const SORTS = ["Recently updated", "Created", "Name", "Responses"] as const;
+const SORTS = ["Recently updated", "Name", "Responses"] as const;
 type Sort = (typeof SORTS)[number];
 const SORT_KEY = "pampas:forms-sort";
 
@@ -45,13 +60,8 @@ const deletable = (row: FormRow) => row.status === "draft" && row.version === nu
 
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
-/**
- * The forms list as den canon v9's collection (the showroom's `PampasForms`):
- * the head band with the figures, then the table with its toolbar. Filtering
- * and sorting run here over the server's list; the URL stays clean, as the
- * builder's own filters do.
- */
-export function FormsCollection({ rows, countedAt, newForm }: { rows: FormRow[]; countedAt: string; newForm: ReactNode }) {
+/** The forms list. Filtering and sorting run here over the server's list; the URL stays clean. */
+export function FormsCollection({ rows, newForm }: { rows: FormRow[]; newForm: ReactNode }) {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [sort, setSort] = useState<Sort>("Recently updated");
@@ -61,17 +71,15 @@ export function FormsCollection({ rows, countedAt, newForm }: { rows: FormRow[];
     setSort(next);
     writeChoice(SORT_KEY, next === "Recently updated" ? null : next);
   };
-  const figures = collectionFigures(rows);
   const needle = query.trim().toLowerCase();
   // The tab counts follow the search, so a tab never promises rows the search has hidden.
   const matching = rows.filter((row) => `${row.name} ${row.key}`.toLowerCase().includes(needle));
-  const counts = collectionFigures(matching).byStatus;
+  const counts: Record<string, number> = {};
+  for (const row of matching) counts[row.status] = (counts[row.status] ?? 0) + 1;
   const shown = matching.filter((row) => status === "all" || row.status === status);
   if (sort === "Name") shown.sort((a, b) => a.name.localeCompare(b.name));
-  if (sort === "Created") shown.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   if (sort === "Responses") shown.sort((a, b) => b.responses - a.responses || b.testResponses - a.testResponses);
   const selection = useBulkSelect(shown.map((row) => row.id));
-  const pressStatus = (next: string) => setStatus(status === next ? "all" : next);
   const picked = rows.filter((row) => selection.picked.has(row.id));
   const pickedOpen = picked.filter((row) => row.status === "published");
   const pickedDeletable = picked.filter(deletable);
@@ -94,54 +102,22 @@ export function FormsCollection({ rows, countedAt, newForm }: { rows: FormRow[];
     if (failed.length) toastError(`Could not change ${failed.join(", ")}`, new Error("Try again."));
   }
 
-  async function duplicate(ids: string[]) {
+  async function duplicate(id: string) {
     try {
-      await (ids.length === 1 ? duplicateFormAction(ids[0]!) : duplicateFormsAction(ids));
+      await duplicateFormAction(id);
     } catch (err) {
       if (isRedirect(err)) throw err;
-      toastError(ids.length === 1 ? "Could not duplicate the form" : "Could not duplicate the forms", err);
+      toastError("Could not duplicate the form", err);
       return;
     }
-    selection.clear();
     setStatus("all");
-    toast(`${plural(ids.length, "form")} duplicated as ${ids.length === 1 ? "a draft" : "drafts"}`, { tone: "success" });
+    toast("Form duplicated as a draft", { tone: "success" });
   }
 
   return (
     <>
       <HeadBand>
-        <PageHeader title="Forms" description={headSentence(figures)} actions={newForm} />
-        <ScopeLine icon={<Icon name="building-2" />} scope={`All ${plural(figures.total, "form")}`}>
-          in this workspace · responses counted to <LocalTime at={countedAt} format="time" />
-        </ScopeLine>
-        <FiguresBand label="Forms in this workspace">
-          <Figure
-            name="Needs a look"
-            value={figures.needsLook.forms}
-            unit={figures.needsLook.forms === 1 ? "form" : "forms"}
-            tone={figures.needsLook.forms ? "attention" : "plain"}
-            detail={needsLookDetail(figures.needsLook)}
-          />
-          <Figure
-            name="Responses, last 7 days"
-            value={figures.lastWeek}
-            unit={`across ${plural(figures.respondingForms, "form")}`}
-            detail={weekOnWeek(figures.lastWeek, figures.previousWeek)}
-          />
-          <Figure
-            name="Live forms"
-            value={figures.live.published}
-            unit="published"
-            detail={liveDetail(figures.live)}
-            pressed={status === "published"}
-            onPress={() => pressStatus("published")}
-          />
-          <Figure
-            name="Unfinished responses"
-            value={figures.drafts.total}
-            detail={figures.drafts.top ? `Most on ${figures.drafts.top.name}, ${figures.drafts.top.count}` : "No one has left a form half done"}
-          />
-        </FiguresBand>
+        <PageHeader title="Forms" description={`${plural(rows.length, "form")}, ${plural(rows.reduce((sum, row) => sum + row.responses, 0), "response")} collected.`} actions={newForm} />
       </HeadBand>
       <div className="px-[var(--fx-page-px)] pt-6 pb-14">
         <BulkSelectionProvider selection={selection}>
@@ -159,7 +135,6 @@ export function FormsCollection({ rows, countedAt, newForm }: { rows: FormRow[];
                   ? (pickedOpen.length ? "Only unpublished drafts with no responses can be deleted. Close a published form instead; its responses stay." : "Only unpublished drafts with no responses can be deleted.")
                   : undefined}
                 actions={[
-                  { label: "Duplicate", icon: <Icon name="copy" />, onAction: () => duplicate([...selection.picked]) },
                   {
                     label: pickedOpen.length && pickedOpen.length < picked.length ? `Close ${pickedOpen.length} published` : "Close",
                     icon: <Icon name="lock" />,
@@ -207,7 +182,6 @@ export function FormsCollection({ rows, countedAt, newForm }: { rows: FormRow[];
                 <Th><PickAll aria-label="Select all forms" /> Form</Th>
                 {/* Fixed widths, so the columns keep their places when a search empties the table. */}
                 <Th width={120}>Status</Th>
-                <Th width={120}>Version</Th>
                 <Th numeric width={200}>Responses, last 9 weeks</Th>
                 <Th width={220}>Last activity</Th>
                 <Th aria-label="Actions" width={56} />
@@ -235,7 +209,6 @@ export function FormsCollection({ rows, countedAt, newForm }: { rows: FormRow[];
                     />
                   </Td>
                   <Td><FormStatus status={row.status} /></Td>
-                  <Td>{row.version === null ? "Not published" : `v${row.version}`}</Td>
                   <Td numeric>
                     {row.weeks.some(Boolean) && <Sparkline label={`${row.name}, responses in the last 9 weeks`} values={row.weeks} period="week" tone="accent" zeroBaseline width={84} height={24} />}{" "}
                     {/* A zero is a plain figure, not a link that reads as an error. */}
@@ -256,7 +229,7 @@ export function FormsCollection({ rows, countedAt, newForm }: { rows: FormRow[];
                       label={`Actions for ${row.name}`}
                       actions={[
                         ...SCREENS.map(([path, label, icon]) => ({ label, icon: <Icon name={icon} />, href: `/forms/${row.id}/${path}` })),
-                        { label: "Duplicate", icon: <Icon name="copy" />, run: () => duplicate([row.id]) },
+                        { label: "Duplicate", icon: <Icon name="copy" />, run: () => duplicate(row.id) },
                         {
                           label: "Close",
                           icon: <Icon name="lock" />,
@@ -286,7 +259,7 @@ export function FormsCollection({ rows, countedAt, newForm }: { rows: FormRow[];
                   </Td>
                 </Tr>
               ))}
-              {!shown.length && <TableEmpty columns={6} title="No matching forms" filtered />}
+              {!shown.length && <TableEmpty columns={5} title="No matching forms" filtered />}
             </TBody>
           </Table>
         </BulkSelectionProvider>

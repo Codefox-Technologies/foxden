@@ -2,18 +2,18 @@ import { useState, type ReactNode } from "react";
 import { Figure, Tiles } from "@brand/react/Figures";
 import { EmptyState, StatTile } from "@brand/react/feedback";
 import { MachineLine } from "@brand/react/MachineLine";
+import { Proposal } from "@brand/react/Proposal";
 import { NowRule, WaitGauge } from "@brand/react/Now";
 import { Help } from "@brand/react/Help";
-import { Button, Card, buttonClass } from "@brand/react/controls";
+import { Button, Card } from "@brand/react/controls";
 import { CardBody, CardHeader } from "@brand/react/Card";
 import { List, ListItem } from "@brand/react/List";
 import { Link } from "@brand/react/Link";
 import { Table, TBody, THead, Td, Th, Tr } from "@brand/react/Table";
 import { Icon } from "@brand/react/icons";
-import { docsHref, NO_DOCS_LINE, PUBLIC_DOCS } from "@brand/react/den-v9";
-import { goCaps, goToLetters, isMac } from "@brand/react/keys";
-import { everywhere, type ShortcutRow, type ShortcutSection } from "@brand/react/shortcuts";
-import { Force, InUse, OpenStage, Page, Section, Specimen } from "../kit";
+import { goToLetters, isMac } from "@brand/react/keys";
+import { everywhere, type ShortcutSection } from "@brand/react/shortcuts";
+import { Force, InUse, Page, Section, Specimen } from "../kit";
 import { Preview } from "../examples";
 
 /** Instruments on Culpeo's inbox, Fennec's pipeline and Arctic's day. Local state is demonstration state only. */
@@ -38,32 +38,8 @@ function culpeoShortcuts(): ShortcutSection[] {
 }
 const ABOUT = <p>The conversations waiting in Northwind Outdoor's inbox: how many are open, who holds them and how long each has waited for a reply.</p>;
 
-const isGoTo = (row: ShortcutRow) => !!row.sequence && row.keys[0] === "g" && row.keys.length === 2;
 
 /** Help's open panel, drawn in place: the same markup Help.tsx renders inside its popover, so the two states read alike. */
-function HelpPicture({ docs }: { docs: string | null }) {
-  const href = docsHref(docs ?? PUBLIC_DOCS);
-  return <OpenStage align="end">
-    <button type="button" className={buttonClass({ variant: "ghost", size: "sm" })} aria-expanded="true"><Icon name="circle-help" />Help</button>
-    <div className="fx-popover fx-help" role="dialog" aria-label="Help" data-side="bottom" data-align="end">
-      <div className="fx-help-head"><h2>Help</h2></div>
-      <div className="fx-help-page">{ABOUT}</div>
-      {culpeoShortcuts().map(section => {
-        const rows = section.rows.filter(row => !isGoTo(row));
-        const jumps = section.rows.filter(isGoTo);
-        return <section key={section.title} className="fx-help-section" aria-label={section.title}>
-          <h3>{section.title === "Everywhere" ? "Shortcuts" : section.title}</h3>
-          {rows.length > 0 && <dl className="fx-help-keys">{rows.map(row => <div key={row.label}><dt>{row.label}</dt><dd>{row.keys.map((key, i) => <span key={`${key}-${i}`}>{i > 0 && <span>{row.sequence ? "then " : "or "}</span>}<kbd className="fx-kbd">{key}</kbd></span>)}</dd></div>)}</dl>}
-          {jumps.length > 0 && <>
-            <h3 className="fx-help-go">Go to</h3>
-            <dl className="fx-help-keys">{jumps.map(row => <div key={row.label}><dt>{row.label.replace(/^Go to /, "")}</dt><dd>{goCaps(row.keys[1] as string).map((key, i) => <span key={i}>{i > 0 && <span>then </span>}<kbd className="fx-kbd">{key}</kbd></span>)}</dd></div>)}</dl>
-          </>}
-        </section>;
-      })}
-      <p className="fx-help-docs">{href ? <a href={href} target="_blank" rel="noreferrer">Read the docs</a> : NO_DOCS_LINE}</p>
-    </div>
-  </OpenStage>;
-}
 
 const WAITING = [
   { id: "nw-48177", name: "Marcus Webb", topic: "Order NW-48177 held at the Daventry hub", waited: 270 },
@@ -179,6 +155,15 @@ export function InstrumentsKitPage() {
       </Grid>
     </Section>
 
+    <Section title="Proposal" lede="What a machine wrote for a person's field, set apart on a dashed edge until the person takes it or leaves it. Drawing it changes nothing: the field changes only on Use it. Give it what would change, and it shows the difference inline.">
+      <Grid>
+        <Specimen wide caption="A shorter version, with what changed"><Preview of="Proposal/Proposal" /></Specimen>
+        <Specimen caption="Words alone, with a count"><Proposal label="From the studio" meta="288 / 300" onUse={() => {}} onKeep={() => {}}><p style={{ margin: 0 }}>Twelve days of racking tips start Monday: one check a day.</p></Proposal></Specimen>
+        <Specimen caption="Its own actions"><Proposal label="From the studio" actions={<Button size="sm">Use the title</Button>}><p style={{ margin: 0 }}>Spring open day at the Columbus showroom</p></Proposal></Specimen>
+        <Specimen caption="While the choice is saved"><Proposal label="From the studio" busy onUse={() => {}} onKeep={() => {}}><p style={{ margin: 0 }}>Twelve days of racking tips start Monday.</p></Proposal></Specimen>
+      </Grid>
+    </Section>
+
     <Section title="MachineLine" lede="The one voice for anything a machine produced: who wrote it, from what, and when, with no colour of its own. Put it under the conclusion it qualifies; the compact line sits beside the link where it acts.">
       <Grid>
         <Specimen wide caption="Under a conclusion"><Card><CardBody>
@@ -225,8 +210,6 @@ export function InstrumentsKitPage() {
         <Specimen caption="With a docs site"><Help about={ABOUT} shortcuts={culpeoShortcuts()} docs="https://docs.codefox.ai/" /></Specimen>
         <Specimen caption="No docs site set: the public docs"><Help about={ABOUT} shortcuts={culpeoShortcuts()} docs={null} /></Specimen>
         <Specimen caption="Trigger: focus"><Force state="focus" target="button"><Help about={ABOUT} shortcuts={culpeoShortcuts()} docs={null} /></Force></Specimen>
-        <Specimen wide caption="Open with a docs site, drawn in place"><HelpPicture docs="https://docs.example/" /></Specimen>
-        <Specimen wide caption="Open with no docs site, the public docs, drawn in place"><HelpPicture docs={null} /></Specimen>
       </Grid>
     </Section>
 

@@ -2,7 +2,7 @@ import { boundedArray } from "@codefox/shared/validation/bounded-array";
 import { NextResponse } from "next/server";
 import { z } from "zod/v3";
 import { AI_TRANSCRIBE_CONTRACT_VERSION, capVocabulary, TRANSCRIBE_MAX_AUDIO_BYTES } from "@codefox/shared/ai/core.ts";
-import type { AdminTranscribeRequest, AdminTranscribeRequestV1, AdminTranscribeResponse } from "@codefox/shared/ai/core.ts";
+import type { AdminTranscribeRequest, AdminTranscribeResponse } from "@codefox/shared/ai/core.ts";
 import { providerCredentials } from "@/config/env";
 import { db } from "@/db/client";
 import { loadStoredProviderKeys } from "@/modules/llm/keys";
@@ -16,37 +16,18 @@ import { beginUsage, DuplicateUsageRequestError, finishUsage } from "@/modules/l
 import { authenticateTranscribeRequest, safeSinkErrorCode } from "../gateway-auth";
 
 /**
- * `POST /api/llm/transcribe` — speech-to-text through the gateway, so the
- * estate's one Groq key stays here. Cape Calls sends each channel of a call
- * (or each ≤ 24 MB piece of a long one), Fennec each call recording, and each
- * gets Whisper's timed segments back.
- *
- * The body is the audio and the metadata rides in `x-codefox-transcribe` — the
- * signature covers both (`../gateway-auth.ts`). Everything else that makes
- * `/complete` safe applies unchanged: per-app limits (`evaluateLimits`), the
- * two-phase meter into `llm_usage` (tier `transcribe`, migration 0029, billed
- * by audio length at `pricing.ts`'s per-hour rate), and refusals logged as
- * `[llm-gateway] refused` with app, code and status only.
- *
- * **v2 names no model**, like `/complete`: the app's
- * `transcribe` route (`audio-routing.ts`, edited in Usage) chooses one of
- * `TRANSCRIPTION_MODELS`, and the answer says which. It may carry a vocabulary
- * hint, capped here (`capVocabulary`) and sent as Whisper's `prompt`.
- * **v1 is still accepted for one release** — it names its model, allowlisted
- * by `TRANSCRIPTION_MODELS` exactly as before — so this route can deploy
- * before the products that call it.
+ * Speech to text. The body is the audio and the metadata rides in `x-codefox-transcribe`; the signature covers
+ * both (`../gateway-auth.ts`). Limits and the two-phase meter are `/complete`'s, billed by audio length.
+ * v2 names no model: the app's `transcribe` route chooses one, and the answer says which. A vocabulary hint is
+ * capped here (`capVocabulary`) and sent as Whisper's `prompt`.
  */
 export const dynamic = "force-dynamic";
 
-/** Matches the client's signed path. */
+/** Must equal the path the client signs. */
 const TRANSCRIBE_PATH = "/api/llm/transcribe";
 
-/** A Groq credential is a bearer token, and an Anthropic one an `x-api-key`:
- *  either on the request is a second credential smuggled in. */
+/** Either is a second credential smuggled in. */
 const PROVIDER_HEADERS = ["x-api-key", "authorization"] as const;
-
-/** The version this route still accepts from callers that predate audio routing. */
-const LEGACY_VERSION = 1;
 
 const common = {
   language: z.string().regex(/^[a-z]{2,3}$/).optional(),
@@ -56,22 +37,17 @@ const common = {
   externalUserId: z.string().min(1).max(200).optional(),
 };
 
-/** v2: no model (a request naming one is refused, not quietly re-routed), and an optional vocabulary. */
+/** No model: a request naming one is refused, not quietly re-routed. */
 const metaSchemaV2 = z.object({
   v: z.literal(AI_TRANSCRIBE_CONTRACT_VERSION),
   model: z.undefined().optional(),
-  // Generous here and capped below: the header's own 4 KB is the hard bound.
   vocabulary: boundedArray(z.string().max(500), 500).optional(),
   ...common,
 });
 
-const metaSchemaV1 = z.object({ v: z.literal(LEGACY_VERSION), model: z.string().min(1).max(100), ...common });
-
 /**
- * What the caller should do, as a status: a 429 waits, a 504 / 502 retries
- * (an outage, or this deployment's own key refused — fixable without the
- * caller), and any other vendor 4xx is a verdict on the audio itself — 422,
- * so a caller does not resend what will be refused the same way.
+ * 429 waits, 504 and 502 retry (an outage, or our own key refused), and any other vendor 4xx is a verdict on
+ * the audio: 422, so a caller does not resend what will be refused again.
  */
 function statusForUpstream(code: string): number {
   if (code === "upstream_rate_limited") return 429;
@@ -92,37 +68,25 @@ export async function POST(request: Request) {
   const { app, meta, audio, refuse } = auth;
 
   const wireVersion = typeof meta === "object" && meta !== null ? (meta as { v?: unknown }).v : undefined;
-  if (wireVersion !== AI_TRANSCRIBE_CONTRACT_VERSION && wireVersion !== LEGACY_VERSION) {
+  if (wireVersion !== AI_TRANSCRIBE_CONTRACT_VERSION) {
     return refuse("contract_version_mismatch", 400);
   }
 
-  // Annotated against the shared contract so a drift fails `tsc`.
-  let body: AdminTranscribeRequest | AdminTranscribeRequestV1;
-  let model: string;
-  let vocabulary: string[] = [];
-  if (wireVersion === LEGACY_VERSION) {
-    const parsed = metaSchemaV1.safeParse(meta);
-    if (!parsed.success) return refuse("bad_body", 400);
-    const v1: AdminTranscribeRequestV1 = parsed.data;
-    body = v1;
-    // v1 names its model: allowlisted (below), as before routing existed.
-    model = v1.model;
-  } else {
-    const parsed = metaSchemaV2.safeParse(meta);
-    if (!parsed.success) return refuse("bad_body", 400);
-    const { model: _none, ...v2 } = parsed.data;
-    body = v2 satisfies AdminTranscribeRequest;
-    vocabulary = capVocabulary(v2.vocabulary ?? []);
-    model = (await resolveAudioRouting(db, app, "transcribe")).model;
-  }
+  const parsed = metaSchemaV2.safeParse(meta);
+  if (!parsed.success) return refuse("bad_body", 400);
+  const { model: _none, ...v2 } = parsed.data;
+  // Annotated against the shared contract, so a drift fails `tsc`.
+  const body: AdminTranscribeRequest = v2;
+  const vocabulary = capVocabulary(v2.vocabulary ?? []);
+  const model = (await resolveAudioRouting(db, app, "transcribe")).model;
 
   const providerId = transcriptionProviderFor(model);
   if (!providerId) {
     return refuse("model_not_allowed", 400);
   }
 
-  // Limits BEFORE the meter row — same order and reasoning as /complete.
-  const [limits, usageSnapshot] = await Promise.all([resolveAppLimits(db, app), usageEnforcementSnapshot(db, app)]);
+  // Limits BEFORE the meter row, as on /complete.
+  const [limits, usageSnapshot] = await Promise.all([resolveAppLimits(db, app), usageEnforcementSnapshot(db, app, body.externalUserId ?? null)]);
   const decision = evaluateLimits(limits, usageSnapshot);
   if (!decision.allowed) {
     return refuse(decision.code, decision.status);
@@ -133,10 +97,9 @@ export async function POST(request: Request) {
   if (!provider || provider.kind !== "openai") {
     return refuse("provider_kind_mismatch", 503);
   }
-  // A key pasted on the AI gateway page answers before the vendor's env key.
+  // A key pasted in Admin answers before the vendor's env key.
   const config = providerCredentials(provider.id, await loadStoredProviderKeys(db));
   if (!config) {
-    // The env var to set is the routed model's vendor key — GROQ_API_KEY for Whisper.
     return refuse("provider_not_configured", 503);
   }
 
@@ -175,8 +138,8 @@ export async function POST(request: Request) {
     return refuse(errorCode, statusForUpstream(errorCode), retryAfter ? { "retry-after": retryAfter } : undefined);
   }
 
-  // Billed by the length the vendor says it heard. A reply without one meters
-  // as zero audio, which `priceAudio` raises to the vendor's per-request floor.
+  // Billed by the length the vendor says it heard. Without one it meters as zero audio, which `priceAudio`
+  // raises to the vendor's per-request floor.
   await finishUsage(db, usageHandle, model, {
     status: "succeeded",
     audioMs: Math.round((result.duration ?? 0) * 1000),

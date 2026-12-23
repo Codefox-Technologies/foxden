@@ -1,7 +1,7 @@
 /**
  * The free address for a server the person brought themselves: `<name>-xxxx.hosted.codefox.ai`, asked of Codefox when
  * `init`'s address question is answered "a free one" (product owner).
- * Until now only a server `foxden cloud` rented could have one, so a
+ * Until now only a server `foxden server rent` rented could have one, so a
  * person with a server and no domain had to buy a domain and make a DNS record before anything could be installed.
  *
  * The claim is `cloud/hosted.ts`'s, unchanged: Codefox picks a name, this server proves it holds the IP on port 80,
@@ -25,13 +25,13 @@ import type { FsPort } from "../../ports/fs.ts";
 import type { CommandRunner } from "../../ports/runner.ts";
 import type { Capabilities, Env } from "../../term/capabilities.ts";
 import type { Ladder } from "../../term/ladder.ts";
-import { ipv4Of } from "./dns-gate.ts";
+import { ipv4Of } from "./dns.ts";
 
 /** The box's own record of its free address: the name, where it points and what releases it. Root only. */
-export const BOX_ADDRESS_PATH = "/etc/foxden/hosted-address.json";
+const BOX_ADDRESS_PATH = "/etc/foxden/hosted-address.json";
 
 /** The name asked for when the email's domain does not make one Codefox will take. */
-export const FALLBACK_NAME = "foxden-server";
+const FALLBACK_NAME = "foxden-server";
 
 /** The free address this box already holds, from its own record; null when it has none or the record is not one. */
 export async function heldAddress(boxFs: FsPort): Promise<HostedAddress | null> {
@@ -50,7 +50,7 @@ async function keep(boxFs: FsPort, address: HostedAddress): Promise<void> {
 
 /** The name to ask Codefox for, from the owner's email: `ops@acme.io` gives `acme-io`. A domain that makes no name
  * the service takes (it starts with a digit, it is one letter) gives `FALLBACK_NAME`. */
-export function addressName(email: string): string {
+function addressName(email: string): string {
   const domain = email.slice(email.lastIndexOf("@") + 1).toLowerCase();
   const name = domain
     .replace(/[^a-z0-9]+/g, "-")
@@ -140,7 +140,7 @@ export async function takeFreeAddress(input: FreeAddressInput): Promise<FreeAddr
 
   let found = ipv4Of(input.host);
   if (found === null && !input.noIpLookup) {
-    input.say("foxden init: looking up this server's public IP via https://checkip.amazonaws.com (skip with --no-ip-lookup)");
+    input.say("foxden install: looking up this server's public IP via https://checkip.amazonaws.com (skip with --no-ip-lookup)");
     found = await publicIpLookup(input.runner);
   }
   const ip = found;
@@ -175,7 +175,7 @@ export async function takeFreeAddress(input: FreeAddressInput): Promise<FreeAddr
       rung.fail(RUNG, `${fqdn} does not resolve yet`);
       return {
         ok: false,
-        why: `${fqdn} is this server's address now, but it does not point here yet. Run foxden init again in a few minutes: it keeps this address`,
+        why: `${fqdn} is this server's address now, but it does not point here yet. Run foxden install again in a few minutes: it keeps this address`,
         detail: "",
         code: "not_resolving",
       };

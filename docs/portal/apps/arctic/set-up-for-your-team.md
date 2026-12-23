@@ -23,10 +23,12 @@ people access, connecting the notetaker's own accounts, and choosing how meeting
 
 ## Check that Arctic works
 
-1. Open **Settings**, then **Setup check** under **Server**.
-2. Read the four checks: **Your own sign-in**, **Saved meetings**, **Meeting service** and **First transcript**.
-3. Select **Start a test meeting** once the first three pass, and follow
-   [Record your first meeting](/apps/arctic/get-started).
+1. Open **Settings**, then **Notetaker** under **Server**. **Room for calls** says how many notetakers answer and how
+   many calls they can be in at once.
+2. Send the notetaker to a test call: follow [Record your first meeting](/apps/arctic/get-started).
+
+Right after an install, `<Arctic's address>/onboarding` shows the same checks with a button that starts the test
+meeting.
 
 ## Give people access
 
@@ -57,8 +59,8 @@ usually let in signed-in people only, so most teams connect at least the Google 
 | **Zoom (experimental)** | Needed only for hosts that let in signed-in Zoom users only. Without it, it joins as a guest. |
 | **Microsoft Teams (experimental)** | The notetaker joins your organization's meetings as a member, not as an unverified guest. |
 
-1. Open **Settings**, then **Connect** under **Server**. The **Connect the notetaker** page opens.
-2. On the account's card, select **Connect**.
+1. Open **Settings**, then **Notetaker** under **Server**.
+2. Under **Accounts**, on the account's card, select **Connect**.
 3. Type the notetaker's **Email** and **Password**.
 4. If the account uses an authenticator app for two-step sign-in, select
    **This account uses an authenticator app for 2FA?** and paste its **Authenticator setup key**. The notetaker then
@@ -74,14 +76,6 @@ Arctic checks every 15 minutes that each account is still signed in, and signs i
 card reads **Kept signed in automatically.** while that works, and **Auto-reconnect needs a hand. Sign in again below.**
 when it needs you. You cannot connect an account while the notetaker is in a meeting.
 
-## Let people import from Google Drive
-
-[Import recordings](/apps/arctic/import-recordings) brings existing recordings in as past meetings. Uploads, links and
-recorded audio need nothing extra, but the **Google Drive** tab needs Google set up on the server: without it the tab
-reads **Google is not set up on this server**. Whoever runs the server sets it up; see
-[Change server settings](/self-host/configure). Each person who imports from Drive connects their own Google account on
-that tab, and Arctic reads only the files they import. Imports are not available on the playground.
-
 ## Choose how new meetings are shared
 
 1. Open **Settings**, then **Company**.
@@ -95,12 +89,32 @@ has changed it. A meeting someone sends the notetaker to by hand always starts a
 
 ## Brand the notetaker
 
-1. Open **Settings**, then **Branding**.
+1. Open **Settings**, then **Notetaker**.
 2. Under **The notetaker**, type the **Display name in calls**. Participants see it in the attendee list.
 3. Choose a picture for the notetaker's camera tile: a PNG, JPEG or WebP image.
-4. Above it, set your logo, the **Workspace name** and the **Attribution** if you want Arctic to show your own.
+
+Your company's logo and name come from Admin. An Arctic that runs alone has them under **Settings**, **Company**, in
+**Branding**, with the **Attribution** line.
 
 On Google Meet, a notetaker signed in with a Google account shows that account's own name instead.
+
+You run Arctic, so the law on recording meetings is yours to follow, where you are and where the people in the call
+are: whether they must be told, and whether they must agree. See [Self-host](/self-host/#you-are-the-operator).
+
+## Offer Arabic transcripts
+
+Arctic's usual transcription does not hear Arabic. Turning on **Arabic transcripts** lets each meeting's owner have a
+call's transcript written again in Arabic, and adds Arabic to **Import recordings**. It is off by default.
+
+Turn it on in the server's settings, under the notetaker, or have an agent call `set_install_config` with
+`ARABIC_TRANSCRIPTION` set to `1`. **Re-transcribe the full recording after the call** must stay on.
+
+What it changes on your server:
+
+- The first Arabic transcript downloads a 680 MB model to the server. Nothing else is sent anywhere, and no audio
+  leaves the server.
+- Each call's audio stays on the server for 24 hours after its transcript is written, about 60 MB per hour of call,
+  so there is something to write the Arabic one from. Turning the setting off deletes what is kept within the hour.
 
 ## Keep a glossary
 
@@ -114,7 +128,8 @@ them right.
 5. Select **Save**.
 
 Under **Suggested from your meetings**, Arctic offers terms its AI found in recent meetings: select **Accept**, or the ✕
-beside it to dismiss one. Without AI the page shows **Suggestions are off**, and the terms you add still work.
+beside it to dismiss one. **Accept all** and **Dismiss all** decide the whole list, or what your search shows. Accepting
+all takes the spellings; tick **Also correct what they were heard as** to have the transcripts corrected too. Without AI the page shows **Suggestions are off**, and the terms you add still work.
 
 A glossary holds up to 300 terms. Everyone can read it; only people who can manage Arctic change it.
 
@@ -132,4 +147,4 @@ Arctic. When Arctic runs alone, change it under **People**.
 ### The notetaker's Google account keeps signing out
 
 Google asks the account to verify itself from time to time. Keep its password and, if it uses one, its authenticator
-setup key on the **Connect** page, so the notetaker can clear the check on its own.
+setup key under **Settings**, **Notetaker**, so the notetaker can clear the check on its own.

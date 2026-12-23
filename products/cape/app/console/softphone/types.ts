@@ -1,8 +1,6 @@
 /**
- * The browser softphone seam (`05` v3 §6, DR-telnyx §4.2). The console talks
- * to a `SoftphoneAdapter` only; each provider's SDK lives behind one of these.
- * SP-1: an adapter never dials a number, it only attaches to a session a
- * server-minted join token authorises.
+ * The console talks to a `SoftphoneAdapter` only; each provider's SDK lives behind one. An adapter never dials a number: it only
+ * attaches to a session a server-minted join token authorises.
  */
 
 import type { AudioReport } from "./quality";
@@ -10,23 +8,19 @@ import type { AudioReport } from "./quality";
 export type DriverId = "twilio" | "telnyx";
 
 /**
- * What `/api/agent/device-token` returns, with the driver it was minted for.
- * Structurally compatible with the server's `DeviceCredential` in
- * `lib/driver/types.ts`; a response without `driver` predates the driver seam
- * and is Twilio (see `toDeviceCredential`).
+ * Must stay structurally compatible with the server's `DeviceCredential` in `lib/driver/types.ts`. A response without `driver` is
+ * Twilio (see `toDeviceCredential`).
  */
 export type DeviceCredential = {
   driver: DriverId;
   token: string;
-  /** ISO 8601; absent on a response that predates the driver seam. */
   expiresAt?: string;
   identity: string;
   ttlSeconds: number;
   edge: string | null;
-  /** Review E0 A1: false where the instance's driver cannot hold (Telnyx until slice 4); absent = it can. */
+  /** False where the instance's driver cannot hold; absent = it can. */
   holds?: false;
-  /** Twilio parity: whether this line places outbound calls (the driver's evidence or the spike's seam); absent on an
-   * older engine, where it was Telnyx's alone. */
+  /** Absent on an older engine, where it was Telnyx's alone. */
   places?: boolean;
 };
 
@@ -35,16 +29,14 @@ export type PreflightResult = "pass" | "pass_relay" | "degraded" | "fail";
 export type SoftphoneCallEvent = "accept" | "ended" | "reconnecting" | "reconnected" | "warning" | "error";
 
 /**
- * A call's quality warning, as the adapter names it (EC queue): `quiet-caller` / `quiet-mic` say only that
- * little sound is arriving from that side (Telnyx 31006 / 31005 fire on a caller who is simply silent), never that
- * the line is broken; `media` is everything else (RTT, jitter, loss, MOS, ICE, no bytes), a real media problem.
+ * `quiet-caller` / `quiet-mic` say only that little sound is arriving from that side (Telnyx 31006 / 31005 fire on a caller who is
+ * simply silent), never that the line is broken; `media` is a real media problem (RTT, jitter, loss, MOS, ICE, no bytes).
  */
 export type CallWarning = { code: string; name: string; kind: "quiet-caller" | "quiet-mic" | "media" };
 
 /**
- * The phone line itself (EC console watchdog): `down` when the provider's connection dropped without the console
- * asking (a socket close, a punt, a lost registration), the adapter is registering again on its own; `up` once
- * it is; `lost` when its bounded retries gave up. A call already in progress follows its own events meanwhile.
+ * `down`: the provider's connection dropped without the console asking, and the adapter is signing in again on its own; `lost`:
+ * its bounded retries gave up. A call already in progress follows its own events meanwhile.
  */
 export type LineEvent = { state: "down"; reason: string } | { state: "up" } | { state: "lost"; reason: string };
 
@@ -58,36 +50,40 @@ export interface SoftphoneCall {
   isMuted(): boolean;
   sendDigits(digits: string): void;
   hangup(): void;
-  /** Pulled by the console on its own clock (EC §3); cheap, synchronous, never throws. */
+  /** Cheap, synchronous, never throws: the console pulls it on its own clock. */
   levels(): CallLevels;
   on(event: SoftphoneCallEvent, listener: (detail?: unknown) => void): void;
-  /** CC-30: the callee answered, open the microphone an `attach(…, { micAtAnswer: true })` kept closed. Idempotent. */
+  /** The callee answered, open the microphone an `attach(…, { micAtAnswer: true })` kept closed. Idempotent. */
   openMic?(): void;
-  /** CC-44: what the browser measured of the call's sound (`quality.ts`), for the console to file at its end; null before
-   * its first reading. */
   audioReport?(): AudioReport | null;
+  /** The name of the microphone the call sends from, or null while it has none (or the browser hides it). */
+  microphone?(): string | null;
 }
 
 export interface SoftphoneAdapter {
-  /** Create the phone. Resolves without one if `destroy()` came first. */
   init(credential: DeviceCredential): Promise<void>;
-  /** Network/media check with its own (preflight-purpose) credential; needs no `init`. */
   preflight(credential: DeviceCredential, signal: AbortSignal): Promise<PreflightResult>;
-  /** Join the session the join token authorises. Never dials a number (SP-1). */
+  /** Never dials a number. */
   attach(joinToken: string, options?: { micAtAnswer?: boolean }): Promise<SoftphoneCall>;
   updateCredential(credential: DeviceCredential): void;
-  /** Browser audio is suspended until a user gesture. */
   audioSuspended(): boolean;
   on(event: "error" | "credentialWillExpire", listener: (detail?: unknown) => void): void;
   on(event: "line", listener: (detail: LineEvent) => void): void;
-  /** The call's sound plays through this output (an `enumerateDevices` id), or the system default when
-   * null. Twilio only; a device that is gone leaves the default. */
+  /**
+   * The output the call plays through (an `enumerateDevices` id), or the system default when null. A device that is
+   * gone leaves the default.
+   */
   setSpeaker?(deviceId: string | null): void;
-  /** How loud the caller's voice plays, in dB (`leveller.ts` `CALLER_VOLUME`), at once and on later calls. */
+  /**
+   * The microphone (an `enumerateDevices` id), or the system default when null, from the next call on. A device that is
+   * gone opens the default, never fails the call.
+   */
+  setMicrophone?(deviceId: string | null): void;
   setCallerVolume?(db: number): void;
-  /** "Test my headset", a call to the echo line (the pre-flight app's `<Echo/>`) with her real microphone,
-   * through the chosen speaker, so she hears her own voice the way a caller's reaches her. Needs a preflight-purpose
-   * credential and no `init`; it calls no one. Twilio only. */
+  /**
+   * "Test my headset": a call to the echo line with her real microphone. Needs a preflight-purpose credential and no
+   * `init`; it calls no one. Twilio only.
+   */
   echo?(credential: DeviceCredential): Promise<SoftphoneCall>;
   /** Drop the phone line and register it again (bounded, reported through `line`): the console found it dead. */
   reconnect(reason: string): void;

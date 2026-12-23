@@ -49,3 +49,6 @@ apps/recall/bot-service
 apps/crm/data
 apps/crm/backups
 **/*.log
+
+# A local build of the document reader; the image builds its own.
+packages/doc-reader-rs/target

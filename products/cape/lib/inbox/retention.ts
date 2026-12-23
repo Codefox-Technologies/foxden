@@ -1,17 +1,11 @@
 import { sql, type SQL } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 
-/** The founder's ruling on database review M6: a raw webhook body is kept 30 days. */
-export const RAW_BODY_RETENTION_DAYS = 30;
+const RAW_BODY_RETENTION_DAYS = 30;
 
 /**
- * The inbox's retention (0073), beside the engine's other retention passes and, like the note sweep, outside any
- * decision: none of this is engine state. Two jobs, each in short batches through its own index, bounded per pass:
- *  - a webhook body older than 30 days loses its bytes and headers (a sha256 of the bytes stays) and gains
- *    `erased_at` — never one whose receipt is still pending, which the engine has yet to read;
- *  - a refused unverified delivery older than 30 days (security review I2: evidence only by then) is deleted, its
- *    inbox row and its payload together.
- * `now()`, not `clock_timestamp()`, in the bounds: a volatile bound is no index condition.
+ * Never erases a body whose receipt is still pending: the engine has yet to read it. `now()`, not
+ * `clock_timestamp()`, in the bounds: a volatile bound is no index condition.
  */
 export async function sweepInboxRetention(opts: { batch?: number; limit?: number; stopped?: () => boolean } = {}):
   Promise<{ erased: number; refusedDeleted: number }> {

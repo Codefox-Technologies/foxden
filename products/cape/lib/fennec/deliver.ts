@@ -1,7 +1,9 @@
 import { hostname } from "node:os";
 import { and, eq, sql } from "drizzle-orm";
+import { ZodError } from "zod";
 import { createJobOutbox, type JobRow } from "@codefox/shared/jobs/outbox.ts";
-import { SIGNATURE_HEADER, signBody } from "@codefox/shared/contracts/hmac.ts";
+import { askPeer } from "@codefox/shared/suite/call.ts";
+import { callTell } from "@codefox/shared/suite/fennec-messages.ts";
 import { env, type Env } from "@/lib/config/env";
 import { db, type DbOrTx, type Tx } from "@/lib/db/client";
 import { jobOutbox } from "@/lib/db/schema/ops";
@@ -15,6 +17,7 @@ import { completedEvent, type CompletedTrigger } from "./facts";
 import { analyzedEvent, deletedEvent } from "./events";
 import { activeLink, capeOrigin, FENNEC_DELIVER_KIND, fennecPeer } from "./settings";
 import { pruneMatches } from "./lookup";
+import { REFUSALS_PAUSE_MS, tellRefusals } from "./refusals";
 
 /**
  * Plan 06 §3 "Delivery": every settled call goes to Fennec exactly once, survives a crash, and is retried until Fennec
@@ -33,16 +36,15 @@ import { pruneMatches } from "./lookup";
  * one row there. Each delivery row and its `fennec.deliver` job are written in one transaction on the shared outbox.
  *
  * **The POST** (`deliverJob`): 2xx — including Fennec's `{replay: true}` — is delivered. A 4xx other than 408/429 is a
- * contract bug, not a blip: dead at once, with the code. Anything else (5xx, timeout, refused connection) retries on
+ * contract bug, not a blip: dead at once, with the code; so is a call whose facts the contract will not carry
+ * (`unbuildable`), and no call that cannot be queued holds up the ones after it. Anything else (5xx, timeout, refused connection) retries on
  * the shared outbox's backoff, 2^n minutes, up to 12 attempts (about 2.8 days), then dead. `call.analyzed` is sent only
  * once its call's `call.completed` was taken (Fennec updates the row it made). A dead delivery raises one lead alert an
- * hour at most ("Fennec hasn't taken 3 calls"); Settings → Fennec lists it with Send again.
+ * hour at most ("Fennec hasn't taken 3 calls"); Settings → Recording and AI lists it with Send again.
  */
-export const FENNEC_MAX_ATTEMPTS = 12;
-export const FENNEC_TIMEOUT_MS = 10_000;
+const FENNEC_MAX_ATTEMPTS = 12;
+const FENNEC_TIMEOUT_MS = 10_000;
 /** Plan 06 §3: an answered call with no wrap-up goes this long after it ended; a recording still importing holds it back at most so long (`@/lib/calls/customer`). */
-export { NO_WRAPUP_AFTER_MINUTES, RECORDING_WAIT_MINUTES } from "@/lib/calls/customer";
-export const WEBHOOK_PATH = "/api/webhooks/cape";
 
 export const fennecOutbox = createJobOutbox<DbOrTx, typeof FENNEC_DELIVER_KIND, typeof jobOutbox>({ table: jobOutbox, newJobId: () => newId("job") });
 
@@ -62,7 +64,24 @@ async function queue(tx: Tx, q: QueueInput): Promise<string | null> {
   return id;
 }
 
-export interface ExportOptions { storageDir: string; now?: () => Date; limit?: number; env?: Env }
+/**
+ * An event that could not be queued. Refused by the contract, it would be refused on every pass: a dead delivery says so,
+ * and to the leads. Anything else is said in the log and met again next pass. Either way the pass goes on.
+ */
+async function unbuildable(error: unknown, q: Omit<QueueInput, "body">, owner: EngineLease | null | undefined): Promise<null> {
+  console.error(`Cape Fennec export: ${q.type} ${q.eventId} not queued: ${error instanceof ZodError
+    ? error.issues.map(i => `${i.path.join(".")} ${i.code}`).join(", ") : error instanceof Error ? error.message : String(error)}`);
+  if (!(error instanceof ZodError)) return null;
+  const [row] = await db.insert(fennecDeliveries).values({ id: newId("fdl"), tenantId: q.tenantId, clientId: q.clientId, interactionId: q.interactionId,
+    eventType: q.type, eventId: q.eventId, idempotencyKey: `cape:${q.type}:${q.eventId}`, trigger: q.trigger ?? null, body: null,
+    state: "dead", lastCode: "not_sendable", deadAt: sql`clock_timestamp()` }).onConflictDoNothing().returning({ id: fennecDeliveries.id });
+  if (row && owner) await alertLeads(owner, q.tenantId, q.clientId);
+  return null;
+}
+
+export interface ExportOptions { storageDir: string; now?: () => Date; limit?: number; env?: Env;
+  /** Who tells the leads of a call that cannot be sent; none in a test that does not look. */
+  owner?: EngineLease | null }
 export interface ExportReport { completed: number; analyzed: number; deleted: number }
 
 /** One pass: queue what has become ready. Nothing at all while the instance has no Fennec link. */
@@ -86,14 +105,14 @@ export async function exportCalls(opts: ExportOptions): Promise<ExportReport> {
         AND ${recordingSettledSql}
     ) c WHERE c.trigger IS NOT NULL ORDER BY c.closed_at LIMIT ${limit}`);
   for (const r of ready) {
+    const call = { tenantId: r.tenant_id, clientId: r.client_id, interactionId: r.id, type: "call.completed", eventId: r.id, trigger: r.trigger } as const;
     const queued = await db.transaction(async tx => {
       const link = await activeLink(tx, r.client_id, e);
       if (!link) return null;
       const body = await completedEvent(tx, r.id, { link, storageDir: e.STORAGE_DIR, capeOrigin: capeOrigin(e), selfDialE164: selfDial, now: now(), trigger: r.trigger })
         .catch(error => { if (error instanceof Error && /^internal_call/.test(error.message)) return null; throw error; });
-      return body ? queue(tx, { tenantId: r.tenant_id, clientId: r.client_id, interactionId: r.id, type: "call.completed", eventId: r.id,
-        trigger: r.trigger, body }) : null;
-    });
+      return body ? queue(tx, { ...call, body }) : null;
+    }).catch(error => unbuildable(error, call, opts.owner));
     if (queued) report.completed++;
   }
 
@@ -112,12 +131,13 @@ export async function exportCalls(opts: ExportOptions): Promise<ExportReport> {
     WHERE NOT EXISTS (SELECT 1 FROM fennec_deliveries k WHERE k.idempotency_key = 'cape:call.analyzed:' || x.event_id)
     LIMIT ${limit}`);
   for (const a of analyses) {
+    const analysis = { tenantId: a.tenant_id, clientId: a.client_id, interactionId: a.interaction_id, type: "call.analyzed", eventId: a.event_id } as const;
     const queued = await db.transaction(async tx => {
       const link = await activeLink(tx, a.client_id, e);
       if (!link) return null;
       const body = analyzedEvent({ link, id: a.event_id, interactionId: a.interaction_id, channels: a.channels, summary: a.summary, followUp: a.follow_up, now: now() });
-      return queue(tx, { tenantId: a.tenant_id, clientId: a.client_id, interactionId: a.interaction_id, type: "call.analyzed", eventId: a.event_id, body });
-    });
+      return queue(tx, { ...analysis, body });
+    }).catch(error => unbuildable(error, analysis, opts.owner));
     if (queued) report.analyzed++;
   }
 
@@ -146,11 +166,11 @@ export async function exportCalls(opts: ExportOptions): Promise<ExportReport> {
   return report;
 }
 
-export type AttemptOutcome = { kind: "done" } | { kind: "retry"; code: string };
+type AttemptOutcome = { kind: "done" } | { kind: "retry"; code: string };
 type Fetch = typeof fetch;
 
 /** One POST of one delivery. Never throws for Fennec's answer: the outcome says what the job does next. */
-export async function attemptDelivery(deliveryId: string, opts: { fetchImpl?: Fetch; env?: Env; lastAttempt: boolean; owner?: EngineLease | null;
+async function attemptDelivery(deliveryId: string, opts: { fetchImpl?: Fetch; env?: Env; lastAttempt: boolean; owner?: EngineLease | null;
   timeoutMs?: number }): Promise<AttemptOutcome> {
   const e = opts.env ?? env();
   const [d] = await db.select().from(fennecDeliveries).where(eq(fennecDeliveries.id, deliveryId));
@@ -165,16 +185,10 @@ export async function attemptDelivery(deliveryId: string, opts: { fetchImpl?: Fe
       .where(and(eq(fennecDeliveries.interactionId, d.interactionId), eq(fennecDeliveries.eventType, "call.completed")));
     if (completed?.state !== "delivered") return opts.lastAttempt ? dead(d, "waiting_completed", opts.owner) : { kind: "retry", code: "waiting_completed" };
   }
-  const raw = JSON.stringify(d.body);
-  let code: string;
-  try {
-    const response = await (opts.fetchImpl ?? fetch)(`${peer.origin}${WEBHOOK_PATH}`, { method: "POST", body: raw, redirect: "error",
-      headers: { "content-type": "application/json", [SIGNATURE_HEADER]: signBody(raw, peer.secret) }, signal: AbortSignal.timeout(opts.timeoutMs ?? FENNEC_TIMEOUT_MS) });
-    code = String(response.status);
-    await response.body?.cancel().catch(() => {});
-  } catch (error) {
-    code = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError") ? "timeout" : "network";
-  }
+  const sent = await askPeer(callTell, d.body, {
+    from: "cape", to: "fennec", peer, timeoutMs: opts.timeoutMs ?? FENNEC_TIMEOUT_MS, fetchImpl: opts.fetchImpl,
+  });
+  const code = sent.ok || sent.why === "status" ? String(sent.status) : sent.why;
   await db.update(fennecDeliveries).set({ attempts: sql`${fennecDeliveries.attempts} + 1`, attemptedAt: sql`clock_timestamp()`, lastCode: code })
     .where(eq(fennecDeliveries.id, d.id));
   const status = Number(code);
@@ -220,18 +234,24 @@ export interface FennecRunner { pass(stopped: () => boolean): Promise<void> }
 
 /**
  * The deliveries' own worker over `job_outbox`, beside the tick (`lib/engine/main.ts`): it leases only `fennec.deliver`
- * jobs (the AI runner leases only its own kinds), so neither takes a job it cannot run.
+ * jobs (the AI runner leases only its own kinds), so neither takes a job it cannot run. The do-not-call entries Fennec
+ * has not taken go first (`./refusals.ts`); a Fennec that does not take one is left alone for a while.
  */
 export function fennecRunner(owner: EngineLease | null, opts: { storageDir: string; fetchImpl?: Fetch; env?: Env; workerId?: string; now?: () => Date;
   timeoutMs?: number }): FennecRunner {
   const workerId = opts.workerId ?? `${hostname()}:${process.pid}:engine-fennec`;
   let lastPrune = "";
+  let refusalsAfter = 0;
   return {
     async pass(stopped) {
       if (!fennecPeer(opts.env ?? env())) return;
       const hour = (opts.now?.() ?? new Date()).toISOString().slice(0, 13);
       if (hour !== lastPrune) { await pruneMatches(); lastPrune = hour; }
-      await exportCalls({ storageDir: opts.storageDir, env: opts.env, now: opts.now });
+      if (Date.now() >= refusalsAfter) {
+        const { refused } = await tellRefusals({ env: opts.env, fetchImpl: opts.fetchImpl, timeoutMs: opts.timeoutMs, stopped });
+        if (refused) refusalsAfter = Date.now() + REFUSALS_PAUSE_MS;
+      }
+      await exportCalls({ storageDir: opts.storageDir, env: opts.env, now: opts.now, owner });
       await fennecOutbox.reapStuckJobs(db);
       await closeOrphans(owner);
       if (stopped()) return;
@@ -252,7 +272,7 @@ export function fennecRunner(owner: EngineLease | null, opts: { storageDir: stri
   }
 }
 
-/** Settings → Fennec's Send again: a dead delivery goes again, its attempts fresh. */
+/** Settings → Recording and AI's Send again: a dead delivery goes again, its attempts fresh. */
 export async function sendAgain(tx: Tx, tenantId: string, deliveryId: string): Promise<"queued" | "not_found" | "not_dead" | "gone"> {
   const [d] = await tx.select().from(fennecDeliveries).where(and(eq(fennecDeliveries.id, deliveryId), eq(fennecDeliveries.tenantId, tenantId))).for("update");
   if (!d) return "not_found";

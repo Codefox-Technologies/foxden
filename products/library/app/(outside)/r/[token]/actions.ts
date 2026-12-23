@@ -13,15 +13,12 @@ import { itemById } from "@/lib/rooms/deliver";
 import { roomFrame } from "@/lib/rooms/frames";
 import { joinRoom } from "@/lib/rooms/invitees";
 import { rememberJoiner } from "@/lib/rooms/returning";
-import { openVisit, requestJoinCode, requestVisitCode, visitRoom } from "@/lib/rooms/visitor";
+import { openVisit, provedFor, requestJoinCode, requestVisitCode, visitRoom, type RoomVisit } from "@/lib/rooms/visitor";
 import type { FrameAnswer } from "@/components/artifacts/actions";
 
 /**
- * A room link's steps (lib/rooms/visitor.ts), as the person holding it takes them: a code to their own
- * address when the room asks for one on every visit, or, on a join link, their address and name to invite
- * themselves. Each reads the link again and refuses one that has stopped; nothing here reads a member's
- * session (the proxy took it off). A passed step sets the visit's cookie on the invitee's own path and
- * reloads the page it was asked on.
+ * Each action reads the link again and refuses one that has stopped; nothing here reads a member's
+ * session. A passed step sets a cookie on the invitee's own path.
  */
 
 type CodeState = ActionState<{ sentTo?: string }>;
@@ -32,7 +29,6 @@ const setVisit = async (c: CookieToSet) => (await cookies()).set(c.name, c.value
 /** Where to go back to after a step: this link's own pages only. */
 const backTo = (token: string, back: string) => (back.startsWith(`${roomPath(token)}/`) && !back.includes("//") ? back : `${roomPath(token)}/`);
 
-/** Sends a code to the invitee's own address (the room asks on every visit). */
 export async function roomRequestCodeAction(token: string, _prev: CodeState, _form: FormData): Promise<CodeState> {
   try {
     const db = getDb();
@@ -55,7 +51,7 @@ export async function roomCheckCodeAction(token: string, back: string, _prev: Co
     const scope = { kind: "room" as const, roomId: v.room.id, inviteeId: v.invitee.id, organisationId: v.room.organisationId };
     const checked = await checkCodeIn(db, scope, v.invitee.email, String(form.get("code") ?? ""));
     if (!checked.ok) return { error: checked.message, sentTo: v.masked };
-    await setVisit(await passStepIn(db, scope, roomPath(token), await visitToken(), { email: checked.email }));
+    await setVisit(await passStepIn(db, scope, roomPath(token), await visitToken(), { email: checked.email }, new Date(), provedFor(v.room)));
     await db.insert(roomEvents).values({ id: newId("rev"), organisationId: v.room.organisationId, roomId: v.room.id, inviteeId: v.invitee.id, kind: "verified" });
     passed = true;
   } catch (err) {
@@ -67,12 +63,24 @@ export async function roomCheckCodeAction(token: string, back: string, _prev: Co
 
 type JoinState = ActionState<{ sentTo?: string; name?: string }>;
 
-/** On a join link: a code to the address given, when an allowed domain covers it. */
+type Join = Extract<RoomVisit, { step: "join" }>;
+
+/**
+ * On a room for its company's domains, a person's link opened by someone else there lets them in as
+ * themselves, not as the person it was made for.
+ */
+async function joinAt(token: string): Promise<Join | null> {
+  const v = await visitRoom(getDb(), token, await visitToken());
+  if (v.step === "join") return v;
+  if (v.step === "verify" && v.join) return { step: "join", room: v.room, organisation: v.organisation, mail: v.mail, open: false };
+  return null;
+}
+
 export async function joinRequestCodeAction(token: string, _prev: JoinState, form: FormData): Promise<JoinState> {
   try {
     const db = getDb();
-    const v = await visitRoom(db, token, undefined);
-    if (v.step !== "join") return { error: GONE };
+    const v = await joinAt(token);
+    if (!v) return { error: GONE };
     const address = normaliseAddress(String(form.get("email") ?? ""));
     if (!address) return { error: "Enter your work email address." };
     const name = String(form.get("name") ?? "").trim().slice(0, 120);
@@ -87,10 +95,8 @@ export async function joinRequestCodeAction(token: string, _prev: JoinState, for
 }
 
 /**
- * On an open room link (0090): the visitor says who they are and goes in at a link of their own. No code is sent,
- * so the address is as they gave it (the room's people list says so), and nothing is mailed to it. An address that
- * is already in the room is refused in the one sentence every refusal here gets; this browser is given a reference
- * of its own to come back by (lib/rooms/returning.ts).
+ * No code is sent, so the address is unproven (the people list says so) and nothing is mailed to it. An
+ * address already in the room is refused in the one sentence every refusal here gets.
  */
 export async function joinOpenAction(token: string, _prev: JoinState, form: FormData): Promise<JoinState> {
   let to: string | null = null;
@@ -120,15 +126,15 @@ export async function joinCheckCodeAction(token: string, _prev: JoinState, form:
   let to: string | null = null;
   try {
     const db = getDb();
-    const v = await visitRoom(db, token, undefined);
-    if (v.step !== "join") return { error: GONE };
+    const v = await joinAt(token);
+    if (!v) return { error: GONE };
     const address = String(form.get("email") ?? "");
     const name = String(form.get("name") ?? "");
     const checked = await checkCodeIn(db, { kind: "room", roomId: v.room.id, inviteeId: null, organisationId: v.room.organisationId }, address, String(form.get("code") ?? ""));
     if (!checked.ok) return { error: checked.message, sentTo: address, name };
     const joined = await db.transaction(async (tx) => {
       const j = await joinRoom(tx, v.room, checked.email, name);
-      if (j.ok) await setVisit(await passStepIn(tx, { kind: "room", roomId: v.room.id, inviteeId: j.invitee.id, organisationId: v.room.organisationId }, roomPath(j.token), undefined, { email: checked.email }));
+      if (j.ok) await setVisit(await passStepIn(tx, { kind: "room", roomId: v.room.id, inviteeId: j.invitee.id, organisationId: v.room.organisationId }, roomPath(j.token), undefined, { email: checked.email }, new Date(), provedFor(v.room)));
       return j;
     });
     if (!joined.ok) return { error: joined.message, sentTo: address, name };
@@ -139,7 +145,6 @@ export async function joinCheckCodeAction(token: string, _prev: JoinState, form:
   redirect(to);
 }
 
-/** A frame for the artifact this item serves, once the link's steps are passed (lib/rooms/frames.ts). */
 export async function roomFrameAction(token: string, itemId: string): Promise<FrameAnswer> {
   try {
     const db = getDb();

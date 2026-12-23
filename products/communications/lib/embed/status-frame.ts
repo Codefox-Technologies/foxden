@@ -1,16 +1,15 @@
 import type { LauncherAppearance } from "./types";
 
-export type StatusInput = { slug: string; instanceOrigin: string; allowedOrigins: string[]; launcher: LauncherAppearance };
+type StatusInput = { slug: string; instanceOrigin: string; allowedOrigins: string[]; launcher: LauncherAppearance };
 
 // JSON inside a <script type="application/json"> block: the only characters that can end the block are escaped.
 function jsonForHtml(value: unknown): string {
   return JSON.stringify(value).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/\u2028|\u2029/g, (c) => `\\u${c.charCodeAt(0).toString(16)}`);
 }
 
-// The eager frame: no React, no fonts, no stylesheet. It answers hello with the launcher's appearance and polls unread.
-// Origin matching mirrors originAllowed(): exact, or a leftmost "*." label matching subdomains of the same scheme and port.
-// A poll belongs to a generation; sleep starts a new one, so a response that lands after sleep is dropped unread.
-// 204 is "no session yet" (no credential sent) and 401 a credential that no longer works: either ends the polling.
+// Origin matching mirrors originAllowed(): exact, or a leftmost "*." label matching subdomains of the same
+// scheme and port.
+// A poll belongs to a generation; sleep starts a new one, so a response that lands after sleep is dropped.
 const SCRIPT = `(function(){
 var d=JSON.parse(document.getElementById("data").textContent),parent=null,token=null,timer=null,stopped=false,gen=0;
 function allowed(o){if(!o||o==="null")return false;if(o===d.instanceOrigin)return true;var u;try{u=new URL(o)}catch(e){return false}if(u.origin!==o)return false;

@@ -13,18 +13,14 @@ import { EMPTY } from "@/modules/boards/columns";
 import { CALC_LABELS, DEAL_TOTAL_COLUMNS, aggregate, calcsFor, dealTotals, type Calc, type TotalKind, type TotalResult } from "./calc";
 
 /**
- * Totals under a list's columns (Corwin, Twenty's "Calculate"): one
- * query of aggregates over every record the list's filters match, not the
- * page on screen. Leads, Contacts and Companies are counted in SQL through
- * each repository's own WHERE; Opportunities over the rows `listBoardDeals`
- * returns, as its page holds them (`dealTotals`). The list pages and the
- * `column_totals` tool both come here.
+ * Over every record the list's filters match, not the page on screen. Leads, Contacts and Companies are
+ * counted in SQL through each repository's own WHERE; Opportunities over the rows `listBoardDeals`
+ * returns, as its page holds them.
  */
 
 export const TOTAL_LISTS = ["leads", "contacts", "companies", "deals"] as const;
 export type TotalList = (typeof TOTAL_LISTS)[number];
 
-/** A refusal written for whoever asked: the pages never send one, `column_totals` passes it through (mcp/errors.ts). */
 export class TotalsError extends Error {}
 
 type Column = { kind: TotalKind; expr: SQL };
@@ -34,7 +30,6 @@ const text = (expr: SQL | SQL.Aliased | unknown): Column => ({ kind: "text", exp
 const instant = (expr: unknown): Column => ({ kind: "date", expr: sql`to_char((${expr}) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')` });
 const number = (expr: unknown): Column => ({ kind: "number", expr: sql`(${expr})::numeric` });
 
-/** Each list's built-in columns, keyed as `modules/settings/columns.ts` names them. */
 const BUILTIN: Record<Exclude<TotalList, "deals">, Record<string, Column>> = {
   leads: {
     name: text(contacts.firstName),
@@ -71,11 +66,12 @@ const BUILTIN: Record<Exclude<TotalList, "deals">, Record<string, Column>> = {
 const ENTITY: Record<Exclude<TotalList, "deals">, CustomEntity> = { leads: "lead", contacts: "contact", companies: "company" };
 const TABLE = { leads, contacts, companies } as const;
 
-/** An admin's own field as a column: numbers, dates and money by their type, everything else counted as text. */
+/** Numbers, dates and money by their type, everything else counted as text. */
 function customColumn(list: Exclude<TotalList, "deals">, field: CustomField): Column {
   const raw = sql`(${TABLE[list].customFields} ->> ${field.key})`;
   if (field.type === "money") {
-    // `{ amountCentimes, currency }` (custom-fields/values.ts) as "USD 1250000", one per record, for `moneyTotals`.
+    // `{ amountCentimes, currency }` (custom-fields/values.ts) as "USD 1250000", one per record, for
+    // `moneyTotals`.
     const held = sql`(${TABLE[list].customFields} -> ${field.key})`;
     return {
       kind: "money",
@@ -89,11 +85,11 @@ function customColumn(list: Exclude<TotalList, "deals">, field: CustomField): Co
   return text(raw);
 }
 
-/** One aggregate, as text so nothing is rounded on the way (`TotalResult.value`). */
+/** As text, so nothing is rounded on the way (`TotalResult.value`). */
 function aggregateSql(col: Column, calc: Calc): SQL {
   const v = col.kind === "text" ? sql`nullif(btrim((${col.expr})::text), '')` : col.expr;
-  // ponytail: money brings its amounts back and sums them per currency in `moneyTotals`
-  // (one text per record); a GROUP BY currency per column if a list ever holds millions.
+  // Money brings its amounts back and sums them per currency in `moneyTotals` (one text per record). Use a
+  // GROUP BY currency per column if a list ever holds millions.
   if (col.kind === "money" && MONEY_CALCS.includes(calc)) return sql`string_agg(${v}, ',')`;
   switch (calc) {
     case "count":
@@ -117,13 +113,11 @@ function aggregateSql(col: Column, calc: Calc): SQL {
   }
 }
 
-/** A column a list can total: its kind, for the footer menu. */
 interface TotalColumn {
   key: string;
   kind: TotalKind;
 }
 
-/** The columns `list` totals and the kind of each, custom fields (`cf.` keys) included. */
 export async function totalColumns(db: DbOrTx, list: TotalList): Promise<TotalColumn[]> {
   if (list === "deals") return Object.entries(DEAL_TOTAL_COLUMNS).map(([key, c]) => ({ key, kind: c.kind }));
   const custom = await activeCustomFields(db, ENTITY[list]);
@@ -140,9 +134,8 @@ type TotalsFilters =
   | { list: "deals"; filters: BoardFilters };
 
 /**
- * The totals `calcs` asks for, under the list's filters. `strict` refuses a
- * column the list does not have or a calculation its kind does not offer (the
- * tool); without it they are left out (a page read from a hand-edited address).
+ * `strict` refuses a column the list does not have or a calculation its kind does not offer (the tool);
+ * without it they are left out (a page read from a hand-edited address).
  */
 export async function columnTotals(
   db: DbOrTx,
@@ -196,14 +189,10 @@ export async function columnTotals(
 }
 
 /**
- * A board's total under each column (Corwin: "a total under each
- * column"): one money or number column summed per value of the field the board
- * groups by (`key`, the board's group expression), under the list's filters,
- * so a column's total counts every card it holds and not only the ones loaded.
- * Keyed by the column's value, `EMPTY` for none, as the board's counts are. A
- * column the list does not have, or one that does not add up, is no total.
+ * A column's total counts every card it holds under the list's filters, not only the ones loaded. Keyed as
+ * the board's counts are, `EMPTY` for none.
  */
-export async function boardTotals(db: DbOrTx, input: Exclude<TotalsFilters, { list: "deals" }>, key: SQL, column: string): Promise<Record<string, TotalResult>> {
+async function boardTotals(db: DbOrTx, input: Exclude<TotalsFilters, { list: "deals" }>, key: SQL, column: string): Promise<Record<string, TotalResult>> {
   const list = input.list;
   const custom = await activeCustomFields(db, ENTITY[list]);
   const field = column.startsWith(CUSTOM_PREFIX) ? custom.find((f) => f.key === column.slice(CUSTOM_PREFIX.length)) : undefined;
@@ -225,16 +214,11 @@ export async function boardTotals(db: DbOrTx, input: Exclude<TotalsFilters, { li
   );
 }
 
-/** The columns a board can total: those that add up, money and numbers. */
 async function boardTotalColumns(db: DbOrTx, list: Exclude<TotalList, "deals">): Promise<string[]> {
   return (await totalColumns(db, list)).filter((c) => c.kind === "money" || c.kind === "number").map((c) => c.key);
 }
 
-/**
- * What a list page hands its board (Corwin): the columns Edit offers to
- * add up, with their labels, and the one the address asks for (`total`)
- * summed per board column. A `total` the list cannot add up is none.
- */
+/** A `total` in the address that the list cannot add up is none. */
 export async function boardTotalsSetup(
   db: DbOrTx,
   input: Exclude<TotalsFilters, { list: "deals" }>,
@@ -248,7 +232,7 @@ export async function boardTotalsSetup(
   return { options, column: total, label: labelOf(total), byColumn: await boardTotals(db, input, key, total) };
 }
 
-/** "USD 1250000,EUR 300" from `string_agg` as one answer per currency, never across two (Corwin). */
+/** "USD 1250000,EUR 300" from `string_agg` as one answer per currency, never across two. */
 function moneyTotals(calc: Calc, joined: string | null): Pick<TotalResult, "value" | "currencies"> {
   const values = (joined ? joined.split(",") : []).map((one) => {
     const [currency = "", centimes = ""] = one.split(" ");

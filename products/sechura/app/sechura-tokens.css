@@ -1,0 +1,348 @@
+/* Sechura's own visual system (lane RD-FD, the redesign's foundation).
+ *
+ * Imported after the den chassis (packages/brand) and never the other way
+ * round. Identity stays the chassis' seam: the lockup, the den head and the
+ * twilight accent (--fx-accent*, from dist/product-sechura.css). Everything
+ * else is Sechura's and is decided here: the neutrals (a crisp white surface
+ * on a cool, faintly violet ground, with a strong ink), the type (Source
+ * Sans 3 for everything a person reads, Sora for titles), density, radius, elevation and
+ * motion. Sechura re-points the chassis roles (--fx-ground, --fx-surface*,
+ * --fx-line*, --fx-ink, --fx-muted*) from here, as Admin does from its own
+ * globals.css, so every chassis control and every Sechura surface follows.
+ *
+ * The stage/choice palette (fill, on, solid, tint, ink, line per key) lives in
+ * ./colours.css; lib/ui/accent.test.ts measures every pair against the grounds
+ * below, and lib/ui/theme-tokens.test.ts keeps the theme switch honest.
+ */
+
+:root {
+  /* Type, as every den product sets it: Source Sans 3 to read, Sora for titles only, Fragment Mono only for IDs
+     and keys. The library's rules name the faces through --brand-font-*, so those point at the faces loaded here. */
+  --brand-font-body: var(--font-source-sans);
+  --brand-font-display: var(--font-sora);
+  --brand-font-mono: var(--font-fragment-mono);
+  --fx-font-body: var(--font-source-sans), system-ui, sans-serif;
+  --fx-font-display: var(--font-sora), system-ui, sans-serif;
+  --sx-font-ui: var(--font-source-sans), system-ui, -apple-system, "Segoe UI", sans-serif;
+  --sx-font-title: var(--font-sora), var(--font-source-sans), system-ui, sans-serif;
+  --sx-font-mono: var(--font-fragment-mono), ui-monospace, monospace;
+  /* The scales below are law (lane RD-CS): lib/ui/system.ts lists the same values, and the guards
+     (lib/ui/system.test.ts on the stylesheets, tests/edge/ui-system.int.test.ts on the pages, in light and dark modes)
+     fail a size, weight, space, radius, icon or control height that is not on them.
+
+     The ramp: 11 / 12 / 13 / 14 / 16 / 20 / 24 / 28 / 36, and 48 for a figure. Body and the table read at 14; 13 is the
+     secondary step (meta lines, table heads, small controls); 11 is the micro register only (counts,
+     IDs); 24 is a page title on a phone, 28 on a desk. */
+  --sx-text-2xs: 11px;
+  --sx-text-xs: 12px;
+  --sx-text-sm: 13px;
+  --sx-text-md: 14px;
+  --sx-text-lg: 16px;
+  --sx-text-xl: 20px;
+  --sx-text-2xl-sm: 24px;
+  --sx-text-2xl: 28px;
+  --sx-text-3xl: 36px;
+  /* A figure (a dashboard's number): the one display size, for numerals only. */
+  --sx-text-figure: 48px;
+  --sx-lh-2xs: 14px;
+  --sx-lh-xs: 16px;
+  --sx-lh-sm: 18px;
+  --sx-lh-md: 20px;
+  --sx-lh-lg: 24px;
+  --sx-lh-xl: 28px;
+  --sx-lh-2xl-sm: 30px;
+  --sx-lh-2xl: 34px;
+  --sx-lh-3xl: 42px;
+  --sx-lh-figure: 56px;
+  /* Three weights: reading, a label, and the one thing that leads (titles, the selected, a status). */
+  --sx-weight-regular: 400;
+  --sx-weight-medium: 500;
+  --sx-weight-strong: 600;
+  --sx-track-title: -0.02em;
+  --sx-track-tight: -0.006em;
+  --sx-track-caps: 0.06em;
+
+  /* Space: a 4px rhythm with its half steps (2, 6, 10), where dense controls need them. */
+  --sx-space-0: 2px;
+  --sx-space-1: 4px;
+  --sx-space-1h: 6px;
+  --sx-space-2: 8px;
+  --sx-space-2h: 10px;
+  --sx-space-3: 12px;
+  --sx-space-4: 16px;
+  --sx-space-5: 20px;
+  --sx-space-6: 24px;
+  --sx-space-8: 32px;
+  --sx-space-10: 40px;
+  --sx-space-12: 48px;
+  --sx-space-16: 64px;
+
+  /* Icons: lucide at five sizes. 16 is the default; 14 inside dense controls (chips, picker rows,
+     small buttons); 12 in a tag; 20 in a page's own head or a large touch control; 24 for the mark. */
+  --sx-icon-xs: 12px;
+  --sx-icon-sm: 14px;
+  --sx-icon-md: 16px;
+  --sx-icon-lg: 20px;
+  --sx-icon-xl: 24px;
+
+  /* Controls are 26 / 32 / 36 tall, 44 on touch: buttons, icon buttons, fields and selects alike. */
+  --sx-control-xs: 26px;
+  --sx-control-touch: 44px;
+
+  /* A status, label or stage drawn as its colour's fill (the status mark): three sizes, each with its
+     own radius. */
+  --sx-mark-h-sm: 22px;
+  --sx-mark-h-md: 32px;
+  --sx-mark-h-lg: 36px;
+  --sx-mark-r-sm: var(--sx-r-cell);
+  --sx-mark-r-md: var(--sx-r-cell);
+  --sx-mark-r-lg: var(--sx-r-cell);
+  --sx-mark-weight: var(--sx-weight-medium);
+
+  /* Match TableView's virtual row height. */
+  --sx-row-h: 32px;
+  --sx-head-h: var(--fx-control-h-sm);
+  --sx-cell-px: var(--sx-space-2h);
+
+  /* Radius by hierarchy: a mark (a bar's segment, a gem) is smaller than a cell chip, a cell chip
+     than what sits inside a control (a menu row, a segment, an extra-small button), that than a
+     control, a control than a card, a card than a panel or a dialog. */
+  --sx-r-mark: 2px;
+  --sx-r-cell: 4px;
+  --sx-r-inner: 6px;
+  --sx-r-control: 8px;
+  --sx-r-card: 10px;
+  --sx-r-panel: 12px;
+  --sx-r-modal: 16px;
+  --sx-r-pill: 999px;
+
+  /* Motion: four durations and four curves. enter decelerates into place,
+     exit accelerates away, standard moves between two resting states,
+     emphasis overshoots slightly and is kept for a settle the user caused
+     (a dropped card, a saved cell, a toggle thrown). */
+  --sx-dur-instant: 70ms;
+  --sx-dur-quick: 120ms;
+  --sx-dur-base: 180ms;
+  --sx-dur-slow: 280ms;
+  --sx-ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
+  --sx-ease-exit: cubic-bezier(0.7, 0, 0.84, 0);
+  --sx-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --sx-ease-emphasis: cubic-bezier(0.34, 1.36, 0.64, 1);
+  --sx-press-scale: 0.97;
+
+  /* A rendered document's page: white in both themes, because it is what prints. */
+  --sx-print-paper: #ffffff;
+
+  /* The chassis geometry, at Sechura's register: friendlier controls (36 / 32 /
+     26 px), labels at medium weight rather than semibold, and Sechura's motion. */
+  --fx-control-h: 36px;
+  --fx-control-h-sm: 32px;
+  --fx-control-px: 14px;
+  --fx-control-px-sm: 12px;
+  --fx-radius: 8px;
+  --fx-radius-lg: 12px;
+  --fx-weight-label: 500;
+  --fx-motion: var(--sx-dur-base);
+  --fx-motion-press: var(--sx-dur-instant);
+  --fx-motion-slow: var(--sx-dur-slow);
+  --fx-ease: var(--sx-ease-enter);
+  --fx-press-scale: var(--sx-press-scale);
+  --fx-track-title: var(--sx-track-title);
+}
+
+/* Under a finger, the controls take the touch sizes. The wide views keep the mouse's: there a control sits inside a
+   row or a day whose own height is fixed, and the row is what a finger presses. */
+@media (pointer: coarse) {
+  :root { --fx-control-h: var(--sx-control-touch); --fx-control-h-sm: 40px; --sx-control-xs: 36px; }
+  .wl-grid, .wl-calendar-host, .wl-timeline-host { --fx-control-h: 36px; --fx-control-h-sm: 32px; --sx-control-xs: 26px; }
+}
+
+[data-density="compact"] { --sx-row-h: 32px; }
+[data-density="comfortable"] { --sx-row-h: 44px; }
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --sx-dur-instant: 0.01ms;
+    --sx-dur-quick: 0.01ms;
+    --sx-dur-base: 0.01ms;
+    --sx-dur-slow: 0.01ms;
+    --sx-press-scale: 1;
+    --sx-ease-emphasis: var(--sx-ease-standard);
+  }
+}
+
+/* ── Neutrals and roles, light ───────────────────────────────────────────
+ * One block for the light canvas, whether it came from the OS or from the
+ * in-app switch (components/shell/ThemeSwitch.tsx sets data-theme on <html>
+ * before first paint). It restates every role the chassis' dark file moves,
+ * so a forced light theme under an OS dark preference is wholly this one.
+ *
+ * Measured (lib/ui/theme-tokens.test.ts re-measures): ink 16.7:1 on surface,
+ * 15.4:1 on ground; muted 6.9:1 on surface, 6.0:1 on the sunken surface;
+ * muted-soft 5.0:1 on surface (metadata and placeholders only); the field
+ * edge 3.4:1 on surface and 3.2:1 on ground (WCAG 1.4.11). */
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
+  --fx-ground: #f4f5fa;        /* the canvas behind cards and the table */
+  --fx-surface: #ffffff;       /* cards, the table, the rail, dialogs */
+  --fx-surface-2: #edeff5;     /* sunken: wells, segmented tracks, hover fills */
+  --fx-ink: #1b1d29;
+  --fx-line: #dddfe7;          /* a card's edge */
+  --fx-line-soft: #e8e9ef;     /* a divider inside a surface: grid lines */
+  --fx-line-strong: #c4c7d1;   /* a secondary button's edge */
+  --fx-muted: #575a68;
+  --fx-muted-soft: #6c6f7c;
+  --fx-accent: var(--brand-accent);
+  --fx-accent-ink: var(--brand-accent-ink);
+  --fx-accent-soft: color-mix(in srgb, var(--brand-accent) 10%, var(--fx-surface));
+  --fx-accent-fill-hover: color-mix(in srgb, var(--brand-accent-fill) 84%, #1b1d29);
+  --fx-danger: #c0362c;
+  --fx-danger-soft: #fdf1f0;
+  --fx-success: #1f7a5a;
+  --fx-warn: #766200;
+  --fx-focus: var(--brand-accent-ink);
+  --fx-shadow-ink: #1b1d29;
+  --fx-shadow-sm: 0 1px 2px color-mix(in srgb, var(--fx-shadow-ink) 8%, transparent);
+  --fx-shadow-md: 0 2px 6px -1px color-mix(in srgb, var(--fx-shadow-ink) 8%, transparent), 0 12px 28px -6px color-mix(in srgb, var(--fx-shadow-ink) 18%, transparent);
+  --fx-shadow-lg: 0 8px 16px -4px color-mix(in srgb, var(--fx-shadow-ink) 10%, transparent), 0 32px 64px -16px color-mix(in srgb, var(--fx-shadow-ink) 32%, transparent);
+  --fx-scrim: color-mix(in srgb, #1b1d29 48%, transparent);
+  --fx-material: color-mix(in srgb, var(--fx-surface) 82%, transparent);
+  --fx-material-thick: color-mix(in srgb, var(--fx-surface) 94%, transparent);
+  --fx-material-edge: color-mix(in srgb, var(--fx-surface) 55%, transparent);
+  --fx-shadow-card: 0 1px 2px color-mix(in srgb, var(--fx-shadow-ink) 5%, transparent);
+  --fx-surface-tint: color-mix(in srgb, var(--brand-accent) 4%, var(--fx-surface-2));
+  --fx-avatar-ink-l: 0.45;
+  --fx-avatar-ink-c: 0.09;
+  --fx-avatar-wash-l: 0.93;
+  --fx-avatar-wash-c: 0.035;
+
+  /* Sechura's own roles. */
+  --sx-raised: #ffffff;        /* a popover, a menu, a toast */
+  --sx-edge: #868a97;          /* a field's edge: 3.4:1 on surface, 3.2:1 on ground */
+  --sx-ring: color-mix(in srgb, var(--brand-accent) 22%, transparent);
+  --sx-hover: color-mix(in srgb, #1b1d29 4%, transparent);
+  --sx-hover-strong: color-mix(in srgb, #1b1d29 7%, transparent);
+  --sx-pressed: color-mix(in srgb, #1b1d29 11%, transparent);
+  --sx-selected: color-mix(in srgb, var(--brand-accent) 9%, transparent);
+  --sx-head-bg: var(--fx-surface);
+  --sx-grid-line: var(--fx-line-soft);
+  --sx-flash: color-mix(in srgb, var(--brand-accent) 22%, transparent);
+  --sx-elev-1: 0 1px 2px color-mix(in srgb, #1b1d29 6%, transparent);
+  --sx-elev-2: 0 1px 2px color-mix(in srgb, #1b1d29 6%, transparent), 0 4px 12px -2px color-mix(in srgb, #1b1d29 12%, transparent);
+  --sx-elev-3: 0 2px 6px -1px color-mix(in srgb, #1b1d29 8%, transparent), 0 16px 32px -8px color-mix(in srgb, #1b1d29 22%, transparent);
+  --sx-elev-4: 0 8px 16px -4px color-mix(in srgb, #1b1d29 10%, transparent), 0 32px 64px -16px color-mix(in srgb, #1b1d29 32%, transparent);
+  accent-color: var(--brand-accent);
+}
+
+/* ── Neutrals and roles, dark ────────────────────────────────────────────
+ * A designed dark, not an inversion: a deep slate with the same violet cast
+ * as the light ground, surfaces that lift as they come forward (a popover is
+ * lighter than the card it opens from), the lavender accent cut as text and
+ * indicator, and the accent fill kept for white text (founder ruling).
+ * The OS preference and the forced theme draw exactly the same values
+ * (lib/ui/theme-tokens.test.ts). Measured: ink 15.5:1 on surface, muted
+ * 9.0:1, muted-soft 6.3:1, the field edge 3.3:1. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --fx-ground: #101119;
+    --fx-surface: #181823;
+    --fx-surface-2: #20202c;
+    --fx-ink: #eff0f4;
+    --fx-line: #2b2b38;
+    --fx-line-soft: #21222c;
+    --fx-line-strong: #3d3e4c;
+    --fx-muted: #b8b9c6;
+    --fx-muted-soft: #999aa8;
+    --fx-accent: var(--brand-accent-dark);
+    --fx-accent-ink: var(--brand-accent-dark);
+    --fx-accent-soft: color-mix(in srgb, var(--brand-accent-dark) 15%, var(--fx-surface));
+    --fx-accent-fill-hover: color-mix(in srgb, var(--brand-accent-fill) 86%, #ffffff);
+    --fx-danger: #f08a7c;
+    --fx-danger-soft: #2c1c22;
+    --fx-success: #5cc59a;
+    --fx-warn: #d6b94a;
+    --fx-focus: var(--brand-accent-dark);
+    --fx-shadow-ink: #05050a;
+    --fx-shadow-sm: 0 1px 2px color-mix(in srgb, var(--fx-shadow-ink) 50%, transparent);
+    --fx-shadow-md: 0 2px 6px -1px color-mix(in srgb, var(--fx-shadow-ink) 45%, transparent), 0 12px 28px -6px color-mix(in srgb, var(--fx-shadow-ink) 65%, transparent);
+    --fx-shadow-lg: 0 8px 16px -4px color-mix(in srgb, var(--fx-shadow-ink) 50%, transparent), 0 32px 64px -16px color-mix(in srgb, var(--fx-shadow-ink) 80%, transparent);
+    --fx-scrim: color-mix(in srgb, #05050a 68%, transparent);
+    --fx-material: color-mix(in srgb, var(--fx-surface) 88%, transparent);
+    --fx-material-thick: color-mix(in srgb, var(--fx-surface) 96%, transparent);
+    --fx-material-edge: color-mix(in srgb, var(--fx-ink) 10%, transparent);
+    --fx-shadow-card: 0 1px 2px color-mix(in srgb, var(--fx-shadow-ink) 50%, transparent);
+    --fx-surface-tint: color-mix(in srgb, var(--brand-accent-dark) 6%, var(--fx-surface-2));
+    --fx-avatar-ink-l: 0.86;
+    --fx-avatar-ink-c: 0.07;
+    --fx-avatar-wash-l: 0.36;
+    --fx-avatar-wash-c: 0.05;
+    --sx-raised: #22232f;
+    --sx-edge: #696a79;
+    --sx-ring: color-mix(in srgb, var(--brand-accent-dark) 30%, transparent);
+    --sx-hover: color-mix(in srgb, #eff0f4 5%, transparent);
+    --sx-hover-strong: color-mix(in srgb, #eff0f4 8%, transparent);
+    --sx-pressed: color-mix(in srgb, #eff0f4 12%, transparent);
+    --sx-selected: color-mix(in srgb, var(--brand-accent-dark) 14%, transparent);
+    --sx-head-bg: var(--fx-surface);
+    --sx-grid-line: var(--fx-line-soft);
+    --sx-flash: color-mix(in srgb, var(--brand-accent-dark) 26%, transparent);
+    --sx-elev-1: 0 1px 2px color-mix(in srgb, #05050a 50%, transparent);
+    --sx-elev-2: 0 1px 2px color-mix(in srgb, #05050a 50%, transparent), 0 4px 12px -2px color-mix(in srgb, #05050a 55%, transparent);
+    --sx-elev-3: 0 2px 6px -1px color-mix(in srgb, #05050a 45%, transparent), 0 16px 32px -8px color-mix(in srgb, #05050a 70%, transparent);
+    --sx-elev-4: 0 8px 16px -4px color-mix(in srgb, #05050a 50%, transparent), 0 32px 64px -16px color-mix(in srgb, #05050a 80%, transparent);
+    accent-color: var(--brand-accent-dark);
+  }
+}
+
+:root.dark {
+  color-scheme: dark;
+  --fx-ground: #101119;
+  --fx-surface: #181823;
+  --fx-surface-2: #20202c;
+  --fx-ink: #eff0f4;
+  --fx-line: #2b2b38;
+  --fx-line-soft: #21222c;
+  --fx-line-strong: #3d3e4c;
+  --fx-muted: #b8b9c6;
+  --fx-muted-soft: #999aa8;
+  --fx-accent: var(--brand-accent-dark);
+  --fx-accent-ink: var(--brand-accent-dark);
+  --fx-accent-soft: color-mix(in srgb, var(--brand-accent-dark) 15%, var(--fx-surface));
+  --fx-accent-fill-hover: color-mix(in srgb, var(--brand-accent-fill) 86%, #ffffff);
+  --fx-danger: #f08a7c;
+  --fx-danger-soft: #2c1c22;
+  --fx-success: #5cc59a;
+  --fx-warn: #d6b94a;
+  --fx-focus: var(--brand-accent-dark);
+  --fx-shadow-ink: #05050a;
+  --fx-shadow-sm: 0 1px 2px color-mix(in srgb, var(--fx-shadow-ink) 50%, transparent);
+  --fx-shadow-md: 0 2px 6px -1px color-mix(in srgb, var(--fx-shadow-ink) 45%, transparent), 0 12px 28px -6px color-mix(in srgb, var(--fx-shadow-ink) 65%, transparent);
+  --fx-shadow-lg: 0 8px 16px -4px color-mix(in srgb, var(--fx-shadow-ink) 50%, transparent), 0 32px 64px -16px color-mix(in srgb, var(--fx-shadow-ink) 80%, transparent);
+  --fx-scrim: color-mix(in srgb, #05050a 68%, transparent);
+  --fx-material: color-mix(in srgb, var(--fx-surface) 88%, transparent);
+  --fx-material-thick: color-mix(in srgb, var(--fx-surface) 96%, transparent);
+  --fx-material-edge: color-mix(in srgb, var(--fx-ink) 10%, transparent);
+  --fx-shadow-card: 0 1px 2px color-mix(in srgb, var(--fx-shadow-ink) 50%, transparent);
+  --fx-surface-tint: color-mix(in srgb, var(--brand-accent-dark) 6%, var(--fx-surface-2));
+  --fx-avatar-ink-l: 0.86;
+  --fx-avatar-ink-c: 0.07;
+  --fx-avatar-wash-l: 0.36;
+  --fx-avatar-wash-c: 0.05;
+  --sx-raised: #22232f;
+  --sx-edge: #696a79;
+  --sx-ring: color-mix(in srgb, var(--brand-accent-dark) 30%, transparent);
+  --sx-hover: color-mix(in srgb, #eff0f4 5%, transparent);
+  --sx-hover-strong: color-mix(in srgb, #eff0f4 8%, transparent);
+  --sx-pressed: color-mix(in srgb, #eff0f4 12%, transparent);
+  --sx-selected: color-mix(in srgb, var(--brand-accent-dark) 14%, transparent);
+  --sx-head-bg: var(--fx-surface);
+  --sx-grid-line: var(--fx-line-soft);
+  --sx-flash: color-mix(in srgb, var(--brand-accent-dark) 26%, transparent);
+  --sx-elev-1: 0 1px 2px color-mix(in srgb, #05050a 50%, transparent);
+  --sx-elev-2: 0 1px 2px color-mix(in srgb, #05050a 50%, transparent), 0 4px 12px -2px color-mix(in srgb, #05050a 55%, transparent);
+  --sx-elev-3: 0 2px 6px -1px color-mix(in srgb, #05050a 45%, transparent), 0 16px 32px -8px color-mix(in srgb, #05050a 70%, transparent);
+  --sx-elev-4: 0 8px 16px -4px color-mix(in srgb, #05050a 50%, transparent), 0 32px 64px -16px color-mix(in srgb, #05050a 80%, transparent);
+  accent-color: var(--brand-accent-dark);
+}

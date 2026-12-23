@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { sha256Hex } from "@codefox/shared/auth/tokens.ts";
 import { and, desc, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
 import {
   EMAIL_OTP_POLICY,
@@ -12,24 +12,16 @@ import { otpCodes } from "@/lib/db/schema";
 import { newId } from "@/lib/ids";
 
 /**
- * Corsac's signer codes: the suite's emailed one-time code (`@codefox/shared/auth/email-otp.ts`, the §9 ruleset)
- * over Corsac's own `otp_codes` table, keyed by `subject` (a signing token, or `dl:<slug>:<email>`). Corsac keeps
- * its hash (SHA-256 of the code, so every code already issued still verifies), its evidence events, and the binding
- * of a verified code to the ceremony cookie.
+ * The suite's emailed code over Corsac's `otp_codes`, keyed by `subject` (a signing token, or
+ * `dl:<slug>:<email>`).
  */
 
-// Exported so email copy and route schemas derive from one source instead of
-// re-stating "10 minutes" / "6 digits" in four files that can drift apart.
+// Email copy and route schemas derive from these; never restate "10 minutes" or "6 digits".
 export const OTP_TTL_MS = EMAIL_OTP_POLICY.ttlMs;
 export const OTP_CODE_LENGTH = EMAIL_OTP_POLICY.codeLength;
-// A verified OTP proves mailbox control for one signing session, not for a day.
-// Bound to the ceremony cookie (session_hash) as well, so a forwarded link in
-// this window still cannot inherit the proof.
+// Proves mailbox control for one signing session, not for a day. Also bound to the ceremony cookie
+// (session_hash), so a forwarded link cannot inherit the proof.
 const VERIFIED_WINDOW_MS = EMAIL_OTP_POLICY.verifiedWindowMs;
-
-function sha256Hex(value: string): string {
-  return createHash("sha256").update(value).digest("hex");
-}
 
 export class OtpLockedError extends Error {
   constructor(readonly lockedUntil: Date) {
@@ -38,10 +30,10 @@ export class OtpLockedError extends Error {
   }
 }
 
-/** Corsac's stored form: SHA-256 of the code alone (not bound to the row id), as every row already holds. */
+/** SHA-256 of the code alone, as every stored row holds. */
 const hashCode = (_id: string, code: string) => sha256Hex(code);
 
-/** `otp_codes` for one subject. Superseding deletes the unconsumed rows; a consume records the ceremony cookie. */
+/** Superseding deletes the unconsumed rows; a consume records the ceremony cookie. */
 function store(dbx: DbOrTx, subject: string, sessionToken?: string): EmailOtpStore {
   return {
     async lockedUntil(now) {
@@ -87,21 +79,15 @@ function store(dbx: DbOrTx, subject: string, sessionToken?: string): EmailOtpSto
   };
 }
 
-/** When the subject's lockout ends, or null while it is not locked out. */
+/** Null while it is not locked out. */
 export function otpLockedUntil(dbx: DbOrTx, subject: string): Promise<Date | null> {
   return store(dbx, subject).lockedUntil(new Date());
 }
 
 /**
- * Issue a 6-digit code for the subject: supersedes any prior unconsumed
- * codes, refuses while the subject is locked out. Superseding never resets
- * the failure budget — the new row inherits the live row's attempt count,
- * so a re-request never buys fresh attempts. Expired rows do NOT pass their
- * count on: their budget window (and any served lockout) is over, otherwise
- * a subject that ever locked would inherit a spent budget and could never
- * trigger the lockout threshold again.
- *
- * Appends `otp_requested` evidence only when documentId is given.
+ * Refuses while the subject is locked out. A new code inherits the live row's attempt count, so asking again
+ * never buys fresh attempts. An expired row does not pass its count on: a subject that ever locked could
+ * otherwise never reach the threshold again. Appends `otp_requested` only when documentId is given.
  */
 export async function issueOtp(
   dbx: DbOrTx,
@@ -119,12 +105,9 @@ export async function issueOtp(
 }
 
 /**
- * Single-use verify. Success is one conditional UPDATE (unconsumed,
- * unexpired): a second verify of the same code is false and never touches
- * lockout state. A locked subject accepts nothing, correct code included. A
- * failure increments the live row's attempt count and, on the 5th, locks the
- * subject for 15 minutes in the same statement, appending ONE aggregated
- * `otp_failed` (no per-failure evidence).
+ * Success is one conditional UPDATE, so a second verify of the same code is false. A locked subject accepts
+ * nothing, the correct code included. The 5th failure locks for 15 minutes in the same statement and appends
+ * one `otp_failed`; single failures leave no evidence.
  */
 export async function verifyOtp(
   dbx: DbOrTx,
@@ -147,13 +130,9 @@ export async function verifyOtp(
 }
 
 /**
- * Ceremony-session check: this browser verified a code for the subject within
- * the window. A consumed row with a non-null session_hash (every standard
- * ceremony verify) requires the caller's ceremony cookie to match — a
- * forwarded link opens in a browser without the cookie and fails. Rows with a
- * null session_hash (direct-link, bound to the email address instead) match on
- * the subject alone. Consumption is only ever possible pre-expiry (the
- * conditional UPDATE enforces it), so a consumed row was unexpired when consumed.
+ * A row with a session_hash needs the caller's ceremony cookie to match, so a forwarded link fails. A row
+ * without one (a direct link, bound to the email address) matches on the subject alone. A consumed row was
+ * always unexpired when consumed.
  */
 export async function isOtpVerified(
   dbx: DbOrTx,
@@ -174,6 +153,6 @@ export async function isOtpVerified(
     .orderBy(desc(otpCodes.consumedAt))
     .limit(1);
   if (!row) return false;
-  if (row.sessionHash === null) return true; // direct-link / legacy: subject-bound
+  if (row.sessionHash === null) return true; // bound to the subject alone: a direct link, or an old row
   return !!sessionToken && row.sessionHash === sha256Hex(sessionToken);
 }

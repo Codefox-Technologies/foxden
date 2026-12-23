@@ -9,12 +9,9 @@ import { getDb } from "@/lib/db/client";
 import { unauthorized } from "@/lib/files/http";
 
 /**
- * POST /api/ask (design §13.2): `{ question, earlier?, spaceId? }`, under the asker's own session.
- * `earlier` is the conversation's earlier questions, never their answers: the server would not send an answer on
- * anyway. The answer streams as lines of JSON: first `{ type: "reading", pages, flagged }`, the pages being read
- * and those left out for a flagged credential, once they are known; then the answer, "nothing", or a refusal
- * (lib/ask/answer.ts's `AskResult`). A refusal before anything is read comes alone. While the model works,
- * `{ type: "waiting" }` every 20 s keeps the line alive through a proxy (lib/ask/wire.ts).
+ * `earlier` is the earlier questions, never their answers. The answer streams as lines of JSON
+ * (lib/ask/wire.ts); while the model works, `{ type: "waiting" }` every 20 s keeps the line alive through
+ * a proxy.
  */
 export const runtime = "nodejs";
 

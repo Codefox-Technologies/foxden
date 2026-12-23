@@ -1,0 +1,11 @@
+# pnpm 11 reads its settings from this file only, and fails an install when a
+# dependency's build script has no ruling. esbuild (under tsx and vite) is the
+# one in this tree; its prebuilt binary arrives as an optional package, so it
+# need not run.
+allowBuilds:
+  esbuild: false
+# npm's `overrides` from package.json, carried over: tldts-core held at the
+# 7.4.19 that tldts 7.4.19 is published with (the public suffix list as of 20 Oct
+# 2026, lib/pages/domains.ts).
+overrides:
+  tldts-core: 7.4.19

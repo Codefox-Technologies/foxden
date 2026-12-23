@@ -150,7 +150,7 @@ export async function liveItems(db: DbOrTx, room: Pick<RoomRow, "id" | "organisa
  * trash or marked internal, its space stopped letting rooms show its pages, or nothing of it may leave) keeps the
  * title it has in the room, never one its page was given since, which nobody outside was meant to read.
  */
-export async function namedNow<T extends RoomItemRow | null>(db: DbOrTx, room: Pick<RoomRow, "id" | "organisationId">, item: T): Promise<T> {
+async function namedNow<T extends RoomItemRow | null>(db: DbOrTx, room: Pick<RoomRow, "id" | "organisationId">, item: T): Promise<T> {
   if (!item || !item.entryId || !item.pageId || item.withdrawnAt) return item;
   const known = room as Partial<RoomRow>;
   const whole = known.keepsUp !== undefined && known.spaceId !== undefined ? (known as RoomRow) : ((await db.select().from(rooms).where(and(eq(rooms.organisationId, room.organisationId), eq(rooms.id, room.id))))[0] ?? null);

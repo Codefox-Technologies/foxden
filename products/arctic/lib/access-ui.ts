@@ -1,34 +1,30 @@
+import { VISIBILITY_COPY, type LevelCopy } from "@codefox/shared/access";
 import { visibilityOf, type MeetingVisibility } from "./types";
 
 /**
- * Who-can-see-this UI decisions, as pure functions.
- *
- * Every surface that shows (or hides) an access control reads it from here.
- * The reason this file exists at all: before it, the single-tenant install got
- * its "no access controls" behaviour by *accident* — `SharePopover` computed
- * `isOwner` from `useSession()`, and with no auth provider registered the
- * session was always empty, so the owner-only branch never rendered. That held
- * only for as long as nobody introduced a synthetic client-side user, which is
- * exactly the "one fake user picker" the spec forbids. An accident that can be
- * undone by an unrelated change is not a guarantee; a tested function is.
- *
- * Two rules, both encoded below:
- *   1. `authConfigured === false` means there is only ever one human. There is
- *      no audience to choose between, so no access control is meaningful —
- *      not disabled, not empty, absent.
- *   2. Access is owner-only. A non-owner never gets controls, even in a fully
- *      configured org; they get a read-only sentence (rendered by the caller).
- *
- * Isomorphic on purpose — no React, no `server-only`, no DB. It is imported by
- * client components and asserted on by unit tests in the same process.
+ * Every surface that shows or hides an access control decides it here. A single-tenant install
+ * (`authConfigured === false`) has no audience, so controls are absent, not disabled; otherwise they are the
+ * owner's only. No React and no `server-only`: client components import this.
  */
 
 /**
- * Whether to render the who-can-see-this controls at all.
- *
- * Note the ordering: `authConfigured` is checked first and alone decides the
- * single-tenant case, so a caller cannot accidentally re-enable the controls by
- * passing `isOwner: true` from some synthetic system identity.
+ * In Arctic a private meeting means it: people invited to the call are not let in, only the owner and those
+ * the owner shares it with by name (`canViewMeeting`). The suite's own words say otherwise for `private`, so
+ * that blurb and audience are replaced.
+ */
+export const MEETING_VISIBILITY_COPY: Readonly<Record<MeetingVisibility, LevelCopy>> = {
+  ...VISIBILITY_COPY,
+  private: {
+    ...VISIBILITY_COPY.private,
+    blurb: "Only you, and anyone you share it with by name. People invited to the call cannot open it.",
+    audience:
+      "Visible to you and anyone you share it with by name. Not to people invited to the call, not to managers, and not to the Owner.",
+  },
+};
+
+/**
+ * `authConfigured` alone decides the single-tenant case, so `isOwner: true` from a synthetic identity cannot
+ * bring the controls back.
  */
 export function accessControlsVisible({
   authConfigured,
@@ -42,29 +38,26 @@ export function accessControlsVisible({
 }
 
 /**
- * The persistent "who can see this" sentence.
- *
- * Product voice, not data model: it names the audience, never the mechanism.
- * The words the stored value uses — and the words the old chip leaked — do not
- * appear in the output, which `access-ui.test.ts` asserts as a string test so a
- * later copy edit cannot quietly reintroduce them.
+ * Names the audience, never the stored value. "Only you" is said only when it is true: a private meeting
+ * shared with named people says so. The pickers pass no shares, because they label the level, not a meeting.
  */
 export function accessLabel(
   visibility: MeetingVisibility | undefined,
   orgLabel: string,
+  sharedWith?: readonly string[] | null,
 ): string {
   const level = visibilityOf({ visibility });
   if (level === "org") {
     const org = orgLabel.trim();
     return org ? `Everyone at ${org}` : "Everyone at your organization";
   }
-  // The middle rung names the audience the same way the other two do — by who
-  // they are, not by the stored value. "Managers" is the word the sharing
-  // choice uses for the people who can manage the product.
+  // "Managers" is the suite's word for the people who can manage the product.
   if (level === "admins") {
     const org = orgLabel.trim();
     return org ? `You and the managers at ${org}` : "You and your organization's managers";
   }
+  const shared = (sharedWith ?? []).filter((e) => e.trim()).length;
+  if (shared > 0) return `You and ${shared} ${shared === 1 ? "person" : "people"} you shared it with`;
   return "Only you";
 }
 
@@ -89,15 +82,9 @@ export function canManageMeeting(
 }
 
 /**
- * Whether this viewer may run Enhance on a meeting.
- *
- * The first write-up is open to anyone who can see the meeting: nothing is
- * replaced, and a recorded call nobody summarized is the gap Enhance closes.
- * A re-run is different. It replaces the notes and summary for everyone, and
- * it rebuilds them from the transcript, so a line the owner removed from the
- * notes comes back. Once a write-up exists, re-running it takes
- * `canManageMeeting`, the same gate as removing parts. The web route, the MCP
- * tool and the meeting screen all read this one predicate.
+ * The first write-up is open to anyone who can see the meeting. A re-run replaces the notes for everyone and
+ * can bring back a line the owner removed, so it takes `canManageMeeting`. The web route, the MCP tool and the
+ * screen all read this.
  */
 export function canEnhanceMeeting(
   meeting: { createdBy?: string | null; summary?: unknown; enhancedNotes?: string | null },

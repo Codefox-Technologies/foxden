@@ -1,6 +1,5 @@
-// Dependency-free on purpose: client components (the builder palette) import
-// this value, so it must not drag the server-only service graph into a
-// client chunk. lib/documents/fields re-exports it for server callers.
+// No imports on purpose: client components use this, so it must not pull the server-only service graph into a
+// client chunk.
 export const FIELD_TYPES = [
   "signature", "initials", "date", "name", "email", "text", "checkbox",
   "dropdown", "radio",
@@ -8,27 +7,22 @@ export const FIELD_TYPES = [
 export type FieldType = (typeof FIELD_TYPES)[number];
 
 /**
- * The two types whose value is one of a sender-set list (`fields.options`).
- * A radio group is ONE field rendering its options, not one field per box:
- * a field is the unit of value, evidence and `required` everywhere else
- * (ceremony, field_completed, presented state, seal), so a group of boxes
- * would need a group concept in every one of them.
+ * The value is one of a sender-set list (`fields.options`). A radio group is one field rendering its options,
+ * not one per box: a field is the unit of value, evidence and `required` everywhere else.
  */
-export const CHOICE_TYPES = ["dropdown", "radio"] as const;
+const CHOICE_TYPES = ["dropdown", "radio"] as const;
 export function isChoiceType(type: string): boolean {
   return (CHOICE_TYPES as readonly string[]).includes(type);
 }
 
-/** What the builder seeds a freshly placed choice field with, for the sender to edit. */
 export const DEFAULT_CHOICE_OPTIONS = ["Option 1", "Option 2"] as const;
 
 export const MAX_FIELD_OPTIONS = 50;
 export const MAX_OPTION_CHARS = 100;
 
 /**
- * Validate and normalise a choice list: 1 to 50 options, each 1 to 100
- * characters after trimming, no duplicates. Returns the trimmed list, or the
- * reason it is refused (one message, for a 422 or an inspector toast).
+ * 1 to 50 options, each 1 to 100 characters after trimming, no duplicates. Returns the trimmed list, or the
+ * reason it is refused.
  */
 export function parseFieldOptions(
   raw: unknown,
@@ -47,20 +41,12 @@ export function parseFieldOptions(
 }
 
 /**
- * Cap on a field value a signer types. `fields.value` is unbounded `text` and
- * the same string is copied into the `field_completed` audit payload, where it
- * becomes hash-covered evidence in `canonical_bytes` — so an unbounded value is
- * an unbounded row in the evidence chain, not just a wide box on a page. 500 is
- * far above any box a builder can draw and far below anything that hurts.
+ * The value is copied into the `field_completed` audit payload and hashed, so an unbounded value would be an
+ * unbounded row in the evidence chain.
  */
 export const MAX_FIELD_VALUE_CHARS = 500;
 
-/**
- * Default placement size per field type (fractions of the page). Lives here
- * rather than in the builder because the auto-field detector sizes its
- * candidates the same way — one source of truth for "how big is a signature
- * box", shared by the click-to-place path and the detected path.
- */
+/** Fractions of the page. The builder and the field detector both size with this. */
 export function defaultSizeFor(type: FieldType): { w: number; h: number } {
   switch (type) {
     case "signature":

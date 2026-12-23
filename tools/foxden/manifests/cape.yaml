@@ -21,9 +21,15 @@ stack:
   nameSource: manifest
   composeFiles:
     - docker-compose.deploy.yml
-  profiles:
-    - updater
+  profiles: []
   overlays: []
+  # The box's one Postgres (packages/postgres/box): `init` gives the product a database there and puts this overlay
+  # last in COMPOSE_FILE with BOX_POSTGRES=foxden-postgres. The names are the overlay's UPDATER_SNAPSHOT's.
+  boxPostgres:
+    overlay: deploy/shared-db.compose.yml
+    tenant: cape
+    database: cape
+    owner: cape
 
 sizing:
   # [ESTIMATE] (plan 08 §6): engine ~0.32 GB and app ~0.2 GB measured idle on
@@ -35,6 +41,9 @@ sizing:
       vcpu: 2
       ramGb: 4
       diskGb: 60
+      # Beside another product: the engine (~0.32 GB) and the app (~0.2 GB) measured idle, the 0.35 GB of two AI
+      # jobs decoding, and the engine's media work; recordings excluded, as above.
+      adds: { vcpu: 0.5, ramGb: 0.9, diskGb: 12 }
   headroomGb: 1.0
 
 # Loopback-only app (127.0.0.1:3430->3000) behind the host nginx. The engine
@@ -78,7 +87,7 @@ backup:
     what: recordings
     needs: [CAPE_DATA_DIR, CAPE_RECORDINGS_REMOTE]
     runs: --recordings
-    fix: "foxden config set CAPE_DATA_DIR <disk> --product cape; foxden config set CAPE_RECORDINGS_REMOTE <remote> --product cape; then schedule deploy/backup.sh --recordings"
+    fix: "foxden settings set CAPE_DATA_DIR <disk> --product cape; foxden settings set CAPE_RECORDINGS_REMOTE <remote> --product cape; then schedule deploy/backup.sh --recordings"
 
 restore:
   # deploy/restore.sh: pg_restore --no-privileges, then the migrate service
@@ -112,12 +121,16 @@ migrate:
   service: migrate
 
 updater:
-  container: updater
   secretEnv: UPDATER_SECRET
   appId: cape-updater
-  # Rolls only when someone runs `foxden update`: an unattended roll would cut live calls, so the compose file names
-  # no UPDATER_IMAGE (pinned in tests/unit/update-auto.test.ts) and init leaves automatic updates off.
+  # Rolls only when someone runs `foxden update`: an unattended roll would cut live calls, so its row names
+  # no image (pinned in tests/unit/update-auto.test.ts) and init leaves automatic updates off.
   manualOnly: true
+  snapshot: pg:db
+  healthUrl: http://app:3000/api/healthz/deploy
+  registryEnv: CAPE_REGISTRY
+  stopFirst: [engine, app]
+  rollbackPolls: 40
 
 # EMAIL_BACKEND is fixed to `none`: invites are shared as links.
 email:
@@ -180,12 +193,12 @@ env:
     answerKey: orgName
   - key: UPDATER_REGISTRY_USERNAME
     kind: prompted
-    prompt: "Registry username (from Codefox)"
+    prompt: "Registry username, only for private images (blank = public)"
     answerKey: registryUsername
     optional: true
   - key: UPDATER_REGISTRY_TOKEN
     kind: prompted
-    prompt: "Registry pull token"
+    prompt: "Registry pull token, only for private images (blank = public)"
     answerKey: registryToken
     secret: true
     optional: true
@@ -193,7 +206,7 @@ env:
   # --- fixed
   - key: COMPOSE_PROFILES
     kind: fixed
-    value: "updater"
+    value: ""
   - key: EMAIL_BACKEND
     kind: fixed
     value: "none"
@@ -204,6 +217,7 @@ env:
     shape: sha40-or-latest
   - key: COMPOSE_FILE
     kind: optional
+  - shared: box-postgres
   # Compose interpolation only (never read by Cape): the image's registry, for a
   # self-built image, and the app's loopback port. Blank: images.default, 3430.
   - key: CAPE_REGISTRY
@@ -285,6 +299,10 @@ unmanaged:
   # Vulpes Library's read of a call's notes (H14): the library->cape link's secret,
   # written from the box key with Library's (links.ts). Off until set.
   - LIBRARY_CAPE_SECRET
+  # Growth's outreach putting people on call lists, and Cape's question before each
+  # dial from one: the growth->cape link's secret, written from the box key with
+  # Growth's (links.ts); Growth is GROWTH_ORIGIN below. Off until set.
+  - GROWTH_CAPE_SECRET
   # The suite, as `foxden init` tells it: which products share this box, and their
   # addresses, for the app switcher. Each origin alone turns on no feature here.
   - CODEFOX_SUITE
@@ -293,6 +311,9 @@ unmanaged:
   - PAMPAS_ORIGIN
   - COMMUNICATIONS_ORIGIN
   - LIBRARY_ORIGIN
+  # Growth's origin (growth.<apex>, or what `init` writes when they share a box): the app switcher's tile.
+  - GROWTH_ORIGIN
+  - SECHURA_ORIGIN
   # Sign-in through Codefox Admin (app/api/auth/codefox/*). Cape has no
   # direct-Google sign-in.
   - CODEFOX_AUTH_ISSUER

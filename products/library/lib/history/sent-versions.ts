@@ -6,28 +6,21 @@ import { roomFor } from "@/lib/rooms/rooms";
 import { readableSpace, type Viewer } from "@/lib/spaces/access";
 
 /**
- * The versions people sent, across spaces (build phase release 2, item 4): of the live pages with one key, in every
- * space the caller can read, each version that was put in front of someone outside, newest send first. It is where an
- * agent finds examples of work people signed off (every client's sent deck, by the key `deck`), with no mark to
- * curate: sent means signed off (lib/history/sent.ts, whose rules this keeps).
- *
- * - **Sent:** a room add or publish of the version as an item's open cut (the locked cut is Library's pick, not a
- *   person's), and an email or link share pinned to it. A link that follows the latest, and a share with a colleague,
- *   send nothing outside. And a send a person recorded as made another way (0073: their own mail, a meeting),
- *   counted from the day it went, until it is withdrawn. Every one of these is a person's act: no MCP tool adds to a
- *   room, publishes or shares, and `record_sent` refuses an agent.
- * - **One space, when asked:** `spaceId` keeps the answer to the pages in that space.
- * - **Only what the caller reads:** a page in a space they cannot read is never named or counted. A room is named
- *   only to someone who may see it (`roomFor`); for anyone else its entry says a room, not which. Never an address.
- * - An agent is not offered a version that holds a credential, which it could not read.
- * - Capped: at most `limit` versions, and the newest `SCAN` sends looked at.
+ * Of the live pages with one key, in every space the caller can read, each version a person put in front
+ * of someone outside, newest send first.
+ * - Sent: a room add or publish of the open cut (the locked cut is Library's pick, not a person's), an
+ * email or link share pinned to the version, and a recorded send. A link that follows the latest, and a
+ * share with a colleague, do not count.
+ * - A page the caller cannot read is never named or counted. A room is named only to someone who may see
+ * it (`roomFor`). Never an address.
+ * - An agent is not offered a version that holds a credential.
  */
 
 export const SENT_VERSIONS_MAX = 50;
 /** The most sends read for one answer: enough for every version a busy key has had sent, bounded all the same. */
 const SCAN = 2_000;
 
-export interface Send {
+interface Send {
   via: "room" | "share" | "outside";
   room: { id: string; name: string } | null;
   action: "added" | "published" | null;

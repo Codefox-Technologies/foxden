@@ -1,8 +1,4 @@
-/**
- * The pure predicates over the shared environment, with no import at all (no zod): the CLI compiles shared sources
- * without `packages/shared/node_modules`, and `contracts/config-state.ts` has to run there. `env/index.ts`
- * re-exports each of them, so a product's import is unchanged.
- */
+/** No import at all: the CLI compiles this without `packages/shared/node_modules`. */
 
 /** True when both halves are set, false when neither is. Half is a config error. */
 export function googleOAuthConfigured(e: {
@@ -13,13 +9,10 @@ export function googleOAuthConfigured(e: {
 }
 
 /**
- * The registration, or `null` unless the client pair is set: the same two keys Google needs, so the Microsoft door
- * opens on the same terms as the Google one. Tenant ids are comma- or space-separated, lowercased.
- *
- * **An empty tenant list is not "everyone".** It means no directory is admitted wholesale: a verified account from
- * any work or school directory is then held to the same rule as a verified Google account (the product's sign-in
- * domains, an invitation, or an account it already knows), because `xms_edov` proves the tenant owns the address's
- * domain, which is what `email_verified` proves for Google. A listed tenant still admits its members directly.
+ * `null` unless the client pair is set. Tenant ids are comma- or space-separated, lowercased.
+ * An empty tenant list is not "everyone": a verified account is then held to the same rule as a verified Google
+ * one, because `xms_edov` proves the tenant owns the address's domain. A listed tenant admits its members
+ * directly.
  */
 export function entraCredentials(e: {
   ENTRA_CLIENT_ID?: string;
@@ -48,9 +41,8 @@ export function allowedEmailDomains(value: string): string[] {
 }
 
 /**
- * The mail backend. An explicit `EMAIL_BACKEND` still wins, so a box that turned
- * mail off with a key present stays off; otherwise the credential that is set
- * decides, Resend first.
+ * An explicit `EMAIL_BACKEND` wins, so a box that turned mail off with a key present stays off; otherwise the
+ * credential that is set decides, Resend first.
  */
 export function inferEmailBackend(env: Record<string, string | undefined>): "smtp" | "resend" | "none" {
   const explicit = env.EMAIL_BACKEND?.trim();

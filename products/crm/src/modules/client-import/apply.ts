@@ -9,18 +9,11 @@ import { fileNameVerdict } from "./rules";
 import { PLAN_FORMAT, type Plan, type PlanFile, type PlanGroup } from "./types";
 
 /**
- * `apply`: carry out a plan a person has read. Idempotent: a
- * file whose bytes the company already holds is left alone, a file imported
- * before whose bytes changed becomes the next version of the same document
- * (found by its `source`), and a decision or a milestone already recorded is
- * not recorded twice. So a re-run after an interruption, or after the
- * folders gained a few files, adds exactly what is new.
- *
- * The plan is trusted for what a person decides (company, kind, audience,
- * confidential, which files) and not for what the files hold: each file is
- * read again here, and one that changed since the plan is checked again.
- * Two refusals no plan can lift: a credential file by its name, and a
- * folder, which is never imported whole.
+ * Idempotent: a file the company already holds is left alone, a changed one becomes the next version of
+ * the same document (found by its `source`), and a decision or milestone is not recorded twice. The plan
+ * is trusted for what a person decides, never for what the files hold: each file is read again, and one
+ * that changed since the plan is checked again. Two refusals no plan can lift: a credential file by its
+ * name, and importing a folder whole.
  */
 
 interface DocOutcome {
@@ -34,7 +27,7 @@ interface DocOutcome {
   why?: string;
 }
 
-export interface CompanyOutcome {
+interface CompanyOutcome {
   companyId: string;
   companyName: string;
   added: DocOutcome[];
@@ -48,7 +41,6 @@ export interface CompanyOutcome {
 
 export interface ApplyResult {
   companies: CompanyOutcome[];
-  /** Groups left out because nobody chose their company. */
   unmatchedFiles: number;
   failures: number;
 }
@@ -56,7 +48,6 @@ export interface ApplyResult {
 const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 const sameWords = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 
-/** Refuses a plan that is not one, before anything is written. */
 export function assertPlan(json: unknown): Plan {
   const plan = json as Plan;
   if (!plan || plan.format !== PLAN_FORMAT || !Array.isArray(plan.groups)) {
@@ -85,7 +76,6 @@ export async function applyPlan(plan: Plan, tools: FennecTools, opts: { progress
   };
 
   for (const group of plan.groups) {
-    // A version follows the file its chain starts from, in its place in the chain.
     const ordered = [
       ...group.files.filter((f) => !f.versionOf),
       ...group.files.filter((f) => f.versionOf).sort((a, b) => (a.versionRank ?? 0) - (b.versionRank ?? 0)),
@@ -155,8 +145,8 @@ async function importFile(group: PlanGroup, file: PlanFile, companyId: string, o
   const text = file.textFrom ? await readFile(path.join(group.root, group.folder, file.textFrom), "utf8").catch(() => undefined) : undefined;
   const digest = sha(bytes);
 
-  // Changed since the plan was read: what a person approved was other bytes, so the safety check runs again.
-  // A person who set a credential refusal to import knew what it held; nobody approved a credential that arrived later.
+  // Changed since the plan was read, so what a person approved was other bytes and the safety check runs
+  // again: nobody approved a credential that arrived later.
   if (file.sha256 && digest !== file.sha256 && file.rule !== "credential-content") {
     const prepared = await prepareContent({ bytes, fileName: name, ...(text ? { text } : {}) });
     if (prepared.findings.length > 0) {
@@ -190,7 +180,7 @@ async function importFile(group: PlanGroup, file: PlanFile, companyId: string, o
   if (earlier) {
     const result = (await tools.call("add_document_version", { documentId: earlier.id, ...content, note })) as { versionId: string; version: number; unchanged?: true };
     docs.bySha.set(digest, { id: earlier.id, title: earlier.title, version: result.version });
-    // Fennec answers a re-save of its latest content with `unchanged` and writes nothing.
+    // A re-save of the latest content writes nothing.
     if (result.unchanged) outcome.already.push({ ...said, documentId: earlier.id, why: `already on the record as “${earlier.title}”, version ${result.version}` });
     else outcome.versions.push({ ...said, title: earlier.title, documentId: earlier.id, version: result.version });
     return;
@@ -202,7 +192,7 @@ async function importFile(group: PlanGroup, file: PlanFile, companyId: string, o
     companyId,
     ...(dealId ? { dealId } : {}),
     title,
-    // A kind nobody changed is left for Fennec to guess, so the record knows it was a guess and one click settles it.
+    // A kind nobody changed is left for Fennec to guess, so the record knows it was a guess.
     ...(file.kind && file.kind !== file.guessedKind ? { kind: file.kind } : {}),
     audience: file.audience ?? "internal",
     confidential: !!file.confidential,
@@ -212,7 +202,7 @@ async function importFile(group: PlanGroup, file: PlanFile, companyId: string, o
     note: file.confidentialReason ? `Imported. Marked confidential: ${file.confidentialReason}.` : "Imported.",
   })) as { id: string; version?: number; kind: string; confidential: boolean; audience: string; unchanged?: true };
   docs.bySha.set(digest, { id: result.id, title, version: result.version ?? 1 });
-  // The same content already on this company and deal (a listing this key could not see, or a run alongside): nothing was written.
+  // The same content is already on this company and deal, so nothing was written.
   if (result.unchanged) {
     outcome.already.push({ ...said, documentId: result.id, why: "already on the record: Fennec found the same content and wrote nothing" });
     return;
@@ -226,7 +216,7 @@ async function recordDecisions(group: PlanGroup, outcome: CompanyOutcome, tools:
   outcome.decisions.skipped.push(...group.decisions.filter((d) => !d.record).map((d) => `${d.from} #${d.index + 1}: ${d.note ?? "not to be recorded"}`));
   if (wanted.length === 0) return;
   const existing = (await allRows(tools, "list_decisions", { companyId: group.companyId, includeSuperseded: true }, 200).catch(() => [])) as Array<Record<string, unknown>>;
-  // A row written earlier may say "house" for the global scope.
+  // An older row may say "house" for the global scope.
   const held = new Set(existing.map((r) => `${r.scope === "house" ? "global" : r.scope}\u0000${r.dealId ?? ""}\u0000${sameWords(String(r.decision ?? ""))}`));
   for (const d of wanted) {
     if (!d.decidedBy) continue;

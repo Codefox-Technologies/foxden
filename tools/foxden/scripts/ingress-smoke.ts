@@ -16,7 +16,7 @@ let machineVisits = 0;
 const app = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(request) {
   const path = new URL(request.url).pathname;
   // Routing fixture only. Real Arctic verifies timestamped HMAC signatures.
-  if (["/api/admin/mirror", "/api/admin/members"].includes(path)) {
+  if (["/api/admin/update", "/api/suite/tools"].includes(path)) {
     machineVisits++;
     return new Response("machine", { status: request.headers.get("X-Test-Machine") === "allowed" ? 200 : 401 });
   }
@@ -78,14 +78,14 @@ async function runGate(gate: ArcticGate): Promise<void> {
     }
     assert.ok(ready, "Caddy did not start");
     assert.equal(await (await request("/", { Host: "admin.example.test" })).text(), "admin");
-    for (const path of ["/api/admin/mirror", "/api/admin/members"]) {
+    for (const path of ["/api/admin/update", "/api/suite/tools"]) {
       const beforeMachine = machineVisits;
       assert.equal((await request(path)).status, 401);
       assert.equal(machineVisits, beforeMachine + 1, "machine auth must reach the application");
       assert.equal((await request(path + "?cursor=1", { "X-Test-Machine": "allowed" })).status, 200);
     }
     if (gate.kind === "basic") {
-      for (const path of ["/", "/api/admin/mirror/", "/api/admin/members/extra", "/api/admin/other", "/api/connect/authz"]) {
+      for (const path of ["/", "/api/admin/update/", "/api/suite/tools/extra", "/api/admin/other", "/api/connect/authz"]) {
         assert.equal((await request(path, { "X-Test-Machine": "allowed" })).status, 401, path);
       }
     }

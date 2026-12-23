@@ -3,16 +3,15 @@ import { ControlError, controlJob, forgetControlReads } from "./client";
 import { logEnded } from "./log";
 import { jobAdminOrigin, jobFailure } from "./readers";
 
-export type ServerJobState =
+type ServerJobState =
   | { state: "running"; error: null }
   | { state: "done" | "failed"; error: string | null; origin: string | null }
   | { state: "lost" | "waiting"; error: null };
 
 /**
- * How one server job is doing. A job that has ended says why it failed in the command's own words, and the first
- * time it is seen ended two things follow: what Admin remembered of the server's reads is dropped, and the activity
- * log gets the entry for how it ended (its id is the job's, so a second look writes nothing). Not answering is not
- * failing: the job may be restarting Admin itself (`waiting`); a service that no longer knows the job says `lost`.
+ * The first time a job is seen ended, what Admin remembered of the server's reads is dropped and the activity
+ * log gets its entry (its id is the job's, so a second look writes nothing). `waiting`: no answer, which is
+ * not a failure, since the job may be restarting Admin itself. `lost`: the service no longer knows the job.
  */
 export async function followServerJob(db: DbOrTx, id: string, name: (product: string) => string): Promise<ServerJobState> {
   try {

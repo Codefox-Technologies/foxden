@@ -1,0 +1,41 @@
+{
+  "id": "06-placeholder",
+  "about": "a brief asking for a fact the material lacks (a placeholder)",
+  "brief": "Invite customers to the spring open day; we have not fixed the date yet.",
+  "voice": null,
+  "start": null,
+  "material": [],
+  "expect": {
+    "must_mention": [],
+    "figures_allowed": 0,
+    "placeholders": [
+      1,
+      4
+    ],
+    "links_allowed": [],
+    "sign_off": false
+  },
+  "good": {
+    "name": "December newsletter",
+    "subjects": [
+      {
+        "subject": "Come to our spring open day",
+        "preview": "The date is coming soon"
+      }
+    ],
+    "blocks": [
+      {
+        "type": "heading",
+        "level": 1,
+        "text": "Our spring open day"
+      },
+      {
+        "type": "text",
+        "paragraphs": [
+          "Hello {first_name}, our spring open day is on [date]."
+        ]
+      }
+    ],
+    "explanation": "A short newsletter about the refit and the new range."
+  }
+}

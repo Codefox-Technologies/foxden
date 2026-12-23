@@ -21,10 +21,19 @@ stack:
   nameSource: manifest
   composeFiles:
     - docker-compose.deploy.yml
-  # The updater sidecar (packages/updater) — what `foxden update` drives.
-  profiles:
-    - updater
+  # No updater profile: the box has one updater (/opt/foxden-updater), not one per stack.
+  profiles: []
+  # Removed by `foxden update` before the build is applied (src/stack/retire.ts): behind the `worker` profile since Dec 2026: the app runs the job worker (WORKER_IN_APP=1); a box that turned the profile on gets it back from the box updater's `up -d`.
+  retiredServices:
+    - worker
   overlays: []
+  # The box's one Postgres (packages/postgres/box): `init` gives the product a database there and puts this overlay
+  # last in COMPOSE_FILE with BOX_POSTGRES=foxden-postgres. The names are the overlay's UPDATER_SNAPSHOT's.
+  boxPostgres:
+    overlay: deploy/shared-db.compose.yml
+    tenant: pampas
+    database: pampas
+    owner: pampas
 
 sizing:
   # One tier: db + app + worker is a light stack (the shared fleet box runs
@@ -34,7 +43,10 @@ sizing:
     - id: baseline
       vcpu: 2
       ramGb: 4
-      diskGb: 40
+      diskGb: 30
+      # Beside another product [ESTIMATE]: the app with its job worker inside (the worker measured 150 to 220 MiB as
+      # its own container, 2 Dec 2026); uploads live in Library.
+      adds: { vcpu: 0.25, ramGb: 0.5, diskGb: 6 }
   headroomGb: 1.0
 
 # Loopback-only app (127.0.0.1:3410->3000) behind the foxden shared ingress —
@@ -60,8 +72,8 @@ health:
 images:
   registryEnv: PAMPAS_REGISTRY
   default: ghcr.io/codefox-technologies/foxden-suite
-  # One image, three services (migrate/app/worker all run codefox-pampas). The
-  # updater sidecar is the suite's, published at the same commit.
+  # One image, three services (migrate/app/worker all run codefox-pampas; WORKER_IN_APP=1 folds the worker into the app). The
+  # box updater is the suite's, published at the same commit.
   repos:
     - codefox-pampas
     - codefox-updater
@@ -116,24 +128,24 @@ migrate:
   # pampas_app. App and worker wait on its completion.
   service: migrate
 
-# The suite's updater sidecar (packages/updater; the `updater` service in
-# docker-compose.deploy.yml). No urlEnv: Pampas has no in-app update screen.
+# This product's row in the box's one updater (packages/updater; /opt/foxden-updater/apps/<appId>.env). No urlEnv: Pampas has no in-app update screen.
 updater:
-  container: updater
   secretEnv: UPDATER_SECRET
   appId: pampas-updater
+  snapshot: pg:db
+  healthUrl: http://app:3000/api/healthz
+  image: codefox-pampas
+  registryEnv: PAMPAS_REGISTRY
 
 # Outbound email (R12, deliverability). EMAIL_BACKEND is unset on a fresh
 # install and the compose file defaults it to `none`: no outbound mail, and
-# the product runs fine that way, so mail is `optional` (the email checks skip
-# until a Resend key is set). `foxden email set` gives it the box's one key
+# the product runs fine that way. `foxden email set` gives it the box's one key
 # and sender and turns the switch (fromEnv and backendEnv below), exactly as
 # for Corsac. Until 13 Nov 2026 this block said `used: false`, so the sender
 # Admin's console saved for every product never reached Pampas. An operator
 # who switches EMAIL_BACKEND to `smtp` by hand owns that upstream.
 email:
   used: true
-  optional: true
   sendingDomainEnv: EMAIL_FROM
   resendApiKeyEnv: RESEND_API_KEY
   fromEnv: EMAIL_FROM
@@ -210,12 +222,13 @@ env:
   # --- fixed: the same value on every install.
   - key: COMPOSE_PROFILES
     kind: fixed
-    value: "updater"
+    value: ""
 
-  # --- the version pin (audit 16 blocker 2), the compose file, the sidecar's
+  # --- the version pin (audit 16 blocker 2), the compose file, the updater's
   # three tunables and the apex: the suite's rows, spelled out once in _shared.yaml.
   - shared: tag-pin
   - shared: compose-file
+  - shared: box-postgres
   - shared: updater-knobs
   - shared: apex
   # Whether Pampas turns away somebody Admin's access feed says is out: `off`, `shadow` (logs only, the default) or
@@ -247,9 +260,11 @@ env:
 
 # Operator-tunable — the CLI reads and writes none of these. (The registry pull
 # pair used to be absent from the contract, with `init` reusing the wizard's
-# answers for a host-side `docker login` only; the updater sidecar needs it in
+# answers for a host-side `docker login` only; the box updater needs it in
 # .env, so it is the UPDATER_REGISTRY_* rows above now.)
 unmanaged:
+  # Where the job worker runs (compose default 1: in the app container; 0 plus `worker` in COMPOSE_PROFILES runs it apart).
+  - WORKER_IN_APP
   # Turns publishing new public forms, off only on the public demo suite: a normal install leaves it unset.
   - PAMPAS_PUBLIC_FORMS
   # The suite bug-report button. The secret is generated once on the Pulse box
@@ -273,6 +288,9 @@ unmanaged:
   - COMMUNICATIONS_ORIGIN
   - CAPE_ORIGIN
   - LIBRARY_ORIGIN
+  # Growth's origin (growth.<apex>, or what `init` writes when they share a box): the app switcher's tile.
+  - GROWTH_ORIGIN
+  - SECHURA_ORIGIN
   # Library keeps this product's files: with
   # LIBRARY_ORIGIN, every file is stored there. Written by `foxden link set`.
   - LIBRARY_FILES_SECRET
@@ -281,6 +299,13 @@ unmanaged:
   # Website leads to Fennec: Fennec's WEBSITE_WEBHOOK_SECRET,
   # as an env pairing. Written by `foxden init` and `foxden link set` beside FENNEC_ORIGIN.
   - FENNEC_WEBSITE_SECRET
+  # A form's Growth destination: the pair secret, derived from the box key into
+  # Pampas and Growth alike (`foxden init` / `foxden link set`, pampas->growth).
+  - GROWTH_PAMPAS_SECRET
+  # A form's Sechura destination: the pair secret, derived from the box key into
+  # Pampas and Sechura alike (pampas->sechura). With SECHURA_ORIGIN, a response
+  # becomes a record on a board.
+  - PAMPAS_SECHURA_SECRET
   # Keys the product reads that the operator supplies: outbound email (unset,
   # the compose file's `none`; `foxden email set` writes the key and the
   # sender and switches it on) and the direct Google and Microsoft sign-in

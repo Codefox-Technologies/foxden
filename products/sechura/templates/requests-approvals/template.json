@@ -1,0 +1,535 @@
+{
+  "format": "workspace.config.v1",
+  "template": {
+    "key": "requests",
+    "name": "Requests and approvals",
+    "version": "1.1.0",
+    "description": "Requests people raise and others approve: purchases, expenses, discounts, leave and access. Each type has its form and its approval policy; a time-to-approve SLA pauses while the requester is asked for more; approved requests start their follow-up work. My approvals shows what waits on you."
+  },
+  "types": [
+    {
+      "key": "request",
+      "name": "Request",
+      "numberPrefix": "REQ",
+      "fields": [
+        {
+          "key": "request_type",
+          "name": "Type",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Purchase", "colour": "indigo"},
+              {"label": "Expense", "colour": "sky"},
+              {"label": "Discount", "colour": "clay"},
+              {"label": "Leave", "colour": "teal"},
+              {"label": "Access", "colour": "plum"}
+            ]
+          },
+          "position": 0
+        },
+        {"key": "requester", "name": "Requester", "type": "person", "position": 1},
+        {"key": "on_behalf_of", "name": "On behalf of", "type": "person", "position": 2},
+        {"key": "manager", "name": "Manager", "type": "person", "description": "Approves first.", "position": 3},
+        {
+          "key": "department",
+          "name": "Department",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Engineering", "colour": "indigo"},
+              {"label": "Sales", "colour": "clay"},
+              {"label": "Operations", "colour": "teal"},
+              {"label": "Finance", "colour": "moss"},
+              {"label": "People", "colour": "plum"}
+            ]
+          },
+          "position": 4
+        },
+        {"key": "cost_centre", "name": "Cost centre", "type": "text", "position": 5},
+        {"key": "amount", "name": "Amount (£)", "type": "number", "position": 6},
+        {"key": "needed_by", "name": "Needed by", "type": "date", "position": 7},
+        {"key": "period", "name": "Dates", "type": "date_range", "description": "For leave: the days away.", "position": 8},
+        {"key": "justification", "name": "Justification", "type": "long_text", "position": 9},
+        {"key": "attachments", "name": "Attachments", "type": "file", "position": 10},
+        {"key": "project", "name": "Project", "type": "link", "options": {"target": "project"}, "position": 11},
+        {"key": "fulfilment_owner", "name": "Fulfilled by", "type": "person", "position": 12},
+        {"key": "submitted_on", "name": "Submitted", "type": "date", "position": 14},
+        {"key": "decided_on", "name": "Decided", "type": "date", "position": 15},
+        {
+          "key": "cycle_days",
+          "name": "Days to decide",
+          "type": "formula",
+          "options": {"formula": "DAYS({decided_on}, {submitted_on})"},
+          "position": 16
+        },
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "default": "draft",
+          "stages": [
+            {"key": "draft", "label": "Draft", "category": "open", "colour": "grey", "position": 0},
+            {"key": "submitted", "label": "In approval", "category": "open", "colour": "sky", "position": 1},
+            {"key": "waiting_requester", "label": "Waiting for requester", "category": "open", "colour": "sand", "position": 2},
+            {"key": "approved", "label": "Approved", "category": "open", "colour": "moss", "position": 3},
+            {"key": "in_fulfilment", "label": "In fulfilment", "category": "open", "colour": "indigo", "position": 4},
+            {"key": "done", "label": "Done", "category": "done", "colour": "teal", "position": 5},
+            {"key": "rejected", "label": "Rejected", "category": "cancelled", "colour": "rose", "position": 6},
+            {"key": "withdrawn", "label": "Withdrawn", "category": "cancelled", "colour": "grey", "position": 7}
+          ],
+          "position": 17
+        }
+      ]
+    },
+    {
+      "key": "project",
+      "name": "Follow-up",
+      "numberPrefix": "FUP",
+      "fields": [
+        {"key": "requests", "name": "Requests", "type": "link", "options": {"target": "request", "inverseOf": "project"}, "position": 0},
+        {
+          "key": "request_names",
+          "name": "From request",
+          "type": "lookup",
+          "options": {"via": "requests", "sourceField": "title"},
+          "position": 1
+        },
+        {"key": "owner", "name": "Owner", "type": "person", "position": 2},
+        {
+          "key": "state",
+          "name": "Status",
+          "type": "status",
+          "default": "open",
+          "stages": [
+            {"key": "open", "label": "Open", "category": "open", "colour": "sky", "position": 0},
+            {"key": "done", "label": "Done", "category": "done", "colour": "moss", "position": 1}
+          ],
+          "position": 3
+        }
+      ]
+    }
+  ],
+  "boards": [
+    {
+      "key": "requests",
+      "name": "Requests",
+      "objectType": "request",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Everything people have asked for, and where each one is in its approval.",
+      "views": [
+        {
+          "key": "all",
+          "name": "All requests",
+          "kind": "table",
+          "position": 0,
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"attr": "number"}, "dir": "desc"}],
+            "groupBy": {"field": "request_type"},
+            "columns": ["number", "title", "status", "requester", "department", "amount", "needed_by", "submitted_on", "decided_on"],
+            "summaries": {"amount": "sum", "status": "distribution"}
+          }
+        },
+        {
+          "key": "pipeline",
+          "name": "Pipeline",
+          "kind": "kanban",
+          "position": 1,
+          "definition": {
+            "filter": {"op": "neq", "left": {"field": "status"}, "right": "withdrawn"},
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "request_type", "requester", "amount"],
+            "kanban": {"statusField": "status"}
+          }
+        },
+        {
+          "key": "mine",
+          "name": "My requests",
+          "kind": "table",
+          "position": 2,
+          "definition": {
+            "filter": {
+              "any": [
+                {"op": "eq", "left": {"field": "requester"}, "right": {"binding": "me"}},
+                {"op": "eq", "left": {"attr": "created_by"}, "right": {"binding": "me"}}
+              ]
+            },
+            "sort": [{"operand": {"attr": "updated_at"}, "dir": "desc"}],
+            "groupBy": null,
+            "columns": ["number", "title", "request_type", "status", "amount", "submitted_on", "decided_on"]
+          }
+        },
+        {
+          "key": "in_approval",
+          "name": "In approval",
+          "kind": "table",
+          "position": 3,
+          "definition": {
+            "filter": {"op": "in", "left": {"field": "status"}, "right": ["submitted", "waiting_requester"]},
+            "sort": [{"operand": {"field": "submitted_on"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["number", "title", "request_type", "requester", "manager", "amount", "submitted_on", "status"]
+          }
+        },
+        {
+          "key": "purchase_form",
+          "name": "Request a purchase",
+          "kind": "form",
+          "position": 4,
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": [],
+            "form": {
+              "fields": ["request_type", "amount", "needed_by", "department", "cost_centre", "justification"],
+              "heading": "Request a purchase",
+              "intro": "Tell us what you need and why. You'll find it under My requests, ready to submit.",
+              "titleLabel": "What do you need?",
+              "submitLabel": "Save request",
+              "thanks": "Thanks. Your request is saved: submit it from My requests when it's ready."
+            }
+          }
+        },
+        {
+          "key": "leave_form",
+          "name": "Request leave",
+          "kind": "form",
+          "position": 5,
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": [],
+            "form": {
+              "fields": ["request_type", "period", "justification"],
+              "heading": "Request leave",
+              "intro": "Choose Leave as the type and the days you'll be away.",
+              "titleLabel": "What's it for?",
+              "submitLabel": "Save request",
+              "thanks": "Thanks. Your request is saved: submit it from My requests when it's ready."
+            }
+          }
+        },
+        {
+          "key": "decided",
+          "name": "Decided",
+          "kind": "table",
+          "position": 6,
+          "definition": {
+            "filter": {"op": "is_not_empty", "left": {"field": "decided_on"}},
+            "sort": [{"operand": {"field": "decided_on"}, "dir": "desc"}],
+            "groupBy": null,
+            "columns": ["number", "title", "request_type", "status", "amount", "submitted_on", "decided_on", "cycle_days"]
+          }
+        },
+        {
+          "key": "client_request",
+          "name": "Client request",
+          "kind": "form",
+          "position": 7,
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": [],
+            "form": {
+              "fields": ["request_type", "amount", "needed_by", "justification"],
+              "heading": "Raise a request",
+              "intro": "Tell us what you need, what it costs and when you need it by. You can follow it here as it goes through approval.",
+              "titleLabel": "What do you need?",
+              "submitLabel": "Send request",
+              "thanks": "Thanks: your request is with us. Follow it here as it goes through approval."
+            }
+          }
+        }
+      ]
+    },
+    {
+      "key": "projects",
+      "name": "Follow-ups",
+      "objectType": "project",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "The work an approved request starts.",
+      "views": [
+        {
+          "key": "all",
+          "name": "Follow-ups",
+          "kind": "table",
+          "position": 0,
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"attr": "created_at"}, "dir": "desc"}],
+            "groupBy": null,
+            "columns": ["number", "title", "state", "owner", "request_names"]
+          }
+        }
+      ]
+    }
+  ],
+  "approvalPolicies": [
+    {
+      "key": "spend",
+      "name": "Spend approval",
+      "objectType": "request",
+      "definition": {
+        "steps": [
+          {"key": "manager", "name": "Manager", "approvers": [{"by": "person_field", "field": "manager"}]},
+          {
+            "key": "finance",
+            "name": "Finance",
+            "approvers": [{"by": "team", "team": "finance"}],
+            "min": 1,
+            "condition": {"op": "gte", "left": {"field": "amount"}, "right": 1000}
+          }
+        ],
+        "requesterField": "requester",
+        "remindAfter": {"amount": 4, "unit": "hours"},
+        "escalateAfter": {"amount": 8, "unit": "hours"},
+        "timeout": {"amount": 3, "unit": "days"},
+        "escalateTo": [{"by": "role", "role": "admin"}]
+      }
+    },
+    {
+      "key": "leave",
+      "name": "Leave approval",
+      "objectType": "request",
+      "definition": {
+        "steps": [{"key": "manager", "name": "Manager", "approvers": [{"by": "person_field", "field": "manager"}]}],
+        "requesterField": "requester",
+        "remindAfter": {"amount": 1, "unit": "days"},
+        "escalateAfter": {"amount": 2, "unit": "days"},
+        "timeout": {"amount": 5, "unit": "days"},
+        "escalateTo": [{"by": "role", "role": "admin"}]
+      }
+    }
+  ],
+  "slaPolicies": [
+    {
+      "key": "time_to_approve",
+      "name": "Time to approve",
+      "objectType": "request",
+      "definition": {
+        "statusField": "status",
+        "match": {"boards": ["requests"]},
+        "start": {"on": "stage", "stage": "submitted"},
+        "response": {"target": {"hours": 8, "clock": "elapsed"}, "metBy": {"kind": "stage", "stage": "approved"}},
+        "warnAt": [0.75]
+      }
+    }
+  ],
+  "automations": [
+    {
+      "key": "submit_for_approval",
+      "name": "Submitted → spend approval",
+      "objectType": "request",
+      "boards": ["requests"],
+      "definition": {
+        "trigger": {"kind": "record.field_matches", "where": {"op": "eq", "left": {"field": "status"}, "right": "submitted"}},
+        "conditions": {
+          "all": [
+            {"not": {"event": "changed_from", "field": "status", "value": "waiting_requester"}},
+            {"op": "neq", "left": {"field": "request_type"}, "right": "Leave"}
+          ]
+        },
+        "actions": [{"kind": "request_approval", "policy": "spend"}, {"kind": "set_field", "field": "submitted_on", "value": "{{today}}"}]
+      }
+    },
+    {
+      "key": "submit_leave",
+      "name": "Leave submitted → manager approval",
+      "objectType": "request",
+      "boards": ["requests"],
+      "definition": {
+        "trigger": {"kind": "record.field_matches", "where": {"op": "eq", "left": {"field": "status"}, "right": "submitted"}},
+        "conditions": {
+          "all": [
+            {"not": {"event": "changed_from", "field": "status", "value": "waiting_requester"}},
+            {"op": "eq", "left": {"field": "request_type"}, "right": "Leave"}
+          ]
+        },
+        "actions": [{"kind": "request_approval", "policy": "leave"}, {"kind": "set_field", "field": "submitted_on", "value": "{{today}}"}]
+      }
+    },
+    {
+      "key": "approved_fulfil",
+      "name": "Approved → follow-up + requester told",
+      "objectType": "request",
+      "boards": ["requests"],
+      "definition": {
+        "trigger": {"kind": "approval.resolved", "outcome": "approved"},
+        "actions": [
+          {"kind": "move_stage", "stage": "approved"},
+          {"kind": "set_field", "field": "decided_on", "value": "{{today}}"},
+          {"kind": "create_linked_record", "link": "project", "board": "projects", "fields": {"title": "{{record.title}}"}},
+          {"kind": "move_stage", "stage": "in_fulfilment"},
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "requester"}],
+            "message": "Approved: {{record.title}}"
+          }
+        ]
+      }
+    },
+    {
+      "key": "rejected_tell",
+      "name": "Rejected → requester told",
+      "objectType": "request",
+      "boards": ["requests"],
+      "definition": {
+        "trigger": {"kind": "approval.resolved", "outcome": "rejected"},
+        "actions": [
+          {"kind": "move_stage", "stage": "rejected"},
+          {"kind": "set_field", "field": "decided_on", "value": "{{today}}"},
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "requester"}],
+            "message": "Rejected: {{record.title}}"
+          }
+        ]
+      }
+    },
+    {
+      "key": "waiting_pause_sla",
+      "name": "Waiting for requester → pause SLA",
+      "objectType": "request",
+      "boards": ["requests"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "waiting_requester"},
+        "actions": [{"kind": "pause_sla", "policy": "time_to_approve"}]
+      }
+    },
+    {
+      "key": "requester_back_resume_sla",
+      "name": "Back from the requester → resume SLA",
+      "objectType": "request",
+      "boards": ["requests"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "from": "waiting_requester"},
+        "actions": [{"kind": "resume_sla", "policy": "time_to_approve"}]
+      }
+    },
+    {
+      "key": "portal_request_submit",
+      "name": "Raised in the portal → a manager, In approval",
+      "objectType": "request",
+      "boards": ["requests"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "conditions": {"event": "actor_is", "kinds": ["client"]},
+        "actions": [
+          {"kind": "assign", "field": "manager", "to": {"by": "role", "role": "managers"}},
+          {"kind": "move_stage", "stage": "submitted"}
+        ]
+      }
+    }
+  ],
+  "portal": [
+    {
+      "board": "requests",
+      "enabled": true,
+      "exposure": {"op": "in", "left": {"field": "request_type"}, "right": ["Purchase", "Access"]},
+      "fields": ["request_type", "status", "amount", "needed_by", "justification", "submitted_on", "decided_on"],
+      "actions": ["comment", "upload", "request", "follow"],
+      "requestForm": "client_request"
+    }
+  ],
+  "dashboards": [
+    {
+      "key": "approval_kpis",
+      "name": "Approval KPIs",
+      "widgets": [
+        {
+          "kind": "number",
+          "title": "Waiting for a decision",
+          "definition": {
+            "source": {"boards": ["requests"], "filter": {"op": "in", "left": {"field": "status"}, "right": ["submitted", "waiting_requester"]}},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "Average days to decide",
+          "definition": {
+            "source": {"boards": ["requests"], "filter": {"op": "is_not_empty", "left": {"field": "decided_on"}}},
+            "metric": {"agg": "avg", "field": "cycle_days"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "Approved spend (£)",
+          "definition": {
+            "source": {"boards": ["requests"], "filter": {"op": "in", "left": {"field": "status"}, "right": ["approved", "in_fulfilment", "done"]}},
+            "metric": {"agg": "sum", "field": "amount"}
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Outcomes",
+          "definition": {
+            "source": {"boards": ["requests"], "filter": {"op": "is_not_empty", "left": {"field": "decided_on"}}},
+            "chart": "pie",
+            "groupBy": {"field": "status"},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Requests by type",
+          "definition": {
+            "source": {"boards": ["requests"], "filter": null},
+            "chart": "bar",
+            "groupBy": {"field": "request_type"},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Requests by department",
+          "definition": {
+            "source": {"boards": ["requests"], "filter": null},
+            "chart": "bar",
+            "groupBy": {"field": "department"},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Approved spend by month",
+          "definition": {
+            "source": {"boards": ["requests"], "filter": {"op": "in", "left": {"field": "status"}, "right": ["approved", "in_fulfilment", "done"]}},
+            "chart": "line",
+            "groupBy": {"field": "decided_on"},
+            "bucket": "month",
+            "metric": {"agg": "sum", "field": "amount"}
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Decisions by manager",
+          "definition": {
+            "source": {"boards": ["requests"], "filter": {"op": "is_not_empty", "left": {"field": "decided_on"}}},
+            "chart": "bar",
+            "groupBy": {"field": "manager"},
+            "metric": {"agg": "avg", "field": "cycle_days"}
+          }
+        },
+        {
+          "kind": "table",
+          "title": "Latest decisions",
+          "definition": {
+            "source": {"boards": ["requests"], "filter": {"op": "is_not_empty", "left": {"field": "decided_on"}}},
+            "columns": ["request_type", "status", "amount", "decided_on", "cycle_days"],
+            "sort": {"attr": "updated_at", "dir": "desc"},
+            "limit": 8
+          }
+        }
+      ]
+    }
+  ]
+}

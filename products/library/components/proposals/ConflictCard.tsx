@@ -10,9 +10,8 @@ import styles from "./proposals.module.css";
 export type Decide = (decisions: Decision[]) => void;
 
 /**
- * A change whose passage the page has also changed since the suggestion's base (design §6.7: "never
- * applying it blind"): the page's text and the suggestion's side by side, and three decisions, the
- * suggestion, the page's text, or the reviewer's own words, each sent with the hash they were shown.
+ * The page has also changed this passage since the suggestion's base, so it is never applied blind. Each
+ * decision is sent with the hash the reviewer was shown.
  */
 export function ConflictCard({ change, pending, decide }: { change: ReviewChange; pending: boolean; decide: Decide }) {
   const [editing, setEditing] = useState<string | null>(null);

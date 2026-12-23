@@ -13,12 +13,8 @@ import { LinkRefused, OnboardingShell } from "../../_onboarding/shell";
 export const metadata = { title: "Join your team" };
 
 /**
- * An invitation link (Settings → People hands it over on an instance whose
- * only door is the password): the invitee chooses a name and a password and
- * lands as the role the invitation carries (`acceptInviteWithPassword`). Once
- * a sign-in provider is configured the invitation is claimed by signing in
- * through it instead, so the link sends them to the sign-in page. This GET
- * only reads, rate-limited like the submit.
+ * Once a sign-in provider is configured the invitation is claimed by signing in through it, so this sends
+ * them to the sign-in page. This GET only reads, rate-limited like the submit.
  */
 export default async function InvitePage({ params }: { params: Promise<{ token: string }> }) {
   if (!passwordIsTheDoor()) redirect("/login");

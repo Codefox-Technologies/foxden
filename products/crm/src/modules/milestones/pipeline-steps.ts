@@ -7,23 +7,19 @@ import { defaultPipeline } from "@/modules/pipelines/service";
 import { leadStageOfStep, MAIN_STEPS, type ListedStep, type StepRole } from "./steps";
 
 /**
- * Each pipeline's own milestone steps (PROC-08, DEAL-07; the configuration
- * plan): rows of its list `milestone_step:<pipelineId>` in
- * `option_list_items`, the steps a person marks by hand on its opportunities.
- * A new pipeline has none until an admin adds them, with "Edit list…" on an
- * opportunity's Milestones box or `set_milestone_step`. Migration 0170 wrote
- * Codefox's five on its own pipeline.
+ * Rows of a pipeline's list `milestone_step:<pipelineId>` in `option_list_items`, marked by hand on its
+ * opportunities. A new pipeline has none until an admin adds them.
  */
 
 const roleOf = (role: string | null): StepRole | null =>
   (MILESTONE_STEP_ROLES as readonly string[]).includes(role ?? "") ? (role as StepRole) : null;
 
-/** One pipeline's steps, as "Edit list…" and `list_milestone_steps` show them: active in order, then archived. */
+/** Active in order, then archived. */
 export function pipelineSteps(db: DbOrTx, pipelineId: string): Promise<OptionItem[]> {
   return optionList(db, milestoneStepList(pipelineId));
 }
 
-/** The active steps of the pipeline an opportunity is in: what it can be marked with, and what fills in on it. */
+/** Active only: what it can be marked with, and what fills in on it. */
 export async function dealSteps(db: DbOrTx, dealId: string): Promise<ListedStep[]> {
   const [deal] = await db.select({ pipelineId: deals.pipelineId }).from(deals).where(eq(deals.id, dealId)).limit(1);
   if (!deal) return [];
@@ -31,9 +27,8 @@ export async function dealSteps(db: DbOrTx, dealId: string): Promise<ListedStep[
 }
 
 /**
- * Every pipeline's steps, the pipelines in their order, each list in its own:
- * what the funnel counts across the instance. `archived` keeps the archived
- * ones too, for words: a step taken off a list still names its old rows.
+ * The pipelines in their order, each list in its own. `archived` keeps the archived ones too, because a
+ * step taken off a list still names its old rows.
  */
 export async function allSteps(db: DbOrTx, opts: { archived?: boolean } = {}): Promise<ListedStep[]> {
   const rows = await db
@@ -45,10 +40,8 @@ export async function allSteps(db: DbOrTx, opts: { archived?: boolean } = {}): P
 }
 
 /**
- * A step's words from the lists, the first pipeline's where two name it: for a
- * screen that shows a step's row. The lead's side of the cycle takes the
- * workspace's lead stage words (an estate agent's funnel said
- * "Discovery booked" for its "Valuation booked").
+ * The first pipeline's words where two name a step. The lead's side takes the workspace's lead stage
+ * words.
  */
 export async function stepLabels(db: DbOrTx): Promise<Map<string, string>> {
   const labels = new Map<string, string>();
@@ -58,8 +51,7 @@ export async function stepLabels(db: DbOrTx): Promise<Map<string, string>> {
     const word = stages.get(leadStageOfStep(step) ?? "");
     if (word && !labels.has(step)) labels.set(step, word);
   }
-  // The opportunity's side takes the default pipeline's stage names by role
-  // (Meridian: "Contract out" and "Confirmed" read "Negotiation" and "Won").
+  // The opportunity's side takes the default pipeline's stage names by role.
   const pipeline = await defaultPipeline(db);
   if (pipeline) {
     const open = await db

@@ -13,7 +13,6 @@ import { NOT_CONNECTED_NOTICE } from "@/lib/rooms/gate/words";
 import styles from "../gate.module.css";
 import { Wording, type StepFieldsProps } from "./common";
 
-/** The settings a saved step had, as the form edits them. */
 interface Draft {
   templateId: string;
   signatoryRole: string;
@@ -48,10 +47,8 @@ function fromConfig(config: StepFieldsProps["config"], firstInvitee: string): Dr
 }
 
 /**
- * Sign a document in Corsac (lib/rooms/gate/steps/corsac-sign.ts): the template, from those the
- * organisation shares in Corsac (read from Corsac when the form opens), the role the signatory signs as
- * and who that is, a person for each of the template's other roles, what fills each text field, and the
- * two owner options. Sent as one JSON field, checked again against Corsac when it is saved.
+ * The templates are read from Corsac when the form opens. Sent as one JSON field, checked again against
+ * Corsac when it is saved.
  */
 export function CorsacSignFields(props: StepFieldsProps) {
   const { config, invitees } = props;
@@ -68,12 +65,12 @@ export function CorsacSignFields(props: StepFieldsProps) {
         if (a.ok) setTemplates(a.value);
         else setProblem({ text: a.error, notConnected: !!a.notConnected });
         // Not connected is how this Vulpes is set up, said in place; anything else is a failure.
-        if (!a.ok && !a.notConnected) toastError("Corsac's templates could not be read", new Error(a.error));
+        if (!a.ok && !a.notConnected) toastError("The templates in Signatures could not be read", new Error(a.error));
       },
       (error: unknown) => {
         if (!live) return;
         setProblem({ text: errorMessage(error), notConnected: false });
-        toastError("Corsac's templates could not be read", error);
+        toastError("The templates in Signatures could not be read", error);
       },
     );
     return () => {
@@ -106,7 +103,7 @@ export function CorsacSignFields(props: StepFieldsProps) {
   if (problem?.notConnected)
     return (
       <>
-        <p className={styles.warning}>{NOT_CONNECTED_NOTICE} Connect Corsac to Vulpes to choose its template and signatory: in Foxden Admin, open Server, Products and choose Connect the products.</p>
+        <p className={styles.warning}>{NOT_CONNECTED_NOTICE} Connect Signatures to choose its template and signatory: in Foxden Admin, open Server, Products and choose Connect the products.</p>
         <Wording {...props} />
       </>
     );
@@ -131,9 +128,9 @@ export function CorsacSignFields(props: StepFieldsProps) {
     <>
       {problem && <p className={styles.warning} role="alert">{problem.text}</p>}
       <input type="hidden" name="document" value={draft.templateId ? JSON.stringify(sent) : ""} />
-      <Field label="Template" hint="Any template your organisation shares with everyone in Corsac. One that is not shared there is not listed.">
+      <Field label="Template" hint="Any template your organisation shares with everyone in Signatures. One that is not shared there is not listed.">
         <Select value={draft.templateId} onChange={(e) => set({ templateId: e.currentTarget.value, fields: {} })} search={(templates?.length ?? 0) > 8} disabled={!templates}>
-          <option value="">{templates ? (templates.length ? "Choose a template" : "No template is shared with the organisation") : "Reading Corsac's templates..."}</option>
+          <option value="">{templates ? (templates.length ? "Choose a template" : "No template is shared with the organisation") : "Reading the templates in Signatures..."}</option>
           {(templates ?? []).map((t) => (
             <option key={t.id} value={t.id}>{t.title}{t.testMode ? " (test)" : ""}</option>
           ))}
@@ -162,7 +159,7 @@ export function CorsacSignFields(props: StepFieldsProps) {
               <Field label={`${r.roleName}: name`}>
                 <Input value={draft.others[r.roleName]?.name ?? ""} onChange={(e) => set({ others: { ...draft.others, [r.roleName]: { name: e.currentTarget.value, email: draft.others[r.roleName]?.email ?? "" } } })} autoComplete="off" />
               </Field>
-              <Field label={`${r.roleName}: email`} hint={r.role === "signer" ? "They sign too, in Corsac." : `They are sent it as Corsac's ${r.role}.`}>
+              <Field label={`${r.roleName}: email`} hint={r.role === "signer" ? "They sign too, in Signatures." : `They are sent it as the ${r.role} in Signatures.`}>
                 <Input type="email" value={draft.others[r.roleName]?.email ?? ""} onChange={(e) => set({ others: { ...draft.others, [r.roleName]: { name: draft.others[r.roleName]?.name ?? "", email: e.currentTarget.value } } })} autoComplete="off" />
               </Field>
             </div>
@@ -192,8 +189,8 @@ export function CorsacSignFields(props: StepFieldsProps) {
           <label className={styles.choice}>
             <input type="checkbox" checked={draft.delegate} onChange={(e) => set({ delegate: e.currentTarget.checked })} />
             <span className={styles.choiceText}>
-              <span className={styles.choiceLabel}>The signatory may pass it to someone else in Corsac</span>
-              <span className="fx-hint">Corsac&apos;s own delegation: before they start, they can hand their part to a colleague there.</span>
+              <span className={styles.choiceLabel}>The signatory may pass it to someone else in Signatures</span>
+              <span className="fx-hint">Delegation in Signatures: before they start, they can hand their part to a colleague there.</span>
             </span>
           </label>
           <label className={styles.choice}>
@@ -210,7 +207,6 @@ export function CorsacSignFields(props: StepFieldsProps) {
   );
 }
 
-/** The step's "send a new document", for one that will not be signed. */
 export function SendNewDocument({ roomId, step }: { roomId: string; step: Pick<StepCard, "id" | "title" | "opensFor"> }) {
   const [pending, start] = useTransition();
   const confirm = useConfirm();
@@ -220,7 +216,7 @@ export function SendNewDocument({ roomId, step }: { roomId: string; step: Pick<S
       className="fx-btn fx-btn-sm"
       disabled={pending}
       onClick={async () => {
-        if (!(await confirm({ title: "Send a new document?", message: step.opensFor === "everyone" ? "Corsac sends a new document to the signatory to sign. The old one stays voided, declined or expired there." : "Corsac sends a new document to each person whose document will not be signed now.", confirmLabel: "Send it" }))) return;
+        if (!(await confirm({ title: "Send a new document?", message: step.opensFor === "everyone" ? "The signatory is sent a new document to sign. The old one stays voided, declined or expired in Signatures." : "Each person whose document will not be signed now is sent a new one.", confirmLabel: "Send it" }))) return;
         start(async () => {
           const done = await caught("That did not work", sendNewDocumentAction(roomId, step.id));
           if (!done) return;

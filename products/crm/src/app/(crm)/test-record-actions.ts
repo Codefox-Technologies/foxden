@@ -8,12 +8,7 @@ import { actionError, type ActionState } from "@codefox/shared/http/action";
 
 const PAGES: Record<TestRecordKind, string> = { company: "/companies", lead: "/leads", deal: "/deals", partner_lead: "/partner-leads" };
 
-/**
- * The "Test record" toggle on the company, lead and opportunity pages. Admins
- * only (Bastian's PRD gives flagging a test record to admins alone), and the
- * MCP tool `set_test_record` is its twin. Bound with the record and the value
- * it sets, so the form posts nothing of its own.
- */
+/** Admins only. */
 export async function setTestRecordAction(
   kind: TestRecordKind,
   id: string,

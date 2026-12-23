@@ -16,11 +16,10 @@ export interface MyQuestion {
 }
 
 /**
- * A visitor's question (design §11.6), on any item or the room's home: "Ask about this page",
- * above it their own questions here with the answers the room's people wrote (0045; nobody else's). It is a
- * plain form that posts to `/r/<t>/api/ask` and works with no script at all: the server answers 303 back to
- * this page at `?asked=1#ask`. With script it sends in place and names the part read most in the minute before
- * the form was first opened (the form sits after the item, so whatever is on screen while typing is its end).
+ * Shows the visitor their own questions here and the answers to them, nobody else's. A plain form to
+ * `/r/<t>/api/ask`, so it works with no script: the server answers 303 back to `?asked=1#ask`. With script
+ * it names the part read most in the minute before the form was first opened, since what is on screen
+ * while typing is the item's end.
  */
 export function AskForm({ token, item, asked, contact, to, mail = false, questions = [], home = false, preview = false, offNote }: { /** What the switched-off form says of itself, where it is not a visitor's preview (the owner's editor). */ offNote?: string; /** Email can be sent here: only then does the answer come by email too (readiness L24). */ mail?: boolean; token: string; item: string | null; asked: string | null; contact: string | null; to: string | null; questions?: MyQuestion[]; home?: boolean; /** A manager's preview: the form as a visitor sees it, switched off, since a preview sends nothing. */ preview?: boolean }) {
   const router = useRouter();
@@ -40,7 +39,6 @@ export function AskForm({ token, item, asked, contact, to, mail = false, questio
       if (box.current) box.current.value = "";
       section.current = null;
       setState("sent");
-      // Their question joins the list above, waiting for its answer (a page fetch records nothing).
       router.refresh();
       requestAnimationFrame(() => done.current?.focus());
     } else {

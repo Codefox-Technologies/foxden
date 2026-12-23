@@ -10,11 +10,8 @@ import { verifyPasswordProof } from "@/lib/responses/password-gate";
 import { closedState, submittedResponseCount } from "@/lib/forms/closing";
 export const dynamic = "force-dynamic";
 
-// The one field type a respondent may ask to copy-edit: long_text, the only
-// type that holds prose. Choice/date/scale answers have nothing to fix;
-// number/phone/url/email are typed inputs the builder validates. short_text is
-// deliberately out — a name, a company, a job title is not prose, and a model
-// "correcting" someone's own name is worse than no help at all.
+// Only long_text holds prose. short_text is deliberately out: a name, a company or a job title is not prose, and a
+// model "correcting" someone's own name is worse than no help.
 const ASSISTABLE = new Set(["long_text"]);
 
 /** The body beside a 404 `ai_unavailable`: AI is not set up, so a retry will not help. */
@@ -33,10 +30,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ key: st
   const o = checkOrigin(req, pub?.form.allowedOrigins ?? []);
   if (!o.ok) return jsonError(o.code, 403);
   const h = corsHeaders(o.origin);
-  // A model call is far dearer than a save — keep this tight. Per-IP, so one
-  // embedded page can't turn Pampas' AI allowance in Codefox Admin into a free
-  // grammar proxy. The client only shows the button on text fields, so a busy
-  // form legitimately needs only a handful of fixes a minute.
+  // Per IP, so an embedded page cannot turn Pampas' AI allowance into a free grammar proxy.
   const rl = rateLimitInfo("assist", clientIp(req), { max: 12, windowMs: 60_000 });
   if (!rl.ok) return rateLimitedResponse(rl, h);
   const body = await readJson<{ text?: unknown; fieldType?: unknown; pw?: unknown }>(req, GRAMMAR_MAX_CHARS + 2_000);
@@ -46,10 +40,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ key: st
   // the form and the draft routes take.
   const pw = typeof body.value.pw === "string" ? body.value.pw : undefined;
   if (pub.form.passwordHash && !verifyPasswordProof(pw, pub.form.id, pub.form.passwordHash)) return jsonError("password_required", 401, {}, h);
-  // Defense in depth: the client already gates the button on `remote.ai`, but a
-  // form with AI off (or an instance whose gateway would not serve the call)
-  // must refuse outright. 404 `ai_unavailable` means "not set up": the
-  // renderer stops offering the button rather than inviting a retry.
+  // The client already hides the button, but a form with AI off must refuse outright. 404 `ai_unavailable` means "not
+  // set up": the renderer stops offering the button rather than inviting a retry.
   if (!(await aiReadyForForm(pub.form.settings, pub.form.passwordHash !== null))) return jsonError("ai_unavailable", 404, NOT_SET_UP, h);
   const text = typeof body.value.text === "string" ? body.value.text : "";
   const fieldType = typeof body.value.fieldType === "string" ? body.value.fieldType : "long_text";

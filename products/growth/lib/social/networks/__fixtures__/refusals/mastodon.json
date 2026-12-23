@@ -1,0 +1,120 @@
+{
+  "source": "docs https://docs.joinmastodon.org/methods/statuses/ and https://github.com/mastodon/mastodon (config/locales/en.yml, app/controllers/api/base_controller.rb, app/models/media_attachment.rb) read 2026-12-21 (Mastodon gives no codes: its words are matched)",
+  "cases": [
+    {
+      "network": "mastodon",
+      "reason": "mastodon.too_long",
+      "via": "mastodon",
+      "response": {
+        "status": 422,
+        "body": {
+          "error": "Validation failed: Text character limit of 500 exceeded"
+        }
+      },
+      "kind": "refused"
+    },
+    {
+      "network": "mastodon",
+      "reason": "mastodon.too_many_files",
+      "via": "mastodon",
+      "response": {
+        "status": 422,
+        "body": {
+          "error": "Validation failed: Media attachments Cannot attach more than 4 files"
+        }
+      }
+    },
+    {
+      "network": "mastodon",
+      "reason": "mastodon.video_with_images",
+      "via": "mastodon",
+      "response": {
+        "status": 422,
+        "body": {
+          "error": "Validation failed: Cannot attach a video to a post that already contains images"
+        }
+      }
+    },
+    {
+      "network": "mastodon",
+      "reason": "mastodon.not_processed",
+      "via": "mastodon",
+      "response": {
+        "status": 422,
+        "body": {
+          "error": "Cannot attach files that have not finished processing. Try again in a moment!"
+        }
+      }
+    },
+    {
+      "network": "mastodon",
+      "reason": "mastodon.media_kind",
+      "via": "mastodon",
+      "response": {
+        "status": 422,
+        "body": {
+          "error": "Validation failed: File content type is invalid"
+        }
+      }
+    },
+    {
+      "network": "mastodon",
+      "reason": "mastodon.disabled",
+      "via": "mastodon",
+      "response": {
+        "status": 403,
+        "body": {
+          "error": "Your login is currently disabled"
+        }
+      },
+      "kind": "forbidden"
+    },
+    {
+      "network": "mastodon",
+      "reason": "mastodon.unconfirmed",
+      "via": "mastodon",
+      "response": {
+        "status": 403,
+        "body": {
+          "error": "Your login is missing a confirmed e-mail address"
+        }
+      },
+      "kind": "forbidden"
+    },
+    {
+      "network": "mastodon",
+      "reason": "mastodon.pending",
+      "via": "mastodon",
+      "response": {
+        "status": 403,
+        "body": {
+          "error": "Your login is currently pending approval"
+        }
+      },
+      "kind": "forbidden"
+    },
+    {
+      "network": "mastodon",
+      "reason": "mastodon.scopes",
+      "via": "mastodon",
+      "response": {
+        "status": 403,
+        "body": {
+          "error": "This action is outside the authorized scopes"
+        }
+      },
+      "kind": "forbidden"
+    },
+    {
+      "network": "mastodon",
+      "reason": null,
+      "via": "mastodon",
+      "response": {
+        "status": 422,
+        "body": {
+          "error": "Validation failed: Text can't be blank"
+        }
+      }
+    }
+  ]
+}

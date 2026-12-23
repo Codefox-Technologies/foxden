@@ -11,7 +11,7 @@ import { getDb } from "@/lib/db/client";
 import { aiSessions } from "@/lib/db/schema";
 import { breadcrumbs, getPage } from "@/lib/pages/queries";
 import { canEditPages } from "@/lib/spaces/access";
-import { versionCount, versionHistory } from "@/lib/history/history";
+import { versionHistory } from "@/lib/history/history";
 import { madeFrom } from "@/lib/render/provenance";
 import { fileScans } from "@/lib/files/release";
 import { HistoryFilter, VersionActions, WithdrawSent } from "@/components/history/HistoryControls";
@@ -19,10 +19,8 @@ import { dayStart, sentRecord, type Sent } from "@/lib/history/sent";
 import { spaceRightIncludes } from "@codefox/shared/access";
 import { shortDate } from "@codefox/shared/format";
 import { authorLabel, machineWord, noteLabel, VersionMachineLine } from "@/components/history/provenance";
-import { VersionsCard } from "@/components/history/VersionsCard";
 import { BookmarkIcon } from "@/components/icons";
 import { StateChip } from "@/components/StateChip";
-import { proposalsOf } from "@/lib/proposals/read";
 import { personHueMap } from "@/packages/brand/react/person-hues";
 import { Count, ToolbarBand } from "@/packages/brand/react/ToolbarBand";
 import { sessionHref } from "@/lib/ai-sessions/words";
@@ -30,17 +28,16 @@ import { MadeFrom } from "@/components/render/MadeFrom";
 import { MadeFromList } from "@/components/history/MadeFromList";
 import { sourcesOf } from "@/lib/history/made-from";
 import { DayMonth } from "@/components/LocalTime";
-import { Person } from "@/packages/brand/react/Avatar";
 import { buttonClass, Select } from "@/packages/brand/react/controls";
 import { EmptyState, PageHeader } from "@/packages/brand/react/feedback";
-import { Table, TableEmpty, TBody, Td, Th, THead, Tr } from "@/packages/brand/react/Table";
+import { ReaderTimeline } from "@/packages/brand/react/ReaderTimeline";
 import styles from "@/components/history/history.module.css";
 import { PageBand } from "@/components/shell/PageBand";
 import { Crumbs, pageCrumbs } from "@/components/shell/Crumbs";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ before?: string; show?: string }> };
 
-/** Where a send went, in words: never to whom (§6.4). */
+/** Where a send went, in words: never to whom. */
 function sentWhere(s: Sent): string {
   if (s.via === "room") return `${s.action === "published" ? "Published in" : "Added to"} ${s.room ? `\u201c${s.room.name}\u201d` : "a room"}${s.cut === "locked" ? " (its locked cut)" : ""}`;
   if (s.via === "share") return `Shared by ${s.kind === "email" ? "email" : "link"}${s.revoked_at ? " (since revoked)" : ""}`;
@@ -57,12 +54,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 /**
- * A page's history (§6.4): its versions a hundred at a time, newest first (`?before=` pages on by
- * version number), each with who, when, how (an AI write marked, with a way to its session's page and
- * to revert that session), its note and name, and the credential flag for those who may know of it.
- * "Named" shows only the named versions. Any two compare; an editor restores, names and records a version as sent
- * another way, and sees where each version was sent (rooms, pinned shares, recorded sends: sent means signed off).
- * Missing and unreadable are the same 404 (§7.5).
+ * A hundred versions at a time (`?before=` a version number). The credential flag is shown only to those
+ * who may know of it. Missing and unreadable are the same 404.
  */
 export default async function HistoryPage({ params, searchParams }: Props) {
   const user = await requirePageUser();
@@ -76,31 +69,21 @@ export default async function HistoryPage({ params, searchParams }: Props) {
   if (!history) notFound();
   const { page, versions, latest } = history;
   const canChange = canEditPages(page.space) && !page.trashedAt;
-  // Each AI write's session, by its id (one from before 0034 is cut by the idle gap: lib/ai-sessions/segment.ts).
   const sessions = await sessionsOfVersions(getDb(), viewer.organisationId, versions, togetherSettings().aiSessionIdleMs);
-  // Who each AI write was written by: its session's client ("Claude"), said in the row in place of the channel.
   const ids = [...new Set(sessions.values())];
   const clients = new Map(ids.length ? (await getDb().select({ id: aiSessions.id, client: aiSessions.client }).from(aiSessions).where(and(eq(aiSessions.organisationId, viewer.organisationId), inArray(aiSessions.id, ids)))).map((r) => [r.id, clientName(r.client)]) : []);
-  // A PDF's versions say what each was made from (§10).
   const made = page.kind === "file" && versions.some((v) => v.channel === "render") ? await madeFrom(getDb(), viewer, page.id, versions.map((v) => v.number)) : new Map();
-  // And what a version saved with made_from was made from (0058), as far as this viewer may be told.
   const sources = await sourcesOf(getDb(), viewer, page.id, versions.map((v) => v.number));
-  // Where each version was sent, for the page's editors (lib/history/sent.ts), as page_history's sent.
   const sent = spaceRightIncludes(page.space.right, "edit") ? await sentRecord(getDb(), viewer, page.id, versions.map((v) => v.number)) : new Map<number, Sent[]>();
-  // A file's or an artifact's scans (§16.4): one not scanned is said to be that, not to hold a credential.
+  // A file's or an artifact's scans: one not scanned is said to be that, not to hold a credential.
   const scans = page.kind === "doc" ? new Map() : await fileScans(getDb(), viewer.organisationId, page.id, versions.map((v) => v.number));
-  // Its suggestions, for the time line's lane (a doc's only; null for anything else).
-  const proposals = page.kind === "doc" && !named ? ((await proposalsOf(getDb(), viewer, page.id, { status: "all" })) ?? []) : [];
-  // Each author one colour on this screen (den canon v9, 7.9), by their id, or an imported author's git name.
   const hueOf = personHueMap(versions.map((v) => ({ id: v.authorIds[0] ?? v.authors[0] ?? "someone" })));
-  const now = new Date();
   const base = `/p/${page.id}/history`;
   const here = named ? { show: "named" } : {};
   const compare = (from: number, to: number) => hrefWith(`${base}/compare`, { from, to });
   // The version before each row's (numbers can skip: a move without its history keeps only the latest).
   const older = (i: number) => versions[i + 1]?.number ?? history.nextOlder;
   const compareForm = versions.length > 1 && (
-    // The table's foot at the default control size (36px, 14px), as every other button on the screen.
     <form action={`${base}/compare`} method="get" className={`lib-compare-form ${styles.compare}`} aria-label="Compare two versions">
       <label className="lib-row">
         <span>Compare version</span>
@@ -117,8 +100,6 @@ export default async function HistoryPage({ params, searchParams }: Props) {
       <button type="submit" className={buttonClass()}>Compare</button>
     </form>
   );
-  // The head says what the screen is for, once and on one line (den canon v9, 4.4): the crumbs name the page, the card's
-  // lane and the toolbar band count the versions, and Help says a version never changes.
   const headSentence =
     latest === null ? (
       "No versions yet."
@@ -133,118 +114,96 @@ export default async function HistoryPage({ params, searchParams }: Props) {
       <PageBand>
         <PageHeader title="History" description={headSentence} />
       </PageBand>
-      {/* Vulpes' instrument heads the history (owner, ruling B): every version on the time line up to now. */}
-      <VersionsCard pageId={page.id} title={page.title} total={named ? versions.length : await versionCount(getDb(), viewer.organisationId, page.id)} versions={versions} sessions={sessions} proposals={proposals} now={now} history={false} />
-
-      {/* The table is its own region, named by its caption: a section of the same name around it would be a second landmark. */}
+      {/* The versions are their own region, named by the timeline: a section of the same name around it would be a second landmark. */}
       <div>
         {named && latest === null && (
           <EmptyState moment="empty" title="No named versions yet" hint="Name a version from its menu in the list of all versions. Rooms and share links offer named versions first." action={<Link className="fx-btn" href={base}>Show all versions</Link>} />
         )}
         {latest !== null && (
-          <Table
-            caption="Versions"
-            className="lib-versions"
-            layout="fixed"
-            stack="line"
-            toolbar={
-              <ToolbarBand label="Which versions">
-                <HistoryFilter action={base} named={named} />
-                <span className="fx-toolbar-note">
-                  <Count>{versions.length}</Count> {named ? (versions.length === 1 ? "named version" : "named versions") : versions.length === 1 ? "version" : "versions"}
-                  {history.nextOlder !== null && ", more below"}
-                </span>
-              </ToolbarBand>
-            }
-            footer={compareForm || undefined}
-          >
-            <THead>
-              <Tr>
-                <Th width={76}>Version</Th>
-                <Th>What changed, who and when</Th>
-                <Th width={56}>
-                  <span className="fx-sr-only">Actions</span>
-                </Th>
-              </Tr>
-            </THead>
-            <TBody>
-              {!versions.length && <TableEmpty columns={3} moment="empty" title="No named versions yet" hint="Name a version on its row here, or as you save it. Rooms and share links offer named versions first." />}
-              {versions.map((v, i) => (
-                <Tr key={v.number} id={`version-${v.number}`}>
-                  <Td>
-                    <span className="lib-version-tags">
-                      {/* Reads that version in the side panel; its href is where a new tab goes. */}
-                      <Link href={page.kind === "file" ? `/p/${page.id}?v=${v.number}` : compare(v.number, v.number)} data-preview-page={page.id} data-preview-version={v.number} aria-label={`Read version ${v.number}`}>
-                        <strong>{v.number}</strong>
-                      </Link>
+          <div className="lib-versions">
+            <ReaderTimeline
+              aria-label="Versions"
+              order="descending"
+              groupBy="day"
+              filters={
+                <ToolbarBand label="Which versions">
+                  <HistoryFilter action={base} named={named} />
+                  <span className="fx-toolbar-note">
+                    <Count>{versions.length}</Count> {named ? (versions.length === 1 ? "named version" : "named versions") : versions.length === 1 ? "version" : "versions"}
+                    {history.nextOlder !== null && ", more below"}
+                  </span>
+                </ToolbarBand>
+              }
+              empty={<EmptyState bare moment="empty" title="No named versions yet" hint="Name a version on its row here, or as you save it. Rooms and share links offer named versions first." />}
+              events={versions.map((v, i) => ({
+                key: v.number,
+                id: `version-${v.number}`,
+                at: v.createdAt,
+                by: { name: v.authors.map(authorLabel).join(", ") || "Someone", hue: hueOf.get(v.authorIds[0] ?? v.authors[0] ?? "someone") },
+                title: (
+                  <span className="lib-version-tags">
+                    <Link href={page.kind === "file" ? `/p/${page.id}?v=${v.number}` : compare(v.number, v.number)} data-preview-page={page.id} data-preview-version={v.number} aria-label={`Read version ${v.number}`}>
+                      <strong>Version {v.number}</strong>
+                    </Link>
+                    {v.name && <StateChip state="quiet" icon={<BookmarkIcon />}>{v.name}</StateChip>}
+                    {v.number === latest && <StateChip state="quiet">Latest</StateChip>}
+                    {sent.get(v.number)?.some((x) => x.signs_off) && <StateChip state="quiet">Sent</StateChip>}
+                    {scans.get(v.number)?.state === "not-scanned" && scans.get(v.number)?.held ? (
+                      <StateChip state="attention" title="Its text could not be read, so it cannot be shared, put in a room or exported, nor read by an agent, until a manager releases it">Not scanned</StateChip>
+                    ) : (
+                      v.credentialFlagged &&
+                      (scans.get(v.number)?.credential ?? true) && (
+                        <StateChip state="danger" title="It cannot be shared, put in a room or exported until the value is removed or, for a file, a manager releases it">Holds a credential</StateChip>
+                      )
+                    )}
+                    <span className="lib-version-menu">
+                      <VersionActions
+                        pageId={page.id}
+                        version={v.number}
+                        name={v.name}
+                        changesHref={older(i) !== null ? compare(older(i)!, v.number) : null}
+                        canRestore={canChange && page.kind === "doc" && v.number !== latest}
+                        canName={canChange}
+                        baseVersion={latest}
+                        sessionId={canChange ? (sessions.get(v.number) ?? null) : null}
+                      />
                     </span>
-                  </Td>
-                  <Td>
-                    <div>
-                      {/* What marks this version (its name, the latest, sent, a flag) heads its line, where it has the row's width. */}
-                      <p className="lib-version-marks">
-                        {v.name && <StateChip state="quiet" icon={<BookmarkIcon />}>{v.name}</StateChip>}
-                        {v.number === latest && <StateChip state="quiet">Latest</StateChip>}
-                        {sent.get(v.number)?.some((x) => x.signs_off) && <StateChip state="quiet">Sent</StateChip>}
-                        {scans.get(v.number)?.state === "not-scanned" && scans.get(v.number)?.held ? (
-                          <StateChip state="attention" title="Vulpes could not read its text, so it cannot be shared, put in a room or exported, nor read by an agent, until a manager releases it">Not scanned</StateChip>
-                        ) : (
-                          v.credentialFlagged &&
-                          (scans.get(v.number)?.credential ?? true) && (
-                            <StateChip state="danger" title="It cannot be shared, put in a room or exported until the value is removed or, for a file, a manager releases it">Holds a credential</StateChip>
-                          )
-                        )}
+                  </span>
+                ),
+                children: (
+                  <>
+                    {made.has(v.number) ? <p className="lib-version-note"><MadeFrom from={made.get(v.number)!} /></p> : v.note && <p className="lib-version-note" title={noteLabel(v.note)}>{noteLabel(v.note)}</p>}
+                    {sources.has(v.number) && <p className="lib-version-note"><MadeFromList sources={sources.get(v.number)!} /></p>}
+                    <p className="lib-version-how">
+                      {machineWord(v) ? (
+                        <VersionMachineLine version={{ ...v, authors: [] }} client={clients.get(sessions.get(v.number) ?? "")} compact>
+                          {sessions.has(v.number) ? <Link className={styles.sessionLink} href={sessionHref(sessions.get(v.number)!)} aria-label={`Its session, the AI session that wrote version ${v.number}`}>Its session</Link> : null}
+                        </VersionMachineLine>
+                      ) : (
+                        v.channel !== "editor" && <span>{CHANNEL[v.channel] ?? v.channel}</span>
+                      )}
+                      {older(i) !== null && (
+                        <span className="lib-version-changes">
+                          <Link className="fx-link lib-touch-link" href={compare(older(i)!, v.number)} aria-label={`See what changed in version ${v.number}`}>
+                            See what changed
+                          </Link>
+                        </span>
+                      )}
+                    </p>
+                    {(sent.get(v.number) ?? []).map((x, k) => (
+                      <p key={k} className="lib-version-how">
+                        <span>{sentWhere(x)}</span>
+                        <span>{x.via === "outside" ? shortDate(dayStart(x.sent_on), { timeZone: "UTC" }) : <DayMonth at={x.at} />}</span>
+                        <span>{x.via === "outside" ? `recorded by ${x.by}` : x.by}</span>
+                        {x.via === "outside" && canChange && <WithdrawSent pageId={page.id} sendId={x.id} version={v.number} sentOn={x.sent_on} note={x.note} />}
                       </p>
-                      {made.has(v.number) ? <p className="lib-version-note"><MadeFrom from={made.get(v.number)!} /></p> : v.note && <p className="lib-version-note" title={noteLabel(v.note)}>{noteLabel(v.note)}</p>}
-                      {sources.has(v.number) && <p className="lib-version-note"><MadeFromList sources={sources.get(v.number)!} /></p>}
-                      <p className="lib-version-how">
-                        <Person name={authorLabel(v.authors[0] ?? "Someone")} size="xs" hue={hueOf.get(v.authorIds[0] ?? v.authors[0] ?? "someone")}>
-                          {v.authors.map(authorLabel).join(", ") || "Someone"}
-                        </Person>
-                        <span className="lib-part"><DayMonth at={v.createdAt} /></span>
-                        {/* What wrote it: a machine in the machine line (den canon v9, 7.6), a person's own channel in words. */}
-                        {machineWord(v) ? (
-                          <VersionMachineLine version={{ ...v, authors: [] }} client={clients.get(sessions.get(v.number) ?? "")} compact>
-                            {sessions.has(v.number) ? <Link className={styles.sessionLink} href={sessionHref(sessions.get(v.number)!)} aria-label={`Its session, the AI session that wrote version ${v.number}`}>Its session</Link> : null}
-                          </VersionMachineLine>
-                        ) : (
-                          // Written in the editor is the ordinary case and goes unsaid; any other way in is named.
-                          v.channel !== "editor" && <span>{CHANNEL[v.channel] ?? v.channel}</span>
-                        )}
-                        {older(i) !== null && (
-                          <span className="lib-version-changes">
-                            <Link className="fx-link lib-touch-link" href={compare(older(i)!, v.number)} aria-label={`See what changed in version ${v.number}`}>
-                              See what changed
-                            </Link>
-                          </span>
-                        )}
-                      </p>
-                      {(sent.get(v.number) ?? []).map((x, k) => (
-                        <p key={k} className="lib-version-how">
-                          <span>{sentWhere(x)}</span>
-                          <span>{x.via === "outside" ? shortDate(dayStart(x.sent_on), { timeZone: "UTC" }) : <DayMonth at={x.at} />}</span>
-                          <span>{x.via === "outside" ? `recorded by ${x.by}` : x.by}</span>
-                          {x.via === "outside" && canChange && <WithdrawSent pageId={page.id} sendId={x.id} version={v.number} sentOn={x.sent_on} note={x.note} />}
-                        </p>
-                      ))}
-                    </div>
-                  </Td>
-                  <Td align="end">
-                    <VersionActions
-                      pageId={page.id}
-                      version={v.number}
-                      name={v.name}
-                      changesHref={older(i) !== null ? compare(older(i)!, v.number) : null}
-                      canRestore={canChange && page.kind === "doc" && v.number !== latest}
-                      canName={canChange}
-                      baseVersion={latest}
-                      sessionId={canChange ? (sessions.get(v.number) ?? null) : null}
-                    />
-                  </Td>
-                </Tr>
-              ))}
-            </TBody>
-          </Table>
+                    ))}
+                  </>
+                ),
+              }))}
+            />
+            {compareForm}
+          </div>
         )}
         <nav className="lib-row" aria-label="More versions" style={{ marginTop: "var(--fx-space-3)" }}>
           {before !== undefined && <Link href={hrefWith(base, here)}>Newest versions</Link>}

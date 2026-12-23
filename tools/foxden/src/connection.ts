@@ -1,5 +1,5 @@
 /**
- * The saved VPS connection: written by `foxden connect`, read by every other
+ * The saved VPS connection: written by `foxden server add`, read by every other
  * command. The model is *connect once, then operate*: a bare command runs on
  * the recorded box over SSH as if `--host` had been typed; `connect forget` forgets
  * it and an explicit `--host` always wins. Lives beside the credentials at
@@ -15,9 +15,11 @@ import { note } from "./term/json.ts";
 export interface Connection {
   host: string;
   identity?: string;
+  /** The server it is reached through, as ssh's `-J` takes it. */
+  jump?: string;
   /** ISO 8601: when `connect` last reached the box. */
   connectedAt: string;
-  /** What `foxden connect use` and `--box` call it: `connect --name`, else the host's own name. */
+  /** What `foxden server use` and `--box` call it: `connect --name`, else the host's own name. */
   name: string;
 }
 
@@ -54,7 +56,7 @@ export function connectionPath(env: Record<string, string | undefined>): string 
 
 function boxFrom(raw: unknown): Connection | null {
   if (!raw || typeof raw !== "object") return null;
-  const { host, identity, connectedAt, name } = raw as Record<string, unknown>;
+  const { host, identity, jump, connectedAt, name } = raw as Record<string, unknown>;
   if (typeof host !== "string" || !host) return null;
   const out: Connection = {
     host,
@@ -62,6 +64,7 @@ function boxFrom(raw: unknown): Connection | null {
     name: typeof name === "string" && isBoxName(name) ? name : defaultBoxName(host),
   };
   if (typeof identity === "string" && identity) out.identity = identity;
+  if (typeof jump === "string" && jump) out.jump = jump;
   return out;
 }
 
@@ -83,7 +86,7 @@ export async function readBoxes(
   try {
     parsed = JSON.parse(raw);
   } catch {
-    // Corrupt reads as "not connected"; the recovery is `foxden connect`.
+    // Corrupt reads as "not connected"; the recovery is `foxden server add`.
     return none();
   }
   if (!parsed || typeof parsed !== "object") return none();
@@ -137,20 +140,12 @@ export async function saveBox(
     name: connection.name ?? sameHost?.name ?? defaultBoxName(connection.host),
   };
   if (connection.identity !== undefined) box.identity = connection.identity;
+  if (connection.jump !== undefined) box.jump = connection.jump;
   const at = boxes.findIndex((b) => b.name === box.name);
   if (at >= 0) boxes[at] = box;
   else boxes.push(box);
   const path = await writeBoxes(fs, env, { active: box.name, boxes });
   return { path, box, saved: boxes.length };
-}
-
-export async function writeConnection(
-  fs: FsPort,
-  env: Record<string, string | undefined>,
-  connection: Omit<Connection, "name"> & { name?: string },
-  caps: Capabilities,
-): Promise<string> {
-  return (await saveBox(fs, env, connection, caps)).path;
 }
 
 /** Makes the saved box `name` the active one; null when nothing is saved under it. */
@@ -218,8 +213,8 @@ export function savedAge(
   return { words, days, stale: days >= STALE_AFTER_DAYS };
 }
 
-/** Once per box per process: the launcher resolves on every menu turn, and a
- * warning under each redraw is one nobody reads. */
+/** Once per server per run: the first screen runs one command after another, and the same warning under each is one
+ * nobody reads. */
 const warnedHosts = new Set<string>();
 
 /** A `--box` naming nothing saved, or beside `--host`: refused before any command runs. */
@@ -262,16 +257,16 @@ export async function withSavedConnection(
     return [...hostArgs(saved), ...args];
   }
   if (splitTarget(rest).host !== undefined) {
-    throw new BoxChoiceError("foxden: --box and --host both name a box; a command operates one.\n  → keep one of them");
+    throw new BoxChoiceError("foxden: --box and --host both name a server; a command operates one.\n  → keep one of them");
   }
   const { boxes } = await readBoxes(fs, env, caps);
   const hit = boxes.find((b) => b.name === box);
   if (!hit) {
     const names = boxes.map((b) => b.name).join(", ");
     throw new BoxChoiceError(
-      `foxden: no saved box is named ${JSON.stringify(box.slice(0, 60))}` +
+      `foxden: no saved server is named ${JSON.stringify(box.slice(0, 60))}` +
         (names ? `; saved: ${names}.` : "; none is saved.") +
-        "\n  → foxden connect use   every saved box, and which one bare commands run on",
+        "\n  → foxden server use   every saved server, and which one bare commands run on",
     );
   }
   warnIfStale(hit, caps, now());
@@ -279,7 +274,7 @@ export async function withSavedConnection(
 }
 
 function hostArgs(box: Connection): string[] {
-  return box.identity ? ["--host", box.host, "--identity", box.identity] : ["--host", box.host];
+  return ["--host", box.host, ...(box.identity ? ["--identity", box.identity] : []), ...(box.jump ? ["--jump", box.jump] : [])];
 }
 
 function warnIfStale(saved: Connection, caps: Capabilities, at: Date): void {
@@ -288,14 +283,5 @@ function warnIfStale(saved: Connection, caps: Capabilities, at: Date): void {
   if (caps.json || caps.quiet) return;
   if (warnedHosts.has(saved.host)) return;
   warnedHosts.add(saved.host);
-  // Padded to one column, like every other pair of `→` lines.
-  const reconnect = `foxden connect ${saved.host}`;
-  const width = Math.max(reconnect.length, "foxden connect --where".length);
-  note(
-    `foxden is pointed at ${saved.host}, saved ${age.words}; this command runs there.\n` +
-      `  → ${"foxden connect --where".padEnd(width)}   the saved box, and nothing else\n` +
-      `  → ${reconnect.padEnd(width)}   reach it again, and confirm it is still yours`,
-    "warn",
-    caps,
-  );
+  note(`This works on ${saved.host}, a server you added ${age.words}.\n  → foxden server   which server is in use, and the others`, "warn", caps);
 }

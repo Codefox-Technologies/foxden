@@ -10,10 +10,6 @@ import { roomClosed } from "@/lib/rooms/visitor";
 import type { Viewer } from "@/lib/spaces/access";
 import type { ShareData, SuggestedInvitee } from "@/components/rooms/editor/AddPeople";
 
-/**
- * What the room's Share dialog and People card are drawn from, once per request: who has it, what an invitation
- * says and holds, the room link, and (a deal room) the deal's people Fennec holds an address for, until each is in.
- */
 export const shareData = cache(async (room: RoomRow, viewer: Viewer): Promise<ShareData> => {
   const db = getDb();
   const [people, organisation, owner] = await Promise.all([listInvitees(db, viewer, room), organisationName(db, room.organisationId), ownerOf(db, room)]);
@@ -25,7 +21,7 @@ export const shareData = cache(async (room: RoomRow, viewer: Viewer): Promise<Sh
   if (room.fennecDealId && fennecPeer()) {
     const read = await readDeal(room.organisationId, room.fennecDealId);
     if (!read.ok) dealNote = `${LOOKUP_WORDS[read.why]} The deal's people are offered here once it does.`;
-    else if (!read.answer.found) dealNote = "Fennec has no such deal any more, so nobody is offered from it.";
+    else if (!read.answer.found) dealNote = "The deal is no longer in Customers, so nobody is offered from it.";
     else {
       const company = read.answer.deal.company?.name ?? null;
       suggested = read.answer.deal.contacts.filter((c): c is typeof c & { email: string } => !!c.email).map((c) => ({ contactId: c.id, name: c.name, email: c.email, company, role: c.title }));

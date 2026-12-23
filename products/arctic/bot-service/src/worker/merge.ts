@@ -3,37 +3,16 @@ import { collapseRuns } from "./stt/hallucination.js";
 import { joinWords, type AttributedRun, type TimedWord } from "./attribution.js";
 
 /**
- * Overlap merge: one transcript from two lanes.
- *
- * The mixed-audio chunk path hears everyone and never misses a word, but two
- * people talking at once come out of it garbled under one name. The
- * participant-audio lane (demux/lane.ts) hears each announced device on its
- * own stream and transcribes the moments people overlap cleanly, per person —
- * but it hears little else, because Meet carries solo speech over a bridge
- * source the lane must not transcribe (it would double every line).
- *
- * Before this module the two were reconciled per CHUNK: the chunk path
- * skipped a 15-second window only when the lane could prove it had covered
- * every second of it, which in a real call it almost never could. So the lane
- * was additive — separated lines on top of the garbled one — and the
- * transcript said the overlapping thing twice.
- *
- * This reconciles per SPAN instead. A chunk is held until every lane
- * utterance touching its window has settled (transcribed, empty, failed, or
- * timed out), then emitted once: successful lane utterances replace exactly
- * the mixed words inside their spans, and the rest of the chunk stands.
- * Nothing is ever skipped on a promise. The failure bias is the lane's own —
- * DUPLICATE over LOSE: a lane result that lands after its window went out is
- * still emitted (late, counted), and a lane utterance that never resolves
- * costs nothing, because the mixed words it would have replaced were kept.
- *
- * Pure apart from the emit callback and a clock. Claims arrive from the lane
- * when an utterance OPENS (span still open-ended), again when it closes (exact
- * span), and resolve when its STT finishes.
+ * One transcript from two lanes. The mixed audio hears everyone but garbles overlap; the participant lane
+ * separates overlap but hears little else, because Meet carries solo speech on a bridge it must not
+ * transcribe.
+ * A chunk is held until every lane utterance touching it has settled, then sent once: a good utterance
+ * replaces exactly the mixed words in its span. The bias is a duplicate over a loss: a late lane result is
+ * still sent, and one that never comes costs nothing.
  */
-export interface MergerSpan {
+interface MergerSpan {
   startMs: number;
-  /** Infinity while the utterance is still being spoken. */
+  /** Infinity while it is still being spoken. */
   endMs: number;
 }
 
@@ -41,52 +20,42 @@ export interface MixedChunk {
   idx: number;
   startMs: number;
   endMs: number;
-  /** Attributed runs in time order, wall-clock ms. */
+  /** Wall-clock ms, in time order. */
   runs: AttributedRun[];
   /**
-   * True when the backend timed nothing and the chunk is one run spanning the
-   * window. Its id keeps the legacy `c<idx>` shape and it carries no `tEnd`,
-   * so the app keeps estimating its end the way it always has.
+   * The backend timed nothing: one run for the whole window. Its id stays `c<idx>` and it has no `tEnd`, so the
+   * app estimates its end.
    */
   untimed?: boolean;
 }
 
-/** What the participant-audio lane calls. */
 export interface TranscriptMergerSink {
-  /** An utterance opened (open-ended span) or closed (exact span). Re-claiming
-   * a seq replaces its span; the settle clock restarts when it closes. */
+  /** Open-ended when the utterance starts, exact when it closes. Claiming a seq again replaces its span. */
   claim(seq: number, span: MergerSpan): void;
-  /** STT finished for the utterance: a segment, or null for empty/failed. */
+  /** Null for empty or failed. */
   resolve(seq: number, segment: TranscriptSegment | null): void;
 }
 
 export interface TranscriptMergerOptions {
   emit: (segment: TranscriptSegment) => Promise<void>;
   captureStartMs: number;
-  /** How long a CLOSED utterance may take to resolve before its window goes
-   * out with the mixed words kept. Bounds live-transcript latency; a slower
-   * lane result is emitted late rather than lost. Default 20s. */
+  /** After this the window goes out with the mixed words, and a slower lane result is sent late. Default 20s. */
   settleMs?: number;
-  /** How long an OPEN utterance may stay unclosed before its window stops
-   * waiting. Above the lane's utterance cap so a legitimate long turn is not
-   * cut in half by the merge. Default 32s. */
+  /** Above the lane's utterance cap, so a long turn is not cut in half. Default 32s. */
   maxOpenMs?: number;
-  /** Slack added around a lane span when removing mixed words: decoded audio
-   * and the STT's word clocks disagree by a few tens of ms. Default 150ms. */
+  /** Decoded audio and STT word times disagree by some tens of ms. Default 150ms. */
   padMs?: number;
-  /** Share of an untimed run's span the lane must cover to replace it whole.
-   * Default 0.6. */
+  /** Default 0.6. */
   coverRatio?: number;
   now?: () => number;
-  /** Internal settle timer. 0 disables it (tests drive `tick()`). Default 500ms. */
+  /** 0 turns the timer off (tests call `tick()`). Default 500ms. */
   tickMs?: number;
 }
 
-export interface TranscriptMergerDiagnostics {
+interface TranscriptMergerDiagnostics {
   chunks: number;
   mixedSegments: number;
   laneSegments: number;
-  /** Lane results that arrived after their window had already gone out. */
   laneLate: number;
   wordsReplaced: number;
   runsReplaced: number;
@@ -98,9 +67,8 @@ export interface TranscriptMergerDiagnostics {
 
 export interface TranscriptMerger extends TranscriptMergerSink {
   pushChunk(chunk: MixedChunk): void;
-  /** Emit every chunk whose overlapping claims have settled. */
   tick(): void;
-  /** End of call: emit everything, in order, and wait for delivery. */
+  /** End of call: sends everything, in order, and waits for delivery. */
   flush(): Promise<void>;
   diagnostics(): TranscriptMergerDiagnostics;
 }
@@ -115,7 +83,6 @@ interface Claim {
   expired: boolean;
 }
 
-/** Claims older than this past their deadline are forgotten (memory bound). */
 const CLAIM_RETENTION_MS = 5 * 60_000;
 
 export function createTranscriptMerger(opts: TranscriptMergerOptions): TranscriptMerger {
@@ -145,7 +112,7 @@ export function createTranscriptMerger(opts: TranscriptMergerOptions): Transcrip
   const secOf = (ms: number): number =>
     Math.round(((ms - opts.captureStartMs) / 1000) * 10) / 10;
 
-  /** Emits are serialized so the app receives a window in time order. */
+  /** Serialized, so the app gets a window in time order. */
   const send = (segment: TranscriptSegment): void => {
     chain = chain.then(() =>
       opts.emit(segment).then(undefined, () => {
@@ -204,9 +171,8 @@ export function createTranscriptMerger(opts: TranscriptMergerOptions): Transcrip
       d.laneSegments += 1;
       pieces.push({ startMs: c.span.startMs, segment: c.segment! });
     }
-    // A lane line whose own window never reached the merger is older than
-    // this chunk, and nothing else would send it before the final flush: it
-    // goes out now, ahead of this chunk's lines.
+    // A lane line whose window never came is older than this chunk, and nothing else would send it before the
+    // final flush.
     for (const c of claims.values()) {
       if (c.state !== "done" || !c.segment || c.emitted || c.span.endMs > chunk.startMs) continue;
       c.emitted = true;
@@ -228,9 +194,7 @@ export function createTranscriptMerger(opts: TranscriptMergerOptions): Transcrip
         kept.push(run);
         continue;
       }
-      // Words inside a lane span go; the words either side of it stay as
-      // SEPARATE runs, so the lane's line lands between them in reading order
-      // (the app folds same-speaker neighbours into a turn anyway).
+      // The words on either side stay separate runs, so the lane's line lands between them.
       const groups: TimedWord[][] = [];
       let open = false;
       let removed = 0;
@@ -261,8 +225,7 @@ export function createTranscriptMerger(opts: TranscriptMergerOptions): Transcrip
           endMs: words.reduce((m, w) => Math.max(m, w.endMs), words[0].endMs),
           attribution: run.attribution,
           words,
-          // Rebuilt from what survived; the loop's run-collapse is re-applied
-          // because the original text no longer describes these words.
+          // Collapse again: the original text no longer describes these words.
           text: collapseRuns(joinWords(words)),
         });
       }
@@ -336,7 +299,7 @@ export function createTranscriptMerger(opts: TranscriptMergerOptions): Transcrip
     resolve(seq, segment) {
       const c = claims.get(seq);
       if (!c) {
-        // Forgotten or never claimed. The words exist — emit them.
+        // Forgotten or never claimed: the words exist, so send them.
         if (segment) {
           d.laneLate += 1;
           d.laneSegments += 1;
@@ -351,9 +314,8 @@ export function createTranscriptMerger(opts: TranscriptMergerOptions): Transcrip
         return;
       }
       if (c.span.startMs < emittedThroughMs && !c.emitted) {
-        // Its window already went out with the mixed words kept. Emitting the
-        // lane's cleaner line now duplicates that span; not emitting loses the
-        // one transcript of who said what during it. Duplicate.
+        // Its window went out with the mixed words. Sending it duplicates that span; not sending it loses who said
+        // what. Duplicate.
         c.emitted = true;
         d.laneLate += 1;
         d.laneSegments += 1;
@@ -375,12 +337,10 @@ export function createTranscriptMerger(opts: TranscriptMergerOptions): Transcrip
       flushed = true;
       if (timer) clearInterval(timer);
       const at = now();
-      // Force-settle: an utterance still open at the end of the call has no
-      // audio coming; its window goes out on the mixed words.
+      // An utterance still open at the end has no audio coming.
       for (const c of claims.values()) settled(c, Number.POSITIVE_INFINITY);
       while (pending.length > 0) emitChunk(pending.shift()!);
-      // Lane results with no chunk window (after the last chunk, or before
-      // capture began) are still transcript.
+      // A lane result with no chunk window is still transcript.
       for (const c of [...claims.values()].sort((a, b) => a.span.startMs - b.span.startMs)) {
         if (c.state === "done" && c.segment && !c.emitted) {
           c.emitted = true;

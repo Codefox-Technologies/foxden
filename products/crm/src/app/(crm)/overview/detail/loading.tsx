@@ -2,11 +2,6 @@ import { Loading, Skeleton } from "@brand/react/Skeleton";
 import { Table, Td } from "@/components/ui";
 import { PageHeadSkeleton } from "@/components/skeletons";
 
-// The drill list's own shape (a title with its count line, the link to the
-// other calls figure and Back to Overview, then the records in the page's own
-// fixed-height table card), so a click on an Overview number shows the list it
-// opens rather than the Overview's skeleton from (crm)/loading.tsx, and the
-// card does not grow when the rows land (Corwin).
 export default function OverviewDetailLoading() {
   return (
     <Loading>

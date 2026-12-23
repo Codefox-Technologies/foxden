@@ -17,14 +17,16 @@ export function Fieldset({ legend, hint, className, children, "aria-describedby"
 }
 
 /** Groups related fields beneath a named section heading and optional explanation. */
-export function FormSection({ title, description, children, className, ...props }: Omit<ComponentProps<"section">, "title"> & {
+export function FormSection({ title, description, stacked, children, className, ...props }: Omit<ComponentProps<"section">, "title"> & {
   /** Section heading associated with the section landmark. */
   title: ReactNode;
   /** Supporting explanation displayed beneath the heading. */
   description?: ReactNode;
+  /** Keeps the heading above the fields at every width, for a form in a page's column or beside a preview. */
+  stacked?: boolean;
 }) {
   const id = useId();
-  return <section className={cx("fx-form-section", className)} aria-labelledby={id} {...props}>
+  return <section className={cx("fx-form-section", stacked && "fx-form-section-stacked", className)} aria-labelledby={id} {...props}>
     <header className="fx-form-section-head">
       <h2 id={id} className="fx-form-section-title">{title}</h2>
       {description != null && <p className="fx-form-section-description">{description}</p>}

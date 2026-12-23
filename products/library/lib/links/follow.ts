@@ -1,11 +1,7 @@
 /**
- * Following a `[[link]]` from a page (design §7.3): the page it names, found as its index finds it
- * (`resolveTitles`: by title, then alias, the oldest first, in the space it names or the linking
- * page's own), and only when the person can read it and it is not in the trash. Anything else is
- * answered as missing, with the title the link names, so a click never says whether a page they
- * cannot read exists (§7.5). Null when the linking page is one they cannot read. A link to a section
- * (`[[Page#Heading]]` or `[[Page#anchor-id]]`) carries its anchor (lib/doc/anchors.ts), so the click
- * lands on that section.
+ * The page a `[[link]]` names, only when the person can read it and it is not in the trash. Anything else
+ * is answered as missing, with the title the link names, so a click never says whether a page they cannot
+ * read exists. Null when the linking page is one they cannot read.
  */
 import type { DbOrTx } from "@/lib/db/client";
 import { anchorSlug } from "@/lib/doc/anchors";
@@ -15,8 +11,8 @@ import { parseTarget } from "./parse";
 import { key, resolveTitles } from "./write";
 
 /**
- * `writeIn` is the space a missing page would be written in, only where the person may write there: a space they
- * edit holds no page they cannot read, so offering to write it tells them nothing they could not see (§7.5).
+ * `writeIn` is offered only where the person may write there: a space they edit holds no page they cannot
+ * read, so it tells them nothing they could not see.
  */
 export type Followed = { page: string; anchor?: string } | { missing: string; writeIn?: string };
 

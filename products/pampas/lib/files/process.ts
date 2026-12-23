@@ -4,8 +4,8 @@ import { files } from "@/lib/db/schema";
 import { ObjectExistsError, deleteObject, getObject, putObject } from "@/lib/storage";
 
 /** Input pixel cap (spec §10's explicit pixel limit) — sharp refuses to decode past it. */
-export const PIXEL_LIMIT = 80_000_000;
-export const PROCESS_TIMEOUT_MS = 30_000;
+const PIXEL_LIMIT = 80_000_000;
+const PROCESS_TIMEOUT_MS = 30_000;
 
 /** Sniffed mime → output encoder. HEIC/HEIF re-encode to JPEG; anything absent is not an image job. */
 const OUTPUT_MIME: Record<string, "image/jpeg" | "image/png" | "image/webp"> = {
@@ -17,14 +17,8 @@ const OUTPUT_MIME: Record<string, "image/jpeg" | "image/png" | "image/webp"> = {
 };
 
 /**
- * `file.process` handler body: re-encode an uploaded image so nothing the
- * device wrote survives — `.rotate()` bakes EXIF orientation into pixels,
- * and because `withMetadata()` is never called the re-encode drops every
- * metadata tag (EXIF, GPS, ICC). Retry-safe end to end: missing/purged/
- * already-processed rows are no-ops, and the new bytes go to a NEW key
- * (`<storageKey>-p`, write-once) so a retry that finds the object already
- * there just proceeds. The whole body races PROCESS_TIMEOUT_MS and throws
- * on timeout so the outbox's failJob backoff owns retries.
+ * `withMetadata()` must never be called, so every metadata tag (EXIF, GPS, ICC) is dropped. Retry-safe: the new bytes
+ * go to a new write-once key (`<storageKey>-p`), and the timeout throws, so the outbox owns retries.
  */
 export async function processImage(fileId: string, now: Date = new Date()): Promise<void> {
   let timer: NodeJS.Timeout | undefined;
@@ -44,7 +38,7 @@ async function run(fileId: string, now: Date): Promise<void> {
   const outMime = f.sniffedMime === null ? undefined : OUTPUT_MIME[f.sniffedMime];
   if (!outMime) return; // not an image — nothing to re-encode
 
-  const sharp = (await import("sharp")).default; // lazy like heic.ts — only the worker pays the load
+  const sharp = (await import("sharp")).default; // lazy like heic.ts: only a process that runs this job pays the load
   const src = await getObject(f.storageKey);
   // A decode failure (e.g. HEVC-encoded HEIC on a build without the codec)
   // throws out of here: failJob backs off, and after maxAttempts the file
@@ -71,15 +65,8 @@ async function run(fileId: string, now: Date): Promise<void> {
 }
 
 /**
- * Post-encode commit: flip the row to the processed object — but only if
- * it is still unprocessed and unpurged. The guard at the top of `run` is
- * up to PROCESS_TIMEOUT_MS stale by now, and a retention purge landing in
- * that window must win: an unconditional UPDATE would resurrect erased
- * bytes under the `-p` key. Zero rows matched → the row is gone/purged
- * (back the just-written object out) or a racing attempt already
- * committed (the `-p` key is live — leave it). Returns whether THIS call
- * committed; only then may the caller delete the old object. Exported for
- * its own tests; production callers reach it only through `processImage`.
+ * A retention purge landing during the encode must win: an unconditional UPDATE would resurrect erased bytes. Only
+ * when this returns true may the caller delete the old object.
  */
 export async function commitProcessed(fileId: string, newKey: string, size: number, sniffedMime: string, now: Date): Promise<boolean> {
   const rows = await db

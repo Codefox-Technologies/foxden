@@ -1,3 +1,4 @@
+import { OfferMeeting } from "@/components/arctic/offer-meeting";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -24,7 +25,7 @@ import {
 import { db } from "@/db/client";
 import { businessTimeZone, env, features } from "@/config/env";
 import { callButtonMode, withCape } from "@/modules/calls/cape-dial";
-import { requireUser } from "@/lib/session";
+import { recordTitle, requireUser } from "@/lib/session";
 import { enumParam, hrefWith } from "@codefox/shared/list/params";
 import { getLeadDetail } from "@/modules/leads/repository";
 import { getAttributionOptions } from "@/modules/partners/repository";
@@ -44,6 +45,7 @@ import { pageParam } from "@/lib/pager";
 import { AgentFeedbackButton } from "@/components/agent-feedback";
 import { Popup } from "@/components/popup";
 import { GooglePanel } from "@/components/google-panel";
+import { SwiftCard } from "@/components/swift/card";
 import { CompanyMark } from "@/components/company-mark";
 import { RecordActivity } from "@/components/record/activity";
 import { RecordCommitments, type Attention } from "@/components/record/commitments";
@@ -55,6 +57,7 @@ import { StageTimesCard } from "@/components/record/stage-times";
 import { recordCycleTimes } from "@/modules/reporting/cycle-times";
 import { ContactChips, Fact, Facts, MetricStrip, RecordCard, RecordColumns, RecordHeader, Unset } from "@/components/record/parts";
 import { FieldsCard } from "@/components/record/custom-fields";
+import { AgreedCard } from "@/components/agreed/card";
 import { recordColumn } from "@/components/record/layout";
 import { LayoutEditing } from "@/components/record/layout-editor";
 import { layoutFor } from "@/modules/settings/record-cards";
@@ -81,10 +84,11 @@ import { EnrichButton } from "@/components/enrich-button";
 import { TestBadge } from "@/components/test-record";
 import { MeetingsBox } from "@/components/meetings-box";
 import { AddMeetingForm, MeetingOutcomeForm } from "@/components/meeting-forms";
+import { nextMeetings } from "@/modules/integrations/arctic/booking";
 import { listLeadMeetings } from "@/modules/meetings/service";
 import { unrecordedMeeting } from "@/modules/meetings/rules";
 import { CallButton } from "../../contacts/call-button";
-import { normalizePhone } from "@/common/normalize";
+import { dialState } from "@/modules/calls/blocked-numbers";
 import { cloudtalkApiReady } from "@/modules/calls/click-to-call";
 import { getSettings } from "@/modules/settings/registry";
 import { renameOpportunity } from "@/modules/leads/noun";
@@ -120,8 +124,13 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const [detail, t] = await Promise.all([leadDetail(id), getTranslations("leads.detail")]);
-  return { title: detail?.contactName || detail?.email || t("untitled") };
+  const t = await getTranslations("leads.detail");
+  return {
+    title: await recordTitle(async () => {
+      const detail = await leadDetail(id);
+      return detail?.contactName || detail?.email;
+    }, t("untitled")),
+  };
 }
 
 export default async function LeadDetailPage({
@@ -160,7 +169,7 @@ export default async function LeadDetailPage({
     detail;
   const activityPages = pageParam(query.t);
   const activityLimit = ACTIVITY_PAGE_SIZE * activityPages;
-  const [timeline, contactRow, attribution, canApiCall, tasks, settings, moves, meetings, cycle, choices, looks, lists, stages] =
+  const [timeline, contactRow, attribution, canApiCall, tasks, settings, moves, meetings, cycle, choices, looks, lists, stages, booked] =
     await Promise.all([
     timelineFor(db, { contactId: lead.contactId }, activityLimit),
     getContactWithCompany(db, lead.contactId),
@@ -188,12 +197,13 @@ export default async function LeadDetailPage({
     recordCycleTimes(db, { leadId: lead.id }),
     // What converting can join instead of minting a second opportunity.
     leadStages(db).then((all) => (all.find((s) => s.key === lead.status)?.converts ? convertChoices(db, lead.id) : undefined)),
-    // Settings → Picklists' labels and colours for the source and size shown here.
+    // Settings → Fields and lists' labels and colours for the source and size shown here.
     picklistLooks(db),
     // The call outcomes and disqualify reasons, as the instance orders and names them (Anselm).
     optionLists(db),
     // The stage bar's order is the lead stage list's.
     leadStages(db),
+    nextMeetings(db, { contactId: lead.contactId }),
   ]);
   const lastMove = moves[0];
   const reasons = offeredOptions(lists.disqualify_reason);
@@ -220,9 +230,8 @@ export default async function LeadDetailPage({
       : null;
   // Click-to-call: normalise each shown number, and hide the button on a
   // Do-Not-Call contact (the server re-checks DNC regardless).
-  const callMobile = contact.doNotCall ? null : normalizePhone(phone);
-  const callDirect = contact.doNotCall ? null : normalizePhone(directPhone);
-  const callHq = contact.doNotCall ? null : normalizePhone(hqPhone);
+  const dial = await dialState(db, { id: lead.contactId, phone, directPhone, hqPhone, doNotCall: contact.doNotCall });
+  const { phone: callMobile, directPhone: callDirect, hqPhone: callHq } = dial;
   // The header's Call rings the person first: their mobile, then their own
   // line, then the switchboard.
   const firstNumber = callMobile
@@ -274,13 +283,11 @@ export default async function LeadDetailPage({
     label: stage(step.stage),
     dwell: dwellLabel(step.dwellMs),
     dwellMs: step.dwellMs,
-    when: formatDate(step.at, locale),
-    by: step.truncated
-      ? tr("journey.earlierHidden")
-      : step.origin
-        ? t("detail.trailCreated")
-        : movedBy(step.source, step.actorName),
+    at: step.at,
+    by: step.truncated || step.origin ? null : movedBy(step.source, step.actorName),
     auto: Boolean(step.source),
+    machine: Boolean(step.source) || !step.actorName,
+    note: step.truncated ? tr("journey.earlierHidden") : step.origin ? t("detail.trailCreated") : undefined,
   }));
   const working = isWorkingStage(lead.status);
   const journeyRaw = journeySteps(trailSteps, ladderOf(stages), lead.status);
@@ -302,7 +309,7 @@ export default async function LeadDetailPage({
   const converts = convertsAt.includes(lead.status);
   // The way to the opportunity: its link once converted; at Discovery sat the
   // button beside the journey; before that, the stage conversion waits for, by
-  // this workspace's name for it (its own words, else Settings → Options').
+  // this workspace's name for it (its own words, else Settings → Workspace's).
   const finaleMeta = converted ? (
     <Link href={`/deals/${lead.qualifiedDealId}`} className="block font-medium text-accent-700 hover:underline">
       {dealTitle ?? t("viewDeal")} ↗
@@ -375,15 +382,20 @@ export default async function LeadDetailPage({
   const linkedin = externalHref(linkedinUrl);
 
   // The relationship in five numbers.
-  const conversations = { calls: 0, emails: 0, meetings: 0 };
+  const conversations = { calls: 0, emails: 0, meetings: 0, linkedin: 0 };
   for (const item of timeline) {
     const group = touchGroup(item, now);
     if (group) conversations[group] += 1;
   }
-  const touchpoints = conversations.calls + conversations.emails + conversations.meetings;
-  const nextMeeting = meetings.meetings
-    .filter((m) => m.outcome === "upcoming" && m.scheduledAt > now)
-    .sort((a, b) => a.scheduledAt.getTime() - b.scheduledAt.getTime())[0];
+  const touchpoints = conversations.calls + conversations.emails + conversations.meetings + conversations.linkedin;
+  // The soonest still to come, whoever heard of it first: the Meetings card, or the timeline (a time booked in Arctic).
+  const toCome = meetings.meetings.filter((m) => m.outcome === "upcoming" && m.scheduledAt > now);
+  // One the card holds is the card's to say, whatever became of it: a cancelled one is not still to come.
+  const bookedApart = booked.find((b) => !meetings.meetings.some((m) => Math.abs(m.scheduledAt.getTime() - b.at.getTime()) < 30 * 60_000)) ?? null;
+  const upcoming = [
+    ...toCome.map((m) => ({ at: m.scheduledAt, href: "#meetings" })),
+    ...(bookedApart ? [{ at: bookedApart.at, href: `#activity-${bookedApart.id}` }] : []),
+  ].sort((a, b) => a.at.getTime() - b.at.getTime())[0];
   const zone = businessTimeZone();
   const meetingDay = (at: Date) =>
     new Intl.DateTimeFormat(dateLocale(), { weekday: "short", day: "numeric", month: "short", timeZone: zone }).format(at);
@@ -500,6 +512,7 @@ export default async function LeadDetailPage({
                   {t("detail.emailNow")}
                 </a>
               ) : null}
+              <OfferMeeting record={{ kind: "lead", id: lead.id }} />
               {logActivity("default")}
               <Popup size="default" label={tcm("edit")} title={t("detail.editTitle")} description={t("detail.editDescription")} dialogSize="lg">
                 {editForm}
@@ -508,7 +521,9 @@ export default async function LeadDetailPage({
               <RecordMenu
                 kind="lead"
                 id={lead.id}
-                doNotCall={{ contactId: lead.contactId, on: contact.doNotCall }}
+                doNotCall={{ contactId: lead.contactId, on: dial.doNotCall }}
+                switchboardRefused={dial.switchboardRefused || dial.refusedFor.switchboard.length > 0}
+                refusedForClient={dial.refusedFor.person.length > 0}
                 admin={user.role === "admin"}
                 isTest={lead.isTest}
                 flaggedCompany={flaggedCompany}
@@ -539,7 +554,9 @@ export default async function LeadDetailPage({
               {/* The channel cased as the leads table shows it ("Manual"). */}
               <span>{humanizeOption(lead.source)}</span>
               <span>{t("detail.receivedAgo", { ago: timeAgo(lead.createdAt) })}</span>
-              {contact.doNotCall ? <Badge tone="serious">{t("detail.doNotCall")}</Badge> : null}
+              {dial.doNotCall ? <Badge tone="serious">{dial.flaggedBy ? t("detail.flaggedDoNotCall", { provider: dial.flaggedBy }) : t("detail.doNotCall")}</Badge> : null}
+              {dial.switchboardRefused ? <Badge tone="serious">{t("detail.switchboardDoNotCall")}</Badge> : null}
+              {dial.notFor.length ? <Badge tone="serious">{t("detail.clientDoNotCall", { clients: dial.notFor.join(", ") })}</Badge> : null}
             </>
           }
           chips={
@@ -676,11 +693,11 @@ export default async function LeadDetailPage({
             key: "nextMeeting",
             icon: CalendarClock,
             label: t("detail.tiles.nextMeeting"),
-            value: nextMeeting ? meetingDay(nextMeeting.scheduledAt) : t("detail.tiles.noMeeting"),
-            hint: nextMeeting
-              ? t("detail.tiles.nextMeetingHint", { time: meetingTime(nextMeeting.scheduledAt), ago: timeAgo(nextMeeting.scheduledAt) })
+            value: upcoming ? meetingDay(upcoming.at) : t("detail.tiles.noMeeting"),
+            hint: upcoming
+              ? t("detail.tiles.nextMeetingHint", { time: meetingTime(upcoming.at), ago: timeAgo(upcoming.at) })
               : null,
-            href: "#meetings",
+            href: upcoming?.href ?? "#meetings",
           },
           {
             key: "touchpoints",
@@ -744,6 +761,7 @@ export default async function LeadDetailPage({
               <MeetingsBox
                 leadId={lead.id}
                 meetings={meetings.meetings}
+                booked={bookedApart}
                 rebookOverdue={meetings.rebookOverdue}
                 nextSteps={meetings.nextSteps}
                 canConfirm={user.role === "admin" || lead.ownerId === user.id}
@@ -751,6 +769,8 @@ export default async function LeadDetailPage({
                 reasons={reasons}
               />
             </RecordCard>,
+            // What was agreed with them in Arctic, as on an opportunity; once converted, it is read there.
+            agreed: decided ? null : <AgreedCard on={{ contactId: lead.contactId }} />,
           }, editing)
         }
         facts={
@@ -870,6 +890,10 @@ export default async function LeadDetailPage({
               <RecordCard title={tc("new.notes")} head={pencil(t("detail.editNotes"))}>
                 <p className="px-5 py-4 text-sm break-words whitespace-pre-wrap text-muted-foreground">{contact.notes}</p>
               </RecordCard>
+            ) : null,
+
+            swift: features.growthLink() ? (
+              <SwiftCard contactId={lead.contactId} userId={user.id} score={{ score: contact.growthScore, band: contact.growthScoreBand, url: contact.growthScoreUrl }} />
             ) : null,
 
             google: features.mailSync() ? <GooglePanel leadId={lead.id} /> : null,

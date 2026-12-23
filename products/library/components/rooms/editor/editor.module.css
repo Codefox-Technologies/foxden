@@ -193,10 +193,6 @@
   display: block;
 }
 
-.headingRow {
-  min-width: 0;
-}
-
 .headingInput {
   max-width: 100%;
   font-weight: 600;
@@ -571,7 +567,6 @@
 .hiddenList,
 .pickList,
 .readers,
-.events,
 .questions,
 .people {
   list-style: none;
@@ -760,12 +755,6 @@
   font-size: var(--fx-text-sm);
 }
 
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--fx-space-1);
-}
-
 .renew {
   grid-column: 1 / -1;
   display: flex;
@@ -792,20 +781,6 @@
 
 .readerWhen {
   flex: none;
-  color: var(--fx-muted);
-}
-
-.events {
-  gap: var(--fx-space-3);
-  font-size: var(--fx-text-sm);
-}
-
-.events li {
-  display: flex;
-  flex-direction: column;
-}
-
-.events small {
   color: var(--fx-muted);
 }
 

@@ -8,9 +8,9 @@ import { cx } from './cx';
 import { useLocale } from './locale';
 import { allState, prunePicked, runBulkAction, toggleAll, togglePick, type BulkAction } from './bulk-select';
 
-/** Selection belongs to the displayed, eligible ids. A provider connects boxes
- * to one hook without a DOM id convention. Controlled selections report prunes
- * too, so a filter can never leave an invisible record in a bulk action.
+/**
+ * Selection belongs to the displayed, eligible ids. Controlled selections report prunes too, so a filter can never
+ * leave an invisible record in a bulk action.
  */
 export interface BulkSelectOptions {
   /** Controlled set of selected eligible row IDs. */
@@ -156,8 +156,8 @@ export function BulkBar({ count, total, note, onClear, actions, className, ref, 
   const bar = useRef<HTMLDivElement>(null);
   const holds = useRef(false);
   const shown = count > 0;
-  // Where focus goes home is read while the bar is drawn; by the time it leaves, React may
-  // already have detached it, and a removed element fires no blur, so `holds` still knows.
+  // Where focus goes home is read while the bar is drawn: by the time it leaves, React may have detached it, and a
+  // removed element fires no blur, so `holds` still knows.
   useLayoutEffect(() => {
     if (!shown) return;
     const frame = bar.current?.closest('.fx-table-frame') ?? bar.current?.parentElement;
@@ -185,8 +185,10 @@ export function BulkBar({ count, total, note, onClear, actions, className, ref, 
       onFocus={event => { props.onFocus?.(event); holds.current = true; }} onBlur={event => { props.onBlur?.(event); if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node)) holds.current = false; }}>
       <span className="fx-bulk-count">{m.selectedCount(count)}<span className="fx-table-caption-hidden">{m.ofTotal(total)}</span></span>
       {note != null && <span className="fx-bulk-note">{note}</span>}
-      {/* Busy is aria-disabled, not disabled: the pressed action keeps its focus while it runs,
-          and a confirmation's dialog has somewhere to give it back to. */}
+      {/*
+       * Busy is aria-disabled, not disabled: the pressed action keeps its focus, and a confirmation's dialog has
+       * somewhere to give it back to.
+       */}
       <div className="fx-bulk-actions">{actions.map(action => <Button key={action.label} size="sm" variant={action.destructive ? 'danger' : 'secondary'} disabled={action.disabled} aria-disabled={busy || undefined} onClick={() => void act(action)}>{action.icon}{action.label}</Button>)}
         <Button size="sm" variant="ghost" aria-disabled={busy || undefined} onClick={() => { if (!lock.current) onClear(); }}>{m.clearSelection}</Button>
       </div>

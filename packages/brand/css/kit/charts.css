@@ -11,15 +11,18 @@
   .fx-chart-frame { min-width: 0; box-sizing: border-box; width: calc(100% + 8px); margin-inline: -4px; padding: 4px; overflow-x: auto; contain: inline-size; }
   .fx-chart-mark { fill: var(--fx-chart-colour, var(--fx-accent)); }
   .fx-chart-line { fill: none; stroke: var(--fx-chart-colour, var(--fx-accent)); stroke-width: 2px; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-  .fx-chart-area { fill: var(--fx-chart-colour, var(--fx-accent)); fill-opacity: 0.1; }
   .fx-chart-dot { fill: var(--fx-chart-colour, var(--fx-accent)); stroke: var(--fx-surface); stroke-width: 2px; vector-effect: non-scaling-stroke; }
   .fx-chart-average { stroke: var(--fx-grey-mark, var(--fx-muted)); stroke-dasharray: 6 4; }
   .fx-chart-back { fill: var(--fx-grey-mark, var(--fx-muted)); fill-opacity: 1; }
-  .fx-chart-gap { stroke: var(--fx-surface); stroke-width: 4px; vector-effect: non-scaling-stroke; }
   .fx-chart-grid { stroke: var(--fx-line-soft); stroke-width: 1px; vector-effect: non-scaling-stroke; }
   .fx-chart-axis, .fx-chart-value { fill: var(--fx-muted); font-family: var(--fx-font-body, "Source Sans 3"), sans-serif; font-size: 12px; font-variant-numeric: tabular-nums; }
   .fx-chart-value { fill: var(--fx-ink); }
   .fx-chart-leader { stroke: var(--fx-grey-mark, var(--fx-muted)); stroke-width: 1px; fill: none; vector-effect: non-scaling-stroke; }
+  /* Marks under the axis: a note in the grey mark, a send in the accent; a small diamond on a tick. */
+  .fx-chart-mark-tick { stroke: var(--fx-grey-mark, var(--fx-muted)); stroke-width: 1px; fill: none; vector-effect: non-scaling-stroke; }
+  .fx-chart-mark-head { fill: var(--fx-grey-mark, var(--fx-muted)); stroke: var(--fx-surface); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+  .fx-chart-mark-send .fx-chart-mark-tick { stroke: var(--fx-accent); }
+  .fx-chart-mark-send .fx-chart-mark-head { fill: var(--fx-accent); }
   .fx-chart-scroll { min-width: 0; max-width: 100%; overflow-x: auto; padding: 4px; }
   .fx-chart-full { flex: none; }
   .fx-chart-now { position: absolute; top: 10%; bottom: 14.2857%; left: 8%; right: 23.3333%; pointer-events: none; }
@@ -38,10 +41,6 @@
   .fx-chart-key { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 2px; background: var(--fx-chart-colour, var(--fx-accent)); }
   .fx-chart-key-line { width: 16px; height: 0; border-top: 2px solid var(--fx-chart-colour, var(--fx-accent)); border-radius: 0; background: none; }
   .fx-chart-key-dashed { border-top-style: dashed; }
-  .fx-chart-hbars { display: grid; gap: 8px; min-width: 0; position: relative; }
-  .fx-chart-hrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) max-content; gap: 12px; align-items: center; min-height: 32px; }
-  .fx-chart-row-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-  .fx-chart-row-value { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .fx-chart-htrack { height: 24px; }
   .fx-chart-funnel { display: grid; grid-auto-rows: 1fr; gap: 12px; min-width: 0; position: relative; }
   .fx-chart-funnel-row { display: grid; gap: 4px; }
@@ -49,15 +48,9 @@
   .fx-chart-row-head > span:first-child { flex: 1; min-width: 0; overflow-wrap: break-word; }
   .fx-chart-row-head > span:last-child { font-size: 12px; color: var(--fx-muted); }
   .fx-chart-peak { margin-inline-start: 8px; font-size: 12px; font-weight: 600; color: var(--fx-ink); }
-  .fx-chart-donut-layout { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; min-width: 0; }
-  .fx-chart-donut-layout > .fx-chart-legend { flex: 1 1 140px; flex-direction: column; align-items: flex-start; }
-  .fx-chart-donut { flex: none; }
-  .fx-chart-ring-track { fill: none; stroke: var(--fx-line-soft); stroke-width: 24; }
-  .fx-chart-donut-total { position: absolute; inset: 30% 15%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; pointer-events: none; color: var(--fx-muted); font-size: 12px; }
-  .fx-chart-donut-total strong { color: var(--fx-ink); font-family: var(--fx-font-display, "Sora"), sans-serif; font-weight: 600; font-size: 28px; font-variant-numeric: tabular-nums; }
-  .fx-chart-donut-total > span { max-width: 100%; text-align: center; overflow-wrap: break-word; }
   .fx-chart-data { min-width: 0; color: var(--fx-muted); }
   .fx-chart-data > summary { display: inline-flex; align-items: center; gap: 6px; list-style: none; --fx-disclosure-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E"); width: fit-content; cursor: pointer; border-radius: var(--fx-radius); padding: 6px 4px; font-size: 12px; white-space: nowrap; }
+  @media (pointer: coarse) { .fx-chart-data > summary { box-sizing: border-box; min-height: var(--fx-control-h); } }
   .fx-chart-data > summary:hover { color: var(--fx-accent-ink); background: var(--fx-hover, var(--fx-surface-2)); }
   .fx-chart-data > summary:active { box-shadow: inset 0 0 0 1px var(--fx-accent); }
   .fx-chart-data > summary:focus-visible, .fx-chart-tip-layer:focus-visible, .fx-chart-scroll:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
@@ -87,13 +80,6 @@
   .fx-chart-tip-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
   .fx-chart-tip-row strong { color: var(--fx-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
   .fx-chart-tip-row > span { color: var(--fx-muted); overflow-wrap: break-word; }
-  .fx-chart-gauge { flex: none; }
-  .fx-chart-gauge-track { fill: none; stroke: var(--fx-accent-soft); stroke-width: 12px; }
-  .fx-chart-gauge-fill { fill: none; stroke: var(--fx-accent); stroke-width: 12px; }
-  .fx-chart-gauge-value { fill: var(--fx-ink); font-family: var(--fx-font-display, "Sora"), sans-serif; font-weight: 600; font-size: 28px; }
-  .fx-chart-cell-paper { fill: var(--fx-surface); }
-  .fx-chart-skeleton { display: grid; gap: 16px; color: var(--fx-muted); font-size: 13px; }
-  .fx-chart-skeleton > div { min-height: 180px; border-radius: var(--fx-radius); background: var(--fx-grey-soft, var(--fx-surface-2)); }
   .fx-chart-part-labels { display: flex; min-width: 0; color: var(--fx-muted); font-size: 12px; }
   .fx-chart-part-labels > span { box-sizing: border-box; padding-inline: 2px; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .fx-chart-direct-label { pointer-events: none; font-size: 13px; }
@@ -101,6 +87,7 @@
   .fx-chart-funnel-detailed .fx-chart-lost { fill: var(--fx-grey-soft, var(--fx-surface-2)); stroke: var(--fx-line); stroke-width: 1px; }
   .fx-chart-heat-value { fill: var(--fx-ink); font-family: var(--fx-font-body, "Source Sans 3"), sans-serif; font-size: 13px; font-variant-numeric: tabular-nums; }
   .fx-chart-heat-value[data-text="white"] { fill: var(--fx-accent-fill-ink); }
+  .fx-chart-heat-empty { fill: none; stroke: var(--fx-line); stroke-dasharray: 3 3; }
   .fx-chart-band { fill: var(--fx-sunken, var(--fx-surface-2)); }
   .fx-chart-bracket { stroke: var(--fx-chart-colour, var(--fx-accent)); stroke-width: 2px; fill: none; }
   .fx-chart-zero { stroke: var(--fx-control-line, var(--fx-line)); stroke-width: 1px; stroke-dasharray: 3 3; }
@@ -113,16 +100,14 @@
      the diverging pair's positive pole (charts never wear the status tones).
      Text on a bar takes white or a near-ink from the bar's own lightness, so it holds AA on any series. */
   .fx-chart-step { display: inline-grid; place-items: center; box-sizing: border-box; width: 22px; height: 22px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius-sm, 4px); color: var(--fx-muted); font: 500 12px/1 var(--fx-font-body, "Source Sans 3"), sans-serif; font-variant-numeric: tabular-nums; }
-  .fx-chart-rung[data-end] .fx-chart-step { border-color: var(--fx-line-strong); color: var(--fx-ink); }
   /* The HTML charts fill their host, even a start-aligned one, and are the frame their rows query. */
   .fx-chart-fill { inline-size: 100%; min-inline-size: 0; }
-  .fx-chart-funnel-compact, .fx-chart-ranked, .fx-chart-diverge { container: fx-rungs / inline-size; inline-size: 100%; min-inline-size: 0; box-sizing: border-box; max-width: 100%; }
-  .fx-chart-funnel-compact, .fx-chart-ranked { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-  .fx-chart-rung, .fx-chart-ranked-row { display: grid; align-items: center; gap: 10px; min-height: 22px; }
+  .fx-chart-funnel-compact, .fx-chart-diverge { container: fx-rungs / inline-size; inline-size: 100%; min-inline-size: 0; box-sizing: border-box; max-width: 100%; }
+  .fx-chart-funnel-compact { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .fx-chart-rung { display: grid; align-items: center; gap: 10px; min-height: 22px; }
   .fx-chart-rung { grid-template-columns: 22px minmax(0, 32%) minmax(0, 1fr) 6.5rem; }
-  .fx-chart-ranked-row { grid-template-columns: 22px minmax(0, 32%) minmax(0, 1fr) 4.5rem; }
-  :is(.fx-chart-rung-label, .fx-chart-ranked-label, .fx-chart-diverge-label) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fx-ink); font: 600 14px/1.4 var(--fx-font-body, "Source Sans 3"), sans-serif; }
-  :is(.fx-chart-rung-track, .fx-chart-ranked-track) { display: flex; min-width: 0; height: 20px; overflow: hidden; border-radius: var(--fx-radius-sm, 4px); background: var(--fx-grey-soft, var(--fx-surface-2)); }
+  :is(.fx-chart-rung-label, .fx-chart-diverge-label) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fx-ink); font: 600 14px/1.4 var(--fx-font-body, "Source Sans 3"), sans-serif; }
+  .fx-chart-rung-track { display: flex; min-width: 0; height: 20px; overflow: hidden; border-radius: var(--fx-radius-sm, 4px); background: var(--fx-grey-soft, var(--fx-surface-2)); }
   :is(.fx-chart-rung-bar, .fx-chart-diverge-part) { color: var(--fx-ink); color: oklch(from var(--fx-chart-colour, var(--fx-accent)) clamp(0.2, (0.6 - l) * 100, 1) 0 0); font: 600 12px/1 var(--fx-font-body, "Source Sans 3"), sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .fx-chart-rung-bar { box-sizing: border-box; display: flex; align-items: center; min-width: fit-content; padding-inline: 6px; border-radius: inherit; background: var(--fx-chart-colour, var(--fx-accent)); }
   .fx-chart-rung-bar[data-zero] { min-width: 0; background: none; color: var(--fx-muted); }
@@ -131,10 +116,7 @@
   .fx-chart-rung-bar:has(+ .fx-chart-rung-lost) { border-start-end-radius: 0; border-end-end-radius: 0; }
   .fx-chart-rung-lost { flex: none; border-start-end-radius: inherit; border-end-end-radius: inherit; background: repeating-linear-gradient(135deg, var(--fx-chart-colour, var(--fx-accent)) 0 2px, transparent 2px 5px); }
   .fx-chart-rung[data-peak] .fx-chart-rung-share > .fx-chip { color: var(--fx-ink); font-weight: 600; }
-  :is(.fx-chart-rung-share, .fx-chart-ranked-mean) { justify-self: end; color: var(--fx-muted); font: 400 13px/1.4 var(--fx-font-body, "Source Sans 3"), sans-serif; white-space: nowrap; }
-  .fx-chart-ranked-mean > strong { color: var(--fx-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
-  .fx-chart-ranked-part { box-sizing: border-box; height: 100%; border-inline-end: 2px solid var(--fx-surface); background: var(--fx-chart-colour, var(--fx-accent)); }
-  .fx-chart-ranked-part:last-child { border-inline-end: 0; }
+  .fx-chart-rung-share { justify-self: end; color: var(--fx-muted); font: 400 13px/1.4 var(--fx-font-body, "Source Sans 3"), sans-serif; white-space: nowrap; }
 
   /* A diverging stacked bar centred on neutral: one scale for every row, so the centre stands in one place. */
   .fx-chart-diverge { display: grid; gap: 6px; }
@@ -153,8 +135,8 @@
 
   /* Under a 420px frame a row's name and its words take one line and the bar the full width below them. */
   @container fx-rungs (width < 420px) {
-    :is(.fx-chart-rung, .fx-chart-ranked-row) { grid-template-columns: 22px minmax(0, 1fr) auto; row-gap: 4px; }
-    :is(.fx-chart-rung-track, .fx-chart-ranked-track) { grid-column: 2 / -1; grid-row: 2; }
+    .fx-chart-rung { grid-template-columns: 22px minmax(0, 1fr) auto; row-gap: 4px; }
+    .fx-chart-rung-track { grid-column: 2 / -1; grid-row: 2; }
     .fx-chart-diverge .fx-chart-diverge-row, .fx-chart-diverge[data-net] .fx-chart-diverge-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; }
     .fx-chart-diverge-track { grid-column: 1 / -1; grid-row: 2; }
     .fx-chart-diverge-axis { grid-template-columns: minmax(0, 1fr); }

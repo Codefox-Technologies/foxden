@@ -1,12 +1,8 @@
 import { createPurposeKeys } from "@codefox/shared/crypto/purpose-keys";
 import { config } from "@/lib/config";
 
-// WhatsApp credentials at rest (the access token, the app secret that verifies webhooks, and the verify token) as
-// AES-256-GCM boxes under their own purpose key derived from APP_SECRET.
-//
-// A separate purpose from Slack's, not a shared one. A purpose key is a wire format — change it and every stored box
-// stops opening — and sealing a Meta token under `slack-credentials` would mean one connector's key rotation
-// silently invalidated the other's credentials. The duplication here is two lines; the coupling would not be.
+// AES-256-GCM boxes under a purpose key derived from APP_SECRET. The purpose is separate from Slack's and must not
+// change: change a purpose key and every stored box stops opening.
 type Purpose = "whatsapp-credentials";
 const keys = createPurposeKeys<Purpose>({ secret: () => config().APP_SECRET, servicePrefix: "codefox-communications", keyVersion: 1 });
 

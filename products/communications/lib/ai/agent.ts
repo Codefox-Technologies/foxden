@@ -13,23 +13,17 @@ import { afterHandoffGate, autoActive, policyRow, runInvalidReason, type PolicyR
 import { lockAiConversation } from "./service";
 import type { AiCitation, AiRunRow } from "./types";
 
-// Every ownership transition away from the agent retires the agent's pending
-// runs for the conversation here, not in the worker: a run that finalised
-// after a later return-to-agent would otherwise see an agent-held conversation
-// and hand it off, undoing the return. The run the worker is finalising in the
-// same transaction owns its own terminal state and is left alone. Caller holds
-// the conversation lock. The reason is written to the runs and their usage.
-export async function retireAgentRuns(tx: Database, conversationId: string, reason: string, exceptRunId?: string): Promise<void> {
+// Every ownership transition away from the agent retires its pending runs here, not in the worker: a run that
+// finalised after a later return-to-agent would hand the conversation off again. The run the worker is finalising in
+// the same transaction is left alone. Caller holds the conversation lock.
+async function retireAgentRuns(tx: Database, conversationId: string, reason: string, exceptRunId?: string): Promise<void> {
   const retired = await tx.execute(sql`update ai_runs set state = 'stale', reason = ${reason}, completed_at = clock_timestamp()
     where conversation_id = ${conversationId} and origin = 'agent' and state in ('queued', 'running')
     ${exceptRunId ? sql`and id <> ${exceptRunId}` : sql.empty()} returning id`);
   if (retired.length) await tx.execute(sql`update ai_usage set outcome = ${reason} where run_id in (${sql.join(retired.map((run) => sql`${run.id}`), sql`, `)})`);
 }
 
-// Handoff is one transactional operation: people take the conversation, the
-// visitor is told once with the policy's message, and the reason is audited.
-// Caller holds the conversation lock. Returns false when already people-held.
-// The worker passes the run it is finalising; the trigger's handoffs pass none.
+// Caller holds the conversation lock. The worker passes the run it is finalising; the trigger's handoffs pass none.
 export async function handoff(tx: Database, conversationId: string, reason: string, policy: PolicyRow, exceptRunId?: string): Promise<boolean> {
   const flipped = await tx.execute(sql`
     update conversations set handled_by = 'people', status = case when status = 'resolved' then status else 'waiting' end,
@@ -51,10 +45,8 @@ export async function handoff(tx: Database, conversationId: string, reason: stri
   return true;
 }
 
-// The trigger: a visitor message in an agent-held conversation of an active auto
-// inbox enqueues one agent run. Caller holds the conversation lock inside the
-// visitor transaction, after the message and its version bump. Never throws at
-// the visitor: every path that does not queue reports why.
+// Caller holds the conversation lock inside the visitor transaction, after the message and its version bump. Never
+// throws at the visitor.
 export async function enqueueAgentRun(tx: Database, conversationId: string): Promise<"queued" | "skipped" | "handed_off"> {
   const rows = await tx.execute(sql`select inbox_id, version, handled_by, status from conversations where id = ${conversationId}`);
   const conversation = rows[0];
@@ -73,10 +65,8 @@ export async function enqueueAgentRun(tx: Database, conversationId: string): Pro
   const running = await tx.execute(sql`select 1 from ai_runs where conversation_id = ${conversationId} and kind = 'reply' and state in ('queued', 'running')`);
   if (running.length) return "skipped";
   const day = String((await tx.execute(sql`select (clock_timestamp() at time zone 'UTC')::date::text as day`))[0].day);
-  // The inbox's limit on agent replies per UTC day: how many visitors a day
-  // this inbox's agent answers unreviewed before people take over. A product
-  // rule set per inbox in AI settings, not an AI cost cap (Codefox Admin's
-  // per-app limits own spend, and cannot tell one inbox from another).
+  // A product rule set per inbox, in UTC days, not an AI cost cap: Admin's limits own spend, and cannot tell one
+  // inbox from another.
   const reservation = await tx.execute(sql`
     insert into ai_daily_budgets (scope, day, reserved) values (${`auto:${String(conversation.inbox_id)}`}, ${day}::date, 1)
     on conflict (scope, day) do update set reserved = ai_daily_budgets.reserved + 1
@@ -99,28 +89,18 @@ export async function enqueueAgentRun(tx: Database, conversationId: string): Pro
   return "queued";
 }
 
-// The mirror of the reservation in enqueueAgentRun: a superseded run's unit
-// goes back before the requeue reserves again, so a burst of visitor messages
-// costs one unit net, exactly as one message did. The reserved check (between
-// 1 and 200) forbids storing 0, so a one-unit row is deleted instead of
-// decremented.
+// The mirror of the reservation in enqueueAgentRun: a superseded run's unit goes back before the requeue reserves
+// again, so a burst of visitor messages costs one unit. The reserved check (between 1 and 200) forbids 0, so a
+// one-unit row is deleted.
 async function releaseAgentRunReservation(tx: Database, run: AiRunRow): Promise<void> {
   const scope = `auto:${run.inbox_id}`;
   await tx.execute(sql`delete from ai_daily_budgets where scope = ${scope} and day = (clock_timestamp() at time zone 'UTC')::date and reserved = 1`);
   await tx.execute(sql`update ai_daily_budgets set reserved = reserved - 1 where scope = ${scope} and day = (clock_timestamp() at time zone 'UTC')::date and reserved > 1`);
 }
 
-// A run superseded by newer visitor messages is audited and requeued through
-// the ordinary trigger: the fresh run re-reads the policy, the budget and the
-// after-handoff gate, and answers the latest message. The caller has already
-// ended the old run (stale, reason superseded), so the one-active-run slot is
-// free. Nothing is sent to the visitor for the old run. The release and the
-// requeue run in a nested transaction: a throw rolls back to its savepoint and
-// is audited (agent_supersede_requeue_failed), so the run stays terminal
-// instead of rolling the worker's transaction back to queued and stalling the
-// queue. A skipped requeue — the after-handoff budget skip — falls back to the
-// stale path's dispatch, which sends the still-waiting line once and stays
-// silent otherwise.
+// The caller has already ended the old run, so the one-active-run slot is free.
+// The release and the requeue run in a nested transaction: a throw rolls back to its savepoint, so the run stays
+// terminal instead of rolling the worker's transaction back to queued and stalling the queue.
 export async function supersedeAgentRun(tx: Database, run: AiRunRow): Promise<void> {
   await tx.execute(sql`insert into audit_events (id, conversation_id, actor_user_id, action, details)
     values (${randomUUID()}, ${run.conversation_id}, null, 'agent_superseded', ${JSON.stringify({ aiRunId: run.id, conversationVersion: run.conversation_version })}::jsonb)`);
@@ -141,12 +121,6 @@ export async function supersedeAgentRun(tx: Database, run: AiRunRow): Promise<vo
   if (requeued === "skipped") await dispatchAgentRun(tx, { ...run, state: "stale", reason: "superseded" }, null, "superseded");
 }
 
-// The dispatch rule as a pure function: what the policy does with a finished
-// run, given the run's view and the invalidation check. The worker applies it;
-// the evaluation CLI reports it per case so the corpus measures the same rule.
-// "n/a" is a summary: summaries never dispatch. Otherwise "sent" or
-// "handoff:<reason>". A social, clarify or converse state only exists because
-// validation accepted it under the policy, so it dispatches as a send.
 export function dispatchDecision(view: { kind: string; state: string; reason: string | null; citations: unknown[]; body: string | null }, invalid: string | null): string {
   if (view.kind !== "reply") return "n/a";
   if (view.state === "social" || view.state === "clarify" || view.state === "converse") return invalid ? `handoff:${invalid}` : "sent";
@@ -164,10 +138,7 @@ async function guardExceeded(tx: Database, run: AiRunRow, policy: PolicyRow): Pr
   return Number(today[0].n) >= policy.auto_conversation_guard;
 }
 
-// A non-empty closer line is appended as the final sentence of a sent cited
-// answer; the citations are unaffected. Empty means off. The append happens
-// after validation, so it is capped against the messages body check (10,000
-// characters): a body that would overflow goes out without the closer.
+// Appended after validation, so it is capped against the messages body check (10,000 characters).
 function withCloser(body: string, policy: PolicyRow): string {
   if (!policy.closer_line) return body;
   const closed = `${body} ${policy.closer_line}`;
@@ -182,35 +153,22 @@ async function sendAgentMessage(tx: Database, run: AiRunRow, policy: PolicyRow, 
   return messageId;
 }
 
-// Dispatch is the only place an agent message is written. The worker calls it
-// inside its finalising transaction, after the run row is updated, holding the
-// inbox and conversation locks from lockAiConversation. Every agent run reaches
-// here on every terminal path, so the visitor is never left with a silent
-// withheld run: the reply goes out, or people take the conversation once.
-// `evaluated` is what the completion behind `output` said of the model that
-// answered (DetailedCompletion.evaluated), false when there was none.
+// The only place an agent message is written. The worker calls it inside its finalising transaction, holding the
+// inbox and conversation locks from lockAiConversation. Every run reaches here on every terminal path, so the visitor
+// is never left with a silent withheld run.
 export async function dispatchAgentRun(tx: Database, run: AiRunRow, output: { state: string; body: string | null; citations: AiCitation[]; reason: string | null } | null, failure: string | null, evaluated = false): Promise<"sent" | "handed_off"> {
   const policy = await policyRow(tx, run.inbox_id);
   const conversation = (await tx.execute(sql`select handled_by, status, still_waiting_sent_at from conversations where id = ${run.conversation_id}`))[0];
   if (!conversation) return "handed_off";
 
-  // Only an evaluated model answers visitors, and Culpeo names none itself.
-  // Through Codefox Admin, the gateway says per completion whether the model
-  // it routed to is marked evaluated for Culpeo's reply tier (Admin → AI).
-  // Anything short of a plain yes — Admin
-  // says no, an Admin too old to say, no completion at all — is withheld: the
-  // run reads needs_review with reason model_not_evaluated, as a guard
-  // rejection does, and the paths below hand off or send the still-waiting line.
+  // Only an evaluated model answers visitors. Anything short of a plain yes from Admin (no, an Admin too old to say,
+  // no completion) is withheld as needs_review.
   if ((run.state === "ready" || run.state === "social" || run.state === "clarify" || run.state === "converse") && evaluated !== true) {
     await tx.execute(sql`update ai_runs set state = 'needs_review', reason = 'model_not_evaluated' where id = ${run.id}`);
     run = { ...run, state: "needs_review", reason: "model_not_evaluated" };
   }
 
   if (conversation.handled_by !== "agent") {
-    // After-handoff dispatch: the conversation waits for a person on the agent's
-    // own handoff, and the policy lets the agent keep answering until a staff
-    // member writes. Anything else — a takeover, a resolved conversation, the
-    // flag off — stays silent exactly as today.
     if (conversation.status !== "waiting" || !(await afterHandoffGate(tx, run.conversation_id, policy.answer_after_handoff))) return "handed_off";
     const view = { kind: run.kind, state: run.state, reason: run.reason ?? failure, citations: run.citations, body: output?.body ?? null };
     if (run.state === "ready" && dispatchDecision(view, null) === "sent" && !(await runInvalidReason(tx, run)) && !(await guardExceeded(tx, run, policy))) {
@@ -244,10 +202,6 @@ export async function dispatchAgentRun(tx: Database, run: AiRunRow, output: { st
     return "sent";
   }
 
-  // Social, clarify and converse sends. The model chose the branch; the words
-  // are the policy's social line, or the validated question or conversational
-  // reply (which carries no digit, address or link). All count against the
-  // guard like any send; a converse also extends the conversation's run of them.
   if (run.state === "social" || run.state === "clarify" || run.state === "converse") {
     if (await guardExceeded(tx, run, policy)) {
       // The run carries the rejection too, so run views report guard rather than a guessed staleness.
@@ -309,20 +263,20 @@ export async function returnToAgent(db: Database, actor: StaffUser, conversation
     if (!row) throw notFound();
     const live = await requireKnowledgeInbox(tx, actor, String(row.inbox_id));
     if (Number(row.version) !== expectedVersion) throw new AppError("conversation_changed", 409, "The conversation changed. Refresh and try again.");
+    const [email] = await tx.execute(sql`
+      select 1 from conversations c join channel_identities ci on ci.inbox_id = c.inbox_id and ci.contact_id = c.contact_id and ci.channel = 'email'
+      where c.id = ${conversationId}`);
+    if (email) throw new AppError("email_needs_a_person", 409, "A person answers every email. The agent can write you a draft.");
     const { policy } = await autoActive(tx, String(row.inbox_id));
     if (policy.mode !== "auto") throw new AppError("auto_not_enabled", 409, "This inbox is not in auto mode.");
     if (row.handled_by === "agent") return;
-    // A queued after-handoff run must not outlive the return: left alive it
-    // would go stale on the version bump below, and its dispatch — seeing the
-    // conversation agent-held again — would hand it straight back to people
-    // with a second handoff line.
+    // A queued after-handoff run must not outlive the return: it would go stale on the version bump below, and its
+    // dispatch would hand the conversation back to people with a second handoff line.
     await retireAgentRuns(tx, conversationId, "returned_to_agent");
     // The still-waiting line is per wait: a later handoff may send it once more.
     await tx.execute(sql`update conversations set handled_by = 'agent', still_waiting_sent_at = null, agent_converse_streak = 0, version = version + 1, updated_at = now() where id = ${conversationId}`);
-    // A staff reply draft still pending would occupy the one active reply slot
-    // the agent's trigger checks, so the next visitor message would queue
-    // nothing and the draft would end stale without anyone answering. It is
-    // retired with the return; summaries never dispatch and are left alone.
+    // A pending staff reply draft would occupy the one active reply slot the agent's trigger checks, so the next
+    // visitor message would queue nothing and nobody would answer. Summaries never dispatch and are left alone.
     const retired = await tx.execute(sql`update ai_runs set state = 'stale', reason = 'returned_to_agent', completed_at = clock_timestamp()
       where conversation_id = ${conversationId} and origin = 'staff' and kind = 'reply' and state in ('queued', 'running') returning id`);
     if (retired.length) await tx.execute(sql`update ai_usage set outcome = 'returned_to_agent' where run_id in (${sql.join(retired.map((run) => sql`${run.id}`), sql`, `)})`);

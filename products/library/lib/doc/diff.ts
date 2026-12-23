@@ -1,32 +1,17 @@
 /**
- * The one sequence diff every comparison and merge runs on: lines for the raw diff (`lineDiff`),
- * leaf blocks and words for the reading view (lib/history/diff.ts), top-level blocks for the
- * three-way merge of an outside write (lib/write/merge.ts) and for keeping a live doc's blocks when
- * markdown is applied to it (codec.ts).
- *
- * Myers' algorithm (1986): a shortest edit script in O((N + M) D) steps, D being the number of items
- * added and removed, once the common start and end are set aside. It replaced node-diff3, whose
- * longest common subsequence scans its candidates without bound: cubic on repeated lines (3,000
- * identical lines took 13 s, synchronously, in the app process) and 14 s on an ordinary 5,000-line
- * doc (security review S2).
- *
- * Every diff has a budget of steps, so its worst case is bounded whatever the input: past it the
- * answer is null, and the caller says the comparison is too large to make (or, for a merge, that the
- * whole doc clashes). Pure, so it runs the same in the browser and on the server.
+ * The one sequence diff every comparison and merge runs on (Myers): O((N + M) D) steps, D the items added
+ * and removed. An unbounded diff can block the app process for seconds on repeated lines, so every diff
+ * has a budget of steps, past which the answer is null, and the caller says the comparison is too large
+ * (or, for a merge, that the whole doc clashes).
  */
 
 /**
- * The steps a diff may take: each diagonal tried and each equal pair stepped over. At this budget the
- * worst case measured 40 ms (lib/doc/diff.test.ts prints it), against 13 s for node-diff3 on 3,000
- * repeated lines; it diffs any two texts up to about 1,600 lines added and removed between them (a
- * 40,000-line doc with a hundred lines changed takes 16 ms), and answers null past that.
+ * Each diagonal tried and each equal pair stepped over. The worst case at this budget measured 40 ms; it
+ * diffs texts up to about 1,600 lines apart.
  */
 export const DIFF_BUDGET = 4_000_000;
 
-/**
- * The most items two sides may hold between them, so the work that is linear in them (setting the
- * common start and end aside, numbering the rest) is bounded too: two versions of a 50,000-line doc.
- */
+/** Bounds the work that is linear in the items: two versions of a 50,000-line doc. */
 export const MAX_ITEMS = 100_000;
 
 /** A run both sides share, or a run where they differ (node-diff3's `diffComm` shape). */
@@ -59,10 +44,9 @@ export function diffComm<T>(a: readonly T[], b: readonly T[], budget = DIFF_BUDG
 }
 
 /**
- * GNU diff3's merge of `a` and `b`, each changed from `o`: a change on one side is taken, the same
- * change on both is taken once, and changes on both sides that overlap or touch are a conflict. Null
- * when either side's diff from `o` is past `budget`. The regions are node-diff3's `diff3Merge` (MIT)
- * with `excludeFalseConflicts`, over this diff.
+ * A change on one side is taken, the same change on both is taken once, and changes on both sides that
+ * overlap or touch are a conflict. Null when either side's diff from `o` is past `budget`. The regions are
+ * node-diff3's `diff3Merge` (MIT) with `excludeFalseConflicts`, over this diff.
  */
 export function diff3Merge<T>(a: readonly T[], o: readonly T[], b: readonly T[], budget = DIFF_BUDGET): MergeRegion<T>[] | null {
   const toA = hunks(o, a, budget);

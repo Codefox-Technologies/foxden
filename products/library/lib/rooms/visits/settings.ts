@@ -1,7 +1,3 @@
-/**
- * A room's own alert settings, its owner's and its space managers' to change: which kinds
- * of alert it sends its owner, and the Slack channel they also go to while the operator has set a bot token.
- */
 import { eq } from "drizzle-orm";
 import { slack } from "@/lib/config/env";
 import type { Db } from "@/lib/db/client";

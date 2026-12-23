@@ -11,11 +11,6 @@ import { buttonClass } from "@brand/react/controls";
 import { toastError } from "@brand/react/toast-store";
 import { removePartnerAgreementFileAction } from "../actions";
 
-/**
- * The partner's less frequent actions behind one More button, as on the other
- * record pages: the partnership lead it was converted from, and removing the
- * uploaded agreement file (asked first). With neither there is no button.
- */
 export function PartnerMenu({
   partnerId,
   partnerLeadId,

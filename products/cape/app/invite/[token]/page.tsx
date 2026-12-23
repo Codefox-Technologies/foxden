@@ -11,7 +11,6 @@ const ERRORS: Record<string, string> = {
   rate_limited: "Too many attempts from here. Wait ten minutes, then try again.",
 };
 
-/** The one-time link an admin copied from the Users page (M1 sends no email). */
 export default async function InvitePage({ params, searchParams }: {
   params: Promise<{ token: string }>;
   searchParams: Promise<{ error?: string | string[] }>;
@@ -21,7 +20,6 @@ export default async function InvitePage({ params, searchParams }: {
   const message = typeof error === "string" ? ERRORS[error] ?? ERRORS.invalid : null;
   return (
     <SignInScreen brand={<SignInBrand />} title="Set up your account" intro="You have been invited to Cape Calls. Choose your name and a password." error={message}>
-        {/* The sign-in screen's own form grammar (SignInScreen.tsx): a label holding its field, then the full-width submit. */}
         <form method="post" action="/api/auth/invite">
           <input type="hidden" name="token" value={token} />
           <label className="fx-label fx-screen-field">Name<input className="fx-input fx-input-touch" name="name" autoComplete="name" required maxLength={120} /></label>

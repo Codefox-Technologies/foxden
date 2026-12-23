@@ -1,43 +1,21 @@
 /**
- * The client-material importer (design §8.6, Appendix A.1): the import plan one-client-record §7 made
- * for Fennec (`fennec-client-import-plan` v1, the Decks session's ready plan), pointed at Library's
- * client spaces instead, one per Fennec company.
- *
- * - **Spaces.** Each company's space is the one in the type linked to Fennec companies (`companyType`, 0043;
- *   "Clients" by default) whose `linked_record_id` names it, made if missing: by the importing person, through the import door, on the `org` rung as a Fennec company
- *   is (§8.6), or on `admins` when any of its material is marked confidential (a security finding
- *   about a client's real system): Library has no per-page restriction in phase 1, so the space is
- *   what keeps it to admins, as Fennec keeps confidential documents (`confidential_documents_visible_to`).
- *   A confidential file bound for a space wider than that (one that was already here) is skipped.
- * - **Files.** A Markdown file is a doc page, anything else a file page through the store. A plan's
- *   version chain (`versionOf`, `versionRank`) is one page, its files its versions in rank order; a
- *   chain stops at its first file that cannot be imported, so its versions never come out of order.
- *   The two formats of one document (`pairedWith`) are two pages, each naming the other; when the pair is a doc and a
- *   file in one space, newly paired by this run, the file is marked a rendition of the doc too (H8, 0078). What the plan
- *   knew (the deal, kind, audience, confidential flag, open or locked cut) is kept on the page, in
- *   `pages.client_meta` (0010), where rooms read the cut in phase 2.
- * - **Titles** (`titles.ts`): a doc's frontmatter title, then its first H1, then its file name made
- *   readable (the plan's own title for a doc is that name, made readable more crudely); a file keeps the
- *   plan's title (or its name); a folder is its name made readable. A doc's opening H1 is dropped when
- *   it only repeats its page's title.
- * - **Relative links become Library's** (`links.ts`): a link by path to another file the plan imports
- *   for the same client (or to the doc whose words came in as a PDF's text, `textFrom`) is written
- *   `[[Title|text]]`; one to another client's material, or to anything the plan does not import, stays
- *   as written and is reported.
- * - **Checked at import.** Every file's SHA-256 is checked against the plan (files may have changed
- *   ): a mismatch is skipped and reported, never imported, as is a missing file, a file
- *   with a `review` note a person has not cleared, and anything the plan skipped or refused.
- * - **Through the write path.** Every version is made by `insertVersion` on channel `import`, so
- *   links, search and credential flags apply, and a file is read by the extractor like any upload.
- * - **Each version keeps its file's own time**: the plan's `modifiedAt` for the file when it gives one
- *   (the plan does not), else the file's modified time on disk, never the moment of the
- *   import, so a client space says when its material last changed. A page is as old as its first file.
- * - **A dry run** reads the plan, the files and the database, and writes nothing. A real run is
- *   idempotent: a page is found again by its plan path (`pages.import_key`), and a file already among
- *   its versions (by its bytes' hash) is not imported twice.
- * - **Only an admin imports**, and never into a client space they cannot edit.
+ * Imports client material by plan (`fennec-client-import-plan` v1) into one space per Fennec company.
+ * - A company's space is made if missing, on the `org` rung, or on `admins` when any of its material is
+ * confidential, since the space is what keeps it to admins. A confidential file bound for a wider space is
+ * skipped.
+ * - A plan's version chain is one page. It stops at its first file that cannot be imported, so versions
+ * never come out of order.
+ * - Relative links become `[[Title|text]]` only within the same client; one to another client's material
+ * stays as written and is reported.
+ * - Every file's SHA-256 is checked against the plan: a mismatch, a missing file, or one with an uncleared
+ * `review` note is skipped and reported.
+ * - Each version keeps its file's own time, never the moment of the import.
+ * - Idempotent: a page is found by its plan path (`pages.import_key`), a file by its bytes' hash. A dry
+ * run writes nothing.
+ * - Only an admin imports, and never into a client space they cannot edit.
  */
 import { createHash } from "node:crypto";
+import { sha256Hex } from "@codefox/shared/auth/tokens.ts";
 import { isUtf8 } from "node:buffer";
 import { createReadStream } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
@@ -86,7 +64,7 @@ const PlanFile = z
     cut: z.enum(["open", "locked"]).optional(),
     review: z.string().optional(),
     credentialFiles: z.array(z.string()).optional(),
-    /** Not in the plan: when the file last changed, if a plan says (else its time on disk). */
+    /** When the file last changed, if a plan says (else its time on disk). */
     modifiedAt: z.string().datetime({ offset: true }).optional(),
     /** The file (skipped as `paired-source`) whose words are this one's text: a link to it names this one's page. */
     textFrom: z.string().optional(),
@@ -102,7 +80,7 @@ const PlanGroup = z
     companyName: z.string().nullable(),
     dealId: z.string().nullable(),
     files: z.array(PlanFile),
-    /** Not in the plan: a group a person marks confidential gets the narrower rung too. */
+    /** A group a person marks confidential gets the narrower rung too. */
     confidential: z.boolean().optional(),
   })
   .passthrough();
@@ -113,16 +91,13 @@ const Plan = z
   .passthrough();
 type Plan = z.infer<typeof Plan>;
 
-export interface ClientReport {
+interface ClientReport {
   companyId: string;
   name: string;
   space: { outcome: "existing" | "create" | "created" | "refused"; slug: string | null; visibility: string | null; note?: string };
-  /** Pages this run makes or adds to, and the versions it writes. */
   pages: number;
   versions: number;
-  /** Pages made for the folders the files came from. */
   folders: number;
-  /** Already imported, nothing new. */
   upToDate: number;
   /** Relative links (`links.ts`): those that now name a page, those this run rewrote, those left as written. */
   links: LinkCounts;
@@ -133,17 +108,13 @@ export interface ClientPlanReport {
   dryRun: boolean;
   plan: { createdAt: string; groups: number; import: number; skip: number; refuse: number };
   clients: ClientReport[];
-  /** Files marked for import in groups the plan matched to no company. */
   noClient: number;
-  /** The plan's own skips, by rule. */
   planSkips: Record<string, number>;
-  /** The plan's refusals, each with why (and the credential files found in a refused folder). */
   refusals: Array<{ client: string | null; path: string; rule: string; reason: string; credentialFiles?: string[] }>;
-  /** Files the plan marked for import that this run did not import, and why. */
   skipped: Array<{ client: string; path: string; reason: string }>;
   /** The two formats of one document, kept as each other's pair. */
   pairs: number;
-  /** Of those this run paired, a file marked a rendition of its doc (H8). */
+  /** Of those this run paired, a file marked a rendition of its doc. */
   renditions: number;
 }
 
@@ -156,7 +127,6 @@ export async function readPlan(file: string): Promise<Plan> {
 const abs = (g: PlanGroup, f: { path: string }) => path.join(g.root, g.folder, f.path);
 const isMarkdown = (p: string) => /\.(md|markdown)$/i.test(p);
 
-/** A plan's pages: each chain one page, its files in rank order; every other file a page of its own. */
 function chainsOf(g: PlanGroup): PlanFile[][] {
   const imports = g.files.filter((f) => f.action === "import");
   const heads = new Set(imports.map((f) => f.path));
@@ -181,7 +151,6 @@ async function sha256File(file: string): Promise<string | null> {
   }
 }
 
-const sha256 = (s: string | Buffer) => createHash("sha256").update(s).digest("hex");
 
 export async function importClientPlan(input: { importer: Viewer; plan: Plan; dryRun: boolean }, d: { db?: Db; store?: BlobStore } = {}): Promise<ClientPlanResult> {
   const db = d.db ?? getDb();
@@ -227,9 +196,7 @@ export async function importClientPlan(input: { importer: Viewer; plan: Plan; dr
     c.groups.push(g);
     companies.set(g.companyId, c);
   }
-  /** Each imported file's page, by its absolute path, for the pairs. */
   const pageOf = new Map<string, string>();
-  /** Every file the plan imports, by its absolute path: whose material it is. */
   const clientOf = new Map(plan.groups.flatMap((g) => (g.companyId ? g.files.filter((f) => f.action === "import").map((f) => [abs(g, f), g.companyId!] as const) : [])));
   const pairsWanted: Array<[string, string]> = [];
 
@@ -292,7 +259,7 @@ export async function importClientPlan(input: { importer: Viewer; plan: Plan; dr
         const have = new Set<string>();
         if (existing) {
           for (const v of await db.select({ markdown: versions.markdown, blobHash: versions.blobHash }).from(versions).where(eq(versions.pageId, existing.id))) {
-            have.add(v.blobHash ?? sha256(v.markdown ?? ""));
+            have.add(v.blobHash ?? sha256Hex(v.markdown ?? ""));
           }
         }
         // Each file checked in rank order; the chain stops at the first that cannot come in.
@@ -333,7 +300,7 @@ export async function importClientPlan(input: { importer: Viewer; plan: Plan; dr
             const markdown = bytes.toString("utf8");
             // Stored without the heading that repeats its page's title, and with its links made Library's, so it is matched so too.
             const stored = existing && dropTitleHeading(markdown, existing.title);
-            if (stored && (have.has(sha256(stored)) || have.has(sha256(links(stored, at).markdown)))) continue;
+            if (stored && (have.has(sha256Hex(stored)) || have.has(sha256Hex(links(stored, at).markdown)))) continue;
             ready.push({ file: f, markdown, at: await fileTime(at, f) });
           } else ready.push({ file: f, at: await fileTime(at, f) });
         }
@@ -387,7 +354,6 @@ export async function importClientPlan(input: { importer: Viewer; plan: Plan; dr
     const hb = chainHead.get(path.normalize(b)) ?? path.normalize(b);
     const pa = pageOf.get(ha);
     const pb = pageOf.get(hb);
-    // Counted by page: two versions of a chain paired with two of another are one pair of pages.
     const pairKey = [ha, hb].sort().join("\n");
     if (done.has(pairKey) || !pa || !pb) continue;
     done.add(pairKey);
@@ -439,16 +405,14 @@ async function titleClashes(groups: PlanGroup[]): Promise<Set<string>> {
   return sharedTitles(docs);
 }
 
-/** A new page's title (`titles.ts`): a doc's from its latest text (its file's name when a sibling reads alike), a file's the plan's, or its name. */
 function titleOf(g: PlanGroup, head: PlanFile, last: PlanFile, shared: Set<string>, lastMarkdown: string | undefined): string {
   if (lastMarkdown !== undefined) return shared.has(abs(g, head)) ? fileTitle(last.path) : importedDocTitle(lastMarkdown, last.path);
   return (last.title?.trim() || safeFileName(path.basename(last.path)) || "Untitled").slice(0, 200);
 }
 
 /**
- * What each relative link in this client's material names (`links.ts`), planned before any page is
- * written: another file the plan imports for this client is its page, by the title it has (or will
- * have), unless an older page in the space shares that title; anything else stays as written.
+ * Planned before any page is written. A link names its page by the title it will have, unless an older
+ * page in the space shares that title; anything else stays as written.
  */
 async function planLinks(db: Db, org: string, companyId: string, groups: PlanGroup[], spaceId: string | null, shared: Set<string>, clientOf: Map<string, string>): Promise<(file: string) => (link: ParsedLink) => LinkAnswer> {
   const targets = new Map<string, { who: string; title: string; headings: string[] }>();

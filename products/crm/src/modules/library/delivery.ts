@@ -14,25 +14,14 @@ import { signingUrl } from "@/modules/integrations/corsac/client";
 import { decideDocumentView } from "./document-delivery";
 
 /**
- * The outsider-delivery decision for a Library room
- * (`@codefox/shared/contracts/outsider-delivery`), by purpose. Fennec decides,
- * not Library, and a request that does not parse is a deny.
- *
- * - **`view`** (phase 4, rooms by reference): may this pinned version of a
- *   document Fennec keeps be shown in the room? `decideDocumentView`.
- * - **`signing`** (phase 2's deal rooms): may this reader be handed the
- *   signing link of the deal's own document? Below.
- *
- * The signing link is allowed only when every one of these holds: the request parses; a code
- * proved the reader's address in the room; that address is the paper's
- * signatory's (the contact it was bound to when it was prepared); the paper is
- * out for signature; and Corsac hands over the link. Anything else is a deny,
- * and a request that does not parse is one too. The link is fetched when asked
- * for and never stored, as the Copy link button on the deal page fetches it.
+ * Fennec decides, not Library. The signing link is handed over only when every one of these holds: the
+ * request parses; a code proved the reader's address in the room; that address is the paper's signatory's
+ * (the contact it was bound to when prepared); the paper is out for signature; and Corsac hands over the
+ * link. Anything else is a deny. The link is fetched when asked for and never stored.
  */
 
-/** How long Fennec vouches for a link it hands over: Library uses it at once, so this only bounds a slow redirect. */
-export const SIGNING_LINK_VOUCHED_MS = 10 * 60_000;
+/** Library uses the link at once, so this only bounds a slow redirect. */
+const SIGNING_LINK_VOUCHED_MS = 10 * 60_000;
 
 export async function decideOutsiderDelivery(db: DbOrTx, raw: unknown, now = new Date()): Promise<OutsiderDeliveryAnswer> {
   const parsed = parseOutsiderDeliveryRequest(raw);

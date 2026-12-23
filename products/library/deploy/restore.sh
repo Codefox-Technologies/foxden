@@ -16,7 +16,8 @@
 #   1. decrypt into a private run directory, read the dump's manifest out of it (as backup.sh does),
 #      and check every file it names is in BACKUP_DIR/files and hashes to its name. A backup that
 #      cannot be restored whole is refused here, before anything stops.
-#   2. stop collab, app and the extractor: every writer (RESTORE_SERVICES; the drill has none).
+#   2. stop app (collab and, by default, the extractor run inside it) and the extractor's own service where its
+#      profile runs it (compose passes over it where not): every writer (RESTORE_SERVICES; the drill has none).
 #   3. copy the live database aside (encrypted), when there is one, so an unwanted restore is one
 #      command to undo: restore.sh <that file>.
 #   4. the files first: each one the dump names and the store lacks, staged, verified and renamed into
@@ -77,7 +78,7 @@ load_backup_env() {
   while IFS='=' read -r k v || [ -n "$k" ]; do
     k="${k#"${k%%[![:space:]]*}"}"; k="${k%"${k##*[![:space:]]}"}"
     case "$k" in
-      BACKUP_PASSPHRASE_FILE|BACKUP_PASSPHRASE|LIBRARY_FILES_REMOTE|LIBRARY_S3_BUCKET)
+      BACKUP_PASSPHRASE_FILE|BACKUP_PASSPHRASE|LIBRARY_FILES_REMOTE|LIBRARY_S3_BUCKET|BOX_POSTGRES)
         [ -n "${!k:-}" ] && continue
         v=${v%%$'\r'}
         v="${v#"${v%%[![:space:]]*}"}"; v="${v%"${v##*[![:space:]]}"}"
@@ -88,15 +89,40 @@ load_backup_env() {
 }
 load_backup_env
 
+# On the box's one Postgres the overlay (deploy/shared-db.compose.yml) is in COMPOSE_FILE, which compose reads from
+# .env only when no -f is given; this script always gives one, so it reads the line itself and gives every file.
+if [ -n "${BOX_POSTGRES:-}" ] && [ -z "${COMPOSE_FILE:-}" ] && [ -f "$COMPOSE_DIR/.env" ]; then
+  COMPOSE_FILE=$(sed -n 's/^COMPOSE_FILE=//p' "$COMPOSE_DIR/.env" | tail -n 1 | tr -d "\"'\r" || true)
+fi
 COMPOSE_FILE=${COMPOSE_FILE:-docker-compose.deploy.yml}
-COMPOSE="docker compose -f $COMPOSE_DIR/$COMPOSE_FILE"
-DB_EXEC=${RESTORE_DB_EXEC:-$COMPOSE exec -T db}
+if [ -n "${BOX_POSTGRES:-}" ]; then
+  COMPOSE="docker compose"
+  IFS=: read -ra compose_files <<< "$COMPOSE_FILE"
+  for f in "${compose_files[@]}"; do COMPOSE="$COMPOSE -f $COMPOSE_DIR/$f"; done
+  DB_EXEC=${RESTORE_DB_EXEC:-docker exec -i $BOX_POSTGRES}
+else
+  COMPOSE="docker compose -f $COMPOSE_DIR/$COMPOSE_FILE"
+  DB_EXEC=${RESTORE_DB_EXEC:-$COMPOSE exec -T db}
+fi
 DB_USER=${RESTORE_DB_USER:-library}
 DB_NAME=${RESTORE_DB_NAME:-library}
 BACKUP_DIR=${BACKUP_DIR:-$COMPOSE_DIR/backups}
 COPY_DIR=$BACKUP_DIR/files
-SERVICES=${RESTORE_SERVICES-collab app extractor}
+SERVICES=${RESTORE_SERVICES-app extractor}
 GRANTS=${RESTORE_GRANTS-$COMPOSE run --rm --no-deps -T migrate}
+# The login that may drop and create the database: on its own server the owner (that server's superuser); on the box
+# server its superuser, over the container's socket, since an owner there has no CREATEDB and no CONNECT on postgres.
+admin_psql() {
+  # shellcheck disable=SC2086,SC2016
+  if [ -n "${BOX_POSTGRES:-}" ]; then $DB_EXEC sh -c 'exec psql -U "$POSTGRES_USER" "$@"' sh "$@"
+  else $DB_EXEC psql -U "$DB_USER" "$@"; fi
+}
+
+# A product the suite container runs (packages/suite/box/adopt.sh parks its updater row) has no app container to
+# stop: the suite would keep writing while the database is replaced, and `up -d` would start a second copy beside it.
+if grep -qsxF "UPDATER_STACK_DIR=$COMPOSE_DIR" "${SUITE_DIR:-/opt/foxden-suite}"/parked-updater-rows/*.env; then
+  refuse "this product runs in the suite container, which this script cannot stop: run ${SUITE_DIR:-/opt/foxden-suite}/adopt.sh back (every product leaves it), restore, then adopt.sh env and adopt.sh move <image>"
+fi
 
 src=""; dry_run=no
 for arg in "$@"; do
@@ -138,6 +164,7 @@ if [ "$dry_run" = yes ]; then
   fi
   log "  1. decrypt, read its manifest, and verify every file it names in $COPY_DIR"
   log "  2. stop: ${SERVICES:-nothing}"
+  [ -z "${BOX_POSTGRES:-}" ] || log "     (the database is on the box server $BOX_POSTGRES; it is never started here)"
   log "  3. copy database $DB_NAME aside into $BACKUP_DIR/library.pre-restore-<stamp>.dump.gpg"
   log "  4. copy the files it names into $RESTORE_FILES_DIR"
   log "  5. drop and recreate database $DB_NAME, pg_restore the dump into it (without its grants)"
@@ -204,7 +231,7 @@ fi
 
 # ── 3. the live database, aside ──────────────────────────────────────────────
 # shellcheck disable=SC2086
-exists=$($DB_EXEC psql -U "$DB_USER" -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '$DB_NAME'")
+exists=$(admin_psql -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '$DB_NAME'")
 if [ "$exists" = 1 ]; then
   pre="$BACKUP_DIR/library.pre-restore-$(date +%Y%m%d-%H%M%S).dump.gpg"
   # shellcheck disable=SC2086
@@ -241,10 +268,27 @@ log "placed $placed file(s) in the store"
 
 # ── 5. the database ──────────────────────────────────────────────────────────
 touched=yes
-# shellcheck disable=SC2086
-$DB_EXEC psql -U "$DB_USER" -d postgres -v ON_ERROR_STOP=1 -qc "DROP DATABASE IF EXISTS \"$DB_NAME\" WITH (FORCE)" -c "CREATE DATABASE \"$DB_NAME\""
-# shellcheck disable=SC2086
-$DB_EXEC pg_restore -U "$DB_USER" -d "$DB_NAME" --exit-on-error --no-owner --no-privileges < "$dump" || fail "pg_restore into $DB_NAME failed"
+if [ -n "${BOX_POSTGRES:-}" ]; then
+  # The extensions the live database had (pgvector is untrusted, so the superuser puts it back) and the owner it
+  # keeps; the database is shut to the other tenants again.
+  box_exts=$(admin_psql -d "$DB_NAME" -tAc "SELECT quote_ident(extname) FROM pg_extension WHERE extname <> 'plpgsql'" 2>/dev/null || true)
+  admin_psql -d postgres -v ON_ERROR_STOP=1 -qc "DROP DATABASE IF EXISTS \"$DB_NAME\" WITH (FORCE)" -c "CREATE DATABASE \"$DB_NAME\" OWNER \"$DB_USER\"" \
+    -c "REVOKE CONNECT, TEMPORARY ON DATABASE \"$DB_NAME\" FROM PUBLIC" -c "GRANT CONNECT ON DATABASE \"$DB_NAME\" TO \"$DB_USER\""
+  for e in $box_exts; do
+    admin_psql -d "$DB_NAME" -v ON_ERROR_STOP=1 -qc "CREATE EXTENSION IF NOT EXISTS $e" || fail "could not recreate extension $e"
+  done
+  # The extension entries are the superuser's (made just above); the owner restores the rest.
+  # shellcheck disable=SC2016,SC2086
+  $DB_EXEC sh -c 'f=$(mktemp) && l=$(mktemp) || exit 1; trap "rm -f \"$f\" \"$l\"" EXIT; cat > "$f" &&
+    pg_restore -l "$f" | grep -Ev "^[0-9]+; [0-9]+ [0-9]+ (EXTENSION|COMMENT - EXTENSION) " > "$l" &&
+    exec pg_restore -U "$1" -d "$2" --no-owner --no-privileges --exit-on-error -L "$l" "$f"' sh "$DB_USER" "$DB_NAME" < "$dump" \
+    || fail "pg_restore into $DB_NAME failed"
+else
+  # shellcheck disable=SC2086
+  $DB_EXEC psql -U "$DB_USER" -d postgres -v ON_ERROR_STOP=1 -qc "DROP DATABASE IF EXISTS \"$DB_NAME\" WITH (FORCE)" -c "CREATE DATABASE \"$DB_NAME\""
+  # shellcheck disable=SC2086
+  $DB_EXEC pg_restore -U "$DB_USER" -d "$DB_NAME" --exit-on-error --no-owner --no-privileges < "$dump" || fail "pg_restore into $DB_NAME failed"
+fi
 log "restored database $DB_NAME"
 
 # ── 6. the runtime login and its grants ──────────────────────────────────────

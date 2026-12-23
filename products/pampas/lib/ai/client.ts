@@ -159,7 +159,7 @@ export async function aiReadyForForm(settings: FormSettings, passwordSet: boolea
 }
 
 /**
- * Admin → Usage, where Pampas' AI is switched on or off, limited and routed —
+ * Admin → AI, where Pampas' AI is switched on or off, limited and routed —
  * or null when this instance knows no Admin origin. Built from the suite's
  * origin helper (`CODEFOX_AUTH_ORIGIN`, or `admin.<CODEFOX_APEX>`), never a
  * literal host, so it is right on every deployment.

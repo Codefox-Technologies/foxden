@@ -1,23 +1,16 @@
 import { boolean, customType, integer, jsonb, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
 import type { LogoType } from "./renders";
 
-/**
- * Rooms (design §11, 0023_rooms): a room, its items and their publications, its invitees,
- * its events, the spaces rooms may draw from, and an organisation's presets. Mirrors 0023's columns and 0044's
- * (lib/db/schema.int.test.ts holds the two together); its constraints live there only.
- */
+/** Mirrors the columns of 0023 and 0044; the constraints live in the SQL. */
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
 
-/** The four kinds every organisation is given. */
 export type BuiltInRoomPreset = "deal" | "diligence" | "investor" | "custom";
 /** A room's kind: one of the four, or one of its organisation's own (0098), `own-` and its id. */
 export type RoomPreset = BuiltInRoomPreset | `own-${string}`;
 /** Where a room's accent and logo come from: none (Library's own), set by hand, the organisation's brand, or Fennec's brand kit. */
 export type LookSource = "none" | "manual" | "org" | "fennec";
-/** What a room tells its owner about (0024): a first open, someone reading now, a question. */
 export type AlertKind = "opened" | "reading" | "question";
-/** The product a reference points into (0041). */
 export type ReferenceApp = "fennec" | "corsac";
 /** The outsider-delivery item a reference is asked as: a Fennec document version, or a Corsac signed document. */
 export type ReferenceType = "document-version" | "signed-document";
@@ -74,14 +67,13 @@ export const rooms = pgTable("rooms", {
   joinTokenHash: text("join_token_hash"),
   /** The join link's token in a secretbox (0044, lib/rooms/links.ts), so a manager can copy it again; never exported. */
   joinTokenSealed: text("join_token_sealed"),
-  /** Days a visit's record is kept; null for the life of the room (§16.7). */
+  /** Days a visit's record is kept; null for the life of the room. */
   retentionDays: integer("retention_days"),
   lookSource: text("look_source").notNull().$type<LookSource>().default("org"),
   accent: text("accent"),
   logo: bytea("logo"),
   logoType: text("logo_type").$type<LogoType>(),
   logoSha256: text("logo_sha256"),
-  /** Which alerts it sends its owner (0024). */
   alertKinds: text("alert_kinds").array().notNull().$type<AlertKind[]>().default(["opened", "reading", "question"]),
   /** The Slack channel its alerts also go to, while the operator has set a bot token (0024). */
   slackChannel: text("slack_channel"),
@@ -160,8 +152,8 @@ export const roomItems = pgTable("room_items", {
 });
 
 /**
- * A space, or a page with the pages under it, added to a room whole (0091, lib/rooms/whole.ts). While the room keeps
- * up, the entry decides which of its pages show: those in it now, in the tree's order, at its place in the room.
+ * A space, or a page with the pages under it, added to a room whole. While the room keeps up, the entry
+ * shows the pages in it now, in the tree's order, at its place in the room.
  */
 export const roomEntries = pgTable("room_entries", {
   id: text("id").primaryKey(),

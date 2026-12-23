@@ -1,22 +1,9 @@
 /**
- * Who may write a page, decided from the shared space rights (`packages/shared/src/access/spaces.ts`)
- * and the organisation scope, and nothing Library declares itself.
- *
- * - A page the actor cannot read is answered exactly like a page that does not exist (§7.5): the
- *   caller gets `null` for both and must not say which.
- * - An agent acts on `manage` only while the space keeps an active person managing it
- *   (`hasHumanManager`); until then its right is `edit`. With no row, an
- *   agent edits a space it reads where the space's type says the organisation's agents write
- *   (`rightWithType`, 0049); never more.
- * - What an MCP write may do (§8.3, §12; 0049, ruling D3) is `aiReachIn`: the actor's own personal
- *   space always takes it; elsewhere the space's type says `write` (it lands as a version), `suggest`
- *   (a proposal, unless the space's managers switched on "AI edits save at once") or `read` (refused,
- *   saying who can change it: `aiWriteRefused`). Never wider than the actor's own right.
- * - Nothing writes to a page in a mirrored space (§5.7) but its mirror (`lib/mirror/run.ts`): every
- *   writer refuses one it finds in `mirror`, with `mirroredRefusal`'s words for where it lives.
- * - A deleted space (0094) has no pages for anyone: `pageAccess` answers null and `spaceForAiWrite` null. An archived
- *   one is read only: the actor's right there is `read` whatever they hold (`archived` says why, for a refusal's
- *   words), AI's reach is `read`, and `requireOpenSpace` is the last check under every new page and version.
+ * A page the actor cannot read is `null`, exactly like one that does not exist, and the caller must not
+ * say which. An agent acts on `manage` only while a person manages the space beside it. An MCP write is
+ * never wider than the actor's own right (`aiReachIn`). Only its mirror writes a mirrored space. A deleted
+ * space answers null, and an archived one is read only, which `requireOpenSpace` checks last under every
+ * new page and version.
  */
 import { hasHumanManager, memberStatus, spaceRightFor, type SpaceRight } from "@codefox/shared/access";
 import { and, eq, isNull } from "drizzle-orm";
@@ -34,10 +21,8 @@ export interface Actor {
 }
 
 /**
- * What an MCP write's caller sent, where the text it keeps differs from it (H18: `link_mentions` links known pages in
- * the text before it is written). A write's idempotency is by what was asked: the text sent stands in for the text
- * written in its request hash, and `link_mentions` joins the hash only where it was sent, so a receipt from before is
- * matched as it was, and an admin changing a space type's default between a call and its retry never turns it away.
+ * A write's idempotency hashes what was sent, not the text written. `link_mentions` joins the hash only
+ * where it was sent, so an older receipt still matches and a changed default never turns a retry away.
  */
 export interface Asked {
   markdown: string;
@@ -50,7 +35,7 @@ export const askedTail = (linkMentions: boolean | undefined): unknown[] => (link
 export interface PageAccess {
   page: { id: string; organisationId: string; spaceId: string; kind: PageKind };
   space: AiWriteSpace & { id: string };
-  /** For a page in a mirrored space (§5.7), where it lives: no write here touches it (`mirroredRefusal`). */
+  /** For a page in a mirrored space, where it lives: no write here touches it (`mirroredRefusal`). */
   mirror: MirrorPlace | null;
   actor: { id: string; kind: ActorKind; role: "admin" | "member" };
   /** What the actor may do in the page's space, never null: no right is a `null` answer. `read` in an archived space. */
@@ -60,10 +45,9 @@ export interface PageAccess {
 }
 
 /**
- * The actor's access to a page in their organisation, or null when the page is missing, trashed, in
- * another organisation or unreadable to them, or the actor is not an active user of that kind in it.
- * With `lock`, the space's row is held `FOR SHARE` until the transaction ends, so a change to its
- * rights or settings (which locks the row to write it) waits for a write that relied on them.
+ * Null when missing, trashed, in another organisation or unreadable, or the actor is not active. With
+ * `lock`, the space's row is held `FOR SHARE`, so a change to its rights waits for a write that relied on
+ * them.
  */
 export async function pageAccess(
   dbx: DbOrTx,
@@ -124,7 +108,7 @@ async function spaceHasHumanManager(dbx: DbOrTx, organisationId: string, spaceId
   );
 }
 
-/** What an MCP write decides from about a space (§8.3, 0049): its mechanism, owner, own switch and its type's word. */
+/** What an MCP write decides from about a space: its mechanism, owner, own switch and its type's word. */
 export interface AiWriteSpace {
   kind: SpaceKind;
   ownerId: string | null;
@@ -139,10 +123,8 @@ export interface AiWriteSpace {
 }
 
 /**
- * What an MCP write by `actorId` may do in this space (§8.3; 0049, ruling D3), short of the actor's own right: `write`
- * (it lands as a version), `suggest` (a proposal) or `read` (refused). The actor's own personal space always takes
- * it. Elsewhere it is the type's word, and where that is `suggest`, the space's managers' switch still lets it save at
- * once, as every space did before types said it; the switch never widens `read` and never narrows `write`.
+ * Short of the actor's own right. The actor's own personal space always takes it. The space's switch
+ * counts only where the type says `suggest`: it never widens `read` and never narrows `write`.
  */
 export function aiReachIn(space: Pick<AiWriteSpace, "kind" | "ownerId" | "aiWritesDirectly" | "agents" | "archived">, actorId: string): AgentReach {
   if (space.archived) return "read";
@@ -151,7 +133,7 @@ export function aiReachIn(space: Pick<AiWriteSpace, "kind" | "ownerId" | "aiWrit
   return space.agents;
 }
 
-/** §8.3: whether an MCP write by `actorId` lands as a version in this space (otherwise it is a proposal, or refused). */
+/** Whether an MCP write by `actorId` lands as a version in this space (otherwise it is a proposal, or refused). */
 export function aiWritesDirectlyIn(space: Pick<AiWriteSpace, "kind" | "ownerId" | "aiWritesDirectly" | "agents" | "archived">, actorId: string): boolean {
   return space.kind !== "mirrored" && aiReachIn(space, actorId) === "write";
 }
@@ -163,19 +145,12 @@ export const aiReadOnlyWords = (space: Pick<AiWriteSpace, "typePlural" | "archiv
     : `AI only reads in ${space.typePlural ?? "this space"}: it cannot save there or suggest a change. ` +
   `A manager decides what AI may do in each kind of space, under Settings, Space types (define_space_type's agents).`;
 
-/**
- * `forbidden` with `aiReadOnlyWords` where the space's type lets AI only read, else null. Asked before the actor's own
- * right, of a space they can read: where AI only reads, that is why, whatever their right.
- */
+/** Asked before the actor's own right, of a space they can read. */
 export function aiReadOnly(space: AiWriteSpace, actorId: string): { ok: false; reason: "forbidden"; message: string; who: "admins" } | null {
   // `who`: only an admin changes what a type lets AI do (MCP's refusal names them, lib/mcp/refusals.ts).
   return aiReachIn(space, actorId) === "read" ? { ok: false, reason: "forbidden", message: aiReadOnlyWords(space), who: "admins" } : null;
 }
 
-/**
- * Why an MCP write by `actorId` may not land as a version here, or null when it may: `forbidden` where the space's type
- * lets AI only read, else the caller's own `proposals-only` refusal.
- */
 export function aiWriteRefused<R extends { ok: false; reason: string; message: string }>(
   space: AiWriteSpace,
   actorId: string,
@@ -185,10 +160,7 @@ export function aiWriteRefused<R extends { ok: false; reason: string; message: s
   return aiReadOnly(space, actorId) ?? proposalsOnly;
 }
 
-/**
- * The space a page not made yet goes in, as `aiWriteRefused` reads one, or null when it is missing. With `lock`, its row
- * is held `FOR SHARE` as the write path holds it, so a manager switching AI writes off waits for the write.
- */
+/** With `lock`, the row is held `FOR SHARE`, so a manager switching AI writes off waits for the write. */
 export async function spaceForAiWrite(dbx: DbOrTx, spaceId: string, opts: { lock?: boolean } = {}): Promise<AiWriteSpace | null> {
   const query = dbx
     .select({ kind: spaces.kind, ownerId: spaces.ownerId, aiWritesDirectly: spaces.aiWritesDirectly, agents: spaceTypes.agents, typePlural: spaceTypes.plural, archivedAt: spaces.archivedAt })
@@ -208,9 +180,8 @@ export const ARCHIVED_WORDS = "This space is archived, so nothing in it can chan
 export class SpaceClosedError extends Error {}
 
 /**
- * Refuses a new page or a new version in a space that is archived or deleted (0094), in the writer's transaction. Every
- * person's write is refused sooner, in words of its own (`pageAccess`, `requireSpaceRight`); this is what stops a
- * writer that asks neither (a product filing a document, an importer, a mirror), so "read only" has no exception.
+ * In the writer's transaction. It stops a writer that asks neither `pageAccess` nor `requireSpaceRight` (a
+ * filing, an importer, a mirror), so "read only" has no exception.
  */
 export async function requireOpenSpace(tx: DbOrTx, at: { spaceId: string } | { pageId: string }): Promise<void> {
   // The space's row is read `FOR SHARE`, the lock the write path takes for rights: an archive or a delete holds the row
@@ -225,9 +196,8 @@ export async function requireOpenSpace(tx: DbOrTx, at: { spaceId: string } | { p
 }
 
 /**
- * Whether the page's space takes writes now: `archived` or `deleted` when it does not (0094), null when it does. The
- * space's row is held `FOR SHARE`, after the page's lock as every writer takes it, so an archive or a delete (which lock
- * the row to write it) waits for a write that found it open, and a write that waited for one finds it closed.
+ * The space's row is held `FOR SHARE`, after the page's lock, so an archive or a delete waits for a write
+ * that found it open, and a write that waited for one finds it closed.
  */
 export async function closedSpaceOf(tx: DbOrTx, pageId: string): Promise<"archived" | "deleted" | null> {
   const [row] = await tx

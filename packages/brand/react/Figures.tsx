@@ -6,26 +6,11 @@ import { figureClass, type FigureTone } from "./den-v9";
 import { FEEDBACK_MESSAGES, type FeedbackMessages } from "./messages/feedback";
 
 /**
- * The figures band and tiles of den canon v9 (7.1, 7.2), over
- * `css/kit.css`. They follow the current chassis, with or without v9.
- *
- * One primitive, `Figure`, in two containers: `FiguresBand` is a
- * collection's strip of up to four cells (22px figures); `Tiles` is an
- * overview's lead box and up to three tiles (40px and 28px), each a link to
- * its working surface filtered to it. A figure says what it counts: the Sora
- * numeral and its words on one baseline ("2 documents").
- *
- * A figure that names a status the list can filter by is a button that
- * applies that filter (`onPress`, `pressed`): one filter, two ways in. It
- * shows pressed while the filter holds, however it was set, and pressing it
- * again clears it; `pressFigure` / `figurePressed` (den-v9.ts) do that over
- * `FilterMenu`'s values. Server lists pass `filterHref` from `figureHref`,
- * with the same `pressed` state exposed as aria-current on the link.
- * Every other figure is plain; no figure links
- * anywhere but its own list.
- *
- * Hook-free with no "use client", so a server component renders a plain or
- * link figure; a filter figure takes a handler, so it lives in a client one.
+ * A figure that names a status the list can filter by is a button that applies that filter (`onPress`, `pressed`),
+ * and pressing again clears it. Server lists pass `filterHref` from `figureHref`. No figure links anywhere but its
+ * own list.
+ * Hook-free with no "use client", so a server component renders a plain or link figure; one with a handler lives
+ * in a client one.
  */
 
 export type { FigureTone } from "./den-v9";
@@ -34,14 +19,16 @@ export type { FigureTone } from "./den-v9";
  *
  *  Native props pass through to the group, as the library's contract asks: a
  *  host needs `data-*` on the band itself (a stale-data mark, a test hook), and
- *  these two silently swallowed them — TypeScript does not flag a hyphenated
+ *  these two silently swallowed them, TypeScript does not flag a hyphenated
  *  prop, so the attribute simply never reached the DOM and the host had to
  *  smuggle its state in through `className`. */
-export function FiguresBand({ label, className, children, action, pairs, style, ...props }: Omit<ComponentProps<"div">, "children"> & {
+export function FiguresBand({ label, className, children, action, pairs, bare, style, ...props }: Omit<ComponentProps<"div">, "children"> & {
   /** Accessible name describing what this group of figures counts. */
   label: string;
   /** Keeps two figures a row down to a phone's width (about 300px) rather than one, so four are a 2 by 2 square. */
   pairs?: boolean;
+  /** Draws the figures on the page's ground, with no frame, ground or lift: only the hairlines between them. Defaults to false. */
+  bare?: boolean;
   /** Additional CSS classes joined to the component classes. */
   className?: string;
   /** Figure cells in display order. */
@@ -50,7 +37,7 @@ export function FiguresBand({ label, className, children, action, pairs, style, 
   action?: ReactNode;
 }) {
   const band = (
-    <div role="group" aria-label={label} {...props} data-pairs={pairs || undefined} className={cx("fx-figures", action != null && "fx-figures-with-action", className)} style={action != null ? { "--fx-figures-count": Math.max(1, Children.count(children)), ...style } as CSSProperties : style}>
+    <div role="group" aria-label={label} {...props} data-pairs={pairs || undefined} data-bare={bare || undefined} className={cx("fx-figures", action != null && "fx-figures-with-action", className)} style={action != null ? { "--fx-figures-count": Math.max(1, Children.count(children)), ...style } as CSSProperties : style}>
       {children}
       {action != null && <div className="fx-figures-action">{action}</div>}
     </div>
@@ -71,8 +58,7 @@ export function Tiles({ label, className, children, layout, pairs, style, ...pro
   /** Hero keeps up to five metrics in one row on a wide frame, with the lead twice as wide. */
   layout?: "hero";
 }) {
-  // Tiles actually drawn: Children.count counts a null child (a lead tile a page leaves out), which left an empty
-  // column in the hero grid (Pampas' summary without an NPS question). toArray drops empty nodes.
+  // Children.count counts a null child, which left an empty column in the grid; toArray drops empty nodes.
   const drawn = Children.toArray(children).length;
   const tiles = (
     <div role="group" aria-label={label} {...props} data-pairs={pairs || undefined} className={cx("fx-tiles", layout === "hero" && "fx-tiles-hero", className)} style={layout === "hero" ? { "--fx-tiles-count": Math.max(1, drawn), "--fx-tiles-rest": Math.max(1, drawn - 1), ...style } as CSSProperties : style}>

@@ -45,7 +45,7 @@ export const setHybridSearchTool: Tool = {
     name: "set_hybrid_search",
     title: "Switch hybrid search on or off",
     description:
-      "For a manager, as Settings, Search: switch hybrid search (keyword ranking and meaning, merged) on or off for the organisation, audited. " +
+      "For a manager, as Settings, AI: switch hybrid search (keyword ranking and meaning, merged) on or off for the organisation, audited. " +
       "On, the extractor embeds every page's sections, then only what changes; off, search ranks keywords alone and the vectors made are kept. " +
       "On sends each page's text, section by section, in every space not switched off for it (confidential pages and personal spaces included), and each search, " +
       "through Foxden Admin's gateway to the embedding provider Admin names; never a page in the trash or a credential-flagged version. Switched on, sends says so in full. " +

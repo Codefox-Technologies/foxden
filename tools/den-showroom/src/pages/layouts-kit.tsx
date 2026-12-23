@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from "react";
-import { SplitPane, ListPane } from "@brand/react/SplitPane";
-import { SettingsLayout, SettingsSection, DetailLayout, Workspace, type SettingsNavGroup, type WorkspacePane } from "@brand/react/Layouts";
-import { PaletteItem, OptionList, SignerTile } from "@brand/react/Builder";
+import { ListPane } from "@brand/react/SplitPane";
+import { SettingsLayout, SettingsMenu, SettingsSection, DetailLayout, Workspace, type SettingsNavGroup, type WorkspacePane } from "@brand/react/Layouts";
+import { settingsMenu } from "@brand/react/settings-menu";
+import { PaletteItem, PaletteTiles, OptionList, SignerTile } from "@brand/react/Builder";
 import type { ControlSize } from "@brand/react/vocabulary";
 import { Button, Card, CardBody, Chip, IconButton } from "@brand/react/controls";
 import { CardHeader } from "@brand/react/Card";
@@ -11,7 +12,6 @@ import { Switch } from "@brand/react/Choice";
 import { SettingsGroup, SettingsRow, Facts } from "@brand/react/Frame";
 import { Avatar, Person } from "@brand/react/Avatar";
 import { List, ListItem } from "@brand/react/List";
-import { Tabs } from "@brand/react/Tabs";
 import { Icon } from "@brand/react/icons";
 import { Force, InUse, Page, Section, Specimen } from "../kit";
 import { Preview } from "../examples";
@@ -21,28 +21,12 @@ const signers = [
   { value: "priya", label: "Priya Raman", icon: <Avatar name="Priya Raman" hue="bronze" size="xs" />, hint: "4 fields" },
   { value: "tobias", label: "Tobias Kerr", icon: <Avatar name="Tobias Kerr" hue="azure" size="xs" />, hint: "3 fields" },
 ];
-const conversations = [
-  { name: "Daniel Osei", subject: "Stove will not light after cleaning", message: "The replacement burner has arrived. I can try fitting it this afternoon." },
-  { name: "Isabel Moreno", subject: "Waterproofing advice", message: "Is the spray suitable for the seams as well as the jacket panels?" },
-  { name: "Marcus Webb", subject: "Where is my order NW-48177?", message: "I am heading off on Saturday, so I need the boots before Friday." },
-];
 const signerFields = [
   { label: "Checkbox", icon: <Icon name="square-check" /> }, { label: "Initials", icon: <Icon name="pen-line" /> },
   { label: "Signature", icon: <Icon name="signature" /> }, { label: "Date", icon: <Icon name="calendar" /> },
 ];
 function IconButtonRemove({ name }: { name: string }) { return <IconButton variant="ghost" aria-label={`Remove ${name}`} onClick={() => {}}><Icon name="x" /></IconButton>; }
 function Narrow({ children }: { children: ReactNode }) { return <div style={{ width: "100%", maxWidth: 340 }}>{children}</div>; }
-function Inbox({ suffix, side = "start", collapsed = false }: { suffix: string; side?: "start" | "end"; collapsed?: boolean }) {
-  const [selected, setSelected] = useState(2);
-  const [filter, setFilter] = useState("all");
-  const person = conversations[selected]!;
-  return <SplitPane storageKey={`showroom-layout-${suffix}`} label="Inbox" detailLabel="Conversation" side={side} defaultSize={300} min={220} max={440} collapsible defaultCollapsed={collapsed}>
-    <ListPane title="Inbox" count={3} tabs={<Tabs label="Conversations" variant="pills" value={filter} onValueChange={setFilter} onNavigate={() => {}} items={[{ value: "all", label: "All", href: "?view=all" }, { value: "needs-me", label: "Needs me", count: 1, href: "?view=needs-me" }]} />}>
-      <List label="Conversations">{conversations.map((item, i) => filter === "all" || i === 2 ? <ListItem key={item.name} title={item.name} sub={item.subject} lead={<Avatar name={item.name} size="sm" />} current={selected === i} onSelect={() => setSelected(i)} /> : null)}</List>
-    </ListPane>
-    <CardBody><div className="sr-stack"><Person name={person.name} detail={person.subject} /><p>{person.message}</p><Chip tone="warning">Needs a reply</Chip><Field label="Reply"><Input placeholder="Write a reply" /></Field></div></CardBody>
-  </SplitPane>;
-}
 
 // One registry feeds both navigation and the section router, as in Arctic.
 const settingsSections = [
@@ -102,20 +86,18 @@ export function LayoutsKitPage() {
     <InUse>
       <Section title="A renewal order form" lede="Choose a signer, insert a field by click or drag, remove fields, and collapse the rails. All surfaces are library parts."><Specimen wide caption="Corsac document workspace"><BuilderDemo /></Specimen></Section>
     </InUse>
-    <Section title="SplitPane" lede="Two panes side by side with a handle between them, such as an inbox and the open conversation. The handle remembers its width and moves with the arrow keys.">
-      <Specimen wide caption="Inbox and conversation, stored width and collapse"><Inbox suffix="inbox" /></Specimen>
-      <Specimen wide caption="Resizable pane at the end"><Inbox suffix="end" side="end" /></Specimen>
-      <Specimen wide caption="Initially collapsed, expand from its icon"><Inbox suffix="collapsed" collapsed /></Specimen>
-      <Specimen caption="Narrow: both panes remain reachable"><Narrow><Inbox suffix="narrow" collapsed /></Narrow></Specimen>
-    </Section>
     <Section title="ListPane" lede="The head of a list pane: its title, a count, optional tabs and an action."><div className="sr-grid">
       <Specimen caption="Count and action"><ListPane title="Upcoming meetings" count={6} actions={<Button size="xs" aria-label="Add meeting"><Icon name="plus" /></Button>}><CardBody>Product weekly, tomorrow at 10:00.</CardBody></ListPane></Specimen>
       <Specimen caption="Empty list"><ListPane title="Archived conversations" count={0}><CardBody>Resolved conversations you archive appear here.</CardBody></ListPane></Specimen>
       <Specimen caption="Long title in a narrow pane"><Narrow><ListPane title="Meetings shared with customer partnerships" count={17}><CardBody>Engineering handover, Friday at 09:30.</CardBody></ListPane></Narrow></Specimen>
     </div></Section>
-    <Section title="SettingsLayout" lede="A settings area with its sections listed beside the form. Below 1280px the list moves above the form.">
+    <Section title="SettingsLayout" lede="A settings area with its sections listed beside the form. Below 1280px the list moves above the form. A product whose head band already carries the page title passes titleInHead, and the frame draws no second heading.">
       <Specimen wide caption="Workspace settings, section navigation and save action"><SettingsDemo id="settings-wide" /></Specimen>
       <Specimen caption="Menu above a narrow form"><Narrow><SettingsDemo id="settings-narrow" /></Narrow></Specimen>
+    </Section>
+    <Section title="SettingsMenu" lede="A product's settings menu, built by settingsMenu from the product's pages: the suite's parts You, Workspace and Server in that order, a product's own shelves between, no part drawn empty, and what Foxden Admin holds leading there with the way-out mark. SettingsLayout draws it beside the page; a product with its own frame draws it alone.">
+      <Specimen caption="Connected to Admin: People and the Server row lead there, Updates gives way"><Preview of="Layouts/SettingsMenu" /></Specimen>
+      <Specimen caption="A member, running alone: only their own part"><SettingsMenu label="Settings" nav={settingsMenu({ manage: false, opensAdmin: false, current: 'account', inAdmin: { people: null, company: null }, serverUrl: null, pages: [{ id: 'account', group: 'you', href: '#account', label: 'Account', blurb: 'Your name.' }, { id: 'updates', group: 'server', href: '#updates', label: 'Updates', blurb: 'The version.', manage: true }] })} /></Specimen>
     </Section>
     <Section title="SettingsSection" lede="One section of settings, with its icon, its title, a line on what it is for and its own actions."><div className="sr-grid">
       <Specimen caption="Section with its own action"><SettingsSection title="Allowed senders" icon={<Icon name="lock" />} description="Decide who can start a conversation." actions={<Button size="sm">Add domain</Button>}><SettingsGroup><SettingsRow label="Northwind" hint="northwind.example" control={<Chip tone="success">Verified</Chip>} /></SettingsGroup></SettingsSection></Specimen>
@@ -135,6 +117,11 @@ export function LayoutsKitPage() {
       {sizes.map(size => <Specimen key={size} caption={`Size: ${size}`}><PaletteItem size={size} label={`${size === "xs" ? "Email" : size === "sm" ? "Text" : size === "touch" ? "Attachment" : "Checkbox"}`} icon={<Icon name={size === "xs" ? "mail" : size === "sm" ? "type" : size === "touch" ? "paperclip" : "square-check-big"} />} onInsert={() => setInsertions(n => n + 1)} /></Specimen>)}
       <Specimen caption="Long label keeps a single line"><Narrow><PaletteItem label="Registered organisation name for the counterparty" onInsert={() => setInsertions(n => n + 1)} /></Narrow></Specimen>
     </div><p className="fx-form-hint" role="status">Fields inserted in the specimens: {insertions}</p></Section>
+    <Section title="PaletteTiles" lede="A page builder's things to add as tiles, two to a row: each the icon over its name. The same PaletteItem underneath, so a click, Enter or a drag adds one.">
+      <Specimen caption="Add a block"><Narrow><PaletteTiles label="Add a block">
+        {([["Heading", "heading-1"], ["Text", "text"], ["Photo", "image"], ["Button", "mouse-pointer-click"], ["Columns", "columns-3"], ["Form", "clipboard-list"]] as const).map(([label, icon]) => <PaletteItem key={label} variant="tile" label={label} icon={<Icon name={icon} />} onInsert={() => setInsertions(n => n + 1)} />)}
+      </PaletteTiles></Narrow></Specimen>
+    </Section>
     <Section title="OptionList" lede="A short list where one option is chosen, such as the signer you are placing fields for. The choice is drawn in ink, so it is never mistaken for a signer's colour."><div className="sr-grid">
       <Specimen caption="Uncontrolled, selected"><OptionList label="Choose a signer" items={signers} defaultValue="priya" /></Specimen>
       {["hover", "focus", "pressed"].map(state => <Specimen key={state} caption={`Selected and ${state}`}><Force state={state} target={state === "focus" ? ".fx-option-list" : ".fx-builder-option"}><OptionList label={`Signer ${state}`} items={signers} defaultValue="priya" /></Force></Specimen>)}
@@ -154,7 +141,7 @@ export function LayoutsKitPage() {
       <Specimen caption="No fields yet"><SignerTile name="Marcus Ellery" detail="m.ellery@northwind.example" hue="jade" actions={<IconButtonRemove name="Marcus Ellery" />} /></Specimen>
       <Specimen caption="Long name and email, narrow"><Narrow><div style={{ maxWidth: 240 }}><SignerTile name="Samuel Achterberg-Lindqvist" detail="samuel.achterberg-lindqvist@harborlytics.example" hue="rose" chosen fields={signerFields} actions={<IconButtonRemove name="Samuel Achterberg-Lindqvist" />} /></div></Narrow></Specimen>
     </div></Section>
-    <Section title="PaneHandle" lede="The drag edge between two panes, under SplitPane and the rail: a separator that resizes by pointer or arrow keys, writes the width to a CSS variable and remembers it under its storageKey. SplitPane draws one for you; place a PaneHandle only for a pane SplitPane does not draw.">
+    <Section title="PaneHandle" lede="The drag edge between two panes, under the rail: a separator that resizes by pointer or arrow keys, writes the width to a CSS variable and remembers it under its storageKey.">
       <Specimen wide caption="Drag the edge, or focus it and use the arrows"><Preview of="PaneHandle/PaneHandle" /></Specimen>
     </Section>
   </Page>;

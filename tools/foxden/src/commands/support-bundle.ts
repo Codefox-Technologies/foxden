@@ -1,7 +1,7 @@
 /**
- * `foxden support-bundle`: everything a Codefox engineer needs to diagnose
+ * `foxden support`: everything a Codefox engineer needs to diagnose
  * this box, in one file, with the secrets taken out.
- * Flags: see USAGE below. `--offline` (or FOXDEN_OFFLINE) suppresses every
+ * `--offline` (or FOXDEN_OFFLINE) suppresses every
  * outbound probe: GHCR, /health, DNS, the enrichment provider, Resend, which
  * then read as "could not check".
  * **Redaction is by construction, not by review.** Two rules, in order:
@@ -40,59 +40,27 @@ import type { Ask } from "../term/ask.ts";
 import type { Manifest } from "../manifest/schema.ts";
 import type { FsPort } from "../ports/fs.ts";
 import type { CommandRunner } from "../ports/runner.ts";
+import { BOX_UPDATER_CONTAINER } from "../stack/box-updater.ts";
 import { NOT_READY_EXIT_CODE, withRunnerGuard } from "./runner-failure.ts";
 import { emitJson, failJson, note, SCHEMA_VERSION } from "../term/json.ts";
 import { emitHelp, flagFailure, GLOBAL_FLAGS } from "../term/usage.ts";
 import { VERSION } from "../version.ts";
 
-const USAGE =
-  "foxden support-bundle: usage: foxden support-bundle [--out <path>|-] [--lines N] [--since <dur>] " +
-  "[--product <id>] [--install-dir <dir>] [--offline] [--json]";
-
-/** The full page, for `--help` only; a mistyped flag gets the one usage line. */
 const HELP = [
-  USAGE,
+  "foxden support: usage: foxden support [app] [--out <file>|-]",
   "",
-  "  foxden support-bundle                  write ./foxden-support-<product>-<time>.json",
-  "  foxden support-bundle --out -          print it instead, to pipe or paste",
-  "  foxden support-bundle --out - --json   the same on one line, stamped v/ok like every --json document",
-  "  foxden support-bundle --offline        the same file on a box allowed to talk to nobody",
-  "  foxden support-bundle --lines 1000     more log per service, when the fault is older",
-  "  foxden support-bundle --since 6h       log from a window, not just the last N lines",
+  "Writes one file that says what is wrong with an app, to send to whoever helps you: every check and what it found, what runs and in which version, the last lines it logged, its backups, the disk, and the names of its settings.",
   "",
-  "What it does",
-  "  Writes one JSON file describing this box: what foxden checks and what it",
-  "  found, the health answer, which containers are up and the exact image each",
-  "  one is running, the last few hundred log lines per container, the backup",
-  "  state, what Docker is using the disk for, and the names of the keys in",
-  "  .env. Attach it to a support thread and the first four questions are",
-  "  already answered.",
+  "  foxden support                        write ./foxden-support-<app>-<time>.json",
+  "  foxden support customers --out -      print it instead",
   "",
-  "What it leaves out",
-  "  Every value in .env. Key names and whether each is set are in the file;",
-  "  the values never are, not even shortened. Each value is also substituted",
-  "  out of everything else (logs, checks, health, the network block), so a",
-  "  container that prints its own configuration cannot leak what the file",
-  "  withheld. Token-shaped strings are removed by pattern as a second net.",
-  "  The file is written 0600 all the same: it describes somebody's production",
-  "  box.",
-  "",
-  "  What it does NOT leave out: the log lines themselves. They are included",
-  "  verbatim, so whatever your containers print (customer names, email",
-  "  addresses, request bodies) travels with the bundle. Use --lines 0 if the",
-  "  fault can be diagnosed without them.",
+  "The values of the settings are never in it, and anything in the logs that matches one, or looks like a key, is taken out. The log lines themselves are in it: whatever the app printed (names, email addresses) goes with the file, and --lines 0 leaves them out.",
   "",
   "Options",
-  "  --out <path>            where to write it; `-` prints to stdout instead",
-  "  --lines N               log lines per container (default 200; 0 = none)",
-  "  --since <dur>           only log from the last <dur> (e.g. 1h, 30m, 6h). A",
-  "                          three-hour-old fault is already off a 200-line tail",
-  "  --product <id>          which installed product to describe",
-  "  --install-dir <dir>     read the install at this directory instead of the usual one",
-  "  --offline               make no outbound call at all; those answers read",
-  "                          as \"could not check\" rather than being guessed",
-  "  --json                  one JSON document on stdout, prose on stderr; with",
-  "                          --out - the bundle itself is that document, compact",
+  "  --lines <n>                           how many lines of each part's log (200)",
+  "  --since <time>                        only the last 30m, 6h, …",
+  "  --offline                             ask nothing of the internet",
+  "  --json, --install-dir <dir>",
 ].join("\n");
 
 /** Per service. Enough to see a crash loop, small enough to read. */
@@ -108,7 +76,7 @@ const PROBE_TIMEOUT_MS = 10_000;
 const ALWAYS_REDACT_LENGTH = 32;
 
 // Untyped keys whose NAME says they hold a secret: `looksSecretName` in
-// `src/secret-names.ts`, shared with `foxden config`'s masking.
+// `src/secret-names.ts`, shared with `foxden settings`'s masking.
 
 /** Below this a value is not distinctive enough to substitute safely: blanking
  * every `true`/`80`/`dev` would destroy what the bundle exists to show. */
@@ -336,7 +304,7 @@ export interface UpdaterBlock {
   note: string | null;
 }
 
-/** The updater sidecar's container log, timestamped. Deliberately NOT the
+/** The box updater's container log, timestamped (one container for every product on the box). Deliberately NOT the
  * `/status` document (`updater/client.ts`): that needs the live shared secret
  * and an unbounded `docker exec` into the often-wedged container. */
 async function collectUpdaterJournal(
@@ -345,9 +313,9 @@ async function collectUpdaterJournal(
   lines: number,
 ): Promise<UpdaterBlock> {
   if (!manifest.updater) {
-    return { container: null, lines: [], note: `${manifest.name} ships no updater sidecar` };
+    return { container: null, lines: [], note: `${manifest.title} ships no updater` };
   }
-  const container = `${manifest.stack.name}-${manifest.updater.container}-1`;
+  const container = BOX_UPDATER_CONTAINER;
   if (lines === 0) return { container, lines: [], note: "--lines 0" };
 
   const res = await runner
@@ -356,15 +324,15 @@ async function collectUpdaterJournal(
     })
     .catch(() => null);
   if (!res || res.code !== 0) {
-    return { container, lines: [], note: `docker logs ${container} did not answer; the sidecar may not be up` };
+    return { container, lines: [], note: `docker logs ${container} did not answer; the updater may not be up` };
   }
-  // docker multiplexes: the sidecar writes its progress to stderr, dropping
+  // docker multiplexes: the updater writes its progress to stderr, dropping
   // it drops the journal.
   const out = `${res.stdout}\n${res.stderr}`
     .split("\n")
     .map((l) => l.trimEnd())
     .filter((l) => l.length > 0);
-  return { container, lines: out, note: out.length === 0 ? "the sidecar has logged nothing" : null };
+  return { container, lines: out, note: out.length === 0 ? "the updater has logged nothing" : null };
 }
 
 export interface BackupBlock {
@@ -393,7 +361,7 @@ async function collectBackupState(
   const dir = `${installDir}/backups`;
   const passphraseFile = { path: passphrasePath, present: passphrasePresent };
   if (!(await fs.exists(dir).catch(() => false))) {
-    return { dir, newest: null, passphraseFile, note: `${dir} does not exist; this box has never backed up` };
+    return { dir, newest: null, passphraseFile, note: `${dir} does not exist; this server has never backed up` };
   }
   const prefix = artifactPrefixOf(manifest);
   const artifacts = await listBackupArtifacts(runner, fs, dir, prefix, { timeoutMs: PROBE_TIMEOUT_MS });
@@ -463,20 +431,19 @@ export async function run(args: string[], deps: SupportBundleDeps): Promise<numb
     // Help goes to stdout (term/json.ts): `--help | less` used to be empty.
     return emitHelp(args, "support-bundle", HELP, caps);
   }
-  // `foxden support-bundle zz` used to write a bundle; the shared gate refuses
+  // `foxden support zz` used to write a bundle; the shared gate refuses
   // it, and an unknown flag, exactly as every other command does.
-  const badFlag = flagFailure("foxden support-bundle", args, caps, SUPPORT_BUNDLE_FLAGS);
+  const badFlag = flagFailure("foxden support", args, caps, SUPPORT_BUNDLE_FLAGS);
   if (badFlag !== null) return badFlag;
   if (parsed.error) {
-    return failJson(parsed.json, `foxden support-bundle: ${parsed.error}\n${USAGE}`, { caps });
+    return failJson(parsed.json, `foxden support: ${parsed.error}\n  → foxden support --help`, { caps });
   }
 
   // The connected box, like every operate command.
   const product = productOrRefuse(args, caps, env);
   if (!product) return 2;
   const refused = refuseOnLaptop({
-    command: "foxden support-bundle",
-    verb: "describes",
+    command: "foxden support",
     target: product.target,
     injectedRunner: deps.runner !== undefined,
     json: parsed.json,
@@ -491,7 +458,7 @@ export async function run(args: string[], deps: SupportBundleDeps): Promise<numb
   // file landed on the remote box instead (SB1.3). An injected `fs` wins.
   const localFs = deps.localFs ?? deps.fs ?? new RealFs();
   const interactive = deps.interactive ?? caps.interactive;
-  const resolved = await resolveProduct(args, fs, env, askIf(interactive, deps.ask));
+  const resolved = await resolveProduct(args, fs, env, askIf(interactive, deps.ask), runner);
   if (!resolved.ok) {
     if (resolved.cancelled) return 130;
     return failJson(parsed.json, resolved.error, { caps });
@@ -508,7 +475,7 @@ export async function run(args: string[], deps: SupportBundleDeps): Promise<numb
     throw new Error("foxden --offline: outbound call suppressed");
   }) as unknown as typeof fetch;
 
-  return withRunnerGuard("foxden support-bundle", args, caps, async () => {
+  return withRunnerGuard("foxden support", args, caps, async () => {
     const facts = await gatherFacts({
       runner,
       fs,
@@ -636,16 +603,16 @@ export async function run(args: string[], deps: SupportBundleDeps): Promise<numb
     const failures = checks.filter((c) => c.status === "fail").length;
     if (parsed.json) emitJson({ ok: true, path: outPath, checks: checks.length, failures });
     else {
-      note(`Support bundle written to ${outPath}`, undefined, caps);
+      note(`Written to ${outPath}`, undefined, caps);
       note(
         failures > 0
-          ? `  ${failures} check(s) failing; send this file to Codefox, or read it yourself: the checks are near the top.`
-          : "  No failing checks. Send this file if you are still stuck.", undefined, caps,
+          ? `  ${failures} ${failures === 1 ? "check fails" : "checks fail"}: send this file to whoever helps you, or read it yourself, the checks are near the top.`
+          : "  Every check passes. Send this file if something is still wrong.", undefined, caps,
       );
       if (parsed.lines > 0) {
         note(
-          "  It carries the last log lines of every container verbatim. Read it before " +
-            "forwarding: those lines may contain customer data. `--lines 0` leaves them out.", undefined, caps,
+          "  The last log lines are in it as they were printed, and may name your customers: read it before you send it, " +
+            "or leave them out with --lines 0.", undefined, caps,
         );
       }
     }

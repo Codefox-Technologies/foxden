@@ -1,0 +1,47 @@
+{
+  "id": "12-five-long",
+  "about": "five long pieces (cut, still one email, left_out named)",
+  "brief": "A round-up of this month's site visits.",
+  "voice": null,
+  "start": null,
+  "material": [],
+  "expect": {
+    "must_mention": [
+      "site"
+    ],
+    "figures_allowed": 0,
+    "placeholders": [
+      0,
+      4
+    ],
+    "links_allowed": [],
+    "sign_off": false,
+    "long_calls": {
+      "pieces": 5,
+      "lines": 120
+    }
+  },
+  "good": {
+    "name": "December newsletter",
+    "subjects": [
+      {
+        "subject": "This month on site",
+        "preview": "A round-up of our visits"
+      }
+    ],
+    "blocks": [
+      {
+        "type": "heading",
+        "level": 1,
+        "text": "This month on site"
+      },
+      {
+        "type": "text",
+        "paragraphs": [
+          "Hello {first_name}, a round-up of this month's site visits."
+        ]
+      }
+    ],
+    "explanation": "A short newsletter about the refit and the new range."
+  }
+}

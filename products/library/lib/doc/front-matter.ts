@@ -1,27 +1,21 @@
 /**
- * Setting a doc's front matter properties (`edit_page`'s `set_properties`, design §12, release 3): each named
- * top-level key written, replaced or (with null) taken out, and every other line of the block left exactly as it
- * was. Read line by line and never evaluated, as the links index and the reading view read it
- * (lib/links/parse.ts, lib/editor/extensions.ts' `frontmatterRows`): a key is a line `key: value` at the left
- * edge, and its value runs on through the indented lines and list items after it.
- *
- * Written as `link_pages` writes a typed link: a plain word as it is, anything else double-quoted (a `[[link]]`
- * among it: `owner: "[[Head of sales]]"`), a list as a block of `  - ` items.
+ * Each named top-level key is written, replaced or (with null) taken out, and every other line is left
+ * exactly as it was. Read line by line, never evaluated: a value runs on through the indented lines and
+ * list items after its key. A plain word is written as it is, anything else double-quoted, a list as `  -
+ * ` items.
  */
 
-export type PropertyScalar = string | number | boolean;
+type PropertyScalar = string | number | boolean;
 export type PropertyValue = PropertyScalar | PropertyScalar[] | null;
 
 export type PropertiesSet = { ok: true; markdown: string } | { ok: false; message: string };
 
-/** A key as the front matter's readers find one. */
-export const PROPERTY_KEY = /^[A-Za-z0-9_][\w .-]*$/;
+const PROPERTY_KEY = /^[A-Za-z0-9_][\w .-]*$/;
 const KEY_LINE = /^([A-Za-z0-9_][\w .-]*?)\s*:(?:\s+(.*))?$/;
 const EDGE = /^(---|\.\.\.)\s*$/;
 /** What YAML would read as something other than a string, written plain. */
 const NOT_A_STRING = /^(true|false|yes|no|on|off|null|~|[-+]?(\d|\.\d).*)$/i;
 
-/** A scalar as it is written after `key: `. */
 function scalar(v: PropertyScalar): string {
   if (typeof v !== "string") return String(v);
   return /^[A-Za-z][\w ./()+,-]*$/.test(v) && !/\s$/.test(v) && !NOT_A_STRING.test(v) ? v : JSON.stringify(v);
@@ -33,7 +27,7 @@ function entry(key: string, v: Exclude<PropertyValue, null>): string[] {
 }
 
 /** Why `value` cannot be a property's value, or null when it can. */
-export function propertyProblem(key: string, value: unknown): string | null {
+function propertyProblem(key: string, value: unknown): string | null {
   if (!PROPERTY_KEY.test(key) || key !== key.trim()) return `"${key}" is not a property name: letters, digits, spaces, "_", "." and "-", starting with a letter, digit or "_".`;
   const ok = (x: unknown) => typeof x === "string" || typeof x === "boolean" || (typeof x === "number" && Number.isFinite(x));
   if (value === null || ok(value) || (Array.isArray(value) && value.every(ok))) return null;
@@ -124,9 +118,8 @@ function flowItems(v: string): string[] | null {
 }
 
 /**
- * A doc's front matter as values (`read_page`'s `properties`): each top-level key with its text, number, true or false,
- * its list (`[a, b]`, or `- ` items on the lines below), or null when it has none. Read line by line and never
- * evaluated, as `setProperties` writes it, so what `set_properties` wrote reads back the same. Empty without a block.
+ * Null for a key with no value; empty without a block. Read line by line and never evaluated, so what
+ * `set_properties` wrote reads back the same.
  */
 export function readProperties(md: string): Record<string, PropertyValue> {
   const lines = md.split("\n").map((l) => l.replace(/\r$/, ""));
@@ -178,13 +171,12 @@ export function propertyIndex(props: Record<string, PropertyValue>): Record<stri
 }
 
 /** The most keys, and values per key, one filter names. */
-export const MAX_FILTER_KEYS = 10;
-export const MAX_FILTER_VALUES = 20;
+const MAX_FILTER_KEYS = 10;
+const MAX_FILTER_VALUES = 20;
 
 /**
- * A `properties` filter (`search`, `list_pages`): each key to one value or a list of them, any of which matches; a page
- * matches when it has every key with one of its values (a list property: among its items), compared as the index
- * holds them. Answers it as the index compares it, or why it cannot be one.
+ * A page matches when it has every key with one of its values (a list property: among its items). Answers
+ * the filter as the index compares it, or why it cannot be one.
  */
 export function propertyFilter(arg: unknown): Record<string, string[]> | string {
   if (!arg || typeof arg !== "object" || Array.isArray(arg)) return 'properties is an object of property names to a value or a list of values, such as { "type": "company", "status": ["active", "prospect"] }.';

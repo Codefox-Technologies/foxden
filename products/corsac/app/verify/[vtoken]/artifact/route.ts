@@ -1,26 +1,16 @@
 import { extractMeta } from "@/lib/ceremony/http";
 import { db } from "@/lib/db/client";
 import { resolveVtoken } from "@/lib/documents/queries";
-import {
-  attachmentDisposition,
-  latestRevision,
-  recordAccess,
-  vtokenRateLimited,
-} from "@/lib/seal/verify";
+import { contentDisposition } from "@codefox/shared/files/serve";
+import { latestRevision, recordAccess, vtokenRateLimited } from "@/lib/seal/verify";
 import { PUBLIC_ARTIFACT_REFUSAL, playgroundOn } from "@/lib/playground";
 import { getObject } from "@/lib/storage";
 
 /**
- * The sealed artifact for a verification token — always the LATEST
- * revision (the timestamped one when it exists; each revision is a strict
- * byte extension of the last). No auth: the vtoken is the entitlement,
- * and tombstoned documents still download (§10).
- *
- * Not on the playground (lib/playground.ts): an address anybody holding the
- * token can open would let a stranger publish any PDF from our domain, so it
- * serves nothing there, whatever token was minted. The owner downloads the
- * same bytes from /api/documents/<id>/artifact, signed in; verification (the
- * page, the certificate and the chain) is unchanged.
+ * The vtoken is the entitlement, and tombstoned documents still download. Always the latest revision (each is
+ * a strict byte extension of the last).
+ * Not on the playground: a public address would let a stranger publish any PDF from our domain. The owner
+ * downloads it signed in.
  */
 export async function GET(req: Request, ctx: { params: Promise<{ vtoken: string }> }) {
   if (playgroundOn()) return Response.json({ error: PUBLIC_ARTIFACT_REFUSAL }, { status: 404 });
@@ -38,7 +28,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ vtoken: string 
     headers: {
       "content-type": "application/pdf",
       "content-length": String(bytes.length),
-      "content-disposition": attachmentDisposition(`${doc.title} (signed).pdf`),
+      "content-disposition": contentDisposition(`${doc.title} (signed).pdf`),
       "cache-control": "no-store",
     },
   });

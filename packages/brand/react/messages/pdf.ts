@@ -29,17 +29,11 @@ export interface PdfMessages {
   /** The scrolling viewport, which takes the paging keys. */
   readingHint: (label: string) => string;
   goToPage: (page: number) => string;
-  /** A thumbnail's name when the product writes a line under it ("7 fields"). */
-  goToPageWith: (page: number, detail: string) => string;
   pagePreview: (page: number) => string;
   /** A thumbnail's caption. */
   page: (page: number) => string;
-  /** A crop's accessible name: the page it is cut from, then what the region
-   * shows as the product wrote it ("the signature block"). */
-  pageRegion: (page: number, region: string) => string;
 }
 
-/** The English words, exactly as the library wrote them before they moved here. */
 export const PDF_MESSAGES: PdfMessages = {
   loadingDocument: label => `Loading ${label}…`,
   noPages: label => `${label} has no pages.`,
@@ -58,8 +52,6 @@ export const PDF_MESSAGES: PdfMessages = {
   thumbnails: label => `${label} pages`,
   readingHint: label => `${label}, use Page Up and Page Down to read`,
   goToPage: page => `Go to page ${page}`,
-  goToPageWith: (page, detail) => `Go to page ${page}, ${detail}`,
   pagePreview: page => `Preview of page ${page}`,
   page: page => `Page ${page}`,
-  pageRegion: (page, region) => `Page ${page}, ${region}`,
 };

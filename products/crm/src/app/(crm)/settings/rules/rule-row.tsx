@@ -10,7 +10,10 @@ import { ModalFooter } from "@/components/modal";
 import { Popup } from "@/components/popup";
 import { deleteRuleAction, toggleRuleAction, updateRuleAction, type RuleEditState } from "../actions";
 import { RuleFields, type BrandOption } from "./rule-fields";
+import { DateReminderForm } from "./date-reminder-form";
 import { RoutingForm } from "./routing-form";
+import type { DateReminder } from "@/modules/automations/date-reminder";
+import type { DealDateField } from "@/modules/deals/date-rules";
 import type { RoutingRule } from "@/modules/automations/routing";
 import { guardSubmit, useConfirm } from "@brand/react/Dialog";
 
@@ -23,21 +26,20 @@ interface RuleData {
   conditions: string;
   actions: string;
   enabled: boolean;
-  /** Why it does nothing on this instance (a paper rule without what it needs), or null. */
+  /** Why it does nothing on this instance, or null. */
   inactive?: string | null;
+  /** Why some of its actions do nothing here while the rest run, or null. */
+  stepsOff?: string | null;
 }
 
-/**
- * One rule as a list row: its switch (an admin's), its name with the trigger
- * and brand under it, and the dialog that edits it (an admin) or shows it (a
- * member, read-only).
- */
 export function RuleRow({
   rule,
   brands,
   triggers,
   isAdmin,
   routing,
+  reminder,
+  dates,
   people,
   channels,
 }: {
@@ -45,8 +47,10 @@ export function RuleRow({
   brands: BrandOption[];
   triggers: readonly string[];
   isAdmin: boolean;
-  /** A rule that only routes new leads: shown in the routing form, not as JSON (K5). */
+  /** A rule that only routes new leads: shown in the routing form, not as JSON. */
   routing?: RoutingRule | null;
+  reminder?: DateReminder | null;
+  dates: DealDateField[];
   people: Array<{ id: string; name: string }>;
   channels: Array<{ value: string; label: string }>;
 }) {
@@ -56,7 +60,7 @@ export function RuleRow({
 
   return (
     <tr>
-      <Td className="w-16">
+      <Td className="w-24">
         {rule.inactive ? (
           <Badge tone="neutral">{t("inactive")}</Badge>
         ) : isAdmin ? (
@@ -81,7 +85,7 @@ export function RuleRow({
             <span className="fx-cell-sub max-sm:hidden">
               <code className="font-mono text-[11px]">{rule.trigger}</code> · {rule.brandName ?? t("allBrands")}
             </span>
-            {rule.inactive ? <span className="fx-cell-sub block whitespace-normal">{rule.inactive}</span> : null}
+            {rule.inactive ?? rule.stepsOff ? <span className="fx-cell-sub block whitespace-normal">{rule.inactive ?? rule.stepsOff}</span> : null}
           </span>
         </span>
       </Td>
@@ -92,10 +96,10 @@ export function RuleRow({
             icon={isAdmin ? <Pencil className="size-3.5" aria-hidden /> : <Eye className="size-3.5" aria-hidden />}
             label={isAdmin ? tc("edit") : t("view")}
             title={rule.name}
-            description={routing ? t("routing.description") : t(isAdmin ? "editHint" : "viewHint")}
+            description={routing ? t("routing.description") : reminder ? t("reminder.description") : t(isAdmin ? "editHint" : "viewHint")}
             dialogSize="lg"
           >
-            {routing ? <RoutingForm rule={routing} people={people} channels={channels} readOnly={!isAdmin} /> : <RuleEditForm rule={rule} brands={brands} triggers={triggers} isAdmin={isAdmin} />}
+            {routing ? <RoutingForm rule={routing} people={people} channels={channels} readOnly={!isAdmin} /> : reminder ? <DateReminderForm rule={reminder} dates={dates} readOnly={!isAdmin} /> : <RuleEditForm rule={rule} brands={brands} triggers={triggers} isAdmin={isAdmin} />}
           </Popup>
         </div>
       </Td>
@@ -103,7 +107,6 @@ export function RuleRow({
   );
 }
 
-/** The rule's fields in its dialog: Save and Delete for an admin, read-only for a member. */
 function RuleEditForm({
   rule,
   brands,

@@ -7,16 +7,11 @@ import { readJson } from "@codefox/shared/http/body";
 import { rateLimitInfo } from "@codefox/shared/http/rate-limit";
 export const dynamic = "force-dynamic";
 
-// POST /api/public/otp/request — issue (or reuse) a code for an OTP
-// recipient, addressed ONLY to the stored email (§9).
-//
-// Renderer contract (§9): a code is requested only on an explicit user
-// gesture, never on page load — the server cannot see gestures, so the
-// renderer carries that rule.
-//
-// No-oracle: unknown/invalid tokens and link recipients answer a uniform
-// 404 recipient_not_found; error bodies never echo an email — the masked
-// email rides only in the success payload.
+// Issue (or reuse) a code for an OTP recipient, addressed only to the stored email.
+// The renderer must ask for a code only on an explicit user gesture, never on page load: the server
+// cannot see gestures.
+// No oracle: unknown tokens and link recipients answer a uniform 404 recipient_not_found, and error bodies never echo
+// an email. The masked email is only in the success payload.
 const STATUS = {
   invalid_body: 400,
   recipient_not_found: 404,
@@ -29,10 +24,8 @@ const STATUS = {
 } as const;
 
 export async function OPTIONS(req: Request) {
-  // A preflight carries no body, so the token — and with it the form's
-  // allowedOrigins — can't be resolved here. Reflect the origin: the actual
-  // POST resolves the form and enforces the allowlist; a preflight response
-  // grants nothing by itself.
+  // A preflight carries no body, so the form's allowedOrigins cannot be resolved here. Reflect the origin: the POST
+  // enforces the allowlist, and a preflight response grants nothing by itself.
   const origin = req.headers.get("origin");
   return new Response(null, { status: 204, headers: origin ? corsHeaders(origin) : {} });
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { isEmailAddress } from "@codefox/shared/email/address.ts";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { instantiateAction } from "@/app/(dashboard)/documents/actions";
@@ -21,21 +22,13 @@ import { toast } from "@/packages/brand/react/Toaster";
 import styles from "./dashboard.module.css";
 import own from "./template.module.css";
 
-export interface TemplateRole {
+interface TemplateRole {
   roleName: string;
-  /** What the role does, as the template page says it: "Signs 1st", "Receives a copy". */
   duty: string;
 }
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/**
- * Bindings form for "use template": one name/email pair per placeholder role.
- * Checked here first, each refusal under its own field; the server's refusal,
- * if any, above the form. Success says so in a toast and opens the new draft
- * in the builder. Rendered inside UseTemplateDialog, whose Cancel it carries.
- */
-export default function UseTemplateForm({
+function UseTemplateForm({
   templateId,
   defaultTitle,
   roles,
@@ -44,7 +37,7 @@ export default function UseTemplateForm({
   templateId: string;
   defaultTitle: string;
   roles: TemplateRole[];
-  /** Told when a create starts and when it fails, so a dialog can hold itself open meanwhile. */
+  /** Told when a create starts and fails, so a dialog can hold itself open meanwhile. */
   onBusyChange?: (busy: boolean) => void;
 }) {
   const router = useRouter();
@@ -69,7 +62,7 @@ export default function UseTemplateForm({
     for (const b of bindings) {
       if (!b.name) found[`name:${b.roleName}`] = `Enter the name of who will be ${b.roleName}.`;
       if (!b.email) found[`email:${b.roleName}`] = `Enter ${b.roleName}'s email address.`;
-      else if (!EMAIL.test(b.email)) found[`email:${b.roleName}`] = "Enter an email address like name@example.com.";
+      else if (!isEmailAddress(b.email)) found[`email:${b.roleName}`] = "Enter an email address like name@example.com.";
     }
     setInvalid(found);
     setError(null);
@@ -80,7 +73,6 @@ export default function UseTemplateForm({
     }
     const title = String(fd.get("title") ?? "").trim() || defaultTitle;
     setBusy(true);
-    // Every field was checked above, so a refusal here is the form's: its alert, and a toast.
     const res = await attempt("Could not create the draft", () => instantiateAction(templateId, { title, bindings }));
     if (res.error || !res.id) {
       setBusy(false);
@@ -94,7 +86,6 @@ export default function UseTemplateForm({
     router.push(`/documents/${res.id}/builder`);
   }
 
-  // A field is cleared of its refusal as soon as it is edited.
   const clear = (name: string) =>
     invalid[name] && setInvalid(({ [name]: _gone, ...rest }) => rest);
 
@@ -108,9 +99,7 @@ export default function UseTemplateForm({
       <Field label="Document name" hint="What the draft, and its emails, will be called.">
         <Input name="title" type="text" defaultValue={defaultTitle} />
       </Field>
-      {/* One fieldset per placeholder role: the role names the pair, and each
-          field carries a visible label as well as an accessible name that
-          opens with the visible words (WCAG 2.5.3) and says which role it is. */}
+      {/* Each field's accessible name opens with the visible words (WCAG 2.5.3) and says which role it is. */}
       {roles.map((r) => (
         <Fieldset key={r.roleName} legend={r.roleName} hint={r.duty}>
           <div className={styles.pairRow}>
@@ -147,7 +136,6 @@ export default function UseTemplateForm({
   );
 }
 
-/** The page's one primary, "Use this template", and the form it opens. */
 export function UseTemplateDialog(props: { templateId: string; defaultTitle: string; roles: TemplateRole[] }) {
   const [busy, setBusy] = useState(false);
   return (

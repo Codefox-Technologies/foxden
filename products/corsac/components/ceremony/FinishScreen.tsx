@@ -4,12 +4,8 @@ import PoweredBy from "./PoweredBy";
 import SignerScreen from "./SignerScreen";
 
 /**
- * Shown right after a successful complete. No download here: the signing link
- * stops serving the source once a signer has finished, and the sealed artifact
- * reaches the signer by email (re-verifiable on the public verify page).
- * An approver or a viewer gets the same screen in their own words. A signer
- * whose signature completed the document is told so (`complete`), instead of
- * being asked to wait for others who have already finished.
+ * No download here: the signing link stops serving the source once a signer has finished, and the sealed copy
+ * goes by email. `complete`: this signature completed the document, so nobody is waited for.
  */
 export default function FinishScreen({
   testMode,
@@ -24,10 +20,8 @@ export default function FinishScreen({
   role?: string;
   complete?: boolean;
   embedded?: boolean;
-  /** Mail is off on this instance: the sender, not an email, brings the signed copy. */
   mailOff?: boolean;
 }) {
-  // ponytail: with mail off nothing is emailed, so say who brings the copy instead.
   const later = mailOff
     ? "the sender passes the completed document on to everyone."
     : "everyone receives the completed document by email.";

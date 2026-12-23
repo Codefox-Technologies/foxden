@@ -21,8 +21,11 @@ Every meeting has one of three levels:
 | **You and the managers at** your company | You and the people who can manage Arctic |
 | **Only you** | You alone |
 
-Whatever the level, the people invited to the call and the people you add by name can always open it. **Only you** also
-keeps the meeting from the people who manage Arctic and from your company's Owner.
+Whatever the level, the people you add by name can always open it. At the two wider levels the people invited to the
+call can open it too. **Only you** is stricter: people invited to the call cannot open it unless you add them by name,
+and it is kept from the people who manage Arctic and from your company's Owner. A meeting at **Only you** that you have
+shared with named people reads **You and 2 people you shared it with**. Its title, notes, summary, people's names and
+chat are also stored encrypted, so they cannot be read from the database directly.
 
 A meeting starts at **Only you** when you send the notetaker by hand. A meeting from your calendar starts where your
 calendar rule puts it (see
@@ -59,6 +62,10 @@ the meeting. Someone outside your company needs a way to sign in to Arctic to op
 Anyone with the link can open a read-only page without signing in. It shows the title, the date, the recording if there
 is one, the short summary, the decisions, the action items and the topics. It never shows the notes or the transcript.
 
+If Vulpes is connected and people from outside were invited, you can also tick **Also show it to** followed by their
+names. They then find the meeting on the page they sign in to, once a colleague has let them in from Fennec. It is off
+until you tick it, for every link you make. They get no email about it, and it goes when you revoke the link.
+
 To cut off access, select **Revoke link**. The old link stops working at once.
 
 ## Send a copy
@@ -87,7 +94,7 @@ it.
 
 ### A colleague cannot open the meeting
 
-Check the level under **Share**. A meeting at **Only you** opens only for you, the invitees and the people you added.
+Check the level under **Share**. A meeting at **Only you** opens only for you and the people you added by name, not for the people invited to the call.
 
 ### The link asks for a password
 

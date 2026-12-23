@@ -60,7 +60,7 @@ export function FramePage({ v9 }: PageProps) {
               </tr>
             </thead>
             <tbody>
-              <tr><td>Rail</td><td>One deep rail per species, all seven at about one depth; the active page is the fill with a 1px lift and a 3px side marker in the head's light tint.</td></tr>
+              <tr><td>Rail</td><td>One deep rail per species, all eight at about one depth; the active page is the fill with a 1px lift and a 3px side marker in the head's light tint.</td></tr>
               <tr><td>Top bar</td><td>Breadcrumbs left; sync state, notifications and Help right, as named buttons. White.</td></tr>
               <tr><td>Head band</td><td>The page head and, by composition, the figures or the record's key facts, on the species' palest wash over a hairline. The title in the species' deep.</td></tr>
               <tr><td>Working surface</td><td>White cards on the white page; the panel marks the product's own surfaces.</td></tr>
@@ -96,6 +96,22 @@ export function FramePage({ v9 }: PageProps) {
                 <RailRow label="Focus" force="focus" />
                 <RailRow label="Active page" active badge="2" />
                 <RailRow label="Active and focus" active force="focus" />
+              </nav>
+            </div>
+          </Specimen>
+        </div>
+      </Section>
+      <Section
+        title="A rail longer than its window"
+        lede="On a window too short for every row, the nav scrolls on its own and keeps the head and the account in place. With fadeEdges, its rows fade out at an edge with more past it, so the rail says it scrolls before anyone tries, and the current row arrives clear of the fade; a nav that fits fades nothing. Off by default, for a rail whose own block pins rows at its edges. Scroll the specimen: the foot's fade goes as the last row arrives, and the head's comes in."
+      >
+        <div className="sr-row" style={{ alignItems: "flex-start" }}>
+          <Specimen caption="Twelve rows in the height of six">
+            <div className="fx-rail sr-rail-specimen">
+              <nav className="fx-rail-nav fx-rail-nav-fades sr-rail-short" aria-label="A rail longer than its window">
+                {["Home", "Calendar", "Contacts", "Segments", "Topics", "Do not mail", "Campaigns", "Journeys", "Templates", "Results", "Posts", "Settings"].map((label, i) => (
+                  <RailRow key={label} label={label} active={i === 0} />
+                ))}
               </nav>
             </div>
           </Specimen>

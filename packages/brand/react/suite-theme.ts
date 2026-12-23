@@ -1,19 +1,11 @@
 /**
- * The theme a person chose, carried across the suite (settings ruling, decision 4: theme follows the
- * person). Each product keeps its own local copy under its own storage key, as it always has; this is the one
- * value they share, a cookie on the suite's parent domain, so choosing Dark in one product is Dark in the next.
- *
- * Three rules:
- *
- * - **Only a person's choice writes it.** Nothing seeds it from what a product happened to have stored, so
- *   shipping this flips nobody's theme: each product keeps its own until somebody next chooses.
- * - **It is one of three words, or it is ignored.** The cookie is readable by every host under the parent domain
- *   and writable by script, so nothing else is ever read out of it.
- * - **No parent domain, no cookie.** On localhost, an IP address or a single-label host the products share
- *   nothing, and each keeps its own local choice. A browser that refuses the cookie (a public suffix, cookies
- *   off) leaves the same result.
- *
- * Dependency-free and DOM-optional: every function answers null or does nothing where there is no document.
+ * The theme a person chose, carried across the suite by a cookie on its parent domain. Each product also keeps its
+ * own local copy.
+ * - Only a person's choice writes it: nothing seeds it from what a product had stored.
+ * - It is one of three words, or it is ignored: every host under the parent domain can read and write it.
+ * - No parent domain (localhost, an IP address, a single-label host), no cookie: each product keeps its own
+ * choice.
+ * Every function answers null or does nothing where there is no document.
  */
 export const SUITE_THEME_COOKIE = "fx-theme";
 

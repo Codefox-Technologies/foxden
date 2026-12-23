@@ -11,13 +11,8 @@ import { Select } from "@/components/ui";
 type Option = { value: string; label: string };
 
 /**
- * The dashboard's "Filters" popup (Bastian: "filter by a specific rep
- * or lead source", "per rep and for the team or maybe even for a few reps in
- * isolation"): the team, one rep or a few, one lead source or a few, the
- * countries (with a search: there are some 250), a campaign, an industry, the pipeline, the currency and the comparison, sent
- * together by Apply. Nobody ticked is the team (`owner=anyone`) and no source
- * ticked is every source (`*`), said out loud so a saved filter is cleared,
- * not kept.
+ * Nobody ticked is the team (`owner=anyone`) and no source ticked is every source (`*`), said out loud so
+ * a saved filter is cleared, not kept.
  */
 export function FiltersPopup({
   path,
@@ -33,7 +28,6 @@ export function FiltersPopup({
   active,
 }: {
   path: string;
-  /** The period and the edit mode, sent along unchanged. */
   carried: Record<string, string | undefined>;
   values: { owners: string[]; leadSources: string[]; countries: string[]; campaign: string; industry: string; pipeline: string; currency: string; compare: boolean };
   people: Option[];
@@ -43,7 +37,6 @@ export function FiltersPopup({
   industries: string[];
   pipelines: Option[];
   currencies: string[];
-  /** How many filters narrow the dashboard now. */
   active: number;
 }) {
   const t = useTranslations("dashboards");
@@ -95,7 +88,6 @@ export function FiltersPopup({
         {active > 0 ? <span className="fx-filter-count">{active}</span> : null}
       </PopoverTrigger>
       <PopoverContent className="fx-popover max-h-[min(40rem,calc(100dvh-16px))] w-[min(92vw,56rem)] max-w-[calc(100vw-16px)] p-4" aria-label={t("filters.more")}>
-        {/* Apply closes it; the dashboard redraws under it. */}
         <div onSubmit={() => setOpen(false)}>
         <FilterForm action={path} className="space-y-4">
           {Object.entries(carried).map(([key, value]) => (value ? <input key={key} type="hidden" name={key} value={value} /> : null))}
@@ -110,13 +102,11 @@ export function FiltersPopup({
           ) : (
             picked.map((c) => <input key={c} type="hidden" name="country" value={c} />)
           )}
-          {/* Reps, lead sources and countries side by side, so Apply stays in sight. */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             {group(t("filters.reps"), [{ value: "me", label: t("filters.me") }, ...people], owners, setOwners, t("filters.team"))}
             {group(t("filters.leadSource"), leadSources, sources, setSources, t("filters.allSources"))}
             {group(
               t("filters.country"),
-              // The ticked ones stay in sight whatever the search.
               countries.filter((c) => picked.includes(c.value) || c.label.toLowerCase().includes(find.trim().toLowerCase())),
               picked,
               setPicked,

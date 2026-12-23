@@ -2,10 +2,7 @@ import { EmptyState } from "@brand/react/feedback";
 import { formatMicroUsd } from "@/app/(console)/usage/format";
 import type { UsageByDayRow } from "@/modules/llm/queries";
 
-/**
- * Daily AI spend as a bar per day, a quiet day drawn as a gap: the estate's on `/usage`, one person's on
- * `/profile/usage`. Give it `fillDailySeries(...)`, never the raw rows, so the gaps are real days.
- */
+/** Give it `fillDailySeries(...)`, never the raw rows, so the gaps are real days. */
 export function SpendTrend({ series }: { series: UsageByDayRow[] }) {
   const peak = series.reduce((max, day) => Math.max(max, day.costMicroUsd), 0);
   const total = series.reduce((sum, day) => sum + day.costMicroUsd, 0);

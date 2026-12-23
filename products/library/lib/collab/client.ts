@@ -1,41 +1,20 @@
 /**
- * The browser's side of live co-editing (design §6.2, §15.2): one `CollabProvider` per open page. It
- * owns the page's Y.Doc and awareness (what the editor, `PageEditor`, is given), connects to the
- * collab service with a token, runs the sync and awareness protocols, and knows which of its edits
- * the server has committed (lib/collab/protocol.ts):
- *
- * - every local edit goes out as `update` with a rising ack id; "Saved" means the server has
- *   acknowledged the last one, "Saving" that some edit is not acknowledged yet;
- * - on every (re)connection the server's step 1 is answered with everything the server lacks, which
- *   carries every edit it never acknowledged (offline edits, edits lost in a crash, edits a rolled
- *   back deploy lost): the server appends that replay like any update, and acknowledges it;
- * - every update the doc takes is also written to a `LocalStore` (IndexedDB in a browser), so a
- *   reload or a crashed tab restores the doc and the next connection replays what was unsent;
- * - a drain (`updating`, or close 1012) means a deploy: the provider stops sending, keeps editing
- *   locally, and reconnects with backoff;
- * - a connection that has stopped answering is taken for closed at once, without waiting for the
- *   socket to say so, which on a dropped network can take minutes: when the browser says it is
- *   offline, or when an edit's ack has not come in `ACK_WAIT_MS`. The page says "Offline" and keeps
- *   every edit, and the provider reconnects as soon as the browser is back online;
- * - a purge (`reset`, or a fresh token with a newer epoch) means every local copy is stale: the
- *   provider drops its stored copy and stops, and the page must reload with a new doc. Its snapshot
- *   says whether unsent edits were lost, which the page tells the person (`LOST_EDITS_WORDS`);
- * - the page's open clashes (§6.6) arrive whole on joining and on every change (`clashes`), and are
- *   in the snapshot for the page to draw; they stay as last heard while offline; so do its comment
- *   threads (`comments`, §6.8) and open proposals (`proposals`, §6.7);
- * - an edit too large to save (`not-saved`, or the service refusing a message too big to read, close
- *   1009) is final for that edit, never a dropped connection to retry: the provider keeps it (and every
- *   edit after it) unsent, says so (`too-large`), and stays connected, sending nothing, until its person
- *   changes something. Then it starts over (sync step 1) and resends what the server lacks with deleted
- *   content collected, deletions first, so an undo makes it small and cutting the page down makes room;
- * - a refusal is final for the page, never a dropped connection to retry: the app refusing a token
- *   (`token` throws `CollabNoAccess`: the page is gone for this person, or they are signed out or
- *   switched off), or the service refusing a fresh one as it joins (close 4401 `access` or `page`
- *   before any sync), is `no-access`; a message refused (close 4403) is `refused`. Either stops every
- *   reconnection. A connection closed 4401 once it was in (access changed under it) asks for a fresh
- *   token as before, so one that only lost its edit right comes back read only. Only a reload starts
- *   `refused` again; `no-access` starts again when its page calls `resume()` (the person came back to
- *   the tab) and the app grants a token again.
+ * The browser's side of co-editing: one `CollabProvider` per open page.
+ * - "Saved" means the server has acknowledged the last edit. Every (re)connection replays what the server
+ * lacks.
+ * - Every update is also written to a `LocalStore`, so a reload or a crashed tab loses nothing unsent.
+ * - A drain (`updating`, or close 1012) means a deploy: it keeps editing locally and reconnects with
+ * backoff.
+ * - A connection that has stopped answering (the browser says offline, or no ack within `ACK_WAIT_MS`) is
+ * taken for closed at once: the socket can take minutes to say so.
+ * - A purge (`reset`, or a token with a newer epoch) makes every local copy stale: it is dropped, and the
+ * page must reload with a new doc.
+ * - An edit too large to save (`not-saved`, or close 1009) is final for that edit: it is kept unsent, and
+ * nothing more is sent until its person changes something; then it starts over and resends, deletions
+ * first.
+ * - A refusal is final for the page: `no-access` (no token, or close 4401 before any sync) reconnects only
+ * when the page calls `resume()`, `refused` (close 4403) only on a reload. Closed 4401 once it was in, it
+ * asks for a fresh token, so one that only lost its edit right comes back read only.
  */
 import { decodeJwt } from "jose";
 import * as decoding from "lib0/decoding";
@@ -49,6 +28,7 @@ import {
   encodeSave,
   encodeUpdate,
   encodeWith,
+  type Frame,
   MSG,
   readClashes,
   readComments,
@@ -98,11 +78,10 @@ export interface CollabSnapshot {
 export interface CollabProviderOptions {
   pageId: string;
   /**
-   * A token for each connection (they live two minutes): the page view's first, then fresh ones.
-   * Throws `CollabNoAccess` when the app refuses one; anything else it throws is retried.
+   * They live two minutes: the page view's first, then fresh ones. Throws `CollabNoAccess` when the app
+   * refuses one; anything else it throws is retried.
    */
   token: () => Promise<string>;
-  /** The collab endpoint; by default `/collab` on this origin, over ws or wss to match. */
   url?: string;
   doc?: Y.Doc;
   /** Where the page is kept between loads: IndexedDB in a browser unless given, null for nowhere. */
@@ -162,6 +141,7 @@ export class CollabProvider {
   /** A resend's deletions are out, waiting for their ack before the rest goes (`resend`). */
   private resendRest: { ackId: number; sv: Uint8Array } | null = null;
   private clashes: readonly LiveClash[] = [];
+  commentsReceived = false;
   private comments: readonly LiveThread[] = [];
   private proposals: readonly LiveProposal[] = [];
   private nextRequest = 0;
@@ -186,7 +166,7 @@ export class CollabProvider {
     return () => this.listeners.delete(fn);
   }
 
-  /** Save a version now (§6.3), with an optional note and an optional name. */
+  /** Save a version now, with an optional note and an optional name. */
   save(note = "", name?: string): Promise<SaveResult> {
     const ws = this.ws;
     if (!ws || !this.synced || !this.canEdit || this.updating) return Promise.resolve({ ok: false, reason: "offline" });
@@ -239,8 +219,8 @@ export class CollabProvider {
   }
 
   /**
-   * After `no-access`, when the person is back (the page calls it as its tab is seen or focused): asks
-   * the app once for a token, and connects again if it grants one. Nothing otherwise, and never a retry.
+   * After `no-access`, when the person is back: asks the app once for a token, and connects again if it
+   * grants one. Never a retry.
    */
   async resume(): Promise<void> {
     if (this.final !== "no-access" || this.resuming || this.destroyed || this.isReset) return;
@@ -350,6 +330,7 @@ export class CollabProvider {
         break;
       case MSG.comments:
         this.comments = readComments(d);
+        this.commentsReceived = true;
         break;
       case MSG.proposals:
         this.proposals = readProposals(d);
@@ -444,10 +425,7 @@ export class CollabProvider {
     this.ackTimer = null;
   }
 
-  /**
-   * A connection that has stopped answering, taken for closed now (see the header): what it never acknowledged goes
-   * with the next connection's replay, as after any close, and the provider reconnects.
-   */
+  /** What it never acknowledged goes with the next connection's replay. */
   private drop(ws: WebSocket): void {
     if (ws !== this.ws) return;
     this.closed(ws, CLOSE_DROPPED, "");
@@ -485,10 +463,8 @@ export class CollabProvider {
   }
 
   /**
-   * After a refusal and a change: start over (sync step 1), send the doc's deletions, and once they are
-   * acknowledged, what the server lacks with deleted content collected. Deletions take no room, so they
-   * are always taken, and the rest is measured against a doc they have already cut down. Offline, it
-   * waits for the next connection's step 1.
+   * Deletions first: they take no room, so they are always taken, and the rest is measured against a doc
+   * they have already cut down. Offline, it waits for the next connection's step 1.
    */
   private resend(): void {
     this.resendTimer = null;
@@ -544,7 +520,7 @@ export class CollabProvider {
     if (ws && ws.readyState === ws.OPEN) ws.send(this.awarenessMessage([...added, ...updated, ...removed]));
   };
 
-  private awarenessMessage(ids: number[]): Uint8Array {
+  private awarenessMessage(ids: number[]): Frame {
     return encodeWith(MSG.awareness, (e) => encoding.writeVarUint8Array(e, awarenessProtocol.encodeAwarenessUpdate(this.awareness, ids)));
   }
 
@@ -581,9 +557,8 @@ export class CollabProvider {
 }
 
 /**
- * What `doc` holds that a server at `sv` lacks, with deleted content collected (a copy with garbage
- * collection on): an undone insertion is sent as the size of a deletion. Yjs keeps undone content in
- * the doc for redo, so the doc's own update would carry it whole.
+ * What `doc` holds that a server at `sv` lacks, with deleted content collected. Yjs keeps undone content
+ * for redo, so the doc's own update would carry it whole.
  */
 function collected(doc: Y.Doc, sv: Uint8Array): Uint8Array {
   const copy = new Y.Doc({ gc: true });

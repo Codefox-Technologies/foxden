@@ -34,19 +34,19 @@ export function createObjectStore(storageDir: () => string) {
     const tmp = `${path}.tmp-${randomBytes(6).toString("hex")}`;
     const fh = await open(tmp, "wx");
     try {
-      await fh.writeFile(bytes);
-      await fh.sync(); // bytes durable before the name exists — no torn object survives a crash
-    } finally {
-      await fh.close();
-    }
-    try {
+      try {
+        await fh.writeFile(bytes);
+        await fh.sync(); // bytes durable before the name exists — no torn object survives a crash
+      } finally {
+        await fh.close();
+      }
       await link(tmp, path); // write-once: link(2) fails EEXIST; rename would overwrite
     } catch (err) {
-      await rm(tmp, { force: true });
       if ((err as NodeJS.ErrnoException).code === "EEXIST") throw new ObjectExistsError(key);
       throw err;
+    } finally {
+      await rm(tmp, { force: true }); // a write that failed (a full disk) leaves no tmp orphan either
     }
-    await rm(tmp, { force: true });
     // The file's bytes are durable (fh.sync above), but the directory entry
     // created by link(2) is not until the DIRECTORY is fsynced — without this
     // a crash can forget the object's name while its inode survives.

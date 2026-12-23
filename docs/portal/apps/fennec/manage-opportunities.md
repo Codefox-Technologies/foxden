@@ -22,7 +22,7 @@ Corsac, and close them as won or lost.
 
 1. Select **Opportunities** in the menu.
 2. Pick a view: **Board**, **Table**, **Cards** or **Calendar**.
-3. Use **Group by** to group by **Stage**, **Owner**, **Brand** or **Channel**, and the filters to narrow by owner or
+3. On the board, use **Options**, **Group by** to group by **Stage**, **Owner**, **Brand** or **Channel**, and the filters to narrow by owner or
    channel.
 
 A card shows how long the opportunity has sat in its stage once that reaches 5 days, a number your team can change.
@@ -66,6 +66,14 @@ On the opportunity's page:
    currency.
 3. Open the quote.
 4. Select **Print / save as PDF**. Where the server runs the PDF renderer, **Download PDF** is there too.
+5. To send it, select **Send to the customer** and choose what the customer does with it:
+   - **Sign it**: the quote goes out from Corsac with a page to sign at its end. While the customer has it, the quote
+     cannot be changed. When they sign, it becomes **Accepted** by itself. This choice needs Corsac connected and the
+     PDF renderer.
+   - **Read it**: the quote goes by email, with the PDF attached where the server can make one.
+
+When your pipeline drafts no closing agreement, a signed quote stands in for it: Fennec proposes marking the
+opportunity won, and a person confirms.
 
 To keep a proposal or quote made outside Fennec, select **Attach** and upload the file. It counts in the Proposals Sent
 report once you mark it **Sent**, **Accepted** or **Rejected**.
@@ -81,13 +89,13 @@ work), drafted when it reaches **Proposal**. A draft is not sent until you send 
 3. To change the line, select **Edit** and write one sentence.
 4. If you changed it, select **Redraw with this line**. Fennec draws a new draft in Corsac and deletes the old one.
 5. Select **Send**.
-6. Confirm. "Corsac emails every signer their invitation, and it can no longer be edited."
+6. Confirm. "Every signer gets an email invitation, and it can no longer be edited."
 
 To chase a signer, select **Copy signing link** and send the link to them yourself.
 
 The card shows each agreement's status: a draft not yet sent, **Out for signature**,
-**Signed**, **Declined**, **Voided**, **Expired**, **Deleted in Corsac** or **Could not be prepared**. If no draft was
-made, select **Prepare the** and the agreement's name to draw one. To see the document itself, select **Open in Corsac**.
+**Signed**, **Declined**, **Voided**, **Expired**, **Deleted in Signatures** or **Could not be prepared**. If no draft was
+made, select **Prepare the** and the agreement's name to draw one. To see the document itself, select **Open in Signatures**.
 
 When the closing agreement comes back signed, Fennec stamps the opportunity and your team's rules propose moving it to
 **Won**. Signing does not close the opportunity by itself: a person confirms the win. What the signer sees is on
@@ -101,10 +109,22 @@ When the closing agreement comes back signed, Fennec stamps the opportunity and 
 - **Lost**: move it to **Lost**. Fennec asks "Close {name} as lost?". Add a **Lost reason (optional)** and select
   **Mark as lost**. It leaves the open pipeline.
 
-A lost opportunity goes to the **Win-Back Hub** in the menu. On the opportunity, fill in the **Win-Back details**: why
+Lost opportunities stay on **Opportunities** in the table, under **Lost**, where the **Win-back** filter set to **Due
+now** shows the ones to call back. On the opportunity, fill in the **Win-Back details**: why
 it was lost, the objections, the competitor and what would need to change, plus a **Suggested win-back date**. As the
 date nears, the opportunity's page tells you to call them back. To reopen a lost opportunity, select **Reopen at** with
 the stage it was lost from, for example **Reopen at Proposal**.
+
+## Renew an opportunity you won
+
+A won opportunity with a **Renews on** date shows it as a card of its own: how many days are left and, where Culpeo is
+connected, how many support conversations the client's people started since the win and how many are still open.
+
+Where Sechura is connected and the company is one of its clients, the card also says what was finished for them since the
+win, the latest by name, and what is still open or late. You see only what you can open there.
+
+Select **Start the renewal** for a new opportunity with the same contact, region, value and owner, due on the day this one
+renews. Change what is different this time, then create it. The card then leads to it. To move the date, select **Change**.
 
 ## Troubleshooting
 
@@ -115,8 +135,8 @@ A new opportunity needs a contact. Pick one, or start from the person's lead and
 ### The agreement says Could not be prepared
 
 Fennec asked Corsac for the draft and it failed, for example because nobody is set to sign for your brand or the
-template's roles are not mapped. The card says why. Ask a person who can manage Fennec to check **Settings** ›
-**Options** › **Agreements drawn at the stage**, then select **Prepare again**.
+template's roles are not mapped. The card says why. Ask a person who can manage Fennec to check the
+agreement templates on **Settings** › **Integrations**, then select **Prepare again**.
 
 ### No agreement is drafted at the stage
 
@@ -127,14 +147,14 @@ A kind of agreement with no Corsac template chosen is never drawn. Ask a person 
 
 Your team has made a field required at that stage. Fill it in on the opportunity, then move it again.
 
-### The agreement says Deleted in Corsac
+### The agreement says Deleted in Signatures
 
-Someone deleted the document in Corsac. Fennec warns before drawing another: "Corsac no longer has this {kind}. If it
+Someone deleted the document in Corsac. Fennec warns before drawing another: "Signatures no longer has this {kind}. If it
 was already sent or signed there, do not draw another." Check in Corsac first.
 
 ### Copy signing link does nothing
 
-The browser refused to copy. Open the agreement in Corsac with **Open in Corsac** and copy the link there.
+The browser refused to copy. Open the agreement in Corsac with **Open in Signatures** and copy the link there.
 
 ### Download PDF is missing on a quote
 

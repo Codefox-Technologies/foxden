@@ -1,6 +1,6 @@
 #!/bin/sh
 # The updater sequence — pull, snapshot, apply, health gate, roll back — run
-# on the box by a sidecar with docker.sock mounted, triggered by a signed
+# on the box by the updater, which has docker.sock mounted, triggered by a signed
 # /apply: from Arctic's Settings -> Updates, from `foxden update`, and from a
 # deploy workflow through `foxden update`. One copy for every product in the
 # suite; what differs per product is configuration, resolved in config.sh.
@@ -11,8 +11,9 @@
 # next boot — and the state it finds is only useful to an operator if it
 # names the step that was in flight, not the step that last completed.
 #
-# Invoked as `update.sh <tag>` by handler.sh, detached (setsid/nohup) so the
-# CGI request that started it can return immediately with 202.
+# Invoked as `update.sh <tag>` by handler.sh's start_update, detached in a
+# background subshell, so the CGI request that started it can return
+# immediately with 202.
 set -u
 
 # /app in the built image; overridable so tests/contract.sh can run this
@@ -22,6 +23,8 @@ set -u
 . "$UPDATER_LIB_DIR/config.sh"
 # shellcheck source=./journal.sh
 . "$UPDATER_LIB_DIR/journal.sh"
+# shellcheck source=./fence.sh
+. "$UPDATER_LIB_DIR/fence.sh"
 
 TAG=${1:?"update.sh requires a tag argument"}
 
@@ -38,7 +41,24 @@ RECREATE=""
 # included: a lock that outlived a refused run would refuse every future
 # update until the next boot. Harmless when the lock is absent (running this
 # script directly, as tests/contract.sh does).
-trap 'rmdir "$UPDATER_APPLY_LOCK" 2>/dev/null || true' EXIT
+#
+# The maintenance fence (fence.sh, opt-in): FENCE_ID is this run's raised
+# fence, and FENCE_LOWER_ON_FAIL says whether a failure from here may lower
+# it, yes until step 4 (nothing has changed yet), never after. An exit this
+# script did not plan for lowers it on the same rule.
+FENCE_LOWER_CMD="docker compose exec updater /app/fence.sh lower"
+if [ "${UPDATER_BOX:-0}" = 1 ]; then
+  FENCE_LOWER_CMD="docker exec foxden-updater /app/app-run.sh $UPDATER_APP_ID /app/fence.sh lower"
+fi
+FENCE_ID=""
+FENCE_LOWER_ON_FAIL=0
+# shellcheck disable=SC2317,SC2329 # called from the EXIT trap.
+fence_release_on_exit() {
+  if [ -n "$FENCE_ID" ] && [ "$FENCE_LOWER_ON_FAIL" = 1 ] && [ "$(fence_current_id)" = "$FENCE_ID" ]; then
+    fence_lower
+  fi
+}
+trap 'fence_release_on_exit; rmdir "$UPDATER_APPLY_LOCK" 2>/dev/null || true; box_queue_leave' EXIT
 
 # The three ways this script gives up, as three helpers rather than the same
 # journal_write spelled out at every site. They are separate on purpose:
@@ -52,29 +72,46 @@ trap 'rmdir "$UPDATER_APPLY_LOCK" 2>/dev/null || true' EXIT
 #  - rollback_failed <error> — the recovery leg lost. Callers rename the
 #    snapshot themselves first, because their message interpolates the new
 #    `recovery-` path.
+# fence_settle, for a run ending in failure: FENCE_STATE (lowered | up, or
+# nothing without a fence) and the sentence FENCE_NOTE adds to the error.
+FENCE_STATE=""
+FENCE_NOTE=""
+fence_settle() {
+  FENCE_STATE=""
+  FENCE_NOTE=""
+  [ -n "$FENCE_ID" ] || return 0
+  if [ "$FENCE_LOWER_ON_FAIL" = 1 ] && fence_lower; then
+    FENCE_STATE=lowered
+    FENCE_NOTE=" The maintenance fence was lowered."
+  else
+    FENCE_STATE=up
+    FENCE_NOTE=" The maintenance fence stays up, so nothing is admitted: check the database and the containers, then lower it with \`$FENCE_LOWER_CMD\`."
+  fi
+}
 fail_untouched() {
   # Nothing changed, so nothing is held (fail_step says why); a restart keeps the hold it found.
-  if [ "${UPDATER_RESTART:-0}" != 1 ]; then
-    journal_write failed tag="$TAG" changed=0 error="$1" finishedAt="$(now_iso)" hold=0 heldDigest=""
-    exit 1
-  fi
-  journal_write failed tag="$TAG" changed=0 error="$1" finishedAt="$(now_iso)"
+  _f_error=$1
+  set --
+  [ "${UPDATER_RESTART:-0}" = 1 ] || set -- hold=0 heldDigest=
+  journal_write failed tag="$TAG" changed=0 error="$_f_error" finishedAt="$(now_iso)" "$@"
   exit 1
 }
 fail_step() {
   # Refused before step 4 changed anything (the disk floor, the registry, the pull, a meeting): the box is on the
   # build it had, so a hold asked for with this update has nothing to hold, and keeping it stopped the loop from
   # taking any build until a newer one was published (26 Nov 2026 launch test). A restart keeps the hold it found.
-  if [ "$(journal_field_bool changed)" != 1 ] && [ "${UPDATER_RESTART:-0}" != 1 ]; then
-    journal_write failed tag="$TAG" prevTag="$PREV_TAG" error="$1" finishedAt="$(now_iso)" hold=0 heldDigest=""
-    exit 1
-  fi
-  journal_write failed tag="$TAG" prevTag="$PREV_TAG" error="$1" finishedAt="$(now_iso)"
+  fence_settle
+  _f_error=$1
+  set --
+  [ "$(journal_field_bool changed)" = 1 ] || [ "${UPDATER_RESTART:-0}" = 1 ] || set -- hold=0 heldDigest=
+  journal_write failed tag="$TAG" prevTag="$PREV_TAG" error="$_f_error$FENCE_NOTE" fence="$FENCE_STATE" finishedAt="$(now_iso)" "$@"
   exit 1
 }
 rollback_failed() {
+  FENCE_LOWER_ON_FAIL=0
+  fence_settle
   journal_write rollback-failed tag="$TAG" prevTag="$PREV_TAG" snapshotPath="$SNAP" \
-    error="$1" finishedAt="$(now_iso)"
+    error="$1$FENCE_NOTE" fence="$FENCE_STATE" finishedAt="$(now_iso)"
   exit 1
 }
 
@@ -84,6 +121,14 @@ if [ -n "$UPDATER_CONFIG_ERROR" ]; then
   fail_untouched "$UPDATER_CONFIG_ERROR Nothing was changed."
 fi
 
+# A fence still up belongs to an update whose rollback failed, or to an
+# updater that died after step 4: the database is in a state nobody has
+# vouched for. A new update would snapshot it as if it were good, and lower
+# the fence on its own abort. An operator lowers it first, on purpose.
+if fence_enabled && fence_up; then
+  fail_untouched "The maintenance fence $(fence_current_id) is still up from an earlier update that did not finish cleanly; nothing was changed. Check the database, then lower it with \`$FENCE_LOWER_CMD\` and run the update again."
+fi
+
 cd "$UPDATER_STACK_DIR" 2>/dev/null ||
   fail_untouched "The compose project directory is not mounted; nothing was changed."
 
@@ -91,7 +136,7 @@ cd "$UPDATER_STACK_DIR" 2>/dev/null ||
 # /stack, and compose names a project after its directory — so without this
 # every `pull`/`up -d` below would address a project called `stack`: a second
 # copy of the product, new empty volumes and all, beside the real one. Arctic's
-# compose file happens to carry `name:`; no other product's does. The sidecar's
+# compose file happens to carry `name:`; no other product's does. The updater's
 # own container knows the answer as a label compose put there when it started
 # it, which holds for every product and every install directory.
 if [ -z "${COMPOSE_PROJECT_NAME:-}" ]; then
@@ -105,13 +150,34 @@ case "$COMPOSE_PROJECT_NAME" in
 esac
 export COMPOSE_PROJECT_NAME
 
+# The box updater runs in its own compose project (packages/updater/box/compose.yml), so no product's `up -d` can
+# name it. A row that names that project anyway would have this script recreate the container running it, the one
+# thing it must never do mid-sequence.
+if [ "${UPDATER_BOX:-0}" = 1 ]; then
+  _own_project=$(docker inspect "$(hostname)" \
+    --format '{{index .Config.Labels "com.docker.compose.project"}}' 2>/dev/null || true)
+  if [ -n "$_own_project" ] && [ "$_own_project" = "$COMPOSE_PROJECT_NAME" ]; then
+    fail_untouched "This product's row names the updater's own compose project ($COMPOSE_PROJECT_NAME); refusing to update the updater from inside itself. Nothing was changed."
+  fi
+  # One compose project may hold several products (the suite as one project): each row is then its product's
+  # service set, never the whole project's, or one product's update would pull and restart all of them.
+  if [ -z "$UPDATER_SERVICES" ]; then
+    for _other in $(box_app_ids); do
+      [ "$_other" = "$UPDATER_APP_ID" ] && continue
+      if [ "$(dotenv_get "$UPDATER_APPS_DIR/$_other.env" COMPOSE_PROJECT_NAME)" = "$COMPOSE_PROJECT_NAME" ]; then
+        fail_untouched "This product shares the compose project $COMPOSE_PROJECT_NAME with $_other, and its row names no UPDATER_SERVICES, so an update would restart both; nothing was changed."
+      fi
+    done
+  fi
+fi
+
 # Where this directory is on the HOST. compose resolves every relative bind
 # mount (Arctic's ./brand, ./bot-debug, ./data/bot-service) against its
 # project directory and hands the daemon the result, which the daemon reads
-# as a host path. Run from /stack, the sidecar recreated Arctic's bots on
+# as a host path. Run from /stack, the updater recreated Arctic's bots on
 # /stack/bot-debug and /stack/data/bot-service, directories the daemon made
 # empty beside the real install (prod-box and Acme, from each box's first
-# sidecar update until it was found on 8 Oct 2026), and an install's own
+# updater update until it was found on 8 Oct 2026), and an install's own
 # ./brand art vanishes behind an empty /stack/brand. So compose runs at the
 # host path, which this container's own mount names, and a link to the mount
 # makes the same path readable in here: .env, env_file and COMPOSE_FILE
@@ -146,18 +212,18 @@ esac
 
 # The file list this install actually runs, not the base file alone. An
 # install that wears a sizing overlay records it in .env as COMPOSE_FILE
-# (compose's own variable, `:`-separated), and `env_file: .env` puts it in
-# this container's environment — but an explicit `-f docker-compose.yml`
-# OVERRIDES it. That is how the sidecar came to start the four-bot fleet on a
+# (compose's own variable, `:`-separated), and app-run.sh hands it to this
+# process (the row's default when .env names none), but an explicit `-f docker-compose.yml`
+# OVERRIDES it. That is how the updater came to start the four-bot fleet on a
 # single-bot box: docker-compose.single-bot.yml parks bot-service-2/3/4 behind
 # a profile nobody activates, and the hardcoded -f dropped the overlay on the
 # floor, so `up -d` named three Chromium replicas at ~1 GB resident each on
 # the 4 GB box that overlay exists to protect (Acme, 10 Sep 2026).
 #
 # Built into explicit -f flags rather than left to a bare `docker compose`
-# (deploy/restore.sh's seam) because in THIS container a blank `COMPOSE_FILE=`
-# row — what .env.prod.example ships, and what every install that never chose
-# an overlay carries — arrives through env_file as an empty string, and an
+# (deploy/restore.sh's seam) because a blank `COMPOSE_FILE=` row (what
+# .env.prod.example ships, and what every install that never chose an
+# overlay carries) arrives in this process as an empty string, and an
 # empty COMPOSE_FILE is not the same as an unset one to compose: it reads it
 # as a path and fails the whole project with "read .: is a directory".
 COMPOSE_FILES=""
@@ -196,8 +262,8 @@ EXCLUDED_RE=$(printf '%s' "$EXCLUDED" | tr ' ' '|')
 SERVICES=$UPDATER_SERVICES
 if [ -z "$SERVICES" ]; then
   # The excluded names are dropped here, not refused: an appliance box running
-  # COMPOSE_PROFILES=tls,updater legitimately renders updater and caddy, and
-  # the guard below is about a hand-written list, not about this one.
+  # COMPOSE_PROFILES=tls legitimately renders caddy, and the guard below is
+  # about a hand-written list, not about this one.
   # shellcheck disable=SC2086 # $COMPOSE is a built argv prefix, not one arg.
   SERVICES=$($COMPOSE config --services | grep -Ev "^($EXCLUDED_RE)\$" | sort | tr '\n' ' ')
   SERVICES=${SERVICES% }
@@ -214,7 +280,7 @@ if [ -z "$SERVICES" ]; then
   fail_untouched "Could not read this install's service list from its compose files; nothing was changed. Check COMPOSE_FILE in .env."
 fi
 
-# The sidecar cannot afford to ever self-recreate: replacing the `updater`
+# The updater cannot afford to ever self-recreate: replacing the `updater`
 # container mid-sequence kills the process running this script and leaves
 # the journal stuck at whatever state it was in. Recreating `caddy` is the
 # TLS edge going dark for the duration of an unrelated app update. The
@@ -256,9 +322,19 @@ if [ -z "$WRITERS" ] && [ "$UPDATER_SNAPSHOT_KIND" = pg ]; then
   WRITERS=${WRITERS# }
 fi
 
-# Same `curl | sed` contract arctic-deploy.yml uses to read the version the
-# box is currently serving — asked on the box, past whatever sits in front
-# of it, rather than trusted from an image tag.
+# How the Postgres client is reached: inside the product's own database
+# service, or by container name on the box's shared server (pgbox:).
+PG_EXEC=""
+if [ "$UPDATER_SNAPSHOT_KIND" = pg ]; then
+  if [ "$UPDATER_PG_BOX" = 1 ]; then
+    PG_EXEC="docker exec -i $UPDATER_PG_SERVICE"
+  else
+    PG_EXEC="$COMPOSE exec -T $UPDATER_PG_SERVICE"
+  fi
+fi
+
+# The version the box is currently serving, asked on the box, past whatever
+# sits in front of it, rather than trusted from an image tag.
 health_version() {
   curl -fsS --max-time 5 "$UPDATER_HEALTH_URL" 2>/dev/null \
     | sed -n 's/.*"version":"\([^"]*\)".*/\1/p'
@@ -279,11 +355,19 @@ services_healthy() {
 UNHEALTHY_NOTE=""
 [ -z "$UPDATER_HEALTHY_SERVICES" ] || UNHEALTHY_NOTE=" (app version and $UPDATER_HEALTHY_SERVICES health)"
 
+# ---- 0. the box -------------------------------------------------------
+# Box mode: one rollout at a time across every product on the box (box.sh). Waiting here, before anything is read
+# or pulled, so the previous version is read after the update ahead of this one has finished, and nothing of this
+# product's has been touched if the wait gives up.
+if ! box_queue_enter; then
+  fail_untouched "Another product's update held this box for over $((UPDATER_QUEUE_WAIT_SEC / 60)) minutes, so this one did not start; nothing was changed. Run it again."
+fi
+
 # ---- 1. starting -----------------------------------------------------
 # changed=0 until step 4: every failure before it leaves the box as it was,
 # which is what lets auto.sh try that build again later.
 journal_write starting tag="$TAG" prevTag="" error="" \
-  startedAt="$(now_iso)" finishedAt="" polls=0 snapshotPath="" changed=0
+  startedAt="$(now_iso)" finishedAt="" polls=0 snapshotPath="" changed=0 queuedBehind=""
 PREV_TAG=$(health_version || true)
 # An app that does not answer still has a pin: the TAG .env started it at,
 # the same fallback `foxden update` takes. Without one a failed health gate
@@ -296,7 +380,7 @@ PREV_TAG=$(health_version || true)
 # `rolled-back`. So it is corroborated against the tag the app container is
 # actually running; anything else is "no previous version".
 if [ -z "$PREV_TAG" ] && [ -f .env ]; then
-  _pin=$(sed -n 's/^TAG=//p' .env | tail -1)
+  _pin=$(sed -n "s/^$UPDATER_TAG_VAR=//p" .env | tail -1)
   _cid=$($COMPOSE ps -q "${SERVICES%% *}" 2>/dev/null | head -1)
   if [ -n "$_pin" ] && [ -n "$_cid" ]; then
     case "$(docker inspect "$_cid" --format '{{.Config.Image}}' 2>/dev/null || true)" in
@@ -332,7 +416,7 @@ fi
 # its own: the socket is the host's daemon, but registry auth travels with
 # the CLIENT's config — this container's, not the host's — so a `compose
 # pull` here was anonymous, and anonymous is `unauthorized` on ghcr. The pull
-# pair rides in from .env through env_file, the same one install.sh and
+# pair comes from the product's .env (app-run.sh), the same one install.sh and
 # `foxden init` sign the host in with. Skipped when the pair is absent (a
 # public mirror, or a public image: the pull pair is optional); a rejected token is a readable failure rather than compose's
 # bare error. The token goes over stdin, never argv. Same host as the compose
@@ -368,7 +452,7 @@ fi
 journal_write pulling tag="$TAG" prevTag="$PREV_TAG"
 pull_try=1
 # shellcheck disable=SC2086
-until TAG=$TAG $COMPOSE pull $SERVICES; do
+until env "$UPDATER_TAG_VAR=$TAG" $COMPOSE pull $SERVICES; do
   if [ "$pull_try" -ge 3 ]; then
     fail_step "Pulling the new images failed; nothing on this box changed."
   fi
@@ -388,7 +472,7 @@ done
 BUSY_URLS=$UPDATER_BUSY_URLS
 if [ -z "$BUSY_URLS" ] && [ "$UPDATER_LEGACY_ARCTIC" = 1 ]; then
   for svc in $SERVICES; do
-    case "$svc" in bot-service*) BUSY_URLS="$BUSY_URLS http://$svc:8787/health" ;; esac
+    case "$svc" in bot-service*) BUSY_URLS="$BUSY_URLS $(box_service_url "http://$svc:8787/health")" ;; esac
   done
 fi
 # meetings_in_progress — how many bots report a meeting right now.
@@ -414,6 +498,36 @@ if [ -n "$BUSY_URLS" ]; then
     sleep "$UPDATER_BUSY_POLL_SEC"
     _waited=$((_waited + UPDATER_BUSY_POLL_SEC))
   done
+fi
+
+# ---- 2b. the fence: close admission, drain, acknowledge (fence.sh) --------
+# After the pull and the meeting wait (both slow, both harmless to running
+# work), right before the snapshot, so the fence lasts as short as it can. A
+# drain that does not finish in UPDATER_FENCE_DRAIN_SEC aborts the update with
+# nothing snapshotted and nothing changed.
+if fence_enabled; then
+  journal_write snapshotting tag="$TAG" prevTag="$PREV_TAG" fence=up
+  _fence_id=$(fence_new_id)
+  case "$_fence_id" in
+    ''|*[!0-9a-f]*) fail_step "Could not make a maintenance fence id; nothing on this box changed." ;;
+  esac
+  FENCE_ID=$_fence_id
+  FENCE_LOWER_ON_FAIL=1
+  fence_raise "$FENCE_ID" ||
+    fail_step "Could not raise the maintenance fence in $UPDATER_FENCE_DIR; nothing on this box changed."
+  if ! fence_wait_drained "$FENCE_ID"; then
+    fail_step "The app did not finish its in-flight work within ${UPDATER_FENCE_DRAIN_SEC}s ($FENCE_WAITING), so the update was aborted before the snapshot; nothing on this box changed."
+  fi
+fi
+
+# ---- 2c. pre-deploy check (opt-in) ----------------------------------------
+# The new build looks at the database it would inherit, inside the fence,
+# where nothing can change between its answer and the snapshot, and may
+# refuse (a product refusing state its new code cannot carry).
+if [ -n "$UPDATER_PREDEPLOY_HOOK" ]; then
+  if ! run_hook run "$TAG" "$UPDATER_PREDEPLOY_HOOK"; then
+    fail_step "The new build's pre-deploy check refused this update: ${HOOK_OUTPUT:-it exited non-zero}. Nothing on this box changed."
+  fi
 fi
 
 # ---- 3. snapshotting ----------------------------------------------------
@@ -478,19 +592,33 @@ case "$UPDATER_SNAPSHOT_KIND" in
     # the snapshot below is of that empty database, and a rollback restores
     # exactly that while the previous build carries on with whatever store it
     # used before.
+    # The box's shared Postgres (pgbox:) is another project's container: it is
+    # never started here, and a stopped one refuses the update, nothing applied.
     # shellcheck disable=SC2086 # $COMPOSE is a built argv prefix, not one arg.
-    if [ -z "$($COMPOSE ps --status running -q "$UPDATER_PG_SERVICE" 2>/dev/null)" ]; then
+    if [ "$UPDATER_PG_BOX" = 1 ]; then
+      if [ "$(docker inspect --format '{{.State.Running}}' "$UPDATER_PG_SERVICE" 2>/dev/null)" != true ]; then
+        echo "update.sh: the box Postgres $UPDATER_PG_SERVICE is not running; it is never started from here" >&2
+        snapshot_ok=0
+      fi
+    elif [ -z "$($COMPOSE ps --status running -q "$UPDATER_PG_SERVICE" 2>/dev/null)" ]; then
       echo "update.sh: $UPDATER_PG_SERVICE is not running; starting it before the snapshot" >&2
       # shellcheck disable=SC2086
       $COMPOSE up -d --wait "$UPDATER_PG_SERVICE" >/dev/null 2>&1 || snapshot_ok=0
     fi
     # db and user go in as positional arguments, not spliced into the script;
     # blank means the container's own POSTGRES_DB / POSTGRES_USER.
+    # On the box server (pgbox:) the dump runs as the database's owner, never
+    # the server's superuser, so it reads exactly what the product could.
     # shellcheck disable=SC2016 # expanded by the database container's shell.
-    # shellcheck disable=SC2086 # $COMPOSE is a built argv prefix, not one arg.
-    [ "$snapshot_ok" = "1" ] && $COMPOSE exec -T "$UPDATER_PG_SERVICE" sh -c \
-      'u=${2:-$POSTGRES_USER}; d=${1:-${POSTGRES_DB:-$u}}; exec pg_dump -U "$u" -Fc "$d"' \
-      sh "$UPDATER_PG_DB" "$UPDATER_PG_USER" > "$SNAP" 2>/dev/null || snapshot_ok=0
+    # shellcheck disable=SC2086 # $PG_EXEC is a built argv prefix, not one arg.
+    [ "$snapshot_ok" = "1" ] && if [ "$UPDATER_PG_BOX" = 1 ]; then
+      $PG_EXEC sh -c 'exec pg_dump -U "$2" -Fc "$1"' \
+        sh "$UPDATER_PG_DB" "$UPDATER_PG_USER" > "$SNAP" 2>/dev/null || snapshot_ok=0
+    else
+      $PG_EXEC sh -c \
+        'u=${2:-$POSTGRES_USER}; d=${1:-${POSTGRES_DB:-$u}}; exec pg_dump -U "$u" -Fc "$d"' \
+        sh "$UPDATER_PG_DB" "$UPDATER_PG_USER" > "$SNAP" 2>/dev/null || snapshot_ok=0
+    fi
     # A custom-format dump lists its own table of contents; a truncated or
     # empty one does not. Same role as SQLite's integrity_check.
     if [ "$snapshot_ok" = "1" ]; then
@@ -498,7 +626,7 @@ case "$UPDATER_SNAPSHOT_KIND" in
     fi
     if [ "$snapshot_ok" = "1" ]; then
       # shellcheck disable=SC2086
-      $COMPOSE exec -T "$UPDATER_PG_SERVICE" pg_restore -l < "$SNAP" >/dev/null 2>&1 || snapshot_ok=0
+      $PG_EXEC pg_restore -l < "$SNAP" >/dev/null 2>&1 || snapshot_ok=0
     fi
     ;;
   none)
@@ -518,22 +646,22 @@ journal_write snapshotting tag="$TAG" prevTag="$PREV_TAG" snapshotPath="$SNAP"
 
 # ---- 4. applying --------------------------------------------------------
 # No --remove-orphans: combined with an explicit service list, it has
-# removed non-listed services on some compose versions. The sidecar cannot
+# removed non-listed services on some compose versions. The updater cannot
 # afford that ambiguity on the container holding the socket. updater/caddy
 # are never in $SERVICES (guarded above), so this never self-recreates.
+# From here a failure may have changed the database: a fence stays up.
+FENCE_LOWER_ON_FAIL=0
 journal_write applying tag="$TAG" prevTag="$PREV_TAG" changed=1
-# With UPDATER_STOP_FIRST the previous images are NOT still running: their
-# containers were stopped for the snapshot, and compose removes them before it
-# runs a recreated one-shot (`migrate`) whose failure fails the whole `up -d`.
-# The database may be migrated up to the file that failed. So that is a
-# rollback, exactly as a failed gate is (Cape, review F2 C2); every other
-# product keeps the journal it had.
+# A start that fails leaves nothing serving: compose removes the previous
+# containers before it runs a recreated one-shot (`migrate`), whose failure
+# fails the whole `up -d`, and the database may be migrated up to the file that
+# failed. So it is a rollback, exactly as a failed gate is, for every product
+# (it was Cape's alone until 23 Dec 2026: the others were left down).
 WHY_FAILED="did not become healthy"
 WHY_ROLLED_BACK="did not become healthy$UNHEALTHY_NOTE in $((40 * UPDATER_POLL_SEC)) seconds"
 UP_FAILED=0
 # shellcheck disable=SC2086
-if ! TAG=$TAG $COMPOSE up -d$RECREATE $SERVICES; then
-  [ -n "$STOPPED" ] || fail_step "Starting the new containers failed; the previous images may still be running."
+if ! env "$UPDATER_TAG_VAR=$TAG" $COMPOSE up -d$RECREATE $SERVICES; then
   UP_FAILED=1
   WHY_FAILED="failed to start (docker compose up -d failed, a migration among the likely causes)"
   WHY_ROLLED_BACK=$WHY_FAILED
@@ -564,21 +692,27 @@ if [ "$UP_FAILED" = 0 ] && [ "$deployed" = "$TAG" ] && services_healthy; then
   # A file whose last line has no newline gets one first. Appending onto it
   # glued `TAG=<sha>` to the previous key's value: Corsac's UPDATER_SECRET
   # became `<hex>TAG=<sha>` on its first update (16 Sep 2026).
-  if [ -f .env ] && grep -q '^TAG=' .env; then
-    awk -v t="$TAG" '{ if ($0 ~ /^TAG=/) print "TAG="t; else print }' .env > .env.tmp.$$ \
+  if [ -f .env ] && grep -q "^$UPDATER_TAG_VAR=" .env; then
+    awk -v t="$TAG" -v k="$UPDATER_TAG_VAR" '{ if (index($0, k "=") == 1) print k "=" t; else print }' .env > .env.tmp.$$ \
       && cat .env.tmp.$$ > .env
     rm -f .env.tmp.$$
   else
     if [ -s .env ] && [ -n "$(tail -c 1 .env)" ]; then
       printf '\n' >> .env
     fi
-    printf 'TAG=%s\n' "$TAG" >> .env
+    printf '%s=%s\n' "$UPDATER_TAG_VAR" "$TAG" >> .env
   fi
   # No image prune here — scripts/disk-guard.sh owns pruning from the install
   # user's crontab (and itself defers to host-disk-guard.sh where that is
   # scheduled); two pruners racing on the same box fight each other. The
   # snapshots were pruned before this one was taken, whatever the outcome.
-  journal_write succeeded tag="$TAG" prevTag="$PREV_TAG" finishedAt="$(now_iso)"
+  # The new build is healthy while fenced (step 4); now it may admit work.
+  _fence_state=""
+  if [ -n "$FENCE_ID" ]; then
+    fence_lower || fail_step "The new build is healthy but admission could not resume."
+    _fence_state=lowered
+  fi
+  journal_write succeeded tag="$TAG" prevTag="$PREV_TAG" fence="$_fence_state" finishedAt="$(now_iso)"
   exit 0
 fi
 
@@ -622,18 +756,44 @@ if [ "$restore_ok" = "1" ]; then
       # exists". WITH (FORCE) is Postgres 13+; every stack runs 16.
       # shellcheck disable=SC2016 # expanded by the database container's shell.
       # shellcheck disable=SC2086
-      $COMPOSE exec -T "$UPDATER_PG_SERVICE" sh -c \
-        'u=${2:-$POSTGRES_USER}; d=${1:-${POSTGRES_DB:-$u}};
-         psql -v ON_ERROR_STOP=1 -U "$u" -d postgres -c "DROP DATABASE IF EXISTS \"$d\" WITH (FORCE)" >/dev/null &&
-         psql -v ON_ERROR_STOP=1 -U "$u" -d postgres -c "CREATE DATABASE \"$d\" OWNER \"$u\"" >/dev/null &&
-         exec pg_restore -U "$u" -d "$d" --exit-on-error' \
-        sh "$UPDATER_PG_DB" "$UPDATER_PG_USER" < "$SNAP" >/dev/null 2>&1 || restore_ok=0
+      if [ "$UPDATER_PG_BOX" = 1 ]; then
+        # The box server. Its superuser does only what an owner without
+        # CREATEDB cannot: note the extensions the database holds, drop it,
+        # create it again owned by <owner> and shut to every other tenant (a
+        # database's own ACL is not in a dump restored without --create; the
+        # migrate one-shot grants the runtime login back on the way up), and
+        # put those same extensions back (pgvector is untrusted). Everything
+        # the dump holds is then replayed by the owner, never the superuser,
+        # leaving out the extension entries already in place: a tenant's dump
+        # is never run with more rights than the tenant has.
+        $PG_EXEC sh -c \
+          'su=$POSTGRES_USER; d=$1; o=$2; f=$(mktemp) || exit 1; l=$(mktemp) || exit 1
+           trap "rm -f \"$f\" \"$l\"" EXIT
+           cat > "$f" &&
+           exts=$(psql -U "$su" -d "$d" -Atc "SELECT quote_ident(extname) FROM pg_extension WHERE extname <> '"'"'plpgsql'"'"'" 2>/dev/null) || exts=""
+           psql -v ON_ERROR_STOP=1 -U "$su" -d postgres -c "DROP DATABASE IF EXISTS \"$d\" WITH (FORCE)" >/dev/null &&
+           psql -v ON_ERROR_STOP=1 -U "$su" -d postgres -c "CREATE DATABASE \"$d\" OWNER \"$o\"" \
+             -c "REVOKE CONNECT, TEMPORARY ON DATABASE \"$d\" FROM PUBLIC" >/dev/null || exit 1
+           for e in $exts; do
+             psql -v ON_ERROR_STOP=1 -U "$su" -d "$d" -c "CREATE EXTENSION IF NOT EXISTS $e" >/dev/null || exit 1
+           done
+           pg_restore -l "$f" | grep -Ev "^[0-9]+; [0-9]+ [0-9]+ (EXTENSION|COMMENT - EXTENSION) " > "$l" &&
+           pg_restore -U "$o" -d "$d" --exit-on-error -L "$l" "$f"' \
+          sh "$UPDATER_PG_DB" "$UPDATER_PG_USER" < "$SNAP" >/dev/null 2>&1 || restore_ok=0
+      else
+        $PG_EXEC sh -c \
+          'u=${2:-$POSTGRES_USER}; d=${1:-${POSTGRES_DB:-$u}};
+           psql -v ON_ERROR_STOP=1 -U "$u" -d postgres -c "DROP DATABASE IF EXISTS \"$d\" WITH (FORCE)" >/dev/null &&
+           psql -v ON_ERROR_STOP=1 -U "$u" -d postgres -c "CREATE DATABASE \"$d\" OWNER \"$u\"" >/dev/null &&
+           exec pg_restore -U "$u" -d "$d" --exit-on-error' \
+          sh "$UPDATER_PG_DB" "$UPDATER_PG_USER" < "$SNAP" >/dev/null 2>&1 || restore_ok=0
+      fi
       ;;
   esac
 fi
 if [ "$restore_ok" != "1" ]; then
   SNAP=$(snapshot_keep "$SNAP")
-  rollback_failed "The new version $WHY_FAILED, and the pre-update database snapshot could not be put back. ${WRITERS:-The app} stopped. Restore from $SNAP manually, then TAG=$PREV_TAG docker compose up -d."
+  rollback_failed "The new version $WHY_FAILED, and the pre-update database snapshot could not be put back. ${WRITERS:-The app} stopped. Restore from $SNAP manually, then $UPDATER_TAG_VAR=$PREV_TAG docker compose up -d."
 fi
 
 # ---- 6b. rolling back the containers ------------------------------------
@@ -646,7 +806,7 @@ fi
 # passing an explicit value is what overrides `pull_policy`; it has to sit
 # between `up` and the service names.
 # shellcheck disable=SC2086
-if ! TAG=$PREV_TAG $COMPOSE up -d --pull never $SERVICES; then
+if ! env "$UPDATER_TAG_VAR=$PREV_TAG" $COMPOSE up -d --pull never $SERVICES; then
   SNAP=$(snapshot_keep "$SNAP")
   rollback_failed "The new version $WHY_FAILED, and rolling back to $PREV_TAG failed to start.${SNAP:+ Restore from $SNAP manually.}"
 fi
@@ -661,11 +821,26 @@ while [ "$j" -lt "$UPDATER_ROLLBACK_POLLS" ]; do
 done
 
 if [ "$rolled" = "$PREV_TAG" ] && services_healthy; then
+  # ---- 6c. after a restore: the product's hook, then the fence comes down --
+  # A restored database rewinds whatever the product derived from it (the work
+  # layer's live-update streams): the hook runs in the restored build, still
+  # fenced, and a hook that fails is a rollback that did not finish.
+  if [ "$UPDATER_SNAPSHOT_KIND" != none ] && [ -n "$UPDATER_RESTORE_HOOK" ]; then
+    if ! run_hook exec "$PREV_TAG" "$UPDATER_RESTORE_HOOK"; then
+      SNAP=$(snapshot_keep "$SNAP")
+      rollback_failed "The new version $WHY_FAILED; the database and the previous version are back, but the restore hook failed: ${HOOK_OUTPUT:-it exited non-zero}."
+    fi
+  fi
+  _fence_state=""
+  if [ -n "$FENCE_ID" ]; then
+    fence_lower || rollback_failed "The previous build was restored but admission could not resume."
+    _fence_state=lowered
+  fi
   # tag stays $TAG (the version that failed) — handler.sh's second 409 guard
   # keys off this to refuse re-trying the same failed tag on this box.
   journal_write rolled-back tag="$TAG" prevTag="$PREV_TAG" \
     error="The new version $WHY_ROLLED_BACK; the previous version has been restored." \
-    finishedAt="$(now_iso)"
+    fence="$_fence_state" finishedAt="$(now_iso)"
   exit 1
 else
   SNAP=$(snapshot_keep "$SNAP")

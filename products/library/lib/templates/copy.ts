@@ -1,30 +1,11 @@
 /**
- * New from template (design §7.2): a template and every live page inside it, copied
- * from their latest versions into a place the person may edit.
- *
- * - **What is copied.** A doc as its first version, noted "From <template>, version <n>"; a file by its
- *   blob (stored once, referred to again); an artifact with its files. Each copy is the person's, made
- *   on channel `editor`, and is an ordinary page: a copy of a template is not a template.
- * - **Links between the template's pages** lead to the copies. A `[[Title]]` would otherwise resolve,
- *   oldest first, back to the template, so each one that resolves to a page being copied becomes a link
- *   to its copy's address (`retargetTitleLinks`), and a link or image by a copied page's address is
- *   pointed at the copy. An image a doc shows comes with it, held by the copy.
- * - **What is refused before anything is written.** A template the person cannot read, one in the
- *   trash and a page that is not one are all one answer (§7.5). A template this space does not offer
- *   (another space's own, or the organisation's where its managers switched them off). A place the
- *   person cannot edit. A template holding a flagged version (§16.4: a copy would spread the value), and
- *   one with more than `LIBRARY_TEMPLATE_MAX_PAGES` pages.
- * - **Marks** (0059): each copy is marked as its original is now, internal or for clients, and confidential, so a copy
- *   of a page a room refuses is refused too (`keptFromRooms`). Audited as any marking is (`page.classified`, naming
- *   the page it was copied from).
- * - **Keys** (0047): each copy takes its template page's key where the target space has it free, and the answer
- *   names each one left off because a live page there has it already.
- * - **How it is written.** One transaction per page, parent first, so no transaction holds the target
- *   space's locks for the whole tree (a page made takes its space's links lock until it commits). Every
- *   page is made before any is written, so a page's links resolve to pages copied after it. Each file,
- *   asset and image is held to the target space's upload quota as an upload is (§15.4). A refusal part
- *   way (the quota, a right taken away meanwhile) moves what was made to the trash, so no half-copied
- *   template is left in the tree.
+ * A template the person cannot read, one in the trash and a page that is not one are all one answer. A
+ * template holding a flagged version is refused, since a copy would spread the value. Each copy keeps its
+ * original's marks, so a copy of a page a room refuses is refused too.
+ * A `[[Title]]` would resolve, oldest first, back to the template, so links between its pages are pointed
+ * at the copies' addresses.
+ * One transaction per page, so none holds the target space's locks for the whole tree. A refusal part way
+ * moves what was made to the trash.
  */
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { togetherSettings } from "@/lib/config/env";
@@ -59,9 +40,7 @@ export type CopyRefusal = { ok: false; reason: "not-found" | "not-offered" | "fo
 
 export interface Copied {
   ok: true;
-  /** The copy of the template itself. */
   pageId: string;
-  /** How many pages were made, the template's own copy included. */
   pages: number;
   /** The template pages' keys a live page in the target space has already, so their copies have none (0047). */
   keysLeftOff: string[];
@@ -70,14 +49,13 @@ export interface Copied {
 /** A space filled from its type's starting template (lib/templates/starting.ts): what was made, and what it already had. */
 export interface Filled {
   ok: true;
-  /** The pages made, in tree order. */
   made: Array<{ id: string; title: string }>;
   /** How many of the template's pages the space had already, each left as it was. */
   kept: number;
   keysLeftOff: string[];
 }
 
-export const TEMPLATE_NOT_FOUND = "That template does not exist, or you cannot open it.";
+const TEMPLATE_NOT_FOUND = "That template does not exist, or you cannot open it.";
 
 /** A page's address and an image's, as links and the editor write them (`/p/<id>`, `imageUrl`). */
 const PAGE_ID = /pge_[0-9A-Za-z]{16}/g;
@@ -117,12 +95,8 @@ export async function copyTemplate(viewer: Viewer, input: CopyInput, d: Deps = {
 }
 
 /**
- * A space starting from its type's template, or an admin adding what is missing from it (lib/templates/starting.ts):
- * the template's pages at the top of the space, as New from template copies them, with three differences. It is not
- * held to the space's "offer the organisation's templates" switch (the type's template is an admin's choice for every
- * space of the type); a template that is a folder brings what it holds, not itself; and a template page the space has
- * already, by its key anywhere in the space or else by its title in the place it would go, is left exactly as it is, what
- * goes under it going under that page. Nothing is moved, renamed or written over.
+ * Not held to the space's "offer the organisation's templates" switch: the type's template is an admin's
+ * choice. A page the space has already, by its key or its title in that place, is left exactly as it is.
  */
 export async function fillFromTemplate(viewer: Viewer, input: { templateId: string; spaceId: string; mcpSessionId?: string | null }, d: Deps = {}): Promise<Filled | CopyRefusal> {
   const done = await copyPages(viewer, { ...input, parentId: null, title: null }, d, "start");
@@ -131,13 +105,7 @@ export async function fillFromTemplate(viewer: Viewer, input: { templateId: stri
 
 export const PAGE_NOT_FOUND = "That page does not exist, or you cannot open it.";
 
-/**
- * Duplicate (a page's "More actions"): any live page the person can read, and every live page inside it, copied from
- * their latest versions to sit beside it as "Copy of <title>", exactly as New from template copies a template (the
- * same refusals, the same quota, links between the copied pages leading to the copies). It needs the edit right in the
- * page's space, as a new page there does. The copies are ordinary pages: not templates, and with no keys, which stay
- * the originals' (0047).
- */
+/** The copies carry no keys, which stay the originals'. */
 export async function duplicatePage(viewer: Viewer, input: { pageId: string; title?: string | null; mcpSessionId?: string | null }, d: Deps = {}): Promise<Copied | CopyRefusal> {
   const done = await copyPages(viewer, { templateId: input.pageId, spaceId: "", title: input.title, mcpSessionId: input.mcpSessionId }, d, "duplicate");
   return done.ok ? { ok: true, pageId: done.rootCopy!, pages: done.made.length, keysLeftOff: [] } : done;
@@ -251,7 +219,6 @@ async function copyPages(
   const byId = new Map(tree.map((p) => [p.id, p]));
   const path = (p: TreeRow): string => (p.id === template.id ? template.title : `${path(byId.get(p.parentId!)!)} / ${p.title}`);
   const store = d.store ?? blobStore();
-  // Each template page's copy, as it is made.
   const copyOf = new Map<string, string>();
   // The pages this copy made (never one the space had already, which `copyOf` also maps to).
   const made: TreeRow[] = [];
@@ -388,11 +355,7 @@ async function copyPages(
   };
 }
 
-/**
- * Which of a template's pages a space has already, for a fill (`fillFromTemplate`): each to the live page standing for
- * it there, by its key anywhere in the space, else by its title (ignoring case) in the place it would go. A page whose
- * parent is to be made new is new itself. Parents come first in `tree`, so a match below a kept page is found under it.
- */
+/** Parents come first in `tree`, so a match below a kept page is found under it. */
 async function standing(db: Db, spaceId: string, tree: TreeRow[], rootId: string, contentsOnly: boolean): Promise<Map<string, string>> {
   const live = await db.select({ id: pages.id, parentId: pages.parentId, title: pages.title, key: pages.key }).from(pages).where(and(eq(pages.spaceId, spaceId), isNull(pages.trashedAt)));
   const byKey = new Map(live.flatMap((p) => (p.key ? [[p.key, p.id] as const] : [])));
@@ -426,10 +389,7 @@ async function place(db: Db | Tx, viewer: Viewer, at: { spaceId: string; parentI
   }
 }
 
-/**
- * The template and its live pages, in tree order: each page, then what it holds, siblings in their order.
- * At most `limit` rows are read, so a template far past the limit costs no more than one at it.
- */
+/** At most `limit` rows are read, so a template far past the limit costs no more than one at it. */
 async function subtree(db: Db, rootId: string, spaceId: string, limit: number): Promise<TreeRow[]> {
   const rows = (await db.execute(sql`
     WITH RECURSIVE down AS (

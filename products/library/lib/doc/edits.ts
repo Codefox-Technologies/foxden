@@ -1,19 +1,15 @@
 /**
- * Small edits to a doc's markdown (`edit_page`, design §12, release 3), applied in order to the text as each edit
- * before it left it, all or none: the first edit that cannot apply stops the lot, and says why with what the caller
- * needs to fix it (how many times its text occurs and on which lines, or the page's outline).
- *
- * - `replace`: `old` exactly, which must occur once (or `replaceAll`), by `new`; `new` empty takes it out.
- * - `append` / `prepend`: text at the end of the doc, or at its top after the front matter; with `section`, at the
- *   end of that section's own text or right under its heading. Appended text that starts with a heading goes after
- *   the section's subsections instead, so a new subsection lands after the last one.
- * - `replace_section`: everything under the section's heading, its subsections too. Text that starts with a heading
- *   at the section's level or above replaces the heading as well.
- * - `insert_after_section`: text after the section and its subsections.
- * - `set_properties`: front matter keys (lib/doc/front-matter.ts).
- *
- * Added text is its own block: one blank line before and after it, except that a list item next to a list item, or
- * a table row next to a table row, joins its list or table. Pure.
+ * Small edits to a doc's markdown, applied in order, all or none: the first that cannot apply stops the
+ * lot and says why.
+ * - `replace`: `old` must occur exactly once, unless `replaceAll`.
+ * - `append` / `prepend`: at the end or top of the doc, or of a section's own text. Appended text that
+ * starts with a heading goes after the section's subsections.
+ * - `replace_section`: its subsections too. Text that starts with a heading at the section's level or
+ * above replaces the heading as well.
+ * - `insert_after_section`: after the section and its subsections.
+ * - `set_properties`: front matter keys.
+ * Added text gets a blank line before and after, except that a list item or a table row joins the list or
+ * table beside it.
  */
 import { findSection, outlineOf, sectionSummary, type Section } from "./sections";
 import { setProperties, type PropertyValue } from "./front-matter";
@@ -31,10 +27,10 @@ export const EDIT_OPS = ["replace", "append", "prepend", "replace_section", "ins
 /** Edits that only add text: they may apply to the page as it is now, with no base version. */
 export const addsOnly = (edits: readonly Edit[]) => edits.every((e) => e.op === "append" || e.op === "prepend" || e.op === "insert_after_section");
 
-/** Edits that read nothing of the page to apply: an agent may make them to a version it cannot read (§16.4). */
+/** Edits that read nothing of the page to apply: an agent may make them to a version it cannot read. */
 export const blind = (edits: readonly Edit[]) => edits.every((e) => (e.op === "append" || e.op === "prepend") && !e.section);
 
-export interface Line {
+interface Line {
   line: number;
   text: string;
 }
@@ -50,15 +46,12 @@ export interface Applied {
   op: Edit["op"];
   /** The line the edit's text starts on in the new doc, from 1. */
   line: number;
-  /** A replace's matches, all replaced. */
   count?: number;
-  /** A section edit's section. */
   section?: string;
 }
 
 export type EditsResult = { ok: true; markdown: string; applied: Applied[] } | { ok: false; miss: EditMiss };
 
-/** The most lines a refusal lists. */
 const MAX_LINES = 10;
 
 const LEADING_BLANK = /^([ \t]*\r?\n)+/;
@@ -98,7 +91,6 @@ function splice(md: string, from: number, to: number, add: string): { markdown: 
   return { markdown: out, at };
 }
 
-/** Where `old` occurs in `md`, without overlaps. */
 function occurrences(md: string, old: string): number[] {
   const found: number[] = [];
   for (let i = md.indexOf(old); i >= 0; i = md.indexOf(old, i + old.length)) found.push(i);
@@ -117,7 +109,6 @@ function nearLines(md: string, old: string): Line[] {
     .slice(0, MAX_LINES);
 }
 
-/** Whether `text` opens with a heading, and its level. */
 function openingHeading(text: string): number | null {
   const first = outlineOf(text).sections[0];
   return first && !text.slice(0, first.offset).trim() ? first.level : null;

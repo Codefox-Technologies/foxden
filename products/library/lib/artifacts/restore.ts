@@ -1,11 +1,8 @@
 /**
- * Restoring an artifact's earlier version (design §6.4, §10; lib/ai-sessions/revert.ts): its HTML entry
- * and every file it used become the page's next version, on channel `restore`, in the caller's
- * transaction under the page lock, as `saveArtifact` would write them, but from bytes already in the
- * store: each is held and checked whole, then referred to again. It is scanned for credentials again
- * (the entry and the files a save scans, §16.4: flagged, never refused), and keeps what the save read from it
- * (sections, reader fields, dropped references), its source commit and its cut. A sandbox flag a
- * reader's browser raised is not carried: the extractor and the next reader decide that afresh.
+ * The earlier version's entry and files become the page's next version, on channel `restore`, in the
+ * caller's transaction under the page lock, from bytes already in the store. It is scanned for credentials
+ * again (flagged, never refused). A sandbox flag a reader's browser raised is not carried: the extractor
+ * and the next reader decide that afresh.
  */
 import { findCredentials, type CredentialHit } from "@codefox/shared/files/credentials.ts";
 import type { Tx } from "@/lib/db/client";

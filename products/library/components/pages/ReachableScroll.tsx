@@ -5,12 +5,10 @@ import { useEffect, useRef } from "react";
 const MARK = "libReach";
 
 /**
- * A wide table in a doc someone can only read scrolls sideways inside itself, which on a phone is most
- * tables. A keyboard reaches that scroll only if the table can take focus, so each table under this
- * one's parent that is wider than its box is made a focusable region named for what it is, and stops
- * being one when it fits again. An editor's own text is already focusable, so an editable doc is left
- * alone. The editor's table view ignores attribute changes on its wrapper (prosemirror-tables'
- * `ignoreMutation`), so this never makes it redraw.
+ * A keyboard reaches a wide table's sideways scroll only if the table can take focus, so each one wider
+ * than its box is made a focusable named region while it does not fit. An editable doc's text is already
+ * focusable, so it is left alone. The editor's table view ignores attribute changes on its wrapper, so
+ * this never makes it redraw.
  */
 export function ReachableScroll() {
   const ref = useRef<HTMLSpanElement>(null);

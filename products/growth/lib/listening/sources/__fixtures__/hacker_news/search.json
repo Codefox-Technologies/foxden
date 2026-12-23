@@ -1,0 +1,118 @@
+{
+  "source": "docs https://hn.algolia.com/api read 2026-12-04 (the search_by_date answer's shape); every item, author and address is made up",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://hn.algolia.com/api/v1/search_by_date?query=Larkmoor&tags=(story,comment)"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "hits": [
+            {
+              "objectID": "46100001",
+              "created_at_i": 1796368800,
+              "title": "Larkmoor opens its Columbus showroom",
+              "url": "https://warehouse-weekly.example/2026/12/larkmoor-columbus?utm_source=hn",
+              "author": "forklift_fan",
+              "points": 12,
+              "num_comments": 3,
+              "story_text": null,
+              "_tags": [
+                "story",
+                "author_forklift_fan",
+                "story_46100001"
+              ]
+            },
+            {
+              "objectID": "46100007",
+              "created_at_i": 1796369400,
+              "story_title": "Ask HN: Pallet racking for a small warehouse?",
+              "comment_text": "We compared <a href=\"https://rackright.example/bays\" rel=\"nofollow\">RackRight</a> with Larkmoor&#x27;s bays. Larkmoor won on lead time.",
+              "author": "binwalker",
+              "points": null,
+              "_tags": [
+                "comment",
+                "author_binwalker",
+                "story_46099990"
+              ]
+            },
+            {
+              "objectID": "46100009",
+              "created_at_i": 1796369700,
+              "story_title": "Weekend trips",
+              "comment_text": "The Larkmoor Hotel does a great breakfast.",
+              "author": "traveller42",
+              "_tags": [
+                "comment",
+                "author_traveller42"
+              ]
+            },
+            {
+              "objectID": "46100011",
+              "created_at_i": 1796369900,
+              "title": "Larkmoorish moors of the north",
+              "url": "https://moors.example/larkmoorish",
+              "author": "hiker",
+              "points": 2,
+              "num_comments": 0,
+              "_tags": [
+                "story",
+                "author_hiker"
+              ]
+            }
+          ],
+          "nbHits": 4,
+          "page": 0,
+          "nbPages": 1,
+          "hitsPerPage": 200
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://hn.algolia.com/api/v1/search_by_date?query=RackRight&tags=(story,comment)"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "hits": [
+            {
+              "objectID": "46100007",
+              "created_at_i": 1796369400,
+              "story_title": "Ask HN: Pallet racking for a small warehouse?",
+              "comment_text": "We compared <a href=\"https://rackright.example/bays\" rel=\"nofollow\">RackRight</a> with Larkmoor&#x27;s bays. Larkmoor won on lead time.",
+              "author": "binwalker",
+              "_tags": [
+                "comment",
+                "author_binwalker"
+              ]
+            }
+          ],
+          "nbHits": 1,
+          "page": 0,
+          "nbPages": 1,
+          "hitsPerPage": 200
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://hn.algolia.com/api/v1/search_by_date?query=%22Northbay+Storage%22&tags=(story,comment)"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "hits": [],
+          "nbHits": 0,
+          "page": 0,
+          "nbPages": 0,
+          "hitsPerPage": 200
+        }
+      }
+    }
+  ]
+}

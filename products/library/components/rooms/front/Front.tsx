@@ -6,13 +6,11 @@ import type { RoomLook } from "@/lib/rooms/look";
 import styles from "../visitor.module.css";
 
 /**
- * A room's front page, drawn once: the visitor's page
- * (app/(outside)/r/[token]/page.tsx) and the owner's editor (components/rooms/editor/RoomEditor.tsx) both draw these
- * parts, so what the owner builds is what the visitor gets and the two cannot drift. Presentation only: no hooks, no
- * data access, plain values in. The editor passes its controls through the slots (`title`, `note`, `trailing`).
+ * Drawn by both the visitor's page and the owner's editor, so the two cannot drift. No hooks and no data
+ * access; the editor passes its controls through the slots.
  */
 
-export function frontIcon(kind: FrontItemKind | null, locked: boolean, size = 18) {
+function frontIcon(kind: FrontItemKind | null, locked: boolean, size = 18) {
   if (locked) return <LockIcon size={size} />;
   switch (kind) {
     case "interactive":
@@ -30,10 +28,6 @@ export function frontIcon(kind: FrontItemKind | null, locked: boolean, size = 18
   }
 }
 
-/**
- * The room's bar: the company's logo and name over the page's column. On the front page that is all (the room's name
- * is the page's own heading, said once); on a page inside the room, `roomName` follows it, and the bar is the way home.
- */
 export function FrontBrand({ look, organisation, roomName, logoSrc }: { look: Pick<RoomLook, "name">; organisation: string; roomName: ReactNode | null; logoSrc: { src: string; external: boolean } | null }) {
   const company = look.name ?? organisation;
   return (
@@ -48,7 +42,6 @@ export function FrontBrand({ look, organisation, roomName, logoSrc }: { look: Pi
   );
 }
 
-/** The greeting: who it was prepared for, and the room's name. `title` is the name itself, or the editor's field for it. */
 export function FrontGreeting({ preparedFor, title }: { preparedFor: string | null; title: ReactNode }) {
   return (
     <section className={styles.greeting} aria-labelledby="room-title">
@@ -60,10 +53,8 @@ export function FrontGreeting({ preparedFor, title }: { preparedFor: string | nu
   );
 }
 
-/** The sender's card: who made the room, and their message. `note` is the message, or the editor's field for it. */
-export function FrontSender({ name, organisation, note, plain = false }: { name: string; organisation: string; note: ReactNode; /** No card round it: the owner's page while no message is written, where the field is an invitation, not a block. */ plain?: boolean }) {
+export function FrontSender({ name, organisation, note, plain = false }: { name: string; organisation: string; note: ReactNode; plain?: boolean }) {
   return (
-    // With no message there is no card to fill: who sent it is one quiet line, never an empty tinted box.
     <section className={note && !plain ? styles.sender : styles.senderPlain} aria-label={`From ${name}`}>
       {note}
       <div className={styles.senderBy}>
@@ -77,12 +68,10 @@ export function FrontSender({ name, organisation, note, plain = false }: { name:
   );
 }
 
-/** The message's own paragraph on the sender's card. */
 export function FrontNote({ children }: { children: ReactNode }) {
   return <p className={styles.senderNote}>{children}</p>;
 }
 
-/** The list's head: "In this room", and how many. */
 export function FrontListHead({ home, total, fresh = 0 }: { home: boolean; total: number; fresh?: number }) {
   return (
     <div className={styles.listHead}>
@@ -97,7 +86,6 @@ export function FrontListHead({ home, total, fresh = 0 }: { home: boolean; total
   );
 }
 
-/** A section's heading and its count. `children` replaces the heading's words (the editor's field). */
 export function FrontSectionHead({ id, heading, count, children }: { id?: string; heading: string; count: number; children?: ReactNode }) {
   return (
     <h3 id={id} className={styles.sectionHead}>
@@ -107,11 +95,6 @@ export function FrontSectionHead({ id, heading, count, children }: { id?: string
   );
 }
 
-/**
- * What one item's row holds: its icon, title, a line about it, and its tags. The visitor's page wraps it in the link
- * that opens it; the editor wraps it in a row with its handle and its menu. `mark` is the reader's own reading mark;
- * `trailing` takes the chevron's place.
- */
 export function FrontItem({ item, mark, trailing }: { item: FrontItemData; mark?: ReactNode; trailing?: ReactNode }) {
   return (
     <>

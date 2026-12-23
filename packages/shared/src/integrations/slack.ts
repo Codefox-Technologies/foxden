@@ -1,22 +1,11 @@
 /**
- * Slack's Web API, once: the call, the error taxonomy and the methods the
- * products need (post, update, unfurl a link, look a person up by email).
- * A request Slack sends a product is checked by `./slack-signature.ts`.
- *
- * Dependency-free on purpose (global `fetch`/`AbortSignal` only), so Pulse's
- * `shared-dist` build can compile it and a plain-Node worker can import it.
- * It holds no token and no table: every call takes the bot token as an
- * argument, so storage stays with the product.
- *
- * The taxonomy is Culpeo's, pinned from Slack's method pages.
- * Every failure becomes one `SlackOutcome`, and nothing here throws on a
- * Slack answer: the caller decides what a `token` or a `channel` outcome means
- * for it. Slack's body is read for the fields the caller picks and is never
- * logged, stored or echoed. The token travels in one header, so nothing that
- * logs a request line sees it, and redirects are never followed.
+ * Slack's Web API. Dependency-free (global `fetch` only), so a CommonJS build and a plain Node worker take it.
+ * Every call takes the bot token as an argument.
+ * Every failure becomes one `SlackOutcome`; nothing here throws on a Slack answer. Slack's body is never logged,
+ * stored or echoed. The token travels in one header, and redirects are never followed.
  */
 
-/** Slack's Web API origin. Every call goes here, so the bot token can only reach Slack. */
+/** Every call goes here, so the bot token can only reach Slack. */
 export const SLACK_API = "https://slack.com";
 
 const TIMEOUT_MS = 10_000;
@@ -25,9 +14,8 @@ const DEFAULT_RETRY_AFTER_MS = 30_000;
 const CODE = /^[a-z][a-z0-9_]{1,40}$/;
 
 /**
- * The bot token itself no longer works. `missing_scope` is here because the
- * scopes a bot needs are not optional: an app reinstalled without `chat:write`
- * can post nothing, so everything holds until a working token is pasted.
+ * The bot token no longer works. `missing_scope` is here because a bot without its scopes can post nothing, so
+ * everything holds until a working token is pasted.
  */
 export const SLACK_TOKEN_CODES: ReadonlySet<string> = new Set([
   "invalid_auth", "not_authed", "account_inactive", "token_revoked", "token_expired", "missing_scope",
@@ -35,9 +23,8 @@ export const SLACK_TOKEN_CODES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * This channel no longer takes the app's posts: archived or deleted, the app
- * not a member (removed, or a private channel it was never invited to), or a
- * workspace rule that stops apps posting there.
+ * This channel no longer takes the app's posts: archived or deleted, the app not a member, or a workspace rule
+ * against it.
  */
 export const SLACK_CHANNEL_CODES: ReadonlySet<string> = new Set([
   "channel_not_found", "not_in_channel", "no_permission", "is_archived", "is_inactive", "restricted_action",
@@ -47,19 +34,14 @@ export const SLACK_CHANNEL_CODES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Slack's own transient failures, answered with a 200 and `ok: false`.
- * `rate_limited` ("Application has posted too many messages") comes without a
- * Retry-After, so it backs off like any other.
+ * Slack's transient failures, answered with a 200 and `ok: false`. `rate_limited` comes without a Retry-After, so
+ * it backs off like any other.
  */
 export const SLACK_RETRY_CODES: ReadonlySet<string> = new Set([
   "internal_error", "fatal_error", "service_unavailable", "request_timeout", "ratelimited", "rate_limited",
 ]);
 
-/**
- * Errors Slack documents as "some aspect of the operation succeeded before the
- * error was raised": a write that ends in one of these may have landed, so
- * "try again" could do it twice.
- */
+/** A write that ends in one of these may have landed, so trying again could do it twice. */
 export const SLACK_MAYBE_DONE_CODES: ReadonlySet<string> = new Set(["internal_error", "fatal_error", "service_unavailable"]);
 
 /** What a Web API call came to. `code` is Slack's own, or `http_<status>` / `network` / `ambiguous` / `invalid_response`. */
@@ -97,9 +79,8 @@ function retryAfterMs(header: string | null): number {
 }
 
 /**
- * A Web API answer: HTTP 429 with Retry-After, a 5xx, or a 200 whose JSON says
- * ok or names an error. `pick` returns the value the caller wants from an ok
- * body, or null when the body is not shaped as expected.
+ * HTTP 429 with Retry-After, a 5xx, or a 200 whose JSON says ok or names an error. `pick` returns null when the
+ * body is not shaped as expected.
  */
 export async function classifySlackResponse<T>(
   response: Response,
@@ -136,7 +117,7 @@ export interface SlackCallOptions {
   fetch?: typeof fetch;
 }
 
-/** One Web API call, sorted into an outcome. Never throws. */
+/** Never throws. */
 export async function slackCall<T>(
   options: SlackCallOptions,
   pick: (body: Record<string, unknown>) => T | null,
@@ -180,11 +161,9 @@ export interface SlackMessageBody {
 }
 
 /**
- * chat.postMessage. Links and media are never unfurled: Slack never fetches a URL a visitor typed.
- *
- * An ok answer without a usable `ts` is `refused: invalid_response` by default, so a caller that stores the ts
- * never keeps a blank one. A caller that only needs to know the post landed passes `tsOptional`: for it, `ok`
- * is the whole answer, and refusing would retry (and so repeat) a post that already went out.
+ * Links and media are never unfurled: Slack must not fetch a URL a visitor typed. An ok answer without a usable
+ * `ts` is `refused: invalid_response`, unless `tsOptional`: there a refusal would retry, and so repeat, a post
+ * that already went out.
  */
 export function postSlackMessage(
   base: Base & { channel: string; message: SlackMessageBody; threadTs?: string; broadcast?: boolean; tsOptional?: boolean },
@@ -206,27 +185,15 @@ export function postSlackMessage(
   );
 }
 
-/** chat.update. */
-export function updateSlackMessage(
-  base: Base & { channel: string; ts: string; message: SlackMessageBody },
-): Promise<SlackOutcome<{ ts: string }>> {
-  return slackCall(
-    { ...base, method: "chat.update", params: { channel: base.channel, ts: base.ts, text: base.message.text, blocks: base.message.blocks } },
-    ts,
-  );
-}
-
-/** One link's card for chat.unfurl: Block Kit blocks (a legacy attachment's fields are not offered). */
+/** Block Kit blocks; a legacy attachment's fields are not offered. */
 export interface SlackUnfurl {
   blocks: unknown[];
 }
 
 /**
- * chat.unfurl: the cards for links Slack named in a `link_shared` event (scopes `links:read` to hear the
- * event, `links:write` to answer it). Slack asks for `channel` and `ts`, or `unfurl_id` and `source` (a link
- * still in the composer has no message yet); this sends the pair the event gave, the second when it has both.
- * `unfurls` is keyed by each URL exactly as the event spelled it. Form-encoded, with the map as a JSON string,
- * as Slack's own clients send it. Replacing an unfurl with the same card is harmless, so a retry cannot double it.
+ * The cards for links Slack named in a `link_shared` event (scopes `links:read` and `links:write`). Pass the
+ * event's `channel` and `ts`, or `unfurl_id` and `source`: a link still in the composer has no message. `unfurls`
+ * is keyed by each URL exactly as the event spelled it. Safe to retry.
  */
 export function unfurlSlackLinks(
   base: Base & { unfurls: Readonly<Record<string, SlackUnfurl>> } & ({ unfurlId: string; source: string } | { channel: string; ts: string }),
@@ -239,9 +206,8 @@ export function unfurlSlackLinks(
 }
 
 /**
- * users.lookupByEmail, form-encoded (it answers a JSON body with
- * invalid_arguments). `users_not_found` is the expected miss, so it comes back
- * as `{ kind: "ok", value: null }`: nobody by that email is an answer.
+ * Form-encoded: it answers a JSON body with invalid_arguments. Nobody by that email is an answer, `{ kind: "ok",
+ * value: null }`.
  */
 export async function lookupSlackUserByEmail(base: Base & { email: string }): Promise<SlackOutcome<string | null>> {
   const outcome = await slackCall<{ id: string }>(

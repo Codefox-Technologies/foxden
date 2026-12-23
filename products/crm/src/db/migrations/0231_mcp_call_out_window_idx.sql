@@ -1,0 +1,15 @@
+-- Fennec, 0231: the window index every other product has on mcp_call_out, as the suite's chassis fragment
+-- mcp_audit_rail@1 (@codefox/shared/db/chassis.mjs) makes it.
+--
+-- The tool-call limits count a person's calls of one tool over the last day (modules/mcp-directives/service.ts,
+-- and the Growth import count in modules/integrations/growth/finding.ts), by payload's identityRef and tool and by
+-- created_at. Without this index each check reads the whole outbox, which grows by one row per tool call.
+--
+-- Plain CREATE INDEX, not CONCURRENTLY: db-migrate.mjs runs each file inside a transaction, which CONCURRENTLY
+-- cannot join (0069, 0070). IF NOT EXISTS and the fragment's name, so a database where the fragment already made it
+-- is left alone.
+--
+-- To undo on a test database:
+--   DROP INDEX mcp_call_out_window_idx;
+--   DELETE FROM schema_migrations WHERE name = '0231_mcp_call_out_window_idx.sql';
+CREATE INDEX IF NOT EXISTS mcp_call_out_window_idx ON mcp_call_out ((payload ->> 'identityRef'), (payload ->> 'tool'), created_at);

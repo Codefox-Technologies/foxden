@@ -1,10 +1,8 @@
 import { createPublicKey, type KeyObject } from "node:crypto";
 
 /**
- * Strict, padded base64 of exactly `bytes` bytes, or null. `Buffer.from(x,
- * "base64")` is lenient — it skips characters it does not know and accepts
- * missing padding — so two different header values could decode to one
- * signature. Only the canonical spelling is accepted.
+ * Exactly `bytes` bytes in canonical base64, or null. `Buffer.from(x, "base64")` skips characters it does not know and accepts missing padding,
+ * so two different header values could decode to one signature.
  */
 export function strictBase64(value: string, bytes: number): Buffer | null {
   if (value.length === 0 || value.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(value)) return null;

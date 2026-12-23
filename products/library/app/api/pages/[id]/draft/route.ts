@@ -9,12 +9,8 @@ import { getDb } from "@/lib/db/client";
 import { unauthorized } from "@/lib/files/http";
 
 /**
- * POST /api/pages/:id/draft (lib/ask/draft.ts): `{ brief }`, under the asker's own session, answered with the
- * draft's Markdown or a refusal in words. It writes nothing: the editor that asked puts the draft in the page.
- *
- * The answer is lines of JSON, as Ask's is (lib/ask/wire.ts): `{ type: "waiting" }` every 20 s while the model
- * writes, then the one answer. A long page takes the model more than a minute, and the proxy in front of this route
- * reads for 60 s: without the waiting lines it would answer 504 for a draft that was still being written.
+ * It writes nothing: the editor that asked puts the draft in the page. The answer is lines of JSON with `{
+ * type: "waiting" }` every 20 s, because the proxy in front reads for 60 s and a long page takes longer.
  */
 export const runtime = "nodejs";
 

@@ -14,33 +14,23 @@ import { BULK_MAX_ROWS, type BulkRow, type BulkTemplateShape, validateRows } fro
 import { refuseOnPlayground } from "@/lib/playground";
 
 /**
- * Bulk send: one template, many people, one separate document per row.
- *
- * Confirming a batch writes the batch row and one `bulk.send` job per row in
- * ONE transaction, then returns; nothing is created or mailed in the request,
- * so a 500-row batch cannot time out and a crashed worker resumes from the
- * outbox (a lease that expires is reaped and the row runs again). Each job
- * creates the document and sends it through the very calls a single send uses
- * (`instantiate`, then `sendDocument`), so a bulk document's audit chain is
- * exactly a single send's: `created`, then `sent` per invitee.
- *
- * Pacing: the invite emails ride the existing `email.send` jobs, which the
- * worker drains in batches. Rows are also staggered here, so a large batch
- * trickles into that queue instead of landing as a 500-job wall in front of
- * everything else the instance mails.
+ * The batch row and one `bulk.send` job per row are written in one transaction; nothing is created or mailed
+ * in the request. Each job uses the calls a single send uses (`instantiate`, then `sendDocument`), so the
+ * audit chain is a single send's. Rows are staggered so a large batch does not stand in front of everything
+ * else the instance mails.
  */
 
-/** Gap between consecutive rows' due times. 500 rows spread over about two minutes. */
+/** 500 rows spread over about two minutes. */
 export const BULK_ROW_SPACING_MS = 250;
 
-/** The row's reasons, thrown before anything is written. */
+/** Thrown before anything is written. */
 export class BulkValidationError extends Error {
   constructor(public readonly rows: { row: number; errors: string[] }[]) {
     super(`${rows.length} row${rows.length === 1 ? "" : "s"} cannot be sent`);
   }
 }
 
-/** What a template offers a bulk row. Throws when it is not a live template. */
+/** Throws when it is not a live template. */
 export async function templateShape(dbx: DbOrTx, templateId: string): Promise<BulkTemplateShape> {
   const [tpl] = await dbx.select().from(documents).where(eq(documents.id, templateId)).limit(1);
   if (!tpl || tpl.deletedAt || tpl.kind !== "template")
@@ -64,16 +54,12 @@ export interface BulkJobPayload extends Record<string, unknown> {
   actor?: EventActor;
 }
 
-/**
- * Validates every row and, only if all are clean, records the batch and
- * enqueues its jobs atomically. `ownerId` becomes each document's owner, the
- * same person a single create-from-template would have used.
- */
+/** Records the batch and enqueues its jobs only if every row is clean. `ownerId` becomes each document's owner. */
 export async function createBulkBatch(
   dbx: Db,
   input: { templateId: string; ownerId: string; rows: BulkRow[]; actor?: EventActor },
 ): Promise<{ id: string; total: number }> {
-  // One document per row, each to somebody else: the opposite of send-to-self.
+  // Each document goes to somebody else.
   refuseOnPlayground("Bulk send");
   if (input.rows.length === 0) throw new InvalidStateError("A batch needs at least one row");
   if (input.rows.length > BULK_MAX_ROWS)
@@ -113,13 +99,12 @@ export async function createBulkBatch(
   });
 }
 
-/** Rows the service itself refused are permanent; anything else (a dropped connection) is worth another try. */
+/** What the service itself refused is permanent; anything else is worth another try. */
 const isPermanent = (e: unknown): boolean =>
   e instanceof InvalidStateError || e instanceof InvalidFieldError || e instanceof ValidationError;
 
 async function recordFailure(dbx: DbOrTx, batchId: string, row: number, error: string): Promise<void> {
-  // Guarded on the row not being recorded yet: a job that failed, wrote this,
-  // and was re-run after a crash must not count the same row twice.
+  // Only while the row is not recorded yet: a job re-run after a crash must not count it twice.
   const entry = JSON.stringify([{ row: row + 1, error: error.slice(0, 500) }]);
   await dbx
     .update(bulkBatches)
@@ -136,9 +121,8 @@ async function recordFailure(dbx: DbOrTx, batchId: string, row: number, error: s
 }
 
 /**
- * One row: create the draft, stamp it with its batch, send it, all in one
- * transaction, so a failure leaves no half-made document. A job re-run after a
- * crash that landed AFTER the commit finds the row's document and stops.
+ * Create, stamp with its batch and send in one transaction, so a failure leaves no half-made document. A job
+ * re-run after the commit finds the row's document and stops.
  */
 export async function runBulkRow(
   dbx: Db,
@@ -168,8 +152,7 @@ export async function runBulkRow(
     });
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
-    // A refusal will not change on retry; a transient error is retried until
-    // the budget is spent, and only then is the row given up on.
+    // A refusal will not change on retry; a transient error is retried until the budget is spent.
     if (isPermanent(e) || attempt.attempts >= attempt.maxAttempts) {
       await recordFailure(dbx, p.batchId, p.row, message);
       return;
@@ -178,7 +161,6 @@ export async function runBulkRow(
   }
 }
 
-/** Wired by the worker entrypoint with the other handlers. */
 export function registerBulkHandlers(): void {
   registerHandler("bulk.send", async (payload, job) => runBulkRow(db, payload as BulkJobPayload, job));
 }
@@ -190,7 +172,6 @@ export interface BatchProgress {
   createdBy: string | null;
   createdAt: Date;
   total: number;
-  /** Documents created and sent. */
   sent: number;
   /** Documents every signer has signed. */
   completed: number;
@@ -200,7 +181,7 @@ export interface BatchProgress {
   pending: number;
 }
 
-/** How many of a batch's documents the chain shows were not emailed, because mail was off when they went out. */
+/** Those the chain shows were not emailed, because mail was off when they went out. */
 export async function batchNotEmailed(dbx: DbOrTx, batchId: string): Promise<number> {
   const [row] = await dbx
     .select({ n: countDistinct(documents.id) })

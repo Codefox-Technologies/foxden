@@ -1,22 +1,9 @@
 /**
- * Making and revoking shares (design §8.4).
- *
- * - **Only editors share,** on a page that is not in the trash: the edit right in its space
- *   (`canEditPages`, which a mirrored space's pages never have).
- * - **With a colleague:** view only, at `/shared/<id>`, through the delivery boundary. It does not widen
- *   who reads the space (`readableSpace` is untouched): the colleague reaches that one pinned version and
- *   nothing else. Someone who already reads the space needs no share, and is told so.
- * - **Outside the organisation** (an address, or a link) needs the space's "allow outside sharing",
- *   which only its managers switch on (lib/spaces/write.ts). An address of the organisation's own is
- *   shared as a colleague, not as an outsider.
- * - **Verification** (always for an address, a choice for a link) needs email (`email()`): without it a
- *   share that would need it is refused, never made unusable.
- * - **What may leave:** the chosen version must pass the delivery boundary now (not flagged, scanned).
- * - Sharing again with the same colleague or address replaces the share before (`replaced`), so each has
- *   one live share per page. Every share and every revocation is audited.
- *
- * A link's token is made here and shown to its sharer once; only its digest is kept. An address's link
- * is sealed into its mail's delivery (`share-mail`) in the same transaction, and never shown.
+ * Only editors share. A colleague reaches that one pinned version, and it never widens who reads the
+ * space. Outside needs the space's "allow outside sharing", which only its managers switch on. A share
+ * that needs verification is refused without email, never made unusable.
+ * A link's token is shown to its sharer once and only its digest kept; an address's link is sealed into
+ * its mail and never shown.
  */
 import { assertPasswordPolicy, hashPassword } from "@codefox/shared/auth/password.ts";
 import { sha256Hex } from "@codefox/shared/auth/tokens.ts";
@@ -50,7 +37,7 @@ const NOT_FOUND = "That page does not exist, or you cannot open it.";
 /** A share link's address: on the rooms' origin when there is one, BASE_URL's otherwise. */
 export const shareLink = (token: string) => `${artifactOrigins().rooms}${sharePath(token)}`;
 
-/** Whether the space lets its editors share outside the organisation (§8.4): its managers' switch, and its type's capability (0043). */
+/** Whether the space lets its editors share outside the organisation: its managers' switch, and its type's capability (0043). */
 export async function outsideSharingAllowed(db: DbOrTx, spaceId: string): Promise<boolean> {
   const [row] = await db
     .select({ on: spaces.allowOutsideSharing, typeAllows: spaceTypes.outsideSharing })
@@ -70,10 +57,7 @@ export function cannotShare(page: PageView | null): string | null {
 
 const colleagueWords = (name: string) => `That address is ${name}'s, in your organisation: share it with them as a colleague instead.`;
 
-/**
- * Why an address is not someone outside, or null: it is a colleague's, shared with as one. The Share dialog asks this
- * before it names the address as outside the organisation, so a colleague's is refused at the first press, not after.
- */
+/** Asked before the dialog names the address as outside, so a colleague's is refused at the first press. */
 export async function colleagueAddress(db: Db, organisationId: string, email: string): Promise<string | null> {
   const address = normaliseAddress(email);
   if (!address) return "Enter an email address.";
@@ -161,7 +145,7 @@ export async function createShare(db: Db, sharer: Viewer, pageId: string, input:
         createdAt: now,
       });
       if (input.kind === "email") await enqueueDelivery(tx, "library.deliver.email.share", { organisationId: sharer.organisationId, shareId: id, sealed: sealForMail(token!) }, { idempotencyKey: `share:${id}` });
-      // A colleague is told (§9, C5): their inbox and mail by their choices, through the notice lane
+      // A colleague is told (C5): their inbox and mail by their choices, through the notice lane
       // (lib/notifications/fanout/share.ts). An outsider's mail above is their notice; no member is told.
       if (input.kind === "member") await enqueueDelivery(tx, "library.deliver.notice.share", { organisationId: sharer.organisationId, shareId: id }, { idempotencyKey: `notice.share:${id}` });
       // A share pinned to the version, to someone outside, signs it off (lib/history/sent.ts); a colleague's, and a link that follows the latest, do not.

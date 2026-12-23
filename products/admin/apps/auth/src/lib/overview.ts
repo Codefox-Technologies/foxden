@@ -1,30 +1,18 @@
-import { and, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import type { AppId } from "@codefox/shared/contracts/events.ts";
 import { buildName } from "@codefox/shared/updates/build-stamp.ts";
 import type { MirrorBuild } from "@codefox/shared/contracts/mirror.ts";
-import { appGrants, authCodes, identities, invitations, mcpApiKeys, mcpCallEvents, suiteEvents } from "@/db/schema";
+import { identities, invitations, mcpApiKeys, mcpCallEvents } from "@/db/schema";
 import type { DbOrTx } from "@/db/client";
-import { fillDailySeries, usageByApp, usageByDay, usageTotals } from "@/modules/llm/queries";
+import { fillDailySeries, usageByDay, usageTotals } from "@/modules/llm/queries";
 import type { IntegrationView } from "@/lib/integrations";
 import type { WorkspaceProduct } from "@/lib/workspace-products";
 import { resourceTone, usedPercent, type ServerResources } from "@/lib/server-resources";
 
-/** The window every "recent" figure on the home page counts: sign-ins and AI spend. */
+/** The window every "recent" figure on the home page counts: AI spend. */
 export const OVERVIEW_DAYS = 30;
 
-/** What Admin itself knows about one product's use: nothing here is asked of the product. */
-export interface ProductUse {
-  /** People and agents holding a live grant. */
-  access: number;
-  /** People who signed in to it through Admin in the window. A product keeps its own sessions, so this is sign-ins, not visits. */
-  signedIn: number;
-  aiCalls: number;
-  aiCostMicroUsd: number;
-  /** Tool calls by assistants in the last day. */
-  assistantCalls: number;
-}
-
-export interface OverviewNumbers {
+interface OverviewNumbers {
   people: number;
   agents: number;
   /** People who signed in to anything in the last seven days. */
@@ -40,17 +28,10 @@ export interface OverviewNumbers {
   ai: { calls: number; failed: number; costMicroUsd: number; daily: number[] };
   /** Tool calls by assistants through the gateway in the last 24 hours, the gateway's own tools included. */
   assistantCalls: number;
-  byApp: Partial<Record<AppId, ProductUse>>;
-}
-
-const EMPTY_USE: ProductUse = { access: 0, signedIn: 0, aiCalls: 0, aiCostMicroUsd: 0, assistantCalls: 0 };
-
-export function productUse(numbers: OverviewNumbers, app: AppId): ProductUse {
-  return numbers.byApp[app] ?? EMPTY_USE;
 }
 
 /** The AI requests of a window, split into the ones that were answered and the ones that were not. */
-export function answeredCalls(totals: { calls: number; succeededCalls: number }): { calls: number; failed: number } {
+function answeredCalls(totals: { calls: number; succeededCalls: number }): { calls: number; failed: number } {
   return { calls: totals.succeededCalls, failed: Math.max(0, totals.calls - totals.succeededCalls) };
 }
 
@@ -77,8 +58,7 @@ export async function activeHeadcount(db: DbOrTx): Promise<{ people: number; age
 
 /** Every count the home page shows, in one round of queries. */
 export async function loadOverviewNumbers(db: DbOrTx): Promise<OverviewNumbers> {
-  const windowStart = sql`now() - (${OVERVIEW_DAYS}::int * interval '1 day')`;
-  const [people, grants, signIns, pending, keys, totals, perApp, daily, tools] = await Promise.all([
+  const [people, pending, keys, totals, daily, tools] = await Promise.all([
     db
       .select({
         people: sql<number>`count(*) filter (where ${identities.kind} = 'person')::int`,
@@ -88,17 +68,6 @@ export async function loadOverviewNumbers(db: DbOrTx): Promise<OverviewNumbers> 
       .from(identities)
       .where(eq(identities.status, "active")),
     db
-      .select({ app: appGrants.app, total: sql<number>`count(*)::int` })
-      .from(appGrants)
-      .innerJoin(identities, eq(appGrants.identityId, identities.id))
-      .where(and(isNull(appGrants.revokedAt), eq(identities.status, "active")))
-      .groupBy(appGrants.app),
-    db
-      .select({ app: authCodes.app, total: sql<number>`count(distinct ${authCodes.identityId})::int` })
-      .from(authCodes)
-      .where(and(isNotNull(authCodes.consumedAt), gt(authCodes.consumedAt, windowStart)))
-      .groupBy(authCodes.app),
-    db
       .select({ total: sql<number>`count(*)::int` })
       .from(invitations)
       .where(and(isNull(invitations.acceptedAt), isNull(invitations.revokedAt), gt(invitations.expiresAt, sql`now()`))),
@@ -107,21 +76,12 @@ export async function loadOverviewNumbers(db: DbOrTx): Promise<OverviewNumbers> 
       .from(mcpApiKeys)
       .where(and(eq(mcpApiKeys.resource, "suite"), isNull(mcpApiKeys.revokedAt))),
     usageTotals(db, { windowDays: OVERVIEW_DAYS }),
-    usageByApp(db, { windowDays: OVERVIEW_DAYS }),
     usageByDay(db, { windowDays: 13 }),
     db
-      .select({ app: mcpCallEvents.app, total: sql<number>`count(*)::int` })
+      .select({ total: sql<number>`count(*)::int` })
       .from(mcpCallEvents)
-      .where(sql`${mcpCallEvents.startedAt} > now() - interval '24 hours'`)
-      .groupBy(mcpCallEvents.app),
+      .where(sql`${mcpCallEvents.startedAt} > now() - interval '24 hours'`),
   ]);
-
-  const byApp: Partial<Record<AppId, ProductUse>> = {};
-  const at = (app: AppId) => (byApp[app] ??= { ...EMPTY_USE });
-  for (const row of grants) at(row.app).access = row.total;
-  for (const row of signIns) at(row.app).signedIn = row.total;
-  for (const row of perApp) Object.assign(at(row.app), { aiCalls: row.calls, aiCostMicroUsd: row.costMicroUsd });
-  for (const row of tools) at(row.app as AppId).assistantCalls = row.total;
 
   return {
     people: people[0]?.people ?? 0,
@@ -130,63 +90,9 @@ export async function loadOverviewNumbers(db: DbOrTx): Promise<OverviewNumbers> 
     invitations: pending[0]?.total ?? 0,
     assistantConnected: (keys[0]?.total ?? 0) > 0,
     ai: { ...answeredCalls(totals), costMicroUsd: totals.costMicroUsd, daily: fillDailySeries(daily, 13).map((day) => day.calls) },
-    // The gateway's own row, not the sum: each call through it is also reported by the product that ran it.
     // Every product's record, as the Assistants page counts them, so the two figures agree.
-    assistantCalls: tools.reduce((sum, row) => sum + row.total, 0),
-    byApp,
+    assistantCalls: tools[0]?.total ?? 0,
   };
-}
-
-/** How far back the business figures look. Admin keeps a product's events for seven days (`EVENT_RETENTION_DAYS`). */
-export const BUSINESS_DAYS = 7;
-
-/**
- * What the company did, as its products told Admin: the suite's events (`contracts/suite-events.ts`), counted. Each
- * is one thing that happened in one product, written there in the transaction it happened in, so these are the
- * products' own figures and not an estimate. A figure is shown only for a product that is installed.
- */
-export const BUSINESS_FIGURES: readonly { type: string; app: AppId; label: string; one: string; many: string }[] = [
-  { type: "fennec.lead.created", app: "fennec", label: "New leads", one: "lead", many: "leads" },
-  { type: "fennec.deal.stage_changed", app: "fennec", label: "Deals moved", one: "stage change", many: "stage changes" },
-  { type: "arctic.meeting.ended", app: "recall", label: "Meetings held", one: "meeting", many: "meetings" },
-  { type: "cape.call.ended", app: "cape", label: "Calls made", one: "call", many: "calls" },
-  { type: "corsac.document.completed", app: "corsac", label: "Documents completed", one: "document", many: "documents" },
-];
-
-export interface BusinessFigure {
-  type: string;
-  app: AppId;
-  label: string;
-  unit: string;
-  total: number;
-  /** One count a day, oldest first, today last. */
-  daily: number[];
-}
-
-/** Count rows per event type and day into the figures, zero days included. Pure, so the shape is tested without a database. */
-export function businessFigures(rows: readonly { type: string; day: string; total: number }[], installed: readonly AppId[], today: Date = new Date()): BusinessFigure[] {
-  const days = Array.from({ length: BUSINESS_DAYS }, (_, index) => {
-    const day = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - (BUSINESS_DAYS - 1 - index)));
-    return day.toISOString().slice(0, 10);
-  });
-  return BUSINESS_FIGURES.filter((figure) => installed.includes(figure.app)).map((figure) => {
-    const daily = days.map((day) => rows.find((row) => row.type === figure.type && row.day === day)?.total ?? 0);
-    const total = daily.reduce((sum, n) => sum + n, 0);
-    return { type: figure.type, app: figure.app, label: figure.label, unit: total === 1 ? figure.one : figure.many, total, daily };
-  });
-}
-
-export async function loadBusinessWeek(db: DbOrTx, installed: readonly AppId[]): Promise<BusinessFigure[]> {
-  const rows = await db
-    .select({
-      type: suiteEvents.type,
-      day: sql<string>`to_char(${suiteEvents.occurredAt} at time zone 'UTC', 'YYYY-MM-DD')`,
-      total: sql<number>`count(*)::int`,
-    })
-    .from(suiteEvents)
-    .where(sql`${suiteEvents.occurredAt} > now() - (${BUSINESS_DAYS}::int * interval '1 day')`)
-    .groupBy(suiteEvents.type, sql`2`);
-  return businessFigures(rows, installed);
 }
 
 /** "Version 0.2.0.139", "Build 42", or null from a product that does not say. */
@@ -208,7 +114,7 @@ export interface AttentionItem {
   restart?: { app: string; name: string };
 }
 
-export interface AttentionInput {
+interface AttentionInput {
   products: readonly WorkspaceProduct[];
   integrations: readonly IntegrationView[];
   setupProblems: number;
@@ -240,18 +146,18 @@ export function attentionItems(input: AttentionInput): AttentionItem[] {
       tone: "danger",
       title: `${product.name} is not answering`,
       detail: product.mirror?.status === "unreachable" ? "Admin could not reach it. Check that it is running." : "Its connection to Admin is incomplete.",
-      href: "/#products",
+      href: "/products",
       action: "Check connection",
       restart: { app: product.id, name: product.name },
     });
   }
   const disk = usedPercent(input.server.diskUsed, input.server.diskTotal);
   if (resourceTone(disk) !== "plain") {
-    items.push({ id: "disk", tone: resourceTone(disk) === "danger" ? "danger" : "warning", title: `The server's disk is ${disk}% full`, detail: "Backups and updates need free space. Free some, or move to a larger disk.", href: "/#server", action: "See server" });
+    items.push({ id: "disk", tone: resourceTone(disk) === "danger" ? "danger" : "warning", title: `The server's disk is ${disk}% full`, detail: "Backups and updates need free space. Free some, or move to a larger disk.", href: "/server/system", action: "See server" });
   }
   const memory = usedPercent(input.server.memoryUsed, input.server.memoryTotal);
   if (resourceTone(memory) !== "plain") {
-    items.push({ id: "memory", tone: resourceTone(memory) === "danger" ? "danger" : "warning", title: `The server's memory is ${memory}% in use`, detail: "Products slow down or restart when memory runs out.", href: "/#server", action: "See server" });
+    items.push({ id: "memory", tone: resourceTone(memory) === "danger" ? "danger" : "warning", title: `The server's memory is ${memory}% in use`, detail: "Products slow down or restart when memory runs out.", href: "/server/system", action: "See server" });
   }
   if (input.signIn.length === 0) {
     items.push({ id: "sign-in", tone: "danger", title: "No way to sign in is set up", detail: "Set up Google, Microsoft or email links before you sign out.", href: "/server/connections", action: "Set up sign-in" });
@@ -270,13 +176,13 @@ export function attentionItems(input: AttentionInput): AttentionItem[] {
   }
   const unwired = input.integrations.filter((item) => item.state === "off" || item.state === "step").length;
   if (unwired > 0) {
-    items.push({ id: "integrations", tone: "warning", title: `${unwired} ${unwired === 1 ? "connection" : "connections"} between products ${unwired === 1 ? "needs" : "need"} a step`, detail: "Your products can do more together once these are finished.", href: "/products#links", action: "See how they connect" });
+    items.push({ id: "integrations", tone: "warning", title: `${unwired} ${unwired === 1 ? "connection" : "connections"} between your apps ${unwired === 1 ? "needs" : "need"} a step`, detail: "Your apps do more together once these are finished.", href: "/server/connections#links", action: "See how they connect" });
   }
   if (input.needsAi && input.providers !== null && input.providers.length === 0) {
     items.push({ id: "ai", tone: "info", title: "AI features are off", detail: "Add an AI provider key to turn on summaries, drafting and assistants in your products.", href: "/usage#providers", action: input.canWrite ? "Add a key" : "See AI" });
   }
   if (input.invitations > 0) {
-    items.push({ id: "invitations", tone: "info", title: `${input.invitations} ${input.invitations === 1 ? "invitation is" : "invitations are"} waiting to be accepted`, detail: "Each link works once. Withdraw one from Invitations.", href: "/invitations", action: "See invitations" });
+    items.push({ id: "invitations", tone: "info", title: `${input.invitations} ${input.invitations === 1 ? "invitation is" : "invitations are"} waiting to be accepted`, detail: "Each link works once. Withdraw one from People.", href: "/people#invited", action: "See invitations" });
   }
   return items;
 }
@@ -321,6 +227,8 @@ export function startSteps(input: {
   assistantConnected: boolean;
   /** Whether an email sender is set. Left out by a caller that cannot tell, and the step is left out with it. */
   mail?: boolean;
+  /** Whether a copy of every backup leaves this server. Null or left out while Admin cannot ask the server, and so is the step. */
+  backupsLeave?: boolean | null;
 }): StartStep[] {
   const steps: StartStep[] = [];
   if (input.company !== undefined) {
@@ -330,14 +238,38 @@ export function startSteps(input: {
     // On Connections, where each way in is a form: the Sign-in page says which are on.
     { id: "sign-in", label: "Choose how people sign in", detail: "Google, Microsoft or an email link, for every product at once.", href: "/server/connections", done: input.signIn.length > 0 },
     ...(input.mail === undefined ? [] : [{ id: "email", label: "Set your email sender", detail: "The address invitations, sign-in links and each product's own messages come from.", href: "/server/connections#email", done: input.mail }]),
-    { id: "products", label: "Check your products are connected", detail: "Each product you installed should answer Admin.", href: "/#products", done: input.products.length > 0 && input.products.every((product) => product.state === "connected") },
-    { id: "team", label: "Invite your team", detail: "Choose the products each person can use.", href: "/invitations", done: input.people > 1 || input.invitations > 0 },
+    { id: "products", label: "Check your products are connected", detail: "Each product you installed should answer Admin.", href: "/products", done: input.products.length > 0 && input.products.every((product) => product.state === "connected") },
+    { id: "team", label: "Invite your team", detail: "Choose the products each person can use.", href: "/people?invite", done: input.people > 1 || input.invitations > 0 },
   );
   if (input.needsAi) {
     steps.push({ id: "ai", label: "Turn on AI", detail: "One provider key serves every product, with limits you set.", href: "/usage#providers", done: (input.providers?.length ?? 0) > 0 });
   }
+  if (input.backupsLeave !== undefined && input.backupsLeave !== null) {
+    steps.push({ id: "backups", label: "Keep backups somewhere else too", detail: "Every product is backed up here each night. A copy in a bucket of yours survives losing this server.", href: "/server/backups", done: input.backupsLeave });
+  }
   steps.push({ id: "assistant", label: "Connect your assistant", detail: "One connection lets Claude or another assistant work across your products.", href: "/connections", done: input.assistantConnected });
   return steps;
+}
+
+/** The things that need a person which a step of the checklist already asks for, by the item's id. */
+const ASKED_BY: Readonly<Record<string, string>> = { "sign-in": "sign-in", ai: "ai", "backups-offsite": "backups" };
+
+/** Backups run each night, so a server this new has not had its turn yet. After it, a missing one is a fault. */
+const FIRST_NIGHT_MS = 36 * 60 * 60 * 1000;
+
+/**
+ * What Home says needs a person while the checklist is on the page: only what is wrong and is not a step still to do.
+ * A server installed ten minutes ago has no way to sign in and no backup yet, and two red alerts about it stood above
+ * the welcome that leads to both. How many things are left to set up, and which products could do more
+ * together, are counts of mostly the same steps: Home says them once the checklist has left.
+ *
+ * A product with no backup is hidden for the first night only, never by the step about a second copy: a company of one
+ * stays on the checklist for good, and must still be told that its backups do not run.
+ */
+export function besideSteps(items: readonly AttentionItem[], steps: readonly StartStep[], since: Date | null, now = Date.now()): AttentionItem[] {
+  const firstNight = since !== null && now - since.getTime() < FIRST_NIGHT_MS;
+  const open = new Set(steps.filter((step) => !step.done).map((step) => step.id));
+  return items.filter((item) => item.tone !== "info" && item.id !== "setup" && item.id !== "integrations" && !(item.id === "backups-missing" && firstNight) && !open.has(ASKED_BY[item.id] ?? ""));
 }
 
 /** The step to do next: the first one not done, in order. Null when the list is finished. */

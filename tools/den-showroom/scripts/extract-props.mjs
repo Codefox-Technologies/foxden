@@ -216,13 +216,14 @@ function generateExamples() {
       // Place children on separate lines, retaining the original expressions.
       const code = lines.join('\n') + '\n\n' + ([...helpers.values(), jsx.getText(source).replace(/></g, '>\n  <')].join('\n\n'));
       // A part imported under another name ("Fieldset as FormFieldset") is still that export.
-      examples.push({ page: page.text, section: section.text, key: `${module.text}/${name.text}`, name: name.text, code, related: [...used].flatMap(([module, names]) => [...names].map(name => ({ module: module.replace('@brand/react/', ''), name: name.replace(/ as \w+$/, '') }))) });
+      examples.push({ page: page.text, section: section.text, key: `${module.text}/${name.text}`, name: name.text, code, related: [...used].filter(([module]) => module.startsWith('@brand/react/')).flatMap(([module, names]) => [...names].map(name => ({ module: module.replace('@brand/react/', ''), name: name.replace(/ as \w+$/, '') }))) });
     }
     ts.forEachChild(node, visit);
   }
   visit(source);
   // Document compound parts with their parent example when they have no page
   // of their own, so Table's THead/TBody/Tr/Th/Td stay together.
+  // Only library parts count: sample data an example imports from a page is not one.
   const known = new Set(examples.map(item => item.key));
   for (const item of [...examples]) for (const related of item.related) {
     const key = `${related.module}/${related.name}`;

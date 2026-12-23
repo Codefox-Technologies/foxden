@@ -2,7 +2,6 @@
 
 import { isRole, MEMBERSHIP_COPY, type Role } from "@codefox/shared/access";
 import {
-  inviteMember,
   AgentAdminError,
   MembershipError,
   revokeInvite,
@@ -15,6 +14,7 @@ import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@codefox/shared/auth/p
 import { eq } from "drizzle-orm";
 import { z } from "zod/v3";
 import { db } from "@/db/client";
+import { markSequencesNoticeRead } from "@/modules/sequences/ended";
 import { requireAdmin, requireUser, setSessionCookie } from "@/lib/session";
 import { emailTemplates, users } from "@/db/schema";
 import { signInDoor, signInDoors } from "@/modules/auth/sign-in-doors";
@@ -34,7 +34,8 @@ import { updateBrand } from "@/modules/brands/service";
 import { sanitizeTemplateHtml } from "@/modules/messaging/templates";
 import { createApiKey, revokeApiKey } from "@/modules/mcp-keys/service";
 import { setMyNewLeadAlerts } from "@/modules/notifications/service";
-import { setSetting } from "@/modules/settings/registry";
+import { getSettings, setSetting } from "@/modules/settings/registry";
+import { OPTIONAL_MODULES, type OptionalModule } from "@/config/env";
 import {
   StageError,
   addStage,
@@ -56,9 +57,7 @@ import {
 export async function updateBrandAction(formData: FormData): Promise<void> {
   const user = await requireAdmin();
   const id = String(formData.get("brandId"));
-  // The audit row moved into `updateBrand` itself, so the MCP tool that now
-  // writes this gets the same one — and so it can record what the name WAS,
-  // which this caller never had in front of it.
+  // `updateBrand` writes the audit row itself, with what the name was.
   await db.transaction((tx) =>
     updateBrand(
       tx,
@@ -67,9 +66,7 @@ export async function updateBrandAction(formData: FormData): Promise<void> {
         name: String(formData.get("name") ?? "") || undefined,
         fromEmail: String(formData.get("fromEmail") ?? "") || null,
         fromName: String(formData.get("fromName") ?? "") || null,
-        // Only when the form drew them: the signatory fields appear with the
-        // paper feature, and a form without them must not blank what an MCP
-        // call set.
+        // Only when the form drew them: a form without the signatory fields must not blank what an MCP call set.
         ...(formData.has("signatoryName")
           ? {
               signatoryName: String(formData.get("signatoryName") ?? "").trim() || null,
@@ -84,15 +81,8 @@ export async function updateBrandAction(formData: FormData): Promise<void> {
   revalidatePath("/settings");
 }
 
-// ── Team ─────────────────────────────────────────────────────────────
-//
-// Anyone with an allowed Workspace account still provisions themselves by
-// signing in — the invitation below does not create the account, it decides
-// the ROLE that account gets, which is the half that had no answer: every
-// self-provisioned colleague landed as a member, forever.
-//
-// With PEOPLE_MANAGED_BY=admin every one of these refuses: Codefox Admin
-// invites, sets roles and removes access, and the page draws none of them.
+// Signing in makes the account; an invitation decides the role it gets. With PEOPLE_MANAGED_BY=admin every
+// one of these refuses.
 
 export async function setUserDisabledAction(
   userId: string,
@@ -101,10 +91,8 @@ export async function setUserDisabledAction(
   const actor = await requireAdmin();
   const managed = peopleChangeRefusal();
   if (managed) return { error: managed };
-  // The self-check used to be the ONLY guard, and it guards the wrong thing:
-  // an admin can safely switch themselves off when a colleague admin exists,
-  // and cannot safely switch off the last one even if it is somebody else.
-  // `setMemberActive` asks the shared predicate, which knows the difference.
+  // A self-check would guard the wrong thing: an admin may switch themselves off when another admin exists,
+  // but nobody may switch off the last one. `setMemberActive` asks the shared predicate.
   try {
     await setUserDisabled(db, actor.id, userId, disabled);
   } catch (e) {
@@ -132,7 +120,7 @@ export async function setUserRoleAction(userId: string, role: Role): Promise<{ e
   return {};
 }
 
-/** Settings > People's ⋯: let a member see the team's numbers and records, or stop it (PLAT-07). Admins only. */
+/** Let a member see the team's numbers and records, or stop it. Admins only. */
 export async function setUserSeesTeamAction(userId: string, on: boolean): Promise<{ error?: string }> {
   const actor = await requireAdmin();
   const managed = peopleChangeRefusal();
@@ -149,7 +137,6 @@ export async function setUserSeesTeamAction(userId: string, on: boolean): Promis
 
 interface InviteMemberState {
   error?: string;
-  /** Where to send them. Fennec sends no account mail — see below. */
   link?: string;
 }
 
@@ -179,24 +166,19 @@ export async function revokeInviteAction(inviteId: string): Promise<{ error?: st
   return {};
 }
 
-/** One sentence per refusal, and the last-admin one is the suite's. */
 function refusalMessage(e: MembershipError): string {
   return e.reason === "last-admin" ? MEMBERSHIP_COPY.lastAdmin : "Member not found";
 }
 
-// ── Own account ──────────────────────────────────────────────────────
-//
-// Sets (or replaces) a password on the *calling* user's own account, so
-// their existing Fennec session — proof of who they are — is the whole
-// authorization. There is no "set someone else's password" action.
+// Sets a password on the calling user's own account: their session is the whole authorization. There is no
+// "set someone else's password" action.
 
 export interface SetPasswordState {
   error?: string;
   ok?: boolean;
 }
 
-// The suite's password policy (`assertPasswordPolicy`, which `setPassword`
-// also enforces), stated here so the form gets a readable refusal.
+// `setPassword` enforces the same policy; stated here so the form gets a readable refusal.
 const setPasswordSchema = z.object({
   password: z
     .string()
@@ -209,8 +191,8 @@ export async function setPasswordAction(
   formData: FormData,
 ): Promise<SetPasswordState> {
   const user = await requireUser();
-  // Connected to Codefox Admin, a person signs in there: a password is kept only by somebody who already has one,
-  // as the way in while Admin cannot be reached, never started here.
+  // Connected to Codefox Admin, a password is kept only by somebody who already has one, as the way in while
+  // Admin cannot be reached, never started here.
   if (signInDoor(signInDoors()) === "codefox") {
     const [own] = await db.select({ passwordHash: users.passwordHash }).from(users).where(eq(users.id, user.id)).limit(1);
     if (!own?.passwordHash) return { error: "You sign in through Foxden Admin, so Fennec keeps no password of its own for you." };
@@ -219,11 +201,8 @@ export async function setPasswordAction(
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid password" };
   }
-  // `setPassword` revokes every session for the account, this browser's
-  // included — which is the point of it, and which would otherwise log the
-  // person out of the page they are standing on while the form said "Saved".
-  // So mint a fresh one in the same transaction and swap the cookie: every
-  // OTHER session is gone, and the caller keeps the one they are using.
+  // `setPassword` revokes every session, this browser's included, so mint a fresh one in the same
+  // transaction and swap the cookie.
   const token = await db.transaction(async (tx) => {
     await setPassword(tx, user.id, parsed.data.password);
     return createSession(tx, user.id);
@@ -238,8 +217,7 @@ export interface CloudtalkAgentState {
   ok?: boolean;
 }
 
-/** Save (or clear) the caller's own CloudTalk agent id for click-to-call. Their
- * session is the whole authorization — this only ever touches their own row. */
+/** Only ever the caller's own row: their session is the whole authorization. */
 export async function setCloudtalkAgentAction(
   _prev: CloudtalkAgentState,
   formData: FormData,
@@ -252,17 +230,15 @@ export async function setCloudtalkAgentAction(
 }
 
 /**
- * The new-lead alerts' switches (Anselm): the caller's own, and for an
- * admin the team's (`new_lead_alerts`, as set_setting writes it), the sources
- * it alerts for and who hears of a partnership lead (Corwin). The team's
- * are read only when the form drew them, so a member's post cannot reach them.
+ * The caller's own switches, and for an admin the team's. The team's are read only when the form drew
+ * them, so a member's post cannot reach them.
  */
 export async function setNewLeadAlertsAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await requireUser();
   try {
     await db.transaction(async (tx) => {
       await setMyNewLeadAlerts(tx, user.id, formData.get("mine") != null);
-      // The team's switches are the notification rules, edited on their bells; this form keeps the sources.
+      // This form keeps the sources; the team's switches are the notification rules.
       if (user.role === "admin" && formData.has("sourcesShown")) {
         await setSetting(tx, "new_lead_alert_sources", formData.getAll("source").map(String), user.id);
       }
@@ -280,8 +256,7 @@ export async function addStageAction(formData: FormData): Promise<void> {
   const name = String(formData.get("name") ?? "").trim();
   if (!name) return;
   const slug = stageSlug(name);
-  // A punctuation-only name ("?!") slugifies to "", which would persist a stage
-  // no URL can address. Same shape as the empty-name guard above.
+  // A punctuation-only name ("?!") slugifies to "", a stage no URL can address.
   if (!slug) return;
   await db.transaction(async (tx) => {
     const id = await addStage(tx, pipelineId, { name, slug, isWon: false, isLost: false });
@@ -297,13 +272,8 @@ export async function addStageAction(formData: FormData): Promise<void> {
 }
 
 /**
- * The weight a stage carries in the weighted pipeline.
- *
- * `ActionState`, not `void`, because this one has refusals a person can reach by
- * typing: a number outside 0-100, and the two the service settles rather than
- * argues about — a won stage is 100 and a lost stage is 0 by definition. A
- * blank field is not zero, it is "no weight set", which is what every stage a
- * client adds through this page has been since the column shipped.
+ * A blank field is "no weight set", not zero. A won stage is 100 and a lost stage 0 by definition, settled
+ * by the service.
  */
 export async function setStageProbabilityAction(
   _prev: ActionState,
@@ -327,7 +297,6 @@ export async function setStageProbabilityAction(
   revalidatePath("/settings/pipelines");
   // The weighted pipeline is on both of these.
   revalidatePath("/reports");
-  revalidatePath("/dashboard");
   return {};
 }
 
@@ -337,15 +306,12 @@ export async function renamePipelineAction(formData: FormData): Promise<void> {
   const name = String(formData.get("name") ?? "").trim();
   if (!name) return;
   await db.transaction((tx) => renamePipeline(tx, pipelineId, name, user.id));
-  // The name is on every deal's breadcrumb and in both pickers.
   revalidatePath("/", "layout");
 }
 
 /**
- * Bound to an open stage by its row's ⋯ menu, so each refusal ("already the
- * first stage", "only a stage that has never been used can be removed") comes
- * back as the sentence the menu's toast shows: thrown, it would reach the
- * browser as Next's generic production error. The service writes the audit row.
+ * Each refusal comes back as a sentence: thrown, it would reach the browser as Next's generic production
+ * error. The service writes the audit row.
  */
 export async function moveStageAction(
   pipelineId: string,
@@ -364,9 +330,8 @@ export async function moveStageAction(
 }
 
 /**
- * A drag on Settings → Pipelines (Corwin): the stage now goes after
- * `after`, or first for null. A drop that changes where new opportunities
- * start says so in `notice`, since a drag asks nothing first.
+ * After `after`, or first for null. A drop that changes where new opportunities start says so in `notice`,
+ * since a drag asks nothing first.
  */
 export async function moveStageAfterAction(
   pipelineId: string,
@@ -385,9 +350,8 @@ export async function moveStageAfterAction(
 }
 
 /**
- * The stage's edit popup (Corwin): its name, weight, colour and days
- * before stuck in one save. Each part goes through the service that owns it,
- * so the refusals and audit rows are the ones the single forms and MCP get.
+ * Each part goes through the service that owns it, so the refusals and audit rows are the same as over
+ * MCP.
  */
 export async function updateStageAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await requireAdmin();
@@ -438,7 +402,6 @@ export async function updateStageAction(_prev: ActionState, formData: FormData):
   } catch (err) {
     return actionError(err, "Could not save that stage.");
   }
-  // The name, colour and stuck days are on the board, the pickers and the reports.
   revalidatePath("/", "layout");
   return {};
 }
@@ -455,9 +418,8 @@ export async function removeStageAction(pipelineId: string, slug: string): Promi
 }
 
 /**
- * Archive a used stage (Corwin): its open opportunities move to the
- * stage picked in the dialog first, each move in its own history, and nothing
- * the move would set off runs (`archiveStage`).
+ * Its open opportunities move first, each move in its own history, and nothing the move would set off runs
+ * (`archiveStage`).
  */
 export async function archiveStageAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await requireAdmin();
@@ -486,7 +448,6 @@ export async function createPipelineAction(_prev: ActionState, formData: FormDat
   return {};
 }
 
-/** Bound to a pipeline by its ⋯ menu: the copy is named after it, to rename. */
 export async function duplicatePipelineAction(pipelineId: string, name: string): Promise<ActionState> {
   const user = await requireAdmin();
   try {
@@ -538,8 +499,8 @@ export async function updateTemplateAction(
   const user = await requireUser();
   const id = String(formData.get("templateId"));
   const subject = String(formData.get("subject") ?? "").trim();
-  // Sanitize on write — the body is later injected into a live contentEditable
-  // (stored-XSS sink). See sanitizeTemplateHtml.
+  // Sanitize on write: the body is later injected into a live contentEditable, a stored-XSS sink. See
+  // sanitizeTemplateHtml.
   const bodyHtml = sanitizeTemplateHtml(String(formData.get("bodyHtml") ?? "").trim());
   if (!subject || !bodyHtml) return { error: "Subject and body are required." };
 
@@ -571,11 +532,7 @@ export async function updateTemplateAction(
   return { ok: true };
 }
 
-// ── Automation rules ─────────────────────────────────────────────────
-//
-// Full CRUD over `automation_rules`, admin-only. Every action routes
-// through @/modules/automations/service so the UI and the MCP automation
-// tools write rules the same validated way. `ruleInputSchema` rejects any
+// Admin-only. The MCP automation tools write through the same service, and `ruleInputSchema` rejects any
 // rule the worker (evaluateRules) could not run.
 
 export interface RuleEditState {
@@ -620,16 +577,20 @@ export async function createRuleAction(
     return { error: err instanceof Error ? err.message : "The rule is not valid JSON." };
   }
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid rule" };
-  await db.transaction(async (tx) => {
-    const id = await createRule(tx, parsed.data);
-    await writeAudit(tx, {
-      actorUserId: user.id,
-      action: "rule.created",
-      entityType: "automation_rule",
-      entityId: id,
-      after: parsed.data as never,
+  try {
+    await db.transaction(async (tx) => {
+      const id = await createRule(tx, parsed.data);
+      await writeAudit(tx, {
+        actorUserId: user.id,
+        action: "rule.created",
+        entityType: "automation_rule",
+        entityId: id,
+        after: parsed.data as never,
+      });
     });
-  });
+  } catch (err) {
+    return actionError(err, "The rule was not saved. Try again.");
+  }
   revalidatePath("/settings/rules");
   return { ok: true };
 }
@@ -647,18 +608,22 @@ export async function updateRuleAction(
     return { error: err instanceof Error ? err.message : "The rule is not valid JSON." };
   }
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid rule" };
-  await db.transaction(async (tx) => {
-    const ok = await updateRule(tx, ruleId, parsed.data);
-    if (ok) {
-      await writeAudit(tx, {
-        actorUserId: user.id,
-        action: "rule.updated",
-        entityType: "automation_rule",
-        entityId: ruleId,
-        after: parsed.data as never,
-      });
-    }
-  });
+  try {
+    await db.transaction(async (tx) => {
+      const ok = await updateRule(tx, ruleId, parsed.data);
+      if (ok) {
+        await writeAudit(tx, {
+          actorUserId: user.id,
+          action: "rule.updated",
+          entityType: "automation_rule",
+          entityId: ruleId,
+          after: parsed.data as never,
+        });
+      }
+    });
+  } catch (err) {
+    return actionError(err, "The rule was not saved. Try again.");
+  }
   revalidatePath("/settings/rules");
   return { ok: true };
 }
@@ -680,13 +645,8 @@ export async function deleteRuleAction(formData: FormData): Promise<void> {
   revalidatePath("/settings/rules");
 }
 
-// ── API keys ─────────────────────────────────────────────────────────
-//
-// Per-user API keys for the Fennec browser extension (`fmk_`; the MCP server
-// stopped accepting them). The raw key is returned
-// once and never recoverable, so create hands it straight back to the client
-// for a single display. Everything is scoped to the calling user (their
-// Fennec session is the whole authorization) — no owner check.
+// Per-user API keys for the browser extension (`fmk_`). The raw key is returned once and never
+// recoverable. Everything is scoped to the calling user, so there is no owner check.
 
 export interface McpKeyState {
   token?: string;
@@ -717,15 +677,15 @@ export async function createMcpKeyAction(
     });
     return created;
   });
-  revalidatePath("/settings/mcp");
+  revalidatePath("/settings/integrations");
   return { token, prefix: row.prefix, label: row.label };
 }
 
 export async function revokeMcpKeyAction(id: string): Promise<void> {
   const user = await requireUser();
   await db.transaction(async (tx) => {
-    // Only audit a revocation that actually happened — a request for a missing,
-    // foreign, or already-revoked id revokes nothing and must not forge an entry.
+    // Only audit a revocation that happened: a request for a missing, foreign or already-revoked id must not
+    // forge an entry.
     const revoked = await revokeApiKey(tx, user.id, id);
     if (revoked) {
       await writeAudit(tx, {
@@ -736,5 +696,32 @@ export async function revokeMcpKeyAction(id: string): Promise<void> {
       });
     }
   });
-  revalidatePath("/settings/mcp");
+  revalidatePath("/settings/integrations");
+}
+
+/** Read and written in one transaction, so the list saved is the one this switch changed. */
+export async function setModuleSwitchAction(module: OptionalModule, on: boolean): Promise<ActionState> {
+  const admin = await requireAdmin();
+  if (!OPTIONAL_MODULES.includes(module)) return { error: "That is not an optional module." };
+  try {
+    await db.transaction(async (tx) => {
+      const off = new Set((await getSettings(tx)).disabledModules);
+      if (on) off.delete(module);
+      else off.add(module);
+      await setSetting(tx, "disabled_modules", [...off], admin.id);
+    });
+  } catch (err) {
+    return actionError(err, "Could not save that.");
+  }
+  // The sidebar, the settings menu and every module's pages read it.
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** Once one manager has read it, the notice leaves every manager's screen. */
+export async function readSequencesNoticeAction(_prev: ActionState, _formData: FormData): Promise<ActionState> {
+  const admin = await requireAdmin();
+  await markSequencesNoticeRead(db, admin.id);
+  revalidatePath("/", "layout");
+  return {};
 }

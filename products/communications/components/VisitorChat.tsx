@@ -27,6 +27,7 @@ export function VisitorChat({
   captchaSiteKey = null,
   emailUpdates = false,
   linkExpired = false,
+  linkOpened = false,
 }: {
   slug: string;
   appearance: EmbedAppearance;
@@ -36,6 +37,7 @@ export function VisitorChat({
   captchaSiteKey?: string | null;
   emailUpdates?: boolean;
   linkExpired?: boolean;
+  linkOpened?: boolean;
 }) {
   const launcher = useMemo(() => launcherOf(appearance), [appearance]);
   const link = useEmbedLink({ embedded, allowedOrigins, instanceOrigin, launcher });
@@ -50,18 +52,23 @@ export function VisitorChat({
   const [carrier, setCarrier] = useState<Carrier>(embedded ? "unknown" : "cookie");
   const contextKey = `communications:visitor-context:${slug}`;
   const [sessionId, setSessionId] = useState<string | null>(() =>
-    typeof window === "undefined" ? null : safeSession.get(contextKey),
+    typeof window === "undefined" || linkOpened ? null : safeSession.get(contextKey),
   );
+  // A link just signed this tab in to a conversation, maybe not the one it held before: the new one is the tab's now.
+  // Said once, or a reload would take whatever another tab opened since.
+  useEffect(() => {
+    if (linkOpened) window.history.replaceState(null, "", window.location.pathname);
+  }, [linkOpened]);
   const [sessionError, setSessionError] = useState<unknown>();
   const headers: Record<string, string> = {
     ...(embedded ? EMBEDDED_HEADER : {}),
     ...(embedded && link.token ? { Authorization: `Bearer ${link.token}` } : {}),
     ...(sessionId ? { "X-Communications-Visitor": sessionId } : {}),
   };
-  // The probe chooses the carrier on the first open, and only an answered probe chooses: a pair that fails is tried
-  // again after each backoff and, still failing, leaves the carrier undecided behind the unavailable state, whose
-  // Try again (refresh) runs it once more. A token the page handed up rides along as a bearer either way (it grants
-  // only what the page already held); sessions are minted as tokens only where a probe has shown cookies do not work.
+  // Only an answered probe chooses the carrier: a pair that still fails after its backoffs leaves it
+  // undecided, and Try again runs it once more. A token the page handed up rides along as a bearer either way
+  // (it grants only what the page already held); sessions are minted as tokens only where a probe has shown
+  // cookies do not work.
   useEffect(() => {
     if (!embedded || carrier !== "unknown" || link.opened === 0) return;
     let cancelled = false;
@@ -87,10 +94,8 @@ export function VisitorChat({
   }, [embedded, carrier, link.opened, refresh]);
   const ready = !embedded || (carrier !== "unknown" && link.opened > 0);
   const path = `/visitor/conversation?inbox=${encodeURIComponent(slug)}`;
-  // Once opened, the conversation stays loaded while the panel is closed (older pages, scroll position); only the
-  // interval changes, 2 s open and 30 s closed. The unread poll below keeps the badge while closed.
-  // `null`: this browser holds no visitor credential yet (the route answers that rather than a 401, so a first
-  // visit logs no error); the intro form shows, as it does for a credential the server no longer accepts.
+  // `null`: this browser holds no visitor credential yet. The route answers that rather than a 401, so a
+  // first visit logs no error.
   const result = usePoll<VisitorConversation | null>(
     introduce || !ready ? null : path,
     refresh,
@@ -155,10 +160,9 @@ export function VisitorChat({
       send({ type: "session" });
     }
   }, [embedded, carrier, needsSession, link.token, setToken, send]);
-  // Another frame of this page (the launcher and an inline chat share the tab's sessionStorage for the app origin)
-  // restarted the session: this frame's guard still names the old id, so its poll 409s. The stored id is the page's
-  // own, so adopt it and refresh instead of offering a reconnect. A different tab has its own sessionStorage, where
-  // the stored id either matches or is absent, and keeps the reconnect flow.
+  // Another frame of this page (the launcher and an inline chat share the tab's sessionStorage) restarted the
+  // session, so this frame's poll 409s on the old id. The stored id is the page's own, so adopt it. A
+  // different tab has its own sessionStorage and keeps the reconnect flow.
   useEffect(() => {
     if (!changed || !sessionId) return;
     const stored = safeSession.get(contextKey);

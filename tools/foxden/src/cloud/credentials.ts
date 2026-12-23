@@ -24,7 +24,7 @@ import { parseEnvDump } from "../env/dump.ts";
 import type { FsPort } from "../ports/fs.ts";
 import type { AccountField, CloudProvider, FoundAccount, ProviderId } from "./providers/types.ts";
 
-export type ValueSource = "environment" | "credentials file" | "saved" | "found" | "prompt";
+type ValueSource = "environment" | "credentials file" | "saved" | "found" | "prompt";
 
 export interface ResolvedAccount {
   /** Field env name → value, for every field found. */
@@ -38,7 +38,7 @@ export interface ResolvedAccount {
   invalid: string[];
 }
 
-export function credentialsDir(cloud: string): string {
+function credentialsDir(cloud: string): string {
   return `${cloud}/credentials`;
 }
 
@@ -94,7 +94,7 @@ export async function saveCredentials(
   values: Record<string, string>,
 ): Promise<string> {
   const lines = [
-    `# ${provider.name}: saved by \`foxden cloud\`. Readable only by you; delete this file to forget it.`,
+    `# ${provider.name}: saved by \`foxden server rent\`. Readable only by you; delete this file to forget it.`,
   ];
   for (const field of provider.account.fields) {
     const value = values[field.env];

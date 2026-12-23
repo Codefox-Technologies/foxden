@@ -5,10 +5,7 @@ import type { CampaignLeadState } from "@/lib/campaigns/types";
 
 export const dynamic = "force-dynamic";
 
-/**
- * `GET /api/admin/campaigns/[id]/leads?state=&page=` (plan 03 P7) → `CampaignLeadsPage`: the campaign's leads, 100 a page,
- * with where the retry rules left each (when, which number, why held or closed). Names: the read is access-logged.
- */
+/** The leads carry names, so the read is access-logged. */
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const user = await requireRole(req, "admin");
   if (user instanceof Response) return user;

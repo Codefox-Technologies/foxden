@@ -1,20 +1,11 @@
 /**
- * The probe tone for E4 (recording channel attribution): a sine beep, 0.5 s on
- * / 0.5 s off, as an 8 kHz 16-bit mono WAV — the one format both Twilio's
- * <Play> and Chromium's fake audio capture read without transcoding.
- *
- * The caller side plays 1 kHz (served by `/api/voice/probe-tone`), the agent
- * side captures 2 kHz (written to disk by the harness), so either recording
- * channel can be attributed by which frequency it carries.
- *
- * Both allowed frequencies fit a whole number of cycles into a half second,
- * so one second of pattern is computed once and repeated: CPU is bounded by
- * the output size, and the loop seam is click-free.
+ * 8 kHz 16-bit mono WAV: the one format both Twilio's <Play> and Chromium's fake audio capture read without
+ * transcoding. Both frequencies fit a whole number of cycles into a half second, so the loop seam is click-free.
  */
 export const PROBE_HZ = [1000, 2000] as const;
 export type ProbeHz = (typeof PROBE_HZ)[number];
 export const MAX_PROBE_SECONDS = 120;
-export const SAMPLE_RATE = 8000;
+const SAMPLE_RATE = 8000;
 
 const HALF = SAMPLE_RATE / 2;
 const RAMP = 40; // 5 ms fade in/out on each beep, so the edges do not click
@@ -26,11 +17,8 @@ export function probeToneWav(hz: ProbeHz, seconds: number): Uint8Array {
 }
 
 /**
- * Stage 5c (plan 04 §4 Phase 2, §7): each console's own fake microphone, in its own Chromium, so a recording channel
- * or a browser's speaker can say WHO it carries — A 2000 Hz, B 1300 Hz, the lead 2900 Hz, beside the caller's 1000 Hz
- * and the answerer number's 3000 Hz beep. No sum or difference of two agents' tones lands on a third (700, 900, 1600,
- * 3300 Hz). Each fits a whole number of cycles into the half-second beep, as the probe tones do. Not served by
- * `/api/voice/probe-tone` (its tones stay `PROBE_HZ`): these only ever reach a browser's fake capture file.
+ * No sum or difference of two agents' tones lands on a third, and each fits a whole number of cycles into the
+ * half-second beep.
  */
 export const AGENT_TONE_HZ = { a: 2000, b: 1300, lead: 2900 } as const;
 export type AgentToneHz = (typeof AGENT_TONE_HZ)[keyof typeof AGENT_TONE_HZ];

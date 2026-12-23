@@ -1,63 +1,84 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { requireAdminPageUser } from "@/lib/auth/require";
+import { and, count, eq, isNotNull } from "drizzle-orm";
+import { requireAdminPageUser, viewerOf } from "@/lib/auth/require";
 import { getDb } from "@/lib/db/client";
-import { listSpaceTypes } from "@/lib/spaces/types";
+import { spaces } from "@/lib/db/schema";
+import { listSpaceTypes, SPACE_LINK_TARGETS } from "@/lib/spaces/types";
+import { organisationTemplates } from "@/lib/templates/list";
+import { DeleteSpaceType, SpaceTypeForm, type SpaceTypeValues } from "@/components/settings/SpaceTypeForm";
 import { SettingsFrame } from "@/components/settings/SettingsFrame";
 import { SpaceMark } from "@/components/spaces/SpaceMark";
 import { typeMarkOf } from "@/components/spaces/type-mark";
 import { linkWords } from "@/components/spaces/type-words";
-import { inSentence } from "@/components/shell/rail-sections";
-import { PlusIcon } from "@/components/icons";
-import { buttonClass } from "@/packages/brand/react/controls";
-import { SectionHead } from "@/packages/brand/react/Frame";
-import { SpaceTypeList } from "@/components/settings/SpaceTypeList";
+import { Accordion } from "@/packages/brand/react/Navigation";
 
 export const metadata: Metadata = { title: "Space types" };
 
 const spacesWords = (n: number) => `${n.toLocaleString("en-GB")} ${n === 1 ? "space" : "spaces"}`;
 
-/**
- * Settings, Space types, a manager's (0043; the owner's ruling: a company's vocabulary is configuration,
- * never code): the company's kinds of space in the order the sidebar shows them, which is changed here by moving a
- * row (`SpaceTypeList`), each with how many spaces it holds, how the sidebar shows it and the record it is linked to;
- * each opens its editor, and a new one is one button away. Anyone else is answered as if the page were not there.
- */
+const NEW_TYPE: SpaceTypeValues = {
+  key: null, singular: "", plural: "", look: "icon", icon: "shelf", emoji: null, link: "", holdsRooms: true, outsideSharing: true, forOneParty: false,
+  defaultVisibility: "private", agents: "write", startingTemplateId: "",
+};
+
+/** A manager's page; anyone else is answered as if it were not there. */
 export default async function SpaceTypesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireAdminPageUser();
-  const types = await listSpaceTypes(getDb(), user.organisationId);
-  const deleted = (await searchParams).deleted === "1";
+  const db = getDb();
+  const [types, templates, linkedRows, q] = await Promise.all([
+    listSpaceTypes(db, user.organisationId),
+    organisationTemplates(db, viewerOf(user)),
+    db.select({ typeId: spaces.typeId, n: count() }).from(spaces).where(and(eq(spaces.organisationId, user.organisationId), isNotNull(spaces.linkedRecordId))).groupBy(spaces.typeId),
+    searchParams,
+  ]);
+  const links = SPACE_LINK_TARGETS.map((l) => ({ value: `${l.app}:${l.recordType}`, label: `A ${linkWords(l)}` }));
+  const starting = templates.map((t) => ({ id: t.id, title: t.title, spaceName: t.spaceName }));
+  const faceOf = (key: string, plural: string) => typeMarkOf({ key, plural, look: "face", icon: null, emoji: null });
+  const made = types.find((t) => t.key === q.made);
+  const said = made ? `Added. ${made.plural} has a section in the sidebar once it holds a space: make one with New space.` : q.deleted === "1" ? "Deleted. Its spaces, if it had any, are in the type you chose." : null;
   return (
-    <SettingsFrame
-      page="space-types"
-      manage
-      description="What your company calls its spaces, and what each kind looks like and may do."
-      actions={
-        <Link className={buttonClass({ variant: "primary" })} href="/settings/space-types/new">
-          <PlusIcon />
-          New space type
-        </Link>
-      }
-    >
-      {deleted && (
+    <SettingsFrame page="space-types" manage description="What your company calls its spaces, and what each kind looks like and may do.">
+      {said && (
         <div className="lib-banner" role="status">
-          <span>Deleted. Its spaces, if it had any, are in the type you chose.</span>
+          <span>{said}</span>
         </div>
       )}
-      <section className="lib-section" aria-labelledby="space-types">
-        <SectionHead title={<span id="space-types">In the sidebar&apos;s order</span>} count={types.length} aside={types.length > 1 ? "Drag a row, or use its arrows, to move it." : undefined} />
-        <SpaceTypeList
-          types={types.map((t) => ({
-            id: t.key,
-            label: t.plural,
-            singular: t.singular,
-            mark: <SpaceMark mark={typeMarkOf(t)} name={t.plural} slug={t.key} />,
-            spaces: spacesWords(t.spaces),
-            sidebar: t.railCap === null ? "Shows every space" : `Shows ${t.railCap}, then All ${inSentence(t.plural)}`,
-            link: linkWords(t.link),
-          }))}
-        />
-      </section>
+      <Accordion
+        fullWidth
+        aria-label="Space types"
+        defaultValue={types.length ? [] : ["new"]}
+        items={[
+          ...types.map((t) => ({
+            value: t.key,
+            title: (
+              <span className="lib-look-now">
+                <SpaceMark mark={typeMarkOf(t)} name={t.plural} slug={t.key} />
+                {t.plural}
+              </span>
+            ),
+            meta: spacesWords(t.spaces),
+            content: (
+              <div className="lib-stack">
+                <SpaceTypeForm
+                  values={{ ...t, link: t.link ? `${t.link.app}:${t.link.recordType}` : "", startingTemplateId: t.startingTemplateId ?? "" }}
+                  links={links}
+                  templates={starting}
+                  faceMark={faceOf(t.key, t.plural)}
+                />
+                <DeleteSpaceType
+                  typeKey={t.key}
+                  plural={t.plural}
+                  held={t.spaces}
+                  linked={linkedRows.find((r) => r.typeId === t.id)?.n ?? 0}
+                  linkWords={linkWords(t.link)}
+                  others={types.filter((o) => o.key !== t.key).map((o) => ({ key: o.key, plural: o.plural, sameLink: !!t.link && o.link?.app === t.link.app && o.link.recordType === t.link.recordType }))}
+                />
+              </div>
+            ),
+          })),
+          { value: "new", title: "New space type", content: <SpaceTypeForm values={NEW_TYPE} links={links} templates={starting} faceMark={faceOf("", "Your spaces")} /> },
+        ]}
+      />
     </SettingsFrame>
   );
 }

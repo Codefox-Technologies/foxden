@@ -8,12 +8,11 @@ export const dynamic = "force-dynamic";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-const ACTIONS: readonly ReviewAction[] = ["accept", "dismiss", "restore"];
+const ACTIONS: readonly ReviewAction[] = ["accept", "dismiss"];
 
 /**
- * Decide one glossary suggestion: `{ action: "accept" | "dismiss" | "restore" }`.
- * An accept may carry the admin's edits (`term`, `soundsLike`, `note`), and is
- * validated like a save from the page. Admins only, like every glossary write.
+ * Admins only, like every glossary write. An accept may carry the admin's edits, validated like a save from
+ * the page.
  */
 export async function POST(req: Request, { params }: Ctx) {
   const ctx = await getSessionCtx();
@@ -31,7 +30,7 @@ export async function POST(req: Request, { params }: Ctx) {
   }
   const action = body.action as ReviewAction;
   if (!ACTIONS.includes(action)) {
-    return NextResponse.json({ error: "Send action: accept, dismiss or restore." }, { status: 400 });
+    return NextResponse.json({ error: "Send action: accept or dismiss." }, { status: 400 });
   }
   const edits: AcceptEdits = {};
   if (typeof body.term === "string") edits.term = body.term;

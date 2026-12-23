@@ -11,23 +11,18 @@ import { createRoomAction } from "@/app/(app)/rooms/actions";
 import styles from "./editor/editor.module.css";
 
 /**
- * Making a room asks one thing: its name (owner: anything more "adds friction for no reason"). The
- * space its pages come from is already chosen (the one it was opened from, else the one the person was last in or
- * used most recently, `usualSpaceFor`; never an arbitrary first), named under the control with what that means, and so is its
- * type (the one new rooms start from: Settings, Room types), each changed in one compact control and each saying
- * what it gives; everything else is decided for it (`resolveFor`, again on the server) and changed
- * later on the room itself. Create lands in the room, ready for pages.
+ * Asks only for the name. The space and the type are already chosen, and named; everything else is decided
+ * by `resolveFor`, again on the server. A room for a deal goes to its client's space; where it cannot, it
+ * says why and asks for a space before anything is made.
  */
 export function NewRoomForm({ data, fennecDeal, pageId, dealNote }: { data: ForWhomChoices; fennecDeal?: string | null; pageId?: string | null; dealNote?: string | null }) {
   const start = parseForWhom(data.start ?? "");
-  // Opened for a deal: the room stays linked to it, in the space the deal decides.
   const deal = start?.kind === "deal" ? start : null;
   const opened = start ? resolveFor(start, data.context) : null;
   // The space it was opened from; else the one the person was last in, or used most recently (`usualSpaceFor`); never just the first in the list.
-  const [spaceId, setSpaceId] = useState(opened?.spaceId ?? data.context.fromSpaceId ?? data.usualSpaceId ?? data.spaces.find((s) => s.group !== "Personal")?.id ?? data.spaces[0]?.id ?? "");
+  const [spaceId, setSpaceId] = useState(deal ? (opened?.spaceId ?? "") : data.context.fromSpaceId ?? data.usualSpaceId ?? data.spaces.find((s) => s.group !== "Personal")?.id ?? data.spaces[0]?.id ?? "");
   const spaceName = data.spaces.find((s) => s.id === spaceId)?.name ?? null;
   const pick = deal ?? ({ kind: "space", spaceId } as const);
-  // Its type is already chosen too: the one new rooms start from. Changing it is one control, and never asked for.
   const [picked, setPicked] = useState<string | null>(null);
   const type = data.presets.find((p) => p.kind === (picked ?? resolveFor(pick, data.context)?.preset)) ?? data.presets[0];
   const groups = [...new Set(data.spaces.map((s) => s.group))];
@@ -37,11 +32,20 @@ export function NewRoomForm({ data, fennecDeal, pageId, dealNote }: { data: ForW
       {fennecDeal && <input type="hidden" name="fennecDeal" value={fennecDeal} />}
       {pageId && <input type="hidden" name="pageId" value={pageId} />}
       <Field label="Name">
-        <Input name="name" required maxLength={120} autoComplete="off" data-autofocus="" placeholder="Such as Welcome pack" />
+        <Input name="name" required maxLength={120} autoComplete="off" data-autofocus="" placeholder="Such as Welcome pack" defaultValue={deal && !data.dealUnread ? opened?.name : undefined} />
       </Field>
-      {data.spaces.length > 1 && !deal ? (
+      {data.noPlace && (
+        <p className="lib-banner" role="note">
+          <span>
+            {data.noPlace.says} {data.noPlace.ask ? "Or choose another space for the room." : "Choose where the room goes."}
+          </span>
+          {data.noPlace.ask ? <a href={data.noPlace.ask}>Open the space to ask</a> : null}
+        </p>
+      )}
+      {data.noPlace || (data.spaces.length > 1 && !deal) ? (
         <Field label="Pages from" hint={spaceName ? `The room lives in ${spaceName}: it shows ${spaceName}'s pages, and a page made for the room is saved there. You can add pages from other spaces later.` : undefined}>
           <Select name="spaceId" value={spaceId} onChange={(event) => setSpaceId(event.currentTarget.value)} search={data.spaces.length > 8} required>
+            {data.noPlace && <option value="">Choose a space</option>}
             {groups.map((g) => (
               <optgroup key={g} label={g}>
                 {data.spaces
@@ -58,6 +62,7 @@ export function NewRoomForm({ data, fennecDeal, pageId, dealNote }: { data: ForW
       ) : (
         <>
           <input type="hidden" name="spaceId" value={spaceId} />
+          {spaceName && deal && <p className="fx-hint">The room goes in {spaceName}, the client&apos;s space, and shows its pages.</p>}
           {spaceName && !deal && <p className="fx-hint">The room lives in {spaceName}, the one space you can make a room in.</p>}
         </>
       )}

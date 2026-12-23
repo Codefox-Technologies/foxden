@@ -5,11 +5,8 @@ import { ensureRuntimeRole } from "../../scripts/runtime-role.mjs";
 import { runtimeRoleProblems } from "./runtime-role";
 
 /**
- * Stage 11 P2: the app and the engine connect as `cape_app`, a login that owns nothing. The lease triggers (0004) and
- * the append-only ledgers (0035) are a guard only if the runtime cannot switch them off or empty the table around them:
- * an owner can `ALTER TABLE … DISABLE TRIGGER` and `TRUNCATE`. `scripts/db-migrate.mjs` makes the role (as the owner,
- * after the migrations) when `CAPE_DB_APP_PASSWORD` is set; the engine refuses to start in production as anything that
- * owns a table or may truncate one.
+ * The app and the engine connect as `cape_app`, a login that owns nothing: an owner can `ALTER TABLE … DISABLE TRIGGER` and `TRUNCATE`,
+ * which would defeat the lease triggers and the append-only ledgers. `scripts/db-migrate.mjs` makes the role.
  */
 const ownerUrl = process.env.CAPE_TEST_OWNER_DATABASE_URL ?? process.env.DATABASE_URL!;
 const password = process.env.CAPE_DB_APP_PASSWORD ?? "cape-app-integration-test-password";

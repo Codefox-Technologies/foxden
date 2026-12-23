@@ -1,28 +1,16 @@
 /**
- * The tokens that open an artifact's frame and its media (design §10, §16.3). Nothing
- * else does: the frame and media routes read no session, so a token is the whole of what a request is
- * allowed, and it is decided again on every use.
- *
- * - A **frame token** is minted when a page draws the frame, works once (spending it stamps `used_at`
- *   in the statement that checks it is unspent and unexpired, so two requests racing cannot both have
- *   it) and expires after `LIBRARY_FRAME_TOKEN_SECONDS`. A frame that navigates itself back to its own
- *   URL meets a spent token, a 404 and its page tearing it down.
- * - A **media token** is minted as the frame is served, and works for every asset of that one version
- *   until `LIBRARY_MEDIA_TOKEN_HOURS`, because a video asks for its bytes in many ranges.
- * - A **folder grant** is made beside it, for the same version and audience, and found by the frame's own
- *   token (its row's id is the SHA-256 of `folder:<frame token>`, which no token can be). It opens the
- *   version's pictures, video and audio by name under the frame's address (folder.ts). The frame's
- *   address is in the page around it, so unlike a media token this one is short: it lasts
- *   `FOLDER_GRANT_MS` and a file served from it renews it, up to the media token's own life.
- *
- * Each is bound to an organisation, a page, a version (or an editor's draft), an audience, an origin
- * (`base`: the app's frame paths or the rooms') and a mode. The token is 32 random bytes and the row
- * holds only its SHA-256, so a database read never yields a working link.
- *
- * **The audience** is who the frame is for, checked at every use as well as at the mint: a member must
- * still be active, still read the page (and Foxden Admin must still let them in, where it decides),
- * and the page must not be in the trash. Shares and rooms bring their own audiences (`share`, `room`):
- * a share's is decided by lib/shares/frames.ts, a room invitee's by lib/rooms/frames.ts.
+ * The frame and media routes read no session, so a token is the whole of what a request is allowed, and it
+ * is decided again on every use.
+ * - A frame token works once: spending it stamps `used_at` in the statement that checks it, so two racing
+ * requests cannot both have it. It expires after `LIBRARY_FRAME_TOKEN_SECONDS`.
+ * - A media token works for every asset of that one version until `LIBRARY_MEDIA_TOKEN_HOURS`, because a
+ * video asks for its bytes in many ranges.
+ * - A folder grant is found by the frame's own token. The frame's address is in the page around it, so it
+ * is short: `FOLDER_GRANT_MS`, renewed by use up to the media token's life.
+ * Each is bound to an organisation, a page, a version (or a draft), an audience, an origin and a mode. The
+ * row holds only the token's SHA-256, so a database read never yields a working link.
+ * A member must still be active, still read the page and still be let in by Foxden Admin. A share's
+ * audience is decided by lib/shares/frames.ts, a room invitee's by lib/rooms/frames.ts.
  */
 import { createHash, randomBytes } from "node:crypto";
 import { logAccessDecision } from "@codefox/shared/auth/grants.ts";
@@ -34,10 +22,10 @@ import { getPage } from "@/lib/pages/queries";
 import { roomMayRead } from "@/lib/rooms/frames";
 import { shareMayRead } from "@/lib/shares/frames";
 
-export const TOKEN = /^[A-Za-z0-9_-]{43}$/;
+const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const digest = (token: string) => createHash("sha256").update(token).digest("hex");
 
-export type Audience = { kind: "member"; userId: string } | { kind: "share" | "room"; subjectId: string };
+type Audience = { kind: "member"; userId: string } | { kind: "share" | "room"; subjectId: string };
 
 export interface FrameGrant {
   organisationId: string;
@@ -140,15 +128,14 @@ export async function mintFolderGrant(db: DbOrTx, grant: FrameGrant, frameToken:
     .onConflictDoNothing();
 }
 
-/** A folder grant: what a frame's grant says, and when the frame was served and the folder shuts. */
 export interface FolderGrant extends FrameGrant {
   served: Date;
   until: Date;
 }
 
 /**
- * A frame's folder grant, found by the frame's token: null for one unknown, expired or another origin's. Looking
- * renews nothing: `keepFolderOpen` does, once a file has been found for someone who may have it.
+ * Null for one unknown, expired or another origin's. Looking renews nothing: `keepFolderOpen` does, once a
+ * file has been found for someone who may have it.
  */
 export async function folderGrant(db: DbOrTx, frameToken: string, base: FrameBase, now = new Date()): Promise<FolderGrant | null> {
   if (!TOKEN.test(frameToken)) return null;
@@ -160,8 +147,8 @@ export async function folderGrant(db: DbOrTx, frameToken: string, base: FrameBas
 }
 
 /**
- * A folder that was just used stays open `FOLDER_GRANT_MS` from now, never past `mediaTtlMs` from the frame's
- * serving. Written only once less than half its time is left, so a page of pictures is one write, not one each.
+ * Open `FOLDER_GRANT_MS` from now, never past `mediaTtlMs` from the frame's serving. Written only once
+ * less than half its time is left, so a page of pictures is one write.
  */
 export async function keepFolderOpen(db: DbOrTx, frameToken: string, grant: Pick<FolderGrant, "served" | "until">, mediaTtlMs: number, now = new Date()): Promise<void> {
   const next = Math.min(grant.served.getTime() + mediaTtlMs, now.getTime() + FOLDER_GRANT_MS);
@@ -180,8 +167,8 @@ export async function mediaGrant(db: DbOrTx, token: string, base: FrameBase, now
 }
 
 /**
- * The frame token a page reports a misbehaving frame with: it must have been served (spent), so only
- * someone the frame was drawn for can report it. Null for a draft's, which is nobody's version.
+ * It must have been served (spent), so only someone the frame was drawn for can report it. Null for a
+ * draft's.
  */
 export async function servedFrame(db: DbOrTx, token: string): Promise<FrameGrant | null> {
   if (!TOKEN.test(token)) return null;
@@ -205,14 +192,14 @@ async function memberMayRead(db: DbOrTx, grant: FrameGrant & { audience: { kind:
 }
 
 /** Shares (lib/shares/frames.ts) and rooms (lib/rooms/frames.ts) decide their own audiences. */
-export const AUDIENCES: Record<"share" | "room", (db: DbOrTx, grant: FrameGrant) => Promise<boolean>> = {
+const AUDIENCES: Record<"share" | "room", (db: DbOrTx, grant: FrameGrant) => Promise<boolean>> = {
   share: (db, grant) => shareMayRead(db, grant),
   room: (db, grant) => roomMayRead(db, grant),
 };
 
 /**
- * Whether the grant's audience may still read what it opens, decided now: the page as above, and the
- * version still the page's own, not purged. `checkFeed` (the routes) asks Foxden Admin too.
+ * Decided now: the page as above, and the version still the page's own, not purged. `checkFeed` (the
+ * routes) asks Foxden Admin too.
  */
 export async function audienceMayRead(db: DbOrTx, grant: FrameGrant, opts: { checkFeed?: boolean } = {}): Promise<boolean> {
   if (grant.versionId) {

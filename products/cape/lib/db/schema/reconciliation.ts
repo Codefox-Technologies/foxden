@@ -2,7 +2,6 @@ import { bigint, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex } 
 import { sql } from "drizzle-orm";
 import { commands, executorLeases } from "./executor";
 
-/** RN-8: one row per targeted lookup the reconciler made. `0010` is normative. */
 export const reconciliationLookups = pgTable("reconciliation_lookups", {
   id: text("id").primaryKey(), // rlk_
   commandId: text("command_id").notNull().references(() => commands.id, { onDelete: "restrict" }),
@@ -20,7 +19,6 @@ export const reconciliationLookups = pgTable("reconciliation_lookups", {
   index("reconciliation_lookups_command_idx").on(t.commandId, t.lookedAt),
 ]);
 
-/** FX-6/FX-7: what a takeover inventory saw, or why it failed. */
 export const executorInventories = pgTable("executor_inventories", {
   id: text("id").primaryKey(), // inv_
   executorEpoch: integer("executor_epoch").notNull().references(() => executorLeases.epoch, { onDelete: "restrict" }),

@@ -1,13 +1,7 @@
 import { HOUSE_LOCALE } from "./locale-defaults.ts";
 /**
- * The time axis behind every den instrument (den canon v9, 7.7 and 8): where
- * a moment sits on a span, the ticks under it, and the zones it draws. The
- * past is the panel, "soon" a topaz band from now, a marker the accent's
- * square, "now" one ink hairline that never moves.
- *
- * Headless: `react/Now.tsx` draws it, and Node's tests import it directly.
- * Times are epoch milliseconds, so a product passes `Date.getTime()` or a
- * parsed timestamp and nothing here reads the clock.
+ * The time axis behind every den instrument (canon 7.7 and 8). Times are epoch milliseconds, and nothing here
+ * reads the clock.
  */
 
 const DAY = 86_400_000;
@@ -29,12 +23,9 @@ export function axisPercent(span: AxisSpan, at: number): string {
 export type AxisTick = { at: number; label: string; major: boolean };
 
 /**
- * Day ticks for a span of days to a few months: every `every` days from the
- * first Monday-aligned day in the span (labelled with the day of the month),
- * plus a major tick at each month's first day (labelled with the month).
- * A day tick that would sit within two days of a major one is dropped, so
- * labels never collide. Dates are read in UTC, so a test and a browser in
- * another zone agree.
+ * Every `every` days from the first Monday-aligned day in the span (labelled with the day of the month), plus a
+ * major tick at each month's first day. A day tick within two days of a major one is dropped, so labels never
+ * collide. Dates are read in UTC, so a test and a browser in another zone agree.
  */
 export function axisTicks(span: AxisSpan, { every = 7, locale = HOUSE_LOCALE }: { every?: number; locale?: string } = {}): AxisTick[] {
   const month = new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" });
@@ -105,9 +96,8 @@ export function nowTagAlign(span: AxisSpan, now: number): "start" | "middle" | "
 }
 
 /**
- * A wait against its thresholds (Culpeo's reply line and breach, any
- * product's "due within"): the gauge's fill and its tone. The fill reaches
- * the quarter mark at the first threshold and the end at the second.
+ * A wait against its two thresholds: the gauge's fill and its tone. The fill reaches the quarter mark at the first
+ * threshold and the end at the second.
  */
 export function waitGauge(elapsed: number, line: number, breach: number): { fill: string; tone: "plain" | "attention" | "urgent" } {
   const tone = elapsed >= breach ? "urgent" : elapsed >= line ? "attention" : "plain";
@@ -116,19 +106,9 @@ export function waitGauge(elapsed: number, line: number, breach: number): { fill
 }
 
 /**
- * How long a wait has been, as the words that go beside its gauge: "4m",
- * "3h", "3h 20m", "2d", "2d 4h". The largest unit that applies, and the next
- * one down only when it is not zero.
- *
- * It lives here because `waitGauge` does. The library owned the geometry and
- * not the wording, so every caller wrote its own formatter and two of them
- * already disagreed — the showroom spelling a wait `3h 0m` where a product
- * spelled it `3h`. A figure the suite draws the same way should read the same
- * way.
- *
- * Deliberately not `Intl.RelativeTimeFormat`: this is a duration on a gauge,
- * not a moment relative to now, and it has to stay short enough to sit inside
- * a 28px row.
+ * How long a wait has been, beside its gauge: "4m", "3h", "3h 20m", "2d", "2d 4h". The next unit down only when it
+ * is not zero. Not `Intl.RelativeTimeFormat`: this is a duration, not a moment relative to now, and has to fit a
+ * 28px row.
  */
 export function waitedWords(elapsed: number): string {
   const minutes = Math.floor(Math.max(0, elapsed) / 60_000);
@@ -179,14 +159,11 @@ export type SettleOptions = {
 };
 
 /**
- * Places every label of a lane in measured pixels (den canon 7.7 and 8). A
- * label sits above or below the track beside its mark, reading on from it,
- * or back to it when `flip`. The now line is an obstacle: a label stays on
- * its mark's side of the line and flips before it would cross. A label that
- * meets another moves out a row (above, below, then the next pair) rather
- * than shrinking; one wider than its side of the line puts its note under its
- * name, and only then is its name cut, never its note (the date). Only a
- * note wider than its whole side may cross the line. Input order is kept.
+ * Places every label of a lane in measured pixels (canon 7.7 and 8). A label sits above or below the track beside
+ * its mark, reading on from it, or back to it when `flip`. It stays on its mark's side of the now line and flips
+ * before it would cross. One that meets another moves out a row rather than shrinking; one wider than its side
+ * puts its note under its name, and only then is its name cut, never its note (the date). Only a note wider than
+ * its whole side may cross the line. Input order is kept.
  */
 export function settleLabels(labels: readonly AxisLabelBox[], plotWidth: number, options: SettleOptions = {}): SettledLabel[] {
   const { gap = 8, now, nowGap = 6 } = options;

@@ -16,8 +16,6 @@ import { ScopeLine, TopBar } from '@brand/react/Frame';
 import { Avatar, Person } from '@brand/react/Avatar';
 import { Menu, MenuButton, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem } from '@brand/react/Popover';
 import { CardBody, CardSep } from '@brand/react/Card';
-import { ChartFrame } from '@brand/react/ChartFrame';
-import { Donut } from '@brand/react/Charts';
 import { NowTag } from '@brand/react/Now';
 import { DateInput } from '@brand/react/DateField';
 import { ButtonGroup, SplitButton } from '@brand/react/ButtonGroup';
@@ -28,6 +26,35 @@ import { Kbd } from '@brand/react/Kbd';
 import { Link } from '@brand/react/Link';
 import { EditorToolbar, type EditorCommands } from '@brand/react/Editor';
 import { VersionDiff } from '@brand/react/VersionDiff';
+import { ImageGrid } from '@brand/react/ImageGrid';
+import { LinkPreview } from '@brand/react/LinkPreview';
+// Release 2 areas' components, each between its own two lines, here and at the end of Guidance.
+// journeys: start
+import { FlowPath } from '@brand/react/FlowPath';
+// journeys: end
+// social: start
+// social: end
+// feedback: start
+import { ScoreScale } from '@brand/react/ScoreScale';
+import { StoryCard } from '@brand/react/StoryCard';
+import { LinkSentence } from '@brand/react/LinkSentence';
+// feedback: end
+// The next round's areas, the same way.
+// listening: start
+// listening: end
+// studio: start
+import { Proposal } from '@brand/react/Proposal';
+// studio: end
+// blog: start
+import { SearchPreview } from '@brand/react/SearchPreview';
+// blog: end
+// paid: start
+// paid: end
+// Round A: the small wins' QrCode.
+// small-wins: start
+import { QrCode } from '@brand/react/QrCode';
+import { QR_SAMPLE } from './pages/files-kit';
+// small-wins: end
 import propsData from './generated/props.json';
 import keyboardData from './generated/keyboard.json';
 import examples from './generated/examples.json';
@@ -201,11 +228,6 @@ export function Guidance({ component }: { component: string }) {
     bad={<div style={{ background: 'var(--fx-panel, var(--fx-surface-2))', padding: 12, borderRadius: 8 }}>Renewal on 1 December 2026</div>}
     why="Content sits on white cards; the panel belongs to chrome: head bands, toolbars and table heads (canon 7.3)."
     avoid="Content on the panel reads as furniture, and the panel is too near the selection wash to carry it." />;
-  if (component === 'Donut') return <Comparison
-    good={<ChartFrame height={160} defaultWidth={160}>{width => <Donut label="Agreement types" width={width} parts={[{ label: 'NDA', value: 14 }, { label: 'Order form', value: 8 }, { label: 'Renewal', value: 5 }]} />}</ChartFrame>}
-    bad={<ChartFrame height={160} defaultWidth={160}>{width => <Donut label="Agreements by owner" width={width} parts={['Priya', 'Marcus', 'Tobias', 'Ines', 'Dana', 'Youssef', 'Mina'].map((label, i) => ({ label, value: 9 - i }))} />}</ChartFrame>}
-    why="A donut is parts of a whole, at most five of them."
-    avoid="Past five, Donut folds the rest into Other and the names in it disappear; rank them with HBars instead." />;
   if (component === 'Timeline') return <Comparison
     good={<NowTag>Now</NowTag>}
     bad={<Chip tone="accent">Now</Chip>}
@@ -261,6 +283,69 @@ export function Guidance({ component }: { component: string }) {
     bad={<p className="sr-row">Payment is due within <Chip tone="danger">30</Chip><Chip tone="success">14</Chip> days.</p>}
     why="Mark a change in ink and muted, with an underline and a strike, and words a screen reader says."
     avoid="Green and red are statuses, and red asks for action now: a change between two versions is neither." />;
+  if (component === 'ImageGrid') return <Comparison
+    good={<ImageGrid label="Your pictures" onPick={() => {}} images={[{ id: 'tent', src: '/assets/tent.jpg', label: 'Tent pitched by the lake', detail: '640 x 420, added today' }]} />}
+    bad={<ImageGrid label="Pictures" onPick={() => {}} images={[{ id: 'tent', src: '/assets/tent.jpg', label: 'IMG_0042.jpg' }]} />}
+    why="Name each picture for what it shows and put its size or date under it: the name is its alternative text and its button's name."
+    avoid="A camera's file name tells a screen reader's listener nothing, and with no line under it two alike pictures cannot be told apart." />;
+  if (component === 'LinkPreview') return <Comparison
+    good={<LinkPreview title="Spring at Northwind Outdoor" description="Three tents, two stoves and the boots everyone asked about." image="/assets/tent.jpg" host="northwind-outdoor.example" />}
+    bad={<LinkPreview title="Northwind Outdoor | Home | Spring 2026 range of tents, stoves, boots and more" description="" host="" />}
+    why="Show the card the way a chat or a network will: a picture, the page's own title, one line, and the host, so the reader sees where it leads before it goes."
+    avoid="A title written for a browser tab, with no line and no host, unfurls as a strip nobody can judge." />;
+  // journeys: start
+  if (component === 'FlowPath') return <Comparison
+    good={<FlowPath label="Onboarding" nodes={[{ id: 'a', icon: 'mail', title: 'Send the welcome' }, { id: 'b', icon: 'split', title: 'If they clicked', lanes: [{ id: 'y', label: 'Clicked', nodes: [] }, { id: 'n', label: 'No click recorded', nodes: [{ id: 'c', icon: 'mail', title: 'Send a reminder' }] }] }]} />}
+    bad={<FlowPath label="Onboarding" nodes={[{ id: 'a', title: 'Step 1' }, { id: 'b', title: 'Condition', lanes: [{ id: 'y', label: 'Yes', nodes: [] }, { id: 'n', label: 'No', nodes: [{ id: 'c', title: 'Step 3' }] }] }]} />}
+    why="Say each step as what it does and name each lane by when it is taken, so the path reads as a sentence before anyone opens a step."
+    avoid="Numbered steps and lanes called Yes and No make a person open every card to learn what the flow does." />;
+  // journeys: end
+  // social: start
+  // social: end
+  // feedback: start
+  if (component === 'ScoreScale') return <Comparison
+    good={<ScoreScale name="good" legend="How likely are you to recommend us?" min={0} max={10} defaultValue={9} lowLabel="Not at all likely" highLabel="Extremely likely" hint="0 means not at all likely; 10 means extremely likely." />}
+    bad={<ScoreScale name="bad" legend="How likely are you to recommend us?" min={0} max={10} />}
+    why="Say what the ends mean under the first and last tile, and choose the number the customer's link already chose, so one press of Send records it."
+    avoid="Bare numbers leave the customer to guess which end is good, and a scale that opens empty makes the click in the email count for nothing." />;
+  // feedback: end
+  // design: start
+  if (component === 'LinkSentence') return <Comparison
+    good={<LinkSentence parts={[{ href: '#/brief-kit', count: 7, words: 'things wait for you' }, ', ', { href: '#/brief-kit', count: 5, words: 'go out this week' }, ', and ', { href: '#/brief-kit', words: 'your list grew by', count: 55, countAt: 'end' }, '.']} />}
+    bad={<LinkSentence parts={['Waiting: ', { href: '#/brief-kit', count: 7, words: '' }, '. Scheduled: ', { href: '#/brief-kit', count: 5, words: '' }, '. New contacts: ', { href: '#/brief-kit', count: 55, words: '' }, '.']} />}
+    why="Say the day as the sentence a colleague would say, with each figure a way into its list, so it reads before anyone scans for numbers."
+    avoid="Labels and colons turn the sentence back into a dashboard, and bare numbers as links leave a screen reader with nothing to say." />;
+  if (component === 'StoryCard') return <Comparison
+    good={<StoryCard kicker="The November newsletter" headline="One in three opened it, and the winter checks took most of the clicks." people={{ clicked: 3, opened: 14, notYet: 36 }} />}
+    bad={<StoryCard kicker="Campaign report" headline="Open rate 32.1%. Click rate 5.66%. CTOR 17.6%." />}
+    why="Lead with the sentence a person would say about the send, then let the dots show the people behind it."
+    avoid="A row of rates in the headline reads as a report, and nobody can tell from it whether the send did well." />;
+  // design: end
+  // listening: start
+  // listening: end
+  // studio: start
+  if (component === 'Proposal') return <Comparison
+    good={<Proposal label="From the studio" meta="288 / 300" diff={{ before: 'Twelve days of racking tips start Monday: one check a day, from the label on every beam to the bolts in the floor.', after: 'Twelve days of racking tips start Monday: one check a day.' }} onUse={() => {}} onKeep={() => {}} />}
+    bad={<p style={{ margin: 0 }}>Twelve days of racking tips start Monday: one check a day.</p>}
+    why="Set the machine's words apart with who wrote them and what would change, and let the person choose: the field changes only when they press Use it."
+    avoid="Writing a model's words straight into a person's field, unmarked, leaves them unable to tell what they wrote from what was written for them." />;
+  // studio: end
+  // blog: start
+  if (component === 'SearchPreview') return <Comparison
+    good={<SearchPreview siteName="Northwind Outdoor" url="https://journal.northwind-outdoor.example/pitching-in-the-wind" title="How to pitch a tent in the wind" description="Which way to face the door, how deep the pegs go and the two guy lines that matter, from a weekend on the coast." />}
+    bad={<SearchPreview siteName="" url="https://journal.northwind-outdoor.example/post-1" title="Northwind Outdoor Journal | Blog | Post | How to pitch a tent in the wind and other camping tips for spring" description="" />}
+    why="Write the title a searcher would type, short enough to be read whole, with a line that says what the page gives them: the result is the page's first impression."
+    avoid="A title written for a browser tab is cut off before it says anything, and with no description the search engine chooses the words itself." />;
+  // blog: end
+  // paid: start
+  // paid: end
+  // small-wins: start
+  if (component === 'QrCode') return <Comparison
+    good={<QrCode modules={QR_SAMPLE} label="QR code for l.example.com/open-day" size={128} />}
+    bad={<QrCode modules={QR_SAMPLE} label="QR code" size={48} />}
+    why="Draw the code large enough to scan beside its downloads, and name it for what it opens, so a screen reader says where the code goes."
+    avoid="A code drawn tiny cannot be checked by eye or scanned off a screen, and a label of just QR code tells nobody what it opens." />;
+  // small-wins: end
   return null;
 }
 

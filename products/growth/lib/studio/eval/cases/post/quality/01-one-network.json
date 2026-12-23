@@ -1,0 +1,46 @@
+{
+  "id": "01-one-network",
+  "about": "A brief alone for one network",
+  "voice": {
+    "version": 1,
+    "tone": "Plain and friendly.",
+    "useWords": [
+      "racking"
+    ],
+    "avoidWords": [
+      "cheap"
+    ],
+    "signOff": "The Larkmoor team",
+    "examples": [],
+    "hashtags": [
+      "#racking",
+      "#warehouse"
+    ]
+  },
+  "networks": [
+    "linkedin"
+  ],
+  "brief": "A short post: Velmora's refit went well and the 2027 racking range lands in January. Link: https://larkmoor.example/racking-2027",
+  "material": [],
+  "good": {
+    "name": "Refit and the new range",
+    "text": "Velmora's bay reopened sooner than planned after our refit. Our 2027 racking range lands in January, fitted on site by our own team. #racking",
+    "versions": {},
+    "link": "https://larkmoor.example/racking-2027",
+    "picture_idea": {
+      "description": "Fitters checking a beam label in a narrow aisle, morning light",
+      "shape": "square"
+    },
+    "explanation": "A short post from the call and the range page."
+  },
+  "expect": {
+    "must_mention": [
+      "2027"
+    ],
+    "figures_allowed": 1,
+    "links_allowed": [
+      "https://larkmoor.example/racking-2027",
+      "https://larkmoor.example/p/open-day"
+    ]
+  }
+}

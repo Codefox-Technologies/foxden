@@ -7,10 +7,7 @@ import { forms } from "@/lib/db/schema";
 import { enqueueCsvExport, runCsvExport } from "@/lib/exports/run";
 import { getObject } from "@/lib/storage";
 
-// Wrapped in an async fn rather than top-level await: package.json has no
-// "type": "module", so Node/tsx treat this .ts file as CommonJS, which
-// esbuild rejects for top-level await (see lib/jobs/worker.ts for the same
-// convention).
+// Not top-level await: package.json has no "type": "module", so tsx treats this file as CommonJS.
 async function main() {
   const [formKey, out] = process.argv.slice(2);
   if (!formKey) {

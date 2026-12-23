@@ -8,9 +8,7 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from "./Popover";
 import { breadcrumbParts } from "./frame-state";
 import { useLocale } from "./locale";
 
-/** The frame's only interactive part. A separate intrinsic-width probe prevents
- * collapse/expand oscillation; Menu owns arrows, typeahead, Escape and focus return.
- */
+/** A separate intrinsic-width probe prevents collapse/expand oscillation. */
 export interface BreadcrumbItem {
   /** Visible ancestor or current-page name. */
   label: ReactNode;

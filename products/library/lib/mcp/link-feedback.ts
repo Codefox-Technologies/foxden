@@ -9,7 +9,7 @@
  *   space the caller cannot read is in neither list, whether or not its page exists (lib/links/queries.ts'
  *   `unresolvedLinks` rule), and a page address they cannot open is left out.
  * - `unlinked_mentions`: known pages the text names as plain words, each with the exact link to write and its
- *   sentence (lib/links/mentions.ts finds them, by the gardener's rule for what is certain; lib/graph/suggestions.ts'
+ *   sentence (lib/links/mentions.ts finds them; lib/links/mention-targets.ts'
  *   `mentionTargets` says which pages may be named: the caller reads them, and so does every reader of the page
  *   written). Only in the blocks this write changed, so a person's earlier words are never relinked or reported.
  *   Linked in the same save with `link_mentions: true`, or by the space type's setting (0079): an AI write like any
@@ -35,7 +35,7 @@ import type { Node } from "@tiptap/pm/model";
 import { boolArg } from "@codefox/shared/mcp/tool-kit.ts";
 import { getDb, type DbOrTx } from "@/lib/db/client";
 import { pageProposals, pages, proposals, spaces, versions } from "@/lib/db/schema";
-import { mentionTargets } from "@/lib/graph/suggestions";
+import { mentionTargets } from "@/lib/links/mention-targets";
 import { findMentions, linkFoundMentions, mentionText, readWrite, rewritable, type FoundMention, type MentionTarget, type WriteText } from "@/lib/links/mentions";
 import { parseDocNode } from "@/lib/links/parse";
 import { key as titleKey, resolveTitles } from "@/lib/links/write";
@@ -45,10 +45,10 @@ import { linkMentionsIn, type SpaceType } from "@/lib/spaces/types";
 import type { McpCtx } from "./auth";
 import { viewerOf } from "./answer";
 
-export const MADE = 20;
-export const UNRESOLVED = 10;
-export const MENTIONS = 8;
-export const RELATED = 3;
+const MADE = 20;
+const UNRESOLVED = 10;
+const MENTIONS = 8;
+const RELATED = 3;
 
 /** `save_page`'s and `edit_page`'s `link_mentions`. */
 export const LINK_MENTIONS_PARAM = {
@@ -170,7 +170,7 @@ export async function prepareMentions(
  * A retry answered from the first call's receipt: its links are the text that call wrote (`stored`), never the text
  * this call would write today. Nothing is said to have been linked now.
  */
-export function replayed(p: Prepared, stored: string): Prepared {
+function replayed(p: Prepared, stored: string): Prepared {
   const text = readWrite(stored, p.before);
   const { found, unsure } = split(p.mode === "off" || p.agentBlind || !p.targets ? [] : findMentions(text, p.targets));
   return { ...p, markdown: stored, doc: text.doc, found, unsure, linked: [], withheld: p.withheld === "form" ? undefined : p.withheld };

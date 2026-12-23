@@ -13,8 +13,8 @@ import { organisationName } from "@/lib/org";
 export const dynamic = "force-dynamic";
 
 /**
- * Ask for a reset link (`lib/auth/reset.ts`). The answer is the same whatever the address, so it tells nobody which
- * addresses have an account, and the mail is sent without being waited for, so its time tells nobody either.
+ * The answer is the same whatever the address, and the mail is not waited for, so neither the answer nor its time
+ * tells which addresses have an account.
  */
 export async function POST(request: Request): Promise<Response> {
   return routeResponse(async () => {

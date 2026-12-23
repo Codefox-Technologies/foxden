@@ -25,18 +25,24 @@ import { roomLinkBox } from "./link-box";
 import type { InviteeRow } from "./invitees";
 import { recordRoom, requireRoomManager, roomLink, RoomRefusal, type RoomRow } from "./rooms";
 
-export { roomLinkBox, sealLink } from "./link-box";
+export { roomLinkBox } from "./link-box";
 
 /** How long a preview lasts: long enough to look, short enough that a forwarded one is soon nothing. */
 export const PREVIEW_MINUTES = 30;
+
+/**
+ * How long an ended preview is kept, so its link says the preview has ended (rather than that it is not a link at
+ * all) when its manager comes back to the tab (Bastian). It opens nothing in that time.
+ */
+const ENDED_KEPT_MS = 86_400_000;
 
 export type CopiedLink =
   | { ok: true; link: string }
   /** `made-before`: a link from before 0044, never sealed. `secret-changed`: sealed under an app secret since rotated. Either way: make a new one. */
   | { ok: false; why: "made-before" | "secret-changed"; message: string };
 
-const MADE_BEFORE = "This link was made before Vulpes saved links, so it can't be shown again. Make a new link; the old one stops.";
-const SECRET_CHANGED = "This link can no longer be copied here (this Vulpes's secret has changed since it was made). It still works; make a new link to copy one.";
+const MADE_BEFORE = "This link was made before links were saved, so it can't be shown again. Make a new link; the old one stops.";
+const SECRET_CHANGED = "This link can no longer be copied here (this server's secret has changed since it was made). It still works; make a new link to copy one.";
 
 function opened(sealed: string | null): { ok: true; token: string } | { ok: false; why: "made-before" | "secret-changed" } {
   if (!sealed) return { ok: false, why: "made-before" };
@@ -77,7 +83,7 @@ export async function previewLink(db: Db, viewer: Viewer, inviteeId: string, now
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(now.getTime() + PREVIEW_MINUTES * 60_000);
   await db.transaction(async (tx) => {
-    await tx.delete(roomPreviews).where(and(eq(roomPreviews.organisationId, viewer.organisationId), lt(roomPreviews.expiresAt, now)));
+    await tx.delete(roomPreviews).where(and(eq(roomPreviews.organisationId, viewer.organisationId), lt(roomPreviews.expiresAt, new Date(now.getTime() - ENDED_KEPT_MS))));
     await tx.insert(roomPreviews).values({ tokenHash: tokenHash(token), organisationId: room.organisationId, roomId: room.id, inviteeId: invitee.id, viewerId: viewer.id, createdAt: now, expiresAt });
     await recordRoom(tx, viewer, "room.previewed", room.id, { inviteeId: invitee.id, expiresAt });
   });
@@ -94,7 +100,7 @@ export async function previewRoomLink(db: Db, viewer: Viewer, roomId: string, no
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(now.getTime() + PREVIEW_MINUTES * 60_000);
   await db.transaction(async (tx) => {
-    await tx.delete(roomPreviews).where(and(eq(roomPreviews.organisationId, viewer.organisationId), lt(roomPreviews.expiresAt, now)));
+    await tx.delete(roomPreviews).where(and(eq(roomPreviews.organisationId, viewer.organisationId), lt(roomPreviews.expiresAt, new Date(now.getTime() - ENDED_KEPT_MS))));
     await tx.insert(roomPreviews).values({ tokenHash: tokenHash(token), organisationId: room.organisationId, roomId: room.id, inviteeId: null, viewerId: viewer.id, createdAt: now, expiresAt });
     await recordRoom(tx, viewer, "room.previewed", room.id, { inviteeId: null, expiresAt });
   });
@@ -160,6 +166,16 @@ export async function livePreviewVisitor(db: DbOrTx, organisationId: string, rea
  * A preview by its link, live (not expired, its room not deleted, and a person's preview's person not revoked),
  * or null. `as` names whose view it shows; null for a visitor's (0046), whose invitee only stands in.
  */
+/** Whether a token is a preview that has ended (kept a day after: `ENDED_KEPT_MS`), of a room not deleted. */
+export async function previewEnded(db: DbOrTx, token: string, now = new Date()): Promise<boolean> {
+  const [row] = await db
+    .select({ at: roomPreviews.expiresAt })
+    .from(roomPreviews)
+    .innerJoin(rooms, and(eq(rooms.organisationId, roomPreviews.organisationId), eq(rooms.id, roomPreviews.roomId)))
+    .where(and(eq(roomPreviews.tokenHash, tokenHash(token)), isNull(rooms.deletedAt)));
+  return !!row && row.at <= now;
+}
+
 export async function previewByToken(db: DbOrTx, token: string, now = new Date()): Promise<{ preview: typeof roomPreviews.$inferSelect; invitee: InviteeRow; room: RoomRow; as: string | null } | null> {
   const digest = tokenHash(token);
   const [row] = await db

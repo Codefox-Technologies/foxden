@@ -19,10 +19,6 @@ function ErrorCard({ title, children }: { title: string; children: ReactNode }) 
   </>;
 }
 
-// Client shell for /e/{token} — the emailed resume link (§13). Same token discipline as
-// /r: read from location.pathname, replaceState to the tokenless /e, park in
-// sessionStorage for reloads. No param reading beyond the token: the draft already holds
-// hidden/utm/answers, so the Form resumes it as-is.
 export function ResumeShell() {
   const [state, setState] = useState<ShellState>(null);
   const [testMode, setTestMode] = useState(false);
@@ -47,10 +43,9 @@ export function ResumeShell() {
       setState("missing");
       return;
     }
-    // An OTP recipient re-entering by emailed resume link re-gates: the draft read's 401
-    // carries no recipient token, so pass the one this browser session already holds
-    // (from an earlier /r visit) alongside — it powers the gate's request/verify. Plain
-    // /e drafts (anonymous or link-recipient) never gate, so its absence is fine.
+    // An OTP recipient re-entering by a resume link must pass the gate again, and the draft read's 401
+    // carries no recipient token, so pass the one this browser session may already hold. Other drafts never
+    // gate, so its absence is fine.
     setState({ token: tok, recipientToken: sessionStorage.getItem("pampas:rt") ?? undefined });
   }, []);
 

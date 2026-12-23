@@ -11,9 +11,8 @@ export const UNTRUSTED_BOUNDARY = [
 export interface AnswerRow { responseId: string; fieldKey: string; value: string }
 
 /**
- * Respondent content reaches a model ONLY through this: a JSON array inside one
- * delimited block, never interpolated into prose (spec section 11). The caller
- * passes only the fields its feature actually needs.
+ * Respondent content reaches a model only through this: a JSON array inside one delimited block, never interpolated
+ * into prose. The caller passes only the fields its feature needs.
  */
 export function dataBlock(rows: AnswerRow[]): string {
   return ["<ANSWERS>", JSON.stringify(rows), "</ANSWERS>"].join("\n");

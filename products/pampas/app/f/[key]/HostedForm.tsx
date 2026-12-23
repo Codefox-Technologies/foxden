@@ -1,8 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Form } from "@codefoxai/pampas-react";
+import { Form, setDraftMemoryOnly } from "@codefoxai/pampas-react";
 import type { Disclosure, FormDefinition, Strings } from "@codefoxai/pampas-core";
 import { CaptchaWidget } from "./CaptchaWidget";
+import { useFrameMessages } from "./FrameMessages";
 
 function appendDeferredHeadHtml(carrier: HTMLScriptElement): void {
   let html: unknown;
@@ -44,12 +45,19 @@ const TITLE_COLUMN = {
 // The pair (title, form) is centred together: the title takes the auto top margin the form would.
 const TITLE_CSS = ".pf-hosted-title+.pf-form{margin-top:0}";
 
-export function HostedForm(p: { formKey: string; definition?: FormDefinition; disclosure?: Disclosure; baseUrl: string; hidden: Record<string, string>; utm: Record<string, string>; prefill?: Record<string, string>; embed: boolean; preview?: string; strings?: Strings; testMode?: boolean; title?: string; mode?: "preview" }) {
+export function HostedForm(p: { formKey: string; definition?: FormDefinition; disclosure?: Disclosure; baseUrl: string; hidden: Record<string, string>; utm: Record<string, string>; prefill?: Record<string, string>; embed: boolean; preview?: string; strings?: Strings; testMode?: boolean; title?: string; mode?: "preview"; keepDraft?: boolean }) {
+  // `?embed=1&keep=0` (a form framed on another site): the draft stays in this page's memory, never in the browser's storage.
+  // Set before the form mounts, so its first read of a saved draft already reads memory.
+  if (p.embed && p.keepDraft === false) setDraftMemoryOnly(true);
   // Known on the server, so the banner is there from the first paint and after a reload; a draft's
   // own answer (a ?preview link forces test mode) still turns it on later.
   const [testMode, setTestMode] = useState(p.testMode ?? false);
   const showTitle = Boolean(p.title && p.definition && !p.embed);
   useEffect(() => { if (p.embed) document.body.style.background = "transparent"; }, [p.embed]);
+  const tellFrameSubmitted = useFrameMessages(p.embed && p.mode !== "preview", p.formKey);
+  // A redirect after a submit must leave the frame, not open inside it: the whole window is sent to it, and where the
+  // framing page does not allow that the person is given the link, which a click can always follow.
+  const [leaveTo, setLeaveTo] = useState<string | null>(null);
   useEffect(() => {
     const carrier = document.getElementById("pf-head-island");
     if (!(carrier instanceof HTMLScriptElement)) return;
@@ -79,6 +87,14 @@ export function HostedForm(p: { formKey: string; definition?: FormDefinition; di
     <Form formKey={p.formKey} definition={p.definition} disclosure={p.disclosure} mode={p.mode ?? (p.definition ? "offline-first" : "live")} baseUrl={p.baseUrl} hidden={p.hidden} utm={p.utm} prefill={p.prefill} preview={p.preview} strings={p.strings}
       onTestModeChange={setTestMode}
       renderCaptcha={(ctx) => <CaptchaWidget {...ctx} />}
-      onSubmitted={(r) => { if (r.thankYou.redirectUrl) window.location.assign(r.thankYou.redirectUrl); }} />
+      onSubmitted={(r) => {
+        tellFrameSubmitted();
+        const to = r.thankYou.redirectUrl;
+        if (!to) return;
+        if (!p.embed) { window.location.assign(to); return; }
+        setLeaveTo(to);
+        try { window.top!.location.href = to; } catch { /* blocked by the framing page's sandbox: the link below still works */ }
+      }} />
+    {leaveTo ? <p className="pf-embed-continue"><a className="pf-button" href={leaveTo} target="_top" rel="noopener">{p.strings?.continue ?? "Continue"}</a></p> : null}
   </>;
 }

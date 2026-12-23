@@ -1,22 +1,6 @@
 /**
- * A proposal's changes, and what accepting some of them makes (design §6.7). Pure, on
- * the server.
- *
- * - **A change is a run of top-level blocks** (`changesBetween`): the base and the proposed doc are read
- *   through the codec into top-level blocks, as the write path's merge reads them (lib/write/merge.ts), and
- *   each run where they differ is one change: the base's blocks [from, to) and what the proposal puts
- *   there. That is what the block merge applies exactly, so one word in a 50-row table is the whole table
- *   (the review's word diff keeps it readable). A run that changes as many blocks as it had, block for
- *   block (edits inside neighbouring paragraphs), is a change per block, so each can be accepted or turned
- *   down on its own. Two docs too different to diff in bounded time are one change, the whole doc.
- * - **A change is known by its hash** (`changeHash`): the SHA-256 of where it sits and both its sides, which
- *   is what a reviewer is shown. A suggestion revised after they looked no longer has it.
- * - **Accepting** (`applyAccepted`): the accepted changes are applied to the base, and the page's own edits
- *   since the base (the base to the current version) are merged with them by GNU diff3's rule, as an outside
- *   write merges into a live doc: an edit on one side is taken, the same edit on both is taken once, and
- *   edits on both sides to the same blocks, or to blocks next to each other, conflict. A conflict is
- *   settled only by a decision for it (the suggestion, the page's text, or the reviewer's own); without one
- *   nothing is applied, and the conflict is answered with both its sides.
+ * A change is known by its hash, so one revised after a reviewer looked no longer has it. A conflict with
+ * the page's own edits is settled only by a decision for it; without one nothing is applied.
  */
 import { createHash } from "node:crypto";
 import type { Node } from "@tiptap/pm/model";
@@ -28,15 +12,12 @@ import { blocksOf, markdownOf } from "@/lib/write/merge";
 import { printOf, type ChangePlace } from "./place";
 
 export interface Change extends ChangePlace {
-  /** Its place among the proposal's changes, in the doc's order, from 1. */
   number: number;
-  /** The base's blocks [baseFrom, baseTo) it replaces: empty for an insertion. */
   baseFrom: number;
   baseTo: number;
   baseMarkdown: string;
   proposedMarkdown: string;
   hash: string;
-  /** The short word diff drawn beside the passage in a live doc. */
   preview: PreviewOp[];
   /** What it puts in the base's place. */
   blocks: Node[];
@@ -60,10 +41,6 @@ const CONTEXT = 40;
 /** The most text a preview holds. */
 const PREVIEW_MAX = 600;
 
-/**
- * A change's word diff, short enough to draw beside the passage: the runs both sides share cut to their
- * last and first few words, and the whole cut at `PREVIEW_MAX` characters.
- */
 export function previewOf(before: string, after: string): PreviewOp[] {
   const words =
     before.length > MAX_WORD_DIFF || after.length > MAX_WORD_DIFF
@@ -88,7 +65,6 @@ export function previewOf(before: string, after: string): PreviewOp[] {
   return out;
 }
 
-/** The changes from `base` to `proposed`, in the doc's order. None when they say the same thing. */
 export function changesBetween(base: string, proposed: string): Diffed {
   const a = blocksOf(base);
   const b = blocksOf(proposed);
@@ -129,7 +105,6 @@ export function changesBetween(base: string, proposed: string): Diffed {
 
 /** A conflict between accepted changes and the page's own edits since the base: its blocks on each side, as markdown. */
 export interface Conflict {
-  /** The accepted changes it holds (numbers). */
   changes: number[];
   base: string;
   page: string;
@@ -140,13 +115,11 @@ export interface Conflict {
 export interface Accepting {
   number: number;
   resolution?: "suggestion" | "edit";
-  /** The reviewer's text for the conflict, with `edit`. */
   markdown?: string;
 }
 
 export type Applied = { ok: true; markdown: string } | { ok: false; conflicts: Conflict[] };
 
-/** An edit to the base: its blocks [from, to) become `blocks`. */
 interface Edit {
   side: "page" | "suggestion";
   from: number;
@@ -158,9 +131,8 @@ interface Edit {
 }
 
 /**
- * The page's own edits from the base to `current`; the whole doc, past the diff's budget. An edit that is nothing but
- * changes of this suggestion already accepted (`settled`, by number) is marked `own`: accepting one change must not
- * make the suggestion's other, independent changes conflict with the page.
+ * An edit that is only changes of this suggestion already accepted (`settled`) is marked `own`: accepting
+ * one change must not make the others conflict with the page.
  */
 function pageEdits(diffed: Diffed, current: string, settled: readonly number[] = []): Edit[] {
   const base = diffed.base;
@@ -242,12 +214,7 @@ function merge(base: Node[], page: Edit[], accepted: Edit[]): Applied {
   return conflicts.length ? { ok: false, conflicts } : { ok: true, markdown: markdownOf(out) };
 }
 
-/**
- * The page as it is (`current`) with the accepted changes applied, each change's own edit merged with the
- * page's edits since the base. A change whose blocks the page has also changed, or changed beside, is a
- * conflict: settled by its `resolution`, else answered (nothing applied). With the base still current,
- * this is the base with the accepted changes. `settled` are the suggestion's changes accepted earlier, already in `current`.
- */
+/** `settled` are the suggestion's changes accepted earlier, already in `current`. */
 export function applyAccepted(diffed: Diffed, current: string, accepting: readonly Accepting[], settled: readonly number[] = []): Applied {
   const byNumber = new Map(diffed.changes.map((c) => [c.number, c]));
   const accepted = accepting.map((a): Edit => {
@@ -258,7 +225,6 @@ export function applyAccepted(diffed: Diffed, current: string, accepting: readon
   return merge(diffed.base, pageEdits(diffed, current, settled), accepted);
 }
 
-/** Each change that would conflict with the page's edits since the base if it alone were accepted, with its conflict. */
 export function conflictsOf(diffed: Diffed, current: string, numbers: readonly number[], settled: readonly number[] = []): Map<number, Conflict> {
   const page = pageEdits(diffed, current, settled);
   const out = new Map<number, Conflict>();

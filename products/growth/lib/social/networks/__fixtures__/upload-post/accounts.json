@@ -1,0 +1,65 @@
+{
+  "source": "docs https://docs.upload-post.com/api/user-profiles.md, /api/get-facebook-pages.md, /api/get-linkedin-pages.md read 2026-12-06 (bodies shaped exactly as those pages' examples; unconfirmed until a live key)",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.upload-post.com/api/uploadposts/users",
+        "headerIncludes": { "authorization": "Apikey up-0123456789abcdef" }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "limit": 5,
+          "plan": "Basic",
+          "profiles": [
+            {
+              "created_at": "2026-11-02T17:44:33.229755",
+              "username": "larkmoor",
+              "display_name": "Larkmoor Supply Co.",
+              "social_accounts": {
+                "facebook": { "username": "4100000000000001", "handle": "larkmoorsupply", "display_name": "Tamsin Reed", "social_images": "https://example.invalid/fb.jpg" },
+                "linkedin": { "username": "aB3cD4eF5g", "handle": "tamsin-reed", "display_name": "Tamsin Reed", "social_images": "https://example.invalid/li.jpg" },
+                "tiktok": { "username": "-000g91dgwXgwtNwc-V8dolLsQJMUY3MQAfv", "handle": "larkmoor", "display_name": "Larkmoor", "social_images": "https://example.invalid/tt.jpg", "reauth_required": false, "capabilities": ["video_privacy", "inbox_fallback"] },
+                "youtube": { "username": "UC0123456789abcdef", "handle": "larkmoorsupply", "display_name": "Larkmoor Supply Co.", "social_images": "https://example.invalid/yt.jpg" },
+                "x": { "username": "1700000000000000001", "handle": "larkmoorsupply", "display_name": "Larkmoor Supply Co.", "reauth_required": true },
+                "pinterest": { "username": "800000000000001", "handle": "larkmoorsupply", "display_name": "Larkmoor Supply Co." },
+                "bluesky": { "username": "did:plc:0123456789abcdef", "handle": "larkmoor.bsky.social", "display_name": "Larkmoor" },
+                "instagram": ""
+              }
+            },
+            {
+              "created_at": "2026-12-06T09:00:00.000000",
+              "username": "growth-person-usr_member",
+              "display_name": "Mia Holt",
+              "social_accounts": {
+                "threads": { "username": "17841400000000001", "handle": "mia.holt", "display_name": "Mia Holt" }
+              }
+            }
+          ],
+          "success": true
+        }
+      }
+    },
+    {
+      "request": { "method": "GET", "url": "https://api.upload-post.com/api/uploadposts/facebook/pages?profile=larkmoor" },
+      "response": {
+        "status": 200,
+        "body": {
+          "success": true,
+          "pages": [{ "id": "104000000000001", "name": "Larkmoor Supply Co.", "picture": "https://example.invalid/page.jpg", "account_id": "4100000000000001", "followers": 1284, "likes": 1190 }]
+        }
+      }
+    },
+    {
+      "request": { "method": "GET", "url": "https://api.upload-post.com/api/uploadposts/linkedin/pages?profile=larkmoor" },
+      "response": {
+        "status": 200,
+        "body": {
+          "success": true,
+          "pages": [{ "id": "urn:li:organization:12345678", "name": "Larkmoor Supply Co.", "picture": null, "account_id": "urn:li:organization:1122334455", "vanityName": "larkmoor-supply", "followers": 532 }]
+        }
+      }
+    }
+  ]
+}

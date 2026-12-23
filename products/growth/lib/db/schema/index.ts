@@ -1,0 +1,37 @@
+export * from "./auth";
+export * from "./ops";
+export * from "./activity";
+export * from "./mcp-audit";
+export * from "./audience";
+export * from "./sending";
+export * from "./design";
+export * from "./campaigns";
+export * from "./forms";
+export * from "./fennec";
+export * from "./destinations";
+export * from "./analytics";
+export * from "./scoring";
+export * from "./outbound";
+export * from "./compliance";
+export * from "./reports";
+export * from "./outgoing-events";
+export * from "./journeys";
+export * from "./pages";
+export * from "./studio";
+export * from "./social";
+export * from "./feedback";
+export * from "./listening";
+export * from "./listening-threads";
+export * from "./revenue";
+export * from "./blog";
+export * from "./paid";
+// Paid and destinations each name a `DestinationState`: this index's is the destinations table's, and paid's readers
+// import theirs from "./paid".
+export type { DestinationState } from "./destinations";
+export * from "./alert-posts";
+export * from "./emails";
+export * from "./delivery";
+export * from "./watching";
+export * from "./languages";
+export * from "./plans";
+export * from "./booking";

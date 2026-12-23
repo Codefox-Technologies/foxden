@@ -14,21 +14,13 @@ import { DeliveredBody } from "./DeliveredBody";
 export interface SharedItemProps {
   page: DeliveredPage;
   version: DeliveredVersion;
-  /** "Ada Lovelace at Codefox shared this with you". */
   from: string;
-  /** Where this share serves its own bytes: a doc's images, the file, PDF.js' data. */
   paths: { image: (hash: string) => string; file: string; pdfData?: string };
-  /** An artifact's frame, minted for this share (lib/shares/frames.ts). */
   frame: { mint: () => Promise<FrameAnswer>; report: (token: string) => Promise<void> };
-  /** The artifact's reader fields: who is reading, as far as Library knows. */
   reader: Record<string, string>;
 }
 
-/**
- * One shared version, as its reader sees it (design §8.4): the delivery boundary's version and nothing
- * else. A doc drawn read only with its links as text, an artifact in its sandboxed frame, a file's
- * preview and its download. Used by the share link's page and by a colleague's `/shared/<id>`.
- */
+/** The delivery boundary's version and nothing else, a doc's links drawn as text. */
 export function SharedItem({ page, version, from, paths, frame, reader }: SharedItemProps) {
   return (
     <article className="lib-shared" aria-labelledby="shared-title">
@@ -45,12 +37,12 @@ export function SharedItem({ page, version, from, paths, frame, reader }: Shared
 }
 
 /*
- * Its version is said by its date only, in the reader's own time zone (the page's head says the same day): a
- * version's number and name are the organisation's own ("Sent to Northwind, v2" would tell the next client who had it
- * before), so they are never printed outside, as in a room (readiness L05).
+ * Outside, a version is said by its date only, in the reader's zone. Its number and name are the
+ * organisation's own ("Sent to Northwind, v2" would tell the next client who had it before), so they are
+ * never printed.
  */
 
-/** Which version this is and that it is read only, for a colleague: "Version 2, Sent to Apex, saved 3 Nov 2026. Read only.", its day in their zone. */
+/** For a colleague, not an outsider: it names the version's number and name. */
 export const sharedVersionLine = (version: DeliveredVersion) => (
   <>
     Version {version.number}
@@ -58,16 +50,12 @@ export const sharedVersionLine = (version: DeliveredVersion) => (
   </>
 );
 
-/**
- * What was shared, without its head: the colleague's `/shared/<id>` draws that as the shell's head band, and the
- * share link's page as the card above.
- */
 export function SharedBody({ page, version, paths, frame, reader, fields }: Omit<SharedItemProps, "from"> & { fields?: ReaderFields }) {
   const doc = () => deliveredDoc(version.markdown ?? "", (hash) => (version.hashes.has(hash) ? paths.image(hash) : null));
   return (
     <>
       {page.kind === "doc" ? (
-        // A doc read outside fills its reader fields as a room does; by a share link nobody is named, so they are taken out (L20).
+        // A doc read outside fills its reader fields as a room does; by a share link nobody is named, so they are taken out.
         <DeliveredBody doc={fields ? fillDoc(doc(), fields) : doc()} />
       ) : page.kind === "artifact" ? (
         <ArtifactFrame title={page.title} guard={frameGuardPolicy(artifactOrigins())} mint={frame.mint} report={frame.report} reader={reader} drawKey={version.number} />

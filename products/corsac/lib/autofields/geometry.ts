@@ -1,35 +1,23 @@
 import type { FracRect, PageGeometry } from "@/lib/seal/transform";
 
 /**
- * The inverse of lib/seal/transform's `fieldUserRect`.
- *
- * Detection reads geometry the other way round from the sealer: an AcroForm
- * widget's /Rect arrives in PDF **user space** (bottom-left origin), and the
- * fields table wants fractions of the ROTATED pdfjs viewport (top-left
- * origin, spec §4). This module closes that loop, so a widget lands exactly
- * where the builder would have drawn it — and where the sealer will stamp it.
- *
- * The round-trip against `fieldUserRect` is asserted for all four rotations
- * in geometry.test.ts; that test is the contract, not the comment.
+ * The inverse of lib/seal/transform's `fieldUserRect`, so a widget lands where the sealer will stamp it: PDF
+ * user space (bottom-left origin) to fractions of the rotated pdfjs viewport (top-left origin).
  */
 
-/** User-space rect, bottom-left origin — pdf-lib's `getRectangle()` shape. */
-export interface UserRect {
+/** Bottom-left origin: pdf-lib's `getRectangle()` shape. */
+interface UserRect {
   x: number;
   y: number;
   w: number;
   h: number;
 }
 
-/** Fractions are quantized like the builder's (builder-logic.ts PRECISION). */
+/** Must match PRECISION in builder-logic.ts. */
 const PRECISION = 1e6;
 const quant = (v: number) => Math.round(v * PRECISION) / PRECISION;
 
-/**
- * User-space rect → fractional viewport rect. Inverts the rotation table in
- * transform.ts: under 90/270 the viewport's width comes from the user rect's
- * HEIGHT (the page is turned), which is why w/h swap in those two arms.
- */
+/** Inverts the rotation table in transform.ts: under 90 and 270 the page is turned, so w and h swap. */
 export function userRectToFraction(geo: PageGeometry, r: UserRect): FracRect {
   let left: number;
   let top: number;
@@ -69,7 +57,7 @@ export function userRectToFraction(geo: PageGeometry, r: UserRect): FracRect {
   };
 }
 
-/** Viewport px rect (top-left origin, scale 1) → fractions. */
+/** Top-left origin, scale 1. */
 export function viewportRectToFraction(
   vw: number,
   vh: number,
@@ -84,11 +72,8 @@ export function viewportRectToFraction(
 }
 
 /**
- * Clamp a rect fully inside the page. Detection sources are not as tidy as
- * the builder's drag: a widget can sit a hair outside the CropBox, and a
- * text run at the page edge can round past 1.0. `addField` refuses anything
- * out of bounds (InvalidFieldError), so a candidate that cannot be clamped
- * to a positive box is dropped by the caller rather than failing the batch.
+ * A widget can sit a hair outside the CropBox, and `addField` refuses anything out of bounds. Null when no
+ * positive box is left: the caller drops it rather than failing the batch.
  */
 export function clampRect(r: FracRect): FracRect | null {
   const x = Math.min(Math.max(r.x, 0), 1);
@@ -101,7 +86,6 @@ export function clampRect(r: FracRect): FracRect | null {
   return { x: quant(x), y: quant(y), w: quant(w), h: quant(h) };
 }
 
-/** Intersection-over-union of two fractional rects — 0 when disjoint. */
 export function iou(a: FracRect, b: FracRect): number {
   const ix = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
   const iy = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));

@@ -1,0 +1,254 @@
+/* What waits for a person, and its review (the design trial's queue and drawer), on the library's
+   ReviewQueue and ReviewPanel (packages/brand/css/kit/brief.css): the drawn thumbs, a row's small print, the drawer's
+   kicker, facts, note and the thing itself, and the send-back box. Chassis colours only. */
+
+/* ---------- a row's small print: parts apart by a hairline the words do not carry (never a dot) ---------- */
+/* The hairline stands in the gap before its part, so a part that wraps to the start of a line takes it outside the line,
+   where the meta clips it: a phone's wrapped line never begins with a rule. */
+.fx-review-meta:has(> .growth-meta-part) { --growth-meta-gap: var(--fx-space-3); column-gap: var(--growth-meta-gap); overflow-x: clip; }
+.growth-meta-part { position: relative; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--fx-space-2); min-width: 0; }
+.growth-meta-part + .growth-meta-part::before {
+  content: ""; position: absolute; inset-inline-start: calc(var(--growth-meta-gap, var(--fx-space-3)) / -2); inset-block-start: 50%;
+  inline-size: 1px; block-size: 1em; translate: 0 -50%; background: var(--fx-line-strong, var(--fx-muted));
+}
+.growth-meta-part > time { font-variant-numeric: tabular-nums; }
+.growth-meta-who b { color: var(--fx-ink-2); font-weight: 500; }
+.growth-meta-who .fx-avatar { flex: none; }
+.growth-who { display: inline-grid; flex: none; place-items: center; inline-size: 18px; block-size: 18px; border-radius: 5px; background: var(--fx-accent-soft); color: var(--fx-accent-ink); }
+.growth-waiting .fx-section-count { min-inline-size: 22px; block-size: 22px; padding-inline: 6px; border: 0; border-radius: var(--fx-radius-pill); background: var(--fx-accent-fill); color: var(--fx-accent-fill-ink); font-size: var(--fx-text-xs); font-weight: 600; }
+.growth-key-hint { display: inline-flex; align-items: center; gap: 4px; color: var(--fx-muted); font-size: var(--fx-text-xs); }
+.growth-key-hint .fx-kbd + .fx-kbd { margin-inline-start: 0; }
+.growth-waiting .fx-section-head { align-items: center; margin-block-end: var(--fx-space-4); }
+.growth-waiting .fx-section-title { font-family: var(--fx-font-body); font-size: var(--fx-text-ui); font-weight: 600; letter-spacing: -.005em; }
+.growth-waiting .fx-section-actions { align-items: center; gap: var(--fx-space-4); }
+@media (max-width: 899px), (pointer: coarse) { .growth-key-hint { display: none; } }
+/* "All N" in the head opens the rest of a group in place (Home): the head's link, a button since it goes nowhere. */
+.growth-waiting-all { padding: 0; border: 0; background: none; font-family: inherit; font-variant-numeric: tabular-nums; cursor: pointer; }
+.growth-waiting-all:focus-visible { outline: var(--fx-focus-width, 2px) solid var(--fx-focus); outline-offset: 2px; border-radius: var(--fx-radius); }
+
+/* ---------- a row of the list: the thing's picture, its networks or the asker's face, then its words, then Review ---------- */
+.growth-waiting .fx-review-list:not(.fx-review-cards) .fx-review-row { grid-template-columns: var(--fx-space-12) minmax(0, 1fr) auto; }
+.growth-waiting .fx-review-list:not(.fx-review-cards) .fx-review-thumb { inline-size: var(--fx-space-12); block-size: var(--fx-space-12); align-self: start; }
+.growth-waiting .fx-review-thumb:has(> .fx-avatar, > .growth-thumb-nets) { display: grid; place-items: center; background: none; box-shadow: none; overflow: visible; }
+.growth-waiting .fx-review-thumb > .fx-avatar { inline-size: 100%; block-size: 100%; }
+/* An agent's or a rule's face wears its mark at the icon's own size, not stretched to the face. */
+.growth-waiting .fx-avatar-mark > svg { inline-size: auto; block-size: auto; }
+.growth-thumb-nets { display: grid; place-items: center; inline-size: 100%; block-size: 100%; border-radius: inherit; background: var(--fx-surface-2); }
+.growth-thumb-nets .growth-nets { flex-wrap: wrap; justify-content: center; gap: 2px; }
+/* Review is said on every row at every width, not only under a pointer: the row is a link and says where it leads. */
+.growth-waiting .fx-review-list:not(.fx-review-cards) .fx-review-go { color: var(--fx-accent-ink); font-weight: 600; }
+.growth-waiting .fx-review-list:not(.fx-review-cards) .fx-review-go > span { display: inline-block; opacity: 1; transform: none; }
+/* A journey's trigger is read whole. */
+.fx-review-line:has(> .growth-line-whole) { display: block; -webkit-line-clamp: none; }
+@media (max-width: 899px) {
+  .growth-waiting .fx-review-list:not(.fx-review-cards) .fx-review-row { gap: var(--fx-space-3); }
+}
+
+/* A section's way to its page ("Calendar", "Results"), beside its heading. */
+.growth-section-link { display: inline-flex; align-items: center; gap: 4px; color: var(--fx-accent-ink); font-size: var(--fx-text-sm); font-weight: 600; text-decoration: none; }
+.growth-section-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+@media (pointer: coarse) { .growth-section-link { min-block-size: 44px; } }
+
+/* ---------- drawn thumbs ---------- */
+.growth-thumb { display: grid; place-items: center; inline-size: 100%; block-size: 100%; background: var(--fx-surface-2); }
+/* An email: the shared MailThumb, filling the thumb. */
+.growth-thumb-mail .growth-mail-thumb { --growth-mail-w: 100%; --growth-mail-h: 100%; border-radius: inherit; box-shadow: none; }
+.growth-thumb-paper {
+  display: flex; flex-direction: column; gap: 4px; inline-size: 66%; block-size: 76%; padding: 8px; box-sizing: border-box; overflow: hidden;
+  border-radius: 4px; background: var(--fx-surface); box-shadow: 0 1px 2px color-mix(in srgb, var(--fx-shadow-ink) 14%, transparent);
+}
+.growth-thumb-paper > i { display: block; flex: none; border-radius: 2px; }
+.growth-thumb-bar { inline-size: 100%; block-size: 3px; background: var(--fx-line); }
+.growth-thumb-bar.short { inline-size: 60%; }
+.growth-thumb-button { inline-size: 22px; block-size: 5px; margin-block-start: auto; background: var(--fx-accent-fill); }
+.growth-thumb-field { inline-size: 100%; block-size: 7px; border: 1px solid var(--fx-line); background: var(--fx-surface); }
+.growth-thumb-form .growth-thumb-paper { justify-content: center; }
+.growth-thumb-form .growth-thumb-button { inline-size: 100%; block-size: 6px; margin-block-start: 2px; }
+.growth-thumb-flow { background: var(--fx-surface-2); }
+.growth-thumb-flow svg { inline-size: 60%; block-size: 60%; }
+.growth-thumb-line { fill: none; stroke: var(--fx-line-strong, var(--fx-muted)); stroke-width: 1; }
+.growth-thumb-box { fill: var(--fx-surface); stroke: var(--fx-line-strong, var(--fx-muted)); stroke-width: .8; }
+.growth-thumb-ink { fill: var(--fx-ink); }
+.growth-thumb-soft { fill: var(--fx-accent-soft-2, var(--fx-accent-soft)); }
+.growth-thumb-dots { display: flex; gap: 2px; }
+.growth-thumb-dots i { inline-size: 3px; block-size: 3px; border-radius: 50%; background: var(--fx-line-strong, var(--fx-muted)); }
+.growth-thumb-hero { inline-size: 100%; block-size: 12px; background: var(--fx-accent-soft); }
+.growth-thumb-words { padding: 8px; box-sizing: border-box; color: var(--fx-ink-2); background: var(--fx-surface-2); }
+.growth-thumb-words q { display: -webkit-box; overflow: hidden; font-size: calc(var(--fx-text-xs) * .8); font-weight: 600; line-height: 1.25; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
+.growth-thumb-icon { color: var(--fx-accent-ink); background: var(--fx-accent-soft); }
+
+/* ---------- the review drawer's body ---------- */
+.growth-review { display: flex; flex-direction: column; gap: var(--fx-space-3); }
+.growth-review-kicker { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; color: var(--fx-ink-2); font-size: var(--fx-text-sm); }
+.growth-review-kicker b { color: var(--fx-ink); font-weight: 600; }
+.growth-review-ago { color: var(--fx-muted); }
+/* The asker's note on the release card: their words, quoted in the card's own body, under the line that names them. */
+.growth-release-note { margin: 0; color: var(--fx-ink); font-size: var(--fx-text-body); line-height: 1.5; overflow-wrap: anywhere; }
+/* A testimonial's signed-release card says which Corsac it is as its last line, in the card's own body. */
+.growth-release-practice { display: flex; gap: var(--fx-space-2); align-items: baseline; margin: 0; color: var(--fx-warn); font-size: var(--fx-text-sm); font-weight: 600; line-height: 1.5; }
+.growth-release-practice > svg { flex: none; align-self: center; }
+/* The release card's asker line: the mark, then one sentence that wraps beside it (never the mark alone on a line). */
+.growth-release-card .growth-review-kicker { flex-wrap: nowrap; align-items: flex-start; }
+.growth-release-card .growth-review-kicker > .growth-who { flex: none; }
+.growth-release-card .growth-review-kicker .growth-review-ago, .growth-release-card .growth-review-kicker .growth-review-ago .fx-local-time { white-space: nowrap; }
+/* When it was asked, in the kicker's quieter colour after the ask: no dot between them. */
+.growth-review-ago { color: var(--fx-muted); }
+.growth-review-title { margin: 0; color: var(--fx-accent-deep); font-family: var(--fx-font-display); font-size: var(--fx-text-title); font-weight: 600; letter-spacing: -.022em; line-height: 1.2; }
+.growth-review-facts { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; color: var(--fx-ink-2); font-size: var(--fx-text-sm); }
+.growth-review-facts li { display: flex; align-items: center; gap: 8px; }
+.growth-review-facts li > svg { flex: none; color: var(--fx-muted); }
+.growth-review-thing { margin-block-start: var(--fx-space-2); }
+.growth-review-gone p { margin: 0; color: var(--fx-muted); }
+
+/* the email: its envelope over the reader's copy */
+.growth-review-email { overflow: hidden; border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); background: var(--fx-surface); }
+.growth-review-envelope { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-block-end: 1px solid var(--fx-line); }
+.growth-review-from { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: var(--fx-text-sm); }
+.growth-review-from b { color: var(--fx-ink); font-weight: 600; }
+.growth-review-from span { color: var(--fx-muted); }
+.growth-review-subject { color: var(--fx-ink); font-size: var(--fx-text-body); font-weight: 600; }
+.growth-review-pre { color: var(--fx-muted); font-size: var(--fx-text-sm); }
+.growth-review-email .fx-preview-frame, .growth-review-email .fx-preview { border: 0; border-radius: 0; }
+
+/* the post: the network switch over one preview */
+.growth-review-post { display: flex; flex-direction: column; gap: var(--fx-space-3); }
+.growth-review-post .fx-seg { align-self: flex-start; }
+
+/* a form or a guide as visitors would see it: a captioned picture, which takes no press (its button is an outline, so
+   the drawer's one filled button is Release) */
+.growth-review-preview { display: flex; flex-direction: column; margin: 0; overflow: hidden; border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); }
+.growth-review-preview figcaption { display: flex; align-items: center; gap: var(--fx-space-2); padding: var(--fx-space-3) var(--fx-space-4); border-block-end: 1px solid var(--fx-line); color: var(--fx-ink-2); font-size: var(--fx-text-sm); }
+.growth-review-preview .growth-review-form { gap: var(--fx-space-4); padding: var(--fx-space-6); border: 0; border-radius: 0; cursor: default; user-select: none; }
+.growth-review-form { display: flex; flex-direction: column; gap: 10px; padding: 22px 22px 24px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); background: var(--fx-surface-2); }
+.growth-review-form h4 { margin: 0; color: var(--fx-ink); font-family: var(--fx-font-display); font-size: var(--fx-text-title); font-weight: 600; letter-spacing: -.02em; }
+.growth-review-form p { margin: 0; color: var(--fx-ink-2); font-size: var(--fx-text-sm); line-height: 1.5; }
+.growth-review-form .growth-review-form-company { color: var(--fx-accent-deep); font-weight: 600; }
+.growth-review-form-field { display: flex; flex-direction: column; gap: 4px; color: var(--fx-ink); font-size: var(--fx-text-sm); font-weight: 600; }
+.growth-review-form-field i { display: block; block-size: 36px; border: 1px solid var(--fx-line-strong); border-radius: var(--fx-radius); background: var(--fx-surface); }
+.growth-review-form .growth-review-form-consent { font-size: var(--fx-text-xs); }
+.growth-review-form-button { align-self: flex-start; padding: 9px 18px; border: 1px solid var(--fx-line-strong); border-radius: var(--fx-radius-pill); color: var(--fx-ink-2); font-size: var(--fx-text-sm); font-weight: 600; }
+
+/* a form's held change, a link, a journey's path, held people */
+.growth-review-link { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 14px 16px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); }
+.growth-review-link dt { color: var(--fx-muted); font-size: var(--fx-text-xs); font-weight: 600; }
+.growth-review-link dd { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 0; color: var(--fx-ink); font-size: var(--fx-text-sm); }
+/* An ask's parts: each label beside its value, ruled apart, grouped under the question they answer. */
+.growth-review-parts { container: parts / inline-size; display: flex; flex-direction: column; gap: var(--fx-space-2); }
+.growth-review-parts-title { margin: 0; color: var(--fx-ink); font-size: var(--fx-text-ui); font-weight: 600; }
+.growth-review-change-list + .growth-review-parts-title { margin-block-start: var(--fx-space-5); }
+.growth-review-change-list { margin: 0; }
+.growth-review-change-list > div { display: grid; grid-template-columns: minmax(0, 10.5rem) minmax(0, 1fr); gap: 2px var(--fx-space-4); padding-block: var(--fx-space-2); border-block-start: 1px solid var(--fx-line); font-size: var(--fx-text-sm); line-height: 1.45; }
+.growth-review-change-list dt { color: var(--fx-ink-2); }
+.growth-review-change-list dd { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-inline-size: 0; margin: 0; color: var(--fx-ink); overflow-wrap: anywhere; }
+.growth-review-change-list dd > svg { flex: none; color: var(--fx-muted); }
+.growth-review-none { color: var(--fx-muted); }
+@container parts (max-width: 24rem) {
+  .growth-review-change-list > div { grid-template-columns: minmax(0, 1fr); }
+}
+.growth-review-was { color: var(--fx-muted); text-decoration: line-through; }
+.growth-review-link .growth-review-mono { font-family: var(--fx-font-mono); font-size: var(--fx-text-xs); overflow-wrap: anywhere; }
+.growth-review-flow { position: relative; display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.growth-review-flow::before { content: ""; position: absolute; inset-block: 16px; inset-inline-start: 15px; inline-size: 1px; background: var(--fx-line-strong); }
+.growth-review-flow li { position: relative; display: flex; align-items: center; gap: 12px; padding: 10px 14px 10px 8px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); background: var(--fx-surface); font-size: var(--fx-text-sm); color: var(--fx-ink-2); }
+.growth-review-flow li > svg { flex: none; box-sizing: content-box; padding: 4px; border-radius: 50%; background: var(--fx-surface-2); color: var(--fx-ink-2); }
+.growth-review-flow li[data-kind="wait"] { align-self: flex-start; padding-block: 6px; border-style: dashed; color: var(--fx-muted); }
+.growth-review-flow li b { color: var(--fx-ink); font-weight: 600; }
+.growth-review-flow .growth-review-flow-trigger > svg { background: var(--fx-accent-soft); color: var(--fx-accent-ink); }
+.growth-review-held { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); font-size: var(--fx-text-sm); }
+.growth-review-held p { margin: 0; color: var(--fx-ink-2); }
+.growth-review-held ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.growth-review-held li { padding: 3px 10px; border-radius: var(--fx-radius-pill); background: var(--fx-surface-2); color: var(--fx-ink); }
+.growth-review-held .growth-review-more { background: none; color: var(--fx-muted); }
+
+/* ---------- the drawer's foot: what Release does, the time, the send-back box ---------- */
+.growth-review-confirm { display: flex; flex-direction: column; gap: 6px; }
+.growth-review-confirm p { margin: 0; }
+.growth-review-blocked { color: var(--fx-danger); }
+.growth-review-change { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--fx-accent-ink); font: inherit; font-size: var(--fx-text-xs); font-weight: 600; cursor: pointer; }
+.growth-review-change:hover { text-decoration: underline; text-underline-offset: 3px; }
+.growth-review-change:focus-visible { outline: var(--fx-focus-width, 2px) solid var(--fx-focus); outline-offset: 2px; }
+/* A finger's 44px around the small link, its margins giving the room back so the foot keeps its height. */
+@media (pointer: coarse) { .growth-review-change { padding-block: calc((44px - 1lh) / 2); margin-block: calc((44px - 1lh) / -2); } }
+.growth-review-when { display: flex; flex-direction: column; gap: var(--fx-space-2); }
+.growth-review-back { display: flex; flex: 1; flex-direction: column; gap: var(--fx-space-3); }
+.growth-review-back-head { display: flex; flex-direction: column; gap: 2px; margin: 0; }
+.growth-review-back-head b { color: var(--fx-ink); font-size: var(--fx-text-ui); font-weight: 600; }
+.growth-review-back-head span { color: var(--fx-muted); font-size: var(--fx-text-sm); }
+.growth-review-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.growth-review-back-acts { display: flex; justify-content: flex-end; gap: var(--fx-space-2); }
+
+/* A picture a release card names (a site's pop-up picture), beside its words. */
+.growth-release-picture { display: block; inline-size: 96px; block-size: auto; margin-block-start: 6px; border-radius: var(--fx-radius); }
+
+/* The one release pair on an area's own page (`ReleasePair.tsx`): what Release does in view, then Send back at the start
+ * of the row and Release at its end, set apart so a slip on one does not press the other. */
+/* The one release card (components/review/ReleaseCard.tsx): the drawer's kicker and note, the area's body, the pair. */
+.growth-release-card-body { display: flex; flex-direction: column; gap: var(--fx-space-3); min-inline-size: 0; }
+.growth-release-card-body > .growth-release-says { margin: 0; }
+.growth-release-pair { display: flex; flex-direction: column; gap: var(--fx-space-3); padding-block-start: var(--fx-space-3); border-block-start: 1px solid var(--fx-line); }
+.growth-release-says { margin: 0; color: var(--fx-ink-2); font-size: var(--fx-text-sm); }
+.growth-release-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--fx-space-3); }
+.growth-release-acts > .growth-release-go { margin-inline-start: auto; }
+
+/* Waiting for you is one column of rows on every page, Home's as a collection's: the next review sits under this one. */
+.growth-body > .growth-waiting { min-inline-size: 0; }
+.growth-body > .growth-waiting .fx-review-title { white-space: normal; overflow-wrap: anywhere; }
+
+/* The document occupies the left page. The decision stays in the panel's own foot. */
+.growth-review-brief { display: grid; gap: var(--fx-space-4); align-content: start; min-inline-size: 0; overflow-wrap: anywhere; }
+.growth-review-brief .growth-review-kicker, .growth-review-brief .growth-review-facts { font-size: var(--fx-text-ui); }
+.growth-review-brief + .growth-review-thing { min-inline-size: 0; }
+.fx-review-panel:has(.growth-review-brief) .fx-review-foot-note { font-size: var(--fx-text-ui); }
+/* One width for every ask, the thing left and the ask right, so nothing jumps as the queue moves on. */
+@media (min-width: 960px) {
+  .fx-dialog-drawer:has(.growth-review) { --fx-dialog-w: min(94vw, 1040px); }
+  .fx-review-panel .growth-review:has(> .growth-review-brief) {
+    display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); grid-template-rows: auto 1fr;
+    gap: var(--fx-space-6) var(--fx-space-8); align-items: start;
+  }
+  .fx-review-panel .growth-review-brief { grid-area: 1 / 2; }
+  .fx-review-panel .growth-review-brief + .growth-review-thing { grid-area: 1 / 1 / span 2; margin: 0; }
+  .fx-review-panel .growth-review-settings { grid-area: 2 / 2; min-inline-size: 0; }
+  .fx-review-panel:has(.growth-review-brief) .fx-review-heading { font: 600 var(--fx-text-lede)/1.2 var(--fx-font-display); }
+  .fx-review-panel:has(.growth-review-brief) .fx-review-foot-note { flex: 1 1 40%; margin: 0; }
+}
+.growth-review-settings { margin-block-start: var(--fx-space-2); }
+
+.growth-test-previews { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); height: 100%; gap: var(--fx-space-1); }
+.growth-test-previews .fx-preview { height: 100%; }
+
+/* Each still carries the actual fields, steps or recipients the person is about to review. */
+.growth-form-sample, .growth-people-sample, .growth-request-sample, .growth-path-sample {
+  display: grid; block-size: 100%; align-content: center; gap: var(--fx-space-3); padding: var(--fx-space-4);
+  background: var(--fx-wash); color: var(--fx-accent-deep); font-size: var(--fx-text-ui);
+}
+.growth-form-sample { align-content: start; padding-inline: var(--fx-space-8); }
+/* The form is drawn on the card's own ground, its title and fields as a visitor reads them: no raised card in the card. */
+.growth-form-sample .growth-review-form { padding: 0; border: 0; border-radius: 0; background: none; }
+.growth-form-sample .growth-review-form-field i { block-size: var(--fx-space-6); }
+.growth-people-sample { justify-items: center; background: var(--fx-info-soft); color: var(--fx-info); font-size: var(--fx-text-lede); }
+.growth-request-sample { background: var(--fx-accent-soft); padding: var(--fx-space-3); gap: var(--fx-space-2); }
+.growth-request-sample > span:not(.growth-nets) { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; overflow-wrap: anywhere; font-size: var(--fx-text-ui); line-height: 1.3; }
+.growth-path-sample { grid-template-columns: auto minmax(0, 1fr); align-items: center; background: var(--fx-surface-2); }
+.growth-path-sample .growth-mini-flow { border-radius: var(--fx-radius); }
+.growth-path-sample > div { display: grid; gap: var(--fx-space-2); min-width: 0; }
+.growth-path-sample > div > div { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--fx-space-2); align-items: center; }
+.growth-path-sample > div :is(b, span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.growth-form-sample .growth-review-form h4 { font-size: var(--fx-text-body); }
+.growth-form-sample .growth-review-form { gap: var(--fx-space-2); }
+.growth-home-main .fx-review-cards, .growth-emails-top .fx-review-cards {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
+.growth-waiting .fx-review-preview { max-block-size: calc(4 * var(--fx-space-12)); }
+.growth-body > .growth-waiting:has(.fx-review-cards) .fx-section-title { font: 600 var(--fx-text-lede)/1.25 var(--fx-font-display); }
+.growth-waiting:has(.fx-review-cards) .fx-section-count { background: var(--fx-warn-soft); color: var(--fx-warn); }
+
+@container requests (min-width: 1000px) {
+  .fx-review-cards:has(> li:nth-child(4):last-child) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.growth-request-sample .growth-nets { flex-wrap: wrap; }
+.growth-menu-sample {
+  display: grid; align-content: center; gap: var(--fx-space-1); block-size: 100%; padding-inline: var(--fx-space-5);
+  color: var(--fx-accent-deep); background: var(--fx-accent-soft); font-size: var(--fx-text-ui);
+}
+.growth-menu-sample > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

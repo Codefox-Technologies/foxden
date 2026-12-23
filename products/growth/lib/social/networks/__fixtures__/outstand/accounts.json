@@ -1,0 +1,23 @@
+{
+  "source": "docs https://www.outstand.so/docs/list-connected-social-accounts.mdx read 2026-12-06 (the response schema's fields and examples; unconfirmed until a live key)",
+  "exchanges": [
+    {
+      "request": { "method": "GET", "url": "https://api.outstand.so/v1/social-accounts?limit=100&offset=0", "headerIncludes": { "authorization": "Bearer os-0123456789abcdef" } },
+      "response": {
+        "status": 200,
+        "body": {
+          "success": true,
+          "data": [
+            { "id": "Kx7vQ", "orgId": "org_abc123", "tenant_id": null, "nickname": "Larkmoor Supply Co.", "network": "linkedin", "username": "larkmoor-supply", "network_unique_id": "12345678", "accountType": "organization", "isActive": 1 },
+            { "id": "Tm2bN", "orgId": "org_abc123", "tenant_id": null, "nickname": "Larkmoor", "network": "tiktok", "username": "larkmoor", "network_unique_id": "-000g91dgwXgwtNwc", "accountType": "personal", "isActive": 1 },
+            { "id": "Pq8rS", "orgId": "org_abc123", "tenant_id": null, "nickname": "Larkmoor Supply Co.", "network": "pinterest", "username": "larkmoorsupply", "network_unique_id": "800000000000001", "accountType": "personal", "isActive": 0 },
+            { "id": "Mh4tY", "orgId": "org_abc123", "tenant_id": "growth-person-usr_member", "nickname": "Mia Holt", "network": "threads", "username": "mia.holt", "network_unique_id": "17841400000000001", "accountType": "personal", "isActive": 1 },
+            { "id": "Vm9eO", "orgId": "org_abc123", "tenant_id": null, "nickname": "Larkmoor videos", "network": "vimeo", "username": "larkmoor", "network_unique_id": "900000001", "accountType": "personal", "isActive": 1 }
+          ],
+          "total": 5,
+          "count": 5
+        }
+      }
+    }
+  ]
+}

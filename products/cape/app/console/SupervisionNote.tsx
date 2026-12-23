@@ -5,9 +5,8 @@ import { Alert } from "@/packages/brand/react/Notice";
 import styles from "./Softphone.module.css";
 
 /**
- * Stage 5e (founder decision D3): a team lead is monitoring this call — said in the meters' slot (a polite live region
- * after the phase pill), as a `role="note"`: never a second `role="status"` (the harness reads the first one as the pill)
- * and never an alert. One slim line, so the call keys never move.
+ * A `role="note"`, never a second `role="status"` (the harness reads the first one as the phase pill) and never an
+ * alert.
  */
 export default function SupervisionNote({ supervision }: { supervision: SupervisionNotice | null }) {
   if (!supervision) return null;

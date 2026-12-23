@@ -1,0 +1,35 @@
+{
+  "source": "docs https://developers.facebook.com/docs/threads/troubleshooting, /docs/threads/posts, /docs/threads/changelog read 2026-12-21 (Threads is reached only through a posting service: the container's error_message as the service passes it on, a shape unconfirmed until a live key)",
+  "cases": [
+    {
+      "network": "threads",
+      "detail": "Zernio says: INVALID_ASPEC_RATIO",
+      "reason": "threads.aspect_ratio"
+    },
+    {
+      "network": "threads",
+      "detail": "Zernio says: INVALID_DURATION",
+      "reason": "threads.duration"
+    },
+    {
+      "network": "threads",
+      "detail": "Zernio says: INVALID_BIT_RATE",
+      "reason": "threads.video_rates"
+    },
+    {
+      "network": "threads",
+      "detail": "Zernio says: INVALID_AUDIO_CHANNEL_LAYOUT",
+      "reason": "threads.video_rates"
+    },
+    {
+      "network": "threads",
+      "detail": "Zernio says: THREADS_API__LINK_LIMIT_EXCEEDED",
+      "reason": "threads.link_limit"
+    },
+    {
+      "network": "threads",
+      "detail": "Zernio says: FAILED_PROCESSING_VIDEO",
+      "reason": null
+    }
+  ]
+}

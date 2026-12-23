@@ -1,11 +1,11 @@
 import { readJson } from "@codefox/shared/http/body";
 import { NextResponse } from "next/server";
 import { book, getPublicBookingType, parseBookingRequest } from "@/lib/booking";
+import { fennecGuest, fennecRefOf } from "@/lib/booking-fennec";
 import { bookingRateLimit } from "@/lib/booking-guard";
 
 export const dynamic = "force-dynamic";
 
-/** A name, an address and a 2,000-character note fit many times over; nothing larger is read. */
 const MAX_BODY_BYTES = 16 * 1024;
 
 const REFUSALS = {
@@ -16,9 +16,9 @@ const REFUSALS = {
 } as const;
 
 /**
- * Book a time: `{ start, name, email, note?, timeZone? }`. Public. The time is
- * checked again against the host's calendar at this moment, so a slot somebody
- * else took since the page loaded answers 409 rather than a double booking.
+ * Public. The time is checked again against the host's calendar, so a slot taken since the page loaded answers
+ * 409. With neither a name nor an email the guest is the person the link's reference names in Fennec; the
+ * answer never names them.
  */
 export async function POST(req: Request, { params }: { params: Promise<{ slug: string }> }) {
   const limited = bookingRateLimit(req, "write");
@@ -34,7 +34,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
       { status: body.error === "payload_too_large" ? 413 : 400 },
     );
   }
-  const request = parseBookingRequest(body.value);
+  let sent = body.value as Record<string, unknown> | null;
+  const ref = fennecRefOf(sent?.ref);
+  if (sent && ref && !sent.name && !sent.email) {
+    const guest = await fennecGuest(ref);
+    if (!guest) return NextResponse.json({ error: "Tell us your name and your email", reason: "who" }, { status: 400 });
+    sent = { ...sent, ...guest };
+  }
+  const request = parseBookingRequest(sent);
   if ("error" in request) return NextResponse.json({ error: request.error }, { status: 400 });
 
   const outcome = await book(found, request);

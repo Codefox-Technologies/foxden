@@ -1,0 +1,54 @@
+{
+  "source": "docs https://docs.upload-post.com/api/upload-text.md, /api/upload-status.md, /api/upload-history.md, /guides/rate-limits.md read 2026-12-06 (an async upload's answer, its status while it goes, then its history row; shaped as those pages print them, unconfirmed until a live key)",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.upload-post.com/api/upload_text",
+        "bodyIncludes": ["name=\"user\"\r\n\r\nlarkmoor", "name=\"platform[]\"\r\n\r\nlinkedin", "name=\"async_upload\"\r\n\r\ntrue", "name=\"target_linkedin_page_id\"\r\n\r\nurn:li:organization:12345678"],
+        "headerIncludes": { "authorization": "Apikey up-0123456789abcdef" }
+      },
+      "response": {
+        "status": 200,
+        "body": { "success": true, "message": "Upload initiated successfully in background.", "request_id": "pst_1:sac_1:0123456789abcdef", "total_platforms": 1 }
+      }
+    },
+    {
+      "request": { "method": "GET", "url": "https://api.upload-post.com/api/uploadposts/history?request_id=pst_1%3Asac_1%3A0123456789abcdef&limit=10" },
+      "response": { "status": 200, "body": { "history": [], "in_progress": [], "total": 0, "page": 1, "limit": 10 } }
+    },
+    {
+      "request": { "method": "GET", "url": "https://api.upload-post.com/api/uploadposts/status?request_id=pst_1%3Asac_1%3A0123456789abcdef" },
+      "response": {
+        "status": 200,
+        "body": { "request_id": "pst_1:sac_1:0123456789abcdef", "external_id": null, "status": "in_progress", "completed": 0, "total": 1, "results": [{ "platform": "linkedin", "success": true, "message": "Queued", "upload_timestamp": "2026-12-11T09:00:05Z" }], "last_update": "2026-12-11T09:00:05Z" }
+      }
+    },
+    {
+      "request": { "method": "GET", "url": "https://api.upload-post.com/api/uploadposts/history?request_id=pst_1%3Asac_1%3A0123456789abcdef&limit=10" },
+      "response": {
+        "status": 200,
+        "body": {
+          "history": [
+            {
+              "profile_username": "larkmoor",
+              "platform": "linkedin",
+              "media_type": "text",
+              "upload_timestamp": "2026-12-11T09:02:00.000Z",
+              "success": true,
+              "platform_post_id": "urn:li:share:7000000000000000001",
+              "post_url": "https://www.linkedin.com/feed/update/urn:li:share:7000000000000000001/",
+              "post_title": "What fitters check first",
+              "is_async": true,
+              "request_id": "pst_1:sac_1:0123456789abcdef",
+              "request_total_platforms": 1
+            }
+          ],
+          "total": 1,
+          "page": 1,
+          "limit": 10
+        }
+      }
+    }
+  ]
+}

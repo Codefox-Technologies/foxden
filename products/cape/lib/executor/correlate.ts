@@ -6,9 +6,10 @@ import { newId } from "@/lib/ids";
 import { getDriver } from "@/lib/driver";
 import { driverConfig } from "@/lib/driver/config";
 
-/** Every command kind that starts one recording segment on one leg: the E4
- * REST start, and slice 1's voicemail answer and redirect (whose `<Record>`
- * produces the segment). One set, so the one-candidate rule spans all three. */
+/**
+ * Every command kind that starts one recording segment on one leg. One set, so the one-candidate rule spans all of
+ * them.
+ */
 export const SEGMENT_KINDS = ["recording.start", "voicemail.answer", "call.redirect"];
 
 export type RecordingCorrelation =
@@ -17,23 +18,9 @@ export type RecordingCorrelation =
   | { outcome: "ambiguous"; candidates: number };
 
 /**
- * EX-17: a provider recording SID we hold no binding for, tied back to the one
- * `recording.start` that can have produced it.
- *
- * The SID is normally bound from the start command's REST response. When that
- * response is lost the command is `uncertain` and the provider's recording is
- * running with no owner. The only identity the provider gives us that we
- * already hold is the CallSid, bound to our leg — so the SID is bound when the
- * CallSid's leg has **exactly one** `uncertain` segment-starting command (a
- * `recording.start`, or a voicemail answer/redirect — `SEGMENT_KINDS`) whose segment
- * is still unbound. Zero candidates is `none`; two or more is `ambiguous` and
- * binds nothing: a guess would attribute one person's audio to another
- * segment's plan.
- *
- * Only `uncertain` commands — and `unresolved` ones, whose open record a late
- * callback may close (ES-16) — are candidates. A `submitted` one still has its
- * response coming, and that response is the binding; the caller waits out that
- * race as it always has.
+ * Bound only when the CallSid's leg has exactly one `uncertain` or `unresolved` segment-starting command with an
+ * unbound segment. Two or more binds nothing: a guess would attribute one person's audio to another segment. A
+ * `submitted` command still has its response coming.
  */
 export async function correlateRecordingStart(tx: Tx, account: string, callSid: string | null, recordingSid: string): Promise<RecordingCorrelation> {
   if (!callSid || !getDriver().ids.call(callSid)) return { outcome: "none" };

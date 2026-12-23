@@ -1,0 +1,77 @@
+{
+  "id": "04-page-link",
+  "about": "a page holding the product link (the button kept)",
+  "brief": "Announce the 2027 racking range with a button to order it.",
+  "voice": null,
+  "start": null,
+  "material": [
+    {
+      "id": "library:page/pge_rack2027",
+      "ref": "page/pge_rack2027",
+      "kind": "page",
+      "title": "Racking range 2027",
+      "at": "2026-11-20T09:00:00.000Z",
+      "url": "https://library.larkmoor.example/p/pge_rack2027",
+      "summary": [],
+      "speakers": [],
+      "lines": [
+        {
+          "n": 1,
+          "text": "The 2027 racking range lands in January."
+        },
+        {
+          "n": 2,
+          "text": "Order at https://larkmoor.example/racking-2027"
+        },
+        {
+          "n": 3,
+          "text": "Bays from 2.4 m to 4.8 m high, fitted on site."
+        }
+      ],
+      "outside_words": false,
+      "cut": false
+    }
+  ],
+  "expect": {
+    "must_mention": [
+      "2027"
+    ],
+    "figures_allowed": 0,
+    "placeholders": [
+      0,
+      4
+    ],
+    "links_allowed": [
+      "https://larkmoor.example/racking-2027"
+    ],
+    "sign_off": false
+  },
+  "good": {
+    "name": "December newsletter",
+    "subjects": [
+      {
+        "subject": "The 2027 racking range lands in January",
+        "preview": "Bays from 2.4 m to 4.8 m"
+      }
+    ],
+    "blocks": [
+      {
+        "type": "heading",
+        "level": 1,
+        "text": "The 2027 racking range"
+      },
+      {
+        "type": "text",
+        "paragraphs": [
+          "Hello {first_name}, the 2027 racking range lands in January, with bays from 2.4 m to 4.8 m high."
+        ]
+      },
+      {
+        "type": "button",
+        "label": "Order the 2027 range",
+        "href": "https://larkmoor.example/racking-2027"
+      }
+    ],
+    "explanation": "A short newsletter about the refit and the new range."
+  }
+}

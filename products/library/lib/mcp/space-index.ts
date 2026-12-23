@@ -12,7 +12,7 @@ import { int, json, NOT_FOUND_SPACE, pageUrl, refuse, str, viewerOf } from "./an
  * tree already knows list_pages.
  */
 
-export const VIEWS = ["tree", "index", "log"] as const;
+const VIEWS = ["tree", "index", "log"] as const;
 
 export const VIEW_PARAMS = {
   view: {

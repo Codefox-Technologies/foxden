@@ -3,6 +3,7 @@
 import { useRef } from "react";
 import type { ActionState } from "@codefox/shared/http/action.ts";
 import { formatDate } from "@codefox/shared/format";
+import { zoneWallClock } from "@codefox/shared/time/zone.ts";
 import { ActionForm } from "@/packages/brand/react/ActionForm";
 import { toastRefusal } from "./failed";
 import { Checkbox } from "@/packages/brand/react/Choice";
@@ -25,17 +26,12 @@ export interface RoomSettingsValues {
 }
 
 /**
- * The room's settings that are not its content (the side panel's Settings): when it closes, whom it greets, whom
- * people write to, and under More what is rarely touched. Its name is changed on the room itself, and who can open
- * it in Share, so neither is sent from here; of the rest only what the person changed is.
+ * The name is changed on the room and who can open it in Share, so neither is sent from here; of the rest
+ * only what the person changed is.
  */
-/** Today in the browser's own calendar, as a date field writes it. */
-const today = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
+const today = (zone: string) => new Date(zoneWallClock(zone, Date.now())).toISOString().slice(0, 10);
 
-export function RoomSettingsForm({ roomId, manage, mail, values, closed = false }: { roomId: string; manage: boolean; mail: boolean; values: RoomSettingsValues; /** Past its closing day: the day is not changed here (publishing again opens it). */ closed?: boolean }) {
+export function RoomSettingsForm({ roomId, manage, mail, values, zone, closed = false }: { roomId: string; manage: boolean; mail: boolean; values: RoomSettingsValues; zone: string; closed?: boolean }) {
   const confirm = useConfirm();
   const agreed = useRef(false);
   return (
@@ -47,8 +43,8 @@ export function RoomSettingsForm({ roomId, manage, mail, values, closed = false 
         if (agreed.current) return void (agreed.current = false);
         const form = event.currentTarget;
         const day = String(new FormData(form).get("expiresOn") ?? "");
-        // A day already past closes the room the moment it is saved: asked first, never silently (readiness L31).
-        if (!day || day === values.expiresOn || day >= today()) return;
+        // A day already past closes the room the moment it is saved: asked first, never silently.
+        if (!day || day === values.expiresOn || day >= today(zone)) return;
         event.preventDefault();
         void confirm({
           title: "Close the room now?",
@@ -63,13 +59,12 @@ export function RoomSettingsForm({ roomId, manage, mail, values, closed = false 
       }}
     >
       <fieldset disabled={!manage} className={`${styles.stack} ${styles.fieldset}`}>
-        {/* What the form showed, beside what is saved: only a field the person changed is written (updateRoomSettingsAction). */}
         {SETTINGS_TEXT_FIELDS.map((f) => (
           <input key={f} type="hidden" name={`was_${f}`} value={values[f]} />
         ))}
         <input type="hidden" name="was_verifyEveryVisit" value={values.verifyEveryVisit ? "on" : ""} />
-        <Field label="Closes on" hint={closed ? "It has closed. Publish it again to open it, then set the day it closes." : "After this day every link says the room has closed. Blank keeps it open."}>
-          {/* Read only on a closed room, so a save of the rest is not refused over it (readiness L31). */}
+        <Field label="Closes on" hint={closed ? "It has closed. Publish it again to open it, then set the day it closes." : `Open until this day ends (${zone.replace(/_/g, " ")} time), then every link says the room has closed. Blank keeps it open.`}>
+          {/* Read only on a closed room, so a save of the rest is not refused over it. */}
           <Input name="expiresOn" type="date" defaultValue={values.expiresOn} readOnly={closed} />
         </Field>
         <Field label="Prepared for" hint="The company or people it greets at the top. Blank greets nobody.">
@@ -90,7 +85,7 @@ export function RoomSettingsForm({ roomId, manage, mail, values, closed = false 
                     defaultChecked={values.verifyEveryVisit}
                     disabled={!mail && !values.verifyEveryVisit}
                     label="Check their address on every visit"
-                    description={mail ? "A code to their own address each visit, so a forwarded link does not open." : "Needs email, which is not set up here."}
+                    description={mail ? "Each person's link already asks for a code on a browser it has not opened in. This asks at every visit too." : "Needs email, which is not set up here."}
                   />
                   <Field label="Company domains" hint="One per line, such as apex.co.za. Who can open the room is chosen in Share; these are the companies its link is for when it is for one company.">
                     <Textarea name="allowedDomains" rows={2} defaultValue={values.allowedDomains} />

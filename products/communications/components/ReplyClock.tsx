@@ -4,18 +4,6 @@ import { nowTagAlign } from "@/packages/brand/react/time-axis";
 import { clockTime } from "@codefox/shared/format";
 import { replyClock, waitedWords } from "./reply-clock";
 
-/**
- * Culpeo's instrument (den canon v9, §8): the reply clock, above the open
- * conversation's thread. From the visitor's unanswered message to the 1 hour
- * reply line and the 4 hour breach, with both late zones drawn as hairlines
- * that fill only once now has passed them.
- *
- * It draws no colour of its own. "Now" is the suite's one marker and is ink
- * and only ink (`NowLine`, canon §7.7); the wait is neutral, then the status
- * amber past the line, then the status ruby past four hours — the same three
- * steps the wait gauge takes in every row of the list, because they are the
- * same reading. The arithmetic is `reply-clock.ts`.
- */
 export function ReplyClock({
   since,
   now,

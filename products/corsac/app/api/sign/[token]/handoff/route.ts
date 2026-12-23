@@ -5,7 +5,6 @@ import { db } from "@/lib/db/client";
 
 const bodySchema = z.object({ fieldId: z.string() });
 
-/** Desktop mints a phone handoff for one of its own signature fields. */
 export async function POST(req: Request, ctx: { params: Promise<{ token: string }> }) {
   try {
     const { token } = await ctx.params;

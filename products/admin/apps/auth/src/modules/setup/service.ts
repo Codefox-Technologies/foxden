@@ -1,4 +1,4 @@
-import { SUITE_APPS } from "@codefox/shared/apps/registry.ts";
+import { originFor } from "@codefox/shared/apps/registry.ts";
 import type { AppId } from "@codefox/shared/contracts/events.ts";
 import { capabilitiesFor, configLine, providerItem, type ConfigItem } from "@codefox/shared/contracts/config-state.ts";
 import { canonicalSuiteFacts, suiteMembers } from "@codefox/shared/env/suite.ts";
@@ -7,22 +7,18 @@ import { db } from "@/db/client";
 import { loadStoredProviderKeys } from "@/modules/llm/keys";
 import { loadSuiteReadiness } from "@/modules/llm/readiness";
 import { readAppMirror, type AppMirror, type MirroredApp } from "@/modules/mirror/service";
+import { presentHere } from "@/lib/console-apps";
 import { productName } from "@/lib/workspace-products";
+import { sayOnce } from "./groups";
 
 /**
- * The Setup page's facts: for each installed product, what is configured, what is missing, what the missing thing
- * turns off, and the exact fix. The product's own words never travel; it reports statuses
- * (`@codefox/shared/contracts/config-state.ts`) and the sentences come from that module's one catalogue.
- *
- * Reads the products' mirror endpoints, never on their request path (see `modules/mirror/service.ts`).
+ * The product reports statuses only; the sentences come from the one catalogue in
+ * `@codefox/shared/contracts/config-state.ts`. Reads the products' mirrors, never on their request path.
  */
 
 export interface SetupLine {
   label: string;
-  /**
-   * ready: nothing to do. attention: something is off or half set. optional: an integration nobody has asked for
-   * (Google, Microsoft not connected): shown with what it turns off, but it does not count as a thing to set up.
-   */
+  /** `optional`: an integration nobody has asked for, which does not count as a thing to set up. */
   tone: "ready" | "attention" | "optional";
   state: string;
   /** What is switched off while it stays that way. Null when ready. */
@@ -36,22 +32,23 @@ export interface SetupProduct {
   name: string;
   /** Why there is nothing to read ("Fennec did not answer: ..."), or null when its facts came back. */
   unavailable: string | null;
-  /** How the product's mirror answered (null for Admin's own row): the bell tells "stopped answering" apart from "older version". */
+  /** Null for Admin's own row. The bell tells "stopped answering" apart from "older version". */
   mirror: AppMirror["status"] | null;
   lines: SetupLine[];
 }
 
-const MIRRORED: readonly MirroredApp[] = ["recall", "fennec", "corsac", "pampas", "communications", "cape", "library"];
+const MIRRORED: readonly MirroredApp[] = [
+  "recall", "fennec", "corsac", "pampas", "communications", "cape", "library",
+  "growth",
+  "sechura",
+];
 const nameOf = (app: AppId): string => productName(app);
 
 function toLine(item: ConfigItem, override?: { fix?: string; turnsOff?: string }): SetupLine {
   return configLine(item, { app: "admin" as AppId, name: "Admin" }, override);
 }
 
-/**
- * Admin's way in: Google, Microsoft or a sign-in link by mail. With none of the three nobody can sign in, and the
- * installer's own address cannot either, so it is the line an operator should see first.
- */
+/** With none of the three nobody can sign in, so it is the line an operator should see first. */
 function wayInLine(google: boolean, microsoft: boolean, mail: boolean): SetupLine {
   const ready = google || microsoft || mail;
   return toLine(
@@ -63,15 +60,14 @@ function wayInLine(google: boolean, microsoft: boolean, mail: boolean): SetupLin
   );
 }
 
-/** Admin's own row: the gateway's provider key and the mail it sends sign-in links with. */
 function adminProduct(providers: readonly string[]): SetupProduct {
   const facts = canonicalSuiteFacts("management", process.env);
   const items: SetupLine[] = [
     toLine(
       { id: "ai", status: providers.length ? "ready" : "missing", ...(providers.length ? { via: "own" as const } : {}) },
       {
-        turnsOff: "AI is off for every product on this box, because they all reach their model through this gateway",
-        fix: "Add a provider key under AI providers on the AI page",
+        turnsOff: "AI is off in every product, because they all reach their model through Admin",
+        fix: "Add a provider key on the AI page",
       },
     ),
     wayInLine(
@@ -83,11 +79,10 @@ function adminProduct(providers: readonly string[]): SetupProduct {
       { id: "email", status: emailSignInConfig() ? "ready" : "missing", ...(emailSignInConfig() ? { via: "own" as const } : {}) },
       { turnsOff: "Mail is off: Admin cannot send sign-in links, and nothing on this server can be emailed until it has a sender (Email on Server › Connections)" },
     ),
-    // The same Google client and Entra registration the whole suite uses; here they sign people in and read the
-    // Workspace or Microsoft 365 directory.
+    // The clients the whole suite uses; here they sign people in and read the directory.
     ...(["google", "microsoft"] as const).map((id) => {
       return toLine(providerItem(id, facts), {
-        turnsOff: `${id === "google" ? "Google Workspace" : "Microsoft 365"} sign-in and directory sync are off: nobody can sign in with it and its groups cannot grant product access`,
+        turnsOff: `${id === "google" ? "Google Workspace" : "Microsoft 365"} is off: nobody can sign in with it, be brought in from it, or connect a calendar or mailbox`,
       });
     }),
   ];
@@ -95,9 +90,8 @@ function adminProduct(providers: readonly string[]): SetupProduct {
 }
 
 /**
- * The tiers this gateway would refuse for each product: no key for the vendor its model routes to, or a model the
- * table does not know. The AI page's own readiness check (`modules/llm/readiness.ts`), so both pages say the same;
- * a switched-off product or a reached ceiling is that page's business, not setup. Optional tiers never count.
+ * The AI page's own check (`modules/llm/readiness.ts`), so both pages say the same. A switched-off product or
+ * a reached ceiling is that page's business, not setup. Optional tiers never count.
  */
 async function unservedTiers(providers: readonly string[]): Promise<Map<AppId, string[]>> {
   const rows = await loadSuiteReadiness(db, providers).catch(() => []);
@@ -105,8 +99,8 @@ async function unservedTiers(providers: readonly string[]): Promise<Map<AppId, s
 }
 
 /**
- * A product reports AI ready whenever it is wired to Admin, since it cannot see Admin's keys or routing. Admin can:
- * when its gateway would refuse the product's tiers, the line says so, with the fix on Admin's AI page.
+ * A product reports AI ready whenever it is wired to Admin, since it cannot see Admin's keys or routing. Admin
+ * can, so the line says when its gateway would refuse.
  */
 function honestAi(item: ConfigItem, unserved: readonly string[]): ConfigItem {
   if (item.id !== "ai" || item.status !== "ready" || unserved.length === 0) return item;
@@ -122,7 +116,7 @@ async function product(app: MirroredApp, unserved: readonly string[]): Promise<S
   if (!mirror.config) {
     return { app, name, unavailable: `${name} is running an older version that does not report its setup yet. Update it on Server › Products.`, mirror: mirror.status, lines: [] };
   }
-  // Only what the product uses: a build from before a row was dropped (Cape's email, which it never sends) still reports it.
+  // An old build may still report something its product no longer uses.
   const uses = capabilitiesFor(app);
   return { app, name, unavailable: null, mirror: mirror.status, lines: mirror.config.items.filter((raw) => uses.includes(raw.id)).map((raw) => {
     const i = honestAi(raw, unserved);
@@ -130,14 +124,20 @@ async function product(app: MirroredApp, unserved: readonly string[]): Promise<S
   }) };
 }
 
-/** The installed products: those `CODEFOX_SUITE` names, else every product Admin can place an origin for. */
-export async function readSetup(env: Record<string, string | undefined> = process.env): Promise<SetupProduct[]> {
+/**
+ * Those `CODEFOX_SUITE` names, else every product `originFor` places: an apex alone lists no product it does not
+ * place (`fromApex: false`).
+ */
+export function setupApps(env: Record<string, string | undefined> = process.env): MirroredApp[] {
   const named = suiteMembers(env);
-  const apps = MIRRORED.filter((app) => (named.size ? named.has(app) : Boolean(env[SUITE_APPS.find((a) => a.id === app)!.originEnvVar]?.trim() || env.CODEFOX_APEX?.trim())));
-  const providers = configuredProviders(await loadStoredProviderKeys(db).catch(() => undefined));
-  const unserved = await unservedTiers(providers);
-  return [adminProduct(providers), ...(await Promise.all(apps.map((app) => product(app, unserved.get(app) ?? []))))];
+  return MIRRORED.filter((app) => (named.size ? named.has(app) && presentHere(app, env) : originFor(app, env) !== null));
 }
 
-// How many things are left to finish: one count, beside the list it counts (`./groups`).
+export async function readSetup(env: Record<string, string | undefined> = process.env): Promise<SetupProduct[]> {
+  const apps = setupApps(env);
+  const providers = configuredProviders(await loadStoredProviderKeys(db).catch(() => undefined));
+  const unserved = await unservedTiers(providers);
+  return sayOnce([adminProduct(providers), ...(await Promise.all(apps.map((app) => product(app, unserved.get(app) ?? []))))]);
+}
+
 export { setupProblemCount } from "./groups";

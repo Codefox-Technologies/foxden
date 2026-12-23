@@ -6,17 +6,11 @@ import { writeAudit } from "@/modules/activities/service";
 import { dealHasOutstandingPayouts } from "./repository";
 import { kindEarns } from "@/modules/settings/option-lists";
 
-/** The four records a partner can be attributed to. */
 export type AttributableEntity = "lead" | "contact" | "company" | "deal";
 
 /**
- * The inheritance rule for a deal born from a lead (PRD §7):
- *
- *   deals.partner_id := lead.partner_id ?? contact.partner_id ?? company.partner_id
- *
- * Pure so the precedence + conflict logic has one runnable test. `conflict` is
- * true when more than one *distinct* non-null source names a partner — the deal
- * still takes the lead's (first in precedence), but is flagged for a human.
+ * lead.partner_id ?? contact.partner_id ?? company.partner_id. `conflict` is true when more than one
+ * distinct source names a partner: the deal still takes the first, but is flagged for a human.
  */
 export function resolveDealPartner(sources: {
   leadPartnerId: string | null;
@@ -30,15 +24,9 @@ export function resolveDealPartner(sources: {
 }
 
 /**
- * Who introduced the business behind a lead: the lead's own partner, else its
- * contact's, else its company's — gated to `referral` partners the way
- * setPartnerAttribution gates a direct credit, so a partner reclassified to
- * delivery/technology after the fact is never newly credited.
- *
- * Shared because a lead reaches a deal two ways now: qualifying it mints one,
- * attaching it to an existing one joins it (addDealContact). A referral that
- * survived only the first route would be a commission nobody paid. The raw
- * sources come back so the caller can audit the disagreement it flags.
+ * The lead's partner, else its contact's, else its company's, and only one whose kind earns. Both ways a
+ * lead reaches a deal must call it (qualifying it, and addDealContact), or a referral is a commission
+ * nobody pays. The raw sources come back so the caller can audit a disagreement.
  */
 export async function referralPartnerForLead(
   tx: DbOrTx,
@@ -78,7 +66,7 @@ export async function referralPartnerForLead(
   const kind = (
     await tx.select({ kind: partners.kind }).from(partners).where(eq(partners.id, partnerId)).limit(1)
   )[0]?.kind;
-  // Only a kind that earns credits a deal (the kind's role, migration 0175).
+  // Only a kind that earns credits a deal.
   if (!kind || !(await kindEarns(tx, kind))) return { partnerId: null, conflict: false, sources };
   return { partnerId, conflict, sources };
 }
@@ -129,11 +117,9 @@ async function writePartnerId(
       await tx.update(companies).set({ partnerId, updatedAt: now }).where(eq(companies.id, id));
       return;
     case "deal":
-      // Explicitly choosing (or clearing) a deal's partner resolves any convert-time
-      // conflict flag — a human has now decided who is credited. When the credited
-      // partner actually CHANGES (or is cleared), the agreed percentage no longer
-      // belongs to anyone: reset it to 0/unconfirmed so a rate is never silently
-      // carried onto a different partner (PRD §7, AC #9).
+      // A human has now decided who is credited, so the conflict flag clears. When the partner changes or is
+      // cleared, the agreed percentage resets to 0 and unconfirmed: a rate is never carried onto a different
+      // partner.
       await tx
         .update(deals)
         .set({
@@ -150,18 +136,9 @@ async function writePartnerId(
 }
 
 /**
- * Every reason a partner may NOT be credited with introducing a record, in one
- * place, checked against the record's own two sides.
- *
- * Extracted rather than duplicated because there are now TWO write paths into
- * `partner_id` — this one, where a member picks a partner on a record that
- * already exists, and `createInboundLead`, where a partner submits a referral
- * through the portal and the lead is born credited (Phase 3, S-3). A second copy
- * of these four checks is a second place for them to drift, and the drift would
- * be invisible: the portal path would simply be more permissive than the screen.
- *
- * Throws rather than returning a verdict, because every caller's honest answer
- * to a refusal is to stop.
+ * The one place for every reason a partner may not be credited with a record. Both write paths use it: a
+ * member picking a partner, and `createInboundLead` for a portal referral. Throws, because every caller
+ * has to stop on a refusal.
  */
 export async function assertPartnerCanBeCredited(
   tx: DbOrTx,
@@ -184,11 +161,8 @@ export async function assertPartnerCanBeCredited(
   if (partner.status !== "active" && partner.status !== "pending") {
     throw new Error("partner_not_attributable");
   }
-  // Only a partner whose kind earns introduces business (Bastian #4; the kind's
-  // role since migration 0175, referral out of the box): delivery / technology
-  // partners never earn a referral, so they can't be credited as an introducer.
-  // Enforced at the write boundary (not just the picker) so the MCP tool, the
-  // server action and the portal can't bypass it.
+  // Only a partner whose kind earns can be credited. Enforced here, not only in the picker, so the MCP tool,
+  // the server action and the portal cannot bypass it.
   if (!(await kindEarns(tx, partner.kind))) throw new Error("partner_not_referral");
   // A partner is never the introducer of their own contact or company.
   if (record.contactId && record.contactId === partner.contactId) {
@@ -198,19 +172,10 @@ export async function assertPartnerCanBeCredited(
     throw new Error("partner_own_company");
   }
 
-  // Somebody else already introduced this person or this company.
-  //
-  // This never mattered while `leads.partner_id` had one writer: a member
-  // pressing a button on a record in front of them can see whose name is
-  // already on the contact. It matters now, because an external party can
-  // create the row — and `createOrMergeContact` MERGES onto an existing contact
-  // rather than creating one, so a second partner naming somebody a rival
-  // introduced six months ago would have been credited with them on a fresh
-  // lead, without anything on screen disagreeing.
-  //
-  // Flagged rather than silently overwritten: both callers turn this into an
-  // unattributed, conflicted record that a human resolves, which is the same
-  // answer the fold path gives for the same question.
+  // Somebody else already introduced this person or company. An outside partner can create the row, and
+  // `createOrMergeContact` merges onto an existing contact, so without this they would be credited with a
+  // rival's introduction. Both callers turn it into an unattributed, conflicted record that a human
+  // resolves.
   const claimed = await Promise.all([
     record.contactId
       ? tx.select({ partnerId: contacts.partnerId }).from(contacts).where(eq(contacts.id, record.contactId)).limit(1)
@@ -229,18 +194,10 @@ export async function assertPartnerCanBeCredited(
 }
 
 /**
- * Attribute a partner to a lead, contact, company or deal — or clear it
- * (`partnerId: null`). Rules (PRD §7):
- * - Only `active`/`pending` partners can be *newly* attributed. An `ended`
- *   partner keeps any existing attribution but cannot be freshly set here.
- * - A partner is never the introducer of *their own* contact or company.
- * - Attribution never sets a percentage — it only records who introduced the
- *   record. Every write is audited in the caller's transaction.
- *
- * Setting attribution is open to any authenticated user (PRD §12) — with one
- * exception, below: on a deal, changing the credited partner *destroys* the
- * agreed percentage, and that is a different act from recording who introduced
- * something.
+ * Any signed-in user may set who introduced a record, in the caller's transaction, audited. Only `active`
+ * or `pending` partners can be newly attributed; an `ended` one keeps what it has. It never sets a
+ * percentage, but on a deal, changing the credited partner destroys the agreed one, so that has its own
+ * guards below.
  */
 export async function setPartnerAttribution(
   tx: DbOrTx,
@@ -255,11 +212,8 @@ export async function setPartnerAttribution(
     if (entity === "contact") sides = { contactId: entityId, companyId: null };
     else if (entity === "company") sides = { contactId: null, companyId: entityId };
     else {
-      // A lead and a deal are checked identically, against BOTH of the record's
-      // sides. The lead branch used to compare only the contact, which made it a
-      // way around the company check: attribute the partner to a lead at their
-      // own company, qualify it, and `resolveDealPartner` copies the partner
-      // straight onto the deal, where attributing it directly is refused.
+      // Checked against both of the record's sides, for a lead too: `resolveDealPartner` copies a lead's partner
+      // onto the deal, so a lead must not be a way around the company check.
       const table = entity === "lead" ? leads : deals;
       const record = (
         await tx
@@ -275,22 +229,12 @@ export async function setPartnerAttribution(
 
   const before = await readPartnerId(tx, entity, entityId);
   if (before === undefined) throw new Error("entity_not_found");
-  // A deal whose credited partner changes (or clears) must not keep the old
-  // agreed percentage — see writePartnerId.
   const resetSplit = entity === "deal" && before !== partnerId;
 
   if (resetSplit) {
-    // The picker is a second door onto an edit `confirmPartnerPercentage`
-    // guards, and it had neither of that function's guards. Changing the
-    // credited partner here resets `partner_pct` and clears the confirmation,
-    // so a member who is neither an admin nor the deal's owner could erase a
-    // negotiated, confirmed rate on a deal that had already paid out, with
-    // nothing on screen and only an audit row to reconstruct it from.
-    // `for update` because both branches below decide on state another
-    // transaction can be changing right now: a concurrent
-    // `confirmPartnerPercentage` or `recordPartnerPayout` landing between this
-    // SELECT and the write would be erased by a caller this guard would have
-    // refused. Locking the deal row makes those serialize on it.
+    // Changing the credited partner clears a confirmed percentage, so this needs the guards
+    // `confirmPartnerPercentage` has. `for update`, because a concurrent `confirmPartnerPercentage` or
+    // `recordPartnerPayout` landing before the write would be erased.
     const deal = (
       await tx
         .select({ ownerId: deals.ownerId, confirmedAt: deals.partnerPctConfirmedAt })
@@ -300,29 +244,15 @@ export async function setPartnerAttribution(
         .limit(1)
     )[0];
 
-    // Authorization is about destroying a CONFIRMED rate — an unconfirmed deal
-    // stays open to anybody, per PRD §12.
+    // Only for a confirmed rate: an unconfirmed deal stays open to anybody.
     if (deal?.confirmedAt && actor.role !== "admin" && deal.ownerId !== actor.userId) {
       throw new Error("forbidden");
     }
 
-    // Payouts are a separate question and deliberately NOT nested under the
-    // confirmation. `recordPartnerPayout` never requires a confirmed percentage
-    // — it needs an attributed partner and an admin-or-owner caller — so a deal
-    // can carry payouts with `partner_pct_confirmed_at` still null, and that
-    // deal was exactly as re-pointable as one with no money against it at all.
-    //
-    // Refused outright rather than gated behind a confirmation: re-pointing the
-    // deal does NOT move its payout rows — they keep naming the partner who was
-    // paid — so allowing it would leave the ledger crediting one partner and the
-    // deal crediting another. Correcting a wrong attribution after a payment
-    // means clawing the payment back first, which the deal page already does.
-    //
-    // OUTSTANDING, not "has any". A clawback is a negative row, never a
-    // deletion, so a row count stays true forever and the remedy this refusal
-    // names could never satisfy it — the deal would be stuck crediting the
-    // wrong partner with no way out but hand-written SQL. Netting to zero per
-    // currency is what "the money came back" actually looks like.
+    // Asked apart from the confirmation, because `recordPartnerPayout` never needs a confirmed percentage.
+    // Payout rows keep naming the partner who was paid, so re-pointing the deal would credit two partners: the
+    // payment has to be clawed back first. Outstanding, not "has any": a clawback is a negative row, never a
+    // deletion, so only netting to zero per currency shows the money came back.
     if (await dealHasOutstandingPayouts(tx, entityId)) {
       throw new Error("payouts_exist");
     }

@@ -13,19 +13,21 @@ import { companySizeBands, type HeadcountBand } from "@/modules/settings/picklis
 import { cap } from "./capture-util";
 import { canonicalLinkedin, isLinkedinCompanyUrl } from "./linkedin-url";
 
-/** A LinkedIn company page as scraped by the extension (all fields untrusted). */
+/** As scraped by the extension: every field is untrusted. */
 interface CapturedCompany {
   url: string;
   name?: string;
   industry?: string;
   location?: string;
-  /** LinkedIn's raw size label, e.g. "501-1K employees" — parsed to a band here. */
+  /** LinkedIn's raw label ("501-1K employees"). */
   size?: string;
   website?: string;
   tagline?: string;
   about?: string;
-  /** Provider ids the extension definitively consulted (hit or miss). "lusha"
-   * present ⇒ skip the server-side Lusha enrich — it would charge again. */
+  /**
+   * Provider ids the extension already asked, hit or miss. With "lusha" here the server-side enrich is
+   * skipped: it would charge again.
+   */
   providers?: string[];
 }
 
@@ -46,7 +48,7 @@ type CompanyCaptureResult =
 
 const blank = (v: string | null | undefined) => !v || v.trim() === "";
 
-/** Fallback "nothing is set yet" snapshot (a row we just inserted, or a lost read). */
+/** For a row just inserted, or a lost read. */
 const EMPTY_COMPANY = {
   website: null,
   notes: null,
@@ -56,14 +58,12 @@ const EMPTY_COMPANY = {
   location: null,
 } as const;
 
-export { isLinkedinCompanyUrl } from "./linkedin-url";
 
-/** Tagline + overview → the company's notes blob (capped). */
 function composeNotes(input: CompanyCaptureInput): string | undefined {
   return cap([cap(input.tagline, 300), cap(input.about, 4000)].filter(Boolean).join("\n\n"), 8000);
 }
 
-/** Fill-blanks patch from the scrape — never overwrites what's already there. */
+/** Never overwrites what is already there. */
 function fillPatch(
   input: CompanyCaptureInput,
   existing: {
@@ -100,25 +100,20 @@ function fillPatch(
 }
 
 /**
- * Capture a LinkedIn COMPANY page into the CRM as a Company. Mirrors the person
- * capture: dedup first (canonical LinkedIn URL, then normalized name — most
- * existing rows were auto-created from a lead's typed company name and have no
- * LinkedIn URL, so the name fallback stops us duplicating a known account and
- * stamps the URL on for next time), otherwise create it pre-filled with the
- * scrape and enrich from Lusha. Enrichment queries by website domain (or name),
- * which is why the scraped website is persisted BEFORE enriching.
+ * Dedups by the canonical LinkedIn URL, then by normalized name, because most rows were made from a lead's
+ * typed company name and have no URL. The scraped website is saved before enriching, because the
+ * enrichment looks up by it.
  */
 export async function captureCompanyFromLinkedin(
   input: CompanyCaptureInput,
 ): Promise<CompanyCaptureResult> {
   if (!isLinkedinCompanyUrl(input.url)) return { ok: false, reason: "invalid_url" };
-  const linkedinUrl = canonicalLinkedin(input.url); // bounded to 300 at the chokepoint
+  const linkedinUrl = canonicalLinkedin(input.url);
   const name = cap(input.name, 200);
   if (!name) return { ok: false, reason: "no_name" };
-  // The team's size bands, by the headcount each starts from (PLAT-16).
   const bands = await companySizeBands(db);
 
-  // 1. Known by LinkedIn URL → fill blanks only, no duplicate, no credits.
+  // 1. Known by LinkedIn URL: fill blanks only, no credits.
   const byUrl = await findCompanyByLinkedin(db, linkedinUrl);
   if (byUrl) {
     const { patch, filled } = fillPatch(input, byUrl, linkedinUrl, bands);
@@ -128,8 +123,7 @@ export async function captureCompanyFromLinkedin(
     return { ok: true, alreadyExisted: true, companyId: byUrl.id, filled };
   }
 
-  // 2. Known by name (the common case — created from a lead's company) → fill
-  //    blanks and stamp the LinkedIn URL so the next capture short-circuits above.
+  // 2. Known by name: fill blanks and stamp the LinkedIn URL, so the next capture stops above.
   const normalized = normalizeCompanyName(name);
   const byName = normalized ? await findCompanyByNormalizedName(db, normalized) : null;
   if (byName) {
@@ -140,22 +134,18 @@ export async function captureCompanyFromLinkedin(
     return { ok: true, alreadyExisted: true, companyId: byName.id, filled };
   }
 
-  // 3. New company — create it pre-filled from the scrape, then enrich.
+  // 3. New: create it from the scrape, then enrich.
   const companyId = await db.transaction(async (tx) => {
     const id = await findOrCreateCompany(tx, name, { website: cap(input.website, 500) ?? null });
-    // Re-read the row rather than assuming it was inserted: findOrCreateCompany
-    // re-runs the normalized-name lookup inside the transaction, so it can return a
-    // row created between our check above and here. Patching against the REAL row
-    // keeps this fill-blanks either way instead of overwriting a live company.
+    // findOrCreateCompany looks the name up again inside the transaction and can return a row created since
+    // the check above. Patch against the real row, so a live company is only ever filled, not overwritten.
     const [row] = await tx.select().from(companies).where(eq(companies.id, id)).limit(1);
     const { patch } = fillPatch(input, row ?? EMPTY_COMPANY, linkedinUrl, bands);
     if (Object.keys(patch).length > 0) await updateCompany(tx, id, patch, input.actorUserId);
     return id;
   });
 
-  // The extension already asked Lusha with its own key → a server re-ask would
-  // charge the same account again for the same answer. The company above already
-  // carries everything the panel found.
+  // The extension already asked Lusha on the same account: asking again would charge again.
   if (input.providers?.includes("lusha")) {
     return {
       ok: true,
@@ -168,8 +158,7 @@ export async function captureCompanyFromLinkedin(
     };
   }
 
-  // Enrich by the persisted website/name. Degrade gracefully — a Lusha miss leaves
-  // the pre-filled company intact rather than failing the capture.
+  // A Lusha miss leaves the company intact rather than failing the capture.
   try {
     const enriched = await enrichCompany({ companyId, actorUserId: input.actorUserId });
     if (enriched.ok) {

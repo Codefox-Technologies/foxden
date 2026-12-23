@@ -19,11 +19,9 @@ import { useKeydown } from "./use-keydown";
 export { isPathActive, pickActive } from "./rail-state";
 
 /**
- * The suite's operator rail behind every den shell, wearing `css/shell.css`;
- * a product passes only what differs (destinations, marks, bell, slots).
- * Stored preferences apply after mount and `ready` enables transitions only
- * then, so a collapsed rail does not animate shut on every load. `RailItem`'s
- * `href`/`label` also feed the palette's `g` jumps and Pages section.
+ * The operator rail behind every den shell; a product passes only what differs. Stored preferences apply after
+ * mount and `ready` enables transitions only then, so a collapsed rail does not animate shut on every load.
+ * `RailItem`'s `href`/`label` also feed the palette's `g` jumps.
  */
 
 export interface RailItem {
@@ -38,19 +36,13 @@ export interface RailItem {
   /** A quiet count or marker after the label; hidden in the icon column. */
   badge?: ReactNode;
   /**
-   * A reading at the far end of the row — a count, a live glyph. Unlike
-   * `badge` it stays drawn in the icon column, on the icon's corner, so a
-   * state that must not go unseen (Cape's live call) survives the collapse.
-   * The product draws it and decides what it says to assistive tech.
+   * A reading at the far end of the row. Unlike `badge` it stays drawn in the icon column, so a state that must not
+   * go unseen (a live call) survives the collapse. The product decides what it says to assistive tech.
    */
   trailing?: ReactNode;
-  /**
-   * The row's own menu (a ⋯ the product draws, with its trigger): beside the
-   * link rather than in it, shown on hover and focus like the pin, and not
-   * in the icon column.
-   */
+  /** The row's own menu: beside the link rather than in it, shown on hover and focus, and not in the icon column. */
   menu?: ReactNode;
-  /** Claims this row's `g` letter, as `Destination.key` does for `SuiteKeys`; `false` takes none (a capped group of things, canon 4.2). */
+  /** Claims this row's `g` letter; `false` takes none. */
   key?: string | false;
 }
 
@@ -67,13 +59,13 @@ export interface RailGroup {
   defaultClosed?: boolean;
   /** Pin this group's items first inside the group, without moving the navigation. */
   pinWithinGroup?: boolean;
+  /** Drawn under the nav, above the foot: it stays in view while the other groups scroll. */
+  foot?: boolean;
 }
 
 /**
- * A product's own block placed among the groups, in the rail's order and
- * inside the nav that scrolls: a page tree, with a group (a capped
- * `thingsGroup` too) before or after it. Handed what the slots are handed. Its
- * rows keep their own keys: the nav's arrow keys stand aside inside it.
+ * A product's own block among the groups, inside the nav that scrolls. Its rows keep their own keys: the nav's
+ * arrow keys stand aside inside it.
  */
 export interface RailSection {
   /** Stable id, unique among the groups. */
@@ -83,11 +75,8 @@ export interface RailSection {
 }
 
 /**
- * What a section is handed: the slots' state, and `rows`, which draws a
- * group's rows in the rail's own markup inside the section, under a heading
- * the product draws (a capped group of things that folds as the product's
- * sections do). The group's label names them, they take no `g` letter, and
- * the nav's arrow keys walk them among themselves.
+ * The slots' state, and `rows`, which draws a group's rows in the rail's own markup under a heading the product
+ * draws. The group's label names them, they take no `g` letter, and arrow keys walk them among themselves.
  */
 export type RailSectionState = RailSlotState & {
   /** The group's rows, as the rail draws a group's rows. */
@@ -95,6 +84,7 @@ export type RailSectionState = RailSlotState & {
 };
 
 const isSection = (group: RailGroup | RailSection): group is RailSection => "section" in group;
+const atFoot = (group: RailGroup | RailSection) => !isSection(group) && !!group.foot;
 
 export interface RailProps {
   /** Accessible name for the product navigation. */
@@ -124,10 +114,7 @@ export interface RailProps {
     name?: string | null;
     /** Role text beneath the account name. */
     role: string;
-    /**
-     * The suite's Owner (`AccountFace.owner`, from Admin's people profile): the block reads "Owner" instead of `role`,
-     * the one rule `accountChip` states, so every product says the same word for the same person.
-     */
+    /** The suite's Owner (`AccountFace.owner`): the block reads "Owner" instead of `role`, as `accountChip` does. */
     owner?: boolean;
     /** Form destination or server action used to end the session. */
     signOutAction: string | ((formData: FormData) => void | Promise<void>);
@@ -135,14 +122,11 @@ export interface RailProps {
     signOutLabel?: string;
     /** Icon controls drawn beside sign-out (the appearance menu), so a product needs no row of its own for them. */
     controls?: ReactNode;
-    /**
-     * The person's photo (Admin's profile photo when the product is connected). A missing or failed image keeps
-     * the initials, so an expired link never paints a broken-image glyph.
-     */
+    /** The person's photo. A missing or failed image keeps the initials. */
     image?: string | null;
     /**
-     * Where the face and name lead: the person's one profile page (Admin's `/profile` when connected, the
-     * product's own page alone). Absent, the block is not a link.
+     * Where the face and name lead: Admin's `/profile` when connected, the product's own page alone. Absent, the block
+     * is not a link.
      */
     profileHref?: string | null;
     /** The link's label for a screen reader and a tooltip; defaults to "Your profile". */
@@ -189,6 +173,18 @@ export interface RailProps {
    * that does not ask renders exactly as before.
    */
   goKeys?: boolean;
+  /**
+   * A nav longer than its window fades its rows at an edge with more past it, as deep as what is past (up to a row),
+   * so it says it scrolls before anyone tries, and the current row arrives clear of the fade. Off by default: a rail
+   * whose own block pins rows at its edges (Library's headings) keeps its own edges.
+   */
+  fadeEdges?: boolean;
+  /**
+   * The page is an editor (a composer, a builder, a canvas): the rail starts as the icon column so the work has the
+   * window, whatever the person keeps on other pages. A person's toggle here is remembered for editors alone, under
+   * this product's own key, and never changes the suite's shared collapse; off an editor the rail is as they left it.
+   */
+  fold?: boolean;
   /** Content fragment, for example "#main". Import css/kit.css for its focus look. */
   skipTo?: string;
   /**
@@ -201,8 +197,7 @@ export interface RailProps {
   fox?: boolean;
 }
 
-/** What a slot is handed. `closeDrawer` is for a slot whose rows are not links
- *  (a navigation closes the drawer on its own; picking a row in place does not). */
+/** `closeDrawer` is for a slot whose rows are not links: a navigation closes the drawer on its own. */
 export type RailSlotState = {
   /** Whether the desktop rail is showing its compact icon column. */
   collapsed: boolean;
@@ -212,7 +207,6 @@ export type RailSlotState = {
 
 const DESKTOP = "(min-width: 900px)";
 
-/** A sidebar: the rail's own shape, so the control reads as "the side panel" at a glance. */
 const IconSidebar = (
   <svg data-ico="sidebar" viewBox="0 0 24 24" width={18} height={18} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
     <rect x="3" y="3" width="18" height="18" rx="2" />
@@ -279,6 +273,8 @@ export function Rail({
   footerExtra,
   width = RAIL_WIDTH,
   goKeys = false,
+  fadeEdges = false,
+  fold = false,
   skipTo,
   fox = false,
 }: RailProps) {
@@ -297,28 +293,35 @@ export function Rail({
   const collapsedRef = useRef(collapsed);
   collapsedRef.current = collapsed;
 
+  // An editor keeps its own fold (`fold`): folded until the person opens it there, apart from the suite's value.
+  const foldKey = `${keys.collapsed}-editor`;
+  const storedCollapse = useCallback(
+    () => (fold ? safeLocal.get(foldKey) !== "0" : parseFlag(railCollapsedStore.get(keys.collapsed))),
+    [fold, foldKey, keys.collapsed],
+  );
   useEffect(() => {
-    setCollapsed(parseFlag(railCollapsedStore.get(keys.collapsed)));
+    setCollapsed(storedCollapse());
     setClosed(parseList(safeLocal.get(keys.closed)));
     setPinned(parseList(safeLocal.get(keys.pinned)));
     // Two frames, so the restored width lands before transitions come on.
     const id = requestAnimationFrame(() => requestAnimationFrame(() => setReady(true)));
     // Collapsed in another product while this tab was in the background: follow it on return.
-    const back = () => document.visibilityState === "visible" && setCollapsed(parseFlag(railCollapsedStore.get(keys.collapsed)));
+    const back = () => document.visibilityState === "visible" && setCollapsed(storedCollapse());
     document.addEventListener("visibilitychange", back);
     return () => {
       cancelAnimationFrame(id);
       document.removeEventListener("visibilitychange", back);
     };
-  }, [keys.collapsed, keys.closed, keys.pinned]);
+  }, [storedCollapse, keys.closed, keys.pinned]);
 
   const toggleCollapsed = useCallback(
     () =>
       setCollapsed((c) => {
-        railCollapsedStore.set(keys.collapsed, c ? "0" : "1");
+        if (fold) safeLocal.set(foldKey, c ? "0" : "1");
+        else railCollapsedStore.set(keys.collapsed, c ? "0" : "1");
         return !c;
       }),
-    [keys.collapsed],
+    [fold, foldKey, keys.collapsed],
   );
   const toggleGroup = (id: string) =>
     setClosed((list) => {
@@ -350,17 +353,32 @@ export function Rail({
 
   useEffect(() => setOpen(false), [pathname]);
 
-  // The current page never scrolls out of the rail (H1): a long product list on a laptop-height
-  // screen put the current row below the nav's fold. On arrival the nav, and only the nav, brings it into view.
+  // The pressed row lights at once; the page arriving settles it, and a press that leads nowhere gives the mark
+  // back.
+  const [pressed, setPressed] = useState<string | null>(null);
+  useEffect(() => setPressed(null), [pathname]);
   useEffect(() => {
-    const nav = railRef.current?.querySelector<HTMLElement>(".fx-rail-nav");
-    const current = nav?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (!nav || !current) return;
-    const box = nav.getBoundingClientRect();
-    const row = current.getBoundingClientRect();
-    if (row.top < box.top) nav.scrollTop -= box.top - row.top + 12;
-    else if (row.bottom > box.bottom) nav.scrollTop += row.bottom - box.bottom + 12;
-  }, [pathname]);
+    if (pressed === null) return;
+    const gaveUp = setTimeout(() => setPressed(null), 8000);
+    return () => clearTimeout(gaveUp);
+  }, [pressed]);
+
+  // The current page never scrolls out of the rail. On arrival the nav, and only the nav, brings it into view, clear
+  // of the `fadeEdges` fade (shell.css, 40px), and in the phone's drawer too, which is laid out off-screen while
+  // shut.
+  useEffect(() => {
+    for (const holder of fadeEdges ? [railRef.current, drawerRef.current] : [railRef.current]) {
+      const nav = holder?.querySelector<HTMLElement>(".fx-rail-nav");
+      const current = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+      if (!nav || !current) continue;
+      const box = nav.getBoundingClientRect();
+      const row = current.getBoundingClientRect();
+      // Clear of the fade's edge, or 12px past the nav's own edge.
+      const [room, past] = fadeEdges ? [48, 0] : [0, 12];
+      if (row.top < box.top + room) nav.scrollTop -= box.top + room - row.top + past;
+      else if (row.bottom > box.bottom - room) nav.scrollTop += row.bottom - (box.bottom - room) + past;
+    }
+  }, [pathname, fadeEdges]);
 
   // Left open across a resize to desktop, the drawer's scrim would cover the page.
   useEffect(() => {
@@ -377,10 +395,9 @@ export function Rail({
     wasOpen.current = open;
   }, [open]);
 
-  // The open drawer is modal: everything beside it, at every level up to <body>, is inert while it is open, so
-  // Tab cannot walk out onto the page beneath (it did, on the 16th press in Library at 390px, with the menu
-  // button still saying expanded). The scrim stays live, so a tap beside the drawer still closes it; only what
-  // this effect made inert is given back.
+  // The open drawer is modal: everything beside it, up to <body>, is inert, so Tab cannot walk out onto the page
+  // beneath. The scrim stays live, so a tap beside it still closes it. Only what this effect made inert is given
+  // back.
   useEffect(() => {
     const drawer = drawerRef.current;
     if (!open || !drawer) return;
@@ -394,9 +411,8 @@ export function Rail({
     return () => made.forEach((element) => element.removeAttribute("inert"));
   }, [open]);
 
-  // Inside the modal drawer: Escape and [ close it (the window listener stands down while a modal is open, and the
-  // drawer is one), and Tab wraps from its last control to its first and back. A key meant for a dialog or popover
-  // opened from the drawer is that overlay's.
+  // Escape and [ close the drawer (the window listener stands down while a modal is open), and Tab wraps. A key
+  // meant for a dialog or popover opened from the drawer is that overlay's.
   const onDrawerKey = (event: ReactKeyboardEvent<HTMLElement>) => {
     const drawer = drawerRef.current;
     if (!open || !drawer || event.defaultPrevented) return;
@@ -442,12 +458,16 @@ export function Rail({
 
   const row = (item: RailItem, group: RailGroup) => {
     const letter = letterOf?.get(item.href);
+    const lit = pressed === null ? item.active : item.href === pressed;
     const link = (
       <Link
         key={item.href}
         href={item.href}
         aria-current={item.active ? "page" : undefined}
-        className={`fx-rail-link${item.active ? " fx-rail-link-active" : ""}`}
+        className={`fx-rail-link${lit ? " fx-rail-link-active" : ""}`}
+        onClick={(event) => {
+          if (!item.active && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) setPressed(item.href);
+        }}
         title={letter ? goTitle(item.label, letter, words) : collapsed ? item.label : undefined}
         {...(letter ? { "aria-keyshortcuts": `g ${letter}` } : {})}
       >
@@ -490,72 +510,77 @@ export function Rail({
   const slot = (folded: boolean): RailSlotState => ({ collapsed: folded, closeDrawer: () => setOpen(false) });
   const nav = (idPrefix: string, state: RailSlotState) => (
     // Unlabelled: the <aside> carries the name; labelling both reads it twice.
-    <nav className="fx-rail-nav" onKeyDown={onNavKeyDown}>
-      {shown.map((group, i) => {
-        if (isSection(group))
-          return (
-            <div key={group.id} className="fx-rail-group" data-rail-section="">
-              {group.section({
-                ...state,
-                rows: (drawn) => (
-                  <div role="group" aria-label={drawn.label} data-rail-rows="">
-                    {drawn.items.map((item) => row(item, drawn))}
-                  </div>
-                ),
-              })}
-            </div>
-          );
-        const id = group.id ?? group.label ?? String(i);
-        const foldable = !!group.collapsible && !!group.label;
-        const isOpen = !foldable || isGroupOpen(closed, id, { collapsed, defaultClosed: group.defaultClosed });
-        const bodyId = `${idPrefix}-group-${id.replace(/\W+/g, "-")}`;
-        return (
-          // The group's aria-label is announced; the visible label is aria-hidden.
-          <div key={id} className="fx-rail-group" role={group.label ? "group" : undefined} aria-label={group.label}>
-            {foldable ? (
-              <button
-                type="button"
-                className="fx-rail-group-label fx-rail-group-toggle"
-                aria-expanded={isOpen}
-                aria-controls={bodyId}
-                tabIndex={collapsed ? -1 : undefined}
-                onClick={() => toggleGroup(id)}
-              >
-                <span>{group.label}</span>
-                {!isOpen && group.items.some((item) => item.active) && (
-                  <span className="fx-rail-group-dot" title={m.currentInside} />
-                )}
-                <span className="fx-rail-group-chevron">{IconFold}</span>
-              </button>
-            ) : (
-              group.label && (
-                <div className="fx-rail-group-label" aria-hidden="true">
-                  {group.label}
-                </div>
-              )
-            )}
-            <div id={bodyId} hidden={!isOpen}>
-              {group.items.map((item) => row(item, group))}
-            </div>
-          </div>
-        );
-      })}
-    </nav>
+    <>
+      <nav className={fadeEdges ? "fx-rail-nav fx-rail-nav-fades" : "fx-rail-nav"} onKeyDown={onNavKeyDown}>
+        {shown.filter((group) => !atFoot(group)).map(draw(idPrefix, state))}
+      </nav>
+      {shown.some(atFoot) && (
+        <nav className="fx-rail-nav fx-rail-nav-foot" onKeyDown={onNavKeyDown}>
+          {shown.filter(atFoot).map(draw(idPrefix, state))}
+        </nav>
+      )}
+    </>
   );
+  const draw = (idPrefix: string, state: RailSlotState) => (group: RailGroup | RailSection) => {
+    if (isSection(group))
+      return (
+        <div key={group.id} className="fx-rail-group" data-rail-section="">
+          {group.section({
+            ...state,
+            rows: (drawn) => (
+              <div role="group" aria-label={drawn.label} data-rail-rows="">
+                {drawn.items.map((item) => row(item, drawn))}
+              </div>
+            ),
+          })}
+        </div>
+      );
+    const id = group.id ?? group.label ?? String(shown.indexOf(group));
+    const foldable = !!group.collapsible && !!group.label;
+    const isOpen = !foldable || isGroupOpen(closed, id, { collapsed, defaultClosed: group.defaultClosed });
+    const bodyId = `${idPrefix}-group-${id.replace(/\W+/g, "-")}`;
+    return (
+      // The group's aria-label is announced; the visible label is aria-hidden.
+      <div key={id} className="fx-rail-group" role={group.label ? "group" : undefined} aria-label={group.label}>
+        {foldable ? (
+          <button
+            type="button"
+            className="fx-rail-group-label fx-rail-group-toggle"
+            aria-expanded={isOpen}
+            aria-controls={bodyId}
+            tabIndex={collapsed ? -1 : undefined}
+            onClick={() => toggleGroup(id)}
+          >
+            <span>{group.label}</span>
+            {!isOpen && group.items.some((item) => item.active) && (
+              <span className="fx-rail-group-dot" title={m.currentInside} />
+            )}
+            <span className="fx-rail-group-chevron">{IconFold}</span>
+          </button>
+        ) : (
+          group.label && (
+            <div className="fx-rail-group-label" aria-hidden="true">
+              {group.label}
+            </div>
+          )
+        )}
+        <div id={bodyId} hidden={!isOpen}>
+          {group.items.map((item) => row(item, group))}
+        </div>
+      </div>
+    );
+  };
 
   const signOutLabel = account?.signOutLabel ?? m.signOut;
-  // The drawer is never the icon column, even while the rail behind it is.
-  // The fox lives in the expanded rail's block only: one fox celebrating is
-  // plenty, the drawer is shut nearly all the time, and the icon column has
-  // no room for a flip that does not cover an icon.
+  // The drawer is never the icon column, even while the rail behind it is. The fox lives in the expanded rail's
+  // block only.
   const accountBlock = (folded: boolean, perch = false) => (
     <>
       {footerExtra && <div className="fx-rail-foot">{footerExtra(slot(folded))}</div>}
       {account && <div className="fx-rail-account" style={fox && perch ? { position: "relative" } : undefined}>
         {fox && perch && !folded && (
-          // Clipped at the block's top edge, so it rises from behind it. Set
-          // in from the right, so its flip passes between a row's label and
-          // its g key rather than over either.
+          // Clipped at the block's top edge, so it rises from behind it. Set in from the right, so its flip covers neither a
+          // row's label nor its g key.
           <span aria-hidden style={{ position: "absolute", right: 40, bottom: "100%", clipPath: "inset(-48px -24px 0 -24px)", pointerEvents: "none" }}>
             <Fox moment="success" behind celebrates="once" size={28} />
           </span>
@@ -637,8 +662,7 @@ export function Rail({
             {IconSidebar}
           </button>
         </div>
-        {/* The collapse control moved up to the logo's row as a sidebar icon, so the row under the logo
-            is the search and the bell alone, with room between them. */}
+        {/* The collapse control sits in the logo's row, so the row under it is the search and the bell alone. */}
         <div className="fx-rail-tools">
           {beforeNav && <div className="fx-rail-before">{beforeNav(slot(collapsed))}</div>}
           {headExtra}
@@ -681,8 +705,7 @@ export function Rail({
 
       <div className={`fx-scrim${open ? " fx-scrim-open" : ""}`} onClick={() => setOpen(false)} aria-hidden />
 
-      {/* `inert`, not `aria-hidden`: the closed drawer is only translated off-screen,
-          which leaves it in the tab order; inert removes it from focus and the AX tree. */}
+      {/* `inert`, not `aria-hidden`: the closed drawer is only translated off-screen, which leaves it in the tab order. */}
       <aside
         ref={drawerRef}
         className={`fx-drawer${open ? " fx-drawer-open" : ""}`}
@@ -717,10 +740,7 @@ export function Rail({
   );
 }
 
-/**
- * The face and name in the account block. With a profile address they are one link to the person's profile, the
- * same page in every product; the photo sits over the initials and is dropped if it fails to load.
- */
+/** One link to the person's profile. The photo sits over the initials and is dropped if it fails to load. */
 function AccountFace({ account }: { account: NonNullable<RailProps["account"]> }) {
   const [failed, setFailed] = useState<string | null>(null);
   const image = account.image && account.image !== failed ? account.image : null;
@@ -736,8 +756,7 @@ function AccountFace({ account }: { account: NonNullable<RailProps["account"]> }
       </div>
       <div className="fx-rail-account-text">
         <div className="fx-rail-account-name" title={account.email}>
-          {/* An address with no name (or a name that is the address) breaks after its @ first ("owner@ / foxden.test"),
-              not one letter from its end. */}
+          {/* An address with no name breaks after its @ first, not one letter from its end. */}
           {(account.name !== account.email && account.name) || (at < 0 ? account.email : <>{account.email.slice(0, at + 1)}<wbr />{account.email.slice(at + 1)}</>)}
         </div>
         {(account.owner || account.role) && <div className="fx-rail-account-role">{account.owner ? OWNER_CHIP : account.role}</div>}
@@ -746,8 +765,7 @@ function AccountFace({ account }: { account: NonNullable<RailProps["account"]> }
   );
   if (!account.profileHref) return face;
   const label = account.profileLabel ?? "Your profile";
-  // Named by what it shows, the name and the role: an aria-label that left the role out failed label in name
-  // (WCAG 2.5.3). Where it leads is its title, which is also its name when the rail is collapsed to the avatar.
+  // Named by what it shows, the name and the role: leaving the role out fails label in name (WCAG 2.5.3).
   return (
     <a className="fx-rail-account-link" href={account.profileHref} title={`${label}: ${account.name || account.email}`}>
       {face}

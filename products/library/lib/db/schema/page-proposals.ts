@@ -1,9 +1,8 @@
 import { boolean, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
 /**
- * 0060's proposed pages (build phase release 3, item 6; lib/proposals/new-page.ts): an AI's new doc in a space where AI
- * only suggests, waiting for a person to accept it into the tree. Mirrors the table's columns (lib/db/schema.int.test.ts
- * holds the two together); its constraints live there only.
+ * An AI's new doc where AI only suggests, waiting for a person to accept it. Mirrors 0060's columns; the
+ * constraints live in the SQL.
  */
 
 export type PageProposalStatus = "open" | "accepted" | "rejected" | "withdrawn" | "superseded";

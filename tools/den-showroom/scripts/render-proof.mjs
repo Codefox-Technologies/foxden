@@ -62,8 +62,8 @@ const cases = {
   "Fox, a legacy gesture": async (t) => h((await load(t, "Fox.tsx")).Fox, { action: "peek", className: "absolute -top-[30px] right-6" }),
   "Fox, not found": async (t) => h((await load(t, "Fox.tsx")).Fox, { moment: "notFound", className: "mx-auto" }),
   "Loading, a page skeleton": async (t) => {
-    const { Loading, SkeletonHeader, SkeletonTable, SkeletonListPage } = await load(t, "Skeleton.tsx");
-    return h("div", null, h(Loading, { label: "Loading deals" }, h(SkeletonHeader), h(SkeletonTable, { rows: 2 })), h(SkeletonListPage, { rows: 2 }));
+    const { Loading, SkeletonHeader, SkeletonTable } = await load(t, "Skeleton.tsx");
+    return h("div", null, h(Loading, { label: "Loading deals" }, h(SkeletonHeader), h(SkeletonTable, { rows: 2 })));
   },
   "SuiteKeys, with a product's options": async (t) => {
     const { SuiteKeys } = await load(t, "CommandPalette.tsx");
@@ -202,8 +202,6 @@ const cases = {
   "DatePicker": async (t) => h((await load(t, "DateField.tsx")).DatePicker, { label: "Follow-up date", today: "2026-10-15", defaultValue: "2026-10-16", min: "2026-10-16", clearable: true }),
   "TimeInput": async (t) => h((await load(t, "DateField.tsx")).TimeInput, { label: "Standup begins", defaultValue: "09:30", step: 15, clearable: true }),
   "DateRangePicker": async (t) => h((await load(t, "DateField.tsx")).DateRangePicker, { today: "2026-10-15", defaultValue: { from: "2026-10-07", to: "2026-10-20" }, name: "report" }),
-  "PeriodPicker": async (t) => h((await load(t, "DateField.tsx")).PeriodPicker, { href: "/reports?period=today", today: "2026-10-15" }),
-  "Tree": async (t) => h((await load(t, "Tree.tsx")).Tree, { label: "Pages", items: [{ id: "a", label: "Sales", children: [{ id: "b", label: "Brief" }] }], defaultExpanded: ["a"], defaultValue: "b" }),
   "Pagination": async (t) => h((await load(t, "Navigation.tsx")).Pagination, { from: 1201, to: 1250, total: 18432, nextHref: "/deals?cursor=x" }),
   "DialogContent, not dismissible (as Fennec's stage move draws it)": async (t) => { const { Dialog, DialogContent, DialogTitle, DialogFooter } = await load(t, "Dialog.tsx"); return h(Dialog, { open: true }, h(DialogContent, { size: "sm", dismissible: false, closeLabel: "Close" }, h(DialogTitle, null, "Move to Won?"), h(DialogFooter, null, h("button", { type: "button" }, "Move")))); },
   "NotificationPanel (as Pulse and Library mount it)": async (t) => { const { NotificationPanel } = await load(t, "Notifications.tsx"); const items = [ { id: "n1", createdAt: "2026-01-05T10:00:00Z", readAt: null, label: "Priya mentioned you on Q3 renewal", href: "/deals/1", tone: "accent" }, { id: "n2", createdAt: "2026-01-04T09:00:00Z", readAt: "2026-01-04T10:00:00Z", label: "Contract signed", detail: "Halcyon Health", href: "/deals/2" }, ]; return h(NotificationPanel, { items, failed: false, onRetry: () => {}, onOpen: () => {}, onMarkRead: () => {}, onMarkAllRead: () => {}, onDismiss: () => {}, onClearAll: () => {}, views: [{ id: "waiting", label: "Waiting on you", match: () => true }], emptyHint: "Assignments land here." }); },

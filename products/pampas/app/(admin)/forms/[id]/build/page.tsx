@@ -2,13 +2,12 @@ import type { Metadata } from "next";
 import { asc } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { requirePageUser } from "@/lib/auth/require-page-user";
-import { aiReady } from "@/lib/ai/client";
-import { generateDefinitionAction, renameFormAction } from "@/app/(admin)/forms/actions";
+import { installFontAction, renameFormAction } from "@/app/(admin)/forms/actions";
 import { db } from "@/lib/db/client";
 import { themePresets } from "@/lib/db/schema";
+import { FONT_CATALOG } from "@/lib/fonts/catalog";
 import { listFonts } from "@/lib/fonts/service";
 import { getBuilderFormName, getBuilderSnapshot } from "@/lib/forms/admin";
-import { listTemplateGallery } from "@/lib/templates/registry";
 import { Builder } from "./Builder";
 import { deletePresetAction, savePresetAction } from "./theme-actions";
 
@@ -16,11 +15,14 @@ export const metadata: Metadata = { title: "Build" };
 
 export const dynamic = "force-dynamic";
 
-export default async function BuildPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  await requirePageUser(`/forms/${id}/build`);
+export default async function BuildPage({ params, searchParams }: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ view?: string; history?: string }>;
+}) {
+  const [{ id }, { view, history }] = await Promise.all([params, searchParams]);
+  const user = await requirePageUser(`/forms/${id}/build`);
 
-  const [initial, formName, presetRows, fonts, templates, aiOn] = await Promise.all([
+  const [initial, formName, presetRows, fonts] = await Promise.all([
     getBuilderSnapshot(id),
     getBuilderFormName(id),
     db
@@ -28,26 +30,23 @@ export default async function BuildPage({ params }: { params: Promise<{ id: stri
       .from(themePresets)
       .orderBy(asc(themePresets.name), asc(themePresets.id)),
     listFonts(),
-    listTemplateGallery(),
-    // Generate is offered only when Admin's gateway would serve the `best` tier now,
-    // not merely when Admin is connected (a fresh install answers 503).
-    aiReady("best"),
   ]);
   if (!initial || formName === null) notFound();
 
   return (
     <Builder
       formId={id}
-      aiConfigured={aiOn}
       formName={formName}
       initial={initial}
       renameForm={renameFormAction}
       themePresets={presetRows}
       installedFamilies={fonts.map((font) => font.family)}
+      fontCatalog={user.role === "admin" ? FONT_CATALOG.map(({ id: fontId, family }) => ({ id: fontId, family })) : []}
+      installFont={installFontAction}
       savePreset={savePresetAction}
       deletePreset={deletePresetAction}
-      templates={templates}
-      generateForm={generateDefinitionAction}
+      initialView={view === "logic" ? "logic" : "questions"}
+      initialHistory={history === "1"}
     />
   );
 }

@@ -3,11 +3,8 @@ import { db } from "@/lib/db/client";
 import { enqueueJob } from "@/lib/jobs/service";
 
 /**
- * Dev-only smoke-job endpoint for scripts/smoke.sh: enqueues an
- * `email.send` job so the worker draining it (healthz `jobs` → 0) proves
- * the full migrate → app → outbox → worker cycle. Guarded to
- * EMAIL_BACKEND=none deployments (tests/smoke), where the transport
- * suppresses the send — nothing ever leaves the box.
+ * For scripts/smoke.sh. Only with EMAIL_BACKEND=none, where the transport suppresses the send, so nothing
+ * leaves the box.
  */
 export async function POST() {
   if (!backstageOpen(env())) return new Response(null, { status: 404 });

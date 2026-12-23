@@ -1,46 +1,36 @@
-/**
- * A company's brand kit — the DATA form of its visual identity, scraped from
- * its own website. Built for the Arctic co-branding flow (daily
- * 2026-08-13): Arctic resolves the meeting's company, pulls this over MCP, and
- * feeds logo + palette into its generation pipeline. Deliberately one JSON
- * document (not columns): the consumer wants the whole kit at once.
- */
+/** One JSON document rather than columns: the consumer wants the whole kit at once. */
 export interface BrandKit {
-  /** The page the kit was scraped from (the company's website, normalized). */
   sourceUrl: string;
-  /** Registrable host of sourceUrl, lowercased, no www — the lookup key Arctic
-   * has before anything else (attendee email domains). */
+  /** Host of sourceUrl, lowercased, no www: what Arctic looks a kit up by (attendee email domains). */
   domain: string;
   logo: {
-    /** Best logo candidate (absolute URL): a "logo" <img>, else apple-touch-icon, else og:image. */
+    /** Best logo candidate (absolute URL). Unchecked. */
     url?: string;
-    /** Small inline copy of `url` (data: URI, ≤150KB) so a meeting doesn't
-     * depend on the client's site being up. Absent when too big / fetch failed. */
+    /** A small inline copy of `url` (data: URI, up to 150KB). Absent when too big or the fetch failed. */
     data?: string;
     faviconUrl?: string;
     ogImageUrl?: string;
-    /** The square mark shown beside the company's name (data:image/webp, ≤160px),
-     * from the site's own declared icons (modules/brand-kit/mark.ts). null: the
-     * site was read and nothing usable was found, so the CRM shows initials
-     * rather than an unchecked url/data above. Absent on kits read before marks. */
+    /**
+     * The square mark shown beside the company's name (data:image/webp, up to 160px). null: the site was read
+     * and nothing usable was found, so initials are shown rather than the unchecked url or data above. Absent
+     * on kits read before marks.
+     */
     mark?: string | null;
-    /** Where the mark was fetched from. */
     markUrl?: string;
-    /** A logo service's image link (Brandfetch or Logo.dev, with this
-     * instance's own key), for a browser to load. Display only: those
-     * services' terms allow embedding the link, not fetching or copying the
-     * image on a server, so nothing here ever reads it. */
+    /**
+     * A logo service's image link, for a browser to load. Display only: those services' terms allow embedding
+     * the link, not fetching or copying the image on a server, so nothing here may read it.
+     */
     hotlink?: string;
   };
   colors: {
-    /** The site's own pick when it declares one (theme-color / manifest), else
-     * our best guess from the stylesheet palette. */
+    /** The site's own pick when it declares one, else our best guess from the palette. */
     primary?: string;
     background?: string;
-    /** Distinct colors by stylesheet frequency, most-used first (≤ 8). */
+    /** By stylesheet frequency, most-used first (up to 8). */
     palette: string[];
   };
-  /** Font families in declaration order (≤ 4, first-party + Google Fonts). */
+  /** In declaration order (up to 4). */
   fonts: string[];
   siteName?: string;
   description?: string;

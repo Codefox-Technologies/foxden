@@ -1,22 +1,21 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { formatDate } from "@codefox/shared/format";
 import { getDb } from "@/lib/db/client";
 import { roomPath } from "@/lib/outsiders/session";
+import { closingDayWords, closingZone } from "@/lib/rooms/closing";
 import { liveItems } from "@/lib/rooms/deliver";
 import { RETURN_DAYS } from "@/lib/rooms/returning";
 import { accessOf } from "@/lib/rooms/rooms";
-import { VisitorMessage, VisitorShell } from "@/components/rooms/VisitorShell";
+import { asksCode } from "@/lib/rooms/visitor";
+import { email as mailConfig } from "@/lib/config/env";
+import { PreviewEnded, VisitorMessage, VisitorShell } from "@/components/rooms/VisitorShell";
 import styles from "@/components/rooms/visitor.module.css";
 import { loadChrome, loadVisit, loadDoor } from "../load";
 
 /**
- * What a room records (`/r/<t>/privacy`, design §16.7; the old data room's route), written from this
- * room's own settings: how long its visit records are kept, whether it checks the visitor's address,
- * when it closes, and whom to write to. Never a sentence about one organisation's own process. It says how this
- * visitor came in (invited by name, by the room's open link, or with their work address) and names the cookies that
- * way in sets, no more (readiness L25).
+ * Written from this room's own settings. It names the cookies this visitor's way in sets, and no more, so
+ * a new cookie must be added here.
  */
 export const dynamic = "force-dynamic";
 
@@ -27,22 +26,22 @@ export const metadata: Metadata = { title: "What this room records" };
 export default async function RoomPrivacy({ params }: Params) {
   const { token } = await params;
   const v = await loadVisit(token);
+  if (v.step === "gone" && v.ended) return <PreviewEnded />;
   if (v.step === "gone" || v.step === "join") notFound();
   if (v.step === "closed") return <VisitorMessage door={await loadDoor(token, v.room, v.organisation)} title="This room has closed" hint={`Ask the person at ${v.organisation} who sent it to you if you still need what was in it.`} />;
   if (v.step === "verify") return <VisitorMessage door={await loadDoor(token, v.room, v.organisation)} title="Check it is you" hint="Open the room's home to receive a code. This page shows once you have." />;
   const { look, contact } = await loadChrome(v);
   const { room } = v;
-  // A document shown by reference is asked for at each visit, with the visitor's address.
   const references = (await liveItems(getDb(), room)).some((i) => !i.pageId);
   // How they came in: someone who joined by the room's open link typed a name and an address nobody checked; one who
   // joined a room for a company proved their work address with a code; anyone else was invited by name.
   const joined = v.invitee.selfInvited ? (v.invitee.unverified ? "open" : "company") : "named";
-  const checked = room.verifyEveryVisit || joined === "company" || accessOf(room) === "domain";
+  const checked = asksCode(room, v.invitee, mailConfig() !== null) || joined === "company" || accessOf(room) === "domain";
   const cookies = [
     ...(checked ? ["one for your own link, to remember that you have checked your address"] : []),
     ...(joined === "open" ? [`one for the room's link, kept for ${RETURN_DAYS} days, so that opening that link again in this browser leads you back to your own`] : []),
   ];
-  const kept = room.retentionDays ? `for ${room.retentionDays} day${room.retentionDays === 1 ? "" : "s"} after each visit` : room.expiresAt ? `until the room closes, on ${formatDate(room.expiresAt)}` : "for as long as the room is open";
+  const kept = room.retentionDays ? `for ${room.retentionDays} day${room.retentionDays === 1 ? "" : "s"} after each visit` : room.expiresAt ? `until the room closes, on ${closingDayWords(room.expiresAt, await closingZone(getDb(), room.organisationId))}` : "for as long as the room is open";
   return (
     <VisitorShell token={token} organisation={v.organisation} roomName={room.name} look={look} contact={contact}>
       <Link className={styles.back} href={`${roomPath(token)}/`}>Back to the room</Link>
@@ -62,7 +61,7 @@ export default async function RoomPrivacy({ params }: Params) {
           <li>How long you read each item, and each page or section of it, counted only while it is on screen and you are active.</li>
           <li>Which files you download, and the questions you send.</li>
           <li>Your browser family, such as &ldquo;Safari on a phone&rdquo;.</li>
-          {room.verifyEveryVisit && <li>The address you verify with each visit.</li>}
+          {checked && <li>That you checked your address with a code, and when.</li>}
           {references && <li>When you open a document {v.organisation} keeps in another of its tools, that it was asked for, with your address, and whether it could be shown to you.</li>}
         </ul>
         <h2>What it does not record</h2>

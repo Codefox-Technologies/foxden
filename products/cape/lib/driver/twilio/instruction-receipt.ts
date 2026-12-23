@@ -5,8 +5,6 @@ const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const MAX_CANDIDATES = 128;
 const MAX_URL_BYTES = 8192;
 
-// Rulings 27/28: only scalar, schema-valid fields consumed by this checkpoint
-// enter the derivative. Everything else contributes to aggregate counts/sizes.
 function providerField(name: string, value: string): boolean {
   switch (name) {
     case "AccountSid": return sid("AC", value);
@@ -17,8 +15,7 @@ function providerField(name: string, value: string): boolean {
     default: return false;
   }
 }
-export interface InstructionRedaction {
-  /** Persistable evidence only after lookup against instruction_tokens. */
+interface InstructionRedaction {
   tokenHashes: string[];
   bodyRedacted: boolean;
   fieldPolicy: {
@@ -35,11 +32,11 @@ function decode(value: string): string {
   return new URLSearchParams(`v=${value}`).get("v")!;
 }
 
-/** Verify original bytes/URL first. This is a labelled DERIVATIVE: it cannot
- * independently reproduce or reverify the original signature (OB-9 / 9L A7).
- * Rulings 27/28 omit unknown, malformed and repeated fields. Only aggregate
- * counts and raw byte sizes survive: no chosen-input comparison digests.
- * Span replacement still uses minted-shape candidates and never grows input. */
+/**
+ * Verify the original bytes and URL first: this is a labelled derivative that cannot reproduce or reverify the
+ * signature. Unknown, malformed and repeated fields are omitted; only counts and raw byte sizes survive, with no
+ * digests of chosen input.
+ */
 export function redactInstruction(url: string, bytes: Uint8Array, form: boolean) {
   if (Buffer.byteLength(url) > MAX_URL_BYTES) throw new Error("instruction_redaction_limit");
   const question = url.indexOf("?"), query = question < 0 ? "" : url.slice(question + 1);
@@ -90,8 +87,7 @@ export function redactInstruction(url: string, bytes: Uint8Array, form: boolean)
       } else {
         const omitted = location === "body" ? omittedBody : omittedQuery;
         omitted.fieldCount++;
-        // Original term bytes, including name and '=' when present, excluding
-        // '&' separators. No per-field size/order/content is persisted.
+        // No per-field size, order or content is persisted.
         omitted.byteSize += location === "body" ? term.length : Buffer.byteLength(term);
         if (location === "query" && name === "t") kept.push("t=[redacted]");
       }
@@ -108,8 +104,6 @@ export function redactInstruction(url: string, bytes: Uint8Array, form: boolean)
       byteSizeBasis: "raw-field-terms-without-separators", omittedBody, omittedQuery,
       ...(!form ? { opaqueBodyBytes: bytes.byteLength } : {}) },
   };
-  // Syntax makes a redaction candidate, not evidence of a Cape-minted token.
-  // Keep these in memory, separate from the persistable redaction metadata.
   const candidateTokenHashes = [...candidates].map(token => createHash("sha256").update(token).digest("hex"));
   return { url: redactedUrl, rawBody: Buffer.from(after, "latin1"), redaction, candidateTokenHashes };
 }

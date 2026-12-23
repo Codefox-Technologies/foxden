@@ -24,20 +24,6 @@ export function verifyFileSig(fileId: string, exp: string | null, sig: string | 
   return fileTokens.verifyExpiring([fileId], exp, sig, now);
 }
 
-/**
- * RFC 6266 disposition with the RFC 5987 encoded form: an ASCII-only quoted
- * fallback (non-ASCII collapsed to `_`, quotes/backslashes escaped) plus
- * `filename*=UTF-8''…` percent-encoded to the 5987 attr-char set.
- */
-export function contentDispositionFor(name: string, inline: boolean): string {
-  const fallback = name
-    .replace(/[^\x20-\x7e]/g, "_")
-    .replace(/[\\"]/g, (c) => `\\${c}`);
-  // encodeURIComponent leaves !'()* bare; RFC 5987 attr-char excludes '()* — encode them too.
-  const encoded = encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
-  return `${inline ? "inline" : "attachment"}; filename="${fallback}"; filename*=UTF-8''${encoded}`;
-}
-
 /** Not purged, retention not passed, and scanned clean or unscanned-by-config (ruling 2: the ClamAV gate exists from day one). */
 export function servable(
   file: { purgedAt: Date | null; retentionAt: Date | null; scanStatus: string },

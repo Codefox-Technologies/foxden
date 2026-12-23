@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { features } from "@/config/env";
 import type { DbOrTx } from "@/db/client";
 import { calls } from "@/db/schema";
-import { aiOn, availableBuiltins, BUILTINS } from "./builtins";
+import { BUILTINS } from "./builtins";
 import { PRESETS, presetByKey, RATE_WIDGETS, type PresetKey } from "./presets";
 import { RATE_PRESETS, ratePreset, rateQuery } from "./rates";
 import type { ReportQueryInput } from "@/modules/reporting/report-query";
@@ -14,13 +14,10 @@ import { renameRecords, type RecordNouns } from "@/modules/leads/noun";
 import { getSettings } from "@/modules/settings/registry";
 
 /**
- * The dashboards a person can start from instead of an empty page. A template
- * is a list of widgets without ids; `createDashboard` numbers them, and drops
- * what this instance cannot show (an AI panel with AI off, calls where there
- * are none).
+ * `createDashboard` numbers the widgets and drops what this instance cannot show (an AI panel with AI off,
+ * calls where there are none).
  */
 
-/** A widget as a template holds it: everything but its id. */
 type DraftWidget = Widget extends infer W ? (W extends Widget ? Omit<W, "id"> : never) : never;
 
 export const TEMPLATE_KEYS = [
@@ -54,7 +51,6 @@ const builtin = (id: BuiltinId, w?: Width): DraftWidget => ({
   config: { builtin: id },
 });
 
-/** A Sales cycle builtin drawn one way, or one of its numbers on its own. */
 const sales = (id: BuiltinId, w: Width, viz?: Viz, number?: string, title?: string): DraftWidget => ({
   kind: "builtin",
   title: title ?? BUILTINS[id].title,
@@ -62,7 +58,7 @@ const sales = (id: BuiltinId, w: Width, viz?: Viz, number?: string, title?: stri
   config: { builtin: id, ...(viz ? { params: { viz, ...(number ? { number } : {}) } } : {}) },
 });
 
-/** A named rate (`rates.ts`): one figure, or side by side by a field as bars, or by week as a line. */
+/** One figure, or side by side by a field as bars, or by week as a line. */
 const rate = (key: string, w: Width, by?: "ownerId" | "leadSource" | "country" | "week", title?: string): DraftWidget => {
   const r = ratePreset(key)!;
   const groupBy = by === "week" ? { field: r.dateField, bucket: "week" as const } : by ? { field: by } : undefined;
@@ -75,7 +71,6 @@ const rate = (key: string, w: Width, by?: "ownerId" | "leadSource" | "country" |
   } as DraftWidget;
 };
 
-/** A report widget written out: a query, its chart, its width. */
 const report = (title: string, w: Width, viz: Viz, query: ReportQueryInput): DraftWidget =>
   ({ kind: "report", title, w, config: { query, viz } }) as DraftWidget;
 
@@ -84,20 +79,11 @@ const preset = (key: PresetKey, title?: string, w?: Width): DraftWidget => {
   return { kind: "report", title: title ?? p.title, w: w ?? p.w, config: p.config } as DraftWidget;
 };
 
-/**
- * Every template. `ai` is whether the AI panels exist: Sales overview is
- * today's page panel for panel, and today's page widens the two pipeline tiles
- * and the insights card when the AI panels beside them are gone. With `nouns`
- * (the instance's settings) its names and titles are in the instance's words
- * for a lead, an opportunity and a partner (REP-09, Corwin), and so is a
- * dashboard made from it.
- */
-export function templates(ai: boolean, nouns?: RecordNouns): Template[] {
+/** `nouns` puts its names and titles, and a dashboard made from it, in the instance's words. */
+export function templates(nouns?: RecordNouns): Template[] {
   const all: Template[] = [
     {
-      // Fennec's default (section 6, "A ready-made default"): the main funnel
-      // with conversion, the route steps, the ways out and the meetings
-      // numbers, every number of section 6, each row twelve columns wide.
+      // Each row is twelve columns wide.
       key: SALES_CYCLE,
       name: "Sales cycle",
       description: "From the first outreach to won and lost: the funnel with its conversion, the route steps, the ways out and the meetings.",
@@ -113,9 +99,7 @@ export function templates(ai: boolean, nouns?: RecordNouns): Template[] {
       ],
     },
     {
-      // A generic starting point. A team's own standup is a dashboard on its
-      // instance, published for others to copy (Anselm: a team's
-      // Weekly standup is scripts/presets/weekly-standup.json).
+      // A generic starting point: a team's own standup is a dashboard on its instance, never a template here.
       key: "sales_activity",
       name: "Sales activity",
       description: "This week's dials, connect rate, emails, meetings, opportunities and pipeline, against last week.",
@@ -131,9 +115,7 @@ export function templates(ai: boolean, nouns?: RecordNouns): Template[] {
         preset("total_open_pipeline"),
       ],
     },
-    // Reports Bastian can open and change (Slack: "I would prefer to
-    // configure the report for the weekly standup, or any other occasion
-    // myself"): each a starting point, every card his to move or remove.
+    // Starting points: every card is there to move or remove.
     {
       key: "outreach_effectiveness",
       name: "Outreach effectiveness",
@@ -144,7 +126,6 @@ export function templates(ai: boolean, nouns?: RecordNouns): Template[] {
         { ...builtin("connect_rate"), title: "Call connect rate" },
         preset("emails_sent"),
         preset("meetings_booked"),
-        // What the outreach led to: the figures, then the same as a funnel.
         builtin("outreach_to_pipeline"),
         builtin("outreach_funnel", 12),
         rate("lead_to_meeting", 4),
@@ -226,7 +207,6 @@ export function templates(ai: boolean, nouns?: RecordNouns): Template[] {
         rate("lead_to_meeting", 6, "ownerId"),
       ],
     },
-    // Bastian: "activity and results by country, region, territory, and time zone".
     {
       key: "geography",
       name: "Geography",
@@ -247,24 +227,20 @@ export function templates(ai: boolean, nouns?: RecordNouns): Template[] {
     {
       key: "sales_overview",
       name: "Sales overview",
-      description: "Today's dashboard: revenue, pipeline, the period's activity, forecast and targets.",
+      description: "Revenue, pipeline, the period's activity, forecast and targets.",
       filters: {},
       widgets: [
         builtin("closed_revenue"),
         builtin("win_rate"),
         builtin("avg_deal_size"),
         builtin("team_attainment"),
-        builtin("open_pipeline", ai ? 4 : 6),
-        builtin("weighted_pipeline", ai ? 4 : 6),
-        builtin("claude_pipeline"),
+        builtin("open_pipeline", 6),
+        builtin("weighted_pipeline", 6),
         builtin("top_of_funnel"),
         builtin("pipeline_by_stage"),
-        builtin("weighted_two_ways"),
         builtin("revenue_forecast"),
         builtin("team_target"),
         builtin("rep_targets"),
-        builtin("team_insights", ai ? 4 : 12),
-        builtin("riskiest_deals"),
       ],
     },
     {
@@ -327,33 +303,25 @@ export function templates(ai: boolean, nouns?: RecordNouns): Template[] {
   return all.map((t) => ({ ...t, name: w(t.name), description: w(t.description), widgets: t.widgets.map((widget) => ({ ...widget, title: w(widget.title) })) }));
 }
 
-export function templateByKey(key: string, ai: boolean, nouns?: RecordNouns): Template | undefined {
-  return templates(ai, nouns).find((t) => t.key === key);
+export function templateByKey(key: string, nouns?: RecordNouns): Template | undefined {
+  return templates(nouns).find((t) => t.key === key);
 }
 
-/**
- * What a dashboard can hold on this instance, as `list_dashboards` offers it:
- * the templates, the builtins it shows (AI ones only while AI is on), the
- * ready-made report widgets (the call ones only where there are calls), and
- * the words a widget and a filter take.
- */
+/** The call widgets only where there are calls. */
 export async function dashboardCatalog(db: DbOrTx) {
   // The report engine's own rule for calls: CloudTalk, or a call logged by hand.
   const hasCalls =
     features.cloudtalk() || (await db.select({ one: sql`1` }).from(calls).limit(1)).length > 0;
-  // Every title and description in the instance's words (REP-09, Corwin).
+  // Every title and description in the instance's words.
   const [nouns, listed, words] = await Promise.all([getSettings(db), allSteps(db), stepLabels(db)]);
   const w = (text: string) => renameRecords(text, nouns);
-  // The pipelines' own milestone steps, which are data, with their words (PROC-08).
+  // The pipelines' own milestone steps, which are data.
   const stepNumbers = { main: mainChain(listed), route: routeSteps(listed) };
-  // …and the lead's side in the workspace's stage words.
   const stepWords = Object.fromEntries(words);
   return {
-    templates: templates(aiOn(), nouns).map(({ key, name, description }) => ({ key, name, description })),
-    builtins: availableBuiltins().map((id) => {
+    templates: templates(nouns).map(({ key, name, description }) => ({ key, name, description })),
+    builtins: (Object.keys(BUILTINS) as BuiltinId[]).map((id) => {
       const def: { title: string; description: string; w: Width; follows: readonly string[] } = BUILTINS[id];
-      // The Sales cycle numbers say their kind, how they can be drawn (params.viz), their numbers
-      // (params.number) and, for a Funnel number, the steps its group can start at (params.startStep).
       const family = isSalesBuiltin(id) ? salesFamily(id) : null;
       const steps = isSalesBuiltin(id) ? startSteps(id) : [];
       return {
@@ -377,7 +345,7 @@ export async function dashboardCatalog(db: DbOrTx) {
     presets: [...PRESETS, ...RATE_WIDGETS]
       .filter((p) => hasCalls || p.config.query.object !== "call")
       .map(({ key, title, description, w: width, config }) => ({ key, title: w(title), description: w(description), w: width, config })),
-    // The rates the builder names (Bastian): a rate measure's conditions, to group or chart as wanted.
+    // A rate measure's conditions, to group or chart as wanted.
     rates: RATE_PRESETS.filter((r) => hasCalls || r.object !== "call").map((r) => ({ ...r, title: w(r.title), description: w(r.description) })),
     viz: VIZ,
     sizes: SIZE_WIDTH,

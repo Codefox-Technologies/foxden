@@ -1,5 +1,5 @@
 #!/bin/sh
-# Contract test for the updater sidecar. Self-contained: no docker daemon,
+# Contract test for the updater. Self-contained: no docker daemon,
 # no busybox httpd. Stubs `docker`, `curl` and `sqlite3` on PATH, runs
 # update.sh directly for each scenario and asserts the call sequence +
 # journal transitions, then exercises handler.sh's auth/validation functions
@@ -55,7 +55,13 @@ mkdir -p "$STUBBIN"
 
 cat > "$STUBBIN/docker" <<'EOF'
 #!/bin/sh
-echo "docker $* TAG=${TAG:-} PROJECT=${COMPOSE_PROJECT_NAME:-}" >> "$CALL_LOG"
+# FENCE= is logged only by the fence scenarios: whether the maintenance fence
+# was up when this call was made.
+_fence=""
+if [ -n "${STUB_FENCE_FILE:-}" ]; then
+  if [ -f "$STUB_FENCE_FILE" ]; then _fence=" FENCE=up"; else _fence=" FENCE=down"; fi
+fi
+echo "docker $* TAG=${TAG:-} PROJECT=${COMPOSE_PROJECT_NAME:-}$_fence" >> "$CALL_LOG"
 case "$*" in
   # The image the app container runs, which corroborates .env's TAG pin.
   "inspect "*"{{.Config.Image}}"*)
@@ -78,6 +84,11 @@ case "$*" in
   # runs as: compose stays where it was, as it always did.
   "inspect "*"{{range .Mounts}}"*)
     [ -n "${STUB_HOST_DIR-}" ] && printf '%s\n' "$STUB_HOST_DIR"
+    exit 0
+    ;;
+  # Whether the box's shared Postgres (pgbox:) runs; STUB_BOX_STOPPED=1 says not.
+  "inspect --format {{.State.Running}} "*)
+    if [ "${STUB_BOX_STOPPED:-0}" = 1 ]; then echo false; else echo true; fi
     exit 0
     ;;
   # update.sh asks its own container which compose project it belongs to.
@@ -108,7 +119,7 @@ case "$*" in
     ;;
   # What update.sh derives its service list from. The default answers the way
   # a full-fleet appliance box renders — replicas, plus the two services the
-  # sidecar must never touch, in compose's own map order rather than sorted,
+  # updater must never touch, in compose's own map order rather than sorted,
   # because filtering and ordering are exactly what the derivation owes us.
   *" config --services"*)
     [ "${STUB_CONFIG_FAIL:-0}" = 1 ] && exit 1
@@ -127,18 +138,31 @@ case "$*" in
   # The Postgres driver runs its client inside the database container. The
   # dump writes bytes to stdout (update.sh redirects them into the snapshot);
   # the table-of-contents check and the restore read the snapshot on stdin.
-  *" exec -T "*"pg_dump"*)
+  "exec -i "*"pg_dump"*|*" exec -T "*"pg_dump"*)
     [ "${STUB_PG_DUMP_FAIL:-0}" = 1 ] && exit 1
     echo "PGDMP stub-custom-format-dump"
     exit 0
     ;;
-  *" exec -T "*"pg_restore -l"*)
+  "exec -i "*"pg_restore -l"*|*" exec -T "*"pg_restore -l"*)
     cat >/dev/null
     exit 0
     ;;
-  *" exec -T "*"DROP DATABASE"*)
+  "exec -i "*"DROP DATABASE"*|*" exec -T "*"DROP DATABASE"*)
     cat >/dev/null
     [ "${STUB_PG_RESTORE_FAIL:-0}" = 1 ] && exit 1
+    exit 0
+    ;;
+  # The opt-in hooks: the pre-deploy check runs a one-off container of the
+  # new build; the restore hook runs inside the restored app.
+  *" run --rm --no-deps -T "*)
+    [ "${STUB_PREDEPLOY_HANG:-0}" = 1 ] && sleep 30
+    [ -n "${STUB_PREDEPLOY_OUT:-}" ] && printf '%s\n' "$STUB_PREDEPLOY_OUT"
+    [ "${STUB_PREDEPLOY_FAIL:-0}" = 1 ] && exit 3
+    exit 0
+    ;;
+  *" exec -T app "*)
+    [ -n "${STUB_HOOK_OUT:-}" ] && printf '%s\n' "$STUB_HOOK_OUT"
+    [ "${STUB_HOOK_FAIL:-0}" = 1 ] && exit 1
     exit 0
     ;;
   "login "*)
@@ -282,8 +306,11 @@ run_scenario() {
   unset STUB_PULL_FAIL STUB_UP_FAIL STUB_SNAPSHOT_FAIL STUB_RESTORE_FAIL STUB_MODE STUB_RUNNING_TAG
   unset STUB_SERVICES STUB_CONFIG_FAIL COMPOSE_FILE ARCTIC_UPDATER_SERVICES
   unset STUB_PG_DUMP_FAIL STUB_PG_RESTORE_FAIL STUB_DB_STOPPED STUB_DB_UP_FAIL STUB_PROJECT COMPOSE_PROJECT_NAME STUB_BUSY_POLLS STUB_HEALTH STUB_STOP_FAIL UPDATER_STOP_FIRST
-  unset STUB_HOST_DIR STUB_ROLLBACK_SLOW UPDATER_ROLLBACK_POLLS UPDATER_RESTART
+  unset STUB_HOST_DIR STUB_ROLLBACK_SLOW UPDATER_ROLLBACK_POLLS UPDATER_RESTART STUB_BOX_STOPPED
   unset UPDATER_BUSY_URLS UPDATER_BUSY_WAIT_SEC UPDATER_BUSY_POLL_SEC
+  unset UPDATER_FENCE_DIR UPDATER_FENCE_EXPECT UPDATER_FENCE_DRAIN_SEC UPDATER_FENCE_MEMBER_TTL_SEC \
+    UPDATER_FENCE_POLL_SEC UPDATER_PREDEPLOY_HOOK UPDATER_RESTORE_HOOK STUB_FENCE_FILE \
+    STUB_PREDEPLOY_FAIL STUB_PREDEPLOY_OUT STUB_HOOK_FAIL STUB_HOOK_OUT STUB_PREDEPLOY_HANG UPDATER_HOOK_TIMEOUT_SEC
   unset UPDATER_APP_ID UPDATER_SNAPSHOT UPDATER_HEALTH_URL UPDATER_WRITERS UPDATER_EXCLUDE \
     UPDATER_MIN_FREE_GB UPDATER_REGISTRY_USERNAME UPDATER_REGISTRY_TOKEN UPDATER_SERVICES \
     UPDATER_SNAPSHOT_KEEP UPDATER_HEALTHY_SERVICES
@@ -291,8 +318,12 @@ run_scenario() {
     export "${kv?}"
   done
 
+  # PRE_RUN: a function that sets the box up further (the fence scenarios
+  # start the product's processes here), run once the scenario dir exists.
+  [ -n "${PRE_RUN:-}" ] && "$PRE_RUN"
   "$UPDATER_DIR/update.sh" "$NEW_TAG" >"$SCEN_DIR/stdout.log" 2>&1
   RC=$?
+  [ -n "${POST_RUN:-}" ] && "$POST_RUN"
   export RC
   JOURNAL=$(cat "$SCEN_DIR/state/journal.json" 2>/dev/null || echo '{}')
   LOG=$(cat "$CALL_LOG")
@@ -319,8 +350,8 @@ assert_contains "happy: pull ran" "$LOG" "compose -f docker-compose.yml pull"
 assert_contains "happy: sqlite3 .backup ran" "$LOG" ".backup"
 assert_contains "happy: up -d ran with new tag" "$LOG" "up -d app bot-service bot-service-2 bot-service-3 bot-service-4 stt TAG=$NEW_TAG"
 assert_contains "happy: the derived list is the fleet's, sorted and filtered" "$LOG" "compose -f docker-compose.yml config --services"
-assert_not_contains "happy: the sidecar never names updater" "$LOG" " updater"
-assert_not_contains "happy: the sidecar never names caddy" "$LOG" " caddy"
+assert_not_contains "happy: the update never names the updater service" "$LOG" " updater"
+assert_not_contains "happy: the updater never names caddy" "$LOG" " caddy"
 assert_not_contains "happy: up -d never passes --remove-orphans" "$LOG" "--remove-orphans"
 assert_contains "happy: TAG= written to .env" "$ENV_FILE_CONTENTS" "TAG=$NEW_TAG"
 assert_not_contains "happy: no pull pair, no login" "$LOG" "docker login"
@@ -489,7 +520,7 @@ assert_contains "prev_from_env: prevTag is .env's TAG" "$JOURNAL" "\"prevTag\":\
 assert_contains "prev_from_env: the rollback starts the pinned build" "$LOG" "up -d --pull never app bot-service bot-service-2 bot-service-3 bot-service-4 stt TAG=$PREV_TAG"
 
 # A pin the running container contradicts is NOT a rollback target: `.env`
-# lags what a box serves whenever something other than this sidecar rolled it,
+# lags what a box serves whenever something other than this updater rolled it,
 # and going back to it would run older code on the schema the snapshot just
 # captured.
 run_scenario prev_from_env_drift STUB_MODE=timeout_rollback_ok STUB_PREV= STUB_RUNNING_TAG="$NEW_TAG"
@@ -502,7 +533,7 @@ unset STUB_ENV_TAG
 # The regression this suite missed. An install that chose
 # docker-compose.single-bot.yml records the pair in .env as COMPOSE_FILE, and
 # env_file hands it to this container. Until 10 Sep 2026 update.sh hardcoded
-# `-f docker-compose.yml`, which OVERRODE that — so the sidecar rendered the
+# `-f docker-compose.yml`, which OVERRODE that, so the updater rendered the
 # base file's four-bot fleet and `up -d` named bot-service-2/3/4 by hand, on
 # the box whose overlay parks them behind an unactivated profile precisely
 # because three more Chromium containers at ~1 GB resident do not fit. Two
@@ -520,8 +551,8 @@ assert_contains "single_bot: up -d ran the rendered services only" "$LOG" "up -d
 assert_not_contains "single_bot: bot-service-2 is never started" "$LOG" "bot-service-2"
 assert_not_contains "single_bot: bot-service-3 is never started" "$LOG" "bot-service-3"
 assert_not_contains "single_bot: bot-service-4 is never started" "$LOG" "bot-service-4"
-assert_not_contains "single_bot: the sidecar never names updater" "$LOG" " updater"
-assert_not_contains "single_bot: the sidecar never names caddy" "$LOG" " caddy"
+assert_not_contains "single_bot: the update never names the updater service" "$LOG" " updater"
+assert_not_contains "single_bot: the updater never names caddy" "$LOG" " caddy"
 
 # ---- Scenario 6a: the operator's compose.override.yaml --------------------
 # A bare `docker compose` reads it; an explicit -f list drops it. On an internal-TLS box it is what makes the apps
@@ -530,11 +561,11 @@ STUB_OVERRIDE=1 run_scenario override STUB_MODE=happy
 unset STUB_OVERRIDE
 assert_contains "override: the operator's file is read last" "$LOG" "compose -f docker-compose.yml -f compose.override.yaml pull"
 
-# ---- Scenario 6b: the sidecar signs itself in before the pull -------------
-# Codefox's own box, 14 Sep 2026: `foxden update` brought the sidecar up and
+# ---- Scenario 6b: the updater signs itself in before the pull -------------
+# Codefox's own box, 14 Sep 2026: `foxden update` brought the updater up and
 # its `compose pull` answered `unauthorized`. The socket is the host's daemon
 # but auth is the client's config, and this container had none. The pair in
-# .env (env_file) is what the host was signed in with; the sidecar uses it
+# .env (env_file) is what the host was signed in with; the updater uses it
 # too, token over stdin, and refuses legibly when it is rejected.
 run_scenario login_ok STUB_MODE=happy RECALL_REGISTRY_USERNAME=codefox-bot RECALL_REGISTRY_TOKEN=s3cret-pull-token
 state=$(journal_state_of "$JOURNAL")
@@ -677,7 +708,7 @@ assert_contains "pg_restore_fails: the error names the dump" "$JOURNAL" ".pgdump
 
 # ---- Scenario 13a: the update that brings the database service in ------------
 # Arctic's move off SQLite: the compose file gains `db`, which has never run.
-# The sidecar starts it (alone, waiting for its healthcheck) before the dump,
+# The updater starts it (alone, waiting for its healthcheck) before the dump,
 # rather than refusing the update because there is nothing to exec into.
 # shellcheck disable=SC2086
 run_scenario pg_db_first_start STUB_MODE=happy STUB_DB_STOPPED=1 $PG_ENV "$PG_SERVICES"
@@ -733,6 +764,45 @@ run_scenario pg_named STUB_MODE=happy UPDATER_APP_ID=fennec-updater UPDATER_SNAP
 assert_eq "pg_named: journal state succeeded" "$(journal_state_of "$JOURNAL")" "succeeded"
 assert_contains "pg_named: db and user are positional, not spliced" "$LOG" "sh crm crm_owner"
 
+# ---- Scenario 14a: the box's shared Postgres (pgbox:) -----------------------
+# A product opted into the box server (packages/postgres/box) has no database
+# service of its own: every service it runs is a writer, the dump and the
+# restore go to the box container by name as its superuser, and that server
+# is never started, stopped or recreated by a product's update.
+BOX_ENV="UPDATER_APP_ID=pampas-updater UPDATER_SNAPSHOT=pgbox:foxden-postgres:pampas:pampas UPDATER_HEALTH_URL=http://app:3000/api/healthz"
+BOX_SERVICES="STUB_SERVICES=worker updater migrate app"
+# shellcheck disable=SC2086
+run_scenario pgbox_happy STUB_MODE=happy $BOX_ENV "$BOX_SERVICES"
+assert_eq "pgbox_happy: journal state succeeded" "$(journal_state_of "$JOURNAL")" "succeeded"
+assert_contains "pgbox_happy: asked whether the box server runs" "$LOG" "inspect --format {{.State.Running}} foxden-postgres"
+assert_contains "pgbox_happy: the dump ran in the box container, for this database only" "$LOG" "exec -i foxden-postgres sh -c exec pg_dump"
+assert_contains "pgbox_happy: the database is an argument" "$LOG" "sh pampas"
+assert_contains "pgbox_happy: the table of contents was read back there" "$LOG" "exec -i foxden-postgres pg_restore -l"
+assert_not_contains "pgbox_happy: no compose exec into a db service" "$LOG" "exec -T"
+assert_not_contains "pgbox_happy: the box server is never started from here" "$LOG" "up -d --wait"
+assert_contains "pgbox_happy: up -d is the product's own services" "$LOG" "up -d app migrate worker TAG=$NEW_TAG"
+# shellcheck disable=SC2086
+run_scenario pgbox_rollback STUB_MODE=timeout_rollback_ok $BOX_ENV "$BOX_SERVICES"
+assert_eq "pgbox_rollback: journal state rolled-back" "$(journal_state_of "$JOURNAL")" "rolled-back"
+assert_contains "pgbox_rollback: every product service stops before the restore" "$LOG" "compose -f docker-compose.yml stop app migrate worker"
+assert_contains "pgbox_rollback: the restore recreates the database owned by its owner" "$LOG" "sh pampas pampas"
+assert_contains "pgbox_rollback: the database is shut to other tenants again" "$LOG" "FROM PUBLIC"
+assert_not_contains "pgbox_rollback: the box server itself is never stopped" "$LOG" "stop foxden-postgres"
+stop_at=$(line_of "compose -f docker-compose.yml stop app migrate worker")
+drop_at=$(line_of "DROP DATABASE")
+if [ -n "$stop_at" ] && [ -n "$drop_at" ] && [ "$stop_at" -lt "$drop_at" ]; then ok "pgbox_rollback: writers stop before the drop"; else bad "pgbox_rollback: writers stop before the drop (stop=$stop_at drop=$drop_at)"; fi
+# shellcheck disable=SC2086
+run_scenario pgbox_stopped STUB_MODE=happy STUB_BOX_STOPPED=1 $BOX_ENV "$BOX_SERVICES"
+assert_eq "pgbox_stopped: journal state failed" "$(journal_state_of "$JOURNAL")" "failed"
+assert_not_contains "pgbox_stopped: no dump attempted" "$LOG" "pg_dump"
+assert_not_contains "pgbox_stopped: nothing applied" "$LOG" "up -d app"
+assert_contains "pgbox_stopped: journal says nothing changed" "$JOURNAL" '"changed":false'
+run_scenario pgbox_partial STUB_MODE=happy UPDATER_APP_ID=pampas-updater UPDATER_SNAPSHOT=pgbox:foxden-postgres:pampas \
+  UPDATER_HEALTH_URL=http://app:3000/api/healthz "$BOX_SERVICES"
+assert_eq "pgbox_partial: journal state failed" "$(journal_state_of "$JOURNAL")" "failed"
+assert_contains "pgbox_partial: the refusal names the shape" "$JOURNAL" "pgbox:"
+assert_not_contains "pgbox_partial: nothing was pulled" "$LOG" " pull "
+
 # ---- Scenario 15: a product that is not Arctic must say what its database is --
 run_scenario no_snapshot_named STUB_MODE=happy UPDATER_APP_ID=fennec-updater UPDATER_HEALTH_URL=http://app:3000/api/health
 assert_eq "no_snapshot_named: journal state failed" "$(journal_state_of "$JOURNAL")" "failed"
@@ -759,7 +829,7 @@ assert_not_contains "snapshot_none: no dump" "$LOG" "pg_dump"
 assert_not_contains "snapshot_none: no sqlite" "$LOG" "sqlite3"
 assert_not_contains "snapshot_none: nothing stopped" "$LOG" " stop "
 
-# ---- Scenario 16b: the compose project comes from the sidecar's own label ---
+# ---- Scenario 16b: the compose project comes from the updater's own label ---
 run_scenario project_label STUB_MODE=happy STUB_PROJECT=pampas
 assert_contains "project_label: pull addresses the real project, not /stack's basename" "$LOG" "pull app bot-service bot-service-2 bot-service-3 bot-service-4 stt TAG=$NEW_TAG PROJECT=pampas"
 assert_contains "project_label: up -d does too" "$LOG" "up -d app bot-service bot-service-2 bot-service-3 bot-service-4 stt TAG=$NEW_TAG PROJECT=pampas"
@@ -861,13 +931,346 @@ assert_contains "login_generic: the error names UPDATER_REGISTRY_TOKEN" "$JOURNA
 unset RECALL_REGISTRY_USERNAME RECALL_REGISTRY_TOKEN STUB_LOGIN_FAIL
 
 # ---- Scenario 19: UPDATER_EXCLUDE widens the guard -------------------------------
-run_scenario exclude_guard UPDATER_APP_ID=pulse-updater UPDATER_SNAPSHOT=none UPDATER_HEALTH_URL=http://api:3001/api/health \
+run_scenario exclude_guard UPDATER_APP_ID=spare-updater UPDATER_SNAPSHOT=none UPDATER_HEALTH_URL=http://api:3001/api/health \
   "UPDATER_EXCLUDE=caddy minio" "UPDATER_SERVICES=api minio"
 assert_eq "exclude_guard: journal state failed" "$(journal_state_of "$JOURNAL")" "failed"
 assert_contains "exclude_guard: the refusal names the service" "$JOURNAL" "includes minio"
-run_scenario exclude_derived STUB_MODE=happy UPDATER_APP_ID=pulse-updater UPDATER_SNAPSHOT=none \
+run_scenario exclude_derived STUB_MODE=happy UPDATER_APP_ID=spare-updater UPDATER_SNAPSHOT=none \
   UPDATER_HEALTH_URL=http://api:3001/api/health "UPDATER_EXCLUDE=caddy minio" "STUB_SERVICES=web minio api updater"
 assert_contains "exclude_derived: the derived list drops it" "$LOG" "up -d api web TAG=$NEW_TAG"
+
+# ===========================================================================
+# The maintenance fence (fence.sh) and the two hooks, opt-in, Postgres
+# ===========================================================================
+# The product's processes are played by background loops on the fence volume,
+# speaking the protocol packages/shared/src/jobs/drain.ts speaks: a member
+# file whose mtime is the heartbeat, and an ack file naming the fence id.
+#   ack      acknowledges any fence it sees, at once
+#   slow     is mid-handler when the fence appears: commits (logs it), then acks
+#   never    heartbeats, never acknowledges (a handler stuck past the bound)
+#   symlink  "acknowledges" through a symlink, which must not count
+#   stall    is alive when the fence appears, then stalls with work in hand:
+#            its heartbeat stops, its member file stays, it never acks
+FENCE_PIDS=""
+fake_member() {
+  _fm_role=$1 _fm_mode=$2
+  _fm_name="$_fm_role.$(openssl rand -hex 8)"
+  _fm_member="$FENCE_ROOT/acks/member.$_fm_name"
+  _fm_ack="$FENCE_ROOT/acks/ack.$_fm_name"
+  printf '%s\n' "$_fm_role" > "$_fm_member"
+  (
+    while [ -f "$_fm_member" ]; do
+      if [ "$_fm_mode" = stall ] && [ -f "$FENCE_ROOT/signal/fence" ]; then
+        sleep 0.1
+        continue
+      fi
+      touch "$_fm_member"
+      if [ -f "$FENCE_ROOT/signal/fence" ]; then
+        _fm_id=$(head -n 1 "$FENCE_ROOT/signal/fence" 2>/dev/null)
+        if [ "$(cat "$_fm_ack" 2>/dev/null)" != "$_fm_id" ]; then
+          case "$_fm_mode" in
+            ack)
+              echo "member $_fm_role acked" >> "$CALL_LOG"
+              printf '%s\n' "$_fm_id" > "$_fm_ack"
+              ;;
+            slow)
+              sleep 1
+              echo "member $_fm_role handler committed" >> "$CALL_LOG"
+              echo "member $_fm_role acked" >> "$CALL_LOG"
+              printf '%s\n' "$_fm_id" > "$_fm_ack"
+              ;;
+            symlink)
+              printf '%s\n' "$_fm_id" > "$FENCE_ROOT/forged"
+              ln -sf "$FENCE_ROOT/forged" "$_fm_ack"
+              ;;
+          esac
+        fi
+      fi
+      sleep 0.1
+    done
+  ) &
+  FENCE_PIDS="$FENCE_PIDS $!"
+}
+stop_members() {
+  rm -f "$FENCE_ROOT"/acks/member.*
+  for _p in $FENCE_PIDS; do kill "$_p" 2>/dev/null; wait "$_p" 2>/dev/null; done
+  FENCE_PIDS=""
+}
+# FENCE_MEMBERS="<role>:<mode> ..." is started by PRE_RUN.
+fence_setup() {
+  FENCE_ROOT="$SCEN_DIR/fence"
+  mkdir -p "$FENCE_ROOT/signal" "$FENCE_ROOT/acks"
+  [ -n "${FENCE_SEED:-}" ] && printf '%s\n' "$FENCE_SEED" > "$FENCE_ROOT/signal/fence"
+  if [ -n "${FENCE_STALE:-}" ]; then
+    printf 'worker\n' > "$FENCE_ROOT/acks/member.worker.0123456789abcdef"
+    touch -t 202001010000 "$FENCE_ROOT/acks/member.worker.0123456789abcdef"
+  fi
+  for _m in $FENCE_MEMBERS; do fake_member "${_m%%:*}" "${_m#*:}"; done
+}
+fence_scenario() {
+  # <name> <assignments...>, a Postgres product with the fence on.
+  _fs_name=$1
+  shift
+  PRE_RUN=fence_setup POST_RUN=stop_members
+  # shellcheck disable=SC2086
+  run_scenario "$_fs_name" $PG_ENV "$PG_SERVICES" \
+    "UPDATER_FENCE_DIR=$WORK/$_fs_name/fence" "UPDATER_FENCE_EXPECT=app worker" \
+    UPDATER_FENCE_POLL_SEC=0.1 UPDATER_FENCE_DRAIN_SEC=4 \
+    "STUB_FENCE_FILE=$WORK/$_fs_name/fence/signal/fence" "$@"
+  PRE_RUN="" POST_RUN="" FENCE_SEED="" FENCE_STALE=""
+}
+fence_left_up() { [ -f "$SCEN_DIR/fence/signal/fence" ] && echo up || echo down; }
+
+# ---- F1: drain, snapshot inside the fence, start fenced, lower --------------
+# The worker is mid-handler when the fence goes up: its commit lands before
+# its ack, and the snapshot strictly after both acks.
+FENCE_MEMBERS="app:ack worker:slow"
+fence_scenario fence_happy STUB_MODE=happy
+assert_eq "fence_happy: journal state succeeded" "$(journal_state_of "$JOURNAL")" "succeeded"
+committed_at=$(line_of "member worker handler committed")
+acked_at=$(line_of "member worker acked")
+dump_at=$(line_of "pg_dump")
+if [ -n "$committed_at" ] && [ -n "$acked_at" ] && [ -n "$dump_at" ] && [ "$committed_at" -lt "$acked_at" ] && [ "$acked_at" -lt "$dump_at" ]; then
+  ok "fence_happy: an in-flight handler commits, then acks, then the snapshot is taken"
+else
+  bad "fence_happy: an in-flight handler commits, then acks, then the snapshot is taken (commit=$committed_at ack=$acked_at dump=$dump_at)"
+fi
+assert_contains "fence_happy: the snapshot is taken with the fence up" "$(printf '%s\n' "$LOG" | grep pg_dump)" "FENCE=up"
+assert_contains "fence_happy: the new build starts fenced" "$(printf '%s\n' "$LOG" | grep ' up -d ')" "FENCE=up"
+assert_eq "fence_happy: the fence is down after success" "$(fence_left_up)" "down"
+assert_contains "fence_happy: the journal says so" "$JOURNAL" '"fence":"lowered"'
+assert_eq "fence_happy: no ack outlives the fence" "$(count_files "$SCEN_DIR"/fence/acks/ack.*)" "0"
+
+# ---- F2: a handler outlives the drain bound -> abort, nothing changed ---------
+FENCE_MEMBERS="app:ack worker:never"
+fence_scenario fence_drain_timeout STUB_MODE=happy UPDATER_FENCE_DRAIN_SEC=1
+assert_eq "fence_drain_timeout: journal state failed" "$(journal_state_of "$JOURNAL")" "failed"
+assert_contains "fence_drain_timeout: says nothing changed" "$JOURNAL" '"changed":false'
+assert_contains "fence_drain_timeout: names who is still draining" "$JOURNAL" "still draining: worker."
+assert_not_contains "fence_drain_timeout: no snapshot" "$LOG" "pg_dump"
+assert_not_contains "fence_drain_timeout: nothing restarted" "$LOG" " up -d"
+assert_eq "fence_drain_timeout: the fence comes down" "$(fence_left_up)" "down"
+assert_contains "fence_drain_timeout: journal fence lowered" "$JOURNAL" '"fence":"lowered"'
+
+# ---- F3: an expected role never registered (its volume is not mounted) -------
+FENCE_MEMBERS="app:ack"
+fence_scenario fence_role_absent STUB_MODE=happy UPDATER_FENCE_DRAIN_SEC=1
+assert_eq "fence_role_absent: journal state failed" "$(journal_state_of "$JOURNAL")" "failed"
+assert_contains "fence_role_absent: names the silent role" "$JOURNAL" "no acknowledgement from any worker process"
+assert_not_contains "fence_role_absent: no snapshot" "$LOG" "pg_dump"
+
+# ---- F4: a member whose heartbeat stopped long ago holds nothing -------------
+FENCE_MEMBERS="app:ack worker:ack" FENCE_STALE=1
+fence_scenario fence_stale_member STUB_MODE=happy
+assert_eq "fence_stale_member: journal state succeeded" "$(journal_state_of "$JOURNAL")" "succeeded"
+assert_eq "fence_stale_member: the dead member's file is cleaned up" \
+  "$(count_files "$SCEN_DIR"/fence/acks/member.worker.0123456789abcdef)" "0"
+
+# ---- F5: an ack planted as a symlink is not an ack ----------------------------
+FENCE_MEMBERS="app:ack worker:symlink"
+fence_scenario fence_symlink_ack STUB_MODE=happy UPDATER_FENCE_DRAIN_SEC=1
+assert_eq "fence_symlink_ack: journal state failed" "$(journal_state_of "$JOURNAL")" "failed"
+assert_not_contains "fence_symlink_ack: no snapshot" "$LOG" "pg_dump"
+
+# ---- F5b: a member alive when the fence went up that stalls is not "gone" ------
+# (FX review FX2) Two workers; one stalls with a job in hand past the member
+# TTL. Its heartbeat going quiet must not count as deregistering: the drain
+# waits for it and aborts, instead of snapshotting under work it may commit.
+FENCE_MEMBERS="app:ack worker:ack worker:stall"
+fence_scenario fence_member_stalls STUB_MODE=happy UPDATER_FENCE_MEMBER_TTL_SEC=1 UPDATER_FENCE_DRAIN_SEC=3
+assert_eq "fence_member_stalls: journal state failed" "$(journal_state_of "$JOURNAL")" "failed"
+assert_contains "fence_member_stalls: names the stalled worker" "$JOURNAL" "still draining: worker."
+assert_not_contains "fence_member_stalls: no snapshot" "$LOG" "pg_dump"
+assert_eq "fence_member_stalls: the fence comes down" "$(fence_left_up)" "down"
+
+# ---- F5c: an ack swapped for a FIFO cannot hang the drain loop ---------------
+# (FX review FX3) Whoever can write acks/ flips ack.<member> between a regular
+# file and a FIFO, racing the `[ -f ]` test against the read. Every call must
+# still return (the read is bounded), so the drain bound holds.
+fifo_race() {
+  (
+    _fr=$WORK/fifo-race
+    mkdir -p "$_fr/signal" "$_fr/acks"
+    _fr_id=ffffffffffffffffffffffffffffffff
+    _fr_m=app.0123456789abcdef
+    : > "$_fr/acks/member.$_fr_m"
+    (
+      while :; do
+        printf '%s\n' "$_fr_id" > "$_fr/reg.tmp" && mv -f "$_fr/reg.tmp" "$_fr/acks/ack.$_fr_m"
+        mkfifo "$_fr/fifo.tmp" 2>/dev/null && mv -f "$_fr/fifo.tmp" "$_fr/acks/ack.$_fr_m"
+      done
+    ) >/dev/null 2>&1 &
+    _fr_swap=$!
+    echo "$_fr_swap" > "$_fr/swap.pid"
+    # shellcheck disable=SC2034 # read by fence.sh, sourced below.
+    UPDATER_FENCE_DIR=$_fr UPDATER_FENCE_EXPECT=app UPDATER_FENCE_MEMBER_TTL_SEC=30
+    # shellcheck source=../fence.sh
+    . "$UPDATER_DIR/fence.sh"
+    _fr_i=0
+    while [ "$_fr_i" -lt 300 ]; do
+      fence_drained "$_fr_id" >/dev/null 2>&1
+      _fr_i=$((_fr_i + 1))
+      printf '%s' "$_fr_i" > "$_fr/progress"
+    done
+    kill "$_fr_swap" 2>/dev/null
+    wait "$_fr_swap" 2>/dev/null
+  ) >/dev/null 2>&1 &
+  _fr_pid=$!
+  _fr_last=-1 _fr_still=0
+  while kill -0 "$_fr_pid" 2>/dev/null; do
+    sleep 1
+    _fr_n=$(cat "$WORK/fifo-race/progress" 2>/dev/null || echo 0)
+    if [ "$_fr_n" = "$_fr_last" ]; then _fr_still=$((_fr_still + 1)); else _fr_still=0 _fr_last=$_fr_n; fi
+    if [ "$_fr_still" -ge 6 ]; then
+      kill "$(cat "$WORK/fifo-race/swap.pid")" "$_fr_pid" 2>/dev/null
+      pkill -f "$WORK/fifo-race/" 2>/dev/null
+      echo "hung at call $_fr_n"
+      return
+    fi
+  done
+  echo "done"
+}
+assert_eq "fence_drained: a FIFO swapped in for an ack never blocks the drain loop" "$(fifo_race)" "done"
+
+# ---- F6: health fails -> restore, restore hook, then lower --------------------
+FENCE_MEMBERS="app:ack worker:ack"
+fence_scenario fence_rollback STUB_MODE=timeout_rollback_ok "UPDATER_RESTORE_HOOK=app npm run fence:restored"
+assert_eq "fence_rollback: journal state rolled-back" "$(journal_state_of "$JOURNAL")" "rolled-back"
+hook_at=$(line_of "exec -T app npm run fence:restored")
+back_at=$(line_of "up -d --pull never")
+drop_at=$(line_of "DROP DATABASE")
+if [ -n "$drop_at" ] && [ -n "$back_at" ] && [ -n "$hook_at" ] && [ "$drop_at" -lt "$back_at" ] && [ "$back_at" -lt "$hook_at" ]; then
+  ok "fence_rollback: restore, previous build, then the restore hook"
+else
+  bad "fence_rollback: restore, previous build, then the restore hook (drop=$drop_at back=$back_at hook=$hook_at)"
+fi
+assert_contains "fence_rollback: the hook runs with the fence still up" "$(printf '%s\n' "$LOG" | grep 'fence:restored')" "FENCE=up"
+assert_contains "fence_rollback: the hook runs in the restored build" "$(printf '%s\n' "$LOG" | grep 'fence:restored')" "TAG=$PREV_TAG"
+assert_eq "fence_rollback: the fence comes down after" "$(fence_left_up)" "down"
+assert_contains "fence_rollback: journal fence lowered" "$JOURNAL" '"fence":"lowered"'
+
+# ---- F7: the restore hook fails -> rollback-failed, fence stays up ------------
+FENCE_MEMBERS="app:ack worker:ack"
+fence_scenario fence_hook_fails STUB_MODE=timeout_rollback_ok "UPDATER_RESTORE_HOOK=app npm run fence:restored" \
+  STUB_HOOK_FAIL=1 'STUB_HOOK_OUT=rotate failed: "connection refused"'
+assert_eq "fence_hook_fails: journal state rollback-failed" "$(journal_state_of "$JOURNAL")" "rollback-failed"
+assert_eq "fence_hook_fails: the fence stays up" "$(fence_left_up)" "up"
+assert_contains "fence_hook_fails: journal fence up" "$JOURNAL" '"fence":"up"'
+assert_contains "fence_hook_fails: the hook's output, defanged, is in the error" "$JOURNAL" "rotate failed: connection refused"
+
+# ---- F8: the database cannot be put back -> fence stays up --------------------
+FENCE_MEMBERS="app:ack worker:ack"
+fence_scenario fence_restore_fails STUB_MODE=timeout_rollback_ok STUB_PG_RESTORE_FAIL=1
+assert_eq "fence_restore_fails: journal state rollback-failed" "$(journal_state_of "$JOURNAL")" "rollback-failed"
+assert_eq "fence_restore_fails: the fence stays up" "$(fence_left_up)" "up"
+assert_contains "fence_restore_fails: the operator is told how to lower it" "$JOURNAL" "fence.sh lower"
+
+# ---- F9: both builds unhealthy -> fence stays up -------------------------------
+FENCE_MEMBERS="app:ack worker:ack"
+fence_scenario fence_rollback_unhealthy STUB_MODE=timeout_rollback_fail
+assert_eq "fence_rollback_unhealthy: journal state rollback-failed" "$(journal_state_of "$JOURNAL")" "rollback-failed"
+assert_eq "fence_rollback_unhealthy: the fence stays up" "$(fence_left_up)" "up"
+
+# ---- F10: `up -d` itself fails after the snapshot -> fence stays up -----------
+FENCE_MEMBERS="app:ack worker:ack"
+fence_scenario fence_up_fails STUB_UP_FAIL=1
+assert_eq "fence_up_fails: the previous build does not start either: rollback-failed" "$(journal_state_of "$JOURNAL")" "rollback-failed"
+assert_eq "fence_up_fails: the fence stays up (the database may be migrated)" "$(fence_left_up)" "up"
+
+# ---- F11: a fence left up refuses the next update, untouched -----------------
+FENCE_MEMBERS="app:ack worker:ack" FENCE_SEED=cccccccccccccccccccccccccccccccc
+fence_scenario fence_already_up STUB_MODE=happy
+assert_eq "fence_already_up: journal state failed" "$(journal_state_of "$JOURNAL")" "failed"
+assert_contains "fence_already_up: says why" "$JOURNAL" "still up from an earlier update"
+assert_not_contains "fence_already_up: nothing pulled" "$LOG" " pull "
+assert_eq "fence_already_up: the old fence is still up" "$(head -n 1 "$SCEN_DIR/fence/signal/fence")" "cccccccccccccccccccccccccccccccc"
+
+# ---- F12: the pre-deploy check refuses, inside the fence ---------------------
+FENCE_MEMBERS="app:ack worker:ack"
+fence_scenario fence_predeploy_refuses STUB_MODE=happy "UPDATER_PREDEPLOY_HOOK=app npm run fence:predeploy" \
+  STUB_PREDEPLOY_FAIL=1 "STUB_PREDEPLOY_OUT=2 waiting runs need interpreter 1, this build runs 2"
+assert_eq "fence_predeploy_refuses: journal state failed" "$(journal_state_of "$JOURNAL")" "failed"
+assert_contains "fence_predeploy_refuses: changed nothing" "$JOURNAL" '"changed":false'
+assert_contains "fence_predeploy_refuses: the check's answer is the error" "$JOURNAL" "2 waiting runs need interpreter 1"
+assert_contains "fence_predeploy_refuses: it ran the new build, fenced" "$(printf '%s\n' "$LOG" | grep 'fence:predeploy')" "TAG=$NEW_TAG PROJECT=codefox-recall FENCE=up"
+assert_not_contains "fence_predeploy_refuses: no snapshot" "$LOG" "pg_dump"
+assert_eq "fence_predeploy_refuses: the fence comes down" "$(fence_left_up)" "down"
+
+# ---- F12b: a pre-deploy check that hangs is cut off, and the fence comes down
+FENCE_MEMBERS="app:ack worker:ack"
+fence_scenario fence_predeploy_hangs STUB_MODE=happy "UPDATER_PREDEPLOY_HOOK=app npm run fence:predeploy" \
+  STUB_PREDEPLOY_HANG=1 UPDATER_HOOK_TIMEOUT_SEC=1
+assert_eq "fence_predeploy_hangs: journal state failed" "$(journal_state_of "$JOURNAL")" "failed"
+assert_contains "fence_predeploy_hangs: says it ran out of time" "$JOURNAL" "did not finish within 1s"
+assert_contains "fence_predeploy_hangs: its container is removed" "$LOG" "docker rm -f updater-hook-"
+assert_not_contains "fence_predeploy_hangs: no snapshot" "$LOG" "pg_dump"
+assert_eq "fence_predeploy_hangs: the fence comes down" "$(fence_left_up)" "down"
+
+# ---- F13: without a fence the hooks still work, and nothing else changes -----
+# shellcheck disable=SC2086
+run_scenario predeploy_nofence STUB_MODE=happy $PG_ENV "$PG_SERVICES" "UPDATER_PREDEPLOY_HOOK=app npm run fence:predeploy"
+assert_eq "predeploy_nofence: journal state succeeded" "$(journal_state_of "$JOURNAL")" "succeeded"
+check_at=$(line_of "fence:predeploy")
+dump_at=$(line_of "pg_dump")
+if [ -n "$check_at" ] && [ -n "$dump_at" ] && [ "$check_at" -lt "$dump_at" ]; then ok "predeploy_nofence: the check runs before the snapshot"; else bad "predeploy_nofence: the check runs before the snapshot ($check_at/$dump_at)"; fi
+# shellcheck disable=SC2086
+run_scenario pg_default_unchanged STUB_MODE=timeout_rollback_ok $PG_ENV "$PG_SERVICES"
+assert_not_contains "pg_default_unchanged: no fence in the journal" "$JOURNAL" "fence"
+assert_not_contains "pg_default_unchanged: no hook ran" "$LOG" "run --rm"
+assert_not_contains "pg_default_unchanged: no exec into app" "$LOG" "exec -T app"
+
+# ---- F14: fence and hook settings are refused, not guessed -------------------
+# shellcheck disable=SC2086
+run_scenario fence_no_expect STUB_MODE=happy $PG_ENV "UPDATER_FENCE_DIR=$WORK/x/fence"
+assert_contains "fence_no_expect: a fence nobody must acknowledge is a config error" "$JOURNAL" "UPDATER_FENCE_EXPECT is not set"
+assert_not_contains "fence_no_expect: nothing pulled" "$LOG" " pull "
+# shellcheck disable=SC2086
+run_scenario hook_injection STUB_MODE=happy $PG_ENV 'UPDATER_PREDEPLOY_HOOK=app sh -c $(touch /tmp/pwned)'
+assert_contains "hook_injection: a hook outside the alphabet is a config error" "$JOURNAL" "UPDATER_PREDEPLOY_HOOK and UPDATER_RESTORE_HOOK take"
+assert_not_contains "hook_injection: nothing ran" "$LOG" "pwned"
+# shellcheck disable=SC2086
+run_scenario fence_dir_relative STUB_MODE=happy $PG_ENV "UPDATER_FENCE_DIR=../fence" "UPDATER_FENCE_EXPECT=app"
+assert_contains "fence_dir_relative: refused" "$JOURNAL" "UPDATER_FENCE_DIR must be an absolute path"
+
+# ---- F15: the updater restarting while it held the fence ----------------------
+# boot_recovery <state> <changed>, what entrypoint.sh's recovery does to a
+# fence an update died holding.
+boot_recovery() {
+  (
+    _br=$WORK/boot-$1
+    mkdir -p "$_br/fence/signal" "$_br/fence/acks"
+    printf 'dddddddddddddddddddddddddddddddd\n' > "$_br/fence/signal/fence"
+    UPDATER_STATE_DIR=$_br UPDATER_FENCE_DIR=$_br/fence UPDATER_FENCE_MEMBER_TTL_SEC=30
+    # shellcheck source=../journal.sh
+    . "$UPDATER_DIR/journal.sh"
+    # shellcheck source=../fence.sh
+    . "$UPDATER_DIR/fence.sh"
+    journal_write "$1" changed="$2"
+    fence_recover_at_boot
+    printf '%s %s' "$(fence_up && echo up || echo down)" "$FENCE_BOOT_STATE"
+  )
+}
+assert_eq "boot: died draining (nothing changed) -> fence lowered" "$(boot_recovery snapshotting 0)" "down lowered"
+assert_eq "boot: died after up -d -> fence stays up" "$(boot_recovery verifying 1)" "up up"
+assert_eq "boot: died mid-restore -> fence stays up" "$(boot_recovery restoring-db 1)" "up up"
+
+# ---- F16: the operator's `fence.sh lower` -------------------------------------
+LOWER_DIR="$WORK/lower"
+mkdir -p "$LOWER_DIR/fence/signal" "$LOWER_DIR/fence/acks" "$LOWER_DIR/state"
+printf 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\n' > "$LOWER_DIR/fence/signal/fence"
+fence_cli() {
+  UPDATER_LIB_DIR=$UPDATER_DIR UPDATER_APP_ID=lower-updater UPDATER_SNAPSHOT=none \
+    UPDATER_HEALTH_URL=http://app:3000/api/healthz UPDATER_STATE_DIR="$LOWER_DIR/state" \
+    UPDATER_FENCE_DIR="$LOWER_DIR/fence" UPDATER_FENCE_EXPECT=app \
+    sh "$UPDATER_DIR/fence.sh" "$@" 2>&1
+}
+mkdir "$LOWER_DIR/state/apply.lock"
+assert_contains "fence.sh lower: refused while an update runs" "$(fence_cli lower)" "an update is running"
+assert_eq "fence.sh lower: ...and the fence is untouched" "$(count_files "$LOWER_DIR"/fence/signal/fence)" "1"
+rmdir "$LOWER_DIR/state/apply.lock"
+assert_contains "fence.sh status: says it is up" "$(fence_cli status)" "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee is UP"
+assert_contains "fence.sh lower: lowers it" "$(fence_cli lower)" "fence lowered"
+assert_eq "fence.sh lower: the fence file is gone" "$(count_files "$LOWER_DIR"/fence/signal/fence)" "0"
 
 # ---- Scenario 20: UPDATER_STOP_FIRST stops the writers before the snapshot ------
 # Cape (stage 11 P1c): its engine decides calls against the schema. Compose runs
@@ -916,11 +1319,10 @@ run_scenario stop_first_bad STUB_MODE=happy $PG_ENV "$CAPE_SERVICES" 'UPDATER_ST
 assert_eq "stop_first_bad: a name outside the alphabet is a config error" "$(journal_state_of "$JOURNAL")" "failed"
 assert_not_contains "stop_first_bad: nothing pulled" "$LOG" " pull "
 
-# ---- Scenario 20a: with UPDATER_STOP_FIRST, a failed `up -d` rolls back (review F2 C2) --------
-# Cape's writers were stopped for the snapshot, and compose v5 removes them before it runs a recreated `migrate`.
-# A migration that errors fails the whole `up -d`, leaving nothing running and a database migrated up to the failing
-# file: the phone line dark until a human restores by hand. So with the setting (and only with it: the journal of
-# every other product still says "failed" as before), it is a rollback like a failed gate.
+# ---- Scenario 20a: a failed `up -d` rolls back, with UPDATER_STOP_FIRST and without (review F2 C2) --------
+# Compose v5 removes the previous containers before it runs a recreated `migrate`. A migration that errors fails the
+# whole `up -d`, leaving nothing running and a database migrated up to the failing file: the app dark until a human
+# restores by hand. So it is a rollback like a failed gate.
 # shellcheck disable=SC2086
 run_scenario stop_first_up_fails STUB_MODE=timeout_rollback_ok STUB_UP_FAIL=forward $PG_ENV "$CAPE_SERVICES" "UPDATER_STOP_FIRST=engine app"
 assert_eq "stop_first_up_fails: journal state rolled-back" "$(journal_state_of "$JOURNAL")" "rolled-back"
@@ -931,9 +1333,12 @@ assert_contains "stop_first_up_fails: the journal says starting failed" "$JOURNA
 assert_contains "stop_first_up_fails: .env keeps the pin it had" "$ENV_FILE_CONTENTS" "TAG=oldvalue"
 
 # shellcheck disable=SC2086
-run_scenario up_fails_without_stop_first STUB_MODE=timeout_rollback_ok STUB_UP_FAIL=forward $PG_ENV "$PG_SERVICES"
-assert_eq "up_fails_without_stop_first: every other product keeps today's journal" "$(journal_state_of "$JOURNAL")" "failed"
-assert_not_contains "up_fails_without_stop_first: and nothing is restored" "$LOG" "DROP DATABASE"
+run_scenario up_fails STUB_MODE=timeout_rollback_ok STUB_UP_FAIL=forward $PG_ENV "$PG_SERVICES"
+assert_eq "up_fails: every other product rolls back too" "$(journal_state_of "$JOURNAL")" "rolled-back"
+drop_at=$(line_of "DROP DATABASE")
+rollback_at=$(line_of "up -d --pull never")
+if [ -n "$drop_at" ] && [ -n "$rollback_at" ] && [ "$drop_at" -lt "$rollback_at" ]; then ok "up_fails: the snapshot goes back, then the previous build starts"; else bad "up_fails: restore then rollback (drop=$drop_at rollback=$rollback_at)"; fi
+assert_contains "up_fails: the journal says starting failed" "$JOURNAL" "failed to start"
 
 # shellcheck disable=SC2086
 run_scenario stop_first_up_fails_no_prev STUB_MODE=timeout_rollback_ok STUB_UP_FAIL=forward STUB_PREV= $PG_ENV "$CAPE_SERVICES" "UPDATER_STOP_FIRST=engine app"
@@ -1002,11 +1407,74 @@ assert_contains "interrupted_applying: and the snapshot, kept out of the prune's
 entrypoint_after snapshotting
 assert_eq "interrupted_unset: without the setting, journal state interrupted" "$(journal_state_of "$JOURNAL")" "interrupted"
 assert_not_contains "interrupted_unset: and nothing is started (every other product's boot is unchanged)" "$LOG" "docker start"
+EP_PLAIN="\"error\":\"The updater restarted while an update was running; nothing more was changed. Check docker compose ps and the snapshot in $EP_DIR/state.\""
+assert_contains "interrupted_unset: the journal says what is known" "$JOURNAL" "$EP_PLAIN"
+for _ep_state in applying verifying pulling; do
+  entrypoint_after "$_ep_state"
+  assert_eq "interrupted_$_ep_state: journal state interrupted" "$(journal_state_of "$JOURNAL")" "interrupted"
+  assert_contains "interrupted_$_ep_state: the journal says what is known" "$JOURNAL" "$EP_PLAIN"
+done
+entrypoint_after restoring-db
+assert_eq "interrupted_restoring: a rollback cut short is rollback-failed" "$(journal_state_of "$JOURNAL")" "rollback-failed"
+assert_contains "interrupted_restoring: and names the kept snapshot" "$JOURNAL" "Restore from $EP_DIR/state/recovery-pre-update-$PREV_TAG-x.pgdump manually,"
+
+
+# ---- Scenario 20e: the fence and UPDATER_STOP_FIRST together --------------------
+# Both are opt-in and arrived from two branches. Together: drain inside the fence,
+# then stop the writers, then the dump; the failure rules of each still hold (a
+# failure before `up -d` lowers the fence and starts the writers again).
+FENCE_MEMBERS="app:ack worker:ack"
+fence_scenario fence_stop_first STUB_MODE=happy "STUB_SERVICES=worker db updater migrate app engine" "UPDATER_STOP_FIRST=engine"
+assert_eq "fence_stop_first: journal state succeeded" "$(journal_state_of "$JOURNAL")" "succeeded"
+acked_at=$(line_of "member worker acked")
+stop_at=$(line_of "stop engine")
+dump_at=$(line_of "pg_dump")
+if [ -n "$acked_at" ] && [ -n "$stop_at" ] && [ -n "$dump_at" ] && [ "$acked_at" -lt "$stop_at" ] && [ "$stop_at" -lt "$dump_at" ]; then
+  ok "fence_stop_first: drained, then the writers stop, then the dump"
+else
+  bad "fence_stop_first: drained, then the writers stop, then the dump (ack=$acked_at stop=$stop_at dump=$dump_at)"
+fi
+assert_eq "fence_stop_first: the fence is down after success" "$(fence_left_up)" "down"
+
+FENCE_MEMBERS="app:ack worker:ack"
+fence_scenario fence_stop_first_dump_fails STUB_PG_DUMP_FAIL=1 "STUB_SERVICES=worker db updater migrate app engine" "UPDATER_STOP_FIRST=engine"
+assert_eq "fence_stop_first_dump_fails: journal state failed" "$(journal_state_of "$JOURNAL")" "failed"
+assert_contains "fence_stop_first_dump_fails: the writers are started again" "$LOG" "start engine"
+assert_eq "fence_stop_first_dump_fails: the fence comes down" "$(fence_left_up)" "down"
+assert_contains "fence_stop_first_dump_fails: the journal says both" "$JOURNAL" 'started again. The maintenance fence was lowered.'
+
+FENCE_MEMBERS="app:ack worker:ack"
+fence_scenario fence_stop_first_up_fails STUB_MODE=timeout_rollback_ok STUB_UP_FAIL=forward \
+  "STUB_SERVICES=worker db updater migrate app engine" "UPDATER_STOP_FIRST=engine"
+assert_eq "fence_stop_first_up_fails: journal state rolled-back" "$(journal_state_of "$JOURNAL")" "rolled-back"
+assert_contains "fence_stop_first_up_fails: the journal says starting failed" "$JOURNAL" "failed to start"
+assert_eq "fence_stop_first_up_fails: a rollback that worked lowers the fence" "$(fence_left_up)" "down"
+assert_contains "fence_stop_first_up_fails: journal fence lowered" "$JOURNAL" '"fence":"lowered"'
+
+# entrypoint_after's journal, plus what update.sh writes from its first step:
+# changed=false until `up -d`, and the fence it raised.
+EP_FENCE="$WORK/ep-fence"
+mkdir -p "$EP_FENCE/signal" "$EP_FENCE/acks"
+printf 'cccccccccccccccccccccccccccccccc\n' > "$EP_FENCE/signal/fence"
+rm -f "$EP_DIR"/state/*
+printf '{"state":"snapshotting","tag":"%s","prevTag":"%s","changed":false,"fence":"up"}\n' "$NEW_TAG" "$PREV_TAG" > "$EP_DIR/state/journal.json"
+CALL_LOG="$EP_DIR/calls.log"; export CALL_LOG; : > "$CALL_LOG"
+env UPDATER_LIB_DIR="$UPDATER_DIR" UPDATER_APP_ID=cape-updater UPDATER_SNAPSHOT=pg:db \
+  UPDATER_HEALTH_URL=http://app:3000/api/healthz/deploy UPDATER_STATE_DIR="$EP_DIR/state" \
+  UPDATER_WWW_DIR="$EP_DIR/www" STUB_PROJECT=cape "UPDATER_STOP_FIRST=engine app" \
+  "UPDATER_FENCE_DIR=$EP_FENCE" "UPDATER_FENCE_EXPECT=app worker" sh "$UPDATER_DIR/entrypoint.sh" >"$EP_DIR/out.log" 2>&1
+JOURNAL=$(cat "$EP_DIR/state/journal.json")
+assert_eq "interrupted_fenced: journal state interrupted" "$(journal_state_of "$JOURNAL")" "interrupted"
+assert_contains "interrupted_fenced: the stopped services are started again" "$JOURNAL" "were started again"
+assert_contains "interrupted_fenced: died before anything changed, so the fence comes down" "$JOURNAL" '"fence":"lowered"'
+assert_eq "interrupted_fenced: the fence file is gone" "$(count_files "$EP_FENCE"/signal/fence)" "0"
 rm -f "$STUBBIN/httpd"
 
 # The last scenario's exports would otherwise configure the handler below.
 unset UPDATER_APP_ID UPDATER_SNAPSHOT UPDATER_HEALTH_URL UPDATER_EXCLUDE UPDATER_SERVICES \
-  UPDATER_MIN_FREE_GB UPDATER_REGISTRY_USERNAME UPDATER_REGISTRY_TOKEN UPDATER_WRITERS UPDATER_STOP_FIRST UPDATER_ROLLBACK_POLLS
+  UPDATER_MIN_FREE_GB UPDATER_REGISTRY_USERNAME UPDATER_REGISTRY_TOKEN UPDATER_WRITERS UPDATER_STOP_FIRST UPDATER_ROLLBACK_POLLS \
+  UPDATER_FENCE_DIR UPDATER_FENCE_EXPECT UPDATER_FENCE_DRAIN_SEC UPDATER_FENCE_POLL_SEC \
+  UPDATER_PREDEPLOY_HOOK UPDATER_RESTORE_HOOK STUB_FENCE_FILE
 
 # ---------------------------------------------------------------------------
 # handler.sh auth/validation, exercised directly (no httpd running)
@@ -1171,7 +1639,7 @@ unset CONTENT_LENGTH
 #
 # The app id is a domain-separation input to the /apply signature and names
 # the status header. A request signed for arctic-updater must not open
-# fennec-updater's sidecar, and fennec's header is x-fennec-updater-secret.
+# fennec-updater's app id, and fennec's header is x-fennec-updater-secret.
 # Each check runs in a subshell that sources handler.sh fresh, so config.sh
 # resolves the id it is given.
 # ---------------------------------------------------------------------------
@@ -1363,7 +1831,7 @@ assert_contains "auto: a tick starts update.sh with the resolved tag" "$AUTO_TIC
 assert_eq "auto: a tick on the current build starts nothing" \
   "$(APP_VERSION=$AUTO_NEW auto_as 'auto_tick 2>/dev/null; sleep 1; cat "$AUTO_STARTED" 2>/dev/null')" ""
 # shellcheck disable=SC2016
-assert_eq "auto: an unpaired sidecar never updates itself, nor calls the registry" \
+assert_eq "auto: an unpaired updater never updates itself, nor calls the registry" \
   "$(auto_as 'UPDATER_SECRET=; auto_tick 2>/dev/null; sleep 1; cat "$AUTO_STARTED" "$AUTO_STATE/curl.log" 2>/dev/null')" ""
 # shellcheck disable=SC2016
 assert_eq "auto: a held lock starts nothing" \
@@ -1441,6 +1909,25 @@ assert_eq "restart: the running build is read from the app's health answer" \
 # shellcheck disable=SC2016
 assert_eq "restart: an app that does not answer names no build" \
   "$(auto_as 'UPDATER_HEALTH_URL=http://app:3000/nowhere; restart_running_tag')" ""
+# A restart that failed its health gate rolls back to the build it restarted, so the journal reads rolled-back for the
+# very build that is running. That must not refuse every later restart of it as "already failed to start".
+# shellcheck disable=SC2016
+RESTART_APPLY='openssl rand -hex 32 > "$UPDATER_BLIND_KEY_FILE"
+  ts=$(( $(date +%s) * 1000 ))
+  HTTP_X_CODEFOX_TIMESTAMP=$ts
+  HTTP_X_CODEFOX_SIGNATURE="sha256=$(printf "%s" "${ts}.pampas-updater./apply.${RESTART_BODY}" | openssl dgst -sha256 -hmac pampas-secret | sed "s/^.* //")"
+  CONTENT_LENGTH=${#RESTART_BODY}
+  export HTTP_X_CODEFOX_TIMESTAMP HTTP_X_CODEFOX_SIGNATURE CONTENT_LENGTH
+  journal_write rolled-back tag="$AUTO_OLD" prevTag="$AUTO_OLD" finishedAt="$(now_iso)"'
+# shellcheck disable=SC2016
+assert_contains "restart: a restart that rolled back does not refuse the next restart of the running build" \
+  "$(auto_as "$RESTART_APPLY"'
+  printf "%s" "$RESTART_BODY" | route_apply')" "202 Accepted"
+# shellcheck disable=SC2016
+assert_contains "restart: an app that does not answer is still not restarted onto a build that rolled back" \
+  "$(auto_as "$RESTART_APPLY"'
+  UPDATER_HEALTH_URL=http://app:3000/nowhere
+  printf "%s" "$RESTART_BODY" | route_apply')" "already failed to start"
 
 for bad_clock in UPDATER_AUTO_INTERVAL_SEC=0 UPDATER_AUTO_INTERVAL_SEC=1h UPDATER_AUTO_JITTER_SEC=-5 UPDATER_AUTO_FIRST_SEC=soon; do
   if (export "${bad_clock?}"UPDATER_APP_ID=pampas-updater UPDATER_SNAPSHOT=none UPDATER_HEALTH_URL=http://app/h
@@ -1459,7 +1946,7 @@ else
   bad "auto: an UPDATER_IMAGE outside the repository alphabet is a config error"
 fi
 
-# The sidecar has to start on a box that does NOT take automatic updates,
+# The updater has to start on a box that does NOT take automatic updates,
 # which is every box by default. entrypoint.sh's off-branch calls
 # `auto_state_write 0 "" "" "" "" "" off`, so the field emitter must survive an
 # empty value under `set -e` — when it did not, the container exited 1 in a
@@ -1474,6 +1961,344 @@ AUTO_OFF=$(
 ) || AUTO_OFF="ENTRYPOINT DIED"
 assert_eq "auto: writing the off state with empty fields does not abort the caller" \
   "$AUTO_OFF" '{"on":false,"reason":"off"}'
+
+# ---------------------------------------------------------------------------
+# Box mode: one updater for every product on the box
+#
+# The rows are what `foxden` writes (apps/<appId>.env); each product's own .env holds what an operator sets.
+# app-run.sh builds each product's process from those two and nothing else, the unprefixed routes find the product
+# from the request's own credentials, and the queue lets one rollout run at a time.
+# ---------------------------------------------------------------------------
+BOX="$WORK/box"
+BOX_APPS="$BOX/apps"
+BOX_STATE="$BOX/state"
+mkdir -p "$BOX_APPS" "$BOX_STATE" "$BOX/crm" "$BOX/corsac"
+openssl rand -hex 32 > "$BOX_STATE/.blind-key"
+cat > "$BOX_APPS/fennec-updater.env" <<ROW
+UPDATER_APP_ID=fennec-updater
+UPDATER_STACK_DIR=$BOX/crm
+COMPOSE_PROJECT_NAME=codefox-crm
+UPDATER_SECRET_ENV=UPDATER_SECRET
+UPDATER_COMPOSE_FILE=docker-compose.deploy.yml
+UPDATER_REGISTRY_ENV=CRM_REGISTRY
+UPDATER_SNAPSHOT=pg:db
+UPDATER_SNAPSHOT_BOX=codefox_crm:crm
+UPDATER_SNAPSHOT_BOX_OVERLAY=deploy/shared-db.compose.yml
+UPDATER_HEALTH_URL=http://app:3000/api/health
+UPDATER_IMAGE=codefox-crm
+UPDATER_MIN_FREE_GB=4
+ROW
+cat > "$BOX_APPS/corsac-updater.env" <<ROW
+UPDATER_APP_ID=corsac-updater
+UPDATER_STACK_DIR=$BOX/corsac
+COMPOSE_PROJECT_NAME=codefox-corsac
+UPDATER_COMPOSE_FILE=compose.prod.yaml
+UPDATER_SNAPSHOT=pg:db
+UPDATER_HEALTH_URL=http://app:3000/api/healthz
+ROW
+printf 'not-a-row\n' > "$BOX_APPS/README"
+cat > "$BOX/crm/.env" <<'DOTENV'
+UPDATER_SECRET="crm-secret"
+CRM_REGISTRY=ghcr.io/mirror # a comment
+export UPDATER_AUTO_UPDATE=1
+UPDATER_MIN_FREE_GB=7
+TAG=111111111111111111111111111111111111111a
+DOTENV
+printf 'UPDATER_SECRET=corsac-secret\nUPDATER_AUTO_UPDATE=0\n' > "$BOX/corsac/.env"
+
+box_env() {
+  # <appId> -> the environment app-run.sh hands that product's command
+  LEAKY=from-another-product HTTP_X_FENNEC_UPDATER_SECRET=fh HTTP_X_CORSAC_UPDATER_SECRET=ch \
+    UPDATER_LIB_DIR="$UPDATER_DIR" UPDATER_APPS_DIR="$BOX_APPS" UPDATER_STATE_DIR="$BOX_STATE" \
+    sh "$UPDATER_DIR/app-run.sh" "$1" /usr/bin/env 2>&1
+}
+
+# dotenv_get reads data, never runs it.
+DG=$(
+  # shellcheck source=../box.sh
+  . "$UPDATER_DIR/box.sh"
+  printf '%s|%s|%s|%s' "$(dotenv_get "$BOX/crm/.env" UPDATER_SECRET)" "$(dotenv_get "$BOX/crm/.env" CRM_REGISTRY)" \
+    "$(dotenv_get "$BOX/crm/.env" UPDATER_AUTO_UPDATE)" "$(dotenv_get "$BOX/crm/.env" NOPE)"
+)
+assert_eq "box: dotenv_get unquotes, drops a comment, reads export" "$DG" "crm-secret|ghcr.io/mirror|1|"
+if ( . "$UPDATER_DIR/box.sh"; dotenv_get "$BOX/crm/.env" 'X;rm' ); then bad "box: dotenv_get took a key outside the alphabet"; else ok "box: dotenv_get refuses a key outside the alphabet"; fi
+
+# box_service_url: a bare service host becomes the compose container name; anything else is kept.
+SU=$(
+  # shellcheck source=../box.sh
+  . "$UPDATER_DIR/box.sh"
+  UPDATER_BOX=1 COMPOSE_PROJECT_NAME=codefox-crm
+  printf '%s %s %s' "$(box_service_url http://app:3000/api/health)" "$(box_service_url http://foxden-postgres.internal/x)" \
+    "$(box_service_url http://bot-service-2:8787/health)"
+)
+assert_eq "box: service hosts become container names, dotted hosts stay" "$SU" \
+  "http://codefox-crm-app-1:3000/api/health http://foxden-postgres.internal/x http://codefox-crm-bot-service-2-1:8787/health"
+SU_SIDE=$( . "$UPDATER_DIR/box.sh"; UPDATER_BOX=0 COMPOSE_PROJECT_NAME=codefox-crm box_service_url http://app:3000/x )
+assert_eq "box: a single-product updater keeps its URL" "$SU_SIDE" "http://app:3000/x"
+# handler.sh sources config.sh and launches update.sh, which sources it again: the URL is rewritten once, not twice
+# (Cape, 2 Dec 2026: http://cape-cape-app-1-1:3000 answered nothing, so a healthy update was rolled back).
+SU_TWICE=$(
+  LEAKY=x UPDATER_LIB_DIR="$UPDATER_DIR" UPDATER_APPS_DIR="$BOX_APPS" UPDATER_STATE_DIR="$BOX_STATE" \
+    sh "$UPDATER_DIR/app-run.sh" fennec-updater sh -c '. "$UPDATER_LIB_DIR/config.sh"; sh -c ". \"\$UPDATER_LIB_DIR/config.sh\"; printf %s \"\$UPDATER_HEALTH_URL\""' 2>&1
+)
+assert_eq "box: a nested script reads the same health URL, rewritten once" "$SU_TWICE" "http://codefox-crm-app-1:3000/api/health"
+
+# app-run.sh: one product's environment, rebuilt from its row and its own .env.
+FE=$(box_env fennec-updater)
+assert_not_contains "box: a normal app has no drain directory" "$FE" "/run/foxden-drain/"
+printf 'UPDATER_DRAIN=1\n' >> "$BOX_APPS/fennec-updater.env"
+DRAIN_ENV=$(box_env fennec-updater)
+assert_contains "box: the drain belongs to the app" "$DRAIN_ENV" "UPDATER_FENCE_DIR=/run/foxden-drain/fennec-updater"
+assert_contains "box: app and worker must both acknowledge" "$DRAIN_ENV" "UPDATER_FENCE_EXPECT=app worker"
+assert_contains "box: preflight runs on the incoming build" "$DRAIN_ENV" "UPDATER_PREDEPLOY_HOOK=app npm run --silent fence:predeploy"
+assert_contains "box: a rollback calls the restored build" "$DRAIN_ENV" "UPDATER_RESTORE_HOOK=app npm run --silent fence:restored"
+sed -i.bak '/^UPDATER_DRAIN=/d' "$BOX_APPS/fennec-updater.env"
+assert_contains "box: app-run binds the app id" "$FE" "UPDATER_APP_ID=fennec-updater"
+assert_contains "box: app-run names the compose project" "$FE" "COMPOSE_PROJECT_NAME=codefox-crm"
+assert_contains "box: the secret comes from the product's .env" "$FE" "UPDATER_SECRET=crm-secret"
+assert_contains "box: the product's registry variable is honoured" "$FE" "UPDATER_REGISTRY=ghcr.io/mirror"
+assert_contains "box: the operator's disk floor beats the row's" "$FE" "UPDATER_MIN_FREE_GB=7"
+assert_contains "box: the row's compose file is the default" "$FE" "COMPOSE_FILE=docker-compose.deploy.yml"
+assert_contains "box: without the overlay, the product's own database" "$FE" "UPDATER_SNAPSHOT=pg:db"
+assert_contains "box: per-product state" "$FE" "UPDATER_STATE_DIR=$BOX_STATE/apps/fennec-updater"
+assert_contains "box: per-product docker login" "$FE" "DOCKER_CONFIG=$BOX_STATE/apps/fennec-updater/docker"
+assert_contains "box: its own status header passes" "$FE" "HTTP_X_FENNEC_UPDATER_SECRET=fh"
+assert_not_contains "box: another product's status header does not" "$FE" "HTTP_X_CORSAC_UPDATER_SECRET"
+assert_not_contains "box: nothing else of the caller's environment passes" "$FE" "LEAKY"
+assert_not_contains "box: no other product's secret" "$FE" "corsac-secret"
+assert_contains "box: automatic updates are the product's own choice" "$FE" "UPDATER_AUTO_UPDATE=1"
+assert_contains "box: and another product's own choice" "$(box_env corsac-updater)" "UPDATER_AUTO_UPDATE=0"
+
+printf 'COMPOSE_FILE=docker-compose.deploy.yml:deploy/shared-db.compose.yml\nBOX_POSTGRES=foxden-postgres\n' >> "$BOX/crm/.env"
+FE=$(box_env fennec-updater)
+assert_contains "box: on the box Postgres overlay, the snapshot is the one tenant database" "$FE" "UPDATER_SNAPSHOT=pgbox:foxden-postgres:codefox_crm:crm"
+assert_contains "box: the stack's COMPOSE_FILE wins" "$FE" "COMPOSE_FILE=docker-compose.deploy.yml:deploy/shared-db.compose.yml"
+
+assert_contains "box: app-run refuses a name outside the alphabet" "$(box_env 'x;id')" "not an app id"
+assert_contains "box: app-run refuses a product with no row" "$(box_env spare-updater)" "no row for spare-updater"
+sed 's/^UPDATER_STACK_DIR=.*/UPDATER_STACK_DIR=relative/' "$BOX_APPS/corsac-updater.env" > "$BOX_APPS/bad-updater.env"
+sed -i.bak 's/^UPDATER_APP_ID=.*/UPDATER_APP_ID=bad-updater/' "$BOX_APPS/bad-updater.env"
+assert_contains "box: app-run refuses a relative stack directory" "$(box_env bad-updater)" "no absolute UPDATER_STACK_DIR"
+rm -f "$BOX_APPS/bad-updater.env" "$BOX_APPS/bad-updater.env.bak"
+
+# A product inside the suite project (tools/foxden src/stack/suite.ts): compose runs in the suite's directory, whose
+# .env holds COMPOSE_FILE and each product's build; the operator's keys are still read from the product's own .env.
+mkdir -p "$BOX/suite"
+printf 'COMPOSE_FILE=compose.yml\nFENNEC_TAG=111111111111111111111111111111111111111a\n' > "$BOX/suite/.env"
+cat > "$BOX_APPS/suite-updater.env" <<ROW
+UPDATER_APP_ID=suite-updater
+UPDATER_STACK_DIR=$BOX/suite
+COMPOSE_PROJECT_NAME=foxden
+UPDATER_ENV_FILE=$BOX/crm/.env
+UPDATER_NETWORK=codefox-crm_default
+UPDATER_SECRET_ENV=UPDATER_SECRET
+UPDATER_COMPOSE_FILE=compose.yml
+UPDATER_REGISTRY_ENV=CRM_REGISTRY
+UPDATER_SNAPSHOT=pgbox:foxden-postgres:codefox_crm:crm
+UPDATER_HEALTH_URL=http://app.codefox-crm:3000/api/health
+UPDATER_TAG_VAR=FENNEC_TAG
+UPDATER_SERVICES=fennec-app fennec-migrate fennec-worker
+ROW
+SE=$(box_env suite-updater)
+assert_contains "suite: compose runs in the suite project" "$SE" "COMPOSE_PROJECT_NAME=foxden"
+assert_contains "suite: the suite's COMPOSE_FILE, not the product's" "$SE" "COMPOSE_FILE=compose.yml"
+assert_contains "suite: the secret is still the product's" "$SE" "UPDATER_SECRET=crm-secret"
+assert_contains "suite: the registry is still the product's" "$SE" "UPDATER_REGISTRY=ghcr.io/mirror"
+assert_contains "suite: automatic updates are still the product's choice" "$SE" "UPDATER_AUTO_UPDATE=1"
+assert_contains "suite: the disk floor is still the product's" "$SE" "UPDATER_MIN_FREE_GB=7"
+assert_contains "suite: its build variable is its own" "$SE" "UPDATER_TAG_VAR=FENNEC_TAG"
+assert_contains "suite: only its own services" "$SE" "UPDATER_SERVICES=fennec-app fennec-migrate fennec-worker"
+assert_contains "suite: the snapshot as the row resolved it" "$SE" "UPDATER_SNAPSHOT=pgbox:foxden-postgres:codefox_crm:crm"
+SU_DOT=$( . "$UPDATER_DIR/box.sh"; UPDATER_BOX=1 COMPOSE_PROJECT_NAME=foxden box_service_url http://app.codefox-crm:3000/api/health )
+assert_eq "suite: the dotted health host is kept as written" "$SU_DOT" "http://app.codefox-crm:3000/api/health"
+sed -i.bak 's#^UPDATER_ENV_FILE=.*#UPDATER_ENV_FILE=crm/.env#' "$BOX_APPS/suite-updater.env"
+assert_contains "suite: app-run refuses a relative product .env" "$(box_env suite-updater)" "UPDATER_ENV_FILE must be an absolute path"
+rm -f "$BOX_APPS/suite-updater.env" "$BOX_APPS/suite-updater.env.bak"
+
+# The routes, through handler.sh as httpd runs it, against a copy whose update.sh only records who asked.
+BOXLIB="$WORK/boxlib"
+mkdir -p "$BOXLIB"
+cp "$UPDATER_DIR"/*.sh "$BOXLIB/"
+cat > "$BOXLIB/update.sh" <<'STUB'
+#!/bin/sh
+echo "$UPDATER_APP_ID $1 restart=${UPDATER_RESTART:-0}" >> "$UPDATER_BOX_STATE_DIR/started"
+rmdir "$UPDATER_APPLY_LOCK" 2>/dev/null || true
+STUB
+chmod +x "$BOXLIB"/*.sh
+box_route() {
+  # <route> [VAR=value ...] -> handler.sh's whole CGI answer
+  _br=$1
+  shift
+  env "$@" UPDATER_BOX=1 UPDATER_LIB_DIR="$BOXLIB" UPDATER_APPS_DIR="$BOX_APPS" UPDATER_STATE_DIR="$BOX_STATE" \
+    sh "$BOXLIB/handler.sh" "$_br"
+}
+OUT=$(box_route status REQUEST_METHOD=GET HTTP_X_CORSAC_UPDATER_SECRET=corsac-secret)
+assert_contains "box: an unprefixed status read finds the product by its header" "$OUT" '{"state":"idle"'
+OUT=$(box_route status REQUEST_METHOD=GET HTTP_X_CORSAC_UPDATER_SECRET=crm-secret)
+assert_contains "box: another product's secret under this header is refused" "$OUT" "401"
+OUT=$(box_route status REQUEST_METHOD=GET)
+assert_contains "box: no product's header, no answer" "$OUT" "401"
+OUT=$(box_route status REQUEST_METHOD=GET HTTP_X_CORSAC_UPDATER_SECRET=a HTTP_X_FENNEC_UPDATER_SECRET=b)
+assert_contains "box: two products' headers at once are refused" "$OUT" "400"
+OUT=$(box_route health REQUEST_METHOD=GET)
+assert_contains "box: health answers with no product" "$OUT" '{"ok":true}'
+
+B_TAG=999999999999999999999999999999999999999c
+B_BODY="{\"tag\":\"$B_TAG\"}"
+B_TS=$(( $(date +%s) * 1000 ))
+B_SIG="sha256=$(printf '%s' "${B_TS}.fennec-updater./apply.${B_BODY}" | openssl dgst -sha256 -hmac crm-secret | sed 's/^.* //')"
+OUT=$(printf '%s' "$B_BODY" | box_route apply REQUEST_METHOD=POST CONTENT_LENGTH=${#B_BODY} \
+  HTTP_X_CODEFOX_TIMESTAMP="$B_TS" HTTP_X_CODEFOX_SIGNATURE="$B_SIG")
+assert_contains "box: an unprefixed /apply is the product its signature verifies for" "$OUT" "202 Accepted"
+for _i in 1 2 3 4 5 6 7 8 9 10; do [ -s "$BOX_STATE/started" ] && break; sleep 1; done
+assert_eq "box: the update started is that product's, for that tag" "$(cat "$BOX_STATE/started" 2>/dev/null)" "fennec-updater $B_TAG restart=0"
+assert_contains "box: and it is journaled in that product's state" "$(cat "$BOX_STATE/apps/fennec-updater/journal.json")" "\"tag\":\"$B_TAG\""
+assert_eq "box: no other product's journal was touched" "$(count_files "$BOX_STATE/apps/corsac-updater/journal.json")" "0"
+N_SIG="sha256=$(printf '%s' "${B_TS}.fennec-updater./apply.${B_BODY}" | openssl dgst -sha256 -hmac nobody | sed 's/^.* //')"
+OUT=$(printf '%s' "$B_BODY" | box_route apply REQUEST_METHOD=POST CONTENT_LENGTH=${#B_BODY} \
+  HTTP_X_CODEFOX_TIMESTAMP="$B_TS" HTTP_X_CODEFOX_SIGNATURE="$N_SIG")
+assert_contains "box: a signature no product's secret made is refused" "$OUT" "401"
+OUT=$(printf '%s' "$B_BODY" | box_route apply REQUEST_METHOD=POST CONTENT_LENGTH=${#B_BODY} HTTP_X_CODEFOX_TIMESTAMP= HTTP_X_CODEFOX_SIGNATURE="$N_SIG")
+assert_contains "box: a missing timestamp is named" "$OUT" "Missing or malformed request timestamp."
+# The per-product route: what entrypoint.sh generates for /cgi-bin/<appId>/status.
+OUT=$(env REQUEST_METHOD=GET HTTP_X_FENNEC_UPDATER_SECRET=crm-secret UPDATER_LIB_DIR="$BOXLIB" UPDATER_APPS_DIR="$BOX_APPS" \
+  UPDATER_STATE_DIR="$BOX_STATE" sh "$BOXLIB/app-run.sh" fennec-updater "$BOXLIB/handler.sh" status)
+assert_contains "box: the per-product route reads that product's journal" "$OUT" "\"tag\":\"$B_TAG\""
+
+# The pause packages/postgres/box/box-postgres.sh takes while it moves a product's database: that product's apply lock,
+# made from outside (docker exec) at BOX_STATE/apps/<appId>/apply.lock. A signed /apply is refused as for a running
+# update, the journal is untouched and still reads idle, and the boot recovery lifts the pause with the other stale locks.
+P_LOCK="$BOX_STATE/apps/corsac-updater/apply.lock"
+mkdir -p "$P_LOCK"
+P_BODY="{\"tag\":\"$B_TAG\"}"
+P_SIG="sha256=$(printf '%s' "${B_TS}.corsac-updater./apply.${P_BODY}" | openssl dgst -sha256 -hmac corsac-secret | sed 's/^.* //')"
+OUT=$(printf '%s' "$P_BODY" | box_route apply REQUEST_METHOD=POST CONTENT_LENGTH=${#P_BODY} \
+  HTTP_X_CODEFOX_TIMESTAMP="$B_TS" HTTP_X_CODEFOX_SIGNATURE="$P_SIG")
+assert_contains "box pause: a paused product's /apply is refused" "$OUT" "409 Conflict"
+assert_contains "box pause: with the running-update sentence" "$OUT" "An update is already running."
+assert_eq "box pause: no update started" "$(grep -c corsac-updater "$BOX_STATE/started" 2>/dev/null)" "0"
+OUT=$(box_route status REQUEST_METHOD=GET HTTP_X_CORSAC_UPDATER_SECRET=corsac-secret)
+assert_contains "box pause: its status still reads idle" "$OUT" '{"state":"idle"'
+env UPDATER_LIB_DIR="$BOXLIB" UPDATER_APPS_DIR="$BOX_APPS" UPDATER_STATE_DIR="$BOX_STATE" \
+  sh "$BOXLIB/app-run.sh" corsac-updater "$BOXLIB/entrypoint.sh" recover >/dev/null 2>&1
+assert_eq "box pause: the boot recovery runs for the product" "$?" "0"
+assert_eq "box pause: the boot recovery lifts it" "$(count_files "$P_LOCK")" "0"
+
+# The queue: one rollout at a time across the box.
+Q_OUT=$(
+  UPDATER_BOX=1 UPDATER_APP_ID=fennec-updater UPDATER_QUEUE_DIR="$BOX_STATE/queue" UPDATER_POLL_SEC=1
+  UPDATER_STATE_DIR="$BOX_STATE/apps/fennec-updater" UPDATER_QUEUE_WAIT_SEC=30
+  # shellcheck source=../journal.sh
+  . "$UPDATER_DIR/journal.sh"
+  # shellcheck source=../box.sh
+  . "$UPDATER_DIR/box.sh"
+  mkdir -p "$UPDATER_QUEUE_DIR"
+  sleep 3 &
+  holder=$!
+  : > "$UPDATER_QUEUE_DIR/1.$holder.corsac-updater"
+  ( sleep 1; cat "$UPDATER_STATE_DIR/journal.json" > "$WORK/q-mid.json" ) &
+  start=$(date +%s)
+  box_queue_enter && echo "entered after $(( $(date +%s) - start ))s"
+  ls "$UPDATER_QUEUE_DIR" | grep -c fennec-updater
+  box_queue_leave
+  ls "$UPDATER_QUEUE_DIR" | wc -l | tr -d ' '
+)
+assert_contains "box: an update waits for the one ahead of it" "$Q_OUT" "entered after"
+case "$Q_OUT" in "entered after 0s"*) bad "box: the queue did not wait for a live holder" ;; *) ok "box: the queue waited for a live holder" ;; esac
+assert_contains "box: while waiting, the journal names whose update is ahead" "$(cat "$WORK/q-mid.json" 2>/dev/null)" '"queuedBehind":"corsac-updater"'
+assert_eq "box: leaving the queue leaves it empty" "$(printf '%s' "$Q_OUT" | tail -1)" "0"
+Q_GIVEUP=$(
+  UPDATER_BOX=1 UPDATER_APP_ID=spare-updater UPDATER_QUEUE_DIR="$BOX_STATE/queue" UPDATER_POLL_SEC=1
+  UPDATER_STATE_DIR="$BOX_STATE/apps/spare-updater" UPDATER_QUEUE_WAIT_SEC=1
+  . "$UPDATER_DIR/journal.sh"; . "$UPDATER_DIR/box.sh"
+  sleep 5 &
+  : > "$UPDATER_QUEUE_DIR/1.$!.library-updater"
+  if box_queue_enter; then echo entered; else echo gave-up; fi
+  ls "$UPDATER_QUEUE_DIR" | grep -c spare-updater
+)
+assert_eq "box: a wait past UPDATER_QUEUE_WAIT_SEC gives up and leaves no ticket" "$Q_GIVEUP" "gave-up
+0"
+rm -f "$BOX_STATE/queue/"*
+Q_STALE=$(
+  UPDATER_BOX=1 UPDATER_APP_ID=spare-updater UPDATER_QUEUE_DIR="$BOX_STATE/queue" UPDATER_POLL_SEC=1
+  UPDATER_STATE_DIR="$BOX_STATE/apps/spare-updater" UPDATER_QUEUE_WAIT_SEC=5
+  . "$UPDATER_DIR/journal.sh"; . "$UPDATER_DIR/box.sh"
+  : > "$UPDATER_QUEUE_DIR/1.999999.library-updater"
+  if box_queue_enter; then echo entered; else echo gave-up; fi
+  box_queue_leave
+)
+assert_eq "box: a ticket whose process is gone does not hold the box" "$Q_STALE" "entered"
+# A ticket can sort ahead of the rollout already running: two taken in the same second sort by pid, and pids are not
+# taken in the order the tickets are. The newcomer still waits for the one holding the box. The holder's clock is
+# moved forward here so its ticket sorts last, the same order a smaller pid gives the newcomer.
+rm -f "$BOX_STATE/queue/"* "$BOX_STATE/queue/.held"
+Q_AHEAD=$(
+  UPDATER_BOX=1 UPDATER_QUEUE_DIR="$BOX_STATE/queue" UPDATER_POLL_SEC=1 UPDATER_QUEUE_WAIT_SEC=30
+  . "$UPDATER_DIR/journal.sh"; . "$UPDATER_DIR/box.sh"
+  (
+    UPDATER_APP_ID=library-updater UPDATER_STATE_DIR="$BOX_STATE/apps/library-updater"
+    # shellcheck disable=SC2329 # replaces date(1) for box.sh's ticket name.
+    date() { if [ "$*" = "-u +%s" ]; then echo 9999999999; else command date "$@"; fi; }
+    box_queue_enter && { echo holding > "$WORK/q-holder"; sleep 3; box_queue_leave; }
+  ) &
+  for _i in 1 2 3 4 5 6 7 8 9 10; do [ -s "$WORK/q-holder" ] && break; sleep 1; done
+  UPDATER_APP_ID=pampas-updater UPDATER_STATE_DIR="$BOX_STATE/apps/pampas-updater"
+  start=$(date +%s)
+  box_queue_enter && echo "entered after $(( $(date +%s) - start ))s"
+  box_queue_leave
+  wait
+  ls -A "$BOX_STATE/queue" | wc -l | tr -d ' '
+)
+case "$Q_AHEAD" in
+  "entered after 0s"*|"entered after 1s"*|'') bad "box: a ticket sorted ahead of the running rollout did not wait for it ($Q_AHEAD)" ;;
+  *) ok "box: a ticket sorted ahead of the running rollout waits for it" ;;
+esac
+assert_eq "box: and the queue is empty once both have left" "$(printf '%s' "$Q_AHEAD" | tail -1)" "0"
+rm -f "$WORK/q-holder"
+
+# update.sh as the box updater runs it: health by container name, and never its own project.
+CALL_LOG="$BOX/calls.log"
+CALL_COUNT_FILE="$BOX/curl_count"
+: > "$CALL_LOG"
+printf 'UPDATER_SECRET=crm-secret\nTAG=%s\n' "$PREV_TAG" > "$BOX/crm/.env"
+BOX_RUN() {
+  env STUB_MODE=happy STUB_PREV="$PREV_TAG" STUB_NEW="$NEW_TAG" STUB_SERVICES="app migrate db" \
+    CALL_LOG="$CALL_LOG" CALL_COUNT_FILE="$CALL_COUNT_FILE" UPDATER_POLL_SEC=0 "$@" \
+    UPDATER_PASSTHROUGH="STUB_MODE STUB_PREV STUB_NEW STUB_SERVICES STUB_PROJECT CALL_LOG CALL_COUNT_FILE" \
+    UPDATER_LIB_DIR="$UPDATER_DIR" UPDATER_APPS_DIR="$BOX_APPS" UPDATER_STATE_DIR="$BOX_STATE" \
+    sh "$UPDATER_DIR/app-run.sh" fennec-updater "$UPDATER_DIR/update.sh" "$NEW_TAG" >/dev/null 2>&1
+}
+BOX_RUN
+BJ=$(cat "$BOX_STATE/apps/fennec-updater/journal.json")
+assert_eq "box: a product's update succeeds" "$(journal_state_of "$BJ")" "succeeded"
+assert_contains "box: health is read by container name" "$(cat "$CALL_LOG")" "http://codefox-crm-app-1:3000/api/health"
+assert_contains "box: compose runs as the product's project" "$(cat "$CALL_LOG")" "PROJECT=codefox-crm"
+assert_contains "box: the pin lands in the product's own .env" "$(cat "$BOX/crm/.env")" "TAG=$NEW_TAG"
+assert_eq "box: the queue is empty afterwards" "$(count_files "$BOX_STATE/queue/"*)" "0"
+: > "$CALL_LOG"; rm -f "$CALL_COUNT_FILE" "$CALL_COUNT_FILE".*
+BOX_RUN STUB_PROJECT=codefox-crm
+BJ=$(cat "$BOX_STATE/apps/fennec-updater/journal.json")
+assert_eq "box: a row naming the updater's own project is refused" "$(journal_state_of "$BJ")" "failed"
+assert_contains "box: and says so" "$BJ" "own compose project"
+assert_not_contains "box: nothing was pulled" "$(cat "$CALL_LOG")" " pull "
+
+# The suite as one compose project: rows keyed by service set, each product with its own build variable.
+sed -i.bak 's/^COMPOSE_PROJECT_NAME=.*/COMPOSE_PROJECT_NAME=codefox-crm/' "$BOX_APPS/corsac-updater.env"
+: > "$CALL_LOG"; rm -f "$CALL_COUNT_FILE" "$CALL_COUNT_FILE".*
+BOX_RUN
+BJ=$(cat "$BOX_STATE/apps/fennec-updater/journal.json")
+assert_eq "box: two products in one project, a row with no service set is refused" "$(journal_state_of "$BJ")" "failed"
+assert_contains "box: and names the product it shares with" "$BJ" "shares the compose project codefox-crm with corsac-updater"
+printf 'UPDATER_SERVICES=app migrate\nUPDATER_TAG_VAR=SUITE_CRM_TAG\n' >> "$BOX_APPS/fennec-updater.env"
+printf 'UPDATER_SECRET=crm-secret\nSUITE_CRM_TAG=%s\nTAG=untouched\n' "$PREV_TAG" > "$BOX/crm/.env"
+: > "$CALL_LOG"; rm -f "$CALL_COUNT_FILE" "$CALL_COUNT_FILE".*
+BOX_RUN
+BJ=$(cat "$BOX_STATE/apps/fennec-updater/journal.json")
+assert_eq "box: with its service set, the product updates alone" "$(journal_state_of "$BJ")" "succeeded"
+assert_contains "box: only its own services are pulled" "$(cat "$CALL_LOG")" "pull app migrate"
+assert_contains "box: its build is pinned under its own variable" "$(cat "$BOX/crm/.env")" "SUITE_CRM_TAG=$NEW_TAG"
+assert_contains "box: another product's pin is left alone" "$(cat "$BOX/crm/.env")" "TAG=untouched"
+mv "$BOX_APPS/corsac-updater.env.bak" "$BOX_APPS/corsac-updater.env"
 
 echo
 echo "== $PASS passed, $FAIL failed =="

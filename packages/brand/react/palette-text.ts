@@ -1,7 +1,7 @@
 /**
- * Text the smart palette draws from somebody else's words (an app's raw answer, the agent's reply): which
- * links may be live, and where they are. Pure and dependency-free, so a test imports it as it is. The caller
- * puts every `text` token in the page as text (React escapes it); nothing here ever produces HTML.
+ * Text the palette draws from somebody else's words (an app's raw answer, the agent's reply): which links may be
+ * live, and where they are. The caller puts every `text` token in the page as text (React escapes it); nothing
+ * here ever produces HTML.
  */
 
 /** The absolute http(s) URL as the browser would resolve it, or null: `javascript:`, `data:` and the rest are never links. */
@@ -56,9 +56,8 @@ export function linkify(text: string): TextToken[] {
 }
 
 /**
- * A tool's refusal as a person reads it. Some apps answer an error as their JSON envelope (`{"error":{"code",
- * "message"}}`), which is right for a model and unreadable in the palette: the envelope's `message` is shown instead.
- * Anything else is shown as it came.
+ * Some apps answer an error as their JSON envelope (`{"error":{"code", "message"}}`): the envelope's `message` is
+ * shown instead. Anything else is shown as it came.
  */
 export function errorText(text: string): string {
   let parsed: unknown;

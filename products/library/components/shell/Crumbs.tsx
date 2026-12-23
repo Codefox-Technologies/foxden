@@ -4,13 +4,10 @@ import { ChevronIcon } from "@/components/icons";
 export type Crumb = { label: string; href?: string };
 
 /**
- * Where a screen sits, as the top bar's breadcrumbs (den canon v9, 4.1): every step before the last a link
- * where it has a page of its own, the last the screen itself. A page draws its own, first in its column, so
- * they are always its own data, never the shell's copy; from 900px up they stand in the top bar's left
- * (styles/den-v9.css). Below it the phone's one bar has room for one step, so the trail is the way back: the step
- * above this screen, in the bar's left where the brand stands on a screen without one (round 3: one bar over a head,
- * never two). A screen that is its own only step (Home, Inbox, Rooms) has no breadcrumbs: its title says it. A crumb goes where it says (`data-preview-off`): it is the way up, not a page to
- * read beside this one in the side panel.
+ * Each page draws its own, never the shell, so they are always its own data. From 900px up they stand in
+ * the top bar (styles/den-v9.css); on a phone only the step above is shown, as the way back. A screen that
+ * is its own only step has none. `data-preview-off`: a crumb is the way up, not a page to read in the side
+ * panel.
  */
 export function Crumbs({ items }: { items: readonly Crumb[] }) {
   if (items.length < 2) return null;
@@ -44,7 +41,6 @@ export function Crumbs({ items }: { items: readonly Crumb[] }) {
   );
 }
 
-/** A page's place: its space, then each page above it, then itself (or, with `then`, on to a screen of its own). */
 export function pageCrumbs(page: { id: string; title: string; space: { name: string; slug: string } }, ancestors: readonly { id: string; title: string }[], then?: readonly Crumb[]): Crumb[] {
   return [
     { label: page.space.name, href: `/s/${page.space.slug}` },

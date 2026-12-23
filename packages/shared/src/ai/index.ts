@@ -7,4 +7,5 @@ export * from "./providers.ts";
 export * from "./speech-voices.ts";
 export * from "./transcribe.ts";
 export * from "./embed.ts";
+export * from "./image.ts";
 export * from "./gateway-status.ts";

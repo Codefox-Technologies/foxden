@@ -2,12 +2,6 @@ import type { ReactNode } from "react";
 import { CompleteTaskButton } from "@/app/(crm)/tasks/complete-button";
 import { cx } from "@/components/ui";
 
-/**
- * One commitment as Overview's Follow-ups draw it: a tick to complete it, what
- * it is, a line of who and what under it, and the due date, red once it has
- * passed. Overview groups these by company; the lead and the opportunity pages
- * list their own under Next steps.
- */
 export function CommitmentRow({
   taskId,
   title,
@@ -17,7 +11,6 @@ export function CommitmentRow({
 }: {
   taskId: string;
   title: ReactNode;
-  /** The line under the title, or nothing. */
   meta?: ReactNode;
   due: string;
   overdue: boolean;

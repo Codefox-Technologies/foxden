@@ -3,6 +3,10 @@ import { newId } from "@/common/ids";
 import type { Db, DbOrTx } from "@/db/client";
 import { identities, suiteMcpScheduleRuns, suiteMcpSchedules, type SuiteMcpScheduleRow } from "@/db/schema";
 import { writeAudit } from "@/modules/audit/service";
+import * as copy from "@/modules/notifications/copy";
+import { conn, consoleStaff, inbox } from "@/modules/notifications/service";
+import { TOPIC } from "@/modules/notifications/topics";
+import { deciders } from "@/modules/suite-waiting/service";
 import {
   describeSchedule,
   MAX_SCHEDULES_PER_IDENTITY,
@@ -13,16 +17,10 @@ import {
 } from "@/suite-mcp/schedule";
 import type { RunResult } from "@/suite-mcp/runner";
 
-/**
- * Scheduled `foxden` gateway calls: the rows. What a schedule means is
- * `suite-mcp/schedule.ts`; running one is `suite-mcp/runner.ts`. Everything
- * here takes `db` first and writes its audit row in the same transaction as
- * the act, like every other service in this tree.
- */
-
+/** Every write here puts its audit row in the same transaction as the act. */
 const ENTITY = "suite_schedule";
 
-export function toView(row: SuiteMcpScheduleRow): ScheduledJobView {
+function toView(row: SuiteMcpScheduleRow): ScheduledJobView {
   const schedule = readSchedule(row.schedule);
   return {
     id: row.id,
@@ -41,12 +39,33 @@ export function toView(row: SuiteMcpScheduleRow): ScheduledJobView {
   };
 }
 
-export type CreateScheduleResult = { ok: true; job: ScheduledJobView } | { ok: false; code: "limit_reached" };
+/** Its person, or the Owners for an agent. Never fails the run it reports. */
+async function tell(db: Db, identityId: string, words: copy.Copy): Promise<void> {
+  try {
+    const staff = new Set(await consoleStaff(db));
+    for (const id of await deciders(db, identityId)) {
+      // The list of jobs is a console page; without the console, their own connections page is where to reconnect.
+      const href = staff.has(id) ? "/assistants#scheduled" : "/connections";
+      await inbox.notify(conn(db), { to: [id], topic: TOPIC.schedule.id, tone: "warning", ...words, href });
+    }
+  } catch (error) {
+    console.warn(`[suite-schedules] notice not written: ${String(error).slice(0, 200)}`);
+  }
+}
+
+/** Null for a one-off, which has no next time. */
+const repeats = (raw: unknown): string | null => {
+  const schedule = readSchedule(raw);
+  return schedule && schedule.kind !== "once" ? describeSchedule(schedule) : null;
+};
+
+const worked = (outcome: SuiteMcpScheduleRow["lastOutcome"]) => outcome === null || outcome === "succeeded";
+
+type CreateScheduleResult = { ok: true; job: ScheduledJobView } | { ok: false; code: "limit_reached" };
 
 /**
- * Store a job. The per-identity cap is counted under a transaction-scoped
- * advisory lock on the identity, so two creates racing from two clients cannot
- * both take the 50th place.
+ * The per-identity cap is counted under an advisory lock on the identity, so two creates racing cannot both
+ * take the last place.
  */
 export async function createSchedule(
   db: Db,
@@ -87,17 +106,28 @@ export async function createSchedule(
       action: "suite_schedule.created",
       entityType: ENTITY,
       entityId: row!.id,
-      // The tool and when, never the arguments: this table is read by every admin for years.
+      // The tool and when, never the arguments: every admin reads this table.
       after: { tool: input.tool, schedule: describeSchedule(input.schedule), keyId: input.keyId },
     });
     return { ok: true as const, job: toView(row!) };
   });
 }
 
-/** Live first (active, paused), then the rest; newest first within each. */
+/**
+ * A job deliberately ignores its key's expiry (only a revoke ends it), so a key in this set must stay listed
+ * with a Revoke action after it expires.
+ */
+export async function keysRunningSchedules(db: DbOrTx, keyIds: readonly string[]): Promise<Set<string>> {
+  if (keyIds.length === 0) return new Set();
+  const rows = await db
+    .selectDistinct({ keyId: suiteMcpSchedules.keyId })
+    .from(suiteMcpSchedules)
+    .where(and(inArray(suiteMcpSchedules.keyId, [...keyIds]), eq(suiteMcpSchedules.status, "active")));
+  return new Set(rows.map((row) => row.keyId));
+}
+
 const liveFirst = sql`case when ${suiteMcpSchedules.status} in ('active', 'paused') then 0 else 1 end`;
 
-/** One person's jobs, for `foxden_list_scheduled`. */
 export async function listSchedulesFor(db: DbOrTx, identityId: string, limit = 100): Promise<ScheduledJobView[]> {
   const rows = await db
     .select()
@@ -114,7 +144,6 @@ export interface ScheduledJobWithOwner extends ScheduledJobView {
   name: string | null;
 }
 
-/** Everyone's jobs (or one person's), for the console's list page. */
 export async function listAllSchedules(
   db: DbOrTx,
   options: { identityId?: string; limit?: number } = {},
@@ -129,9 +158,9 @@ export async function listAllSchedules(
   return rows.map((r) => ({ ...toView(r.job), identityId: r.job.identityId, email: r.email, name: r.name }));
 }
 
-export type ScheduleAction = "cancel" | "pause" | "resume";
+type ScheduleAction = "cancel" | "pause" | "resume";
 
-export type SetStatusResult =
+type SetStatusResult =
   | { ok: true; job: ScheduledJobView }
   | { ok: false; code: "not_found" | "not_applicable"; status?: string };
 
@@ -142,15 +171,9 @@ const FROM: Record<ScheduleAction, ReadonlyArray<SuiteMcpScheduleRow["status"]>>
 };
 
 /**
- * Cancel, pause or resume one job. `ownerIdentityId` scopes it to that
- * person's own jobs (the gateway tool, a console member); omit it for an
- * owner's administrative path, which may act on anyone's.
- *
- * Resuming recomputes the next run from now, so a paused job never fires a
- * backlog; a one-off whose time passed while paused runs at the next tick.
- * `keyId` rebinds the job to the connection that resumed it: the person has
- * just proved they hold a live key, and the old one may be the reason it
- * paused.
+ * `ownerIdentityId` scopes it to that person's own jobs; omit it for an owner, who may act on anyone's.
+ * Resuming computes the next run from now, so a paused job never fires a backlog. `keyId` rebinds the job to
+ * the connection that resumed it: the old one may be the reason it paused.
  */
 export async function setScheduleStatus(
   db: Db,
@@ -210,8 +233,8 @@ export async function setScheduleStatus(
   });
 }
 
-/** A due occurrence the runner now owns: the job's next run has already moved on. */
-export interface ClaimedRun {
+/** The job's next run has already moved on. */
+interface ClaimedRun {
   runId: string;
   scheduleId: string;
   identityId: string;
@@ -222,17 +245,13 @@ export interface ClaimedRun {
 }
 
 /**
- * Claim up to `limit` due jobs and open a run row for each, in one
- * transaction: `FOR UPDATE SKIP LOCKED`, so a second Admin process skips rows
- * the first holds, and each claimed job's `next_run_at` is advanced (or the
- * one-off completed) before the transaction commits. Nothing runs inside it.
- *
- * The next time is computed from `now`, not from the missed one, so however
- * long Admin was down a job runs once for the gap. A row whose schedule no
- * longer parses is paused, never run.
+ * One transaction, `FOR UPDATE SKIP LOCKED`, and `next_run_at` is advanced before it commits, so a second
+ * process never claims the same occurrence. Nothing runs inside it. The next time is computed from `now`, so a
+ * job runs once however long Admin was down. A row whose schedule no longer parses is paused, never run.
  */
 export async function claimDueSchedules(db: Db, now: Date, limit: number): Promise<ClaimedRun[]> {
-  return db.transaction(async (tx) => {
+  const unreadable: string[] = [];
+  const runs = await db.transaction(async (tx) => {
     const due = await tx
       .select()
       .from(suiteMcpSchedules)
@@ -250,6 +269,7 @@ export async function claimDueSchedules(db: Db, now: Date, limit: number): Promi
           .update(suiteMcpSchedules)
           .set({ status: "paused", nextRunAt: null, pausedReason: "invalid_schedule", updatedAt: now })
           .where(eq(suiteMcpSchedules.id, row.id));
+        unreadable.push(row.identityId);
         continue;
       }
       const next = nextRunAt(schedule, now.getTime(), dueAt.getTime());
@@ -277,22 +297,23 @@ export async function claimDueSchedules(db: Db, now: Date, limit: number): Promi
     }
     return claimed;
   });
+  for (const identityId of unreadable) await tell(db, identityId, copy.scheduleUnreadable());
+  return runs;
 }
 
 export type { RunResult };
 
 /**
- * Close a run and copy its outcome onto the job. A run that found the access
- * gone pauses the job (`access:<code>`), whether it was still active or a
- * one-off that the claim had already completed, so the person can resume it
- * once the access is back. A job cancelled or paused while it ran stays so.
+ * A run that found the access gone pauses the job (`access:<code>`), also a one-off the claim had already
+ * completed, so the person can resume it. A job cancelled or paused while it ran stays so. A job that fails at
+ * every run is one notice.
  */
 export async function finishRun(
   db: Db,
   input: { runId: string; scheduleId: string; result: RunResult; finishedAt: Date },
 ): Promise<void> {
   const { result } = input;
-  await db.transaction(async (tx) => {
+  const news = await db.transaction(async (tx) => {
     await tx
       .update(suiteMcpScheduleRuns)
       .set({
@@ -304,6 +325,7 @@ export async function finishRun(
         summary: result.summary,
       })
       .where(and(eq(suiteMcpScheduleRuns.id, input.runId), isNull(suiteMcpScheduleRuns.finishedAt)));
+    const [job] = await tx.select().from(suiteMcpSchedules).where(eq(suiteMcpSchedules.id, input.scheduleId)).for("update");
     await tx
       .update(suiteMcpSchedules)
       .set({
@@ -313,7 +335,8 @@ export async function finishRun(
         updatedAt: input.finishedAt,
       })
       .where(eq(suiteMcpSchedules.id, input.scheduleId));
-    if (!result.pauseCode) return;
+    const failed = job && worked(job.lastOutcome) && !worked(result.outcome) && job.status !== "cancelled" ? copy.scheduleFailed(repeats(job.schedule)) : null;
+    if (!result.pauseCode) return failed && { to: job!.identityId, words: failed };
     const paused = await tx
       .update(suiteMcpSchedules)
       .set({ status: "paused", nextRunAt: null, pausedReason: `access:${result.pauseCode}` })
@@ -327,30 +350,38 @@ export async function finishRun(
         entityId: input.scheduleId,
         after: { status: "paused", reason: `access:${result.pauseCode}`, owner: paused[0].identityId, runId: input.runId },
       });
+      return { to: paused[0].identityId, words: copy.schedulePaused(repeats(job!.schedule)) };
     }
+    return failed && { to: job!.identityId, words: failed };
   });
+  if (news) await tell(db, news.to, news.words);
 }
 
 /**
- * Close runs a dead process left open, as `failed` / `interrupted`. The claim
- * already moved their job on, so this is bookkeeping, never a retry: a write
- * that may have reached a product is not sent twice.
+ * Closed as `failed` / `interrupted`. Bookkeeping, never a retry: a write that may have reached a product is
+ * not sent twice.
  */
-export async function closeAbandonedRuns(db: DbOrTx, olderThan: Date, now: Date): Promise<number> {
-  const closed = await db
-    .update(suiteMcpScheduleRuns)
-    .set({ finishedAt: now, outcome: "failed", errorCode: "interrupted" })
-    .where(and(isNull(suiteMcpScheduleRuns.finishedAt), lt(suiteMcpScheduleRuns.startedAt, olderThan)))
-    .returning({ id: suiteMcpScheduleRuns.id });
-  return closed.length;
-}
-
-/** One job's recent runs, newest first. */
-export async function listRuns(db: DbOrTx, scheduleId: string, limit = 20) {
-  return db
-    .select()
-    .from(suiteMcpScheduleRuns)
-    .where(eq(suiteMcpScheduleRuns.scheduleId, scheduleId))
-    .orderBy(desc(suiteMcpScheduleRuns.startedAt))
-    .limit(limit);
+export async function closeAbandonedRuns(db: Db, olderThan: Date, now: Date): Promise<number> {
+  const news: Array<{ to: string; words: copy.Copy }> = [];
+  const closed = await db.transaction(async (tx) => {
+    const runs = await tx
+      .update(suiteMcpScheduleRuns)
+      .set({ finishedAt: now, outcome: "failed", errorCode: "interrupted" })
+      .where(and(isNull(suiteMcpScheduleRuns.finishedAt), lt(suiteMcpScheduleRuns.startedAt, olderThan)))
+      .returning({ scheduleId: suiteMcpScheduleRuns.scheduleId, startedAt: suiteMcpScheduleRuns.startedAt });
+    for (const run of runs) {
+      // The claim writes one instant as the run's start and the job's last run.
+      const latest = and(eq(suiteMcpSchedules.id, run.scheduleId), eq(suiteMcpSchedules.lastRunAt, run.startedAt));
+      const [job] = await tx.select().from(suiteMcpSchedules).where(latest).for("update");
+      if (!job) continue;
+      await tx
+        .update(suiteMcpSchedules)
+        .set({ lastOutcome: "failed", lastErrorCode: "interrupted", lastSummary: null, updatedAt: now })
+        .where(eq(suiteMcpSchedules.id, job.id));
+      if (worked(job.lastOutcome) && job.status !== "cancelled") news.push({ to: job.identityId, words: copy.scheduleFailed(repeats(job.schedule)) });
+    }
+    return runs.length;
+  });
+  for (const { to, words } of news) await tell(db, to, words);
+  return closed;
 }

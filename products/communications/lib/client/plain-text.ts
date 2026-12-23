@@ -1,11 +1,3 @@
-/**
- * A Markdown body as one line of plain text, for the places that show a glimpse of it rather than render it: the
- * inbox row's last message and a knowledge passage's snippet. Rendering Markdown there is wrong (a heading in a list
- * row) and showing it raw is worse (`**`, `#`, `[text](url)`), so the marks go and the words stay.
- *
- * ponytail: patterns, not a parser. Covers what replies and knowledge text use (headings, quotes, lists, emphasis,
- * code, links, images, rules, table pipes); a construct it misses shows its marks, as every preview did before.
- */
 export function plainText(markdown: string): string {
   return markdown
     .replace(/^\s*```[^\n]*$/gm, "") // code fence lines

@@ -6,10 +6,9 @@ import { useLocale } from "./locale";
 import { rove } from "./overlay";
 import { nearestPoint, type ChartTipPoint } from "./chart-geometry";
 
-/** One keyboard stop over a server-rendered chart. Arrows inspect readings;
- * Escape dismisses the readout. Data remains in the chart's table without JS.
- * Rectangular and path targets are larger than their marks. Line plots snap
- * across the whole plot and report every series at the same time position.
+/**
+ * One keyboard stop over a server-rendered chart; without JS the data is in the chart's table. Line plots snap
+ * across the whole plot and report every series at the same position.
  */
 export interface ChartTipProps extends Omit<ComponentProps<"div">, "children" | "defaultValue" | "onChange"> {
   /** Accessible chart name, followed by keyboard inspection instructions (LocaleProvider's messages.charts.tipInstructions). */

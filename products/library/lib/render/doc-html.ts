@@ -1,23 +1,7 @@
 /**
- * What the renderer prints (design §10, §16.8): a page as one HTML document that
- * needs nothing from anywhere.
- *
- * A doc goes through the codec (`markdownToDoc`) and is written out by the schema's own DOM rules, as
- * the reading view draws it, as a string (there is no DOM in the extractor's process): every element
- * comes from those rules and every piece of text is escaped, so nothing in a version is ever parsed as
- * HTML. Library's own images are written in as `data:` URLs from what the caller read for the person
- * who asked (`images`, by the `src` the doc names them with); another site's image is never fetched and
- * prints as a placeholder naming its site (§16.8), as does an image that person could not open. Links
- * keep their address (http, https or mailto only), a page link its words. The frontmatter is left out:
- * it is the page's properties, not its text. Brand, title and the day the version was saved head the
- * first page; the footer names the brand and title on every page. A version's number or name is never
- * printed: the PDF may go to a client (a room shows it), and a shared page shows them the day, not a
- * number. The output is a function of its input alone: the same version prints the same bytes.
- *
- * An artifact goes through WS3's inliner (lib/artifacts/inline.ts) with every asset written in, no
- * runtime (so reader fields stay empty, as the stored version has them), scripts on unless the version
- * was flagged for trying to leave its frame. Either way a content security policy that allows nothing
- * from the network heads the page: the third refusal, after the renderer's container and its browser.
+ * Nothing in a version is ever parsed as HTML. Another site's image, or one the person who asked could not
+ * open, is never fetched. A version's number or name is never printed, since the PDF may go to a client.
+ * The page's own policy allows nothing from the network. The same version must print the same bytes.
  */
 import { readFileSync } from "node:fs";
 import { isImageSize } from "@/lib/editor/image-size";
@@ -49,7 +33,7 @@ export interface DocPrintInput {
 }
 
 export const DOC_CSP = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:";
-export const ARTIFACT_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:";
+const ARTIFACT_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:";
 
 /** Library's own image path, whichever doc page names it. */
 export const OWN_IMAGE = /^\/api\/pages\/([A-Za-z0-9_-]+)\/images\/([0-9a-f]{64})$/;
@@ -68,8 +52,8 @@ function printStyles() {
 
 const VOID = new Set(["area", "br", "col", "hr", "img", "input", "source", "track", "wbr"]);
 const NAME = /^[a-zA-Z_][-a-zA-Z0-9_.]*$/;
-export const escText = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-export const escAttr = (s: string) => escText(s).replace(/"/g, "&quot;");
+const escText = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const escAttr = (s: string) => escText(s).replace(/"/g, "&quot;");
 
 function attrs(a: Record<string, unknown> | null | undefined): string {
   if (!a) return "";
@@ -176,7 +160,6 @@ export function docHtml(input: DocPrintInput): string {
   ].join("\n");
 }
 
-/** The day a version was saved, as the PDF prints it: "25 November 2026". */
 function savedDay(at: Date): string {
   return at.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 }
@@ -194,16 +177,13 @@ export function docPage(input: { title: string; brand: PrintBrand }): RenderPage
 }
 
 /** The policy at the head of a page the renderer prints: the first thing parsed, before any of the page. */
-export function withPolicy(html: string, policy: string): string {
+function withPolicy(html: string, policy: string): string {
   const meta = `<meta http-equiv="Content-Security-Policy" content="${policy}">`;
   const head = /<head(\s[^>]*)?>/i.exec(html);
   return head ? `${html.slice(0, head.index + head[0].length)}${meta}${html.slice(head.index + head[0].length)}` : `${meta}${html}`;
 }
 
-/**
- * An artifact's version as the page the renderer prints: WS3's inliner with every asset written in
- * (a PDF streams nothing), no runtime, and scripts off if the version was flagged.
- */
+/** Every asset is written in, there is no runtime, and scripts are off if the version was flagged. */
 export async function artifactHtml(input: { html: string; assets: readonly ServedAsset[]; read: (hash: string) => Promise<Buffer>; scripts: boolean }): Promise<string> {
   const out = await renderFrame({
     html: input.html,

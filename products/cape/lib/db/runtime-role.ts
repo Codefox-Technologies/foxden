@@ -1,11 +1,9 @@
 import type postgres from "postgres";
 
 /**
- * Stage 11 P2: what makes this connection's login unfit to run the engine in production — empty when it is fit. The
- * lease triggers (0004) and the append-only ledgers (0035) guard only against a login that cannot switch them off or
- * empty the table around them, which an owner (or a member of one, or a superuser) can. `scripts/runtime-role.mjs` makes
- * the login that passes. TRUNCATE on the Reports projections (`report_*`) is allowed: the projector redraws them so.
- * Full review (database I1): nor may it change or remove a row of the call log or the access log (0070).
+ * What makes this login unfit to run the engine in production; empty when it is fit. The lease triggers and the append-only ledgers guard
+ * only against a login that cannot switch them off or empty the table, nor change a row of the call log or the access log. TRUNCATE on
+ * `report_*` is allowed: the projector redraws them so.
  */
 export type RuntimeRoleProblem = "superuser" | "owns_tables" | "truncate" | "trigger" | "create_in_schema" | "log_writable";
 

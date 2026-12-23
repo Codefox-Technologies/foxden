@@ -130,7 +130,7 @@ const NEIGHBORS: readonly (readonly [number, number])[] = [
 /** Flood-fill (4-connected) every "ink" component: one touching a transparent
  * cell or the edge is exposed and flips to "ink_flipped"; an enclosed one (the
  * eyes) stays "ink". */
-export function flipExposedInk(input: Grid): Grid {
+function flipExposedInk(input: Grid): Grid {
   const height = input.length;
   const width = height > 0 ? (input[0]?.length ?? 0) : 0;
   const grid: Grid = input.map((row) => row.slice());
@@ -300,7 +300,7 @@ function hslToRgb(h: number, s: number, l: number): Rgb {
 }
 
 /** `#RRGGBB` → rgb, else null: a malformed token degrades to the Codefox coat. */
-export function parseHex(hex: string): Rgb | null {
+function parseHex(hex: string): Rgb | null {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
   if (!m) return null;
   const n = Number.parseInt(m[1]!, 16);

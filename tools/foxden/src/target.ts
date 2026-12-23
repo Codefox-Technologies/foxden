@@ -6,6 +6,7 @@
  * nothing below this file knows the difference (PRD D5). The two stdio-inheriting paths (`logs --follow`, `backup`
  * scripts) cannot go through the runner: `inheritArgv` gives them the argv to spawn, plain locally, `ssh -t …` remotely. */
 import { LocalRunner } from "./adapters/local-runner.ts";
+import { currentElevation, ElevatingFs, ElevatingRunner } from "./elevate.ts";
 import { fetchVia } from "./adapters/remote-fetch.ts";
 import { SshFs } from "./adapters/ssh-fs.ts";
 import { muxHost, parseHost, SshRunner, type SshHost } from "./adapters/ssh-runner.ts";
@@ -22,13 +23,15 @@ export interface Target {
   fetchImpl: typeof fetch;
   /** The argv to spawn with inherited stdio for `argv` on this target. */
   inheritArgv(argv: readonly string[], env?: Record<string, string>): Promise<string[]>;
-  /** `args` with `--host`/`--identity` removed. */
+  /** `args` with `--host`/`--identity`/`--jump` removed. */
   rest: string[];
 }
 
 export interface SplitTarget {
   host?: string;
   identity?: string;
+  /** The server it is reached through (ssh's `-J`), from a saved connection or `--jump`. */
+  jump?: string;
   /** Every `--host` value, in order: `resolveTarget` refuses more than one. A repeat used to take the last silently,
    * so an alias expanding to `--host a` plus a typed `--host b` operated `b`. */
   hosts: string[];
@@ -39,6 +42,7 @@ export function splitTarget(args: readonly string[]): SplitTarget {
   const rest: string[] = [];
   const hosts: string[] = [];
   let identity: string | undefined;
+  let jump: string | undefined;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
     if (arg === "--host") {
@@ -47,27 +51,40 @@ export function splitTarget(args: readonly string[]): SplitTarget {
     } else if (arg.startsWith("--host=")) hosts.push(arg.slice("--host=".length));
     else if (arg === "--identity") identity = args[++i];
     else if (arg.startsWith("--identity=")) identity = arg.slice("--identity=".length);
+    else if (arg === "--jump") jump = args[++i];
     else rest.push(arg);
   }
   const out: SplitTarget = { hosts, rest };
   const host = hosts[hosts.length - 1];
   if (host !== undefined) out.host = host;
   if (identity !== undefined) out.identity = identity;
+  if (jump !== undefined) out.jump = jump;
   return out;
 }
 
+const NAMES_SERVER: ReadonlySet<string> = new Set(["--host", "--identity", "--jump"]);
+
+/** The words of `args` that say which server, for a command that runs another one there. */
+export function serverWords(args: readonly string[]): string[] {
+  return args.filter((arg, i) => NAMES_SERVER.has(arg) || NAMES_SERVER.has(args[i - 1] ?? ""));
+}
+
 export function localTarget(rest: string[], env: Env): Target {
+  // A person who is not root: the commands and files that need root are run through sudo, asked for in-line.
+  const elevation = currentElevation();
+  const plain = new LocalRunner(env);
+  const runner = elevation === null ? plain : new ElevatingRunner(plain, elevation);
   return {
     host: null,
-    runner: new LocalRunner(env),
-    fs: new RealFs(),
+    runner,
+    fs: runner instanceof ElevatingRunner ? new ElevatingFs(new RealFs(), elevation!, runner) : new RealFs(),
     fetchImpl: fetch,
-    inheritArgv: async (argv) => [...argv],
+    inheritArgv: async (argv, childEnv) => (runner instanceof ElevatingRunner ? runner.inheritArgv(argv, childEnv) : [...argv]),
     rest,
   };
 }
 
-export function remoteTarget(spec: string, host: SshHost, rest: string[], env: Env, platform: string): Target {
+function remoteTarget(spec: string, host: SshHost, rest: string[], env: Env, platform: string): Target {
   // Every command in one foxden run: and the next run within the minute, shares one authenticated connection (`muxHost`).
   const runner = new SshRunner(muxHost(host, env, platform), new LocalRunner(env));
   return {
@@ -83,11 +100,11 @@ export function remoteTarget(spec: string, host: SshHost, rest: string[], env: E
 /** Resolves `--host`, or throws naming what was wrong with it. `env` and `platform` are the command's (plan §10b):
  * the local runner's children inherit the one, ssh multiplexing is decided by the other. */
 export function resolveTarget(args: readonly string[], env: Env, platform: string): Target {
-  const { host, hosts, identity, rest } = splitTarget(args);
+  const { host, hosts, identity, jump, rest } = splitTarget(args);
   if (hosts.length > 1) {
     throw new Error(
-      `foxden: --host was given ${hosts.length} times (${hosts.map((h) => `"${h}"`).join(", ")}); a command operates one box.\n` +
-        "  → name the box once: `foxden --host user@host <command>`.",
+      `foxden: --host was given ${hosts.length} times (${hosts.map((h) => `"${h}"`).join(", ")}); a command operates one server.\n` +
+        "  → name the server once: `foxden --host user@host <command>`.",
     );
   }
   if (host === undefined) {
@@ -99,6 +116,7 @@ export function resolveTarget(args: readonly string[], env: Env, platform: strin
     throw new Error(`foxden: --host "${host}" is not [user@]host[:port] (e.g. deploy@203.0.113.7 or root@vps.example.com:2222)`);
   }
   if (identity !== undefined) parsed.identity = identity;
+  if (jump !== undefined) parsed.proxyJump = jump;
   return remoteTarget(host, parsed, rest, env, platform);
 }
 

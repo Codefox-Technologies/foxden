@@ -1,31 +1,27 @@
 /**
- * The per-process Postgres pool and its drizzle handle, which Cape, Corsac,
- * Pampas, Admin, Fennec, Library and Cloud each wrote out by hand: a pool
- * pinned to `globalThis` so Next's dev hot reload cannot leak connections, a
- * drizzle instance over it, and (Library's, the good shape) a `closeDb` for a
- * script's last line or a test file's teardown.
- *
- * **Dependency-free on purpose.** The product passes `connect` (its own
- * `postgres(...)` call) and `wrap` (its own `drizzle(sql, { schema })`), so
- * the driver and the ORM resolve from the product's `node_modules`, never this
- * package's (AGENTS.md, "optional peer deps resolve to the consumer's copy"),
- * and every pool setting stays written at the product's call site. Where a
- * product differs (Fennec's ten-minute idle timeout and no JIT, Cape's no JIT,
- * Library's silenced notices) the difference stays visible there; nothing
- * here supplies a default the product cannot see.
+ * The per-process pool, pinned to `globalThis` so Next's dev hot reload cannot leak connections.
+ * Dependency-free on purpose: the product passes `connect` and `wrap`, so the driver and ORM resolve from its own
+ * `node_modules`, and every pool setting stays visible at its call site.
  */
 
-/** The one thing this module asks of a pool: that it can be ended. */
+/**
+ * DB_POOL_MAX when it is a whole number of 1 or more, otherwise `fallback`. The suite container sets it small for
+ * a product's second process, so all the pools fit inside one Postgres's connections. A typo is ignored, not
+ * fatal.
+ */
+export function poolMax(fallback: number, env: Record<string, string | undefined> = process.env): number {
+  const raw = env.DB_POOL_MAX?.trim();
+  if (!raw || !/^[1-9][0-9]*$/.test(raw)) return fallback;
+  return Number(raw);
+}
+
+/** A pool that can be ended. */
 export interface EndablePool {
   end(options?: { timeout?: number }): Promise<void>;
 }
 
 export interface PgClientOptions<S extends EndablePool, D> {
-  /**
-   * The product's name. The pool is kept on `globalThis` under `__<name>Sql`,
-   * the key each product already used, so a running dev server keeps its pool
-   * across the change.
-   */
+  /** The product's name. The pool is kept on `globalThis` under `__<name>Sql`. */
   name: string;
   /** Open the pool: `() => postgres(env().DATABASE_URL, { ... })`. Called once per process. */
   connect: () => S;
@@ -59,10 +55,8 @@ export function createPgClient<S extends EndablePool, D>(options: PgClientOption
 }
 
 /**
- * A client opened on first use instead of at import, for a product whose
- * modules must load (and `next build` collect pages) with no database:
- * Library's `getDb()` / `pgClient()` shape. `closeDb` ends it; the next call
- * opens a fresh one.
+ * Opened on first use instead of at import, for a product whose modules must load (and `next build` collect pages)
+ * with no database. After `closeDb` the next call opens a fresh one.
  */
 export function lazyPgClient<S extends EndablePool, D>(options: PgClientOptions<S, D>): {
   get(): PgClient<S, D>;

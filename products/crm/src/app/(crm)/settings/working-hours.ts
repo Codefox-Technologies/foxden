@@ -1,21 +1,8 @@
-/**
- * Settings → Workspace's Working hours sentence, naming only what this instance
- * has. It named missed-call, document-view and signed-paper pop-ups, sequence
- * steps and prepared paper on an instance with no CloudTalk, no Corsac and no
- * sequences. With all of them on, as on production, it is the sentence it
- * always was. Its own module so it is testable without rendering the page, the
- * same reason as dashboard/targets.ts.
- */
 export function workingHoursText(has: {
-  /** The sequences module. */
-  sequences: boolean;
-  /** CloudTalk's webhook, which is what reports a missed call. */
   missedCalls: boolean;
-  /** Corsac's activity feed. */
   documentViews: boolean;
-  /** The closing paper's word (its kind's own, "SOW" on Codefox's) where Corsac's signing rail or its paper sync can record one signed; false where neither can. */
+  /** The closing paper's word (its kind's own) where Corsac can record one signed; false where it cannot. */
   signedPaper: string | false;
-  /** Corsac's paper sync. */
   preparedPaper: boolean;
 }): string {
   const list = new Intl.ListFormat("en-GB");
@@ -26,7 +13,6 @@ export function workingHoursText(has: {
     has.signedPaper && (has.signedPaper.includes(" ") ? `signed ${has.signedPaper}` : `signed-${has.signedPaper}`),
   ].filter((word) => word !== false);
   const timed = [
-    has.sequences && "Sequence steps send inside it",
     popUps.length > 0 && `${list.format(popUps)} pop-ups outside it wait for the next opening`,
     `the morning task digest goes out an hour before its start, at 00:00 for a start before 01:00 (${popUps.length > 0 ? "other " : ""}pop-ups ring when they happen)`,
   ].filter((clause) => clause !== false);
@@ -46,9 +32,8 @@ export function workingHoursText(has: {
 export const SHORT_DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 /**
- * The working week in words, Monday first as every week reads: "Mon–Fri",
- * "Sun–Thu" for a run of three or more (a run may wrap past Sunday), else the
- * days listed ("Mon, Wed, Fri"). Weekday numbers are 0 Sunday … 6 Saturday.
+ * "Mon–Fri", "Sun–Thu" for a run of three or more (a run may wrap past Sunday), else the days listed.
+ * Weekday numbers are 0 Sunday to 6 Saturday.
  */
 export function weekInWords(days: readonly number[]): string {
   const set = new Set(days);

@@ -3,21 +3,9 @@ import type { DbOrTx } from "@/lib/db/client";
 import { calendarDays, calendars, publicHolidays, type DayInterval, type WeeklyInterval } from "@/lib/db/schema/calendar";
 
 /**
- * Business hours (`02` v4 §4.8, CH-1; `00` §2.4).
- *
- * One calendar per tenant at M1. A date is decided by, in order:
- *  1. a dated day on the calendar (`closed` — an ad-hoc declared closed day or
- *     an exception; `open` — open all local day; `hours` — that day's intervals);
- *  2. a public holiday in the calendar's set, **or its observance**: with the
- *     `sunday-to-monday` rule a holiday gazetted on a Sunday closes the Monday
- *     (Public Holidays Act 36 of 1994, s 2(1)). The Sunday itself stays a
- *     holiday too;
- *  3. the weekly intervals, each `[open, close)` in local time — so a 17:00
- *     close means 17:00:00.000 is closed.
- *
- * Evaluation is pure over the loaded rows (`evaluateCalendar`) so the rules are
- * unit-tested without a database; the caller supplies the instant, which the
- * engine samples from the database clock inside its decision.
+ * A dated day decides first, then a holiday or its observance (`sunday-to-monday`: a Sunday holiday also closes the
+ * Monday), then the weekly intervals, each `[open, close)`. The instant is the caller's, sampled from the database
+ * clock.
  */
 export interface CalendarSpec {
   id: string;
@@ -26,7 +14,6 @@ export interface CalendarSpec {
   holidayRule: string;
   /** Dated days keyed by local date `YYYY-MM-DD`. */
   days: Map<string, { kind: string; intervals: DayInterval[] | null; reason: string | null }>;
-  /** Gazetted holidays keyed by local date. */
   holidays: Map<string, string>;
 }
 export type CalendarVerdict = {
@@ -75,7 +62,7 @@ export function evaluateCalendar(spec: CalendarSpec, at: Date): CalendarVerdict 
   return { ...base, open: within(spec.weekly.filter(w => w.day === local.isoDay), local.msOfDay), basis: "weekly", detail: null };
 }
 
-/** The tenant's calendar, or null: a tenant without one is always open (pre-M1 behaviour). */
+/** A tenant without a calendar is always open. */
 export async function loadCalendar(q: DbOrTx, tenantId: string, at: Date): Promise<CalendarSpec | null> {
   const [cal] = await q.select().from(calendars).where(eq(calendars.tenantId, tenantId));
   if (!cal) return null;

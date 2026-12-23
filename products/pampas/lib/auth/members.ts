@@ -7,7 +7,7 @@ import { users } from "@/lib/db/schema";
 import { newId } from "@/lib/ids";
 
 /** What an agent is called when Admin sent no name for it: a neutral word, not a vendor's. */
-export const DEFAULT_AGENT_NAME = "Agent";
+const DEFAULT_AGENT_NAME = "Agent";
 
 /** The refusal every sign-in door gives an agent. Admin's word for it, so a log line reads the same in both. */
 export const AGENT_CANNOT_SIGN_IN = "agent_cannot_sign_in";
@@ -21,20 +21,10 @@ export const AGENT_SIGN_IN_REFUSAL: ProvisionRefusal<typeof AGENT_CANNOT_SIGN_IN
 const CONFLICT: MemberInvitationResult = { status: "conflict", externalUserId: null };
 
 /**
- * Codefox Admin's member invitation (`POST /api/admin/members`), Pampas' half.
- *
- * Pampas keeps no invitation: a person's account is made at their first
- * sign-in, so a new person is answered `invited` and nothing is written (Admin
- * sends Pampas only agents, but an older or hand-built sender is safe). One
- * person per address, matched case-insensitively: an existing row is reported
- * and left as it is.
- *
- * An agent never signs in, so its row is made now: a `member` whatever Admin
- * asked for (an admin agent would count towards the last-admin guard and reach
- * Settings), no password, `kind = 'agent'`, answered `created`. An address held
- * by a person is a `conflict`, answered with no user id: answered `exists`,
- * Admin would link the agent to that person and the agent's key would act as
- * them, with their role.
+ * An agent is a `member` whatever Admin asked for: an admin agent would count towards the last-admin guard
+ * and reach Settings.
+ * An address held by a person is a `conflict`, with no user id: answered `exists`, Admin would link the agent to that
+ * person and the agent would act as them.
  */
 export async function receiveMemberInvitation(
   db: DbOrTx,

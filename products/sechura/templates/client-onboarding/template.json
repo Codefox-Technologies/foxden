@@ -1,0 +1,299 @@
+{
+  "format": "workspace.config.v1",
+  "template": {
+    "key": "onboarding",
+    "name": "Client onboarding",
+    "version": "1.0.0",
+    "description": "Track each new client from signed contract to live: who owns them, which plan they're on, how healthy the onboarding is and when they're due to go live. A timeline shows every onboarding at once, and the tasks board holds the steps for each client, by phase. The account manager hears about it as soon as health drops.",
+    "summary": "Every new client from signature to live, with health, tasks and go-live dates.",
+    "category": "sales",
+    "icon": "handshake",
+    "colour": "teal"
+  },
+  "types": [
+    {
+      "key": "client",
+      "name": "Client",
+      "numberPrefix": "CLI",
+      "fields": [
+        {
+          "key": "stage",
+          "name": "Stage",
+          "type": "status",
+          "stages": [
+            {"key": "signed", "label": "Signed", "category": "open", "colour": "grey", "position": 0},
+            {"key": "kickoff", "label": "Kick-off booked", "category": "open", "colour": "sky", "position": 1},
+            {"key": "setup", "label": "Setup", "category": "open", "colour": "indigo", "position": 2},
+            {"key": "training", "label": "Training", "category": "open", "colour": "plum", "position": 3},
+            {"key": "paused", "label": "Paused", "category": "waiting", "colour": "sand", "position": 4},
+            {"key": "live", "label": "Live", "category": "done", "colour": "moss", "position": 5}
+          ],
+          "position": 0
+        },
+        {"key": "account_manager", "name": "Account manager", "type": "person", "position": 1},
+        {
+          "key": "plan",
+          "name": "Plan",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Starter", "colour": "sky"},
+              {"label": "Growth", "colour": "teal"},
+              {"label": "Enterprise", "colour": "plum"}
+            ]
+          },
+          "position": 2
+        },
+        {
+          "key": "health",
+          "name": "Health",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "On track", "colour": "moss"},
+              {"label": "At risk", "colour": "sand"},
+              {"label": "Off track", "colour": "rose"}
+            ]
+          },
+          "position": 3
+        },
+        {
+          "key": "contract_value",
+          "name": "Contract value",
+          "type": "currency",
+          "options": {"currency": "GBP"},
+          "position": 4
+        },
+        {"key": "kickoff", "name": "Kick-off", "type": "date", "position": 5},
+        {"key": "target_live", "name": "Target go-live", "type": "date", "position": 6},
+        {"key": "went_live", "name": "Went live", "type": "date", "position": 7},
+        {"key": "contact_name", "name": "Main contact", "type": "text", "position": 8},
+        {"key": "contact_email", "name": "Contact email", "type": "email", "position": 9},
+        {
+          "key": "tasks",
+          "name": "Tasks",
+          "type": "link",
+          "options": {"target": "task", "inverseOf": "client"},
+          "position": 10
+        },
+        {
+          "key": "open_tasks",
+          "name": "Task count",
+          "type": "rollup",
+          "options": {"via": "tasks", "agg": "count", "sourceField": null},
+          "position": 11
+        },
+        {
+          "key": "days_to_live",
+          "name": "Days to go live",
+          "type": "formula",
+          "options": {"formula": "DAYS({went_live}, {kickoff})"},
+          "position": 12
+        },
+        {"key": "notes", "name": "Notes", "type": "long_text", "position": 13}
+      ]
+    },
+    {
+      "key": "task",
+      "name": "Onboarding task",
+      "numberPrefix": "OT",
+      "fields": [
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "stages": [
+            {"key": "todo", "label": "To do", "category": "open", "colour": "grey", "position": 0},
+            {"key": "doing", "label": "Doing", "category": "open", "colour": "sky", "position": 1},
+            {"key": "done", "label": "Done", "category": "done", "colour": "moss", "position": 2}
+          ],
+          "position": 0
+        },
+        {"key": "client", "name": "Client", "type": "link", "options": {"target": "client"}, "position": 1},
+        {
+          "key": "client_name",
+          "name": "Client name",
+          "type": "lookup",
+          "options": {"via": "client", "sourceField": "title"},
+          "position": 2
+        },
+        {
+          "key": "phase",
+          "name": "Phase",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Kick-off", "colour": "sky"},
+              {"label": "Setup", "colour": "indigo"},
+              {"label": "Training", "colour": "plum"},
+              {"label": "Go-live", "colour": "moss"}
+            ]
+          },
+          "position": 3
+        },
+        {"key": "owner", "name": "Owner", "type": "person", "position": 4},
+        {"key": "due", "name": "Due date", "type": "date", "position": 5}
+      ]
+    }
+  ],
+  "boards": [
+    {
+      "key": "clients",
+      "name": "Client onboarding",
+      "objectType": "client",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "New clients from signature to live, with health and the date they went live.",
+      "views": [
+        {
+          "key": "all",
+          "name": "All clients",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "target_live"}, "dir": "asc"}],
+            "groupBy": {"field": "stage"},
+            "columns": [
+              "title",
+              "stage",
+              "account_manager",
+              "plan",
+              "health",
+              "contract_value",
+              "kickoff",
+              "target_live",
+              "open_tasks"
+            ],
+            "summaries": {"contract_value": "sum", "health": "distribution"}
+          },
+          "position": 0
+        },
+        {
+          "key": "board",
+          "name": "Board",
+          "kind": "kanban",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "plan", "health", "account_manager", "target_live"],
+            "kanban": {"statusField": "stage"}
+          },
+          "position": 1
+        },
+        {
+          "key": "timeline",
+          "name": "Timeline",
+          "kind": "timeline",
+          "definition": {
+            "filter": {"op": "neq", "left": {"field": "stage"}, "right": "live"},
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "account_manager", "health"],
+            "timeline": {"startField": "kickoff", "endField": "target_live", "dependencyField": null}
+          },
+          "position": 2
+        }
+      ]
+    },
+    {
+      "key": "tasks",
+      "name": "Onboarding tasks",
+      "objectType": "task",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "The steps each client goes through, by phase.",
+      "views": [
+        {
+          "key": "all",
+          "name": "All tasks",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "due"}, "dir": "asc"}],
+            "groupBy": {"field": "phase"},
+            "columns": ["title", "status", "client_name", "phase", "owner", "due"],
+            "summaries": {"status": "distribution"}
+          },
+          "position": 0
+        },
+        {
+          "key": "board",
+          "name": "Board",
+          "kind": "kanban",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "client_name", "owner", "due"],
+            "kanban": {"statusField": "status"}
+          },
+          "position": 1
+        },
+        {
+          "key": "mine",
+          "name": "My tasks",
+          "kind": "table",
+          "definition": {
+            "filter": {"op": "eq", "left": {"field": "owner"}, "right": {"binding": "me"}},
+            "sort": [{"operand": {"field": "due"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "status", "client_name", "phase", "due"]
+          },
+          "position": 2
+        }
+      ]
+    }
+  ],
+  "automations": [
+    {
+      "key": "live_date",
+      "name": "Live → go-live date",
+      "objectType": "client",
+      "boards": ["clients"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "live"},
+        "conditions": {"op": "is_empty", "left": {"field": "went_live"}},
+        "actions": [{"kind": "set_field", "field": "went_live", "value": "{{today}}"}]
+      }
+    },
+    {
+      "key": "at_risk",
+      "name": "Health at risk → account manager told",
+      "objectType": "client",
+      "boards": ["clients"],
+      "definition": {
+        "trigger": {
+          "kind": "record.field_matches",
+          "where": {"op": "in", "left": {"field": "health"}, "right": ["At risk", "Off track"]}
+        },
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "account_manager"}],
+            "message": "{{record.title}} needs attention: its onboarding health dropped"
+          }
+        ]
+      }
+    },
+    {
+      "key": "task_done",
+      "name": "Task due tomorrow → owner reminded",
+      "objectType": "task",
+      "boards": ["tasks"],
+      "definition": {
+        "trigger": {"kind": "date.reached", "field": "due", "offset": "-1d"},
+        "conditions": {"op": "neq", "left": {"field": "status"}, "right": "done"},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "owner"}],
+            "message": "{{record.title}} is due tomorrow"
+          }
+        ]
+      }
+    }
+  ]
+}

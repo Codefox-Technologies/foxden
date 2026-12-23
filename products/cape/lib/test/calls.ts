@@ -2,7 +2,6 @@ import { eq } from "drizzle-orm";
 import { env } from "@/lib/config/env";
 import { db } from "@/lib/db/client";
 import { users } from "@/lib/db/schema/auth";
-import { calendars } from "@/lib/db/schema/calendar";
 import { joinTokens } from "@/lib/db/schema/engine";
 import { clients, numbers, tenants } from "@/lib/db/schema/scope";
 import { claimSession } from "@/lib/engine/agent";
@@ -17,27 +16,12 @@ import { normalizeConferenceReceipt } from "@/lib/driver/twilio/conference-obser
 import { verificationEvidence } from "@/lib/driver/twilio/signature";
 import { acceptService, agentJoinService } from "@/lib/worker/service";
 
-/**
- * A live call with agents, driven entirely through the receipts Twilio would
- * send (M1 slice 3 tests). Same shapes as `agent.int.test.ts`: a verified
- * incoming request, the conference-status callbacks, the agent-join request
- * with its redacted join token, and call-status for a leg's end.
- */
 export const e = env();
 export const account = e.TWILIO_ACCOUNT_SID!;
-export const app = "AP" + "7".repeat(32);
+const app = "AP" + "7".repeat(32);
 export const address = "+27100000001";
 export const conferenceSid = "CF" + "2".repeat(32);
 const verified = () => verificationEvidence({ valid: true, keyUsed: "current" }, e.BASE_URL, "form");
-
-/**
- * The fixture centre's own clock (0080: a tenant with no calendar reads its days in UTC, never in a country's zone):
- * an always-open calendar in `zone` with no holidays — what a calendar-less tenant does, on that zone's clock.
- */
-export async function centreZone(tenantId = "tnt_calls", zone = "Africa/Johannesburg") {
-  await db.insert(calendars).values({ id: "cal_calls", tenantId, name: "Calls", timeZone: zone,
-    weekly: [1, 2, 3, 4, 5, 6, 7].map(day => ({ day, open: "00:00", close: "24:00" })), holidaySet: null, holidayRule: "none" });
-}
 
 export async function callFixture(opts: { tenant?: string; staffed?: boolean } = {}) {
   await resetDb(); resetWebhookConnection();
@@ -50,7 +34,6 @@ export async function callFixture(opts: { tenant?: string; staffed?: boolean } =
   await db.insert(numbers).values({ id: "num_calls", e164: address, tenantId, clientId: "cli_calls", label: "Calls" });
   if (opts.staffed !== false) await staffTenant(tenantId);
   let sequence = 100;
-  // One ConferenceSid per room, the first being `conferenceSid`.
   const rooms = new Map<string, string>();
   const sidFor = (room: string | undefined) => {
     if (!room) return conferenceSid;
@@ -81,7 +64,6 @@ export async function callFixture(opts: { tenant?: string; staffed?: boolean } =
     await normalizeCallStatusReceipt(r.inboxId, account);
     await correlateInbox(worker.engine);
   }
-  /** A caller Twilio has confirmed in the room: offerable. */
   async function customerCall(callSid = "CA" + "1".repeat(32)) {
     const reply = await incoming(callSid);
     if (reply.status !== "planned") throw new Error(`fixture refused: ${reply.status}`);
@@ -108,7 +90,6 @@ export async function callFixture(opts: { tenant?: string; staffed?: boolean } =
       contentType: "application/x-www-form-urlencoded", headers: {}, idempotencyToken: null });
     return worker.gate.run(() => join(r.inboxId));
   }
-  /** Accept, join and confirm: the agent is talking to the caller. */
   async function answer(call: Awaited<ReturnType<typeof customerCall>>, a: { userId: string; agentSessionId: string; generation: number }, agentCallSid: string) {
     const accepted = await acceptOffer({ ...a, interactionId: call.plan.interactionId });
     if (accepted.status !== "accepted") throw new Error(`accept refused: ${accepted.reason}`);

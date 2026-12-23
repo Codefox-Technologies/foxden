@@ -30,21 +30,19 @@ import { STAGE_KEY } from "@/modules/leads/stage-roles";
 interface LeadRow {
   id: string;
   name: string;
-  /** The person's contact, whose stable id gives their colour (den canon v9, 7.9). */
+  /** The person's contact, whose stable id gives their colour. */
   contactId?: string | null;
   contactAvatarUrl?: string | null;
   companyLogoUrl?: string | null;
   jobTitle: string | null;
   email: string | null;
-  /** HQ line only, no personal channel yet — see `contactChannel`. */
+  /** HQ line only, no personal channel yet: see `contactChannel`. */
   switchboard: boolean;
   company: string | null;
   companyId: string | null;
   dealId: string | null;
   dealTitle: string | null;
-  /** Already a label — the page names it, since the rule needs the settings. */
   leadSource: string | null;
-  /** Its colour on Settings → Picklists, when it has one. */
   leadSourceTone?: Tone | null;
   source: string;
   status: Lead["status"];
@@ -55,17 +53,15 @@ interface LeadRow {
   createdAt: string;
   /** Left out of every number; listed here, badged, so it can be found and unflagged. */
   testRecord: boolean;
-  /** The custom fields shown as columns, as text by key (Corwin). */
   custom?: Record<string, string | null>;
-  /** Where a relation column's record opens, by key (Corwin). */
   customHref?: Record<string, string>;
-  /** What the cells edit from (Corwin): the stored lead source, the owner's id, each custom value as its box takes it. */
+  /** What the cells edit from: the stored lead source, the owner's id, each custom value as its box takes it. */
   leadSourceValue?: string | null;
   ownerId?: string | null;
   customInput?: Record<string, string>;
 }
 
-/** The editors the page offers (Corwin): absent, the cells only read. */
+/** Absent, the cells only read. */
 interface LeadCellEditors {
   leadSources: InlineOption[];
   owners: InlineOption[];
@@ -73,11 +69,10 @@ interface LeadCellEditors {
   custom: Record<string, CellBox | null>;
 }
 
-/** Leads table with row-selection + a bulk bar (assign, move, disqualify, delete, enrich).
- * A converted lead has an opportunity and can be neither, so it gets no checkbox.
- *
- * `hiddenColumns` is prop-drilled for the same reason the sidebar's modules
- * are: this is a client component, and the setting is read on the server. */
+/**
+ * A converted lead can be neither disqualified nor deleted, so it gets no checkbox. `hiddenColumns` is
+ * prop-drilled: this is a client component, and the setting is read on the server.
+ */
 export function LeadTable({
   rows,
   lushaEnabled,
@@ -95,28 +90,18 @@ export function LeadTable({
   moveStages = [],
 }: {
   rows: LeadRow[];
-  /** The working stages the bulk bar moves to, in the list's order and words. */
   moveStages?: readonly { value: string; label: string }[];
-  /** The disqualify reasons the bulk bar offers, in the instance's order and words (Anselm). */
   reasons?: readonly { value: string; label: string }[];
-  /** An admin's own fields set to show on the list (Settings → Customize), after the built-in columns. */
-  customColumns?: readonly { key: string; label: string; /** A money column sorts (Corwin). */ sortKey?: string }[];
+  customColumns?: readonly { key: string; label: string; sortKey?: string }[];
   compact?: boolean;
-  /** The list's pager, drawn at the card's foot. */
   footer?: ReactNode;
   lushaEnabled?: boolean;
   hiddenColumns?: readonly string[];
-  /** Prop-drilled with the columns, and for the same reason. */
   stageLabels?: LeadStageLabels;
-  /** The person's column order (column-choice.ts); `hiddenColumns` already holds the ones they hid. */
   order?: readonly string[];
-  /** The widths the person dragged its columns to (Corwin). */
   widths?: Readonly<Record<string, number>>;
-  /** The admin's "+" heading, a field added right on the list (Corwin). */
   addField?: ReactNode;
-  /** Cells edited in place, through the lead page's own saves (Corwin). */
   edit?: LeadCellEditors;
-  /** A footer of totals under the columns, inside a `TotalsProvider` (Corwin). */
   totals?: boolean;
 }) {
   const t = useTranslations("leads");
@@ -131,7 +116,6 @@ export function LeadTable({
   const fail = useToastError();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [pending, startTransition] = useTransition();
-  // A cell as the list draws it, made an editor when the page offers one.
   const editable = (cell: ReactNode, props: Omit<ComponentProps<typeof CellEdit>, "children"> | null | undefined) =>
     edit && props ? <CellEdit {...props}>{cell}</CellEdit> : cell;
 
@@ -184,7 +168,7 @@ export function LeadTable({
     });
   };
 
-  // Assign to… and Move to stage…: each lead through its single action's service.
+  // Each lead through its single action's service.
   const bulk = (run: (ids: string[]) => ReturnType<typeof bulkMoveLeadsAction>, done: (count: number) => string) => {
     const ids = [...selected];
     startTransition(async () => {
@@ -283,7 +267,6 @@ export function LeadTable({
       ) : null}
 
 
-      {/* Wide with the team's own columns: it scrolls sideways (Corwin). */}
       <Table className={cx(styles.table, compact && styles.compact)} footer={footer} wide={customColumns.length}>
         <thead>
           <OrderedRow head order={order} widths={widths} end={addField}>
@@ -327,9 +310,7 @@ export function LeadTable({
                 <div className="flex items-center gap-3">
                   <Avatar name={r.name} image={r.contactAvatarUrl} hue={personHue(r.contactId)} person={r.contactId} size="md" />
                   <div className="min-w-0">
-                    {/* The badges ride the name's line; an empty job title or
-                        email line takes no room, and the row keeps its height
-                        (leads.module.css), so what is left sits centred. */}
+                    {/* An empty job title or email line takes no room, and the row keeps its height (leads.module.css). */}
                     <div className="flex items-center gap-1.5">
                       <Link href={`/leads/${r.id}`} title={compact ? [r.jobTitle, r.email].filter(Boolean).join(" · ") : undefined} className="row-link min-w-0 truncate font-semibold hover:text-accent-700">{r.name}</Link>
                       {r.switchboard && <Badge tone="outline" title={t("switchboardHint")}>{t("switchboard")}</Badge>}

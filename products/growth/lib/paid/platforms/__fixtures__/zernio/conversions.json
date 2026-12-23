@@ -1,0 +1,48 @@
+{
+  "source": "docs https://docs.zernio.com/conversions/list-ad-conversion-destinations.md, /conversions/send-events.md (user.emailSha256: \"The SHA-256 hex digest of the trimmed, lower-cased email ... Sent to every platform as it is, never hashed again\"; the 200 answer's destinations, failures, drops), /conversions/restate-event.md, /conversions/retract-event.md read 2026-12-06 (no example bodies on the pages: each built from the documented fields; the request's destinations item shape { accountId, destinationId } is the forwarding rule's, unconfirmed until the owner's key re-records it)",
+  "exchanges": [
+    {
+      "request": { "method": "GET", "url": "https://zernio.com/api/v1/ads/conversions/destinations?accountId=0123456789abcdef00000002" },
+      "response": { "status": 200, "body": { "platform": "metaads", "destinations": [{ "id": "0123456789012345", "name": "Larkmoor web", "status": "active" }, { "id": "0123456789012346", "name": "Old dataset", "status": "inactive" }] } }
+    },
+    {
+      "request": { "method": "GET", "url": "https://zernio.com/api/v1/ads/conversions/destinations?accountId=0123456789abcdef00000003" },
+      "response": { "status": 200, "body": { "platform": "linkedinads", "destinations": [{ "id": "12345", "name": "Became a customer (Growth)", "type": "PURCHASE", "status": "active", "adAccountId": "508877321" }, { "id": "12346", "name": "Another account's rule", "type": "LEAD", "status": "active", "adAccountId": "999999999" }] } }
+    },
+    {
+      "request": { "method": "POST", "url": "https://zernio.com/api/v1/events", "bodyIncludes": ["\"profileId\":\"0123456789abcdef000000a1\"", "\"destinationId\":\"0123456789012345\""] },
+      "response": {
+        "status": 200,
+        "body": {
+          "eventsReceived": 3,
+          "stored": true,
+          "testCode": null,
+          "destinations": [
+            {
+              "accountId": "0123456789abcdef00000002",
+              "destinationId": "0123456789012345",
+              "platform": "metaads",
+              "eventsSent": 1,
+              "eventsFailed": 1,
+              "eventsDropped": 1,
+              "eventsSkipped": 0,
+              "drops": [{ "eventIndex": 2, "eventId": "aev_3.aac_meta", "reason": "consent_missing" }],
+              "skipped": [],
+              "failures": [{ "eventIndex": 1, "eventId": "aev_2.aac_meta", "message": "The event is older than 7 days.", "code": "invalid_event_time" }],
+              "retrying": false
+            }
+          ],
+          "queuedDestinations": 0
+        }
+      }
+    },
+    {
+      "request": { "method": "PATCH", "url": "https://zernio.com/api/v1/events/aev_1.aac_google?profileId=0123456789abcdef000000a1" },
+      "response": { "status": 200, "body": { "event": { "eventId": "aev_1.aac_google", "value": 4800, "currency": "GBP" } } }
+    },
+    {
+      "request": { "method": "DELETE", "url": "https://zernio.com/api/v1/events/aev_1.aac_google?profileId=0123456789abcdef000000a1" },
+      "response": { "status": 200, "body": { "retracted": true } }
+    }
+  ]
+}

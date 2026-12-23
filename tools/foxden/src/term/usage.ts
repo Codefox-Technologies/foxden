@@ -83,7 +83,7 @@ export const GLOBAL_FLAGS: { boolean: readonly string[]; valued: readonly string
     "--help",
     "-h",
   ],
-  valued: ["--host", "--box", "--identity", "--product", "--theme"],
+  valued: ["--host", "--box", "--server", "--identity", "--jump", "--product", "--app", "--theme"],
 };
 
 /** An echoed argument, bounded: a 3 kB paste in an error message is unreadable

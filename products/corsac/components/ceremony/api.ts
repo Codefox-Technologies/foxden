@@ -1,11 +1,7 @@
 import { apiFetch } from "@codefox/shared/http/client";
 import type { CeremonyFieldLike } from "./ceremony-logic";
 
-/**
- * Client-side view of a FieldRow. Timestamps arrive as Date via RSC
- * serialization and as ISO strings from the JSON action endpoints, so the
- * type admits both.
- */
+/** Timestamps arrive as Date through RSC and as ISO strings from the JSON endpoints. */
 export interface CeremonyField extends CeremonyFieldLike {
   documentId: string;
   w: number;
@@ -17,7 +13,6 @@ export interface CeremonyField extends CeremonyFieldLike {
   signatureImageKey: string | null;
 }
 
-/** The suite's `apiFetch`, aimed at the /api/sign/[token] action endpoints. */
 export function signApi<T>(
   token: string,
   path: string,

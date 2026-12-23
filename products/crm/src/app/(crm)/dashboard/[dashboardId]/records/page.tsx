@@ -33,13 +33,8 @@ export const metadata = { title: "Dashboard records" };
 const PAGE_SIZE = 50;
 
 /**
- * The records behind one number of a dashboard: the same widget, run with the
- * same filters, listing what it counted, so the list always holds exactly as
- * many rows as the number said (Bastian's PRD, section 6, "Click through"). A
- * Sales cycle number lists its read model's drill (`key`, and a line's step
- * by its first day in `bucket`). Each row is drawn in the Leads list's shape:
- * the face of the record it opens, its company, stage and owner
- * (`recordFaces`, read beside the list so the list itself is unchanged).
+ * The same widget, run with the same filters, so the list holds exactly as many rows as the number said. A
+ * Sales cycle number lists its read model's drill (`key`, and a line's step by its first day in `bucket`).
  */
 export default async function DashboardRecordsPage({
   params,
@@ -75,8 +70,6 @@ export default async function DashboardRecordsPage({
     { userId: user.id, now, fiscalYearStartMonth },
   );
   const page = Math.max(1, Number(one("page")) || 1);
-  // Back to the dashboard as it was filtered when the number was clicked.
-  // A repeated filter (several reps, several lead sources) keeps every value.
   const back = filterHref(`/dashboard/${dashboard.id}`, Object.fromEntries([...FILTER_PARAMS, "tab"].map((key) => [key, query[key]])));
   const pick = {
     ...(one("other") === "1" ? { other: true as const } : {}),
@@ -92,7 +85,6 @@ export default async function DashboardRecordsPage({
   };
   try {
     if (sales) {
-      // The drill answers the whole list; a page of it is shown.
       const ctx = builtinContext({ db, userId: user.id, resolved, now, cache: new Map() });
       const all = await salesDrill(sales, ctx, one("key") ?? "", one("bucket"));
       records = {
@@ -103,7 +95,6 @@ export default async function DashboardRecordsPage({
         ...(all.step ? { step: all.step } : {}),
       };
     } else if (widget.kind === "report") {
-      // A list widget's "See all" keeps its order.
       const order = widget.config.orderBy ? { orderBy: widget.config.orderBy } : {};
       records = await listReportRecords(db, widgetQuery(widget, resolved), { ...pick, ...order, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE }, {
         userId: user.id,
@@ -128,8 +119,7 @@ export default async function DashboardRecordsPage({
   const faces = await recordFaces(db, records.rows.map((row) => row.href));
   const shown = records.rows.map((row) => {
     const face = row.href ? faces.get(row.href) : undefined;
-    // The row is the record its link opens (a lead, an opportunity), or about
-    // one (a call, a task, a meeting), which then lends it its face.
+    // The row is the record its link opens, or about one (a call, a task), which then lends it its face.
     return { row, face, own: Boolean(face && faceOf(row.href)?.id === row.id) };
   });
   const showCompany = shown.some(({ face }) => face?.company && face.kind !== "company");
@@ -150,7 +140,6 @@ export default async function DashboardRecordsPage({
     <div className="fit-view mx-auto w-full max-w-[1360px]">
       <RecordsHeader
         title={title}
-        // A step of a line names its own days in the title.
         line={records.step ? dashboard.name : `${dashboard.name} · ${when}`}
         back={back}
         backLabel={t("backTo", { name: dashboard.name })}
@@ -166,8 +155,6 @@ export default async function DashboardRecordsPage({
           {pager}
         </>
       ) : (
-        // Every second line is `fx-cell-sub`, in rows of one height whatever
-        // the record carries (an empty one takes no room).
         <Table className="fx-table-stack table-fixed" footer={pager}>
           <thead>
             <tr>
@@ -247,10 +234,8 @@ export default async function DashboardRecordsPage({
   );
 }
 
-/** The list's head: what it lists, from which dashboard and dates, and the way back to it. */
 function RecordsHeader({ title, line, back, backLabel }: { title: string; line: string; back: string; backLabel: string }) {
   return (
-    // A list of the records behind one card: a collection.
     <HeadBand composition="collection">
       <PageHeader
         title={<span className="[overflow-wrap:anywhere]">{title}</span>}
@@ -265,7 +250,6 @@ function RecordsHeader({ title, line, back, backLabel }: { title: string; line: 
   );
 }
 
-/** A person's face, or the logo of the company an opportunity or a company is. */
 function Face({ face, label }: { face?: RecordFace; label: string }) {
   if (face && (face.kind === "deal" || face.kind === "company")) {
     return <CompanyMark name={face.company?.name ?? face.name} image={face.company?.logo} size="md" />;

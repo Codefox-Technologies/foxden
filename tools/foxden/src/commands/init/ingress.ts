@@ -44,6 +44,10 @@ export interface IngressSite {
   upstreamPort: number;
   routes?: readonly IngressRoute[];
   arctic?: ArcticGate;
+  /** Where Caddy asks this site's upstream before fetching a certificate for a host no site names (the manifest's
+   * `ingress.onDemand.ask`), and the secret that ends the address (its `keyEnv`, as the product's `.env` holds it or
+   * as this run made it): with both, the file ends in one catch-all site sending such hosts there. */
+  onDemand?: { ask: string; key: string };
 }
 
 /** Only the literal off removes Basic Auth. An unconfigured app must never
@@ -80,11 +84,15 @@ function checkedPort(port: number): number {
   return port;
 }
 
-/** Arctic's routes that other apps call server to server, each answering for its own credential. */
-export const ARCTIC_MACHINE_PATHS = ["/api/admin/mirror", "/api/admin/members", "/api/admin/activity", "/api/mcp", "/api/suite/read"] as const;
+/** Arctic's routes that machines call, each checking the caller's own credential: the other apps' signatures, and the
+ * sealed channel a Google or Microsoft calendar notice carries. */
+export const ARCTIC_MACHINE_PATHS = [
+  "/api/admin/update", "/api/suite/call", "/api/suite/tools", "/api/suite/read",
+  "/api/webhooks/calendar/google", "/api/webhooks/calendar/microsoft",
+] as const;
 
 /** The snippet every product site imports: what a browser is shown when the app behind an address does not answer. */
-export const NOT_ANSWERING_SNIPPET = "foxden_not_answering";
+const NOT_ANSWERING_SNIPPET = "foxden_not_answering";
 
 /** A stopped or restarting app, including Admin stopped in the middle of somebody's sign-in, was Caddy's 502 with an
  * empty body: a blank page. This is a plain page in its place, said without a product name (the proxy cannot know
@@ -139,9 +147,9 @@ function arcticBlock(site: IngressSite, gate: ArcticGate): string[] {
   return [
     `${site.host} {`,
     IMPORT_NOT_ANSWERING,
-    // These exact machine endpoints check their own credential, which no site password can stand in for: Admin's
-    // feed HMAC (mirror, members, activity), the foxden gateway's suite token (mcp) and a Library reader token Admin
-    // minted (suite/read). Gated, Admin's agent and activity log could not reach Arctic at all.
+    // These exact machine endpoints check their own credential, which no site password can stand in for: a signature by
+    // Admin or another app (update, suite/call), the foxden gateway's token (suite/tools) and a Library reader token
+    // Admin minted (suite/read). Gated, Admin and the other apps could not reach Arctic at all.
     // All other paths, including the assistant console, retain the edge gate.
     ...(gate.kind === "basic" ? [
       "\t@human {", `\t\tnot path ${ARCTIC_MACHINE_PATHS.join(" ")}`, "\t}",
@@ -202,7 +210,7 @@ export function ingressCaddyfile(
   const blocks = sites.map((site) => {
     checkedIngressHost(site.host);
     const key = site.host.toLowerCase();
-    if (hosts.has(key)) throw new Error("Shared ingress cannot assign one hostname to two products.");
+    if (hosts.has(key)) throw new Error("Shared ingress cannot assign one hostname to two apps.");
     hosts.add(key);
     checkedPort(site.upstreamPort);
     if (site.arctic) {
@@ -231,8 +239,66 @@ export function ingressCaddyfile(
     hosts.add(from);
     return [redirectBlock({ from, to })];
   });
+  const onDemand = onDemandOf(sites);
+  const asking = onDemand ? askLines(onDemand) : [];
   const global = tlsMode === "internal"
-    ? "# foxden-tls: internal\n{\n\tlocal_certs\n}"
-    : `{\n\temail ${acmeEmail}\n}`;
-  return [global, notAnsweringSnippet(), ...blocks, ...moved].join("\n\n") + "\n";
+    ? ["# foxden-tls: internal", "{", "\tlocal_certs", ...asking, "}"].join("\n")
+    : ["{", `\temail ${acmeEmail}`, ...asking, "}"].join("\n");
+  return [global, notAnsweringSnippet(), ...blocks, ...moved, ...(onDemand ? [catchAllBlock(onDemand, tlsMode)] : [])].join("\n\n") + "\n";
+}
+
+/** The one site whose upstream answers Caddy's ask, or null. Two would send the same unknown host to two apps. */
+function onDemandOf(sites: readonly IngressSite[]): { ask: string; key: string; upstreamPort: number } | null {
+  const asking = sites.filter((site) => site.onDemand !== undefined);
+  if (asking.length === 0) return null;
+  if (asking.length > 1) throw new Error("Shared ingress can send unknown hosts to one app only.");
+  const site = asking[0]!;
+  if (!/^\/[A-Za-z0-9_./-]+$/.test(site.onDemand!.ask)) throw new Error("Shared ingress has an invalid on-demand ask path.");
+  // A path segment of the ask's address, compared by the product in constant time: letters, digits, - and _ only.
+  if (!ON_DEMAND_KEY.test(site.onDemand!.key)) throw new Error("Shared ingress has an invalid on-demand key.");
+  return { ask: site.onDemand!.ask, key: site.onDemand!.key, upstreamPort: checkedPort(site.upstreamPort) };
+}
+
+/** What an on-demand key looks like: `foxden install` makes 64 hex characters. */
+export const ON_DEMAND_KEY = /^[A-Za-z0-9_-]{32,128}$/;
+
+/** The global block's lines that make Caddy ask before each on-demand certificate: the app's door, its secret last. */
+const askLines = (o: { ask: string; key: string; upstreamPort: number }): string[] => ["\ton_demand_tls {", `\t\task http://127.0.0.1:${o.upstreamPort}${o.ask}/${o.key}`, "\t}"];
+
+/** Marks the catch-all, so a rewrite can tell it is there. */
+const CATCH_ALL_MARK = "# foxden-on-demand: hosts the box does not name, each certificate fetched on its first visit once the app's ask says yes";
+
+/** Any host no site above names, over https, sent to the app whose ask approved its certificate (Caddy asks before it
+ * fetches one, so a host the app never added gets none and its handshake fails). */
+function catchAllBlock(onDemand: { upstreamPort: number }, tlsMode: TlsMode): string {
+  return [
+    CATCH_ALL_MARK,
+    "https:// {",
+    IMPORT_NOT_ANSWERING,
+    tlsMode === "internal" ? "\ttls internal {" : "\ttls {",
+    "\t\ton_demand",
+    "\t}",
+    `\treverse_proxy 127.0.0.1:${onDemand.upstreamPort}`,
+    "}",
+  ].join("\n");
+}
+
+/** Whether a Caddyfile already sends unknown hosts to an app (an older init wrote none). */
+export const hasCatchAll = (caddyfile: string | null): boolean => caddyfile !== null && caddyfile.includes(CATCH_ALL_MARK);
+
+/**
+ * A Caddyfile an older `init` wrote, with the catch-all a newer manifest asks for added (`foxden update`): the ask
+ * inside its global block, the site at the end, everything else as it was. Unchanged when it is already there.
+ */
+export function withCatchAll(caddyfile: string, site: Pick<IngressSite, "upstreamPort" | "onDemand">): string {
+  if (hasCatchAll(caddyfile)) return caddyfile;
+  const onDemand = onDemandOf([{ host: "unused.invalid", ...site }]);
+  if (onDemand === null) return caddyfile;
+  const lines = caddyfile.split("\n");
+  // The global block is the file's first: an optional TLS marker, then `{` alone on its line, closed by `}` alone.
+  const open = lines.findIndex((line) => !line.startsWith("#") && line.trim() !== "");
+  const close = lines.indexOf("}", open);
+  if (open < 0 || lines[open] !== "{" || close < 0) throw new Error("Shared ingress has no global block foxden wrote; add the on-demand site by hand or run foxden install.");
+  lines.splice(close, 0, ...askLines(onDemand));
+  return `${lines.join("\n").replace(/\n+$/, "")}\n\n${catchAllBlock(onDemand, savedTlsMode(caddyfile))}\n`;
 }

@@ -87,8 +87,8 @@ export function Sheets({ product }: { product: string }) {
     ["core", coreCss],
     ...(v9.core ? ([["v9-core", v9.core]] as Array<[string, string]>) : []),
     [`product-${product}`, products[`product-${product}`] ?? ""],
-    // All seven v9 product files: each answers to [data-product="<id>"] as
-    // well as :root, so the identity and colour pages can wear all seven side
+    // Every v9 product file: each answers to [data-product="<id>"] as
+    // well as :root, so the identity and colour pages can wear every product side
     // by side; the worn one wins at :root through data-product on <html>.
     ...Object.entries(v9)
       .filter(([name]) => name.startsWith("product-"))

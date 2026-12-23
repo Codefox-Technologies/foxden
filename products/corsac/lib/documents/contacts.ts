@@ -3,13 +3,10 @@ import type { DbOrTx } from "@/lib/db/client";
 import { contacts } from "@/lib/db/schema";
 import { newId } from "@/lib/ids";
 
-export type ContactRow = typeof contacts.$inferSelect;
+type ContactRow = typeof contacts.$inferSelect;
 
 /**
- * Remember a person the sender just put on a document (spec: address book,
- * 0014). Idempotent on (owner, lower(email)): a repeat use bumps the counter
- * and refreshes the name, so the book stays ordered by who is actually used
- * and a corrected spelling wins. Never throws into the caller's path —
+ * Idempotent on (owner, lower(email)): a repeat bumps the counter and refreshes the name. Never throws:
  * failing to remember a contact must not fail adding a recipient.
  */
 export async function rememberContact(
@@ -17,9 +14,8 @@ export async function rememberContact(
   ownerId: string | null,
   input: { name: string; email: string },
 ): Promise<void> {
-  // Lower-cased on the way in: the book is a convenience index, and one
-  // person typed two ways must not become two entries. Recipients keep the
-  // address exactly as it was entered — that's the evidence, this isn't.
+  // Lower-cased, so one person typed two ways is one entry. Recipients keep the address exactly as entered: that
+  // is the evidence, this is not.
   const email = input.email.trim().toLowerCase();
   const name = input.name.trim();
   if (!ownerId || !email) return;
@@ -36,7 +32,6 @@ export async function rememberContact(
     });
 }
 
-/** The owner's book, most-used first then most-recent. */
 export async function listContacts(
   dbx: DbOrTx,
   ownerId: string,
@@ -50,7 +45,7 @@ export async function listContacts(
     .limit(limit);
 }
 
-/** Drop one contact from the book. Recipients already sent are untouched. */
+/** Recipients already on documents are untouched. */
 export async function forgetContact(
   dbx: DbOrTx,
   ownerId: string,

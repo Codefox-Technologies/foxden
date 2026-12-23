@@ -9,30 +9,19 @@ import type { EngineLease } from "./lease";
 import { dialInDecision, dialLine, dialSwitches, withDestinationRate, type DialResult } from "./outbound";
 
 /**
- * Plan 03 P6: **Call** on the Preview card — a preview call from a list. One decision that locks the lead, checks it
- * is the one this agent holds (`leads.state = 'previewing'`, `claimed_by` = her: two agents never preview, let alone
- * call, the same lead), that its list is `ready` (its scrub finished, not archived) and that the number chosen is one
- * of the lead's active numbers — then makes the dial pad's own dial with `source: 'list'` and the lead as its
- * `source_ref`, as the kind of call the list declares and from the list's line. So the lawful-call admission runs on
- * it as on every call — at the dial, at her join and at the fence — with the lead's evidence and the list on every row
- * (`lib/lists/source.ts`): the scrub at load is never the last word.
- *
- * A refused dial changes nothing; the lead stays hers until she skips it or takes the next one
- * (`lib/lists/preview.ts`), so Try again after a busy line dials it again — on a campaign's list (plan 03 P7) only once
- * the retry rules allow it (the admission's rule 9). The caller ID is the chain's first link that is set: the lead's own,
- * its list's, its campaign's, else the line the number would go out on with none set (`dialLine`: a line in its country,
- * else the cheapest stored price, else Settings → Calling's fallback line; `01` §2.7) — which a campaign's call takes only
- * when it is the campaign's client's (8b-1 review fixes, M7): another client's line is refused as "set a caller ID", never
- * presented.
+ * One decision that locks the lead, checks this agent holds it, that its list is `ready` and that the number is one
+ * of its active ones, then makes the dial pad's own dial with `source: 'list'`. The admission runs again as on every
+ * call: the scrub at load is never the last word. A refused dial changes nothing. Another client's line as caller ID
+ * is refused, never presented.
  */
 export async function dialLead(owner: EngineLease, args: { userId: string; agentSessionId: string; generation: number; leadId: string; numberId: string }):
   Promise<DialResult | { status: "refused"; reason: LeadCallRefusal }> {
   return dialSwitches() ?? withDestinationRate(() => decide(owner, d => dialLeadIn(d, args)));
 }
 
-/** `dialLead`'s body, inside a decision the caller holds — the Preview card's Call, and (plan 07 P3) a power run's step. */
+/** Runs inside a decision the caller holds. */
 export async function dialLeadIn(d: Decision, args: { userId: string; agentSessionId: string; generation: number; leadId: string; numberId: string;
-  /** Review F4 M6: a power step never waits on a number lock another decision holds (`dialInDecision`'s `noWait`). */
+  /** A power step never waits on a number lock another decision holds (`dialInDecision`'s `noWait`). */
   noWait?: boolean }):
   Promise<DialResult | { status: "refused"; reason: LeadCallRefusal }> {
   {

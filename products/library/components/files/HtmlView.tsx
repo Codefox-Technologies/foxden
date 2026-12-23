@@ -6,11 +6,9 @@ import { framedHtml } from "@/lib/files/preview";
 import { TextFailed, TextWait, useFileText } from "./TextView";
 
 /**
- * An uploaded HTML file, drawn as a page in a frame that can do nothing but draw it (`framedHtml`,
- * lib/files/preview.ts): `sandbox` with nothing allowed, so no script, no cookies, no forms, no popups,
- * and a policy that loads nothing from the network. Its source is one switch away.
- *
- * Its bytes come from the download route, never a Library URL that renders them: the frame is `srcdoc`.
+ * An uploaded HTML file in a frame with `sandbox` allowing nothing (no script, cookies, forms or popups)
+ * and a policy that loads nothing from the network. The frame is `srcdoc`: there is never a Library URL
+ * that renders the bytes.
  */
 export function HtmlView({ src, name }: { src: string; name: string }) {
   const [mode, setMode] = useState<"page" | "source">("page");

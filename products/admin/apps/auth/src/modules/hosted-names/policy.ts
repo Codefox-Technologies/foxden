@@ -1,39 +1,21 @@
 import { randomBytes } from "node:crypto";
 
 /**
- * What a hosted name may be, and what it may point at — pure, no I/O.
- *
- * `<label>.hosted.codefox.ai` is a name under Codefox's own zone handed to a
- * stranger. Three things here are
- * the difference between that and an open redirector for phishing pages:
- *
- *  - **the server-name rule**, so a label is a plain DNS label and nothing that
- *    reshapes a record name or a URL;
- *  - **the reserved words**, so `paypal-login-k7qa.hosted.codefox.ai` is never
- *    ours to give out;
- *  - **the public-unicast IPv4 check**, which is also the SSRF guard: the
- *    service fetches `http://<ipv4>/…` itself to verify a claim, and the
- *    address came from the caller.
+ * Pure, no I/O. These rules keep a name under our own zone from serving a phishing page: the server-name rule,
+ * the reserved words, and the public-unicast check, which is also the SSRF guard (the service fetches
+ * `http://<ipv4>/…` and the address came from the caller).
  */
 
-/** The server's local name, as `foxden cloud` stores it (contract §4). */
 export const NAME_PATTERN = /^[a-z][a-z0-9-]{1,26}[a-z0-9]$/;
 
-/** `<name>-<4 random lowercase letters>`. The suffix is what makes a label
- * unguessable in advance and never reissued. */
-export const SUFFIX_LENGTH = 4;
-export const LABEL_PATTERN = /^[a-z][a-z0-9-]{1,26}[a-z0-9]-[a-z]{4}$/;
+/** The suffix makes a label unguessable in advance and never reissued. */
+const SUFFIX_LENGTH = 4;
+const LABEL_PATTERN = /^[a-z][a-z0-9-]{1,26}[a-z0-9]-[a-z]{4}$/;
 
 /**
- * Refused anywhere inside a label — as written, and with its hyphens removed,
- * so `pay-pal` and `log-in` are the words they spell.
- *
- * The brief's sixteen, plus `logon`/`signon` (the other spellings of the
- * first two) and the brands most often impersonated beyond the three it
- * named: amazon, facebook, github, stripe, coinbase, binance, icloud,
- * outlook. Substring matching refuses a few innocent names (`riverbank`,
- * `pineapple`); a server name is free to change and a phishing label under
- * codefox.ai is not free to undo, so that trade is the right way round.
+ * Refused anywhere inside a label, also with its hyphens removed (`pay-pal`, `log-in`). Matching inside words
+ * refuses a few innocent names (`riverbank`) on purpose: a server name is free to change, a phishing label is
+ * not free to undo.
  */
 export const RESERVED_WORDS = [
   "login",
@@ -70,9 +52,9 @@ export function reservedWordIn(text: string): string | null {
   return RESERVED_WORDS.find((word) => text.includes(word) || squashed.includes(word)) ?? null;
 }
 
-export type NameCheck = { ok: true; name: string } | { ok: false; reason: "malformed" | "reserved" };
+type NameCheck = { ok: true; name: string } | { ok: false; reason: "malformed" | "reserved" };
 
-/** The server-name rule: the pattern, no `--`, no reserved word. Strict — no trimming, no lowercasing. */
+/** Strict: no trimming, no lowercasing. */
 export function checkName(input: unknown): NameCheck {
   if (typeof input !== "string" || !NAME_PATTERN.test(input) || input.includes("--")) {
     return { ok: false, reason: "malformed" };
@@ -82,25 +64,21 @@ export function checkName(input: unknown): NameCheck {
 }
 
 /**
- * A label's shape: `<name>-<4 letters>`, no `--`. What the DNS guard and the
- * lookups accept — deliberately without the reserved list, so a word added to
- * it later never strands a name already issued (its records could not be
- * removed).
+ * Deliberately without the reserved list, so a word added to it later never strands a name already issued (its
+ * records could not be removed).
  */
 export function isLabelShaped(label: unknown): label is string {
   return typeof label === "string" && LABEL_PATTERN.test(label) && !label.includes("--");
 }
 
-/** A label this service would issue today: the shape, and no reserved word anywhere in it. */
 export function isValidLabel(label: unknown): label is string {
   return isLabelShaped(label) && reservedWordIn(label) === null;
 }
 
 const LETTERS = "abcdefghijklmnopqrstuvwxyz";
-/** Largest multiple of 26 below 256: bytes at or above it are discarded, so every letter is equally likely. */
+/** Bytes at or above the largest multiple of 26 below 256 are discarded, so every letter is equally likely. */
 const UNBIASED_LIMIT = 256 - (256 % LETTERS.length);
 
-/** Four lowercase letters from the CSPRNG, by rejection sampling. */
 export function randomSuffix(random: (size: number) => Uint8Array = randomBytes): string {
   let out = "";
   while (out.length < SUFFIX_LENGTH) {
@@ -112,12 +90,8 @@ export function randomSuffix(random: (size: number) => Uint8Array = randomBytes)
 }
 
 /**
- * A fresh label for an already-checked name.
- *
- * The name passed the reserved list on its own; the suffix is checked with it,
- * because four random letters can finish a word (`pay` + `palx`) or be one
- * (`bank`). Retried for that, never for a taken label — the database's unique
- * index decides that, and the caller retries on its violation.
+ * The suffix is checked together with the name, because four random letters can finish a reserved word (`pay`
+ * + `palx`). A taken label is not checked here: the unique index decides, and the caller retries.
  */
 export function generateLabel(name: string, random?: (size: number) => Uint8Array): string {
   for (let attempt = 0; attempt < 32; attempt++) {
@@ -127,28 +101,19 @@ export function generateLabel(name: string, random?: (size: number) => Uint8Arra
   throw new Error("could not generate a label free of reserved words");
 }
 
-/** `<label>.<domain>` — the address the CLI installs under. */
 export function fqdnFor(label: string, domain: string): string {
   return `${label}.${domain}`;
 }
 
-// IPv4
-
 /**
- * Canonical dotted quad only: four decimal octets 0–255, no leading zeros, no
- * whitespace. Everything else is refused rather than normalized — `0x7f.1`,
- * `0177.0.0.1`, `127.1` and `2130706433` all mean 127.0.0.1 to some parser, and
- * a check that normalizes one way while a fetch parses another is how an SSRF
+ * Canonical dotted quad only. Everything else is refused, never normalized: `0x7f.1`, `0177.0.0.1`, `127.1`
+ * and `2130706433` all mean 127.0.0.1 to some parser, and a check and a fetch that disagree is how an SSRF
  * guard is walked around.
  */
 const OCTET = "(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])";
 const CANONICAL_IPV4 = new RegExp(`^${OCTET}(?:\\.${OCTET}){3}$`);
 
-/**
- * Not public unicast (RFC 6890 and friends). Anything here is refused as a
- * target for a record under codefox.ai and as a target of the service's own
- * verification fetch.
- */
+/** Not public unicast (RFC 6890): refused as a record's target and as a target of our own verification fetch. */
 const NOT_PUBLIC: ReadonlyArray<readonly [string, number]> = [
   ["0.0.0.0", 8], // "this network"
   ["10.0.0.0", 8], // private
@@ -176,7 +141,7 @@ const NOT_PUBLIC_RANGES = NOT_PUBLIC.map(([base, prefix]) => {
   return { network: (toInt(base) & mask) >>> 0, mask };
 });
 
-export type Ipv4Check = { ok: true; ipv4: string } | { ok: false; reason: "malformed" | "not_public" };
+type Ipv4Check = { ok: true; ipv4: string } | { ok: false; reason: "malformed" | "not_public" };
 
 export function checkIpv4(input: unknown): Ipv4Check {
   if (typeof input !== "string" || input.length > 15 || !CANONICAL_IPV4.test(input)) {
@@ -189,7 +154,6 @@ export function checkIpv4(input: unknown): Ipv4Check {
   return { ok: true, ipv4: input };
 }
 
-/** True only for a canonical dotted quad in public unicast space. */
 export function isPublicIpv4(input: unknown): input is string {
   return checkIpv4(input).ok;
 }

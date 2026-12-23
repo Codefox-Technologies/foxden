@@ -38,7 +38,7 @@ const DOMAINS_ARG = {
 } as const;
 
 /** Who can open a room, in a sentence. */
-export function accessWords(access: RoomAccessMode, domains: readonly string[]): string {
+function accessWords(access: RoomAccessMode, domains: readonly string[]): string {
   if (access === "open") return "anyone with the room's link, who says who they are";
   if (access === "domain") return `anyone at ${domains.join(", ") || "an allowed domain"}, by the room's link, their address checked with a code`;
   return "only the people invited by name, each with a link of their own";
@@ -83,7 +83,7 @@ function accessArgs(args: Record<string, unknown>): { access: RoomAccessMode | u
 type Found = { ok: true; access: RoomAccess } | { ok: false; refusal: ReturnType<typeof refuse> };
 
 /** What a caller reads where the room's content is a person's to change (./room-content.ts), in place of the door's words. */
-export const CONTENT_IS_A_PERSONS =
+const CONTENT_IS_A_PERSONS =
   "Changing a room with this tool is a person's here: AI does it only in a space where it writes directly. prepare_room still changes a held room you prepared; anything else a person who manages the room does on its page.";
 
 /**
@@ -202,7 +202,7 @@ async function sentAtPublish(room: RoomRow, publisherId: string): Promise<Array<
   return ids.flatMap((id) => (byId.has(id) ? [{ name: byId.get(id)!.name, email: byId.get(id)!.email }] : []));
 }
 
-export const publishRoomTool: Tool = {
+const publishRoomTool: Tool = {
   def: {
     name: "publish_room",
     title: "Publish a room",
@@ -293,7 +293,7 @@ export const publishRoomTool: Tool = {
   },
 };
 
-export const unpublishRoomTool: Tool = {
+const unpublishRoomTool: Tool = {
   def: {
     name: "unpublish_room",
     title: "Unpublish a room",
@@ -329,7 +329,7 @@ export const unpublishRoomTool: Tool = {
   },
 };
 
-export const setRoomAccessTool: Tool = {
+const setRoomAccessTool: Tool = {
   def: {
     name: "set_room_access",
     title: "Change who can open a room",
@@ -395,7 +395,7 @@ export const setRoomAccessTool: Tool = {
   },
 };
 
-export const readRoomLinkTool: Tool = {
+const readRoomLinkTool: Tool = {
   def: {
     name: "read_room_link",
     title: "Read a room's link again",

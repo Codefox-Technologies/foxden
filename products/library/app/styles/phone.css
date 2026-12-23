@@ -12,31 +12,21 @@
 
 /* ---------- targets a finger can hit ---------- */
 @media (pointer: coarse), (max-width: 639px) {
-  /* A key cap is for a keyboard: the graph's Timeline door does not show its T on a touch screen. */
-  .lib-graph-timeline-open .fx-kbd { display: none; }
-
   /* A space's and a folder's pages (SpaceTree), and a page's "Pages inside". The fold keeps its look
      and takes a 44px square, its margins giving back what it adds, so the rows keep their rhythm. */
-  .lib-page-twisty { width: 44px; height: 44px; margin: 0 -12px; }
+  .lib-page-twisty { width: 44px; height: 44px; margin: -12px; }
 
   /* Home's and the trash's rows, search's results, what links here. */
   .lib-row-item { padding-block: 0; }
   .lib-row-title { min-width: 44px; padding-block: 11px; line-height: 22px; }
-  :is(.lib-results, .lib-backlinks) a { display: inline-block; min-width: 44px; padding-block: 11px; line-height: 22px; }
-  :is(.lib-results, .lib-backlinks) > li { padding-block: var(--fx-space-1) var(--fx-space-3); }
+  .lib-backlinks a { display: inline-block; min-width: 44px; padding-block: 11px; line-height: 22px; }
+  .lib-backlinks > li { padding-block: var(--fx-space-1) var(--fx-space-3); }
 
   /* A doc's properties, and the line under a page (History). */
   .lib-frontmatter > summary { min-height: 44px; }
-  .lib-doc-meta a { display: inline-block; min-width: 44px; line-height: 44px; }
 
   /* A file's versions: the number opens that version. */
   .lib-file-versions td:first-child a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; }
-
-  /* The graph's own controls, on its page and on Home's and a space's band. */
-  .lib-graph-tool, .lib-graph-play { width: 44px; height: 44px; }
-  .lib-graph-tray-toggle, .lib-graph-key-toggle, .lib-graph-mini-open, .lib-graph-key-row { display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; }
-  /* An open key's 44px rows scroll inside it rather than climbing past the graph's own controls. */
-  .lib-graph-key ul { max-height: calc(100dvh - var(--fx-topbar-h, 56px) - 180px); overflow-y: auto; }
 
   /* Three of the chassis' controls stop short of the floor on a phone, so Library lifts them here until
      the chassis does: a segmented control's items, 36px inside its 44px track; the phone
@@ -50,12 +40,6 @@
 
   /* A checkbox or a radio is hit through its label, which takes the floor. */
   label:has(> input:is([type="checkbox"], [type="radio"])) { min-height: 44px; }
-  /* A link standing alone on its line in Settings (Set the brand). */
-  .lib-settings-form > p > a:only-child { display: inline-flex; align-items: center; min-height: 44px; }
-
-  /* The graph's time line: the whole strip answers a finger, not its 16px track. */
-  .lib-graph-range { top: 6px; height: 44px; }
-
   /* The drawer is the phone's rail (shell.css gives its own rows 44px): the spaces' trees too. */
   .fx-drawer .lib-tree-item { min-height: 44px; }
   .fx-drawer .lib-tree-twisty { width: 28px; height: 28px; }
@@ -93,7 +77,3 @@
   .lib-add-pages > .fx-btn:has(> .lib-roomy-label) { width: 44px; padding: 0; }
 }
 
-/* The graph's tray toggle sits beside its zoom column where graph.css moves it (700px): clear of it at 44px. */
-@media (max-width: 700px) {
-  .lib-graph-tray-toggle { left: 68px; }
-}

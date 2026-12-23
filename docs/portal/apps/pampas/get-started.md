@@ -19,9 +19,9 @@ minutes.
 ## Create a form from a template
 
 1. Open **Forms** and select **New form**.
-2. Select the **Templates** tab and pick a template, for example **Contact** or **Feedback**. Its questions show on
+2. Select the **Template** tab and pick a template, for example **Contact** or **Feedback**. Its questions show on
    the right.
-3. Type a **Form name**. Pampas fills in the **Key** from the name. The key becomes the form's public address, so
+3. Change the **Name** if you like. Pampas fills in the **Key** from the name. The key becomes the form's public address, so
    keep it short.
 4. Select **Create from template**. The builder opens on your new draft.
 

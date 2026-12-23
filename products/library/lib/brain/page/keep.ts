@@ -1,45 +1,26 @@
 /**
- * Keeping a space's overview page (H6): one run of the brain for one space of a type
- * for one outside party, after a call is filed there, after one of its versions is sent, after one of its deals moves
- * stage in Fennec (the deal-stage moment, H12), once a day where anything changed, or when someone who edits the space
- * asks. Every one of those queues a job (`queuePage`); the run is the worker's, never a request's, so no model call
- * waits on a page view or an MCP call.
- *
- * 1. **Runs only where it may:** overview pages on for the organisation and the space, AI on (`whyOff`), an identity to
- *    act as, a type for one outside party, and a space the brain can file in (`brainFiling`: a version where AI writes
- *    and its agent edits, a proposed page or a proposal where it may only suggest). One run per space at a time, at
- *    most one per `PAGE_FLOOR_MS`, capped by the run's steps (the model, the page, the proposal).
- * 2. **The facts first, without AI** (./assemble.ts): the timeline, the sources and Fennec's stage, read as the agent
- *    for every reader of the page.
- * 3. **Then the model, for sections 1 to 5**, from a payload of the sources (the newest calls, the versions sent, what
- *    changed since the page was last kept) and, after the first time, the page itself, through the payload guard
- *    (lib/brain/context.ts) and the one door (lib/brain/ai.ts): `best`, at most `PAGE_MAX_TOKENS`, the door's low
- *    effort. **The first time it reads broadly** (./assemble.ts `PAGE_FIRST`: up to 40 pages, a shorter cut of each,
- *    `FIRST_CHARS` in all, medium effort, `PAGE_FIRST_TOKENS`). The payload says who we are and what kind of source
- *    each page is, as typed facts. A claim is kept only where it cites a page the payload carried, names none of our
- *    own people as theirs, quotes an ask only from their side and a proposal only from what reached them (./render.ts
- *    `readAnswer`); what was left out is counted in the run's log. Its page is read again just before the write, so a
- *    call forgotten meanwhile is not cited.
- *
- * **A page in the form earlier** (its lines ending `(from [Title, vN](...); checked <day>)`) is written
- * again once: the next run that finds one of the brain's own lines in that form (`isLegacyLine`) in the first five
- * sections reads as the first time and rewrites the brain's own lines of every section, in the numbered form. A
- * person's lines stay where they are, in the form they wrote; what a person turned down is not written back. If the
- * model does not answer, the page keeps its old lines (they still resolve) and the next run tries again. The same
- * goes for a page whose first write the model did not answer ("Not written yet: the model did not answer"): the next
- * run is its first reading, broad, not a reading of what changed since.
- * 4. **Written through the functions MCP's tools call**, as the agent, on channel `mcp` under the run's session: the
- *    first time a page keyed `overview` at the space's top, marked internal (a room refuses it) and as holding outside
- *    words; afterwards the brain's own lines of the status, "Where it stands", the timeline and the sources as a
- *    version, and anything new or corrected in the four sections between as a proposal, even where AI edits save at
- *    once. A person's line is never changed (./render.ts). Where AI only suggests, all of it is one proposal.
+ * One run of the brain keeping a space's overview page. The run is the worker's, never a request's, so no
+ * model call waits on a page view or an MCP call.
+ * 1. One run per space at a time, at most one per `PAGE_FLOOR_MS`, only where overview pages, AI and
+ * `brainFiling` allow it.
+ * 2. The facts first, without AI (./assemble.ts).
+ * 3. Then the model for sections 1 to 5, through the payload guard (lib/brain/context.ts); the first time
+ * it reads broadly (`PAGE_FIRST`). `readAnswer` drops a claim it cannot support. The page is read again
+ * just before the write, so a call forgotten meanwhile is not cited. If the model does not answer, the
+ * page keeps its old lines. A page with the brain's lines in the older form (`isLegacyLine`) is written
+ * again once, as a first run.
+ * 4. Written as the agent through the functions MCP's tools call: the first time a page keyed `overview`,
+ * marked internal (a room refuses it) and as holding outside words. Afterwards the status, "Where it
+ * stands", the timeline and the sources are a version, and the four sections between a proposal, even
+ * where AI edits save at once. A person's line is never changed. Where AI only suggests, all of it is one
+ * proposal.
  */
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { formatDate } from "@codefox/shared/format";
 import { env, type Env } from "@/lib/config/env";
 import type { Db, DbOrTx } from "@/lib/db/client";
 import { brainCallPages, brainDealMoves, brainRuns, jobOutbox, organisations, outsideSends, pageProposals, pages, proposalChanges, proposals, roomItems, roomPublications, shares, spaces, spaceTypes, users, versions } from "@/lib/db/schema";
-import { mentionTargets } from "@/lib/graph/suggestions";
+import { mentionTargets } from "@/lib/links/mention-targets";
 import { linkFor } from "@/lib/links/mentions";
 import { everyReaderReads } from "@/lib/links/queries";
 import { createDocPage } from "@/lib/mcp/save";
@@ -102,32 +83,29 @@ import {
 export const PAGE_JOB = "library.deliver.brain.page" as const;
 /** The least time between two runs in one space: triggers inside it are one run, at its end. */
 export const PAGE_FLOOR_MS = 15 * 60_000;
-/** The scheduled refresh's least gap in one space. */
 export const PAGE_DAILY_MS = 24 * 60 * 60_000;
 /** The most spaces one sweep queues in one organisation; the rest wait for the next sweep. */
-export const PAGE_SWEEP_MAX = 20;
+const PAGE_SWEEP_MAX = 20;
 /** The most spaces one sweep looks at in one organisation, those kept longest ago first: a later sweep looks at the rest. */
-export const PAGE_SWEEP_SCAN = 50;
+const PAGE_SWEEP_SCAN = 50;
 /** The most runs one organisation's overview pages start in an hour, however many calls are filed (a load of past calls). */
 export const PAGE_ORG_HOURLY = 20;
 /** Five short sections come to a few thousand tokens at most; the rest is room for the model's thinking (lib/brain/ai.ts). */
 export const PAGE_MAX_TOKENS = 4000;
 /**
- * The first time (and for a page written again), the model weighs up to forty pages and whose words each holds, at
- * medium effort, so it is given more room to think before it writes. A cut-off answer is asked once more with twice
- * this, which Foxden Admin holds to the most it allows one of Library's calls (8,192); the two calls' patience
- * together (lib/ai/complete.ts `deadlineMs`: four minutes, then five) stays inside a run's lease.
+ * A first run weighs up to forty pages at medium effort, so it needs room to think. A cut-off answer is
+ * asked once more with twice this, which Foxden Admin caps at 8,192; the two calls' patience together
+ * (lib/ai/complete.ts `deadlineMs`) must stay inside a run's lease.
  */
 export const PAGE_FIRST_TOKENS = 6000;
-/** A later run's pages: a few, read at length. */
-export const LATER_CHARS = { page: 6000, total: 30_000 } as const;
+const LATER_CHARS = { page: 6000, total: 30_000 } as const;
 /**
- * The first run's pages: breadth over depth. Every page gets an equal cut of `total` (about 22,000 tokens of input),
- * never more than `page` nor less than `least`, so 15 pages are read 6,000 characters each and 40 pages 2,250 each.
+ * Every page gets an equal cut of `total` (about 22,000 tokens of input), never more than `page` nor less
+ * than `least`.
  */
 export const FIRST_CHARS = { page: 6000, least: 1500, total: 90_000 } as const;
 
-/** `stage`: a deal of the space moved in Fennec, heard by the deal-stage moment (H12), whose own switch is its trigger's. */
+/** `stage`: a deal of the space moved in Fennec, heard by the deal-stage moment, whose own switch is its trigger's. */
 export type PageCause = "call" | "sent" | "daily" | "asked" | "stage";
 
 export interface PageDeps extends IdentityDeps, ModelDeps, FactsDeps {
@@ -145,7 +123,6 @@ export type PageOutcome =
       /** The proposal it filed on the page (sections 2 to 5, or all of it where AI only suggests), if it filed one. */
       proposalId: string | null;
       pageProposalId: string | null;
-      /** Whether the model's sections were written: `stopped` names why not in `reason`. */
       ai: "written" | "none" | "stopped";
       reason: string | null;
       /** Sections whose heading a person renamed or removed, left as they are. */
@@ -215,18 +192,16 @@ export type Queued = { queued: true; runAt: Date } | { queued: false; why: OffRe
 const OPTION_OF = { call: "onCall", sent: "onSent", daily: "daily" } as const;
 
 /**
- * Queues the space's next run: at once, or at the end of the floor after its last run, so every trigger inside one
- * floor is one run (one job per space and window, by its key). A space with a run already waiting gets no second one
- * (a person's ask while its run is under way gets one more, after it, since that run read the space before they asked),
- * and an organisation that started `PAGE_ORG_HOURLY` runs in the last hour (or has that many waiting) gets none more
- * until it has room: a trigger turned away then is not lost, since the sweep finds what it was about (a filed call, a
- * send, a change) on a later round. Answers when it will run, or why it will not.
+ * At once, or at the end of the floor after the last run, so every trigger inside one floor is one run. A
+ * space with a run waiting gets no second one, but a person's ask during a run gets one more after it,
+ * since that run read the space before they asked. Past `PAGE_ORG_HOURLY` nothing is queued; the sweep
+ * finds what it was about later. Answers when it will run, or why it will not.
  */
 export async function queuePage(db: DbOrTx, organisationId: string, spaceId: string, cause: PageCause, opts: { now?: Date; env?: Env } = {}): Promise<Queued> {
   const off = await whyOff(db, organisationId, "page", spaceId, opts.env ?? env());
   if (off) return { queued: false, why: off, words: OFF_WORDS[off] };
   if (cause !== "asked" && cause !== "stage" && !pageOptions((await orgSwitch(db, organisationId, "page")).options)[OPTION_OF[cause]]) {
-    return { queued: false, why: "option-off", words: "A manager switched this trigger off for overview pages, on Settings, Brain." };
+    return { queued: false, why: "option-off", words: "A manager switched this trigger off for overview pages, on Settings, AI." };
   }
   if (!(await asksForPage(db, spaceId))) return { queued: false, why: "not-asked", words: "Overview pages are kept in a space whose type is for one outside party (Settings, Space types)." };
   const now = opts.now ?? new Date();
@@ -307,11 +282,7 @@ async function sentSince(db: DbOrTx, org: string, spaceId: string, since: Date |
   return !!out;
 }
 
-/**
- * Whether any page of the space but the overview changed after `since` (ever, with none), by anyone but the brain in
- * its own runs (a `brn_` session): a briefing, a gardener's fix or a call page is not a reason for a daily run (a call
- * is its own, `callSince`).
- */
+/** By anyone but the brain in its own runs (a `brn_` session). A call is its own reason (`callSince`). */
 async function changedSince(db: DbOrTx, org: string, spaceId: string, since: Date | null): Promise<boolean> {
   const [hit] = await db
     .select({ id: versions.id })
@@ -332,7 +303,7 @@ async function changedSince(db: DbOrTx, org: string, spaceId: string, since: Dat
   return !!hit;
 }
 
-/** Whether the deal-stage moment heard one of the space's deals move after `since` (H12): the sweep's catch for a move's own trigger turned away at the ceiling. */
+/** Whether the deal-stage moment heard one of the space's deals move after `since`: the sweep's catch for a move's own trigger turned away at the ceiling. */
 async function movedSince(db: DbOrTx, org: string, space: Parameters<typeof movesOf>[1], since: Date | null, on: Date | null): Promise<boolean> {
   if (!on) return false;
   const moves = movesOf(org, space, on);
@@ -352,23 +323,17 @@ async function callSince(db: DbOrTx, org: string, spaceId: string, since: Date |
 }
 
 /**
- * When this process's sweep last looked at each space. Kept in memory: a restart starts the rotation again, from a
- * random place (`ROTATION_START`). Never a reason to run, only the order the sweep looks in.
+ * In memory: a restart starts the rotation again (`ROTATION_START`). Never a reason to run, only the order
+ * the sweep looks in.
  */
 const lookedAt = new Map<string, number>();
 
-/**
- * Where this process's rotation starts among the spaces it has not looked at yet, as a fraction of them. Random, so a
- * restart (which forgets what was looked at) does not begin with the same spaces each time: with more spaces that can
- * never run than one sweep looks at, restarts more often than a full round would otherwise keep the rest waiting.
- */
+/** Random, so frequent restarts do not begin with the same spaces each time and keep the rest waiting. */
 const ROTATION_START = Math.random();
 
 /**
- * The spaces one sweep looks at, at most `limit`: those it has not looked at yet first (from `start` among them, in
- * their order by when each was last kept), then those it looked at longest ago. Every space comes round within a few
- * sweeps, however many of them can never run (switched off there, a type that lets AI only read, nothing to keep);
- * ordered by the last run alone, those would stay first for ever.
+ * Those not looked at yet first (from `start`), then those looked at longest ago. Ordered by the last run
+ * alone, spaces that can never run would stay first for ever.
  */
 export function sweepOrder<T extends { id: string }>(spaces: T[], lastOf: ReadonlyMap<string, Date>, limit = PAGE_SWEEP_SCAN, looked: ReadonlyMap<string, number> = lookedAt, start = ROTATION_START): T[] {
   const sorted = [...spaces].sort(
@@ -380,13 +345,9 @@ export function sweepOrder<T extends { id: string }>(spaces: T[], lastOf: Readon
 }
 
 /**
- * The lane's check, every fifteen minutes: in each organisation where overview pages run, each space the brain may
- * file in whose type is for one outside party gets a run queued when a call was filed or one of its keyed versions was
- * sent since the last run, or one of its deals moved in Fennec (while the deal-stage moment is on there and the stage is
- * shown, H12), or, a day after the last, when a person (or another agent) changed anything in it. Bounded:
- * it looks at `PAGE_SWEEP_SCAN` spaces per organisation, those it looked at longest ago first (`sweepOrder`), and
- * queues at most `PAGE_SWEEP_MAX`, under `queuePage`'s hourly ceiling. An upgraded install queues nothing until an
- * admin switches the part on.
+ * Every fifteen minutes. Looks at `PAGE_SWEEP_SCAN` spaces per organisation and queues at most
+ * `PAGE_SWEEP_MAX`, under `queuePage`'s hourly ceiling. An upgraded install queues nothing until an admin
+ * switches the part on.
  */
 export async function sweepPages(db: Db, deps: PageDeps & { organisationIds?: string[]; rotationStart?: number } = {}): Promise<number> {
   const now = deps.now ?? new Date();
@@ -403,7 +364,7 @@ export async function sweepPages(db: Db, deps: PageDeps & { organisationIds?: st
   for (const organisationId of orgs) {
     if (await whyOff(db, organisationId, "page", null, e)) continue;
     const options = pageOptions((await orgSwitch(db, organisationId, "page")).options);
-    // The deal-stage moment's trigger is its own switch (H12), and it shows nothing while the stage is not shown.
+    // The deal-stage moment's trigger is its own switch, and it shows nothing while the stage is not shown.
     const heard = options.showStage && !!(await momentOnSince(db, organisationId, "fennec-stage", null));
     if (!options.onCall && !options.onSent && !options.daily && !heard) continue;
     const identity = await brainIdentity(db, organisationId, { env: e, decide: deps.decide });
@@ -467,12 +428,10 @@ async function templateText(db: DbOrTx, identity: Viewer, spaceId: string): Prom
 }
 
 /**
- * Who first wrote each line of the page, for what the brain rewrites: the brain's agent only where the first version
- * that holds the line was the brain's: written by the agent alone, or the brain's own proposal accepted as it was
- * (lib/brain/whose.ts, the one rule). Any other version with a person among its authors (the brain's text edited in a live
- * session, a cut of a session, a proposal a person accepted with their own edit) makes its new lines a person's, never
- * the brain's to remove. Purges keep the broader rule (scrub.ts: the agent among the authors), since what they take is
- * the brain's copy of a call, wherever it went.
+ * A line is the brain's to rewrite only where the first version that holds it was the agent's alone, or
+ * its proposal accepted as it was (lib/brain/whose.ts). A person among the authors makes a version's new
+ * lines a person's. Purges keep the broader rule (scrub.ts: the agent among the authors), since what they
+ * take is the brain's copy of a call, wherever it went.
  */
 function authorship(all: Array<{ number: number; markdown: string | null; authorIds: string[] }>, brain: Brain, from: FromProposals): Map<string, "brain" | "person"> {
   const first = new Map<string, "brain" | "person">();
@@ -548,8 +507,8 @@ async function linkPeople(db: Db, identity: Viewer, at: { spaceId: string; pageI
 type Written = { pageId: string | null; version: number | null; proposalId: string | null; pageProposalId: string | null; kept: "person-edited" | "declined" | null; refused: string | null };
 
 /**
- * Withdraws the brain's other open proposals on the page once a newer one is filed (it is what the sources say now),
- * dropping their text, so a superseded proposal never keeps a line a forgotten call would have to be found in.
+ * Their text is dropped, so a superseded proposal never keeps a line a forgotten call would have to be
+ * found in.
  */
 async function withdrawOwn(db: Db, identity: Identity, organisationId: string, pageId: string, keep: string): Promise<void> {
   const open = await db.select({ id: proposals.id }).from(proposals).where(and(eq(proposals.pageId, pageId), eq(proposals.proposerId, identity.userId), eq(proposals.status, "open"), ne(proposals.id, keep)));
@@ -618,7 +577,7 @@ async function keepIn(
   o: { since: Date | null; now: Date; env: Env; deps: PageDeps; cause: PageCause; options: ReturnType<typeof pageOptions> },
 ): Promise<Written & { ai: "written" | "none" | "stopped"; reason: string | null; missing: Array<Section | "delivery"> }> {
   const { organisationId } = run;
-  // The deal-stage moment on here (H12): the deals it heard move are the page's too, and won ones start Delivery.
+  // The deal-stage moment on here: the deals it heard move are the page's too, and won ones start Delivery.
   const heard = await momentOnSince(db, organisationId, "fennec-stage", space.id);
   const { timeZone } = await organisationDefaults(db, organisationId);
   const day = formatDate(o.now, { timeZone });
@@ -636,10 +595,9 @@ async function keepIn(
   const mine = (latest?.markdown ?? "").split("\n").filter((l) => l.trim() && owner(l) === "brain").map(lineBody);
   const headings = brainFirst?.markdown ? parsePage(brainFirst.markdown).sections.map((s) => s.heading).slice(0, SECTIONS.length) : null;
   const pageHeadings = headings && headings.length === SECTIONS.length ? headings : template.headings;
-  // Written again once, as the first time (read broadly, the brain's own lines of every section rewritten, a person's
-  // left alone): a page in the form earlier (one of the brain's lines still cites by a whole title), and a
-  // page whose first write the model did not answer. Only by lines in the five sections this run can rewrite, so
-  // once the model answers none is left, and a section a person renamed never keeps every later run a first one.
+  // Written again once, as the first time: a page whose brain lines still cite by a whole title, or whose
+  // first write the model did not answer. Only lines in the five sections this run can rewrite count, or a
+  // section a person renamed would keep every later run a first one.
   const five = new Set(pageHeadings.slice(0, 5));
   const inFive = latest?.markdown ? parsePage(latest.markdown).sections.filter((x) => five.has(x.heading)).flatMap((x) => x.lines.filter((l) => l.trim() && owner(l) === "brain").map(lineBody)) : [];
   const again = !first && inFive.some((l) => isLegacyLine(l) || l === NOT_ANSWERED);
@@ -778,7 +736,7 @@ async function keepIn(
   const firstPage = facts.firstPageAt ? formatDate(facts.firstPageAt, { timeZone }) : null;
   lines.timeline = [...(facts.timeline.length ? facts.timeline.map((t) => w.timeline(t, timeZone)) : [NO_TIMELINE(firstPage)]), "", w.rooms(space.slug)];
 
-  // Delivery (H12): the brain's won lines, facts without AI; the section it first wrote one in on this page, if it did.
+  // Delivery: the brain's won lines, facts without AI; the section it first wrote one in on this page, if it did.
   const seven = new Set([...(headings ?? []), ...template.headings]);
   let startedUnder: string | null = null;
   for (const v of all) {
@@ -849,10 +807,9 @@ const mayEdit = async (db: DbOrTx, identity: Identity, spaceId: string) => {
 };
 
 /**
- * Writes what the run composed. Every version the brain writes is marked as outside text (`other`: it is drawn from
- * calls and documents written outside the organisation). Texts are compared without the days the brain stamps on
- * them (`withoutDays`), so a run that would change only a day writes and files nothing. A refusal of the write path is
- * answered (`refused`), never thrown, so the run stops and no retry asks the model again.
+ * Every version the brain writes is marked as outside text. Texts are compared without the days stamped on
+ * them (`withoutDays`), so a run that would change only a day writes nothing. A refusal of the write path
+ * is answered (`refused`), never thrown, so no retry asks the model again.
  */
 async function write(
   db: Db,

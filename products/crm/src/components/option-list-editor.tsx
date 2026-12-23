@@ -18,70 +18,48 @@ import { TonePicker } from "@/components/tone-picker";
 import { Badge, Button, Field, Input, Select, Textarea } from "@/components/ui";
 import { anchorBefore, neighbour } from "@/lib/reorder";
 
-/** One option or lead stage, as the server page resolved it. */
 export interface OptionRow {
-  /** The stored value or stage slug. It never changes: records, filters and history key on it. */
+  /** It never changes: records, filters and history key on it. */
   value: string;
-  /** What people read: the row's own label, else the catalogue's, else the value tidied. */
   label: string;
   tone: Tone;
   archived?: boolean;
-  /** Who holds it, in words: "37 leads and 12 contacts". Absent when nothing does. */
+  /** "37 leads and 12 contacts". Absent when nothing holds it. */
   usage?: string;
-  /** The list, filtered to it. */
   href?: string;
   /** Why it stays where it is. A locked row has no grip and is never archived, merged away or removed. */
   locked?: string;
-  /** Why it is never archived (a lead stage a feature depends on; Corwin): a lock and this line. It still moves and renames. */
+  /** Why it is never archived (a lead stage a feature depends on). It still moves and renames. */
   keep?: string;
   /** Records never move here when another row is archived (a lead stage only a rule writes). */
   noLanding?: boolean;
-  /** Anything else worth saying, such as which integration writes the value. */
   note?: string;
   /** Nothing has ever used it, so it can go rather than be archived. */
   removable?: boolean;
-  /** What a new record's dropdown starts on (options with `defaults` only). */
   isDefault?: boolean;
-  /** The option's role, on a list whose options take one (`roleSwitch`;). */
   role?: string | null;
-  /** The option's own text beside it, on a list that takes one (`rowText`): a paper kind's template. */
   text?: string | null;
 }
 
-/** One short text per active row, edited in place (a paper kind's Corsac template). */
 interface RowText {
-  /** Its accessible name for one row. */
   label: (label: string) => string;
   /** What an empty one reads as. */
   placeholder: string;
   save: (value: string, text: string) => Promise<ActionState>;
-  /** A word before the box ("From" before a band's headcount), and the box's width where a template id's is too wide. */
   prefix?: string;
   width?: string;
 }
 
-/**
- * One switch per active row for a role the list's options take (
- * a decision topic's `cumulative`), on while the row has it; off sends null.
- * The words come from the screen that knows the list.
- */
+/** On while the row has the role; off sends null. The words come from the screen that knows the list. */
 export interface RoleSwitch {
   role: string;
-  /** Beside the switch: "All stand". */
   label: string;
-  /** What on and off do, as its tooltip. */
   hint: string;
-  /** Its accessible name for one row. */
   rowLabel: (label: string) => string;
   /** The toast title when a change is refused. */
   failed: (label: string) => string;
-  /**
-   * A list whose options take one of several roles (a pipeline's milestone
-   * steps, a call outcome's): a menu of these instead of the switch,
-   * `none` first, with `label` beside it.
-   */
   choices?: { none: string; options: ReadonlyArray<{ value: string; label: string }> };
-  /** The rows that can take it, when not every one can (the outreach channels'); the rest show none. */
+  /** The rows that can take it, when not every one can. */
   only?: readonly string[];
 }
 
@@ -95,19 +73,18 @@ export interface OffListValue {
   usage: string;
 }
 
-/** Server actions bound to one list by the server page, each answering in `ActionState`. */
-export interface OptionListActions {
+interface OptionListActions {
   create: (option: { label: string; value: string; after?: string }) => Promise<ActionState>;
   /** `after` moves the row to just after that value; null moves it first. */
   update: (
     value: string,
     change: { label?: string; tone?: Tone; after?: string | null; archived?: boolean; isDefault?: boolean; role?: string | null },
   ) => Promise<ActionState>;
-  /** Moves every record from `from` to `into`, one history row each, and archives `from`. Absent: no Merge into (a custom field's options). */
+  /** One history row per record, and `from` is archived. Absent: no Merge into. */
   merge?: (from: string, into: string) => Promise<ActionState>;
-  /** Absent: nothing is ever removed outright, only archived (Settings → Picklists). */
+  /** Absent: nothing is ever removed outright, only archived. */
   remove?: (value: string) => Promise<ActionState>;
-  /** Archives a row records hold by moving them to `into` first (the lead stages): its Archive asks where they go. */
+  /** Moves the records a row holds to `into` first (the lead stages). */
   archiveMoving?: (from: string, into: string) => Promise<ActionState>;
 }
 
@@ -123,30 +100,11 @@ const attempt = (title: string, save: Promise<ActionState>) =>
   );
 
 /**
- * The editor behind every list a business configures, so each reads and
- * behaves the same: lead sources, company sizes and reasons
- * (`mode="options"`), and the lead stages (`mode="stages"`).
- *
- * Each row: a grip, its colour, its label (renamed in place), the stored
- * value, who uses it, and a ⋯ menu: Archive, Merge into…, and Remove for a
- * value nothing ever used. A locked row (`locked` says why) keeps its place
- * and its menu stays shut; its label and colour still change. Archived values
- * stay on records and in reports, and wait in their own section to be
- * restored. In options mode, values records hold that the list does not offer
- * get a section too, to be added as an option or merged into one.
- *
- * In stages mode the first row is the start (New) and the unlocked rows after
- * it are the band: a new stage, and the leads of a stage being merged away,
- * land only there, and a stage that holds leads is archived by moving them:
- * the band rule (design §3.5). In options mode a value is archived as it is,
- * and any active option can receive a merge.
- *
- * Every edit is its own server action, and the page they revalidate brings the
- * stored list back in the same round trip: a reorder, a rename or a colour
- * shows at once (`useOptimistic`), in its row and in the `preview`, and falls
- * back by itself if refused. Archive alone gets an Undo, the one change that is
- * both easy to regret and one call to reverse; merges and removals are asked
- * about first. Not for use inside a `<form>`.
+ * In stages mode the first row is the start (New) and the unlocked rows after it are the band: a new
+ * stage, and the leads of a stage being merged away, land only there, and a stage that holds leads is
+ * archived by moving them. In options mode any active option can receive a merge.
+ * A reorder, a rename or a colour shows at once (`useOptimistic`) and falls back if refused. Archive alone
+ * gets an Undo; merges and removals ask first. Not for use inside a `<form>`.
  */
 export function OptionListEditor({
   mode,
@@ -165,44 +123,35 @@ export function OptionListEditor({
   values = true,
 }: {
   mode: "options" | "stages";
-  /** The list's name, for its controls: "Lead sources". */
   label: string;
   rows: readonly OptionRow[];
   offList?: readonly OffListValue[];
   actions: OptionListActions;
   /** Admins edit; everyone else reads. */
   editable: boolean;
-  /** Drawn above the list from the rows as shown, so a rename or a colour reaches it before its save lands. */
   preview?: (rows: readonly OptionRow[]) => ReactNode;
-  /** Offer Make default / Clear default on each active row, and mark the default (Corwin). */
   defaults?: boolean;
-  /** Give each row a colour. Off for a list that has none (call outcomes and reasons; Anselm). */
   tones?: boolean;
-  /** Offer the add box and Paste a list. Off for a list whose values carry behaviour (call outcomes). */
   addable?: boolean;
-  /** A switch on each active row for a role its options take. Absent: none. */
+  /** Absent: none. */
   roleSwitch?: RoleSwitch;
-  /** A short text on each active row. Absent: none. */
+  /** Absent: none. */
   rowText?: RowText;
-  /** A list's own controls on each active row, on a line under it (a call outcome's stages and words). */
   rowExtra?: (value: string) => ReactNode;
-  /** Each row's stored value beside its name. Off in a small dialog where the row has no room. */
   values?: boolean;
 }) {
   const t = useTranslations("configKit");
   const [, startTransition] = useTransition();
-  // Each dialog's request runs here, so the dialog stays open until it is
-  // answered: dismissed mid-request, a refusal would land on a form nobody sees.
+  // Each dialog's request runs here, so the dialog stays open until it is answered: a refusal would
+  // otherwise land on a form nobody sees.
   const [pasteBusy, startPaste] = useTransition();
   const [mergeBusy, startMerge] = useTransition();
-  // The active rows as shown: stored, with every move, rename and colour still saving applied.
   const [order, setOrder] = useOptimistic(rows.filter((row) => !row.archived));
   const archived = rows.filter((row) => row.archived);
   const [merging, setMerging] = useState<Merging | null>(null);
   const landing = mode === "stages" ? order.filter((row, i) => i === 0 || !row.locked) : order.filter((row) => !row.noLanding);
   const prefix: SlugPrefix = mode === "stages" ? "stage" : "opt";
 
-  /** A rename or a colour: shown at once, its answer handed back to the field that made it. */
   const change = (row: OptionRow, patch: { label?: string; tone?: Tone; role?: string | null }) =>
     new Promise<ActionState>((resolve) =>
       startTransition(async () => {
@@ -225,7 +174,6 @@ export function OptionListEditor({
   });
 
   const archive = async (row: OptionRow) => {
-    // Undo puts it back where it was: a restore alone goes to the end.
     const after = anchorBefore(order, order.findIndex((r) => r.value === row.value))?.value ?? null;
     const result = await actions.update(row.value, { archived: true });
     if (!result?.error) {
@@ -293,8 +241,6 @@ export function OptionListEditor({
                     row.label
                   )}
                 </span>
-                {/* A phone: the name keeps its line with the grip, the colour and the ⋯; the
-                    value, who uses it and the arrows go on the line under it. */}
                 <span aria-hidden className="hidden max-sm:order-1 max-sm:block max-sm:basis-full" />
                 <span className="contents max-sm:order-2 max-sm:flex max-sm:min-w-0 max-sm:flex-1 max-sm:flex-wrap max-sm:items-center max-sm:gap-x-2 max-sm:gap-y-1 max-sm:pl-[calc(var(--fx-control-h-sm)+0.5rem)] max-sm:empty:hidden">
                 {defaults && row.isDefault ? <Badge tone="outline">{t("default")}</Badge> : null}
@@ -313,7 +259,6 @@ export function OptionListEditor({
                 ) : null}
                 </span>
                 {roleSwitch?.choices ? (
-                  // On its own line under the name, so every row reads the same whatever its name's length.
                   <label className="order-last flex basis-full items-center gap-1.5 pl-7 text-xs text-muted-foreground" title={roleSwitch.hint}>
                     {roleSwitch.label}
                     <Select
@@ -510,16 +455,10 @@ function Usage({ row }: { row: OptionRow }) {
 }
 
 /**
- * The add box: the value a label will be stored as, shown while it is typed,
- * and a repeat refused here rather than sent. In stages mode it asks where in
- * the band the stage goes, defaulting to its end.
- *
- * The end is sent as "" and read when the form is sent. A select keeps the
- * default it mounted with, and the form's reset after each add goes back to
- * it, so a default naming the last stage would put the next stage before the
- * one just added. React resets the form after a refused add too, so a refusal
- * mounts the select again on the place it asked for (`kept`), while that
- * place is still on offer; an add that goes in returns it to the end.
+ * Shows the value a label will be stored as, and refuses a repeat here. In stages mode the end of the band
+ * is sent as "" and read when the form is sent: a default naming the last stage would put the next one
+ * before the one just added. After a refusal the select mounts again on the place it asked for (`kept`),
+ * while that place is still on offer.
  */
 function AddBox({
   mode,
@@ -598,7 +537,7 @@ function AddBox({
   );
 }
 
-/** "Add as option" for a value records hold: one create however often it is pressed, the button busy until it lands. */
+/** One create however often it is pressed, the button busy until it lands. */
 function AddAsOption({ label, value, create }: { label: string; value: string; create: OptionListActions["create"] }) {
   const t = useTranslations("configKit");
   const [pending, startTransition] = useTransition();
@@ -616,11 +555,10 @@ function AddAsOption({ label, value, create }: { label: string; value: string; c
 }
 
 /**
- * Creates `lines` one at a time, in order, and stops at the first refusal:
- * the lines before it are in, and the list they revalidated now skips them.
- * Answers which line was refused and why, or null when every line went in.
+ * One at a time, in order, stopping at the first refusal: the lines before it are in, and the list they
+ * revalidated now skips them. Answers which line was refused and why, or null.
  */
-export async function addInOrder(
+async function addInOrder(
   lines: readonly { label: string; value: string }[],
   create: OptionListActions["create"],
 ): Promise<{ label: string; error: string } | null> {
@@ -631,7 +569,6 @@ export async function addInOrder(
   return null;
 }
 
-/** "Paste a list": one per line, each previewed, repeats skipped, then added in order. */
 function PasteList({
   prefix,
   rows,
@@ -642,7 +579,6 @@ function PasteList({
   prefix: SlugPrefix;
   rows: readonly OptionRow[];
   create: OptionListActions["create"];
-  /** The editor's transition, which keeps the dialog open while the lines go in. */
   pending: boolean;
   start: TransitionStartFunction;
 }) {
@@ -670,7 +606,6 @@ function PasteList({
         <Textarea rows={8} value={text} onChange={(event) => setText(event.target.value)} />
       </Field>
       {plan.length ? (
-        // A pasted line may have no space to break at.
         <ul className="mt-3 max-h-48 space-y-1 overflow-y-auto text-sm [overflow-wrap:anywhere]">
           {plan.map((line, i) => (
             <li key={i} className={"existing" in line ? "text-muted-foreground" : undefined}>
@@ -698,10 +633,8 @@ function PasteList({
 }
 
 /**
- * Merge into…, and the archive of a stage that holds leads: where the records
- * go, how many, and that each move is written to the record's own history.
- * A stage's leads go next door unless told otherwise, never back to the
- * start; anything else goes to the first option.
+ * A stage's leads go next door unless told otherwise, never back to the start; anything else goes to the
+ * first option. Each move is written to the record's own history.
  */
 export function MergeForm({
   mode,
@@ -714,11 +647,9 @@ export function MergeForm({
 }: {
   mode: "options" | "stages";
   from: Merging;
-  /** Where records may go: the active options, or the start and the band. */
   landing: readonly OptionRow[];
   merge: NonNullable<OptionListActions["merge"]>;
   done: () => void;
-  /** The editor's transition, which keeps the dialog open while the merge runs. */
   pending: boolean;
   start: TransitionStartFunction;
 }) {

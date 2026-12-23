@@ -1,7 +1,7 @@
 import { integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 import { users } from "./auth";
 
-/** Stage 6 B1: the instance's phone provider account, one row — SQL 0031 is normative. */
+/** One row. */
 export const providerAccounts = pgTable("provider_accounts", {
   id: text("id").primaryKey().default("provider"),
   driver: text("driver").$type<"telnyx">().notNull(),
@@ -21,7 +21,6 @@ export const providerAccounts = pgTable("provider_accounts", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-/** Stage 6 B3: a number an admin ordered in Settings → Provider — SQL 0032 is normative. */
 export const numberOrders = pgTable("number_orders", {
   id: text("id").primaryKey(), // nor_
   providerOrderId: text("provider_order_id").notNull().unique(),
@@ -38,4 +37,11 @@ export const numberOrders = pgTable("number_orders", {
   checkedAt: timestamp("checked_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const providerSelection = pgTable("provider_selection", {
+  id: text("id").primaryKey().default("default"),
+  driver: text("driver").$type<"twilio" | "telnyx">(),
+  previousDriver: text("previous_driver").$type<"twilio" | "telnyx">(),
+  switchingSince: timestamp("switching_since", { withTimezone: true }),
 });

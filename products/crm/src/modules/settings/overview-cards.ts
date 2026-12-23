@@ -1,12 +1,6 @@
 /**
- * Which of the Overview's cards the team sees (Bastian: "How is it
- * looking to have this configurable?"): the list behind the Overview's
- * edit mode (Save for Everyone), saved as the `overview_cards_off`
- * setting that `set_setting` writes too. each person also
- * keeps a layout of their own (`OverviewLayout` below); these two settings are
- * the team's starting layout. A hidden card's numbers stay in sales_overview.
- *
- * Pure and client-safe, because the menu is a client component.
+ * Client-safe. `overview_cards_off` is the team's starting layout; each person may keep their own
+ * (`OverviewLayout`). A hidden card's numbers stay in sales_overview.
  */
 import { isSalesBuiltin, salesFamily } from "@/modules/dashboards/sales-cycle";
 import { nextWidgetId, widgetSchema, type BuiltinWidget, type Widget } from "@/modules/dashboards/spec";
@@ -36,25 +30,14 @@ export const OVERVIEW_CARDS = [
 export type OverviewCardKey = (typeof OVERVIEW_CARDS)[number]["key"];
 export const OVERVIEW_CARD_KEYS: readonly OverviewCardKey[] = OVERVIEW_CARDS.map((card) => card.key);
 
-/**
- * What a fresh instance hides. Bastian: "Keep it very simple: targets,
- * pipeline, and outbound / lead-processing numbers. Nothing else", so off are
- * the attempts figure, talk time and the average call ("They become
- * configurable reports"), the connect rate ("should not be represented in the
- * overview, but I should be able to use it as a reporting tool": Reports'
- * Calls tab and the dashboards' Connect rate), LinkedIn ("Move LinkedIn stats
- * off the overview"), pipeline movement ("Remove the pipeline movement
- * widget") and the open tasks (neither targets, pipeline nor outbound). Each
- * stays one tick away.
- */
+/** What a fresh instance hides; each is one tick away. */
 export const OVERVIEW_CARDS_OFF_DEFAULT: OverviewCardKey[] = ["outreachAttempts", "connectRate", "talkTime", "avgCall", "linkedin", "pipelineMovement", "commitments"];
 
 const loose = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 /**
- * "outreach_attempts, Meetings" → ["outreachAttempts", "meetings"]: a key in any
- * spelling, or its name. A person's own Overview also hides report cards by
- * their id (`widgetIds`), kept rather than removed (Bastian and Anselm).
+ * A key in any spelling, or its name. A person's own Overview also hides report cards by id (`widgetIds`),
+ * kept rather than removed.
  */
 export function parseOverviewCardsOff(raw: unknown, refuse: (message: string) => never): OverviewCardKey[];
 export function parseOverviewCardsOff(raw: unknown, refuse: (message: string) => never, widgetIds: readonly string[]): OverviewOff[];
@@ -75,75 +58,51 @@ export function parseOverviewCardsOff(raw: unknown, refuse: (message: string) =>
   return keys;
 }
 
-/** The card and the cards it sits in, innermost first: LinkedIn, Every touch, by side, Outreach. */
+/** Innermost first. */
 export function overviewCardChain(key: OverviewCardKey): OverviewCardKey[] {
   const card = OVERVIEW_CARDS.find((c) => c.key === key);
   return card && "within" in card ? [key, ...overviewCardChain(card.within)] : [key];
 }
 
-/** Whether a card shows: neither it nor any card it sits in is switched off. */
+/** Neither it nor any card it sits in is switched off. */
 export function overviewCardShown(off: readonly string[], key: OverviewCardKey): boolean {
   return overviewCardChain(key).every((k) => !off.includes(k));
 }
 
 type OverviewWidget = Exclude<(typeof OVERVIEW_CARDS)[number], { within: string }>;
-/** A card no other card sits in: one of the Overview's widgets, which a person moves. */
+/** A card no other card sits in: one a person moves. */
 export type OverviewWidgetKey = OverviewWidget["key"];
-/** The widgets in the order a fresh Overview draws them, which is the order the page had before layouts. */
 export const OVERVIEW_WIDGETS = OVERVIEW_CARDS.filter((card): card is OverviewWidget => !("within" in card)).map((card) => card.key);
 
-/**
- * A place on someone's Overview: one of its widgets, or a
- * dashboard widget they put there (Corwin: "if you don't like a certain card,
- * you change it with the existing data that we have"), by its id.
- */
 export type OverviewSlot = OverviewWidgetKey | `wdg_${string}`;
-/** What a layout hides: a card, or one of the person's own report cards, which stays theirs to show again. */
 export type OverviewOff = OverviewCardKey | `wdg_${string}`;
 
 /**
- * The Overview as one person sees it, or the team's starting layout (Anselm,
- * "the configurable dashboard is like the first thing you do in a
- * CRM"): the places in the order drawn, the cards switched off, and the
- * dashboard widgets they added (the dashboards' own model, `widgetSchema`,
- * run by the same report engine). A card inside a widget moves with it, so
- * only widgets have a place in `order`. The team's starting layout has no
- * widgets of its own.
+ * The places in the order drawn, the cards switched off, and the dashboard widgets the person added. A
+ * card inside a widget moves with it, so only widgets have a place in `order`. The team's starting layout
+ * has no widgets of its own.
  */
 export type OverviewLayout = { order: OverviewSlot[]; off: OverviewOff[]; widgets: Widget[]; cards?: OverviewCardConfigs };
 
-/**
- * The periods a card can keep instead of the page's dates (Corwin: each
- * card "its own period (follow the page's, or a fixed range)"): every period
- * menu's (REP-14).
- */
+/** Instead of the page's dates. */
 export const OVERVIEW_CARD_RANGES = PERIOD_PRESETS;
 export type OverviewCardRange = PeriodPreset;
 
 /**
- * A part inside one of the Overview's own cards: a figure, a breakdown or a
- * panel, in the order the card draws it. `card` names the part when it is one
- * of the cards above (shown or hidden through `off`, as before); `nested` sits
- * inside the part before it and has no order of its own; `group` keeps the
- * figures and what sits below them apart, each ordered within itself.
+ * In the order the card draws them. `card` names a part that is one of the cards above, shown or hidden
+ * through `off`; `nested` sits inside the part before it and has no order of its own; `group` keeps parts
+ * apart, each ordered within itself.
  */
 export type OverviewPart = { id: string; name: string; card?: OverviewCardKey; nested?: boolean; group?: string };
 
-/**
- * What each of the Overview's own cards can be set to in its Configure panel
- * (Corwin: "properly configurable", "no fake options"): a title where
- * the card has a heading, a period where it counts the page's dates, its
- * parts to show and order, and how many rows a list holds. Width is not one:
- * the Overview's own cards take the whole row.
- */
+/** Only what each card really has: no fake options. Width is not one, since these cards take the whole row. */
 type OverviewCardOptions = { title?: string; range?: true; parts?: OverviewPart[]; limit?: { min: number; max: number; fallback: number } };
 const BREAKDOWNS: OverviewPart[] = [{ id: "stage", name: "Stage" }, { id: "source", name: "Source" }, { id: "region", name: "Region" }];
 export const OVERVIEW_CARD_OPTIONS: Record<OverviewWidgetKey, OverviewCardOptions> = {
   callTargets: { parts: [{ id: "today", name: "Outreach calls today" }, { id: "week", name: "Outreach calls this week" }, { id: "netNew", name: "Net-new leads processed today" }] },
   pipelineNow: {
     title: "Qualified pipeline",
-    // The weighted value first: the first value is the card's lead box (den canon v9, 7.2), and
-    // the canon's Fennec overview leads with it. A person's own order still wins.
+    // The first value is the card's lead box. A person's own order still wins.
     parts: [{ id: "weighted", name: "Weighted pipeline value" }, { id: "total", name: "Total pipeline value" }, { id: "commission", name: "Expected commission" }, { id: "stages", name: "Each pipeline by stage" }],
   },
   closeDates: { title: "Close dates" },
@@ -181,15 +140,13 @@ export const OVERVIEW_CARD_OPTIONS: Record<OverviewWidgetKey, OverviewCardOption
   commitments: { title: "Next commitments", limit: { min: 1, max: 20, fallback: 5 } },
 };
 
-/** One of the Overview's own cards as somebody set it; none of it set is the card as it comes. */
+/** None of it set is the card as it comes. */
 export type OverviewCardConfig = { title?: string; range?: OverviewCardRange; parts?: string[]; hidden?: string[]; limit?: number };
 export type OverviewCardConfigs = Partial<Record<OverviewWidgetKey, OverviewCardConfig>>;
 
 /**
- * Card settings typed in (set_overview_layout's cards, the team's
- * overview_cards_config): only what each card has, refused in a sentence
- * otherwise. A part that is one of the cards above is shown or hidden with
- * `off`, so `hidden` names only the others. Empty settings are dropped.
+ * Only what each card has, refused in a sentence otherwise. A part that is a card is hidden with `off`, so
+ * `hidden` names only the others. Empty settings are dropped.
  */
 export function parseOverviewCardConfigs(raw: unknown, refuse: (message: string) => never): OverviewCardConfigs {
   if (raw === undefined || raw === null || raw === "") return {};
@@ -218,7 +175,7 @@ export function parseOverviewCardConfigs(raw: unknown, refuse: (message: string)
     }
     if (range !== undefined && range !== null && range !== "") {
       if (!options.range) refuse(`${key} does not count the page's dates, so it keeps no period of its own.`);
-      // A card saved earlier says week or month.
+      // An older saved card says week or month.
       const named = range === "week" ? "this_week" : range === "month" ? "this_month" : range;
       if (!OVERVIEW_CARD_RANGES.includes(named as OverviewCardRange)) refuse(`range is ${OVERVIEW_CARD_RANGES.join(", ")}, or none to follow the page's dates.`);
       config.range = named as OverviewCardRange;
@@ -240,7 +197,7 @@ export function parseOverviewCardConfigs(raw: unknown, refuse: (message: string)
   return out;
 }
 
-/** Stored card settings, a card whose settings no longer parse dropped (a part retired), never the layout. */
+/** A card whose settings no longer parse is dropped, never the layout. */
 export function readOverviewCardConfigs(raw: unknown): OverviewCardConfigs {
   if (!raw || typeof raw !== "object") return {};
   const out: OverviewCardConfigs = {};
@@ -248,16 +205,15 @@ export function readOverviewCardConfigs(raw: unknown): OverviewCardConfigs {
     try {
       Object.assign(out, parseOverviewCardConfigs({ [key]: value }, (message) => { throw new Error(message); }));
     } catch {
-      // ponytail: dropped quietly; the card shows as it comes.
+      // Dropped quietly; the card shows as it comes.
     }
   }
   return out;
 }
 
 /**
- * The parts a card draws, in its order: those somebody ordered first, then the
- * rest in the card's own order; a part that is a card shows by `off`, the
- * others unless hidden.
+ * Those somebody ordered first, then the rest in the card's own order. A part that is a card shows by
+ * `off`, the others unless hidden.
  */
 export function overviewParts(key: OverviewWidgetKey, cards: OverviewCardConfigs | undefined, off: readonly string[]): string[] {
   const all = OVERVIEW_CARD_OPTIONS[key].parts ?? [];
@@ -270,24 +226,20 @@ export function overviewParts(key: OverviewWidgetKey, cards: OverviewCardConfigs
   });
 }
 
-/** A dashboard widget as it is picked, before it has an id on this Overview. */
+/** Before it has an id on this Overview. */
 export type DraftWidget = Widget extends infer W ? (W extends Widget ? Omit<W, "id"> : never) : never;
 
-/** Whether a place holds one of the Overview's own widgets, rather than a dashboard widget. */
+/** Rather than a dashboard widget. */
 export const isOverviewWidget = (key: unknown): key is OverviewWidgetKey => OVERVIEW_WIDGETS.includes(key as OverviewWidgetKey);
 const isCard = (key: unknown): key is OverviewCardKey => OVERVIEW_CARD_KEYS.includes(key as OverviewCardKey);
 
-/** Each place once, in the order given, then any widget the list leaves out (one added later, a widget just added) in their own order. */
+/** Each place once, in the order given, then any widget the list leaves out, in their own order. */
 export function overviewOrder(keys: readonly unknown[], widgetIds: readonly string[] = []): OverviewSlot[] {
   const added = (key: unknown) => isOverviewWidget(key) || widgetIds.includes(key as string);
   return [...new Set([...keys.filter(added), ...OVERVIEW_WIDGETS, ...widgetIds])] as OverviewSlot[];
 }
 
-/**
- * An order typed in (`overview_cards_order`, set_overview_layout): cards by
- * key or name, as `parseOverviewCardsOff` reads them, widgets only, and the
- * ids of the person's own dashboard widgets (`widgetIds`) where they have them.
- */
+/** Cards by key or name, widgets only, and the ids of the person's own dashboard widgets (`widgetIds`). */
 export function parseOverviewOrder(raw: unknown, refuse: (message: string) => never, widgetIds: readonly string[] = []): OverviewSlot[] {
   const parts = Array.isArray(raw) ? raw.map((v) => String(v).trim()) : String(raw ?? "").split(",").map((v) => v.trim());
   const slots = parts.filter(Boolean).map((part) => (widgetIds.includes(part) ? part : parseOverviewCardsOff([part], refuse)[0]!));
@@ -299,9 +251,8 @@ export function parseOverviewOrder(raw: unknown, refuse: (message: string) => ne
   return overviewOrder(slots, widgetIds);
 }
 
-/** A stored widget list, each checked by the dashboards' schema. */
 export function readOverviewWidgets(raw: unknown): Widget[] {
-  // ponytail: a widget that stops parsing (a builtin retired) is dropped, where a dashboard keeps it as unavailable.
+  // A widget that stops parsing is dropped, where a dashboard keeps it as unavailable.
   return Array.isArray(raw) ? raw.flatMap((item) => {
     const parsed = widgetSchema.safeParse(item);
     return parsed.success ? [parsed.data] : [];
@@ -309,12 +260,8 @@ export function readOverviewWidgets(raw: unknown): Widget[] {
 }
 
 /**
- * A person's saved layout read back from `users.overview_layout`: unknown
- * keys dropped and the order completed, so a widget added in a later release
- * still draws. Null when they have none and follow the team's.
- *
- * ponytail: a widget added later shows on a saved layout even where the team's
- * starting layout hides it; follow the team's off list for unseen keys if that matters.
+ * Unknown keys are dropped and the order completed, so a widget added in a later release still draws, even
+ * where the team's layout hides it. Null when the person has none and follows the team's.
  */
 export function readOverviewLayout(raw: unknown): OverviewLayout | null {
   if (!raw || typeof raw !== "object") return null;
@@ -328,13 +275,11 @@ export function readOverviewLayout(raw: unknown): OverviewLayout | null {
   };
 }
 
-/** What can take a place on the Overview: one of its own widgets, or a dashboard widget. */
 export type OverviewPick = { card: OverviewWidgetKey } | { widget: DraftWidget };
 
 /**
- * `pick` put on the Overview: in the place of `at` (the Change menu, which
- * takes `at` off), or at the end (Add a card). A widget of the Overview's own
- * is switched back on and moved there; a dashboard widget gets the next id.
+ * In the place of `at`, which it takes off, or at the end. An Overview widget is switched back on and
+ * moved there; a dashboard widget gets the next id.
  */
 export function placeOnOverview(layout: OverviewLayout, pick: OverviewPick, at: OverviewSlot | null = null): OverviewLayout {
   const slot = "card" in pick ? pick.card : (nextWidgetId([...layout.widgets.map((w) => w.id), ...layout.order]) as OverviewSlot);
@@ -350,19 +295,19 @@ export function placeOnOverview(layout: OverviewLayout, pick: OverviewPick, at: 
   return at ? removeFromOverview(placed, at) : placed;
 }
 
-/** A place taken off the Overview: its own widget switched off (one tick brings it back), a dashboard widget dropped. */
+/** An Overview widget is switched off, a dashboard widget dropped. */
 export function removeFromOverview(layout: OverviewLayout, slot: OverviewSlot): OverviewLayout {
   if (isOverviewWidget(slot)) return hideOnOverview(layout, slot, true);
   return { ...layout, order: layout.order.filter((key) => key !== slot), off: layout.off.filter((key) => key !== slot), widgets: layout.widgets.filter((w) => w.id !== slot) };
 }
 
-/** A place hidden or shown again, kept where it is with how it is set (Anselm: "not just remove it, make it configurable"). */
+/** Kept where it is, with how it is set. */
 export function hideOnOverview(layout: OverviewLayout, slot: OverviewOff, hide: boolean): OverviewLayout {
   if (hide === layout.off.includes(slot)) return layout;
   return { ...layout, off: hide ? [...layout.off, slot] : layout.off.filter((key) => key !== slot) };
 }
 
-/** A place moved one step up or down among the places in `order`, hidden ones included (the Cards menu's arrows). */
+/** One step up or down among the places in `order`, hidden ones included. */
 export function moveOnOverview(layout: OverviewLayout, slot: OverviewSlot, by: -1 | 1): OverviewLayout {
   const order = [...layout.order];
   const at = order.indexOf(slot);
@@ -372,16 +317,12 @@ export function moveOnOverview(layout: OverviewLayout, slot: OverviewSlot, by: -
   return { ...layout, order };
 }
 
-/** The places the Overview draws, in order. */
 export function overviewShown(layout: OverviewLayout): OverviewSlot[] {
   const ids = new Set(layout.widgets.map((w) => w.id));
   return layout.order.filter((key) => (isOverviewWidget(key) ? overviewCardShown(layout.off, key) : ids.has(key) && !layout.off.includes(key)));
 }
 
-/**
- * The places drawn in `shown`'s new order, each where one of them was, so a
- * hidden widget keeps its place in `order` (as the record layouts do).
- */
+/** Each place where one of them was, so a hidden widget keeps its place in `order`. */
 export function reorderOverview(layout: OverviewLayout, shown: readonly OverviewSlot[]): OverviewSlot[] {
   const moved = new Set(shown);
   const queue = [...shown];
@@ -389,9 +330,8 @@ export function reorderOverview(layout: OverviewLayout, shown: readonly Overview
 }
 
 /**
- * What a dashboard widget counts, as the Overview's parts say it: To date
- * when it reads now, In these dates when it follows the dates, none when it
- * keeps a period of its own (its head says which).
+ * To date when it reads now, In these dates when it follows the dates, none when it keeps a period of its
+ * own.
  */
 function widgetPart(widget: Widget): string | undefined {
   if (widget.kind === "report") return widget.config.ownPeriod ? undefined : widget.config.query.dateRange ? "In these dates" : "To date";
@@ -402,7 +342,7 @@ function widgetPart(widget: Widget): string | undefined {
   return undefined;
 }
 
-/** "To date", "In these dates", or none: what a place counts, and so the heading it sits under. */
+/** What a place counts, and so the heading it sits under. */
 function overviewWidgetPart(key: OverviewSlot, widgets: readonly Widget[] = [], cards?: OverviewCardConfigs): string | undefined {
   if (!isOverviewWidget(key)) {
     const widget = widgets.find((w) => w.id === key);
@@ -414,15 +354,13 @@ function overviewWidgetPart(key: OverviewSlot, widgets: readonly Widget[] = [], 
   return card && "part" in card ? card.part : undefined;
 }
 
-/** One heading's worth of the Overview: its part (or none), which run of that part it is, and its widgets. */
+/** Its part (or none), which run of that part it is, and its widgets. */
 type OverviewRun = { id: string; part?: string; nth: number; keys: OverviewSlot[] };
 
 /**
- * The widgets a layout shows, neighbours that count the same way run under
- * one heading, so wherever a widget is moved it still sits under what it
- * counts; `nth` counts the runs of a part (only the first carries the dates'
- * controls). The page and its skeleton both draw these runs, so the skeleton
- * follows the person's layout (Corwin).
+ * Neighbours that count the same way run under one heading, so a moved widget still sits under what it
+ * counts. `nth` counts the runs of a part; only the first carries the dates' controls. The page and its
+ * skeleton both draw these.
  */
 export function overviewRuns(layout: OverviewLayout): OverviewRun[] {
   const runs: OverviewRun[] = [];
@@ -437,19 +375,14 @@ export function overviewRuns(layout: OverviewLayout): OverviewRun[] {
   return runs;
 }
 
-/** Tailwind writes only classes it can see: a place's width, the Overview's own widgets and a phone always the full row. */
+/** Written out because Tailwind generates only classes it can see. */
 const SPAN: Record<number, string> = { 3: "col-span-12 lg:col-span-6 xl:col-span-3", 4: "col-span-12 lg:col-span-4", 6: "col-span-12 lg:col-span-6", 8: "col-span-12 lg:col-span-8" };
 export function overviewSpan(key: OverviewSlot, widgets: readonly Widget[]): string {
   return overviewSpanOf(widgets.find((w) => w.id === key)?.w);
 }
-/** The same, for a width (the edit mode's resize corner draws the width it would snap to). */
 export const overviewSpanOf = (w: number | undefined): string => SPAN[w ?? 12] ?? "col-span-12";
 
-/**
- * The format a ready-made widget is in, as the Change menu groups them (Corwin,
- * "the formats that we have"): one number, a chart over time, a
- * breakdown into groups, or a table of rows.
- */
+/** As the Change menu groups them. */
 export type OverviewFormat = "number" | "time" | "breakdown" | "table";
 export function widgetFormat(config: { viz?: unknown; query?: { groupBy?: { bucket?: unknown } } }): OverviewFormat {
   if (config.viz === "number") return "number";
@@ -458,22 +391,17 @@ export function widgetFormat(config: { viz?: unknown; query?: { groupBy?: { buck
 }
 
 /**
- * What Done with "Save for: Everyone" makes the team's starting layout (Corwin):
- * the Overview's own cards, in this order and on or off, through the
- * same two settings as before, and how each is set (overview_cards_config). Report cards stay the admin's own, since the
- * team's layout holds the Overview's own cards only. `keepOwn` is whether the
- * admin keeps a layout of their own afterwards: only when it has report cards
- * the team's would drop; otherwise they follow the team's like everyone else.
+ * Report cards stay the admin's own: the team's layout holds the Overview's own cards only. `keepOwn` is
+ * whether the admin keeps a layout of their own afterwards, only when it has report cards the team's would
+ * drop.
  */
 export function teamLayoutFrom(layout: OverviewLayout): { order: OverviewWidgetKey[]; off: OverviewCardKey[]; cards: OverviewCardConfigs; keepOwn: boolean } {
   return { order: layout.order.filter(isOverviewWidget), off: layout.off.filter(isCard), cards: layout.cards ?? {}, keepOwn: layout.widgets.length > 0 };
 }
 
 /**
- * A ready-made card's title left empty takes the card's own name (`names`, a
- * builtin's id to its title), so the Configure panel's Title can be cleared
- * while typing and Done still saves a name (Corwin). The same layout
- * back when no title is empty.
+ * A ready-made card's title left empty takes the card's own name (`names`). Returns the same layout when
+ * no title is empty.
  */
 export function withDefaultTitles(layout: OverviewLayout, names: Record<string, string>): OverviewLayout {
   const blank = (w: Widget): w is BuiltinWidget => w.kind === "builtin" && !w.title.trim() && !!names[w.config.builtin];
@@ -482,11 +410,8 @@ export function withDefaultTitles(layout: OverviewLayout, names: Record<string, 
 }
 
 /**
- * What Done saves, in one call (Corwin: one save on Done): nothing when
- * nothing changed and it is for the person alone; for Everyone the team's
- * starting layout, then the admin's own layout or none (they follow the
- * team's); a Reset to the team's that was kept, the reset; else the whole
- * layout as it now stands, its order with it.
+ * Nothing when nothing changed and it is for the person alone. For Everyone, the team's starting layout,
+ * then the admin's own or none; a kept Reset, the reset; else the whole layout.
  */
 export function overviewDoneSaves(shown: OverviewLayout, saved: OverviewLayout, team: OverviewLayout, reset: boolean, scope: "me" | "everyone"): OverviewLayoutInput[] | null {
   const changed = JSON.stringify(shown) !== JSON.stringify(saved) || reset;

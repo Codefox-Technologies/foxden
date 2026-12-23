@@ -13,6 +13,7 @@ import {
 import { violatedConstraint } from "@codefox/shared/http/action.ts";
 import type { DbOrTx, Tx } from "@/lib/db/client";
 import { audit, spaceMembers, spaces, spaceSlugAliases, users } from "@/lib/db/schema";
+import { fennecDecides, FOLLOWS_FENNEC, lockAccounts, settleAccounts } from "@/lib/integrations/fennec/accounts";
 import { linkedRecordChanged } from "./logo";
 import { newId } from "@/lib/ids";
 import { notify } from "@/lib/notifications/notify";
@@ -27,10 +28,8 @@ import { isLegacyKind, listSpaceTypes, outsideSharingAllowedBy, spaceTypeBy, typ
 import { isPersonHue, PERSON_HUES, type PersonHue } from "@/packages/brand/react/person-hues";
 
 /**
- * Making spaces and changing who is in them (§8). Every change to a
- * space's membership or settings runs under the space's row lock (`FOR UPDATE`) and re-checks the
- * manager's right there, and the last-human-manager rule (`canSetSpaceRight`) is read from the rows under that lock.
- * Each change is audited.
+ * Every change to membership or settings runs under the space's row lock (`FOR UPDATE`), re-checks the
+ * manager's right there, reads the last-human-manager rule from the rows under it, and is audited.
  */
 
 export const MAX_SPACE_NAME = 80;
@@ -41,19 +40,17 @@ export const recordUnavailable = (type: Pick<SpaceType, "plural" | "link">) =>
 const recordWord = (type: Pick<SpaceType, "link">) => (type.link ? `${type.link.app === "fennec" ? "Fennec" : type.link.app} ${type.link.recordType}` : "record");
 
 /** Why an agent cannot make a space: the person who answers for it is not there to manage it beside it. */
-export const AGENT_OWNER_MISSING =
+const AGENT_OWNER_MISSING =
   "An agent's space is managed by the person who answers for the agent, beside it, and this agent's is unknown here or switched off. A manager can fix that in Foxden Admin.";
 
 /** What a new space is: its type (by key, or by the legacy kind it answers to), and whether its pages come from git. */
 export interface NewSpace {
   name: string;
-  /** A type's key (`space_types.key`). */
   type?: string;
   /** A legacy kind (`team`, `company`, `client`), read through the type that answers to it; `mirrored` is `{ mirrored: true }` in the team type. */
   kind?: string;
-  /** Its pages come from git (§5.7): an admin's switch beside the type. */
+  /** Its pages come from git: an admin's switch beside the type. */
   mirrored?: boolean;
-  /** Blank: the type's default. */
   visibility?: string;
   /** The record its type links to (a Fennec company for Clients), at most one space per record and type. */
   linkedRecordId?: string | null;
@@ -61,11 +58,7 @@ export interface NewSpace {
   fennecCompanyId?: string | null;
 }
 
-/**
- * Refuses a name another space of the type already has, among those the viewer can open (but `except`, the one
- * renamed), whatever its case: two such spaces are rows nobody can tell apart in the type's sidebar section, "Write it
- * in" and "Move it to". A space they cannot open is not looked at, so its name is never confirmed.
- */
+/** Only among spaces the viewer can open: one they cannot is not looked at, so its name is never confirmed. */
 async function refuseTakenName(db: DbOrTx, viewer: Viewer, type: { id: string; plural: string }, name: string, except?: string): Promise<void> {
   const [taken] = await db
     .select({ id: spaces.id })
@@ -93,14 +86,8 @@ export async function typeForNewSpace(db: DbOrTx, organisationId: string, input:
 }
 
 /**
- * A shared space of one of the organisation's types, its creator its first manager through an ordinary row. A
- * space whose type links to a record (a Fennec company for Clients) may name it, at most one space per record and
- * type; any other type takes no link. A mirrored space (its pages from git) is an admin's.
- *
- * When the creator is an agent, its owner (`users.owner_user_id`) manages it beside it, and the new
- * rows must keep an active person managing (`hasHumanManager`): an agent whose owner is unknown or
- * switched off makes nothing. A space made through MCP (`channel: "mcp"`)
- * starts with "AI writes directly" on (§8.3).
+ * An agent's owner manages the space beside it, and an agent whose owner is unknown or switched off makes
+ * nothing (`hasHumanManager`). A mirrored space is an admin's to make.
  */
 export async function createSpace(db: DbOrTx, viewer: Viewer, input: NewSpace, opts: { channel?: "editor" | "mcp" | "import"; /** Set by its own second try. */ retried?: boolean } = {}): Promise<{ id: string; slug: string }> {
   const channel = opts.channel ?? "editor";
@@ -115,7 +102,7 @@ export async function createSpace(db: DbOrTx, viewer: Viewer, input: NewSpace, o
   if (!isVisibility(visibility)) throw new Error("Choose who can see the space.");
   const linkedRecordId = type.link ? (input.linkedRecordId ?? input.fennecCompanyId)?.trim().slice(0, 200) || null : null;
   // A record's space the viewer can read is named, so they can go to it; one they cannot read is
-  // never confirmed (§7.5), only that this record cannot be given another.
+  // never confirmed, only that this record cannot be given another.
   const recordTaken = async () => {
     const [seen] = await db.select({ name: spaces.name, slug: spaces.slug }).from(spaces).where(and(eq(spaces.typeId, type.id), eq(spaces.linkedRecordId, linkedRecordId!), readableSpace(viewer)));
     if (!seen) return new Error(recordUnavailable(type));
@@ -129,6 +116,8 @@ export async function createSpace(db: DbOrTx, viewer: Viewer, input: NewSpace, o
     if (taken) throw await recordTaken();
   }
   const made = db.transaction(async (tx) => {
+    // Before the row that names the client, as linking one takes them (link.ts), so the two wait for each other.
+    if (linkedRecordId) await lockAccounts(tx, viewer.organisationId);
     const id = newId("spc");
     // An import keeps the slug its source's links are written against (`space-slug:Page`); it is an
     // operator's run, not a member's guess. Every other space's address is its name and a random tail, always.
@@ -164,6 +153,8 @@ export async function createSpace(db: DbOrTx, viewer: Viewer, input: NewSpace, o
 }
 
 export interface SpaceMemberRow extends SpaceMember {
+  /** `fennec`: they hold it because they own the client or a deal with it in Fennec (lib/integrations/fennec/accounts.ts); null when a person gave it. */
+  via: "fennec" | null;
   name: string;
   email: string;
 }
@@ -171,7 +162,7 @@ export interface SpaceMemberRow extends SpaceMember {
 /** A space's members as the shared predicates read them: a person's org status, and whether they are an agent. */
 async function membersOf(db: DbOrTx, spaceId: string): Promise<SpaceMemberRow[]> {
   const rows = await db
-    .select({ id: users.id, name: users.name, email: users.email, kind: users.kind, deactivatedAt: users.deactivatedAt, right: spaceMembers.spaceRight })
+    .select({ id: users.id, name: users.name, email: users.email, kind: users.kind, deactivatedAt: users.deactivatedAt, right: spaceMembers.spaceRight, via: spaceMembers.via })
     .from(spaceMembers)
     .innerJoin(users, eq(spaceMembers.userId, users.id))
     .where(eq(spaceMembers.spaceId, spaceId))
@@ -185,10 +176,9 @@ export async function listMembers(db: DbOrTx, viewer: Viewer, spaceId: string): 
 }
 
 /**
- * Locks the space's row `FOR UPDATE` and re-reads the viewer's right under it: a manager demoted a
- * moment ago is refused. The write path holds the same row `FOR SHARE` (after its page locks) while it
- * checks a writer's right, so a rights change and a write in flight never interleave. A transaction
- * that also took page locks would take them first, in ascending page id; none here does.
+ * The write path holds the same row `FOR SHARE` after its page locks, so a rights change and a write in
+ * flight never interleave. A transaction that also needs page locks must take them first, in ascending
+ * page id.
  */
 async function lockForManager(tx: Tx, viewer: Viewer, spaceId: string): Promise<SpaceView> {
   await tx.select({ id: spaces.id }).from(spaces).where(eq(spaces.id, spaceId)).for("update");
@@ -202,13 +192,14 @@ async function record(tx: Tx, viewer: Viewer, action: string, spaceId: string, d
 }
 
 /**
- * Gives a person in the organisation a right in the space, changes it, or (`next` null) removes them.
- * Refused for the last person managing it; an unchanged right writes nothing. In a mirrored space,
- * adding someone who could not read it is §5.7's explicit choice again (`mirrorReadersChosen`).
+ * Refused for the last person managing it. In a mirrored space, adding someone who could not read it needs
+ * `mirrorReadersChosen`. A right that follows Fennec is never lowered or taken here; given again by hand,
+ * Fennec no longer ends it.
  */
-export async function setMemberRight(db: DbOrTx, viewer: Viewer, spaceId: string, userId: string, next: SpaceRight | null, opts: { mirrorReadersChosen?: boolean } = {}): Promise<void> {
+export async function setMemberRight(db: DbOrTx, viewer: Viewer, spaceId: string, userId: string, next: SpaceRight | null, opts: { mirrorReadersChosen?: boolean } = {}): Promise<{ stillEdits: boolean }> {
   if (next !== null && !isSpaceRight(next)) throw new Error("Choose what they can do in the space.");
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
+    if (next === null) await lockAccounts(tx, viewer.organisationId);
     const space = await lockForManager(tx, viewer, spaceId);
     const [person] = await tx
       .select({ id: users.id })
@@ -216,32 +207,37 @@ export async function setMemberRight(db: DbOrTx, viewer: Viewer, spaceId: string
       .where(and(eq(users.id, userId), eq(users.organisationId, viewer.organisationId)));
     if (!person) throw new Error("Nobody in your organisation matches that.");
     const members = await membersOf(tx, spaceId);
+    const held = members.find((m) => m.id === userId);
+    if (held?.via && fennecDecides() && (next === null || next === "read")) throw new Error(FOLLOWS_FENNEC);
     const verdict = canSetSpaceRight(members, userId, next);
-    if (verdict.reason === "no-op") return;
+    if (verdict.reason === "no-op") {
+      if (!held?.via) return { stillEdits: false };
+      await tx.update(spaceMembers).set({ via: null }).where(and(eq(spaceMembers.spaceId, spaceId), eq(spaceMembers.userId, userId)));
+      await record(tx, viewer, "space.member_right", spaceId, { userId, from: held.right, to: next, was: "fennec" });
+      return { stillEdits: false };
+    }
     if (!verdict.allowed) throw new Error(SPACE_MEMBERSHIP_COPY.lastHumanManager);
     await requireReadersChoice(tx, viewer, spaceId, { member: { userId, right: next } }, !!opts.mirrorReadersChosen);
-    const previous = members.find((m) => m.id === userId)?.right ?? null;
+    const previous = held?.right ?? null;
     if (next === null) {
       await tx.delete(spaceMembers).where(and(eq(spaceMembers.spaceId, spaceId), eq(spaceMembers.userId, userId)));
+      // What a person gave is gone; what they hold as the client's owner in Fennec, if they are, is not.
+      await settleAccounts(tx, viewer.organisationId, { spaceIds: [spaceId] });
     } else {
       await tx
         .insert(spaceMembers)
         .values({ organisationId: viewer.organisationId, spaceId, userId, spaceRight: next })
-        .onConflictDoUpdate({ target: [spaceMembers.spaceId, spaceMembers.userId], set: { spaceRight: next } });
+        .onConflictDoUpdate({ target: [spaceMembers.spaceId, spaceMembers.userId], set: { spaceRight: next, via: null } });
     }
     await record(tx, viewer, "space.member_right", spaceId, { userId, from: previous, to: next });
     if (next !== null) await tellMember(tx, viewer, space, userId, previous, next);
+    return { stillEdits: next === null && (await membersOf(tx, spaceId)).some((m) => m.id === userId) };
   });
 }
 
-/** What each right lets someone do, as their notice says it. */
 const CAN: Record<SpaceRight, string> = { read: "read", edit: "edit", manage: "manage" };
 
-/**
- * The person a manager added to a space, or whose right changed, is told in their inbox (`space.added`,
- * `space.right-changed`, the share topic): it is the space's counterpart of a page shared with them. A right
- * taken away tells nobody, as a share revoked does not.
- */
+/** A right taken away tells nobody. */
 async function tellMember(tx: Tx, viewer: Viewer, space: SpaceView, userId: string, previous: string | null, next: SpaceRight): Promise<void> {
   const [actor] = await tx.select({ name: users.name }).from(users).where(eq(users.id, viewer.id));
   const who = actor?.name ?? "Someone";
@@ -256,15 +252,12 @@ async function tellMember(tx: Tx, viewer: Viewer, space: SpaceView, userId: stri
       href: `/s/${space.slug}`,
       actorId: viewer.id,
       actorName: who,
-      context: space.name,
     },
   ]);
 }
 
-/** A manager added you to a space. */
-export const SPACE_ADDED_KIND = "space.added";
-/** A manager changed your right in a space. */
-export const SPACE_RIGHT_KIND = "space.right-changed";
+const SPACE_ADDED_KIND = "space.added";
+const SPACE_RIGHT_KIND = "space.right-changed";
 
 /** Nobody in the viewer's organisation has the address a manager typed; the form says what to do next (`addMemberAction`). */
 export class NotInOrganisationError extends Error {
@@ -273,7 +266,6 @@ export class NotInOrganisationError extends Error {
   }
 }
 
-/** Adds the person with this address in the viewer's organisation, with a right. */
 export async function addMemberByEmail(db: DbOrTx, viewer: Viewer, spaceId: string, email: string, right: string, opts: { mirrorReadersChosen?: boolean } = {}): Promise<void> {
   if (!isSpaceRight(right)) throw new Error("Choose what they can do in the space.");
   const [person] = await db
@@ -289,18 +281,18 @@ export async function addMemberByEmail(db: DbOrTx, viewer: Viewer, spaceId: stri
 export async function setSpaceVisibility(db: DbOrTx, viewer: Viewer, spaceId: string, visibility: string, opts: { mirrorReadersChosen?: boolean } = {}): Promise<void> {
   if (!isVisibility(visibility)) throw new Error("Choose who can see the space.");
   await db.transaction(async (tx) => {
+    await lockAccounts(tx, viewer.organisationId);
     const space = await lockForManager(tx, viewer, spaceId);
     if (space.visibility === visibility) return;
     await requireReadersChoice(tx, viewer, spaceId, { visibility: visibility as Visibility }, !!opts.mirrorReadersChosen);
     await tx.update(spaces).set({ visibility: visibility as Visibility }).where(eq(spaces.id, spaceId));
     await record(tx, viewer, "space.visibility", spaceId, { from: space.visibility, to: visibility });
+    // Kept to named people, it is no longer the client's owner's to edit by that; opened to everyone again, it is.
+    await settleAccounts(tx, viewer.organisationId, { spaceIds: [spaceId] });
   });
 }
 
-/**
- * A space's name, its managers' to change. Its address (the slug) stays as it was made, so every link to the space and
- * its pages still lands. A personal space keeps its name (`lockForManager`); an unchanged name writes nothing. Audited.
- */
+/** The slug stays as it was made, so every link still lands. */
 export async function renameSpace(db: DbOrTx, viewer: Viewer, spaceId: string, to: string): Promise<{ name: string }> {
   const name = to.replace(/\s+/g, " ").trim();
   if (!name) throw new Error("Give the space a name.");
@@ -316,12 +308,8 @@ export async function renameSpace(db: DbOrTx, viewer: Viewer, spaceId: string, t
 }
 
 /**
- * A space's address (`/s/<slug>`), its managers' to change. The manager chooses the words; the address is those words
- * and a random tail (`tailedSlug`), as a new space's is, so what comes back never depends on whether another space
- * has or had an address: nothing is "taken", and a manager typing a private space's address learns nothing of it (the
- * security review). Words the space's address already says change nothing (`saysWords`), and one of its
- * own old addresses, typed in full, is taken back as it was. The address it had keeps opening it (`space_slug_aliases`,
- * 0094): links, bookmarks and `[[old-address:Page]]` still land. Refused only for no words at all. Audited.
+ * The address always gets a random tail (`tailedSlug`) and nothing is ever "taken", so a manager typing a
+ * private space's address learns nothing of it. The old address keeps opening the space.
  */
 export async function changeSpaceSlug(db: DbOrTx, viewer: Viewer, spaceId: string, to: string, opts: { /** For a test to steer. */ tail?: () => string } = {}): Promise<{ slug: string; changed: boolean }> {
   if (!to.replace(/[^\p{L}\p{N}]+/gu, "")) throw new Error("Give the address some words.");
@@ -341,20 +329,7 @@ export async function changeSpaceSlug(db: DbOrTx, viewer: Viewer, spaceId: strin
   });
 }
 
-/** The graph's colours a manager may give a space (0018): 1 to 3 the palette's slots, 0 none; null is by its kind. */
-export const GRAPH_COLOURS = [0, 1, 2, 3] as const;
-
-/** A space's colour in the graph (§7.4), its managers' choice; null puts it back to the default, by its kind. */
-export async function setGraphColour(db: DbOrTx, viewer: Viewer, spaceId: string, colour: number | null): Promise<void> {
-  if (colour !== null && !(GRAPH_COLOURS as readonly number[]).includes(colour)) throw new Error("Choose one of the graph's colours.");
-  await db.transaction(async (tx) => {
-    await lockForManager(tx, viewer, spaceId);
-    await tx.update(spaces).set({ graphColour: colour }).where(eq(spaces.id, spaceId));
-    await record(tx, viewer, "space.graph_colour", spaceId, { to: colour });
-  });
-}
-
-/** "AI writes directly" (§8.3): MCP writes land as versions rather than proposals. Off unless managers switch it on. */
+/** "AI writes directly": MCP writes land as versions rather than proposals. Off unless managers switch it on. */
 export async function setAiWritesDirectly(db: DbOrTx, viewer: Viewer, spaceId: string, on: boolean): Promise<void> {
   await db.transaction(async (tx) => {
     const space = await lockForManager(tx, viewer, spaceId);
@@ -366,10 +341,8 @@ export async function setAiWritesDirectly(db: DbOrTx, viewer: Viewer, spaceId: s
 }
 
 /**
- * "Allow outside sharing" (§8.4): whether the space's editors may share its pages outside the organisation,
- * by an address or a link. Off until a manager switches it on, a personal space's owner included. Switching
- * it off stops no share already made: each is revoked on its own, from its page. An agent may switch it off,
- * never on (a door out is a person's to open, ./outside-sharing.ts). Audited.
+ * Off until a manager switches it on, a personal space's owner included; an agent may only switch it off.
+ * Switching it off stops no share already made.
  */
 export async function setAllowOutsideSharing(db: DbOrTx, viewer: Viewer, spaceId: string, on: boolean): Promise<void> {
   await db.transaction(async (tx) => {
@@ -393,10 +366,8 @@ export async function setAllowOutsideSharing(db: DbOrTx, viewer: Viewer, spaceId
 }
 
 /**
- * A space's collaboration settings (0030): who comments, who suggests, who is asked to
- * review. Its managers' to change, never a personal space's (its owner alone reads it); an agent's manage
- * right is acted on only while a person manages the space beside it (§5d). Only what is given changes; what
- * changed is audited in one row, and an unchanged setting writes nothing. Answers what changed.
+ * Never a personal space's. An agent's manage right counts only while a person manages the space beside
+ * it.
  */
 export async function setSpaceCollaboration(db: DbOrTx, viewer: Viewer, spaceId: string, change: Partial<SpaceCollaboration>): Promise<Partial<SpaceCollaboration>> {
   if (change.commentsFrom !== undefined && !isCollaborationFrom(change.commentsFrom)) throw new Error("Choose who can comment: everyone who reads the space, or its editors.");
@@ -429,11 +400,7 @@ export interface SpaceLookChange {
   hue?: string | null;
 }
 
-/**
- * A space's own look, its managers' (a personal space's owner's too): an icon from `SPACE_ICON_NAMES`, or one emoji
- * (`parseEmoji`), or neither to wear its type's look; and a hue from `PERSON_HUES`, or null for the one its record
- * (else its id) hashes to. Giving an icon clears the emoji and the reverse. Only what is given changes; audited.
- */
+/** Giving an icon clears the emoji and the reverse. */
 export async function setSpaceLook(db: DbOrTx, viewer: Viewer, spaceId: string, change: SpaceLookChange): Promise<SpaceLook> {
   const set: { icon?: string | null; emoji?: string | null; hue?: PersonHue | null } = {};
   if (change.icon !== undefined && change.emoji !== undefined && change.icon && change.emoji) throw new Error("A space wears an icon or an emoji, not both.");

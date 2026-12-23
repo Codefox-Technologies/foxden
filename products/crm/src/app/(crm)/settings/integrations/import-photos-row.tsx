@@ -8,7 +8,6 @@ import { useTranslations } from "next-intl";
 import { Download } from "lucide-react";
 import { Button } from "@/components/ui";
 
-/** Fill contact photos from the connected provider's directory, on either card. */
 export function ImportPhotosRow({ provider }: { provider: "google" | "microsoft" }) {
   const t = useTranslations("google");
   const router = useRouter();

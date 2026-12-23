@@ -9,20 +9,14 @@ import { signInDoors } from "@/lib/auth/codefox";
 import { urlOn } from "@codefox/shared/http/base-path.ts";
 
 /**
- * Request a password reset. Unauthenticated, so the answer is the same
- * sentence whatever the address: a known account and an unknown one both
- * redirect to the sent screen, and `createPasswordReset` generates and hashes
- * a token either way so the two do not diverge in timing either.
- *
- * The row and its email are ONE transaction, the invite rule: an emailed
- * token always has a row behind it, and a row is never orphaned without its
- * mail. The raw token exists only in the URL inside the enqueued message.
+ * The answer is the same for a known and an unknown address, and `createPasswordReset` generates and hashes a
+ * token either way so timing does not differ.
+ * The row and its email are one transaction. The raw token exists only in the URL inside the enqueued message.
  */
 export async function POST(req: Request) {
-  // Same posture as /login and /setup: a cross-origin form POST is refused,
-  // and the per-IP bucket caps address enumeration and mail flooding alike.
+  // The per-IP bucket caps address enumeration and mail flooding alike.
   if (!isSameOrigin(req)) return new Response("Bad origin", { status: 403 });
-  // No password door, no reset mail (the playground): nothing is sent to anyone.
+  // No password door, so no reset mail.
   if (!signInDoors().password) return Response.redirect(urlOn(env().BASE_URL, "/login"), 303);
   if (!rateLimit("reset", clientIp(req) ?? "unknown", { max: 10, windowMs: 10 * 60_000 })) {
     return new Response("Too many attempts. Try again later.", { status: 429 });
@@ -32,13 +26,12 @@ export async function POST(req: Request) {
   if (email) {
     await db.transaction(async (tx) => {
       const raw = await createPasswordReset(tx, email);
-      if (!raw) return; // no such account — the screen below says the same thing anyway
+      if (!raw) return; // No such account: the answer below is the same.
       await enqueueJob(tx, "email.send", {
         ...passwordResetEmail({ to: email, url: `${env().BASE_URL}/reset-password/${raw}` }),
       });
     });
   }
-  // BASE_URL, never req.url (Next reconstructs req.url from its internal
-  // origin behind the host nginx — same rule as the Google callback).
+  // BASE_URL, never req.url: behind nginx Next rebuilds req.url from its internal origin.
   return Response.redirect(urlOn(env().BASE_URL, "/forgot-password?sent=1"), 303);
 }

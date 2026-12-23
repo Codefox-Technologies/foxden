@@ -57,9 +57,12 @@ export class FakeRunner implements CommandRunner {
   }
 
   async run(argv: string[], opts: RunOptions = {}): Promise<RunResult> {
+    const idx = this.script.findIndex((e) => matches(e.match, argv));
+    // Product resolution asks any box with a product missing what is running (`runningComposeProjects`): a read that
+    // is no part of a command's own recorded sequence. Scripted, it is answered; unscripted, it answers "nothing".
+    if (argv.at(-1)?.includes("com.docker.compose.project.working_dir")) return this.script[idx]?.result ?? { code: 1, stdout: "", stderr: "" };
     this.callLog.push({ argv, stdin: opts.stdin, env: opts.env, timeoutMs: opts.timeoutMs });
 
-    const idx = this.script.findIndex((e) => matches(e.match, argv));
     if (idx === -1) {
       throw new Error(`FakeRunner: unstubbed command: ${JSON.stringify(argv)}`);
     }

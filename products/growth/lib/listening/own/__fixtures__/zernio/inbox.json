@@ -1,0 +1,71 @@
+{
+  "source": "docs https://docs.zernio.com/comments/get-inbox-post-comments",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://zernio.com/api/v1/inbox/comments?accountId=zac_0123456789abcdef"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": [
+            {
+              "accountId": "zac_0123456789abcdef",
+              "id": "17900000000000009",
+              "commentCount": 1,
+              "platform": "instagram"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://zernio.com/api/v1/inbox/comments/17900000000000009?accountId=zac_0123456789abcdef"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "comments": [
+            {
+              "id": "17999000000000001",
+              "message": "Is this in stock?",
+              "from": {
+                "id": "9001",
+                "name": "Ola",
+                "username": "ola.example"
+              },
+              "createdTime": "2026-12-04T09:30:00Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://zernio.com/api/v1/inbox/mentions?accountId=zac_0123456789abcdef"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": []
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://zernio.com/api/v1/inbox/conversations?accountId=zac_0123456789abcdef"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": []
+        }
+      }
+    }
+  ]
+}

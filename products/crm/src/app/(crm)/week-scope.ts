@@ -1,7 +1,7 @@
 import type { SessionUser } from "@/modules/auth/service";
 import { seesTeam } from "@/modules/auth/sees-team";
 
-/** Resolve the subject without ever changing the signed-in actor. An admin or a manager (PLAT-07) picks anyone. */
+/** Never changes the signed-in actor. An admin or a manager picks anyone. */
 export function weekScope(
   viewer: SessionUser,
   requested: string | undefined,

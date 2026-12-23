@@ -1,8 +1,7 @@
-// slug → the frame-ancestors value the proxy sends. Cleared for a slug when its settings are saved.
-// Next builds the proxy and each route handler as separate server bundles, so a module-level Map would exist once per
-// bundle and a save would clear the wrong copy; globalThis is the one object every bundle in the process shares.
-// The generation counts saves: a read that began before a save must not be installed after it, or the old row would
-// sit in the cache for a TTL, so a fill is kept only while the generation it started under is still current.
+// slug to the frame-ancestors value the proxy sends. On globalThis because Next builds the proxy and each route
+// handler as separate bundles: a module-level Map would exist once per bundle, and a save would clear the wrong copy.
+// The generation counts saves: a read that began before a save must not be installed after it, or the old row
+// would stay for a TTL.
 type PolicyCache = Map<string, { value: string; expiresAt: number }>;
 type Shared = { cache: PolicyCache; generation: number };
 const g = globalThis as { __culpeoEmbedPolicy?: Shared };

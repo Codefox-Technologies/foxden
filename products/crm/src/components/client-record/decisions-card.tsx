@@ -14,13 +14,11 @@ import { RecordCard } from "@/components/record/parts";
 import { Badge, formatDate } from "@/components/ui";
 import { recordDecisionAction } from "@/app/(crm)/client-record-actions";
 import type { DecisionItem, Option } from "./data";
+import { FromApp } from "@brand/react/OtherApp";
 
 /**
- * The Decisions card: what a person decided that no fact settles, in their words,
- * with who decided, when, where it was said and why. A later decision on a
- * topic replaces the earlier one, which folds away under Replaced; on an
- * opportunity the company's and every client's decisions stand beside its
- * own, each saying which it is.
+ * A later decision on a topic replaces the earlier one, which folds away; on an opportunity the company's
+ * and every client's decisions stand beside its own, each saying which it is.
  */
 
 type Scope = DecisionItem["scope"];
@@ -31,7 +29,6 @@ const SCOPE_WORDS: Record<Scope, string> = {
   global: "Every client",
 };
 
-/** A decision recorded somewhere other than the record being looked at says where. */
 function scopeBadge(scope: Scope, page: "company" | "deal", w: (text: string) => string) {
   if (page === "deal" && scope === "company") return <Badge tone="outline">The company's</Badge>;
   if (page === "company" && scope === "deal") return <Badge tone="outline">{w("An opportunity's")}</Badge>;
@@ -56,7 +53,9 @@ function DecisionRow({ item, page }: { item: DecisionItem; page: "company" | "de
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         <Person name={item.decidedBy} size="xs" />
         <span>{formatDate(item.decidedAt)}</span>
-        {item.sourceHref ? (
+        {item.sourceApp ? (
+          <FromApp app={item.sourceApp} href={item.sourceHref}>Where it was said</FromApp>
+        ) : item.sourceHref ? (
           <a href={item.sourceHref} target="_blank" rel="noopener noreferrer nofollow" className="truncate font-medium text-accent-700 hover:underline">
             Where it was said
           </a>
@@ -85,14 +84,11 @@ export function DecisionsCard({
   page: "company" | "deal";
   items: DecisionItem[];
   topics: Option[];
-  /** An admin's "Edit list…" for the topics, at the top of the form that picks them. */
   editTopics?: ReactNode;
-  /** Members' names, offered as who decided. */
   members: string[];
   /** The signed-in person, who decided unless somebody else is named. */
   me: string;
 }) {
-  // The record words are the workspace's (the catalogue is renamed per request).
   const tr = useTranslations("clientRecord");
   const current = items.filter((d) => d.current);
   const replaced = items.filter((d) => !d.current);

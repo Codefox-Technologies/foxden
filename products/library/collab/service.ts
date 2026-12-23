@@ -1,26 +1,10 @@
 /**
- * The collab service (design §6.2, §15.1): WebSockets on `/collab`, one `Room` per open page, the
- * LISTEN on `library_doc` that routes other writers' appends to their rooms (and those on clashes, comment
- * threads, proposals and access that tell a room to read again), `/health` and
- * `/metrics`, and the drain a deploy relies on (§15.2).
- *
- * A connection carries its token in the query string (`/collab?token=...`, lib/collab/token.ts). One
- * without a valid token is closed with `CLOSE.unauthorised`; one whose token names an older epoch
- * than the page's is sent `reset` and closed. The service starts not serving: `serve()` opens it,
- * which the entry point (`server.ts`) does only once the app of the same build is healthy.
- *
- * `drain()` is SIGTERM's: refuse new connections, tell every client `updating`, take nothing more
- * from them, finish and acknowledge what is already queued, then close every socket with
- * `CLOSE.updating`. What a client sent after that it still holds, and replays to the next build.
- *
- * With `sweepEveryMs`, serving also starts the sweep (`sweep.ts`): at once, then on that period, it
- * ends the sessions a dead process left live. The entry point sets it; tests call `sweep()`.
- *
- * What one client may cost (`LIMITS`, and `messageLimits` from the doc cap): a message is at most
- * `maxMessageBytes` (past it, the WebSocket closes `CLOSE.tooBig`, which the provider takes as an edit
- * too large to save), a connection sends at most its share of messages and bytes a second (past it, it
- * is closed `CLOSE.busy` and reconnects with backoff), and a person, and a page, hold a bounded number
- * of connections. A frame that breaks the WebSocket protocol closes its socket, never the process.
+ * The collab service: WebSockets on `/collab?token=...`, one `Room` per open page. It starts not serving;
+ * `server.ts` calls `serve()` once the app of the same build is healthy.
+ * `drain()` is SIGTERM's: refuse new connections, tell every client `updating`, take nothing more,
+ * acknowledge what is queued, then close. What a client sent after that it still holds, and replays to the
+ * next build.
+ * A frame that breaks the WebSocket protocol closes its socket, never the process.
  */
 import http from "node:http";
 import { dbHealth } from "@codefox/shared/http/health.ts";
@@ -40,12 +24,11 @@ import { maxDocBytes } from "@/lib/write/doc";
 import { Room, type Conn } from "./room";
 import { holdRooms, sweepOrphanedSessions } from "./sweep";
 
-/** §15.4: the update log is compacted past 10,000 updates or 5 MB. */
-export const COMPACT_AFTER = { updates: 10_000, bytes: 5 * 1024 * 1024 };
+const COMPACT_AFTER = { updates: 10_000, bytes: 5 * 1024 * 1024 };
 
 /**
- * What one client may cost. A connection may send 200 messages a second (a typist sends a few dozen),
- * with a burst above it for a replay, and a person, and a page, hold a bounded number of connections.
+ * A connection may send 200 messages a second (a typist sends a few dozen), with a burst above it for a
+ * replay.
  */
 export const LIMITS = {
   messages: { burst: 400, perSecond: 200 },
@@ -54,10 +37,8 @@ export const LIMITS = {
 };
 
 /**
- * The bytes one client may send, from the doc cap (`LIBRARY_MAX_DOC_MB`, §15.4), so they move with it.
  * A reconnect replays everything the server lacks in one message, and Yjs encodes a doc in up to four
- * times its text: four times the cap holds a whole doc (8 MB at the default 2 MB). A second's share is
- * half of that, with a burst of two messages above it.
+ * times its text: four times the cap holds a whole doc.
  */
 export function messageLimits(docBytes: number = maxDocBytes()) {
   const maxMessageBytes = 4 * docBytes;
@@ -66,16 +47,14 @@ export function messageLimits(docBytes: number = maxDocBytes()) {
 
 export interface CollabServiceOptions {
   db: Db;
-  /** The pool `LISTEN` runs on, and the room locks' connection is reserved from. */
   listener: ReturnType<typeof postgres>;
   hooks: SessionHooks;
   /**
-   * Whether Foxden Admin lets a person in, decided again as each connection joins and whenever access
-   * changes (the entry point passes lib/access/feed.ts `decideAccess`). Unset, everyone: standalone.
+   * Foxden Admin's decision, made as each connection joins and whenever access changes. Unset, everyone:
+   * standalone.
    */
   access?: (userId: string) => Promise<boolean>;
   secret: string;
-  /** The commit this build reports on `/health`. */
   version: string | null;
   compactAfter?: { updates: number; bytes: number };
   graceMs?: number;
@@ -86,24 +65,19 @@ export interface CollabServiceOptions {
 
 export interface CollabService {
   server: http.Server;
-  /** Listens (0 for any free port) and answers the port. */
   listen(port: number, host?: string): Promise<number>;
-  /** Starts accepting editors. */
   serve(): void;
   drain(): Promise<void>;
   metrics(): CollabMetrics;
-  /** Ends the live sessions no process holds open and nobody wrote to for the idle period. */
   sweep(): Promise<string[]>;
-  /** Decides access again for every open connection, as an access notice does for one organisation's. */
   recheckAccess(): void;
 }
 
-export interface CollabMetrics {
+interface CollabMetrics {
   serving: boolean;
   draining: boolean;
   pages: number;
   clients: number;
-  /** Receipt to acknowledgement of each update, over the last `ACK_WINDOW` (§15.4 wants p95 under 150 ms). */
   ack: { count: number; p50: number; p95: number; p99: number; max: number };
 }
 
@@ -189,7 +163,6 @@ export function createCollabService(opts: CollabServiceOptions): CollabService {
       if (room && conn) room.receive(conn, bytes);
       else early.push(bytes);
     });
-    // A frame that breaks the protocol (too large, bad opcode, bad UTF-8): ws closes the socket.
     socket.on("error", (err) => log("collab: a socket broke the protocol", err.message));
     socket.on("close", () => conn && room?.leave(conn, graceMs));
 
@@ -290,7 +263,6 @@ export function createCollabService(opts: CollabServiceOptions): CollabService {
     (pageId) => rooms.get(pageId)?.clashesChanged(),
     () => rooms.forEach((r) => r.clashesChanged()),
   );
-  // A page's comment threads or open proposals changed: its room re-reads them.
   const listeningThreads = opts.listener.listen(
     THREADS_CHANNEL,
     (pageId) => rooms.get(pageId)?.threadsChanged(),
@@ -301,7 +273,6 @@ export function createCollabService(opts: CollabServiceOptions): CollabService {
     (pageId) => rooms.get(pageId)?.proposalsChanged(),
     () => rooms.forEach((r) => r.proposalsChanged()),
   );
-  // Who may open pages changed in an organisation: its rooms decide again for every connection.
   const listeningAccess = opts.listener.listen(
     ACCESS_CHANNEL,
     (organisationId) => rooms.forEach((r) => r.organisationId === organisationId && r.accessChanged()),
@@ -370,7 +341,6 @@ export function createCollabService(opts: CollabServiceOptions): CollabService {
   };
 }
 
-/** A token bucket: up to `burst` at once, refilled at `perSecond`. Answers whether `n` more fit. */
 function bucket({ burst, perSecond }: { burst: number; perSecond: number }): (n: number) => boolean {
   let tokens = burst;
   let at = performance.now();

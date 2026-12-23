@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@brand/react/controls";
 import { Icon } from "@brand/react/icons";
 
-/** A same-page link can reuse cached data. Refresh explicitly reads the products. */
+/** A same-page link can reuse cached data, so Refresh reads the products again. */
 export function RefreshStatus({ compact = false }: { compact?: boolean }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();

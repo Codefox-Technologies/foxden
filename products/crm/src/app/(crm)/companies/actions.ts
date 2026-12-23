@@ -32,11 +32,9 @@ import {
 } from "@/modules/companies/csv";
 import { actionError, type ActionState } from "@codefox/shared/http/action";
 import { enforceRequired } from "@/modules/data-model/required";
+import { lushaMissing } from "@/modules/integrations/lusha/missing";
 
-/**
- * Enrich a company from Lusha (fills blank website/phone/LinkedIn/industry/size/
- * location). Costs Lusha credits, so it's a deliberate click. Fill-blanks only.
- */
+/** Fills blanks only. Costs Lusha credits, so it is a deliberate click. */
 export async function enrichCompanyAction(
   companyId: string,
   _prev: EnrichState,
@@ -49,7 +47,7 @@ export async function enrichCompanyAction(
       no_company: "Company not found.",
       no_identity: "Not enough to search Lusha; add the company's website or name.",
       not_found: "No match found in Lusha for this company.",
-      not_configured: "Lusha isn't configured (set LUSHA_API_KEY).",
+      not_configured: lushaMissing(),
       rate_limited: "Lusha rate limit reached: try again in a minute.",
       auth: "Lusha rejected the API key.",
       error: res.detail ? `Lusha error: ${res.detail}` : "Lusha request failed.",
@@ -70,7 +68,7 @@ export interface BrandKitState {
   message?: string;
 }
 
-/** (Re-)scrape the company's website into its brand kit. Free — no vendor credits. */
+/** Free: no vendor credits. */
 export async function refreshBrandKitAction(
   companyId: string,
   _prev: BrandKitState,
@@ -104,7 +102,7 @@ const companySchema = z.object({
   website: z.string().trim().max(500).optional(),
 });
 
-/** The company fields a form posted; a field it did not draw stays undefined. */
+/** A field the form did not draw stays undefined. */
 function companyFormPatch(formData: FormData) {
   const get = (k: string) => (formData.get(k) !== null ? String(formData.get(k)) : undefined);
   return {
@@ -115,8 +113,8 @@ function companyFormPatch(formData: FormData) {
     linkedinUrl: get("linkedinUrl"),
     vertical: get("vertical"),
     location: get("location"),
-    // Enum: a blank "—" selection means "leave unchanged" (it can't be ""), so
-    // send undefined. The FK ids below keep "" so they can clear to null.
+    // A blank enum means "leave unchanged", so send undefined. The FK ids below keep "" so they can clear to
+    // null.
     companySize: formData.get("companySize") ? String(formData.get("companySize")) : undefined,
     accountOwnerId: get("accountOwnerId"),
     primaryContactId: get("primaryContactId"),
@@ -142,10 +140,10 @@ export async function createCompanyAction(
   try {
     await db.transaction(async (tx) => {
       const id = await findOrCreateCompany(tx, parsed.data.name, { website: parsed.data.website });
-      // A name already held finds that company: the form's values fill its
-      // blanks and never overwrite, as an import does (Corwin).
+      // A name already held finds that company: the form's values fill its blanks and never overwrite, as an
+      // import does.
       await setCustomValues(tx, { entity: "company", recordId: id, values: custom, actorUserId: user.id, onlyBlank: true });
-      // The rest of what the form asked for because it is required (Corwin).
+      // The rest of what the form asked for because it is required.
       await fillCompanyBlanks(tx, id, extra, user.id);
       await enforceRequired(tx, "company", id);
     });
@@ -178,17 +176,13 @@ export async function updateCompanyAction(
   return {};
 }
 
-/** The fields the record page's Fields card and the list's Region cell edit in place (Corwin). */
 const COMPANY_INLINE_FIELDS = ["name", "website", "phone", "linkedinUrl", "location"] as const;
 
-/** One company field from the Fields card, alone, through the same update and checks as Edit. */
 export async function patchCompanyFieldAction(companyId: string, field: (typeof COMPANY_INLINE_FIELDS)[number], value: string): Promise<ActionState> {
   if (!COMPANY_INLINE_FIELDS.includes(field)) return { error: "Invalid field" };
   return submitOneField(updateCompanyAction, companyId, field, value);
 }
 
-/** The header's owner menu, as on the lead and opportunity pages: the account
- *  owner alone, through the same update as Edit. */
 export async function assignCompanyOwnerAction(companyId: string, ownerId: string): Promise<ActionState> {
   return submitOneField(updateCompanyAction, companyId, "accountOwnerId", ownerId);
 }
@@ -227,8 +221,6 @@ export async function commitCompanyCsvAction(
   return companyCsv.commit(csvText, mapping);
 }
 
-/** Revalidate everything a site change is visible on: the company page it lives
- *  on, and the detail page of whoever was attached or detached. */
 function revalidateSite(companyId: string, contactId?: string) {
   revalidatePath(`/companies/${companyId}`);
   if (contactId) revalidatePath(`/contacts/${contactId}`);
@@ -255,7 +247,6 @@ export async function createSiteAction(
   return {};
 }
 
-/** A site's name, address and region, from its Edit dialog. */
 export async function updateSiteAction(
   companyId: string,
   siteId: string,
@@ -314,7 +305,7 @@ export async function removeSiteContactAction(
   revalidateSite(companyId, contactId);
 }
 
-/** Delete a company nothing stands on (managers only, as an opportunity's Delete is); a refusal comes back as words. */
+/** Managers only, and only a company nothing stands on; a refusal comes back as words. */
 export async function deleteCompanyAction(companyId: string): Promise<{ error?: string }> {
   const admin = await requireAdmin();
   try {

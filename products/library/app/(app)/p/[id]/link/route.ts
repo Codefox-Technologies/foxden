@@ -3,11 +3,8 @@ import { getDb } from "@/lib/db/client";
 import { followLink } from "@/lib/links/follow";
 
 /**
- * GET /p/<id>/link?to=<target>: a `[[link]]` in page <id> followed (§7.3), what the editor and the
- * reading view open on a click. To the page it names when the person can read it; else to a search
- * for the title it names, so a missing page and one they cannot read look the same (§7.5), with the offer to write
- * it where the person may write in the space it would be in (`writeIn`, lib/links/follow.ts). A linking
- * page they cannot read is a 404 like any missing page.
+ * GET /p/<id>/link?to=<target>: follows a `[[link]]`. A page the person cannot read and a missing one both
+ * lead to a search for the title, so they look the same.
  */
 export const dynamic = "force-dynamic";
 

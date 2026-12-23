@@ -8,13 +8,9 @@ import * as pkijs from "pkijs";
 import "../seal/pkijs-engine";
 
 /**
- * In-process mock RFC 3161 TSA (test only) — the ONLY TST source in any
- * test; no external network ever. It mirrors the real TSA contract
- * closely enough for the §12.2 verification list: TimeStampReq in,
- * TimeStampResp out, TSTInfo signed as CMS SignedData (eContent
- * id-ct-TSTInfo) by a self-signed cert with EKU id-kp-timeStamping
- * (critical) and an ESSCertIDv2 signing-certificate-v2 signed attribute
- * (RFC 5816).
+ * The only timestamp source in any test: no external network, ever. The token is signed as CMS SignedData by a
+ * self-signed certificate with the critical timeStamping EKU and an ESSCertIDv2 attribute, as the verifier
+ * requires.
  */
 
 const OID_ID_SIGNED_DATA = "1.2.840.113549.1.7.2";
@@ -24,7 +20,7 @@ const OID_MESSAGE_DIGEST = "1.2.840.113549.1.9.4";
 const OID_SIGNING_CERTIFICATE_V2 = "1.2.840.113549.1.9.16.2.47";
 const OID_ID_KP_TIMESTAMPING = "1.3.6.1.5.5.7.3.8";
 
-/** Fixed mock policy OID (any TSAPolicyId works; tests never assert it). */
+/** Any policy id works; tests never assert it. */
 const MOCK_POLICY_OID = "1.3.6.1.4.1.99999.3161.1";
 
 type TsaIdentity = {
@@ -34,14 +30,13 @@ type TsaIdentity = {
   privateKey: CryptoKey;
 };
 
-/** base64(SHA-256(SPKI DER)) — the pin format lib/seal/tsa.ts compares against. */
+/** The pin format lib/seal/tsa.ts compares against. */
 function spkiPinOf(cert: pkijs.Certificate): string {
   return createHash("sha256")
     .update(Buffer.from(cert.subjectPublicKeyInfo.toSchema().toBER(false)))
     .digest("base64");
 }
 
-/** Lazily generated once per process — keygen is the only slow part. */
 let identityPromise: Promise<TsaIdentity> | undefined;
 
 function ensureTsaIdentity(): Promise<TsaIdentity> {
@@ -54,7 +49,7 @@ async function generateTsaIdentity(): Promise<TsaIdentity> {
     name: "RSASSA-PKCS1-v1_5",
     hash: "SHA-256",
     publicExponent: new Uint8Array([1, 0, 1]),
-    modulusLength: 2048, // mock-only identity; small keeps tests fast
+    modulusLength: 2048,
   };
   const keys = (await crypto.subtle.generateKey(alg, true, ["sign", "verify"])) as CryptoKeyPair;
   const serial = randomBytes(16);
@@ -84,7 +79,7 @@ async function generateTsaIdentity(): Promise<TsaIdentity> {
   };
 }
 
-/** Copy into an exactly-sized ArrayBuffer (asn1js wants ArrayBuffer). */
+/** Exact-sized: asn1js wants an ArrayBuffer. */
 function toArrayBuffer(bytes: Buffer): ArrayBuffer {
   return new Uint8Array(bytes).buffer;
 }
@@ -105,12 +100,12 @@ async function buildResponse(
     status.status !== pkijs.PKIStatus.granted &&
     status.status !== pkijs.PKIStatus.grantedWithMods
   ) {
-    // Non-granted responses carry no token (RFC 3161 §2.4.2).
+    // A response that is not granted carries no token (RFC 3161 §2.4.2).
     const resp = new pkijs.TimeStampResp({ status });
     return Buffer.from(resp.toSchema().toBER(false));
   }
 
-  // Echo the imprint — or corrupt its first digest byte under breakImprint.
+  // Corrupts the first digest byte under breakImprint.
   const digest = Buffer.from(req.messageImprint.hashedMessage.valueBlock.valueHexView);
   if (opts.breakImprint) digest[0]! ^= 0xff;
   const messageImprint = new pkijs.MessageImprint({
@@ -128,9 +123,7 @@ async function buildResponse(
   });
   const tstInfoDer = Buffer.from(tstInfo.toSchema().toBER(false));
 
-  // SigningCertificateV2 ::= SEQUENCE { certs SEQUENCE OF ESSCertIDv2 };
-  // ESSCertIDv2 with hashAlgorithm omitted (RFC 5035 DEFAULT sha256) and
-  // issuerSerial omitted — certHash is the only element (as signer.ts).
+  // hashAlgorithm and issuerSerial are omitted, as in signer.ts: certHash is the only element.
   const certHash = createHash("sha256").update(identity.certDer).digest();
   const essCertIdV2 = new asn1js.Sequence({
     value: [new asn1js.OctetString({ valueHex: toArrayBuffer(certHash) })],
@@ -139,9 +132,8 @@ async function buildResponse(
     value: [new asn1js.Sequence({ value: [essCertIdV2] })],
   });
 
-  // eContent assigned AFTER construction: the constructor re-chunks a
-  // primitive OCTET STRING into a constructed one, which DER forbids and
-  // pkijs's own SignedData.verify cannot read back (empty valueHexView).
+  // Assigned after construction: the constructor re-chunks a primitive OCTET STRING into a constructed one,
+  // which DER forbids and pkijs cannot read back.
   const encapContentInfo = new pkijs.EncapsulatedContentInfo({
     eContentType: OID_ID_CT_TSTINFO,
   });
@@ -205,10 +197,8 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
 }
 
 /**
- * Start the mock TSA on an ephemeral localhost port. `breakImprint`
- * corrupts the echoed messageImprint (the TST still signs cleanly — only
- * the imprint check fails); `status` overrides the PKIStatus (default
- * granted; non-granted responses omit the token).
+ * `breakImprint` corrupts the echoed messageImprint; the token still signs cleanly. `status` overrides the
+ * PKIStatus.
  */
 export async function startMockTsa(opts?: {
   breakImprint?: boolean;
@@ -216,7 +206,6 @@ export async function startMockTsa(opts?: {
 }): Promise<{
   url: string;
   close(): Promise<void>;
-  /** `spkiPin` is what a test feeds to TSA_SPKI_PINS / `requestTimestamp`'s opts. */
   cert: { certificatePem: string; spkiPin: string };
 }> {
   const identity = await ensureTsaIdentity();

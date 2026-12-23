@@ -41,6 +41,8 @@
    Calls, Reports, the worklist, the lead's pages and Admin never shifts the page under the eye. A screen's own
    module class carries only what is its own (variables, gaps); the frame is this. The console is a workspace,
    not a page: it keeps its own width (Softphone.module.css) and these gutters. The gutter is the library's page gutter
-   (--fx-page-px), the one a head band's content sits on, so a band and the body under it start on the same pixel. */
-.cape-page { box-sizing: border-box; width: 100%; max-width: 1180px; margin: 0 auto; padding: 28px var(--fx-page-px) 56px; color: var(--fx-ink); }
-@media (max-width: 699px) { .cape-page { padding: 20px var(--fx-page-px) 40px; } }
+   (--fx-page-px), the one a head band's content sits on, so a band and the body under it start on the same pixel.
+   One width (--cape-page-max) and one top and bottom for every page, the Phone page and Settings included, so the left
+   edge and the first line never move between pages. */
+:root { --cape-page-max: 1360px; }
+.cape-page { box-sizing: border-box; width: 100%; max-width: var(--cape-page-max); margin: 0 auto; padding: var(--fx-page-py) var(--fx-page-px) 56px; color: var(--fx-ink); }

@@ -6,13 +6,11 @@ import { clients } from "@/lib/db/schema/scope";
 import { logAccess } from "./access-log";
 
 /**
- * Founder decision D3 (plan 04 Phase 4): agents are told when a lead listens to their call — `always`, the default for
- * every client. An admin may switch ONE client to silent listening (`silent-listen-allowed`) only by confirming, in
- * their own words, that the client's agents were told in writing that leads may listen without notice (POPIA's
- * monitoring disclosure). The statement, who gave it and when are kept on the client (0050's CHECK refuses silent
- * listening without them) and in the access log. Whisper and barge always tell the agent, whatever this says.
+ * Agents are told when a lead listens to their call, by default. An admin may switch one client to silent listening only by
+ * confirming, in their own words, that its agents were told in writing (POPIA). The statement, who gave it and when are kept on the
+ * client and in the access log. Whisper and barge always tell the agent, whatever this says.
  */
-export const CONFIRMATION_MIN = 20, CONFIRMATION_MAX = 500;
+const CONFIRMATION_MIN = 20, CONFIRMATION_MAX = 500;
 export interface ClientMonitoring { id: string; name: string; notice: "always" | "silent-listen-allowed"; confirmedBy: string | null;
   confirmedAt: string | null; confirmation: string | null }
 

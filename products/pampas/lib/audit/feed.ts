@@ -1,33 +1,15 @@
-import { and, desc, eq, inArray, like, or } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { apiKeys, auditEvents, destinations, forms, users } from "@/lib/db/schema";
 
-/**
- * An API key as an actor: its label, and whose it is. `creatorEmail` null means the creator's row is gone;
- * undefined means it is not known (only the label was recorded).
- */
-export function apiKeyActorName(label: string, creatorEmail: string | null | undefined): string {
+/** `creatorEmail` null means the creator's row is gone; undefined means it is not known (only the label was recorded). */
+function apiKeyActorName(label: string, creatorEmail: string | null | undefined): string {
   const key = `API key "${label}"`;
   if (creatorEmail === undefined) return key;
   return `${key}, created by ${creatorEmail ?? "a removed user"}`;
 }
 
-/** Hard cap on the feed — the page says so out loud when hit. */
-export const ACTIVITY_LIMIT = 200;
-
-export type ActivityFilter = "all" | "forms" | "responses" | "recipients" | "deliveries" | "api" | "system";
-
-/** Action-prefix families behind each filter chip (§8); rides the (action, at) index. */
-const FILTER_PREFIXES: Record<Exclude<ActivityFilter, "all" | "api">, string[]> = {
-  forms: ["form.", "version."],
-  responses: ["response."],
-  recipients: ["recipient."],
-  deliveries: ["delivery.", "destination.", "pairing.", "export."],
-  system: ["system."],
-};
-
-/** The `api` chip is broader than a prefix family: key lifecycle (`api_key.*`) plus everything a key or MCP session did. */
-const API_ACTORS = ["apiKey", "mcp"];
+const ACTIVITY_LIMIT = 200;
 
 /** A target's kind in words: the audit stores `apiKey`, a reader says "API key". */
 const TARGET_NOUNS: Record<string, string> = {
@@ -35,7 +17,7 @@ const TARGET_NOUNS: Record<string, string> = {
   instance: "workspace",
   instance_font: "font",
   theme_preset: "theme",
-  pairing: "Fennec connection",
+  pairing: "Customers connection",
 };
 
 /** A destination by its kind, as the Destinations page names it. */
@@ -43,7 +25,7 @@ const DESTINATION_NOUNS: Record<string, string> = {
   webhook: "webhook",
   email_notify: "email notification",
   auto_reply: "auto-reply",
-  fennec: "Fennec destination",
+  fennec: "Customers destination",
 };
 
 export interface ActivityRow {
@@ -51,10 +33,6 @@ export interface ActivityRow {
   at: Date;
   /** User email — or "system" | "respondent" | "api key" | "mcp". */
   actorLabel: string;
-  /**
-   * For an MCP call, who made it: the user the gateway's token named, by name. For an API key, the key by its
-   * label and the email of the person who created it (`API key "ci", created by bea@example.com`). Null when unknown.
-   */
   actorName: string | null;
   action: string;
   /** Form NAME for form targets (`Old name (deleted)`, `a deleted form`); otherwise the kind in words with its form (`webhook on Contact`) or its label (`API key "ci"`), else null — purged/deleted rows get the placeholder convention, never break. Null when the row has no target (system.* rows). */
@@ -64,23 +42,10 @@ export interface ActivityRow {
   meta: Record<string, string | number | boolean | null>;
 }
 
-/**
- * The latest ACTIVITY_LIMIT audit events, newest first, optionally narrowed
- * to one action family. Audit rows store ids only, so names resolve at READ
- * time (§8's operator visibility) in two batched lookups: user actors →
- * emails, form targets → form names — a since-removed user or deleted form
- * renders its placeholder instead.
- */
-export async function listActivity(filter: ActivityFilter): Promise<ActivityRow[]> {
-  const where = filter === "all"
-    ? undefined
-    : filter === "api"
-      ? or(like(auditEvents.action, "api_key.%"), inArray(auditEvents.actorType, API_ACTORS))
-      : or(...FILTER_PREFIXES[filter].map((p) => like(auditEvents.action, `${p}%`)));
+export async function listActivity(): Promise<ActivityRow[]> {
   const rows = await db
     .select()
     .from(auditEvents)
-    .where(where)
     .orderBy(desc(auditEvents.at))
     .limit(ACTIVITY_LIMIT);
 

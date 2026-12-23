@@ -48,22 +48,10 @@ import type { ReactNode } from "react";
 import { cx } from "./cx";
 
 /**
- * The kit's one icon set: inline SVG on
- * a 24 grid at lucide's designed weight (a 2 stroke, round caps and joins,
- * `currentColor`), so no product needs an icon dependency to use the kit.
- * Decorative by default (`aria-hidden`); an icon that is the only content of
- * a control takes its name from the control, never from here.
- *
- * The suite's core vocabulary (navigation, status, actions, the AI pair) is
- * drawn here to the den glyph spec rather than traced from lucide: forms sit
- * on a 20-unit live area (2 in from the frame, circles overshooting to 9.25
- * radii for optical balance), boxes carry generous corners, and small details
- * that must survive 16px are filled pips (`fill="currentColor"
- * stroke="none"`) rather than stroked dots. One idea per glyph; anything
- * finer than a 2.5-unit gap between strokes closes up at 16px and belongs to
- * a larger size, not to the glyph.
- *
- * Add an icon by appending a row to ICONS: its children, drawn on the grid.
+ * The kit's one icon set, on a 24 grid with a 2 stroke. Decorative by default (`aria-hidden`): an icon that is a
+ * control's only content takes its name from the control.
+ * To draw one: a 20-unit live area, small details as filled pips (`fill="currentColor" stroke="none"`), and no gap
+ * under 2.5 units between strokes, which closes up at 16px. Add it as a row in ICONS.
  */
 const ICONS = {
   "badge-check": <><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z" /><path d="m9 12 2 2 4-4" /></>,
@@ -132,7 +120,7 @@ const ICONS = {
   paperclip: <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />,
   send: <><path d="m22 2-7 20-4-9-9-4Z" /><path d="M22 2 11 13" /></>,
 
-  // Product census, lab screens and core UI vocabulary. Append new glyphs here.
+  // Append new glyphs here.
   "activity": <path d="M2.8 12.3h3.1a1 1 0 0 1 .96.72l1.9 6.5a.5.5 0 0 0 .96-.02l3.6-14.9a.5.5 0 0 1 .96-.01l1.9 8.42a1 1 0 0 0 .96.76h4.2" />,
   "alert-triangle": <><path d="M10.7 4.1 2.9 17.6a1.9 1.9 0 0 0 1.6 2.9h15a1.9 1.9 0 0 0 1.6-2.9L13.3 4.1a1.55 1.55 0 0 0-2.6 0Z" /><path d="M12 9.7v4" /><circle cx="12" cy="16.9" r="1.25" fill="currentColor" stroke="none" /></>,
   "app-window": <><rect x="2" y="4" width="20" height="16" rx="2" /><path d="M10 4v4" /><path d="M2 8h20" /><path d="M6 4v4" /></>,
@@ -378,7 +366,6 @@ const ICONS = {
   "workflow": <><rect width="8" height="8" x="3" y="3" rx="2" /><path d="M7 11v4a2 2 0 0 0 2 2h4" /><rect width="8" height="8" x="13" y="13" rx="2" /></>,
   "x-circle": <><circle cx="12" cy="12" r="9.25" /><path d="m8.9 8.9 6.2 6.2" /><path d="m15.1 8.9-6.2 6.2" /></>,
   "zap": <path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z" />,
-  // Text formatting, for the editor's toolbar and slash list.
   "bold": <path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8" />,
   "italic": <><line x1="19" x2="10" y1="4" y2="4" /><line x1="14" x2="5" y1="20" y2="20" /><line x1="15" x2="9" y1="4" y2="20" /></>,
   "underline": <><path d="M6 4v6a6 6 0 0 0 12 0V4" /><line x1="4" x2="20" y1="20" y2="20" /></>,
@@ -390,11 +377,10 @@ const ICONS = {
   "heading-3": <><path d="M4 12h8" /><path d="M4 18V6" /><path d="M12 18V6" /><path d="M17.5 10.5c1.7-1 3.5 0 3.5 1.5a2 2 0 0 1-2 2" /><path d="M17 17.5c2 1.5 4 .3 4-1.5a2 2 0 0 0-2-2" /></>,
   "pilcrow": <><path d="M13 4v16" /><path d="M17 4v16" /><path d="M19 4H9.5a4.5 4.5 0 0 0 0 9H13" /></>,
   "link-2-off": <><path d="M9 17H7A5 5 0 0 1 7 7" /><path d="M15 7h2a5 5 0 0 1 4 8" /><line x1="8" x2="12" y1="12" y2="12" /><line x1="2" x2="22" y1="2" y2="22" /></>,
+  "crop": <><path d="M6.6 3v12.4a2 2 0 0 0 2 2H21" /><path d="M17.4 21V8.6a2 2 0 0 0-2-2H3" /></>,
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof ICONS;
-
-export const ICON_NAMES = Object.keys(ICONS) as IconName[];
 
 /** Renders a decorative suite icon using the shared 24-unit SVG geometry. */
 export function Icon({ name, size = 16, className }: {
@@ -429,8 +415,8 @@ export function Icon({ name, size = 16, className }: {
  * glyphs: they keep the provider's own colours (their brand rules forbid a
  * recolour), so they sit outside ICONS and its `currentColor` stroke. Drawn at
  * the size of a button's text and decorative, because the button's words
- * ("Continue with Google") are its name. Pulse's sign-in uses GoogleMark; the
- * same pair serves every product that draws a Google or Microsoft door.
+ * ("Continue with Google") are its name. Use this pair for Google and Microsoft
+ * sign-in buttons across the suite.
  */
 export function GoogleMark({ size = 16, className }: {
   /** Rendered width and height in pixels; defaults to 16. */

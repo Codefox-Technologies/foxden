@@ -10,11 +10,11 @@
 # Usage:
 #   restore.sh <snapshot> [--dry-run]
 #
-#   <snapshot>  from deploy/backup.sh, either kind — a complete, self-contained
-#               database, not a delta:
+#   <snapshot>  from deploy/backup.sh — a complete, self-contained database,
+#               not a delta:
 #                 recall-<stamp>.pgdump[.gpg]  pg_dump -Fc of the `db` service
-#                 recall-<stamp>.db[.gpg]      the SQLite file, from a box that
-#                                              had not moved to Postgres yet
+#               A SQLite snapshot (recall-<stamp>.db[.gpg], from before the move
+#               to Postgres) is refused: the importer that read it is gone.
 #   --dry-run   print the plan and exit 0 without running docker at all.
 #
 # Exit codes:
@@ -33,21 +33,14 @@
 #      what gets written to. It is started if it is not up.
 #   3. copy the LIVE data aside, encrypted with the same passphrase, into
 #      backups/recall.pre-restore-<stamp>.pgdump[.gpg] (Postgres, when it
-#      holds Arctic's tables) and, for a SQLite snapshot, ….db[.gpg] (the
-#      file it replaces). Nothing is replaced before they exist. Each is
+#      holds Arctic's tables). Nothing is replaced before it exists. It is
 #      itself a valid argument to this script, so an unwanted restore is one
 #      command to undo. Retention never prunes them (backup.sh's glob is
 #      `recall-*`).
-#   4. put the snapshot in:
-#        .pgdump  drop and recreate the `arctic` database, pg_restore into it
-#                 (not `pg_restore --clean`, which leaves behind any table the
-#                 dump does not name — the updater's restore leg, for the same
-#                 reason).
-#        .db      swap the file into recall-data (stale -wal/-shm removed, it
-#                 is chowned to what the app expects), then — when `db` exists
-#                 — empty the `arctic` database, so the app's first boot
-#                 imports the restored file into it (scripts/migrate.mjs does
-#                 that once, into an empty database only).
+#   4. put the snapshot in: drop and recreate the `arctic` database,
+#      pg_restore into it (not `pg_restore --clean`, which leaves behind any
+#      table the dump does not name — the updater's restore leg, for the same
+#      reason).
 #   5. `docker compose start app` — start, not up: the container is resumed
 #      as it was, so whatever compose file set (single-bot overlay, deploy
 #      overrides) created it is not a question this script has to answer.
@@ -72,7 +65,6 @@ work=""
 stopped=no   # app has been stopped
 touched=no   # the live file has been replaced (the point of no return)
 pre_db=""
-pre_sqlite=""
 on_exit() {
   local rc=$?
   [ -n "$work" ] && rm -rf "$work"
@@ -81,8 +73,6 @@ on_exit() {
       echo "$(date -Is) restore: the live database was REPLACED and app is STOPPED." >&2
       echo "$(date -Is) restore: the data as it was before this run: $pre_db" >&2
       echo "$(date -Is) restore: to go back: $0 $pre_db" >&2
-      [ -n "$pre_sqlite" ] && [ "$pre_sqlite" != "$pre_db" ] \
-        && echo "$(date -Is) restore: the SQLite file it replaced: $pre_sqlite" >&2
     elif [ "$stopped" = yes ]; then
       # Nothing in the live data changed, so the product goes straight back
       # up — a refused snapshot must not cost an outage.
@@ -105,7 +95,7 @@ load_backup_env() {
   while IFS='=' read -r k v || [ -n "$k" ]; do
     k="${k#"${k%%[![:space:]]*}"}"; k="${k%"${k##*[![:space:]]}"}"
     case "$k" in
-      BACKUP_PASSPHRASE_FILE|BACKUP_PASSPHRASE|BACKUP_RCLONE_REMOTE|BACKUP_KEEP_DAYS|BACKUP_ALERT_CMD|BACKUP_HEARTBEAT_CMD|STACK_NAME)
+      BACKUP_PASSPHRASE_FILE|BACKUP_PASSPHRASE|BACKUP_RCLONE_REMOTE|BACKUP_KEEP_DAYS|BACKUP_ALERT_CMD|BACKUP_HEARTBEAT_CMD|STACK_NAME|BOX_POSTGRES)
         [ -n "${!k:-}" ] && continue
         v=${v%%$'\r'}
         v="${v#"${v%%[![:space:]]*}"}"; v="${v%"${v##*[![:space:]]}"}"
@@ -120,9 +110,6 @@ BACKUP_DIR=${BACKUP_DIR:-$COMPOSE_DIR/backups}
 # The volume name is namespaced by the compose project — backup.sh's comment
 # on STACK_NAME vs. the directory basename applies here verbatim.
 STACK=${STACK_NAME:-$(basename "$COMPOSE_DIR")}
-DATA_VOLUME=${BACKUP_DATA_VOLUME:-${STACK}_recall-data}
-DB_NAME=${BACKUP_DB_NAME:-recall.db}
-SQLITE_IMAGE=${BACKUP_SQLITE_IMAGE:-alpine:3.22}
 APP_SERVICES=${APP_SERVICES:-app}
 # The Postgres side, as backup.sh names it.
 PG_SERVICE=${BACKUP_PG_SERVICE:-db}
@@ -153,14 +140,13 @@ done
 { [ -f "$src" ] && [ -r "$src" ]; } || refuse "snapshot is not a readable file: $src"
 [ -s "$src" ] || refuse "snapshot is empty: $src"
 
-# Only this product's artifacts: `recall-<stamp>.{pgdump,db}[.gpg]` from
-# backup.sh, or `recall.pre-restore-<stamp>.{pgdump,db}[.gpg]` from a previous
-# run of this script.
+# Only this product's artifacts: `recall-<stamp>.pgdump[.gpg]` from backup.sh,
+# or `recall.pre-restore-<stamp>.pgdump[.gpg]` from a previous run of this script.
 base=$(basename "$src")
 case "$base" in
-  recall[-.]*.pgdump|recall[-.]*.pgdump.gpg) kind=pg ;;
-  recall[-.]*.db|recall[-.]*.db.gpg)         kind=sqlite ;;
-  *) refuse "$base is not an Arctic snapshot — expected recall-<stamp>.pgdump[.gpg] or recall-<stamp>.db[.gpg] (from deploy/backup.sh)" ;;
+  recall[-.]*.pgdump|recall[-.]*.pgdump.gpg) ;;
+  recall[-.]*.db|recall[-.]*.db.gpg) refuse "$base is a SQLite snapshot from before Arctic moved to Postgres, and nothing imports one any more. Restore it with a release that still has the importer, then update." ;;
+  *) refuse "$base is not an Arctic snapshot — expected recall-<stamp>.pgdump[.gpg] (from deploy/backup.sh)" ;;
 esac
 
 # The passphrase: needed to open a .gpg, and used to encrypt the pre-restore
@@ -187,20 +173,19 @@ gpg_ext=""; [ -n "$PASSPHRASE" ] && gpg_ext=".gpg"
 if [ "$dry_run" = yes ]; then
   log "dry-run: plan for restoring $base into $COMPOSE_DIR (nothing will be run)"
   log "  snapshot       $src"
-  if [ "$kind" = pg ]; then
-    log "  database       Postgres: database $PG_DB in the $PG_SERVICE service of project $STACK"
+  if [ -n "${BOX_POSTGRES:-}" ]; then
+    log "  database       Postgres: database $PG_DB on the box server $BOX_POSTGRES"
   else
-    log "  database       SQLite: $DB_NAME in volume $DATA_VOLUME (image $SQLITE_IMAGE), then imported into Postgres ($PG_DB in $PG_SERVICE) on the app's next boot"
+    log "  database       Postgres: database $PG_DB in the $PG_SERVICE service of project $STACK"
   fi
   log "  1. decrypt into a private workdir; $(basename "$VERIFY") must pass it"
-  log "  2. stop: $APP_SERVICES (start $PG_SERVICE if it is not running)"
-  log "  3. copy the live data aside: backups/recall.pre-restore-$STAMP.pgdump$gpg_ext (when Postgres holds Arctic's tables)"
-  [ "$kind" = sqlite ] && log "     and backups/recall.pre-restore-$STAMP.db$gpg_ext (the SQLite file being replaced)"
-  if [ "$kind" = pg ]; then
-    log "  4. drop and recreate database $PG_DB, pg_restore the snapshot into it"
+  if [ -n "${BOX_POSTGRES:-}" ]; then
+    log "  2. stop: $APP_SERVICES ($BOX_POSTGRES must be running; it is never started here)"
   else
-    log "  4. remove $DB_NAME-wal/-shm, copy the snapshot in as $DB_NAME, empty database $PG_DB so the next boot imports it"
+    log "  2. stop: $APP_SERVICES (start $PG_SERVICE if it is not running)"
   fi
+  log "  3. copy the live data aside: backups/recall.pre-restore-$STAMP.pgdump$gpg_ext (when Postgres holds Arctic's tables)"
+  log "  4. drop and recreate database $PG_DB, pg_restore the snapshot into it"
   log "  5. docker compose start $APP_SERVICES (the entrypoint migrates forward on boot)"
   log "dry-run: nothing was changed."
   exit 0
@@ -208,7 +193,7 @@ fi
 
 # ── 1. decrypt, then restore-verify.sh on the decrypted file ────────────────
 work=$(mktemp -d)
-if [ "$kind" = pg ]; then snap="$work/recall-$STAMP.pgdump"; else snap="$work/recall-$STAMP.db"; fi
+snap="$work/recall-$STAMP.pgdump"
 case "$src" in
   *.gpg)
     printf '%s' "$PASSPHRASE" | gpg --batch --quiet --passphrase-fd 0 --decrypt -o "$snap" "$src" \
@@ -216,17 +201,13 @@ case "$src" in
     ;;
   *) cp "$src" "$snap" ;;
 esac
-if [ "$kind" = pg ]; then
-  head -c5 "$snap" | grep -q '^PGDMP' || fail "$base is not a custom-format pg_dump (no PGDMP header)"
-else
-  head -c15 "$snap" | grep -q '^SQLite format 3' || fail "$base is not a SQLite database (no 'SQLite format 3' header)"
-fi
+head -c5 "$snap" | grep -q '^PGDMP' || fail "$base is not a custom-format pg_dump (no PGDMP header)"
 # The drill's own script on the decrypted copy — one set of checks, not two
 # that drift. Its alert is silenced: a refused snapshot is this run's failure
 # to report, once.
 BACKUP_ALERT_CMD="" bash "$VERIFY" "$snap" > "$work/verify.log" 2>&1 \
   || { sed 's/^/    /' "$work/verify.log" | tail -12; fail "$base did not pass $(basename "$VERIFY") — nothing was touched"; }
-summary=$(sed -n 's/.*OK: \(.*\)\. Backup is restorable\./\1/p' "$work/verify.log" | tail -1)
+summary=$(sed -n 's/.*OK: [^ ]* ([^)]*): \(.*\), restored in [0-9]*s\. Backup is restorable\./\1/p' "$work/verify.log" | tail -1)
 log "verified $base: ${summary:-passed}"
 
 mkdir -p "$BACKUP_DIR"; chmod 700 "$BACKUP_DIR"
@@ -239,12 +220,20 @@ $COMPOSE stop $APP_SERVICES || fail "could not stop $APP_SERVICES"
 stopped=yes
 
 # The db container, found by its compose labels (backup.sh does the same).
+# On the box's one Postgres (BOX_POSTGRES) it is that server, by name, and is never started here.
 pg_cid() {
-  $DOCKER ps -q --filter "label=com.docker.compose.project=$STACK" \
-    --filter "label=com.docker.compose.service=$PG_SERVICE" --filter status=running | head -1
+  if [ -n "${BOX_POSTGRES:-}" ]; then
+    $DOCKER ps -q --filter "name=^/${BOX_POSTGRES}\$" --filter status=running | head -1
+  else
+    $DOCKER ps -q --filter "label=com.docker.compose.project=$STACK" \
+      --filter "label=com.docker.compose.service=$PG_SERVICE" --filter status=running | head -1
+  fi
 }
 pg=$(pg_cid)
-if [ -z "$pg" ] && [ "$kind" = pg ]; then
+if [ -z "$pg" ] && [ -n "${BOX_POSTGRES:-}" ]; then
+  fail "BOX_POSTGRES=$BOX_POSTGRES is not running: Arctic's database is on that server; nothing was replaced"
+fi
+if [ -z "$pg" ]; then
   log "$PG_SERVICE is not running; starting it"
   $COMPOSE up -d --wait "$PG_SERVICE" || fail "could not start $PG_SERVICE — nothing was replaced"
   pg=$(pg_cid)
@@ -263,9 +252,8 @@ encrypt_aside() {
 }
 
 # ── 3. the live data, copied aside before anything is replaced ──────────────
-# Postgres, when it holds Arctic's tables: a restore of either kind replaces
-# it. A database with no tables yet (a fresh install, or a box whose app still
-# runs on SQLite) has nothing in it to keep.
+# Postgres, when it holds Arctic's tables: a restore replaces
+# it. A database with no tables yet (a fresh install) has nothing in it to keep.
 if [ -n "$pg" ] && [ "$(pg_q "select to_regclass('public.meetings') is not null" || echo error)" = t ]; then
   raw_pre="$BACKUP_DIR/recall.pre-restore-$STAMP.pgdump"
   $DOCKER exec "$pg" pg_dump -U "$PG_USER" -Fc "$PG_DB" > "$raw_pre.part" \
@@ -280,37 +268,30 @@ elif [ -n "$pg" ]; then
   log "$PG_DB holds no Arctic tables — no Postgres data to copy aside"
 fi
 
-# The SQLite file, when that is what this snapshot replaces. `.backup`, not
-# `cp`, for the reason backup.sh exists; integrity-checked so the thing this
-# run promises to fall back to is known good; chowned to the caller so a
-# manual run does not leave root-owned files in backups/. A box with no file
-# (a fresh install being ejected onto) has nothing to copy, and says so.
-if [ "$kind" = sqlite ]; then
-  pre_name="recall.pre-restore-$STAMP.db"
-  $DOCKER run --rm -v "$DATA_VOLUME:/data" -v "$BACKUP_DIR:/out" \
-    -e OWNER="$(id -u):$(id -g)" -e DB_NAME="$DB_NAME" -e PRE="$pre_name" "$SQLITE_IMAGE" sh -c '
-      set -eu
-      [ -f "/data/$DB_NAME" ] || { echo "no /data/$DB_NAME on this box yet — nothing to copy aside"; exit 0; }
-      apk add --no-cache sqlite >/dev/null
-      sqlite3 "/data/$DB_NAME" ".backup /out/$PRE.part"
-      r=$(sqlite3 "/out/$PRE.part" "PRAGMA integrity_check;")
-      [ "$r" = ok ] || { echo "pre-restore copy integrity_check said: $r" >&2; exit 1; }
-      chown "$OWNER" "/out/$PRE.part"
-      mv "/out/$PRE.part" "/out/$PRE"
-    ' || fail "could not copy the live SQLite file aside — nothing was replaced"
-  if [ -f "$BACKUP_DIR/$pre_name" ]; then
-    pre_sqlite="$BACKUP_DIR/$pre_name$gpg_ext"
-    encrypt_aside "$BACKUP_DIR/$pre_name" "$pre_sqlite" \
-      || fail "could not encrypt the pre-restore copy — nothing was replaced"
-    log "live SQLite file copied aside: $(basename "$pre_sqlite")"
-  fi
-fi
-[ -n "$pre_db" ] || pre_db=${pre_sqlite:-"(none — the box had no Arctic data)"}
+[ -n "$pre_db" ] || pre_db="(none — the box had no Arctic data)"
 
 # empty_pg — drop and recreate the database, owned by its user. WITH (FORCE)
 # ends any session still attached (app is stopped; a psql someone left open
 # is not).
 empty_pg() {
+  if [ -n "${BOX_POSTGRES:-}" ]; then
+    # On the box server an owner has no CREATEDB and no CONNECT on postgres, so the superuser does it over the
+    # container's socket; the database is shut to the other tenants again and the extensions it had are put back.
+    local exts e
+    # shellcheck disable=SC2016
+    exts=$($DOCKER exec -i "$pg" sh -c 'exec psql -X -U "$POSTGRES_USER" -d "$1" -tAc "SELECT quote_ident(extname) FROM pg_extension WHERE extname <> '"'"'plpgsql'"'"'"' sh "$PG_DB" 2>/dev/null || true)
+    # shellcheck disable=SC2016
+    $DOCKER exec -i "$pg" sh -c 'exec psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres "$@"' sh \
+      -c "DROP DATABASE IF EXISTS \"$PG_DB\" WITH (FORCE)" \
+      -c "CREATE DATABASE \"$PG_DB\" OWNER \"$PG_USER\"" \
+      -c "REVOKE CONNECT, TEMPORARY ON DATABASE \"$PG_DB\" FROM PUBLIC" \
+      -c "GRANT CONNECT ON DATABASE \"$PG_DB\" TO \"$PG_USER\"" || return 1
+    for e in $exts; do
+      # shellcheck disable=SC2016
+      $DOCKER exec -i "$pg" sh -c 'exec psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$1" -c "CREATE EXTENSION IF NOT EXISTS $2"' sh "$PG_DB" "$e" || return 1
+    done
+    return 0
+  fi
   $DOCKER exec -i "$pg" psql -X -q -v ON_ERROR_STOP=1 -U "$PG_USER" -d postgres \
     -c "DROP DATABASE IF EXISTS \"$PG_DB\" WITH (FORCE)" \
     -c "CREATE DATABASE \"$PG_DB\" OWNER \"$PG_USER\""
@@ -318,32 +299,18 @@ empty_pg() {
 
 # ── 4. put the snapshot in ──────────────────────────────────────────────────
 touched=yes
-if [ "$kind" = pg ]; then
-  log "replacing database $PG_DB with $base"
-  empty_pg || fail "could not recreate database $PG_DB"
-  $DOCKER exec -i "$pg" pg_restore -U "$PG_USER" -d "$PG_DB" --no-owner --exit-on-error < "$snap" \
+log "replacing database $PG_DB with $base"
+empty_pg || fail "could not recreate database $PG_DB"
+if [ -n "${BOX_POSTGRES:-}" ]; then
+  # The extension entries are the superuser's (made in empty_pg); the owner restores the rest.
+  # shellcheck disable=SC2016
+  $DOCKER exec -i "$pg" sh -c 'f=$(mktemp) && l=$(mktemp) || exit 1; trap "rm -f \"$f\" \"$l\"" EXIT; cat > "$f" &&
+    pg_restore -l "$f" | grep -Ev "^[0-9]+; [0-9]+ [0-9]+ (EXTENSION|COMMENT - EXTENSION) " > "$l" &&
+    exec pg_restore -U "$1" -d "$2" --no-owner --no-privileges --exit-on-error -L "$l" "$f"' sh "$PG_USER" "$PG_DB" < "$snap" \
     || fail "pg_restore of $base failed"
 else
-  # Owner read off the old file (or the volume root when there is none) and
-  # put back on the new one: the app runs unprivileged and must be able to
-  # open what a root one-off just wrote. No apk here — cp/mv/stat are busybox.
-  log "replacing $DB_NAME in $DATA_VOLUME with $base"
-  $DOCKER run --rm -v "$DATA_VOLUME:/data" -v "$work:/in:ro" -e DB_NAME="$DB_NAME" \
-    -e SNAP="$(basename "$snap")" "$SQLITE_IMAGE" sh -c '
-      set -eu
-      d="/data/$DB_NAME"
-      if [ -f "$d" ]; then o=$(stat -c %u:%g "$d"); else o=$(stat -c %u:%g /data); fi
-      rm -f "$d-wal" "$d-shm"
-      cp "/in/$SNAP" "$d.part"
-      chown "$o" "$d.part"
-      mv -f "$d.part" "$d"
-    ' || fail "could not put the snapshot in place"
-  # The app reads Postgres, and imports the file only into an empty database:
-  # without this, it would boot on the data it had and ignore the restore.
-  if [ -n "$pg" ]; then
-    log "emptying database $PG_DB so the app imports the restored file on its next boot"
-    empty_pg || fail "could not empty database $PG_DB"
-  fi
+  $DOCKER exec -i "$pg" pg_restore -U "$PG_USER" -d "$PG_DB" --no-owner --exit-on-error < "$snap" \
+    || fail "pg_restore of $base failed"
 fi
 
 # ── 5. start ────────────────────────────────────────────────────────────────

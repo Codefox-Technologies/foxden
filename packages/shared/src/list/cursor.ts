@@ -1,25 +1,14 @@
 /**
- * Keyset cursors and page parameters for list endpoints: base64url JSON of
- * `{ k, id }` — the (keyset column, id) position of the last row seen.
- *
- * `k` is the ISO of the keyset column (Corsac: created_at; Pampas:
- * submitted_at for responses, created_at for forms and deliveries), nullable
- * so a `(NULL submitted_at)` row can still be a cursor position under
- * `DESC NULLS LAST`. A product whose keyset column is NOT NULL narrows that in
- * its own wrapper — see `products/corsac/lib/api/pagination.ts`.
- *
- * Written twice before this (Corsac and Pampas, the Pampas copy headed
- * "Ported from Corsac"); the nullable shape is the strict generalisation.
+ * Keyset cursors: base64url JSON of `{ k, id }`, the position of the last row seen. `k` is the ISO of the keyset
+ * column, nullable so a NULL row is still a position under `DESC NULLS LAST`.
  */
 
-/** A decoded cursor position. `k` is an ISO date string, or null. */
+/** `k` is an ISO date string, or null. */
 export type CursorPosition = { k: string | null; id: string };
 
 /**
- * `k` may also arrive as a string already in the form the keyset comparison
- * uses — Culpeo keysets on `created_at::text`, whose microseconds a `Date`
- * would truncate to milliseconds and so re-serve the boundary row. A string is
- * written through unchanged; a `Date` is serialised as ISO, as before.
+ * Pass `k` as a string when the keyset compares text (`created_at::text`): a `Date` would cut its microseconds and
+ * serve the boundary row again. A string is written unchanged; a `Date` as ISO.
  */
 export function encodeCursor(row: { k: Date | string | null; id: string }): string {
   return Buffer.from(

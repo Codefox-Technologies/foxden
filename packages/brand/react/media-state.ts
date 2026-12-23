@@ -1,6 +1,4 @@
-/** Seconds at the component boundary, normalised peaks in [-1, 1].
- * Promoted from Cape's waveform: each drawn column keeps its loudest sample.
- */
+/** Seconds at the component boundary, normalised peaks in [-1, 1]. Each drawn column keeps its loudest sample. */
 export function mediaDuration(duration: number): number {
   return Number.isFinite(duration) ? Math.max(0, duration) : 0;
 }

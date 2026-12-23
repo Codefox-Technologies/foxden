@@ -1,7 +1,6 @@
 import { date, jsonb, pgTable, primaryKey, text, timestamp, unique } from "drizzle-orm/pg-core";
 import { tenants } from "./scope";
 
-/** The business-hours calendar (`02` v4 §4.8). SQL (0007) is normative. */
 export interface WeeklyInterval { day: number; open: string; close: string }
 export interface DayInterval { open: string; close: string }
 

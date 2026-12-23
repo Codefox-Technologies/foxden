@@ -4,7 +4,6 @@ import { leadAction } from "@/lib/voice/inbound";
 
 export const dynamic = "force-dynamic";
 
-/** Plan 04 Phase 1: acknowledge an alert — `alert.acknowledged` and an access-log row, in one engine decision. */
 export async function POST(req: Request, ctx: { params: Promise<{ eventId: string }> }) {
   const { eventId } = await ctx.params;
   if (!/^evt_[A-Za-z0-9]{16}$/.test(eventId)) return Response.json({ code: "not_found" }, { status: 404 });

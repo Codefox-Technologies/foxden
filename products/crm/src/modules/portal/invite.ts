@@ -15,21 +15,12 @@ import { getPartnerDetail } from "@/modules/partners/repository";
 import { portalSetPasswordLink, sendPortalMail } from "./mail";
 
 /**
- * How a Partner Portal account comes into existence (PRD P-1).
- *
- * There is no self-signup, ever. An admin presses "Invite to portal" on the
- * partner detail page, which mints a single-use token; the partner sets a
- * password on first use and the token is burned. The same mechanism serves
- * "forgot password" — one flow, one column pair, one expiry rule.
- *
- * Only the token's hash is stored, under its own key domain, so a database dump
- * yields nothing that can be redeemed and a portal invite can never be
- * interchanged with anything that grants CRM access.
- *
- * See `./auth.ts` for why this module registers no MCP tools.
+ * There is no self-signup: an admin invites, and the single-use token sets a password. "Forgot password"
+ * uses the same columns and expiry. Only the token's hash is stored, under its own key domain, so an
+ * invite can never be interchanged with anything that grants CRM access. No MCP tool for this module; see
+ * `./auth.ts`.
  */
 
-/** An invite is a credential in the post. It should not outlive the week. */
 const INVITE_TTL_MS = LINK_TTL_MS.fennecPortalInvite;
 
 export type InviteRefusal =
@@ -52,24 +43,9 @@ interface PortalInvite {
 }
 
 /**
- * Issue (or re-issue) a portal invite for a partner.
- *
- * Re-inviting an existing account replaces its token, which invalidates the
- * previous one — a resent invite must not leave two live credentials in two
- * inboxes. It deliberately does NOT clear an existing password: re-inviting
- * someone who already signed in is a mistake we should not turn into a lockout.
- *
- * A `pending` partner may be invited — the agreement often lands after the
- * introductions do, and the sign-in gates will hold them out until the
- * partnership is active. A non-referral partner may not: they would be signing
- * in to a room that can never contain anything.
- *
- * **Admins only** — Bastian's answer to the open question. Issuing a portal
- * invite hands an external party keys to a slice of the CRM, so it sits with
- * the same people who already control the sensitive settings rather than with
- * whichever rep happens to own the partner. Enforced here rather than only on
- * the button, so a script or a future caller inherits the rule instead of
- * having to remember it.
+ * Admins only, enforced here and not only on the button. Re-inviting replaces the token, so two live
+ * credentials never sit in two inboxes, and does not clear an existing password, or it would be a lockout.
+ * The partner must be active and of a kind that earns.
  */
 export async function invitePartnerToPortal(
   tx: DbOrTx,
@@ -93,10 +69,10 @@ export async function invitePartnerToPortal(
       .limit(1)
   )[0];
   if (!partner) return { ok: false, refusal: "partner_not_found" };
-  // Only a kind that earns has a portal (the kind's role, migration 0175).
+  // Only a kind that earns has a portal.
   if (!(await kindEarns(tx, partner.kind))) return { ok: false, refusal: "not_a_referral_partner" };
-  // Sign-in admits only an active partnership (`partnerIsAdmissible`), so an invite to a pending or ended one mailed a
-  // link that set a password and then let nobody in (soft-launch test).
+  // Sign-in admits only an active partnership (`partnerIsAdmissible`), so an invite to any other would set a
+  // password and then let nobody in.
   if (partner.status !== "active") return { ok: false, refusal: "partner_not_active" };
 
   const token = generateToken();
@@ -107,8 +83,7 @@ export async function invitePartnerToPortal(
     updatedAt: new Date(),
   };
 
-  // Matched on lower(email) — the expression the uniqueness index is built on —
-  // so an existing account is found whatever case its address was stored in.
+  // Matched on lower(email), the expression the uniqueness index is built on.
   const existing = (
     await tx
       .select({
@@ -123,16 +98,10 @@ export async function invitePartnerToPortal(
 
   let partnerUserId: string;
   if (existing) {
-    // An address already spoken for by a DIFFERENT partner cannot be re-pointed:
-    // an account maps to exactly one partner record, and silently moving it
-    // would hand one partner's history to another.
+    // An account maps to exactly one partner: moving it would hand one partner's history to another.
     if (existing.partnerId !== input.partnerId) return { ok: false, refusal: "email_taken" };
-    // Disabling is a deliberate revocation — someone left the partner firm, or
-    // their account was compromised. Pressing "Invite" must not quietly undo it
-    // and post a working credential to an address we cut off on purpose.
-    // Re-enabling is its own decision, taken explicitly, and only then can an
-    // invite be issued. (Redemption is gated on the same flag, so allowing the
-    // invite here would also contradict that guard.)
+    // Disabling is a deliberate revocation, and "Invite" must not quietly undo it. Re-enabling is its own
+    // decision; redemption is gated on the same flag.
     if (existing.disabledAt) return { ok: false, refusal: "account_disabled" };
     partnerUserId = existing.id;
     await tx
@@ -163,15 +132,9 @@ export async function invitePartnerToPortal(
 }
 
 /**
- * Redeem an invite (or a password reset) and set the password.
- *
- * Single-use is enforced by the database, not by a read-then-write: the token
- * hash and its expiry are part of the UPDATE's own WHERE, so two simultaneous
- * redemptions cannot both succeed and a second use finds nothing to claim.
- *
- * Setting the password revokes every existing session for the account (P-9) —
- * if the reset was a recovery from someone else holding the password, leaving
- * their session alive would defeat the point.
+ * The token hash and its expiry are part of the UPDATE's own WHERE, so two simultaneous redemptions cannot
+ * both succeed. Setting the password revokes every existing session, in case the reset was a recovery from
+ * someone else holding it.
  */
 export async function consumePortalInvite(
   tx: DbOrTx,
@@ -183,8 +146,7 @@ export async function consumePortalInvite(
     return { ok: false, refusal: "password_too_short" };
   }
 
-  // Hash before the claim, so a slow argon2 cannot widen the window in which a
-  // stolen token is still live.
+  // Hash before the claim, so a slow argon2 cannot widen the window in which a stolen token is live.
   const passwordHash = await hashPassword(password);
 
   const claimed = (
@@ -207,8 +169,8 @@ export async function consumePortalInvite(
       .returning({ id: partnerUsers.id })
   )[0];
 
-  // Unknown, expired, already used, or disabled — all one answer, so a stranger
-  // holding a burnt token learns nothing about which it was.
+  // Unknown, expired, already used or disabled are one answer, so a stranger holding a burnt token learns
+  // nothing.
   if (!claimed) return { ok: false, refusal: "invalid_token" };
 
   await revokePartnerSessions(tx, claimed.id);
@@ -223,17 +185,9 @@ export async function consumePortalInvite(
 }
 
 /**
- * Begin a password reset. Returns the token to mail, or null when the address
- * has no account.
- *
- * The caller must answer identically either way: the whole point is that a
- * stranger cannot use this form to discover which addresses are partners. That
- * is why this returns null rather than a refusal — there is nothing for a
- * caller to accidentally render.
- *
- * Deliberately not gated on partner status or kind: a partner whose agreement
- * lapsed can still hold a valid account, and refusing here would be an
- * enumeration signal. The sign-in gates decide who actually gets in.
+ * Returns the token to mail, or null when the address has no account. The caller must answer identically
+ * either way, or a stranger can discover which addresses are partners. Not gated on partner status or kind
+ * for the same reason: the sign-in gates decide who gets in.
  */
 export async function requestPortalPasswordReset(
   tx: DbOrTx,
@@ -280,9 +234,8 @@ export async function requestPortalPasswordReset(
 }
 
 /**
- * Invite someone at a partner to the partner portal and mail them the single-use link (the partner page's Invite
- * form and `invite_partner_to_portal`). `link` is shown once so the person who invited can pass it on by hand;
- * `emailed` is false when mail is off or the provider refused, never implying it was sent.
+ * `link` is shown once so it can be passed on by hand; `emailed` is false when mail is off or the provider
+ * refused.
  */
 export async function invitePartnerAndMail(
   db: Db,

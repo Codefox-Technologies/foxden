@@ -4,19 +4,10 @@ import { TelnyxApiError, type TelnyxApi } from "@/lib/driver/telnyx/api";
 import { desiredApp } from "./plan";
 
 /**
- * Connect and verify (stage 6 B2): does this key, account id and public key
- * belong together, and what is on the account. **Reads only** — nothing is
- * written to Telnyx here, whatever the answer.
- *
- * Telnyx facts relied on (plan 05 B.2): `GET /v2/balance` validates a key (keys
- * have no scopes, so a valid key can do anything); the TeXML Calls list under
- * `/v2/texml/Accounts/{sid}` answers only for the key's own account (the
- * script's account check since slice 2); the webhook public key is shown only in
- * Mission Control, so its shape is all Cape can check before a signed webhook
- * arrives. Rate limits are small (balance 5/s, phone numbers 4/s): one pass is
- * seven sequential GETs, and the shared client waits out a 429.
+ * Reads only. The public key is shown only in Mission Control, so its shape is all Cape can check before a signed
+ * webhook arrives. Sequential on purpose: Telnyx's rate limits are small.
  */
-export const ACCOUNT_SID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const ACCOUNT_SID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export type ConnectRefusal =
   | { code: "public_key_shape"; field: "publicKey" }
@@ -25,8 +16,10 @@ export type ConnectRefusal =
   | { code: "account_not_found"; field: "accountSid"; status: number }
   | { code: "telnyx_unavailable"; status: number | null };
 
-/** `amount` and `currency` are null when the key cannot read the balance (a member's key whose Telnyx role has
- * no billing rights answers 403 on `/v2/balance`, yet places calls; Cape needs the balance only to show it). */
+/**
+ * Null when the key cannot read the balance: a key whose Telnyx role has no billing rights gets a 403, yet places
+ * calls.
+ */
 export interface Balance { amount: string | null; currency: string | null; availableCredit: string | null }
 
 /** Shape first (no request is sent for a malformed value), then the key, then the account under it. */
@@ -61,20 +54,17 @@ export async function verifyTelnyxAccount(api: TelnyxApi, input: { publicKey: st
   return { ok: true, balance };
 }
 
-export interface InventoryApp { id: string; name: string; voiceUrl: string | null; fallbackUrl: string | null; outboundProfileId: string | null;
-  /** Its voice URL is this instance's: the app Cape answers on. */
+interface InventoryApp { id: string; name: string; voiceUrl: string | null; fallbackUrl: string | null; outboundProfileId: string | null;
   matchesInstance: boolean }
-export interface InventoryConnection { id: string; name: string; webhookUrl: string | null; matchesInstance: boolean }
-export interface InventoryProfile { id: string; name: string; enabled: boolean; countries: string[]; dailyLimit: string | null; concurrentLimit: number | null }
-export interface InventoryNumber { id: string; e164: string; connectionId: string | null; connectionName: string | null; status: string | null }
+interface InventoryConnection { id: string; name: string; webhookUrl: string | null; matchesInstance: boolean }
+interface InventoryProfile { id: string; name: string; enabled: boolean; countries: string[]; dailyLimit: string | null; concurrentLimit: number | null }
+interface InventoryNumber { id: string; e164: string; connectionId: string | null; connectionName: string | null; status: string | null }
 export interface Inventory { apps: InventoryApp[]; connections: InventoryConnection[]; profiles: InventoryProfile[]; numbers: InventoryNumber[];
-  /** A list longer than one page of 250 (only the first page is shown). */
   truncated: string[] }
 
 const PAGE = { "page[size]": "250" };
 type Page<T> = { data: T[]; meta?: { total_pages?: number } };
 
-/** Read-only: the account's TeXML apps, credential connections, outbound voice profiles and numbers. */
 export async function telnyxInventory(api: TelnyxApi, baseUrl: string): Promise<Inventory> {
   const truncated: string[] = [];
   const list = async <T>(path: string, name: string): Promise<T[]> => {
@@ -98,4 +88,19 @@ export async function telnyxInventory(api: TelnyxApi, baseUrl: string): Promise<
     connectionId: n.connection_id ? String(n.connection_id) : null, connectionName: n.connection_name ? String(n.connection_name) : null,
     status: n.status ? String(n.status) : null }));
   return { apps, connections, profiles, numbers, truncated };
+}
+
+export const isAccountId = (id: string) => ACCOUNT_SID_SHAPE.test(id);
+
+/** The profile identifies the key holder, who might be an organisation member.
+ * It supplies a candidate only. Always verify access through the TeXML Calls API. */
+export async function profileAccount(api: TelnyxApi): Promise<string | null> {
+  try {
+    const { data } = await api.get<{ data: { user_id?: string } }>("/v2/user_profile");
+    const id = data?.user_id?.toLowerCase();
+    return id && isAccountId(id) ? id : null;
+  } catch (error) {
+    if (error instanceof TelnyxApiError && error.status === 401) throw error;
+    return null;
+  }
 }

@@ -1,18 +1,7 @@
 /**
- * Regenerates the committed PAdES conformance fixture (spec §12.3):
- *
- *   npx tsx scripts/make-conformance-fixture.ts
- *
- * Builds a one-page agreement, stamps a text + signature field (the
- * signature PNG rides through a temp STORAGE_DIR, mirroring
- * stamp.test.ts), appends a hand-built certificate page, CAdES-seals with
- * the committed TEST-ONLY cert (lib/seal/fixtures/test-seal-cert.json),
- * timestamps via the in-process mock TSA, and writes
- * lib/seal/fixtures/conformance.pdf. The committed bytes ARE the fixture:
- * regeneration rewrites them (CMS/TST randomness makes each run differ) —
- * review sees the diff, and lib/seal/conformance.test.ts pins the
- * invariants either way. No database is touched; the certificate data is
- * synthetic and says so on its face.
+ * npx tsx scripts/make-conformance-fixture.ts
+ * Rewrites lib/seal/fixtures/conformance.pdf, sealed with the committed TEST-ONLY certificate and the mock
+ * TSA. Each run differs, because the signature and timestamp are random. No database is touched.
  */
 import { createHash, randomBytes } from "node:crypto";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -24,7 +13,6 @@ import type { FieldRow } from "@/lib/documents/fields";
 const FIXTURES_DIR = join(process.cwd(), "lib", "seal", "fixtures");
 const SIGNING_TIME = new Date("2026-08-17T12:00:00Z");
 
-/** 1×1 PNG (same pre-verified fixture bytes as stamp.test.ts). */
 const PNG_1PX = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
   "base64",
@@ -33,8 +21,7 @@ const PNG_1PX = Buffer.from(
 const sha256hex = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 
 async function main() {
-  // Env before any dynamic app import: storage goes to a temp dir; the DB
-  // URL is a dummy (nothing here queries — the pool never connects).
+  // Before any dynamic app import. The database URL is a dummy: nothing here queries.
   process.env.STORAGE_DIR = mkdtempSync(join(tmpdir(), "corsac-fixture-"));
   process.env.DATABASE_URL ??= "postgres://x/y";
   process.env.APP_SECRET ??= "a".repeat(32);
@@ -60,7 +47,6 @@ async function main() {
     Buffer.from(seal.certificatePem.replace(/-----(?:BEGIN|END)[^-]+-----|\s/g, ""), "base64"),
   );
 
-  // 1 — the one-page source agreement.
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
@@ -79,7 +65,6 @@ async function main() {
   page.drawText("Title:", { x: 61, y: 320, size: 11, font: bold, color: ink });
   const original = Buffer.from(await doc.save());
 
-  // 2 — stamp one text + one drawn-signature field (PNG via storage).
   const imageKey = `signatures/conformance-${randomBytes(4).toString("hex")}.png`;
   await putObject(imageKey, PNG_1PX);
   const base = {
@@ -99,7 +84,6 @@ async function main() {
     fields,
   });
 
-  // 3 — a small synthetic certificate page (no DB: CertificateData by hand).
   const at = (m: number) => new Date(Date.UTC(2026, 7, 17, 11, m, 0));
   const certData: CertificateData = {
     documentId: "doc_conformance",
@@ -135,7 +119,6 @@ async function main() {
   };
   const certPdf = await renderCertificate(certData);
 
-  // 4 — merge + seal + timestamp, exactly the pipeline's assembly order.
   const merged = await PDFDocument.load(stamped);
   const certDoc = await PDFDocument.load(new Uint8Array(certPdf));
   for (const p of await merged.copyPages(certDoc, certDoc.getPageIndices())) merged.addPage(p);

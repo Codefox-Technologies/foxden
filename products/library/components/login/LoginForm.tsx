@@ -4,9 +4,8 @@ import { useEffect, useRef } from "react";
 import { PasswordInput } from "@/packages/brand/react/inputs";
 
 /**
- * Library's password form inside the shared SignInScreen (its `children`, the built-in form's markup). It does two
- * things the shared form cannot yet: it keeps the address a refusal came back with, and it gives the refusal the
- * screen drew the focus, so a screen reader hears it and Tab goes on from there (den-library G7).
+ * Beyond the shared form, it keeps the address a refusal came back with, and gives the refusal the focus,
+ * so a screen reader hears it.
  */
 export function LoginForm({ action, next, email, refused }: { action: string; next?: string; email?: string; refused: boolean }) {
   useEffect(() => {
@@ -22,7 +21,6 @@ export function LoginForm({ action, next, email, refused }: { action: string; ne
       {next && <input type="hidden" name="next" value={next} />}
       <label className="fx-label fx-screen-field">
         Email
-        {/* The first thing a person does here is type their address: the field has the focus, unless a refusal does. */}
         <input className="fx-input fx-input-touch" name="email" type="email" autoComplete="email" defaultValue={email} required autoFocus={!refused} />
       </label>
       <label className="fx-label fx-screen-field">
@@ -37,8 +35,8 @@ export function LoginForm({ action, next, email, refused }: { action: string; ne
 }
 
 /**
- * A refusal rides in the address (`?error=`) because the form is a plain post. Once it is drawn it leaves the address,
- * so a reload is a fresh page rather than the same refusal again.
+ * The refusal is in the address (`?error=`) because the form is a plain post. It leaves once drawn, so a
+ * reload does not show it again.
  */
 function forgetRefusal(): void {
   const url = new URL(window.location.href);
@@ -47,11 +45,7 @@ function forgetRefusal(): void {
   window.history.replaceState(window.history.state, "", url);
 }
 
-/**
- * The set-your-password form (/password/[token]): the new password twice, each with the library's show-and-hide, so a
- * typo is caught here instead of costing a new link. The second must match before the form posts; the server checks
- * the same. A refusal it came back with takes the focus and leaves the address.
- */
+/** The two must match before the form posts; the server checks the same. */
 export function SetPasswordForm({ token, refused }: { token: string; refused: boolean }) {
   const confirm = useRef<HTMLInputElement>(null);
   const password = useRef<HTMLInputElement>(null);

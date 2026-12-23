@@ -8,7 +8,9 @@ import {
 } from "@/common/normalize";
 import { features } from "@/config/env";
 import type { DbOrTx } from "@/db/client";
-import { companies, companyAliases, contacts } from "@/db/schema";
+import { companies, companyAliases, contacts, users } from "@/db/schema";
+import { allowNumbers, flaggedBy } from "@/modules/calls/blocked-numbers";
+import { restoreUnsubscribe } from "@/modules/messaging/unsubscribe";
 import { pruneSiteContacts } from "@/modules/companies/sites";
 import { workDomain } from "@/modules/companies/website-from-email";
 import {
@@ -20,7 +22,7 @@ import { relinkOrphanCalls } from "@/modules/calls/attribution";
 import { enqueueJob } from "@/modules/jobs/service";
 import { announceIfClient } from "@/modules/library/events";
 import { rekeyLeads } from "@/modules/milestones/service";
-import { resolveLeadSource, setSetting, SettingsError } from "@/modules/settings/registry";
+import { resolveLeadSource, SettingsError } from "@/modules/settings/registry";
 import { isOfferedOption } from "@/modules/settings/option-lists";
 import { findDuplicate } from "./dedup";
 import { DuplicateContactError } from "./dedup";
@@ -30,12 +32,11 @@ import {
 } from "./repository";
 import type { ContactInput, ContactPatch } from "./validation";
 
-/** A refusal for the person editing a contact, read verbatim by the forms and MCP. */
+/** Read verbatim by the forms and MCP. */
 
 /**
- * A contact who now has an address gets their last 90 days of mail from every
- * connected mailbox, once per provider that is on. The Google key is the one
- * it always was, so a job already queued is not queued again.
+ * The last 90 days of mail from every connected mailbox, once per provider that is on. Keep the Google
+ * key, so a job already queued is not queued again.
  */
 async function enqueueMailBackfill(tx: DbOrTx, contactId: string): Promise<void> {
   if (features.google()) {
@@ -71,8 +72,7 @@ export async function findOrCreateCompany(
     normalizedName: normalized,
     website: extra.website ?? null,
   });
-  // Born with a website → scrape its brand kit off the critical path (free —
-  // our own HTTP, no vendor credits). Covers extension company captures too.
+  // Born with a website: scrape its brand kit off the critical path (free, no vendor credits).
   if (extra.website) await enqueueJob(tx, "company.brand_kit", { companyId: id });
   // With client documents in Library, a new client is told to it (modules/library/events.ts).
   await announceIfClient(tx, id);
@@ -80,10 +80,9 @@ export async function findOrCreateCompany(
 }
 
 /**
- * A person with a work address at a company that has no website: that domain
- * may be its website, and the brand-kit job decides (website-from-email.ts).
- * Once per company and domain, so an import of twenty colleagues reads the
- * site once rather than twenty times.
+ * A person's work domain may be the website of a company that has none; the brand-kit job decides
+ * (website-from-email.ts). Once per company and domain, so an import of twenty colleagues reads the site
+ * once.
  */
 async function queueWebsiteFromPeople(tx: DbOrTx, companyId: string | null | undefined, email: string | null | undefined) {
   const domain = workDomain(email);
@@ -93,35 +92,23 @@ async function queueWebsiteFromPeople(tx: DbOrTx, companyId: string | null | und
   await enqueueJob(tx, "company.brand_kit", { companyId, fromPeople: true }, { idempotencyKey: `website-from-people:${companyId}:${domain}` });
 }
 
-/**
- * Create-or-merge by normalized email / E.164 phone (dedup, house rule).
- * On merge, fills blanks on the existing contact but never overwrites
- * user-entered data with webhook data.
- */
+/** By normalized email / E.164 phone. On merge, fills blanks but never overwrites user-entered data. */
 export async function createOrMergeContact(
   tx: DbOrTx,
   input: ContactInput,
-  // `attributeHistory` (opt-in) runs the retroactive call relink + Gmail
-  // backfill when a contact is born with / first gains a phone/email. Off by
-  // default so bulk imports (thousands of cold rows) don't scan calls per row or
-  // enqueue a Gmail-backfill storm; the interactive single-add paths pass true.
-  // `onDuplicate` defaults to "merge" (the historical fill-blanks fold) so every
-  // untouched caller behaves exactly as before. In "reject" mode the full
-  // identity check runs (email / mobile / person+company) and a hit throws a
-  // DuplicateContactError — unless `allowDuplicate` is set (the "not a duplicate,
-  // create anyway" override), which inserts fresh and audits the decision.
+  // `attributeHistory` runs the retroactive call relink and mail backfill when a contact first gains a phone
+  // or email. Off by default, so a bulk import does not enqueue a storm; the interactive single-add paths
+  // pass true.
+  // `onDuplicate` defaults to "merge" (fill blanks). "reject" runs the full identity check and throws a
+  // DuplicateContactError on a hit, unless `allowDuplicate`, which inserts fresh and audits the decision.
   opts: {
     actorUserId?: string | null;
     attributeHistory?: boolean;
     onDuplicate?: "merge" | "reject";
     allowDuplicate?: boolean;
     /**
-     * The company's own site, when the intake collected one. It belongs to the
-     * COMPANY rather than the contact, which is why it rides here rather than on
-     * `ContactInput` — and why it was silently dropped before: the website lead
-     * has carried a `website` key since the contact form shipped and this is the
-     * first path that passes it on. Only used when the company is created; an
-     * existing company's site is never overwritten from an external form.
+     * It belongs to the COMPANY rather than the contact. Only used when the company is created: an existing
+     * company's site is never overwritten from an external form.
      */
     companyWebsite?: string | null;
   } = {},
@@ -130,17 +117,14 @@ export async function createOrMergeContact(
   const normalizedPhone = normalizePhone(input.phone);
   const leadSource = await resolveLeadSource(tx, input.leadSource);
 
-  // Duplicate gate (reject mode only): decide before touching anything.
+  // Reject mode only: decide before touching anything.
   let overrideAudit: { matchedContactId: string; reason: string } | null = null;
   let flagAudit: { matchedContactId: string } | null = null;
   if (opts.onDuplicate === "reject") {
     const dup = await findDuplicate(tx, input);
     if (dup.verdict === "reject") {
-      // Email and mobile are hard, DB-enforced identities (unique partial indexes
-      // on normalized_email / normalized_phone), so there is no "create anyway"
-      // for them — a second row with the same email or mobile is impossible, and
-      // forcing the insert would only raise a raw unique-violation. Only a fuzzy
-      // person+company match can be overridden.
+      // Email and mobile are DB-enforced identities, so there is no "create anyway" for them. Only a fuzzy
+      // person and company match can be overridden.
       if (!opts.allowDuplicate || dup.match.reason !== "person_company") {
         throw new DuplicateContactError(dup.match);
       }
@@ -150,7 +134,7 @@ export async function createOrMergeContact(
     }
   }
 
-  // In reject mode we never fold into an existing row — we reject or insert fresh.
+  // In reject mode we never fold into an existing row: we reject or insert fresh.
   const existing =
     opts.onDuplicate === "reject"
       ? null
@@ -188,9 +172,10 @@ export async function createOrMergeContact(
     if (input.doNotCall && !existing.doNotCall) patch.doNotCall = true;
     if (existing.archivedAt) patch.archivedAt = null;
     await tx.update(contacts).set(patch).where(eq(contacts.id, existing.id));
+    await restoreUnsubscribe(tx, existing.id, patch.normalizedEmail);
     if (patch.companyId) await rekeyLeads(tx, { contactId: existing.id });
-    // A prior lead that just gained a phone/email: pull in calls placed to that
-    // number before we knew them, and backfill their earlier mail (opt-in).
+    // A lead that just gained a phone or email: pull in calls placed to that number before we knew them, and
+    // backfill their mail.
     if (opts.attributeHistory) {
       if (patch.normalizedPhone) await relinkOrphanCalls(tx, existing.id, patch.normalizedPhone);
       if (patch.normalizedEmail) await enqueueMailBackfill(tx, existing.id);
@@ -229,9 +214,11 @@ export async function createOrMergeContact(
     notes: input.notes ?? null,
     doNotCall: input.doNotCall ?? false,
   });
+  // Every way of adding somebody comes through here: an address that said no before its person was deleted
+  // still says it.
+  await restoreUnsubscribe(tx, id, normalizedEmail);
 
-  // Record the override / flag decision so a "create anyway" (or a same-name
-  // colleague let through) is always traceable to who and to which record.
+  // So a "create anyway" (or a same-name colleague let through) is traceable to who and to which record.
   if (overrideAudit) {
     await writeAudit(tx, {
       actorUserId: opts.actorUserId ?? null,
@@ -267,8 +254,7 @@ export async function createOrMergeContact(
     source: input.source,
   });
 
-  // Retroactive attribution (opt-in): link calls placed to this number before
-  // the CRM knew them, and backfill their prior mail (both matched by identity).
+  // Link calls placed to this number before the CRM knew them, and backfill their prior mail.
   if (opts.attributeHistory) {
     if (normalizedPhone) await relinkOrphanCalls(tx, id, normalizedPhone);
     if (normalizedEmail) await enqueueMailBackfill(tx, id);
@@ -286,25 +272,22 @@ export async function updateContact(
   id: string,
   patch: ContactPatch,
   actorUserId: string,
-  // `attributeHistory` (opt-in, same contract as createOrMergeContact) runs the
-  // retroactive call relink + Gmail backfill when this update fills a
-  // previously-blank phone/email. Interactive single-record edits pass true;
-  // bulk enrich leaves it off so it can't storm the worker.
+  // Runs the call relink and mail backfill when this update fills a blank phone or email. Interactive edits
+  // pass true; bulk enrich leaves it off so it can't storm the worker.
   opts: { attributeHistory?: boolean } = {},
 ): Promise<void> {
   const before = (await tx.select().from(contacts).where(eq(contacts.id, id)).limit(1))[0];
   if (!before) throw new Error("Contact not found");
   const leadSource = await resolveLeadSource(tx, patch.leadSource, before.leadSource);
-  // A language from the instance's list (PLAT-15); the person's own stays, even once archived.
+  // A language from the instance's list; the person's own stays, even once archived.
   if (patch.preferredLanguage !== undefined && patch.preferredLanguage !== before.preferredLanguage && !(await isOfferedOption(tx, "language", patch.preferredLanguage))) {
     throw new SettingsError(`“${patch.preferredLanguage}” is not a language on this instance's list; list_picklists names them.`);
   }
 
   const normalizedEmail = patch.email !== undefined ? normalizeEmail(patch.email) : undefined;
   const normalizedPhone = patch.phone !== undefined ? normalizePhone(patch.phone) : undefined;
-  // An email and a mobile each belong to one person (unique indexes). Taking
-  // one somebody else holds used to fail as a bare constraint violation, which
-  // the forms and MCP could only call "Update failed".
+  // An email and a mobile each belong to one person (unique indexes): said in words rather than as a bare
+  // constraint violation.
   for (const [label, column, value, current, raw] of [
     ["email", contacts.normalizedEmail, normalizedEmail, before.normalizedEmail, patch.email],
     ["mobile", contacts.normalizedPhone, normalizedPhone, before.normalizedPhone, patch.phone],
@@ -342,8 +325,7 @@ export async function updateContact(
       ...(patch.directPhone !== undefined ? { directPhone: patch.directPhone ?? null } : {}),
       ...(patch.jobTitle !== undefined ? { jobTitle: patch.jobTitle ?? null } : {}),
       ...(patch.linkedinUrl !== undefined ? { linkedinUrl: patch.linkedinUrl ?? null } : {}),
-      // `|| null`, not `?? null`: "" is the form's blank "—" option and has to
-      // land as NULL, or the column keeps an empty string the enum can't mean.
+      // `|| null`, not `?? null`: "" is the form's blank option and has to land as NULL.
       ...(leadSource !== undefined ? { leadSource: leadSource || null } : {}),
       ...(patch.vertical !== undefined ? { vertical: patch.vertical ?? null } : {}),
       ...(patch.companySize !== undefined ? { companySize: patch.companySize || null } : {}),
@@ -357,6 +339,10 @@ export async function updateContact(
       updatedAt: new Date(),
     })
     .where(eq(contacts.id, id));
+  await restoreUnsubscribe(tx, id, normalizedEmail);
+  // Allowing calls again covers a refusal Cape sent for a line of their own, never the switchboard they
+  // share.
+  if (patch.doNotCall === false) await allowCalls(tx, [patch.phone ?? before.phone, patch.directPhone ?? before.directPhone], actorUserId, id);
 
   const photoCompanyId = companyId === undefined ? before.companyId : companyId;
   const emailChanged = patch.email !== undefined && normalizedEmail !== before.normalizedEmail;
@@ -376,14 +362,13 @@ export async function updateContact(
     await queueWebsiteFromPeople(tx, photoCompanyId, patch.email !== undefined ? patch.email : before.email);
   }
 
-  // Their old employer's sites are not theirs any more. See `pruneSiteContacts`:
-  // this is the one place a contact changes company from the forms, the lead
-  // modal and MCP `update_contact` alike, so the invariant is repaired once.
+  // Their old employer's sites are not theirs any more (`pruneSiteContacts`). Every way a contact changes
+  // company comes through here.
   if (companyId !== undefined && before.companyId && companyId !== before.companyId) {
     await pruneSiteContacts(tx, { contactId: id, fromCompanyId: before.companyId, actorUserId });
   }
-  // Their leads with no company of their own now count for this one in the
-  // milestone log, rows already written included.
+  // Their leads with no company of their own now count for this one in the milestone log, rows already
+  // written included.
   if (companyId) await rekeyLeads(tx, { contactId: id });
 
   await writeAudit(tx, {
@@ -395,43 +380,34 @@ export async function updateContact(
     after: { ...patch, ...(leadSource !== undefined ? { leadSource } : {}) },
   });
 
-  // A previously-blank phone/email just got filled on an existing contact (a rep
-  // edits it in, or Lusha fill-blanks enrichment): pull in calls placed to that
-  // number before we knew them, and backfill their earlier mail — the same hook
-  // the create/merge paths carry. Opt-in so bulk enrich can't storm the worker;
-  // guarded on the field having been blank, so ordinary edits are a no-op.
+  // Opt-in so bulk enrich can't storm the worker; guarded on the field having been blank, so ordinary edits
+  // are a no-op.
   if (opts.attributeHistory) {
     if (!before.phone && normalizedPhone) await relinkOrphanCalls(tx, id, normalizedPhone);
     if (!before.email && normalizedEmail) await enqueueMailBackfill(tx, id);
   }
 }
 
-/**
- * Set the company-match trigram threshold (0–1) — the tunable that decides how
- * similar two company names must be to count as the same company. Persisted in
- * app_settings so it takes effect WITHOUT a deploy. Admin-gated at the call site.
- *
- * The validation, the upsert and the audit row are the settings registry's now,
- * which is why this reads as a one-liner: this knob was the prototype for the
- * registry, and running it through the same path is what stops the next knob
- * from being a second copy of what used to be here. Name and signature are
- * unchanged: the settings page and its action still call exactly this (MCP
- * writes the key through `set_setting`).
- */
-export async function setCompanyMatchThreshold(
-  tx: DbOrTx,
-  value: number,
-  actorUserId: string,
-): Promise<void> {
-  await setSetting(tx, "company_match_threshold", value, actorUserId);
+/** Lifts the refusal that covers everyone on the switchboard. */
+export async function allowSwitchboard(tx: DbOrTx, contactId: string, actorUserId: string): Promise<void> {
+  const [contact] = await tx.select({ hqPhone: contacts.hqPhone }).from(contacts).where(eq(contacts.id, contactId)).limit(1);
+  if (!contact) throw new ContactError("Contact not found");
+  await allowCalls(tx, [contact.hqPhone], actorUserId);
+}
+
+/** A data provider's flag is lifted only by somebody who can manage Fennec, whichever way it is asked. */
+async function allowCalls(tx: DbOrTx, numbers: Array<string | null>, actorUserId: string, contactId?: string): Promise<void> {
+  const provider = await flaggedBy(tx, numbers, contactId ?? "");
+  if (provider) {
+    const [actor] = await tx.select({ role: users.role }).from(users).where(eq(users.id, actorUserId)).limit(1);
+    if (actor?.role !== "admin") throw new ContactError(`A data provider (${provider}) flagged this number as do not call. Somebody who can manage Fennec can allow calls.`);
+  }
+  await allowNumbers(tx, numbers, actorUserId, contactId);
 }
 
 /**
- * Record a curated company alias — the manual answer for the cases automatic
- * matching gets wrong ("Big Blue" → IBM). Stored NORMALIZED so it collides with
- * an incoming name exactly the way dedup layer 4 looks it up. Idempotent:
- * re-adding the same (alias, company) pair is a no-op. Admin-gated at the call
- * site. Curated by admins today; opening it to sales = drop that gate.
+ * Stored NORMALIZED so it collides with an incoming name the way dedup layer 4 looks it up. Idempotent.
+ * Admin-gated at the call site.
  */
 export async function addCompanyAlias(
   tx: DbOrTx,
@@ -451,7 +427,7 @@ export async function addCompanyAlias(
     .values({ id: newId("cal"), alias, companyId: input.companyId, createdBy: actorUserId })
     .onConflictDoNothing({ target: [companyAliases.alias, companyAliases.companyId] })
     .returning({ id: companyAliases.id });
-  if (!row) return { id: null, created: false }; // pair already recorded
+  if (!row) return { id: null, created: false };
   await writeAudit(tx, {
     actorUserId,
     action: "company_alias.added",
@@ -462,11 +438,7 @@ export async function addCompanyAlias(
   return { id: row.id, created: true };
 }
 
-/**
- * Remove a curated alias, keyed on the (normalized alias, company) pair — the
- * natural key both the settings screen and the MCP tool can produce without an
- * id. Throws cleanly when the pair isn't there. Admin-gated at the call site.
- */
+/** Keyed on the (normalized alias, company) pair. Throws when it isn't there. Admin-gated at the call site. */
 export async function removeCompanyAlias(
   tx: DbOrTx,
   input: { alias: string; companyId: string },
@@ -497,14 +469,8 @@ export async function archiveContact(
     .update(contacts)
     .set({ archivedAt: new Date(), updatedAt: new Date() })
     .where(eq(contacts.id, id));
-  // Fields linking to them are cleared, as for a deleted record (Corwin); unarchiving does not bring them back.
+  // Fields linking to them are cleared, as for a deleted record; unarchiving does not bring them back.
   await relinkRelations(tx, "contact", [id], null, actorUserId);
-  // Their sequences stop now, as the archive dialog says, rather than at the next due step (soft-launch test:
-  // the enrolment read Active for days; the tick would have stopped it without sending).
-  // Loaded here: sequences/service reaches back to this module through messaging, and a static import changed the
-  // order the lead services load in.
-  const { stopEnrollments } = await import("@/modules/sequences/service");
-  await stopEnrollments(tx, { contactId: id }, "contact_archived");
   await writeAudit(tx, {
     actorUserId,
     action: "contact.archived",

@@ -1,13 +1,13 @@
+import { BULK_LIMIT } from "@/modules/bulk/service";
 import { ToolInputError } from "../errors";
 import type { CrmWriteLayer } from "../server";
 import { PARTNER_KIND_KEY, customFieldsInput, jsonContent } from "../tool-kit";
-import { BULK_LIMIT } from "@/modules/bulk/service";
 import { STAGE_KEY } from "@/modules/leads/stage-roles";
 import { MOVED_BY, NEXT_STEPS, SETTABLE_OUTCOMES } from "@/modules/meetings/rules";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolServer as McpServer } from "../registry";
 import { z } from "zod/v3";
 
-/** Lifecycle writes (all-user): the delete, archive, revoke and disable buttons a member has in the UI. */
+/** All-user: the delete, archive, revoke and disable buttons a member has in the UI. */
 export function registerLifecycleWrites(server: McpServer, write: CrmWriteLayer): void {
   server.registerTool(
     "archive_contact",
@@ -35,7 +35,7 @@ export function registerLifecycleWrites(server: McpServer, write: CrmWriteLayer)
     async (args) => jsonContent(await write.unarchiveContact(args)),
   );
 
-  // Anselm: an off switch for the new-lead alerts; the team's is set_setting new_lead_alerts.
+  // The team's switch is set_setting new_lead_alerts.
   server.registerTool(
     "set_my_alerts",
     {
@@ -76,9 +76,11 @@ export function registerLifecycleWrites(server: McpServer, write: CrmWriteLayer)
         "Change a partnership lead's kind, nature of the partnership, its region, its owner or its own fields " +
         "(customFields, keys from list_fields partner_lead), as its page's Edit, owner menu and Fields card do. " +
         "Only the fields you pass change; an empty string clears one. The " +
-        "person's own details are update_contact's.",
+        "person's own details are update_contact's. status moves it between its working statuses, as the page's stage journey does; converted and " +
+        "disqualified are refused: convert one with convert_partner_lead, drop one with disqualify_partner_lead.",
       inputSchema: {
         partnerLeadId: z.string().describe("Partnership lead id (plead_…), from list_partner_leads"),
+        status: z.string().min(1).max(40).optional().describe("A working status key from list_picklists partner_lead_status"),
         partnershipNature: z.string().max(5000).optional(),
         kind: PARTNER_KIND_KEY().optional(),
         location: z.string().max(200).optional(),
@@ -86,25 +88,11 @@ export function registerLifecycleWrites(server: McpServer, write: CrmWriteLayer)
         customFields: customFieldsInput(),
       },
     },
-    async (args) => jsonContent(await write.updatePartnerLead(args)),
-  );
-
-  server.registerTool(
-    "advance_partner_lead_status",
-    {
-      title: "Move a partnership lead's stage",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      description:
-        "Move a partnership lead between its working statuses (new and contacted out of the box, and any a " +
-        "manager added: list_picklists partner_lead_status), as its page's stage journey does. Converted and " +
-        "disqualified leads are terminal and refused, and so is moving to either: convert one with " +
-        "convert_partner_lead, drop one with disqualify_partner_lead. Audited, and on the person's activity.",
-      inputSchema: {
-        partnerLeadId: z.string().describe("Partnership lead id (plead_…), from list_partner_leads"),
-        to: z.string().min(1).max(40).describe("A working status key from list_picklists partner_lead_status"),
-      },
+    async ({ status, ...rest }) => {
+      const moved = status === undefined ? {} : await write.advancePartnerLeadStatus({ partnerLeadId: rest.partnerLeadId, to: status });
+      const updated = Object.keys(rest).length > 1 ? await write.updatePartnerLead(rest) : {};
+      return jsonContent({ ok: true, ...moved, ...updated });
     },
-    async (args) => jsonContent(await write.advancePartnerLeadStatus(args)),
   );
 
   server.registerTool(
@@ -118,20 +106,6 @@ export function registerLifecycleWrites(server: McpServer, write: CrmWriteLayer)
       inputSchema: { partnerId: z.string().describe("Partner id (prt_…), from list_partners") },
     },
     async (args) => jsonContent(await write.removePartnerAgreementFile(args)),
-  );
-
-  server.registerTool(
-    "revoke_mcp_key",
-    {
-      title: "Revoke my API key",
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
-      description:
-        "Revoke one of YOUR OWN API keys (the browser extension's credential) by id (Settings -> API keys). Another " +
-        "user's key, or one already revoked, revokes nothing ({ ok: false }). " +
-        "Pass confirm equal to keyId.",
-      inputSchema: { keyId: z.string().describe("Your API key id (mak_…), from list_my_mcp_keys") },
-    },
-    async (args) => jsonContent(await write.revokeMcpKey(args)),
   );
 
   server.registerTool(
@@ -150,29 +124,17 @@ export function registerLifecycleWrites(server: McpServer, write: CrmWriteLayer)
   );
 
   server.registerTool(
-    "disconnect_google",
+    "revoke_mcp_key",
     {
-      title: "Disconnect my Google account",
+      title: "Revoke my API key",
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
       description:
-        "Remove YOUR Google connection (Gmail sync); the same as Disconnect in " +
-        'settings. Pass confirm equal to "disconnect_google".',
-      inputSchema: {},
+        "Revoke one of YOUR OWN API keys (the browser extension's credential) by id (Settings -> API keys). Another " +
+        "user's key, or one already revoked, revokes nothing ({ ok: false }). " +
+        "Pass confirm equal to keyId.",
+      inputSchema: { keyId: z.string().describe("Your API key id (mak_…), from list_my_mcp_keys") },
     },
-    async () => jsonContent(await write.disconnectGoogle()),
-  );
-
-  server.registerTool(
-    "disconnect_microsoft",
-    {
-      title: "Disconnect my Microsoft 365 account",
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
-      description:
-        "Remove YOUR Microsoft 365 connection (Outlook mail and calendar sync), the same as Disconnect in " +
-        'settings. What it already synced stays on the timelines. Pass confirm equal to "disconnect_microsoft".',
-      inputSchema: {},
-    },
-    async () => jsonContent(await write.disconnectMicrosoft()),
+    async (args) => jsonContent(await write.revokeMcpKey(args)),
   );
 
   server.registerTool(
@@ -192,6 +154,21 @@ export function registerLifecycleWrites(server: McpServer, write: CrmWriteLayer)
   );
 
   server.registerTool(
+    "disconnect_mailbox",
+    {
+      title: "Disconnect my Google or Microsoft account",
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+      description:
+        "Remove YOUR own Google (Gmail and calendar) or Microsoft 365 (Outlook and calendar) connection, the same as Disconnect in " +
+        "settings. What it already synced stays on the timelines. Pass confirm equal to provider.",
+      inputSchema: {
+        provider: z.enum(["google", "microsoft"]),
+      },
+    },
+    async ({ provider }) => jsonContent(provider === "google" ? await write.disconnectGoogle() : await write.disconnectMicrosoft()),
+  );
+
+  server.registerTool(
     "assign_leads",
     {
       title: "Assign leads",
@@ -207,26 +184,6 @@ export function registerLifecycleWrites(server: McpServer, write: CrmWriteLayer)
       },
     },
     async (args) => jsonContent(await write.assignLeads(args)),
-  );
-
-  server.registerTool(
-    "advance_leads_status",
-    {
-      title: "Advance leads status",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      description:
-        `Move up to ${BULK_LIMIT} leads to one working stage at once: the list's Move to stage… on a selection. ` +
-        "Each lead moves as advance_lead_status would, on its own, with the stage's required fields; a lead that is " +
-        "refused (converted, disqualified, parked, a required field blank) is left where it was and the rest still " +
-        "move. A move back is recorded as unanswered, and no Sat meeting is written: for the meeting-held stage with " +
-        "the day it happened, use advance_lead_status per lead. Returns how many moved and were refused, with each " +
-        "refusal's reason once.",
-      inputSchema: {
-        leadIds: z.array(z.string()).min(1).max(BULK_LIMIT).describe("Lead ids (lead_…), from list_leads"),
-        to: z.string().min(1).max(40).describe("The working stage's key, from list_lead_stages"),
-      },
-    },
-    async (args) => jsonContent(await write.advanceLeadsStatus(args)),
   );
 
   server.registerTool(
@@ -427,7 +384,7 @@ export function registerLifecycleWrites(server: McpServer, write: CrmWriteLayer)
         openWorldHint: false,
       },
       description:
-        "Record what happened at a discovery meeting (from list_lead_meetings), or confirm " +
+        "Record what happened at a discovery meeting (from list_discovery_meetings), or confirm " +
         "Fennec's suggestion. sat and no_show are refused until the meeting has started. " +
         "sat: the lead moves to the meeting-held stage dated at the meeting's " +
         "start, and the company counts as sat. no_show or cancelled: the lead stays at the " +
@@ -436,7 +393,7 @@ export function registerLifecycleWrites(server: McpServer, write: CrmWriteLayer)
         "nurture (the lead moves to " +
         "the parked stage; reason required, comeBackAt optional raises a task for the owner that day) " +
         "or drop_out (the lead is disqualified; reasonCode required, reason optional); nurture is refused while " +
-        "the parked stage is archived (list_lead_meetings' nextSteps). drop_out " +
+        "the parked stage is archived (list_discovery_meetings' nextSteps). drop_out " +
         "takes the lead out of the queue for good: confirm with your user, then send confirm " +
         "repeating the meetingId (refused without it). " +
         "Offer the meeting's nextStepDefault first. A converted or disqualified lead takes no " +
@@ -450,7 +407,7 @@ export function registerLifecycleWrites(server: McpServer, write: CrmWriteLayer)
         "Changing an earlier outcome re-works the " +
         "meeting's milestone rows. Returns { ok, rescheduledToId, rebookTaskId }.",
       inputSchema: {
-        meetingId: z.string().describe("Meeting id (mtg_…), from list_lead_meetings"),
+        meetingId: z.string().describe("Meeting id (mtg_…), from list_discovery_meetings"),
         outcome: z.enum(SETTABLE_OUTCOMES),
         nextStep: z
           .enum(NEXT_STEPS)
@@ -472,8 +429,7 @@ export function registerLifecycleWrites(server: McpServer, write: CrmWriteLayer)
       },
     },
     async ({ confirm, ...args }) => {
-      // Drop out disqualifies the lead, as disqualify_lead does, so it alone is
-      // gated; every other outcome saves as it is.
+      // Drop out disqualifies the lead, as disqualify_lead does, so it alone is gated.
       if (args.nextStep === "drop_out" && confirm !== args.meetingId) {
         throw new ToolInputError(
           `drop_out disqualifies the lead: call again with confirm set to "${args.meetingId}".`,
@@ -495,7 +451,7 @@ export function registerLifecycleWrites(server: McpServer, write: CrmWriteLayer)
       },
       description:
         "Remove a discovery meeting added by mistake (the wrong date or the wrong lead), from " +
-        "list_lead_meetings. Only an upcoming or not recorded meeting with no outcome recorded " +
+        "list_discovery_meetings. Only an upcoming or not recorded meeting with no outcome recorded " +
         "by a person, and that no recorded reschedule points to, can be removed (a suggested " +
         "reschedule to it is taken back); record an outcome on any other. " +
         "The booked discovery it proved, and the earlier steps that filled in, stop counting. " +
@@ -503,7 +459,7 @@ export function registerLifecycleWrites(server: McpServer, write: CrmWriteLayer)
         "meeting was what booked it. A lead this meeting brought out of nurture goes back to " +
         "nurture, its come-back task open again. Audited discovery_meeting.removed. Returns { ok }.",
       inputSchema: {
-        meetingId: z.string().describe("Meeting id (mtg_…), from list_lead_meetings"),
+        meetingId: z.string().describe("Meeting id (mtg_…), from list_discovery_meetings"),
       },
     },
     async (args) => jsonContent(await write.removeLeadMeeting(args)),

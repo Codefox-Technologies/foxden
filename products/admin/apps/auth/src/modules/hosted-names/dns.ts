@@ -1,48 +1,40 @@
 import { isLabelShaped, isPublicIpv4 } from "./policy";
 
 /**
- * Where a hosted name's records are written — a port with one adapter.
- *
- * The records live at the DNS provider and never in this service (Admin's
- * invariant 1): an outage here stops names being given out and released, and
- * every name already given keeps resolving. Each name is two A records in the
- * zone, `<label>.<sub>` and `*.<label>.<sub>` (`sub` is `hosted` for
- * `hosted.codefox.ai` in `codefox.ai`), so `crm.<label>.hosted.codefox.ai` and
- * the rest resolve too.
+ * The records live at the DNS provider and never here, so an outage of this service leaves every name already
+ * given resolving. Each name is two A records, `<label>.<sub>` and `*.<label>.<sub>`.
  */
 export interface HostedDns {
-  /** Point both records at `ipv4`, replacing whatever they held. Idempotent. */
+  /** Replaces whatever both records held. Idempotent. */
   upsert(label: string, ipv4: string): Promise<void>;
-  /** Delete both records. A record that is already gone is success. */
+  /** A record that is already gone is success. */
   remove(label: string): Promise<void>;
 }
 
-/** GoDaddy's minimum, and short enough that a released name stops resolving within minutes. */
+/** GoDaddy's minimum. */
 export const HOSTED_TTL = 600;
 
 /**
- * A refusal or a provider failure. The message names the record and the
- * status, and is built from nothing that could hold the credential — never
- * a header, never the provider's error text, never a caught error's message.
+ * The message names the record and the status, and is built from nothing that could hold the credential: never
+ * a header, the provider's error text or a caught error's message.
  */
 export class DnsError extends Error {
   override name = "DnsError";
+  readonly status: number | null;
   constructor(
     message: string,
-    readonly status: number | null = null,
+    status: number | null = null,
   ) {
     super(message);
+    this.status = status;
   }
 }
 
 const DNS_NAME = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/;
 
 /**
- * The two record names for a label, or a `DnsError` — the adapter's hard
- * guard. Nothing but `<label>.<sub>` and `*.<label>.<sub>` for a label this
- * service could have issued is ever written or deleted, so no input can make
- * it touch the zone apex, `admin`, `_acme-challenge` or anything else under
- * codefox.ai.
+ * The adapter's hard guard: nothing but `<label>.<sub>` and `*.<label>.<sub>` is ever written or deleted, so
+ * no input can touch the zone apex, `admin` or `_acme-challenge`.
  */
 export function recordNames(label: string, sub: string): [string, string] {
   if (!isLabelShaped(label)) throw new DnsError("refused: not a hosted-name label");
@@ -55,14 +47,11 @@ export function recordNames(label: string, sub: string): [string, string] {
 }
 
 export interface GoDaddyOptions {
-  /** The zone GoDaddy holds, `codefox.ai`. */
   zone: string;
-  /** The hosted names' parent inside it, `hosted`. */
   sub: string;
   /**
-   * A Personal Access Token scoped to `domains.dns:update` + `domains.domain:read` (sent as Bearer) — the one to
-   * use: GoDaddy is retiring the classic key pair for its Domains API in 2026, and the pair acts for the whole
-   * account. The classic `sso-key` pair is accepted only as a fallback.
+   * A token scoped to `domains.dns:update` and `domains.domain:read`. The classic key pair acts for the whole
+   * account and is only a fallback.
    */
   credential: { pat: string } | { apiKey: string; apiSecret: string };
   fetch: (input: string, init: RequestInit) => Promise<Response>;
@@ -72,7 +61,6 @@ export interface GoDaddyOptions {
 const GODADDY_API = "https://api.godaddy.com/v1";
 const GODADDY_TIMEOUT_MS = 10_000;
 
-/** GoDaddy's v1 records API — the one adapter. */
 export function godaddyDns(options: GoDaddyOptions): HostedDns {
   if (!DNS_NAME.test(options.zone) || !options.zone.includes(".") || !DNS_NAME.test(options.sub)) {
     throw new Error("godaddyDns: zone and sub must be lowercase DNS names");
@@ -95,8 +83,7 @@ export function godaddyDns(options: GoDaddyOptions): HostedDns {
         signal: AbortSignal.timeout(options.timeoutMs ?? GODADDY_TIMEOUT_MS),
       });
     } catch (error) {
-      // The caught error's own message is not used: it is the fetch
-      // implementation's text, and nothing promises it leaves the request out.
+      // The caught error's message is not used: nothing promises it leaves the request out.
       const kind = error instanceof Error && error.name === "TimeoutError" ? "timed out" : "unreachable";
       throw new DnsError(`GoDaddy ${kind} on ${method} A ${name}`);
     }
@@ -132,9 +119,8 @@ export function godaddyDns(options: GoDaddyOptions): HostedDns {
         const response = await call("DELETE", name);
         await settle(response);
         if (response.ok) continue;
-        // A 404 is GoDaddy's answer both for "no such record" (already gone — the goal) and for "no such domain"
-        // (a wrong zone, or a credential from an account that does not hold it — the records still resolve).
-        // Only a GET that answers 200 with no records tells them apart.
+        // A 404 means "no such record" (the goal) or "no such domain" (a wrong zone or credential, and the records
+        // still resolve). Only a GET that answers 200 with no records tells them apart.
         if (response.status === 404 && (await absent(name))) continue;
         throw new DnsError(`GoDaddy answered ${response.status} to DELETE A ${name}`, response.status);
       }

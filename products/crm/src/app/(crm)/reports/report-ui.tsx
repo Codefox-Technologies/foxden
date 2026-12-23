@@ -1,14 +1,7 @@
 import type { ComponentType, ReactNode } from "react";
 
-/**
- * Reports in the Overview's idiom (sales-journey.tsx, lead-inventory.tsx): a
- * section head and cards with a ruled head. The pictures inside them are
- * viz.tsx's. Reports' own pieces, so the Overview's files stay as they are.
- */
-
 type Icon = ComponentType<{ size?: number; className?: string; "aria-hidden"?: boolean }>;
 
-/** A section's head: the Overview's text-lg title, with a fact or a link on the right. */
 export function Section({ id, title, aside, children }: { id: string; title: ReactNode; aside?: ReactNode; children: ReactNode }) {
   return (
     <section aria-labelledby={id}>
@@ -21,7 +14,6 @@ export function Section({ id, title, aside, children }: { id: string; title: Rea
   );
 }
 
-/** A card's ruled head: an icon, a text-base title, and the controls or link on the right. */
 export function CardHead({ icon: Icon, title, aside, level = 2, id }: {
   icon?: Icon;
   title: ReactNode;

@@ -6,16 +6,11 @@ import { requireAdmin } from "@/lib/session";
 import { actionError, type ActionState } from "@codefox/shared/http/action";
 import { refusePaperKindTemplate, setPaperKind } from "@/modules/paper/kinds";
 
-/**
- * "Edit list…" on a deal's paper panel (DEAL-01): a pipeline's paper
- * kinds, added, renamed, moved, archived, marked as closing the deal and given
- * their own Corsac template, each one call into `setPaperKind`, the service
- * `set_paper_kind` calls too. Admins only. Bound with the pipeline.
- */
+/** The service `set_paper_kind` calls too. Admins only. */
 async function run(input: Parameters<typeof setPaperKind>[2]): Promise<ActionState> {
   const admin = await requireAdmin();
   try {
-    // Corsac is asked about the kind's own template before the transaction opens, never inside it.
+    // Corsac is asked before the transaction opens, never inside it.
     await refusePaperKindTemplate(db, input);
     await db.transaction((tx) => setPaperKind(tx, admin.id, input));
   } catch (err) {

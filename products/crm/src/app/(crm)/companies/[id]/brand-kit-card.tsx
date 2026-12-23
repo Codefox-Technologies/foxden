@@ -11,11 +11,6 @@ import type { BrandKit } from "@/modules/brand-kit/types";
 import { type BrandKitState, refreshBrandKitAction } from "../actions";
 import { buttonClass } from "@brand/react/controls";
 
-/**
- * The company's scraped visual identity — logo, palette, fonts — with a free
- * Refresh (re-scrape) button. This is the human-readable face of the same data
- * Arctic pulls over MCP (get_company_brand_kit) to co-brand meetings.
- */
 export function BrandKitCard({
   companyId,
   kit,
@@ -25,7 +20,6 @@ export function BrandKitCard({
   companyId: string;
   kit: BrandKit | null;
   scrapedAt: string | null;
-  /** brand_kit_auto_scrape: whether the kit fills by itself when the company gets a website. */
   autoScrape: boolean;
 }) {
   const action = refreshBrandKitAction.bind(null, companyId);
@@ -54,7 +48,6 @@ export function BrandKitCard({
           <>
             {logoSrc ? (
               <div className="flex items-center gap-3">
-                {/* The same tile as everywhere else: a white mark gets the ink surface. */}
                 <CompanyMark name={kit.siteName ?? kit.domain} image={logoSrc} size="md" />
                 <div className="min-w-0 text-xs text-muted-foreground">
                   {kit.siteName ? <div className="truncate font-medium text-foreground">{kit.siteName}</div> : null}

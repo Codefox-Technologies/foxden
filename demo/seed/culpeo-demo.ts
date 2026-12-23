@@ -27,7 +27,7 @@ import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { config } from "@/lib/config";
 import { createDatabase } from "@/lib/db/client";
-import { notificationText } from "@/lib/domain/notification-words";
+import { NOTIFICATION_TONES, notificationText } from "@/lib/domain/notification-words";
 import { chunkKnowledge } from "@/lib/knowledge/import";
 
 /** The demo person's name, the same in every app's seed (DEMO_NAME when the compose sets one). */
@@ -585,7 +585,7 @@ async function main(): Promise<void> {
   const connection = createDatabase(config().DATABASE_URL);
   try {
     await connection.db.transaction(async (tx) => {
-      const inbox = (await tx.execute(sql`select id from inboxes where slug = ${slug} limit 1`))[0] as { id: string } | undefined;
+      const inbox = (await tx.execute(sql`select id, name from inboxes where slug = ${slug} limit 1`))[0] as { id: string; name: string } | undefined;
       if (!inbox) throw new Error(`No inbox with slug "${slug}".`);
       // The demo person goes by the same name in every app: provisioned as "Demo User", renamed before writing replies.
       await tx.execute(sql`update users set name = ${VISITOR} where lower(email) = ${staffEmail.toLowerCase()} and name <> ${VISITOR}`);
@@ -789,8 +789,9 @@ async function main(): Promise<void> {
       for (const [k, note] of NOTIFS.entries()) {
         const n = ix(note.thread);
         await tx.execute(sql`
-          insert into staff_notifications (id, user_id, kind, conversation_id, inbox_id, actor_name, text, created_at, read_at)
-          values (${id("7", k)}::uuid, ${people[note.to].id}::uuid, ${note.kind}, ${id(4, n)}::uuid, ${inbox.id}::uuid, ${note.by}, ${notificationText(note.kind, note.by)},
+          insert into inbox_notices (id, user_id, topic, title, body, href, actor_name, tone, created_at, read_at)
+          values (${`ntc_demo${k}`}, ${people[note.to].id}, ${note.kind}, ${notificationText(note.kind, note.by)}, ${`In ${inbox.name}: ${ALL[n]!.subject}`},
+                  ${`/inbox?conversation=${id(4, n)}`}, ${note.by}, ${NOTIFICATION_TONES[note.kind]},
                   ${at({ hoursAgo: note.hoursAgo })}, ${note.read ? at({ hoursAgo: Math.max(0.2, note.hoursAgo - 1) }) : sql`null`})
           on conflict (id) do nothing`);
       }

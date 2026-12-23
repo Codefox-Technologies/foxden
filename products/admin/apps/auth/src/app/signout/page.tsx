@@ -11,11 +11,8 @@ export const metadata = { title: "Sign out" };
 export const dynamic = "force-dynamic";
 
 /**
- * Asks before a suite sign-out that `/api/end-session` could not prove this browser asked for (no hint, or one
- * that is not this browser's or this person's). The button POSTs back to it; "Stay signed in" goes back to the
- * product, which signs the person straight back in through this browser's Admin session.
- * The return address is checked here as it is there, so this page never links anywhere a client did not
- * register.
+ * Asks before a sign-out that `/api/end-session` could not prove this browser asked for. The return address is
+ * checked here as it is there, so this page never links anywhere a client did not register.
  */
 export default async function SignOutPage({
   searchParams,
@@ -29,8 +26,8 @@ export default async function SignOutPage({
   const client = await findClient(db, clientId);
   if (!client || !isAllowedPostLogoutUri(returnTo, client.redirectUris)) redirect("/");
   if (!(await getCurrentIdentity())) redirect(withSignedOut(returnTo, "1"));
-  // Staying means going back signed in: the product's sign-in page without the sign-out word starts a sign-in,
-  // which this browser's live Admin session answers at once.
+  // The product's sign-in page without the sign-out word starts a sign-in, which this browser's live Admin
+  // session answers at once.
   const stay = withSignedOut(returnTo, null);
 
   return (

@@ -8,7 +8,6 @@ import { ModalFooter } from "@/components/modal";
 import { createTemplateAction, type CreateTemplateState } from "./actions";
 import { RichTextEditor } from "./rich-text-editor";
 
-/** Create form for the "New template" modal on the Templates tab. */
 export function TemplateCreateForm({ brands }: { brands: { id: string; name: string }[] }) {
   const [bodyHtml, setBodyHtml] = useState("<p>Hi {{firstName}},</p><p></p>");
   const [state, action, pending] = useActionState<CreateTemplateState, FormData>(
@@ -34,7 +33,7 @@ export function TemplateCreateForm({ brands }: { brands: { id: string; name: str
         <Field label="Name">
           <Input name="name" required placeholder="Follow-up 4" />
         </Field>
-        <Field label="Slug" hint="Lowercase id used by sequences & rules. Auto from name if blank.">
+        <Field label="Slug" hint="Lowercase id used by automation rules. Auto from name if blank.">
           <Input name="slug" placeholder="followup-4" />
         </Field>
       </div>

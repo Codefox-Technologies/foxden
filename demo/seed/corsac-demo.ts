@@ -23,7 +23,7 @@ import { canonicalEventBytes, genesisHash, hashEvent } from "@/lib/audit/log";
 import { bootstrapAdmin, needsSetup } from "@/lib/auth/bootstrap";
 import { acceptConsent, acknowledgeCeremony, adoptSignature, approveCeremony, completeCeremony, declineCeremony, insertField, recordViewed } from "@/lib/ceremony/actions";
 import { db, sql } from "@/lib/db/client";
-import { apiKeys, auditEvents, bulkBatches, documents, fields, notifications, recipients, suiteEventOutbox, users, webhookDeliveries, webhooks } from "@/lib/db/schema";
+import { apiKeys, auditEvents, bulkBatches, documents, fields, recipients, suiteEventOutbox, users, webhookDeliveries, webhooks } from "@/lib/db/schema";
 import { addField } from "@/lib/documents/fields";
 import { addRecipient } from "@/lib/documents/recipients";
 import { archiveDocument, createDocument, resendInvite, sendDocument, voidDocument } from "@/lib/documents/service";
@@ -93,6 +93,11 @@ const PHASE_OF: Record<string, number> = { sent: 1, link_opened: 2, viewed: 2, c
  * Moves a document the seed has just made back to its moments: its rows, and its audit trail, re-chained as
  * appendEvent chains it so verifyChain still holds. Run before the seal, which then certifies the moved trail.
  */
+// The bell's notices about a document (the suite inbox stores the document as the notice's href) take its story date.
+async function dateNotices(documentId: string, at: Date): Promise<void> {
+  await db.execute(dsql`update inbox_notices set created_at = ${at.toISOString()}::timestamptz where href = ${`/documents/${documentId}`}`);
+}
+
 async function retime(documentId: string, m: Moments): Promise<void> {
   const sent = m.sent ?? null;
   const signed = m.signed ?? null;
@@ -142,7 +147,7 @@ async function retime(documentId: string, m: Moments): Promise<void> {
     await db.update(fields).set({ insertedAt: signed }).where(filled);
   }
   const told = signed ?? viewed ?? sent;
-  if (told) await db.update(notifications).set({ createdAt: told }).where(eq(notifications.documentId, documentId));
+  if (told) await dateNotices(documentId, told);
   // What Corsac told the suite (Admin's Activity and its week), at the moment it happened: the worker that posts the
   // outbox starts after this seed, so the event leaves with its story date.
   if (signed) {
@@ -479,7 +484,7 @@ async function retimeDoc(documentId: string, plan: Plan): Promise<void> {
       .where(and(eq(fields.recipientId, r.id), isNotNull(fields.insertedAt), eq(fields.readOnly, true)));
     if (w?.at) await db.update(fields).set({ insertedAt: w.at }).where(and(eq(fields.recipientId, r.id), isNotNull(fields.insertedAt), eq(fields.readOnly, false)));
   }
-  await db.update(notifications).set({ createdAt: latest }).where(eq(notifications.documentId, documentId));
+  await dateNotices(documentId, latest);
   if (completedAt && now0?.completedAt) {
     for (const row of await db.select().from(suiteEventOutbox).where(dsql`${suiteEventOutbox.event}->'subject'->>'documentId' = ${documentId}`)) {
       if (row.event.type !== "corsac.document.completed") continue;
@@ -792,7 +797,7 @@ async function seedMore(tamsin: Person): Promise<void> {
   // The address book follows what was sent, for each of the three.
   for (const person of [tamsin, ruth, jonah]) await dateContacts(person.id);
   // The bell has history: what is older than three days has been read.
-  await db.execute(dsql`update notifications set read_at = created_at + interval '2 hours' where read_at is null and created_at < now() - interval '3 days'`);
+  await db.execute(dsql`update inbox_notices set read_at = created_at + interval '2 hours' where read_at is null and created_at < now() - interval '3 days'`);
 
   // A webhook the company paused and a read-only key a reporting tool uses, with what each last did.
   const hookUrl = "https://hooks.example.com/larkmoor/signatures";

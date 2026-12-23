@@ -54,7 +54,7 @@ export function meter(
 /** Below this a bar is decoration, not shape. Exported so a test pins the floor.
  * #692 and #695 each added a `fitMeterWidth` and `main` carried both; this is
  * the survivor: the permissive floor, with a `max` parameter. */
-export const MIN_METER_WIDTH = 6;
+const MIN_METER_WIDTH = 6;
 
 /** Meter width on a `caps.columns` line already spending `fixedCells` on text,
  * or 0 when it does not fit (the caller then prints numbers alone). A wrapped

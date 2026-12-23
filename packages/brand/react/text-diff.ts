@@ -1,17 +1,11 @@
-/** What changed between two versions of a text, word by word, for Vulpes
- * page versions and Corsac document versions. No DOM and no React.
- *
- * The text is read as blocks (paragraphs, split on blank lines) and the
- * blocks are compared first, so an unchanged clause costs nothing. A block
- * that changed is compared with the most similar block it replaced, word by
- * word. A block that moved is reported honestly as deleted where it was and
- * inserted where it is: guessing at moves would mark text as unchanged that a
- * reader must still check. Whitespace is ignored by default (two spaces for
- * one is not a change worth reading), except a line break inside a block.
- *
- * Myers' O(ND) algorithm finds the shortest edit; past MAX_EDITS edits in one
- * comparison the block is reported as replaced whole, so a rewritten
- * document cannot make the comparison quadratic. */
+/**
+ * What changed between two versions of a text, word by word. The text is read as blocks (paragraphs, split on
+ * blank lines), compared first; a changed block is then compared with the most similar one it replaced. A block
+ * that moved is reported as deleted where it was and inserted where it is: guessing at moves would mark text as
+ * unchanged that a reader must still check. Whitespace is ignored by default, except a line break inside a block.
+ * Myers' O(ND) algorithm; past MAX_EDITS edits a block is reported as replaced whole, so a rewritten document
+ * cannot make the comparison quadratic.
+ */
 
 export type DiffKind = 'equal' | 'insert' | 'delete';
 export interface DiffPart { kind: DiffKind; text: string }

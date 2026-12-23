@@ -1,10 +1,7 @@
 "use client";
 import { useEffect, useRef } from "react";
 
-// The APP owns the third-party captcha script — the renderer package never loads it (its
-// render-prop seam hands the widget slot to us). The script is injected once per page and
-// per provider; the hosted-page CSP (proxy.ts) allowlists exactly these hosts when
-// CAPTCHA_PROVIDER is configured.
+// The hosted page's CSP (proxy.ts) allows exactly these hosts when CAPTCHA_PROVIDER is configured.
 type Provider = "turnstile" | "hcaptcha";
 // render=explicit: the widget is drawn only by our render() call, never by the script scanning
 // the page. onload names the global the provider calls once its API is ready to render; the

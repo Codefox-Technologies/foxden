@@ -12,29 +12,29 @@ import { Skeleton } from "@brand/react/Skeleton";
 import { DemoKeepsOff, ServerActionsOff } from "@/components/server-actions-off";
 import { ServerOpButton, ServerOpFailures, ServerOpMenu, ServerOpSwitch, type ServerOpMenuEntry } from "@/components/server-op";
 import { Disclosure } from "@/components/ui";
-import { StickyDisclosure } from "@/components/sticky-disclosure";
 import { controlState, tryControlRead } from "@/modules/server-control/client";
 import { updatesView, type UpdateRow } from "@/modules/server-control/readers";
 import { buildName, readBuildStamp } from "@codefox/shared/updates/build-stamp.ts";
 import { updaterConfigured } from "@codefox/shared/updates/updater-client.ts";
 import { AUTO_UPDATE_WORDS, UPDATE_PROMISE } from "@codefox/shared/updates/words.ts";
 import { AddProduct } from "@/components/add-product";
-import { AppMark, appDisplayName } from "@/components/app-mark";
+import { SuiteHead } from "@brand/react/SuiteHead";
+import { appDisplayName } from "@/components/app-mark";
 import { ADMIN_UPDATER, adminOwnUpdates } from "@/lib/updater";
-import { IntegrationList } from "@/components/integrations";
 import { RefreshStatus } from "@/components/refresh-status";
 import { WorkspaceHeader } from "@/components/workspace";
 import { productName } from "@/lib/workspace-products";
 import { db } from "@/db/client";
-import { connectAsk, installedIntegrations, productsToWire } from "@/lib/integrations";
+import { connectAsk, productsToWire } from "@/lib/integrations";
 import { buildLabel } from "@/lib/overview";
 import { requireAdmin } from "@/lib/session";
 import { isDemoVisitor, maySetUp } from "@/modules/signin/demo-door";
 import { loadWorkspace } from "@/lib/workspace";
+import { CAPABILITIES } from "@codefox/shared/contracts/config-state.ts";
 import type { AppId } from "@codefox/shared/contracts/events.ts";
 import { accessHeardByApp } from "@/modules/feed/sync";
 import { isMirroredApp } from "@/modules/mirror/service";
-import { readSetup, type SetupLine, type SetupProduct } from "@/modules/setup/service";
+import { readSetup, type SetupProduct } from "@/modules/setup/service";
 import { readProductUpdate } from "@/modules/updates/suite";
 import { restartProductAction, updateProductAction } from "../actions";
 import { groupSetup, type SetupTask } from "@/modules/setup/groups";
@@ -61,6 +61,7 @@ function taskAction(task: SetupTask, offers: (op: string) => boolean, setupOf: R
     case "Microsoft": return go("/server/connections#microsoft", "Connect Microsoft");
     case "Sign-in": return go("/server/connections", "Set up a way to sign in");
     case "AI": return go("/usage#providers", "Add an AI key");
+    case CAPABILITIES.mailbox.label: return go("/products/communications", "Set up support by email");
     case "People": return offers("people-to-admin") && task.apps.length === 1
       ? <ServerOpButton op="people-to-admin" fields={{ product: task.apps[0]! }} label="Let Admin manage its people" done={`${task.products[0]}'s people are managed in Admin.`} confirm={`Hand ${task.products[0]}'s people to Admin?\n\nWho is in ${task.products[0]}, and at which level, is then set on People, and its own People page closes. It restarts and is back in a minute or two.`} />
       : null;
@@ -112,13 +113,6 @@ const taskItems = (tasks: readonly SetupTask[], tone: "warning" | "neutral", off
     </>,
   };
 });
-
-/** What one product says about one setting: on, missing, not asked for, or nothing at all. */
-function Cell({ product, label }: { product: SetupProduct; label: string }) {
-  const line: SetupLine | undefined = product.lines.find((row) => row.label === label);
-  if (!line) return <span className="sr-only">Does not apply</span>;
-  return <Chip tone={line.tone === "ready" ? "success" : line.tone === "attention" ? "warning" : "neutral"} title={line.state}>{line.tone === "ready" ? "On" : line.tone === "attention" ? "Missing" : "Off"}</Chip>;
-}
 
 /** The confirmation of a product's restart, the same wherever the page offers one. */
 const restartAsk = (name: string, own: boolean) => `Restart ${name}?\n\n${own ? "This console is away for a minute or two, and this page carries on by itself. Your products keep running." : "People using it are cut off for a minute or two."}`;
@@ -178,8 +172,7 @@ function menuEntries({ id, name, newer, paired, own = false, canWrite, offers }:
  * and answers for its own updates (`modules/updates/suite.ts`). With server actions on (`modules/server-control`),
  * every product is updated and restarted from here and a thing left to finish has its button; with them off, a
  * product is updated from here only where it pairs its updater with its app. Anyone in the console reads this page;
- * the menus are an Owner's. Who has heard the latest access changes is Access changes' page; a product that has
- * not shows under its name here.
+ * the menus are an Owner's. A product that has not read the latest access changes says so under its name.
  */
 export default async function ProductsPage() {
   const admin = await requireAdmin();
@@ -216,24 +209,8 @@ export default async function ProductsPage() {
   const ownBuild = buildName(readBuildStamp(process.env));
   const ownLabel = ownBuild ? `${ownBuild.charAt(0).toUpperCase()}${ownBuild.slice(1)}` : "Not reported";
   const ownUpdates = (own: UpdateRow | undefined) => adminOwnUpdates({ canWrite, control: control.state, paired: updaterConfigured(ADMIN_UPDATER), known: own !== undefined, name: ownName });
-  // The grid shows only the products that reported, and only once a product besides Admin has: a column of
-  // question marks says nothing the Setup column does not.
-  const reported = setup.filter((product) => !product.unavailable);
-  const gridShown = reported.some((product) => product.app !== "management");
-  // Every setting a product reports, in the order first seen, so the grid has one row for each and no empty rows.
-  const labels = [...new Set(reported.flatMap((product) => product.lines.map((line) => line.label)))];
   const mirrors = products.flatMap((product) => (product.mirror ? [product.mirror] : []));
-  const integrations = installedIntegrations(products.map((product) => product.id), mirrors);
-  const unwired = integrations.filter((item) => item.state === "off").length;
-  // Products not answering: their links wait on them, and Restart is their fix.
-  const waiting = integrations.filter((item) => item.state === "down").length;
-  // Home counts a connection that is not wired or has a step left as one that needs a step: the same count opens the disclosure.
-  const behind = integrations.filter((item) => item.state === "off" || item.state === "step").length;
-  const cannotCheck = integrations.filter((item) => item.state === "unknown").length;
   const linkAsk = connectAsk(productsToWire(products.map((product) => product.id), mirrors).map(productName));
-  const connect = offers("link-set") && unwired > 0
-    ? <ServerOpButton op="link-set" label="Connect the products" done="Your products are connected to each other." confirm={linkAsk} />
-    : null;
   const updateAllButton = <ServerOpButton op="update" fields={{ product: "all" }} label="Update all" icon="refresh" variant="primary" size="default" done="Update all finished." confirm={`Update every product to its newest version?\n\n${UPDATE_PROMISE}`} />;
   // Known now when a product's own updater says so; otherwise once the server's read answers.
   const updateAll = offers("update")
@@ -241,7 +218,6 @@ export default async function ProductsPage() {
       <Later read={autoRead}>{(auto) => (reportedNewer || [...auto.values()].some((row) => row.newer) ? updateAllButton : null)}</Later>
     </Suspense>
     : null;
-  const linksHint = behind > 0 ? `${behind} ${behind === 1 ? "needs" : "need"} a step` : waiting > 0 ? `${waiting} ${waiting === 1 ? "waits" : "wait"} on a product that is not answering` : cannotCheck > 0 ? `${cannotCheck} cannot be checked` : integrations.length > 0 ? "All working" : undefined;
 
   return (
     <div className="admin-page">
@@ -255,10 +231,7 @@ export default async function ProductsPage() {
       <ServerOpFailures />
 
       <Card id="updates">
-        <CardHeader title="Every product" ruled actions={<>
-          <Link className="admin-text-link" href="/feed">Access changes</Link>
-          <RefreshStatus compact />
-        </>} />
+        <CardHeader title="Every product" ruled actions={<RefreshStatus compact />} />
         <Table embedded caption="Every product on this server" density="compact" stack="line">
           <THead><Tr><Th>Product</Th><Th>Running</Th><Th>Status</Th>{!demo && <Th>Setup</Th>}{offers("update-auto") && <Th>{AUTO_UPDATE_WORDS.state}</Th>}<Th><span className="sr-only">Actions</span></Th></Tr></THead>
           <TBody>
@@ -279,7 +252,7 @@ export default async function ProductsPage() {
               // A product that keeps its files in Library and cannot reach it says so (its mirror's `library`).
               const libraryDown = product.mirror?.library === "unreachable";
               return <Tr key={product.id}>
-                <Td><IdentCell lead={<AppMark appId={product.id} className="size-8" />} title={settings ? <Link className="admin-text-link" href={`/products/${product.id}`}>{product.name}</Link> : product.href ? <a className="admin-text-link" href={product.href}>{product.name}</a> : product.name} titleText={product.name}
+                <Td><IdentCell lead={<SuiteHead app={product.id} tile size={32} />} title={settings ? <Link className="admin-text-link" href={`/products/${product.id}`}>{product.name}</Link> : product.href ? <a className="admin-text-link" href={product.href}>{product.name}</a> : product.name} titleText={product.name}
                   sub={waiting || libraryDown ? <>
                     {waiting && <Dot tone={waiting.tone === "bad" ? "urgent" : "attention"} title={waiting.detail}>{waiting.waiting} access {waiting.waiting === 1 ? "change" : "changes"} to read</Dot>}
                     {libraryDown && <Dot tone="urgent" title={`${product.name} keeps its files in Library: uploads fail and files cannot be opened until Library answers.`}>Library unreachable</Dot>}
@@ -309,7 +282,7 @@ export default async function ProductsPage() {
             })}
             {/* Named by the server, with no address yet: what it needs is under To finish, and nothing here acts on it. */}
             {unlisted.map((product) => <Tr key={product.app}>
-              <Td><IdentCell lead={<AppMark appId={product.app} className="size-8" />} title={product.name} titleText={product.name} /></Td>
+              <Td><IdentCell lead={<SuiteHead app={product.app} tile size={32} />} title={product.name} titleText={product.name} /></Td>
               <Td className="whitespace-nowrap">Not reported</Td>
               <Td><Chip tone="neutral">No address</Chip></Td>
               {!demo && <Td><SetupCell product={product} todo={todo} /></Td>}
@@ -318,7 +291,7 @@ export default async function ProductsPage() {
             </Tr>)}
             {/* Admin itself, last: the same columns, acted on through the server like every other product. */}
             <Tr id="admin">
-              <Td><IdentCell lead={<AppMark appId="management" className="size-8" />} title={<Suspense key={drawn} fallback={ownName}>
+              <Td><IdentCell lead={<SuiteHead app="management" tile size={32} />} title={<Suspense key={drawn} fallback={ownName}>
                 <Later read={autoRead}>{(auto) => (settings && auto.has("management") ? <Link className="admin-text-link" href="/products/management">{ownName}</Link> : ownName)}</Later>
               </Suspense>} titleText={ownName} /></Td>
               <Td className="whitespace-nowrap">{ownLabel}</Td>
@@ -385,32 +358,6 @@ export default async function ProductsPage() {
       {/* The demo's products are seeded to tell one story, not wired by this server, so a visitor is not shown the
           server's setup grid or the links it would wire, with instructions they cannot follow: one line instead. */}
       {demo && <Card id="links"><CardBody><p className="fx-hint">This demo's products were filled in together to tell one story, so the server's setup and the links between products are not shown here.</p></CardBody></Card>}
-
-      {!demo && gridShown && labels.length > 0 && <div id="by-product">
-        <Disclosure summary="What each product has" hint={`${labels.length} ${labels.length === 1 ? "setting" : "settings"}`}>
-          <p className="fx-hint">On is set up. Missing needs a setting. Off is optional. Blank does not apply. A product that has not reported is not shown.</p>
-          <Table wide caption="Settings by product" density="compact">
-            <THead><Tr><Th>Setting</Th>{reported.map((product) => <Th key={product.app}><span className="inline-flex items-center gap-2"><AppMark appId={product.app} className="size-6" /><span>{product.name.split(" ")[0]}</span></span></Th>)}</Tr></THead>
-            <TBody>
-              {labels.map((label) => <Tr key={label}>
-                <Td>{label}</Td>
-                {reported.map((product) => <Td key={product.app}><Cell product={product} label={label} /></Td>)}
-              </Tr>)}
-            </TBody>
-          </Table>
-        </Disclosure>
-      </div>}
-
-      {/* Open only when a connection needs a step: that is what is wrong, and where Home sends a person to see it.
-          Sticky, so connecting them does not shut the list over the answer. */}
-      {!demo && <div id="links">
-        <StickyDisclosure defaultOpen={behind > 0 || waiting > 0} summary="How your products work together" hint={linksHint}>
-          {connect && <div className="mb-3">{connect}</div>}
-          {integrations.length > 0
-            ? <IntegrationList items={integrations} label="Connections between your products" acts={offers("link-set")} restart={(app) => restartButton(app, productName(app), offers)} />
-            : <EmptyState bare title="Nothing to connect yet" hint="Connections appear once two products that work together are installed." />}
-        </StickyDisclosure>
-      </div>}
     </div>
   );
 }

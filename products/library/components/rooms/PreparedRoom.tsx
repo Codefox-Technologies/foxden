@@ -16,9 +16,8 @@ import { caught } from "./failed";
 import styles from "./rooms.module.css";
 
 /**
- * A room an agent prepared (release 7, item 6; lib/rooms/prepare.ts), on its page: the line saying who prepared it and
- * that nothing has reached anyone, Publish in the head (the one door out, which names everyone and what they will
- * open before anything goes, G6), and the people it was prepared for, who have no link until then.
+ * Nothing has reached anyone, and the people it was prepared for have no link, until a person publishes
+ * it. Publish names everyone and what they will open first.
  */
 
 export interface PlannedPerson {
@@ -28,14 +27,12 @@ export interface PlannedPerson {
   company: string | null;
 }
 
-/** Who can open the room once it is published, as it was prepared (0092). */
 const OPENS_FOR = {
   named: "only the people named can open it, each with a link of their own",
   domain: "anyone at an allowed email domain can open it with the room's link",
   open: "anyone with the room's link can open it",
 } as const;
 
-/** Who prepared it, and what that means, under the room's head; `opens` is the way in it was prepared with, where one was said. */
 export function PreparedNote({ by, as, manage, opens }: { by: string; as: "draft" | "suggestion"; manage: boolean; opens?: keyof typeof OPENS_FOR | null }) {
   const title = as === "suggestion" ? `Suggested by ${by}` : `Prepared by ${by}`;
   return (
@@ -46,7 +43,6 @@ export function PreparedNote({ by, as, manage, opens }: { by: string; as: "draft
   );
 }
 
-/** Publish: names everyone it goes to and what they will open, then publishes in one step. */
 export function PublishRoom({ roomId, roomName, people, contents, mail, look = "primary" }: { roomId: string; roomName: string; people: PlannedPerson[]; contents: string; mail: boolean; look?: "primary" | "step" }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -101,7 +97,6 @@ export function PublishRoom({ roomId, roomName, people, contents, mail, look = "
   );
 }
 
-/** The people a held room was prepared for: by name and address, with no link yet, each taken off before publishing. */
 export function PlannedPeople({ roomId, roomName, manage, people }: { roomId: string; roomName: string; manage: boolean; people: PlannedPerson[] }) {
   const hues = new Map(resolvePersonHues(people.map((p) => ({ id: p.id }))).map((r) => [r.id, r.hue]));
   return (

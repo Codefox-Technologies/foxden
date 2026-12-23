@@ -15,13 +15,9 @@ export function progressionBreakdown(groups: LeadProgressGroup[], filters: Recor
 }
 
 /**
- * Where the leads that reached a stage are now, so a Leads to date number adds
- * up on screen (Bastian: "where do the other 4 come from to get 24
- * discovery booked total?"). Each lead lands in exactly one part: here now;
- * went further (reached, or stands at, a later step of the working ladder);
- * dropped out (disqualified without going further); a no-show or in nurture;
- * else moved back to an earlier step, or, from a side stage such as
- * Disqualified, back in play.
+ * Where the leads that reached a stage are now, each in exactly one part, so the parts add up: here now;
+ * went further (reached, or stands at, a later step of the ladder); dropped out without going further; a
+ * no-show or in nurture; else moved back.
  */
 export const STAGE_PARTS = ["further", "here", "dropped", "no_show", "nurture", "back", "reopened"] as const;
 export type StagePart = typeof STAGE_PARTS[number];
@@ -37,7 +33,7 @@ export function stagePart(stage: string, now: string, reached: readonly string[]
   if (now === "no_show" || now === STAGE_KEY.parked) return now;
   return rank >= 0 ? "back" : "reopened";
 }
-/** The parts of one stage's number, in order, the empty ones left out; they sum to the stage's count under the same filters. */
+/** In order, the empty ones left out; they sum to the stage's count under the same filters. */
 export function stageParts(groups: LeadProgressGroup[], filters: Record<string,string>, stage: string): Array<[StagePart, number]> {
   const counts = new Map<StagePart, number>();
   for (const group of groups) if (group.reached.includes(stage as LeadProgressStage) && matches(group, filters, "stage")) {

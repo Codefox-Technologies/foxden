@@ -2,7 +2,7 @@
  * failed" into an absence (`null`/`[]`) for commands/doctor/facts.ts to interpret. */
 import { withTimeout } from "./dns.ts";
 import { stripEscapes } from "../term/untrusted.ts";
-import type { CommandRunner } from "../ports/runner.ts";
+import { RunnerError, type CommandRunner } from "../ports/runner.ts";
 
 const DEFAULT_TIMEOUT_MS = 5000;
 
@@ -11,6 +11,24 @@ const DEFAULT_TIMEOUT_MS = 5000;
 export async function dockerVersion(runner: CommandRunner, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<string | null> {
   const res = await withTimeout(runner.run(["docker", "--version"], { timeoutMs }), timeoutMs).catch(() => null);
   return (res?.code === 0 && res.stdout.trim()) || null;
+}
+
+/** `docker --version`, telling "docker is not there" from "the probe did not run". Absent is the shell's 127 ("not
+ * found") or a local spawn failure; a timeout, an ssh channel the master refused (255) or any other failure says
+ * nothing about docker, so `couldNotRun` is true and the caller must not claim it is missing. */
+export async function probeDockerVersion(
+  runner: CommandRunner,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+): Promise<{ version: string | null; couldNotRun: boolean }> {
+  let res;
+  try {
+    res = await withTimeout(runner.run(["docker", "--version"], { timeoutMs }), timeoutMs);
+  } catch (err) {
+    return { version: null, couldNotRun: !(err instanceof RunnerError && err.kind === "spawn") };
+  }
+  const out = res.stdout.trim();
+  if (res.code === 0 && out) return { version: out, couldNotRun: false };
+  return { version: null, couldNotRun: res.code !== 127 && res.code !== 0 };
 }
 
 /** Names of every running container; same bounded-timeout wrapper: a wedged daemon returns `[]` rather than hanging. */

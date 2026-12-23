@@ -17,9 +17,13 @@ import { db } from "@/lib/db/client";
 import { forms } from "@/lib/db/schema";
 import { verifyDraftPreviewToken } from "@/lib/responses/preview";
 import { sanitizeCss } from "@/lib/sanitize/css";
+import { GROWTH_CONTEXT_PARAM } from "@codefox/shared/contracts/pampas-growth.ts";
+import { growthDestinationOf, verifyGrowthContext, withoutFields } from "@/lib/growth/context";
+import { FrameHeight } from "./FrameMessages";
+import { reservedHidden } from "@/lib/responses/hidden";
 import type { FormDefinition } from "@codefoxai/pampas-core";
 export const dynamic = "force-dynamic";
-const RESERVED = new Set(["preview", "embed", "pw"]);
+const RESERVED = new Set(["preview", "embed", "pw", "keep"]);
 const loadPublishedCached = cache(loadPublished);
 
 export async function generateMetadata({
@@ -111,21 +115,18 @@ export default async function HostedFormPage({ params, searchParams }: { params:
   const flat = Object.fromEntries(Object.entries(sp).map(([k, v]) => [k, Array.isArray(v) ? v[0] ?? "" : v ?? ""]));
   const utm = Object.fromEntries(Object.entries(flat).filter(([k]) => k.startsWith("utm_")));
   if (pub.form.passwordHash) {
-    // Password-gated: the definition must NOT be inlined (it would sit in the HTML source,
-    // defeating the gate) and nothing else may leak either — not even the closed state. The
-    // live-mode renderer fetches the definition, hits 401 and shows the gate client-side.
-    // These props serialize into the page's flight payload, so nothing definition-derived
-    // may appear in them: pass the caller's own params through UNFILTERED (minus reserved
-    // keys) instead of matching them against def.hiddenFields — that match would be a
-    // guess-and-check oracle for hidden-field names. createDraft re-filters against
-    // def.hiddenFields server-side, so hidden capture still works once unlocked.
+    // Password-gated: the definition must not be inlined, since it would sit in the HTML source, and nothing
+    // else may leak, not even the closed state. The renderer fetches it, gets a 401 and shows the gate.
+    // These props serialize into the page, so pass the caller's own params through unfiltered (minus reserved
+    // keys): matching them against def.hiddenFields would let somebody guess hidden-field names. createDraft
+    // filters them server-side.
     const passthrough = Object.fromEntries(Object.entries(flat).filter(([k]) => !RESERVED.has(k) && !k.startsWith("utm_")));
     // Prefill candidates stay caller-derived too: the same passthrough params (500-char cap
     // aside) — the renderer filters by `prefillable` itself once the definition arrives post-gate.
     const prefillCandidates = Object.fromEntries(Object.entries(passthrough).filter(([, v]) => v.length <= 500));
     return (
       <main className="pf-host" style={respondentHostStyle()}>
-        <HostedForm formKey={key} baseUrl={env().FORMS_ORIGIN} hidden={passthrough} utm={utm} prefill={prefillCandidates} embed={flat.embed === "1"} preview={flat.preview || undefined} testMode={pub.form.testMode} />
+        <HostedForm formKey={key} baseUrl={env().FORMS_ORIGIN} hidden={passthrough} utm={utm} prefill={prefillCandidates} embed={flat.embed === "1"} preview={flat.preview || undefined} testMode={pub.form.testMode} keepDraft={flat.keep !== "0"} />
       </main>
     );
   }
@@ -143,22 +144,37 @@ export default async function HostedFormPage({ params, searchParams }: { params:
   const hostedFontStack = hostedFontCss && theme.fontFamily
     ? `${JSON.stringify(theme.fontFamily)}, system-ui, sans-serif`
     : null;
+  let shown = def;
+  // Growth's context token, read from the address and verified here (and again when the draft is made): the questions
+  // it already has answers to are left out of what is drawn. Absent or bad: the whole form, no error.
+  const growthConfig = await growthDestinationOf(pub.form.id);
+  const growth = verifyGrowthContext(growthConfig, pub.form, def, flat[GROWTH_CONTEXT_PARAM]);
+  if (growth) shown = withoutFields(def, growth.fields);
   const hostedDefinition = hostedFontStack
-    ? { ...def, theme: { ...def.theme, fontFamily: hostedFontStack } }
-    : def;
+    ? { ...shown, theme: { ...shown.theme, fontFamily: hostedFontStack } }
+    : shown;
   const themeCss = [
     hostedFontCss,
     hostedFontStack ? `.pf-form { --pf-font: ${hostedFontStack}; }` : null,
     def.theme.customCss || null,
   ].filter((value): value is string => value !== null).join("\n");
   const hostStyle = respondentHostStyle(theme);
-  const strings = resolveStrings(def.settings.locale);
-  const hidden = Object.fromEntries(Object.entries(flat).filter(([k]) => k !== "preview" && def.hiddenFields.includes(k)));
+  // A form can word its own button (`forms.settings.submitLabel`).
+  const strings = { ...resolveStrings(def.settings.locale), ...(pub.form.settings.submitLabel ? { submit: pub.form.settings.submitLabel } : {}) };
+  const hidden: Record<string, string> = {
+    // Keys a destination reserves for itself (`lib/responses/hidden.ts`).
+    ...(await reservedHidden(pub.form.id, flat)),
+    ...Object.fromEntries(Object.entries(flat).filter(([k]) => k !== "preview" && def.hiddenFields.includes(k))),
+  };
+  // The verified token goes back with the draft request, which reads it again; a bad one is not sent on.
+  if (growthConfig) delete hidden[GROWTH_CONTEXT_PARAM];
+  if (growth) hidden[GROWTH_CONTEXT_PARAM] = flat[GROWTH_CONTEXT_PARAM];
   // URL prefill (§5): params naming a prefillable field's key, capped at 500 chars — reserved
   // params, utm_*, and declared hidden keys stay out (hidden wins: captured, never rendered).
   const prefillableKeys = new Set(def.fields.filter((f) => f.prefillable).map((f) => f.key));
   const prefill = Object.fromEntries(Object.entries(flat).filter(([k, v]) =>
     !RESERVED.has(k) && !k.startsWith("utm_") && !def.hiddenFields.includes(k) && prefillableKeys.has(k) && v.length <= 500));
+  if (growthConfig) delete prefill[GROWTH_CONTEXT_PARAM];
   const { closed, closedMessage } = closedState(pub.form.status, def, await submittedResponseCount(pub.form.id), new Date(), pub.version.withdrawnAt);
   const title = publicFormTitle(pub);
   if (closed) {
@@ -166,7 +182,8 @@ export default async function HostedFormPage({ params, searchParams }: { params:
     // It wears the form's own ground and logo, unboxed like the live form, and says only that it is
     // closed: no disclosure, since a closed form collects nothing.
     const page = (
-      <main className="pf-host" style={hostStyle}>
+      <main className="pf-host" style={hostStyle} data-embed={flat.embed === "1" ? "" : undefined}>
+        {flat.embed === "1" ? <FrameHeight form={key} /> : null}
         <div className="pf-form pf-form--closed" style={{ border: "none" }}>
           {theme.logo ? <img className="pf-logo" src={theme.logo} alt="" style={{ marginInline: "auto" }} /> : null}
           <h1>{title}</h1>
@@ -178,8 +195,9 @@ export default async function HostedFormPage({ params, searchParams }: { params:
     return stampedHeadHtml ? <><HeadHtml html={stampedHeadHtml} />{page}</> : page;
   }
   const page = (
-    <main className="pf-host" style={hostStyle}>
+    <main className="pf-host" style={hostStyle} data-embed={flat.embed === "1" ? "" : undefined}>
       <HostedForm formKey={key} definition={hostedDefinition} disclosure={disclosure} baseUrl={env().FORMS_ORIGIN} hidden={hidden} utm={utm} prefill={prefill} embed={flat.embed === "1"} preview={flat.preview || undefined} strings={strings}
+        keepDraft={flat.keep !== "0"}
         testMode={pub.form.testMode}
         title={def.screens.welcome?.title?.trim() ? undefined : title} />
       {themeCss ? <style>{themeCss}</style> : null}

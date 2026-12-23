@@ -1,7 +1,7 @@
 /**
- * `foxden link`: the data links between the products on a box, wired from one box key.
+ * `foxden link`: the data links between the products on a box, wired from one box key. `foxden settings sync` does this and the shared settings in one go.
  *
- * `foxden init` wires the links between the products it installs in one run. This is the same wiring for a box that is
+ * `foxden install` wires the links between the products it installs in one run. This is the same wiring for a box that is
  * already installed (a product added later, or a box from before links were derived): `link` says which links exist
  * and what each holds, and `link set` writes the missing halves and recreates what changed. What is derived, and what
  * stays the operator's, is in `src/links.ts`.
@@ -20,30 +20,20 @@ import { clackAsk, confirmGate } from "../term/ask.ts";
 import { processCapabilities, type Capabilities, type Env } from "../term/capabilities.ts";
 import { emitJson, failJson, help, note } from "../term/json.ts";
 import { columns, paint } from "../term/render.ts";
-import { emitHelp, flagFailure, truncateArg, wantsHelp } from "../term/usage.ts";
+import { flagFailure, truncateArg } from "../term/usage.ts";
 import type { OperateDeps } from "./deps.ts";
 import { installedOn, recreateAll, type Installed } from "./domain.ts";
 import { refuseOnLaptop } from "./laptop.ts";
 import { withRunnerGuard } from "./runner-failure.ts";
-
-const USAGE = [
-  "foxden link: usage: foxden link [set [--force] [--only <link,link>]] [--yes] [--dry-run] [--json]",
-  "  foxden link                  the links between the products on this box, and whether each is wired",
-  "  foxden link set              write the missing halves from the box key; recreate what changed",
-  "  foxden link set --force      also replace a value you set by hand (both ends of that link)",
-  "  foxden link set --only 'a,b' wire only the links named (as `foxden link` lists them, quoted: a name holds a >)",
-  "",
-  `  The box key is ${BOX_KEY_PATH} (0600, made once). A value you set by hand is kept.`,
-].join("\n");
 
 const WORDS: Record<LinkState, string> = {
   wired: "wired",
   written: "will be wired",
   operator: "set by hand (agrees)",
   mismatch: "ends differ: left alone",
-  unpaired: "other product not installed",
+  unpaired: "other app not installed",
   skipped: "not asked for: left as it is",
-  "no-origin": "keys match, but the sender has no address for the other product",
+  "no-origin": "keys match, but the sender has no address for the other app",
 };
 
 export type LinkDeps = OperateDeps;
@@ -70,25 +60,23 @@ function io(fs: FsPort) {
 }
 
 export async function run(args: string[], deps: LinkDeps): Promise<number> {
-  return withRunnerGuard("foxden link", args, deps.caps ?? processCapabilities(args, deps.env ?? {}), () => runLink(args, deps));
+  return withRunnerGuard("foxden settings sync", args, deps.caps ?? processCapabilities(args, deps.env ?? {}), () => runLink(args, deps));
 }
 
 async function runLink(args: string[], deps: LinkDeps): Promise<number> {
   const env: Env = deps.env ?? {};
   const caps: Capabilities = deps.caps ?? processCapabilities(args, env);
-  if (wantsHelp(args)) return emitHelp(args, "link", USAGE, caps);
-  const badFlag = flagFailure("foxden link", args, caps, { boolean: ["--dry-run", "--force", "--yes", "-y"], valued: ["--only"], positionals: () => 1 });
+  const badFlag = flagFailure("foxden settings sync", args, caps, { boolean: ["--dry-run", "--force", "--yes", "-y"], valued: ["--only"], positionals: () => 1 });
   if (badFlag !== null) return badFlag;
   const json = args.includes("--json");
   const product = productOrRefuse(args, caps, env);
   if (!product) return 2;
   const verb = product.rest.find((a) => !a.startsWith("-"));
   if (verb !== undefined && verb !== "set" && verb !== "show") {
-    return failJson(json, `foxden link: unknown verb "${truncateArg(verb)}": show, or set.\n  → foxden link --help   what each does`, { caps });
+    return failJson(json, `foxden link: unknown verb "${truncateArg(verb)}": show, or set.\n  → foxden settings --help`, { caps });
   }
   const refused = refuseOnLaptop({
-    command: "foxden link",
-    verb: "wires the links between the products on",
+    command: "foxden settings sync",
     target: product.target,
     injectedRunner: deps.runner !== undefined,
     json,
@@ -100,7 +88,7 @@ async function runLink(args: string[], deps: LinkDeps): Promise<number> {
   const fs = deps.fs ?? product.target.fs;
   const installed = await installedOn(fs);
   if (installed.length === 0) {
-    return failJson(json, "foxden link: nothing is installed on this box yet.\n  → foxden init   install a product first", { caps, code: 3, extra: { installed: false } });
+    return failJson(json, "foxden settings sync: nothing is installed on this server yet.\n  → foxden install   install an app first", { caps, code: 3, extra: { installed: false } });
   }
   const runner = deps.runner ?? product.target.runner;
   const dryRun = args.includes("--dry-run");
@@ -143,9 +131,9 @@ async function show(installed: readonly Installed[], fs: FsPort, caps: Capabilit
     ...columns(rows.map((r) => [`  ${r.link}`, WORDS[r.state as LinkState] ?? r.state]), caps.columns),
     "",
     pending
-      ? "  → foxden link set   wire the missing halves from the box key"
+      ? "  → foxden settings sync   wire the missing halves from the server key"
       : "  Nothing to wire. Pampas to Fennec is still yours to set.",
-    ...(unaddressed ? ["  A product has no address for another: give it the other's <APP>_ORIGIN, or a CODEFOX_APEX both share."] : []),
+    ...(unaddressed ? ["  An app has no address for another: give it the other's <APP>_ORIGIN, or a CODEFOX_APEX both share."] : []),
   ];
   help(lines.join("\n"), caps);
   return 0;
@@ -173,23 +161,23 @@ async function set(args: readonly string[], installed: readonly Installed[], ctx
   const unknown = (only ?? []).filter((id) => !LINKS.some((l) => l.id === id));
   if (only && (only.length === 0 || unknown.length > 0)) {
     const what = only.length === 0 ? "--only needs a link" : `no link is called ${unknown.join(", ")}`;
-    return failJson(json, `foxden link: ${what}.\n  Links: ${LINKS.map((l) => l.id).join(", ")}`, { caps, code: 2 });
+    return failJson(json, `foxden settings sync: ${what}.\n  Links: ${LINKS.map((l) => l.id).join(", ")}`, { caps, code: 2 });
   }
   const { plan, keyed } = await planFor(installed, fs, force, only);
   const rows = rowsOf(installed, plan, keyed);
   const changed = installed.filter((p) => plan.ops.has(p.manifest.id));
   if (!json) {
     note("", undefined, caps);
-    note(`Product links on ${ctx.host ?? "this box"}:`, undefined, caps);
+    note(`App links on ${ctx.host ?? "this server"}:`, undefined, caps);
     for (const r of rows) {
       const keys = Object.values(r.keys).flat();
       note(`  ${r.link}: ${WORDS[r.state as LinkState] ?? r.state}${keys.length > 0 ? ` (${[...new Set(keys)].join(", ")})` : ""}`, undefined, caps);
     }
-    if (changed.length > 0) note(paint(caps, "  Each product that changes is recreated, so it is down for a moment.", "dim"), undefined, caps);
+    if (changed.length > 0) note(paint(caps, "  Each app that changes is recreated, so it is down for a moment.", "dim"), undefined, caps);
   }
   if (dryRun) {
     if (json) emitJson({ dryRun: true, boxKey: keyed, links: rows });
-    else note("foxden link: dry run: nothing was changed.", undefined, caps);
+    else note("foxden settings sync: dry run: nothing was changed.", undefined, caps);
     return 0;
   }
   if (changed.length > 0 && !caps.yes) {
@@ -198,10 +186,10 @@ async function set(args: readonly string[], installed: readonly Installed[], ctx
       ask,
       question: "Wire these links?",
       initialValue: true,
-      declined: "foxden link: nothing was changed.",
+      declined: "foxden settings sync: nothing was changed.",
       json,
       caps,
-      refusal: `foxden link: this would recreate ${changed.map((p) => p.manifest.name).join(", ")} on ${ctx.host ?? "this box"}`,
+      refusal: `foxden settings sync: this would recreate ${changed.map((p) => p.manifest.title).join(", ")} on ${ctx.host ?? "this server"}`,
       extra: { links: rows },
     });
     if (gate !== "go") return gate;
@@ -221,7 +209,7 @@ async function set(args: readonly string[], installed: readonly Installed[], ctx
   try {
     await recreateAll(ctx.runner, fs, changed.map((p) => p.manifest));
   } catch (err) {
-    return failJson(json, `foxden link: ${(err as Error).message}.\n  → foxden link set   run it again: what is already wired is left as it is`, { caps, code: 1, extra: { changed: true, links: rows } });
+    return failJson(json, `foxden settings sync: ${(err as Error).message}.\n  → foxden settings sync   run it again: what is already wired is left as it is`, { caps, code: 1, extra: { changed: true, links: rows } });
   }
   if (json) {
     emitJson({ changed: true, links: rowsOf(installed, real, true) });
@@ -229,6 +217,6 @@ async function set(args: readonly string[], installed: readonly Installed[], ctx
   }
   note("", undefined, caps);
   const wired = only ? LINKS.filter((l) => only.includes(l.id)).length : LINKS.length;
-  note(`Wired. ${wired} ${wired === 1 ? "link is" : "links are"} derived from the box key; no secret was shown or copied.`, undefined, caps);
+  note(`Wired. ${wired} ${wired === 1 ? "link is" : "links are"} derived from the server key; no secret was shown or copied.`, undefined, caps);
   return 0;
 }

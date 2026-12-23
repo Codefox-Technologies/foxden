@@ -1,5 +1,6 @@
 import "server-only";
-import { randomBytes, randomUUID } from "node:crypto";
+import { newPersonId } from "./ids";
+import { randomBytes } from "node:crypto";
 import { sha256Hex } from "@codefox/shared/auth/tokens.ts";
 import {
   canSetActive,
@@ -17,27 +18,9 @@ import { getDb, type Sql } from "./db";
 import { InvitationRefused, invitationRefusal } from "./email-domains";
 
 /**
- * Arctic's People domain — list, invite, promote, switch off.
- *
- * **Why this file did not exist before.** Arctic had a `users` table, a `role`
- * column and an admin-gated notetaker setting, and no way whatsoever to see or
- * change any of it. Roles came from `ADMIN_EMAILS` in the environment, so
- * "make Sam an admin" meant editing a compose file and restarting the app, and
- * "Sam has left" meant nothing at all — their Google account kept working until
- * somebody remembered to remove them from Workspace. Fennec and Corsac both had
- * a Users page; Arctic was the gap.
- *
- * The *rules* are not defined here. `canChangeRole` and `canSetActive` come
- * from `@codefox/shared/access`, so the last-admin guard Corsac has enforced
- * since it shipped is the same guard, not a second implementation of the same
- * idea. What is local is the persistence: Postgres, and the concurrency device
- * that goes with it (below).
- *
- * **Concurrency.** Like Corsac, role and status changes serialize on a
- * per-org transaction-scoped advisory lock (`lockOrgMembership`). Under READ
- * COMMITTED two transactions could otherwise each read "two admins", each
- * demote a different one, and commit an org with none. The lock is taken
- * before the read, so the check and the write see the same rows.
+ * The rules are `@codefox/shared/access`'s; only the storage is here. Role and status changes take a per-org
+ * advisory lock before the read (`lockOrgMembership`), or two transactions could each see "two admins", demote
+ * a different one, and leave an org with none.
  */
 
 export interface ArcticMember extends Member {
@@ -55,7 +38,7 @@ export interface PendingInvite {
   createdAt: string;
 }
 
-/** How long an invitation stays live. Long enough to survive a holiday. */
+/** Long enough to survive a holiday. */
 export const INVITE_TTL_DAYS = linkTtlDays("arcticInvite");
 
 interface UserRow {
@@ -80,10 +63,7 @@ function toMember(r: UserRow): ArcticMember {
     email: r.email,
     name: r.name,
     image: r.image,
-    // The role column is free text, so a hand-edited row could hold
-    // anything. Anything that is not exactly "admin" is a member — the same
-    // fail-closed reading the visibility fold uses, and for the same reason:
-    // an unrecognised value must never be the more privileged one.
+    // The column is free text: anything not exactly "admin" is a member, so an unknown value never gives more.
     role: r.role === "admin" ? "admin" : "member",
     status: memberStatus({ deactivatedAt: r.deactivated_at }),
     createdAt: r.created_at,
@@ -92,13 +72,8 @@ function toMember(r: UserRow): ArcticMember {
 }
 
 /**
- * Everyone with an account in the org, oldest first — the order Corsac's and
- * Fennec's tables both use, so the founder is at the top in all three.
- *
- * Pending invitations are NOT folded in here. They are a separate list because
- * they are a different kind of thing: an invitation is a fact about an email
- * address, not about a person who can sign in, and merging them would make the
- * members count wrong on every surface that reads `length`.
+ * Oldest first, so the founder is at the top. Pending invitations are a separate list: an invitation is about
+ * an address, not a person who can sign in, and would make the count wrong.
  */
 export async function listMembers(orgId: string): Promise<ArcticMember[]> {
   const db = getDb();
@@ -116,16 +91,12 @@ async function readUserRows(db: Sql | TransactionSql, orgId: string): Promise<Us
       from users where org_id = ${orgId} order by created_at asc`;
 }
 
-/**
- * Serialize membership mutations for one org, until the transaction ends.
- * The key space is Arctic's own (a two-int lock, class 7301990), so it cannot
- * collide with the schema lock or another product sharing the server.
- */
+/** Until the transaction ends. The key space is Arctic's own, so it cannot collide with the schema lock. */
 async function lockOrgMembership(tx: TransactionSql, orgId: string): Promise<void> {
   await tx`select pg_advisory_xact_lock(7301990, hashtext(${orgId}))`;
 }
 
-/** Live invitations: neither used, nor revoked, nor past their date. */
+/** Neither used, revoked nor expired. */
 export async function listPendingInvites(orgId: string): Promise<PendingInvite[]> {
   const db = getDb();
   if (!db) return [];
@@ -154,12 +125,8 @@ export async function listPendingInvites(orgId: string): Promise<PendingInvite[]
 }
 
 /**
- * The list the shared predicates need: members only, reduced to the fields
- * they read. `kind` is read here and not in `listMembers`, because it is what
- * `canChangeRole` refuses an agent the admin role by. Kept separate from
- * `listMembers` so a caller cannot accidentally ask the guard a question
- * about a list that had invitations folded into it:
- * an invited admin who has never signed in must not count toward the tally.
+ * For the shared rules. `kind` is read because `canChangeRole` refuses to make an agent an admin. Never with
+ * invitations in it: an invited admin who has never signed in must not count.
  */
 async function memberSnapshot(db: Sql | TransactionSql, orgId: string): Promise<Member[]> {
   return (await readUserRows(db, orgId)).map((r) => {
@@ -168,25 +135,18 @@ async function memberSnapshot(db: Sql | TransactionSql, orgId: string): Promise<
   });
 }
 
-/** The suite's one refusal family (`LastAdminError`, `AgentAdminError`, reason `not-found`), re-exported for the callers. */
 export { MembershipError };
 
 /**
- * Promote or demote. Refused when it would leave the org with no active admin
- * (`LastAdminError`), and when it would make an agent an admin (`AgentAdminError`):
- * an admin agent would reach every admin-only tool through the suite MCP server.
- * The order (lock, re-read, verdict, write) is `changeRoleLocked`'s.
- *
- * A no-op (the role is already what was asked for) returns without writing, so
- * nothing downstream records a change that did not happen.
+ * Refused when it would leave no active admin (`LastAdminError`) or make an agent an admin
+ * (`AgentAdminError`): one would reach every admin-only tool. When the role is already right, nothing is
+ * written.
  */
 export async function setMemberRole(orgId: string, userId: string, role: Role): Promise<ArcticMember> {
   const db = getDb();
   if (!db) throw new Error("setMemberRole requires a database");
   return db.begin(async (tx) => {
-    // Re-read inside the transaction, never from a snapshot the caller took:
-    // between a page render and the click that lands here, the org's last
-    // other admin may have been demoted by somebody else.
+    // Read again inside the transaction: another admin may have been demoted since the caller looked.
     await changeRoleLocked(
       {
         lock: () => lockOrgMembership(tx, orgId),
@@ -203,18 +163,8 @@ export async function setMemberRole(orgId: string, userId: string, role: Role): 
 }
 
 /**
- * Switch an account off, or back on.
- *
- * Soft only. A user who owns meetings cannot be deleted without taking that
- * history with them, and the audit value of "who dispatched this bot" outlives
- * their employment. Their meetings, transcripts and calendar connection are
- * untouched.
- *
- * Arctic's sessions are JWTs with no server-side row, so there is nothing to
- * delete the way Corsac deletes `sessions`. Enforcement is on the read side
- * instead: `getSessionCtx` refuses a deactivated user on every request, and the
- * `jwt` callback drops the token on its next refresh. That is a stronger place
- * for it, not a weaker one — it holds however the token was obtained.
+ * Only a switch: deleting a user would take their meetings with them. Sessions are JWTs with no row to delete,
+ * so `getSessionCtx` refuses a deactivated user on every request.
  */
 export async function setMemberActive(
   orgId: string,
@@ -243,17 +193,8 @@ async function requireMember(db: Sql | TransactionSql, orgId: string, userId: st
 }
 
 /**
- * Invite somebody. Returns the raw token exactly once — it is never readable
- * again, because only its digest is stored.
- *
- * Refuses (`InvitationRefused`) an address no door of this box would let in
- * (`invitationRefusal`), before anything is written: an invitation that could
- * only be refused at acceptance is a dead link sent to a real person.
- *
- * Re-inviting an address that already has a live invitation replaces it rather
- * than erroring: the person clicking "invite" a second time means "send it
- * again", and a partial unique index would otherwise turn that into a
- * constraint violation surfaced as an unexplained failure.
+ * Returns the raw token exactly once: only its digest is stored. Refuses an address no door here would let in,
+ * before anything is written. Inviting again replaces the live invitation, because it means "send it again".
  */
 export async function inviteMember(input: {
   orgId: string;
@@ -265,13 +206,12 @@ export async function inviteMember(input: {
   if (!db) throw new Error("inviteMember requires a database");
   const email = input.email.trim().toLowerCase();
   if (!email.includes("@")) throw new Error("invite requires an email address");
-  // The rule every door applies to this address (`addressAdmitted`), here
-  // too: an invitation a door would refuse is never written.
+  // The rule every door applies (`addressAdmitted`).
   const refused = invitationRefusal(email);
   if (refused) throw new InvitationRefused(refused);
 
   const token = randomBytes(32).toString("base64url");
-  const id = `inv_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
+  const id = newPersonId("inv");
   const expiresAt = new Date(Date.now() + INVITE_TTL_DAYS * 86_400_000).toISOString();
 
   await db.begin(async (tx) => {
@@ -289,22 +229,11 @@ export async function inviteMember(input: {
 }
 
 /**
- * Codefox Admin's "invite this person" (`POST /api/admin/members`).
- *
- * One person per email: `users.email` is unique across every org, so an
- * existing account anywhere is reported and left exactly as it is — its role
- * is Arctic's to decide on the People page, and a deactivated account is never
- * quietly switched back on. Otherwise the live invitation in `orgId` is created
- * or replaced (`inviteMember`), and the role applies on first sign-in
- * (`claimInviteForEmail`). No `users` row is made here, so an invited admin
- * never counts toward the last-admin rule.
- *
- * An agent is the exception, because it never signs in to claim anything: its
- * row is made here and now (`provisionAgent`) and the answer is `created`. An
- * agent invitation is answered `exists` only when the row at that address is
- * itself an agent. A person's row is answered `conflict` and left alone:
- * reporting it would have Admin link the agent to that person, and the agent's
- * suite token would then act as them, with their role. Fennec's rule, the same.
+ * An existing account anywhere is reported and left as it is: its role is Arctic's, and a deactivated one is
+ * never switched back on. Otherwise the invitation is made or replaced, with no `users` row, so an invited
+ * admin never counts toward the last-admin rule.
+ * An agent never signs in, so its row is made now. An agent invitation that meets a person's row answers
+ * `conflict`: reporting it would link the agent to that person, and its token would act as them.
  */
 export async function receiveMemberInvitation(input: {
   orgId: string;
@@ -329,22 +258,15 @@ export async function receiveMemberInvitation(input: {
   return { status: "invited", externalUserId: null };
 }
 
-/** An agent invitation that met a person's address: nothing created, nothing to link. */
+/** Nothing created, nothing to link. */
 const AGENT_CONFLICT: MemberInvitationResult = { status: "conflict", externalUserId: null };
 
-/** What an agent is called when Admin sent no name for it. */
-export const DEFAULT_AGENT_NAME = "Codefox agent";
+const DEFAULT_AGENT_NAME = "Codefox agent";
 
 /**
- * Create the agent's user row in `orgId`: no invitation, `kind = 'agent'`.
- *
- * Always a `member`, whatever Admin asked for, as in Fennec: an agent holding
- * `admin` would count toward the last-admin rule and reach the admin-only MCP
- * tools. The caller ensures the org row (`ensureOrg`), since an agent can be
- * the first account from its domain. Two invitations for the same agent racing each other meet
- * the unique email: the loser reports the winner's row as `exists`, and a
- * person's row that won the race (a first sign-in in between) is a `conflict`.
- * Exported for the race test; `receiveMemberInvitation` is the way in.
+ * Always a `member`, whatever Admin asked for: an admin agent would count toward the last-admin rule and reach
+ * the admin-only tools. The caller ensures the org row. Of two racing invitations the loser reports the
+ * winner's row as `exists`; a person's row that won is a `conflict`.
  */
 export async function provisionAgent(
   db: Sql,
@@ -353,7 +275,7 @@ export async function provisionAgent(
   const { orgId, email } = input;
   const name = input.name?.trim() || DEFAULT_AGENT_NAME;
   return db.begin(async (tx) => {
-    const id = `usr_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
+    const id = newPersonId("usr");
     const [made] = await tx<{ id: string }[]>`
       insert into users (id, email, name, org_id, role, kind)
       values (${id}, ${email}, ${name}, ${orgId}, 'member', 'agent')
@@ -367,7 +289,7 @@ export async function provisionAgent(
   }) as Promise<MemberInvitationResult>;
 }
 
-/** Withdraw a live invitation. Idempotent — revoking a dead one is a no-op. */
+/** Idempotent. */
 export async function revokeInvite(orgId: string, inviteId: string): Promise<void> {
   const db = getDb();
   if (!db) return;
@@ -377,19 +299,8 @@ export async function revokeInvite(orgId: string, inviteId: string): Promise<voi
 }
 
 /**
- * The role a signing-in address was invited as, consumed in the same breath.
- *
- * Arctic authenticates through Google and provisions on first sign-in, so an
- * invitation cannot *create* an account — there is no password to set. What it
- * can do is decide the role that account gets, which is the half that actually
- * needed a UI: without it every new person is a member and promoting them means
- * editing an environment variable.
- *
- * Returns null when there is no live invitation, which is the ordinary case for
- * every existing user signing in again. Finding and marking it used in one
- * statement is what stops two concurrent sign-ins both claiming an admin
- * invitation: the second blocks on the first's row lock, then re-checks
- * `used_at is null` against the committed row and matches nothing.
+ * Finds the invitation and marks it used in one statement, so two sign-ins at once cannot both claim it. Null
+ * when there is none, the usual case.
  */
 export async function claimInviteForEmail(orgId: string, email: string): Promise<Role | null> {
   const db = getDb();
@@ -409,17 +320,8 @@ export async function claimInviteForEmail(orgId: string, email: string): Promise
 }
 
 /**
- * `claimInviteForEmail` without the org filter: the newest live invitation for
- * this address in any org, consumed in the same statement, with the org it
- * belongs to.
- *
- * Only invite-only admission (`ARCTIC_ADMISSION=members`, `admitMember` in
- * `lib/tenancy.ts`) calls this. There the invitation *is* the way in, so it has
- * to be found wherever it was filed: a workspace on `acme.com` inviting
- * `contractor@gmail.com` filed it under acme's org, and looking only in the
- * invitee's own domain's org would never find it. Open admission keeps the
- * per-org claim, so on a box shared by several orgs one admin's invitation
- * cannot pull a stranger out of another org's domain.
+ * Only for invite-only admission, where the invitation is the way in and may be filed under any org. Open
+ * admission keeps the per-org claim, or one org's admin could pull a stranger out of another org's domain.
  */
 export async function claimLiveInviteAnyOrg(
   tx: TransactionSql,
@@ -440,12 +342,8 @@ export async function claimLiveInviteAnyOrg(
 }
 
 /**
- * Is this account switched off? Read on every request via `getSessionCtx`.
- *
- * Returns false when there is no database (the derived-user fallback has no
- * row to be deactivated) and false for an unknown id — an id that resolves to
- * nobody is refused by the caller for a different reason, and answering "yes,
- * deactivated" here would make that refusal say the wrong thing.
+ * Asked on every request. False without a database, and for an unknown id, which the caller refuses for
+ * another reason.
  */
 export async function isDeactivated(userId: string): Promise<boolean> {
   const db = getDb();
@@ -456,9 +354,8 @@ export async function isDeactivated(userId: string): Promise<boolean> {
 }
 
 /**
- * Does an agent's row hold this address? An agent never signs in, so
- * `admitIdentity` refuses any sign-in that would land on one: whoever controls
- * the mailbox must not become the agent, nor have a sign-in rewrite its row.
+ * `admitIdentity` refuses any sign-in at such an address: whoever controls the mailbox must not become the
+ * agent, nor rewrite its row.
  */
 export async function isAgentAddress(email: string): Promise<boolean> {
   const db = getDb();

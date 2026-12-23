@@ -123,7 +123,7 @@ export function ColourPage({ product, v9 }: PageProps) {
       <Section title={`${product.name}, the worn product`} lede="The roles of section 5, with the gate pairs of section 11 measured on the spot.">
         <RoleTable roles={ROLES} keyFor={key} />
       </Section>
-      <Section title="All seven, side by side" lede="Each column wears its own product. Pale tints converge; a close pair is told apart by the head, the lockup's words and the page.">
+      <Section title="Every product, side by side" lede="Each column wears its own product. Pale tints converge; a close pair is told apart by the head, the lockup's words and the page.">
         <div className="sr-cols-7">
           <span />
           {PRODUCTS.map((p) => (

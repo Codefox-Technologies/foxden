@@ -3,10 +3,6 @@ import { fennecView, linkPut, saveLink } from "@/lib/fennec/admin";
 
 export const dynamic = "force-dynamic";
 
-/**
- * Plan 06 P1: switch one client's Fennec link and name its Fennec org. PUT { enabled, orgId } → FennecView |
- * 409 { code: "not_configured" } (switching on without CAPE_FENNEC_SECRET) | 404. Logged `admin.fennec.update`.
- */
 export async function PUT(req: Request, ctx: { params: Promise<{ clientId: string }> }) {
   const user = await requireRole(req, "admin", true);
   if (user instanceof Response) return user;

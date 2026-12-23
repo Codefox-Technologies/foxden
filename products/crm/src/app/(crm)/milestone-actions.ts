@@ -9,13 +9,8 @@ import { actionError, type ActionState } from "@codefox/shared/http/action";
 import { changeOptionListItem, milestoneStepList, type OptionChange } from "@/modules/settings/option-lists";
 
 /**
- * The admin's "Void" on a line of the company page's Sales cycle box (Bastian's
- * PRD of 5 October, section 5 rule 6: an admin can void any row, with a
- * reason). A line is a step in a cycle, often proved by several rows; it voids
- * every one that counts, in one transaction with the one reason, so the step
- * stops counting as the button says. Admins only; the MCP tool
- * `void_milestone` is its twin, one row at a time. Bound with the line's rows
- * and the page to refresh, so the form posts only the reason.
+ * A line is a step in a cycle, often proved by several rows; this voids every one that counts, in one
+ * transaction, so the step stops counting. Admins only.
  */
 export async function voidMilestoneAction(
   milestoneIds: string[],
@@ -36,13 +31,7 @@ export async function voidMilestoneAction(
   return {};
 }
 
-/**
- * One of the buttons in an opportunity's Milestones box (section 6, "Marking
- * route steps by hand"): the step, dated on the business day the person picks.
- * Anyone who can edit the opportunity; the MCP tool
- * `mark_opportunity_milestone` is its twin. Bound with the deal and the step,
- * so the form posts only the date.
- */
+/** Dated on the business day the person picks. Anyone who can edit the opportunity. */
 export async function markOpportunityMilestoneAction(
   dealId: string,
   step: string,
@@ -61,12 +50,7 @@ export async function markOpportunityMilestoneAction(
   return {};
 }
 
-/**
- * "Edit list…" on an opportunity's Milestones box (PROC-08): a
- * pipeline's own steps, added, renamed, moved, archived and given the role
- * that fills them in, each one call into `changeOptionListItem`, the service
- * `set_milestone_step` calls too. Admins only. Bound with the pipeline.
- */
+/** Each edit is one call into `changeOptionListItem`, which `set_milestone_step` calls too. Admins only. */
 async function changeStep(pipelineId: string, input: Omit<OptionChange, "list">): Promise<ActionState> {
   const admin = await requireAdmin();
   try {
@@ -74,7 +58,6 @@ async function changeStep(pipelineId: string, input: Omit<OptionChange, "list">)
   } catch (err) {
     return actionError(err, "Could not save that.");
   }
-  // Every opportunity of the pipeline, the funnel and the reports read the list.
   revalidatePath("/", "layout");
   return {};
 }

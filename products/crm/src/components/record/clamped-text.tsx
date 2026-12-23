@@ -3,11 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import { cx } from "@/components/ui";
 
-/**
- * A long activity body reads as its first lines: synced mail and calendar
- * invites carry whole messages, and on real data one of them filled a screen.
- * The button shows only when the text was actually cut.
- */
 export function ClampedText({ text, more, less, className }: { text: string; more: string; less: string; className?: string }) {
   const ref = useRef<HTMLParagraphElement>(null);
   const [open, setOpen] = useState(false);

@@ -2,15 +2,9 @@ import type { Env } from "@/lib/config/env";
 import type { BackupStamps } from "@/lib/recording/backup-stamps";
 
 /**
- * Settings → Provider's row 7, "Recordings backed up" (plan 05 B5: red while no restore has been tried and the provider's
- * copies are deleted). Read twice: by both drivers' health checklists, and by Settings → AI, which may be switched on only
- * while this is green or provider deletion is off (plan 05 A5 — enabling AI must never make a lost disk lose more).
- *
- * Whether recordings leave the box is the box's `deploy/backup.sh --recordings` (to CAPE_RECORDINGS_REMOTE, which app
- * and engine are never given), so the checklist reads what that script stamps on the recordings volume
- * (`lib/recording/backup-stamps.ts`). It said "STORAGE_DIR is copied off this server" from BACKUP_RCLONE_REMOTE before —
- * the database dumps' remote, which copies no recording. Without the stamps (Settings → AI's synchronous gate) it says it
- * cannot tell, rather than guessing. Nothing records a tried restore yet, so the row is never green.
+ * AI may be switched on only while this is green or provider deletion is off: it must never make a lost disk lose
+ * more. The facts are what `deploy/backup.sh --recordings` stamps on the volume, never BACKUP_RCLONE_REMOTE, which is
+ * the database's and copies no recording. Nothing records a tried restore, so the row is never green.
  */
 export interface BackupsRow { key: "backups"; label: string; tone: "on" | "warn" | "danger"; word: string; why: string; fix: string | null }
 

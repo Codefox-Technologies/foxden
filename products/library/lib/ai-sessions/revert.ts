@@ -1,43 +1,17 @@
 /**
- * Reverting an AI session in one action (design §6.4, §18; phase 3's question 6).
- *
- * It works through every page the session wrote that the reverter can read, in ascending page id, each in
- * its own transaction under the page lock, with the reverter's own rights. A page they cannot read is
- * never touched or mentioned (§7.5); one they can read but not edit is listed. For each page:
- *
- * - **Nothing written since the session:** the page goes back to the version before the session's first,
- *   as a new version on channel `restore`: a doc through the write path, a file through
- *   `lib/files/restore.ts` (refused when its bytes were purged), an artifact through
- *   `lib/artifacts/restore.ts`. A page the session made goes to the trash.
- * - **Someone wrote since (or between the session's writes):** the session's changes are undone three
- *   ways, run by run, newest first: each run's last version is the base, what the page holds now is ours,
- *   and the version before the run is theirs. A clean result is written; a conflict leaves the page as it
- *   is, listed with the comparison a person needs. Nothing is ever forced. A file or an artifact cannot be
- *   merged, so one written since is listed the same way.
- * - A page in clash is listed as retryable; a live page has its session cut first, so unsaved typing is
- *   someone's later write like any other.
- *
- * Each revert is its reverter's, keyed by their idempotency key, and each page's outcome is written in the
- * transaction that changed the page, with the revert's cursor: a retry, or a "carry on" past
- * `LIBRARY_REVERT_PAGES_PER_CALL`, resumes after the last page done and applies nothing twice. A second
- * revert of the same session finds every page already as it was, and applies nothing. When the last page
- * is done, the session's open proposals are withdrawn; its comments stay.
- *
- * A page the session merged into another (`merge_pages`, lib/write/merge-pages.ts) holds no version of it, and is
- * listed all the same: it comes back from the trash with the pages that were under it, and its names come off the
- * other page, whose versions the revert takes out as any other's (`undoMerge`, under that page's lock).
- *
- * The rooms the session prepared (release 7, item 6) are reverted on every call too, each once
- * (lib/rooms/prepared-revert.ts): a held room it made is deleted, one it changed goes back as it was, and one a
- * person published or changed since is left for a person. A session that prepared rooms and wrote no page is
- * reverted for its rooms alone.
- *
- * So are the rendition marks it made (H8, `mark_rendition`; lib/pages/renditions.ts `revertSessionRenditions`): each
- * page goes back to what it was marked before the session, unless someone marked it again since.
- *
- * And so are the space types' instructions for agents it set (`add_starter_templates`; lib/templates/starters.ts
- * `revertSessionInstructions`): each type goes back to what it followed before, unless someone chose again since. A
- * session that set them and wrote no page (every starter was here already) is reverted for them alone.
+ * Reverts an AI session page by page, in ascending page id, each in its own transaction under the page
+ * lock, with the reverter's own rights. A page they cannot read is never touched or mentioned; one they
+ * cannot edit is listed.
+ * - Nothing written since the session: the page goes back to the version before its first, as a new
+ * version. A page the session made goes to the trash.
+ * - Someone wrote since: the session's changes are undone three ways, run by run, newest first. A
+ * conflict, or a file or artifact, which cannot be merged, leaves the page as it is, listed. Nothing is
+ * ever forced.
+ * - A live page has its session cut first, so unsaved typing counts as someone's later write.
+ * Each page's outcome and the revert's cursor are written in the transaction that changed the page, under
+ * the reverter's idempotency key, so a retry or a "carry on" applies nothing twice.
+ * The session's merges (`undoMerge`), prepared rooms, rendition marks and space types' instructions are
+ * undone too, each unless a person has changed it since. Open proposals are withdrawn last; comments stay.
  */
 import { spaceRightIncludes } from "@codefox/shared/access";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
@@ -65,13 +39,10 @@ import { preparedRoomsSeen, revertPreparedRooms, type RoomRevert } from "@/lib/r
 import { revertSessionRenditions, sessionMarksSeen, type RenditionRevert } from "@/lib/pages/renditions";
 import { revertSessionInstructions, sessionInstructionsSeen, type InstructionsRevert } from "@/lib/templates/starters";
 
-/** A person at a screen, or over MCP: who they are to the reads and to the write path. */
 export type Reverter = Viewer & Actor;
 
-export interface RevertDetail {
-  /** The version the page went back to, or would. */
+interface RevertDetail {
   before?: number;
-  /** For a page left as it is: the two versions a person compares to decide. */
   compare?: { from: number; to: number };
   /** A page the session made, left because pages someone else added are under it. */
   why?: "pages-under";
@@ -82,7 +53,6 @@ export interface PageOutcome {
   title: string;
   kind: PageKind;
   outcome: RevertOutcome;
-  /** The version the revert made, when it made one. */
   version: number | null;
   detail: RevertDetail;
 }
@@ -93,16 +63,11 @@ export interface RevertAnswer {
   /** Null for a dry run, and for a session that wrote no page (its rooms alone). */
   revertId: string | null;
   dryRun: boolean;
-  /** Every page done so far (a dry run: what would happen to each), in ascending page id. */
   pages: PageOutcome[];
-  /** Pages remain: call again with the same key to carry on. */
   carryOn: boolean;
   proposalsWithdrawn: number;
-  /** The rooms it prepared that the reverter may see, each with what was (or would be) done to it. */
   rooms: RoomRevert[];
-  /** The pages it marked as renditions (H8) that the reverter can open, each with what was (or would be) done. */
   renditions: RenditionRevert[];
-  /** The space types whose instructions for agents it set, each with what was (or would be) done. */
   spaceTypes: InstructionsRevert[];
 }
 
@@ -114,12 +79,10 @@ export interface RevertDeps {
   idleMs?: number;
 }
 
-/** One version of a page as the plan reads it. */
 export interface PlannedVersion {
   id: string;
   number: number;
   inSession: boolean;
-  /** A doc's text. */
   markdown: string | null;
   /** A file's or an artifact's bytes, as one key (null once purged): equal keys, equal content. */
   content: string | null;
@@ -139,7 +102,6 @@ export type Plan =
 
 const same = (a: string, b: string) => sameBlocks(blocksOf(a), blocksOf(b));
 
-/** The runs of the session's versions next to each other in the page's history, as [start, end] indices. */
 function runs(vs: PlannedVersion[]): Array<[number, number]> {
   const out: Array<[number, number]> = [];
   vs.forEach((v, i) => {
@@ -152,9 +114,8 @@ function runs(vs: PlannedVersion[]): Array<[number, number]> {
 }
 
 /**
- * What reverting the session would do to one page, from its versions oldest first. `live` is a live doc's
- * unsaved text, when it has any the versions do not hold. Pure, so the session's page shows exactly what a
- * revert then does.
+ * `live` is a live doc's unsaved text, when it has any the versions do not hold. The session's page uses
+ * this too, so it shows exactly what a revert then does.
  */
 export function planRevert(kind: PageKind, vs: PlannedVersion[], live?: string): Plan {
   const first = vs.findIndex((v) => v.inSession);
@@ -184,7 +145,6 @@ export function planRevert(kind: PageKind, vs: PlannedVersion[], live?: string):
   return same(text, current) ? { outcome: "unchanged" } : { outcome: "merged", markdown: text };
 }
 
-/** A page's versions, oldest first, as the plan reads them. */
 async function plannedVersions(tx: Tx | Db, organisationId: string, pageId: string, kind: PageKind, inSession: Set<string>): Promise<PlannedVersion[]> {
   const rows = await tx
     .select({ id: versions.id, number: versions.number, markdown: versions.markdown, blobHash: versions.blobHash, fileName: versions.fileName, sourceCommit: versions.sourceCommit })
@@ -212,8 +172,7 @@ async function plannedVersions(tx: Tx | Db, organisationId: string, pageId: stri
   }));
 }
 
-/** "Reverted the Claude session for Ada Lovelace": every version a revert makes says whose work it undid. */
-export function revertNote(facts: Pick<SessionFacts, "client" | "person">): string {
+function revertNote(facts: Pick<SessionFacts, "client" | "person">): string {
   const whose = facts.person ? ` for ${facts.person.name}` : "";
   return (facts.client ? `Reverted the ${facts.client} session${whose}` : `Reverted an AI session${whose}`).slice(0, 500);
 }
@@ -231,15 +190,12 @@ interface Run {
   person: Reverter;
   facts: SessionFacts;
   inSession: Set<string>;
-  /** Pages the session made, by id: a page it made may go to the trash with pages under it it also made. */
   made: Set<string>;
   store: BlobStore;
   note: string;
-  /** The session's merges, by both pages' ids (`sessionMerges`). */
   merges: Map<string, MergeRecord>;
 }
 
-/** Pages under this one, live, that the session did not make: they would go to the trash with it. */
 async function othersUnder(tx: Tx, pageId: string, made: Set<string>): Promise<boolean> {
   const rows = (await tx.execute(sql`
     WITH RECURSIVE down AS (
@@ -332,7 +288,6 @@ async function onePage(tx: Tx, state: DocState, run: Run, page: SessionPageRow, 
   }
 }
 
-/** The revert's recorded outcomes, for the pages the reverter still reads. */
 async function recorded(db: Db, revertId: string, readable: SessionPageRow[]): Promise<PageOutcome[]> {
   const rows = await db.select().from(sessionRevertPages).where(eq(sessionRevertPages.revertId, revertId)).orderBy(asc(sessionRevertPages.pageId));
   const byId = new Map(readable.map((p) => [p.id, p]));
@@ -354,8 +309,8 @@ async function sessionPages(db: Db, person: Reverter, facts: SessionFacts, merge
 const NOT_FOUND: RevertRefusal = { ok: false, reason: "not-found", message: "There is no AI session with that id that wrote a page you can open or prepared a room you can see." };
 
 /**
- * Reverts the session as `person` (or, with `dryRun`, says what it would do to each page, changing
- * nothing). With the same key, a call carries on where the last stopped, and answers every page done.
+ * With `dryRun`, says what it would do and changes nothing. With the same key, a call carries on where the
+ * last stopped, and answers every page done.
  */
 export async function revertSession(
   person: Reverter,
@@ -444,7 +399,6 @@ export async function revertSession(
   return { ok: true, sessionId: input.sessionId, revertId: revert.id, dryRun: false, pages: await recorded(db, revert.id, readable), carryOn: false, proposalsWithdrawn: 0, rooms, renditions, spaceTypes };
 }
 
-/** A person's latest revert of a session, as its page shows what was done. */
 export async function latestRevert(person: Reverter, sessionId: string, db: Db = getDb()): Promise<{ revertId: string; finished: boolean; pages: PageOutcome[] } | null> {
   const [revert] = await db
     .select()

@@ -5,11 +5,8 @@ import { verifyWebhook } from "@/lib/driver/twilio/webhook";
 export const dynamic = "force-dynamic";
 
 /**
- * The pre-flight TwiML App's voice URL (`03` §1.2): the console's
- * `Device.runPreflight` with `fakeMicInput` needs a call that echoes its own
- * media back. It touches no interaction, so nothing is persisted or planned;
- * it answers only a signed request from the pre-flight App, and the SDK hangs
- * up when its test ends.
+ * `Device.runPreflight` with `fakeMicInput` needs a call that echoes its own media back. It touches no interaction, so nothing
+ * is persisted; it answers only a signed request from the pre-flight App.
  */
 export async function POST(req: NextRequest) {
   const v = await verifyWebhook(req);

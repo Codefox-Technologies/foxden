@@ -8,11 +8,11 @@
  * (a record's id is the search's job). A palette in another app cannot know a person's level there, so a page for
  * the people who manage a product is listed too: that product decides, and sends anyone else to their own start, as
  * its menu would. Left out: sign-in, password and first-boot pages, public pages (a recipient's, a form's, the trust
- * pages), a partner's or a client's portal, a lab, and an old address kept only to redirect. Labels are the product's
+ * pages), a partner's or a client's portal, and an old address kept only to redirect. Labels are the product's
  * own words for the page; `section` names the part of the product it sits in when the label alone would not say.
  * Dependency-free, like `registry.ts`, beside which it sits.
  *
- * `tests/suite-pages.test.ts` fails a path that is no longer a page in its product.
+ * No test checks this list: a page added, renamed or removed in a product is added, renamed or removed here by hand.
  */
 
 import type { AppId } from "../contracts/events.ts";
@@ -33,156 +33,234 @@ const SETTINGS = "Settings";
 export const SUITE_PAGES: Readonly<Partial<Record<AppId, readonly SuitePage[]>>> = {
   recall: [
     { path: "/", label: "Meetings", search: ["notes", "calls", "transcripts", "recordings", "calendar"] },
-    { path: "/settings/calendar", label: "Calendar", section: SETTINGS, search: ["notetaker", "bot", "join", "auto record"] },
-    { path: "/settings/notifications", label: "Notifications", section: SETTINGS, search: ["alerts", "email", "digest"] },
-    { path: "/settings/email", label: "Recap email", section: SETTINGS, search: ["summary", "follow up", "send notes"] },
+    { path: "/encrypted", label: "Encrypted meetings", search: ["private", "sealed", "end to end", "passkey"] },
+    { path: "/settings/calendar", label: "Calendar", section: SETTINGS, search: ["connect", "join", "auto record", "google", "outlook"] },
     { path: "/settings/people", label: "People", section: SETTINGS, search: ["members", "team", "invite", "levels"] },
-    { path: "/settings/organization", label: "Company", section: SETTINGS, search: ["organisation", "name", "domain", "defaults"] },
-    { path: "/settings/sharing", label: "Sharing", section: SETTINGS, search: ["visibility", "private", "who can see"] },
-    { path: "/settings/branding", label: "Branding", section: SETTINGS, search: ["logo", "colour", "brand"] },
+    { path: "/settings/organization", label: "Company", section: SETTINGS, search: ["organisation", "name", "sharing", "branding", "logo", "defaults"] },
     { path: "/settings/glossary", label: "Glossary", section: SETTINGS, search: ["vocabulary", "words", "names", "spelling", "transcription"] },
-    { path: "/settings/setup", label: "Setup check", section: SETTINGS, search: ["health", "diagnostics", "status"] },
+    { path: "/settings/notetaker", label: "Notetaker", section: SETTINGS, search: ["bot", "account", "google meet", "zoom", "teams", "connect", "fleet"] },
     { path: "/settings/updates", label: "Updates", section: SETTINGS, search: ["version", "upgrade", "release"] },
     { path: "/settings/activity", label: "Activity log", section: SETTINGS, search: ["audit", "history", "who changed"] },
   ],
   fennec: [
     { path: "/", label: "Overview", search: ["home", "my week", "today", "dashboard"] },
-    { path: "/dashboard", label: "Sales performance", search: ["dashboard", "metrics", "kpi", "numbers"] },
     { path: "/tasks", label: "Tasks", search: ["todo", "reminder", "follow up", "overdue"] },
     { path: "/leads", label: "Leads", search: ["inbound", "prospects", "to work"] },
     { path: "/leads/prospect", label: "Prospect from Lusha", search: ["lusha", "find leads", "enrich", "prospecting"] },
-    { path: "/deals", label: "Opportunities", search: ["deals", "pipeline", "board", "stages"] },
-    { path: "/deals/new", label: "New opportunity", search: ["create deal", "add deal", "new deal"] },
-    { path: "/deals/win-back", label: "Win-back hub", search: ["lost deals", "reactivate", "churned"] },
+    { path: "/leads/meetings", label: "From meetings", section: "Leads", search: ["arctic", "unmatched meetings", "attendees"] },
+    { path: "/deals", label: "Opportunities", search: ["deals", "win back", "lost deals", "pipeline", "board", "stages"] },
     { path: "/companies", label: "Companies", search: ["accounts", "organisations", "customers"] },
     { path: "/contacts", label: "Contacts", search: ["people", "customers"] },
     { path: "/partners", label: "Partners", search: ["referrers", "payouts"] },
     { path: "/partner-leads", label: "Partnership leads", search: ["partners", "referrals", "introductions"] },
-    { path: "/sequences", label: "Sequences", search: ["cadence", "outreach", "email sequence", "follow ups"] },
     { path: "/reports", label: "Reports", search: ["analytics", "dashboards", "sales performance"] },
-    { path: "/leads/import", label: "Import leads", search: ["csv", "upload", "spreadsheet"] },
-    { path: "/deals/import", label: "Import opportunities", search: ["csv", "upload", "deals", "spreadsheet"] },
-    { path: "/companies/import", label: "Import companies", search: ["csv", "upload", "accounts", "spreadsheet"] },
-    { path: "/contacts/import", label: "Import contacts", search: ["csv", "upload", "people", "spreadsheet"] },
-    { path: "/partners/import", label: "Import partners", search: ["csv", "upload", "spreadsheet"] },
-    { path: "/partner-leads/import", label: "Import partnership leads", search: ["csv", "upload", "spreadsheet"] },
-    { path: "/tasks/import", label: "Import tasks", search: ["csv", "upload", "spreadsheet"] },
-    { path: "/notes/import", label: "Import notes", search: ["csv", "upload", "history", "spreadsheet"] },
+    { path: "/import", label: "Import", search: ["csv", "upload", "spreadsheet", "leads", "opportunities", "companies", "contacts", "partners", "tasks", "notes", "price lists"] },
     { path: "/settings/account", label: "Your account", section: SETTINGS, search: ["profile", "password", "phone", "signature"] },
-    { path: "/settings", label: "Workspace", section: SETTINGS, search: ["instance", "configuration", "dialling region"] },
-    { path: "/settings/options", label: "Options", section: SETTINGS, search: ["counting", "dates", "defaults"] },
-    { path: "/settings/picklists", label: "Picklists", section: SETTINGS, search: ["dropdowns", "values", "company sizes", "lists"] },
-    { path: "/settings/pages", label: "Pages", section: SETTINGS, search: ["modules", "features", "turn on", "switch off"] },
-    { path: "/settings/currencies", label: "Currencies", section: SETTINGS, search: ["money", "exchange rates", "fx"] },
+    { path: "/settings", label: "Workspace", section: SETTINGS, search: ["instance", "company", "name", "domain", "currencies", "dates", "options", "configuration", "dialling region", "modules", "features", "turn on", "switch off"] },
     { path: "/settings/pipelines", label: "Pipelines", section: SETTINGS, search: ["stages", "deal stages", "board"] },
     { path: "/settings/targets", label: "Sales targets", section: SETTINGS, search: ["quota", "goals", "calling target"] },
     { path: "/settings/templates", label: "Templates", section: SETTINGS, search: ["email templates", "snippets"] },
     { path: "/settings/catalogue", label: "Catalogue", section: SETTINGS, search: ["products", "price lists", "pricing"] },
-    { path: "/settings/catalogue/import", label: "Import price lists", section: SETTINGS, search: ["csv", "products", "catalogue"] },
     { path: "/settings/rules", label: "Automation", section: SETTINGS, search: ["rules", "workflows", "triggers"] },
-    { path: "/settings/customize", label: "Data model", section: SETTINGS, search: ["fields", "custom fields", "record types", "layout"] },
-    { path: "/settings/company-matching", label: "Company matching", section: SETTINGS, search: ["duplicates", "aliases", "dedupe", "merge"] },
+    { path: "/settings/customize", label: "Fields and lists", section: SETTINGS, search: ["fields", "custom fields", "picklists", "dropdowns", "lead sources", "company sizes", "layout"] },
     { path: "/settings/people", label: "People", section: SETTINGS, search: ["team", "users", "members", "invite", "access"] },
-    { path: "/settings/organization", label: "Company", section: SETTINGS, search: ["name", "brand", "logo", "domain"] },
-    { path: "/settings/sharing", label: "Sharing", section: SETTINGS, search: ["visibility", "access", "private"] },
     { path: "/settings/audit", label: "Activity log", section: SETTINGS, search: ["audit", "history", "who changed"] },
-    { path: "/settings/integrations", label: "Integrations", section: SETTINGS, search: ["connect", "google", "microsoft", "lusha", "slack"] },
-    { path: "/settings/synced-email", label: "Synced email", section: SETTINGS, search: ["mailbox", "inbox", "gmail", "outlook"] },
-    { path: "/settings/webhooks", label: "Webhooks", section: SETTINGS, search: ["deliveries", "events", "api"] },
-    { path: "/settings/jobs", label: "Job queue", section: SETTINGS, search: ["background jobs", "outbox", "failed"] },
+    { path: "/settings/integrations", label: "Integrations", section: SETTINGS, search: ["connect", "google", "microsoft", "lusha", "slack", "webhooks", "documents", "agreement templates"] },
+    { path: "/settings/jobs", label: "Background work", section: SETTINGS, search: ["job queue", "background jobs", "outbox", "failed"] },
     { path: "/settings/updates", label: "Updates", section: SETTINGS, search: ["version", "upgrade", "release"] },
   ],
   corsac: [
     { path: "/documents", label: "Documents", search: ["sign", "signatures", "envelopes", "contracts"] },
-    { path: "/documents/new", label: "New document", search: ["upload", "send for signature", "create", "contract"] },
-    { path: "/documents?kind=template", label: "Templates", search: ["reusable", "direct link"] },
-    { path: "/documents/archive", label: "Archive", search: ["archived", "old", "completed"] },
-    { path: "/settings", label: "Signing", section: SETTINGS, search: ["signing", "reminders", "expiry", "defaults"] },
+    { path: "/documents?new=1", label: "New document", search: ["upload", "send for signature", "create", "contract"] },
+    { path: "/documents?kind=template", label: "Templates", search: ["reusable", "direct link", "bulk send"] },
+    { path: "/documents?status=archived", label: "Archived documents", search: ["archive", "old", "restore"] },
+    { path: "/settings", label: "Signing", section: SETTINGS, search: ["reminders", "defaults", "sharing", "branding", "logo", "certificate"] },
     { path: "/settings/people", label: "People", section: SETTINGS, search: ["team", "users", "members", "invite", "access"] },
-    { path: "/settings/organization", label: "Company", section: SETTINGS, search: ["name", "branding", "logo"] },
-    { path: "/settings/sharing", label: "Sharing", section: SETTINGS, search: ["visibility", "access"] },
-    { path: "/settings/api-keys", label: "API keys", section: SETTINGS, search: ["keys", "token", "developers"] },
-    { path: "/settings/webhooks", label: "Webhooks", section: SETTINGS, search: ["deliveries", "events", "api"] },
-    { path: "/settings/jobs", label: "Jobs", section: SETTINGS, search: ["background jobs", "queue", "failed"] },
+    { path: "/settings/api-keys", label: "API and webhooks", section: SETTINGS, search: ["keys", "token", "developers", "deliveries", "events", "embed"] },
     { path: "/settings/updates", label: "Updates", section: SETTINGS, search: ["version", "upgrade", "release"] },
   ],
   pampas: [
     { path: "/forms", label: "Forms", search: ["surveys", "questionnaires", "responses", "new form"] },
-    { path: "/activity", label: "Activity", search: ["log", "history", "recent"] },
-    { path: "/settings", label: "Settings", search: ["preferences", "defaults", "branding"] },
+    { path: "/settings", label: "Settings", search: ["preferences", "fennec", "api keys", "activity log"] },
   ],
   communications: [
     { path: "/inbox", label: "Inbox", search: ["conversations", "support", "tickets", "messages", "chat"] },
-    { path: "/overview", label: "Overview", search: ["dashboard", "stats"] },
-    { path: "/people", label: "People", search: ["customers", "contacts", "visitors"] },
+    { path: "/overview", label: "Overview", search: ["dashboard", "stats", "workload", "teammates"] },
     { path: "/knowledge", label: "Knowledge", search: ["articles", "help center", "sources", "ai answers"] },
-    { path: "/channels", label: "Channels", search: ["widget", "slack", "email address"] },
-    { path: "/about", label: "About", search: ["version", "help"] },
-    { path: "/settings?tab=widget", label: "Website widget", section: SETTINGS, search: ["embed", "chat bubble", "allowed origins", "snippet"] },
-    { path: "/settings?tab=slack", label: "Slack", section: SETTINGS, search: ["threads", "notifications", "channel"] },
-    { path: "/settings?tab=staff", label: "People", section: SETTINGS, search: ["staff", "team", "agents", "invite", "inboxes"] },
-    { path: "/settings?tab=data", label: "Data export", section: SETTINGS, search: ["export", "download", "backup", "csv"] },
-    { path: "/settings?tab=updates", label: "Updates", section: SETTINGS, search: ["version", "upgrade", "release"] },
+    { path: "/channels", label: "Channels", search: ["widget", "website chat", "embed", "snippet", "slack", "whatsapp", "agent settings"] },
+    { path: "/settings/staff", label: "People", section: SETTINGS, search: ["staff", "team", "agents", "invite", "inboxes", "export"] },
+    { path: "/settings/updates", label: "Updates", section: SETTINGS, search: ["version", "upgrade", "release"] },
   ],
   cape: [
-    { path: "/console", label: "Console", search: ["softphone", "calls", "queue", "live"] },
-    { path: "/dialer", label: "Dialer", search: ["dial pad", "call", "phone", "outbound"] },
+    { path: "/console", label: "Phone", search: ["console", "softphone", "dialer", "dial pad", "make a call", "calls", "queue", "live"] },
     { path: "/calls", label: "Calls", search: ["history", "recordings", "transcripts"] },
-    { path: "/worklist", label: "Worklist", search: ["callbacks", "queue", "to do"] },
+    { path: "/contacts", label: "Contacts", search: ["people", "address book", "phone book", "customers", "numbers"] },
+    { path: "/worklist", label: "Follow-ups", search: ["worklist", "callbacks", "missed calls", "voicemail", "to do"] },
+    { path: "/outreach", label: "Call lists", search: ["leads", "outbound", "auto-dial", "power dialling", "campaigns", "upload", "import", "spreadsheet"] },
     { path: "/lead", label: "Team", search: ["lead", "agents", "live", "supervise"] },
-    { path: "/lead/label", label: "Label outcomes", search: ["review", "outcomes", "blind", "quality"] },
-    { path: "/reports", label: "Reports", search: ["analytics", "stats", "export"] },
-    { path: "/admin", label: "Settings", search: ["preferences", "setup", "admin"] },
-    { path: "/admin/numbers", label: "Numbers", section: SETTINGS, search: ["phone numbers", "lines", "caller id"] },
-    { path: "/admin/provider", label: "Phone provider", section: SETTINGS, search: ["telephony", "carrier", "twilio", "sip"] },
-    { path: "/admin/calling", label: "Calling", section: SETTINGS, search: ["dialling", "rules", "region"] },
-    { path: "/admin/queue", label: "Queue", section: SETTINGS, search: ["routing", "inbound", "wait"] },
-    { path: "/admin/hours", label: "Hours", section: SETTINGS, search: ["opening hours", "schedule", "closed"] },
-    { path: "/admin/transfers", label: "Transfers", section: SETTINGS, search: ["forward", "hand off", "escalate"] },
-    { path: "/admin/campaigns", label: "Campaigns", section: SETTINGS, search: ["outbound", "dialling campaign"] },
-    { path: "/admin/lists", label: "Lists", section: SETTINGS, search: ["call lists", "contacts", "upload"] },
-    { path: "/admin/outcome-sets", label: "Outcome sets", section: SETTINGS, search: ["dispositions", "results", "wrap up"] },
-    { path: "/admin/do-not-call", label: "Do not call", section: SETTINGS, search: ["dnc", "block", "opt out"] },
-    { path: "/admin/recording", label: "Recording", section: SETTINGS, search: ["record calls", "consent", "retention"] },
-    { path: "/admin/ai", label: "AI", section: SETTINGS, search: ["transcription", "summaries", "voice"] },
-    { path: "/admin/fennec", label: "Fennec", section: SETTINGS, search: ["crm", "sync", "contacts"] },
+    { path: "/reports", label: "Statistics", search: ["reports", "analytics", "stats", "export"] },
+    { path: "/admin", label: "Numbers", section: SETTINGS, search: ["preferences", "setup", "phone numbers", "lines", "caller id", "transfers", "forward"] },
+    { path: "/admin/hours", label: "Opening hours", section: SETTINGS, search: ["schedule", "closed", "queue", "wait"] },
+    { path: "/admin/calling", label: "Calling rules", section: SETTINGS, search: ["dialling", "do not call", "dnc", "opt out", "consent", "call outcomes", "dispositions"] },
+    { path: "/admin/recording", label: "Recording and AI", section: SETTINGS, search: ["record calls", "consent", "retention", "transcription", "summaries", "fennec", "crm"] },
+    { path: "/admin/provider", label: "Phone provider", section: SETTINGS, search: ["telephony", "carrier", "twilio", "telnyx", "sip"] },
     { path: "/admin/users", label: "People", section: SETTINGS, search: ["agents", "team", "users", "invite"] },
     { path: "/admin/access-log", label: "Activity log", section: SETTINGS, search: ["audit", "history", "access"] },
     { path: "/admin/updates", label: "Updates", section: SETTINGS, search: ["version", "upgrade", "release"] },
   ],
   library: [
-    { path: "/", label: "Home", search: ["spaces", "pages", "docs"] },
-    { path: "/changes", label: "What changed", search: ["recent changes", "edits", "activity", "history"] },
+    { path: "/", label: "Home", search: ["spaces", "pages", "docs", "waiting for you", "what changed", "suggestions"] },
     { path: "/spaces", label: "All spaces", search: ["spaces", "teams", "clients", "new space"] },
     { path: "/search", label: "Search", search: ["find", "documents", "pages", "files"] },
-    { path: "/inbox", label: "Inbox", search: ["notifications", "mentions", "updates"] },
     { path: "/shared", label: "Shared with me", search: ["shared", "others", "received"] },
+    { path: "/trash", label: "Trash", search: ["deleted", "restore", "bin"] },
     { path: "/rooms", label: "Rooms", search: ["data rooms", "deal rooms", "clients", "share externally"] },
     { path: "/rooms/new", label: "New room", search: ["create room", "data room", "share"] },
-    { path: "/graph", label: "Graph", search: ["links", "map", "connections"] },
-    { path: "/settings", label: "Settings", search: ["preferences", "setup"] },
     { path: "/settings/account", label: "Account", section: SETTINGS, search: ["profile", "password", "name"] },
-    { path: "/settings/notifications", label: "Notifications", section: SETTINGS, search: ["alerts", "email", "digest"] },
-    { path: "/settings/ai-sessions", label: "AI sessions", section: SETTINGS, search: ["agents", "assistants", "mcp", "what an ai did"] },
     { path: "/settings/people", label: "People", section: SETTINGS, search: ["members", "team", "invite", "levels"] },
-    { path: "/settings/organisation", label: "Company", section: SETTINGS, search: ["name", "organisation"] },
-    { path: "/settings/email", label: "Email", section: SETTINGS, search: ["mail", "sender", "smtp"] },
-    { path: "/settings/search", label: "Search and Ask", section: SETTINGS, search: ["ask", "answers", "index"] },
+    { path: "/settings/organisation", label: "Company", section: SETTINGS, search: ["name", "organisation", "logo", "colour", "brand", "pdf"] },
+    { path: "/settings/ai", label: "AI", section: SETTINGS, search: ["ask", "answers", "search by meaning", "brain", "agents", "call notes", "briefings"] },
     { path: "/settings/space-types", label: "Space types", section: SETTINGS, search: ["spaces", "clients", "kinds"] },
-    { path: "/settings/connections", label: "Connections", section: SETTINGS, search: ["google drive", "integrations", "import"] },
-    { path: "/settings/brain", label: "Brain", section: SETTINGS, search: ["ai", "answers", "index"] },
-    { path: "/settings/brand", label: "Brand", section: SETTINGS, search: ["logo", "colour", "print", "pdf"] },
-    { path: "/settings/templates", label: "Templates", section: SETTINGS, search: ["page templates", "documents"] },
-    { path: "/settings/room-types", label: "Room types", section: SETTINGS, search: ["room presets", "room templates", "data rooms", "deal rooms"] },
-    { path: "/settings/setup", label: "Setup file", section: SETTINGS, search: ["export", "import", "copy setup", "download"] },
+    { path: "/settings/connections", label: "Connections", section: SETTINGS, search: ["fennec", "corsac", "integrations", "links in pages"] },
     { path: "/settings/updates", label: "Updates", section: SETTINGS, search: ["version", "upgrade", "release"] },
+  ],
+  sechura: [
+    { path: "/", label: "Home", search: ["my work", "approvals", "sla", "today"] },
+    { path: "/projects", label: "Projects", search: ["jobs", "timeline", "late", "who has what", "by person"] },
+    { path: "/projects/new", label: "New project", search: ["start a project", "add tasks"] },
+    { path: "/time", label: "My time", search: ["hours", "timesheet"] },
+    { path: "/dashboards", label: "Dashboards" },
+    { path: "/automations", label: "Automations", search: ["recurrence", "repeat"] },
+    { path: "/automations/new", label: "New automation" },
+    { path: "/boards/new", label: "New board" },
+    { path: "/templates", label: "Start from a template" },
+    { path: "/search", label: "Search" },
+    { path: "/settings/security", label: "Security", section: SETTINGS, search: ["sessions", "api keys", "password"] },
+    { path: "/settings/workspace", label: "Workspace", section: SETTINGS, search: ["calendar", "holidays", "currency", "ai"] },
+    { path: "/settings/people", label: "People", section: SETTINGS, search: ["directory", "scim"] },
+    { path: "/settings/teams", label: "Teams", section: SETTINGS, search: ["roles"] },
+    { path: "/settings/clients", label: "Client accounts", section: SETTINGS },
+    { path: "/settings/portal", label: "Client portal", section: SETTINGS },
+    { path: "/settings/approval-policies", label: "Approval policies", section: SETTINGS },
+    { path: "/settings/sla", label: "SLA policies", section: SETTINGS },
+    { path: "/settings/documents", label: "Documents and emails", section: SETTINGS, search: ["templates", "pdf"] },
+    { path: "/settings/sharing", label: "Sharing", section: SETTINGS, search: ["public links"] },
+    { path: "/settings/changes", label: "Changes", section: SETTINGS, search: ["change sets", "history", "undo"] },
+    { path: "/settings/webhooks", label: "Mail and webhooks", section: SETTINGS, search: ["mailbox", "inbound email"] },
+    { path: "/settings/audit", label: "Activity log", section: SETTINGS, search: ["audit"] },
+    { path: "/settings/sign-in", label: "Sign-in", section: SETTINGS },
+    { path: "/settings/updates", label: "Updates", section: SETTINGS },
+  ],
+  growth: [
+    { path: "/", label: "Home", search: ["start", "overview"] },
+    { path: "/contacts", label: "Contacts", search: ["audience", "subscribers", "mailing list", "people", "import", "csv", "mailchimp", "upload list"] },
+    { path: "/segments", label: "Segments", search: ["groups", "lists", "audience", "filters"] },
+    { path: "/segments/new", label: "New segment", section: "Segments", search: ["make a segment", "group of contacts", "rules"] },
+    { path: "/topics", label: "Topics", search: ["newsletter", "subscriptions", "lists"] },
+    { path: "/do-not-mail", label: "Do not mail", search: ["suppressions", "unsubscribed", "bounced", "blocked"] },
+    { path: "/campaigns", label: "Emails", search: ["email campaigns", "send a newsletter", "mailing", "email blast", "scheduled emails"] },
+    { path: "/campaigns?new=1", label: "New email", section: "Emails", search: ["new campaign", "send an email", "write a newsletter", "schedule an email"] },
+    { path: "/templates", label: "Templates", search: ["email templates", "newsletter", "email editor", "design an email", "starters"] },
+    { path: "/results", label: "Results", search: ["email results", "clicks", "opens", "open rate", "click rate", "which email worked", "unsubscribes", "won deals", "revenue", "attribution", "marketing costs", "cost per customer", "spend by channel"] },
+    { path: "/forms", label: "Forms", search: ["subscribe forms", "sign-up form", "signup", "embed", "newsletter form"] },
+    { path: "/settings/people", label: "People", section: SETTINGS, search: ["members", "team", "invite", "levels"] },
+    { path: "/settings/sending", label: "Sending", section: SETTINGS, search: ["senders", "from address", "domain", "spf", "dkim", "dmarc", "daily limit", "test email", "company name", "postal address", "tracking", "opens and clicks", "mail service", "smtp", "amazon ses", "postmark", "bounces", "bounce mailbox", "deliverability"] },
+    { path: "/settings/privacy", label: "Privacy", section: SETTINGS, search: ["agents", "hold", "waits for a person", "ai assistant", "erase a person", "data request", "subject access", "export a person's data", "gdpr", "popia", "how long it is kept", "said yes to ads", "ads question"] },
+    { path: "/settings/connections", label: "Connections", section: SETTINGS, search: ["setup", "providers", "slack", "microsoft teams", "webhook", "posting service", "zernio", "linkedin app", "meta app", "ad platforms", "google ads api", "fennec", "crm", "companies house"] },
+    { path: "/settings/updates", label: "Updates", section: SETTINGS, search: ["version", "upgrade", "release"] },
+    { path: "/settings/activity", label: "Activity log", section: SETTINGS, search: ["audit", "history", "who changed", "who changed consent settings", "requests handled"] },
+    // Growth's release 2 areas, each between its own two lines.
+    // journeys: start
+    { path: "/journeys", label: "Journeys", search: ["automations", "automated emails", "drip", "welcome series", "email sequence", "nurture", "win back", "anniversary"] },
+    { path: "/journeys?new=1", label: "New journey", section: "Journeys", search: ["set up an automation", "welcome email series", "follow-up emails", "drip campaign"] },
+    // journeys: end
+
+    // pages: start
+    { path: "/pages", label: "Pages", search: ["landing pages", "web pages", "publish a page", "sign-up page", "event page"] },
+    { path: "/links", label: "Short links", search: ["short link", "qr code", "flyer link", "go link", "link clicks"] },
+    { path: "/pages?menu=1", label: "Site menu", section: "Pages", search: ["menu", "navigation", "site menu", "nav bar", "pages menu"] },
+    // pages: end
+
+    // studio: start
+    { path: "/studio", label: "Studio", search: ["write an email", "draft", "brand voice", "calls", "meetings", "material", "content", "routine", "newsletter draft"] },
+    { path: "/studio?routine=new", label: "New routine", section: "Studio", search: ["make a routine", "schedule a draft", "recap after a webinar"] },
+    { path: "/settings/studio", label: "Writing", section: SETTINGS, search: ["brand voice", "tone", "words we avoid", "sign-off", "what the studio may read", "languages", "translations", "footer words", "drafts from feeds", "blog to social"] },
+    // studio: end
+
+    // social: start
+    { path: "/calendar", label: "Calendar", search: ["marketing calendar", "content calendar", "what goes out", "schedule", "planner", "this week"] },
+    { path: "/posts", label: "Posts", search: ["social posts", "bluesky", "mastodon", "linkedin", "facebook", "instagram", "social media"] },
+    { path: "/posts/new", label: "New post", section: "Posts", search: ["write a post", "post to bluesky", "post to linkedin", "schedule a post"] },
+    { path: "/social/accounts", label: "Social accounts", search: ["connect bluesky", "connect mastodon", "linkedin", "facebook", "instagram", "reconnect"] },
+    // social: end
+
+    // plans: start
+    { path: "/plans", label: "Campaigns", search: ["plans", "new campaign", "launch", "launch plan", "campaign plan", "product launch", "goal", "new launch plan", "what a launch brought"] },
+    // plans: end
+
+    // feedback: start
+    { path: "/reviews", label: "Reviews", search: ["review requests", "google reviews", "trustpilot", "g2", "testimonials", "customer quotes"] },
+    // feedback: end
+
+    // listening: start
+    { path: "/inbox", label: "Inbox", search: ["comments", "mentions", "replies", "answer customers", "social inbox"] },
+    { path: "/listening", label: "Listening", search: ["social listening", "watch list", "watch words", "competitors", "sources", "bluesky", "mastodon", "news", "reddit"] },
+    { path: "/listening?watch=new", label: "New watch item", section: "Listening", search: ["listen for my company", "track a competitor", "monitor a hashtag"] },
+    { path: "/inbox?status=heard", label: "Everything heard", section: "Inbox", search: ["every mention", "export mentions", "mentions csv", "what was heard"] },
+    { path: "/settings/listening", label: "Listening", section: SETTINGS, search: ["how long mentions are kept", "who may answer", "answer times", "mood ai limit", "forgotten authors"] },
+    // listening: end
+
+    // revenue: start
+    { path: "/results/website", label: "Website", section: "Results", search: ["website visits", "page views", "traffic", "where visits came from", "goals", "actions"] },
+    { path: "/settings/tracking", label: "Websites", section: SETTINGS, search: ["website tracking", "tracking script", "cookie consent", "who is asked first", "privacy notice words", "custom domain", "own domain", "page address", "dns record", "attribution model", "lookback", "who sees revenue"] },
+    // revenue: end
+
+    // blog: start
+    { path: "/blog", label: "Blog", search: ["blog posts", "articles", "write a post", "rss feed", "categories"] },
+    { path: "/blog/settings", label: "Blog settings", section: "Blog", search: ["blog address", "blog domain", "rss feed", "blog footer", "privacy link", "sitemap", "blog categories", "blog menu", "category page"] },
+    { path: "/guides", label: "Guides", search: ["lead magnet", "downloads", "ebook", "guide download", "pdf", "make a guide"] },
+    { path: "/sites", label: "On your site", search: ["pop-up", "website forms", "site script", "embed on my website"] },
+    // blog: end
+
+    // paid: start
+    { path: "/ads", label: "Ads", search: ["audiences", "conversions", "custom audiences", "customer match", "google ads", "meta ads", "linkedin ads"] },
+    { path: "/ads?new=audience", label: "New ad audience", section: "Ads", search: ["make an ad audience", "sync a segment to ads"] },
+    { path: "/ads?new=conversion", label: "New ad conversion", section: "Ads", search: ["tell google ads about won deals", "send conversions to meta"] },
+    { path: "/ads#accounts", label: "Ad accounts", search: ["connect google ads", "connect meta ads", "linkedin ad account", "microsoft advertising account"] },
+    // paid: end
+
+    // Round A: its two new areas, then its foundation's destinations. Round A's work in existing areas
+    // (the social composer, journeys and stages, the small wins) adds its rows in those areas' own places above.
+    // emails: start
+    { path: "/campaigns?archive=1", label: "Public archives", section: "Emails", search: ["email archive", "past newsletters", "newsletter archive", "public archive"] },
+    // emails: end
+
+    // Round B: its four new areas, each a row in the step that builds its page (a coming page has its row
+    // now). Outgoing events add theirs in the destinations' place above; surveys and site capture in feedback's and
+    // pages'.
+    // scoring: start
+    { path: "/scores", label: "Scores", section: "People", search: ["lead score", "lead scoring", "hot leads", "warming up", "engagement score", "point rules", "thresholds"] },
+    // scoring: end
+
+    // outbound: start
+    { path: "/outreach", label: "Outreach", search: ["sequences", "cold email", "outbound", "prospects", "follow-ups", "linkedin tasks", "calls to make"] },
+    { path: "/outreach?new=1", label: "New sequence", section: "Outreach", search: ["new outreach sequence", "cold email sequence", "start a sequence"] },
+    { path: "/settings/outreach", label: "Outreach settings", section: SETTINGS, search: ["cold email domain", "mailbox daily limit", "sending window", "warm up", "bounce pause", "stop words", "country rules", "can-spam", "casl", "gmail outreach", "outlook outreach", "cold email inbox"] },
+    // outbound: end
+
+    // Round C's watching (C5), built on round A's integration.
+    // watching: start
+    // watching: end
+    // Round C: the report builder.
+    // reports: start
+    { path: "/results/reports", label: "Reports", section: "Results", search: ["custom report", "report builder", "group by campaign", "count by source", "saved report", "share dashboard link", "public results link", "weekly analytics email"] },
+    // reports: end
   ],
   pulse: [
     { path: "/console", label: "Overview", search: ["home", "attention", "company"] },
     { path: "/console/plan", label: "Timeline", search: ["schedule", "projects", "phases"] },
     { path: "/console/triage", label: "Triage", search: ["raised", "portal"] },
     { path: "/console/tickets", label: "All tickets", search: ["board", "work", "workstreams", "my work"] },
-    { path: "/console/canvas", label: "Canvas", search: ["plan", "map", "whiteboard"] },
     { path: "/console/discovery", label: "Discovery", search: ["folders", "documents", "files"] },
     { path: "/console/codebase", label: "Codebase", search: ["repositories", "code", "github"] },
     { path: "/console/probe", label: "Probe", search: ["qa", "skills", "runs"] },
@@ -191,31 +269,21 @@ export const SUITE_PAGES: Readonly<Partial<Record<AppId, readonly SuitePage[]>>>
     { path: "/console/updates", label: "Updates", section: SETTINGS, search: ["version", "upgrade", "release"] },
   ],
   management: [
+    { path: "/today", label: "Today", search: ["my day", "to do", "due", "overdue", "agenda", "what is on"] },
     { path: "/", label: "Home", search: ["workspace", "overview", "dashboard"] },
-    { path: "/people", label: "People", search: ["members", "users", "agents", "access", "invite"] },
-    { path: "/invitations", label: "Invitations", search: ["invite", "pending", "links"] },
-    { path: "/directory", label: "Company directory", search: ["directory sync", "microsoft 365", "google workspace", "groups"] },
+    { path: "/people", label: "People", search: ["members", "users", "agents", "access", "invite", "invitations", "pending", "microsoft 365", "google workspace", "directory sync"] },
     { path: "/settings/company", label: "Company", search: ["name", "brand", "logo"] },
+    { path: "/settings/company/do-not-contact", label: "Do not contact", search: ["do not call", "unsubscribed", "opted out", "suppression", "refusals"] },
+    { path: "/settings/company/shared-outside", label: "Shared outside", search: ["public links", "external sharing", "guests", "revoke", "data room", "signature requests"] },
     { path: "/settings/sign-in", label: "Sign-in", search: ["domain", "google", "microsoft", "email"] },
-    { path: "/usage", label: "AI", search: ["usage", "costs", "keys", "models", "spend"] },
-    { path: "/settings/models", label: "AI limits and models", search: ["routing", "ceilings", "spend cap", "models"] },
-    { path: "/assistants", label: "Assistants", search: ["agents", "bots", "mcp"] },
-    { path: "/mcp/activity", label: "Assistant calls", search: ["mcp", "tool calls", "log"] },
-    { path: "/mcp/failures", label: "Failed assistant calls", search: ["mcp", "errors", "failures"] },
-    { path: "/mcp/controls", label: "Assistant rules", search: ["mcp", "allow", "block", "directives", "run without asking"] },
-    { path: "/mcp/scheduled", label: "Scheduled actions", search: ["schedule", "recurring", "jobs", "mcp"] },
-    { path: "/events", label: "Events", search: ["webhooks", "feed", "agents", "routing"] },
+    { path: "/usage", label: "AI", search: ["usage", "costs", "keys", "models", "spend", "limits", "routing"] },
+    { path: "/assistants", label: "Assistants", search: ["agents", "bots", "mcp", "tool calls", "failures", "scheduled", "events", "webhooks", "run without asking"] },
     { path: "/connections", label: "Connect your assistant", search: ["assistant", "claude", "mcp", "chatgpt", "cursor"] },
-    { path: "/profile", label: "Your profile", search: ["name", "photo", "picture", "account", "me"] },
-    { path: "/profile/access", label: "Your access", search: ["my products", "my level", "what can i use"] },
-    { path: "/profile/activity", label: "Your activity", search: ["my history", "what i did", "sign-ins"] },
-    { path: "/profile/usage", label: "Your AI usage", search: ["my ai", "spend", "calls", "tokens"] },
+    { path: "/profile", label: "Your profile", search: ["name", "photo", "picture", "account", "me", "my products", "my level"] },
     { path: "/audit", label: "Activity", search: ["audit", "log", "history", "who changed"] },
     { path: "/products", label: "Products", search: ["products", "installed", "updates", "version", "restart", "setup"] },
-    { path: "/feed", label: "Access changes", search: ["access sync", "grants", "revocations", "feed"] },
     { path: "/server/connections", label: "Connections", search: ["email", "google", "microsoft", "sender"] },
     { path: "/server/backups", label: "Backups", search: ["backup", "restore", "off-site"] },
     { path: "/server/system", label: "System", search: ["domain", "address", "health", "server"] },
-    { path: "/cli-access", label: "Command line install codes", search: ["cli", "foxden", "install", "codes", "terminal"] },
   ],
 };

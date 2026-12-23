@@ -6,11 +6,8 @@ import { companyLogo } from "@/modules/brand-kit/logo";
 import { personAvatar } from "@/modules/contacts/avatar";
 
 /**
- * What the records page behind a dashboard number draws beside each row, in
- * the Leads list's shape: the person's face or the company's logo, the line
- * under the name, the company, the stage and the owner. Read apart from
- * `listReportRecords` and the Sales cycle drill, by the page each row opens,
- * so `run_report` over MCP keeps its id, label and link, and no count can move.
+ * Read apart from `listReportRecords` and the Sales cycle drill, so `run_report` over MCP keeps its id,
+ * label and link, and no count can move.
  */
 
 export type FaceKind = "lead" | "deal" | "contact" | "company";
@@ -18,11 +15,9 @@ export type FaceKind = "lead" | "deal" | "contact" | "company";
 export interface RecordFace {
   kind: FaceKind;
   id: string;
-  /** The record's own name: the person, the opportunity or the company. */
   name: string;
-  /** A person's photo; null for an opportunity or a company, which wear their company's logo. */
+  /** Null for an opportunity or a company, which wear their company's logo. */
   photo: string | null;
-  /** Under the name: the person's job title, the opportunity's value, the company's region. */
   detail: string | null;
   company: { id: string; name: string; logo: string | null; location: string | null } | null;
   /** A lead's status slug, or an opportunity's stage and whether it is open, won or lost. */
@@ -34,7 +29,6 @@ export interface RecordFace {
 const PATHS: Record<string, FaceKind> = { leads: "lead", deals: "deal", contacts: "contact", companies: "company" };
 const PATH_OF: Record<FaceKind, string> = { lead: "leads", deal: "deals", contact: "contacts", company: "companies" };
 
-/** The record a row's link opens, when it is one of the four with a face. */
 export function faceOf(href: string | null | undefined): { kind: FaceKind; id: string } | null {
   const match = /^\/(leads|deals|contacts|companies)\/([^/?#]+)$/.exec(href ?? "");
   return match ? { kind: PATHS[match[1]!]!, id: decodeURIComponent(match[2]!) } : null;
@@ -42,7 +36,7 @@ export function faceOf(href: string | null | undefined): { kind: FaceKind; id: s
 
 const fullName = (first: string | null, last: string | null) => `${first ?? ""} ${last ?? ""}`.trim();
 
-/** Each link's face, keyed by the link. At most one query per kind, over the ids of one page. */
+/** Keyed by the link. At most one query per kind, over the ids of one page. */
 export async function recordFaces(db: DbOrTx, hrefs: ReadonlyArray<string | null | undefined>): Promise<Map<string, RecordFace>> {
   const ids: Record<FaceKind, Set<string>> = { lead: new Set(), deal: new Set(), contact: new Set(), company: new Set() };
   for (const href of hrefs) {

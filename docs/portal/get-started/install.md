@@ -16,8 +16,8 @@ choice the installer offers, and for installing from your own computer instead o
 
 - A 64-bit server (x86_64 or aarch64) running Ubuntu or Debian, that you can open a terminal on over SSH as root or as a user who can use `sudo`.
 - Ports 80 and 443 free on the server and reachable from the internet.
-- Enough processors, memory and disk for the apps you want. The apps on one server add up; [Server sizes](/reference/sizing)
-  lists what each needs, and the installer checks the server before it installs anything.
+- Enough processors, memory and disk for the apps you want. Apps on one server share part of it; [Server sizes](/reference/sizing)
+  lists what each needs alone and beside others, and the installer checks the server before it installs anything.
 - A domain you can add DNS records to, such as `yourcompany.com`. Each app gets its own name under it, such as
   `admin.yourcompany.com` and `crm.yourcompany.com`.
 - An email address you read. It becomes the Owner's address.
@@ -34,41 +34,36 @@ choice the installer offers, and for installing from your own computer instead o
    against its published checksum (and its signature, when `cosign` is installed), and puts `foxden` in
    `/usr/local/bin`. It does not start an install.
 
-2. Become root:
-
-   ```bash
-   sudo -i
-   ```
-
-3. Start the installer on this machine:
+2. Start the installer on this machine, as yourself:
 
    ```bash
    FOXDEN_LOCAL=1 foxden init
    ```
 
-   `FOXDEN_LOCAL=1` tells `foxden` that this machine is the server. Signed in as root over SSH, you can run
-   `foxden init` alone: it asks whether to install here, and you answer yes.
+   `FOXDEN_LOCAL=1` tells `foxden` that this machine is the server. Over SSH, you can run `foxden init` alone: it
+   asks whether to install here, and you answer yes. You do not need to become root first: installing needs root, so
+   `foxden` says so and asks for your sudo password once (a server with passwordless sudo is not asked).
 
-4. At **Which products go on this box?**, select the apps you want with the space bar, then press Enter. The bars
+3. At **Which products go on this box?**, select the apps you want with the space bar, then press Enter. The bars
    under the list show how much of the server they use. When you pick two or more apps, the installer adds Foxden
    Admin to them. It does the same for one app other than Arctic when the server has room for both; when it does not,
    the line under the bars says the app goes on alone.
 
-5. Type your domain alone, such as `yourcompany.com` and not `admin.yourcompany.com`, when the installer asks **Your
+4. Type your domain alone, such as `yourcompany.com` and not `admin.yourcompany.com`, when the installer asks **Your
    domain**. Foxden runs on your own domain, and every app takes its name under it.
 
-6. If your domain does not point at the server yet, the installer shows the record to create where you manage the
+5. If your domain does not point at the server yet, the installer shows the record to create where you manage the
    domain: an `A` record with the server's address, such as one for `*.yourcompany.com`. Create it, then choose
    **wait**. The installer checks every 10 seconds for up to 10 minutes.
 
-7. Type your email address. You become the Owner, and the address is the contact for the site's security
+6. Type your email address. You become the Owner, and the address is the contact for the site's security
    certificates.
 
-8. When the installer asks whether to add the optional settings now, answer no. You set sign-in, email and AI in
+7. When the installer asks whether to add the optional settings now, answer no. You set sign-in, email and AI in
    Admin on your first day. The registry login is one of them: leave it out, because the app images are public and
    the server pulls them without signing in.
 
-9. Read the plan, then answer yes at **Apply this plan to ...?**. The installer sets up the firewall, installs Docker
+8. Read the plan, then answer yes at **Apply this plan to ...?**. The installer sets up the firewall, installs Docker
    when it is missing, installs the apps, gets their certificates, starts them and schedules their nightly backups.
    Each new app also starts with automatic updates on, except Arctic and Cape.
 

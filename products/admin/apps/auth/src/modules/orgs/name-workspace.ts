@@ -3,11 +3,7 @@ import type { Db } from "@/db/client";
 import { setIdentityName } from "@/modules/identities/service";
 import { OrgRefused, updateOrg } from "./service";
 
-/**
- * What the company is called, and (for an Owner who came in by an emailed link, so no provider named them) who they
- * are: Home's first question and Company's name field, and Admin's MCP tool. Only the name is written: the domain and
- * who may join stay as they are, changed on Sign-in.
- */
+/** Writes the name alone: the domain and who may join are changed on Sign-in. */
 export async function nameWorkspace(
   db: Db,
   input: { orgId: string; company: string; ownName?: string | null; actorIdentityId: string },

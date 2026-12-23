@@ -4,16 +4,8 @@ import type { EngineLease } from "@/lib/engine/lease";
 import type { AlertSink } from "./project";
 
 /**
- * The Reports projector's one way to the engine lease (review 4a I3). It used
- * to run each call and slot through `tickItem`, whose every failure is a
- * decision under the lease row lock — so a derivation bug that hit every call
- * meant hundreds of lease-serialised decisions every 2 s beside call routing.
- * Now `projectReports` hands its not-yet-alerted failures here at most once a
- * minute, and this raises them in ONE decision: `alert.raised{kind:
- * report_projection_failed}` per named item (a call's alert carries the
- * call's scope), and one `report_projection_failing` with the count of the
- * rest. Each item is alerted once; a quarantine or a retry is the operator's
- * answer (`scripts/reports-projector.ts`).
+ * One decision, at most once a minute: a derivation bug that hits every call must not become hundreds of
+ * lease-serialised decisions beside call routing.
  */
 export function projectorAlerts(owner: EngineLease): AlertSink {
   return async (alerts, more) => {

@@ -45,8 +45,7 @@ after that.
    - Words on screen about levels and sharing come from `packages/shared/src/access/copy.ts`.
    - An app's agent tools are listed in its `mcp-contract.json`. Once a tool ships, it is never removed or renamed,
      and none of its parameters is removed or made required, so that assistants built on it keep working. A new need
-     is a new tool or a new optional parameter; run the app's tests with `UPDATE_MCP_CONTRACT=1` to record it in
-     `mcp-contract.json`.
+     is a new tool or a new optional parameter, recorded in `mcp-contract.json` in the same change.
    - A change to a database adds a migration in the app's migrations folder.
 5. Add or change tests that prove the change.
 6. Run the checks for what you changed:
@@ -61,7 +60,7 @@ after that.
 7. If you changed a page of this site, run its check in `docs/portal`:
 
    ```bash
-   npm run check
+   pnpm run check
    ```
 
 ## Open the pull request
@@ -79,8 +78,8 @@ When a check is red, open its log, fix the cause, and push again. The checks run
 
 ## After the checks pass
 
-The public repository is published from Foxden's source repository: every few hours on weekdays, an export copies
-the source's `main` into it. A pull request is not merged in the public repository itself. A maintainer reviews it
+The public repository is published from Foxden's source repository: about once a week, when a maintainer starts
+it, an export copies the source's `main` into it. A pull request is not merged in the public repository itself. A maintainer reviews it
 and brings it into the source repository with a command that applies your change on a branch there, with you as the
 commit's author under your GitHub noreply address (`<id>+<login>@users.noreply.github.com`), never the address on
 your commits. Everyone else who authored or co-authored a commit in your pull request is credited the same way when

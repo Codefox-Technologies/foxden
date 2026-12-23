@@ -1,23 +1,16 @@
 /**
- * The pure half of a room's visit tracking (design §11.5): the counting rules, the beat
- * clamp, the browser family and how a doc is split into sections. Ported unchanged from the old data
- * room (`tools/data-room/lib/track.mjs` on `sales/data-room`), so the numbers before and after the move
- * compare: change a rule here and a second read today is no longer a second read last month. The browser
- * (components/rooms/RoomTracker.tsx) and the server (./ingest.ts) both import it, so it imports nothing but
- * the shared slug rule, which is pure too.
- *
- * The thresholds and limits around the rules (when a visit counts as an open, "reading now", how often
- * progress is written, the rate limits) are operator settings (`visitSettings`, lib/config/env.ts).
+ * The counting rules are the old data room's: change one and a second read today is no longer a second
+ * read last month. The browser and the server both import this, so it imports nothing but the pure slug
+ * rule.
  */
 
 import { slugify as sharedSlugify } from "@codefox/shared/format/slug.ts";
 
-/** The browser's heartbeat. */
 export const BEAT_MS = 15_000;
 /** No beat may claim more than this. */
-export const MAX_BEAT_SECONDS = 20;
+const MAX_BEAT_SECONDS = 20;
 /** A beat may claim the wall time since the last one plus this much, for timer drift. */
-export const WALL_SLACK_SECONDS = 5;
+const WALL_SLACK_SECONDS = 5;
 /** The reader counts as active for this long after any input (the browser's rule). */
 export const IDLE_MS = 45_000;
 /** A reader back within this long continues the same visit. */
@@ -30,7 +23,6 @@ export const LEAVE_GRACE_MS = 2 * 60_000;
 export const REACHED_SECONDS = 3;
 /** The most a call's body may weigh. */
 export const MAX_BODY_BYTES = 8 * 1024;
-/** The longest question kept. */
 export const MAX_QUESTION = 2000;
 
 /** The item key of a room's home when it has no home item (the old room's `_home`). */
@@ -54,10 +46,8 @@ function finite(v: unknown): number {
 }
 
 /**
- * Clamp one heartbeat. The browser claims `active` seconds, split across `sections`; the server allows at
- * most MAX_BEAT_SECONDS, and never more than the wall time since this visit's previous beat (plus a little
- * slack for timer drift). Part seconds are scaled down with the total and dropped when they name a part
- * the item does not have.
+ * At most MAX_BEAT_SECONDS, and never more than the wall time since this visit's previous beat (plus a
+ * little slack). A part the item does not have is dropped.
  */
 export function clampBeat(beat: { active?: unknown; sections?: unknown; depth?: unknown } | null | undefined, { elapsedMs, parts }: { elapsedMs: number; parts?: readonly string[] }): Beat {
   const claimed = finite(beat?.active);
@@ -118,7 +108,7 @@ export function uaFamily(ua = ""): string {
 }
 
 /** The old room's slug rule for a section's id. */
-export const slugify = (s: string) => sharedSlugify(s, { decompose: "strip-marks", stripMarkup: true });
+const slugify = (s: string) => sharedSlugify(s, { decompose: "strip-marks", stripMarkup: true });
 
 /** A doc's top-level block, as far as sections are concerned: a heading's level and text, or anything else (0). */
 export interface Block {
@@ -134,11 +124,9 @@ export interface DocSection {
 }
 
 /**
- * A doc's sections, as the old room split a document: at every heading of the first or second level, each
- * named by its slug (made unique with `-2`), with what comes before the first one as the "intro". A heading
- * that opens the doc at the first level repeats its title, so it is not a boundary. The server reads the
- * blocks from the version's markdown (./parts.ts), the browser from the drawn page (RoomTracker), and both
- * get the same ids.
+ * Split at first and second level headings, except one that opens the doc and repeats its title. The
+ * server reads them from markdown (./parts.ts) and the browser from the drawn page: both must get the same
+ * ids.
  */
 export function docSections(blocks: readonly Block[]): DocSection[] {
   const parts: DocSection[] = [];

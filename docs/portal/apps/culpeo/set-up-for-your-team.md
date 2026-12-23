@@ -46,12 +46,15 @@ sign in through Admin change their password there.
 
 To change someone's level later, choose **Can use** or **Can manage** in the **Role** column of their row.
 
-When Admin manages people, this tab is called **Inboxes**, and people are added and given their level in Admin. The
-tab's description says whether switching people off happens there too or stays here.
+When Admin manages people, this page is called **Inboxes**, and people are added and given their level in Admin. The
+page's description says whether switching people off happens there too or stays here.
 
 ## Give each person their inboxes
 
 People who can use Culpeo see only the inboxes they are given. People who can manage it see **All inboxes**.
+
+While there is only one inbox, a new person who can use Culpeo gets it by themselves. Untick it if they should not read
+it. Once there are two or more, you choose. Nobody who was already here is given an inbox.
 
 1. Open **Settings**, then **People** (or **Inboxes**).
 2. On the person's row, under **Inboxes**, tick the inboxes they should answer. The change is saved at once. The
@@ -69,36 +72,33 @@ changed to **Can use**.
 
 ## Mirror an inbox in Slack
 
-Your team can follow conversations in Slack. Open **Settings**, then **Slack**, and choose for each inbox under **Slack
-delivery**:
+Your team can follow conversations in Slack, in one thread per conversation that needs people, and answer from there.
 
-- **Off**: nothing goes to Slack.
-- **Incoming webhook (notifications only)**: one message in a Slack channel for each conversation that needs people.
-  Paste the **Webhook URL** from your Slack app. Nothing comes back from Slack.
-- **Slack app thread (a thread per conversation)**: Culpeo posts a thread through your own Slack app. Connect the app
-  under **Slack app** first, paste the **Channel link**, then choose **Open a thread for** and **Replying from the
-  thread**: off (read-only), a message goes to the visitor, or a message is kept as an internal note.
+1. Open **Channels**. Under **Connections**, on **Slack app**, select **Connect Slack** and follow the steps: they open
+   Slack with your app already filled in, and you paste its token and signing secret back.
+2. Open the channel you want in Slack by its name in the list. On its **Slack** card, set **Post to Slack** to **When a
+   conversation needs people**.
+3. Paste the **Channel link** from Slack. For a private channel, invite your Slack app there first.
+4. Choose **What leaves for Slack** (the conversation, or only that there is one), **Who is notified** (nobody, or
+   everyone active in the channel) and **Replies in the thread**: they stay in Slack, go to the visitor, or become
+   internal notes.
+5. Select **Save Slack**. Culpeo posts one line in the channel to prove it can.
 
-On a Culpeo whose address starts with `http://`, Slack cannot send events to it, so **Slack app** offers only Socket
-Mode: Culpeo's worker opens the connection to Slack itself, and you paste an app-level token in place of the two Request
-URLs.
+On a Culpeo whose address starts with `http://`, Slack cannot send events to it, so Culpeo connects to Slack itself
+(Socket Mode), and you paste an app-level token in place of the signing secret.
 
-Under **What leaves for Slack**, choose the full text, a summary written by the agent (Slack app threads only, and only
-in an inbox where the agent is set up), or metadata only, and under **Mention when people are needed**, who Slack
-should alert. Anyone in the Slack channel can read what you send there. Only a member of the Slack workspace the app is
-in, whose Slack email matches an active Culpeo account with access to that inbox, can reply or press the buttons.
+Anyone in the Slack channel can read what you send there. Only a member of the Slack workspace the app is in, whose Slack
+email matches an active Culpeo account with access to that inbox, can reply or press the buttons.
 
 ## Keep an eye on the queue
 
-- **Overview** shows the queue right now, who is carrying it, where conversations arrive from and what the agent did,
+- **Overview** shows the queue right now, everyone who is carrying it, where conversations arrive from and what the agent did,
   for today, 7 days or 30 days (UTC).
-- **People** shows each teammate's **Open** conversations and, of those, how many have a visitor waiting over an hour
-  (**Waiting 1h+**), with their **Replies**, **Notes** and **Resolved** over the last 7 days.
-- **Channels** shows each inbox's agent: **Off**, **Drafts replies**, **Answering**, **Auto suspended** or **No model**.
+- **Channels** shows each inbox's agent: **Off**, **Drafts replies**, **Answering**, **Suspended** or **No model**.
 
 ## Export your data
 
-Open **Settings**, then **Data export**, and select **Download data export**. You get one JSON file with every inbox,
+Open **Settings**, then **People** (or **Inboxes**), and select **Export all data**. You get one JSON file with every inbox,
 contact, conversation, message and tag, and your knowledge sources with their original files. Attachments' files, the
 agent's runs and the activity history are not in it. Each export is recorded, and shows on Admin's **Activity** page
 when Culpeo is connected to Admin.
@@ -120,4 +120,5 @@ Culpeo needs at least 12 characters. Select **Generate** to make one.
 
 ### A colleague's queue is empty
 
-They have no inbox yet. Tick their inboxes in **Settings** › **People** (or **Inboxes**).
+They have no inbox: it was unticked, there was more than one to choose from when they joined, or they joined before new
+people were given the only one. Tick their inboxes in **Settings** › **People** (or **Inboxes**).

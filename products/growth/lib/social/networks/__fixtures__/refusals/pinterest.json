@@ -1,0 +1,15 @@
+{
+  "source": "docs https://github.com/pinterest/api-description (v5/openapi.json, POST /pins) read 2026-12-21 (Pinterest documents only general answers for a pin: none is a known reason)",
+  "cases": [
+    {
+      "network": "pinterest",
+      "detail": "Zernio says: Invalid parameters.",
+      "reason": null
+    },
+    {
+      "network": "pinterest",
+      "detail": "Zernio says: Not authorized to access board or Pin.",
+      "reason": null
+    }
+  ]
+}

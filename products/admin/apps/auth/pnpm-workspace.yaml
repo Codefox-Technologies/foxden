@@ -1,0 +1,16 @@
+# pnpm 11 reads its settings from this file only.
+# npm's `overrides` from package.json, carried over: sharp (next's image
+# optimizer) held at the patched 0.35.6.
+overrides:
+  sharp: 0.35.6
+  # The gateway's shell (src/suite-mcp/shell) is just-bash without its Python, JavaScript, SQLite and network commands,
+  # so what only those need is never installed.
+  just-bash>sql.js: "-"
+  just-bash>typescript: "-"
+  just-bash>run: "-"
+  just-bash>guarded-fetch: "-"
+  "just-bash>@mongodb-js/zstd": "-"
+  just-bash>node-liblzma: "-"
+allowBuilds:
+  # Its postinstall only checks the platform binary it already installed.
+  esbuild: false

@@ -7,6 +7,7 @@ import {
   microsoftConnectConfig,
   microsoftOAuthClient,
 } from "@codefox/shared/integrations/config";
+import { NO_RETRY } from "@codefox/shared/integrations/api";
 import { ProviderApiError } from "@codefox/shared/integrations/errors";
 import { GRAPH_BASE, GRAPH_ORIGIN, GRAPH_PREFER, graphAll, graphJson, graphMe } from "@codefox/shared/integrations/graph-api";
 import { microsoftScopesFor, type MicrosoftFeature } from "@codefox/shared/integrations/scopes";
@@ -89,20 +90,22 @@ import { publicAppUrl } from "./deployment";
 
 /**
  * Pages of 250 events the sync read will walk before giving up and reporting
- * `truncated`. Same budget as the Google module, for the same reason: four
+ * `truncated`. Same budget as the Google module, for the same reason: eight
  * pages cover a heavily-booked month without letting one pathological account
  * hold a sync tick open indefinitely.
  */
-const MAX_PAGES = 4;
+const MAX_PAGES = 8;
 
 /**
  * `/me/calendarView` on a delegated token; `/users/{mailbox}/calendarView` on
  * the org calendar's app-only token, which has no `/me` to resolve.
  */
 function calendarViewEndpoint(mailbox?: string): string {
-  return mailbox
-    ? `${GRAPH_BASE}/users/${encodeURIComponent(mailbox)}/calendarView`
-    : `${GRAPH_BASE}/me/calendarView`;
+  return `${ownerEndpoint(mailbox)}/calendarView`;
+}
+
+function ownerEndpoint(mailbox?: string): string {
+  return mailbox ? `${GRAPH_BASE}/users/${encodeURIComponent(mailbox)}` : `${GRAPH_BASE}/me`;
 }
 
 /**
@@ -114,13 +117,11 @@ function calendarViewEndpoint(mailbox?: string): string {
  */
 /**
  * Calendar, plus the one write scope for a person turning booking links on
- * (lib/booking.ts), plus `User.ReadBasic.All` (the `directory` feature) only
- * when the teammate-photos action asks for it, as Google's People scopes are.
+ * (lib/booking.ts).
  */
-function microsoftScopes(opts: { booking?: boolean; includeDirectory?: boolean }): string[] {
+function microsoftScopes(opts: { booking?: boolean }): string[] {
   const features: MicrosoftFeature[] = ["calendar"];
   if (opts.booking) features.push("calendarBooking");
-  if (opts.includeDirectory) features.push("directory");
   return microsoftScopesFor(features);
 }
 
@@ -130,7 +131,7 @@ function microsoftScopes(opts: { booking?: boolean; includeDirectory?: boolean }
  * a 250-event page from being megabytes of markup we throw away.
  */
 const SELECT =
-  "id,iCalUId,subject,start,end,isAllDay,isCancelled,webLink,body,bodyPreview,location,onlineMeeting,onlineMeetingUrl,organizer,attendees,sensitivity,responseStatus";
+  "id,iCalUId,subject,start,end,isAllDay,isCancelled,webLink,body,bodyPreview,location,onlineMeeting,onlineMeetingUrl,organizer,attendees,sensitivity,responseStatus,showAs,createdDateTime,lastModifiedDateTime";
 
 /**
  * Arctic's Microsoft client under the suite's names: `ENTRA_CLIENT_*` when a box has them, else the
@@ -164,7 +165,7 @@ function calendarRedirectUri(): string {
   return relayRedirectUri(process.env, "recall.calendar-microsoft", `${base}/api/calendar/callback`);
 }
 
-export function buildMicrosoftConsentUrl(state: string, opts: { booking?: boolean; includeDirectory?: boolean } = {}): string {
+export function buildMicrosoftConsentUrl(state: string, opts: { booking?: boolean } = {}): string {
   const c = microsoftConfig();
   if (!c) throw new Error("Microsoft is not configured (ENTRA_CLIENT_ID and ENTRA_CLIENT_SECRET, or AUTH_MICROSOFT_ID and AUTH_MICROSOFT_SECRET)");
   return relayAuthorizeUrl(process.env, "recall.calendar-microsoft", authorizeUrl({
@@ -176,20 +177,13 @@ export function buildMicrosoftConsentUrl(state: string, opts: { booking?: boolea
   }));
 }
 
+export const microsoftClientId = (): string | null => microsoftConfig()?.clientId ?? null;
+
 function microsoftClient(): OAuthClient {
   const config = microsoftConfig();
   if (!config) throw new Error("Microsoft is not configured (ENTRA_CLIENT_ID and ENTRA_CLIENT_SECRET, or AUTH_MICROSOFT_ID and AUTH_MICROSOFT_SECRET)");
-  return microsoftOAuthClient(config);
-}
-
-interface TokenResponse {
-  access_token: string;
-  /** Entra ROTATES this: every refresh response carries a new one. */
-  refresh_token?: string;
-  expires_in: number;
-  id_token?: string;
-  /** Space-separated list of scopes Entra actually granted. */
-  scope?: string;
+  // A token endpoint that hangs would otherwise hold the sync for minutes.
+  return microsoftOAuthClient(config, { timeoutMs: 15_000 });
 }
 
 export interface MicrosoftExchangedTokens {
@@ -275,7 +269,7 @@ export async function microsoftAppAccessToken(): Promise<string> {
  */
 export async function microsoftMailboxReadable(mailbox: string): Promise<boolean> {
   try {
-    await graphJson(await microsoftAppAccessToken(), `${GRAPH_BASE}/users/${encodeURIComponent(mailbox)}/calendar?$select=id`, GRAPH_PREFER.calendar);
+    await graphJson(await microsoftAppAccessToken(), `${GRAPH_BASE}/users/${encodeURIComponent(mailbox)}/calendar?$select=id`, GRAPH_PREFER.calendar, { timeoutMs: 10_000, retry: NO_RETRY });
     return true;
   } catch (err) {
     if (err instanceof ProviderApiError && (err.status === 404 || err.status === 403)) return false;
@@ -402,6 +396,10 @@ interface GraphEvent {
   onlineMeetingUrl?: string;
   organizer?: { emailAddress?: GraphEmailAddress };
   attendees?: { emailAddress?: GraphEmailAddress; status?: { response?: string } }[];
+  /** "free" | "tentative" | "busy" | "oof" | "workingElsewhere". */
+  showAs?: string;
+  createdDateTime?: string;
+  lastModifiedDateTime?: string;
   /** "normal" | "personal" | "private" | "confidential". */
   sensitivity?: string;
   /** The SIGNED-IN user's own RSVP for this event. */
@@ -548,6 +546,7 @@ export async function listUpcomingMeetEventsMicrosoft(
   ].join("&");
 
   const out: UpcomingEvent[] = [];
+  const all: CalendarEvent[] = [];
   // `graphAll` follows each @odata.nextLink verbatim with the Prefer header resent, and refuses a link that is
   // not Graph's own: the next request carries the user's delegated bearer token and the URL arrives in a response
   // BODY. It throws rather than stop early, because a silent short read would report `truncated: false` and let
@@ -557,52 +556,72 @@ export async function listUpcomingMeetEventsMicrosoft(
     `${calendarViewEndpoint(mailbox)}?${query}`,
     GRAPH_PREFER.calendar,
     { maxPages: MAX_PAGES },
+    { signal: opts.signal },
   );
-  const data = { value: items };
-  for (const e of data.value ?? []) {
-    if (e.isCancelled) {
-      // Minimal stub — see the function doc comment above.
-      out.push({
-        id: e.id,
-        status: "cancelled",
-        title: e.subject?.trim() || "Meeting",
-        meetingUrl: meetingUrlOf(e) ?? "",
-        start: graphDate(e.start, e.isAllDay) ?? "",
-        hasExternalGuest: false,
-        organizerPrivate: organizerPrivateOf(e),
-      });
-      continue;
-    }
-    // Skip all-day events on the flag, not on a missing `dateTime`: unlike
-    // Google, Graph always sends a dateTime — midnight — for an all-day row.
-    if (e.isAllDay) continue;
-    const start = graphDate(e.start, false);
-    const meetingUrl = meetingUrlOf(e);
-    if (!start || !meetingUrl) continue;
-    const attendees = rawAttendeesOf(e, selfEmail);
-    out.push({
-      id: e.id,
-      status: "confirmed",
-      title: e.subject?.trim() || "Meeting",
-      meetingUrl,
-      start,
-      end: graphDate(e.end, false),
-      organizer: organizerOf(e, selfEmail),
-      hasExternalGuest: attendees.some((a) => a.email && !isOrgEmail(a.email, ownDomain)),
-      attendees: mapAttendees(attendees, ownDomain, selfEmail),
-      organizerPrivate: organizerPrivateOf(e),
-    });
+  for (const e of items) {
+    const event = upcomingOf(e, ownDomain, selfEmail);
+    if (event) out.push(event);
+    const own = calendarEventOf(e, ownDomain, selfEmail);
+    if (own) all.push(own);
   }
   // A leftover link means the window had more than MAX_PAGES could carry. This
   // must stay honest: the planner suppresses disappearance-based cancellation
   // for a truncated tick, because a short read cannot prove an event is gone.
-  return { events: out, truncated };
+  return { events: out, all, truncated };
+}
+
+/** One event of the calendar wherever it is in time; null when it is no call. The Google twin is `findMeetEvent`. */
+export async function findMeetEventMicrosoft(
+  accessToken: string,
+  ownDomain: string,
+  selfEmail: string | undefined,
+  eventId: string,
+  mailbox?: string,
+  signal?: AbortSignal
+): Promise<UpcomingEvent | null> {
+  const url = `${ownerEndpoint(mailbox)}/events/${encodeURIComponent(eventId)}?$select=${SELECT}`;
+  return upcomingOf(await graphJson<GraphEvent>(accessToken, url, GRAPH_PREFER.calendar, { signal }), ownDomain, selfEmail);
+}
+
+/** Graph's event as the sync reads it; null for one that is no call (all-day, or without a link). */
+function upcomingOf(e: GraphEvent, ownDomain: string, selfEmail: string | undefined): UpcomingEvent | null {
+  if (e.isCancelled) {
+    // Minimal stub, see listUpcomingMeetEventsMicrosoft.
+    return {
+      id: e.id,
+      status: "cancelled",
+      title: e.subject?.trim() || "Meeting",
+      meetingUrl: meetingUrlOf(e) ?? "",
+      start: graphDate(e.start, e.isAllDay) ?? "",
+      hasExternalGuest: false,
+      organizerPrivate: organizerPrivateOf(e),
+    };
+  }
+  // Skip all-day events on the flag, not on a missing `dateTime`: unlike
+  // Google, Graph always sends a dateTime (midnight) for an all-day row.
+  if (e.isAllDay) return null;
+  const start = graphDate(e.start, false);
+  const meetingUrl = meetingUrlOf(e);
+  if (!start || !meetingUrl) return null;
+  const attendees = rawAttendeesOf(e, selfEmail);
+  return {
+    id: e.id,
+    status: "confirmed",
+    title: e.subject?.trim() || "Meeting",
+    meetingUrl,
+    start,
+    end: graphDate(e.end, false),
+    organizer: organizerOf(e, selfEmail),
+    hasExternalGuest: attendees.some((a) => a.email && !isOrgEmail(a.email, ownDomain)),
+    attendees: mapAttendees(attendees, ownDomain, selfEmail),
+    organizerPrivate: organizerPrivateOf(e),
+  };
 }
 
 /**
  * Every event on the user's calendar in [fromISO, toISO), whether or not it has
- * a meeting link and whether or not it's all-day. Feeds CalendarView's read-only
- * display; the sync helper above stays narrow on purpose. Like the Google twin,
+ * a meeting link and whether or not it's all-day. What booking reads for
+ * busy time; the sync helper above stays narrow on purpose. Like the Google twin,
  * this does not paginate — the caller's window is a few days of one calendar.
  */
 export async function listAllUpcomingEventsMicrosoft(
@@ -620,41 +639,46 @@ export async function listAllUpcomingEventsMicrosoft(
     `$select=${SELECT}`,
   ].join("&");
   const data = await graphJson<GraphPage>(accessToken, `${calendarViewEndpoint(mailbox)}?${query}`, GRAPH_PREFER.calendar);
-  const out: CalendarEvent[] = [];
-  for (const e of data.value ?? []) {
-    if (e.isCancelled) continue;
-    const isAllDay = !!e.isAllDay;
-    const start = graphDate(e.start, isAllDay);
-    const end = graphDate(e.end, isAllDay);
-    if (!start || !end) continue;
-    out.push({
-      id: e.id,
-      iCalUID: e.iCalUId,
-      title: e.subject?.trim() || "Untitled",
-      start,
-      end,
-      // Graph's `webLink` is the open-in-Outlook URL — the analogue of Google's
-      // `htmlLink`, which is what the neutral DTO field is still named.
-      htmlLink: e.webLink ?? "",
-      // `bodyPreview` rather than `body.content`: it is the plain-text summary,
-      // which is what `CalendarEvent.description` is rendered as. The HTML body
-      // is fetched only so `meetingUrlOf` can dig a join link out of it.
-      description: e.bodyPreview,
-      location: e.location?.displayName,
-      organizer: {
-        email: e.organizer?.emailAddress?.address ?? "",
-        displayName: e.organizer?.emailAddress?.name,
-        self: organizerOf(e, selfEmail)?.self ?? false,
-      },
-      attendees: mapAttendees(rawAttendeesOf(e, selfEmail), ownDomain, selfEmail),
-      meetingUrl: meetingUrlOf(e) ?? undefined,
-      isAllDay,
-      // Graph has no event-level tentative status — the nearest thing is the
-      // signed-in user's RSVP, which is carried on the attendee rows instead.
-      // Cancelled rows are skipped above, so everything that survives is confirmed.
-      status: "confirmed",
-    });
-  }
+  const out = (data.value ?? []).flatMap((e) => calendarEventOf(e, ownDomain, selfEmail) ?? []);
   out.sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
   return out;
+}
+
+/** Graph's event as the person's own calendar shows it; null for a cancelled one. */
+function calendarEventOf(e: GraphEvent, ownDomain: string, selfEmail: string | undefined): CalendarEvent | null {
+  if (e.isCancelled) return null;
+  const isAllDay = !!e.isAllDay;
+  const start = graphDate(e.start, isAllDay);
+  const end = graphDate(e.end, isAllDay);
+  if (!start || !end) return null;
+  return {
+    id: e.id,
+    iCalUID: e.iCalUId,
+    title: e.subject?.trim() || "Untitled",
+    start,
+    end,
+    // Graph's `webLink` is the open-in-Outlook URL, the analogue of Google's
+    // `htmlLink`, which is what the neutral DTO field is still named.
+    htmlLink: e.webLink ?? "",
+    // `bodyPreview` rather than `body.content`: it is the plain-text summary,
+    // which is what `CalendarEvent.description` is rendered as. The HTML body
+    // is fetched only so `meetingUrlOf` can dig a join link out of it.
+    description: e.bodyPreview,
+    location: e.location?.displayName,
+    organizer: {
+      email: e.organizer?.emailAddress?.address ?? "",
+      displayName: e.organizer?.emailAddress?.name,
+      self: organizerOf(e, selfEmail)?.self ?? false,
+    },
+    attendees: mapAttendees(rawAttendeesOf(e, selfEmail), ownDomain, selfEmail),
+    meetingUrl: meetingUrlOf(e) ?? undefined,
+    isAllDay,
+    // Graph has no event-level tentative status: the nearest thing is the
+    // signed-in user's RSVP, which is carried on the attendee rows instead.
+    status: "confirmed",
+    busy: e.showAs !== "free",
+    private: organizerPrivateOf(e),
+    createdAt: e.createdDateTime ? toUtcIso(e.createdDateTime) : undefined,
+    changedAt: e.lastModifiedDateTime ? toUtcIso(e.lastModifiedDateTime) : undefined,
+  };
 }

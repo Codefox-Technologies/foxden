@@ -2,22 +2,13 @@ import { randomBytes } from "node:crypto";
 import postgres from "postgres";
 
 /**
- * A throwaway Postgres database for one test file.
+ * A throwaway database per test file on TEST_DATABASE_URL's server, by default a local Postgres; the role
+ * needs CREATE DATABASE. Call it before importing lib/db: it sets DATABASE_URL, which the store reads on first
+ * use.
  *
- * Tests that touch the store need a real Postgres (the store's SQL is the thing
- * under test). TEST_DATABASE_URL names a server and a database this role can
- * connect to and CREATE DATABASE from; each file gets its own database on it,
- * so files run in parallel without seeing each other's rows, and the database
- * is dropped when the file finishes. Unset, it is the local default a Homebrew
- * or Postgres.app install answers on. CI sets it (arctic-verify.yml).
- *
- * Call before importing lib/db: this sets DATABASE_URL, which the store reads
- * on first use.
- *
- *   const testDb = await createTestDatabase();
- *   const db = await import("./db");
- *   await db.applySchema();
- *   afterAll(() => testDb.drop());
+ * const testDb = await createTestDatabase();
+ * const db = await import("./db"); await db.applySchema();
+ * afterAll(() => testDb.drop());
  */
 export async function createTestDatabase(): Promise<{ url: string; drop: () => Promise<void> }> {
   const admin = process.env.TEST_DATABASE_URL?.trim() || "postgres://localhost:5432/postgres";

@@ -1,6 +1,6 @@
 /**
- * Ink-tight cropping for adopted rasters, so aspect-fit consumers (overlay,
- * certificate, sealer) scale ink rather than transparent margin.
+ * Ink-tight cropping, so aspect-fit consumers (overlay, certificate, sealer) scale ink rather than transparent
+ * margin.
  */
 
 export type InkBBox = { left: number; top: number; right: number; bottom: number };

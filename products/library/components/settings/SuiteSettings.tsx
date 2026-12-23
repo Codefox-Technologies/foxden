@@ -1,7 +1,6 @@
 /**
- * Settings, Links to other products (phase 4, design §7.6), a manager's: one switch per product for the company,
- * off until a manager turns it on. A product's links are live only while Foxden Admin is connected and its address is
- * known too; this says which of the three is missing, by name, never a secret.
+ * A product's links are live only while its switch is on, Foxden Admin is connected and its address is
+ * known. This says which is missing, by name, never a secret.
  */
 import { SUITE_APPS } from "@codefox/shared/apps/registry.ts";
 import { requirePageUser, viewerOf } from "@/lib/auth/require";
@@ -19,7 +18,7 @@ export async function SuiteSettings() {
 
 const nameOf = (app: SuiteProductState["app"]) => SUITE_APPS.find((a) => a.id === app)?.name ?? app;
 
-export function SuiteSettingsPanel({ connected, products }: { connected: boolean; products: SuiteProductState[] }) {
+function SuiteSettingsPanel({ connected, products }: { connected: boolean; products: SuiteProductState[] }) {
   const rows = products.map((p) => ({
     app: p.app,
     name: nameOf(p.app),

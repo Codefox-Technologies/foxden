@@ -15,17 +15,8 @@ export interface TargetState {
 }
 
 /**
- * Set (or overwrite) one sales target.
- *
- * Admin-only and audited, matching the `set_target` MCP tool exactly — the two
- * are the same operation reached two ways, and a target that appears with no
- * record of who set it is worse than no target.
- *
- * The amount arrives in major units because that is what a person types.
- * `parseAmountToCentimes` is the house parser (it already tolerates the spaces
- * and thousands separators a pasted figure carries) and it throws rather than
- * rounding, so "50,000" is accepted and "fifty thousand" is refused out loud
- * instead of being stored as zero.
+ * Admin-only and audited, matching the `set_target` MCP tool. The amount arrives in major units;
+ * `parseAmountToCentimes` throws rather than rounding.
  */
 export async function setTargetAction(
   _prev: TargetState,
@@ -38,11 +29,8 @@ export async function setTargetAction(
 
   const period = String(formData.get("period") ?? "month") as "month" | "quarter" | "year";
   const periodStart = String(formData.get("periodStart") ?? "");
-  // Passed through rather than narrowed here: the list of acceptable currencies
-  // is a settings row now, so `setTarget` resolves it (blank = the instance's
-  // default) and refuses an unlisted one out loud. A hand-made POST therefore
-  // gets a sentence instead of being silently rewritten to a currency the
-  // submitter did not choose.
+  // Not narrowed here: `setTarget` resolves it (blank = the instance's default) and refuses an unlisted
+  // currency out loud.
   const currency = String(formData.get("currency") ?? "");
 
   let targetValueCentimes: string;
@@ -73,19 +61,15 @@ export async function setTargetAction(
       return r;
     });
     revalidatePath("/settings/targets");
-    // The dashboard is the reason this page exists; it must not keep showing
-    // "no target set" after one was.
-    revalidatePath("/dashboard");
+    // The dashboard must not keep showing "no target set".
+    revalidatePath("/reports");
     return { saved: created ? "created" : "updated" };
   } catch (err) {
     return actionError(err, "Could not save that target.");
   }
 }
 
-/**
- * Set (or replace) one calling target: calls a day or a week, for the team or a
- * rep. Admin-only and audited like `set_call_target`, the same operation over MCP.
- */
+/** Calls a day or a week, for the team or a rep. Admin-only and audited like `set_call_target`. */
 export async function setCallTargetAction(
   _prev: TargetState,
   formData: FormData,
@@ -95,7 +79,7 @@ export async function setCallTargetAction(
   if (formData.get("scope") === "rep" && !ownerId) return { error: "Pick a rep, or set the team target." };
   const period = formData.get("period") === "week" ? "week" : "day";
   const raw = String(formData.get("calls") ?? "").trim();
-  // Blank is not 0: 0 retires a target, and nobody meant that by leaving the box empty.
+  // Blank is not 0: 0 retires a target.
   const calls = raw === "" ? Number.NaN : Number(raw);
   if (!Number.isInteger(calls) || calls < 0 || calls > 10_000) {
     return { error: "Enter a whole number of calls from 0 to 10000." };
@@ -121,11 +105,8 @@ export async function setCallTargetAction(
 }
 
 /**
- * Add a target on any number the report engine counts (configuration plan,
- * Day 3, REP-06): the targets card's "Add a target" on the Overview. A
- * report preset's key, a value and a period, for the team or the person the
- * Overview shows; a money measure in the currency picked. 0 removes it.
- * Admin-only and audited like `set_target { measure }`, the same operation.
+ * A report preset's key, a value and a period, for the team or a person; a money measure in the currency
+ * picked. 0 removes it. Admin-only and audited like `set_target { measure }`.
  */
 export async function setMeasureTargetAction(
   _prev: TargetState,
@@ -140,7 +121,7 @@ export async function setMeasureTargetAction(
   const period = String(formData.get("period") ?? "");
   if (!(["day", "week", "month", "quarter", "year"] as const).includes(period as never)) return { error: "Pick a period." };
   const raw = String(formData.get("value") ?? "").trim().replace(/[\s,]/g, "");
-  // Blank is not 0: 0 retires a target, and nobody meant that by leaving the box empty.
+  // Blank is not 0: 0 retires a target.
   const targetValue = raw === "" ? Number.NaN : Number(raw);
   if (!Number.isFinite(targetValue) || targetValue < 0) return { error: "Enter the target as a number, 0 or more." };
   const currency = String(formData.get("currency") ?? "").trim();

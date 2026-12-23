@@ -10,7 +10,8 @@ import { draftRecipient, loadDraft, sessionMismatch } from "@/lib/responses/draf
 import { enqueueJob } from "@/lib/jobs/service";
 import { ObjectExistsError, assembleObject, deleteObject, getObject, objectExists, objectSize, putObject, readObjectHead } from "@/lib/storage";
 import { heicSupported } from "@/lib/files/heic";
-import { admitType, extensionOf, mimeMismatch, reencodePng, sanitizeFilename } from "./allowlist";
+import { sanitizeFilename } from "@codefox/shared/storage/filename.ts";
+import { admitType, extensionOf, mimeMismatch, reencodePng } from "./allowlist";
 import { DEFAULT_MAX_FILE_BYTES, DRAFT_TOTAL_BYTES, FORM_DRAFTS_TOTAL_BYTES, INSTANCE_DRAFTS_TOTAL_BYTES, PART_BYTES, SESSION_TTL_MS, draftUploadBytes, unsubmittedUploadBytes } from "./quotas";
 
 const ADMISSION_LOCK = sql`select pg_advisory_xact_lock(hashtext('pampas:upload-admission'))`;
@@ -85,14 +86,9 @@ export async function createUploadSession(
   const maxBytes = field.type === "signature" ? SIGNATURE_MAX_BYTES : field.validation.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES;
   if (!(input.size > 0 && input.size <= maxBytes)) return { ok: false, code: "upload_too_large" };
 
-  // Per-field count. file_upload counts completed unpurged files + live
-  // sessions against maxFiles; a signature field caps at ONE but counts only
-  // LIVE sessions — a completed signature is REPLACEABLE (a cleared pad must
-  // be able to re-sign within the draft), and the replacing session's
-  // complete purges the superseded file.
-  // The counts, the quotas and the insert run under one instance-wide lock, so
-  // parallel admissions are checked one after another: without it twenty
-  // simultaneous 10 MB requests all read 0 bytes used and all get in.
+  // A signature field counts only live sessions, because a completed signature is replaceable.
+  // The counts, the quotas and the insert run under one instance-wide lock: without it simultaneous requests all read
+  // 0 bytes used and all get in.
   const id = newId("ups");
   const expiresAt = new Date(now.getTime() + SESSION_TTL_MS);
   const refused = await db.transaction(async (tx) => {
@@ -107,10 +103,8 @@ export async function createUploadSession(
       if (fc.n + sc.n >= (field.validation.maxFiles ?? 10)) return "too_many" as const;
     }
 
-    // The draft's own quota counts its open sessions' declared sizes, so its
-    // parallel sessions can't bypass it. The form and instance quotas count
-    // only bytes received (acceptPart holds them per part), so sessions that
-    // send nothing can't fill them and lock other respondents out.
+    // The draft quota counts declared sizes, so parallel sessions cannot bypass it. The form and instance quotas count
+    // only received bytes, so sessions that send nothing cannot fill them and lock other respondents out.
     if (
       (await draftUploadBytes(tx, d.response.id)) + input.size > DRAFT_TOTAL_BYTES ||
       (await unsubmittedUploadBytes(tx, d.form.id)) + input.size > FORM_DRAFTS_TOTAL_BYTES ||
@@ -141,14 +135,8 @@ async function loadUpload(uploadId: string) {
 }
 
 /**
- * The respondent removes one upload from THEIR OWN unsubmitted draft. `id` is
- * an upload session id (live or completed) or the file id complete returned.
- * Authorised exactly as parts/complete are: the draft's resume token (a wrong
- * token and an unknown id are one answer, so another draft's file looks like
- * none) plus the otp session check; a submitted response refuses. The session
- * row and the file row go in one transaction (the file with a ledger row, as
- * submit's unreferenced purge does), so neither counts against maxFiles or the
- * quotas again; the bytes follow after commit through deleteObject.
+ * A wrong token and an unknown id are one answer. The session row and the file row (with a ledger row) go in one
+ * transaction; the bytes follow after the commit.
  */
 export async function deleteUpload(id: string, resumeToken: string, session: RespondentSession | null = null): Promise<{ ok: true } | Fail> {
   let response: typeof responses.$inferSelect;
@@ -273,10 +261,8 @@ export async function completeUpload(uploadId: string, resumeToken: string, sess
   const rcp = await draftRecipient(row.response.recipientId);
   if (rcp?.deletedAt) return { ok: false, code: "recipient_withdrawn" };
   if (sessionMismatch(rcp, session)) return { ok: false, code: "respondent_session_expired" };
-  // A complete landing after submit would insert a ghost file row no surface
-  // references and no sweep ever purges (retention stamping and the
-  // unreferenced-file purge both ran at submit) — refuse; the hourly session
-  // sweep reclaims the session and its bytes once it expires.
+  // A complete landing after submit would insert a file row that nothing references and no sweep ever purges, so
+  // refuse. The hourly session sweep reclaims the session and its bytes.
   if (row.response.status !== "draft") return { ok: false, code: "already_submitted" };
   const s = row.session;
   // Past expiry the sweep may already be reclaiming this session's parts and
@@ -297,10 +283,8 @@ export async function completeUpload(uploadId: string, resumeToken: string, sess
   const partKeys = Array.from({ length: s.nextPart }, (_, i) => partKey(s.id, i));
   if (!(await objectExists(destKey))) {
     if (isSignature) {
-      // Sniff the raw bytes (≤ 256 KiB by admission) BEFORE decoding, then decode
-      // deliberately: content that is not a PNG — or wears the PNG magic over bytes
-      // sharp cannot decode — gets the same destroy + mismatch answer, never a 500
-      // on the public complete route.
+      // Sniff the raw bytes before decoding: content that is not a PNG, or has the PNG magic over bytes sharp cannot
+      // decode, gets the same destroy and mismatch answer, never a 500 on the public route.
       const raw = Buffer.concat(await Promise.all(partKeys.map((k) => getObject(k))));
       let png: Buffer | null = null;
       if (((await fileTypeFromBuffer(raw))?.mime ?? null) === "image/png") {
@@ -360,10 +344,7 @@ export async function completeUpload(uploadId: string, resumeToken: string, sess
     const [f] = await tx.select({ id: files.id }).from(files).where(eq(files.storageKey, destKey)).limit(1);
     fileId = f.id;
     if (isSignature) {
-      // Replace semantics: this signature supersedes any earlier one on the
-      // field (the pad was cleared and re-signed — admission let the new
-      // session through for exactly this moment). Purge the old rows here;
-      // their objects go after commit, best-effort, like the parts below.
+      // Purge the old rows here; their objects go after the commit, best-effort.
       const superseded = await tx.update(files).set({ purgedAt: new Date() })
         .where(and(eq(files.responseId, s.responseId), eq(files.fieldId, s.fieldId), ne(files.id, fileId), isNull(files.purgedAt)))
         .returning({ storageKey: files.storageKey });

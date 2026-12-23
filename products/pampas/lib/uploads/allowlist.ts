@@ -1,11 +1,9 @@
 /**
- * Upload type admission (spec §10). The default allowlist carries common
- * document/image/media types — never svg (script vector), executables or
- * html. A field's explicit `accept` (the `<input accept>` grammar: `.ext`,
- * exact mime, `type/*`) can extend it — svg only ever enters that way.
+ * The default list never carries svg (script vector), executables or html. Svg only ever enters through a field's
+ * explicit `accept`.
  */
 
-export const DEFAULT_EXTENSIONS: ReadonlySet<string> = new Set([
+const DEFAULT_EXTENSIONS: ReadonlySet<string> = new Set([
   "jpg", "jpeg", "png", "webp", "gif", "heic", "heif",
   "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp",
   "txt", "md", "csv", "rtf", "zip",
@@ -17,13 +15,6 @@ export function extensionOf(name: string): string | null {
   const i = name.lastIndexOf(".");
   if (i <= 0 || i === name.length - 1) return null;
   return name.slice(i + 1).toLowerCase();
-}
-
-/** Display-name hygiene: strip control chars and path separators, cap at 200 chars, never empty. */
-export function sanitizeFilename(name: string): string {
-  // eslint-disable-next-line no-control-regex
-  const cleaned = name.replace(/[\u0000-\u001f\u007f/\\]/g, "").trim();
-  return cleaned.slice(0, 200) || "file";
 }
 
 const SVG_MIME = "image/svg+xml";
@@ -76,12 +67,7 @@ export function mimeMismatch(declared: string, sniffed: string | null): boolean 
   return d !== s;
 }
 
-/**
- * Ruling 17: a signature is stored ONLY as a sharp re-encode of the sniffed-PNG
- * buffer — the decode/encode round-trip drops every ancillary chunk (EXIF, tEXt,
- * time stamps), making §5's "re-encoded PNG" literal. Lazy import like
- * lib/files/heic.ts — only the completion path pays sharp's load.
- */
+/** A signature is stored only as a sharp re-encode, which drops every ancillary chunk (EXIF, tEXt, time stamps). */
 export async function reencodePng(buf: Buffer): Promise<Buffer> {
   const sharp = (await import("sharp")).default;
   return sharp(buf).png().toBuffer();

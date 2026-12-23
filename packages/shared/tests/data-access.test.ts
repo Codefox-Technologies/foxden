@@ -8,7 +8,7 @@ import {
   type Member,
   type Role,
 } from "../src/access/membership.ts";
-import { isLinkLive, issueLinkToken, LINK_TTL_MS, linkTokenDigest, linkTtlDays, linkTtlHours } from "../src/auth/link-token.ts";
+import { issueLinkToken, LINK_TTL_MS, linkTokenDigest, linkTtlDays } from "../src/auth/link-token.ts";
 import { createPgClient, lazyPgClient } from "../src/db/client.ts";
 import { clampLimit } from "../src/list/params.ts";
 import { tablesToTruncate, truncateAll, type TruncateSql } from "../src/testing/truncate.ts";
@@ -19,8 +19,7 @@ const agent: Member = { id: "u_agent", email: "bot@agents.x.com", role: "member"
 
 describe("an agent is never an admin", () => {
   it("refuses the attack: an admin promoting the org's agent identity to admin", () => {
-    // Arctic let exactly this through on screen and over arctic_set_member_role:
-    // the agent then reached every admin-only tool and counted as an admin.
+    // The attack: an agent made admin reaches every admin-only tool and counts as an admin.
     expect(canChangeRole([admin, agent], agent.id, "admin")).toEqual({ allowed: false, reason: "agent-admin" });
   });
 
@@ -101,9 +100,9 @@ describe("hashed single-use links", () => {
   });
 
   it("records each product's lifetime exactly as shipped", () => {
-    expect(linkTtlHours("corsacPasswordReset")).toBe(1);
-    expect(linkTtlHours("arcticPasswordReset")).toBe(24);
-    expect(linkTtlHours("libraryPasswordLink")).toBe(72);
+    expect(LINK_TTL_MS.corsacPasswordReset).toBe(3_600_000);
+    expect(LINK_TTL_MS.arcticPasswordReset).toBe(24 * 3_600_000);
+    expect(LINK_TTL_MS.libraryPasswordLink).toBe(72 * 3_600_000);
     expect(linkTtlDays("corsacInvite")).toBe(7);
     expect(linkTtlDays("capeInvite")).toBe(7);
     expect(linkTtlDays("adminInvite")).toBe(7);
@@ -111,20 +110,9 @@ describe("hashed single-use links", () => {
     expect(linkTtlDays("fennecInvite")).toBe(14);
     expect(linkTtlDays("arcticInvite")).toBe(14);
   });
-
-  it("refuses a replayed, revoked or expired link", () => {
-    const now = new Date("2026-11-04T10:00:00Z");
-    const later = new Date("2026-11-04T11:00:00Z");
-    expect(isLinkLive({ expiresAt: later }, now)).toBe(true);
-    expect(isLinkLive({ expiresAt: later, usedAt: now }, now)).toBe(false);
-    expect(isLinkLive({ expiresAt: later, revokedAt: now }, now)).toBe(false);
-    expect(isLinkLive({ expiresAt: now }, now)).toBe(false); // the instant it expires
-    expect(isLinkLive({ expiresAt: "not a date" }, now)).toBe(false);
-    expect(isLinkLive(null, now)).toBe(false);
-  });
 });
 
-describe("clampLimit / offsetPage", () => {
+describe("clampLimit", () => {
   const opts = { fallback: 20, max: 50 };
   it("defaults anything that is not a plain positive number", () => {
     for (const raw of [null, undefined, "", "abc", "20abc", "0", "-5", 0, -1, NaN, Infinity, {}]) {

@@ -11,22 +11,16 @@ import { setNewLeadAlertsAction } from "@/app/(crm)/settings/actions";
 const checkCls = "mt-0.5 size-4 shrink-0 accent-[var(--fx-accent-fill)]";
 
 /**
- * The new-lead alerts: your own switch, and for an admin the sources the
- * pop-ups come from. The alert's own "Stop these alerts" button opens this
- * (Anselm), from the bell at the foot of the sidebar (it
- * was a Settings form). Whether the team hears at all, and who, is the
- * notification rules' (Day 4 PR 4): the bell on Leads and on Partnership Leads
- * edits them, so this form only points there and never writes them too.
+ * Your own switch, and for an admin the sources the pop-ups come from. Whether the team hears at all, and
+ * who, is the notification rules': this form only points there and never writes them.
  */
 export function NewLeadAlertsForm({ mine, team, admin, lead, sources, partners }: {
   mine: boolean;
-  /** Whether the new-lead rule is on for the team (`new_lead_alerts`, the rule's older name). */
+  /** `new_lead_alerts`, the rule's older name. */
   team: boolean;
   admin: boolean;
   lead: string;
-  /** An admin's "Only for these sources" (`new_lead_alert_sources`, Corwin). */
   sources?: { options: Array<{ value: string; label: string }>; checked: string[] };
-  /** Where the partners module is on, the partnership leads' bell is pointed to as well. */
   partners?: boolean;
 }) {
   const [state, action, pending] = useActionState<ActionState, FormData>(setNewLeadAlertsAction, {});

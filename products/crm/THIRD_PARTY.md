@@ -117,7 +117,6 @@ listed. [NOTICE](NOTICE) names the ones that ask more than an attribution.
 | `mime-types` | 3.0.2 | MIT |
 | `minimalistic-assert` | 1.0.1 | ISC |
 | `minimist` | 1.2.8 | MIT |
-| `@modelcontextprotocol/sdk` | 1.32.2 | MIT |
 | `ms` | 2.1.3 | MIT |
 | `nanoid` | 3.3.20 | MIT |
 | `negotiator` | 1.0.0 | MIT |

@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { Fragment, type CSSProperties } from "react";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Download, Pencil } from "lucide-react";
 import { buttonClass } from "@brand/react/controls";
@@ -10,6 +10,9 @@ import { db } from "@/db/client";
 import { requireUser } from "@/lib/session";
 import { Popup } from "@/components/popup";
 import { documentStatus, loadQuoteDocument, quoteColumns, trimPercent, trimQuantity } from "@/modules/proposals/quote-document";
+import { quoteLook } from "@/modules/proposals/quote-brand";
+import { workspaceAdminUrl } from "@/modules/access/workspace-profile";
+import { resolvePrintBrand } from "@codefox/shared/render/brand";
 import { features } from "@/config/env";
 import { PrintButton } from "./print-button";
 import { Toaster } from "@brand/react/Toaster";
@@ -24,32 +27,12 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Quote" };
 
 /**
- * The quote document: the plan's "a rendered PDF from a template", in two forms.
- *
- * This page is the first: the browser turns it into a PDF itself (Print, then
- * Save as PDF), through the print stylesheet below and in globals.css. The
- * second is Download PDF, made on the server by the suite's renderer
- * (`packages/renderer`, AGENTS.md "PDFs and printed documents") from the same
- * rows and the same stylesheet (`modules/proposals/quote-print.ts`). The button
- * is drawn only where the box runs one (`FENNEC_RENDERER_URL`); print stays
- * beside it either way.
- *
- * The ruling still holds: no Chromium in the app image. Putting it there was
- * ~300 MB on a `node:22-alpine` runner, a `playwright-core` devDependency
- * promoted to production, and a reversal of `modules/brand-kit/scrape.ts`'s
- * "nothing heavy in the app container". Chromium lives only in the renderer's
- * own container, on an internal network the app alone shares; Fennec sends it
- * one self-contained HTML page and gets a PDF back.
- *
- * It sits outside the `(crm)` route group on purpose: the root layout gives it
- * the brand fonts and tokens, and nothing gives it the app's navigation, so
- * what prints is the document and only the document. On screen it is an A4
- * sheet on the app's desk, under a toolbar that print leaves out; on paper
- * (`@page` in globals.css) it is the sheet alone, at the sheet's margins.
- *
- * It is the seller's document (Corwin): their logo where the brand has
- * one, no byline or lockup of ours, and its words from the message catalogue.
- * An admin changes the seller's lines and logo from the pencil beside them.
+ * Two forms: the browser prints this page (the print stylesheet below and in globals.css), and Download
+ * PDF is made by the suite's renderer from the same rows and stylesheet
+ * (`modules/proposals/quote-print.ts`), drawn only where the box runs one (`FENNEC_RENDERER_URL`). No
+ * Chromium in the app image.
+ * Outside the `(crm)` route group on purpose, so only the document prints. It is the seller's document:
+ * their logo, nothing of ours.
  */
 export default async function QuoteDocumentPage({
   params,
@@ -62,12 +45,17 @@ export default async function QuoteDocumentPage({
   const doc = await loadQuoteDocument(db, quoteId);
   if (!doc) notFound();
   const { quote, taxLabel, sellerDetails, numbering, layout, context } = doc;
+  // The seller's brand over the company's from Admin, as the PDF wears it
+  // (`modules/proposals/quote-brand.ts`).
+  const look = await quoteLook(db, context);
+  const logoUrl = look.sellerLogoUrl ?? look.companyLogoUrl;
+  const accent = resolvePrintBrand({ organisationName: "", accent: look.accent }).accent;
+  const adminUrl = look.companyLogoUrl || look.accent || look.paper ? workspaceAdminUrl() : null;
   const { rateOf, shows } = quoteColumns(doc);
 
   const customer = context?.companyName ?? "—";
   const attention = [context?.contactFirst, context?.contactLast].filter(Boolean).join(" ");
-  // Every amount keeps its pence on the customer's copy, so a column of
-  // figures lines up; the screens elsewhere drop a whole amount's ".00".
+  // Every amount keeps its pence on the customer's copy, so a column of figures lines up.
   const money = (centimes: string) => formatCentimes(centimes, quote.currency, { padCents: true });
   const status = documentStatus(quote.status);
 
@@ -79,13 +67,12 @@ export default async function QuoteDocumentPage({
           {t("back")}
         </a>
         <span className="inline-flex items-center gap-2">
-          {/* The team's layout (DEAL-08): which columns, which sections in what order, and the terms. */}
           {user.role === "admin" ? (
             <Popup label={t("layout.edit")} icon={<Pencil className="size-3.5" aria-hidden />} title={t("layout.title")} description={t("layout.description")}>
               <QuoteLayoutForm layout={layout} />
             </Popup>
           ) : null}
-          {/* The suite renderer's PDF, made on the server; only where the box runs one (FENNEC_RENDERER_URL). */}
+          {/* Only where the box runs a renderer (FENNEC_RENDERER_URL). */}
           {features.quotePdf() ? (
             <a href={`/quotes/${quote.id}/pdf`} download className={buttonClass({ variant: "secondary", size: "sm" })}>
               <Download className="size-4" aria-hidden />
@@ -96,17 +83,18 @@ export default async function QuoteDocumentPage({
         </span>
       </nav>
 
-      <main className={`quote-doc ${styles.sheet}`}>
+      <main className={`quote-doc ${styles.sheet}`} style={accent ? ({ "--brand-accent": accent } as CSSProperties) : undefined}>
         <header className={styles.letterhead}>
-          {/* No fallback name: a quote's deal always has a pipeline and the
-              pipeline a brand (all NOT NULL), and a literal here would name
-              the wrong seller on every other instance. */}
+          {/*
+           * No fallback name: a deal always has a pipeline and the pipeline a brand (all NOT NULL), and a literal
+           * would name the wrong seller.
+           */}
           <div className={styles.seller} data-seller="">
-            {context?.brandLogo ? (
+            {logoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img className={styles.logo} src={context.brandLogo} alt={t("logoAlt", { name: context.brandName ?? "" })} />
+              <img className={styles.logo} src={logoUrl} alt={t("logoAlt", { name: look.name ?? "" })} />
             ) : null}
-            {context?.brandName ? <p className={styles.sellerName}>{context.brandName}</p> : null}
+            {look.name ? <p className={styles.sellerName}>{look.name}</p> : null}
             {sellerDetails ? <p className="whitespace-pre-line">{sellerDetails}</p> : null}
             {context?.brandEmail ? <p>{context.brandEmail}</p> : null}
             {user.role === "admin" && context?.brandId ? (
@@ -114,6 +102,11 @@ export default async function QuoteDocumentPage({
                 <Popup variant="icon" icon={<Pencil className="size-3.5" aria-hidden />} ariaLabel={t("seller.edit")} title={t("seller.title")} description={t("seller.description")}>
                   <SellerForm brandId={context.brandId} details={sellerDetails} logoUrl={context.brandLogo}
                     labels={{ details: t("seller.details"), detailsHint: t("seller.detailsHint"), logo: t("seller.logo"), logoHint: t("seller.logoHint"), save: t("seller.save"), saving: t("seller.saving") }} />
+                  {adminUrl ? (
+                    <p className="fx-hint mt-3">
+                      {t("seller.companyLogo")} <a className="fx-link" href={adminUrl}>{t("seller.setInAdmin")}</a>
+                    </p>
+                  ) : null}
                 </Popup>
               </div>
             ) : null}
@@ -128,7 +121,6 @@ export default async function QuoteDocumentPage({
                     {/* The prefix stamped on the quote when it was made: a new prefix never reprints it. */}
                     {quote.quotePrefix}
                     {quote.quoteNo}
-                    {/* Beside the number, outside its column, so the number stays flush with the date under it. */}
                     {user.role === "admin" ? (
                       <span className="no-print absolute top-1/2 left-full ml-1 -translate-y-1/2 text-left">
                         <QuoteNumberingSetting numbering={numbering} />
@@ -149,8 +141,6 @@ export default async function QuoteDocumentPage({
           </div>
         </header>
 
-        {/* Stacked on a phone, which is where an emailed quote gets read. On
-            paper the sheet is wider than that, so they sit side by side. */}
         <section className={styles.parties}>
           <div>
             <h2 className={styles.label}>{t("for")}</h2>
@@ -167,7 +157,7 @@ export default async function QuoteDocumentPage({
           </div>
         </section>
 
-        {/* The sections in the team's order (DEAL-08); one left out of the layout is not printed. */}
+        {/* A section left out of the layout is not printed. */}
         {layout.sections.map((section: QuoteSection) => {
           switch (section) {
             case "lines":
@@ -177,10 +167,10 @@ export default async function QuoteDocumentPage({
                     <p className={styles.empty}>{t("noLines")}</p>
                   ) : (
                     <>
-                      {/* A five-column money table cannot shrink below its content, so on
-                          a phone it scrolls sideways inside its box rather than pushing
-                          the whole document over. On paper its head repeats on every
-                          page and a line never splits across two. */}
+                      {/*
+                       * The money table cannot shrink below its content, so on a phone it scrolls sideways inside its box. On
+                       * paper its head repeats and a line never splits across two pages.
+                       */}
                       <div className={styles.lines}>
                         <table>
                           <thead>
@@ -211,9 +201,7 @@ export default async function QuoteDocumentPage({
                         </table>
                       </div>
 
-                      {/* Under the table rather than in its footer: Chrome repeats a
-                          table's footer at the foot of every printed page, and a total
-                          is said once, at the end. */}
+                      {/* Under the table rather than in its footer: Chrome repeats a table's footer on every printed page. */}
                       <dl className={styles.totals} data-totals="">
                         <div>
                           <dt>{t("subtotal")}</dt>
@@ -231,7 +219,6 @@ export default async function QuoteDocumentPage({
                               <dt>{t("net")}</dt>
                               <dd>{money(quote.totalCentimes)}</dd>
                             </div>
-                            {/* One row per rate the lines carry: a single one while they share the quote's (DEAL-13). */}
                             {quote.taxes.map((tax) => (
                               <div key={tax.pct}>
                                 <dt>
@@ -283,7 +270,7 @@ export default async function QuoteDocumentPage({
           <span>{t("allAmounts", { currency: quote.currency, date: quote.quoteDate ? formatDate(quote.quoteDate) : t("dateAbove") })}</span>
         </footer>
       </main>
-      {/* The quote sits outside the CRM layout, so its layout and seller dialogs answer here. */}
+      {/* The quote sits outside the CRM layout, so its dialogs answer here. */}
       <div className="no-print">
         <Toaster placement="top" />
       </div>

@@ -7,6 +7,11 @@ import { APP_AI_TIERS } from "@/modules/llm/readiness";
 import { getOrg } from "@/modules/orgs/service";
 import { loadOverviewNumbers, startSteps, stillStarting, type StartStep } from "./overview";
 import { loadWorkspace } from "./workspace";
+import { controlConfig, rememberedControlRead } from "@/modules/server-control/client";
+import { backupsView, type BackupsView } from "@/modules/server-control/readers";
+
+/** What the server says of its backups, or null while Admin cannot ask it. Remembered a minute: every page asks. */
+export const readBackups = async (): Promise<BackupsView | null> => (controlConfig() ? backupsView(await rememberedControlRead("backups", 60_000)) : null);
 
 /**
  * The first-run steps, or null once the workspace is past them. Every console page asks (the guide strip rides in
@@ -21,7 +26,7 @@ export const loadStart = cache(async (orgId: string): Promise<StartStep[] | null
   ]);
   if (!stillStarting({ signIn, people: people[0]?.total ?? 0, invitations: invited[0]?.total ?? 0 })) return null;
 
-  const [workspace, numbers, org] = await Promise.all([loadWorkspace(), loadOverviewNumbers(db), getOrg(db, orgId)]);
+  const [workspace, numbers, org, backups] = await Promise.all([loadWorkspace(), loadOverviewNumbers(db), getOrg(db, orgId), readBackups()]);
   return startSteps({
     company: org ? { name: org.name, domain: org.domain } : null,
     signIn: workspace.signIn,
@@ -32,5 +37,6 @@ export const loadStart = cache(async (orgId: string): Promise<StartStep[] | null
     needsAi: workspace.products.some((product) => APP_AI_TIERS[product.id].length > 0),
     assistantConnected: numbers.assistantConnected,
     mail: emailSignInConfig() !== null,
+    backupsLeave: backups && backups.destination !== null,
   });
 });

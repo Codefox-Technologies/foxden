@@ -1,0 +1,1984 @@
+{
+  "format": "workspace.config.v1",
+  "template": {
+    "key": "recruiting",
+    "name": "Recruiting and onboarding",
+    "version": "1.0.0",
+    "description": "New roles go to the people team for approval before they open. Applications get a recruiter and an answer within two working days (an SLA on office hours); candidates are acknowledged and, if it's a no, told so by email. Interviews book their interviewer, chase feedback the day after and roll scores up to the application; strong candidates are flagged. Offers go to the hiring manager and the people team, then out with an offer letter; the candidate accepts or declines in the portal, and acceptance hires them, fills the role at its headcount and starts their onboarding plan, timed from the start date, with the starter's own tasks in their portal. Candidates' details carry a keep-on-file date.",
+    "summary": "Hiring to day ninety: approved roles, a candidate pipeline with scorecards, offers with a letter and acceptance in the portal, onboarding plans.",
+    "category": "people",
+    "icon": "userplus",
+    "colour": "moss"
+  },
+  "types": [
+    {
+      "key": "job",
+      "name": "Job",
+      "numberPrefix": "JOB",
+      "fields": [
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "stages": [
+            {"key": "draft", "label": "Draft", "category": "open", "colour": "grey", "position": 0},
+            {"key": "approval", "label": "In approval", "category": "open", "colour": "sand", "position": 1},
+            {"key": "open", "label": "Open", "category": "open", "colour": "indigo", "position": 2},
+            {"key": "on_hold", "label": "On hold", "category": "waiting", "colour": "clay", "position": 3},
+            {"key": "filled", "label": "Filled", "category": "done", "colour": "moss", "position": 4},
+            {"key": "cancelled", "label": "Cancelled", "category": "cancelled", "colour": "rose", "position": 5}
+          ],
+          "position": 0
+        },
+        {
+          "key": "department",
+          "name": "Department",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Engineering", "colour": "indigo"},
+              {"label": "Sales", "colour": "clay"},
+              {"label": "Operations", "colour": "teal"},
+              {"label": "Finance", "colour": "sand"},
+              {"label": "People", "colour": "plum"},
+              {"label": "Marketing", "colour": "rose"}
+            ]
+          },
+          "position": 1
+        },
+        {"key": "location", "name": "Location", "type": "text", "position": 2},
+        {
+          "key": "employment",
+          "name": "Type",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Full time", "colour": "indigo"},
+              {"label": "Part time", "colour": "sky"},
+              {"label": "Contract", "colour": "clay"}
+            ]
+          },
+          "position": 3
+        },
+        {"key": "hiring_manager", "name": "Hiring manager", "type": "person", "position": 4},
+        {"key": "recruiter", "name": "Recruiter", "type": "person", "position": 5},
+        {"key": "headcount", "name": "Headcount", "type": "number", "position": 6},
+        {"key": "salary_min", "name": "Salary from", "type": "currency", "options": {"currency": "GBP"}, "position": 7},
+        {"key": "salary_max", "name": "Salary to", "type": "currency", "options": {"currency": "GBP"}, "position": 8},
+        {"key": "description", "name": "About the role", "type": "long_text", "position": 9},
+        {"key": "posted_on", "name": "Posted", "type": "date", "position": 10},
+        {"key": "target_date", "name": "Fill by", "type": "date", "position": 11},
+        {"key": "filled_on", "name": "Filled on", "type": "date", "position": 12},
+        {
+          "key": "applications",
+          "name": "Applications",
+          "type": "link",
+          "options": {"target": "application", "inverseOf": "job"},
+          "position": 13
+        },
+        {
+          "key": "applicants",
+          "name": "Applicants",
+          "type": "rollup",
+          "options": {"via": "applications", "agg": "count", "sourceField": null},
+          "position": 14
+        },
+        {
+          "key": "in_process",
+          "name": "In process",
+          "type": "rollup",
+          "options": {"via": "applications", "agg": "sum", "sourceField": "is_active"},
+          "position": 15
+        },
+        {
+          "key": "hired",
+          "name": "Hired",
+          "type": "rollup",
+          "options": {"via": "applications", "agg": "sum", "sourceField": "is_hired"},
+          "position": 16
+        },
+        {
+          "key": "time_to_fill",
+          "name": "Days to fill",
+          "type": "formula",
+          "options": {"formula": "IF(ISBLANK({filled_on}), BLANK(), DAYS({filled_on}, {posted_on}))"},
+          "position": 17
+        },
+        {
+          "key": "to_hire",
+          "name": "Still to hire",
+          "type": "formula",
+          "options": {"formula": "{headcount} - IF(ISBLANK({hired}), 0, {hired})"},
+          "position": 18
+        }
+      ]
+    },
+    {
+      "key": "candidate",
+      "name": "Candidate",
+      "numberPrefix": "CAN",
+      "fields": [
+        {"key": "email", "name": "Email", "type": "email", "position": 0},
+        {"key": "phone", "name": "Phone", "type": "phone", "position": 1},
+        {"key": "location", "name": "Location", "type": "text", "position": 2},
+        {
+          "key": "source",
+          "name": "Source",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Careers page", "colour": "indigo"},
+              {"label": "Referral", "colour": "moss"},
+              {"label": "Job board", "colour": "sky"},
+              {"label": "LinkedIn", "colour": "plum"},
+              {"label": "Agency", "colour": "clay"}
+            ]
+          },
+          "position": 3
+        },
+        {"key": "profile", "name": "Profile link", "type": "url", "position": 4},
+        {"key": "cv", "name": "CV", "type": "file", "position": 5},
+        {
+          "key": "skills",
+          "name": "Skills",
+          "type": "multi_select",
+          "options": {
+            "choices": [
+              {"label": "Leadership", "colour": "plum"},
+              {"label": "Sales", "colour": "clay"},
+              {"label": "Engineering", "colour": "indigo"},
+              {"label": "Data", "colour": "sand"},
+              {"label": "Design", "colour": "rose"},
+              {"label": "Finance", "colour": "teal"},
+              {"label": "Operations", "colour": "sky"}
+            ]
+          },
+          "position": 6
+        },
+        {"key": "consent", "name": "Consents to be kept on file", "type": "checkbox", "position": 7},
+        {
+          "key": "keep_until",
+          "name": "Keep on file until",
+          "type": "date",
+          "description": "Delete or ask again by this date (data protection).",
+          "position": 8
+        },
+        {
+          "key": "applications",
+          "name": "Applications",
+          "type": "link",
+          "options": {"target": "application", "inverseOf": "candidate"},
+          "position": 9
+        },
+        {
+          "key": "application_count",
+          "name": "Applications (count)",
+          "type": "rollup",
+          "options": {"via": "applications", "agg": "count", "sourceField": null},
+          "position": 10
+        },
+        {"key": "notes", "name": "Notes", "type": "long_text", "position": 11}
+      ]
+    },
+    {
+      "key": "application",
+      "name": "Application",
+      "numberPrefix": "APP",
+      "fields": [
+        {
+          "key": "stage",
+          "name": "Stage",
+          "type": "status",
+          "stages": [
+            {"key": "applied", "label": "Applied", "category": "open", "colour": "sky", "position": 0},
+            {"key": "screening", "label": "Screening", "category": "open", "colour": "indigo", "position": 1},
+            {"key": "interview", "label": "Interview", "category": "open", "colour": "plum", "position": 2},
+            {"key": "assessment", "label": "Assessment", "category": "open", "colour": "teal", "position": 3},
+            {"key": "offer", "label": "Offer", "category": "open", "colour": "sand", "position": 4},
+            {"key": "hired", "label": "Hired", "category": "done", "colour": "moss", "position": 5},
+            {"key": "rejected", "label": "Rejected", "category": "cancelled", "colour": "rose", "position": 6},
+            {"key": "withdrawn", "label": "Withdrawn", "category": "cancelled", "colour": "grey", "position": 7}
+          ],
+          "position": 0
+        },
+        {
+          "key": "candidate",
+          "name": "Candidate",
+          "type": "link",
+          "options": {"target": "candidate", "many": false},
+          "position": 1
+        },
+        {
+          "key": "candidate_name",
+          "name": "Candidate name",
+          "type": "lookup",
+          "options": {"via": "candidate", "sourceField": "title"},
+          "position": 2
+        },
+        {
+          "key": "source",
+          "name": "Source",
+          "type": "lookup",
+          "options": {"via": "candidate", "sourceField": "source"},
+          "position": 3
+        },
+        {"key": "job", "name": "Job", "type": "link", "options": {"target": "job", "many": false}, "position": 4},
+        {
+          "key": "job_title",
+          "name": "Job title",
+          "type": "lookup",
+          "options": {"via": "job", "sourceField": "title"},
+          "position": 5
+        },
+        {
+          "key": "department",
+          "name": "Department",
+          "type": "lookup",
+          "options": {"via": "job", "sourceField": "department"},
+          "position": 6
+        },
+        {"key": "owner", "name": "Recruiter", "type": "person", "position": 7},
+        {
+          "key": "contact_email",
+          "name": "Candidate email",
+          "type": "email",
+          "description": "Copied from the candidate: where the outcome is sent.",
+          "position": 8
+        },
+        {"key": "applied_on", "name": "Applied", "type": "date", "position": 9},
+        {"key": "decided_on", "name": "Decided", "type": "date", "position": 10},
+        {
+          "key": "rejection_reason",
+          "name": "Why not",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Skills", "colour": "clay"},
+              {"label": "Experience", "colour": "sand"},
+              {"label": "Salary", "colour": "plum"},
+              {"label": "Location", "colour": "sky"},
+              {"label": "Another candidate", "colour": "indigo"},
+              {"label": "No reply", "colour": "grey"}
+            ]
+          },
+          "position": 11
+        },
+        {
+          "key": "interviews",
+          "name": "Interviews",
+          "type": "link",
+          "options": {"target": "interview", "inverseOf": "application"},
+          "position": 12
+        },
+        {
+          "key": "interview_count",
+          "name": "Interviews (count)",
+          "type": "rollup",
+          "options": {"via": "interviews", "agg": "count", "sourceField": null},
+          "position": 13
+        },
+        {
+          "key": "score",
+          "name": "Average score",
+          "type": "rollup",
+          "options": {"via": "interviews", "agg": "avg", "sourceField": "score", "decimals": 1},
+          "position": 14
+        },
+        {
+          "key": "offers",
+          "name": "Offers",
+          "type": "link",
+          "options": {"target": "offer", "inverseOf": "application"},
+          "position": 15
+        },
+        {
+          "key": "is_active",
+          "name": "In process (1/0)",
+          "type": "formula",
+          "options": {"formula": "IF(OR({stage} = \"Hired\", {stage} = \"Rejected\", {stage} = \"Withdrawn\"), 0, 1)"},
+          "position": 16
+        },
+        {
+          "key": "is_hired",
+          "name": "Hired (1/0)",
+          "type": "formula",
+          "options": {"formula": "IF({stage} = \"Hired\", 1, 0)"},
+          "position": 17
+        },
+        {
+          "key": "days_to_decide",
+          "name": "Days to decide",
+          "type": "formula",
+          "options": {"formula": "IF(ISBLANK({decided_on}), BLANK(), DAYS({decided_on}, {applied_on}))"},
+          "position": 18
+        },
+        {"key": "cover_note", "name": "Cover note", "type": "long_text", "position": 19}
+      ]
+    },
+    {
+      "key": "interview",
+      "name": "Interview",
+      "numberPrefix": "INT",
+      "fields": [
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "stages": [
+            {"key": "scheduled", "label": "Scheduled", "category": "open", "colour": "sky", "position": 0},
+            {"key": "completed", "label": "Feedback in", "category": "done", "colour": "moss", "position": 1},
+            {"key": "cancelled", "label": "Cancelled", "category": "cancelled", "colour": "grey", "position": 2}
+          ],
+          "position": 0
+        },
+        {
+          "key": "application",
+          "name": "Application",
+          "type": "link",
+          "options": {"target": "application", "many": false},
+          "position": 1
+        },
+        {
+          "key": "candidate_name",
+          "name": "Candidate",
+          "type": "lookup",
+          "options": {"via": "application", "sourceField": "candidate_name"},
+          "position": 2
+        },
+        {
+          "key": "job_title",
+          "name": "Job",
+          "type": "lookup",
+          "options": {"via": "application", "sourceField": "job_title"},
+          "position": 3
+        },
+        {
+          "key": "kind",
+          "name": "Kind",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Phone screen", "colour": "sky"},
+              {"label": "Technical", "colour": "indigo"},
+              {"label": "Panel", "colour": "plum"},
+              {"label": "Values", "colour": "teal"},
+              {"label": "Final", "colour": "clay"}
+            ]
+          },
+          "position": 4
+        },
+        {"key": "interviewer", "name": "Interviewer", "type": "person", "position": 5},
+        {"key": "scheduled", "name": "When", "type": "datetime", "position": 6},
+        {"key": "score", "name": "Score", "type": "rating", "options": {"max": 5}, "position": 7},
+        {
+          "key": "recommendation",
+          "name": "Recommendation",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "Strong yes", "colour": "moss"},
+              {"label": "Yes", "colour": "teal"},
+              {"label": "No", "colour": "sand"},
+              {"label": "Strong no", "colour": "rose"}
+            ]
+          },
+          "position": 8
+        },
+        {"key": "feedback", "name": "Feedback", "type": "long_text", "position": 9}
+      ]
+    },
+    {
+      "key": "offer",
+      "name": "Offer",
+      "numberPrefix": "OFR",
+      "fields": [
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "stages": [
+            {"key": "draft", "label": "Draft", "category": "open", "colour": "grey", "position": 0},
+            {"key": "in_approval", "label": "In approval", "category": "open", "colour": "sand", "position": 1},
+            {"key": "approved", "label": "Approved", "category": "open", "colour": "sky", "position": 2},
+            {"key": "sent", "label": "Sent", "category": "open", "colour": "indigo", "position": 3},
+            {"key": "accepted", "label": "Accepted", "category": "done", "colour": "moss", "position": 4},
+            {"key": "declined", "label": "Declined", "category": "cancelled", "colour": "rose", "position": 5},
+            {"key": "expired", "label": "Expired", "category": "cancelled", "colour": "grey", "position": 6}
+          ],
+          "position": 0
+        },
+        {
+          "key": "application",
+          "name": "Application",
+          "type": "link",
+          "options": {"target": "application", "many": false},
+          "position": 1
+        },
+        {
+          "key": "candidate_name",
+          "name": "Candidate",
+          "type": "lookup",
+          "options": {"via": "application", "sourceField": "candidate_name"},
+          "position": 2
+        },
+        {
+          "key": "job_title",
+          "name": "Job",
+          "type": "lookup",
+          "options": {"via": "application", "sourceField": "job_title"},
+          "position": 3
+        },
+        {"key": "hiring_manager", "name": "Hiring manager", "type": "person", "position": 4},
+        {"key": "salary", "name": "Salary", "type": "currency", "options": {"currency": "GBP"}, "position": 5},
+        {"key": "start_date", "name": "Start date", "type": "date", "position": 6},
+        {"key": "expires", "name": "Answer by", "type": "date", "position": 7},
+        {"key": "terms", "name": "Terms", "type": "long_text", "position": 8},
+        {
+          "key": "starters",
+          "name": "New starter",
+          "type": "link",
+          "options": {"target": "starter", "inverseOf": "offer"},
+          "position": 9
+        }
+      ]
+    },
+    {
+      "key": "starter",
+      "name": "New starter",
+      "numberPrefix": "NEW",
+      "fields": [
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "stages": [
+            {"key": "preboarding", "label": "Before day one", "category": "open", "colour": "sky", "position": 0},
+            {"key": "first_week", "label": "First week", "category": "open", "colour": "indigo", "position": 1},
+            {"key": "settling", "label": "First 90 days", "category": "open", "colour": "plum", "position": 2},
+            {"key": "complete", "label": "Onboarded", "category": "done", "colour": "moss", "position": 3}
+          ],
+          "position": 0
+        },
+        {"key": "offer", "name": "Offer", "type": "link", "options": {"target": "offer", "many": false}, "position": 1},
+        {"key": "job_title", "name": "Role", "type": "text", "position": 2},
+        {"key": "manager", "name": "Manager", "type": "person", "position": 3},
+        {"key": "buddy", "name": "Buddy", "type": "person", "position": 4},
+        {"key": "start_date", "name": "Start date", "type": "date", "position": 5},
+        {
+          "key": "tasks",
+          "name": "Onboarding tasks",
+          "type": "link",
+          "options": {"target": "onboarding_task", "inverseOf": "starter"},
+          "position": 6
+        },
+        {
+          "key": "task_count",
+          "name": "Tasks",
+          "type": "rollup",
+          "options": {"via": "tasks", "agg": "count", "sourceField": null},
+          "position": 7
+        },
+        {
+          "key": "tasks_done",
+          "name": "Tasks done",
+          "type": "rollup",
+          "options": {"via": "tasks", "agg": "sum", "sourceField": "is_done"},
+          "position": 8
+        },
+        {
+          "key": "progress",
+          "name": "Progress (%)",
+          "type": "formula",
+          "options": {"formula": "ROUND({tasks_done} / {task_count} * 100)"},
+          "position": 9
+        }
+      ]
+    },
+    {
+      "key": "onboarding_task",
+      "name": "Onboarding task",
+      "numberPrefix": "ONB",
+      "fields": [
+        {
+          "key": "status",
+          "name": "Status",
+          "type": "status",
+          "stages": [
+            {"key": "todo", "label": "To do", "category": "open", "colour": "sky", "position": 0},
+            {"key": "done", "label": "Done", "category": "done", "colour": "moss", "position": 1}
+          ],
+          "position": 0
+        },
+        {
+          "key": "starter",
+          "name": "New starter",
+          "type": "link",
+          "options": {"target": "starter", "many": false},
+          "position": 1
+        },
+        {
+          "key": "starter_name",
+          "name": "New starter name",
+          "type": "lookup",
+          "options": {"via": "starter", "sourceField": "title"},
+          "position": 2
+        },
+        {
+          "key": "owner_type",
+          "name": "Who does it",
+          "type": "select",
+          "options": {
+            "choices": [
+              {"label": "New starter", "colour": "indigo"},
+              {"label": "Manager", "colour": "plum"},
+              {"label": "IT", "colour": "teal"},
+              {"label": "People team", "colour": "clay"}
+            ]
+          },
+          "position": 3
+        },
+        {"key": "assignee", "name": "Assignee", "type": "person", "position": 4},
+        {"key": "due", "name": "Due", "type": "date", "position": 5},
+        {"key": "details", "name": "What it asks", "type": "text", "position": 6},
+        {"key": "evidence", "name": "Documents", "type": "file", "position": 7},
+        {
+          "key": "is_done",
+          "name": "Done (1/0)",
+          "type": "formula",
+          "options": {"formula": "IF({status} = \"Done\", 1, 0)"},
+          "position": 8
+        }
+      ]
+    }
+  ],
+  "boards": [
+    {
+      "key": "applications",
+      "name": "Applications",
+      "objectType": "application",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Every application, stage by stage, from applied to hired.",
+      "views": [
+        {
+          "key": "pipeline",
+          "name": "Pipeline",
+          "kind": "kanban",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "job_title", "score", "owner"],
+            "kanban": {"statusField": "stage"}
+          },
+          "position": 0
+        },
+        {
+          "key": "mine",
+          "name": "My candidates",
+          "kind": "table",
+          "definition": {
+            "filter": {
+              "all": [
+                {"op": "eq", "left": {"field": "owner"}, "right": {"binding": "me"}},
+                {"op": "eq", "left": {"field": "is_active"}, "right": 1}
+              ]
+            },
+            "sort": [{"operand": {"field": "applied_on"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "candidate_name", "job_title", "stage", "score", "applied_on"]
+          },
+          "position": 1
+        },
+        {
+          "key": "new",
+          "name": "New in",
+          "kind": "table",
+          "definition": {
+            "filter": {"op": "eq", "left": {"field": "stage"}, "right": "applied"},
+            "sort": [{"operand": {"field": "applied_on"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "candidate_name", "job_title", "source", "applied_on"]
+          },
+          "position": 2
+        },
+        {
+          "key": "all",
+          "name": "All applications",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "applied_on"}, "dir": "desc"}],
+            "groupBy": {"field": "stage"},
+            "columns": [
+              "title",
+              "candidate_name",
+              "job_title",
+              "department",
+              "stage",
+              "source",
+              "score",
+              "interview_count",
+              "applied_on",
+              "days_to_decide"
+            ],
+            "summaries": {"score": "avg"}
+          },
+          "position": 3
+        },
+        {
+          "key": "apply",
+          "name": "Apply",
+          "kind": "form",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": [],
+            "form": {
+              "fields": ["cover_note"],
+              "heading": "Apply for this role",
+              "intro": "Tell us why you'd like the job. We reply within two working days.",
+              "titleLabel": "Which role?",
+              "submitLabel": "Send application",
+              "thanks": "Thanks: your application is in."
+            }
+          },
+          "position": 4
+        }
+      ]
+    },
+    {
+      "key": "jobs",
+      "name": "Jobs",
+      "objectType": "job",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Open roles: requisitions, their approval, applicants and hires.",
+      "views": [
+        {
+          "key": "open",
+          "name": "Open roles",
+          "kind": "table",
+          "definition": {
+            "filter": {"op": "in", "left": {"field": "status"}, "right": ["approval", "open", "on_hold"]},
+            "sort": [{"operand": {"field": "target_date"}, "dir": "asc"}],
+            "groupBy": {"field": "department"},
+            "columns": [
+              "title",
+              "department",
+              "location",
+              "hiring_manager",
+              "recruiter",
+              "applicants",
+              "in_process",
+              "hired",
+              "to_hire",
+              "target_date"
+            ],
+            "summaries": {"applicants": "sum", "headcount": "sum"}
+          },
+          "position": 0
+        },
+        {
+          "key": "board",
+          "name": "Board",
+          "kind": "kanban",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "department", "applicants"],
+            "kanban": {"statusField": "status"}
+          },
+          "position": 1
+        },
+        {
+          "key": "all",
+          "name": "All jobs",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "posted_on"}, "dir": "desc"}],
+            "groupBy": null,
+            "columns": [
+              "title",
+              "status",
+              "department",
+              "employment",
+              "salary_min",
+              "salary_max",
+              "posted_on",
+              "filled_on",
+              "time_to_fill"
+            ],
+            "summaries": {"time_to_fill": "avg"}
+          },
+          "position": 2
+        }
+      ]
+    },
+    {
+      "key": "candidates",
+      "name": "Candidates",
+      "objectType": "candidate",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Everyone who has applied, with their source, skills and how long you may keep their details.",
+      "views": [
+        {
+          "key": "all",
+          "name": "Candidates",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"attr": "title"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "email", "location", "source", "skills", "application_count", "keep_until"]
+          },
+          "position": 0
+        },
+        {
+          "key": "retention",
+          "name": "Keep on file",
+          "kind": "table",
+          "definition": {
+            "filter": {"op": "lt", "left": {"field": "keep_until"}, "right": {"binding": "today"}},
+            "sort": [{"operand": {"field": "keep_until"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "consent", "keep_until"]
+          },
+          "position": 1
+        }
+      ]
+    },
+    {
+      "key": "interviews",
+      "name": "Interviews",
+      "objectType": "interview",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Interviews, interviewers and their scorecards.",
+      "views": [
+        {
+          "key": "calendar",
+          "name": "Calendar",
+          "kind": "calendar",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "candidate_name", "kind", "interviewer"],
+            "calendar": {"startField": "scheduled", "endField": null}
+          },
+          "position": 0
+        },
+        {
+          "key": "mine",
+          "name": "My interviews",
+          "kind": "table",
+          "definition": {
+            "filter": {"op": "eq", "left": {"field": "interviewer"}, "right": {"binding": "me"}},
+            "sort": [{"operand": {"field": "scheduled"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "candidate_name", "job_title", "kind", "scheduled", "status", "score"]
+          },
+          "position": 1
+        },
+        {
+          "key": "feedback_due",
+          "name": "Feedback due",
+          "kind": "table",
+          "definition": {
+            "filter": {
+              "all": [
+                {"op": "eq", "left": {"field": "status"}, "right": "scheduled"},
+                {"op": "lt", "left": {"field": "scheduled"}, "right": {"binding": "now"}}
+              ]
+            },
+            "sort": [{"operand": {"field": "scheduled"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "candidate_name", "interviewer", "scheduled"]
+          },
+          "position": 2
+        },
+        {
+          "key": "all",
+          "name": "All interviews",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "scheduled"}, "dir": "desc"}],
+            "groupBy": null,
+            "columns": ["title", "candidate_name", "job_title", "kind", "interviewer", "scheduled", "score", "recommendation"],
+            "summaries": {"score": "avg", "recommendation": "distribution"}
+          },
+          "position": 3
+        }
+      ]
+    },
+    {
+      "key": "offers",
+      "name": "Offers",
+      "objectType": "offer",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Offers from draft through approval to the candidate's answer.",
+      "views": [
+        {
+          "key": "pipeline",
+          "name": "Pipeline",
+          "kind": "kanban",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "candidate_name", "salary", "start_date"],
+            "kanban": {"statusField": "status"}
+          },
+          "position": 0
+        },
+        {
+          "key": "all",
+          "name": "All offers",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "start_date"}, "dir": "desc"}],
+            "groupBy": null,
+            "columns": ["title", "status", "candidate_name", "job_title", "salary", "start_date", "expires", "hiring_manager"]
+          },
+          "position": 1
+        }
+      ]
+    },
+    {
+      "key": "starters",
+      "name": "New starters",
+      "objectType": "starter",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Everyone joining: their plan from before day one to the end of probation.",
+      "views": [
+        {
+          "key": "board",
+          "name": "Board",
+          "kind": "kanban",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "job_title", "start_date", "progress"],
+            "kanban": {"statusField": "status"}
+          },
+          "position": 0
+        },
+        {
+          "key": "all",
+          "name": "New starters",
+          "kind": "table",
+          "definition": {
+            "filter": null,
+            "sort": [{"operand": {"field": "start_date"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "job_title", "manager", "buddy", "start_date", "tasks_done", "task_count", "progress", "status"]
+          },
+          "position": 1
+        },
+        {
+          "key": "starts",
+          "name": "Start dates",
+          "kind": "timeline",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "job_title"],
+            "timeline": {"startField": "start_date", "endField": null, "dependencyField": null}
+          },
+          "position": 2
+        }
+      ]
+    },
+    {
+      "key": "onboarding_tasks",
+      "name": "Onboarding tasks",
+      "objectType": "onboarding_task",
+      "visibility": "org",
+      "editPreset": "edit_all",
+      "description": "Each starter's checklist: theirs, their manager's, IT's and the people team's.",
+      "views": [
+        {
+          "key": "open",
+          "name": "To do",
+          "kind": "table",
+          "definition": {
+            "filter": {"op": "eq", "left": {"field": "status"}, "right": "todo"},
+            "sort": [{"operand": {"field": "due"}, "dir": "asc"}],
+            "groupBy": {"field": "owner_type"},
+            "columns": ["title", "starter_name", "owner_type", "assignee", "due"]
+          },
+          "position": 0
+        },
+        {
+          "key": "mine",
+          "name": "Mine",
+          "kind": "table",
+          "definition": {
+            "filter": {
+              "all": [
+                {"op": "eq", "left": {"field": "assignee"}, "right": {"binding": "me"}},
+                {"op": "eq", "left": {"field": "status"}, "right": "todo"}
+              ]
+            },
+            "sort": [{"operand": {"field": "due"}, "dir": "asc"}],
+            "groupBy": null,
+            "columns": ["title", "starter_name", "due", "status"]
+          },
+          "position": 1
+        },
+        {
+          "key": "board",
+          "name": "Board",
+          "kind": "kanban",
+          "definition": {
+            "filter": null,
+            "sort": [],
+            "groupBy": null,
+            "columns": ["title", "starter_name", "due"],
+            "kanban": {"statusField": "status"}
+          },
+          "position": 2
+        }
+      ]
+    }
+  ],
+  "calendars": [
+    {
+      "key": "office_hours",
+      "name": "Office hours",
+      "definition": {
+        "timezone": "Europe/London",
+        "week": {
+          "mon": [["09:00", "17:30"]],
+          "tue": [["09:00", "17:30"]],
+          "wed": [["09:00", "17:30"]],
+          "thu": [["09:00", "17:30"]],
+          "fri": [["09:00", "17:30"]]
+        },
+        "regions": ["GB-EAW"]
+      }
+    }
+  ],
+  "approvalPolicies": [
+    {
+      "key": "requisition",
+      "name": "New role approval",
+      "objectType": "job",
+      "definition": {
+        "steps": [{"key": "people", "name": "People team", "approvers": [{"by": "team", "team": "people_team"}]}],
+        "requesterField": "hiring_manager",
+        "remindAfter": {"amount": 1, "unit": "days"},
+        "escalateAfter": {"amount": 2, "unit": "days"},
+        "timeout": {"amount": 5, "unit": "days"},
+        "escalateTo": [{"by": "role", "role": "admin"}]
+      }
+    },
+    {
+      "key": "offer_approval",
+      "name": "Offer approval",
+      "objectType": "offer",
+      "definition": {
+        "steps": [
+          {"key": "manager", "name": "Hiring manager", "approvers": [{"by": "person_field", "field": "hiring_manager"}]},
+          {"key": "people", "name": "People team", "approvers": [{"by": "team", "team": "people_team"}]}
+        ],
+        "remindAfter": {"amount": 1, "unit": "days"},
+        "escalateAfter": {"amount": 2, "unit": "days"},
+        "timeout": {"amount": 5, "unit": "days"},
+        "escalateTo": [{"by": "role", "role": "admin"}]
+      }
+    },
+    {
+      "key": "offer_acceptance",
+      "name": "Candidate's answer",
+      "objectType": "offer",
+      "definition": {
+        "steps": [{"key": "candidate", "name": "Candidate", "approvers": [{"by": "client"}]}],
+        "remindAfter": {"amount": 2, "unit": "days"},
+        "escalateAfter": {"amount": 5, "unit": "days"},
+        "timeout": {"amount": 14, "unit": "days"},
+        "escalateTo": [{"by": "role", "role": "admin"}]
+      }
+    }
+  ],
+  "slaPolicies": [
+    {
+      "key": "reply_to_applicants",
+      "name": "Reply to every applicant within 2 working days",
+      "objectType": "application",
+      "definition": {
+        "statusField": "stage",
+        "match": {"boards": ["applications"]},
+        "response": {"target": {"hours": 16, "clock": "business"}, "metBy": {"kind": "left_start_stage"}},
+        "warnAt": [0.75],
+        "calendar": "office_hours"
+      }
+    }
+  ],
+  "emailTemplates": [
+    {
+      "key": "not_this_time",
+      "name": "Not this time",
+      "subject": "Your application: {{record.job_title}}",
+      "body": "Hello,\n\nThank you for applying for {{record.job_title}}. We've decided not to take your application further this time. We keep your details only if you said we could, and only until the date you agreed.\n\nThe hiring team"
+    },
+    {
+      "key": "received",
+      "name": "Application received",
+      "subject": "We've got your application: {{record.job_title}}",
+      "body": "Hello,\n\nThanks for applying for {{record.job_title}}. A recruiter will reply within two working days.\n\nThe hiring team"
+    }
+  ],
+  "documentTemplates": [
+    {
+      "key": "offer_letter",
+      "name": "Offer letter",
+      "objectType": "offer",
+      "body": "<header><h1>Offer of employment</h1><p class=\"sub\">{{workspace.name}}</p></header>\n<p>Dear {{record.fields.candidate_name}},</p>\n<p>We're delighted to offer you the role of <strong>{{record.fields.job_title}}</strong>.</p>\n<table class=\"facts\"><tr><th>Salary</th><td>{{record.fields.salary}} a year</td></tr><tr><th>Start date</th><td>{{record.fields.start_date}}</td></tr><tr><th>Reporting to</th><td>{{record.fields.hiring_manager}}</td></tr><tr><th>Please answer by</th><td>{{record.fields.expires}}</td></tr></table>\n<h2>Terms</h2><p>{{record.fields.terms}}</p>\n<p>Accept the offer in your portal, or ask us anything there.</p><footer><p>Offer {{record.display_id}}.</p></footer>",
+      "css": "body { font-family: sans-serif; font-size: 10pt; color: #1f1d24; } h1 { font-size: 18pt; margin: 0; } h2 { font-size: 11pt; margin: 16pt 0 4pt; } .sub { color: #5b5866; margin: 2pt 0 14pt; } table { border-collapse: collapse; width: 100%; } th, td { text-align: left; padding: 4pt 6pt; border-bottom: 0.5pt solid #d9d6df; vertical-align: top; } .facts th { width: 30%; color: #5b5866; font-weight: normal; } .lines th { color: #5b5866; font-weight: normal; } .num { text-align: right; } .total td { font-weight: bold; border-bottom: 0; } footer { margin-top: 24pt; color: #5b5866; font-size: 9pt; }"
+    }
+  ],
+  "automations": [
+    {
+      "key": "job_submit",
+      "name": "In approval → the people team approves",
+      "objectType": "job",
+      "boards": ["jobs"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "approval"},
+        "actions": [{"kind": "request_approval", "policy": "requisition"}]
+      }
+    },
+    {
+      "key": "job_approved",
+      "name": "Approved → open, posted today, recruiter told",
+      "objectType": "job",
+      "boards": ["jobs"],
+      "definition": {
+        "trigger": {"kind": "approval.resolved", "outcome": "approved"},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "approval"},
+        "actions": [
+          {"kind": "move_stage", "stage": "open"},
+          {"kind": "set_field", "field": "posted_on", "value": "{{today}}"},
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "recruiter"}],
+            "message": "{{record.title}} is approved: it's open"
+          }
+        ]
+      }
+    },
+    {
+      "key": "job_refused",
+      "name": "Not approved → back to draft, hiring manager told",
+      "objectType": "job",
+      "boards": ["jobs"],
+      "definition": {
+        "trigger": {"kind": "approval.resolved", "outcome": "rejected"},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "approval"},
+        "actions": [
+          {"kind": "move_stage", "stage": "draft"},
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "hiring_manager"}],
+            "message": "{{record.title}} wasn't approved: it's back in draft"
+          }
+        ]
+      }
+    },
+    {
+      "key": "job_filled",
+      "name": "Hired the headcount → filled",
+      "objectType": "job",
+      "boards": ["jobs"],
+      "definition": {
+        "trigger": {
+          "kind": "record.field_matches",
+          "where": {
+            "all": [
+              {"op": "gt", "left": {"field": "hired"}, "right": 0},
+              {"op": "lte", "left": {"field": "to_hire"}, "right": 0}
+            ]
+          }
+        },
+        "conditions": {"op": "in", "left": {"field": "status"}, "right": ["open", "on_hold"]},
+        "actions": [
+          {"kind": "move_stage", "stage": "filled"},
+          {"kind": "set_field", "field": "filled_on", "value": "{{today}}"},
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "hiring_manager"}],
+            "message": "{{record.title}} is filled"
+          }
+        ]
+      }
+    },
+    {
+      "key": "application_in",
+      "name": "New application → a recruiter, dated, the candidate's email copied",
+      "objectType": "application",
+      "boards": ["applications"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "conditions": {"op": "is_empty", "left": {"field": "applied_on"}},
+        "actions": [
+          {"kind": "assign", "field": "owner", "to": {"by": "role", "role": "recruiters"}},
+          {"kind": "set_field", "field": "applied_on", "value": "{{today}}"},
+          {
+            "kind": "for_each",
+            "over": {"link": "candidate", "board": "candidates"},
+            "do": [{"kind": "set_field", "field": "contact_email", "value": "{{item.email}}", "target": "trigger"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "application_received",
+      "name": "Candidate's email known → acknowledged",
+      "objectType": "application",
+      "boards": ["applications"],
+      "definition": {
+        "trigger": {"kind": "record.field_matches", "where": {"op": "is_not_empty", "left": {"field": "contact_email"}}},
+        "conditions": {"op": "eq", "left": {"field": "stage"}, "right": "applied"},
+        "actions": [{"kind": "send_email", "template": "received", "to": "contact_email"}]
+      }
+    },
+    {
+      "key": "application_rejected",
+      "name": "Rejected → decided, the candidate emailed",
+      "objectType": "application",
+      "boards": ["applications"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "rejected"},
+        "conditions": {"op": "is_not_empty", "left": {"field": "contact_email"}},
+        "actions": [
+          {"kind": "set_field", "field": "decided_on", "value": "{{today}}"},
+          {"kind": "send_email", "template": "not_this_time", "to": "contact_email"}
+        ]
+      }
+    },
+    {
+      "key": "application_hired",
+      "name": "Hired → decided",
+      "objectType": "application",
+      "boards": ["applications"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "hired"},
+        "actions": [{"kind": "set_field", "field": "decided_on", "value": "{{today}}"}]
+      }
+    },
+    {
+      "key": "strong_candidate",
+      "name": "Average score 4 or more → recruiters told",
+      "objectType": "application",
+      "boards": ["applications"],
+      "definition": {
+        "trigger": {"kind": "record.field_matches", "where": {"op": "gte", "left": {"field": "score"}, "right": 4}},
+        "conditions": {"op": "eq", "left": {"field": "is_active"}, "right": 1},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "role", "role": "recruiters"}],
+            "message": "Strong candidate: {{record.candidate_name}} for {{record.job_title}} ({{record.score}})"
+          }
+        ]
+      }
+    },
+    {
+      "key": "interview_booked",
+      "name": "Interview booked → interviewer told",
+      "objectType": "interview",
+      "boards": ["interviews"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "interviewer"}],
+            "message": "You're interviewing {{record.candidate_name}} ({{record.job_title}})"
+          }
+        ]
+      }
+    },
+    {
+      "key": "feedback_due",
+      "name": "A day after the interview, no feedback → interviewer reminded",
+      "objectType": "interview",
+      "boards": ["interviews"],
+      "definition": {
+        "trigger": {"kind": "date.reached", "field": "scheduled", "offset": "+1d"},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "scheduled"},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "interviewer"}],
+            "message": "Feedback due: {{record.candidate_name}}"
+          }
+        ]
+      }
+    },
+    {
+      "key": "feedback_in",
+      "name": "Scored → feedback in",
+      "objectType": "interview",
+      "boards": ["interviews"],
+      "definition": {
+        "trigger": {"kind": "record.field_matches", "where": {"op": "gt", "left": {"field": "score"}, "right": 0}},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "scheduled"},
+        "actions": [{"kind": "move_stage", "stage": "completed"}]
+      }
+    },
+    {
+      "key": "offer_submit",
+      "name": "In approval → the hiring manager, then the people team",
+      "objectType": "offer",
+      "boards": ["offers"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "in_approval"},
+        "actions": [{"kind": "request_approval", "policy": "offer_approval"}]
+      }
+    },
+    {
+      "key": "offer_approved",
+      "name": "Approved → ready to send",
+      "objectType": "offer",
+      "boards": ["offers"],
+      "definition": {
+        "trigger": {"kind": "approval.resolved", "outcome": "approved"},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "in_approval"},
+        "actions": [{"kind": "move_stage", "stage": "approved"}]
+      }
+    },
+    {
+      "key": "offer_refused",
+      "name": "Not approved → back to draft",
+      "objectType": "offer",
+      "boards": ["offers"],
+      "definition": {
+        "trigger": {"kind": "approval.resolved", "outcome": "rejected"},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "in_approval"},
+        "actions": [
+          {"kind": "move_stage", "stage": "draft"},
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "hiring_manager"}],
+            "message": "The offer to {{record.candidate_name}} wasn't approved"
+          }
+        ]
+      }
+    },
+    {
+      "key": "offer_sent",
+      "name": "Sent → letter made, the candidate asked in the portal, a week to answer",
+      "objectType": "offer",
+      "boards": ["offers"],
+      "definition": {
+        "trigger": {"kind": "record.stage_changed", "to": "sent"},
+        "actions": [
+          {"kind": "set_field", "field": "expires", "value": "{{today + 7d}}"},
+          {"kind": "request_approval", "policy": "offer_acceptance"},
+          {"kind": "render_document", "template": "offer_letter"}
+        ]
+      }
+    },
+    {
+      "key": "offer_accepted",
+      "name": "Accepted → hired, a new starter with their onboarding plan",
+      "objectType": "offer",
+      "boards": ["offers"],
+      "definition": {
+        "trigger": {"kind": "approval.resolved", "outcome": "approved"},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "sent"},
+        "actions": [
+          {"kind": "move_stage", "stage": "accepted"},
+          {
+            "kind": "for_each",
+            "over": {"link": "application", "board": "applications"},
+            "do": [{"kind": "move_stage", "stage": "hired"}]
+          },
+          {
+            "kind": "create_linked_record",
+            "link": "offer",
+            "board": "starters",
+            "fields": {
+              "title": "{{record.candidate_name}}",
+              "job_title": "{{record.job_title}}",
+              "start_date": "{{record.start_date}}",
+              "manager": "{{record.hiring_manager}}"
+            }
+          },
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "hiring_manager"}],
+            "message": "{{record.candidate_name}} accepted: they start {{record.start_date}}"
+          }
+        ]
+      }
+    },
+    {
+      "key": "offer_declined",
+      "name": "Declined → declined, the hiring manager told",
+      "objectType": "offer",
+      "boards": ["offers"],
+      "definition": {
+        "trigger": {"kind": "approval.resolved", "outcome": "rejected"},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "sent"},
+        "actions": [
+          {"kind": "move_stage", "stage": "declined"},
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "hiring_manager"}],
+            "message": "{{record.candidate_name}} declined the offer"
+          }
+        ]
+      }
+    },
+    {
+      "key": "offer_expired",
+      "name": "No answer by the date → expired",
+      "objectType": "offer",
+      "boards": ["offers"],
+      "definition": {
+        "trigger": {"kind": "date.reached", "field": "expires", "offset": "+1d"},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "sent"},
+        "actions": [
+          {"kind": "move_stage", "stage": "expired"},
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "hiring_manager"}],
+            "message": "The offer to {{record.candidate_name}} expired"
+          }
+        ]
+      }
+    },
+    {
+      "key": "starter_plan",
+      "name": "New starter → their onboarding plan, timed from the start date",
+      "objectType": "starter",
+      "boards": ["starters"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "actions": [
+          {
+            "kind": "create_linked_record",
+            "link": "starter",
+            "board": "onboarding_tasks",
+            "fields": {
+              "title": "Send your right-to-work documents",
+              "owner_type": "New starter",
+              "due": "{{record.start_date - 10bd}}",
+              "details": "A passport or share code: upload it here."
+            }
+          },
+          {
+            "kind": "create_linked_record",
+            "link": "starter",
+            "board": "onboarding_tasks",
+            "fields": {
+              "title": "Sign your contract",
+              "owner_type": "New starter",
+              "due": "{{record.start_date - 10bd}}",
+              "details": "Read, sign and upload it, or ask us anything in a comment."
+            }
+          },
+          {
+            "kind": "create_linked_record",
+            "link": "starter",
+            "board": "onboarding_tasks",
+            "fields": {
+              "title": "Bank and tax details",
+              "owner_type": "New starter",
+              "due": "{{record.start_date - 5bd}}",
+              "details": "So your first pay arrives on time."
+            }
+          },
+          {
+            "kind": "create_linked_record",
+            "link": "starter",
+            "board": "onboarding_tasks",
+            "fields": {
+              "title": "Order the laptop and accounts",
+              "owner_type": "IT",
+              "due": "{{record.start_date - 5bd}}",
+              "details": "Laptop, email, the tools the role needs."
+            }
+          },
+          {
+            "kind": "create_linked_record",
+            "link": "starter",
+            "board": "onboarding_tasks",
+            "fields": {
+              "title": "Plan the first week",
+              "owner_type": "Manager",
+              "due": "{{record.start_date - 3bd}}",
+              "details": "Who they meet, what they read, a first small win.",
+              "assignee": "{{record.manager}}"
+            }
+          },
+          {
+            "kind": "create_linked_record",
+            "link": "starter",
+            "board": "onboarding_tasks",
+            "fields": {
+              "title": "Welcome and team lunch",
+              "owner_type": "Manager",
+              "due": "{{record.start_date + 0d}}",
+              "details": "Day one.",
+              "assignee": "{{record.manager}}"
+            }
+          },
+          {
+            "kind": "create_linked_record",
+            "link": "starter",
+            "board": "onboarding_tasks",
+            "fields": {
+              "title": "Policies and mandatory training",
+              "owner_type": "New starter",
+              "due": "{{record.start_date + 5bd}}",
+              "details": "Security, data protection, health and safety."
+            }
+          },
+          {
+            "kind": "create_linked_record",
+            "link": "starter",
+            "board": "onboarding_tasks",
+            "fields": {
+              "title": "30-day check-in",
+              "owner_type": "Manager",
+              "due": "{{record.start_date + 30d}}",
+              "details": "How it's going, what's unclear, what to change.",
+              "assignee": "{{record.manager}}"
+            }
+          },
+          {
+            "kind": "create_linked_record",
+            "link": "starter",
+            "board": "onboarding_tasks",
+            "fields": {
+              "title": "Probation review",
+              "owner_type": "People team",
+              "due": "{{record.start_date + 90d}}",
+              "details": "Confirm the role or agree a plan."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "key": "starter_day_one",
+      "name": "Start date → first week",
+      "objectType": "starter",
+      "boards": ["starters"],
+      "definition": {
+        "trigger": {"kind": "date.reached", "field": "start_date"},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "preboarding"},
+        "actions": [{"kind": "move_stage", "stage": "first_week"}]
+      }
+    },
+    {
+      "key": "starter_settling",
+      "name": "A week in → first 90 days",
+      "objectType": "starter",
+      "boards": ["starters"],
+      "definition": {
+        "trigger": {"kind": "date.reached", "field": "start_date", "offset": "+7d"},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "first_week"},
+        "actions": [{"kind": "move_stage", "stage": "settling"}]
+      }
+    },
+    {
+      "key": "starter_done",
+      "name": "Every task done → onboarded, manager told",
+      "objectType": "starter",
+      "boards": ["starters"],
+      "definition": {
+        "trigger": {"kind": "record.field_matches", "where": {"op": "gte", "left": {"field": "progress"}, "right": 100}},
+        "actions": [
+          {"kind": "move_stage", "stage": "complete"},
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "manager"}],
+            "message": "{{record.title}} is onboarded"
+          }
+        ]
+      }
+    },
+    {
+      "key": "task_to_people",
+      "name": "A people-team or IT task → the people team",
+      "objectType": "onboarding_task",
+      "boards": ["onboarding_tasks"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "conditions": {"op": "in", "left": {"field": "owner_type"}, "right": ["People team", "IT"]},
+        "actions": [{"kind": "assign", "field": "assignee", "to": {"by": "role", "role": "people_team"}}]
+      }
+    },
+    {
+      "key": "task_due",
+      "name": "Due today and not done → assignee told",
+      "objectType": "onboarding_task",
+      "boards": ["onboarding_tasks"],
+      "definition": {
+        "trigger": {"kind": "date.reached", "field": "due"},
+        "conditions": {"op": "eq", "left": {"field": "status"}, "right": "todo"},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "person_field", "field": "assignee"}],
+            "message": "Due today: {{record.title}} ({{record.starter_name}})"
+          }
+        ]
+      }
+    },
+    {
+      "key": "keep_until",
+      "name": "Past the keep-on-file date → the people team told",
+      "objectType": "candidate",
+      "boards": ["candidates"],
+      "definition": {
+        "trigger": {"kind": "date.reached", "field": "keep_until", "offset": "+1d"},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "role", "role": "people_team"}],
+            "message": "Delete or ask again: {{record.title}}'s details are past their keep-on-file date"
+          }
+        ]
+      }
+    },
+    {
+      "key": "portal_application",
+      "name": "Applied in the portal → recruiters told",
+      "objectType": "application",
+      "boards": ["applications"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "conditions": {"event": "actor_is", "kinds": ["client"]},
+        "actions": [
+          {
+            "kind": "notify",
+            "channel": "in_app",
+            "to": [{"by": "role", "role": "recruiters"}],
+            "message": "Applied in the portal: {{record.title}}"
+          }
+        ]
+      }
+    },
+    {
+      "key": "application_account_on_create",
+      "name": "New → client account from its link",
+      "objectType": "application",
+      "boards": ["applications"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "candidate", "board": "candidates"},
+            "do": [{"kind": "set_field", "field": "client_account", "value": "{{item.client_account}}", "target": "trigger"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "application_account_on_link",
+      "name": "Linked → client account from its link",
+      "objectType": "application",
+      "boards": ["applications"],
+      "definition": {
+        "trigger": {"kind": "record.updated", "fields": ["candidate"]},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "candidate", "board": "candidates"},
+            "do": [{"kind": "set_field", "field": "client_account", "value": "{{item.client_account}}", "target": "trigger"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "offer_account_on_create",
+      "name": "New → client account from its link",
+      "objectType": "offer",
+      "boards": ["offers"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "application", "board": "applications"},
+            "do": [{"kind": "set_field", "field": "client_account", "value": "{{item.client_account}}", "target": "trigger"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "offer_account_on_link",
+      "name": "Linked → client account from its link",
+      "objectType": "offer",
+      "boards": ["offers"],
+      "definition": {
+        "trigger": {"kind": "record.updated", "fields": ["application"]},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "application", "board": "applications"},
+            "do": [{"kind": "set_field", "field": "client_account", "value": "{{item.client_account}}", "target": "trigger"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "starter_account_on_create",
+      "name": "New → client account from its link",
+      "objectType": "starter",
+      "boards": ["starters"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "offer", "board": "offers"},
+            "do": [{"kind": "set_field", "field": "client_account", "value": "{{item.client_account}}", "target": "trigger"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "starter_account_on_link",
+      "name": "Linked → client account from its link",
+      "objectType": "starter",
+      "boards": ["starters"],
+      "definition": {
+        "trigger": {"kind": "record.updated", "fields": ["offer"]},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "offer", "board": "offers"},
+            "do": [{"kind": "set_field", "field": "client_account", "value": "{{item.client_account}}", "target": "trigger"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "onboarding_task_account_on_create",
+      "name": "New → client account from its link",
+      "objectType": "onboarding_task",
+      "boards": ["onboarding_tasks"],
+      "definition": {
+        "trigger": {"kind": "record.created"},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "starter", "board": "starters"},
+            "do": [{"kind": "set_field", "field": "client_account", "value": "{{item.client_account}}", "target": "trigger"}]
+          }
+        ]
+      }
+    },
+    {
+      "key": "onboarding_task_account_on_link",
+      "name": "Linked → client account from its link",
+      "objectType": "onboarding_task",
+      "boards": ["onboarding_tasks"],
+      "definition": {
+        "trigger": {"kind": "record.updated", "fields": ["starter"]},
+        "actions": [
+          {
+            "kind": "for_each",
+            "over": {"link": "starter", "board": "starters"},
+            "do": [{"kind": "set_field", "field": "client_account", "value": "{{item.client_account}}", "target": "trigger"}]
+          }
+        ]
+      }
+    }
+  ],
+  "portal": [
+    {
+      "board": "applications",
+      "enabled": true,
+      "exposure": {"all": []},
+      "fields": ["stage", "applied_on", "cover_note"],
+      "actions": ["request", "comment", "upload", "follow"],
+      "requestForm": "apply"
+    },
+    {
+      "board": "offers",
+      "enabled": true,
+      "exposure": {"op": "in", "left": {"field": "status"}, "right": ["sent", "accepted", "declined", "expired"]},
+      "fields": ["status", "salary", "start_date", "expires", "terms"],
+      "actions": ["approve", "comment", "follow"]
+    },
+    {
+      "board": "onboarding_tasks",
+      "enabled": true,
+      "exposure": {"op": "eq", "left": {"field": "owner_type"}, "right": "New starter"},
+      "fields": ["status", "due", "details", "evidence"],
+      "actions": ["comment", "upload", "follow"]
+    }
+  ],
+  "dashboards": [
+    {
+      "key": "hiring",
+      "name": "Hiring",
+      "widgets": [
+        {
+          "kind": "number",
+          "title": "Open roles",
+          "definition": {
+            "source": {"boards": ["jobs"], "filter": {"op": "eq", "left": {"field": "status"}, "right": "open"}},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "In process",
+          "definition": {
+            "source": {"boards": ["applications"], "filter": {"op": "eq", "left": {"field": "is_active"}, "right": 1}},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "Offers out",
+          "definition": {
+            "source": {"boards": ["offers"], "filter": {"op": "eq", "left": {"field": "status"}, "right": "sent"}},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "Hired",
+          "definition": {
+            "source": {"boards": ["applications"], "filter": {"op": "eq", "left": {"field": "stage"}, "right": "hired"}},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "Days to fill (average)",
+          "definition": {"source": {"boards": ["jobs"], "filter": null}, "metric": {"agg": "avg", "field": "time_to_fill"}}
+        },
+        {
+          "kind": "chart",
+          "title": "Pipeline by stage",
+          "definition": {
+            "source": {"boards": ["applications"], "filter": {"op": "eq", "left": {"field": "is_active"}, "right": 1}},
+            "chart": "bar",
+            "groupBy": {"field": "stage"},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Candidates by source",
+          "definition": {
+            "source": {"boards": ["candidates"], "filter": null},
+            "chart": "pie",
+            "groupBy": {"field": "source"},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Applications by week",
+          "definition": {
+            "source": {"boards": ["applications"], "filter": null},
+            "chart": "line",
+            "groupBy": {"field": "applied_on"},
+            "metric": {"agg": "count"},
+            "bucket": "week"
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "Why not",
+          "definition": {
+            "source": {"boards": ["applications"], "filter": {"op": "eq", "left": {"field": "stage"}, "right": "rejected"}},
+            "chart": "bar",
+            "groupBy": {"field": "rejection_reason"},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "table",
+          "title": "Roles to fill soonest",
+          "definition": {
+            "source": {"boards": ["jobs"], "filter": {"op": "eq", "left": {"field": "status"}, "right": "open"}},
+            "columns": ["department", "applicants", "in_process", "target_date"],
+            "sort": {"attr": "updated_at", "dir": "desc"},
+            "limit": 8
+          }
+        }
+      ]
+    },
+    {
+      "key": "my_hiring",
+      "name": "My interviews",
+      "widgets": [
+        {
+          "kind": "number",
+          "title": "My interviews coming up",
+          "definition": {
+            "source": {
+              "boards": ["interviews"],
+              "filter": {
+                "all": [
+                  {"op": "eq", "left": {"field": "interviewer"}, "right": {"binding": "me"}},
+                  {"op": "eq", "left": {"field": "status"}, "right": "scheduled"}
+                ]
+              }
+            },
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "My candidates in process",
+          "definition": {
+            "source": {
+              "boards": ["applications"],
+              "filter": {
+                "all": [
+                  {"op": "eq", "left": {"field": "owner"}, "right": {"binding": "me"}},
+                  {"op": "eq", "left": {"field": "is_active"}, "right": 1}
+                ]
+              }
+            },
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "table",
+          "title": "My interviews",
+          "definition": {
+            "source": {
+              "boards": ["interviews"],
+              "filter": {"op": "eq", "left": {"field": "interviewer"}, "right": {"binding": "me"}}
+            },
+            "columns": ["candidate_name", "kind", "scheduled", "status"],
+            "sort": {"attr": "updated_at", "dir": "desc"},
+            "limit": 10
+          }
+        },
+        {
+          "kind": "chart",
+          "title": "My scores",
+          "definition": {
+            "source": {
+              "boards": ["interviews"],
+              "filter": {"op": "eq", "left": {"field": "interviewer"}, "right": {"binding": "me"}}
+            },
+            "chart": "bar",
+            "groupBy": {"field": "recommendation"},
+            "metric": {"agg": "count"}
+          }
+        }
+      ]
+    },
+    {
+      "key": "onboarding",
+      "name": "Onboarding",
+      "widgets": [
+        {
+          "kind": "number",
+          "title": "Starting soon",
+          "definition": {
+            "source": {"boards": ["starters"], "filter": {"op": "eq", "left": {"field": "status"}, "right": "preboarding"}},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "In their first 90 days",
+          "definition": {
+            "source": {
+              "boards": ["starters"],
+              "filter": {"op": "in", "left": {"field": "status"}, "right": ["first_week", "settling"]}
+            },
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "number",
+          "title": "Tasks overdue",
+          "definition": {
+            "source": {
+              "boards": ["onboarding_tasks"],
+              "filter": {
+                "all": [
+                  {"op": "eq", "left": {"field": "status"}, "right": "todo"},
+                  {"op": "lt", "left": {"field": "due"}, "right": {"binding": "today"}}
+                ]
+              }
+            },
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "progress",
+          "title": "Starters",
+          "definition": {"source": {"boards": ["starters"], "filter": null}, "statusField": "status"}
+        },
+        {
+          "kind": "chart",
+          "title": "Open tasks by owner",
+          "definition": {
+            "source": {"boards": ["onboarding_tasks"], "filter": {"op": "eq", "left": {"field": "status"}, "right": "todo"}},
+            "chart": "bar",
+            "groupBy": {"field": "owner_type"},
+            "metric": {"agg": "count"}
+          }
+        },
+        {
+          "kind": "timeline",
+          "title": "Start dates",
+          "definition": {"source": {"boards": ["starters"], "filter": null}, "dateField": "start_date", "limit": 12}
+        },
+        {
+          "kind": "table",
+          "title": "Overdue tasks",
+          "definition": {
+            "source": {
+              "boards": ["onboarding_tasks"],
+              "filter": {
+                "all": [
+                  {"op": "eq", "left": {"field": "status"}, "right": "todo"},
+                  {"op": "lt", "left": {"field": "due"}, "right": {"binding": "today"}}
+                ]
+              }
+            },
+            "columns": ["starter_name", "owner_type", "assignee", "due"],
+            "sort": {"attr": "updated_at", "dir": "desc"},
+            "limit": 8
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -6,20 +6,9 @@ import { GLOSSARY_LIMITS, setGlossaryRoute, withMeetingTerms } from "@/lib/setti
 export const dynamic = "force-dynamic";
 
 /**
- * The org's meeting glossary: names and terms, and how each one gets misheard.
- *
- * Same read/write split as branding: every member reads it (the meeting page
- * runs its spelling pass over the transcript it shows, and a member should be
- * able to see why a word was changed), and only an admin changes it, because
- * it rewrites every meeting's notes.
- *
- * The read carries each term's stats (meetings, hits, last seen), and for an
- * admin the suggestion queue the meeting scans fill (lib/glossary-review.ts).
- *
- * `?meetingId=` extends the list with the meeting's own derived terms
- * (`withMeetingTerms`, lib/settings-handlers.ts). The meeting page's spelling
- * pass asks this way (components/useGlossaryFix.ts); without the parameter the
- * response is the stored list, unchanged.
+ * Every member reads it (the meeting page applies it to the transcript); only an admin changes it, because it
+ * rewrites every meeting's notes. The suggestion queue is for admins only.
+ * `?meetingId=` adds the meeting's own derived terms (`withMeetingTerms`).
  */
 export async function GET(req: Request) {
   const ctx = await getSessionCtx();
@@ -29,7 +18,7 @@ export async function GET(req: Request) {
   return NextResponse.json({ ...view, canEdit: admin, limits: GLOSSARY_LIMITS });
 }
 
-/** Replace the whole list: `{ entries: [{ term, soundsLike?, note? }] }`. An empty list clears it. */
+/** Replaces the whole list. */
 export async function PUT(req: Request) {
   const ctx = await getSessionCtx();
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

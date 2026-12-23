@@ -4,14 +4,8 @@
  * unreachable. Pure, so the header's chip, the builder's checklist and the Rooms list all read one answer.
  */
 
-export const ROOM_STATES = ["draft", "ready", "shared", "closed"] as const;
+const ROOM_STATES = ["draft", "ready", "shared", "closed"] as const;
 export type RoomState = (typeof ROOM_STATES)[number];
-
-/** What a person reads: a room is published, not "shared". The stored words stay, for the links that filter by them. */
-export const ROOM_STATE_WORDS: Record<RoomState, string> = { draft: "Draft", ready: "Ready to publish", shared: "Published", closed: "Closed" };
-
-/** Each state's tone (components/StateChip): a draft and a closed room are plain, ready is a fact worth seeing, shared is done. */
-export const ROOM_STATE_TONE: Record<RoomState, "quiet" | "info" | "success"> = { draft: "quiet", ready: "info", shared: "success", closed: "quiet" };
 
 export interface ReadinessFacts {
   /** A person published it (`publishRoom`, or an agent's room a person published). A room from before publishing was a step counts as published once a link has left. */

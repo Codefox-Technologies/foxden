@@ -5,13 +5,10 @@ import { documentVersions, documents } from "@/db/schema";
 import { keepsOwnDocuments, mayLeave } from "@/modules/library/document-delivery";
 
 /**
- * The pin a Library room adds a Fennec document by (rooms by reference, phase
- * 4): its latest version that may go outside, and that version's SHA-256,
- * under exactly the rules a room's view is decided by
- * (`modules/library/document-delivery.ts`). None while Fennec does not keep
- * its own documents, and none for a document that is internal, confidential
- * or retired, or whose every version holds a credential: Library then does
- * not add it. Answered on find only; may-see never carries one.
+ * The latest version that may go outside and its SHA-256, under the same rules a room's view is decided by
+ * (`modules/library/document-delivery.ts`). None while Fennec does not keep its own documents, and none
+ * for a document that is internal, confidential or retired, or whose every version holds a credential.
+ * Answered on find only; may-see never carries one.
  */
 export async function documentPins(db: DbOrTx, ids: readonly string[]): Promise<Map<string, SuitePin>> {
   const pins = new Map<string, SuitePin>();

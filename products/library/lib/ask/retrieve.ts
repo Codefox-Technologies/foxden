@@ -29,7 +29,7 @@ export interface Found {
 }
 
 /** How many of the best hits `related` walks from. */
-export const RELATED_FROM = 3;
+const RELATED_FROM = 3;
 
 const end = (p: LinkEnd): LinkEnd => ({ id: p.id, title: p.title, kind: p.kind, space: { id: p.space.id, slug: p.space.slug, name: p.space.name } });
 

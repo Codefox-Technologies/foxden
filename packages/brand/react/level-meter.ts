@@ -1,21 +1,10 @@
 /**
- * Paints a `LevelMeter` (LevelMeter.tsx) off the main thread. Promoted from Cape Calls' call meters (review 1b I2 there).
- *
- * Each meter is a canvas whose drawing is handed to one small worker
- * (`transferControlToOffscreen`). A frame drawn there goes straight to the
- * compositor, so a level change costs the main thread one `postMessage`, not
- * a style, paint, layerize and commit pass over the whole page. Measured with
- * speech-like levels at 10 Hz: moving DOM layers cost about +27 ms/s at 4×
- * throttle, and a main-thread canvas about +9 ms/s of real main-thread CPU.
- *
- * Where a browser has no OffscreenCanvas, or a worker cannot start, the same
- * drawing runs on the main thread. The lit segment count is kept on the canvas
- * as `meterLit` (a plain property, which nothing renders) for a product's browser checks,
- * because a transferred canvas cannot be read back.
- *
- * A meter that mounts again is a new canvas, and the worker holds its half of every one it is given. Once a meter's
- * canvas is gone from the page (collected after it unmounts), the worker is told to let go of it and its drawing buffer;
- * until that was done (Cape's renderer memory) it kept every call's pair for the whole run, ~0.15 MB a call.
+ * Paints a `LevelMeter` off the main thread. Each meter's canvas is handed to one small worker
+ * (`transferControlToOffscreen`), so a level change costs the main thread one `postMessage`, not a paint pass over
+ * the page. Without OffscreenCanvas, or when a worker cannot start, the same drawing runs on the main thread.
+ * The lit count is kept on the canvas as `meterLit` for browser checks, because a transferred canvas cannot be
+ * read back. Once a meter's canvas is collected the worker must be told to drop its half, or it keeps the drawing
+ * buffer for the whole run.
  */
 type Painted = HTMLCanvasElement & { meterLit?: number };
 type Ink = { key: string; fill: string; peak: string; w: number; h: number };
@@ -32,7 +21,6 @@ const ids = new WeakMap<HTMLCanvasElement, number>();
 const inks = new WeakMap<HTMLCanvasElement, Ink>();
 const contexts = new WeakMap<HTMLCanvasElement, CanvasRenderingContext2D>();
 let nextId = 0;
-/** A transferred canvas the page has let go of (its meter unmounted, then collected): the worker drops its half. */
 const released = typeof FinalizationRegistry === "function" ? new FinalizationRegistry<number>(id => worker?.postMessage({ id, drop: true })) : null;
 
 function offscreen(canvas: HTMLCanvasElement): number | null {
@@ -55,9 +43,9 @@ function offscreen(canvas: HTMLCanvasElement): number | null {
 }
 
 /**
- * Draws `lit` of `n` segments and, when `peak` is not 0, the peak segment (1-based). `theme` is any string that changes
- * when the page's colours do: the lit and peak colours are read from the canvas's CSS (`color`, `border-top-color`)
- * only when it changes, or the canvas is resized.
+ * Draws `lit` of `n` segments and, when `peak` is not 0, the peak segment (1-based). `theme` is any string that
+ * changes when the page's colours do: the colours are read from the canvas's CSS (`color`, `border-top-color`)
+ * only then, or when the canvas is resized.
  */
 export function paintMeter(canvas: HTMLCanvasElement, n: number, lit: number, peak: number, theme: string): void {
   const w = canvas.clientWidth;

@@ -1,15 +1,13 @@
 /**
- * The extractor service's process (design §15.1): `node --import tsx lib/files/worker.ts`, the
- * `extractor` container's command, beside the app and the collab service. It reads the app's own
- * environment (DATABASE_URL, the file store's keys, the limits); `createExtractor` is what it runs,
- * with the delivery lane beside it (lib/outbox/worker.ts), which is idle until a handler declares a kind.
+ * The `extractor` container's command: `node --import tsx lib/files/worker.ts`. It also runs the delivery
+ * lanes (lib/outbox/worker.ts).
  */
 import { availableParallelism, hostname } from "node:os";
 import { runWorkerEntrypoint } from "@codefox/shared/jobs/worker.ts";
 import { env } from "@/lib/config/env";
 import { getDb, pgClient } from "@/lib/db/client";
 import { createMirrorScheduler } from "@/lib/mirror/scheduler";
-import { createDeliveryLane, withDeliveryLane } from "@/lib/outbox/worker";
+import { createDeliveryLanes, withDeliveryLanes } from "@/lib/outbox/worker";
 import { guideHasPages, guideOn, guideProducts, guideRepository, guideSource, refreshGuideRepository, withSuiteGuide } from "@/lib/suite-guide/guide";
 import { createExtractor } from "./extractor";
 import { blobStore } from "./store";
@@ -27,7 +25,7 @@ const guideFor = guideProducts(process.env);
 const guide = guideOn() && guideHasPages(guideSource(), guideFor);
 runWorkerEntrypoint({
   moduleUrl: import.meta.url,
-  worker: withDeliveryLane(createDeliveryLane(getDb()), createExtractor(getDb(), blobStore(), {
+  worker: withDeliveryLanes(createDeliveryLanes(getDb()), createExtractor(getDb(), blobStore(), {
     concurrency: e.LIBRARY_EXTRACT_CONCURRENCY ?? 2 * availableParallelism(),
     retentionDays: e.LIBRARY_BLOB_RETENTION_DAYS,
     outboxRetentionDays: e.LIBRARY_OUTBOX_RETENTION_DAYS,

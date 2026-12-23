@@ -1,13 +1,8 @@
-/**
- * Where one person stands at the gate, in a line on their row in People (critique round 3: one list of people,
- * each person's step on it): the first step they have not done, in that step's own words ("Hasn't accepted yet"),
- * or that they can read it all. Pure, so the page and its test read one answer.
- */
 import type { StepState } from "./steps/step";
 
-export type Standing = { words: string; tone: "success" | "quiet" | "attention" | "danger"; /** The kind of step they have still to take, when that is all there is to say of them. */ todo?: string };
+export type Standing = { words: string; tone: "success" | "quiet" | "attention" | "danger"; todo?: string };
 
-const LOCKED: Record<string, string> = { "not-connected": "the step isn't connected", unavailable: "its source didn't answer", unconfirmed: "not confirmed yet", "unknown-kind": "a step this Vulpes doesn't know", "not-ready": "the step isn't set up" };
+const LOCKED: Record<string, string> = { "not-connected": "the step isn't connected", unavailable: "its source didn't answer", unconfirmed: "not confirmed yet", "unknown-kind": "a step this server doesn't know", "not-ready": "the step isn't set up" };
 
 const TODO: Record<string, string> = {
   "accept-terms": "Hasn't accepted yet",
@@ -43,11 +38,6 @@ const STILL: Record<string, [one: string, many: string]> = {
   "owner-approval": ["has not asked to be let in yet", "have not asked to be let in yet"],
 };
 
-/**
- * The people who have still to take a step, said once over the list instead of on every row (a room where nobody
- * has accepted yet read "Hasn't accepted yet" five times). One line per kind of step, most people first; the rows
- * then say only what is particular to a person: through every step, waiting on someone, declined.
- */
 export function standingSummary(standings: ReadonlyArray<Standing | null>): string[] {
   const total = standings.length;
   const by = new Map<string, number>();
@@ -56,7 +46,7 @@ export function standingSummary(standings: ReadonlyArray<Standing | null>): stri
     .sort((a, b) => b[1] - a[1])
     .map(([kind, n]) => {
       const [one, many] = STILL[kind] ?? ["has a step still to take", "have a step still to take"];
-      if (total === 1) return `They ${many.replace(/^have /, "have ")}.`;
+      if (total === 1) return `They ${many}.`;
       if (n === total) return `Nobody ${one.replace(/^has not /, "has ").replace(/ yet$/, "")} yet.`;
       return `${n} of ${total} ${n === 1 ? one : many}.`;
     });

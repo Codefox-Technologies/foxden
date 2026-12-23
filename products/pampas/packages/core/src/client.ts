@@ -7,8 +7,9 @@ export type RecipientView =
   | { authMode: "link"; status: string; form: PublicForm }
   | { authMode: "otp"; maskedEmail: string }
   | { authMode: "otp"; status: string; form: PublicForm; verifiedEmail: string };
+/** `filesRemoved`: the questions whose attached file or signature was deleted since; it is no longer in `answers`. */
 export type DraftRead =
-  | { status: "draft"; formKey: string; versionNumber: number; definition: FormDefinition; disclosure: Disclosure; answers: Answers; hidden?: Record<string, string>; currentPageId: string | null; updatedAt: string; startedAt: string }
+  | { status: "draft"; formKey: string; versionNumber: number; definition: FormDefinition; disclosure: Disclosure; answers: Answers; filesRemoved?: string[]; hidden?: Record<string, string>; currentPageId: string | null; updatedAt: string; startedAt: string }
   | { status: "submitted" };
 export interface EditResult { rightsToken: string; rightsUrl: string; editedAt: string }
 export class ApiError extends Error { constructor(public code: string, public status: number, public path?: string, public body?: unknown) { super(code); this.name = "ApiError"; } }

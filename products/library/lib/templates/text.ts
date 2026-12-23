@@ -8,11 +8,8 @@ import { templatesFor } from "./list";
 export type TemplateText = { ok: true; markdown: string } | { ok: false; message: string };
 
 /**
- * A template's text, for starting an empty page from it in the editor (the page's starter, components/pages/
- * PageStarter.tsx). Only a template this page's space offers its people ("New from template" lists the same ones,
- * `templatesFor`), only its text (a template that is a folder, a file or an interactive page starts a page through
- * New page), and only to a person who may edit the page. A template holding a flagged credential is refused, as a
- * copy of it is (lib/templates/copy.ts).
+ * Only a template this page's space offers, and only to a person who may edit the page. One holding a
+ * flagged credential is refused, as a copy of it is.
  */
 export async function templateText(db: DbOrTx, viewer: Viewer, pageId: string, templateId: string): Promise<TemplateText> {
   const page = await getPage(db, viewer, pageId);

@@ -17,18 +17,13 @@ const PAGES: Record<CustomEntity, string> = {
   partner_lead: "/partner-leads",
 };
 
-/**
- * One custom value edited in place on a record page (Corwin): the text
- * the box held, checked against the field by the same rule as the CSV and MCP
- * writes, with its history row. Anyone signed in, as the record's other
- * fields are. Bound with the record type, the record and the field's key.
- */
+/** Checked against the field by the same rule as the CSV and MCP writes. */
 export async function setCustomFieldValueAction(entity: CustomEntity, recordId: string, key: string, value: string): Promise<ActionState> {
   const user = await requireUser();
   try {
     await db.transaction(async (tx) => {
       await setCustomValues(tx, { entity, recordId, values: { [key]: value }, actorUserId: user.id });
-      // Required fields are the four sales record types' (Settings → Customize); a partner's are all optional.
+      // Only the four sales record types have required fields; a partner's are all optional.
       if (entity !== "partner" && entity !== "partner_lead") await enforceRequired(tx, entity, recordId, [key]);
     });
   } catch (err) {

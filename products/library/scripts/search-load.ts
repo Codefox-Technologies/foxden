@@ -1,17 +1,8 @@
 /**
- * The search, links and graph load fixture (design §15.4): a space of N pages (50,000 by default,
- * the budget's space) written as the product writes them, then the budgets measured against it.
- *
- *   node --import tsx scripts/search-load.ts seed [pages]   a new organisation, filled; prints its id
- *   node --import tsx scripts/search-load.ts measure [org]  p50/p95/max per read (the newest load org by default)
- *
- * Needs DATABASE_URL, BASE_URL and APP_SECRET (lib/config/env.ts), and a database with room: 50,000
- * pages take about 1 GB with the index. Every page is a doc of 150 to 600 words drawn from a skewed
- * vocabulary (so some words are on most pages and some on a handful), with a heading or two, five
- * links on average to other pages (some typed, some to pages that do not exist), and a tree 100 wide.
- * Pages and versions go in by insert; each version is then indexed by `indexDocVersion`, exactly as
- * the write path indexes one. A second, private space holds 1,000 pages the measuring member cannot
- * read, so every query pays for its access filter.
+ * node --import tsx scripts/search-load.ts seed [pages]
+ * node --import tsx scripts/search-load.ts measure [org]
+ * 50,000 pages take about 1 GB. A second, private space holds pages the measuring member cannot read, so
+ * every query pays for its access filter.
  */
 import { orgIdForDomain } from "@codefox/shared/tenancy/domains.ts";
 import { desc, like, sql } from "drizzle-orm";
@@ -19,14 +10,11 @@ import { closeDb, getDb } from "@/lib/db/client";
 import { organisations, pages, spaceMembers, spaces, users, versions } from "@/lib/db/schema";
 import { newId } from "@/lib/ids";
 import { ensureDefaultSpaceTypes, spaceTypeBy } from "@/lib/spaces/types";
-import { localGraph, wholeGraph } from "@/lib/graph/query";
-import { graphMap, pathBetween } from "@/lib/graph/walk";
 import { backlinks, related } from "@/lib/links/queries";
 import { indexDocVersion } from "@/lib/search/index";
 import { search, searchPages } from "@/lib/search/query";
 import type { Viewer } from "@/lib/spaces/access";
 
-/** A small seeded generator, so a fixture is the same every time. */
 function rng(seed: number) {
   let s = seed >>> 0;
   return () => {
@@ -52,7 +40,6 @@ function vocabulary(random: () => number, size: number): string[] {
   return [...words];
 }
 
-/** Rank `floor(n * r^3)`: a few words everywhere, most words rare. */
 const skewed = (random: () => number, words: string[]) => words[Math.floor(words.length * random() ** 3)]!;
 
 function sentence(random: () => number, words: string[], extra?: string): string {
@@ -220,21 +207,6 @@ async function measure(orgArg?: string) {
   const picker: number[] = [];
   for (let i = 0; i < 60; i++) await timed(picker, () => searchPages(db, viewer, pick(sample).title.slice(0, 2 + (i % 6)), { fromSpaceId: sample[0]!.space_id }));
   results["[[ picker"] = percentiles(picker);
-  // The graph (§7.4): the whole graph's payload, a page's local graph, a chain between two pages, the map of the space.
-  const whole: number[] = [];
-  let payload = 0;
-  for (let i = 0; i < 5; i++) payload = JSON.stringify(await timed(whole, () => wholeGraph(db, viewer))).length;
-  results["graph: the whole graph's payload"] = { ...percentiles(whole), bytes: payload };
-  const local: number[] = [];
-  for (const p of sample.slice(0, 60)) await timed(local, () => localGraph(db, viewer, p.id, { depth: 2 }));
-  results["graph: a local graph, two steps"] = percentiles(local);
-  const paths: number[] = [];
-  let found = 0;
-  for (let i = 0; i < 40; i++) if ((await timed(paths, () => pathBetween(db, viewer, pick(sample).id, pick(sample).id)))?.found) found++;
-  results["path_between"] = { ...percentiles(paths), found: `${found} of 40` };
-  const maps: number[] = [];
-  for (let i = 0; i < 5; i++) await timed(maps, () => graphMap(db, viewer, { spaceId: sample[0]!.space_id }));
-  results["space_map: the space"] = percentiles(maps);
   const [{ n }] = (await db.execute(sql`SELECT count(*)::int AS n FROM pages WHERE organisation_id = ${org.id}`)) as unknown as [{ n: number }];
   console.log(JSON.stringify({ organisation: org.id, pages: n, results }, null, 2));
 }

@@ -1,0 +1,87 @@
+# The suite container on a box: Admin, Fennec, Corsac, Pampas, Culpeo, Cape and Library in one container
+# (codefox-suite, packages/suite), beside the box's one Postgres (foxden-postgres). It replaces each product's own
+# app container; everything else a product's stack runs (Admin's control service, Fennec's acquisition worker,
+# Library's renderer) stays in that stack, and each product keeps its install directory, its data and its database.
+#
+# Laid out by adopt.sh, rolled by roll.sh, both in this directory; /opt/foxden-suite on the box. Never `up -d` it by
+# hand: roll.sh snapshots the databases first and puts the previous build back when the new one is not healthy.
+#
+#   .env           SUITE_IMAGE (the build roll.sh applied, by digest) and the name of each product's data volume
+#   env/<p>.env    one product's own environment (supervisor.mjs reads it as root and gives it to that product alone)
+#
+# Each product listens on the loopback port its own stack published, so the box's nginx sites are unchanged.
+name: foxden-suite
+
+services:
+  suite:
+    image: ${SUITE_IMAGE:?roll.sh sets it}
+    init: true
+    restart: unless-stopped
+    # The supervisor stops the products in order and gives each its own grace (Fennec's worker drains for 90 s).
+    stop_grace_period: 150s
+    # One ceiling over every product; each process also has its own heap cap (programs.json), so a leak restarts
+    # that product, and the kernel picks a product (oom_score_adj 500), never the supervisor. The default holds every
+    # program at its cap with what it holds beside it and the document readers (programs.json `budget`, 7,072 MB;
+    # 7g since 15 Dec 2026, owner).
+    mem_limit: ${SUITE_MEMORY:-7g}
+    pids_limit: 4096
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+    volumes:
+      - ./env:/etc/foxden-suite/env:ro
+      # Admin's control socket (codefox-auth's control service), for the console's server actions. In the image
+      # /run/foxden leads into a directory that only Admin's user may enter (Dockerfile).
+      - /run/foxden:/run/foxden
+      - admin-data:/data/admin
+      - fennec-uploads:/app/uploads
+      - corsac-data:/data/corsac
+      - pampas-data:/data/pampas
+      - culpeo-data:/data/culpeo
+      - cape-data:/data/cape
+      - library-files:/data/library/files
+      - library-mirrors:/data/library/mirrors
+    ports:
+      - "127.0.0.1:3020:3020"
+      - "127.0.0.1:3010:3010"
+      - "127.0.0.1:3400:3400"
+      - "127.0.0.1:3410:3410"
+      - "127.0.0.1:3024:3024"
+      - "127.0.0.1:3430:3430"
+      - "127.0.0.1:3480:3480"
+      - "127.0.0.1:3481:3481"
+    # The box Postgres, on each product's own network to it, and Library's renderer. Not the stacks' default
+    # networks: the box updater answers there as `updater`, and it must never be asked to roll a product's old
+    # app container while the suite runs that product.
+    networks:
+      - default
+      - pg-admin
+      - pg-fennec
+      - pg-corsac
+      - pg-pampas
+      - pg-culpeo
+      - pg-cape
+      - pg-library
+      - library-render
+
+networks:
+  pg-admin: { external: true, name: foxden-postgres-admin }
+  pg-fennec: { external: true, name: foxden-postgres-crm }
+  pg-corsac: { external: true, name: foxden-postgres-corsac }
+  pg-pampas: { external: true, name: foxden-postgres-pampas }
+  pg-culpeo: { external: true, name: foxden-postgres-communications }
+  pg-cape: { external: true, name: foxden-postgres-cape }
+  pg-library: { external: true, name: foxden-postgres-library }
+  library-render: { external: true, name: library_render }
+
+# Each product's own volume, by the name its stack gave it (adopt.sh writes them into .env), so the data never moves.
+volumes:
+  admin-data: { external: true, name: "${SUITE_ADMIN_VOLUME:?}" }
+  fennec-uploads: { external: true, name: "${SUITE_FENNEC_VOLUME:?}" }
+  corsac-data: { external: true, name: "${SUITE_CORSAC_VOLUME:?}" }
+  pampas-data: { external: true, name: "${SUITE_PAMPAS_VOLUME:?}" }
+  culpeo-data: { external: true, name: "${SUITE_CULPEO_VOLUME:?}" }
+  cape-data: { external: true, name: "${SUITE_CAPE_VOLUME:?}" }
+  library-files: { external: true, name: "${SUITE_LIBRARY_FILES_VOLUME:?}" }
+  library-mirrors: { external: true, name: "${SUITE_LIBRARY_MIRRORS_VOLUME:?}" }

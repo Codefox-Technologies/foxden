@@ -12,12 +12,9 @@ import { MergeForm } from "@/components/option-list-editor";
 import { ladderOf, stageLockReason, type LeadStage } from "@/modules/leads/stage-roles";
 
 /**
- * A lead stage's ⋯ on the Leads board's column, for admins (the configuration
- * plan): rename it in place, move it left or right, archive or
- * restore it, or open the whole list. Its key and role never change, so the
- * leads at it and every report keep meaning what they meant. A stage a
- * feature depends on shows a lock and why in place of Archive; one that holds
- * leads asks where they move first (Corwin).
+ * For admins. A stage's key and role never change, so its leads and every report keep meaning what they
+ * meant. A stage a feature depends on shows a lock and why in place of Archive; one that holds leads asks
+ * where they move first.
  */
 export function LeadStageHead({ stage, stages, children }: { stage: LeadStage; stages: readonly LeadStage[]; children: React.ReactNode }) {
   const t = useTranslations("leadStages");
@@ -30,7 +27,7 @@ export function LeadStageHead({ stage, stages, children }: { stage: LeadStage; s
   const locked = stageLockReason(stage.role);
   const active = stages.filter((s) => s.active).map((s) => s.key);
   const at = active.indexOf(stage.key);
-  // Where the pipeline starts: the first stage on its side, on the ladder or, past it, the converted one.
+  // The first stage on the pipeline's side, on the ladder or, past it, the converted one.
   const ladder = ladderOf(stages);
   const pipelineStart = [...ladder, ...stages.filter((s) => s.role === "converted").map((s) => s.key)].find((key) => stages.find((s) => s.key === key)?.pipeline);
   const canStartPipeline = ladder.includes(stage.key) || stage.role === "converted";
@@ -74,7 +71,6 @@ export function LeadStageHead({ stage, stages, children }: { stage: LeadStage; s
         className="-my-1 ml-auto"
         actions={[
           { label: t("rename"), run: () => setRenaming(true) },
-          // Positions count the active stages only, so "after" is the neighbour on the strip.
           { label: t("moveLeft"), hidden: !stage.active, disabled: at <= 0, run: () => save({ after: at <= 1 ? null : active[at - 2]! }) },
           { label: t("moveRight"), hidden: !stage.active, disabled: at < 0 || at >= active.length - 1, run: () => save({ after: active[at + 1]! }) },
           {
@@ -109,7 +105,7 @@ export function LeadStageHead({ stage, stages, children }: { stage: LeadStage; s
                 : { label: t("archive"), tone: "danger" as const, run: () => save({ archived: true }), done: t("archived", { name: stage.label }) },
         ]}
       />
-      {/* "Move its N leads to…": a working stage before the meeting ones, as the service holds it. */}
+      {/* A working stage before the meeting ones, as the service holds it. */}
       <Dialog open={archiving} onOpenChange={(open) => (open ? undefined : setArchiving(false))}>
         <DialogContent size="sm" dismissible={!moving}>
           {archiving ? (

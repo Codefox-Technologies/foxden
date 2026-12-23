@@ -3,9 +3,10 @@
  * over `ssh`. The ONE place an argv array becomes a shell string (ssh's wire
  * protocol); `shellQuote` single-quotes every element so nothing is re-parsed
  * on the far side. Nothing else may build a command string.
- * Root: install path assumes root; a non-uid-0 box gets `sudo -n` once a probe
- * shows passwordless sudo, else runs unwrapped and `doctor` says so. foxden
- * never types or asks for a sudo password.
+ * Root: the apps on a server belong to it. Somebody who is not root gets
+ * `sudo -n` once a probe shows passwordless sudo; without it each command runs
+ * as them, and one refused for want of root stops the run with the way out.
+ * foxden never types a sudo password over ssh.
  * SECURITY: `env` never travels in the command string, `env K=V …` put the
  * updater's secret and HMAC into `ps` and sudo's `/var/log/auth.log`
  * (2026-09-04 audit, 05-safety-secrets §3 / 17-red-team F2 / 13-hostile-sre F1).
@@ -21,8 +22,8 @@
 import { createHash } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { configHome } from "../auth/credentials.ts";
+import { deniedForRoot, ElevationRefused } from "../elevate.ts";
 import { RunnerError } from "../ports/runner.ts";
-import { defaultStreams } from "../term/streams.ts";
 import { sleep } from "../term/sleep.ts";
 import type { CommandRunner, RunOptions, RunResult } from "../ports/runner.ts";
 
@@ -67,7 +68,8 @@ export function muxHost(
   const dir = muxDir(env);
   if (dir === null) return host;
   const name = createHash("sha1")
-    .update(`${host.destination}\u0000${host.port ?? ""}\u0000${host.identity ?? ""}`)
+    // The way there is part of who it is: the same private address behind two bastions is two servers.
+    .update(`${host.destination}\u0000${host.port ?? ""}\u0000${host.identity ?? ""}\u0000${host.proxyJump ?? ""}`)
     .digest("hex")
     .slice(0, 12);
   const controlPath = `${dir}/${name}`;
@@ -253,7 +255,6 @@ const SSH_TRANSPORT_STDERR: readonly RegExp[] = [
   /^banner exchange: /,
   /^Permission denied \(/,
   /^Host key verification failed\./,
-  /^WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED/,
   /^Connection (?:closed|reset|timed out) /,
   /^Timeout, server .* not responding/,
   /^No route to host/,
@@ -267,6 +268,8 @@ const SSH_TRANSPORT_STDERR: readonly RegExp[] = [
  * a stderr line matching a shape above. */
 export function sshTransportFailure(res: RunResult): string | null {
   if (res.code !== 255 || res.stdout !== "") return null;
+  // ssh's own last line for this is the one it gives for a server it never met.
+  if (res.stderr.includes("REMOTE HOST IDENTIFICATION HAS CHANGED")) return "its fingerprint is not the one this computer met there before";
   for (const line of res.stderr.split("\n")) {
     const text = line.trim();
     if (SSH_TRANSPORT_STDERR.some((shape) => shape.test(text))) return text;
@@ -299,7 +302,6 @@ export class SshRunner implements CommandRunner {
   constructor(
     readonly host: SshHost,
     private readonly local: CommandRunner,
-    private readonly warn: (msg: string) => void = (msg) => defaultStreams().err(`${msg}\n`),
   ) {}
 
   /** Runs WITHOUT the sudo decision: the probe itself, and callers that must
@@ -377,12 +379,7 @@ export class SshRunner implements CommandRunner {
       if (id.code !== 0) return "none";
       if (id.stdout.trim() === "0") return "root";
       const sudo = await this.raw(["sudo", "-n", "true"], { timeoutMs: 15_000 });
-      if (sudo.code === 0) return "sudo";
-      this.warn(
-        `foxden: connected to ${this.host.destination} as a non-root user without passwordless sudo: ` +
-          "anything that needs root will fail; connect as root or grant NOPASSWD sudo.",
-      );
-      return "none";
+      return sudo.code === 0 ? "sudo" : "none";
     })();
     return this.accessProbe;
   }
@@ -392,19 +389,29 @@ export class SshRunner implements CommandRunner {
   }
 
   /** The same probe `run` makes, for a caller that wants to *say* how it will
-   * run things (`foxden connect`). */
+   * run things (`foxden server add`). */
   accessLevel(): Promise<Access> {
     return this.probeAccess();
   }
 
   async run(argv: string[], opts: RunOptions = {}): Promise<RunResult> {
-    const sudo = await this.needsSudo();
-    return this.raw(argv, opts, sudo);
+    const access = await this.probeAccess();
+    const res = await this.raw(argv, opts, access === "sudo");
+    if (access === "none" && deniedForRoot(argv, res)) {
+      const address = this.host.destination.split("@").at(-1)!;
+      const me = this.host.destination.includes("@") ? this.host.destination : `<you>@${address}`;
+      throw new ElevationRefused(
+        `foxden: the apps on ${address} belong to root, and this account cannot act as root there without a password.\n` +
+          `  → foxden server add root@${address}   the same server, as root\n` +
+          `  → ssh ${me}   or sign in and run foxden there: on the server it asks for the password`,
+      );
+    }
+    return res;
   }
 
   /** Runs as the connecting user, never sudo: for a caller that must see who
    * it *is*, not who it can become. Also the one path that does NOT raise on
-   * ssh's own failure: `foxden connect` classifies ssh's stderr itself. */
+   * ssh's own failure: `foxden server add` classifies ssh's stderr itself. */
   runUnprivileged(argv: string[], opts: RunOptions = {}): Promise<RunResult> {
     return this.raw(argv, opts, false, false);
   }

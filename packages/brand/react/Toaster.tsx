@@ -21,32 +21,23 @@ export { dismissToast, errorMessage, isOffline, toast, toastError } from "./toas
 export type { ToastOptions, ToastTone } from "./toast-store";
 
 /**
- * The suite's toast stack (`.fx-toast*` in ui.css); the queue is `toast-store.ts`.
- * Both live regions are always mounted: a region created with its content is
- * announced unreliably. Errors go in the assertive one. At most four are drawn;
- * older ones keep their clocks rather than queueing.
- *
- * F8 takes the keyboard to the newest toast, as Radix's viewport does. A toast
- * closed from the keyboard hands its focus to the next one, or back to where it
- * was before it came into the stack, never to <body>. A toast rewritten in place
- * ("Saving…" to "Saved") redraws its words as a new node, which the regions'
- * `aria-relevant="additions"` announces as an addition would be.
- *
- * While a modal dialog is open (the palette, a confirm) the stack is drawn inside it instead
- * (`useModalToasts`, which `DialogContent` draws) as a manual popover, so a toast sits above the
- * backdrop and its Undo can still be pressed: outside the dialog it would be under the top layer
- * and inert (`modal-layer.ts` says why nothing else works). The queue is the store's, so the same
- * toasts move across.
+ * The suite's toast stack; the queue is `toast-store.ts`.
+ * Both live regions are always mounted: a region created with its content is announced unreliably. Errors go in
+ * the assertive one. At most four are drawn; older ones keep their clocks.
+ * F8 takes the keyboard to the newest toast. One closed from the keyboard hands its focus to the next, or back to
+ * where it was, never to <body>. A toast rewritten in place is a new node, so the regions announce it.
+ * While a modal dialog is open the stack is drawn inside it (`useModalToasts`): outside it would be under the top
+ * layer and inert (`modal-layer.ts`).
  */
 const VISIBLE = TOAST_LIMIT;
 
 /** How long a dismissed toast is kept drawn: its exit (`--fx-motion`) plus slack. */
 const EXIT_MS = 200;
 
-/** One stack, in the same place in every product: top centre, below the phone bar where there is one, clear of a composer, a softphone or a signing dock at the bottom edge. While a modal dialog or the palette is open the stack is drawn above it, still pressable (`modal-layer.ts`). */
-export function Toaster({ placement = "top", drawCheck = false }: {
-  /** Viewport edge for the toast stack; defaults to top, as in every den product. `"bottom"` only for a surface whose top edge is its own. */
-  placement?: "bottom" | "top";
+/** One stack, in the same place in every product: the bottom corner at the start of the page, over the rail's foot, so it never covers a title, a toolbar or a Send button; on a phone, under the top bar. While a modal dialog or the palette is open the stack is drawn above it, still pressable (`modal-layer.ts`). */
+export function Toaster({ placement = "corner", drawCheck = false }: {
+  /** Where the stack sits; defaults to the corner. `"top"` (top centre) only for a surface with its own bar along the bottom edge, such as a signing dock or a softphone. */
+  placement?: "corner" | "top";
   /** Draws a success toast's check as a stroke that draws itself in as the toast arrives (the kit's feedback styles), instead of the ✓ character; defaults to false. */
   drawCheck?: boolean;
 }) {
@@ -63,7 +54,7 @@ export function useModalToasts(dialog: RefObject<HTMLDialogElement | null>): Rea
   return <ToastStack placement={settings.placement} drawCheck={settings.drawCheck} popover />;
 }
 
-function ToastStack({ placement, drawCheck, popover = false }: { placement: "bottom" | "top"; drawCheck: boolean; popover?: boolean }) {
+function ToastStack({ placement, drawCheck, popover = false }: { placement: "corner" | "top"; drawCheck: boolean; popover?: boolean }) {
   const stack = useRef<HTMLElement>(null);
   const m = useLocale().messages.overlays;
   useLayoutEffect(() => {
@@ -77,8 +68,7 @@ function ToastStack({ placement, drawCheck, popover = false }: { placement: "bot
   // Where the keyboard was before it came into the stack, to go back to when the last toast goes.
   const back = useRef<HTMLElement | null>(null);
   const all = useSyncExternalStore(subscribeToasts, getToasts, getServerToasts);
-  // A toast that leaves the queue is drawn a moment longer so it can fade out
-  // rather than vanish; the store never waits on the view.
+  // A toast that leaves the queue is drawn a moment longer so it can fade; the store never waits on the view.
   const [seen, setSeen] = useState(all);
   const [drawn, setDrawn] = useState<RenderedToast[]>(() => withLeaving([], all.slice(-VISIBLE)));
   if (seen !== all) {
@@ -136,7 +126,7 @@ function ToastStack({ placement, drawCheck, popover = false }: { placement: "bot
       ref={stack}
       popover={popover ? "manual" : undefined}
       aria-label={m.notifications}
-      className={placement === "top" ? "fx-toaster fx-toaster-top" : "fx-toaster"}
+      className={`fx-toaster fx-toaster-${placement}`}
       onPointerEnter={pauseToasts}
       onPointerLeave={resumeToasts}
       onFocus={(event) => {
@@ -181,21 +171,27 @@ function Toast({ item, leaving, drawCheck, close }: { item: ToastItem; leaving: 
       // Hidden from a screen reader while it fades, so out of the tab order too: its buttons took focus while hidden.
       inert={leaving || undefined}
     >
-      <span className="fx-toast-glyph" aria-hidden="true">
-        {drawCheck && item.tone === "success" ? <Icon name="check" size={12} /> : GLYPH[item.tone]}
-      </span>
+      {item.lead ?? (
+        <span className="fx-toast-glyph" aria-hidden="true">
+          {drawCheck && item.tone === "success" ? <Icon name="check" size={12} /> : GLYPH[item.tone]}
+        </span>
+      )}
       {/* Keyed by its words, so a rewrite is a new node and the live region announces it. */}
       <div className="fx-toast-body" key={`${item.message}\u0000${item.description ?? ""}`}>
         <p className="fx-toast-title">{item.message}</p>
         {item.description && <p className="fx-toast-desc">{item.description}</p>}
       </div>
-      {item.action && (
+      {item.action?.href !== undefined ? (
+        <a className="fx-btn fx-btn-xs" href={item.action.href} target={item.action.target ?? "_blank"} rel="noopener noreferrer" onClick={(event) => close(item.id, event.currentTarget)}>
+          {item.action.label}
+        </a>
+      ) : item.action && (
         <button
           type="button"
           className="fx-btn fx-btn-xs"
           onClick={(event) => {
             close(item.id, event.currentTarget);
-            item.action?.onClick();
+            item.action?.onClick?.();
           }}
         >
           {item.action.label}

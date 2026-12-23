@@ -4,20 +4,12 @@ import { clientIp, rateLimiter } from "@/modules/device/rate-limit";
 import { mcpOAuth } from "@/modules/mcp-oauth/instance";
 
 /**
- * `POST /api/oauth/register` — Dynamic Client Registration (RFC 7591) for MCP
- * clients that do not use a Client ID Metadata Document; the route is
- * `createRegisterRoute`.
- *
- * Anonymous by definition, which is why it is safe to have at all only
- * because of what a registration can NOT do: it grants nothing (a person still
- * signs in and clicks Allow), it issues no secret, and the shared redirect-URI
- * rule refuses schemes a browser runs itself, remote http, credentials and
- * fragments. Every MCP client may register, so a stranger can
- * name an https callback of their own: the consent screen shows the registered
- * name as unverified with the callback host, and an Allow for a callback
- * Codefox does not recognise is refused unless the person ticked the box
- * naming that host (`decideAuthorization`). What a registration can do is grow
- * a table, hence the per-IP limit.
+ * Dynamic Client Registration (RFC 7591). Anonymous, and safe only because of what a registration can NOT do:
+ * it grants nothing (a person still signs in and clicks Allow), issues no secret, and the redirect-URI rule
+ * refuses schemes a browser runs, remote http, credentials and fragments.
+ * A stranger can name an https callback of their own, so the consent screen shows the name as unverified with
+ * the callback host, and an Allow for an unknown callback needs the box naming that host ticked
+ * (`decideAuthorization`). A registration still grows a table, hence the per-IP limit.
  */
 export const dynamic = "force-dynamic";
 

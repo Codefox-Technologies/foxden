@@ -1,11 +1,6 @@
 /**
- * Reading a Google Workspace directory through the Admin SDK Directory API.
- *
- * The access token is the consumer's to obtain, because there are two honest
- * ways and they suit different installs: a Workspace admin's own OAuth refresh
- * token with {@link GOOGLE_DIRECTORY_SCOPES}, or domain-wide delegation, where
- * a service account impersonates an admin ({@link googleServiceAccountToken}).
- * Either way the reader only ever sees `accessToken()`.
+ * Reads a Google Workspace directory. The access token is the consumer's to obtain: an admin's own OAuth token
+ * with {@link GOOGLE_DIRECTORY_SCOPES}, or domain-wide delegation ({@link googleServiceAccountToken}).
  */
 
 import { createSign } from "node:crypto";
@@ -28,14 +23,10 @@ export interface GoogleServiceAccountKey {
 }
 
 /**
- * Mint an access token for `subject` (the Workspace user to impersonate —
- * normally an admin) with the JWT bearer grant. The service account's client
- * id must be allowed these scopes in the Workspace admin console's
- * domain-wide delegation page, or Google answers `unauthorized_client`.
- *
- * The audience and token endpoint are Google's, fixed here: a key file's own
- * `token_uri` is not read, so an edited key cannot send the signed assertion
- * elsewhere.
+ * Mints a token for `subject`, the Workspace admin to impersonate. The service account's client id must be allowed
+ * these scopes on the domain-wide delegation page, or Google answers `unauthorized_client`.
+ * The audience and endpoint are fixed here: a key file's own `token_uri` is not read, so an edited key cannot send
+ * the signed assertion elsewhere.
  */
 export function googleServiceAccountToken(input: {
   key: GoogleServiceAccountKey;
@@ -97,11 +88,8 @@ async function googleAll(
 const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 
 /**
- * Read the Workspace customer's users, groups and verified domains.
- *
- * Group membership is expanded here: a member of type `GROUP` contributes its
- * own members, however deep, and a cycle (A contains B contains A) ends rather
- * than loops. A `CUSTOMER` member means everyone in the account.
+ * Group membership is expanded here, however deep; a cycle ends rather than loops. A `CUSTOMER` member means
+ * everyone in the account.
  */
 export async function readGoogleDirectory(reader: GoogleDirectoryReader): Promise<DirectorySnapshot> {
   const fetchImpl = reader.fetchImpl ?? fetch;

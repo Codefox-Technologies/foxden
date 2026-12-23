@@ -1,12 +1,7 @@
 /**
- * Codefox Admin's gateway turning a call down for a reason only a manager can
- * change: AI switched off for Fennec (`ai_off`), no model or vendor key behind
- * Fennec's tier (`no_model`), or the day's or month's allowance used up
- * (`limit`). A background job skips on one (nothing to retry, nothing to show
- * red) and the copilot says which, instead of "try again". Anything else (an
- * outage, a timeout, a bad answer) is null and stays a failure worth retrying.
- *
- * Worker-safe and dependency-free: the worker, the MCP process and routes all
+ * A refusal only a manager can lift: AI switched off for Fennec (`ai_off`), no model or vendor key behind
+ * its tier (`no_model`), or the allowance used up (`limit`). A background job skips on one. Anything else
+ * is null and stays a failure worth retrying. Keep this file dependency-free: the worker and routes both
  * read it.
  */
 export type GatewayRefusal = "ai_off" | "no_model" | "limit";
@@ -25,10 +20,7 @@ export function isNoModelCode(code: string): boolean {
   return NO_MODEL_CODES.has(code) || code.startsWith("provider_not_configured:");
 }
 
-/**
- * Reads the shared gateway backend's error message, `admin_<status>:<code>`,
- * built from a status and a code-shaped enum, never a response body.
- */
+/** Reads the shared gateway backend's error message, `admin_<status>:<code>`, never a response body. */
 export function gatewayRefusal(err: unknown): GatewayRefusal | null {
   if (!(err instanceof Error)) return null;
   const code = /^admin_\d{3}:([\w.:-]+)$/.exec(err.message)?.[1];

@@ -3,54 +3,32 @@ import { PAPER_ROLES, type PaperFact, type PaperRole, type TemplateMap } from ".
 import { dateLocale } from "@/common/date-format";
 
 /**
- * Turning what Fennec knows into the body of a Corsac draft — pure, so every
- * rule the play states about a prefilled NDA is a unit test.
- *
- * The rules:
- *   - Every value is EXACTLY the record it came from. Nothing is guessed,
- *     padded or defaulted: a blank fact is left off, so the box stays empty
- *     and the signer fills it. No dash, no "unknown", no placeholder.
- *   - Facts Fennec is authoritative about are locked. The subject line
- *     (purpose / scope) never is — it is the one box a rep may need to change
- *     on the call.
- *   - Corsac refuses a field that is both required and read-only, so a
- *     required box gets the value unlocked rather than failing the create.
- *   - Every placeholder role must be a party Fennec can name. A role nobody
- *     mapped is a configuration error, not a guess about who signs.
- *   - Registered name, number and address are NOT facts: Fennec holds none of
- *     them, and a trading name in a party block is a defect in the instrument.
- *     They stay signer fields on the template, for the counterparty to fill.
+ * Pure. Every value is exactly the record it came from: a blank fact is left off so the signer fills the
+ * box, never guessed or padded. Facts are locked, except the subject line, and except a required box,
+ * since Corsac refuses a field both required and read-only. Every placeholder role must be a party Fennec
+ * can name; an unmapped one is a configuration error. Registered name, number and address are not facts:
+ * Fennec holds none, and a trading name in a party block is a defect in the instrument.
  */
 
-/** Facts a human may still change on the call. */
 const EDITABLE: ReadonlySet<PaperFact> = new Set<PaperFact>(["purpose", "scope"]);
 
-/** Longest value put in a box — the length Corsac lets a signer type. */
+/** The length Corsac lets a signer type. */
 const MAX_VALUE = 500;
 
 /**
- * How many characters a Corsac text box can PRINT.
- *
- * Corsac's sealed PDF draws a text value on one line: it shrinks the text to
- * fit, down to an 8pt floor, and then cuts off whatever still does not fit
- * (`products/corsac/lib/seal/stamp.ts`). For most boxes that is a render
- * guard. For the purpose line it would be a signed NDA whose purpose clause
- * stops mid-sentence, with the full sentence only in the audit log — so the
- * line is written to fit the box, never cut by it.
- *
- * Estimated rather than measured, because Fennec has no font metrics: Inter at
- * 8pt, 0.55em per character (English prose measures 0.46–0.49em; capitals
- * 0.62), across an A4 page (the narrower of A4 and Letter), less Corsac's 2pt
- * padding each side.
+ * Corsac's sealed PDF draws a value on one line, shrinks it to an 8pt floor and cuts off the rest
+ * (`products/corsac/lib/seal/stamp.ts`). A purpose line must fit, or a signed NDA stops mid-sentence.
+ * Estimated, since Fennec has no font metrics: Inter at 8pt, 0.55em per character, across an A4 page, less
+ * 2pt padding each side.
  */
 export function boxCapacity(field: { w: number }): number {
   return Math.max(0, Math.floor((field.w * 595.28 - 2 * 2) / (8 * 0.55)));
 }
 
-/** A purpose box that cannot hold a useful sentence is a template to fix, not a line to squeeze. */
+/** A box that cannot hold a useful sentence is a template to fix, not a line to squeeze. */
 const MIN_SUBJECT_CAPACITY = 40;
 
-export interface Party {
+interface Party {
   name: string;
   email: string;
 }
@@ -59,15 +37,14 @@ export interface DraftInput {
   template: CorsacDocument;
   map: TemplateMap;
   facts: Partial<Record<PaperFact, string | null | undefined>>;
-  /** Null when Fennec cannot name that party — the plan says why, if the template needs them. */
+  /** Null when Fennec cannot name that party; the plan says why, if the template needs them. */
   parties: Record<PaperRole, Party | null>;
-  /** What each missing party means, in a sentence a rep can act on. */
   missingParty: Record<PaperRole, string>;
 }
 
 interface DraftPlan {
   body: CreateFromTemplateBody;
-  /** fact → the value sent, for the record ("matches Fennec at the moment of creation"). */
+  /** fact → the value sent, kept for the record. */
   sent: Partial<Record<PaperFact, string>>;
   /** fact → the TEMPLATE field id it went into. */
   templateFields: Partial<Record<PaperFact, string>>;
@@ -92,10 +69,8 @@ export function planDraft(input: DraftInput): PlanResult {
     if (!person) return { ok: false, error: input.missingParty[party] };
     bindings.push({ roleName: placeholder.roleName!, name: person.name, email: person.email });
   }
-  // A draft's recipients carry no role name — Corsac clears it on instantiate —
-  // so each one is found again by the address it was bound to. Two parties on
-  // one address would make that ambiguous, and a counterparty whose invitation
-  // goes to our own signatory is not an NDA anyway.
+  // Corsac clears a recipient's role name on instantiate, so each is found again by its address. Two parties
+  // on one address would be ambiguous, and would send the counterparty's invitation to our own signatory.
   const addresses = bindings.map((b) => b.email.toLowerCase());
   if (new Set(addresses).size !== addresses.length) {
     return { ok: false, error: "The counterparty and our signatory have the same email address; one of them is wrong." };
@@ -118,9 +93,8 @@ export function planDraft(input: DraftInput): PlanResult {
     if (field.type !== "text") {
       return { ok: false, error: `${fact} is mapped to ${fieldId}, a ${field.type} field: Fennec only fills text boxes.` };
     }
-    // Corsac keeps a template box's read-only flag whatever the prefill asks
-    // for, so a purpose line put there would be locked for everyone — the one
-    // rule about that line that is not negotiable.
+    // Corsac keeps a template box's read-only flag whatever the prefill asks for, so a purpose line put there
+    // would be locked for everyone.
     if (EDITABLE.has(fact) && field.readOnly) {
       return {
         ok: false,
@@ -136,8 +110,7 @@ export function planDraft(input: DraftInput): PlanResult {
     templateFields[fact] = fieldId;
     const value = input.facts[fact]?.trim().slice(0, MAX_VALUE);
     if (!value) continue; // absent is blank: the signer fills it
-    // A subject line the box cannot print whole is left off — the template's
-    // own wording stands — rather than signed half-finished.
+    // Left off, so the template's own wording stands, rather than signed half-finished.
     if (EDITABLE.has(fact) && value.length > boxCapacity(field)) continue;
     prefill[fieldId] = { value, readOnly: !EDITABLE.has(fact) && !field.required };
     sent[fact] = value;
@@ -148,7 +121,7 @@ export function planDraft(input: DraftInput): PlanResult {
     ok: true,
     plan: {
       body: {
-        // The signer reads it in the invitation's subject and on the signing page: words, not a dash.
+        // The signer reads it in the invitation's subject and on the signing page.
         title: counterpartyLabel ? `${template.title} for ${counterpartyLabel}`.slice(0, 200) : template.title,
         bindings,
         ...(Object.keys(prefill).length ? { prefill } : {}),
@@ -160,12 +133,8 @@ export function planDraft(input: DraftInput): PlanResult {
 }
 
 /**
- * The draft recipient a template placeholder became.
- *
- * Corsac copies each placeholder into a fresh recipient carrying the bound
- * name and address, and clears its role name — so the placeholder is found
- * again by the address Fennec bound it to (unique per draft; `planDraft`
- * refuses otherwise) and its signer/cc role.
+ * Corsac clears the role name on each recipient it creates, so the placeholder is found again by the
+ * address it was bound to (unique per draft; `planDraft` refuses otherwise) and its signer/cc role.
  */
 export function draftRecipientFor(
   template: CorsacDocument,
@@ -181,10 +150,9 @@ export function draftRecipientFor(
 }
 
 /**
- * Corsac mints fresh field ids when it copies a template, and the response
- * carries only the new ones. A field is the same field if it sits in the same
- * place, is the same type, and belongs to the recipient its placeholder became
- * — which is exactly what `instantiate` copies across.
+ * Corsac mints fresh field ids when it copies a template and returns only the new ones. A field is the
+ * same if it sits in the same place, is the same type, and belongs to the recipient its placeholder
+ * became.
  */
 export function mapDraftFields(
   template: CorsacDocument,

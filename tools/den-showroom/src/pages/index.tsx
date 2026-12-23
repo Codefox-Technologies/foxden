@@ -7,19 +7,12 @@ import { MarksKitPage } from "./marks-kit";
 import type { ComponentType } from "react";
 import type { DenProduct } from "../products";
 import { ColourPage } from "./colour";
-import { FiguresPage, TilesPage } from "./figures";
 import { FormsPage } from "./forms";
 import { FramePage } from "./frame";
-import { HelpPage } from "./help";
 import { IconsPage } from "./icons";
 import { IdentityPage } from "./identity";
-import { ChipsPage, KitPage, TablePage } from "./kit";
-import { MachinePage } from "./machine";
 import { MarksPage } from "./marks";
-import { NowPage } from "./now";
 import { PAGES as LIST, type PageMeta } from "./pages-list";
-import { PeoplePage } from "./people";
-import { ScreensPage } from "./screens";
 import { FeedbackKitPage } from "./feedback-kit";
 import { FrameKitPage } from "./frame-kit";
 import { NavigationPage } from "./navigation-kit";
@@ -30,7 +23,6 @@ import { TableKitPage } from "./table-kit";
 import { LayoutsKitPage } from "./layouts-kit";
 import { FilesKitPage } from "./files-kit";
 import { DatesKitPage } from "./dates-kit";
-import { AcceptancePage } from "./acceptance";
 import { MotionPage } from "./motion";
 
 import { ControlsKitPage } from "./controls-kit";
@@ -42,9 +34,21 @@ import { ActionsKitPage } from "./actions-kit";
 import { InstrumentsKitPage } from "./instruments-kit";
 import { LongKitPage } from "./long-kit";
 import { WritingKitPage } from "./writing-kit";
-import { QualityPage } from "./quality";
 import { ThingsKitPage } from "./things-kit";
 import { WorkKitPage } from "./work-kit";
+import { BlocksKitPage } from "./blocks-kit";
+// Release 2 areas that add a page, each between its own two lines, here, in BODIES below, in pages-list.ts,
+// examples.tsx and documentation.tsx.
+// journeys: start
+import { FlowKitPage } from "./flow-kit";
+// journeys: end
+// social: start
+// social: end
+// feedback: start
+import { ScoresKitPage } from "./scores-kit";
+import { BriefKitPage } from "./brief-kit";
+import { MomentsKitPage } from "./moments-kit";
+// feedback: end
 
 export type PageProps = { product: DenProduct; v9: boolean };
 export type PageDef = PageMeta & { Page: ComponentType<PageProps> };
@@ -55,18 +59,8 @@ const BODIES: Record<string, ComponentType<PageProps>> = {
   "/frame": FramePage,
   "/colour": ColourPage,
   "/marks": MarksPage,
-  "/figures": FiguresPage,
-  "/tiles": TilesPage,
-  "/chips": ChipsPage,
-  "/table": TablePage,
-  "/machine": MachinePage,
-  "/now": NowPage,
-  "/help": HelpPage,
-  "/people": PeoplePage,
-  "/kit": KitPage,
   "/forms": FormsPage,
   "/icons": IconsPage,
-  "/screens": ScreensPage,
   "/frame-kit": FrameKitPage,
   "/marks-kit": MarksKitPage,
   "/feedback-kit": FeedbackKitPage,
@@ -79,7 +73,6 @@ const BODIES: Record<string, ComponentType<PageProps>> = {
   "/time-kit": TimeKitPage,
   "/files-kit": FilesKitPage,
   "/dates-kit": DatesKitPage,
-  "/acceptance": AcceptancePage,
   "/motion": MotionPage,
   "/controls-kit": ControlsKitPage,
   "/conversation-kit": ConversationKitPage,
@@ -89,9 +82,19 @@ const BODIES: Record<string, ComponentType<PageProps>> = {
   "/instruments-kit": InstrumentsKitPage,
   "/long-kit": LongKitPage,
   "/writing-kit": WritingKitPage,
-  "/quality": QualityPage,
   "/things-kit": ThingsKitPage,
   "/work-kit": WorkKitPage,
+  "/blocks-kit": BlocksKitPage,
+  // journeys: start
+  "/flow-kit": FlowKitPage,
+  // journeys: end
+  // social: start
+  // social: end
+  // feedback: start
+  "/scores-kit": ScoresKitPage,
+  "/brief-kit": BriefKitPage,
+  "/moments-kit": MomentsKitPage,
+  // feedback: end
 };
 
 export const PAGES: PageDef[] = [...LIST.filter(p => p.href === "/overview"), ...LIST.filter(p => p.href !== "/overview")].map((p) => ({ ...p, Page: BODIES[p.href]! }));

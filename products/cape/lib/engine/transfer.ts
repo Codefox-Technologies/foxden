@@ -23,75 +23,22 @@ import { consultOnlyLegSql, consultOpen, consultTargetBusySql, declineConsult, o
 import { recheckSupervisions } from "./supervise";
 
 /**
- * Blind transfer (`00` §2.4 failed-transfer row; `02` v4 §4.12 TX-3 … TX-7,
- * §3.4 timers; ruling 19).
- *
- * **To an agent (TX-3).** In ONE decision: the originator's admission is
- * withdrawn and their leg's termination queued (their talk ends; the console
- * goes to wrap-up), the caller is held (waiting treatment — Twilio's hold
- * music), the routing generation moves, and a direct offer is made to the
- * target, marked as a transfer with the sender's name and note. The TX-5
- * return reservation is placed on the originator in the same row: for 40 s
- * they are a return target and receive no other work.
- *
- * TX-4's two timers, reported separately:
- *  - **setup** (10 s): from `transfer.initiated` to the alerting point — the
- *    target's console was handed the ringing card (its offers poll returned
- *    it, `noteTransferAlerting`), or the target accepted;
- *  - **alerting** (20 s): from the alerting point to the accept. It is the
- *    same timer as the direct offer's timeout, so the two cannot disagree.
- * After the accept, the target's join must be confirmed within 10 s
- * (connect, §3.4's connecting timeout).
- *
- * **Failure (TX-6)**: setup timeout, alerting timeout, refusal, a failed
- * connect — or the target's session ending. Exactly two steps:
- *  1. back to the originator, if eligible: a forced direct delivery (the
- *     console auto-accepts it) carrying the reason, bounded by its own 10 s to
- *     accept and 10 s to connect so a console that never takes it cannot
- *     strand the caller;
- *  2. otherwise — or when that return fails — a NEW visit on the originating
- *     queue, age kept (`queue_visits.ordering_at`), which max wait then
- *     protects like any other visit.
- * Every failure is `transfer.failed{kind, cause, returnTarget, alertingSeconds, setupSeconds}`.
- *
- * **To a queue (TX-7)**: a new visit on that queue with a new entry time;
- * the transfer is complete when the visit opens. Max wait applies to it.
- *
- * Not built, stated rather than implied: segments (SG-2's
- * `awaiting-transfer-resolution` has no segment table to live in yet — the
- * `transfers` row carries the facts it needs), `not_ready` statuses and
- * supervisor force, and the per-queue `returnReservation` switch (always on,
- * the Codefox default).
- *
- * **To an external number (TX-8 anchored, `05` TR-1 … TR-4; slice 3b).** The
- * same decision as an agent transfer — the sender's talk ends, the caller is
- * held, the TX-5 reservation is placed — but the target is an allowlisted
- * destination, and the decision also originates the external leg into the
- * caller's own conference (`external-transfer.ts`). TX-4's timers are the same
- * two: **setup** runs to the external endpoint alerting (Twilio's `ringing`
- * status for that leg, `leg.ringing`), **alerting** from there to the answer,
- * which for a participant IS its confirmed join (`member.joined`). On the join
- * the caller is unheld and the transfer completes — kind `external-anchored`,
- * the one Twilio can do (TR-2: a kind, not an outcome). A leg that ends before
- * it joins (busy → `refused`, no-answer, failed) or a timer that runs out
- * fails the transfer exactly as above: TX-6's return to the sender or the
- * originating queue. After it connected, the external party leaving first
- * rescues the caller (TX-2: held, and back on the originating queue with age
- * kept); the customer leaving first ends the external leg (TX-1); and the
- * destination's cap ends the leg on the engine clock (and at the provider,
- * `TimeLimit`), which then rescues the caller the same way.
- *
- * The timers below are TX-4's, the same on every install. They are not settings yet: setup plus alerting is also the
- * ring timeout the carrier is sent for an outside number (`EXTERNAL_RING_TIMEOUT_SECONDS`), so changing them changes a
- * provider-facing timeout that a real call has to prove.
+ * Blind transfer to an agent, a queue or an external number. In one decision the sender's admission is withdrawn, the
+ * caller is held and the target offered; the sender gets a return reservation and takes no other work. `setup` runs
+ * to the alerting point, `alerting` from there to the accept, the same timer as the direct offer's timeout. On
+ * failure the caller goes back to the sender, bounded by its own timers, or else to a NEW visit on the originating
+ * queue with its age kept. To an external number, the join is the answer. After it connected, the outside party
+ * leaving rescues the caller; the customer leaving ends the external leg. Setup plus alerting is also the ring
+ * timeout the carrier is sent for an outside number (`EXTERNAL_RING_TIMEOUT_SECONDS`), so changing them changes a
+ * provider-facing timeout.
  */
 export const TRANSFER_SETUP_SECONDS = 10;
-export const TRANSFER_ALERTING_SECONDS = 20;
-export const TRANSFER_CONNECT_SECONDS = 10;
-export const RETURN_RESERVATION_SECONDS = 40;
+const TRANSFER_ALERTING_SECONDS = 20;
+const TRANSFER_CONNECT_SECONDS = 10;
+const RETURN_RESERVATION_SECONDS = 40;
 /** A return is auto-accepted by the originator's console; this bounds a console that never does. */
-export const RETURN_DELIVERY_SECONDS = 10;
-/** `02` §3.4 per-interaction exclusion, for an ordinary offer the agent declined. */
+const RETURN_DELIVERY_SECONDS = 10;
+/** An ordinary offer the agent declined is not offered to them again for this long. */
 export const DECLINE_EXCLUSION_SECONDS = 60;
 export const TRANSFER_NOTE_MAX = 280;
 
@@ -102,21 +49,12 @@ export type DeclineResult = { status: "ok" } | { status: "refused"; reason: "sta
 type Transfer = typeof transfers.$inferSelect;
 type Scope = { tenantId: string; clientId: string; interactionId: string };
 type FailureCause = "setup" | "no-answer" | "refused" | "connect";
-/** The kinds whose sender keeps a TX-5 return reservation. */
-const RESERVING_KINDS = ["agent", EXTERNAL_KIND];
-
-// ---------------------------------------------------------------- who is available
 
 export type AgentState = "available" | "busy" | "away" | "offline";
 /**
- * An agent's state for TX-3 and the transfer picker, from facts the engine
- * already holds. Busy — on a live call, connecting, the target of an open
- * transfer or of a lead's open assignment (0037), holding a return
- * reservation, or in wrap-up (their last call ended within the tenant's wrap-up
- * window, 0080, with no wrap-up recorded since) — is decided before liveness, because a
- * console on a call stops polling. Away (0037): set Away (missed calls) by
- * two missed offers, though the console still polls. Offline: no active
- * session, or no poll within the staffed window (MW-2's test).
+ * Busy is decided before liveness, because a console on a call stops polling. Busy: on a live call, connecting, the
+ * target of an open transfer or assignment, holding a return reservation, or in wrap-up. Offline: no active session,
+ * or no recent poll.
  */
 export function agentBusySql(userColumn: unknown) {
   const wrapup = wrapupSecondsSql(sql`s.tenant_id`);
@@ -137,7 +75,7 @@ export function agentBusySql(userColumn: unknown) {
           OR EXISTS (SELECT 1 FROM call_events ce WHERE ce.interaction_id = l.interaction_id AND ce.type = 'consult.agent_released'
             AND ce.payload->>'legId' = l.id AND ce.payload->>'wrapUp' = 'true' AND ce.recorded_at > clock_timestamp() - ${wrapup} * interval '1 second'))
         AND NOT EXISTS (SELECT 1 FROM call_events e JOIN agent_sessions ws ON ws.id = e.payload->>'agentSessionId'
-          WHERE e.interaction_id = l.interaction_id AND e.type = 'wrapup.recorded' AND ws.user_id = ${userColumn} AND e.recorded_at >= l.started_at)))`;
+          WHERE e.interaction_id = l.interaction_id AND e.type IN ('wrapup.recorded', 'wrapup.skipped') AND ws.user_id = ${userColumn} AND e.recorded_at >= l.started_at)))`;
 }
 export function agentStateSql(userColumn: unknown) {
   const busy = agentBusySql(userColumn);
@@ -149,21 +87,17 @@ export function agentStateSql(userColumn: unknown) {
       AND s.last_heartbeat_at > clock_timestamp() - ${STAFFED_HEARTBEAT_SECONDS} * interval '1 second') THEN 'offline'
     ELSE 'available' END`;
 }
-/** TX-5: this user holds a live return reservation (or a return is being delivered to them). */
 export function reservedSql(userColumn: unknown, exceptInteraction?: unknown) {
   const except = exceptInteraction ? sql`AND t.interaction_id <> ${exceptInteraction}` : sql``;
   return sql`EXISTS (SELECT 1 FROM transfers t WHERE t.from_user_id = ${userColumn} AND t.kind IN ('agent', ${EXTERNAL_KIND}) ${except}
     AND ((t.state IN ('offered', 'accepted') AND t.reservation_until > clock_timestamp()) OR t.return_state IN ('offered', 'accepted')))`;
 }
 
-/** The transfer picker's agents: everyone who has held an agent session in the tenant, but the asker. */
 export async function transferTargets(q: DbOrTx, tenantId: string, exceptUserId: string) {
   return q.execute<{ userId: string; name: string; state: AgentState }>(sql`SELECT u.id AS "userId", u.name, ${agentStateSql(sql`u.id`)} AS state
     FROM users u WHERE u.id <> ${exceptUserId} AND EXISTS (SELECT 1 FROM agent_sessions s WHERE s.user_id = u.id AND s.tenant_id = ${tenantId})
     ORDER BY u.name, u.id LIMIT 200`);
 }
-
-// ---------------------------------------------------------------- initiating
 
 async function openTransfer(d: Decision, interactionId: string): Promise<Transfer | undefined> {
   const [t] = await d.tx.select().from(transfers).where(and(eq(transfers.interactionId, interactionId),
@@ -179,8 +113,8 @@ const seconds = (from: Date | null, to: Date | null) => from && to ? Math.round(
 export async function transferCall(owner: EngineLease, args: { userId: string; agentSessionId: string; generation: number; interactionId: string;
   target: TransferTarget; note: string | null }): Promise<TransferResult> {
   const result = await transferDecision(owner, args);
-  // REVIEW-2 IA: an outside number with no rate is refused at once; its rate is looked up in the background (never in
-  // this request), so the next try finds it.
+  // An outside number with no rate is refused at once; its rate is looked up in the background (never in this request),
+  // so the next try finds it.
   if (result.status === "refused" && result.reason === "rate_unavailable" && args.target.kind === "external") {
     const [call] = await db.select({ clientId: interactions.clientId }).from(interactions).where(eq(interactions.id, args.interactionId));
     if (call) void destinationCountryOf(db, args.target.destinationId, call.clientId).then(country => warmTerminationRate(driverConfig().id, country), () => {});
@@ -196,9 +130,9 @@ async function transferDecision(owner: EngineLease, args: Parameters<typeof tran
     const [interaction] = await tx.select().from(interactions).where(eq(interactions.id, args.interactionId)).for("update");
     if (!interaction || interaction.tenantId !== session.tenantId) return { status: "refused", reason: "not_your_call" } as const;
     if (interaction.state !== "live") return { status: "refused", reason: "call_ended" } as const;
-    // Plan 03 P1: an outbound call still ringing has nobody to hand on yet.
+    // An outbound call still ringing has nobody to hand on yet.
     if (await ringingOutbound(d, interaction.id)) return { status: "refused", reason: "not_connected" } as const;
-    // Stage 5c: no blind transfer while a consult (or three-way) is open — Hand over, Back to caller or Leave first.
+    // No blind transfer while a consult (or three-way) is open: Hand over, Back to caller or Leave first.
     if (await consultOpen(d, interaction.id)) return { status: "refused", reason: "consult_open" } as const;
     const customer = await liveCustomer(d, interaction.id);
     if (!customer) return { status: "refused", reason: "call_ended" } as const;
@@ -209,26 +143,23 @@ async function transferDecision(owner: EngineLease, args: Parameters<typeof tran
     let external: { destination: NonNullable<Awaited<ReturnType<typeof destinationOf>>>; from: string } | null = null;
     if (args.target.kind === "agent") {
       if (args.target.userId === session.userId) return { status: "refused", reason: "target_unavailable" } as const;
-      // TX-3: never H1–H7 — a target who is busy, in wrap-up or offline refuses.
+      // Never H1–H7: a target who is busy, in wrap-up or offline refuses.
       const [row] = await tx.execute<{ state: AgentState; member: boolean }>(sql`SELECT ${agentStateSql(args.target.userId)} AS state,
         EXISTS (SELECT 1 FROM agent_sessions s WHERE s.user_id = ${args.target.userId} AND s.tenant_id = ${session.tenantId}) AS member`);
       if (!row.member || row.state !== "available") return { status: "refused", reason: "target_unavailable" } as const;
     } else if (args.target.kind === "queue") {
-      // TX-13: a queue of another client is refused, never "disabled".
+      // A queue of another client is refused, never "disabled".
       const queue = await queueOfClient(tx, args.target.queueId, interaction.clientId);
       if (!queue) return { status: "refused", reason: "target_unavailable" } as const;
       queueId = queue.id;
     } else {
-      // TR-3/TR-4 destination controls: only this client's allowlist, never a
-      // typed number; caller ID is the number the customer dialled; and the
-      // M1 concurrency and daily bounds (`external-transfer.ts`).
+      // Only this client's allowlist, never a typed number; the caller ID is the number the customer dialled.
       const destination = await destinationOf(tx, args.target.destinationId, interaction.clientId);
       const from = destination ? await callerIdOf(tx, interaction.id, interaction.clientId) : null;
       const capacity = destination && from ? await externalCapacity(tx, interaction.clientId, destination, from) : null;
       if (!destination || !from || capacity) {
         await d.event("transfer.external_refused", { destinationId: args.target.destinationId, reason: !destination ? "destination" : !from ? "caller-id" : capacity,
           agentSessionId: session.id }, { tenantId: interaction.tenantId, clientId: interaction.clientId, interactionId: interaction.id });
-        // REVIEW-2 m6, and the truth sweep: each refusal its own reason, never "unavailable" for all.
         return { status: "refused", reason: outsideReason(!destination ? "destination" : !from ? "caller-id" : capacity!) } as const;
       }
       external = { destination, from };
@@ -236,8 +167,8 @@ async function transferDecision(owner: EngineLease, args: Parameters<typeof tran
     const scope: Scope = { tenantId: interaction.tenantId, clientId: interaction.clientId, interactionId: interaction.id };
     const routingGeneration = interaction.routingGeneration + 1;
     await tx.update(interactions).set({ routingGeneration }).where(eq(interactions.id, interaction.id));
-    // TX-5: the originator's talk ends in this decision. The admission goes
-    // first, so the leg's own `member.left` takes no re-attach path.
+    // The originator's talk ends in this decision. The admission goes first, so the leg's own `member.left` takes no
+    // re-attach path.
     await tx.update(admissions).set({ state: "refused", decidedAt: sql`clock_timestamp()` }).where(eq(admissions.id, mine.admission.id));
     const termination = await queueTermination(d, scope, mine.leg.id);
     // Waiting treatment: the caller alone in a started room hears silence.
@@ -246,11 +177,9 @@ async function transferDecision(owner: EngineLease, args: Parameters<typeof tran
       .orderBy(desc(queueVisits.createdAt), desc(queueVisits.enteredAt)).limit(1);
     const at = await clock(d), id = newId("trf");
     const toAgent = args.target.kind === "agent";
-    // Both kinds wait on a target, with TX-4's timers and TX-5's reservation.
     const offered = toAgent || !!external;
     const kind = external ? EXTERNAL_KIND : args.target.kind;
     const maxSeconds = external ? external.destination.maxMinutes * 60 : null;
-    // The external leg is originated in this same decision: its command is committed with the transfer (CMD-2).
     const leg = external ? await originateExternal(d, scope, { mediaSessionId: customer.room.id, routingGeneration, for: { transferId: id },
       destination: external.destination, from: external.from, maxSeconds: maxSeconds! }) : null;
     await tx.insert(transfers).values({ id, ...scope, kind, fromUserId: session.userId, fromAgentSessionId: session.id,
@@ -266,24 +195,19 @@ async function transferDecision(owner: EngineLease, args: Parameters<typeof tran
         originateCommandId: leg!.commandId, maxSeconds } : {}) },
       { ...scope, routingGeneration, agentSessionGeneration: session.generation });
     if (!offered) {
-      // TX-7: a new visit, new entry time (the target queue's default carry-over).
       const visitId = await openQueueVisit(d, scope, at, currentMaxWait(), { queueId: queueId!, cause: "transfer", transferId: id });
       await d.event("transfer.completed", { transferId: id, kind: "queue", queueId, visitId }, { ...scope, routingGeneration });
     }
-    // Stage 5e: the scope recheck in this decision — the sender's leg is gone, so a whisper to her drops to listen;
-    // an external-anchored transfer ends monitoring (plan 04 §7).
+    // The scope recheck in this decision: the sender's leg is gone, so a whisper to her drops to listen; an
+    // external-anchored transfer ends monitoring.
     await recheckSupervisions(d, interaction.id, "transfer.initiated", { external: !!external });
     return { status: "accepted", transferId: id } as const;
   });
 }
 
-// ---------------------------------------------------------------- the target, and the return
-
 /**
- * Called from the accept decision: may THIS user take this call now, given
- * any transfer on it? Records the target's accept (TX-4: the alerting timer
- * stops here) or the originator's taking of the return. An ordinary offer is
- * refused to a user who holds a return reservation (TX-5: no other work).
+ * May THIS user take this call now, given any transfer on it? Records the target's accept, which stops the alerting
+ * timer, or the originator's taking of the return. A user who holds a return reservation is refused any other offer.
  */
 export async function transferAdmitsAccept(d: Decision, interactionId: string, userId: string, agentSessionId: string): Promise<boolean> {
   const { tx } = d;
@@ -295,11 +219,11 @@ export async function transferAdmitsAccept(d: Decision, interactionId: string, u
   const scope = { tenantId: t.tenantId, clientId: t.clientId, interactionId };
   if (t.state === "offered" || t.state === "accepted") {
     if (t.targetUserId !== userId) return false;
-    if (t.state === "accepted") return true; // a re-accept inside the connect window; the timer is not reset
+    if (t.state === "accepted") return true; // A re-accept inside the connect window: the timer is not reset.
     const [live] = await tx.execute<{ ok: boolean }>(sql`SELECT (CASE WHEN alerted_at IS NULL
       THEN initiated_at + ${TRANSFER_SETUP_SECONDS} * interval '1 second' > clock_timestamp()
       ELSE alerted_at + ${TRANSFER_ALERTING_SECONDS} * interval '1 second' > clock_timestamp() END) AS ok FROM transfers WHERE id = ${t.id}`);
-    if (live?.ok !== true) return false; // the sweep fails it on its own timer
+    if (live?.ok !== true) return false; // The sweep fails it on its own timer.
     const at = await clock(d);
     const [row] = await tx.update(transfers).set({ state: "accepted", acceptedAt: at, acceptedSessionId: agentSessionId, alertedAt: t.alertedAt ?? at })
       .where(eq(transfers.id, t.id)).returning();
@@ -315,7 +239,6 @@ export async function transferAdmitsAccept(d: Decision, interactionId: string, u
   return true;
 }
 
-/** Called from the join decision: only the party the transfer is waiting for may join now. */
 export async function transferAdmitsJoin(d: Decision, interactionId: string, userId: string): Promise<boolean> {
   const t = await openTransfer(d, interactionId);
   if (!t) return true;
@@ -324,7 +247,6 @@ export async function transferAdmitsJoin(d: Decision, interactionId: string, use
   return t.returnState === "accepted" && t.fromUserId === userId;
 }
 
-/** An agent's join was confirmed: a transfer completes, or a return lands. */
 export async function onTransferJoined(d: Decision, interactionId: string, agentUserId: string | null, causedByObservationId: string | null): Promise<void> {
   const t = await openTransfer(d, interactionId);
   if (!t || !agentUserId) return;
@@ -341,11 +263,10 @@ export async function onTransferJoined(d: Decision, interactionId: string, agent
   }
 }
 
-// ---------------------------------------------------------------- failure and the return path
-
-/** TX-6 step 1's test: the originator's session is authoritative and healthy,
- * they are on no other call and are no one else's target, and either the
- * reservation still holds or they are idle and polling. */
+/**
+ * The originator's session is authoritative and healthy, they are on no other call and no one else's target, and the
+ * reservation still holds or they are idle and polling.
+ */
 async function originatorEligible(d: Decision, t: Transfer): Promise<boolean> {
   const [row] = await d.tx.execute<{ ok: boolean }>(sql`SELECT EXISTS (SELECT 1 FROM agent_sessions s WHERE s.user_id = ${t.fromUserId} AND s.state = 'active'
       AND (s.id = ${t.fromAgentSessionId} OR s.last_heartbeat_at > clock_timestamp() - ${STAFFED_HEARTBEAT_SECONDS} * interval '1 second')
@@ -358,8 +279,10 @@ async function originatorEligible(d: Decision, t: Transfer): Promise<boolean> {
   return row.ok === true;
 }
 
-/** Ownership moves: a new generation, and any admitted-but-unconfirmed agent is withdrawn (a late join takes the obsolete-leg path)
- * and, review EB A1, her leg ended (`terminateWithdrawnAgentLegs`). */
+/**
+ * Ownership moves: any admitted-but-unconfirmed agent is withdrawn, so a late join takes the obsolete-leg path, and
+ * their leg is ended.
+ */
 async function reclaim(d: Decision, interactionId: string): Promise<number> {
   const [interaction] = await d.tx.select().from(interactions).where(eq(interactions.id, interactionId)).for("update");
   const routingGeneration = interaction.routingGeneration + 1;
@@ -371,7 +294,6 @@ async function reclaim(d: Decision, interactionId: string): Promise<number> {
   return routingGeneration;
 }
 
-/** TX-6 step 2: a new visit on the originating queue, age kept. */
 async function openReturnVisit(d: Decision, t: Transfer, scope: Scope, at: Date): Promise<string> {
   const [origin] = t.originVisitId ? await d.tx.select().from(queueVisits).where(eq(queueVisits.id, t.originVisitId)) : [];
   const [interaction] = await d.tx.select({ startedAt: interactions.startedAt }).from(interactions).where(eq(interactions.id, t.interactionId));
@@ -380,17 +302,15 @@ async function openReturnVisit(d: Decision, t: Transfer, scope: Scope, at: Date)
   return openQueueVisit(d, scope, at, currentMaxWait(), { queueId, cause: "transfer-return", orderingAt, transferId: t.id });
 }
 
-export async function failTransfer(d: Decision, t: Transfer, cause: FailureCause, detail: Record<string, unknown> = {}): Promise<void> {
+async function failTransfer(d: Decision, t: Transfer, cause: FailureCause, detail: Record<string, unknown> = {}): Promise<void> {
   const scope = { tenantId: t.tenantId, clientId: t.clientId, interactionId: t.interactionId };
   const routingGeneration = await reclaim(d, t.interactionId);
-  // An external leg still ringing (or joining late) is no longer wanted.
   const released = t.externalLegId ? await releaseExternalLeg(d, scope, t.externalLegId, `transfer-failed:${cause}`) : null;
   const at = await clock(d);
   const eligible = await originatorEligible(d, t);
   await d.tx.update(transfers).set({ state: "failed", failureCause: cause, resolvedAt: at, returnTarget: eligible ? "originator" : "queue",
     returnState: eligible ? "offered" : null, returnOfferedAt: eligible ? at : null }).where(eq(transfers.id, t.id));
-  // Setup runs to the alerting point (or to the failure, when it never came);
-  // alerting from there to the accept (or the failure). Never from `initiated`.
+  // Never from `initiated`.
   const alertingEnd = t.acceptedAt ?? at;
   await d.event("transfer.failed", { transferId: t.id, kind: t.kind, cause, returnTarget: eligible ? "originator" : "queue",
     setupSeconds: seconds(t.initiatedAt, t.alertedAt ?? at), alertingSeconds: t.alertedAt ? seconds(t.alertedAt, alertingEnd) : null,
@@ -401,8 +321,8 @@ export async function failTransfer(d: Decision, t: Transfer, cause: FailureCause
     const visitId = await openReturnVisit(d, t, scope, at);
     await d.tx.update(transfers).set({ returnVisitId: visitId }).where(eq(transfers.id, t.id));
   }
-  // 0037 (MS-2 family 8): a direct transfer the target's console was handed and that ran out unanswered is the
-  // target's miss. Never a refusal, a failed connect or one that never reached them.
+  // A direct transfer that reached the target's console and ran out unanswered is the target's miss. A refusal, a
+  // failed connect or one that never reached them is not.
   if (t.kind === "agent" && cause === "no-answer" && t.alertedAt && t.targetUserId) {
     const [target] = await d.tx.execute<{ id: string }>(sql`SELECT id FROM agent_sessions WHERE user_id = ${t.targetUserId} AND state = 'active'`);
     if (target) await countMiss(d, target.id, { interactionId: t.interactionId, transferId: t.id });
@@ -410,8 +330,7 @@ export async function failTransfer(d: Decision, t: Transfer, cause: FailureCause
   await recheckSupervisions(d, t.interactionId, "transfer.failed");
 }
 
-/** The originator did not take the return (declined, never accepted, or never connected): step 2. */
-export async function failReturn(d: Decision, t: Transfer, cause: "no-answer" | "refused" | "connect"): Promise<void> {
+async function failReturn(d: Decision, t: Transfer, cause: "no-answer" | "refused" | "connect"): Promise<void> {
   const scope = { tenantId: t.tenantId, clientId: t.clientId, interactionId: t.interactionId };
   const routingGeneration = await reclaim(d, t.interactionId);
   const at = await clock(d);
@@ -425,24 +344,22 @@ export async function cancelTransfers(d: Decision, scope: Scope): Promise<void> 
   const t = await openTransfer(d, scope.interactionId);
   if (!t) return;
   const target = t.state === "offered" || t.state === "accepted";
-  // TX-1: an external leg still ringing ends with the call (`endExternalLegs` also runs on close).
+  // An external leg still ringing ends with the call (`endExternalLegs` also runs on close).
   if (target && t.externalLegId) await releaseExternalLeg(d, scope, t.externalLegId, "call-ended");
   await d.tx.update(transfers).set(target ? { state: "cancelled", resolvedAt: sql`clock_timestamp()` }
     : { returnState: "cancelled", returnResolvedAt: sql`clock_timestamp()` }).where(eq(transfers.id, t.id));
   await d.event("transfer.cancelled", { transferId: t.id, reason: "call-ended", phase: target ? "target" : "return" }, scope);
 }
 
-/** The engine tick: every open transfer whose timer ran out, whose party left, or whose call ended. */
 export async function sweepTransfers(owner: EngineLease): Promise<void> {
   const due = await db.execute<{ id: string }>(sql`SELECT t.id FROM transfers t JOIN interactions i ON i.id = t.interaction_id
     WHERE (t.state IN ('offered', 'accepted') OR t.return_state IN ('offered', 'accepted')) AND ${dueSql}
     ORDER BY t.initiated_at LIMIT 50`);
   for (const row of due) await tickItem(owner, "transfer", row.id, () => decide(owner, d => resolveDue(d, row.id)));
-  // 5f review I2: an outside party's leave the room said nothing about, its grace run out — decided again.
+  // An outside party's leave the room said nothing about, its grace run out: decided again.
   const deferred = await db.execute<{ id: string }>(sql`SELECT t.id FROM transfers t JOIN interactions i ON i.id = t.interaction_id WHERE ${deferredRescueSql}
     ORDER BY t.external_ended_at LIMIT 50`);
   for (const row of deferred) await tickItem(owner, "transfer-rescue", row.id, () => decide(owner, d => resolveDeferredRescue(d, row.id)));
-  // An anchored external leg past its destination's cap: ended on the engine clock.
   const capped = await db.execute<{ id: string }>(sql`SELECT t.id FROM transfers t WHERE ${cappedSql} ORDER BY t.accepted_at LIMIT 50`);
   for (const row of capped) await tickItem(owner, "transfer-cap", row.id, () => decide(owner, d => capExternal(d, row.id)));
 }
@@ -481,19 +398,16 @@ async function resolveDue(d: Decision, transferId: string): Promise<void> {
   void still.target_gone;
 }
 
-// ---------------------------------------------------------------- the external leg (0018)
-
 async function transferOfExternalLeg(d: Decision, legId: string): Promise<Transfer | undefined> {
   const [t] = await d.tx.select().from(transfers).where(eq(transfers.externalLegId, legId)).for("update");
   return t;
 }
 const scopeOf = (t: Transfer) => ({ tenantId: t.tenantId, clientId: t.clientId, interactionId: t.interactionId });
 
-/** TX-4's alerting point for an external target: its endpoint is ringing (Twilio `ringing` for that leg). */
 export async function onExternalRinging(d: Decision, legId: string, causedByObservationId: string): Promise<void> {
   const t = await transferOfExternalLeg(d, legId);
   await d.tx.update(legs).set({ state: "ringing" }).where(and(eq(legs.id, legId), eq(legs.state, "pending")));
-  // Stage 5f: a leg no transfer owns is an outside consult's.
+  // A leg no transfer owns is an outside consult's.
   if (!t) return onOutsideConsultRinging(d, legId, causedByObservationId);
   if (t.state !== "offered" || t.alertedAt) return;
   // Never after the setup timer ran out: the sweep owns that failure.
@@ -506,7 +420,6 @@ export async function onExternalRinging(d: Decision, legId: string, causedByObse
     alertingPointBy: "external-ringing" }, { ...scopeOf(t), causedByObservationId });
 }
 
-/** The external party answered — for a participant, its confirmed join: the caller is unheld and the transfer completes. */
 export async function onExternalJoined(d: Decision, legId: string, mediaSessionId: string, causedByObservationId: string | null): Promise<void> {
   const t = await transferOfExternalLeg(d, legId);
   await d.tx.update(legs).set({ state: "answered", answeredAt: sql`clock_timestamp()` }).where(and(eq(legs.id, legId), sql`${legs.state} IN ('pending', 'ringing')`));
@@ -523,22 +436,18 @@ export async function onExternalJoined(d: Decision, legId: string, mediaSessionI
 }
 
 /**
- * The external leg left the room or ended. Before it connected, that is the
- * transfer failing (busy is the endpoint refusing; Twilio's own ring timeout
- * is `no-answer`; anything else is setup or no-answer by whether it had
- * alerted). After it connected, and with the caller still here, it is TX-2:
- * the caller is never stranded — held again, and back on the originating
- * queue as a new visit with its age kept. Idempotent: the leave and the leg's
- * end both arrive, in either order.
+ * Before it connected, the transfer fails. After it connected, with the caller still here, the caller is held again
+ * and back on the originating queue with their age kept. Idempotent: the leave and the leg's end both arrive, in
+ * either order.
  */
 export async function onExternalGone(d: Decision, legId: string, causedByObservationId: string | null, callStatus: string | null): Promise<void> {
   const t = await transferOfExternalLeg(d, legId);
   if (!t) return onOutsideConsultGone(d, legId, causedByObservationId, callStatus);
   const scope = scopeOf(t);
   if (t.state === "offered") {
-    // tw-callee (real Twilio, int_ecy2LsFRUvnLPgJB): a never-answered leg's room leave can come before its final status —
-    // Twilio posted a busy participant's leave 75 ms before `busy`. The leave says nothing about why, so it decides
-    // nothing: the final status does, and the setup / alerting timers stay the backstop for one that never comes.
+    // A never-answered leg's room leave can come before its final status: Twilio posted a busy participant's leave 75 ms
+    // before `busy`. The leave says nothing about why, so it decides nothing: the final status does, and the timers stay
+    // the backstop.
     if (callStatus === null) return;
     const cause: FailureCause = callStatus === "busy" ? "refused" : callStatus === "no-answer" ? "no-answer" : t.alertedAt ? "no-answer" : "setup";
     return failTransfer(d, t, cause, { providerStatus: callStatus });
@@ -553,16 +462,15 @@ export async function onExternalGone(d: Decision, legId: string, causedByObserva
   await decideRescue(d, t, causedByObservationId, true);
 }
 
-/** 5f review I2: with nothing from the room saying it is ending, an outside party's leave waits this long for the room's
- * other facts before the caller is rescued (re-decided by `sweepTransfers`). */
-export const RESCUE_GRACE_SECONDS = 2;
 /**
- * TX-1 or TX-2, after the outside party left a completed transfer: the caller hanging up ends the room, and every other
- * member's leave, the outside leg's own call status and the caller's leave arrive on separate webhooks in no fixed order
- * (5f, real Twilio: the outside leave applied first; the review's I2: its call status `completed` could be). So it is
- * decided by what the room has reported (`roomEnding`) — not by which fact came first. If the room has said nothing yet
- * the decision waits `RESCUE_GRACE_SECONDS` (the caller hears silence that long) and the sweep makes it again; a real
- * hang-up by the outside party is then rescued: held again, back on the originating queue, age kept.
+ * With nothing from the room saying it is ending, an outside party's leave waits this long for the room's other facts
+ * before the caller is rescued (re-decided by `sweepTransfers`).
+ */
+const RESCUE_GRACE_SECONDS = 2;
+/**
+ * A caller hanging up and an outside party hanging up arrive as separate webhooks in no fixed order, so this is
+ * decided by what the room has reported (`roomEnding`), not by which fact came first. If the room has said nothing
+ * yet it waits `RESCUE_GRACE_SECONDS`, and the sweep decides again.
  */
 async function decideRescue(d: Decision, t: Transfer, causedByObservationId: string | null, first: boolean): Promise<void> {
   const scope = scopeOf(t);
@@ -613,22 +521,19 @@ async function capExternal(d: Decision, transferId: string): Promise<void> {
   await d.event("transfer.external_capped", { transferId: t.id, externalLegId: t.externalLegId, maxSeconds: t.maxSeconds, terminateCommandId }, scopeOf(t));
 }
 
-// ---------------------------------------------------------------- decline
-
-/** TX-6 "refuses": a transfer target declines; an originator may decline a return; an ordinary offer may be declined too. */
 export async function declineOffer(owner: EngineLease, args: { userId: string; agentSessionId: string; generation: number; interactionId: string }): Promise<DeclineResult> {
   return decide(owner, async d => {
     const session = await currentSession(d, args);
     if (!session) return { status: "refused", reason: "stale_session" } as const;
     const [interaction] = await d.tx.select().from(interactions).where(eq(interactions.id, args.interactionId)).for("update");
     if (!interaction || interaction.tenantId !== session.tenantId || interaction.state !== "live") return { status: "ok" } as const;
-    // Stage 5c: a colleague declining a consult — it fails (refused, never a miss); the caller stays on the originator's hold.
+    // A colleague declining a consult: it fails (refused, never a miss); the caller stays on the originator's hold.
     if (await declineConsult(d, interaction.id, session.userId)) return { status: "ok" } as const;
     const t = await openTransfer(d, interaction.id);
     if (t && (t.state === "offered" || t.state === "accepted") && t.targetUserId === session.userId) await failTransfer(d, t, "refused");
     else if (t && (t.returnState === "offered" || t.returnState === "accepted") && t.fromUserId === session.userId) await failReturn(d, t, "refused");
     else if (!t) {
-      // 0037: a lead's assignment of it to this agent closes `declined` — not a miss — and the caller goes back to everyone.
+      // A lead's assignment of it to this agent closes `declined`: not a miss, and the caller goes back to everyone.
       await declineAssignment(d, interaction.id, session.userId);
       await d.event("offer.declined", { agentSessionId: session.id, userId: session.userId, exclusionSeconds: DECLINE_EXCLUSION_SECONDS },
         { tenantId: interaction.tenantId, clientId: interaction.clientId, interactionId: interaction.id, agentSessionGeneration: session.generation });

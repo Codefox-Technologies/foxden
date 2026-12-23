@@ -1,0 +1,23 @@
+{
+  "source": "docs https://docs.upload-post.com/api/get-analytics.md (GET /api/uploadposts/post-analytics?platform_post_id=) read 2026-12-06; the body is the page's own example for Instagram, here for a LinkedIn page post; unconfirmed until a live key",
+  "exchanges": [
+    {
+      "request": { "method": "GET", "url": "https://api.upload-post.com/api/uploadposts/post-analytics?platform_post_id=urn:li:share:7000000000000000001&platform=linkedin&user=larkmoor" },
+      "response": {
+        "status": 200,
+        "body": {
+          "success": true,
+          "post": { "platform_post_id": "urn:li:share:7000000000000000001", "platform": "linkedin", "profile_username": "larkmoor", "source": "api_uploaded" },
+          "platforms": {
+            "linkedin": {
+              "success": true,
+              "platform_post_id": "urn:li:share:7000000000000000001",
+              "post_metrics": { "impressions": 410, "reach": 300, "likes": 12, "comments": 3, "shares": 2, "clicks": 19 },
+              "post_metrics_source": "platform_api"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

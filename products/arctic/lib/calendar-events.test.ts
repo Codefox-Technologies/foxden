@@ -1,439 +1,149 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeCalendars, type FakeAccount, type FakeEvent } from "../tests/fake-calendars";
+import { besideMeetings, type OwnEvent } from "./calendar-items";
+import type { Meeting } from "./types";
 
-// `lib/calendar.ts` starts with `import "server-only"` because it holds
-// OAuth secrets. Stub that guard so vitest can import the module — same
-// pattern as `lib/bot-stop.test.ts`.
 vi.mock("server-only", () => ({}));
-
-const { listAllUpcomingEvents, listUpcomingMeetEvents } = await import("./calendar");
-
-interface FetchCall {
-  url: string;
-  headers: Record<string, string>;
-}
+vi.stubEnv("AUTH_SECRET", "test-secret-for-calendar-tokens-0123456789");
 
 /**
- * Stub `fetch` and record every call. `respond` decides what each request
- * returns — a plain object gets JSON-serialized into a 200; passing a `Response`
- * lets a test send a non-200 to exercise the error branch.
+ * Their schedule shows everything their calendar has, even a call a colleague's private copy covers; it is
+ * theirs alone; and of two copies of an event the last changed is shown.
  */
-function stubFetch(respond: () => object | Response): FetchCall[] {
-  const calls: FetchCall[] = [];
-  vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
-    const headers: Record<string, string> = {};
-    for (const [k, v] of Object.entries(init?.headers ?? {})) headers[k] = String(v);
-    calls.push({ url: String(input), headers });
-    const out = respond();
-    if (out instanceof Response) return out;
-    return new Response(JSON.stringify(out), {
-      status: 200,
-      headers: { "content-type": "application/json" },
-    });
+
+const { createTestDatabase } = await import("../tests/pg");
+const testDb = await createTestDatabase();
+const db = await import("./db");
+await db.applySchema();
+const { syncOneConnection } = await import("./sync");
+const { ownSchedule } = await import("./calendar-events");
+
+const world = fakeCalendars();
+vi.stubGlobal("fetch", world.fetch);
+afterAll(() => testDb.drop());
+const sql = db.getDb()!;
+const BASE = Math.ceil(Date.now() / 60_000) * 60_000;
+const at = (min: number) => new Date(BASE + min * 60_000).toISOString();
+const HOUR = 60;
+const DAY = 24 * HOUR;
+
+async function connect(who: string, provider: "google" | "microsoft", events: FakeEvent[]): Promise<FakeAccount> {
+  await sql`insert into users (id, email, org_id, role) values (${`u_${who}`}, ${`${who}@a.test`}, 'org_a', 'admin') on conflict do nothing`;
+  await db.upsertCalendarConnection({
+    userId: `u_${who}`,
+    orgId: "org_a",
+    provider,
+    googleEmail: `${who}@a.test`,
+    refreshToken: `r_${who}`,
+    accessToken: `t_${who}`,
+    tokenExpiry: new Date(Date.now() + 3_600_000).toISOString(),
+    autoJoin: false,
+    autoJoinRule: "none",
   });
-  return calls;
+  const account: FakeAccount = { events };
+  world.accounts.set(`t_${who}`, account);
+  return account;
 }
+const sync = async (who: string) => syncOneConnection((await db.listSyncConnections(`u_${who}`))[0]!);
+const titles = async (who: string) => (await ownSchedule(`u_${who}`)).map((e) => e.title);
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.useRealTimers();
+beforeEach(async () => {
+  for (const table of ["meetings", "deleted_calendar_events", "calendar_connections", "users", "organizations"]) await sql.unsafe(`delete from ${table}`);
+  await sql`insert into organizations (id, domain, name) values ('org_a', 'a.test', 'A')`;
+  world.accounts.clear();
+  world.pageSize.google = world.pageSize.microsoft = 250;
 });
 
-const OWN_DOMAIN = "codefox.ai";
-const NOW = new Date("2026-07-17T12:00:00.000Z").getTime();
+describe.each(["google", "microsoft"] as const)("%s", (provider) => {
+  it("keeps every event of the calendar, and makes a meeting only of a call in the coming week", async () => {
+    const account = await connect("ann", provider, [
+      { id: "lunch", title: "Lunch", start: at(HOUR), link: null },
+      { id: "trip", title: "Trip", start: `${at(2 * DAY).slice(0, 10)}T00:00:00.000Z`, minutes: 2 * DAY, allDay: true, link: null },
+      { id: "call", title: "Call", start: at(3 * HOUR), private: true },
+      { id: "later", title: "Later", start: at(30 * DAY) },
+      { id: "no", title: "Said no", start: at(4 * HOUR), attendees: [{ email: "ann@a.test", self: true, response: "declined" }] },
+    ]);
+    await sync("ann");
+    const events = await ownSchedule("u_ann");
+    expect(events.map((e) => [e.title, e.isAllDay, e.private])).toEqual([["Lunch", false, false], ["Call", false, true], ["Trip", true, false], ["Later", false, false]]);
+    const trip = events.find((e) => e.id === "trip")!;
+    expect([trip.start, trip.end].map((d) => d.length)).toEqual([10, 10]);
+    expect([...(await sql`select split_part(calendar_event_id, ':', 1) as id from meetings order by 1`)].map((r) => r.id)).toEqual(["call", "no"]);
 
-describe("listUpcomingMeetEvents — request", () => {
-  it("spans a 7-day window by default: timeMin = now-60s, timeMax = now+7d", async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(NOW);
-    const calls = stubFetch(() => ({ items: [] }));
-
-    await listUpcomingMeetEvents("tok", OWN_DOMAIN);
-
-    expect(calls).toHaveLength(1);
-    const url = new URL(calls[0].url);
-    expect(url.origin + url.pathname).toBe(
-      "https://www.googleapis.com/calendar/v3/calendars/primary/events",
-    );
-    expect(url.searchParams.get("singleEvents")).toBe("true");
-    expect(url.searchParams.get("orderBy")).toBe("startTime");
-    expect(url.searchParams.get("maxResults")).toBe("250");
-    expect(url.searchParams.get("showDeleted")).toBe("true");
-    expect(url.searchParams.get("timeMin")).toBe(new Date(NOW - 60_000).toISOString());
-    expect(url.searchParams.get("timeMax")).toBe(
-      new Date(NOW + 7 * 24 * 60 * 60_000).toISOString(),
-    );
+    account.events = [{ id: "lunch", title: "Late lunch", start: at(2 * HOUR), link: null }];
+    await sync("ann");
+    expect(await titles("ann")).toEqual(["Late lunch"]);
   });
 
-  it("honors an overridden lookaheadDays", async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(NOW);
-    const calls = stubFetch(() => ({ items: [] }));
-
-    await listUpcomingMeetEvents("tok", OWN_DOMAIN, { lookaheadDays: 3 });
-
-    const url = new URL(calls[0].url);
-    expect(url.searchParams.get("timeMax")).toBe(
-      new Date(NOW + 3 * 24 * 60 * 60_000).toISOString(),
-    );
+  it("keeps the copy the provider changed last, whichever read comes last", async () => {
+    const account = await connect("ann", provider, [{ id: "e1", title: "New time", start: at(3 * HOUR), link: null, changed: "2026-12-20T10:00:05.000Z" }]);
+    await sync("ann");
+    account.events = [{ id: "e1", title: "Old time", start: at(HOUR), link: null, changed: "2026-12-20T10:00:00.000Z" }];
+    await sync("ann");
+    expect(await titles("ann")).toEqual(["New time"]);
+    account.events = [{ id: "e1", title: "Newest", start: at(HOUR), link: null, changed: "2026-12-20T10:01:00.000Z" }];
+    await sync("ann");
+    expect(await titles("ann")).toEqual(["Newest"]);
   });
 
-  it("honors lookbehindDays for a history fetch", async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(NOW);
-    const calls = stubFetch(() => ({ items: [] }));
-
-    await listUpcomingMeetEvents("tok", OWN_DOMAIN, { lookbehindDays: 90, lookaheadDays: 0 });
-
-    const url = new URL(calls[0].url);
-    expect(url.searchParams.get("timeMin")).toBe(
-      new Date(NOW - 90 * 24 * 60 * 60_000).toISOString(),
-    );
-    expect(url.searchParams.get("timeMax")).toBe(new Date(NOW).toISOString());
+  it("shows a call to everybody on it, when a colleague's private copy is the one meeting", async () => {
+    const event = { id: "e1", title: "Client call", start: at(HOUR) };
+    await connect("ann", provider, [event]);
+    await connect("bob", provider, [event]);
+    await sync("ann");
+    await sync("bob");
+    const bobs = await db.listMeetings("org_a", "u_bob", "bob@a.test", "admin");
+    expect(bobs).toEqual([]);
+    expect(besideMeetings(await ownSchedule("u_bob"), bobs, "u_bob").items.map((i) => i.title)).toEqual(["Client call"]);
+    const anns = await db.listMeetings("org_a", "u_ann", "ann@a.test", "admin");
+    expect(besideMeetings(await ownSchedule("u_ann"), anns, "u_ann").items).toEqual([]);
   });
 
-  it("sends the bearer token in the Authorization header", async () => {
-    const calls = stubFetch(() => ({ items: [] }));
-    await listUpcomingMeetEvents("tok_xyz", OWN_DOMAIN);
-    expect(calls[0].headers.Authorization).toBe("Bearer tok_xyz");
-  });
-
-  it("throws on a non-2xx Google response so the caller can classify", async () => {
-    stubFetch(() => new Response("429 rate limit", { status: 429 }));
-    await expect(listUpcomingMeetEvents("tok", OWN_DOMAIN)).rejects.toThrow(/429/);
+  it("takes nothing away on a read that was cut short", async () => {
+    const account = await connect("ann", provider, [{ id: "e1", title: "Far", start: at(40 * DAY), link: null }]);
+    await sync("ann");
+    world.pageSize.google = world.pageSize.microsoft = 1;
+    account.events = [...Array.from({ length: 9 }, (_, i) => ({ id: `n${i}`, title: `N${i}`, start: at((i + 1) * HOUR), link: null })), ...account.events];
+    await sync("ann");
+    expect(await titles("ann")).toContain("Far");
   });
 });
 
-describe("listUpcomingMeetEvents — shaping", () => {
-  it("still skips all-day events and events with no Meet link for confirmed items", async () => {
-    stubFetch(() => ({
-      items: [
-        {
-          id: "e_allday",
-          status: "confirmed",
-          summary: "OOO",
-          start: { date: "2026-07-20" },
-          end: { date: "2026-07-21" },
-        },
-        {
-          id: "e_nolink",
-          status: "confirmed",
-          summary: "1:1",
-          start: { dateTime: "2026-07-18T09:00:00Z" },
-          end: { dateTime: "2026-07-18T09:30:00Z" },
-        },
-        {
-          id: "e_live",
-          status: "confirmed",
-          summary: "Live",
-          hangoutLink: "https://meet.google.com/abc-defg-hij",
-          start: { dateTime: "2026-07-18T10:00:00Z" },
-          end: { dateTime: "2026-07-18T11:00:00Z" },
-        },
-      ],
-    }));
+it("is the person's alone, sealed in the database, and gone when they disconnect", async () => {
+  await connect("ann", "google", [{ id: "e1", title: "Doctor", start: at(HOUR), link: null }]);
+  await connect("bob", "google", []);
+  await sync("ann");
+  await sync("bob");
+  expect(await titles("bob")).toEqual([]);
+  expect(JSON.stringify([...(await sql`select * from calendar_events`)])).not.toContain("Doctor");
+  await db.deleteCalendarConnection("u_ann");
+  expect(await titles("ann")).toEqual([]);
+});
 
-    const { events } = await listUpcomingMeetEvents("tok", OWN_DOMAIN);
+it("does not bring back a call its owner deleted here", async () => {
+  await connect("ann", "google", [{ id: "e1", title: "Call", start: at(HOUR) }]);
+  await sync("ann");
+  await sql`insert into deleted_calendar_events (owner_user_id, event_id, org_id, started_at, finished, join_slot_hash) values ('u_ann', 'e1', 'org_a', ${at(HOUR)}, false, 'x')`;
+  expect(await titles("ann")).toEqual([]);
+});
 
-    expect(events.map((e) => e.id)).toEqual(["e_live"]);
+describe("beside the meetings", () => {
+  const event = (over: Partial<OwnEvent> = {}): OwnEvent => ({ id: "e1", title: "Call", start: at(HOUR), end: at(2 * HOUR), isAllDay: false, private: false, mine: true, guests: [], meetingUrl: "https://meet.google.com/x", ...over });
+  const meeting = (over: Partial<Meeting> = {}) => ({ id: "m1", createdBy: "u_ann", calendarEventId: `e1:${at(HOUR)}`, startedAt: at(HOUR), status: "upcoming", meetingUrl: "https://meet.google.com/x", ...over }) as Meeting;
+
+  it("shows an event once: as its meeting, a colleague's shared one included", () => {
+    expect(besideMeetings([event()], [meeting()], "u_ann").items).toEqual([]);
+    expect(besideMeetings([event({ id: "other" })], [meeting({ createdBy: "u_bob" })], "u_ann").items).toEqual([]);
+    expect(besideMeetings([event({ start: at(5 * HOUR) })], [meeting({ status: "done" })], "u_ann").items).toHaveLength(1);
   });
 
-  it("imports a confirmed Google Calendar event whose Teams link is in its description", async () => {
-    const teamsUrl = "https://teams.live.com/meet/1234567890123?p=secret";
-    stubFetch(() => ({
-      items: [
-        {
-          id: "e_teams",
-          status: "confirmed",
-          summary: "Client call",
-          description: `Join Microsoft Teams Meeting: ${teamsUrl}`,
-          start: { dateTime: "2026-07-18T10:00:00Z" },
-          end: { dateTime: "2026-07-18T11:00:00Z" },
-        },
-      ],
-    }));
-
-    const { events } = await listUpcomingMeetEvents("tok", OWN_DOMAIN);
-
-    expect(events).toHaveLength(1);
-    expect(events[0].meetingUrl).toBe(teamsUrl);
+  it("replaces a meeting that reads cancelled although the event stands", () => {
+    const { items, replaced } = besideMeetings([event()], [meeting({ status: "cancelled" })], "u_ann");
+    expect([items.length, [...replaced]]).toEqual([1, ["m1"]]);
   });
 
-  it("flags hasExternalGuest when any attendee is outside the own domain", async () => {
-    stubFetch(() => ({
-      items: [
-        {
-          id: "e_ext",
-          status: "confirmed",
-          summary: "Client call",
-          hangoutLink: "https://meet.google.com/abc-defg-hij",
-          start: { dateTime: "2026-07-18T10:00:00Z" },
-          end: { dateTime: "2026-07-18T11:00:00Z" },
-          attendees: [
-            { email: `me@${OWN_DOMAIN}`, self: true, responseStatus: "accepted" },
-            { email: "guest@client.io", responseStatus: "needsAction" },
-          ],
-        },
-        {
-          id: "e_int",
-          status: "confirmed",
-          summary: "Team sync",
-          hangoutLink: "https://meet.google.com/xyz-defg-hij",
-          start: { dateTime: "2026-07-18T12:00:00Z" },
-          end: { dateTime: "2026-07-18T12:30:00Z" },
-          attendees: [
-            { email: `me@${OWN_DOMAIN}`, self: true, responseStatus: "accepted" },
-            { email: `peer@${OWN_DOMAIN}`, responseStatus: "accepted" },
-          ],
-        },
-      ],
-    }));
-
-    const { events } = await listUpcomingMeetEvents("tok", OWN_DOMAIN);
-
-    expect(events.find((e) => e.id === "e_ext")?.hasExternalGuest).toBe(true);
-    expect(events.find((e) => e.id === "e_int")?.hasExternalGuest).toBe(false);
-  });
-
-  it("maps end from e.end?.dateTime for confirmed events", async () => {
-    stubFetch(() => ({
-      items: [
-        {
-          id: "e_live",
-          status: "confirmed",
-          summary: "Live",
-          hangoutLink: "https://meet.google.com/abc-defg-hij",
-          start: { dateTime: "2026-07-18T10:00:00Z" },
-          end: { dateTime: "2026-07-18T11:00:00Z" },
-        },
-      ],
-    }));
-
-    const { events } = await listUpcomingMeetEvents("tok", OWN_DOMAIN);
-
-    expect(events[0].end).toBe("2026-07-18T11:00:00.000Z");
-    expect(events[0].status).toBe("confirmed");
-  });
-
-  it("normalizes offset-local dateTimes to UTC ISO (Z) at ingestion", async () => {
-    // A non-UTC calendar (e.g. Europe/Paris) reports offset-local ISO. Stored
-    // values MUST be Z-normalized: the SQL due-sweep windows in lib/db.ts
-    // string-compare TEXT started_at against Z-suffixed bounds.
-    stubFetch(() => ({
-      items: [
-        {
-          id: "e_paris",
-          status: "confirmed",
-          summary: "Paris standup",
-          hangoutLink: "https://meet.google.com/abc-defg-hij",
-          start: { dateTime: "2026-07-18T11:00:00+02:00" },
-          end: { dateTime: "2026-07-18T11:30:00+02:00" },
-        },
-        {
-          id: "e_paris_cancelled",
-          status: "cancelled",
-          start: { dateTime: "2026-07-19T09:00:00+02:00" },
-        },
-      ],
-    }));
-
-    const { events } = await listUpcomingMeetEvents("tok", OWN_DOMAIN);
-
-    expect(events[0].start).toBe("2026-07-18T09:00:00.000Z");
-    expect(events[0].end).toBe("2026-07-18T09:30:00.000Z");
-    // Cancelled stubs get the same treatment when they carry a dateTime.
-    expect(events[1].start).toBe("2026-07-19T07:00:00.000Z");
-  });
-
-  it("maps organizer from GCalEvent.organizer, marking self", async () => {
-    stubFetch(() => ({
-      items: [
-        {
-          id: "e_org",
-          status: "confirmed",
-          summary: "Standup",
-          hangoutLink: "https://meet.google.com/abc-defg-hij",
-          start: { dateTime: "2026-07-18T10:00:00Z" },
-          end: { dateTime: "2026-07-18T10:30:00Z" },
-          organizer: { email: "zoltan@codefox.ai", self: true },
-        },
-      ],
-    }));
-
-    const { events } = await listUpcomingMeetEvents("tok", OWN_DOMAIN);
-
-    expect(events[0].organizer).toEqual({ email: "zoltan@codefox.ai", self: true });
-  });
-
-  it("omits organizer entirely when Google reports no organizer email", async () => {
-    stubFetch(() => ({
-      items: [
-        {
-          id: "e_noorg",
-          status: "confirmed",
-          summary: "Standup",
-          hangoutLink: "https://meet.google.com/abc-defg-hij",
-          start: { dateTime: "2026-07-18T10:00:00Z" },
-          end: { dateTime: "2026-07-18T10:30:00Z" },
-          // organizer present but with no email, and the no-organizer-at-all case
-          organizer: { self: false },
-        },
-        {
-          id: "e_noorgfield",
-          status: "confirmed",
-          summary: "No organizer field",
-          hangoutLink: "https://meet.google.com/zzz-yyyy-xxx",
-          start: { dateTime: "2026-07-18T11:00:00Z" },
-          end: { dateTime: "2026-07-18T11:30:00Z" },
-        },
-      ],
-    }));
-
-    const { events } = await listUpcomingMeetEvents("tok", OWN_DOMAIN);
-
-    expect(events[0].organizer).toBeUndefined();
-    expect(events[1].organizer).toBeUndefined();
-  });
-
-  it("emits a minimal stub for cancelled events instead of skipping them", async () => {
-    stubFetch(() => ({
-      items: [
-        {
-          // Google tombstone: no summary, no start.dateTime, no conference data.
-          id: "e_cancelled_bare",
-          status: "cancelled",
-        },
-        {
-          id: "e_cancelled_partial",
-          status: "cancelled",
-          summary: "Was: Team sync",
-          start: { dateTime: "2026-07-19T09:00:00Z" },
-          hangoutLink: "https://meet.google.com/abc-defg-hij",
-        },
-      ],
-    }));
-
-    const { events } = await listUpcomingMeetEvents("tok", OWN_DOMAIN);
-
-    expect(events).toEqual([
-      {
-        id: "e_cancelled_bare",
-        status: "cancelled",
-        title: "Meeting",
-        meetingUrl: "",
-        start: "",
-        hasExternalGuest: false,
-        organizerPrivate: false,
-      },
-      {
-        id: "e_cancelled_partial",
-        status: "cancelled",
-        title: "Was: Team sync",
-        meetingUrl: "https://meet.google.com/abc-defg-hij",
-        start: "2026-07-19T09:00:00.000Z",
-        hasExternalGuest: false,
-        organizerPrivate: false,
-      },
-    ]);
-  });
-
-  it("falls back to the all-day date for a cancelled stub's start when no dateTime", async () => {
-    stubFetch(() => ({
-      items: [
-        {
-          id: "e_cancelled_allday",
-          status: "cancelled",
-          start: { date: "2026-07-20" },
-        },
-      ],
-    }));
-
-    const { events } = await listUpcomingMeetEvents("tok", OWN_DOMAIN);
-
-    expect(events[0].start).toBe("2026-07-20");
-  });
-
-  it("reports truncated:false when the page is small and there's no nextPageToken", async () => {
-    stubFetch(() => ({ items: [{ id: "e1", status: "cancelled" }] }));
-
-    const { truncated } = await listUpcomingMeetEvents("tok", OWN_DOMAIN);
-
-    expect(truncated).toBe(false);
-  });
-
-  it("follows nextPageToken and returns every page's events", async () => {
-    let page = 0;
-    const calls = stubFetch(() => {
-      page++;
-      return page < 3
-        ? { items: [{ id: `e_${page}`, status: "cancelled" }], nextPageToken: `tok_${page}` }
-        : { items: [{ id: "e_3", status: "cancelled" }] };
-    });
-
-    const { events, truncated } = await listUpcomingMeetEvents("tok", OWN_DOMAIN);
-
-    expect(events.map((e) => e.id)).toEqual(["e_1", "e_2", "e_3"]);
-    expect(truncated).toBe(false);
-    // Page 2 onward carries the previous page's token.
-    expect(new URL(calls[1].url).searchParams.get("pageToken")).toBe("tok_1");
-    expect(new URL(calls[0].url).searchParams.get("pageToken")).toBeNull();
-  });
-
-  it("stops after MAX_PAGES and reports truncated when events remain", async () => {
-    const calls = stubFetch(() => ({
-      items: [{ id: "e", status: "cancelled" }],
-      nextPageToken: "always_more",
-    }));
-
-    const { truncated } = await listUpcomingMeetEvents("tok", OWN_DOMAIN);
-
-    // Bounded: a calendar that never runs out can't hold a sync tick open.
-    expect(calls).toHaveLength(4);
-    expect(truncated).toBe(true);
-  });
-
-  it("derives organizerPrivate from Google's per-event visibility flag", async () => {
-    const cases: [string, string | undefined][] = [
-      ["e_private", "private"],
-      ["e_confidential", "confidential"],
-      ["e_default", "default"],
-      ["e_public", "public"],
-      ["e_missing", undefined],
-      ["e_unknown", "someFutureValue"],
-      ["e_uppercase", "PRIVATE"],
-    ];
-    stubFetch(() => ({
-      items: cases.map(([id, visibility], i) => ({
-        id,
-        status: "confirmed",
-        summary: id,
-        visibility,
-        hangoutLink: "https://meet.google.com/abc-defg-hij",
-        start: { dateTime: `2026-07-18T${String(10 + i).padStart(2, "0")}:00:00Z` },
-        end: { dateTime: `2026-07-18T${String(10 + i).padStart(2, "0")}:30:00Z` },
-      })),
-    }));
-
-    const { events } = await listUpcomingMeetEvents("tok", OWN_DOMAIN);
-
-    expect(events.map((e) => [e.id, e.organizerPrivate])).toEqual([
-      ["e_private", true],
-      ["e_confidential", true],
-      ["e_default", false],
-      ["e_public", false],
-      ["e_missing", false],
-      // A value Google adds later must never read as more private than it is.
-      ["e_unknown", false],
-      ["e_uppercase", true],
-    ]);
-  });
-
-  it("derives organizerPrivate on cancelled stubs too, so the field is never undefined", async () => {
-    stubFetch(() => ({
-      items: [{ id: "e_gone", status: "cancelled", visibility: "private" }],
-    }));
-
-    const { events } = await listUpcomingMeetEvents("tok", OWN_DOMAIN);
-
-    expect(events[0].organizerPrivate).toBe(true);
+  it("puts an event of three days on each of them, at the reader's own midnight", () => {
+    const { items } = besideMeetings([event({ isAllDay: true, start: "2026-12-30", end: "2027-01-02", meetingUrl: undefined })], [], "u_ann");
+    expect(items.map((i) => i.startedAt)).toEqual([new Date(2026, 11, 30), new Date(2026, 11, 31), new Date(2027, 0, 1)].map((d) => d.toISOString()));
   });
 });

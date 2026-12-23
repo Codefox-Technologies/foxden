@@ -2,14 +2,9 @@
 import { useEffect, useRef } from "react";
 
 /**
- * Calls `onLeft` when the open meeting drops out of this person's list while
- * its address still names it: made private, unshared or deleted by someone
- * else, and taken away by any writer (the 30s reconcile, the realtime
- * stream). The list is the server's visibility answer, the same one every
- * meeting route gives as a 404, so leaving it means "not yours to see".
- *
- * Only a meeting that was on screen counts: opening an id the list has not
- * got yet (the bell, the palette) is decided by its detail read instead.
+ * Calls `onLeft` when the open meeting drops out of this person's list, which is the server's own answer to
+ * "may I see it". Only a meeting that was on screen counts: one the list has not got yet is decided by its
+ * detail read.
  */
 export function useOpenMeetingLeft(selectedId: string | null, shown: boolean, onLeft: () => void): void {
   const shownId = useRef<string | null>(null);

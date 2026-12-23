@@ -7,6 +7,7 @@ import {
   deleteDocumentAction,
   restoreDocumentAction,
 } from "@/app/(dashboard)/documents/actions";
+import { listHref } from "@/app/(dashboard)/documents/list-href";
 import type { InUseWords } from "@/lib/documents/template-view";
 import type { DocumentStatus } from "@/lib/lifecycle";
 import { useConfirm } from "@/packages/brand/react/Dialog";
@@ -15,9 +16,8 @@ import { RowActions } from "@/packages/brand/react/RowActions";
 import { toast, toastError } from "@/packages/brand/react/toast-store";
 
 /**
- * The Archive's controls (0039). Archive is reversible, so it asks nothing and
- * offers Undo; Delete is the tombstone, which can't be restored, so it asks
- * first and says what survives it.
+ * Archive is reversible, so it asks nothing and offers Undo; Delete cannot be restored, so it asks first and
+ * says what survives.
  */
 
 /** Delete's confirm, wherever it is offered. A template in use says how first (`inUseWords`). */
@@ -33,14 +33,13 @@ export function deleteConfirm(title: string, status: DocumentStatus | string, in
   };
 }
 
-/** Archive asks nothing, except of a template an integration draws from. */
+/** Asks nothing, except of a template an integration draws from. */
 export function archiveConfirm(title: string, inUse?: InUseWords | null): ConfirmOptions | undefined {
   return inUse?.archiving
     ? { title: `Archive "${title}"?`, message: inUse.archiving, confirmLabel: "Archive", tone: "primary" }
     : undefined;
 }
 
-/** Archive and Restore, each answering with the den toast. `leave` is for the document's own page. */
 export function useArchive() {
   const router = useRouter();
 
@@ -64,12 +63,10 @@ export function useArchive() {
   return { archive, restore };
 }
 
-/** A row's ⋯ on the Documents, Templates and Archive lists. */
 export function DocumentRowActions({
   docId,
   title,
   status,
-  template,
   readOnly,
   archived,
   canRemove,
@@ -78,25 +75,20 @@ export function DocumentRowActions({
   docId: string;
   title: string;
   status: DocumentStatus;
-  template: boolean;
   readOnly: boolean;
   archived: boolean;
-  /** Delete is its owner's and a manager's (`canRemoveDocument`); nobody else is offered it. */
+  /** Its owner's and a manager's (`canRemoveDocument`). */
   canRemove: boolean;
-  /** A template's use (`inUseWords`), said before it is archived or deleted. */
   inUse?: InUseWords | null;
 }) {
   const { archive, restore } = useArchive();
-  // Everything but pending: a live document's signers hold links, and Void, on
-  // the document's own page, is the honest first step. The service refuses it anyway.
+  // A pending document's signers hold links, so Void comes first. The service refuses it anyway.
   const putAway = status === "pending" || readOnly;
   return (
     <RowActions
       label={`Actions for ${title}`}
       actions={[
         { label: "Open", href: `/documents/${docId}` },
-        // A template is the thing a list of people is sent.
-        { label: "Bulk send", href: `/documents/${docId}/bulk`, hidden: !template || archived },
         { label: "Archive", hidden: putAway || archived, run: () => archive(docId, title), confirm: archiveConfirm(title, inUse) },
         { label: "Restore", hidden: !archived || readOnly, run: async () => void (await restore(docId, title)) }, // restore says its own error
         {
@@ -112,18 +104,19 @@ export function DocumentRowActions({
   );
 }
 
-/** Restore and Delete permanently, in an archived document's read-only note. */
 export function ArchivedNoteActions({
   docId,
   title,
   status,
+  template,
   canRemove,
   inUse,
 }: {
   docId: string;
   title: string;
   status: DocumentStatus;
-  /** Delete permanently is its owner's and a manager's (`canRemoveDocument`). */
+  template: boolean;
+  /** Its owner's and a manager's (`canRemoveDocument`). */
   canRemove: boolean;
   inUse?: InUseWords | null;
 }) {
@@ -147,8 +140,8 @@ export function ArchivedNoteActions({
     if (!(await confirm(deleteConfirm(title, status, inUse)))) return;
     const res = await deleteDocumentAction(docId);
     if (res.error) return void toastError(`Could not delete ${title}`, res.error);
-    // This page is the deleted document; staying on it would render a 404.
-    router.push("/documents/archive");
+    // This page is the deleted document; staying would render a 404.
+    router.push(listHref(template ? "template" : "document", { status: "archived" }));
     toast(`Deleted ${title}`);
   }
 

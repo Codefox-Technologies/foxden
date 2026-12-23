@@ -28,11 +28,6 @@ type VersionPage = {
   nextOffset: number | null;
   history: KnowledgeVersionEvent[];
 };
-/* A superseded event is recorded against whoever published the version that
-   replaced it. The tone is the library's event vocabulary (neutral, success,
-   danger), which is all a timeline event carries — the state's own six-way
-   colour lives on the chip above, where it means the version's state rather
-   than this event's outcome. */
 const EVENT: Record<
   KnowledgeVersionEvent["state"],
   { verb: string; tone: "neutral" | "success" | "danger"; icon: "file-plus" | "circle-check" | "history" | "ban" }
@@ -108,13 +103,6 @@ export function SourceVersion({
       foundChunk.current?.scrollIntoView({ block: "center", behavior: "smooth" });
   }, [hasFound]);
   const version = content.data?.version;
-  /* A whole pane that is gone draws the suite's EmptyState, the way
-     ConversationThread and WorkspaceGate already do; these two were the last
-     to hand-roll a heading and a paragraph (see ErrorNotice.tsx).
-
-     The two moments differ on purpose. A version that belongs to another
-     source is a wrong address, not a breakage — `notFound`, whose fox hides.
-     A version the server would not return is `error`, whose fox tumbles. */
   // A source/version mismatch is never allowed to become a publication target.
   if (version && version.sourceId !== source.id)
     return (
@@ -175,10 +163,6 @@ export function SourceVersion({
         data-tone={versionTone(version!)}
         aria-label="Version details"
       >
-        {/* The record's own head: the object's name with its state chip, then
-            its key facts (canon §4.1, the record composition). `SectionHead`
-            owns the title, the aside and the trailing slot, so the two chips
-            and the download no longer need a flex row of their own. */}
         <SectionHead
           as="h3"
           title={`Version ${version!.number}`}
@@ -207,6 +191,7 @@ export function SourceVersion({
           <Timeline
             aria-label="History"
             timeZone={HERE}
+            groupBy="day"
             timeFormat="datetime"
             empty="Nothing has happened to this version yet."
           >
@@ -229,7 +214,7 @@ export function SourceVersion({
             className="version-facts"
             items={[
               {
-                label: "Original file",
+                label: source.page ? "As it was read" : "Original file",
                 value: (
                   <>
                     <span className="version-facts-file">{version!.filename}</span>
@@ -269,10 +254,6 @@ export function SourceVersion({
           }
           aside="Review the text that will be used. Formatting may differ from the original file."
         />
-        {/* The import pipeline wrote this text, not a person, and canon §7.6
-            gives anything a machine produced one voice: a single Fragment Mono
-            sentence saying who wrote it, then what and when. No dots — the
-            owner retired the dotted rule on 2 November. */}
         <MachineLine
           by="Machine extracted"
           when={stamp.format(new Date(version!.createdAt))}

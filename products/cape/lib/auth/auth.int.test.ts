@@ -55,8 +55,6 @@ beforeEach(async () => {
   cookieWrites.length = 0;
 });
 
-// First boot open on an empty database: setup.int, first-owner.int, agents.int. A bootstrapped manager's password signing in:
-// "creates a session cookie" below, and app/api/auth/setup's tests.
 describe("operator auth internals", () => {
   it("refuses a second bootstrap", async () => {
     await admin();
@@ -93,8 +91,6 @@ describe("login route", () => {
     expect((await getSessionUser(db, cookieWrites[0].value))?.id).toBe(user.id);
   });
 
-  // Where a refusal lands: the sign-in screen with the reason, the typed address kept, `next` only if the
-  // return-path rule takes it (`@codefox/shared/auth/product-auth`), never the password.
   const refusal = (response: Response) => {
     const to = new URL(response.headers.get("location")!);
     return { path: `${to.origin}${to.pathname}`, error: to.searchParams.get("error"), email: to.searchParams.get("email"), next: to.searchParams.get("next"), password: to.search.includes("incorrect") };
@@ -106,13 +102,10 @@ describe("login route", () => {
     for (let n = 0; n < 10; n += 1) expect(refusal(await attempt(n)).error).toBe("invalid");
     const response = await attempt(10);
     expect(response.status).toBe(303);
-    // `too_many` is the suite's word; the sign-in screen still reads Cape's old `rate_limited` the same.
     expect(refusal(response).error).toBe("too_many");
     expect(cookieWrites).toHaveLength(0);
   });
 
-  // The other hostile forms, a case-insensitive address, a wrong password, a refusal's `next` and the lockout are the shared
-  // kit's own (packages/shared/tests/product-auth.test.ts, return-path.test.ts, password-lockout.test.ts); this is Cape's wiring.
   it.each([
     ["dot-segment double slash", "/.//evil.com", "192.0.2.23"],
   ])("rejects a %s next target", async (_case, next, ip) => {

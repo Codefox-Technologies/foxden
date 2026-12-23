@@ -14,15 +14,17 @@ const STORY: Record<string, string> = {
   communications: "The Andean fox of Patagonia and its calafate berry: the colour its head already wore.",
   cape: "The cape fox, out at dusk in the grey-green scrub of the Karoo: the den's quietest green, for the voice on the line.",
   library: "Vulpes, the fox of the fables, reading: the wine of leather bindings. The reader, with gilt glasses over a claret hardback.",
+  growth: "The swift fox of the short-grass prairie, the quickest of the den, swept back with a chevron on its brow: the emerald of new growth.",
+  sechura: "The Sechura fox, the small desert fox of the coast of Peru and Ecuador, in violet.",
 };
 
 export function IdentityPage({ product }: PageProps) {
   return (
     <Page
       title="Identity"
-      lede="The seven products, with their fox heads, colours and wordmarks on light and dark backgrounds. Each card shows its own product, whichever one is selected above."
+      lede="The products, with their fox heads, colours and wordmarks on light and dark backgrounds. Each card shows its own product, whichever one is selected above."
     >
-      <Section title="Seven foxes, seven colours">
+      <Section title="The foxes and their colours">
         <div className="sr-identity">
           {PRODUCTS.map((p) => (
             <article key={p.id} data-product={p.id} className="fx-card sr-identity-card" aria-current={p.id === product.id ? "true" : undefined}>

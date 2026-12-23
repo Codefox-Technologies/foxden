@@ -1,17 +1,7 @@
 /**
- * The English words a spelling pass must never rewrite: function words, the
- * most frequent verbs and nouns, and the meeting-room vocabulary a roster or
- * a transcript is full of. Two consumers:
- *
- * - the glossary's fuzzy pass (lib/glossary.ts) never replaces a word on this
- *   list, however well it sounds like a term ("Marc" never rewires "mark"), and
- * - the per-meeting auto term list (lib/meeting-terms.ts) rejects candidate
- *   names whose every word is a common word (roster junk like "Recording" or
- *   an attendee the calendar calls "All Hands").
- *
- * Membership is a judgment call with one rule: when a word could be either a
- * word or a name, it is a word here. A missed correction costs one misspelled
- * name in one view; a false replacement corrupts the notes an org stores.
+ * Words no spelling pass may rewrite: the glossary's fuzzy pass (lib/glossary.ts) skips them, and
+ * lib/meeting-terms.ts rejects names made only of them. When a word could be a word or a name, it is a word
+ * here: a missed correction costs one misspelled name, a false one corrupts the notes.
  */
 
 const WORDS = `

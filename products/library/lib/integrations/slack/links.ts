@@ -1,10 +1,7 @@
-/**
- * Which links in a Slack `link_shared` event are this Library's pages (lib/integrations/slack/card.ts says which
- * of those get a card). Kept apart and dependency-free, since the event route reads it before it answers Slack.
- */
+/** Dependency-free, since the event route reads it before it answers Slack. */
 
 /** The most links one event's cards are made for (Slack names a handful per message). */
-export const MAX_LINKS = 10;
+const MAX_LINKS = 10;
 
 /** A page's own address: `/p/<id>`, with nothing after it but a slash, a query or a fragment. */
 const PAGE_PATH = /^\/p\/([A-Za-z0-9_-]{1,80})\/?$/;

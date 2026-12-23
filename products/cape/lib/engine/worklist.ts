@@ -8,16 +8,7 @@ import { decide, type Decision } from "./decide";
 import type { EngineLease } from "./lease";
 import { dialInDecision, dialSwitches, withDestinationRate, type DialResult } from "./outbound";
 
-/**
- * The missed-call and voicemail worklist (`02` v4 §4.11, `03` §1.7).
- *
- * An item is created by the engine when an unserved contact is classified, and
- * changed only by engine decisions: every change is a `worklist.*` event in the
- * log, written with the row. Claiming is exclusive — the row lock and the
- * state predicate make "two agents never return the same call" a database
- * fact, not a UI convention. M1 is one tenant, so every signed-in member sees
- * the tenant's list; claim, release and done are the claimer's.
- */
+/** Claiming is exclusive: the row lock and the state predicate mean two agents never return the same call. */
 export type WorklistReason = "closed-hours" | "no-agents" | "timed-out" | "outage" | "abandoned" | "menu";
 type Scope = { tenantId: string; clientId: string; interactionId: string };
 
@@ -31,10 +22,8 @@ export async function upsertWorklistItem(d: Decision, scope: Scope,
     await d.event("worklist.item_created", { itemId: id, ...item }, scope);
     return;
   }
-  // A late fact (the recording completing after the call ended) upgrades an
-  // item. A finished item is history and is not reopened — its state, claimer
-  // and note stay — but it still carries the audio that arrived late: the
-  // segment on the item is what lets any member play it (`recordingFile`).
+  // A finished item is not reopened, but it still carries audio that arrived late: the segment on the item is what lets
+  // any member play it.
   if (existing.kind === item.kind && existing.reason === item.reason && existing.segmentId === item.segmentId) return;
   await tx.update(worklistItems).set({ kind: item.kind, reason: item.reason, segmentId: item.segmentId, numberId: existing.numberId ?? item.numberId,
     updatedAt: sql`clock_timestamp()` }).where(eq(worklistItems.id, existing.id));
@@ -81,19 +70,7 @@ export async function changeWorklistItem(owner: EngineLease, args: { userId: str
   });
 }
 
-/**
- * Plan 03 P2: **Call back** — one decision that dials the item's caller and claims the item for the agent who did.
- *
- * The number is the one the caller presented (`caller_numbers`); a withheld or unrecognised one has nothing to call
- * and is refused `withheld`. The dial is the dial pad's own decision (`dialInDecision`) with purpose `reply` and the
- * caller's own contact as its evidence (`inbound-contact`), from the line they called when it is on this instance's
- * driver. A refused dial claims nothing (its admission row is still written: evidence). An admitted one claims the
- * item (if it was open), links it to the call (`called_back_interaction_id`) and logs `worklist.called_back`. The item
- * is done only when that call's wrap-up says so ("Mark the voicemail done") — or by hand, as before.
- *
- * Exclusive like a claim: the item's row lock and state make "two agents never call back the same voicemail" a
- * database fact. The agent who already holds the claim may call back again (a busy line, "Try again").
- */
+/** A refused dial claims nothing. The item is done only when that call's wrap-up says so, or by hand. */
 export async function callBack(owner: EngineLease, args: { userId: string; agentSessionId: string; generation: number; itemId: string;
   fromNumberId?: string | null }): Promise<DialResult> {
   return dialSwitches() ?? withDestinationRate(() => decide(owner, async d => {
@@ -112,7 +89,6 @@ export async function callBack(owner: EngineLease, args: { userId: string; agent
     const [theirs] = !args.fromNumberId && item.numberId ? await tx.select({ id: numbers.id }).from(numbers)
       .where(and(eq(numbers.id, item.numberId), eq(numbers.tenantId, item.tenantId), eq(numbers.driver, driverConfig().id))) : [];
     const result = await dialInDecision(d, { userId: args.userId, agentSessionId: args.agentSessionId, generation: args.generation, to: caller.e164,
-      // The dial checks the item again (review I4) and cites its call as the basis ("they called us").
       fromNumberId: args.fromNumberId ?? theirs?.id ?? null, purpose: "reply", source: "worklist", sourceRef: item.id });
     if (result.status !== "dialling") return result;
     const scope = { tenantId: item.tenantId, clientId: item.clientId, interactionId: item.interactionId };
@@ -124,10 +100,6 @@ export async function callBack(owner: EngineLease, args: { userId: string; agent
   }));
 }
 
-/**
- * Plan 03 P2, done-on-wrap-up: the wrap-up of a call back that says "Mark the voicemail done" finishes the item it
- * returned — in the wrap-up's own decision, for the agent holding the claim. Returns the item finished, if any.
- */
 export async function doneByWrapUp(d: Decision, args: { outboundInteractionId: string; userId: string; note: string | null; outcome: string }): Promise<string | null> {
   const { tx } = d;
   const [item] = await tx.select().from(worklistItems).where(and(eq(worklistItems.calledBackInteractionId, args.outboundInteractionId),

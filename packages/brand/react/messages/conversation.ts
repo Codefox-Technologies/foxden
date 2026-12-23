@@ -18,8 +18,6 @@ export interface ConversationMessages {
   retry: string;
   /** The unread divider's label. */
   newMessages: string;
-  /** The typing indicator, given who is typing. */
-  typing: (name: string) => string;
   /** Day dividers for today and yesterday; older days are dates. */
   today: string;
   yesterday: string;
@@ -54,7 +52,6 @@ export interface ConversationMessages {
   noMentionMatch: string;
 }
 
-/** The English words, exactly as the library wrote them before they moved here. */
 export const CONVERSATION_MESSAGES: ConversationMessages = {
   messagesFrom: name => `Messages from ${name}`,
   delivery: { sent: 'Sent to visitor', read: 'Read', sending: 'Sending', streaming: 'Writing', failed: 'Failed' },
@@ -65,7 +62,6 @@ export const CONVERSATION_MESSAGES: ConversationMessages = {
   sendFailed: 'This message could not be sent.',
   retry: 'Retry',
   newMessages: 'New messages',
-  typing: name => `${name} is typing`,
   today: 'Today',
   yesterday: 'Yesterday',
   unknownTime: 'Unknown time',

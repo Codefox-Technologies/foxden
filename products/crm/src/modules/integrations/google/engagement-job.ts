@@ -11,25 +11,10 @@ import { providerName } from "./service";
 import type { GmailMessage } from "./types";
 
 /**
- * Nightly team-wide engagement rollup (worker job `engagement.recompute`).
- *
- * mock  — builds the message window from the CRM's own contacts, so the
- *         dashboard works end-to-end without Workspace setup. MICROSOFT_PROVIDER=mock
- *         builds the same window, so an Outlook demo fills Reports too; with both
- *         mocks on it is built once, not twice.
- * google — reads each team mailbox via the service account (domain-wide
- *          delegation); skipped with a log line when GOOGLE_SA_KEY_BASE64
- *          is unset.
- * microsoft: reads each connected person's own Outlook mailbox, and with
- *          MICROSOFT_APPLICATION_MAIL the mailboxes ENGAGEMENT_MAILBOXES names,
- *          beside whatever Google read; a message in both is counted once.
- *
- * Only aggregates are stored (company_engagement) — never message
- * subjects or bodies.
- *
- * Nothing under sign-in only (GOOGLE_SIGNIN_ONLY): the service account is a
- * credential of its own, so it would go on reading every team mailbox while
- * Settings says nobody's mail is read.
+ * Only aggregates are stored, never message subjects or bodies. Nothing runs under sign-in only
+ * (GOOGLE_SIGNIN_ONLY): the service account is a credential of its own and would go on reading every team
+ * mailbox. With both mocks on, the sample window is built once. A message in both a Google and an Outlook
+ * mailbox is counted once.
  */
 export async function runEngagementRecompute(tx: DbOrTx): Promise<number> {
   const provider = providerName();
@@ -38,8 +23,8 @@ export async function runEngagementRecompute(tx: DbOrTx): Promise<number> {
   const mock = (google && provider === "mock") || env().MICROSOFT_PROVIDER === "mock";
   if (!google && !outlook && !mock) return 0;
 
-  // People only: the agent's address has no mailbox to read, and its domain
-  // says nothing about which side of a conversation is ours.
+  // People only: the agent's address has no mailbox, and its domain does not say which side of a
+  // conversation is ours.
   const teamRows = await tx
     .select({ email: users.email })
     .from(users)
@@ -90,8 +75,7 @@ export async function runEngagementRecompute(tx: DbOrTx): Promise<number> {
     }
     mailboxFailed ||= failed;
   }
-  // Nothing was read: no service account, and nobody connected. That says nothing
-  // about the companies, so what the last run wrote stays.
+  // Nothing was read, which says nothing about the companies: keep what the last run wrote.
   if (messagesByMailbox.size === 0) {
     console.log("[engagement] no mailbox to read: rollup skipped");
     return 0;
@@ -129,10 +113,8 @@ export async function runEngagementRecompute(tx: DbOrTx): Promise<number> {
       });
     written += 1;
   }
-  // A company this run did not refresh has no mail in the window now: drop its
-  // row rather than keep a frozen score. Only after every mailbox was read, so
-  // one that failed cannot wipe the companies only it would have refreshed;
-  // in the caller's transaction, with the upserts.
+  // A company not refreshed has no mail in the window now: drop its row rather than keep a frozen score.
+  // Only after every mailbox was read, so one that failed cannot wipe the companies only it would refresh.
   if (!mailboxFailed) {
     await tx.delete(companyEngagement).where(lt(companyEngagement.computedAt, computedAt));
   }

@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import { config } from "./config.js";
+import { callbackAllowed } from "./fleetTenants.js";
 import { createOutbox } from "./outbox.js";
 import type { BotFailureCode } from "./worker/failureCode.js";
 import type { UsageSummary } from "./worker/usage.js";
@@ -15,32 +16,35 @@ import {
 } from "./types.js";
 
 /**
- * Build the status/transcript callbacks a worker uses to report back to the app.
- * Each POST body is HMAC-SHA256 signed (hex) with BOT_SERVICE_SECRET in the
- * `x-bot-signature` header, matching verifyHmac() on the app side.
- *
- * Every event goes through this bot's outbox (outbox.ts): a callback resolves
- * once it is queued, never rejects, and is delivered in order with retries.
- * So the worker's `emitFailures` counters (merge.ts, lane.ts) count nothing
- * here; they stay as the guard for a callback that does reject. `flush` is
- * the end of the meeting: it waits for the queue, then leaves whatever is
- * still undelivered to the outbox's give-up.
+ * Each body is HMAC-SHA256 signed with BOT_SERVICE_SECRET in `x-bot-signature`, matching verifyHmac() in the
+ * app. A callback resolves once it is queued in outbox.ts and never rejects; delivery is in order, with
+ * retries. `flush` waits for the queue at the end of the meeting.
  */
-export function makeCallbacks(callbackUrl: string, botId: string): WorkerCallbacks {
-  // One attempt. The signature is a pure function of the body, so a retry
-  // sends the same bytes under the same signature.
+export function makeCallbacks(
+  callbackUrl: string,
+  botId: string,
+  secret: string = config.secret,
+  /** A tenant's bot: the one host it may call, checked before every send, with no redirect followed. */
+  callbackHost?: string,
+): WorkerCallbacks {
+  // `secret` is the key of the app that started the bot, so only that app can verify it.
   async function attempt(raw: string): Promise<number> {
+    if (callbackHost !== undefined && !callbackAllowed(callbackUrl, callbackHost)) {
+      console.warn(`[${botId}] callback refused: not this tenant's own app`);
+      return 403; // Dropped by the outbox, never sent.
+    }
     const headers: Record<string, string> = { "Content-Type": "application/json" };
-    if (config.secret) {
-      headers["x-bot-signature"] = createHmac("sha256", config.secret).update(raw).digest("hex");
+    if (secret) {
+      headers["x-bot-signature"] = createHmac("sha256", secret).update(raw).digest("hex");
     }
     try {
-      // Bound each attempt: a hung app must cost a retry, not stall the queue.
+      // A hung app must cost a retry, not stall the queue.
       const resp = await fetch(callbackUrl, {
         method: "POST",
         headers,
         body: raw,
         signal: AbortSignal.timeout(10_000),
+        ...(callbackHost !== undefined ? { redirect: "manual" as const } : {}),
       });
       if (!resp.ok) {
         console.warn(`[${botId}] callback ${resp.status}: ${await resp.text().catch(() => "")}`);
@@ -57,10 +61,8 @@ export function makeCallbacks(callbackUrl: string, botId: string): WorkerCallbac
     outbox.push(JSON.stringify(body), keep);
   };
 
-  // What the terminal status will carry (detail), and the usage report that
-  // waits for it (usage). The outbox is one queue in order, so a report
-  // queued ahead of "done" would hold "done" through all of its retries.
-  // Released by the terminal status, or by flush when none came.
+  // The usage report waits for the terminal status: the outbox is one ordered queue, and a report ahead of
+  // "done" would hold it back through all its retries.
   let details: StatusDetails = {};
   let usage: UsageSummary | null = null;
   let usageReleased = false;
@@ -93,10 +95,8 @@ export function makeCallbacks(callbackUrl: string, botId: string): WorkerCallbac
       usage = summary;
       if (usageReleased) releaseUsage();
     },
-    // Prefixed with the bot: a rejoin's fresh bot numbers its chunks from c0
-    // again, and the app keys lines by (meeting, id), so a bare id would drop
-    // the new bot's first lines as redeliveries of the old bot's. Opaque to
-    // the app, which never parses it.
+    // Prefixed with the bot: after a rejoin the new bot numbers its chunks from c0 again, and the app would drop
+    // its first lines as repeats.
     transcript: (segment: TranscriptSegment) =>
       post({
         type: "transcript",
@@ -109,9 +109,7 @@ export function makeCallbacks(callbackUrl: string, botId: string): WorkerCallbac
       post({ type: "participants", botId, present: info.present, capturedAt: info.capturedAt }),
     notice: (delivered: boolean) => post({ type: "notice", botId, delivered }),
     flush: async (ms: number) => {
-      // No terminal status came (a join cancelled before it reported one):
-      // the meeting still cost what it cost, and a report that arrives after
-      // this goes straight out.
+      // No terminal status came (a join cancelled early), but the meeting still cost what it cost.
       releaseUsage();
       outbox.close();
       await outbox.drain(ms);
@@ -121,17 +119,11 @@ export function makeCallbacks(callbackUrl: string, botId: string): WorkerCallbac
 }
 
 /**
- * Ask the app to answer an in-meeting Arctic chat command. Unlike the queued
- * callbacks above, this needs the app's reply text back, so it reads the
- * response body, and it is one request that is never retried: an answer that
- * arrives after the outbox's backoff has missed the moment someone asked for
- * it. The app looks up the meeting's own stored transcript
- * server-side; the worker doesn't keep or send a copy. Bounded well past the
- * other callbacks' 10s, since this round-trips through an LLM call.
+ * Needs the app's reply, so it is one request, never retried: a late answer has missed its moment. The app
+ * reads its own stored transcript, so none is sent. The time limit is longer because an LLM answers.
  */
 export interface ChatReply {
   reply: string;
-  /** Only set on the free-form "agent" path — a verb for the worker to run. */
   action?: string;
 }
 
@@ -139,12 +131,18 @@ export async function requestChatReply(
   callbackUrl: string,
   botId: string,
   command: string,
-  arg: string
+  arg: string,
+  secret: string = config.secret,
+  callbackHost?: string
 ): Promise<ChatReply | null> {
+  if (callbackHost !== undefined && !callbackAllowed(callbackUrl, callbackHost)) {
+    console.warn(`[${botId}] chat_command refused: not this tenant's own app`);
+    return null;
+  }
   const raw = JSON.stringify({ type: "chat_command", botId, command, arg });
   const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (config.secret) {
-    headers["x-bot-signature"] = createHmac("sha256", config.secret).update(raw).digest("hex");
+  if (secret) {
+    headers["x-bot-signature"] = createHmac("sha256", secret).update(raw).digest("hex");
   }
   try {
     const resp = await fetch(callbackUrl, {
@@ -152,6 +150,7 @@ export async function requestChatReply(
       headers,
       body: raw,
       signal: AbortSignal.timeout(15_000),
+      ...(callbackHost !== undefined ? { redirect: "manual" as const } : {}),
     });
     if (!resp.ok) {
       console.warn(`[${botId}] chat_command ${resp.status}: ${await resp.text().catch(() => "")}`);
@@ -159,7 +158,7 @@ export async function requestChatReply(
     }
     const json = (await resp.json()) as { reply?: string; action?: string };
     const reply = json.reply?.trim() || "";
-    // An action with no words is still an answer (the worker speaks for it).
+    // An action with no words is still an answer.
     if (!reply && !json.action) return null;
     return { reply, action: json.action };
   } catch (err) {

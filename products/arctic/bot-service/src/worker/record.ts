@@ -5,45 +5,27 @@ import { join } from "node:path";
 import { config } from "../config.js";
 
 /**
- * Optional screen recording — the Loom-style meeting MP4. Grabs the bot's X
- * display (the live Chromium showing the call) and muxes it with the same
- * PulseAudio sink monitor the transcriber uses (everyone else's audio) into an
- * H.264/AAC MP4. One extra ffmpeg alongside audio.ts's; gated by BOT_RECORD_VIDEO.
- *
- * A call can produce MANY recordings — every "@arctic start recording" (or the
- * UI's record button, or the auto-start) opens a fresh SEGMENT. Each segment
- * gets its own `recordingId` and writes to its own `${botId}-${recordingId}.mp4`
- * so a later start never overwrites an earlier one; each finalized file is
- * published to the app as a separate recording (see real.ts).
+ * The bot's display and the call's audio as an MP4, in segments: every start opens a new
+ * `${botId}-${recordingId}.mp4`, so a later one never overwrites an earlier one.
  */
 
 export interface RecordingResult {
   path: string;
   sizeBytes: number;
-  /** The segment id — matches the `${botId}-${recordingId}.mp4` on disk. */
   recordingId: string;
 }
 
-/** A short, url/filename-safe id for one recording segment. */
 export function newRecordingId(): string {
   return randomUUID().replace(/-/g, "").slice(0, 8);
 }
 
-/**
- * The on-disk file name for one segment. Single-sourced so the writer
- * (startScreenRecording) and any reader stay in lock-step. `GET /recordings/:id`
- * serves `${botId}-${recordingId}` verbatim, so the two must never drift.
- */
+/** The one place this name is made: `GET /recordings/:id` serves the same stem. */
 export function segmentFileName(botId: string, recordingId: string): string {
   return `${botId}-${recordingId}.mp4`;
 }
 
 export interface ScreenRecording {
-  /**
-   * Stop and finalize. Memoized + idempotent: the first call SIGINTs ffmpeg (so
-   * it writes the MP4 trailer), later calls await the same finalize. Resolves to
-   * the result, or null if nothing usable was written. Never rejects.
-   */
+  /** SIGINT, so ffmpeg writes the MP4 trailer. Idempotent; never rejects. Null when nothing usable was written. */
   stop: () => Promise<RecordingResult | null>;
 }
 
@@ -52,17 +34,13 @@ export function startScreenRecording(
   display: string,
   sinkName: string,
   recordingId: string,
+  dir: string = config.recordingsDir,
 ): ScreenRecording {
-  mkdirSync(config.recordingsDir, { recursive: true });
-  const path = join(config.recordingsDir, segmentFileName(botId, recordingId));
-  // "1280x800x24" (Xvfb screen) → [1280, 800].
+  mkdirSync(dir, { recursive: true });
+  const path = join(dir, segmentFileName(botId, recordingId));
   const [w, h] = config.meetingScreen.split("x").slice(0, 2).map(Number);
   const videoSize = `${w}x${h}`;
-  // Chromium chrome (tab strip + URL bar) sits at the top of the display and
-  // shows up in the mp4 otherwise, because Playwright ignores `--kiosk` in
-  // practice — see profile.ts. Crop it out server-side so the output is pure
-  // page content regardless of what Chromium chose to render around it. The
-  // yuv420p `-pix_fmt` requires even dimensions, so round the crop to be safe.
+  // Playwright ignores `--kiosk`, so crop Chromium's own bars. yuv420p needs even dimensions.
   const cropTop = Math.min(Math.max(0, config.videoCropTop), h - 2);
   const outH = h - cropTop;
   const evenH = outH - (outH % 2);
@@ -77,7 +55,7 @@ export function startScreenRecording(
       ...vfCrop,
       "-c:v", "libx264", "-preset", "veryfast", "-crf", String(config.videoCrf), "-pix_fmt", "yuv420p",
       "-c:a", "aac", "-b:a", "128k",
-      "-movflags", "+faststart", // move the moov atom to the front so the app can stream it
+      "-movflags", "+faststart", // The moov atom goes first, so the app can stream it.
       "-y", path,
     ],
     { stdio: ["ignore", "ignore", "inherit"] }
@@ -101,11 +79,11 @@ export function startScreenRecording(
         };
         ff.once("exit", finish);
         try {
-          ff.kill("SIGINT"); // graceful: ffmpeg finalizes the container
+          ff.kill("SIGINT"); // SIGINT lets ffmpeg finalize the container.
         } catch {
           finish();
         }
-        // Backstop: never let a stuck ffmpeg hold up the worker's teardown.
+        // A stuck ffmpeg must never hold up teardown.
         const t = setTimeout(() => {
           try {
             ff.kill("SIGKILL");

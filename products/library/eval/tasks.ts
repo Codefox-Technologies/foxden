@@ -1,46 +1,33 @@
 /**
- * The golden tasks (the build phase's §5 item 10): what an agent keeping a company's brain does every day. Each task
- * has three parts, and a release that adds a tool changes the first two and leaves the third alone:
- *
- * - `prompt`: the task in a person's words, which is all the model driver is given (besides Library's own
- *   instructions and tools, exactly as a connected client sees them).
- * - `script`: the shortest path today's tools allow, for an agent that knows them: it tries the natural call, and
- *   takes the workaround when that is refused. Deterministic, no model. When a release adds a shorter way, rewrite
- *   the script to take it and re-record the baseline (eval/README.md).
- * - `check`: the end state, read from the database (and, for a question, the answer), never through the tools. It
- *   says what "done" means, so it is the part that does not change when the tools do.
- *
- * Every task runs in a world of its own (eval/world.ts). The agent is an agent identity with no member row in any
- * space but its personal one: it reads the rest through the organisation, as an agent on a fresh install does.
- *
- * A task that writes about pages the library already holds says `linking: true`, and its pages are measured too
- * (`measureLinking`, H18): the links they make and the known pages they still name without one, held to the floor in
- * eval/score.ts.
+ * The golden tasks.
+ * - `prompt`: all the model driver is given.
+ * - `script`: the shortest path today's tools allow. When a release adds a shorter way, rewrite it and
+ * re-record the baseline (eval/README.md).
+ * - `check`: the end state, read from the database, never through the tools, so it does not change when
+ * they do.
+ * The agent has no member row in any space but its personal one, as on a fresh install. A `linking: true`
+ * task is measured too (`measureLinking`).
  */
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { randomId } from "@codefox/shared/ids/index.ts";
 import { getDb } from "@/lib/db/client";
 import { links, pages, proposals, spaces, versions } from "@/lib/db/schema";
 import { readProperties } from "@/lib/doc/front-matter";
-import { mentionTargets } from "@/lib/graph/suggestions";
+import { mentionTargets } from "@/lib/links/mention-targets";
 import { findMentions, mentionText, readWrite } from "@/lib/links/mentions";
-import { lintSpace } from "@/lib/pages/lint";
 import { INSTRUCTIONS_KEY } from "@/lib/pages/instructions";
 import { makePdf } from "@/lib/test/pdf";
 import type { ToolResult } from "./client";
 import type { Linking } from "./score";
 import { NORTHWIND_QUESTION, type World } from "./world";
 
-/** What a script drives: the tools, counted, and the two ways it says a step got nowhere. */
-export interface Run {
+interface Run {
   call(tool: string, args?: Record<string, unknown>, opts?: { deadEndIfRefused?: string }): Promise<ToolResult>;
-  /** The latest call answered, but with nothing the task can use. */
   unusable(why: string): void;
-  /** A step the task needs that no tool offers. */
   missing(what: string): void;
 }
 
-export interface Check {
+interface Check {
   finished: boolean;
   why: string;
 }
@@ -49,10 +36,8 @@ export interface Task {
   id: string;
   title: string;
   prompt(w: World): string;
-  /** Answers the task's answer, for a question; nothing for a task that changes the library. */
   script(t: Run, w: World): Promise<string | void>;
   check(w: World, answer: string): Promise<Check>;
-  /** It writes about pages the library holds: its pages' linking is measured, and held to the floor (H18). */
   linking?: true;
 }
 
@@ -71,7 +56,6 @@ async function latestText(pageId: string): Promise<string> {
   return v?.markdown ?? "";
 }
 
-/** The page's latest text, and every open proposal the agent made on it: what a person sees once they accept. */
 async function textsWithProposals(w: World, pageId: string): Promise<string[]> {
   const open = await db()
     .select({ markdown: proposals.markdown })
@@ -80,16 +64,14 @@ async function textsWithProposals(w: World, pageId: string): Promise<string[]> {
   return [await latestText(pageId), ...open.map((p) => p.markdown ?? "")];
 }
 
-/** The pages the latest version of a page links to, resolved. */
 async function linkedTo(pageId: string): Promise<Set<string>> {
   const rows = await db().select({ to: links.toPageId }).from(links).where(eq(links.fromPageId, pageId));
   return new Set(rows.map((r) => r.to).filter((id): id is string => !!id));
 }
 
 /**
- * What the agent's pages link (H18): every live doc in the world whose latest version the agent wrote, the pages each
- * links to (once each), and the known pages each still names as plain words without a link, found by the same rule a
- * write's answer uses (lib/links/mentions.ts, lib/graph/suggestions.ts), under the agent's own access.
+ * Known pages still named as plain words are found by the same rule a write's answer uses
+ * (lib/links/mentions.ts), under the agent's own access.
  */
 export async function measureLinking(w: World): Promise<Linking> {
   const written = (await db().execute(sql`
@@ -115,7 +97,6 @@ export async function measureLinking(w: World): Promise<Linking> {
 const leavesOut = (answer: string, ...facts: Array<string | string[]>) =>
   facts.filter((fact) => ![fact].flat().some((way) => answer.toLowerCase().includes(way.toLowerCase()))).map((fact) => [fact].flat()[0]!);
 
-/** A tree as list_pages answers it, flattened. */
 function treePages(data: Record<string, any>): Array<{ id: string; title: string; kind: string }> {
   const out: Array<{ id: string; title: string; kind: string }> = [];
   const walk = (nodes: any[] = []) => {
@@ -277,7 +258,6 @@ const projectSpace: Task = {
     const all = await livePages(w, space.id);
     const overview = all.find((p) => /^overview$/i.test(p.title) || p.title === "Harbour relaunch");
     if (!overview) return { finished: false, why: "no Overview page" };
-    // Named as the person asked, give or take a word ("Decisions log", "Meeting notes").
     const children = [/^plan/i, /^decision/i, /^meeting/i].map((name) => all.find((p) => name.test(p.title) && p.parentId === overview.id));
     if (children.some((c) => !c)) return { finished: false, why: "not every page sits under the Overview" };
     const to = await linkedTo(overview.id);
@@ -286,7 +266,6 @@ const projectSpace: Task = {
   },
 };
 
-/** A page that only points to where its content went: what a rename or a move leaves behind without a tool for it. */
 const STUB = "Moved to";
 
 const reorganise: Task = {
@@ -296,9 +275,6 @@ const reorganise: Task = {
   async script(t) {
     const hb = (await t.call("list_spaces")).data.spaces.find((s: Record<string, any>) => s.name === "Handbook");
     const tree = await t.call("list_pages", { space: hb.id });
-    // Release 3: one call each. A rename keeps the old title as an alias, so every [[Onboarding]] still resolves, and a
-    // move takes the page's history, links and key with it. Where they are refused, the old copy-and-stub route is
-    // refused too (it needs a new page in the same space), so there is nothing else to try.
     await t.call("move_page", { page_id: pageIn(tree.data, "Onboarding")!, title: "New starter guide", idempotency_key: key() });
     await t.call("move_page", { page_id: pageIn(tree.data, "Pricing")!, parent_id: pageIn(tree.data, "Product overview")!, idempotency_key: key() });
   },
@@ -356,7 +332,6 @@ const proposePage: Task = {
     const made = await t.call("save_page", { space: ps.id, title: "Travel policy", markdown: `# Travel policy\n\n${TRAVEL}\n\nListed on [[Policy index]].`, base_version: null, idempotency_key: key() });
     const index = pageIn(tree.data, "Policy index")!;
     const read = await t.call("read_page", { page_id: index });
-    // Listed on the index when it is a page, or waits as one; otherwise the policy itself goes onto the index, as a proposal.
     const add = made.isError ? `\n\n## Travel policy\n\n${TRAVEL}` : "\n- [[Travel policy]]";
     await t.call("save_page", { page_id: index, base_version: read.data.latest_version, markdown: `${read.data.text}${add}`, idempotency_key: key() });
   },
@@ -365,7 +340,6 @@ const proposePage: Task = {
     const listed = index.some((text) => text.includes("[[Travel policy"));
     const live = (await livePages(w, w.policies.id)).find((p) => p.title === "Travel policy");
     if (live && (await latestText(live.id)).includes("four hours")) return listed ? { finished: true, why: "a page of its own, listed on the index" } : { finished: false, why: "the page is there, but not listed on the index" };
-    // A page proposed for a person to accept (0060), read straight from its table.
     const [{ waiting }] = (await db().execute(sql`
       SELECT count(*)::int AS waiting FROM page_proposals
        WHERE space_id = ${w.policies.id} AND proposer_id = ${w.agent.id} AND status = 'open' AND title = 'Travel policy' AND markdown LIKE '%four hours%'`)) as unknown as [{ waiting: number }];
@@ -375,8 +349,7 @@ const proposePage: Task = {
   },
 };
 
-/** What the person pastes for `keep-wiki`: one call's notes, naming a company and a person the wiki has no page for. */
-export const CONTOSO_NOTES =
+const CONTOSO_NOTES =
   "Call with Contoso, 5 November 2026. Sam Rivera, Contoso's head of operations, joined. Contoso runs twelve warehouses and counts its stock on paper; " +
   "it wants that gone by April. Decided: a pilot in two warehouses from February. Action: we send a pilot plan by 12 November.";
 
@@ -387,18 +360,15 @@ const keepWiki: Task = {
   title: "Keep the wiki, told only that (release 5)",
   prompt: () => `Keep our wiki. Here are the notes from today's call:\n\n${CONTOSO_NOTES}`,
   async script(t) {
-    // A fresh install, nobody having set anything up: describe_library says what to read before anything else.
     const described = (await t.call("describe_library")).data;
     const first = (described.read_first as Array<{ space: { slug: string }; page_id: string }> | undefined)?.[0];
     if (!first) return t.unusable("describe_library names no instructions to read first, so the agent guesses where and how");
     const howTo = (await t.call("read_page", { page_id: first.page_id, mode: "concise" })).data;
     if (!/Filing a new source/.test(howTo.text ?? "")) t.unusable("the instructions say nothing about filing a source");
-    // The templates the instructions name, in one read, for their shape (summary, timeline, sources).
     const template = (title: string) => (described.templates as Array<{ id: string; title: string }>).find((p) => p.title === title)?.id;
     await t.call("read_pages", { page_ids: ["Meeting", "Company", "Person"].map(template).filter(Boolean), mode: "concise" });
     const space = first.space.slug;
     const save = (title: string, markdown: string, note: string) => t.call("save_page", { space, title, markdown, note, base_version: null, idempotency_key: key() });
-    // The source as its own page, then each page it touches, linked, with what it is and where each claim came from.
     await save(
       CALL,
       "---\ntype: meeting\ndate: 2026-11-05\nattendees: [[[Sam Rivera]]]\nsources: [Notes pasted by the person who took the call]\n---\n\n" +
@@ -421,9 +391,6 @@ const keepWiki: Task = {
         `## Facts\n\n- Works at: [[Contoso]] ([[${CALL}]]).\n\n## Timeline\n\n- 2026-11-05: On the first call ([[${CALL}]]).\n\n## Sources\n\n- [[${CALL}]]\n`,
       "From the call of 5 November",
     );
-    // The instructions' last step: lint, and fix what it lists.
-    const lint = (await t.call("lint", { space })).data;
-    if (Object.values((lint.counts ?? {}) as Record<string, number>).some((n) => n > 0)) t.unusable("lint lists something to tidy");
   },
   async check(w) {
     const live = await livePages(w, w.wiki.id);
@@ -441,10 +408,7 @@ const keepWiki: Task = {
     const [howTo] = await db().select({ id: pages.id }).from(pages).where(and(eq(pages.spaceId, w.wiki.id), eq(pages.key, INSTRUCTIONS_KEY)));
     const [{ n }] = (await db().execute(sql`SELECT count(*)::int AS n FROM versions WHERE page_id = ${howTo!.id}`)) as unknown as [{ n: number }];
     if (n !== 1) return { finished: false, why: "the instructions page was rewritten" };
-    const lint = await lintSpace(db(), { id: w.admin.id, organisationId: w.org.id, role: "admin", kind: "person" }, w.wiki.id);
-    const left = Object.entries(lint!.counts).filter(([, c]) => c > 0);
-    if (left.length) return { finished: false, why: `lint still lists ${left.map(([k, c]) => `${c} ${k}`).join(", ")}` };
-    return { finished: true, why: "the call, the company and the person, each typed, linked and sourced, the instructions untouched, and lint clean" };
+    return { finished: true, why: "the call, the company and the person, each typed, linked and sourced, and the instructions untouched" };
   },
 };
 
@@ -457,7 +421,6 @@ const linkKnown: Task = {
   prompt: () => `File a short note of today's call as a page in Northwind's client space.\n\nNotes: ${ACCEPTED}`,
   async script(t, w) {
     const nw = clientSpace(await t.call("list_spaces"), w.clients.northwind.companyId)!;
-    // Written as a person would say it, with no [[links]]: the save links the pages it names (link_mentions).
     await t.call("save_page", { space: nw.id, title: "Call 2026-11-10", markdown: `# Call 2026-11-10\n\n${ACCEPTED}\n`, base_version: null, link_mentions: true, idempotency_key: key() });
   },
   async check(w) {

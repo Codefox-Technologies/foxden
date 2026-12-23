@@ -1,7 +1,6 @@
 /**
- * Short-lived cookie carrying `state` + `nonce` across the direct-Google redirect.
- * No `next=` destination (open-redirect surface). One cookie, not two, so a partial
- * arrival is unrepresentable. Unsigned: the values are random and httpOnly suffices.
+ * `state` + `nonce` across the direct-Google redirect. No `next=` destination (open-redirect surface). One cookie,
+ * not two, so a partial arrival cannot happen. Unsigned: the values are random and httpOnly suffices.
  */
 
 const MAX_AGE_SECONDS = 600;

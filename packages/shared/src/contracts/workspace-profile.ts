@@ -1,38 +1,21 @@
 /**
- * The workspace profile: what the company is called, as Codefox Admin holds it, for every product to show.
- *
- * A company running the suite used to type its name into Admin and again into each product, and the copies
- * drifted. With Admin connected (the same origin and feed secret the access feed uses), a product reads the
- * company's name from Admin and shows it without an edit button, as "Set in Admin". A product running alone
- * keeps its own field.
- *
- * Four rules:
- *
- * - **Admin is never asked during a request that could not do without it** (Admin invariant 1). `current()`
- *   answers from memory. Only a cold cache waits, once, for `WORKSPACE_PROFILE_TIMEOUT_MS`; a stale one is
- *   answered at once and refreshed behind the caller. Admin being down costs a page nothing but freshness.
- * - **The last good answer is kept.** A failed read never clears what a product already knows, and a failure
- *   is not retried until the next interval, so an outage is one short wait per minute per process, not one a
- *   request.
- * - **It is for showing, never for deciding.** `domain` is what Admin calls the company's email domain. Who may
- *   sign in stays each product's `ALLOWED_EMAIL_DOMAINS` and Admin's own sign-in rules; nothing here admits or
- *   refuses anybody.
- * - **The product's own value stays underneath.** A product falls back to the name it stored whenever this is
- *   null (unwired, never reached, refused), and nothing here writes to a product's tables.
- *
- * The profile also carries the company's brand (logo, accent, paper size, support address) when one is set.
- * `overCompanyBrand` is the layering every product uses: its own value where set, else the company's.
- *
- * The request is the access feed's: a GET signed over timestamp and path with the app's own feed secret, so one
- * product's credentials cannot ask as another. Admin's route is `/api/feed/workspace`.
+ * What the company is called and its brand, as Admin holds them.
+ * - Admin is never asked during a request that could not do without it: only a cold cache waits, once; a stale
+ * answer is returned and refreshed behind the caller.
+ * - A failed read never clears the last good answer, and is not retried until the next interval.
+ * - For showing, never for deciding: `domain` admits and refuses nobody.
+ * - A product falls back to its own stored value on null, and nothing here writes to its tables. Country and time
+ * zone are only a starting point, never over a choice made there.
  */
 
-import { signBody, SIGNATURE_HEADER } from "./hmac.ts";
-import { feedSigningPayload, TIMESTAMP_HEADER } from "./feed-client.ts";
+import { isEmailAddress } from "../email/address.ts";
+import { isCountry } from "../format/countries.ts";
+import { isTimeZone } from "../time/zone.ts";
 import type { AppId } from "./events.ts";
+import { workspaceRead } from "../suite/to-admin-messages.ts";
+import { tellAdmin } from "../suite/to-admin.ts";
 
 export const WORKSPACE_PROFILE_VERSION = 1;
-export const WORKSPACE_PROFILE_PATH = "/api/feed/workspace";
 /** Where Admin edits what this file carries: the page "Set in Admin" links to. */
 export const WORKSPACE_ADMIN_PATH = "/settings/company";
 /** Admin's Workspace setup page: what every product on the server has set up, what is missing and how to fix it. */
@@ -43,10 +26,13 @@ export const WORKSPACE_PROFILE_REFRESH_MS = 60_000;
 export const WORKSPACE_PROFILE_TIMEOUT_MS = 2_000;
 /** A name longer than this is cut, never refused: it is drawn in a heading and written into a document. */
 export const WORKSPACE_NAME_MAX = 200;
+/** The longest postal address kept, and how many lines: it is printed in an email's footer. */
+export const POSTAL_ADDRESS_MAX = 500;
+export const POSTAL_ADDRESS_LINES = 6;
 
 /**
- * The company's brand as Admin holds it (decision 3): worn by a product's documents and emails wherever the
- * product has no brand of its own for that page. Every field is null when the company has not set it.
+ * Worn by documents and emails wherever the product has no brand of its own for that page. Null fields are not
+ * set.
  */
 export interface WorkspaceBrand {
   /** `#rrggbb`, lower case. */
@@ -65,16 +51,20 @@ export interface WorkspaceProfile {
   domain: string | null;
   /** Null when the company has set no brand, and from an Admin that does not send one yet. */
   brand: WorkspaceBrand | null;
+  /** The company's postal address, its lines joined by line breaks. Absent when none is set, and from an Admin that does not hold one yet. */
+  postalAddress?: string;
+  /** Where the company works, an ISO 3166-1 code ("GB"). Absent while nobody has said, and from an older Admin. */
+  country?: string;
+  /** The company's own IANA time zone. Absent on the same terms. */
+  timeZone?: string;
 }
 
 const DOMAIN = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 const ACCENT = /^#[0-9a-f]{6}$/;
-const EMAIL = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
 
 /**
- * A brand off the wire, field by field: whatever is not exactly what it should be is dropped, never passed on.
- * The accent is written into stylesheets and inline email styles, and the logo address into an `<img>`, so neither
- * is trusted because Admin sent it. Null when nothing usable is left.
+ * Whatever is not exactly right is dropped: the accent goes into stylesheets and the logo address into an `<img>`,
+ * so neither is trusted because Admin sent it. Null when nothing usable is left.
  */
 export function parseWorkspaceBrand(value: unknown): WorkspaceBrand | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
@@ -84,14 +74,14 @@ export function parseWorkspaceBrand(value: unknown): WorkspaceBrand | null {
   const brand: WorkspaceBrand = {
     accent: ACCENT.test(accent) ? accent : null,
     paper: raw.paper === "A4" || raw.paper === "Letter" ? raw.paper : null,
-    supportEmail: email.length <= 254 && EMAIL.test(email) ? email : null,
+    supportEmail: isEmailAddress(email) ? email : null,
     logoUrl: httpUrl(raw.logoUrl),
   };
   return brand.accent || brand.paper || brand.supportEmail || brand.logoUrl ? brand : null;
 }
 
 /** An absolute http(s) address with no credentials in it, as text; anything else is null. */
-function httpUrl(value: unknown): string | null {
+export function httpUrl(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 500) return null;
   try {
     const url = new URL(value);
@@ -101,14 +91,30 @@ function httpUrl(value: unknown): string | null {
   }
 }
 
+/** An address as a person typed it, line by line: spaces collapsed, control characters and empty lines gone. */
+export function postalAddressLines(value: string): string[] {
+  return value
+    .split(/\r\n|\r|\n/)
+    .map((line) => line.replace(/[\s\u0000-\u001f\u007f]+/g, " ").trim())
+    .filter(Boolean);
+}
+
+/** A postal address off the wire: its lines joined by line breaks, or null when it is blank, too long or not text. */
+export function parsePostalAddress(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const lines = postalAddressLines(value);
+  const address = lines.join("\n");
+  return address && lines.length <= POSTAL_ADDRESS_LINES && address.length <= POSTAL_ADDRESS_MAX ? address : null;
+}
+
 /** What Admin answers with, from what it holds. Null when the name is blank: a company with no name has no profile. */
-export function buildWorkspaceProfile(org: { name: string; domain?: string | null }, brand: WorkspaceBrand | null = null): WorkspaceProfile | null {
-  return parseWorkspaceProfile({ v: WORKSPACE_PROFILE_VERSION, name: org.name, domain: org.domain ?? null, brand });
+export function buildWorkspaceProfile(org: { name: string; domain?: string | null; postalAddress?: string | null; country?: string | null; timeZone?: string | null }, brand: WorkspaceBrand | null = null): WorkspaceProfile | null {
+  return parseWorkspaceProfile({ v: WORKSPACE_PROFILE_VERSION, name: org.name, domain: org.domain ?? null, brand, postalAddress: org.postalAddress, country: org.country, timeZone: org.timeZone });
 }
 
 /**
- * Read a profile off the wire. Null for anything that is not one: another version, a blank name, a body that is
- * not an object. A domain that is not a hostname is dropped, not trusted, since a product draws it in a page.
+ * Null for another version, a blank name or a body that is not an object. A domain that is not a hostname is
+ * dropped, not trusted.
  */
 export function parseWorkspaceProfile(value: unknown): WorkspaceProfile | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
@@ -118,13 +124,14 @@ export function parseWorkspaceProfile(value: unknown): WorkspaceProfile | null {
   const name = raw.name.replace(/[\s\u0000-\u001f\u007f]+/g, " ").trim().slice(0, WORKSPACE_NAME_MAX).trim();
   if (!name) return null;
   const domain = typeof raw.domain === "string" ? raw.domain.trim().toLowerCase() : "";
-  return { v: WORKSPACE_PROFILE_VERSION, name, domain: DOMAIN.test(domain) ? domain : null, brand: parseWorkspaceBrand(raw.brand) };
+  const postalAddress = parsePostalAddress(raw.postalAddress);
+  return { v: WORKSPACE_PROFILE_VERSION, name, domain: DOMAIN.test(domain) ? domain : null, brand: parseWorkspaceBrand(raw.brand), ...(postalAddress ? { postalAddress } : {}),
+    ...(isCountry(raw.country) ? { country: raw.country } : {}), ...(isTimeZone(raw.timeZone) ? { timeZone: raw.timeZone } : {}) };
 }
 
 /**
- * A profile as a product keeps it: the logo only when it is served by the Admin this product is connected to.
- * (Attack: an answer that points every email a product sends at an image on somebody else's server, which then
- * sees who opened what.) The address is Admin's own route, so anything else is not a logo Admin set.
+ * The logo is kept only when served by the Admin this product is connected to. Otherwise an answer could point
+ * every email at somebody else's server, which then sees who opened what.
  */
 export function profileFrom(adminOrigin: string, profile: WorkspaceProfile): WorkspaceProfile {
   const logoUrl = profile.brand?.logoUrl;
@@ -162,15 +169,11 @@ export interface WorkspaceProfileOptions {
 export interface WorkspaceProfileRuntime {
   /** Whether Admin is connected: the product's cue to show these settings read-only. No network. */
   configured(): boolean;
-  /**
-   * What Admin last said, or null when unwired, never reached or refused. Never throws and never waits on a warm
-   * cache; see the file header for the one wait there is.
-   */
+  /** Null when unwired, never reached or refused. Never throws, and waits only on a cold cache. */
   current(): Promise<WorkspaceProfile | null>;
   /**
-   * `current()` for a caller that cannot wait at all (a synchronous render path, a mail header): what is in memory
-   * right now, with a refresh started behind it when one is due. Null until the first answer lands, so the caller
-   * falls back to its own value for the first moments of a process and after that follows Admin.
+   * `current()` for a caller that cannot wait: what is in memory, with a refresh started behind it when due. Null
+   * until the first answer lands, so fall back to your own value.
    */
   peek(): WorkspaceProfile | null;
   /** Ask now, whatever the clock says. Never throws. */
@@ -203,22 +206,11 @@ export function createWorkspaceProfileRuntime(options: WorkspaceProfileOptions):
       // Stamped before the request, so a failure waits out the interval like a success does.
       cache.askedAt = now();
       try {
-        const path = `${WORKSPACE_PROFILE_PATH}?app=${encodeURIComponent(app)}`;
-        const timestamp = Math.floor(now() / 1000).toString();
-        const response = await (fetchImpl ?? fetch)(`${cfg.origin.replace(/\/+$/, "")}${path}`, {
-          method: "GET",
-          headers: {
-            accept: "application/json",
-            [TIMESTAMP_HEADER]: timestamp,
-            [SIGNATURE_HEADER]: signBody(feedSigningPayload(timestamp, path), cfg.secret),
-          },
-          cache: "no-store",
-          // Never followed: the signature is for this origin, and a redirect is not an answer from it.
-          redirect: "manual",
-          signal: AbortSignal.timeout(timeoutMs),
-        });
+        const doFetch = fetchImpl ?? fetch;
+        const signal = AbortSignal.timeout(timeoutMs);
+        const response = await tellAdmin(workspaceRead, {}, { app, ...cfg, signal, now: () => new Date(now()), fetchImpl: doFetch });
         if (!response.ok) {
-          // An Admin from before this route answers 404; that is not worth a line a minute.
+          // An Admin from before this message answers 404; that is not worth a line a minute.
           if (response.status !== 404) logger.warn(`[workspace] profile read returned ${response.status}`);
           return;
         }
@@ -242,8 +234,7 @@ export function createWorkspaceProfileRuntime(options: WorkspaceProfileOptions):
       const cfg = config();
       if (!cfg) return null;
       const asking = due() ? ask(cfg) : cache.inFlight;
-      // Only a reader with nothing to show waits, and only on a request already under way or due. Everyone else
-      // reads the last answer while it refreshes.
+      // Only a reader with nothing to show waits, and only on a request already under way or due.
       if (!cache.profile && asking) await asking;
       return cache.profile;
     },
@@ -271,15 +262,15 @@ function resolveCache(globalKey: string | undefined): ProfileCache {
   return (bag.__codefoxWorkspaceProfile[globalKey] ??= fresh());
 }
 
-/** The two variables every product already reads for the access feed (`accessFeedShape` in `../env/index.ts`). */
+/** The access feed's two variables (`accessFeedShape` in `../env/index.ts`). */
 export interface ProductWorkspaceEnv {
   CODEFOX_AUTH_ORIGIN?: string | undefined;
   CODEFOX_AUTH_FEED_SECRET?: string | undefined;
 }
 
 /**
- * A product's whole reader of the workspace profile, from its env reader. Both halves of the connection to Admin,
- * or the product keeps its own fields. `adminUrl` is where "Set in Admin" links to.
+ * Needs both halves of the connection to Admin, or the product keeps its own fields. `adminUrl` is where "Set in
+ * Admin" links to.
  */
 export function productWorkspaceProfile(
   app: AppId,
@@ -295,6 +286,8 @@ export function productWorkspaceProfile(
     runtime,
     workspaceSetInAdmin: () => runtime.configured(),
     workspaceProfile: () => runtime.current(),
+    /** Asked now, for the one time a product writes down what it starts with: a minute-old answer may miss what was just typed. */
+    workspaceProfileNow: async () => (await runtime.refreshNow(), runtime.current()),
     /** The company's name right now, without waiting: Admin's once it has answered, else `fallback`. */
     workspaceName: (fallback: string): string => runtime.peek()?.name ?? fallback,
     /** The company's brand right now, without waiting. Null when unwired, not answered yet, or none is set. */
@@ -312,11 +305,7 @@ export function productWorkspaceProfile(
   };
 }
 
-/**
- * A product's own brand fields over the company's, field by field: the product's value where it set one, else the
- * company's from Admin, else nothing. One rule for every product, so "the product's own where set" cannot be read
- * six ways. Only the fields the product passes are answered.
- */
+/** Field by field: the product's value where it set one, else the company's. Only the fields passed are answered. */
 export function overCompanyBrand<T extends Partial<Record<keyof WorkspaceBrand, string | null | undefined>>>(
   own: T,
   company: WorkspaceBrand | null,

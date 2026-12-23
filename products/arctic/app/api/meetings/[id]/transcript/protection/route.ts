@@ -7,11 +7,7 @@ export const dynamic = "force-dynamic";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-/**
- * How this meeting's transcript is held at rest, for the badge on the
- * Transcript tab. Counts of `key_id` only; no text is read or opened.
- * Same visibility rule (and 404 for an unseen id) as the transcript read.
- */
+/** Counts of `key_id` only; no text is read or opened. An unseen id answers 404, as the transcript read does. */
 export async function GET(_req: Request, { params }: Ctx) {
   const ctx = await getSessionCtx();
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

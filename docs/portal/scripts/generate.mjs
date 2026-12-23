@@ -6,11 +6,11 @@
 //
 // Sources, all read from this repository:
 //   - each app's settings and sizing: tools/foxden/manifests/<app>.yaml (with _shared.yaml spliced in), the example
-//     .env each manifest names (a new install starts from a copy of it; a `#: ` line above a key says what it is for),
+//     .env each manifest names (a new install starts from its values; a `#: ` line above a key says what it is for),
 //     the compose files' `${KEY:-value}` defaults, and the CLI's own rule for which keys are secret
 //   - each app's agent tools: the app's mcp-contract.json, named as the Foxden gateway names them
 //   - the suite events: packages/shared/src/contracts/suite-events.ts
-//   - the CLI: tools/foxden/src/commands/nav.ts, the command map `foxden --help` is drawn from
+//   - the CLI: tools/foxden/src/surface.ts, the words `foxden help` is drawn from
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -41,6 +41,8 @@ export const APPS = [
   },
   { id: 'cape', name: 'Cape', manifest: 'cape', prefix: 'cape', contract: 'products/cape/lib/mcp/mcp-contract.json' },
   { id: 'library', name: 'Vulpes', manifest: 'library', prefix: 'library', contract: 'products/library/lib/mcp/mcp-contract.json' },
+  { id: 'swift', name: 'Swift', manifest: 'growth', prefix: 'growth', contract: 'products/growth/lib/mcp/mcp-contract.json' },
+  { id: 'sechura', name: 'Sechura', manifest: 'sechura', prefix: 'sechura', contract: 'products/sechura/lib/mcp/mcp-contract.json' },
   { id: 'admin', name: 'Foxden Admin', manifest: 'management', prefix: 'admin', contract: 'products/admin/apps/auth/src/mcp/mcp-contract.json' },
 ];
 
@@ -86,9 +88,9 @@ const KINDS = [
 const SET_AT_INSTALL = new Set(['prompted', 'generated', 'derived', 'immutable']);
 
 /**
- * What the example `.env` the manifest names says about each key. `foxden init` copies that file to start a new install,
- * so its values are what an install starts from. A `#: ` line directly above a key describes it for this reference; a
- * trailing `Default: ...` names what the app does while the key is blank.
+ * What the example `.env` the manifest names says about each key. Its values are what a new install starts from. A `#: `
+ * line directly above a key describes it, here and in `foxden settings`; a trailing `Default: ...` names what the app
+ * does while the key is blank.
  */
 function example(path) {
   const values = {};
@@ -120,6 +122,16 @@ function composeDefaults(m) {
   return out;
 }
 
+/** Where an install answer comes from: the CLI's value catalogue (tools/foxden/src/env/sources.json), which
+ * `foxden env` and `foxden config list --json` also read. The provider page, then what leaving it blank does. */
+const SOURCES = JSON.parse(read('tools/foxden/src/env/sources.json')).answers;
+function whereFrom(answerKey) {
+  const s = SOURCES[answerKey];
+  if (!s) return '';
+  const where = s.url ? `[${new URL(s.url).host}](${s.url})` : s.from;
+  return s.blank ? `${where}. Blank: ${s.blank}` : where;
+}
+
 const undescribed = [];
 for (const app of APPS) {
   const m = manifest(app.manifest);
@@ -127,12 +139,12 @@ for (const app of APPS) {
   const fromCompose = composeDefaults(m);
   // The rows, each kind's own and then the unmanaged keys; secret as `foxden config` decides it (commands/config.ts `classify`).
   // Pulse's keys are left out: Pulse is Codefox's own and not part of the suite a reader installs. So is the classifier
-  // vendor's key, which serves only an Arctic extension that is off unless ARCTIC_FEATURES turns it on.
+  // vendor's key, which no released app calls.
   const rows = [
     ...m.env.filter(Boolean).map((r) => ({ ...r, secret: r.secret === true || r.kind === 'generated' || looksSecretName(r.key) })),
     ...(m.unmanaged ?? []).map((key) => ({ key, kind: 'unmanaged', secret: looksSecretName(key) })),
   ]
-    .filter((r) => !/(^|_)PULSE(_|$)/.test(r.key) && r.key !== 'TYPESAFE_API_KEY')
+    .filter((r) => !r.key.split('_').some((w) => w === 'PULSE') && r.key !== 'TYPESAFE_API_KEY')
     .map((r) => {
       const note = notes[r.key] ?? r.about ?? '';
       const said = /\s*Default:\s*(.+?)\.?$/.exec(note);
@@ -155,6 +167,10 @@ for (const app of APPS) {
     }
     head.push('What it is for');
     cols.push((r) => r.what);
+    if (kind === 'prompted') {
+      head.push('Where to get it');
+      cols.push((r) => whereFrom(r.answerKey));
+    }
     if (!SET_AT_INSTALL.has(kind)) {
       head.push('Default');
       cols.push((r) => r.fallback);
@@ -164,7 +180,7 @@ for (const app of APPS) {
   page(
     `settings/${app.id}.md`,
     { title: `${app.name} settings`, type: 'reference', generated: `tools/foxden/manifests/${app.manifest}.yaml`, order: 10 },
-    `# ${app.name} settings\n\n${GENERATED}\n\nThese are the settings in ${app.name}'s \`.env\` file on your server, ${rows.length} in all: ` +
+    `# ${app.name} settings\n\n${GENERATED}\n\nThese are the settings in ${app.name}'s \`.env\` file on your server: ` +
       `the ones \`foxden init\` asks for or creates, and the ones you set yourself. ` +
       `Read one with \`foxden config get <KEY>\` (add \`--reveal\` for a secret). Change one you set with ` +
       `\`foxden config set <KEY> <value>\`, or for a secret \`foxden config set <KEY> --stdin\`. ` +
@@ -185,30 +201,41 @@ page(
 );
 
 const sizingRows = [];
+const addsRows = [];
 for (const app of APPS) {
   const m = manifest(app.manifest);
-  for (const t of m.sizing?.tiers ?? []) sizingRows.push([app.name, t.id, t.vcpu, t.ramGb, t.diskGb]);
+  for (const t of m.sizing?.tiers ?? []) {
+    sizingRows.push([app.name, t.id, t.vcpu, t.ramGb, t.diskGb]);
+    addsRows.push([app.name, t.id, t.adds.vcpu, t.adds.ramGb, t.adds.diskGb]);
+  }
 }
+const box = parse(read('tools/foxden/manifests/_box.yaml')).shared;
 page(
   'sizing.md',
   { title: 'Server sizes', type: 'reference', generated: 'tools/foxden/manifests', order: 30 },
-  `# Server sizes\n\n${GENERATED}\n\nThe smallest server each app needs, per size the installer offers. Disk is the free space ` +
-    `under \`/opt\`, where the apps and their data live. Apps installed together on one server add up, disk included, and ` +
-    `Foxden Admin counts too: the installer adds it whenever you pick two or more apps. ` +
-    `\`foxden init\` checks your server against these numbers before it installs anything, and refuses an app that would not fit.\n\n` +
-    table(['App', 'Size', 'vCPU', 'RAM (GB)', 'Disk free under /opt (GB)'], sizingRows),
+  `# Server sizes\n\n${GENERATED}\n\nThe smallest server each app needs on its own, per size the installer offers. Disk is ` +
+    `the free space under \`/opt\`, where the apps and their data live.\n\n` +
+    table(['App', 'Size', 'vCPU', 'RAM (GB)', 'Disk free under /opt (GB)'], sizingRows) +
+    `\n\n## Apps on one server\n\nApps installed together share part of the server: the operating system, Docker, one ` +
+    `database server, one updater, the web entrance and some room to spare. A server carries that part once, ` +
+    `${box.vcpu} vCPU, ${box.ramGb} GB RAM and ${box.diskGb} GB of disk, and each app adds what the table below says. ` +
+    `The server needs that total, and never less than the largest of the apps' own sizes above. Arctic adds one ` +
+    `meeting's share whatever its size: each further meeting starts only when the server has the memory and CPU free ` +
+    `at that moment. Foxden Admin counts too: ` +
+    `the installer adds it whenever you pick two or more apps. \`foxden init\` checks your server against these numbers ` +
+    `before it installs anything, and refuses an app that would not fit; \`foxden cloud\` rents the cheapest server ` +
+    `that meets them.\n\n` +
+    table(['App', 'Size', 'vCPU it adds', 'RAM it adds (GB)', 'Disk it adds (GB)'], addsRows),
 );
 
 // ---------------------------------------------------------------- agent tools, from each app's MCP contract
 const { ROLE_COPY } = await import(pathToFileURL(join(ROOT, 'packages/shared/src/access/copy.ts')).href);
 const LEVEL_WORDS = { agent: ROLE_COPY.member.label, lead: 'Team lead', admin: ROLE_COPY.admin.label };
-let toolTotal = 0;
 for (const app of APPS) {
   const contract = JSON.parse(read(app.contract));
   // Like Pulse's settings above, a tool for Pulse is left out: Fennec hides it where Pulse is not set up
   // (products/crm/src/modules/settings/integrations.ts, `pulse_handoff`), which is every install a reader runs.
   const names = Object.keys(contract).filter((n) => !/(^|_)pulse(_|$)/.test(n)).sort();
-  toolTotal += names.length;
   // A contract that records the level each tool needs (Cape's `role`) gets a column for it, in the words the screens
   // use: packages/shared/src/access/copy.ts (`ROLE_COPY`) and Cape's own Team lead (products/cape/lib/role-words.ts).
   const byLevel = names.some((n) => contract[n].role);
@@ -223,7 +250,7 @@ for (const app of APPS) {
   page(
     `agent-tools/${app.id}.md`,
     { title: `${app.name} agent tools`, type: 'reference', generated: app.contract, order: 10 },
-    `# ${app.name} agent tools\n\n${GENERATED}\n\n${app.name} offers ${names.length} tools to AI agents. An agent reaches them through the Foxden ` +
+    `# ${app.name} agent tools\n\n${GENERATED}\n\nThese are the tools ${app.name} offers to AI agents. An agent reaches them through the Foxden ` +
       `gateway, under the names below. Parameters in bold are required.` +
       (byLevel ? ` An agent sees only the tools its person's level in ${app.name} allows: the **Who** column names the level each needs.` : '') +
       (app.toolsNote ? ` ${app.toolsNote(names)}` : '') +
@@ -234,7 +261,7 @@ for (const app of APPS) {
 page(
   'agent-tools/index.md',
   { title: 'Agent tools', type: 'reference', generated: 'docs/portal/scripts/generate.mjs', order: 40 },
-  `# Agent tools\n\n${GENERATED}\n\nThe tools each app offers an AI agent through the Foxden gateway, ${toolTotal} across the apps below. ` +
+  `# Agent tools\n\n${GENERATED}\n\nThe tools each app offers an AI agent through the Foxden gateway. ` +
     `The gateway's own \`foxden_\` tools, which every connection has, are on [The AI gateway](/connect/gateway).\n\n` +
     APPS.map((a) => `- [${a.name} agent tools](./${a.id})`).join('\n'),
 );
@@ -276,7 +303,7 @@ page(
     const product = /product:\s*"(\w+)"/.exec(entry)?.[1];
     const describe = /describe:\s*"((?:[^"\\]|\\.)*)"/.exec(entry)?.[1];
     if (!product || describe === undefined) throw new Error(`suite-events.ts: ${m[1]} has no product or describe; the generator needs updating`);
-    const app = APPS.find((a) => a.id === product)?.name ?? product;
+    const app = APPS.find((a) => a.prefix === product)?.name ?? product;
     const list = (keys) => keys.map((k) => `\`${k}\``).join(', ');
     rows.push([`\`${m[1]}\``, app, describe.replace(/\\"/g, '"'), list(objectKeys(entry, 'subject')), list(objectKeys(entry, 'data'))]);
   }
@@ -303,37 +330,30 @@ page(
   );
 }
 
-// ---------------------------------------------------------------- the CLI, from its command map
+// ---------------------------------------------------------------- the CLI, from its list of words
 {
-  const nav = await import(pathToFileURL(join(ROOT, 'tools/foxden/src/commands/nav.ts')).href);
-  const HUB_NAMES = { setup: 'Set up', check: 'Check', manage: 'Manage', account: 'Account' };
-  // `⇢` is the terminal's mark for "runs on the server"; the Runs column says that here.
-  const helpText = (help) => help.replace(/\n/g, ' ').replace(/\s*⇢\s*/g, ' ');
-  const listed = new Set();
-  const sections = nav.HUBS.map((hub) => {
-    const rows = hub.leaves
-      .filter((l) => l.inHelp !== false)
-      .map((l) => {
-        listed.add(l.command);
-        const sub = l.subcommands?.length ? ` (${l.subcommands.join(', ')})` : '';
-        return [`\`foxden ${l.command}\`${sub}`, helpText(l.help), l.onBox ? 'On the server' : 'Anywhere'];
-      });
-    return `## ${HUB_NAMES[hub.id] ?? hub.id}\n\n${hub.hint ? hub.hint.charAt(0).toUpperCase() + hub.hint.slice(1) + '.' : ''}\n\n` +
-      table(['Command', 'What it does', 'Runs'], rows);
+  const { COMMANDS, OLD_WORDS } = await import(pathToFileURL(join(ROOT, 'tools/foxden/src/surface.ts')).href);
+  const GROUPS = [['apps', 'Your apps'], ['server', 'Your server, and help']];
+  const upper = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+  const code = (word) => `\`foxden ${word}\``;
+  const sections = GROUPS.map(([group, title]) => {
+    const rows = COMMANDS.filter((c) => c.group === group).map((c) => [
+      `\`foxden ${c.word}${c.takes ? ` ${c.takes}` : ''}\``,
+      upper(c.line),
+      (c.subcommands ?? []).map((s) => `\`${s}\``).join(', '),
+    ]);
+    return `## ${title}\n\n` + table(['Command', 'What it is for', 'Second words'], rows);
   });
-  const more = nav.leaves().filter((l) => l.inHelp !== false && !listed.has(l.command));
-  if (more.length) {
-    sections.push(
-      `## More commands\n\n` +
-        table(['Command', 'What it does', 'Runs'], more.map((l) => [`\`foxden ${l.command}\``, helpText(l.help), l.onBox ? 'On the server' : 'Anywhere'])),
-    );
-  }
+  const old = Object.entries(OLD_WORDS).filter(([, o]) => o.now !== '' && !o.now.startsWith('--')).map(([word, o]) => [code(word), code(o.now)]);
   page(
     'cli.md',
-    { title: 'foxden command line', type: 'reference', generated: 'tools/foxden/src/commands/nav.ts', order: 5 },
-    `# foxden command line\n\n${GENERATED}\n\nEvery command \`foxden --help\` lists. Run \`foxden help <command>\` for a command's options. ` +
-      `Every command also takes \`--json\` for scripts and agents. A command that runs **On the server** acts on the server Foxden is ` +
-      `installed on: run it there, or from another computer against a server named with \`foxden connect\` or \`--host\`.\n\n${sections.join('\n\n')}`,
+    { title: 'foxden command line', type: 'reference', generated: 'tools/foxden/src/surface.ts', order: 5 },
+    `# foxden command line\n\n${GENERATED}\n\n\`foxden\` on its own is the place to start: it installs Foxden, or shows how your server is doing and ` +
+      `what you can do. \`foxden help <command>\` says more about one command, and \`foxden help options\` lists what every command takes.\n\n` +
+      `An app is a plain word after the command: \`foxden logs customers\`. From another computer, name the server once with ` +
+      `\`foxden server add\`, or for one command with \`--server\`. For scripts and assistants every command takes \`--json\`.\n\n` +
+      `${sections.join('\n\n')}\n\n## Words from before\n\nThese still work, so a script that uses them needs no change.\n\n` +
+      table(['Before', 'Now'], old),
   );
 }
 
@@ -361,7 +381,7 @@ if (check) {
   const stale = [...pages].filter(([p, body]) => have.get(p) !== body).map(([p]) => p);
   const extra = [...have.keys()].filter((p) => !pages.has(p));
   if (stale.length || extra.length) {
-    console.error('reference/ is not what the code says. Run: npm run generate');
+    console.error('reference/ is not what the code says. Run: pnpm run generate');
     for (const p of stale) console.error(`  out of date: reference/${p}`);
     for (const p of extra) console.error(`  not generated: reference/${p}`);
     process.exit(1);

@@ -12,7 +12,8 @@ import { Badge, Field, Input, Table, Td, Th, leadStatusTone, stageHues } from "@
 import { getSettings } from "@/modules/settings/registry";
 import { LEAD_STAGES, configuredStageLabel, stageLabel } from "@/modules/leads/stage-labels";
 import { renameLead } from "@/modules/leads/noun";
-import { setLeadStageLabelsAction } from "../options/actions";
+import { setLeadStageLabelsAction } from "../option-actions";
+import { SellingOptions } from "./selling-options";
 import { boardStages } from "@/modules/leads/discovery";
 import { leadStages } from "@/modules/settings/option-lists";
 import { ModalFooter } from "@/components/modal";
@@ -53,8 +54,8 @@ export default async function PipelinesSettingsPage() {
     getTranslations("stageRoles"),
   ]);
   const isAdmin = user.role === "admin";
-  // The handoff stage does nothing without Pulse (`isHandoffStage`), so an
-  // instance that has none is neither shown it nor offered the setting.
+  // The handoff stage does nothing without Pulse (`isHandoffStage`), so an instance that has none is not
+  // shown it.
   const pulse = features.pulseHandoff();
   const [pipelines, brands] = await Promise.all([
     listPipelinesWithStages(db),
@@ -69,9 +70,8 @@ export default async function PipelinesSettingsPage() {
   `);
   const countRows = counts as unknown as Array<Record<string, unknown>>;
   const countByStage = new Map(countRows.map((r) => [r.stage_id as string, Number(r.n)]));
-  // The board opens with the leads at the stages worked there (Bastian;
-  // PROC-14), each pipeline with its own brand's. Shown here so nobody adds a
-  // "Discovery" opportunity stage beside them; they move on the lead.
+  // The board's lead stages, shown so nobody adds a "Discovery" opportunity stage beside them; they move on
+  // the lead.
   const onBoard = boardStages(await leadStages(db));
   const discoveryCounts = (await db.execute(dsql`
     SELECT brand_id, status::text AS status, count(*)::int AS n
@@ -80,18 +80,11 @@ export default async function PipelinesSettingsPage() {
   const leadsAt = (brandId: string, status: string) =>
     Number(discoveryCounts.find((r) => r.brand_id === brandId && r.status === status)?.n ?? 0);
   const leadStage = (slug: string) => stageLabel(settings.leadStageLabels, slug, (k) => tl(`statuses.${k}`));
-  // A won or lost deal parks on its terminal stage forever, so a lifetime count
-  // per stage compares a stage that empties as deals move through it against
-  // two that only ever fill — and the chart scales to the largest bar, which
-  // drew Discovery as a sliver beside Closed Won on an instance with a year of
-  // history. The per-row counts below stay lifetime: a number is a fact, and
-  // they link to a board that can show closures.
+  // The chart counts open deals only: won and lost deals stay on their stage forever and would dwarf the
+  // rest. The per-row counts below stay lifetime.
   const openByStage = new Map(countRows.map((r) => [r.stage_id as string, Number(r.open_n)]));
-  // The first stage is where every opportunity that names no stage starts, a
-  // conversion among them, and a rule that acts on a deal created there acts
-  // on those. One click on a Move used to change it unasked, so the two moves
-  // that change it ask first, naming both stages, as Remove does; the rest
-  // stay one click.
+  // Every opportunity that names no stage starts at the first one, and rules act on it there, so the two
+  // moves that change it ask first.
   const firstStageConfirm = (name: string, current: string, confirmLabel: string) => ({
     title: t("firstStageTitle", { name }),
     message: t("firstStageMessage", { name, current }),
@@ -107,7 +100,6 @@ export default async function PipelinesSettingsPage() {
         description={tp("pipelinesDescription")}
         actions={
           isAdmin ? (
-            // A new pipeline starts with three open stages, Won and Lost (Corwin).
             <Popup variant="primary" icon={<Plus className="size-3.5" aria-hidden />} label={t("newPipeline")} title={t("newPipeline")} description={t("newPipelineHint")}>
               <ActionForm action={createPipelineAction} closeDialogOnSuccess messageAt="end" className="space-y-4">
                 <Field label={t("pipelineName")}>
@@ -132,11 +124,6 @@ export default async function PipelinesSettingsPage() {
       />
       <SettingsStack>
         {pipelines.map((pipeline) => {
-          // The counts were 12px grey text at the end of each row, so a
-          // pipeline with 90% of its deals stuck in one stage looked identical
-          // to an evenly spread one — and an unweighted stage reads here as a
-          // fat bar with no weight beside it, which is what the badge below is
-          // trying to say in words.
           const bars = pipeline.stages
             .filter((stage) => !stage.isWon && !stage.isLost)
             .map((stage) => {
@@ -152,9 +139,7 @@ export default async function PipelinesSettingsPage() {
               actions={
                 isAdmin ? (
                   <>
-                    {/* The pipeline's own name, which every deal on it shows. The
-                        slug under the title stays: it is the board's URL and what
-                        the automation rules match on. */}
+                    {/* The slug under the title is the board's URL and what the automation rules match on. */}
                     <Popup icon={<Pencil className="size-3.5" aria-hidden />} label={tc("rename")} title={t("renamePipelineTitle", { name: pipeline.name })} description={t("renamePipelineHint")}>
                       <form action={renamePipelineAction} className="space-y-4">
                         <input type="hidden" name="pipelineId" value={pipeline.id} />
@@ -284,13 +269,11 @@ export default async function PipelinesSettingsPage() {
                   rows={pipeline.stages.map((stage, index) => {
                     const n = countByStage.get(stage.id) ?? 0;
                     const label = t("dealCount", { count: n });
-                    // The stage's hue, as its chips wear it on the board and in the table.
                     const hue = stageHues(pipeline.stages).get(stage.id);
                     // What "By its place" would give it, for that choice's swatch.
                     const placed = stageHues(pipeline.stages.map((s) => ({ ...s, color: null })));
-                    // The board hides closures older than 30 days unless the
-                    // status is explicit, so terminal stages pin it or the
-                    // link lands on a shorter list than the count promises.
+                    // The board hides old closures unless the status is explicit, so terminal stages pin it or the link lands
+                    // on a shorter list than the count promises.
                     const status = stage.isWon ? "&status=won" : stage.isLost ? "&status=lost" : "";
                     const weight =
                       stage.probability !== null
@@ -322,13 +305,10 @@ export default async function PipelinesSettingsPage() {
                           </span>
                         </Td>
                         <Td data-label={t("stageWeight")} className="tabular-nums">
-                          {/* The weight this stage carries in the weighted
-                              pipeline. Blank is not zero — it is "no weight
-                              set", which every stage added through this page
-                              has silently been since the column shipped,
-                              contributing nothing to the forecast beside a full
-                              Total Open Pipeline. Won and lost stages are
-                              settled by their flags and say so. */}
+                          {/*
+                           * Blank is not zero: it is "no weight set", and adds nothing to the forecast. Won and lost stages are
+                           * settled by their flags.
+                           */}
                           {isAdmin ? (
                             <Popup
                               variant="link"
@@ -373,9 +353,7 @@ export default async function PipelinesSettingsPage() {
                         <Td className="fx-cell-end">
                           {isAdmin ? (
                             <span className="flex items-center justify-end gap-1">
-                              {/* Name, weight, colour and days before stuck in one
-                                  popup (Corwin). Won and lost are settled
-                                  by their flags, so they take neither weight nor days. */}
+                              {/* Won and lost are settled by their flags, so they take neither weight nor days. */}
                               <Popup
                                 variant="icon"
                                 icon={<Pencil className="size-3.5" aria-hidden />}
@@ -410,7 +388,6 @@ export default async function PipelinesSettingsPage() {
                                       </Field>
                                     </div>
                                   )}
-                                  {/* Won and lost are roles too (DEAL-15): a pipeline may count several stages as won or lost. */}
                                   <Field label={tr("label")} hint={tr("hint")}>
                                     <Select name="role" defaultValue={stage.isWon ? "won" : stage.isLost ? "lost" : (stage.role ?? "")}>
                                       <option value="">{tr("none")}</option>
@@ -439,9 +416,10 @@ export default async function PipelinesSettingsPage() {
                                   <ModalFooter label={tc("save")} />
                                 </ActionForm>
                               </Popup>
-                              {/* Archive rather than remove a used stage (Corwin):
-                                  its open opportunities move first, and the
-                                  row stays for the history that names it. */}
+                              {/*
+                               * A used stage is archived, not removed: its open opportunities move first, and the row stays for the
+                               * history that names it.
+                               */}
                               {!stage.isWon && !stage.isLost ? (
                                 <Popup
                                   variant="icon"
@@ -475,11 +453,7 @@ export default async function PipelinesSettingsPage() {
                                   </ActionForm>
                                 </Popup>
                               ) : null}
-                              {/* Won and lost stay where they are. A move or a
-                                  removal the service refuses comes back as a
-                                  toast saying why: a stage that has been used, a
-                                  rule or the handoff depend on, or the only open
-                                  one stays. */}
+                              {/* Won and lost stay where they are. A refused move or removal comes back as a toast saying why. */}
                               {!stage.isWon && !stage.isLost ? (
                                 <RowActions
                                   label={t("stageActions", { name: stage.name })}
@@ -495,7 +469,6 @@ export default async function PipelinesSettingsPage() {
                                     },
                                     {
                                       label: t("moveDown"),
-                                      // The last open stage: what follows it is won and lost.
                                       hidden:
                                         !pipeline.stages[index + 1] ||
                                         pipeline.stages[index + 1]!.isWon ||
@@ -537,10 +510,6 @@ export default async function PipelinesSettingsPage() {
             </SettingsSection>
           );
         })}
-        {/* The lead funnel's words beside the opportunity stages, so every
-            stage is named in one place (Corwin). The same setting as
-            Settings → Options. The steps are added, ordered and archived with
-            Edit list… beside the stages on Leads (K5: this said they were fixed). */}
         <SettingsSection
           id="lead-stages"
           title={renameLead("Lead stages", settings.leadNoun)}
@@ -572,6 +541,7 @@ export default async function PipelinesSettingsPage() {
             </p>
           )}
         </SettingsSection>
+        {isAdmin ? <SellingOptions /> : null}
       </SettingsStack>
     </div>
   );

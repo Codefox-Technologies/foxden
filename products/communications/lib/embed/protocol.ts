@@ -1,8 +1,8 @@
 import { LAUNCHER_COPY_KEYS } from "./copy";
 import type { EmbedAppearance, LauncherAppearance, LauncherCopy } from "./types";
 
-export const TOKEN_PATTERN = /^[A-Za-z0-9_-]{20,128}$/;
-export const ASK_TEXT_LIMIT = 500;
+const TOKEN_PATTERN = /^[A-Za-z0-9_-]{20,128}$/;
+const ASK_TEXT_LIMIT = 500;
 
 export type ParentMessage =
   | { type: "hello"; token?: string }

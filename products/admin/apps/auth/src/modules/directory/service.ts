@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { and, asc, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { isGrantable, isRoleValid, type OrgKind } from "@codefox/shared/auth/grants.ts";
 import type { AppId } from "@codefox/shared/contracts/events.ts";
@@ -41,40 +42,32 @@ import { inviteIntoProduct, type InvitationOutcome } from "@/modules/provision/s
 import { exchangeGoogleDirectoryCode, refreshGoogleAccessToken } from "./google-oauth";
 
 /**
- * An organization's Microsoft 365 or Google Workspace directory, kept in step
- * with who holds what here.
- *
- * `@codefox/shared/directory` reads the directory and decides
- * (`planDirectorySync`, pure); this module owns the tables and applies the
- * decision — through the **existing** services only (`createIdentity`,
- * `linkSsoSubject`, `setAppRole`, `revokeApp`, `setIdentityStatus`), so the
- * access feed and the audit log are written exactly as for an operator's own
- * clicks, and every invariant those services enforce holds here too.
- *
- * Three rules this module adds on top of the planner's:
- *
- *  - **Invariant 4 is enforced here, not in the page.** A rule may name a
- *    home-org-only app for a client org; the grants it would make are skipped
- *    and reported as `cross_org_app`. The shared planner does not know about
- *    orgs, and should not.
- *  - **One person per email, estate-wide.** `identities.email` is unique across
- *    every org, so an address that already belongs to another org is left
- *    alone and reported (`email_in_other_org`) — never duplicated, never moved.
- *  - **The directory speaks only for its own domains.** A person here counts as
- *    bound to the directory (and so is suspended when it drops them) only when
- *    their address is on a domain the tenant has verified. A contractor who
- *    signs in with a personal Google account shares the provider, not the
- *    directory.
- *
- * Sync runs on connect and on "Sync now" — there is no scheduler (D4). Apply
- * always re-reads and re-plans rather than replaying a stored preview, so what
- * it writes is decided against the directory as it is now; applying twice is
- * a no-op.
+ * `@codefox/shared/directory` reads and plans (`planDirectorySync`, pure); this module applies the plan
+ * through the **existing** services only, so the feed, the audit log and every invariant hold. Three rules on
+ * top:
+ * - **A rule may not give a client org a home-org-only app**: skipped here, reported as `cross_org_app`.
+ * - **One person per email across every org**: an address that belongs to another org is left alone and
+ * reported (`email_in_other_org`), never moved.
+ * - **The directory speaks only for its verified domains**: somebody signing in with a personal Google account
+ * is not bound to it, so it never suspends them.
+ * There is no scheduler, and nothing is written before a person has seen it. Applying names the plan that was
+ * shown, reads and plans again, and writes only when the answer is still that plan.
  */
 
 export class DirectoryRefused extends Error {
+  readonly code: | "not_configured"
+      | "tenant_not_allowed"
+      | "tenant_changed"
+      | "already_connected"
+      | "connection_not_found"
+      | "org_not_found"
+      | "org_not_active"
+      | "rule_exists"
+      | "rule_not_found"
+      | "group_not_found"
+      | "role_not_in_app_vocabulary";
   constructor(
-    readonly code:
+    code:
       | "not_configured"
       | "tenant_not_allowed"
       | "tenant_changed"
@@ -89,6 +82,7 @@ export class DirectoryRefused extends Error {
     message: string,
   ) {
     super(message);
+    this.code = code;
     this.name = "DirectoryRefused";
   }
 }
@@ -138,9 +132,8 @@ async function liveConnection(db: DbOrTx, id: string) {
 }
 
 /**
- * Record a consented directory. Google's refresh token is sealed with the
- * `directory` purpose key and never stored as given; Entra stores nothing —
- * reads use Admin's own registration against the tenant that consented.
+ * Google's refresh token is sealed with the `directory` purpose key and never stored as given; Entra stores
+ * nothing.
  */
 export async function connectDirectory(
   db: Db,
@@ -188,9 +181,8 @@ export async function connectDirectory(
 }
 
 /**
- * Stop syncing. The stored credential is dropped with the connection; the
- * people, links and grants a sync made stay exactly as they are — access is
- * withdrawn by a person, not as a side effect of unplugging a directory.
+ * The credential goes with the connection. The people, links and grants a sync made stay: access is withdrawn
+ * by a person, not by unplugging a directory.
  */
 export async function disconnectDirectory(db: Db, id: string, actorIdentityId: string | null): Promise<void> {
   const conn = await liveConnection(db, id);
@@ -209,21 +201,16 @@ export async function disconnectDirectory(db: Db, id: string, actorIdentityId: s
   });
 }
 
-/** Entra's admin consent has landed: record the tenant and run the first sync. */
 export async function connectEntra(
   db: Db,
   input: { orgId: string; tenantId: string; actorIdentityId: string },
   deps: DirectoryDeps = {},
 ): Promise<void> {
   const id = await connectDirectory(db, { ...input, provider: "entra", refreshToken: null });
-  await applyDirectorySync(db, id, input.actorIdentityId, deps);
+  await checkDirectory(db, id, deps);
 }
 
-/**
- * Google's consent code has landed: exchange it, read the directory once to
- * learn the customer id, record the connection with the sealed refresh token,
- * and apply that same read as the first sync.
- */
+/** The first read learns the customer id and is kept as the first plan. */
 export async function connectGoogle(
   db: Db,
   input: { orgId: string; code: string; actorIdentityId: string },
@@ -240,14 +227,13 @@ export async function connectGoogle(
     refreshToken: tokens.refreshToken,
     actorIdentityId: input.actorIdentityId,
   });
-  await applyDirectorySync(db, id, input.actorIdentityId, { ...deps, snapshot });
+  await checkDirectory(db, id, { ...deps, snapshot });
 }
 
 export function providerName(provider: DirectoryProvider): string {
   return provider === "entra" ? "Microsoft 365" : "Google Workspace";
 }
 
-/** The rule group that means every active user in the directory. */
 export const EVERYONE = "*";
 
 export interface RuleRow {
@@ -275,9 +261,8 @@ export async function listRules(db: DbOrTx, connectionId: string): Promise<RuleR
 }
 
 /**
- * Append a rule. It changes nobody's access until the next sync applies it.
- * The group must be one the last read saw (or `*`, everyone); its name is
- * taken from that read, never from the form.
+ * Changes nobody's access until a sync applies it. The group must be one the last read saw (or `*`), and its
+ * name is taken from that read, never from the form.
  */
 export async function addRule(
   db: Db,
@@ -335,14 +320,10 @@ export async function addRule(
 }
 
 /**
- * Remove a rule, keeping its grants rule-sourced.
- *
- * `app_grants.directory_rule_id` would go NULL with the rule and turn every
- * grant it made into a hand-made one the directory can never withdraw. So its
- * live grants move to another rule of the same connection first — the marker
- * means "a rule of this directory", and the next sync revokes or re-roles them
- * exactly as it would have. With no other rule left, the next sync would
- * revoke every one of them, so that is done now instead.
+ * `app_grants.directory_rule_id` would go NULL with the rule and make its grants hand-made ones the directory
+ * can never withdraw. So its live grants move to another rule of the connection first. With no other rule left
+ * they are revoked now, as the next sync would, except one the grants service keeps (an Owner's product),
+ * which stays as a hand-made one.
  */
 export async function deleteRule(db: Db, ruleId: string, actorIdentityId: string | null): Promise<{ revoked: number }> {
   const rows = await db.select().from(directoryRules).where(eq(directoryRules.id, ruleId)).limit(1);
@@ -363,8 +344,14 @@ export async function deleteRule(db: Db, ruleId: string, actorIdentityId: string
       .from(appGrants)
       .where(and(eq(appGrants.directoryRuleId, ruleId), isNull(appGrants.revokedAt)));
     for (const grant of live) {
-      await revokeApp(db, { ...grant, reason: "grant_revoked", actorIdentityId });
-      revoked += 1;
+      try {
+        await revokeApp(db, { ...grant, reason: "grant_revoked", actorIdentityId });
+        revoked += 1;
+      } catch (error) {
+        // An Owner's product, or the last Owner's own level: it stays live and becomes hand-made, and must not stop
+        // the rule being deleted.
+        if (!(error instanceof GrantRefused)) throw error;
+      }
     }
   }
 
@@ -388,9 +375,8 @@ export async function deleteRule(db: Db, ruleId: string, actorIdentityId: string
   return { revoked };
 }
 
-export interface DirectoryDeps {
+interface DirectoryDeps {
   fetchImpl?: typeof fetch;
-  /** Skip the read: the connect flow has just read it. */
   snapshot?: DirectorySnapshot;
 }
 
@@ -399,8 +385,8 @@ async function readSnapshot(conn: Awaited<ReturnType<typeof liveConnection>>, de
   if (!snapshot && conn.provider === "entra") {
     const config = entraDirectoryConfig();
     if (!config) throw new DirectoryRefused("not_configured", "ENTRA_CLIENT_ID / ENTRA_CLIENT_SECRET are not set.");
-    // The allowlist is re-read on every sync, so removing a tenant from it
-    // stops the sync as well as the sign-in. No list reads any consented tenant.
+    // Read on every sync, so taking a tenant off the list stops the sync as well as the sign-in. No list admits
+    // any consented tenant.
     if (!tenantAdmitted(config.allowedTenants, conn.tenantId)) {
       throw new DirectoryRefused("tenant_not_allowed", "this tenant is no longer in ENTRA_ALLOWED_TENANTS.");
     }
@@ -423,27 +409,22 @@ async function readSnapshot(conn: Awaited<ReturnType<typeof liveConnection>>, de
       fetchImpl: deps.fetchImpl,
     });
   }
-  // A Google refresh token belongs to whichever Workspace its admin was in;
-  // one that now reads another customer is not this connection any more.
+  // A refresh token that now reads another customer is not this connection any more.
   if (snapshot.provider !== conn.provider || snapshot.tenantId.toLowerCase() !== conn.tenantId.toLowerCase()) {
     throw new DirectoryRefused("tenant_changed", "the directory read belongs to a different tenant than the one connected.");
   }
   return snapshot;
 }
 
-/** The report's own problem codes, on top of the planner's closed set. */
-export const DIRECTORY_REPORT_PROBLEM_CODES = [
-  /** A rule names a home-org-only app for a client org; those grants are skipped. */
+const DIRECTORY_REPORT_PROBLEM_CODES = [
   "cross_org_app",
-  /** The address belongs to a person in another organization; left alone. */
   "email_in_other_org",
-  /** The address belongs to an agent, which no directory knows; left alone. */
+  /** No directory knows an agent. */
   "agent_identity",
-  /** A service refused an action at apply time (its message is the detail). */
   "refused",
 ] as const;
 
-export type DirectoryReportProblemCode = DirectoryProblemCode | (typeof DIRECTORY_REPORT_PROBLEM_CODES)[number];
+type DirectoryReportProblemCode = DirectoryProblemCode | (typeof DIRECTORY_REPORT_PROBLEM_CODES)[number];
 
 export interface DirectoryReportProblem {
   code: DirectoryReportProblemCode;
@@ -451,18 +432,18 @@ export interface DirectoryReportProblem {
   detail: string;
 }
 
-/** What `last_sync` holds, and what a preview shows. */
 export interface DirectorySyncReport {
   at: string;
-  /** False for a preview: nothing was written. */
+  /** False for a plan: nothing was written. */
   applied: boolean;
-  /** Set when the sync could not run at all (a refused read, a missing credential). */
+  /** Names exactly these actions. Absent once applied, and on a read that failed. */
+  plan?: string;
+  /** Set when the sync could not run at all. */
   error: string | null;
   actions: DirectoryAction[];
   problems: DirectoryReportProblem[];
   invitations: Array<InvitationOutcome & { email: string; identityId: string }>;
   users: number;
-  /** The directory's groups, for the rule editor between syncs. */
   groups: Array<{ id: string; name: string; members: number }>;
 }
 
@@ -500,14 +481,13 @@ async function loadState(db: DbOrTx, conn: { id: string; orgId: string; provider
   const subjectOf = new Map(links.map((l) => [l.identityId, l.subject]));
   const current: CurrentPerson[] = people.map((p) => ({
     email: p.email,
-    // Bound only on a domain this tenant owns — see the module comment.
+    // Bound only on a domain this tenant owns.
     subject: verified.has(domainOf(p.email)) ? (subjectOf.get(p.id) ?? null) : null,
     status: p.status,
     suspendedByDirectory: p.suspendedByDirectory,
     grants: grants
       .filter((g) => g.identityId === p.id)
-      // Rule-sourced means "by a rule of THIS connection": the other provider's
-      // directory on the same org is, from here, a hand.
+      // By a rule of THIS connection: the other provider's directory counts as a hand.
       .map((g) => ({ app: g.app, role: g.role, ruleSourced: g.ruleConnection === conn.id })),
   }));
 
@@ -531,15 +511,10 @@ async function loadState(db: DbOrTx, conn: { id: string; orgId: string; provider
 }
 
 /**
- * Apply this service's own invariants to the planner's actions: drop what
- * would touch a person in another org, or an agent, and grants of
- * home-org-only apps to a client org — and a `create` left with no grant,
- * which the planner makes only for somebody a rule grants to.
- *
- * An agent is made in the console, never by a directory, so no directory
- * speaks for it: a user who happens to share its address must not link a
- * subject to it (that is the takeover the sign-in paths refuse), suspend it,
- * or re-role it. Dropped by address, before any service is called.
+ * Drops what would touch a person in another org or an agent, grants of home-org-only apps to a client org,
+ * and a `create` left with no grant.
+ * A directory user who shares an agent's address must never link a subject to it, suspend it or re-role it:
+ * that is the takeover the sign-in paths refuse. Dropped by address, before any service is called.
  */
 export function admitPlan(
   plan: { actions: DirectoryAction[]; problems: DirectoryReportProblem[] },
@@ -584,7 +559,6 @@ export function admitPlan(
   return { actions, problems };
 }
 
-/** The first rule that gives this directory user `app` — the one a grant is recorded against. */
 function ruleResolver(snapshot: DirectorySnapshot, rules: SyncState["rules"]) {
   const subjectByEmail = new Map(snapshot.users.map((u) => [normalizeEmail(u.email), u.subject]));
   const members = new Map(snapshot.groups.map((g) => [g.id, new Set(g.memberSubjects)]));
@@ -612,27 +586,49 @@ function reportBase(snapshot: DirectorySnapshot | null) {
   };
 }
 
-/** A read failure an operator can act on, as one line — never a response body. */
+/** One line for an operator, never a response body. */
 function readFailure(error: unknown): string | null {
   if (error instanceof DirectoryRefused || error instanceof DirectoryReadError) return error.message;
   return null;
 }
 
-/** Read and plan, write nothing. */
-export async function previewDirectorySync(db: Db, connectionId: string, deps: DirectoryDeps = {}): Promise<DirectorySyncReport> {
+/** The same for the same actions, in whatever order they are planned. */
+function planId(actions: readonly DirectoryAction[]): string {
+  return createHash("sha256").update(actions.map((action) => JSON.stringify(action)).sort().join("\n")).digest("hex").slice(0, 16);
+}
+
+/** The last good read's groups stay, so rules can still be added. */
+function failedReport(conn: ConnectionRow, error: unknown): DirectorySyncReport {
+  const failure = readFailure(error);
+  if (failure === null) throw error;
+  return { ...reportBase(null), groups: conn.lastSync?.groups ?? [], applied: false, error: failure, actions: [], problems: [] };
+}
+
+async function keepReport(db: Db, connectionId: string, report: DirectorySyncReport): Promise<DirectorySyncReport> {
+  await db
+    .update(directoryConnections)
+    .set({
+      lastSync: report as unknown as Record<string, unknown>,
+      ...(report.applied ? { lastSyncedAt: new Date(report.at) } : {}),
+    })
+    .where(eq(directoryConnections.id, connectionId));
+  return report;
+}
+
+/** Nobody's access changes. */
+export async function checkDirectory(db: Db, connectionId: string, deps: DirectoryDeps = {}): Promise<DirectorySyncReport> {
   const conn = await liveConnection(db, connectionId);
+  let report: DirectorySyncReport;
   try {
     const snapshot = await readSnapshot(conn, deps);
     const { actions, problems } = await plan(db, conn, snapshot);
-    return { ...reportBase(snapshot), applied: false, error: null, actions, problems };
+    report = { ...reportBase(snapshot), applied: false, plan: planId(actions), error: null, actions, problems };
   } catch (error) {
-    const failure = readFailure(error);
-    if (failure === null) throw error;
-    return { ...reportBase(null), applied: false, error: failure, actions: [], problems: [] };
+    report = failedReport(conn as ConnectionRow, error);
   }
+  return keepReport(db, connectionId, report);
 }
 
-/** The writes an action maps to — the existing services, as a seam for tests. */
 export interface DirectoryPorts {
   createPerson(input: { email: string; name: string; subject: string }): Promise<string>;
   linkSubject(identityId: string, subject: string): Promise<void>;
@@ -642,7 +638,7 @@ export interface DirectoryPorts {
   reactivate(identityId: string): Promise<void>;
 }
 
-export function servicePorts(db: Db, conn: { orgId: string; provider: DirectoryProvider }, actorIdentityId: string | null): DirectoryPorts {
+function servicePorts(db: Db, conn: { orgId: string; provider: DirectoryProvider }, actorIdentityId: string | null): DirectoryPorts {
   return {
     createPerson: async ({ email, name, subject }) =>
       (await createIdentity(db, { email, name: name || null, orgId: conn.orgId, provider: conn.provider, subject, actorIdentityId })).id,
@@ -660,8 +656,7 @@ export function servicePorts(db: Db, conn: { orgId: string; provider: DirectoryP
 }
 
 /**
- * Run the admitted actions in the planner's order. A refusal skips that action
- * and is reported; a failed `create` skips the rest of that person's actions.
+ * A refusal skips that action and is reported; a failed `create` skips the rest of that person's actions.
  * Anything else is a bug and propagates.
  */
 export async function executeActions(
@@ -689,7 +684,7 @@ export async function executeActions(
         else if (action.kind === "reactivate") await ports.reactivate(identityId);
         else {
           const outcome = await ports.grant(identityId, action.app, action.role, ctx.ruleFor(action.email, action.app));
-          // A role change re-invites too: a pending invitation still names the old role.
+          // A role change invites again too: a pending invitation still names the old role.
           if (outcome !== "unchanged") granted.push({ email: action.email, identityId, app: action.app });
         }
       }
@@ -704,12 +699,13 @@ export async function executeActions(
 }
 
 /**
- * Read, plan, apply, invite, and record the report on the connection. A read
- * that cannot run is recorded as the report's `error` and returned, not thrown.
+ * When the plan is no longer the one shown, nothing is written: the new one is kept and returned, to be looked
+ * at. A read that cannot run is the report's `error`, not a throw.
  */
 export async function applyDirectorySync(
   db: Db,
   connectionId: string,
+  shown: string,
   actorIdentityId: string | null,
   deps: DirectoryDeps = {},
 ): Promise<DirectorySyncReport> {
@@ -718,12 +714,16 @@ export async function applyDirectorySync(
   try {
     const snapshot = await readSnapshot(conn, deps);
     const { state, actions, problems } = await plan(db, conn, snapshot);
+    const now = planId(actions);
+    if (now !== shown) {
+      report = { ...reportBase(snapshot), applied: false, plan: now, error: null, actions, problems };
+      return keepReport(db, connectionId, report);
+    }
     const result = await executeActions(servicePorts(db, conn, actorIdentityId), actions, {
       idByEmail: state.idByEmail,
       ruleFor: ruleResolver(snapshot, state.rules),
     });
-    // After every grant has committed: a product that is down or has no
-    // endpoint yet costs a line in the report, never a grant.
+    // After every grant has committed: a product that is down costs a line in the report, never a grant.
     const invitations = [];
     for (const g of result.granted) {
       invitations.push({ email: g.email, identityId: g.identityId, ...(await inviteIntoProduct(db, g.identityId, g.app, deps)) });
@@ -737,23 +737,12 @@ export async function applyDirectorySync(
       invitations,
     };
   } catch (error) {
-    const failure = readFailure(error);
-    if (failure === null) throw error;
-    // Keep the last good read's groups, so the rule editor still has them.
-    report = { ...reportBase(null), groups: (conn.lastSync as DirectorySyncReport | null)?.groups ?? [], applied: true, error: failure, actions: [], problems: [] };
+    report = failedReport(conn as ConnectionRow, error);
   }
-
-  await db
-    .update(directoryConnections)
-    .set({
-      lastSync: report as unknown as Record<string, unknown>,
-      ...(report.error ? {} : { lastSyncedAt: new Date(report.at) }),
-    })
-    .where(eq(directoryConnections.id, connectionId));
-  return report;
+  return keepReport(db, connectionId, report);
 }
 
-/** A tenant this deployment may read: any, when no allowlist is set (as for Google), else one on it. */
+/** Any, when no allowlist is set. */
 export function tenantAdmitted(allowedTenants: readonly string[], tenantId: string): boolean {
   return allowedTenants.length === 0 || allowedTenants.some((t) => t.toLowerCase() === tenantId);
 }

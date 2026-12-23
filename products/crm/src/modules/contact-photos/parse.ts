@@ -20,7 +20,7 @@ export const sameSite = (a: string, b: string) => new URL(a).hostname.replace(/^
 const elements = (root: Parameters<typeof DomUtils.findAll>[1]) => DomUtils.findAll(isTag, root);
 const imageRef = (image: Element) => image.attribs["data-src"] || image.attribs["data-lazy-src"] || image.attribs.src;
 
-/** Match text identity on the employer's site. Ambiguous portraits stay unassigned. */
+/** Ambiguous portraits stay unassigned. */
 export function parsePhotoPage(html: string, pageUrl: string, people: PhotoPerson[]) {
   const doc = parseDocument(html);
   const nodes = elements(doc.children);

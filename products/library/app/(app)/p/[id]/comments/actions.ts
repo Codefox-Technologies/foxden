@@ -11,15 +11,8 @@ import { threadsOf } from "@/lib/comments/read";
 import { addComment, deleteComment, editComment, reply, setResolved, type ChangeResult, type CommentResult, type NewAnchor } from "@/lib/comments/write";
 import { pageAccess } from "@/lib/write/access";
 
-/**
- * A page's comments from its screens (design §6.8): start a thread, reply, edit or delete
- * your own comment, resolve or reopen, show resolved threads, and the people the @ picker offers. Each asks
- * for its person itself (an action is an endpoint, whatever drew it), and lib/comments decides the right
- * inside the write. A live page hears of every change through the collab service; a page drawn on the
- * server refreshes itself after a write.
- */
+/** Each action asks for its person itself; lib/comments decides the right inside the write. */
 
-/** What a write answers the screen: the thread it made, and who was not told of a mention, and why. */
 export type CommentState = ActionState<{ threadId?: string; notTold?: string[] }>;
 
 const actorOf = (user: User) => ({ id: user.id, kind: user.kind });
@@ -113,7 +106,6 @@ export async function setResolvedAction(threadId: unknown, resolved: unknown): P
   }
 }
 
-/** A page's resolved threads, for "Show resolved"; none for a page the person cannot read. */
 export async function resolvedThreadsAction(pageId: unknown): Promise<{ threads: LiveThread[] }> {
   const user = await requireActionUser();
   const id = str(pageId, 64);
@@ -122,7 +114,6 @@ export async function resolvedThreadsAction(pageId: unknown): Promise<{ threads:
   return { threads: threads ?? [] };
 }
 
-/** The people a comment on this page may mention: the active people who can read it. */
 export async function mentionPeopleAction(pageId: unknown): Promise<{ people: Mentionable[] }> {
   const user = await requireActionUser();
   const id = str(pageId, 64);
@@ -131,7 +122,6 @@ export async function mentionPeopleAction(pageId: unknown): Promise<{ people: Me
   return { people: await mentionCandidates(getDb(), viewerOf(user), { spaceId: access.page.spaceId }) };
 }
 
-/** Who is looking: their own comments are theirs to change, their own threads theirs to resolve. */
 export async function commentViewerAction(): Promise<{ id: string; name: string } | null> {
   const user = await requireActionUser().catch(() => null);
   return user ? { id: user.id, name: user.name } : null;

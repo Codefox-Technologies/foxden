@@ -5,11 +5,9 @@ import { suiteEventOutbox } from "@/lib/db/schema/suite-events";
 import { logSafe } from "@/lib/log-safe";
 import { suiteEventsConfig } from "./emit";
 
-/** Posted rows are kept this long (a day to look at what went out), then pruned. */
-export const POSTED_RETENTION_MS = 24 * 60 * 60 * 1000;
+const POSTED_RETENTION_MS = 24 * 60 * 60 * 1000;
 
-/** The outbox as the three queries the shared producer takes (Corsac's, over Cape's table). */
-export function suiteEventStore(q: DbOrTx = db): SuiteEventOutboxStore {
+function suiteEventStore(q: DbOrTx = db): SuiteEventOutboxStore {
   return {
     async readPending(limit) {
       return q.select({ id: suiteEventOutbox.id, event: suiteEventOutbox.event }).from(suiteEventOutbox).where(isNull(suiteEventOutbox.postedAt))
@@ -25,11 +23,7 @@ export function suiteEventStore(q: DbOrTx = db): SuiteEventOutboxStore {
   };
 }
 
-/**
- * One flush of the outbox to Codefox Admin (`POST /api/events`, signed under Cape's feed secret), then the prune. Run by
- * the engine beside the tick, never on a request path; inert without Admin; never throws. A failed batch ends the pass
- * (its failure recorded) and is tried again on the next.
- */
+/** Beside the tick, never on a request path. Never throws: a failed batch is tried again on the next pass. */
 export async function flushSuiteEvents(opts: { q?: DbOrTx; fetchImpl?: typeof fetch } = {}): Promise<{ posted: number } | null> {
   const cfg = suiteEventsConfig();
   if (!cfg) return null;

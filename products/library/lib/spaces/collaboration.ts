@@ -1,10 +1,3 @@
-/**
- * A space's collaboration settings (design §6.7, §6.8; 0030): who may comment on its
- * pages, who may suggest changes to its docs, and who is asked to review a suggestion. Each is its managers'
- * choice, on its settings screen and (phase 3's WS7) over MCP; `setSpaceCollaboration` in ./write.ts
- * changes them. The founder's defaults are everyone who reads the space for both, and the
- * page's editors who watch it for review.
- */
 import { eq } from "drizzle-orm";
 import { spaceRightIncludes, type SpaceRight } from "@codefox/shared/access";
 import type { DbOrTx } from "@/lib/db/client";
@@ -26,9 +19,8 @@ export const isCollaborationFrom = (v: unknown): v is CollaborationFrom => (COLL
 export const isReviewAsks = (v: unknown): v is ReviewAsks => (REVIEW_ASKS as readonly unknown[]).includes(v);
 
 /**
- * A space's settings as they hold now, or null for no such space. The caller has decided the viewer may read the space.
- * In an archived space (0094) comments and suggestions are its editors' whatever was chosen, and nobody edits there, so
- * nobody comments or suggests until it is restored; what its managers chose is kept and comes back with it.
+ * The caller has decided the viewer may read the space. In an archived space comments and suggestions are
+ * its editors', and nobody edits there, so nobody comments until it is restored.
  */
 export async function spaceCollaboration(db: DbOrTx, spaceId: string): Promise<SpaceCollaboration | null> {
   const [row] = await db

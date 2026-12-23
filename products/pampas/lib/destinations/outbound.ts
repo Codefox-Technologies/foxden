@@ -7,32 +7,20 @@ import {
   type PrivateTargets,
   type ResolvedAddress,
   resolveOutboundAddresses,
-  pinnedGet as sharedPinnedGet,
   pinnedPost as sharedPinnedPost,
 } from "@codefox/shared/net/outbound.ts";
 import { env } from "@/lib/config/env";
 
 /**
- * Pampas' outbound policy over the suite guard
- * (`@codefox/shared/net/outbound.ts`, which Corsac's webhook delivery also
- * wears): every destination URL is vetted at registration AND again at send
- * time (DNS can change between the two), and the socket dials exactly the
- * vetted addresses — fetch() was ruled out because its independent DNS
- * lookup reopens the rebinding TOCTOU the guard exists to close.
- *
- * Pampas tightens Corsac's rules: https-only and default-port-only in
- * production, multicast in the block list, and hostname-shape refusals
- * (single-label, .internal/.local/.localhost, localhost) in every
- * environment. OUTBOUND_ALLOW_PRIVATE is an e2e test seam that bypasses
- * every refusal; it never appears in any compose file. This module is where
- * the environment is read — the shared guard takes the policy as an
- * argument and reads none.
+ * Every destination URL is vetted at registration and again at send time, because DNS can change between the two, and
+ * the socket dials exactly the vetted addresses. Never fetch(): its own DNS lookup would reopen the rebinding hole.
+ * OUTBOUND_ALLOW_PRIVATE is a test seam that bypasses every refusal and must not appear in a compose file.
  */
 
 export const OUTBOUND_TIMEOUT_MS = 10_000;
 /** Never buffer more than this from an endpoint's response. */
 export const RESPONSE_MAX_BYTES = DEFAULT_RESPONSE_MAX_BYTES;
-/** Never buffer more than this from an imported document. */
+/** The largest reference document someone may upload to draft a form from. */
 export const DOCUMENT_MAX_BYTES = 8 * 1024 * 1024;
 
 /** Every refusal throws this; admin actions map it to { error: "webhook_url_blocked" }. */
@@ -40,23 +28,52 @@ export { OutboundBlockedError };
 export type { LookupFn, ResolvedAddress };
 
 /**
- * The private hosts a delivery may reach: the operator's list (`SUITE_EVENTS_PRIVATE_TARGETS`, Corsac's and Admin's
- * setting, in the same words) and the host of this server's own FENNEC_ORIGIN, which the installer writes, not a URL
- * a member typed. On a box whose names resolve to a private address (internal TLS, a LAN) every response for Fennec
- * was refused as non-routable (soft-launch test). Every other host keeps the guard. A malformed list
- * stops the process at boot (lib/config/env.ts).
+ * FENNEC_ORIGIN's host is allowed because the installer writes it, not a member. It is needed on a box whose names
+ * resolve to a private address.
  */
-export function privateTargetsFrom(e: { FENNEC_ORIGIN?: string | undefined; SUITE_EVENTS_PRIVATE_TARGETS?: string | undefined }): PrivateTargets | undefined {
-  let fennec = "";
-  try {
-    fennec = e.FENNEC_ORIGIN ? new URL(e.FENNEC_ORIGIN).hostname : "";
-  } catch {
-    // lib/config/env.ts refuses a malformed URL at boot.
-  }
-  return parsePrivateTargets([e.SUITE_EVENTS_PRIVATE_TARGETS, fennec].filter(Boolean).join(" ")).targets ?? undefined;
+export function privateTargetsFrom(e: {
+  FENNEC_ORIGIN?: string | undefined;
+  GROWTH_ORIGIN?: string | undefined;
+  SUITE_EVENTS_PRIVATE_TARGETS?: string | undefined;
+}): PrivateTargets | undefined {
+  const host = (origin: string | undefined) => {
+    try {
+      return origin ? new URL(origin).hostname : "";
+    } catch {
+      // lib/config/env.ts refuses a malformed URL at boot.
+      return "";
+    }
+  };
+  // The suite peers a delivery goes to may sit on the same private network: Fennec, and any other peer a destination names.
+  return parsePrivateTargets([
+    e.SUITE_EVENTS_PRIVATE_TARGETS,
+    host(e.FENNEC_ORIGIN),
+    host(e.GROWTH_ORIGIN),
+  ].filter(Boolean).join(" ")).targets ?? undefined;
 }
 
-function policy(lookup?: LookupFn): OutboundPolicy {
+/**
+ * True when `url` is at exactly the origin (scheme, host and port) of a product this server's own settings pair it
+ * with. Only there may a delivery use a non-default port. The same host on any other port stays refused: a person who
+ * edits forms can type a webhook, and must not reach another service of that machine with it.
+ */
+export function isPairedOrigin(
+  url: string,
+  e: {
+    FENNEC_ORIGIN?: string | undefined;
+    GROWTH_ORIGIN?: string | undefined;
+  },
+): boolean {
+  const originOf = (value: string | undefined) => (value && URL.canParse(value) ? new URL(value).origin : null);
+  const asked = originOf(url);
+  if (!asked) return false;
+  return [
+    e.FENNEC_ORIGIN,
+    e.GROWTH_ORIGIN,
+  ].some((peer) => originOf(peer) === asked);
+}
+
+function policy(url: string, lookup?: LookupFn): OutboundPolicy {
   const production = env().NODE_ENV === "production";
   return {
     privateTargets: privateTargetsFrom(env()),
@@ -68,24 +85,19 @@ function policy(lookup?: LookupFn): OutboundPolicy {
     blockMulticast: true,
     refuseNonPublicHostnames: true,
     requireHttps: production,
-    requireDefaultPort: production,
+    requireDefaultPort: production && !isPairedOrigin(url, env()),
   };
 }
 
 /**
- * Outbound guard: neither the host literal nor ANY resolved A/AAAA address
- * may fall in a private/special range (one private address in a
- * round-robin set rejects the lot). IP-literal hosts never touch DNS.
- * Returns the vetted addresses — delivery MUST dial exactly these (never a
- * second, independent lookup: DNS alternating public/private answers would
- * otherwise pass the check and rebind the connection). The lookup is
- * injectable so tests can pin resolution.
+ * One private address in a set rejects the lot. Delivery must dial exactly the returned addresses: DNS alternating
+ * public and private answers would pass the check and rebind the connection.
  */
 export async function resolveOutboundUrl(
   url: string,
   lookup?: LookupFn,
 ): Promise<ResolvedAddress[]> {
-  return resolveOutboundAddresses(url, policy(lookup));
+  return resolveOutboundAddresses(url, policy(url, lookup));
 }
 
 /** Check-only form of resolveOutboundUrl (registration-time validation). */
@@ -93,11 +105,7 @@ export async function assertOutboundUrl(url: string, lookup?: LookupFn): Promise
   await resolveOutboundUrl(url, lookup);
 }
 
-/**
- * POST `body` to `url`, dialing ONLY the vetted `address`. The response is
- * capped at RESPONSE_MAX_BYTES and redirects are returned, never followed
- * — see the shared module for both.
- */
+/** Redirects are returned, never followed. */
 export function pinnedPost(args: {
   url: URL;
   address: string;
@@ -110,31 +118,5 @@ export function pinnedPost(args: {
     timeoutMs: args.timeoutMs ?? OUTBOUND_TIMEOUT_MS,
     timeoutLabel: "outbound request",
     maxBytes: RESPONSE_MAX_BYTES,
-  });
-}
-
-/**
- * GET a document after resolving and vetting its URL, then dial only the
- * vetted address. Redirects are refused rather than followed so every
- * destination passes the same outbound guard.
- */
-export async function pinnedGet(args: {
-  url: string | URL;
-  lookup?: LookupFn;
-  timeoutMs?: number;
-}): Promise<{ status: number; headers: Record<string, string>; body: Buffer }> {
-  const rawUrl = args.url.toString();
-  const addresses = await resolveOutboundUrl(rawUrl, args.lookup);
-  const address = addresses[0]?.address;
-  if (!address) throw new OutboundBlockedError("outbound host did not resolve");
-
-  return sharedPinnedGet({
-    url: new URL(rawUrl),
-    address,
-    headers: {},
-    timeoutMs: args.timeoutMs ?? OUTBOUND_TIMEOUT_MS,
-    timeoutLabel: "outbound request",
-    maxBytes: DOCUMENT_MAX_BYTES,
-    refuseRedirects: () => new OutboundBlockedError("outbound redirects are not allowed"),
   });
 }

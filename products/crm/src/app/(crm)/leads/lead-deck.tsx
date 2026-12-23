@@ -8,7 +8,6 @@ import { buttonClass } from "@brand/react/controls";
 import type { RecordCardItem } from "@/components/record-cards";
 import styles from "./lead-deck.module.css";
 
-/** One readable record in focus, with neighbouring records giving it depth. */
 export function LeadDeck({ items }: { items: RecordCardItem[] }) {
   const [active, setActive] = useState(0);
   const [cardHeight, setCardHeight] = useState(365);
@@ -33,7 +32,6 @@ export function LeadDeck({ items }: { items: RecordCardItem[] }) {
     if (!node) return;
     let distance = 0, last = 0;
     const wheel = (event: WheelEvent) => {
-      // Horizontal trackpad gestures browse cards; vertical scrolling stays on the page.
       if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
       event.preventDefault();
       if (performance.now() - last < 240) return;

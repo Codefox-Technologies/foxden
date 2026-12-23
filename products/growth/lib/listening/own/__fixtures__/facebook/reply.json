@@ -1,0 +1,43 @@
+{
+  "source": "docs https://developers.facebook.com/docs/pages-api/comments-mentions and https://developers.facebook.com/docs/graph-api/reference/object/comments/ read 2026-12-04",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/v27.0/1029384756_5550001_7770001/comments",
+        "bodyIncludes": [
+          "message=Thanks+Hana%2C+we+open+at+8."
+        ]
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "1029384756_5550001_7770099"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://graph.facebook.com/v27.0/1029384756_5550001_7770001/comments?filter=stream&order=reverse_chronological&fields=id,from,message,created_time,permalink_url&limit=50&access_token=pt-0123456789abcdef"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": [
+            {
+              "id": "1029384756_5550001_7770099",
+              "from": {
+                "id": "1029384756",
+                "name": "Larkmoor Supply Co."
+              },
+              "message": "Thanks Hana, we open at 8.",
+              "created_time": "2100-01-01T00:00:00+0000",
+              "permalink_url": "https://www.facebook.com/1029384756/posts/5550001?comment_id=7770099"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

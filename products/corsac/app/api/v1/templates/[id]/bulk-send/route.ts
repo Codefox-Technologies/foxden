@@ -8,11 +8,8 @@ import { db } from "@/lib/db/client";
 import { bulkSendBodySchema } from "./schemas";
 
 /**
- * POST /api/v1/templates/{id}/bulk-send: one separate document per row, each
- * created and sent by the worker through the same calls a single send uses.
- * Every row is checked first and nothing is queued unless all are clean; a bad
- * row is a 422 naming each row and its reasons. Answers 202 with the batch,
- * which GET /bulk-batches/{id} reports on. Idempotency-Key replays the 202.
+ * Every row is checked first and nothing is queued unless all are clean; a bad row is a 422 naming each row
+ * and its reasons.
  */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }): Promise<Response> {
   const key = await requireApiKey(req);

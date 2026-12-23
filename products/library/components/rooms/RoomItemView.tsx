@@ -19,24 +19,20 @@ import { restatesOpening } from "@/lib/rooms/gate/visitor-words";
 
 export type OpenView = Extract<ItemView, { state: "open" }>;
 
-/** Where a visitor downloads an item's file: its download address when it has one. */
 export const downloadHref = (token: string, view: { item: RoomItemRow }) =>
   view.item.downloadAlias ? `${roomPath(token)}/${view.item.downloadAlias}` : `${roomPath(token)}/file/${view.item.id}?download=1`;
 
 /**
- * One item as a visitor reads it (design §11.1): the version the room published, and nothing else. A doc
- * drawn read only from that version (its links as text, its own images only, the reader's fields filled
- * in), an artifact in its sandboxed frame on the rooms' origin, a PDF page by page, an image, a video
- * streamed. A download only where the item allows one.
+ * The version the room published, and nothing else: a doc's links as text and its own images only. A
+ * download only where the item allows one.
  */
-export function RoomItemBody({ token, view, fields, frame, fill = false }: { token: string; view: OpenView; fields: ReaderFields; frame: { mint: () => Promise<FrameAnswer>; report: (t: string) => Promise<void> }; /** In a custom room: a PDF fills the width it is given. */ fill?: boolean }) {
+export function RoomItemBody({ token, view, fields, frame, fill = false }: { token: string; view: OpenView; fields: ReaderFields; frame: { mint: () => Promise<FrameAnswer>; report: (t: string) => Promise<void> }; fill?: boolean }) {
   const base = roomPath(token);
   const { page, version, item } = view;
   if (page.kind === "doc") {
     const doc = deliveredDoc(version.markdown ?? "", (hash) => (version.hashes.has(hash) ? `${base}/i/${item.id}/${hash}` : null));
     const repeated = saysTitleAgain(firstHeadingOf(doc), [item.title, page.title]);
     return (
-      // A doc that opens with its own title as a heading does not say it twice under the item's.
       <div className={styles.body} data-title-repeated={repeated || undefined}>
         <DeliveredBody doc={fillDoc(doc, fields)} titleRepeated={repeated} />
       </div>
@@ -54,7 +50,6 @@ export function RoomItemBody({ token, view, fields, frame, fill = false }: { tok
   return <p className={styles.lede}>This file has no preview here.{item.downloads ? " Download it to open it." : ""}</p>;
 }
 
-/** The item's facts and its download, above its body: the date it was published, never a version number (the rooms redesign §2), and the download a secondary action. */
 export function RoomItemHead({ token, view, updated }: { token: string; view: OpenView; updated: boolean }) {
   const { version, item, page, cut } = view;
   const canDownload = item.downloads && page.kind === "file" && !!version.blob;
@@ -80,8 +75,8 @@ export function RoomItemHead({ token, view, updated }: { token: string; view: Op
 }
 
 /**
- * A gated item while its gate is shut, with no shorter version to show: its title and summary alone. With no
- * step to take, it says it opens later; with one, the prompt under it says when (ShutPrompt), so `later` is off.
+ * Its title and summary alone. With a step to take, the prompt under it says when it opens (ShutPrompt),
+ * so `later` is off.
  */
 export function LockedItem({ title, summary, contact, later = true }: { title: string; summary: string | null; contact: string | null; later?: boolean }) {
   return (
@@ -90,7 +85,6 @@ export function LockedItem({ title, summary, contact, later = true }: { title: s
         <LockIcon />
         <span>{title}</span>
       </h1>
-      {/* Its status says when it opens, so a summary saying only that is left out (said once, not twice). */}
       {summary && !restatesOpening(summary) && <p className={styles.lede}>{summary}</p>}
       {later && <p className={styles.body}>This part of the room is not open yet. It opens here, at this same link, once it is.{contact ? ` Questions about it: ${contact}.` : ""}</p>}
     </section>
@@ -98,10 +92,9 @@ export function LockedItem({ title, summary, contact, later = true }: { title: s
 }
 
 /**
- * A document another product keeps (design §11.1), once its source allowed it this time: its
- * title, its download where the item allows one, and its PDF drawn page by page from the rooms origin, where the
- * bytes arrive checked against the pinned hash. Anything but a PDF has no preview here. If the source says no
- * between this page and the file, the viewer shows the same neutral line as a refusal does.
+ * A document another product keeps, once its source allowed it this time. Its bytes are checked against
+ * the pinned hash. If the source says no between this page and the file, the viewer shows the same neutral
+ * line as a refusal does.
  */
 export function ReferenceItem({ token, item, reference, kind }: { token: string; item: RoomItemRow; reference: Reference; kind: "pdf" | "other" | null }) {
   const base = roomPath(token);

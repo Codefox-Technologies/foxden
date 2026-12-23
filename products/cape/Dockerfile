@@ -2,33 +2,32 @@
 # (app `npm run start`, engine `npm run engine`, migrate `npm run db:migrate`).
 # The engine runs all background work; there is no separate worker.
 #
-# No `output: "standalone"`: the engine and the migration runner
-# execute from source via tsx/node and need the production node_modules anyway,
-# so the standalone bundle would save little — the runtime image carries the
-# built .next plus the source tree and runs `next start`. What it does not carry
-# (review F2 I5, 2.16 GB before): devDependencies, packages/shared's own
-# node_modules (installed for the typecheck only; at run time the shared source
-# resolves Cape's copies, the same ones the bundle uses) and Next's build cache.
-# Node 22: the suite's one Node major; the spike (stage 11 P1e) ran on 24.
-FROM node:22-alpine@sha256:0e1754758c2df4cfa3e68d59e2e1b7374bb7fd9ea6328eaaacf15cc934af8202 AS deps
+# `output: "standalone"`: the app runs Next's traced server (`node server.js`, which
+# the runtime recipe makes `npm run start`), and the engine and the migration runner
+# run from source via tsx/node on the few packages their sources import. The recipe
+# (packages/shared/src/build/runtime-image.mjs) works that set out in the build stage.
+# Node 26: the suite's one Node major (the spike, stage 11 P1e, ran on 24).
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS deps
 WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci
+COPY package.json ./
+# pnpm from the one pin, package.json's packageManager, installed with npm: no
+# corepack, which Node 25 and later no longer ship.
+RUN npm install -g "$(node -p "require('./package.json').packageManager")"
+COPY pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
 
-# What the image ships. The build stage prunes its own copy too, because the link
-# check below runs against it, but that copy sits behind `next build`: this one is
-# the same on every build with the same lockfile, so its layer stays cached.
-FROM deps AS prod-deps
-RUN npm prune --omit=dev
-
-FROM node:22-alpine@sha256:0e1754758c2df4cfa3e68d59e2e1b7374bb7fd9ea6328eaaacf15cc934af8202 AS build
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS build
 WORKDIR /app
+# The build runs through pnpm too, from the same pin. The runner copies files
+# out of the build stage, never /usr/local, so pnpm does not reach it.
+COPY package.json ./
+RUN npm install -g "$(node -p "require('./package.json').packageManager")"
 COPY --from=deps /app/node_modules ./node_modules
 # packages/shared ships buildless TypeScript with no compiled output — its own
 # devDependencies must be installed so `next build`'s typecheck can resolve
 # what the shared modules this app imports pull in.
-COPY packages/shared/package.json packages/shared/package-lock.json ./packages/shared/
-RUN npm --prefix packages/shared ci
+COPY packages/shared/package.json packages/shared/pnpm-lock.yaml packages/shared/pnpm-workspace.yaml ./packages/shared/
+RUN pnpm --dir packages/shared install --frozen-lockfile
 COPY . .
 # Placeholders satisfy typed env parsing (lib/config/env.ts) while modules are
 # imported during `next build`; real values come from the runtime environment,
@@ -42,33 +41,34 @@ ENV DATABASE_URL=postgres://build:build@localhost:5432/build \
     EMAIL_BACKEND=none
 # 1 skips next build's own type check (the deploy passes it; next.config).
 ARG SKIP_BUILD_TYPECHECK=0
-RUN npm run build
-RUN npm prune --omit=dev && rm -rf packages/shared/node_modules .next/cache
-# Turbopack links each server-external package it resolved from shared code
-# (e.g. @node-rs/argon2, imported by packages/shared's auth) at
-# packages/shared/node_modules — just deleted. Point those links at the app's
-# own copy, and fail the build on any link left dangling: production served
-# 500 on /setup and /api/auth/login when one did (19 Oct 2026).
-RUN set -e; for l in $(find .next/node_modules -type l 2>/dev/null); do \
-      t=$(readlink "$l"); \
-      case "$t" in *packages/shared/node_modules/*) \
-        pkg=${t#*packages/shared/node_modules/}; \
-        [ -d "node_modules/$pkg" ] || { echo "dangling: $l -> $t (no node_modules/$pkg)"; exit 1; }; \
-        ln -sfn "/app/node_modules/$pkg" "$l"; echo "relinked $l -> /app/node_modules/$pkg";; \
-      esac; \
-    done; \
-    bad=$(find .next/node_modules -type l ! -exec test -e {} \; -print 2>/dev/null); \
-    [ -z "$bad" ] || { echo "dangling links: $bad"; exit 1; }
+RUN pnpm run build
+# The runtime tree, by the suite's one recipe: Next's standalone server, plus every package
+# the other commands import (read from their sources with esbuild, copied whole with what
+# they depend on). The other commands are the compose file's (`npm run db:migrate`, `npm run
+# engine`), the two worker threads the engine starts by path (lib/ai/audio-worker.ts and
+# lib/recording/import-worker.ts, which load mpg123-decoder's wasm) and what an operator runs
+# in the container (`scripts/`, the compose smoke's scripts/smoke/audio-worker.ts). tsx is
+# named because commands run it and no source imports it. What it leaves out: typescript,
+# vitest, playwright, tailwind, every @types package, Next's compiler binaries and
+# packages/shared's build-only install.
+#
+# The loop that used to be here re-pointed .next/node_modules links (Turbopack's hashed links
+# into packages/shared/node_modules) at the app's copy after that folder was deleted. With
+# standalone output Next copies each traced external into .next/standalone/node_modules
+# itself, so nothing links into packages/shared/node_modules at run time, and the recipe
+# fails the build on a link it cannot resolve.
+RUN node packages/shared/src/build/runtime-image.mjs --out /runtime \
+      --entry 'scripts/*.{ts,mjs,cjs}' --entry scripts/smoke/audio-worker.ts \
+      --entry lib/worker/engine-start.ts --entry lib/ai/audio-worker.ts \
+      --entry lib/recording/import-worker.ts --package tsx
 
-# The build folder without node_modules, which has a layer of its own in the runner.
-FROM build AS app-files
-RUN rm -rf node_modules
-
-FROM node:22-alpine@sha256:0e1754758c2df4cfa3e68d59e2e1b7374bb7fd9ea6328eaaacf15cc934af8202 AS runner
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS runner
 WORKDIR /app
-ENV NODE_ENV=production
-# `npm run` would otherwise ask the registry for a newer npm on every start.
-ENV NPM_CONFIG_UPDATE_NOTIFIER=false
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    NPM_CONFIG_UPDATE_NOTIFIER=false
+# Next's standalone server binds to $HOSTNAME, which Docker sets to the container's own name.
+ENV HOSTNAME=0.0.0.0
 # Review F2 C1/I6: a uid no other product's image has. Every other runtime
 # user on the box is Alpine's first free system uid (100); a shared uid is one
 # more thing between containers that nothing needs. Pinned, so a host directory
@@ -83,10 +83,12 @@ RUN addgroup -S -g 10420 cape && adduser -S -u 10420 -G cape cape
 # (review F2 I1); a named volume starts with this directory's owner and mode.
 RUN mkdir /data /run/cape && touch /data/.cape-volume \
     && chown -R cape:cape /data /run/cape && chmod 700 /run/cape
-# Dependencies first: this layer changes only with the lockfile, so a source change
-# neither rebuilds nor re-pulls it.
-COPY --from=prod-deps --chown=cape:cape /app/node_modules ./node_modules
-COPY --from=app-files --chown=cape:cape /app ./
+# Dependencies first: this layer changes only when the lockfile or what the commands import
+# does, so a source change neither rebuilds nor re-pulls it.
+COPY --from=build --chown=cape:cape /runtime/node_modules ./node_modules
+# The app: its sources (the engine, the workers and the scripts run from them through tsx),
+# then the standalone server and .next/static, and a package.json whose `start` is `node server.js`.
+COPY --from=build --chown=cape:cape /runtime/app ./
 # The stamps come last, and nothing that runs goes below them: they change on every
 # commit, so a RUN after them would rebuild, and with it every layer that follows.
 # Build provenance: the commit this image was built from, surfaced by

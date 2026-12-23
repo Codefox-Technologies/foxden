@@ -55,13 +55,17 @@ export async function probeHealth(
   }
 }
 
-/** What "healthy" means, once: a 2xx whose JSON body says `ok: true`. Every
- * product's readiness route answers `{ok:true,version}` at 200 and `{ok:false}`
- * at 503 (`packages/shared/src/http/health.ts`, Arctic, Corsac, Pampas), so the
- * body check costs a real product nothing; what it refuses is a 200 from
- * something that is not the product: a proxy's page, a placeholder on the port. */
+/** What "healthy" means, once: a 2xx whose JSON body says so. The shared readiness route answers `{ok:true,version}`
+ * at 200 and `{ok:false}` at 503 (`packages/shared/src/http/health.ts`, Arctic, Corsac, Pampas); a product with its own
+ * controller may answer `{status:"ok",version,...}` at 200. Both read as up, so the body check costs a real product
+ * nothing; what it refuses is a 200 from something that is not the product: a proxy's page, a placeholder on the
+ * port. */
+export function bodyHealthy(body: Record<string, unknown> | null): boolean {
+  return body?.ok === true || body?.status === "ok";
+}
+
 export function isHealthy(answer: HealthAnswer): boolean {
-  return answer.ok && answer.body?.ok === true;
+  return answer.ok && bodyHealthy(answer.body);
 }
 
 export interface WaitHealthyOptions {

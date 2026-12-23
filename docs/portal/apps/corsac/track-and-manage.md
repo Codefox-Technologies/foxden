@@ -20,10 +20,9 @@ it or delete it.
 
 ## See where every document stands
 
-Open **Documents**. The figures at the top count what is **Out for signature**, **Completed**, in **Drafts** and
-**Declined**; select one to list only those. **Filter** narrows the list by **Owner** (for people who can manage
-Corsac), **Sharing** and **Status**, and **Test documents** shows test documents, which the list hides.
-The **Audit trail** beside the list shows the latest events across your documents.
+Open **Documents**. The tabs above the list show one status at a time, each with its count; **Archived** is the
+last one. People who can manage Corsac can narrow the list by **Owner**, and **Test documents** shows test documents,
+which the list hides.
 
 A document's status is one of:
 
@@ -60,9 +59,8 @@ Open the menu on the signer's card:
 - **Resend invite** emails them the invitation again. A resend counts toward the reminders they get.
 - **Copy signing link** copies their personal link, so you can send it yourself by chat or another email.
 
-Corsac also sends reminders by itself, on the schedule set when the document was sent. Where the sender left the
-reminder fields blank, Corsac uses the company's current defaults, so a change on the **Signing** settings page
-applies to documents already out. In a document signed in order, only the person whose turn it is is reminded, and
+Corsac also sends reminders by itself, on your company's schedule. A change on the **Signing** settings page
+applies to documents already out, except one whose schedule was set through the API or an assistant. In a document signed in order, only the person whose turn it is is reminded, and
 the owner's own signer card never is.
 
 If the signer was given an access code and lost it, select **Reset access code** on their card and type a new one.
@@ -92,7 +90,7 @@ document as voided. Everyone who was invited gets a notice by email that it was 
 
 A document that is not out for signature can be put away or removed. Void it first if it is.
 
-- **Archive** takes it out of your lists. Find it again with **View archive** on **Documents**, and select
+- **Archive** takes it out of your lists. Find it again under **Archived** on **Documents**, and select
   **Restore** to put it back.
 - **Delete** removes it from Corsac for good, after you confirm with **Delete permanently**. A completed document's
   signers keep their copy, and its verify link keeps working.
@@ -120,6 +118,10 @@ The card shows **Not emailed** while mail is off on the server. Use **Copy signi
 Once mail is on, use **Resend invite** for anyone still marked **Not emailed**. If mail is on and the card shows
 **Waiting**, ask them to check their spam folder, then resend.
 
+If the card says the address **bounced before**, Corsac no longer emails it, on any document, and **Resend invite** is
+refused. Once the address works, select **Allow this address again** on the card, then resend. An address whose reader
+reported an email as spam cannot be allowed again: use **Copy signing link** instead.
+
 ### A signer cannot get past the email code
 
 The code cannot arrive while mail is off, so a copied link stops at the code step. Ask whoever runs the server to
@@ -129,6 +131,11 @@ The code cannot arrive while mail is off, so a copied link stops at the code ste
 
 `Void this document before deleting it` (or archiving it): the document is out for signature and signers still
 hold links. Void it first.
+
+### The document says something did not finish
+
+Corsac tried several times to send an email, seal the document or tell another system, and stopped. Select **Try
+again** on the document's page. If it comes back, ask whoever runs the server to read its log.
 
 ### The sealed document says the timestamp failed
 

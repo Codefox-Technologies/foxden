@@ -1,21 +1,9 @@
 /**
- * A quote as the suite renderer prints it (packages/renderer, AGENTS.md "PDFs
- * and printed documents"): one HTML document that needs nothing from anywhere.
- *
- * It is the page at `/quotes/<id>` without its toolbar and its pencils: the
- * same rows (`loadQuoteDocument`), the same words (`quoteDocument` in the
- * message catalogue), the same elements in the same order, wearing the same
- * class names, and the page's own stylesheet (`quote.module.css`) read in as
- * it is, so a change to how a quote looks is made once. It is a string rather
- * than the page's JSX because a route handler cannot render React to markup
- * under Next (`react-dom/server` is refused in the server layer). Every class
- * name here must exist in the stylesheet.
- *
- * Every piece of text is escaped. The logo is the only image and arrives as a
- * `data:` URL (`fetchQuoteLogo`, then `resolvePrintBrand`); a content security
- * policy allowing nothing from the network heads the page, after the
- * renderer's own network and its browser's refusals. The output is a function
- * of its input alone: the same quote prints the same bytes.
+ * The page at `/quotes/<id>` as one HTML document that needs nothing from anywhere: the same elements,
+ * words and class names, with the page's own stylesheet (`quote.module.css`) read in, so every class name
+ * here must exist there. A string, because a route handler cannot render React to markup under Next. Every
+ * piece of text is escaped. The logo is the only image, a `data:` URL, and a content security policy
+ * refuses the network. The same quote prints the same bytes.
  */
 import { readFileSync } from "node:fs";
 import { sniffImageType as sniffSharedImageType } from "@codefox/shared/files/logo.ts";
@@ -25,18 +13,18 @@ import { printAccentCss, type PrintBrand } from "@codefox/shared/render/brand";
 import { formatCentimes } from "@/common/money";
 import { formatDate } from "@/components/ui";
 import { safeGet } from "@/modules/brand-kit/scrape";
+import type { SignerBox } from "@/modules/integrations/corsac/client";
 import type { QuoteSection } from "@/modules/settings/quote-layout";
 import { documentStatus, quoteColumns, trimPercent, trimQuantity, type QuoteDocument } from "./quote-document";
 
 export type Translate = (key: string, values?: Record<string, string | number>) => string;
 
-/** What one render may take: a quote is a few pages, and the renderer refuses past these. */
+/** What one render may take: the renderer refuses past these. */
 export const QUOTE_RENDER = { timeoutMs: 30_000, maxPages: 100, maxBytes: 10 * 1024 * 1024 } as const;
 
-/** The policy at the head of the page: nothing from the network, images and fonts only as `data:`. */
+/** Nothing from the network; images and fonts only as `data:`. */
 const QUOTE_CSP = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:";
 
-/** The tokens the stylesheet names (brand, Fennec's accent and neutrals, the chassis) and the stylesheet itself. */
 interface QuotePrintStyles {
   tokens: string;
   sheet: string;
@@ -44,7 +32,6 @@ interface QuotePrintStyles {
 
 const read = (file: string) => readFileSync(path.join(process.cwd(), file), "utf8");
 let styles: QuotePrintStyles | undefined;
-/** Read once per process, from the files the page itself imports (globals.css, quote.module.css). */
 export function quotePrintStyles(): QuotePrintStyles {
   return (styles ??= {
     tokens: ["packages/brand/dist/core.css", "packages/brand/dist/product-fennec.css", "packages/brand/css/den.css"].map(read).join("\n"),
@@ -53,10 +40,9 @@ export function quotePrintStyles(): QuotePrintStyles {
 }
 
 /**
- * What the root layout and globals.css give the page and a bare document lacks:
- * the faces (installed in the renderer's image), the heading rule, margins
- * Tailwind's preflight zeroes, globals.css's print rules for `.quote-doc`, and
- * the one Tailwind utility the sheet wears (the seller's lines).
+ * What the root layout and globals.css give the page and a bare document lacks: the faces (installed in
+ * the renderer's image), the heading rule, zeroed margins, the print rules for `.quote-doc`, and the one
+ * Tailwind utility the sheet wears.
  */
 const BASE_CSS = `
 :root { --font-heading: var(--brand-font-display), "Sora", sans-serif; --font-mono: var(--brand-font-mono), "Fragment Mono", monospace; }
@@ -68,19 +54,45 @@ h1, h2, h3 { font-family: var(--font-heading); font-weight: 600; }
 .quote-doc tr { break-inside: avoid; }
 .quote-doc thead { display: table-header-group; }
 .whitespace-pre-line { white-space: pre-line; }
+.accept { position: relative; height: 150mm; break-before: page; }
+.accept h2 { font-size: 20px; }
+.accept p { margin-top: 4mm; max-width: 150mm; line-height: 1.5; }
+.acceptBox { position: absolute; border-bottom: 1px solid var(--ink); }
+.acceptBox span { position: absolute; top: 100%; left: 0; padding-top: 1.5mm; color: var(--soft); font-size: 11px; }
 `;
+
+/**
+ * Where the acceptance page's boxes stand, in mm from the top left of what the page prints: drawn there,
+ * and signed there.
+ */
+const ACCEPTANCE = {
+  name: { left: 0, top: 50, width: 80, height: 10 },
+  signature: { left: 0, top: 75, width: 80, height: 22 },
+  date: { left: 95, top: 87, width: 45, height: 10 },
+} as const;
+const PAPER_MM = { A4: { w: 210, h: 297 }, Letter: { w: 215.9, h: 279.4 } } as const;
+const MARGIN_MM = { top: 16, right: 16, bottom: 18, left: 16 } as const;
+
+/** The same boxes as Corsac takes them: fractions of the last page. */
+export function acceptanceBoxes(paper: PrintBrand["paper"], pages: number): SignerBox[] {
+  const { w, h } = PAPER_MM[paper];
+  return (["name", "signature", "date"] as const).map((type) => {
+    const box = ACCEPTANCE[type];
+    return { type, page: pages, x: (MARGIN_MM.left + box.left) / w, y: (MARGIN_MM.top + box.top) / h, w: box.width / w, h: box.height / h };
+  });
+}
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 interface QuotePrintInput {
+  toSign?: boolean;
   doc: QuoteDocument;
   brand: PrintBrand;
   t: Translate;
   styles: QuotePrintStyles;
 }
 
-/** The quote's page, as the renderer prints it. */
-export function quotePrintHtml({ doc, brand, t, styles }: QuotePrintInput): string {
+export function quotePrintHtml({ doc, brand, t, styles, toSign = false }: QuotePrintInput): string {
   const { quote, taxLabel, sellerDetails, layout, context } = doc;
   const { rateOf, shows } = quoteColumns(doc);
   const money = (centimes: string) => esc(formatCentimes(centimes, quote.currency, { padCents: true }));
@@ -165,6 +177,20 @@ export function quotePrintHtml({ doc, brand, t, styles }: QuotePrintInput): stri
     }
   };
 
+  const acceptance = () => {
+    const box = (key: keyof typeof ACCEPTANCE, label: string) => {
+      const { left, top, width, height } = ACCEPTANCE[key];
+      return `<div class="acceptBox" style="left:${left}mm;top:${top}mm;width:${width}mm;height:${height}mm"><span>${esc(t(label))}</span></div>`;
+    };
+    const quoteDate = quote.quoteDate ? formatDate(quote.quoteDate) : t("dateAbove");
+    return [
+      `<section class="accept"><h2>${esc(t("sign.heading", { number: number ?? "" }))}</h2>`,
+      p(t("sign.accepts", { number: number ?? "", date: quoteDate, customer: context?.companyName ?? attention, total: formatCentimes(quote.grandTotalCentimes, quote.currency, { padCents: true }) })),
+      box("name", "signName"), box("signature", "signSignature"), box("date", "signDate"),
+      `</section>`,
+    ].join("");
+  };
+
   const title = number !== null ? `${t("title")} ${number}` : t("title");
   const foot = t("allAmounts", { currency: quote.currency, date: quote.quoteDate ? formatDate(quote.quoteDate) : t("dateAbove") });
   return [
@@ -178,47 +204,42 @@ export function quotePrintHtml({ doc, brand, t, styles }: QuotePrintInput): stri
     `<header class="letterhead"><div class="seller" data-seller="">${seller}</div>`,
     `<div class="heading"><h1>${esc(t("title"))}</h1><dl class="meta">${meta}</dl></div></header>`,
     `<section class="parties">${parties}</section>`,
-    layout.sections.map(section).join(""),
+    layout.sections.filter((s) => !(toSign && s === "signature")).map(section).join(""),
     `<footer class="foot"><span>${esc(foot)}</span></footer>`,
+    toSign ? acceptance() : "",
     `</main>`,
     `</body></html>`,
     "",
   ].join("\n");
 }
 
-/** The paper and the page number on every page, as globals.css's `@page` sets them for Print, in the sheet's soft ink. */
+/** The paper and page number, as globals.css's `@page` sets them for Print. */
 export function quotePrintPage(brand: PrintBrand, styles: QuotePrintStyles): RenderPage {
   const style = `${styles.tokens}\n.f { box-sizing: border-box; width: 100%; padding: 0 16mm; text-align: right; color: color-mix(in srgb, var(--brand-fennec-ink-light) 62%, var(--brand-fennec-surface-light)); font-family: var(--brand-font-body), "Source Sans 3", sans-serif; font-size: 8pt; }`;
   return {
     size: brand.paper,
-    margin: { top: 16, right: 16, bottom: 18, left: 16 },
+    margin: MARGIN_MM,
     header: "<span></span>",
     footer: `<style>${style}</style><div class="f"><span class="pageNumber"></span> / <span class="totalPages"></span></div>`,
   };
 }
 
 /**
- * A logo at most this heavy is written in; a heavier one prints no logo. A cap on a fetch from the brand's own
- * https link, not on an upload, so it is looser than the suite's upload default (`LOGO_MAX_BYTES` in
- * `@codefox/shared/files/logo.ts`): it only bounds what this server reads.
+ * A heavier logo is not printed. It bounds a fetch from the brand's own link, not an upload, so it is
+ * looser than the suite's upload default.
  */
-export const LOGO_MAX_BYTES = 2 * 1024 * 1024;
+const LOGO_MAX_BYTES = 2 * 1024 * 1024;
 const LOGO_TIMEOUT_MS = 5_000;
 
-/**
- * The image's real type from its first bytes: PNG, JPEG or WebP, else what it is not. Never the server's word.
- * The suite's one sniff (`@codefox/shared/files/logo.ts`).
- */
-export function sniffImageType(bytes: Uint8Array): string {
+/** From its first bytes, never the server's word. */
+function sniffImageType(bytes: Uint8Array): string {
   return sniffSharedImageType(bytes) ?? "application/octet-stream";
 }
 
 /**
- * The brand's logo (`brands.logoUrl`, an https link) fetched on the server, for
- * `resolvePrintBrand` to write in or drop: the renderer fetches nothing. Through
- * the brand kit's `safeGet` (public addresses only, every redirect checked),
- * capped in size and time. Null for no link, a refused fetch or one over the cap;
- * the type is sniffed, so an SVG served as PNG is still SVG, and dropped.
+ * Fetched here because the renderer fetches nothing. Through the brand kit's `safeGet` (public addresses
+ * only, every redirect checked), capped in size and time. Null for no link, a refused fetch or one over
+ * the cap; the type is sniffed, so an SVG served as PNG is still SVG, and dropped.
  */
 export async function fetchQuoteLogo(
   url: string | null | undefined,
@@ -234,7 +255,7 @@ export async function fetchQuoteLogo(
   return { bytes, type: sniffImageType(bytes) };
 }
 
-/** A download name from the quote's number: letters, digits, dot, dash and underscore only. */
+/** Letters, digits, dot, dash and underscore only. */
 export function quotePdfFileName(doc: Pick<QuoteDocument, "quote">): string {
   const n = doc.quote.quoteNo !== null ? `${doc.quote.quotePrefix}${doc.quote.quoteNo}` : "";
   const safe = n.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");

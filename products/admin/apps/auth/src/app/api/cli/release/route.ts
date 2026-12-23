@@ -6,17 +6,8 @@ import { latestRelease, redeemInstallCode, ReleaseUnavailable } from "@/modules/
 import { bearer } from "@/app/api/cli/whoami/route";
 
 /**
- * `GET /api/cli/release` — which release is current.
- *
- * `install.sh` and `foxden self-update` both need to resolve a tag before they
- * can ask for bytes, and neither has a GitHub credential any more. Same two
- * credentials as the download route and the same refusal, because "what is the
- * newest version" is not something to answer for strangers either: it names
- * our release cadence and confirms the repository exists.
- *
- * A CLI token is checked first. An install code SPENDS one use here (see
- * the comment at the redemption below) — max_uses is sized for the lookup
- * plus the four asset downloads that follow it.
+ * Same credentials and same refusal as the download route: the newest version names our release cadence. An
+ * install code SPENDS one use here; max_uses is sized for this lookup and the four downloads after it.
  */
 export const dynamic = "force-dynamic";
 
@@ -35,10 +26,6 @@ export async function GET(request: Request) {
   if (token) {
     authorized = (await validateCliToken(db, token)) !== null;
   } else if (code) {
-    // Redeem-and-refund would be a lie in the audit trail, so this route
-    // deliberately checks the code the cheap way: it spends a use, because a
-    // caller that asks for the tag is about to ask for four assets anyway and
-    // max_uses is sized for exactly that sequence.
     authorized = (await redeemInstallCode(db, code, ip)) !== null;
   }
 

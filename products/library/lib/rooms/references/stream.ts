@@ -1,12 +1,6 @@
 /**
- * A reference's bytes for one response: asked of the source, fetched, checked against the
- * pinned SHA-256 (./deliver.ts), and handed to lib/rooms/http.ts, which streams them through the rooms origin into
- * the room's PDF viewer, stamped when the item says so. They live in memory for that one response: nothing here
- * writes to the file store or the database but a refusal's code.
- *
- * What is remembered, for the life of the process, is what the bytes say about themselves and nothing of their
- * content: whether they are a PDF (so the item's page draws the viewer or offers the download) and a PDF's page
- * count (so a beat's per-page reading time is kept, lib/rooms/visits/parts.ts), keyed by the pinned hash.
+ * The bytes live in memory for one response and are never written. Only whether they are a PDF, and its
+ * page count, is remembered, by the pinned hash.
  */
 import type { OutsiderDenial } from "@codefox/shared/contracts/outsider-delivery.ts";
 import type { DbOrTx } from "@/lib/db/client";

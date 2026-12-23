@@ -1,9 +1,4 @@
-/**
- * What a search result says beside its match (the search page): the page it sits under, and who wrote its newest
- * version. Read for the hits the search already found, and again under the reader's own rights: a page they cannot
- * open is absent, whatever id was asked for. A page and the page above it are in one space, so a reader of one reads
- * the other's title.
- */
+/** Read again under the reader's own rights: a page they cannot open is absent, whatever id was asked for. */
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { DbOrTx } from "@/lib/db/client";
@@ -33,8 +28,7 @@ export async function hitDetails(db: DbOrTx, viewer: Viewer, ids: readonly strin
   return new Map(rows.map((r) => [r.id, { parent: r.parentId && r.parentTitle != null ? { id: r.parentId, title: r.parentTitle } : null, by: r.by, ai: r.channel === "mcp" }]));
 }
 
-/** The words of a search as they may show in a title: letters and digits, two or more, each once. */
-export function titleWords(q: string): string[] {
+function titleWords(q: string): string[] {
   return [...new Set((q.slice(0, 500).toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? []).filter((w) => w !== "or"))];
 }
 

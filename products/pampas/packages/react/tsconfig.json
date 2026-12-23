@@ -14,7 +14,9 @@
     // fields/Signature.tsx reaches the shared signature stack through the
     // committed packages/shared symlink, and that package's internal
     // specifiers name the files that actually exist (`./ink-trim.ts`).
-    "allowImportingTsExtensions": true
+    "allowImportingTsExtensions": true,
+    // TypeScript 7 no longer loads every @types package by default; the tests read node:zlib and friends.
+    "types": ["node"]
   },
   "include": ["src", "test"]
 }

@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { FileDrop, FileList, ImageUpload } from '@brand/react/FileDrop';
 import { Attachment } from '@brand/react/Attachment';
 import { CodeBlock, CodeText } from '@brand/react/CodeBlock';
-import { AudioPlayer, Waveform } from '@brand/react/AudioPlayer';
+import { Waveform } from '@brand/react/AudioPlayer';
 import { ListEditor } from '@brand/react/ListEditor';
-import { transitionFile, type FileItem } from '@brand/react/file-state';
+import { QrCode } from '@brand/react/QrCode';
+import { type FileItem } from '@brand/react/file-state';
 import { Button } from '@brand/react/controls';
 import { Card, CardBody } from '@brand/react/controls';
 import { Field } from '@brand/react/Form';
@@ -15,6 +16,8 @@ import { markUrl } from '../products';
 import type { PageProps } from './index';
 
 const mb = 1024 * 1024;
+/** A real code's grid (https://l.example.com/open-day?qr=1, level M): a product encodes, the library draws. */
+export const QR_SAMPLE: boolean[][] = (["11111110110010011111101111111","10000010101010110010001000001","10111010010001110010101011101","10111010101010000101001011101","10111010011001000111101011101","10000010011010100001101000001","11111110101010101010101111111","00000000100111100100000000000","10110111010001100110001001011","01111101111100000011111110001","10001111101010101110000100110","01000000101001100010111010001","00001111001100001101000101100","01010101011001010001001000111","00111110110000101111110100111","10110100110011000011000110010","11000110011100001000110111010","01101001101101010100110101110","10111110001010011000010000100","00010101100100000111000010100","01101011100001000110111111100","00000000111001101010100011111","11111110111111001111101011010","10000010111000010001100011010","10111010000000101100111110110","10111010110101110101110111001","10111010101001000000000000101","10000010001111110000101011010","11111110101011011011100010010"] as string[]).map((row) => [...row].map((c) => c === '1'));
 const note = 'data:text/plain;charset=utf-8,Support%20line%20handover%0AConfirm%20the%20delivery%20date%20with%20Marcus.';
 const files: FileItem[] = [
   { id: 'nda', name: 'Mutual NDA, Lumenworks.pdf', size: 246800, type: 'application/pdf', status: 'done' },
@@ -25,59 +28,7 @@ const files: FileItem[] = [
 ];
 const peaks = Array.from({ length: 360 }, (_, i) => (0.08 + Math.abs(Math.sin(i * 0.31) * Math.cos(i * 0.11)) * 0.7) * (i > 145 && i < 205 ? 0.12 : 1));
 
-/** A local, generated tone, explicitly labelled as demonstration audio.
- * No remote media or endpoint is needed to exercise the native transport.
- */
-function toneSample() {
-  const rate = 8000, seconds = 14, samples = rate * seconds, data = new Uint8Array(44 + samples * 2), view = new DataView(data.buffer);
-  const word = (offset: number, text: string) => [...text].forEach((letter, index) => { data[offset + index] = letter.charCodeAt(0); });
-  word(0, 'RIFF'); view.setUint32(4, 36 + samples * 2, true); word(8, 'WAVE'); word(12, 'fmt ');
-  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true); view.setUint32(24, rate, true);
-  view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true); word(36, 'data'); view.setUint32(40, samples * 2, true);
-  const amplitudes = Array.from({ length: 360 }, () => 0);
-  for (let index = 0; index < samples; index++) {
-    const t = index / rate, envelope = Math.min(1, t * 6, (seconds - t) * 6) * (0.25 + 0.75 * Math.abs(Math.sin(t * 1.7)));
-    const value = Math.sin(t * Math.PI * 2 * 220) * 0.12 * envelope;
-    view.setInt16(44 + index * 2, value * 32767, true);
-    const bucket = Math.floor(index / samples * amplitudes.length);
-    amplitudes[bucket] = Math.max(amplitudes[bucket], Math.abs(value));
-  }
-  let binary = '';
-  for (const byte of data) binary += String.fromCharCode(byte);
-  return { src: `data:audio/wav;base64,${btoa(binary)}`, peaks: amplitudes };
-}
-let tone: ReturnType<typeof toneSample> | undefined;
-function SamplePlayer({ label, disabled, defaultTime = 0 }: { label: string; disabled?: boolean; defaultTime?: number }) {
-  const sample = tone ??= toneSample();
-  return <AudioPlayer label={label} src={sample.src} peaks={sample.peaks} duration={14} disabled={disabled} defaultTime={defaultTime} />;
-}
 
-function UploadDemo() {
-  const [items, setItems] = useState<FileItem[]>([]), timers = useRef<ReturnType<typeof setInterval>[]>([]), sequence = useRef(0);
-  useEffect(() => () => timers.current.forEach(clearInterval), []);
-  const upload = (item: FileItem) => {
-    let progress = 0;
-    setItems(current => current.map(row => row.id === item.id ? transitionFile(row.status === 'failed' ? transitionFile(row, { type: 'retry' }) : row, { type: 'start' }) : row));
-    const timer = setInterval(() => {
-      progress += 20;
-      setItems(current => current.map(row => row.id === item.id ? transitionFile(row, progress >= 100 ? { type: 'done' } : { type: 'progress', value: progress }) : row));
-      if (progress >= 100) { clearInterval(timer); toast(`${item.name} uploaded`, { tone: 'success' }); }
-    }, 350);
-    timers.current.push(timer);
-  };
-  const busy = items.some(file => file.status === 'uploading');
-  return <div style={{ display: 'grid', gap: 16 }}>
-    <FileDrop label="Add documents to Northwind" accept=".pdf,.txt,.csv,image/*" maxSize={25 * mb} multiple uploading={busy} onFiles={selected => {
-      const next: FileItem[] = selected.map(file => ({ id: `preview-${++sequence.current}`, name: file.name, size: file.size, type: file.type, status: 'queued' }));
-      setItems(current => [...current, ...next]); next.forEach(upload);
-    }} />
-    <FileList files={items} onRemove={file => setItems(current => current.filter(row => row.id !== file.id))} onRetry={upload} disabled={busy} />
-  </div>;
-}
-function RetryDemo() {
-  const [items, setItems] = useState(files);
-  return <FileList files={items} onRetry={file => setItems(current => current.map(row => row.id === file.id ? transitionFile(row, { type: 'retry' }) : row))} onRemove={file => setItems(current => current.filter(row => row.id !== file.id))} />;
-}
 function NativeFileForm() {
   const [result, setResult] = useState('');
   return <form style={{ display: 'grid', gap: 12 }} onSubmit={event => {
@@ -135,7 +86,6 @@ export function FilesKitPage({ product, v9 }: PageProps) {
     </InUse>
     <Section title="FileDrop" lede="Takes files from a picker, a paste or a drop, and checks their type and size before they upload. The picker still works without JavaScript.">
       <div className="sr-grid">
-        <Specimen caption="Drop, paste or pick; simulated streaming progress"><UploadDemo /></Specimen>
         <Specimen caption="CSV feeding a mapping step"><CsvDemo /></Specimen>
         <Specimen caption="Required, native form submission and reset"><NativeFileForm /></Specimen>
         {['hover', 'focus', 'pressed'].map(state => <Specimen key={state} caption={`Choose files, ${state}`}><Force state={state}><FileDrop label={`${state === 'hover' ? 'Contract drafts' : state === 'focus' ? 'Signed copies' : 'Delivery receipts'}`} accept="application/pdf" multiple /></Force></Specimen>)}
@@ -147,8 +97,14 @@ export function FilesKitPage({ product, v9 }: PageProps) {
         <Specimen caption="Long label in a narrow frame"><div style={{ width: '100%', maxWidth: 260 }}><FileDrop label="Add the signed agreement and all supporting schedules for the Northwind renewal" multiple /></div></Specimen>
       </div>
     </Section>
+    <Section title="QrCode" lede="A QR code drawn from its grid of modules: dark on white whatever the theme, with the quiet zone a scanner needs. The product encodes the address and offers the files to download beside it.">
+      <div className="sr-grid">
+        <Specimen caption="Beside its downloads, named for what it opens"><QrCode modules={QR_SAMPLE} label="QR code for l.example.com/open-day" /></Specimen>
+        <Specimen caption="Small, in a row's dialog"><QrCode modules={QR_SAMPLE} label="QR code for l.example.com/open-day" size={120} /></Specimen>
+      </div>
+    </Section>
     <Section title="FileList" lede="Files on their way up and after, each with its status: queued, uploading, done or failed. A failed file offers a retry.">
-      <div className="sr-grid"><Specimen wide caption="Every upload state, remove and retry"><RetryDemo /></Specimen><Specimen caption="Empty"><FileList files={[]} /></Specimen><Specimen caption="Actions disabled"><FileList files={[files[3]]} disabled onRemove={() => {}} onRetry={() => {}} /></Specimen><Specimen caption="Long file name, narrow width"><div style={{ width: '100%', maxWidth: 260 }}><FileList files={[files[1], files[3]]} /></div></Specimen></div>
+      <div className="sr-grid"><Specimen caption="Empty"><FileList files={[]} /></Specimen><Specimen caption="Actions disabled"><FileList files={[files[3]]} disabled onRemove={() => {}} onRetry={() => {}} /></Specimen><Specimen caption="Long file name, narrow width"><div style={{ width: '100%', maxWidth: 260 }}><FileList files={[files[1], files[3]]} /></div></Specimen></div>
     </Section>
     <Section title="ImageUpload" lede="Chooses one image, such as a workspace logo or a profile photo, and previews it before it is saved. It can be square or round.">
       <div className="sr-grid"><Specimen caption="Empty company logo"><ImageUpload label="Workspace logo" name="logo" maxSize={2 * mb} /></Specimen>
@@ -185,16 +141,6 @@ export function FilesKitPage({ product, v9 }: PageProps) {
         <Specimen caption="A key named in a hint"><p><CodeText text="Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` once for the whole suite." /></p></Specimen>
         <Specimen caption="A stray backtick stays text"><p><CodeText text="Rename the field `notes to something shorter." /></p></Specimen>
         <Specimen caption="Long command, narrow column"><div style={{ width: '100%', maxWidth: 240 }}><p><CodeText text="Then run `foxden config set ANTHROPIC_API_KEY` and restart Admin." /></p></div></Specimen>
-      </div>
-    </Section>
-    <Section title="AudioPlayer" lede="Plays a call or meeting recording over its waveform, so people can listen and seek. Every player on this page plays a quiet generated tone.">
-      <div className="sr-grid"><Specimen wide caption="Live transport, a generated 14-second tone"><SamplePlayer label="Support call with Northwind Outdoor, 15 Oct" /></Specimen>
-        <Specimen caption="Disabled transport"><SamplePlayer label="Recording held for legal review" disabled /></Specimen>
-        <Specimen caption="A starting position"><SamplePlayer label="Returns call, from where you stopped" defaultTime={5} /></Specimen>
-        <Specimen caption="Missing source"><AudioPlayer label="Recording not yet imported" src="" /></Specimen>
-        <Specimen caption="Failed media source"><AudioPlayer label="Unavailable recording" src="data:audio/wav;base64,AA==" /></Specimen>
-        <Specimen caption="Narrow recording"><div style={{ width: '100%', maxWidth: 260 }}><SamplePlayer label="Call handover between Priya Raman and Marcus Ellery, Daventry warehouse" /></div></Specimen>
-        {['hover', 'focus', 'pressed'].map(state => <Specimen key={state} caption={`Transport, ${state}`}><Force state={state}><SamplePlayer label={`Delivery call, ${['Monday', 'Tuesday', 'Wednesday'][['hover', 'focus', 'pressed'].indexOf(state)]}`} /></Force></Specimen>)}
       </div>
     </Section>
     <Section title="Waveform" lede="The shape of a recording, showing what has played and where the playhead is. When it cannot seek, it is a picture with a name.">

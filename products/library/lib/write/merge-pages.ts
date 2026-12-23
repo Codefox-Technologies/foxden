@@ -1,27 +1,9 @@
 /**
- * Merging one page into another (design §7.3, release 3; `merge_pages`): an AI folds a doc it read into another
- * doc it read, in one call, and leaves no stub. In ONE transaction, after every page it touches is locked (in
- * ascending id, lib/doc/log.ts' order) and then the space's tree lock:
- *
- * 1. Both pages' versions are the ones the caller read (`baseVersion`, `intoBaseVersion`), or it is refused
- *    `stale-base` with both current versions; a retry with the same key is answered from its receipt.
- * 2. The page it goes into gets a new version through the write path (`writePage`, channel `mcp`, with the
- *    session): its own text with the other's folded in (lib/write/fold.ts), appended or under a heading, and in it
- *    every link to the page merged away pointed at itself.
- * 3. The pages under the merged page move to the end of the other's children; then it goes to the trash (never
- *    deleted: it can be restored for `TRASH_DAYS`), keeping its key there, which a keyed save then makes anew.
- * 4. Its title and aliases become aliases of the other page, so `[[Old title]]` anywhere still resolves (0006's
- *    trigger claims every link that named it as the trash took it).
- * 5. Each page linking to it that the caller can read is rewritten to link to the other page, as a version in the
- *    session where the caller's saves land (title links only where every reader of the linking page can read the
- *    other page, as a rename's rewrite does, lib/links/rename.ts), and, where they do not, as a proposal only when it
- *    links by address (a title link already resolves through the alias). One that is neither is named.
- * 6. An audit row (`page.merged`, with the session) says what moved, so reverting the session undoes the merge as
- *    one: `undoMerge` brings the page back from the trash, puts its pages under it again and takes its names off the
- *    other page, while the revert takes the session's versions out as it does any other's.
- *
- * Both pages are docs in one space where the caller's AI writes land directly: a merge trashes a page and moves its
- * links, which no proposal can do, so where AI only proposes it is refused, saying what would let it.
+ * One transaction, after every page it touches is locked in ascending id and then the space's tree lock.
+ * The merged page goes to the trash, never deleted, and its names become aliases of the other, so old
+ * links resolve. A title link is rewritten only where every reader of the linking page can read the other
+ * page. Refused where AI only proposes, since no proposal can trash a page. The `page.merged` audit row is
+ * what `undoMerge` reads.
  */
 import { createHash } from "node:crypto";
 import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
@@ -47,9 +29,7 @@ export type Merger = Viewer & Actor;
 
 export interface MergeInput {
   person: Merger;
-  /** The page folded in, which goes to the trash. */
   pageId: string;
-  /** The page it is folded into, which keeps its title. */
   intoPageId: string;
   baseVersion: number;
   intoBaseVersion: number;
@@ -68,7 +48,6 @@ export interface Merged {
   outcome: "version" | "merged" | "clash" | "unchanged";
   mergedPageId: string;
   mergedTitle: string;
-  /** The names the other page answers to now that it did not before. */
   aliases: string[];
   /** The heading the text sits under, or null when it was appended. */
   heading: string | null;
@@ -106,20 +85,13 @@ const KEY_REUSED: MergeRefusal = {
 };
 
 /** The words for a merge where the caller's AI writes are proposals: what stops it, and what would let it. */
-export const MERGE_PROPOSALS_ONLY =
+const MERGE_PROPOSALS_ONLY =
   "This space takes AI edits as proposals for a person to review, and a merge cannot be one: it trashes a page and moves its links, which a proposal cannot do. " +
   'Propose the merged text with save_page on the page it goes into, and ask a person to merge them; or ask a manager of this space to switch on "AI edits save at once" in its settings.';
 
-/**
- * Whether an AI's change to pages lands in this space as the screen's change would (§8.3): the caller may edit pages
- * there, and its saves land as versions. Release 3's tree changes (lib/mcp/reorganise.ts) and the merge ask it.
- */
 export const aiChangesLand = (space: SpaceView, userId: string): boolean => canEditPages(space) && aiWritesDirectlyIn({ ...space, agents: agentsIn(space) }, userId);
 
-/**
- * Where the space's type lets AI only read (0049): `forbidden` in the write path's words (`aiReadOnlyWords`), asked
- * before the caller's own right as the write path asks it; null where AI may suggest or write.
- */
+/** Asked before the caller's own right. */
 export function aiOnlyReads(space: SpaceView, userId: string): { ok: false; reason: "forbidden"; message: string; who: "admins" } | null {
   if (aiReachIn({ ...space, agents: agentsIn(space) }, userId) !== "read") return null;
   return { ok: false, reason: "forbidden", message: aiReadOnlyWords({ typePlural: space.type?.plural ?? null }), who: "admins" };
@@ -158,11 +130,7 @@ async function namesAlone(tx: Tx, organisationId: string, spaceId: string, page:
   return (await resolveTitles(tx, organisationId, [{ spaceId, title: page.title }])).get(titleKey(spaceId, page.title)) === page.id;
 }
 
-/**
- * `markdown` with the links `which` picks pointed at the other page: an address link at its address, a title link
- * at its title (keeping a space prefix, and an anchor, or else the heading the text went under), or at its address
- * where its title does not name it alone. Null when nothing changed.
- */
+/** At its address where its title does not name it alone. Null when nothing changed. */
 function pointAt(markdown: string, which: (l: ParsedLink) => boolean, to: { id: string; title: string; byTitle: boolean; anchor: string | null }, from: { id: string }): string | null {
   let text = markdown;
   let changed = false;
@@ -383,7 +351,6 @@ export async function mergePages(input: MergeInput, db: Db = getDb()): Promise<M
 }
 
 export interface MergeRecord {
-  /** The page merged away, and the page it went into. */
   pageId: string;
   intoPageId: string;
   intoBase: number;
@@ -421,12 +388,9 @@ async function canComeBack(tx: DbOrTx, person: Merger, pageId: string): Promise<
 }
 
 /**
- * One page of a session's merge, as its revert reaches it (lib/ai-sessions/revert.ts, under that page's lock): the
- * page merged away comes back from the trash, with the pages that were under it, and its names come off the other
- * page, whose links by those names are resolved again (`reverted`); the page it went into is left for its versions'
- * revert (null), unless the merged page cannot come back (purged, past the trash's window, or not the reverter's to
- * restore), when its text stays as it is (`conflict`), so the revert never takes away the only copy of what was
- * merged. With `apply` false it only says what it would do.
+ * Under that page's lock. When the merged page cannot come back, the other page's text stays (`conflict`),
+ * so the revert never takes away the only copy of what was merged. `apply` false only says what it would
+ * do.
  */
 export async function undoMerge(
   tx: Tx,

@@ -4,12 +4,7 @@ import path from "node:path";
 import { sql as dsql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-/**
- * DI A3: the retention sweep serializes with the two writers its eligibility
- * depends on — the tenant's recording policy (including the no-row default)
- * and the recording's legal hold. Each test opens the race the review names:
- * a write landing between the sweep's eligibility check and its unlink.
- */
+/** Each test lands a write between the sweep's eligibility check and its unlink. */
 const gap = vi.hoisted(() => ({ during: null as null | (() => Promise<void>) }));
 vi.mock("node:fs/promises", async importOriginal => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();
@@ -27,11 +22,7 @@ const { putRecordingPolicy } = await import("@/lib/admin/recording-policy");
 let f: Awaited<ReturnType<typeof callFixture>>;
 const ADMIN = "usr_adminxxxxxxxxxxx";
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
-/**
- * Whether a racing write is seen waiting on a lock in this database (true) before `finished()` says it went through
- * (false): a positive proof that it is held, where a fixed sleep only said "not committed yet" (and, under load, could say
- * so of a write nothing held). As worker.int's `waitForLock`.
- */
+/** A positive proof that the lock is held, where a fixed sleep only says "not committed yet". */
 async function waitsOnALock(finished: () => boolean): Promise<boolean> {
   for (let i = 0; i < 250; i++) {
     if (finished()) return false;

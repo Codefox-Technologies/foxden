@@ -267,6 +267,7 @@
     align-items: center;
     gap: 8px 10px;
     min-width: 0;
+    padding: 8px 10px;
   }
   .fx-toolbar-band > :is(.fx-toolbar-grow, .fx-input-wrap) {
     flex: 1 1 220px;
@@ -302,6 +303,66 @@
     font: 500 12px/1 var(--fx-font-body, "Source Sans 3", sans-serif);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+  }
+
+  /* ---------- a model's proposal (studio-2) ----------
+     What a machine wrote for a person's field, block or preview, set apart on
+     a dashed accent edge until the person takes it or leaves it. The head is
+     the machine line's voice; the body is the product's. */
+  .fx-proposal {
+    display: grid;
+    gap: var(--fx-space-2, 8px);
+    min-width: 0;
+    padding: var(--fx-space-3, 12px);
+    border: 1.5px dashed var(--fx-accent-line, var(--fx-line));
+    border-radius: var(--fx-radius-lg, var(--fx-radius));
+    background: var(--fx-accent-soft, var(--fx-surface));
+    color: var(--fx-ink);
+  }
+  .fx-proposal[aria-busy="true"] {
+    opacity: 0.7;
+  }
+  .fx-proposal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--fx-space-2, 8px);
+    min-width: 0;
+  }
+  .fx-proposal-by {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    font-family: var(--fx-instrument-mono, "Fragment Mono", monospace);
+    font-size: var(--fx-text-xs);
+    color: var(--fx-accent-ink, var(--fx-ink-2));
+  }
+  .fx-proposal-by > svg {
+    flex: none;
+    width: 14px;
+    height: 14px;
+  }
+  .fx-proposal-meta {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--fx-space-1, 4px);
+    color: var(--fx-muted);
+    font-size: var(--fx-text-xs);
+    font-variant-numeric: tabular-nums;
+  }
+  .fx-proposal-body {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .fx-proposal-diff {
+    min-width: 0;
+  }
+  .fx-proposal-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--fx-space-2, 8px);
   }
 
   /* ---------- the machine line (7.6) ----------
@@ -636,16 +697,6 @@
   .fx-axis-mark-done > .fx-axis-label > :is(b, small) {
     color: var(--fx-muted);
   }
-  .fx-axis-legend {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 16px;
-    margin: 10px 0 0; margin-inline-start: var(--fx-axis-lane);
-    font-size: 12px;
-    color: var(--fx-muted);
-    font-weight: 500;
-  }
 
   /* A gauge too small for a tag: the fill's end carries an ink tick, "now";
      the quarter mark is the threshold it is read against. */
@@ -794,6 +845,11 @@
     /* Ink-2, not muted: a key cap tints its ground with its own colour, and muted on that ground fell to 4.0:1. */
     color: var(--fx-ink-2, var(--fx-ink));
   }
+  /* A touch screen has no keys to press: Help is what the page shows and the docs. A tablet with a keyboard's
+     trackpad reports hover, so it keeps the sheet. */
+  @media (hover: none) and (pointer: coarse) {
+    .fx-help-section { display: none; }
+  }
   .fx-help-docs {
     margin: 14px 0 0; margin-inline-end: 6px;
     font-size: var(--fx-text-sm);
@@ -912,6 +968,14 @@
     .fx-figures > .fx-figure:only-child { border-radius: calc(var(--fx-radius-lg) - 1px); }
   }
 
+  /* A bare band (FiguresBand `bare`): the figures on the page's ground with only the hairlines between them, no
+     frame, ground or lift, and the first figure of each row starting at the text's edge. */
+  .fx-figures[data-bare] { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+  .fx-figures[data-bare] > .fx-figure:first-child { padding-inline-start: 0; }
+  @container instruments (width < 640px) { .fx-figures[data-bare] > .fx-figure:nth-child(odd) { padding-inline-start: 0; } }
+  @container instruments (width < 420px) { .fx-figures[data-bare]:not([data-pairs]) > .fx-figure:nth-child(n) { padding-inline: 0; } }
+  @container instruments (width < 300px) { .fx-figures[data-bare] > .fx-figure:nth-child(n) { padding-inline: 0; } }
+
   .fx-axis-scroll { min-width: 0; max-width: 100%; overflow-x: auto; border-radius: var(--fx-radius-sm, 4px); }
   /* Inside its own edge: a ring outside a scroll region is clipped by whatever scroller holds it. */
   .fx-axis-scroll:focus-visible {
@@ -941,30 +1005,12 @@
   /* The marker (canon 6, v9.1): the den's one mark for "here". A row, a list
      item or a contents link that is the current one takes the selection wash
      and a 3px bar in the accent at its leading edge, drawn as a shadow so the
-     outline stays focus's alone. Bounded objects (cards, events, thumbnails)
-     keep .fx-selected's edge instead. */
+     outline stays focus's alone. */
   .fx-current {
     background: var(--fx-accent-soft);
     box-shadow: inset 3px 0 0 var(--fx-accent);
   }
   .fx-current:dir(rtl) { box-shadow: inset -3px 0 0 var(--fx-accent); }
-
-  /* The late cell of an overdue row: red means act now (canon 6), so the
-     ruby figure or date with its icon, never a wash across the row. */
-  .fx-late {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    color: var(--fx-danger);
-    font-variant-numeric: tabular-nums;
-    font-weight: 600;
-    font-size: 13px;
-  }
-  .fx-late > svg {
-    flex: none;
-    width: 14px;
-    height: 14px;
-  }
 
   /* A tile's content and foot, and a band's action cell (group 7's figure slots). */
   .fx-figure-content { display: block; min-width: 0; margin-top: 12px; }

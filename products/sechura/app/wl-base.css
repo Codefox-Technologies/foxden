@@ -1,0 +1,153 @@
+/* The product layout and the Phase 1–3 lanes' classes (moved verbatim out of
+   globals.css by design lane DS, so ./sechura-ui.css, imported after it,
+   can restyle them without fighting source order). */
+/* Product layout only: chassis variables, no colour of our own. */
+body {
+  margin: 0;
+  background: var(--fx-ground);
+  color: var(--fx-ink);
+  font-family: var(--sx-font-ui);
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-lh-md);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+/* Lane LO-A: --sx-view-room is the height a board's view has: from where it starts (--sx-view-top, measured by
+   components/views/view-top.ts; the fallback is the usual head's) to the page's foot. Every view's height is this
+   less its own bars, so the board fills the window and no more, whatever the look, description or notice above. */
+.wl-page { --fx-page-py: var(--sx-space-6); --fx-page-px: var(--sx-space-6); padding: var(--fx-page-py) var(--fx-page-px); display: flex; flex-direction: column; gap: 12px; min-width: 0;
+  /* Never under 320: on a phone held sideways the room left was a strip, so there the page scrolls instead. */
+  --sx-view-room: max(320px, calc(100dvh - var(--sx-view-top, 177px) - var(--fx-page-py, 24px))); }
+.wl-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.wl-spacer { flex: 1; }
+.wl-muted { color: var(--fx-muted); }
+.wl-mono { font-family: var(--font-fragment-mono), var(--brand-font-mono), ui-monospace, monospace; font-size: var(--fx-text-sm); }
+.sx-mark { display: block; flex: none; user-select: none; }
+.sx-lockup { display: block; flex: none; user-select: none; overflow: visible;
+}
+.sx-lockup-name { fill: var(--fx-ink); }
+.sx-lockup-desc { fill: var(--fx-accent-ink); }
+/* Codefox's byline and anchor (components/brand/Logo.tsx): the light cut, or the dark one under the dark theme. */
+.sx-byline { display: inline-flex; flex: none; user-select: none; }
+.sx-cf-light { display: block; }
+.sx-cf-dark { display: none; }
+:root.dark .sx-cf-light { display: none; }
+:root.dark .sx-cf-dark { display: block; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .sx-cf-light { display: none; }
+  :root:not([data-theme="light"]) .sx-cf-dark { display: block; }
+}
+/* The quiet foot a portal or public page carries it at (brand.md §1: the firm's brand leads there). */
+.sx-byline-foot { display: flex; justify-content: center; padding: var(--sx-space-6) 0 var(--sx-space-4); }
+
+/* chips and dots */
+.wl-dot { display: inline-block; width: 8px; height: 8px; border-radius: var(--sx-r-pill); background: var(--wl-colour, var(--fx-muted)); flex: none; }
+.wl-chips { display: inline-flex; gap: 4px; flex-wrap: nowrap; overflow: hidden; }
+
+/* board head + view bar */
+.wl-viewbar { display: flex; align-items: center; flex-wrap: wrap; padding: 4px 0 0; border-bottom: 0; gap: 6px; }
+.wl-tabs { display: flex; gap: 2px; flex-wrap: wrap; }
+.wl-tab { display: inline-flex; align-items: center; gap: 6px; padding: 0 var(--sx-space-3); min-height: var(--fx-control-h-sm, 30px); border-radius: var(--sx-r-control); color: var(--fx-muted); text-decoration: none; font-weight: var(--fx-weight-label); font-size: var(--fx-text-ui); border: 1px solid transparent; }
+.wl-tab:hover { color: var(--fx-ink); background: var(--fx-surface-2); }
+.wl-tab[aria-current="page"] { background: var(--fx-accent-soft); color: var(--fx-accent-ink); border-color: color-mix(in srgb, var(--fx-accent) 25%, transparent); }
+.wl-tabs-mine { padding-left: 10px; border-left: 1px solid var(--fx-line); align-items: center; }
+.wl-tabs-label { font-size: var(--fx-text-xs, 12px); color: var(--fx-muted); text-transform: uppercase; letter-spacing: .06em; margin-right: 4px; }
+.wl-tab-lock { color: var(--fx-muted); }
+
+/* table grid */
+.wl-grid { position: relative; min-height: 320px; overflow: auto; outline: none; contain: strict; height: var(--sx-view-room); box-sizing: border-box; border: 1px solid var(--fx-line); border-radius: var(--sx-r-card); background: var(--fx-surface); }
+.wl-grid:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+.wl-grid-inner { min-width: max-content; }
+.wl-grid-head { display: grid; grid-template-columns: var(--wl-cols); align-items: center; position: sticky; top: 0; z-index: 2; min-height: var(--sx-head-h); background: var(--sx-head-bg); border-bottom: 1px solid var(--fx-line); font-size: var(--sx-text-sm); font-weight: var(--sx-weight-medium); color: var(--fx-muted); }
+.wl-cell { height: 100%; display: flex; align-items: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; padding: 0 var(--sx-cell-px); border-right: 1px solid var(--sx-grid-line); box-sizing: border-box; gap: 6px; }
+.wl-cell[aria-selected="true"] { box-shadow: inset 0 0 0 2px var(--fx-focus); border-radius: var(--sx-r-cell); }
+/* Lane PL-BD: a cell's editor keeps the cell's text size, its words a few px from where they stood. */
+.wl-cell .fx-input, .wl-cell .fx-select { width: 100%; min-height: var(--fx-control-h-sm); font-size: var(--sx-text-md); padding-inline: var(--sx-space-1); }
+.wl-cell-title { font-weight: var(--sx-weight-medium); position: relative; }
+.sx-grid-empty { position: sticky; inset-inline-start: 0; width: var(--sx-view-w, 100%); padding-block: var(--sx-space-8); }
+.wl-grid-foot { padding: 10px; text-align: center; color: var(--fx-muted); font-size: var(--fx-text-sm); }
+
+/* kanban */
+.wl-kanban { display: flex; overflow-x: auto; padding-bottom: 12px; min-height: calc(var(--sx-view-room) - 16px); gap: 12px; padding-top: 4px; align-items: flex-start; }
+.wl-column-body { position: relative; display: flex; flex-direction: column; overflow-y: auto; min-height: 40px; gap: 10px; padding: 10px 10px 6px; scrollbar-width: thin; }
+.wl-card { display: flex; flex-direction: column; gap: var(--sx-space-1h); padding: var(--sx-space-2h) var(--sx-space-3); border: 1px solid var(--fx-line); border-radius: var(--sx-r-card); background: var(--fx-surface); box-shadow: var(--sx-elev-1); cursor: pointer; transition: box-shadow var(--sx-dur-base) var(--sx-ease-standard), border-color var(--sx-dur-base) var(--sx-ease-standard), transform var(--sx-dur-base) var(--sx-ease-standard), opacity var(--sx-dur-quick) var(--sx-ease-standard); }
+.wl-card-title:hover { color: var(--fx-accent-ink); text-decoration: underline; }
+.wl-card-title:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 2px; border-radius: var(--sx-r-cell); }
+
+/* record card */
+.wl-record { display: flex; flex-direction: column; gap: 16px; }
+.wl-kv { display: grid; align-items: center; margin: 0; grid-template-columns: 132px minmax(0, 1fr); gap: 0 12px; }
+.wl-kv > dt { color: var(--fx-muted); font-size: var(--fx-text-sm); padding: 6px 0; }
+.wl-kv > dd { margin: 0; min-height: 32px; display: flex; align-items: center; }
+.wl-kv-value { all: unset; box-sizing: border-box; width: 100%; min-height: 32px; display: flex; align-items: center; padding: 0 6px; border-radius: var(--sx-r-control); cursor: text; }
+.wl-kv-value:hover { background: var(--fx-surface-2); }
+.wl-kv-value:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); }
+.wl-section { display: flex; flex-direction: column; gap: 10px; }
+.wl-section-title { margin: 0; font-family: var(--sx-font-ui); font-size: var(--sx-text-md); line-height: var(--sx-lh-md); font-weight: var(--sx-weight-strong); letter-spacing: 0; text-transform: none; color: var(--fx-ink); }
+.wl-slot { padding: 12px; border: 1px dashed var(--fx-line-strong); border-radius: var(--sx-r-control); color: var(--fx-muted); font-size: var(--fx-text-sm); }
+.wl-refs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.wl-refs a { color: var(--fx-ink); text-decoration: none; }
+.wl-refs a:hover { color: var(--fx-accent-ink); text-decoration: underline; }
+.wl-record-page { max-width: none; }
+
+@media (max-width: 900px) {
+  .wl-page { --fx-page-py: var(--sx-space-4); --fx-page-px: var(--sx-space-4); --sx-view-room: max(320px, calc(100dvh - var(--sx-view-top, 213px) - 16px)); }
+  .wl-kv { grid-template-columns: 1fr; }
+}
+
+.wl-stage { display: inline-flex; align-items: center; gap: 6px; min-height: var(--fx-control-h-sm, 30px); padding: 0 12px; border-radius: var(--sx-r-pill); border: 1px solid var(--fx-line-strong); background: var(--fx-surface); color: var(--fx-ink); font: inherit; font-size: var(--fx-text-sm); cursor: pointer; }
+.wl-stage:hover:not(:disabled) { background: var(--fx-surface-2); }
+.wl-stage[aria-pressed="true"] { border-color: var(--wl-colour, var(--fx-accent)); background: color-mix(in srgb, var(--wl-colour, var(--fx-accent)) 14%, var(--fx-surface)); font-weight: var(--sx-weight-strong); }
+.wl-stage:disabled { cursor: default; opacity: 0.75; }
+.wl-stage:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+
+/* Record card: lane C's sections (activity, comments, files, followers). */
+.wl-feed { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: var(--fx-text-sm); }
+.wl-feed-line { color: var(--fx-ink); }
+.wl-feed-change { color: var(--fx-muted); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.wl-comment-body { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.wl-mention { color: var(--fx-accent-ink); font-weight: var(--sx-weight-strong); }
+.wl-comments { display: flex; flex-direction: column; gap: 12px; }
+.wl-comment-form { display: flex; flex-direction: column; gap: 8px; position: relative; }
+.wl-comment-form textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+
+/* Auth screens and settings: the chassis' standing screen and cards. */
+.wl-auth .fx-screen-brand { align-items: center; margin-bottom: 24px; }
+.wl-auth-sso { display: flex; flex-direction: column; gap: 8px; }
+.wl-auth-details { text-align: left; }
+.wl-auth-details summary { cursor: pointer; text-align: center; }
+.wl-auth-details form { margin-top: 12px; }
+/* An external approver's confirm page (/approve/<token>, lane CP): what is being approved, left-aligned. */
+.wl-approve-facts { margin: 0 0 16px; padding: 12px 12px; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 6px 12px; text-align: left; font-size: var(--fx-text-sm); border: 1px solid var(--fx-line); border-radius: var(--sx-r-control); }
+.wl-approve-facts dt { color: var(--fx-muted); }
+.wl-approve-facts dd { margin: 0; color: var(--fx-ink); overflow-wrap: anywhere; }
+.wl-settings-card { display: flex; flex-direction: column; gap: 12px; padding: 20px; }
+.wl-form .fx-label { display: flex; flex-direction: column; gap: 6px; }
+.wl-form-title { margin: 8px 0 0; font-size: var(--fx-text-ui); font-weight: var(--sx-weight-strong); }
+
+/* People (O-52): a row's actions sit side by side; the search and the one Filter button share a line. */
+.wl-people-act { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.wl-people-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+/* PL-CF: on a desk the cell is as wide as its buttons, so they never stack; the sign-in time keeps to one line. */
+@media (min-width: 640px) {
+  .wl-people-actions { flex-wrap: nowrap; }
+  .wl-people-when { white-space: nowrap; }
+}
+.wl-people-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
+.wl-people-bar .fx-input { width: min(320px, 100%); }
+.wl-people-note { display: block; margin-top: 4px; color: var(--fx-muted); font-size: var(--fx-text-sm); }
+
+/* Undo conflicts (C15): one row per field someone changed since. */
+.wl-undo-conflicts { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 12px; }
+.wl-undo-conflict { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--fx-line); border-radius: var(--sx-r-control); }
+.wl-undo-choice { display: flex; flex-wrap: wrap; gap: 16px; font-size: var(--fx-text-sm); }
+.wl-undo-choice label { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Lane TT: "My time" week (seven day columns; stacks on a phone). */
+
+/* Search, inbox and My Work (C14) */
+.wl-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--fx-line); border-radius: var(--sx-r-panel); background: var(--fx-surface); }
+.wl-list-item:first-child { border-top: 0; }
+.wl-list-item { padding: 10px 12px; border-top: 1px solid var(--fx-line); min-width: 0; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.wl-hit { background: var(--fx-accent-soft); background: color-mix(in srgb, var(--wl-colour-sand) 35%, transparent); color: inherit; border-radius: var(--sx-r-mark); padding: 0 0px; }

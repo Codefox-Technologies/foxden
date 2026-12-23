@@ -8,8 +8,12 @@
  *    blocked, every link of a deleted room (0044) and every link of a room nobody has published (a draft,
  *    or one an agent holds) included, is the same 404, which says nothing about any room.
  * 2. The room's expiry: past it, the link says the room has closed, naming only the organisation.
- * 3. Verification, when the room asks for it on every visit: a code to the invitee's own address, once
- *    per visit (lib/outsiders/session.ts, `Path=/r/<token>`).
+ * 3. Verification: a code to the invitee's own address. A link names one person and anyone holding it could
+ *    open it, so a browser that has not shown it is theirs is asked (Bastian: a link forwarded
+ *    inside the client opened the room and every visit was put down to the person it was made for). Once per
+ *    browser (`PROVED_DAYS`), or once per visit where the room asks on every visit (lib/outsiders/session.ts,
+ *    `Path=/r/<token>`). Not asked where nothing can be mailed, nor of an address typed at an open link
+ *    (`invitees.unverified`), which nobody showed was theirs: the link alone opens those, as before.
  * 4. Only then the room, each item through lib/rooms/deliver.ts.
  */
 import { and, eq, isNotNull, isNull, or } from "drizzle-orm";
@@ -23,16 +27,28 @@ import { isOutsideToken } from "@/lib/outside/host";
 import { tokenHash } from "./aliases";
 import { isAllowed, isBlocked } from "./domains";
 import type { InviteeRow } from "./invitees";
-import { previewByToken } from "./links";
+import { previewByToken, previewEnded } from "./links";
 import { organisationName, roomIsOut, type RoomRow } from "./rooms";
 
 export type RoomVisit =
-  | { step: "gone" }
+  /** `ended`: a preview whose 30 minutes are over, which says so (it names nothing of the room); otherwise the 404 that says nothing. */
+  | { step: "gone"; ended?: true }
   /** Past its closing day. `room` is for the page's look alone (its accent and logo): the page still names only the organisation. */
   | { step: "closed"; organisation: string; room: RoomRow }
   /** The room's own link: `open` (0090) lets in anyone who says who they are; otherwise an allowed domain's people, their address checked with a code. */
   | { step: "join"; room: RoomRow; organisation: string; mail: boolean; open: boolean }
-  | { step: "verify"; room: RoomRow; invitee: InviteeRow; organisation: string; mail: boolean; masked: string }
+  | {
+      step: "verify";
+      room: RoomRow;
+      invitee: InviteeRow;
+      organisation: string;
+      mail: boolean;
+      masked: string;
+      /** The room asks on every visit; otherwise once on each browser. */
+      everyVisit: boolean;
+      /** Someone else at the company holding this link may come in as themselves (a room for its domains). */
+      join: boolean;
+    }
   | {
       step: "open";
       room: RoomRow;
@@ -50,11 +66,23 @@ export type RoomVisit =
 export const roomClosed = (room: Pick<RoomRow, "expiresAt">, now: Date) => !!room.expiresAt && room.expiresAt <= now;
 
 /** An invitee by their link, live or not, with their room; null for no such link. */
-export async function inviteeByToken(db: DbOrTx, token: string): Promise<{ invitee: InviteeRow; room: RoomRow } | null> {
+async function inviteeByToken(db: DbOrTx, token: string): Promise<{ invitee: InviteeRow; room: RoomRow } | null> {
   if (!isOutsideToken(token)) return null;
   const [row] = await db.select({ invitee: invitees, room: rooms }).from(invitees).innerJoin(rooms, and(eq(rooms.organisationId, invitees.organisationId), eq(rooms.id, invitees.roomId))).where(eq(invitees.tokenHash, tokenHash(token)));
   return row ?? null;
 }
+
+/** How long a browser that showed a link is its person's stays shown, where the room does not ask on every visit. */
+export const PROVED_DAYS = 30;
+
+/**
+ * Whether this person's link asks for a code before it opens: always where the room asks on every visit, and
+ * wherever mail can be sent for an address somebody checked or an owner named (not one typed at an open link).
+ */
+export const asksCode = (room: Pick<RoomRow, "verifyEveryVisit">, invitee: Pick<InviteeRow, "unverified">, mail: boolean) => room.verifyEveryVisit || (mail && !invitee.unverified);
+
+/** How long a passed code keeps this browser in, for `passStepIn`. */
+export const provedFor = (room: Pick<RoomRow, "verifyEveryVisit">) => (room.verifyEveryVisit ? undefined : PROVED_DAYS * 86_400_000);
 
 export async function visitRoom(db: DbOrTx, token: string, cookie: string | undefined, now = new Date()): Promise<RoomVisit> {
   const found = await inviteeByToken(db, token);
@@ -63,7 +91,8 @@ export async function visitRoom(db: DbOrTx, token: string, cookie: string | unde
     const [room] = await db.select().from(rooms).where(and(eq(rooms.joinTokenHash, tokenHash(token)), or(eq(rooms.selfInvite, true), eq(rooms.openLink, true)), isNull(rooms.deletedAt), isNull(rooms.held), or(isNotNull(rooms.publishedAt), isNull(rooms.opensOnPublish))));
     if (!room) {
       const preview = await previewByToken(db, token, now);
-      if (!preview || isBlocked(preview.room, preview.invitee.email)) return { step: "gone" };
+      if (!preview) return (await previewEnded(db, token, now)) ? { step: "gone", ended: true } : { step: "gone" };
+      if (isBlocked(preview.room, preview.invitee.email)) return { step: "gone" };
       const organisation = await organisationName(db, preview.room.organisationId);
       if (roomClosed(preview.room, now)) return { step: "closed", organisation, room: preview.room };
       return { step: "open", room: preview.room, invitee: preview.invitee, organisation, visit: null, reader: { id: preview.invitee.id, email: preview.invitee.email }, preview: { expiresAt: preview.preview.expiresAt, as: preview.as } };
@@ -78,7 +107,9 @@ export async function visitRoom(db: DbOrTx, token: string, cookie: string | unde
   const organisation = await organisationName(db, room.organisationId);
   if (roomClosed(room, now)) return { step: "closed", organisation, room };
   const visit = await readVisitIn(db, { kind: "room", roomId: room.id, inviteeId: invitee.id, organisationId: room.organisationId }, cookie, now);
-  if (room.verifyEveryVisit && visit?.email !== invitee.email) return { step: "verify", room, invitee, organisation, mail: mailConfig() !== null, masked: maskAddress(invitee.email) };
+  const mail = mailConfig() !== null;
+  if (asksCode(room, invitee, mail) && visit?.email !== invitee.email)
+    return { step: "verify", room, invitee, organisation, mail, masked: maskAddress(invitee.email), everyVisit: room.verifyEveryVisit, join: mail && !room.openLink && room.selfInvite };
   return { step: "open", room, invitee, organisation, visit, reader: { id: invitee.id, email: visit?.email ?? invitee.email }, preview: null };
 }
 

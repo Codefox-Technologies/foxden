@@ -6,14 +6,6 @@ import { buttonClass } from "@brand/react/controls";
 import { cx } from "@/components/ui";
 import { ModalContent } from "@/components/modal";
 
-/**
- * A button that opens its form in a dialog: the lead and opportunity pages' one
- * way to log, schedule or change anything. Forms close it themselves once they
- * save (the suite's `closeDialogOnSuccess`), so the page underneath stays still
- * instead of growing and shrinking around a form that appears in place. Inside
- * is `ModalContent`: the record's face from the page, the trigger's icon when
- * there is none.
- */
 export function Popup({
   label,
   title,
@@ -31,7 +23,6 @@ export function Popup({
   title: string;
   description?: string;
   icon?: ReactNode;
-  /** `link` is the quiet text action; `icon` a square button with only `icon` in it. */
   variant?: "primary" | "secondary" | "ghost" | "link" | "icon";
   size?: "sm" | "default";
   dialogSize?: "sm" | "md" | "lg";

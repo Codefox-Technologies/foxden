@@ -6,13 +6,13 @@
 # eight. It is the third size the stack comes in, beside the base file (four)
 # and docker-compose.single-bot.yml (one).
 #
-# The box it needs: 12 vCPU / 12 GB / 80 GB, the manifest's `fleet-8` tier
+# The box it needs: 12 vCPU / 20 GB / 80 GB, the manifest's `fleet-8` tier
 # (tools/foxden/manifests/recall.yaml). By BOT_COST (lib/bot/capacity.ts),
-# eight bots with STT on the box need about 10.3 cores and 10.8 GB, and a box
+# eight bots with STT on the box need about 10.3 cores and 17.2 GB, and a box
 # that just passes that tier's floor fits nine. `foxden init` selects this
 # overlay by itself on a box that meets the tier; `foxden cloud --tier fleet-8`
-# rents one. By hand, put it in .env so every compose call and the updater
-# sidecar use it:
+# rents one. By hand, put it in .env so every compose call and the box
+# updater use it:
 #   COMPOSE_FILE=docker-compose.yml:docker-compose.fleet-8.yml
 #
 # STT stays at the base file's 2 threads x 2 parallel: at the 0.25-core
@@ -33,6 +33,16 @@ x-bot-replica: &bot-replica
   restart: unless-stopped
   logging: *default-logging
   shm_size: "1gb"
+  depends_on:
+    - stt
+  healthcheck:
+    test:
+      - CMD-SHELL
+      - node -e "require('http').get('http://127.0.0.1:8787/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"
+    interval: 15s
+    timeout: 5s
+    retries: 5
+    start_period: 20s
 
 x-bot-replica-env: &bot-replica-env
   BOT_SERVICE_SECRET: ${BOT_SERVICE_SECRET}

@@ -117,6 +117,8 @@ export const scaleway: CloudProvider = {
       {
         env: "SCW_ACCESS_KEY",
         label: "Access key ID",
+        getUrl: "https://console.scaleway.com/iam/users",
+        getHint: "API keys tab, Generate API key",
         secret: false,
         ambientCovers: true,
         shape: ACCESS_KEY,
@@ -125,6 +127,8 @@ export const scaleway: CloudProvider = {
       {
         env: "SCW_SECRET_KEY",
         label: "Secret key",
+        getUrl: "https://console.scaleway.com/iam/users",
+        getHint: "API keys tab, Generate API key (shown once)",
         secret: true,
         ambientCovers: true,
         shape: UUID,
@@ -135,6 +139,7 @@ export const scaleway: CloudProvider = {
         // the one read that does not default to it (see `data` below).
         env: "SCW_DEFAULT_PROJECT_ID",
         label: "Project ID",
+        getUrl: "https://console.scaleway.com/project/settings",
         secret: false,
         ambientCovers: true,
         shape: UUID,

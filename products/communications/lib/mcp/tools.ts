@@ -1,27 +1,20 @@
-import { getAiPolicy, getAiRun, listAiRuns } from "@/lib/ai/service";
+import { getAiPolicy, getAiRun } from "@/lib/ai/service";
 import type { StaffUser } from "@/lib/auth/types";
 import type { Database } from "@/lib/db/client";
 import { getCulpeoOverview, overviewInputSchema } from "@/lib/domain/overview";
-import { getConversation, getWorkspace, listConversations, listTags } from "@/lib/domain/staff";
+import { getConversation, listConversations, listTags } from "@/lib/domain/staff";
 import { getEmbedSettings } from "@/lib/embed/settings";
-import { aiPolicyPathSchema, aiRunGetInputSchema, aiRunsListInputSchema } from "@/lib/http/assistance";
+import { aiPolicyPathSchema, aiRunGetInputSchema } from "@/lib/http/assistance";
 import { embedPathSchema } from "@/lib/http/embed";
 import { knowledgeListInputSchema, knowledgeSearchInputSchema, knowledgeSourceInputSchema, knowledgeVersionInputSchema } from "@/lib/http/knowledge";
-import { conversationGetInputSchema, conversationListInputSchema, emptyInputSchema, tagListInputSchema } from "@/lib/http/schemas";
+import { conversationGetInputSchema, conversationListInputSchema, tagListInputSchema } from "@/lib/http/schemas";
 import { retrieveKnowledge } from "@/lib/knowledge/retrieval";
 import { readAnnotations, run as read, runOutside, type ToolRegistrar } from "./shared";
 import { getKnowledgeSource, getKnowledgeVersion, listKnowledge } from "@/lib/knowledge/service";
 
-
 export function registerReadTools(server: ToolRegistrar, db: Database, actor: StaffUser): void {
-  server.registerTool("get_workspace", {
-    description: "Get the current operator and the inboxes and colleagues visible to them.",
-    inputSchema: emptyInputSchema,
-    annotations: readAnnotations,
-  }, async () => read(() => getWorkspace(db, actor)));
-
   server.registerTool("get_overview", {
-    description: "Get the Overview screen's figures for the inboxes visible to the current operator: the queue as it stands now (open, unassigned, awaiting a first reply, and the age of the oldest wait), the period's opened against resolved with median time to first reply and to resolution, fourteen days of opened against resolved, the mix of channels conversations arrived by, the busiest teammates, and the agent's own work. `period` selects the window ('today', 'week' or 'month'); `inboxId` narrows to one channel inside what the operator may already see, so an inbox they were not granted matches nothing rather than being refused. Visible to staff.",
+    description: "Get the Overview screen's figures for the inboxes visible to the current operator: the queue as it stands now (open, unassigned, awaiting a first reply, and the age of the oldest wait), the period's opened against resolved with median time to first reply and to resolution, fourteen days of opened against resolved, the mix of channels conversations arrived by, who is carrying it, and the agent's own work. `period` selects the window ('today', 'week' or 'month'); `inboxId` narrows to one channel inside what the operator may already see, so an inbox they were not granted matches nothing rather than being refused. Visible to staff.",
     inputSchema: overviewInputSchema,
     annotations: readAnnotations,
   }, async (input) => read(() => getCulpeoOverview(db, actor, input)));
@@ -75,16 +68,10 @@ export function registerReadTools(server: ToolRegistrar, db: Database, actor: St
   }, async ({ id }) => read(() => getAiPolicy(db, actor, id)));
 
   server.registerTool("get_embed_settings", {
-    description: "Get the website widget settings for one visible inbox: allowed origins, copy, appearance, the install snippet and the preview path.",
+    description: "Get the website widget settings for one visible inbox: allowed origins, copy, appearance, and the install snippet.",
     inputSchema: embedPathSchema,
     annotations: readAnnotations,
   }, async ({ id }) => read(() => getEmbedSettings(db, actor, id)));
-
-  server.registerTool("list_ai_runs", {
-    description: "List the 20 most recent assistance runs for one visible conversation.",
-    inputSchema: aiRunsListInputSchema,
-    annotations: readAnnotations,
-  }, async ({ id }) => runOutside(() => listAiRuns(db, actor, id)));
 
   server.registerTool("get_ai_run", {
     description: "Get one visible assistance run with current usability, staff attribution, evidence references and state.",

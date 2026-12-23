@@ -1,12 +1,9 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolServer as McpServer } from "../registry";
 import { z } from "zod/v3";
 
 /**
- * Each pipeline's paper kinds over MCP (DEAL-01, DEAL-11; the configuration plan
- * ): the documents its deals send, which the paper panel's "Edit
- * list…" changes. The read is every key's; the write is an admin's, registered
- * only for an admin's key and refused by the binding too. Bound in
- * `runtime.ts`; faked in the tests.
+ * The read is every key's; the write is an admin's, registered only for an admin's key and refused by the
+ * binding too.
  */
 export interface PaperKindsLayer {
   listPaperKinds(input: { pipelineId?: string }): Promise<unknown>;

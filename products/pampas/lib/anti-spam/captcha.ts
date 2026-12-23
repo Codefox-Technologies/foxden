@@ -12,13 +12,6 @@ export async function captchaPublic(): Promise<{ provider: CaptchaProvider; site
   return keys ? { provider: keys.provider, siteKey: keys.siteKey } : null;
 }
 
-/**
- * Whether the form has an EFFECTIVE captcha (§8's auto-reply gate): a
- * provider is configured AND the mode is one `captchaRequired` can answer
- * true for. Unset mode means no captcha (the same default as
- * `captchaRequired` below), and with no provider configured even "always"
- * is inert — an unreachable wall is no wall.
- */
 export async function formHasCaptcha(settings: FormSettings | null | undefined): Promise<boolean> {
   const mode = settings?.antiSpam?.captcha;
   if (mode !== "always" && mode !== "on_signal") return false;
@@ -41,18 +34,15 @@ export async function captchaRequired(
 }
 
 /** How long a siteverify call may take before the submit is answered captcha_required. */
-export const VERIFY_TIMEOUT_MS = 10_000;
+const VERIFY_TIMEOUT_MS = 10_000;
 
-/** Provider error codes that mean the SERVER is misconfigured (a wrong or missing
- * secret, a malformed request), not that the respondent failed: every respondent
- * is walled until an operator fixes it, so these are logged. A bad, spent or
- * expired token is the respondent's and stays quiet. */
+/**
+ * Codes that mean the server is misconfigured, so every respondent is walled until an operator fixes it: these are
+ * logged. A bad, spent or expired token is the respondent's and stays quiet.
+ */
 const OPERATOR_ERRORS = new Set(["missing-input-secret", "invalid-input-secret", "bad-request", "sitekey-secret-mismatch", "not-using-dummy-secret", "not-using-dummy-passcode"]);
 
-/** Verify a respondent's captcha token with the configured provider.
- * Privacy floor: the POST carries the token + secret ONLY — the respondent's
- * IP is never sent (no `remoteip` field). Missing token, provider "no",
- * or any network/parse failure or timeout all → false. */
+/** Privacy: the POST carries the token and secret only, never the respondent's IP (no `remoteip`). */
 export async function verifyCaptchaToken(token: string | undefined): Promise<boolean> {
   if (!token) return false;
   const keys = await captchaKeys();

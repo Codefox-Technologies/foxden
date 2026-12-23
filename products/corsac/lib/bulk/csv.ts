@@ -1,38 +1,29 @@
 /**
- * Bulk send, the pure half: reading a CSV and checking rows against a
- * template. No database and no I/O, so every rule is a unit test.
- *
- * Everything is validated before anything is sent. A row is either clean or
- * carries its reasons; the caller sends nothing until every row is clean (the
- * batch is all-or-nothing at confirm, never "send the good ones and hope").
- *
- * The CSV and the JSON API converge on one row shape (`BulkRow`, the same
- * bindings and prefill a single create-from-template takes), so a row means
- * the same thing whichever way it arrived.
+ * All or nothing: the caller sends nothing until every row is clean. The CSV and the JSON API share one row
+ * shape (`BulkRow`), so a row means the same thing either way.
  */
 
+import { isEmailAddress } from "@codefox/shared/email/address.ts";
 import { parseCsv as parseSharedCsv } from "@codefox/shared/files/csv.ts";
 
 export const BULK_MAX_ROWS = 500;
 
-/** What a template offers a bulk row, read from its placeholders and fields. */
 export interface BulkTemplateShape {
   roles: { roleName: string; role: string }[];
-  /** Text and checkbox fields only: the ones create-from-template can prefill. */
+  /** The types create-from-template can prefill. */
   prefillable: { fieldId: string; label: string | null; type: "text" | "checkbox" }[];
 }
 
 export interface BulkRow {
   title?: string;
   bindings: { roleName: string; name: string; email: string }[];
-  /** Keyed by the TEMPLATE's field ids, as create-from-template takes it. */
+  /** Keyed by the template's field ids. */
   prefill?: Record<string, { value: string; readOnly?: boolean }>;
 }
 
-export interface PreviewRow {
-  /** 1-based position among the data rows, as a person counts them. */
+interface PreviewRow {
+  /** 1-based among the data rows. */
   row: number;
-  /** The cell text by column header, for the preview table. */
   cells: Record<string, string>;
   errors: string[];
   /** Present only when the row has no errors. */
@@ -40,40 +31,23 @@ export interface PreviewRow {
 }
 
 export interface BulkPreview {
-  /** The columns the file is expected to carry, in order, for the table head. */
   columns: string[];
   rows: PreviewRow[];
-  /** Problems with the file as a whole (missing column, too many rows). */
+  /** True only with at least one row and nothing wrong. */
   fileErrors: string[];
   /** True only when there is at least one row and nothing anywhere is wrong. */
   ok: boolean;
 }
 
-// The same rule the API's zod schema applies (`z.string().email()`), kept as a
-// literal here so this module needs no zod and the two cannot disagree on
-// what a plain address is: one @, a dotted domain, no spaces.
-const EMAIL = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
-
-export function isEmail(value: string): boolean {
-  return EMAIL.test(value);
-}
-
 const CHECKED = new Set(["checked", "true", "yes", "y", "x", "1"]);
 
-/** Header comparison ignores case and runs of whitespace. */
 const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
 
-/**
- * RFC 4180 reader, the suite's (`@codefox/shared/files/csv.ts`): quoted fields
- * with doubled quotes, commas and newlines inside quotes, CRLF or LF, a leading
- * BOM. Fully blank lines are dropped. A semicolon-separated file is not guessed
- * at; the header check reports it.
- */
+/** Fully blank lines are dropped. A semicolon-separated file is not guessed at; the header check reports it. */
 export function parseCsv(text: string): string[][] {
   return parseSharedCsv(text, { delimiter: "," });
 }
 
-/** The headers a template expects, in the order the preview draws them. */
 export function expectedColumns(shape: BulkTemplateShape): {
   roleColumns: { roleName: string; name: string; email: string }[];
   prefillColumns: { header: string; label: string }[];
@@ -91,12 +65,8 @@ export function expectedColumns(shape: BulkTemplateShape): {
   return { roleColumns, prefillColumns: labels.map((label) => ({ header: `Prefill: ${label}`, label })) };
 }
 
-/**
- * The checks every row gets, whichever way it arrived. Returns the reasons it
- * cannot be sent; `seen` carries the duplicate check across the rows of one
- * batch (the second and later copies are the ones flagged).
- */
-export function rowErrors(shape: BulkTemplateShape, row: BulkRow, seen: Set<string>): string[] {
+/** `seen` carries the duplicate check across one batch: the second and later copies are flagged. */
+function rowErrors(shape: BulkTemplateShape, row: BulkRow, seen: Set<string>): string[] {
   const errors: string[] = [];
   const byRole = new Map<string, BulkRow["bindings"][number]>();
   for (const b of row.bindings) {
@@ -113,7 +83,7 @@ export function rowErrors(shape: BulkTemplateShape, row: BulkRow, seen: Set<stri
     const email = b?.email.trim() ?? "";
     if (!name) errors.push(`Missing ${r.roleName} name`);
     if (!email) errors.push(`Missing ${r.roleName} email`);
-    else if (!isEmail(email)) errors.push(`${r.roleName} email "${email}" is not an email address`);
+    else if (!isEmailAddress(email)) errors.push(`${r.roleName} email "${email}" is not an email address`);
     emails.push(email.toLowerCase());
   }
   const fieldById = new Map(shape.prefillable.map((f) => [f.fieldId, f]));
@@ -133,7 +103,6 @@ export function rowErrors(shape: BulkTemplateShape, row: BulkRow, seen: Set<stri
   return errors;
 }
 
-/** Validates JSON rows (the API and MCP path). One entry of errors per row. */
 export function validateRows(
   shape: BulkTemplateShape,
   rows: BulkRow[],
@@ -147,13 +116,7 @@ export function validateRows(
   return out;
 }
 
-/**
- * Reads a pasted or uploaded CSV against a template: one column per role
- * ("Client name", "Client email"), optional "Prefill: <field label>" columns,
- * optional "Title". Unknown columns are an error rather than ignored: a typo
- * in "Client e-mail" would otherwise read as a missing email on every row, or
- * worse, silently drop a prefill the sender thinks went out.
- */
+/** An unknown column is an error, not ignored: a typo would silently drop a prefill the sender thinks went out. */
 export function previewCsv(shape: BulkTemplateShape, text: string): BulkPreview {
   const { roleColumns, prefillColumns } = expectedColumns(shape);
   const columns = [

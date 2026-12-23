@@ -14,14 +14,13 @@ import { currentMaxWait, openQueueVisit, voicemailRedirectInFlight } from "./voi
 import { consultHoldMutes, consultHoldsCaller, consultOnAgentLost, settleHoldingConsult } from "./consult";
 import { recheckSupervisions } from "./supervise";
 
-/** E0 A2 / E3 A1: a caller who lost their agent goes back in the queue, on the max-wait rails,
- * whether or not the driver can also hold them. `hold-cap`: the agent's hold outlasted `HOLD_CAP_SECONDS`. */
+/** On the max-wait rails, whether or not the driver can also hold them. */
 export async function requeueLostCaller(d: Decision, scope: Scope, causedByObservationId: string | null,
   cause: "agent-lost" | "hold-cap" = "agent-lost"): Promise<void> {
   const [interaction] = await d.tx.select().from(interactions).where(eq(interactions.id, scope.interactionId));
   const [origin] = await d.tx.select().from(queueVisits).where(eq(queueVisits.interactionId, scope.interactionId))
     .orderBy(desc(queueVisits.enteredAt)).limit(1);
-  if (origin?.state === "waiting") return; // already queued (a second agent leg lost in the same visit)
+  if (origin?.state === "waiting") return; // Already queued: a second agent leg lost in the same visit.
   const [clock] = await d.tx.execute<{ at: Date }>(sql`SELECT clock_timestamp() AS at`);
   const visitId = await openQueueVisit(d, scope, new Date(clock.at), currentMaxWait(),
     { queueId: origin?.queueId ?? undefined, cause: "rescue", orderingAt: origin ? (origin.orderingAt ?? origin.enteredAt) : interaction.startedAt });
@@ -30,61 +29,21 @@ export async function requeueLostCaller(d: Decision, scope: Scope, causedByObser
 }
 
 /**
- * Surviving an agent refresh (`05` v3 SP-4, `02` v4 OR-1/OR-4) — the M0 spike
- * that experiment E6 measures.
- *
- * When the agent's member leaves the customer's room while the call is live,
- * the customer would otherwise sit in a started conference hearing silence.
- * So, in the decision that applies that `member.left`:
- *
- *  - the agent's admission is withdrawn (`refused`): it no longer authorises
- *    anyone, and the call becomes offerable again, to a reloaded console at
- *    its next generation with a fresh token (SP-4);
- *  - the customer is put on participant hold (Twilio's hold music), as a
- *    command the executor dispatches — within SP-4's 2 s on the worker's 1 s
- *    tick;
- *  - `interaction.orphaned` records the 45 s re-attach deadline, armed from
- *    this observation's `appliedAt` on the engine clock (OR-1).
- *
- * When an agent's join is next confirmed, the customer is unheld.
- *
- * M0 simplifications, stated: hold lifts on the agent's confirmed join, not on
- * `member.ready` for both members (MD-1's readiness signal does not exist yet);
- * nothing acts when the 45 s deadline passes (the orphan action is M1). What
- * bounds the caller is the queue's max wait (E3 A1, below), not that window.
- *
- * Review E0 A2: on a driver that cannot hold (`VoiceDriver.holdsMembers`,
- * Telnyx until slice 4) a hold would be a command nothing sends, and the
- * caller would sit in a started room with nothing ever moving them on. So
- * there the caller is put back in the queue instead — a `rescue` visit, the
- * same re-queue TX-2 uses when a transferee leaves, with the queue's own max
- * wait and the call's age kept. A console that re-attaches answers the visit
- * (`markVisitAnswered`); if none does, the max-wait sweep redirects the caller
- * to the voicemail document exactly as any waiting caller (MW-1). The caller
- * hears silence, not hold music, while it waits — bounded, not solved.
- *
- * Telnyx slice 4: Telnyx holds (`holdsMembers: true`), so a lost agent there
- * holds the caller exactly as on Twilio, proven by reading the participant
- * back (`onHoldRead`).
- *
- * Review E3 A1 (both drivers): a hold alone is unbounded — the caller would
- * hear hold music until they hang up or the leg's 4 h time limit if nobody
- * comes back (a closed tab, a sleeping laptop, the only agent gone). So a lost
- * or superseded agent now holds the caller AND re-queues them (the `rescue`
- * visit above): hold music while they wait, and the queue's max wait → the
- * voicemail document if no console answers the visit. A re-attach answers it
- * (`markVisitAnswered`) and its confirmed join unholds, as before. This
- * replaces the M0 simplification above ("nothing acts") and slice 4's
- * re-queue-only-on-an-unproven-hold fallback (`onHoldFailed`, removed).
+ * Surviving an agent refresh. When the agent's member leaves a live call, one decision withdraws her admission, holds
+ * the customer (hold music, not silence), re-queues them as a `rescue` visit with their age kept, and records the
+ * re-attach deadline. A hold alone is unbounded, so max wait is what bounds the caller. A re-attach answers the
+ * visit, and its confirmed join unholds.
  */
 export const REATTACH_WINDOW_SECONDS = 45;
-export const HOLD_EFFECT_SECONDS = 30;
+const HOLD_EFFECT_SECONDS = 30;
 
 type Observation = typeof observations.$inferSelect;
 type Scope = { tenantId: string; clientId: string; interactionId: string };
 
-/** The admitted customer of a caller's room. Plan 03 P1: never an outbound call's customer still ringing in the agent's
- * own room (`outbound-prejoin`) — there is nobody to hold, unhold or rescue yet; `sweepOutbound` ends that leg. */
+/**
+ * Never an outbound call's customer still ringing in the agent's own room (`outbound-prejoin`): there is nobody to
+ * hold, unhold or rescue yet.
+ */
 async function customerIn(d: Decision, mediaSessionId: string) {
   const [row] = await d.tx.select({ leg: legs, admission: admissions }).from(admissions).innerJoin(legs, eq(legs.id, admissions.legId))
     .innerJoin(mediaSessions, and(eq(mediaSessions.id, admissions.mediaSessionId), eq(mediaSessions.kind, "main-customer")))
@@ -98,13 +57,9 @@ export async function holdCommand(d: Decision, scope: Scope, legId: string, medi
   const [resource] = await tx.select().from(resources).where(eq(resources.id, legId));
   const expectations = await d.revise([{ resourceId: legId, kind: "leg", observedRevision: resource.currentRevision, barrierSeq: resource.barrierSeq }]);
   const operationId = newId("opr"), commandId = newId("cmd");
-  // Review E3 B2: last intent wins. On a read-after-write driver an earlier
-  // hold/unhold of this leg that was never sent is superseded by this one:
-  // cancelled, with its operation, so the two are never sent out of intent
-  // order and nothing waits on the stale one. (The read-back proves whatever
-  // state this command asks for, so sending it alone is enough. Twilio keeps
-  // ordered dispatch: an unhold of a caller who is not held sends no event
-  // there, and its operation could never be effected.)
+  // Last intent wins: an earlier hold or unhold never sent is cancelled, so the two are never sent out of order. Only
+  // on a read-after-write driver: Twilio keeps ordered dispatch, because an unhold of a caller who is not held sends no
+  // event and its operation could never be effected.
   if (getDriver().holdEvidence === "read-after-write") {
     const stale = await tx.update(commands).set({ state: "cancelled", failureReason: "superseded_by_later_hold_intent", settledAt: sql`clock_timestamp()` })
       .where(and(eq(commands.interactionId, scope.interactionId), eq(commands.state, "pending"),
@@ -117,7 +72,7 @@ export async function holdCommand(d: Decision, scope: Scope, legId: string, medi
       await d.event("customer.hold_superseded", { commandId: c.id, operationId: c.operationId, supersededBy: commandId, legId }, scope);
     }
   }
-  // DR G2: where the provider sends no hold event, the declared effect is the participant read back after the update.
+  // Where the provider sends no hold event, the declared effect is the participant read back after the update.
   const byRead = getDriver().holdEvidence === "read-after-write" ? ".read" : "";
   await tx.insert(operations).values({ id: operationId, ...scope, kind: hold ? "hold-customer" : "unhold-customer",
     effectObservation: (hold ? "member.held" : "member.unheld") + byRead, effectDeadline: sql`clock_timestamp() + ${HOLD_EFFECT_SECONDS} * interval '1 second'` });
@@ -129,27 +84,22 @@ export async function holdCommand(d: Decision, scope: Scope, legId: string, medi
     leaderEpoch: d.leaderEpoch, decisionSeq: d.seq, decisionOrdinal: d.ordinal(), routingGeneration: null, agentSessionGeneration: null,
     campaignEpoch: null, claimId: null, reservationRefs: [], attemptId: null, deadlineTokenId: null, policyRef: null, dependsOn: [],
     deadline: sql`clock_timestamp() + ${HOLD_EFFECT_SECONDS} * interval '1 second'`,
-    // Reliability A: an agent's own Hold names the admission it was asked on, so that admission's join never lifts it (`onAgentJoined`).
+    // An agent's own Hold names the admission it was asked on, so that admission's join never lifts it (`onAgentJoined`).
     desiredEffect: { kind: "member.hold", hold, legId, mediaSessionId, ...(requestedByAdmissionId ? { requestedByAdmissionId } : {}),
-      // Stage 5c: where a hold alone does not cut a caller off, a consult's hold also mutes them, and every unhold unmutes.
+      // Where a hold alone does not cut a caller off, a consult's hold also mutes them, and every unhold unmutes.
       ...(consultHoldMutes() ? { mute: hold && cause === "consult" } : {}) },
     effectClass: "convergent", conflictClass: "ordinary", priority: "normal", capabilityRefs: [] });
   await d.event(hold ? "customer.hold_requested" : "customer.unhold_requested", { commandId, operationId, legId },
     causedByObservationId ? { ...scope, causedByObservationId } : scope);
-  // SQL 0011: every hold of the customer is a span, whoever asked for it.
   if (hold) await spanOnHoldRequested(d, scope, legId, operationId, commandId, cause, requestedBy);
   else await spanOnUnholdRequested(d, scope, legId, operationId, commandId);
   return { commandId, operationId };
 }
 
 /**
- * 5f review I2 / M7: has the room already said it is ending? A caller hanging up ends the room (only the customer's
- * member ends it on exit), and the provider then posts every other member's leave, the caller's leave and call status,
- * and the room's end on separate webhooks, in no fixed order (5f's Twilio runs: the outside party's leave applied 56 and
- * 76 ms before the caller's). So a member leaving is judged by every fact the room has RECEIVED, applied or not: the
- * caller's own leave, call end or Dial end; the room's end; or any member's leave whose reason says the room was ended
- * (Twilio's `moderator_ended_conference` — the customer is the only member that ends it — or `conference_ended_via_api`;
- * Telnyx gives no reason). True = the call is ending: nobody is to be held, re-queued or rescued.
+ * A caller hanging up ends the room, and the provider posts every member's leave and the room's end on separate
+ * webhooks in no fixed order. So this reads every fact the room has RECEIVED, applied or not. True = the call is
+ * ending: nobody is to be held, re-queued or rescued.
  */
 export async function roomEnding(d: Decision, mediaSessionId: string, customerLegId: string): Promise<boolean> {
   const [row] = await d.tx.execute<{ yes: boolean }>(sql`SELECT EXISTS (SELECT 1 FROM observations o WHERE o.leg_id = ${customerLegId}
@@ -159,9 +109,7 @@ export async function roomEnding(d: Decision, mediaSessionId: string, customerLe
   return row.yes === true;
 }
 
-/** An agent member left a live room: withdraw it, hold the customer, arm the window. Stage 5e: and the monitoring
- * scope recheck — a whisper to the agent who left drops to listen. Full review I-2: `obs.id` is null when a read of
- * her participant found her gone (`./agent-legs.ts`), not a `member.left`. */
+/** `obs.id` is null when a read of the agent's participant found them gone, not a `member.left`. */
 export async function onAgentLeft(d: Decision, obs: Pick<Observation, "admissionId" | "legId"> & { id: string | null }, scope: Scope): Promise<void> {
   const { tx } = d;
   const [admission] = obs.admissionId ? await tx.select().from(admissions).where(eq(admissions.id, obs.admissionId)).for("update") : [];
@@ -172,14 +120,13 @@ export async function onAgentLeft(d: Decision, obs: Pick<Observation, "admission
   const [room] = await tx.select().from(mediaSessions).where(eq(mediaSessions.id, admission.mediaSessionId));
   const customer = interaction?.state === "live" && room?.state === "open" ? await customerIn(d, room.id) : undefined;
   if (!customer) return;
-  // 5f review M7: her leave because the caller's exit ended the room, applied before the caller's own — the call is
-  // ending; never hold or re-queue a caller who has gone.
+  // Her leave because the caller's exit ended the room, applied before the caller's own: the call is ending; never hold
+  // or re-queue a caller who has gone.
   const caused = obs.id ? { ...scope, causedByObservationId: obs.id } : scope;
   if (await roomEnding(d, room.id, customer.leg.id)) {
     await d.event("agent.left_with_room", { legId: obs.legId }, caused);
     return;
   }
-  // Stage 5c: another agent is on the call by design (a consult or three-way) — the consult decides what follows.
   if (await consultOnAgentLost(d, scope, obs.legId, obs.id)) return;
   if (getDriver().holdsMembers) await holdCommand(d, scope, customer.leg.id, room.id, true, obs.id);
   await requeueLostCaller(d, scope, obs.id);
@@ -189,10 +136,7 @@ export async function onAgentLeft(d: Decision, obs: Pick<Observation, "admission
     caused);
 }
 
-/**
- * Did the agent on this admission ask for this hold — pressed Hold on it (`holdCall` names the admission on the
- * command), or pressed Hold while a re-attach or transfer hold was already standing (`hold.adopted`)?
- */
+/** She pressed Hold on this admission, or while a re-attach or transfer hold was already standing (`hold.adopted`). */
 export async function holdAskedOn(d: Decision, interactionId: string, operationId: string, admissionId: string): Promise<boolean> {
   const [row] = await d.tx.execute<{ yes: boolean }>(sql`SELECT EXISTS (SELECT 1 FROM commands c WHERE c.operation_id = ${operationId}
       AND c.desired_effect->>'requestedByAdmissionId' = ${admissionId})
@@ -202,12 +146,9 @@ export async function holdAskedOn(d: Decision, interactionId: string, operationI
 }
 
 /**
- * An agent's join was confirmed: unhold the customer if a hold is standing — the re-attach or transfer hold that
- * covered the gap with no agent (SP-4, TX-6). Reliability A: never the joining agent's own Hold. A console shows the
- * call as soon as its leg connects, which can be seconds before `member.joined` is applied (4.4 s on the spike),
- * and an agent who pressed Hold in that window was silently resumed by her own join. A hold she asked for on THIS
- * admission stands; she resumes it. A hold asked on an earlier admission (the sender of a transfer, her own console
- * before a reload or a dropped leg, an agent the cap took the call from) is still lifted, as before.
+ * Unhold the customer if a hold covered the gap with no agent. Never the joining agent's own Hold: a console shows
+ * the call before `member.joined` is applied, so an agent may have pressed Hold already. A hold asked on an earlier
+ * admission is still lifted.
  */
 export async function onAgentJoined(d: Decision, mediaSessionId: string, scope: Scope, causedByObservationId: string | null,
   joiningAdmissionId: string | null = null): Promise<void> {
@@ -216,7 +157,7 @@ export async function onAgentJoined(d: Decision, mediaSessionId: string, scope: 
   const [latest] = await d.tx.select().from(operations).where(and(eq(operations.interactionId, scope.interactionId),
     inArray(operations.kind, ["hold-customer", "unhold-customer"]))).orderBy(desc(operations.createdAt), desc(operations.id)).limit(1);
   if (latest?.kind !== "hold-customer") return;
-  // Stage 5c: the caller is on a consult's hold — the colleague joining, or the originator re-attaching, never lifts it.
+  // The caller is on a consult's hold: the colleague joining, or the originator re-attaching, never lifts it.
   if (await consultHoldsCaller(d, scope.interactionId)) return;
   if (joiningAdmissionId && await holdAskedOn(d, scope.interactionId, latest.id, joiningAdmissionId)) {
     await d.event("hold.kept_on_join", { operationId: latest.id, admissionId: joiningAdmissionId, legId: customer.leg.id },
@@ -226,7 +167,6 @@ export async function onAgentJoined(d: Decision, mediaSessionId: string, scope: 
   await holdCommand(d, scope, customer.leg.id, mediaSessionId, false, causedByObservationId);
 }
 
-/** member.held / member.unheld for the customer: the provider's confirmation of our hold command. */
 export async function onHoldObserved(d: Decision, obs: Observation, scope: Scope): Promise<void> {
   const kind = obs.type === "member.held" ? "hold-customer" : "unhold-customer";
   const open = await d.tx.select().from(operations).where(and(eq(operations.interactionId, scope.interactionId), eq(operations.kind, kind),
@@ -235,29 +175,19 @@ export async function onHoldObserved(d: Decision, obs: Observation, scope: Scope
     const [command] = await d.tx.select().from(commands).where(eq(commands.operationId, operation.id));
     if (command?.desiredEffect.legId !== obs.legId) continue;
     await d.tx.update(operations).set({ state: "effected", settledAt: sql`clock_timestamp()` }).where(eq(operations.id, operation.id));
-    // `C0` A: the provider's confirmation settles THIS cycle's command too. A
-    // REST timeout left it `uncertain`, and an uncertain predecessor on the
-    // customer leg would fence out the unhold that answers it — the caller
-    // would stay on hold with the agent back. Submission evidence is untouched.
+    // The provider's confirmation settles THIS command too: a REST timeout left it `uncertain`, and an uncertain
+    // predecessor on the customer leg would fence out the unhold, leaving the caller on hold with the agent back.
     await d.tx.update(commands).set({ state: "accepted", failureReason: null, settledAt: sql`clock_timestamp()` })
       .where(and(eq(commands.id, command.id), inArray(commands.state, ["submitted", "uncertain"])));
     await d.event("operation.effected", { operationId: operation.id, commandId: command.id, evidence: obs.type }, { ...scope, causedByObservationId: obs.id });
   }
-  // Review C2: an ask waiting for this hold goes out now (or never, if it failed).
   if (obs.type === "member.held") await settleHoldingConsult(d, scope.interactionId);
 }
 
 /**
- * Telnyx slice 4 (DR G2, driver `holdEvidence: read-after-write`): the
- * participant read back after our update says `hold` is what this command
- * asked for. That read is the effect evidence the provider's hold event is on
- * Twilio, and settles the same things `onHoldObserved` + the span do: the
- * operation (only while its deadline stands, as an event would), the hold span
- * (confirmed at the read — `heldAt` stays null, there is no provider instant)
- * and a `member.held` / `member.unheld` in the log, marked as read evidence
- * with unknown timing. The caller moves the command itself (submitted →
- * accepted for the executor's own read, `acceptOnEvidence` for RN-8's), and
- * calls this only when it did — so one read settles one hold, once.
+ * The participant read back after our update: the effect evidence a hold event is on Twilio. `heldAt` stays null, as
+ * there is no provider instant. The caller moves the command itself and calls this only when it did, so one read
+ * settles one hold, once.
  */
 export async function onHoldRead(d: Decision, command: typeof commands.$inferSelect,
   source: "executor-read-after-write" | "rn8-lookup" | "hold-event-missing-read"): Promise<void> {
@@ -270,17 +200,12 @@ export async function onHoldRead(d: Decision, command: typeof commands.$inferSel
   await d.event(hold ? "member.held" : "member.unheld", { legId, mediaSessionId: command.desiredEffect.mediaSessionId, commandId: command.id,
     evidence: "read-after-write", source, lateForOperation: !effected }, scope);
   await (hold ? spanOnHeld : spanOnUnheld)(d, { id: null, legId, providerTime: null }, scope);
-  // Review C2: an ask waiting for this hold goes out now that its read-back proved it.
   if (hold && effected) await settleHoldingConsult(d, scope.interactionId);
 }
 
 /**
- * `B6` A1 / SP-3: a new claim of authority removes the previous generation's
- * legs. Browser polling cannot be relied on — a console on a call stops
- * polling — so the claim itself, as an engine decision, withdraws each live
- * admission of the superseded session, queues termination of that exact leg,
- * and holds the customer exactly as a lost agent would (`onAgentLeft`). The
- * new console then re-attaches through the E6 path.
+ * A new claim of authority removes the previous generation's legs. A console on a call stops polling, so the claim
+ * itself withdraws each live admission, ends that leg, and holds the customer as a lost agent would.
  */
 export async function supersedeAgentLegs(d: Decision, oldSessionId: string): Promise<void> {
   const { tx } = d;
@@ -308,18 +233,20 @@ export async function supersedeAgentLegs(d: Decision, oldSessionId: string): Pro
   }
 }
 
-/** One preemptive, convergent termination of a leg whose admission the caller
- * has already withdrawn (the executor refuses to end a still-admitted leg). */
-/** Review DQ A1: a termination that is still `pending` past its deadline was
- * never sent (no submission) and never will be, yet it holds the leg against
- * any later command. Retire it so a fresh termination can be dispatched. */
+/** The caller has already withdrawn the admission: the executor refuses to end a still-admitted leg. */
+/**
+ * A termination that is still `pending` past its deadline was never sent (no submission) and never will be, yet it
+ * holds the leg against any later command. Retire it so a fresh termination can be dispatched.
+ */
 export async function retireExpiredTerminations(d: Decision, legId: string): Promise<void> {
   await d.tx.execute(sql`UPDATE commands SET state = 'failed', failure_reason = 'dispatch_deadline_expired', settled_at = clock_timestamp()
     WHERE desired_effect->>'kind' = 'leg.terminate-obsolete' AND desired_effect->>'legId' = ${legId} AND state = 'pending'
       AND deadline <= clock_timestamp() AND NOT EXISTS (SELECT 1 FROM command_submissions s WHERE s.command_id = commands.id)`);
 }
-/** `revised`: the leg's expectations a preemptive command of this same decision already took (5e review I1: a lead's
- * end mutes and terminates her leg in one decision — a resource is revised once per decision). */
+/**
+ * `revised`: the leg's expectations a preemptive command of this same decision already took: a resource is revised
+ * once per decision.
+ */
 export async function queueTermination(d: Decision, scope: Scope, legId: string, revised?: ResourceExpectation[]): Promise<{ commandId: string; operationId: string }> {
   const { tx } = d;
   const [resource] = await tx.select().from(resources).where(eq(resources.id, legId));
@@ -337,13 +264,9 @@ export async function queueTermination(d: Decision, scope: Scope, legId: string,
 }
 
 /**
- * Full review m1: a termination decided while dispatch is closed (takeover recovery: up to 30 s an inventory attempt,
- * 10 s between failed ones; or a short lease budget) can lapse unsent — failed on its deadline with no submission, and
- * nothing decided it again. A lead's leg is sent again by `sweepSupervisions`, an external or outbound leg by its own
- * sweep or the provider's limits; a superseded, hold-capped or withdrawn agent's leg was not, so her old device could
- * stay in the caller's room. So an agent leg withdrawn from every admission, still up and not confirmed out of the room
- * (`member.left`, or a read: `agent.left_by_read`), whose every termination has ended and one of them was never sent,
- * is queued for termination again.
+ * A termination decided while dispatch is closed can lapse unsent. An agent leg withdrawn from every admission, still
+ * up and not confirmed out of the room, whose terminations have all ended with one never sent, is queued for
+ * termination again: her old device must not stay in the caller's room.
  */
 export async function sweepUnsentTerminations(owner: EngineLease): Promise<void> {
   const due = await db.execute<{ leg_id: string }>(sql`SELECT l.id AS leg_id FROM legs l
@@ -372,14 +295,9 @@ export async function sweepUnsentTerminations(owner: EngineLease): Promise<void>
 }
 
 /**
- * Review F1b (the m1 remainder): a lost agent's hold of the caller (`onAgentLeft`, `supersedeAgentLegs`: a `reattach`
- * span) decided while dispatch is closed — a takeover's inventory, up to 30 s an attempt and 10 s between failed ones —
- * could lapse unsent: its 30 s effect deadline failed the operation and its command with no submission, and nothing
- * decided it again. The caller, re-queued on the max-wait rails, heard silence instead of hold music until an agent
- * answered or max wait took them to voicemail — bounded, but by minutes. The re-attach's unhold could lapse the same
- * way, leaving the caller on hold music with the agent back. So the latest hold or unhold of a live caller still in
- * their open room, on a re-attach span still open, failed with no submission, is decided again: the same intent, once
- * per lapse (`customer.hold_resent`), until it is sent. Not while a voicemail redirect may be taking them out.
+ * A lost agent's hold, or the re-attach's unhold, decided while dispatch is closed can lapse unsent, leaving the
+ * caller in silence or on hold music with the agent back. The latest one that failed with no submission is decided
+ * again until it is sent. Not while a voicemail redirect may be taking the caller out.
  */
 export async function sweepUnsentHolds(owner: EngineLease): Promise<void> {
   const lapsed = sql`o.kind IN ('hold-customer', 'unhold-customer') AND o.state = 'failed' AND c.state = 'failed'
@@ -409,13 +327,8 @@ export async function sweepUnsentHolds(owner: EngineLease): Promise<void> {
 }
 
 /**
- * Review EB A1: an agent admission withdrawn before its join was confirmed (a
- * transfer's reclaim, max wait cancelling the group) can still land — its join
- * document was already handed over. Its leg is ended, as `transferCall` ends
- * the sender's: otherwise that agent could sit in the caller's room with no
- * admission and nothing to end her, and her late join's cleanup would run
- * with no termination to find. One termination per leg; an ended leg, or one
- * whose termination is already queued or sent, is left alone.
+ * An admission withdrawn before its join was confirmed can still land: its join document was already handed over. Its
+ * leg is ended, or that agent could sit in the caller's room with no admission. One termination per leg.
  */
 export async function terminateWithdrawnAgentLegs(d: Decision, scope: Scope, admissionIds: string[]): Promise<void> {
   for (const admissionId of admissionIds) {
@@ -431,16 +344,9 @@ export async function terminateWithdrawnAgentLegs(d: Decision, scope: Scope, adm
 }
 
 /**
- * `C0` A1: a room is still occupied by an agent whose admission was withdrawn
- * (superseded or hung up) until Twilio confirms that member LEFT. Queuing its
- * termination is not enough: the new device's join fences the room and its
- * own leg, not the old leg, and a failed termination would leave both devices
- * on the call. So no new agent is let in — offered, accepted or joined —
- * while an agent leg that was confirmed in the room has not been confirmed out.
- *
- * Full review m3: "confirmed in" is her join's operation effected too — a join confirmed by a read (the early read,
- * RN-8) writes no `member.joined`. Full review I-2: "confirmed out" is also a read of her participant that found her
- * gone (`agent.left_by_read`, `./agent-legs.ts`), or her call ended — a leave that is lost must not shut the room.
+ * A room is still occupied by a withdrawn agent until the provider confirms that member LEFT, so no new agent is
+ * offered, accepted or joined until then. "Confirmed in" includes a join proven by a read, and "confirmed out" a read
+ * that found her gone: a lost leave must not shut the room.
  */
 export const departingAgentSql = (mediaSessionIdColumn: unknown) => sql`EXISTS (SELECT 1 FROM legs l
   JOIN admissions a ON a.leg_id = l.id AND a.role = 'agent' AND a.state <> 'admitted'
@@ -448,7 +354,6 @@ export const departingAgentSql = (mediaSessionIdColumn: unknown) => sql`EXISTS (
     AND ${agentJoinedSql(sql`l.id`, sql`a.operation_id`)}
     AND NOT EXISTS (SELECT 1 FROM observations o WHERE o.leg_id = l.id AND o.type = 'member.left' AND o.applied_at IS NOT NULL)
     AND NOT EXISTS (SELECT 1 FROM call_events e WHERE e.interaction_id = a.interaction_id AND e.type = 'agent.left_by_read' AND e.payload->>'legId' = l.id))`;
-/** Full review m3: an agent leg confirmed in its room — by her `member.joined`, or her join's operation effected (a read). */
 export const agentJoinedSql = (legId: unknown, operationId: unknown) => sql`(EXISTS (SELECT 1 FROM observations o WHERE o.leg_id = ${legId}
     AND o.type = 'member.joined' AND o.applied_at IS NOT NULL)
   OR EXISTS (SELECT 1 FROM operations jo WHERE jo.id = ${operationId} AND jo.state = 'effected'))`;

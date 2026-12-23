@@ -1,8 +1,6 @@
 /**
- * Settings, Fennec (an admin's): whether the pair is set, who manages the client spaces Fennec's events
- * make (`fennec_settings`, 0022), and what has come across so far. The pair itself is the operator's
- * (`LIBRARY_FENNEC_SECRET`, with `FENNEC_ORIGIN` or an apex), never shown here beyond its origin; whether
- * Fennec keeps its client documents here is Fennec's own setting, changed in Fennec.
+ * The pair is the operator's, never shown here beyond its origin. Whether Fennec keeps its client
+ * documents here is Fennec's own setting.
  */
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { fennecPeer } from "@/lib/config/env";
@@ -14,25 +12,21 @@ import { companyType } from "@/lib/spaces/types";
 import { AMBIGUOUS, companiesWithoutSpace, defaultManager } from "./client-spaces";
 
 export interface FennecConnectionView {
-  /** Fennec's origin while the pair is set, else null. */
   origin: string | null;
   /** The person an admin chose, if any; else null, and `manager` is the oldest active admin. */
   chosenId: string | null;
   manager: { id: string; name: string } | null;
-  /** Everyone who may manage a space Fennec's events make: the organisation's active people. */
   people: Array<{ id: string; name: string; email: string }>;
   /** The space type linked to Fennec companies (0043), whose spaces Fennec's events make; null while none is. */
   companyType: { key: string; singular: string; plural: string } | null;
   linkedSpaces: number;
-  /** Companies Fennec has named that have no space in that type yet: what linking it offers to make (`makeSpacesForNamedCompanies`). */
   companiesWithoutSpace: number;
   documentsMoved: number;
-  /** The latest companies Fennec merged away or deleted, with what Library wrote. */
   ended: Array<{ name: string; note: string }>;
   /**
-   * Companies Fennec announced whose names matched more than one unlinked space, so none was made or linked
-   * (`fennec.space_ambiguous`), while the company still has no space: each with the spaces it matched that are still
-   * unlinked, for an admin to link the right one.
+   * Companies whose names matched more than one unlinked space, so none was made or linked, while the
+   * company still has no space: each with the matches that are still unlinked, for an admin to link the
+   * right one.
    */
   twoSpacesMatch: Array<{ companyId: string; name: string; spaces: Array<{ name: string; slug: string }> }>;
 }

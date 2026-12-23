@@ -21,7 +21,7 @@ import type { Manifest } from "../../manifest/schema.ts";
 import type { FsPort } from "../../ports/fs.ts";
 import type { Capabilities, Env } from "../../term/capabilities.ts";
 import { locateInstall } from "../resolve-product.ts";
-import { STEPS, withDefault, type InitStep } from "./steps.ts";
+import { STEPS } from "./steps.ts";
 
 export interface FoundPullPair {
   username: string;
@@ -53,7 +53,7 @@ async function fromBox(boxFs: FsPort): Promise<FoundPullPair | null> {
       const pair = pullPair(manifest, env);
       // A mirror's credential is no use against Codefox's own registry.
       if (pair.registry !== manifest.images.default || !pair.user || !pair.token) return null;
-      return { username: pair.user, token: pair.token, from: `the box's ${manifest.name} install` };
+      return { username: pair.user, token: pair.token, from: `the server's ${manifest.title} install` };
     }),
   );
   return pairs.find((p) => p !== null) ?? null;
@@ -98,13 +98,7 @@ export async function findPullPair(input: {
   return fromDockerConfig(input.localFs, input.env, hosts).catch(() => null);
 }
 
-/** The registry steps answered by what was found: taken without asking (and said in the "kept" line), never shown
- * as a question. A flag or variable still wins, since `resolveAnswers` reads those before any default. */
-export function prefillPullPair(steps: InitStep[], found: FoundPullPair | null): InitStep[] {
-  if (found === null) return steps;
-  return steps.map((s) => {
-    if (s.id === "registryUsername") return { ...withDefault(s, found.username), quiet: true, plainName: `registry login from ${found.from}` };
-    if (s.id === "registryToken") return { ...withDefault(s, found.token), quiet: true, plainName: "its pull token" };
-    return s;
-  });
+/** What was found, as the two answers it gives. A flag or variable still wins: `resolveAnswers` reads those first. */
+export function pullPairAnswers(found: FoundPullPair | null): Record<string, string> {
+  return found === null ? {} : { registryUsername: found.username, registryToken: found.token };
 }

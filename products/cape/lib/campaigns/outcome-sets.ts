@@ -10,21 +10,13 @@ import { rulesProblems, setProblems, type Problem } from "./validate";
 import type { BuiltinOutcomeSet, CallOutcomeSet, CampaignState, OutcomeDirection, OutcomeSetDefinition, OutcomeSetDetail, OutcomeSetPatch, OutcomeSetPost, OutcomeSetSummary } from "./types";
 
 /**
- * Plan 03 P7: outcome sets — which one a call's wrap-up takes, and the admin's side of them (Settings → Campaigns, stage 8b-2).
- *
- *  - **A call's set** (`callOutcomeSet`): an outbound call's is the version its attempt was dialled under
- *    (`outbound_attempts.outcome_set_id` / `_version`: a campaign's set, else the built-in outbound one); an inbound call's
- *    is the built-in inbound set. An edit after the dial never changes what the call's wrap-up takes.
- *  - **Admin**: the built-ins and this instance's own sets; a new set (a copy of another, or given in full) is version 1;
- *    an edit names the version it read and makes the next one, kept for good in `outcome_set_versions`; a set a campaign
- *    still uses can't be archived, and an edit that would leave a campaign's retry rules naming an outcome it no longer has
- *    is refused. The built-ins are never edited (the database refuses it too). Every change is access-logged.
+ * An outbound call's set is the version its attempt was dialled under, so a later edit never changes what its wrap-up takes. An edit
+ * makes the next version, kept for good. One that would leave a campaign's retry rules naming an outcome it no longer has is refused.
  */
 const recordOf = (row: { id: string; builtinKey: string | null; name: string; direction: string; version: number; definition: OutcomeSetDefinition }): OutcomeSetRecord =>
   ({ id: row.id, key: row.builtinKey as BuiltinOutcomeSet | null, name: row.name, direction: row.direction as OutcomeDirection, version: row.version,
     logName: row.builtinKey ?? customLogName(row.id, row.version), definition: row.definition });
 
-/** A set at one version, as a call pinned to it reads it. */
 export async function outcomeSetAt(q: DbOrTx, setId: string, version: number): Promise<OutcomeSetRecord | null> {
   const builtin = BUILTIN_SETS.find(s => s.id === setId && s.version === version);
   if (builtin) return builtin;
@@ -35,7 +27,6 @@ export async function outcomeSetAt(q: DbOrTx, setId: string, version: number): P
   return row ? recordOf(row) : null;
 }
 
-/** The set a call's wrap-up takes: the version its attempt was dialled under (outbound), else the built-in inbound set. */
 export async function callOutcomeSet(q: DbOrTx, interaction: { id: string; direction: string }): Promise<OutcomeSetRecord> {
   if (interaction.direction !== "outbound") return builtinFor("inbound");
   const [a] = await q.select({ setId: outboundAttempts.outcomeSetId, version: outboundAttempts.outcomeSetVersion }).from(outboundAttempts)
@@ -43,16 +34,12 @@ export async function callOutcomeSet(q: DbOrTx, interaction: { id: string; direc
   return (a ? await outcomeSetAt(q, a.setId, a.version) : null) ?? builtinFor("outbound");
 }
 
-/** A set by the name the log wrote it under (`wrapup.recorded.outcomeSet`, `call_analyses.outcome_set`). */
 export async function outcomeSetByLogName(q: DbOrTx, name: string): Promise<OutcomeSetRecord | null> {
   const builtin = builtinByLogName(name);
   if (builtin) return builtin;
   const m = /^(ocs_[A-Za-z0-9]{16})@v(\d+)$/.exec(name);
   return m ? outcomeSetAt(q, m[1], Number(m[2])) : null;
 }
-
-// ---------------------------------------------------------------------------------------------------------------------
-// Admin
 
 type Actor = { userId: string; meta: RequestMeta };
 export type SetResult = { status: "ok"; set: OutcomeSetDetail } | { status: "not_found" } | { status: "invalid"; issues: Problem[] }
@@ -61,8 +48,8 @@ export type SetResult = { status: "ok"; set: OutcomeSetDetail } | { status: "not
 const visible = (tenantId: string) => or(isNull(outcomeSets.tenantId), eq(outcomeSets.tenantId, tenantId));
 
 async function summaries(q: DbOrTx, tenantId: string, ids?: string[]): Promise<OutcomeSetSummary[]> {
-  // 8b-2 review M1: `outcome_sets.id` written out — drizzle renders a lone table's column in a select field unqualified, which
-  // inside the subquery would be the campaign's own id.
+  // `outcome_sets.id` written out: drizzle renders a lone table's column in a select field unqualified, which inside
+  // the subquery would be the campaign's own id.
   const rows = await q.select({ s: outcomeSets, usedBy: sql<number>`(SELECT count(*)::int FROM campaigns c WHERE c.outcome_set_id = outcome_sets.id
       AND c.state <> 'archived' AND c.tenant_id = ${tenantId})` }).from(outcomeSets)
     .where(and(visible(tenantId), ...(ids ? [inArray(outcomeSets.id, ids)] : [])))
@@ -85,7 +72,6 @@ export async function outcomeSetDetail(q: DbOrTx, tenantId: string, id: string):
     campaigns: used.map(c => ({ ...c, state: c.state as CampaignState })) };
 }
 
-/** A set an admin may give a campaign: outbound, not archived, a built-in or this tenant's. */
 export async function usableOutboundSet(q: DbOrTx, tenantId: string, id: string): Promise<OutcomeSetRecord | null> {
   const [s] = await q.select().from(outcomeSets).where(and(eq(outcomeSets.id, id), visible(tenantId)));
   if (!s || s.direction !== "outbound" || s.archivedAt) return null;
@@ -128,18 +114,16 @@ export async function updateOutcomeSet(actor: Actor, tenantId: string, id: strin
     if (s.builtinKey) return { status: "conflict", code: "builtin" } as const;
     if (s.version !== body.version) return { status: "conflict", code: "stale_version" } as const;
     if (s.archivedAt && body.archived !== false) return { status: "conflict", code: "archived" } as const;
-    // 8b-1 review fixes (M4): brought back under a name another set took meanwhile is a conflict to resolve, not the unique index's 500.
+    // Brought back under a name another set took meanwhile is a conflict to resolve, not the unique index's 500.
     if (s.archivedAt && body.archived === false && await nameTaken(tx, tenantId, body.name ?? s.name, id)) return { status: "conflict", code: "name_taken" } as const;
     const users_ = await tx.select({ id: campaigns.id, name: campaigns.name, rules: campaigns.retryRules }).from(campaigns)
       .where(and(eq(campaigns.outcomeSetId, id), sql`${campaigns.state} <> 'archived'`));
     if (body.archived === true && users_.length) return { status: "conflict", code: "in_use" } as const;
-    // 0092: nor while Settings → Calling gives it to calls outside a campaign.
     if (body.archived === true && (await tx.execute(sql`SELECT 1 FROM outbound_settings WHERE outcome_set_id = ${id} LIMIT 1`)).length)
       return { status: "conflict", code: "in_use" } as const;
     const definition = body.definition ?? s.definition;
     if (body.definition) {
       const problems = prefixed(setProblems(definition, "outbound"), "definition");
-      // A campaign that uses the set must still be able to read its rules against it.
       for (const c of users_) for (const p of rulesProblems(c.rules, definition))
         problems.push({ path: "definition", message: `Campaign “${c.name}”: ${p.message} (${p.path})` });
       if (problems.length) return { status: "invalid", issues: problems } as const;
@@ -157,7 +141,7 @@ export async function updateOutcomeSet(actor: Actor, tenantId: string, id: strin
   });
 }
 
-/** The set a call's wrap-up takes, for an agent who had a leg on it — or null (not her call). */
+/** Null: not a call this agent had a leg on. */
 export async function callOutcomeSetFor(userId: string, interactionId: string): Promise<CallOutcomeSet | null> {
   const [call] = await db.execute<{ id: string; direction: string }>(sql`SELECT i.id, i.direction FROM interactions i WHERE i.id = ${interactionId}
     AND EXISTS (SELECT 1 FROM legs l JOIN agent_sessions s ON s.id = l.agent_session_id WHERE l.interaction_id = i.id AND l.role = 'agent' AND s.user_id = ${userId})`);

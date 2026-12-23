@@ -1,11 +1,14 @@
 import "server-only";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
+import { REQUEST_PATH_HEADER } from "@codefox/shared/auth/return-path.ts";
 import { env } from "@/config/env";
 import { db } from "@/db/client";
 import { generateToken } from "@/common/crypto";
+import { consoleTurnsAway } from "@/lib/asked-for";
 import { signOutSid } from "@/modules/oidc/logout";
+import { suiteSessionEnded } from "@/modules/suite-read/presence";
 import {
   browserSid,
   CONSOLE_SESSION_TTL_MS,
@@ -41,13 +44,12 @@ import {
  */
 const SECURE = () => env().APP_ORIGIN.startsWith("https://");
 
-export function sessionCookieName(): string {
+function sessionCookieName(): string {
   return SECURE() ? "__Host-codefox_admin" : "codefox_admin";
 }
 
-export async function setSessionCookie(token: string): Promise<void> {
-  const store = await cookies();
-  store.set(sessionCookieName(), token, {
+const COOKIE = () =>
+  ({
     httpOnly: true,
     // `lax`, not `strict`: the sign-in callback arrives as a cross-site
     // top-level GET from accounts.google.com, and `strict` withholds the cookie
@@ -56,8 +58,19 @@ export async function setSessionCookie(token: string): Promise<void> {
     sameSite: "lax",
     secure: SECURE(),
     path: "/",
-    maxAge: Math.floor(CONSOLE_SESSION_TTL_MS / 1000),
-  });
+  }) as const;
+
+export async function setSessionCookie(token: string): Promise<void> {
+  (await cookies()).set(sessionCookieName(), token, { ...COOKIE(), maxAge: Math.floor(CONSOLE_SESSION_TTL_MS / 1000) });
+}
+
+/**
+ * Clear one of this file's cookies. Never `store.delete`: it writes the removal without `Secure`, and a browser
+ * ignores any change to a `__Host-` cookie that is not marked so, its removal included. The browser id then outlived
+ * every sign-out, and each product that keeps a list of signed-out ids refused the next sign-in for good.
+ */
+async function clearCookie(name: string): Promise<void> {
+  (await cookies()).set(name, "", { ...COOKIE(), maxAge: 0 });
 }
 
 /**
@@ -65,26 +78,23 @@ export async function setSessionCookie(token: string): Promise<void> {
  * `modules/oidc/logout.ts`). It outlives Admin's 12-hour session on purpose, because a product session lives
  * 30 days and a sign-out must reach every one this browser made. Not a credential: it signs nobody in.
  */
-export function browserCookieName(): string {
+function browserCookieName(): string {
   return SECURE() ? "__Host-codefox_browser" : "codefox_browser";
 }
 
 const BROWSER_ID = /^[A-Za-z0-9_-]{43}$/;
 const BROWSER_COOKIE_MAX_AGE_S = 400 * 24 * 60 * 60;
 
-/** This browser's suite id, minting its cookie when there is none. Route handlers only: it may set a cookie. */
+/**
+ * This browser's suite id, minting its cookie when there is none, or when the one it holds was signed out: an ended id
+ * is never handed out again, whatever kept the cookie alive. Route handlers only: it may set a cookie.
+ */
 export async function ensureBrowserSid(): Promise<string> {
   const store = await cookies();
   let id = store.get(browserCookieName())?.value;
-  if (!id || !BROWSER_ID.test(id)) {
+  if (!id || !BROWSER_ID.test(id) || (await suiteSessionEnded(db, browserSid(id)))) {
     id = generateToken();
-    store.set(browserCookieName(), id, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: SECURE(),
-      path: "/",
-      maxAge: BROWSER_COOKIE_MAX_AGE_S,
-    });
+    store.set(browserCookieName(), id, { ...COOKIE(), maxAge: BROWSER_COOKIE_MAX_AGE_S });
   }
   return browserSid(id);
 }
@@ -107,8 +117,8 @@ export async function endSuiteInBrowser(alsoSid?: string | null): Promise<void> 
   if (token) await destroySession(db, token).catch(() => {});
   const sids = new Set([await currentBrowserSid(), alsoSid ?? null].filter((v): v is string => Boolean(v)));
   for (const sid of sids) await signOutSid(db, sid).catch(() => []);
-  store.delete(sessionCookieName());
-  store.delete(browserCookieName());
+  await clearCookie(sessionCookieName());
+  await clearCookie(browserCookieName());
 }
 
 /**
@@ -141,8 +151,7 @@ export const getCurrentIdentity = cache(async (): Promise<AuthIdentitySession | 
 
 export async function requireAdmin(): Promise<ConsoleSession> {
   const admin = await getCurrentAdmin();
-  // Signed in with no Admin level (a member back from their profile, say): say so, rather than a bare sign-in page.
-  if (!admin) redirect((await getCurrentIdentity()) ? "/signin?refused=no_console_access" : "/signin");
+  if (!admin) redirect(consoleTurnsAway((await headers()).get(REQUEST_PATH_HEADER), (await getCurrentIdentity()) !== null));
   return admin;
 }
 

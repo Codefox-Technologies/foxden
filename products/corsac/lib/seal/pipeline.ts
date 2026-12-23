@@ -27,17 +27,13 @@ import { stampFields } from "./stamp";
 import { requestTimestamp } from "./tsa";
 
 /**
- * The seal pipeline (spec §6): the three job handlers behind every terminal
- * transition. `seal.terminal` stamps + certifies + CAdES-seals revision 1,
- * `seal.timestamp` appends the RFC 3161 DocTimeStamp as revision 2, and
- * `chain.anchor` timestamps an audit-chain head. Exactly-once comes from
- * the (document_id, revision) / (document_id, seq) unique indexes — objects
- * are written under nonce'd keys BEFORE their DB row commits, so a crash
- * leaves an orphan object, never a torn or wrong-hash record.
+ * Exactly once comes from the (document_id, revision) and (document_id, seq) unique indexes. Objects are
+ * written under nonce'd keys before their row commits, so a crash leaves an orphan object, never a torn or
+ * wrong-hash record.
  */
 
-const TIMESTAMP_MAX_ATTEMPTS = 11; // 2^n-minute backoff ⇒ retries spread over ≈24–34 h (§6)
-const COMPLETION_EMAIL_WAIT_MS = 15 * 60_000; // §7: wait up to 15 min for the timestamped revision
+const TIMESTAMP_MAX_ATTEMPTS = 11; // 2^n-minute backoff: retries spread over about 24 to 34 h
+const COMPLETION_EMAIL_WAIT_MS = 15 * 60_000; // how long to wait for the timestamped revision
 const CLOCK_DRIFT_ALERT_MS = 5 * 60_000;
 
 export function sha256hex(bytes: Buffer): string {
@@ -59,11 +55,7 @@ async function requireDoc(dbx: DbOrTx, documentId: string): Promise<DocRow> {
   return doc;
 }
 
-/**
- * The follow-up jobs of a committed revision 1. Idempotency-keyed, so
- * calling this again (crash-after-commit recovery) is a no-op when the
- * jobs already exist.
- */
+/** Idempotency-keyed, so calling it again after a crash does nothing when the jobs exist. */
 async function ensureFollowUpJobs(
   dbx: DbOrTx,
   doc: DocRow,
@@ -95,7 +87,6 @@ async function revisionRow(dbx: DbOrTx, documentId: string, revision: number) {
   return row;
 }
 
-/** The decline/void reason the status stamp prints (spec §6). */
 async function outcomeReason(dbx: DbOrTx, doc: DocRow, status: DocumentStatus) {
   let declineReason: string | null = null;
   let voidReason: string | null = null;
@@ -115,14 +106,9 @@ async function outcomeReason(dbx: DbOrTx, doc: DocRow, status: DocumentStatus) {
 }
 
 /**
- * Seal a terminal document, with §9's failure alarm: a dead seal.terminal
- * job means NO artifact and NO completion email — nothing downstream ever
- * fires — so on the FINAL attempt any error enqueues an ops alert to the
- * document owner before rethrowing. The hourly re-arm (rearmUnsealedSeals)
- * gives a dead seal a fresh budget, so the alert is keyed per document: the
- * owner hears it once, not once an hour. The alert is best-effort (its own
- * failure logs and never masks the seal error); non-final failures just
- * rethrow into backoff.
+ * A dead seal means no artifact and no completion email, so the final attempt alerts the document's owner
+ * before rethrowing. The hourly re-arm (rearmUnsealedSeals) gives a dead seal a fresh budget, so the alert is
+ * keyed per document: once, not hourly. Its own failure is logged and never masks the seal error.
  */
 export async function runTerminalSeal(
   dbx: Db,
@@ -159,23 +145,17 @@ export async function runTerminalSeal(
   }
 }
 
-/**
- * Seal a terminal document as artifact revision 1: stamp the inserted
- * fields (+ DECLINED/VOIDED/EXPIRED banner, test-mode watermark), append
- * the certificate of completion, CAdES-seal, then commit the revision row,
- * the `sealed` event, and the follow-up jobs in one transaction.
- */
+/** The revision row, the `sealed` event and the follow-up jobs commit in one transaction. */
 async function sealTerminal(dbx: Db, documentId: string): Promise<void> {
   const doc = await requireDoc(dbx, documentId);
   const status = deriveStatus(doc);
   if (status !== "completed" && status !== "declined" && status !== "voided" && status !== "expired") {
-    // A race with an uncommitted terminal transition — the job retries.
+    // A race with an uncommitted terminal transition: the job retries.
     throw new Error(`document ${documentId} is ${status}, not terminal: seal retried`);
   }
   const { tsaUrls } = await getInstanceSettings(dbx);
 
-  // Crash-after-commit recovery: revision 1 exists → only make sure the
-  // follow-ups exist (idempotency-keyed no-ops when they do).
+  // Revision 1 exists after a crash: only make sure the follow-ups exist.
   if (await revisionRow(dbx, documentId, 1)) {
     await ensureFollowUpJobs(dbx, doc, status, tsaUrls);
     return;
@@ -192,8 +172,7 @@ async function sealTerminal(dbx: Db, documentId: string): Promise<void> {
   });
   const preSealSha256 = sha256hex(stamped);
 
-  // The certificate reads the chain BEFORE the `sealed` event, so its event
-  // log is a prefix of the final chain by construction (§7).
+  // The certificate reads the chain before the `sealed` event, so its event log is a prefix of the final chain.
   const seal = await ensureSealCertificate(dbx);
   const certData = await buildCertificateData(dbx, documentId, {
     vtoken,
@@ -212,8 +191,7 @@ async function sealTerminal(dbx: Db, documentId: string): Promise<void> {
   const sealed = await sealPdf(withCertificate, new CadesSigner(seal), { signingTime: sealedAt });
   const artifactSha = sha256hex(sealed);
 
-  // Objects first, under nonce'd keys: a crash here orphans bytes, never
-  // commits a record whose object is missing or torn.
+  // Objects first, under nonce'd keys: a crash orphans bytes, never commits a record whose object is missing.
   const artifactKey = `artifacts/${documentId}/r1-${newId("art")}.pdf`;
   const certificateKey = `certificates/${documentId}-${newId("art")}.pdf`;
   await putObject(artifactKey, sealed);
@@ -239,44 +217,37 @@ async function sealTerminal(dbx: Db, documentId: string): Promise<void> {
         .update(documents)
         .set({ certificateFileKey: certificateKey })
         .where(eq(documents.id, documentId));
-      // The artifact event carries the capability URLs (spec §8): the
-      // vtoken exists from this pipeline run, so they are real, not minted
-      // ahead of the artifact they point at. `status` says WHICH terminal
-      // outcome got sealed — the event fires for declined/voided too.
+      // The verification URLs are real only from here, never before the artifact exists. `status` says which outcome
+      // was sealed: this fires for declined and voided too.
       await emitWebhookEvent(tx, "document.sealed", doc, {
         status,
         signedPdfUrl: `${env().BASE_URL}/verify/${vtoken}/artifact`,
         certificateUrl: `${env().BASE_URL}/verify/${vtoken}/certificate`,
       });
       await ensureFollowUpJobs(tx, doc, status, tsaUrls);
-      // Inside the transaction, with the artifact row it refers to: the suite
-      // event is now as durable as the seal itself, and a re-entered seal
-      // enqueues nothing new. Only a genuinely completed document is news —
-      // this pipeline also runs for declined and voided ones.
+      // In the transaction with the artifact row, so it is as durable as the seal and a re-entered seal enqueues
+      // nothing new. This pipeline also runs for declined and voided documents, which are not news.
       if (status === "completed") {
         await enqueueSuiteNotification(tx, documentId, {
           artifactId,
           sha256: artifactSha,
           bytes: sealed.length,
         });
-        // Filed in Vulpes Library too, where an admin chose to (lib/library/filing.ts): queued here, sent later.
+        // Queued here, sent later, where an admin chose to file (lib/library/filing.ts).
         await enqueueLibraryFiling(tx, documentId, { artifactId, sha256: artifactSha, bytes: sealed.length });
       }
     });
   } catch (e) {
-    // A unique violation is a lost seal race ONLY if the winner's revision
-    // row is really there. A 23505 surfacing from any other statement in
-    // the transaction must stay loud (the job retries) — swallowing it
-    // would complete the job with a never-sealed document.
+    // A lost race only if the winner's revision row is really there. Any other 23505 must stay loud, or the job
+    // would complete with a never-sealed document.
     if (isUniqueViolation(e) && (await revisionRow(dbx, documentId, 1))) return;
     throw e;
   }
 }
 
 /**
- * Append the DocTimeStamp revision. On the FINAL attempt any failure is
- * banked as evidence — `timestamp_failed` + an ops alert to the owner —
- * before rethrowing (the artifact stands sealed without trusted time).
+ * The final attempt records `timestamp_failed` and alerts the owner before rethrowing. The artifact stands
+ * sealed without trusted time.
  */
 export async function runTimestamp(
   dbx: Db,
@@ -289,17 +260,14 @@ export async function runTimestamp(
   if (!rev1) throw new Error(`no sealed revision to timestamp: ${documentId}`);
   const r1bytes = await getObject(rev1.fileKey);
   if (sha256hex(r1bytes) !== rev1.sha256) {
-    // A corrupted store must fail loudly — never timestamp the wrong bytes.
+    // A corrupted store must fail loudly: never timestamp the wrong bytes.
     throw new Error(`stored revision 1 of ${documentId} does not match its recorded sha256`);
   }
   const { tsaUrls } = await getInstanceSettings(dbx);
 
   try {
     const { bytes, tsaUrl, genTime } = await appendDocTimeStamp(r1bytes, (digest) =>
-      // Pins belong here and not in the verifier: these are OUR outbound
-      // requests. lib/seal/verify-upload.ts checks third-party PDFs through
-      // the same module unpinned, because rejecting a foreign document
-      // timestamped by an authority we happen not to use would be a bug.
+      // Pins belong to our own outbound requests only. lib/seal/verify-upload.ts checks third-party PDFs unpinned.
       requestTimestamp(digest, tsaUrls, { spkiPins: tsaSpkiPins() }),
     );
 
@@ -342,7 +310,7 @@ export async function runTimestamp(
         });
       });
     } catch (e) {
-      // Lost race only if revision 2 truly exists; any other 23505 rethrows.
+      // A lost race only if revision 2 truly exists; any other 23505 rethrows.
       if (isUniqueViolation(e) && (await revisionRow(dbx, documentId, 2))) return;
       throw e;
     }
@@ -367,11 +335,11 @@ export async function runTimestamp(
         }
       });
     }
-    throw e; // backoff retries until the attempts budget is spent
+    throw e;
   }
 }
 
-/** RFC 3161-anchor one audit-chain head (spec §6): TST over sha256(headHash bytes). */
+/** The token is over sha256(headHash bytes). */
 export async function runChainAnchor(
   dbx: Db,
   args: { documentId: string; seq: number; headHash: string },

@@ -1,17 +1,9 @@
 /**
- * A room's elements, as the frame's runtime runs them (./runtime.ts puts this source inside its own closure;
- * lib/rooms/elements.ts). A page that is a room places the room's working parts
- * in its own design: `[data-room-items]` is filled with the room's list, `[data-room-item]` is a link to that item,
- * `[data-room-ask]` is the question box, `[data-room-name]`, `[data-room-sender]` and `[data-room-note]` are the room's
- * name, who sent it and their welcome message, and a scripted page reads the same facts from `window.room`.
- *
- * It draws with what the page around it said (`library:room`: what the standard list would show this reader, no
- * more), as text and never as markup, and it tells that page only two things: the name of an item to open, and
- * words the reader wrote. Neither is acted on here. The page around it looks the item up in the server's own list,
- * and asks the reader before a question is sent (components/artifacts/ArtifactFrame.tsx).
- *
- * Unstyled, each part is drawn by rules of no specificity (`:where`) that take the page's own font and colour, so
- * any rule the author writes wins. Uses the runtime's `W`, `D`, `post`, `list`, `apply` and captured DOM methods.
+ * A room's elements, run inside the runtime's own closure (./runtime.ts), whose `W`, `D`, `post`, `list`,
+ * `apply` and captured DOM methods it uses. It draws what the page around it said, as text and never as
+ * markup, and tells that page only the name of an item to open and words the reader wrote. Neither is
+ * acted on here: the page looks the item up in the server's own list, and asks the reader before a
+ * question is sent. Its default styles have no specificity (`:where`), so any rule the author writes wins.
  */
 export const ROOM_RUNTIME = String.raw`
 var ROOM = null, asking = null;

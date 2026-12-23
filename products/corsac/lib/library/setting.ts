@@ -6,10 +6,8 @@ import type { LibraryFilingFrom } from "./filing-from";
 import type { LibraryRoomDelivery } from "./room-delivery";
 
 /**
- * Set "Signed documents in Vulpes rooms go to" (`./room-delivery.ts`), and
- * record who changed it from what to what. Run it in the caller's
- * transaction: the setting and its record land together or not at all. A
- * repeat of the current value changes nothing and records nothing.
+ * Run it in the caller's transaction, so the setting and its record land together. A repeat of the current
+ * value records nothing.
  */
 export async function setLibraryRoomDelivery(
   dbx: DbOrTx,
@@ -29,10 +27,8 @@ export async function setLibraryRoomDelivery(
 }
 
 /**
- * Set which kinds of document are filed in Vulpes Library (`./filing.ts`, migration 0035) and, when `from` is
- * given, which documents filing takes (`./filing-from.ts`, 0043), and record who changed it from what to what, in
- * the caller's transaction. An empty list files nothing. A repeat of the current values changes nothing and
- * records nothing; a caller that names no `from` leaves it as it is.
+ * In the caller's transaction, with its record. An empty list files nothing. A repeat records nothing, and a
+ * caller that names no `from` leaves it as it is.
  */
 export async function setLibraryFiling(
   dbx: DbOrTx,

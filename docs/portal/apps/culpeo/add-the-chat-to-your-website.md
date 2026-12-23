@@ -27,23 +27,24 @@ a contact page or a QR code.
 3. Type a **Name** and an **Address**. The address cannot be changed later.
 4. Select **Add channel**. The inbox appears in the list with its link under **Reached by**.
 
-On the inbox's row, **Copy** copies the link. The row's actions menu holds **Open chat page**, to see what visitors see,
-and **Rename**.
+**Copy**, beside the link, copies it. Select the inbox's name to open its page, where everything about it is set: its
+chat on your website, its agent and its Slack threads. **Open chat page** there shows what visitors see, and the actions
+menu holds **Rename**.
 
-To stop taking new conversations at an inbox, choose **Close** in the row's actions menu, then confirm with
-**Close channel**. Its address then tells newcomers that it is closed, and its open conversations carry on. Choose
-**Reopen** in the same menu to take conversations again.
+To stop taking new conversations at an inbox, choose **Close** in that menu, then confirm with **Close channel**. Its
+address then tells newcomers that it is closed, and its open conversations carry on. Choose **Reopen** in the same menu to
+take conversations again.
 
 ## Allow your website
 
 The widget appears only on websites you list.
 
-1. Open **Settings**, then **Website widget**. Each inbox has its own card.
-2. Under **Where it may appear**, select **Add an origin**.
+1. Open **Channels** and select the inbox's name.
+2. On **Website chat**, under **Sites it may appear on**, select **Add a site**.
 3. Type your website's origin, such as `https://www.example.com`. Add one row per website, up to 20 unless whoever
    runs the server changed the limit (`COMMUNICATIONS_EMBED_ORIGINS_MAX`, 1 to 100). A pasted address is cut to its
    origin for you.
-4. Select **Save widget**. The card reads **Embeddable**.
+4. Select **Save website chat**. The card reads **On your site**.
 
 An origin is the scheme and host only, with no path. It must start with `https://`, except `http://localhost`,
 `http://127.0.0.1` and `http://[::1]` for testing. To allow every subdomain, write `https://*.example.com`; it does not
@@ -58,14 +59,12 @@ On the same card:
   Admin, or Culpeo's own.
 - **Mark**: a PNG, JPEG or WebP image up to 256 KB. Empty keeps your company's logo from Admin.
 - **Launcher position**: **Bottom right** or **Bottom left**.
-- **Email field**: **Optional**, **Required** or **Hidden**. The address lets Culpeo email the visitor when someone
+- **Ask for an email address**: **Optional**, **Required** or **Hidden**. The address lets Culpeo email the visitor when someone
   replies, if email is set up on your server.
-- **Greeting**, **Intro heading**, **Intro body**, **Start button**, **Waiting line**, **Resolved line** and **Agent
-  working line**: the main words visitors read. Each needs at least one character.
-- **More words**: every other line visitors read, with **Find a line** to search them. Type in a field to replace its
-  default, or leave it empty to keep the default.
+- **Greeting** and **Intro**: the first words a visitor reads.
+- **All the words**: every other line visitors read, with **Find a line** to search them.
 
-Select **Save widget**. To see the result, select **Open preview**.
+Select **Save website chat**. To see the result, select **Open chat page** at the top of the page.
 
 ## Add the snippet to your website
 
@@ -98,8 +97,8 @@ Check the browser's console:
 - "data-inbox is missing or is not an inbox slug" means the `data-inbox` value is empty or not written like an inbox
   address.
 - "the chat could not be shown on" your website, about 15 seconds after the page loads, means the website is not on
-  the inbox's list, or no inbox has that address. Check the `data-inbox` value, add the exact origin under **Where it
-  may appear**, save, and wait up to a minute.
+  the inbox's list, or no inbox has that address. Check the `data-inbox` value, add the exact origin under **Sites it
+  may appear on**, save, and wait up to a minute.
 
 ### The chat did not load.
 

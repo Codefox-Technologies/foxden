@@ -9,71 +9,59 @@ import {
   furthestOf,
   isDealStep,
   leadMoveStep,
-  mainChain,
   paperSteps,
   type MilestoneProof,
   type MilestoneStep,
 } from "./steps";
-import { allSteps, dealSteps } from "./pipeline-steps";
+import { dealSteps } from "./pipeline-steps";
 import { legacyDiscoverySql, stageSql } from "@/modules/leads/stage-sql";
 
 /**
- * The milestone log (Bastian's PRD of 5 October, section 5, Part C): a
- * permanent record of each proof that a company reached a step, so a number
- * never goes down when a company moves on, drops out or is lost.
- *
- * Every rule lives here: the company a row counts for, the fill-ins, the
- * cycles and the voids. The writers are the services that already record the
- * events (a lead's stage move, a conversion, a deal's stage move, a deal made
- * by hand, NDA paper), each calling `record` inside its own transaction. Rows
- * are written for test records too; the numbers leave them out when they read.
+ * A permanent record of each proof that a company reached a step, so a number never goes down when a
+ * company moves on or is lost. The rule numbers in this folder: 1, a company counts once per step, on its
+ * earliest date; 2, rows outlive a delete; 3, a step fills in the ones before it; 4, Sat comes only from a
+ * meeting; 6, a mistake is voided, never deleted; 7, test records do not count; 8, a company that comes
+ * back starts a new cycle. Writers call `record` inside their own transaction. Rows are written for test
+ * records too; readers leave them out.
  */
 
 export type Milestone = PipelineMilestone;
 
-/** A refusal written for whoever voided a row; the form and the agent read it as it is. */
 export class MilestoneError extends Error {}
 
 interface MilestoneInput {
   step: MilestoneStep;
-  /** When it really happened: the meeting, the call, the signing. Never the click, where the event knows better. */
+  /** The meeting, the call or the signing. Never the click, where the event knows better. */
   happenedAt: Date;
   proof: Exclude<MilestoneProof, "filled_in">;
   /** The call, meeting or paper id, or the stage move's audit id. */
   proofRef?: string | null;
   leadId?: string | null;
   dealId?: string | null;
-  /** The cycle the rows belong to, where the writer knows it better than `record` would work it out. */
+  /** Where the writer knows it better than `record` would work it out. */
   cycle?: number;
   /**
-   * Replaying history (the milestone log's build): the moment the row is
-   * written as of, so its cycle comes from what was known then (the rows
-   * replayed so far, the drops dated by then), never from today's statuses.
-   * Live writers leave it out.
+   * Replaying history (the log's build): the moment the row is written as of, so its cycle comes from what
+   * was known then. Live writers leave it out.
    */
   asOf?: Date;
   /**
-   * Replaying history: the owner of the lead or opportunity when it happened,
-   * which the build reads off the audit trail. Live writers leave it out, and
-   * the row takes the owner now.
+   * Replaying history: the owner when it happened. Live writers leave it out, and the row takes the owner
+   * now.
    */
   ownerId?: string | null;
   /**
-   * Replaying history for a lead deleted since: the company its rows count
-   * for, as the delete's audit row names it. `leadId` and `dealId` are then
-   * left out, as they would have been emptied by the delete.
+   * Replaying history for a lead deleted since: the company its rows count for. `leadId` and `dealId` are
+   * then left out.
    */
   companyKey?: string;
 }
 
 /**
- * The company a lead's or a deal's rows count for, and its owner now.
- *
- * A lead: its company, else its person's company, else its own id until a
- * company is linked (`rekeyLeads` then moves the rows). A deal: its company,
- * else its person's, else the lead it was converted from (so the rows meet that
- * lead's), else its own id. A conversion names both and counts for the deal's
- * company, which the convert form may just have chosen.
+ * A lead: its company, else its person's, else its own id until a company is linked (`rekeyLeads` then
+ * moves the rows). A deal: its company, else its person's, else the lead it was converted from, else its
+ * own id. A conversion names both and counts for the deal's company, which the convert form may just have
+ * chosen.
  */
 async function subjectOf(
   tx: DbOrTx,
@@ -100,14 +88,10 @@ async function subjectOf(
 }
 
 /**
- * The cycle a row of `step` counts in, short of a new discovery: an
- * opportunity's own steps (`isDealStep`) count in the cycle of its opportunity
- * row, so an NDA or a stage move on an old deal of a company that has since come
- * back stays in the old cycle; a lead's steps count in the cycle of that lead's
- * own latest booking, so a dropped lead's late recording or move back stays in
- * the cycle its booking began; anything else (a lead with no booking, a deal
- * with no opportunity row because it was made before the log) in the company's
- * latest cycle. Replaying (`asOf`), only rows that had happened by then count.
+ * Short of a new discovery. An opportunity's own steps (`isDealStep`) count in the cycle of its
+ * opportunity row, and a lead's in the cycle of its own latest booking, so late paper or a late recording
+ * stays in the old cycle of a company that has since come back. Anything else counts in the latest cycle.
+ * With `asOf`, only rows that had happened by then count.
  */
 async function currentCycle(
   tx: DbOrTx,
@@ -137,43 +121,16 @@ async function currentCycle(
 }
 
 /**
- * The cycle a new row of `step` belongs to (rule 8): `currentCycle`, or, for a
- * new discovery, the company's latest cycle or the next when the company came
- * back. A new discovery is a booking, or a sat that reaches the log first (a
- * recording of a lead that was never booked, or one clicked from Contacted
- * into Discovery sat), which fills in the booking. A sat of a lead booked
- * before, from a meeting held before the company's latest cycle began, is no
- * new discovery: it counts in the cycle of that lead's own booking.
- *
- * It came back when its current cycle already has a booking, and:
- *  - this lead is new to the cycle (no booking of its own in it), or went to
- *    Nurture since, so a rebook after a no-show stays in the cycle it belongs to;
- *  - nothing else at the company is in play: no other lead with a discovery
- *    booked or sat and not yet converted, no open opportunity. A colleague
- *    left at New, Outreach attempted or Contacted is not in play, or one idle
- *    lead would hold the company in its first cycle for good;
- *  - and the cycle ended in a way out: a lead in Nurture, a lead disqualified
- *    or an opportunity lost since the cycle's first booking (and, for rows
- *    moving onto the company, `wayOutBy`: no later than their own booking).
- *
- * "Went to Nurture" is read from the moves' audit rows since the cycle's first
- * booking, so a lead brought back out of Nurture counts as come back whichever
- * order its way back writes the status and the booking in. Those rows are
- * compared with when the booking was written, not when it happened: a
- * calendar booking is dated when the invite was made, often days before the
- * move, and a colleague nurtured in between did not end the cycle. The status
- * itself is read only for the lead being booked, as it carries no date: a
- * colleague parked in Nurture before the cycle began did not end it.
- * `recordDiscoveryBooking` books a lead still in Nurture and brings it back to
- * Discovery booked after, by hand or from the calendar.
- *
- * Replaying history (`asOf`, the milestone log's build), every way out must
- * have come by then: a drop dated by `asOf`, a move to Nurture since the
- * cycle's first booking happened. In play is read from the rows replayed so
- * far: another lead booked or sat by then, still at a discovery stage then
- * (its last move by then), not converted, dropped or nurtured by then, or an
- * opportunity opened by then and not won or lost by then.
- * Today's statuses say nothing about August.
+ * `currentCycle`, or for a new discovery (a booking, or a sat that reaches the log first) the next cycle
+ * when the company came back. A sat from a meeting held before the latest cycle began is no new discovery.
+ * It came back when its current cycle already has a booking, and: this lead is new to the cycle or went to
+ * Nurture since, so a rebook after a no-show stays; nothing else is in play (no other lead with a
+ * discovery booked or sat and not converted, no open opportunity; a colleague at New, Outreach attempted
+ * or Contacted does not count); and the cycle ended in a lead in Nurture or disqualified, or an
+ * opportunity lost, since its first booking (and by `wayOutBy` for rows moving onto the company). "Went to
+ * Nurture" is read from audit rows, compared with when the booking was written, not when it happened: a
+ * calendar booking is dated when the invite was made. A colleague's Nurture status carries no date, so it
+ * is never read. With `asOf`, all of this is read from the rows replayed so far, never today's statuses.
  */
 async function cycleFor(
   tx: DbOrTx,
@@ -267,16 +224,11 @@ async function cycleFor(
 }
 
 /**
- * Write one proof row and the rows it fills in (rule 3), carried through the
- * chain (`fillsIn`), each filled-in row naming the proof row, so voiding the
- * proof voids them all. Returns the proof row's id.
- *
- * Idempotent by its proof: a step already recorded from the same call,
- * meeting, paper or move (for the same lead, when one is named) returns that
- * row and writes nothing, even when the row was voided since, so a retried
- * webhook cannot bring back what a person voided. A unique index holds that
- * for two deliveries processed at once. One recording with people from two
- * companies proves a sat discovery for each of their leads.
+ * Writes one proof row and the rows it fills in (`fillsIn`), each naming the proof row, so voiding the
+ * proof voids them all. Idempotent by its proof, for the same lead when one is named: a step already
+ * recorded from it returns that row even when it was voided since, so a retried webhook cannot bring back
+ * what a person voided. A unique index holds that for two deliveries at once. One recording with people
+ * from two companies proves a sat for each of their leads.
  */
 export async function record(tx: DbOrTx, input: MilestoneInput): Promise<string> {
   const sameProof = async () => {
@@ -324,7 +276,7 @@ export async function record(tx: DbOrTx, input: MilestoneInput): Promise<string>
     .returning({ id: pipelineMilestones.id });
   // Another delivery of the same proof got there first: its row stands.
   if (written.length === 0) return (await sameProof())!;
-  // The deal's pipeline's own steps fill in by their role (rule 3), as its paper's do.
+  // The pipeline's own steps fill in by their role, as its paper's do.
   const filled = fillsIn(input.step, input.dealId && isDealStep(input.step) ? await dealSteps(tx, input.dealId) : []);
   if (filled.length > 0) {
     await tx
@@ -334,10 +286,7 @@ export async function record(tx: DbOrTx, input: MilestoneInput): Promise<string>
   return id;
 }
 
-/**
- * The lead an Arctic recording counts for: the one `leadId` names (the one the
- * move chose), else the person's newest lead, converted ones included.
- */
+/** The one `leadId` names, else the person's newest lead, converted ones included. */
 export async function recordingLead(
   tx: DbOrTx,
   input: { contactId: string; leadId?: string | null },
@@ -350,14 +299,10 @@ export async function recordingLead(
 }
 
 /**
- * An Arctic recording of a discovery proves it sat (rule 4), whether or not it
- * moved the lead: a rep often clicks Discovery sat, or converts, before the
- * processed recording arrives. The row is `recordingLead`'s, with its
- * opportunity. It counts with the booking of `meetingId`, the meeting the
- * recording shows sat (rule 8, as `reworkMeetingSat`): a nurtured lead's
- * meeting booked before it went to Nurture is no new booking. A meeting with
- * no booking of its own (the recording wrote it) leaves the cycle to the usual
- * rules. A move that already wrote it makes this a no-op. Returns that lead.
+ * A recording proves the discovery sat whether or not it moved the lead: a rep often clicks first. It
+ * counts with the booking of `meetingId`, so a nurtured lead's earlier meeting is no new booking; a
+ * meeting with no booking leaves the cycle to the usual rules. A no-op when a move already wrote it.
+ * Returns the lead.
  */
 export async function recordRecordedSat(
   tx: DbOrTx,
@@ -377,7 +322,7 @@ export async function recordRecordedSat(
   return lead.id;
 }
 
-/** The cycle of a meeting's own booking (its discovery_booked row, still counting), if it has one. */
+/** The cycle of its discovery_booked row that still counts, if it has one. */
 async function bookedCycle(tx: DbOrTx, meetingId: string, leadId: string): Promise<number | undefined> {
   const [booked] = await tx
     .select({ cycle: pipelineMilestones.cycle })
@@ -395,16 +340,12 @@ async function bookedCycle(tx: DbOrTx, meetingId: string, leadId: string): Promi
   return booked?.cycle;
 }
 
-/** Why a meeting's Sat row stopped counting: its outcome was changed. */
 const OUTCOME_CHANGED = "The meeting's outcome was changed.";
 
 /**
- * A discovery meeting's outcome was set or changed (rule 6: changing it
- * re-works that meeting's rows). `satAt` is the meeting's start when it is now
- * Sat, and null when it is not: then its Sat row, and what that row filled in,
- * are voided. Set back to Sat, the rows this voided count again, dated at the
- * start, so the log does not keep one row per change of mind. A row an admin
- * voided for another reason stays voided.
+ * `satAt` is the meeting's start when it is now Sat, null when it is not: then its Sat row and what that
+ * filled in are voided. Set back to Sat, the rows this voided count again rather than new ones being
+ * written. A row an admin voided for another reason stays voided.
  */
 export async function reworkMeetingSat(
   tx: DbOrTx,
@@ -435,9 +376,8 @@ export async function reworkMeetingSat(
     .where(own)
     .limit(1);
   if (!row) {
-    // The sat of a meeting booked before counts with that booking (rule 8: only
-    // a new booking starts a cycle), also when the lead went to Nurture between
-    // them: a no-show corrected to Sat, or the meeting a second miss left booked.
+    // The sat counts with the meeting's own booking, also when the lead went to Nurture between them: only a
+    // new booking starts a cycle.
     await record(tx, {
       step: "discovery_sat",
       happenedAt: input.satAt,
@@ -460,10 +400,7 @@ export async function reworkMeetingSat(
     .where(and(eq(pipelineMilestones.causedById, row.id), eq(pipelineMilestones.voidReason, OUTCOME_CHANGED)));
 }
 
-/**
- * A discovery meeting removed as a mistake: every row it proved (its booked
- * row), and what those filled in, stop counting, with the reason given.
- */
+/** For a meeting removed as a mistake: every row it proved, and what those filled in, stop counting. */
 export async function voidMeetingRows(
   tx: DbOrTx,
   input: { meetingId: string; by: string | null; reason: string },
@@ -474,9 +411,8 @@ export async function voidMeetingRows(
 }
 
 /**
- * An opportunity opened straight into a stage that is itself a step
- * (the negotiation stage, or lost) proves that step too, beside its
- * opportunity row. Won is not here: no deal is created won.
+ * An opportunity opened straight into a stage that is itself a step proves that step too. Won is not here:
+ * no deal is created won.
  */
 export async function recordOpeningStage(
   tx: DbOrTx,
@@ -490,10 +426,8 @@ export async function recordOpeningStage(
 }
 
 /**
- * Paper drawn through Fennec and Corsac (DEAL-01): a document sent or signed
- * writes its kind's step (`paperSteps`: an NDA's nda_sent and nda_signed)
- * where the deal's pipeline lists it, and signed fills in sent (rule 3).
- * Called wherever a paper's status changes; anything else writes nothing.
+ * Call wherever a paper's status changes. Writes its kind's step (`paperSteps`) only where the deal's
+ * pipeline lists it, and signed fills in sent.
  */
 export async function recordPaper(
   tx: DbOrTx,
@@ -512,15 +446,9 @@ export async function recordPaper(
 }
 
 /**
- * A person marks a step on an opportunity by hand, from its Milestones box or
- * `mark_opportunity_milestone` (section 6, "Marking route steps by hand"):
- * one of its pipeline's own steps (`dealSteps`), such as a document signed on
- * the client's paper. Dated when it happened, which the person gives; a signed
- * document fills in its sent step (rule 3). Anyone who can edit the
- * opportunity may mark; a wrong entry is voided by an admin (`voidRow`).
- *
- * Every mark is its own proof row, so marking a step twice keeps both and the
- * step counts from the earlier date. Audited on the opportunity.
+ * One of its pipeline's own steps (`dealSteps`), dated when it happened. Anyone who can edit the
+ * opportunity may mark; an admin voids a wrong entry. Every mark is its own proof row, so marking twice
+ * keeps both and the step counts from the earlier date.
  */
 export async function markOpportunityMilestone(
   tx: DbOrTx,
@@ -532,7 +460,6 @@ export async function markOpportunityMilestone(
   if (input.happenedAt > now) throw new MilestoneError("A milestone is marked once it has happened, so its date cannot be in the future.");
   const [deal] = await tx.select({ id: deals.id }).from(deals).where(eq(deals.id, input.dealId)).limit(1);
   if (!deal) throw new MilestoneError(`No opportunity has the id ${input.dealId}.`);
-  // The steps of the opportunity's own pipeline (PROC-08), as its Milestones box offers them.
   const offered = await dealSteps(tx, deal.id);
   const step = offered.find((s) => s.key === input.step)?.key;
   if (!step) {
@@ -542,8 +469,7 @@ export async function markOpportunityMilestone(
         : "This opportunity's pipeline has no milestone steps yet: a manager adds them with Edit list… on its Milestones box, or set_milestone_step.",
     );
   }
-  // The mark is back-dated, and `record` counts it in this opportunity's own
-  // cycle (`isDealStep`), not whatever cycle the company has reached since.
+  // `record` counts it in this opportunity's own cycle, not whatever cycle the company has reached since.
   const id = await record(tx, { step, happenedAt: input.happenedAt, proof: "manual", dealId: deal.id });
   await writeAudit(tx, {
     actorUserId,
@@ -556,13 +482,10 @@ export async function markOpportunityMilestone(
 }
 
 /**
- * Move the rows `rows` picks onto the company `toKey`, renumbered against its
- * cycles (rule 8): the earliest of their cycles becomes the one a booking of
- * `leadId` would get there, as of their own booking (`cycleFor`), or the
- * company's latest cycle when they hold no booking; any later ones follow it.
- * So a booking made after the company dropped out starts its next cycle, and
- * not the one that ended. Rows already counted for `toKey` stay as they are.
- * Replaying history (`asOf`), the cycles are worked out as they stood then.
+ * Renumbered against `toKey`'s cycles: the earliest of the moved cycles becomes the one a booking of
+ * `leadId` would get there as of its own booking (`cycleFor`), or the latest cycle when they hold no
+ * booking; later ones follow it. Rows already counted for `toKey` stay as they are. With `asOf`, the
+ * cycles are worked out as they stood then.
  */
 async function moveRows(tx: DbOrTx, rows: SQL, toKey: string, leadId: string | null, asOf?: Date): Promise<void> {
   const where = sql`(${rows}) AND m.company_key <> ${toKey}`;
@@ -579,8 +502,7 @@ async function moveRows(tx: DbOrTx, rows: SQL, toKey: string, leadId: string | n
   await tx.execute(sql`
     UPDATE pipeline_milestones m SET company_key = ${toKey}, cycle = m.cycle - ${moving.first}::int + ${target}::int
     WHERE ${where}`);
-  // The lead's discovery meetings count for the company its rows now count
-  // for, or one with no company at booking would stay company-less for good.
+  // The lead's meetings follow its rows, or one with no company at booking would stay company-less for good.
   if (leadId) {
     await tx.execute(sql`
       UPDATE discovery_meetings SET company_id = ${toKey}
@@ -589,11 +511,8 @@ async function moveRows(tx: DbOrTx, rows: SQL, toKey: string, leadId: string | n
 }
 
 /**
- * A company was linked to these leads (their own, or their person's): rows
- * still keyed on a lead's own id move to that company, and, for a person, so
- * do the rows of their opportunities with no company of their own, which
- * counted under the opportunity's id. Rows already counted for a company stay
- * where they are.
+ * Rows still keyed on a lead's own id move to the company just linked, and, for a person, so do the rows
+ * of their opportunities with no company of their own. Rows already counted for a company stay.
  */
 export async function rekeyLeads(tx: DbOrTx, by: { leadId: string } | { contactId: string }): Promise<void> {
   const which = "leadId" in by ? sql`l.id = ${by.leadId}` : sql`l.contact_id = ${by.contactId}`;
@@ -611,19 +530,16 @@ export async function rekeyLeads(tx: DbOrTx, by: { leadId: string } | { contactI
 }
 
 /**
- * A lead converted into an opportunity of another company than the one its
- * rows count for (the convert form's "Select or create the Company" corrected
- * it): every row of the lead moves to that company, so its booking, its sat
- * and its opportunity count for one company. `asOf`: replaying history.
+ * The convert form may choose another company than the one the lead's rows count for: all of them move, so
+ * its booking, sat and opportunity count for one company.
  */
 export async function moveLeadRows(tx: DbOrTx, leadId: string, companyId: string, asOf?: Date): Promise<void> {
   await moveRows(tx, sql`m.lead_id = ${leadId} OR m.company_key = ${leadId}`, companyId, leadId, asOf);
 }
 
 /**
- * A company was set on an opportunity: rows still keyed on the deal's own id,
- * or on the id of the company-less lead it was converted from, move to it.
- * Each is its own indexed update, so a deal edit never scans the log.
+ * Rows keyed on the deal's own id, or on the company-less lead it was converted from, move to the company
+ * just set. Each is its own indexed update, so a deal edit never scans the log.
  */
 export async function rekeyDeal(tx: DbOrTx, dealId: string): Promise<void> {
   const [deal] = await tx
@@ -637,7 +553,7 @@ export async function rekeyDeal(tx: DbOrTx, dealId: string): Promise<void> {
   for (const l of from) await moveRows(tx, sql`m.company_key = ${l.id}`, deal.companyId, l.id);
 }
 
-/** Merging companies (logged by the merge's own audit row): their rows count for the keeper. */
+/** The merge writes the audit row. */
 export async function rekeyCompanies(tx: DbOrTx, keepId: string, mergeIds: readonly string[]): Promise<void> {
   if (mergeIds.length === 0) return;
   await tx
@@ -646,7 +562,6 @@ export async function rekeyCompanies(tx: DbOrTx, keepId: string, mergeIds: reado
     .where(inArray(pipelineMilestones.companyKey, [...mergeIds]));
 }
 
-/** Void the rows `where` picks and every row they filled in. Returns the ids voided. */
 export async function voidWithFillIns(
   tx: DbOrTx,
   where: SQL,
@@ -671,9 +586,8 @@ export async function voidWithFillIns(
 }
 
 /**
- * An admin voids a row that should not count, with a reason, and with it every
- * row it filled in: those are only as true as the row that caused them.
- * Admins only: the screen action and the MCP tool both check. Audited.
+ * Admins only: the screen action and the MCP tool both check. Takes with it every row it filled in, which
+ * are only as true as the row that caused them. Audited.
  */
 export async function voidRow(
   tx: DbOrTx,
@@ -702,16 +616,10 @@ export async function voidRow(
 }
 
 /**
- * "Was the earlier move a mistake?" answered Yes (rule 6): the rows that move
- * proved are voided, with every row they filled in. `auditId` is an earlier
- * move's audit row: a forward move the move back's `undoes` names, or an
- * earlier move back that proved the stage it landed on (`recordMoveBack`),
- * which its `undoesMovesBack` names. Only rows a stage move proved: a row a
- * meeting proved (an Arctic recording, the Meetings box) stays, as sat changes
- * only when the meeting's outcome does (rule 4). The move back's own audit row
- * records the answer and what it took back, so this writes no audit of its
- * own. Also used, with its own `reason`, when taking a person off an
- * opportunity takes back the conversion their attach wrote.
+ * `auditId` is an earlier move's audit row, named in a move back's `undoes` or `undoesMovesBack`. Only
+ * rows a stage move proved: one a meeting proved stays, as sat changes only when the meeting's outcome
+ * does. Writes no audit, since the move back's own row records it. Also used when taking a person off an
+ * opportunity takes back their conversion.
  */
 export async function voidMove(
   tx: DbOrTx,
@@ -728,11 +636,8 @@ export async function voidMove(
 }
 
 /**
- * A Yes back that takes back the stage an opportunity was opened in
- * (`undoesOpening`): the row `recordOpeningStage` wrote, Negotiation /
- * Decision or lost, with what it filled in. Its proof is `manual` on a deal
- * made by hand, or the conversion's audit row on one converted straight into
- * that stage. The opportunity row stays: the opportunity itself was no mistake.
+ * For `undoesOpening`: the row `recordOpeningStage` wrote, with what it filled in. The opportunity row
+ * stays.
  */
 export async function voidOpening(
   tx: DbOrTx,
@@ -760,13 +665,9 @@ export async function voidOpening(
 }
 
 /**
- * A Yes back that takes back an automatic outreach move (`undoes`): the row the
- * call, the email or the logged message proved for the step that move landed
- * on, with what it filled in. The move's audit row names `proof` and
- * `proofRef`. Only that step: one call can prove two (Outreach attempted when
- * it is logged, Contacted once its connection is final), and taking back the
- * Contacted move leaves the attempt standing. `voidMove` stays with the rows a
- * stage move proved; this never touches a row a meeting proved.
+ * The row a call, email or message proved for the step the automatic move landed on, with what it filled
+ * in. Only that step: one call can prove two, and taking back Contacted leaves the attempt standing. Never
+ * touches a row a meeting proved.
  */
 export async function voidOutreachMove(
   tx: DbOrTx,
@@ -799,28 +700,22 @@ export async function voidOutreachMove(
 }
 
 /**
- * A lead flagged as a test (its own flag) was deleted: its rows lose the link
- * that marked them test (rule 7), so they are voided instead, or they would
- * count as real for good.
+ * Call when a lead flagged a test is deleted: its rows lose the link that marked them test, so void them
+ * or they would count as real for good.
  */
 export async function voidTestLead(tx: DbOrTx, input: { leadId: string; by: string | null }, now = new Date()) {
   return voidWithFillIns(tx, eq(pipelineMilestones.leadId, input.leadId), input.by, "A test record was deleted.", now);
 }
 
-/** The same for an opportunity flagged as a test (its own flag), when it is deleted. */
+/** The same for an opportunity flagged as a test. */
 export async function voidTestDeal(tx: DbOrTx, input: { dealId: string; by: string | null }, now = new Date()) {
   return voidWithFillIns(tx, eq(pipelineMilestones.dealId, input.dealId), input.by, "A test record was deleted.", now);
 }
 
 /**
- * Any move back into a step's stage, whatever the answer: the lead or deal
- * sits there now, so it proves that step itself, dated now on its own audit
- * row, unless a row of it still counts in the current cycle (the usual case
- * after "No"). Two ways it has none: a Yes voided it, since a forward move that
- * skipped a stage filled that stage in (Outreach attempted to Discovery booked
- * fills in Contacted; back to Contacted with Yes voids both); or the stage was
- * never reached, as with a lost deal reopened straight into Negotiation /
- * Decision. A later Yes back below the stage voids this row (`undoneMovesBack`).
+ * Any move back proves the step it lands on, dated now, unless a row of it still counts in the current
+ * cycle. It has none when a Yes voided it, or when the stage was never reached (a lost deal reopened
+ * straight into Negotiation). A later Yes back below the stage voids this row (`undoneMovesBack`).
  */
 export async function recordMoveBack(
   tx: DbOrTx,
@@ -861,16 +756,13 @@ export async function recordMoveBack(
   });
 }
 
-/** Why a live row is out of the log for a moment while `renumberLive` works its cycle out again. */
+/** Set only for a moment, inside `renumberLive`. */
 const RENUMBERING = "Held while the backfill works its cycle out again.";
 
 /**
- * Replaying history (the milestone log's build): rows written live since the
- * log shipped took their cycles from a log that held none of the history.
- * Each is worked out again as of when it happened, in that order, as if it
- * had been replayed with the rest: all are held out of the log first, so none
- * counts before its turn, then each comes back in the cycle `cycleFor` gives
- * it then, with the rows it filled in. Returns the ones whose cycle changed.
+ * Rows written live before the build took their cycles from a log with no history. All are held out of the
+ * log first, so none counts before its turn, then each comes back in the cycle `cycleFor` gives it at its
+ * own time. Returns the ones whose cycle changed.
  */
 export async function renumberLive(
   tx: DbOrTx,
@@ -908,41 +800,8 @@ export async function renumberLive(
 }
 
 /**
- * The furthest main-funnel step the company had reached in this cycle, as of
- * `asOf` (default: now), from rows not voided. Null when it had reached none.
- * What the company counts "by the stage reached" are measured with; a lead's
- * own "dropped out after X" is `leadFurthestStep`.
- */
-export async function furthestStep(
-  tx: DbOrTx,
-  companyKey: string,
-  cycle: number,
-  asOf?: Date,
-): Promise<string | null> {
-  const rows = await tx
-    .selectDistinct({ step: pipelineMilestones.step })
-    .from(pipelineMilestones)
-    .where(
-      and(
-        eq(pipelineMilestones.companyKey, companyKey),
-        eq(pipelineMilestones.cycle, cycle),
-        isNull(pipelineMilestones.voidedAt),
-        asOf ? lte(pipelineMilestones.happenedAt, asOf) : undefined,
-      ),
-    );
-  return furthestOf(
-    rows.map((r) => r.step),
-    mainChain(await allSteps(tx)),
-  );
-}
-
-/**
- * The stage a lead had reached when it dropped out ("the stage the lead had
- * reached", PRD section 4): the furthest main step among the lead's own rows
- * that count, as of `asOf`, in its latest cycle. Its own, not its company's: a
- * second person at a company that sat, only ever contacted, dropped out after
- * Contacted. Null when the lead proved no step at all. The company counts on
- * the dashboard stay `furthestStep`'s.
+ * The furthest main step among the lead's own rows that count, as of `asOf`, in its latest cycle. Its own,
+ * not its company's. Null when the lead proved no step.
  */
 export async function leadFurthestStep(tx: DbOrTx, leadId: string, asOf?: Date): Promise<string | null> {
   const rows = await tx
@@ -959,13 +818,9 @@ export async function leadFurthestStep(tx: DbOrTx, leadId: string, asOf?: Date):
   return furthestOf(rows.filter((r) => r.cycle === latest).map((r) => r.step));
 }
 
-/** One of the three ways to ask for rows: a company, a lead or an opportunity. */
-export type MilestoneFilter = { companyId: string } | { leadId: string } | { dealId: string };
+type MilestoneFilter = { companyId: string } | { leadId: string } | { dealId: string };
 
-/**
- * The rows behind a company, a lead or an opportunity, voided ones included
- * and marked, in the order they happened within each cycle.
- */
+/** Voided ones included and marked, in the order they happened within each cycle. */
 export async function listMilestones(
   tx: DbOrTx,
   filter: MilestoneFilter,
@@ -989,7 +844,6 @@ export async function listMilestones(
   return rows.map((r) => ({ ...r, voided: r.voidedAt !== null }));
 }
 
-/** A company's rows, for its page. */
 export function companySteps(tx: DbOrTx, companyKey: string) {
   return listMilestones(tx, { companyId: companyKey });
 }

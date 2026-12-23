@@ -1,0 +1,283 @@
+{
+  "people": {
+    "hugo": {"name": "Hugo Martin"},
+    "dev": {"name": "Dev Patel"},
+    "amira": {"name": "Amira Haddad"},
+    "ben": {"name": "Ben Carter"},
+    "ella": {"name": "Ella Novak"}
+  },
+  "records": [
+    {
+      "ref": "t0",
+      "board": "tickets",
+      "title": "Laptop won't charge",
+      "values": {
+        "status": "in_progress",
+        "priority": "High",
+        "category": "Hardware",
+        "requester": {"$who": "ben"},
+        "respond_by": {"$date": 0},
+        "assignee": {"$who": "hugo"},
+        "device": "Laptop LT-104"
+      }
+    },
+    {
+      "ref": "t1",
+      "board": "tickets",
+      "title": "Can't open shared finance folder",
+      "values": {
+        "status": "new",
+        "priority": "Normal",
+        "category": "Access",
+        "requester": {"$who": "amira"},
+        "respond_by": {"$date": 1}
+      }
+    },
+    {
+      "ref": "t2",
+      "board": "tickets",
+      "title": "Wi-Fi drops in the meeting room",
+      "values": {
+        "status": "in_progress",
+        "priority": "High",
+        "category": "Network",
+        "requester": {"$who": "ella"},
+        "respond_by": {"$date": 0},
+        "assignee": {"$who": "dev"},
+        "device": "Meeting room 2"
+      }
+    },
+    {
+      "ref": "t3",
+      "board": "tickets",
+      "title": "New starter needs accounts",
+      "values": {
+        "status": "new",
+        "priority": "High",
+        "category": "Access",
+        "requester": {"$who": "amira"},
+        "respond_by": {"$date": 2},
+        "assignee": {"$who": "hugo"}
+      }
+    },
+    {
+      "ref": "t4",
+      "board": "tickets",
+      "title": "Printer on floor 2 jams",
+      "values": {
+        "status": "waiting",
+        "priority": "Low",
+        "category": "Printer",
+        "requester": {"$who": "ben"},
+        "respond_by": {"$date": -2},
+        "assignee": {"$who": "dev"},
+        "device": "Printer P-2"
+      }
+    },
+    {
+      "ref": "t5",
+      "board": "tickets",
+      "title": "Email not syncing on phone",
+      "values": {
+        "status": "resolved",
+        "priority": "Normal",
+        "category": "Email",
+        "requester": {"$who": "ella"},
+        "respond_by": {"$date": -6},
+        "assignee": {"$who": "hugo"},
+        "device": "Phone PH-31",
+        "resolved_on": {"$date": -6}
+      }
+    },
+    {
+      "ref": "t6",
+      "board": "tickets",
+      "title": "Install design software",
+      "values": {
+        "status": "new",
+        "priority": "Normal",
+        "category": "Software",
+        "requester": {"$who": "ella"},
+        "respond_by": {"$date": 2},
+        "device": "Laptop LT-117"
+      }
+    },
+    {
+      "ref": "t7",
+      "board": "tickets",
+      "title": "VPN refuses to connect",
+      "values": {
+        "status": "in_progress",
+        "priority": "Urgent",
+        "category": "Network",
+        "requester": {"$who": "ben"},
+        "respond_by": {"$date": 0},
+        "assignee": {"$who": "dev"},
+        "device": "Laptop LT-104"
+      }
+    },
+    {
+      "ref": "t8",
+      "board": "tickets",
+      "title": "Monitor flickers",
+      "values": {
+        "status": "resolved",
+        "priority": "Low",
+        "category": "Hardware",
+        "requester": {"$who": "amira"},
+        "respond_by": {"$date": -10},
+        "assignee": {"$who": "hugo"},
+        "device": "Monitor MN-12",
+        "resolved_on": {"$date": -10}
+      }
+    },
+    {
+      "ref": "t9",
+      "board": "tickets",
+      "title": "Locked out of my account",
+      "values": {
+        "status": "resolved",
+        "priority": "Normal",
+        "category": "Access",
+        "requester": {"$who": "ben"},
+        "respond_by": {"$date": -3},
+        "assignee": {"$who": "hugo"},
+        "resolved_on": {"$date": -3}
+      }
+    },
+    {
+      "ref": "t10",
+      "board": "tickets",
+      "title": "Shared calendar missing",
+      "values": {
+        "status": "waiting",
+        "priority": "Normal",
+        "category": "Email",
+        "requester": {"$who": "amira"},
+        "respond_by": {"$date": -1},
+        "assignee": {"$who": "dev"}
+      }
+    },
+    {
+      "ref": "t11",
+      "board": "tickets",
+      "title": "Keyboard keys sticking",
+      "values": {
+        "status": "new",
+        "priority": "Low",
+        "category": "Hardware",
+        "requester": {"$who": "ella"},
+        "respond_by": {"$date": 3},
+        "device": "Keyboard KB-08"
+      }
+    },
+    {
+      "ref": "t12",
+      "board": "tickets",
+      "title": "Spam getting through",
+      "values": {
+        "status": "in_progress",
+        "priority": "High",
+        "category": "Email",
+        "requester": {"$who": "amira"},
+        "respond_by": {"$date": 0},
+        "assignee": {"$who": "dev"}
+      }
+    },
+    {
+      "ref": "t13",
+      "board": "tickets",
+      "title": "Projector cable missing",
+      "values": {
+        "status": "wont_fix",
+        "priority": "Low",
+        "category": "Hardware",
+        "requester": {"$who": "ben"},
+        "respond_by": {"$date": -15},
+        "assignee": {"$who": "hugo"},
+        "device": "Boardroom"
+      }
+    },
+    {
+      "ref": "t14",
+      "board": "tickets",
+      "title": "Accounting app crashes on export",
+      "values": {
+        "status": "new",
+        "priority": "Urgent",
+        "category": "Software",
+        "requester": {"$who": "amira"},
+        "respond_by": {"$date": 0},
+        "assignee": {"$who": "hugo"},
+        "device": "Laptop LT-121"
+      }
+    },
+    {
+      "ref": "t15",
+      "board": "tickets",
+      "title": "Request a second monitor",
+      "values": {
+        "status": "resolved",
+        "priority": "Low",
+        "category": "Hardware",
+        "requester": {"$who": "ella"},
+        "respond_by": {"$date": -20},
+        "assignee": {"$who": "hugo"},
+        "resolved_on": {"$date": -20}
+      }
+    },
+    {
+      "ref": "t16",
+      "board": "tickets",
+      "title": "Guest Wi-Fi access",
+      "values": {
+        "status": "resolved",
+        "priority": "Normal",
+        "category": "Network",
+        "requester": {"$who": "ben"},
+        "respond_by": {"$date": -8},
+        "assignee": {"$who": "dev"},
+        "resolved_on": {"$date": -8}
+      }
+    },
+    {
+      "ref": "t17",
+      "board": "tickets",
+      "title": "Leaver: remove access",
+      "values": {
+        "status": "in_progress",
+        "priority": "High",
+        "category": "Access",
+        "requester": {"$who": "amira"},
+        "respond_by": {"$date": 1},
+        "assignee": {"$who": "hugo"}
+      }
+    },
+    {
+      "ref": "t18",
+      "board": "tickets",
+      "title": "Phone screen cracked",
+      "values": {
+        "status": "waiting",
+        "priority": "Normal",
+        "category": "Hardware",
+        "requester": {"$who": "ella"},
+        "respond_by": {"$date": -4},
+        "assignee": {"$who": "hugo"},
+        "device": "Phone PH-27"
+      }
+    },
+    {
+      "ref": "t19",
+      "board": "tickets",
+      "title": "Update the antivirus",
+      "values": {
+        "status": "new",
+        "priority": "Normal",
+        "category": "Software",
+        "requester": {"$who": "dev"},
+        "respond_by": {"$date": 4}
+      }
+    }
+  ]
+}

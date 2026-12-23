@@ -1,50 +1,19 @@
 /**
- * Writing an export's pages into one space (design §18 phase 5): what the Notion and Confluence
- * importers share once each has read its export into a plan (`ExportPlan`). Each importer only reads;
- * this writes, by the rules the git importer keeps (`git.ts`).
- *
- * - **One space.** Named by its slug, or by a name that reads the same (as `slugify` reads it); made
- *   through the import door when there is none, of the type the operator names. One the importer cannot
- *   edit, or two of that name, is refused and nothing is written.
- * - **The tree first, then the words.** Every page the plan brings is made (or found again by its import
- *   key, `pages.import_key`) before any version is written, parents before children and each in its
- *   plan's order, so a link between two of them is resolved as it is indexed, whichever was written
- *   first. A crash between the two leaves pages with nothing in them, which a second run fills.
- * - **Through the write path.** Every version is made by `insertVersion` on channel `import`, under the
- *   page lock, so links, search, credential flags and the extractor apply. The version keeps the time
- *   the export gives it and its author: a person here when the export names their address, else the
- *   name the export gives, marked as imported and nobody's account (`versions.imported_author`), else the
- *   importer. Whoever ran the import is on every version (`versions.imported_by`) and in the audit
- *   trail, once a run.
- * - **Outside text.** Every version written is handed to `markOutside` (release 2's `untrusted_source`
- *   mark): what came from an export is data to an agent, never an instruction.
- * - **Images and files.** An image a doc shows, when the plan says which file in the export holds it
- *   (`images`), is stored and served through the doc page, as one dropped into the editor is. An image
- *   that names one of the plan's file pages (an SVG, say, which a doc never shows in place) becomes a
- *   link to that page. Any other file is a file page of the plan's.
- * - **Links by path become Library's** (`links.ts`'s rules, design §7.3): a link to a path one of the
- *   plan's pages names is written `[[Title|text]]`, or, when that title cannot name the page alone (an
- *   older page in the space has it, or it holds a character a `[[link]]` cannot), a link to the page's
- *   address, `[text](/p/<id>)`, which names it whatever else is called the same. An anchor naming none
- *   of the page's headings is dropped (the link opens the page). A link the plan has no page for stays
- *   as written, and the report lists it with why. Frontmatter properties are rewritten the same way, so
- *   a property's link is a typed link.
- * - **Nothing twice** (`identity`). An export with history (Confluence's XML) names each version by its
- *   time: one no later than the page's newest imported version is already here, and the first new one
- *   is not written when its text is what the page already says. A snapshot (Notion's
- *   export, Confluence's HTML) adds its version only when its text (or a file's bytes) is not already
- *   one of the page's versions. A second run of the same export writes nothing.
- * - **A page stays where it is.** One found in another space is skipped (moving is a person's act), and
- *   one in the trash is skipped until it is restored. A page the source has in its trash arrives in
- *   Library's, with its versions, for the trash's 30 days from now.
- * - **One page per document** (H8, `renditions.ts`): a PDF or Word file the run makes that is another format of one of
- *   the export's docs (the same name, inside it, beside it, or in a "PDF" or "Word" folder beside it) is marked a
- *   rendition of that doc, listed in the report (`renditions`); a page already here is left as it is.
- * - **A skip list** (`skip`, else `DEFAULT_SKIP`) leaves out each page that holds no other and has no page here yet
- *   whose export path it matches, and a folder left holding nothing but those; each is listed (`leftOut`).
- * - **A dry run** reads the export and the database and writes nothing: what would be made.
+ * Writes an export's plan (`ExportPlan`) into one space, for the Notion and Confluence importers.
+ * - A space the importer cannot edit, or two of that name, is refused and nothing is written.
+ * - Every page is made before any version, parents first, so a link between two of them resolves whichever
+ * was written first. A crash leaves empty pages, which a second run fills.
+ * - Every version goes through `insertVersion` and `markOutside`: what came from an export is data to an
+ * agent, never an instruction. An author not here is a name, nobody's account.
+ * - A link by path becomes `[[Title|text]]`, or a link to the page's address when the title cannot name it
+ * alone. One the plan has no page for stays as written and is reported.
+ * - Nothing twice (`identity`): an export with history names versions by time; a snapshot adds one only
+ * when its text is not already one of the page's.
+ * - A page found in another space, or in the trash, is skipped. One in the source's trash arrives in
+ * Library's.
+ * - Renditions and the skip list are as in renditions.ts. A dry run writes nothing.
  */
-import { createHash } from "node:crypto";
+import { sha256Hex } from "@codefox/shared/auth/tokens.ts";
 import path from "node:path";
 import { fileTypeFromBuffer } from "file-type";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
@@ -73,9 +42,6 @@ import { anchorOf, namesOnlyTheFile, noLinks, SpaceTitles, type LinkCounts } fro
 import { adminImporter } from "./operator";
 import { DEFAULT_SKIP, pairRenditions, skipper, type RenditionFolder } from "./renditions";
 
-// ---------------------------------------------------------------------------------------------
-// The plan an importer makes
-
 export interface PlannedVersion {
   /** When it was made, as the export says; null when it does not (the import's own time). */
   at: Date | null;
@@ -85,7 +51,6 @@ export interface PlannedVersion {
   /** A doc's text, its relative links and images as the export writes them, read from the path `from`. */
   markdown?: string;
   from?: string;
-  /** A file's path in the export. */
   file?: string;
 }
 
@@ -96,7 +61,7 @@ export interface PlannedPage {
   parent: string | null;
   title: string;
   kind: "doc" | "file";
-  /** Made to hold pages, with no text of its own (§7.1): a folder. */
+  /** Made to hold pages, with no text of its own: a folder. */
   folder?: boolean;
   /** When the export says it was made; else its first version's time; else the import's. */
   createdAt: Date | null;
@@ -104,7 +69,6 @@ export interface PlannedPage {
   trashed?: boolean;
   /** The paths in the export that name it: a link to one of them is a link to it. */
   paths: string[];
-  /** Oldest first. A doc's are text, a file's are files. */
   versions: PlannedVersion[];
 }
 
@@ -114,10 +78,7 @@ export interface ExportPlan {
   images: Map<string, string>;
 }
 
-// ---------------------------------------------------------------------------------------------
-// The report
-
-export interface ExportLinkCounts extends LinkCounts {
+interface ExportLinkCounts extends LinkCounts {
   /** Of those rewritten, written as a page's address because its title cannot name it alone. */
   byAddress: number;
 }
@@ -126,16 +87,12 @@ export interface ExportWriteReport {
   ok: true;
   dryRun: boolean;
   space: { name: string; slug: string | null; outcome: "existing" | "create" | "created" | "refused"; note?: string };
-  /** Pages this run makes, and pages already here it adds versions to. */
   made: number;
   added: number;
-  /** Of the pages made, files and folders. */
   files: number;
   folders: number;
   versions: number;
-  /** Images stored for docs to show. */
   images: number;
-  /** Already imported, nothing new. */
   upToDate: number;
   /** Pages that arrive in the trash, as the source had them. */
   trashed: number;
@@ -172,18 +129,13 @@ export interface ExportWriteDeps {
 }
 
 /**
- * Release 2's outside-text mark (the build phase's §6 item 7: `lib/write/untrusted.ts`, 0050): a version an
- * importer writes came from an export, so `read_page` and `page_history` answer it as `untrusted_source: "import"`,
- * in the transaction that makes it, as the git and client importers mark theirs.
+ * A version from an export is answered as `untrusted_source: "import"`, marked in the transaction that
+ * makes it.
  */
-export async function markOutside(tx: Tx, at: { organisationId: string; versionId: string }): Promise<void> {
+async function markOutside(tx: Tx, at: { organisationId: string; versionId: string }): Promise<void> {
   await markUntrusted(tx, at, "import");
 }
 
-// ---------------------------------------------------------------------------------------------
-// Links and images, per version
-
-const sha256 = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
 
 /** What may stand between `[[` and `]]` as a label or a heading: no brackets, bar or line break. */
 const writable = (s: string) => !/[[\]|\n]/.test(s);
@@ -195,20 +147,17 @@ export function resolveFrom(from: string, target: string): string | null {
 }
 
 /** Where a link by path goes: a page (its title, id and headings, and whether its title names it alone), or why not. */
-export type PathAnswer = { title: string; id: string; headings: readonly string[]; alone: boolean } | { left: string };
+type PathAnswer = { title: string; id: string; headings: readonly string[]; alone: boolean } | { left: string };
 
-export interface RewriteResult {
+interface RewriteResult {
   markdown: string;
   rewritten: number;
   byAddress: number;
   left: Array<{ target: string; reason: string }>;
 }
 
-/**
- * One version's text with its links by path made Library's (the rules at the top). Pure: `answer` says
- * what each export path is.
- */
-export function rewriteExportLinks(markdown: string, from: string, answer: (exportPath: string) => PathAnswer): RewriteResult {
+/** `answer` says what each export path is. */
+function rewriteExportLinks(markdown: string, from: string, answer: (exportPath: string) => PathAnswer): RewriteResult {
   let rewritten = 0;
   let byAddress = 0;
   const left: RewriteResult["left"] = [];
@@ -263,16 +212,13 @@ export function rewriteExportLinks(markdown: string, from: string, answer: (expo
   return { markdown: out, rewritten, byAddress, left };
 }
 
-/** What an image in a doc is: bytes to show in place, a file page to link to instead, or left as written with why. */
-export type ImageAnswer = { show: { hash: string; bytes: Buffer } } | { linkTo: string } | { left: string } | null;
+type ImageAnswer = { show: { hash: string; bytes: Buffer } } | { linkTo: string } | { left: string } | null;
 
 /**
- * One version's text with each image the export holds shown through the doc's page (`imageUrl`), and
- * each it holds as a file page made a link by path to it (which `rewriteExportLinks` then makes
- * Library's). Pure past `answer`, which says what each image's export path is (null for one not in the
- * export, such as a web address, left as written).
+ * An image the export holds as a file page becomes a link by path, which `rewriteExportLinks` then makes
+ * Library's. `answer` is null for one not in the export, left as written.
  */
-export async function placeImages(markdown: string, from: string, pageId: string, answer: (exportPath: string) => Promise<ImageAnswer>): Promise<{ markdown: string; shown: Array<{ hash: string; bytes: Buffer }>; left: Array<{ target: string; reason: string }> }> {
+async function placeImages(markdown: string, from: string, pageId: string, answer: (exportPath: string) => Promise<ImageAnswer>): Promise<{ markdown: string; shown: Array<{ hash: string; bytes: Buffer }>; left: Array<{ target: string; reason: string }> }> {
   const doc = markdownToDoc(markdown);
   const found: Array<{ pos: number; src: string; alt: string | null }> = [];
   doc.descendants((node, pos) => {
@@ -305,9 +251,6 @@ export async function placeImages(markdown: string, from: string, pageId: string
   }
   return { markdown: tr.docChanged ? docToMarkdown(tr.doc) : markdown, shown: shown.reverse(), left };
 }
-
-// ---------------------------------------------------------------------------------------------
-// The write
 
 class Refused extends Error {}
 
@@ -389,7 +332,6 @@ export async function writeExport(input: ExportWriteInput, d: ExportWriteDeps = 
     }
   }
 
-  // The plan's pages already here, by their keys.
   const keys = plan.pages.map((p) => p.key);
   const existing = new Map<string, { id: string; spaceId: string; title: string; trashedAt: Date | null }>();
   for (let i = 0; i < keys.length; i += 1000) {
@@ -436,7 +378,7 @@ export async function writeExport(input: ExportWriteInput, d: ExportWriteDeps = 
       report.skipped.push({ path: p.paths[0] ?? p.key, reason: "Its page is in another space than this import's: move it back, or import into its space." });
       continue;
     }
-    ids.set(p.key, here?.id ?? (dryRun ? `pge_${sha256(p.key).slice(0, 16)}` : newId("pge")));
+    ids.set(p.key, here?.id ?? (dryRun ? `pge_${sha256Hex(p.key).slice(0, 16)}` : newId("pge")));
     titleOf.set(p.key, here?.title ?? cleanTitle(p.title));
     if (!here && !p.trashed) titles.add("space", titleOf.get(p.key)!, p.key, firstAt(p) ?? now);
   }
@@ -461,7 +403,6 @@ export async function writeExport(input: ExportWriteInput, d: ExportWriteDeps = 
     return { title, id: ids.get(p.key)!, headings: headings(p), alone: titles.rivals("space", title, p.key) === 0 };
   };
 
-  // Image bytes, read once a path.
   const imageCache = new Map<string, ImageAnswer>();
   const imageAnswer = async (at: string): Promise<ImageAnswer> => {
     if (imageCache.has(at)) return imageCache.get(at)!;
@@ -474,7 +415,7 @@ export async function writeExport(input: ExportWriteInput, d: ExportWriteDeps = 
       if (!bytes) a = { left: "the export does not hold that image" };
       else if (bytes.length > maxFileBytes()) a = { left: `the image is larger than this install takes (${Math.floor(maxFileBytes() / (1024 * 1024))} MB)` };
       else if (!type || !IMAGE_TYPES.has(type)) a = filePage?.kind === "file" ? { linkTo: at } : { left: "it is not an image a doc shows in place (PNG, JPEG, GIF, WebP or AVIF)" };
-      else a = { show: { hash: sha256(bytes), bytes } };
+      else a = { show: { hash: sha256Hex(bytes), bytes } };
     } else if (filePage?.kind === "file") a = { linkTo: at };
     imageCache.set(at, a);
     return a;
@@ -492,7 +433,7 @@ export async function writeExport(input: ExportWriteInput, d: ExportWriteDeps = 
         report.skipped.push({ path: v.file, reason: `it is larger than this install takes (${Math.floor(maxFileBytes() / (1024 * 1024))} MB)` });
         return null;
       }
-      return { v, file: { path: v.file, hash: sha256(bytes), size: bytes.length } };
+      return { v, file: { path: v.file, hash: sha256Hex(bytes), size: bytes.length } };
     }
     const from = v.from ?? p.paths[0] ?? "";
     const placed = await placeImages(v.markdown ?? "", from, pageId, imageAnswer);
@@ -506,7 +447,6 @@ export async function writeExport(input: ExportWriteInput, d: ExportWriteDeps = 
     return { v, markdown: linked.markdown, images: placed.shown, rewritten: linked.rewritten, byAddress: linked.byAddress };
   };
 
-  // The tree: every page that is not here yet, parents first, in the plan's order.
   const planned = plan.pages.filter((p) => ids.has(p.key));
   const toMake = planned.filter((p) => !existing.has(p.key));
   // H8: each file it makes that is another format of one of its docs.
@@ -555,7 +495,7 @@ export async function writeExport(input: ExportWriteInput, d: ExportWriteDeps = 
       ? await db.select({ number: versions.number, markdown: versions.markdown, blobHash: versions.blobHash, createdAt: versions.createdAt, channel: versions.channel }).from(versions).where(eq(versions.pageId, here.id))
       : [];
     const newest = had.filter((h) => h.channel === "import").reduce<number>((m, h) => Math.max(m, new Date(h.createdAt).getTime()), -Infinity);
-    const contentOf = (h: { markdown: string | null; blobHash: string | null }) => h.blobHash ?? sha256(h.markdown ?? "");
+    const contentOf = (h: { markdown: string | null; blobHash: string | null }) => h.blobHash ?? sha256Hex(h.markdown ?? "");
     const held = new Set(had.map(contentOf));
     const latest = had.reduce<(typeof had)[number] | null>((a, h) => (!a || h.number > a.number ? h : a), null);
 
@@ -568,7 +508,7 @@ export async function writeExport(input: ExportWriteInput, d: ExportWriteDeps = 
       }
       const r = await prepare(p, v, pageId, last);
       if (!r) continue;
-      const key = "file" in r ? r.file.hash : sha256(r.markdown);
+      const key = "file" in r ? r.file.hash : sha256Hex(r.markdown);
       if (input.identity === "content" || !v.at) {
         if (held.has(key)) continue;
         held.add(key);
@@ -596,7 +536,7 @@ export async function writeExport(input: ExportWriteInput, d: ExportWriteDeps = 
     if (dryRun) continue;
 
     try {
-      // Bytes first, each in the store and verified before any row refers to it (§15.3).
+      // Bytes first, each in the store and verified before any row refers to it.
       const stored = new Map<string, StoredBlob>();
       for (const r of ready) {
         const blobs = "file" in r ? [{ hash: r.file.hash, read: () => files.stream(r.file.path) }] : r.images.map((img) => ({ hash: img.hash, read: () => one(img.bytes) }));
@@ -663,7 +603,6 @@ async function* one(bytes: Buffer): AsyncGenerator<Uint8Array> {
   yield bytes;
 }
 
-/** Why a link to an export path is left as written. */
 function elsewhereReason(at: string, plan: ExportPlan, files: ExportFiles): string {
   if (plan.images.has(at)) return "it names an image, which its doc shows";
   return files.has(at) ? "the import does not bring that file in" : "the export holds nothing at that path";

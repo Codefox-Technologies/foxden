@@ -23,21 +23,13 @@ import { slotOrButton } from "./slot";
 import { useOpenState } from "./open-state";
 
 /**
- * The suite's modal layer: Dialog, Drawer, ConfirmDialog and `useConfirm()`,
- * on the native `<dialog>`, wearing `css/ui.css`'s `fx-dialog*`. `showModal()`
- * gives the top layer, `inert` behind, Escape and focus return for nothing.
- *
- * Behaviour that is not obvious from the code:
- * - Content mounts on open and unmounts after close, so a form's
- *   `defaultValue` is the server's current value on every open; it is held
- *   through the exit transition so the card does not empty as it slides out.
- * - A backdrop click dismisses only when the press ALSO started on the
- *   backdrop: a text selection dragged out of the card is not a dismissal.
- * - Tab wraps inside. A native modal lets Tab leave for the browser chrome,
- *   and a signing ceremony in Corsac must keep focus inside.
- * - `aria-modal` is set while open so `keys.ts`'s `modalOpen()` stands the
- *   global shortcuts down. Without `showModal` (jsdom) it opens as a plain
- *   `open` element so tests still see it.
+ * The modal layer, on the native `<dialog>` and `showModal()`.
+ * - Content mounts on open and unmounts after close, so a form's `defaultValue` is current on every open; it is
+ * held through the exit transition.
+ * - A backdrop click dismisses only when the press ALSO started there.
+ * - Tab wraps inside: a native modal lets it leave for the browser chrome.
+ * - `aria-modal` is set while open so `keys.ts`'s `modalOpen()` stands the global shortcuts down.
+ * Without `showModal` (jsdom) it opens as a plain `open` element.
  */
 
 const EXIT_MS = 280; // --fx-motion-slow, plus a frame
@@ -99,7 +91,7 @@ export function Dialog({
   defaultOpen?: boolean;
   /** Called when the requested open state changes. */
   onOpenChange?: (open: boolean) => void;
-  /** Called whenever it closes — Escape, the backdrop, a close control. */
+  /** Called whenever it closes, Escape, the backdrop, a close control. */
   onClose?: () => void;
   /** Dialog parts sharing this open-state context. */
   children: ReactNode;
@@ -144,7 +136,7 @@ export function DialogClose(props: Triggerish) {
 }
 
 export type DialogContentProps = Omit<ComponentProps<"dialog">, "open" | "role"> & {
-  /** Width: sm 400, md 520 (default), lg 720, xl 1040 — or the drawer's. */
+  /** Width: sm 400, md 520 (default), lg 720, xl 1040, or the drawer's. */
   size?: "sm" | "md" | "lg" | "xl";
   /** `drawer` is a full-height panel from the edge; a dialog otherwise. */
   variant?: "dialog" | "drawer";
@@ -189,9 +181,8 @@ export function DialogContent({
   if (state.open) last.current = children;
   const [present, setPresent] = useState(state.open);
   const pressedBackdrop = useRef(false);
-  // A close() we made ourselves: its event arrives a task later, possibly
-  // after the dialog has been opened again (one confirm straight after
-  // another), and must not be read as the user closing the new one.
+  // A close() we made ourselves: its event arrives a task later, possibly after the dialog was opened again, and
+  // must not be read as the user closing the new one.
   const closing = useRef(false);
 
   useEffect(() => {
@@ -202,12 +193,9 @@ export function DialogContent({
     return () => clearTimeout(timer);
   }, [state.open]);
 
-  // Cancelling the native `cancel` event is not enough to hold a dialog that cannot be
-  // dismissed: Chromium's close-watcher rule honours it once per user activation, and
-  // Escape is not an activation, so the second or third press closed a busy dialog. A
-  // prevented Escape keydown never becomes a close request. It is heard on the document
-  // because a control disabled mid-work drops focus to <body>, out of the dialog's reach;
-  // an Escape inside another dialog (one opened from this one) is that dialog's own.
+  // Cancelling the native `cancel` event is not enough: Chromium honours it once per user activation, so a second
+  // Escape would close a busy dialog. A prevented keydown never becomes a close request. Heard on the document
+  // because a control disabled mid-work drops focus to <body>; an Escape inside another dialog is that dialog's own.
   useEffect(() => {
     if (dismissible || !state.open) return;
     const hold = (event: globalThis.KeyboardEvent) => {
@@ -229,7 +217,11 @@ export function DialogContent({
         enterModal(node);
       } else node.setAttribute("open", "");
       node.querySelector<HTMLElement>("[data-autofocus]")?.focus();
-    } else if (!state.open) {
+    } else if (state.open) {
+      // Already open (strict mode runs this effect twice, and the cleanup left the layer in between): still the modal on
+      // top.
+      enterModal(node);
+    } else {
       // Closed by Escape the dialog is already shut by the time this runs; it leaves either way.
       leaveModal(node);
       if (!node.open) return;
@@ -272,8 +264,7 @@ export function DialogContent({
         onCancel?.(event);
         if (!dismissible) event.preventDefault();
       }}
-      // Fires for Escape and for every close(), so the caller's state cannot
-      // drift from what is on screen. React hands an inner dialog's close to
+      // Fires for Escape and every close(), so the caller's state cannot drift. React hands an inner dialog's close to
       // this one too: closing that one leaves this one open.
       onClose={(event) => {
         if (event.target !== event.currentTarget) return;
@@ -407,7 +398,7 @@ export function Drawer({
  * The step in front of something that cannot be undone. Cancel holds the
  * focus when the action is destructive, so Enter on a dialog somebody has not
  * read yet does nothing; a `primary` confirmation focuses its own button. The
- * caller closes it (`open={false}`) from `onConfirm` — or keeps it open with
+ * caller closes it (`open={false}`) from `onConfirm`, or keeps it open with
  * `busy` while the work runs.
  * @property title - Question naming the action being confirmed, displayed as the dialog heading.
  * @property cancelLabel - Text on the button that dismisses without confirming; defaults to "Cancel".
@@ -440,16 +431,15 @@ export function ConfirmDialog({
   const m = useLocale().messages.overlays;
   const confirmLabel = suppliedConfirm ?? m.confirm, cancelLabel = suppliedCancel ?? m.cancel, busyLabel = suppliedBusy ?? m.working;
   const danger = tone === "danger";
-  // aria-disabled, not disabled: a disabled button drops its focus to <body>, from where
-  // the keyboard user has lost their place and Escape no longer reaches the dialog.
+  // aria-disabled, not disabled: a disabled button drops its focus to <body>, from where Escape no longer reaches
+  // the dialog.
   const held = busy ? ({ "aria-disabled": true } as const) : {};
   return (
     <Dialog open={open} onClose={onCancel}>
       <DialogContent size="sm" role="alertdialog" dismissible={!busy}>
         <DialogTitle>{title}</DialogTitle>
         {message ? <DialogDescription className="fx-dialog-message">{message}</DialogDescription> : null}
-        {/* Mounted for as long as the caller manages busy, so the change is announced. Empty,
-            its margins collapse into the footer's and it takes no room. */}
+        {/* Mounted for as long as the caller manages busy, so the change is announced. */}
         {busy !== undefined ? <p className="fx-hint fx-dialog-status" role="status">{busy ? busyLabel : ""}</p> : null}
         <DialogFooter>
           <button type="button" className="fx-btn" data-autofocus={danger ? "" : undefined} {...held} onClick={busy ? undefined : onCancel}>
@@ -472,7 +462,7 @@ export function ConfirmDialog({
   );
 }
 
-/** `await confirm("Delete this rule? It cannot be undone.")` — true when confirmed. */
+/** `await confirm("Delete this rule? It cannot be undone.")`, true when confirmed. */
 export type Confirm = (prompt: string | ConfirmOptions) => Promise<boolean>;
 
 const ConfirmContext = createContext<Confirm | null>(null);
@@ -525,9 +515,8 @@ export function useConfirm(): Confirm {
 }
 
 /**
- * For a submit button that must ask first: holds the submit, asks, and on a
- * yes submits the same form with the same button (so its `formAction`, name
- * and value still apply). `onClick={guardSubmit(confirm, "Delete it?")}`.
+ * Holds the submit, asks, and on a yes submits the same form with the same button, so its `formAction`, name and
+ * value still apply. `onClick={guardSubmit(confirm, "Delete it?")}`.
  */
 export function guardSubmit(confirm: Confirm, prompt: string | ConfirmOptions) {
   return (event: MouseEvent<HTMLButtonElement>) => {

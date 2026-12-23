@@ -2,7 +2,7 @@
 # Disposable scratch Postgres for integration tests (never a shared DB).
 set -euo pipefail
 docker rm -f pampas-test-pg 2>/dev/null || true
-docker run -d --name pampas-test-pg -e POSTGRES_PASSWORD=test -p 54339:5432 postgres:16-alpine >/dev/null
+docker run -d --name pampas-test-pg -e POSTGRES_PASSWORD=test -p 54339:5432 postgres:19-alpine >/dev/null
 # Over TCP: the image's initdb server listens on the unix socket only, so a
 # socket check passes before the restart and migrations hit ECONNRESET (the
 # race Corsac fixed in its copy; this scaffold predated it).

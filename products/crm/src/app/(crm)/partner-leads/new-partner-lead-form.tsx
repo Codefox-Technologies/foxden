@@ -13,9 +13,8 @@ export function NewPartnerLeadForm({
   kinds,
   editKinds,
 }: {
-  /** The partner kinds on offer, in the list's order, the record's own kept even once archived. */
   kinds: readonly { value: string; label: string }[];
-  /** An admin's "Edit list…" for them, outside the form: the editor has forms of its own. */
+  /** An admin's "Edit list...", outside the form: the editor has forms of its own. */
   editKinds?: ReactNode;
 }) {
   const t = useTranslations("partnerLeads");

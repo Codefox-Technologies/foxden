@@ -4,6 +4,7 @@ import { recordActivity } from "@/lib/activity";
 import { PLAYGROUND_NOTETAKER_REFUSAL, playgroundOn } from "@/lib/playground";
 import { brand } from "@/lib/brand";
 import { domainOf, ensureOrg } from "@/lib/tenancy";
+import { companyAdminUrl, companyBrand } from "@/lib/workspace-profile";
 import {
   ORG_BYLINE_MAX,
   ORG_MARK_IMAGE_MAX_BYTES,
@@ -19,25 +20,17 @@ import {
 
 export const dynamic = "force-dynamic";
 
-/**
- * The org's workspace identity — the name, the logo and the attribution its
- * own people see in the app, in the tab title and on every share email.
- *
- * Same read/write split as the notetaker endpoint next door, for the same
- * reason: a member needs to be able to look up what their workspace is called,
- * while changing it decides what everybody's looks like. What differs is the
- * audience — the notetaker is what a customer on a call sees, this is what the
- * org sees about itself.
- */
+/** Every member may read the workspace identity; only an admin changes it. */
 export async function GET() {
   const ctx = await getSessionCtx();
   if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const row = await getOrgBranding(ctx.orgId);
   return NextResponse.json({
-    ...resolveOrgWorkspace(row, brand()),
+    ...resolveOrgWorkspace(row, brand(), companyBrand(ctx.orgId)),
     updatedAt: row?.updatedAt ?? null,
     updatedBy: row?.updatedBy ?? null,
     canEdit: ctx.role === "admin" && !playgroundOn(),
+    companyAdminUrl: companyAdminUrl(ctx.orgId),
     limits: {
       nameMax: ORG_PRODUCT_NAME_MAX,
       bylineMax: ORG_BYLINE_MAX,
@@ -48,14 +41,8 @@ export async function GET() {
 }
 
 /**
- * Set the name, the logo, the attribution, or any combination. A field that is
- * absent is left alone; an explicit `null` (or empty string) puts it back to
- * the install default — the two are different requests, which is exactly why
- * `setOrgBranding` distinguishes them.
- *
- * `byline` carries a third state: the literal "none" hides attribution
- * entirely, the same word `BRAND_BYLINE` uses at the env layer. The form sends
- * it; nobody types it.
+ * An absent field is left alone; `null` or an empty string puts it back to the install default. `byline:
+ * "none"` hides the attribution, the word `BRAND_BYLINE` uses.
  */
 export async function PATCH(req: Request) {
   const ctx = await getSessionCtx();
@@ -98,16 +85,13 @@ export async function PATCH(req: Request) {
     );
   }
 
-  // The org row may not exist yet: a single-tenant install resolves a default
-  // org id without ever signing anyone in, and `organizations` is written at
-  // sign-in. Create it before the branding row so the two can't disagree about
-  // which orgs exist.
+  // A single-tenant install resolves a default org id with no sign-in, so the `organizations` row may not exist
+  // yet: create it before the branding row.
   const domain = domainOf(ctx.email);
-  // Not on the playground (lib/playground.ts): its workspace was made at
-  // sign-in under a domain of its own, and the email's would file a stray org.
+  // Not on the playground: its workspace has a domain of its own, and the email's would file a stray org.
   if (domain && !playgroundOn()) await ensureOrg(domain).catch(() => {});
   const row = await setOrgBranding(ctx.orgId, patch, ctx.email);
   await recordActivity({ orgId: ctx.orgId, actorId: ctx.userId, action: "brand.changed", subjectType: "organization", subjectId: ctx.orgId });
 
-  return NextResponse.json({ ...resolveOrgWorkspace(row, brand()), canEdit: true });
+  return NextResponse.json({ ...resolveOrgWorkspace(row, brand(), companyBrand(ctx.orgId)), canEdit: true });
 }

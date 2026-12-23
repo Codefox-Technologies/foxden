@@ -9,18 +9,14 @@ import { cx, formatDate } from "@/components/ui";
 import { CALC_LABELS, CALC_PARAM, calcsFor, parseCalcParam, serializeCalcs, type Calc, type TotalKind, type TotalResult } from "@/modules/totals/calc";
 
 /**
- * The row of totals under a list (Corwin, Twenty's "Calculate"): each
- * cell a small menu of what to work out for its column, the answer under it.
- * The choice is the address's `calc`, so a saved view keeps it; the page
- * works the numbers out on the server over the whole filtered list and hands
- * them over here, Opportunities over the rows it already holds.
+ * The choice is the address's `calc`, so a saved view keeps it. The page works the numbers out on the
+ * server over the whole filtered list; Opportunities over the rows it already holds.
  */
 
 type Totals = {
-  /** Every column the list can total, with its kind. */
   kinds: Record<string, TotalKind>;
   results: readonly TotalResult[];
-  /** Change the address without a server round trip: the table works its own totals out (Opportunities). */
+  /** Change the address without a server round trip: the table works its own totals out. */
   shallow?: boolean;
 };
 
@@ -30,7 +26,6 @@ export function TotalsProvider({ value, children }: { value: Totals; children: R
   return <TotalsContext.Provider value={value}>{children}</TotalsContext.Provider>;
 }
 
-/** An answer as the footer prints it: counts and sums grouped in thousands, dates DD/MM/YYYY, money one line per currency. */
 export function totalText(result: TotalResult): string[] {
   if (result.currencies) return result.currencies.length ? result.currencies.map((c) => formatCentimes(c.value, c.currency)) : ["—"];
   const v = result.value;
@@ -40,11 +35,6 @@ export function totalText(result: TotalResult): string[] {
   return [Number(v).toLocaleString("en-GB", { maximumFractionDigits: 2 })];
 }
 
-/**
- * One footer cell, under a heading that holds `columns` (Leads pairs Company
- * with Region). Each column with a calculation says it and its answer; with
- * none, "Calculate" shows on hover, as Twenty does.
- */
 export function TotalsCell({ columns, className, ...td }: { columns: readonly { key: string; label: string }[] } & ComponentProps<"td">) {
   const ctx = useContext(TotalsContext);
   const router = useRouter();
@@ -77,7 +67,6 @@ export function TotalsCell({ columns, className, ...td }: { columns: readonly { 
         <MenuTrigger className="fx-total" aria-label={`Calculate ${cols.map((c) => c.label).join(" and ")}`} data-chosen={answers.length ? "" : undefined}>
           {answers.length ? (
             answers.map(({ col, result }) => {
-              // Money is one line per currency under its label, each whole in a narrow column (Corwin).
               const stacked = Boolean(result.currencies);
               return (
                 <span key={col.key} className="block truncate">

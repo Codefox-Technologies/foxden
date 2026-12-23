@@ -16,8 +16,8 @@ also go on by email, to a webhook or into Fennec as a lead.
 
 - People who can use Pampas build, publish and share forms, and read, export and delete responses. There is no
   sharing per form: everyone who can use Pampas sees and can change every form in the workspace.
-- People who can manage Pampas do all of that and also have **Settings**: the Fennec pairing, fonts, the
-  operator details respondents see, captcha keys and API keys. They also get an email, at most once a day, when
+- People who can manage Pampas do all of that and also have **Settings**: the Fennec pairing, the
+  operator details respondents see, captcha keys, API keys and the activity log. They also get an email, at most once a day, when
   deliveries failed or something else needs a look.
 - Respondents are the people outside your company who fill in a form. They need no account. See
   [Fill in a form](/apps/pampas/fill-in-a-form).
@@ -33,8 +33,8 @@ it is the form's public address: `/f/<key>`.
 
 The builder edits a working copy that respondents never see. **Publish** turns the
 working copy into a numbered version (v1, v2 and on), and a published version cannot be edited. Each response is
-pinned to the version it was answered on, so a later change never rewrites an earlier answer. On the **Versions**
-page you restore an old version into the working copy or withdraw one.
+pinned to the version it was answered on, so a later change never rewrites an earlier answer. **History** in
+the builder puts an old version back into the working copy.
 
 ### Draft, published, closed
 
@@ -50,6 +50,8 @@ days you pick, or indefinitely. Pampas deletes responses older than that by itse
 
 A destination is where each response goes next: an email to your team, an auto-reply to the
 respondent, a webhook, or a lead in Fennec. Each one keeps a delivery log.
+With Swift linked, a response can also be a sign-up or a survey answer there.
+With Sechura linked, a response can also become a record on a board there.
 
 ### Test mode
 

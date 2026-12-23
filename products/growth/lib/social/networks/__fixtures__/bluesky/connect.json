@@ -1,0 +1,78 @@
+{
+  "source": "docs https://docs.bsky.app/docs/api/com-atproto-server-create-session and the atproto lexicons (com.atproto.identity.resolveHandle, com.atproto.server.refreshSession, app.bsky.actor.getProfile), read 2026-12-02",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=larkmoor-supply.example"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "did": "did:plc:abcdefghijklmnopqrstuvwx"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://plc.directory/did:plc:abcdefghijklmnopqrstuvwx"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "@context": [
+            "https://www.w3.org/ns/did/v1"
+          ],
+          "id": "did:plc:abcdefghijklmnopqrstuvwx",
+          "alsoKnownAs": [
+            "at://larkmoor-supply.example"
+          ],
+          "verificationMethod": [],
+          "service": [
+            {
+              "id": "#atproto_pds",
+              "type": "AtprotoPersonalDataServer",
+              "serviceEndpoint": "https://morel.us-east.host.bsky.network"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://morel.us-east.host.bsky.network/xrpc/com.atproto.server.createSession",
+        "bodyIncludes": [
+          "did:plc:abcdefghijklmnopqrstuvwx"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "did": "did:plc:abcdefghijklmnopqrstuvwx",
+          "handle": "larkmoor-supply.example",
+          "accessJwt": "access-0123456789abcdef",
+          "refreshJwt": "refresh-0123456789abcdef",
+          "active": true
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did:plc:abcdefghijklmnopqrstuvwx"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "did": "did:plc:abcdefghijklmnopqrstuvwx",
+          "handle": "larkmoor-supply.example",
+          "displayName": "Larkmoor Supply Co.",
+          "followersCount": 212,
+          "postsCount": 48
+        }
+      }
+    }
+  ]
+}

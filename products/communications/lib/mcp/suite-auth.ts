@@ -6,7 +6,7 @@ import type { Database } from "@/lib/db/client";
 import { users } from "@/lib/db/schema";
 
 /**
- * The `codefox` suite gateway's per-call token: the only credential Culpeo's /api/mcp accepts.
+ * The `codefox` suite gateway's per-call token: the only credential Culpeo's /api/suite/tools accepts.
  *
  * Admin signs a JWS with the central issuer's keys (typ `foxden-mcp+jwt` (the pre-rename `codefox-mcp+jwt` verifies too), aud `communications`, at most 60 s,
  * single use) and presents it as the bearer. The resolution is the shared one (`createSuiteUserAuth`); what is

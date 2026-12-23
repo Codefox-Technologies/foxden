@@ -101,8 +101,8 @@
 
   /* Instrument type and elevation, with den.css fallbacks at the point of use. */
   --fx-font-display: var(--font-sora, var(--brand-font-display)), system-ui, sans-serif;
-  --fx-font-body: var(--brand-font-body), system-ui, sans-serif;
-  --fx-instrument-mono: var(--fx-font-mono, var(--font-fragment-mono, var(--brand-font-mono, ui-monospace))), ui-monospace, monospace;
+  --fx-font-body: var(--font-source-sans, var(--font-source, var(--brand-font-body))), system-ui, sans-serif;
+  --fx-instrument-mono: var(--fx-font-mono, var(--font-fragment-mono, var(--font-mono, var(--brand-font-mono, ui-monospace)))), ui-monospace, monospace;
   --fx-instrument-lift: 0 1px 2px color-mix(in srgb, var(--brand-v9-ink) 6%, transparent),
     0 1px 3px color-mix(in srgb, var(--brand-v9-ink) 4%, transparent);
   --fx-instrument-lift-hover: 0 4px 14px -4px color-mix(in srgb, var(--brand-v9-ink) 16%, transparent);
@@ -199,7 +199,7 @@
   --fx-rail-ink-2: var(--brand-v9-rail-ink-2);
   --fx-rail-mark: var(--brand-v9-rail-mark);
   --fx-accent-line: var(--brand-v9-accent-line);
-  --fx-font-body: var(--brand-font-body), system-ui, sans-serif;
+  --fx-font-body: var(--font-source-sans, var(--font-source, var(--brand-font-body))), system-ui, sans-serif;
   --fx-grey-mark: var(--brand-v9-grey-mark);
 }
 
@@ -315,6 +315,13 @@
     width: auto;
     height: 26px;
   }
+
+  /* A place's name in type beside the app's mark (react/Lockup.tsx, PlaceLockup), in the ink of where it stands: the
+     rail's paper on its deep ground, the page's own in the phone bar. */
+  .fx-place-lockup { display: inline-flex; align-items: center; gap: 8px; min-width: 0; color: var(--fx-ink); }
+  a:has(.fx-place-lockup) { text-decoration: none; }
+  .fx-place-lockup > img { flex: none; }
+  .fx-place-name { overflow: hidden; font: 600 16px/26px var(--fx-font-display, "Sora", system-ui, sans-serif); text-overflow: ellipsis; white-space: nowrap; }
 
   /* This file's own display:block for the rail's images would out-rank
      shell.css's hidden cut (this file loads after it), so the default hide is
@@ -590,7 +597,7 @@
   }
 
   /* The search, when the rail's search is the palette's trigger
-     (PaletteTrigger; the kit's RailSearch draws its own): the raise ground
+     (PaletteTrigger): the raise ground
      with a 1px inset rail-line edge at the control height, the label in rail
      ink 2 at the UI size, and its key cap as the g keys draw theirs, Fragment
      Mono 12px on a transparent cap with a rail-line edge. palette.css' 5%
@@ -641,7 +648,7 @@
     box-shadow: none;
   }
 
-  :root:is([data-den="v9"], [data-den-rail="v9"]) :is(.fx-rail, .fx-drawer) .fx-btn-primary:not(:disabled):hover {
+  :root:is([data-den="v9"], [data-den-rail="v9"]) :is(.fx-rail, .fx-drawer) .fx-btn-primary:not(:disabled, [aria-disabled="true"]):hover {
     background: color-mix(in oklab, var(--brand-v9-rail-mark) 86%, var(--brand-v9-rail-ink));
     border-color: color-mix(in oklab, var(--brand-v9-rail-mark) 86%, var(--brand-v9-rail-ink));
   }
@@ -779,34 +786,6 @@
     box-shadow: inset 3px 0 0 var(--fx-accent);
   }
 
-  /* An overdue row draws no wash (v9.1): in claret and terracotta the wash
-     read as the selection and as hover. Its late cell says so (.fx-late)
-     beside its chip. The class stays, so existing markup keeps working. */
-  :root[data-den="v9"] .fx-row-urgent,
-  :root[data-den="v9"] .fx-table tbody tr.fx-row-urgent td {
-    background: none;
-  }
-
-  /* -------------------------------------------------------------------------
-   * 5. Selection, focus and pressed (§6). The selection is the species: its
-   * wash and a 1.5px edge in the accent. Focus is one ring that survives
-   * every state: under focus the selection's edge moves to an inset shadow
-   * and the outline is focus's alone (the lock fix), so focusing a selected
-   * row, card or option always changes it.
-   * ------------------------------------------------------------------------- */
-
-  :root[data-den="v9"] .fx-selected {
-    background: var(--fx-accent-soft);
-    outline: 1.5px solid var(--fx-accent);
-    outline-offset: -1.5px;
-  }
-
-  :root[data-den="v9"] .fx-selected:focus-visible {
-    outline: var(--fx-focus-width) solid var(--fx-focus);
-    outline-offset: var(--fx-focus-offset);
-    box-shadow: inset 0 0 0 1.5px var(--fx-accent);
-  }
-
   /* -------------------------------------------------------------------------
    * 6. Figures and tiles (§4.5, §7.1, §7.2). A tile is a white card: its
    * name in the label register over a Sora figure. Urgent is one ruby
@@ -898,24 +877,6 @@
     background: var(--fx-surface);
   }
 
-  :root[data-den="v9"] .fx-urgent {
-    background: var(--fx-surface);
-    box-shadow: inset 0 0 0 1px var(--fx-urgent-edge);
-  }
-
-  :root[data-den="v9"] .fx-attention {
-    background: var(--fx-surface);
-    box-shadow: inset 0 0 0 1px var(--fx-attention-edge);
-  }
-
-  :root[data-den="v9"] .fx-urgent .fx-stat-value {
-    color: var(--fx-danger);
-  }
-
-  :root[data-den="v9"] .fx-attention .fx-stat-value {
-    color: var(--fx-warn);
-  }
-
   :root[data-den="v9"] a.fx-stat-warn:hover {
     border-color: var(--fx-attention-edge);
     box-shadow: var(--fx-instrument-lift-hover), inset 0 0 0 0.5px var(--fx-attention-edge);
@@ -923,13 +884,13 @@
 
   /* Pressed beats every tone (the specificity is the point: v8's urgent rule
      outranked the pressed look, so a pressed Declined matched a resting one). */
-  :root[data-den="v9"] :is(.fx-stat, .fx-urgent, .fx-attention)[aria-pressed="true"] {
+  :root[data-den="v9"] .fx-stat[aria-pressed="true"] {
     border-color: transparent;
     background: var(--fx-accent-soft);
     box-shadow: inset 0 0 0 1.5px var(--fx-accent);
   }
 
-  :root[data-den="v9"] :is(.fx-stat, .fx-urgent, .fx-attention):focus-visible {
+  :root[data-den="v9"] .fx-stat:focus-visible {
     outline: var(--fx-focus-width) solid var(--fx-focus);
     outline-offset: var(--fx-focus-offset);
   }
@@ -986,14 +947,14 @@
     box-shadow: var(--fx-control-lift);
   }
 
-  :root[data-den="v9"] .fx-btn:not(.fx-btn-primary, .fx-btn-ghost, .fx-btn-danger):not(:disabled):hover {
+  :root[data-den="v9"] .fx-btn:not(.fx-btn-primary, .fx-btn-ghost, .fx-btn-danger):not(:disabled, [aria-disabled="true"]):hover {
     background: var(--fx-hover);
     border-color: var(--fx-line-strong);
   }
 
   /* Hover is the neutral step on a ghost too (v9.3): the species wash means
      selection and the press. */
-  :root[data-den="v9"] .fx-btn-ghost:not(:disabled):hover {
+  :root[data-den="v9"] .fx-btn-ghost:not(:disabled, [aria-disabled="true"]):hover {
     background: var(--fx-hover);
   }
 
@@ -1017,25 +978,23 @@
     box-shadow: none;
   }
 
-  /* Busy is not disabled. <Button loading> disables the button so a second
-     click cannot fire, but it is still the action the person chose, working:
+  /* Busy is not disabled. <Button loading> refuses a second click, but it is still the action the person chose, working:
      it keeps full strength, its edge and its lift, shows a progress cursor,
      and quiets its label and spinner to 90% of their ink, which keeps them
      at AA on every fill (Cape's primary 4.61, danger 4.81; 85% fell to 4.31
-     and 4.38). The pointer reaches it again for the cursor; a disabled
-     button still fires no click. */
-  :root[data-den="v9"] .fx-btn[aria-busy="true"]:disabled {
+     and 4.38). The pointer reaches it again for the cursor. */
+  :root[data-den="v9"] .fx-btn[aria-busy="true"]:is(:disabled, [aria-disabled="true"]) {
     opacity: 1;
     cursor: progress;
     pointer-events: auto;
     color: color-mix(in srgb, var(--fx-ink) 90%, transparent);
   }
 
-  :root[data-den="v9"] .fx-btn-primary[aria-busy="true"]:disabled {
+  :root[data-den="v9"] .fx-btn-primary[aria-busy="true"]:is(:disabled, [aria-disabled="true"]) {
     color: color-mix(in srgb, var(--fx-accent-fill-ink) 90%, transparent);
   }
 
-  :root[data-den="v9"] .fx-btn-danger[aria-busy="true"]:disabled {
+  :root[data-den="v9"] .fx-btn-danger[aria-busy="true"]:is(:disabled, [aria-disabled="true"]) {
     color: color-mix(in srgb, var(--fx-danger) 90%, transparent);
   }
 
@@ -1408,7 +1367,7 @@
    * headings are the same class, so they follow.
    * ------------------------------------------------------------------------- */
   :root[data-den="v9"] .fx-palette-group {
-    font-family: var(--brand-font-body), system-ui, sans-serif;
+    font-family: var(--fx-font-body);
     font-size: var(--fx-text-xs);
     font-weight: 600;
     line-height: 1.35;

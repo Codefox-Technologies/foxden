@@ -1,9 +1,4 @@
-/**
- * Settings, Corsac (design §11.4, §14), a manager's: the service identity Library reaches
- * Corsac as (warned about when the key is a person's), the templates the organisation shares there (what a
- * room's signing step can be made from), and the webhook address and events to register in Corsac's
- * Settings, Webhooks. Never the key or the secret.
- */
+/** Never shows the key or the secret. Warns when the key is a person's rather than a service identity's. */
 import { requirePageUser } from "@/lib/auth/require";
 import { corsacConnection, type CorsacConnectionView } from "@/lib/integrations/corsac/settings";
 import { CopyField } from "@/packages/brand/react/copy";
@@ -17,9 +12,8 @@ import { Alert } from "@/packages/brand/react/Notice";
 import { SettingsCard } from "./SettingsCard";
 
 /**
- * Connected to Foxden Admin (`adminProductsUrl`, Admin's Products page), Admin shows whether the two are connected,
- * so the card is drawn only when someone has a step to take: Vulpes has no key for Corsac, Corsac does not answer,
- * or the key is a person's (hidden whenever Admin was connected, so a fresh install gave no help).
+ * Connected to Foxden Admin (`adminProductsUrl`), the card is drawn only when someone has a step to take:
+ * no key for Corsac, Corsac does not answer, or the key is a person's.
  */
 export async function CorsacConnection({ adminProductsUrl = null }: { adminProductsUrl?: string | null }) {
   const user = await requirePageUser();
@@ -29,7 +23,7 @@ export async function CorsacConnection({ adminProductsUrl = null }: { adminProdu
   return <CorsacConnectionPanel view={view} adminProductsUrl={adminProductsUrl} />;
 }
 
-export function CorsacConnectionPanel({ view, adminProductsUrl = null }: { view: CorsacConnectionView; adminProductsUrl?: string | null }) {
+function CorsacConnectionPanel({ view, adminProductsUrl = null }: { view: CorsacConnectionView; adminProductsUrl?: string | null }) {
   return (
     <SettingsCard
       id="settings-corsac"
@@ -88,7 +82,6 @@ export function CorsacConnectionPanel({ view, adminProductsUrl = null }: { view:
           )}
         </div>
       </CardBody>
-      {/* Set once, by whoever looks after the server: folded, with the address to copy. */}
       <Accordion
         flush
         items={[

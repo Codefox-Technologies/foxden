@@ -1,24 +1,12 @@
 /**
- * Saved views (runtime configurability; Corwin): a saved view is a name
- * for a list's own URL query. Reopening one gives back exactly what was on
- * screen, and every filter, sort and layout a list keeps in its address works
- * in a view for free. This file says which lists have views and which of their
- * params a view keeps.
- *
- * Pure and client-safe: the Views menu reads it in the browser, the service
- * and the MCP tools on the server.
+ * A saved view is a name for a list's own URL query. Client-safe: the Views menu reads this in the
+ * browser.
  */
 
 /**
- * Each list's own params, in the order a view writes them. `page` is never
- * kept: a view opens on page one, nor is a board's `cards`, which Show more
- * raises. `group` is the field a board groups by (Corwin), `date` the
- * one a calendar lays the list out on; its `month` and `week` are
- * not kept, so a view opens on today's month. `calc` the totals under a
- * table's columns (Corwin). `fields` a board's card fields and `total`
- * what it adds up under each column (Corwin). `keepEmpty`
- * names a param whose empty value is a choice rather than no filter: on Leads
- * `status=` is All statuses, while no `status` at all is the To work default.
+ * Each list's own params, in the order a view writes them. Position params (`page`, `cards`, `month`,
+ * `week`) are never kept. `keepEmpty` names a param whose empty value is a choice: on Leads `status=` is
+ * All statuses, while no `status` at all is the To work default.
  */
 export const VIEW_LISTS = {
   leads: {
@@ -28,7 +16,7 @@ export const VIEW_LISTS = {
   },
   deals: {
     path: "/deals",
-    // `sort`/`dir` are the table's (Corwin): it sorts in the browser, from the address.
+    // `sort`/`dir` are the table's: it sorts in the browser, from the address.
     params: ["q", "pipeline", "status", "stage", "owner", "source", "focus", "partner", "unconfirmed", "view", "group", "sort", "dir", "date", "calc", "fields"],
     keepEmpty: [],
   },
@@ -47,7 +35,7 @@ export const VIEW_LISTS = {
     params: ["q", "status", "due", "owner", "kind", "sla", "view", "date"],
     keepEmpty: [],
   },
-  // Corwin,. Keyed by their page, so a pinned view sits under it in the sidebar.
+  // Keyed by their page, so a pinned view sits under it in the sidebar.
   partnerLeads: {
     path: "/partner-leads",
     params: ["q", "status", "kind", "next", "owner", "region", "sort", "dir", "view"],
@@ -62,10 +50,8 @@ export const VIEW_LISTS = {
 } as const satisfies Record<string, { path: string; params: readonly string[]; keepEmpty: readonly string[] }>;
 
 /**
- * The lists filtered by an admin's own fields (Corwin, Opportunities,
- * Partners and Partnership leads): their `cf.<key>` params are kept
- * too, after the list's own, by key. The service checks each against the
- * record type's fields.
+ * Lists filtered by an admin's own fields: their `cf.<key>` params are kept too, after the list's own. The
+ * service checks each against the record type's fields.
  */
 const CUSTOM_PARAMS: ReadonlySet<string> = new Set(["leads", "contacts", "companies", "deals", "partners", "partnerLeads"]);
 const isCustomParam = (list: string, key: string) => CUSTOM_PARAMS.has(list) && /^cf\.[a-z][a-z0-9_]{0,39}$/.test(key);
@@ -84,11 +70,9 @@ const NEVER_KEPT = ["page", "cards", "month", "week"];
 export const MAX_VIEW_QUERY = 2000;
 
 /**
- * A list's query as a view keeps it: only the list's own params, in the list's
- * order, without the page, and an empty value only where it is a choice.
- * `unknown` names every other param, so a caller can be told rather than
- * quietly ignored. The list's own path in front ("/leads?owner=…") is read as
- * its query; no other path is.
+ * Only the list's own params, in the list's order, and an empty value only where it is a choice. `unknown`
+ * names every other param, so a caller can be told rather than quietly ignored. Only the list's own path
+ * in front ("/leads?owner=…") is accepted.
  */
 export function viewQuery(list: ViewList, raw: string | URLSearchParams): { query: string; unknown: string[] } {
   const spec = VIEW_LISTS[list];
@@ -110,18 +94,15 @@ export function viewQuery(list: ViewList, raw: string | URLSearchParams): { quer
   return { query: out.toString(), unknown };
 }
 
-/** Where a view opens: its list with its query. */
 export function viewHref(list: ViewList, query: string): string {
   return query ? `${VIEW_LISTS[list].path}?${query}` : VIEW_LISTS[list].path;
 }
 
-/** The first of `views` showing exactly what this address shows, if any. */
 export function viewShowing<T extends { query: string }>(list: ViewList, search: string | URLSearchParams, views: readonly T[]): T | undefined {
   const here = viewQuery(list, search).query;
   return views.find((view) => viewQuery(list, view.query).query === here);
 }
 
-/** What each kept param is called in a view's suggested name. */
 const PARAM_NAMES: Record<string, string> = {
   q: "Search", status: "Status", source: "Source", leadSource: "Lead source", owner: "Owner", region: "Region",
   stageReached: "Reached", inventoryStage: "Stage", realOnly: "Real leads only", pipeline: "Pipeline", stage: "Stage",
@@ -137,18 +118,14 @@ const words = (text: string) => {
 };
 
 /**
- * The name a new view gets from what it filters (Corwin: "Save as new
- * view" fills the name in, e.g. "Owner: Bastian · Status: Contacted"), so one
- * click saves it; it is renamed on its tab. `labels` turns a value into the
- * word the list shows for it (an owner's id into their name); any other value
- * is spelled out from its key. A view that only lays the list out is named
- * after that, and one that changes nothing is "Everything". At most 60 characters.
+ * `labels` turns a value into the word the list shows for it (an owner's id into their name). At most 60
+ * characters.
  */
 export function viewName(list: ViewList, query: string, labels: Record<string, Record<string, string>> = {}): string {
   const params = new URLSearchParams(viewQuery(list, query).query);
   const filters: string[] = [];
   const layout: string[] = [];
-  // Whose first: "Owner: Bastian · Status: Contacted" reads as Bastian's list.
+  // Whose first: the owner filter leads the name.
   const entries = [...params].sort(([a], [b]) => Number(b === "owner") - Number(a === "owner"));
   for (const [key, value] of entries) {
     if (LAYOUT_PARAMS.has(key)) {

@@ -3,15 +3,13 @@
 import { createElement, useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { anchorAt, anchoredTop, initialRange, planIndices, rowOffsets, rowPlan, rowsInView, settledEstimate, type RowPlan, type RowRange } from './virtual-rows';
 
-/** A long list drawn a window at a time, for the List, Transcript and Thread.
- * The rows stay in normal flow inside their own list element, with a spacer
- * standing in for each run of rows that is not drawn, so the markup, the
- * styles and the semantics are the ones a short list has. Rows are measured
- * as they are drawn (and again whenever they change size), the browser's own
- * scroll anchoring is switched off on the container and the hook keeps the
- * row at the top of the viewport still instead, and the focused row is kept
- * drawn wherever the reader scrolls, so focus is never dropped to the page.
- * The arithmetic is virtual-rows.ts; this file is only the DOM around it. */
+/**
+ * A long list drawn a window at a time. The rows stay in normal flow inside their own list element, with a spacer
+ * standing in for each run that is not drawn, so the markup and semantics are a short list's. The browser's own
+ * scroll anchoring is switched off on the container: the hook keeps the row at the top of the viewport still
+ * instead. The focused row is kept drawn wherever the reader scrolls, so focus is never dropped to the page. The
+ * arithmetic is virtual-rows.ts.
+ */
 
 type Key = string | number;
 export interface VirtualRowsOptions {

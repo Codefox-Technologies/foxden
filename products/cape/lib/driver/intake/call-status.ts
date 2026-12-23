@@ -7,24 +7,13 @@ import { newId } from "@/lib/ids";
 import { driverConfig } from "@/lib/driver/config";
 import type { DriverId, EachItem } from "@/lib/driver/types";
 
-/**
- * Call-status intake, provider-neutral (driver slice 1; moved out of
- * `lib/driver/twilio/call-observation.ts`, which is now its Twilio reader).
- * A driver supplies how its form is read; what becomes an observation — and
- * how it is attributed — is the same for every driver.
- */
 export interface CallStatusFields {
-  /** The provider scope the call id lives in (Twilio: the account; Telnyx: the account's user id). */
   scope: string;
   call: string;
   status: string;
   sequence: number | null;
   providerTime: Date | null;
-  /** Which party's hang-up ended the call, where the provider says (Telnyx's
-   * `HangupSource`); absent where it does not (Twilio's call-status). */
   endedBy?: "caller" | "callee" | null;
-  /** Plan 03 P1: the final status's SIP cause and answer time, where the provider says (Telnyx's `SipHangupCause`,
-   * `AnsweredTime`) — kept only on an outbound customer leg's observation, whose system outcome they decide. */
   sipCause?: string | null;
   answeredTime?: string | null;
 }
@@ -40,25 +29,16 @@ export interface CallStatusReader {
 }
 
 /**
- * 0018: how long a callback for a call id we hold no binding for is kept
- * pending while one of our external originations is in flight. The
- * origination's REST response is what binds its id; a `ringing` (or a
- * fast `busy`) can overtake it, and a lost response is bound later by the
- * reconciler (RN-8's first step is at 10 s). Past this it is quarantined as
- * before — unattributed, never guessed.
+ * How long a callback for an unbound call id is kept pending while one of our external originations is in flight: a `ringing` or a fast
+ * `busy` can overtake the REST response that binds the id. Past this it is quarantined, never guessed.
  */
 export const UNBOUND_ORIGINATION_GRACE_SECONDS = 30;
 /**
- * DV B1: only the instance driver's callbacks wait. The engine originates under
- * the instance driver alone, so an origination in flight says nothing about
- * another driver's call ids — and that driver's receipts have no sweep to
- * retry them, so a wait would strand them pending for good. (Scoping the SQL
- * instead would need a driver on `commands`, which has none: its driver IS
- * the instance's.)
+ * Only the instance driver's callbacks wait: the engine originates under it alone, and another driver's receipts have no sweep to retry them,
+ * so a wait would strand them pending for good.
  */
 export const originatesUnder = (driver: DriverId): boolean => driver === driverConfig().id;
-/** An origination of ours whose call id may not be bound yet. */
-export const originationInFlightSql = sql`EXISTS (SELECT 1 FROM commands c JOIN command_submissions s ON s.command_id = c.id
+const originationInFlightSql = sql`EXISTS (SELECT 1 FROM commands c JOIN command_submissions s ON s.command_id = c.id
   WHERE c.desired_effect->>'kind' = 'participant.originate' AND c.state IN ('submitted', 'uncertain', 'accepted')
     AND s.pre_send_at > clock_timestamp() - interval '5 minutes'
     AND NOT EXISTS (SELECT 1 FROM adapter_bindings b WHERE b.our_kind = 'leg' AND b.our_id = c.desired_effect->>'legId'))`;
@@ -68,10 +48,10 @@ async function dispose(tx: Tx, inboxId: bigint, rawId: string, state: "quarantin
   await tx.update(rawPayloads).set({ body: sql`${rawPayloads.body} || ${JSON.stringify({ disposition: { state, reason } })}::jsonb` }).where(eq(rawPayloads.id, rawId));
 }
 
-/** OB-1/OBS-25 for call status callbacks: the receipt has already committed.
- * Only a terminal status becomes an observation (`leg.ended`) — plus 0018's
- * `ringing` of an external leg (`leg.ringing`) — and only a leg bound to that
- * exact scope/call id under this driver is attributed — never a guess. */
+/**
+ * The receipt has already committed. Only a leg bound to that exact scope and call id under this driver is attributed,
+ * never a guess.
+ */
 export async function normalizeCallStatus(reader: CallStatusReader, inboxId: bigint): Promise<void> {
   const [input] = await db.select({ inbox: observationInbox, raw: rawPayloads }).from(observationInbox)
     .innerJoin(rawPayloads, eq(rawPayloads.id, observationInbox.rawPayloadRef)).where(eq(observationInbox.id, inboxId));
@@ -97,10 +77,8 @@ export async function normalizeCallStatus(reader: CallStatusReader, inboxId: big
     const [receipt] = await tx.select().from(observationInbox).where(eq(observationInbox.id, inboxId)).for("update");
     if (receipt?.state !== "pending") return;
     if ((await tx.select({ id: observations.id }).from(observations).where(eq(observations.inboxId, inboxId)).limit(1)).length) return;
-    // A progress status is retained evidence, not a leg fact — except 0018's
-    // `ringing` for an external leg we originated: TX-4's alerting point; and
-    // plan 03 P1's `ringing` and answer (`in-progress`) of an outbound customer:
-    // the console's "Ringing", and the answer a conference join cannot prove.
+    // A progress status is retained evidence, not a leg fact, except `ringing` for an external leg we originated, and
+    // `ringing` and the answer (`in-progress`) of an outbound customer: a conference join cannot prove an answer.
     const ringing = status === "ringing", answered = status === "in-progress" || status === "answered";
     if (!reader.terminal.includes(status) && !ringing && !answered) return dispose(tx, inboxId, receipt.rawPayloadRef, "refused", "non_terminal_call_status");
     if (stableKey) {
@@ -123,7 +101,7 @@ export async function normalizeCallStatus(reader: CallStatusReader, inboxId: big
     const [owner] = legBinding ? await tx.select({ leg: legs, interaction: interactions }).from(legs)
       .innerJoin(interactions, eq(interactions.id, legs.interactionId)).where(eq(legs.id, legBinding.ourId)) : [];
     if (!legBinding && ours && originatesUnder(driver)) {
-      // 0018: possibly our origination's, bound a moment from now. Leave it pending (the worker retries).
+      // Possibly our origination's, bound a moment from now: the worker retries.
       const [wait] = await tx.execute<{ wait: boolean }>(sql`SELECT (${originationInFlightSql}
         AND ${receipt.receivedAt.toISOString()}::timestamptz > clock_timestamp() - ${UNBOUND_ORIGINATION_GRACE_SECONDS} * interval '1 second') AS wait`);
       if (wait?.wait) return;
@@ -132,8 +110,8 @@ export async function normalizeCallStatus(reader: CallStatusReader, inboxId: big
     if ((ringing && owner?.leg.role !== "external" && !outbound) || (answered && !outbound))
       return dispose(tx, inboxId, receipt.rawPayloadRef, "refused", "non_terminal_call_status");
     const progress = ringing || answered;
-    // Our termination of this exact leg, whatever its state: the engine decides
-    // whether the fact is timely enough to effect it (OP-2/OP-4).
+    // Our termination of this exact leg, whatever its state: the engine decides whether the fact is timely enough to
+    // effect it.
     const [termination] = owner ? await tx.select().from(commands).where(and(eq(commands.interactionId, owner.interaction.id),
       sql`${commands.desiredEffect}->>'kind' = 'leg.terminate-obsolete'`, sql`${commands.desiredEffect}->>'legId' = ${owner.leg.id}`))
       .orderBy(desc(commands.decisionSeq)).limit(1) : [];
@@ -150,7 +128,6 @@ export async function normalizeCallStatus(reader: CallStatusReader, inboxId: big
   });
 }
 
-/** Recover this driver's verified callbacks stranded between durable intake and normalization. */
 export async function normalizePendingCallStatus(reader: CallStatusReader, each?: EachItem): Promise<void> {
   const rows = await db.select({ id: observationInbox.id }).from(observationInbox)
     .innerJoin(rawPayloads, eq(rawPayloads.id, observationInbox.rawPayloadRef)).where(and(eq(observationInbox.state, "pending"),

@@ -30,7 +30,7 @@ export interface InboundContext {
   baseUrl: string; region?: string | null; maxLegSeconds?: number;
   /** The caller's `From`, kept for the worklist (withheld when not E.164). */
   from?: string | null;
-  /** MW-1's max wait: absent = the queue's setting (0014); set only by the test-only knob. */
+  /** Absent: the queue's own setting. */
   maxWait?: MaxWait;
 }
 export type InboundResult =
@@ -48,7 +48,6 @@ export async function readCommittedPlan(tokenId: string, secret: string): Promis
   return plan;
 }
 
-/** 9N / OB-8: only the leased engine decides. The route receives committed data. */
 export async function planInboundCall(owner: EngineLease, ctx: InboundContext, secret: string): Promise<InboundResult> {
   const committed = await decide(owner, async d => {
     const { tx } = d;
@@ -66,22 +65,19 @@ export async function planInboundCall(owner: EngineLease, ctx: InboundContext, s
       return { status: "refused", reason: "inbound_replay_unproven", existingCommandId: command?.id ?? null } as const;
     }
     if (receipt.state !== "pending") throw new Error("instruction_receipt_already_disposed");
-    // `00` §2.4 / CH-1 / MW-2: closed hours and nobody logged in are decided
-    // here, by the leased engine, before anything is minted for the queue.
+    // Closed hours and nobody logged in are decided before anything is minted for the queue.
     const treatment = await chooseTreatment(tx, ctx.attribution.tenantId);
     if (treatment.kind === "voicemail") return planVoicemailAnswer(d, ctx, treatment);
     const { attribution } = ctx;
-    // 0013: the number's template decides what happens before the queue.
     const routing = await numberRouting(d, attribution.numberId, { tenantId: attribution.tenantId, clientId: attribution.clientId });
-    // Review E0 B3: a driver that cannot spell the menu yet (Telnyx, slice 4) answers
-    // a menu-routed number with the no-agents voicemail, as before it could queue.
+    // A driver that cannot spell the menu yet answers a menu-routed number with the no-agents voicemail, as before it
+    // could queue.
     if (routing.template === "menu" && !getDriver().answersMenus)
       return planVoicemailAnswer(d, ctx, { kind: "voicemail", reason: "no-agents", staffed: treatment.staffed, calendar: treatment.calendar });
     const interactionId = newId("int"), legId = newId("leg");
     const scope = { tenantId: attribution.tenantId, clientId: attribution.clientId, interactionId };
     await tx.insert(interactions).values({ id: interactionId, tenantId: scope.tenantId, clientId: scope.clientId, direction: "inbound", routingGeneration: 1,
       numberId: attribution.numberId });
-    // ID-3: unsolicited inbound has no attempt. Provider identity stays in bindings.
     await tx.insert(legs).values({ id: legId, interactionId, tenantId: attribution.tenantId, role: "customer", state: "ringing" });
     await tx.insert(adapterBindings).values({ id: newId("bnd"), driver: driverConfig().id, ourId: legId, ourKind: "leg",
       providerId: ctx.callSid, providerScope: ctx.accountSid });
@@ -89,18 +85,14 @@ export async function planInboundCall(owner: EngineLease, ctx: InboundContext, s
       await tx.insert(resources).values({ id: r.resourceId, kind: r.kind, conflictClass: "ordinary" });
     await recordCallerNumber(tx, interactionId, ctx.from);
     if (routing.template === "menu") return planMenuAnswer(d, ctx, scope, legId, routing, treatment);
-    // 0078: the welcome slot's library prompt (its audio when stored), else the template's own open message. 0094: only
-    // with the number's caller intro on.
     const welcome = routing.template === "open-closed" && await callerIntroOn(tx, attribution.numberId)
       ? await spokenFor(tx, attribution.numberId, "welcome", routing.openMessage, ctx.baseUrl) : null;
     const welcomeText = welcome?.text.slice(0, PROMPT_MAX_CHARS);
     const prejoin = welcome && welcomeText
       ? [{ kind: "say" as const, text: welcomeText, seconds: promptBoundSeconds(welcomeText, welcome.audio), ...(welcome.audio ? { audio: welcome.audio } : {}) }] : [];
-    // REV-1: fresh creation observes revision 0 in THIS transaction, not an invented prior read.
+    // Fresh creation observes revision 0 in THIS transaction, not an invented prior read.
     const join = await commitQueueJoin(d, { scope, legId, observed: { interaction: 0, leg: 0 }, baseUrl: ctx.baseUrl, region: ctx.region,
       maxLegSeconds: ctx.maxLegSeconds, secret, maxWait: ctx.maxWait, prejoin, numberId: attribution.numberId });
-    // numberId: which of the tenant's numbers was dialled — the offer card's
-    // brand and greeting line (00 §5) are data on the number.
     await d.event("inbound.plan_committed", { numberId: attribution.numberId, treatment: "queue", template: routing.template, recordingNotice: join.recordingNotice, staffed: treatment.staffed, calendar: treatment.calendar, tokenId: join.tokenId, commandId: join.commandId, operationId: join.operationId, planRevision: 1,
       prejoinBoundSeconds: join.prejoinBoundSeconds, deadlineAnchor: join.anchor.toISOString(), deadlineAnchorKind: "pre-commit-db-sample",
       responseAllowanceMs: RESPONSE_ALLOWANCE_MS, joinAllowanceMs: JOIN_ALLOWANCE_MS }, { ...scope, routingGeneration: 1 });
@@ -114,7 +106,7 @@ export async function planInboundCall(owner: EngineLease, ctx: InboundContext, s
   return { ...committed, plan: await readCommittedPlan(committed.tokenId, secret) };
 }
 
-/** 0094: the number's caller intro (its welcome and hold music). No number: off. */
+/** The number's caller intro (its welcome and hold music). No number: off. */
 async function callerIntroOn(tx: Tx, numberId: string | null): Promise<boolean> {
   if (!numberId) return false;
   const [n] = await tx.select({ on: numbers.callerIntro }).from(numbers).where(eq(numbers.id, numberId));
@@ -122,16 +114,10 @@ async function callerIntroOn(tx: Tx, numberId: string | null): Promise<boolean> 
 }
 
 /**
- * The queue join (OB-8/9N), shared by the inbound decision and the menu's
- * choice: the room, the customer's pre-admission, the sealed document with its
- * single-use action token, ONE `member.join` command and the queue visit, all
- * in the caller's decision. `observed` is what that decision read of the
- * interaction and customer leg — 0 for ones it has just created.
- *
- * 0079: while this call will be recorded (`recordingDecision`: the policy, the dialled number `numberId`, the
- * instance's proven profile), the recording notice is the last thing the caller hears before the join — one bounded
- * `<Say>` after the template's own prejoin, unless the admin switched it off. `recordingNotice` (the words, or null) goes
- * on the caller's committing event, and the recording is planned only for a caller it was spoken to.
+ * The room, the customer's pre-admission, the document, ONE `member.join` command and the queue visit, all in the
+ * caller's decision. While this call will be recorded, the notice is the last thing the caller hears before the join,
+ * unless an admin switched it off. `recordingNotice` goes on the committing event, and the recording is planned only
+ * for a caller it was spoken to.
  */
 export async function commitQueueJoin(d: Decision, args: { scope: { tenantId: string; clientId: string; interactionId: string }; legId: string;
   observed: { interaction: number; leg: number; interactionBarrier?: number; legBarrier?: number }; baseUrl: string; region?: string | null;
@@ -139,10 +125,8 @@ export async function commitQueueJoin(d: Decision, args: { scope: { tenantId: st
   const { tx } = d;
   const { scope, legId } = args;
   const recording = await recordingDecision(tx, scope.tenantId, args.numberId, "inbound-main-customer");
-  // 0094: with the number's caller intro off, the caller waits to the ringback instead of the provider's hold music.
   const waitAudio = await callerIntroOn(tx, args.numberId) ? undefined : "ringback" as const;
   const recordingNotice = recording.records ? recording.notice : null;
-  // The welcome and the notice are read in the English of the tenant's home country (none for South Africa).
   const language = sayLanguageFor(await homeCountryOf(tx, scope.tenantId));
   const prejoin = recordingNotice ? [...(args.prejoin ?? []), { kind: "say" as const, text: recordingNotice, seconds: sayBoundSeconds(recordingNotice) }] : args.prejoin;
   const interactionId = scope.interactionId;
@@ -167,14 +151,12 @@ export async function commitQueueJoin(d: Decision, args: { scope: { tenantId: st
     documentPlan: ({ token }) => {
       plan = buildInboundPlan({ interactionId, mediaSessionId, legId, admissionId, operationId, commandId,
         routingGeneration, planRevision, baseUrl: args.baseUrl, region: args.region, maxLegSeconds, actionToken: token, prejoin, waitAudio, language });
-      renderer().inbound(plan); // OB-8: an unrenderable plan fails inside the decision, before commit
+      renderer().inbound(plan);
       return sealInboundPlan(plan, args.secret);
     },
   }, tx);
-  // PostgreSQL cannot tell this transaction its future COMMIT timestamp.
-  // This is explicitly a PRE-commit sample, not a fictitious commit instant.
-  // Commit + handoff must fit responseAllowance; the executor refuses if it
-  // cannot. Thus every emitted document retains the full prefix+join budget.
+  // A PRE-commit sample: a transaction cannot know its own commit time. Commit and handoff must fit responseAllowance,
+  // or the executor refuses, so every emitted document keeps the full prefix and join budget.
   const [clock] = await tx.execute<{ at: Date }>(sql`SELECT clock_timestamp() AS at`);
   const anchor = new Date(clock.at);
   const deadline = new Date(anchor.getTime() + RESPONSE_ALLOWANCE_MS);
@@ -187,7 +169,6 @@ export async function commitQueueJoin(d: Decision, args: { scope: { tenantId: st
     attemptId: null, deadlineTokenId: null, policyRef: null, dependsOn: [], deadline,
     desiredEffect: { kind: "member.join", legId, mediaSessionId, admissionId, tokenId: credential.id, planRevision },
     effectClass: "generative-guarded", conflictClass: "ordinary", priority: "normal", capabilityRefs: [], state: "pending" });
-  // MW-1: the visit's max-wait clock starts at the same pre-commit sample.
   await openQueueVisit(d, scope, anchor, args.maxWait ?? { seconds: DEFAULT_MAX_WAIT_SECONDS, source: "default" }, { queueId: args.queueId });
   return { tokenId: credential.id, commandId, operationId, anchor, prejoinBoundSeconds: plan.prejoinBoundSeconds, recordingNotice };
 }

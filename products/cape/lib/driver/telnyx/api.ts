@@ -1,39 +1,14 @@
 /**
- * The Telnyx REST client (slice 2): a bearer API key, `https://api.telnyx.com`
- * unless `CAPE_TELNYX_API_BASE` points it at a loopback fake (tests; the env
- * schema refuses anything else). No SDK, and a short timeout, like the
- * Twilio client (2 s). A non-2xx answer throws a `TelnyxApiError` carrying the
- * status, so a caller can tell the provider's 404 (`absent-now`) from a
- * timeout or a 5xx (`execution-unknown`) — `06` §4.2 is the caller's business.
- *
- * No retries but one (reliability A): a **429**. Telnyx limits each
- * endpoint per second, and the limits are small — measured live
- * (`x-ratelimit-limit`): a single TeXML call read 1/s, the TeXML Calls list 2/s,
- * `/v2/phone_numbers` 4/s, the credential connection, the TeXML app and the
- * balance 5/s, telephony credentials 10/s; conferences, participants,
- * recordings and `active_calls` 2000/s. The engine, the web tier's mints and the
- * harness share them (one key). A 429 comes from Telnyx's gateway
- * (`x-envoy-ratelimited: true`) before the request reaches the service, so it
- * applied nothing — the same ES-4 `provider-rejection` the redirect and
- * origination dispatchers already read it as. So:
- *  - the wait is `Retry-After` where Telnyx sends one (it did not, live), else
- *    `x-ratelimit-reset` (seconds; 1 on every endpoint measured), else 1 s;
- *  - at most `RATE_LIMIT_ATTEMPTS` requests, a wait no longer than
- *    `RATE_LIMIT_MAX_WAIT_MS`, and never past the request's own timeout — it
- *    counts across the attempts, so the executor's send budgets (`./executor.ts`)
- *    still hold;
- *  - only where asking again is safe: every GET, a DELETE, PATCH or PUT (all
- *    convergent here), and a POST whose caller says so (`retry: true`: the hold
- *    update and the termination, which are convergent, and the credential
- *    create and token, which charge nothing). Never a redirect, an external
- *    origination or a recording start: each is sent once, and its dispatcher
- *    reads a 4xx as never-executed and decides again (or fails the transfer).
+ * The Telnyx REST client. A non-2xx answer throws a `TelnyxApiError` with the status, so a caller can tell a 404 (`absent-now`) from a timeout or
+ * a 5xx (`execution-unknown`). Only a 429 is retried: Telnyx's per-second limits are small (as low as 1/s on a TeXML call), and its gateway
+ * refuses before the request reaches the service, so nothing was applied. The waits count inside the request's own timeout, so the executor's
+ * send budgets hold. Only where asking again is safe: every GET, DELETE, PATCH and PUT, and a POST that says `retry: true`. Never a redirect, an
+ * external origination or a recording start.
  */
 export const TELNYX_API_ORIGIN = "https://api.telnyx.com";
 
 export class TelnyxApiError extends Error {
-  /** Stage 3a: a 4xx's own reason, where Telnyx gave one (`errors[0]`: its code, then title or detail; digits runs of 6+
-   * elided, so no number lands in a log) — "Not placed: <provider reason>" is this. Null otherwise. */
+  /** Digit runs of 6 or more are elided, so no number lands in a log. */
   constructor(readonly status: number, readonly path: string, readonly reason: string | null = null) { super(`telnyx_api_${status}`); }
 }
 /** A 4xx body's first error, bounded and with digit runs elided; null when it is not Telnyx's JSON error shape. */
@@ -54,29 +29,29 @@ export interface TelnyxApi {
   postForm<T = Record<string, unknown>>(path: string, form: Record<string, string>, opts?: { timeoutMs?: number; retry?: boolean }): Promise<T>;
   /** A relative `…_page_uri` the API returned, fetched on the same origin only. */
   getUri<T = Record<string, unknown>>(uri: string): Promise<T>;
-  /** Slice 3: the telephony-credential endpoints take JSON (`/v2/telephony_credentials…`). */
+  /** The telephony-credential endpoints take JSON. */
   postJson<T = Record<string, unknown>>(path: string, body: Record<string, unknown>, opts?: { retry?: boolean }): Promise<T>;
   patchJson<T = Record<string, unknown>>(path: string, body: Record<string, unknown>): Promise<T>;
   delete(path: string): Promise<void>;
-  /** A POST answered with `text/plain` (a credential's access token). */
   postText(path: string, opts?: { retry?: boolean }): Promise<string>;
-  /** Stage 6 B0: a file's bytes (a Media Storage download). */
   getBytes(path: string): Promise<Uint8Array>;
-  /** Stage 6 B0: a `multipart/form-data` upload (Media Storage). A PUT replaces in place, so a 429 is waited out; a POST creates, so it is not. */
+  /**
+   * A `multipart/form-data` upload (Media Storage). A PUT replaces in place, so a 429 is waited out; a POST creates, so
+   * it is not.
+   */
   sendMultipart<T = Record<string, unknown>>(method: "POST" | "PUT", path: string, form: FormData): Promise<T>;
 }
 
-/** A request's timeout where neither the client nor the call names one. */
 export const TELNYX_DEFAULT_TIMEOUT_MS = 2000;
 /** A 429 is waited out at most twice: three requests in all. */
-export const RATE_LIMIT_ATTEMPTS = 3;
+const RATE_LIMIT_ATTEMPTS = 3;
 /** A wait longer than this is not a rate-limit window but an outage: the 429 is the answer. */
-export const RATE_LIMIT_MAX_WAIT_MS = 2000;
+const RATE_LIMIT_MAX_WAIT_MS = 2000;
 /** A retry is sent only if this much of the request's time budget is left after its wait. */
 const MIN_ATTEMPT_MS = 250;
 
 /** How long a 429 asks us to wait: `Retry-After` (seconds or an HTTP date), else `x-ratelimit-reset` (seconds), else 1 s. */
-export function rateLimitWaitMs(headers: Headers, now: number): number {
+function rateLimitWaitMs(headers: Headers, now: number): number {
   const after = headers.get("retry-after");
   if (after) {
     const seconds = Number(after);
@@ -92,7 +67,6 @@ const elide = (path: string) => path.split("?")[0].replace(/\/(v3:)?[0-9A-Za-z_-
 
 export interface TelnyxApiConfig {
   apiKey: string; base?: string; timeoutMs?: number;
-  /** Tests: the clock and the wait the 429 handling uses, its jitter, and what it reports. */
   now?: () => number; sleep?: (ms: number) => Promise<void>; jitterMs?: () => number;
   onRateLimited?: (info: { method: string; path: string; waitMs: number; attempt: number }) => void;
 }
@@ -116,7 +90,6 @@ export function telnyxApi(config: TelnyxApiConfig): TelnyxApi {
       const res = await fetch(`${origin}${path}`, { method: init.method, body: init.body, redirect: "error", cache: "no-store",
         signal: AbortSignal.timeout(Math.max(1, deadline - now())),
         headers: { authorization: `Bearer ${config.apiKey}`, accept: read === "text" ? "text/plain" : "application/json",
-          // A FormData body sets its own multipart boundary.
           ...(typeof init.body === "string" ? { "content-type": init.json ? "application/json" : "application/x-www-form-urlencoded" } : {}) } });
       if (res.status === 429 && retry && attempt < RATE_LIMIT_ATTEMPTS) {
         const wait = rateLimitWaitMs(res.headers, now());
@@ -145,9 +118,7 @@ export function telnyxApi(config: TelnyxApiConfig): TelnyxApi {
   return {
     get: (path, query) => send(`${path}${qs(query)}`, { method: "GET" }),
     postForm: (path, form, opts) => send(path, { method: "POST", body: new URLSearchParams(form).toString(), timeoutMs: opts?.timeoutMs, retry: opts?.retry }),
-    // Telnyx's TeXML `next_page_uri` names `…/Calls.json?…`, which 404s; the same
-    // path and query without `.json` answers (seen live the first
-    // day with more than one page of calls). Follow the link with it dropped.
+    // Telnyx's TeXML `next_page_uri` names `…/Calls.json?…`, which 404s; the same path without `.json` answers.
     getUri: uri => send(uri.replace(/\.json(\?|$)/, "$1"), { method: "GET" }),
     postJson: (path, body, opts) => send(path, { method: "POST", body: JSON.stringify(body), json: true, retry: opts?.retry }),
     patchJson: (path, body) => send(path, { method: "PATCH", body: JSON.stringify(body), json: true }),

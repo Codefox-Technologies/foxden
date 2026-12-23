@@ -7,17 +7,16 @@ import { Input } from './inputs';
 import type { ControlSize } from './vocabulary';
 import { Icon } from './icons';
 import { Calendar } from './Calendar';
-import { Menu, MenuContent, MenuItem, MenuTrigger, Popover, PopoverContent, PopoverTrigger } from './Popover';
+import { Popover, PopoverContent, PopoverTrigger } from './Popover';
 import { onFormReset } from './form-reset';
-import { safeLocal } from './storage';
 import { dateProblem, formatDate, parseDate, parseTime, stepTime, timeProblem, type DateFormat } from './date-parse';
-import { HOUSE_LOCALE, localeWeekStart } from './locale-defaults';
+import { localeWeekStart } from './locale-defaults';
 import { useLocale, useToday } from './locale';
-import { orderRange, periodHref, periodOptions, periodRange, rangeAllowed, rangeLength, readPeriod, type DateBounds, type DateRange } from './calendar-grid';
+import { orderRange, periodOptions, periodRange, rangeAllowed, type DateBounds, type DateRange } from './calendar-grid';
 
-/** Dates post ISO days, times post HH:MM, date-times post business wall time.
- * Native date controls render on the server and stay on coarse pointers.
- * On fine pointers a typed field and hidden ISO value take over after hydration.
+/**
+ * Dates post ISO days, times HH:MM, date-times business wall time. Native controls render on the server and stay
+ * on coarse pointers; on fine pointers a typed field and hidden ISO value take over after hydration.
  */
 type NativeInput = Omit<ComponentProps<'input'>, 'type' | 'size' | 'value' | 'defaultValue' | 'min' | 'max' | 'step'>;
 export interface DateInputProps extends NativeInput, DateBounds {
@@ -335,120 +334,5 @@ export function DateTimeField({ label: suppliedLabel, hint, value, defaultValue 
     </div>
     <p className="fx-date-hint">{words.clockHint(timeZone.replaceAll('_', ' '))}</p>
     <input ref={hidden} type="hidden" name={name} form={props.form} value={value ?? combined} disabled={props.disabled} />
-  </div>;
-}
-
-export interface PeriodPickerProps extends Omit<ComponentProps<'div'>, 'defaultValue' | 'onChange'> {
-  /** Accessible period group name; defaults to "Period" (the LocaleProvider's words). */
-  label?: string;
-  /** Controlled preset identifier; custom displays the range editor. */
-  value?: string;
-  /** Preset used when the URL has none; defaults to "this_month". */
-  defaultValue?: string;
-  /** Called with the selected preset identifier and its resolved ISO date range. */
-  onValueChange?: (period: string, range: DateRange) => void;
-  /** Supply the route on the server; the browser URL is read after hydration otherwise. */
-  href?: string;
-  /** Navigates to the next period URL; otherwise history.replaceState updates it. */
-  onNavigate?: (href: string) => void;
-  /** Optional browser storage key for remembering a period when the URL has none. */
-  storageKey?: string;
-  /** Available relative or explicit presets; defaults to PERIOD_OPTIONS, named in the LocaleProvider's words. */
-  options?: readonly DateRangePreset[];
-  /** Preset identifiers shown directly; defaults to today, this_week, this_month and custom. */
-  pills?: readonly string[];
-  /** Today as YYYY-MM-DD; otherwise calculated in timeZone. */
-  today?: string;
-  /** IANA time zone used to determine today; defaults to the LocaleProvider's, else the viewer's own (the server renders UTC and hydration corrects it). */
-  timeZone?: string;
-  /** First weekday, from 0 (Sunday) to 6 (Saturday); defaults to the locale's own, which is 1 (Monday) in en-GB. */
-  weekStartsOn?: number;
-  /** Earliest allowed ISO calendar day, inclusive. */
-  min?: string;
-  /** Latest allowed ISO calendar day, inclusive. */
-  max?: string;
-  /** Disables user interaction. */
-  disabled?: boolean;
-  /** Keeps the value visible while preventing changes. */
-  readOnly?: boolean;
-}
-/** URL-first preset links. Pass onNavigate to use a router; otherwise replaceState
- * updates the URL and onValueChange is the data owner's refresh hook. Memory
- * restores only when the URL has no period, so a shared URL always wins.
- */
-export function PeriodPicker({ label: suppliedLabel, value, defaultValue = 'this_month', onValueChange, href, onNavigate, storageKey,
-  options: suppliedOptions, pills = ['today', 'this_week', 'this_month', 'custom'], today: suppliedToday, timeZone, weekStartsOn: suppliedWeekStart,
-  min, max, disabled, readOnly, className, ...props }: PeriodPickerProps) {
-  const context = useLocale(), words = context.messages.dates;
-  const weekStartsOn = suppliedWeekStart ?? localeWeekStart(context.locale);
-  const label = suppliedLabel ?? words.period, options = suppliedOptions ?? periodOptions(words.periods);
-  // The house locale keeps the instance's "D MMM YYYY"; any other names the month its own way.
-  const day = (iso: string) => context.locale === HOUSE_LOCALE ? formatDate(iso, 'D MMM YYYY') : new Intl.DateTimeFormat(context.locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${iso}T12:00:00Z`));
-  const [url, setUrl] = useState(href ?? '/');
-  const [own, setOwn] = useState(() => readPeriod(href ?? '/').period || defaultValue);
-  const [range, setRange] = useState(() => readPeriod(href ?? '/').range);
-  const [menu, setMenu] = useState(false);
-  const current = value ?? own;
-  const today = useToday(suppliedToday, timeZone);
-  const locked = disabled || readOnly;
-  const rangeFor = (option: DateRangePreset) => option.value === 'custom' ? range : option.range ?? periodRange(option.value, today, weekStartsOn);
-  const allowed = (option: DateRangePreset) => option.value === 'custom' || rangeAllowed(rangeFor(option), { min, max });
-  const latest = useRef({ options, onNavigate, onValueChange, value }); latest.current = { options, onNavigate, onValueChange, value };
-  useEffect(() => {
-    const read = () => {
-      let nextURL = href ?? `${window.location.pathname}${window.location.search}${window.location.hash}`;
-      let parsed = readPeriod(nextURL);
-      if (!parsed.period && storageKey && latest.current.value === undefined) {
-        const saved = safeLocal.get(storageKey);
-        if (saved) {
-          const remembered = readPeriod(saved);
-          if (latest.current.options.some(o => o.value === remembered.period)) {
-            parsed = remembered; nextURL = periodHref(nextURL, parsed.period, parsed.range);
-            if (latest.current.onNavigate) latest.current.onNavigate(nextURL);
-            else window.history.replaceState(window.history.state, '', nextURL);
-            latest.current.onValueChange?.(parsed.period, parsed.period === 'custom' ? parsed.range : periodRange(parsed.period, today, weekStartsOn));
-          }
-        }
-      }
-      if (storageKey && latest.current.options.some(o => o.value === parsed.period)) safeLocal.set(storageKey, periodHref('/', parsed.period, parsed.range));
-      setUrl(nextURL); setRange(parsed.range);
-      setOwn(latest.current.options.some(o => o.value === parsed.period) ? parsed.period : defaultValue);
-    };
-    read(); window.addEventListener('popstate', read);
-    return () => window.removeEventListener('popstate', read);
-  }, [href, storageKey, defaultValue, today, weekStartsOn]);
-  const choose = (period: string, next: DateRange) => {
-    if (locked) return;
-    const nextURL = periodHref(url, period, next);
-    if (value === undefined) setOwn(period);
-    setRange(next); setUrl(nextURL); setMenu(false);
-    if (storageKey) safeLocal.set(storageKey, periodHref('/', period, next));
-    if (onNavigate) onNavigate(nextURL); else window.history.replaceState(window.history.state, '', nextURL);
-    onValueChange?.(period, next);
-  };
-  const link = (option: DateRangePreset) => <a className="fx-period-link" title={option.label} href={periodHref(url, option.value, rangeFor(option))}
-    aria-current={current === option.value ? 'true' : undefined} aria-disabled={locked || !allowed(option) || undefined} tabIndex={disabled ? -1 : undefined}
-    onClick={event => {
-      if (locked || !allowed(option)) { event.preventDefault(); return; }
-      if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-      event.preventDefault(); choose(option.value, rangeFor(option));
-    }}>{current === option.value && !pills.includes(option.value) && <Icon name="check" size={14} />}<span className="fx-date-preset-label">{option.label}</span></a>;
-  const rest = options.filter(option => !pills.includes(option.value));
-  return <div {...props} className={cx('fx-period', className)}>
-    <div className="fx-date-presets" role="group" aria-label={label}>
-      {pills.flatMap(pill => options.filter(option => option.value === pill)).map(option => <span key={option.value} className="fx-period-item">{link(option)}</span>)}
-      {rest.length > 0 && <Menu open={menu} onOpenChange={setMenu}>
-        <MenuTrigger className="fx-date-preset" disabled={locked} aria-label={words.moreChoices(label)} aria-pressed={rest.some(o => o.value === current)}>{rest.find(o => o.value === current)?.label ?? words.more}<Icon name="chevron-down" size={14} /></MenuTrigger>
-        <MenuContent aria-label={label}>{rest.map(option => <MenuItem asChild key={option.value} disabled={locked || !allowed(option)}>{link(option)}</MenuItem>)}</MenuContent>
-      </Menu>}
-    </div>
-    {current === 'custom' && <DateRangePicker label={words.customPeriod} value={range} onValueChange={next => {
-      setRange(next); if (next.from && next.to) choose('custom', next);
-    }} presets={[]} min={min} max={max} today={today} weekStartsOn={weekStartsOn} disabled={disabled} readOnly={readOnly} />}
-    {current !== 'custom' && <span className="fx-date-hint" role="status">{(() => {
-      const selected = options.find(option => option.value === current);
-      const dates = selected ? rangeFor(selected) : {};
-      return dates.from && dates.to ? words.periodSummary(day(dates.from), day(dates.to), rangeLength(dates)) : '';
-    })()}</span>}
   </div>;
 }

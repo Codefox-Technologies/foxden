@@ -23,10 +23,10 @@ export interface Choice<T extends string = string> {
 }
 
 /** The suffix a recommended row carries, so every list says it the same way. */
-export const RECOMMENDED = "(recommended)";
+const RECOMMENDED = "(recommended)";
 
 /** The label as drawn: `(recommended)` appended to the one row that is. */
-export function labelOf(choice: Choice): string {
+function labelOf(choice: Choice): string {
   return choice.recommended ? `${choice.label} ${RECOMMENDED}` : choice.label;
 }
 
@@ -44,7 +44,7 @@ export function takeRecommended(caps: Capabilities | null): void {
 }
 
 /** The recommended answer when `--recommended` is on, said on stderr; undefined otherwise. */
-export function takenAnswer<T extends string>(message: string, choices: ReadonlyArray<Choice<T>>): T | undefined {
+function takenAnswer<T extends string>(message: string, choices: ReadonlyArray<Choice<T>>): T | undefined {
   if (taking === null) return undefined;
   const pick = choices.find((c) => c.recommended);
   if (pick === undefined) return undefined;
@@ -67,7 +67,7 @@ export function takingRecommended(): boolean {
 }
 
 /** The recommended row's value, if a row is. */
-export function recommendedValue<T extends string>(choices: ReadonlyArray<Choice<T>>): T | undefined {
+function recommendedValue<T extends string>(choices: ReadonlyArray<Choice<T>>): T | undefined {
   return choices.find((c) => c.recommended)?.value;
 }
 

@@ -2,23 +2,18 @@ import Link from "next/link";
 import { formatDuration } from "@codefox/shared/format";
 import { Person } from "@/packages/brand/react/Avatar";
 import { AutoRefresh } from "@/packages/brand/react/AutoRefresh";
+import { ActivityLog } from "@/packages/brand/react/ActivityLog";
 import { EmptyState } from "@/packages/brand/react/feedback";
-import { DayMonth, LocalTime } from "@/components/LocalTime";
+import { DayMonth } from "@/components/LocalTime";
 import type { FollowupPoint } from "@/lib/db/schema";
 import type { GateScreen } from "@/lib/rooms/gate/screens";
 import type { RoomActivity } from "@/lib/rooms/visits/activity";
 import type { WaitingQuestion } from "@/lib/rooms/visits/questions";
-import { EVENT_WORDS } from "../activity/event-words";
+import { eventWhat } from "../activity/event-words";
 import { Requests } from "../gate/GatePanel";
 import { QuestionReply } from "../QuestionReply";
 import e from "./editor.module.css";
 
-/**
- * The side panel's Activity: what waits on the owner first (people asking to
- * be let in, questions to answer, each answered here), then who has opened the room and what happened lately.
- * Figures are drawn only when there are some: a room nobody has opened says so in one line. The heat views, page by
- * page, are the full report's (`/rooms/<id>/activity`).
- */
 export function ActivityPanel({
   roomId,
   manage,
@@ -45,7 +40,6 @@ export function ActivityPanel({
   const unopened = people.filter((p) => !readers.includes(p));
   const seconds = people.reduce((n, p) => n + p.seconds, 0);
   const asks = waiting.length + questions.length;
-  // A part by its heading, as the full report names it, never its address ("options"; readiness L75).
   const partOf = new Map(activity?.questions.map((q) => [q.id, q.part]) ?? []);
   return (
     <div className={e.panel}>
@@ -118,18 +112,7 @@ export function ActivityPanel({
               <h2 id="side-lately" className={e.panelHead}>
                 Lately
               </h2>
-              <ol className={e.events}>
-                {activity!.timeline.map((t) => (
-                  <li key={t.id}>
-                    <span>
-                      <strong>{t.name}</strong> {EVENT_WORDS[t.kind](t)}
-                    </span>
-                    <small>
-                      <LocalTime at={t.at} />
-                    </small>
-                  </li>
-                ))}
-              </ol>
+              <ActivityLog caption="Lately" entries={activity!.timeline.map((t) => ({ id: t.id, at: t.at, who: { name: t.name, person: t.inviteeId }, what: eventWhat(t) }))} />
             </section>
           )}
           <Link className={`fx-btn fx-btn-sm ${e.panelMore}`} href={`/rooms/${roomId}/activity`}>

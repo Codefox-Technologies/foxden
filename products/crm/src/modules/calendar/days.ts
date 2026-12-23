@@ -1,20 +1,15 @@
 /**
- * The calendar view of a list (Corwin, Twenty has one beside its table
- * and kanban): the pure half, client-safe. Days are business dates written
- * YYYY-MM-DD, so the arithmetic is on the calendar alone, at UTC noon, and no
- * clock or zone of the machine running it can move a record to the next day.
- * `service.ts` turns a record's value into its day on the business clock.
+ * Client-safe. Days are business dates (YYYY-MM-DD) and the arithmetic is at UTC noon, so no clock or zone
+ * of the machine can move a record to the next day.
  */
 
 import { addDays, addMonths as addMonthsOf } from "@/common/date-math";
 import { weekStartDay, weekStartOf } from "@/common/week-start";
 
-// Re-exported so the calendar components keep one import for their day maths.
 export { addDays };
 
-export type CalendarMode = "month" | "week";
+type CalendarMode = "month" | "week";
 
-/** The URL's calendar params, which every filter bar on a list carries. */
 export const CALENDAR_PARAMS = ["date", "month", "week"] as const;
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -35,14 +30,13 @@ export function firstOfWeek(day: string, start: number = weekStartDay()): string
   return weekStartOf(day, start);
 }
 
-/** Seven days from the first of `day`'s week. */
-export function weekOf(day: string, start: number = weekStartDay()): string[] {
+function weekOf(day: string, start: number = weekStartDay()): string[] {
   const first = firstOfWeek(day, start);
   return Array.from({ length: 7 }, (_, i) => addDays(first, i));
 }
 
-/** The weeks a month's grid draws, from the week's first day: whole weeks from the one holding the 1st to the one holding the last day. */
-export function monthWeeks(month: string, start: number = weekStartDay()): string[][] {
+/** Whole weeks from the one holding the 1st to the one holding the last day. */
+function monthWeeks(month: string, start: number = weekStartDay()): string[][] {
   const first = `${month}-01`;
   const last = addDays(`${addMonths(month, 1)}-01`, -1);
   const weeks: string[][] = [];
@@ -50,7 +44,6 @@ export function monthWeeks(month: string, start: number = weekStartDay()): strin
   return weeks;
 }
 
-/** A month (YYYY-MM), `n` months on. */
 export function addMonths(month: string, n: number): string {
   return addMonthsOf(`${month}-01`, n).slice(0, 7);
 }
@@ -68,11 +61,7 @@ export interface CalendarRange {
   to: string;
 }
 
-/**
- * What the address asks the calendar to show: a `week` (any day of it) is
- * that week, else a `month` (YYYY-MM), else the month holding `today`.
- * Anything malformed is today's, as an unknown view is the table.
- */
+/** A `week` wins over a `month`. Anything malformed is today's month. */
 export function calendarRange(params: { month?: unknown; week?: unknown }, today: string): CalendarRange {
   if (isDay(params.week)) {
     const days = weekOf(params.week);
@@ -89,7 +78,6 @@ export function formatDay(day: string): string {
   return `${d}/${m}/${y}`;
 }
 
-/** "October 2026", for the month view's heading. */
 export function monthTitle(month: string): string {
   return new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }).format(at(`${month}-01`));
 }

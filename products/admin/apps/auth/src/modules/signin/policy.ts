@@ -1,9 +1,9 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, count, eq, isNull } from "drizzle-orm";
 import { domainOf, isFreeMailDomain } from "@codefox/shared/tenancy/domains.ts";
 import type { AppId } from "@codefox/shared/contracts/events.ts";
 import { env } from "@/config/env";
 import type { Db, DbOrTx } from "@/db/client";
-import { invitations, orgs } from "@/db/schema";
+import { appGrants, invitations, orgs } from "@/db/schema";
 import { writeAudit } from "@/modules/audit/service";
 import { grantApp, ownerManagesProducts } from "@/modules/grants/service";
 import { findByEmail } from "@/modules/identities/service";
@@ -11,37 +11,19 @@ import { acceptInvitation } from "@/modules/invitations/service";
 import { noteInvitationAccepted } from "@/modules/notifications/writers";
 
 /**
- * Who may knock on this console's door at all — shared by both sign-in paths.
- *
- * **Holding a Codefox account was never console access**; a live `management`
- * grant is, and that is checked at the end of every sign-in and again on every
- * request. This module is the check at the *other* end: who is allowed to reach
- * a sign-in attempt in the first place, before anything is created.
- *
- * The distinction matters because the door has a side effect. `signInWithSso`
- * provisions an identity for an address whose domain maps to an auto-provisioning
- * org, and a home org may be one (an Owner turns that on; every home org made
- * earlier has it on). Without a gate here, the
- * console's public sign-in URL is an identity-creation endpoint for anyone
- * Google or Microsoft will authenticate. They would be refused `no_console_access` a moment
- * later, but the row would already exist, in the org that administers the suite.
+ * Who may attempt a sign-in at all, checked before anything is created. Console access itself is a live
+ * `management` grant, checked at the end of every sign-in and on every request.
+ * Without this gate the public sign-in URL would create an identity, in an auto-provisioning home org, for
+ * anyone Google or Microsoft will authenticate.
  */
 
 export type Admission =
-  | { allowed: true; reason: "domain" | "invitation" | "existing_identity" }
+  | { allowed: true; reason: "domain" | "invitation" | "existing_identity" | "bootstrap" }
   | { allowed: false };
 
 /**
- * The domains this console admits without an invitation.
- *
- * `SIGNIN_ALLOWED_DOMAINS` when set, otherwise the home organization's own
- * domain — which is the honest default, since `management` is a home-org-only
- * grant and nobody outside it can hold console access anyway.
- *
- * **An empty result is invitation-only, not open.** A deployment whose home org
- * has no domain recorded admits nobody by domain rather than admitting
- * everybody; the failure mode of a missing value should be "I can't get in",
- * which is loud and safe, not "everyone can", which is quiet and not.
+ * `SIGNIN_ALLOWED_DOMAINS` when set, otherwise the home organization's own domain. **An empty result is
+ * invitation-only, not open**: a missing value must fail loud and safe.
  */
 export async function allowedDomains(db: DbOrTx): Promise<string[]> {
   const configured = env().SIGNIN_ALLOWED_DOMAINS;
@@ -59,26 +41,18 @@ export async function allowedDomains(db: DbOrTx): Promise<string[]> {
     .limit(1);
 
   const domain = rows[0]?.domain;
-  // A free-mail home domain (a box recorded before boot refused it) admits nobody by domain.
+  // A free-mail home domain admits nobody by domain.
   return domain && !isFreeMailDomain(domain) ? [domain.toLowerCase()] : [];
 }
 
 /**
- * May this address attempt a sign-in here?
- *
- * Three ways in, in the order they are cheapest to check:
- *
- *  1. **Domain.** Codefox staff, by the rule above.
- *  2. **A pending invitation.** This is why the gate is not a bare domain
- *     check: an invited guest from a client org has to be able to reach the
- *     console once to accept, and their domain is by definition not ours.
- *  3. **An identity that already exists.** Someone an administrator deliberately
- *     created or imported. Refusing them would make the gate retroactive, and
- *     an imported admin would be locked out by a config change nobody
- *     connected to them.
- *
- * Side-effect free: it is reached from unauthenticated endpoints, including the
- * one that decides whether to send mail.
+ * 1. **Domain**, by the rule above.
+ * 2. **A pending invitation**: an invited guest's domain is by definition not ours.
+ * 3. **An identity that already exists**, or a config change would lock out somebody an administrator created.
+ * 4. **The bootstrap address, while nobody holds access to Admin** ({@link bootstrapAddressIsStillOpen}), or a
+ * new install's first owner could never get in.
+ * Free of side effects: it is reached from unauthenticated endpoints, including the one that decides whether
+ * to send mail.
  */
 export async function mayAttemptSignIn(db: Db, rawEmail: string): Promise<Admission> {
   const email = rawEmail.trim().toLowerCase();
@@ -93,15 +67,29 @@ export async function mayAttemptSignIn(db: Db, rawEmail: string): Promise<Admiss
 
   if (await findByEmail(db, email)) return { allowed: true, reason: "existing_identity" };
 
+  if (await bootstrapAddressIsStillOpen(db, email)) return { allowed: true, reason: "bootstrap" };
+
   return { allowed: false };
 }
 
 /**
- * The pending invitation for an address, or `null`.
- *
- * Expiry is checked here rather than in SQL so an expired invitation reads as
- * "no invitation" and falls through to the domain rules, instead of blocking a
- * sign-in that domain provisioning would otherwise have allowed.
+ * The only address created with no invitation and no domain rule. False for ever once the console has an
+ * administrator, so the exception closes itself.
+ */
+export async function bootstrapAddressIsStillOpen(db: Db, email: string): Promise<boolean> {
+  const configured = env().BOOTSTRAP_ADMIN_EMAIL?.trim().toLowerCase();
+  if (!configured || configured !== email) return false;
+
+  const [existing] = await db
+    .select({ total: count() })
+    .from(appGrants)
+    .where(and(eq(appGrants.app, "management"), isNull(appGrants.revokedAt)));
+  return (existing?.total ?? 0) === 0;
+}
+
+/**
+ * Expiry is checked here, not in SQL, so an expired invitation reads as none and falls through to the domain
+ * rules.
  */
 export async function findPendingInvitationByEmail(
   db: DbOrTx,
@@ -127,17 +115,9 @@ export async function findPendingInvitationByEmail(
 }
 
 /**
- * Mark an invitation accepted and apply the grants it promised.
- *
- * Shared by both sign-in paths so a guest who arrives by email link gets
- * exactly what a guest who arrives by Google or Microsoft gets. The grants go through the
- * same `grantApp` the console uses, so invariant 4 and the role vocabulary are
- * enforced here too rather than only in the UI.
- *
- * An entry that no longer validates — the org changed kind since the invitation
- * was written — is **skipped rather than failing the sign-in**. The person is
- * legitimately here; they simply get less than a stale invitation promised, and
- * the audit row records which entry was dropped and why.
+ * Shared by both sign-in paths. The grants go through `grantApp`, so every rule holds here too. An entry that
+ * no longer validates is **skipped and never fails the sign-in**; the audit row records which was dropped and
+ * why.
  */
 export async function applyInvitation(
   db: Db,
@@ -169,11 +149,10 @@ export async function applyInvitation(
       });
     }
   }
-  // An invitation that made an Owner gives them every connected product too (`modules/grants/owner-rule.ts`), so it
-  // holds even when their first sign-in is to a product and not to this console.
+  // Here, so it holds even when a new Owner's first sign-in is to a product and not to this console.
   await ownerManagesProducts(db, { identityId, actorIdentityId: null });
 
-  // The console's bell: the people who issue invitations hear that one was taken up (never fails the sign-in).
+  // Never fails the sign-in.
   const person = await findByEmail(db, email).catch(() => null);
   await noteInvitationAccepted(db, { id: identityId, email, name: person?.name ?? null });
 }

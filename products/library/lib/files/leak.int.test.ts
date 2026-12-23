@@ -2,26 +2,25 @@ import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getDb } from "@/lib/db/client";
-import { pages, spaceMembers } from "@/lib/db/schema";
+import { audit, pages, spaceMembers } from "@/lib/db/schema";
 import { trashPage } from "@/lib/pages/write";
 import type { Viewer } from "@/lib/spaces/access";
 import { chunks, makePdf, PNG } from "@/lib/test/pdf";
 import { seedOrg, seedPage, seedPerson, seedSpace } from "@/lib/test/shell-factories";
 import { fileVersions, readableFileVersion, readablePageImage } from "./read";
 import { volumeStore } from "./store";
+import { removeOldVersion } from "./purge";
 import { mintDownload, mintUpload } from "./transfer";
 import { uploadDocImage, uploadFilePage, uploadFileVersion } from "./upload";
 
 /**
- * The permission rule (§7.5, §17) for every way a file's bytes go out or come in: a download, a
- * version list, a doc's image, a transfer link, an upload of a new page, a new copy or an image. Three
- * people try, as in lib/pages/leak.int.test.ts (a member of the organisation with no row in the private
- * space, its admin, another organisation's admin), and then the owner themself against a trashed page.
- * Each is refused exactly as for a page that does not exist, without the title, and no upload is even
- * read: the bytes are refused before a byte is stored.
+ * The permission rule for every way a file's bytes go out or come in. A member with no row in the private
+ * space, its admin, another organisation's admin, and the owner against a trashed page are each refused
+ * exactly as for a page that does not exist, without the title, and an upload is refused before a byte is
+ * stored.
  */
 const db = () => getDb();
 const root = mkdtempSync(path.join(os.tmpdir(), "library-leak-"));
@@ -137,4 +136,37 @@ it("a reader of the space may download but not upload", async () => {
   const { body, seen } = watched(PNG);
   expect(await uploadFileVersion({ actor: { id: reader.id, kind: "person" }, organisationId: org.id, pageId: file.pageId, fileName: "x", body }, { store })).toMatchObject({ reason: "forbidden" });
   expect(seen.read).toBe(false);
+});
+
+describe("a manager removes an older version", () => {
+  it("takes that version's file and its links, with a reason, and never the latest", async () => {
+    const org = await seedOrg();
+    const person = await seedPerson(org);
+    const manager = await seedPerson(org, { role: "admin" });
+    const space = await seedSpace(org, { name: "Files", visibility: "private", members: [[person.id, "manage"], [manager.id, "read"]] });
+    const actor = { ...person, kind: "person" as const };
+    const made = await uploadFilePage({ actor, spaceId: space.id, fileName: "terms.pdf", body: chunks(makePdf(["first"])) }, { store });
+    if (!made.ok) throw new Error(made.message);
+    const { pageId } = made;
+    const twin = await uploadFilePage({ actor, spaceId: space.id, fileName: "twin.pdf", body: chunks(makePdf(["first"])) }, { store });
+    if (!twin.ok) throw new Error(twin.message);
+    await uploadFileVersion({ actor, organisationId: org.id, pageId, fileName: "terms.pdf", body: chunks(makePdf(["second"])) }, { store });
+    const remove = (viewer: Viewer, version: number, reason = "It named a client.") => removeOldVersion(db(), viewer, { pageId, version, reason });
+
+    // Refused, and none of it recorded as a removal: no manager, no reason, the latest, a version there is not.
+    for (const [viewer, version, reason] of [[person, 1], [manager, 1, " "], [manager, 2], [manager, 9], [outsiders[2]![1], 1]] as Array<[Viewer, number, string?]>) {
+      expect(await remove(viewer, version, reason)).toMatchObject({ ok: false });
+    }
+    const removals = () => db().select().from(audit).where(and(eq(audit.subjectId, pageId), eq(audit.action, "purge")));
+    expect(await removals()).toHaveLength(0);
+    expect(await readableFileVersion(db(), person, pageId, 1)).not.toBeNull();
+
+    expect(await remove(manager, 1)).toMatchObject({ ok: true, elsewhere: [{ pageId: twin.pageId, versions: [1] }] });
+    expect(await readableFileVersion(db(), person, pageId, 1)).toBeNull();
+    expect(await readableFileVersion(db(), person, pageId, 2)).not.toBeNull();
+    expect((await fileVersions(db(), person, pageId))!.map((v) => [v.number, v.purgedAt !== null])).toEqual([[2, false], [1, true]]);
+    expect(await removals()).toMatchObject([{ actorId: manager.id, reason: "It named a client." }]);
+    expect(await remove(manager, 1)).toMatchObject({ ok: false });
+    expect(await removals()).toHaveLength(1);
+  });
 });

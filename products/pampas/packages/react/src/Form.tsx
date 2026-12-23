@@ -17,10 +17,8 @@ export interface FormProps {
   // Live-addressed mode (§9 tiers 3/4): a recipient token INSTEAD of formKey/definition —
   // mutually exclusive; the payload (and the no-oracle rule) come from the token resolve.
   recipientToken?: string;
-  // Resume mode (§13): continue an EXISTING draft by its resume token — mount reads the
-  // draft (definition + answers + page) and every later save/submit rides the same token;
-  // nothing is ever created. May carry recipientToken ALONGSIDE: the draft read's 401
-  // holds no recipient token, so the shell's copy is what powers the OTP gate.
+  // May carry recipientToken alongside: the draft read's 401 holds no recipient token, so the shell's copy is
+  // what powers the OTP gate.
   resumeToken?: string;
   initialAnswers?: Answers; // seeds answer state once, on mount — any mode (the edit surface's consumer)
   onSessionChange?(token: string | null): void;
@@ -148,10 +146,8 @@ export function Form(p: FormProps) {
           void onSubmit();
           return;
         }
-        // Implicit submission (e.g. Enter in a single-text-input page) fires this handler
-        // directly — there's no type="submit" button on a non-last page (see PageNav) to
-        // route it through onNext. On any page but the last, treat it as "advance" (with
-        // this page's validation) instead of running the full submit routine early.
+        // Enter in a single-text-input page fires this handler directly. On any page but the last, treat it
+        // as "advance" instead of submitting early.
         if (pageIndex < def.pages.length - 1) { onNext(); return; }
         void onSubmit();
       }}>

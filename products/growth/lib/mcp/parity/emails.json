@@ -1,0 +1,40 @@
+{
+  "action:components/emails/actions.ts#conditionListsAction": "list_segment_fields",
+  "action:components/emails/actions.ts#findContactsAction": "list_contacts",
+  "action:components/emails/actions.ts#previewPersonAction": "render_email",
+  "action:components/emails/archive-actions.ts#releaseEntryAction": {
+    "exempt": "human",
+    "why": "An oversight guard, the hold's whole promise: while it is on, a person's click shows in the public archive a sent campaign a tool asked to show (or sends the ask back with a reason), exactly as the archive copy they saw. It is a screen act of a person and has no tool on purpose; a tool asks through set_campaign_archive and reads what waits through list_waiting."
+  },
+  "action:components/emails/archive-actions.ts#sendBackEntryAction": {
+    "exempt": "human",
+    "why": "An oversight guard, the hold's whole promise: while it is on, a person's click shows in the public archive a sent campaign a tool asked to show (or sends the ask back with a reason), exactly as the archive copy they saw. It is a screen act of a person and has no tool on purpose; a tool asks through set_campaign_archive and reads what waits through list_waiting."
+  },
+  "action:components/emails/archive-actions.ts#setCampaignArchiveAction": "set_campaign_archive",
+  "action:components/emails/archive-actions.ts#updateArchiveAction": "update_email_archive",
+  "action:components/watching/send-hour-actions.ts#setSendTimingAction": "files.emails.write",
+  "page:/e/[slug]": {
+    "exempt": "visitor",
+    "why": "A topic's public archive as a visitor reads it, with no session; get_email_archive reads the same archive and its campaigns for a person who can use Growth."
+  },
+  "page:/v/gone": {
+    "exempt": "visitor",
+    "why": "A reader's page for a web copy link that does not work or no longer does: the reader's surface, with nothing read about the link."
+  },
+  "page:/v/preview": {
+    "exempt": "visitor",
+    "why": "The page a preview's or a test's web copy line opens, saying a reader's own copy opens there; render_email draws the email itself."
+  },
+  "route:GET /e/[slug]/[entry]": {
+    "exempt": "visitor",
+    "why": "One campaign in a topic's public archive, for a visitor with no session; render_email with campaign_id and place archive draws exactly this copy."
+  },
+  "route:GET /e/[slug]/feed.xml": {
+    "exempt": "visitor",
+    "why": "A topic's public archive as RSS for a feed reader, with no session; get_email_archive lists the same campaigns."
+  },
+  "route:GET /v/[token]": {
+    "exempt": "visitor",
+    "why": "A reader's own copy of a campaign on the web, opened from their email with its token and no session; render_email with contact_id draws the same email for a person who can use Growth."
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "source": "docs https://docs.bsky.app/docs/tutorials/video (its simple method: the MP4 as a blob on the account's own server, then a post with an app.bsky.embed.video and its aspect ratio), read 2026-12-06; the blob's shape as uploadBlob answers for a picture",
+  "exchanges": [
+    {
+      "request": { "method": "POST", "url": "https://morel.us-east.host.bsky.network/xrpc/com.atproto.repo.uploadBlob", "headerIncludes": { "content-type": "video/mp4", "authorization": "Bearer access-0123456789abcdef" } },
+      "response": { "status": 200, "body": { "blob": { "$type": "blob", "ref": { "$link": "bafkreivideo0123456789abcdef" }, "mimeType": "video/mp4", "size": 4555 } } }
+    },
+    {
+      "request": { "method": "POST", "url": "https://morel.us-east.host.bsky.network/xrpc/com.atproto.repo.createRecord", "bodyIncludes": ["\"$type\":\"app.bsky.embed.video\"", "\"aspectRatio\":{\"width\":1080,\"height\":1920}"] },
+      "response": { "status": 200, "body": { "uri": "at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbqvideo0abc", "cid": "bafyreivideopost0123456789abcdef" } }
+    }
+  ]
+}

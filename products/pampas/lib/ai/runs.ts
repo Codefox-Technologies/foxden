@@ -4,13 +4,8 @@ import { aiRuns, responses, type AiFeature } from "@/lib/db/schema";
 import { newId } from "@/lib/ids";
 
 /**
- * §10's deletion reach for AI artifacts. An AiRun holds respondent-derived
- * output and the ids it was built from, so erasing a response must erase every
- * artifact that cites it — this is the one place that knows how.
- *
- * Called from inside hardDeleteResponses (covering both the retention and
- * tombstone sweeps) AND from the test-mode purge, which deletes responses by
- * its own path and would otherwise strand artifacts citing purged rows.
+ * An AiRun holds respondent-derived output, so erasing a response must erase every artifact that cites it. Called
+ * from hardDeleteResponses and from the test-mode purge, which deletes responses by its own path.
  */
 export async function deleteAiRunsCiting(tx: DbOrTx, responseIds: string[]): Promise<number> {
   if (responseIds.length === 0) return 0;
@@ -46,15 +41,10 @@ export async function cachedRun<T>(key: AiRunKey): Promise<T | null> {
 }
 
 /**
- * Persist the artifact and its cost. On a unique-index collision another
- * request won the race with an equivalent artifact — return ours rather than
- * failing the user's request over a cache write.
- *
- * A cited response can be hard-deleted between the evidence fetch and this
- * insert, after §10's deleteAiRunsCiting sweep has already run — so re-check
- * the citations AFTER the insert and take the row back on any miss. The user
- * still gets their artifact; the cache never holds a row citing a deleted
- * response.
+ * On a unique-index collision another request won the race with an equivalent artifact, so return ours.
+ * A cited response can be hard-deleted between the evidence fetch and this insert, after deleteAiRunsCiting has run.
+ * So re-check the citations after the insert and take the row back on any miss: the cache never holds a row citing a
+ * deleted response.
  */
 export async function recordRun<T>(
   key: AiRunKey,

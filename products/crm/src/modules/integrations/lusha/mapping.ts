@@ -1,7 +1,7 @@
 import type { ContactInput } from "@/modules/contacts/validation";
 import type { LushaContact } from "./types";
 
-/** The current values we might fill — enrichment only ever writes into a blank. */
+/** Enrichment only ever writes into a blank. */
 export interface ExistingContactFields {
   email: string | null;
   phone: string | null;
@@ -18,13 +18,15 @@ export interface ExistingContactFields {
 interface EnrichmentMapping {
   patch: Partial<ContactInput>;
   filled: string[];
-  /** True when Lusha's mobile carries a Do-Not-Call flag — surfaced to the caller. */
+  /** Lusha's mobile carries a Do-Not-Call flag. */
   doNotCall: boolean;
+  /** That mobile, which may not be the one on the contact. */
+  flagged: string | null;
 }
 
 const blank = (v: string | null | undefined) => !v || v.trim() === "";
 
-/** Best email: a "work" address wins, else the first one Lusha returned. */
+/** A "work" address wins, else the first one returned. */
 function pickEmail(c: LushaContact): string | undefined {
   const emails = c.emails ?? [];
   const work = emails.find((e) => e.type === "work" && e.email);
@@ -38,7 +40,10 @@ interface PhoneBuckets {
   dncMobile: boolean;
 }
 
-/** Split Lusha phones onto the CRM's three lines (Mobile / Direct / HQ). */
+/**
+ * Onto the CRM's three lines (Mobile / Direct / HQ). The contact's Do-Not-Call flag speaks for the mobile, so a
+ * direct or HQ number Lusha flags is left out: saved, it would look free to call.
+ */
 function bucketPhones(c: LushaContact): PhoneBuckets {
   const out: PhoneBuckets = { dncMobile: false };
   for (const p of c.phones ?? []) {
@@ -49,6 +54,8 @@ function bucketPhones(c: LushaContact): PhoneBuckets {
         out.mobile = p.number;
         out.dncMobile = Boolean(p.doNotCall);
       }
+    } else if (p.doNotCall) {
+      continue;
     } else if (t === "direct" || t === "did") {
       out.direct ??= p.number;
     } else {
@@ -58,11 +65,7 @@ function bucketPhones(c: LushaContact): PhoneBuckets {
   return out;
 }
 
-/**
- * Fold a Lusha hit into a fill-blanks contact patch. Mirrors
- * `createOrMergeContact`'s rule: fill only what's empty, never overwrite a value
- * a human already entered. Pure — the DB write + audit happen in the service.
- */
+/** Pure. Fills only what is empty; never overwrites a value a person entered. */
 export function mapLushaToContactPatch(
   c: LushaContact,
   existing: ExistingContactFields,
@@ -119,11 +122,9 @@ export function mapLushaToContactPatch(
     filled.push("last name");
   }
 
-  // Raise the hard Do-Not-Call flag when Lusha's mobile carries it (set-only:
-  // never clears a flag a rep already set). Not counted as a "filled" field —
-  // it's a safety flag, surfaced in the timeline note's body instead.
+  // Set-only: never clears a flag a rep set. Not counted as a filled field; the timeline note says it.
   const doNotCall = phones.mobile ? phones.dncMobile : false;
   if (doNotCall && !existing.doNotCall) patch.doNotCall = true;
 
-  return { patch, filled, doNotCall };
+  return { patch, filled, doNotCall, flagged: doNotCall ? phones.mobile! : null };
 }

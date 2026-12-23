@@ -3,61 +3,33 @@ import { OPTIONAL_MODULES, aiMode, centralDirectoryConfig, disabledModuleNames, 
 import { signInDoors } from "@/modules/auth/sign-in-doors";
 
 /**
- * What this instance is plugged into, and what it would take to plug it into
- * the rest.
- *
- * Fennec has had ~25 `features.*` predicates since long before this file — each
- * one deciding whether some integration is configured, each one correct, and
- * none of them readable from outside the process. The UI already asks them
- * (`/leads/prospect` is a 404 without a Lusha key), so the instance knew the
- * answer; there was simply no way to ask it.
- *
- * That gap is the one Anselm named as the whole point: "which CRMs are
- * configurable via MCP? I can't think of one — and this is the core of what
- * we're doing." Configuring an instance by conversation needs two questions
- * answered, and `list_settings` only answered the first:
- *
- *   1. what values can I change            -> `settings/registry.ts`
- *   2. what is this instance connected to, -> here
- *      and what turns the rest on
- *
- * `variables` is the load-bearing field. "Lusha: off" is a fact an agent can do
- * nothing with; "Lusha: off, set LUSHA_API_KEY" is an instruction. Every entry
- * names the variables that turn it on, so the answer to "set this client up" is
- * a list of lines for their env file rather than a reading of this source.
- *
- * These are NOT settable from here, and deliberately so. They are credentials
- * and origins: they belong in the environment file with the database URL and
- * the session secret, not in a table any admin session could rewrite. What
- * changes is that an agent can now see the whole shape of the instance and say
- * precisely what is missing.
+ * `variables` name what turns each integration on, so an agent can say exactly what is missing. They are
+ * deliberately not settable from here: credentials belong in the environment file, not in a table an admin
+ * session could rewrite.
  */
 interface Integration {
-  /** Stable id — also the key an agent refers to it by. */
+  /** Stable: an agent refers to it by this. */
   id: string;
   label: string;
-  /** What the instance gains when it is on, in one sentence. */
   enables: string;
-  /** The environment variables that turn it on. All of them are needed. */
+  /** All of them are needed. */
   variables: string[];
-  /** Whether this instance has them. */
   configured: boolean;
-  /** MCP tools that exist only while it is configured — or, for a tool listed
-   *  under several integrations, while any one of them is. */
+  /**
+   * Tools that exist only while it is configured or, for a tool listed under several integrations, while any
+   * one of them is.
+   */
   tools: readonly string[];
-  /** What it is for ("Sign-in", "E-signature"): rows are listed by it, a Codefox suite product first. */
+  /** Rows are listed by it, a suite product first. */
   capability: string;
-  /** A Codefox suite product (Admin, Arctic, Corsac, Pulse). */
   suite: boolean;
-  /** For a suite product, the way to get the same with a tool of your own, or null when Fennec has none. */
+  /** For a suite product, how to get the same with a tool of your own; null when Fennec has none. */
   alternative: string | null;
 }
 
 /**
- * What each row is for. Rows are listed by capability in the order the first
- * of each appears below, and within one a Codefox suite product comes first
- * (product direction: integrations stay configurable, the suite is the
- * one offered first).
+ * Rows are listed by capability in the order the first of each appears below, a suite product first within
+ * one.
  */
 const CAPABILITY: Record<string, string> = {
   google_sso: "Sign-in",
@@ -84,14 +56,9 @@ const CAPABILITY: Record<string, string> = {
   corsac_paper: "E-signature",
   pulse_handoff: "Delivery",
   bug_reports: "Bug reports",
-  acquisition_worker: "Prospecting",
 };
 
-/**
- * The Codefox suite products, each with the way to the same thing through a
- * tool of your own where Fennec already accepts one (a documented contract or
- * webhook), else null.
- */
+/** Each with the way to the same thing through your own tool, where Fennec accepts one, else null. */
 const SUITE_ALTERNATIVE: Record<string, string | null> = {
   codefox_sso: "Or your own identity provider: Google sign-in (google_sso) or Microsoft Entra ID (entra_sso).",
   llm_gateway: null,
@@ -107,26 +74,22 @@ const SUITE_ALTERNATIVE: Record<string, string | null> = {
 };
 
 /**
- * The rows that are facts of the whole server rather than Fennec's own integrations: every Codefox suite row above
- * (Admin's sign-in and AI, and the links to Arctic, Corsac and Pulse), sign-in with Google or Microsoft, and
- * outbound mail. They are set up once for every product, so with Codefox Admin connected Settings leaves them to
- * Admin's Server page (a setting has one home) and lists only what is Fennec's own. `describe_instance` and a
- * Fennec running alone list every row.
+ * Set up once for the whole server, so with Codefox Admin connected Settings leaves these to Admin's
+ * Server page. `describe_instance` and a Fennec running alone list every row.
  */
 const SERVER_FACTS: ReadonlySet<string> = new Set([...Object.keys(SUITE_ALTERNATIVE), "google_sso", "entra_sso", "email"]);
 
 export const isServerFact = (integrationId: string): boolean => SERVER_FACTS.has(integrationId);
 
 /**
- * Rows for Codefox's own Pulse, which is not part of the Foxden suite a customer installs. Settings draws them only
- * where they are already on; `describe_instance` keeps every row.
+ * Not part of the suite a customer installs: Settings draws these only where they are already on;
+ * `describe_instance` keeps every row.
  */
 export const NOT_IN_THE_SUITE: ReadonlySet<string> = new Set(["pulse_handoff", "bug_reports"]);
 
 /**
- * Which row Settings, Integrations draws for Google Workspace. The Connect card only when its button works: a box
- * installed with no Google client still runs GOOGLE_PROVIDER=google (the manifest's fixed row), and a Connect
- * button there led to a bare JSON refusal from /api/integrations/google/connect.
+ * The Connect card only when its button works: a box with no Google client can still have
+ * GOOGLE_PROVIDER=google.
  */
 export function googleSettingsRow(): "off" | "signInOnly" | "connect" {
   if (env().GOOGLE_PROVIDER !== "off" && features.googleSignInOnly()) return "signInOnly";
@@ -134,15 +97,11 @@ export function googleSettingsRow(): "off" | "signInOnly" | "connect" {
 }
 
 /**
- * A stage proposal is raised by a signed SOW, and only two parts of Corsac can
- * report one: the completion rail (`corsac`) and the paper sync (`corsac_paper`).
- * The activity webhook sees opens and signers, never a sealed SOW. So the two
- * tools that read and decide proposals are listed under both of those rows,
- * and a tool listed under several integrations stays while any one of them is on.
+ * Only a signed SOW raises a proposal, and only `corsac` and `corsac_paper` can report one, never the
+ * activity webhook. Listed under both, so they stay while either is on.
  */
 const STAGE_PROPOSAL_TOOLS = ["list_stage_proposals", "resolve_stage_proposal"] as const;
 
-/** The caller's own mailbox (the record pages' mail panel and the Connect row), for Gmail and Outlook alike. */
 const MAILBOX_TOOLS = [
   "get_mailbox_connection",
   "connect_mailbox",
@@ -150,36 +109,21 @@ const MAILBOX_TOOLS = [
   "list_mailbox_events",
   "get_mailbox_signals",
   "log_mailbox_message",
-  // Settings, Synced email's Retract, over what the mailbox sync wrote.
-  "retract_synced_emails",
+  "disconnect_mailbox",
+  "fill_contact_photos",
 ] as const;
 
 /**
- * Tools that only make sense when their integration is configured.
- *
- * The same shape and the same reasoning as `MODULE_TOOLS` in `mcp/server.ts`:
- * an agent's tool list should describe the instance in front of it, not the
- * product's full catalogue. A tool here is one that can do nothing at all
- * without its credential — `enrich_contact` has no Lusha to ask.
- *
- * Deliberately absent, having been checked one at a time:
- *   - `call_activity`, `get_call`, `update_call`, `delete_call` read and write
- *     call records that exist whether or not CloudTalk put them there; a rep
- *     logging a call by hand needs all four.
- *   - `lookup_by_linkedin`, `capture_from_linkedin`,
- *     `capture_company_from_linkedin` are the browser extension's path into
- *     the CRM and never touch Lusha.
- *   - `signature_to_kickoff` also measures deals won by hand and the kickoff
- *     tasks a rule raises for every win, and both exist without Corsac.
- * Hiding a tool that still works is worse than showing one that fails, so the
- * bar for this table is "does nothing without the credential".
+ * Only tools that can do nothing without the credential: hiding a tool that still works is worse than
+ * showing one that fails. So the call record tools (a rep logs calls by hand) and the LinkedIn capture
+ * tools are absent on purpose.
  */
 export const INTEGRATION_TOOLS: Record<string, readonly string[]> = {
   lusha: [
     "enrich_contact",
-    "enrich_company",
     "bulk_enrich_contacts",
     "lusha_credit_usage",
+    "enrich_company",
     "prospect_search",
     "prospect_import",
     "lusha_person_lookup",
@@ -191,35 +135,25 @@ export const INTEGRATION_TOOLS: Record<string, readonly string[]> = {
     "describe_paper_template",
     "list_deal_paper",
     "prepare_deal_paper",
-    "preview_paper_subject",
     "send_deal_paper",
     "set_deal_paper_subject",
     ...STAGE_PROPOSAL_TOOLS,
   ],
-  google: ["list_synced_emails", "disconnect_google", "fill_contact_photos", ...MAILBOX_TOOLS],
-  // `list_synced_emails`, `fill_contact_photos` and the mailbox tools are under both rows, so each stays while either is on.
-  microsoft: ["list_synced_emails", "disconnect_microsoft", "fill_contact_photos", ...MAILBOX_TOOLS],
-  web_push: ["push_reach"],
-  corsac_activity: ["list_document_views", "document_view_outcomes"],
+  // Under both rows, so each stays while either is on.
+  google: MAILBOX_TOOLS,
+  microsoft: MAILBOX_TOOLS,
+  corsac_activity: ["list_document_views"],
   corsac: STAGE_PROPOSAL_TOOLS,
-  // `list_meetings` reads only what Arctic's webhook delivered, and the other
-  // two act on an Arctic meeting by its id.
+  // `list_meetings` reads only what Arctic's webhook delivered; the other two act on an Arctic meeting by
+  // its id.
   arctic_webhook: ["list_meetings", "create_lead_from_meeting", "delete_meeting"],
-  // The stage it marks does nothing while Pulse is unconfigured
-  // (`isHandoffStage` in deals/service.ts).
-  pulse_handoff: ["set_pipeline_pulse_handoff_stage"],
-  // Both talk to the channel. `agent_reads` is not here: it reads what the
-  // agents wrote in Fennec, which is there whether or not Slack is.
+  // `agent_reads` is not here: it reads what the agents wrote in Fennec, whether or not Slack is connected.
   outbound_agents: ["outbound_agent_posts", "send_agent_feedback"],
-  // The rail's Report a bug, which needs the intake's address and secret.
-  bug_reports: ["report_bug"],
 };
 
-/** Every integration, with whether this instance has it. */
 export function listIntegrations(): Integration[] {
-  // The doors, not the credentials: under CODEFOX_AUTH_ISSUER the Google and
-  // Microsoft rows are off with every variable set, and the sentence says why
-  // — the same shape as `acquisition_worker` below.
+  // The doors, not the credentials: under CODEFOX_AUTH_ISSUER the Google and Microsoft rows are off with
+  // every variable set.
   const doors = signInDoors();
   const application = microsoftApplicationMail();
   const rows: Omit<Integration, "tools" | "capability" | "suite" | "alternative">[] = [
@@ -232,12 +166,9 @@ export function listIntegrations(): Integration[] {
         "people, existing members and the first owner sign in at their own address only from a Google " +
         "Workspace account or a Gmail address. Off while CODEFOX_AUTH_ISSUER is set: sign-in then goes " +
         "through Foxden Admin, which offers Google itself.",
-      // On with the client pair and the real provider (FNC-95). The provider is
-      // inferred from the pair when unset, but a value written down wins, and
-      // `mock` (a development box's) signs nobody in, so it is named, with the
-      // value it needs. The domains turn nothing on, so like CORSAC_ORIGIN
-      // they are in the sentence rather than here: Settings tells a person a row
-      // is on once all of its variables are set.
+      // A written GOOGLE_PROVIDER wins over the one inferred from the pair, and `mock` signs nobody in, so it is
+      // named with the value it needs. The domains turn nothing on, so they are in the sentence: Settings says a
+      // row is on once all its variables are set.
       variables: ["GOOGLE_PROVIDER=google", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"],
       configured: doors.google,
     },
@@ -251,8 +182,7 @@ export function listIntegrations(): Integration[] {
         "or the first owner. With Microsoft 365 on, the first sign-in also connects that person's Outlook. " +
         "Off while CODEFOX_AUTH_ISSUER is set: sign-in then goes through Foxden Admin, which offers " +
         "Microsoft itself.",
-      // The client pair alone turns it on, as Google's does; the tenant list
-      // only widens who joins, so it is in the sentence rather than here.
+      // The client pair alone turns it on; the tenant list only widens who joins, so it is in the sentence.
       variables: ["ENTRA_CLIENT_ID", "ENTRA_CLIENT_SECRET"],
       configured: doors.entra,
     },
@@ -264,27 +194,21 @@ export function listIntegrations(): Integration[] {
         "sign-in are off (Admin offers both and checks the grant); the password form stays as the " +
         "break-glass door, the Google client pair still runs Google Workspace (Gmail, Calendar), and the " +
         "Entra registration still runs Microsoft 365 (Outlook mail and calendar).",
-      // `CODEFOX_AUTH_ISSUER`, and only that. The three named here before were
-      // one variable that belongs to the access feed and two that do not exist
-      // in Fennec's schema at all — the client id is fixed as "fennec" and
-      // there is no secret, because the flow is PKCE. An agent told to set
-      // those three would have set nothing and reported success.
+      // Only this one: the client id is fixed as "fennec" and there is no secret, because the flow is PKCE.
       variables: ["CODEFOX_AUTH_ISSUER"],
       configured: features.codefoxSso(),
     },
     {
       id: "google",
       label: "Google Workspace",
-      // `mock` counts as configured, because the Gmail and Calendar panels do
-      // work under it, on mail nobody sent. So the sentence is what says so.
-      // GOOGLE_SIGNIN_ONLY ships blank, which is false, so it is pinned at the
-      // value this row needs, and the sentence says what its other value buys.
+      // `mock` counts as configured, because the panels work under it, on mail nobody sent, so the sentence says
+      // so. GOOGLE_SIGNIN_ONLY is pinned at the value this row needs.
       enables:
         (env().GOOGLE_PROVIDER === "mock"
           ? "Sample data only (GOOGLE_PROVIDER=mock): Gmail and Calendar items invented around the CRM's own contacts, never read from Google. GOOGLE_PROVIDER=google with the client pair turns on the real Gmail import, Calendar and People photos."
           : "Gmail import onto contact timelines, Calendar, and People photos.") +
-        // Under Codefox Admin Fennec has no Google sign-in of its own to keep
-        // (the google_sso row says why), so the flag only turns this row off.
+        // Under Codefox Admin Fennec has no Google sign-in of its own to keep, so the flag only turns this row
+        // off.
         (doors.codefox
           ? " GOOGLE_SIGNIN_ONLY=true turns it off; sign-in goes through Foxden Admin either way."
           : " GOOGLE_SIGNIN_ONLY=true turns it off and keeps Google sign-in, which then asks nobody for mailbox or calendar access and reads none."),
@@ -294,19 +218,18 @@ export function listIntegrations(): Integration[] {
     {
       id: "microsoft",
       label: "Microsoft 365",
-      // The sign-in registration (entra_sso) with a second redirect URI and
-      // delegated Mail.Read, Calendars.Read and User.ReadBasic.All; `mock` counts, as Google's does.
+      // The sign-in registration (entra_sso) with a second redirect URI and delegated Mail.Read, Calendars.Read
+      // and User.ReadBasic.All; `mock` counts, as Google's does.
       enables:
         env().MICROSOFT_PROVIDER === "mock"
           ? "Sample data only (MICROSOFT_PROVIDER=mock): Outlook mail and calendar items invented around the CRM's own contacts, never read from Microsoft. MICROSOFT_PROVIDER=microsoft with the Entra app registration turns on the real Outlook sync."
-          : "Outlook mail and calendar onto contact timelines, the record panel's meetings, mail import and warmth, and calendar-driven lead stages, read-only through Microsoft Graph with each person's own consent, asked straight after their first Microsoft sign-in or from Settings → Integrations. The Entra app registration sign-in uses, plus the redirect URI /api/integrations/microsoft/callback and the delegated permissions Mail.Read, Calendars.Read and User.ReadBasic.All (directory photos). ENTRA_ALLOWED_TENANTS, when set, limits which directories' mailboxes connect; MICROSOFT_PROVIDER=off keeps Microsoft sign-in alone.",
-      variables: ["MICROSOFT_PROVIDER=microsoft", "ENTRA_CLIENT_ID", "ENTRA_CLIENT_SECRET"],
-      configured: features.microsoft(),
+          : "Outlook mail and calendar onto contact timelines, the record panel's meetings, mail import and warmth, and calendar-driven lead stages, read-only through Microsoft Graph with each person's own consent, asked straight after their first Microsoft sign-in or from Settings → Integrations. The Entra app registration sign-in uses, plus the redirect URI /api/integrations/microsoft/callback and the delegated permissions Mail.Read, Calendars.Read and User.ReadBasic.All (directory photos). ENTRA_ALLOWED_TENANTS names the directories whose mailboxes may connect, and none may while it is blank; MICROSOFT_PROVIDER=off keeps Microsoft sign-in alone.",
+      variables: ["MICROSOFT_PROVIDER=microsoft", "ENTRA_CLIENT_ID", "ENTRA_CLIENT_SECRET", "ENTRA_ALLOWED_TENANTS"],
+      configured: features.microsoftConnect(),
     },
     {
-      // Its own row, because the service account is a credential of its own:
-      // it reads every team mailbox with no OAuth client, and the row above
-      // lists only what that row needs. Mock counts, as it does above.
+      // Its own row, because the service account is a credential of its own: it reads every team mailbox with no
+      // OAuth client. Mock counts.
       id: "google_engagement",
       label: "Team mailbox engagement",
       enables:
@@ -317,8 +240,8 @@ export function listIntegrations(): Integration[] {
       configured: features.googleEngagement(),
     },
     {
-      // No credential of its own: it reads each mailbox on its owner's consent,
-      // so the variables are the Microsoft 365 row's.
+      // No credential of its own: it reads each mailbox on its owner's consent, so the variables are the
+      // Microsoft 365 row's.
       id: "microsoft_engagement",
       label: "Team mailbox engagement (Microsoft 365)",
       enables:
@@ -330,8 +253,8 @@ export function listIntegrations(): Integration[] {
       configured: features.microsoftEngagement(),
     },
     {
-      // Its own row, as the service account's is: an application permission
-      // reaches past each person's consent, so an operator should see it stated.
+      // Its own row: an application permission reaches past each person's consent, so an operator should see it
+      // stated.
       id: "microsoft_application_mail",
       label: "Team mailbox engagement (Microsoft 365, read as the app)",
       enables:
@@ -340,9 +263,8 @@ export function listIntegrations(): Integration[] {
           : application.state === "misconfigured"
             ? `Not working: ${application.problem} Nothing is read as the app until this is fixed.`
             : "Off. Turned on, the mailboxes ENGAGEMENT_MAILBOXES names are counted in Reports → Engagement without their owners connecting, through an application permission a tenant administrator grants. Only named mailboxes are read, never the whole directory. It needs exactly one directory: MICROSOFT_TENANT, or a single ENTRA_ALLOWED_TENANTS entry.",
-      // The one directory is MICROSOFT_TENANT or a lone tenant-list entry, either of the
-      // two, so neither is named as required here; the sentence and the
-      // misconfigured state (`microsoftApplicationMail`) say which is missing.
+      // The one directory is MICROSOFT_TENANT or a lone tenant-list entry, so neither is named as required; the
+      // sentence and `microsoftApplicationMail` say which is missing.
       variables: ["MICROSOFT_APPLICATION_MAIL=true", "ENGAGEMENT_MAILBOXES", "MICROSOFT_PROVIDER=microsoft", "ENTRA_CLIENT_ID", "ENTRA_CLIENT_SECRET"],
       configured: application.state === "on",
     },
@@ -379,8 +301,7 @@ export function listIntegrations(): Integration[] {
       configured: features.cloudtalkCall(),
     },
     {
-      // Through Codefox Admin's `transcribe` tier, which chooses the model;
-      // the only route there is.
+      // Only through Codefox Admin's `transcribe` tier, which chooses the model.
       id: "call_transcription",
       label: "Call transcription",
       enables:
@@ -389,25 +310,19 @@ export function listIntegrations(): Integration[] {
       variables: ["CALL_TRANSCRIPTION=true", "CODEFOX_AUTH_ORIGIN", "CODEFOX_AUTH_FEED_SECRET"],
       configured: features.callTranscription(),
     },
-    // The suite's one AI rule: Codefox Admin's gateway, or off, and the row
-    // says how to turn it on.
     {
       id: "llm_gateway",
       label: "AI through Foxden Admin",
       enables:
-        "Deal predictions, forecasts, AI narratives, the copilot, AI call notes and agreement subjects, through Foxden " +
+        "AI call notes and agreement subjects, through Foxden " +
         "Admin's AI gateway by tier: Admin chooses the models and holds the keys, limits and prices." +
         (aiMode() === "off" ? ` AI is off now: ${AI_OFF_WORDS}.` : ""),
       variables: ["CODEFOX_AUTH_ORIGIN", "CODEFOX_AUTH_FEED_SECRET"],
       configured: features.llmGateway(),
     },
     {
-      // Its own switch: a transcript alone writes no notes. The transcription
-      // row used to promise them, so an agent asked for AI notes set the STT key
-      // and the notes never came. No STT key here, because CloudTalk's own
-      // transcript feeds this too; the flag is pinned to the value it needs,
-      // since it ships as `false`. The model is the AI row's, so its
-      // variables are not listed: the sentence names it.
+      // Its own switch: a transcript alone writes no notes. No transcription variable here, because CloudTalk's
+      // own transcript feeds this too. The flag is pinned to the value it needs, since it ships as `false`.
       id: "call_signal_extraction",
       label: "AI call notes",
       enables:
@@ -419,11 +334,10 @@ export function listIntegrations(): Integration[] {
     {
       id: "email",
       label: "Outbound email",
-      // Not the morning digest: that is a push, in the row below. Each mail is
-      // named only where this instance can send it, as the working hours are.
+      // Not the morning digest, which is a push. Each mail is named only where this instance can send it.
       enables:
         `${new Intl.ListFormat("en-GB").format([
-          features.module("sequences") ? "Sequence and automation emails" : "Automation emails",
+          "Automation emails",
           ...(features.module("partners") ? ["partner-portal invitations", "referral alerts"] : []),
           // Corsac reports the open; only paper Fennec drew sends one.
           ...(features.corsacActivity() && features.corsacPaper() ? ["document-open emails (document_open_email)"] : []),
@@ -458,9 +372,8 @@ export function listIntegrations(): Integration[] {
     {
       id: "corsac",
       label: "Corsac Sign",
-      // The secret alone turns this on, so it alone is listed: Settings tells a
-      // person a row is on once all of its variables are set. The pin only
-      // decides whether the signed PDF can be opened, which the sentence says.
+      // The secret alone turns this on. The origin pin only decides whether the signed PDF can be opened, which
+      // the sentence says.
       enables:
         "Signature completions arriving as deal events. Opening the signed PDF from the deal also needs CORSAC_ORIGIN, which CODEFOX_APEX fills in as sign.<apex>.",
       variables: ["CORSAC_WEBHOOK_SECRET"],
@@ -496,15 +409,6 @@ export function listIntegrations(): Integration[] {
       variables: ["PULSE_ORIGIN", "PULSE_BUG_INTAKE_SECRET"],
       configured: features.bugReports(),
     },
-    {
-      id: "acquisition_worker",
-      label: "Acquisition worker",
-      enables: "The LinkedIn public-job prospecting engine; off while DISABLED_MODULES names acquisition.",
-      variables: ["ACQUISITION_WORKER_SECRET"],
-      // With the module off its routes 404, so the worker has nothing to poll
-      // whatever secret it holds.
-      configured: features.acquisitionWorker() && features.module("acquisition"),
-    },
   ];
   const capabilities = [...new Set(rows.map((row) => CAPABILITY[row.id] ?? "Other"))];
   return rows
@@ -518,39 +422,32 @@ export function listIntegrations(): Integration[] {
     .sort((a, b) => capabilities.indexOf(a.capability) - capabilities.indexOf(b.capability) || Number(b.suite) - Number(a.suite));
 }
 
-/** The ids that are configured — what `buildServer` needs to decide tool registration. */
+/** `buildServer` decides tool registration from these. */
 export function enabledIntegrations(): string[] {
   return listIntegrations()
     .filter((i) => i.configured)
     .map((i) => i.id);
 }
 
-/**
- * The whole shape of the instance in one answer: which optional modules are on,
- * which integrations are configured, and what is missing to change either.
- *
- * One tool rather than two because the question an operator or an agent asks is
- * "what is this instance", and getting it as modules-here / integrations-there
- * means knowing to ask twice.
- */
 export function describeInstance() {
   const off = disabledModuleNames();
   return {
     modules: OPTIONAL_MODULES.map((id) => ({
       id,
       on: !off.includes(id),
-      /** Modules are named in `DISABLED_MODULES`, so turning one OFF adds it. */
-      variable: "DISABLED_MODULES",
+      /** Turning a module off adds it to `disabled_modules`. */
+      setting: "disabled_modules",
     })),
     integrations: listIntegrations(),
-    /** Who invites people, sets their role and removes access: Codefox Admin (at `adminUrl`), or Settings → People. */
+    /** Codefox Admin (at `adminUrl`), or Settings, People. */
     people: {
       managedBy: peopleManagedBy(),
       adminUrl: features.peopleFromAdmin() ? (centralDirectoryConfig()?.adminUrl ?? null) : null,
       variable: "PEOPLE_MANAGED_BY",
     },
     note:
-      "Modules and integrations are set in the box's environment file and take effect on restart; " +
+      "Modules are switched on and off by the workspace: `set_setting` `disabled_modules` (managers), or " +
+      "Settings, Workspace. Integrations are set in the box's environment file and take effect on restart; " +
       "`set_setting` cannot write them. An integration is on when all of its variables are set, unless " +
       "its `enables` sentence names what keeps it off. Integrations are listed by `capability`, a Foxden " +
       "product (`suite: true`) first; its `alternative` says how to get the same with a tool of your own, or is null " +

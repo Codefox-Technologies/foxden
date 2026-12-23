@@ -12,11 +12,8 @@ import { appUrl } from "@/lib/deployment";
 export const runtime = "nodejs";
 
 /**
- * Where Codefox Auth sends the browser back after authenticating the person.
- * The checks and their order live in `completeCodefoxCallback`; this route
- * owns only what needs a request: reading the two cookies, clearing them on
- * every path (a verifier that survives its callback can be replayed into a
- * second one), and setting the Auth.js session cookie on success.
+ * Both cookies are cleared on every path: a verifier that survives its callback can be replayed into a second
+ * one.
  */
 export async function GET(req: NextRequest): Promise<NextResponse> {
   const stored = unpackCodefoxState(req.cookies.get(CODEFOX_OAUTH_COOKIE)?.value);

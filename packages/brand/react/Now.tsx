@@ -4,7 +4,7 @@ import type { TagHue } from "./urgency";
 import { cx } from "./cx";
 import { HOUSE_LOCALE } from "./locale-defaults";
 import { SettledTimeAxis } from "./TimeAxisSettled";
-import { axisFraction, axisPercent, axisTicks, settleLabels, axisZones, labelFlips, nowTagAlign, waitGauge, type AxisSpan, type AxisTick, type SettledLabel } from "./time-axis";
+import { axisFraction, axisPercent, axisTicks, axisZones, labelFlips, nowTagAlign, waitGauge, type AxisSpan, type AxisTick, type SettledLabel } from "./time-axis";
 
 /**
  * "Now" and the time axis (den canon v9, 7.7): the primitives every product
@@ -189,7 +189,7 @@ export function AxisView({
                     style={{ left: axisPercent(span, mark.at), ...(mark.size ? ({ "--fx-mark": `${mark.size}px` } as CSSProperties) : {}) }}
                   >
                     <i aria-hidden="true" />
-                    <span className="fx-axis-label" title={shouldSettle && (typeof mark.label === "string" || typeof mark.label === "number") ? words.join(" · ") : undefined}
+                    <span className="fx-axis-label" title={shouldSettle && (typeof mark.label === "string" || typeof mark.label === "number") ? words.join(", ") : undefined}
                       data-align={place?.align === "end" ? "end" : undefined} data-stacked={place?.stacked || undefined}
                       style={place ? {
                         left: `${place.left - axisFraction(span, mark.at) * settled[laneIndex]!.width}px`,

@@ -6,29 +6,10 @@ import { writeAudit } from "@/modules/activities/service";
 import { revokePartnerSessions } from "@/modules/portal/auth";
 
 /**
- * Portal accounts, from the STAFF side (PRD P-1, and Bastian's "owners only" —
- * which is the `admin` role; Fennec retired the word `owner` in migration 0059).
- *
- * The partner-facing half of the portal lives in `modules/portal` and is
- * scoped to a partner session. This file is the other half: what an admin sees
- * and does on the partner detail page — who has a login, what state it is in,
- * and revoking it. It lives under `modules/partners` because that is what it
- * is about, and because `modules/portal` registers no MCP tools while this
- * read does.
- *
- * **Why there is a read tool here and no invite tool.** Issuing a portal
- * invite mints an external credential and posts it to an address. Exposing
- * that as an MCP tool would put "create a login for this email and send it" one
- * prompt injection away — a note on a lead is enough to try it. So the write
- * stays a button a person presses. Deliberate, not an oversight.
- *
- * The read ships, but **admin-gated**, and the reasoning that used to stand
- * here — that listing who has access "carries no such power" — was wrong twice
- * over. This is every portal user's email, name, state, invite expiry and last
- * sign-in, and the card that shows it on the partner page is admin-only. It sat
- * in the caller-less MCP read layer, where any member's key could call it
- * (minting a key is `requireUser`), which made the tool a way around the gate
- * the page enforces. It is bound through the per-caller layer now.
+ * The staff side of the portal, for admins. There is deliberately no invite tool over MCP: an invite mints
+ * an external credential and mails it, so a prompt injection in a note could create a login. The read is a
+ * tool, but admin-only and bound through the per-caller layer: it holds every portal user's email, name
+ * and last sign-in.
  */
 
 export type PortalAccountState = "invited" | "invite_expired" | "active" | "disabled";
@@ -38,7 +19,7 @@ export interface PortalAccount {
   email: string;
   name: string;
   state: PortalAccountState;
-  /** When the outstanding invite stops working. Null once it has been used. */
+  /** Null once it has been used. */
   inviteExpiresAt: Date | null;
   lastLoginAt: Date | null;
   createdAt: Date;
@@ -56,7 +37,6 @@ function accountState(row: {
   return "invite_expired";
 }
 
-/** Everyone who can (or once could) sign in on behalf of one partner. */
 export async function listPartnerPortalAccounts(
   db: DbOrTx,
   partnerId: string,
@@ -77,8 +57,7 @@ export async function listPartnerPortalAccounts(
     .where(eq(partnerUsers.partnerId, partnerId))
     .orderBy(desc(partnerUsers.createdAt));
 
-  // The hash is read to derive the state and never emitted — the mapper names
-  // every field it returns, as everywhere else on this boundary.
+  // The hash is read to derive the state and must never be returned.
   return rows.map((r) => ({
     id: r.id,
     email: r.email,
@@ -94,11 +73,8 @@ export async function listPartnerPortalAccounts(
 const STATE_RANK: Record<PortalAccountState, number> = { active: 0, invited: 1, invite_expired: 2, disabled: 3 };
 
 /**
- * Each partner's portal standing in one word, for the Partners list: the most
- * usable state among its accounts (someone signed up, else an invite still
- * open, else an expired one, else revoked). A partner with no account is
- * absent. States only, no names or addresses; the page that shows those is
- * the admin's.
+ * The most usable state among each partner's accounts; a partner with none is absent. States only, no
+ * names or addresses: the page that shows those is the admin's.
  */
 export async function portalStateByPartner(
   db: DbOrTx,
@@ -126,16 +102,8 @@ export async function portalStateByPartner(
 type PortalAccountActor = { userId: string; role: Role };
 
 /**
- * Revoke or restore one person's portal access. Bastian's call: admins only.
- *
- * Revoking deletes every session the account holds, so it takes effect on the
- * partner's next click rather than whenever their cookie happens to expire —
- * the point of revoking is usually that someone has left, and "in up to seven
- * days" is not an answer.
- *
- * Restoring clears the flag and nothing else. It does NOT restore a password or
- * mint an invite: whoever was locked out has to be invited again, deliberately,
- * which is one more place a mistaken un-revoke gets noticed.
+ * Admins only. Revoking deletes every session, so it takes effect on the partner's next click. Restoring
+ * clears the flag and nothing else: no password, no invite, so the person has to be invited again.
  */
 export async function setPortalAccountDisabled(
   tx: DbOrTx,

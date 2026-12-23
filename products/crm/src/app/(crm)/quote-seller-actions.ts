@@ -7,12 +7,6 @@ import { actionError, type ActionState } from "@codefox/shared/http/action";
 import { updateBrand } from "@/modules/brands/service";
 import { setSetting } from "@/modules/settings/registry";
 
-/**
- * The quote's seller-details pencil (Corwin): the lines under the seller's
- * name, which every quote prints ("quote_seller_details"), and the logo of the
- * brand this quote is sold under (update_brand logoUrl). One transaction, with
- * the rules the agent's tools hold, so the pencil and an agent cannot disagree.
- */
 export async function saveQuoteSellerAction(_prev: ActionState, form: FormData): Promise<ActionState> {
   const admin = await requireAdmin();
   try {

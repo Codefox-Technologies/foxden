@@ -1,8 +1,7 @@
 /**
- * Moves the focus to where the work continues once it is on screen: after a navigation, a refresh or an editor still
- * connecting, the element is not there yet when the action settles. It looks each frame until `find` returns it, and
- * gives up without moving anything after `ms`. By default it also gives up as soon as the person has put the focus
- * somewhere themselves; `yieldToPerson: false` is for a page that has just arrived, where nobody has yet.
+ * After a navigation, a refresh or an editor still connecting, the element is not there yet when the
+ * action settles. It looks each frame, and gives up after `ms`, or as soon as the person has put the focus
+ * somewhere themselves; `yieldToPerson: false` is for a page that has just arrived.
  */
 export function focusWhenDrawn(find: () => HTMLElement | null | undefined, { ms = 10000, yieldToPerson = true }: { ms?: number; yieldToPerson?: boolean } = {}): Promise<boolean> {
   const until = performance.now() + ms;

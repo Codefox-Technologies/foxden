@@ -1,0 +1,682 @@
+{
+  "contactsRequest": {
+    "cursor": null,
+    "limit": 200
+  },
+  "contactsNextRequest": {
+    "cursor": "MjAyNi0xMi0wMlQwOTowMDowMC4xMjM0NTZafGNvbl9iZWF0cml4",
+    "limit": 200
+  },
+  "idsRequest": {
+    "ids": [
+      "con_beatrix",
+      "con_gone"
+    ]
+  },
+  "contactsPage": {
+    "contacts": [
+      {
+        "id": "con_beatrix",
+        "email": "beatrix.hale@lindenmoor.example",
+        "firstName": "Beatrix",
+        "lastName": "Hale",
+        "company": "Lindenmoor Joinery",
+        "jobTitle": "Head of Buying",
+        "leadSource": "website",
+        "unsubscribedAt": null,
+        "archivedAt": null,
+        "updatedAt": "2026-12-02T09:00:00.123456Z",
+        "url": "https://crm.example.test/contacts/con_beatrix"
+      },
+      {
+        "id": "con_osric",
+        "email": "osric@fallowfield.example",
+        "firstName": "Osric",
+        "lastName": null,
+        "company": null,
+        "jobTitle": null,
+        "leadSource": null,
+        "unsubscribedAt": "2026-12-01T16:20:00Z",
+        "archivedAt": null,
+        "updatedAt": "2026-12-02T09:00:01Z",
+        "url": "https://crm.example.test/contacts/con_osric"
+      }
+    ],
+    "next": "MjAyNi0xMi0wMlQwOTowMDowMS4wMDAwMDBafGNvbl9vc3JpYw",
+    "more": false,
+    "horizon": "2026-12-02T09:00:05.5Z",
+    "asOf": "2026-12-02T09:00:05.5Z"
+  },
+  "unsubscribeRequest": {
+    "contactId": "con_beatrix",
+    "email": null,
+    "reason": "unsubscribed",
+    "at": "2026-12-02T10:15:00Z"
+  },
+  "unsubscribeByAddress": {
+    "email": "osric@fallowfield.example",
+    "reason": "bounced",
+    "at": "2026-12-02T10:16:00Z"
+  },
+  "unsubscribeAnswer": {
+    "found": true,
+    "contactId": "con_beatrix",
+    "unsubscribedAt": "2026-12-02T10:15:01Z",
+    "changed": true
+  },
+  "allowEmailRequest": {
+    "email": "beatrix.hale@lindenmoor.example",
+    "at": "2026-12-02T10:15:00Z",
+    "liftedAt": "2026-12-04T08:30:00Z",
+    "liftedBy": "tamsin@larkmoor.example"
+  },
+  "allowEmailAnswer": {
+    "state": "allowed"
+  },
+  "timelineBatch": {
+    "batchId": "gtl_2f1c0a9e5b7d4c33",
+    "events": [
+      {
+        "kind": "sent",
+        "contactId": "con_beatrix",
+        "campaignId": "cmp_winter_newsletter",
+        "campaignName": "Winter newsletter",
+        "campaignUrl": "https://growth.example.test/campaigns/cmp_winter_newsletter",
+        "at": "2026-12-02T11:00:00Z"
+      },
+      {
+        "kind": "clicked",
+        "contactId": "con_beatrix",
+        "campaignId": "cmp_winter_newsletter",
+        "campaignName": "Winter newsletter",
+        "campaignUrl": "https://growth.example.test/campaigns/cmp_winter_newsletter",
+        "at": "2026-12-02T11:42:10Z"
+      }
+    ]
+  },
+  "timelineReceipt": {
+    "accepted": true,
+    "replay": false
+  },
+  "timelineAnswered": {
+    "batchId": "gtl_answers_7c2e9b10a4",
+    "events": [
+      {
+        "kind": "answered",
+        "contactId": "con_beatrix",
+        "campaignId": "cmp_customer_survey_nov",
+        "campaignName": "Customer survey: November 2026",
+        "campaignUrl": "https://growth.example.test/campaigns/cmp_customer_survey_nov",
+        "at": "2026-12-02T14:05:00Z",
+        "answer": {
+          "answerId": "ans_0f3b7c1d9e2a4b6c",
+          "surveyName": "Customer survey",
+          "score": 3,
+          "scaleMax": 10,
+          "band": "low",
+          "bandWord": "Detractor",
+          "comment": "Delivery came a day late and nobody told us.",
+          "raise": true,
+          "url": "https://growth.example.test/surveys/svy_customer_survey?show=to_follow_up"
+        }
+      }
+    ]
+  },
+  "contactsPageWithKinds": {
+    "contacts": [
+      {
+        "id": "con_beatrix",
+        "email": "beatrix.hale@lindenmoor.example",
+        "firstName": "Beatrix",
+        "lastName": "Hale",
+        "company": "Lindenmoor Joinery",
+        "jobTitle": "Head of Buying",
+        "leadSource": "website",
+        "unsubscribedAt": null,
+        "archivedAt": null,
+        "updatedAt": "2026-12-02T09:00:00.123456Z",
+        "url": "https://crm.example.test/contacts/con_beatrix"
+      },
+      {
+        "id": "con_osric",
+        "email": "osric@fallowfield.example",
+        "firstName": "Osric",
+        "lastName": null,
+        "company": null,
+        "jobTitle": null,
+        "leadSource": null,
+        "unsubscribedAt": "2026-12-01T16:20:00Z",
+        "archivedAt": null,
+        "updatedAt": "2026-12-02T09:00:01Z",
+        "url": "https://crm.example.test/contacts/con_osric"
+      }
+    ],
+    "next": "MjAyNi0xMi0wMlQwOTowMDowMS4wMDAwMDBafGNvbl9vc3JpYw",
+    "more": false,
+    "horizon": "2026-12-02T09:00:05.5Z",
+    "asOf": "2026-12-02T09:00:05.5Z",
+    "timelineKinds": [
+      "sent",
+      "clicked",
+      "answered",
+      "visited",
+      "signed_up",
+      "downloaded"
+    ]
+  },
+  "timelineVisits": {
+    "batchId": "grb_visits_20261203",
+    "events": [
+      {
+        "kind": "visited",
+        "contactId": "con_beatrix",
+        "day": "2026-11-03",
+        "at": "2026-11-03T14:02:00Z",
+        "visits": 3,
+        "pages": 9,
+        "sources": [
+          "LinkedIn",
+          "the November newsletter"
+        ],
+        "site": "larkmoor-supply.com",
+        "url": "https://growth.example.test/contacts/con_g_beatrix/touches"
+      },
+      {
+        "kind": "signed_up",
+        "contactId": "con_beatrix",
+        "signupId": "fsu_openday01",
+        "at": "2026-12-01T10:30:00Z",
+        "formName": "Open day RSVP",
+        "pageName": "Spring open day",
+        "url": "https://growth.example.test/contacts/con_g_beatrix/touches"
+      }
+    ]
+  },
+  "dealsRequest": {
+    "cursor": null,
+    "limit": 200
+  },
+  "dealsIdsRequest": {
+    "ids": [
+      "del_harbour",
+      "del_gone"
+    ]
+  },
+  "dealsPage": {
+    "deals": [
+      {
+        "id": "del_harbour",
+        "title": "Harbour Cold Store: racking survey and install",
+        "status": "won",
+        "valueMinor": 2400000,
+        "currency": "USD",
+        "openedAt": "2026-11-10T09:00:00Z",
+        "wonAt": "2026-12-02T15:30:00Z",
+        "lostAt": null,
+        "signedAt": "2026-12-02T15:00:00Z",
+        "contactIds": [
+          "con_beatrix",
+          "con_osric"
+        ],
+        "companyId": "com_harbour",
+        "companyName": "Harbour Cold Store",
+        "isTest": false,
+        "updatedAt": "2026-12-02T15:30:00.123456Z",
+        "url": "https://crm.example.test/deals/del_harbour"
+      },
+      {
+        "id": "del_fallow",
+        "title": "Fallowfield mezzanine",
+        "status": "open",
+        "valueMinor": null,
+        "currency": "EUR",
+        "openedAt": "2026-11-20T09:00:00Z",
+        "wonAt": null,
+        "lostAt": null,
+        "signedAt": null,
+        "contactIds": [],
+        "companyId": null,
+        "companyName": null,
+        "isTest": true,
+        "updatedAt": "2026-12-02T16:00:00Z",
+        "url": "https://crm.example.test/deals/del_fallow"
+      }
+    ],
+    "next": "MjAyNi0xMi0wMlQxNjowMDowMC4wMDAwMDBafGRlbF9mYWxsb3c",
+    "more": false,
+    "horizon": "2026-12-02T16:00:05.5Z",
+    "asOf": "2026-12-02T16:00:05.5Z",
+    "defaultCurrency": "USD",
+    "timeZone": "Africa/Johannesburg"
+  },
+  "dealsPageWithStages": {
+    "deals": [
+      {
+        "id": "del_harbour",
+        "title": "Harbour Cold Store: racking survey and install",
+        "status": "won",
+        "valueMinor": 2400000,
+        "currency": "USD",
+        "openedAt": "2026-11-10T09:00:00Z",
+        "wonAt": "2026-12-02T15:30:00Z",
+        "lostAt": null,
+        "signedAt": "2026-12-02T15:00:00Z",
+        "contactIds": [
+          "con_beatrix",
+          "con_osric"
+        ],
+        "companyId": "com_harbour",
+        "companyName": "Harbour Cold Store",
+        "isTest": false,
+        "updatedAt": "2026-12-02T15:30:00.123456Z",
+        "url": "https://crm.example.test/deals/del_harbour",
+        "pipelineId": "pip_trade",
+        "stageId": "stg_won",
+        "stageEnteredAt": "2026-12-02T15:30:00Z"
+      },
+      {
+        "id": "del_fallow",
+        "title": "Fallowfield mezzanine",
+        "status": "open",
+        "valueMinor": null,
+        "currency": "EUR",
+        "openedAt": "2026-11-20T09:00:00Z",
+        "wonAt": null,
+        "lostAt": null,
+        "signedAt": null,
+        "contactIds": [],
+        "companyId": null,
+        "companyName": null,
+        "isTest": true,
+        "updatedAt": "2026-12-02T16:00:00Z",
+        "url": "https://crm.example.test/deals/del_fallow",
+        "pipelineId": "pip_trade",
+        "stageId": "stg_survey",
+        "stageEnteredAt": "2026-11-28T10:00:00Z"
+      }
+    ],
+    "next": "MjAyNi0xMi0wMlQxNjowMDowMC4wMDAwMDBafGRlbF9mYWxsb3c",
+    "more": false,
+    "horizon": "2026-12-02T16:00:05.5Z",
+    "asOf": "2026-12-02T16:00:05.5Z",
+    "defaultCurrency": "USD",
+    "timeZone": "Africa/Johannesburg",
+    "pipelines": [
+      {
+        "id": "pip_trade",
+        "name": "Trade",
+        "archived": false,
+        "stages": [
+          {
+            "id": "stg_survey",
+            "name": "Survey booked",
+            "position": 1,
+            "won": false,
+            "lost": false,
+            "archived": false
+          },
+          {
+            "id": "stg_quote",
+            "name": "Quote sent",
+            "position": 2,
+            "won": false,
+            "lost": false,
+            "archived": false
+          },
+          {
+            "id": "stg_old",
+            "name": "Site visit",
+            "position": 3,
+            "won": false,
+            "lost": false,
+            "archived": true
+          },
+          {
+            "id": "stg_won",
+            "name": "Won",
+            "position": 4,
+            "won": true,
+            "lost": false,
+            "archived": false
+          },
+          {
+            "id": "stg_lost",
+            "name": "Lost",
+            "position": 5,
+            "won": false,
+            "lost": true,
+            "archived": false
+          }
+        ]
+      }
+    ],
+    "leadStages": [
+      {
+        "key": "new",
+        "name": "New",
+        "position": 1
+      },
+      {
+        "key": "contacted",
+        "name": "Contacted",
+        "position": 2
+      },
+      {
+        "key": "discovery",
+        "name": "Discovery",
+        "position": 3
+      }
+    ]
+  },
+  "contactsPageWithLeadStage": {
+    "contacts": [
+      {
+        "id": "con_beatrix",
+        "email": "beatrix.hale@lindenmoor.example",
+        "firstName": "Beatrix",
+        "lastName": "Hale",
+        "company": "Lindenmoor Joinery",
+        "jobTitle": "Head of Buying",
+        "leadSource": "website",
+        "unsubscribedAt": null,
+        "archivedAt": null,
+        "updatedAt": "2026-12-02T09:00:00.123456Z",
+        "url": "https://crm.example.test/contacts/con_beatrix",
+        "leadStage": "discovery"
+      },
+      {
+        "id": "con_osric",
+        "email": "osric@fallowfield.example",
+        "firstName": "Osric",
+        "lastName": null,
+        "company": null,
+        "jobTitle": null,
+        "leadSource": null,
+        "unsubscribedAt": "2026-12-01T16:20:00Z",
+        "archivedAt": null,
+        "updatedAt": "2026-12-02T09:00:01Z",
+        "url": "https://crm.example.test/contacts/con_osric",
+        "leadStage": null
+      }
+    ],
+    "next": "MjAyNi0xMi0wMlQwOTowMDowMS4wMDAwMDBafGNvbl9vc3JpYw",
+    "more": false,
+    "horizon": "2026-12-02T09:00:05.5Z",
+    "asOf": "2026-12-02T09:00:05.5Z",
+    "timelineKinds": [
+      "sent",
+      "clicked",
+      "answered",
+      "visited",
+      "signed_up",
+      "task"
+    ]
+  },
+  "timelineTask": {
+    "batchId": "jft:jft_survey000001:jft_survey000001",
+    "events": [
+      {
+        "kind": "task",
+        "contactId": "con_beatrix",
+        "taskRef": "jft_survey000001",
+        "at": "2026-12-03T10:15:00Z",
+        "journeyId": "jny_dealreached01",
+        "journeyName": "Deal reached survey",
+        "url": "https://growth.example.test/journeys/jny_dealreached01/steps/stp_task00000001",
+        "title": "Call Beatrix about the survey",
+        "body": "Book the racking survey this week.",
+        "dueBusinessDays": 2,
+        "assignEmail": "Tamsin@Larkmoor-Supply.example"
+      }
+    ]
+  },
+  "timelineDownloaded": {
+    "batchId": "gtd_5b1e8c0d7a2f4e91",
+    "events": [
+      {
+        "kind": "downloaded",
+        "contactId": "con_beatrix",
+        "requestId": "grq_8Hk2Lm4Np6Qr8St0",
+        "guideId": "gde_4Fx7Gy9Hz1Jk3Lm5",
+        "guideName": "The 2027 racking guide",
+        "guideUrl": "https://growth.example.test/guides/gde_4Fx7Gy9Hz1Jk3Lm5",
+        "at": "2026-12-03T08:12:40Z"
+      }
+    ]
+  },
+  "leadRequest": {
+    "mentionId": "mnt_k7q2c9w4x1b8",
+    "itemUrl": "https://growth.larkmoor-supply.example/inbox/mnt_k7q2c9w4x1b8",
+    "mentionUrl": "https://bsky.app/profile/maria-santos.example/post/3lseed1",
+    "source": "Bluesky",
+    "name": "Maria Santos",
+    "handle": "@maria-santos.example",
+    "profileUrl": "https://bsky.app/profile/maria-santos.example",
+    "company": null,
+    "email": null,
+    "words": "Love this aisle. What are your lead times on the long-span shelving at the moment? We have a trade counter to fit out in January.",
+    "staffEmail": "tamsin@larkmoor-supply.example",
+    "leadSource": "Social",
+    "note": null
+  },
+  "leadResponse": {
+    "leadId": "lead_3f9a2c71b4e8",
+    "contactId": "con_8d21e7f0a6c4",
+    "url": "https://fennec.larkmoor-supply.example/leads/lead_3f9a2c71b4e8",
+    "created": true
+  },
+  "personLeadRequest": {
+    "personId": "con_h4j9s2d7f1g6",
+    "personUrl": "https://growth.larkmoor-supply.example/contacts/con_h4j9s2d7f1g6",
+    "email": "priya.nair@harbour-cold-store.example",
+    "firstName": "Priya",
+    "lastName": "Nair",
+    "company": "Harbour Cold Store",
+    "arrived": "Signed up on a form",
+    "note": "Asked about freezer racking.",
+    "staffEmail": "tamsin@larkmoor-supply.example",
+    "doNotMail": null
+  },
+  "noteRequest": {
+    "mentionId": "mnt_r4t8v2n6p0q3",
+    "contactId": "con_beatrix",
+    "body": "She asked about the trade counter's hours before.\n\nBeatrix Hale wrote on Bluesky: \"Is the Columbus showroom open on Saturdays? We need two more bays.\"\n\nOn Bluesky: https://bsky.app/profile/beatrix-hale.example/post/3lseed9\n\nHeard in Swift, noted by Owen Hart.",
+    "itemUrl": "https://growth.larkmoor-supply.example/inbox/mnt_r4t8v2n6p0q3",
+    "source": "Bluesky",
+    "staffEmail": "owen@larkmoor-supply.example"
+  },
+  "noteResponse": {
+    "activityId": "act_2c8e4f1a9b70",
+    "created": true
+  },
+  "contactsPageWithOutreachFacts": {
+    "contacts": [
+      {
+        "id": "con_dev",
+        "email": "dev.malhotra@ostrander-freight.example",
+        "firstName": "Dev",
+        "lastName": "Malhotra",
+        "company": "Ostrander Freight",
+        "jobTitle": "Head of Operations",
+        "leadSource": "lusha",
+        "leadStage": "contacted",
+        "unsubscribedAt": null,
+        "archivedAt": null,
+        "updatedAt": "2026-12-06T10:00:00.000000Z",
+        "url": "https://crm.example.test/contacts/con_dev",
+        "country": "South Africa",
+        "phoneCountry": "ZA",
+        "hasPhone": true,
+        "doNotCall": false,
+        "linkedinUrl": "https://www.linkedin.com/in/dev-malhotra-example",
+        "emailStatus": null,
+        "ownerEmail": "tamsin@larkmoor-supply.example",
+        "leadId": "lead_7c1e5a92d4f0",
+        "inbound": false
+      }
+    ],
+    "next": "MjAyNi0xMi0wNlQxMDowMDowMC4wMDAwMDBafGNvbl9kZXY",
+    "more": false,
+    "horizon": "2026-12-06T10:00:05.000Z",
+    "asOf": "2026-12-06T10:00:07.000Z"
+  },
+  "sequencesRequest": { "actorEmail": "tamsin@larkmoor-supply.example" },
+  "sequencesResponse": {
+    "handedAt": null,
+    "sequences": [
+      {
+        "id": "seq_welcome01",
+        "slug": "welcome-follow-up",
+        "name": "Welcome follow-up",
+        "description": "After a first call",
+        "isActive": true,
+        "steps": [
+          { "position": 0, "delayBusinessDays": 0, "templateSlug": "welcome", "subject": "Good to talk, {{firstName}}", "body": "Hi {{firstName}},\n\nThanks for the call about {{company}}." },
+          { "position": 1, "delayBusinessDays": 3, "templateSlug": "nudge", "subject": "A quick follow-up", "body": "Hi {{firstName}}, did the quote reach {{dealName}}?" }
+        ],
+        "enrolments": [{ "id": "enr_7d1c2a", "contactId": "con_dev", "dealId": null, "currentStep": 1, "nextRunAt": "2026-12-09T08:00:00.000Z" }]
+      }
+    ]
+  },
+  "handOverRequest": { "actorEmail": "tamsin@larkmoor-supply.example" },
+  "handOverResponse": {
+    "ok": true,
+    "replay": false,
+    "handedAt": "2026-12-07T09:00:00.000Z",
+    "sequences": [
+      {
+        "id": "seq_welcome01",
+        "slug": "welcome-follow-up",
+        "name": "Welcome follow-up",
+        "description": "After a first call",
+        "isActive": true,
+        "steps": [{ "position": 0, "delayBusinessDays": 0, "templateSlug": "welcome", "subject": "Good to talk, {{firstName}}", "body": "Hi {{firstName}},\n\nThanks for the call about {{company}}." }],
+        "enrolments": [{ "id": "enr_7d1c2a", "contactId": "con_dev", "dealId": null, "currentStep": 0, "nextRunAt": null }]
+      }
+    ]
+  },
+  "fennecEnrolRequest": { "key": "job_7f3a1c", "sequenceId": "seq_welcome01", "contactId": "con_dev", "dealId": "deal_9b2c", "at": "2026-12-08T10:00:00.000Z" },
+  "fennecStopRequest": { "key": "job_7f3a1d", "contactId": null, "dealId": "deal_9b2c", "reason": "deal_won", "at": "2026-12-08T10:05:00.000Z" },
+  "fennecDoorReceipt": { "accepted": true, "replay": false },
+  "fennecPersonStopRequest": { "key": "stop_5d2e8f", "contactId": "con_dev", "dealId": null, "reason": "Stopped in Fennec", "at": "2026-12-08T10:06:00.000Z", "actorEmail": "tom@larkmoor.example" },
+  "fennecPersonRequest": { "contactId": "con_dev", "actorEmail": "tom@larkmoor.example" },
+  "fennecPersonResponse": {
+    "known": true,
+    "url": "https://growth.larkmoor.example/contacts/ctc_dev",
+    "doNotMail": null,
+    "topics": ["Product news"],
+    "segments": [{ "name": "Trade buyers", "url": "https://growth.larkmoor.example/segments/seg_trade" }],
+    "campaigns": [{ "name": "December offers", "url": "https://growth.larkmoor.example/campaigns/cmp_dec", "words": "Delivered, clicked", "at": "2026-12-04T09:00:00.000Z" }],
+    "journeys": [{ "name": "Trade enquiry follow-up", "url": "https://growth.larkmoor.example/journeys/jny_trade", "words": "In it now", "at": "2026-12-05T09:00:00.000Z" }],
+    "enrolments": [{ "name": "Dayton sites", "url": "https://growth.larkmoor.example/outreach/sqn_dayton/people", "words": "In it now", "at": "2026-12-08T10:00:00.000Z", "live": true }],
+    "add": { "ok": true, "sequences": [{ "id": "sqn_welcome", "name": "Welcome follow-up" }] }
+  },
+  "fennecSequenceAddRequest": { "key": "add_5d2e8f", "actorEmail": "tom@larkmoor.example", "contactId": "con_dev", "sequenceId": "sqn_welcome", "reason": "Met at the Dayton open day" },
+  "fennecSequenceAddResponse": { "ok": true, "outcome": "waiting", "words": "Waiting for a person to let them in. Nothing is sent before then.", "url": "https://growth.larkmoor.example/outreach/sqn_welcome/people" },
+  "timelineOutreach": {
+    "batchId": "otb_4c1d9e",
+    "events": [
+      { "kind": "outreach_sent", "contactId": "con_dev", "ref": "enr_a1b2c3d4:s1:outreach_sent", "at": "2026-12-08T14:02:00.000Z", "sequenceName": "Dayton sites", "url": "https://growth.larkmoor.example/outreach/people/enr_a1b2c3d4", "senderEmail": "tom@larkmoor-supply.example", "words": "New depot in Dayton", "channel": "email", "messageId": "<est_4c1d9e.a1b2@larkmoor-supply.example>" },
+      { "kind": "outreach_replied", "contactId": "con_dev", "ref": "enr_a1b2c3d4:oms_9f8e7d6c:outreach_replied", "at": "2026-12-08T16:40:00.000Z", "sequenceName": "Dayton sites", "url": "https://growth.larkmoor.example/outreach/people/enr_a1b2c3d4", "senderEmail": "tom@larkmoor-supply.example", "words": null, "channel": "email" },
+      { "kind": "outreach_linkedin", "contactId": "con_dev", "ref": "enr_a1b2c3d4:s2:outreach_linkedin", "at": "2026-12-09T09:10:00.000Z", "sequenceName": "Dayton sites", "url": "https://growth.larkmoor.example/outreach/people/enr_a1b2c3d4", "senderEmail": "tom@larkmoor-supply.example", "words": "Connected" },
+      { "kind": "outreach_stopped", "contactId": "con_dev", "ref": "enr_a1b2c3d4:stop:outreach_stopped", "at": "2026-12-09T09:12:00.000Z", "sequenceName": "Dayton sites", "url": "https://growth.larkmoor.example/outreach/people/enr_a1b2c3d4", "senderEmail": null, "words": "They replied" },
+      { "kind": "outreach_reason", "contactId": "con_dev", "ref": "reason:rsn_5e6f7a8b", "at": "2026-12-07T08:00:00.000Z", "sequenceName": "New depot announced, Dayton", "url": "https://growth.larkmoor.example/outreach/prospects?open=con_dev", "senderEmail": null, "words": "https://news.example/dayton-depot" }
+    ]
+  },
+  "contactsPageWithCompany": {
+    "contacts": [
+      {
+        "id": "con_dana",
+        "email": "dana.whitfield@harbour-coldstore.example",
+        "firstName": "Dana",
+        "lastName": "Whitfield",
+        "company": "Harbour Cold Store",
+        "jobTitle": "Operations Manager",
+        "leadSource": "website",
+        "unsubscribedAt": null,
+        "archivedAt": null,
+        "updatedAt": "2026-12-03T10:00:00.123456Z",
+        "url": "https://crm.example.test/contacts/con_dana",
+        "leadStage": null,
+        "companyId": "co_harbour"
+      },
+      {
+        "id": "con_osric",
+        "email": "osric@fallowfield.example",
+        "firstName": "Osric",
+        "lastName": null,
+        "company": null,
+        "jobTitle": null,
+        "leadSource": null,
+        "unsubscribedAt": null,
+        "archivedAt": null,
+        "updatedAt": "2026-12-03T10:00:01.000000Z",
+        "url": "https://crm.example.test/contacts/con_osric",
+        "companyId": null
+      }
+    ],
+    "next": "MjAyNi0xMi0wM1QxMDowMDowMS4wMDAwMDBafGNvbl9vc3JpYw",
+    "more": false,
+    "horizon": "2026-12-03T10:00:30.000000Z",
+    "asOf": "2026-12-03T10:00:35.000000Z",
+    "timelineKinds": ["sent", "clicked", "answered", "visited", "signed_up", "downloaded", "task", "score"]
+  },
+  "companiesRequest": {
+    "cursor": null,
+    "limit": 200
+  },
+  "companiesIdsRequest": {
+    "ids": ["co_harbour", "co_gone"]
+  },
+  "companiesPage": {
+    "companies": [
+      {
+        "id": "co_harbour",
+        "name": "Harbour Cold Store",
+        "websiteHost": "harbour-coldstore.example",
+        "vertical": "Cold storage",
+        "companySize": "50-249",
+        "location": "Hull, United Kingdom",
+        "isTest": false,
+        "updatedAt": "2026-12-03T09:00:00.000000Z",
+        "url": "https://crm.example.test/companies/co_harbour"
+      },
+      {
+        "id": "co_sandbox",
+        "name": "Sandbox Ltd",
+        "websiteHost": null,
+        "vertical": null,
+        "companySize": null,
+        "location": null,
+        "isTest": true,
+        "updatedAt": "2026-12-03T09:00:01.000000Z",
+        "url": "https://crm.example.test/companies/co_sandbox"
+      }
+    ],
+    "next": "MjAyNi0xMi0wM1QwOTowMDowMS4wMDAwMDBafGNvX3NhbmRib3g",
+    "more": false,
+    "horizon": "2026-12-03T09:00:30.000000Z",
+    "asOf": "2026-12-03T09:00:35.000000Z"
+  },
+  "timelineScore": {
+    "batchId": "scr_con_dana_con_dana",
+    "events": [
+      {
+        "kind": "score",
+        "contactId": "con_dana",
+        "at": "2026-12-03T10:05:00.000Z",
+        "score": 64,
+        "band": "Sales-ready",
+        "url": "https://growth.larkmoor-supply.example/contacts/con_demodanawhitfield/score"
+      },
+      {
+        "kind": "score",
+        "contactId": "con_osric",
+        "at": "2026-12-03T10:05:00.000Z",
+        "score": null,
+        "band": null,
+        "url": null
+      }
+    ]
+  }
+}

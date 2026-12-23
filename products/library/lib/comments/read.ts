@@ -1,11 +1,8 @@
 /**
- * Reading a page's threads (design §6.8, §7.5, §16.4). `threadsOf` is the one read for
- * anyone outside the collab service (a page's screens, WS3's review threads, WS7's `read_page` and
- * `comment`): it answers null for a page the actor cannot read, exactly as for a missing one, and hides a
- * trashed page's threads with it. An agent identity is never given a flagged comment's text, nor a flagged
- * thread's quote. A thread none of whose comments is left (all deleted) is not listed.
- *
- * A thread never reaches a share, a room, search, the graph or Ask (§8.4): nothing there reads these tables.
+ * The one read of threads outside the collab service. Null for a page the actor cannot read, exactly as
+ * for a missing or trashed one. An agent identity is never given a flagged comment's text, nor a flagged
+ * thread's quote. A thread never reaches a share, a room, search or Ask: nothing there may read these
+ * tables.
  */
 import { and, asc, eq, getTableColumns, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -20,7 +17,6 @@ export interface ThreadFilter {
   kinds?: AnchorKind[];
   /** Threads on this file version only (a PDF's pages). */
   version?: number;
-  /** Ids, for one thread. */
   ids?: string[];
   /** Give positions (a live client's list): only those of the page's current epoch. */
   live?: boolean;
@@ -97,8 +93,8 @@ export async function threadViews(dbx: DbOrTx, pageId: string, filter: ThreadFil
 }
 
 /**
- * A page's threads for `actor`, or null when they cannot read the page (missing, trashed, unreadable and in
- * another organisation are one answer). For WS3's review threads and WS7's tools as much as for the screens.
+ * Null when they cannot read the page: missing, trashed, unreadable and in another organisation are one
+ * answer.
  */
 export async function threadsOf(dbx: DbOrTx, input: { organisationId: string; actor: Actor; pageId: string }, filter: Omit<ThreadFilter, "agent" | "live"> = {}): Promise<LiveThread[] | null> {
   if (!(await pageAccess(dbx, input))) return null;

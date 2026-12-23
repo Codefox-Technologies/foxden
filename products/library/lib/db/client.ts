@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { lazyPgClient } from "@codefox/shared/db/client.ts";
+import { lazyPgClient, poolMax } from "@codefox/shared/db/client.ts";
 import { env } from "@/lib/config/env";
 import * as schema from "./schema";
 
@@ -10,14 +10,12 @@ export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 export type DbOrTx = Db | Tx;
 
 /**
- * One pool per process, made on first use, so a module that imports only types or query helpers
- * loads (and `next build` collects pages) without a database. `globalThis` caching survives Next
- * dev hot reloads without leaking connections. The collab service imports this too, and LISTENs
- * through `pgClient()`, so nothing here may be Next-only.
+ * One pool per process, made on first use, so `next build` collects pages without a database. `globalThis`
+ * caching survives dev hot reloads. The collab service imports this too, so nothing here may be Next-only.
  */
 const pool = lazyPgClient({
   name: "library",
-  connect: () => postgres(env().DATABASE_URL, { max: 10, idle_timeout: 30, connect_timeout: 10, onnotice: () => {} }),
+  connect: () => postgres(env().DATABASE_URL, { max: poolMax(10), idle_timeout: 30, connect_timeout: 10, onnotice: () => {} }),
   wrap: (sql) => drizzle(sql, { schema }),
 });
 
@@ -39,10 +37,9 @@ class RollBack<T> extends Error {
 }
 
 /**
- * Runs `fn` as if for real and keeps nothing (save_page's `dry_run`): every `getDb()` inside it, however deep, is one
- * transaction that is rolled back at the end, and a `transaction()` inside it is a savepoint in it. Only for work
- * whose effects are all in this database: a NOTIFY travels with the commit, so nobody hears of it, but bytes put in
- * the file store are not taken back.
+ * Runs `fn` and keeps nothing (save_page's `dry_run`): every `getDb()` inside it is one transaction,
+ * rolled back at the end. Only for work whose effects are all in this database: bytes put in the file
+ * store are not taken back.
  */
 export async function rolledBack<T>(fn: () => Promise<T>): Promise<T> {
   try {
@@ -57,9 +54,8 @@ export async function rolledBack<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 /**
- * A database on one connection of its own, outside the pool, for work that holds a connection for as
- * long as somebody else takes (an export's reader): however many there are, the pool stays the app's.
- * `connection` sets session parameters at connect; `end()` it when done.
+ * One connection outside the pool, for work that holds it for as long as somebody else takes (an export's
+ * reader). `connection` sets session parameters at connect; `end()` it when done.
  */
 export function dedicatedDb(connection: Partial<postgres.ConnectionParameters> = {}): { db: Db; end: () => Promise<void> } {
   const sql = postgres(env().DATABASE_URL, { max: 1, connect_timeout: 10, onnotice: () => {}, connection });

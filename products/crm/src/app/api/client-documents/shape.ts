@@ -1,17 +1,11 @@
-/**
- * What the client record's upload and download routes work out for
- * themselves. Pure, so it is tested on its own.
- */
+import { contentDisposition } from "@codefox/shared/files/serve.ts";
 
 /** The most a title holds (the documents table's CHECK). */
 const TITLE_MAX = 200;
 
 /**
- * A title for a document nobody named: the file's name without its extension,
- * its separators read as spaces ("security-audit_october.pdf" is "security
- * audit october"); else the first line of pasted text, its Markdown heading
- * marks dropped; else "Untitled document". Upload is one gesture, so nothing
- * asks for a title first; the card's menu renames it.
+ * The file's name without its extension ("security-audit_october.pdf" is "security audit october"); else
+ * the first line of pasted text without its Markdown heading marks; else "Untitled document".
  */
 export function titleFromUpload(fileName: string | null | undefined, text: string | null | undefined): string {
   const base = String(fileName ?? "").split(/[\\/]/).pop() ?? "";
@@ -25,23 +19,16 @@ export function titleFromUpload(fileName: string | null | undefined, text: strin
 }
 
 /**
- * `Content-Disposition` for a file, an attachment unless asked otherwise: an
- * ASCII fallback name for old clients and the real one in RFC 5987's
- * `filename*`. Nothing a stored name holds can break out of the header, and a
- * name beyond Latin-1 (an em dash, as every title Fennec gives its own paper
- * has) cannot throw building it.
+ * An ASCII fallback name and the real one in RFC 5987's `filename*`. Nothing a stored name holds can break
+ * out of the header, and a name beyond Latin-1 cannot throw building it.
  */
 export function attachmentDisposition(name: string, type: "attachment" | "inline" = "attachment"): string {
-  const clean = name.replace(/[\r\n]/g, " ").trim() || "document";
-  const ascii = clean.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
-  const encoded = encodeURIComponent(clean).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
-  return `${type}; filename="${ascii}"; filename*=UTF-8''${encoded}`;
+  return contentDisposition(name.trim() ? name : "document", type);
 }
 
 /**
- * The type a download is served as. A page or an image that can carry script
- * (HTML, SVG, XML) goes out as plain bytes: the attachment, nosniff and the
- * sandbox already keep it from running, and this is the third lock.
+ * A type that can carry script (HTML, SVG, XML) goes out as plain bytes, a third lock beside the
+ * attachment with nosniff and the sandbox.
  */
 export function servedType(contentType: string): string {
   const type = contentType.toLowerCase().split(";")[0]!.trim();

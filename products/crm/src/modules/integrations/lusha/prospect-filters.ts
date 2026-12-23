@@ -1,8 +1,7 @@
 /**
- * Lusha prospecting filter reference values — probed live 2026-08-12 from
- * `GET /prospecting/filters/*`. Client-safe (no server imports) so the filter
- * form can import them. Stable enums; if Lusha ever changes them, re-pull from the
- * discovery endpoints. Seniority is sent as numeric ids; the rest as their labels.
+ * Lusha's own values, from `GET /v3/contacts/prospecting/filters/{type}` and
+ * `/v3/companies/prospecting/filters/{type}` (checked); a value it does not know finds nobody,
+ * without an error. Client-safe. Seniority is sent as numeric ids, the rest as their labels.
  */
 
 export const SENIORITY_LEVELS: { id: number; label: string }[] = [
@@ -15,7 +14,7 @@ export const SENIORITY_LEVELS: { id: number; label: string }[] = [
   { id: 4, label: "Senior" },
   { id: 3, label: "Entry" },
   { id: 2, label: "Intern" },
-  { id: 1, label: "Other" },
+  { id: 1, label: "Non-manager" },
 ];
 
 export const DEPARTMENTS: string[] = [
@@ -37,7 +36,7 @@ export const DEPARTMENTS: string[] = [
   "Sales",
 ];
 
-/** Lusha `industriesLabels` main-industry values (search key is `industriesLabels`). */
+/** The search key is `industriesLabels`. */
 export const MAIN_INDUSTRIES: string[] = [
   "Hospitality",
   "Construction",
@@ -58,9 +57,10 @@ export const MAIN_INDUSTRIES: string[] = [
   "Utilities",
 ];
 
-/** Headcount buckets — the exact ranges Lusha's search accepts. The `value` encodes
- * `min-max` for the form; the open-ended top bucket is capped so the wire filter
- * stays `{min,max}`. */
+/** A max from here up means no max: Lusha's top range has none, and it is sent without. */
+export const OPEN_ENDED_SIZE = 100_000_000;
+
+/** The exact ranges Lusha's search accepts. `value` is `min-max`. */
 export const COMPANY_SIZE_BUCKETS: { value: string; label: string; min: number; max: number }[] = [
   { value: "1-10", label: "1–10", min: 1, max: 10 },
   { value: "11-50", label: "11–50", min: 11, max: 50 },
@@ -70,5 +70,5 @@ export const COMPANY_SIZE_BUCKETS: { value: string; label: string; min: number; 
   { value: "1001-5000", label: "1,001–5,000", min: 1001, max: 5000 },
   { value: "5001-10000", label: "5,001–10,000", min: 5001, max: 10000 },
   { value: "10001-100000", label: "10,001–100,000", min: 10001, max: 100000 },
-  { value: "100001-100000000", label: "100,001+", min: 100001, max: 100000000 },
+  { value: "100001-100000000", label: "100,001+", min: 100001, max: OPEN_ENDED_SIZE },
 ];

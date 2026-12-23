@@ -21,7 +21,7 @@
 #   */5 * * * * /opt/codefox-auth/deploy/monitor.sh >> /var/log/codefox-auth-monitor.log 2>&1
 #
 # What it pages on, for Admin:
-#   - a service (app, db, updater) not running, or running but not healthy;
+#   - a service (app, db) not running, or running but not healthy;
 #   - /api/health not answering at all (app down, port gone);
 #   - /api/health answering 503 {"ok":false} — the app is up but its `SELECT 1`
 #     against Postgres failed: database trouble;

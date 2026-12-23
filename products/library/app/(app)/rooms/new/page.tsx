@@ -17,11 +17,6 @@ import { Crumbs } from "@/components/shell/Crumbs";
 
 export const metadata: Metadata = { title: "New room" };
 
-/**
- * New room as a page, for the doors that arrive with something already chosen: a Fennec deal
- * card (`?fennec_deal=<id>`, the deal picked), a space (`?space=<slug>`, already chosen) and a page's "Add to a room" (`&page=<id>`, which goes
- * in once the room is made). The Rooms list asks the same one thing, its name, in a dialog.
- */
 export default async function NewRoomPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requirePageUser();
   if (!roomsEnabled()) notFound();
@@ -39,7 +34,6 @@ export default async function NewRoomPage({ searchParams }: { searchParams: Prom
         <PageHeader title="New room" description={dealId ? "A room is a page you share with people outside your company. Name it, then add what it shows." : undefined} />
       </PageBand>
       {!dealId ? (
-        // The short way: name, documents, who can open it, publish. A room for a deal keeps its own form.
         <ShareDocumentsPage start={{ from, pageId: textParam(q.page)?.slice(0, 40) ?? null, mail: mailConfig() !== null }} />
       ) : data.spaces.length ? (
         <NewRoomForm data={data} fennecDeal={dealId} pageId={textParam(q.page)?.slice(0, 40) ?? null} dealNote={deal?.unread ? `${deal.unread} The room is linked to the deal all the same, and reads it again from its settings.` : null} />

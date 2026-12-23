@@ -1,20 +1,13 @@
 /**
- * The suite's one slug rule: lowercase, every run of anything but ASCII
- * letters and digits becomes one separator, separators trimmed from both
- * ends. Products used to write it five times, each with one small twist,
- * and every twist is a stored value (a space's slug, a form key, a section
- * anchor in a link already sent), so each is an option here rather than a
- * difference anyone may smooth over. `tests/slug.test.ts` holds each
- * product's original next to its call and fails on any input they disagree on.
+ * Every run of anything but ASCII letters and digits becomes one separator, trimmed at both ends. The options are
+ * not to be smoothed over: each product's slugs are stored or in links already sent.
  */
 export interface SlugOptions {
   /** What a run of other characters becomes. Default "-". */
   separator?: "-" | "_";
   /**
-   * Unicode decomposition. "before-lowercase" decomposes first, so an
-   * accent's combining mark becomes a separator ("Résumé" → "re-sume").
-   * "strip-marks" lowercases, decomposes and drops the marks ("resume").
-   * Unset: none, so an accented letter is simply a separator.
+   * "before-lowercase" decomposes first, so a combining mark becomes a separator ("Résumé" → "re-sume").
+   * "strip-marks" drops the marks ("resume"). Unset: an accented letter is a separator.
    */
   decompose?: "before-lowercase" | "strip-marks";
   /** Drop `<tags>` and `&entities;` before separating (an authored heading). */

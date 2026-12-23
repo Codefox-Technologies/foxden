@@ -9,13 +9,6 @@ import { responseFilterQuerySchema } from "../responses/schemas";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-/**
- * GET /api/v1/forms/{id}/summary — the dashboard summary's numbers exactly:
- * `aggregateSummary` + `summaryStats` under `{ testMode: form.testMode }`, as
- * the page passes it (app/(admin)/forms/[id]/summary/page.tsx:211-212). The
- * responses LIST does not filter testMode — the summary is the side of plan 8
- * ruling 5's split that does.
- */
 export async function GET(req: Request, ctx: Ctx): Promise<Response> {
   const gate = await apiGate(req, "read");
   if (gate instanceof Response) return gate;

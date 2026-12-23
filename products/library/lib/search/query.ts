@@ -1,19 +1,8 @@
 /**
- * Full-text search (design §13.1) over titles, aliases, tags, headings, doc text and the text
- * extracted from files, in Postgres (`page_search`, 0006). Access is filtered in the query, through
- * `readableSpace`, so a page the reader cannot open is never shown or counted, and `total` is a count
- * of readable results only (§7.5). Title matches come first, then Postgres's rank (title and aliases
- * weigh most, then tags and headings, then the text) over at most `RANKED` matches. The last word
- * typed is also matched as a prefix, so a search finds "pricing" from "pric" while it is still being
- * typed.
- *
- * One page per document (H8, lib/pages/renditions.ts): a file marked a rendition of a doc (its PDF, its Word copy)
- * is folded into that doc, which is the one hit, named with its renditions (`renditions`), whichever of them matched,
- * so a document is found once and by the words of any of its formats. A rendition folds only into a doc that is
- * itself a page the search may show (readable, live, through the same filters), so a reader who cannot open the doc
- * finds the file alone, never the doc's title or words; and a doc names only renditions its reader can open.
- *
- * And the `[[` picker's half (`searchPages`): readable pages by title or alias, for the editor.
+ * Access is filtered in the query, so a page the reader cannot open is never shown or counted, and `total`
+ * counts readable results only. A rendition folds into its doc only when the doc is itself a page this
+ * search may show, so a reader who cannot open the doc finds the file alone, never the doc's title or
+ * words.
  */
 import { sql, type SQL } from "drizzle-orm";
 import type { DbOrTx } from "@/lib/db/client";
@@ -33,17 +22,14 @@ export interface SearchFilters {
   authorId?: string;
   /** A frontmatter tag. */
   tag?: string;
-  /** Last changed on or after. */
   changedAfter?: Date;
-  /** Last changed before. */
   changedBefore?: Date;
-  /** true: only pages marked as templates (0035, §7.2); false: only pages that are not. */
+  /** true: only pages marked as templates (0035); false: only pages that are not. */
   template?: boolean;
   /** Front matter properties (0069), as `propertyFilter` reads them: every key, with any of its values. */
   properties?: Record<string, string[]>;
 }
 
-/** A run of a snippet: `hit` where it matched the search. */
 export interface SnippetPart {
   text: string;
   hit: boolean;
@@ -53,12 +39,12 @@ export interface SearchHit extends LinkEnd {
   snippet: SnippetPart[];
   changedAt: Date;
   titleMatch: boolean;
-  /** The doc's renditions the reader can open (H8), present when it has any: its PDF, its Word copy. */
+  /** The doc's renditions the reader can open, present when it has any: its PDF, its Word copy. */
   renditions?: RenditionRef[];
 }
 
-/** A file whose title matched but whose text could not be read, so its contents were not searched (§13.1). */
-export interface NotSearchable extends LinkEnd {
+/** A file whose title matched but whose text could not be read, so its contents were not searched. */
+interface NotSearchable extends LinkEnd {
   reason: string;
 }
 
@@ -72,7 +58,6 @@ export interface SearchResults {
 /** How many results one search shows at first, and how many more each "Show more" adds (the search page). */
 export const SEARCH_LIMIT = 50;
 
-/** The search as typed, split: what websearch syntax reads, and the last word to match as a prefix. */
 export function queryParts(raw: string): { words: string; prefix: string | null } {
   const text = raw.trim().slice(0, 500);
   const last = /(^|[\s(])([\p{L}\p{N}]{2,})$/u.exec(text);
@@ -81,12 +66,9 @@ export function queryParts(raw: string): { words: string; prefix: string | null 
 }
 
 /** The most of a question's words an any-word search ORs together. */
-export const ANY_WORDS = 32;
+const ANY_WORDS = 32;
 
-/**
- * A question's words for an any-word search (Ask, §13.2): letters and digits only, so none is read as an operator,
- * each once, at most `ANY_WORDS` of them. "or" is websearch's operator, and a stop word besides.
- */
+/** Letters and digits only, so none is read as an operator. "or" is websearch's operator. */
 export function anyWords(raw: string): string[] {
   const words = new Set<string>();
   for (const w of raw.slice(0, 500).toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? []) if (w !== "or") words.add(w);
@@ -106,12 +88,9 @@ export function tsquery(raw: string, match: "all" | "any" = "all"): SQL | null {
 }
 
 /**
- * Which pages a search may consider: the viewer's readable, untrashed pages, narrowed by the filters.
- * `withoutFlagged` also leaves out every page whose indexed version is credential-flagged (§16.4: an
- * agent identity never reads one, and a match or a snippet is a read), so neither its hits nor its
- * count can say what a flagged version holds. `askReads` keeps only spaces Ask may read (0039's
- * `spaces.ask_reads`, its managers' switch). Hybrid search (lib/search/hybrid.ts) narrows its vectors with exactly
- * this, so meaning reaches no page that keywords could not.
+ * `withoutFlagged` (an agent's) leaves out every page whose indexed version is credential-flagged, so
+ * neither hits nor count say what one holds. `askReads` keeps only spaces Ask may read. Hybrid search must
+ * narrow its vectors with exactly this.
  */
 export function filtered(viewer: Viewer, f: SearchFilters, { withoutFlagged = false, askReads = false }: { withoutFlagged?: boolean; askReads?: boolean } = {}): SQL {
   const parts: SQL[] = [
@@ -146,15 +125,15 @@ export function filtered(viewer: Viewer, f: SearchFilters, { withoutFlagged = fa
 }
 
 /**
- * The page a match at `at` is answered as (H8): the doc it is a rendition of, when that doc is itself a page this
- * search may show (`where`, the same `filtered()`), else the page itself.
+ * Its doc only when that doc is a page this search may show (`where`, the same `filtered()`), else the
+ * page itself.
  */
 export function foldedInto(where: SQL, at: SQL): SQL {
   return sql`COALESCE((SELECT rp.rendition_of FROM pages rp WHERE rp.id = ${at} AND rp.rendition_of IS NOT NULL
     AND EXISTS (SELECT 1 FROM page_search ps WHERE ps.page_id = rp.rendition_of AND ${where})), ${at})`;
 }
 
-/** Each hit with the renditions its reader can open (H8), as many as `withoutFlagged` lets them be told of. */
+/** Each hit with the renditions its reader can open, as many as `withoutFlagged` lets them be told of. */
 export async function withRenditions<H extends LinkEnd & { renditions?: RenditionRef[] }>(db: DbOrTx, viewer: Viewer, hits: H[], withoutFlagged: boolean): Promise<H[]> {
   const docs = hits.filter((h) => h.kind === "doc").map((h) => h.id);
   const of = await renditionsOf(db, viewer, docs, { withoutFlagged });
@@ -167,15 +146,13 @@ export function propertyMatch(key: string, values: string[], at: SQL = sql`ps.pr
 }
 
 /**
- * How many matches are ranked by relevance. Below it the order is exact; a word on more pages than
- * this (one most pages use) ranks the most recently changed of them, title matches first, since
- * reading every match's text to rank it is what took a common word past the budget (§15.4).
+ * Reading every match's text to rank it is too slow for a common word, so past this only the most recently
+ * changed are ranked, title matches first.
  */
 export const RANKED = 1000;
 
 const HEADLINE = `StartSel=${HIT_START}, StopSel=${HIT_END}, MaxWords=24, MinWords=10, MaxFragments=1, FragmentDelimiter=" … "`;
 
-/** `ts_headline`'s marked text as runs. */
 export function snippetParts(marked: string): SnippetPart[] {
   const parts: SnippetPart[] = [];
   for (const [i, piece] of marked.split(new RegExp(`[${HIT_START}${HIT_END}]`)).entries()) {
@@ -195,11 +172,6 @@ interface HitRow {
 
 const linkEnd = (r: HitRow): LinkEnd => ({ id: r.id, title: r.title, kind: r.kind, space: { id: r.space_id, slug: r.slug, name: r.space_name } });
 
-/**
- * Readable pages matching `text`, best first, at most `limit` of them (`SEARCH_LIMIT` unless asked for more, never
- * past the `RANKED` that are ranked), with the count of all. Every word must match, unless `match` is `"any"` (Ask's: a
- * question's words, any of which may match, the pages holding more of them ranked higher).
- */
 export async function search(
   db: DbOrTx,
   viewer: Viewer,
@@ -279,13 +251,9 @@ export interface PageOption extends LinkEnd {
 }
 
 /** How many pages the picker is offered at once. */
-export const PICKER_LIMIT = 20;
+const PICKER_LIMIT = 20;
 
-/**
- * Readable pages whose title or an alias holds `query` (any case), for the `[[` picker: the space
- * the link is written in first (`fromSpaceId`), then titles that start with it, then the shortest.
- * A title a `[[link]]` cannot name (one holding `#`, `|` or brackets) is not offered.
- */
+/** A title a `[[link]]` cannot name (one holding `#`, `|` or brackets) is not offered. */
 export async function searchPages(db: DbOrTx, viewer: Viewer, query: string, opts: { fromSpaceId?: string | null } = {}): Promise<PageOption[]> {
   const needle = query.trim().toLowerCase().slice(0, 200).replace(/[\\%_]/g, (c) => `\\${c}`);
   const from = opts.fromSpaceId ?? null;
@@ -304,13 +272,8 @@ export async function searchPages(db: DbOrTx, viewer: Viewer, query: string, opt
 }
 
 /** How many pages Ctrl K is sent for a name typed; it ranks them as it ranks its own rows and shows the best few. */
-export const NAMED_LIMIT = 24;
+const NAMED_LIMIT = 24;
 
-/**
- * Ctrl K's pages by name, asked as a person types (no screen carries every page they can read): readable live pages in
- * spaces that are not archived, whose title holds every word typed, any case and in any order, best first (the title
- * starting with what was typed, then the shortest). Unlike the `[[` picker's, a title no link can name is found too.
- */
 export async function pagesTitled(db: DbOrTx, viewer: Viewer, query: string, limit = NAMED_LIMIT): Promise<LinkEnd[]> {
   const like = (text: string) => text.replace(/[\\%_]/g, (c) => `\\${c}`);
   const typed = query.trim().toLowerCase().slice(0, 200);

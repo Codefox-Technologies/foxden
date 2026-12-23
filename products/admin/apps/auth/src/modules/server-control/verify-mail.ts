@@ -2,44 +2,30 @@ import { RESEND_API } from "@codefox/shared/email/resend.ts";
 import { emailSignInConfig } from "@/config/env";
 
 /**
- * A mail key is asked about before it is saved.
- *
- * The console used to hand whatever was pasted to the server, which saved it: a made-up key read as "Working", and
- * the first anybody learned otherwise was a sign-in link that never arrived (end-to-end test, F34).
- * One request to Resend answers both questions that matter: is the key real, and is the sender's domain verified
- * on that key's account. It sends no mail.
- *
- * It refuses only what Resend itself refuses. A server with no way out to Resend, an answer nobody expected, or a
- * key that may send and nothing else (Resend will not list domains to one) is "could not check", and the save goes
- * ahead: this must never be why a working sender cannot be set.
+ * One request to Resend, which sends no mail: is the key real, and is the sender's domain verified on its
+ * account. Refuses only what Resend itself refuses. A server that cannot reach Resend, an unexpected answer or
+ * a send-only key is "could not check", and the save goes ahead.
  */
 
 export type MailCheck =
   | { status: "ok" }
-  /** Resend does not know the key. */
   | { status: "key_refused" }
-  /** The key is real; the sender's domain is not verified on its account (or is not on it at all). */
+  /** Or it is not on the account at all. */
   | { status: "domain_not_verified"; domain: string }
-  /** No answer to go by: Resend could not be reached, said something else, or the key may only send. */
   | { status: "unchecked"; why: "unreachable" | "send_only_key" | "unexpected_answer" };
 
-export interface VerifyMailOptions {
+interface VerifyMailOptions {
   fetcher?: typeof fetch;
-  /** The API's base URL, for a stand-in in tests. Defaults to `RESEND_API`. */
   apiUrl?: string;
   timeoutMs?: number;
 }
 
-/** The domain of a sender written as `hello@company.com` or `Company <hello@company.com>`; "" when there is none. */
 export function senderDomain(from: string): string {
   const at = from.lastIndexOf("@");
   return at === -1 ? "" : from.slice(at + 1).replace(/>\s*$/, "").trim().toLowerCase();
 }
 
-/**
- * Ask Resend whether `apiKey` is real and, when a sender is given, whether its domain is verified for that key.
- * Never throws for a network or HTTP problem, and never carries the key or Resend's own words in its answer.
- */
+/** Never throws for a network or HTTP problem, and never carries the key or Resend's own words in its answer. */
 export async function verifyMailSender(
   input: { apiKey: string; from?: string | null },
   opts: VerifyMailOptions = {},
@@ -47,11 +33,10 @@ export async function verifyMailSender(
   const fetcher = opts.fetcher ?? fetch;
   let response: Response;
   try {
-    // A hundred is the most Resend lists at once, and far more domains than an account has.
+    // A hundred is the most Resend lists at once.
     response = await fetcher(`${(opts.apiUrl ?? RESEND_API).replace(/\/+$/, "")}/domains?limit=100`, {
       method: "GET",
       headers: { authorization: `Bearer ${input.apiKey}`, accept: "application/json" },
-      // The same ten seconds the sign-in mail gives Resend: an Owner is waiting on this form.
       signal: AbortSignal.timeout(opts.timeoutMs ?? 10_000),
     });
   } catch {
@@ -62,9 +47,9 @@ export async function verifyMailSender(
     const body = (await response.json().catch(() => null)) as { name?: unknown; message?: unknown } | null;
     const name = typeof body?.name === "string" ? body.name : "";
     const message = typeof body?.message === "string" ? body.message : "";
-    // A key made for sending only is a real key: Resend refuses it this list and nothing else.
+    // A send-only key is a real key: Resend refuses it this list and nothing else.
     if (name === "restricted_api_key") return { status: "unchecked", why: "send_only_key" };
-    // Resend has answered a key it does not know with 400, 401 and 403 over time; the words are what say it.
+    // Resend has answered an unknown key with 400, 401 and 403 over time; the words are what say it.
     if (response.status === 401 || response.status === 403 || /api key/i.test(`${name} ${message}`)) {
       return { status: "key_refused" };
     }
@@ -76,8 +61,8 @@ export async function verifyMailSender(
 
   const body = (await response.json().catch(() => null)) as { data?: unknown; has_more?: unknown } | null;
   if (!body || !Array.isArray(body.data)) return { status: "unchecked", why: "unexpected_answer" };
-  // A verified domain covers its own addresses; a name under it is given the benefit of the doubt, since refusing
-  // a sender Resend would have delivered is the worse mistake.
+  // A name under a verified domain gets the benefit of the doubt: refusing a sender Resend would have delivered
+  // is the worse mistake.
   const verified = body.data.some((row: { name?: unknown; status?: unknown }) => {
     const name = typeof row?.name === "string" ? row.name.toLowerCase() : "";
     return row?.status === "verified" && name !== "" && (domain === name || domain.endsWith(`.${name}`));
@@ -88,14 +73,8 @@ export async function verifyMailSender(
   return { status: "domain_not_verified", domain };
 }
 
-/** What the email form is told: a refusal in a plain sentence, or a go-ahead with a note when nothing was checked. */
-export type EmailSetVerdict = { refused: string; note?: undefined } | { refused: null; note: string };
+type EmailSetVerdict = { refused: string; note?: undefined } | { refused: null; note: string };
 
-/**
- * The check for the console's `email-set` operation, from the parameters the form produced. The form may give a new
- * key, a new sender or both; whichever it leaves out is the one Admin holds now, so a new sender is checked against
- * the key in use and a new key against the sender in use.
- */
 export async function checkEmailSet(
   params: { apiKey?: unknown; from?: unknown },
   opts: VerifyMailOptions & { current?: { apiKey: string; from: string } | null } = {},
@@ -103,7 +82,7 @@ export async function checkEmailSet(
   const current = opts.current === undefined ? emailSignInConfig() : opts.current;
   const apiKey = typeof params.apiKey === "string" && params.apiKey ? params.apiKey : current?.apiKey;
   const from = typeof params.from === "string" && params.from ? params.from : current?.from;
-  // A new sender with no key anywhere to ask with: the server decides, as before.
+  // No key anywhere to ask with: the server decides.
   if (!apiKey) return { refused: null, note: "" };
 
   const check = await verifyMailSender({ apiKey, from }, opts);

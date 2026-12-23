@@ -1,4 +1,4 @@
-import { AtSign, CalendarOff, Clock3, Globe2, Mail, Pencil, Phone, Puzzle, Settings2 } from "lucide-react";
+import { AtSign, CalendarOff, Clock3, Globe2, Mail, Pencil, Phone, Settings2 } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { db } from "@/db/client";
 import { OPTIONAL_MODULES, allowedEmailDomains, businessHolidays, businessHours, businessTimeZone, businessWeek, features, ignoredEmailDomains, phoneRegion } from "@/config/env";
@@ -12,10 +12,12 @@ import { Badge, Field, Input } from "@/components/ui";
 import { ModalFooter } from "@/components/modal";
 import { Popup } from "@/components/popup";
 import { CodefoxWordmark } from "@brand/react/Lockup";
-import { ServerSetupPointer, SettingsPageHeader, SettingsRow, SettingsSection, SettingsStack } from "./components";
+import { SettingsPageHeader, SettingsRow, SettingsSection, SettingsStack } from "./components";
+import { WorkspaceOptions } from "./workspace-options";
 import { updateBrandAction } from "./actions";
 import { CloseOnSave } from "./close-on-save";
-import { SetupTransfer } from "./organization/setup-transfer";
+import { ModuleSwitches } from "./module-switches";
+import { SetupTransfer } from "./setup-transfer";
 import { BusinessClockPopup } from "../business-clock";
 import { SHORT_DAYS, weekInWords, workingHoursText } from "./working-hours";
 import { closingPaperWord } from "@/modules/paper/kinds";
@@ -24,16 +26,17 @@ import { FALLBACK_WEEK_START, weekStartDay } from "@/common/week-start";
 export const dynamic = "force-dynamic";
 
 export default async function SettingsWorkspacePage() {
-  const [user, storedBrands, profile, t, tp, tc, ts, closingPaper] = await Promise.all([
+  const [user, storedBrands, profile, t, tp, tc, ts, tm, closingPaper] = await Promise.all([
     requireUser(),
     listBrands(db),
     workspaceProfile(),
     getTranslations("settings.workspace"),
     getTranslations("settings.pages"),
     getTranslations("common"),
-    getTranslations("settings.organization.setup"),
+    getTranslations("settings.setup"),
+    getTranslations("settings.workspace.modules"),
     closingPaperWord(db),
-    // Read for the business clock the rows below show: every settings read remembers what the instance stored.
+    // Read for the business clock the rows below show (every settings read remembers what the instance stored).
     getSettings(db),
   ]);
 
@@ -41,7 +44,10 @@ export default async function SettingsWorkspacePage() {
   const companyName = profile?.name ?? null;
   const companyUrl = companyName ? workspaceAdminUrl() : null;
   const brands = withCompanyName(storedBrands, companyName);
+  const company = profile?.brand ?? null;
+  const companyBrandUrl = company && (company.logoUrl || company.accent || company.paper) ? workspaceAdminUrl() : null;
   const isAdmin = user.role === "admin";
+  const modules = OPTIONAL_MODULES.map((id) => ({ id, on: features.module(id) }));
   const hours = businessHours();
   const holidays = businessHolidays();
   const signInDomains = allowedEmailDomains();
@@ -141,13 +147,19 @@ export default async function SettingsWorkspacePage() {
               </li>
             ))}
           </ul>
+          {/* Connected to Codefox Admin, every quote wears the company's colour and paper size, and its logo under a
+              brand with none of its own (`modules/proposals/quote-brand.ts`); they are edited there, never here. */}
+          {companyBrandUrl ? (
+            <p className="border-t border-border/60 px-5 py-3 text-xs leading-relaxed text-muted-foreground">
+              {t("companyBrand")} <a href={companyBrandUrl} className="underline">{t("setInAdmin")}</a>
+            </p>
+          ) : null}
         </SettingsSection>
 
         {/* What this instance was configured as at install time. Read-only on
             purpose: every value here decides stored data — the dialling region
             is part of each contact's dedup key, the timezone is baked into
-            stored due dates, and a module that goes dark leaves its rows
-            behind — so they change in the environment and a deploy, not in a
+            stored due dates — so they change in the environment and a deploy, not in a
             browser, and changing two of them wants a re-derivation script run
             afterwards. Shown because "configurable" is worth nothing if nobody
             can see what it was configured as. */}
@@ -155,7 +167,6 @@ export default async function SettingsWorkspacePage() {
           title="Instance configuration"
           description="Set in the environment at install time, except the business clock, which a manager sets here. These decide stored data, not presentation."
         >
-          {setupUrl ? <ServerSetupPointer url={setupUrl} className="mb-4" /> : null}
           <div className="divide-y divide-border">
             {setupUrl ? null : (
               <SettingsRow
@@ -184,7 +195,6 @@ export default async function SettingsWorkspacePage() {
               icon={Clock3}
               title="Working hours"
               description={workingHoursText({
-                sequences: features.module("sequences"),
                 missedCalls: features.cloudtalkWebhook(),
                 documentViews: features.corsacActivity(),
                 signedPaper: (features.corsac() || features.corsacPaper()) && closingPaper,
@@ -246,29 +256,30 @@ export default async function SettingsWorkspacePage() {
                 }
               />
             )}
-            {/* The insights clause shows only where insights is off: it is the
-                one module that keeps tools when switched off, so with it on the
-                sentence already holds for every module that is off. */}
-            <SettingsRow
-              icon={Puzzle}
-              title="Optional modules"
-              description={`A module the server has switched off is absent from the sidebar, refused at its routes, missing from the MCP tool list${features.module("insights") ? "" : " (insights keeps its read tools, which only read predictions already stored)"}, and stops its background work: no sequence mail, no scans, no nightly LLM calls.${setupUrl ? "" : " Which are off is a server setting."}`}
-              status={
-                <div className="flex flex-wrap gap-1.5">
-                  {OPTIONAL_MODULES.map((module) => (
-                    <Badge key={module} tone={features.module(module) ? "good" : "neutral"}>
-                      {features.module(module) ? module : `${module} off`}
-                    </Badge>
-                  ))}
-                  {setupUrl ? (
-                    <a href={setupUrl} className="text-xs text-[var(--fx-accent-ink)] underline underline-offset-2">
-                      Change in Admin
-                    </a>
-                  ) : null}
-                </div>
-              }
-            />
           </div>
+        </SettingsSection>
+
+        {isAdmin ? <WorkspaceOptions /> : null}
+
+        {/* #3023: which optional modules are on is the workspace's, switched here by a manager (`disabled_modules`,
+            which set_setting writes too); a member reads the same list. */}
+        <SettingsSection
+          id="modules"
+          title={tm("title")}
+          description={tm("description")}
+          flush={isAdmin}
+        >
+          {isAdmin ? (
+            <ModuleSwitches modules={modules} />
+          ) : (
+            <div className="flex flex-wrap gap-1.5">
+              {modules.map(({ id, on }) => (
+                <Badge key={id} tone={on ? "good" : "neutral"}>
+                  {on ? tm(`${id}.name`) : `${tm(`${id}.name`)} off`}
+                </Badge>
+              ))}
+            </div>
+          )}
         </SettingsSection>
 
         {/* The instance's whole setup as one file (Day 5, PLAT-09): the workspace's own, and a manager's, as its

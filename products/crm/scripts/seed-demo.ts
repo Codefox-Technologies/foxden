@@ -1,17 +1,14 @@
 /**
- * Demo data for local development and `scripts/demo.sh`: a fictional company
- * (the instance's first brand, whatever it is called), its leads, deals, partner,
- * templates and sequence, so the board, dashboard and reports look alive. Every
- * name is invented and every address is on the reserved `.example` domain.
- * Refuses to run in production.
+ * Demo data for local development and `scripts/demo.sh`. Every name is invented and every address is on
+ * the reserved `.example` domain. Refuses to run in production. Run after `db:bootstrap`:
  *
- * Run after `db:bootstrap`: DATABASE_URL=... SEED_OWNER_EMAIL=... npm run db:seed-demo
+ *   DATABASE_URL=... SEED_OWNER_EMAIL=... npm run db:seed-demo
  */
 import { asc } from "drizzle-orm";
 import { newId } from "../src/common/ids";
 import { db, sql } from "../src/db/client";
 import { getSettings } from "../src/modules/settings/registry";
-import { brands, deals, emailTemplates, optionListItems, pipelines, sequenceSteps, sequences, users } from "../src/db/schema";
+import { brands, deals, emailTemplates, optionListItems, pipelines, users } from "../src/db/schema";
 import { createOrMergeContact } from "../src/modules/contacts/service";
 import { createDeal, moveDealStage } from "../src/modules/deals/service";
 import { createPartner } from "../src/modules/partners/service";
@@ -22,8 +19,7 @@ import { advanceLeadStatus, createInboundLead, disqualifyLead, qualifyLead } fro
 import { getStageBySlug } from "../src/modules/pipelines/service";
 import { createFirstResponseTask } from "../src/modules/tasks/service";
 
-// The one production install that may hold demo data is a playground visitor's own (config/playground.ts):
-// its compose runs this once after the migrate one-shot, so each visitor starts from the same neutral data.
+// The one production install that may hold demo data is a playground visitor's own (config/playground.ts).
 if (process.env.NODE_ENV === "production" && process.env.PLAYGROUND_MODE !== "on") {
   console.error("Refusing to seed demo data in production.");
   process.exit(1);
@@ -49,34 +45,11 @@ const TEMPLATES = [
   { slug: "followup-3", name: "Follow-up 3 (last)", subject: "Closing the loop", body: P("Hi {{firstName}},") + P("This is my last note. If the project comes back, just reply to this email.") + SIGN },
 ];
 
-/** What a fresh install leaves empty and a demo should show: templates, a sequence, milestone steps and paper kinds. */
 async function seedProcess(brandId: string, pipelineId: string): Promise<void> {
   await db
     .insert(emailTemplates)
     .values(TEMPLATES.map((t) => ({ id: newId("tpl"), brandId, language: "en" as const, slug: t.slug, name: t.name, subject: t.subject, bodyHtml: t.body })))
     .onConflictDoNothing();
-  const [sequence] = await db
-    .insert(sequences)
-    .values({
-      id: newId("seq"),
-      brandId,
-      slug: "website-followup",
-      name: "Website lead follow-up",
-      description: "3-step follow-up for website leads that have not moved on from New.",
-    })
-    .onConflictDoNothing()
-    .returning({ id: sequences.id });
-  if (sequence) {
-    await db.insert(sequenceSteps).values(
-      [2, 3, 4].map((delayBusinessDays, position) => ({
-        id: newId("sst"),
-        sequenceId: sequence.id,
-        position,
-        templateSlug: `followup-${position + 1}`,
-        delayBusinessDays,
-      })),
-    );
-  }
   await db
     .insert(optionListItems)
     .values([
@@ -88,7 +61,6 @@ async function seedProcess(brandId: string, pipelineId: string): Promise<void> {
     .onConflictDoNothing();
 }
 
-/** The first admin, as a fresh install's sign-in would make them: nothing else here has anyone to own a deal. */
 async function ensureOwner() {
   const existing = (await db.select().from(users).limit(1))[0];
   if (existing) return existing;
@@ -132,8 +104,7 @@ async function main(): Promise<void> {
           title: `${lead.company}: ${lead.title}`,
           pipelineId: pipeline.id,
           contactId,
-          // A pipeline's first stage may be the Pulse handoff trigger, and
-          // `createDeal` refuses to open a deal there without an owner.
+          // The first stage may be the Pulse handoff trigger, where `createDeal` refuses a deal without an owner.
           ownerId: owner.id,
           value: lead.value,
           currency: "USD",
@@ -168,9 +139,6 @@ async function main(): Promise<void> {
     });
   }
 
-  // Inbound leads bucket — un-triaged enquiries that have NOT entered the pipeline,
-  // so the /leads page and the My Week "New leads" tile demo with real data. One is
-  // qualified into a deal, one disqualified, so all three statuses show.
   const INBOUND_LEADS = [
     { firstName: "Mateo", lastName: "Ruiz", email: "mateo@pennard-academy.example", phone: "+1 202 555 0111", company: "Pennard Academy", message: "We are refitting two classrooms and want a quote for desks and storage.", outcome: "outreach_attempted" },
     { firstName: "Sofia", lastName: "Lind", email: "sofia@saltmere-foods.example", phone: "+1 202 555 0112", company: "Saltmere Foods", message: "We need boltless shelving for our dry store. Please call me back.", outcome: "contacted" },
@@ -195,7 +163,6 @@ async function main(): Promise<void> {
         createSlaTask: false,
         actorUserId: owner.id,
       });
-      // Walk the lead to the stage its outcome implies.
       if (l.outcome === "outreach_attempted") {
         await advanceLeadStatus(tx, { leadId, to: "outreach_attempted", actorUserId: owner.id });
       } else if (l.outcome === "contacted") {
@@ -214,9 +181,8 @@ async function main(): Promise<void> {
           deal: {
             title: `${l.company}: supply contract`,
             pipelineId: pipeline.id,
-            contactId: "", // overridden from the lead
+            contactId: "",
             currency: "USD",
-            // Same reason as the block above.
             ownerId: owner.id,
           },
           actorUserId: owner.id,
@@ -240,17 +206,8 @@ async function main(): Promise<void> {
 }
 
 const DAY = 86_400_000;
-/** A calendar date some days back, so a payout is never older than the demo's own clock. */
 const daysAgo = (days: number) => new Date(Date.now() - days * DAY).toISOString().slice(0, 10);
 
-/**
- * One partner-attributed deal, with its split confirmed and a payout against
- * it. Nothing in the seed produced one, so the deal page's referral-split and
- * payout cards -- and the Partners list's net-paid column -- were the only
- * surfaces in the app you could not look at locally. They had to be eyeballed
- * on a real environment after every change, which is exactly the review nobody
- * does.
- */
 async function seedReferralPartner(ownerId: string, pipelineId: string): Promise<void> {
   await db.transaction(async (tx) => {
     const brand = (await tx.select().from(brands).limit(1))[0];
@@ -302,20 +259,18 @@ async function seedReferralPartner(ownerId: string, pipelineId: string): Promise
       },
       { actorUserId: ownerId, source: "demo", partnerId },
     );
-    // Won, as a deal a partner has been paid on must be: the roll-out started two weeks after it was agreed.
+    // A deal a partner has been paid on must be won.
     const won = await getStageBySlug(tx, pipelineId, "closed-won");
     if (!won) throw new Error("The pipeline has no stage closed-won.");
     await moveDealStage(tx, { dealId, toStageId: won.id, actorUserId: ownerId, agreedStartAt: new Date(Date.now() + 14 * DAY) });
     const actor = { userId: ownerId, role: "admin" as const };
-    // A plain 5% partner share, so the card renders with real numbers rather than nulls.
     await confirmPartnerPercentage(tx, { dealId, partnerPct: "5" }, actor);
     await recordPartnerPayout(
       tx,
       { dealId, amountCentimes: "80000", paidOn: daysAgo(20), reference: "demo-payout-1" },
       actor,
     );
-    // A clawback is a negative payout; the cards render it distinctly, and the
-    // net-paid column has to stay correct with one in the ledger.
+    // A clawback is a negative payout.
     await recordPartnerPayout(
       tx,
       {

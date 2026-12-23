@@ -3,6 +3,24 @@ import { productWorkspaceProfile } from "@codefox/shared/contracts/workspace-pro
 import { config } from "@/lib/config";
 
 /**
+ * How often Culpeo asks Admin again. The reader answers from memory and refreshes behind the caller, so the load that
+ * finds the interval over still shows the old brand and the next one shows the new: a change lands in the interval
+ * plus one load. At the shared 60 s that was 63 to 66 s for the widget (soft-launch test); 30 s keeps it inside
+ * a minute at two signed reads a minute per process, and only while Culpeo has traffic.
+ */
+export const WORKSPACE_REFRESH_MS = 30_000;
+
+const profile = productWorkspaceProfile("communications", config, { refreshIntervalMs: WORKSPACE_REFRESH_MS });
+export const { serverSetupUrl, workspaceAdminUrl, workspaceBrand } = profile;
+const { workspaceName } = profile;
+
+/**
+ * Each person's name and photo as Codefox Admin holds them: `accountFace` is the rail's account block, and
+ * `profileUrl` is Admin's profile page. Alone, Culpeo's own name, no photo and no link.
+ */
+export const { accountFace } = productPeopleProfiles("communications", config);
+
+/**
  * What the organisation is called.
  *
  * Culpeo's name is `ORG_NAME`, written at install. With Codefox Admin connected the company's name is Admin's to
@@ -16,22 +34,6 @@ import { config } from "@/lib/config";
  * One reader is left on `ORG_NAME`: the name a conversational reply introduces itself with (`lib/ai/config.ts`),
  * which is read from the raw environment so a prompt never needs the whole app's configuration.
  */
-/**
- * How often Culpeo asks Admin again. The reader answers from memory and refreshes behind the caller, so the load that
- * finds the interval over still shows the old brand and the next one shows the new: a change lands in the interval
- * plus one load. At the shared 60 s that was 63 to 66 s for the widget (soft-launch test); 30 s keeps it inside
- * a minute at two signed reads a minute per process, and only while Culpeo has traffic.
- */
-export const WORKSPACE_REFRESH_MS = 30_000;
-
-export const { workspaceSetInAdmin, workspaceAdminUrl, serverSetupUrl, workspaceName, workspaceBrand } = productWorkspaceProfile("communications", config, { refreshIntervalMs: WORKSPACE_REFRESH_MS });
-
-/**
- * Each person's name and photo as Codefox Admin holds them: `accountFace` is the rail's account block, and
- * `profileUrl` is Admin's profile page. Alone, Culpeo's own name, no photo and no link.
- */
-export const { accountFace } = productPeopleProfiles("communications", config);
-
 export function organisationName(): string {
   return workspaceName(config().ORG_NAME);
 }

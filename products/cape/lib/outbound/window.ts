@@ -2,20 +2,9 @@ import { evaluateCalendar, localParts, type CalendarSpec, type CalendarVerdict }
 import { COUNTRY_ZONES } from "./callbacks";
 
 /**
- * The SA marketing-hours profile a `sales` call must be inside (plan 03 P3; `01` §6.2): CPA s12 and the prohibited
- * times in the 2011 CPA Regulations — Monday to Friday 08:00–20:00, Saturday 09:00–13:00, never on a Sunday or a
- * public holiday (a Sunday holiday also closes the Monday, Public Holidays Act s 2(1)) — plus the spec's own rule that
- * the window applies to the END of a call too: **no new call in the last 5 minutes before it closes**.
- *
- * It is `evaluateCalendar` over a fixed spec, so the line's calendar and this profile share one reading of time zones,
- * holidays and half-open intervals. Read-only: Settings → Calling shows it, nothing edits it. The holidays are the
- * gazetted `za` set (0007); a year with none loaded is refused (`holidaysKnown`), never read as "no holidays".
- * Review I3: a day the line's own calendar declares closed (Settings → Hours — an election day proclaimed under the
- * Public Holidays Act s 2A, a load-shedding closure) closes this profile too. Only `closed` days are read: the line's
- * calendar can tighten the sales window, never widen it.
- *
- * `requested-time` evidence (the callee asked to be called then — plan 03 P5's callbacks) is the regulation's
- * "unless the consumer has asked or agreed otherwise"; the admission skips this window for it.
+ * The CPA regulations' marketing hours, plus Cape's own rule of no new call in the last 5 minutes. A year with no
+ * holidays loaded is refused, never read as "no holidays". The line's calendar can tighten this window, never widen
+ * it. `requested-time` evidence skips it.
  */
 export const SA_SALES_PROFILE = {
   id: "za-cpa-2011",
@@ -26,7 +15,6 @@ export const SA_SALES_PROFILE = {
     { day: 6, open: "09:00", close: "13:00" },
   ],
   holidayRule: "sunday-to-monday",
-  /** No new call this close to the window's end. */
   lastCallMinutes: 5,
 } as const;
 
@@ -35,17 +23,13 @@ export type SalesWindowVerdict = Omit<CalendarVerdict, "basis"> & {
   basis: CalendarVerdict["basis"] | "last-minutes" | "holidays-unknown";
 };
 
-/** The spec `evaluateCalendar` reads, with the holidays the caller loaded and the line's declared closed days (local date → name / reason). */
-export function salesSpec(holidays: ReadonlyMap<string, string>, closedDays: ReadonlyMap<string, string | null> = new Map()): CalendarSpec {
+function salesSpec(holidays: ReadonlyMap<string, string>, closedDays: ReadonlyMap<string, string | null> = new Map()): CalendarSpec {
   return { id: SA_SALES_PROFILE.id, timeZone: SA_SALES_PROFILE.timeZone, weekly: SA_SALES_PROFILE.weekly.map(w => ({ ...w })),
     holidayRule: SA_SALES_PROFILE.holidayRule, holidays: new Map(holidays),
     days: new Map([...closedDays].map(([date, reason]) => [date, { kind: "closed", intervals: null, reason }])) };
 }
 
-/**
- * Whether a sales call may START at `at`. `holidaysKnown` is false when the year `at` falls in has no gazetted
- * holidays loaded: the profile then refuses rather than call on a holiday it cannot see.
- */
+/** With no holidays loaded for the year the profile refuses, rather than call on a holiday it cannot see. */
 export function salesWindow(at: Date, holidays: ReadonlyMap<string, string>, holidaysKnown: boolean,
   closedDays: ReadonlyMap<string, string | null> = new Map()): SalesWindowVerdict {
   const spec = salesSpec(holidays, closedDays);
@@ -73,10 +57,8 @@ export function salesHolidayDates(at: Date): { today: string; yesterday: string;
 }
 
 /**
- * Review F4 M5: a call to a number abroad is timed in the callee's own day too — the line's hours are the centre's, and
- * the SA profile is South Africa's. The SA-equivalent window (Monday to Friday 08:00–20:00, Saturday 09:00–13:00, never
- * Sunday) in the callee's zone; a country of several zones must be inside it in every one. A country whose zone Cape
- * does not know is never inside it (refused, the safe direction). Their public holidays are not known: not checked.
+ * A country of several zones is inside the hours when any one of them is: Cape cannot tell which zone a number is in.
+ * A country whose zone Cape does not know is never inside. Their public holidays are not checked.
  */
 const MULTI_ZONES: Record<string, string[]> = {
   US: ["America/New_York", "America/Chicago", "America/Denver", "America/Phoenix", "America/Los_Angeles", "America/Anchorage", "Pacific/Honolulu"],
@@ -92,7 +74,7 @@ export function calleeZones(country: string | null, homeCountry = "ZA"): string[
 }
 export function calleeLocalOpen(at: Date, zones: readonly string[]): boolean {
   if (!zones.length) return false;
-  return zones.every(zone => {
+  return zones.some(zone => {
     const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: zone, hourCycle: "h23", weekday: "short", hour: "2-digit", minute: "2-digit" })
       .formatToParts(at).map(x => [x.type, x.value]));
     const day = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(p.weekday) + 1, hm = `${p.hour}:${p.minute}`;

@@ -14,8 +14,6 @@ import {
 import { normalizeTeamsJoinUrl } from "./teamsUrl.js";
 import { BOT_NAME, BRAND_HANDLE, SELF_NAMES } from "../../brand.js";
 
-/** Microsoft Teams anonymous web-client join. Selector maintenance lives here. */
-
 const HANGUP_SELECTOR =
   '#hangup-button, button[data-tid="hangup-main-btn"], [data-inp="hangup-button"]';
 const PREJOIN_JOIN_SELECTOR = '[data-tid="prejoin-join-button"]';
@@ -38,12 +36,8 @@ const IN_CALL_SELECTOR =
   '[data-tid="modern-stage-wrapper"], [data-tid="callingScreen"], #raisehands-button';
 
 /**
- * Where a by-name toolbar fallback may look. A signed-in join runs the full
- * Teams client, whose left app rail has its own "Chat" (and other app) buttons:
- * an unscoped `button[aria-label*="chat"]` matched the rail first, navigated
- * the whole client to the Chat app and docked the meeting into the corner call
- * monitor, which left the bot with no toolbar, no chat, no roster and no video
- * for the rest of the call (Acme). A guest join has no rail.
+ * Look for toolbar buttons only here. A signed-in client has an app rail with its own "Chat": matching that
+ * leaves the meeting for the Chat app.
  */
 const IN_MEETING_TOOLBAR = '[data-tid="calling-toolbar"]';
 
@@ -86,49 +80,24 @@ const JOIN_TIMEOUT_MS = 10 * 60_000;
 const LOBBY_REARM_MS = 10_000;
 
 /**
- * How long Teams may take to COMMIT a device toggle we clicked.
- *
- * These controls are not checkboxes. Clicking one starts a device acquisition,
- * and `aria-checked` flips only once Teams has committed the new state — so
- * reading it back in the same tick reads the state the click was meant to
- * change. That is what this file did earlier, and the retry it fed
- * was the bug: a second click landed while the first was still in flight and
- * toggled the camera straight back off, after which `driveTeamsCamera` reported
- * a truthful "not on" and the join proceeded anyway (see the fail-open arm of
- * teamsCameraSafeToJoin). The bot joined with no branded tile, silently, for
- * the whole call — the "I don't see the bot" report.
- *
- * So: poll the switch until it settles, and only then decide whether a second
- * click is warranted. The budget is per attempt and generous on purpose — it is
- * spent in the pre-join screen, where nothing is waiting on us but a join that
- * has a ten-minute deadline of its own.
+ * Teams' toggles are not checkboxes: a click starts acquiring the device and `aria-checked` changes only when
+ * that is done. Reading it at once shows the old state, and a second click then turns the camera back off. So
+ * wait until it settles, per attempt, before clicking again.
  */
 const TEAMS_SWITCH_SETTLE_MS = 4_000;
 const TEAMS_SWITCH_POLL_MS = 250;
 
 /**
- * How long the join waits for a REQUESTED camera before going in without it.
- *
- * Joining camera-off is safe (Teams degrades to an avatar) and that safety is
- * not what this guards — `teamsCameraSafeToJoin` still decides that. This
- * guards the PRODUCT: the branded tile is the one brand surface every
- * participant in the call looks at, and clicking Join on the first pass, while
- * Teams was still committing the toggle, threw it away for the whole call.
- * Bounded, because a tile is never worth failing a join over.
+ * How long the join waits for the camera before going in without it, so the branded tile is not lost for the
+ * whole call. Whether joining is safe is `teamsCameraSafeToJoin`'s question.
  */
 const TEAMS_CAMERA_GRACE_MS = 15_000;
 
 /**
- * Contract-stable user-facing causes. None may contain the phrases that make
- * MeetingView offer the Google fix; the two sign-in causes open with the words
- * the app's isTeamsSignInRequired keys on, which offers Connect → Teams.
- *
- * The lobby wording follows Microsoft's external-bot detection (MC1251206, on
- * by default): a detected bot is held in the lobby under "Suspected threats"
- * whatever the meeting's lobby setting, and the join alert offers no Admit
- * button for it. An admin may instead block detected bots outright
- * (MC1459141). What a blocked bot is shown is undocumented, so the denial and
- * no-lobby causes name both readings.
+ * None may contain the phrases that make MeetingView offer the Google fix; the two sign-in causes open with
+ * the words the app's isTeamsSignInRequired matches. Teams holds a detected bot in the lobby whatever the
+ * lobby setting, with no Admit button in the join alert, and an admin may block such bots outright, so the
+ * denial and no-lobby causes name both.
  */
 export const TEAMS_DENIED_CAUSE =
   "Teams turned the notetaker away from the lobby: an organizer denied it, or the " +
@@ -138,13 +107,12 @@ export const TEAMS_DENIED_CAUSE =
 export const TEAMS_SIGNIN_CAUSE =
   "This Teams meeting requires participants to sign in, but the notetaker joined Teams as " +
   "an anonymous guest. Ask the organizer's Teams admin to allow anonymous participants, or " +
-  "sign the bot into a Microsoft 365 account of the organizer's tenant on the Connect page.";
-/** A join that carried the connected Microsoft account still met the sign-in
- * page: Entra no longer honours the session the profile holds. */
+  "sign the bot into a Microsoft 365 account of the organizer's tenant in Settings, Notetaker.";
+/** The connected account's session is no longer honoured by Entra. */
 export const TEAMS_SESSION_EXPIRED_CAUSE =
   "Teams sent the notetaker to Microsoft's sign-in page although its Microsoft account is " +
   "connected: the session expired or was revoked, or a sign-in policy now asks for MFA " +
-  "again. Sign the bot into Teams again on the Connect page, then try again.";
+  "again. Sign the bot into Teams again in Settings, Notetaker, then try again.";
 export const TEAMS_CAPTCHA_CAUSE =
   "Microsoft unexpectedly challenged this anonymous Teams join with a human-verification " +
   `check. The notetaker cannot complete it automatically. Retry once; if it persists, ask the ` +
@@ -168,23 +136,9 @@ export const TEAMS_SERVER_CAUSE =
   "Microsoft Teams returned a server error while opening the meeting. Try joining again; " +
   "if it persists, check Microsoft's Teams service health.";
 
-export const TEAMS_JOIN_FAILURE_REASONS = [
-  TEAMS_DENIED_CAUSE,
-  TEAMS_SIGNIN_CAUSE,
-  TEAMS_SESSION_EXPIRED_CAUSE,
-  TEAMS_CAPTCHA_CAUSE,
-  TEAMS_BAD_LINK_CAUSE,
-  TEAMS_LOBBY_TIMEOUT_CAUSE,
-  TEAMS_NO_LOBBY_CAUSE,
-  TEAMS_PREJOIN_TIMEOUT_CAUSE,
-  TEAMS_SERVER_CAUSE,
-] as const;
-
 /**
- * Which timeout the join deadline means. A bot that reached the lobby waited
- * on a person; one that asked to join and never saw the lobby or the call was
- * most likely refused by policy (or the lobby wording drifted), and telling
- * that user to go and admit it sends them to someone who cannot.
+ * In the lobby the bot waited on a person. If it never reached the lobby a policy most likely refused it, and
+ * telling the person to admit it would be wrong.
  */
 export function teamsJoinTimeoutCause(
   joinClicked: boolean,
@@ -204,7 +158,7 @@ interface TeamsPageSignalsConfig {
   captchaSelector: string;
 }
 
-export interface TeamsPageSignals {
+interface TeamsPageSignals {
   lobby: boolean;
   transient: boolean;
   terminal: null | {
@@ -223,8 +177,8 @@ const PAGE_SIGNALS_CONFIG: TeamsPageSignalsConfig = {
   captchaSelector: CAPTCHA_SELECTOR,
 };
 
-/** Closure-free body/structural classifier evaluated once per join tick. */
-export function readTeamsPageSignals(
+/** Runs in the page: no closures. */
+function readTeamsPageSignals(
   cfg: TeamsPageSignalsConfig,
 ): TeamsPageSignals {
   const text = document.body?.innerText || document.body?.textContent || "";
@@ -278,30 +232,18 @@ async function readTeamsSpeakerObservation(
 }
 
 const teamsBotNames = new WeakMap<Page, string>();
-/** Pages whose profile carries the bot's Microsoft 365 account (see real.ts). */
 const teamsSignedInPages = new WeakSet<Page>();
 
 export function markTeamsSignedIn(page: Page): void {
   teamsSignedInPages.add(page);
 }
 
-/** The phrase of Teams' "Sign in to join the meeting" modal (SIGNIN_PHRASES). */
 const SIGN_IN_TO_JOIN_PHRASE = "you need to be signed in";
 
 /**
- * Whether a signed-in join that met Teams' "Sign in to join the meeting" modal
- * should retry once as the anonymous guest.
- *
- * the web client shows that modal to the bot's connected
- * Microsoft 365 account on every meeting link, with the session still live
- * (Entra issues a code silently and the client loads signed in). Clicking its
- * "Sign in" signs in silently and lands on the Teams home page, dropping the
- * meeting, on both teams.microsoft.com and teams.cloud.microsoft. Every client
- * Teams join failed on it as "session expired". The guest join still reaches
- * the prejoin, so the call is recorded as a guest rather than lost.
- *
- * Only the modal qualifies: Microsoft's own sign-in page means the session
- * really is gone, and that keeps failing as expired.
+ * Teams shows this modal to a connected account even while its session is live, and its "Sign in" drops the
+ * meeting. The guest join still works, so retry once as a guest. Only for the modal: Microsoft's own sign-in
+ * page means the session is really gone.
  */
 export function teamsShouldFallBackToGuest(
   signedIn: boolean,
@@ -312,7 +254,6 @@ export function teamsShouldFallBackToGuest(
   return signedIn && !alreadyFellBack && signinPhrase === SIGN_IN_TO_JOIN_PHRASE && !isMicrosoftLoginUrl(url);
 }
 
-/** Origins whose cookies and storage carry the Microsoft account into a Teams page. */
 const MICROSOFT_ACCOUNT_ORIGINS = [
   "https://teams.microsoft.com",
   "https://teams.cloud.microsoft",
@@ -321,11 +262,7 @@ const MICROSOFT_ACCOUNT_ORIGINS = [
   "https://login.live.com",
 ];
 
-/**
- * Drop the Microsoft account from this join's browser so the next load is an
- * anonymous guest. The profile is the join's own throwaway copy (real.ts), so
- * nothing outside this meeting loses the session.
- */
+/** The profile is this join's throwaway copy, so nothing outside this meeting loses the session. */
 async function forgetMicrosoftAccount(page: Page): Promise<void> {
   const context = page.context();
   await context.clearCookies();
@@ -339,11 +276,7 @@ async function forgetMicrosoftAccount(page: Page): Promise<void> {
   }
 }
 
-/**
- * Whether the prejoin's name requirement is met. A guest join must type the
- * disclosed bot name; a signed-in join has no name field at all — Teams shows
- * the account's own display name, which the tenant admin set when creating it.
- */
+/** A guest must type the disclosed bot name; a signed-in join has no name field. */
 export function teamsNameReady(
   signedIn: boolean,
   nameFieldVisible: boolean,
@@ -365,12 +298,9 @@ export const teams: JoinModule = {
     let signedIn = teamsSignedInPages.has(page);
     let signInCause = signedIn ? TEAMS_SESSION_EXPIRED_CAUSE : TEAMS_SIGNIN_CAUSE;
     let fellBackToGuest = false;
-    // A signed-in join goes in with its camera OFF. The full client sends a
-    // camera through its video-effects pipeline, which never settles on this
-    // GPU-less box, and once one request is stuck there the camera never
-    // publishes for the rest of the call (Acme: switch ON, no
-    // sender). real.ts turns effects off in the call and only then turns the
-    // camera on (ensureTeamsCameraSending). The guest client has no effects.
+    // A signed-in join goes in with its camera off: the full client's video effects never settle without a GPU,
+    // and then the camera never publishes. real.ts turns effects off in the call and then the camera on
+    // (ensureTeamsCameraSending). The guest client has no effects.
     const prejoinCamera = config.cameraEnabled && !signedIn;
     const response = await page.goto(normalizeTeamsJoinUrl(spec.meetingUrl, { anonymous: !signedIn }), {
       waitUntil: "domcontentloaded",
@@ -387,8 +317,7 @@ export const teams: JoinModule = {
     let joinClickedAt = 0;
     let waitingSignaled = false;
     let transientLogged = false;
-    // When the branded tile was first asked for and still hasn't appeared. 0 is
-    // "not pending" — either it is on, or this box never wanted it.
+    // 0: not pending.
     let cameraPendingSince = 0;
     let cameraGiveUpLogged = false;
 
@@ -400,11 +329,11 @@ export const teams: JoinModule = {
       const signals = await teamsPageSignals(page);
       if (signals.lobby) everSawLobby = true;
 
-      // The prejoin control is a hard negative: Teams' lobby is a disabled
-      // prejoin screen and can expose toolbar-ish controls that look in-call.
+      // Teams' lobby is a disabled prejoin screen that can show toolbar-like controls, so a visible prejoin control
+      // always means not in the call.
       if (!prejoinVisible && inCall && !signals.lobby) {
-        // This modal can mount just after admission. Settle briefly and clear it
-        // before returning: the worker posts its greeting before captions run.
+        // This modal can mount just after admission. Clear it before returning: the greeting is posted before captions
+        // run.
         for (let attempt = 0; attempt < 3; attempt += 1) {
           if (signal?.aborted) return;
           await dismissTeamsInterstitials(page);
@@ -456,9 +385,8 @@ export const teams: JoinModule = {
         ? await joinButton.isEnabled().catch(() => false)
         : false;
 
-      // Teams occasionally drops a lobby connection back onto an enabled
-      // prejoin control. Re-arm after a short stability window, but keep the
-      // progress notification one-shot across retries.
+      // Teams can drop a lobby connection back to the prejoin screen. Join again after a short wait, but notify only
+      // once.
       if (
         joinClicked &&
         joinVisible &&
@@ -469,8 +397,7 @@ export const teams: JoinModule = {
       }
 
       if (!joinClicked) {
-        // A guest join must carry the explicit disclosed bot name — never an
-        // optional best effort. A signed-in join shows the account's name.
+        // A guest join must carry the disclosed bot name, never as a best effort.
         const nameInput = page.locator(NAME_INPUT_SELECTOR).first();
         const nameVisible = await nameInput.isVisible().catch(() => false);
         if (nameVisible) {
@@ -529,10 +456,8 @@ export const teams: JoinModule = {
             await joinButton.click({ timeout: 3_000 });
             clicked = true;
           } catch {
-            // The current consumer client can leave a pointer-intercepting
-            // hydration shroud over a fully rendered Join button. Re-check the
-            // disclosure and both device gates after Playwright's wait, then
-            // dispatch only the canonical enabled button through the DOM.
+            // The client can leave an invisible layer over the Join button. Check the name and both devices again, then
+            // click only the enabled button through the DOM.
             const fallbackNameVisible = await nameInput.isVisible().catch(() => false);
             const fallbackNameReady = teamsNameReady(
               signedIn,
@@ -601,8 +526,7 @@ export const teams: JoinModule = {
     if (!read) return null;
     const roster = teamsRosterCount(teamsRosterStates.get(page), read.inCall, Date.now());
     const count = teamsParticipantCount(read, teamsBadgeSeen.has(page), roster);
-    // Only the badge itself proves the badge selector; a count the roster
-    // supplied says nothing about it.
+    // Only the badge itself proves the badge selector works.
     if (parseTeamsParticipantCount(read.badge) !== null) teamsBadgeSeen.add(page);
     return count;
   },
@@ -620,7 +544,7 @@ export const teams: JoinModule = {
       await clickIfPresent(page, CAPTIONS_MENU_SELECTOR, 1_000);
       if (await waitForTeamsCaptions(page, 3_000)) return;
 
-      // One role/name fallback for builds where the menu ids churned.
+      // For builds where the menu ids changed.
       await clickIfPresent(page, CAPTIONS_MORE_SELECTOR, 800);
       const language = page
         .getByRole("menuitem", { name: /language and speech/i })
@@ -634,7 +558,7 @@ export const teams: JoinModule = {
       }
       await waitForTeamsCaptions(page, 3_000);
     } catch {
-      /* best-effort; speaking tiles remain the fallback */
+      /* Speaking tiles remain the fallback. */
     } finally {
       if (menuTouched) await page.keyboard.press("Escape").catch(() => {});
     }
@@ -736,7 +660,6 @@ export const teams: JoinModule = {
         await send.click({ timeout: 1_500 });
         return true;
       } catch {
-        // Full client fallback below; light-meetings normally succeeds above.
       }
     }
     try {
@@ -753,7 +676,6 @@ export const teams: JoinModule = {
 };
 
 const PARTICIPANT_BADGE_SELECTOR = 'span[data-tid="toolbar-item-badge"]';
-/** Pages whose People badge has been read as a number at least once. */
 const teamsBadgeSeen = new WeakSet<Page>();
 
 interface TeamsCountRead {
@@ -762,8 +684,8 @@ interface TeamsCountRead {
   inCall: boolean;
 }
 
-/** Closure-free page read for participantCount. */
-export function readTeamsCountSignals(cfg: {
+/** Runs in the page: no closures. */
+function readTeamsCountSignals(cfg: {
   badge: string;
   inCall: string;
 }): TeamsCountRead {
@@ -782,19 +704,11 @@ function teamsCountEvaluationSource(): string {
 }
 
 /**
- * Teams draws the People badge only while two or more are in the call: when
- * the last other person leaves, the badge goes rather than reading "1". Read as
- * unknown, that left the bot in an empty call until its hard cap (
- * a Teams meeting held in_call for hours after its only guest left). So a
- * missing badge, while the call is still up, means the bot is alone, but only
- * once this page has drawn a badge we could read: that proves the selector
- * matches this Teams build, so a renamed badge cannot read as an empty room
- * and end a live meeting.
- *
- * When the badge gives no number at all, the roster's count stands in for it
- * (`roster`, from teamsRosterCount; null when the roster has no answer either).
+ * Teams draws the People badge only while two or more are in the call, so a missing badge means the bot is
+ * alone, but only once this page has shown one we could read: a renamed badge must never read as an empty
+ * room. With no number at all, `roster` stands in (null when it has none either).
  */
-export function teamsParticipantCount(
+function teamsParticipantCount(
   read: TeamsCountRead,
   badgeSeen: boolean,
   roster: number | null = null,
@@ -809,37 +723,26 @@ export function teamsParticipantCount(
 }
 
 /**
- * What this page's roster reads have shown, for participantCount when the
- * People badge gives no number.
- *
- * The client a bot signed in to a Teams account joins through draws no badge
- * the selector above reads, so participantCount read unknown for the whole call
- * and the bot stayed in the empty room until its four-hour cap. a
- * 30-minute call held a bot, one of the box's three slots, for four hours, and
- * the updater's wait for idle bots timed out behind it. The roster scrape
- * (enumerateParticipants, every 30 s) does read that client: it counted that
- * room down to nobody, and across two days of live Teams calls (about 560
- * reads) it never read an empty room while anyone was in it.
+ * For participantCount when no badge can be read, as in the signed-in client: otherwise the bot stays in an
+ * empty room, holding its slot, until the cap.
  */
-export interface TeamsRosterState {
-  /** When the last good read finished (epoch ms). */
+interface TeamsRosterState {
+  /** Epoch ms. */
   at: number;
-  /** People other than the bot in the last good read. */
+  /** The bot not counted. */
   others: number;
-  /** Good reads in a row that named nobody but the bot. */
   emptyStreak: number;
-  /** A read on this page has named someone other than the bot. */
   namedOthers: boolean;
 }
 
-/** Empty roster reads in a row (30 s apart) before the bot counts as alone. */
-export const TEAMS_ROSTER_EMPTY_READS = 3;
-/** A roster read older than this (two and a half periods) says nothing about the room now. */
-export const TEAMS_ROSTER_FRESH_MS = 75_000;
+/** 30 s apart, before the bot counts as alone. */
+const TEAMS_ROSTER_EMPTY_READS = 3;
+/** Two and a half periods: older says nothing about the room now. */
+const TEAMS_ROSTER_FRESH_MS = 75_000;
 
 const teamsRosterStates = new WeakMap<Page, TeamsRosterState>();
 
-export function nextTeamsRosterState(
+function nextTeamsRosterState(
   prev: TeamsRosterState | undefined,
   others: number,
   now: number,
@@ -852,19 +755,17 @@ export function nextTeamsRosterState(
   };
 }
 
-/** Fold one good roster read into this page's state. Exported for the tests. */
-export function recordTeamsRosterRead(page: Page, others: number, now = Date.now()): void {
+/** Exported for the tests. */
+function recordTeamsRosterRead(page: Page, others: number, now = Date.now()): void {
   teamsRosterStates.set(page, nextTeamsRosterState(teamsRosterStates.get(page), others, now));
 }
 
 /**
- * The roster's count, the bot included, or null when it has no answer. An
- * empty roster means alone only once a read on this page has named someone
- * else, which proves the scrape matches this Teams build (a renamed list
- * cannot read as an empty room), and only after TEAMS_ROSTER_EMPTY_READS reads
- * in a row, so one read taken while the list redrew cannot end a live call.
+ * The bot included; null when there is no answer. Empty means alone only once a read on this page has named
+ * somebody else, which proves the list was read, and only after TEAMS_ROSTER_EMPTY_READS in a row, so one read
+ * during a redraw cannot end a live call.
  */
-export function teamsRosterCount(
+function teamsRosterCount(
   roster: TeamsRosterState | undefined,
   inCall: boolean,
   now: number,
@@ -875,7 +776,7 @@ export function teamsRosterCount(
   return roster.emptyStreak >= TEAMS_ROSTER_EMPTY_READS ? 1 : null;
 }
 
-export function parseTeamsParticipantCount(text: string | null): number | null {
+function parseTeamsParticipantCount(text: string | null): number | null {
   const value = text?.trim() ?? "";
   if (!/^\d+$/.test(value)) return null;
   const parsed = Number(value);
@@ -899,10 +800,8 @@ async function readTeamsSwitchState(
   const aria = await control.getAttribute("aria-checked").catch(() => null);
   if (aria === "true") return "on";
   if (aria === "false") return "off";
-  // Playwright's locator.isChecked() returns false for some non-input ARIA
-  // switches instead of rejecting. That would turn a missing/hydrating state
-  // into a false "off" reading. Only a native checkbox/radio owns a reliable
-  // boolean checked property; every other state-less control remains unknown.
+  // isChecked() returns false for some ARIA switches instead of rejecting. Only a native checkbox or radio gives
+  // a reliable answer; anything else stays unknown.
   const inputChecked = await control
     .evaluate<boolean | null>((element) =>
       element instanceof HTMLInputElement &&
@@ -913,16 +812,14 @@ async function readTeamsSwitchState(
     .catch(() => null);
   if (inputChecked === true) return "on";
   if (inputChecked === false) return "off";
-  // Custom switches sometimes mirror state in a literal checked attribute.
-  // Native inputs were handled above because their attribute is only the
-  // default state and can disagree with the live checked property.
+  // Only for custom switches: a native input's attribute is its default, not its live state.
   const checked = await control.getAttribute("checked").catch(() => null);
   if (checked === "true" || checked === "checked" || checked === "") return "on";
   if (checked === "false") return "off";
   return "unknown";
 }
 
-export async function driveTeamsSwitchOff(
+async function driveTeamsSwitchOff(
   page: Page,
   selector: string,
 ): Promise<boolean> {
@@ -940,12 +837,10 @@ export async function driveTeamsSwitchOff(
 }
 
 /**
- * An absent mute control is safe only when the browser itself proves there is
- * no microphone it could publish. Prefer the native prototype method so this
- * check sees enumeration failures hidden by the virtual-camera device wrapper;
- * any missing API, rejection or malformed result stays fail-closed.
+ * A missing mute control is safe only when the browser proves there is no microphone. Use the native prototype
+ * method, because the virtual camera wraps the other and hides failures. Any error fails closed.
  */
-export async function readTeamsHasNoAudioInputs(_unused: null): Promise<boolean> {
+async function readTeamsHasNoAudioInputs(_unused: null): Promise<boolean> {
   try {
     const mediaDevices = navigator.mediaDevices;
     if (!mediaDevices) return false;
@@ -970,13 +865,10 @@ export async function readTeamsHasNoAudioInputs(_unused: null): Promise<boolean>
 }
 
 /**
- * Make the signed-in client's video-effects manager report no effect, so its
- * camera path skips the effects pipeline and hands the track straight to the
- * sender. Same reach as attendee's Teams bot (disableVideoEffects): the active
- * call is found through Teams' own debug handles. Returns whether the manager
- * was found and patched; a client that moved it reads false, not an error.
+ * Makes the video-effects manager report no effect, so the camera goes straight to the sender. False when the
+ * manager is not found.
  */
-export function disableTeamsVideoEffects(_unused: null): { patched: boolean; wasEnabled: boolean | null } {
+function disableTeamsVideoEffects(_unused: null): { patched: boolean; wasEnabled: boolean | null } {
   try {
     const w = window as unknown as {
       callingDebug?: { observableCall?: unknown };
@@ -990,7 +882,7 @@ export function disableTeamsVideoEffects(_unused: null): { patched: boolean; was
     } | null)?.mediaAgent?.deviceManager?.effectsManagerInternal?.videoEffectManager;
     if (!vem) return { patched: false, wasEnabled: null };
     if (vem.__cfxEffectsOff) return { patched: true, wasEnabled: null };
-    // A getter on the manager, not a method: read it, then shadow it.
+    // A getter on the manager, not a method.
     const probe = vem.isEffectEnabled;
     const wasEnabled = typeof probe === "boolean" ? probe : null;
     Object.defineProperty(vem, "isEffectEnabled", {
@@ -1020,15 +912,7 @@ async function teamsHasNoAudioInputs(page: Page): Promise<boolean> {
     .catch(() => false);
 }
 
-/**
- * Read the switch until it reaches `target`, the control goes away, or the
- * budget runs out — the answer being whatever it settled on.
- *
- * Returns as soon as the target is reached, so the budget is a ceiling and not
- * a delay: a switch Teams commits optimistically costs one read, exactly as
- * before. "absent" ends the wait because a control that is gone will never
- * reach any state, and the callers already have an answer for it.
- */
+/** Returns as soon as the target is reached. "absent" ends the wait: a control that is gone reaches no state. */
 async function settleTeamsSwitch(
   page: Page,
   selector: string,
@@ -1045,17 +929,10 @@ async function settleTeamsSwitch(
 }
 
 /**
- * Drive the camera toward its requested UI state and report only a verified
- * result. Enabling succeeds only when Teams subsequently reports ON; virtual
- * camera safety and avatar degradation are handled separately by the caller.
- *
- * Each click is followed by a SETTLE (see TEAMS_SWITCH_SETTLE_MS), never by a
- * same-tick re-read: the second click exists to recover a click Teams dropped,
- * and it can only tell the difference once the first one has had time to land.
- * `settleMs` is that budget, a parameter solely so the unit tests can model a
- * slow toggle without spending real seconds on it.
+ * On only when Teams then reports it. Every click is followed by a settle, never an immediate read: a second
+ * click is for one Teams dropped. `settleMs` is a parameter for the tests.
  */
-export async function driveTeamsCamera(
+async function driveTeamsCamera(
   page: Page,
   cameraEnabled: boolean,
   virtualCameraReady: boolean,
@@ -1074,8 +951,7 @@ export async function driveTeamsCamera(
         state = await settleTeamsSwitch(page, CAMERA_SELECTOR, "on", settleMs);
       }
     }
-    // Never blind-click an unknown switch merely to force the branded tile,
-    // and never claim the camera is enabled unless Teams verifies it.
+    // Never click an unknown switch blindly, and never claim the camera is on unless Teams says so.
     return state === "on";
   }
 
@@ -1091,12 +967,10 @@ export async function driveTeamsCamera(
 }
 
 /**
- * Joining with the camera still off is safe only when the requested camera is
- * backed by the page-level virtual patch; Teams then degrades to an avatar
- * instead of exposing a real device. Keep that safety decision distinct from
- * driveTeamsCamera's verified-state result.
+ * Joining with the camera off is safe only when the page's virtual camera is live: Teams then shows an avatar,
+ * never a real device.
  */
-export function teamsCameraSafeToJoin(
+function teamsCameraSafeToJoin(
   cameraStateReady: boolean,
   cameraEnabled: boolean,
   virtualCameraReady: boolean,
@@ -1105,20 +979,9 @@ export function teamsCameraSafeToJoin(
 }
 
 /**
- * The branded tile's bounded wait, as a decision over the clock the join loop
- * keeps. Safety is not in scope here — `teamsCameraSafeToJoin` owns that, and
- * this can only ever DELAY a join it has already called safe.
- *
- * The problem it solves: joining camera-off is safe, so the fail-open arm above
- * says yes on the very first pass — before Teams has had a chance to commit the
- * toggle we just clicked. That threw the tile away for the whole call, because
- * nothing turns the camera on again once the bot is in. So hold briefly, then
- * go in regardless and let the caller say what was lost.
- *
- * `pendingSince` is anchored ONCE and never rearmed: `cameraMissing` is
- * re-derived each pass from a live page call, and a rearming clock would let
- * one flap of it hold the join open until the ten-minute deadline — trading a
- * missing tile for a missing bot, which is the worse failure by far.
+ * Can only delay a join `teamsCameraSafeToJoin` already allows. `pendingSince` is set once and never again: a
+ * flapping reading must not hold the join open until the deadline, because a missing bot is worse than a
+ * missing tile.
  */
 export function teamsCameraWait(
   cameraMissing: boolean,
@@ -1133,10 +996,8 @@ export function teamsCameraWait(
 }
 
 /**
- * Bypass Teams' pointer-intercepting hydration shroud without weakening the
- * prejoin safety gate. The caller has already re-verified the disclosed name,
- * microphone and virtual-camera state; this accepts only Teams' canonical,
- * connected, enabled Join button.
+ * For the invisible layer over the Join button. The caller has just checked the name, microphone and camera
+ * again.
  */
 export async function domClickVerifiedTeamsJoin(
   button: Locator,
@@ -1177,11 +1038,10 @@ interface TeamsEndStateConfig {
   phrases: string[];
 }
 
-/** Closure-free, deliberately narrow post-call reader. */
-export function readTeamsEndState(cfg: TeamsEndStateConfig): boolean {
+/** Runs in the page. Narrow on purpose. */
+function readTeamsEndState(cfg: TeamsEndStateConfig): boolean {
   if (document.querySelector(cfg.selector)) return true;
-  // Chat/captions can contain phrases such as "Call ended" while the meeting
-  // is live. Text is terminal only after every strong in-call marker is gone.
+  // "Call ended" can be said in chat or captions, so text counts only once no in-call marker is left.
   if (document.querySelector(cfg.inCallSelector)) return false;
   const text = document.body?.innerText || document.body?.textContent || "";
   return cfg.phrases.some((phrase) => text.includes(phrase));
@@ -1235,8 +1095,8 @@ const TEAMS_PARTICIPANT_SELECTORS: TeamsParticipantSelectors = {
   captionAuthors: '[data-tid="author"]',
 };
 
-/** Closure-free Teams roster/stage/caption union. */
-export function readTeamsParticipantNames(
+/** Runs in the page: no closures. */
+function readTeamsParticipantNames(
   cfg: TeamsParticipantSelectors,
 ): string[] {
   const output: string[] = [];
@@ -1283,7 +1143,7 @@ async function enumerateTeamsParticipants(page: Page): Promise<string[]> {
         await rosterButton.click({ timeout: 1_000 });
         openedByUs = true;
       } catch {
-        /* stage/caption fallbacks still work */
+        /* The stage and caption fallbacks still work. */
       }
     }
     if (openedByUs) {
@@ -1301,13 +1161,11 @@ async function enumerateTeamsParticipants(page: Page): Promise<string[]> {
         .catch(() => false);
       if (!closed) await page.keyboard.press("Escape").catch(() => {});
     }
-    // A read that failed is no read: it must not count toward an empty room.
+    // A failed read must not count toward an empty room.
     if (raw === null) return [];
 
-    // Every name the bot can show under: the typed name on a guest join, and
-    // on a signed-in join the account's own display name (BOT_ACCOUNT_NAME, in
-    // SELF_NAMES), the same set the attendance stream drops (real.ts). A bot
-    // counted as its own attendee is never alone, so it never leaves.
+    // Every name the bot can show under (SELF_NAMES), the same set real.ts drops. A bot counted as its own
+    // attendee never leaves.
     const self = new Set(
       [...SELF_NAMES, teamsBotNames.get(page) || BOT_NAME].map(comparableName),
     );
@@ -1330,7 +1188,7 @@ async function enumerateTeamsParticipants(page: Page): Promise<string[]> {
 }
 
 function comparableName(value: string): string {
-  // At most 256 characters: the pattern below is quadratic on a long name.
+  // At most 256 characters: the pattern below is quadratic.
   return value
     .slice(0, 256)
     .toLowerCase()
@@ -1392,14 +1250,8 @@ async function openTeamsChatPanel(page: Page): Promise<OpenChatResult> {
     return (await teamsChatDisabled(page)) ? "disabled" : "opened";
   }
 
-  // The composer wasn't found — try to open it BEFORE concluding anything from
-  // CHAT_PANEL_SELECTOR. That selector's `[role="log"]` fallback is generic
-  // enough to match some other live region Teams tags the same way (live
-  // captions are a common one, and this bot turns those on for every call —
-  // see enableCaptions). Checking it first — as an earlier version of this
-  // function did — meant a caption region satisfying it read as "chat is
-  // disabled" on the very first poll, before the toggle was ever clicked, and
-  // readChat/sendChat never worked for the rest of the call.
+  // Try to open the composer first. CHAT_PANEL_SELECTOR is generic enough to match the live captions, which
+  // would read as "chat is disabled" before the toggle was ever clicked.
   const panel = page.locator(CHAT_PANEL_SELECTOR).first();
   await wakeToolbar(page);
   const toggle = page
@@ -1411,9 +1263,7 @@ async function openTeamsChatPanel(page: Page): Promise<OpenChatResult> {
     .first();
   let clicked = false;
   if (await toggle.isVisible({ timeout: 800 }).catch(() => false)) {
-    // "Hide conversation" means Teams already believes the panel is open —
-    // clicking it would close a panel that's merely slow to render its
-    // composer, not reveal one. Leave it alone and just wait a beat instead.
+    // "Hide conversation" means the panel is open but slow to draw: a click would close it.
     const label = (await toggle.getAttribute("aria-label").catch(() => null)) || "";
     if (!/hide conversation/i.test(label)) {
       try {
@@ -1430,10 +1280,7 @@ async function openTeamsChatPanel(page: Page): Promise<OpenChatResult> {
     .catch(() => false);
   if (inputReady) return (await teamsChatDisabled(page)) ? "disabled" : "opened";
 
-  // Composer never appeared, whether or not a toggle click landed. NOW a
-  // generic message-pane sighting is read as a genuinely read-only/disabled
-  // chat (Teams omits the composer without its usual "chat disabled" sentence)
-  // rather than as a reason to skip trying to open it in the first place.
+  // The composer never appeared, so only now does a message pane mean chat is read-only.
   if (await panel.isVisible({ timeout: 500 }).catch(() => false)) {
     return "disabled";
   }
@@ -1465,8 +1312,8 @@ interface TeamsChatSelectors {
   metadata: string;
 }
 
-export interface TeamsChatBody {
-  /** Stable DOM identity when Teams exposes one; text fallback otherwise. */
+interface TeamsChatBody {
+  /** The page's own id when there is one, else the text. */
   id: string;
   text: string;
   leadingMention: string | null;
@@ -1480,8 +1327,7 @@ const TEAMS_CHAT_SELECTORS: TeamsChatSelectors = {
     '[data-tid="messageBodyContent"], [data-tid="messageContent"], ' +
     '[data-tid="message-body"], [data-tid="message-content"], [data-message-content], ' +
     '[id^="content-message-body"], [id^="message-body-"] [id^="content-"]',
-  // Teams' current rendered DOM uses the Skype schema marker. Microsoft
-  // Graph's canonical chat body format uses <at id="…"> for the same token.
+  // Teams' page uses a Skype schema marker; Graph's chat format uses <at id="…"> for the same thing.
   mentions:
     'at[id], [data-lpc-hover-target-id][aria-label^="Mentioned "], ' +
     '[itemtype="mention"], [itemtype*="schema.skype.com/Mention"]',
@@ -1492,13 +1338,11 @@ const TEAMS_CHAT_SELECTORS: TeamsChatSelectors = {
     '[data-tid*="timestamp"], [data-tid="message-status"], time, [aria-hidden="true"]',
 };
 
-/** Closure-free message-body reader: never treats author/time metadata as commands. */
-export function readTeamsChatBodies(cfg: TeamsChatSelectors): TeamsChatBody[] {
+/** Runs in the page. Never reads author or time metadata as commands. */
+function readTeamsChatBodies(cfg: TeamsChatSelectors): TeamsChatBody[] {
   const bodies: TeamsChatBody[] = [];
   for (const element of Array.from(document.querySelectorAll(cfg.bodies))) {
-    // Prefer the innermost known content node. Current Teams can wrap a clean
-    // message-body node in an accessibility heading that also contains
-    // visually-hidden "by <author>" text.
+    // The innermost node: Teams can wrap it in a heading that also holds hidden "by <author>" text.
     if (element.querySelector(cfg.bodies)) continue;
 
     const excluded = (node: Node): boolean => {
@@ -1554,10 +1398,8 @@ export function readTeamsChatBodies(cfg: TeamsChatSelectors): TeamsChatBody[] {
     const text = collectText();
     if (!text) continue;
 
-    // data-mid is absent while some Teams clients hydrate a message, but the
-    // content node's id is already stable. Keying by that identity lets a user
-    // send the same command twice without replaying every old rendered row on
-    // each 2-second poll. The text fallback preserves older generic shapes.
+    // data-mid is missing while a message loads, but the content node's id is stable. Keyed by it, the same
+    // command can be sent twice without replaying old rows.
     const container = element.closest('[data-tid="chat-pane-message"]');
     const domId =
       element.id ||
@@ -1577,9 +1419,8 @@ export function readTeamsChatBodies(cfg: TeamsChatSelectors): TeamsChatBody[] {
       const token = wrapper && element.contains(wrapper) ? wrapper : mention;
       if (checkedMentions.has(token) || excluded(token)) continue;
       checkedMentions.add(token);
-      // A mention later in a sentence is ordinary message content. Ignore
-      // whitespace and the invisible editor fillers Teams places before a
-      // leading mention, but no visible text.
+      // Only a leading mention counts: ignore whitespace and Teams' invisible fillers before it, but no visible
+      // text.
       if (textBefore(token).replace(/[\s\u200B-\u200D\u2060\uFEFF]/g, "")) {
         continue;
       }
@@ -1601,12 +1442,10 @@ export function readTeamsChatBodies(cfg: TeamsChatSelectors): TeamsChatBody[] {
 }
 
 /**
- * Teams replaces a typed @arctic token with a participant mention whose text
- * is the bot's display name (for example "Arctic Notetaker (Guest)"). Restore
- * the platform-neutral command token only when that structural leading mention
- * names this bot; ordinary text containing the display name is never promoted.
+ * Teams turns a typed @arctic into a mention of the bot's display name. Put the command word back only when a
+ * leading mention names this bot, never for ordinary text with that name.
  */
-export function normalizeTeamsChatBody(
+function normalizeTeamsChatBody(
   body: TeamsChatBody,
   botName: string,
 ): string {
@@ -1615,9 +1454,7 @@ export function normalizeTeamsChatBody(
     value.toLowerCase().replace(/\s+/g, " ").trim();
   const expected = identity(botName);
   const mentioned = identity(body.leadingMention || "");
-  // Teams decorates anonymous/external participants differently across the
-  // consumer and enterprise clients. These are platform trust labels, not part
-  // of the disclosed bot name, so all three still identify this exact bot.
+  // Trust labels Teams adds to guests, not part of the bot's name.
   const undecoratedMention = mentioned.replace(
     /\s+\((?:guest|external|unverified)\)$/,
     "",

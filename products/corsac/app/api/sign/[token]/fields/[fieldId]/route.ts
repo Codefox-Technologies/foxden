@@ -11,11 +11,9 @@ import { db } from "@/lib/db/client";
 import { MAX_FIELD_VALUE_CHARS } from "@/lib/documents/field-types";
 
 /**
- * strict(): an unknown key is a loud 422 rather than a silent drop — a
- * mistyped `signatureMode` must not quietly become a "draw" adoption in the
- * evidence. The `.max()` is a cheap outer bound so an oversized body is
- * refused before it reaches a transaction; insertField enforces the same cap
- * for every other caller.
+ * strict(): a mistyped `signatureMode` must be a 422, not quietly become a "draw" adoption in the evidence.
+ * The `.max()` refuses an oversized body before a transaction; insertField enforces the same cap for every
+ * other caller.
  */
 const insertSchema = z
   .object({
@@ -24,7 +22,6 @@ const insertSchema = z
       .string()
       .max(MAX_SIGNATURE_BASE64_CHARS, "Signature image is larger than 200 KB")
       .optional(),
-    // Every way the adoption dialog makes a mark, for initials as for a signature.
     signatureMode: z.enum(["type", "draw", "upload"]).optional(),
     // Keep the inline mark for later documents, or apply the one already kept.
     remember: z.boolean().optional(),

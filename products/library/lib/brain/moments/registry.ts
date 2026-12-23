@@ -1,12 +1,8 @@
 /**
- * Moments (H11): the brain hearing the suite's events. One moment per event kind, each an option of
- * the brain's `moments` part, off where no admin chose, whatever the part's own default; an organisation made from
- * starts with each chosen on (../automatic.ts). A moment's handler
- * runs in the delivery lane (./dispatch.ts), reads the state again (an event is a hint, never the state) and acts
- * through Library's own rights.
- *
- * Adding a moment: an entry here with its handler, its words, and the product it needs linked; its event type in
- * `SUITE_EVENT_CATALOGUE` first. What it files it must be able to withdraw by its own record, never by its words.
+ * One moment per event kind, off where no admin chose, whatever the part's own default (a new organisation
+ * starts with them on, ../automatic.ts). A handler reads the state again, since an event is a hint, and
+ * acts through Library's own rights. What a moment files it must be able to withdraw by its own record,
+ * never by its words. A new one needs its event type in `SUITE_EVENT_CATALOGUE` first.
  */
 import type { SuiteEventType } from "@codefox/shared/contracts/suite-events.ts";
 import { capePeer, corsac, fennecPeer, type Env } from "@/lib/config/env";
@@ -16,19 +12,15 @@ export const MOMENT_IDS = ["corsac-signed", "fennec-stage", "cape-calls"] as con
 export type MomentId = (typeof MOMENT_IDS)[number];
 
 export interface MomentInfo {
-  /** The suite event it hears: one moment per event kind. */
   type: SuiteEventType;
-  /** What a screen calls it. */
   name: string;
-  /** One sentence: what it does, in the organisation's words for its spaces. */
   what: (w: BrainWords) => string;
   /** Who reads what it files, said where it is switched on: never less than what happens. */
   reads: (w: BrainWords) => string | null;
-  /** The product it reads from, as a screen names it, and whether Library is linked to it on this box. */
   needs: { product: string; linked: (e: Env) => boolean; words: string };
   /**
-   * The event that takes back what it filed, heard whatever the switch says while anything it filed is held (a
-   * deletion is never switched off): `cape.call.deleted` for phone calls (./cape.ts).
+   * Heard whatever the switch says while anything the moment filed is held: a deletion is never switched
+   * off.
    */
   withdrawnBy?: SuiteEventType;
 }

@@ -14,23 +14,17 @@ import { MoveWithinDialog } from "./MoveWithin";
 import { placesOf } from "./move-places";
 import type { SpaceTreeNode } from "./SpaceTree";
 
-/** What a space's list may do to its picked pages: the edit right's actions, and where they may move. */
 export interface PagesBulkOptions {
-  /** The space the list is of: where a row's "New page inside" makes its page. */
   spaceId: string;
-  /** How long the trash keeps a page (`TRASH_DAYS`). */
   trashDays: number;
-  /** The other spaces this person may add pages to, grouped as the move screen groups them; a client's says who can open a page there. */
   moveTo: Array<{ id: string; name: string; group: string; audience: string | null }>;
 }
 
 const pages = (n: number) => (n === 1 ? "1 page" : `${n} pages`);
 
 /**
- * A space's page list's pick (den canon v9, 7.5): Move to the trash, with one Undo for the batch, as the page's own
- * Move to trash offers for one (PageControls.tsx), Move within this space (into a folder, or to the top), and Move to
- * another space, as the page's move screen does it for one. A page inside a picked page goes with it, so each action
- * sends only the top of the pick. Without `options` (no edit right, a mirror, a folder's page) it is the plain card.
+ * A page inside a picked page goes with it, so each action sends only the top of the pick. Without
+ * `options` (no edit right, a mirror, a folder's page) it is the plain card.
  */
 export function PagesBulk({ options, ...props }: { options?: PagesBulkOptions; nodes: readonly SpaceTreeNode[]; eligible: readonly string[]; spaceName: string; className: string; children: ReactNode }) {
   return options ? <Picking options={options} {...props} /> : <div className={props.className}>{props.children}</div>;
@@ -44,14 +38,11 @@ function Picking({ options, nodes, eligible, spaceName, className, children }: {
   const [placing, setPlacing] = useState<string[] | null>(null);
   const byId = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
 
-  // Whether any page above `id` is one of `among`.
   const below = (id: string, among: (id: string) => boolean) => {
     for (let p = byId.get(id)?.parentId; p; p = byId.get(p)?.parentId) if (among(p)) return true;
     return false;
   };
-  // The top of the pick: a page with no picked page above it.
   const tops = () => [...selection.picked].filter((id) => !below(id, selection.has));
-  // How many pages sit under these, at any depth.
   const under = (ids: string[]) => {
     const roots = new Set(ids);
     return nodes.filter((n) => below(n.id, (p) => roots.has(p))).length;
@@ -89,7 +80,7 @@ function Picking({ options, nodes, eligible, spaceName, className, children }: {
     const to = options.moveTo.find((s) => s.id === form.get("spaceId"));
     if (!to) return;
     // Into another party's space (a client's), the move asks first and names who can open them there, as the move
-    // screen does for one page (den gate G6).
+    // screen does for one page.
     const n = tops();
     if (to.audience && !(await confirm({ title: n.length === 1 ? `Move ${title(n)} into ${to.name}?` : `Move ${pages(n.length)} into ${to.name}?`, message: to.audience.replace(" it there", n.length === 1 ? " it there" : " them there"), confirmLabel: "Move", tone: "primary" }))) return;
     // Leaving the history behind deletes every earlier version for good, so it asks first (the box starts ticked).
@@ -99,7 +90,6 @@ function Picking({ options, nodes, eligible, spaceName, className, children }: {
     try {
       done = await moveManyToSpaceAction(tops(), to.id, withHistory);
     } catch (err) {
-      // Offline or a 500: the dialog stays open on what was chosen, to try again.
       return void toastError("Could not move the pages.", err);
     }
     setMoving(false);
@@ -164,8 +154,6 @@ function Picking({ options, nodes, eligible, spaceName, className, children }: {
               <span>Bring their history</span>
             </label>
             <p className="fx-hint">Without it, only each page&apos;s latest version moves, and the earlier ones are deleted for good.</p>
-            {/* A key is its space's name for a page (0047): it never travels to another space. Most pages have none, so
-                it is said as a condition, in the words of the page's own Page key dialog. */}
             <p className="fx-hint">If one of them has a page key, the key stays in this space: a tool that saves by it will start a new page here.</p>
             <DialogFooter>
               <button type="submit" className="fx-btn fx-btn-primary">Move</button>

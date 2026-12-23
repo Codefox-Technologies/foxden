@@ -8,7 +8,7 @@ import type { LinkEnd } from "@/lib/links/queries";
 import { count } from "@/lib/ops/counters";
 import { getPage } from "@/lib/pages/queries";
 import { canEditPages, type Viewer } from "@/lib/spaces/access";
-import { buildContext, type ModelRequest, type Passage } from "./context";
+import { attr, buildContext, type ModelRequest, type Passage } from "./context";
 import { ASK_FAILURE_WORDS, ASK_WORDS, askUnavailable } from "./limits";
 import { beginAsk, finishAsk } from "./log";
 import { retrieve } from "./retrieve";
@@ -31,7 +31,7 @@ import { retrieve } from "./retrieve";
  */
 export const MAX_BRIEF_CHARS = 1000;
 
-export type DraftRefusal = "ai-off" | "switched-off" | "page" | "too-many" | "limited" | "unavailable" | "invalid";
+type DraftRefusal = "ai-off" | "switched-off" | "page" | "too-many" | "limited" | "unavailable" | "invalid";
 
 export type DraftResult =
   | { type: "draft"; markdown: string; reading: LinkEnd[]; /** The model stopped at its ceiling: the end of the page is missing, and the note says so. */ cutOff: boolean }
@@ -45,10 +45,8 @@ export interface DraftDeps {
 
 const refused = (reason: DraftRefusal, message: string): DraftResult => ({ type: "refused", reason, message });
 
-const attr = (s: string) => s.replace(/[&"<>]/g, (c) => ({ "&": "&amp;", '"': "&quot;", "<": "&lt;", ">": "&gt;" })[c]!);
-
 /** The draft, on `best`: the page's title, where it lives, the brief, and the passages the library holds near it. No schema: the answer is the page. */
-export function draftRequest(page: { title: string; space: string }, brief: string, passages: Passage[]): Omit<ModelRequest, "schema"> {
+function draftRequest(page: { title: string; space: string }, brief: string, passages: Passage[]): Omit<ModelRequest, "schema"> {
   const body = passages.map((p) => `<passage n="${p.n}" page="${attr(p.page.title)}" space="${attr(p.page.space.name)}">\n${p.text}\n</passage>`).join("\n\n");
   return {
     system:
@@ -67,7 +65,7 @@ export function draftRequest(page: { title: string; space: string }, brief: stri
  * The page the model wrote, or null for none. A cut-off page may stop inside a fenced block, which would swallow
  * whatever its editor types after it, so an open fence is closed.
  */
-export function readDraft(reply: string, cutOff: boolean): string | null {
+function readDraft(reply: string, cutOff: boolean): string | null {
   const page = plainAnswer(reply, "markdown");
   if (!page) return null;
   if (!cutOff) return page;
@@ -80,7 +78,7 @@ export function readDraft(reply: string, cutOff: boolean): string | null {
 }
 
 /** The note a draft opens with: who wrote it, from what, and when; and, of one that stopped at its length, that it did. A callout, so it reads as a note and is one click to delete. */
-export const draftNote = (brief: string, at: Date, cutOff = false) =>
+const draftNote = (brief: string, at: Date, cutOff = false) =>
   `> [!note]\n> Drafted by AI on ${formatDate(at)} from the brief: "${brief.replace(/\s+/g, " ").replace(/"/g, "'")}". ${cutOff ? "It reached its length limit and stops short: the end of the page is missing. " : ""}Check it before relying on it, then delete this note.`;
 
 export async function draft(db: DbOrTx, asker: Viewer, input: { pageId: string; brief: string }, deps: DraftDeps = {}): Promise<DraftResult> {

@@ -3,15 +3,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { newId } from "@/common/ids";
 
 /**
- * Suite sign-out, end to end against a real database (amendment S3 of `docs/assertion-contract.md`).
- *
- * One person, two browsers. Browser A signs into Pampas and Corsac (Corsac at two addresses: two clients for
- * one app), browser B into Pampas. Signing browser A out must tell every address A reached, with A's `sid`, in
- * tokens the SHARED verifier accepts; must burn a sign-in A had not finished; and must not tell anything about
- * browser B. No Admin session is involved: the browser's suite id outlives Admin's 12-hour session, which is
- * what lets a sign-out today reach yesterday's sign-ins.
- *
- * Requires migrations already applied to TEST_DATABASE_URL.
+ * Signing browser A out must tell every address A reached, with A's `sid`, in tokens the SHARED verifier
+ * accepts; must burn a sign-in A had not finished; and must tell nothing about browser B. No Admin session is
+ * involved: the browser's suite id outlives it.
  */
 
 function pkce(): { verifier: string; challenge: string } {
@@ -149,8 +143,14 @@ describe("suite sign-out", () => {
       const cross = await shared.createLogoutTokenVerifier({ issuer: ISSUER, appId: other, fetchImpl: jwksFetch })(post.token);
       expect(cross).toEqual({ ok: false, code: "aud_mismatch" });
     }
-    // Browser B's sid was named in none of them.
     expect(posts.some((p) => p.token.includes(sidB))).toBe(false);
+  });
+
+  it("ends the browser's suite session for reads as the person: a signed-out sid is never presence again (the studio review's finding 18)", async () => {
+    await logout.signOutSid(db, sidA, recorder());
+    const ended = await sql`SELECT sid FROM suite_sessions_ended WHERE sid = ${sidA}`;
+    expect(ended.map((r) => r.sid)).toEqual([sidA]);
+    expect((await sql`SELECT sid FROM suite_sessions_ended WHERE sid = ${sidB}`).length).toBe(0);
   });
 
   it("burns a sign-in that browser had not finished, so it cannot land after the sign-out", async () => {
@@ -159,7 +159,6 @@ describe("suite sign-out", () => {
     await logout.signOutSid(db, sidA, recorder());
     const late = await issuance.redeemCode(db, { code, codeVerifier: verifier, clientId: clients.pampas.id });
     expect(late).toEqual({ ok: false, code: "code_replayed" });
-    // Browser B signs in as before.
     expect((await signIn("pampas", sidB)).sid).toBe(sidB);
   });
 

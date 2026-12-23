@@ -1,10 +1,9 @@
 /**
- * The producer half of the MCP audit rail: flush a product's outbox to admin, and apply admin's
- * directive stream. Products own the outbox and directive-state tables; this module stays off
- * the request path (the dispatcher reads state itself and calls {@link shouldRefuseMcpCall}).
+ * The producer half of the MCP audit rail. Never on the request path: products own the outbox and directive
+ * tables, and the dispatcher reads its state and calls {@link shouldRefuseMcpCall}.
  */
 
-import { SIGNATURE_HEADER, signBody, signedBodyPayload } from "./hmac.ts";
+import { SIGNATURE_HEADER, signBody } from "./hmac.ts";
 import {
   FEED_HTTP_TIMEOUT_MS,
   TIMESTAMP_HEADER,
@@ -22,6 +21,8 @@ import {
   type McpDirective,
   type McpEventBatch,
 } from "./mcp-events.ts";
+import { toolCallsTell, toolSwitches } from "../suite/to-admin-messages.ts";
+import { tellAdmin } from "../suite/to-admin.ts";
 
 export interface OutboxRow {
   id: string;
@@ -74,22 +75,11 @@ export function createMcpEventProducer(config: ProducerConfig) {
   /** One signed POST of these rows. A refusal of the content is told apart from a failure of the delivery. */
   async function send(rows: OutboxRow[]): Promise<SendOutcome> {
     const batch: McpEventBatch = { v: MCP_EVENT_VERSION, events: rows.map((r) => r.event) };
-    const body = JSON.stringify(batch);
-    const timestamp = Math.floor(now().getTime() / 1000).toString();
 
     let response: Response;
     try {
-      response = await fetchImpl(`${origin}/api/mcp/events`, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          accept: "application/json",
-          [TIMESTAMP_HEADER]: timestamp,
-          [SIGNATURE_HEADER]: signBody(signedBodyPayload(timestamp, body), secret),
-        },
-        body,
-        signal: AbortSignal.timeout(timeoutMs),
-      });
+      const signal = AbortSignal.timeout(timeoutMs);
+      response = await tellAdmin(toolCallsTell, batch, { app, origin, secret, signal, now, fetchImpl });
     } catch (error) {
       return { kind: "failed", error: error instanceof Error ? error.message : String(error) };
     }
@@ -107,8 +97,8 @@ export function createMcpEventProducer(config: ProducerConfig) {
     let error: string | undefined;
     const note = (message: string) => void (error ??= message);
 
-    // A row for another app cannot be delivered under this secret: it stays in the outbox with its failure recorded
-    // and the rest are posted, so it cannot hold them back.
+    // A row for another app cannot be delivered under this secret: it stays in the outbox with its failure recorded,
+    // and the rest are posted.
     const mine = rows.filter((r) => r.event.app === app);
     const foreign = rows.filter((r) => r.event.app !== app);
     if (foreign.length > 0) {
@@ -118,8 +108,8 @@ export function createMcpEventProducer(config: ProducerConfig) {
     }
     if (mine.length === 0) return { ok: false, posted: 0, idle: false, error };
 
-    // A refused batch is halved to find the rows Admin will not take, and the rest are posted. Nothing is dropped:
-    // a refused row stays pending with its failure recorded, because a growing outbox is visible and a lost batch is not.
+    // A refused batch is halved to find the rows Admin will not take. Nothing is dropped: a growing outbox is visible,
+    // a lost batch is not.
     const result = await postIsolating(mine, send);
     if (result.accepted.length > 0) await store.markPosted(ids(result.accepted));
     for (const group of [...result.refused, ...result.failed]) {
@@ -185,7 +175,8 @@ export function createMcpDirectiveApplier(config: ApplierConfig) {
 
     let response: Response;
     try {
-      response = await fetchImpl(`${origin}${path}`, {
+      const signal = AbortSignal.timeout(timeoutMs);
+      response = await tellAdmin(toolSwitches, { since }, { app, origin, secret, signal, now, fetchImpl }, () => fetchImpl(`${origin}${path}`, {
         method: "GET",
         headers: {
           accept: "application/json",
@@ -193,8 +184,8 @@ export function createMcpDirectiveApplier(config: ApplierConfig) {
           [SIGNATURE_HEADER]: signBody(feedSigningPayload(timestamp, path), secret),
         },
         cache: "no-store",
-        signal: AbortSignal.timeout(timeoutMs),
-      });
+        signal,
+      }));
     } catch (error) {
       return fail(error instanceof Error ? error.message : String(error));
     }

@@ -21,11 +21,8 @@ export function hashPassword(pw: string): Promise<string> {
 }
 
 /**
- * Checks `pw` against a stored hash. Every new hash is argon2id; the one legacy
- * format still accepted is Culpeo's `scrypt$N$r$p$salt$digest`, written before
- * it joined this module, so its existing staff keep signing in. A caller that
- * sees `passwordNeedsRehash` true after a successful check re-hashes, and the
- * legacy format drains away one sign-in at a time.
+ * New hashes are argon2id; Culpeo's older `scrypt$N$r$p$salt$digest` is still accepted. A caller re-hashes when
+ * `passwordNeedsRehash` is true after a successful check.
  */
 export function verifyPassword(hashed: string, pw: string): Promise<boolean> {
   if (hashed.startsWith("scrypt$")) return verifyLegacyScrypt(hashed, pw);

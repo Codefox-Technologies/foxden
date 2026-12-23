@@ -12,10 +12,6 @@ export function captchaKeys(env: Record<string, string | undefined> = process.en
   return siteKey && secret ? { siteKey, secret } : null;
 }
 
-// What the page may see: the public site key, or null when the check is off.
-// Hostnames a token may come from: COMMUNICATIONS_TURNSTILE_HOSTNAMES (comma-separated) when set, else BASE_URL's
-// host. The widget always runs on the instance's own origin (the hosted page, or the widget's iframe), never on a
-// customer's site, so one host is the normal answer.
 export function captchaHostnames(env: Record<string, string | undefined> = process.env): string[] {
   const listed = (env.COMMUNICATIONS_TURNSTILE_HOSTNAMES ?? "").split(",").map((host) => host.trim().toLowerCase()).filter(Boolean);
   if (listed.length) return listed;

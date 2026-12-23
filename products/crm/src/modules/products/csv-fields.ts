@@ -1,7 +1,6 @@
 /**
- * The catalogue import's columns and their words, apart from the import itself: the import wizard is a client component, and
- * `./csv` reaches the database, the job queue and, through them, server-only modules a browser bundle cannot
- * hold (a build fails on them).
+ * Apart from the import itself: the wizard is a client component, and `./csv` reaches the database and
+ * server-only modules, which fail a browser bundle.
  */
 export type ProductCsvField = "sku" | "name" | "description" | "unit" | "price" | "skip";
 

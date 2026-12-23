@@ -1,14 +1,8 @@
 import { randomBytes } from "node:crypto";
 
 /**
- * `randomId(length, alphabet?)`: `length` characters drawn uniformly from
- * `alphabet` with node:crypto, by rejection sampling. It replaces nanoid's
- * `nanoid(length)` and `customAlphabet(alphabet, length)()` and keeps their
- * distribution, so an id or token already stored or sitting in a link keeps
- * its alphabet and length. Dependency-free (node:crypto only).
- *
- * The default alphabet is nanoid's own URL alphabet (64 characters, so the
- * default length of 21 matches `nanoid()`).
+ * `length` characters drawn uniformly by rejection sampling, the same distribution as nanoid. The default alphabet
+ * and length of 21 match `nanoid()`, so stored ids and tokens in links keep their shape.
  */
 
 /** nanoid's default alphabet: `A-Za-z0-9_-`, in nanoid's order. */

@@ -5,12 +5,6 @@ import { outcomeSetPost } from "@/lib/campaigns/validate";
 
 export const dynamic = "force-dynamic";
 
-/**
- * Plan 03 P7: Settings → Campaigns' outcome sets (`lib/campaigns/types.ts`). Admin only.
- *   GET  → { sets: OutcomeSetSummary[] } — the two built-ins first, then this instance's own.
- *   POST `OutcomeSetPost` → 201 { set: OutcomeSetDetail } (version 1; a copy of `fromSetId` when no definition is given)
- *        · 400 { code: "invalid_request", issues } · 409 { code: "outcome_set_unavailable" }. Access-logged.
- */
 export async function GET(req: Request) {
   const user = await requireRole(req, "admin");
   if (user instanceof Response) return user;

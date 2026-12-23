@@ -7,11 +7,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { FieldRow } from "@/lib/documents/fields";
 
 /**
- * Golden-file tests for the §12.1 builder↔sealer contract: fields stamped by
- * stampFields must land inside the same pdfjs viewport rects the builder
- * placed them in. Fixtures are built in-test with pdf-lib, sealed, then
- * REOPENED WITH pdfjs — the very library the builder preview uses — so
- * preview and sealed output agree by construction.
+ * Fields must land inside the pdfjs viewport rects the builder placed them in, so the sealed file is reopened
+ * with pdfjs, the library the builder previews with.
  */
 
 type Pdfjs = typeof import("pdfjs-dist/legacy/build/pdf.mjs");
@@ -29,10 +26,9 @@ beforeAll(async () => {
   ({ stampFields } = await import("./stamp"));
 });
 
-/** The builder-placed fractions used across the suite (matches transform.test.ts). */
 const FIELD = { x: 0.25, y: 0.125, w: 0.5, h: 0.0625 };
 
-/** 1×1 red PNG (pre-verified fixture bytes, not derived from the code under test). */
+/** 1×1 red PNG, not derived from the code under test. */
 const PNG_1PX =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
@@ -103,7 +99,6 @@ function expectInsideRect(vx: number, vy: number, viewport: { width: number; hei
   expect(vy).toBeLessThanOrEqual(top + FIELD.h * viewport.height + 2);
 }
 
-/** Compose content-stream CTMs (save/restore aware) at each paintImageXObject. */
 function imageCtms(ops: { fnArray: number[]; argsArray: unknown[] }): number[][] {
   const IDENTITY = [1, 0, 0, 1, 0, 0];
   const stack: number[][] = [];
@@ -143,7 +138,7 @@ describe("stampFields — §12.1 golden contract", () => {
       await withPdf(sealed, async (pdf) => {
         const page = await pdf.getPage(1);
         const viewport = page.getViewport({ scale: 1 });
-        // the rotated-viewport dims ARE the contract the builder placed against
+        // the rotated viewport's size is what the builder placed against
         expect(viewport.width).toBeCloseTo(c.vw, 6);
         expect(viewport.height).toBeCloseTo(c.vh, 6);
         const tc = await page.getTextContent();
@@ -151,7 +146,7 @@ describe("stampFields — §12.1 golden contract", () => {
         expect(item).toBeDefined();
         const m = pdfjs.Util.transform(viewport.transform, item!.transform);
         expectInsideRect(m[4], m[5], viewport);
-        // upright and left-to-right in the rotated view — pins the rotate sign
+        // upright and left to right in the rotated view: pins the rotate sign
         expect(m[0]).toBeGreaterThan(0);
         expect(Math.abs(m[1])).toBeLessThan(0.01);
       });
@@ -167,7 +162,6 @@ describe("stampFields — §12.1 golden contract", () => {
         fieldRow({ type: "signature", signatureImageKey: "sig/golden.png" }),
       ],
     });
-    // XObject presence on the page's resource dictionary
     const reopened = await PDFDocument.load(sealed);
     const xobjects = reopened
       .getPage(0)
@@ -289,7 +283,7 @@ describe("stampFields — status stamp and watermark", () => {
       const tc = await page.getTextContent();
       const item = findItem(tc.items, "EXPIRED");
       expect(item).toBeDefined();
-      expect(item!.str).toBe("EXPIRED"); // expiry has no reason — the banner is the bare word
+      expect(item!.str).toBe("EXPIRED");
       expect(pageText(tc.items)).not.toContain("reason");
       const m = pdfjs.Util.transform(viewport.transform, item!.transform);
       // the stamp band is y:0.01 h:0.04 of the viewport
@@ -298,11 +292,8 @@ describe("stampFields — status stamp and watermark", () => {
     });
   });
 
-  // The dogfood regression: a 0.12×0.04 date field truncated
-  // "2026-08-20" to "2026-08-" because the §6 size rule (0.6·h, 8..14pt)
-  // never looked at the rect's WIDTH. The sealed render must carry the full
-  // presented value — the certificate records it in full — so the size
-  // shrinks to fit (floor 8pt) and truncation is the last resort.
+  // The certificate records the value in full, so the sealed page must too: the font shrinks to the rect's width
+  // (floor 8pt), and truncation is the last resort.
   it("shrinks the font to fit the rect width instead of truncating the value", async () => {
     const rect = { x: 0.4, y: 0.24, w: 0.12, h: 0.04 };
     const sealed = await stampFields(await fixture(), {
@@ -324,7 +315,7 @@ describe("stampFields — status stamp and watermark", () => {
       for (const n of [1, 2]) {
         const text = pageText((await (await pdf.getPage(n)).getTextContent()).items);
         expect(text).toContain("TEST MODE: not intended for execution");
-        expect(text).not.toContain("not legally binding"); // §8 copy rule
+        expect(text).not.toContain("not legally binding"); // the copy rule for test documents
       }
     });
   });

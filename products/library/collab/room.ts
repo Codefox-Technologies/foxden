@@ -1,65 +1,30 @@
 /**
- * One open page on the collab service: its Y.Doc, its clients, and the one queue every change to it
- * goes through (design §6.2, §6.3).
- *
- * - **Append before acknowledging.** A client's updates wait in the queue; the pump takes everything
- *   queued (so updates arriving while one batch commits are coalesced into the next) and appends it
- *   through the write path's `appendEdit`, one call per run of one connection's updates. Only once a
- *   call answers `ok` are its updates applied to the doc, broadcast, and acknowledged with `ack`. A
- *   failed append acknowledges nothing: its senders are disconnected, and their reconnect replays
- *   what the server lacks.
- * - **Too large.** A run `appendEdit` refuses as too large (§15.4) is tried once more after the log is
- *   compacted (deleted text then stops counting), and if it is still refused, nothing of it is applied
- *   or broadcast and its connection is sent `not-saved` with the room's state vector. The connection
- *   stays open (it still sees everyone else's edits) and the room takes no update from it until it
- *   starts over with sync step 1 and a resend (lib/collab/protocol.ts), so nothing that follows the
- *   refused edit, and so cannot be applied without it, is appended. Nobody else is touched.
- * - **Nothing twice.** An update is trimmed to what the doc and the earlier updates of its run do
- *   not already hold before it is appended (a reconnect's replay can overlap an update still queued
- *   from the old socket), and one with nothing new is acknowledged with its run without being
- *   appended. Never trimmed against another run, which may fail: an acknowledgement covers only what
- *   is committed.
- * - **Other writers arrive by NOTIFY.** The write path, or another collab process, appends to the
- *   log; their NOTIFY on `library_doc` makes the pump read the updates after the last seq the room
- *   holds and apply them with `LOG_ORIGIN`, which broadcasts them to every client and never appends
- *   them again. Notices for seqs this room appended itself are ignored.
- * - **The epoch.** A purge rewrites the log, bumps `doc_state.epoch` and NOTIFYs like any write.
- *   Every catch-up reads the epoch first, and a moved one resets the room: its clients are sent
- *   `reset` and closed, so no copy of the old text is synced back. A purge can also commit between
- *   a catch-up and an append (a reconnect replaying edits made on the old text), so every append
- *   names the room's epoch and the write path refuses it under the page lock when it has moved
- *   (`appendEdit`'s "epoch"): nothing in that batch is appended or acknowledged, and the room
- *   resets the same way.
- * - **Clashes.** The room holds the page's open clashes and sends them all (`clashes`) to each
- *   client that joins, and to every client whenever they change: a NOTIFY on `CLASH_CHANNEL`
- *   (whoever recorded or resolved one), or an edit `appendEdit` says resolved one. They are re-read
- *   in the pump, after the catch-up, so a client has the text a clash points into before the clash.
- * - **Comments and proposals** (phase 3) follow the clashes' pattern: the room holds the
- *   page's comment threads (lib/comments/live.ts) and open proposals (lib/proposals/live.ts), sends each
- *   list whole (`comments`, `proposals`) to each client that joins, and to every client whenever it
- *   changes, re-read in the pump after the catch-up on a NOTIFY on `THREADS_CHANNEL` or
- *   `PROPOSALS_CHANNEL` (or the LISTEN reconnecting). An unchanged list is not sent again.
- * - **Presence.** From before it opens the session until it closes, the room holds its page's room
- *   lock (`sweep.ts`), which is how a sweep in any process knows the page is open somewhere.
- * - **Sessions.** `open` before the first client is served, `save`, `cut` and `end` in queue order,
- *   so a version includes every edit sent before it was asked for (lib/collab/hooks.ts). A `save` that
- *   names its version passes the name through the hooks; one that names none saves as before. Nobody
- *   typing for the idle period `cut`s a version and the page stays live while anyone has it open;
- *   only the last client leaving `end`s the session.
- * - **Access.** A connection joins only once the token route's decision, made again as it joins, still
- *   holds: Foxden Admin's (`RoomContext.access`, the fold the app decides by) and the page's
- *   (`liveRightOf`). Whenever access changes in the page's organisation (`ACCESS_CHANNEL`: 0014's
- *   triggers, and 0015's on Admin's feed) it is made again for every connection, and one that lost
- *   the page, or lost its edit right, is closed (its provider asks for a fresh token: none, or a
- *   read-only one).
- * - **What a client may send.** Content in the editor's fragment only (`inFragment`), beside the
- *   position migrations the editor's Yjs binding keeps for that fragment (positions, never text), and
- *   presence for one awareness client id of its own, a few KB at most. Anything that does not decode
- *   closes that connection, never the service.
- * - **Who a client is, in presence.** Its `user` (the name on its caret and avatar, and the caret's
- *   tone) is stamped from the token's person as their account has it (`liveRightOf`, read again with
- *   every access check), on every presence message it sends, readers' included: whatever name the
- *   browser put there is dropped (lib/collab/presence.ts).
+ * One open page on the collab service: its Y.Doc, its clients, and the one queue every change to it goes
+ * through.
+ * - Append before acknowledging: an update is applied, broadcast and acknowledged only once `appendEdit`
+ * answers `ok`. A failed append acknowledges nothing and disconnects its senders, whose reconnect replays
+ * what the server lacks.
+ * - Too large: tried once more after the log is compacted, then refused with `not-saved`. The connection
+ * stays open, but nothing more is taken from it until it starts over, since what follows a refused edit
+ * cannot be applied without it.
+ * - Nothing twice: an update is trimmed against the doc and the earlier updates of its own run, never
+ * against another run, which may fail.
+ * - Other writers arrive by NOTIFY and are applied with `LOG_ORIGIN`, so they are broadcast and never
+ * appended again.
+ * - The epoch: a purge bumps `doc_state.epoch`. Every append names the room's epoch and is refused under
+ * the page lock when it has moved; the room then resets its clients, so no copy of the purged text is
+ * synced back.
+ * - Clashes, comments and proposals are re-read after the catch-up, so a client has the text they point
+ * into first.
+ * - Presence: the room holds its page's room lock from before it opens the session until it closes
+ * (`sweep.ts`).
+ * - `open`, `save`, `cut` and `end` run in queue order, so a version includes every edit sent before it
+ * was asked for.
+ * - Access is decided again as a connection joins and whenever it changes (`ACCESS_CHANNEL`); one that
+ * lost the page, or its edit right, is closed.
+ * - A client may send content in the editor's fragment only (`inFragment`), and presence for one client id
+ * of its own. Its `user` is stamped from its account: the name the browser put there is dropped. Anything
+ * that does not decode closes that connection, never the service.
  */
 import { eq, sql } from "drizzle-orm";
 import * as awarenessProtocol from "y-protocols/awareness";
@@ -99,11 +64,10 @@ import {
 import type { CollabClaims } from "@/lib/collab/token";
 import type { RoomLocks } from "./sweep";
 
-/** The origin of everything applied from the log rather than from a client of this room. */
-export const LOG_ORIGIN = "library-log";
+const LOG_ORIGIN = "library-log";
 
 /** The most one awareness message may carry: a name, a colour and a cursor take a few hundred bytes. */
-export const MAX_AWARENESS_BYTES = 4 * 1024;
+const MAX_AWARENESS_BYTES = 4 * 1024;
 
 export interface Conn {
   socket: WebSocket;
@@ -112,7 +76,6 @@ export interface Conn {
   awarenessIds: Set<number>;
   /** The one awareness client id it may set: the first it sets that no other connection holds. */
   awarenessId?: number;
-  /** Who it is in presence, from the account (set as it joins, and again on every access check). */
   user?: PresenceUser;
   /** Its edits were refused as too large (`not-saved`): no update of its is taken until it starts over. */
   refused?: boolean;
@@ -121,15 +84,10 @@ export interface Conn {
 export interface RoomContext {
   db: Db;
   hooks: SessionHooks;
-  /** Whether Foxden Admin lets this person in (lib/access/feed.ts `decideAccess`); always, standalone. */
   access(userId: string): Promise<boolean>;
-  /** §15.4: the log is compacted past either. */
   compactAfter: { updates: number; bytes: number };
-  /** This process's room locks: held while a room is open (sweep.ts). */
   locks: RoomLocks;
-  /** Called with each acknowledged update's receipt-to-ack time (§15.5). */
   onAck(ms: number): void;
-  /** The room has closed and must be forgotten. */
   onClosed(room: Room): void;
   log(message: string, err?: unknown): void;
 }
@@ -207,7 +165,6 @@ export class Room {
     });
   }
 
-  /** Opens the session and loads the doc, once however often it is asked. */
   load(): Promise<void> {
     return (this.loading ??= this.open());
   }
@@ -244,7 +201,7 @@ export class Room {
     this.proposals = await liveProposals(db, this.pageId);
     this.loaded = true;
     this.maybeCompact();
-    this.pump(); // notices heard while loading
+    this.pump();
   }
 
   join(conn: Conn): void {
@@ -265,7 +222,6 @@ export class Room {
     this.release(graceMs);
   }
 
-  /** With nobody left, closes the room (ending the session) after `graceMs` unless someone joins. */
   release(graceMs: number): void {
     if (this.conns.size === 0 && !this.closing && !this.graceTimer) {
       this.graceTimer = setTimeout(() => {
@@ -277,7 +233,7 @@ export class Room {
 
   /** A client's message. One that does not decode, or breaks the protocol, closes its connection only. */
   receive(conn: Conn, data: Uint8Array): void {
-    if (conn.socket.readyState !== conn.socket.OPEN) return; // closed for its access: it says nothing more
+    if (conn.socket.readyState !== conn.socket.OPEN) return;
     try {
       this.handle(conn, data);
     } catch (err) {
@@ -329,10 +285,9 @@ export class Room {
   }
 
   /**
-   * The entry of an awareness update for this connection's own client id, re-encoded with its `user`
-   * stamped from the account (`stampPresence`), or null. The first id a connection sets that no other
-   * connection holds becomes its own; entries for any other id (someone else's presence, or a provider
-   * passing on a timed-out one) are dropped. Every state must be JSON, or the message is malformed.
+   * The entry for this connection's own client id, with its `user` stamped from the account, or null. The
+   * first id it sets that no other connection holds becomes its own; entries for any other id are dropped. A
+   * state that is not JSON makes the message malformed.
    */
   private ownAwareness(conn: Conn, update: Uint8Array): Uint8Array | null {
     const d = decoding.createDecoder(update);
@@ -359,28 +314,21 @@ export class Room {
     this.pump();
   }
 
-  /** A NOTIFY on `CLASH_CHANNEL` for this page (or the LISTEN reconnected): re-read its clashes. */
   clashesChanged(): void {
     this.clashesDirty = true;
     this.pump();
   }
 
-  /** A NOTIFY on `THREADS_CHANNEL` for this page (or the LISTEN reconnected): re-read its threads. */
   threadsChanged(): void {
     this.threadsDirty = true;
     this.pump();
   }
 
-  /** A NOTIFY on `PROPOSALS_CHANNEL` for this page (or the LISTEN reconnected): re-read its proposals. */
   proposalsChanged(): void {
     this.proposalsDirty = true;
     this.pump();
   }
 
-  /**
-   * Who may open pages changed in this page's organisation (a NOTIFY on `ACCESS_CHANNEL`, or the
-   * LISTEN reconnected): decide again for every connection.
-   */
   accessChanged(): void {
     this.accessChanges++;
     this.accessDirty = true;
@@ -388,9 +336,9 @@ export class Room {
   }
 
   /**
-   * Joins a connection once the token route's decision, made again now, still holds: a token lives
-   * two minutes, and access may have gone since it was minted. Made again if access changed while it
-   * was being made, so no change is missed by both this and the re-check of the joined.
+   * The decision is made again on joining: a token lives two minutes, and access may have gone since it was
+   * minted. It is made once more if access changed meanwhile, so no change is missed by both this and the
+   * re-check of the joined.
    */
   async admit(conn: Conn): Promise<"joined" | "refused" | "closing"> {
     for (;;) {
@@ -405,7 +353,6 @@ export class Room {
     }
   }
 
-  /** Cuts a version once nobody has typed for `idleMs`; the session stays open while anyone is here. */
   checkIdle(idleMs: number): void {
     if (this.sessionOpen && !this.closing && !this.idleCut && Date.now() - this.lastEditAt >= idleMs) {
       this.idleCut = true;
@@ -413,13 +360,11 @@ export class Room {
     }
   }
 
-  /** Drain: take nothing more from clients, and resolve once everything already queued is done. */
   async drain(): Promise<void> {
     this.intake = false;
     await this.idle;
   }
 
-  /** The epoch moved on: every client is told to discard its copy, and the room goes. */
   reset(epoch: number): void {
     for (const conn of this.conns.values()) {
       send(conn, encodeReset(epoch));
@@ -434,7 +379,6 @@ export class Room {
     if (!this.pumping) this.finish();
   }
 
-  /** Closes every client (each reconnects and replays what was not acknowledged), then the room. */
   fail(reason: string): void {
     for (const conn of this.conns.values()) conn.socket.close(CLOSE.failed, reason);
     this.close();
@@ -522,7 +466,6 @@ export class Room {
       const fresh = this.trim(items).filter((e): e is { item: (typeof batch)[number]; update: Uint8Array } => e.update !== null);
       if (fresh.length > 0) {
         const appended = await this.append(items[0]!.conn.claims.userId, fresh.map((e) => e.update));
-        // The page was purged after this room last looked: append and acknowledge nothing more.
         if (appended === "epoch") return this.resetToStored();
         if (appended === "failed") {
           for (const i of items) dead.add(i.conn);
@@ -532,7 +475,6 @@ export class Room {
           refused.add(items[0]!.conn);
           continue;
         }
-        // The page's space was archived or deleted: nothing of it was appended, and nothing more of its sender's is.
         if (appended === "closed") {
           shut.add(items[0]!.conn);
           continue;
@@ -572,8 +514,8 @@ export class Room {
   }
 
   /**
-   * Tells a connection that what it sent after its last acknowledgement was too large to save, with
-   * this doc's state vector to resend against, and takes nothing more from it until it starts over.
+   * Sends this doc's state vector to resend against, and takes nothing more from the connection until it
+   * starts over.
    */
   private refuseEdits(conn: Conn): void {
     conn.refused = true;
@@ -582,10 +524,8 @@ export class Room {
   }
 
   /**
-   * One run's updates, each trimmed to the structs neither the committed doc nor an earlier update of
-   * the run holds: a run is appended in one transaction, so what it is trimmed against commits with
-   * it or not at all. One with no new structs is kept only if it deletes something not yet deleted;
-   * one with nothing new at all (`update` null) is acknowledged with its run, without being appended.
+   * Trimmed only against the committed doc and earlier updates of the same run, which is one transaction.
+   * One with nothing new (`update` null) is acknowledged with its run without being appended.
    */
   private trim<T extends { update: Uint8Array }>(items: T[]): Array<{ item: T; update: Uint8Array | null }> {
     const sv = Y.decodeStateVector(Y.encodeStateVector(this.doc));
@@ -606,10 +546,8 @@ export class Room {
   }
 
   /**
-   * Appends one author's updates through the write path, under this room's epoch, opening the
-   * session if it went idle. "epoch": a purge moved the page on, and nothing was appended.
-   * "too-large": the doc's limit, still, once the log was compacted; nothing was appended.
-   * "closed": the page's space is archived or deleted; nothing was appended.
+   * On any answer but "ok" nothing was appended. "epoch": a purge moved the page on. "too-large": over the
+   * doc's limit even once the log was compacted. "closed": the page's space is archived or deleted.
    */
   private async append(authorId: string, updates: Uint8Array[]): Promise<{ seqs: number[]; resolvedClashIds: string[] } | "epoch" | "too-large" | "closed" | "failed"> {
     const { hooks } = this.ctx;
@@ -632,7 +570,6 @@ export class Room {
     return "failed";
   }
 
-  /** An append found the epoch moved: every client is reset to the page's epoch as stored. */
   private async resetToStored(): Promise<void> {
     const [row] = await this.ctx.db.select({ epoch: docState.epoch }).from(docState).where(eq(docState.pageId, this.pageId));
     this.reset(row?.epoch ?? this.epoch + 1);
@@ -649,7 +586,6 @@ export class Room {
     }));
   }
 
-  /** Re-reads the open clashes and, when they changed, sends them to every client. */
   private async refreshClashes(): Promise<void> {
     this.clashesDirty = false;
     const next = await this.readClashes();
@@ -660,7 +596,6 @@ export class Room {
     for (const conn of this.conns.values()) send(conn, msg);
   }
 
-  /** Re-reads the page's threads and, when they changed, sends them to every client. */
   private async refreshThreads(): Promise<void> {
     this.threadsDirty = false;
     const next = await liveThreads(this.ctx.db, this.pageId);
@@ -670,7 +605,6 @@ export class Room {
     for (const conn of this.conns.values()) send(conn, msg);
   }
 
-  /** Re-reads the page's open proposals and, when they changed, sends them to every client. */
   private async refreshProposals(): Promise<void> {
     this.proposalsDirty = false;
     const next = await liveProposals(this.ctx.db, this.pageId);
@@ -680,12 +614,12 @@ export class Room {
     for (const conn of this.conns.values()) send(conn, msg);
   }
 
-  /** Records seqs this room appended: its own NOTIFY is then ignored, and a gap before them read. */
+  /** Its own NOTIFY is then ignored, and a gap before these seqs is read. */
   private held(seqs: number[]): void {
     const last = seqs[seqs.length - 1]!;
     this.ownSeqs.add(last);
     if (seqs[0] === this.heldSeq + 1) this.heldSeq = last;
-    else this.behind = true; // someone appended in between: read the gap
+    else this.behind = true;
     for (const s of this.ownSeqs) if (s < this.heldSeq - 1000) this.ownSeqs.delete(s);
   }
 
@@ -722,7 +656,6 @@ export class Room {
     this.maybeCompact();
   }
 
-  /** Opens the session again if this room ended it. */
   private async reopen(): Promise<void> {
     if (this.sessionOpen) return;
     await this.ctx.hooks.open(this.pageId);
@@ -730,10 +663,8 @@ export class Room {
   }
 
   /**
-   * Makes the token route's decision again for every connection (`rightOf`): one that may no
-   * longer open the page, or that was let in to edit and may no longer, is closed as unauthorised and
-   * what it queued is dropped unacknowledged. Its provider asks for a fresh token, and gets none or a
-   * read-only one.
+   * A connection that may no longer open the page, or no longer edit it, is closed as unauthorised and what
+   * it queued is dropped unacknowledged.
    */
   private async recheckAccess(): Promise<void> {
     this.accessDirty = false;
@@ -751,7 +682,6 @@ export class Room {
     for (const conn of revoked) conn.socket.close(CLOSE.unauthorised, "access");
   }
 
-  /** The token route's decision for a person, made now: Admin's, then the page's. */
   private async rightOf(userId: string): ReturnType<typeof liveRightOf> {
     return (await this.ctx.access(userId)) ? liveRightOf(this.ctx.db, userId, this.pageId) : null;
   }
@@ -770,7 +700,6 @@ export class Room {
     send(item.conn, encodeSaved(item.requestId, result));
   }
 
-  /** Nobody has typed for the idle period, and the page is still open: cut a version, staying live. */
   private async cut(): Promise<void> {
     if (!this.sessionOpen) return;
     try {
@@ -795,10 +724,10 @@ export class Room {
   private maybeCompact(): void {
     const { updates, bytes } = this.ctx.compactAfter;
     if (this.compacting || this.closing || (this.logCount <= updates && this.logBytes <= bytes)) return;
-    void this.compactNow().finally(() => this.maybeCompact()); // edits that arrived meanwhile may be past the threshold again
+    void this.compactNow().finally(() => this.maybeCompact());
   }
 
-  /** Compacts the log now, unless a compaction is already running; answers whether this one ran. */
+  /** Does nothing while a compaction is already running. */
   private async compactNow(): Promise<boolean> {
     if (this.compacting) return false;
     this.compacting = true;
@@ -832,16 +761,12 @@ function send(conn: Conn, msg: Uint8Array): void {
 }
 
 /**
- * Whether every struct of an update that names its parent names the editor's fragment
- * (lib/doc/codec.ts), and none is a keyed entry on the fragment itself. Content anywhere else would
- * reach no version, no search and no credential scan, and no purge could take it out (§5.3, §16). A
- * struct that names no parent takes its origin's, so naming is enough.
- *
- * The one other parent taken is the map the editor's Yjs binding (@tiptap/y-tiptap) writes beside
- * the fragment whenever an edit replaces a block (Enter, a heading, a block moved): where each caret
- * and selection inside it goes, which the other clients read to keep theirs in place. Refusing it
- * refused every such edit. An entry there is taken only as y-tiptap writes it (`isPositionMigration`):
- * numbers and the fragment's name, never text.
+ * Whether every struct that names its parent names the editor's fragment, and none is a keyed entry on it.
+ * Content anywhere else would reach no version, search or credential scan, and no purge could take it out.
+ * A struct that names no parent takes its origin's, so naming is enough.
+ * The one exception is the map @tiptap/y-tiptap writes beside the fragment when an edit replaces a block:
+ * refusing it would refuse every such edit. It is taken only as y-tiptap writes it, numbers and the
+ * fragment's name, never text.
  */
 function inFragment(update: Uint8Array): boolean {
   return Y.decodeUpdate(update).structs.every((s) => {
@@ -855,9 +780,8 @@ function inFragment(update: Uint8Array): boolean {
 export const POSITION_MIGRATIONS = `__tiptap_position_migrations:root:${YDOC_FRAGMENT}`;
 
 /**
- * One entry of `POSITION_MIGRATIONS` as y-tiptap 3 writes it (`writePositionMigration`): keyed
- * `<client>:<clock>`, holding `{ version: 1, client, clock, seen: [client, clock][], transfers }`,
- * each transfer a source range and a target position or null. Or such an entry since deleted.
+ * As y-tiptap 3's `writePositionMigration` writes it: keyed `<client>:<clock>`, holding `{ version: 1,
+ * client, clock, seen: [client, clock][], transfers }`. Or such an entry since deleted.
  */
 function isPositionMigration(item: Y.Item): boolean {
   if (typeof item.parentSub !== "string" || !/^\d+:\d+$/.test(item.parentSub)) return false;

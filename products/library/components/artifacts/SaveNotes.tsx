@@ -32,7 +32,7 @@ export interface SaveNotesInput {
 /** What a save read from the artifact and will not show or load, said once, beside the save. */
 export function SaveNotes({ saved }: { saved: SaveNotesInput }) {
   const notes = [
-    saved.credentialFlagged && <p key="flag">It holds something shaped like a credential, so it is flagged and cannot leave Vulpes until the value is removed. Rotate that credential.</p>,
+    saved.credentialFlagged && <p key="flag">It holds something shaped like a credential, so it is flagged and cannot leave Documents until the value is removed. Rotate that credential.</p>,
     saved.dropped.length > 0 && (
       <div key="dropped">
         <p>Shown without what these name, since an interactive page loads nothing from outside itself:</p>
@@ -41,7 +41,7 @@ export function SaveNotes({ saved }: { saved: SaveNotesInput }) {
     ),
     saved.unknownReaderFields.length > 0 && (
       <p key="fields">
-        Vulpes fills only these reader fields: {READER_FIELDS.join(", ")}. Not filled: {saved.unknownReaderFields.join(", ")}.
+        Only these reader fields are filled: {READER_FIELDS.join(", ")}. Not filled: {saved.unknownReaderFields.join(", ")}.
       </p>
     ),
     saved.unnamed.length > 0 && <p key="unnamed">Kept, but nothing in the page names them, so they never load: {saved.unnamed.join(", ")}.</p>,

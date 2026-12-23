@@ -1,24 +1,17 @@
 import type { Meeting } from "./types";
 
-/**
- * URL extraction for the meeting page's "Links shared" list (#502).
- * Pure and client-safe: used by the meeting view, the MCP tools and the
- * markdown export. Deliberately http(s)-only — a chat "link" worth resurfacing
- * after the call is one a browser can open.
- */
+/** http(s) only: a link worth showing after the call is one a browser can open. Client-safe. */
 
 const URL_RE = /https?:\/\/[^\s<>"'`]+/gi;
 
-/** Trailing characters that are almost always sentence punctuation, not URL. */
+/** Almost always sentence punctuation, not the URL's. */
 const TRAILING_PUNCT = /[.,;:!?…]+$/;
 
-/** Every http(s) URL in `text`, in order, with sentence punctuation trimmed. */
-export function extractUrls(text: string): string[] {
+function extractUrls(text: string): string[] {
   const out: string[] = [];
   for (const match of text.matchAll(URL_RE)) {
     let url = match[0].replace(TRAILING_PUNCT, "");
-    // Trim a close-paren only when the URL itself doesn't carry the open —
-    // "(see https://a.test/x)" ends a sentence, en.wikipedia.org/…_(film)
+    // Only when the URL has no open paren: "(see https://a.test/x)" ends a sentence, en.wikipedia.org/…_(film)
     // ends a path.
     while (
       url.endsWith(")") &&
@@ -26,25 +19,18 @@ export function extractUrls(text: string): string[] {
     ) {
       url = url.slice(0, -1).replace(TRAILING_PUNCT, "");
     }
-    // Require something after the scheme's "://" so a bare "https://" (someone
-    // starting to paste) never renders as a link.
+    // A bare "https://" never becomes a link.
     if (/^https?:\/\/./i.test(url)) out.push(url);
   }
   return out;
 }
 
-/** One run of a message: plain text, or a URL to render as an anchor. */
 export interface TextSpan {
   type: "text" | "link";
   value: string;
 }
 
-/**
- * Split a chat message into text and link spans for rendering, using the same
- * trimming rules as `extractUrls` — so the anchor a viewer clicks is exactly
- * the URL the "Links shared" list carries, with trailing punctuation left
- * behind as text.
- */
+/** The trimming rules of `extractUrls`, so the link clicked is the one the list carries. */
 export function splitOnUrls(text: string): TextSpan[] {
   const spans: TextSpan[] = [];
   let last = 0;
@@ -60,11 +46,7 @@ export function splitOnUrls(text: string): TextSpan[] {
   return spans;
 }
 
-/**
- * Every distinct link shared in the meeting: chat first (that's where links
- * are actually pasted — the headline case in #502), then any spoken into the
- * transcript, each in timeline order, deduped exactly.
- */
+/** Chat first, then the transcript, each in timeline order, deduped exactly. */
 export function meetingSharedLinks(
   m: Pick<Meeting, "transcript" | "chatMessages">
 ): string[] {

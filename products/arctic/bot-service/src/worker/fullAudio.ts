@@ -5,63 +5,40 @@ import { config } from "../config.js";
 import { newRecordingId } from "./record.js";
 
 /**
- * Continuous full-call audio capture, alongside the live chunk recorder
- * (worker/audio.ts). A SECOND ffmpeg process reads the same `${sinkName}.monitor`
- * and writes ONE lossless FLAC file (16 kHz mono) for the whole call, into the
- * recordings dir next to the video MP4s. Once the meeting ends, the app sends
- * this file to the STT server in one request: the server splits it on silence
- * (VAD) and decodes each piece with full context, which live 15 s chunks never
- * get, and the app replaces the live transcript with the better pass (ARC-165).
- *
- * A separate process, on purpose: it shares nothing with the chunk invocation,
- * not its flags, not its lifecycle, so the chunker can change under ARC-163
- * without touching this capture, and a crash in either costs only itself.
- *
- * The file is deleted after the app's pass succeeds (or when the meeting is
- * deleted); while the call runs it costs roughly 40-70 MB per hour of meeting
- * (16 kHz mono FLAC). This module only writes and finalizes it; publishing the
- * finished file to the app is the worker's job (worker/real.ts), through the
- * same outbox callbacks the video recordings use.
+ * One FLAC of the whole call, for the re-transcribe pass after it ends. A second ffmpeg on the same sink
+ * monitor, sharing nothing with the chunk recorder (worker/audio.ts), so a crash in either costs only itself.
+ * 40 to 70 MB an hour, deleted after the pass succeeds or with the meeting.
  */
 
-export interface FullAudioFile {
+interface FullAudioFile {
   path: string;
   sizeBytes: number;
-  /** The segment id: matches the `${botId}-${recordingId}.flac` on disk. */
   recordingId: string;
-  /** ISO of when this capture began (bot clock), the file's own start. */
+  /** Bot clock, ISO. */
   startedAt: string;
-  /** Wall-clock ms when this capture began. The worker subtracts the chunk
-   * recorder's captureStartMs (worker/audio.ts) to get the skew between the
-   * live transcript's timeline and this file's, which the app shifts
-   * re-transcribed times by when it re-attributes speakers. */
+  /**
+   * The worker subtracts the chunk recorder's captureStartMs to get the skew the app shifts re-transcribed times
+   * by.
+   */
   startedAtMs: number;
-  /** Seconds of audio from capture start to finalize. */
   durationSec: number;
 }
 
 export interface FullAudioCapture {
   recordingId: string;
   /**
-   * Stop and finalize. Memoized + idempotent: the first call SIGINTs ffmpeg (so
-   * it patches FLAC's STREAMINFO), later calls await the same finalize. Resolves
-   * to the finalized file, or null when nothing usable was written (ffmpeg never
-   * started, or wrote nothing). Never rejects. The file stays on disk either
-   * way; deleting an empty one is done here, a published one is the app's.
+   * Idempotent; never rejects. SIGINT, so ffmpeg writes FLAC's STREAMINFO. Null when nothing usable was written,
+   * and that file is deleted here; a published one is the app's to delete.
    */
   finalize: () => Promise<FullAudioFile | null>;
 }
 
-/** The on-disk file name for one full-call capture. Single-sourced so the
- * writer and every reader stay in lock-step; `GET /recordings/:id` resolves the
- * same stem the video segments use, with `.flac` as the container. */
-export function fullAudioFileName(botId: string, recordingId: string): string {
+/** The one place this name is made; `GET /recordings/:id` resolves the same stem. */
+function fullAudioFileName(botId: string, recordingId: string): string {
   return `${botId}-${recordingId}.flac`;
 }
 
-/** ffmpeg argv for the full-call capture: the sink monitor → one FLAC, 16 kHz
- * mono, lossless. Pure so a test can pin the invocation. */
-export function fullAudioFfmpegArgs(sinkName: string, path: string): string[] {
+function fullAudioFfmpegArgs(sinkName: string, path: string): string[] {
   return [
     "-loglevel", "error",
     "-f", "pulse", "-i", `${sinkName}.monitor`,
@@ -71,30 +48,27 @@ export function fullAudioFfmpegArgs(sinkName: string, path: string): string[] {
   ];
 }
 
-export function startFullAudioCapture(botId: string, sinkName: string): FullAudioCapture | null {
-  // The kill switch is the app's Settings → Install (BOT_FULL_RETRANSCRIBE),
-  // handed over at boot like recordVideo. Default ON: without the file there is
-  // no pass at all, and the file's disk cost is bounded (deleted after the pass).
+export function startFullAudioCapture(
+  botId: string,
+  sinkName: string,
+  dir: string = config.recordingsDir,
+): FullAudioCapture | null {
   if (!config.fullRetranscribe) return null;
 
   try {
-    mkdirSync(config.recordingsDir, { recursive: true });
+    mkdirSync(dir, { recursive: true });
   } catch (err) {
-    // The recordings volume is where the capture writes, so an uncreatable one
-    // (unmounted volume, a container without it) means no capture: this bot
-    // runs the live chunk path alone and its meeting has no re-transcribe
-    // pass, exactly as if the install had turned the pass off.
+    // No recordings volume means no capture: the bot runs on live chunks alone and the meeting has no
+    // re-transcribe pass.
     console.error(
-      `[${botId}] full-audio capture disabled: recordings dir ${config.recordingsDir} unavailable ` +
+      `[${botId}] full-audio capture disabled: recordings dir ${dir} unavailable ` +
         `(${err instanceof Error ? err.message : err})`,
     );
     return null;
   }
   const recordingId = newRecordingId();
-  const path = join(config.recordingsDir, fullAudioFileName(botId, recordingId));
-  // Anchored like audio.ts's captureStartMs, and as close to it as spawn order
-  // allows: the chunk recorder starts first, so the difference between the two
-  // clocks is this process's start-up (milliseconds on a healthy box).
+  const path = join(dir, fullAudioFileName(botId, recordingId));
+  // As close to audio.ts's captureStartMs as spawn order allows: the chunk recorder starts first.
   const captureStartMs = Date.now();
   const startedAt = new Date(captureStartMs).toISOString();
   const ff: ChildProcess = spawn("ffmpeg", fullAudioFfmpegArgs(sinkName, path), {
@@ -141,20 +115,18 @@ export function startFullAudioCapture(botId: string, sinkName: string): FullAudi
         } catch {
           /* never wrote anything */
         }
-        // A zero-byte file (or a never-started one) is not a recording and has
-        // no reader; leave no litter beside the recordings that do exist.
         if (!file) rmSync(path, { force: true });
         resolve(file);
       };
-      // ffmpeg may already have died on its own; no exit event is coming.
+      // ffmpeg may have died already, and then no exit event comes.
       if (exited) return finish();
       ff.once("exit", finish);
       try {
-        ff.kill("SIGINT"); // graceful: ffmpeg finalizes the container
+        ff.kill("SIGINT"); // SIGINT lets ffmpeg finalize the container.
       } catch {
         finish();
       }
-      // Backstop: never let a stuck ffmpeg hold up the worker's teardown.
+      // A stuck ffmpeg must never hold up teardown.
       const t = setTimeout(() => {
         try {
           ff.kill("SIGKILL");

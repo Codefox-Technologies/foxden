@@ -1,11 +1,4 @@
-// Reading Meta's webhook payload.
-//
-// The shape is `entry[].changes[].value`, with `messages[]`, `statuses[]` and `contacts[]` inside, and Meta adds
-// fields over time. So this validates what it needs and ignores everything else, rather than refusing a payload
-// that carries something new — a refusal makes Meta retry, and retrying will not make the unknown field go away.
-//
-// Pure. Every decision about what an inbound payload IS happens here, where it can be driven by a table of real
-// payload shapes; the route does transport and the worker does effects.
+// This validates what it needs and ignores the rest: Meta adds fields over time, and a refusal only makes it retry.
 
 /** An inbound customer message this product can act on. */
 export type WhatsAppMessage = {
@@ -34,7 +27,7 @@ export type WhatsAppStatus = {
   errorCode: number | null;
 };
 
-export type WhatsAppEvent =
+type WhatsAppEvent =
   | { kind: "message"; message: WhatsAppMessage }
   | { kind: "status"; status: WhatsAppStatus };
 
@@ -61,13 +54,6 @@ function seconds(value: unknown): number | null {
   return Number.isFinite(n) && n > 1_000_000_000 && n < 10_000_000_000 ? Math.floor(n) : null;
 }
 
-/**
- * The text of a message, when Culpeo can read it.
- *
- * Only `text` and the caption of a media message are read. An image, document, audio, location, sticker or contact
- * card carries content this product has no way to show a staff member — attachments arrive over the web widget, not
- * here — so those become `unsupported` with no text, and the customer is told rather than ignored.
- */
 function textOf(message: Record<string, unknown>): string | null {
   const type = str(message.type, 40) ?? "";
   if (type === "text") return str(asRecord(message.text)?.body, TEXT_MAX);
@@ -85,13 +71,6 @@ function textOf(message: Record<string, unknown>): string | null {
   return null;
 }
 
-/**
- * Every event in one webhook payload, in the order Meta sent them.
- *
- * One POST can carry several messages and several statuses, for more than one number. The caller filters by the
- * sender it is connected to; this returns everything it could read and silently drops what it could not, which is
- * what keeps a new Meta field from making a genuine message unreadable.
- */
 export function readWhatsAppPayload(body: unknown): WhatsAppEvent[] {
   const envelope = asRecord(body);
   if (!envelope || envelope.object !== "whatsapp_business_account") return [];
@@ -153,13 +132,6 @@ export function whatsAppDedupeKey(event: WhatsAppEvent): string {
   return event.kind === "message" ? event.message.wamid : `status:${event.status.wamid}:${event.status.state}`;
 }
 
-/**
- * What a text-less message becomes in the conversation.
- *
- * Stored as the message body rather than auto-replied to. The conversation then moves exactly as any other
- * inbound one does — the agent sees it and can ask the customer to describe the file in words, and a staff member
- * sees why there is nothing to read. An automatic reply here would be a second answering path nobody asked for.
- */
 export function unsupportedMessageBody(type: string): string {
   const known: Record<string, string> = {
     image: "a photo", video: "a video", audio: "a voice message", document: "a document",

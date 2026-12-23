@@ -1,0 +1,98 @@
+/* Lane GK (gap 9): gallery cards, card covers (gallery and kanban) and kanban swimlanes.
+ * On the DS tokens only (sechura-tokens.css, colours.css); its own file so other lanes'
+ * stylesheets don't collide. */
+
+/* ── covers ────────────────────────────────────────────────────────────── */
+.sx-cover {
+  position: relative; flex: none; height: var(--sx-cover-h, 140px); overflow: hidden;
+  background: var(--fx-surface-2); border-bottom: 1px solid var(--fx-line-soft);
+}
+.sx-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.sx-cover[data-fit="fit"] img { object-fit: contain; }
+.sx-cover-file {
+  display: grid; place-content: center; justify-items: center; gap: 6px; color: var(--fx-muted);
+  background: color-mix(in srgb, var(--fx-surface-2) 60%, var(--fx-surface));
+}
+/* Lane LO-A: a card without a cover in a row where others have one keeps the band, a quiet wash, so the row lines up. */
+.sx-cover-none { background: color-mix(in srgb, var(--fx-surface-2) 45%, var(--fx-surface)); }
+.sx-cover-ext { font-family: var(--sx-font-mono); font-size: var(--sx-text-xs); letter-spacing: 0.04em; color: var(--fx-muted-soft); }
+
+/* A kanban card's cover sits flush with the card's edges. */
+.wl-card > .sx-cover { --sx-cover-h: 150px; margin: -12px -12px 0; border-radius: var(--sx-r-card) var(--sx-r-card) 0 0; border-bottom: 0; }
+
+/* ── gallery ───────────────────────────────────────────────────────────── */
+.sx-gallery-wrap { display: flex; flex-direction: column; gap: 8px; }
+.sx-gallery-tools { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.sx-gallery {
+  position: relative; box-sizing: border-box; height: calc(var(--sx-view-room) - 40px); min-height: 320px; overflow: auto; contain: strict;
+  border: 1px solid var(--fx-line); border-radius: var(--sx-r-panel); background: color-mix(in srgb, var(--fx-surface-2) 55%, var(--fx-ground));
+}
+.sx-gallery-row { padding: 0 16px; box-sizing: border-box; }
+.sx-gallery-cards {
+  display: grid; grid-template-columns: repeat(var(--sx-gallery-cols, 4), minmax(0, 1fr)); gap: 16px; padding-bottom: 16px; align-items: start;
+}
+.sx-gcard {
+  position: relative; display: flex; flex-direction: column; min-width: 0; overflow: hidden; cursor: pointer;
+  border: 1px solid var(--fx-line); border-radius: var(--sx-r-panel); background: var(--fx-surface); box-shadow: var(--sx-elev-1);
+  transition: box-shadow var(--sx-dur-base) var(--sx-ease-standard), border-color var(--sx-dur-base) var(--sx-ease-standard), transform var(--sx-dur-base) var(--sx-ease-standard);
+}
+.sx-gcard:hover { box-shadow: var(--sx-elev-3); border-color: var(--fx-line-strong); transform: translateY(-2px); }
+.sx-gcard:focus-within { border-color: var(--fx-line-strong); }
+/* Lane RD-KV: the cover carries the card's status as a pill in its fill, top left; it zooms a touch under the pointer. */
+.sx-gcard-media { position: relative; overflow: hidden; }
+.sx-gcard-media .sx-cover { border-bottom: 0; }
+.sx-gcard-media .sx-cover img { transition: transform var(--sx-dur-slow) var(--sx-ease-enter); }
+.sx-gcard:hover .sx-gcard-media .sx-cover img { transform: scale(1.04); }
+.sx-gcard-status { align-self: flex-start; max-width: 100%; }
+.sx-gcard-media .sx-gcard-status { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; }
+.sx-gcard-status .sx-cf { display: inline-flex; min-height: 0; max-width: 100%; }
+.sx-gcard-status .sx-cf-value { height: var(--sx-mark-h-sm); min-width: 88px; border-radius: var(--sx-mark-r-sm); box-shadow: var(--sx-elev-2); background: var(--fx-surface); }
+.sx-gcard-body { display: flex; flex-direction: column; gap: 10px; padding: 12px 12px 12px; min-width: 0; }
+.sx-gcard-title {
+  all: unset; cursor: pointer; font-weight: var(--sx-weight-strong); font-size: var(--sx-text-md); line-height: var(--sx-lh-md); color: var(--fx-ink);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
+}
+.sx-gcard-title:hover { color: var(--fx-accent-ink); }
+.sx-gcard-title:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 2px; border-radius: var(--sx-r-cell); }
+.sx-gallery[data-size="s"] .sx-gcard-title { font-size: var(--sx-text-sm); line-height: var(--sx-lh-sm); }
+.sx-gallery[data-size="l"] .sx-gcard-title { font-size: var(--sx-text-lg); line-height: var(--sx-lh-lg); }
+.sx-gallery[data-size="s"] .sx-gcard-fields .sx-cf { grid-template-columns: minmax(0, 1fr); }
+.sx-gallery[data-size="s"] .sx-gcard-fields .sx-cf-label { display: none; }
+.sx-gcard-id { font-size: var(--sx-text-xs); color: var(--fx-muted); }
+.sx-gallery-head { padding: 8px 0 8px; }
+.sx-gallery-head-btn {
+  all: unset; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; padding: 4px 8px 4px 4px; border-radius: var(--sx-r-control);
+  font-size: var(--sx-text-lg); font-weight: var(--sx-weight-strong);
+}
+.sx-gallery-head-btn:hover { background: var(--sx-hover); }
+.sx-gallery-head-btn:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); }
+.sx-gallery-head .sx-chevron { transition: transform var(--sx-dur-base) var(--sx-ease-enter); color: var(--fx-muted); }
+.sx-gallery-head .sx-chevron[data-open="true"] { transform: rotate(90deg); }
+.sx-gallery-more { padding: 0 0 16px; }
+
+/* ── card settings ─────────────────────────────────────────────────────── */
+.sx-card-settings { display: grid; gap: 12px; min-width: 260px; padding: 4px; }
+.sx-card-settings-q { display: grid; gap: 6px; font-size: var(--sx-text-sm); color: var(--fx-muted); }
+.sx-card-settings-note { margin: 0; font-size: var(--sx-text-xs); color: var(--fx-muted-soft); }
+
+/* ── kanban swimlanes (lane RD-KV: heads in their stage's fill, cells in its wash) ── */
+.sx-lanes { display: flex; flex-direction: column; gap: 12px; overflow: auto; box-sizing: border-box; max-height: var(--sx-view-room); padding-bottom: 12px; }
+/* Lane PL-VW: the stages share the width as the kanban's columns do (260 to 360 each), so four fit a 1440 screen
+ * instead of the last one being cut by a few pixels of scroll; past the width, the lanes scroll across. */
+.sx-lane-cells { display: grid; grid-template-columns: repeat(var(--sx-lane-cols), minmax(260px, 360px)); gap: 12px; }
+.sx-lanes-head { display: grid; grid-template-columns: repeat(var(--sx-lane-cols), minmax(260px, 360px)); gap: 12px; min-width: min-content; position: sticky; top: 0; z-index: 2; background: var(--fx-ground); padding-bottom: 6px; }
+.sx-lanes-head .wl-column-head { border-radius: var(--sx-r-panel); }
+.sx-lane { display: flex; flex-direction: column; gap: 8px; min-width: min-content; }
+.sx-lane-head {
+  position: sticky; left: 0; display: flex; align-items: center; gap: 8px; width: max-content;
+}
+.sx-lane-toggle {
+  all: unset; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; padding: 4px 10px 4px 4px; border-radius: var(--sx-r-control);
+  font-size: var(--sx-text-lg); font-weight: var(--sx-weight-strong);
+}
+.sx-lane-toggle:hover { background: var(--sx-hover); }
+.sx-lane-toggle:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); }
+.sx-lane-toggle .sx-chevron { transition: transform var(--sx-dur-base) var(--sx-ease-enter); color: var(--fx-muted); }
+.sx-lane-toggle[aria-expanded="true"] .sx-chevron { transform: rotate(90deg); }
+.sx-lane-cells .wl-column { max-height: none; max-width: none; min-height: 72px; }
+.sx-lane-cells .wl-column-body { padding-top: 10px; }

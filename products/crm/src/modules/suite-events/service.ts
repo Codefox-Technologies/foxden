@@ -6,19 +6,13 @@ import { suiteEventOutbox } from "@/db/schema";
 import { emitSuiteEventVia, type SuiteEventEmitInput } from "@codefox/shared/contracts/suite-events-emit";
 import type { SuiteEvent, SuiteEventType } from "@codefox/shared/contracts/suite-events";
 
-/**
- * The producer half of the suite event feed. `emitSuiteEvent` is called inside
- * the domain write's own transaction, so the event exists exactly when the
- * change does. The store functions are the `SuiteEventOutboxStore` port the
- * shared producer drives from `worker/suite-events-producer.ts`.
- */
+/** Called inside the domain write's own transaction, so the event exists exactly when the change does. */
 
 type EmitArgs<T extends SuiteEventType> = Omit<SuiteEventEmitInput<T>, "eventId">;
 
 /**
- * Append one event. A no-op without the Admin connection (`mcpAuditRail`), so a
- * box with no Admin never grows the table. A build or validation failure is
- * logged and swallowed: an event must never fail the change it describes.
+ * A no-op without the Admin connection (`mcpAuditRail`), so a box with no Admin never grows the table. A
+ * failure is logged and swallowed: an event must never fail the change it describes.
  */
 export async function emitSuiteEvent<T extends SuiteEventType>(tx: DbOrTx, args: EmitArgs<T>): Promise<void> {
   await emitSuiteEventVia(
@@ -35,7 +29,6 @@ export async function emitSuiteEvent<T extends SuiteEventType>(tx: DbOrTx, args:
   );
 }
 
-/** FIFO over rows not yet posted. */
 export async function readPendingSuiteEvents(db: DbOrTx, limit: number): Promise<{ id: string; event: SuiteEvent }[]> {
   const rows = await db
     .select({ id: suiteEventOutbox.id, event: suiteEventOutbox.event })
@@ -62,7 +55,6 @@ export async function recordSuiteEventFailure(db: DbOrTx, ids: string[], error: 
     .where(inArray(suiteEventOutbox.id, ids));
 }
 
-/** Drop rows posted more than `olderThanMs` ago (a day by default). */
 export async function pruneSuiteEvents(db: DbOrTx, olderThanMs = 24 * 60 * 60 * 1000): Promise<void> {
   await db
     .delete(suiteEventOutbox)

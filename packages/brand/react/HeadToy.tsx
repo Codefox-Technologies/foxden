@@ -4,7 +4,6 @@ import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { cx } from "./cx";
 import { SUITE_HEADS } from "./suite-heads.data";
 
-/** The props of `HeadToy`. */
 export interface HeadToyProps extends Omit<ComponentProps<"button">, "children" | "type"> {
   /** The app, as a registry id (`packages/shared/src/apps/registry.ts`). */
   app: string;
@@ -110,8 +109,7 @@ export function HeadToy({ app, label, lines = [], size, lean = 9, className, sty
 
   const src = SUITE_HEADS[app];
   if (!src) return null;
-  // Every fifth poke turns a full circle; the others hop. Two names for one hop, so each poke
-  // restarts the animation without remounting the art.
+  // Two names for one hop, so each poke restarts the animation without remounting the art.
   const move = pokes === 0 ? undefined : pokes % 5 === 0 ? "spin" : pokes % 2 ? "hop" : "hop-again";
   return (
     <button

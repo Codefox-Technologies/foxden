@@ -1,14 +1,6 @@
 /**
- * A whole mail from one description: the HTML and the text part together, so the two cannot disagree.
- *
- * Every product once wrote each mail twice, the HTML in one place and the text in another, and the copies
- * drifted: a reminder's way out was in one part and not the other, a footer in the HTML only. Here a mail is a
- * heading, a list of blocks, at most one button and a footer, and `composeEmail` draws both parts from it. The
- * layout is the suite's one shell (`email/shell.ts`); the words stay the product's.
- *
- * Everything passed in is plain text and is escaped here. The one way to hand over markup is the `html`
- * block, which names its own text beside it. A body with a lot of its own markup (Arctic's meeting recap,
- * Culpeo's reply thread) calls `emailShell` itself and writes its own text part.
+ * Draws the HTML and the text part from one description, so the two cannot disagree. Everything passed in is plain
+ * text and is escaped here; only the `html` block takes markup, with its own text beside it.
  */
 import { escapeHtml } from "./html.ts";
 import {
@@ -34,7 +26,7 @@ export type EmailBlock =
   /** Somebody else's words, set apart and kept as typed. */
   | { quote: string }
   /** Label and value pairs. A row with an address is a link in the HTML; a web address is also spelled out in the text. */
-  | { rows: ReadonlyArray<readonly [label: string, value: string, href?: string]> }
+  | { rows: ReadonlyArray<readonly [label: string, value: string, href?: string]>; /** Long labels beside short figures (`emailRows`). */ wrap?: boolean }
   | { list: readonly string[] }
   /** A small heading over the blocks that follow. */
   | { heading: string }
@@ -51,7 +43,7 @@ function blockHtml(brand: EmailBrand, block: EmailBlock): string {
   if (typeof block === "string") return emailParagraphHtml(brand, escapeHtml(block).replace(/\r?\n/g, "<br>"));
   if ("code" in block) return emailCode(brand, block.code);
   if ("quote" in block) return emailQuote(brand, block.quote);
-  if ("rows" in block) return emailRows(brand, block.rows);
+  if ("rows" in block) return emailRows(brand, block.rows, block.wrap);
   if ("list" in block) return emailList(brand, block.list);
   if ("heading" in block) return emailHeading(brand, block.heading);
   if ("note" in block) return emailNote(brand, block.note);
@@ -73,10 +65,7 @@ function blockText(block: EmailBlock): string {
   return block.text;
 }
 
-/**
- * The HTML document and its text part. The text is the blocks in order, the button as "Label: address", then
- * the footer lines and the byline. The heading is not repeated in it: the subject already says it.
- */
+/** The heading is not repeated in the text part: the subject already says it. */
 export function composeEmail(input: ComposeInput): { html: string; text: string } {
   const { body, ...shell } = input;
   const html = emailShell({ ...shell, bodyHtml: body.map((block) => blockHtml(shell.brand, block)).join("\n              ") });

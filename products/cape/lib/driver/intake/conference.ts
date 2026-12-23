@@ -7,32 +7,20 @@ import { hasPrefix, newId } from "@/lib/ids";
 import type { DriverId, EachItem } from "@/lib/driver/types";
 import { originatesUnder, UNBOUND_ORIGINATION_GRACE_SECONDS } from "./call-status";
 
-/**
- * Conference (media session) intake, provider-neutral (driver slice 1; moved
- * out of `lib/driver/twilio/conference-observation.ts`, now its Twilio
- * reader). The driver reads its form into these neutral fields; attribution
- * to our commands, bindings and admissions is the same for every driver.
- */
 export interface MemberLeftReason {
-  /** Whether the member left because of our own API update (the max-wait redirect taking effect), a hang-up, or neither. */
   reasonClass: "api-redirect" | "hung-up" | "other" | "unknown";
-  /** The provider's raw value, kept only as the evidence label. */
+  /** Evidence only. */
   providerReason: string | null;
 }
-export interface ConferenceFields {
+interface ConferenceFields {
   scope: string;
-  /** The provider's id for the conference. */
   session: string;
-  /** The neutral observation type: `session.started`, `member.joined`, `member.left`, … */
   type: string;
-  /** The member's call id; null on a session-level event. */
   call: string | null;
   label: string | null;
   sequence: number | null;
-  /** The conference's friendly name — the `med_` our committed document named it. */
   friendly: string | null;
   providerTime: Date | null;
-  /** Present on `member.left` only. */
   leftReason?: MemberLeftReason;
 }
 export interface ConferenceReader {
@@ -48,9 +36,7 @@ async function quarantine(tx: Tx, inboxId: bigint, rawId: string, reason: string
   await tx.update(rawPayloads).set({ body: sql`${rawPayloads.body} || ${JSON.stringify({ disposition: { state: "quarantined", reason } })}::jsonb` }).where(eq(rawPayloads.id, rawId));
 }
 
-/** OB-1/OBS-25: the receipt has already committed. Normalization and occurrence
- * assignment are recoverable, serialized and atomic; no engine state is applied.
- * Provider scope/identity remain in adapter bindings and the erasable receipt. */
+/** The receipt has already committed. No engine state is applied here. */
 export async function normalizeConference(reader: ConferenceReader, inboxId: bigint): Promise<void> {
   const [input] = await db.select({ inbox: observationInbox, raw: rawPayloads }).from(observationInbox)
     .innerJoin(rawPayloads, eq(rawPayloads.id, observationInbox.rawPayloadRef)).where(eq(observationInbox.id, inboxId));
@@ -79,8 +65,6 @@ export async function normalizeConference(reader: ConferenceReader, inboxId: big
     if (stableKey) {
       const [canonical] = await tx.select().from(observationInbox).where(and(eq(observationInbox.stableKey, stableKey), eq(observationInbox.signatureVerified, "yes"))).limit(1);
       if (canonical && canonical.id !== inboxId) {
-        // Every delivery retains its own raw receipt. A duplicate has no new
-        // observation and no pending work; it links to the logical occurrence.
         await tx.update(observationInbox).set({ state: "refused" }).where(eq(observationInbox.id, inboxId));
         await tx.update(rawPayloads).set({ body: sql`${rawPayloads.body} || ${JSON.stringify({ stableKey, duplicateOf: String(canonical.id), disposition: { state: "refused", reason: "duplicate_occurrence" } })}::jsonb` }).where(eq(rawPayloads.id, receipt.rawPayloadRef));
         return;
@@ -101,15 +85,12 @@ export async function normalizeConference(reader: ConferenceReader, inboxId: big
       ? await tx.select({ command: commands, binding: adapterBindings }).from(commands)
         .innerJoin(adapterBindings, and(eq(adapterBindings.ourKind, "leg"), eq(adapterBindings.driver, driver),
           eq(adapterBindings.providerScope, f.scope), sql`${adapterBindings.ourId} = ${commands.desiredEffect}->>'legId'`))
-        // 0018: an external participant we originated into this room is correlated the same way.
         .where(and(sql`${commands.desiredEffect}->>'kind' IN ('member.join', 'participant.originate')`, sql`${commands.desiredEffect}->>'mediaSessionId' = ${friendly}`,
           ...(f.call ? [eq(adapterBindings.providerId, f.call)] : []))).limit(2) : [];
     const sessionBinding = bindings.find(b => b.ourKind === "media_session");
-    // A conference-level event (start, end) names no call, so with an agent in
-    // the room there are two join commands and neither is "the" match. The room
-    // belongs to the command whose join first bound it — the anchor, normally
-    // the customer's — so such events are scoped by that binding, never by
-    // guessing between members.
+    // A conference-level event names no call, so with an agent in the room two join commands match and neither is "the"
+    // one. It is scoped by the command whose join first bound the room, normally the customer's, never by guessing
+    // between members.
     const anchored = !f.call && sessionBinding?.createdByCommandId && friendly === sessionBinding.ourId
       ? candidates.find(c => c.command.id === sessionBinding.createdByCommandId) ?? (await tx.select().from(commands)
         .where(and(eq(commands.id, sessionBinding.createdByCommandId), sql`${commands.desiredEffect}->>'mediaSessionId' = ${friendly}`)))
@@ -126,9 +107,8 @@ export async function normalizeConference(reader: ConferenceReader, inboxId: big
         providerId: f.session, ourKind: "media_session", ourId: friendly!, createdByCommandId: command.id });
     }
     if (!command && f.call && candidates.length === 0 && ours && friendly && hasPrefix(friendly, "med") && originatesUnder(driver)) {
-      // 0018: a participant of this room whose call id is not bound yet, while
-      // one of our originations into it is: its response (or the reconciler)
-      // binds it in a moment. Leave the receipt pending; the worker retries.
+      // A participant of this room whose call id is not bound yet, while one of our originations into it is: its response
+      // (or the reconciler) binds it in a moment. Leave the receipt pending; the worker retries.
       const [wait] = await tx.execute<{ wait: boolean }>(sql`SELECT (EXISTS (SELECT 1 FROM commands c JOIN command_submissions s ON s.command_id = c.id
           WHERE c.desired_effect->>'kind' = 'participant.originate' AND c.desired_effect->>'mediaSessionId' = ${friendly}
             AND c.state IN ('submitted', 'uncertain', 'accepted')
@@ -156,7 +136,6 @@ export async function normalizeConference(reader: ConferenceReader, inboxId: big
   });
 }
 
-/** Recover this driver's verified callbacks stranded between durable intake and normalization. */
 export async function normalizePendingConference(reader: ConferenceReader, each?: EachItem): Promise<void> {
   const rows = await db.select({ id: observationInbox.id }).from(observationInbox)
     .innerJoin(rawPayloads, eq(rawPayloads.id, observationInbox.rawPayloadRef)).where(and(eq(observationInbox.state, "pending"),

@@ -1,4 +1,4 @@
-import { SUITE_APPS, suiteLinks, type SuiteLink } from "@codefox/shared/apps/registry.ts";
+import { originFor, SUITE_APPS, suiteLinks, type SuiteApp, type SuiteLink } from "@codefox/shared/apps/registry.ts";
 import { APP_IDS, type AppId } from "@codefox/shared/contracts/events.ts";
 
 /**
@@ -19,11 +19,25 @@ export function inSuite(app: AppId): boolean {
   return !NOT_SHIPPED.includes(app);
 }
 
-/** Every app id the console can name, this console included. */
-export const CONSOLE_APP_IDS: readonly AppId[] = APP_IDS.filter(inSuite);
+/**
+ * Whether this server has an app an apex does not place. Such an app's registry row says
+ * `fromApex: false` (it joined after the apex): an apex names no host for it, so it is here only where its own address
+ * is named, which `foxden init` writes where it installs it. A server with an apex and without that app then names it in no
+ * list, filter or tool of this console. Every other app answers yes, as before.
+ */
+export function presentHere(app: AppId, source: Record<string, string | undefined> = process.env): boolean {
+  return SUITE_APPS.find((row) => row.id === app)?.fromApex !== false || originFor(app, source) !== null;
+}
+
+/** Every app id the console can name on this server, this console included. */
+export function consoleAppIds(source: Record<string, string | undefined> = process.env): AppId[] {
+  return APP_IDS.filter((app) => inSuite(app) && presentHere(app, source));
+}
 
 /** The registry's rows for those apps: name, tagline, origin variable. */
-export const CONSOLE_APPS = SUITE_APPS.filter((app) => inSuite(app.id));
+export function consoleApps(source: Record<string, string | undefined> = process.env): SuiteApp[] {
+  return SUITE_APPS.filter((app) => inSuite(app.id) && presentHere(app.id, source));
+}
 
 /** The switcher's links as this console draws them: the other apps this installation declares, without Pulse. */
 export function consoleLinks(source: Record<string, string | undefined> = process.env): SuiteLink[] {
@@ -31,7 +45,7 @@ export function consoleLinks(source: Record<string, string | undefined> = proces
 }
 
 /** The grants a console page draws: a grant for a product the suite does not ship stays stored and is not shown. */
-export function grantsShown<T extends { app: AppId }>(grants: readonly T[]): T[] {
+function grantsShown<T extends { app: AppId }>(grants: readonly T[]): T[] {
   return grants.filter((grant) => inSuite(grant.app));
 }
 

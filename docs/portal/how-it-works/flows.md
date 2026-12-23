@@ -103,7 +103,8 @@ See [Vulpes as the file store](/how-it-works/file-store).
    server. The control service refuses a request whose time is more than a minute off or that it has seen before,
    then runs `foxden update` for that app as a job and writes a line to the server's own log. Admin's activity log
    records who asked and how the job ended.
-3. `foxden` sends a signed request to the app's updater. The updater writes each step to its journal before it acts,
+3. `foxden` sends a signed request to the server's updater, signed with that app's updater secret. The updater writes
+   each step to the app's own journal before it acts,
    then:
    - checks there is enough free disk, when a floor is set;
    - pulls the new build;

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getMeeting } from "@/lib/db";
 import { getSessionCtx } from "@/lib/auth";
+import { clientsInvited } from "@/lib/client-door";
 import { shareLinkNote } from "@/lib/edge-gate";
 import { PLAYGROUND_PUBLIC_LINK_REFUSAL, PUBLIC_LINKS_OFF_REFUSAL, playgroundOn, publicLinksOff } from "@/lib/playground";
 import {
@@ -9,24 +10,14 @@ import {
   parseLinkExpiry,
   revokeMeetingLink,
   setMeetingLinkExpiry,
+  setMeetingLinkForClients,
 } from "@/lib/meeting-links";
 
 export const dynamic = "force-dynamic";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-/**
- * Manage a meeting's "anyone with the link can view" link (Corsac 0019 parity).
- * Owner-only, exactly like visibility and per-person shares — a viewer who was
- * merely shared in can open the meeting but never mints or revokes its link.
- *
- *  - POST   create (or rotate) the link, optional { expiresAt }, returns { token }
- *  - PATCH  change/clear the expiry { expiresAt }
- *  - DELETE revoke it
- *
- * The client builds the URL from the token + its own origin, the same way the
- * Corsac panel does.
- */
+/** Owner only: somebody the meeting was shared with can open it but never mints or revokes its link. */
 async function requireOwner(id: string) {
   const ctx = await getSessionCtx();
   if (!ctx) return { error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
@@ -35,16 +26,16 @@ async function requireOwner(id: string) {
   if (meeting.createdBy !== ctx.userId) {
     return { error: NextResponse.json({ error: "Only the owner can manage the link" }, { status: 403 }) };
   }
-  return { ctx };
+  return { ctx, meeting };
 }
 
 export async function GET(_req: Request, { params }: Ctx) {
   const { id } = await params;
   const gate = await requireOwner(id);
   if (gate.error) return gate.error;
-  // `note`: what a live link lets its holder do on this box, decided by lib/edge-gate.ts, so the sheet never
-  // promises "without signing in" where the server's shared password stands in front of the page.
-  return NextResponse.json({ link: await getMeetingLink(id), note: shareLinkNote() });
+  // `note` says what a live link lets its holder do on this box (lib/edge-gate.ts), so the sheet never promises
+  // "without signing in" where the server's shared password stands in front.
+  return NextResponse.json({ link: await getMeetingLink(id), note: shareLinkNote(), clients: clientsInvited(gate.meeting) });
 }
 
 export async function POST(req: Request, { params }: Ctx) {
@@ -69,7 +60,12 @@ export async function PATCH(req: Request, { params }: Ctx) {
   const gate = await requireOwner(id);
   if (gate.error) return gate.error;
 
-  const body = (await req.json().catch(() => ({}))) as { expiresAt?: unknown };
+  const body = (await req.json().catch(() => ({}))) as { expiresAt?: unknown; forClients?: unknown };
+  if (typeof body.forClients === "boolean") {
+    if (body.forClients && !clientsInvited(gate.meeting).length) return NextResponse.json({ error: "Nobody from outside was invited to this meeting" }, { status: 400 });
+    await setMeetingLinkForClients(id, body.forClients);
+    return NextResponse.json({ ok: true });
+  }
   const expiry = parseLinkExpiry(body.expiresAt ?? null);
   if (expiry && typeof expiry === "object") return NextResponse.json(expiry, { status: 400 });
 

@@ -19,31 +19,10 @@ import { stageSql } from "./stage-sql";
 import { contactNameLike } from "@/modules/search/name";
 
 /**
- * A lead's most-recent OUTBOUND touch: the latest call attempt (connected or
- * not), meeting, or CRM-sent email, plus synced Gmail and Outlook messages,
- * which land as a `note` carrying a mail source (auto-sync → `gmail-sync` /
- * `outlook-sync`, manual import → `gmail-import` / `outlook-import`; the set is
- * `MAIL_SOURCES`). Manual/LinkedIn/WhatsApp notes, email-open events, and
- * lifecycle/system rows do NOT count. Correlated on the outer lead's contact;
- * `activities_contact_occurred_idx` backs the lookup.
- *
- * **`occurred_at <= now()`, because a booked meeting is not a touch yet.** The
- * Google Calendar sync records every event in a window that runs 30 days
- * FORWARD (`calendarSearchEvents`) as a `meeting` activity dated at the event's
- * start — correct data, and what puts an upcoming meeting on the timeline. But
- * `max()` over it answered the wrong question: book a discovery call for 2
- * September and, in August, the lead reported "last contacted 2 Sep". A date in
- * the future is the clearest possible signal that a column means something
- * other than what it says, and the column drives the working queue — a lead
- * nobody has actually spoken to looked freshly touched, and sorted like it.
- *
- * The bound goes here, on the read, not on the sync: the future row is right,
- * and this is the one place that reads it as the past.
- *
- * ponytail: computed per row — cheap at the 200-row list cap. The CSV export
- * (limit 50k) doesn't render the column, so it opts out via
- * `withLastContacted: false` rather than probing `activities` 50,000 times for
- * a value nobody reads.
+ * The latest call attempt, meeting or CRM-sent email, plus synced mail (`MAIL_SOURCES`), which is stored
+ * as a `note`. Other notes, email opens and system rows do not count. `occurred_at <= now()`, because the
+ * calendar sync files meetings up to 30 days ahead, and a booked meeting is not a touch yet. Computed per
+ * row, so the CSV export opts out with `withLastContacted: false`.
  */
 export function lastContactedAt(contactId: SQLWrapper) {
   return sql`(
@@ -57,37 +36,24 @@ export function lastContactedAt(contactId: SQLWrapper) {
     )
 )`;
 }
-/** The lead's, as above; the Partnership Leads list asks `lastContactedAt` of its own person. */
 const lastContactedAtExpr = lastContactedAt(leads.contactId);
 
 /**
- * A lead source as the bucket it belongs to: lower-cased, every run of anything
- * but a-z and 0-9 made one `_`, the ends trimmed, NULL when nothing is left —
- * the slug Settings stores an option as ("Trade Show" → trade_show). The column
- * is free text: the CSV import keeps "Lusha" where Lusha prospecting writes
- * "lusha", so comparing the raw text splits one source in two.
- *
- * It goes on BOTH sides of a comparison, column and value alike, so there is one
- * rule rather than a JavaScript slug and this one having to agree. Anything that
- * slugs to nothing ("", "-") is NULL, which is how "-" comes to mean "not set"
- * under `IS NOT DISTINCT FROM`. The pattern is literal text, never a bound
- * parameter, so the same expression can sit in a SELECT and its GROUP BY.
- *
- * ponytail: no index serves this expression, so the filter reads every lead the
- * other filters leave; fine at this scale. Add an expression index on it if a
- * workspace nears ~100k leads.
+ * A lead source as a slug, the way Settings stores an option. The column is free text, so put this on both
+ * sides of a comparison. Anything that slugs to nothing ("", "-") is NULL, which is how "-" means "not
+ * set" under `IS NOT DISTINCT FROM`. The pattern is literal text, never a bound parameter, so the
+ * expression can sit in a SELECT and its GROUP BY. No index serves it; add an expression index near 100k
+ * leads.
  */
 export function leadSourceKey(value: SQLWrapper | string) {
   return sql`nullif(btrim(regexp_replace(lower(coalesce(${value}, '')), '[^a-z0-9]+', '_', 'g'), '_'), '')`;
 }
 
-/** Whitelisted sortable columns for the leads list (server-side ORDER BY). */
 const LEAD_SORT_COLUMNS = {
   name: contacts.firstName,
   jobTitle: contacts.jobTitle,
-  // NULL ("Never") coalesces to the oldest possible instant so it sorts as the
-  // most stale in both directions (orderByColumn forces NULLS LAST, which would
-  // otherwise float "Never" to the top on an ascending sort).
+  // "Never" coalesces to the oldest instant, so it sorts as the most stale in both directions: orderByColumn
+  // forces NULLS LAST.
   lastContacted: sql`coalesce(${lastContactedAtExpr}, '-infinity'::timestamptz)`,
   company: companies.name,
   source: leads.source,
@@ -114,7 +80,7 @@ export interface LeadRow {
   phone: string | null;
   hqPhone: string | null;
   directPhone: string | null;
-  /** Derived from the four channels: `switchboard` = HQ line only, no person yet. */
+  /** `switchboard` = HQ line only, no person yet. */
   contactChannel: ContactChannel;
   linkedinUrl: string | null;
   companyName: string | null;
@@ -122,82 +88,66 @@ export interface LeadRow {
   ownerAvatarUrl?: string | null;
   dealTitle: string | null;
   /**
-   * A test record, left out of every number: its own flag (`lead.isTest`) or
-   * its company's. The list still shows it, badged, so it can be unflagged.
+   * Its own flag or its company's: left out of every number. The list still shows it, badged, so it can be
+   * unflagged.
    */
   testRecord: boolean;
-  /** Its group on the board (`ListLeadsFilters.group`); null elsewhere. */
+  /** `ListLeadsFilters.group`; null elsewhere. */
   groupKey?: string | null;
 }
 
 /**
- * The leads list's default view: the leads still to be worked, New and Outreach
- * attempted. Fennec moves a lead to Outreach attempted on its own after the
- * first call or email, so a list that opened on New alone lost every lead the
- * moment somebody first tried them.
+ * New and Outreach attempted together: Fennec moves a lead to Outreach attempted on its own, so a list of
+ * New alone would lose every lead somebody first tried.
  */
 export const LEADS_TO_WORK = "to_work";
 const TO_WORK_STATUSES: Lead["status"][] = [STAGE_KEY.start, STAGE_KEY.attempted];
 
 export interface ListLeadsFilters {
-  /** One status, or `LEADS_TO_WORK` for New and Outreach attempted together. */
+  /** Or `LEADS_TO_WORK` for New and Outreach attempted together. */
   status?: Lead["status"] | typeof LEADS_TO_WORK;
-  /** The intake channel (`contact_source`); any other value is no filter. */
+  /** `contact_source`; any other value is no filter. */
   source?: string;
-  /**
-   * Where the lead came from, matched however it was typed — "Sales Navigator"
-   * finds "sales_navigator" — and "-" for the leads with none. See `leadSourceKey`.
-   */
+  /** Matched however it was typed, and "-" for the leads with none. See `leadSourceKey`. */
   leadSource?: string;
   ownerId?: string;
   region?: string;
   inventoryStage?: LeadInventoryStage;
   stageReached?: LeadProgressStage;
   realOnly?: boolean;
-  /** The partner who introduced the enquiry — `leads.partner_id`. */
+  /** `leads.partner_id`. */
   partnerId?: string;
-  /**
-   * The Leads bucket only: every stage but the ones ticked "Worked on the
-   * Opportunities board" (`onBoardStagesSql`, PROC-14), whose leads are worked there.
-   */
+  /** Every stage but the ones ticked "Worked on the Opportunities board" (`onBoardStagesSql`). */
   bucket?: boolean;
   query?: string;
   sort?: string;
   dir?: string;
   limit?: number;
-  /** Rows to skip — the list pages page with this rather than raising the cap. */
+  /** The list pages page with this rather than raising the cap. */
   offset?: number;
-  /**
-   * Compute `lastContacted` (default true). The CSV export doesn't emit the
-   * column, and the correlated lookup is per row — see `lastContactedAtExpr`.
-   */
+  /** Default true. A correlated lookup per row, which the CSV export does not need. */
   withLastContacted?: boolean;
   /**
-   * The board (Corwin): each group's first `cap` leads by the list's
-   * sort, every row's group in `groupKey`. `key` is an expression from
+   * The board: each group's first `cap` leads by the list's sort. `key` is an expression from
    * `boards/service.ts`, never input.
    */
   group?: { key: SQL; cap: number };
-  /** An admin's money and relation fields, from the address (`custom-fields/lists.ts`; Corwin). */
+  /** Custom field filters, from the address (`custom-fields/lists.ts`). */
   custom?: CustomListQuery;
-  /** The calendar (Corwin): only the rows whose date falls on the days drawn (`calendar/service.ts`). */
+  /** The calendar: only the rows whose date falls on the days drawn (`calendar/service.ts`). */
   within?: SQL;
 }
 
 /**
- * The WHERE the list and its breakdowns share. One spelling, because a stage
- * strip whose counts were filtered differently from the table under it would
- * send a rep to an empty page.
+ * Shared by the list and its breakdowns, or the stage strip would count differently from the table under
+ * it.
  */
 function leadConditions(filters: ListLeadsFilters) {
   const conditions = [];
   if (filters.stageReached) conditions.push(sql`${filters.stageReached}::text = ANY(${leadReachedStagesSql(leads.id)}::text[])`);
   if (filters.status === LEADS_TO_WORK) conditions.push(inArray(leads.status, TO_WORK_STATUSES));
   else if (filters.status) conditions.push(eq(leads.status, filters.status));
-  // `source` is an enum column, and a value outside it — a lead source typed
-  // into the MCP filter, a hand-edited export URL — made Postgres throw "invalid
-  // input value for enum" and failed the whole list. Not a member, no filter:
-  // the rule the contacts list and this page's own `enumParam` already keep.
+  // `source` is an enum column: a value outside it is no filter, or Postgres refuses the whole query.
   if (filters.source && (contactSource.enumValues as readonly string[]).includes(filters.source))
     conditions.push(eq(leads.source, filters.source as Lead["source"]));
   if (filters.leadSource)
@@ -213,8 +163,7 @@ function leadConditions(filters: ListLeadsFilters) {
   if (filters.within) conditions.push(filters.within);
   if (filters.query) {
     const q = `%${filters.query}%`;
-    // A callback starts from a number, not a name: a missed call gives you the
-    // number and nothing else, so pasting it here has to find the person.
+    // A missed call gives only a number, so pasting it here has to find the person.
     const digits = phoneQuery(filters.query);
     conditions.push(
       or(
@@ -230,7 +179,6 @@ function leadConditions(filters: ListLeadsFilters) {
   return conditions;
 }
 
-/** Leads bucket list with contact / company / owner / qualified-deal joins. */
 export async function listLeads(
   db: DbOrTx,
   filters: ListLeadsFilters = {},
@@ -245,8 +193,8 @@ export async function listLeads(
   );
 
   const order = filters.custom?.order ?? orderByColumn(LEAD_SORT_COLUMNS[sort.key], sort.dir, leads.id);
-  // One query for the whole board: a row's rank in its group, by the list's own
-  // order, and only the first `cap` of each group come back.
+  // One query for the whole board: each row's rank in its group, by the list's own order, and only the first
+  // `cap` of each come back.
   const ranked = filters.group
     ? db
         .select({ id: leads.id, rn: sql<number>`row_number() over (partition by ${filters.group.key} order by ${order})`.as("rn") })
@@ -268,10 +216,7 @@ export async function listLeads(
           string | null
         >`to_char(${lastContactedAtExpr} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
 
-  // The count doesn't need the rows, so it goes out alongside them rather than
-  // behind them — the rows query is the slow one (five joins), so serializing
-  // the count added its whole latency to every list render. Same shape as
-  // `listContacts`.
+  // The count goes out alongside the rows, not behind them: the rows query is the slow one.
   const [rows, counted] = await Promise.all([
     db
       .select({
@@ -303,8 +248,7 @@ export async function listLeads(
       .orderBy(order)
       .limit(filters.limit ?? 200)
       .offset(filters.offset ?? 0),
-    // True total for the header count — the row list is capped at the limit, so
-    // rows.length would understate a large bucket. Same joins the filters touch.
+    // The row list is capped, so rows.length is not the count. The same joins the filters touch.
     db
       .select({ n: sql<number>`count(*)::int` })
       .from(leads)
@@ -334,13 +278,12 @@ export async function listLeads(
       ownerAvatarUrl: personAvatar(null, r.ownerEmail, true),
       dealTitle: r.dealTitle,
       testRecord: r.testRecord,
-      // Only on the board, so list_leads reads as it did.
+      // Only on the board, so list_leads does not carry it.
       ...(filters.group ? { groupKey: r.groupKey } : {}),
     })),
   };
 }
 
-/** How many leads each group holds under the list's filters: the board's column counts (Corwin). */
 export async function leadGroupCounts(db: DbOrTx, filters: ListLeadsFilters, key: SQL) {
   const conditions = leadConditions(filters);
   return db
@@ -352,11 +295,7 @@ export async function leadGroupCounts(db: DbOrTx, filters: ListLeadsFilters, key
     .groupBy(sql`1`);
 }
 
-/**
- * One row of aggregates over every lead the list's filters match: the totals
- * under its columns (Corwin). `select` is built by `modules/totals`,
- * never input.
- */
+/** Under the list's filters. `select` is built by `modules/totals`, never input. */
 export async function leadTotals(db: DbOrTx, filters: ListLeadsFilters, select: Record<string, SQL>) {
   const conditions = leadConditions(filters);
   const [row] = await db
@@ -368,7 +307,7 @@ export async function leadTotals(db: DbOrTx, filters: ListLeadsFilters, select: 
   return (row ?? {}) as Record<string, unknown>;
 }
 
-/** The same aggregates, one row per value of a board's `key` (`g`): the totals under its columns (Corwin). */
+/** One row per value of a board's `key` (`g`): the totals under its columns. */
 export async function leadGroupTotals(db: DbOrTx, filters: ListLeadsFilters, select: Record<string, SQL>, key: SQL) {
   const conditions = leadConditions(filters);
   return (await db
@@ -381,26 +320,21 @@ export async function leadGroupTotals(db: DbOrTx, filters: ListLeadsFilters, sel
 }
 
 interface LeadCounts {
-  /** Every stage with leads in it, under the filters EXCEPT the stage filter. */
+  /** Under every filter except the stage's. */
   byStatus: Record<string, number>;
-  /** Same, for the source filter. */
+  /** Under every filter except the source's. */
   bySource: Record<string, number>;
-  /** Every lead the other filters match, whatever stage it is at. */
+  /** Under the other filters, whatever stage. */
   total: number;
 }
 
 /**
- * The shape of the bucket: how the filtered leads split by stage and by source.
- *
- * Each breakdown drops its OWN filter and keeps the rest, which is what makes
- * the rows clickable — filtered to New, the strip still says how many are in
- * Contacted, and that number is what you land on. `total` is the sum of the
- * stage split rather than a third query.
+ * Each breakdown drops its own filter and keeps the rest, so a row says what you land on when you click
+ * it. `total` is the sum of the stage split.
  */
 export async function leadCounts(db: DbOrTx, filters: ListLeadsFilters = {}): Promise<LeadCounts> {
   const n = sql<number>`count(*)::int`;
-  // The same joins the filters reach into — a search for a company name has to
-  // find the company here too, or the strip and the table disagree.
+  // The same joins the filters reach into, or the strip and the table disagree.
   const from = (conditions: ReturnType<typeof leadConditions>) =>
     db
       .select({ status: leads.status, source: leads.source, n })
@@ -423,10 +357,9 @@ export async function leadCounts(db: DbOrTx, filters: ListLeadsFilters = {}): Pr
   return { byStatus, bySource, total: Object.values(byStatus).reduce((a, c) => a + c, 0) };
 }
 
-/** The keys of the lead stages worked on the Opportunities board (PROC-14), as a subquery. */
+/** As a subquery. */
 const onBoardStagesSql = sql`(SELECT oli.key FROM option_list_items oli WHERE oli.list = 'lead_stage' AND oli.on_board)`;
 
-/** A lead at a stage worked on the Opportunities board, as the board shows it. */
 interface DiscoveryLead {
   id: string;
   status: DiscoveryStage;
@@ -450,10 +383,8 @@ interface DiscoveryLead {
 }
 
 /**
- * The leads the Opportunities board holds in its first columns: the stages
- * ticked "Worked on the Opportunities board", which the Leads bucket leaves out. Search and
- * channel filter them as the leads list does (`leadConditions`); a pipeline
- * shows its own brand's. Capped like the board; there are a handful.
+ * The stages ticked "Worked on the Opportunities board", which the Leads bucket leaves out. Filtered as
+ * the leads list is (`leadConditions`); a pipeline shows its own brand's. Capped like the board.
  */
 export async function listDiscoveryLeads(
   db: DbOrTx,
@@ -531,7 +462,6 @@ export async function listDiscoveryLeads(
   }));
 }
 
-/** A contact's inbound leads, newest first (for the contact detail page). */
 export async function leadsForContact(
   db: DbOrTx,
   contactId: string,
@@ -549,13 +479,8 @@ export async function leadsForContact(
 }
 
 /**
- * The lead a deal was qualified from, if any (reverse of qualified_deal_id).
- *
- * More than one lead can now point at a deal: attaching a second person to an
- * opportunity converts their lead onto it too. Only one of them ORIGINATED the
- * deal, and that is the one the "From lead" card means — so the attached ones are
- * excluded by their presence in `deal_contacts`, and what is left is ordered
- * rather than left to whatever the planner returns first.
+ * More than one lead can point at a deal, since attaching a person converts their lead onto it. Only one
+ * originated it, so the attached ones are excluded by `deal_contacts`, and the rest is ordered.
  */
 export async function getLeadByQualifiedDeal(
   db: DbOrTx,
@@ -572,8 +497,7 @@ export async function getLeadByQualifiedDeal(
       id: leads.id,
       message: leads.message,
       source: leads.source,
-      // The deal's own lead source: a deal has no column for it, and the
-      // contact's is the person's (conversion never copies one onto it).
+      // A deal has no column for its lead source, and the contact's is the person's.
       leadSource: leads.leadSource,
       createdAt: leads.createdAt,
     })
@@ -592,18 +516,6 @@ export async function getLeadByQualifiedDeal(
     .orderBy(leads.createdAt)
     .limit(1);
   return rows[0] ?? null;
-}
-
-/**
- * Count leads, optionally by status (e.g. `new` for My Week's tile). A test
- * record is left out, as it is of every number; the list it links to shows it.
- */
-export async function countLeads(db: DbOrTx, status?: Lead["status"]): Promise<number> {
-  const rows = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(leads)
-    .where(and(status ? eq(leads.status, status) : undefined, sql`NOT ${isTestLead(leads.id)}`));
-  return rows[0]?.n ?? 0;
 }
 
 export async function getLeadDetail(db: DbOrTx, id: string): Promise<LeadRow | null> {

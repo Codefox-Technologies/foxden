@@ -3,15 +3,6 @@ import { db, type DbOrTx } from "@/db/client";
 import { actionError } from "@codefox/shared/http/action";
 import { parseCsv, readCsvUpload } from "@/modules/capture/csv";
 
-/**
- * The three server actions behind a record importer's wizard (opportunities,
- * notes, tasks; FNC-527, FNC-528): read and preview the upload, preview it
- * again under a changed mapping, and commit it through the module's own
- * `import…Csv`, the same function the MCP tool calls. Each entity's
- * actions file checks who is asking, then hands over to these.
- */
-
-/** The first fifty rows are what the review shows. */
 const PREVIEW_ROWS = 51;
 
 export interface RecordCsvPreview<F extends string, R> {

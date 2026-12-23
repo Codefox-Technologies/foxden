@@ -12,7 +12,7 @@ import { AppError } from "@/lib/errors";
 // "does this leak what the operator could not see". One copy, one answer.
 
 /** One tool as a module declares it: the zod object its arguments must parse as, and its annotations. */
-export interface ToolConfig<S extends z.ZodTypeAny> {
+interface ToolConfig<S extends z.ZodTypeAny> {
   title?: string;
   description?: string;
   inputSchema: S;
@@ -23,10 +23,9 @@ export interface ToolConfig<S extends z.ZodTypeAny> {
  * What a tool module registers against: `registerTool` and nothing else.
  *
  * The method keeps the MCP SDK's `registerTool` shape, which is what these modules were written against before
- * `lib/mcp/server.ts` moved onto the suite's shared JSON-RPC core: the handler gets the arguments already parsed
- * by `inputSchema`, and the server lists that schema as JSON Schema. It is deliberately all a module sees. A key's
- * scope is enforced where the tools are dispatched (`lib/mcp/server.ts`), so a module holding anything wider could
- * be the place a later author routes a write past that gate.
+ * `lib/mcp/server.ts` moved onto the suite's shared tool-endpoint core: the handler gets the arguments already parsed
+ * by `inputSchema`, and the server lists that schema as JSON Schema. It is deliberately all a module sees. A module holding anything wider
+ * could be the place a later author routes a write past the access-controlled services every tool calls.
  */
 export interface ToolRegistrar {
   registerTool<S extends z.ZodTypeAny>(
@@ -39,10 +38,10 @@ export interface ToolRegistrar {
 /**
  * A tool's result.
  *
- * `structuredContent` must be a JSON object — an array there is refused by the SDK — so a tool returning a list
+ * `structuredContent` must be a JSON object, so a tool returning a list
  * wraps it in a named field (`{ deliveries: [...] }`) rather than returning the array.
  */
-export function success(data: unknown) {
+function success(data: unknown) {
   return structuredResult(data as Record<string, unknown>);
 }
 

@@ -2,7 +2,7 @@
  * `foxden restart [service…]`: bring the stack (or named services) back up on
  * the current `.env`, then wait for the health gate.
  * `up -d --force-recreate`, NOT `compose restart`: the latter keeps the old
- * container and its old environment, so a `foxden config set` would look applied
+ * container and its old environment, so a `foxden settings set` would look applied
  * and change nothing.
  * Recreating takes the product down, so it confirms as `restore` does: the box is
  * named at every ask, `--dry-run` writes nothing, and no terminal is not consent:
@@ -13,15 +13,19 @@
  * of downtime: for a question compose already answers in one (`up -d a b`). So
  * the question is plural wherever the operator is: the picker's last row opens a
  * multi-select, and the flag and positional both take a list.
- * The updater sidecar is left out of the forced recreate of "the whole stack"
- * (named, it is recreated), and nothing is recreated while it is mid-update: it
- * owns that update's rollback. It reads `.env` only when it starts, so after the
- * stack it gets a plain `up -d`: compose recreates it only when its settings
- * changed, and says nothing to it while an update runs.
+ * Nothing is recreated while the box updater is mid-update of this product: it
+ * owns that update's rollback. The updater is no service of the stack (one
+ * container serves the whole box) and reads `.env` on every request, so a
+ * restart has nothing to bring up after the stack.
  */
 import { QUICK_TIMEOUT_MS } from "../ports/runner.ts";
+import { plainName } from "../catalog.ts";
 import { productOrRefuse } from "../product.ts";
-import { composeBaseArgv, readComposeEnv, handDeployedNote, presentComposeFiles } from "../stack/compose.ts";
+import { handDeployedNote, presentComposeFiles, productCompose } from "../stack/compose.ts";
+import { programHealth, readSuiteStatus, SUITE_PROGRAMS, suiteProduct, suiteRestartArgv, type SuiteProduct } from "../stack/suite-container.ts";
+import type { Manifest } from "../manifest/schema.ts";
+import type { CommandRunner } from "../ports/runner.ts";
+import type { Capabilities } from "../term/capabilities.ts";
 import { refuseOnLaptop } from "./laptop.ts";
 import { askIf, notInstalledRefusal, resolveProduct, rootedAt } from "./resolve-product.ts";
 import { withRunnerGuard } from "./runner-failure.ts";
@@ -31,29 +35,26 @@ import { emitJson, failJson, note } from "../term/json.ts";
 import { emitHelp, flagFailure } from "../term/usage.ts";
 import { ladder } from "../term/ladder.ts";
 import { motion } from "../term/motion.ts";
-import { paint, symbol } from "../term/render.ts";
-import { cancelled, clackAsk, confirmGate } from "../term/ask.ts";
+import { paint, symbol, whereLine } from "../term/render.ts";
+import { clackAsk, confirmGate } from "../term/ask.ts";
 import { busyMessage, updateInFlight } from "./update-busy.ts";
 import type { OperateDeps } from "./deps.ts";
 import { sleep as defaultSleep } from "../term/sleep.ts";
 
 const USAGE = [
-  "foxden restart: usage: foxden restart [<service>…] [--yes] [--dry-run] [--no-wait] [--json]",
-  "                                      [--install-dir <dir>] [--product <id>]",
-  "  foxden restart                     on a terminal: the whole stack, one service, or several",
-  "  foxden restart caddy               one service, then wait for the health gate",
-  "  foxden restart web worker          several, recreated in one compose call",
-  "  foxden restart --service web,worker  the same thing, spelled as a flag",
-  "  foxden restart --dry-run           print what would be recreated and touch nothing",
-  "  foxden restart --yes               confirm without a terminal (a pipe is refused without it)",
+  "foxden restart: usage: foxden restart [app] [service...] [--yes] [--dry-run] [--no-wait]",
+  "",
+  "Starts an app again and waits until it answers. Nothing it holds is lost; it is away for about a minute.",
+  "",
+  "  foxden restart customers            the whole app",
+  "  foxden restart customers worker     one part of it (foxden restart customers --dry-run lists them)",
+  "",
+  "Options",
+  "  --yes                               do not ask first",
+  "  --dry-run                           say what would be restarted, and restart nothing",
+  "  --no-wait                           do not wait until it answers",
+  "  --json, --install-dir <dir>",
 ].join("\n");
-/** The select's "everything" row: never a real compose service name. */
-export const WHOLE_STACK = "\0stack";
-/** The select's "several…" row: the one answer that opens a second prompt, and
- * only offered when there are ≥ 2 services to combine. Keeping it a row rather
- * than making the whole picker a multi-select is what leaves the two common
- * answers: the stack, one service, at a single keypress. */
-export const SEVERAL = "\0several";
 const HEALTH_TIMEOUT_MS = 90_000;
 const HEALTH_POLL_MS = 3_000;
 const HEALTH_FETCH_TIMEOUT_MS = 3_000;
@@ -172,7 +173,6 @@ async function runRestart(args: string[], deps: RestartDeps): Promise<number> {
   }
   const refused = refuseOnLaptop({
     command: "foxden restart",
-    verb: "restarts the stack on",
     target: product.target,
     injectedRunner: deps.runner !== undefined,
     json: parsed.json,
@@ -184,7 +184,7 @@ async function runRestart(args: string[], deps: RestartDeps): Promise<number> {
 
   // Flag, else the one installed, else ask: a compiled-in default restarted
   // Arctic on a box that never installed it.
-  const resolved = await resolveProduct(args, fs, runEnv, askIf(interactive, deps.ask));
+  const resolved = await resolveProduct(args, fs, runEnv, askIf(interactive, deps.ask), runner);
   if (!resolved.ok) {
     if (resolved.cancelled) return 130;
     return failJson(parsed.json, resolved.error, { caps });
@@ -194,22 +194,31 @@ async function runRestart(args: string[], deps: RestartDeps): Promise<number> {
   const installDir = parsed.installDir ?? manifest.installDir;
   // The one refusal helper: a bare note carried no `error`, `hints` or `→`.
   if (!(await fs.exists(`${installDir}/.env`))) {
-    return failJson(parsed.json, notInstalledRefusal("restart", manifest, installDir), {
+    // Not installed on its own, but perhaps a program in the suite container: restart that program, not the container.
+    if (parsed.installDir === undefined && SUITE_PROGRAMS[manifest.id] !== undefined) {
+      const suite = await suiteProduct(runner, manifest.id);
+      if (suite !== null && suite.programs.length > 0) {
+        return restartInSuite({ parsed, manifest, suite, runner, caps, interactive, ask, where: product.target.host ?? "this server", sleep, now });
+      }
+    }
+    return failJson(parsed.json, notInstalledRefusal("restart", manifest, installDir, resolved.defaulted && parsed.installDir === undefined), {
       code: 3,
       extra: { installed: false },
       caps,
     });
   }
 
-  const env = await readComposeEnv(fs, installDir);
   const files = await presentComposeFiles(fs, installDir, manifest);
   const handDeployed = handDeployedNote(manifest, files);
   if (handDeployed && !parsed.json) note(paint(caps, handDeployed, "dim"), undefined, caps);
-  const baseArgv = composeBaseArgv(installDir, files.present.length > 0 ? files.present : manifest.stack.composeFiles);
+  // Alone, the product's own project; inside the suite project, the suite's argv narrowed to this product's services.
+  const pc = await productCompose(fs, installDir, manifest, files.present);
+  const env = pc.env;
+  const baseArgv = pc.base;
 
   // A saved connection aims this command invisibly; naming the box at every ask is
   // what makes a wrong one visible (audit 05 §2).
-  const where = product.target.host ?? "this box";
+  const where = product.target.host ?? "this server";
 
   if (!parsed.dryRun) {
     const busy = await updateInFlight(runner, fs, manifest, installDir);
@@ -221,7 +230,6 @@ async function runRestart(args: string[], deps: RestartDeps): Promise<number> {
       });
     }
   }
-  const updaterService = manifest.updater?.container;
 
   // One `ps --services` per run; failure is fatal and framed, not a raw stderr
   // dump under a foxden prefix (audit 12 §5).
@@ -235,7 +243,9 @@ async function runRestart(args: string[], deps: RestartDeps): Promise<number> {
       psFailure = ps;
       return null;
     }
-    services = ps.stdout.split("\n").map((l) => l.trim()).filter(Boolean);
+    const listed = ps.stdout.split("\n").map((l) => l.trim()).filter(Boolean);
+    // In the suite project `ps` lists every product's services: keep this product's, under the names a person types.
+    services = pc.services === null ? listed : listed.filter((svc) => pc.services!.includes(svc)).map(pc.fromSuite);
     return services;
   };
   /** Either way of asking docker for the service list refuses in one frame:
@@ -244,9 +254,9 @@ async function runRestart(args: string[], deps: RestartDeps): Promise<number> {
     const said = (r.stderr || r.stdout).trimEnd();
     return failJson(
       parsed.json,
-      `foxden restart: docker could not list ${manifest.name}'s services.\n` +
+      `foxden restart: docker could not list ${manifest.title}'s services.\n` +
         (said ? `  docker said:\n${said.split("\n").map((l) => `    ${l}`).join("\n")}\n` : "") +
-        "  → foxden doctor   whether docker is running and the stack is installed",
+        "  → foxden status --full   whether docker is running and the stack is installed",
       { extra: { reason, code: r.code }, code: r.code || 1, caps },
     );
   };
@@ -256,62 +266,7 @@ async function runRestart(args: string[], deps: RestartDeps): Promise<number> {
     return { services: listed };
   };
 
-  let confirmedByPicker = false;
-  // The whole stack is a row, not the silent default (a launcher click recreated
-  // it unasked). Skipped under --dry-run.
-  if (parsed.services === undefined && interactive && !parsed.json && !parsed.dryRun) {
-    const listed = await listServices();
-    if ("code" in listed) return listed.code;
-    const picked = await ask.select({
-      message: `Restart what on ${manifest.name} (${where})?`,
-      options: [
-        {
-          value: WHOLE_STACK,
-          label: `the whole ${manifest.name} stack`,
-          // Blast radius in the row: the select IS the deliberate act.
-          hint:
-            listed.services.length > 0
-              ? `all ${listed.services.length} services recreated on ${where}, down until the health gate passes`
-              : `every service recreated on ${where}, down until the health gate passes`,
-          // One service rarely fails alone; recreating the stack is the restart that settles it.
-          recommended: true,
-        },
-        ...listed.services.map((svc) => ({
-          value: svc,
-          label: svc,
-          hint: `recreated on ${where}, down until it is healthy`,
-        })),
-        // Last, and only when there is something to combine: the plural answer
-        // is the rarer one, so it pays the extra keypress, not the common ones.
-        ...(listed.services.length > 1
-          ? [{ value: SEVERAL, label: "several services…", hint: "space to pick, enter to recreate them in one call" }]
-          : []),
-      ],
-    });
-    if (cancelled(picked)) return 130;
-    if (picked === SEVERAL) {
-      const many = await ask.multiselect({
-        message: `Which services on ${manifest.name} (${where})?`,
-        options: listed.services.map((svc) => ({
-          value: svc,
-          label: svc,
-          hint: `recreated on ${where}, down until it is healthy`,
-        })),
-        required: true,
-      });
-      if (cancelled(many)) return 130;
-      // `required` makes an empty submit clack's problem, not ours; a seam that
-      // answers `[]` anyway must not read as "the whole stack".
-      if (many.length === 0) {
-        note("foxden restart: nothing picked, nothing recreated.", undefined, caps);
-        return 0;
-      }
-      parsed.services = [...many];
-    } else if (picked !== WHOLE_STACK) parsed.services = [picked];
-    confirmedByPicker = true; // it came off the list: no second `ps`, no second question
-  }
-
-  if (parsed.services !== undefined && !confirmedByPicker) {
+  if (parsed.services !== undefined) {
     const listed = await listServices();
     if ("code" in listed) return listed.code;
     // Every unknown name at once, steps.ts's batch-report style: fixing them one
@@ -322,7 +277,7 @@ async function runRestart(args: string[], deps: RestartDeps): Promise<number> {
       const named = unknown.map((svc) => `"${svc}"`).join(", ");
       return failJson(
         parsed.json,
-        `foxden restart: ${manifest.name} at ${installDir} has no service ${named}.\n` +
+        `foxden restart: ${manifest.title} at ${installDir} has no service ${named}.\n` +
           (known
             ? `  → foxden restart <service>…   any of: ${known}\n`
             : "  → foxden status   nothing is defined here to restart; check the stack is installed at this install dir\n") +
@@ -332,23 +287,23 @@ async function runRestart(args: string[], deps: RestartDeps): Promise<number> {
     }
   }
 
-  const target = parsed.services ? parsed.services.join(", ") : `the ${manifest.name} stack`;
+  const name = plainName(manifest.id);
+  const target = parsed.services ? `${parsed.services.join(", ")} of ${name}` : name;
+  /** The same, as the document has always said it. */
+  const inDoc = parsed.services ? parsed.services.join(", ") : `the ${manifest.name} stack`;
 
   if (parsed.dryRun) {
     const listed = await listServices();
     if ("code" in listed) return listed.code;
-    const affected = parsed.services ?? listed.services.filter((svc) => svc !== updaterService);
+    const affected = parsed.services ?? listed.services;
     if (parsed.json) {
-      emitJson({ ok: true, dryRun: true, target, host: where, installDir, services: affected, wait: parsed.wait });
+      emitJson({ ok: true, dryRun: true, target: inDoc, host: where, installDir, services: affected, wait: parsed.wait });
     } else {
       const glyph = caps.unicode ? "•" : "-";
       console.log(paint(caps, `foxden restart: preflight, would recreate ${target} on ${where}`, "accent"));
-      console.log(`  ${glyph} box          ${where}`);
+      console.log(`  ${glyph} server          ${where}`);
       console.log(`  ${glyph} install dir  ${installDir}`);
       console.log(`  ${glyph} recreates    ${affected.length > 0 ? affected.join(", ") : "(docker lists no services)"}`);
-      if (parsed.services === undefined && updaterService && listed.services.includes(updaterService)) {
-        console.log(`  ${glyph} then         ${updaterService}, recreated only if its settings in .env changed (foxden restart ${updaterService} --product ${manifest.id} forces it)`);
-      }
       console.log(`  ${glyph} health gate  ${parsed.wait ? manifest.health.url : "not awaited (--no-wait)"}`);
       console.log(paint(caps, "foxden restart: --dry-run: nothing was recreated.", "dim"));
     }
@@ -356,17 +311,17 @@ async function runRestart(args: string[], deps: RestartDeps): Promise<number> {
   }
 
   // No terminal is not consent: a pipe recreated production in silence (audit 05 §2).
-  if (!confirmedByPicker && !parsed.yes && !caps.yes) {
+  if (!parsed.yes && !caps.yes) {
     const gate = await confirmGate({
       canAsk: interactive && !parsed.json,
       ask,
-      question: `Recreate ${target} on ${where} (${installDir})? It is down until the health gate passes.`,
-      declined: "foxden restart: cancelled.",
+      question: `Restart ${target}? It is away until it answers again, usually under a minute.`,
+      initialValue: true,
+      declined: "Nothing was restarted.",
       json: parsed.json,
       caps,
-      refusal: `foxden restart: this would recreate ${target} on ${where} at ${installDir}`,
-      hints: ["  → foxden restart --dry-run   see what it would recreate first"],
-      extra: { target, host: where },
+      refusal: `foxden restart: this restarts ${target} on ${where}`,
+      extra: { target: inDoc, host: where },
       role: "error",
     });
     if (gate !== "go") return gate;
@@ -376,29 +331,18 @@ async function runRestart(args: string[], deps: RestartDeps): Promise<number> {
   const climb = ladder(
     caps,
     [
-      { id: "recreate", label: `recreating ${target} on ${where}` },
-      { id: "health", label: `waiting for ${manifest.health.url}` },
+      { id: "recreate", label: `restarting ${target}` },
+      { id: "health", label: `waiting for ${name} to answer` },
     ],
     termDeps,
   );
   climb.start("recreate");
   const upArgv = [...baseArgv, "up", "-d", "--force-recreate"];
-  /** The whole stack's run, with the updater among its services: it is brought up to `.env` after the rest. */
-  let updaterInStack = false;
   // `up -d --force-recreate web worker`: compose recreates both in one call, so
   // one health gate covers what used to be two runs and two windows of downtime.
-  if (parsed.services !== undefined) upArgv.push(...parsed.services);
-  else if (updaterService) {
-    // `config --services`, not `ps`: a stopped service is still part of the stack.
-    const config = await runner.run([...baseArgv, "config", "--services"], { env, timeoutMs: QUICK_TIMEOUT_MS });
-    if (config.code !== 0) {
-      climb.fail("recreate", `docker could not list ${manifest.name}'s services`);
-      return framedListFailure("compose config failed", config);
-    }
-    const listed = config.stdout.split("\n").map((l) => l.trim()).filter((svc) => svc !== "");
-    updaterInStack = listed.includes(updaterService);
-    upArgv.push(...listed.filter((svc) => svc !== updaterService));
-  }
+  if (parsed.services !== undefined) upArgv.push(...parsed.services.map(pc.toSuite));
+  // Never the whole suite: "the stack" is this product's services.
+  else if (pc.services !== null) upArgv.push(...pc.services);
   const up = await runner.run(upArgv, { env });
   if (up.code !== 0) {
     climb.fail("recreate", `docker could not recreate ${target} on ${where}`);
@@ -408,54 +352,25 @@ async function runRestart(args: string[], deps: RestartDeps): Promise<number> {
       parsed.json,
       `foxden restart: docker could not recreate ${target} on ${where}.\n` +
         (said ? `  docker said:\n${said.split("\n").map((l) => `    ${l}`).join("\n")}\n` : "") +
-        "  → foxden doctor   what on this box is stopping the stack coming up",
-      { extra: { target, code: up.code }, code: up.code || 1, caps },
+        "  → foxden status --full   what on this server is stopping the stack coming up",
+      { extra: { target: inDoc, code: up.code }, code: up.code || 1, caps },
     );
   }
-
-  // The updater reads `.env` only when it starts, so a value changed since (a restore's or a `config set`'s) left
-  // it deaf to the app (recovery drill: doctor's "the updater did not answer" until a restart by hand).
-  // Plain `up -d`, never --force-recreate: compose recreates it only when its settings differ from what it runs
-  // with, and the journal is asked again first, since an update can start at any hour and the updater owns its
-  // rollback. Left as it was, the run says so and how to apply it.
-  let updaterLeft: string | null = null;
-  if (updaterInStack && updaterService) {
-    const busyNow = await updateInFlight(runner, fs, manifest, installDir);
-    const brought = busyNow ? null : await runner.run([...baseArgv, "up", "-d", "--no-deps", updaterService], { env });
-    if (busyNow) updaterLeft = `an update started meanwhile (${busyNow.state})`;
-    else if (brought && brought.code !== 0) updaterLeft = `docker could not bring it up on the current .env (exit ${brought.code})`;
-  }
-  const updaterDoc = updaterLeft ? { updaterLeft } : {};
-  const tellUpdater = (): void => {
-    if (!updaterLeft || parsed.json) return;
-    note(
-      paint(
-        caps,
-        `foxden restart: ${updaterService} was left as it was, ${updaterLeft}; it reads .env only when it starts.\n` +
-          `  → foxden restart ${updaterService} --product ${manifest.id}   once \`foxden status\` shows no update running`,
-        "warn",
-      ),
-      undefined,
-      caps,
-    );
-  };
 
   climb.done("recreate");
 
   if (!parsed.wait) {
     climb.skip("health", "not awaited (--no-wait)");
-    if (parsed.json) emitJson({ ok: true, target, healthy: null, ...updaterDoc });
+    if (parsed.json) emitJson({ ok: true, target: inDoc, healthy: null });
     else {
       console.log(`${paint(caps, symbol(caps, "ok"), "ok")} ${target} recreated (health not awaited)`);
-      tellUpdater();
     }
     return 0;
   }
 
   // The health gate: any failure resets the streak, so a flapping service runs the
   // clock out instead of being caught mid-flap and called healthy.
-  const attempts = Math.ceil(HEALTH_TIMEOUT_MS / HEALTH_POLL_MS);
-  const waiting = (attempt: number): string => `waiting for ${manifest.health.url} (attempt ${attempt}/${attempts})`;
+  climb.start("health", "waiting for it to answer");
   const health = await waitHealthy(fetchImpl, manifest.health.url, manifest.health.versionField, {
     consecutive: HEALTH_CONSECUTIVE_OK,
     intervalMs: HEALTH_POLL_MS,
@@ -463,25 +378,22 @@ async function runRestart(args: string[], deps: RestartDeps): Promise<number> {
     fetchTimeoutMs: HEALTH_FETCH_TIMEOUT_MS,
     sleep,
     now,
-    onAttempt: (attempt) => (attempt === 1 ? climb.start("health", waiting(attempt)) : climb.update("health", waiting(attempt))),
   });
   const { healthy } = health;
   const seconds = Math.round(health.elapsedMs / 1000);
-  if (healthy) climb.done("health", `${manifest.health.url} answered  (${seconds}s)`);
-  else climb.fail("health", `${manifest.health.url} did not answer within ${Math.round(HEALTH_TIMEOUT_MS / 1000)}s`);
+  if (healthy) climb.done("health", `it answers  (${seconds}s)`);
+  else climb.fail("health", `it did not answer within ${Math.round(HEALTH_TIMEOUT_MS / 1000)}s`);
 
   if (parsed.json) {
-    emitJson({ ok: healthy, target, healthy, version: health.version, seconds, ...updaterDoc });
+    emitJson({ ok: healthy, target: inDoc, healthy, version: health.version, seconds });
     return healthy ? 0 : 1;
   }
-  tellUpdater();
   if (healthy) {
-    const version = health.version ? paint(caps, `  serving ${health.version}`, "dim") : "";
-    console.log(`${paint(caps, symbol(caps, "ok"), "ok")} ${target} is back, healthy after ${seconds}s${version}`);
+    console.log(`${paint(caps, symbol(caps, "ok"), "ok")} ${target} is back, after ${seconds}s`);
     return 0;
   }
   console.log(
-    `${paint(caps, symbol(caps, "fail"), "error")} ${target} recreated, but ${manifest.health.url} did not answer within ${Math.round(HEALTH_TIMEOUT_MS / 1000)}s`,
+    `${paint(caps, symbol(caps, "fail"), "error")} ${target} was started again, but does not answer (${manifest.health.url}, ${Math.round(HEALTH_TIMEOUT_MS / 1000)}s)`,
   );
   // Never guess the service name (audit 12 §14: `foxden logs app` was hardcoded);
   // a failed listing leaves the bare command, which asks on a terminal.
@@ -499,5 +411,102 @@ async function runRestart(args: string[], deps: RestartDeps): Promise<number> {
       "dim",
     ),
   );
+  return 1;
+}
+
+/** Restarting a product that runs in the suite container: the supervisor restarts that product's programs (all of
+ * them, or the ones named) and every other product keeps serving. Then the supervisor's own status is the health
+ * gate: each program back, counted as restarted, and answering its health check. */
+async function restartInSuite(input: {
+  parsed: ParsedArgs;
+  manifest: Manifest;
+  suite: SuiteProduct;
+  runner: CommandRunner;
+  caps: Capabilities;
+  interactive: boolean;
+  ask: NonNullable<RestartDeps["ask"]>;
+  where: string;
+  sleep: (ms: number) => Promise<void>;
+  now: () => number;
+}): Promise<number> {
+  const { parsed, manifest, suite, runner, caps, interactive, ask, where, sleep, now } = input;
+  const valid = suite.programs.map((p) => p.name);
+  const unknown = (parsed.services ?? []).filter((svc) => !valid.includes(svc));
+  if (unknown.length > 0) {
+    return failJson(
+      parsed.json,
+      `foxden restart: the suite container on ${where} runs no program ${unknown.map((u) => `"${u}"`).join(", ")} for ${manifest.title}.\n` +
+        `  → foxden restart ${manifest.word} <program>…   any of: ${valid.join(", ")}`,
+      { extra: { reason: "unknown service", unknown, services: valid }, caps },
+    );
+  }
+  const programs = parsed.services ?? valid;
+  const target = programs.join(", ");
+  if (!parsed.json && !caps.quiet) note(whereLine(caps, { product: manifest.title, box: where, container: suite.container }), undefined, caps);
+  if (parsed.dryRun) {
+    if (parsed.json) emitJson({ ok: true, dryRun: true, layout: "suite", target, host: where, container: suite.container, services: programs, wait: parsed.wait });
+    else {
+      console.log(paint(caps, `foxden restart: would restart ${target} inside ${suite.container}; every other app keeps running.`, "action"));
+      console.log(paint(caps, "foxden restart: --dry-run: nothing was restarted.", "dim"));
+    }
+    return 0;
+  }
+  if (!parsed.yes && !caps.yes) {
+    const gate = await confirmGate({
+      canAsk: interactive && !parsed.json,
+      ask,
+      question: `Restart ${target} inside ${suite.container} on ${where}? ${manifest.title} is down until it answers again; the other apps keep running.`,
+      declined: "Nothing was restarted.",
+      json: parsed.json,
+      caps,
+      refusal: `foxden restart: this would restart ${target} inside ${suite.container} on ${where}`,
+      hints: ["  → foxden restart --dry-run   see what it would restart first"],
+      extra: { target, host: where },
+      role: "error",
+    });
+    if (gate !== "go") return gate;
+  }
+  const before = new Map(suite.programs.map((p) => [p.name, p.restarts]));
+  for (const program of programs) {
+    if (!parsed.json) note(paint(caps, `restarting ${program} inside ${suite.container}`, "action"), undefined, caps);
+    const res = await runner.run(suiteRestartArgv(suite.container, program), { timeoutMs: QUICK_TIMEOUT_MS });
+    if (res.code !== 0) {
+      const said = (res.stderr || res.stdout).trimEnd();
+      return failJson(
+        parsed.json,
+        `foxden restart: the suite's supervisor did not take the restart of ${program}.\n` +
+          (said ? `  it said:\n${said.split("\n").map((l) => `    ${l}`).join("\n")}\n` : "") +
+          `  → foxden status ${manifest.word}   what the supervisor reports`,
+        { extra: { target: program, code: res.code }, code: res.code || 1, caps },
+      );
+    }
+  }
+  if (!parsed.wait) {
+    if (parsed.json) emitJson({ ok: true, layout: "suite", target, healthy: null });
+    else console.log(`${paint(caps, symbol(caps, "ok"), "ok")} asked for ${target} to restart (health not awaited)`);
+    return 0;
+  }
+  const started = now();
+  let healthy = false;
+  while (now() - started < HEALTH_TIMEOUT_MS) {
+    await sleep(HEALTH_POLL_MS);
+    const latest = await readSuiteStatus(runner, suite.container);
+    const mine = (latest ?? []).filter((p) => programs.includes(p.name));
+    if (mine.length === programs.length && mine.every((p) => p.restarts > (before.get(p.name) ?? 0) && programHealth(p) === "ok")) {
+      healthy = true;
+      break;
+    }
+  }
+  const seconds = Math.round((now() - started) / 1000);
+  if (parsed.json) {
+    emitJson({ ok: healthy, layout: "suite", target, healthy, seconds });
+    return healthy ? 0 : 1;
+  }
+  if (healthy) {
+    console.log(`${paint(caps, symbol(caps, "ok"), "ok")} ${target} is back, after ${seconds}s`);
+    return 0;
+  }
+  console.log(`${paint(caps, symbol(caps, "fail"), "error")} ${target} did not come back within ${Math.round(HEALTH_TIMEOUT_MS / 1000)}s`);
+  console.log(paint(caps, `  → foxden logs ${manifest.word}   what it said while starting`, "dim"));
   return 1;
 }

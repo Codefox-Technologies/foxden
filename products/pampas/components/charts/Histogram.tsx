@@ -34,13 +34,7 @@ const MAX_BINS = 10;
 /** Whole-number answers spanning at most this many values get one bar each. */
 const MAX_INTEGER_BARS = 20;
 
-/**
- * Numeric buckets as bars that never overlap. Whole numbers get one bar per
- * value when the range is short (empty values included, so the axis is even),
- * else bins of whole widths labelled "1–5", "6–10". Fractional answers keep
- * equal-width bins between the data's own min and max.
- */
-export function numberBins(buckets: ChartBucket[]): ChartBucket[] {
+function numberBins(buckets: ChartBucket[]): ChartBucket[] {
   const valued = buckets
     .map((bucket) => ({ bucket, value: Number(bucket.id) }))
     .filter((item) => Number.isFinite(item.value));
@@ -86,10 +80,8 @@ const MIN_LABEL_SLOT = 24;
 const compact = new Intl.NumberFormat(HOUSE_LOCALE, { notation: "compact", maximumFractionDigits: 1 });
 
 /**
- * The x-axis labels, drawn here because the brand BarChart names at most one bar per 48px and has
- * no prop to change that, so a 1 to 10 scale lost every other value. Same geometry as its plot
- * (plotLayout with this chart's tick labels, one series, no direct labels); its own category
- * labels are hidden by the wrapper's class. Sits on the plot's 4px scroll padding.
+ * Drawn here because the brand BarChart names at most one bar per 48px, so a 1 to 10 scale lost every other
+ * value. Must keep the same geometry as its plot.
  */
 function AxisLabels({ labels, counts, width }: { labels: string[]; counts: number[]; width: number }) {
   const ticks = niceTicks(Math.max(0, ...counts), 4, true);

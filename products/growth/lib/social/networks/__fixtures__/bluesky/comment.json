@@ -1,0 +1,12 @@
+{
+  "source": "docs https://docs.bsky.app/docs/advanced-guides/posts#replies and /docs/api/com-atproto-repo-create-record, read 2026-12-04",
+  "exchanges": [
+    {
+      "request": { "method": "POST", "url": "https://morel.us-east.host.bsky.network/xrpc/com.atproto.repo.createRecord", "bodyIncludes": ["\"rkey\":\"3lbqcmt0abcde\"", "\"reply\""] },
+      "response": {
+        "status": 200,
+        "body": { "uri": "at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbqcmt0abcde", "cid": "bafyreicommentcid0123456789abcdef" }
+      }
+    }
+  ]
+}

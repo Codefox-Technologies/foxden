@@ -83,6 +83,7 @@ import {
   safeReturnPath,
 } from "./return-path.ts";
 import { SESSION_COOKIE_HORIZON_MS, sessionCookieOptions } from "./session-cookie.ts";
+import { sessionStateResponse } from "./session-state.ts";
 import { urlOn } from "../http/base-path.ts";
 
 /** The slice of Next's `cookies()` store this kit uses. */
@@ -161,6 +162,8 @@ export interface ProductAuthOptions<User extends PasswordUser> {
   probeFetch?: typeof fetch;
   /** The product's Admin feed fold (`refreshNow`), run after an accepted Codefox link. */
   refreshAccess?: () => Promise<void>;
+  /** The product's fold of Admin's people, run when a switched-off account is at the door (`completeCodefoxSignIn`). */
+  syncPeople?: () => Promise<unknown>;
   needsSetup: () => Promise<boolean>;
   /**
    * Marks this browser's session as freshly re-authenticated, after a step-up through Codefox Admin was proven
@@ -220,12 +223,13 @@ export function createProductAuth<User extends PasswordUser>(o: ProductAuthOptio
    * Every door ends here: the product's pre-session hook, a session row, and its cookie. `codefoxSid` is the
    * suite session a Codefox sign-in belongs to; the password door has none.
    */
-  async function startSession(user: User, req: Request, codefoxSid?: string | null): Promise<void> {
+  async function startSession(user: User, req: Request, codefoxSid?: string | null, authTime?: number): Promise<void> {
     await o.beforeSession?.(user);
     const { token } = await o.sessions.createSession(o.db(), user.id, {
       ip: o.clientIp(req),
       userAgent: req.headers.get("user-agent") ?? undefined,
       codefoxSid: codefoxSid ?? null,
+      authTime,
     });
     await setSessionCookie(token);
   }
@@ -386,6 +390,14 @@ export function createProductAuth<User extends PasswordUser>(o: ProductAuthOptio
   }
 
   /**
+   * `GET /api/auth/session`: is this browser still signed in here? The rail's `SessionWatch` asks when a tab
+   * comes back into view (`sessionStateResponse`: 200, or 401 with `/login?signed_out=1`).
+   */
+  async function sessionState(): Promise<Response> {
+    return sessionStateResponse(Boolean(await currentUser()));
+  }
+
+  /**
    * What the sign-in page does (suite sign-in). `start`: where to send a person instead of
    * drawing the page, Codefox's start with the page's `next` kept, while Codefox is on, Admin answers, and the
    * page was not reached for a refusal, a sign-out just done, or the password door (`/login?local=1`).
@@ -495,9 +507,10 @@ export function createProductAuth<User extends PasswordUser>(o: ProductAuthOptio
       provision,
       // Fold the grant Admin re-emits at link time, or `enforce` refuses a first sign-in until the next poll.
       refreshAccess: o.refreshAccess,
+      syncPeople: o.syncPeople,
     });
     if (!signedIn.ok) return see(signedIn.redirect);
-    await startSession(signedIn.user, req, signedIn.claims.sid);
+    await startSession(signedIn.user, req, signedIn.claims.sid, signedIn.claims.auth_time);
     // Re-validated by `afterSignIn`: it came back from a cookie the browser held.
     const requested = store.get(names.codefoxReturn)?.value ?? null;
     store.set(names.codefoxReturn, "", clearedReturnCookieOptions(secure()));
@@ -549,6 +562,7 @@ export function createProductAuth<User extends PasswordUser>(o: ProductAuthOptio
     login,
     logout,
     backchannelLogout,
+    sessionState,
     codefoxLoginState,
     codefoxStart,
     codefoxStepUp,

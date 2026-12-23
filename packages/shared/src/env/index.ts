@@ -1,7 +1,4 @@
-/**
- * The shared half of the suite's environment, as zod shapes each product spreads into its own schema.
- * Zod-only, no `node:*`: Next, Bun and Vite all import it.
- */
+/** Zod-only, no `node:*`: Next, Bun and Vite all import it. */
 
 import { z } from "zod/v3";
 import { SUITE_APPS, originFor } from "../apps/registry.ts";
@@ -50,29 +47,19 @@ export function isPlaceholderSecret(value: string): boolean {
 export const googleOAuthShape = {
   GOOGLE_CLIENT_ID: z.string().min(1).optional(),
   GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
+  /**
+   * The origin Google returns to when Codefox hosts this Foxden; it sends the browser on to this Admin
+   * (`integrations/relay.ts`). Written by the host, never by hand.
+   */
+  CODEFOX_OAUTH_RELAY: z.string().regex(/^https:\/\/[a-z0-9.-]+(:\d{1,5})?$/, "CODEFOX_OAUTH_RELAY must be an https origin").optional(),
 } as const;
 
 
-/**
- * A Microsoft Entra ID app registration: the client pair, as for Google, and an
- * optional list of tenants whose members join outright (see `entraCredentials`).
- */
+/** The client pair, and an optional list of tenants whose members join outright (`entraCredentials`). */
 export const entraOAuthShape = {
   ENTRA_CLIENT_ID: z.string().min(1).optional(),
   ENTRA_CLIENT_SECRET: z.string().min(1).optional(),
   ENTRA_ALLOWED_TENANTS: z.string().min(1).optional(),
-} as const;
-
-/**
- * What a product that connects Microsoft 365 (Graph calendar or mail) reads: the
- * sign-in registration above, plus an optional tenant to pin the authority to
- * for a product with no allowed-tenant list (Arctic's calendar). Unset, the
- * authority is a lone allowed tenant, else `organizations`
- * (`microsoftConnectConfig`, `integrations/config.ts`).
- */
-export const microsoftOAuthShape = {
-  ...entraOAuthShape,
-  MICROSOFT_TENANT: z.string().min(1).optional(),
 } as const;
 
 
@@ -80,10 +67,9 @@ const SIGN_IN_DOMAINS_UNSET =
   "ALLOWED_EMAIL_DOMAINS is unset: set it to your organisation's sign-in domain(s), comma-separated (for example example.com)";
 
 /**
- * The domains whose verified Google accounts become members. Required, with no default: it used to
- * default to codefox.ai, so a self-hosted box that never set it admitted every @codefox.ai account. A box that
- * relied on that default now refuses to boot and names this variable; set it in the box's `.env`. A free-mail domain
- * (gmail.com and the like) is refused the same way, since listing one admits every account at the provider.
+ * The domains whose verified Google accounts become members. Required, with no default: a default would admit
+ * another company's accounts to a box that never set it. A free-mail domain is refused, since it admits every
+ * account at the provider.
  */
 export const signInDomainsShape = {
   ALLOWED_EMAIL_DOMAINS: z.preprocess(
@@ -96,25 +82,15 @@ export const signInDomainsShape = {
   ),
 } as const;
 
-/**
- * The same key for a product where unset is an ordinary state, an empty list admitting nobody by domain: Fennec
- * (FNC-95, which reads the variable itself), Arctic, and Cloud (which needs a domain only in organisation-only mode,
- * and checks that in its own refine). Never a default.
- */
+/** For a product where unset is an ordinary state: an empty list admits nobody by domain. Never a default. */
 export const optionalSignInDomainsShape = {
   ALLOWED_EMAIL_DOMAINS: z.string().min(1).optional(),
 } as const;
 
 /**
- * The first admin of a fresh install: the first sign-in through a door that
- * proves the address (Codefox Admin, Google) as this address becomes the admin
- * — `auth/first-owner.ts`. Fennec's key since FNC-95; Cape, Corsac and Pampas
- * read it the same way. Once the install is set up it is an ordinary address.
- *
- * A blank or whitespace-only line is unset (nobody is named). A value that is
- * not an address is ignored with a warning rather than refused: a box's `.env`
- * may carry this line long after first boot, and a typo in it must not stop a
- * running instance from starting.
+ * The address whose first sign-in through a proving door makes the first admin (`auth/first-owner.ts`). Ordinary
+ * once the install is set up. Blank is unset. A value that is not an address is a warning, not a refusal: a typo
+ * in an old line must not stop a running instance from starting.
  */
 export const firstOwnerShape = {
   SEED_OWNER_EMAIL: z
@@ -131,8 +107,8 @@ export const firstOwnerShape = {
 
 
 /**
- * Access feed. `shadow` by default: `enforce` from day one denies users the console has no fact about.
- * Secret floor 32 must agree with Admin's `FEED_SECRET_*`.
+ * `shadow` by default: `enforce` from day one denies users the console has no fact about. The floor of 32 must
+ * agree with Admin's `FEED_SECRET_*`.
  */
 export const accessFeedShape = {
   CODEFOX_AUTH_ORIGIN: z.string().url().optional(),
@@ -141,9 +117,8 @@ export const accessFeedShape = {
 } as const;
 
 /**
- * Who manages this product's people (`../access/people-master.ts`): `admin` makes Codefox Admin the master for
- * roles and reactivation, the product's own word (`fennec`, `corsac`…) keeps its People page in charge. Check the
- * prerequisites with `peopleFromAdminIssues` in the product's `superRefine`.
+ * `admin` makes Codefox Admin the master for roles and reactivation; the product's own word keeps its People page
+ * in charge. Check with `peopleFromAdminIssues` in the product's `superRefine`.
  */
 export function peopleManagedByShape<const Local extends string>(local: Local) {
   return {
@@ -157,10 +132,8 @@ export const mcpAuditShape = {
 } as const;
 
 /**
- * Admin's agent-event delivery: the private hosts and ranges an operator lets the router reach (an agent on the same
- * box). Off while unset. Comma or space separated IPs, CIDRs and host names; read by `parsePrivateTargets`
- * (`net/outbound.ts`, which this zod-only module cannot import), and link-local and cloud metadata are refused
- * whatever it says.
+ * Private hosts and ranges Admin's event router may reach. Off while unset. Read by `parsePrivateTargets`
+ * (`net/outbound.ts`); link-local and cloud metadata are refused whatever it says.
  */
 export const suiteEventsPrivateShape = {
   SUITE_EVENTS_PRIVATE_TARGETS: z.string().optional(),
@@ -183,9 +156,8 @@ const emailKeys = {
 } as const;
 
 /**
- * Outbound mail through the shared transport (Pampas, Cape): the backend, defaulting to `none`, and the keys
- * each backend needs. The default stays `none` rather than `inferEmailBackend`'s guess, so a box that has a
- * key but never named a backend does not start sending on upgrade. Check with `emailBackendIssues`.
+ * The backend defaults to `none`, not to `inferEmailBackend`'s guess, so a box that has a key but never named a
+ * backend does not start sending on upgrade. Check with `emailBackendIssues`.
  */
 export const emailShape = {
   EMAIL_BACKEND: z.enum(EMAIL_BACKENDS).default("none"),
@@ -211,9 +183,8 @@ export function emailBackendIssues(env: {
 }
 
 /**
- * Bug-report sending half: only a secret, since Pulse's origin comes from `originFor`.
- * An apex must never silently enable it: the button stays hidden until the secret is set.
- * Floor 32 must agree with Pulse's `BUG_INTAKE_SECRET`.
+ * Only a secret: the origin comes from `originFor`. An apex must never silently enable it, so the button stays
+ * hidden until the secret is set. The floor of 32 must agree with the intake's `BUG_INTAKE_SECRET`.
  */
 export const bugIntakeShape = {
   /** Declared so zod keeps the value `withSuiteOrigins` filled in. */
@@ -226,10 +197,9 @@ export const bugIntakeShape = {
 } as const;
 
 /**
- * The Cape ↔ Fennec link (stage 9): one secret per pair, spread by BOTH products. Each side declares the
- * other's origin itself (Cape `FENNEC_ORIGIN`, Fennec `CAPE_ORIGIN`, so zod keeps what `withSuiteOrigins`
- * fills in) and resolves it through `pairedPeer`. Nothing is on while the secret is unset — an apex alone
- * never sends a call's data anywhere. On Cape the link is also a per-client switch.
+ * One secret per pair, spread by BOTH products; each declares the other's origin and resolves it through
+ * `pairedPeer`. Off while the secret is unset: an apex alone never sends a call's data anywhere. On Cape the link
+ * is also a per-client switch.
  */
 export const capeFennecShape = {
   CAPE_FENNEC_SECRET: z
@@ -239,12 +209,7 @@ export const capeFennecShape = {
     .optional(),
 } as const;
 
-/**
- * The Culpeo ↔ Fennec link (FNC-550): one secret per pair, spread by BOTH products, as `capeFennecShape` is. Culpeo
- * asks Fennec who a visitor is and opens a lead from a conversation; Fennec only answers, so it needs no Culpeo
- * origin. Culpeo declares `FENNEC_ORIGIN` itself and resolves it through `pairedPeer`. Nothing is asked while the
- * secret is unset: an apex alone never sends a visitor's email anywhere.
- */
+/** One secret, spread by BOTH products. Off while it is unset: an apex alone never sends anybody's email anywhere. */
 export const culpeoFennecShape = {
   CULPEO_FENNEC_SECRET: z
     .string()
@@ -254,10 +219,8 @@ export const culpeoFennecShape = {
 } as const;
 
 /**
- * The Library ↔ Fennec link (Library phase 2: client spaces, deal rooms): one secret per pair, spread by BOTH
- * products, as `capeFennecShape` is. Each side declares the other's origin itself (Library `FENNEC_ORIGIN`, Fennec
- * `LIBRARY_ORIGIN`) and resolves it through `pairedPeer`. Nothing is on while the secret is unset: an apex alone
- * never sends a client's documents or a room's visits anywhere.
+ * One secret, spread by BOTH products. Off while it is unset: an apex alone never sends a client's documents or a
+ * room's visits anywhere.
  */
 export const libraryFennecShape = {
   LIBRARY_FENNEC_SECRET: z
@@ -268,10 +231,8 @@ export const libraryFennecShape = {
 } as const;
 
 /**
- * The Library ↔ Corsac door (Library phase 4: a Corsac signed document shown in a room by reference): one secret
- * per pair, spread by BOTH products, as `libraryFennecShape` is. Library declares Corsac's origin itself
- * (`CORSAC_ORIGIN`), Corsac Library's (`LIBRARY_ORIGIN`), and each resolves the other through `pairedPeer`. Nothing
- * is on while the secret is unset: an apex alone never hands a signed document to anyone.
+ * One secret, spread by BOTH products. Off while it is unset: an apex alone never hands a signed document to
+ * anyone.
  */
 export const libraryCorsacShape = {
   LIBRARY_CORSAC_SECRET: z
@@ -282,11 +243,8 @@ export const libraryCorsacShape = {
 } as const;
 
 /**
- * The Arctic ↔ Library pair (Library's brain, B2: a call shared with the organisation becomes a page in the client's
- * space). One secret, the same key on both boxes. Library spreads this fragment and only receives, so it needs no
- * Arctic origin. Arctic reads the key from `process.env` itself, with Library's origin from `originFor("library")`,
- * as Arctic reads everything (it has no `config/env.ts`).
- * Nothing is sent while the secret is unset: an apex alone never sends a call to Library.
+ * One secret, the same key on both boxes. Library only receives, so it needs no Arctic origin; Arctic reads the
+ * key from `process.env` itself. Off while it is unset: an apex alone never sends a call to Library.
  */
 export const libraryArcticShape = {
   LIBRARY_ARCTIC_SECRET: z
@@ -297,11 +255,8 @@ export const libraryArcticShape = {
 } as const;
 
 /**
- * The Library ↔ Cape pair (Library's brain, H14: Library reads the notes of a phone call Cape said had ended,
- * `@codefox/shared/contracts/library-cape.ts`). One secret, the same key on both boxes, spread by BOTH products, as
- * `libraryCorsacShape` is. Library reaches Cape at `CAPE_ORIGIN` (or the apex) through `pairedPeer`; Cape only
- * answers, so it needs no Library origin. Nothing is read while the secret is unset: an apex alone never hands a
- * call's notes to anyone.
+ * One secret, spread by BOTH products. Cape only answers, so it needs no Library origin. Off while it is unset: an
+ * apex alone never hands a call's notes to anyone.
  */
 export const libraryCapeShape = {
   LIBRARY_CAPE_SECRET: z
@@ -312,8 +267,85 @@ export const libraryCapeShape = {
 } as const;
 
 /**
- * A peer this product talks to, or null. The origin may come from `CODEFOX_APEX`;
- * the secret is what enables the link. An apex alone never switches a feature on.
+ * One secret, spread by BOTH products. Fennec only answers, so it needs no Growth origin. Off while it is unset:
+ * an apex alone never mirrors a contact.
+ */
+/** One secret, spread by BOTH products. Nothing is sent or asked while it is unset: a call step then waits. */
+export const growthCapeShape = {
+  GROWTH_CAPE_SECRET: z
+    .string()
+    .min(32, "GROWTH_CAPE_SECRET must be at least 32 characters")
+    .refine((v) => !isPlaceholderSecret(v), "GROWTH_CAPE_SECRET is a placeholder, not a secret")
+    .optional(),
+} as const;
+
+/** One secret, spread by BOTH products. Nothing is sent or told while it is unset. */
+export const growthCulpeoShape = {
+  GROWTH_CULPEO_SECRET: z
+    .string()
+    .min(32, "GROWTH_CULPEO_SECRET must be at least 32 characters")
+    .refine((v) => !isPlaceholderSecret(v), "GROWTH_CULPEO_SECRET is a placeholder, not a secret")
+    .optional(),
+} as const;
+
+export const growthFennecShape = {
+  GROWTH_FENNEC_SECRET: z
+    .string()
+    .min(32, "GROWTH_FENNEC_SECRET must be at least 32 characters")
+    .refine((v) => !isPlaceholderSecret(v), "GROWTH_FENNEC_SECRET is a placeholder, not a secret")
+    .optional(),
+} as const;
+
+/** One secret, spread by BOTH products. Nothing is sent or taken while it is unset. */
+export const pampasGrowthShape = {
+  GROWTH_PAMPAS_SECRET: z
+    .string()
+    .min(32, "GROWTH_PAMPAS_SECRET must be at least 32 characters")
+    .refine((v) => !isPlaceholderSecret(v), "GROWTH_PAMPAS_SECRET is a placeholder, not a secret")
+    .optional(),
+} as const;
+/**
+ * One secret, spread by BOTH products. Off while it is unset: an apex alone never sends a company or a record
+ * anywhere.
+ */
+export const sechuraFennecShape = {
+  SECHURA_FENNEC_SECRET: z
+    .string()
+    .min(32, "SECHURA_FENNEC_SECRET must be at least 32 characters")
+    .refine((v) => !isPlaceholderSecret(v), "SECHURA_FENNEC_SECRET is a placeholder, not a secret")
+    .optional(),
+} as const;
+
+/** One secret, spread by BOTH products. Off while it is unset: an apex alone never sends a response anywhere. */
+export const pampasSechuraShape = {
+  PAMPAS_SECHURA_SECRET: z
+    .string()
+    .min(32, "PAMPAS_SECHURA_SECRET must be at least 32 characters")
+    .refine((v) => !isPlaceholderSecret(v), "PAMPAS_SECHURA_SECRET is a placeholder, not a secret")
+    .optional(),
+} as const;
+
+/** One secret, spread by BOTH products. Nothing is asked, made or told while it is unset. */
+export const culpeoSechuraShape = {
+  CULPEO_SECHURA_SECRET: z
+    .string()
+    .min(32, "CULPEO_SECHURA_SECRET must be at least 32 characters")
+    .refine((v) => !isPlaceholderSecret(v), "CULPEO_SECHURA_SECRET is a placeholder, not a secret")
+    .optional(),
+} as const;
+
+/** One secret per pair; Arctic reads its half where it uses it. Nothing is asked, made or told while it is unset. */
+export const arcticSechuraShape = {
+  ARCTIC_SECHURA_SECRET: z
+    .string()
+    .min(32, "ARCTIC_SECHURA_SECRET must be at least 32 characters")
+    .refine((v) => !isPlaceholderSecret(v), "ARCTIC_SECHURA_SECRET is a placeholder, not a secret")
+    .optional(),
+} as const;
+
+/**
+ * A peer this product talks to, or null. The origin may come from `CODEFOX_APEX`, but only the secret enables the
+ * link.
  */
 export function pairedPeer(
   app: AppId,
@@ -332,10 +364,7 @@ export function bugIntakeDestination(
   return pairedPeer("pulse", "PULSE_BUG_INTAKE_SECRET", env);
 }
 
-/**
- * A sender address: the explicit value when set, else `local@<apex>` (with a
- * display name when given), else undefined — no apex, no guess.
- */
+/** The explicit value, else `local@<apex>` (with a display name when given), else undefined: no apex, no guess. */
 export function senderAddress(
   localPart: string,
   env: Record<string, string | undefined>,
@@ -346,18 +375,5 @@ export function senderAddress(
   const apex = env.CODEFOX_APEX?.trim();
   if (!apex) return undefined;
   return formatSender(displayName, `${localPart}@${apex}`);
-}
-
-/**
- * Hosts an MCP endpoint answers to (DNS-rebinding protection), from the app's own
- * origin. Production only: in development the browser's port differs from the
- * API's, so the check would refuse local requests.
- */
-export function mcpAllowedHosts(appOrigin: string, nodeEnv: string | undefined): string[] | undefined {
-  if (nodeEnv !== "production") return undefined;
-  const url = new URL(appOrigin);
-  const hosts = [url.host];
-  if (!url.port) hosts.push(`${url.hostname}:${url.protocol === "https:" ? 443 : 80}`);
-  return hosts;
 }
 

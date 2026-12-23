@@ -3,12 +3,7 @@ import { auth } from "@/auth";
 import { isDeactivated } from "@/lib/members";
 import { authConfigured, defaultDomain, defaultOrgId, isAdminEmail } from "@/lib/tenancy";
 
-/**
- * Server-side session access for route handlers. Returns the caller's tenant
- * context. When Google SSO isn't configured yet, the app runs in single-tenant
- * mode (behind nginx Basic-Auth) and everyone maps to the default org as admin —
- * so deploying this code is non-breaking until auth env is set.
- */
+/** With no sign-in configured everyone maps to the default org as admin (single-tenant mode). */
 export interface SessionCtx {
   userId: string;
   orgId: string;
@@ -24,15 +19,9 @@ export async function getSessionCtx(): Promise<SessionCtx | null> {
   const session = await auth();
   const u = session?.user;
   if (!u?.orgId) return null;
-  // The account off-switch, enforced on the read side.
-  //
-  // Arctic's sessions are JWTs with a 30-day life and no server-side row to
-  // delete, so deactivating somebody cannot invalidate the token they are
-  // already holding. Checking here instead means it does not have to: every
-  // route handler resolves its caller through this function, so a switched-off
-  // account stops working on its next request whatever token it presents and
-  // whichever `RECALL_AUTH_IMPL` minted it. The `jwt` callback drops the token
-  // as well, but that only runs on refresh — this is the gate that holds now.
+  // The account off-switch. Sessions are 30-day JWTs with no row to delete, so every route checks here: a
+  // switched-off account stops on its next request. The `jwt` callback also drops the token, but only on
+  // refresh.
   if (u.id && (await isDeactivated(u.id))) return null;
   return {
     userId: u.id || "",

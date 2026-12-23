@@ -3,12 +3,8 @@ import type { DbOrTx } from "@/db/client";
 import { companyAliases } from "@/db/schema";
 
 /**
- * Each listed company's curated aliases beside its row. The
- * client-material importer (`scripts/import-client-material.ts`) matches a
- * folder named "big-blue" to the company an admin aliased "Big Blue", and as
- * an MCP client it has no other read that says what the aliases are. One
- * query for the page, never one per company; the stored, normalised alias is
- * what is returned.
+ * One query for the page, never one per company. Returns the stored, normalised alias; the client-material
+ * importer matches folders on it.
  */
 export async function withAliases<T extends { company: { id: string } }>(db: DbOrTx, rows: T[]): Promise<Array<T & { aliases: string[] }>> {
   if (rows.length === 0) return [];

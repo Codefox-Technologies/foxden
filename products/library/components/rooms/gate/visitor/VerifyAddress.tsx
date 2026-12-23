@@ -11,9 +11,8 @@ type CodeState = ActionState<{ sentTo?: string }>;
 type Action = (prev: CodeState, form: FormData) => Promise<CodeState>;
 
 /**
- * Verify an email address, as the visitor takes it (lib/rooms/gate/steps/verify-email.ts): a code to the
- * address already on record for them, whether invited at it or given by them (`fixed`, shown masked), or to one they type that the step covers; then the
- * code. The same outsider codes, limits and mail as every share and room.
+ * The code goes to the address already on record for them (`fixed`, shown masked), or to one they type
+ * that the step covers.
  */
 export function VerifyAddress({ fixed, request, check }: { fixed: string | null; request: Action; check: Action }) {
   const [sentTo, setSentTo] = useState<string | null>(null);

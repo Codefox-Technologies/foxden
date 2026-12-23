@@ -3,7 +3,7 @@ import { index, jsonb, pgTable, text, timestamp, unique } from "drizzle-orm/pg-c
 import { users } from "./auth";
 import { deals, pipelineStages, tasks } from "./crm";
 
-/** What a proposal rests on. Names only — this renders on a lock screen. */
+/** Names only: this renders on a lock screen. */
 export interface ProposalEvidence {
   documentId?: string;
   documentTitle?: string;
@@ -15,9 +15,8 @@ export const PROPOSAL_RESOLUTIONS = ["confirmed", "dismissed", "overtaken"] as c
 export type ProposalResolution = (typeof PROPOSAL_RESOLUTIONS)[number];
 
 /**
- * Play 18: a stage a rule proposed and a person decides (migration 0083).
- * One per (deal, stage), ever. `rule_id`'s FK to automation_rules is declared
- * in SQL only — messaging imports this module's neighbours.
+ * One per (deal, stage), ever (migration 0083). `rule_id`'s FK to automation_rules is in SQL only, to
+ * avoid an import cycle.
  */
 export const stageProposals = pgTable(
   "stage_proposals",

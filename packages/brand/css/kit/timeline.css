@@ -19,12 +19,16 @@
   .fx-timeline-body a { color: var(--fx-accent-ink, var(--fx-accent)); }
   .fx-timeline-event[data-ahead] .fx-timeline-content { color: var(--fx-muted); }
   .fx-timeline-when { display: grid; justify-items: end; align-content: start; gap: 2px; max-width: 150px; color: var(--fx-muted); font-size: 13px; font-weight: 400; }
+  /* A span reads from its start to its end; the end may wrap under the start, both held to the column's right edge. */
+  .fx-timeline-range { text-align: end; }
+  .fx-timeline-undated { white-space: nowrap; }
   .fx-timeline-code { font: 400 12px/1.5 var(--fx-instrument-mono, "Fragment Mono", monospace); color: var(--fx-muted); white-space: nowrap; }
   /* An offset that seeks is a link-weight control on the recording's clock: the accent's text, a 24px target. */
   .fx-timeline-seek { display: inline-flex; align-items: center; min-height: 24px; margin: -4px -4px 0 0; padding: 0 4px; border: 0; border-radius: var(--fx-radius-sm, 4px); background: none; color: var(--fx-accent-ink, var(--fx-accent)); cursor: pointer; }
   .fx-timeline-seek:hover { background: var(--fx-hover, var(--fx-surface-2)); text-decoration: underline; }
   .fx-timeline-seek:active { background: var(--fx-pressed-ground, var(--fx-accent-soft)); }
-  .fx-timeline-day { padding: 16px 0 6px; }
+  .fx-timeline-day { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; padding: 16px 0 6px; }
+  .fx-timeline-day-zone { color: var(--fx-muted); font: 400 12px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); }
   .fx-timeline-day h3 { margin: 0; font: 600 12px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); color: var(--fx-muted); }
   .fx-timeline-now { padding: 8px 0; }
   .fx-timeline-details { margin-top: 4px; }
@@ -143,4 +147,29 @@
   .fx-timeline-details > summary::before { content: ""; flex: none; width: 12px; height: 12px; background: currentColor; -webkit-mask: var(--fx-disclosure-chevron) center / contain no-repeat; mask: var(--fx-disclosure-chevron) center / contain no-repeat; transition: rotate var(--fx-motion, 160ms) var(--fx-ease, ease); }
   .fx-timeline-details[open] > summary::before { rotate: 90deg; }
   @media (prefers-reduced-motion: reduce) { .fx-timeline-details > summary::before { transition: none; animation: none; } }
+  /* An event on its way out (TimelineEvent leaving): it fades and slides aside, out of the pointer's way, until the
+     list drops it. Under reduced motion it only fades part way, at once. */
+  .fx-timeline-event { transition: opacity var(--fx-motion) var(--fx-ease), transform var(--fx-motion) var(--fx-ease); }
+  .fx-timeline-event[data-leaving] { opacity: 0; transform: translateX(12px); pointer-events: none; }
+  .fx-timeline-event[data-leaving]:dir(rtl) { transform: translateX(-12px); }
+  @media (prefers-reduced-motion: reduce) {
+    .fx-timeline-event { transition: none; }
+    .fx-timeline-event[data-leaving] { opacity: 0.4; transform: none; }
+  }
+  /* ActivityLog's timeline view: the switch ends its band, the pager sits under the events, and a product's own
+     columns read as label and value inside an entry's Details fold. */
+  .fx-activity-band > .fx-view-frame { margin-inline-start: auto; }
+  .fx-activity-timeline > .fx-timeline-frame > .fx-timeline-filters > .fx-toolbar-band { flex: 1 1 100%; }
+  .fx-activity-what { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+  .fx-activity-beside { color: var(--fx-muted); font-size: 13px; font-weight: 400; }
+  .fx-activity-detail { display: block; margin-block: 2px; color: var(--fx-muted); font-size: 13px; font-weight: 400; overflow-wrap: anywhere; }
+  /* Inside a card that has no padding of its own, the band runs to the card's edges and the events keep clear of them,
+     on the band's own inset. A card's or a settings section's body already has the padding. */
+  .fx-activity-timeline[data-embedded]:not(:is(.fx-card-body, .fx-settings-section-body) *) > .fx-timeline-frame > :not(.fx-timeline-filters) { margin-inline: var(--fx-card-inset, 20px); }
+  .fx-activity-timeline[data-embedded] > .fx-timeline-frame > .fx-timeline { padding-bottom: 12px; }
+  .fx-activity-footer { margin-top: var(--fx-space-3, 12px); }
+  .fx-activity-cells { display: grid; gap: var(--fx-space-1, 4px); margin: 0; }
+  .fx-activity-cells > div { display: flex; flex-wrap: wrap; gap: 0 var(--fx-space-2, 8px); }
+  .fx-activity-cells dt { color: var(--fx-muted); }
+  .fx-activity-cells dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 }

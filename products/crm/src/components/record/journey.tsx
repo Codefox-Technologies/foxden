@@ -8,33 +8,21 @@ import { cx } from "@/components/ui";
 import type { JourneyState } from "@/modules/leads/detail-summary";
 import styles from "./record.module.css";
 
-/** Where a step stands; `won` and `lost` are an opportunity's outcome. */
 export type TrackState = JourneyState | "won" | "lost";
 
 export interface TrackStep {
   key: string;
-  /** The stage's name, as this instance calls it, printed as written. */
   label: ReactNode;
   state: TrackState;
-  /** The stage's fixed weight, 0 to 100, beside its name. */
   weight?: number | null;
   /** "24 Sept · 14d": when the record reached it and how long it stayed. */
   meta?: ReactNode;
-  /** A line in red under it: where a lost opportunity left the pipeline. */
   alert?: string | null;
 }
 
-// The line into a step: solid once the record has been there, dashed into a
-// stage it skipped. The phone draws the same line out of the step above.
 const line = (state: TrackState) =>
   state === "done" || state === "current" || state === "won" ? "solid" : state === "skipped" ? "skipped" : "todo";
 
-/**
- * The stage journey both record pages draw at the foot of their header: each
- * stage with the day the record reached it and how long it stayed, then where
- * the stages lead (the opportunity, or the outcome). It only shows; the way
- * forward sits beside it (`StageControls`).
- */
 export function JourneyTrack({ label, steps, pending }: { label: string; steps: TrackStep[]; pending?: boolean }) {
   return (
     <ol
@@ -76,19 +64,13 @@ export function JourneyTrack({ label, steps, pending }: { label: string; steps: 
   );
 }
 
-/**
- * The way forward beside the journey, the same on both pages: the next move as
- * one button, every other stage in "Change stage", and History.
- */
 export function StageControls({
   primary,
   change,
   history,
   pending,
 }: {
-  /** The next move: "Move to <stage>", or Convert. */
   primary?: ReactNode;
-  /** The menu's name and its items. */
   change?: { label: string; items: ReactNode } | null;
   history?: { label: string; open: () => void } | null;
   pending?: boolean;
@@ -124,10 +106,8 @@ export function StageControls({
 }
 
 /**
- * The steps as they will read once a move to step `to` lands: drawn while the
- * move saves, so the track answers the click at once (Dorian: actions
- * that need the network "feel sluggish and jerky"). The page the move sends
- * back replaces them, and a refused move puts the old ones back by itself.
+ * The steps as they will read once a move to step `to` lands, drawn while it saves. The page the move
+ * sends back replaces them, and a refused move puts the old ones back.
  */
 export function movedTo<S extends { state: TrackState; meta?: ReactNode }>(steps: S[], to: number): S[] {
   const at = steps.findIndex((s) => s.state === "current");

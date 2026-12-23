@@ -1,9 +1,6 @@
 /**
- * The room events: `library.room.opened`, when a visit counts as an open (lib/rooms/visits/alerts.ts `visitOpened`,
- * past the room's threshold, never a preview), and `library.room.question_asked`, when a question lands in a room's
- * question box (lib/rooms/visits/ingest.ts `ask`). An open is said the first time each visitor opens the room, then at
- * most once a day: a visit that resumes, or a second visit that day, says nothing new. Ids only: the invitee is named
- * by the room's own id for them, never by their address.
+ * Ids only: the invitee is named by the room's own id, never by their address. An open is said the first
+ * time, then at most once a day for each visitor.
  */
 import { and, eq, gt, isNull, ne } from "drizzle-orm";
 import type { DbOrTx } from "@/lib/db/client";
@@ -11,7 +8,7 @@ import { shareViews, visits } from "@/lib/db/schema";
 import { suiteEventsConfig } from "./config";
 import { emitSuiteEvent } from "./emit";
 
-export const OPENED_ONCE_IN_MS = 24 * 60 * 60 * 1000;
+const OPENED_ONCE_IN_MS = 24 * 60 * 60 * 1000;
 
 type Room = { id: string; organisationId: string; spaceId: string };
 
@@ -40,10 +37,7 @@ export async function emitQuestionAsked(tx: DbOrTx, at: { room: Room; inviteeId:
   });
 }
 
-/**
- * `library.share.opened`: a page shared by email or by link opened outside (the outside share page, before its view is
- * logged in `share_views`), the first time, then at most once a day for each share. A colleague's view is not one.
- */
+/** The first time, then at most once a day for each share. A colleague's view is not one. */
 export async function emitShareOpened(
   db: DbOrTx,
   at: { share: { id: string; organisationId: string; pageId: string; kind: string }; version: number; now?: Date },

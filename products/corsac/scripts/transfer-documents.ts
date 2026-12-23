@@ -1,16 +1,10 @@
 /**
- * Hand named documents to an agent: the organisation service identity, before
- * an integration's key is swapped for the agent's (0033).
- *
- *   docker compose -f compose.prod.yaml run --rm --no-deps -T app \
- *     npx tsx scripts/transfer-documents.ts --to <agent address or usr_ id> \
- *       --by <your admin address> doc_a doc_b [--apply]
- *
- * Without --apply it prints what would move and changes nothing. With it,
- * each document becomes the agent's and one `admin_events` row per document
- * names who handed it over, from whom. Templates are never moved: share a
- * template with the organisation instead. The rules and the tests are
- * lib/documents/transfer.ts's.
+ * Hands named documents to an agent, before an integration's key is swapped for the agent's.
+ * docker compose -f compose.prod.yaml run --rm --no-deps -T app \
+ *   npx tsx scripts/transfer-documents.ts --to <agent address or usr_ id> \
+ *   --by <your admin address> doc_a doc_b [--apply]
+ * Without --apply it prints what would move and changes nothing. Templates are never moved. The rules are in
+ * lib/documents/transfer.ts.
  */
 import { db, sql } from "@/lib/db/client";
 import { TransferRefused, transferDocumentsToAgent } from "@/lib/documents/transfer";

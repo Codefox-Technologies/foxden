@@ -29,24 +29,18 @@ export const EMBED_DEFAULTS = {
 };
 const LIMITS = { title: 60, greeting: 120, introHeading: 80, introBody: 300, startLabel: 40, waitingLine: 160, resolvedLine: 160, workingLine: 160 } as const;
 const MARK_TYPES = ["image/png", "image/jpeg", "image/webp"];
-export const MARK_IMAGE_MAX_BYTES = 256 * 1024;
+const MARK_IMAGE_MAX_BYTES = 256 * 1024;
 const COPY_FIELDS = ["greeting", "introHeading", "introBody", "startLabel", "waitingLine", "resolvedLine", "workingLine"] as const;
 
 export function instanceOrigin(): string {
   return new URL(config().BASE_URL).origin;
 }
 
-export function snippetFor(slug: string): string {
+function snippetFor(slug: string): string {
   return `<script src="${instanceOrigin()}/embed.js" data-inbox="${slug}" async></script>`;
 }
 
-/**
- * What a visitor sees. The accent and the mark are the inbox's own where it set one, else the company's brand from
- * Codefox Admin, else Culpeo's accent and no mark. The company's
- * brand comes from memory (`workspaceBrand`), so Admin is on no request's path, and it is null running alone. The
- * company's mark is an address on Admin, where the inbox's own is a `data:` URL.
- */
-export function appearanceOf(settings: EmbedSettings, organisation = organisationName(), company: WorkspaceBrand | null = workspaceBrand()): EmbedAppearance {
+function appearanceOf(settings: EmbedSettings, organisation = organisationName(), company: WorkspaceBrand | null = workspaceBrand()): EmbedAppearance {
   const brand = overCompanyBrand({ accent: settings.accent, logoUrl: settings.markImage }, company);
   const accent = (brand.accent ?? DEFAULT_ACCENT).toUpperCase();
   return {
@@ -107,7 +101,7 @@ async function view(db: Database, inboxId: string): Promise<EmbedSettingsView> {
   const appearance = appearanceOf(settings, organisationName(), company);
   return {
     ...settings, appearance, companyBrand: { accent: company?.accent?.toUpperCase() ?? null, markImage: company?.logoUrl ?? null },
-    instanceOrigin: instanceOrigin(), snippet: snippetFor(slug), previewPath: `/embed/${slug}/preview`,
+    instanceOrigin: instanceOrigin(), snippet: snippetFor(slug),
     contrastRatio: Math.round(contrastRatio(appearance.accent, appearance.ink) * 100) / 100, originsMax: embedOriginsMax(), embeddable: settings.allowedOrigins.length > 0,
   };
 }

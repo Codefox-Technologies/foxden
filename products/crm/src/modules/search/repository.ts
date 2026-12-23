@@ -1,24 +1,14 @@
 import { and, desc, eq, ilike, isNull, or, sql, type Column, type SQL } from "drizzle-orm";
+import { normalizePhone } from "@/common/normalize";
 import type { DbOrTx } from "@/db/client";
 import { companies, contacts, deals, partners, pipelineStages, tasks } from "@/db/schema";
+import { blockedNumbers, refusedForClients } from "@/modules/calls/blocked-numbers";
 import { phoneMatches, phoneQuery } from "@/modules/search/phone";
 
 /**
- * The palette's record search: people, opportunities, companies, partners and
- * open tasks in one round trip, for `/api/search`.
- *
- * "Smart" means three things a plain `ILIKE '%q%'` does not do:
- *
- * - **Every word has to land, in any field.** "sara acme" finds Sara at Acme,
- *   though neither column holds both words.
- * - **A typo still finds it.** pg_trgm's `word_similarity` (installed by
- *   migration 0055 for company matching) catches "acqusition" and "Mohamad",
- *   and ranks the whole list — a word-start hit first, then the closest.
- * - **A phone number is digits.** "+44 20 7946" or a local "020 7946" finds
- *   the contact whatever spacing either side used (`phoneMatches`).
- *
- * Fennec records are org-visible by design, so there is
- * no viewer filter here: anyone signed in sees what the list pages show.
+ * There is no viewer filter: Fennec records are visible to everyone signed in, as on the list pages. Every
+ * word has to land, in any field ("sara acme" finds Sara at Acme). pg_trgm's `word_similarity` (migration
+ * 0055) catches a typo and ranks the list.
  */
 
 export type SearchPerson = {
@@ -26,20 +16,20 @@ export type SearchPerson = {
   name: string;
   email: string | null;
   phone: string | null;
+  /** Marked Do Not Call, or their mobile is refused: the palette offers no Call. */
+  doNotCall: boolean;
+  /** Cape's clients they are not to be called for; anybody else may still call them. */
+  refusedForClients: string[];
   jobTitle: string | null;
   linkedinUrl: string | null;
   companyId: string | null;
   companyName: string | null;
   openDeals: number;
-  /** Has ever had an opportunity: a Contact. Otherwise a Lead (CLAUDE.md, Lead/Contact classification). */
+  /** Has ever had an opportunity: a Contact. Otherwise a Lead. */
   converted: boolean;
   leadId: string | null;
   leadStatus: string | null;
-  /**
-   * `leadStatus` as this instance names it. Filled in by `/api/search`, which
-   * has the workspace's settings and the message catalogue to hand; an MCP
-   * caller reads the slug.
-   */
+  /** `leadStatus` as this instance names it, filled in by `/api/search`. An MCP caller reads the slug. */
   leadStage?: string;
 };
 
@@ -76,7 +66,7 @@ export type SearchResults = {
   tasks: SearchTask[];
 };
 
-/** The three numbers a contact carries; only `phone` is normalized (CLAUDE.md). */
+/** The three numbers a contact carries; only `phone` is normalized. */
 const CONTACT_NUMBERS = [contacts.phone, contacts.directPhone, contacts.hqPhone];
 
 /** Below this `word_similarity`, a word that matched no field outright is noise, not a typo. */
@@ -96,9 +86,8 @@ export function parseQuery(raw: string): ParsedQuery | null {
 const like = (word: string) => `%${word.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
 /**
- * Every word lands somewhere: inside a field, or within a typo of a word in
- * the haystack. Per word, not per phrase — a phrase-level similarity lets one
- * exact word carry a wrong one through ("sara nobodyinc" finding Sara).
+ * Per word, not per phrase: a phrase-level similarity lets one exact word carry a wrong one through ("sara
+ * nobodyinc" finding Sara).
  */
 function matches(q: ParsedQuery, fields: (Column | SQL)[], haystack: SQL, extra: (SQL | undefined)[] = []): SQL {
   const everyWord = and(
@@ -136,6 +125,7 @@ export async function searchRecords(
         lastName: contacts.lastName,
         email: contacts.email,
         phone: contacts.phone,
+        doNotCall: contacts.doNotCall,
         jobTitle: contacts.jobTitle,
         linkedinUrl: contacts.linkedinUrl,
         companyId: contacts.companyId,
@@ -210,10 +200,12 @@ export async function searchRecords(
       .limit(limit),
   ]);
 
+  const blocked = await blockedNumbers(db, people.map((p) => p.phone));
+  const refusedFor = await refusedForClients(db, people);
   return {
     people: people.map(({ firstName, lastName, lead, ...p }) => {
       const [leadId, leadStatus] = lead ? lead.split(":") : [null, null];
-      return { ...p, name: personName(firstName, lastName, p.email), leadId: leadId ?? null, leadStatus: leadStatus ?? null };
+      return { ...p, doNotCall: p.doNotCall || blocked.has(normalizePhone(p.phone) ?? ""), refusedForClients: refusedFor.get(p.id)?.person ?? [], name: personName(firstName, lastName, p.email), leadId: leadId ?? null, leadStatus: leadStatus ?? null };
     }),
     deals: dealRows.map(({ firstName, lastName, valueCentimes, ...d }) => ({
       ...d,
@@ -226,7 +218,6 @@ export async function searchRecords(
       id: t.id,
       title: t.title,
       dueAt: t.dueAt?.toISOString() ?? null,
-      // Its own page, which names the record it is for and links there.
       href: `/tasks/${t.id}`,
     })),
   };

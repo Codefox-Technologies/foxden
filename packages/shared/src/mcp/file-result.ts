@@ -1,27 +1,16 @@
 import type { McpResourceContent, McpToolResult } from "./server.ts";
 
 /**
- * A file as a tool result, the same in every product: a text block saying
- * what the file is (and the link a person can open), the same facts as
- * `structuredContent`, and the bytes themselves as an MCP embedded resource
- * (`attachments`, which `toWireResult` writes after the text) when they fit. A client that understands resources hands the model the file
- * (a PDF it can read, a CSV it can parse); one that does not still gets the
- * text and the link.
- *
- * Over `MCP_INLINE_FILE_MAX_BYTES` the bytes are left out and the text says
- * so: 10 MB is about 13.4 MB of base64 in one JSON answer, which is already
- * more than most clients keep. The link still works.
- *
- * Pure, no imports beyond types: Pulse's API reaches it through its
- * packages/shared symlink.
+ * A file as a tool result: a text block with the link, the same facts as `structuredContent`, and the bytes as an
+ * embedded resource when they fit `MCP_INLINE_FILE_MAX_BYTES`. Over that they are left out and the text says so:
+ * 10 MB is about 13.4 MB of base64 in one JSON answer. No imports beyond types.
  */
 export const MCP_INLINE_FILE_MAX_BYTES = 10 * 1024 * 1024;
 
 export interface McpFile {
   /**
-   * The file's bytes. Leave them out, with `size`, when the product can tell
-   * from storage that the file is over the inline cap: it is then never read
-   * into memory just to be left out.
+   * Leave it out, with `size`, when storage already says the file is over the inline cap, so it is never read into
+   * memory.
    */
   bytes?: Uint8Array;
   /** The size in bytes when `bytes` is left out. */

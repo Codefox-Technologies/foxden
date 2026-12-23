@@ -3,11 +3,9 @@ import type { DbOrTx } from "@/lib/db/client";
 import { pages } from "@/lib/db/schema";
 
 /**
- * A space's overview (H6): the one page that says where things stand with the outside
- * party a space is for, found by the reserved key `overview` (0047's keys) as a space's instructions are by theirs. The
- * brain keeps it where an admin switched its overview pages on (./keep.ts); a person may write one by hand
- * anywhere. The starter "Overview" (lib/templates/starters.ts) carries the key, so its copy becomes one; a template
- * itself is never one.
+ * The reserved key of a space's overview page. The brain keeps it (./keep.ts), and a person may write one
+ * by hand. The starter "Overview" (lib/templates/starters.ts) carries it, so its copy becomes one; a
+ * template itself is never one.
  */
 export const OVERVIEW_KEY = "overview";
 

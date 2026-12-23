@@ -1,10 +1,7 @@
 "use client";
 /**
- * A PDF's threads on its pages (design §6.8): the PDF drawn as ./../files/PdfPages.tsx draws it, each page's
- * threads under it, and "Comment on page n" in its page bar for the page you are on (on a phone, whose bar has
- * no room for it, a button above the pages does the same). A thread belongs to
- * one page of one file version, this one (`version`): a later version shows its own, and lists these under
- * "On another version" (./PageThreads.tsx), never carried over by page number.
+ * A thread belongs to one page of one file version: another version lists it under "On another version"
+ * (./PageThreads.tsx), and it is never carried over by page number.
  */
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
@@ -22,7 +19,6 @@ export interface PdfThreadsProps {
   src: string;
   title: string;
   pageId: string;
-  /** The file version on screen: its threads, and where a new one goes. */
   version: number;
   threads: LiveThread[];
   canComment: boolean;
@@ -40,7 +36,6 @@ export function PdfThreads({ src, title, pageId, version, threads, canComment, c
   useEffect(() => {
     if (named) setActive(named);
   }, [named]);
-  // A thread named by the address is brought into view once its page is laid out.
   useEffect(() => {
     if (!active || seen.current === active) return;
     let tries = 0;
@@ -55,7 +50,6 @@ export function PdfThreads({ src, title, pageId, version, threads, canComment, c
   }, [active]);
 
   const onPage = (n: number) => threads.filter((t) => t.pdfPage === n);
-  // The page you are on, as the page bar last drew it: a phone's Comment, outside the bar, reads it when pressed.
   const current = useRef(1);
 
   return (

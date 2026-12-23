@@ -10,15 +10,8 @@ import { refuseBeforePersist } from "@/lib/voice/unverified";
 export const dynamic = "force-dynamic";
 
 /**
- * Telnyx slice 4: the menu's `<Gather>` action (and its trailing `<Redirect>`)
- * — Twilio's `/api/voice/menu` on TeXML, in the instructions pool, in the same
- * order: verify the Ed25519 signature, persist the receipt, check its identity
- * (`telnyxInstruction.menu`: our account, one Telnyx call id (`v2:`/`v3:`), our TeXML app if named,
- * at most one `Digits`), ask the leased worker, and render only its committed
- * plan — the queue join or the voicemail document — as TeXML. The digit is
- * decided on by the worker from the persisted receipt, exactly as on Twilio
- * (`lib/engine/menu.ts`). A second request for the same call is refused
- * (OBS-24), never answered twice.
+ * The menu's `<Gather>` action and its trailing `<Redirect>`. Verify, persist, check identity, then render only the worker's
+ * committed plan. A second request for the same call is refused, never answered twice.
  */
 export async function POST(req: NextRequest) {
   const v = await verifyTelnyxWebhook(req);

@@ -1,10 +1,4 @@
-/**
- * Where a PDF came from (design §10's provenance): for each version of a file page the renderer made,
- * the page and version it was printed from, when, and by which renderer. History, the file's versions
- * and MCP's `read_page` say "made from <page>, version <n>". The source is named only to a viewer who
- * can open it; to anyone else it is "a page you cannot open", and a source removed from the trash since
- * keeps the title it had.
- */
+/** The source is named only to a viewer who can open it; to anyone else it is "a page you cannot open". */
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { DbOrTx } from "@/lib/db/client";
 import { pages, renders, spaces, versions, type RendererProvenance } from "@/lib/db/schema";
@@ -64,10 +58,4 @@ export async function madeFrom(db: DbOrTx, viewer: Viewer, pageId: string, numbe
       ];
     }),
   );
-}
-
-/** "made from <page>, version <n>", as history and the file's versions word it. */
-export function madeFromWords(m: MadeFrom): string {
-  const where = m.state === "gone" ? `${m.title} (since removed)` : m.title;
-  return `Made from ${where}, version ${m.version}`;
 }

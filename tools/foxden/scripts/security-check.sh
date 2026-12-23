@@ -344,16 +344,16 @@ if grep -rn '\bfix\b' src/ | code_hits | grep -E '\brun\s*\(|\bargv\b' | grep -q
 else
   pass "no fix string reaches a run() call or an argv"
 fi
-# (b) the dispatcher AND the loop, run against the plant. The grep in (a)
+# (b) the dispatcher AND the offer `foxden status` makes, run against the plant. The grep in (a)
 #     sees `r.fix.split(" ")` and not `const w = r.fix; w.split(" ")`, so the
-#     property is asserted where it lives: `fixLoop` is driven with a
+#     property is asserted where it lives: `status` is driven with a
 #     CheckResult whose `fix` is the plant and whose `fixCommand.argv` is a
-#     known literal, and `run` must receive exactly that literal: never a
-#     word of the prose. The tail refusals (`--host`, `--identity`) and the
-#     cached-id gate (`--host` as an id) are pinned in the same run.
+#     known literal, and what it runs must be exactly that literal: never a
+#     word of the prose. The tail refusals (`--host`, `--identity`) are
+#     pinned in the same run.
 if bun -e '
 import { dispatchFix, runnableFixes } from "./src/commands/fixit.ts";
-import { fixLoop } from "./src/commands/menu.ts";
+import { run as status } from "./src/commands/status-all.ts";
 import { resolveCapabilities } from "./src/term/capabilities.ts";
 const bad = (what) => { console.error("     " + what); process.exit(1); };
 const planted = { id: "planted", status: "fail", observed: "x", fix: "rm -rf / # $(id)" };
@@ -372,93 +372,27 @@ for (const tail of [["--host", "evil"], ["--host=evil"], ["--identity", "/k"], [
   if (r.ok || ran) bad("dispatchFix accepted a tail that retargets the box: " + tail.join(" "));
 }
 
-// The loop, end to end: the plant in `fix`, a literal in `fixCommand`.
+// `foxden status`, end to end: the plant in `fix`, a literal in `fixCommand`. What it offers to do is the literal.
 const caps = resolveCapabilities({ argv: ["--no-anim"], env: {}, isTTY: true });
-const LITERAL = ["mcp", "install", "--all"];
+const LITERAL = ["settings", "sync"];
 const row = { ...planted, fixCommand: { argv: LITERAL, idempotent: true } };
-const runs = [];
-await fixLoop(caps, {
-  ids: ["planted", "--host", "evil.example"],
-  commandNames: names,
-  write: () => {},
-  motion: false,
-  select: async () => "planted",
-  run: async (name, args, emit) => { runs.push([name, ...args]); if (emit) emit({ ok: true, checks: [row] }); return 0; },
+const ran2 = [];
+process.stdout.write = () => true;
+process.stderr.write = () => true;
+await status(["--host", "deploy@203.0.113.7"], {
+  caps: { ...caps, interactive: true },
+  env: {},
+  ask: { confirm: async () => true },
+  look: async () => [{ id: "fennec", name: "Customers", address: null, state: "running", backupAgeMs: 0, updatesItself: true }],
+  checks: async () => [row, planted],
+  dispatch: async (words) => { ran2.push(words); return 0; },
 });
-const fixRun = runs.find((r) => r[0] === "mcp");
-if (!fixRun) bad("fixLoop never dispatched the fixCommand");
-if (JSON.stringify(fixRun) !== JSON.stringify(LITERAL)) bad("fixLoop dispatched " + JSON.stringify(fixRun) + " — not fixCommand.argv verbatim");
-for (const r of runs) for (const word of r) {
-  if (/rm|-rf|\$\(id\)|#/.test(word)) bad("a word of the prose fix reached run(): " + JSON.stringify(r));
-  if (word === "--host" || word === "evil.example") bad("a cached id that is not a check id reached run(): " + JSON.stringify(r));
-}
-const doctorRuns = runs.filter((r) => r[0] === "doctor" && r.includes("--json"));
-if (doctorRuns.length !== 1) bad("fixLoop asked doctor " + doctorRuns.length + " times for its document; once is the contract");
+if (ran2.length !== 1) bad("status ran " + ran2.length + " fixes for one fixCommand");
+if (JSON.stringify(ran2[0]) !== JSON.stringify([...LITERAL, "--yes", "--host", "deploy@203.0.113.7"])) bad("status ran " + JSON.stringify(ran2[0]) + ", not fixCommand.argv verbatim on the server it looked at");
 ' 2>&1; then
-  pass "the dispatcher refuses the planted fix and every non-command argv; the loop runs fixCommand.argv verbatim"
+  pass "the dispatcher refuses the planted fix and every non-command argv; status runs fixCommand.argv verbatim"
 else
-  fail "the fix-it dispatcher or loop ran, or offered, something it must refuse"
-fi
-
-# ---------------------------------------------------------------------------
-# 8. The last-verdict cache is written private, and the host never names it.
-#
-# `~/.config/foxden/last/<slug>/<command>.json` (src/last-verdict.ts) is the
-# one file the UX plan adds under the config home. Its security review set
-# three rules (plan §3.2); two are pinned here: one by grep, one by running
-# the code. A `writeFile` with no mode is 0644 under a normal umask: exactly
-# how `~/.config/foxden` itself used to be created: and a path built from
-# `${host}` is a path another account's `connection.json` chooses:
-# `deploy@../../x` walks out of the cache directory in one step. The slug
-# encoder is the only way a host reaches a path, and the mode is stated at
-# every write.
-# ---------------------------------------------------------------------------
-echo "== 8. the last-verdict cache: explicit modes, slugged hosts"
-# (a) every write in src/last-verdict.ts states the private mode: `0o600` on
-#     each writeFile / writeFileAtomic, `0o700` on each mkdir. Literal, not
-#     "some 0o…": a `0o644` is a mode too, and the old grep took it. Nor is
-#     the line filtered by what it mentions: the file IS the cache, so every
-#     write in it is a write to the cache.
-LV=src/last-verdict.ts
-writes="$(grep -n 'writeFile\(Atomic\)\?(' "$LV" | code_hits)"
-if [ -z "$writes" ]; then
-  fail "$LV has no writeFile at all — the cache writer moved; point this check at it"
-elif echo "$writes" | grep -v '0o600' | grep -q .; then
-  echo "$writes" | grep -v '0o600' | sed 's/^/     /'
-  fail "a write in $LV is not 0o600 — the cache is written like credentials.json"
-else
-  pass "every write in $LV is 0o600"
-fi
-mkdirs="$(grep -n '\.mkdir(' "$LV" | code_hits)"
-if [ -z "$mkdirs" ]; then
-  fail "$LV has no mkdir — the cache directory must be created 0o700"
-elif echo "$mkdirs" | grep -v '0o700' | grep -q .; then
-  echo "$mkdirs" | grep -v '0o700' | sed 's/^/     /'
-  fail "a mkdir in $LV is not 0o700"
-else
-  pass "every mkdir in $LV is 0o700"
-fi
-# (b) the host never chooses a path: RUN the path builder with the plant the
-#     plan names and a normal host, rather than grep for three spellings of
-#     `${host}`: a fourth spelling, or an alias, passes a grep and walks out
-#     of the cache directory all the same.
-if bun -e '
-import { lastVerdictPath } from "./src/last-verdict.ts";
-const bad = (what) => { console.error("     " + what); process.exit(1); };
-const env = { HOME: "/h" };
-for (const host of ["deploy@../../x", "../etc", "..", ".", "", "deploy@x/.."]) {
-  if (lastVerdictPath(env, host, "doctor") !== null) bad("lastVerdictPath accepted a host that names a path: " + JSON.stringify(host));
-}
-// A separator or a NUL is percent-encoded, so the host is still ONE component.
-for (const host of ["deploy@vps:2222", "deploy@203.0.113.7", "box.example", "a/b", "a\\b", "x\0y", null]) {
-  const p = lastVerdictPath(env, host, "doctor");
-  if (p === null) bad("lastVerdictPath refused a normal host: " + JSON.stringify(host));
-  if (p.includes("..") || !p.startsWith("/h/.config/foxden/last/") || p.split("/").length !== 7) bad("the path for " + JSON.stringify(host) + " is not one component under last/: " + p);
-}
-' 2>&1; then
-  pass "a host that names a path is refused; a normal host is one component under last/"
-else
-  fail "the last-verdict path builder lets a host choose a path"
+  fail "the dispatcher or status ran, or offered, something it must refuse"
 fi
 
 # ---------------------------------------------------------------------------

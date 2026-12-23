@@ -7,7 +7,6 @@ import { getDocumentDetail } from "@/lib/documents/queries";
 import { voidDocument } from "@/lib/documents/service";
 import { voidDocumentBodySchema } from "./schemas";
 
-/** POST /api/v1/documents/{id}/void — void a live document (spec §4/§8). */
 export async function POST(
   req: Request,
   ctx: { params: Promise<{ id: string }> },
@@ -28,8 +27,7 @@ export async function POST(
     if (!parsed.success) return zodProblem(parsed.error);
     reason = parsed.data.reason;
   }
-  // Templates are never voidable — voiding would stamp lifecycle timestamps
-  // (and run the seal pipeline) on a template (spec §4: edit/delete freely).
+  // Templates are never voidable: voiding would stamp lifecycle timestamps and run the seal pipeline on one.
   const doc = await requireKeyDocument(key, id, "document");
   if (doc instanceof Response) return doc;
   try {

@@ -14,9 +14,7 @@ import { themeConfig, themeScript } from "@/lib/theme";
 import { weekStartDay } from "@/common/week-start";
 import "./globals.css";
 
-// Fleet type stack, self-hosted from @codefox/brand (packages/brand) through
-// the committed symlink — the fonts travel with the brand package (OFL), so
-// there is no build-time Google fetch and one source of truth for the faces.
+// Self-hosted from packages/brand through the committed symlink, so there is no build-time Google fetch.
 const sora = localFont({
   src: "../../packages/brand/scripts/fonts/Sora.ttf",
   variable: "--font-sora",
@@ -36,8 +34,8 @@ const fragmentMono = localFont({
   display: "swap",
 });
 
-// Internal tool: every page stays out of search indexes. Fennec has no origin variable of its own, so
-// the card's image is absolute only where the suite names Fennec's host (FENNEC_ORIGIN or CODEFOX_APEX).
+// Every page stays out of search indexes. The card's image is absolute only where the suite names Fennec's
+// host (FENNEC_ORIGIN or CODEFOX_APEX).
 export const metadata: Metadata = suiteMetadata({
   name: "Fennec",
   description: "Fennec relationship OS for your team",
@@ -47,27 +45,23 @@ export const metadata: Metadata = suiteMetadata({
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1 };
 
-// Every page reads the instance's settings below, so none can be built ahead of time. Without this,
-// `next build` tried each one against a database an image build does not have: 2.8 minutes of every deploy.
+// Every page reads the instance's settings below, so none can be built ahead of time: an image build has
+// no database.
 export const dynamic = "force-dynamic";
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const [locale, messages, dateFormat] = await Promise.all([
     getLocale(),
     getMessages(),
-    // A settings row must never take a page down: a failed read keeps the format this server has.
+    // A failed read keeps the format this server has: a settings row must never take a page down.
     getSettings(db).then((settings) => settings.dateFormat, () => displayDateFormat()),
   ]);
 
   return (
-    // `data-tz` is how the browser learns this instance's zone: `process.env`
-    // is server-only, so without it every client-rendered date would format in
-    // the UTC fallback. Read back by `displayTimeZone()`. `data-date-format`
-    // is the same for the `date_format` setting, read back by `displayDateFormat()`,
-    // and `data-week-start` for `business_week_start`, read back by `weekStartDay()`.
-    // `data-product` names the species whose den canon v9 tokens resolve; `data-den` is the
-    // pre-paint script's to set (light only), so the server never renders it. `data-den-rail`
-    // keeps the suite's dark v9 rail in both themes.
+    // The browser has no `process.env`, so it reads these back: `data-tz` (`displayTimeZone()`),
+    // `data-date-format` (`displayDateFormat()`), `data-week-start` (`weekStartDay()`). `data-den` is the
+    // pre-paint script's to set, so the server never renders it. `data-den-rail` keeps the dark rail in both
+    // themes.
     <html
       suppressHydrationWarning
       data-product="fennec"

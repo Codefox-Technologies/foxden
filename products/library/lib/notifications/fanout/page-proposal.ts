@@ -1,20 +1,14 @@
 /**
- * A proposed page filed or decided (0060; lib/proposals/new-page.ts), told through the same lane and kinds as a
- * suggestion on a page (./proposal.ts hands a payload with `pageProposalId` here):
- *
- * - `opened`: the people the space's `review_asks` names, never the proposer. `watchers` is the editors who watch the
- *   page it would go under (or the space, for the top), else the space's managers, as for a suggestion; `editors` and
- *   `managers` as they say. Read when the job runs, so one withdrawn or superseded by then tells nobody.
- * - `decided`: the proposer, once a person accepted or declined it.
- *
- * There is no page yet, so each person is someone who edits the space (they read it); notify() still checks each.
+ * A proposed page filed or decided. `opened` tells the people the space's `review_asks` names (`watchers`:
+ * the editors who watch the page it would go under, else the managers), never the proposer; `decided`
+ * tells the proposer. Read when the job runs, so one withdrawn by then tells nobody.
  */
-import { and, eq, sql } from "drizzle-orm";
-import type { DbOrTx } from "@/lib/db/client";
+import { and, eq } from "drizzle-orm";
 import { pageProposals, spaces, users } from "@/lib/db/schema";
 import type { DeliveryContext } from "@/lib/outbox/jobs";
 import { pageProposalReviewersOf as reviewersOf } from "@/lib/proposals/access";
 import { pageProposalPath } from "@/lib/proposals/new-page";
+import { readByGroupKey } from "../inbox";
 import { notify } from "../notify";
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -56,11 +50,9 @@ export async function fanOut(payload: Record<string, unknown>, { db }: DeliveryC
           title: `${p.proposer} suggested a new page in ${p.space}: ${p.title}`,
           body: p.note,
           href: review,
-          context: p.space,
-          subject: p.id,
           actorName: p.proposer,
           actorId: p.proposerId,
-          dedupeKey: `page-proposal.opened:${p.id}`,
+          groupKey: `page-proposal.opened:${p.id}`,
         })),
       ),
     );
@@ -79,12 +71,10 @@ export async function fanOut(payload: Record<string, unknown>, { db }: DeliveryC
           title: `${by} ${p.status === "accepted" ? "accepted" : "declined"} the page you suggested, ${p.title}`,
           href: p.status === "accepted" && p.pageId ? `/p/${p.pageId}` : review,
           ...(p.status === "accepted" && p.pageId ? { pageId: p.pageId } : {}),
-          context: p.space,
-          subject: p.id,
           actorName: by,
-          dedupeKey: `page-proposal.decided:${p.id}`,
         },
       ]),
     );
+    await readByGroupKey(db, [`page-proposal.opened:${p.id}`]);
   }
 }

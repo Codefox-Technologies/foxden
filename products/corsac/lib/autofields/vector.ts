@@ -1,28 +1,9 @@
 /**
- * Vector primitives — the marks a printed form is actually drawn with.
- *
- * The text detectors only see glyphs, so a document whose signature blanks
- * are drawn rules (rather than typed underscores) and whose checkbox is a
- * stroked square is invisible to them. Most generated contracts are exactly
- * that document. This module reads the page's operator list and keeps the
- * two shapes that carry signing intent:
- *
- *   rules     — long, thin, horizontal: a printed blank, or a divider
- *   verticals — the same mark turned 90°, which only a table has
- *   boxes     — small, square, and OUTLINED: the tick box of a printed form
- *
- * Only the outline forms count as boxes. A solid-filled square is a bullet
- * or a rule cap, never something a signer ticks.
- *
- * Telling a blank from a divider needs the text around it, so it is not
- * decided here — heuristics.ts does that with the lines in hand. This
- * module's job ends at "here are the marks, in viewport pixels".
- *
- * Coordinates come out in the same space as text.ts: the rotated pdfjs
- * viewport at scale 1, top-left origin.
+ * Only outlined squares count as boxes: a filled one is a bullet or a rule cap. Telling a blank from a divider
+ * needs the text around it, so heuristics.ts does that. Same space as text.ts: the rotated pdfjs viewport at
+ * scale 1, top-left origin.
  */
 
-/** A mark's axis-aligned box, in viewport px. */
 export interface VecRect {
   left: number;
   top: number;
@@ -30,13 +11,9 @@ export interface VecRect {
   h: number;
 }
 
-export interface PageVectors {
+interface PageVectors {
   rules: VecRect[];
-  /**
-   * Vertical rules. Nothing is ever placed on one — they are kept because a
-   * horizontal rule CROSSED by one is a table gridline, not a blank, and
-   * that is true however tall the row is.
-   */
+  /** Nothing is ever placed on one: a horizontal rule crossed by one is a table gridline, not a blank. */
   verticals: VecRect[];
   boxes: VecRect[];
 }
@@ -45,17 +22,13 @@ export interface PageVectors {
 const RULE_MAX_THICKNESS = 3;
 /** Shorter than this is a bullet, a tick, or a gridline stub. */
 const RULE_MIN_LENGTH = 40;
-/** A rule is overwhelmingly longer than it is thick. */
 const RULE_MIN_ASPECT = 8;
 
-/** A tick box is finger-sized: bigger than a glyph, smaller than a logo. */
 const BOX_MIN = 5;
 const BOX_MAX = 30;
-/** How far from square a tick box may be. */
 const BOX_MIN_ASPECT = 0.6;
 const BOX_MAX_ASPECT = 1.7;
 
-/** Minimal structural view of the pdfjs pieces this module touches. */
 interface OperatorList {
   fnArray: number[] | Int32Array;
   argsArray: unknown[];
@@ -78,8 +51,8 @@ interface Ops {
   closeEOFillStroke: number;
 }
 
-/** 2D matrix product in PDF order, `m = a × b` (text.ts has the twin). */
-function mul(a: number[], b: number[]): number[] {
+/** PDF order, `m = a × b`. pdfjs's `Util.transform` is not documented API. */
+export function mul(a: number[], b: number[]): number[] {
   return [
     a[0] * b[0] + a[2] * b[1],
     a[1] * b[0] + a[3] * b[1],
@@ -90,11 +63,7 @@ function mul(a: number[], b: number[]): number[] {
   ];
 }
 
-/**
- * Axis-aligned box of a path's [minX, minY, maxX, maxY] under `m`. All four
- * corners are transformed rather than just two: under a rotated or mirrored
- * CTM the opposite corners alone do not bound the shape.
- */
+/** All four corners: under a rotated or mirrored CTM two opposite corners do not bound the shape. */
 function boundsUnder(m: number[], mm: number[]): VecRect {
   const xs: number[] = [];
   const ys: number[] = [];
@@ -129,14 +98,8 @@ function isBox(r: VecRect): boolean {
 }
 
 /**
- * Walk the operator list, tracking the CTM across save/restore/transform,
- * and classify every painted path by its bounding box.
- *
- * `constructPath`'s arguments are `[paintOp, pathData, minMax]`. Only the
- * paint op and the bounding box matter here — a blank's shape is its box,
- * and reading the path commands would buy nothing but a chance to be wrong.
- * Paths that end in a clip (`endPath`) are page furniture and are skipped by
- * virtue of not being in either paint set.
+ * `constructPath`'s arguments are `[paintOp, pathData, minMax]`; only the paint op and the bounding box
+ * matter. Paths that end in a clip (`endPath`) are page furniture and in neither paint set.
  */
 export async function extractPageVectors(
   ops: Ops,

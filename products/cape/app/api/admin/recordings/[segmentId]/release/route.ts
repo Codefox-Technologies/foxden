@@ -7,11 +7,8 @@ export const dynamic = "force-dynamic";
 const body = z.object({ reason: z.string().max(500) }).strict();
 
 /**
- * Stage 5d review I5: an admin's **Release from review** of a recording held for review (a sensitive-details pause the
- * import could not place in it, or one the provider undid). It needs a reason, is written to the access log in the same
- * transaction, and moves the segment back to normal access (`imported`). It is never sent to AI: its pause is still not
- * placed (`judge` says `pause_not_found`), and nothing queues it.
- *   400 a blank reason · 404 · 409 `not_held_for_review`.
+ * The reason is logged in the same transaction. The recording is never sent to AI afterwards: its pause is still not
+ * placed (`pause_not_found`).
  */
 export async function POST(req: Request, ctx: { params: Promise<{ segmentId: string }> }) {
   const user = await requireRole(req, "admin", true);

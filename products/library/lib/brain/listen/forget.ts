@@ -1,25 +1,14 @@
 /**
- * A call Arctic deleted, or stopped sharing with the organisation (B2): Library forgets its copy.
- *
- * - Every line Arctic wrote that first appeared in one of the brain's versions of the page (`brainLines`; `wroteAsBrain`:
- *   the agent named now, or an agent named before in one of the brain's runs; never found by its words) is purged from
- *   every version, proposal, comment and index entry (`purgeAsSystem`, reason `source-deleted`), whatever the switches
- *   say: retention follows Arctic, and a deletion is never switched off. A person's line that a later version of the
- *   brain's carried (a filing's merge, the brain's proposal a person accepted) is theirs, and stays; so does a line a
- *   person typed in a session cut under the agent's name beside their own (`brainLines` with the page's proposals).
- *   Every line of the brain's own last text for the page (`filed_markdown`, 0100) goes too, wherever it is held.
- * - A page nothing but the brain wrote (every version its own, lib/brain/whose.ts: accepting its proposal as it was is
- *   not a person's edit) is moved to the trash. A page a person added to keeps their lines, without Arctic's.
- * - The brain's suggestions still waiting on the page are withdrawn, with their text.
- * - A proposed page still waiting for a person is withdrawn, which drops its text (0060).
- * - Each line of a briefing in the same space that cites its page is purged from the versions that hold it (H3,
- *   `purgeFromBriefings`), in the same run; every other line of the briefing stays as it is. So is each line of the
- *   space's overview page (H6, `purgeFromOverviews`), and a proposal the brain filed there that cites it is withdrawn.
- *
- * The call's row stays as `withdrawn`, holding nothing, so a late older push cannot bring it back.
- *
- * One call is filed or forgotten at a time (`withCallLock`, H3): a filing that raced a withdrawal records its page
- * before the forgetting runs, so the forgetting finds it.
+ * Forgets a call Arctic deleted, or stopped sharing, whatever the switches say: a deletion is never
+ * switched off.
+ * - Every line that first appeared in one of the brain's versions (`brainLines`, never found by its words)
+ * is purged from every version, proposal, comment and index entry. A person's line stays, whichever later
+ * version carried it.
+ * - A page nothing but the brain wrote goes to the trash; one a person added to keeps their lines.
+ * - The brain's waiting suggestions and proposed pages are withdrawn, with their text.
+ * - Lines of a briefing or an overview that cite the page go too.
+ * The call's row stays as `withdrawn`, holding nothing, so a late older push cannot bring it back. One
+ * call is filed or forgotten at a time (`withCallLock`).
  */
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
@@ -33,9 +22,9 @@ import { brainsOwn, fromBrainProposals } from "../whose";
 import { acceptedPage, brainLines, purgeFromBriefings, purgeFromOverviews, versionSessions, withdrawFromCallPage, type BrainHands } from "./scrub";
 
 /**
- * Runs `fn` holding the call's lock (a transaction-scoped advisory lock on a connection of its own, while `fn` works
- * through the pool): filings and forgettings of one call never overlap. The delivery lane runs its jobs one at a time,
- * so a held connection never starves it. Never nest: `fn` calls `forgetCall` with `locked: true`.
+ * A transaction-scoped advisory lock on a connection of its own, while `fn` works through the pool. The
+ * delivery lane runs its jobs one at a time, so a held connection never starves it. Never nest: `fn` calls
+ * `forgetCall` with `locked: true`.
  */
 export async function withCallLock<T>(db: Db, organisationId: string, meetingId: string, fn: () => Promise<T>): Promise<T> {
   return db.transaction(async (tx) => {

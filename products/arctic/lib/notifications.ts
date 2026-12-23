@@ -1,38 +1,32 @@
 import "server-only";
-import { randomBytes } from "node:crypto";
-import type { EmailPreferences, PreferencesChange } from "@codefox/shared/notifications/email.ts";
-import { createSqlNotificationStore, createSqlPreferenceStore } from "@codefox/shared/notifications/sql.ts";
-import type { TopicSpec } from "@codefox/shared/notifications/core.ts";
+import { createInbox, type InboxConn, type NoticeDraft, type TopicSpec } from "@codefox/shared/notifications/inbox.ts";
+import { ON_OFF, type NoticeExtra } from "@codefox/shared/notifications/email.ts";
 import { getDb } from "./db";
+import { playgroundOn } from "./playground";
 import type { Meeting, MeetingStatus } from "./types";
 
 /**
- * The bell's feed (schema.pg.sql `notifications`, `notification_preferences`),
- * over the suite's raw-SQL notification store: Arctic has no Drizzle, so it
- * takes the postgres.js adapter (`@codefox/shared/notifications/sql`), with the
- * same verbs and the same wire as every other product's bell.
+ * The bell's notices (schema.pg.sql `inbox_notices`, `inbox_choices`), over the suite's one inbox
+ * (`@codefox/shared/notifications/inbox`): the same table, verbs and wire as every other product's bell. This file
+ * keeps only what is Arctic's own: who is told, the words, and the topics.
  *
- * Four kinds, in three topics, each written server-side where it happens:
+ * Five events, in four topics, each written server-side where it happens:
  *
- *  - `bot_failed` / `bot_waiting`: the notetaker could not join one of your
- *    meetings, or is waiting in a lobby only a person can open. Written by
- *    `applyStatus` (lib/webhook-handlers.ts) on the status moving there, which
- *    is where the bot's own report and the reaper's registry check both land,
- *    and by the calendar sweep's missed join window (lib/sync.ts).
- *  - `meeting_shared`: somebody shared a meeting with you by address. Written
- *    beside the share email (PATCH /api/meetings/[id], MCP update_meeting).
- *  - `notes_ready`: the first notes for a meeting you own are written
- *    (lib/enhance-queue.ts, the moment that also announces the meeting ended).
+ *  - the notetaker could not join one of your meetings, or is waiting in a lobby only a person can open. Written by
+ *    `applyStatus` (lib/webhook-handlers.ts) on the status moving there, which is where the bot's own report and the
+ *    reaper's registry check both land, and by the calendar sweep's missed join window (lib/sync.ts).
+ *  - somebody shared a meeting with you by address. Written beside the share email (PATCH /api/meetings/[id], MCP
+ *    update_meeting).
+ *  - the first notes for a meeting you own are written (lib/enhance-queue.ts, the moment that also announces the
+ *    meeting ended).
+ *  - the CRM never took the lead a booking link was to make (lib/booking.ts, once its tries are spent).
  *
- * Arctic offers no email choice here (`mail: false`): the share email is the
- * share's own, sent as before to every new address, and nothing else is mailed.
- * Who and what (product owner, "be careful of what we send people
- * outside of the org"): a row is written only for an active, signed-in member
- * of this workspace, resolved by id; a guest or any address that is not a
- * member gets no row and no mail. A row holds ids, the meeting's title and,
- * for a share, the sharer's display name, and is read in fixed sentences
- * (components/ArcticBell.tsx): never transcript text, a summary, an
- * email address, a bot or provider error, or a meeting link.
+ * Arctic sends no notice email (`mail` is off): the share email is the share's own, sent as before to every new
+ * address, and nothing else is mailed. Who and what (product owner, "be careful of what we send people
+ * outside of the org"): a notice is written only for an active, signed-in member of this workspace, resolved by id; a
+ * guest or any address that is not a member gets no notice. A notice holds the meeting's title and, for a share, the
+ * sharer's display name, in fixed sentences: never transcript text, a summary, an email address, a bot or provider
+ * error, or a meeting link.
  *
  * A write never throws: the bell must not cost a webhook, a share or the notes.
  */
@@ -40,128 +34,113 @@ import type { Meeting, MeetingStatus } from "./types";
 const offers = ["now", "off"] as const;
 const defaults = { inbox: true, email: "off" } as const;
 
-export const TOPICS = {
-  bot: { id: "bot", label: "The notetaker", hint: "It could not join one of your meetings, or is waiting in the lobby for you to let it in.", offers, defaults },
-  shared: { id: "shared", label: "Shared with you", hint: "Someone shares a meeting with you.", offers, defaults },
-  notes: { id: "notes", label: "Notes ready", hint: "The notes for a meeting you own are written.", offers, defaults },
-} satisfies Record<string, TopicSpec>;
-
 /** In the order the settings draw them. */
-const TOPIC_LIST: readonly TopicSpec[] = [TOPICS.bot, TOPICS.shared, TOPICS.notes];
-
-export type NotificationKind = "bot_failed" | "bot_waiting" | "meeting_shared" | "notes_ready";
-
-const TOPIC_OF: Record<NotificationKind, TopicSpec> = {
-  bot_failed: TOPICS.bot,
-  bot_waiting: TOPICS.bot,
-  meeting_shared: TOPICS.shared,
-  notes_ready: TOPICS.notes,
-};
-
-const feed = createSqlNotificationStore<StoredRow>({ table: "notifications" });
-const preferences = createSqlPreferenceStore({ table: "notification_preferences" });
-
-interface StoredRow {
-  id: string;
-  user_id: string;
-  kind: NotificationKind;
-  meeting_id: string | null;
-  meeting_title: string | null;
-  actor_name: string | null;
-  read_at: Date | null;
-  created_at: Date;
-}
-
-/** One feed row on the wire, as the bell reads it (`components/ArcticBell.tsx`). */
-export interface FeedRow {
-  id: string;
-  kind: NotificationKind;
-  meetingId: string | null;
-  meetingTitle: string | null;
-  actorName: string | null;
-  readAt: string | null;
-  createdAt: string;
-}
-
-export interface Notice {
-  userId: string;
-  kind: NotificationKind;
-  meetingId: string;
-  meetingTitle?: string | null;
-  actorName?: string | null;
-}
-
-const FEED_LIMIT = 30;
-const KEEP_DAYS = 30;
+export const TOPICS = [
+  { id: "calendar", label: "Your calendar", hint: "Its connection stops working and needs you to reconnect it.", offers, defaults },
+  { id: "bot", label: "The notetaker", hint: "It could not join one of your meetings, or is waiting in the lobby for you to let it in.", offers, defaults },
+  { id: "shared", label: "Shared with you", hint: "Someone shares a meeting with you.", offers, defaults },
+  { id: "booking", label: "Booking links", hint: "Someone booked a meeting with you and could not be added to the CRM.", offers, defaults },
+  { id: "notes", label: "Notes ready", hint: "The notes for a meeting you own are written.", offers, defaults },
+] satisfies TopicSpec[];
 
 /**
- * Writes these notices, each to its person unless they turned its topic off.
- * Never throws: logged, and the caller carries on.
+ * The owner's recap mails (`./recap-email.ts`), beside the topics wherever a person chooses what reaches them. Not
+ * offered where none can be sent. Imported when asked: that module reads the mail and the meetings, which the callers
+ * that only write a notice do not need.
  */
-export async function notify(notices: readonly Notice[]): Promise<void> {
-  if (notices.length === 0) return;
+const extras = {
+  async read(userId: string): Promise<NoticeExtra[]> {
+    const recap = await import("./recap-email");
+    if (playgroundOn() || !recap.recapAvailability().available) return [];
+    const [own, invitees] = await Promise.all([recap.getRecapPreference(userId), recap.getInviteesRecapPreference(userId)]);
+    return [
+      { id: "recap", label: "Recap by email", hint: "The summary, decisions and action items of each meeting you own, once its notes are ready.", value: own ? "on" : "off", options: ON_OFF },
+      { id: "recap-invitees", label: "Recap to the people you invite", hint: "Colleagues who can open the meeting, never anyone outside. A private meeting's recap goes to you alone.", value: invitees ? "on" : "off", options: ON_OFF },
+    ];
+  },
+  async write(userId: string, change: Record<string, string>): Promise<void> {
+    const recap = await import("./recap-email");
+    if (change.recap) await recap.setRecapPreference(userId, change.recap === "on");
+    if (change["recap-invitees"]) await recap.setInviteesRecapPreference(userId, change["recap-invitees"] === "on");
+  },
+};
+
+export const inbox = createInbox({ topics: TOPICS, mail: false, extras });
+
+/** The inbox's database; Arctic's routes and tools all read the same one. */
+export function inboxConn(): InboxConn {
+  const db = getDb();
+  if (!db) throw new Error("notifications: no database");
+  return db;
+}
+
+const KEEP_DAYS = 30;
+
+/** The meeting's page, as the rail opens it. */
+const pageOf = (meeting: Pick<Meeting, "id">) => `/?meeting=${encodeURIComponent(meeting.id)}`;
+const nameOf = (meeting: Pick<Meeting, "title">) => meeting.title?.trim() || "your meeting";
+
+/**
+ * Writes this notice for each of these people who is an active member here and kept the topic on. Never throws:
+ * logged by topic only, and the caller carries on.
+ */
+async function tell(to: readonly string[], draft: Omit<NoticeDraft, "to">): Promise<void> {
+  if (to.length === 0) return;
   try {
     const db = getDb();
     if (!db) return;
-    // Only a signed-in member of this workspace has a bell: an id that is not an
-    // active person here (a guest, an agent, a no-sign-in install's "system")
-    // gets nothing.
-    const ids = [...new Set(notices.map((n) => n.userId))];
-    const members = new Set(
-      (await db<{ id: string }[]>`select id from users where id = any(${ids}) and deactivated_at is null and kind = 'person'`).map((u) => u.id),
-    );
-    const rows: Array<Record<string, unknown>> = [];
-    for (const topic of new Set(notices.map((n) => TOPIC_OF[n.kind]))) {
-      const mine = notices.filter((n) => TOPIC_OF[n.kind] === topic && members.has(n.userId));
-      if (mine.length === 0) continue;
-      const wants = await preferences.wants(db, [...new Set(mine.map((n) => n.userId))], topic);
-      for (const n of mine) {
-        if (!wants.get(n.userId)?.inbox) continue;
-        rows.push({
-          id: `ntf_${randomBytes(8).toString("hex")}`,
-          user_id: n.userId,
-          kind: n.kind,
-          meeting_id: n.meetingId,
-          meeting_title: n.meetingTitle?.trim() || null,
-          actor_name: n.actorName?.trim() || null,
-        });
-      }
-    }
-    await feed.write(db, rows);
+    // Only a signed-in member of this workspace has a bell: an id that is not an active person here (a guest, an
+    // agent, a no-sign-in install's "system") gets nothing.
+    const people = await db<{ id: string }[]>`select id from users where id = any(${[...new Set(to)]}) and deactivated_at is null and kind = 'person'`;
+    await inbox.notify(inboxConn(), { ...draft, to: people.map((p) => p.id) });
   } catch (err) {
-    // Kinds only: never a title, a name or a reason in the log.
-    console.error(`[notifications] write failed (${notices.map((n) => n.kind).join(",")}): ${err instanceof Error ? err.message : err}`);
+    console.error(`[notifications] write failed (${draft.topic}): ${err instanceof Error ? err.message : err}`);
   }
 }
 
-const ALERTING: Partial<Record<MeetingStatus, NotificationKind>> = { failed: "bot_failed", waiting_admission: "bot_waiting" };
+const ALERTING: Partial<Record<MeetingStatus, (name: string) => Omit<NoticeDraft, "to">>> = {
+  failed: (name) => ({ topic: "bot", tone: "danger", title: `The notetaker couldn't join ${name}`, body: "Open the meeting to see why and try again." }),
+  waiting_admission: (name) => ({
+    topic: "bot",
+    tone: "warning",
+    title: `Admit the notetaker to ${name}`,
+    body: "It is waiting in the lobby. Let it in from the meeting's participants list.",
+  }),
+};
 
 /**
- * The notetaker's news for the meeting's owner, when a status write moved the
- * meeting into `failed` or `waiting_admission`. A status that was already
- * there (the bot's outbox redelivers) is not news; nor is a meeting with no
- * owner to tell.
+ * These meetings were given up on by a sweep, which writes the status itself: each owner hears of it. One with
+ * something said in it was joined, so it says the notetaker stopped rather than that it never came.
  */
-export function botNotice(before: Pick<Meeting, "status">, after: Meeting): Notice | null {
-  const kind = ALERTING[after.status];
-  if (!kind || before.status === after.status || !after.createdBy) return null;
-  return {
-    userId: after.createdBy,
-    kind,
-    meetingId: after.id,
-    meetingTitle: after.title,
-  };
-}
-
-/** `botNotice`, written. */
-export async function notifyBotStatus(before: Pick<Meeting, "status">, after: Meeting): Promise<void> {
-  const notice = botNotice(before, after);
-  if (notice) await notify([notice]);
+export async function notifyBotsLost(lost: ReadonlyArray<Pick<Meeting, "id" | "title" | "createdBy"> & { spoken?: boolean }>): Promise<void> {
+  for (const m of lost) {
+    if (!m.createdBy) continue;
+    const words: Omit<NoticeDraft, "to"> = m.spoken
+      ? { topic: "bot", tone: "danger", title: `The notetaker stopped during ${nameOf(m)}`, body: "What it heard until then is on the meeting." }
+      : ALERTING.failed!(nameOf(m));
+    await tell([m.createdBy], { ...words, href: pageOf(m) });
+  }
 }
 
 /**
- * Newly shared addresses that are people in the meeting's workspace get a feed
- * row (an address with no account here has only the email). Never the sharer.
+ * The notetaker's news for the meeting's owner, when a status write moved the meeting into `failed` or
+ * `waiting_admission`. A status that was already there (the bot's outbox redelivers) is not news; nor is a meeting
+ * with no owner to tell.
+ */
+export async function notifyBotStatus(before: Pick<Meeting, "status">, after: Meeting): Promise<void> {
+  const words = ALERTING[after.status];
+  if (!words || before.status === after.status || !after.createdBy) return;
+  await tell([after.createdBy], { ...words(nameOf(after)), href: pageOf(after) });
+}
+
+/** People in the workspace have been shared this meeting: each hears of it from the sharer, by name. */
+export async function announceShared(to: readonly string[], meeting: Pick<Meeting, "id" | "title">, actorName: string | null): Promise<void> {
+  await tell(to, { topic: "shared", tone: "accent", title: `${actorName || "Someone"} shared ${nameOf(meeting)} with you`, href: pageOf(meeting), actorName });
+}
+
+/**
+ * Newly shared addresses that are people in the meeting's workspace get a notice (an address with no account here has
+ * only the email). Never the sharer.
  */
 export async function notifyShared(meeting: Meeting, addresses: readonly string[], sharer: { userId: string; orgId: string }): Promise<void> {
   if (addresses.length === 0) return;
@@ -170,85 +149,66 @@ export async function notifyShared(meeting: Meeting, addresses: readonly string[
     if (!db) return;
     const lower = [...new Set(addresses.map((a) => a.toLowerCase()))];
     const people = await db<{ id: string }[]>`
-      select id from users
-       where lower(email) = any(${lower}) and org_id = ${meeting.orgId ?? sharer.orgId}
-         and deactivated_at is null and kind = 'person' and id <> ${sharer.userId}`;
-    if (people.length === 0) return;
+      select id from users where lower(email) = any(${lower}) and org_id = ${meeting.orgId ?? sharer.orgId} and id <> ${sharer.userId}`;
     const [me] = await db<{ name: string | null; email: string }[]>`select name, email from users where id = ${sharer.userId}`;
-    const actorName = me ? me.name || me.email : null;
-    await notify(people.map((p) => ({ userId: p.id, kind: "meeting_shared" as const, meetingId: meeting.id, meetingTitle: meeting.title, actorName })));
+    await announceShared(people.map((p) => p.id), meeting, me ? me.name || me.email : null);
   } catch (err) {
     console.error(`[notifications] share notice failed for meeting=${meeting.id}: ${err instanceof Error ? err.message : err}`);
   }
 }
 
 /** The first notes for a meeting are written: its owner hears of it. */
-export async function notifyNotesReady(meeting: Meeting): Promise<void> {
+export async function notifyNotesReady(meeting: Pick<Meeting, "id" | "title" | "createdBy">): Promise<void> {
   if (!meeting.createdBy) return;
-  await notify([{ userId: meeting.createdBy, kind: "notes_ready", meetingId: meeting.id, meetingTitle: meeting.title }]);
+  await tell([meeting.createdBy], { topic: "notes", tone: "success", title: `Notes are ready for ${nameOf(meeting)}`, href: pageOf(meeting) });
 }
 
-/** One person's feed and unread count. Empty with no database. */
-export async function feedOf(userId: string): Promise<{ unread: number; data: FeedRow[] }> {
-  const db = getDb();
-  if (!db) return { unread: 0, data: [] };
-  const [rows, unread] = await Promise.all([feed.list(db, userId, { limit: FEED_LIMIT }), feed.unreadCount(db, userId)]);
-  return {
-    unread,
-    data: rows.map((r) => ({
-      id: r.id,
-      kind: r.kind,
-      meetingId: r.meeting_id,
-      meetingTitle: r.meeting_title,
-      actorName: r.actor_name,
-      readAt: r.read_at ? new Date(r.read_at).toISOString() : null,
-      createdAt: new Date(r.created_at).toISOString(),
-    })),
-  };
+/** This person's calendar connection stopped working, and only they can bring it back. */
+export async function notifyCalendarStopped(userId: string): Promise<void> {
+  await tell([userId], {
+    topic: "calendar",
+    tone: "danger",
+    title: "Your calendar stopped syncing",
+    body: "Reconnect it to keep your meetings up to date and the notetaker joining.",
+    href: "/settings/calendar",
+    groupKey: "calendar-stopped",
+  });
 }
 
-export async function markRead(userId: string, ids?: string[]): Promise<number> {
-  const db = getDb();
-  return db ? feed.markRead(db, userId, ids) : 0;
+/** This person's calendar, connected in Fennec, is followed here too. */
+export async function notifyCalendarCopied(userId: string): Promise<void> {
+  await tell([userId], {
+    topic: "calendar",
+    tone: "neutral",
+    title: "Your calendar from Fennec is now in Arctic too",
+    body: "Only you see it. No meeting is recorded or shared unless you choose to. You can disconnect it in Settings.",
+    href: "/settings/calendar",
+    groupKey: "calendar-copied",
+  });
 }
 
-export async function clearFeed(userId: string, ids?: string[]): Promise<number> {
-  const db = getDb();
-  return db ? feed.clear(db, userId, ids) : 0;
-}
-
-/** The wire the bell's settings read. No email choices: see the header. */
-export async function preferencesOf(userId: string): Promise<EmailPreferences> {
-  const db = getDb();
-  if (!db) {
-    return { mail: false, settingsHref: null, topics: TOPIC_LIST.map((t) => ({ id: t.id, label: t.label, hint: t.hint, offers: t.offers, email: t.defaults.email, own: false, inbox: t.defaults.inbox })) };
-  }
-  return preferences.preferencesOf(db, userId, TOPIC_LIST, { mail: false });
-}
-
-/** Stores a change already read by `readPreferencesChange`. */
-export async function applyPreferences(userId: string, change: PreferencesChange): Promise<void> {
-  const db = getDb();
-  if (db) await preferences.apply(db, userId, TOPIC_LIST, change);
-}
-
-/** Drops every row older than 30 days. */
-export async function sweepNotifications(now = Date.now()): Promise<number> {
-  const db = getDb();
-  if (!db) return 0;
-  return feed.sweep(db, { olderThan: new Date(now - KEEP_DAYS * 24 * 60 * 60 * 1000) });
+/** A meeting was booked with this person and the lead it was to make never reached the CRM. */
+export async function notifyLeadLost(booking: { userId: string; title: string }): Promise<void> {
+  await tell([booking.userId], {
+    topic: "booking",
+    tone: "danger",
+    title: `A booking of ${nameOf(booking)} did not reach the CRM`,
+    body: "The meeting stands. Add the guest to the CRM by hand: who they are is on the event in your calendar.",
+    href: "/?view=booking",
+  });
 }
 
 const FIRST_RUN_MS = 10 * 60 * 1000;
 const EVERY_MS = 6 * 60 * 60 * 1000;
 let started = false;
 
-/** Started once from instrumentation.ts; a no-op on every later call. */
+/** Started once from instrumentation.ts; a no-op on every later call. Drops every notice older than 30 days. */
 export function startNotificationSweepLoop(): void {
   if (started) return;
   started = true;
   const tick = () =>
-    void sweepNotifications()
+    void inbox
+      .sweep(inboxConn(), new Date(Date.now() - KEEP_DAYS * 24 * 60 * 60 * 1000))
       .then((n) => n && console.log(`[notifications] swept ${n} past ${KEEP_DAYS} days`))
       .catch(() => {});
   setTimeout(tick, FIRST_RUN_MS).unref();

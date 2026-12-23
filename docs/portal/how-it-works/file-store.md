@@ -23,6 +23,8 @@ Vulpes. People never see these files in Vulpes' spaces; each app still shows its
 | Corsac | Original documents, sealed documents, certificates, signature images, logos. |
 | Pampas | Respondents' uploads, exports, share images, fonts. |
 | Culpeo | Images pasted into conversations. |
+| Swift | Pictures and other files of its own, and lists waiting to be imported. |
+| Sechura | Files on records, the documents it makes, and exports. |
 | Foxden Admin | Files an AI assistant uploads through the gateway, kept for seven days. |
 
 Arctic and Cape keep their own files, including meeting and call recordings, in their own volumes. Vulpes' own
@@ -43,10 +45,11 @@ Every app gets its file store from one shared function, `productObjectStore`, wh
 
 The secret is derived from the server's box key when both apps are installed together with `foxden`, or set by hand:
 `LIBRARY_FILES_SECRET` and `LIBRARY_ORIGIN` in the app, and the same secret in Vulpes as `FILES_SECRET_FENNEC`,
-`FILES_SECRET_CORSAC`, `FILES_SECRET_PAMPAS`, `FILES_SECRET_COMMUNICATIONS` (Culpeo) or `FILES_SECRET_MANAGEMENT`
-(Admin). The app needs `LIBRARY_ORIGIN` because Vulpes' address is never worked out from `CODEFOX_APEX`.
+`FILES_SECRET_CORSAC`, `FILES_SECRET_PAMPAS`, `FILES_SECRET_COMMUNICATIONS` (Culpeo), `FILES_SECRET_PULSE` or `FILES_SECRET_MANAGEMENT`
+(Admin). Without `LIBRARY_ORIGIN`, an app finds Vulpes at its usual address under `CODEFOX_APEX`.
 `foxden link set` writes both ends; **Server** › **Products** in Admin offers the same. Because the decision is made
 on every call, an app needs no restart beyond the one that loads its new settings.
+Swift's secret in Vulpes is `FILES_SECRET_GROWTH`, and Sechura's is `FILES_SECRET_SECHURA`.
 
 ## What Vulpes does with a file
 

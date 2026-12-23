@@ -1,15 +1,28 @@
 /**
- * A demotion is the one role change that can leave somebody with no access at all: an administrator saw every
- * inbox and a member sees only granted ones, so an administrator who never held a grant becomes a member who
- * can see nothing. `PATCH /api/staff/:id/role` answers with the inboxes the account can now reach, which is what
- * this reads — the checkboxes to fix it are in the same row.
- *
- * Its own module, beside `StaffSettings.tsx` the way `components/list-view.ts` sits beside `ConversationList.tsx`:
- * the component's import chain reaches `next/link`, which does not load under `environment: "node"`, so a
- * decision that stays in the `.tsx` is a decision no test can call.
+ * A demotion can leave somebody with no access at all: an administrator saw every inbox and a member sees
+ * only granted ones.
+ * Its own module because the component imports `next/link`, which does not load in the node test environment.
  */
 export function strandedNotice(updated: { name: string; role: "admin" | "member"; inboxIds: string[] }): string {
   return updated.role === "member" && updated.inboxIds.length === 0
     ? `${updated.name} can now use Culpeo but sees no inbox yet. Tick the inboxes they should see.`
     : "";
+}
+
+/** What Culpeo's People page is called while Codefox Admin manages people: the one choice that stays Culpeo's. */
+export const INBOXES_PAGE = "Inboxes";
+
+/** What the People page draws: the whole roster, or, while Codefox Admin manages people, the inbox grants alone. */
+export interface StaffScreen {
+  title: string;
+  /** Each person's level and status, with filters by both, and the form that adds a person. */
+  roster: boolean;
+  /** Enable and Disable on each row. */
+  switchOff: boolean;
+}
+
+export function staffScreen(peopleInAdmin: boolean, statusInAdmin: boolean): StaffScreen {
+  return peopleInAdmin
+    ? { title: INBOXES_PAGE, roster: false, switchOff: !statusInAdmin }
+    : { title: "People", roster: true, switchOff: true };
 }

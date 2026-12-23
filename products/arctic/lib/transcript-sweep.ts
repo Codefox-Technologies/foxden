@@ -1,53 +1,73 @@
 import "server-only";
-import { sealTranscriptBatch } from "./db";
+import { getDb, purgePrivateGlossary, sealChatBatch, sealMeetingBatch, sealTranscriptBatch } from "./db";
 
 /**
- * Bring every stored transcript line onto the current key (lib/db.ts
- * `sealTranscriptBatch`): at boot, that is the one-time encryption of an
- * existing install's plaintext rows; after a key rotation, the re-seal under
- * the new key. Batches yield to the event loop between them, so a large
- * database is sealed in the background while the app serves.
- *
- * Also periodic, for rows written by anything other than this process (the
- * SQLite import in scripts/migrate.mjs, a test seed) — they read fine
- * meanwhile, but are not in the search index until swept.
+ * Puts every transcript line, chat message and private meeting on the current key: on the first boot after an
+ * upgrade, after a rotation, and every so often for rows written outside this process. Such rows read fine
+ * meanwhile, but search cannot find them until then.
  */
 
 const EVERY_MS = 15 * 60 * 1000;
-// Not at the instant of boot: the E2E harness seeds the database just after
-// the server answers /api/health. A minute is also well clear of the
-// entrypoint's migrate.mjs, which has finished before the server starts.
+// A minute, well clear of the entrypoint's migrate.mjs.
 const FIRST_RUN_MS = 60 * 1000;
 
-export async function sealAllTranscripts(): Promise<{ sealed: number; unreadable: number }> {
+type Batch = { sealed: number; unreadable: number; more: boolean };
+
+async function drain(next: () => Promise<Batch>): Promise<{ sealed: number; unreadable: number }> {
   let sealed = 0;
   let unreadable = 0;
   for (;;) {
-    const batch = await sealTranscriptBatch();
+    const batch = await next();
     sealed += batch.sealed;
     unreadable += batch.unreadable;
     if (!batch.more) break;
     await new Promise((resolve) => setImmediate(resolve));
   }
-  if (sealed) console.log(`[transcript-crypto] sealed ${sealed} transcript line(s) under the current key`);
-  if (unreadable) {
+  return { sealed, unreadable };
+}
+
+function report(what: string, r: { sealed: number; unreadable: number }): void {
+  if (r.sealed) console.log(`[transcript-crypto] sealed ${r.sealed} ${what} under the current key`);
+  if (r.unreadable) {
     console.error(
-      `[transcript-crypto] ${unreadable} transcript line(s) are sealed with a key that is not configured. ` +
+      `[transcript-crypto] ${r.unreadable} ${what} are sealed with a key that is not configured. ` +
         `CALENDAR_TOKEN_KEY/AUTH_SECRET changed without CALENDAR_TOKEN_KEY_PREVIOUS set to the old value; ` +
         `those meetings will not open until it is. Nothing was changed.`,
     );
   }
-  return { sealed, unreadable };
+}
+
+export async function sealAllTranscripts(): Promise<{ sealed: number; unreadable: number }> {
+  const r = await drain(() => sealTranscriptBatch());
+  report("transcript line(s)", r);
+  return r;
+}
+
+export async function sealAllWritten(): Promise<{ sealed: number; unreadable: number }> {
+  const chat = await drain(() => sealChatBatch());
+  report("chat message(s)", chat);
+  const meetings = await drain(() => sealMeetingBatch());
+  report("private meeting(s)", meetings);
+  // For meetings that were private before the glossary stopped reading them.
+  const db = getDb();
+  if (db) await db.begin((tx) => purgePrivateGlossary(tx));
+  return { sealed: chat.sealed + meetings.sealed, unreadable: chat.unreadable + meetings.unreadable };
+}
+
+export async function sealAllContent(): Promise<{ sealed: number; unreadable: number }> {
+  const t = await sealAllTranscripts();
+  const w = await sealAllWritten();
+  return { sealed: t.sealed + w.sealed, unreadable: t.unreadable + w.unreadable };
 }
 
 let started = false;
 
-/** Started once from instrumentation.ts; a no-op on every later call. */
+/** Does nothing on a second call. */
 export function startTranscriptSealLoop(): void {
   if (started) return;
   started = true;
   const tick = () =>
-    void sealAllTranscripts().catch((err) =>
+    void sealAllContent().catch((err) =>
       console.error(`[transcript-crypto] sweep failed: ${err instanceof Error ? err.message : err}`),
     );
   setTimeout(tick, FIRST_RUN_MS).unref();

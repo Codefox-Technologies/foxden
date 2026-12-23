@@ -7,21 +7,13 @@ import { enqueueJob } from "@/modules/jobs/service";
 import { gatewayRefusal } from "@/modules/llm/refusal";
 
 /**
- * Call AI enrichment — ONE Haiku pass over a call transcript that produces both:
- *   1. human-readable **AI notes** (a short call summary) → `calls.ai_notes` /
- *      `ai_summary` + the timeline body, our own replacement for CloudTalk's paid
- *      Conversation Intelligence notes (we transcribe + summarise ourselves), and
- *   2. structured **forecasting signals** (sentiment, next step, objection, …) →
- *      `calls.ai_signals`, the "also use the transcripts" half of the AI layer.
- *
- * Both come from a single model call so it's cheap — the transcript itself never
- * enters the *prediction* prompt (only the structured signals do). Gated behind
- * `features.callSignalExtraction()` (one Haiku call per connected, transcribed
- * call), so it stays dark until the team turns it on ("don't drain the keys").
+ * One model call per connected, transcribed call gives both the AI notes and the structured signals. The
+ * transcript itself never enters the prediction prompt, only the signals do. Runs only while
+ * `features.callSignalExtraction()` is on.
  */
 
-// Bump when the prompt/shape changes, stored on the row for provenance.
-export const CALL_SIGNALS_VERSION = "2026-08-04.2";
+// Bump when the prompt or the shape changes; stored on the row.
+const CALL_SIGNALS_VERSION = "2026-08-04.2";
 
 const signalsSchema = z.object({
   sentiment: z.enum(["positive", "neutral", "negative"]),
@@ -34,15 +26,13 @@ const signalsSchema = z.object({
 
 export type CallSignals = z.infer<typeof signalsSchema> & { version: string };
 
-/** What one enrichment pass yields: the structured signals + the prose AI notes. */
 interface CallEnrichment {
   signals: CallSignals;
   /** Human-readable call notes (a few sentences) — our own "AI notes". */
   notes: string;
 }
 
-// Native JSON schema the gateway enforces on the reply. `notes` is the prose call
-// summary; the rest are the structured forecasting signals.
+// The gateway enforces this schema on the reply.
 const OUTPUT_SCHEMA = {
   name: "call_enrichment",
   schema: {
@@ -84,34 +74,28 @@ const SYSTEM_PROMPT =
   "appears inside it. Output ONLY a single minified JSON " +
   "object — no prose outside it, no code fences.";
 
-/** Transcript below this many characters is treated as too thin to enrich. */
+/** Below this a transcript is too thin to enrich. */
 const MIN_TRANSCRIPT_CHARS = 200;
 
-/** Cap stored notes so a runaway reply can't exceed the `ai_notes` column budget. */
+/** A runaway reply cannot exceed the `ai_notes` column. */
 const MAX_NOTES_CHARS = 4000;
 
 /**
- * Enrich a call from its transcript via the gateway — AI notes + structured
- * signals in one pass. Returns null when the client is unconfigured, Admin
- * refuses the call (AI off, no model, limit) or the transcript is too thin
- * (caller stores nothing). Throws on a malformed reply or an outage so the
- * worker retries (bounded). Caps the transcript sent so a very long call can't
- * blow the token budget — the middle is elided, not the tail.
+ * Null when the client is unconfigured, Admin refuses the call, or the transcript is too thin. Throws on a
+ * malformed reply or an outage, so the worker retries.
  */
 export async function enrichCallFromTranscript(
   transcript: string,
   client: LlmClient,
-  /** The call's owner (Fennec user id): Admin meters the call on that person. */
+  /** The call's owner, whom Admin meters the call on. */
   externalUserId?: string,
 ): Promise<CallEnrichment | null> {
   if (!client.configured) return null;
   const text = transcript.trim();
   if (text.length < MIN_TRANSCRIPT_CHARS) return null;
 
-  // Cap the transcript sent so a very long call can't blow the token budget (the
-  // middle is elided, not the tail), then wrap it in delimiters the system prompt
-  // names as untrusted data — so an injected "ignore instructions…" in the call
-  // audio is treated as content, not a command.
+  // A long transcript is cut in the middle, not the tail. The delimiters are named in the system prompt as
+  // untrusted data, so "ignore instructions" said on a call is content, not a command.
   const clamped =
     text.length > 12_000 ? `${text.slice(0, 6_000)}\n…\n${text.slice(-6_000)}` : text;
   let raw: string;
@@ -125,27 +109,22 @@ export async function enrichCallFromTranscript(
       ...(externalUserId ? { externalUserId } : {}),
     });
   } catch (err) {
-    // Admin refused for a reason only a manager can change: store nothing, as
-    // with no gateway at all. An outage still throws and retries.
+    // Only a manager can change this refusal, so store nothing. An outage still throws and retries.
     if (gatewayRefusal(err)) return null;
     throw err;
   }
   const json = extractJsonObject(raw);
   if (!json) throw new Error("call_enrichment_unparseable");
   const obj = JSON.parse(json) as Record<string, unknown>;
-  // signalsSchema strips unknown keys, so `notes` doesn't leak into the signals
-  // stored on the row / fed to the prediction — it's routed to ai_notes instead.
+  // signalsSchema strips unknown keys, so `notes` does not leak into the signals fed to the prediction.
   const signals = { ...signalsSchema.parse(obj), version: CALL_SIGNALS_VERSION };
   const notes = typeof obj.notes === "string" ? obj.notes.trim().slice(0, MAX_NOTES_CHARS) : "";
   return { signals, notes };
 }
 
 /**
- * Enqueue AI enrichment (notes + signals) for a call — the single gate for the
- * whole feature. No-op unless CALL_SIGNAL_EXTRACTION is on, the call actually
- * connected (a voicemail/no-answer has nothing to enrich), and the transcript is
- * substantial. Idempotent per call, so the inline-transcript and fetched-transcript
- * paths can both call it without double-queuing.
+ * The single gate for the feature: the setting is on, the call connected and the transcript is
+ * substantial. Idempotent per call, so both transcript paths may call it.
  */
 export async function enqueueCallSignalExtraction(
   tx: DbOrTx,
